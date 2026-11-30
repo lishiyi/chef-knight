@@ -10,6 +10,17 @@ export const CANVAS_HEIGHT = 720;
 export const FIXED_TIMESTEP_SEC = 1 / 60;
 export const MAX_FRAME_DELTA_SEC = 0.1;
 export const TILE_SIZE = 48;
+export const WALL_THICKNESS = 48;
+
+export const KITCHEN_ARENA_SIZE = {
+  width: CANVAS_WIDTH,
+  height: CANVAS_HEIGHT,
+} as const;
+
+export const CAMERA_FOLLOW_LERP = 10;
+export const MOUSE_FOLLOW_DEADZONE_PX = 14;
+export const MOVE_SPEED_MULT_MIN = 0.5;
+export const MOVE_SPEED_MULT_MAX = 5;
 
 export const SAVE_STORAGE_KEY = 'chef_knight_save_v1';
 export const SAVE_SCHEMA_VERSION = 1;

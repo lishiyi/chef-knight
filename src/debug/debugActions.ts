@@ -1,9 +1,12 @@
 import type { TimeScaleOption } from '@/config/constants';
 import { resetFeatureFlags, type FeatureFlagKey } from '@/config/featureFlags';
+import type { ControlMode } from '@/data';
 import type { GameEngine, GameSceneState } from '@/game/core';
 
 export interface DebugActions {
   readonly setTimeScale: (scale: TimeScaleOption) => void;
+  readonly setMoveSpeedMultiplier: (mult: number) => void;
+  readonly setControlMode: (mode: ControlMode) => void;
   readonly togglePause: (paused: boolean) => void;
   readonly resetRun: () => void;
   readonly clearSave: () => void;
@@ -19,6 +22,8 @@ export interface DebugActions {
 export function createDebugActions(engine: GameEngine): DebugActions {
   return {
     setTimeScale: (scale) => engine.setTimeScale(scale),
+    setMoveSpeedMultiplier: (mult) => engine.setMoveSpeedMultiplier(mult),
+    setControlMode: (mode) => engine.setControlMode(mode),
     togglePause: (paused) => engine.setPaused(paused),
     resetRun: () => engine.resetRun(),
     clearSave: () => engine.clearSave(),

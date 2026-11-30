@@ -10,6 +10,46 @@ import type {
 } from '@/data';
 import type { GameSceneState, RunEndReason } from './EventBus';
 import type { ActiveQuestState } from './SaveManager';
+import type { InteractableKind } from './SceneLayout';
+
+export type ActiveModalKind = 'none' | 'cooking' | 'skill_tree';
+
+export interface PlayerSnapshot {
+  readonly x: number;
+  readonly y: number;
+  readonly vx: number;
+  readonly vy: number;
+  readonly radius: number;
+  readonly aimAngleRad: number;
+  readonly aimAngleDeg: number;
+  readonly isMoving: boolean;
+  readonly moveSpeedMult: number;
+}
+
+export interface CameraSnapshot {
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface ArenaSnapshot {
+  readonly width: number;
+  readonly height: number;
+  readonly wallThickness: number;
+  readonly titleZh: string;
+}
+
+export interface NearbyInteractableSnapshot {
+  readonly id: string;
+  readonly kind: InteractableKind;
+  readonly labelZh: string;
+  readonly promptZh: string;
+  readonly icon: string;
+}
+
+export interface UiNoticeSnapshot {
+  readonly id: number;
+  readonly text: string;
+}
 
 export interface RunSummarySnapshot {
   readonly biomeId: BiomeId;
@@ -60,6 +100,12 @@ export interface EngineDiagnosticsSnapshot {
  */
 export interface ReadonlyGameSnapshot {
   readonly scene: GameSceneState;
+  readonly activeModal: ActiveModalKind;
+  readonly player: PlayerSnapshot;
+  readonly camera: CameraSnapshot;
+  readonly arena: ArenaSnapshot;
+  readonly nearbyInteractable: NearbyInteractableSnapshot | null;
+  readonly uiNotice: UiNoticeSnapshot | null;
   readonly currencies: Readonly<Record<CurrencyType, number>>;
   readonly inventory: Readonly<Record<string, number>>;
   readonly cookedDishes: Readonly<Record<string, number>>;

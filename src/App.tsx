@@ -19,8 +19,6 @@ export function App() {
     engine.getSnapshot(),
   );
   const [debugOpen, setDebugOpen] = useState(false);
-  const [cookingOpen, setCookingOpen] = useState(false);
-  const [skillTreeOpen, setSkillTreeOpen] = useState(false);
 
   useEffect(() => {
     const unsubscribe = engine.subscribeSnapshot(setSnapshot);
@@ -37,17 +35,19 @@ export function App() {
     };
   }, [engine]);
 
-  // Global debug hotkey: F1 or Backquote (`)
+  // Global debug hotkey: F1 or Backquote (`), plus Escape to close modals
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'F1' || event.code === 'Backquote') {
         event.preventDefault();
         setDebugOpen((prev) => !prev);
+      } else if (event.key === 'Escape') {
+        engine.openModal('none');
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [engine]);
 
   return (
     <main className="relative flex h-screen w-screen items-center justify-center overflow-hidden bg-stone-950 select-none">
@@ -56,19 +56,20 @@ export function App() {
         ref={canvasRef}
         width={CANVAS_WIDTH}
         height={CANVAS_HEIGHT}
-        className="max-h-full max-w-full rounded-lg shadow-2xl"
+        className="max-h-full max-w-full cursor-crosshair rounded-lg shadow-2xl"
         style={{ aspectRatio: `${CANVAS_WIDTH} / ${CANVAS_HEIGHT}` }}
       />
 
-      {/* Top HUD */}
+      {/* Top HUD & Bottom M1 Contextual Prompt */}
       <HUD
         snapshot={snapshot}
         debugOpen={debugOpen}
         onGoToScene={(scene) => engine.goToScene(scene)}
+        onSetControlMode={(mode) => engine.setControlMode(mode)}
         onToggleDebug={() => setDebugOpen((prev) => !prev)}
       />
 
-      {/* Centered scene modal overlays */}
+      {/* Centered scene overlays */}
       <div className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center p-4">
         {snapshot.scene === 'title' && (
           <TitleScreen
@@ -84,17 +85,17 @@ export function App() {
         )}
       </div>
 
-      {/* Bottom inventory bar & auxiliary modals */}
+      {/* Bottom inventory bar & engine-driven station modals */}
       <InventoryBar snapshot={snapshot} />
       <CookingModal
-        open={cookingOpen}
+        open={snapshot.activeModal === 'cooking'}
         snapshot={snapshot}
-        onClose={() => setCookingOpen(false)}
+        onClose={() => engine.openModal('none')}
       />
       <SkillTreeModal
-        open={skillTreeOpen}
+        open={snapshot.activeModal === 'skill_tree'}
         snapshot={snapshot}
-        onClose={() => setSkillTreeOpen(false)}
+        onClose={() => engine.openModal('none')}
       />
 
       {/* Collapsible Developer Debug Panel (F1 / `) */}

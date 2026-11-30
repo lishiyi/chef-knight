@@ -33,6 +33,7 @@ export interface GameEventMap {
   'upgrade:purchased': { nodeId: string; newLevel: number };
   'signature:triggered': { skillId: SignatureSkillId };
   'achievement:unlocked': { achievementId: AchievementId };
+  'interact:triggered': { zoneId: string; kind: string; labelZh: string };
 }
 
 export type GameEventName = keyof GameEventMap;

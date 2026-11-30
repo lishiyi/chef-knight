@@ -2,11 +2,14 @@ import {
   FIXED_TIMESTEP_SEC,
   INITIAL_RUN_DURATION_SEC,
   MAX_FRAME_DELTA_SEC,
+  MOVE_SPEED_MULT_MAX,
+  MOVE_SPEED_MULT_MIN,
   PLAYER_BASE_STATS,
   type TimeScaleOption,
 } from '@/config/constants';
 import {
   getFeatureFlags,
+  isFeatureEnabled,
   setFeatureFlag,
   subscribeFeatureFlags,
   type FeatureFlagKey,
@@ -24,15 +27,25 @@ import { CanvasRenderer } from '@/game/render';
 import {
   CombatSystem,
   CookingSystem,
+  MovementSystem,
   ProgressionSystem,
   SpawnSystem,
   type IGameSystem,
 } from '@/game/systems';
 import { EventBus, type GameSceneState } from './EventBus';
+import { InputManager } from './InputManager';
 import { SaveManager, type SaveData } from './SaveManager';
+import {
+  getDungeonLayout,
+  getKitchenLayout,
+  type InteractableZone,
+  type SceneLayout,
+} from './SceneLayout';
 import type {
+  ActiveModalKind,
   ReadonlyGameSnapshot,
   RunSummarySnapshot,
+  UiNoticeSnapshot,
 } from './Snapshot';
 import { StateMachine } from './StateMachine';
 
@@ -76,14 +89,16 @@ type SnapshotListener = (snapshot: ReadonlyGameSnapshot) => void;
 
 /**
  * Pure TypeScript simulation kernel (zero React dependencies).
- * Owns the fixed-timestep loop, timeScale, EventBus, scene StateMachine,
+ * Owns the fixed-timestep loop, timeScale, InputManager, EventBus, scene StateMachine,
  * SaveManager, and the single reset entry point `resetRun()`.
  */
 export class GameEngine {
   readonly eventBus = new EventBus();
+  readonly input = new InputManager();
   readonly saveManager: SaveManager;
   readonly sceneMachine: StateMachine<GameSceneState, GameEngine>;
 
+  private readonly movementSystem = new MovementSystem();
   private readonly systems: readonly IGameSystem[];
   private readonly renderer = new CanvasRenderer();
   private readonly snapshotListeners = new Set<SnapshotListener>();
@@ -91,12 +106,19 @@ export class GameEngine {
 
   private saveData: SaveData;
   private runState: RunRuntimeState = createCleanRunState();
+  private activeLayout: SceneLayout = getKitchenLayout();
   private lastRunSummary: RunSummarySnapshot | null = null;
+  private activeModal: ActiveModalKind = 'none';
+  private uiNotice: UiNoticeSnapshot | null = null;
+  private uiNoticeTimerSec = 0;
+  private uiNoticeSeq = 0;
 
   private rafId: number | null = null;
   private running = false;
   private paused = false;
   private timeScale: TimeScaleOption = 1;
+  private moveSpeedMult = 1;
+  private elapsedSec = 0;
   private accumulatorSec = 0;
   private lastTimestampMs = 0;
   private fps = 60;
@@ -114,6 +136,7 @@ export class GameEngine {
     this.saveData = this.saveManager.load();
 
     this.systems = [
+      this.movementSystem,
       new SpawnSystem(),
       new CombatSystem(),
       new CookingSystem(),
@@ -135,22 +158,49 @@ export class GameEngine {
     });
 
     this.sceneMachine
-      .register('title', {})
-      .register('kitchen', {})
-      .register('dungeon', {})
-      .register('result', {});
+      .register('title', {
+        onEnter: () => {
+          this.activeModal = 'none';
+          this.input.clearAll();
+          this.loadSceneLayout(getKitchenLayout());
+        },
+      })
+      .register('kitchen', {
+        onEnter: () => {
+          this.activeModal = 'none';
+          this.input.clearAll();
+          this.loadSceneLayout(getKitchenLayout());
+        },
+      })
+      .register('dungeon', {
+        onEnter: () => {
+          this.activeModal = 'none';
+          this.input.clearAll();
+          this.loadSceneLayout(getDungeonLayout(this.runState.biomeId));
+        },
+      })
+      .register('result', {
+        onEnter: () => {
+          this.activeModal = 'none';
+          this.input.clearAll();
+        },
+      });
 
     for (const system of this.systems) {
       system.init(this.eventBus);
     }
+
+    this.loadSceneLayout(getKitchenLayout());
   }
 
   attachCanvas(canvas: HTMLCanvasElement): void {
     this.renderer.attach(canvas);
+    this.input.attach(canvas);
     this.renderFrame();
   }
 
   detachCanvas(): void {
+    this.input.detach();
     this.renderer.detach();
   }
 
@@ -185,6 +235,7 @@ export class GameEngine {
     for (const system of this.systems) {
       system.dispose();
     }
+    this.input.detach();
     this.eventBus.clearAll();
     this.snapshotListeners.clear();
     this.renderer.detach();
@@ -193,7 +244,7 @@ export class GameEngine {
   /**
    * Single canonical reset entry point (Section 3 Architecture Rule).
    * Thoroughly clears run entities, timers, buffs, run-scoped EventBus listeners,
-   * and notifies every subsystem to drop per-run runtime state.
+   * player movement velocity/position, and notifies every subsystem to drop per-run runtime state.
    */
   resetRun(nextBiomeId: BiomeId = this.runState.biomeId): void {
     this.runState.entities.length = 0;
@@ -206,8 +257,18 @@ export class GameEngine {
     }
 
     this.runState = createCleanRunState(nextBiomeId);
+    this.activeModal = 'none';
+    this.uiNotice = null;
+    this.uiNoticeTimerSec = 0;
     this.accumulatorSec = 0;
     this.runResetCount += 1;
+
+    // Re-place player cleanly at current scene spawn & snap camera.
+    const layout =
+      this.sceneMachine.state === 'dungeon'
+        ? getDungeonLayout(nextBiomeId)
+        : getKitchenLayout();
+    this.loadSceneLayout(layout);
 
     this.eventBus.emit('run:reset', { runCount: this.runResetCount });
     this.markSnapshotDirty();
@@ -231,8 +292,30 @@ export class GameEngine {
     return transitioned;
   }
 
+  openModal(modal: ActiveModalKind): void {
+    if (this.activeModal === modal) {
+      return;
+    }
+    this.activeModal = modal;
+    if (modal !== 'none') {
+      this.input.clearAll();
+    }
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+  }
+
   setTimeScale(scale: TimeScaleOption): void {
     this.timeScale = scale;
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+  }
+
+  setMoveSpeedMultiplier(mult: number): void {
+    const clamped = Math.max(
+      MOVE_SPEED_MULT_MIN,
+      Math.min(MOVE_SPEED_MULT_MAX, Number.isFinite(mult) ? mult : 1),
+    );
+    this.moveSpeedMult = Math.round(clamped * 10) / 10;
     this.markSnapshotDirty();
     this.flushSnapshotNow();
   }
@@ -266,7 +349,6 @@ export class GameEngine {
     this.saveData = this.saveManager.clear();
     this.lastRunSummary = null;
     if (this.sceneMachine.state !== 'title') {
-      // Allow jumping cleanly back to title if wiped mid-session.
       if (this.sceneMachine.state === 'dungeon' || this.sceneMachine.state === 'result') {
         this.sceneMachine.transition('kitchen', this);
       }
@@ -274,6 +356,11 @@ export class GameEngine {
     }
     this.markSnapshotDirty();
     this.flushSnapshotNow();
+  }
+
+  /** Deterministic single-tick step exposed for automated tests. */
+  stepSimulationForTest(dtSec: number): void {
+    this.fixedUpdate(dtSec);
   }
 
   // --- Snapshot Subscription ---
@@ -289,6 +376,8 @@ export class GameEngine {
   getSnapshot(): ReadonlyGameSnapshot {
     const biome = BIOMES_BY_ID.get(this.runState.biomeId);
     const layer = biome?.layers[this.runState.layerIndex - 1];
+    const player = this.movementSystem.getPlayerState();
+    const nearby = this.movementSystem.getNearbyInteractable();
 
     const unlockedSignatureSkills: SignatureSkillId[] = [];
     for (const [nodeId, level] of Object.entries(this.saveData.skillLevels)) {
@@ -302,8 +391,42 @@ export class GameEngine {
       }
     }
 
+    const aimDeg = Math.round(((player.aimAngleRad * 180) / Math.PI + 360) % 360);
+
     return {
       scene: this.sceneMachine.state,
+      activeModal: this.activeModal,
+      player: {
+        x: Math.round(player.x * 10) / 10,
+        y: Math.round(player.y * 10) / 10,
+        vx: Math.round(player.vx),
+        vy: Math.round(player.vy),
+        radius: player.radius,
+        aimAngleRad: player.aimAngleRad,
+        aimAngleDeg: aimDeg,
+        isMoving: player.isMoving,
+        moveSpeedMult: this.moveSpeedMult,
+      },
+      camera: {
+        x: Math.round(this.renderer.camera.x),
+        y: Math.round(this.renderer.camera.y),
+      },
+      arena: {
+        width: this.activeLayout.width,
+        height: this.activeLayout.height,
+        wallThickness: this.activeLayout.wallThickness,
+        titleZh: this.activeLayout.titleZh,
+      },
+      nearbyInteractable: nearby
+        ? {
+            id: nearby.id,
+            kind: nearby.kind,
+            labelZh: nearby.labelZh,
+            promptZh: nearby.promptZh,
+            icon: nearby.icon,
+          }
+        : null,
+      uiNotice: this.uiNotice ? { ...this.uiNotice } : null,
       currencies: { ...this.saveData.currencies },
       inventory: { ...this.saveData.inventory },
       cookedDishes: { ...this.saveData.cookedDishes },
@@ -343,7 +466,7 @@ export class GameEngine {
         fps: this.fps,
         timeScale: this.timeScale,
         paused: this.paused,
-        entityCount: this.runState.entities.length,
+        entityCount: 1 + this.runState.entities.length,
         runListenerCount: this.eventBus.listenerCount(undefined, 'run'),
         runResetCount: this.runResetCount,
         dataValidation: this.dataValidation,
@@ -382,7 +505,7 @@ export class GameEngine {
     this.renderFrame();
 
     this.snapshotNotifyTimerSec += clampedDeltaSec;
-    if (this.snapshotDirty && this.snapshotNotifyTimerSec >= 0.1) {
+    if (this.snapshotDirty && this.snapshotNotifyTimerSec >= 0.05) {
       this.flushSnapshotNow();
       this.snapshotNotifyTimerSec = 0;
     }
@@ -391,18 +514,141 @@ export class GameEngine {
   };
 
   private fixedUpdate(dtSec: number): void {
+    this.elapsedSec += dtSec;
+
+    if (this.uiNoticeTimerSec > 0) {
+      this.uiNoticeTimerSec -= dtSec;
+      if (this.uiNoticeTimerSec <= 0) {
+        this.uiNotice = null;
+        this.uiNoticeTimerSec = 0;
+        this.markSnapshotDirty();
+      }
+    }
+
     this.sceneMachine.update(this, dtSec);
+
+    const scene = this.sceneMachine.state;
+    if ((scene === 'kitchen' || scene === 'dungeon') && this.activeModal === 'none') {
+      const prevPlayer = this.movementSystem.getPlayerState();
+      const prevX = prevPlayer.x;
+      const prevY = prevPlayer.y;
+      const prevAim = prevPlayer.aimAngleRad;
+      const prevNearbyId = this.movementSystem.getNearbyInteractable()?.id ?? null;
+
+      this.movementSystem.stepMovement({
+        dtSec,
+        layout: this.activeLayout,
+        input: this.input,
+        camera: this.renderer.camera,
+        controlMode: this.saveData.settings.controlMode,
+        moveSpeedMult: this.moveSpeedMult,
+      });
+
+      const currPlayer = this.movementSystem.getPlayerState();
+      this.renderer.camera.follow(
+        currPlayer.x,
+        currPlayer.y,
+        this.activeLayout.width,
+        this.activeLayout.height,
+        dtSec,
+      );
+
+      const nextNearby = this.movementSystem.getNearbyInteractable();
+      if (
+        Math.abs(currPlayer.x - prevX) > 0.05 ||
+        Math.abs(currPlayer.y - prevY) > 0.05 ||
+        Math.abs(currPlayer.aimAngleRad - prevAim) > 0.005 ||
+        (nextNearby?.id ?? null) !== prevNearbyId
+      ) {
+        this.markSnapshotDirty();
+      }
+
+      // Keyboard interact edge ([E] / [Space])
+      if (this.input.consumeInteractPressed() && nextNearby) {
+        this.triggerInteractable(nextNearby);
+      }
+
+      // Left-click directly on a scene hotspot
+      const click = this.input.consumeCanvasClick();
+      if (click) {
+        const clickWorld = this.renderer.camera.screenToWorld(click.x, click.y);
+        const clickedZone = this.movementSystem.findClickedInteractable(
+          clickWorld.x,
+          clickWorld.y,
+          this.activeLayout,
+        );
+        if (clickedZone) {
+          this.triggerInteractable(clickedZone);
+        }
+      }
+    } else {
+      // Drain stale edge inputs when modal/title/result is active.
+      this.input.consumeInteractPressed();
+      this.input.consumeCanvasClick();
+    }
+
     for (const system of this.systems) {
       system.update(dtSec);
     }
   }
 
+  private triggerInteractable(zone: InteractableZone): void {
+    this.eventBus.emit('interact:triggered', {
+      zoneId: zone.id,
+      kind: zone.kind,
+      labelZh: zone.labelZh,
+    });
+
+    switch (zone.kind) {
+      case 'dungeon_portal':
+        this.goToScene('dungeon');
+        break;
+      case 'kitchen_exit':
+        this.goToScene('kitchen');
+        break;
+      case 'recipe_book':
+        this.openModal('cooking');
+        break;
+      case 'skill_tree':
+        this.openModal('skill_tree');
+        break;
+      case 'cauldron':
+        this.showNotice('🍲 烹饪大锅占位：M3 将接入自动投料烹煮引擎');
+        break;
+      case 'serving_counter':
+        this.showNotice('🪙 哥布林售卖柜台占位：M3 将接入端菜卖钱闭环');
+        break;
+    }
+  }
+
+  private showNotice(text: string): void {
+    this.uiNoticeSeq += 1;
+    this.uiNotice = { id: this.uiNoticeSeq, text };
+    this.uiNoticeTimerSec = 2.6;
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+  }
+
+  private loadSceneLayout(layout: SceneLayout): void {
+    this.activeLayout = layout;
+    this.movementSystem.placeAtSpawn(layout);
+    const player = this.movementSystem.getPlayerState();
+    this.renderer.camera.snapTo(
+      player.x,
+      player.y,
+      layout.width,
+      layout.height,
+    );
+  }
+
   private renderFrame(): void {
-    this.renderer.renderScaffold({
+    this.renderer.render({
       scene: this.sceneMachine.state,
-      biomeId: this.runState.biomeId,
-      fps: this.fps,
-      timeScale: this.timeScale,
+      layout: this.activeLayout,
+      player: this.movementSystem.getPlayerState(),
+      nearbyInteractable: this.movementSystem.getNearbyInteractable(),
+      highContrastOverlay: isFeatureEnabled('highContrastOverlay'),
+      elapsedSec: this.elapsedSec,
     });
   }
 
