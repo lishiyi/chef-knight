@@ -20,6 +20,9 @@ export interface PlayerSnapshot {
   readonly vx: number;
   readonly vy: number;
   readonly radius: number;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly attackCooldownRatio: number;
   readonly aimAngleRad: number;
   readonly aimAngleDeg: number;
   readonly isMoving: boolean;
@@ -88,7 +91,10 @@ export interface EngineDiagnosticsSnapshot {
   readonly fps: number;
   readonly timeScale: TimeScaleOption;
   readonly paused: boolean;
+  readonly godMode: boolean;
   readonly entityCount: number;
+  readonly enemyCount: number;
+  readonly lootDropCount: number;
   readonly runListenerCount: number;
   readonly runResetCount: number;
   readonly dataValidation: DataValidationResult;
@@ -117,6 +123,7 @@ export interface ReadonlyGameSnapshot {
   readonly activeQuests: readonly ActiveQuestState[];
   readonly unlockedAchievements: readonly AchievementId[];
   readonly controlMode: ControlMode;
+  readonly autoAttack: boolean;
   readonly muted: boolean;
   readonly run: RunLiveSnapshot;
   readonly lastRunSummary: RunSummarySnapshot | null;

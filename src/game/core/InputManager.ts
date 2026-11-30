@@ -23,8 +23,8 @@ const MOVEMENT_CODES = new Set([
 
 /**
  * Pure TypeScript input manager handling keyboard movement, mouse aiming in
- * logical canvas coordinates, interact key edges, and canvas clicks.
- * Automatically clears pressed keys on window blur/visibilitychange to prevent stuck keys.
+ * logical canvas coordinates, primary attack click/hold, interact key edges,
+ * and canvas clicks. Clears held states on blur/visibilitychange to prevent stuck inputs.
  */
 export class InputManager {
   private readonly pressedCodes = new Set<string>();
@@ -33,6 +33,8 @@ export class InputManager {
   private mouseCanvasX = CANVAS_WIDTH / 2;
   private mouseCanvasY = CANVAS_HEIGHT / 2;
   private mouseHasMoved = false;
+  private primaryMouseHeld = false;
+  private primaryAttackQueued = false;
   private interactQueued = false;
   private clickQueued: CanvasPoint | null = null;
 
@@ -43,6 +45,7 @@ export class InputManager {
     if (typeof window !== 'undefined') {
       window.addEventListener('keydown', this.handleKeyDown);
       window.addEventListener('keyup', this.handleKeyUp);
+      window.addEventListener('mouseup', this.handleMouseUp);
       window.addEventListener('blur', this.handleResetKeys);
     }
     if (typeof document !== 'undefined') {
@@ -57,6 +60,7 @@ export class InputManager {
     if (typeof window !== 'undefined') {
       window.removeEventListener('keydown', this.handleKeyDown);
       window.removeEventListener('keyup', this.handleKeyUp);
+      window.removeEventListener('mouseup', this.handleMouseUp);
       window.removeEventListener('blur', this.handleResetKeys);
     }
     if (typeof document !== 'undefined') {
@@ -76,6 +80,8 @@ export class InputManager {
 
   clearAll(): void {
     this.pressedCodes.clear();
+    this.primaryMouseHeld = false;
+    this.primaryAttackQueued = false;
     this.interactQueued = false;
     this.clickQueued = null;
   }
@@ -111,6 +117,13 @@ export class InputManager {
     return this.mouseHasMoved;
   }
 
+  /** True if primary attack button is held or was clicked since last fixed tick. */
+  consumePrimaryAttackActive(): boolean {
+    const active = this.primaryMouseHeld || this.primaryAttackQueued;
+    this.primaryAttackQueued = false;
+    return active;
+  }
+
   consumeInteractPressed(): boolean {
     const queued = this.interactQueued;
     this.interactQueued = false;
@@ -137,6 +150,13 @@ export class InputManager {
     this.mouseCanvasX = x;
     this.mouseCanvasY = y;
     this.mouseHasMoved = true;
+  }
+
+  setVirtualPrimaryAttack(held: boolean): void {
+    this.primaryMouseHeld = held;
+    if (held) {
+      this.primaryAttackQueued = true;
+    }
   }
 
   queueVirtualInteract(): void {
@@ -168,11 +188,13 @@ export class InputManager {
 
   private readonly handleResetKeys = (): void => {
     this.pressedCodes.clear();
+    this.primaryMouseHeld = false;
   };
 
   private readonly handleVisibilityChange = (): void => {
     if (document.hidden) {
       this.pressedCodes.clear();
+      this.primaryMouseHeld = false;
     }
   };
 
@@ -191,7 +213,14 @@ export class InputManager {
     this.mouseCanvasX = point.x;
     this.mouseCanvasY = point.y;
     this.mouseHasMoved = true;
+    this.primaryMouseHeld = true;
+    this.primaryAttackQueued = true;
     this.clickQueued = point;
+  };
+
+  private readonly handleMouseUp = (event: MouseEvent): void => {
+    if (event.button !== 0) return;
+    this.primaryMouseHeld = false;
   };
 
   private mapClientToCanvas(clientX: number, clientY: number): CanvasPoint | null {

@@ -7,6 +7,10 @@ export interface DebugActions {
   readonly setTimeScale: (scale: TimeScaleOption) => void;
   readonly setMoveSpeedMultiplier: (mult: number) => void;
   readonly setControlMode: (mode: ControlMode) => void;
+  readonly setAutoAttack: (enabled: boolean) => void;
+  readonly setGodMode: (enabled: boolean) => void;
+  readonly healPlayerFull: () => void;
+  readonly spawnEnemy: (enemyId: string) => boolean;
   readonly togglePause: (paused: boolean) => void;
   readonly resetRun: () => void;
   readonly clearSave: () => void;
@@ -17,13 +21,16 @@ export interface DebugActions {
 
 /**
  * Narrow command bridge between React DebugPanel and pure-TS GameEngine.
- * Expanded in M4 & Phase 3 with god-mode, resource injection, layer skip, etc.
  */
 export function createDebugActions(engine: GameEngine): DebugActions {
   return {
     setTimeScale: (scale) => engine.setTimeScale(scale),
     setMoveSpeedMultiplier: (mult) => engine.setMoveSpeedMultiplier(mult),
     setControlMode: (mode) => engine.setControlMode(mode),
+    setAutoAttack: (enabled) => engine.setAutoAttack(enabled),
+    setGodMode: (enabled) => engine.setGodMode(enabled),
+    healPlayerFull: () => engine.healPlayerFull(),
+    spawnEnemy: (enemyId) => engine.spawnDebugEnemy(enemyId),
     togglePause: (paused) => engine.setPaused(paused),
     resetRun: () => engine.resetRun(),
     clearSave: () => engine.clearSave(),

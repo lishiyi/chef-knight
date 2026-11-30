@@ -60,12 +60,13 @@ export function App() {
         style={{ aspectRatio: `${CANVAS_WIDTH} / ${CANVAS_HEIGHT}` }}
       />
 
-      {/* Top HUD & Bottom M1 Contextual Prompt */}
+      {/* Top HUD & Bottom Contextual Prompt */}
       <HUD
         snapshot={snapshot}
         debugOpen={debugOpen}
         onGoToScene={(scene) => engine.goToScene(scene)}
         onSetControlMode={(mode) => engine.setControlMode(mode)}
+        onSetAutoAttack={(enabled) => engine.setAutoAttack(enabled)}
         onToggleDebug={() => setDebugOpen((prev) => !prev)}
       />
 

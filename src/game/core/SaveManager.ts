@@ -23,6 +23,7 @@ export interface ActiveQuestState {
 
 export interface SaveSettings {
   controlMode: ControlMode;
+  autoAttack: boolean;
   muted: boolean;
 }
 
@@ -86,6 +87,7 @@ export function createDefaultSaveData(): SaveData {
     totalRunsCompleted: 0,
     settings: {
       controlMode: 'wasd_mouse',
+      autoAttack: false,
       muted: false,
     },
   };

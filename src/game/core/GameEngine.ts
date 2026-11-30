@@ -4,7 +4,6 @@ import {
   MAX_FRAME_DELTA_SEC,
   MOVE_SPEED_MULT_MAX,
   MOVE_SPEED_MULT_MIN,
-  PLAYER_BASE_STATS,
   type TimeScaleOption,
 } from '@/config/constants';
 import {
@@ -16,6 +15,7 @@ import {
 } from '@/config/featureFlags';
 import {
   BIOMES_BY_ID,
+  INGREDIENTS_BY_ID,
   SKILL_NODES_BY_ID,
   validateGameData,
   type BiomeId,
@@ -56,12 +56,9 @@ interface RunRuntimeState {
   layerIndex: 1 | 2 | 3 | 4;
   durationSec: number;
   timeRemainingSec: number;
-  playerHp: number;
-  playerMaxHp: number;
   enemiesDefeated: number;
   greenGemsCollected: number;
   collectedIngredients: Record<string, number>;
-  entities: unknown[];
   activeTimers: Map<string, number>;
   activeBuffs: Map<string, number>;
 }
@@ -74,12 +71,9 @@ function createCleanRunState(biomeId: BiomeId = 'fungal_foyer'): RunRuntimeState
     layerIndex: 1,
     durationSec: INITIAL_RUN_DURATION_SEC,
     timeRemainingSec: INITIAL_RUN_DURATION_SEC,
-    playerHp: PLAYER_BASE_STATS.maxHp,
-    playerMaxHp: PLAYER_BASE_STATS.maxHp,
     enemiesDefeated: 0,
     greenGemsCollected: 0,
     collectedIngredients: {},
-    entities: [],
     activeTimers: new Map(),
     activeBuffs: new Map(),
   };
@@ -90,7 +84,7 @@ type SnapshotListener = (snapshot: ReadonlyGameSnapshot) => void;
 /**
  * Pure TypeScript simulation kernel (zero React dependencies).
  * Owns the fixed-timestep loop, timeScale, InputManager, EventBus, scene StateMachine,
- * SaveManager, and the single reset entry point `resetRun()`.
+ * SaveManager, CombatSystem, SpawnSystem, and the single reset entry point `resetRun()`.
  */
 export class GameEngine {
   readonly eventBus = new EventBus();
@@ -99,6 +93,8 @@ export class GameEngine {
   readonly sceneMachine: StateMachine<GameSceneState, GameEngine>;
 
   private readonly movementSystem = new MovementSystem();
+  private readonly spawnSystem = new SpawnSystem();
+  private readonly combatSystem = new CombatSystem();
   private readonly systems: readonly IGameSystem[];
   private readonly renderer = new CanvasRenderer();
   private readonly snapshotListeners = new Set<SnapshotListener>();
@@ -116,6 +112,7 @@ export class GameEngine {
   private rafId: number | null = null;
   private running = false;
   private paused = false;
+  private godMode = false;
   private timeScale: TimeScaleOption = 1;
   private moveSpeedMult = 1;
   private elapsedSec = 0;
@@ -137,8 +134,8 @@ export class GameEngine {
 
     this.systems = [
       this.movementSystem,
-      new SpawnSystem(),
-      new CombatSystem(),
+      this.spawnSystem,
+      this.combatSystem,
       new CookingSystem(),
       new ProgressionSystem(),
     ];
@@ -243,14 +240,14 @@ export class GameEngine {
 
   /**
    * Single canonical reset entry point (Section 3 Architecture Rule).
-   * Thoroughly clears run entities, timers, buffs, run-scoped EventBus listeners,
-   * player movement velocity/position, and notifies every subsystem to drop per-run runtime state.
+   * Thoroughly clears enemies, loot drops, slash arcs, floating text, timers,
+   * buffs, run-scoped EventBus listeners, and player movement/HP state.
    */
   resetRun(nextBiomeId: BiomeId = this.runState.biomeId): void {
-    this.runState.entities.length = 0;
     this.runState.activeTimers.clear();
     this.runState.activeBuffs.clear();
     this.eventBus.clearScope('run');
+    this.renderer.effects.clear();
 
     for (const system of this.systems) {
       system.resetRun();
@@ -263,7 +260,6 @@ export class GameEngine {
     this.accumulatorSec = 0;
     this.runResetCount += 1;
 
-    // Re-place player cleanly at current scene spawn & snap camera.
     const layout =
       this.sceneMachine.state === 'dungeon'
         ? getDungeonLayout(nextBiomeId)
@@ -283,6 +279,9 @@ export class GameEngine {
       this.runState.active = true;
     } else if (this.sceneMachine.state === 'dungeon') {
       this.runState.active = false;
+      this.combatSystem.resetRun();
+      this.spawnSystem.resetRun();
+      this.renderer.effects.clear();
     }
 
     const transitioned = this.sceneMachine.transition(target, this);
@@ -326,8 +325,51 @@ export class GameEngine {
     this.flushSnapshotNow();
   }
 
+  setGodMode(enabled: boolean): void {
+    this.godMode = enabled;
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+  }
+
+  healPlayerFull(): void {
+    this.combatSystem.healPlayerFull();
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+  }
+
+  spawnDebugEnemy(
+    enemyId: string,
+    overridePos?: { readonly x: number; readonly y: number },
+  ): boolean {
+    if (this.sceneMachine.state !== 'dungeon') {
+      return false;
+    }
+    const player = this.movementSystem.getPlayerState();
+    const spawned = this.spawnSystem.spawnSpecificEnemy({
+      enemyId,
+      layout: this.activeLayout,
+      playerX: player.x,
+      playerY: player.y,
+      enemies: this.combatSystem.enemies,
+      overridePos,
+    });
+    if (spawned) {
+      this.markSnapshotDirty();
+      this.flushSnapshotNow();
+      return true;
+    }
+    return false;
+  }
+
   setControlMode(mode: ControlMode): void {
     this.saveData.settings.controlMode = mode;
+    this.saveManager.save(this.saveData);
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+  }
+
+  setAutoAttack(enabled: boolean): void {
+    this.saveData.settings.autoAttack = enabled;
     this.saveManager.save(this.saveData);
     this.markSnapshotDirty();
     this.flushSnapshotNow();
@@ -349,7 +391,10 @@ export class GameEngine {
     this.saveData = this.saveManager.clear();
     this.lastRunSummary = null;
     if (this.sceneMachine.state !== 'title') {
-      if (this.sceneMachine.state === 'dungeon' || this.sceneMachine.state === 'result') {
+      if (
+        this.sceneMachine.state === 'dungeon' ||
+        this.sceneMachine.state === 'result'
+      ) {
         this.sceneMachine.transition('kitchen', this);
       }
       this.sceneMachine.transition('title', this);
@@ -378,6 +423,8 @@ export class GameEngine {
     const layer = biome?.layers[this.runState.layerIndex - 1];
     const player = this.movementSystem.getPlayerState();
     const nearby = this.movementSystem.getNearbyInteractable();
+    const hp = this.combatSystem.playerHealth;
+    const combat = this.combatSystem.playerCombat;
 
     const unlockedSignatureSkills: SignatureSkillId[] = [];
     for (const [nodeId, level] of Object.entries(this.saveData.skillLevels)) {
@@ -392,6 +439,10 @@ export class GameEngine {
     }
 
     const aimDeg = Math.round(((player.aimAngleRad * 180) / Math.PI + 360) % 360);
+    const cooldownRatio =
+      combat.attackCooldownSec > 0
+        ? Math.max(0, Math.min(1, combat.cooldownRemainingSec / combat.attackCooldownSec))
+        : 0;
 
     return {
       scene: this.sceneMachine.state,
@@ -402,6 +453,9 @@ export class GameEngine {
         vx: Math.round(player.vx),
         vy: Math.round(player.vy),
         radius: player.radius,
+        hp: Math.ceil(hp.current),
+        maxHp: hp.max,
+        attackCooldownRatio: cooldownRatio,
         aimAngleRad: player.aimAngleRad,
         aimAngleDeg: aimDeg,
         isMoving: player.isMoving,
@@ -438,6 +492,7 @@ export class GameEngine {
       activeQuests: this.saveData.activeQuests.map((q) => ({ ...q })),
       unlockedAchievements: [...this.saveData.unlockedAchievements],
       controlMode: this.saveData.settings.controlMode,
+      autoAttack: this.saveData.settings.autoAttack,
       muted: this.saveData.settings.muted,
       run: {
         active: this.runState.active,
@@ -445,8 +500,8 @@ export class GameEngine {
         layerIndex: this.runState.layerIndex,
         timeRemainingSec: this.runState.timeRemainingSec,
         durationSec: this.runState.durationSec,
-        playerHp: this.runState.playerHp,
-        playerMaxHp: this.runState.playerMaxHp,
+        playerHp: Math.ceil(hp.current),
+        playerMaxHp: hp.max,
         enemiesDefeated: this.runState.enemiesDefeated,
         layerKillTarget: layer?.clearKillTarget ?? 10,
         greenGemsCollected: this.runState.greenGemsCollected,
@@ -466,7 +521,13 @@ export class GameEngine {
         fps: this.fps,
         timeScale: this.timeScale,
         paused: this.paused,
-        entityCount: 1 + this.runState.entities.length,
+        godMode: this.godMode,
+        entityCount:
+          1 +
+          this.combatSystem.enemies.length +
+          this.combatSystem.lootDrops.length,
+        enemyCount: this.combatSystem.enemies.length,
+        lootDropCount: this.combatSystem.lootDrops.length,
         runListenerCount: this.eventBus.listenerCount(undefined, 'run'),
         runResetCount: this.runResetCount,
         dataValidation: this.dataValidation,
@@ -515,6 +576,7 @@ export class GameEngine {
 
   private fixedUpdate(dtSec: number): void {
     this.elapsedSec += dtSec;
+    this.renderer.effects.update(dtSec);
 
     if (this.uiNoticeTimerSec > 0) {
       this.uiNoticeTimerSec -= dtSec;
@@ -534,6 +596,9 @@ export class GameEngine {
       const prevY = prevPlayer.y;
       const prevAim = prevPlayer.aimAngleRad;
       const prevNearbyId = this.movementSystem.getNearbyInteractable()?.id ?? null;
+      const prevEnemyCount = this.combatSystem.enemies.length;
+      const prevDropCount = this.combatSystem.lootDrops.length;
+      const prevHp = this.combatSystem.playerHealth.current;
 
       this.movementSystem.stepMovement({
         dtSec,
@@ -554,23 +619,16 @@ export class GameEngine {
       );
 
       const nextNearby = this.movementSystem.getNearbyInteractable();
-      if (
-        Math.abs(currPlayer.x - prevX) > 0.05 ||
-        Math.abs(currPlayer.y - prevY) > 0.05 ||
-        Math.abs(currPlayer.aimAngleRad - prevAim) > 0.005 ||
-        (nextNearby?.id ?? null) !== prevNearbyId
-      ) {
-        this.markSnapshotDirty();
-      }
 
-      // Keyboard interact edge ([E] / [Space])
+      // Check hotspot interactions BEFORE attack so clicking a portal does not swing
+      let clickedHotspot = false;
       if (this.input.consumeInteractPressed() && nextNearby) {
         this.triggerInteractable(nextNearby);
+        clickedHotspot = true;
       }
 
-      // Left-click directly on a scene hotspot
       const click = this.input.consumeCanvasClick();
-      if (click) {
+      if (!clickedHotspot && click) {
         const clickWorld = this.renderer.camera.screenToWorld(click.x, click.y);
         const clickedZone = this.movementSystem.findClickedInteractable(
           clickWorld.x,
@@ -579,17 +637,97 @@ export class GameEngine {
         );
         if (clickedZone) {
           this.triggerInteractable(clickedZone);
+          clickedHotspot = true;
         }
       }
+
+      // Active dungeon spawning & combat loop (M2)
+      const primaryAttackInput = this.input.consumePrimaryAttackActive();
+      if (!clickedHotspot && this.sceneMachine.state === 'dungeon') {
+        this.spawnSystem.stepSpawning({
+          dtSec,
+          biomeId: this.runState.biomeId,
+          layerIndex: this.runState.layerIndex,
+          layout: this.activeLayout,
+          playerX: currPlayer.x,
+          playerY: currPlayer.y,
+          enemies: this.combatSystem.enemies,
+        });
+
+        const attackRequested =
+          primaryAttackInput || this.saveData.settings.autoAttack;
+
+        const combatChanged = this.combatSystem.stepCombat({
+          dtSec,
+          layout: this.activeLayout,
+          player: currPlayer,
+          attackRequested,
+          biomeId: this.runState.biomeId,
+          godMode: this.godMode,
+          callbacks: {
+            onEnemyDefeated: () => {
+              this.runState.enemiesDefeated += 1;
+            },
+            onLootPicked: (ingredientId, quantity) => {
+              this.creditIngredient(ingredientId, quantity);
+            },
+            onFloatingText: (x, y, text, color) => {
+              this.renderer.effects.spawnFloatingText({ x, y, text, color });
+            },
+            onPlayerDefeated: () => {
+              // M2 safe KO handling (M4 upgrades this to ResultScreen settlement)
+              this.goToScene('kitchen');
+              this.showNotice('❤️ 体力耗尽已撤回厨房，已拾取的食材全额保留！');
+            },
+          },
+        });
+
+        if (combatChanged) {
+          this.markSnapshotDirty();
+        }
+      }
+
+      if (
+        Math.abs(currPlayer.x - prevX) > 0.05 ||
+        Math.abs(currPlayer.y - prevY) > 0.05 ||
+        Math.abs(currPlayer.aimAngleRad - prevAim) > 0.005 ||
+        (nextNearby?.id ?? null) !== prevNearbyId ||
+        this.combatSystem.enemies.length !== prevEnemyCount ||
+        this.combatSystem.lootDrops.length !== prevDropCount ||
+        this.combatSystem.playerHealth.current !== prevHp
+      ) {
+        this.markSnapshotDirty();
+      }
     } else {
-      // Drain stale edge inputs when modal/title/result is active.
       this.input.consumeInteractPressed();
       this.input.consumeCanvasClick();
+      this.input.consumePrimaryAttackActive();
     }
 
     for (const system of this.systems) {
       system.update(dtSec);
     }
+  }
+
+  private creditIngredient(ingredientId: string, quantity: number): void {
+    const def = INGREDIENTS_BY_ID.get(ingredientId);
+    const maxStack = def?.maxStack ?? 999;
+    const prevOwned = this.saveData.inventory[ingredientId] ?? 0;
+    const clampedNext = Math.min(maxStack, prevOwned + Math.max(0, quantity));
+    const actualDelta = clampedNext - prevOwned;
+
+    if (actualDelta > 0) {
+      this.saveData.inventory[ingredientId] = clampedNext;
+      this.runState.collectedIngredients[ingredientId] =
+        (this.runState.collectedIngredients[ingredientId] ?? 0) + actualDelta;
+      this.saveManager.save(this.saveData);
+    }
+
+    this.eventBus.emit('loot:picked', {
+      ingredientId,
+      quantity: actualDelta,
+    });
+    this.markSnapshotDirty();
   }
 
   private triggerInteractable(zone: InteractableZone): void {
@@ -642,10 +780,23 @@ export class GameEngine {
   }
 
   private renderFrame(): void {
+    const combat = this.combatSystem.playerCombat;
+    const hp = this.combatSystem.playerHealth;
+    const cooldownRatio =
+      combat.attackCooldownSec > 0
+        ? Math.max(0, Math.min(1, combat.cooldownRemainingSec / combat.attackCooldownSec))
+        : 0;
+
     this.renderer.render({
       scene: this.sceneMachine.state,
       layout: this.activeLayout,
       player: this.movementSystem.getPlayerState(),
+      playerInvulnerableSec: hp.invulnerableTimerSec,
+      playerHitFlashSec: hp.hitFlashTimerSec,
+      attackCooldownRatio: cooldownRatio,
+      enemies: this.combatSystem.enemies,
+      lootDrops: this.combatSystem.lootDrops,
+      slashEffects: this.combatSystem.slashEffects,
       nearbyInteractable: this.movementSystem.getNearbyInteractable(),
       highContrastOverlay: isFeatureEnabled('highContrastOverlay'),
       elapsedSec: this.elapsedSec,

@@ -16,8 +16,6 @@ interface DebugPanelProps {
 
 /**
  * Right-side collapsible developer debug panel toggled by F1 or Backquote (`).
- * Displays live engine telemetry, M1 spatial coordinates, move-speed stress slider,
- * timeScale, resetRun/clearSave, and Feature Flags.
  */
 export function DebugPanel({
   open,
@@ -57,10 +55,10 @@ export function DebugPanel({
       </div>
 
       <div className="flex-1 space-y-4 overflow-y-auto p-3">
-        {/* Runtime Diagnostics & M1 Spatial Telemetry */}
+        {/* Runtime Diagnostics & Spatial Telemetry */}
         <section className="space-y-1.5">
           <h3 className="font-semibold tracking-wider text-stone-400 uppercase">
-            引擎与空间监控
+            引擎与战斗监控
           </h3>
           <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-stone-800 bg-stone-900/70 p-2 font-mono">
             <div>
@@ -68,6 +66,22 @@ export function DebugPanel({
             </div>
             <div>
               FSM: <span className="text-amber-300">{snapshot.scene}</span>
+            </div>
+            <div data-testid="debug-hp">
+              HP:{' '}
+              <span className="text-rose-300">
+                {player.hp}/{player.maxHp}
+              </span>
+            </div>
+            <div data-testid="debug-kills">
+              Kills:{' '}
+              <span className="text-amber-200">{snapshot.run.enemiesDefeated}</span>
+            </div>
+            <div data-testid="debug-enemies">
+              Enemies: <span className="text-orange-300">{diagnostics.enemyCount}</span>
+            </div>
+            <div data-testid="debug-drops">
+              Drops: <span className="text-emerald-300">{diagnostics.lootDropCount}</span>
             </div>
             <div className="col-span-2" data-testid="debug-player-pos">
               Player:{' '}
@@ -85,15 +99,6 @@ export function DebugPanel({
               Aim: <span className="text-amber-200">{player.aimAngleDeg}°</span>
             </div>
             <div>
-              Mode:{' '}
-              <span className="text-stone-200">
-                {snapshot.controlMode === 'wasd_mouse' ? 'WASD' : 'Mouse'}
-              </span>
-            </div>
-            <div>
-              Entities: <span className="text-stone-100">{diagnostics.entityCount}</span>
-            </div>
-            <div>
               Run Subs:{' '}
               <span className="text-stone-100">{diagnostics.runListenerCount}</span>
             </div>
@@ -104,11 +109,54 @@ export function DebugPanel({
           </div>
         </section>
 
+        {/* M2 Combat Quick Controls */}
+        <section className="space-y-2">
+          <h3 className="font-semibold tracking-wider text-stone-400 uppercase">
+            M2 战斗测试
+          </h3>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => actions.setGodMode(!diagnostics.godMode)}
+              className={`rounded border px-2 py-1.5 text-[11px] transition ${
+                diagnostics.godMode
+                  ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                  : 'border-stone-700 bg-stone-900 text-stone-300'
+              }`}
+            >
+              🛡️ 无敌锁血: {diagnostics.godMode ? '开' : '关'}
+            </button>
+            <button
+              type="button"
+              onClick={() => actions.healPlayerFull()}
+              className="rounded border border-rose-700/70 bg-rose-950/60 px-2 py-1.5 text-[11px] text-rose-200 transition hover:bg-rose-900/70"
+            >
+              ❤️ 一键满血
+            </button>
+            <button
+              type="button"
+              disabled={snapshot.scene !== 'dungeon'}
+              onClick={() => actions.spawnEnemy('mushroom')}
+              className="rounded border border-stone-700 bg-stone-900 px-2 py-1.5 text-[11px] text-stone-200 transition hover:border-amber-500/60 disabled:opacity-40"
+            >
+              + 召唤蘑菇
+            </button>
+            <button
+              type="button"
+              disabled={snapshot.scene !== 'dungeon'}
+              onClick={() => actions.spawnEnemy('tomato')}
+              className="rounded border border-stone-700 bg-stone-900 px-2 py-1.5 text-[11px] text-stone-200 transition hover:border-amber-500/60 disabled:opacity-40"
+            >
+              + 召唤番茄
+            </button>
+          </div>
+        </section>
+
         {/* M1 Movement Stress & Control Mode */}
         <section className="space-y-2">
           <div className="flex items-center justify-between">
             <h3 className="font-semibold tracking-wider text-stone-400 uppercase">
-              M1 操控调参
+              操控调参
             </h3>
             <span className="font-mono text-amber-300">
               移速 {player.moveSpeedMult.toFixed(1)}x

@@ -4,6 +4,12 @@ import {
   PLAYER_BASE_STATS,
   TILE_SIZE,
 } from '@/config/constants';
+import { ENEMIES_BY_ID, INGREDIENTS_BY_ID } from '@/data';
+import type {
+  EnemyEntity,
+  LootDropEntity,
+  SlashArcEffect,
+} from '@/game/core/DungeonEntities';
 import type { GameSceneState } from '@/game/core/EventBus';
 import type {
   InteractableZone,
@@ -18,6 +24,12 @@ export interface SceneRenderPayload {
   readonly scene: GameSceneState;
   readonly layout: SceneLayout;
   readonly player: Readonly<PlayerSpatialState>;
+  readonly playerInvulnerableSec: number;
+  readonly playerHitFlashSec: number;
+  readonly attackCooldownRatio: number;
+  readonly enemies: readonly EnemyEntity[];
+  readonly lootDrops: readonly LootDropEntity[];
+  readonly slashEffects: readonly SlashArcEffect[];
   readonly nearbyInteractable: InteractableZone | null;
   readonly highContrastOverlay: boolean;
   readonly elapsedSec: number;
@@ -67,11 +79,29 @@ export class CanvasRenderer {
     this.drawInteractables(ctx, layout.interactables, nearbyInteractable, elapsedSec);
     this.drawObstacles(ctx, layout.obstacles);
 
+    if (scene === 'dungeon') {
+      this.drawLootDrops(ctx, payload.lootDrops, elapsedSec);
+      this.drawEnemies(ctx, payload.enemies);
+    }
+
     if (scene === 'kitchen' || scene === 'dungeon') {
       this.drawAimCone(ctx, player, payload.highContrastOverlay);
-      this.drawPlayer(ctx, player, payload.highContrastOverlay);
+      if (scene === 'dungeon') {
+        this.drawSlashEffects(ctx, payload.slashEffects);
+      }
+      this.drawPlayer(
+        ctx,
+        player,
+        payload.highContrastOverlay,
+        payload.playerInvulnerableSec,
+        payload.playerHitFlashSec,
+        payload.attackCooldownRatio,
+        elapsedSec,
+      );
       this.drawCursorReticle(ctx, player.mouseWorldX, player.mouseWorldY);
     }
+
+    this.effects.render(ctx);
 
     ctx.restore();
   }
@@ -82,11 +112,9 @@ export class CanvasRenderer {
   ): void {
     const { width, height, wallThickness } = layout;
 
-    // Wall outer shell
     ctx.fillStyle = layout.wallColor;
     ctx.fillRect(0, 0, width, height);
 
-    // Inner playable floor
     const innerX = wallThickness;
     const innerY = wallThickness;
     const innerW = width - wallThickness * 2;
@@ -95,7 +123,6 @@ export class CanvasRenderer {
     ctx.fillStyle = layout.floorColor;
     ctx.fillRect(innerX, innerY, innerW, innerH);
 
-    // Checkerboard floor tiles for clear speed & camera-motion perception
     ctx.fillStyle = layout.floorAltColor;
     for (let y = innerY; y < innerY + innerH; y += TILE_SIZE) {
       for (let x = innerX; x < innerX + innerW; x += TILE_SIZE) {
@@ -112,12 +139,10 @@ export class CanvasRenderer {
       }
     }
 
-    // Crisp wall inner trim
     ctx.strokeStyle = layout.accentColor;
     ctx.lineWidth = 3;
     ctx.strokeRect(innerX + 1.5, innerY + 1.5, innerW - 3, innerH - 3);
 
-    // Subtle floor room title watermark
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -132,20 +157,16 @@ export class CanvasRenderer {
     obstacles: readonly RectObstacle[],
   ): void {
     for (const obs of obstacles) {
-      // Soft drop shadow
       ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
       this.fillRoundedRect(ctx, obs.x + 4, obs.y + 6, obs.width, obs.height, 10);
 
-      // Body
       ctx.fillStyle = obs.fillColor;
       this.fillRoundedRect(ctx, obs.x, obs.y, obs.width, obs.height, 10);
 
-      // Border
       ctx.strokeStyle = obs.strokeColor;
       ctx.lineWidth = 2.5;
       this.strokeRoundedRect(ctx, obs.x, obs.y, obs.width, obs.height, 10);
 
-      // Icon & label if station
       const cx = obs.x + obs.width / 2;
       const cy = obs.y + obs.height / 2;
       if (obs.icon) {
@@ -181,7 +202,6 @@ export class CanvasRenderer {
       const isPortal =
         zone.kind === 'dungeon_portal' || zone.kind === 'kitchen_exit';
 
-      // Draw portal floor pad explicitly (non-solid walkable hotspot)
       if (isPortal) {
         ctx.save();
         ctx.fillStyle = isNearby
@@ -205,7 +225,6 @@ export class CanvasRenderer {
         ctx.restore();
       }
 
-      // Pulsing interaction ring when player approaches
       if (isNearby) {
         ctx.save();
         const expand = 6 + pulse * 4;
@@ -222,7 +241,6 @@ export class CanvasRenderer {
         );
         ctx.setLineDash([]);
 
-        // Floating [E] badge above hotspot
         const badgeX = zone.x + zone.width / 2;
         const badgeY = zone.y - 16 - pulse * 2;
         ctx.fillStyle = '#0c0a09';
@@ -241,10 +259,133 @@ export class CanvasRenderer {
     }
   }
 
-  /**
-   * Renders the sweeping-cone aim preview with high-contrast outer arc and side edges
-   * (Phase 0 visual rule).
-   */
+  private drawLootDrops(
+    ctx: CanvasRenderingContext2D,
+    drops: readonly LootDropEntity[],
+    elapsedSec: number,
+  ): void {
+    for (const drop of drops) {
+      const ing = INGREDIENTS_BY_ID.get(drop.ingredientId);
+      const bob = Math.sin(elapsedSec * 6 + drop.x * 0.05) * 3;
+      const y = drop.y + bob;
+
+      ctx.save();
+      // Ground shadow
+      ctx.beginPath();
+      ctx.ellipse(drop.x, drop.y + 11, 10, 4.5, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      ctx.fill();
+
+      // Glowing pickup aura
+      ctx.beginPath();
+      ctx.arc(drop.x, y, 14, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.22)';
+      ctx.fill();
+      ctx.strokeStyle = ing?.visual.color ?? '#fde047';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Ingredient icon
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '17px system-ui, sans-serif';
+      ctx.fillText(ing?.visual.icon ?? '🧺', drop.x, y + 1);
+      ctx.restore();
+    }
+  }
+
+  private drawEnemies(
+    ctx: CanvasRenderingContext2D,
+    enemies: readonly EnemyEntity[],
+  ): void {
+    for (const enemy of enemies) {
+      const def = ENEMIES_BY_ID.get(enemy.defId);
+      const isFlashing = enemy.hitFlashTimerSec > 0;
+
+      ctx.save();
+      // Shadow
+      ctx.beginPath();
+      ctx.ellipse(
+        enemy.x,
+        enemy.y + enemy.radius * 0.8,
+        enemy.radius * 0.88,
+        enemy.radius * 0.42,
+        0,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+      ctx.fill();
+
+      // Body
+      ctx.beginPath();
+      ctx.arc(enemy.x, enemy.y, enemy.radius, 0, Math.PI * 2);
+      ctx.fillStyle = isFlashing
+        ? '#ffffff'
+        : (def?.visual.fillColor ?? '#ef4444');
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = isFlashing
+        ? '#fef08a'
+        : (def?.visual.strokeColor ?? '#fecaca');
+      ctx.stroke();
+
+      // Icon
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `${Math.round(enemy.radius * 1.1)}px system-ui, sans-serif`;
+      ctx.fillText(def?.visual.icon ?? '👾', enemy.x, enemy.y + 1);
+
+      // Mini HP bar when damaged
+      if (enemy.hp < enemy.maxHp) {
+        const barW = Math.max(28, enemy.radius * 1.8);
+        const barH = 5;
+        const bx = enemy.x - barW / 2;
+        const by = enemy.y - enemy.radius - 11;
+        const ratio = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
+
+        ctx.fillStyle = 'rgba(12, 10, 9, 0.85)';
+        ctx.fillRect(bx - 1, by - 1, barW + 2, barH + 2);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(bx, by, barW * ratio, barH);
+      }
+
+      ctx.restore();
+    }
+  }
+
+  private drawSlashEffects(
+    ctx: CanvasRenderingContext2D,
+    slashes: readonly SlashArcEffect[],
+  ): void {
+    for (const slash of slashes) {
+      const t = Math.min(1, slash.elapsedSec / slash.durationSec);
+      const alpha = 1 - t;
+      const halfArcRad = ((slash.arcDeg * Math.PI) / 180) / 2;
+      const startAngle = slash.aimAngleRad - halfArcRad;
+      const endAngle = slash.aimAngleRad + halfArcRad;
+      const outerRadius = slash.range * (0.85 + 0.2 * t);
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.moveTo(slash.x, slash.y);
+      ctx.arc(slash.x, slash.y, outerRadius, startAngle, endAngle);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.48)';
+      ctx.fill();
+
+      // Bright sweeping blade arc rim
+      ctx.beginPath();
+      ctx.arc(slash.x, slash.y, outerRadius, startAngle, endAngle);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 6 * (1 - t * 0.5);
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   private drawAimCone(
     ctx: CanvasRenderingContext2D,
     player: Readonly<PlayerSpatialState>,
@@ -257,17 +398,15 @@ export class CanvasRenderer {
 
     ctx.save();
 
-    // Translucent warm golden cone fill
     ctx.beginPath();
     ctx.moveTo(player.x, player.y);
     ctx.arc(player.x, player.y, range, startAngle, endAngle);
     ctx.closePath();
     ctx.fillStyle = highContrast
       ? 'rgba(250, 204, 21, 0.34)'
-      : 'rgba(251, 191, 36, 0.22)';
+      : 'rgba(251, 191, 36, 0.2)';
     ctx.fill();
 
-    // High-contrast dark halo stroke underneath bright edge stroke
     ctx.lineJoin = 'round';
     ctx.strokeStyle = 'rgba(12, 10, 9, 0.85)';
     ctx.lineWidth = highContrast ? 6 : 4.5;
@@ -277,7 +416,6 @@ export class CanvasRenderer {
     ctx.lineWidth = highContrast ? 3 : 2.2;
     ctx.stroke();
 
-    // Center direction guide tick
     ctx.beginPath();
     ctx.moveTo(
       player.x + Math.cos(player.aimAngleRad) * (player.radius + 8),
@@ -294,18 +432,23 @@ export class CanvasRenderer {
     ctx.restore();
   }
 
-  /**
-   * Renders the top-down Chef Knight greybox avatar with mandatory high-contrast outline
-   * and geometric chef toque + spatula pointer.
-   */
   private drawPlayer(
     ctx: CanvasRenderingContext2D,
     player: Readonly<PlayerSpatialState>,
     highContrast: boolean,
+    invulnerableSec: number,
+    hitFlashSec: number,
+    attackCooldownRatio: number,
+    elapsedSec: number,
   ): void {
     const { x, y, radius, aimAngleRad } = player;
 
     ctx.save();
+
+    // Subtle blink during invulnerability frames
+    if (invulnerableSec > 0 && Math.floor(elapsedSec * 18) % 2 === 0) {
+      ctx.globalAlpha = 0.6;
+    }
 
     // Ground shadow
     ctx.beginPath();
@@ -321,14 +464,30 @@ export class CanvasRenderer {
 
     ctx.beginPath();
     ctx.arc(x, y, radius + 1.5, 0, Math.PI * 2);
-    ctx.fillStyle = highContrast ? '#22d3ee' : '#fef9c3';
+    ctx.fillStyle =
+      hitFlashSec > 0 ? '#fb7185' : highContrast ? '#22d3ee' : '#fef9c3';
     ctx.fill();
 
     // Knight body circle
     ctx.beginPath();
     ctx.arc(x, y, radius - 1.5, 0, Math.PI * 2);
-    ctx.fillStyle = '#f59e0b';
+    ctx.fillStyle = hitFlashSec > 0 ? '#ffffff' : '#f59e0b';
     ctx.fill();
+
+    // Attack cooldown arc indicator when cooling down
+    if (attackCooldownRatio > 0.02) {
+      ctx.beginPath();
+      ctx.arc(
+        x,
+        y,
+        radius + 6.5,
+        -Math.PI / 2,
+        -Math.PI / 2 + Math.PI * 2 * (1 - attackCooldownRatio),
+      );
+      ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+    }
 
     // Geometric Chef Toque hat centered on top
     ctx.fillStyle = '#ffffff';
@@ -343,7 +502,7 @@ export class CanvasRenderer {
     ctx.fillRect(x - 7, y - 3, 14, 5);
     ctx.strokeRect(x - 7, y - 3, 14, 5);
 
-    // Directional spatula marker on player perimeter
+    // Directional spatula marker
     const tipX = x + Math.cos(aimAngleRad) * (radius + 9);
     const tipY = y + Math.sin(aimAngleRad) * (radius + 9);
     ctx.beginPath();
