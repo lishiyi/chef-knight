@@ -1,0 +1,199 @@
+import { TIME_SCALE_OPTIONS } from '@/config/constants';
+import { FEATURE_FLAG_META } from '@/config/featureFlags';
+import type { ReadonlyGameSnapshot } from '@/game/core';
+import type { DebugActions } from './debugActions';
+
+interface DebugPanelProps {
+  readonly open: boolean;
+  readonly onClose: () => void;
+  readonly snapshot: ReadonlyGameSnapshot;
+  readonly actions: DebugActions;
+}
+
+/**
+ * Right-side collapsible developer debug panel toggled by F1 or Backquote (`).
+ * Phase 1 provides diagnostics, timeScale, resetRun/clearSave, and Feature Flags.
+ */
+export function DebugPanel({
+  open,
+  onClose,
+  snapshot,
+  actions,
+}: DebugPanelProps) {
+  if (!open) {
+    return null;
+  }
+
+  const { diagnostics, featureFlags } = snapshot;
+  const validation = diagnostics.dataValidation;
+
+  return (
+    <aside
+      data-testid="debug-panel"
+      className="fixed top-3 right-3 bottom-3 z-50 flex w-80 flex-col overflow-hidden rounded-xl border border-amber-500/40 bg-stone-950/95 text-xs text-stone-200 shadow-2xl backdrop-blur"
+    >
+      <div className="flex items-center justify-between border-b border-stone-800 px-3 py-2.5">
+        <div className="flex items-center gap-2">
+          <span className="inline-block h-2 w-2 rounded-full bg-emerald-400" />
+          <span className="font-semibold tracking-wide text-amber-300">
+            Chef Knight Debug
+          </span>
+          <span className="rounded bg-stone-800 px-1.5 py-0.5 font-mono text-[10px] text-stone-400">
+            F1 / `
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded px-1.5 py-0.5 text-stone-400 transition hover:bg-stone-800 hover:text-stone-100"
+        >
+          ✕
+        </button>
+      </div>
+
+      <div className="flex-1 space-y-4 overflow-y-auto p-3">
+        {/* Runtime Diagnostics */}
+        <section className="space-y-1.5">
+          <h3 className="font-semibold tracking-wider text-stone-400 uppercase">
+            引擎监控
+          </h3>
+          <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-stone-800 bg-stone-900/70 p-2 font-mono">
+            <div>
+              FPS: <span className="text-emerald-400">{diagnostics.fps}</span>
+            </div>
+            <div>
+              FSM: <span className="text-amber-300">{snapshot.scene}</span>
+            </div>
+            <div>
+              Entities: <span className="text-stone-100">{diagnostics.entityCount}</span>
+            </div>
+            <div>
+              Run Subs:{' '}
+              <span className="text-stone-100">{diagnostics.runListenerCount}</span>
+            </div>
+            <div className="col-span-2">
+              resetRun() 次数:{' '}
+              <span className="text-sky-300">{diagnostics.runResetCount}</span>
+            </div>
+          </div>
+        </section>
+
+        {/* Data Validation */}
+        <section className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <h3 className="font-semibold tracking-wider text-stone-400 uppercase">
+              src/data/ 校验
+            </h3>
+            <span
+              className={
+                validation.ok
+                  ? 'rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-emerald-300'
+                  : 'rounded bg-rose-500/20 px-1.5 py-0.5 font-mono text-rose-300'
+              }
+            >
+              {validation.ok ? 'PASS' : `${validation.errors.length} ERRORS`}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-x-2 gap-y-1 rounded-lg border border-stone-800 bg-stone-900/70 p-2 font-mono text-[11px] text-stone-300">
+            <div>Biomes: {validation.counts.biomes}</div>
+            <div>Enemies: {validation.counts.enemies}</div>
+            <div>Ingredients: {validation.counts.ingredients}</div>
+            <div>Recipes: {validation.counts.recipes}</div>
+            <div>Skill Nodes: {validation.counts.skillNodes}</div>
+            <div>Signatures: {validation.counts.signatureSkills}</div>
+            <div>Quests: {validation.counts.questTemplates}</div>
+            <div>Achievements: {validation.counts.achievements}</div>
+          </div>
+        </section>
+
+        {/* Time Scale & Lifecycle Controls */}
+        <section className="space-y-2">
+          <h3 className="font-semibold tracking-wider text-stone-400 uppercase">
+            倍速与重置控制
+          </h3>
+          <div className="grid grid-cols-4 gap-1">
+            {TIME_SCALE_OPTIONS.map((scale) => (
+              <button
+                key={scale}
+                type="button"
+                onClick={() => actions.setTimeScale(scale)}
+                className={`rounded border px-2 py-1 font-mono transition ${
+                  diagnostics.timeScale === scale
+                    ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                    : 'border-stone-700 bg-stone-900 text-stone-300 hover:border-stone-500'
+                }`}
+              >
+                {scale}x
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => actions.togglePause(!diagnostics.paused)}
+              className="rounded border border-stone-700 bg-stone-900 px-2 py-1.5 text-stone-200 transition hover:border-amber-500/60"
+            >
+              {diagnostics.paused ? '▶ 继续循环' : '⏸ 暂停循环'}
+            </button>
+            <button
+              type="button"
+              onClick={() => actions.resetRun()}
+              className="rounded border border-sky-700/70 bg-sky-950/60 px-2 py-1.5 text-sky-200 transition hover:bg-sky-900/70"
+            >
+              ↺ resetRun()
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => actions.clearSave()}
+            className="w-full rounded border border-rose-800/80 bg-rose-950/60 px-2 py-1.5 text-rose-200 transition hover:bg-rose-900/70"
+          >
+            🗑 清空本地存档（SaveManager.clear）
+          </button>
+        </section>
+
+        {/* Feature Flags (v1.0 default all false) */}
+        <section className="space-y-2">
+          <div className="flex items-center justify-between">
+            <h3 className="font-semibold tracking-wider text-stone-400 uppercase">
+              Feature Flags（默认全关）
+            </h3>
+            <button
+              type="button"
+              onClick={() => actions.resetAllFeatureFlags()}
+              className="text-[11px] text-amber-400 hover:underline"
+            >
+              全部关闭
+            </button>
+          </div>
+          <div className="space-y-1.5">
+            {FEATURE_FLAG_META.map((flag) => {
+              const checked = featureFlags[flag.key];
+              return (
+                <label
+                  key={flag.key}
+                  className="flex cursor-pointer items-start justify-between gap-2 rounded-lg border border-stone-800 bg-stone-900/60 p-2 hover:border-stone-700"
+                >
+                  <div>
+                    <div className="font-medium text-stone-200">{flag.labelZh}</div>
+                    <div className="text-[10px] text-stone-500">{flag.phase}</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={(e) =>
+                      actions.setFeatureFlag(flag.key, e.target.checked)
+                    }
+                    className="mt-0.5 accent-amber-500"
+                  />
+                </label>
+              );
+            })}
+          </div>
+        </section>
+      </div>
+    </aside>
+  );
+}

@@ -1,0 +1,109 @@
+/**
+ * Shared domain primitives and canonical ID unions for Chef Knight data tables.
+ * Strictly aligned with Phase 0 original gameplay specification.
+ */
+
+export type BiomeId =
+  | 'fungal_foyer'
+  | 'seafood_sewers'
+  | 'juicy_jungle'
+  | 'candy_caverns';
+
+export type CurrencyType = 'gold' | 'greenGems' | 'redGems';
+
+export type CurrencyCost = Readonly<Partial<Record<CurrencyType, number>>>;
+
+export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic';
+
+/**
+ * Four-way stove burner skill tree directions:
+ * - top:    Combat & 4 signature skills
+ * - right:  Dungeon timer & mob spawn density
+ * - left:   Dish sell price & gem drops
+ * - bottom: Cooking efficiency & Goblin Assistants
+ */
+export type SkillBranch = 'top' | 'right' | 'left' | 'bottom';
+
+export type ControlMode = 'wasd_mouse' | 'mouse_only';
+
+export type SignatureSkillId =
+  | 'chain_lightning'
+  | 'rolling_pin'
+  | 'schnitzel_hammer'
+  | 'spinning_spatulas';
+
+export type AchievementId =
+  | 'fungal_foyer_clear'
+  | 'seafood_sewers_clear'
+  | 'juicy_jungle_clear'
+  | 'its_pizza_time'
+  | 'master_chef'
+  | 'bolt_of_lightning'
+  | 'they_see_me_rollin'
+  | 'hammer_down'
+  | 'horizontally_spinning_chef';
+
+export interface AchievementDef {
+  readonly id: AchievementId;
+  readonly name: string;
+  readonly nameZh: string;
+  readonly conditionZh: string;
+}
+
+/** 9 original Steam achievements used as Phase 3 regression checklist. */
+export const ACHIEVEMENTS: readonly AchievementDef[] = [
+  {
+    id: 'fungal_foyer_clear',
+    name: 'Fungal Foyer Clear',
+    nameZh: '菌菇前厅通关',
+    conditionZh: '打通菌菇前厅第 4 层并开启大宝箱。',
+  },
+  {
+    id: 'seafood_sewers_clear',
+    name: 'Seafood Sewers Clear',
+    nameZh: '海鲜下水道通关',
+    conditionZh: '打通海鲜下水道第 4 层并开启大宝箱。',
+  },
+  {
+    id: 'juicy_jungle_clear',
+    name: 'Juicy Jungle Clear',
+    nameZh: '多汁丛林通关',
+    conditionZh: '打通多汁丛林第 4 层并开启大宝箱。',
+  },
+  {
+    id: 'its_pizza_time',
+    name: "It's Pizza Time",
+    nameZh: '披萨狂欢时刻',
+    conditionZh: '打通糖果洞窟第 4 层并触发团圆结局。',
+  },
+  {
+    id: 'master_chef',
+    name: 'Master Chef',
+    nameZh: '地牢大厨大师',
+    conditionZh: '点亮四向炉灶技能树中的全部节点。',
+  },
+  {
+    id: 'bolt_of_lightning',
+    name: 'Bolt of Lightning!',
+    nameZh: '雷霆一击！',
+    conditionZh: '解锁并触发招牌技能：连锁闪电。',
+  },
+  {
+    id: 'they_see_me_rollin',
+    name: 'They see me rollin`',
+    nameZh: '滚压全场',
+    conditionZh: '解锁并触发招牌技能：擀面杖滚压。',
+  },
+  {
+    id: 'hammer_down',
+    name: 'Hammer Down!',
+    nameZh: '重锤落地！',
+    conditionZh: '解锁并触发招牌技能：炸肉排重锤。',
+  },
+  {
+    id: 'horizontally_spinning_chef',
+    name: 'Horizontally Spinning Chef',
+    nameZh: '水平旋转大厨',
+    conditionZh: '解锁并触发招牌技能：旋转锅铲。',
+  },
+];
