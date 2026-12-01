@@ -1,21 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
-  <defs>
-
-  </defs>
-
-    <ellipse cx="64" cy="108" rx="42" ry="11" fill="rgba(43,27,18,0.28)"/>
-    <!-- Wooden lectern stand -->
-    <rect x="24" y="24" width="80" height="82" rx="10" fill="#6b21a8" stroke="#2b1b12" stroke-width="5"/>
-    <!-- Open cream parchment pages -->
-    <path d="M16 34 Q40 24 64 36 Q88 24 112 34 L108 94 Q84 84 64 96 Q44 84 20 94 Z" fill="#fef3c7" stroke="#2b1b12" stroke-width="4.5" stroke-linejoin="round"/>
-    <line x1="64" y1="36" x2="64" y2="96" stroke="#2b1b12" stroke-width="3.5"/>
-    <!-- Hand-sketched dish diagram & ink lines -->
-    <circle cx="42" cy="58" r="11" fill="#fb923c" stroke="#2b1b12" stroke-width="3"/>
-    <line x1="28" y1="78" x2="54" y2="78" stroke="#92400e" stroke-width="3.5" stroke-linecap="round"/>
-    <line x1="74" y1="50" x2="98" y2="50" stroke="#92400e" stroke-width="3.5" stroke-linecap="round"/>
-    <line x1="74" y1="62" x2="96" y2="62" stroke="#92400e" stroke-width="3.5" stroke-linecap="round"/>
-    <line x1="74" y1="74" x2="92" y2="74" stroke="#92400e" stroke-width="3.5" stroke-linecap="round"/>
-    <!-- Red ribbon bookmark -->
-    <path d="M62 84 L58 112 L65 106 L71 112 L68 84 Z" fill="#e11d48" stroke="#2b1b12" stroke-width="3"/>
-    
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 110">
+  <ellipse cx="60" cy="100" rx="46" ry="8" fill="#0d0a0c" opacity="0.45"/>
+  <!-- Low wooden table -->
+  <g stroke="#1b1416" stroke-width="3.8" stroke-linejoin="round">
+    <rect x="18" y="74" width="12" height="24" rx="2" fill="#7c4a24"/>
+    <rect x="90" y="74" width="12" height="24" rx="2" fill="#683c1c"/>
+    <rect x="10" y="64" width="100" height="14" rx="4" fill="#b3723d"/>
+    <rect x="12" y="72" width="96" height="5" fill="#8c5428" stroke="none"/>
+    <rect x="10" y="64" width="100" height="14" rx="4" fill="none"/>
+  </g>
+  <!-- Thick crimson leather recipe book -->
+  <g stroke="#1b1416" stroke-width="3.5" stroke-linejoin="round">
+    <path d="M22 46 L72 46 L78 58 L28 58 Z" fill="#c93b36"/>
+    <rect x="24" y="54" width="52" height="12" rx="2" fill="#f5ecd6"/>
+    <path d="M22 46 L72 46 L78 55 L28 55 Z" fill="#d9463e"/>
+    <!-- Gold chef crown emblem on book cover -->
+    <path d="M42 52 L44 48 L48 50 L52 48 L54 52 Z" fill="#f3c14b" stroke="#1b1416" stroke-width="1.8"/>
+    <line x1="30" y1="60" x2="72" y2="60" stroke="#c8b99c" stroke-width="2"/>
+  </g>
+  <!-- Glass inkwell & white feather quill -->
+  <g stroke="#1b1416" stroke-width="3" stroke-linejoin="round">
+    <path d="M84 52 L98 52 L100 64 L82 64 Z" fill="#3b4d63"/>
+    <rect x="86" y="47" width="10" height="5" rx="1.5" fill="#6c7d92"/>
+    <path d="M92 50 C98 32 106 18 112 16 C111 28 103 42 94 50 Z" fill="#eef4f7"/>
+    <path d="M92 50 L108 20" stroke="#9fb3c4" stroke-width="1.8"/>
+  </g>
 </svg>

@@ -267,8 +267,17 @@ export class MovementSystem implements IGameSystem {
     const r = this.player.radius;
     const minX = layout.wallThickness + r;
     const maxX = Math.max(minX, layout.width - layout.wallThickness - r);
-    const minY = layout.wallThickness + r;
-    const maxY = Math.max(minY, layout.height - layout.wallThickness - r);
+    const minY = Math.max(
+      layout.wallThickness + r,
+      layout.walkableMinY ?? layout.wallThickness + r,
+    );
+    const maxY = Math.max(
+      minY,
+      Math.min(
+        layout.height - layout.wallThickness - r,
+        layout.walkableMaxY ?? layout.height - layout.wallThickness - r,
+      ),
+    );
 
     // Two relaxation passes keep corners & adjacent obstacles cleanly resolved.
     for (let iter = 0; iter < 2; iter += 1) {

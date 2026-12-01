@@ -116,15 +116,15 @@ describe('M1 Movement, Collision & Camera', () => {
     );
     expect(engine.goToScene('kitchen')).toBe(true);
 
-    // Walk straight north toward the top-center Dungeon Portal
-    engine.input.setVirtualKey('KeyW', true);
-    for (let i = 0; i < 120; i += 1) {
+    // Walk east along the 2.5D kitchen corridor toward the arched Dungeon Doorway on the right
+    engine.input.setVirtualKey('KeyD', true);
+    for (let i = 0; i < 180; i += 1) {
       engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
       if (engine.getSnapshot().nearbyInteractable?.kind === 'dungeon_portal') {
         break;
       }
     }
-    engine.input.setVirtualKey('KeyW', false);
+    engine.input.setVirtualKey('KeyD', false);
     expect(engine.getSnapshot().nearbyInteractable?.kind).toBe('dungeon_portal');
 
     // Trigger interact ([E]) to enter Dungeon

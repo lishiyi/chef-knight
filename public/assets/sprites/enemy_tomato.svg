@@ -1,24 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
-  <defs>
-
-    <radialGradient id="et_red" cx="35%" cy="30%" r="70%">
-      <stop offset="0%" stop-color="#fb7185"/>
-      <stop offset="50%" stop-color="#ef4444"/>
-      <stop offset="100%" stop-color="#991b1b"/>
-    </radialGradient>
-    
-  </defs>
-
-    <ellipse cx="64" cy="112" rx="38" ry="10" fill="rgba(43,27,18,0.28)"/>
-    <ellipse cx="64" cy="70" rx="44" ry="40" fill="url(#et_red)" stroke="#2b1b12" stroke-width="5"/>
-    <!-- Gloss highlight -->
-    <ellipse cx="42" cy="52" rx="10" ry="6" transform="rotate(-25 42 52)" fill="#fecaca" opacity="0.65"/>
-    <!-- Leafy green calyx crown -->
-    <path d="M64 34 L44 18 L54 36 L34 38 L58 44 L64 26 L70 44 L94 38 L74 36 L84 18 Z" fill="#22c55e" stroke="#2b1b12" stroke-width="4" stroke-linejoin="round"/>
-    <!-- Furious eyebrows & wide mouth -->
-    <circle cx="48" cy="72" r="4.5" fill="#2b1b12"/>
-    <circle cx="80" cy="72" r="4.5" fill="#2b1b12"/>
-    <path d="M38 62 L56 68 M90 62 L72 68" stroke="#2b1b12" stroke-width="4" stroke-linecap="round"/>
-    <path d="M50 86 Q64 78 78 86 Q64 96 50 86 Z" fill="#450a0a" stroke="#2b1b12" stroke-width="3.5"/>
-    
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <ellipse cx="48" cy="84" rx="22" ry="6" fill="#0d0a0c" opacity="0.4"/>
+  <!-- Flapping green leaf wings (steam_header.jpg & steam_ss_4.jpg!) -->
+  <path d="M24 48 C6 36 4 24 14 24 C18 28 19 34 26 38 Z" fill="#3da34d" stroke="#1b1416" stroke-width="3.5" stroke-linejoin="round"/>
+  <path d="M72 48 C90 36 92 24 82 24 C78 28 77 34 70 38 Z" fill="#2c823a" stroke="#1b1416" stroke-width="3.5" stroke-linejoin="round"/>
+  <!-- Plump glossy crimson tomato body -->
+  <ellipse cx="48" cy="54" rx="27" ry="24" fill="#df2c26" stroke="#1b1416" stroke-width="4"/>
+  <path d="M62 34 A26 23 0 0 1 68 70 A25 22 0 0 1 42 77 C56 72 65 55 62 34 Z" fill="#a81d18" stroke="none"/>
+  <ellipse cx="35" cy="43" rx="7" ry="4" transform="rotate(-24 35 43)" fill="#ff8278" opacity="0.65" stroke="none"/>
+  <!-- Star leafy stem calyx -->
+  <path d="M48 22 L51 32 L63 29 L54 37 L60 44 L48 39 L36 44 L42 37 L33 29 L45 32 Z" fill="#3da34d" stroke="#1b1416" stroke-width="3" stroke-linejoin="round"/>
+  <!-- Expressive cheeky eyes & little mouth -->
+  <circle cx="38" cy="56" r="3.4" fill="#1b1416"/>
+  <circle cx="58" cy="56" r="3.4" fill="#1b1416"/>
+  <path d="M33 50 L43 53 M63 50 L53 53" stroke="#1b1416" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M42 66 Q48 62 54 66" fill="none" stroke="#1b1416" stroke-width="2.8" stroke-linecap="round"/>
 </svg>

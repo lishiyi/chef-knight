@@ -52,6 +52,7 @@ export interface KitchenRenderState {
   readonly progressRatio: number;
   readonly canAffordActiveRecipe: boolean;
   readonly hasAlternativeCookableRecipe: boolean;
+  readonly inventory: Readonly<Record<string, number>>;
   readonly totalCookedDishes: number;
   readonly seasoningUnlocked: boolean;
   readonly seasoningBags: number;
@@ -96,10 +97,10 @@ export interface SceneRenderPayload {
 }
 
 /**
- * Pure HTML5 Canvas 2D cozy hand-drawn storybook renderer (zero React dependencies).
- * Renders painted top-down kitchen & 4-biome dungeon arena backdrops plus bespoke hand-inked
- * SVG sprites for Chef Knight, Goblins, Kitchen Stations, 12 Monsters, 12 Ingredients,
- * 16 Dishes, Chests, Scrolls, and Portals with crisp fallback when assets are loading.
+ * Pure HTML5 Canvas 2D cel-shaded storybook renderer (zero React dependencies).
+ * Renders the official 2.5D front-elevation dungeon kitchen corridor and 4 dark-inked
+ * dungeon arenas with bespoke cel-shaded sprites, curved wobbling dish towers, steel
+ * butcher cleaver slashes, golden chain lightning, and olive foreground backpack.
  */
 export class CanvasRenderer {
   readonly assets = new AssetManager();
@@ -133,7 +134,7 @@ export class CanvasRenderer {
     const { layout, player, nearbyInteractable, scene, elapsedSec } = payload;
     const camOrigin = this.camera.getRenderOrigin();
 
-    ctx.fillStyle = '#1f150f';
+    ctx.fillStyle = '#141013';
     ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
     ctx.save();
@@ -143,13 +144,8 @@ export class CanvasRenderer {
     this.drawInteractables(ctx, layout.interactables, nearbyInteractable, elapsedSec);
 
     if (scene === 'kitchen') {
-      this.drawGoblinCustomers(
-        ctx,
-        payload.kitchenState.customers,
-        payload.kitchenState.departingCustomers,
-        elapsedSec,
-      );
-      this.drawGoblinAssistants(ctx, payload.kitchenState, elapsedSec);
+      // Back-row 2.5D kitchen stations & Dish Pickup Bench sit behind the foreground brick walkway
+      this.drawKitchenDishBench(ctx, payload.kitchenState);
     }
 
     this.drawObstacles(
@@ -162,6 +158,14 @@ export class CanvasRenderer {
     if (scene === 'kitchen') {
       this.drawCauldronOverlay(ctx, layout.obstacles, payload.kitchenState, elapsedSec);
       this.drawKitchenHints(ctx, layout.obstacles, payload.kitchenState, elapsedSec);
+      // Foreground goblins & assistants walk along the brick corridor IN FRONT of the cart & cauldron
+      this.drawGoblinAssistants(ctx, payload.kitchenState, elapsedSec);
+      this.drawGoblinCustomers(
+        ctx,
+        payload.kitchenState.customers,
+        payload.kitchenState.departingCustomers,
+        elapsedSec,
+      );
     }
 
     if (scene === 'dungeon') {
@@ -200,6 +204,7 @@ export class CanvasRenderer {
         payload.attackCooldownRatio,
         payload.slashEffects[payload.slashEffects.length - 1] ?? null,
         elapsedSec,
+        scene === 'dungeon',
       );
       if (
         scene === 'kitchen' &&
@@ -208,21 +213,28 @@ export class CanvasRenderer {
         this.drawCarriedDishStack(
           ctx,
           player.x,
-          player.y - player.radius - 26,
+          player.y - player.radius - 38,
           payload.kitchenState.carriedDishStack,
           payload.kitchenState.carriedDishId,
           payload.kitchenState.carriedDishIcon ?? '🍲',
           payload.kitchenState.totalCookedDishes,
           payload.kitchenState.seasonedDishCount,
+          player.vx,
           player.isMoving,
           elapsedSec,
         );
       }
-      this.drawCursorReticle(ctx, player.mouseWorldX, player.mouseWorldY);
+      if (scene === 'dungeon') {
+        this.drawCursorReticle(ctx, player.mouseWorldX, player.mouseWorldY);
+      }
     }
 
     this.effects.render(ctx);
     ctx.restore();
+
+    if (scene === 'kitchen' || scene === 'dungeon') {
+      this.drawForegroundBackpack(ctx);
+    }
 
     if (scene === 'dungeon') {
       this.drawOffscreenIndicators(ctx, payload, camOrigin, elapsedSec);
@@ -251,20 +263,18 @@ export class CanvasRenderer {
 
     if (bgImg) {
       ctx.drawImage(bgImg, 0, 0, width, height);
-      // Subtle contrast veil in dungeon so bright sprites & telegraphs always stay razor clear
+      // In dungeon arenas, subtle border framing keeps cel-shaded sprites razor sharp;
+      // in the 2.5D side-view kitchen, render full-bleed without a top-down box border.
       if (layout.sceneId === 'dungeon') {
-        ctx.fillStyle = 'rgba(20, 12, 8, 0.16)';
-        ctx.fillRect(0, 0, width, height);
+        ctx.strokeStyle = 'rgba(20, 14, 16, 0.72)';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(
+          wallThickness,
+          wallThickness,
+          width - wallThickness * 2,
+          height - wallThickness * 2,
+        );
       }
-      // Crisp hand-inked inner playable boundary rim
-      ctx.strokeStyle = 'rgba(43, 27, 18, 0.6)';
-      ctx.lineWidth = 4;
-      ctx.strokeRect(
-        wallThickness,
-        wallThickness,
-        width - wallThickness * 2,
-        height - wallThickness * 2,
-      );
       return;
     }
 
@@ -312,7 +322,7 @@ export class CanvasRenderer {
       if (trap.phase === 'cooldown') {
         ctx.beginPath();
         ctx.arc(trap.x, trap.y, trap.radius * 0.32, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(43, 27, 18, 0.36)';
+        ctx.fillStyle = 'rgba(27, 20, 22, 0.36)';
         ctx.fill();
         ctx.strokeStyle = trap.color;
         ctx.globalAlpha = 0.55;
@@ -325,7 +335,7 @@ export class CanvasRenderer {
         ctx.globalAlpha = 0.16 + pulse * 0.16;
         ctx.fill();
         ctx.globalAlpha = 0.95;
-        ctx.strokeStyle = '#2b1b12';
+        ctx.strokeStyle = '#1b1416';
         ctx.lineWidth = 5;
         ctx.setLineDash([8, 6]);
         ctx.stroke();
@@ -334,18 +344,52 @@ export class CanvasRenderer {
         ctx.stroke();
         ctx.setLineDash([]);
       } else {
+        // Cel-shaded organic hazard puddle/mist (layered translucent core, dark rim, animated bubbles & sheen)
+        const wobble = Math.sin(elapsedSec * 5 + trap.x * 0.03) * 2.5;
         ctx.beginPath();
         ctx.arc(trap.x, trap.y, trap.radius, 0, Math.PI * 2);
         ctx.fillStyle = trap.color;
-        ctx.globalAlpha = 0.48;
+        ctx.globalAlpha = 0.28;
         ctx.fill();
-        ctx.globalAlpha = 1;
-        ctx.strokeStyle = '#2b1b12';
-        ctx.lineWidth = 6;
+
+        ctx.beginPath();
+        ctx.arc(trap.x, trap.y, trap.radius * 0.72 + wobble * 0.4, 0, Math.PI * 2);
+        ctx.fillStyle = trap.color;
+        ctx.globalAlpha = 0.42;
+        ctx.fill();
+
+        // Crisp subtle cel outline & inner swirl ring
+        ctx.globalAlpha = 0.85;
+        ctx.beginPath();
+        ctx.arc(trap.x, trap.y, trap.radius, 0, Math.PI * 2);
+        ctx.strokeStyle = '#1b1416';
+        ctx.lineWidth = 3.5;
         ctx.stroke();
-        ctx.strokeStyle = '#fffbeb';
-        ctx.lineWidth = 3;
+
+        ctx.beginPath();
+        ctx.arc(trap.x, trap.y, trap.radius - 3.5, 0, Math.PI * 2);
+        ctx.strokeStyle = trap.color;
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([12, 8]);
         ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Animated cel bubbles / floating spore specks inside the hazard
+        ctx.fillStyle = '#fffbeb';
+        ctx.strokeStyle = '#1b1416';
+        ctx.lineWidth = 1.6;
+        for (let b = 0; b < 4; b += 1) {
+          const ang = elapsedSec * 1.1 + b * 1.57 + trap.x * 0.01;
+          const dist = trap.radius * (0.34 + ((b * 17) % 3) * 0.14);
+          const bx = trap.x + Math.cos(ang) * dist;
+          const by = trap.y + Math.sin(ang) * dist;
+          const br = 3.5 + Math.sin(elapsedSec * 6 + b * 2) * 1.4;
+          ctx.globalAlpha = 0.78;
+          ctx.beginPath();
+          ctx.arc(bx, by, Math.max(2, br), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
       }
       ctx.restore();
     }
@@ -359,7 +403,7 @@ export class CanvasRenderer {
       ctx.save();
       ctx.beginPath();
       ctx.arc(proj.x, proj.y, proj.radius + 2.5, 0, Math.PI * 2);
-      ctx.fillStyle = '#2b1b12';
+      ctx.fillStyle = '#1b1416';
       ctx.fill();
 
       ctx.beginPath();
@@ -384,17 +428,17 @@ export class CanvasRenderer {
 
       const w = pin.halfWidth * 1.75;
       const h = 24;
-      ctx.fillStyle = '#78350f';
-      ctx.strokeStyle = '#2b1b12';
-      ctx.lineWidth = 3;
+      ctx.fillStyle = '#8b4e24';
+      ctx.strokeStyle = '#1b1416';
+      ctx.lineWidth = 3.2;
       this.fillRoundedRect(ctx, -w / 2 - 14, -6, w + 28, 12, 5);
       this.strokeRoundedRect(ctx, -w / 2 - 14, -6, w + 28, 12, 5);
-      ctx.fillStyle = '#f59e0b';
+      ctx.fillStyle = '#df8d3b';
       this.fillRoundedRect(ctx, -w / 2, -h / 2, w, h, 9);
-      ctx.strokeStyle = '#2b1b12';
+      ctx.strokeStyle = '#1b1416';
       ctx.lineWidth = 3.5;
       this.strokeRoundedRect(ctx, -w / 2, -h / 2, w, h, 9);
-      ctx.fillStyle = 'rgba(254, 243, 199, 0.5)';
+      ctx.fillStyle = 'rgba(254, 243, 199, 0.52)';
       this.fillRoundedRect(ctx, -w / 2 + 8, -h / 2 + 4, w - 16, 5, 3);
       ctx.restore();
     }
@@ -404,6 +448,7 @@ export class CanvasRenderer {
     ctx: CanvasRenderingContext2D,
     bolts: readonly LightningBoltVisual[],
   ): void {
+    // Official Chef Knight Chain Lightning (steam_ss_4.jpg): vibrant electric gold zig-zag + crisp white 4-point impact stars!
     for (const bolt of bolts) {
       if (bolt.points.length < 2) continue;
       const alpha = Math.max(0, Math.min(1, bolt.remainingSec / bolt.durationSec));
@@ -415,18 +460,48 @@ export class CanvasRenderer {
       for (let i = 1; i < bolt.points.length; i += 1) {
         const pt = bolt.points[i]!;
         const prev = bolt.points[i - 1]!;
-        const midX = (prev.x + pt.x) / 2 + (i % 2 === 0 ? 12 : -12);
-        const midY = (prev.y + pt.y) / 2 + (i % 2 === 0 ? -10 : 10);
-        ctx.lineTo(midX, midY);
+        const segs = 3;
+        for (let s = 1; s < segs; s += 1) {
+          const f = s / segs;
+          const jag = (s + i) % 2 === 0 ? 11 : -11;
+          ctx.lineTo(
+            prev.x + (pt.x - prev.x) * f + jag,
+            prev.y + (pt.y - prev.y) * f - jag * 0.7,
+          );
+        }
         ctx.lineTo(pt.x, pt.y);
       }
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 7.5;
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 8.5;
       ctx.lineJoin = 'round';
       ctx.stroke();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2.8;
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 4.2;
       ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      // Impact 4-point white spark stars on struck enemies
+      for (let i = 1; i < bolt.points.length; i += 1) {
+        const pt = bolt.points[i]!;
+        ctx.save();
+        ctx.translate(pt.x, pt.y);
+        ctx.beginPath();
+        for (let k = 0; k < 8; k += 1) {
+          const r = k % 2 === 0 ? 14 : 5;
+          const a = (k * Math.PI) / 4;
+          if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.closePath();
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 2.5;
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
       ctx.restore();
     }
   }
@@ -473,15 +548,106 @@ export class CanvasRenderer {
       ctx.rotate(sp.angleRad + Math.PI / 2);
 
       ctx.fillStyle = '#78350f';
-      ctx.strokeStyle = '#2b1b12';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#1b1416';
+      ctx.lineWidth = 2.4;
       ctx.fillRect(-3.5, 2, 7, 15);
       ctx.strokeRect(-3.5, 2, 7, 15);
-      ctx.fillStyle = '#f1f5f9';
+      ctx.fillStyle = '#e2e8f0';
       this.fillRoundedRect(ctx, -10, -16, 20, 19, 4);
       this.strokeRoundedRect(ctx, -10, -16, 20, 19, 4);
       ctx.restore();
     }
+  }
+
+  /** Low wooden Dish Pickup Bench sitting right beside the Cauldron (steam_kitchen.jpg). */
+  private drawKitchenDishBench(
+    ctx: CanvasRenderingContext2D,
+    kitchen: KitchenRenderState,
+  ): void {
+    const bx = 516;
+    const by = 452;
+    const bw = 82;
+    const bh = 38;
+    ctx.save();
+    // Ground shadow
+    ctx.fillStyle = 'rgba(13, 10, 12, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(bx + bw / 2, by + bh, bw * 0.54, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Wooden legs & bench top
+    ctx.strokeStyle = '#1b1416';
+    ctx.lineWidth = 3.2;
+    ctx.fillStyle = '#7c4724';
+    ctx.fillRect(bx + 10, by + 14, 10, 22);
+    ctx.strokeRect(bx + 10, by + 14, 10, 22);
+    ctx.fillRect(bx + bw - 20, by + 14, 10, 22);
+    ctx.strokeRect(bx + bw - 20, by + 14, 10, 22);
+    ctx.fillStyle = '#b4713c';
+    this.fillRoundedRect(ctx, bx, by + 4, bw, 13, 4);
+    this.strokeRoundedRect(ctx, bx, by + 4, bw, 13, 4);
+
+    // Stacked cooked dish preview on bench when dishes are cooked
+    if (kitchen.totalCookedDishes > 0) {
+      const plates = Math.min(6, kitchen.totalCookedDishes);
+      const rid = kitchen.carriedDishId ?? kitchen.activeRecipeId;
+      const dishImg = rid ? this.assets.getReady(getDishSpriteUrl(rid)) : null;
+      for (let i = 0; i < plates; i += 1) {
+        const py = by + 2 - i * 8;
+        ctx.fillStyle = '#f8f4e8';
+        ctx.strokeStyle = '#1b1416';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(bx + bw / 2, py, 16, 4.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        if (i === plates - 1 && dishImg) {
+          ctx.drawImage(dishImg, bx + bw / 2 - 14, py - 18, 28, 28);
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  /** Official olive-green canvas backpack rim peeking up at bottom-center (steam_kitchen.jpg & dungeon). */
+  private drawForegroundBackpack(ctx: CanvasRenderingContext2D): void {
+    const cx = CANVAS_WIDTH / 2;
+    const y = CANVAS_HEIGHT - 30;
+    ctx.save();
+    ctx.strokeStyle = '#1b1416';
+    ctx.lineWidth = 4;
+    ctx.lineJoin = 'round';
+    // Side canvas straps
+    ctx.fillStyle = '#5d6b2d';
+    this.fillRoundedRect(ctx, cx - 102, y + 6, 22, 34, 8);
+    this.strokeRoundedRect(ctx, cx - 102, y + 6, 22, 34, 8);
+    this.fillRoundedRect(ctx, cx + 80, y + 6, 22, 34, 8);
+    this.strokeRoundedRect(ctx, cx + 80, y + 6, 22, 34, 8);
+    // Main rounded olive-green backpack mouth
+    ctx.fillStyle = '#4f5d24';
+    ctx.beginPath();
+    ctx.moveTo(cx - 90, CANVAS_HEIGHT + 6);
+    ctx.lineTo(cx - 82, y + 2);
+    ctx.quadraticCurveTo(cx, y - 14, cx + 82, y + 2);
+    ctx.lineTo(cx + 90, CANVAS_HEIGHT + 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Inner dark backpack pocket opening
+    ctx.fillStyle = '#2d3515';
+    ctx.beginPath();
+    ctx.moveTo(cx - 72, CANVAS_HEIGHT + 4);
+    ctx.lineTo(cx - 66, y + 8);
+    ctx.quadraticCurveTo(cx, y - 2, cx + 66, y + 8);
+    ctx.lineTo(cx + 72, CANVAS_HEIGHT + 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Stitched olive flap rim
+    ctx.fillStyle = '#6c7d33';
+    this.fillRoundedRect(ctx, cx - 64, y + 14, 128, 18, 7);
+    this.strokeRoundedRect(ctx, cx - 64, y + 14, 128, 18, 7);
+    ctx.restore();
   }
 
   private drawGoblinAssistants(
@@ -492,26 +658,28 @@ export class CanvasRenderer {
     const cookImg = this.assets.getReady(CORE_SPRITES.goblinCook);
     const waiterImg = this.assets.getReady(CORE_SPRITES.goblinWaiter);
 
+    // Goblin Sous-Chefs stand beside the Campfire Cauldron stirring the pot
     for (let i = 0; i < kitchen.goblinCookCount; i += 1) {
       const stir = kitchen.isCooking ? Math.sin(elapsedSec * 11 + i) * 5 : 0;
-      const x = 212 + stir * 0.5;
-      const y = 308 + i * 48 + Math.sin(elapsedSec * 7 + i) * 2.2;
+      const x = 608 + i * 194 + stir * 0.5;
+      const y = 486 + Math.sin(elapsedSec * 7 + i) * 2.2;
       if (cookImg) {
-        ctx.drawImage(cookImg, x - 22, y - 22, 44, 44);
+        ctx.drawImage(cookImg, x - 32, y - 36, 64, 64);
       } else {
         this.drawMiniAssistantFallback(ctx, x, y, '👨‍🍳');
       }
     }
 
+    // Goblin Waiters shuttle horizontally along the 2.5D brick floor between Cauldron & Food Cart
     for (let i = 0; i < kitchen.goblinServerCount; i += 1) {
       const activeShuttle = kitchen.totalCookedDishes > 0 || kitchen.isCooking;
       const t = activeShuttle
         ? 0.5 + 0.5 * Math.sin(elapsedSec * (1.7 + i * 0.35) + i * 2.1)
-        : 0.92;
-      const x = 490 + t * (855 - 490);
-      const y = 294 + i * 42 + Math.sin(elapsedSec * 12 + i) * 2.5;
+        : 0.14 + i * 0.12;
+      const x = 328 + t * (590 - 328);
+      const y = 524 + i * 18 + Math.abs(Math.sin(elapsedSec * 12 + i)) * 3;
       if (waiterImg) {
-        ctx.drawImage(waiterImg, x - 22, y - 22, 44, 44);
+        ctx.drawImage(waiterImg, x - 32, y - 36, 64, 64);
       } else {
         this.drawMiniAssistantFallback(ctx, x, y, '🍽️');
       }
@@ -641,39 +809,50 @@ export class CanvasRenderer {
         if (isLockedSeasoning) {
           ctx.globalAlpha = 0.56;
         }
-        // Soft warm contact shadow beneath hand-drawn station sprite
-        ctx.fillStyle = 'rgba(43, 27, 18, 0.34)';
-        this.fillRoundedRect(
-          ctx,
-          obs.x + 6,
-          obs.y + obs.height - 14,
-          obs.width - 12,
-          20,
-          10,
-        );
         ctx.drawImage(
           stationImg,
-          obs.x - 6,
-          obs.y - 10,
-          obs.width + 12,
-          obs.height + 14,
+          obs.x - 4,
+          obs.y - 4,
+          obs.width + 8,
+          obs.height + 8,
         );
 
-        // Warm parchment wooden signboard plaque under station
+        // Decorative mini stack of served bowls resting on the Red-Roof Food Cart counter
+        if (obs.id === 'station_serving_counter') {
+          const stackX = obs.x + 132;
+          const stackBaseY = obs.y + 158;
+          for (let s = 0; s < 5; s += 1) {
+            const sy = stackBaseY - s * 7.5;
+            ctx.fillStyle = s < 2 ? '#3b5998' : '#2f7a4d';
+            ctx.strokeStyle = '#1b1416';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.ellipse(stackX, sy, 15, 4.2, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+
+        // Sleek dark dungeon signboard pill neatly tucked below each station
         if (obs.labelZh) {
-          ctx.globalAlpha = 1;
+          ctx.globalAlpha = 0.92;
           const cx = obs.x + obs.width / 2;
-          const py = obs.y + obs.height + 12;
-          ctx.font = '700 11px system-ui, -apple-system, sans-serif';
-          const tw = Math.max(70, ctx.measureText(obs.labelZh).width + 18);
-          ctx.fillStyle = isLockedSeasoning ? '#e7e5e4' : '#f8eed6';
-          this.fillRoundedRect(ctx, cx - tw / 2, py - 10, tw, 20, 6);
-          ctx.strokeStyle = '#3b2516';
-          ctx.lineWidth = 2;
-          this.strokeRoundedRect(ctx, cx - tw / 2, py - 10, tw, 20, 6);
+          const py =
+            obs.id === 'station_serving_counter'
+              ? obs.y - 10
+              : obs.y + obs.height + 12;
+          ctx.font = '700 10.5px system-ui, -apple-system, sans-serif';
+          const tw = Math.max(66, ctx.measureText(obs.labelZh).width + 16);
+          ctx.fillStyle = isLockedSeasoning
+            ? 'rgba(42, 37, 44, 0.85)'
+            : 'rgba(30, 22, 26, 0.86)';
+          this.fillRoundedRect(ctx, cx - tw / 2, py - 9.5, tw, 19, 6);
+          ctx.strokeStyle = isLockedSeasoning ? '#57534e' : '#784826';
+          ctx.lineWidth = 1.8;
+          this.strokeRoundedRect(ctx, cx - tw / 2, py - 9.5, tw, 19, 6);
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillStyle = isLockedSeasoning ? '#57534e' : '#2b1b12';
+          ctx.fillStyle = isLockedSeasoning ? '#a8a29e' : '#fde68a';
           ctx.fillText(obs.labelZh, cx, py);
         }
         ctx.restore();
@@ -944,28 +1123,21 @@ export class CanvasRenderer {
     const recipe = RECIPES_BY_ID.get(displayId);
     const dishImg = recipe ? this.assets.getReady(getDishSpriteUrl(recipe.id)) : null;
     const cx = cauldron.x + cauldron.width / 2;
-    const topY = cauldron.y - 18;
 
     ctx.save();
 
-    if (kitchen.isCooking) {
-      const glow = 0.45 + 0.35 * Math.sin(elapsedSec * 10);
-      ctx.strokeStyle = `rgba(251, 146, 60, ${glow.toFixed(2)})`;
-      ctx.lineWidth = 4;
-      this.strokeRoundedRect(
-        ctx,
-        cauldron.x - 6,
-        cauldron.y - 6,
-        cauldron.width + 12,
-        cauldron.height + 12,
-        16,
-      );
+    // 1) Render active dish emblem inside the cauldron's front iron plaque (matches steam_kitchen.jpg!)
+    if (dishImg) {
+      ctx.drawImage(dishImg, cx - 18, cauldron.y + 78, 36, 36);
+    }
 
-      const barW = cauldron.width - 10;
+    // 2) Boiling progress bar across base of cauldron
+    if (kitchen.isCooking) {
+      const barW = cauldron.width - 28;
       const barH = 11;
-      const bx = cauldron.x + 5;
-      const by = cauldron.y + cauldron.height - 10;
-      ctx.fillStyle = '#2b1b12';
+      const bx = cx - barW / 2;
+      const by = cauldron.y + cauldron.height - 20;
+      ctx.fillStyle = '#1b1416';
       this.fillRoundedRect(ctx, bx, by, barW, barH, 5);
       ctx.fillStyle = '#f59e0b';
       this.fillRoundedRect(
@@ -978,40 +1150,63 @@ export class CanvasRenderer {
       );
     }
 
-    const label = recipe
-      ? `${recipe.nameZh}${
-          kitchen.isCooking
-            ? ` ${Math.round(kitchen.progressRatio * 100)}%`
-            : kitchen.canAffordActiveRecipe
-              ? ' · 可煮'
-              : ' · 缺料'
-        }`
-      : '大锅空闲';
+    // 3) Official crisp white floating Speech-Bubble Ingredient Indicator above the boiling water!
+    const bob = Math.sin(elapsedSec * 4) * 2.5;
+    const bubbleY = cauldron.y - 24 + bob;
+    const primaryReq = recipe?.ingredients[0];
+    const reqImg = primaryReq
+      ? this.assets.getReady(getIngredientSpriteUrl(primaryReq.ingredientId))
+      : null;
+    const ownedQty = primaryReq
+      ? (kitchen.inventory[primaryReq.ingredientId] ?? 0)
+      : 0;
+    const bubbleW = 64;
+    const bubbleH = 54;
 
-    ctx.font = '800 11px system-ui, -apple-system, sans-serif';
-    const textW = Math.max(108, ctx.measureText(label).width + 36);
-    ctx.fillStyle = '#f8eed6';
-    this.fillRoundedRect(ctx, cx - textW / 2, topY - 13, textW, 24, 8);
-    ctx.strokeStyle = kitchen.isCooking
-      ? '#ea580c'
-      : kitchen.canAffordActiveRecipe
-        ? '#15803d'
-        : '#3b2516';
-    ctx.lineWidth = 2.2;
-    this.strokeRoundedRect(ctx, cx - textW / 2, topY - 13, textW, 24, 8);
+    ctx.fillStyle = '#f8f4ea';
+    ctx.strokeStyle = '#1b1416';
+    ctx.lineWidth = 3;
+    this.fillRoundedRect(
+      ctx,
+      cx - bubbleW / 2,
+      bubbleY - bubbleH / 2,
+      bubbleW,
+      bubbleH,
+      10,
+    );
+    this.strokeRoundedRect(
+      ctx,
+      cx - bubbleW / 2,
+      bubbleY - bubbleH / 2,
+      bubbleW,
+      bubbleH,
+      10,
+    );
+    // Speech bubble tail triangle pointing down into pot
+    ctx.beginPath();
+    ctx.moveTo(cx - 8, bubbleY + bubbleH / 2 - 1);
+    ctx.lineTo(cx, bubbleY + bubbleH / 2 + 10);
+    ctx.lineTo(cx + 8, bubbleY + bubbleH / 2 - 1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Cover internal stroke line at tail join
+    ctx.fillRect(cx - 7, bubbleY + bubbleH / 2 - 3, 14, 4);
 
-    if (dishImg) {
-      ctx.drawImage(dishImg, cx - textW / 2 + 5, topY - 10, 18, 18);
+    if (reqImg) {
+      ctx.drawImage(reqImg, cx - 18, bubbleY - 22, 34, 34);
+    } else if (dishImg) {
+      ctx.drawImage(dishImg, cx - 18, bubbleY - 22, 34, 34);
     }
-
-    ctx.textAlign = 'center';
+    ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = kitchen.isCooking
-      ? '#9a3412'
-      : kitchen.canAffordActiveRecipe
-        ? '#14532d'
-        : '#44403c';
-    ctx.fillText(label, cx + (dishImg ? 8 : 0), topY - 1);
+    ctx.font = '800 12px ui-monospace, SFMono-Regular, monospace';
+    ctx.fillStyle = kitchen.canAffordActiveRecipe ? '#15803d' : '#b91c1c';
+    ctx.fillText(
+      primaryReq ? `${ownedQty}/${primaryReq.quantity}` : '0',
+      cx + bubbleW / 2 - 6,
+      bubbleY + 17,
+    );
     ctx.restore();
   }
 
@@ -1022,42 +1217,25 @@ export class CanvasRenderer {
     elapsedSec: number,
   ): void {
     const goblinImg = this.assets.getReady(CORE_SPRITES.goblinCustomer);
-    const bowlImg = this.assets.getReady(getDishSpriteUrl('mushroom_soup'));
 
-    for (const goblin of customers) {
-      const bob = Math.sin(elapsedSec * 4.5 + goblin.slotIndex) * 2.5;
+    // Draw back-to-front by Y so goblins overlap naturally in 2.5D perspective
+    const sorted = [...customers].sort((a, b) => a.y - b.y);
+    for (const goblin of sorted) {
+      const bob = Math.sin(elapsedSec * 4.5 + goblin.slotIndex) * 2.4;
       const gx = goblin.x;
       const gy = goblin.y + bob;
 
       ctx.save();
       if (goblinImg) {
-        ctx.drawImage(goblinImg, gx - 24, gy - 24, 48, 48);
+        ctx.drawImage(goblinImg, gx - 34, gy - 42, 68, 68);
       } else {
         ctx.beginPath();
-        ctx.arc(gx, gy, 16, 0, Math.PI * 2);
-        ctx.fillStyle = '#4ade80';
+        ctx.arc(gx, gy, 18, 0, Math.PI * 2);
+        ctx.fillStyle = '#7da657';
         ctx.fill();
-        ctx.strokeStyle = '#2b1b12';
-        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#1b1416';
+        ctx.lineWidth = 3;
         ctx.stroke();
-      }
-
-      if (goblin.slotIndex === 0) {
-        const bx = gx;
-        const by = gy - 32;
-        ctx.fillStyle = '#fffbeb';
-        ctx.strokeStyle = '#3b2516';
-        ctx.lineWidth = 2;
-        this.fillRoundedRect(ctx, bx - 16, by - 12, 32, 22, 8);
-        this.strokeRoundedRect(ctx, bx - 16, by - 12, 32, 22, 8);
-        if (bowlImg) {
-          ctx.drawImage(bowlImg, bx - 9, by - 10, 18, 18);
-        } else {
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.font = '12px system-ui, sans-serif';
-          ctx.fillText('🍲', bx, by - 1);
-        }
       }
       ctx.restore();
     }
@@ -1068,19 +1246,19 @@ export class CanvasRenderer {
       ctx.save();
       ctx.globalAlpha = alpha;
       if (goblinImg) {
-        ctx.drawImage(goblinImg, dep.x - 21, dep.y - 21, 42, 42);
+        ctx.drawImage(goblinImg, dep.x - 32, dep.y - 40, 64, 64);
       }
       if (dishImg) {
-        ctx.drawImage(dishImg, dep.x - 11, dep.y - 38, 22, 22);
+        ctx.drawImage(dishImg, dep.x - 13, dep.y - 54, 26, 26);
       }
       ctx.restore();
     }
   }
 
   /**
-   * Iconic original Chef Knight visual: piles each carried dish bowl upward atop
-   * the chef's toque with playful walking sway, golden sparkle aura for 3x seasoned
-   * dishes, and a tidy count pill above the stack.
+   * Iconic original Chef Knight visual (steam_kitchen.jpg): curves a tall stack of
+   * carried dishes dynamically above the chef's toque, bending gracefully opposite
+   * walking momentum, with golden glow for 3x seasoned bowls.
    */
   private drawCarriedDishStack(
     ctx: CanvasRenderingContext2D,
@@ -1091,12 +1269,14 @@ export class CanvasRenderer {
     fallbackIcon: string,
     totalCount: number,
     seasonedCount: number,
+    playerVx: number,
     isMoving: boolean,
     elapsedSec: number,
   ): void {
-    const visibleCount = Math.min(8, Math.max(1, dishStack.length || totalCount));
-    const stepY = 12;
+    const visibleCount = Math.min(12, Math.max(1, dishStack.length || totalCount));
+    const stepY = 10.5;
     const clampedSeasoned = Math.max(0, Math.min(totalCount, seasonedCount));
+    const leanDir = Math.abs(playerVx) > 8 ? -Math.sign(playerVx) * 1.9 : 0.7;
     ctx.save();
 
     let topX = x;
@@ -1104,9 +1284,11 @@ export class CanvasRenderer {
 
     for (let idx = 0; idx < visibleCount; idx += 1) {
       const rid = dishStack[idx] ?? fallbackDishId;
-      const swayAmp = isMoving ? 1.8 * (idx + 1) : 0.45 * (idx + 1);
-      const swayX = Math.sin(elapsedSec * (isMoving ? 11 : 3.2) - idx * 0.45) * swayAmp;
-      const bx = x + swayX;
+      const curveX = leanDir * idx * idx * 0.24;
+      const swayAmp = isMoving ? 1.4 * (idx + 1) : 0.4 * (idx + 1);
+      const swayX =
+        Math.sin(elapsedSec * (isMoving ? 10 : 3) - idx * 0.35) * swayAmp;
+      const bx = x + curveX + swayX;
       const by = baseY - idx * stepY;
       topX = bx;
       topY = by;
@@ -1114,11 +1296,14 @@ export class CanvasRenderer {
       const isTopSeasoned =
         clampedSeasoned > 0 && idx >= visibleCount - clampedSeasoned;
 
-      // Subtle ceramic rim shadow between stacked plates
-      ctx.fillStyle = 'rgba(43, 27, 18, 0.28)';
+      // Crisp white ceramic plate rim stacked beneath each dish
+      ctx.fillStyle = isTopSeasoned ? '#fef08a' : '#f4efe2';
+      ctx.strokeStyle = '#1b1416';
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.ellipse(bx, by + 6, 13, 4.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(bx, by + 5, 16, 4.8, 0, 0, Math.PI * 2);
       ctx.fill();
+      ctx.stroke();
 
       if (isTopSeasoned) {
         const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 9 + idx);
@@ -1130,15 +1315,8 @@ export class CanvasRenderer {
 
       const dishImg = rid ? this.assets.getReady(getDishSpriteUrl(rid)) : null;
       if (dishImg) {
-        ctx.drawImage(dishImg, bx - 15, by - 15, 30, 30);
+        ctx.drawImage(dishImg, bx - 14, by - 14, 28, 28);
       } else {
-        ctx.fillStyle = '#fef3c7';
-        ctx.strokeStyle = '#3b2516';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.ellipse(bx, by, 12, 7, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.font = '13px system-ui, sans-serif';
@@ -1146,20 +1324,20 @@ export class CanvasRenderer {
       }
     }
 
-    // Compact wooden count pill hovering cleanly above the top bowl
+    // Compact wooden count pill hovering cleanly above the curved tower
     const label =
       clampedSeasoned > 0 ? `✨×${totalCount} (3×)` : `×${totalCount}`;
     ctx.font = '800 11px ui-monospace, SFMono-Regular, system-ui, sans-serif';
-    const w = Math.max(34, ctx.measureText(label).width + 14);
+    const w = Math.max(36, ctx.measureText(label).width + 14);
     const pillY = topY - 22;
-    ctx.fillStyle = clampedSeasoned > 0 ? '#fef08a' : '#fef3c7';
+    ctx.fillStyle = clampedSeasoned > 0 ? '#fef08a' : '#f8eed6';
     this.fillRoundedRect(ctx, topX - w / 2, pillY - 9, w, 18, 7);
-    ctx.strokeStyle = clampedSeasoned > 0 ? '#b45309' : '#3b2516';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#1b1416';
+    ctx.lineWidth = 2.2;
     this.strokeRoundedRect(ctx, topX - w / 2, pillY - 9, w, 18, 7);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#78350f';
+    ctx.fillStyle = '#4a250b';
     ctx.fillText(label, topX, pillY + 0.5);
     ctx.restore();
   }
@@ -1174,38 +1352,79 @@ export class CanvasRenderer {
 
     for (const zone of zones) {
       const isNearby = nearby?.id === zone.id;
-      const isPortal =
-        zone.kind === 'dungeon_portal' || zone.kind === 'kitchen_exit';
 
-      if (isPortal) {
+      if (zone.kind === 'dungeon_portal') {
+        // Official Gothic Arched Dungeon Stone Doorway on the right wall of the 2.5D Kitchen (steam_ss_5.jpg)
         ctx.save();
-        // Hand-drawn wooden tavern archway plaque
+        const cx = zone.x + zone.width / 2;
+        const baseY = zone.y + zone.height;
+        const archR = zone.width * 0.44;
+        const archCy = zone.y + archR + 18;
+
+        // Outer carved stone archway frame
+        ctx.fillStyle = '#4c444e';
+        ctx.strokeStyle = '#1b1416';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(cx - archR - 14, baseY);
+        ctx.lineTo(cx - archR - 14, archCy);
+        ctx.arc(cx, archCy, archR + 14, Math.PI, 0, false);
+        ctx.lineTo(cx + archR + 14, baseY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Deep dark dungeon doorway interior with subtle biome glow
+        const innerGrad = ctx.createRadialGradient(
+          cx,
+          archCy + 35,
+          10,
+          cx,
+          archCy + 35,
+          archR + 30,
+        );
+        innerGrad.addColorStop(0, isNearby ? '#2b2436' : '#18141d');
+        innerGrad.addColorStop(1, '#09070b');
+        ctx.fillStyle = innerGrad;
+        ctx.beginPath();
+        ctx.moveTo(cx - archR + 2, baseY);
+        ctx.lineTo(cx - archR + 2, archCy);
+        ctx.arc(cx, archCy, archR - 2, Math.PI, 0, false);
+        ctx.lineTo(cx + archR - 2, baseY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Stone stairs descending into the dungeon
+        ctx.fillStyle = '#332d38';
+        for (let step = 0; step < 3; step += 1) {
+          const sy = baseY - 12 - step * 14;
+          const inset = 12 + step * 7;
+          ctx.fillRect(cx - archR + inset, sy, (archR - inset) * 2, 10);
+          ctx.strokeRect(cx - archR + inset, sy, (archR - inset) * 2, 10);
+        }
+
+        // Hanging wooden expedition signboard above archway
+        ctx.font = '800 12px system-ui, -apple-system, sans-serif';
+        const signText = `${zone.icon} ${zone.labelZh}`;
+        const sw = Math.max(118, ctx.measureText(signText).width + 22);
+        ctx.fillStyle = isNearby ? '#7c4724' : '#583016';
+        this.fillRoundedRect(ctx, cx - sw / 2, zone.y - 10, sw, 26, 8);
+        ctx.strokeStyle = '#1b1416';
+        ctx.lineWidth = 3;
+        this.strokeRoundedRect(ctx, cx - sw / 2, zone.y - 10, sw, 26, 8);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#fef3c7';
+        ctx.fillText(signText, cx, zone.y + 3);
+        ctx.restore();
+      } else if (zone.kind === 'kitchen_exit') {
+        ctx.save();
         ctx.fillStyle = isNearby ? '#78350f' : '#5c2e14';
         this.fillRoundedRect(ctx, zone.x, zone.y, zone.width, zone.height, 14);
-        ctx.fillStyle = 'rgba(254, 243, 199, 0.14)';
-        this.fillRoundedRect(
-          ctx,
-          zone.x + 5,
-          zone.y + 5,
-          zone.width - 10,
-          zone.height * 0.45,
-          9,
-        );
-
-        ctx.strokeStyle = '#2b1b12';
+        ctx.strokeStyle = '#1b1416';
         ctx.lineWidth = 4;
         this.strokeRoundedRect(ctx, zone.x, zone.y, zone.width, zone.height, 14);
-        ctx.strokeStyle = isNearby ? '#fde047' : '#d97706';
-        ctx.lineWidth = 2;
-        this.strokeRoundedRect(
-          ctx,
-          zone.x + 4,
-          zone.y + 4,
-          zone.width - 8,
-          zone.height - 8,
-          10,
-        );
-
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = '#fef3c7';
@@ -1220,7 +1439,7 @@ export class CanvasRenderer {
 
       if (isNearby) {
         ctx.save();
-        const expand = 6 + pulse * 4;
+        const expand = 5 + pulse * 3.5;
         ctx.strokeStyle = '#fef08a';
         ctx.lineWidth = 3;
         ctx.setLineDash([8, 5]);
@@ -1237,12 +1456,14 @@ export class CanvasRenderer {
         const badgeX = zone.x + zone.width / 2;
         const badgeY =
           zone.kind === 'cauldron'
-            ? zone.y + zone.height + 34 + pulse * 2
-            : zone.y - 18 - pulse * 2;
+            ? zone.y + zone.height + 26 + pulse * 2
+            : zone.kind === 'seasoning_station'
+              ? zone.y - 44 - pulse * 2
+              : zone.y - 22 - pulse * 2;
         ctx.fillStyle = '#f8eed6';
         this.fillRoundedRect(ctx, badgeX - 38, badgeY - 11, 76, 22, 7);
-        ctx.strokeStyle = '#2b1b12';
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#1b1416';
+        ctx.lineWidth = 2.4;
         this.strokeRoundedRect(ctx, badgeX - 38, badgeY - 11, 76, 22, 7);
 
         ctx.fillStyle = '#78350f';
@@ -1351,17 +1572,23 @@ export class CanvasRenderer {
         ctx.stroke();
       }
 
+      // Official sleek red HP bar underneath enemy with crisp white numeral (steam_ss_0/2/4.jpg)
       if (enemy.hp < enemy.maxHp) {
-        const barW = Math.max(30, enemy.radius * 1.9);
-        const barH = 6;
+        const barW = Math.max(32, enemy.radius * 1.9);
+        const barH = 7;
         const bx = enemy.x - barW / 2;
-        const by = enemy.y - enemy.radius - 16;
+        const by = enemy.y + enemy.radius + 7;
         const ratio = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
 
-        ctx.fillStyle = '#2b1b12';
+        ctx.fillStyle = '#1b1416';
         this.fillRoundedRect(ctx, bx - 1.5, by - 1.5, barW + 3, barH + 3, 3);
-        ctx.fillStyle = '#ef4444';
+        ctx.fillStyle = '#dc2626';
         this.fillRoundedRect(ctx, bx, by, Math.max(2, barW * ratio), barH, 2);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.font = '800 9px ui-monospace, SFMono-Regular, monospace';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(String(Math.ceil(enemy.hp)), enemy.x, by + barH + 1.5);
       }
       ctx.restore();
     }
@@ -1371,13 +1598,14 @@ export class CanvasRenderer {
     ctx: CanvasRenderingContext2D,
     slashes: readonly SlashArcEffect[],
   ): void {
+    // Crisp gleaming white-silver cleaver crescent slash arc (steam_header.jpg & steam_ss_2.jpg)
     for (const slash of slashes) {
       const t = Math.min(1, slash.elapsedSec / slash.durationSec);
       const alpha = 1 - t;
       const halfArcRad = ((slash.arcDeg * Math.PI) / 180) / 2;
       const startAngle = slash.aimAngleRad - halfArcRad;
       const endAngle = slash.aimAngleRad + halfArcRad;
-      const outerRadius = slash.range * (0.85 + 0.2 * t);
+      const outerRadius = slash.range * (0.86 + 0.18 * t);
 
       ctx.save();
       ctx.globalAlpha = alpha;
@@ -1385,14 +1613,20 @@ export class CanvasRenderer {
       ctx.moveTo(slash.x, slash.y);
       ctx.arc(slash.x, slash.y, outerRadius, startAngle, endAngle);
       ctx.closePath();
-      ctx.fillStyle = 'rgba(254, 240, 138, 0.5)';
+      ctx.fillStyle = 'rgba(241, 245, 249, 0.34)';
       ctx.fill();
 
       ctx.beginPath();
       ctx.arc(slash.x, slash.y, outerRadius, startAngle, endAngle);
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 6 * (1 - t * 0.5);
+      ctx.lineWidth = 8.5 * (1 - t * 0.45);
       ctx.lineCap = 'round';
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(slash.x, slash.y, outerRadius - 6, startAngle, endAngle);
+      ctx.strokeStyle = 'rgba(203, 213, 225, 0.8)';
+      ctx.lineWidth = 3 * (1 - t * 0.5);
       ctx.stroke();
       ctx.restore();
     }
@@ -1420,29 +1654,16 @@ export class CanvasRenderer {
     }
     ctx.fillStyle = highContrast
       ? 'rgba(250, 204, 21, 0.34)'
-      : 'rgba(251, 191, 36, 0.16)';
+      : 'rgba(241, 245, 249, 0.12)';
     ctx.fill();
 
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(43, 27, 18, 0.88)';
-    ctx.lineWidth = highContrast ? 6 : 4.5;
+    ctx.strokeStyle = 'rgba(27, 20, 22, 0.72)';
+    ctx.lineWidth = highContrast ? 5 : 3.5;
     ctx.stroke();
 
-    ctx.strokeStyle = highContrast ? '#ffffff' : '#fef08a';
-    ctx.lineWidth = highContrast ? 3 : 2.2;
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.moveTo(
-      player.x + Math.cos(player.aimAngleRad) * (player.radius + 8),
-      player.y + Math.sin(player.aimAngleRad) * (player.radius + 8),
-    );
-    ctx.lineTo(
-      player.x + Math.cos(player.aimAngleRad) * (range + 8),
-      player.y + Math.sin(player.aimAngleRad) * (range + 8),
-    );
-    ctx.strokeStyle = '#fde047';
-    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = highContrast ? '#ffffff' : 'rgba(248, 250, 252, 0.65)';
+    ctx.lineWidth = highContrast ? 2.8 : 1.8;
     ctx.stroke();
     ctx.restore();
   }
@@ -1456,9 +1677,10 @@ export class CanvasRenderer {
     attackCooldownRatio: number,
     latestSlash: SlashArcEffect | null,
     elapsedSec: number,
+    showWeapon: boolean = true,
   ): void {
     const { x, y, radius, aimAngleRad, isMoving } = player;
-    const walkBob = isMoving ? Math.abs(Math.sin(elapsedSec * 14)) * 3.5 : 0;
+    const walkBob = isMoving ? Math.abs(Math.sin(elapsedSec * 14)) * 3.8 : 0;
     const chefImg = this.assets.getReady(CORE_SPRITES.chefKnight);
 
     ctx.save();
@@ -1466,43 +1688,73 @@ export class CanvasRenderer {
       ctx.globalAlpha = 0.6;
     }
 
-    // High-contrast beacon ring under Chef Knight so hero always stands out in swarms
+    // Subtle grounded contact shadow (plus beacon ring only in dungeon or high-contrast mode)
     ctx.beginPath();
-    ctx.arc(x, y + 6, radius + 4, 0, Math.PI * 2);
-    ctx.strokeStyle = '#2b1b12';
-    ctx.lineWidth = 5;
-    ctx.stroke();
-    ctx.strokeStyle =
-      hitFlashSec > 0 ? '#fb7185' : highContrast ? '#22d3ee' : '#fef08a';
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
+    ctx.ellipse(x, y + radius * 0.75, radius * 1.08, radius * 0.42, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(13, 10, 12, 0.45)';
+    ctx.fill();
 
-    // Animated held golden spatula swinging through attack arc
-    let weaponAngle = aimAngleRad + 0.52;
-    if (latestSlash) {
-      const t = Math.min(1, latestSlash.elapsedSec / latestSlash.durationSec);
-      const halfSpan = Math.min(
-        Math.PI * 0.75,
-        ((latestSlash.arcDeg * Math.PI) / 180) * 0.55,
-      );
-      weaponAngle = latestSlash.aimAngleRad - halfSpan + halfSpan * 2 * t;
+    if (showWeapon || highContrast) {
+      ctx.beginPath();
+      ctx.arc(x, y + 6, radius + 4, 0, Math.PI * 2);
+      ctx.strokeStyle = '#1b1416';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.strokeStyle =
+        hitFlashSec > 0 ? '#fb7185' : highContrast ? '#22d3ee' : 'rgba(254, 240, 138, 0.72)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
     }
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(weaponAngle);
-    ctx.fillStyle = '#78350f';
-    ctx.strokeStyle = '#2b1b12';
-    ctx.lineWidth = 2;
-    ctx.fillRect(radius - 2, -2.5, 16, 5);
-    ctx.strokeRect(radius - 2, -2.5, 16, 5);
-    ctx.fillStyle = '#fef08a';
-    this.fillRoundedRect(ctx, radius + 12, -7.5, 16, 15, 3.5);
-    this.strokeRoundedRect(ctx, radius + 12, -7.5, 16, 15, 3.5);
-    ctx.restore();
+
+    // Animated held Steel Butcher Cleaver swinging through attack arc (Dungeon only)
+    if (showWeapon) {
+      let weaponAngle = aimAngleRad + 0.52;
+      if (latestSlash) {
+        const t = Math.min(1, latestSlash.elapsedSec / latestSlash.durationSec);
+        const halfSpan = Math.min(
+          Math.PI * 0.75,
+          ((latestSlash.arcDeg * Math.PI) / 180) * 0.55,
+        );
+        weaponAngle = latestSlash.aimAngleRad - halfSpan + halfSpan * 2 * t;
+      }
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(weaponAngle);
+      // Dark wooden cleaver handle
+      ctx.fillStyle = '#6c3e20';
+      ctx.strokeStyle = '#1b1416';
+      ctx.lineWidth = 2.4;
+      this.fillRoundedRect(ctx, radius - 3, -3, 13, 6, 2);
+      this.strokeRoundedRect(ctx, radius - 3, -3, 13, 6, 2);
+      // Gleaming silver steel butcher cleaver blade
+      ctx.fillStyle = '#e2e8f0';
+      ctx.beginPath();
+      ctx.moveTo(radius + 9, -4);
+      ctx.lineTo(radius + 31, -8);
+      ctx.lineTo(radius + 31, 9);
+      ctx.lineTo(radius + 9, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Razor edge specular highlight & tiny cleaver hang hole
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(radius + 11, 5.5, 18, 2.2);
+      ctx.beginPath();
+      ctx.arc(radius + 26, -3.5, 2, 0, Math.PI * 2);
+      ctx.fillStyle = '#1b1416';
+      ctx.fill();
+      ctx.restore();
+    }
 
     if (chefImg) {
-      const sz = radius * 3.1;
-      ctx.drawImage(chefImg, x - sz / 2, y - sz / 2 - 4 - walkBob, sz, sz);
+      const sz = showWeapon ? radius * 3.25 : radius * 4.55;
+      ctx.drawImage(
+        chefImg,
+        x - sz / 2,
+        y - sz / 2 - (showWeapon ? 8 : 14) - walkBob,
+        sz,
+        sz,
+      );
       if (hitFlashSec > 0) {
         ctx.beginPath();
         ctx.arc(x, y - walkBob, radius, 0, Math.PI * 2);
@@ -1514,12 +1766,12 @@ export class CanvasRenderer {
       ctx.arc(x, y, radius, 0, Math.PI * 2);
       ctx.fillStyle = hitFlashSec > 0 ? '#ffffff' : '#f59e0b';
       ctx.fill();
-      ctx.strokeStyle = '#2b1b12';
+      ctx.strokeStyle = '#1b1416';
       ctx.lineWidth = 3;
       ctx.stroke();
     }
 
-    if (attackCooldownRatio > 0.02) {
+    if (showWeapon && attackCooldownRatio > 0.02) {
       ctx.beginPath();
       ctx.arc(
         x,
@@ -1528,20 +1780,10 @@ export class CanvasRenderer {
         -Math.PI / 2,
         -Math.PI / 2 + Math.PI * 2 * (1 - attackCooldownRatio),
       );
-      ctx.strokeStyle = 'rgba(254, 240, 138, 0.9)';
-      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.85)';
+      ctx.lineWidth = 2.2;
       ctx.stroke();
     }
-
-    const tipX = x + Math.cos(aimAngleRad) * (radius + 11);
-    const tipY = y + Math.sin(aimAngleRad) * (radius + 11);
-    ctx.beginPath();
-    ctx.arc(tipX, tipY, 4.5, 0, Math.PI * 2);
-    ctx.fillStyle = '#fef08a';
-    ctx.fill();
-    ctx.strokeStyle = '#2b1b12';
-    ctx.lineWidth = 2;
-    ctx.stroke();
 
     ctx.restore();
   }

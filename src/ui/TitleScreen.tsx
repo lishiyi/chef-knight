@@ -1,4 +1,4 @@
-import { ART_ASSETS, CORE_SPRITES } from '@/data';
+import { ART_ASSETS } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
 
 interface TitleScreenProps {
@@ -8,7 +8,7 @@ interface TitleScreenProps {
   readonly onResetSave: () => void;
 }
 
-/** Cozy hand-drawn illustrated Title Screen backed by title_hero.jpg key art. */
+/** Official cel-shaded Title Screen with metallic serving cloche & carved wooden shield crest (steam_header.jpg). */
 export function TitleScreen({
   snapshot,
   onEnterKitchen,
@@ -19,43 +19,72 @@ export function TitleScreen({
   const hasProgress = snapshot.hasExistingSaveProgress;
 
   return (
-    <div className="pointer-events-auto relative flex h-full w-full items-center justify-center overflow-hidden">
-      {/* Full-bleed hand-drawn Chef Knight key art backdrop */}
+    <div className="pointer-events-auto relative flex h-full w-full flex-col items-center justify-between overflow-hidden py-7">
+      {/* Full-bleed cel-shaded Chef Knight key art backdrop */}
       <img
         src={ART_ASSETS.titleHero}
         alt="Chef Knight Key Art"
         className="absolute inset-0 h-full w-full object-cover"
       />
-      <div className="absolute inset-0 bg-gradient-to-t from-[#1a0f08]/92 via-[#1a0f08]/30 to-[#1a0f08]/60" />
+      <div className="absolute inset-0 bg-gradient-to-b from-[#130e12]/55 via-[#130e12]/15 to-[#130e12]/88" />
 
-      {/* Center-bottom warm wooden tavern signboard & play controls */}
-      <div className="relative z-10 mt-auto mb-7 flex w-full max-w-xl flex-col items-center px-4">
-        <div className="ck-parchment relative flex w-full flex-col items-center rounded-3xl px-7 py-5 text-center">
-          {/* Decorative wooden header badge */}
-          <div className="ck-wood-pill -mt-9 mb-2 flex items-center gap-2 rounded-full px-4 py-1 text-xs font-bold tracking-wide text-amber-200">
-            <img
-              src={CORE_SPRITES.chefKnight}
-              alt=""
-              className="h-5 w-5 object-contain"
+      {/* Top-Center Iconic Metallic Serving Cloche & Gold-Trimmed Wooden Shield Logo */}
+      <div className="relative z-10 mt-1 flex flex-col items-center">
+        <div className="relative flex flex-col items-center">
+          {/* Metallic silver cloche dome with golden sparkles */}
+          <svg
+            viewBox="0 0 360 120"
+            className="h-24 w-72 drop-shadow-[0_6px_12px_rgba(0,0,0,0.65)]"
+            aria-hidden="true"
+          >
+            {/* Cloche top knob */}
+            <circle cx="180" cy="22" r="12" fill="#9ea6b0" stroke="#1b1416" strokeWidth="5" />
+            <circle cx="177" cy="18" r="4" fill="#e2e8f0" />
+            {/* Rounded steel serving dome */}
+            <path
+              d="M52 114 C56 44 106 24 180 24 C254 24 304 44 308 114 Z"
+              fill="#9ba3ad"
+              stroke="#1b1416"
+              strokeWidth="6"
             />
-            <span>v1.0 原版手绘 1:1 复刻 · Chef Knight</span>
-          </div>
+            <path
+              d="M66 108 C72 52 116 34 180 34 C236 34 276 50 288 94 C264 58 226 44 176 44 C122 44 82 66 66 108 Z"
+              fill="#cfd6de"
+              opacity="0.72"
+            />
+            <ellipse cx="222" cy="48" rx="18" ry="6" transform="rotate(14 222 48)" fill="#ffffff" opacity="0.85" />
+            {/* Warm gold sparkles */}
+            <path d="M36 46 L40 34 L44 46 L56 50 L44 54 L40 66 L36 54 L24 50 Z" fill="#fde047" />
+            <path d="M318 62 L321 52 L324 62 L334 65 L324 68 L321 78 L318 68 L308 65 Z" fill="#fb923c" />
+          </svg>
 
-          <h1 className="text-3xl font-black tracking-tight text-[#3b200c] drop-shadow-[0_1px_0_rgba(255,255,255,0.8)]">
-            地牢大厨 · Chef Knight
-          </h1>
-          <p className="mt-1.5 max-w-md text-xs font-medium text-[#6b4226]">
-            挥舞锅铲深入四大手绘洞窟采集怪物食材，回温馨哥布林小馆烹煮 16 道美味料理，点亮四向铸铁炉灶技能树！
+          {/* Carved Wooden Shield Banner with Gold Rim */}
+          <div className="-mt-11 flex flex-col items-center rounded-2xl border-[4px] border-[#f3c14b] bg-gradient-to-b from-[#8b5229] via-[#74411e] to-[#593014] px-9 py-3 text-center shadow-[0_0_0_4px_#1b1416,0_12px_28px_rgba(0,0,0,0.75)]">
+            <h1 className="font-serif text-4xl font-black tracking-wide text-[#fcf2d6] drop-shadow-[0_3px_0_#1b1416]">
+              CHEF KNIGHT
+            </h1>
+            <div className="mt-0.5 text-sm font-black tracking-[0.22em] text-[#fde68a] drop-shadow-[0_2px_0_#1b1416]">
+              地 牢 大 厨
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom Compact Wooden Tavern Play Panel */}
+      <div className="relative z-10 flex w-full max-w-lg flex-col items-center px-4">
+        <div className="ck-parchment flex w-full flex-col items-center rounded-3xl px-6 py-4 text-center">
+          <p className="text-xs font-bold text-[#5c361a]">
+            挥舞菜刀深入四大暗黑手绘地牢采集怪物食材，回地下厨房烹煮 16 道美味料理，点亮四向羊皮卷技能树！
           </p>
 
-          <div className="mt-3 flex flex-wrap justify-center gap-2 font-mono text-[11px] font-bold">
-            <span className="rounded-lg border-2 border-[#5c361a] bg-[#f3e1bc] px-2.5 py-0.5 text-[#3b200c]">
+          <div className="mt-2.5 flex flex-wrap justify-center gap-2 font-mono text-[11px] font-bold">
+            <span className="rounded-lg border-2 border-[#3b2314] bg-[#f3e1bc] px-2.5 py-0.5 text-[#2b1507]">
               {counts.biomes} 区 · {counts.enemies} 怪 · {counts.recipes} 菜
             </span>
-            <span className="rounded-lg border-2 border-[#5c361a] bg-[#f3e1bc] px-2.5 py-0.5 text-[#3b200c]">
-              炉灶树 {counts.skillNodes} 节点
+            <span className="rounded-lg border-2 border-[#3b2314] bg-[#f3e1bc] px-2.5 py-0.5 text-[#2b1507]">
+              技能卷 {counts.skillNodes} 节点
             </span>
-            <span className="rounded-lg border-2 border-[#5c361a] bg-[#f3e1bc] px-2.5 py-0.5 text-[#78350f]">
+            <span className="rounded-lg border-2 border-[#3b2314] bg-[#f3e1bc] px-2.5 py-0.5 text-[#78350f]">
               🏆 成就 {snapshot.unlockedAchievements.length}/{counts.achievements}
             </span>
             <span
@@ -69,11 +98,11 @@ export function TitleScreen({
             </span>
           </div>
 
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+          <div className="mt-3.5 flex flex-wrap items-center justify-center gap-3">
             <button
               type="button"
               onClick={onEnterKitchen}
-              className="ck-gold-btn rounded-xl px-7 py-2.5 text-sm font-black tracking-wide"
+              className="ck-gold-btn rounded-xl px-8 py-2.5 text-sm font-black tracking-wide"
             >
               {hasProgress ? '继续大厨冒险' : '进入大厨厨房'}
             </button>
@@ -97,12 +126,8 @@ export function TitleScreen({
             )}
           </div>
 
-          <p className="mt-3 text-[11px] font-medium text-[#7c5130]">
-            WASD 移动 · 左键 /{' '}
-            <kbd className="rounded border border-[#8c5a32] bg-[#fff8e7] px-1.5 py-0.5 font-mono text-[#3b200c]">
-              Space
-            </kbd>{' '}
-            挥砍 ·{' '}
+          <p className="mt-2.5 text-[11px] font-medium text-[#6b4226]">
+            WASD / 手柄移动 · 鼠标瞄准 ·{' '}
             <kbd className="rounded border border-[#8c5a32] bg-[#fff8e7] px-1.5 py-0.5 font-mono text-[#3b200c]">
               E
             </kbd>{' '}

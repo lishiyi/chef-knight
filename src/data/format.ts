@@ -10,6 +10,7 @@ export function formatNumber(value: number): string {
     return `${sign}${Math.floor(abs)}`;
   }
   const tiers: readonly { readonly threshold: number; readonly suffix: string }[] = [
+    { threshold: 1e15, suffix: 'Qa' },
     { threshold: 1e12, suffix: 'T' },
     { threshold: 1e9, suffix: 'B' },
     { threshold: 1e6, suffix: 'M' },

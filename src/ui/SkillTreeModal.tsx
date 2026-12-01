@@ -498,63 +498,72 @@ export function SkillTreeModal({
 
         {viewMode === 'stove' ? (
           <div className="flex flex-1 flex-col overflow-hidden lg:flex-row">
-            {/* Cast-Iron Four-Way Stove Top */}
-            <div className="ck-stove-plate relative flex flex-1 items-center justify-center overflow-auto p-3">
+            {/* Official Aged Parchment Scroll Skill Map (steam_ss_3.jpg) */}
+            <div className="ck-parchment-scroll relative flex flex-1 items-center justify-center overflow-auto p-3">
               <div
                 data-testid="stove-radial-graph"
                 className="relative shrink-0"
                 style={{ width: GRAPH_W, height: GRAPH_H }}
               >
-                {/* Four branch carved-wood labels placed in guaranteed empty pockets */}
-                <span className="ck-wood-pill pointer-events-none absolute top-1 left-1/2 -translate-x-1/2 rounded-full px-3 py-0.5 text-[10px] font-bold text-rose-200">
-                  ⬆️ 战斗、招牌技与精通
+                {/* Four branch parchment ink labels placed in guaranteed empty pockets */}
+                <span className="pointer-events-none absolute top-1 left-1/2 -translate-x-1/2 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-3 py-0.5 text-[10px] font-black text-[#881337] shadow-sm">
+                  ⬆️ 战斗 · 招牌技与精通
                 </span>
-                <span className="ck-wood-pill pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 rounded-full px-3 py-0.5 text-[10px] font-bold text-amber-200">
+                <span className="pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-3 py-0.5 text-[10px] font-black text-[#78350f] shadow-sm">
                   ⬇️ 猛火连煮与哥布林帮手
                 </span>
                 <span
-                  className="ck-wood-pill pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full px-2.5 py-0.5 text-[10px] font-bold whitespace-nowrap text-emerald-200"
+                  className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-2.5 py-0.5 text-[10px] font-black whitespace-nowrap text-[#14532d] shadow-sm"
                   style={{ left: CENTER_X - 2 * STEP_X, top: CENTER_Y - 2 * STEP_Y }}
                 >
                   ⬅️ 调味台 · 溢价
                 </span>
                 <span
-                  className="ck-wood-pill pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full px-2.5 py-0.5 text-[10px] font-bold whitespace-nowrap text-sky-200"
+                  className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-2.5 py-0.5 text-[10px] font-black whitespace-nowrap text-[#075985] shadow-sm"
                   style={{ left: CENTER_X + 2 * STEP_X, top: CENTER_Y - 2 * STEP_Y }}
                 >
                   ➡️ 时长 · 开门 · 怪潮
                 </span>
 
-                {/* Cast-iron burner grates + glowing copper prerequisite pipes */}
+                {/* Faint hand-sketched blueprint alchemy ring + golden/emerald prerequisite lines */}
                 <svg
                   className="pointer-events-none absolute inset-0"
                   width={GRAPH_W}
                   height={GRAPH_H}
                 >
+                  {/* Faint vintage sepia culinary alchemy rings (matches steam_ss_3.jpg!) */}
                   <circle
                     cx={CENTER_X}
                     cy={CENTER_Y}
-                    r={48}
-                    fill="rgba(234,88,12,0.22)"
-                    stroke="#d97706"
-                    strokeWidth={3}
+                    r={62}
+                    fill="rgba(217, 155, 67, 0.1)"
+                    stroke="rgba(120, 74, 34, 0.25)"
+                    strokeWidth={2.5}
                   />
                   <circle
                     cx={CENTER_X}
                     cy={CENTER_Y}
-                    r={122}
+                    r={128}
                     fill="none"
-                    stroke="rgba(217,119,6,0.25)"
+                    stroke="rgba(120, 74, 34, 0.2)"
                     strokeWidth={2}
-                    strokeDasharray="8 6"
+                    strokeDasharray="10 6"
                   />
                   <circle
                     cx={CENTER_X}
                     cy={CENTER_Y}
-                    r={212}
+                    r={148}
                     fill="none"
-                    stroke="rgba(217,119,6,0.16)"
-                    strokeWidth={2}
+                    stroke="rgba(120, 74, 34, 0.14)"
+                    strokeWidth={1.6}
+                  />
+                  <circle
+                    cx={CENTER_X}
+                    cy={CENTER_Y}
+                    r={218}
+                    fill="none"
+                    stroke="rgba(120, 74, 34, 0.14)"
+                    strokeWidth={1.8}
                     strokeDasharray="6 8"
                   />
 
@@ -565,8 +574,15 @@ export function SkillTreeModal({
                         y1={e.y1}
                         x2={e.x2}
                         y2={e.y2}
-                        stroke="#1c120d"
-                        strokeWidth={e.lit ? 7 : 5}
+                        stroke={
+                          e.lit
+                            ? '#78350f'
+                            : e.available
+                              ? '#5c4028'
+                              : '#8c765a'
+                        }
+                        strokeWidth={e.lit ? 6 : 4}
+                        strokeOpacity={e.lit ? 0.5 : 0.35}
                         strokeLinecap="round"
                       />
                       <line
@@ -576,13 +592,13 @@ export function SkillTreeModal({
                         y2={e.y2}
                         stroke={
                           e.lit
-                            ? '#fbbf24'
+                            ? '#f59e0b'
                             : e.available
-                              ? e.strokeHex
-                              : '#57473e'
+                              ? '#65a30d'
+                              : '#a3937a'
                         }
-                        strokeWidth={e.lit ? 4 : e.available ? 2.5 : 1.8}
-                        strokeOpacity={e.lit ? 1 : e.available ? 0.78 : 0.45}
+                        strokeWidth={e.lit ? 3.5 : 2.2}
+                        strokeOpacity={e.lit ? 1 : e.available ? 0.85 : 0.55}
                         strokeDasharray={e.lit ? undefined : '5 4'}
                         strokeLinecap="round"
                       />
@@ -590,22 +606,19 @@ export function SkillTreeModal({
                   ))}
                 </svg>
 
-                {/* Central Cast-Iron Hearth Core */}
+                {/* Central Culinary Medallion Core */}
                 <div
-                  className="pointer-events-none absolute flex h-18 w-18 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border-[3px] border-[#fbbf24] bg-gradient-to-br from-[#ea580c] to-[#9a3412] shadow-[0_0_28px_rgba(249,115,22,0.6)]"
+                  className="pointer-events-none absolute flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border-[3px] border-[#3b2314] bg-gradient-to-br from-[#fbbf24] to-[#d97706] shadow-[0_4px_14px_rgba(92,48,14,0.4)]"
                   style={{ left: CENTER_X, top: CENTER_Y }}
                 >
                   <img
-                    src={CORE_SPRITES.stationStoveTree}
+                    src={CORE_SPRITES.chefKnight}
                     alt=""
                     className="h-10 w-10 object-contain"
                   />
-                  <span className="-mt-1 text-[9px] font-black text-amber-100">
-                    炉灶核心
-                  </span>
                 </div>
 
-                {/* Hand-drawn Medallion Skill Nodes */}
+                {/* Official Circular Cel-Shaded Golden / Emerald / Stone Medallion Nodes */}
                 {SKILL_TREE_NODES.map((node) => {
                   const pos = nodeCoords(node);
                   const level = skillLevels[node.id] ?? 0;
@@ -628,44 +641,45 @@ export function SkillTreeModal({
                         }
                       }}
                       style={{ left: pos.x, top: pos.y }}
-                      className={`group absolute flex w-[100px] -translate-x-1/2 -translate-y-1/2 flex-col items-center rounded-2xl border-[2.5px] px-1.5 py-1.5 text-center transition ${
-                        isSelected
-                          ? 'z-20 scale-106 border-[#fbbf24] bg-[#fcf4e1] text-[#2b1507] shadow-[0_0_18px_rgba(251,191,36,0.55)]'
-                          : isMaxed
-                            ? 'z-10 border-[#f59e0b] bg-[#fef3c7] text-[#3b200c]'
-                            : canBuy
-                              ? 'z-10 border-[#34d399] bg-[#fff9ec] text-[#2b1507] hover:scale-105'
-                              : prereqOk
-                                ? 'z-10 border-[#8c5a32] bg-[#452e20] text-amber-100 hover:border-amber-400'
-                                : 'z-0 border-[#73553e] bg-[#33241b] text-[#e2ceb7] opacity-85 hover:opacity-100 hover:border-amber-500/75'
+                      className={`group absolute flex w-[100px] -translate-x-1/2 -translate-y-1/2 flex-col items-center transition ${
+                        isSelected ? 'z-20 scale-108' : 'z-10 hover:scale-105'
                       }`}
                     >
-                      <div className="flex items-center gap-1">
+                      <div
+                        className={`relative flex h-11 w-11 items-center justify-center rounded-full border-[3px] shadow-md transition ${
+                          isSelected
+                            ? 'border-[#1b1416] bg-gradient-to-b from-[#fef08a] to-[#f59e0b] ring-3 ring-[#d97706]'
+                            : isMaxed
+                              ? 'border-[#78350f] bg-gradient-to-b from-[#fde047] to-[#eab308]'
+                              : canBuy
+                                ? 'border-[#14532d] bg-gradient-to-b from-[#bbf7d0] to-[#4ade80]'
+                                : prereqOk
+                                  ? 'border-[#5c361a] bg-gradient-to-b from-[#f8eed6] to-[#dec494]'
+                                  : 'border-[#57534e] bg-gradient-to-b from-[#b8b0a4] to-[#8c847a] opacity-85'
+                        }`}
+                      >
                         <img
                           src={getSkillNodeSpriteUrl(node.id)}
                           alt=""
-                          className="h-5 w-5 object-contain"
+                          className={`h-6 w-6 object-contain ${
+                            !prereqOk ? 'grayscale opacity-75' : ''
+                          }`}
                         />
                         <span
-                          className={`rounded px-1 font-mono text-[9px] font-black ${
+                          className={`absolute -top-1 -right-2 rounded-full border border-[#1b1416] px-1 font-mono text-[9px] font-black ${
                             isMaxed
                               ? 'bg-[#d97706] text-white'
                               : canBuy
-                                ? 'bg-[#059669] text-white'
-                                : 'bg-[#2b180c] text-amber-200'
+                                ? 'bg-[#15803d] text-white'
+                                : 'bg-[#3b2314] text-amber-100'
                           }`}
                         >
                           {level}/{node.maxLevel}
                         </span>
                       </div>
-                      <span className="mt-0.5 line-clamp-1 w-full text-[10px] font-black">
+                      <span className="mt-0.5 line-clamp-1 rounded border border-[#7c5130]/50 bg-[#fcf4e1]/92 px-1.5 py-0.2 text-[9.5px] font-black text-[#2b1507] shadow-sm">
                         {node.nameZh.replace('招牌技：', '')}
                       </span>
-                      {canBuy && (
-                        <span className="mt-0.5 rounded bg-[#f59e0b]/25 px-1 text-[9px] font-black text-[#9a3412]">
-                          可升级
-                        </span>
-                      )}
                     </button>
                   );
                 })}

@@ -1,18 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
-  <defs>
-
-  </defs>
-
-    <ellipse cx="64" cy="110" rx="40" ry="11" fill="rgba(43,27,18,0.28)"/>
-    <!-- Silky web radiating lines -->
-    <path d="M16 96 L112 32 M16 32 L112 96 M64 14 L64 114" stroke="#cbd5e1" stroke-width="3" opacity="0.65"/>
-    <!-- Plump silk egg sac -->
-    <path d="M64 20 C94 24 106 58 98 90 C90 108 38 108 30 90 C22 58 34 24 64 20 Z" fill="#e2e8f0" stroke="#2b1b12" stroke-width="5"/>
-    <path d="M36 54 Q64 68 92 54 M32 76 Q64 88 96 76" stroke="#94a3b8" stroke-width="3.5" fill="none"/>
-    <!-- Four tiny glowing spider eyes peeking out -->
-    <circle cx="50" cy="64" r="5" fill="#f59e0b" stroke="#2b1b12" stroke-width="2.5"/>
-    <circle cx="78" cy="64" r="5" fill="#f59e0b" stroke="#2b1b12" stroke-width="2.5"/>
-    <circle cx="58" cy="74" r="4" fill="#fbbf24" stroke="#2b1b12" stroke-width="2"/>
-    <circle cx="70" cy="74" r="4" fill="#fbbf24" stroke="#2b1b12" stroke-width="2"/>
-    
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <ellipse cx="48" cy="83" rx="28" ry="8" fill="#0d0a0c" opacity="0.44"/>
+  <!-- 6 spindly dark spider legs -->
+  <g stroke="#1b1416" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M26 56 L12 46 L8 62"/><path d="M24 64 L10 64 L10 78"/><path d="M29 70 L18 78 L20 86"/>
+    <path d="M70 56 L84 46 L88 62"/><path d="M72 64 L86 64 L86 78"/><path d="M67 70 L78 78 L76 86"/>
+  </g>
+  <!-- Egg sac cluster body (ivory parchment egg with violet cel shadow) -->
+  <g stroke="#1b1416" stroke-width="3.6" stroke-linejoin="round">
+    <ellipse cx="32" cy="54" rx="14" ry="17" fill="#ede4d3"/>
+    <ellipse cx="64" cy="54" rx="14" ry="17" fill="#dfd3be"/>
+    <ellipse cx="48" cy="52" rx="22" ry="25" fill="#f7f1e3"/>
+    <path d="M48 27 A22 25 0 0 1 68 62 Q52 75 34 70 Q56 64 56 38 Z" fill="#d9cbb3" stroke="none"/>
+    <ellipse cx="48" cy="52" rx="22" ry="25" fill="none"/>
+    <!-- Cracked egg top & glowing crimson spider eyes peeking out -->
+    <path d="M35 38 L42 43 L48 37 L55 44 L62 38" fill="none" stroke-width="2.6"/>
+    <circle cx="40" cy="52" r="4.5" fill="#e11d48" stroke="#1b1416" stroke-width="2.2"/>
+    <circle cx="56" cy="52" r="4.5" fill="#e11d48" stroke="#1b1416" stroke-width="2.2"/>
+    <circle cx="48" cy="48" r="3" fill="#fb7185" stroke="#1b1416" stroke-width="2"/>
+    <circle cx="38.5" cy="50.5" r="1.4" fill="#ffffff" stroke="none"/>
+    <circle cx="54.5" cy="50.5" r="1.4" fill="#ffffff" stroke="none"/>
+    <!-- Tiny fangs -->
+    <path d="M42 62 L45 67 L48 62 L51 67 L54 62" fill="#ffffff" stroke-width="2.4"/>
+  </g>
 </svg>
