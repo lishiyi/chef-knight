@@ -288,7 +288,8 @@ describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
 
     expect(allUrls.size).toBe(74);
     for (const url of allUrls) {
-      const rel = url.replace(/^\//, '');
+      const assetsIdx = url.indexOf('assets/');
+      const rel = assetsIdx >= 0 ? url.slice(assetsIdx) : url.replace(/^\//, '');
       const fullPath = resolve(publicDir, rel);
       expect(existsSync(fullPath), `Missing asset file: ${fullPath}`).toBe(true);
       expect(
