@@ -12,7 +12,7 @@ import type { GameSceneState, RunEndReason } from './EventBus';
 import type { ActiveQuestState } from './SaveManager';
 import type { InteractableKind } from './SceneLayout';
 
-export type ActiveModalKind = 'none' | 'cooking' | 'skill_tree';
+export type ActiveModalKind = 'none' | 'cooking' | 'skill_tree' | 'quests';
 
 export interface PlayerSnapshot {
   readonly x: number;
@@ -73,9 +73,13 @@ export interface RunLiveSnapshot {
   readonly playerHp: number;
   readonly playerMaxHp: number;
   readonly enemiesDefeated: number;
+  readonly layerKills: number;
   readonly layerKillTarget: number;
+  readonly layerPortalOpen: boolean;
+  readonly bigChestSpawned: boolean;
   readonly greenGemsCollected: number;
   readonly collectedIngredients: Readonly<Record<string, number>>;
+  readonly unlockedRecipeIds: readonly string[];
 }
 
 export interface CookingStationSnapshot {
@@ -95,9 +99,13 @@ export interface EngineDiagnosticsSnapshot {
   readonly timeScale: TimeScaleOption;
   readonly paused: boolean;
   readonly godMode: boolean;
+  readonly oneHitKill: boolean;
+  readonly timerFrozen: boolean;
   readonly entityCount: number;
   readonly enemyCount: number;
   readonly lootDropCount: number;
+  readonly chestCount: number;
+  readonly scrollCount: number;
   readonly runListenerCount: number;
   readonly runResetCount: number;
   readonly dataValidation: DataValidationResult;
@@ -124,6 +132,9 @@ export interface ReadonlyGameSnapshot {
   readonly unlockedSignatureSkills: readonly SignatureSkillId[];
   readonly skillLevels: Readonly<Record<string, number>>;
   readonly activeQuests: readonly ActiveQuestState[];
+  readonly claimableQuestCount: number;
+  readonly hasExistingSaveProgress: boolean;
+  readonly totalRunsCompleted: number;
   readonly unlockedAchievements: readonly AchievementId[];
   readonly controlMode: ControlMode;
   readonly autoAttack: boolean;

@@ -16,6 +16,8 @@ interface DebugPanelProps {
 
 /**
  * Right-side collapsible developer debug panel toggled by F1 or Backquote (`).
+ * First complete M4 edition: telemetry, combat survival, flow/timer/layer control,
+ * resources/currencies, speed/timeScale, and Feature Flags.
  */
 export function DebugPanel({
   open,
@@ -27,8 +29,9 @@ export function DebugPanel({
     return null;
   }
 
-  const { diagnostics, featureFlags, player, camera, arena } = snapshot;
+  const { diagnostics, featureFlags, player, camera, arena, run } = snapshot;
   const validation = diagnostics.dataValidation;
+  const inDungeon = snapshot.scene === 'dungeon';
 
   return (
     <aside
@@ -58,7 +61,7 @@ export function DebugPanel({
         {/* Runtime Diagnostics & Spatial Telemetry */}
         <section className="space-y-1.5">
           <h3 className="font-semibold tracking-wider text-stone-400 uppercase">
-            引擎与战斗监控
+            引擎与状态监控
           </h3>
           <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-stone-800 bg-stone-900/70 p-2 font-mono">
             <div>
@@ -74,14 +77,28 @@ export function DebugPanel({
               </span>
             </div>
             <div data-testid="debug-kills">
-              Kills:{' '}
-              <span className="text-amber-200">{snapshot.run.enemiesDefeated}</span>
+              Kills: <span className="text-amber-200">{run.enemiesDefeated}</span>
+            </div>
+            <div data-testid="debug-layer">
+              Layer: <span className="text-sky-300">{run.layerIndex}/4</span>
+            </div>
+            <div data-testid="debug-timer">
+              Timer:{' '}
+              <span className="text-amber-200">
+                {run.timeRemainingSec.toFixed(1)}s
+              </span>
             </div>
             <div data-testid="debug-enemies">
               Enemies: <span className="text-orange-300">{diagnostics.enemyCount}</span>
             </div>
             <div data-testid="debug-drops">
               Drops: <span className="text-emerald-300">{diagnostics.lootDropCount}</span>
+            </div>
+            <div data-testid="debug-chests">
+              Chests: <span className="text-emerald-300">{diagnostics.chestCount}</span>
+            </div>
+            <div data-testid="debug-scrolls">
+              Scrolls: <span className="text-violet-300">{diagnostics.scrollCount}</span>
             </div>
             <div data-testid="debug-cooking">
               Cook:{' '}
@@ -123,12 +140,139 @@ export function DebugPanel({
           </div>
         </section>
 
-        {/* M3 Cooking & Recipe Quick Controls */}
+        {/* M4 Flow, Timer & Layer Control */}
         <section className="space-y-2">
           <h3 className="font-semibold tracking-wider text-stone-400 uppercase">
-            M3 烹饪与菜谱测试
+            流程与倒计时控制
+          </h3>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => actions.setTimerFrozen(!diagnostics.timerFrozen)}
+              className={`rounded border px-2 py-1.5 text-[11px] transition ${
+                diagnostics.timerFrozen
+                  ? 'border-sky-400 bg-sky-500/20 text-sky-200'
+                  : 'border-stone-700 bg-stone-900 text-stone-300'
+              }`}
+            >
+              ❄️ 冻结倒计时: {diagnostics.timerFrozen ? '开' : '关'}
+            </button>
+            <button
+              type="button"
+              disabled={!inDungeon}
+              onClick={() => actions.addRunTime(15)}
+              className="rounded border border-stone-700 bg-stone-900 px-2 py-1.5 text-[11px] text-stone-200 transition hover:border-amber-500/60 disabled:opacity-40"
+            >
+              ⏱ +15s 延长
+            </button>
+            <button
+              type="button"
+              disabled={!inDungeon}
+              onClick={() => actions.skipToNextLayer()}
+              className="rounded border border-sky-700/70 bg-sky-950/60 px-2 py-1.5 text-[11px] text-sky-200 transition hover:bg-sky-900/70 disabled:opacity-40"
+            >
+              ⬇️ 跳下一层 / 刷大宝箱
+            </button>
+            <button
+              type="button"
+              disabled={!inDungeon}
+              onClick={() => actions.forceTimeout()}
+              className="rounded border border-amber-700/70 bg-amber-950/60 px-2 py-1.5 text-[11px] text-amber-200 transition hover:bg-amber-900/70 disabled:opacity-40"
+            >
+              ⏹ 立即超时结算
+            </button>
+          </div>
+        </section>
+
+        {/* Combat Survival Controls */}
+        <section className="space-y-2">
+          <h3 className="font-semibold tracking-wider text-stone-400 uppercase">
+            战斗与刷怪测试
+          </h3>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => actions.setGodMode(!diagnostics.godMode)}
+              className={`rounded border px-2 py-1.5 text-[11px] transition ${
+                diagnostics.godMode
+                  ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                  : 'border-stone-700 bg-stone-900 text-stone-300'
+              }`}
+            >
+              🛡️ 无敌锁血: {diagnostics.godMode ? '开' : '关'}
+            </button>
+            <button
+              type="button"
+              onClick={() => actions.setOneHitKill(!diagnostics.oneHitKill)}
+              className={`rounded border px-2 py-1.5 text-[11px] transition ${
+                diagnostics.oneHitKill
+                  ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                  : 'border-stone-700 bg-stone-900 text-stone-300'
+              }`}
+            >
+              ⚡ 一刀秒杀: {diagnostics.oneHitKill ? '开' : '关'}
+            </button>
+            <button
+              type="button"
+              onClick={() => actions.healPlayerFull()}
+              className="rounded border border-rose-700/70 bg-rose-950/60 px-2 py-1.5 text-[11px] text-rose-200 transition hover:bg-rose-900/70"
+            >
+              ❤️ 一键满血
+            </button>
+            <button
+              type="button"
+              disabled={!inDungeon}
+              onClick={() => actions.clearScreenEnemies()}
+              className="rounded border border-orange-700/70 bg-orange-950/60 px-2 py-1.5 text-[11px] text-orange-200 transition hover:bg-orange-900/70 disabled:opacity-40"
+            >
+              💥 一键清屏
+            </button>
+            <button
+              type="button"
+              disabled={!inDungeon}
+              onClick={() => actions.spawnEnemy('mushroom')}
+              className="rounded border border-stone-700 bg-stone-900 px-2 py-1.5 text-[11px] text-stone-200 transition hover:border-amber-500/60 disabled:opacity-40"
+            >
+              + 召唤蘑菇
+            </button>
+            <button
+              type="button"
+              disabled={!inDungeon}
+              onClick={() => actions.spawnEnemy('tomato')}
+              className="rounded border border-stone-700 bg-stone-900 px-2 py-1.5 text-[11px] text-stone-200 transition hover:border-amber-500/60 disabled:opacity-40"
+            >
+              + 召唤番茄
+            </button>
+          </div>
+        </section>
+
+        {/* Resources, Currencies & Recipes */}
+        <section className="space-y-2">
+          <h3 className="font-semibold tracking-wider text-stone-400 uppercase">
+            资源、三货币与菜谱
           </h3>
           <div className="grid grid-cols-3 gap-1">
+            <button
+              type="button"
+              onClick={() => actions.grantCurrency('gold', 50)}
+              className="rounded border border-amber-700/60 bg-amber-950/40 px-1.5 py-1.5 text-[11px] text-amber-200 transition hover:bg-amber-900/50"
+            >
+              +50 🪙
+            </button>
+            <button
+              type="button"
+              onClick={() => actions.grantCurrency('greenGems', 5)}
+              className="rounded border border-emerald-700/60 bg-emerald-950/40 px-1.5 py-1.5 text-[11px] text-emerald-200 transition hover:bg-emerald-900/50"
+            >
+              +5 💚
+            </button>
+            <button
+              type="button"
+              onClick={() => actions.grantCurrency('redGems', 5)}
+              className="rounded border border-rose-700/60 bg-rose-950/40 px-1.5 py-1.5 text-[11px] text-rose-200 transition hover:bg-rose-900/50"
+            >
+              +5 ♦️
+            </button>
             <button
               type="button"
               onClick={() => actions.grantIngredient('mushroom', 5)}
@@ -160,54 +304,11 @@ export function DebugPanel({
           </button>
         </section>
 
-        {/* M2 Combat Quick Controls */}
-        <section className="space-y-2">
-          <h3 className="font-semibold tracking-wider text-stone-400 uppercase">
-            M2 战斗测试
-          </h3>
-          <div className="grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={() => actions.setGodMode(!diagnostics.godMode)}
-              className={`rounded border px-2 py-1.5 text-[11px] transition ${
-                diagnostics.godMode
-                  ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
-                  : 'border-stone-700 bg-stone-900 text-stone-300'
-              }`}
-            >
-              🛡️ 无敌锁血: {diagnostics.godMode ? '开' : '关'}
-            </button>
-            <button
-              type="button"
-              onClick={() => actions.healPlayerFull()}
-              className="rounded border border-rose-700/70 bg-rose-950/60 px-2 py-1.5 text-[11px] text-rose-200 transition hover:bg-rose-900/70"
-            >
-              ❤️ 一键满血
-            </button>
-            <button
-              type="button"
-              disabled={snapshot.scene !== 'dungeon'}
-              onClick={() => actions.spawnEnemy('mushroom')}
-              className="rounded border border-stone-700 bg-stone-900 px-2 py-1.5 text-[11px] text-stone-200 transition hover:border-amber-500/60 disabled:opacity-40"
-            >
-              + 召唤蘑菇
-            </button>
-            <button
-              type="button"
-              disabled={snapshot.scene !== 'dungeon'}
-              onClick={() => actions.spawnEnemy('tomato')}
-              className="rounded border border-stone-700 bg-stone-900 px-2 py-1.5 text-[11px] text-stone-200 transition hover:border-amber-500/60 disabled:opacity-40"
-            >
-              + 召唤番茄
-            </button>
-          </div>
-        </section>
-
-        {/* M1 Movement Stress & Control Mode */}
+        {/* Movement & TimeScale */}
         <section className="space-y-2">
           <div className="flex items-center justify-between">
             <h3 className="font-semibold tracking-wider text-stone-400 uppercase">
-              操控调参
+              倍速、移速与重置
             </h3>
             <span className="font-mono text-amber-300">
               移速 {player.moveSpeedMult.toFixed(1)}x
@@ -223,37 +324,6 @@ export function DebugPanel({
             onChange={(e) => actions.setMoveSpeedMultiplier(Number(e.target.value))}
             className="w-full accent-amber-500"
           />
-          <div className="grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={() => actions.setControlMode('wasd_mouse')}
-              className={`rounded border px-2 py-1 text-[11px] transition ${
-                snapshot.controlMode === 'wasd_mouse'
-                  ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                  : 'border-stone-700 bg-stone-900 text-stone-300'
-              }`}
-            >
-              ⌨️ WASD+鼠标
-            </button>
-            <button
-              type="button"
-              onClick={() => actions.setControlMode('mouse_only')}
-              className={`rounded border px-2 py-1 text-[11px] transition ${
-                snapshot.controlMode === 'mouse_only'
-                  ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                  : 'border-stone-700 bg-stone-900 text-stone-300'
-              }`}
-            >
-              🖱️ 纯鼠标跟随
-            </button>
-          </div>
-        </section>
-
-        {/* Time Scale & Lifecycle Controls */}
-        <section className="space-y-2">
-          <h3 className="font-semibold tracking-wider text-stone-400 uppercase">
-            倍速与重置控制
-          </h3>
           <div className="grid grid-cols-4 gap-1">
             {TIME_SCALE_OPTIONS.map((scale) => (
               <button

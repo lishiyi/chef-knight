@@ -5,18 +5,21 @@ interface HUDProps {
   readonly snapshot: ReadonlyGameSnapshot;
   readonly debugOpen: boolean;
   readonly onGoToScene: (scene: GameSceneState) => void;
+  readonly onOpenQuests: () => void;
   readonly onSetControlMode: (mode: ControlMode) => void;
   readonly onSetAutoAttack: (enabled: boolean) => void;
   readonly onToggleDebug: () => void;
 }
 
 /**
- * Top HUD overlay + bottom contextual interaction prompt for M2.
+ * Top HUD overlay (currencies, 30s dungeon countdown bar, layer progress, quest badge)
+ * + bottom contextual interaction prompt.
  */
 export function HUD({
   snapshot,
   debugOpen,
   onGoToScene,
+  onOpenQuests,
   onSetControlMode,
   onSetAutoAttack,
   onToggleDebug,
@@ -27,15 +30,24 @@ export function HUD({
     snapshot.player.maxHp > 0
       ? Math.max(0, Math.min(1, snapshot.player.hp / snapshot.player.maxHp))
       : 0;
+  const timerRatio =
+    snapshot.run.durationSec > 0
+      ? Math.max(
+          0,
+          Math.min(1, snapshot.run.timeRemainingSec / snapshot.run.durationSec),
+        )
+      : 0;
+  const lowTime = snapshot.run.timeRemainingSec <= 5;
+  const midTime = snapshot.run.timeRemainingSec <= 10;
 
   return (
     <>
       <header
-        className={`pointer-events-none fixed top-0 left-0 z-30 flex items-center justify-between gap-2 p-3 transition-[right] ${
+        className={`pointer-events-none fixed top-0 left-0 z-30 flex items-start justify-between gap-2 p-3 transition-[right] ${
           debugOpen ? 'right-[21.5rem]' : 'right-0'
         }`}
       >
-        <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-xl border border-stone-700/80 bg-stone-950/85 px-3 py-1.5 text-xs backdrop-blur">
+        <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-xl border border-stone-700/80 bg-stone-950/88 px-2.5 py-1.5 text-xs whitespace-nowrap backdrop-blur">
           <span className="font-semibold text-amber-300">
             {snapshot.scene === 'dungeon'
               ? `${biome?.nameZh ?? snapshot.run.biomeId} ${snapshot.run.layerIndex}/4`
@@ -49,10 +61,10 @@ export function HUD({
               <span className="text-stone-600">|</span>
               <div
                 data-testid="hud-hp"
-                className="flex items-center gap-1.5 font-mono"
+                className="flex items-center gap-1 font-mono"
               >
                 <span className="text-rose-400">❤️</span>
-                <div className="h-2.5 w-20 overflow-hidden rounded-full bg-stone-800">
+                <div className="h-2 w-14 overflow-hidden rounded-full bg-stone-800">
                   <div
                     className="h-full bg-rose-500 transition-[width]"
                     style={{ width: `${Math.round(hpRatio * 100)}%` }}
@@ -64,7 +76,11 @@ export function HUD({
               </div>
               <span className="text-stone-600">|</span>
               <span data-testid="hud-kills" className="font-mono text-amber-200">
-                ⚔️ 击败 {snapshot.run.enemiesDefeated}
+                {snapshot.run.bigChestSpawned
+                  ? '👑 大宝箱已现'
+                  : snapshot.run.layerPortalOpen
+                    ? '🌀 传送门已开'
+                    : `⚔️ ${snapshot.run.layerKills}/${snapshot.run.layerKillTarget}`}
               </span>
             </>
           )}
@@ -73,15 +89,38 @@ export function HUD({
           <span data-testid="hud-gold" className="font-mono text-amber-200">
             🪙 {snapshot.currencies.gold}
           </span>
-          <span className="font-mono text-emerald-300">
+          <span data-testid="hud-green-gems" className="font-mono text-emerald-300">
             💚 {snapshot.currencies.greenGems}
           </span>
-          <span className="font-mono text-rose-300">
+          <span data-testid="hud-red-gems" className="font-mono text-rose-300">
             ♦️ {snapshot.currencies.redGems}
           </span>
         </div>
 
-        <div className="pointer-events-auto flex items-center gap-2">
+        <div className="pointer-events-auto flex shrink-0 items-center justify-end gap-1.5">
+          {isPlayable && (
+            <button
+              type="button"
+              data-testid="hud-quests-btn"
+              onClick={onOpenQuests}
+              className={`relative rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                snapshot.claimableQuestCount > 0
+                  ? 'border-rose-400 bg-rose-500/20 text-rose-100 hover:bg-rose-500/30'
+                  : 'border-stone-700 bg-stone-950/85 text-stone-200 hover:border-amber-500/60'
+              }`}
+            >
+              📜 任务
+              {snapshot.claimableQuestCount > 0 && (
+                <span
+                  data-testid="hud-quests-badge"
+                  className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 font-mono text-[10px] font-bold text-white"
+                >
+                  {snapshot.claimableQuestCount}
+                </span>
+              )}
+            </button>
+          )}
+
           {snapshot.scene === 'dungeon' && (
             <button
               type="button"
@@ -142,6 +181,41 @@ export function HUD({
         </div>
       </header>
 
+      {/* Dungeon 30s Countdown Bar centered directly under top HUD */}
+      {snapshot.scene === 'dungeon' && (
+        <div
+          data-testid="hud-timer"
+          className={`pointer-events-none fixed top-14 left-0 z-30 flex justify-center px-4 transition-[right] ${
+            debugOpen ? 'right-[21.5rem]' : 'right-0'
+          }`}
+        >
+          <div className="flex w-72 items-center gap-2.5 rounded-xl border border-stone-700/80 bg-stone-950/88 px-3 py-1.5 text-xs shadow-lg backdrop-blur">
+            <span className={lowTime ? 'animate-pulse text-rose-400' : 'text-amber-300'}>
+              ⏱
+            </span>
+            <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-stone-800">
+              <div
+                className={`h-full transition-[width] ${
+                  lowTime
+                    ? 'bg-rose-500'
+                    : midTime
+                      ? 'bg-amber-400'
+                      : 'bg-sky-400'
+                }`}
+                style={{ width: `${Math.round(timerRatio * 100)}%` }}
+              />
+            </div>
+            <span
+              className={`w-12 text-right font-mono font-bold ${
+                lowTime ? 'text-rose-300' : 'text-stone-100'
+              }`}
+            >
+              {snapshot.run.timeRemainingSec.toFixed(1)}s
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* Bottom contextual interaction prompt, transient notice, and control hint */}
       {isPlayable && (
         <div className="pointer-events-none fixed right-0 bottom-3 left-0 z-30 flex flex-col items-center gap-2 px-4">
@@ -165,10 +239,10 @@ export function HUD({
           ) : (
             <div className="rounded-lg border border-stone-800/80 bg-stone-950/75 px-3 py-1 text-[11px] text-stone-400 backdrop-blur">
               {snapshot.scene === 'dungeon'
-                ? '左键点击 / 按住扇形挥砍（可开自动挥砍）· 击杀蘑菇/番茄拾取专属食材 · E 或点击返回厨房'
+                ? '倒计时内清怪达标开启下层传送门 · 开绿宝石宝箱 / 拾菜谱卷轴 · 第 4 层大宝箱通关'
                 : snapshot.controlMode === 'wasd_mouse'
-                  ? 'WASD / 方向键移动 · 鼠标瞄准 · E 或点击工位/地牢入口'
-                  : '纯鼠标模式：主角平滑跟随光标移动 · E 或点击工位/地牢入口'}
+                  ? 'WASD / 方向键移动 · 靠近大锅自动烹煮 · 端至柜台卖给哥布林 · 别忘了领取红宝石任务'
+                  : '纯鼠标模式：主角平滑跟随光标移动 · E 或点击工位/入口交互'}
             </div>
           )}
         </div>

@@ -6,8 +6,11 @@ import {
 } from '@/config/constants';
 import { ENEMIES_BY_ID, INGREDIENTS_BY_ID, RECIPES_BY_ID } from '@/data';
 import type {
+  DungeonChestEntity,
   EnemyEntity,
+  LayerPortalEntity,
   LootDropEntity,
+  RecipeScrollEntity,
   SlashArcEffect,
 } from '@/game/core/DungeonEntities';
 import type { GameSceneState } from '@/game/core/EventBus';
@@ -45,6 +48,9 @@ export interface SceneRenderPayload {
   readonly attackCooldownRatio: number;
   readonly enemies: readonly EnemyEntity[];
   readonly lootDrops: readonly LootDropEntity[];
+  readonly chests: readonly DungeonChestEntity[];
+  readonly scrolls: readonly RecipeScrollEntity[];
+  readonly descentPortal: LayerPortalEntity | null;
   readonly slashEffects: readonly SlashArcEffect[];
   readonly kitchenState: KitchenRenderState;
   readonly nearbyInteractable: InteractableZone | null;
@@ -110,6 +116,11 @@ export class CanvasRenderer {
     }
 
     if (scene === 'dungeon') {
+      if (payload.descentPortal) {
+        this.drawDescentPortal(ctx, payload.descentPortal, elapsedSec);
+      }
+      this.drawChests(ctx, payload.chests, elapsedSec);
+      this.drawScrolls(ctx, payload.scrolls, elapsedSec);
       this.drawLootDrops(ctx, payload.lootDrops, elapsedSec);
       this.drawEnemies(ctx, payload.enemies);
     }
@@ -231,6 +242,135 @@ export class CanvasRenderer {
     }
   }
 
+  private drawDescentPortal(
+    ctx: CanvasRenderingContext2D,
+    portal: LayerPortalEntity,
+    elapsedSec: number,
+  ): void {
+    const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 5);
+    ctx.save();
+
+    // Outer swirling energy ring
+    ctx.beginPath();
+    ctx.arc(portal.x, portal.y, portal.radius + 8 + pulse * 5, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.2)';
+    ctx.fill();
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([10, 6]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Core portal swirl
+    ctx.beginPath();
+    ctx.arc(portal.x, portal.y, portal.radius, 0, Math.PI * 2);
+    ctx.fillStyle = '#1e1b4b';
+    ctx.fill();
+    ctx.strokeStyle = '#a5f3fc';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '24px system-ui, sans-serif';
+    ctx.fillText('🌀', portal.x, portal.y);
+
+    // Floating label
+    ctx.fillStyle = '#0c0a09';
+    this.fillRoundedRect(ctx, portal.x - 54, portal.y - portal.radius - 28, 108, 22, 6);
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 1.5;
+    this.strokeRoundedRect(ctx, portal.x - 54, portal.y - portal.radius - 28, 108, 22, 6);
+    ctx.fillStyle = '#e0f2fe';
+    ctx.font = '700 11px system-ui, -apple-system, sans-serif';
+    ctx.fillText(`前往第 ${portal.targetLayer} 层`, portal.x, portal.y - portal.radius - 17);
+
+    ctx.restore();
+  }
+
+  private drawChests(
+    ctx: CanvasRenderingContext2D,
+    chests: readonly DungeonChestEntity[],
+    elapsedSec: number,
+  ): void {
+    const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 6);
+    for (const chest of chests) {
+      const r = chest.radius;
+      ctx.save();
+
+      if (chest.opened) {
+        ctx.globalAlpha = 0.42;
+      } else if (chest.isBigChest) {
+        ctx.beginPath();
+        ctx.arc(chest.x, chest.y, r + 10 + pulse * 5, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.25)';
+        ctx.fill();
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      }
+
+      // Chest box
+      const w = r * 1.9;
+      const h = r * 1.45;
+      ctx.fillStyle = chest.isBigChest ? '#ca8a04' : '#78350f';
+      this.fillRoundedRect(ctx, chest.x - w / 2, chest.y - h / 2, w, h, 7);
+      ctx.strokeStyle = chest.isBigChest ? '#fef08a' : '#34d399';
+      ctx.lineWidth = chest.isBigChest ? 3 : 2.2;
+      this.strokeRoundedRect(ctx, chest.x - w / 2, chest.y - h / 2, w, h, 7);
+
+      // Emerald or Crown icon
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `${chest.isBigChest ? 22 : 16}px system-ui, sans-serif`;
+      ctx.fillText(
+        chest.opened ? '📭' : chest.isBigChest ? '👑' : '💚',
+        chest.x,
+        chest.y + 1,
+      );
+
+      if (!chest.opened && chest.isBigChest) {
+        ctx.fillStyle = '#0c0a09';
+        this.fillRoundedRect(ctx, chest.x - 48, chest.y - h / 2 - 26, 96, 20, 6);
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 1.5;
+        this.strokeRoundedRect(ctx, chest.x - 48, chest.y - h / 2 - 26, 96, 20, 6);
+        ctx.fillStyle = '#fef08a';
+        ctx.font = '700 11px system-ui, -apple-system, sans-serif';
+        ctx.fillText('通关大宝箱', chest.x, chest.y - h / 2 - 16);
+      }
+
+      ctx.restore();
+    }
+  }
+
+  private drawScrolls(
+    ctx: CanvasRenderingContext2D,
+    scrolls: readonly RecipeScrollEntity[],
+    elapsedSec: number,
+  ): void {
+    for (const scroll of scrolls) {
+      if (scroll.collected) continue;
+      const bob = Math.sin(elapsedSec * 5 + scroll.x * 0.04) * 4;
+      const y = scroll.y + bob;
+      ctx.save();
+
+      ctx.beginPath();
+      ctx.arc(scroll.x, y, scroll.radius + 4, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(196, 181, 253, 0.25)';
+      ctx.fill();
+      ctx.strokeStyle = '#c4b5fd';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '20px system-ui, sans-serif';
+      ctx.fillText('📜', scroll.x, y + 1);
+      ctx.restore();
+    }
+  }
+
   private drawCauldronOverlay(
     ctx: CanvasRenderingContext2D,
     obstacles: readonly RectObstacle[],
@@ -247,7 +387,6 @@ export class CanvasRenderer {
 
     ctx.save();
 
-    // Active simmering pulse rim on cauldron
     if (kitchen.isCooking) {
       const glow = 0.4 + 0.35 * Math.sin(elapsedSec * 10);
       ctx.strokeStyle = `rgba(251, 146, 60, ${glow.toFixed(2)})`;
@@ -261,7 +400,6 @@ export class CanvasRenderer {
         13,
       );
 
-      // Boiling progress bar below cauldron label
       const barW = cauldron.width - 18;
       const barH = 10;
       const bx = cauldron.x + 9;
@@ -279,7 +417,6 @@ export class CanvasRenderer {
       );
     }
 
-    // Selected recipe pill above cauldron
     const label = recipe
       ? `${recipe.visual.icon} ${recipe.nameZh}${
           kitchen.isCooking
@@ -327,13 +464,11 @@ export class CanvasRenderer {
       const r = 16;
 
       ctx.save();
-      // Shadow
       ctx.beginPath();
       ctx.ellipse(gx, goblin.y + r * 0.78, r * 0.85, r * 0.4, 0, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
       ctx.fill();
 
-      // Pointy goblin ears
       ctx.fillStyle = '#22c55e';
       ctx.strokeStyle = '#14532d';
       ctx.lineWidth = 2;
@@ -353,7 +488,6 @@ export class CanvasRenderer {
       ctx.fill();
       ctx.stroke();
 
-      // Goblin head
       ctx.beginPath();
       ctx.arc(gx, gy, r, 0, Math.PI * 2);
       ctx.fillStyle = '#4ade80';
@@ -362,14 +496,12 @@ export class CanvasRenderer {
       ctx.strokeStyle = '#14532d';
       ctx.stroke();
 
-      // Eyes
       ctx.fillStyle = '#0c0a09';
       ctx.beginPath();
       ctx.arc(gx - 5, gy - 2, 2.2, 0, Math.PI * 2);
       ctx.arc(gx + 5, gy - 2, 2.2, 0, Math.PI * 2);
       ctx.fill();
 
-      // Hungry speech bubble on front-of-line goblin
       if (goblin.slotIndex === 0) {
         const bx = gx;
         const by = gy - 28;
@@ -387,7 +519,6 @@ export class CanvasRenderer {
       ctx.restore();
     }
 
-    // Happy departing goblins walking off with their bowl
     for (const dep of departing) {
       const alpha = Math.max(0, Math.min(1, dep.remainingSec / 0.9));
       ctx.save();

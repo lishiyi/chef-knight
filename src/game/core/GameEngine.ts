@@ -14,6 +14,7 @@ import {
   type FeatureFlagKey,
 } from '@/config/featureFlags';
 import {
+  BIOMES,
   BIOMES_BY_ID,
   INGREDIENTS_BY_ID,
   RECIPES,
@@ -22,6 +23,7 @@ import {
   validateGameData,
   type BiomeId,
   type ControlMode,
+  type CurrencyType,
   type DataValidationResult,
   type RecipeDef,
   type SignatureSkillId,
@@ -40,7 +42,11 @@ import {
   SpawnSystem,
   type IGameSystem,
 } from '@/game/systems';
-import { EventBus, type GameSceneState } from './EventBus';
+import {
+  EventBus,
+  type GameSceneState,
+  type RunEndReason,
+} from './EventBus';
 import { InputManager } from './InputManager';
 import { SaveManager, type SaveData } from './SaveManager';
 import {
@@ -65,8 +71,11 @@ interface RunRuntimeState {
   durationSec: number;
   timeRemainingSec: number;
   enemiesDefeated: number;
+  layerKills: number;
+  bigChestSpawned: boolean;
   greenGemsCollected: number;
   collectedIngredients: Record<string, number>;
+  unlockedRecipeIds: string[];
   activeTimers: Map<string, number>;
   activeBuffs: Map<string, number>;
 }
@@ -80,8 +89,11 @@ function createCleanRunState(biomeId: BiomeId = 'fungal_foyer'): RunRuntimeState
     durationSec: INITIAL_RUN_DURATION_SEC,
     timeRemainingSec: INITIAL_RUN_DURATION_SEC,
     enemiesDefeated: 0,
+    layerKills: 0,
+    bigChestSpawned: false,
     greenGemsCollected: 0,
     collectedIngredients: {},
+    unlockedRecipeIds: [],
     activeTimers: new Map(),
     activeBuffs: new Map(),
   };
@@ -92,7 +104,8 @@ type SnapshotListener = (snapshot: ReadonlyGameSnapshot) => void;
 /**
  * Pure TypeScript simulation kernel (zero React dependencies).
  * Owns the fixed-timestep loop, timeScale, InputManager, EventBus, scene StateMachine,
- * SaveManager, CombatSystem, SpawnSystem, CookingSystem, and single reset entry `resetRun()`.
+ * SaveManager, CombatSystem, SpawnSystem, CookingSystem, ProgressionSystem,
+ * concurrency-safe `settleRun()`, and single reset entry `resetRun()`.
  */
 export class GameEngine {
   readonly eventBus = new EventBus();
@@ -104,6 +117,7 @@ export class GameEngine {
   private readonly spawnSystem = new SpawnSystem();
   private readonly combatSystem = new CombatSystem();
   private readonly cookingSystem = new CookingSystem();
+  private readonly progressionSystem = new ProgressionSystem();
   private readonly systems: readonly IGameSystem[];
   private readonly renderer = new CanvasRenderer();
   private readonly snapshotListeners = new Set<SnapshotListener>();
@@ -122,6 +136,8 @@ export class GameEngine {
   private running = false;
   private paused = false;
   private godMode = false;
+  private oneHitKill = false;
+  private timerFrozen = false;
   private timeScale: TimeScaleOption = 1;
   private moveSpeedMult = 1;
   private elapsedSec = 0;
@@ -147,7 +163,7 @@ export class GameEngine {
       this.spawnSystem,
       this.combatSystem,
       this.cookingSystem,
-      new ProgressionSystem(),
+      this.progressionSystem,
     ];
 
     this.sceneMachine = new StateMachine<GameSceneState, GameEngine>({
@@ -184,6 +200,11 @@ export class GameEngine {
           this.activeModal = 'none';
           this.input.clearAll();
           this.loadSceneLayout(getDungeonLayout(this.runState.biomeId));
+          this.populateCurrentLayerObjects();
+          this.eventBus.emit('run:started', {
+            biomeId: this.runState.biomeId,
+            durationSec: this.runState.durationSec,
+          });
         },
       })
       .register('result', {
@@ -197,6 +218,7 @@ export class GameEngine {
       system.init(this.eventBus);
     }
 
+    this.bindGlobalProgressionEvents();
     this.loadSceneLayout(getKitchenLayout());
   }
 
@@ -250,8 +272,8 @@ export class GameEngine {
 
   /**
    * Single canonical reset entry point (Section 3 Architecture Rule).
-   * Thoroughly clears run entities, loot drops, slash arcs, floating text, timers,
-   * buffs, run-scoped EventBus listeners, and player movement/HP state.
+   * Thoroughly clears enemies, loot drops, chests, scrolls, descent portals,
+   * slash arcs, floating text, timers, buffs, and run-scoped EventBus listeners.
    */
   resetRun(nextBiomeId: BiomeId = this.runState.biomeId): void {
     this.runState.activeTimers.clear();
@@ -263,18 +285,22 @@ export class GameEngine {
       system.resetRun();
     }
 
+    const inDungeon = this.sceneMachine.state === 'dungeon';
     this.runState = createCleanRunState(nextBiomeId);
+    this.runState.active = inDungeon;
     this.activeModal = 'none';
     this.uiNotice = null;
     this.uiNoticeTimerSec = 0;
     this.accumulatorSec = 0;
     this.runResetCount += 1;
 
-    const layout =
-      this.sceneMachine.state === 'dungeon'
-        ? getDungeonLayout(nextBiomeId)
-        : getKitchenLayout();
+    const layout = inDungeon
+      ? getDungeonLayout(nextBiomeId)
+      : getKitchenLayout();
     this.loadSceneLayout(layout);
+    if (inDungeon) {
+      this.populateCurrentLayerObjects();
+    }
 
     this.eventBus.emit('run:reset', { runCount: this.runResetCount });
     this.markSnapshotDirty();
@@ -287,7 +313,7 @@ export class GameEngine {
     if (target === 'dungeon') {
       this.resetRun(this.runState.biomeId);
       this.runState.active = true;
-    } else if (this.sceneMachine.state === 'dungeon') {
+    } else if (this.sceneMachine.state === 'dungeon' && target === 'kitchen') {
       this.runState.active = false;
       this.combatSystem.resetRun();
       this.spawnSystem.resetRun();
@@ -352,7 +378,31 @@ export class GameEngine {
     return false;
   }
 
-  /** Manual cauldron interaction trigger with atomic debounce protection. */
+  /** Atomically claims a completed Red Gem quest and refreshes its slot. */
+  claimQuest(questId: string): boolean {
+    const claimed = this.progressionSystem.claimQuest(
+      this.saveData.activeQuests,
+      questId,
+    );
+    if (!claimed) {
+      return false;
+    }
+
+    this.saveData.currencies.redGems += claimed.rewardRedGems;
+    this.saveManager.save(this.saveData);
+    this.eventBus.emit('quest:completed', {
+      questId: claimed.claimedQuestId,
+      redGemsEarned: claimed.rewardRedGems,
+    });
+    this.eventBus.emit('currency:changed', {
+      currency: 'redGems',
+      delta: claimed.rewardRedGems,
+      total: this.saveData.currencies.redGems,
+    });
+    this.showNotice(`♦️ 任务完成！获得 +${claimed.rewardRedGems} 红宝石，已刷新新任务`);
+    return true;
+  }
+
   triggerCookNow(): boolean {
     if (this.sceneMachine.state !== 'kitchen') {
       return false;
@@ -380,7 +430,6 @@ export class GameEngine {
     return false;
   }
 
-  /** Manual serving counter trigger with atomic debounce protection. */
   triggerServeNow(): boolean {
     if (this.sceneMachine.state !== 'kitchen') {
       return false;
@@ -401,6 +450,8 @@ export class GameEngine {
     }
     return false;
   }
+
+  // --- Debug & Test Commands ---
 
   setTimeScale(scale: TimeScaleOption): void {
     this.timeScale = scale;
@@ -426,6 +477,93 @@ export class GameEngine {
 
   setGodMode(enabled: boolean): void {
     this.godMode = enabled;
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+  }
+
+  setOneHitKill(enabled: boolean): void {
+    this.oneHitKill = enabled;
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+  }
+
+  setTimerFrozen(frozen: boolean): void {
+    this.timerFrozen = frozen;
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+  }
+
+  addRunTime(deltaSec: number): void {
+    if (this.sceneMachine.state !== 'dungeon' || this.runState.settled) {
+      return;
+    }
+    this.runState.timeRemainingSec = Math.max(
+      0,
+      this.runState.timeRemainingSec + deltaSec,
+    );
+    if (this.runState.timeRemainingSec > this.runState.durationSec) {
+      this.runState.durationSec = this.runState.timeRemainingSec;
+    }
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+  }
+
+  forceTimeoutSettlement(): boolean {
+    if (this.sceneMachine.state !== 'dungeon' || this.runState.settled) {
+      return false;
+    }
+    this.runState.timeRemainingSec = 0;
+    return this.settleRun('timeout');
+  }
+
+  skipToNextLayer(): boolean {
+    if (this.sceneMachine.state !== 'dungeon' || this.runState.settled) {
+      return false;
+    }
+    if (this.runState.layerIndex < 4) {
+      this.advanceToNextLayer();
+      return true;
+    }
+    if (!this.runState.bigChestSpawned) {
+      this.spawnLayer4BigChest();
+      return true;
+    }
+    return false;
+  }
+
+  clearScreenEnemies(): number {
+    if (this.sceneMachine.state !== 'dungeon' || this.runState.settled) {
+      return 0;
+    }
+    const count = this.combatSystem.clearAllEnemies({
+      biomeId: this.runState.biomeId,
+      callbacks: {
+        onEnemyDefeated: () => {
+          this.runState.enemiesDefeated += 1;
+          this.runState.layerKills += 1;
+        },
+        onFloatingText: (x, y, text, color) => {
+          this.renderer.effects.spawnFloatingText({ x, y, text, color });
+        },
+      },
+    });
+    if (count > 0) {
+      this.checkLayerObjectiveProgress();
+      this.markSnapshotDirty();
+      this.flushSnapshotNow();
+    }
+    return count;
+  }
+
+  grantDebugCurrency(currency: CurrencyType, amount: number): void {
+    if (amount <= 0 || !Number.isFinite(amount)) return;
+    this.saveData.currencies[currency] += Math.floor(amount);
+    this.saveManager.save(this.saveData);
+    this.eventBus.emit('currency:changed', {
+      currency,
+      delta: Math.floor(amount),
+      total: this.saveData.currencies[currency],
+    });
     this.markSnapshotDirty();
     this.flushSnapshotNow();
   }
@@ -527,6 +665,27 @@ export class GameEngine {
     this.fixedUpdate(dtSec);
   }
 
+  /**
+   * Test hook for Phase 5 #3: verifies exact settlement priority
+   * (`biome_cleared > timeout > player_ko`) when multiple end conditions co-occur on one frame.
+   */
+  resolveConcurrentSettlementForTest(flags: {
+    openedBigChest: boolean;
+    timedOut: boolean;
+    playerDefeated: boolean;
+  }): boolean {
+    if (flags.openedBigChest) {
+      return this.settleRun('biome_cleared');
+    }
+    if (flags.timedOut) {
+      return this.settleRun('timeout');
+    }
+    if (flags.playerDefeated) {
+      return this.settleRun('player_ko');
+    }
+    return false;
+  }
+
   // --- Snapshot Subscription ---
 
   subscribeSnapshot(listener: SnapshotListener): () => void {
@@ -564,6 +723,14 @@ export class GameEngine {
       combat.attackCooldownSec > 0
         ? Math.max(0, Math.min(1, combat.cooldownRemainingSec / combat.attackCooldownSec))
         : 0;
+
+    const hasExistingSaveProgress =
+      this.saveData.totalRunsCompleted > 0 ||
+      this.saveData.currencies.gold > 0 ||
+      this.saveData.currencies.greenGems > 0 ||
+      this.saveData.currencies.redGems > 0 ||
+      Object.values(this.saveData.inventory).some((q) => q > 0) ||
+      Object.values(this.saveData.cookedDishes).some((q) => q > 0);
 
     return {
       scene: this.sceneMachine.state,
@@ -611,6 +778,11 @@ export class GameEngine {
       unlockedSignatureSkills,
       skillLevels: { ...this.saveData.skillLevels },
       activeQuests: this.saveData.activeQuests.map((q) => ({ ...q })),
+      claimableQuestCount: this.progressionSystem.countClaimable(
+        this.saveData.activeQuests,
+      ),
+      hasExistingSaveProgress,
+      totalRunsCompleted: this.saveData.totalRunsCompleted,
       unlockedAchievements: [...this.saveData.unlockedAchievements],
       controlMode: this.saveData.settings.controlMode,
       autoAttack: this.saveData.settings.autoAttack,
@@ -619,14 +791,18 @@ export class GameEngine {
         active: this.runState.active,
         biomeId: this.runState.biomeId,
         layerIndex: this.runState.layerIndex,
-        timeRemainingSec: this.runState.timeRemainingSec,
+        timeRemainingSec: Math.max(0, this.runState.timeRemainingSec),
         durationSec: this.runState.durationSec,
         playerHp: Math.ceil(hp.current),
         playerMaxHp: hp.max,
         enemiesDefeated: this.runState.enemiesDefeated,
+        layerKills: this.runState.layerKills,
         layerKillTarget: layer?.clearKillTarget ?? 10,
+        layerPortalOpen: this.combatSystem.descentPortal !== null,
+        bigChestSpawned: this.runState.bigChestSpawned,
         greenGemsCollected: this.runState.greenGemsCollected,
         collectedIngredients: { ...this.runState.collectedIngredients },
+        unlockedRecipeIds: [...this.runState.unlockedRecipeIds],
       },
       lastRunSummary: this.lastRunSummary,
       cooking: {
@@ -648,15 +824,21 @@ export class GameEngine {
         timeScale: this.timeScale,
         paused: this.paused,
         godMode: this.godMode,
+        oneHitKill: this.oneHitKill,
+        timerFrozen: this.timerFrozen,
         entityCount:
           1 +
           this.combatSystem.enemies.length +
           this.combatSystem.lootDrops.length +
+          this.combatSystem.chests.length +
+          this.combatSystem.scrolls.length +
           (this.sceneMachine.state === 'kitchen'
             ? this.cookingSystem.getCustomers().length
             : 0),
         enemyCount: this.combatSystem.enemies.length,
         lootDropCount: this.combatSystem.lootDrops.length,
+        chestCount: this.combatSystem.chests.filter((c) => !c.opened).length,
+        scrollCount: this.combatSystem.scrolls.length,
         runListenerCount: this.eventBus.listenerCount(undefined, 'run'),
         runResetCount: this.runResetCount,
         dataValidation: this.dataValidation,
@@ -769,9 +951,26 @@ export class GameEngine {
         }
       }
 
-      // Active dungeon spawning & combat loop (M2)
       const primaryAttackInput = this.input.consumePrimaryAttackActive();
-      if (!clickedHotspot && this.sceneMachine.state === 'dungeon') {
+      if (
+        !clickedHotspot &&
+        this.sceneMachine.state === 'dungeon' &&
+        !this.runState.settled
+      ) {
+        // 1) Tick 30s countdown timer
+        let timedOut = false;
+        if (!this.timerFrozen) {
+          this.runState.timeRemainingSec = Math.max(
+            0,
+            this.runState.timeRemainingSec - dtSec,
+          );
+          this.markSnapshotDirty();
+          if (this.runState.timeRemainingSec <= 0) {
+            timedOut = true;
+          }
+        }
+
+        // 2) Enemy spawning
         this.spawnSystem.stepSpawning({
           dtSec,
           biomeId: this.runState.biomeId,
@@ -782,35 +981,75 @@ export class GameEngine {
           enemies: this.combatSystem.enemies,
         });
 
+        // 3) Combat, drops, chests, scrolls & portal
         const attackRequested =
           primaryAttackInput || this.saveData.settings.autoAttack;
 
-        const combatChanged = this.combatSystem.stepCombat({
+        const stepResult = this.combatSystem.stepCombat({
           dtSec,
           layout: this.activeLayout,
           player: currPlayer,
           attackRequested,
           biomeId: this.runState.biomeId,
           godMode: this.godMode,
+          oneHitKill: this.oneHitKill,
           callbacks: {
             onEnemyDefeated: () => {
               this.runState.enemiesDefeated += 1;
+              this.runState.layerKills += 1;
+              this.checkLayerObjectiveProgress();
             },
             onLootPicked: (ingredientId, quantity) => {
               this.creditIngredient(ingredientId, quantity);
             },
+            onChestOpened: (chest) => {
+              this.creditGreenGems(chest.greenGems);
+            },
+            onScrollCollected: (recipeId) => {
+              if (this.unlockRecipe(recipeId)) {
+                this.runState.unlockedRecipeIds.push(recipeId);
+              }
+            },
+            onSpawnerEmitChild: (parent) => {
+              const layer = BIOMES_BY_ID.get(this.runState.biomeId)?.layers[
+                this.runState.layerIndex - 1
+              ];
+              if (
+                layer &&
+                this.combatSystem.enemies.length < layer.maxConcurrentEnemies
+              ) {
+                this.spawnSystem.spawnSpecificEnemy({
+                  enemyId: 'mushroom',
+                  layout: this.activeLayout,
+                  playerX: currPlayer.x,
+                  playerY: currPlayer.y,
+                  enemies: this.combatSystem.enemies,
+                  overridePos: {
+                    x: parent.x + 28,
+                    y: parent.y + 18,
+                  },
+                });
+              }
+            },
             onFloatingText: (x, y, text, color) => {
               this.renderer.effects.spawnFloatingText({ x, y, text, color });
-            },
-            onPlayerDefeated: () => {
-              this.goToScene('kitchen');
-              this.showNotice('❤️ 体力耗尽已撤回厨房，已拾取的食材全额保留！');
             },
           },
         });
 
-        if (combatChanged) {
+        if (stepResult.changed) {
           this.markSnapshotDirty();
+        }
+
+        // 4) Atomic same-frame settlement priority: biome_cleared > timeout > player_ko
+        if (stepResult.openedBigChest) {
+          this.settleRun('biome_cleared');
+        } else if (timedOut) {
+          this.settleRun('timeout');
+        } else if (stepResult.playerDefeated) {
+          this.settleRun('player_ko');
+        } else if (stepResult.enteredDescentPortal) {
+          this.advanceToNextLayer();
         }
       }
 
@@ -831,7 +1070,6 @@ export class GameEngine {
       this.input.consumePrimaryAttackActive();
     }
 
-    // Kitchen cooking & goblin queue ticks whenever in kitchen scene (even if browsing Recipe Book)
     if (this.sceneMachine.state === 'kitchen') {
       const player = this.movementSystem.getPlayerState();
       const cauldronZone = this.activeLayout.interactables.find(
@@ -874,6 +1112,239 @@ export class GameEngine {
     for (const system of this.systems) {
       system.update(dtSec);
     }
+  }
+
+  private bindGlobalProgressionEvents(): void {
+    this.eventBus.on(
+      'enemy:killed',
+      (e) => {
+        if (
+          this.progressionSystem.recordMetric(
+            this.saveData.activeQuests,
+            'kill_enemies',
+            1,
+            { biomeId: e.biomeId, enemyId: e.enemyId },
+          )
+        ) {
+          this.saveManager.save(this.saveData);
+          this.markSnapshotDirty();
+        }
+      },
+      'global',
+    );
+
+    this.eventBus.on(
+      'cooking:completed',
+      (e) => {
+        if (
+          this.progressionSystem.recordMetric(
+            this.saveData.activeQuests,
+            'cook_dishes',
+            1,
+            { recipeId: e.recipeId },
+          )
+        ) {
+          this.saveManager.save(this.saveData);
+          this.markSnapshotDirty();
+        }
+      },
+      'global',
+    );
+
+    this.eventBus.on(
+      'dish:served',
+      (e) => {
+        if (
+          this.progressionSystem.recordMetric(
+            this.saveData.activeQuests,
+            'sell_dishes',
+            1,
+            { recipeId: e.recipeId },
+          )
+        ) {
+          this.saveManager.save(this.saveData);
+          this.markSnapshotDirty();
+        }
+      },
+      'global',
+    );
+
+    this.eventBus.on(
+      'chest:opened',
+      () => {
+        if (
+          this.progressionSystem.recordMetric(
+            this.saveData.activeQuests,
+            'open_chests',
+            1,
+          )
+        ) {
+          this.saveManager.save(this.saveData);
+          this.markSnapshotDirty();
+        }
+      },
+      'global',
+    );
+
+    this.eventBus.on(
+      'layer:advanced',
+      (e) => {
+        if (
+          this.progressionSystem.recordMetric(
+            this.saveData.activeQuests,
+            'clear_layers',
+            1,
+            { biomeId: e.biomeId },
+          )
+        ) {
+          this.saveManager.save(this.saveData);
+          this.markSnapshotDirty();
+        }
+      },
+      'global',
+    );
+  }
+
+  private populateCurrentLayerObjects(): void {
+    const player = this.movementSystem.getPlayerState();
+    this.spawnSystem.populateLayerObjects({
+      biomeId: this.runState.biomeId,
+      layerIndex: this.runState.layerIndex,
+      layout: this.activeLayout,
+      playerX: player.x,
+      playerY: player.y,
+      unlockedRecipes: this.saveData.unlockedRecipes,
+      chests: this.combatSystem.chests,
+      scrolls: this.combatSystem.scrolls,
+    });
+  }
+
+  private checkLayerObjectiveProgress(): void {
+    const layer = BIOMES_BY_ID.get(this.runState.biomeId)?.layers[
+      this.runState.layerIndex - 1
+    ];
+    if (!layer || this.runState.layerKills < layer.clearKillTarget) {
+      return;
+    }
+
+    if (this.runState.layerIndex < 4) {
+      if (!this.combatSystem.descentPortal) {
+        const nextLayer = (this.runState.layerIndex + 1) as 2 | 3 | 4;
+        this.combatSystem.descentPortal = this.spawnSystem.createDescentPortal({
+          layout: this.activeLayout,
+          targetLayer: nextLayer,
+        });
+        this.showNotice(`🌀 击杀达标！中央传送门已开启，踏入前往第 ${nextLayer} 层`);
+      }
+    } else if (!this.runState.bigChestSpawned) {
+      this.spawnLayer4BigChest();
+    }
+  }
+
+  private spawnLayer4BigChest(): void {
+    this.runState.bigChestSpawned = true;
+    this.spawnSystem.spawnBigChest({
+      biomeId: this.runState.biomeId,
+      layerIndex: this.runState.layerIndex,
+      layout: this.activeLayout,
+      chests: this.combatSystem.chests,
+    });
+    this.showNotice('👑 第 4 层通关大宝箱已出现！开启即可通关本生态区域');
+  }
+
+  private advanceToNextLayer(): void {
+    if (this.runState.layerIndex >= 4) return;
+    const nextLayer = (this.runState.layerIndex + 1) as 2 | 3 | 4;
+    this.runState.layerIndex = nextLayer;
+    this.runState.layerKills = 0;
+
+    this.combatSystem.clearLayerEntities();
+    this.spawnSystem.resetForNextLayer();
+    this.loadSceneLayout(getDungeonLayout(this.runState.biomeId));
+    this.populateCurrentLayerObjects();
+
+    this.eventBus.emit('layer:advanced', {
+      biomeId: this.runState.biomeId,
+      layerIndex: nextLayer,
+    });
+    this.showNotice(`⬇️ 已进入第 ${nextLayer}/4 层！`);
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+  }
+
+  /**
+   * Single atomic settlement entry preventing double popups when timeout, KO,
+   * and Layer 4 Big Chest co-occur on the same simulation tick.
+   */
+  private settleRun(reason: RunEndReason): boolean {
+    if (this.runState.settled || this.sceneMachine.state !== 'dungeon') {
+      return false;
+    }
+    this.runState.settled = true;
+    this.runState.active = false;
+
+    const biome = BIOMES_BY_ID.get(this.runState.biomeId);
+    if (reason === 'biome_cleared' && biome) {
+      if (!this.saveData.clearedBiomes.includes(biome.id)) {
+        this.saveData.clearedBiomes.push(biome.id);
+      }
+      // Unlock next biome linearly if defined
+      const nextBiome = BIOMES.find(
+        (b) => b.unlockByClearingBiome === biome.id,
+      );
+      if (nextBiome && !this.saveData.unlockedBiomes.includes(nextBiome.id)) {
+        this.saveData.unlockedBiomes.push(nextBiome.id);
+      }
+      if (!this.saveData.unlockedAchievements.includes(biome.clearAchievementId)) {
+        this.saveData.unlockedAchievements.push(biome.clearAchievementId);
+        this.eventBus.emit('achievement:unlocked', {
+          achievementId: biome.clearAchievementId,
+        });
+      }
+    }
+
+    this.saveData.totalRunsCompleted += 1;
+    this.saveManager.save(this.saveData);
+
+    this.lastRunSummary = {
+      biomeId: this.runState.biomeId,
+      reachedLayer: this.runState.layerIndex,
+      reason,
+      enemiesDefeated: this.runState.enemiesDefeated,
+      greenGemsCollected: this.runState.greenGemsCollected,
+      collectedIngredients: { ...this.runState.collectedIngredients },
+      unlockedRecipeIds: [...this.runState.unlockedRecipeIds],
+    };
+
+    this.eventBus.emit('run:ended', {
+      biomeId: this.runState.biomeId,
+      reason,
+      reachedLayer: this.runState.layerIndex,
+    });
+
+    // Clean up all transient dungeon entities immediately upon entering ResultScreen
+    this.combatSystem.resetRun();
+    this.spawnSystem.resetRun();
+    this.renderer.effects.clear();
+    this.eventBus.clearScope('run');
+
+    this.sceneMachine.transition('result', this);
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+    return true;
+  }
+
+  private creditGreenGems(amount: number): void {
+    if (amount <= 0) return;
+    this.saveData.currencies.greenGems += amount;
+    this.runState.greenGemsCollected += amount;
+    this.saveManager.save(this.saveData);
+    this.eventBus.emit('currency:changed', {
+      currency: 'greenGems',
+      delta: amount,
+      total: this.saveData.currencies.greenGems,
+    });
+    this.markSnapshotDirty();
   }
 
   private handleCookStarted(recipe: RecipeDef): void {
@@ -977,7 +1448,7 @@ export class GameEngine {
         this.goToScene('dungeon');
         break;
       case 'kitchen_exit':
-        this.goToScene('kitchen');
+        this.settleRun('manual_exit');
         break;
       case 'recipe_book':
         this.openModal('cooking');
@@ -1035,6 +1506,9 @@ export class GameEngine {
       attackCooldownRatio: cooldownRatio,
       enemies: this.combatSystem.enemies,
       lootDrops: this.combatSystem.lootDrops,
+      chests: this.combatSystem.chests,
+      scrolls: this.combatSystem.scrolls,
+      descentPortal: this.combatSystem.descentPortal,
       slashEffects: this.combatSystem.slashEffects,
       kitchenState: {
         activeRecipeId: this.saveData.selectedRecipeId,

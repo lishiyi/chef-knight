@@ -1,9 +1,17 @@
 import { PLAYER_BASE_STATS } from '@/config/constants';
-import { ENEMIES_BY_ID, INGREDIENTS_BY_ID, type BiomeId } from '@/data';
+import {
+  ENEMIES_BY_ID,
+  INGREDIENTS_BY_ID,
+  RECIPES_BY_ID,
+  type BiomeId,
+} from '@/data';
 import type { CombatComponent, HealthComponent } from '@/game/components';
 import type {
+  DungeonChestEntity,
   EnemyEntity,
+  LayerPortalEntity,
   LootDropEntity,
+  RecipeScrollEntity,
   SlashArcEffect,
 } from '@/game/core/DungeonEntities';
 import type { EventBus } from '@/game/core/EventBus';
@@ -62,7 +70,6 @@ export function isCircleInCone(options: {
     return false;
   }
 
-  // Point-blank overlap always connects regardless of facing.
   if (dist <= targetRadius + 4) {
     return true;
   }
@@ -78,19 +85,28 @@ export function isCircleInCone(options: {
 export interface CombatStepCallbacks {
   readonly onLootPicked: (ingredientId: string, quantity: number) => void;
   readonly onEnemyDefeated: (enemyDefId: string) => void;
+  readonly onChestOpened: (chest: DungeonChestEntity) => void;
+  readonly onScrollCollected: (recipeId: string) => void;
+  readonly onSpawnerEmitChild: (parent: EnemyEntity) => void;
   readonly onFloatingText: (
     x: number,
     y: number,
     text: string,
     color: string,
   ) => void;
-  readonly onPlayerDefeated: () => void;
+}
+
+export interface CombatStepResult {
+  readonly changed: boolean;
+  readonly playerDefeated: boolean;
+  readonly openedBigChest: boolean;
+  readonly enteredDescentPortal: boolean;
 }
 
 /**
- * Handles M2 sweeping-cone melee attacks, chase & herd-separation enemy AI,
- * player contact damage with invulnerability frames, guaranteed exclusive
- * ingredient drops, and magnetized loot pickup.
+ * Handles sweeping-cone attacks, chase/spawner enemy AI, contact damage with i-frames,
+ * guaranteed exclusive ingredient drops, magnet pickup, chests, recipe scrolls,
+ * and layer descent portals.
  */
 export class CombatSystem implements IGameSystem {
   readonly name = 'CombatSystem';
@@ -114,6 +130,9 @@ export class CombatSystem implements IGameSystem {
   readonly enemies: EnemyEntity[] = [];
   readonly lootDrops: LootDropEntity[] = [];
   readonly slashEffects: SlashArcEffect[] = [];
+  readonly chests: DungeonChestEntity[] = [];
+  readonly scrolls: RecipeScrollEntity[] = [];
+  descentPortal: LayerPortalEntity | null = null;
 
   private eventBus: EventBus | null = null;
   private lootSeq = 0;
@@ -126,10 +145,18 @@ export class CombatSystem implements IGameSystem {
     // Driven via stepCombat() during active dungeon runs.
   }
 
-  resetRun(): void {
+  /** Clears per-layer entities when moving down to the next layer without resetting player HP. */
+  clearLayerEntities(): void {
     this.enemies.length = 0;
     this.lootDrops.length = 0;
     this.slashEffects.length = 0;
+    this.chests.length = 0;
+    this.scrolls.length = 0;
+    this.descentPortal = null;
+  }
+
+  resetRun(): void {
+    this.clearLayerEntities();
     this.lootSeq = 0;
 
     this.playerHealth.max = PLAYER_BASE_STATS.maxHp;
@@ -153,6 +180,38 @@ export class CombatSystem implements IGameSystem {
     this.playerHealth.current = this.playerHealth.max;
   }
 
+  /** Debug action: defeats every active enemy on screen with normal drops & events. */
+  clearAllEnemies(options: {
+    biomeId: BiomeId;
+    callbacks: Pick<
+      CombatStepCallbacks,
+      'onEnemyDefeated' | 'onFloatingText'
+    >;
+    rng?: () => number;
+  }): number {
+    const { biomeId, callbacks, rng = Math.random } = options;
+    const defeatedCount = this.enemies.length;
+    for (let i = this.enemies.length - 1; i >= 0; i -= 1) {
+      const enemy = this.enemies[i]!;
+      this.enemies.splice(i, 1);
+      callbacks.onFloatingText(
+        enemy.x,
+        enemy.y - enemy.radius - 6,
+        `-${enemy.hp}`,
+        '#fef08a',
+      );
+      this.eventBus?.emit('enemy:killed', {
+        enemyId: enemy.defId,
+        biomeId,
+        x: enemy.x,
+        y: enemy.y,
+      });
+      callbacks.onEnemyDefeated(enemy.defId);
+      this.spawnGuaranteedDrop(enemy, rng);
+    }
+    return defeatedCount;
+  }
+
   stepCombat(options: {
     dtSec: number;
     layout: SceneLayout;
@@ -160,9 +219,10 @@ export class CombatSystem implements IGameSystem {
     attackRequested: boolean;
     biomeId: BiomeId;
     godMode: boolean;
+    oneHitKill: boolean;
     callbacks: CombatStepCallbacks;
     rng?: () => number;
-  }): boolean {
+  }): CombatStepResult {
     const {
       dtSec,
       layout,
@@ -170,14 +230,14 @@ export class CombatSystem implements IGameSystem {
       attackRequested,
       biomeId,
       godMode,
+      oneHitKill,
       callbacks,
       rng = Math.random,
     } = options;
 
-    let stateChanged = false;
+    let changed = false;
     this.playerCombat.aimAngleRad = player.aimAngleRad;
 
-    // 1) Tick timers & slash arc visuals
     if (this.playerCombat.cooldownRemainingSec > 0) {
       this.playerCombat.cooldownRemainingSec = Math.max(
         0,
@@ -205,13 +265,13 @@ export class CombatSystem implements IGameSystem {
       }
     }
 
-    // 2) Sweeping-cone attack execution
+    // 1) Player sweeping-cone attack
     if (attackRequested && this.playerCombat.cooldownRemainingSec <= 0) {
-      this.executeSweepAttack(player, biomeId, callbacks, rng);
-      stateChanged = true;
+      this.executeSweepAttack(player, biomeId, oneHitKill, callbacks, rng);
+      changed = true;
     }
 
-    // 3) Enemy AI, soft herd separation, obstacle/wall collision & player contact
+    // 2) Enemy AI, soft separation, obstacle collision & player contact damage
     const playerDefeated = this.updateEnemies(
       dtSec,
       layout,
@@ -220,21 +280,86 @@ export class CombatSystem implements IGameSystem {
       callbacks,
     );
     if (playerDefeated) {
-      callbacks.onPlayerDefeated();
-      return true;
+      changed = true;
     }
 
-    // 4) Loot drop physics & magnetized pickup
+    // 3) Loot drop magnet & pickup
     if (this.updateLootDrops(dtSec, layout, player, callbacks)) {
-      stateChanged = true;
+      changed = true;
     }
 
-    return stateChanged;
+    // 4) Dungeon chests (Green Gems & Layer 4 Big Chest)
+    let openedBigChest = false;
+    for (const chest of this.chests) {
+      if (chest.opened) continue;
+      const dist = Math.hypot(player.x - chest.x, player.y - chest.y);
+      if (dist <= player.radius + chest.radius + 10) {
+        chest.opened = true;
+        changed = true;
+        callbacks.onChestOpened(chest);
+        this.eventBus?.emit('chest:opened', {
+          greenGems: chest.greenGems,
+          isBigChest: chest.isBigChest,
+        });
+        callbacks.onFloatingText(
+          chest.x,
+          chest.y - chest.radius - 10,
+          chest.isBigChest
+            ? `👑 大宝箱 +${chest.greenGems} 💚`
+            : `+${chest.greenGems} 💚`,
+          '#4ade80',
+        );
+        if (chest.isBigChest) {
+          openedBigChest = true;
+        }
+      }
+    }
+
+    // 5) Recipe Scrolls
+    for (let i = this.scrolls.length - 1; i >= 0; i -= 1) {
+      const scroll = this.scrolls[i]!;
+      if (scroll.collected) continue;
+      const dist = Math.hypot(player.x - scroll.x, player.y - scroll.y);
+      if (dist <= player.radius + scroll.radius + 10) {
+        scroll.collected = true;
+        this.scrolls.splice(i, 1);
+        changed = true;
+        callbacks.onScrollCollected(scroll.recipeId);
+        const recipe = RECIPES_BY_ID.get(scroll.recipeId);
+        callbacks.onFloatingText(
+          player.x,
+          player.y - player.radius - 20,
+          `📜 解锁 ${recipe?.nameZh ?? scroll.recipeId}!`,
+          '#c4b5fd',
+        );
+      }
+    }
+
+    // 6) Layer Descent Portal
+    let enteredDescentPortal = false;
+    if (this.descentPortal) {
+      const dist = Math.hypot(
+        player.x - this.descentPortal.x,
+        player.y - this.descentPortal.y,
+      );
+      if (dist <= player.radius + this.descentPortal.radius) {
+        enteredDescentPortal = true;
+        changed = true;
+      }
+    }
+
+    return {
+      changed,
+      playerDefeated,
+      openedBigChest,
+      enteredDescentPortal,
+    };
   }
 
   private executeSweepAttack(
     player: Readonly<PlayerSpatialState>,
     biomeId: BiomeId,
+    oneHitKill: boolean,
     callbacks: CombatStepCallbacks,
     rng: () => number,
   ): void {
@@ -262,24 +387,22 @@ export class CombatSystem implements IGameSystem {
         range: this.playerCombat.attackRange,
       });
 
-      if (!hit) {
-        continue;
-      }
+      if (!hit) continue;
 
-      const dmg = this.playerCombat.damage;
+      const dmg = oneHitKill ? enemy.maxHp : this.playerCombat.damage;
       enemy.hp -= dmg;
       enemy.hitFlashTimerSec = ENEMY_HIT_FLASH_SEC;
 
-      // Knockback away from player
       const dx = enemy.x - player.x;
       const dy = enemy.y - player.y;
       const dist = Math.hypot(dx, dy);
+      const knockSpeed = enemy.moveSpeed > 0 ? ENEMY_KNOCKBACK_SPEED : 60;
       if (dist > 1e-4) {
-        enemy.knockbackVx = (dx / dist) * ENEMY_KNOCKBACK_SPEED;
-        enemy.knockbackVy = (dy / dist) * ENEMY_KNOCKBACK_SPEED;
+        enemy.knockbackVx = (dx / dist) * knockSpeed;
+        enemy.knockbackVy = (dy / dist) * knockSpeed;
       } else {
-        enemy.knockbackVx = Math.cos(player.aimAngleRad) * ENEMY_KNOCKBACK_SPEED;
-        enemy.knockbackVy = Math.sin(player.aimAngleRad) * ENEMY_KNOCKBACK_SPEED;
+        enemy.knockbackVx = Math.cos(player.aimAngleRad) * knockSpeed;
+        enemy.knockbackVy = Math.sin(player.aimAngleRad) * knockSpeed;
       }
 
       this.eventBus?.emit('combat:hit', {
@@ -346,11 +469,23 @@ export class CombatSystem implements IGameSystem {
 
     for (let i = 0; i < count; i += 1) {
       const enemy = this.enemies[i]!;
+      const def = ENEMIES_BY_ID.get(enemy.defId);
       if (enemy.hitFlashTimerSec > 0) {
         enemy.hitFlashTimerSec = Math.max(0, enemy.hitFlashTimerSec - dtSec);
       }
 
-      // Chase steering toward player
+      // Stationary spawner behavior (e.g. Spider Eggs on Layers 3–4)
+      if (def?.aiType === 'stationary_spawner') {
+        const maxChildren = def.aiParams?.['maxChildren'] ?? 3;
+        const interval = def.aiParams?.['spawnIntervalSec'] ?? 4.5;
+        enemy.aiTimerSec -= dtSec;
+        if (enemy.aiTimerSec <= 0 && enemy.spawnedChildrenCount < maxChildren) {
+          enemy.aiTimerSec = interval;
+          enemy.spawnedChildrenCount += 1;
+          callbacks.onSpawnerEmitChild(enemy);
+        }
+      }
+
       const toPlayerX = player.x - enemy.x;
       const toPlayerY = player.y - enemy.y;
       const distToPlayer = Math.hypot(toPlayerX, toPlayerY);
@@ -361,21 +496,22 @@ export class CombatSystem implements IGameSystem {
         desiredVy = (toPlayerY / distToPlayer) * enemy.moveSpeed;
       }
 
-      // Soft separation between nearby enemies so herds spread cleanly
       let sepX = 0;
       let sepY = 0;
-      for (let j = 0; j < count; j += 1) {
-        if (i === j) continue;
-        const other = this.enemies[j]!;
-        const dx = enemy.x - other.x;
-        const dy = enemy.y - other.y;
-        const minSep = enemy.radius + other.radius + 6;
-        const distSq = dx * dx + dy * dy;
-        if (distSq > 1e-6 && distSq < minSep * minSep) {
-          const dist = Math.sqrt(distSq);
-          const strength = (minSep - dist) / minSep;
-          sepX += (dx / dist) * strength * 110;
-          sepY += (dy / dist) * strength * 110;
+      if (enemy.moveSpeed > 0) {
+        for (let j = 0; j < count; j += 1) {
+          if (i === j) continue;
+          const other = this.enemies[j]!;
+          const dx = enemy.x - other.x;
+          const dy = enemy.y - other.y;
+          const minSep = enemy.radius + other.radius + 6;
+          const distSq = dx * dx + dy * dy;
+          if (distSq > 1e-6 && distSq < minSep * minSep) {
+            const dist = Math.sqrt(distSq);
+            const strength = (minSep - dist) / minSep;
+            sepX += (dx / dist) * strength * 110;
+            sepY += (dy / dist) * strength * 110;
+          }
         }
       }
 
@@ -388,12 +524,10 @@ export class CombatSystem implements IGameSystem {
       enemy.y += enemy.vy * dtSec;
       this.clampCircleInArena(enemy, enemy.radius, layout);
 
-      // Contact damage check against player
       const contactDist = Math.hypot(player.x - enemy.x, player.y - enemy.y);
       const minContact = player.radius + enemy.radius - 2;
       if (contactDist < minContact) {
-        // Push enemy slightly back to prevent smothering overlap
-        if (contactDist > 1e-4) {
+        if (contactDist > 1e-4 && enemy.moveSpeed > 0) {
           const push = minContact - contactDist;
           enemy.x -= ((player.x - enemy.x) / contactDist) * push;
           enemy.y -= ((player.y - enemy.y) / contactDist) * push;
