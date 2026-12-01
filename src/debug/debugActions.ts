@@ -11,6 +11,8 @@ export interface DebugActions {
   readonly setGodMode: (enabled: boolean) => void;
   readonly healPlayerFull: () => void;
   readonly spawnEnemy: (enemyId: string) => boolean;
+  readonly grantIngredient: (ingredientId: string, quantity: number) => boolean;
+  readonly unlockBiome1Recipes: () => void;
   readonly togglePause: (paused: boolean) => void;
   readonly resetRun: () => void;
   readonly clearSave: () => void;
@@ -31,6 +33,9 @@ export function createDebugActions(engine: GameEngine): DebugActions {
     setGodMode: (enabled) => engine.setGodMode(enabled),
     healPlayerFull: () => engine.healPlayerFull(),
     spawnEnemy: (enemyId) => engine.spawnDebugEnemy(enemyId),
+    grantIngredient: (ingredientId, quantity) =>
+      engine.grantDebugIngredient(ingredientId, quantity),
+    unlockBiome1Recipes: () => engine.unlockAllBiome1Recipes(),
     togglePause: (paused) => engine.setPaused(paused),
     resetRun: () => engine.resetRun(),
     clearSave: () => engine.clearSave(),

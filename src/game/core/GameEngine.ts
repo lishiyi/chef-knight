@@ -16,18 +16,26 @@ import {
 import {
   BIOMES_BY_ID,
   INGREDIENTS_BY_ID,
+  RECIPES,
+  RECIPES_BY_ID,
   SKILL_NODES_BY_ID,
   validateGameData,
   type BiomeId,
   type ControlMode,
   type DataValidationResult,
+  type RecipeDef,
   type SignatureSkillId,
 } from '@/data';
 import { CanvasRenderer } from '@/game/render';
 import {
+  canAffordRecipe,
   CombatSystem,
   CookingSystem,
+  distancePointToRect,
+  getHighestUnlockedRecipeId,
+  getTotalCookedCount,
   MovementSystem,
+  pickBestDishToServe,
   ProgressionSystem,
   SpawnSystem,
   type IGameSystem,
@@ -84,7 +92,7 @@ type SnapshotListener = (snapshot: ReadonlyGameSnapshot) => void;
 /**
  * Pure TypeScript simulation kernel (zero React dependencies).
  * Owns the fixed-timestep loop, timeScale, InputManager, EventBus, scene StateMachine,
- * SaveManager, CombatSystem, SpawnSystem, and the single reset entry point `resetRun()`.
+ * SaveManager, CombatSystem, SpawnSystem, CookingSystem, and single reset entry `resetRun()`.
  */
 export class GameEngine {
   readonly eventBus = new EventBus();
@@ -95,6 +103,7 @@ export class GameEngine {
   private readonly movementSystem = new MovementSystem();
   private readonly spawnSystem = new SpawnSystem();
   private readonly combatSystem = new CombatSystem();
+  private readonly cookingSystem = new CookingSystem();
   private readonly systems: readonly IGameSystem[];
   private readonly renderer = new CanvasRenderer();
   private readonly snapshotListeners = new Set<SnapshotListener>();
@@ -131,12 +140,13 @@ export class GameEngine {
     this.saveManager = saveManager;
     this.dataValidation = validateGameData();
     this.saveData = this.saveManager.load();
+    this.ensureValidSelectedRecipe();
 
     this.systems = [
       this.movementSystem,
       this.spawnSystem,
       this.combatSystem,
-      new CookingSystem(),
+      this.cookingSystem,
       new ProgressionSystem(),
     ];
 
@@ -240,7 +250,7 @@ export class GameEngine {
 
   /**
    * Single canonical reset entry point (Section 3 Architecture Rule).
-   * Thoroughly clears enemies, loot drops, slash arcs, floating text, timers,
+   * Thoroughly clears run entities, loot drops, slash arcs, floating text, timers,
    * buffs, run-scoped EventBus listeners, and player movement/HP state.
    */
   resetRun(nextBiomeId: BiomeId = this.runState.biomeId): void {
@@ -303,6 +313,95 @@ export class GameEngine {
     this.flushSnapshotNow();
   }
 
+  /** Selects an unlocked recipe for the cauldron (never cancels an in-progress boil). */
+  selectRecipe(recipeId: string): boolean {
+    if (
+      !RECIPES_BY_ID.has(recipeId) ||
+      !this.saveData.unlockedRecipes.includes(recipeId)
+    ) {
+      return false;
+    }
+    if (this.saveData.selectedRecipeId === recipeId) {
+      return true;
+    }
+    this.saveData.selectedRecipeId = recipeId;
+    this.saveManager.save(this.saveData);
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+    return true;
+  }
+
+  /** Unlocks a recipe and auto-selects it if its tier exceeds the currently selected recipe. */
+  unlockRecipe(recipeId: string): boolean {
+    const def = RECIPES_BY_ID.get(recipeId);
+    if (!def) {
+      return false;
+    }
+    if (!this.saveData.unlockedRecipes.includes(recipeId)) {
+      this.saveData.unlockedRecipes.push(recipeId);
+      const current = RECIPES_BY_ID.get(this.saveData.selectedRecipeId);
+      if (!current || def.tier > current.tier) {
+        this.saveData.selectedRecipeId = def.id;
+      }
+      this.saveManager.save(this.saveData);
+      this.eventBus.emit('scroll:unlocked', { recipeId: def.id });
+      this.markSnapshotDirty();
+      this.flushSnapshotNow();
+      return true;
+    }
+    return false;
+  }
+
+  /** Manual cauldron interaction trigger with atomic debounce protection. */
+  triggerCookNow(): boolean {
+    if (this.sceneMachine.state !== 'kitchen') {
+      return false;
+    }
+    const result = this.cookingSystem.tryStartCooking({
+      recipeId: this.saveData.selectedRecipeId,
+      unlockedRecipes: this.saveData.unlockedRecipes,
+      inventory: this.saveData.inventory,
+      cookSpeedMult: 1,
+      onCookStarted: (recipe) => this.handleCookStarted(recipe),
+    });
+    if (result.started) {
+      this.flushSnapshotNow();
+      return true;
+    }
+    if (result.reason === 'missing_ingredients') {
+      const recipe = RECIPES_BY_ID.get(this.saveData.selectedRecipeId);
+      this.showNotice(
+        `🧺 缺少烹煮「${recipe?.nameZh ?? this.saveData.selectedRecipeId}」的食材，可点菜谱书切换或下地牢狩猎`,
+      );
+    } else if (result.reason === 'busy') {
+      const pct = Math.round(this.cookingSystem.getProgressRatio() * 100);
+      this.showNotice(`🔥 大锅正在滚煮中（${pct}%）…`);
+    }
+    return false;
+  }
+
+  /** Manual serving counter trigger with atomic debounce protection. */
+  triggerServeNow(): boolean {
+    if (this.sceneMachine.state !== 'kitchen') {
+      return false;
+    }
+    const result = this.cookingSystem.tryServeOne({
+      cookedDishes: this.saveData.cookedDishes,
+      dishPriceMult: 1,
+      onDishServed: (recipe, gold) => this.handleDishServed(recipe, gold),
+    });
+    if (result.served) {
+      this.flushSnapshotNow();
+      return true;
+    }
+    if (result.reason === 'no_dishes') {
+      this.showNotice('🍽️ 暂无已出锅料理，请先靠近大锅烹煮！');
+    } else if (result.reason === 'no_customers') {
+      this.showNotice('⏳ 哥布林顾客正在赶来排队…');
+    }
+    return false;
+  }
+
   setTimeScale(scale: TimeScaleOption): void {
     this.timeScale = scale;
     this.markSnapshotDirty();
@@ -361,6 +460,24 @@ export class GameEngine {
     return false;
   }
 
+  grantDebugIngredient(ingredientId: string, quantity: number): boolean {
+    if (!INGREDIENTS_BY_ID.has(ingredientId) || quantity <= 0) {
+      return false;
+    }
+    this.creditIngredient(ingredientId, quantity);
+    this.flushSnapshotNow();
+    return true;
+  }
+
+  unlockAllBiome1Recipes(): void {
+    for (const recipe of RECIPES) {
+      if (recipe.biomeId === 'fungal_foyer') {
+        this.unlockRecipe(recipe.id);
+      }
+    }
+    this.showNotice('📖 已解锁菌菇前厅全部菜谱，大锅已自动切换至最高阶配方！');
+  }
+
   setControlMode(mode: ControlMode): void {
     this.saveData.settings.controlMode = mode;
     this.saveManager.save(this.saveData);
@@ -388,7 +505,9 @@ export class GameEngine {
 
   clearSave(): void {
     this.resetRun('fungal_foyer');
+    this.cookingSystem.resetAllForSaveClear();
     this.saveData = this.saveManager.clear();
+    this.ensureValidSelectedRecipe();
     this.lastRunSummary = null;
     if (this.sceneMachine.state !== 'title') {
       if (
@@ -425,6 +544,8 @@ export class GameEngine {
     const nearby = this.movementSystem.getNearbyInteractable();
     const hp = this.combatSystem.playerHealth;
     const combat = this.combatSystem.playerCombat;
+    const activeCook = this.cookingSystem.getActiveCook();
+    const selectedRecipe = RECIPES_BY_ID.get(this.saveData.selectedRecipeId);
 
     const unlockedSignatureSkills: SignatureSkillId[] = [];
     for (const [nodeId, level] of Object.entries(this.saveData.skillLevels)) {
@@ -510,11 +631,16 @@ export class GameEngine {
       lastRunSummary: this.lastRunSummary,
       cooking: {
         activeRecipeId: this.saveData.selectedRecipeId,
-        isCooking: false,
-        progressRatio: 0,
+        cookingRecipeId: activeCook?.recipeId ?? null,
+        isCooking: activeCook !== null,
+        progressRatio: this.cookingSystem.getProgressRatio(),
+        canAffordActiveRecipe: selectedRecipe
+          ? canAffordRecipe(selectedRecipe, this.saveData.inventory)
+          : false,
+        totalCookedDishes: getTotalCookedCount(this.saveData.cookedDishes),
         goblinCookCount: this.saveData.skillLevels['bottom_goblin_cook'] ?? 0,
         goblinServerCount: this.saveData.skillLevels['bottom_goblin_server'] ?? 0,
-        queuedCustomers: 0,
+        queuedCustomers: this.cookingSystem.getCustomers().length,
       },
       featureFlags: getFeatureFlags(),
       diagnostics: {
@@ -525,7 +651,10 @@ export class GameEngine {
         entityCount:
           1 +
           this.combatSystem.enemies.length +
-          this.combatSystem.lootDrops.length,
+          this.combatSystem.lootDrops.length +
+          (this.sceneMachine.state === 'kitchen'
+            ? this.cookingSystem.getCustomers().length
+            : 0),
         enemyCount: this.combatSystem.enemies.length,
         lootDropCount: this.combatSystem.lootDrops.length,
         runListenerCount: this.eventBus.listenerCount(undefined, 'run'),
@@ -620,7 +749,6 @@ export class GameEngine {
 
       const nextNearby = this.movementSystem.getNearbyInteractable();
 
-      // Check hotspot interactions BEFORE attack so clicking a portal does not swing
       let clickedHotspot = false;
       if (this.input.consumeInteractPressed() && nextNearby) {
         this.triggerInteractable(nextNearby);
@@ -675,7 +803,6 @@ export class GameEngine {
               this.renderer.effects.spawnFloatingText({ x, y, text, color });
             },
             onPlayerDefeated: () => {
-              // M2 safe KO handling (M4 upgrades this to ResultScreen settlement)
               this.goToScene('kitchen');
               this.showNotice('❤️ 体力耗尽已撤回厨房，已拾取的食材全额保留！');
             },
@@ -704,8 +831,116 @@ export class GameEngine {
       this.input.consumePrimaryAttackActive();
     }
 
+    // Kitchen cooking & goblin queue ticks whenever in kitchen scene (even if browsing Recipe Book)
+    if (this.sceneMachine.state === 'kitchen') {
+      const player = this.movementSystem.getPlayerState();
+      const cauldronZone = this.activeLayout.interactables.find(
+        (z) => z.kind === 'cauldron',
+      );
+      const counterZone = this.activeLayout.interactables.find(
+        (z) => z.kind === 'serving_counter',
+      );
+      const nearCauldron = cauldronZone
+        ? distancePointToRect(player.x, player.y, cauldronZone) <=
+          cauldronZone.interactRadius
+        : false;
+      const nearCounter = counterZone
+        ? distancePointToRect(player.x, player.y, counterZone) <=
+          counterZone.interactRadius
+        : false;
+
+      const kitchenChanged = this.cookingSystem.stepKitchen({
+        dtSec,
+        nearCauldron,
+        nearCounter,
+        allowAutoInteract: this.activeModal === 'none',
+        selectedRecipeId: this.saveData.selectedRecipeId,
+        unlockedRecipes: this.saveData.unlockedRecipes,
+        inventory: this.saveData.inventory,
+        cookedDishes: this.saveData.cookedDishes,
+        cookSpeedMult: 1,
+        dishPriceMult: 1,
+        callbacks: {
+          onCookStarted: (recipe) => this.handleCookStarted(recipe),
+          onDishCooked: (recipe) => this.handleDishCooked(recipe),
+          onDishServed: (recipe, gold) => this.handleDishServed(recipe, gold),
+        },
+      });
+      if (kitchenChanged) {
+        this.markSnapshotDirty();
+      }
+    }
+
     for (const system of this.systems) {
       system.update(dtSec);
+    }
+  }
+
+  private handleCookStarted(recipe: RecipeDef): void {
+    this.saveManager.save(this.saveData);
+    const cauldron = this.activeLayout.obstacles.find(
+      (o) => o.id === 'station_cauldron',
+    );
+    if (cauldron) {
+      this.renderer.effects.spawnFloatingText({
+        x: cauldron.x + cauldron.width / 2,
+        y: cauldron.y - 12,
+        text: `🔥 ${recipe.nameZh}`,
+        color: '#fdba74',
+        durationSec: 0.7,
+      });
+    }
+    this.markSnapshotDirty();
+  }
+
+  private handleDishCooked(recipe: RecipeDef): void {
+    this.saveManager.save(this.saveData);
+    const cauldron = this.activeLayout.obstacles.find(
+      (o) => o.id === 'station_cauldron',
+    );
+    if (cauldron) {
+      this.renderer.effects.spawnFloatingText({
+        x: cauldron.x + cauldron.width / 2,
+        y: cauldron.y - 18,
+        text: `+1 ${recipe.visual.icon} ${recipe.nameZh}`,
+        color: '#fef08a',
+        durationSec: 0.9,
+      });
+    }
+    this.markSnapshotDirty();
+  }
+
+  private handleDishServed(recipe: RecipeDef, goldEarned: number): void {
+    this.saveData.currencies.gold += goldEarned;
+    this.saveManager.save(this.saveData);
+    this.eventBus.emit('currency:changed', {
+      currency: 'gold',
+      delta: goldEarned,
+      total: this.saveData.currencies.gold,
+    });
+    const counter = this.activeLayout.obstacles.find(
+      (o) => o.id === 'station_serving_counter',
+    );
+    if (counter) {
+      this.renderer.effects.spawnFloatingText({
+        x: counter.x + counter.width / 2,
+        y: counter.y - 16,
+        text: `+${goldEarned} 🪙 (${recipe.visual.icon})`,
+        color: '#fde047',
+        durationSec: 0.95,
+      });
+    }
+    this.markSnapshotDirty();
+  }
+
+  private ensureValidSelectedRecipe(): void {
+    if (
+      !RECIPES_BY_ID.has(this.saveData.selectedRecipeId) ||
+      !this.saveData.unlockedRecipes.includes(this.saveData.selectedRecipeId)
+    ) {
+      this.saveData.selectedRecipeId = getHighestUnlockedRecipeId(
+        this.saveData.unlockedRecipes,
+      );
     }
   }
 
@@ -751,10 +986,10 @@ export class GameEngine {
         this.openModal('skill_tree');
         break;
       case 'cauldron':
-        this.showNotice('🍲 烹饪大锅占位：M3 将接入自动投料烹煮引擎');
+        this.triggerCookNow();
         break;
       case 'serving_counter':
-        this.showNotice('🪙 哥布林售卖柜台占位：M3 将接入端菜卖钱闭环');
+        this.triggerServeNow();
         break;
     }
   }
@@ -787,6 +1022,10 @@ export class GameEngine {
         ? Math.max(0, Math.min(1, combat.cooldownRemainingSec / combat.attackCooldownSec))
         : 0;
 
+    const activeCook = this.cookingSystem.getActiveCook();
+    const selectedRecipe = RECIPES_BY_ID.get(this.saveData.selectedRecipeId);
+    const bestCarried = pickBestDishToServe(this.saveData.cookedDishes);
+
     this.renderer.render({
       scene: this.sceneMachine.state,
       layout: this.activeLayout,
@@ -797,6 +1036,19 @@ export class GameEngine {
       enemies: this.combatSystem.enemies,
       lootDrops: this.combatSystem.lootDrops,
       slashEffects: this.combatSystem.slashEffects,
+      kitchenState: {
+        activeRecipeId: this.saveData.selectedRecipeId,
+        cookingRecipeId: activeCook?.recipeId ?? null,
+        isCooking: activeCook !== null,
+        progressRatio: this.cookingSystem.getProgressRatio(),
+        canAffordActiveRecipe: selectedRecipe
+          ? canAffordRecipe(selectedRecipe, this.saveData.inventory)
+          : false,
+        totalCookedDishes: getTotalCookedCount(this.saveData.cookedDishes),
+        carriedDishIcon: bestCarried?.visual.icon ?? null,
+        customers: this.cookingSystem.getCustomers(),
+        departingCustomers: this.cookingSystem.getDepartingCustomers(),
+      },
       nearbyInteractable: this.movementSystem.getNearbyInteractable(),
       highContrastOverlay: isFeatureEnabled('highContrastOverlay'),
       elapsedSec: this.elapsedSec,

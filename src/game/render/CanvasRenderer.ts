@@ -4,7 +4,7 @@ import {
   PLAYER_BASE_STATS,
   TILE_SIZE,
 } from '@/config/constants';
-import { ENEMIES_BY_ID, INGREDIENTS_BY_ID } from '@/data';
+import { ENEMIES_BY_ID, INGREDIENTS_BY_ID, RECIPES_BY_ID } from '@/data';
 import type {
   EnemyEntity,
   LootDropEntity,
@@ -16,9 +16,25 @@ import type {
   RectObstacle,
   SceneLayout,
 } from '@/game/core/SceneLayout';
+import type {
+  DepartingGoblin,
+  GoblinCustomer,
+} from '@/game/systems/CookingSystem';
 import type { PlayerSpatialState } from '@/game/systems/MovementSystem';
 import { Camera } from './Camera';
 import { EffectsRenderer } from './EffectsRenderer';
+
+export interface KitchenRenderState {
+  readonly activeRecipeId: string;
+  readonly cookingRecipeId: string | null;
+  readonly isCooking: boolean;
+  readonly progressRatio: number;
+  readonly canAffordActiveRecipe: boolean;
+  readonly totalCookedDishes: number;
+  readonly carriedDishIcon: string | null;
+  readonly customers: readonly GoblinCustomer[];
+  readonly departingCustomers: readonly DepartingGoblin[];
+}
 
 export interface SceneRenderPayload {
   readonly scene: GameSceneState;
@@ -30,6 +46,7 @@ export interface SceneRenderPayload {
   readonly enemies: readonly EnemyEntity[];
   readonly lootDrops: readonly LootDropEntity[];
   readonly slashEffects: readonly SlashArcEffect[];
+  readonly kitchenState: KitchenRenderState;
   readonly nearbyInteractable: InteractableZone | null;
   readonly highContrastOverlay: boolean;
   readonly elapsedSec: number;
@@ -68,7 +85,6 @@ export class CanvasRenderer {
 
     const { layout, player, nearbyInteractable, scene, elapsedSec } = payload;
 
-    // Clear viewport backdrop
     ctx.fillStyle = '#14110f';
     ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
@@ -77,7 +93,21 @@ export class CanvasRenderer {
 
     this.drawFloorAndWalls(ctx, layout);
     this.drawInteractables(ctx, layout.interactables, nearbyInteractable, elapsedSec);
+
+    if (scene === 'kitchen') {
+      this.drawGoblinCustomers(
+        ctx,
+        payload.kitchenState.customers,
+        payload.kitchenState.departingCustomers,
+        elapsedSec,
+      );
+    }
+
     this.drawObstacles(ctx, layout.obstacles);
+
+    if (scene === 'kitchen') {
+      this.drawCauldronOverlay(ctx, layout.obstacles, payload.kitchenState, elapsedSec);
+    }
 
     if (scene === 'dungeon') {
       this.drawLootDrops(ctx, payload.lootDrops, elapsedSec);
@@ -98,6 +128,18 @@ export class CanvasRenderer {
         payload.attackCooldownRatio,
         elapsedSec,
       );
+      if (
+        scene === 'kitchen' &&
+        payload.kitchenState.totalCookedDishes > 0
+      ) {
+        this.drawCarriedDishBadge(
+          ctx,
+          player.x,
+          player.y - player.radius - 22,
+          payload.kitchenState.carriedDishIcon ?? '🍲',
+          payload.kitchenState.totalCookedDishes,
+        );
+      }
       this.drawCursorReticle(ctx, player.mouseWorldX, player.mouseWorldY);
     }
 
@@ -189,6 +231,207 @@ export class CanvasRenderer {
     }
   }
 
+  private drawCauldronOverlay(
+    ctx: CanvasRenderingContext2D,
+    obstacles: readonly RectObstacle[],
+    kitchen: KitchenRenderState,
+    elapsedSec: number,
+  ): void {
+    const cauldron = obstacles.find((o) => o.id === 'station_cauldron');
+    if (!cauldron) return;
+
+    const displayId = kitchen.cookingRecipeId ?? kitchen.activeRecipeId;
+    const recipe = RECIPES_BY_ID.get(displayId);
+    const cx = cauldron.x + cauldron.width / 2;
+    const topY = cauldron.y - 16;
+
+    ctx.save();
+
+    // Active simmering pulse rim on cauldron
+    if (kitchen.isCooking) {
+      const glow = 0.4 + 0.35 * Math.sin(elapsedSec * 10);
+      ctx.strokeStyle = `rgba(251, 146, 60, ${glow.toFixed(2)})`;
+      ctx.lineWidth = 5;
+      this.strokeRoundedRect(
+        ctx,
+        cauldron.x - 4,
+        cauldron.y - 4,
+        cauldron.width + 8,
+        cauldron.height + 8,
+        13,
+      );
+
+      // Boiling progress bar below cauldron label
+      const barW = cauldron.width - 18;
+      const barH = 10;
+      const bx = cauldron.x + 9;
+      const by = cauldron.y + cauldron.height - 18;
+      ctx.fillStyle = 'rgba(12, 10, 9, 0.85)';
+      this.fillRoundedRect(ctx, bx, by, barW, barH, 4);
+      ctx.fillStyle = '#fb923c';
+      this.fillRoundedRect(
+        ctx,
+        bx + 1,
+        by + 1,
+        Math.max(4, (barW - 2) * kitchen.progressRatio),
+        barH - 2,
+        3,
+      );
+    }
+
+    // Selected recipe pill above cauldron
+    const label = recipe
+      ? `${recipe.visual.icon} ${recipe.nameZh}${
+          kitchen.isCooking
+            ? ` ${Math.round(kitchen.progressRatio * 100)}%`
+            : kitchen.canAffordActiveRecipe
+              ? ' · 可煮'
+              : ' · 缺料'
+        }`
+      : '大锅空闲';
+
+    ctx.font = '700 11px system-ui, -apple-system, sans-serif';
+    const textW = Math.max(94, ctx.measureText(label).width + 18);
+    ctx.fillStyle = '#0c0a09';
+    this.fillRoundedRect(ctx, cx - textW / 2, topY - 12, textW, 22, 6);
+    ctx.strokeStyle = kitchen.isCooking
+      ? '#fb923c'
+      : kitchen.canAffordActiveRecipe
+        ? '#4ade80'
+        : '#a8a29e';
+    ctx.lineWidth = 1.5;
+    this.strokeRoundedRect(ctx, cx - textW / 2, topY - 12, textW, 22, 6);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = kitchen.isCooking
+      ? '#fed7aa'
+      : kitchen.canAffordActiveRecipe
+        ? '#bbf7d0'
+        : '#d6d3d1';
+    ctx.fillText(label, cx, topY - 1);
+
+    ctx.restore();
+  }
+
+  private drawGoblinCustomers(
+    ctx: CanvasRenderingContext2D,
+    customers: readonly GoblinCustomer[],
+    departing: readonly DepartingGoblin[],
+    elapsedSec: number,
+  ): void {
+    for (const goblin of customers) {
+      const bob = Math.sin(elapsedSec * 4.5 + goblin.slotIndex) * 2;
+      const gx = goblin.x;
+      const gy = goblin.y + bob;
+      const r = 16;
+
+      ctx.save();
+      // Shadow
+      ctx.beginPath();
+      ctx.ellipse(gx, goblin.y + r * 0.78, r * 0.85, r * 0.4, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      ctx.fill();
+
+      // Pointy goblin ears
+      ctx.fillStyle = '#22c55e';
+      ctx.strokeStyle = '#14532d';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(gx - r + 2, gy - 4);
+      ctx.lineTo(gx - r - 9, gy - 8);
+      ctx.lineTo(gx - r + 3, gy + 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(gx + r - 2, gy - 4);
+      ctx.lineTo(gx + r + 9, gy - 8);
+      ctx.lineTo(gx + r - 3, gy + 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Goblin head
+      ctx.beginPath();
+      ctx.arc(gx, gy, r, 0, Math.PI * 2);
+      ctx.fillStyle = '#4ade80';
+      ctx.fill();
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = '#14532d';
+      ctx.stroke();
+
+      // Eyes
+      ctx.fillStyle = '#0c0a09';
+      ctx.beginPath();
+      ctx.arc(gx - 5, gy - 2, 2.2, 0, Math.PI * 2);
+      ctx.arc(gx + 5, gy - 2, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Hungry speech bubble on front-of-line goblin
+      if (goblin.slotIndex === 0) {
+        const bx = gx;
+        const by = gy - 28;
+        ctx.fillStyle = '#fef3c7';
+        ctx.strokeStyle = '#ca8a04';
+        ctx.lineWidth = 1.5;
+        this.fillRoundedRect(ctx, bx - 16, by - 11, 32, 20, 7);
+        this.strokeRoundedRect(ctx, bx - 16, by - 11, 32, 20, 7);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '12px system-ui, sans-serif';
+        ctx.fillText('🍲', bx, by - 1);
+      }
+
+      ctx.restore();
+    }
+
+    // Happy departing goblins walking off with their bowl
+    for (const dep of departing) {
+      const alpha = Math.max(0, Math.min(1, dep.remainingSec / 0.9));
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.arc(dep.x, dep.y, 15, 0, Math.PI * 2);
+      ctx.fillStyle = '#86efac';
+      ctx.fill();
+      ctx.strokeStyle = '#166534';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '15px system-ui, sans-serif';
+      ctx.fillText(`😋${dep.dishIcon}`, dep.x, dep.y - 20);
+      ctx.restore();
+    }
+  }
+
+  private drawCarriedDishBadge(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    icon: string,
+    count: number,
+  ): void {
+    const label = `${icon} ×${count}`;
+    ctx.save();
+    ctx.font = '700 12px ui-monospace, SFMono-Regular, system-ui, sans-serif';
+    const w = Math.max(52, ctx.measureText(label).width + 14);
+    ctx.fillStyle = 'rgba(12, 10, 9, 0.9)';
+    this.fillRoundedRect(ctx, x - w / 2, y - 11, w, 22, 8);
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 1.8;
+    this.strokeRoundedRect(ctx, x - w / 2, y - 11, w, 22, 8);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fef9c3';
+    ctx.fillText(label, x, y);
+    ctx.restore();
+  }
+
   private drawInteractables(
     ctx: CanvasRenderingContext2D,
     zones: readonly InteractableZone[],
@@ -242,7 +485,10 @@ export class CanvasRenderer {
         ctx.setLineDash([]);
 
         const badgeX = zone.x + zone.width / 2;
-        const badgeY = zone.y - 16 - pulse * 2;
+        const badgeY =
+          zone.kind === 'cauldron'
+            ? zone.y + zone.height + 18 + pulse * 2
+            : zone.y - 16 - pulse * 2;
         ctx.fillStyle = '#0c0a09';
         this.fillRoundedRect(ctx, badgeX - 38, badgeY - 12, 76, 22, 6);
         ctx.strokeStyle = zone.accentColor;
@@ -270,13 +516,11 @@ export class CanvasRenderer {
       const y = drop.y + bob;
 
       ctx.save();
-      // Ground shadow
       ctx.beginPath();
       ctx.ellipse(drop.x, drop.y + 11, 10, 4.5, 0, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
       ctx.fill();
 
-      // Glowing pickup aura
       ctx.beginPath();
       ctx.arc(drop.x, y, 14, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(254, 240, 138, 0.22)';
@@ -285,7 +529,6 @@ export class CanvasRenderer {
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      // Ingredient icon
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = '17px system-ui, sans-serif';
@@ -303,7 +546,6 @@ export class CanvasRenderer {
       const isFlashing = enemy.hitFlashTimerSec > 0;
 
       ctx.save();
-      // Shadow
       ctx.beginPath();
       ctx.ellipse(
         enemy.x,
@@ -317,7 +559,6 @@ export class CanvasRenderer {
       ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
       ctx.fill();
 
-      // Body
       ctx.beginPath();
       ctx.arc(enemy.x, enemy.y, enemy.radius, 0, Math.PI * 2);
       ctx.fillStyle = isFlashing
@@ -330,13 +571,11 @@ export class CanvasRenderer {
         : (def?.visual.strokeColor ?? '#fecaca');
       ctx.stroke();
 
-      // Icon
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = `${Math.round(enemy.radius * 1.1)}px system-ui, sans-serif`;
       ctx.fillText(def?.visual.icon ?? '👾', enemy.x, enemy.y + 1);
 
-      // Mini HP bar when damaged
       if (enemy.hp < enemy.maxHp) {
         const barW = Math.max(28, enemy.radius * 1.8);
         const barH = 5;
@@ -375,7 +614,6 @@ export class CanvasRenderer {
       ctx.fillStyle = 'rgba(254, 240, 138, 0.48)';
       ctx.fill();
 
-      // Bright sweeping blade arc rim
       ctx.beginPath();
       ctx.arc(slash.x, slash.y, outerRadius, startAngle, endAngle);
       ctx.strokeStyle = '#ffffff';
@@ -445,18 +683,15 @@ export class CanvasRenderer {
 
     ctx.save();
 
-    // Subtle blink during invulnerability frames
     if (invulnerableSec > 0 && Math.floor(elapsedSec * 18) % 2 === 0) {
       ctx.globalAlpha = 0.6;
     }
 
-    // Ground shadow
     ctx.beginPath();
     ctx.ellipse(x, y + radius * 0.78, radius * 0.92, radius * 0.48, 0, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
     ctx.fill();
 
-    // High-contrast dark outer ring + crisp ivory/gold rim
     ctx.beginPath();
     ctx.arc(x, y, radius + 3.5, 0, Math.PI * 2);
     ctx.fillStyle = '#0c0a09';
@@ -468,13 +703,11 @@ export class CanvasRenderer {
       hitFlashSec > 0 ? '#fb7185' : highContrast ? '#22d3ee' : '#fef9c3';
     ctx.fill();
 
-    // Knight body circle
     ctx.beginPath();
     ctx.arc(x, y, radius - 1.5, 0, Math.PI * 2);
     ctx.fillStyle = hitFlashSec > 0 ? '#ffffff' : '#f59e0b';
     ctx.fill();
 
-    // Attack cooldown arc indicator when cooling down
     if (attackCooldownRatio > 0.02) {
       ctx.beginPath();
       ctx.arc(
@@ -489,7 +722,6 @@ export class CanvasRenderer {
       ctx.stroke();
     }
 
-    // Geometric Chef Toque hat centered on top
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#1c1917';
     ctx.lineWidth = 1.6;
@@ -502,7 +734,6 @@ export class CanvasRenderer {
     ctx.fillRect(x - 7, y - 3, 14, 5);
     ctx.strokeRect(x - 7, y - 3, 14, 5);
 
-    // Directional spatula marker
     const tipX = x + Math.cos(aimAngleRad) * (radius + 9);
     const tipY = y + Math.sin(aimAngleRad) * (radius + 9);
     ctx.beginPath();

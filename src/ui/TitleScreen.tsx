@@ -12,13 +12,13 @@ export function TitleScreen({ snapshot, onEnterKitchen }: TitleScreenProps) {
   return (
     <div className="pointer-events-auto flex flex-col items-center justify-center rounded-2xl border border-amber-500/30 bg-stone-950/90 px-8 py-7 text-center shadow-2xl backdrop-blur">
       <div className="mb-2 rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-0.5 text-xs font-medium text-amber-300">
-        Phase 2 · M2 战斗与掉落
+        Phase 2 · M3 烹饪与卖菜闭环
       </div>
       <h1 className="text-3xl font-bold tracking-tight text-amber-100">
         地牢大厨 · Chef Knight
       </h1>
       <p className="mt-2 max-w-md text-sm text-stone-400">
-        70° 扇形挥砍聚怪清群、菌菇前厅蘑菇/番茄追击 AI、受击击退与闪白反馈、死亡稳定掉落专属食材并自动吸附入包。
+        打怪掉食材 → 回厨房大锅自动投料烹煮 → 菜谱书自由切换配方 → 端菜上柜台卖给排队哥布林赚金币！
       </p>
 
       <div className="mt-4 flex flex-wrap justify-center gap-2 font-mono text-xs text-stone-300">

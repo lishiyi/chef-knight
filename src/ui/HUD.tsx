@@ -70,7 +70,7 @@ export function HUD({
           )}
 
           <span className="text-stone-600">|</span>
-          <span className="font-mono text-amber-200">
+          <span data-testid="hud-gold" className="font-mono text-amber-200">
             🪙 {snapshot.currencies.gold}
           </span>
           <span className="font-mono text-emerald-300">

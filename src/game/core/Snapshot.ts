@@ -80,8 +80,11 @@ export interface RunLiveSnapshot {
 
 export interface CookingStationSnapshot {
   readonly activeRecipeId: string;
+  readonly cookingRecipeId: string | null;
   readonly isCooking: boolean;
   readonly progressRatio: number;
+  readonly canAffordActiveRecipe: boolean;
+  readonly totalCookedDishes: number;
   readonly goblinCookCount: number;
   readonly goblinServerCount: number;
   readonly queuedCustomers: number;

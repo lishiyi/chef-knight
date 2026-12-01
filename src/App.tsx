@@ -91,6 +91,7 @@ export function App() {
       <CookingModal
         open={snapshot.activeModal === 'cooking'}
         snapshot={snapshot}
+        onSelectRecipe={(recipeId) => engine.selectRecipe(recipeId)}
         onClose={() => engine.openModal('none')}
       />
       <SkillTreeModal

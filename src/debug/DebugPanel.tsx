@@ -83,6 +83,20 @@ export function DebugPanel({
             <div data-testid="debug-drops">
               Drops: <span className="text-emerald-300">{diagnostics.lootDropCount}</span>
             </div>
+            <div data-testid="debug-cooking">
+              Cook:{' '}
+              <span className="text-amber-300">
+                {snapshot.cooking.isCooking
+                  ? `${Math.round(snapshot.cooking.progressRatio * 100)}%`
+                  : 'Idle'}
+              </span>
+            </div>
+            <div data-testid="debug-goblins">
+              Goblins:{' '}
+              <span className="text-emerald-300">
+                {snapshot.cooking.queuedCustomers}
+              </span>
+            </div>
             <div className="col-span-2" data-testid="debug-player-pos">
               Player:{' '}
               <span className="text-sky-300">
@@ -107,6 +121,43 @@ export function DebugPanel({
               <span className="text-sky-300">{diagnostics.runResetCount}</span>
             </div>
           </div>
+        </section>
+
+        {/* M3 Cooking & Recipe Quick Controls */}
+        <section className="space-y-2">
+          <h3 className="font-semibold tracking-wider text-stone-400 uppercase">
+            M3 烹饪与菜谱测试
+          </h3>
+          <div className="grid grid-cols-3 gap-1">
+            <button
+              type="button"
+              onClick={() => actions.grantIngredient('mushroom', 5)}
+              className="rounded border border-stone-700 bg-stone-900 px-1.5 py-1.5 text-[11px] text-stone-200 transition hover:border-amber-500/60"
+            >
+              +5 🍄
+            </button>
+            <button
+              type="button"
+              onClick={() => actions.grantIngredient('tomato', 5)}
+              className="rounded border border-stone-700 bg-stone-900 px-1.5 py-1.5 text-[11px] text-stone-200 transition hover:border-amber-500/60"
+            >
+              +5 🍅
+            </button>
+            <button
+              type="button"
+              onClick={() => actions.grantIngredient('spider_egg', 5)}
+              className="rounded border border-stone-700 bg-stone-900 px-1.5 py-1.5 text-[11px] text-stone-200 transition hover:border-amber-500/60"
+            >
+              +5 🥚
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => actions.unlockBiome1Recipes()}
+            className="w-full rounded border border-violet-700/70 bg-violet-950/60 px-2 py-1.5 text-[11px] text-violet-200 transition hover:bg-violet-900/70"
+          >
+            📖 解锁 1 区全部菜谱（4 道）
+          </button>
         </section>
 
         {/* M2 Combat Quick Controls */}
