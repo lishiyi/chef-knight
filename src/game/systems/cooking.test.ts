@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest';
+import { FIXED_TIMESTEP_SEC } from '@/config/constants';
+import { GameEngine } from '@/game/core/GameEngine';
+import { SaveManager, type StorageBackend } from '@/game/core/SaveManager';
+
+function createMemoryStorage(): StorageBackend {
+  const store = new Map<string, string>();
+  return {
+    getItem: (key) => store.get(key) ?? null,
+    setItem: (key, value) => {
+      store.set(key, value);
+    },
+    removeItem: (key) => {
+      store.delete(key);
+    },
+  };
+}
+
+describe('M3 Cooking & Goblin Serving Loop', () => {
+  it('enforces atomic deduction & debounce against rapid repeated cook clicks', () => {
+    const engine = new GameEngine(
+      new SaveManager('test_m3_debounce', createMemoryStorage()),
+    );
+    engine.goToScene('kitchen');
+    engine.grantDebugIngredient('mushroom', 4);
+
+    // Spam 10 cook triggers on the same frame -> must only start 1 pot & deduct 2 mushrooms once
+    let startedCount = 0;
+    for (let i = 0; i < 10; i += 1) {
+      if (engine.triggerCookNow()) startedCount += 1;
+    }
+
+    expect(startedCount).toBe(1);
+    const snap = engine.getSnapshot();
+    expect(snap.cooking.isCooking).toBe(true);
+    expect(snap.inventory['mushroom']).toBe(2);
+    engine.destroy();
+  });
+
+  it('cooks Mushroom Soup in 2.5s and serves it to a queued goblin for +10 Gold', () => {
+    const storage = createMemoryStorage();
+    const saveManager = new SaveManager('test_m3_loop', storage);
+    const engine = new GameEngine(saveManager);
+    engine.goToScene('kitchen');
+    engine.grantDebugIngredient('mushroom', 2);
+
+    expect(engine.triggerCookNow()).toBe(true);
+    expect(engine.getSnapshot().inventory['mushroom'] ?? 0).toBe(0);
+
+    // Advance 2.6s (> 2.5s Mushroom Soup cook time)
+    const ticks = Math.ceil(2.6 / FIXED_TIMESTEP_SEC);
+    for (let i = 0; i < ticks; i += 1) {
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    }
+
+    const cookedSnap = engine.getSnapshot();
+    expect(cookedSnap.cooking.isCooking).toBe(false);
+    expect(cookedSnap.cookedDishes['mushroom_soup']).toBe(1);
+    expect(cookedSnap.cooking.totalCookedDishes).toBe(1);
+    expect(cookedSnap.cooking.queuedCustomers).toBeGreaterThanOrEqual(1);
+
+    // Spam serve 10x in same frame -> must serve only 1 dish and award exact +10 Gold
+    let servedCount = 0;
+    for (let i = 0; i < 10; i += 1) {
+      if (engine.triggerServeNow()) servedCount += 1;
+    }
+    expect(servedCount).toBe(1);
+
+    const servedSnap = engine.getSnapshot();
+    expect(servedSnap.cookedDishes['mushroom_soup'] ?? 0).toBe(0);
+    expect(servedSnap.currencies.gold).toBe(10);
+
+    // Verify persistence across reload
+    const reloaded = saveManager.load();
+    expect(reloaded.currencies.gold).toBe(10);
+    engine.destroy();
+  });
+
+  it('auto-selects highest unlocked recipe and preserves in-progress boil when switching recipes', () => {
+    const engine = new GameEngine(
+      new SaveManager('test_m3_switch', createMemoryStorage()),
+    );
+    engine.goToScene('kitchen');
+    engine.grantDebugIngredient('mushroom', 4);
+    engine.grantDebugIngredient('tomato', 4);
+
+    // Start boiling Mushroom Soup
+    expect(engine.triggerCookNow()).toBe(true);
+    expect(engine.getSnapshot().cooking.cookingRecipeId).toBe('mushroom_soup');
+
+    // Unlock higher-tier Biome 1 recipes -> cauldron auto-selects highest tier (arachnid_omelette)
+    engine.unlockAllBiome1Recipes();
+    expect(engine.getSnapshot().cooking.activeRecipeId).toBe('arachnid_omelette');
+    // Switch manually to tomato_broth mid-boil
+    expect(engine.selectRecipe('tomato_broth')).toBe(true);
+    expect(engine.getSnapshot().cooking.activeRecipeId).toBe('tomato_broth');
+    // In-progress pot still finishes mushroom_soup without losing paid ingredients
+    expect(engine.getSnapshot().cooking.cookingRecipeId).toBe('mushroom_soup');
+
+    const ticks = Math.ceil(2.6 / FIXED_TIMESTEP_SEC);
+    for (let i = 0; i < ticks; i += 1) {
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    }
+    expect(engine.getSnapshot().cookedDishes['mushroom_soup']).toBe(1);
+
+    // Next cook uses newly selected tomato_broth (2 tomatoes, 3.0s, 18 Gold)
+    expect(engine.triggerCookNow()).toBe(true);
+    expect(engine.getSnapshot().cooking.cookingRecipeId).toBe('tomato_broth');
+    expect(engine.getSnapshot().inventory['tomato']).toBe(2);
+
+    const ticks2 = Math.ceil(3.1 / FIXED_TIMESTEP_SEC);
+    for (let i = 0; i < ticks2; i += 1) {
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    }
+    expect(engine.getSnapshot().cookedDishes['tomato_broth']).toBe(1);
+
+    // Best dish served first -> Tomato Broth (18 Gold) before Mushroom Soup (10 Gold)
+    expect(engine.triggerServeNow()).toBe(true);
+    expect(engine.getSnapshot().currencies.gold).toBe(18);
+    engine.destroy();
+  });
+});

@@ -3,39 +3,42 @@ import type { ReadonlyGameSnapshot } from '@/game/core';
 interface TitleScreenProps {
   readonly snapshot: ReadonlyGameSnapshot;
   readonly onEnterKitchen: () => void;
+  readonly onResetSave: () => void;
 }
 
-/** Phase 1 minimal title shell (expanded in M4). */
-export function TitleScreen({ snapshot, onEnterKitchen }: TitleScreenProps) {
+/** M4 Title screen supporting continue vs fresh save reset. */
+export function TitleScreen({
+  snapshot,
+  onEnterKitchen,
+  onResetSave,
+}: TitleScreenProps) {
   const { counts, ok } = snapshot.diagnostics.dataValidation;
+  const hasProgress = snapshot.hasExistingSaveProgress;
 
   return (
-    <div className="pointer-events-auto flex flex-col items-center justify-center rounded-2xl border border-amber-500/30 bg-stone-950/90 px-8 py-7 text-center shadow-2xl backdrop-blur">
+    <div className="pointer-events-auto flex flex-col items-center justify-center rounded-2xl border border-amber-500/30 bg-stone-950/92 px-8 py-7 text-center shadow-2xl backdrop-blur">
       <div className="mb-2 rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-0.5 text-xs font-medium text-amber-300">
-        Phase 1 工程脚手架已就绪
+        Phase 2 · M4 完整单局闭环 MVP
       </div>
       <h1 className="text-3xl font-bold tracking-tight text-amber-100">
         地牢大厨 · Chef Knight
       </h1>
       <p className="mt-2 max-w-md text-sm text-stone-400">
-        1:1 原版架构底座：Canvas 2D 固定步长循环 + 纯 TS 核心层 + 100% 数据驱动配置 + React UI 解耦。
+        30s 限时下地牢聚怪清群、4 层推进开宝箱与卷轴、回厨房大锅烹煮卖给哥布林、领取红宝石任务循环变强！
       </p>
 
       <div className="mt-4 flex flex-wrap justify-center gap-2 font-mono text-xs text-stone-300">
-        <span className="rounded bg-stone-900 px-2.5 py-1 border border-stone-800">
+        <span className="rounded border border-stone-800 bg-stone-900 px-2.5 py-1">
           Biomes: {counts.biomes}
         </span>
-        <span className="rounded bg-stone-900 px-2.5 py-1 border border-stone-800">
-          Enemies: {counts.enemies}
-        </span>
-        <span className="rounded bg-stone-900 px-2.5 py-1 border border-stone-800">
+        <span className="rounded border border-stone-800 bg-stone-900 px-2.5 py-1">
           Recipes: {counts.recipes}
         </span>
-        <span className="rounded bg-stone-900 px-2.5 py-1 border border-stone-800">
-          Skill Nodes: {counts.skillNodes}
+        <span className="rounded border border-stone-800 bg-stone-900 px-2.5 py-1">
+          已完成局数: {snapshot.totalRunsCompleted}
         </span>
         <span
-          className={`rounded px-2.5 py-1 border ${
+          className={`rounded border px-2.5 py-1 ${
             ok
               ? 'border-emerald-700/60 bg-emerald-950/50 text-emerald-300'
               : 'border-rose-700/60 bg-rose-950/50 text-rose-300'
@@ -49,15 +52,24 @@ export function TitleScreen({ snapshot, onEnterKitchen }: TitleScreenProps) {
         <button
           type="button"
           onClick={onEnterKitchen}
-          className="rounded-lg bg-amber-500 px-5 py-2 text-sm font-semibold text-stone-950 shadow transition hover:bg-amber-400"
+          className="rounded-lg bg-amber-500 px-6 py-2.5 text-sm font-semibold text-stone-950 shadow transition hover:bg-amber-400"
         >
-          进入厨房场景骨架
+          {hasProgress ? '继续大厨冒险' : '进入大厨厨房'}
         </button>
+        {hasProgress && (
+          <button
+            type="button"
+            onClick={onResetSave}
+            className="rounded-lg border border-rose-800/70 bg-rose-950/50 px-4 py-2.5 text-xs font-medium text-rose-200 transition hover:bg-rose-900/60"
+          >
+            清空存档重开
+          </button>
+        )}
       </div>
       <p className="mt-3 text-xs text-stone-500">
-        按 <kbd className="rounded bg-stone-800 px-1.5 py-0.5 font-mono text-stone-300">F1</kbd> 或{' '}
-        <kbd className="rounded bg-stone-800 px-1.5 py-0.5 font-mono text-stone-300">`</kbd>{' '}
-        打开右侧 Debug 面板
+        WASD 移动 · 鼠标瞄准挥砍 · <kbd className="rounded bg-stone-800 px-1.5 py-0.5 font-mono text-stone-300">E</kbd> 交互 ·{' '}
+        <kbd className="rounded bg-stone-800 px-1.5 py-0.5 font-mono text-stone-300">F1</kbd> /{' '}
+        <kbd className="rounded bg-stone-800 px-1.5 py-0.5 font-mono text-stone-300">`</kbd> 调试面板
       </p>
     </div>
   );

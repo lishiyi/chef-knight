@@ -6,6 +6,7 @@ import { GameEngine, type ReadonlyGameSnapshot } from '@/game/core';
 import { CookingModal } from '@/ui/CookingModal';
 import { HUD } from '@/ui/HUD';
 import { InventoryBar } from '@/ui/InventoryBar';
+import { QuestPanel } from '@/ui/QuestPanel';
 import { ResultScreen } from '@/ui/ResultScreen';
 import { SkillTreeModal } from '@/ui/SkillTreeModal';
 import { TitleScreen } from '@/ui/TitleScreen';
@@ -19,8 +20,6 @@ export function App() {
     engine.getSnapshot(),
   );
   const [debugOpen, setDebugOpen] = useState(false);
-  const [cookingOpen, setCookingOpen] = useState(false);
-  const [skillTreeOpen, setSkillTreeOpen] = useState(false);
 
   useEffect(() => {
     const unsubscribe = engine.subscribeSnapshot(setSnapshot);
@@ -37,67 +36,75 @@ export function App() {
     };
   }, [engine]);
 
-  // Global debug hotkey: F1 or Backquote (`)
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'F1' || event.code === 'Backquote') {
         event.preventDefault();
         setDebugOpen((prev) => !prev);
+      } else if (event.key === 'Escape') {
+        engine.openModal('none');
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [engine]);
 
   return (
     <main className="relative flex h-screen w-screen items-center justify-center overflow-hidden bg-stone-950 select-none">
-      {/* Canvas 2D viewport container */}
       <canvas
         ref={canvasRef}
         width={CANVAS_WIDTH}
         height={CANVAS_HEIGHT}
-        className="max-h-full max-w-full rounded-lg shadow-2xl"
+        className="max-h-full max-w-full cursor-crosshair rounded-lg shadow-2xl"
         style={{ aspectRatio: `${CANVAS_WIDTH} / ${CANVAS_HEIGHT}` }}
       />
 
-      {/* Top HUD */}
       <HUD
         snapshot={snapshot}
         debugOpen={debugOpen}
         onGoToScene={(scene) => engine.goToScene(scene)}
+        onOpenQuests={() => engine.openModal('quests')}
+        onSetControlMode={(mode) => engine.setControlMode(mode)}
+        onSetAutoAttack={(enabled) => engine.setAutoAttack(enabled)}
         onToggleDebug={() => setDebugOpen((prev) => !prev)}
       />
 
-      {/* Centered scene modal overlays */}
       <div className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center p-4">
         {snapshot.scene === 'title' && (
           <TitleScreen
             snapshot={snapshot}
             onEnterKitchen={() => engine.goToScene('kitchen')}
+            onResetSave={() => engine.clearSave()}
           />
         )}
         {snapshot.scene === 'result' && (
           <ResultScreen
             snapshot={snapshot}
             onReturnToKitchen={() => engine.goToScene('kitchen')}
+            onRetryDungeon={() => engine.goToScene('dungeon')}
           />
         )}
       </div>
 
-      {/* Bottom inventory bar & auxiliary modals */}
       <InventoryBar snapshot={snapshot} />
       <CookingModal
-        open={cookingOpen}
+        open={snapshot.activeModal === 'cooking'}
         snapshot={snapshot}
-        onClose={() => setCookingOpen(false)}
+        onSelectRecipe={(recipeId) => engine.selectRecipe(recipeId)}
+        onClose={() => engine.openModal('none')}
+      />
+      <QuestPanel
+        open={snapshot.activeModal === 'quests'}
+        snapshot={snapshot}
+        onClaimQuest={(questId) => engine.claimQuest(questId)}
+        onClose={() => engine.openModal('none')}
       />
       <SkillTreeModal
-        open={skillTreeOpen}
+        open={snapshot.activeModal === 'skill_tree'}
         snapshot={snapshot}
-        onClose={() => setSkillTreeOpen(false)}
+        onClose={() => engine.openModal('none')}
       />
 
-      {/* Collapsible Developer Debug Panel (F1 / `) */}
       <DebugPanel
         open={debugOpen}
         onClose={() => setDebugOpen(false)}

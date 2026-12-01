@@ -10,6 +10,49 @@ import type {
 } from '@/data';
 import type { GameSceneState, RunEndReason } from './EventBus';
 import type { ActiveQuestState } from './SaveManager';
+import type { InteractableKind } from './SceneLayout';
+
+export type ActiveModalKind = 'none' | 'cooking' | 'skill_tree' | 'quests';
+
+export interface PlayerSnapshot {
+  readonly x: number;
+  readonly y: number;
+  readonly vx: number;
+  readonly vy: number;
+  readonly radius: number;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly attackCooldownRatio: number;
+  readonly aimAngleRad: number;
+  readonly aimAngleDeg: number;
+  readonly isMoving: boolean;
+  readonly moveSpeedMult: number;
+}
+
+export interface CameraSnapshot {
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface ArenaSnapshot {
+  readonly width: number;
+  readonly height: number;
+  readonly wallThickness: number;
+  readonly titleZh: string;
+}
+
+export interface NearbyInteractableSnapshot {
+  readonly id: string;
+  readonly kind: InteractableKind;
+  readonly labelZh: string;
+  readonly promptZh: string;
+  readonly icon: string;
+}
+
+export interface UiNoticeSnapshot {
+  readonly id: number;
+  readonly text: string;
+}
 
 export interface RunSummarySnapshot {
   readonly biomeId: BiomeId;
@@ -30,15 +73,22 @@ export interface RunLiveSnapshot {
   readonly playerHp: number;
   readonly playerMaxHp: number;
   readonly enemiesDefeated: number;
+  readonly layerKills: number;
   readonly layerKillTarget: number;
+  readonly layerPortalOpen: boolean;
+  readonly bigChestSpawned: boolean;
   readonly greenGemsCollected: number;
   readonly collectedIngredients: Readonly<Record<string, number>>;
+  readonly unlockedRecipeIds: readonly string[];
 }
 
 export interface CookingStationSnapshot {
   readonly activeRecipeId: string;
+  readonly cookingRecipeId: string | null;
   readonly isCooking: boolean;
   readonly progressRatio: number;
+  readonly canAffordActiveRecipe: boolean;
+  readonly totalCookedDishes: number;
   readonly goblinCookCount: number;
   readonly goblinServerCount: number;
   readonly queuedCustomers: number;
@@ -48,7 +98,14 @@ export interface EngineDiagnosticsSnapshot {
   readonly fps: number;
   readonly timeScale: TimeScaleOption;
   readonly paused: boolean;
+  readonly godMode: boolean;
+  readonly oneHitKill: boolean;
+  readonly timerFrozen: boolean;
   readonly entityCount: number;
+  readonly enemyCount: number;
+  readonly lootDropCount: number;
+  readonly chestCount: number;
+  readonly scrollCount: number;
   readonly runListenerCount: number;
   readonly runResetCount: number;
   readonly dataValidation: DataValidationResult;
@@ -60,6 +117,12 @@ export interface EngineDiagnosticsSnapshot {
  */
 export interface ReadonlyGameSnapshot {
   readonly scene: GameSceneState;
+  readonly activeModal: ActiveModalKind;
+  readonly player: PlayerSnapshot;
+  readonly camera: CameraSnapshot;
+  readonly arena: ArenaSnapshot;
+  readonly nearbyInteractable: NearbyInteractableSnapshot | null;
+  readonly uiNotice: UiNoticeSnapshot | null;
   readonly currencies: Readonly<Record<CurrencyType, number>>;
   readonly inventory: Readonly<Record<string, number>>;
   readonly cookedDishes: Readonly<Record<string, number>>;
@@ -69,8 +132,12 @@ export interface ReadonlyGameSnapshot {
   readonly unlockedSignatureSkills: readonly SignatureSkillId[];
   readonly skillLevels: Readonly<Record<string, number>>;
   readonly activeQuests: readonly ActiveQuestState[];
+  readonly claimableQuestCount: number;
+  readonly hasExistingSaveProgress: boolean;
+  readonly totalRunsCompleted: number;
   readonly unlockedAchievements: readonly AchievementId[];
   readonly controlMode: ControlMode;
+  readonly autoAttack: boolean;
   readonly muted: boolean;
   readonly run: RunLiveSnapshot;
   readonly lastRunSummary: RunSummarySnapshot | null;
