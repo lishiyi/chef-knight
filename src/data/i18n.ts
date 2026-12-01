@@ -90,7 +90,15 @@ export type TranslationKey =
   | 'hud_exit_fullscreen'
   | 'hud_pause'
   | 'touch_interact_hint'
-  | 'touch_joystick_hint';
+  | 'touch_joystick_hint'
+  | 'update_banner_title'
+  | 'update_banner_btn'
+  | 'update_banner_later'
+  | 'settings_version_title'
+  | 'settings_check_update'
+  | 'settings_checking'
+  | 'settings_up_to_date'
+  | 'settings_update_ready';
 
 const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
   zh: {
@@ -180,6 +188,14 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     hud_pause: '暂停',
     touch_interact_hint: '点击右侧交互键或直接点站点',
     touch_joystick_hint: '左半屏拖动移动',
+    update_banner_title: '发现新版本，进度已自动保存',
+    update_banner_btn: '立即更新',
+    update_banner_later: '稍后',
+    settings_version_title: '版本与自动更新',
+    settings_check_update: '检查更新',
+    settings_checking: '检查中...',
+    settings_up_to_date: '已是最新版本',
+    settings_update_ready: '发现新版本，点击立即刷新升级！',
   },
   en: {
     app_subtitle: 'DUNGEON CHEF',
@@ -270,6 +286,14 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     hud_pause: 'Pause',
     touch_interact_hint: 'Tap Interact or tap station directly',
     touch_joystick_hint: 'Drag left side to move',
+    update_banner_title: 'New version ready (progress auto-saved)',
+    update_banner_btn: 'Update Now',
+    update_banner_later: 'Later',
+    settings_version_title: 'Version & Auto-Update',
+    settings_check_update: 'Check for Updates',
+    settings_checking: 'Checking...',
+    settings_up_to_date: 'Already up to date',
+    settings_update_ready: 'New version available — tap to reload!',
   },
 };
 

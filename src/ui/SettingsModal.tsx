@@ -5,10 +5,16 @@ import type {
   ReadonlyGameSnapshot,
   SaveSettings,
 } from '@/game/core';
+import type { UpdateCheckStatus } from '@/ui/useAppUpdateCheck';
 
 interface SettingsModalProps {
   readonly open: boolean;
   readonly snapshot: ReadonlyGameSnapshot;
+  readonly currentBuildId?: string;
+  readonly updateAvailable?: boolean;
+  readonly updateStatus?: UpdateCheckStatus;
+  readonly onCheckUpdate?: () => void;
+  readonly onApplyUpdate?: () => void;
   readonly onUpdateSettings: (patch: Partial<SaveSettings>) => void;
   readonly onSetKeyBinding: (action: keyof KeyBindings, code: string) => void;
   readonly onResetKeyBindings: () => void;
@@ -44,6 +50,11 @@ const CONTROL_MODES: readonly {
 export const SettingsModal = memo(function SettingsModal({
   open,
   snapshot,
+  currentBuildId,
+  updateAvailable = false,
+  updateStatus = 'idle',
+  onCheckUpdate,
+  onApplyUpdate,
   onUpdateSettings,
   onSetKeyBinding,
   onResetKeyBindings,
@@ -416,6 +427,56 @@ export const SettingsModal = memo(function SettingsModal({
               </div>
             )}
           </section>
+
+          {/* Version & Auto-Update */}
+          {currentBuildId && (
+            <section className="ck-parchment-card flex flex-wrap items-center justify-between gap-2 rounded-2xl p-3.5">
+              <div>
+                <div className="font-black text-[#2b1507]">
+                  🔄 {t(locale, 'settings_version_title')}
+                </div>
+                <div className="mt-0.5 font-mono text-[11px] font-bold text-[#6b4226]">
+                  Build: {currentBuildId}
+                  {updateStatus === 'up_to_date' && (
+                    <span className="ml-2 text-emerald-700">
+                      · ✓ {t(locale, 'settings_up_to_date')}
+                    </span>
+                  )}
+                  {updateAvailable && (
+                    <span className="ml-2 text-amber-700">
+                      · ✨ {t(locale, 'settings_update_ready')}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {updateAvailable && onApplyUpdate ? (
+                  <button
+                    type="button"
+                    data-testid="settings-apply-update-btn"
+                    onClick={onApplyUpdate}
+                    className="ck-gold-btn rounded-xl px-3 py-1.5 text-xs font-black"
+                  >
+                    ✨ {t(locale, 'update_banner_btn')}
+                  </button>
+                ) : (
+                  onCheckUpdate && (
+                    <button
+                      type="button"
+                      data-testid="settings-check-update-btn"
+                      disabled={updateStatus === 'checking'}
+                      onClick={onCheckUpdate}
+                      className="ck-wood-btn rounded-xl px-3 py-1.5 text-xs font-bold disabled:opacity-60"
+                    >
+                      {updateStatus === 'checking'
+                        ? t(locale, 'settings_checking')
+                        : t(locale, 'settings_check_update')}
+                    </button>
+                  )
+                )}
+              </div>
+            </section>
+          )}
         </div>
       </div>
     </div>

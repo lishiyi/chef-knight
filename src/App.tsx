@@ -24,6 +24,8 @@ import { SettingsModal } from '@/ui/SettingsModal';
 import { SkillTreeModal } from '@/ui/SkillTreeModal';
 import { TitleScreen } from '@/ui/TitleScreen';
 import { TouchJoystick } from '@/ui/TouchJoystick';
+import { UpdateBanner } from '@/ui/UpdateBanner';
+import { useAppUpdateCheck } from '@/ui/useAppUpdateCheck';
 import { useDeviceViewport } from '@/ui/useDeviceViewport';
 
 export function App() {
@@ -31,6 +33,7 @@ export function App() {
   const engine = useMemo(() => new GameEngine(), []);
   const debugActions = useMemo(() => createDebugActions(engine), [engine]);
   const viewport = useDeviceViewport();
+  const appUpdate = useAppUpdateCheck();
 
   const [snapshot, setSnapshot] = useState<ReadonlyGameSnapshot>(() =>
     engine.getSnapshot(),
@@ -310,6 +313,15 @@ export function App() {
         <SettingsModal
           open
           snapshot={snapshot}
+          currentBuildId={appUpdate.currentBuildId}
+          updateAvailable={appUpdate.updateAvailable}
+          updateStatus={appUpdate.status}
+          onCheckUpdate={() => {
+            void appUpdate.checkForUpdate(true);
+          }}
+          onApplyUpdate={() => {
+            void appUpdate.applyUpdate(() => engine.flushSaveNow());
+          }}
           onUpdateSettings={handleUpdateSettings}
           onSetKeyBinding={handleSetKeyBinding}
           onResetKeyBindings={handleResetKeyBindings}
@@ -349,6 +361,18 @@ export function App() {
         onInteract={handleTouchInteract}
         onAttackHeld={handleTouchAttack}
       />
+
+      {appUpdate.updateAvailable &&
+        !appUpdate.bannerDismissed &&
+        (snapshot.scene !== 'dungeon' || snapshot.diagnostics.paused) && (
+          <UpdateBanner
+            locale={snapshot.locale}
+            onUpdateNow={() => {
+              void appUpdate.applyUpdate(() => engine.flushSaveNow());
+            }}
+            onDismiss={appUpdate.dismissBanner}
+          />
+        )}
 
       {viewport.isTouchDevice && viewport.isPortrait && !portraitDismissed && (
         <RotateOverlay

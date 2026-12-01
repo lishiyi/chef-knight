@@ -694,6 +694,11 @@ export class GameEngine {
     return false;
   }
 
+  /** Immediately flushes any pending throttled save state to persistent storage. */
+  flushSaveNow(): void {
+    this.saveManager.flushNow(this.saveData);
+  }
+
   // --- Full Phase 3 Debug & Test Commands ---
 
   setTimeScale(scale: TimeScaleOption): void {
