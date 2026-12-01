@@ -44,19 +44,22 @@ export interface KitchenStepCallbacks {
   ) => void;
 }
 
-const MAX_QUEUED_CUSTOMERS = 4;
-const CUSTOMER_RESPAWN_INTERVAL_SEC = 3.0;
+const BASE_CUSTOMER_RESPAWN_INTERVAL_SEC = 2.4;
 const SERVE_DEBOUNCE_SEC = 0.35;
 const SEASON_DEBOUNCE_SEC = 0.28;
 const SEASONING_VALUE_MULTIPLIER = 3;
-const GOBLIN_SLIDE_SPEED = 200;
+const GOBLIN_SLIDE_SPEED = 220;
 
-/** Queue slots positioned in the lower-left foreground in front of the red-roofed Food Cart (matching official 2.5D kitchen). */
+/** Queue slots positioned in the lower-left foreground in front of the red-roofed Food Cart (up to 8 goblins during peak rush). */
 const CUSTOMER_QUEUE_SLOTS: readonly { readonly x: number; readonly y: number }[] = [
-  { x: 204, y: 548 },
-  { x: 148, y: 562 },
-  { x: 94, y: 546 },
-  { x: 46, y: 566 },
+  { x: 212, y: 548 },
+  { x: 168, y: 560 },
+  { x: 126, y: 546 },
+  { x: 86, y: 564 },
+  { x: 52, y: 548 },
+  { x: 188, y: 586 },
+  { x: 138, y: 588 },
+  { x: 92, y: 590 },
 ];
 
 /** Pure data-driven check: returns true iff inventory meets every ingredient requirement. */
@@ -154,7 +157,7 @@ export class CookingSystem implements IGameSystem {
   private activeCook: ActiveCookJob | null = null;
   private readonly customers: GoblinCustomer[] = [];
   private readonly departingCustomers: DepartingGoblin[] = [];
-  private customerSpawnTimerSec = CUSTOMER_RESPAWN_INTERVAL_SEC;
+  private customerSpawnTimerSec = BASE_CUSTOMER_RESPAWN_INTERVAL_SEC;
   private serveCooldownSec = 0;
   private seasonCooldownSec = 0;
   private goblinSeq = 0;
@@ -187,7 +190,7 @@ export class CookingSystem implements IGameSystem {
     this.departingCustomers.length = 0;
     this.serveCooldownSec = 0;
     this.seasonCooldownSec = 0;
-    this.customerSpawnTimerSec = CUSTOMER_RESPAWN_INTERVAL_SEC;
+    this.customerSpawnTimerSec = BASE_CUSTOMER_RESPAWN_INTERVAL_SEC;
     this.seedInitialCustomers();
   }
 
@@ -314,6 +317,7 @@ export class CookingSystem implements IGameSystem {
   tryServeOne(options: {
     cookedDishes: Record<string, number>;
     dishPriceMult: number;
+    serveSpeedMult?: number;
     seasoningState?: { seasonedDishCount: number };
     onDishServed: (
       recipe: RecipeDef,
@@ -376,7 +380,11 @@ export class CookingSystem implements IGameSystem {
     });
     this.reassignQueueTargets();
 
-    this.serveCooldownSec = SERVE_DEBOUNCE_SEC;
+    const serveSpeed =
+      options.serveSpeedMult && Number.isFinite(options.serveSpeedMult) && options.serveSpeedMult > 0
+        ? options.serveSpeedMult
+        : 1;
+    this.serveCooldownSec = Math.max(0.08, SERVE_DEBOUNCE_SEC / serveSpeed);
     this.eventBus?.emit('dish:served', {
       recipeId: recipe.id,
       goldEarned,
@@ -393,6 +401,9 @@ export class CookingSystem implements IGameSystem {
     allowAutoInteract: boolean;
     goblinCookCount: number;
     goblinServerCount: number;
+    unlockedBiomeCount?: number;
+    maxCustomerQueue?: number;
+    serveSpeedMult?: number;
     selectedRecipeId: string;
     unlockedRecipes: readonly string[];
     inventory: Record<string, number>;
@@ -402,6 +413,7 @@ export class CookingSystem implements IGameSystem {
     dishPriceMult: number;
     seasoningUnlocked?: boolean;
     seasoningState?: { seasoningBags: number; seasonedDishCount: number };
+    onAutoFallbackRecipe?: (recipeId: string) => void;
     callbacks: KitchenStepCallbacks;
   }): boolean {
     const {
@@ -412,6 +424,9 @@ export class CookingSystem implements IGameSystem {
       allowAutoInteract,
       goblinCookCount,
       goblinServerCount,
+      unlockedBiomeCount = 1,
+      maxCustomerQueue = 4,
+      serveSpeedMult = 1,
       selectedRecipeId,
       unlockedRecipes,
       inventory,
@@ -421,6 +436,7 @@ export class CookingSystem implements IGameSystem {
       dishPriceMult,
       seasoningUnlocked = false,
       seasoningState,
+      onAutoFallbackRecipe,
       callbacks,
     } = options;
 
@@ -433,12 +449,25 @@ export class CookingSystem implements IGameSystem {
       this.seasonCooldownSec = Math.max(0, this.seasonCooldownSec - dtSec);
     }
 
-    // 1) Refill goblin queue up to MAX_QUEUED_CUSTOMERS (faster refill when Goblin Waiters are hired)
-    if (this.customers.length < MAX_QUEUED_CUSTOMERS) {
-      const customerRate = 1 + goblinServerCount * 0.35;
-      this.customerSpawnTimerSec -= dtSec * customerRate;
+    // 1) Refill goblin queue dynamically: customer rush scales with unlocked biomes & upgrades
+    // so late-game orders arrive faster than manual serving, making Goblin Assistants essential!
+    const effectiveMaxCustomers = Math.min(
+      CUSTOMER_QUEUE_SLOTS.length,
+      Math.max(4, maxCustomerQueue + Math.max(0, unlockedBiomeCount - 1)),
+    );
+    if (this.customers.length < effectiveMaxCustomers) {
+      const rushFactor =
+        1 +
+        Math.max(0, unlockedBiomeCount - 1) * 0.55 +
+        goblinServerCount * 0.5 +
+        Math.max(0, serveSpeedMult - 1) * 0.45;
+      const effectiveInterval = Math.max(
+        0.55,
+        BASE_CUSTOMER_RESPAWN_INTERVAL_SEC / rushFactor,
+      );
+      this.customerSpawnTimerSec -= dtSec;
       if (this.customerSpawnTimerSec <= 0) {
-        this.customerSpawnTimerSec = CUSTOMER_RESPAWN_INTERVAL_SEC;
+        this.customerSpawnTimerSec = effectiveInterval;
         this.spawnCustomerAtBack();
         changed = true;
       }
@@ -459,14 +488,17 @@ export class CookingSystem implements IGameSystem {
       }
     }
 
-    // 3) Advance departing goblins
+    // 3) Advance departing goblins (swap-remove on expiry)
     for (let i = this.departingCustomers.length - 1; i >= 0; i -= 1) {
       const dep = this.departingCustomers[i]!;
       dep.x += dep.vx * dtSec;
       dep.y += dep.vy * dtSec;
       dep.remainingSec -= dtSec;
       if (dep.remainingSec <= 0) {
-        this.departingCustomers.splice(i, 1);
+        const last = this.departingCustomers.pop()!;
+        if (i < this.departingCustomers.length) {
+          this.departingCustomers[i] = last;
+        }
       }
     }
 
@@ -484,6 +516,7 @@ export class CookingSystem implements IGameSystem {
             (cookedDishes[finishedRecipe.id] ?? 0) + batchQty;
           this.eventBus?.emit('cooking:completed', {
             recipeId: finishedRecipe.id,
+            quantity: batchQty,
           });
           callbacks.onDishCooked(finishedRecipe, batchQty);
         }
@@ -494,13 +527,29 @@ export class CookingSystem implements IGameSystem {
     const canCookAuto =
       (allowAutoInteract && nearCauldron) || goblinCookCount > 0;
     if (canCookAuto && this.activeCook === null) {
-      const res = this.tryStartCooking({
+      let res = this.tryStartCooking({
         recipeId: selectedRecipeId,
         unlockedRecipes,
         inventory,
         cookSpeedMult,
         onCookStarted: callbacks.onCookStarted,
       });
+      // If selected recipe ran out of ingredients mid-batch, automatically cook the next best affordable recipe
+      if (!res.started && res.reason === 'missing_ingredients') {
+        const fallbackId = getBestAffordableRecipeId(unlockedRecipes, inventory);
+        if (fallbackId && fallbackId !== selectedRecipeId) {
+          res = this.tryStartCooking({
+            recipeId: fallbackId,
+            unlockedRecipes,
+            inventory,
+            cookSpeedMult,
+            onCookStarted: callbacks.onCookStarted,
+          });
+          if (res.started) {
+            onAutoFallbackRecipe?.(fallbackId);
+          }
+        }
+      }
       if (res.started) {
         changed = true;
       }
@@ -530,6 +579,7 @@ export class CookingSystem implements IGameSystem {
       const res = this.tryServeOne({
         cookedDishes,
         dishPriceMult,
+        serveSpeedMult,
         seasoningState,
         onDishServed: callbacks.onDishServed,
       });

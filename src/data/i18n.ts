@@ -1,0 +1,258 @@
+/**
+ * Lightweight bilingual (zh / en) localization dictionary for Chef Knight.
+ * Pure data module with zero React dependencies.
+ */
+
+export type Locale = 'zh' | 'en';
+
+export type TranslationKey =
+  | 'app_subtitle'
+  | 'title_tagline'
+  | 'title_continue'
+  | 'title_enter'
+  | 'title_replay_intro'
+  | 'title_reset_save'
+  | 'title_settings'
+  | 'title_controls_hint'
+  | 'hud_dungeon_btn'
+  | 'hud_kitchen_btn'
+  | 'hud_skill_tree'
+  | 'hud_recipes'
+  | 'hud_quests'
+  | 'hud_achievements'
+  | 'hud_settings'
+  | 'hud_auto_attack'
+  | 'hud_manual_attack'
+  | 'hud_retreat'
+  | 'hud_tasks'
+  | 'hud_all_claimed'
+  | 'hud_claim_ready'
+  | 'hud_portal_open'
+  | 'hud_big_chest_open'
+  | 'hud_paused_title'
+  | 'hud_paused_desc'
+  | 'hud_resume'
+  | 'settings_title'
+  | 'settings_audio'
+  | 'settings_master_vol'
+  | 'settings_sfx_vol'
+  | 'settings_bgm_vol'
+  | 'settings_mute'
+  | 'settings_bgm'
+  | 'settings_comfort'
+  | 'settings_screen_shake'
+  | 'settings_hit_flash'
+  | 'settings_high_contrast'
+  | 'settings_compact_cone'
+  | 'settings_compact_cone_desc'
+  | 'settings_controls'
+  | 'settings_control_mode'
+  | 'settings_auto_attack'
+  | 'settings_auto_aim'
+  | 'settings_auto_aim_desc'
+  | 'settings_keybindings'
+  | 'settings_reset_keys'
+  | 'settings_press_key'
+  | 'settings_language'
+  | 'settings_save'
+  | 'settings_export'
+  | 'settings_import'
+  | 'settings_import_placeholder'
+  | 'settings_copy_ok'
+  | 'settings_import_ok'
+  | 'settings_import_fail'
+  | 'settings_clear_save'
+  | 'settings_clear_confirm'
+  | 'close'
+  | 'skill_tree_title'
+  | 'skill_tree_stove_view'
+  | 'skill_tree_list_view'
+  | 'skill_tree_upgrade'
+  | 'skill_tree_max'
+  | 'skill_tree_locked'
+  | 'skill_tree_gamepad_hint'
+  | 'quests_title'
+  | 'quests_subtitle'
+  | 'quests_claim'
+  | 'quests_in_progress'
+  | 'result_cleared'
+  | 'result_timeout'
+  | 'result_ko'
+  | 'result_manual'
+  | 'result_return_kitchen'
+  | 'result_retry_dungeon'
+  | 'save_corrupt_notice'
+  | 'save_migrated_notice';
+
+const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
+  zh: {
+    app_subtitle: '地 牢 大 厨',
+    title_tagline:
+      '挥舞菜刀深入四大暗黑手绘地牢采集怪物食材，回地下厨房烹煮 16 道美味料理，点亮四向羊皮卷技能树！',
+    title_continue: '继续大厨冒险',
+    title_enter: '进入大厨厨房',
+    title_replay_intro: '📖 重看序章漫画',
+    title_reset_save: '清空存档重开',
+    title_settings: '⚙️ 设置与存档',
+    title_controls_hint: 'WASD / 手柄移动 · 鼠标/自动瞄准 · E 交互 · ` / F2 调试面板',
+    hud_dungeon_btn: '出征',
+    hud_kitchen_btn: '返回厨房',
+    hud_skill_tree: '技能树',
+    hud_recipes: '菜谱书',
+    hud_quests: '委托任务',
+    hud_achievements: '成就',
+    hud_settings: '设置',
+    hud_auto_attack: '自动挥砍',
+    hud_manual_attack: '手动挥砍',
+    hud_retreat: '撤离',
+    hud_tasks: '委托任务',
+    hud_all_claimed: '全部完成',
+    hud_claim_ready: '可领红宝石！',
+    hud_portal_open: '传送门已开！',
+    hud_big_chest_open: '打破大宝箱！',
+    hud_paused_title: '游戏已暂停',
+    hud_paused_desc: '切换标签页或暂停时自动保护地牢计时',
+    hud_resume: '继续冒险',
+    settings_title: '设置 · 无障碍与存档管理',
+    settings_audio: '音频与音量',
+    settings_master_vol: '主音量',
+    settings_sfx_vol: '音效音量 (SFX)',
+    settings_bgm_vol: '背景音乐 (BGM)',
+    settings_mute: '静音',
+    settings_bgm: '开启 BGM',
+    settings_comfort: '镜头舒适度与视觉辅助',
+    settings_screen_shake: '屏幕震动',
+    settings_hit_flash: '受击闪白与顿帧',
+    settings_high_contrast: '高对比度主角与瞄准轮廓',
+    settings_compact_cone: '精准扇形上限（210°）',
+    settings_compact_cone_desc: '将超出 210° 的角度自动转化为额外伤害与挥砍射程，解决满级全周手感变差',
+    settings_controls: '操控与辅助',
+    settings_control_mode: '操作模式',
+    settings_auto_attack: '自动连续挥砍',
+    settings_auto_aim: '智能自动瞄准最近怪物',
+    settings_auto_aim_desc: '开启自动挥砍或纯键盘时，自动转向最近敌人或第 4 层大宝箱',
+    settings_keybindings: '自定义按键（点击后按下新键）',
+    settings_reset_keys: '恢复默认键位',
+    settings_press_key: '请按键...',
+    settings_language: '界面语言',
+    settings_save: '存档导入 / 导出（跨设备备份）',
+    settings_export: '生成并复制存档码',
+    settings_import: '导入存档码',
+    settings_import_placeholder: '粘贴 Base64 存档码...',
+    settings_copy_ok: '已复制存档码到剪贴板！',
+    settings_import_ok: '存档导入成功！',
+    settings_import_fail: '存档码无效或已损坏，请检查后重试。',
+    settings_clear_save: '清空存档重开',
+    settings_clear_confirm: '确认清空？',
+    close: '关闭',
+    skill_tree_title: '炉灶四向技能树',
+    skill_tree_stove_view: '炉灶蓝图',
+    skill_tree_list_view: '列表视图',
+    skill_tree_upgrade: '升级',
+    skill_tree_max: 'MAX',
+    skill_tree_locked: '未解锁',
+    skill_tree_gamepad_hint: '方向键/手柄摇杆选节点 · Enter/A 升级 · Esc/B 关闭',
+    quests_title: '哥布林委托板',
+    quests_subtitle: '每局地牢归来刷新未完成委托，领取奖励稳定获取红宝石',
+    quests_claim: '领取红宝石',
+    quests_in_progress: '进行中',
+    result_cleared: '区域通关！大宝箱击破',
+    result_timeout: '倒计时归零 · 满载而归',
+    result_ko: '体力耗尽 · 紧急撤回厨房',
+    result_manual: '提前撤离地牢',
+    result_return_kitchen: '回厨房烹煮料理',
+    result_retry_dungeon: '再次下地牢',
+    save_corrupt_notice: '检测到旧存档损坏，已自动备份原数据并启用新存档。',
+    save_migrated_notice: '旧版存档已自动升级至 v2 格式，进度完整保留！',
+  },
+  en: {
+    app_subtitle: 'DUNGEON CHEF',
+    title_tagline:
+      'Slash through 4 hand-painted dungeons for monster ingredients, cook 16 dishes, and light up the Stove Skill Tree!',
+    title_continue: 'Continue Adventure',
+    title_enter: 'Enter Kitchen',
+    title_replay_intro: '📖 Replay Intro',
+    title_reset_save: 'Reset Save',
+    title_settings: '⚙️ Settings & Save',
+    title_controls_hint: 'WASD / Gamepad Move · Mouse/Auto-Aim · E Interact · ` / F2 Debug',
+    hud_dungeon_btn: 'Dive',
+    hud_kitchen_btn: 'Kitchen',
+    hud_skill_tree: 'Skills',
+    hud_recipes: 'Recipes',
+    hud_quests: 'Tasks',
+    hud_achievements: 'Awards',
+    hud_settings: 'Settings',
+    hud_auto_attack: 'Auto-Slash',
+    hud_manual_attack: 'Manual',
+    hud_retreat: 'Retreat',
+    hud_tasks: 'TASKS',
+    hud_all_claimed: 'All Done',
+    hud_claim_ready: 'Claim Red Gems!',
+    hud_portal_open: 'Portal Open!',
+    hud_big_chest_open: 'Break Big Chest!',
+    hud_paused_title: 'Game Paused',
+    hud_paused_desc: 'Dungeon timer automatically paused while tab was hidden',
+    hud_resume: 'Resume',
+    settings_title: 'Settings · Accessibility & Save',
+    settings_audio: 'Audio & Volume',
+    settings_master_vol: 'Master Volume',
+    settings_sfx_vol: 'SFX Volume',
+    settings_bgm_vol: 'Music Volume (BGM)',
+    settings_mute: 'Mute All',
+    settings_bgm: 'Enable BGM',
+    settings_comfort: 'Camera Comfort & Accessibility',
+    settings_screen_shake: 'Screen Shake',
+    settings_hit_flash: 'Hit Flash & Hit-Stop',
+    settings_high_contrast: 'High-Contrast Chef & Aim Cone',
+    settings_compact_cone: 'Compact Cone Cap (210°)',
+    settings_compact_cone_desc:
+      'Converts arc degrees above 210° into bonus damage & reach so late-game combat stays crisp',
+    settings_controls: 'Controls & Assist',
+    settings_control_mode: 'Control Mode',
+    settings_auto_attack: 'Auto-Slash',
+    settings_auto_aim: 'Auto-Aim Nearest Monster',
+    settings_auto_aim_desc:
+      'Automatically aims toward the nearest enemy or Layer 4 Big Chest when auto-attacking',
+    settings_keybindings: 'Key Bindings (click then press a key)',
+    settings_reset_keys: 'Reset Defaults',
+    settings_press_key: 'Press key...',
+    settings_language: 'Language',
+    settings_save: 'Save Export / Import (Cross-Device Backup)',
+    settings_export: 'Export & Copy Save Code',
+    settings_import: 'Import Save Code',
+    settings_import_placeholder: 'Paste Base64 save code...',
+    settings_copy_ok: 'Save code copied to clipboard!',
+    settings_import_ok: 'Save imported successfully!',
+    settings_import_fail: 'Invalid or corrupted save code.',
+    settings_clear_save: 'Reset Save Data',
+    settings_clear_confirm: 'Confirm Reset?',
+    close: 'Close',
+    skill_tree_title: 'Stove Burner Skill Tree',
+    skill_tree_stove_view: 'Stove Map',
+    skill_tree_list_view: 'List View',
+    skill_tree_upgrade: 'Upgrade',
+    skill_tree_max: 'MAX',
+    skill_tree_locked: 'Locked',
+    skill_tree_gamepad_hint: 'Arrows/Stick Navigate · Enter/A Buy · Esc/B Close',
+    quests_title: 'Goblin Quest Board',
+    quests_subtitle: 'Incomplete quests refresh each run; claim for Red Gems',
+    quests_claim: 'Claim Gems',
+    quests_in_progress: 'In Progress',
+    result_cleared: 'Biome Cleared! Big Chest Smashed',
+    result_timeout: 'Time Up · Safe Return',
+    result_ko: 'Knocked Out · Back to Kitchen',
+    result_manual: 'Retreated Early',
+    result_return_kitchen: 'Return to Kitchen',
+    result_retry_dungeon: 'Dive Again',
+    save_corrupt_notice: 'Corrupted save backed up automatically; started a clean save.',
+    save_migrated_notice: 'Save automatically migrated to v2 with all progress preserved!',
+  },
+};
+
+export function t(locale: Locale, key: TranslationKey): string {
+  return MESSAGES[locale]?.[key] ?? MESSAGES.zh[key];
+}
+
+export function pickLocaleText(locale: Locale, zh: string, en: string): string {
+  return locale === 'en' ? en : zh;
+}

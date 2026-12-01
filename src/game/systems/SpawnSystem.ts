@@ -1,3 +1,4 @@
+import { BIG_CHEST_BASE_HP } from '@/config/constants';
 import {
   BIOMES_BY_ID,
   ENEMIES_BY_ID,
@@ -57,6 +58,7 @@ export class SpawnSystem implements IGameSystem {
 
   /**
    * Populates Green Gem chests, biome traps, and optional uncollected Recipe Scroll.
+   * Respects `excludedScrollRecipeIds` so a scroll missed earlier in the same run will not reappear until a later run.
    */
   populateLayerObjects(options: {
     biomeId: BiomeId;
@@ -65,6 +67,8 @@ export class SpawnSystem implements IGameSystem {
     playerX: number;
     playerY: number;
     unlockedRecipes: readonly string[];
+    excludedScrollRecipeIds?: ReadonlySet<string>;
+    onScrollSpawned?: (recipeId: string) => void;
     chestSpawnBonus: number;
     greenGemMult: number;
     chests: DungeonChestEntity[];
@@ -79,6 +83,8 @@ export class SpawnSystem implements IGameSystem {
       playerX,
       playerY,
       unlockedRecipes,
+      excludedScrollRecipeIds,
+      onScrollSpawned,
       chestSpawnBonus,
       greenGemMult,
       chests,
@@ -117,6 +123,9 @@ export class SpawnSystem implements IGameSystem {
         radius: 22,
         greenGems: Math.max(1, Math.round(baseGems * Math.max(1, greenGemMult))),
         isBigChest: false,
+        hp: 1,
+        maxHp: 1,
+        hitFlashTimerSec: 0,
         opened: false,
       });
     }
@@ -155,13 +164,14 @@ export class SpawnSystem implements IGameSystem {
       });
     }
 
-    // Roll for an uncollected biome Recipe Scroll
+    // Roll for an uncollected biome Recipe Scroll (excluding scrolls already spawned & missed this run)
     const eligibleScrollRecipes = RECIPES.filter(
       (r) =>
         r.unlockRule.type === 'scroll' &&
         r.unlockRule.biomeId === biomeId &&
         r.unlockRule.minLayer <= layerIndex &&
-        !unlockedRecipes.includes(r.id),
+        !unlockedRecipes.includes(r.id) &&
+        !(excludedScrollRecipeIds?.has(r.id) ?? false),
     );
 
     if (eligibleScrollRecipes.length > 0 && rng() <= layer.scrollDropChance) {
@@ -186,10 +196,11 @@ export class SpawnSystem implements IGameSystem {
         radius: 18,
         collected: false,
       });
+      onScrollSpawned?.(chosen.id);
     }
   }
 
-  /** Spawns the golden Layer 4 Big Chest near arena center. */
+  /** Spawns the golden Layer 4 Big Chest near arena center with biome-scaled HP to smash open. */
   spawnBigChest(options: {
     biomeId: BiomeId;
     layerIndex: 1 | 2 | 3 | 4;
@@ -198,16 +209,22 @@ export class SpawnSystem implements IGameSystem {
     chests: DungeonChestEntity[];
   }): DungeonChestEntity {
     const { biomeId, layerIndex, layout, greenGemMult, chests } = options;
-    const layer = BIOMES_BY_ID.get(biomeId)?.layers[layerIndex - 1];
+    const biome = BIOMES_BY_ID.get(biomeId);
+    const layer = biome?.layers[layerIndex - 1];
     const maxGems = layer ? layer.greenGemRange[1] : 4;
+    const biomeOrder = biome?.order ?? 1;
+    const bigHp = Math.round(BIG_CHEST_BASE_HP * Math.pow(2.2, biomeOrder - 1));
     this.entitySeq += 1;
     const chest: DungeonChestEntity = {
       id: `big_chest_${this.entitySeq}`,
       x: layout.width / 2,
       y: layout.height / 2,
-      radius: 30,
+      radius: 32,
       greenGems: Math.max(5, Math.round(maxGems * 2 * Math.max(1, greenGemMult))),
       isBigChest: true,
+      hp: bigHp,
+      maxHp: bigHp,
+      hitFlashTimerSec: 0,
       opened: false,
     };
     chests.push(chest);

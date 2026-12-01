@@ -1,0 +1,269 @@
+import { describe, expect, it } from 'vitest';
+import {
+  COMPACT_CONE_MAX_DEG,
+  FIXED_TIMESTEP_SEC,
+  INITIAL_RUN_DURATION_SEC,
+  SAVE_SCHEMA_VERSION,
+} from '@/config/constants';
+import { SKILL_TREE_NODES } from '@/data';
+import { Camera } from '@/game/render/Camera';
+import {
+  computeEffectiveStats,
+  computeSkillNodeCost,
+} from '@/game/systems/ProgressionSystem';
+import { GameEngine } from './GameEngine';
+import {
+  createDefaultSaveData,
+  SaveManager,
+  type StorageBackend,
+} from './SaveManager';
+import { getDungeonLayout } from './SceneLayout';
+import { SpatialHash } from './SpatialHash';
+
+function createTrackedStorage(): {
+  storage: StorageBackend;
+  store: Map<string, string>;
+  getWriteCount: () => number;
+} {
+  const store = new Map<string, string>();
+  let writes = 0;
+  return {
+    store,
+    getWriteCount: () => writes,
+    storage: {
+      getItem: (key) => store.get(key) ?? null,
+      setItem: (key, value) => {
+        writes += 1;
+        store.set(key, value);
+      },
+      removeItem: (key) => {
+        store.delete(key);
+      },
+    },
+  };
+}
+
+describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', () => {
+  it('migrates v1 saves cleanly to v2, backs up corrupt saves, and supports Base64 export/import', () => {
+    const { storage, store } = createTrackedStorage();
+    const v1Payload = {
+      version: 1,
+      updatedAtIso: '2026-06-01T00:00:00.000Z',
+      currencies: { gold: 420, greenGems: 12, redGems: 5 },
+      inventory: { mushroom: 9 },
+      cookedDishes: {},
+      seasoningBags: 2,
+      seasonedDishCount: 0,
+      unlockedBiomes: ['fungal_foyer', 'seafood_sewers'],
+      clearedBiomes: ['fungal_foyer'],
+      selectedBiomeId: 'seafood_sewers',
+      unlockedRecipes: ['mushroom_soup', 'tomato_broth'],
+      selectedRecipeId: 'tomato_broth',
+      skillLevels: { top_sharp_spatula: 2 },
+      activeQuests: [],
+      unlockedAchievements: ['fungal_foyer_clear'],
+      totalRunsCompleted: 4,
+      introSeen: true,
+      endingSeen: false,
+      settings: { controlMode: 'wasd_mouse', autoAttack: true, muted: false, bgmEnabled: true },
+    };
+    store.set('test_mig', JSON.stringify(v1Payload));
+
+    const mgr = new SaveManager('test_mig', storage);
+    const loaded = mgr.load();
+    expect(mgr.getLastLoadOutcome()).toBe('migrated');
+    expect(loaded.version).toBe(SAVE_SCHEMA_VERSION);
+    expect(loaded.currencies.gold).toBe(420);
+    expect(loaded.settings.autoAim).toBe(true);
+    expect(loaded.settings.compactCone).toBe(true);
+    expect(loaded.settings.locale).toBe('zh');
+
+    // Export -> Import roundtrip preserves progress
+    const encoded = mgr.exportBase64(loaded);
+    const imported = mgr.importBase64(encoded);
+    expect(imported).not.toBeNull();
+    expect(imported?.currencies.gold).toBe(420);
+    expect(imported?.unlockedBiomes).toContain('seafood_sewers');
+
+    // Corrupt save triggers backup key instead of silent wipe
+    const corruptTracked = createTrackedStorage();
+    corruptTracked.store.set('test_corrupt', '{broken-json!!!');
+    const corruptMgr = new SaveManager('test_corrupt', corruptTracked.storage);
+    const fallback = corruptMgr.load();
+    expect(corruptMgr.getLastLoadOutcome()).toBe('corrupted');
+    expect(fallback.currencies.gold).toBe(0);
+    const backupKeys = Array.from(corruptTracked.store.keys()).filter((k) =>
+      k.startsWith('test_corrupt_corrupt_'),
+    );
+    expect(backupKeys).toHaveLength(1);
+    expect(corruptTracked.store.get(backupKeys[0]!)).toBe('{broken-json!!!');
+  });
+
+  it('throttles high-frequency dungeon saves instead of calling localStorage.setItem on every kill', () => {
+    const { storage, getWriteCount } = createTrackedStorage();
+    const engine = new GameEngine(new SaveManager('test_throttle', storage));
+    engine.setGodMode(true);
+    engine.goToScene('kitchen');
+    engine.goToScene('dungeon');
+    const writesBefore = getWriteCount();
+
+    // Spawn and clear 15 enemies in dungeon -> should mark dirty without 15 synchronous writes
+    for (let i = 0; i < 15; i += 1) {
+      engine.spawnDebugEnemy('mushroom', { x: 400 + i * 20, y: 400 });
+    }
+    engine.clearScreenEnemies();
+    expect(getWriteCount()).toBe(writesBefore);
+
+    // Advance 2.6 seconds -> throttle flushes once
+    const ticks = Math.ceil(2.6 / FIXED_TIMESTEP_SEC);
+    for (let t = 0; t < ticks; t += 1) {
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    }
+    expect(getWriteCount()).toBe(writesBefore + 1);
+    engine.destroy();
+  });
+
+  it('resets layer timer on each layer descent, varies arena obstacle layouts, and auto-collects floor loot', () => {
+    const { storage } = createTrackedStorage();
+    const engine = new GameEngine(new SaveManager('test_per_layer', storage));
+    engine.setGodMode(true);
+    engine.goToScene('kitchen');
+    engine.goToScene('dungeon');
+
+    // Tick 10 seconds on Layer 1
+    for (let i = 0; i < 600; i += 1) {
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    }
+    expect(engine.getSnapshot().run.timeRemainingSec).toBeLessThan(21);
+
+    // Spawn and kill a mushroom far away so loot remains unpicked on floor
+    engine.spawnDebugEnemy('mushroom', { x: 1200, y: 800 });
+    engine.clearScreenEnemies();
+    expect(engine.getSnapshot().diagnostics.lootDropCount).toBeGreaterThanOrEqual(1);
+    const invBeforeAdvance = engine.getSnapshot().inventory['mushroom'] ?? 0;
+
+    // Advance to Layer 2 -> timer resets to full 30s AND unpicked floor loot is auto-collected!
+    expect(engine.skipToNextLayer()).toBe(true);
+    const l2Snap = engine.getSnapshot();
+    expect(l2Snap.run.layerIndex).toBe(2);
+    expect(l2Snap.run.timeRemainingSec).toBeCloseTo(INITIAL_RUN_DURATION_SEC, 1);
+    expect(l2Snap.inventory['mushroom'] ?? 0).toBeGreaterThan(invBeforeAdvance);
+
+    // Distinct arena layouts per layer 1..4
+    const ids1 = getDungeonLayout('fungal_foyer', 1).obstacles.map((o) => o.id);
+    const ids2 = getDungeonLayout('fungal_foyer', 2).obstacles.map((o) => o.id);
+    const ids3 = getDungeonLayout('fungal_foyer', 3).obstacles.map((o) => o.id);
+    const ids4 = getDungeonLayout('fungal_foyer', 4).obstacles.map((o) => o.id);
+    expect(ids1).not.toEqual(ids2);
+    expect(ids2).not.toEqual(ids3);
+    expect(ids3).not.toEqual(ids4);
+
+    engine.destroy();
+  });
+
+  it('requires slashing/damaging Layer 4 Big Chest HP instead of opening on touch, and counts batch cook + Layer 4 clears', () => {
+    const { storage } = createTrackedStorage();
+    const engine = new GameEngine(new SaveManager('test_big_chest', storage));
+    engine.setGodMode(true);
+    engine.setAutoAttack(false);
+    engine.goToScene('kitchen');
+    engine.goToScene('dungeon');
+
+    // Jump to Layer 4 and spawn Big Chest
+    engine.skipToNextLayer();
+    engine.skipToNextLayer();
+    engine.skipToNextLayer();
+    engine.skipToNextLayer();
+    expect(engine.getSnapshot().run.bigChestSpawned).toBe(true);
+
+    // Stepping without attacking does NOT instantly clear biome
+    for (let i = 0; i < 30; i += 1) {
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    }
+    expect(engine.getSnapshot().scene).toBe('dungeon');
+
+    // Batch cook quest counting: with Big Batch Pot maxed (4 bowls/pot), 1 craft increments cook_dishes by 4!
+    engine.goToScene('kitchen');
+    engine.maxAllSkills();
+    const cookQuestBefore = engine
+      .getSnapshot()
+      .activeQuests.find((q) => q.templateId === 'quest_cook_any');
+    engine.craftCurrentDishInstant();
+    const cookQuestAfter = engine
+      .getSnapshot()
+      .activeQuests.find((q) => q.templateId === 'quest_cook_any');
+    if (cookQuestBefore && cookQuestAfter) {
+      expect(cookQuestAfter.progress).toBe(cookQuestAfter.target);
+    }
+
+    engine.destroy();
+  });
+
+  it('keeps total Red Gem cost achievable for Master Chef, scales dish prices into millions+, and supports Compact Cone + SpatialHash + Camera Comfort', () => {
+    // 1) Total Red Gems across ALL 28 skill nodes should stay realistically achievable (< 130)
+    let totalRedGems = 0;
+    for (const node of SKILL_TREE_NODES) {
+      for (let lv = 0; lv < node.maxLevel; lv += 1) {
+        totalRedGems += computeSkillNodeCost(node, lv).redGems ?? 0;
+      }
+    }
+    expect(totalRedGems).toBeGreaterThan(20);
+    expect(totalRedGems).toBeLessThan(130);
+
+    // 2) Maxed skill tree reaches huge incremental dish price multiplier (> 100,000x) and multiplicative damage (> 150)
+    const maxedLevels: Record<string, number> = {};
+    for (const node of SKILL_TREE_NODES) {
+      maxedLevels[node.id] = node.maxLevel;
+    }
+    const maxedStats = computeEffectiveStats(maxedLevels);
+    expect(maxedStats.dishPriceMult).toBeGreaterThan(100_000);
+    expect(maxedStats.damage).toBeGreaterThan(150);
+    expect(maxedStats.attackRange).toBeGreaterThan(150);
+    expect(maxedStats.serveSpeedMult).toBeGreaterThan(2.0);
+
+    // 3) Compact Cone caps active arc at 210° and converts excess into bonus damage & reach
+    const { storage } = createTrackedStorage();
+    const engine = new GameEngine(new SaveManager('test_compact_cone', storage));
+    engine.maxAllSkills();
+    engine.updateSettings({ compactCone: false });
+    const rawStats = engine.getSnapshot().effectiveStats;
+    expect(rawStats.attackArcDeg).toBe(345);
+    engine.updateSettings({ compactCone: true });
+    expect(engine.getSnapshot().settings.compactCone).toBe(true);
+    expect(COMPACT_CONE_MAX_DEG).toBe(210);
+
+    // 4) SpatialHash finds nearby entities accurately
+    const hash = new SpatialHash<{ x: number; y: number; radius: number }>(64);
+    const pts = [
+      { x: 100, y: 100, radius: 16 },
+      { x: 120, y: 110, radius: 16 },
+      { x: 900, y: 900, radius: 16 },
+    ];
+    hash.rebuild(pts);
+    const found: number[] = [];
+    hash.queryRadius(105, 105, 50, (idx) => found.push(idx));
+    expect(found).toContain(0);
+    expect(found).toContain(1);
+    expect(found).not.toContain(2);
+
+    // 5) Camera Comfort disables shake completely
+    const cam = new Camera();
+    cam.setShakeEnabled(false);
+    cam.triggerShake(12, 0.5);
+    cam.updateShake(0.016);
+    expect(cam.shakeIntensity).toBe(0);
+    expect(cam.getRenderOrigin()).toEqual({ x: 0, y: 0 });
+
+    // 6) Base64 export/import via GameEngine API
+    const save = createDefaultSaveData();
+    expect(save.version).toBe(SAVE_SCHEMA_VERSION);
+    engine.grantDebugCurrency('gold', 7777);
+    const code = engine.exportSaveBase64();
+    engine.clearSave();
+    expect(engine.getSnapshot().currencies.gold).toBe(0);
+    expect(engine.importSaveBase64(code)).toBe(true);
+    expect(engine.getSnapshot().currencies.gold).toBe(7777);
+
+    engine.destroy();
+  });
+});

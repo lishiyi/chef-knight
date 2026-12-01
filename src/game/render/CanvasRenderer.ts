@@ -110,11 +110,20 @@ export class CanvasRenderer {
 
   private canvas: HTMLCanvasElement | null = null;
   private ctx: CanvasRenderingContext2D | null = null;
+  private dpr = 1;
+  private viewMinX = 0;
+  private viewMaxX = CANVAS_WIDTH;
+  private viewMinY = 0;
+  private viewMaxY = CANVAS_HEIGHT;
 
   attach(canvas: HTMLCanvasElement): void {
     this.canvas = canvas;
-    this.canvas.width = CANVAS_WIDTH;
-    this.canvas.height = CANVAS_HEIGHT;
+    this.dpr =
+      typeof window !== 'undefined' && Number.isFinite(window.devicePixelRatio)
+        ? Math.min(2, Math.max(1, window.devicePixelRatio))
+        : 1;
+    this.canvas.width = Math.round(CANVAS_WIDTH * this.dpr);
+    this.canvas.height = Math.round(CANVAS_HEIGHT * this.dpr);
     this.ctx = canvas.getContext('2d');
     this.assets.preloadAll();
   }
@@ -122,8 +131,18 @@ export class CanvasRenderer {
   detach(): void {
     this.canvas = null;
     this.ctx = null;
+    this.dpr = 1;
     this.camera.reset();
     this.effects.clear();
+  }
+
+  private isInView(x: number, y: number, pad: number): boolean {
+    return (
+      x + pad >= this.viewMinX &&
+      x - pad <= this.viewMaxX &&
+      y + pad >= this.viewMinY &&
+      y - pad <= this.viewMaxY
+    );
   }
 
   render(payload: SceneRenderPayload): void {
@@ -134,7 +153,12 @@ export class CanvasRenderer {
 
     const { layout, player, nearbyInteractable, scene, elapsedSec } = payload;
     const camOrigin = this.camera.getRenderOrigin();
+    this.viewMinX = camOrigin.x - 48;
+    this.viewMaxX = camOrigin.x + CANVAS_WIDTH + 48;
+    this.viewMinY = camOrigin.y - 48;
+    this.viewMaxY = camOrigin.y + CANVAS_HEIGHT + 48;
 
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.fillStyle = '#141013';
     ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
@@ -1050,6 +1074,7 @@ export class CanvasRenderer {
     const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 6);
     for (const chest of chests) {
       const r = chest.radius;
+      if (!this.isInView(chest.x, chest.y, r + 60)) continue;
       const spriteUrl = chest.opened
         ? CORE_SPRITES.chestGreenOpen
         : chest.isBigChest
@@ -1073,10 +1098,21 @@ export class CanvasRenderer {
       if (img) {
         const sz = chest.isBigChest ? r * 2.8 : r * 2.5;
         ctx.drawImage(img, chest.x - sz / 2, chest.y - sz / 2, sz, sz);
+        if (chest.hitFlashTimerSec > 0) {
+          ctx.beginPath();
+          ctx.arc(chest.x, chest.y, r * 1.1, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+          ctx.fill();
+        }
       } else {
         const w = r * 1.9;
         const h = r * 1.45;
-        ctx.fillStyle = chest.isBigChest ? '#ca8a04' : '#78350f';
+        ctx.fillStyle =
+          chest.hitFlashTimerSec > 0
+            ? '#ffffff'
+            : chest.isBigChest
+              ? '#ca8a04'
+              : '#78350f';
         this.fillRoundedRect(ctx, chest.x - w / 2, chest.y - h / 2, w, h, 7);
         ctx.strokeStyle = '#2b1b12';
         ctx.lineWidth = 3;
@@ -1084,16 +1120,31 @@ export class CanvasRenderer {
       }
 
       if (!chest.opened && chest.isBigChest) {
+        // Golden banner label + destructible Big Chest HP bar
         ctx.fillStyle = '#fef3c7';
-        this.fillRoundedRect(ctx, chest.x - 48, chest.y - r - 28, 96, 22, 7);
+        this.fillRoundedRect(ctx, chest.x - 54, chest.y - r - 44, 108, 20, 7);
         ctx.strokeStyle = '#2b1b12';
         ctx.lineWidth = 2.2;
-        this.strokeRoundedRect(ctx, chest.x - 48, chest.y - r - 28, 96, 22, 7);
+        this.strokeRoundedRect(ctx, chest.x - 54, chest.y - r - 44, 108, 20, 7);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = '#92400e';
         ctx.font = '800 11px system-ui, -apple-system, sans-serif';
-        ctx.fillText('通关大宝箱', chest.x, chest.y - r - 17);
+        ctx.fillText('⚔️ 击破大宝箱', chest.x, chest.y - r - 34);
+
+        const barW = 92;
+        const barH = 10;
+        const bx = chest.x - barW / 2;
+        const by = chest.y - r - 19;
+        const hpRatio =
+          chest.maxHp > 0 ? Math.max(0, Math.min(1, chest.hp / chest.maxHp)) : 0;
+        ctx.fillStyle = '#1b1416';
+        this.fillRoundedRect(ctx, bx - 2, by - 2, barW + 4, barH + 4, 4);
+        ctx.fillStyle = '#f59e0b';
+        this.fillRoundedRect(ctx, bx, by, Math.max(2, barW * hpRatio), barH, 3);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 9px ui-monospace, SFMono-Regular, monospace';
+        ctx.fillText(`${Math.ceil(chest.hp)}/${chest.maxHp}`, chest.x, by + barH / 2 + 0.5);
       }
       ctx.restore();
     }
@@ -1501,6 +1552,7 @@ export class CanvasRenderer {
     elapsedSec: number,
   ): void {
     for (const drop of drops) {
+      if (!this.isInView(drop.x, drop.y, 28)) continue;
       const ing = INGREDIENTS_BY_ID.get(drop.ingredientId);
       const ingImg = this.assets.getReady(getIngredientSpriteUrl(drop.ingredientId));
       const bob = Math.sin(elapsedSec * 6 + drop.x * 0.05) * 3;
@@ -1538,6 +1590,7 @@ export class CanvasRenderer {
     elapsedSec: number,
   ): void {
     for (const enemy of enemies) {
+      if (!this.isInView(enemy.x, enemy.y, enemy.radius + 90)) continue;
       const def = ENEMIES_BY_ID.get(enemy.defId);
       const img = this.assets.getReady(getEnemySpriteUrl(enemy.defId));
       const isFlashing = enemy.hitFlashTimerSec > 0;

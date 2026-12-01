@@ -19,8 +19,23 @@ export class Camera {
   shakeTimerSec = 0;
   shakeDurationSec = 0;
   shakeIntensity = 0;
+  private shakeEnabled = true;
   private shakeOffsetX = 0;
   private shakeOffsetY = 0;
+
+  setShakeEnabled(enabled: boolean): void {
+    this.shakeEnabled = enabled;
+    if (!enabled) {
+      this.shakeTimerSec = 0;
+      this.shakeIntensity = 0;
+      this.shakeOffsetX = 0;
+      this.shakeOffsetY = 0;
+    }
+  }
+
+  isShakeEnabled(): boolean {
+    return this.shakeEnabled;
+  }
 
   reset(): void {
     this.x = 0;
@@ -33,6 +48,9 @@ export class Camera {
   }
 
   triggerShake(intensity: number, durationSec: number): void {
+    if (!this.shakeEnabled) {
+      return;
+    }
     if (intensity >= this.shakeIntensity || this.shakeTimerSec <= 0) {
       this.shakeIntensity = Math.min(14, Math.max(0, intensity));
       this.shakeDurationSec = Math.max(0.05, durationSec);
@@ -41,7 +59,7 @@ export class Camera {
   }
 
   updateShake(dtSec: number): void {
-    if (this.shakeTimerSec <= 0) {
+    if (!this.shakeEnabled || this.shakeTimerSec <= 0) {
       this.shakeOffsetX = 0;
       this.shakeOffsetY = 0;
       this.shakeIntensity = 0;

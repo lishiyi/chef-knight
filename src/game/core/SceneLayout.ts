@@ -240,9 +240,12 @@ export function getKitchenLayout(
 
 /**
  * Builds a data-driven dungeon arena layout from src/data/stages.ts.
- * Includes symmetric stone pillars for verifying circle-vs-AABB sliding collision.
+ * Varies obstacle layout across layers 1–4 so each descent layer offers distinct navigation & kiting geometry.
  */
-export function getDungeonLayout(biomeId: BiomeId): SceneLayout {
+export function getDungeonLayout(
+  biomeId: BiomeId,
+  layerIndex: 1 | 2 | 3 | 4 = 1,
+): SceneLayout {
   const biome = BIOMES_BY_ID.get(biomeId);
   const width = biome?.arenaSize.width ?? 1440;
   const height = biome?.arenaSize.height ?? 960;
@@ -255,52 +258,69 @@ export function getDungeonLayout(biomeId: BiomeId): SceneLayout {
 
   const cx = width / 2;
   const cy = height / 2;
+  const makeObstacle = (
+    id: string,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+  ): RectObstacle => ({
+    id,
+    x: Math.round(x),
+    y: Math.round(y),
+    width: Math.round(w),
+    height: Math.round(h),
+    fillColor: palette.wall,
+    strokeColor: palette.accent,
+    solid: true,
+  });
+
+  const pillars: RectObstacle[] = [];
   const pillarSize = 76;
   const offsetX = Math.round(width * 0.22);
   const offsetY = Math.round(height * 0.2);
 
-  const pillars: RectObstacle[] = [
-    {
-      id: 'pillar_nw',
-      x: cx - offsetX - pillarSize / 2,
-      y: cy - offsetY - pillarSize / 2,
-      width: pillarSize,
-      height: pillarSize,
-      fillColor: palette.wall,
-      strokeColor: palette.accent,
-      solid: true,
-    },
-    {
-      id: 'pillar_ne',
-      x: cx + offsetX - pillarSize / 2,
-      y: cy - offsetY - pillarSize / 2,
-      width: pillarSize,
-      height: pillarSize,
-      fillColor: palette.wall,
-      strokeColor: palette.accent,
-      solid: true,
-    },
-    {
-      id: 'pillar_sw',
-      x: cx - offsetX - pillarSize / 2,
-      y: cy + offsetY - pillarSize / 2,
-      width: pillarSize,
-      height: pillarSize,
-      fillColor: palette.wall,
-      strokeColor: palette.accent,
-      solid: true,
-    },
-    {
-      id: 'pillar_se',
-      x: cx + offsetX - pillarSize / 2,
-      y: cy + offsetY - pillarSize / 2,
-      width: pillarSize,
-      height: pillarSize,
-      fillColor: palette.wall,
-      strokeColor: palette.accent,
-      solid: true,
-    },
-  ];
+  if (layerIndex === 1) {
+    // Layer 1: Classic 4 corner pillars with wide open center
+    pillars.push(
+      makeObstacle('pillar_nw', cx - offsetX - pillarSize / 2, cy - offsetY - pillarSize / 2, pillarSize, pillarSize),
+      makeObstacle('pillar_ne', cx + offsetX - pillarSize / 2, cy - offsetY - pillarSize / 2, pillarSize, pillarSize),
+      makeObstacle('pillar_sw', cx - offsetX - pillarSize / 2, cy + offsetY - pillarSize / 2, pillarSize, pillarSize),
+      makeObstacle('pillar_se', cx + offsetX - pillarSize / 2, cy + offsetY - pillarSize / 2, pillarSize, pillarSize),
+    );
+  } else if (layerIndex === 2) {
+    // Layer 2: Twin horizontal stone baffles creating herding lanes
+    const barW = Math.round(width * 0.16);
+    const barH = 56;
+    pillars.push(
+      makeObstacle('baffle_left', cx - width * 0.28 - barW / 2, cy - barH / 2, barW, barH),
+      makeObstacle('baffle_right', cx + width * 0.28 - barW / 2, cy - barH / 2, barW, barH),
+      makeObstacle('pillar_n', cx - pillarSize / 2, cy - offsetY * 1.15 - pillarSize / 2, pillarSize, pillarSize),
+      makeObstacle('pillar_s', cx - pillarSize / 2, cy + offsetY * 1.15 - pillarSize / 2, pillarSize, pillarSize),
+    );
+  } else if (layerIndex === 3) {
+    // Layer 3: Staggered diamond arena with 6 smaller cover stones
+    const s = 64;
+    pillars.push(
+      makeObstacle('diag_nw', cx - width * 0.27 - s / 2, cy - height * 0.22 - s / 2, s, s),
+      makeObstacle('diag_ne', cx + width * 0.27 - s / 2, cy - height * 0.22 - s / 2, s, s),
+      makeObstacle('diag_w', cx - width * 0.14 - s / 2, cy + height * 0.04 - s / 2, s, s),
+      makeObstacle('diag_e', cx + width * 0.14 - s / 2, cy - height * 0.04 - s / 2, s, s),
+      makeObstacle('diag_sw', cx - width * 0.27 - s / 2, cy + height * 0.24 - s / 2, s, s),
+      makeObstacle('diag_se', cx + width * 0.27 - s / 2, cy + height * 0.24 - s / 2, s, s),
+    );
+  } else {
+    // Layer 4: Grand octagonal perimeter leaving a spacious central chamber for the Big Chest
+    const s = 72;
+    const rx = Math.round(width * 0.31);
+    const ry = Math.round(height * 0.27);
+    pillars.push(
+      makeObstacle('ring_nw', cx - rx - s / 2, cy - ry - s / 2, s, s),
+      makeObstacle('ring_ne', cx + rx - s / 2, cy - ry - s / 2, s, s),
+      makeObstacle('ring_sw', cx - rx - s / 2, cy + ry - s / 2, s, s),
+      makeObstacle('ring_se', cx + rx - s / 2, cy + ry - s / 2, s, s),
+    );
+  }
 
   return {
     sceneId: 'dungeon',

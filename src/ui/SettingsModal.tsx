@@ -1,0 +1,423 @@
+import { memo, useEffect, useState } from 'react';
+import { t, type ControlMode, type Locale } from '@/data';
+import type {
+  KeyBindings,
+  ReadonlyGameSnapshot,
+  SaveSettings,
+} from '@/game/core';
+
+interface SettingsModalProps {
+  readonly open: boolean;
+  readonly snapshot: ReadonlyGameSnapshot;
+  readonly onUpdateSettings: (patch: Partial<SaveSettings>) => void;
+  readonly onSetKeyBinding: (action: keyof KeyBindings, code: string) => void;
+  readonly onResetKeyBindings: () => void;
+  readonly onExportSave: () => string;
+  readonly onImportSave: (encoded: string) => boolean;
+  readonly onClearSave: () => void;
+  readonly onClose: () => void;
+}
+
+const KEY_ACTIONS: readonly {
+  readonly action: keyof KeyBindings;
+  readonly labelZh: string;
+  readonly labelEn: string;
+}[] = [
+  { action: 'moveUp', labelZh: '向上移动', labelEn: 'Move Up' },
+  { action: 'moveDown', labelZh: '向下移动', labelEn: 'Move Down' },
+  { action: 'moveLeft', labelZh: '向左移动', labelEn: 'Move Left' },
+  { action: 'moveRight', labelZh: '向右移动', labelEn: 'Move Right' },
+  { action: 'attack', labelZh: '挥砍攻击', labelEn: 'Slash Attack' },
+  { action: 'interact', labelZh: '互动 / 确认', labelEn: 'Interact' },
+];
+
+const CONTROL_MODES: readonly {
+  readonly mode: ControlMode;
+  readonly labelZh: string;
+  readonly labelEn: string;
+}[] = [
+  { mode: 'wasd_mouse', labelZh: '键鼠混合', labelEn: 'KB + Mouse' },
+  { mode: 'mouse_only', labelZh: '纯鼠标跟随', labelEn: 'Mouse Only' },
+  { mode: 'keyboard_only', labelZh: '纯键盘模式', labelEn: 'Keyboard Only' },
+];
+
+export const SettingsModal = memo(function SettingsModal({
+  open,
+  snapshot,
+  onUpdateSettings,
+  onSetKeyBinding,
+  onResetKeyBindings,
+  onExportSave,
+  onImportSave,
+  onClearSave,
+  onClose,
+}: SettingsModalProps) {
+  const [rebindingAction, setRebindingAction] = useState<keyof KeyBindings | null>(
+    null,
+  );
+  const [saveCode, setSaveCode] = useState('');
+  const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
+
+  const locale: Locale = snapshot.locale;
+  const s = snapshot.settings;
+
+  useEffect(() => {
+    if (!open || !rebindingAction) return;
+    const handleCapture = (event: KeyboardEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.code === 'Escape') {
+        setRebindingAction(null);
+        return;
+      }
+      onSetKeyBinding(rebindingAction, event.code);
+      setRebindingAction(null);
+    };
+    window.addEventListener('keydown', handleCapture, true);
+    return () => window.removeEventListener('keydown', handleCapture, true);
+  }, [open, rebindingAction, onSetKeyBinding]);
+
+  if (!open) {
+    return null;
+  }
+
+  const handleExport = () => {
+    const code = onExportSave();
+    setSaveCode(code);
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(code).catch(() => {});
+    }
+    setSaveFeedback(t(locale, 'settings_copy_ok'));
+  };
+
+  const handleImport = () => {
+    const ok = onImportSave(saveCode);
+    setSaveFeedback(
+      ok ? t(locale, 'settings_import_ok') : t(locale, 'settings_import_fail'),
+    );
+  };
+
+  return (
+    <div
+      data-testid="settings-modal"
+      className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/70 p-4 backdrop-blur-xs"
+    >
+      <div className="ck-parchment flex max-h-[90vh] w-full max-w-2xl flex-col rounded-3xl p-5">
+        <div className="flex items-center justify-between gap-3 border-b-2 border-[#c8a878] pb-3">
+          <h2 className="text-lg font-black text-[#2b1507]">
+            ⚙️ {t(locale, 'settings_title')}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="ck-wood-btn rounded-xl px-3.5 py-1.5 text-xs font-bold"
+          >
+            {t(locale, 'close')}
+          </button>
+        </div>
+
+        <div className="mt-3 flex-1 space-y-4 overflow-y-auto pr-1 text-xs text-[#3b200c]">
+          {/* Language */}
+          <section className="ck-parchment-card rounded-2xl p-3.5">
+            <div className="flex items-center justify-between">
+              <span className="font-black text-[#2b1507]">
+                🌐 {t(locale, 'settings_language')}
+              </span>
+              <div className="flex gap-2">
+                {(['zh', 'en'] as const).map((lang) => (
+                  <button
+                    key={lang}
+                    type="button"
+                    data-testid={`settings-lang-${lang}`}
+                    onClick={() => onUpdateSettings({ locale: lang })}
+                    className={`rounded-xl px-3 py-1 font-bold ${
+                      locale === lang ? 'ck-gold-btn' : 'ck-wood-btn'
+                    }`}
+                  >
+                    {lang === 'zh' ? '简体中文' : 'English'}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* Audio & Volume Sliders */}
+          <section className="ck-parchment-card space-y-2.5 rounded-2xl p-3.5">
+            <div className="flex items-center justify-between">
+              <span className="font-black text-[#2b1507]">
+                🔊 {t(locale, 'settings_audio')}
+              </span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => onUpdateSettings({ bgmEnabled: !s.bgmEnabled })}
+                  className={`rounded-lg px-2.5 py-1 font-bold ${
+                    s.bgmEnabled ? 'ck-gold-btn' : 'ck-wood-btn opacity-70'
+                  }`}
+                >
+                  {t(locale, 'settings_bgm')}: {s.bgmEnabled ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onUpdateSettings({ muted: !s.muted })}
+                  className={`rounded-lg px-2.5 py-1 font-bold ${
+                    s.muted ? 'ck-crimson-btn' : 'ck-wood-btn'
+                  }`}
+                >
+                  {t(locale, 'settings_mute')}: {s.muted ? 'ON' : 'OFF'}
+                </button>
+              </div>
+            </div>
+
+            {(
+              [
+                ['masterVolume', t(locale, 'settings_master_vol')],
+                ['sfxVolume', t(locale, 'settings_sfx_vol')],
+                ['bgmVolume', t(locale, 'settings_bgm_vol')],
+              ] as const
+            ).map(([field, label]) => (
+              <label key={field} className="flex items-center gap-3">
+                <span className="w-32 font-bold text-[#5c361a]">{label}</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={Math.round(s[field] * 100)}
+                  onChange={(e) =>
+                    onUpdateSettings({
+                      [field]: Number(e.target.value) / 100,
+                    })
+                  }
+                  className="flex-1 accent-amber-600"
+                />
+                <span className="w-10 text-right font-mono font-black">
+                  {Math.round(s[field] * 100)}%
+                </span>
+              </label>
+            ))}
+          </section>
+
+          {/* Camera Comfort & Accessibility */}
+          <section className="ck-parchment-card space-y-2.5 rounded-2xl p-3.5">
+            <div className="font-black text-[#2b1507]">
+              👁️ {t(locale, 'settings_comfort')}
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#c8a878] bg-[#fff8e7] px-3 py-2">
+                <span className="font-bold">
+                  {t(locale, 'settings_screen_shake')}
+                </span>
+                <input
+                  type="checkbox"
+                  checked={s.screenShakeEnabled}
+                  onChange={(e) =>
+                    onUpdateSettings({ screenShakeEnabled: e.target.checked })
+                  }
+                  className="h-4 w-4 accent-amber-600"
+                />
+              </label>
+
+              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#c8a878] bg-[#fff8e7] px-3 py-2">
+                <span className="font-bold">
+                  {t(locale, 'settings_hit_flash')}
+                </span>
+                <input
+                  type="checkbox"
+                  checked={s.hitFlashEnabled}
+                  onChange={(e) =>
+                    onUpdateSettings({ hitFlashEnabled: e.target.checked })
+                  }
+                  className="h-4 w-4 accent-amber-600"
+                />
+              </label>
+
+              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#c8a878] bg-[#fff8e7] px-3 py-2">
+                <span className="font-bold">
+                  {t(locale, 'settings_high_contrast')}
+                </span>
+                <input
+                  type="checkbox"
+                  checked={s.highContrastOverlay}
+                  onChange={(e) =>
+                    onUpdateSettings({ highContrastOverlay: e.target.checked })
+                  }
+                  className="h-4 w-4 accent-amber-600"
+                />
+              </label>
+
+              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#c8a878] bg-[#fff8e7] px-3 py-2">
+                <span className="font-bold">
+                  {t(locale, 'settings_compact_cone')}
+                </span>
+                <input
+                  type="checkbox"
+                  checked={s.compactCone}
+                  onChange={(e) =>
+                    onUpdateSettings({ compactCone: e.target.checked })
+                  }
+                  className="h-4 w-4 accent-amber-600"
+                />
+              </label>
+            </div>
+            <p className="text-[11px] text-[#6b4226]">
+              💡 {t(locale, 'settings_compact_cone_desc')}
+            </p>
+          </section>
+
+          {/* Controls & Key Bindings */}
+          <section className="ck-parchment-card space-y-2.5 rounded-2xl p-3.5">
+            <div className="font-black text-[#2b1507]">
+              🎮 {t(locale, 'settings_controls')}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold text-[#5c361a]">
+                {t(locale, 'settings_control_mode')}
+              </span>
+              <div className="flex gap-1.5">
+                {CONTROL_MODES.map((item) => (
+                  <button
+                    key={item.mode}
+                    type="button"
+                    onClick={() => onUpdateSettings({ controlMode: item.mode })}
+                    className={`rounded-lg px-2.5 py-1 font-bold ${
+                      s.controlMode === item.mode ? 'ck-gold-btn' : 'ck-wood-btn'
+                    }`}
+                  >
+                    {locale === 'en' ? item.labelEn : item.labelZh}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#c8a878] bg-[#fff8e7] px-3 py-2">
+                <span className="font-bold">
+                  {t(locale, 'settings_auto_attack')}
+                </span>
+                <input
+                  type="checkbox"
+                  checked={s.autoAttack}
+                  onChange={(e) =>
+                    onUpdateSettings({ autoAttack: e.target.checked })
+                  }
+                  className="h-4 w-4 accent-amber-600"
+                />
+              </label>
+
+              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#c8a878] bg-[#fff8e7] px-3 py-2">
+                <span className="font-bold">
+                  {t(locale, 'settings_auto_aim')}
+                </span>
+                <input
+                  type="checkbox"
+                  checked={s.autoAim}
+                  onChange={(e) =>
+                    onUpdateSettings({ autoAim: e.target.checked })
+                  }
+                  className="h-4 w-4 accent-amber-600"
+                />
+              </label>
+            </div>
+            <p className="text-[11px] text-[#6b4226]">
+              🎯 {t(locale, 'settings_auto_aim_desc')}
+            </p>
+
+            <div className="mt-2 flex items-center justify-between">
+              <span className="font-bold text-[#5c361a]">
+                ⌨️ {t(locale, 'settings_keybindings')}
+              </span>
+              <button
+                type="button"
+                onClick={onResetKeyBindings}
+                className="ck-wood-btn rounded-lg px-2.5 py-1 text-[11px] font-bold"
+              >
+                {t(locale, 'settings_reset_keys')}
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {KEY_ACTIONS.map(({ action, labelZh, labelEn }) => {
+                const listening = rebindingAction === action;
+                return (
+                  <button
+                    key={action}
+                    type="button"
+                    onClick={() => setRebindingAction(listening ? null : action)}
+                    className={`flex items-center justify-between rounded-xl border-2 px-2.5 py-1.5 text-[11px] font-bold ${
+                      listening
+                        ? 'border-amber-500 bg-amber-100 text-amber-900'
+                        : 'border-[#c8a878] bg-[#fff8e7] text-[#3b200c]'
+                    }`}
+                  >
+                    <span>{locale === 'en' ? labelEn : labelZh}</span>
+                    <kbd className="rounded bg-[#5c361a] px-1.5 py-0.5 font-mono text-[10px] text-amber-100">
+                      {listening
+                        ? t(locale, 'settings_press_key')
+                        : s.keyBindings[action]}
+                    </kbd>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Save Export / Import */}
+          <section className="ck-parchment-card space-y-2.5 rounded-2xl p-3.5">
+            <div className="font-black text-[#2b1507]">
+              💾 {t(locale, 'settings_save')}
+            </div>
+            <textarea
+              value={saveCode}
+              onChange={(e) => setSaveCode(e.target.value)}
+              placeholder={t(locale, 'settings_import_placeholder')}
+              rows={2}
+              className="w-full rounded-xl border-2 border-[#a87c4f] bg-[#fffdf5] p-2 font-mono text-[11px] text-[#2b1507]"
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="settings-export-btn"
+                onClick={handleExport}
+                className="ck-gold-btn rounded-xl px-3 py-1.5 font-bold"
+              >
+                {t(locale, 'settings_export')}
+              </button>
+              <button
+                type="button"
+                data-testid="settings-import-btn"
+                onClick={handleImport}
+                className="ck-wood-btn rounded-xl px-3 py-1.5 font-bold"
+              >
+                {t(locale, 'settings_import')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!confirmClear) {
+                    setConfirmClear(true);
+                    return;
+                  }
+                  setConfirmClear(false);
+                  onClearSave();
+                  onClose();
+                }}
+                className="ck-crimson-btn ml-auto rounded-xl px-3 py-1.5 font-bold"
+              >
+                {confirmClear
+                  ? t(locale, 'settings_clear_confirm')
+                  : t(locale, 'settings_clear_save')}
+              </button>
+            </div>
+            {saveFeedback && (
+              <div className="rounded-lg bg-[#fef3c7] px-2.5 py-1 text-[11px] font-bold text-[#78350f]">
+                {saveFeedback}
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+});

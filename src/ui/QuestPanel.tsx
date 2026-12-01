@@ -1,7 +1,9 @@
+import { memo } from 'react';
 import {
   CORE_SPRITES,
   getCurrencySpriteUrl,
   QUEST_TEMPLATES_BY_ID,
+  t,
 } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
 
@@ -13,9 +15,9 @@ interface QuestPanelProps {
 }
 
 /**
- * Hand-drawn warm parchment Refreshable Quests bounty board awarding Red Gems (src/data/quests.ts).
+ * Hand-drawn warm parchment Per-Run Refreshing Quests bounty board awarding Red Gems.
  */
-export function QuestPanel({
+export const QuestPanel = memo(function QuestPanel({
   open,
   snapshot,
   onClaimQuest,
@@ -25,6 +27,7 @@ export function QuestPanel({
     return null;
   }
 
+  const locale = snapshot.locale;
   const redGemUrl = getCurrencySpriteUrl('redGems');
 
   return (
@@ -42,16 +45,15 @@ export function QuestPanel({
             />
             <div>
               <h2 className="text-base font-black text-amber-200">
-                📌 委托悬赏板 · Refreshable Quests
+                📌 {t(locale, 'quests_title')}
               </h2>
               <p className="mt-0.5 flex items-center gap-1 text-xs text-amber-100/80">
-                <span>完成委托领取红宝石</span>
+                <span>{t(locale, 'quests_subtitle')}</span>
                 <img
                   src={redGemUrl}
                   alt=""
                   className="inline h-4 w-4 object-contain"
                 />
-                <span>，领取后自动刷新更高阶委托。</span>
               </p>
             </div>
           </div>
@@ -67,9 +69,11 @@ export function QuestPanel({
         <div className="flex-1 space-y-3 overflow-y-auto p-4">
           {snapshot.activeQuests.map((quest) => {
             const tpl = QUEST_TEMPLATES_BY_ID.get(quest.templateId);
-            const title = (
-              tpl?.titleTemplateZh ?? `完成目标 {target}`
-            ).replace('{target}', String(quest.target));
+            const rawTpl =
+              locale === 'en'
+                ? (tpl?.titleTemplateEn ?? 'Complete {target}')
+                : (tpl?.titleTemplateZh ?? '完成目标 {target}');
+            const title = rawTpl.replace('{target}', String(quest.target));
             const ratio = Math.max(
               0,
               Math.min(1, quest.target > 0 ? quest.progress / quest.target : 0),
@@ -120,10 +124,12 @@ export function QuestPanel({
                         onClick={() => onClaimQuest(quest.questId)}
                         className="ck-crimson-btn flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-black shadow"
                       >
-                        <span>领取 +{quest.rewardRedGems}</span>
+                        <span>
+                          {t(locale, 'quests_claim')} +{quest.rewardRedGems}
+                        </span>
                         <img
                           src={redGemUrl}
-                          alt="红宝石"
+                          alt="Red Gem"
                           className="h-4 w-4 object-contain"
                         />
                       </button>
@@ -132,7 +138,7 @@ export function QuestPanel({
                         <span>+{quest.rewardRedGems}</span>
                         <img
                           src={redGemUrl}
-                          alt="红宝石"
+                          alt="Red Gem"
                           className="h-4 w-4 object-contain"
                         />
                       </span>
@@ -146,5 +152,4 @@ export function QuestPanel({
       </div>
     </div>
   );
-}
-
+});

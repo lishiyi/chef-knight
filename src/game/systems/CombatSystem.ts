@@ -1,4 +1,4 @@
-import { PLAYER_BASE_STATS } from '@/config/constants';
+import { COMPACT_CONE_MAX_DEG, PLAYER_BASE_STATS } from '@/config/constants';
 import {
   ENEMIES_BY_ID,
   INGREDIENTS_BY_ID,
@@ -25,6 +25,7 @@ import type {
 import type { EventBus } from '@/game/core/EventBus';
 import type { SceneLayout } from '@/game/core/SceneLayout';
 import type { SfxKind } from '@/game/core/SoundManager';
+import { SpatialHash } from '@/game/core/SpatialHash';
 import {
   distancePointToRect,
   resolveCircleVsRect,
@@ -40,6 +41,8 @@ const PLAYER_IFRAMES_SEC = 0.65;
 const PLAYER_HIT_FLASH_SEC = 0.16;
 const LOOT_POP_SETTLE_SEC = 0.16;
 const LOOT_MAGNET_SPEED = 410;
+const SPATULA_HIT_RADIUS = 18;
+const ENEMY_SEPARATION_STRENGTH = 110;
 
 function normalizeAngleRad(angle: number): number {
   let a = angle;
@@ -128,12 +131,12 @@ export interface CombatStepResult {
 }
 
 /**
- * Full Phase 3 CombatSystem:
- * - Sweeping cone attacks scaling up to 350° with skill tree stats
- * - All 4 Enemy AI archetypes (chase, stationary_spawner, ranged_spitter, charger)
- * - All 4 Biome Traps (periodic_zone, projectile_burst, moving_hazard)
- * - All 4 Signature Unlockable Skills (Chain Lightning, Rolling Pin, Schnitzel Hammer, Spinning Spatulas)
- * - Guaranteed drops, magnet pickup, chests, scrolls, descent portals, and Juice hooks
+ * Full CombatSystem:
+ * - Sweeping cone attacks with optional Compact Cone conversion (210° cap -> bonus damage & reach)
+ * - 64px SpatialHash grid for O(n) enemy separation & fast neighbor lookups
+ * - All Enemy AI archetypes (wander, stationary_spawner, snapper, ranged_spitter, charger)
+ * - All 4 Biome Traps & 4 Signature Skills (passive Chain Lightning, bouncing Rolling Pin, Hammer, Spatulas)
+ * - Destructible Layer 4 Big Chest with biome-scaled HP & auto-loot vacuum on layer transition
  */
 export class CombatSystem implements IGameSystem {
   readonly name = 'CombatSystem';
@@ -168,8 +171,12 @@ export class CombatSystem implements IGameSystem {
 
   private eventBus: EventBus | null = null;
   private entitySeq = 0;
+  private hitFlashEnabled = true;
+  private readonly enemyGrid = new SpatialHash<EnemyEntity>(64);
+  private readonly reusableSpatulaBuffer: OrbitingSpatulaPos[] = [];
 
   // Signature skill runtime timers
+  private chainLightningCooldownSec = 0.8;
   private rollingPinCooldownSec = 1.2;
   private hammerCooldownSec = 1.6;
   private spatulaAngleRad = 0;
@@ -183,7 +190,15 @@ export class CombatSystem implements IGameSystem {
     // Driven via stepCombat() during active dungeon runs.
   }
 
-  syncPlayerStats(stats: ComputedStats, damageDebugMult: number = 1): void {
+  setHitFlashEnabled(enabled: boolean): void {
+    this.hitFlashEnabled = enabled;
+  }
+
+  syncPlayerStats(
+    stats: ComputedStats,
+    damageDebugMult: number = 1,
+    compactCone: boolean = false,
+  ): void {
     const prevMax = this.playerHealth.max;
     this.playerHealth.max = stats.maxHp;
     if (stats.maxHp > prevMax) {
@@ -195,13 +210,88 @@ export class CombatSystem implements IGameSystem {
       this.playerHealth.current = stats.maxHp;
     }
 
+    let effectiveArc = stats.attackArcDeg;
+    let compactDmgMult = 1;
+    let compactRangeBonus = 0;
+    if (compactCone && effectiveArc > COMPACT_CONE_MAX_DEG) {
+      const excessRatio = (effectiveArc - COMPACT_CONE_MAX_DEG) / 135;
+      effectiveArc = COMPACT_CONE_MAX_DEG;
+      compactDmgMult = 1 + excessRatio * 0.4;
+      compactRangeBonus = Math.round(excessRatio * 28);
+    }
+
     this.playerCombat.damage = Math.max(
       1,
-      Math.round(stats.damage * Math.max(0.25, damageDebugMult)),
+      Math.round(stats.damage * compactDmgMult * Math.max(0.25, damageDebugMult)),
     );
     this.playerCombat.attackCooldownSec = stats.attackCooldownSec;
-    this.playerCombat.attackArcDeg = stats.attackArcDeg;
-    this.playerCombat.attackRange = stats.attackRange;
+    this.playerCombat.attackArcDeg = effectiveArc;
+    this.playerCombat.attackRange = stats.attackRange + compactRangeBonus;
+  }
+
+  /**
+   * Collects every unpicked loot drop currently on the floor into inventory.
+   * Called before layer transition or run settlement so zero ingredients are lost.
+   */
+  collectAllRemainingLoot(
+    onLootPicked: (ingredientId: string, quantity: number) => void,
+  ): number {
+    let collectedCount = 0;
+    for (let i = 0; i < this.lootDrops.length; i += 1) {
+      const drop = this.lootDrops[i]!;
+      onLootPicked(drop.ingredientId, drop.quantity);
+      collectedCount += drop.quantity;
+    }
+    this.lootDrops.length = 0;
+    return collectedCount;
+  }
+
+  /**
+   * Finds the aim angle toward the nearest active enemy (or unbroken Layer 4 Big Chest)
+   * within `maxRange`, powering optional smart auto-aim.
+   */
+  findNearestTargetAngle(
+    originX: number,
+    originY: number,
+    maxRange: number,
+  ): number | null {
+    let bestDistSq = maxRange * maxRange;
+    let bestX = 0;
+    let bestY = 0;
+    let found = false;
+
+    for (let i = 0; i < this.enemies.length; i += 1) {
+      const e = this.enemies[i]!;
+      const dx = e.x - originX;
+      const dy = e.y - originY;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        bestX = e.x;
+        bestY = e.y;
+        found = true;
+      }
+    }
+
+    // Prioritize unbroken Layer 4 Big Chest if within range and no closer enemy
+    for (let i = 0; i < this.chests.length; i += 1) {
+      const c = this.chests[i]!;
+      if (c.opened || !c.isBigChest) continue;
+      const dx = c.x - originX;
+      const dy = c.y - originY;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        bestX = c.x;
+        bestY = c.y;
+        found = true;
+      }
+    }
+
+    if (!found) {
+      return null;
+    }
+    return Math.atan2(bestY - originY, bestX - originX);
   }
 
   clearLayerEntities(): void {
@@ -216,12 +306,14 @@ export class CombatSystem implements IGameSystem {
     this.lightningBolts.length = 0;
     this.hammerSlams.length = 0;
     this.spatulaHitCooldowns.clear();
+    this.enemyGrid.clear();
     this.descentPortal = null;
   }
 
   resetRun(): void {
     this.clearLayerEntities();
     this.entitySeq = 0;
+    this.chainLightningCooldownSec = 0.8;
     this.rollingPinCooldownSec = 1.2;
     this.hammerCooldownSec = 1.6;
     this.spatulaAngleRad = 0;
@@ -246,13 +338,18 @@ export class CombatSystem implements IGameSystem {
     signatureCooldownMult: number = 1,
   ): Readonly<Record<SignatureSkillId, number>> {
     const cdMult = Math.max(0.45, signatureCooldownMult);
+    const lightningMax =
+      (SIGNATURE_SKILLS_BY_ID.get('chain_lightning')?.baseCooldownSec ?? 2.2) *
+      cdMult;
     const pinMax =
       (SIGNATURE_SKILLS_BY_ID.get('rolling_pin')?.baseCooldownSec ?? 4.5) * cdMult;
     const hammerMax =
       (SIGNATURE_SKILLS_BY_ID.get('schnitzel_hammer')?.baseCooldownSec ?? 5.5) *
       cdMult;
     return {
-      chain_lightning: 0,
+      chain_lightning: unlocked.includes('chain_lightning')
+        ? Math.max(0, Math.min(1, this.chainLightningCooldownSec / lightningMax))
+        : 0,
       rolling_pin: unlocked.includes('rolling_pin')
         ? Math.max(0, Math.min(1, this.rollingPinCooldownSec / pinMax))
         : 0,
@@ -268,22 +365,22 @@ export class CombatSystem implements IGameSystem {
     playerY: number,
     unlocked: readonly SignatureSkillId[],
   ): readonly OrbitingSpatulaPos[] {
+    this.reusableSpatulaBuffer.length = 0;
     if (!unlocked.includes('spinning_spatulas')) {
-      return [];
+      return this.reusableSpatulaBuffer;
     }
     const def = SIGNATURE_SKILLS_BY_ID.get('spinning_spatulas');
     const count = def?.params['spatulaCount'] ?? 2;
     const radius = def?.params['orbitRadius'] ?? 72;
-    const positions: OrbitingSpatulaPos[] = [];
     for (let i = 0; i < count; i += 1) {
       const a = this.spatulaAngleRad + (i * Math.PI * 2) / count;
-      positions.push({
+      this.reusableSpatulaBuffer.push({
         x: playerX + Math.cos(a) * radius,
         y: playerY + Math.sin(a) * radius,
         angleRad: a,
       });
     }
-    return positions;
+    return this.reusableSpatulaBuffer;
   }
 
   clearAllEnemies(options: {
@@ -462,9 +559,12 @@ export class CombatSystem implements IGameSystem {
       changed = true;
     }
 
-    // 7) Dungeon chests & Layer 4 Big Chest (also openable by walking up)
+    // 7) Regular dungeon chests (open on walk-up; Layer 4 Big Chest must be broken by attacks/skills)
     for (const chest of this.chests) {
-      if (chest.opened) continue;
+      if (chest.hitFlashTimerSec > 0) {
+        chest.hitFlashTimerSec = Math.max(0, chest.hitFlashTimerSec - dtSec);
+      }
+      if (chest.opened || chest.isBigChest) continue;
       const dist = Math.hypot(player.x - chest.x, player.y - chest.y);
       if (dist <= player.radius + chest.radius + 10) {
         changed = true;
@@ -526,12 +626,59 @@ export class CombatSystem implements IGameSystem {
     };
   }
 
+  /**
+   * Applies attack/skill damage to a dungeon chest.
+   * Regular chests pop open immediately; Layer 4 Big Chests must be broken down to 0 HP.
+   */
+  private damageChest(
+    chest: DungeonChestEntity,
+    damage: number,
+    oneHitKill: boolean,
+    callbacks: CombatStepCallbacks,
+  ): boolean {
+    if (chest.opened) return false;
+    if (!chest.isBigChest || oneHitKill) {
+      chest.hp = 0;
+      return this.openChest(chest, callbacks);
+    }
+
+    const applied = Math.max(1, Math.round(damage));
+    chest.hp = Math.max(0, chest.hp - applied);
+    if (this.hitFlashEnabled) {
+      chest.hitFlashTimerSec = ENEMY_HIT_FLASH_SEC;
+    }
+    callbacks.onFloatingText(
+      chest.x,
+      chest.y - chest.radius - 12,
+      `-${applied}`,
+      '#fde047',
+    );
+    callbacks.onParticles?.({
+      x: chest.x,
+      y: chest.y,
+      color: '#fde047',
+      count: 6,
+      speed: 130,
+      size: 4,
+      lifeSec: 0.25,
+      shape: 'spark',
+    });
+
+    if (chest.hp <= 0) {
+      return this.openChest(chest, callbacks);
+    }
+    callbacks.onPlaySfx('hit');
+    callbacks.onCameraShake(2.4, 0.08);
+    return false;
+  }
+
   private openChest(
     chest: DungeonChestEntity,
     callbacks: CombatStepCallbacks,
   ): boolean {
     if (chest.opened) return false;
     chest.opened = true;
+    chest.hp = 0;
     const spiceQty = chest.isBigChest ? 2 : 1;
     callbacks.onChestOpened(chest);
     callbacks.onSpiceBagCollected?.(spiceQty);
@@ -578,7 +725,9 @@ export class CombatSystem implements IGameSystem {
     }
     this.playerHealth.current = Math.max(0, this.playerHealth.current - amount);
     this.playerHealth.invulnerableTimerSec = PLAYER_IFRAMES_SEC;
-    this.playerHealth.hitFlashTimerSec = PLAYER_HIT_FLASH_SEC;
+    if (this.hitFlashEnabled) {
+      this.playerHealth.hitFlashTimerSec = PLAYER_HIT_FLASH_SEC;
+    }
     callbacks.onPlaySfx('hurt');
     callbacks.onCameraShake(5, 0.16);
     callbacks.onParticles?.({
@@ -627,7 +776,9 @@ export class CombatSystem implements IGameSystem {
     const enemy = this.enemies[enemyIndex]!;
     const enemyDef = ENEMIES_BY_ID.get(enemy.defId);
     enemy.hp -= damage;
-    enemy.hitFlashTimerSec = ENEMY_HIT_FLASH_SEC;
+    if (this.hitFlashEnabled) {
+      enemy.hitFlashTimerSec = ENEMY_HIT_FLASH_SEC;
+    }
 
     const dx = enemy.x - sourceX;
     const dy = enemy.y - sourceY;
@@ -666,7 +817,9 @@ export class CombatSystem implements IGameSystem {
       });
       callbacks.onEnemyDefeated(enemy.defId);
       callbacks.onPlaySfx('kill');
-      callbacks.onHitStop(0.032);
+      if (this.hitFlashEnabled) {
+        callbacks.onHitStop(0.032);
+      }
       callbacks.onCameraShake(3.2, 0.1);
       callbacks.onParticles?.({
         x: enemy.x,
@@ -711,8 +864,8 @@ export class CombatSystem implements IGameSystem {
   private executeSweepAttack(
     player: Readonly<PlayerSpatialState>,
     biomeId: BiomeId,
-    unlockedSignatures: readonly SignatureSkillId[],
-    signaturePowerMult: number,
+    _unlockedSignatures: readonly SignatureSkillId[],
+    _signaturePowerMult: number,
     oneHitKill: boolean,
     dropRateMult: number,
     callbacks: CombatStepCallbacks,
@@ -731,11 +884,9 @@ export class CombatSystem implements IGameSystem {
       durationSec: SLASH_EFFECT_DURATION_SEC,
     });
 
-    let firstHitPos: { x: number; y: number } | null = null;
     let openedBigChest = false;
-    const hitIds = new Set<string>();
 
-    // Original Chef Knight feel: sweeping attacks can smash open dungeon chests & Big Chest!
+    // Sweeping attacks open regular chests and chip away Layer 4 Big Chest HP!
     for (const chest of this.chests) {
       if (chest.opened) continue;
       if (
@@ -750,7 +901,9 @@ export class CombatSystem implements IGameSystem {
           range: this.playerCombat.attackRange,
         })
       ) {
-        if (this.openChest(chest, callbacks)) {
+        if (
+          this.damageChest(chest, this.playerCombat.damage, oneHitKill, callbacks)
+        ) {
           openedBigChest = true;
         }
       }
@@ -770,11 +923,6 @@ export class CombatSystem implements IGameSystem {
       });
       if (!hit) continue;
 
-      if (!firstHitPos) {
-        firstHitPos = { x: enemy.x, y: enemy.y };
-      }
-      hitIds.add(enemy.id);
-
       const dmg = oneHitKill ? enemy.maxHp : this.playerCombat.damage;
       this.damageEnemy({
         enemyIndex: i,
@@ -789,98 +937,114 @@ export class CombatSystem implements IGameSystem {
       });
     }
 
-    // Signature Skill #1: Chain Lightning (procs on sweeping hit)
-    if (firstHitPos && unlockedSignatures.includes('chain_lightning')) {
-      const sig = SIGNATURE_SKILLS_BY_ID.get('chain_lightning');
-      const procChance = sig?.procChance ?? 0.4;
-      if (rng() <= procChance) {
-        this.triggerChainLightning(
-          firstHitPos,
-          hitIds,
-          biomeId,
-          signaturePowerMult,
-          oneHitKill,
-          dropRateMult,
-          callbacks,
-          rng,
-        );
-      }
-    }
-
     return openedBigChest;
   }
 
-  private triggerChainLightning(
-    startPos: { x: number; y: number },
-    alreadyHitIds: Set<string>,
+  private triggerPassiveChainLightning(
+    player: Readonly<PlayerSpatialState>,
     biomeId: BiomeId,
     signaturePowerMult: number,
     oneHitKill: boolean,
     dropRateMult: number,
     callbacks: CombatStepCallbacks,
     rng: () => number,
-  ): void {
+  ): { triggered: boolean; openedBigChest: boolean } {
     const sig = SIGNATURE_SKILLS_BY_ID.get('chain_lightning');
-    const maxJumps = sig?.params['chainCount'] ?? 4;
-    const range = sig?.params['chainRange'] ?? 190;
+    const maxJumps = sig?.params['chainCount'] ?? 5;
+    const chainRange = sig?.params['chainRange'] ?? 210;
+    const triggerRange = sig?.params['triggerRange'] ?? 240;
     const baseDmg = Math.max(
       1,
       Math.round(
         this.playerCombat.damage *
-          (sig?.damageMultiplier ?? 0.9) *
+          (sig?.damageMultiplier ?? 1.0) *
           Math.max(1, signaturePowerMult),
       ),
     );
 
-    const points: { x: number; y: number }[] = [{ x: startPos.x, y: startPos.y }];
-    let curX = startPos.x;
-    let curY = startPos.y;
-    const struckIds = new Set<string>(alreadyHitIds);
-
-    for (let jump = 0; jump < maxJumps; jump += 1) {
-      let bestIdx = -1;
-      let bestDist = range;
-      for (let i = 0; i < this.enemies.length; i += 1) {
-        const candidate = this.enemies[i]!;
-        if (struckIds.has(candidate.id)) continue;
-        const d = Math.hypot(candidate.x - curX, candidate.y - curY);
-        if (d <= bestDist) {
-          bestDist = d;
-          bestIdx = i;
-        }
+    // Find nearest initial target (enemy or unbroken Big Chest) around player
+    let firstIdx = -1;
+    let firstDist = triggerRange;
+    for (let i = 0; i < this.enemies.length; i += 1) {
+      const candidate = this.enemies[i]!;
+      const d = Math.hypot(candidate.x - player.x, candidate.y - player.y);
+      if (d <= firstDist) {
+        firstDist = d;
+        firstIdx = i;
       }
-      if (bestIdx === -1) break;
-      const target = this.enemies[bestIdx]!;
-      struckIds.add(target.id);
-      points.push({ x: target.x, y: target.y });
-      curX = target.x;
-      curY = target.y;
-
-      this.damageEnemy({
-        enemyIndex: bestIdx,
-        damage: oneHitKill ? target.maxHp : baseDmg,
-        sourceX: startPos.x,
-        sourceY: startPos.y,
-        knockSpeed: 120,
-        biomeId,
-        dropRateMult,
-        textColor: '#38bdf8',
-        callbacks,
-        rng,
-      });
     }
 
-    // Even if only 1 enemy was struck initially, trigger visual spark & achievement!
-    if (points.length === 1) {
-      points.push({ x: startPos.x + 18, y: startPos.y - 24 });
+    let openedBigChest = false;
+    const bigChestTarget = this.chests.find(
+      (c) =>
+        !c.opened &&
+        c.isBigChest &&
+        Math.hypot(c.x - player.x, c.y - player.y) <= triggerRange,
+    );
+
+    if (firstIdx === -1 && !bigChestTarget) {
+      return { triggered: false, openedBigChest: false };
     }
+
+    const points: { x: number; y: number }[] = [{ x: player.x, y: player.y }];
+    let curX = player.x;
+    let curY = player.y;
+    const struckIds = new Set<string>();
+
+    if (firstIdx !== -1) {
+      for (let jump = 0; jump < maxJumps; jump += 1) {
+        let bestIdx = -1;
+        let bestDist = jump === 0 ? triggerRange : chainRange;
+        for (let i = 0; i < this.enemies.length; i += 1) {
+          const candidate = this.enemies[i]!;
+          if (struckIds.has(candidate.id)) continue;
+          const d = Math.hypot(candidate.x - curX, candidate.y - curY);
+          if (d <= bestDist) {
+            bestDist = d;
+            bestIdx = i;
+          }
+        }
+        if (bestIdx === -1) break;
+        const target = this.enemies[bestIdx]!;
+        struckIds.add(target.id);
+        points.push({ x: target.x, y: target.y });
+        curX = target.x;
+        curY = target.y;
+
+        this.damageEnemy({
+          enemyIndex: bestIdx,
+          damage: oneHitKill ? target.maxHp : baseDmg,
+          sourceX: player.x,
+          sourceY: player.y,
+          knockSpeed: 120,
+          biomeId,
+          dropRateMult,
+          textColor: '#38bdf8',
+          callbacks,
+          rng,
+        });
+      }
+    }
+
+    if (bigChestTarget && Math.hypot(bigChestTarget.x - curX, bigChestTarget.y - curY) <= chainRange + 60) {
+      points.push({ x: bigChestTarget.x, y: bigChestTarget.y });
+      if (this.damageChest(bigChestTarget, baseDmg, oneHitKill, callbacks)) {
+        openedBigChest = true;
+      }
+    }
+
+    if (points.length <= 1) {
+      return { triggered: false, openedBigChest: false };
+    }
+
     this.lightningBolts.push({
       points,
-      remainingSec: 0.22,
-      durationSec: 0.22,
+      remainingSec: 0.24,
+      durationSec: 0.24,
     });
     callbacks.onPlaySfx('lightning');
     callbacks.onSignatureTriggered('chain_lightning');
+    return { triggered: true, openedBigChest };
   }
 
   private updateSignatureSkills(
@@ -900,6 +1064,33 @@ export class CombatSystem implements IGameSystem {
     let openedBigChest = false;
     const powerMult = Math.max(1, signaturePowerMult);
     const cdMult = Math.max(0.45, signatureCooldownMult);
+
+    // Signature Skill #1: Chain Lightning (true passive periodic auto-arc!)
+    if (unlocked.includes('chain_lightning')) {
+      this.chainLightningCooldownSec = Math.max(
+        0,
+        this.chainLightningCooldownSec - dtSec,
+      );
+      if (this.chainLightningCooldownSec <= 0) {
+        const res = this.triggerPassiveChainLightning(
+          player,
+          biomeId,
+          powerMult,
+          oneHitKill,
+          dropRateMult,
+          callbacks,
+          rng,
+        );
+        if (res.triggered) {
+          const sig = SIGNATURE_SKILLS_BY_ID.get('chain_lightning');
+          this.chainLightningCooldownSec = (sig?.baseCooldownSec ?? 2.2) * cdMult;
+          changed = true;
+          if (res.openedBigChest) {
+            openedBigChest = true;
+          }
+        }
+      }
+    }
 
     // Signature Skill #2: Rolling Pin (bounces off arena walls & obstacles!)
     if (unlocked.includes('rolling_pin')) {
@@ -999,8 +1190,10 @@ export class CombatSystem implements IGameSystem {
 
       for (const chest of this.chests) {
         if (chest.opened) continue;
+        if (pin.hitEnemyIds.has(chest.id)) continue;
         if (Math.hypot(chest.x - pin.x, chest.y - pin.y) <= pin.halfWidth + chest.radius) {
-          if (this.openChest(chest, callbacks)) {
+          pin.hitEnemyIds.add(chest.id);
+          if (this.damageChest(chest, pin.damage, oneHitKill, callbacks)) {
             openedBigChest = true;
           }
           changed = true;
@@ -1062,7 +1255,7 @@ export class CombatSystem implements IGameSystem {
         for (const chest of this.chests) {
           if (chest.opened) continue;
           if (Math.hypot(chest.x - sx, chest.y - sy) <= radius + chest.radius) {
-            if (this.openChest(chest, callbacks)) {
+            if (this.damageChest(chest, dmg, oneHitKill, callbacks)) {
               openedBigChest = true;
             }
           }
@@ -1088,7 +1281,9 @@ export class CombatSystem implements IGameSystem {
 
         callbacks.onPlaySfx('hammer');
         callbacks.onCameraShake(7.5, 0.22);
-        callbacks.onHitStop(0.042);
+        if (this.hitFlashEnabled) {
+          callbacks.onHitStop(0.042);
+        }
         callbacks.onParticles?.({
           x: sx,
           y: sy,
@@ -1131,8 +1326,13 @@ export class CombatSystem implements IGameSystem {
       for (const sp of spatulas) {
         for (const chest of this.chests) {
           if (chest.opened) continue;
-          if (Math.hypot(chest.x - sp.x, chest.y - sp.y) <= 18 + chest.radius) {
-            if (this.openChest(chest, callbacks)) {
+          if (this.spatulaHitCooldowns.has(chest.id)) continue;
+          if (
+            Math.hypot(chest.x - sp.x, chest.y - sp.y) <=
+            SPATULA_HIT_RADIUS + chest.radius
+          ) {
+            this.spatulaHitCooldowns.set(chest.id, hitCd);
+            if (this.damageChest(chest, dmg, oneHitKill, callbacks)) {
               openedBigChest = true;
             }
             changed = true;
@@ -1142,7 +1342,10 @@ export class CombatSystem implements IGameSystem {
         for (let eIdx = this.enemies.length - 1; eIdx >= 0; eIdx -= 1) {
           const enemy = this.enemies[eIdx]!;
           if (this.spatulaHitCooldowns.has(enemy.id)) continue;
-          if (Math.hypot(enemy.x - sp.x, enemy.y - sp.y) <= 18 + enemy.radius) {
+          if (
+            Math.hypot(enemy.x - sp.x, enemy.y - sp.y) <=
+            SPATULA_HIT_RADIUS + enemy.radius
+          ) {
             this.spatulaHitCooldowns.set(enemy.id, hitCd);
             this.damageEnemy({
               enemyIndex: eIdx,
@@ -1276,12 +1479,18 @@ export class CombatSystem implements IGameSystem {
       }
 
       if (proj.remainingSec <= 0 || hitWall) {
-        this.enemyProjectiles.splice(i, 1);
+        const last = this.enemyProjectiles.pop()!;
+        if (i < this.enemyProjectiles.length) {
+          this.enemyProjectiles[i] = last;
+        }
         continue;
       }
 
       if (Math.hypot(player.x - proj.x, player.y - proj.y) <= player.radius + proj.radius) {
-        this.enemyProjectiles.splice(i, 1);
+        const last = this.enemyProjectiles.pop()!;
+        if (i < this.enemyProjectiles.length) {
+          this.enemyProjectiles[i] = last;
+        }
         if (this.damagePlayer(proj.damage, player, godMode, callbacks)) {
           defeated = true;
         }
@@ -1334,6 +1543,9 @@ export class CombatSystem implements IGameSystem {
     const count = this.enemies.length;
     let defeated = false;
 
+    // Rebuild 64px SpatialHash once per step for O(n) neighbor separation
+    this.enemyGrid.rebuild(this.enemies);
+
     for (let i = 0; i < count; i += 1) {
       const enemy = this.enemies[i]!;
       const def = ENEMIES_BY_ID.get(enemy.defId);
@@ -1349,10 +1561,10 @@ export class CombatSystem implements IGameSystem {
       let desiredVy = 0;
 
       if (def?.aiType === 'wander') {
-        // Original Chef Knight cozy creature behavior: gently wanders and loosely bunches up
-        // for satisfying sweeping-cone crowd management, without attacking the player.
+        // Cozy herding creature behavior: wanders gently and drifts into clusters around the chef
+        // across medium-long range (64..480px) so players spend time sweeping instead of chasing corners.
         const changeSec = def.aiParams?.['changeDirSec'] ?? 2.0;
-        const herdPull = def.aiParams?.['herdPull'] ?? 0.28;
+        const herdPull = def.aiParams?.['herdPull'] ?? 0.36;
         enemy.aiTimerSec -= dtSec;
         const headingLen = Math.hypot(enemy.chargeDirX, enemy.chargeDirY);
         if (enemy.aiTimerSec <= 0 || headingLen < 0.1) {
@@ -1377,10 +1589,10 @@ export class CombatSystem implements IGameSystem {
 
         let dirX = enemy.chargeDirX;
         let dirY = enemy.chargeDirY;
-        // Mild herding drift when player circles at medium range (never rushing face-first)
-        if (distToPlayer > 78 && distToPlayer < 240) {
-          dirX += (toPlayerX / distToPlayer) * herdPull;
-          dirY += (toPlayerY / distToPlayer) * herdPull;
+        if (distToPlayer > 64 && distToPlayer < 480) {
+          const pullBoost = distToPlayer > 280 ? herdPull * 1.45 : herdPull;
+          dirX += (toPlayerX / distToPlayer) * pullBoost;
+          dirY += (toPlayerY / distToPlayer) * pullBoost;
         }
         const norm = Math.hypot(dirX, dirY);
         if (norm > 1e-3 && enemy.moveSpeed > 0) {
@@ -1479,7 +1691,6 @@ export class CombatSystem implements IGameSystem {
             enemy.chargeDirY = toPlayerY / distToPlayer;
           }
         } else if (enemy.chargePhase === 'telegraph') {
-          // Brief wind-up pause before dashing
           if (enemy.aiTimerSec <= 0) {
             enemy.chargePhase = 'dashing';
             enemy.aiTimerSec = dashSec;
@@ -1500,9 +1711,9 @@ export class CombatSystem implements IGameSystem {
       let sepX = 0;
       let sepY = 0;
       if (enemy.moveSpeed > 0 && enemy.chargePhase !== 'dashing') {
-        for (let j = 0; j < count; j += 1) {
-          if (i === j) continue;
-          const other = this.enemies[j]!;
+        const searchRadius = enemy.radius * 2 + 16;
+        this.enemyGrid.queryRadius(enemy.x, enemy.y, searchRadius, (j, other) => {
+          if (i === j) return;
           const dx = enemy.x - other.x;
           const dy = enemy.y - other.y;
           const minSep = enemy.radius + other.radius + 6;
@@ -1510,10 +1721,10 @@ export class CombatSystem implements IGameSystem {
           if (distSq > 1e-6 && distSq < minSep * minSep) {
             const dist = Math.sqrt(distSq);
             const strength = (minSep - dist) / minSep;
-            sepX += (dx / dist) * strength * 110;
-            sepY += (dy / dist) * strength * 110;
+            sepX += (dx / dist) * strength * ENEMY_SEPARATION_STRENGTH;
+            sepY += (dy / dist) * strength * ENEMY_SEPARATION_STRENGTH;
           }
-        }
+        });
       }
 
       enemy.vx = desiredVx + sepX + enemy.knockbackVx;
@@ -1581,7 +1792,10 @@ export class CombatSystem implements IGameSystem {
 
       const postDist = Math.hypot(player.x - drop.x, player.y - drop.y);
       if (drop.ageSec >= LOOT_POP_SETTLE_SEC && postDist <= player.radius + 14) {
-        this.lootDrops.splice(i, 1);
+        const last = this.lootDrops.pop()!;
+        if (i < this.lootDrops.length) {
+          this.lootDrops[i] = last;
+        }
         callbacks.onLootPicked(drop.ingredientId, drop.quantity);
         callbacks.onPlaySfx('pickup');
         const ing = INGREDIENTS_BY_ID.get(drop.ingredientId);

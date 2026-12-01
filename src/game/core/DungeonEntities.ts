@@ -76,6 +76,9 @@ export interface DungeonChestEntity {
   readonly radius: number;
   readonly greenGems: number;
   readonly isBigChest: boolean;
+  hp: number;
+  readonly maxHp: number;
+  hitFlashTimerSec: number;
   opened: boolean;
 }
 

@@ -1,7 +1,11 @@
 import {
+  DEFAULT_BGM_VOLUME,
+  DEFAULT_MASTER_VOLUME,
+  DEFAULT_SFX_VOLUME,
   MAX_ACTIVE_QUESTS,
   SAVE_SCHEMA_VERSION,
   SAVE_STORAGE_KEY,
+  SAVE_THROTTLE_INTERVAL_SEC,
 } from '@/config/constants';
 import {
   QUEST_TEMPLATES,
@@ -10,6 +14,7 @@ import {
   type BiomeId,
   type ControlMode,
   type CurrencyType,
+  type Locale,
 } from '@/data';
 
 export interface ActiveQuestState {
@@ -21,11 +26,39 @@ export interface ActiveQuestState {
   readonly rewardRedGems: number;
 }
 
+export interface KeyBindings {
+  moveUp: string;
+  moveDown: string;
+  moveLeft: string;
+  moveRight: string;
+  attack: string;
+  interact: string;
+}
+
+export const DEFAULT_KEY_BINDINGS: Readonly<KeyBindings> = Object.freeze({
+  moveUp: 'KeyW',
+  moveDown: 'KeyS',
+  moveLeft: 'KeyA',
+  moveRight: 'KeyD',
+  attack: 'Space',
+  interact: 'KeyE',
+});
+
 export interface SaveSettings {
   controlMode: ControlMode;
   autoAttack: boolean;
+  autoAim: boolean;
+  compactCone: boolean;
   muted: boolean;
   bgmEnabled: boolean;
+  masterVolume: number;
+  sfxVolume: number;
+  bgmVolume: number;
+  screenShakeEnabled: boolean;
+  hitFlashEnabled: boolean;
+  highContrastOverlay: boolean;
+  locale: Locale;
+  keyBindings: KeyBindings;
 }
 
 export interface SaveData {
@@ -58,6 +91,8 @@ export interface StorageBackend {
   removeItem(key: string): void;
 }
 
+export type SaveLoadOutcome = 'fresh' | 'loaded' | 'migrated' | 'corrupted';
+
 function createStarterQuests(): ActiveQuestState[] {
   return QUEST_TEMPLATES.slice(0, MAX_ACTIVE_QUESTS).map((tpl, idx) => ({
     questId: `${tpl.id}_0_${idx}`,
@@ -67,6 +102,25 @@ function createStarterQuests(): ActiveQuestState[] {
     refreshTier: 0,
     rewardRedGems: tpl.rewardRedGems,
   }));
+}
+
+export function createDefaultSettings(): SaveSettings {
+  return {
+    controlMode: 'wasd_mouse',
+    autoAttack: true,
+    autoAim: true,
+    compactCone: true,
+    muted: false,
+    bgmEnabled: true,
+    masterVolume: DEFAULT_MASTER_VOLUME,
+    sfxVolume: DEFAULT_SFX_VOLUME,
+    bgmVolume: DEFAULT_BGM_VOLUME,
+    screenShakeEnabled: true,
+    hitFlashEnabled: true,
+    highContrastOverlay: false,
+    locale: 'zh',
+    keyBindings: { ...DEFAULT_KEY_BINDINGS },
+  };
 }
 
 export function createDefaultSaveData(): SaveData {
@@ -98,12 +152,7 @@ export function createDefaultSaveData(): SaveData {
     totalRunsCompleted: 0,
     introSeen: false,
     endingSeen: false,
-    settings: {
-      controlMode: 'wasd_mouse',
-      autoAttack: true,
-      muted: false,
-      bgmEnabled: true,
-    },
+    settings: createDefaultSettings(),
   };
 }
 
@@ -118,12 +167,74 @@ function resolveDefaultStorage(): StorageBackend | null {
   return null;
 }
 
+function clampUnit(value: unknown, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.max(0, Math.min(1, value));
+}
+
+function utf8ToBase64(text: string): string {
+  if (typeof Buffer !== 'undefined') {
+    return Buffer.from(text, 'utf-8').toString('base64');
+  }
+  const bytes = new TextEncoder().encode(text);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]!);
+  }
+  return btoa(binary);
+}
+
+function base64ToUtf8(encoded: string): string {
+  if (typeof Buffer !== 'undefined') {
+    return Buffer.from(encoded, 'base64').toString('utf-8');
+  }
+  const binary = atob(encoded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+type SaveMigrator = (raw: Record<string, unknown>) => Record<string, unknown>;
+
 /**
- * Encapsulates localStorage persistence with schema version guards and one-click wipe.
+ * Forward schema migration chain: migrates v1 -> v2 without losing any player progress.
+ */
+const SAVE_MIGRATIONS: Readonly<Record<number, SaveMigrator>> = {
+  1: (raw) => {
+    const prevSettings =
+      typeof raw.settings === 'object' && raw.settings !== null
+        ? (raw.settings as Record<string, unknown>)
+        : {};
+    return {
+      ...raw,
+      version: 2,
+      settings: {
+        ...createDefaultSettings(),
+        ...prevSettings,
+        keyBindings: {
+          ...DEFAULT_KEY_BINDINGS,
+          ...(typeof prevSettings.keyBindings === 'object' &&
+          prevSettings.keyBindings !== null
+            ? (prevSettings.keyBindings as Record<string, unknown>)
+            : {}),
+        },
+      },
+    };
+  },
+};
+
+/**
+ * Encapsulates localStorage persistence with version migration chain,
+ * corrupt-save backup protection, Base64 export/import, and throttled dirty flushing.
  */
 export class SaveManager {
   private readonly storageKey: string;
   private readonly storage: StorageBackend | null;
+  private lastLoadOutcome: SaveLoadOutcome = 'fresh';
+  private dirty = false;
+  private dirtyTimerSec = 0;
 
   constructor(
     storageKey: string = SAVE_STORAGE_KEY,
@@ -133,38 +244,75 @@ export class SaveManager {
     this.storage = storage;
   }
 
+  getLastLoadOutcome(): SaveLoadOutcome {
+    return this.lastLoadOutcome;
+  }
+
+  isDirty(): boolean {
+    return this.dirty;
+  }
+
+  markDirty(): void {
+    this.dirty = true;
+  }
+
+  /** Flushes dirty save data on a 2.5s throttle to avoid per-kill localStorage stalls. */
+  tickThrottle(dtSec: number, data: SaveData): boolean {
+    if (!this.dirty) {
+      return false;
+    }
+    this.dirtyTimerSec += dtSec;
+    if (this.dirtyTimerSec >= SAVE_THROTTLE_INTERVAL_SEC) {
+      return this.flushNow(data);
+    }
+    return false;
+  }
+
+  flushNow(data: SaveData): boolean {
+    if (!this.dirty) {
+      return false;
+    }
+    this.dirty = false;
+    this.dirtyTimerSec = 0;
+    return this.save(data);
+  }
+
   load(): SaveData {
     if (!this.storage) {
+      this.lastLoadOutcome = 'fresh';
       return createDefaultSaveData();
     }
+    let raw: string | null = null;
     try {
-      const raw = this.storage.getItem(this.storageKey);
+      raw = this.storage.getItem(this.storageKey);
       if (!raw) {
+        this.lastLoadOutcome = 'fresh';
         return createDefaultSaveData();
       }
       const parsed: unknown = JSON.parse(raw);
-      if (!this.isValidSaveData(parsed)) {
+      const { data, migrated } = this.migrateAndNormalize(parsed);
+      if (!data) {
+        this.backupCorruptRaw(raw);
+        this.lastLoadOutcome = 'corrupted';
         return createDefaultSaveData();
       }
-      const defaults = createDefaultSaveData();
-      return {
-        ...defaults,
-        ...parsed,
-        currencies: {
-          ...defaults.currencies,
-          ...parsed.currencies,
-        },
-        settings: {
-          ...defaults.settings,
-          ...parsed.settings,
-        },
-      };
+      this.lastLoadOutcome = migrated ? 'migrated' : 'loaded';
+      if (migrated) {
+        this.save(data);
+      }
+      return data;
     } catch {
+      if (raw) {
+        this.backupCorruptRaw(raw);
+      }
+      this.lastLoadOutcome = 'corrupted';
       return createDefaultSaveData();
     }
   }
 
   save(data: SaveData): boolean {
+    this.dirty = false;
+    this.dirtyTimerSec = 0;
     if (!this.storage) {
       return false;
     }
@@ -182,25 +330,132 @@ export class SaveManager {
   }
 
   clear(): SaveData {
+    this.dirty = false;
+    this.dirtyTimerSec = 0;
     try {
       this.storage?.removeItem(this.storageKey);
     } catch {
       // Ignore storage access errors in restricted browser modes.
     }
+    this.lastLoadOutcome = 'fresh';
     return createDefaultSaveData();
   }
 
-  private isValidSaveData(value: unknown): value is SaveData {
-    if (typeof value !== 'object' || value === null) {
-      return false;
+  /** Serializes SaveData into a portable Base64 string for cross-device backup. */
+  exportBase64(data: SaveData): string {
+    const payload: SaveData = {
+      ...data,
+      version: SAVE_SCHEMA_VERSION,
+      updatedAtIso: new Date().toISOString(),
+    };
+    return utf8ToBase64(JSON.stringify(payload));
+  }
+
+  /** Validates, migrates, and normalizes an imported Base64 save string. */
+  importBase64(encoded: string): SaveData | null {
+    const trimmed = encoded.trim();
+    if (!trimmed) return null;
+    try {
+      const json = base64ToUtf8(trimmed);
+      const parsed: unknown = JSON.parse(json);
+      const { data } = this.migrateAndNormalize(parsed);
+      return data;
+    } catch {
+      return null;
     }
-    const candidate = value as Partial<SaveData>;
+  }
+
+  private backupCorruptRaw(raw: string): void {
+    try {
+      this.storage?.setItem(`${this.storageKey}_corrupt_${Date.now()}`, raw);
+    } catch {
+      // Ignore quota errors while backing up corrupt save.
+    }
+  }
+
+  private migrateAndNormalize(
+    value: unknown,
+  ): { data: SaveData | null; migrated: boolean } {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+      return { data: null, migrated: false };
+    }
+
+    let current = value as Record<string, unknown>;
+    const rawVersion =
+      typeof current.version === 'number' && Number.isInteger(current.version)
+        ? current.version
+        : null;
+
+    if (
+      rawVersion === null ||
+      rawVersion < 1 ||
+      rawVersion > SAVE_SCHEMA_VERSION
+    ) {
+      return { data: null, migrated: false };
+    }
+
+    let migrated = false;
+    let ver = rawVersion;
+    while (ver < SAVE_SCHEMA_VERSION) {
+      const migrator = SAVE_MIGRATIONS[ver];
+      if (!migrator) {
+        return { data: null, migrated: false };
+      }
+      current = migrator(current);
+      ver += 1;
+      migrated = true;
+    }
+
+    if (!this.isValidSaveShape(current)) {
+      return { data: null, migrated: false };
+    }
+
+    const defaults = createDefaultSaveData();
+    const rawSettings =
+      typeof current.settings === 'object' && current.settings !== null
+        ? (current.settings as Partial<SaveSettings>)
+        : {};
+    const rawKeys =
+      typeof rawSettings.keyBindings === 'object' &&
+      rawSettings.keyBindings !== null
+        ? (rawSettings.keyBindings as Partial<KeyBindings>)
+        : {};
+
+    const normalized: SaveData = {
+      ...defaults,
+      ...(current as unknown as SaveData),
+      version: SAVE_SCHEMA_VERSION,
+      currencies: {
+        ...defaults.currencies,
+        ...(current.currencies as Partial<Record<CurrencyType, number>>),
+      },
+      settings: {
+        ...defaults.settings,
+        ...rawSettings,
+        masterVolume: clampUnit(
+          rawSettings.masterVolume,
+          defaults.settings.masterVolume,
+        ),
+        sfxVolume: clampUnit(rawSettings.sfxVolume, defaults.settings.sfxVolume),
+        bgmVolume: clampUnit(rawSettings.bgmVolume, defaults.settings.bgmVolume),
+        locale: rawSettings.locale === 'en' ? 'en' : 'zh',
+        keyBindings: {
+          ...DEFAULT_KEY_BINDINGS,
+          ...rawKeys,
+        },
+      },
+    };
+
+    return { data: normalized, migrated };
+  }
+
+  private isValidSaveShape(value: Record<string, unknown>): boolean {
     return (
-      candidate.version === SAVE_SCHEMA_VERSION &&
-      typeof candidate.currencies === 'object' &&
-      candidate.currencies !== null &&
-      Array.isArray(candidate.unlockedBiomes) &&
-      Array.isArray(candidate.unlockedRecipes)
+      value.version === SAVE_SCHEMA_VERSION &&
+      typeof value.currencies === 'object' &&
+      value.currencies !== null &&
+      Array.isArray(value.unlockedBiomes) &&
+      Array.isArray(value.unlockedRecipes)
     );
   }
 }

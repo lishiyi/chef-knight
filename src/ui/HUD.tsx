@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import {
   ACHIEVEMENTS,
   BIOMES_BY_ID,
@@ -8,6 +9,7 @@ import {
   getSignatureSpriteUrl,
   INGREDIENTS_BY_ID,
   QUEST_TEMPLATES_BY_ID,
+  t,
   type ControlMode,
   type SignatureSkillId,
 } from '@/data';
@@ -22,6 +24,8 @@ interface HUDProps {
   readonly onOpenBiomes: () => void;
   readonly onOpenCooking: () => void;
   readonly onOpenAchievements: () => void;
+  readonly onOpenSettings: () => void;
+  readonly onResumePause: () => void;
   readonly onSetControlMode: (mode: ControlMode) => void;
   readonly onSetAutoAttack: (enabled: boolean) => void;
   readonly onToggleMuted: () => void;
@@ -58,14 +62,9 @@ const CONTROL_MODE_CYCLE: Record<
 };
 
 /**
- * Official Steam-inspired HUD:
- * - Kitchen (steam_kitchen.jpg): Top-left stacked wooden-framed parchment currency plaques,
- *   top-center compact action strip, top-right Pinned Parchment TASKS Note.
- * - Dungeon (steam_ss_0/2/4.jpg): Top-left Chef Knight portrait + Chef-Hat HP pips + Kitchen
- *   Stopwatch countdown bar, top-right green Floor Progress Bar + 1F-4F badge, left vertical
- *   run-loot tally, bottom signature skill slots flanking the backpack.
+ * Official Steam-inspired HUD wrapped in React.memo.
  */
-export function HUD({
+export const HUD = memo(function HUD({
   snapshot,
   debugOpen,
   onGoToScene,
@@ -74,6 +73,8 @@ export function HUD({
   onOpenBiomes,
   onOpenCooking,
   onOpenAchievements,
+  onOpenSettings,
+  onResumePause,
   onSetControlMode,
   onSetAutoAttack,
   onToggleMuted,
@@ -84,6 +85,7 @@ export function HUD({
     return null;
   }
 
+  const locale = snapshot.locale;
   const activeBiome = BIOMES_BY_ID.get(
     snapshot.scene === 'dungeon'
       ? snapshot.run.biomeId
@@ -135,9 +137,19 @@ export function HUD({
         data-testid="hud-achievements-btn"
         onClick={onOpenAchievements}
         className="ck-wood-btn rounded-xl px-2 py-1 font-mono text-xs font-bold text-amber-200"
-        title="查看 9 项原版成就进度"
+        title={t(locale, 'hud_achievements')}
       >
         🏆 {snapshot.unlockedAchievements.length}/{ACHIEVEMENTS.length}
+      </button>
+
+      <button
+        type="button"
+        data-testid="hud-settings-btn"
+        onClick={onOpenSettings}
+        className="ck-wood-btn rounded-xl px-2 py-1 text-xs font-bold"
+        title={t(locale, 'hud_settings')}
+      >
+        ⚙️
       </button>
 
       <button
@@ -159,7 +171,7 @@ export function HUD({
             ? 'ck-gold-btn'
             : 'ck-wood-btn opacity-65 line-through'
         }`}
-        title="切换场景背景音乐（厨房/地牢 Web Audio BGM）"
+        title="BGM"
       >
         BGM
       </button>
@@ -172,8 +184,8 @@ export function HUD({
         className={`flex items-center justify-center rounded-xl px-2 py-1 text-xs ${
           snapshot.muted ? 'ck-crimson-btn' : 'ck-wood-btn'
         }`}
-        title="切换全局音频静音"
-        aria-label={snapshot.muted ? '取消静音' : '静音'}
+        title={t(locale, 'settings_mute')}
+        aria-label={snapshot.muted ? 'Unmute' : 'Mute'}
       >
         {snapshot.muted ? (
           <svg
@@ -209,8 +221,9 @@ export function HUD({
         type="button"
         onClick={onToggleDebug}
         className="ck-wood-btn rounded-xl px-2 py-1 font-mono text-xs font-bold"
+        title="Debug Panel (` / F2)"
       >
-        F1
+        F2
       </button>
     </>
   );
@@ -740,6 +753,30 @@ export function HUD({
         </div>
       )}
 
+      {/* Dungeon Auto-Pause / Manual Pause Resume Overlay */}
+      {snapshot.scene === 'dungeon' && snapshot.diagnostics.paused && (
+        <div
+          data-testid="pause-overlay"
+          className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/65 p-4 backdrop-blur-xs"
+        >
+          <div className="ck-parchment flex max-w-sm flex-col items-center rounded-3xl px-7 py-6 text-center">
+            <div className="text-2xl font-black text-[#2b1507]">
+              ⏸️ {t(locale, 'hud_paused_title')}
+            </div>
+            <p className="mt-2 text-xs font-bold text-[#6b4226]">
+              {t(locale, 'hud_paused_desc')}
+            </p>
+            <button
+              type="button"
+              onClick={onResumePause}
+              className="ck-gold-btn mt-4 rounded-xl px-7 py-2 text-sm font-black"
+            >
+              ▶ {t(locale, 'hud_resume')}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Bottom contextual onboarding guide, transient notice, and interaction prompt */}
       {isPlayable && (
         <div className="pointer-events-none fixed right-0 bottom-11 left-0 z-30 flex flex-col items-center gap-1 px-4">
@@ -774,4 +811,4 @@ export function HUD({
       )}
     </>
   );
-}
+});

@@ -5,6 +5,7 @@ export type QuestMetric =
   | 'cook_dishes'
   | 'sell_dishes'
   | 'collect_ingredients'
+  | 'collect_gems'
   | 'open_chests'
   | 'clear_layers';
 
@@ -13,58 +14,93 @@ export interface QuestTemplateDef {
   readonly metric: QuestMetric;
   /** Display template with `{target}` placeholder. */
   readonly titleTemplateZh: string;
+  readonly titleTemplateEn: string;
   readonly filter?: {
     readonly biomeId?: BiomeId;
     readonly enemyId?: string;
     readonly recipeId?: string;
   };
   readonly baseTarget: number;
-  /** Growth factor applied each time this quest template refreshes after claim. */
+  /** Gentle growth factor applied when a quest refreshes after claim (capped so Master Chef stays achievable). */
   readonly targetGrowth: number;
-  /** Red Gems awarded upon claiming (Phase 0 baseline: 1–2 Red Gems starter). */
+  /** Red Gems awarded upon claiming (scales gently with refresh tier). */
   readonly rewardRedGems: number;
   readonly minBiomeOrder: 1 | 2 | 3 | 4;
 }
 
 /**
- * Refreshable Red Gem quest templates (100% data-driven).
- * Phase 0 baseline: starter quests like "Kill 15 monsters", "Cook 3 dishes" granting 1–2 Red Gems.
+ * Per-run refreshing Red Gem quest templates (100% data-driven).
+ * Covers all 7 metrics including Green Gem collection, ingredient harvesting, and layer clears.
  */
 export const QUEST_TEMPLATES: readonly QuestTemplateDef[] = [
   {
     id: 'quest_kill_any',
     metric: 'kill_enemies',
     titleTemplateZh: '在地牢中击败 {target} 只怪物',
+    titleTemplateEn: 'Defeat {target} dungeon monsters',
     baseTarget: 15,
-    targetGrowth: 1.45,
-    rewardRedGems: 1,
+    targetGrowth: 1.25,
+    rewardRedGems: 2,
     minBiomeOrder: 1,
   },
   {
     id: 'quest_cook_any',
     metric: 'cook_dishes',
     titleTemplateZh: '在厨房烹煮 {target} 份料理',
+    titleTemplateEn: 'Cook {target} dishes in the kitchen',
     baseTarget: 3,
-    targetGrowth: 1.5,
-    rewardRedGems: 1,
+    targetGrowth: 1.3,
+    rewardRedGems: 2,
     minBiomeOrder: 1,
   },
   {
     id: 'quest_sell_any',
     metric: 'sell_dishes',
     titleTemplateZh: '向哥布林顾客售出 {target} 份料理',
+    titleTemplateEn: 'Serve {target} dishes to goblin customers',
     baseTarget: 3,
-    targetGrowth: 1.5,
-    rewardRedGems: 1,
+    targetGrowth: 1.3,
+    rewardRedGems: 2,
     minBiomeOrder: 1,
   },
   {
     id: 'quest_open_chests',
     metric: 'open_chests',
     titleTemplateZh: '开启 {target} 个地牢宝箱',
+    titleTemplateEn: 'Open {target} dungeon chests',
     baseTarget: 2,
-    targetGrowth: 1.5,
+    targetGrowth: 1.25,
     rewardRedGems: 2,
+    minBiomeOrder: 1,
+  },
+  {
+    id: 'quest_collect_gems',
+    metric: 'collect_gems',
+    titleTemplateZh: '从地牢收集 {target} 颗绿宝石',
+    titleTemplateEn: 'Collect {target} Green Gems in dungeons',
+    baseTarget: 5,
+    targetGrowth: 1.3,
+    rewardRedGems: 3,
+    minBiomeOrder: 1,
+  },
+  {
+    id: 'quest_collect_ingredients',
+    metric: 'collect_ingredients',
+    titleTemplateZh: '采集 {target} 份怪物食材',
+    titleTemplateEn: 'Harvest {target} monster ingredients',
+    baseTarget: 12,
+    targetGrowth: 1.25,
+    rewardRedGems: 2,
+    minBiomeOrder: 1,
+  },
+  {
+    id: 'quest_clear_layers',
+    metric: 'clear_layers',
+    titleTemplateZh: '突破 {target} 层地牢关卡',
+    titleTemplateEn: 'Clear {target} dungeon layers',
+    baseTarget: 2,
+    targetGrowth: 1.25,
+    rewardRedGems: 3,
     minBiomeOrder: 1,
   },
 ];

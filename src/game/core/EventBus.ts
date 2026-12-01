@@ -26,7 +26,7 @@ export interface GameEventMap {
   'chest:opened': { greenGems: number; isBigChest: boolean };
   'scroll:unlocked': { recipeId: string };
   'cooking:started': { recipeId: string; durationSec: number };
-  'cooking:completed': { recipeId: string };
+  'cooking:completed': { recipeId: string; quantity: number };
   'dish:served': { recipeId: string; goldEarned: number };
   'currency:changed': { currency: CurrencyType; delta: number; total: number };
   'quest:completed': { questId: string; redGemsEarned: number };

@@ -85,3 +85,22 @@
 - **质量验收**：64 枚精灵 8×8 暗底棋盘格总览图逐枚目检通过（零色边残留、零玻璃穿孔、手把/锅铲镂空精准透明）；零 React 越界、`featureFlags.ts` 零改动、`tsc --noEmit` 0 errors、Vitest **28/28 全绿**、`VITE_BASE_PATH=/chef-knight/ npm run build` 通过、Playwright 真机冒烟 **76/76 资源加载零报错**，全部界面实机截图逐张目检通过。
 
 
+
+### 2026-12-01 · Phase 4.2 原版对照全面优化（玩法还原 · 经济重平衡 · 性能与无障碍升级）
+- **核心玩法与原版深度对齐**：
+  - **每层独立计时**：`advanceToNextLayer()` 进层时重置本层倒计时，并按 `(biomeId, layerIndex)` 切换 4 套差异化石柱/挡墙地牢布局。
+  - **第 4 层大宝箱血量机制**：大宝箱改为按区域指数递增血量（`120 × 2.2^(区序-1)`），须挥砍/招牌技击破，画布渲染专属金色血条与受击闪白。
+  - **任务每局刷新 & 红宝石经济重平衡**：补齐 `collect_gems` / `collect_ingredients` / `clear_layers` 等 7 类任务模板；每局结算自动轮换未完成任务（保留可领奖励）；技能树金币陡增、宝石平缓增长，全 28 节点满级所需红宝石压至合理区间（约 60–90 颗），确保 `Master Chef` 成就可稳定达成。
+  - **28 节点扩展炉灶技能树与大数字体系**：新增「加长斩骨刀（`attack_range`）」「厨神爆发倍率（`attack_damage_mult`）」「丰收解剖术（`ingredient_drop_bonus`）」「地牢美食帝国（`dish_price_exponential ×6`）」「极速出餐餐车（`serve_speed_mult` + 队列扩容）」5 枚外环节点；大数字收益顺利突破百万/亿级；厨房顾客队列随区域推进动态扩容至最多 8 人，真正形成高峰订单潮并凸显哥布林帮厨/端菜员价值。
+  - **招牌技与战斗手感超越原版**：「连锁闪电」升级为周期性自动弹射被动技；新增「精准扇形上限（210°）」开关（超出角度自动折算为额外伤害与射程）与「智能自动瞄准最近怪物/大宝箱」；2–4 区激活 `ranged_spitter` 与 `charger` AI 带来轻度弹幕走位体验，并扩大 `wander` 聚怪牵引距离。
+  - **漏捡卷轴本局排除**：每局追踪已刷出的菜谱卷轴，漏捡后本局不再重复出现，下局照常刷新。
+- **关键 Bug 修复**：
+  - 换层与结算前自动真空收集地面剩余掉落，彻底消除战利品丢失。
+  - 修复连煮多碗时 `cook_dishes` 任务仅记 1 次、第 4 层通关不计入 `clear_layers`、Esc 双重响应以及中途缺料大锅停摆的问题。
+- **性能与工程升级**：
+  - **存档系统 v2**：高频率事件改为 `markDirty()` + 2.5s 节流落盘（并在 `pagehide` / `visibilitychange` / 关键操作立即落盘），消除每杀一怪写一次 `localStorage` 的掉帧隐患；内置 `v1 → v2` 自动迁移链、损坏存档自动备份（`_corrupt_<ts>`）及 Base64 导出/导入。
+  - **渲染与战斗性能**：引入 64px 均匀网格 `SpatialHash` 将敌人分离力优化至 O(n)；`EffectsRenderer` 与投射物/掉落改为 O(1) swap-remove/环形覆写；缓存厨房派生渲染数据；`CanvasRenderer` 支持 HiDPI `devicePixelRatio` 清晰渲染与视口 AABB 剔除；切后台自动暂停地牢计时与挂起音频。
+  - **React 渲染优化**：全弹窗条件挂载 + `useCallback` 稳定引用 + `React.memo`（含 `InventoryBar` 自定义比较器）。
+- **无障碍、设置与 CI**：
+  - 新增 `SettingsModal`（主音量/SFX/BGM 独立滑块、镜头震动开关、闪白/顿帧开关、高对比度开关、精准扇形开关、自动瞄准开关、全键位改键、中英双语切换、存档导入导出）。
+  - `SkillTreeModal` 完整支持方向键/WASD/手柄摇杆空间导航、Enter/A 升级、Esc/B 关闭；新增 `TouchJoystick` 移动端虚拟摇杆；新增 `.github/workflows/ci.yml` 在 PR 与 dev 分支自动执行 `typecheck + test + build`。

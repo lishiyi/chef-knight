@@ -134,6 +134,11 @@ export class MovementSystem implements IGameSystem {
     return this.player;
   }
 
+  setAimAngleRad(angleRad: number): void {
+    if (!Number.isFinite(angleRad)) return;
+    this.player.aimAngleRad = angleRad;
+  }
+
   getNearbyInteractable(): InteractableZone | null {
     return this.nearbyInteractable;
   }

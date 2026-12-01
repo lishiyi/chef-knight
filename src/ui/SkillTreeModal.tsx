@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
   CORE_SPRITES,
   formatNumber,
   getCurrencySpriteUrl,
   getSkillNodeSpriteUrl,
+  pickLocaleText,
   SKILL_NODES_BY_ID,
   SKILL_TREE_NODES,
+  t,
   type SkillBranch,
   type SkillNodeDef,
 } from '@/data';
@@ -34,30 +36,30 @@ const BRANCH_META: Record<
   }
 > = {
   top: {
-    title: '⬆️ 上方 · 战斗、4 大招牌技与精通',
+    title: '⬆️ 上方 · 战斗、4 大招牌技与倍率',
     shortLabel: '⬆️ 战斗 · 招牌技',
-    subtitle: '挥砍伤害、345° 广角、攻速、血量、4 大招牌技与招牌技精通',
+    subtitle: '挥砍伤害、加长射程、爆发倍率、广角、攻速与 4 大招牌技',
     badge: 'bg-[#fee2e2] text-[#991b1b] border-[#b91c1c]',
     strokeHex: '#f87171',
   },
   right: {
     title: '➡️ 右方 · 时长、怪潮与疾速开门',
     shortLabel: '➡️ 时长 · 怪潮',
-    subtitle: '延长探险至 120s、提高刷怪密度、缩减开门配额与增刷宝箱',
+    subtitle: '延长每层时长至 120s、提高刷怪密度、缩减开门配额与增刷宝箱',
     badge: 'bg-[#e0f2fe] text-[#075985] border-[#0369a1]',
     strokeHex: '#38bdf8',
   },
   left: {
-    title: '⬅️ 左方 · 调味台 (×3) 与星级溢价',
-    shortLabel: '⬅️ 调味 · 溢价',
-    subtitle: '解锁秘制调味台 (3×售价)、米其林星级指数叠乘、寻宝与磁力拾取',
+    title: '⬅️ 左方 · 调味台 (×3) 与美食帝国',
+    shortLabel: '⬅️ 调味 · 帝国',
+    subtitle: '解锁秘制调味台 (3×)、丰收掉率、星级与美食帝国指数叠乘',
     badge: 'bg-[#dcfce7] text-[#14532d] border-[#15803d]',
     strokeHex: '#34d399',
   },
   bottom: {
-    title: '⬇️ 下方 · 猛火连煮与哥布林帮手',
+    title: '⬇️ 下方 · 猛火连煮、极速餐车与帮手',
     shortLabel: '⬇️ 烹饪 · 帮手',
-    subtitle: '猛火加速、巨型连煮锅每锅出多碗、雇佣哥布林自动经营',
+    subtitle: '猛火加速、极速餐车、巨型连煮锅与哥布林帮手全自动经营',
     badge: 'bg-[#fef3c7] text-[#92400e] border-[#b45309]',
     strokeHex: '#fbbf24',
   },
@@ -65,12 +67,12 @@ const BRANCH_META: Record<
 
 const BRANCH_ORDER: readonly SkillBranch[] = ['top', 'left', 'right', 'bottom'];
 
-const GRAPH_W = 640;
-const GRAPH_H = 516;
-const CENTER_X = 320;
-const CENTER_Y = 300;
-const STEP_X = 116;
-const STEP_Y = 76;
+const GRAPH_W = 740;
+const GRAPH_H = 560;
+const CENTER_X = 392;
+const CENTER_Y = 286;
+const STEP_X = 104;
+const STEP_Y = 72;
 
 function nodeCoords(node: SkillNodeDef): { x: number; y: number } {
   return {
@@ -79,11 +81,43 @@ function nodeCoords(node: SkillNodeDef): { x: number; y: number } {
   };
 }
 
+/** Finds the closest Stove Skill Tree node in the requested directional cone (dx, dy). */
+function findNearestNodeInDirection(
+  currentId: string,
+  dx: number,
+  dy: number,
+): string {
+  const cur = SKILL_NODES_BY_ID.get(currentId);
+  if (!cur) return currentId;
+
+  let bestId = currentId;
+  let bestScore = Infinity;
+
+  for (const cand of SKILL_TREE_NODES) {
+    if (cand.id === currentId) continue;
+    const vx = cand.stovePos.x - cur.stovePos.x;
+    const vy = cand.stovePos.y - cur.stovePos.y;
+    const dot = vx * dx + vy * dy;
+    if (dot <= 0.15) continue;
+    const dist = Math.hypot(vx, vy);
+    const cosAngle = dot / Math.max(0.001, dist);
+    if (cosAngle < 0.38) continue;
+    // Favor nodes directly along the navigation axis over off-axis neighbors
+    const score = dist + (1 - cosAngle) * 2.5;
+    if (score < bestScore) {
+      bestScore = score;
+      bestId = cand.id;
+    }
+  }
+  return bestId;
+}
+
 /**
- * Cast-Iron Four-Way Stove Burner Radial Skill Tree (23 symmetrical nodes) paired
- * with a warm parchment Recipe-Card Inspector and optional List View toggle.
+ * Cast-Iron Four-Way Stove Burner Radial Skill Tree (28 symmetrical nodes) paired
+ * with a warm parchment Recipe-Card Inspector, List View toggle, and full
+ * Keyboard + Gamepad spatial node navigation.
  */
-export function SkillTreeModal({
+export const SkillTreeModal = memo(function SkillTreeModal({
   open,
   snapshot,
   onPurchaseSkill,
@@ -91,11 +125,97 @@ export function SkillTreeModal({
 }: SkillTreeModalProps) {
   const [viewMode, setViewMode] = useState<'stove' | 'list'>('stove');
   const [selectedId, setSelectedId] = useState<string>('top_sharp_spatula');
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
+
+  const moveSelection = useCallback((dx: number, dy: number) => {
+    setSelectedId((prev) => findNearestNodeInDirection(prev, dx, dy));
+  }, []);
+
+  // Keyboard spatial navigation (Arrow keys / WASD / Enter / Space)
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.code === 'ArrowUp' || event.code === 'KeyW') {
+        event.preventDefault();
+        moveSelection(0, -1);
+      } else if (event.code === 'ArrowDown' || event.code === 'KeyS') {
+        event.preventDefault();
+        moveSelection(0, 1);
+      } else if (event.code === 'ArrowLeft' || event.code === 'KeyA') {
+        event.preventDefault();
+        moveSelection(-1, 0);
+      } else if (event.code === 'ArrowRight' || event.code === 'KeyD') {
+        event.preventDefault();
+        moveSelection(1, 0);
+      } else if (event.code === 'Enter' || event.code === 'Space') {
+        event.preventDefault();
+        onPurchaseSkill(selectedIdRef.current);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, moveSelection, onPurchaseSkill]);
+
+  // Gamepad spatial navigation (D-pad / Left Stick to move focus, A to buy, B to close)
+  useEffect(() => {
+    if (!open || typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') {
+      return;
+    }
+    let rafId = 0;
+    let lastNavMs = 0;
+    let prevA = false;
+    let prevB = false;
+
+    const poll = (nowMs: number) => {
+      const pads = navigator.getGamepads();
+      let pad: Gamepad | null = null;
+      if (pads) {
+        for (const p of pads) {
+          if (p && p.connected) {
+            pad = p;
+            break;
+          }
+        }
+      }
+      if (pad) {
+        const rawX = pad.axes[0] ?? 0;
+        const rawY = pad.axes[1] ?? 0;
+        let nx = Math.abs(rawX) > 0.55 ? Math.sign(rawX) : 0;
+        let ny = Math.abs(rawY) > 0.55 ? Math.sign(rawY) : 0;
+        if (pad.buttons[14]?.pressed) nx = -1;
+        if (pad.buttons[15]?.pressed) nx = 1;
+        if (pad.buttons[12]?.pressed) ny = -1;
+        if (pad.buttons[13]?.pressed) ny = 1;
+
+        if ((nx !== 0 || ny !== 0) && nowMs - lastNavMs > 180) {
+          lastNavMs = nowMs;
+          const len = Math.hypot(nx, ny);
+          moveSelection(nx / len, ny / len);
+        }
+
+        const btnA = Boolean(pad.buttons[0]?.pressed);
+        const btnB = Boolean(pad.buttons[1]?.pressed);
+        if (btnA && !prevA) {
+          onPurchaseSkill(selectedIdRef.current);
+        }
+        if (btnB && !prevB) {
+          onClose();
+        }
+        prevA = btnA;
+        prevB = btnB;
+      }
+      rafId = requestAnimationFrame(poll);
+    };
+    rafId = requestAnimationFrame(poll);
+    return () => cancelAnimationFrame(rafId);
+  }, [open, moveSelection, onPurchaseSkill, onClose]);
 
   if (!open) {
     return null;
   }
 
+  const locale = snapshot.locale;
   const { skillLevels, currencies, effectiveStats } = snapshot;
 
   let totalLevels = 0;
@@ -678,11 +798,20 @@ export function SkillTreeModal({
                         </span>
                       </div>
                       <span className="mt-0.5 line-clamp-1 rounded border border-[#7c5130]/50 bg-[#fcf4e1]/92 px-1.5 py-0.2 text-[9.5px] font-black text-[#2b1507] shadow-sm">
-                        {node.nameZh.replace('招牌技：', '')}
+                        {pickLocaleText(
+                          locale,
+                          node.nameZh.replace('招牌技：', ''),
+                          node.name,
+                        )}
                       </span>
                     </button>
                   );
                 })}
+
+                {/* Gamepad & Keyboard Spatial Navigation Hint */}
+                <div className="pointer-events-none absolute right-2 bottom-2 rounded-lg border border-[#8c5a32] bg-[#fcf4e1]/90 px-2.5 py-1 text-[10px] font-bold text-[#5c361a] shadow-sm">
+                  🎮 {t(locale, 'skill_tree_gamepad_hint')}
+                </div>
               </div>
             </div>
 
@@ -708,7 +837,7 @@ export function SkillTreeModal({
                     <span
                       className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold ${meta.badge}`}
                     >
-                      {nodes.length} 节点
+                      {nodes.length} {locale === 'en' ? 'nodes' : '节点'}
                     </span>
                   </div>
                   <div className="space-y-2">{nodes.map(renderListCard)}</div>
@@ -720,4 +849,4 @@ export function SkillTreeModal({
       </div>
     </div>
   );
-}
+});

@@ -1,4 +1,5 @@
 import { CANVAS_HEIGHT, CANVAS_WIDTH } from '@/config/constants';
+import { DEFAULT_KEY_BINDINGS, type KeyBindings } from './SaveManager';
 
 export interface InputAxis {
   readonly x: number;
@@ -10,27 +11,22 @@ export interface CanvasPoint {
   readonly y: number;
 }
 
-const MOVEMENT_CODES = new Set([
-  'KeyW',
-  'KeyA',
-  'KeyS',
-  'KeyD',
+const SECONDARY_MOVE_CODES = new Set([
   'ArrowUp',
   'ArrowDown',
   'ArrowLeft',
   'ArrowRight',
 ]);
 
-const ATTACK_CODES = new Set(['Space', 'KeyJ']);
-
 /**
- * Pure TypeScript input manager handling keyboard movement, mouse aiming in
- * logical canvas coordinates, primary attack click/hold (Left-Click / Space / J),
- * interact key edges (E), and canvas clicks. Clears held states on blur/visibilitychange.
+ * Pure TypeScript input manager handling customizable keyboard movement, mouse aiming
+ * in logical canvas coordinates, primary attack click/hold, interact edges,
+ * Standard Gamepad API, and mobile virtual-joystick / pointer events.
  */
 export class InputManager {
   private readonly pressedCodes = new Set<string>();
   private canvas: HTMLCanvasElement | null = null;
+  private keyBindings: KeyBindings = { ...DEFAULT_KEY_BINDINGS };
 
   private mouseCanvasX = CANVAS_WIDTH / 2;
   private mouseCanvasY = CANVAS_HEIGHT / 2;
@@ -51,6 +47,30 @@ export class InputManager {
   private gpPrevInteractBtn = false;
   private gpPrevCancelBtn = false;
 
+  // Touch virtual joystick axis (set by TouchJoystick UI overlay)
+  private touchMoveX = 0;
+  private touchMoveY = 0;
+
+  setKeyBindings(bindings: KeyBindings): void {
+    this.keyBindings = { ...DEFAULT_KEY_BINDINGS, ...bindings };
+    this.pressedCodes.clear();
+  }
+
+  getKeyBindings(): Readonly<KeyBindings> {
+    return this.keyBindings;
+  }
+
+  setTouchMoveAxis(x: number, y: number): void {
+    const len = Math.hypot(x, y);
+    if (len > 1) {
+      this.touchMoveX = x / len;
+      this.touchMoveY = y / len;
+    } else {
+      this.touchMoveX = Number.isFinite(x) ? x : 0;
+      this.touchMoveY = Number.isFinite(y) ? y : 0;
+    }
+  }
+
   attach(canvas: HTMLCanvasElement): void {
     this.detach();
     this.canvas = canvas;
@@ -58,22 +78,24 @@ export class InputManager {
     if (typeof window !== 'undefined') {
       window.addEventListener('keydown', this.handleKeyDown);
       window.addEventListener('keyup', this.handleKeyUp);
-      window.addEventListener('mouseup', this.handleMouseUp);
+      window.addEventListener('pointerup', this.handlePointerUp);
+      window.addEventListener('pointercancel', this.handlePointerUp);
       window.addEventListener('blur', this.handleResetKeys);
     }
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', this.handleVisibilityChange);
     }
 
-    canvas.addEventListener('mousemove', this.handleMouseMove);
-    canvas.addEventListener('mousedown', this.handleMouseDown);
+    canvas.addEventListener('pointermove', this.handlePointerMove);
+    canvas.addEventListener('pointerdown', this.handlePointerDown);
   }
 
   detach(): void {
     if (typeof window !== 'undefined') {
       window.removeEventListener('keydown', this.handleKeyDown);
       window.removeEventListener('keyup', this.handleKeyUp);
-      window.removeEventListener('mouseup', this.handleMouseUp);
+      window.removeEventListener('pointerup', this.handlePointerUp);
+      window.removeEventListener('pointercancel', this.handlePointerUp);
       window.removeEventListener('blur', this.handleResetKeys);
     }
     if (typeof document !== 'undefined') {
@@ -84,8 +106,8 @@ export class InputManager {
     }
 
     if (this.canvas) {
-      this.canvas.removeEventListener('mousemove', this.handleMouseMove);
-      this.canvas.removeEventListener('mousedown', this.handleMouseDown);
+      this.canvas.removeEventListener('pointermove', this.handlePointerMove);
+      this.canvas.removeEventListener('pointerdown', this.handlePointerDown);
       this.canvas = null;
     }
     this.clearAll();
@@ -103,6 +125,8 @@ export class InputManager {
     this.gpAimX = 0;
     this.gpAimY = 0;
     this.gpAttackHeld = false;
+    this.touchMoveX = 0;
+    this.touchMoveY = 0;
   }
 
   /** Polls the first active Standard Gamepad cleanly (safe no-op in Node/Vitest). */
@@ -196,20 +220,32 @@ export class InputManager {
     return { x: this.gpAimX, y: this.gpAimY };
   }
 
-  /** Normalized 8-directional WASD / Arrow keyboard + analog Gamepad move axis. */
+  /** Normalized 8-directional custom/WASD/Arrow keyboard + Gamepad + Touch virtual joystick axis. */
   getKeyboardMoveAxis(): InputAxis {
-    let x = this.gpMoveX;
-    let y = this.gpMoveY;
-    if (this.pressedCodes.has('KeyA') || this.pressedCodes.has('ArrowLeft')) {
+    let x = this.gpMoveX + this.touchMoveX;
+    let y = this.gpMoveY + this.touchMoveY;
+    if (
+      this.pressedCodes.has(this.keyBindings.moveLeft) ||
+      this.pressedCodes.has('ArrowLeft')
+    ) {
       x -= 1;
     }
-    if (this.pressedCodes.has('KeyD') || this.pressedCodes.has('ArrowRight')) {
+    if (
+      this.pressedCodes.has(this.keyBindings.moveRight) ||
+      this.pressedCodes.has('ArrowRight')
+    ) {
       x += 1;
     }
-    if (this.pressedCodes.has('KeyW') || this.pressedCodes.has('ArrowUp')) {
+    if (
+      this.pressedCodes.has(this.keyBindings.moveUp) ||
+      this.pressedCodes.has('ArrowUp')
+    ) {
       y -= 1;
     }
-    if (this.pressedCodes.has('KeyS') || this.pressedCodes.has('ArrowDown')) {
+    if (
+      this.pressedCodes.has(this.keyBindings.moveDown) ||
+      this.pressedCodes.has('ArrowDown')
+    ) {
       y += 1;
     }
     const len = Math.hypot(x, y);
@@ -227,10 +263,11 @@ export class InputManager {
     return this.mouseHasMoved;
   }
 
-  /** True if primary attack button (mouse, Space/J, or Gamepad A/X/RB/RT) is held or queued. */
+  /** True if primary attack button (mouse, custom attack key / KeyJ, or Gamepad) is held or queued. */
   consumePrimaryAttackActive(): boolean {
     const keyAttackHeld =
-      this.pressedCodes.has('Space') || this.pressedCodes.has('KeyJ');
+      this.pressedCodes.has(this.keyBindings.attack) ||
+      this.pressedCodes.has('KeyJ');
     const active =
       this.primaryMouseHeld ||
       keyAttackHeld ||
@@ -263,7 +300,7 @@ export class InputManager {
   setVirtualKey(code: string, down: boolean): void {
     if (down) {
       this.pressedCodes.add(code);
-      if (ATTACK_CODES.has(code)) {
+      if (code === this.keyBindings.attack || code === 'KeyJ') {
         this.primaryAttackQueued = true;
       }
     } else {
@@ -290,18 +327,32 @@ export class InputManager {
 
   // --- DOM Event Handlers ---
 
+  private isMovementCode(code: string): boolean {
+    return (
+      code === this.keyBindings.moveUp ||
+      code === this.keyBindings.moveDown ||
+      code === this.keyBindings.moveLeft ||
+      code === this.keyBindings.moveRight ||
+      SECONDARY_MOVE_CODES.has(code)
+    );
+  }
+
+  private isAttackCode(code: string): boolean {
+    return code === this.keyBindings.attack || code === 'KeyJ';
+  }
+
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
     if (this.isTypingInFormElement(event.target)) {
       return;
     }
 
-    if (MOVEMENT_CODES.has(event.code)) {
+    if (this.isMovementCode(event.code)) {
       event.preventDefault();
       this.pressedCodes.add(event.code);
       return;
     }
 
-    if (ATTACK_CODES.has(event.code)) {
+    if (this.isAttackCode(event.code)) {
       event.preventDefault();
       this.pressedCodes.add(event.code);
       if (!event.repeat) {
@@ -310,7 +361,7 @@ export class InputManager {
       return;
     }
 
-    if (event.code === 'KeyE' && !event.repeat) {
+    if (event.code === this.keyBindings.interact && !event.repeat) {
       event.preventDefault();
       this.interactQueued = true;
     }
@@ -323,16 +374,21 @@ export class InputManager {
   private readonly handleResetKeys = (): void => {
     this.pressedCodes.clear();
     this.primaryMouseHeld = false;
+    this.touchMoveX = 0;
+    this.touchMoveY = 0;
   };
 
   private readonly handleVisibilityChange = (): void => {
     if (document.hidden) {
       this.pressedCodes.clear();
       this.primaryMouseHeld = false;
+      this.touchMoveX = 0;
+      this.touchMoveY = 0;
     }
   };
 
-  private readonly handleMouseMove = (event: MouseEvent): void => {
+  private readonly handlePointerMove = (event: PointerEvent): void => {
+    if (event.pointerType === 'touch') return;
     const point = this.mapClientToCanvas(event.clientX, event.clientY);
     if (!point) return;
     this.mouseCanvasX = point.x;
@@ -340,20 +396,22 @@ export class InputManager {
     this.mouseHasMoved = true;
   };
 
-  private readonly handleMouseDown = (event: MouseEvent): void => {
-    if (event.button !== 0) return;
+  private readonly handlePointerDown = (event: PointerEvent): void => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
     const point = this.mapClientToCanvas(event.clientX, event.clientY);
     if (!point) return;
-    this.mouseCanvasX = point.x;
-    this.mouseCanvasY = point.y;
-    this.mouseHasMoved = true;
-    this.primaryMouseHeld = true;
-    this.primaryAttackQueued = true;
+    if (event.pointerType !== 'touch') {
+      this.mouseCanvasX = point.x;
+      this.mouseCanvasY = point.y;
+      this.mouseHasMoved = true;
+      this.primaryMouseHeld = true;
+      this.primaryAttackQueued = true;
+    }
     this.clickQueued = point;
   };
 
-  private readonly handleMouseUp = (event: MouseEvent): void => {
-    if (event.button !== 0) return;
+  private readonly handlePointerUp = (event: PointerEvent): void => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
     this.primaryMouseHeld = false;
   };
 

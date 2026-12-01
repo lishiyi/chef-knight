@@ -1,8 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CANVAS_HEIGHT, CANVAS_WIDTH } from '@/config/constants';
+import type { BiomeId, ControlMode } from '@/data';
 import { DebugPanel } from '@/debug/DebugPanel';
 import { createDebugActions } from '@/debug/debugActions';
-import { GameEngine, type ReadonlyGameSnapshot } from '@/game/core';
+import {
+  GameEngine,
+  type GameSceneState,
+  type KeyBindings,
+  type ReadonlyGameSnapshot,
+  type SaveSettings,
+} from '@/game/core';
 import { AchievementsModal } from '@/ui/AchievementsModal';
 import { BiomeSelectModal } from '@/ui/BiomeSelectModal';
 import { CookingModal } from '@/ui/CookingModal';
@@ -12,8 +19,10 @@ import { IntroComicModal } from '@/ui/IntroComicModal';
 import { InventoryBar } from '@/ui/InventoryBar';
 import { QuestPanel } from '@/ui/QuestPanel';
 import { ResultScreen } from '@/ui/ResultScreen';
+import { SettingsModal } from '@/ui/SettingsModal';
 import { SkillTreeModal } from '@/ui/SkillTreeModal';
 import { TitleScreen } from '@/ui/TitleScreen';
+import { TouchJoystick } from '@/ui/TouchJoystick';
 
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -40,18 +49,125 @@ export function App() {
     };
   }, [engine]);
 
+  // Single authoritative keyboard shortcut listener (avoids Esc double-handling & F1 browser conflict)
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'F1' || event.code === 'Backquote') {
+      if (
+        event.key === 'F1' ||
+        event.key === 'F2' ||
+        event.code === 'Backquote'
+      ) {
         event.preventDefault();
         setDebugOpen((prev) => !prev);
       } else if (event.key === 'Escape') {
-        engine.openModal('none');
+        const snap = engine.getSnapshot();
+        if (snap.activeModal !== 'none') {
+          engine.openModal('none');
+        } else if (snap.diagnostics.paused) {
+          engine.resumeFromPause();
+        } else if (snap.scene === 'dungeon') {
+          engine.setPaused(true);
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [engine]);
+
+  // Stable callbacks prevent memoized HUD & modal components from redundant work
+  const handleGoToScene = useCallback(
+    (scene: GameSceneState) => {
+      engine.goToScene(scene);
+    },
+    [engine],
+  );
+  const handleOpenQuests = useCallback(() => engine.openModal('quests'), [engine]);
+  const handleOpenSkillTree = useCallback(
+    () => engine.openModal('skill_tree'),
+    [engine],
+  );
+  const handleOpenBiomes = useCallback(() => engine.openModal('biomes'), [engine]);
+  const handleOpenCooking = useCallback(() => engine.openModal('cooking'), [engine]);
+  const handleOpenAchievements = useCallback(
+    () => engine.openModal('achievements'),
+    [engine],
+  );
+  const handleOpenSettings = useCallback(
+    () => engine.openModal('settings'),
+    [engine],
+  );
+  const handleCloseModal = useCallback(() => engine.openModal('none'), [engine]);
+  const handleResumePause = useCallback(() => engine.resumeFromPause(), [engine]);
+  const handleSetControlMode = useCallback(
+    (mode: ControlMode) => engine.setControlMode(mode),
+    [engine],
+  );
+  const handleSetAutoAttack = useCallback(
+    (enabled: boolean) => engine.setAutoAttack(enabled),
+    [engine],
+  );
+  const handleToggleMuted = useCallback(
+    () => engine.setMuted(!engine.getSnapshot().muted),
+    [engine],
+  );
+  const handleToggleBgm = useCallback(
+    () => engine.setBgmEnabled(!engine.getSnapshot().bgmEnabled),
+    [engine],
+  );
+  const handleToggleDebug = useCallback(() => setDebugOpen((prev) => !prev), []);
+  const handleEnterKitchen = useCallback(
+    () => engine.startAdventureFromTitle(),
+    [engine],
+  );
+  const handleReplayIntro = useCallback(() => {
+    engine.goToScene('kitchen');
+    engine.openModal('intro');
+  }, [engine]);
+  const handleResetSave = useCallback(() => engine.clearSave(), [engine]);
+  const handleSelectRecipe = useCallback(
+    (recipeId: string) => engine.selectRecipe(recipeId),
+    [engine],
+  );
+  const handleClaimQuest = useCallback(
+    (questId: string) => engine.claimQuest(questId),
+    [engine],
+  );
+  const handlePurchaseSkill = useCallback(
+    (nodeId: string) => engine.purchaseSkill(nodeId),
+    [engine],
+  );
+  const handleEnterBiome = useCallback(
+    (biomeId: BiomeId) => engine.enterBiomeDungeon(biomeId),
+    [engine],
+  );
+  const handleUpdateSettings = useCallback(
+    (patch: Partial<SaveSettings>) => engine.updateSettings(patch),
+    [engine],
+  );
+  const handleSetKeyBinding = useCallback(
+    (action: keyof KeyBindings, code: string) =>
+      engine.setKeyBinding(action, code),
+    [engine],
+  );
+  const handleResetKeyBindings = useCallback(
+    () => engine.resetKeyBindings(),
+    [engine],
+  );
+  const handleExportSave = useCallback(() => engine.exportSaveBase64(), [engine]);
+  const handleImportSave = useCallback(
+    (encoded: string) => engine.importSaveBase64(encoded),
+    [engine],
+  );
+  const handleTouchMove = useCallback(
+    (x: number, y: number) => engine.input.setTouchMoveAxis(x, y),
+    [engine],
+  );
+  const handleTouchInteract = useCallback(
+    () => engine.input.queueVirtualInteract(),
+    [engine],
+  );
+
+  const activeModal = snapshot.activeModal;
 
   return (
     <main className="relative flex h-screen w-screen items-center justify-center overflow-hidden bg-stone-950 select-none">
@@ -66,34 +182,34 @@ export function App() {
       <HUD
         snapshot={snapshot}
         debugOpen={debugOpen}
-        onGoToScene={(scene) => engine.goToScene(scene)}
-        onOpenQuests={() => engine.openModal('quests')}
-        onOpenSkillTree={() => engine.openModal('skill_tree')}
-        onOpenBiomes={() => engine.openModal('biomes')}
-        onOpenCooking={() => engine.openModal('cooking')}
-        onOpenAchievements={() => engine.openModal('achievements')}
-        onSetControlMode={(mode) => engine.setControlMode(mode)}
-        onSetAutoAttack={(enabled) => engine.setAutoAttack(enabled)}
-        onToggleMuted={() => engine.setMuted(!snapshot.muted)}
-        onToggleBgm={() => engine.setBgmEnabled(!snapshot.bgmEnabled)}
-        onToggleDebug={() => setDebugOpen((prev) => !prev)}
+        onGoToScene={handleGoToScene}
+        onOpenQuests={handleOpenQuests}
+        onOpenSkillTree={handleOpenSkillTree}
+        onOpenBiomes={handleOpenBiomes}
+        onOpenCooking={handleOpenCooking}
+        onOpenAchievements={handleOpenAchievements}
+        onOpenSettings={handleOpenSettings}
+        onResumePause={handleResumePause}
+        onSetControlMode={handleSetControlMode}
+        onSetAutoAttack={handleSetAutoAttack}
+        onToggleMuted={handleToggleMuted}
+        onToggleBgm={handleToggleBgm}
+        onToggleDebug={handleToggleDebug}
       />
 
       {snapshot.scene === 'title' && (
         <div className="pointer-events-none fixed inset-0 z-20">
           <TitleScreen
             snapshot={snapshot}
-            onEnterKitchen={() => engine.startAdventureFromTitle()}
-            onReplayIntro={() => {
-              engine.goToScene('kitchen');
-              engine.openModal('intro');
-            }}
-            onResetSave={() => engine.clearSave()}
+            onEnterKitchen={handleEnterKitchen}
+            onReplayIntro={handleReplayIntro}
+            onOpenSettings={handleOpenSettings}
+            onResetSave={handleResetSave}
           />
         </div>
       )}
 
-      {snapshot.scene === 'result' && snapshot.activeModal !== 'ending' && (
+      {snapshot.scene === 'result' && activeModal !== 'ending' && (
         <div className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center bg-[#140b06]/60 p-4 backdrop-blur-xs">
           <ResultScreen
             snapshot={snapshot}
@@ -104,52 +220,88 @@ export function App() {
       )}
 
       <InventoryBar snapshot={snapshot} />
-      <IntroComicModal
-        open={snapshot.activeModal === 'intro'}
-        onContinue={() => engine.dismissIntroComic()}
-      />
-      <CookingModal
-        open={snapshot.activeModal === 'cooking'}
-        snapshot={snapshot}
-        onSelectRecipe={(recipeId) => engine.selectRecipe(recipeId)}
-        onClose={() => engine.openModal('none')}
-      />
-      <QuestPanel
-        open={snapshot.activeModal === 'quests'}
-        snapshot={snapshot}
-        onClaimQuest={(questId) => engine.claimQuest(questId)}
-        onClose={() => engine.openModal('none')}
-      />
-      <SkillTreeModal
-        open={snapshot.activeModal === 'skill_tree'}
-        snapshot={snapshot}
-        onPurchaseSkill={(nodeId) => engine.purchaseSkill(nodeId)}
-        onClose={() => engine.openModal('none')}
-      />
-      <BiomeSelectModal
-        open={snapshot.activeModal === 'biomes'}
-        snapshot={snapshot}
-        onEnterBiome={(biomeId) => engine.enterBiomeDungeon(biomeId)}
-        onClose={() => engine.openModal('none')}
-      />
-      <AchievementsModal
-        open={snapshot.activeModal === 'achievements'}
-        snapshot={snapshot}
-        onClose={() => engine.openModal('none')}
-      />
-      <EndingModal
-        open={snapshot.activeModal === 'ending'}
-        onContinueEndless={() => {
-          engine.openModal('none');
-          engine.goToScene('kitchen');
-        }}
-      />
 
-      <DebugPanel
-        open={debugOpen}
-        onClose={() => setDebugOpen(false)}
-        snapshot={snapshot}
-        actions={debugActions}
+      {/* Conditional mounting: closed modals do zero work during 20Hz dungeon frames */}
+      {activeModal === 'intro' && (
+        <IntroComicModal open onContinue={() => engine.dismissIntroComic()} />
+      )}
+      {activeModal === 'cooking' && (
+        <CookingModal
+          open
+          snapshot={snapshot}
+          onSelectRecipe={handleSelectRecipe}
+          onClose={handleCloseModal}
+        />
+      )}
+      {activeModal === 'quests' && (
+        <QuestPanel
+          open
+          snapshot={snapshot}
+          onClaimQuest={handleClaimQuest}
+          onClose={handleCloseModal}
+        />
+      )}
+      {activeModal === 'skill_tree' && (
+        <SkillTreeModal
+          open
+          snapshot={snapshot}
+          onPurchaseSkill={handlePurchaseSkill}
+          onClose={handleCloseModal}
+        />
+      )}
+      {activeModal === 'biomes' && (
+        <BiomeSelectModal
+          open
+          snapshot={snapshot}
+          onEnterBiome={handleEnterBiome}
+          onClose={handleCloseModal}
+        />
+      )}
+      {activeModal === 'achievements' && (
+        <AchievementsModal
+          open
+          snapshot={snapshot}
+          onClose={handleCloseModal}
+        />
+      )}
+      {activeModal === 'settings' && (
+        <SettingsModal
+          open
+          snapshot={snapshot}
+          onUpdateSettings={handleUpdateSettings}
+          onSetKeyBinding={handleSetKeyBinding}
+          onResetKeyBindings={handleResetKeyBindings}
+          onExportSave={handleExportSave}
+          onImportSave={handleImportSave}
+          onClearSave={handleResetSave}
+          onClose={handleCloseModal}
+        />
+      )}
+      {activeModal === 'ending' && (
+        <EndingModal
+          open
+          onContinueEndless={() => {
+            engine.openModal('none');
+            engine.goToScene('kitchen');
+          }}
+        />
+      )}
+
+      {debugOpen && (
+        <DebugPanel
+          open
+          onClose={() => setDebugOpen(false)}
+          snapshot={snapshot}
+          actions={debugActions}
+        />
+      )}
+
+      <TouchJoystick
+        scene={snapshot.scene}
+        modalOpen={activeModal !== 'none'}
+        hasInteractable={snapshot.nearbyInteractable !== null}
+        onMoveAxis={handleTouchMove}
+        onInteract={handleTouchInteract}
       />
     </main>
   );

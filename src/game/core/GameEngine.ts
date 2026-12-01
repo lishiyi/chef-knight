@@ -22,12 +22,14 @@ import {
   RECIPES_BY_ID,
   SIGNATURE_SKILLS_BY_ID,
   SKILL_TREE_NODES,
+  t,
   validateGameData,
   type AchievementId,
   type BiomeId,
   type ControlMode,
   type CurrencyType,
   type DataValidationResult,
+  type Locale,
   type RecipeDef,
   type SignatureSkillId,
 } from '@/data';
@@ -54,7 +56,13 @@ import {
   type RunEndReason,
 } from './EventBus';
 import { InputManager } from './InputManager';
-import { SaveManager, type SaveData } from './SaveManager';
+import {
+  DEFAULT_KEY_BINDINGS,
+  SaveManager,
+  type KeyBindings,
+  type SaveData,
+  type SaveSettings,
+} from './SaveManager';
 import {
   getDungeonLayout,
   getKitchenLayout,
@@ -85,6 +93,7 @@ interface RunRuntimeState {
   spiceBagsCollected: number;
   collectedIngredients: Record<string, number>;
   unlockedRecipeIds: string[];
+  seenScrollRecipeIds: Set<string>;
   activeTimers: Map<string, number>;
   activeBuffs: Map<string, number>;
 }
@@ -107,6 +116,7 @@ function createCleanRunState(
     spiceBagsCollected: 0,
     collectedIngredients: {},
     unlockedRecipeIds: [],
+    seenScrollRecipeIds: new Set(),
     activeTimers: new Map(),
     activeBuffs: new Map(),
   };
@@ -116,10 +126,10 @@ type SnapshotListener = (snapshot: ReadonlyGameSnapshot) => void;
 
 /**
  * Pure TypeScript simulation kernel (zero React dependencies).
- * Full v1.0-clone-baseline engine coordinating all 4 biomes, 12 enemies, 16 recipes,
- * Four-Way Stove Skill Tree, 4 signature skills, Seasoning Station, Goblin Assistants,
- * Gamepad input, Web Audio SFX+BGM, Particle/Hit-stop/Screen-shake Juice, 9 achievements,
- * and atomic `resetRun()` / `settleRun()`.
+ * Coordinates all 4 biomes, 12 enemies, 16 recipes, 28-node Four-Way Stove Skill Tree,
+ * 4 signature skills, Seasoning Station, Goblin Assistants, per-layer timers,
+ * per-run refreshing quests, throttled SaveManager with migration, Gamepad & Touch input,
+ * Web Audio SFX+BGM with volume sliders, SpatialHash combat, and atomic resetRun()/settleRun().
  */
 export class GameEngine {
   readonly eventBus = new EventBus();
@@ -157,9 +167,19 @@ export class GameEngine {
   private lastLowTimeTickInt = -1;
   private lastGamepadConnected = false;
 
+  // Cached kitchen-derived render values (recomputed only when inventory/dishes/recipes change)
+  private kitchenCacheDirty = true;
+  private cachedCanAffordActive = false;
+  private cachedHasAlternativeCookable = false;
+  private cachedTotalCookedDishes = 0;
+  private cachedBestCarriedId: string | null = null;
+  private cachedBestCarriedIcon: string | null = null;
+  private cachedCarriedDishStack: string[] = [];
+
   private rafId: number | null = null;
   private running = false;
   private paused = false;
+  private autoPausedByTab = false;
   private godMode = false;
   private oneHitKill = false;
   private timerFrozen = false;
@@ -185,8 +205,7 @@ export class GameEngine {
     this.dataValidation = validateGameData();
     this.saveData = this.saveManager.load();
     this.ensureValidSaveSelections();
-    this.sound.setMuted(this.saveData.settings.muted);
-    this.sound.setBgmEnabled(this.saveData.settings.bgmEnabled);
+    this.applySettingsToSubsystems();
 
     this.effectiveStats = computeEffectiveStats(this.saveData.skillLevels);
     this.runState = createCleanRunState(
@@ -228,6 +247,7 @@ export class GameEngine {
       .register('kitchen', {
         onEnter: () => {
           this.activeModal = 'none';
+          this.autoPausedByTab = false;
           this.input.clearAll();
           this.sound.setSceneMusic('kitchen');
           const curRec = RECIPES_BY_ID.get(this.saveData.selectedRecipeId);
@@ -240,20 +260,25 @@ export class GameEngine {
               this.saveData.selectedRecipeId = bestAffordable;
             }
           }
+          this.kitchenCacheDirty = true;
           this.loadSceneLayout(this.buildKitchenLayout());
         },
       })
       .register('dungeon', {
         onEnter: () => {
           this.activeModal = 'none';
+          this.autoPausedByTab = false;
           this.input.clearAll();
           this.lastLowTimeTickInt = -1;
           this.combatSystem.syncPlayerStats(
             this.effectiveStats,
             this.damageDebugMult,
+            this.saveData.settings.compactCone,
           );
           this.combatSystem.healPlayerFull();
-          this.loadSceneLayout(getDungeonLayout(this.runState.biomeId));
+          this.loadSceneLayout(
+            getDungeonLayout(this.runState.biomeId, this.runState.layerIndex),
+          );
           this.populateCurrentLayerObjects();
           this.sound.setSceneMusic('dungeon', this.runState.biomeId);
           const biome = BIOMES_BY_ID.get(this.runState.biomeId);
@@ -269,6 +294,7 @@ export class GameEngine {
       .register('result', {
         onEnter: () => {
           this.input.clearAll();
+          this.autoPausedByTab = false;
           this.sound.setSceneMusic('none');
         },
       });
@@ -277,9 +303,20 @@ export class GameEngine {
       system.init(this.eventBus);
     }
 
-    this.combatSystem.syncPlayerStats(this.effectiveStats, this.damageDebugMult);
+    this.combatSystem.syncPlayerStats(
+      this.effectiveStats,
+      this.damageDebugMult,
+      this.saveData.settings.compactCone,
+    );
     this.bindGlobalProgressionEvents();
     this.loadSceneLayout(this.buildKitchenLayout());
+
+    const loadOutcome = this.saveManager.getLastLoadOutcome();
+    if (loadOutcome === 'corrupted') {
+      this.showNotice(t(this.saveData.settings.locale, 'save_corrupt_notice'));
+    } else if (loadOutcome === 'migrated') {
+      this.showNotice(t(this.saveData.settings.locale, 'save_migrated_notice'));
+    }
   }
 
   attachCanvas(canvas: HTMLCanvasElement): void {
@@ -300,6 +337,12 @@ export class GameEngine {
         this.flushSnapshotNow();
       });
     }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this.handleVisibilityChange);
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pagehide', this.handlePageHide);
+    }
     if (this.running) {
       return;
     }
@@ -314,12 +357,20 @@ export class GameEngine {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+    }
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('pagehide', this.handlePageHide);
+    }
+    this.saveManager.flushNow(this.saveData);
     this.unsubscribeFlags?.();
     this.unsubscribeFlags = null;
   }
 
   destroy(): void {
     this.stop();
+    this.saveManager.flushNow(this.saveData);
     this.resetRun();
     for (const system of this.systems) {
       system.dispose();
@@ -339,6 +390,7 @@ export class GameEngine {
   resetRun(nextBiomeId: BiomeId = this.saveData.selectedBiomeId): void {
     this.runState.activeTimers.clear();
     this.runState.activeBuffs.clear();
+    this.runState.seenScrollRecipeIds.clear();
     this.eventBus.clearScope('run');
     this.renderer.effects.clear();
     this.renderer.camera.reset();
@@ -366,7 +418,7 @@ export class GameEngine {
     this.runResetCount += 1;
 
     const layout = inDungeon
-      ? getDungeonLayout(nextBiomeId)
+      ? getDungeonLayout(nextBiomeId, this.runState.layerIndex)
       : this.buildKitchenLayout();
     this.loadSceneLayout(layout);
     if (inDungeon) {
@@ -385,6 +437,10 @@ export class GameEngine {
       this.resetRun(this.saveData.selectedBiomeId);
       this.runState.active = true;
     } else if (this.sceneMachine.state === 'dungeon' && target === 'kitchen') {
+      this.combatSystem.collectAllRemainingLoot((id, qty) =>
+        this.creditIngredient(id, qty),
+      );
+      this.saveManager.flushNow(this.saveData);
       this.runState.active = false;
       this.combatSystem.resetRun();
       this.spawnSystem.resetRun();
@@ -393,6 +449,7 @@ export class GameEngine {
 
     const transitioned = this.sceneMachine.transition(target, this);
     if (transitioned) {
+      this.saveManager.flushNow(this.saveData);
       this.flushSnapshotNow();
     }
     return transitioned;
@@ -504,6 +561,7 @@ export class GameEngine {
       return true;
     }
     this.saveData.selectedRecipeId = recipeId;
+    this.kitchenCacheDirty = true;
     this.saveManager.save(this.saveData);
     this.markSnapshotDirty();
     this.flushSnapshotNow();
@@ -521,6 +579,7 @@ export class GameEngine {
       if (!current || def.tier > current.tier) {
         this.saveData.selectedRecipeId = def.id;
       }
+      this.kitchenCacheDirty = true;
       this.saveManager.save(this.saveData);
       this.eventBus.emit('scroll:unlocked', { recipeId: def.id });
       this.markSnapshotDirty();
@@ -567,6 +626,7 @@ export class GameEngine {
       onCookStarted: (recipe) => this.handleCookStarted(recipe),
     });
     if (result.started) {
+      this.saveManager.flushNow(this.saveData);
       this.flushSnapshotNow();
       return true;
     }
@@ -594,6 +654,7 @@ export class GameEngine {
         this.handleDishSeasoned(seasonedCount, remainingBags),
     });
     if (result.seasoned) {
+      this.saveManager.flushNow(this.saveData);
       this.flushSnapshotNow();
       return true;
     }
@@ -615,11 +676,13 @@ export class GameEngine {
     const result = this.cookingSystem.tryServeOne({
       cookedDishes: this.saveData.cookedDishes,
       dishPriceMult: this.effectiveStats.dishPriceMult,
+      serveSpeedMult: this.effectiveStats.serveSpeedMult,
       seasoningState: this.saveData,
       onDishServed: (recipe, gold, seasoned) =>
         this.handleDishServed(recipe, gold, seasoned),
     });
     if (result.served) {
+      this.saveManager.flushNow(this.saveData);
       this.flushSnapshotNow();
       return true;
     }
@@ -654,7 +717,11 @@ export class GameEngine {
       0.5,
       Math.min(10, Number.isFinite(mult) ? Math.round(mult * 2) / 2 : 1),
     );
-    this.combatSystem.syncPlayerStats(this.effectiveStats, this.damageDebugMult);
+    this.combatSystem.syncPlayerStats(
+      this.effectiveStats,
+      this.damageDebugMult,
+      this.saveData.settings.compactCone,
+    );
     this.markSnapshotDirty();
     this.flushSnapshotNow();
   }
@@ -670,8 +737,16 @@ export class GameEngine {
 
   setPaused(paused: boolean): void {
     this.paused = paused;
+    if (!paused) {
+      this.autoPausedByTab = false;
+      this.sound.resume();
+    }
     this.markSnapshotDirty();
     this.flushSnapshotNow();
+  }
+
+  resumeFromPause(): void {
+    this.setPaused(false);
   }
 
   setGodMode(enabled: boolean): void {
@@ -812,6 +887,7 @@ export class GameEngine {
       return false;
     }
     this.creditIngredient(ingredientId, quantity);
+    this.saveManager.flushNow(this.saveData);
     this.flushSnapshotNow();
     return true;
   }
@@ -822,8 +898,12 @@ export class GameEngine {
     const batchQty = Math.max(1, Math.round(this.effectiveStats.cauldronBatchSize));
     this.saveData.cookedDishes[recipe.id] =
       (this.saveData.cookedDishes[recipe.id] ?? 0) + batchQty;
+    this.kitchenCacheDirty = true;
     this.saveManager.save(this.saveData);
-    this.eventBus.emit('cooking:completed', { recipeId: recipe.id });
+    this.eventBus.emit('cooking:completed', {
+      recipeId: recipe.id,
+      quantity: batchQty,
+    });
     this.handleDishCooked(recipe, batchQty);
     this.flushSnapshotNow();
     return true;
@@ -869,33 +949,86 @@ export class GameEngine {
   }
 
   setControlMode(mode: ControlMode): void {
-    this.saveData.settings.controlMode = mode;
-    this.saveManager.save(this.saveData);
-    this.markSnapshotDirty();
-    this.flushSnapshotNow();
+    this.updateSettings({ controlMode: mode });
   }
 
   setAutoAttack(enabled: boolean): void {
-    this.saveData.settings.autoAttack = enabled;
-    this.saveManager.save(this.saveData);
-    this.markSnapshotDirty();
-    this.flushSnapshotNow();
+    this.updateSettings({ autoAttack: enabled });
   }
 
   setMuted(muted: boolean): void {
-    this.saveData.settings.muted = muted;
-    this.sound.setMuted(muted);
+    this.updateSettings({ muted });
+  }
+
+  setBgmEnabled(enabled: boolean): void {
+    this.updateSettings({ bgmEnabled: enabled });
+  }
+
+  setLocale(locale: Locale): void {
+    this.updateSettings({ locale });
+  }
+
+  updateSettings(patch: Partial<SaveSettings>): void {
+    this.saveData.settings = {
+      ...this.saveData.settings,
+      ...patch,
+      keyBindings: patch.keyBindings
+        ? { ...this.saveData.settings.keyBindings, ...patch.keyBindings }
+        : this.saveData.settings.keyBindings,
+    };
+    this.applySettingsToSubsystems();
+    this.combatSystem.syncPlayerStats(
+      this.effectiveStats,
+      this.damageDebugMult,
+      this.saveData.settings.compactCone,
+    );
     this.saveManager.save(this.saveData);
     this.markSnapshotDirty();
     this.flushSnapshotNow();
   }
 
-  setBgmEnabled(enabled: boolean): void {
-    this.saveData.settings.bgmEnabled = enabled;
-    this.sound.setBgmEnabled(enabled);
+  setKeyBinding(action: keyof KeyBindings, code: string): void {
+    if (!code) return;
+    this.updateSettings({
+      keyBindings: {
+        ...this.saveData.settings.keyBindings,
+        [action]: code,
+      },
+    });
+  }
+
+  resetKeyBindings(): void {
+    this.updateSettings({
+      keyBindings: { ...DEFAULT_KEY_BINDINGS },
+    });
+  }
+
+  exportSaveBase64(): string {
+    this.saveManager.flushNow(this.saveData);
+    return this.saveManager.exportBase64(this.saveData);
+  }
+
+  importSaveBase64(encoded: string): boolean {
+    const imported = this.saveManager.importBase64(encoded);
+    if (!imported) {
+      return false;
+    }
+    this.cookingSystem.resetAllForSaveClear();
+    this.saveData = imported;
+    this.ensureValidSaveSelections();
+    this.applySettingsToSubsystems();
+    this.kitchenCacheDirty = true;
+    this.recomputeStats();
     this.saveManager.save(this.saveData);
+    if (this.sceneMachine.state === 'dungeon') {
+      this.goToScene('kitchen');
+    } else if (this.sceneMachine.state === 'kitchen') {
+      this.activeLayout = this.buildKitchenLayout();
+    }
+    this.showNotice(t(this.saveData.settings.locale, 'settings_import_ok'));
     this.markSnapshotDirty();
     this.flushSnapshotNow();
+    return true;
   }
 
   toggleFeatureFlag(key: FeatureFlagKey, enabled: boolean): void {
@@ -906,8 +1039,8 @@ export class GameEngine {
     this.cookingSystem.resetAllForSaveClear();
     this.saveData = this.saveManager.clear();
     this.ensureValidSaveSelections();
-    this.sound.setMuted(this.saveData.settings.muted);
-    this.sound.setBgmEnabled(this.saveData.settings.bgmEnabled);
+    this.applySettingsToSubsystems();
+    this.kitchenCacheDirty = true;
     this.recomputeStats();
     this.resetRun('fungal_foyer');
     this.lastRunSummary = null;
@@ -958,22 +1091,12 @@ export class GameEngine {
   }
 
   getSnapshot(): ReadonlyGameSnapshot {
+    this.refreshKitchenCacheIfDirty();
     const player = this.movementSystem.getPlayerState();
     const nearby = this.movementSystem.getNearbyInteractable();
     const hp = this.combatSystem.playerHealth;
     const combat = this.combatSystem.playerCombat;
     const activeCook = this.cookingSystem.getActiveCook();
-    const selectedRecipe = RECIPES_BY_ID.get(this.saveData.selectedRecipeId);
-    const canAffordActive = selectedRecipe
-      ? canAffordRecipe(selectedRecipe, this.saveData.inventory)
-      : false;
-    const hasAlternativeCookableRecipe =
-      !canAffordActive &&
-      this.saveData.unlockedRecipes.some((rid) => {
-        if (rid === this.saveData.selectedRecipeId) return false;
-        const r = RECIPES_BY_ID.get(rid);
-        return r ? canAffordRecipe(r, this.saveData.inventory) : false;
-      });
 
     const aimDeg = Math.round(((player.aimAngleRad * 180) / Math.PI + 360) % 360);
     const cooldownRatio =
@@ -981,7 +1104,7 @@ export class GameEngine {
         ? Math.max(0, Math.min(1, combat.cooldownRemainingSec / combat.attackCooldownSec))
         : 0;
 
-    const totalCookedDishes = getTotalCookedCount(this.saveData.cookedDishes);
+    const totalCookedDishes = this.cachedTotalCookedDishes;
     const clampedSeasoned = Math.min(
       totalCookedDishes,
       Math.max(0, this.saveData.seasonedDishCount),
@@ -1060,6 +1183,11 @@ export class GameEngine {
       gamepadConnected: this.input.isGamepadConnected(),
       muted: this.saveData.settings.muted,
       bgmEnabled: this.saveData.settings.bgmEnabled,
+      locale: this.saveData.settings.locale,
+      settings: {
+        ...this.saveData.settings,
+        keyBindings: { ...this.saveData.settings.keyBindings },
+      },
       run: {
         active: this.runState.active,
         biomeId: this.runState.biomeId,
@@ -1088,8 +1216,8 @@ export class GameEngine {
         cookingRecipeId: activeCook?.recipeId ?? null,
         isCooking: activeCook !== null,
         progressRatio: this.cookingSystem.getProgressRatio(),
-        canAffordActiveRecipe: canAffordActive,
-        hasAlternativeCookableRecipe,
+        canAffordActiveRecipe: this.cachedCanAffordActive,
+        hasAlternativeCookableRecipe: this.cachedHasAlternativeCookable,
         totalCookedDishes,
         seasoningBags: this.saveData.seasoningBags,
         seasonedDishCount: clampedSeasoned,
@@ -1103,6 +1231,7 @@ export class GameEngine {
         fps: this.fps,
         timeScale: this.timeScale,
         paused: this.paused,
+        autoPausedByTab: this.autoPausedByTab,
         godMode: this.godMode,
         oneHitKill: this.oneHitKill,
         timerFrozen: this.timerFrozen,
@@ -1174,6 +1303,7 @@ export class GameEngine {
 
   private fixedUpdate(dtSec: number): void {
     this.elapsedSec += dtSec;
+    this.saveManager.tickThrottle(dtSec, this.saveData);
     this.input.pollGamepad();
     const gpNow = this.input.isGamepadConnected();
     if (gpNow !== this.lastGamepadConnected) {
@@ -1283,6 +1413,26 @@ export class GameEngine {
         this.sceneMachine.state === 'dungeon' &&
         !this.runState.settled
       ) {
+        // Smart Auto-Aim: when autoAttack (or keyboard_only) + autoAim are enabled
+        // and the player isn't actively aiming with the right stick, aim at the nearest enemy/Big Chest
+        const gpAim = this.input.getGamepadAimAxis();
+        const hasRightStick = Math.hypot(gpAim.x, gpAim.y) > 0.25;
+        if (
+          this.saveData.settings.autoAim &&
+          !hasRightStick &&
+          (this.saveData.settings.autoAttack ||
+            this.saveData.settings.controlMode === 'keyboard_only')
+        ) {
+          const nearestAngle = this.combatSystem.findNearestTargetAngle(
+            currPlayer.x,
+            currPlayer.y,
+            this.combatSystem.playerCombat.attackRange * 2.4,
+          );
+          if (nearestAngle !== null) {
+            this.movementSystem.setAimAngleRad(nearestAngle);
+          }
+        }
+
         let timedOut = false;
         if (!this.timerFrozen) {
           this.runState.timeRemainingSec = Math.max(
@@ -1378,7 +1528,9 @@ export class GameEngine {
             },
             onPlaySfx: (kind) => this.sound.play(kind),
             onHitStop: (sec) => {
-              this.hitStopTimerSec = Math.max(this.hitStopTimerSec, sec);
+              if (this.saveData.settings.hitFlashEnabled) {
+                this.hitStopTimerSec = Math.max(this.hitStopTimerSec, sec);
+              }
             },
             onCameraShake: (intensity, sec) => {
               this.renderer.camera.triggerShake(intensity, sec);
@@ -1456,6 +1608,9 @@ export class GameEngine {
         allowAutoInteract: this.activeModal === 'none',
         goblinCookCount: this.effectiveStats.goblinCookCount,
         goblinServerCount: this.effectiveStats.goblinServerCount,
+        unlockedBiomeCount: this.saveData.unlockedBiomes.length,
+        maxCustomerQueue: this.effectiveStats.maxCustomerQueue,
+        serveSpeedMult: this.effectiveStats.serveSpeedMult,
         selectedRecipeId: this.saveData.selectedRecipeId,
         unlockedRecipes: this.saveData.unlockedRecipes,
         inventory: this.saveData.inventory,
@@ -1465,6 +1620,9 @@ export class GameEngine {
         dishPriceMult: this.effectiveStats.dishPriceMult,
         seasoningUnlocked: this.effectiveStats.seasoningUnlocked,
         seasoningState: this.saveData,
+        onAutoFallbackRecipe: () => {
+          this.kitchenCacheDirty = true;
+        },
         callbacks: {
           onCookStarted: (recipe) => this.handleCookStarted(recipe),
           onDishCooked: (recipe, batchQty) =>
@@ -1504,8 +1662,46 @@ export class GameEngine {
 
   private recomputeStats(): void {
     this.effectiveStats = computeEffectiveStats(this.saveData.skillLevels);
-    this.combatSystem.syncPlayerStats(this.effectiveStats, this.damageDebugMult);
+    this.combatSystem.syncPlayerStats(
+      this.effectiveStats,
+      this.damageDebugMult,
+      this.saveData.settings.compactCone,
+    );
   }
+
+  private applySettingsToSubsystems(): void {
+    const s = this.saveData.settings;
+    this.sound.setMuted(s.muted);
+    this.sound.setBgmEnabled(s.bgmEnabled);
+    this.sound.setVolumes({
+      master: s.masterVolume,
+      sfx: s.sfxVolume,
+      bgm: s.bgmVolume,
+    });
+    this.renderer.camera.setShakeEnabled(s.screenShakeEnabled);
+    this.combatSystem.setHitFlashEnabled(s.hitFlashEnabled);
+    this.input.setKeyBindings(s.keyBindings);
+  }
+
+  private readonly handleVisibilityChange = (): void => {
+    if (typeof document === 'undefined') return;
+    if (document.hidden) {
+      this.saveManager.flushNow(this.saveData);
+      this.sound.suspend();
+      if (this.sceneMachine.state === 'dungeon' && !this.paused && !this.runState.settled) {
+        this.paused = true;
+        this.autoPausedByTab = true;
+        this.markSnapshotDirty();
+        this.flushSnapshotNow();
+      }
+    } else {
+      this.sound.resume();
+    }
+  };
+
+  private readonly handlePageHide = (): void => {
+    this.saveManager.flushNow(this.saveData);
+  };
 
   private handleSignatureTriggered(skillId: SignatureSkillId): void {
     this.eventBus.emit('signature:triggered', { skillId });
@@ -1551,7 +1747,25 @@ export class GameEngine {
             { biomeId: e.biomeId, enemyId: e.enemyId },
           )
         ) {
-          this.saveManager.save(this.saveData);
+          this.saveManager.markDirty();
+          this.markSnapshotDirty();
+        }
+      },
+      'global',
+    );
+
+    this.eventBus.on(
+      'loot:picked',
+      (e) => {
+        if (
+          e.quantity > 0 &&
+          this.progressionSystem.recordMetric(
+            this.saveData.activeQuests,
+            'collect_ingredients',
+            e.quantity,
+          )
+        ) {
+          this.saveManager.markDirty();
           this.markSnapshotDirty();
         }
       },
@@ -1561,15 +1775,16 @@ export class GameEngine {
     this.eventBus.on(
       'cooking:completed',
       (e) => {
+        const qty = Math.max(1, e.quantity ?? 1);
         if (
           this.progressionSystem.recordMetric(
             this.saveData.activeQuests,
             'cook_dishes',
-            1,
+            qty,
             { recipeId: e.recipeId },
           )
         ) {
-          this.saveManager.save(this.saveData);
+          this.saveManager.markDirty();
           this.markSnapshotDirty();
         }
       },
@@ -1587,7 +1802,7 @@ export class GameEngine {
             { recipeId: e.recipeId },
           )
         ) {
-          this.saveManager.save(this.saveData);
+          this.saveManager.markDirty();
           this.markSnapshotDirty();
         }
       },
@@ -1596,15 +1811,22 @@ export class GameEngine {
 
     this.eventBus.on(
       'chest:opened',
-      () => {
-        if (
-          this.progressionSystem.recordMetric(
-            this.saveData.activeQuests,
-            'open_chests',
-            1,
-          )
-        ) {
-          this.saveManager.save(this.saveData);
+      (e) => {
+        let changed = this.progressionSystem.recordMetric(
+          this.saveData.activeQuests,
+          'open_chests',
+          1,
+        );
+        if (e.greenGems > 0) {
+          changed =
+            this.progressionSystem.recordMetric(
+              this.saveData.activeQuests,
+              'collect_gems',
+              e.greenGems,
+            ) || changed;
+        }
+        if (changed) {
+          this.saveManager.markDirty();
           this.markSnapshotDirty();
         }
       },
@@ -1622,7 +1844,7 @@ export class GameEngine {
             { biomeId: e.biomeId },
           )
         ) {
-          this.saveManager.save(this.saveData);
+          this.saveManager.markDirty();
           this.markSnapshotDirty();
         }
       },
@@ -1639,6 +1861,10 @@ export class GameEngine {
       playerX: player.x,
       playerY: player.y,
       unlockedRecipes: this.saveData.unlockedRecipes,
+      excludedScrollRecipeIds: this.runState.seenScrollRecipeIds,
+      onScrollSpawned: (recipeId) => {
+        this.runState.seenScrollRecipeIds.add(recipeId);
+      },
       chestSpawnBonus: this.effectiveStats.chestSpawnBonus,
       greenGemMult: this.effectiveStats.greenGemMult,
       chests: this.combatSystem.chests,
@@ -1686,18 +1912,26 @@ export class GameEngine {
       chests: this.combatSystem.chests,
     });
     this.sound.play('portal');
-    this.showNotice('👑 第 4 层通关大宝箱已出现！开启即可通关本生态区域');
+    this.showNotice('👑 第 4 层通关大宝箱已出现！挥砍击破即可通关本生态区域');
   }
 
   private advanceToNextLayer(): void {
     if (this.runState.layerIndex >= 4) return;
+    // Auto-collect any remaining floor loot drops before clearing layer entities
+    this.combatSystem.collectAllRemainingLoot((id, qty) =>
+      this.creditIngredient(id, qty),
+    );
+
     const nextLayer = (this.runState.layerIndex + 1) as 2 | 3 | 4;
     this.runState.layerIndex = nextLayer;
     this.runState.layerKills = 0;
+    // Original Chef Knight fidelity: each dungeon layer gets a fresh countdown timer!
+    this.runState.timeRemainingSec = this.runState.durationSec;
+    this.lastLowTimeTickInt = -1;
 
     this.combatSystem.clearLayerEntities();
     this.spawnSystem.resetForNextLayer();
-    this.loadSceneLayout(getDungeonLayout(this.runState.biomeId));
+    this.loadSceneLayout(getDungeonLayout(this.runState.biomeId, nextLayer));
     this.populateCurrentLayerObjects();
     this.sound.play('portal');
 
@@ -1710,7 +1944,7 @@ export class GameEngine {
       biomeId: this.runState.biomeId,
       layerIndex: nextLayer,
     });
-    this.showNotice(`⬇️ 已进入第 ${nextLayer}/4 层！`);
+    this.showNotice(`⬇️ 已进入第 ${nextLayer}/4 层！本层计时已重置`);
     this.markSnapshotDirty();
     this.flushSnapshotNow();
   }
@@ -1722,11 +1956,24 @@ export class GameEngine {
     this.runState.settled = true;
     this.runState.active = false;
 
+    // Auto-collect all unpicked floor loot drops before resetting the dungeon
+    this.combatSystem.collectAllRemainingLoot((id, qty) =>
+      this.creditIngredient(id, qty),
+    );
+
     const biome = BIOMES_BY_ID.get(this.runState.biomeId);
     let triggeredEnding = false;
     let newlyUnlockedBiomeId: BiomeId | null = null;
 
     if (reason === 'biome_cleared' && biome) {
+      // Layer 4 clear counts toward clear_layers quests as well
+      this.progressionSystem.recordMetric(
+        this.saveData.activeQuests,
+        'clear_layers',
+        1,
+        { biomeId: biome.id },
+      );
+
       if (!this.saveData.clearedBiomes.includes(biome.id)) {
         this.saveData.clearedBiomes.push(biome.id);
       }
@@ -1746,6 +1993,12 @@ export class GameEngine {
         triggeredEnding = true;
       }
     }
+
+    // Per-run quest refresh: rotate incomplete quests while preserving completed claimable ones
+    this.progressionSystem.refreshQuestsForNewRun(
+      this.saveData.activeQuests,
+      this.saveData.unlockedBiomes.length,
+    );
 
     this.saveData.totalRunsCompleted += 1;
     this.saveManager.save(this.saveData);
@@ -1787,7 +2040,7 @@ export class GameEngine {
     if (amount <= 0) return;
     this.saveData.currencies.greenGems += amount;
     this.runState.greenGemsCollected += amount;
-    this.saveManager.save(this.saveData);
+    this.saveManager.markDirty();
     this.eventBus.emit('currency:changed', {
       currency: 'greenGems',
       delta: amount,
@@ -1800,12 +2053,13 @@ export class GameEngine {
     if (amount <= 0) return;
     this.saveData.seasoningBags += amount;
     this.runState.spiceBagsCollected += amount;
-    this.saveManager.save(this.saveData);
+    this.saveManager.markDirty();
     this.markSnapshotDirty();
   }
 
   private handleCookStarted(recipe: RecipeDef): void {
-    this.saveManager.save(this.saveData);
+    this.kitchenCacheDirty = true;
+    this.saveManager.markDirty();
     const cauldron = this.activeLayout.obstacles.find(
       (o) => o.id === 'station_cauldron',
     );
@@ -1822,7 +2076,8 @@ export class GameEngine {
   }
 
   private handleDishCooked(recipe: RecipeDef, batchQty: number = 1): void {
-    this.saveManager.save(this.saveData);
+    this.kitchenCacheDirty = true;
+    this.saveManager.markDirty();
     this.sound.play('cook_complete');
     const cauldron = this.activeLayout.obstacles.find(
       (o) => o.id === 'station_cauldron',
@@ -1853,7 +2108,8 @@ export class GameEngine {
     _seasonedCount: number,
     _remainingBags: number,
   ): void {
-    this.saveManager.save(this.saveData);
+    this.kitchenCacheDirty = true;
+    this.saveManager.markDirty();
     this.sound.play('upgrade');
     const station = this.activeLayout.obstacles.find(
       (o) => o.id === 'station_seasoning',
@@ -1886,7 +2142,8 @@ export class GameEngine {
     seasoned: boolean = false,
   ): void {
     this.saveData.currencies.gold += goldEarned;
-    this.saveManager.save(this.saveData);
+    this.kitchenCacheDirty = true;
+    this.saveManager.markDirty();
     this.sound.play('coin');
     this.eventBus.emit('currency:changed', {
       currency: 'gold',
@@ -1940,6 +2197,36 @@ export class GameEngine {
     if (this.saveData.seasonedDishCount > totalCooked) {
       this.saveData.seasonedDishCount = totalCooked;
     }
+    this.kitchenCacheDirty = true;
+  }
+
+  private refreshKitchenCacheIfDirty(): void {
+    if (!this.kitchenCacheDirty) return;
+    this.kitchenCacheDirty = false;
+    const selectedRecipe = RECIPES_BY_ID.get(this.saveData.selectedRecipeId);
+    this.cachedCanAffordActive = selectedRecipe
+      ? canAffordRecipe(selectedRecipe, this.saveData.inventory)
+      : false;
+    this.cachedHasAlternativeCookable =
+      !this.cachedCanAffordActive &&
+      this.saveData.unlockedRecipes.some((rid) => {
+        if (rid === this.saveData.selectedRecipeId) return false;
+        const r = RECIPES_BY_ID.get(rid);
+        return r ? canAffordRecipe(r, this.saveData.inventory) : false;
+      });
+    this.cachedTotalCookedDishes = getTotalCookedCount(this.saveData.cookedDishes);
+    const bestCarried = pickBestDishToServe(this.saveData.cookedDishes);
+    this.cachedBestCarriedId = bestCarried?.id ?? null;
+    this.cachedBestCarriedIcon = bestCarried?.visual.icon ?? null;
+    const stack: string[] = [];
+    for (const [rid, qty] of Object.entries(this.saveData.cookedDishes)) {
+      const n = Math.min(10 - stack.length, Math.max(0, qty));
+      for (let i = 0; i < n; i += 1) {
+        stack.push(rid);
+      }
+      if (stack.length >= 10) break;
+    }
+    this.cachedCarriedDishStack = stack;
   }
 
   private computeOnboardingHint(): string | null {
@@ -1952,7 +2239,7 @@ export class GameEngine {
 
     const scene = this.sceneMachine.state;
     if (scene === 'dungeon') {
-      return '🧭 新手引导 2/4：前期小怪很温和！用 WASD 走位并移动鼠标聚怪横扫，击杀达标即可开启传送门';
+      return '🧭 新手引导 2/4：前期小怪很温和！用 WASD 走位聚怪横扫，击杀达标即可开启传送门（每层独立计时）';
     }
     if (scene !== 'kitchen') {
       return null;
@@ -1964,7 +2251,7 @@ export class GameEngine {
     const hasIngredients = Object.values(this.saveData.inventory).some(
       (q) => q > 0,
     );
-    const hasDishes = getTotalCookedCount(this.saveData.cookedDishes) > 0;
+    const hasDishes = this.cachedTotalCookedDishes > 0;
     if (hasIngredients || hasDishes) {
       return '🧭 新手引导 3/4：靠近中央【烹饪大锅】煮出料理，再端到左侧【哥布林售卖餐车】赚取金币';
     }
@@ -1982,7 +2269,8 @@ export class GameEngine {
       this.saveData.inventory[ingredientId] = clampedNext;
       this.runState.collectedIngredients[ingredientId] =
         (this.runState.collectedIngredients[ingredientId] ?? 0) + actualDelta;
-      this.saveManager.save(this.saveData);
+      this.kitchenCacheDirty = true;
+      this.saveManager.markDirty();
     }
 
     this.eventBus.emit('loot:picked', {
@@ -2067,6 +2355,7 @@ export class GameEngine {
   }
 
   private renderFrame(): void {
+    this.refreshKitchenCacheIfDirty();
     const combat = this.combatSystem.playerCombat;
     const hp = this.combatSystem.playerHealth;
     const cooldownRatio =
@@ -2076,19 +2365,7 @@ export class GameEngine {
     const hpRatio = hp.max > 0 ? Math.max(0, Math.min(1, hp.current / hp.max)) : 0;
 
     const activeCook = this.cookingSystem.getActiveCook();
-    const selectedRecipe = RECIPES_BY_ID.get(this.saveData.selectedRecipeId);
-    const canAffordActive = selectedRecipe
-      ? canAffordRecipe(selectedRecipe, this.saveData.inventory)
-      : false;
-    const hasAlternativeCookableRecipe =
-      !canAffordActive &&
-      this.saveData.unlockedRecipes.some((rid) => {
-        if (rid === this.saveData.selectedRecipeId) return false;
-        const r = RECIPES_BY_ID.get(rid);
-        return r ? canAffordRecipe(r, this.saveData.inventory) : false;
-      });
-    const bestCarried = pickBestDishToServe(this.saveData.cookedDishes);
-    const totalCookedDishes = getTotalCookedCount(this.saveData.cookedDishes);
+    const totalCookedDishes = this.cachedTotalCookedDishes;
     const player = this.movementSystem.getPlayerState();
 
     this.renderer.render({
@@ -2123,8 +2400,8 @@ export class GameEngine {
         cookingRecipeId: activeCook?.recipeId ?? null,
         isCooking: activeCook !== null,
         progressRatio: this.cookingSystem.getProgressRatio(),
-        canAffordActiveRecipe: canAffordActive,
-        hasAlternativeCookableRecipe,
+        canAffordActiveRecipe: this.cachedCanAffordActive,
+        hasAlternativeCookableRecipe: this.cachedHasAlternativeCookable,
         inventory: this.saveData.inventory,
         totalCookedDishes,
         seasoningUnlocked: this.effectiveStats.seasoningUnlocked,
@@ -2133,11 +2410,9 @@ export class GameEngine {
           totalCookedDishes,
           Math.max(0, this.saveData.seasonedDishCount),
         ),
-        carriedDishId: bestCarried?.id ?? null,
-        carriedDishIcon: bestCarried?.visual.icon ?? null,
-        carriedDishStack: Object.entries(this.saveData.cookedDishes).flatMap(
-          ([rid, qty]) => Array.from({ length: Math.min(10, Math.max(0, qty)) }, () => rid),
-        ).slice(0, 10),
+        carriedDishId: this.cachedBestCarriedId,
+        carriedDishIcon: this.cachedBestCarriedIcon,
+        carriedDishStack: this.cachedCarriedDishStack,
         goblinCookCount: this.effectiveStats.goblinCookCount,
         goblinServerCount: this.effectiveStats.goblinServerCount,
         claimableQuestCount: this.progressionSystem.countClaimable(
@@ -2147,7 +2422,9 @@ export class GameEngine {
         departingCustomers: this.cookingSystem.getDepartingCustomers(),
       },
       nearbyInteractable: this.movementSystem.getNearbyInteractable(),
-      highContrastOverlay: isFeatureEnabled('highContrastOverlay'),
+      highContrastOverlay:
+        this.saveData.settings.highContrastOverlay ||
+        isFeatureEnabled('highContrastOverlay'),
       elapsedSec: this.elapsedSec,
     });
   }

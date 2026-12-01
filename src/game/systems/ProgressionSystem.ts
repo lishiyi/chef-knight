@@ -1,8 +1,10 @@
 import {
   INITIAL_RUN_DURATION_SEC,
+  MAX_ACTIVE_QUESTS,
   PLAYER_BASE_STATS,
 } from '@/config/constants';
 import {
+  QUEST_TEMPLATES,
   QUEST_TEMPLATES_BY_ID,
   SKILL_NODES_BY_ID,
   SKILL_TREE_NODES,
@@ -46,6 +48,8 @@ export interface ComputedStats {
   readonly pickupRadius: number;
   readonly ingredientDropBonus: number;
   readonly cookSpeedMult: number;
+  readonly serveSpeedMult: number;
+  readonly maxCustomerQueue: number;
   readonly cauldronBatchSize: number;
   readonly signaturePowerMult: number;
   readonly signatureCooldownMult: number;
@@ -54,17 +58,32 @@ export interface ComputedStats {
   readonly unlockedSignatureSkills: readonly SignatureSkillId[];
 }
 
+/**
+ * Computes currency costs for a skill node level.
+ * Gold scales steeply with `node.costGrowth` for incremental depth, while Green & Red Gems
+ * follow gentler curves so maxing every node (Master Chef) stays realistically achievable.
+ */
 export function computeSkillNodeCost(
   node: SkillNodeDef,
   currentLevel: number,
 ): CurrencyCost {
-  const factor = Math.pow(node.costGrowth, Math.max(0, currentLevel));
+  const lv = Math.max(0, currentLevel);
+  const goldFactor = Math.pow(node.costGrowth, lv);
+  const greenFactor = Math.pow(1 + (node.costGrowth - 1) * 0.32, lv);
+  const redFactor = Math.pow(1 + Math.min(0.45, (node.costGrowth - 1) * 0.16), lv);
+
   const out: Partial<Record<CurrencyType, number>> = {};
   for (const [currency, baseVal] of Object.entries(node.baseCost) as [
     CurrencyType,
     number | undefined,
   ][]) {
     if (baseVal && baseVal > 0) {
+      const factor =
+        currency === 'gold'
+          ? goldFactor
+          : currency === 'greenGems'
+            ? greenFactor
+            : redFactor;
       out[currency] = Math.max(1, Math.round(baseVal * factor));
     }
   }
@@ -116,7 +135,8 @@ export function areAllSkillsMaxed(
 export function computeEffectiveStats(
   skillLevels: Readonly<Record<string, number>>,
 ): ComputedStats {
-  let damage = PLAYER_BASE_STATS.baseDamage;
+  let damageBase = PLAYER_BASE_STATS.baseDamage;
+  let damageExpMult = 1;
   let attackSpeedBonus = 0;
   let attackArcDeg = PLAYER_BASE_STATS.attackArcDeg;
   let attackRange = PLAYER_BASE_STATS.attackRange;
@@ -133,6 +153,8 @@ export function computeEffectiveStats(
   let pickupRadius = PLAYER_BASE_STATS.pickupRadius;
   let ingredientDropBonus = 0;
   let cookSpeedBonus = 0;
+  let serveSpeedBonus = 0;
+  let extraCustomerSlots = 0;
   let cauldronBatchSize = 1;
   let signaturePowerBonus = 0;
   let signatureCooldownReduction = 0;
@@ -147,7 +169,10 @@ export function computeEffectiveStats(
     const totalVal = node.effect.valuePerLevel * level;
     switch (node.effect.stat) {
       case 'attack_damage':
-        damage += totalVal;
+        damageBase += totalVal;
+        break;
+      case 'attack_damage_mult':
+        damageExpMult *= Math.pow(node.effect.valuePerLevel, level);
         break;
       case 'attack_speed':
         attackSpeedBonus += totalVal;
@@ -209,6 +234,10 @@ export function computeEffectiveStats(
       case 'cook_speed_mult':
         cookSpeedBonus += totalVal;
         break;
+      case 'serve_speed_mult':
+        serveSpeedBonus += totalVal;
+        extraCustomerSlots += level;
+        break;
       case 'cauldron_batch_size':
         cauldronBatchSize += totalVal;
         break;
@@ -224,7 +253,7 @@ export function computeEffectiveStats(
   }
 
   return {
-    damage,
+    damage: Math.max(1, Math.round(damageBase * damageExpMult)),
     attackCooldownSec: Math.max(
       0.16,
       PLAYER_BASE_STATS.attackCooldownSec / (1 + attackSpeedBonus),
@@ -242,7 +271,9 @@ export function computeEffectiveStats(
     greenGemMult: 1 + greenGemBonus,
     pickupRadius,
     ingredientDropBonus,
-    cookSpeedMult: 1 + cookSpeedBonus + goblinCookCount * 0.15,
+    cookSpeedMult: 1 + cookSpeedBonus + goblinCookCount * 0.45,
+    serveSpeedMult: 1 + serveSpeedBonus + goblinServerCount * 0.25,
+    maxCustomerQueue: Math.min(8, 4 + extraCustomerSlots),
     cauldronBatchSize,
     signaturePowerMult: 1 + signaturePowerBonus,
     signatureCooldownMult: Math.max(0.45, 1 - signatureCooldownReduction),
@@ -261,7 +292,7 @@ export interface PurchaseSkillResult {
 }
 
 /**
- * 100% data-driven progression engine managing Refreshable Red Gem Quests
+ * 100% data-driven progression engine managing Per-Run Refreshing Red Gem Quests
  * and Four-Way Stove Burner Skill Tree purchases & stat aggregation.
  */
 export class ProgressionSystem implements IGameSystem {
@@ -380,12 +411,20 @@ export class ProgressionSystem implements IGameSystem {
     const nextTier = quest.refreshTier + 1;
     this.refreshSeq += 1;
 
+    // Gentle bounded target progression (caps at 3.5x baseTarget so quests stay fun & completable)
+    const effectiveTier = Math.min(nextTier, 5);
     const nextTarget = tpl
-      ? Math.max(
-          quest.target + 1,
-          Math.ceil(tpl.baseTarget * Math.pow(tpl.targetGrowth, nextTier)),
+      ? Math.min(
+          Math.ceil(tpl.baseTarget * 3.5),
+          Math.max(
+            quest.target + 1,
+            Math.ceil(tpl.baseTarget * Math.pow(tpl.targetGrowth, effectiveTier)),
+          ),
         )
-      : Math.ceil(quest.target * 1.5);
+      : Math.ceil(quest.target * 1.25);
+
+    const baseReward = tpl?.rewardRedGems ?? quest.rewardRedGems;
+    const nextReward = Math.min(baseReward + 2, baseReward + Math.floor(nextTier / 2));
 
     const refreshedQuest: ActiveQuestState = {
       questId: `${quest.templateId}_${nextTier}_${this.refreshSeq}`,
@@ -393,7 +432,7 @@ export class ProgressionSystem implements IGameSystem {
       target: nextTarget,
       progress: 0,
       refreshTier: nextTier,
-      rewardRedGems: tpl?.rewardRedGems ?? quest.rewardRedGems,
+      rewardRedGems: nextReward,
     };
 
     activeQuests[idx] = refreshedQuest;
@@ -403,6 +442,65 @@ export class ProgressionSystem implements IGameSystem {
       rewardRedGems: quest.rewardRedGems,
       refreshedQuest,
     };
+  }
+
+  /**
+   * Original Chef Knight fidelity: refreshes incomplete quests after a dungeon run
+   * with fresh objectives drawn across all quest metrics (keeping ready-to-claim quests intact).
+   */
+  refreshQuestsForNewRun(
+    activeQuests: ActiveQuestState[],
+    unlockedBiomeCount: number,
+    rng: () => number = Math.random,
+  ): boolean {
+    const eligible = QUEST_TEMPLATES.filter(
+      (tpl) => tpl.minBiomeOrder <= Math.max(1, unlockedBiomeCount),
+    );
+    if (eligible.length === 0) return false;
+
+    const keptTemplateIds = new Set<string>();
+    for (const q of activeQuests) {
+      if (q.progress >= q.target) {
+        keptTemplateIds.add(q.templateId);
+      }
+    }
+
+    let changed = false;
+    const count = Math.max(MAX_ACTIVE_QUESTS, activeQuests.length);
+    for (let i = 0; i < count; i += 1) {
+      const existing = activeQuests[i];
+      if (existing && existing.progress >= existing.target) {
+        // Never wipe a completed quest waiting to be claimed!
+        continue;
+      }
+
+      const pool = eligible.filter(
+        (tpl) => !keptTemplateIds.has(tpl.id) && tpl.id !== existing?.templateId,
+      );
+      const fallbackPool = eligible.filter((tpl) => !keptTemplateIds.has(tpl.id));
+      const candidates =
+        pool.length > 0 ? pool : fallbackPool.length > 0 ? fallbackPool : eligible;
+      const picked = candidates[Math.floor(rng() * candidates.length)]!;
+      keptTemplateIds.add(picked.id);
+      this.refreshSeq += 1;
+
+      const scale = 1 + Math.max(0, unlockedBiomeCount - 1) * 0.25;
+      const target = Math.max(1, Math.round(picked.baseTarget * scale));
+      const rewardRedGems =
+        picked.rewardRedGems + Math.max(0, unlockedBiomeCount - 1);
+
+      activeQuests[i] = {
+        questId: `${picked.id}_run_${this.refreshSeq}`,
+        templateId: picked.id,
+        target,
+        progress: 0,
+        refreshTier: 0,
+        rewardRedGems,
+      };
+      changed = true;
+    }
+
+    return changed;
   }
 
   countClaimable(activeQuests: readonly ActiveQuestState[]): number {

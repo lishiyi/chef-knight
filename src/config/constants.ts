@@ -23,10 +23,22 @@ export const MOVE_SPEED_MULT_MIN = 0.5;
 export const MOVE_SPEED_MULT_MAX = 5;
 
 export const SAVE_STORAGE_KEY = 'chef_knight_save_v1';
-export const SAVE_SCHEMA_VERSION = 1;
+export const SAVE_SCHEMA_VERSION = 2;
+export const SAVE_THROTTLE_INTERVAL_SEC = 2.5;
 
-/** Phase 0 locked baseline: initial dungeon run timer is 30 seconds. */
+/** Phase 0 locked baseline: initial dungeon layer timer is 30 seconds (resets per layer). */
 export const INITIAL_RUN_DURATION_SEC = 30;
+
+/** Max cone angle when Compact Cone mode is enabled (excess converts to damage & reach). */
+export const COMPACT_CONE_MAX_DEG = 210;
+
+/** Layer 4 Big Chest base HP (scales exponentially across biomes). */
+export const BIG_CHEST_BASE_HP = 120;
+
+/** Default Web Audio volume levels (0..1). */
+export const DEFAULT_MASTER_VOLUME = 0.85;
+export const DEFAULT_SFX_VOLUME = 1.0;
+export const DEFAULT_BGM_VOLUME = 0.7;
 
 /** Phase 0 locked baseline: starter player combat & survivability stats. */
 export const PLAYER_BASE_STATS = {

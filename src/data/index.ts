@@ -26,6 +26,7 @@ export * from './upgrades';
 export * from './quests';
 export * from './assets';
 export * from './format';
+export * from './i18n';
 
 function indexById<T extends { readonly id: string }>(
   items: readonly T[],

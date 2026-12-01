@@ -1,9 +1,15 @@
+import {
+  DEFAULT_BGM_VOLUME,
+  DEFAULT_MASTER_VOLUME,
+  DEFAULT_SFX_VOLUME,
+} from '@/config/constants';
 import type { BiomeId } from '@/data';
 
 /**
  * Zero-asset procedural Web Audio API sound & music synthesizer (Phase 3.5 Juice).
  * Synthesizes 15 crunchy SFX plus warm cozy Kitchen BGM and upbeat Dungeon BGM
- * tailored per biome. Safely degrades to a no-op in headless/Node environments.
+ * tailored per biome with independent Master / SFX / BGM volume controls.
+ * Safely degrades to a no-op in headless/Node environments.
  */
 
 export type SfxKind =
@@ -54,10 +60,17 @@ function semitoneHz(rootHz: number, semis: number): number {
   return rootHz * Math.pow(2, semis / 12);
 }
 
+function clampVol(v: number): number {
+  return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0;
+}
+
 export class SoundManager {
   private ctx: AudioContext | null = null;
   private muted = false;
   private bgmEnabled = true;
+  private masterVolume = DEFAULT_MASTER_VOLUME;
+  private sfxVolume = DEFAULT_SFX_VOLUME;
+  private bgmVolume = DEFAULT_BGM_VOLUME;
   private bgmMode: BgmSceneMode = 'none';
   private bgmBiome: BiomeId = 'fungal_foyer';
   private bgmTimer: ReturnType<typeof setInterval> | null = null;
@@ -89,6 +102,42 @@ export class SoundManager {
     return this.bgmEnabled;
   }
 
+  setVolumes(volumes: {
+    master?: number;
+    sfx?: number;
+    bgm?: number;
+  }): void {
+    if (volumes.master !== undefined) {
+      this.masterVolume = clampVol(volumes.master);
+    }
+    if (volumes.sfx !== undefined) {
+      this.sfxVolume = clampVol(volumes.sfx);
+    }
+    if (volumes.bgm !== undefined) {
+      this.bgmVolume = clampVol(volumes.bgm);
+    }
+  }
+
+  getVolumes(): { master: number; sfx: number; bgm: number } {
+    return {
+      master: this.masterVolume,
+      sfx: this.sfxVolume,
+      bgm: this.bgmVolume,
+    };
+  }
+
+  suspend(): void {
+    if (this.ctx && this.ctx.state === 'running') {
+      void this.ctx.suspend().catch(() => {});
+    }
+  }
+
+  resume(): void {
+    if (this.ctx && this.ctx.state === 'suspended' && !this.muted) {
+      void this.ctx.resume().catch(() => {});
+    }
+  }
+
   setSceneMusic(mode: BgmSceneMode, biomeId: BiomeId = 'fungal_foyer'): void {
     const changed = this.bgmMode !== mode || this.bgmBiome !== biomeId;
     this.bgmMode = mode;
@@ -105,7 +154,8 @@ export class SoundManager {
   }
 
   play(kind: SfxKind): void {
-    if (this.muted) return;
+    const sfxScale = this.masterVolume * this.sfxVolume;
+    if (this.muted || sfxScale <= 0.001) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
 
@@ -210,7 +260,8 @@ export class SoundManager {
   }
 
   private playBgmStep(): void {
-    if (this.muted || !this.bgmEnabled || this.bgmMode === 'none') {
+    const bgmScale = this.masterVolume * this.bgmVolume;
+    if (this.muted || !this.bgmEnabled || this.bgmMode === 'none' || bgmScale <= 0.001) {
       return;
     }
     if (typeof document !== 'undefined' && document.hidden) {
@@ -228,22 +279,22 @@ export class SoundManager {
     try {
       if (this.bgmMode === 'kitchen') {
         const noteHz = KITCHEN_MELODY_HZ[step % KITCHEN_MELODY_HZ.length]!;
-        this.tone(ctx, 'sine', noteHz, noteHz * 0.998, now, 0.26, 0.024);
+        this.tone(ctx, 'sine', noteHz, noteHz * 0.998, now, 0.26, 0.024, 'bgm');
         if (step % 2 === 0) {
           const bassHz = KITCHEN_BASS_HZ[(step / 2) % KITCHEN_BASS_HZ.length]!;
-          this.tone(ctx, 'triangle', bassHz, bassHz, now, 0.42, 0.022);
+          this.tone(ctx, 'triangle', bassHz, bassHz, now, 0.42, 0.022, 'bgm');
         }
       } else if (this.bgmMode === 'dungeon') {
         const rootHz = BIOME_ROOT_HZ[this.bgmBiome] ?? 293.66;
         const leadSemi =
           DUNGEON_LEAD_OFFSETS[step % DUNGEON_LEAD_OFFSETS.length]!;
         const leadHz = semitoneHz(rootHz, leadSemi);
-        this.tone(ctx, 'triangle', leadHz, leadHz * 0.995, now, 0.16, 0.024);
+        this.tone(ctx, 'triangle', leadHz, leadHz * 0.995, now, 0.16, 0.024, 'bgm');
         if (step % 2 === 0) {
           const bassSemi =
             DUNGEON_BASS_OFFSETS[(step / 2) % DUNGEON_BASS_OFFSETS.length]!;
           const bassHz = semitoneHz(rootHz, bassSemi);
-          this.tone(ctx, 'sine', bassHz, bassHz * 0.98, now, 0.22, 0.03);
+          this.tone(ctx, 'sine', bassHz, bassHz * 0.98, now, 0.22, 0.03, 'bgm');
         }
       }
     } catch {
@@ -283,7 +334,13 @@ export class SoundManager {
     startTime: number,
     durationSec: number,
     peakGain: number,
+    channel: 'sfx' | 'bgm' = 'sfx',
   ): void {
+    const channelScale =
+      this.masterVolume * (channel === 'bgm' ? this.bgmVolume : this.sfxVolume);
+    const scaledGain = peakGain * channelScale;
+    if (scaledGain <= 0.0002) return;
+
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
 
@@ -295,7 +352,7 @@ export class SoundManager {
     );
 
     gain.gain.setValueAtTime(0.0001, startTime);
-    gain.gain.linearRampToValueAtTime(peakGain, startTime + 0.012);
+    gain.gain.linearRampToValueAtTime(scaledGain, startTime + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0001, startTime + durationSec);
 
     osc.connect(gain);

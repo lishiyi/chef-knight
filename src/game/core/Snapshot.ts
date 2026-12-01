@@ -6,11 +6,12 @@ import type {
   ControlMode,
   CurrencyType,
   DataValidationResult,
+  Locale,
   SignatureSkillId,
 } from '@/data';
 import type { ComputedStats } from '@/game/systems/ProgressionSystem';
 import type { GameSceneState, RunEndReason } from './EventBus';
-import type { ActiveQuestState } from './SaveManager';
+import type { ActiveQuestState, SaveSettings } from './SaveManager';
 import type { InteractableKind } from './SceneLayout';
 
 export type ActiveModalKind =
@@ -21,6 +22,7 @@ export type ActiveModalKind =
   | 'quests'
   | 'biomes'
   | 'achievements'
+  | 'settings'
   | 'ending';
 
 export interface PlayerSnapshot {
@@ -125,6 +127,7 @@ export interface EngineDiagnosticsSnapshot {
   readonly fps: number;
   readonly timeScale: TimeScaleOption;
   readonly paused: boolean;
+  readonly autoPausedByTab: boolean;
   readonly godMode: boolean;
   readonly oneHitKill: boolean;
   readonly timerFrozen: boolean;
@@ -181,6 +184,8 @@ export interface ReadonlyGameSnapshot {
   readonly gamepadConnected: boolean;
   readonly muted: boolean;
   readonly bgmEnabled: boolean;
+  readonly locale: Locale;
+  readonly settings: Readonly<SaveSettings>;
   readonly run: RunLiveSnapshot;
   readonly lastRunSummary: RunSummarySnapshot | null;
   readonly cooking: CookingStationSnapshot;

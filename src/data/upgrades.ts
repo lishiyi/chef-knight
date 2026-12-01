@@ -8,6 +8,7 @@ import type {
 export type UpgradeEffectStat =
   // Top branch: Combat & Signature Skills
   | 'attack_damage'
+  | 'attack_damage_mult'
   | 'attack_speed'
   | 'attack_arc_deg'
   | 'attack_range'
@@ -27,8 +28,9 @@ export type UpgradeEffectStat =
   | 'ingredient_drop_bonus'
   | 'green_gem_mult'
   | 'pickup_radius'
-  // Bottom branch: Cooking speed, batch pot & Goblin Assistants
+  // Bottom branch: Cooking speed, batch pot, express serve & Goblin Assistants
   | 'cook_speed_mult'
+  | 'serve_speed_mult'
   | 'cauldron_batch_size'
   | 'goblin_assistant_cook'
   | 'goblin_assistant_serve';
@@ -44,7 +46,7 @@ export interface SkillNodeDef {
   /** Relative grid offset from central stove burner (0, 0) for radial UI layout. */
   readonly stovePos: { readonly x: number; readonly y: number };
   readonly baseCost: CurrencyCost;
-  /** Exponential per-level cost growth multiplier. */
+  /** Exponential per-level cost growth multiplier (Gold uses full curve; Gems scale gently). */
   readonly costGrowth: number;
   readonly effect: {
     readonly stat: UpgradeEffectStat;
@@ -73,11 +75,11 @@ export const SIGNATURE_SKILLS: readonly SignatureSkillDef[] = [
     id: 'chain_lightning',
     name: 'Chain Lightning',
     nameZh: '连锁闪电',
-    descriptionZh: '挥砍命中时有概率在附近怪群间弹射连锁电击，大幅提升清群效率。',
-    trigger: 'on_attack_proc',
-    procChance: 0.4,
-    damageMultiplier: 0.9,
-    params: { chainCount: 4, chainRange: 190 },
+    descriptionZh: '被动周期性自动向周围怪群释放连锁电击，在密集敌人间连续弹射清群。',
+    trigger: 'cooldown_auto',
+    baseCooldownSec: 2.2,
+    damageMultiplier: 1.0,
+    params: { chainCount: 5, chainRange: 210, triggerRange: 240 },
     achievementId: 'bolt_of_lightning',
   },
   {
@@ -115,11 +117,13 @@ export const SIGNATURE_SKILLS: readonly SignatureSkillDef[] = [
 ];
 
 /**
- * Full Four-Way Stove Burner Skill Tree (23 symmetrical nodes across Top / Right / Left / Bottom).
+ * Expanded Four-Way Stove Burner Skill Tree (28 symmetrical nodes across Top / Right / Left / Bottom).
+ * Hooks up every stat including attack_range, attack_damage_mult, ingredient_drop_bonus,
+ * serve_speed_mult, and late-game exponential dish pricing (K -> M -> B -> T -> Qa).
  * Maxing every node unlocks the original Steam achievement `Master Chef`.
  */
 export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
-  // === TOP: Combat, 4 Signature Skills & Signature Mastery ===
+  // === TOP: Combat, Reach, Multiplicative Damage, 4 Signature Skills & Mastery ===
   {
     id: 'top_sharp_spatula',
     branch: 'top',
@@ -130,7 +134,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     prerequisites: [],
     stovePos: { x: 0, y: -1 },
     baseCost: { gold: 15 },
-    costGrowth: 1.6,
+    costGrowth: 1.7,
     effect: { stat: 'attack_damage', valuePerLevel: 5, mode: 'add' },
   },
   {
@@ -138,12 +142,12 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     branch: 'top',
     name: 'Wide Sweep',
     nameZh: '广角挥砍',
-    descriptionZh: '每级扩大扇形攻击角度 +55°（满级 345° 近乎全周覆盖）。',
+    descriptionZh: '每级扩大扇形攻击角度 +55°（开启精准扇形时，超出 210° 自动转为额外伤害与射程）。',
     maxLevel: 5,
     prerequisites: ['top_sharp_spatula'],
     stovePos: { x: -1, y: -2 },
     baseCost: { gold: 25, greenGems: 1 },
-    costGrowth: 1.65,
+    costGrowth: 1.75,
     effect: { stat: 'attack_arc_deg', valuePerLevel: 55, mode: 'add' },
   },
   {
@@ -156,7 +160,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     prerequisites: ['top_sharp_spatula'],
     stovePos: { x: 1, y: -2 },
     baseCost: { gold: 30, greenGems: 1 },
-    costGrowth: 1.65,
+    costGrowth: 1.75,
     effect: { stat: 'attack_speed', valuePerLevel: 0.15, mode: 'multiply' },
   },
   {
@@ -169,20 +173,46 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     prerequisites: ['top_sharp_spatula'],
     stovePos: { x: 0, y: -2 },
     baseCost: { gold: 25 },
-    costGrowth: 1.65,
+    costGrowth: 1.7,
     effect: { stat: 'max_hp', valuePerLevel: 25, mode: 'add' },
+  },
+  {
+    id: 'top_cleaver_reach',
+    branch: 'top',
+    name: 'Long Cleaver Reach',
+    nameZh: '加长斩骨刀',
+    descriptionZh: '每级延长挥砍有效射程 +16px，轻松横扫大群怪物与远距打破大宝箱。',
+    maxLevel: 4,
+    prerequisites: ['top_wide_sweep'],
+    stovePos: { x: -2, y: -2 },
+    baseCost: { gold: 90, greenGems: 2 },
+    costGrowth: 2.2,
+    effect: { stat: 'attack_range', valuePerLevel: 16, mode: 'add' },
+  },
+  {
+    id: 'top_chef_fury',
+    branch: 'top',
+    name: 'Master Chef Fury',
+    nameZh: '厨神爆发倍率',
+    descriptionZh: '每级使总攻击伤害指数叠乘 ×1.45，轻松击溃深层怪物与高血量大宝箱！',
+    maxLevel: 5,
+    prerequisites: ['top_quick_chop'],
+    stovePos: { x: 2, y: -2 },
+    baseCost: { gold: 220, greenGems: 3, redGems: 1 },
+    costGrowth: 3.4,
+    effect: { stat: 'attack_damage_mult', valuePerLevel: 1.45, mode: 'multiply' },
   },
   {
     id: 'top_signature_mastery',
     branch: 'top',
     name: 'Signature Mastery',
     nameZh: '招牌技精通',
-    descriptionZh: '每级提升 4 大招牌技伤害 +35%，并缩短擀面杖与重锤冷却 -12%。',
+    descriptionZh: '每级提升 4 大招牌技伤害 +35%，并缩短招牌技冷却 -12%。',
     maxLevel: 4,
     prerequisites: ['top_hearty_apron'],
     stovePos: { x: 0, y: -3 },
     baseCost: { gold: 160, greenGems: 3, redGems: 2 },
-    costGrowth: 2.1,
+    costGrowth: 2.4,
     effect: { stat: 'signature_skill_power', valuePerLevel: 0.35, mode: 'multiply' },
   },
   {
@@ -190,7 +220,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     branch: 'top',
     name: 'Chain Lightning',
     nameZh: '招牌技：连锁闪电',
-    descriptionZh: '解锁招牌技能「连锁闪电」。',
+    descriptionZh: '解锁被动招牌技能「连锁闪电」，自动电击并弹射周围怪群。',
     maxLevel: 1,
     prerequisites: ['top_wide_sweep'],
     stovePos: { x: -2, y: -3 },
@@ -264,12 +294,12 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     branch: 'right',
     name: 'Kitchen Timer+',
     nameZh: '探险加时',
-    descriptionZh: '每级延长单局地牢探险时长 +15 秒（满级 120 秒）。',
+    descriptionZh: '每级延长每层地牢探险时长 +15 秒（满级每层 120 秒）。',
     maxLevel: 6,
     prerequisites: [],
     stovePos: { x: 1, y: 0 },
     baseCost: { gold: 20 },
-    costGrowth: 1.6,
+    costGrowth: 1.7,
     effect: { stat: 'run_duration_sec', valuePerLevel: 15, mode: 'add' },
   },
   {
@@ -282,7 +312,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     prerequisites: ['right_extra_time'],
     stovePos: { x: 2, y: -1 },
     baseCost: { gold: 35, greenGems: 2 },
-    costGrowth: 1.7,
+    costGrowth: 1.85,
     effect: { stat: 'spawn_density_mult', valuePerLevel: 0.2, mode: 'multiply' },
   },
   {
@@ -295,7 +325,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     prerequisites: ['right_extra_time'],
     stovePos: { x: 2, y: 0 },
     baseCost: { gold: 70, greenGems: 2, redGems: 1 },
-    costGrowth: 1.9,
+    costGrowth: 2.1,
     effect: { stat: 'portal_quota_reduction', valuePerLevel: 0.12, mode: 'add' },
   },
   {
@@ -308,11 +338,11 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     prerequisites: ['right_extra_time'],
     stovePos: { x: 2, y: 1 },
     baseCost: { gold: 55, greenGems: 3, redGems: 1 },
-    costGrowth: 2.0,
+    costGrowth: 2.2,
     effect: { stat: 'chest_spawn_bonus', valuePerLevel: 1, mode: 'add' },
   },
 
-  // === LEFT: Dish Price, Seasoning Station (3x), Prestige Multiplier, Gem Drops & Magnet ===
+  // === LEFT: Dish Price, Seasoning Station (3x), Prestige Multiplier, Harvest & Culinary Empire ===
   {
     id: 'left_gourmet_pricing',
     branch: 'left',
@@ -323,7 +353,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     prerequisites: [],
     stovePos: { x: -1, y: 0 },
     baseCost: { gold: 20 },
-    costGrowth: 1.6,
+    costGrowth: 1.7,
     effect: { stat: 'dish_price_mult', valuePerLevel: 0.25, mode: 'multiply' },
   },
   {
@@ -336,7 +366,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     prerequisites: ['left_gourmet_pricing'],
     stovePos: { x: -2, y: -1 },
     baseCost: { gold: 40, greenGems: 2 },
-    costGrowth: 1.75,
+    costGrowth: 1.9,
     effect: { stat: 'green_gem_mult', valuePerLevel: 0.3, mode: 'multiply' },
   },
   {
@@ -353,6 +383,19 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     effect: { stat: 'unlock_seasoning_station', valuePerLevel: 1, mode: 'unlock' },
   },
   {
+    id: 'left_bountiful_harvest',
+    branch: 'left',
+    name: 'Bountiful Harvest',
+    nameZh: '丰收解剖术',
+    descriptionZh: '每级直接提升怪物食材额外掉率 +35%，满级每只怪稳定掉落多份稀有食材！',
+    maxLevel: 4,
+    prerequisites: ['left_seasoning_station'],
+    stovePos: { x: -3, y: 0 },
+    baseCost: { gold: 180, greenGems: 3, redGems: 1 },
+    costGrowth: 2.8,
+    effect: { stat: 'ingredient_drop_bonus', valuePerLevel: 0.35, mode: 'add' },
+  },
+  {
     id: 'left_magnet_apron',
     branch: 'left',
     name: 'Magnet Pocket',
@@ -362,7 +405,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     prerequisites: ['left_gourmet_pricing'],
     stovePos: { x: -2, y: 1 },
     baseCost: { gold: 35, greenGems: 1 },
-    costGrowth: 1.7,
+    costGrowth: 1.8,
     effect: { stat: 'pickup_radius', valuePerLevel: 24, mode: 'add' },
   },
   {
@@ -370,16 +413,29 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     branch: 'left',
     name: 'Culinary Prestige',
     nameZh: '米其林星级',
-    descriptionZh: '每级使所有料理最终售价指数叠乘 ×1.6，打造大数字地牢美食帝国！',
+    descriptionZh: '每级使所有料理最终售价指数叠乘 ×2.2，迈向百万级美食收益！',
     maxLevel: 5,
     prerequisites: ['left_magnet_apron'],
     stovePos: { x: -2, y: 2 },
-    baseCost: { gold: 180, greenGems: 4, redGems: 2 },
-    costGrowth: 2.6,
-    effect: { stat: 'dish_price_exponential', valuePerLevel: 1.6, mode: 'multiply' },
+    baseCost: { gold: 200, greenGems: 4, redGems: 2 },
+    costGrowth: 3.4,
+    effect: { stat: 'dish_price_exponential', valuePerLevel: 2.2, mode: 'multiply' },
+  },
+  {
+    id: 'left_culinary_empire',
+    branch: 'left',
+    name: 'Dungeon Food Empire',
+    nameZh: '地牢美食帝国',
+    descriptionZh: '终极增量节点：每级使料理售价再次指数叠乘 ×6.0，突破亿级与千万亿大数字！',
+    maxLevel: 5,
+    prerequisites: ['left_gourmet_multiplier'],
+    stovePos: { x: -3, y: 1 },
+    baseCost: { gold: 4500, greenGems: 6, redGems: 2 },
+    costGrowth: 11.0,
+    effect: { stat: 'dish_price_exponential', valuePerLevel: 6.0, mode: 'multiply' },
   },
 
-  // === BOTTOM: Cooking Efficiency, Batch Pot & Goblin Assistants ===
+  // === BOTTOM: Cooking Efficiency, Express Counter, Batch Pot & Goblin Assistants ===
   {
     id: 'bottom_high_heat',
     branch: 'bottom',
@@ -390,7 +446,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     prerequisites: [],
     stovePos: { x: 0, y: 1 },
     baseCost: { gold: 18 },
-    costGrowth: 1.55,
+    costGrowth: 1.65,
     effect: { stat: 'cook_speed_mult', valuePerLevel: 0.25, mode: 'multiply' },
   },
   {
@@ -398,12 +454,12 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     branch: 'bottom',
     name: 'Goblin Sous-Chef',
     nameZh: '哥布林帮厨',
-    descriptionZh: '雇佣哥布林厨师帮手在大锅旁自动持续投料烹煮。',
+    descriptionZh: '雇佣哥布林厨师帮手在大锅旁自动持续投料烹煮，并大幅加速烹煮 +45%/级。',
     maxLevel: 2,
     prerequisites: ['bottom_high_heat'],
     stovePos: { x: -1, y: 2 },
     baseCost: { gold: 60, redGems: 1 },
-    costGrowth: 2.0,
+    costGrowth: 2.2,
     effect: { stat: 'goblin_assistant_cook', valuePerLevel: 1, mode: 'add' },
   },
   {
@@ -416,7 +472,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     prerequisites: ['bottom_high_heat'],
     stovePos: { x: 0, y: 2 },
     baseCost: { gold: 45, greenGems: 1 },
-    costGrowth: 1.7,
+    costGrowth: 1.8,
     effect: { stat: 'move_speed', valuePerLevel: 0.1, mode: 'multiply' },
   },
   {
@@ -424,12 +480,12 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     branch: 'bottom',
     name: 'Goblin Waiter',
     nameZh: '哥布林端菜员',
-    descriptionZh: '雇佣哥布林帮手将出锅料理自动端上柜台卖给顾客。',
+    descriptionZh: '雇佣哥布林帮手自动撒料并将出锅料理端上餐车卖给排长队的顾客。',
     maxLevel: 2,
     prerequisites: ['bottom_high_heat'],
     stovePos: { x: 1, y: 2 },
     baseCost: { gold: 60, redGems: 1 },
-    costGrowth: 2.0,
+    costGrowth: 2.2,
     effect: { stat: 'goblin_assistant_serve', valuePerLevel: 1, mode: 'add' },
   },
   {
@@ -442,8 +498,20 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     prerequisites: ['bottom_goblin_server'],
     stovePos: { x: 2, y: 2 },
     baseCost: { gold: 150, greenGems: 3, redGems: 1 },
-    costGrowth: 2.2,
+    costGrowth: 2.5,
     effect: { stat: 'cauldron_batch_size', valuePerLevel: 1, mode: 'add' },
   },
+  {
+    id: 'bottom_express_counter',
+    branch: 'bottom',
+    name: 'Express Food Cart',
+    nameZh: '极速出餐餐车',
+    descriptionZh: '每级提升餐车上菜速度 +35% 并扩大哥布林排队长队容量 +1，轻松消化高峰订单潮！',
+    maxLevel: 4,
+    prerequisites: ['bottom_swift_boots'],
+    stovePos: { x: 0, y: 3 },
+    baseCost: { gold: 140, greenGems: 2, redGems: 1 },
+    costGrowth: 2.5,
+    effect: { stat: 'serve_speed_mult', valuePerLevel: 0.35, mode: 'multiply' },
+  },
 ];
-

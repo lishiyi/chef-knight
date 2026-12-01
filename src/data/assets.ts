@@ -103,6 +103,8 @@ const SKILL_NODE_SPRITES: Readonly<Record<string, string>> = {
   top_wide_sweep: getSignatureSpriteUrl('spinning_spatulas'),
   top_quick_chop: getSignatureSpriteUrl('schnitzel_hammer'),
   top_hearty_apron: CORE_SPRITES.heart,
+  top_cleaver_reach: getSignatureSpriteUrl('rolling_pin'),
+  top_chef_fury: CORE_SPRITES.chefKnight,
   top_signature_mastery: getSignatureSpriteUrl('chain_lightning'),
   top_sig_chain_lightning: getSignatureSpriteUrl('chain_lightning'),
   top_sig_rolling_pin: getSignatureSpriteUrl('rolling_pin'),
@@ -117,11 +119,14 @@ const SKILL_NODE_SPRITES: Readonly<Record<string, string>> = {
   left_gem_hunter: CURRENCY_SPRITE_MAP.greenGems,
   left_magnet_apron: getIngredientSpriteUrl('tomato'),
   left_gourmet_multiplier: getDishSpriteUrl('dungeon_feast_pizza'),
+  left_bountiful_harvest: getIngredientSpriteUrl('golden_pineapple'),
+  left_culinary_empire: CURRENCY_SPRITE_MAP.gold,
   bottom_high_heat: CORE_SPRITES.stationCauldron,
   bottom_goblin_cook: CORE_SPRITES.goblinCook,
   bottom_goblin_server: CORE_SPRITES.goblinWaiter,
   bottom_swift_boots: CORE_SPRITES.stationRamenCart,
   bottom_batch_cauldron: CORE_SPRITES.stationCauldron,
+  bottom_express_counter: CORE_SPRITES.stationRamenCart,
 };
 
 export function getSkillNodeSpriteUrl(nodeId: string): string {

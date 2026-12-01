@@ -338,8 +338,8 @@ describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
     expect(formatNumber(5_000_000_000_000)).toBe('5T');
     expect(formatNumber(6_220_000_000_000_000)).toBe('6.22Qa');
 
-    // 2) Expanded 23-node Four-Way Stove Skill Tree has zero overlapping grid coordinates
-    expect(SKILL_TREE_NODES).toHaveLength(23);
+    // 2) Expanded 28-node Four-Way Stove Skill Tree has zero overlapping grid coordinates
+    expect(SKILL_TREE_NODES).toHaveLength(28);
     const coordKeys = new Set(
       SKILL_TREE_NODES.map((n) => `${n.stovePos.x},${n.stovePos.y}`),
     );
