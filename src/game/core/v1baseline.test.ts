@@ -135,7 +135,7 @@ describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
         // Run ~7 seconds of combat so Rolling Pin (4.5s), Hammer (5.5s), Spatulas & Chain Lightning all trigger
         for (let t = 0; t < 440; t += 1) {
           engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
-          if (t % 90 === 0 && engine.getSnapshot().diagnostics.enemyCount < 4) {
+          if (t % 60 === 0) {
             engine.spawnDebugEnemy('pineapple_golem', {
               x: s0.player.x + 72,
               y: s0.player.y,

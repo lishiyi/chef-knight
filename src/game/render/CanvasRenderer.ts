@@ -11,6 +11,7 @@ import {
   getDishSpriteUrl,
   getEnemySpriteUrl,
   getIngredientSpriteUrl,
+  getSignatureSpriteUrl,
   getStationSpriteUrl,
   INGREDIENTS_BY_ID,
   RECIPES_BY_ID,
@@ -511,7 +512,7 @@ export class CanvasRenderer {
     slams: readonly HammerSlamVisual[],
   ): void {
     const hammerImg = this.assets.getReady(
-      `${CORE_SPRITES.chefKnight.replace('chef_knight.svg', 'sig_schnitzel_hammer.svg')}`,
+      getSignatureSpriteUrl('schnitzel_hammer'),
     );
     for (const slam of slams) {
       const t = Math.min(1, slam.elapsedSec / slam.durationSec);
@@ -809,25 +810,43 @@ export class CanvasRenderer {
         if (isLockedSeasoning) {
           ctx.globalAlpha = 0.56;
         }
-        ctx.drawImage(
-          stationImg,
-          obs.x - 4,
-          obs.y - 4,
-          obs.width + 8,
-          obs.height + 8,
+        // Subtle grounded floor contact shadow beneath each 2.5D station
+        ctx.fillStyle = 'rgba(10, 7, 10, 0.44)';
+        ctx.beginPath();
+        ctx.ellipse(
+          obs.x + obs.width / 2,
+          obs.y + obs.height + 1,
+          obs.width * 0.48,
+          Math.max(8, obs.height * 0.09),
+          0,
+          0,
+          Math.PI * 2,
         );
+        ctx.fill();
+
+        // Aspect-ratio-preserving fit, centered horizontally and anchored cleanly to the floor line
+        const boxW = obs.width + 14;
+        const boxH = obs.height + 16;
+        const natW = stationImg.naturalWidth || boxW;
+        const natH = stationImg.naturalHeight || boxH;
+        const scale = Math.min(boxW / natW, boxH / natH);
+        const drawW = natW * scale;
+        const drawH = natH * scale;
+        const drawX = obs.x + (obs.width - drawW) / 2;
+        const drawY = obs.y + obs.height - drawH + 4;
+        ctx.drawImage(stationImg, drawX, drawY, drawW, drawH);
 
         // Decorative mini stack of served bowls resting on the Red-Roof Food Cart counter
         if (obs.id === 'station_serving_counter') {
-          const stackX = obs.x + 132;
-          const stackBaseY = obs.y + 158;
+          const stackX = obs.x + 110;
+          const stackBaseY = obs.y + 148;
           for (let s = 0; s < 5; s += 1) {
-            const sy = stackBaseY - s * 7.5;
+            const sy = stackBaseY - s * 6.5;
             ctx.fillStyle = s < 2 ? '#3b5998' : '#2f7a4d';
             ctx.strokeStyle = '#1b1416';
             ctx.lineWidth = 2;
             ctx.beginPath();
-            ctx.ellipse(stackX, sy, 15, 4.2, 0, 0, Math.PI * 2);
+            ctx.ellipse(stackX, sy, 13, 3.8, 0, 0, Math.PI * 2);
             ctx.fill();
             ctx.stroke();
           }
