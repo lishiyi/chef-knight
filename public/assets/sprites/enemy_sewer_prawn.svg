@@ -1,24 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
-  <defs>
-
-    <linearGradient id="esp_coral" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#fdba74"/>
-      <stop offset="55%" stop-color="#f97316"/>
-      <stop offset="100%" stop-color="#c2410c"/>
-    </linearGradient>
-    
-  </defs>
-
-    <ellipse cx="64" cy="110" rx="38" ry="10" fill="rgba(43,27,18,0.28)"/>
-    <!-- Long waving whiskers -->
-    <path d="M40 42 Q12 24 18 14 M46 38 Q22 14 38 10" stroke="#ea580c" stroke-width="3.5" stroke-linecap="round"/>
-    <!-- Segmented curled shrimp shell -->
-    <path d="M36 52 C38 26 84 22 98 48 C110 70 96 98 70 102 C56 104 48 92 56 82 C70 84 78 72 72 58 C66 48 48 54 36 52 Z" fill="url(#esp_coral)" stroke="#2b1b12" stroke-width="5" stroke-linejoin="round"/>
-    <path d="M74 36 L66 54 M94 56 L74 64 M94 80 L72 78" stroke="#2b1b12" stroke-width="3.5"/>
-    <!-- Tail fan -->
-    <polygon points="56,84 36,96 46,108 64,98" fill="#fb923c" stroke="#2b1b12" stroke-width="4" stroke-linejoin="round"/>
-    <!-- Snappy eyes -->
-    <circle cx="48" cy="42" r="6" fill="#fef9c3" stroke="#2b1b12" stroke-width="3"/>
-    <circle cx="46" cy="42" r="2.8" fill="#2b1b12"/>
-    
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <ellipse cx="48" cy="83" rx="26" ry="8" fill="#0d0a0c" opacity="0.44"/>
+  <g stroke="#1b1416" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Long sweeping antennae -->
+    <path d="M38 26 Q20 10 12 20" fill="none" stroke-width="3"/>
+    <path d="M58 26 Q76 10 84 20" fill="none" stroke-width="3"/>
+    <!-- Curved tail fan -->
+    <path d="M56 72 L76 66 L80 78 L64 80 Z" fill="#f97316"/>
+    <!-- Segmented coral-orange prawn body -->
+    <path d="M30 56 C24 34 36 22 52 24 C68 26 74 42 66 60 C60 72 42 78 30 70 Z" fill="#fb923c"/>
+    <path d="M54 25 C68 28 73 44 65 60 C60 70 48 75 38 72 C52 67 60 54 58 34 Z" fill="#ea580c" stroke="none"/>
+    <path d="M30 56 C24 34 36 22 52 24 C68 26 74 42 66 60 C60 72 42 78 30 70 Z" fill="none"/>
+    <!-- Shell stripes -->
+    <path d="M33 44 Q49 38 66 44" fill="none" stroke-width="2.8"/>
+    <path d="M31 56 Q48 52 64 58" fill="none" stroke-width="2.8"/>
+    <!-- Cute glossy highlight -->
+    <ellipse cx="41" cy="33" rx="6" ry="3.5" fill="#fed7aa" stroke="none" transform="rotate(-18 41 33)"/>
+    <!-- Expressive eyes & mouth -->
+    <circle cx="38" cy="36" r="4.8" fill="#1b1416" stroke="none"/>
+    <circle cx="52" cy="36" r="4.8" fill="#1b1416" stroke="none"/>
+    <circle cx="36.8" cy="34.5" r="1.7" fill="#ffffff" stroke="none"/>
+    <circle cx="50.8" cy="34.5" r="1.7" fill="#ffffff" stroke="none"/>
+    <path d="M41 44 Q45 48 49 44" fill="none" stroke-width="2.5"/>
+    <!-- Little legs -->
+    <path d="M34 68 L28 79 M44 72 L42 82 M54 72 L56 82" stroke-width="3.2"/>
+  </g>
 </svg>

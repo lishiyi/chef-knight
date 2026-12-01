@@ -1959,16 +1959,16 @@ export class GameEngine {
     }
 
     if (this.saveData.currencies.gold >= 30) {
-      return '🧭 新手引导 4/4：赚够启动资金啦！点击左下【四向炉灶技能树】购买首个升级开启滚雪球';
+      return '🧭 新手引导 4/4：赚够启动资金啦！点击右侧【技能树工作台】或顶部按钮展开羊皮卷购买首个升级';
     }
     const hasIngredients = Object.values(this.saveData.inventory).some(
       (q) => q > 0,
     );
     const hasDishes = getTotalCookedCount(this.saveData.cookedDishes) > 0;
     if (hasIngredients || hasDishes) {
-      return '🧭 新手引导 3/4：靠近左侧【烹饪大锅】煮出料理，再端到右侧【哥布林售卖柜台】赚取金币';
+      return '🧭 新手引导 3/4：靠近中央【烹饪大锅】煮出料理，再端到左侧【哥布林售卖餐车】赚取金币';
     }
-    return '🧭 新手引导 1/4：走向顶部【地牢入口】按 E 或点击进入「菌菇前厅」狩猎首批食材';
+    return '🧭 新手引导 1/4：走向右侧【地牢石门】按 E 或点击进入「菌菇前厅」狩猎首批食材';
   }
 
   private creditIngredient(ingredientId: string, quantity: number): void {
@@ -2125,6 +2125,7 @@ export class GameEngine {
         progressRatio: this.cookingSystem.getProgressRatio(),
         canAffordActiveRecipe: canAffordActive,
         hasAlternativeCookableRecipe,
+        inventory: this.saveData.inventory,
         totalCookedDishes,
         seasoningUnlocked: this.effectiveStats.seasoningUnlocked,
         seasoningBags: this.saveData.seasoningBags,

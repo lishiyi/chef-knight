@@ -4,7 +4,10 @@ import {
   CORE_SPRITES,
   formatNumber,
   getCurrencySpriteUrl,
+  getIngredientSpriteUrl,
   getSignatureSpriteUrl,
+  INGREDIENTS_BY_ID,
+  QUEST_TEMPLATES_BY_ID,
   type ControlMode,
   type SignatureSkillId,
 } from '@/data';
@@ -55,9 +58,12 @@ const CONTROL_MODE_CYCLE: Record<
 };
 
 /**
- * Cozy hand-drawn carved-wood & parchment HUD overlay with custom SVG icons for
- * currencies, Spice Bags, Gamepad indicator, HP heart, brass countdown timer,
- * 4 signature skill medallions, and a non-blocking 4-step Onboarding Guide Ribbon.
+ * Official Steam-inspired HUD:
+ * - Kitchen (steam_kitchen.jpg): Top-left stacked wooden-framed parchment currency plaques,
+ *   top-center compact action strip, top-right Pinned Parchment TASKS Note.
+ * - Dungeon (steam_ss_0/2/4.jpg): Top-left Chef Knight portrait + Chef-Hat HP pips + Kitchen
+ *   Stopwatch countdown bar, top-right green Floor Progress Bar + 1F-4F badge, left vertical
+ *   run-loot tally, bottom signature skill slots flanking the backpack.
  */
 export function HUD({
   snapshot,
@@ -88,6 +94,9 @@ export function HUD({
     snapshot.player.maxHp > 0
       ? Math.max(0, Math.min(1, snapshot.player.hp / snapshot.player.maxHp))
       : 0;
+  const totalHats = Math.max(3, Math.min(5, Math.ceil(snapshot.player.maxHp / 35)));
+  const litHats = Math.ceil(hpRatio * totalHats);
+
   const timerRatio =
     snapshot.run.durationSec > 0
       ? Math.max(
@@ -101,145 +110,203 @@ export function HUD({
   const showSpicePill =
     snapshot.cooking.seasoningUnlocked || snapshot.cooking.seasoningBags > 0;
 
+  const featuredQuest =
+    snapshot.activeQuests.find((q) => q.progress >= q.target) ??
+    snapshot.activeQuests[0] ??
+    null;
+  const featuredTpl = featuredQuest
+    ? QUEST_TEMPLATES_BY_ID.get(featuredQuest.templateId)
+    : null;
+  const featuredPct = featuredQuest
+    ? Math.min(
+        100,
+        Math.round((featuredQuest.progress / Math.max(1, featuredQuest.target)) * 100),
+      )
+    : 0;
+
+  const runIngredients = Object.entries(snapshot.run.collectedIngredients).filter(
+    ([, qty]) => qty > 0,
+  );
+
+  const renderUtilityButtons = () => (
+    <>
+      <button
+        type="button"
+        data-testid="hud-achievements-btn"
+        onClick={onOpenAchievements}
+        className="ck-wood-btn rounded-xl px-2 py-1 font-mono text-xs font-bold text-amber-200"
+        title="查看 9 项原版成就进度"
+      >
+        🏆 {snapshot.unlockedAchievements.length}/{ACHIEVEMENTS.length}
+      </button>
+
+      <button
+        type="button"
+        data-testid="hud-control-mode-btn"
+        onClick={() => onSetControlMode(modeInfo.next)}
+        className="ck-wood-btn rounded-xl px-2 py-1 text-xs font-bold"
+        title={modeInfo.title}
+      >
+        {modeInfo.label}
+      </button>
+
+      <button
+        type="button"
+        data-testid="hud-bgm-btn"
+        onClick={onToggleBgm}
+        className={`rounded-xl px-2 py-1 font-mono text-[11px] font-black ${
+          snapshot.bgmEnabled && !snapshot.muted
+            ? 'ck-gold-btn'
+            : 'ck-wood-btn opacity-65 line-through'
+        }`}
+        title="切换场景背景音乐（厨房/地牢 Web Audio BGM）"
+      >
+        BGM
+      </button>
+
+      <button
+        type="button"
+        data-testid="hud-mute-btn"
+        data-muted={snapshot.muted ? 'true' : 'false'}
+        onClick={onToggleMuted}
+        className={`flex items-center justify-center rounded-xl px-2 py-1 text-xs ${
+          snapshot.muted ? 'ck-crimson-btn' : 'ck-wood-btn'
+        }`}
+        title="切换全局音频静音"
+        aria-label={snapshot.muted ? '取消静音' : '静音'}
+      >
+        {snapshot.muted ? (
+          <svg
+            viewBox="0 0 20 20"
+            className="h-4 w-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M3 8h3l4-3.5v11L6 12H3V8Z" fill="currentColor" />
+            <path d="M13 7.5l4 5m0-5l-4 5" />
+          </svg>
+        ) : (
+          <svg
+            viewBox="0 0 20 20"
+            className="h-4 w-4 text-amber-200"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M3 8h3l4-3.5v11L6 12H3V8Z" fill="currentColor" />
+            <path d="M13.5 7.2a4 4 0 0 1 0 5.6" />
+            <path d="M15.8 5a7 7 0 0 1 0 10" />
+          </svg>
+        )}
+      </button>
+
+      <button
+        type="button"
+        onClick={onToggleDebug}
+        className="ck-wood-btn rounded-xl px-2 py-1 font-mono text-xs font-bold"
+      >
+        F1
+      </button>
+    </>
+  );
+
   return (
     <>
-      <header
-        className={`pointer-events-none fixed top-0 left-0 z-30 flex items-start justify-between gap-2 p-3 transition-[right] ${
-          debugOpen ? 'right-[21.5rem]' : 'right-0'
-        }`}
-      >
-        {/* Left carved-wood status ribbon */}
-        <div className="ck-wood-pill pointer-events-auto flex shrink-0 items-center gap-2 rounded-xl px-3 py-1.5 text-xs whitespace-nowrap">
-          <span className="font-black text-amber-200">
-            {snapshot.scene === 'dungeon'
-              ? `${activeBiome?.nameZh ?? snapshot.run.biomeId} ${snapshot.run.layerIndex}/4`
-              : snapshot.scene === 'kitchen'
-                ? '大厨厨房'
-                : '结算账本'}
-          </span>
-
-          {snapshot.scene === 'dungeon' && (
-            <>
-              <span className="text-amber-200/35">|</span>
-              <div
-                data-testid="hud-hp"
-                className="flex items-center gap-1 font-mono font-bold"
-              >
+      {snapshot.scene === 'kitchen' || snapshot.scene === 'result' ? (
+        /* === OFFICIAL 2.5D KITCHEN / RESULT HUD (steam_kitchen.jpg) === */
+        <header
+          className={`pointer-events-none fixed top-0 left-0 z-30 flex items-start justify-between gap-2 p-3 transition-[right] ${
+            debugOpen ? 'right-[21.5rem]' : 'right-0'
+          }`}
+        >
+          {/* Top-Left: Stacked Wooden-Framed Parchment Currency Plaques */}
+          <div className="pointer-events-auto flex flex-col gap-1.5">
+            <div
+              data-testid="hud-gold"
+              className="ck-currency-plaque flex items-center gap-1.5 rounded-lg p-1"
+              title={`金币：${snapshot.currencies.gold}`}
+            >
+              <div className="flex h-6 w-6 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa]">
                 <img
-                  src={CORE_SPRITES.heart}
-                  alt="HP"
+                  src={getCurrencySpriteUrl('gold')}
+                  alt="Gold"
                   className="h-4 w-4 object-contain"
                 />
-                <div className="h-2.5 w-12 overflow-hidden rounded-full border border-[#2b180c] bg-[#2a150c]">
-                  <div
-                    className="h-full bg-gradient-to-r from-rose-500 to-red-400 transition-[width]"
-                    style={{ width: `${Math.round(hpRatio * 100)}%` }}
+              </div>
+              <span className="ck-currency-value min-w-[74px] rounded px-2 py-0.5 font-mono text-xs font-black">
+                {formatNumber(snapshot.currencies.gold)}
+              </span>
+            </div>
+
+            <div
+              data-testid="hud-green-gems"
+              className="ck-currency-plaque flex items-center gap-1.5 rounded-lg p-1"
+            >
+              <div className="flex h-6 w-6 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa]">
+                <img
+                  src={getCurrencySpriteUrl('greenGems')}
+                  alt="Green Gems"
+                  className="h-4 w-4 object-contain"
+                />
+              </div>
+              <span className="ck-currency-value min-w-[74px] rounded px-2 py-0.5 font-mono text-xs font-black">
+                {formatNumber(snapshot.currencies.greenGems)}
+              </span>
+            </div>
+
+            <div
+              data-testid="hud-red-gems"
+              className="ck-currency-plaque flex items-center gap-1.5 rounded-lg p-1"
+            >
+              <div className="flex h-6 w-6 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa]">
+                <img
+                  src={getCurrencySpriteUrl('redGems')}
+                  alt="Red Gems"
+                  className="h-4 w-4 object-contain"
+                />
+              </div>
+              <span className="ck-currency-value min-w-[74px] rounded px-2 py-0.5 font-mono text-xs font-black">
+                {formatNumber(snapshot.currencies.redGems)}
+              </span>
+            </div>
+
+            {showSpicePill && (
+              <div
+                data-testid="hud-spice-bags"
+                className="ck-currency-plaque flex items-center gap-1.5 rounded-lg p-1"
+                title="紫色香料袋：在秘制调味台撒料使料理售价 ×3"
+              >
+                <div className="flex h-6 w-6 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa]">
+                  <img
+                    src={CORE_SPRITES.spiceBag}
+                    alt="Spice Bags"
+                    className="h-4 w-4 object-contain"
                   />
                 </div>
-                <span className="text-rose-100">
-                  {snapshot.player.hp}/{snapshot.player.maxHp}
+                <span className="ck-currency-value min-w-[74px] rounded px-2 py-0.5 font-mono text-xs font-black text-[#6d28d9]">
+                  ×{snapshot.cooking.seasoningBags}
                 </span>
               </div>
-              <span className="text-amber-200/35">|</span>
-              <div
-                data-testid="hud-kills"
-                className="flex items-center gap-1.5 font-mono font-bold text-amber-100"
+            )}
+
+            {snapshot.gamepadConnected && (
+              <span
+                data-testid="hud-gamepad-badge"
+                className="ck-wood-pill self-start rounded-lg px-2 py-0.5 text-[10px] font-bold text-amber-200"
               >
-                {snapshot.run.bigChestSpawned ? (
-                  <span className="text-amber-300">👑 大宝箱已现</span>
-                ) : snapshot.run.layerPortalOpen ? (
-                  <span className="text-sky-300">🌀 传送门已开</span>
-                ) : (
-                  <>
-                    <span>⚔️</span>
-                    <div className="h-2.5 w-14 overflow-hidden rounded-full border border-[#2b180c] bg-[#2a150c]">
-                      <div
-                        className="h-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-[width]"
-                        style={{
-                          width: `${Math.min(
-                            100,
-                            Math.round(
-                              (snapshot.run.layerKills /
-                                Math.max(1, snapshot.run.layerKillTarget)) *
-                                100,
-                            ),
-                          )}%`,
-                        }}
-                      />
-                    </div>
-                    <span>
-                      {snapshot.run.layerKills}/{snapshot.run.layerKillTarget}
-                    </span>
-                  </>
-                )}
-              </div>
-            </>
-          )}
+                🎮 手柄已连接
+              </span>
+            )}
+          </div>
 
-          <span className="text-amber-200/35">|</span>
-          <span
-            data-testid="hud-gold"
-            className="flex items-center gap-1 font-mono font-bold text-amber-200"
-            title={`金币：${snapshot.currencies.gold}`}
-          >
-            <img
-              src={getCurrencySpriteUrl('gold')}
-              alt="Gold"
-              className="h-4 w-4 object-contain"
-            />
-            {formatNumber(snapshot.currencies.gold)}
-          </span>
-          <span
-            data-testid="hud-green-gems"
-            className="flex items-center gap-1 font-mono font-bold text-emerald-300"
-          >
-            <img
-              src={getCurrencySpriteUrl('greenGems')}
-              alt="Green Gems"
-              className="h-4 w-4 object-contain"
-            />
-            {formatNumber(snapshot.currencies.greenGems)}
-          </span>
-          <span
-            data-testid="hud-red-gems"
-            className="flex items-center gap-1 font-mono font-bold text-rose-300"
-          >
-            <img
-              src={getCurrencySpriteUrl('redGems')}
-              alt="Red Gems"
-              className="h-4 w-4 object-contain"
-            />
-            {formatNumber(snapshot.currencies.redGems)}
-          </span>
-          {showSpicePill && (
-            <span
-              data-testid="hud-spice-bags"
-              className="flex items-center gap-1 font-mono font-bold text-orange-300"
-              title="秘制香料袋：在厨房调味台撒料可使每碗料理售价 ×3"
-            >
-              <img
-                src={CORE_SPRITES.spiceBag}
-                alt="Spice Bags"
-                className="h-4 w-4 object-contain"
-              />
-              {snapshot.cooking.seasoningBags}
-            </span>
-          )}
-          {snapshot.gamepadConnected && (
-            <span
-              data-testid="hud-gamepad-badge"
-              className="rounded border border-amber-400/50 bg-amber-900/60 px-1.5 py-0.5 text-[10px] font-bold text-amber-200"
-              title="已连接手柄：左摇杆/十字键移动 · 右摇杆瞄准 · A/X/RB 攻击 · A 交互 · B 关闭"
-            >
-              🎮
-            </span>
-          )}
-        </div>
-
-        {/* Right wooden action buttons */}
-        <div className="pointer-events-auto flex shrink-0 items-center justify-end gap-1 whitespace-nowrap">
+          {/* Top-Center: Clean Compact Tavern Quick-Action Strip */}
           {snapshot.scene === 'kitchen' && (
-            <>
+            <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 pt-0.5">
               <button
                 type="button"
                 data-testid="hud-skill-tree-btn"
@@ -270,7 +337,6 @@ export function HUD({
                     ? 'ck-gold-btn animate-pulse font-black'
                     : 'ck-wood-btn'
                 }`}
-                title="打开大厨菜谱书，查看全部 16 道料理与切换当前烹饪菜谱"
               >
                 <img
                   src={CORE_SPRITES.stationRecipeBook}
@@ -283,221 +349,373 @@ export function HUD({
                     : '菜谱'}
                 </span>
               </button>
-            </>
+              {renderUtilityButtons()}
+            </div>
           )}
 
-          {isPlayable && (
-            <>
+          {snapshot.scene === 'result' && (
+            <div className="pointer-events-auto flex items-center gap-1.5">
               <button
                 type="button"
-                data-testid="hud-quests-btn"
-                onClick={onOpenQuests}
-                className={`relative rounded-xl px-2 py-1 text-xs font-bold ${
-                  snapshot.claimableQuestCount > 0
-                    ? 'ck-crimson-btn'
-                    : 'ck-wood-btn'
-                }`}
+                onClick={onToggleDebug}
+                className="ck-wood-btn rounded-xl px-2.5 py-1 font-mono text-xs font-bold"
               >
-                📜 任务
+                F1
+              </button>
+            </div>
+          )}
+
+          {/* Top-Right: Official Pinned Parchment TASKS Note (steam_kitchen.jpg!) */}
+          {snapshot.scene === 'kitchen' && (
+            <button
+              type="button"
+              data-testid="hud-quests-btn"
+              onClick={onOpenQuests}
+              className="ck-parchment pointer-events-auto relative w-56 rounded-2xl px-3.5 py-2.5 text-left transition hover:brightness-105"
+              title="点击查看并领取全部可刷新红宝石任务"
+            >
+              {/* Iron wall tacks */}
+              <span className="absolute top-2 left-2.5 h-2 w-2 rounded-full border border-[#1b1416] bg-[#64748b]" />
+              <span className="absolute top-2 right-2.5 h-2 w-2 rounded-full border border-[#1b1416] bg-[#64748b]" />
+
+              <div className="flex items-center justify-center gap-1.5 border-b border-[#c29760] pb-1">
+                <span className="font-serif text-xs font-black tracking-widest text-[#3b200c]">
+                  TASKS · 委托
+                </span>
                 {snapshot.claimableQuestCount > 0 && (
                   <span
                     data-testid="hud-quests-badge"
-                    className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full border border-[#4c0519] bg-amber-300 px-1 font-mono text-[10px] font-black text-[#4c0519]"
+                    className="inline-flex h-4 min-w-4 animate-bounce items-center justify-center rounded-full border border-[#4c0519] bg-rose-600 px-1 font-mono text-[10px] font-black text-white"
                   >
                     {snapshot.claimableQuestCount}
                   </span>
                 )}
-              </button>
+              </div>
 
-              <button
-                type="button"
-                data-testid="hud-achievements-btn"
-                onClick={onOpenAchievements}
-                className="ck-wood-btn rounded-xl px-2 py-1 font-mono text-xs font-bold text-amber-200"
-                title="查看 9 项原版成就进度"
-              >
-                🏆 {snapshot.unlockedAchievements.length}/{ACHIEVEMENTS.length}
-              </button>
-            </>
-          )}
-
-          {snapshot.scene === 'dungeon' && (
-            <button
-              type="button"
-              onClick={() => onSetAutoAttack(!snapshot.autoAttack)}
-              className={`rounded-xl px-2 py-1 text-xs font-bold ${
-                snapshot.autoAttack ? 'ck-gold-btn' : 'ck-wood-btn'
-              }`}
-              title="开启后将按攻速自动挥砍"
-            >
-              🔪 自动: {snapshot.autoAttack ? '开' : '关'}
+              {featuredQuest && featuredTpl ? (
+                <div className="mt-1.5 space-y-1">
+                  <div className="line-clamp-1 text-[11px] font-bold text-[#3b200c]">
+                    {featuredTpl.titleTemplateZh.replace(
+                      '{target}',
+                      String(featuredQuest.target),
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between font-mono text-[10px] font-black text-[#6b4226]">
+                    <span>
+                      {featuredQuest.progress}/{featuredQuest.target}
+                    </span>
+                    <span className="flex items-center gap-0.5 text-rose-700">
+                      +{featuredQuest.rewardRedGems}
+                      <img
+                        src={getCurrencySpriteUrl('redGems')}
+                        alt=""
+                        className="h-3 w-3 object-contain"
+                      />
+                    </span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full border border-[#3b2314] bg-[#cbb286]">
+                    <div
+                      className={`h-full transition-[width] ${
+                        featuredQuest.progress >= featuredQuest.target
+                          ? 'bg-emerald-500'
+                          : 'bg-amber-500'
+                      }`}
+                      style={{ width: `${featuredPct}%` }}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-1.5 text-center text-[11px] text-[#6b4226]">
+                  点击打开委托板
+                </div>
+              )}
             </button>
           )}
-
-          {isPlayable && (
-            <>
-              <button
-                type="button"
-                data-testid="hud-control-mode-btn"
-                onClick={() => onSetControlMode(modeInfo.next)}
-                className="ck-wood-btn rounded-xl px-2 py-1 text-xs font-bold"
-                title={modeInfo.title}
-              >
-                {modeInfo.label}
-              </button>
-
-              <button
-                type="button"
-                data-testid="hud-bgm-btn"
-                onClick={onToggleBgm}
-                className={`rounded-xl px-2 py-1 font-mono text-[11px] font-black ${
-                  snapshot.bgmEnabled && !snapshot.muted
-                    ? 'ck-gold-btn'
-                    : 'ck-wood-btn opacity-65 line-through'
-                }`}
-                title="切换场景背景音乐（厨房/地牢 Web Audio BGM）"
-              >
-                BGM
-              </button>
-
-              <button
-                type="button"
-                data-testid="hud-mute-btn"
-                data-muted={snapshot.muted ? 'true' : 'false'}
-                onClick={onToggleMuted}
-                className={`flex items-center justify-center rounded-xl px-2 py-1 text-xs ${
-                  snapshot.muted ? 'ck-crimson-btn' : 'ck-wood-btn'
-                }`}
-                title="切换全局音频静音"
-                aria-label={snapshot.muted ? '取消静音' : '静音'}
-              >
-                {snapshot.muted ? (
-                  <svg
-                    viewBox="0 0 20 20"
-                    className="h-4 w-4"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.1"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M3 8h3l4-3.5v11L6 12H3V8Z" fill="currentColor" />
-                    <path d="M13 7.5l4 5m0-5l-4 5" />
-                  </svg>
-                ) : (
-                  <svg
-                    viewBox="0 0 20 20"
-                    className="h-4 w-4 text-amber-200"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.1"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M3 8h3l4-3.5v11L6 12H3V8Z" fill="currentColor" />
-                    <path d="M13.5 7.2a4 4 0 0 1 0 5.6" />
-                    <path d="M15.8 5a7 7 0 0 1 0 10" />
-                  </svg>
-                )}
-              </button>
-            </>
-          )}
-
-          {snapshot.scene === 'dungeon' && (
-            <button
-              type="button"
-              onClick={() => onGoToScene('kitchen')}
-              className="ck-wood-btn rounded-xl px-2 py-1 text-xs font-bold"
-            >
-              🍲 厨房
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={onToggleDebug}
-            className="ck-wood-btn rounded-xl px-2 py-1 font-mono text-xs font-bold"
+        </header>
+      ) : (
+        /* === OFFICIAL DUNGEON HUD (steam_ss_0/2/4.jpg) === */
+        <>
+          <header
+            className={`pointer-events-none fixed top-0 left-0 z-30 flex items-start justify-between gap-2 px-3 py-2 transition-[right] ${
+              debugOpen ? 'right-[21.5rem]' : 'right-0'
+            }`}
           >
-            F1
-          </button>
-        </div>
-      </header>
+            {/* Top-Left: Square Wooden Chef Portrait + Chef-Hat HP Pips + Brass Stopwatch Timer */}
+            <div className="pointer-events-auto flex items-center gap-2.5">
+              <div className="ck-currency-plaque flex h-12 w-12 shrink-0 items-center justify-center rounded-xl p-1">
+                <img
+                  src={CORE_SPRITES.chefKnight}
+                  alt="Chef Knight"
+                  className="h-full w-full object-contain"
+                />
+              </div>
 
-      {/* Dungeon Brass Kitchen Countdown Bar + 4 Illustrated Signature Skill Medallions */}
-      {snapshot.scene === 'dungeon' && (
-        <div
-          data-testid="hud-timer"
-          className={`pointer-events-none fixed top-14 left-0 z-30 flex flex-col items-center gap-1.5 px-4 transition-[right] ${
-            debugOpen ? 'right-[21.5rem]' : 'right-0'
-          }`}
-        >
-          <div className="ck-parchment flex w-76 items-center gap-2.5 rounded-2xl px-3 py-1.5 text-xs">
-            <span
-              className={`font-black ${
-                lowTime ? 'animate-pulse text-rose-600' : 'text-[#78350f]'
-              }`}
-            >
-              ⏱
-            </span>
-            <div className="h-3 flex-1 overflow-hidden rounded-full border-2 border-[#3b2314] bg-[#4a2b17]">
-              <div
-                className={`h-full transition-[width] ${
-                  lowTime
-                    ? 'bg-gradient-to-r from-rose-600 to-rose-400'
-                    : midTime
-                      ? 'bg-gradient-to-r from-amber-500 to-yellow-300'
-                      : 'bg-gradient-to-r from-sky-500 to-cyan-300'
-                }`}
-                style={{ width: `${Math.round(timerRatio * 100)}%` }}
-              />
+              <div className="flex flex-col gap-1">
+                {/* White Chef-Hat Health Pips + Exact HP readout */}
+                <div
+                  data-testid="hud-hp"
+                  className="flex items-center gap-1.5"
+                >
+                  <div className="flex items-center gap-1">
+                    {Array.from({ length: totalHats }, (_, i) => (
+                      <svg
+                        key={i}
+                        viewBox="0 0 28 24"
+                        className={`h-4 w-5 transition ${
+                          i < litHats ? 'opacity-100' : 'opacity-25'
+                        }`}
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M5 17 C1 15 2 7 9 7 C11 2 17 2 19 7 C26 7 27 15 23 17 L21 21 L7 21 Z"
+                          fill={i < litHats ? '#f7f4ec' : '#3a3438'}
+                          stroke="#1b1416"
+                          strokeWidth="2.4"
+                        />
+                      </svg>
+                    ))}
+                  </div>
+                  <span className="font-mono text-[11px] font-black text-amber-100 drop-shadow">
+                    {snapshot.player.hp}/{snapshot.player.maxHp}
+                  </span>
+                </div>
+
+                {/* Official Brass Kitchen Stopwatch Countdown Bar */}
+                <div
+                  data-testid="hud-timer"
+                  className="flex items-center gap-1.5"
+                >
+                  <span
+                    className={`flex h-6 w-6 items-center justify-center rounded-full border-2 border-[#1b1416] bg-[#f3e4c3] text-xs font-black ${
+                      lowTime ? 'animate-pulse text-rose-600' : 'text-[#5c361a]'
+                    }`}
+                  >
+                    ⏱
+                  </span>
+                  <div className="h-3.5 w-44 overflow-hidden rounded-full border-2 border-[#3b2314] bg-[#2a1a14] shadow-inner">
+                    <div
+                      className={`h-full transition-[width] ${
+                        lowTime
+                          ? 'bg-gradient-to-r from-rose-600 to-rose-400'
+                          : midTime
+                            ? 'bg-gradient-to-r from-amber-500 to-yellow-300'
+                            : 'bg-gradient-to-r from-[#d4a520] to-[#facc15]'
+                      }`}
+                      style={{ width: `${Math.round(timerRatio * 100)}%` }}
+                    />
+                  </div>
+                  <span
+                    className={`w-11 font-mono text-xs font-black drop-shadow ${
+                      lowTime ? 'text-rose-400' : 'text-amber-100'
+                    }`}
+                  >
+                    {snapshot.run.timeRemainingSec.toFixed(1)}s
+                  </span>
+                </div>
+              </div>
             </div>
-            <span
-              className={`w-12 text-right font-mono font-black ${
-                lowTime ? 'text-rose-700' : 'text-[#3b200c]'
-              }`}
-            >
-              {snapshot.run.timeRemainingSec.toFixed(1)}s
-            </span>
-          </div>
 
+            {/* Top-Right: Official Green Floor Quota Bar + 1F-4F Label + Compact Controls */}
+            <div className="pointer-events-auto flex flex-col items-end gap-1.5">
+              <div className="flex items-center gap-2">
+                <div
+                  data-testid="hud-kills"
+                  className="flex items-center gap-2 rounded-xl border-2 border-[#2b180c] bg-[#1e1513]/90 px-2.5 py-1"
+                >
+                  {snapshot.run.bigChestSpawned ? (
+                    <span className="font-mono text-xs font-black text-amber-300">
+                      👑 大宝箱已现
+                    </span>
+                  ) : snapshot.run.layerPortalOpen ? (
+                    <span className="font-mono text-xs font-black text-sky-300">
+                      🌀 传送门已开
+                    </span>
+                  ) : (
+                    <>
+                      <div className="h-3 w-32 overflow-hidden rounded-full border-2 border-[#3b2314] bg-[#2a1a14]">
+                        <div
+                          className="h-full bg-gradient-to-r from-[#588a32] to-[#84cc16] transition-[width]"
+                          style={{
+                            width: `${Math.min(
+                              100,
+                              Math.round(
+                                (snapshot.run.layerKills /
+                                  Math.max(1, snapshot.run.layerKillTarget)) *
+                                  100,
+                              ),
+                            )}%`,
+                          }}
+                        />
+                      </div>
+                      <span className="font-mono text-[11px] font-black text-lime-200">
+                        {snapshot.run.layerKills}/{snapshot.run.layerKillTarget}
+                      </span>
+                    </>
+                  )}
+                  <span className="font-serif text-sm font-black text-amber-200">
+                    {snapshot.run.layerIndex}F
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => onSetAutoAttack(!snapshot.autoAttack)}
+                  className={`rounded-xl px-2 py-1 text-xs font-bold ${
+                    snapshot.autoAttack ? 'ck-gold-btn' : 'ck-wood-btn'
+                  }`}
+                  title="开启后将按攻速自动挥砍"
+                >
+                  🔪 自动: {snapshot.autoAttack ? '开' : '关'}
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="hud-quests-btn"
+                  onClick={onOpenQuests}
+                  className={`relative rounded-xl px-2 py-1 text-xs font-bold ${
+                    snapshot.claimableQuestCount > 0
+                      ? 'ck-crimson-btn'
+                      : 'ck-wood-btn'
+                  }`}
+                >
+                  📜
+                  {snapshot.claimableQuestCount > 0 && (
+                    <span
+                      data-testid="hud-quests-badge"
+                      className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full border border-[#4c0519] bg-amber-300 px-1 font-mono text-[10px] font-black text-[#4c0519]"
+                    >
+                      {snapshot.claimableQuestCount}
+                    </span>
+                  )}
+                </button>
+
+                {renderUtilityButtons()}
+
+                <button
+                  type="button"
+                  onClick={() => onGoToScene('kitchen')}
+                  className="ck-wood-btn rounded-xl px-2 py-1 text-xs font-bold"
+                >
+                  🍲 厨房
+                </button>
+              </div>
+            </div>
+          </header>
+
+          {/* Left Margin Vertical Run Loot & Currency Tally (steam_ss_0/2/4.jpg) */}
+          <aside className="pointer-events-none fixed top-20 left-3 z-30 flex flex-col gap-1.5 rounded-xl border-2 border-[#2b180c] bg-[#161113]/82 px-2.5 py-2 font-mono text-xs font-bold text-amber-100">
+            <div className="text-[10px] font-black text-amber-300/90">
+              {activeBiome?.nameZh} {snapshot.run.layerIndex}/4
+            </div>
+            <div
+              data-testid="hud-gold"
+              className="flex items-center gap-1.5 text-amber-200"
+            >
+              <img
+                src={getCurrencySpriteUrl('gold')}
+                alt="Gold"
+                className="h-4 w-4 object-contain"
+              />
+              {formatNumber(snapshot.currencies.gold)}
+            </div>
+            <div
+              data-testid="hud-green-gems"
+              className="flex items-center gap-1.5 text-emerald-300"
+            >
+              <img
+                src={getCurrencySpriteUrl('greenGems')}
+                alt="Green Gems"
+                className="h-4 w-4 object-contain"
+              />
+              {formatNumber(snapshot.currencies.greenGems)}
+            </div>
+            <div
+              data-testid="hud-red-gems"
+              className="flex items-center gap-1.5 text-rose-300"
+            >
+              <img
+                src={getCurrencySpriteUrl('redGems')}
+                alt="Red Gems"
+                className="h-4 w-4 object-contain"
+              />
+              {formatNumber(snapshot.currencies.redGems)}
+            </div>
+            {showSpicePill && (
+              <div
+                data-testid="hud-spice-bags"
+                className="flex items-center gap-1.5 text-purple-300"
+              >
+                <img
+                  src={CORE_SPRITES.spiceBag}
+                  alt="Spice Bags"
+                  className="h-4 w-4 object-contain"
+                />
+                {snapshot.cooking.seasoningBags}
+              </div>
+            )}
+            {runIngredients.length > 0 && (
+              <div className="mt-1 space-y-1 border-t border-amber-200/20 pt-1">
+                {runIngredients.map(([ingId, qty]) => {
+                  const def = INGREDIENTS_BY_ID.get(ingId);
+                  return (
+                    <div key={ingId} className="flex items-center gap-1.5 text-amber-50">
+                      <img
+                        src={getIngredientSpriteUrl(ingId)}
+                        alt={def?.nameZh ?? ingId}
+                        className="h-4 w-4 object-contain"
+                      />
+                      <span>{qty}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </aside>
+
+          {/* Center-Top Layer Transition Banner */}
+          {snapshot.layerBanner && (
+            <div className="pointer-events-none fixed top-16 right-0 left-0 z-30 flex justify-center">
+              <div
+                data-testid="layer-banner"
+                className="ck-parchment rounded-full px-5 py-1 text-xs font-black tracking-wide text-[#5c2d0e]"
+              >
+                ⚔️ {snapshot.layerBanner.text}
+              </div>
+            </div>
+          )}
+
+          {/* Bottom-Center Signature Skill Slots flanking Backpack (steam_ss_0/2.jpg) */}
           {snapshot.unlockedSignatureSkills.length > 0 && (
             <div
               data-testid="hud-signatures"
-              className="ck-wood-pill flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-[11px]"
+              className="pointer-events-none fixed right-0 bottom-11 left-0 z-30 flex justify-center"
             >
-              {snapshot.unlockedSignatureSkills.map((sid) => {
-                const cdRatio = snapshot.run.signatureCooldowns[sid] ?? 0;
-                const readyPct = Math.round((1 - cdRatio) * 100);
-                return (
-                  <span
-                    key={sid}
-                    className="relative flex items-center gap-1 overflow-hidden rounded-lg border border-[#2b180c] bg-[#2a170c] px-2 py-0.5 font-bold text-amber-100"
-                  >
+              <div className="ck-wood-pill flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-[11px]">
+                {snapshot.unlockedSignatureSkills.map((sid) => {
+                  const cdRatio = snapshot.run.signatureCooldowns[sid] ?? 0;
+                  const readyPct = Math.round((1 - cdRatio) * 100);
+                  return (
                     <span
-                      className="pointer-events-none absolute inset-y-0 left-0 bg-amber-500/35 transition-[width]"
-                      style={{ width: `${readyPct}%` }}
-                    />
-                    <img
-                      src={getSignatureSpriteUrl(sid)}
-                      alt={SIGNATURE_LABELS[sid]}
-                      className="relative z-10 h-4 w-4 object-contain"
-                    />
-                    <span className="relative z-10">{SIGNATURE_LABELS[sid]}</span>
-                  </span>
-                );
-              })}
+                      key={sid}
+                      className="relative flex items-center gap-1 overflow-hidden rounded-lg border-2 border-[#2b180c] bg-[#2a170c] px-2 py-0.5 font-bold text-amber-100"
+                    >
+                      <span
+                        className="pointer-events-none absolute inset-y-0 left-0 bg-amber-500/35 transition-[width]"
+                        style={{ width: `${readyPct}%` }}
+                      />
+                      <img
+                        src={getSignatureSpriteUrl(sid)}
+                        alt={SIGNATURE_LABELS[sid]}
+                        className="relative z-10 h-4 w-4 object-contain"
+                      />
+                      <span className="relative z-10">{SIGNATURE_LABELS[sid]}</span>
+                    </span>
+                  );
+                })}
+              </div>
             </div>
           )}
-
-          {snapshot.layerBanner && (
-            <div
-              data-testid="layer-banner"
-              className="ck-parchment mt-1 rounded-full px-5 py-1 text-xs font-black tracking-wide text-[#5c2d0e]"
-            >
-              ⚔️ {snapshot.layerBanner.text}
-            </div>
-          )}
-        </div>
+        </>
       )}
 
       {/* Golden Parchment Achievement Unlocked Banner */}
@@ -522,9 +740,9 @@ export function HUD({
         </div>
       )}
 
-      {/* Bottom contextual onboarding guide, transient notice, interaction prompt, and control hint */}
+      {/* Bottom contextual onboarding guide, transient notice, and interaction prompt */}
       {isPlayable && (
-        <div className="pointer-events-none fixed right-0 bottom-3 left-0 z-30 flex flex-col items-center gap-1.5 px-4">
+        <div className="pointer-events-none fixed right-0 bottom-11 left-0 z-30 flex flex-col items-center gap-1 px-4">
           {snapshot.onboardingHint && snapshot.activeModal === 'none' && (
             <div
               data-testid="onboarding-banner"
@@ -543,19 +761,13 @@ export function HUD({
             </div>
           )}
 
-          {snapshot.nearbyInteractable ? (
+          {snapshot.nearbyInteractable && (
             <div
               data-testid="interact-prompt"
-              className="ck-wood-pill rounded-xl px-4 py-1.5 text-xs font-bold text-amber-100"
+              className="ck-wood-pill rounded-xl px-4 py-1 text-xs font-bold text-amber-100"
             >
               {snapshot.nearbyInteractable.icon}{' '}
               {snapshot.nearbyInteractable.promptZh}
-            </div>
-          ) : (
-            <div className="rounded-xl border-2 border-[#2b180c] bg-[#2a170c]/88 px-3.5 py-1 text-[11px] font-medium text-amber-100/85 shadow">
-              {snapshot.scene === 'dungeon'
-                ? 'WASD / 手柄移动 · 鼠标 / 右摇杆瞄准 · 跟着边缘箭头找卷轴与传送门 · 第 4 层大宝箱通关解锁下一区域'
-                : '靠近大锅烹煮 · 解锁调味台撒香料 ×3 售价 · 拉面车柜台卖菜赚金币 · 走近或点击炉灶/任务板/地牢入口'}
             </div>
           )}
         </div>

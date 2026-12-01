@@ -1,27 +1,36 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
-  <defs>
-
-    <radialGradient id="gck_skin" cx="38%" cy="32%" r="68%">
-      <stop offset="0%" stop-color="#86efac"/>
-      <stop offset="65%" stop-color="#22c55e"/>
-      <stop offset="100%" stop-color="#15803d"/>
-    </radialGradient>
-    
-  </defs>
-
-    <ellipse cx="64" cy="110" rx="28" ry="8" fill="rgba(43,27,18,0.26)"/>
-    <path d="M36 62 L14 54 L30 74 Z" fill="url(#gck_skin)" stroke="#2b1b12" stroke-width="4.5" stroke-linejoin="round"/>
-    <path d="M92 62 L114 54 L98 74 Z" fill="url(#gck_skin)" stroke="#2b1b12" stroke-width="4.5" stroke-linejoin="round"/>
-    <rect x="40" y="80" width="48" height="28" rx="12" fill="#f8fafc" stroke="#2b1b12" stroke-width="4.5"/>
-    <circle cx="64" cy="64" r="26" fill="url(#gck_skin)" stroke="#2b1b12" stroke-width="5"/>
-    <circle cx="55" cy="62" r="3.8" fill="#2b1b12"/>
-    <circle cx="73" cy="62" r="3.8" fill="#2b1b12"/>
-    <path d="M55 73 Q64 79 73 73" stroke="#2b1b12" stroke-width="3.2" stroke-linecap="round"/>
-    <!-- Mini white chef hat -->
-    <path d="M46 44 C38 38 40 22 52 24 C56 14 72 14 76 24 C88 22 90 38 82 44 Z" fill="#ffffff" stroke="#2b1b12" stroke-width="4.5"/>
-    <rect x="47" y="39" width="34" height="8" rx="2" fill="#fef3c7" stroke="#2b1b12" stroke-width="3.5"/>
-    <!-- Stirring wooden ladle -->
-    <line x1="94" y1="98" x2="112" y2="66" stroke="#92400e" stroke-width="6" stroke-linecap="round"/>
-    <circle cx="114" cy="62" r="9" fill="#d97706" stroke="#2b1b12" stroke-width="3.5"/>
-    
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <ellipse cx="64" cy="113" rx="28" ry="8" fill="#0d0a0c" opacity="0.45"/>
+  <!-- Stubby goblin feet -->
+  <g stroke="#1b1416" stroke-width="3.6" fill="#6d944a">
+    <ellipse cx="50" cy="107" rx="9" ry="6"/>
+    <ellipse cx="78" cy="107" rx="9" ry="6"/>
+  </g>
+  <!-- Tattered burlap tunic -->
+  <path d="M40 72 L88 72 L95 103 L82 99 L73 105 L64 99 L55 105 L46 99 L33 103 Z" fill="#7b8a99" stroke="#1b1416" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M76 74 L87 74 L92 100 L82 97 L75 101 Z" fill="#5c6978" stroke="none"/>
+  <!-- Stitch marks & tiny skull brooch -->
+  <path d="M43 92 L49 90 M81 90 L87 92 M46 84 L46 94" stroke="#1b1416" stroke-width="2.2" stroke-linecap="round"/>
+  <circle cx="64" cy="84" r="7" fill="#e8dfc5" stroke="#1b1416" stroke-width="2.6"/>
+  <circle cx="61.5" cy="83.5" r="1.4" fill="#1b1416"/>
+  <circle cx="66.5" cy="83.5" r="1.4" fill="#1b1416"/>
+  <rect x="61.5" y="87.5" width="5" height="2" rx="1" fill="#1b1416"/>
+  <!-- Little arms -->
+  <ellipse cx="34" cy="83" rx="8" ry="10" fill="#7da657" stroke="#1b1416" stroke-width="3.5"/>
+  <ellipse cx="94" cy="83" rx="8" ry="10" fill="#7da657" stroke="#1b1416" stroke-width="3.5"/>
+  <!-- Big wide floppy pointy ears -->
+  <path d="M36 52 C14 44 10 56 18 65 C25 70 35 67 41 64 Z" fill="#7da657" stroke="#1b1416" stroke-width="3.8" stroke-linejoin="round"/>
+  <path d="M92 52 C114 44 118 56 110 65 C103 70 93 67 87 64 Z" fill="#6a9147" stroke="#1b1416" stroke-width="3.8" stroke-linejoin="round"/>
+  <!-- Round cute goblin head -->
+  <ellipse cx="64" cy="55" rx="28" ry="23" fill="#85b05d" stroke="#1b1416" stroke-width="4"/>
+  <path d="M80 37 A26 22 0 0 1 88 64 A25 20 0 0 1 65 76 C75 71 82 56 80 37 Z" fill="#6b9347" stroke="none"/>
+  <ellipse cx="52" cy="43" rx="9" ry="4" fill="#a7cf7e" opacity="0.55" stroke="none"/>
+  <!-- Cute dot eyes, button nose, tiny smile -->
+  <circle cx="52" cy="56" r="4.2" fill="#1b1416"/>
+  <circle cx="76" cy="56" r="4.2" fill="#1b1416"/>
+  <circle cx="50.7" cy="54.6" r="1.4" fill="#ffffff"/>
+  <circle cx="74.7" cy="54.6" r="1.4" fill="#ffffff"/>
+  <ellipse cx="64" cy="60" rx="4.5" ry="3" fill="#6a9147" stroke="#1b1416" stroke-width="2.2"/>
+  <path d="M58 67 Q64 71 70 67" fill="none" stroke="#1b1416" stroke-width="2.8" stroke-linecap="round"/>
+  <path d="M44 35 C34 31 35 16 49 16 C54 8 74 8 79 16 C93 16 94 31 84 35 Z" fill="#f7f4ec" stroke="#1b1416" stroke-width="3.5"/>
+  <rect x="45" y="32" width="38" height="7" rx="3" fill="#e2dccb" stroke="#1b1416" stroke-width="3"/>
 </svg>

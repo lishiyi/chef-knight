@@ -51,12 +51,12 @@ const SEASON_DEBOUNCE_SEC = 0.28;
 const SEASONING_VALUE_MULTIPLIER = 3;
 const GOBLIN_SLIDE_SPEED = 200;
 
-/** Queue slots neatly positioned along the north side of the serving counter (880..1070, y=260). */
+/** Queue slots positioned in the lower-left foreground in front of the red-roofed Food Cart (matching official 2.5D kitchen). */
 const CUSTOMER_QUEUE_SLOTS: readonly { readonly x: number; readonly y: number }[] = [
-  { x: 912, y: 226 },
-  { x: 964, y: 226 },
-  { x: 1016, y: 226 },
-  { x: 1068, y: 226 },
+  { x: 204, y: 548 },
+  { x: 148, y: 562 },
+  { x: 94, y: 546 },
+  { x: 46, y: 566 },
 ];
 
 /** Pure data-driven check: returns true iff inventory meets every ingredient requirement. */
@@ -362,14 +362,14 @@ export class CookingSystem implements IGameSystem {
       ? baseGold * SEASONING_VALUE_MULTIPLIER
       : baseGold;
 
-    // Pop front goblin into cheerful walk-off state and advance queue slots
+    // Pop front goblin into cheerful walk-off state (exiting left carrying dish) and advance queue slots
     const servedGoblin = this.customers.shift()!;
     this.departingCustomers.push({
       id: servedGoblin.id,
       x: servedGoblin.x,
       y: servedGoblin.y,
-      vx: 70,
-      vy: -65,
+      vx: -95,
+      vy: 18,
       recipeId: recipe.id,
       dishIcon: recipe.visual.icon,
       remainingSec: 0.9,
@@ -568,8 +568,8 @@ export class CookingSystem implements IGameSystem {
     this.customers.push({
       id: `goblin_${this.goblinSeq}`,
       slotIndex,
-      x: slot.x + 80,
-      y: slot.y - 45,
+      x: Math.max(-24, slot.x - 95),
+      y: slot.y + 10,
       targetX: slot.x,
       targetY: slot.y,
       happyTimerSec: 0,
