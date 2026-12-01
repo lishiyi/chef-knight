@@ -1085,6 +1085,21 @@ export class GameEngine {
     return false;
   }
 
+  getHazardStateForTest(): {
+    readonly traps: ReadonlyArray<{ readonly mechanic: string; readonly damage: number }>;
+    readonly enemyDefIds: readonly string[];
+    readonly invulnerableTimerSec: number;
+  } {
+    return {
+      traps: this.combatSystem.traps.map((t) => ({
+        mechanic: t.mechanic,
+        damage: t.damage,
+      })),
+      enemyDefIds: this.combatSystem.enemies.map((e) => e.defId),
+      invulnerableTimerSec: this.combatSystem.playerHealth.invulnerableTimerSec,
+    };
+  }
+
   // --- Snapshot Subscription ---
 
   subscribeSnapshot(listener: SnapshotListener): () => void {
@@ -1540,6 +1555,9 @@ export class GameEngine {
             onCameraShake: (intensity, sec) => {
               this.renderer.camera.triggerShake(intensity, sec);
             },
+            onTrapPushPlayer: (dx, dy) => {
+              this.movementSystem.applyExternalPush(dx, dy, this.activeLayout);
+            },
             onParticles: (opts) => {
               this.renderer.effects.spawnBurst(opts);
             },
@@ -1876,6 +1894,21 @@ export class GameEngine {
       scrolls: this.combatSystem.scrolls,
       traps: this.combatSystem.traps,
     });
+
+    // Biome 3 (Juicy Jungle): Carnivorous Plants ARE the environmental hazard — seed 2–3 rooted plants immediately
+    const biome = BIOMES_BY_ID.get(this.runState.biomeId);
+    if (biome?.trap.mechanic === 'carnivorous_ambush') {
+      const ambushCount = this.runState.layerIndex >= 3 ? 3 : 2;
+      for (let i = 0; i < ambushCount; i += 1) {
+        this.spawnSystem.spawnSpecificEnemy({
+          enemyId: 'carnivorous_plant',
+          layout: this.activeLayout,
+          playerX: player.x,
+          playerY: player.y,
+          enemies: this.combatSystem.enemies,
+        });
+      }
+    }
   }
 
   private getLayerKillTarget(): number {
@@ -1935,6 +1968,7 @@ export class GameEngine {
     this.lastLowTimeTickInt = -1;
 
     this.combatSystem.clearLayerEntities();
+    this.combatSystem.grantTransitionInvulnerability();
     this.spawnSystem.resetForNextLayer();
     this.loadSceneLayout(getDungeonLayout(this.runState.biomeId, nextLayer));
     this.populateCurrentLayerObjects();

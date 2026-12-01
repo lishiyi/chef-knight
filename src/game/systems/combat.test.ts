@@ -143,7 +143,7 @@ describe('M2 Combat, Enemy AI & Loot Drops', () => {
     }
     expect(engine.getSnapshot().player.hp).toBe(PLAYER_BASE_STATS.maxHp);
 
-    // Biome 3 Carnivorous Plant snaps after its 0.65s telegraph when player lingers nearby
+    // Biome 3 Carnivorous Plant snaps after its 0.72s telegraph dealing 25 HP (1 Chef Hat)
     engine.spawnDebugEnemy('carnivorous_plant', {
       x: s0.player.x + 48,
       y: s0.player.y,
@@ -151,7 +151,7 @@ describe('M2 Combat, Enemy AI & Loot Drops', () => {
     for (let i = 0; i < 65; i += 1) {
       engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
     }
-    expect(engine.getSnapshot().player.hp).toBe(PLAYER_BASE_STATS.maxHp - 12);
+    expect(engine.getSnapshot().player.hp).toBe(PLAYER_BASE_STATS.maxHp - 25);
 
     // resetRun() restores HP and removes all enemies/drops
     engine.resetRun();

@@ -46,6 +46,13 @@ export interface ActiveTrapEntity {
   y: number;
   vx: number;
   vy: number;
+  /** Unit flow direction for wall-mounted `sewer_stream` channels. */
+  dirX: number;
+  dirY: number;
+  /** Channel reach length for `sewer_stream`. */
+  length: number;
+  /** Channel half-width for `sewer_stream`. */
+  halfWidth: number;
   readonly radius: number;
   readonly damage: number;
   readonly color: string;

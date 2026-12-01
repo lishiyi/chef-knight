@@ -1,6 +1,10 @@
 import type { AchievementId, BiomeId } from './types';
 
-export type TrapMechanic = 'periodic_zone' | 'moving_hazard' | 'projectile_burst';
+export type TrapMechanic =
+  | 'none'
+  | 'sewer_stream'
+  | 'carnivorous_ambush'
+  | 'falling_rock';
 
 export interface TrapDef {
   readonly id: string;
@@ -52,7 +56,11 @@ export interface BiomeDef {
 }
 
 /**
- * Full 4 Biomes × 4 Layers configuration using all 12 progressive enemies and 4 biome traps.
+ * Full 4 Biomes × 4 Layers configuration aligned with original Steam Chef Knight hazards:
+ * 1) Fungal Foyer: peaceful starter zone (no damaging floor traps)
+ * 2) Seafood Sewers: wall-mounted periodic Sewer Streams
+ * 3) Juicy Jungle: snapping Carnivorous Plants (no bullet-hell floor turrets)
+ * 4) Candy Caverns: telegraphed Falling Cavern Rocks / Crystal Boulders
  */
 export const BIOMES: readonly BiomeDef[] = [
   {
@@ -68,14 +76,14 @@ export const BIOMES: readonly BiomeDef[] = [
       accent: '#d97757',
     },
     trap: {
-      id: 'spore_puff',
-      nameZh: '孢子轻雾菌',
-      mechanic: 'periodic_zone',
-      intervalSec: 5.5,
-      telegraphSec: 1.2,
-      activeSec: 1.8,
+      id: 'none',
+      nameZh: '无（安全新手区）',
+      mechanic: 'none',
+      intervalSec: 0,
+      telegraphSec: 0,
+      activeSec: 0,
       damage: 0,
-      radius: 56,
+      radius: 0,
       color: '#a855f7',
     },
     layers: [
@@ -151,14 +159,14 @@ export const BIOMES: readonly BiomeDef[] = [
       accent: '#38bdf8',
     },
     trap: {
-      id: 'sewer_geyser',
-      nameZh: '暗流喷泉',
-      mechanic: 'periodic_zone',
-      intervalSec: 5.2,
-      telegraphSec: 1.15,
-      activeSec: 1.4,
-      damage: 10,
-      radius: 60,
+      id: 'sewer_stream',
+      nameZh: '下水道喷涌水流',
+      mechanic: 'sewer_stream',
+      intervalSec: 5.4,
+      telegraphSec: 1.25,
+      activeSec: 1.8,
+      damage: 25,
+      radius: 44,
       color: '#06b6d4',
     },
     layers: [
@@ -234,14 +242,14 @@ export const BIOMES: readonly BiomeDef[] = [
       accent: '#84cc16',
     },
     trap: {
-      id: 'thorn_burst',
-      nameZh: '荆棘弹射花苞',
-      mechanic: 'projectile_burst',
-      intervalSec: 5.0,
-      telegraphSec: 1.1,
-      activeSec: 1.2,
-      damage: 12,
-      radius: 52,
+      id: 'carnivorous_ambush',
+      nameZh: '食人花伏击',
+      mechanic: 'carnivorous_ambush',
+      intervalSec: 0,
+      telegraphSec: 0.72,
+      activeSec: 0.25,
+      damage: 25,
+      radius: 0,
       color: '#84cc16',
     },
     layers: [
@@ -317,15 +325,15 @@ export const BIOMES: readonly BiomeDef[] = [
       accent: '#f472b6',
     },
     trap: {
-      id: 'caramel_wave',
-      nameZh: '滚烫焦糖浪',
-      mechanic: 'moving_hazard',
+      id: 'falling_rock',
+      nameZh: '洞窟落石',
+      mechanic: 'falling_rock',
       intervalSec: 4.8,
-      telegraphSec: 1.0,
-      activeSec: 1.6,
-      damage: 14,
-      radius: 66,
-      color: '#f59e0b',
+      telegraphSec: 1.15,
+      activeSec: 0.75,
+      damage: 25,
+      radius: 58,
+      color: '#f472b6',
     },
     layers: [
       {

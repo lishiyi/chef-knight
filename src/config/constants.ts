@@ -40,6 +40,12 @@ export const DEFAULT_MASTER_VOLUME = 0.85;
 export const DEFAULT_SFX_VOLUME = 1.0;
 export const DEFAULT_BGM_VOLUME = 0.7;
 
+/** Discrete Chef-Hat health unit (100 base HP = 4 Chef Hats; 1 hazard hit = 1 Chef Hat). */
+export const HP_PER_CHEF_HAT = 25;
+
+/** Brief invulnerability granted on layer transitions (matches official Steam QoL patch). */
+export const LAYER_TRANSITION_IFRAMES_SEC = 1.5;
+
 /** Phase 0 locked baseline: starter player combat & survivability stats. */
 export const PLAYER_BASE_STATS = {
   maxHp: 100,

@@ -1,4 +1,5 @@
 import { memo } from 'react';
+import { HP_PER_CHEF_HAT } from '@/config/constants';
 import {
   ACHIEVEMENTS,
   BIOMES_BY_ID,
@@ -106,12 +107,14 @@ export const HUD = memo(function HUD({
       : snapshot.selectedBiomeId,
   );
   const isPlayable = snapshot.scene === 'kitchen' || snapshot.scene === 'dungeon';
-  const hpRatio =
-    snapshot.player.maxHp > 0
-      ? Math.max(0, Math.min(1, snapshot.player.hp / snapshot.player.maxHp))
-      : 0;
-  const totalHats = Math.max(3, Math.min(5, Math.ceil(snapshot.player.maxHp / 35)));
-  const litHats = Math.ceil(hpRatio * totalHats);
+  const totalHats = Math.max(
+    1,
+    Math.min(8, Math.round(snapshot.player.maxHp / HP_PER_CHEF_HAT)),
+  );
+  const litHats = Math.max(
+    0,
+    Math.min(totalHats, Math.ceil(snapshot.player.hp / HP_PER_CHEF_HAT)),
+  );
 
   const timerRatio =
     snapshot.run.durationSec > 0

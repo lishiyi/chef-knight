@@ -156,6 +156,14 @@ export class MovementSystem implements IGameSystem {
     this.nearbyInteractable = this.findNearestInteractable(layout);
   }
 
+  /** Applies an external environmental push (e.g. Sewer Stream current) with wall/obstacle clamping. */
+  applyExternalPush(dx: number, dy: number, layout: SceneLayout): void {
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
+    this.player.x += dx;
+    this.player.y += dy;
+    this.clampAndResolve(layout);
+  }
+
   stepMovement(options: {
     dtSec: number;
     layout: SceneLayout;

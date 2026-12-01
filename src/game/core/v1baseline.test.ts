@@ -121,7 +121,11 @@ describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
       expect(engine.enterBiomeDungeon(biomeId)).toBe(true);
       const s0 = engine.getSnapshot();
       expect(s0.run.biomeId).toBe(biomeId);
-      expect(s0.diagnostics.trapCount).toBeGreaterThanOrEqual(2);
+      if (biomeId === 'seafood_sewers' || biomeId === 'candy_caverns') {
+        expect(s0.diagnostics.trapCount).toBeGreaterThanOrEqual(2);
+      } else {
+        expect(s0.diagnostics.trapCount).toBe(0);
+      }
 
       // Spawn sturdy enemies around player's 72px spatula orbit ring so all 4 signature skills connect cleanly
       if (biomeId === 'fungal_foyer') {

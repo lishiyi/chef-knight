@@ -1,4 +1,8 @@
-import { COMPACT_CONE_MAX_DEG, PLAYER_BASE_STATS } from '@/config/constants';
+import {
+  COMPACT_CONE_MAX_DEG,
+  LAYER_TRANSITION_IFRAMES_SEC,
+  PLAYER_BASE_STATS,
+} from '@/config/constants';
 import {
   ENEMIES_BY_ID,
   INGREDIENTS_BY_ID,
@@ -37,12 +41,13 @@ import type { IGameSystem } from './types';
 const SLASH_EFFECT_DURATION_SEC = 0.16;
 const ENEMY_HIT_FLASH_SEC = 0.1;
 const ENEMY_KNOCKBACK_SPEED = 260;
-const PLAYER_IFRAMES_SEC = 0.65;
+const PLAYER_IFRAMES_SEC = 0.95;
 const PLAYER_HIT_FLASH_SEC = 0.16;
 const LOOT_POP_SETTLE_SEC = 0.16;
 const LOOT_MAGNET_SPEED = 410;
 const SPATULA_HIT_RADIUS = 18;
 const ENEMY_SEPARATION_STRENGTH = 110;
+const SEWER_STREAM_PUSH_SPEED = 145;
 
 function normalizeAngleRad(angle: number): number {
   let a = angle;
@@ -105,6 +110,7 @@ export interface CombatStepCallbacks {
   readonly onPlaySfx: (kind: SfxKind) => void;
   readonly onHitStop: (durationSec: number) => void;
   readonly onCameraShake: (intensity: number, durationSec: number) => void;
+  readonly onTrapPushPlayer?: (dx: number, dy: number) => void;
   readonly onParticles?: (options: {
     x: number;
     y: number;
@@ -192,6 +198,16 @@ export class CombatSystem implements IGameSystem {
 
   setHitFlashEnabled(enabled: boolean): void {
     this.hitFlashEnabled = enabled;
+  }
+
+  /** Grants brief invulnerability during layer transitions (matches Steam QoL patch). */
+  grantTransitionInvulnerability(
+    durationSec: number = LAYER_TRANSITION_IFRAMES_SEC,
+  ): void {
+    this.playerHealth.invulnerableTimerSec = Math.max(
+      this.playerHealth.invulnerableTimerSec,
+      Math.max(0, durationSec),
+    );
   }
 
   syncPlayerStats(
@@ -528,8 +544,8 @@ export class CombatSystem implements IGameSystem {
       openedBigChest = true;
     }
 
-    // 3) Biome-specific environmental hazards (periodic_zone, projectile_burst, moving_hazard)
-    if (this.updateTraps(dtSec, layout, player, godMode, callbacks)) {
+    // 3) Biome-specific environmental hazards (sewer_stream, falling_rock)
+    if (this.updateTraps(dtSec, layout, player, godMode, callbacks, rng)) {
       playerDefeated = true;
       changed = true;
     }
@@ -1375,25 +1391,12 @@ export class CombatSystem implements IGameSystem {
     player: Readonly<PlayerSpatialState>,
     godMode: boolean,
     callbacks: CombatStepCallbacks,
+    rng: () => number,
   ): boolean {
     let defeated = false;
     for (const trap of this.traps) {
-      // Moving caramel wave bounces cleanly off inner walls
-      if (trap.mechanic === 'moving_hazard') {
-        trap.x += trap.vx * dtSec;
-        trap.y += trap.vy * dtSec;
-        const minX = layout.wallThickness + trap.radius;
-        const maxX = layout.width - layout.wallThickness - trap.radius;
-        const minY = layout.wallThickness + trap.radius;
-        const maxY = layout.height - layout.wallThickness - trap.radius;
-        if (trap.x < minX || trap.x > maxX) {
-          trap.vx = -trap.vx;
-          trap.x = Math.max(minX, Math.min(maxX, trap.x));
-        }
-        if (trap.y < minY || trap.y > maxY) {
-          trap.vy = -trap.vy;
-          trap.y = Math.max(minY, Math.min(maxY, trap.y));
-        }
+      if (trap.mechanic === 'none' || trap.mechanic === 'carnivorous_ambush') {
+        continue;
       }
 
       trap.phaseTimerSec -= dtSec;
@@ -1401,6 +1404,21 @@ export class CombatSystem implements IGameSystem {
         trap.phase = 'telegraph';
         trap.phaseTimerSec = trap.telegraphSec;
         trap.hasFiredBurst = false;
+
+        // Falling Cavern Rocks pick a fresh floor target each cycle (biased near player's zone)
+        if (trap.mechanic === 'falling_rock') {
+          const margin = layout.wallThickness + trap.radius + 16;
+          const minX = margin;
+          const maxX = Math.max(minX + 1, layout.width - margin);
+          const minY = margin;
+          const maxY = Math.max(minY + 1, layout.height - margin);
+          const offsetAngle = rng() * Math.PI * 2;
+          const offsetDist = 70 + rng() * 210;
+          const candX = player.x + Math.cos(offsetAngle) * offsetDist;
+          const candY = player.y + Math.sin(offsetAngle) * offsetDist;
+          trap.x = Math.max(minX, Math.min(maxX, candX));
+          trap.y = Math.max(minY, Math.min(maxY, candY));
+        }
       } else if (trap.phase === 'telegraph' && trap.phaseTimerSec <= 0) {
         trap.phase = 'active';
         trap.phaseTimerSec = trap.activeSec;
@@ -1412,34 +1430,55 @@ export class CombatSystem implements IGameSystem {
         );
       }
 
-      if (trap.phase === 'active') {
-        // Juicy Jungle Thorn Burst fires a ring of 6 dodgeable projectiles once per active phase
-        if (trap.mechanic === 'projectile_burst' && !trap.hasFiredBurst) {
-          trap.hasFiredBurst = true;
-          const count = 6;
-          for (let k = 0; k < count; k += 1) {
-            const a = (k * Math.PI * 2) / count;
-            this.entitySeq += 1;
-            this.enemyProjectiles.push({
-              id: `proj_${this.entitySeq}`,
-              x: trap.x,
-              y: trap.y,
-              vx: Math.cos(a) * 190,
-              vy: Math.sin(a) * 190,
-              radius: 7,
-              damage: trap.damage,
-              color: trap.color,
-              remainingSec: 2.2,
-            });
+      if (trap.phase !== 'active') {
+        continue;
+      }
+
+      if (trap.mechanic === 'sewer_stream') {
+        // Check if player overlaps the oriented rectangular water lane from (x, y) along (dirX, dirY)
+        const relX = player.x - trap.x;
+        const relY = player.y - trap.y;
+        const along = relX * trap.dirX + relY * trap.dirY;
+        const perp = Math.abs(relX * -trap.dirY + relY * trap.dirX);
+        if (
+          along >= -player.radius * 0.4 &&
+          along <= trap.length + player.radius * 0.4 &&
+          perp <= trap.halfWidth + player.radius * 0.45
+        ) {
+          // Gentle downstream water current push (matches original Sewer Stream feel)
+          callbacks.onTrapPushPlayer?.(
+            trap.dirX * SEWER_STREAM_PUSH_SPEED * dtSec,
+            trap.dirY * SEWER_STREAM_PUSH_SPEED * dtSec,
+          );
+          if (
+            trap.damage > 0 &&
+            this.damagePlayer(trap.damage, player, godMode, callbacks)
+          ) {
+            defeated = true;
           }
         }
-
-        // Zone damage check (harmless decorative spore puffs with damage <= 0 do not hurt)
-        if (trap.damage > 0) {
-          const dist = Math.hypot(player.x - trap.x, player.y - trap.y);
-          if (dist <= trap.radius + player.radius * 0.6) {
-            if (this.damagePlayer(trap.damage, player, godMode, callbacks)) {
-              defeated = true;
+      } else if (trap.mechanic === 'falling_rock') {
+        // Single crisp boulder slam upon impact with crystal debris & camera shake
+        if (!trap.hasFiredBurst) {
+          trap.hasFiredBurst = true;
+          callbacks.onPlaySfx('hammer');
+          callbacks.onCameraShake(4.2, 0.16);
+          callbacks.onParticles?.({
+            x: trap.x,
+            y: trap.y,
+            color: '#f9a8d4',
+            count: 14,
+            speed: 175,
+            size: 5,
+            lifeSec: 0.42,
+            shape: 'spark',
+          });
+          if (trap.damage > 0) {
+            const dist = Math.hypot(player.x - trap.x, player.y - trap.y);
+            if (dist <= trap.radius + player.radius * 0.5) {
+              if (this.damagePlayer(trap.damage, player, godMode, callbacks)) {
+                defeated = true;
+              }
             }
           }
         }

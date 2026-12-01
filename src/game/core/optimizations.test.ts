@@ -5,7 +5,7 @@ import {
   INITIAL_RUN_DURATION_SEC,
   SAVE_SCHEMA_VERSION,
 } from '@/config/constants';
-import { SKILL_TREE_NODES } from '@/data';
+import { ENEMIES, SKILL_TREE_NODES } from '@/data';
 import { Camera } from '@/game/render/Camera';
 import {
   computeEffectiveStats,
@@ -273,6 +273,55 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     engine.input.setTouchAttackHeld(false);
     expect(engine.input.consumePrimaryAttackActive()).toBe(false);
     expect(() => engine.sound.unlock()).not.toThrow();
+
+    engine.destroy();
+  });
+
+  it('matches original Steam Chef Knight dungeon hazards: safe Biome 1, Sewer Streams, Carnivorous Plants, Falling Rocks, peaceful standard monsters & transition i-frames', () => {
+    // 1) No standard monster shoots damaging projectiles (ranged_spitter removed)
+    for (const enemy of ENEMIES) {
+      expect(enemy.contactDamage).toBe(0);
+      expect(enemy.aiType).not.toBe('ranged_spitter');
+    }
+
+    const { storage } = createTrackedStorage();
+    const engine = new GameEngine(new SaveManager('test_hazard_fidelity', storage));
+    engine.unlockAllBiomes();
+    engine.maxAllSkills();
+
+    // 2) Biome 1 Fungal Foyer has 0 floor traps
+    engine.goToScene('kitchen');
+    expect(engine.enterBiomeDungeon('fungal_foyer')).toBe(true);
+    expect(engine.getSnapshot().diagnostics.trapCount).toBe(0);
+
+    // 3) Biome 2 Seafood Sewers spawns wall-mounted Sewer Streams dealing 25 HP (1 Chef Hat)
+    engine.goToScene('kitchen');
+    expect(engine.enterBiomeDungeon('seafood_sewers')).toBe(true);
+    expect(engine.getSnapshot().diagnostics.trapCount).toBeGreaterThanOrEqual(2);
+    const sewerState = engine.getHazardStateForTest();
+    expect(sewerState.traps[0]?.mechanic).toBe('sewer_stream');
+    expect(sewerState.traps[0]?.damage).toBe(25);
+
+    // Layer transition grants brief invulnerability (>= 1.0s)
+    expect(engine.skipToNextLayer()).toBe(true);
+    expect(engine.getHazardStateForTest().invulnerableTimerSec).toBeGreaterThanOrEqual(1.0);
+
+    // 4) Biome 3 Juicy Jungle uses Carnivorous Plant ambush (0 fake projectile turrets, >=2 plants seeded)
+    engine.goToScene('kitchen');
+    expect(engine.enterBiomeDungeon('juicy_jungle')).toBe(true);
+    expect(engine.getSnapshot().diagnostics.trapCount).toBe(0);
+    const seededPlants = engine
+      .getHazardStateForTest()
+      .enemyDefIds.filter((id) => id === 'carnivorous_plant');
+    expect(seededPlants.length).toBeGreaterThanOrEqual(2);
+
+    // 5) Biome 4 Candy Caverns spawns telegraphed Falling Cavern Rocks dealing 25 HP (1 Chef Hat)
+    engine.goToScene('kitchen');
+    expect(engine.enterBiomeDungeon('candy_caverns')).toBe(true);
+    expect(engine.getSnapshot().diagnostics.trapCount).toBeGreaterThanOrEqual(2);
+    const cavernState = engine.getHazardStateForTest();
+    expect(cavernState.traps[0]?.mechanic).toBe('falling_rock');
+    expect(cavernState.traps[0]?.damage).toBe(25);
 
     engine.destroy();
   });

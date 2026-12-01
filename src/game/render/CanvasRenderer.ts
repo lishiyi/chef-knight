@@ -343,81 +343,245 @@ export class CanvasRenderer {
   ): void {
     const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 12);
     for (const trap of traps) {
-      ctx.save();
-      if (trap.phase === 'cooldown') {
-        ctx.beginPath();
-        ctx.arc(trap.x, trap.y, trap.radius * 0.32, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(27, 20, 22, 0.36)';
-        ctx.fill();
-        ctx.strokeStyle = trap.color;
-        ctx.globalAlpha = 0.55;
-        ctx.lineWidth = 2;
-        ctx.stroke();
-      } else if (trap.phase === 'telegraph') {
-        ctx.beginPath();
-        ctx.arc(trap.x, trap.y, trap.radius, 0, Math.PI * 2);
-        ctx.fillStyle = trap.color;
-        ctx.globalAlpha = 0.16 + pulse * 0.16;
-        ctx.fill();
-        ctx.globalAlpha = 0.95;
-        ctx.strokeStyle = '#1b1416';
-        ctx.lineWidth = 5;
-        ctx.setLineDash([8, 6]);
-        ctx.stroke();
-        ctx.strokeStyle = trap.color;
-        ctx.lineWidth = 2.6;
-        ctx.stroke();
-        ctx.setLineDash([]);
-      } else {
-        // Cel-shaded organic hazard puddle/mist (layered translucent core, dark rim, animated bubbles & sheen)
-        const wobble = Math.sin(elapsedSec * 5 + trap.x * 0.03) * 2.5;
-        ctx.beginPath();
-        ctx.arc(trap.x, trap.y, trap.radius, 0, Math.PI * 2);
-        ctx.fillStyle = trap.color;
-        ctx.globalAlpha = 0.28;
-        ctx.fill();
+      if (trap.mechanic === 'sewer_stream') {
+        this.drawSewerStreamTrap(ctx, trap, elapsedSec, pulse);
+      } else if (trap.mechanic === 'falling_rock') {
+        this.drawFallingRockTrap(ctx, trap, elapsedSec, pulse);
+      }
+    }
+  }
 
-        ctx.beginPath();
-        ctx.arc(trap.x, trap.y, trap.radius * 0.72 + wobble * 0.4, 0, Math.PI * 2);
-        ctx.fillStyle = trap.color;
-        ctx.globalAlpha = 0.42;
-        ctx.fill();
+  /** Biome 2: Wall-mounted cast-iron sewer pipe spraying a periodic rushing water channel. */
+  private drawSewerStreamTrap(
+    ctx: CanvasRenderingContext2D,
+    trap: ActiveTrapEntity,
+    elapsedSec: number,
+    pulse: number,
+  ): void {
+    const angle = Math.atan2(trap.dirY, trap.dirX);
+    const halfW = trap.halfWidth;
+    const len = trap.length;
 
-        // Crisp subtle cel outline & inner swirl ring
-        ctx.globalAlpha = 0.85;
-        ctx.beginPath();
-        ctx.arc(trap.x, trap.y, trap.radius, 0, Math.PI * 2);
-        ctx.strokeStyle = '#1b1416';
-        ctx.lineWidth = 3.5;
-        ctx.stroke();
+    ctx.save();
+    ctx.translate(trap.x, trap.y);
+    ctx.rotate(angle);
 
-        ctx.beginPath();
-        ctx.arc(trap.x, trap.y, trap.radius - 3.5, 0, Math.PI * 2);
-        ctx.strokeStyle = trap.color;
-        ctx.lineWidth = 2.2;
-        ctx.setLineDash([12, 8]);
-        ctx.stroke();
-        ctx.setLineDash([]);
+    // 1) Water lane warning / active rushing stream
+    if (trap.phase === 'telegraph') {
+      const progress = 1 - Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)));
+      ctx.fillStyle = 'rgba(6, 182, 212, 0.16)';
+      ctx.fillRect(0, -halfW, len, halfW * 2);
 
-        // Animated cel bubbles / floating spore specks inside the hazard
-        ctx.fillStyle = '#fffbeb';
-        ctx.strokeStyle = '#1b1416';
-        ctx.lineWidth = 1.6;
-        for (let b = 0; b < 4; b += 1) {
-          const ang = elapsedSec * 1.1 + b * 1.57 + trap.x * 0.01;
-          const dist = trap.radius * (0.34 + ((b * 17) % 3) * 0.14);
-          const bx = trap.x + Math.cos(ang) * dist;
-          const by = trap.y + Math.sin(ang) * dist;
-          const br = 3.5 + Math.sin(elapsedSec * 6 + b * 2) * 1.4;
-          ctx.globalAlpha = 0.78;
+      // Dashed aqua channel lane boundary
+      ctx.strokeStyle = '#38bdf8';
+      ctx.globalAlpha = 0.6 + pulse * 0.35;
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([12, 10]);
+      ctx.lineDashOffset = -elapsedSec * 90;
+      ctx.strokeRect(2, -halfW, len - 4, halfW * 2);
+      ctx.setLineDash([]);
+
+      // Swelling water surge preview at pipe mouth
+      ctx.globalAlpha = 0.55;
+      ctx.fillStyle = '#67e8f9';
+      ctx.beginPath();
+      ctx.ellipse(18 + progress * 26, 0, 14 + progress * 18, halfW * (0.4 + progress * 0.45), 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (trap.phase === 'active') {
+      // Main rushing turquoise sewer stream
+      const grad = ctx.createLinearGradient(0, -halfW, 0, halfW);
+      grad.addColorStop(0, 'rgba(14, 116, 144, 0.78)');
+      grad.addColorStop(0.22, 'rgba(6, 182, 212, 0.86)');
+      grad.addColorStop(0.5, 'rgba(103, 232, 249, 0.92)');
+      grad.addColorStop(0.78, 'rgba(6, 182, 212, 0.86)');
+      grad.addColorStop(1, 'rgba(14, 116, 144, 0.78)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, -halfW, len, halfW * 2);
+
+      // Cel dark edges
+      ctx.strokeStyle = '#0f2933';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(0, -halfW);
+      ctx.lineTo(len, -halfW);
+      ctx.moveTo(0, halfW);
+      ctx.lineTo(len, halfW);
+      ctx.stroke();
+
+      // Animated high-speed white foam streaks rushing downstream
+      ctx.strokeStyle = 'rgba(236, 254, 255, 0.88)';
+      ctx.lineCap = 'round';
+      for (let lane = -2; lane <= 2; lane += 1) {
+        const ly = (lane / 2.6) * (halfW - 8);
+        const offset = ((elapsedSec * 420 + (lane + 3) * 95) % 140) - 70;
+        ctx.lineWidth = lane === 0 ? 4 : 2.5;
+        for (let sx = offset; sx < len; sx += 140) {
+          const x0 = Math.max(4, sx);
+          const x1 = Math.min(len - 4, sx + 52);
+          if (x1 <= x0) continue;
           ctx.beginPath();
-          ctx.arc(bx, by, Math.max(2, br), 0, Math.PI * 2);
-          ctx.fill();
+          ctx.moveTo(x0, ly + Math.sin(elapsedSec * 9 + sx * 0.04) * 3);
+          ctx.lineTo(x1, ly + Math.cos(elapsedSec * 9 + sx * 0.04) * 3);
           ctx.stroke();
         }
       }
-      ctx.restore();
     }
+
+    // 2) Cast-iron sewer pipe grate mounted on the arena wall (always visible so players read lanes!)
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#334155';
+    ctx.strokeStyle = '#1b1416';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.roundRect(-22, -halfW * 0.78, 30, halfW * 1.56, 7);
+    ctx.fill();
+    ctx.stroke();
+
+    // Pipe rim flange
+    ctx.fillStyle = trap.phase === 'telegraph' ? '#38bdf8' : trap.phase === 'active' ? '#67e8f9' : '#64748b';
+    ctx.beginPath();
+    ctx.roundRect(2, -halfW * 0.86, 10, halfW * 1.72, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    // Iron grate bars
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.4;
+    for (let g = -1; g <= 1; g += 1) {
+      const gy = g * (halfW * 0.42);
+      ctx.beginPath();
+      ctx.moveTo(-16, gy);
+      ctx.lineTo(0, gy);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  /** Biome 4: Telegraphed Falling Cavern Rock / Candy-Crystal Boulder slamming from above. */
+  private drawFallingRockTrap(
+    ctx: CanvasRenderingContext2D,
+    trap: ActiveTrapEntity,
+    elapsedSec: number,
+    pulse: number,
+  ): void {
+    if (trap.phase === 'cooldown') {
+      return;
+    }
+
+    ctx.save();
+    if (trap.phase === 'telegraph') {
+      const progress =
+        1 -
+        Math.max(
+          0,
+          Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)),
+        );
+      const r = trap.radius;
+
+      // Growing dark impact shadow on the cavern floor
+      ctx.beginPath();
+      ctx.ellipse(
+        trap.x,
+        trap.y + 6,
+        r * (0.35 + progress * 0.65),
+        r * (0.24 + progress * 0.56),
+        0,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fillStyle = 'rgba(20, 10, 18, 0.52)';
+      ctx.fill();
+
+      // Dotted red/pink target impact ring
+      ctx.beginPath();
+      ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
+      ctx.strokeStyle = '#fb7185';
+      ctx.globalAlpha = 0.65 + pulse * 0.35;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 6]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Inner converging countdown ring
+      ctx.beginPath();
+      ctx.arc(trap.x, trap.y, Math.max(8, r * (1 - progress * 0.85)), 0, Math.PI * 2);
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+
+      // Descending faceted cavern rock dropping from ceiling in the last 45% of telegraph
+      if (progress > 0.52) {
+        const dropT = (progress - 0.52) / 0.48;
+        const dropHeight = (1 - dropT * dropT) * 260;
+        ctx.globalAlpha = Math.min(1, 0.4 + dropT * 0.6);
+        this.drawCavernBoulderShape(ctx, trap.x, trap.y - dropHeight, r * 0.72, 1);
+      }
+    } else {
+      // Active impact frame: landed boulder cracking apart with pink sugar-crystal ring
+      const fade = Math.max(
+        0,
+        Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)),
+      );
+      const shockR = trap.radius * (0.85 + (1 - fade) * 0.35);
+
+      ctx.beginPath();
+      ctx.arc(trap.x, trap.y, shockR, 0, Math.PI * 2);
+      ctx.strokeStyle = '#f472b6';
+      ctx.globalAlpha = fade * 0.85;
+      ctx.lineWidth = 4.5 * fade + 1;
+      ctx.stroke();
+
+      ctx.globalAlpha = fade;
+      this.drawCavernBoulderShape(
+        ctx,
+        trap.x + Math.sin(elapsedSec * 45) * 1.5 * fade,
+        trap.y,
+        trap.radius * (0.68 + fade * 0.08),
+        fade,
+      );
+    }
+    ctx.restore();
+  }
+
+  private drawCavernBoulderShape(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    r: number,
+    alpha: number,
+  ): void {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.globalAlpha = alpha;
+    // Irregular cel-shaded cavern boulder polygon
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.85, -r * 0.2);
+    ctx.lineTo(-r * 0.45, -r * 0.82);
+    ctx.lineTo(r * 0.35, -r * 0.78);
+    ctx.lineTo(r * 0.88, -r * 0.15);
+    ctx.lineTo(r * 0.68, r * 0.68);
+    ctx.lineTo(-r * 0.15, r * 0.84);
+    ctx.lineTo(-r * 0.78, r * 0.55);
+    ctx.closePath();
+    ctx.fillStyle = '#7c4d66';
+    ctx.fill();
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = '#1b1416';
+    ctx.stroke();
+
+    // Candy-crystal facet highlight
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.35, -r * 0.58);
+    ctx.lineTo(r * 0.25, -r * 0.55);
+    ctx.lineTo(r * 0.45, -r * 0.05);
+    ctx.lineTo(-r * 0.12, r * 0.08);
+    ctx.closePath();
+    ctx.fillStyle = '#f9a8d4';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
   }
 
   private drawEnemyProjectiles(

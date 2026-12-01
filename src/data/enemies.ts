@@ -134,17 +134,17 @@ export const ENEMIES: readonly EnemyDef[] = [
     biomeId: 'seafood_sewers',
     tierInBiome: 3,
     maxHp: 95,
-    moveSpeed: 48,
+    moveSpeed: 58,
     contactDamage: 0,
     radius: 21,
-    aiType: 'ranged_spitter',
-    aiParams: { fireCooldownSec: 3.1, projectileSpeed: 175, projectileDamage: 8 },
+    aiType: 'wander',
+    aiParams: { herdPull: 0.34, changeDirSec: 1.4 },
     guaranteedDrop: { ingredientId: 'squid_ink', minQty: 1, maxQty: 2 },
     visual: { fillColor: '#4338ca', strokeColor: '#c7d2fe', icon: '🦑' },
     isThemeSupplement: true,
   },
 
-  // === Biome 3: Juicy Jungle (locked snapping Carnivorous Plant + dynamic fruit creatures) ===
+  // === Biome 3: Juicy Jungle (locked snapping Carnivorous Plant + peaceful fruit creatures) ===
   {
     id: 'carnivorous_plant',
     name: 'Carnivorous Plant',
@@ -156,7 +156,7 @@ export const ENEMIES: readonly EnemyDef[] = [
     contactDamage: 0,
     radius: 22,
     aiType: 'snapper',
-    aiParams: { snapRange: 84, telegraphSec: 0.65, cooldownSec: 2.4, snapDamage: 12 },
+    aiParams: { snapRange: 84, telegraphSec: 0.72, cooldownSec: 2.5, snapDamage: 25 },
     guaranteedDrop: { ingredientId: 'venus_nectar', minQty: 1, maxQty: 1 },
     visual: { fillColor: '#16a34a', strokeColor: '#bef264', icon: '🪴' },
   },
@@ -198,7 +198,7 @@ export const ENEMIES: readonly EnemyDef[] = [
     isThemeSupplement: true,
   },
 
-  // === Biome 4: Candy Caverns (light bullet-hell dessert creatures + Caramel Wave) ===
+  // === Biome 4: Candy Caverns (peaceful dessert creatures; Falling Cavern Rocks are the hazard) ===
   {
     id: 'gummy_knight',
     name: 'Gummy Knight',
@@ -223,15 +223,15 @@ export const ENEMIES: readonly EnemyDef[] = [
   {
     id: 'marshmallow_puff',
     name: 'Marshmallow Puff',
-    nameZh: '棉花糖炮手',
+    nameZh: '棉花糖软怪',
     biomeId: 'candy_caverns',
     tierInBiome: 2,
     maxHp: 235,
-    moveSpeed: 46,
+    moveSpeed: 52,
     contactDamage: 0,
     radius: 23,
-    aiType: 'ranged_spitter',
-    aiParams: { fireCooldownSec: 2.5, projectileSpeed: 195, projectileDamage: 12 },
+    aiType: 'wander',
+    aiParams: { herdPull: 0.38, changeDirSec: 1.5 },
     guaranteedDrop: { ingredientId: 'frosting_cream', minQty: 1, maxQty: 1 },
     visual: { fillColor: '#f472b6', strokeColor: '#ffffff', icon: '🧁' },
     isThemeSupplement: true,

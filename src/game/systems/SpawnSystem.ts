@@ -130,38 +130,102 @@ export class SpawnSystem implements IGameSystem {
       });
     }
 
-    // Spawn 2–3 biome-specific hazard traps staggered in phase
+    // Spawn biome-specific environmental hazards (100% aligned with original Chef Knight):
+    // - Biome 1 (none): zero floor traps (pure peaceful starter zone)
+    // - Biome 2 (sewer_stream): wall-mounted sewer pipes projecting directional water streams
+    // - Biome 3 (carnivorous_ambush): no fake floor turrets (Carnivorous Plants are the hazard)
+    // - Biome 4 (falling_rock): telegraphed ceiling rockfall impact zones
     const trapDef = biome.trap;
-    const trapCount = layerIndex >= 3 ? 3 : 2;
-    for (let i = 0; i < trapCount; i += 1) {
-      const pos = this.findValidPoint(
-        layout,
-        trapDef.radius * 0.7,
-        playerX,
-        playerY,
-        SAFE_OBJECT_PLAYER_DIST_PX + 20,
-        rng,
-      );
-      this.entitySeq += 1;
-      const angle = rng() * Math.PI * 2;
-      const moveSpeed = trapDef.mechanic === 'moving_hazard' ? 88 : 0;
-      traps.push({
-        id: `trap_${this.entitySeq}`,
-        mechanic: trapDef.mechanic,
-        x: pos.x,
-        y: pos.y,
-        vx: Math.cos(angle) * moveSpeed,
-        vy: Math.sin(angle) * moveSpeed,
-        radius: trapDef.radius,
-        damage: trapDef.damage,
-        color: trapDef.color,
-        telegraphSec: trapDef.telegraphSec,
-        activeSec: trapDef.activeSec,
-        intervalSec: trapDef.intervalSec,
-        phase: 'cooldown',
-        phaseTimerSec: 1.5 + i * 1.4,
-        hasFiredBurst: false,
-      });
+    if (trapDef.mechanic === 'sewer_stream') {
+      const streamCount = layerIndex >= 3 ? 3 : 2;
+      const innerW = layout.width - layout.wallThickness * 2;
+      const innerH = layout.height - layout.wallThickness * 2;
+      for (let i = 0; i < streamCount; i += 1) {
+        this.entitySeq += 1;
+        // Alternate vertical top-wall pipes and horizontal left-wall pipes, avoiding center player spawn
+        const horizontal = i % 2 === 1;
+        let x: number;
+        let y: number;
+        let dirX: number;
+        let dirY: number;
+        let length: number;
+        if (horizontal) {
+          const laneFrac = i === 1 ? 0.26 : 0.74;
+          x = layout.wallThickness;
+          y = layout.wallThickness + innerH * laneFrac;
+          if (Math.abs(y - playerY) < trapDef.radius + 55) {
+            y = layout.wallThickness + innerH * (laneFrac < 0.5 ? 0.78 : 0.22);
+          }
+          dirX = 1;
+          dirY = 0;
+          length = innerW;
+        } else {
+          const laneFrac = i === 0 ? 0.26 : 0.74;
+          x = layout.wallThickness + innerW * laneFrac;
+          if (Math.abs(x - playerX) < trapDef.radius + 55) {
+            x = layout.wallThickness + innerW * (laneFrac < 0.5 ? 0.76 : 0.24);
+          }
+          y = layout.wallThickness;
+          dirX = 0;
+          dirY = 1;
+          length = innerH;
+        }
+        traps.push({
+          id: `trap_${this.entitySeq}`,
+          mechanic: 'sewer_stream',
+          x,
+          y,
+          vx: 0,
+          vy: 0,
+          dirX,
+          dirY,
+          length,
+          halfWidth: trapDef.radius,
+          radius: trapDef.radius,
+          damage: trapDef.damage,
+          color: trapDef.color,
+          telegraphSec: trapDef.telegraphSec,
+          activeSec: trapDef.activeSec,
+          intervalSec: trapDef.intervalSec,
+          phase: 'cooldown',
+          phaseTimerSec: 1.6 + i * 1.5,
+          hasFiredBurst: false,
+        });
+      }
+    } else if (trapDef.mechanic === 'falling_rock') {
+      const rockCount = layerIndex >= 3 ? 3 : 2;
+      for (let i = 0; i < rockCount; i += 1) {
+        const pos = this.findValidPoint(
+          layout,
+          trapDef.radius * 0.75,
+          playerX,
+          playerY,
+          SAFE_OBJECT_PLAYER_DIST_PX + 24,
+          rng,
+        );
+        this.entitySeq += 1;
+        traps.push({
+          id: `trap_${this.entitySeq}`,
+          mechanic: 'falling_rock',
+          x: pos.x,
+          y: pos.y,
+          vx: 0,
+          vy: 0,
+          dirX: 0,
+          dirY: 1,
+          length: 0,
+          halfWidth: trapDef.radius,
+          radius: trapDef.radius,
+          damage: trapDef.damage,
+          color: trapDef.color,
+          telegraphSec: trapDef.telegraphSec,
+          activeSec: trapDef.activeSec,
+          intervalSec: trapDef.intervalSec,
+          phase: 'cooldown',
+          phaseTimerSec: 1.3 + i * 1.45,
+          hasFiredBurst: false,
+        });
+      }
     }
 
     // Roll for an uncollected biome Recipe Scroll (excluding scrolls already spawned & missed this run)
