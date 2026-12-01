@@ -43,7 +43,7 @@ export function CookingModal({
       data-testid="cooking-modal"
       className="fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/78 p-4 backdrop-blur-sm"
     >
-      <div className="ck-parchment flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl">
+      <div className="ck-parchment flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl">
         <div className="ck-wood-header flex items-center justify-between px-5 py-3.5">
           <div className="flex items-center gap-3">
             <img

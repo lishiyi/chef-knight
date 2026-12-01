@@ -1,0 +1,19 @@
+{
+  "name": "Chef Knight · 地牢大厨",
+  "short_name": "Chef Knight",
+  "description": "Fast-paced 30-second cozy dungeon-crawler & underground goblin kitchen.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#1e130c",
+  "theme_color": "#1e130c",
+  "icons": [
+    {
+      "src": "./assets/sprites/chef_knight.webp",
+      "sizes": "256x256",
+      "type": "image/webp",
+      "purpose": "any"
+    }
+  ]
+}

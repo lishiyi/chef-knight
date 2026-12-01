@@ -19,20 +19,25 @@ import { IntroComicModal } from '@/ui/IntroComicModal';
 import { InventoryBar } from '@/ui/InventoryBar';
 import { QuestPanel } from '@/ui/QuestPanel';
 import { ResultScreen } from '@/ui/ResultScreen';
+import { RotateOverlay } from '@/ui/RotateOverlay';
 import { SettingsModal } from '@/ui/SettingsModal';
 import { SkillTreeModal } from '@/ui/SkillTreeModal';
 import { TitleScreen } from '@/ui/TitleScreen';
 import { TouchJoystick } from '@/ui/TouchJoystick';
+import { useDeviceViewport } from '@/ui/useDeviceViewport';
 
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engine = useMemo(() => new GameEngine(), []);
   const debugActions = useMemo(() => createDebugActions(engine), [engine]);
+  const viewport = useDeviceViewport();
 
   const [snapshot, setSnapshot] = useState<ReadonlyGameSnapshot>(() =>
     engine.getSnapshot(),
   );
   const [debugOpen, setDebugOpen] = useState(false);
+  const [portraitDismissed, setPortraitDismissed] = useState(false);
+  const touchDefaultsApplied = useRef(false);
 
   useEffect(() => {
     const unsubscribe = engine.subscribeSnapshot(setSnapshot);
@@ -42,12 +47,29 @@ export function App() {
     }
     engine.start();
 
+    // Reliably unlock WebAudio on first touch/click gesture (iOS Safari / Android Chrome)
+    const unlockAudio = () => engine.sound.unlock();
+    window.addEventListener('pointerdown', unlockAudio, { passive: true, once: true });
+    window.addEventListener('touchstart', unlockAudio, { passive: true, once: true });
+
     return () => {
+      window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('touchstart', unlockAudio);
       unsubscribe();
       engine.stop();
       engine.detachCanvas();
     };
   }, [engine]);
+
+  // Apply thumb-friendly Auto-Aim + Auto-Attack defaults once when touch play is detected
+  useEffect(() => {
+    if (!viewport.isTouchDevice || touchDefaultsApplied.current) return;
+    touchDefaultsApplied.current = true;
+    const snap = engine.getSnapshot();
+    if (!snap.autoAttack || !snap.settings.autoAim) {
+      engine.updateSettings({ autoAttack: true, autoAim: true });
+    }
+  }, [viewport.isTouchDevice, engine]);
 
   // Single authoritative keyboard shortcut listener (avoids Esc double-handling & F1 browser conflict)
   useEffect(() => {
@@ -97,6 +119,7 @@ export function App() {
     [engine],
   );
   const handleCloseModal = useCallback(() => engine.openModal('none'), [engine]);
+  const handlePauseDungeon = useCallback(() => engine.setPaused(true), [engine]);
   const handleResumePause = useCallback(() => engine.resumeFromPause(), [engine]);
   const handleSetControlMode = useCallback(
     (mode: ControlMode) => engine.setControlMode(mode),
@@ -166,22 +189,31 @@ export function App() {
     () => engine.input.queueVirtualInteract(),
     [engine],
   );
+  const handleTouchAttack = useCallback(
+    (held: boolean) => engine.input.setTouchAttackHeld(held),
+    [engine],
+  );
+  const handleDismissPortrait = useCallback(() => setPortraitDismissed(true), []);
 
   const activeModal = snapshot.activeModal;
 
   return (
-    <main className="relative flex h-screen w-screen items-center justify-center overflow-hidden bg-stone-950 select-none">
+    <main className="relative flex h-[100dvh] w-screen touch-none items-center justify-center overflow-hidden bg-stone-950 select-none">
       <canvas
         ref={canvasRef}
         width={CANVAS_WIDTH}
         height={CANVAS_HEIGHT}
-        className="max-h-full max-w-full cursor-crosshair rounded-lg shadow-2xl"
+        className="max-h-full max-w-full cursor-crosshair touch-none rounded-lg shadow-2xl"
         style={{ aspectRatio: `${CANVAS_WIDTH} / ${CANVAS_HEIGHT}` }}
       />
 
       <HUD
         snapshot={snapshot}
         debugOpen={debugOpen}
+        isTouchDevice={viewport.isTouchDevice}
+        isCompactLandscape={viewport.isCompactLandscape}
+        canFullscreen={viewport.canFullscreen}
+        isFullscreen={viewport.isFullscreen}
         onGoToScene={handleGoToScene}
         onOpenQuests={handleOpenQuests}
         onOpenSkillTree={handleOpenSkillTree}
@@ -189,7 +221,10 @@ export function App() {
         onOpenCooking={handleOpenCooking}
         onOpenAchievements={handleOpenAchievements}
         onOpenSettings={handleOpenSettings}
+        onPauseDungeon={handlePauseDungeon}
         onResumePause={handleResumePause}
+        onToggleFullscreen={viewport.toggleFullscreen}
+        onInteract={handleTouchInteract}
         onSetControlMode={handleSetControlMode}
         onSetAutoAttack={handleSetAutoAttack}
         onToggleMuted={handleToggleMuted}
@@ -201,6 +236,8 @@ export function App() {
         <div className="pointer-events-none fixed inset-0 z-20">
           <TitleScreen
             snapshot={snapshot}
+            isTouchDevice={viewport.isTouchDevice}
+            isCompactLandscape={viewport.isCompactLandscape}
             onEnterKitchen={handleEnterKitchen}
             onReplayIntro={handleReplayIntro}
             onOpenSettings={handleOpenSettings}
@@ -219,7 +256,11 @@ export function App() {
         </div>
       )}
 
-      <InventoryBar snapshot={snapshot} />
+      <InventoryBar
+        snapshot={snapshot}
+        isTouchDevice={viewport.isTouchDevice}
+        isCompactLandscape={viewport.isCompactLandscape}
+      />
 
       {/* Conditional mounting: closed modals do zero work during 20Hz dungeon frames */}
       {activeModal === 'intro' && (
@@ -245,6 +286,7 @@ export function App() {
         <SkillTreeModal
           open
           snapshot={snapshot}
+          compactDefaultList={viewport.isCompactLandscape || viewport.isPortrait}
           onPurchaseSkill={handlePurchaseSkill}
           onClose={handleCloseModal}
         />
@@ -297,12 +339,23 @@ export function App() {
       )}
 
       <TouchJoystick
+        enabled={viewport.isTouchDevice}
         scene={snapshot.scene}
         modalOpen={activeModal !== 'none'}
         hasInteractable={snapshot.nearbyInteractable !== null}
+        autoAttack={snapshot.autoAttack}
+        compact={viewport.isCompactLandscape}
         onMoveAxis={handleTouchMove}
         onInteract={handleTouchInteract}
+        onAttackHeld={handleTouchAttack}
       />
+
+      {viewport.isTouchDevice && viewport.isPortrait && !portraitDismissed && (
+        <RotateOverlay
+          locale={snapshot.locale}
+          onDismiss={handleDismissPortrait}
+        />
+      )}
     </main>
   );
 }

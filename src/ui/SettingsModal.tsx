@@ -103,7 +103,7 @@ export const SettingsModal = memo(function SettingsModal({
       data-testid="settings-modal"
       className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/70 p-4 backdrop-blur-xs"
     >
-      <div className="ck-parchment flex max-h-[90vh] w-full max-w-2xl flex-col rounded-3xl p-5">
+      <div className="ck-parchment flex max-h-[92dvh] w-full max-w-2xl flex-col rounded-3xl p-4 sm:p-5">
         <div className="flex items-center justify-between gap-3 border-b-2 border-[#c8a878] pb-3">
           <h2 className="text-lg font-black text-[#2b1507]">
             ⚙️ {t(locale, 'settings_title')}

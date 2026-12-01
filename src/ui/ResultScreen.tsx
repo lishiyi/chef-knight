@@ -71,7 +71,7 @@ export function ResultScreen({
   return (
     <div
       data-testid="result-screen"
-      className="ck-parchment pointer-events-auto flex w-full max-w-md flex-col overflow-hidden rounded-3xl text-center"
+      className="ck-parchment pointer-events-auto flex max-h-[92dvh] w-full max-w-md flex-col overflow-y-auto rounded-3xl text-center"
     >
       {/* Carved-wood ribbon header */}
       <div className="ck-wood-header flex flex-col items-center px-5 py-4">

@@ -21,6 +21,7 @@ import {
 interface SkillTreeModalProps {
   readonly open: boolean;
   readonly snapshot: ReadonlyGameSnapshot;
+  readonly compactDefaultList?: boolean;
   readonly onPurchaseSkill: (nodeId: string) => void;
   readonly onClose: () => void;
 }
@@ -120,10 +121,14 @@ function findNearestNodeInDirection(
 export const SkillTreeModal = memo(function SkillTreeModal({
   open,
   snapshot,
+  compactDefaultList = false,
   onPurchaseSkill,
   onClose,
 }: SkillTreeModalProps) {
-  const [viewMode, setViewMode] = useState<'stove' | 'list'>('stove');
+  const [viewMode, setViewMode] = useState<'stove' | 'list'>(() =>
+    compactDefaultList ? 'list' : 'stove',
+  );
+  const [zoom, setZoom] = useState<number>(() => (compactDefaultList ? 0.72 : 1));
   const [selectedId, setSelectedId] = useState<string>('top_sharp_spatula');
   const selectedIdRef = useRef(selectedId);
   selectedIdRef.current = selectedId;
@@ -533,28 +538,28 @@ export const SkillTreeModal = memo(function SkillTreeModal({
   return (
     <div
       data-testid="skill-tree-modal"
-      className="fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/80 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/80 p-2 backdrop-blur-sm sm:p-4"
     >
-      <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border-[3.5px] border-[#3b2314] bg-[#241914] shadow-2xl">
+      <div className="flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border-[3.5px] border-[#3b2314] bg-[#241914] shadow-2xl">
         {/* Carved Wood Header */}
-        <div className="ck-wood-header flex flex-wrap items-center justify-between gap-3 px-5 py-3">
-          <div className="flex items-center gap-3">
+        <div className="ck-wood-header flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-5 sm:py-3">
+          <div className="flex items-center gap-2.5 sm:gap-3">
             <img
               src={CORE_SPRITES.stationStoveTree}
               alt="Stove Burner"
-              className="h-10 w-10 rounded-xl border-2 border-[#2b180c] bg-[#2a1c15] p-1 object-contain"
+              className="h-8 w-8 rounded-xl border-2 border-[#2b180c] bg-[#2a1c15] p-1 object-contain sm:h-10 sm:w-10"
             />
             <div>
-              <h2 className="text-base font-black text-amber-200">
+              <h2 className="text-sm font-black text-amber-200 sm:text-base">
                 四向铸铁炉灶技能树 · Stove Burner Skill Tree
               </h2>
-              <p className="text-xs text-amber-100/80">
+              <p className="text-[11px] text-amber-100/80 sm:text-xs">
                 总进度 {totalLevels}/{maxTotalLevels}（{SKILL_TREE_NODES.length} 节点全部点满解锁 Master Chef）
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 font-mono text-xs">
+          <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs sm:gap-2">
             <div className="flex overflow-hidden rounded-xl border-2 border-[#2b180c] bg-[#3b2212]">
               <button
                 type="button"
@@ -581,6 +586,38 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                 📋 列表视图
               </button>
             </div>
+
+            {viewMode === 'stove' && (
+              <div className="flex overflow-hidden rounded-xl border-2 border-[#2b180c] bg-[#3b2212] text-[11px] font-black text-amber-100">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setZoom((z) => Math.max(0.6, Math.round((z - 0.15) * 100) / 100))
+                  }
+                  className="px-2 py-1 hover:bg-[#523018]"
+                  aria-label="Zoom out"
+                >
+                  −
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setZoom(1)}
+                  className="border-x border-[#2b180c] px-1.5 py-1 hover:bg-[#523018]"
+                >
+                  {Math.round(zoom * 100)}%
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setZoom((z) => Math.min(1.25, Math.round((z + 0.15) * 100) / 100))
+                  }
+                  className="px-2 py-1 hover:bg-[#523018]"
+                  aria-label="Zoom in"
+                >
+                  +
+                </button>
+              </div>
+            )}
 
             <span className="flex items-center gap-1 rounded-lg border border-[#2b180c] bg-[#3b2212] px-2 py-1 font-bold text-amber-200">
               <img
@@ -617,13 +654,24 @@ export const SkillTreeModal = memo(function SkillTreeModal({
         </div>
 
         {viewMode === 'stove' ? (
-          <div className="flex flex-1 flex-col overflow-hidden lg:flex-row">
+          <div className="flex flex-1 flex-col overflow-hidden md:flex-row">
             {/* Official Aged Parchment Scroll Skill Map (steam_ss_3.jpg) */}
-            <div className="ck-parchment-scroll relative flex flex-1 items-center justify-center overflow-auto p-3">
+            <div className="ck-parchment-scroll relative flex flex-1 touch-pan-x touch-pan-y items-center justify-center overflow-auto p-3">
+              <div
+                style={{
+                  width: Math.round(GRAPH_W * zoom),
+                  height: Math.round(GRAPH_H * zoom),
+                }}
+                className="relative shrink-0"
+              >
               <div
                 data-testid="stove-radial-graph"
-                className="relative shrink-0"
-                style={{ width: GRAPH_W, height: GRAPH_H }}
+                className="relative shrink-0 origin-top-left"
+                style={{
+                  width: GRAPH_W,
+                  height: GRAPH_H,
+                  transform: zoom === 1 ? undefined : `scale(${zoom})`,
+                }}
               >
                 {/* Four branch parchment ink labels placed in guaranteed empty pockets */}
                 <span className="pointer-events-none absolute top-1 left-1/2 -translate-x-1/2 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-3 py-0.5 text-[10px] font-black text-[#881337] shadow-sm">
@@ -812,6 +860,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                 <div className="pointer-events-none absolute right-2 bottom-2 rounded-lg border border-[#8c5a32] bg-[#fcf4e1]/90 px-2.5 py-1 text-[10px] font-bold text-[#5c361a] shadow-sm">
                   🎮 {t(locale, 'skill_tree_gamepad_hint')}
                 </div>
+              </div>
               </div>
             </div>
 

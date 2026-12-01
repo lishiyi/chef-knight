@@ -47,9 +47,10 @@ export class InputManager {
   private gpPrevInteractBtn = false;
   private gpPrevCancelBtn = false;
 
-  // Touch virtual joystick axis (set by TouchJoystick UI overlay)
+  // Touch virtual joystick axis & attack button (set by TouchJoystick UI overlay)
   private touchMoveX = 0;
   private touchMoveY = 0;
+  private touchAttackHeld = false;
 
   setKeyBindings(bindings: KeyBindings): void {
     this.keyBindings = { ...DEFAULT_KEY_BINDINGS, ...bindings };
@@ -68,6 +69,13 @@ export class InputManager {
     } else {
       this.touchMoveX = Number.isFinite(x) ? x : 0;
       this.touchMoveY = Number.isFinite(y) ? y : 0;
+    }
+  }
+
+  setTouchAttackHeld(held: boolean): void {
+    this.touchAttackHeld = held;
+    if (held) {
+      this.primaryAttackQueued = true;
     }
   }
 
@@ -127,6 +135,7 @@ export class InputManager {
     this.gpAttackHeld = false;
     this.touchMoveX = 0;
     this.touchMoveY = 0;
+    this.touchAttackHeld = false;
   }
 
   /** Polls the first active Standard Gamepad cleanly (safe no-op in Node/Vitest). */
@@ -272,6 +281,7 @@ export class InputManager {
       this.primaryMouseHeld ||
       keyAttackHeld ||
       this.gpAttackHeld ||
+      this.touchAttackHeld ||
       this.primaryAttackQueued;
     this.primaryAttackQueued = false;
     return active;
@@ -376,6 +386,7 @@ export class InputManager {
     this.primaryMouseHeld = false;
     this.touchMoveX = 0;
     this.touchMoveY = 0;
+    this.touchAttackHeld = false;
   };
 
   private readonly handleVisibilityChange = (): void => {
@@ -384,6 +395,7 @@ export class InputManager {
       this.primaryMouseHeld = false;
       this.touchMoveX = 0;
       this.touchMoveY = 0;
+      this.touchAttackHeld = false;
     }
   };
 

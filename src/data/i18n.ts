@@ -82,7 +82,15 @@ export type TranslationKey =
   | 'result_return_kitchen'
   | 'result_retry_dungeon'
   | 'save_corrupt_notice'
-  | 'save_migrated_notice';
+  | 'save_migrated_notice'
+  | 'mobile_rotate_title'
+  | 'mobile_rotate_desc'
+  | 'mobile_rotate_continue'
+  | 'hud_fullscreen'
+  | 'hud_exit_fullscreen'
+  | 'hud_pause'
+  | 'touch_interact_hint'
+  | 'touch_joystick_hint';
 
 const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
   zh: {
@@ -164,6 +172,14 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     result_retry_dungeon: '再次下地牢',
     save_corrupt_notice: '检测到旧存档损坏，已自动备份原数据并启用新存档。',
     save_migrated_notice: '旧版存档已自动升级至 v2 格式，进度完整保留！',
+    mobile_rotate_title: '建议横屏游玩',
+    mobile_rotate_desc: '《地牢大厨》采用 16:9 横版厨房与地牢视野，将手机横置可获得更舒适的摇杆操作与完整技能树体验。',
+    mobile_rotate_continue: '仍然竖屏继续',
+    hud_fullscreen: '全屏',
+    hud_exit_fullscreen: '退出全屏',
+    hud_pause: '暂停',
+    touch_interact_hint: '点击右侧交互键或直接点站点',
+    touch_joystick_hint: '左半屏拖动移动',
   },
   en: {
     app_subtitle: 'DUNGEON CHEF',
@@ -246,6 +262,14 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     result_retry_dungeon: 'Dive Again',
     save_corrupt_notice: 'Corrupted save backed up automatically; started a clean save.',
     save_migrated_notice: 'Save automatically migrated to v2 with all progress preserved!',
+    mobile_rotate_title: 'Rotate to Landscape',
+    mobile_rotate_desc: 'Chef Knight plays best in 16:9 landscape for comfortable thumb controls and full stove skill tree view.',
+    mobile_rotate_continue: 'Continue in Portrait Anyway',
+    hud_fullscreen: 'Fullscreen',
+    hud_exit_fullscreen: 'Exit Fullscreen',
+    hud_pause: 'Pause',
+    touch_interact_hint: 'Tap Interact or tap station directly',
+    touch_joystick_hint: 'Drag left side to move',
   },
 };
 

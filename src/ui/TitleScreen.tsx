@@ -4,6 +4,8 @@ import type { ReadonlyGameSnapshot } from '@/game/core';
 
 interface TitleScreenProps {
   readonly snapshot: ReadonlyGameSnapshot;
+  readonly isTouchDevice?: boolean;
+  readonly isCompactLandscape?: boolean;
   readonly onEnterKitchen: () => void;
   readonly onReplayIntro: () => void;
   readonly onOpenSettings: () => void;
@@ -13,6 +15,8 @@ interface TitleScreenProps {
 /** Official cel-shaded Title Screen with metallic serving cloche & carved wooden shield crest. */
 export const TitleScreen = memo(function TitleScreen({
   snapshot,
+  isTouchDevice = false,
+  isCompactLandscape = false,
   onEnterKitchen,
   onReplayIntro,
   onOpenSettings,
@@ -23,7 +27,11 @@ export const TitleScreen = memo(function TitleScreen({
   const locale = snapshot.locale;
 
   return (
-    <div className="pointer-events-auto relative flex h-full w-full flex-col items-center justify-between overflow-hidden py-7">
+    <div
+      className={`ck-safe-top ck-safe-bottom ck-safe-sides pointer-events-auto relative flex h-full w-full flex-col items-center justify-between overflow-hidden ${
+        isCompactLandscape ? 'py-2' : 'py-7'
+      }`}
+    >
       {/* Full-bleed cel-shaded Chef Knight key art backdrop */}
       <img
         src={ART_ASSETS.titleHero}
@@ -33,7 +41,11 @@ export const TitleScreen = memo(function TitleScreen({
       <div className="absolute inset-0 bg-gradient-to-b from-[#130e12]/55 via-[#130e12]/15 to-[#130e12]/88" />
 
       {/* Top-Center Iconic Metallic Serving Cloche & Gold-Trimmed Wooden Shield Logo */}
-      <div className="relative z-10 mt-1 flex flex-col items-center">
+      <div
+        className={`relative z-10 flex flex-col items-center ${
+          isCompactLandscape ? 'mt-0 scale-80' : 'mt-1'
+        }`}
+      >
         <div className="relative flex flex-col items-center">
           {/* Metallic silver cloche dome with golden sparkles */}
           <svg
@@ -72,40 +84,58 @@ export const TitleScreen = memo(function TitleScreen({
       </div>
 
       {/* Bottom Compact Wooden Tavern Play Panel */}
-      <div className="relative z-10 flex w-full max-w-lg flex-col items-center px-4">
-        <div className="ck-parchment flex w-full flex-col items-center rounded-3xl px-6 py-4 text-center">
-          <p className="text-xs font-bold text-[#5c361a]">
-            {t(locale, 'title_tagline')}
-          </p>
+      <div className="relative z-10 flex w-full max-w-lg flex-col items-center px-3">
+        <div
+          className={`ck-parchment flex w-full flex-col items-center rounded-3xl text-center ${
+            isCompactLandscape ? 'px-4 py-2.5' : 'px-6 py-4'
+          }`}
+        >
+          {!isCompactLandscape && (
+            <p className="text-xs font-bold text-[#5c361a]">
+              {t(locale, 'title_tagline')}
+            </p>
+          )}
 
-          <div className="mt-2.5 flex flex-wrap justify-center gap-2 font-mono text-[11px] font-bold">
-            <span className="rounded-lg border-2 border-[#3b2314] bg-[#f3e1bc] px-2.5 py-0.5 text-[#2b1507]">
+          <div
+            className={`flex flex-wrap justify-center gap-1.5 font-mono text-[11px] font-bold ${
+              isCompactLandscape ? 'mt-0.5' : 'mt-2.5 gap-2'
+            }`}
+          >
+            <span className="rounded-lg border-2 border-[#3b2314] bg-[#f3e1bc] px-2 py-0.5 text-[#2b1507]">
               {counts.biomes} {locale === 'en' ? 'Biomes' : '区'} · {counts.enemies}{' '}
               {locale === 'en' ? 'Foes' : '怪'} · {counts.recipes}{' '}
               {locale === 'en' ? 'Dishes' : '菜'}
             </span>
-            <span className="rounded-lg border-2 border-[#3b2314] bg-[#f3e1bc] px-2.5 py-0.5 text-[#2b1507]">
+            <span className="rounded-lg border-2 border-[#3b2314] bg-[#f3e1bc] px-2 py-0.5 text-[#2b1507]">
               {locale === 'en' ? 'Skills' : '技能卷'} {counts.skillNodes}
             </span>
-            <span className="rounded-lg border-2 border-[#3b2314] bg-[#f3e1bc] px-2.5 py-0.5 text-[#78350f]">
+            <span className="rounded-lg border-2 border-[#3b2314] bg-[#f3e1bc] px-2 py-0.5 text-[#78350f]">
               🏆 {snapshot.unlockedAchievements.length}/{counts.achievements}
             </span>
-            <span
-              className={`rounded-lg border-2 px-2.5 py-0.5 ${
-                ok
-                  ? 'border-[#166534] bg-[#dcfce7] text-[#14532d]'
-                  : 'border-[#991b1b] bg-[#fee2e2] text-[#7f1d1d]'
-              }`}
-            >
-              Data: {ok ? 'OK' : 'FAIL'}
-            </span>
+            {!isCompactLandscape && (
+              <span
+                className={`rounded-lg border-2 px-2.5 py-0.5 ${
+                  ok
+                    ? 'border-[#166534] bg-[#dcfce7] text-[#14532d]'
+                    : 'border-[#991b1b] bg-[#fee2e2] text-[#7f1d1d]'
+                }`}
+              >
+                Data: {ok ? 'OK' : 'FAIL'}
+              </span>
+            )}
           </div>
 
-          <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2.5">
+          <div
+            className={`flex flex-wrap items-center justify-center gap-2 ${
+              isCompactLandscape ? 'mt-2' : 'mt-3.5 gap-2.5'
+            }`}
+          >
             <button
               type="button"
               onClick={onEnterKitchen}
-              className="ck-gold-btn rounded-xl px-7 py-2.5 text-sm font-black tracking-wide"
+              className={`ck-gold-btn rounded-xl font-black tracking-wide ${
+                isCompactLandscape ? 'px-5 py-1.5 text-xs' : 'px-7 py-2.5 text-sm'
+              }`}
             >
               {hasProgress ? t(locale, 'title_continue') : t(locale, 'title_enter')}
             </button>
@@ -113,7 +143,9 @@ export const TitleScreen = memo(function TitleScreen({
               type="button"
               data-testid="title-settings-btn"
               onClick={onOpenSettings}
-              className="ck-wood-btn rounded-xl px-4 py-2.5 text-xs font-bold"
+              className={`ck-wood-btn rounded-xl font-bold ${
+                isCompactLandscape ? 'px-3 py-1.5 text-xs' : 'px-4 py-2.5 text-xs'
+              }`}
             >
               {t(locale, 'title_settings')}
             </button>
@@ -121,7 +153,9 @@ export const TitleScreen = memo(function TitleScreen({
               <button
                 type="button"
                 onClick={onReplayIntro}
-                className="ck-wood-btn rounded-xl px-3.5 py-2.5 text-xs font-bold"
+                className={`ck-wood-btn rounded-xl font-bold ${
+                  isCompactLandscape ? 'px-3 py-1.5 text-xs' : 'px-3.5 py-2.5 text-xs'
+                }`}
               >
                 {t(locale, 'title_replay_intro')}
               </button>
@@ -130,15 +164,23 @@ export const TitleScreen = memo(function TitleScreen({
               <button
                 type="button"
                 onClick={onResetSave}
-                className="ck-crimson-btn rounded-xl px-3.5 py-2.5 text-xs font-bold"
+                className={`ck-crimson-btn rounded-xl font-bold ${
+                  isCompactLandscape ? 'px-3 py-1.5 text-xs' : 'px-3.5 py-2.5 text-xs'
+                }`}
               >
                 {t(locale, 'title_reset_save')}
               </button>
             )}
           </div>
 
-          <p className="mt-2.5 text-[11px] font-medium text-[#6b4226]">
-            {t(locale, 'title_controls_hint')}
+          <p
+            className={`text-[11px] font-medium text-[#6b4226] ${
+              isCompactLandscape ? 'mt-1.5 text-[10px]' : 'mt-2.5'
+            }`}
+          >
+            {isTouchDevice
+              ? `${t(locale, 'touch_joystick_hint')} · ${t(locale, 'touch_interact_hint')}`
+              : t(locale, 'title_controls_hint')}
           </p>
         </div>
       </div>

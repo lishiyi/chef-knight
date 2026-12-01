@@ -18,6 +18,10 @@ import type { GameSceneState, ReadonlyGameSnapshot } from '@/game/core';
 interface HUDProps {
   readonly snapshot: ReadonlyGameSnapshot;
   readonly debugOpen: boolean;
+  readonly isTouchDevice?: boolean;
+  readonly isCompactLandscape?: boolean;
+  readonly canFullscreen?: boolean;
+  readonly isFullscreen?: boolean;
   readonly onGoToScene: (scene: GameSceneState) => void;
   readonly onOpenQuests: () => void;
   readonly onOpenSkillTree: () => void;
@@ -25,7 +29,10 @@ interface HUDProps {
   readonly onOpenCooking: () => void;
   readonly onOpenAchievements: () => void;
   readonly onOpenSettings: () => void;
+  readonly onPauseDungeon: () => void;
   readonly onResumePause: () => void;
+  readonly onToggleFullscreen?: () => void;
+  readonly onInteract?: () => void;
   readonly onSetControlMode: (mode: ControlMode) => void;
   readonly onSetAutoAttack: (enabled: boolean) => void;
   readonly onToggleMuted: () => void;
@@ -67,6 +74,10 @@ const CONTROL_MODE_CYCLE: Record<
 export const HUD = memo(function HUD({
   snapshot,
   debugOpen,
+  isTouchDevice = false,
+  isCompactLandscape = false,
+  canFullscreen = false,
+  isFullscreen = false,
   onGoToScene,
   onOpenQuests,
   onOpenSkillTree,
@@ -74,7 +85,10 @@ export const HUD = memo(function HUD({
   onOpenCooking,
   onOpenAchievements,
   onOpenSettings,
+  onPauseDungeon,
   onResumePause,
+  onToggleFullscreen,
+  onInteract,
   onSetControlMode,
   onSetAutoAttack,
   onToggleMuted,
@@ -132,15 +146,17 @@ export const HUD = memo(function HUD({
 
   const renderUtilityButtons = () => (
     <>
-      <button
-        type="button"
-        data-testid="hud-achievements-btn"
-        onClick={onOpenAchievements}
-        className="ck-wood-btn rounded-xl px-2 py-1 font-mono text-xs font-bold text-amber-200"
-        title={t(locale, 'hud_achievements')}
-      >
-        🏆 {snapshot.unlockedAchievements.length}/{ACHIEVEMENTS.length}
-      </button>
+      {!isCompactLandscape && (
+        <button
+          type="button"
+          data-testid="hud-achievements-btn"
+          onClick={onOpenAchievements}
+          className="ck-wood-btn rounded-xl px-2 py-1 font-mono text-xs font-bold text-amber-200"
+          title={t(locale, 'hud_achievements')}
+        >
+          🏆 {snapshot.unlockedAchievements.length}/{ACHIEVEMENTS.length}
+        </button>
+      )}
 
       <button
         type="button"
@@ -152,29 +168,50 @@ export const HUD = memo(function HUD({
         ⚙️
       </button>
 
-      <button
-        type="button"
-        data-testid="hud-control-mode-btn"
-        onClick={() => onSetControlMode(modeInfo.next)}
-        className="ck-wood-btn rounded-xl px-2 py-1 text-xs font-bold"
-        title={modeInfo.title}
-      >
-        {modeInfo.label}
-      </button>
+      {canFullscreen && onToggleFullscreen && (
+        <button
+          type="button"
+          data-testid="hud-fullscreen-btn"
+          onClick={onToggleFullscreen}
+          className="ck-wood-btn rounded-xl px-2 py-1 text-xs font-bold"
+          title={
+            isFullscreen
+              ? t(locale, 'hud_exit_fullscreen')
+              : t(locale, 'hud_fullscreen')
+          }
+          aria-label={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+        >
+          {isFullscreen ? '🗗' : '⛶'}
+        </button>
+      )}
 
-      <button
-        type="button"
-        data-testid="hud-bgm-btn"
-        onClick={onToggleBgm}
-        className={`rounded-xl px-2 py-1 font-mono text-[11px] font-black ${
-          snapshot.bgmEnabled && !snapshot.muted
-            ? 'ck-gold-btn'
-            : 'ck-wood-btn opacity-65 line-through'
-        }`}
-        title="BGM"
-      >
-        BGM
-      </button>
+      {!isTouchDevice && (
+        <button
+          type="button"
+          data-testid="hud-control-mode-btn"
+          onClick={() => onSetControlMode(modeInfo.next)}
+          className="ck-wood-btn rounded-xl px-2 py-1 text-xs font-bold"
+          title={modeInfo.title}
+        >
+          {modeInfo.label}
+        </button>
+      )}
+
+      {!isCompactLandscape && (
+        <button
+          type="button"
+          data-testid="hud-bgm-btn"
+          onClick={onToggleBgm}
+          className={`rounded-xl px-2 py-1 font-mono text-[11px] font-black ${
+            snapshot.bgmEnabled && !snapshot.muted
+              ? 'ck-gold-btn'
+              : 'ck-wood-btn opacity-65 line-through'
+          }`}
+          title="BGM"
+        >
+          BGM
+        </button>
+      )}
 
       <button
         type="button"
@@ -217,14 +254,16 @@ export const HUD = memo(function HUD({
         )}
       </button>
 
-      <button
-        type="button"
-        onClick={onToggleDebug}
-        className="ck-wood-btn rounded-xl px-2 py-1 font-mono text-xs font-bold"
-        title="Debug Panel (` / F2)"
-      >
-        F2
-      </button>
+      {!isTouchDevice && (
+        <button
+          type="button"
+          onClick={onToggleDebug}
+          className="ck-wood-btn rounded-xl px-2 py-1 font-mono text-xs font-bold"
+          title="Debug Panel (` / F2)"
+        >
+          F2
+        </button>
+      )}
     </>
   );
 
@@ -233,25 +272,29 @@ export const HUD = memo(function HUD({
       {snapshot.scene === 'kitchen' || snapshot.scene === 'result' ? (
         /* === OFFICIAL 2.5D KITCHEN / RESULT HUD (steam_kitchen.jpg) === */
         <header
-          className={`pointer-events-none fixed top-0 left-0 z-30 flex items-start justify-between gap-2 p-3 transition-[right] ${
-            debugOpen ? 'right-[21.5rem]' : 'right-0'
-          }`}
+          className={`ck-safe-top ck-safe-sides pointer-events-none fixed top-0 left-0 z-30 flex items-start justify-between gap-1.5 transition-[right] ${
+            isCompactLandscape ? 'py-1.5' : 'gap-2 p-3'
+          } ${debugOpen ? 'right-[21.5rem]' : 'right-0'}`}
         >
           {/* Top-Left: Stacked Wooden-Framed Parchment Currency Plaques */}
-          <div className="pointer-events-auto flex flex-col gap-1.5">
+          <div className={`pointer-events-auto flex flex-col ${isCompactLandscape ? 'gap-1' : 'gap-1.5'}`}>
             <div
               data-testid="hud-gold"
-              className="ck-currency-plaque flex items-center gap-1.5 rounded-lg p-1"
+              className="ck-currency-plaque flex items-center gap-1 rounded-lg p-0.5 sm:gap-1.5 sm:p-1"
               title={`金币：${snapshot.currencies.gold}`}
             >
-              <div className="flex h-6 w-6 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa]">
+              <div className="flex h-5 w-5 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] sm:h-6 sm:w-6">
                 <img
                   src={getCurrencySpriteUrl('gold')}
                   alt="Gold"
-                  className="h-4 w-4 object-contain"
+                  className="h-3.5 w-3.5 object-contain sm:h-4 sm:w-4"
                 />
               </div>
-              <span className="ck-currency-value min-w-[74px] rounded px-2 py-0.5 font-mono text-xs font-black">
+              <span
+                className={`ck-currency-value rounded px-1.5 py-0.5 font-mono text-[11px] font-black sm:px-2 sm:text-xs ${
+                  isCompactLandscape ? 'min-w-[54px]' : 'min-w-[74px]'
+                }`}
+              >
                 {formatNumber(snapshot.currencies.gold)}
               </span>
             </div>
@@ -384,7 +427,9 @@ export const HUD = memo(function HUD({
               type="button"
               data-testid="hud-quests-btn"
               onClick={onOpenQuests}
-              className="ck-parchment pointer-events-auto relative w-56 rounded-2xl px-3.5 py-2.5 text-left transition hover:brightness-105"
+              className={`ck-parchment pointer-events-auto relative rounded-2xl text-left transition hover:brightness-105 ${
+                isCompactLandscape ? 'w-40 px-2.5 py-1.5' : 'w-56 px-3.5 py-2.5'
+              }`}
               title="点击查看并领取全部可刷新红宝石任务"
             >
               {/* Iron wall tacks */}
@@ -449,9 +494,9 @@ export const HUD = memo(function HUD({
         /* === OFFICIAL DUNGEON HUD (steam_ss_0/2/4.jpg) === */
         <>
           <header
-            className={`pointer-events-none fixed top-0 left-0 z-30 flex items-start justify-between gap-2 px-3 py-2 transition-[right] ${
-              debugOpen ? 'right-[21.5rem]' : 'right-0'
-            }`}
+            className={`ck-safe-top ck-safe-sides pointer-events-none fixed top-0 left-0 z-30 flex items-start justify-between gap-1.5 transition-[right] ${
+              isCompactLandscape ? 'py-1' : 'gap-2 px-3 py-2'
+            } ${debugOpen ? 'right-[21.5rem]' : 'right-0'}`}
           >
             {/* Top-Left: Square Wooden Chef Portrait + Chef-Hat HP Pips + Brass Stopwatch Timer */}
             <div className="pointer-events-auto flex items-center gap-2.5">
@@ -530,10 +575,12 @@ export const HUD = memo(function HUD({
 
             {/* Top-Right: Official Green Floor Quota Bar + 1F-4F Label + Compact Controls */}
             <div className="pointer-events-auto flex flex-col items-end gap-1.5">
-              <div className="flex items-center gap-2">
+              <div className={`flex flex-wrap items-center justify-end ${isCompactLandscape ? 'gap-1' : 'gap-2'}`}>
                 <div
                   data-testid="hud-kills"
-                  className="flex items-center gap-2 rounded-xl border-2 border-[#2b180c] bg-[#1e1513]/90 px-2.5 py-1"
+                  className={`flex items-center rounded-xl border-2 border-[#2b180c] bg-[#1e1513]/90 ${
+                    isCompactLandscape ? 'gap-1.5 px-2 py-0.5' : 'gap-2 px-2.5 py-1'
+                  }`}
                 >
                   {snapshot.run.bigChestSpawned ? (
                     <span className="font-mono text-xs font-black text-amber-300">
@@ -545,7 +592,11 @@ export const HUD = memo(function HUD({
                     </span>
                   ) : (
                     <>
-                      <div className="h-3 w-32 overflow-hidden rounded-full border-2 border-[#3b2314] bg-[#2a1a14]">
+                      <div
+                        className={`h-3 overflow-hidden rounded-full border-2 border-[#3b2314] bg-[#2a1a14] ${
+                          isCompactLandscape ? 'w-16' : 'w-32'
+                        }`}
+                      >
                         <div
                           className="h-full bg-gradient-to-r from-[#588a32] to-[#84cc16] transition-[width]"
                           style={{
@@ -578,7 +629,7 @@ export const HUD = memo(function HUD({
                   }`}
                   title="开启后将按攻速自动挥砍"
                 >
-                  🔪 自动: {snapshot.autoAttack ? '开' : '关'}
+                  🔪 {isCompactLandscape ? (snapshot.autoAttack ? '开' : '关') : `自动: ${snapshot.autoAttack ? '开' : '关'}`}
                 </button>
 
                 <button
@@ -602,6 +653,17 @@ export const HUD = memo(function HUD({
                   )}
                 </button>
 
+                <button
+                  type="button"
+                  data-testid="hud-pause-btn"
+                  onClick={onPauseDungeon}
+                  className="ck-wood-btn rounded-xl px-2 py-1 text-xs font-bold"
+                  title={t(locale, 'hud_pause')}
+                  aria-label="Pause"
+                >
+                  ⏸️
+                </button>
+
                 {renderUtilityButtons()}
 
                 <button
@@ -609,14 +671,20 @@ export const HUD = memo(function HUD({
                   onClick={() => onGoToScene('kitchen')}
                   className="ck-wood-btn rounded-xl px-2 py-1 text-xs font-bold"
                 >
-                  🍲 厨房
+                  🍲 {isCompactLandscape ? '' : '厨房'}
                 </button>
               </div>
             </div>
           </header>
 
           {/* Left Margin Vertical Run Loot & Currency Tally (steam_ss_0/2/4.jpg) */}
-          <aside className="pointer-events-none fixed top-20 left-3 z-30 flex flex-col gap-1.5 rounded-xl border-2 border-[#2b180c] bg-[#161113]/82 px-2.5 py-2 font-mono text-xs font-bold text-amber-100">
+          <aside
+            className={`pointer-events-none fixed left-[max(0.75rem,env(safe-area-inset-left))] z-20 flex flex-col rounded-xl border-2 border-[#2b180c] bg-[#161113]/82 font-mono font-bold text-amber-100 ${
+              isCompactLandscape
+                ? 'top-14 max-h-[38dvh] gap-1 overflow-hidden px-2 py-1 text-[10px]'
+                : 'top-20 gap-1.5 px-2.5 py-2 text-xs'
+            }`}
+          >
             <div className="text-[10px] font-black text-amber-300/90">
               {activeBiome?.nameZh} {snapshot.run.layerIndex}/4
             </div>
@@ -779,7 +847,11 @@ export const HUD = memo(function HUD({
 
       {/* Bottom contextual onboarding guide, transient notice, and interaction prompt */}
       {isPlayable && (
-        <div className="pointer-events-none fixed right-0 bottom-11 left-0 z-30 flex flex-col items-center gap-1 px-4">
+        <div
+          className={`pointer-events-none fixed right-0 left-0 z-30 flex flex-col items-center gap-1 px-4 ${
+            isTouchDevice || isCompactLandscape ? 'bottom-14' : 'bottom-11'
+          }`}
+        >
           {snapshot.onboardingHint && snapshot.activeModal === 'none' && (
             <div
               data-testid="onboarding-banner"
@@ -798,15 +870,29 @@ export const HUD = memo(function HUD({
             </div>
           )}
 
-          {snapshot.nearbyInteractable && (
-            <div
-              data-testid="interact-prompt"
-              className="ck-wood-pill rounded-xl px-4 py-1 text-xs font-bold text-amber-100"
-            >
-              {snapshot.nearbyInteractable.icon}{' '}
-              {snapshot.nearbyInteractable.promptZh}
-            </div>
-          )}
+          {snapshot.nearbyInteractable &&
+            (isTouchDevice && onInteract ? (
+              <button
+                type="button"
+                data-testid="interact-prompt"
+                onClick={onInteract}
+                className="ck-gold-btn pointer-events-auto rounded-xl px-4 py-1.5 text-xs font-black shadow-lg"
+              >
+                {snapshot.nearbyInteractable.icon}{' '}
+                {snapshot.nearbyInteractable.promptZh.replace(
+                  /^按\s*E\s*/,
+                  '点此',
+                )}
+              </button>
+            ) : (
+              <div
+                data-testid="interact-prompt"
+                className="ck-wood-pill rounded-xl px-4 py-1 text-xs font-bold text-amber-100"
+              >
+                {snapshot.nearbyInteractable.icon}{' '}
+                {snapshot.nearbyInteractable.promptZh}
+              </div>
+            ))}
         </div>
       )}
     </>

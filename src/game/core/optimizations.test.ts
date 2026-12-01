@@ -264,6 +264,16 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     expect(engine.importSaveBase64(code)).toBe(true);
     expect(engine.getSnapshot().currencies.gold).toBe(7777);
 
+    // 7) Touch joystick & manual touch attack button state + SoundManager unlock safety
+    engine.input.setTouchMoveAxis(3, 4);
+    const vec = engine.input.getKeyboardMoveAxis();
+    expect(Math.hypot(vec.x, vec.y)).toBeCloseTo(1, 5);
+    engine.input.setTouchAttackHeld(true);
+    expect(engine.input.consumePrimaryAttackActive()).toBe(true);
+    engine.input.setTouchAttackHeld(false);
+    expect(engine.input.consumePrimaryAttackActive()).toBe(false);
+    expect(() => engine.sound.unlock()).not.toThrow();
+
     engine.destroy();
   });
 });

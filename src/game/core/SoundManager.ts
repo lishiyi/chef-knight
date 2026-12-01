@@ -138,6 +138,18 @@ export class SoundManager {
     }
   }
 
+  /** Creates and resumes the WebAudio context on the first touch/click gesture (required by iOS Safari). */
+  unlock(): void {
+    if (this.muted) return;
+    const ctx = this.ensureContext();
+    if (ctx && ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
+    if (this.bgmEnabled && this.bgmMode !== 'none' && !this.bgmTimer) {
+      this.syncBgmLoop();
+    }
+  }
+
   setSceneMusic(mode: BgmSceneMode, biomeId: BiomeId = 'fungal_foyer'): void {
     const changed = this.bgmMode !== mode || this.bgmBiome !== biomeId;
     this.bgmMode = mode;
