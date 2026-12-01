@@ -1,3 +1,5 @@
+import type { TrapMechanic } from '@/data';
+
 /**
  * Pure TypeScript runtime entity definitions for active dungeon runs.
  * Cleared completely on GameEngine.resetRun().
@@ -20,6 +22,39 @@ export interface EnemyEntity {
   hitFlashTimerSec: number;
   aiTimerSec: number;
   spawnedChildrenCount: number;
+  chargePhase: 'idle' | 'telegraph' | 'dashing';
+  chargeDirX: number;
+  chargeDirY: number;
+}
+
+export interface EnemyProjectileEntity {
+  readonly id: string;
+  x: number;
+  y: number;
+  readonly vx: number;
+  readonly vy: number;
+  readonly radius: number;
+  readonly damage: number;
+  readonly color: string;
+  remainingSec: number;
+}
+
+export interface ActiveTrapEntity {
+  readonly id: string;
+  readonly mechanic: TrapMechanic;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  readonly radius: number;
+  readonly damage: number;
+  readonly color: string;
+  readonly telegraphSec: number;
+  readonly activeSec: number;
+  readonly intervalSec: number;
+  phase: 'cooldown' | 'telegraph' | 'active';
+  phaseTimerSec: number;
+  hasFiredBurst: boolean;
 }
 
 export interface LootDropEntity {
@@ -69,4 +104,38 @@ export interface SlashArcEffect {
   readonly range: number;
   elapsedSec: number;
   readonly durationSec: number;
+}
+
+export interface RollingPinProjectile {
+  readonly id: string;
+  x: number;
+  y: number;
+  readonly vx: number;
+  readonly vy: number;
+  readonly angleRad: number;
+  readonly halfWidth: number;
+  readonly damage: number;
+  traveledDist: number;
+  readonly maxDist: number;
+  readonly hitEnemyIds: Set<string>;
+}
+
+export interface LightningBoltVisual {
+  readonly points: readonly { readonly x: number; readonly y: number }[];
+  remainingSec: number;
+  readonly durationSec: number;
+}
+
+export interface HammerSlamVisual {
+  readonly x: number;
+  readonly y: number;
+  readonly radius: number;
+  elapsedSec: number;
+  readonly durationSec: number;
+}
+
+export interface OrbitingSpatulaPos {
+  readonly x: number;
+  readonly y: number;
+  readonly angleRad: number;
 }

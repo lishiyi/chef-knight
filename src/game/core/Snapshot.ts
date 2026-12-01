@@ -8,11 +8,19 @@ import type {
   DataValidationResult,
   SignatureSkillId,
 } from '@/data';
+import type { ComputedStats } from '@/game/systems/ProgressionSystem';
 import type { GameSceneState, RunEndReason } from './EventBus';
 import type { ActiveQuestState } from './SaveManager';
 import type { InteractableKind } from './SceneLayout';
 
-export type ActiveModalKind = 'none' | 'cooking' | 'skill_tree' | 'quests';
+export type ActiveModalKind =
+  | 'none'
+  | 'cooking'
+  | 'skill_tree'
+  | 'quests'
+  | 'biomes'
+  | 'achievements'
+  | 'ending';
 
 export interface PlayerSnapshot {
   readonly x: number;
@@ -62,6 +70,7 @@ export interface RunSummarySnapshot {
   readonly greenGemsCollected: number;
   readonly collectedIngredients: Readonly<Record<string, number>>;
   readonly unlockedRecipeIds: readonly string[];
+  readonly triggeredEnding: boolean;
 }
 
 export interface RunLiveSnapshot {
@@ -101,11 +110,15 @@ export interface EngineDiagnosticsSnapshot {
   readonly godMode: boolean;
   readonly oneHitKill: boolean;
   readonly timerFrozen: boolean;
+  readonly damageMult: number;
+  readonly dropRateMult: number;
   readonly entityCount: number;
   readonly enemyCount: number;
   readonly lootDropCount: number;
   readonly chestCount: number;
   readonly scrollCount: number;
+  readonly trapCount: number;
+  readonly projectileCount: number;
   readonly runListenerCount: number;
   readonly runResetCount: number;
   readonly dataValidation: DataValidationResult;
@@ -118,6 +131,9 @@ export interface EngineDiagnosticsSnapshot {
 export interface ReadonlyGameSnapshot {
   readonly scene: GameSceneState;
   readonly activeModal: ActiveModalKind;
+  readonly selectedBiomeId: BiomeId;
+  readonly endingSeen: boolean;
+  readonly effectiveStats: ComputedStats;
   readonly player: PlayerSnapshot;
   readonly camera: CameraSnapshot;
   readonly arena: ArenaSnapshot;

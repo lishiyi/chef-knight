@@ -35,12 +35,14 @@ export interface SaveData {
   cookedDishes: Record<string, number>;
   unlockedBiomes: BiomeId[];
   clearedBiomes: BiomeId[];
+  selectedBiomeId: BiomeId;
   unlockedRecipes: string[];
   selectedRecipeId: string;
   skillLevels: Record<string, number>;
   activeQuests: ActiveQuestState[];
   unlockedAchievements: AchievementId[];
   totalRunsCompleted: number;
+  endingSeen: boolean;
   settings: SaveSettings;
 }
 
@@ -79,12 +81,14 @@ export function createDefaultSaveData(): SaveData {
     cookedDishes: {},
     unlockedBiomes: ['fungal_foyer'],
     clearedBiomes: [],
+    selectedBiomeId: 'fungal_foyer',
     unlockedRecipes: starterRecipes.length > 0 ? starterRecipes : [defaultRecipeId],
     selectedRecipeId: defaultRecipeId,
     skillLevels: {},
     activeQuests: createStarterQuests(),
     unlockedAchievements: [],
     totalRunsCompleted: 0,
+    endingSeen: false,
     settings: {
       controlMode: 'wasd_mouse',
       autoAttack: false,

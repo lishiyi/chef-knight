@@ -1,16 +1,21 @@
 import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
-  PLAYER_BASE_STATS,
   TILE_SIZE,
 } from '@/config/constants';
 import { ENEMIES_BY_ID, INGREDIENTS_BY_ID, RECIPES_BY_ID } from '@/data';
 import type {
+  ActiveTrapEntity,
   DungeonChestEntity,
   EnemyEntity,
+  EnemyProjectileEntity,
+  HammerSlamVisual,
   LayerPortalEntity,
+  LightningBoltVisual,
   LootDropEntity,
+  OrbitingSpatulaPos,
   RecipeScrollEntity,
+  RollingPinProjectile,
   SlashArcEffect,
 } from '@/game/core/DungeonEntities';
 import type { GameSceneState } from '@/game/core/EventBus';
@@ -35,6 +40,8 @@ export interface KitchenRenderState {
   readonly canAffordActiveRecipe: boolean;
   readonly totalCookedDishes: number;
   readonly carriedDishIcon: string | null;
+  readonly goblinCookCount: number;
+  readonly goblinServerCount: number;
   readonly customers: readonly GoblinCustomer[];
   readonly departingCustomers: readonly DepartingGoblin[];
 }
@@ -43,15 +50,23 @@ export interface SceneRenderPayload {
   readonly scene: GameSceneState;
   readonly layout: SceneLayout;
   readonly player: Readonly<PlayerSpatialState>;
+  readonly attackArcDeg: number;
+  readonly attackRange: number;
   readonly playerInvulnerableSec: number;
   readonly playerHitFlashSec: number;
   readonly attackCooldownRatio: number;
   readonly enemies: readonly EnemyEntity[];
+  readonly enemyProjectiles: readonly EnemyProjectileEntity[];
+  readonly traps: readonly ActiveTrapEntity[];
   readonly lootDrops: readonly LootDropEntity[];
   readonly chests: readonly DungeonChestEntity[];
   readonly scrolls: readonly RecipeScrollEntity[];
   readonly descentPortal: LayerPortalEntity | null;
   readonly slashEffects: readonly SlashArcEffect[];
+  readonly rollingPins: readonly RollingPinProjectile[];
+  readonly lightningBolts: readonly LightningBoltVisual[];
+  readonly hammerSlams: readonly HammerSlamVisual[];
+  readonly orbitingSpatulas: readonly OrbitingSpatulaPos[];
   readonly kitchenState: KitchenRenderState;
   readonly nearbyInteractable: InteractableZone | null;
   readonly highContrastOverlay: boolean;
@@ -90,12 +105,13 @@ export class CanvasRenderer {
     }
 
     const { layout, player, nearbyInteractable, scene, elapsedSec } = payload;
+    const camOrigin = this.camera.getRenderOrigin();
 
     ctx.fillStyle = '#14110f';
     ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
     ctx.save();
-    ctx.translate(-Math.round(this.camera.x), -Math.round(this.camera.y));
+    ctx.translate(-Math.round(camOrigin.x), -Math.round(camOrigin.y));
 
     this.drawFloorAndWalls(ctx, layout);
     this.drawInteractables(ctx, layout.interactables, nearbyInteractable, elapsedSec);
@@ -107,6 +123,12 @@ export class CanvasRenderer {
         payload.kitchenState.departingCustomers,
         elapsedSec,
       );
+      this.drawGoblinAssistants(
+        ctx,
+        payload.kitchenState.goblinCookCount,
+        payload.kitchenState.goblinServerCount,
+        elapsedSec,
+      );
     }
 
     this.drawObstacles(ctx, layout.obstacles);
@@ -116,19 +138,31 @@ export class CanvasRenderer {
     }
 
     if (scene === 'dungeon') {
+      this.drawTraps(ctx, payload.traps, elapsedSec);
       if (payload.descentPortal) {
         this.drawDescentPortal(ctx, payload.descentPortal, elapsedSec);
       }
       this.drawChests(ctx, payload.chests, elapsedSec);
       this.drawScrolls(ctx, payload.scrolls, elapsedSec);
       this.drawLootDrops(ctx, payload.lootDrops, elapsedSec);
-      this.drawEnemies(ctx, payload.enemies);
+      this.drawHammerSlams(ctx, payload.hammerSlams);
+      this.drawEnemies(ctx, payload.enemies, elapsedSec);
+      this.drawEnemyProjectiles(ctx, payload.enemyProjectiles);
+      this.drawRollingPins(ctx, payload.rollingPins);
+      this.drawLightningBolts(ctx, payload.lightningBolts);
     }
 
     if (scene === 'kitchen' || scene === 'dungeon') {
-      this.drawAimCone(ctx, player, payload.highContrastOverlay);
+      this.drawAimCone(
+        ctx,
+        player,
+        payload.attackArcDeg,
+        payload.attackRange,
+        payload.highContrastOverlay,
+      );
       if (scene === 'dungeon') {
         this.drawSlashEffects(ctx, payload.slashEffects);
+        this.drawOrbitingSpatulas(ctx, payload.orbitingSpatulas);
       }
       this.drawPlayer(
         ctx,
@@ -205,6 +239,224 @@ export class CanvasRenderer {
     ctx.restore();
   }
 
+  private drawTraps(
+    ctx: CanvasRenderingContext2D,
+    traps: readonly ActiveTrapEntity[],
+    elapsedSec: number,
+  ): void {
+    const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 12);
+    for (const trap of traps) {
+      ctx.save();
+      if (trap.phase === 'cooldown') {
+        ctx.beginPath();
+        ctx.arc(trap.x, trap.y, trap.radius * 0.32, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+        ctx.fill();
+        ctx.strokeStyle = trap.color;
+        ctx.globalAlpha = 0.45;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      } else if (trap.phase === 'telegraph') {
+        ctx.beginPath();
+        ctx.arc(trap.x, trap.y, trap.radius, 0, Math.PI * 2);
+        ctx.fillStyle = trap.color;
+        ctx.globalAlpha = 0.12 + pulse * 0.14;
+        ctx.fill();
+        ctx.globalAlpha = 0.9;
+        ctx.strokeStyle = trap.color;
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([7, 5]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else {
+        ctx.beginPath();
+        ctx.arc(trap.x, trap.y, trap.radius, 0, Math.PI * 2);
+        ctx.fillStyle = trap.color;
+        ctx.globalAlpha = 0.44;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  private drawEnemyProjectiles(
+    ctx: CanvasRenderingContext2D,
+    projectiles: readonly EnemyProjectileEntity[],
+  ): void {
+    for (const proj of projectiles) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(proj.x, proj.y, proj.radius + 2, 0, Math.PI * 2);
+      ctx.fillStyle = '#0c0a09';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(proj.x, proj.y, proj.radius, 0, Math.PI * 2);
+      ctx.fillStyle = proj.color;
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  private drawRollingPins(
+    ctx: CanvasRenderingContext2D,
+    pins: readonly RollingPinProjectile[],
+  ): void {
+    for (const pin of pins) {
+      ctx.save();
+      ctx.translate(pin.x, pin.y);
+      ctx.rotate(pin.angleRad + Math.PI / 2);
+
+      // Rolling pin cylinder + side handles
+      const w = pin.halfWidth * 1.7;
+      const h = 22;
+      ctx.fillStyle = '#92400e';
+      this.fillRoundedRect(ctx, -w / 2 - 14, -5, w + 28, 10, 4);
+      ctx.fillStyle = '#f59e0b';
+      this.fillRoundedRect(ctx, -w / 2, -h / 2, w, h, 8);
+      ctx.strokeStyle = '#fef3c7';
+      ctx.lineWidth = 2.5;
+      this.strokeRoundedRect(ctx, -w / 2, -h / 2, w, h, 8);
+      ctx.restore();
+    }
+  }
+
+  private drawLightningBolts(
+    ctx: CanvasRenderingContext2D,
+    bolts: readonly LightningBoltVisual[],
+  ): void {
+    for (const bolt of bolts) {
+      if (bolt.points.length < 2) continue;
+      const alpha = Math.max(0, Math.min(1, bolt.remainingSec / bolt.durationSec));
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      const first = bolt.points[0]!;
+      ctx.moveTo(first.x, first.y);
+      for (let i = 1; i < bolt.points.length; i += 1) {
+        const pt = bolt.points[i]!;
+        const prev = bolt.points[i - 1]!;
+        const midX = (prev.x + pt.x) / 2 + (i % 2 === 0 ? 12 : -12);
+        const midY = (prev.y + pt.y) / 2 + (i % 2 === 0 ? -10 : 10);
+        ctx.lineTo(midX, midY);
+        ctx.lineTo(pt.x, pt.y);
+      }
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 7;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  private drawHammerSlams(
+    ctx: CanvasRenderingContext2D,
+    slams: readonly HammerSlamVisual[],
+  ): void {
+    for (const slam of slams) {
+      const t = Math.min(1, slam.elapsedSec / slam.durationSec);
+      const r = slam.radius * (0.4 + 0.65 * t);
+      ctx.save();
+      ctx.globalAlpha = 1 - t;
+      ctx.beginPath();
+      ctx.arc(slam.x, slam.y, r, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(251, 146, 60, 0.34)';
+      ctx.fill();
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 6 * (1 - t * 0.5);
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '34px system-ui, sans-serif';
+      ctx.fillText('🔨', slam.x, slam.y);
+      ctx.restore();
+    }
+  }
+
+  private drawOrbitingSpatulas(
+    ctx: CanvasRenderingContext2D,
+    spatulas: readonly OrbitingSpatulaPos[],
+  ): void {
+    for (const sp of spatulas) {
+      ctx.save();
+      ctx.translate(sp.x, sp.y);
+      ctx.rotate(sp.angleRad + Math.PI / 2);
+
+      // Handle
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(-3, 2, 6, 14);
+      // Shiny metallic spatula blade
+      ctx.fillStyle = '#e2e8f0';
+      ctx.strokeStyle = '#0c0a09';
+      ctx.lineWidth = 2;
+      this.fillRoundedRect(ctx, -9, -15, 18, 18, 4);
+      this.strokeRoundedRect(ctx, -9, -15, 18, 18, 4);
+      ctx.restore();
+    }
+  }
+
+  private drawGoblinAssistants(
+    ctx: CanvasRenderingContext2D,
+    cookCount: number,
+    serverCount: number,
+    elapsedSec: number,
+  ): void {
+    // Sous-Chef goblins beside Cauldron (left of station_cauldron x=240, y=280)
+    for (let i = 0; i < cookCount; i += 1) {
+      const x = 212;
+      const y = 308 + i * 44 + Math.sin(elapsedSec * 7 + i) * 2;
+      this.drawMiniAssistantGoblin(ctx, x, y, '👨‍🍳');
+    }
+    // Waiter goblins near Serving Counter (bottom-right edge x=1098, y=300)
+    for (let i = 0; i < serverCount; i += 1) {
+      const x = 1098;
+      const y = 286 + i * 44 + Math.sin(elapsedSec * 7 + i + 2) * 2;
+      this.drawMiniAssistantGoblin(ctx, x, y, '🍽️');
+    }
+  }
+
+  private drawMiniAssistantGoblin(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    badge: string,
+  ): void {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, 14, 0, Math.PI * 2);
+    ctx.fillStyle = '#22c55e';
+    ctx.fill();
+    ctx.strokeStyle = '#fef08a';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Mini white chef cap
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#1c1917';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(x, y - 10, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '12px system-ui, sans-serif';
+    ctx.fillText(badge, x, y + 2);
+    ctx.restore();
+  }
+
   private drawObstacles(
     ctx: CanvasRenderingContext2D,
     obstacles: readonly RectObstacle[],
@@ -250,7 +502,6 @@ export class CanvasRenderer {
     const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 5);
     ctx.save();
 
-    // Outer swirling energy ring
     ctx.beginPath();
     ctx.arc(portal.x, portal.y, portal.radius + 8 + pulse * 5, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(56, 189, 248, 0.2)';
@@ -261,7 +512,6 @@ export class CanvasRenderer {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Core portal swirl
     ctx.beginPath();
     ctx.arc(portal.x, portal.y, portal.radius, 0, Math.PI * 2);
     ctx.fillStyle = '#1e1b4b';
@@ -275,7 +525,6 @@ export class CanvasRenderer {
     ctx.font = '24px system-ui, sans-serif';
     ctx.fillText('🌀', portal.x, portal.y);
 
-    // Floating label
     ctx.fillStyle = '#0c0a09';
     this.fillRoundedRect(ctx, portal.x - 54, portal.y - portal.radius - 28, 108, 22, 6);
     ctx.strokeStyle = '#38bdf8';
@@ -310,7 +559,6 @@ export class CanvasRenderer {
         ctx.stroke();
       }
 
-      // Chest box
       const w = r * 1.9;
       const h = r * 1.45;
       ctx.fillStyle = chest.isBigChest ? '#ca8a04' : '#78350f';
@@ -319,7 +567,6 @@ export class CanvasRenderer {
       ctx.lineWidth = chest.isBigChest ? 3 : 2.2;
       this.strokeRoundedRect(ctx, chest.x - w / 2, chest.y - h / 2, w, h, 7);
 
-      // Emerald or Crown icon
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = `${chest.isBigChest ? 22 : 16}px system-ui, sans-serif`;
@@ -671,12 +918,23 @@ export class CanvasRenderer {
   private drawEnemies(
     ctx: CanvasRenderingContext2D,
     enemies: readonly EnemyEntity[],
+    elapsedSec: number,
   ): void {
     for (const enemy of enemies) {
       const def = ENEMIES_BY_ID.get(enemy.defId);
       const isFlashing = enemy.hitFlashTimerSec > 0;
+      const isChargingTelegraph = enemy.chargePhase === 'telegraph';
 
       ctx.save();
+      if (isChargingTelegraph) {
+        const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 24);
+        ctx.beginPath();
+        ctx.arc(enemy.x, enemy.y, enemy.radius + 7 + pulse * 3, 0, Math.PI * 2);
+        ctx.strokeStyle = '#fb7185';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      }
+
       ctx.beginPath();
       ctx.ellipse(
         enemy.x,
@@ -699,7 +957,9 @@ export class CanvasRenderer {
       ctx.lineWidth = 2.5;
       ctx.strokeStyle = isFlashing
         ? '#fef08a'
-        : (def?.visual.strokeColor ?? '#fecaca');
+        : isChargingTelegraph
+          ? '#fb7185'
+          : (def?.visual.strokeColor ?? '#fecaca');
       ctx.stroke();
 
       ctx.textAlign = 'center';
@@ -758,22 +1018,27 @@ export class CanvasRenderer {
   private drawAimCone(
     ctx: CanvasRenderingContext2D,
     player: Readonly<PlayerSpatialState>,
+    arcDeg: number,
+    range: number,
     highContrast: boolean,
   ): void {
-    const range = PLAYER_BASE_STATS.attackRange;
-    const halfArcRad = ((PLAYER_BASE_STATS.attackArcDeg * Math.PI) / 180) / 2;
+    const halfArcRad = ((arcDeg * Math.PI) / 180) / 2;
     const startAngle = player.aimAngleRad - halfArcRad;
     const endAngle = player.aimAngleRad + halfArcRad;
 
     ctx.save();
 
     ctx.beginPath();
-    ctx.moveTo(player.x, player.y);
-    ctx.arc(player.x, player.y, range, startAngle, endAngle);
-    ctx.closePath();
+    if (arcDeg >= 355) {
+      ctx.arc(player.x, player.y, range, 0, Math.PI * 2);
+    } else {
+      ctx.moveTo(player.x, player.y);
+      ctx.arc(player.x, player.y, range, startAngle, endAngle);
+      ctx.closePath();
+    }
     ctx.fillStyle = highContrast
       ? 'rgba(250, 204, 21, 0.34)'
-      : 'rgba(251, 191, 36, 0.2)';
+      : 'rgba(251, 191, 36, 0.18)';
     ctx.fill();
 
     ctx.lineJoin = 'round';

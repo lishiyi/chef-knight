@@ -1,4 +1,9 @@
-import { BIOMES_BY_ID, type ControlMode } from '@/data';
+import {
+  ACHIEVEMENTS,
+  BIOMES_BY_ID,
+  type ControlMode,
+  type SignatureSkillId,
+} from '@/data';
 import type { GameSceneState, ReadonlyGameSnapshot } from '@/game/core';
 
 interface HUDProps {
@@ -6,25 +11,44 @@ interface HUDProps {
   readonly debugOpen: boolean;
   readonly onGoToScene: (scene: GameSceneState) => void;
   readonly onOpenQuests: () => void;
+  readonly onOpenSkillTree: () => void;
+  readonly onOpenBiomes: () => void;
+  readonly onOpenAchievements: () => void;
   readonly onSetControlMode: (mode: ControlMode) => void;
   readonly onSetAutoAttack: (enabled: boolean) => void;
+  readonly onToggleMuted: () => void;
   readonly onToggleDebug: () => void;
 }
 
+const SIGNATURE_ICONS: Record<SignatureSkillId, { readonly icon: string; readonly label: string }> = {
+  chain_lightning: { icon: '⚡', label: '连锁闪电' },
+  rolling_pin: { icon: '🥖', label: '擀面杖' },
+  schnitzel_hammer: { icon: '🔨', label: '重锤' },
+  spinning_spatulas: { icon: '🍳', label: '旋铲' },
+};
+
 /**
- * Top HUD overlay (currencies, 30s dungeon countdown bar, layer progress, quest badge)
- * + bottom contextual interaction prompt.
+ * Full v1.0 Top HUD overlay (3 currencies, countdown bar, layer progress, signature badges,
+ * quests, skill tree, biome picker, achievements, mute) + bottom contextual prompt.
  */
 export function HUD({
   snapshot,
   debugOpen,
   onGoToScene,
   onOpenQuests,
+  onOpenSkillTree,
+  onOpenBiomes,
+  onOpenAchievements,
   onSetControlMode,
   onSetAutoAttack,
+  onToggleMuted,
   onToggleDebug,
 }: HUDProps) {
-  const biome = BIOMES_BY_ID.get(snapshot.run.biomeId);
+  const activeBiome = BIOMES_BY_ID.get(
+    snapshot.scene === 'dungeon'
+      ? snapshot.run.biomeId
+      : snapshot.selectedBiomeId,
+  );
   const isPlayable = snapshot.scene === 'kitchen' || snapshot.scene === 'dungeon';
   const hpRatio =
     snapshot.player.maxHp > 0
@@ -50,9 +74,9 @@ export function HUD({
         <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-xl border border-stone-700/80 bg-stone-950/88 px-2.5 py-1.5 text-xs whitespace-nowrap backdrop-blur">
           <span className="font-semibold text-amber-300">
             {snapshot.scene === 'dungeon'
-              ? `${biome?.nameZh ?? snapshot.run.biomeId} ${snapshot.run.layerIndex}/4`
+              ? `${activeBiome?.nameZh ?? snapshot.run.biomeId} ${snapshot.run.layerIndex}/4`
               : snapshot.scene === 'kitchen'
-                ? '大厨厨房 · Kitchen'
+                ? '大厨厨房'
                 : `场景：${snapshot.scene.toUpperCase()}`}
           </span>
 
@@ -97,95 +121,132 @@ export function HUD({
           </span>
         </div>
 
-        <div className="pointer-events-auto flex shrink-0 items-center justify-end gap-1.5">
+        <div className="pointer-events-auto flex shrink-0 items-center justify-end gap-1.5 whitespace-nowrap">
+          {snapshot.scene === 'kitchen' && (
+            <>
+              <button
+                type="button"
+                data-testid="hud-skill-tree-btn"
+                onClick={onOpenSkillTree}
+                className="rounded-lg border border-amber-500/50 bg-amber-500/15 px-2.5 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/25"
+              >
+                🔥 技能树
+              </button>
+              <button
+                type="button"
+                data-testid="hud-biomes-btn"
+                onClick={onOpenBiomes}
+                className="rounded-lg border border-sky-500/50 bg-sky-500/15 px-2.5 py-1.5 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25"
+              >
+                ⚔️ {activeBiome?.nameZh ?? '下地牢'}
+              </button>
+            </>
+          )}
+
           {isPlayable && (
-            <button
-              type="button"
-              data-testid="hud-quests-btn"
-              onClick={onOpenQuests}
-              className={`relative rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
-                snapshot.claimableQuestCount > 0
-                  ? 'border-rose-400 bg-rose-500/20 text-rose-100 hover:bg-rose-500/30'
-                  : 'border-stone-700 bg-stone-950/85 text-stone-200 hover:border-amber-500/60'
-              }`}
-            >
-              📜 任务
-              {snapshot.claimableQuestCount > 0 && (
-                <span
-                  data-testid="hud-quests-badge"
-                  className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 font-mono text-[10px] font-bold text-white"
-                >
-                  {snapshot.claimableQuestCount}
-                </span>
-              )}
-            </button>
+            <>
+              <button
+                type="button"
+                data-testid="hud-quests-btn"
+                onClick={onOpenQuests}
+                className={`relative rounded-lg border px-2 py-1.5 text-xs font-medium transition ${
+                  snapshot.claimableQuestCount > 0
+                    ? 'border-rose-400 bg-rose-500/20 text-rose-100 hover:bg-rose-500/30'
+                    : 'border-stone-700 bg-stone-950/85 text-stone-200 hover:border-amber-500/60'
+                }`}
+              >
+                📜 任务
+                {snapshot.claimableQuestCount > 0 && (
+                  <span
+                    data-testid="hud-quests-badge"
+                    className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 font-mono text-[10px] font-bold text-white"
+                  >
+                    {snapshot.claimableQuestCount}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                data-testid="hud-achievements-btn"
+                onClick={onOpenAchievements}
+                className="rounded-lg border border-stone-700 bg-stone-950/85 px-2 py-1.5 font-mono text-xs text-amber-200 transition hover:border-amber-500/60"
+                title="查看 9 项原版成就进度"
+              >
+                🏆 {snapshot.unlockedAchievements.length}/{ACHIEVEMENTS.length}
+              </button>
+            </>
           )}
 
           {snapshot.scene === 'dungeon' && (
             <button
               type="button"
               onClick={() => onSetAutoAttack(!snapshot.autoAttack)}
-              className={`rounded-lg border px-2.5 py-1.5 text-xs transition ${
+              className={`rounded-lg border px-2 py-1.5 text-xs transition ${
                 snapshot.autoAttack
                   ? 'border-amber-400 bg-amber-500/25 text-amber-200'
                   : 'border-stone-700 bg-stone-950/85 text-stone-300 hover:border-amber-500/60'
               }`}
               title="开启后将按攻速自动挥砍"
             >
-              🔪 自动挥砍: {snapshot.autoAttack ? '开' : '关'}
+              🔪 自动: {snapshot.autoAttack ? '开' : '关'}
             </button>
           )}
+
           {isPlayable && (
-            <button
-              type="button"
-              onClick={() =>
-                onSetControlMode(
-                  snapshot.controlMode === 'wasd_mouse'
-                    ? 'mouse_only'
-                    : 'wasd_mouse',
-                )
-              }
-              className="rounded-lg border border-stone-700 bg-stone-950/85 px-2.5 py-1.5 text-xs text-stone-200 transition hover:border-amber-500/60"
-              title="切换移动方式（键鼠 / 纯鼠标跟随）"
-            >
-              {snapshot.controlMode === 'wasd_mouse'
-                ? '⌨️ 键鼠模式'
-                : '🖱️ 纯鼠标模式'}
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  onSetControlMode(
+                    snapshot.controlMode === 'wasd_mouse'
+                      ? 'mouse_only'
+                      : 'wasd_mouse',
+                  )
+                }
+                className="rounded-lg border border-stone-700 bg-stone-950/85 px-2 py-1.5 text-xs text-stone-200 transition hover:border-amber-500/60"
+                title="切换移动方式（键鼠 / 纯鼠标跟随）"
+              >
+                {snapshot.controlMode === 'wasd_mouse' ? '键鼠' : '纯鼠'}
+              </button>
+
+              <button
+                type="button"
+                data-testid="hud-mute-btn"
+                onClick={onToggleMuted}
+                className="rounded-lg border border-stone-700 bg-stone-950/85 px-2 py-1.5 text-xs text-stone-200 transition hover:border-amber-500/60"
+                title="切换 Web Audio 音效静音"
+              >
+                {snapshot.muted ? '🔇' : '🔊'}
+              </button>
+            </>
           )}
-          {snapshot.scene === 'kitchen' && (
-            <button
-              type="button"
-              onClick={() => onGoToScene('dungeon')}
-              className="rounded-lg border border-amber-500/60 bg-amber-500/20 px-3 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/30"
-            >
-              ⚔️ 下地牢（菌菇前厅）
-            </button>
-          )}
+
           {snapshot.scene === 'dungeon' && (
             <button
               type="button"
               onClick={() => onGoToScene('kitchen')}
-              className="rounded-lg border border-stone-600 bg-stone-900/90 px-3 py-1.5 text-xs font-medium text-stone-200 transition hover:border-amber-500/60"
+              className="rounded-lg border border-stone-600 bg-stone-900/90 px-2.5 py-1.5 text-xs font-medium text-stone-200 transition hover:border-amber-500/60"
             >
               🍲 返回厨房
             </button>
           )}
+
           <button
             type="button"
             onClick={onToggleDebug}
-            className="rounded-lg border border-stone-700 bg-stone-950/85 px-2.5 py-1.5 font-mono text-xs text-stone-300 transition hover:border-amber-500/60 hover:text-amber-200"
+            className="rounded-lg border border-stone-700 bg-stone-950/85 px-2 py-1.5 font-mono text-xs text-stone-300 transition hover:border-amber-500/60 hover:text-amber-200"
           >
-            Debug (F1)
+            F1
           </button>
         </div>
       </header>
 
-      {/* Dungeon 30s Countdown Bar centered directly under top HUD */}
+      {/* Dungeon Countdown Bar + Active Signature Skills strip */}
       {snapshot.scene === 'dungeon' && (
         <div
           data-testid="hud-timer"
-          className={`pointer-events-none fixed top-14 left-0 z-30 flex justify-center px-4 transition-[right] ${
+          className={`pointer-events-none fixed top-14 left-0 z-30 flex flex-col items-center gap-1.5 px-4 transition-[right] ${
             debugOpen ? 'right-[21.5rem]' : 'right-0'
           }`}
         >
@@ -213,6 +274,22 @@ export function HUD({
               {snapshot.run.timeRemainingSec.toFixed(1)}s
             </span>
           </div>
+
+          {snapshot.unlockedSignatureSkills.length > 0 && (
+            <div
+              data-testid="hud-signatures"
+              className="flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-stone-950/85 px-2.5 py-1 text-[11px] backdrop-blur"
+            >
+              {snapshot.unlockedSignatureSkills.map((sid) => (
+                <span
+                  key={sid}
+                  className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-200"
+                >
+                  {SIGNATURE_ICONS[sid].icon} {SIGNATURE_ICONS[sid].label}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -239,10 +316,8 @@ export function HUD({
           ) : (
             <div className="rounded-lg border border-stone-800/80 bg-stone-950/75 px-3 py-1 text-[11px] text-stone-400 backdrop-blur">
               {snapshot.scene === 'dungeon'
-                ? '倒计时内清怪达标开启下层传送门 · 开绿宝石宝箱 / 拾菜谱卷轴 · 第 4 层大宝箱通关'
-                : snapshot.controlMode === 'wasd_mouse'
-                  ? 'WASD / 方向键移动 · 靠近大锅自动烹煮 · 端至柜台卖给哥布林 · 别忘了领取红宝石任务'
-                  : '纯鼠标模式：主角平滑跟随光标移动 · E 或点击工位/入口交互'}
+                ? '躲避区域机关与弹幕 · 聚怪清群开启下层传送门 · 第 4 层大宝箱解锁下一生态区域'
+                : '靠近大锅烹煮 · 端至柜台卖给哥布林 · 点击🔥技能树永久强化与雇佣哥布林帮手'}
             </div>
           )}
         </div>

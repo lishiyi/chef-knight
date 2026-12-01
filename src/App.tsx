@@ -3,7 +3,10 @@ import { CANVAS_HEIGHT, CANVAS_WIDTH } from '@/config/constants';
 import { DebugPanel } from '@/debug/DebugPanel';
 import { createDebugActions } from '@/debug/debugActions';
 import { GameEngine, type ReadonlyGameSnapshot } from '@/game/core';
+import { AchievementsModal } from '@/ui/AchievementsModal';
+import { BiomeSelectModal } from '@/ui/BiomeSelectModal';
 import { CookingModal } from '@/ui/CookingModal';
+import { EndingModal } from '@/ui/EndingModal';
 import { HUD } from '@/ui/HUD';
 import { InventoryBar } from '@/ui/InventoryBar';
 import { QuestPanel } from '@/ui/QuestPanel';
@@ -64,8 +67,12 @@ export function App() {
         debugOpen={debugOpen}
         onGoToScene={(scene) => engine.goToScene(scene)}
         onOpenQuests={() => engine.openModal('quests')}
+        onOpenSkillTree={() => engine.openModal('skill_tree')}
+        onOpenBiomes={() => engine.openModal('biomes')}
+        onOpenAchievements={() => engine.openModal('achievements')}
         onSetControlMode={(mode) => engine.setControlMode(mode)}
         onSetAutoAttack={(enabled) => engine.setAutoAttack(enabled)}
+        onToggleMuted={() => engine.setMuted(!snapshot.muted)}
         onToggleDebug={() => setDebugOpen((prev) => !prev)}
       />
 
@@ -77,7 +84,7 @@ export function App() {
             onResetSave={() => engine.clearSave()}
           />
         )}
-        {snapshot.scene === 'result' && (
+        {snapshot.scene === 'result' && snapshot.activeModal !== 'ending' && (
           <ResultScreen
             snapshot={snapshot}
             onReturnToKitchen={() => engine.goToScene('kitchen')}
@@ -102,7 +109,26 @@ export function App() {
       <SkillTreeModal
         open={snapshot.activeModal === 'skill_tree'}
         snapshot={snapshot}
+        onPurchaseSkill={(nodeId) => engine.purchaseSkill(nodeId)}
         onClose={() => engine.openModal('none')}
+      />
+      <BiomeSelectModal
+        open={snapshot.activeModal === 'biomes'}
+        snapshot={snapshot}
+        onEnterBiome={(biomeId) => engine.enterBiomeDungeon(biomeId)}
+        onClose={() => engine.openModal('none')}
+      />
+      <AchievementsModal
+        open={snapshot.activeModal === 'achievements'}
+        snapshot={snapshot}
+        onClose={() => engine.openModal('none')}
+      />
+      <EndingModal
+        open={snapshot.activeModal === 'ending'}
+        onContinueEndless={() => {
+          engine.openModal('none');
+          engine.goToScene('kitchen');
+        }}
       />
 
       <DebugPanel
