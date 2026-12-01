@@ -24,6 +24,7 @@ export * from './enemies';
 export * from './stages';
 export * from './upgrades';
 export * from './quests';
+export * from './assets';
 
 function indexById<T extends { readonly id: string }>(
   items: readonly T[],

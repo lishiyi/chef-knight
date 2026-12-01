@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+
+    <radialGradient id="em_cap" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#f87171"/>
+      <stop offset="60%" stop-color="#dc2626"/>
+      <stop offset="100%" stop-color="#991b1b"/>
+    </radialGradient>
+    
+  </defs>
+
+    <ellipse cx="64" cy="112" rx="34" ry="10" fill="rgba(43,27,18,0.28)"/>
+    <!-- Chubby cream stem body -->
+    <path d="M40 68 C36 96 42 108 64 108 C86 108 92 96 88 68 Z" fill="#fef3c7" stroke="#2b1b12" stroke-width="5"/>
+    <!-- Big spotted red mushroom cap -->
+    <path d="M16 68 C16 26 42 16 64 16 C86 16 112 26 112 68 Q64 80 16 68 Z" fill="url(#em_cap)" stroke="#2b1b12" stroke-width="5" stroke-linejoin="round"/>
+    <circle cx="42" cy="40" r="9" fill="#fef9c3"/>
+    <circle cx="76" cy="34" r="11" fill="#fef9c3"/>
+    <circle cx="94" cy="54" r="7" fill="#fef9c3"/>
+    <circle cx="30" cy="56" r="6" fill="#fef9c3"/>
+    <!-- Grumpy cute face -->
+    <circle cx="53" cy="84" r="4" fill="#2b1b12"/>
+    <circle cx="75" cy="84" r="4" fill="#2b1b12"/>
+    <path d="M46 76 L58 80 M82 76 L70 80" stroke="#2b1b12" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M58 94 Q64 90 70 94" stroke="#2b1b12" stroke-width="3.2" stroke-linecap="round"/>
+    
+</svg>

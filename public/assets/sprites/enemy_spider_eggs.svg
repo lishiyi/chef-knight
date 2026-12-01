@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+
+  </defs>
+
+    <ellipse cx="64" cy="110" rx="40" ry="11" fill="rgba(43,27,18,0.28)"/>
+    <!-- Silky web radiating lines -->
+    <path d="M16 96 L112 32 M16 32 L112 96 M64 14 L64 114" stroke="#cbd5e1" stroke-width="3" opacity="0.65"/>
+    <!-- Plump silk egg sac -->
+    <path d="M64 20 C94 24 106 58 98 90 C90 108 38 108 30 90 C22 58 34 24 64 20 Z" fill="#e2e8f0" stroke="#2b1b12" stroke-width="5"/>
+    <path d="M36 54 Q64 68 92 54 M32 76 Q64 88 96 76" stroke="#94a3b8" stroke-width="3.5" fill="none"/>
+    <!-- Four tiny glowing spider eyes peeking out -->
+    <circle cx="50" cy="64" r="5" fill="#f59e0b" stroke="#2b1b12" stroke-width="2.5"/>
+    <circle cx="78" cy="64" r="5" fill="#f59e0b" stroke="#2b1b12" stroke-width="2.5"/>
+    <circle cx="58" cy="74" r="4" fill="#fbbf24" stroke="#2b1b12" stroke-width="2"/>
+    <circle cx="70" cy="74" r="4" fill="#fbbf24" stroke="#2b1b12" stroke-width="2"/>
+    
+</svg>

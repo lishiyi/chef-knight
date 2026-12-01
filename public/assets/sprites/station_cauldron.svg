@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+
+    <radialGradient id="pot_iron" cx="35%" cy="35%" r="70%">
+      <stop offset="0%" stop-color="#57534e"/>
+      <stop offset="60%" stop-color="#292524"/>
+      <stop offset="100%" stop-color="#1c1917"/>
+    </radialGradient>
+    <radialGradient id="stew_glow" cx="50%" cy="50%" r="55%">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="55%" stop-color="#f97316"/>
+      <stop offset="100%" stop-color="#c2410c"/>
+    </radialGradient>
+    
+  </defs>
+
+    <!-- Stone fire pit + roaring campfire flames -->
+    <ellipse cx="64" cy="108" rx="46" ry="13" fill="#78716c" stroke="#2b1b12" stroke-width="4.5"/>
+    <path d="M36 106 L92 100" stroke="#78350f" stroke-width="9" stroke-linecap="round"/>
+    <path d="M38 100 L90 107" stroke="#92400e" stroke-width="8" stroke-linecap="round"/>
+    <path d="M34 102 C34 80 48 82 52 70 C60 84 68 62 74 78 C84 72 94 86 92 102 Z" fill="#f97316" stroke="#2b1b12" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M46 102 C48 88 58 88 64 78 C70 90 80 88 82 102 Z" fill="#fef08a"/>
+    <!-- Cast iron cauldron body & handles -->
+    <circle cx="24" cy="68" r="10" fill="none" stroke="#2b1b12" stroke-width="6"/>
+    <circle cx="104" cy="68" r="10" fill="none" stroke="#2b1b12" stroke-width="6"/>
+    <path d="M24 54 C20 96 42 102 64 102 C86 102 108 96 104 54 Z" fill="url(#pot_iron)" stroke="#2b1b12" stroke-width="5"/>
+    <ellipse cx="64" cy="52" rx="42" ry="16" fill="#44403c" stroke="#2b1b12" stroke-width="5"/>
+    <!-- Bubbling golden stew surface -->
+    <ellipse cx="64" cy="52" rx="34" ry="11" fill="url(#stew_glow)" stroke="#2b1b12" stroke-width="3"/>
+    <circle cx="52" cy="50" r="4" fill="#fef9c3" stroke="#2b1b12" stroke-width="2"/>
+    <circle cx="72" cy="54" r="3.2" fill="#4ade80" stroke="#2b1b12" stroke-width="2"/>
+    <circle cx="66" cy="48" r="3.5" fill="#fef08a" stroke="#2b1b12" stroke-width="2"/>
+    <!-- Steam wisps -->
+    <path d="M48 34 Q42 22 50 12" stroke="#fef3c7" stroke-width="4" stroke-linecap="round" opacity="0.8"/>
+    <path d="M66 30 Q74 18 66 8" stroke="#fef3c7" stroke-width="4.5" stroke-linecap="round" opacity="0.85"/>
+    <path d="M82 34 Q88 24 80 15" stroke="#fef3c7" stroke-width="3.5" stroke-linecap="round" opacity="0.75"/>
+    
+</svg>

@@ -1,6 +1,9 @@
 import {
   ACHIEVEMENTS,
   BIOMES_BY_ID,
+  CORE_SPRITES,
+  getCurrencySpriteUrl,
+  getSignatureSpriteUrl,
   type ControlMode,
   type SignatureSkillId,
 } from '@/data';
@@ -22,14 +25,11 @@ interface HUDProps {
   readonly onToggleDebug: () => void;
 }
 
-const SIGNATURE_ICONS: Record<
-  SignatureSkillId,
-  { readonly icon: string; readonly label: string }
-> = {
-  chain_lightning: { icon: '⚡', label: '连锁闪电' },
-  rolling_pin: { icon: '🥖', label: '擀面杖' },
-  schnitzel_hammer: { icon: '🔨', label: '重锤' },
-  spinning_spatulas: { icon: '🍳', label: '旋铲' },
+const SIGNATURE_LABELS: Record<SignatureSkillId, string> = {
+  chain_lightning: '连锁闪电',
+  rolling_pin: '擀面杖',
+  schnitzel_hammer: '重锤',
+  spinning_spatulas: '旋铲',
 };
 
 const CONTROL_MODE_CYCLE: Record<
@@ -54,8 +54,8 @@ const CONTROL_MODE_CYCLE: Record<
 };
 
 /**
- * Full v1.0 Top HUD overlay (3 currencies, countdown bar, layer progress, live signature
- * cooldowns, quests, skill tree, biome picker, achievements toast, layer banner, BGM/mute).
+ * Cozy hand-drawn carved-wood & parchment HUD overlay with custom SVG icons for
+ * currencies, HP heart, brass countdown timer, and 4 signature skill medallions.
  */
 export function HUD({
   snapshot,
@@ -72,6 +72,10 @@ export function HUD({
   onToggleBgm,
   onToggleDebug,
 }: HUDProps) {
+  if (snapshot.scene === 'title') {
+    return null;
+  }
+
   const activeBiome = BIOMES_BY_ID.get(
     snapshot.scene === 'dungeon'
       ? snapshot.run.biomeId
@@ -100,35 +104,43 @@ export function HUD({
           debugOpen ? 'right-[21.5rem]' : 'right-0'
         }`}
       >
-        <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-xl border border-stone-700/80 bg-stone-950/88 px-2.5 py-1.5 text-xs whitespace-nowrap backdrop-blur">
-          <span className="font-semibold text-amber-300">
+        {/* Left carved-wood status ribbon */}
+        <div className="ck-wood-pill pointer-events-auto flex shrink-0 items-center gap-2 rounded-xl px-3 py-1.5 text-xs whitespace-nowrap">
+          <span className="font-black text-amber-200">
             {snapshot.scene === 'dungeon'
               ? `${activeBiome?.nameZh ?? snapshot.run.biomeId} ${snapshot.run.layerIndex}/4`
               : snapshot.scene === 'kitchen'
                 ? '大厨厨房'
-                : `场景：${snapshot.scene.toUpperCase()}`}
+                : '结算账本'}
           </span>
 
           {snapshot.scene === 'dungeon' && (
             <>
-              <span className="text-stone-600">|</span>
+              <span className="text-amber-200/35">|</span>
               <div
                 data-testid="hud-hp"
-                className="flex items-center gap-1 font-mono"
+                className="flex items-center gap-1 font-mono font-bold"
               >
-                <span className="text-rose-400">❤️</span>
-                <div className="h-2 w-12 overflow-hidden rounded-full bg-stone-800">
+                <img
+                  src={CORE_SPRITES.heart}
+                  alt="HP"
+                  className="h-4 w-4 object-contain"
+                />
+                <div className="h-2.5 w-12 overflow-hidden rounded-full border border-[#2b180c] bg-[#2a150c]">
                   <div
-                    className="h-full bg-rose-500 transition-[width]"
+                    className="h-full bg-gradient-to-r from-rose-500 to-red-400 transition-[width]"
                     style={{ width: `${Math.round(hpRatio * 100)}%` }}
                   />
                 </div>
-                <span className="text-rose-200">
+                <span className="text-rose-100">
                   {snapshot.player.hp}/{snapshot.player.maxHp}
                 </span>
               </div>
-              <span className="text-stone-600">|</span>
-              <span data-testid="hud-kills" className="font-mono text-amber-200">
+              <span className="text-amber-200/35">|</span>
+              <span
+                data-testid="hud-kills"
+                className="font-mono font-bold text-amber-100"
+              >
                 {snapshot.run.bigChestSpawned
                   ? '👑 大宝箱已现'
                   : snapshot.run.layerPortalOpen
@@ -138,18 +150,43 @@ export function HUD({
             </>
           )}
 
-          <span className="text-stone-600">|</span>
-          <span data-testid="hud-gold" className="font-mono text-amber-200">
-            🪙 {snapshot.currencies.gold}
+          <span className="text-amber-200/35">|</span>
+          <span
+            data-testid="hud-gold"
+            className="flex items-center gap-1 font-mono font-bold text-amber-200"
+          >
+            <img
+              src={getCurrencySpriteUrl('gold')}
+              alt="Gold"
+              className="h-4 w-4 object-contain"
+            />
+            {snapshot.currencies.gold}
           </span>
-          <span data-testid="hud-green-gems" className="font-mono text-emerald-300">
-            💚 {snapshot.currencies.greenGems}
+          <span
+            data-testid="hud-green-gems"
+            className="flex items-center gap-1 font-mono font-bold text-emerald-300"
+          >
+            <img
+              src={getCurrencySpriteUrl('greenGems')}
+              alt="Green Gems"
+              className="h-4 w-4 object-contain"
+            />
+            {snapshot.currencies.greenGems}
           </span>
-          <span data-testid="hud-red-gems" className="font-mono text-rose-300">
-            ♦️ {snapshot.currencies.redGems}
+          <span
+            data-testid="hud-red-gems"
+            className="flex items-center gap-1 font-mono font-bold text-rose-300"
+          >
+            <img
+              src={getCurrencySpriteUrl('redGems')}
+              alt="Red Gems"
+              className="h-4 w-4 object-contain"
+            />
+            {snapshot.currencies.redGems}
           </span>
         </div>
 
+        {/* Right wooden action buttons */}
         <div className="pointer-events-auto flex shrink-0 items-center justify-end gap-1 whitespace-nowrap">
           {snapshot.scene === 'kitchen' && (
             <>
@@ -157,28 +194,45 @@ export function HUD({
                 type="button"
                 data-testid="hud-skill-tree-btn"
                 onClick={onOpenSkillTree}
-                className="rounded-lg border border-amber-500/50 bg-amber-500/15 px-2.5 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/25"
+                className="ck-gold-btn flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-black"
               >
-                🔥 技能树
+                <img
+                  src={CORE_SPRITES.stationStoveTree}
+                  alt=""
+                  className="h-4 w-4 object-contain"
+                />
+                <span>技能树</span>
               </button>
               <button
                 type="button"
                 data-testid="hud-biomes-btn"
                 onClick={onOpenBiomes}
-                className="rounded-lg border border-sky-500/50 bg-sky-500/15 px-2.5 py-1.5 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25"
+                className="ck-emerald-btn rounded-xl px-2.5 py-1 text-xs font-black"
               >
                 ⚔️ {activeBiome?.nameZh ?? '下地牢'}
               </button>
-              {snapshot.cooking.hasAlternativeCookableRecipe && (
-                <button
-                  type="button"
-                  data-testid="hud-alt-recipe-btn"
-                  onClick={onOpenCooking}
-                  className="animate-pulse rounded-lg border border-violet-400/70 bg-violet-500/20 px-2 py-1.5 text-xs font-semibold text-violet-100 transition hover:bg-violet-500/30"
-                >
-                  📖 可切菜谱
-                </button>
-              )}
+              <button
+                type="button"
+                data-testid="hud-cooking-btn"
+                onClick={onOpenCooking}
+                className={`flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-bold ${
+                  snapshot.cooking.hasAlternativeCookableRecipe
+                    ? 'ck-gold-btn animate-pulse font-black'
+                    : 'ck-wood-btn'
+                }`}
+                title="打开大厨菜谱书，查看全部 16 道料理与切换当前烹饪菜谱"
+              >
+                <img
+                  src={CORE_SPRITES.stationRecipeBook}
+                  alt=""
+                  className="h-4 w-4 object-contain"
+                />
+                <span>
+                  {snapshot.cooking.hasAlternativeCookableRecipe
+                    ? '可切菜谱'
+                    : '菜谱'}
+                </span>
+              </button>
             </>
           )}
 
@@ -188,17 +242,17 @@ export function HUD({
                 type="button"
                 data-testid="hud-quests-btn"
                 onClick={onOpenQuests}
-                className={`relative rounded-lg border px-2 py-1.5 text-xs font-medium transition ${
+                className={`relative rounded-xl px-2 py-1 text-xs font-bold ${
                   snapshot.claimableQuestCount > 0
-                    ? 'border-rose-400 bg-rose-500/20 text-rose-100 hover:bg-rose-500/30'
-                    : 'border-stone-700 bg-stone-950/85 text-stone-200 hover:border-amber-500/60'
+                    ? 'ck-crimson-btn'
+                    : 'ck-wood-btn'
                 }`}
               >
                 📜 任务
                 {snapshot.claimableQuestCount > 0 && (
                   <span
                     data-testid="hud-quests-badge"
-                    className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 font-mono text-[10px] font-bold text-white"
+                    className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full border border-[#4c0519] bg-amber-300 px-1 font-mono text-[10px] font-black text-[#4c0519]"
                   >
                     {snapshot.claimableQuestCount}
                   </span>
@@ -209,7 +263,7 @@ export function HUD({
                 type="button"
                 data-testid="hud-achievements-btn"
                 onClick={onOpenAchievements}
-                className="rounded-lg border border-stone-700 bg-stone-950/85 px-2 py-1.5 font-mono text-xs text-amber-200 transition hover:border-amber-500/60"
+                className="ck-wood-btn rounded-xl px-2 py-1 font-mono text-xs font-bold text-amber-200"
                 title="查看 9 项原版成就进度"
               >
                 🏆 {snapshot.unlockedAchievements.length}/{ACHIEVEMENTS.length}
@@ -221,10 +275,8 @@ export function HUD({
             <button
               type="button"
               onClick={() => onSetAutoAttack(!snapshot.autoAttack)}
-              className={`rounded-lg border px-2 py-1.5 text-xs transition ${
-                snapshot.autoAttack
-                  ? 'border-amber-400 bg-amber-500/25 text-amber-200'
-                  : 'border-stone-700 bg-stone-950/85 text-stone-300 hover:border-amber-500/60'
+              className={`rounded-xl px-2 py-1 text-xs font-bold ${
+                snapshot.autoAttack ? 'ck-gold-btn' : 'ck-wood-btn'
               }`}
               title="开启后将按攻速自动挥砍"
             >
@@ -238,7 +290,7 @@ export function HUD({
                 type="button"
                 data-testid="hud-control-mode-btn"
                 onClick={() => onSetControlMode(modeInfo.next)}
-                className="rounded-lg border border-stone-700 bg-stone-950/85 px-2 py-1.5 text-xs text-stone-200 transition hover:border-amber-500/60"
+                className="ck-wood-btn rounded-xl px-2 py-1 text-xs font-bold"
                 title={modeInfo.title}
               >
                 {modeInfo.label}
@@ -248,10 +300,10 @@ export function HUD({
                 type="button"
                 data-testid="hud-bgm-btn"
                 onClick={onToggleBgm}
-                className={`rounded-lg border px-2 py-1.5 font-mono text-[11px] font-semibold transition ${
+                className={`rounded-xl px-2 py-1 font-mono text-[11px] font-black ${
                   snapshot.bgmEnabled && !snapshot.muted
-                    ? 'border-amber-500/60 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
-                    : 'border-stone-800 bg-stone-950/85 text-stone-500 line-through hover:border-stone-600'
+                    ? 'ck-gold-btn'
+                    : 'ck-wood-btn opacity-65 line-through'
                 }`}
                 title="切换场景背景音乐（厨房/地牢 Web Audio BGM）"
               >
@@ -261,11 +313,42 @@ export function HUD({
               <button
                 type="button"
                 data-testid="hud-mute-btn"
+                data-muted={snapshot.muted ? 'true' : 'false'}
                 onClick={onToggleMuted}
-                className="rounded-lg border border-stone-700 bg-stone-950/85 px-1.5 py-1.5 text-xs text-stone-200 transition hover:border-amber-500/60"
+                className={`flex items-center justify-center rounded-xl px-2 py-1 text-xs ${
+                  snapshot.muted ? 'ck-crimson-btn' : 'ck-wood-btn'
+                }`}
                 title="切换全局音频静音"
+                aria-label={snapshot.muted ? '取消静音' : '静音'}
               >
-                {snapshot.muted ? '🔇' : '🔊'}
+                {snapshot.muted ? (
+                  <svg
+                    viewBox="0 0 20 20"
+                    className="h-4 w-4"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.1"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M3 8h3l4-3.5v11L6 12H3V8Z" fill="currentColor" />
+                    <path d="M13 7.5l4 5m0-5l-4 5" />
+                  </svg>
+                ) : (
+                  <svg
+                    viewBox="0 0 20 20"
+                    className="h-4 w-4 text-amber-200"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.1"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M3 8h3l4-3.5v11L6 12H3V8Z" fill="currentColor" />
+                    <path d="M13.5 7.2a4 4 0 0 1 0 5.6" />
+                    <path d="M15.8 5a7 7 0 0 1 0 10" />
+                  </svg>
+                )}
               </button>
             </>
           )}
@@ -274,7 +357,7 @@ export function HUD({
             <button
               type="button"
               onClick={() => onGoToScene('kitchen')}
-              className="rounded-lg border border-stone-600 bg-stone-900/90 px-2 py-1.5 text-xs font-medium text-stone-200 transition hover:border-amber-500/60"
+              className="ck-wood-btn rounded-xl px-2 py-1 text-xs font-bold"
             >
               🍲 厨房
             </button>
@@ -283,14 +366,14 @@ export function HUD({
           <button
             type="button"
             onClick={onToggleDebug}
-            className="rounded-lg border border-stone-700 bg-stone-950/85 px-2 py-1.5 font-mono text-xs text-stone-300 transition hover:border-amber-500/60 hover:text-amber-200"
+            className="ck-wood-btn rounded-xl px-2 py-1 font-mono text-xs font-bold"
           >
             F1
           </button>
         </div>
       </header>
 
-      {/* Dungeon Countdown Bar + Active Signature Skills with Live Cooldown Fill */}
+      {/* Dungeon Brass Kitchen Countdown Bar + 4 Illustrated Signature Skill Medallions */}
       {snapshot.scene === 'dungeon' && (
         <div
           data-testid="hud-timer"
@@ -298,29 +381,29 @@ export function HUD({
             debugOpen ? 'right-[21.5rem]' : 'right-0'
           }`}
         >
-          <div className="flex w-72 items-center gap-2.5 rounded-xl border border-stone-700/80 bg-stone-950/88 px-3 py-1.5 text-xs shadow-lg backdrop-blur">
+          <div className="ck-parchment flex w-76 items-center gap-2.5 rounded-2xl px-3 py-1.5 text-xs">
             <span
-              className={
-                lowTime ? 'animate-pulse text-rose-400' : 'text-amber-300'
-              }
+              className={`font-black ${
+                lowTime ? 'animate-pulse text-rose-600' : 'text-[#78350f]'
+              }`}
             >
               ⏱
             </span>
-            <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-stone-800">
+            <div className="h-3 flex-1 overflow-hidden rounded-full border-2 border-[#3b2314] bg-[#4a2b17]">
               <div
                 className={`h-full transition-[width] ${
                   lowTime
-                    ? 'bg-rose-500'
+                    ? 'bg-gradient-to-r from-rose-600 to-rose-400'
                     : midTime
-                      ? 'bg-amber-400'
-                      : 'bg-sky-400'
+                      ? 'bg-gradient-to-r from-amber-500 to-yellow-300'
+                      : 'bg-gradient-to-r from-sky-500 to-cyan-300'
                 }`}
                 style={{ width: `${Math.round(timerRatio * 100)}%` }}
               />
             </div>
             <span
-              className={`w-12 text-right font-mono font-bold ${
-                lowTime ? 'text-rose-300' : 'text-stone-100'
+              className={`w-12 text-right font-mono font-black ${
+                lowTime ? 'text-rose-700' : 'text-[#3b200c]'
               }`}
             >
               {snapshot.run.timeRemainingSec.toFixed(1)}s
@@ -330,7 +413,7 @@ export function HUD({
           {snapshot.unlockedSignatureSkills.length > 0 && (
             <div
               data-testid="hud-signatures"
-              className="flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-stone-950/85 px-2.5 py-1 text-[11px] backdrop-blur"
+              className="ck-wood-pill flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-[11px]"
             >
               {snapshot.unlockedSignatureSkills.map((sid) => {
                 const cdRatio = snapshot.run.signatureCooldowns[sid] ?? 0;
@@ -338,15 +421,18 @@ export function HUD({
                 return (
                   <span
                     key={sid}
-                    className="relative overflow-hidden rounded border border-amber-500/30 bg-stone-900 px-2 py-0.5 text-amber-100"
+                    className="relative flex items-center gap-1 overflow-hidden rounded-lg border border-[#2b180c] bg-[#2a170c] px-2 py-0.5 font-bold text-amber-100"
                   >
                     <span
-                      className="pointer-events-none absolute inset-y-0 left-0 bg-amber-500/25 transition-[width]"
+                      className="pointer-events-none absolute inset-y-0 left-0 bg-amber-500/35 transition-[width]"
                       style={{ width: `${readyPct}%` }}
                     />
-                    <span className="relative z-10">
-                      {SIGNATURE_ICONS[sid].icon} {SIGNATURE_ICONS[sid].label}
-                    </span>
+                    <img
+                      src={getSignatureSpriteUrl(sid)}
+                      alt={SIGNATURE_LABELS[sid]}
+                      className="relative z-10 h-4 w-4 object-contain"
+                    />
+                    <span className="relative z-10">{SIGNATURE_LABELS[sid]}</span>
                   </span>
                 );
               })}
@@ -356,7 +442,7 @@ export function HUD({
           {snapshot.layerBanner && (
             <div
               data-testid="layer-banner"
-              className="mt-1 rounded-full border border-sky-400/60 bg-stone-950/90 px-4 py-1 text-xs font-bold tracking-wide text-sky-200 shadow-lg backdrop-blur"
+              className="ck-parchment mt-1 rounded-full px-5 py-1 text-xs font-black tracking-wide text-[#5c2d0e]"
             >
               ⚔️ {snapshot.layerBanner.text}
             </div>
@@ -364,20 +450,22 @@ export function HUD({
         </div>
       )}
 
-      {/* Steam-style Golden Achievement Unlocked Toast (independent from transient notices) */}
+      {/* Golden Parchment Achievement Unlocked Banner */}
       {snapshot.achievementToast && (
         <div
           data-testid="achievement-toast"
-          className={`pointer-events-none fixed bottom-16 z-40 flex items-center gap-2.5 rounded-xl border-2 border-amber-400 bg-stone-950/95 px-4 py-2.5 shadow-[0_0_24px_rgba(245,158,11,0.35)] backdrop-blur transition-[right] ${
+          className={`ck-parchment pointer-events-none fixed bottom-16 z-40 flex items-center gap-2.5 rounded-2xl px-4 py-2.5 transition-[right] ${
             debugOpen ? 'right-[21.75rem]' : 'right-4'
           }`}
         >
-          <span className="text-2xl">🏆</span>
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#3b2314] bg-amber-400 text-xl shadow-inner">
+            🏆
+          </span>
           <div>
-            <div className="text-[10px] font-bold tracking-wider text-amber-400 uppercase">
+            <div className="text-[10px] font-black tracking-wider text-[#9a3412] uppercase">
               成就解锁 · Achievement Unlocked
             </div>
-            <div className="text-xs font-bold text-amber-100">
+            <div className="text-xs font-black text-[#2b1507]">
               {snapshot.achievementToast.name} · {snapshot.achievementToast.nameZh}
             </div>
           </div>
@@ -390,7 +478,7 @@ export function HUD({
           {snapshot.uiNotice && (
             <div
               data-testid="ui-notice"
-              className="rounded-xl border border-amber-400/60 bg-stone-950/92 px-4 py-2 text-xs font-medium text-amber-200 shadow-lg backdrop-blur"
+              className="ck-parchment rounded-xl px-4 py-1.5 text-xs font-bold text-[#3b200c]"
             >
               {snapshot.uiNotice.text}
             </div>
@@ -399,16 +487,16 @@ export function HUD({
           {snapshot.nearbyInteractable ? (
             <div
               data-testid="interact-prompt"
-              className="rounded-xl border border-sky-400/60 bg-stone-950/90 px-4 py-2 text-xs font-semibold text-sky-100 shadow-lg backdrop-blur"
+              className="ck-wood-pill rounded-xl px-4 py-1.5 text-xs font-bold text-amber-100"
             >
               {snapshot.nearbyInteractable.icon}{' '}
               {snapshot.nearbyInteractable.promptZh}
             </div>
           ) : (
-            <div className="rounded-lg border border-stone-800/80 bg-stone-950/75 px-3 py-1 text-[11px] text-stone-400 backdrop-blur">
+            <div className="rounded-xl border-2 border-[#2b180c] bg-[#2a170c]/88 px-3.5 py-1 text-[11px] font-medium text-amber-100/85 shadow">
               {snapshot.scene === 'dungeon'
                 ? '左键 / Space / J 挥砍 · 跟着边缘箭头找卷轴与传送门 · 第 4 层大宝箱通关解锁下一区域'
-                : '靠近大锅烹煮 · 柜台卖菜赚金币 · 走近或点击炉灶/任务板/地牢入口交互'}
+                : '靠近大锅烹煮 · 拉面车柜台卖菜赚金币 · 走近或点击炉灶/任务板/地牢入口交互'}
             </div>
           )}
         </div>

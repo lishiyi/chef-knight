@@ -1935,6 +1935,7 @@ export class GameEngine {
         canAffordActiveRecipe: canAffordActive,
         hasAlternativeCookableRecipe,
         totalCookedDishes: getTotalCookedCount(this.saveData.cookedDishes),
+        carriedDishId: bestCarried?.id ?? null,
         carriedDishIcon: bestCarried?.visual.icon ?? null,
         goblinCookCount: this.effectiveStats.goblinCookCount,
         goblinServerCount: this.effectiveStats.goblinServerCount,

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+
+    <radialGradient id="port_swirl" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#e0f2fe"/>
+      <stop offset="45%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#1e1b4b"/>
+    </radialGradient>
+    
+  </defs>
+
+    <circle cx="64" cy="64" r="56" fill="#475569" stroke="#2b1b12" stroke-width="5"/>
+    <circle cx="64" cy="64" r="44" fill="url(#port_swirl)" stroke="#2b1b12" stroke-width="4"/>
+    <path d="M64 26 A38 38 0 1 1 32 82" stroke="#bae6fd" stroke-width="6" stroke-linecap="round"/>
+    <path d="M64 38 A26 26 0 1 0 86 78" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round"/>
+    <circle cx="64" cy="64" r="10" fill="#ffffff"/>
+    
+</svg>

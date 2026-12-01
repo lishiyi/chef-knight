@@ -1,12 +1,19 @@
+import { existsSync, statSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { FIXED_TIMESTEP_SEC } from '@/config/constants';
 import {
   ACHIEVEMENTS,
+  ART_ASSETS,
   BIOMES,
   ENEMIES,
+  getAllCanvasAssetUrls,
+  getBiomeBannerUrl,
+  getSkillNodeSpriteUrl,
   INGREDIENTS,
   RECIPES,
   SIGNATURE_SKILLS,
+  SKILL_TREE_NODES,
   validateGameData,
   type BiomeId,
 } from '@/data';
@@ -269,5 +276,27 @@ describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
 
     engine.destroy();
   });
+
+  it('registers complete Phase 3.6 hand-drawn art & SVG assets with every file present on disk', () => {
+    const publicDir = resolve(process.cwd(), 'public');
+    const allUrls = new Set<string>([
+      ...Object.values(ART_ASSETS),
+      ...BIOMES.map((b) => getBiomeBannerUrl(b.id)),
+      ...getAllCanvasAssetUrls(),
+      ...SKILL_TREE_NODES.map((n) => getSkillNodeSpriteUrl(n.id)),
+    ]);
+
+    expect(allUrls.size).toBe(74);
+    for (const url of allUrls) {
+      const rel = url.replace(/^\//, '');
+      const fullPath = resolve(publicDir, rel);
+      expect(existsSync(fullPath), `Missing asset file: ${fullPath}`).toBe(true);
+      expect(
+        statSync(fullPath).size,
+        `Empty asset file: ${fullPath}`,
+      ).toBeGreaterThan(200);
+    }
+  });
 });
+
 

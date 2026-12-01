@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+
+  </defs>
+
+    <ellipse cx="64" cy="110" rx="44" ry="10" fill="rgba(43,27,18,0.28)"/>
+    <!-- Round striped watermelon body -->
+    <ellipse cx="64" cy="68" rx="46" ry="38" fill="#16a34a" stroke="#2b1b12" stroke-width="5"/>
+    <path d="M38 34 Q46 68 38 102 M64 30 L64 106 M90 34 Q82 68 90 102" stroke="#14532d" stroke-width="6" fill="none"/>
+    <!-- Pink snout + tusks -->
+    <ellipse cx="64" cy="78" rx="18" ry="13" fill="#fb7185" stroke="#2b1b12" stroke-width="4"/>
+    <circle cx="58" cy="78" r="3" fill="#2b1b12"/>
+    <circle cx="70" cy="78" r="3" fill="#2b1b12"/>
+    <path d="M44 82 Q34 70 42 60 L50 76 Z" fill="#fef9c3" stroke="#2b1b12" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M84 82 Q94 70 86 60 L78 76 Z" fill="#fef9c3" stroke="#2b1b12" stroke-width="3.5" stroke-linejoin="round"/>
+    <!-- Angry charging eyes -->
+    <circle cx="48" cy="56" r="4.5" fill="#2b1b12"/>
+    <circle cx="80" cy="56" r="4.5" fill="#2b1b12"/>
+    <path d="M38 48 L56 54 M90 48 L72 54" stroke="#2b1b12" stroke-width="4" stroke-linecap="round"/>
+    
+</svg>

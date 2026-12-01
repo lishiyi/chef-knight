@@ -28,6 +28,7 @@ export interface DepartingGoblin {
   y: number;
   vx: number;
   vy: number;
+  readonly recipeId: string;
   readonly dishIcon: string;
   remainingSec: number;
 }
@@ -279,6 +280,7 @@ export class CookingSystem implements IGameSystem {
       y: servedGoblin.y,
       vx: 70,
       vy: -65,
+      recipeId: recipe.id,
       dishIcon: recipe.visual.icon,
       remainingSec: 0.9,
     });

@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS } from '@/data';
+import { ACHIEVEMENTS, CORE_SPRITES } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
 
 interface AchievementsModalProps {
@@ -7,7 +7,7 @@ interface AchievementsModalProps {
   readonly onClose: () => void;
 }
 
-/** Displays all 9 original Steam achievements and unlock progress. */
+/** Cozy parchment ledger displaying all 9 original Steam achievements and unlock progress. */
 export function AchievementsModal({
   open,
   snapshot,
@@ -18,58 +18,88 @@ export function AchievementsModal({
   }
 
   const unlockedCount = snapshot.unlockedAchievements.length;
+  const pct = Math.round((unlockedCount / Math.max(1, ACHIEVEMENTS.length)) * 100);
 
   return (
     <div
       data-testid="achievements-modal"
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/78 p-4 backdrop-blur-sm"
     >
-      <div className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-amber-500/40 bg-stone-950 text-stone-200 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-stone-800 px-5 py-3.5">
-          <div>
-            <h2 className="text-base font-bold text-amber-200">
-              🏆 原版成就清单 · {unlockedCount}/{ACHIEVEMENTS.length}
-            </h2>
-            <p className="mt-0.5 text-xs text-stone-400">
-              对应 Steam 原版 9 项完整成就路径。
-            </p>
+      <div className="ck-parchment flex max-h-[86vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl">
+        <div className="ck-wood-header flex items-center justify-between px-5 py-3.5">
+          <div className="flex items-center gap-3">
+            <img
+              src={CORE_SPRITES.chefKnight}
+              alt=""
+              className="h-9 w-9 object-contain"
+            />
+            <div>
+              <h2 className="text-base font-black text-amber-200">
+                🏆 大厨荣誉册 · {unlockedCount}/{ACHIEVEMENTS.length}
+              </h2>
+              <p className="mt-0.5 text-xs text-amber-100/80">
+                对应 Steam 原版 9 项完整成就路径（达成度 {pct}%）。
+              </p>
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg px-2 py-1 text-sm text-stone-400 transition hover:bg-stone-800 hover:text-stone-100"
+            className="ck-wood-btn rounded-lg px-2.5 py-1 text-sm font-bold"
           >
             ✕
           </button>
         </div>
 
-        <div className="space-y-2 overflow-y-auto p-4">
+        <div className="border-b-2 border-[#d4b88c] bg-[#f4e4c4] px-5 py-2.5">
+          <div className="h-2.5 w-full overflow-hidden rounded-full border border-[#5c361a] bg-[#e2cba1]">
+            <div
+              className="h-full bg-gradient-to-r from-amber-600 via-amber-400 to-yellow-300 transition-[width]"
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+        </div>
+
+        <div className="space-y-2.5 overflow-y-auto p-4">
           {ACHIEVEMENTS.map((ach) => {
             const done = snapshot.unlockedAchievements.includes(ach.id);
             return (
               <div
                 key={ach.id}
                 data-testid={`ach-${ach.id}`}
-                className={`flex items-center justify-between gap-3 rounded-xl border p-3 text-xs ${
+                className={`ck-parchment-card flex items-center justify-between gap-3 rounded-2xl p-3 text-xs transition ${
                   done
-                    ? 'border-amber-400/70 bg-amber-500/12'
-                    : 'border-stone-800 bg-stone-900/60 opacity-65'
+                    ? 'border-[#b45309] bg-[#fffbeb] ring-1 ring-amber-400/60'
+                    : 'opacity-70 saturate-75'
                 }`}
               >
-                <div>
-                  <div className="font-semibold text-stone-100">
-                    {done ? '🏆' : '🔒'} {ach.name}{' '}
-                    <span className="text-stone-400">· {ach.nameZh}</span>
+                <div className="flex items-center gap-3">
+                  <div
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-2 text-base shadow-inner ${
+                      done
+                        ? 'border-[#b45309] bg-gradient-to-b from-amber-200 to-amber-400'
+                        : 'border-[#9c7852] bg-[#e8d5b0]'
+                    }`}
+                  >
+                    {done ? '🏆' : '🔒'}
                   </div>
-                  <div className="mt-0.5 text-[11px] text-stone-400">
-                    {ach.conditionZh}
+                  <div>
+                    <div className="font-black text-[#3b200c]">
+                      {ach.name}{' '}
+                      <span className="font-bold text-[#7c5130]">
+                        · {ach.nameZh}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-[11px] font-medium text-[#6b4226]">
+                      {ach.conditionZh}
+                    </div>
                   </div>
                 </div>
                 <span
-                  className={`shrink-0 rounded px-2 py-0.5 font-mono text-[10px] ${
+                  className={`shrink-0 rounded-lg border px-2 py-0.5 font-mono text-[10px] font-bold ${
                     done
-                      ? 'bg-emerald-500/20 text-emerald-300'
-                      : 'bg-stone-800 text-stone-500'
+                      ? 'border-[#15803d] bg-[#dcfce7] text-[#14532d]'
+                      : 'border-[#a6835c] bg-[#efe0bf] text-[#7c5130]'
                   }`}
                 >
                   {done ? '已解锁' : '未达成'}
@@ -82,3 +112,4 @@ export function AchievementsModal({
     </div>
   );
 }
+

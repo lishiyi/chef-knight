@@ -79,8 +79,8 @@ export function App() {
         onToggleDebug={() => setDebugOpen((prev) => !prev)}
       />
 
-      <div className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center p-4">
-        {snapshot.scene === 'title' && (
+      {snapshot.scene === 'title' && (
+        <div className="pointer-events-none fixed inset-0 z-20">
           <TitleScreen
             snapshot={snapshot}
             onEnterKitchen={() => engine.startAdventureFromTitle()}
@@ -90,15 +90,18 @@ export function App() {
             }}
             onResetSave={() => engine.clearSave()}
           />
-        )}
-        {snapshot.scene === 'result' && snapshot.activeModal !== 'ending' && (
+        </div>
+      )}
+
+      {snapshot.scene === 'result' && snapshot.activeModal !== 'ending' && (
+        <div className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center bg-[#140b06]/60 p-4 backdrop-blur-xs">
           <ResultScreen
             snapshot={snapshot}
             onReturnToKitchen={() => engine.goToScene('kitchen')}
             onRetryDungeon={() => engine.goToScene('dungeon')}
           />
-        )}
-      </div>
+        </div>
+      )}
 
       <InventoryBar snapshot={snapshot} />
       <IntroComicModal

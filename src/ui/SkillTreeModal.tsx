@@ -1,5 +1,8 @@
 import { useState } from 'react';
 import {
+  CORE_SPRITES,
+  getCurrencySpriteUrl,
+  getSkillNodeSpriteUrl,
   SKILL_NODES_BY_ID,
   SKILL_TREE_NODES,
   type SkillBranch,
@@ -25,7 +28,6 @@ const BRANCH_META: Record<
     readonly title: string;
     readonly shortLabel: string;
     readonly subtitle: string;
-    readonly border: string;
     readonly badge: string;
     readonly strokeHex: string;
   }
@@ -34,60 +36,34 @@ const BRANCH_META: Record<
     title: '⬆️ 上方 · 战斗与 4 大招牌技能',
     shortLabel: '⬆️ 战斗 · 招牌技',
     subtitle: '挥砍伤害、345° 广角、攻速、血量与 4 大招牌技',
-    border: 'border-rose-500/40',
-    badge: 'bg-rose-500/20 text-rose-200',
-    strokeHex: '#fb7185',
+    badge: 'bg-[#fee2e2] text-[#991b1b] border-[#b91c1c]',
+    strokeHex: '#f87171',
   },
   right: {
     title: '➡️ 右方 · 地牢时长与怪潮密度',
     shortLabel: '➡️ 时长 · 怪潮',
     subtitle: '延长探险至 120s、提高刷怪密度与每层宝箱数',
-    border: 'border-sky-500/40',
-    badge: 'bg-sky-500/20 text-sky-200',
+    badge: 'bg-[#e0f2fe] text-[#075985] border-[#0369a1]',
     strokeHex: '#38bdf8',
   },
   left: {
     title: '⬅️ 左方 · 经济溢价与宝石掉落',
     shortLabel: '⬅️ 溢价 · 宝石',
     subtitle: '料理售卖溢价、绿宝石倍率与磁力拾取范围',
-    border: 'border-emerald-500/40',
-    badge: 'bg-emerald-500/20 text-emerald-200',
+    badge: 'bg-[#dcfce7] text-[#14532d] border-[#15803d]',
     strokeHex: '#34d399',
   },
   bottom: {
     title: '⬇️ 下方 · 烹饪效率与哥布林帮手',
     shortLabel: '⬇️ 烹饪 · 帮手',
     subtitle: '猛火加速、雇佣哥布林帮厨/端菜员自动经营',
-    border: 'border-amber-500/40',
-    badge: 'bg-amber-500/20 text-amber-200',
+    badge: 'bg-[#fef3c7] text-[#92400e] border-[#b45309]',
     strokeHex: '#fbbf24',
   },
 };
 
-const NODE_ICONS: Readonly<Record<string, string>> = {
-  top_sharp_spatula: '🍳',
-  top_wide_sweep: '🌀',
-  top_quick_chop: '🔪',
-  top_hearty_apron: '🛡️',
-  top_sig_chain_lightning: '⚡',
-  top_sig_rolling_pin: '🥖',
-  top_sig_schnitzel_hammer: '🔨',
-  top_sig_spinning_spatulas: '💫',
-  right_extra_time: '⏱️',
-  right_mob_density: '👾',
-  right_extra_chests: '💚',
-  left_gourmet_pricing: '🪙',
-  left_gem_hunter: '💎',
-  left_magnet_apron: '🧲',
-  bottom_high_heat: '🔥',
-  bottom_goblin_cook: '👨‍🍳',
-  bottom_goblin_server: '🍽️',
-  bottom_swift_boots: '🥾',
-};
-
 const BRANCH_ORDER: readonly SkillBranch[] = ['top', 'left', 'right', 'bottom'];
 
-// Radial Stove Burner map logical space (matches stovePos x:-2..2, y:-3..2)
 const GRAPH_W = 640;
 const GRAPH_H = 500;
 const CENTER_X = 320;
@@ -103,9 +79,8 @@ function nodeCoords(node: SkillNodeDef): { x: number; y: number } {
 }
 
 /**
- * Interactive Four-Way Stove Burner Radial Skill Tree modal (src/data/upgrades.ts).
- * Uses every node's `stovePos` around the central Stove Burner hub, with SVG prerequisite
- * edges, side node inspector, missing-prerequisite callouts, and an optional List View toggle.
+ * Cast-Iron Four-Way Stove Burner Radial Skill Tree paired with a warm parchment
+ * Recipe-Card Inspector and optional List View toggle.
  */
 export function SkillTreeModal({
   open,
@@ -140,36 +115,53 @@ export function SkillTreeModal({
   const renderCostPills = (node: SkillNodeDef, level: number) => {
     const cost = computeSkillNodeCost(node, level);
     return (
-      <div className="flex flex-wrap gap-1.5 font-mono text-[11px]">
+      <div className="flex flex-wrap gap-2 font-mono text-xs font-bold">
         {cost.gold !== undefined && (
           <span
-            className={
-              currencies.gold >= cost.gold ? 'text-amber-200' : 'text-rose-400'
-            }
+            className={`flex items-center gap-1 rounded-lg border px-2 py-0.5 ${
+              currencies.gold >= cost.gold
+                ? 'border-[#b45309] bg-[#fef3c7] text-[#78350f]'
+                : 'border-[#b91c1c] bg-[#fee2e2] text-[#991b1b]'
+            }`}
           >
-            🪙 {cost.gold}
+            <img
+              src={getCurrencySpriteUrl('gold')}
+              alt="Gold"
+              className="h-3.5 w-3.5 object-contain"
+            />
+            {cost.gold}
           </span>
         )}
         {cost.greenGems !== undefined && (
           <span
-            className={
+            className={`flex items-center gap-1 rounded-lg border px-2 py-0.5 ${
               currencies.greenGems >= cost.greenGems
-                ? 'text-emerald-300'
-                : 'text-rose-400'
-            }
+                ? 'border-[#15803d] bg-[#dcfce7] text-[#14532d]'
+                : 'border-[#b91c1c] bg-[#fee2e2] text-[#991b1b]'
+            }`}
           >
-            💚 {cost.greenGems}
+            <img
+              src={getCurrencySpriteUrl('greenGems')}
+              alt="Green Gems"
+              className="h-3.5 w-3.5 object-contain"
+            />
+            {cost.greenGems}
           </span>
         )}
         {cost.redGems !== undefined && (
           <span
-            className={
+            className={`flex items-center gap-1 rounded-lg border px-2 py-0.5 ${
               currencies.redGems >= cost.redGems
-                ? 'text-rose-300'
-                : 'text-rose-500'
-            }
+                ? 'border-[#be123c] bg-[#ffe4e6] text-[#881337]'
+                : 'border-[#b91c1c] bg-[#fee2e2] text-[#991b1b]'
+            }`}
           >
-            ♦️ {cost.redGems}
+            <img
+              src={getCurrencySpriteUrl('redGems')}
+              alt="Red Gems"
+              className="h-3.5 w-3.5 object-contain"
+            />
+            {cost.redGems}
           </span>
         )}
       </div>
@@ -189,30 +181,26 @@ export function SkillTreeModal({
       <div
         key={node.id}
         data-testid={`skill-list-node-${node.id}`}
-        className={`flex items-center justify-between gap-2 rounded-xl border p-2.5 text-xs transition ${
-          isMaxed
-            ? 'border-amber-400/70 bg-amber-500/12'
-            : prereqOk
-              ? 'border-stone-700/80 bg-stone-900/80'
-              : 'border-stone-800/70 bg-stone-950/60 opacity-60'
+        className={`ck-parchment-card flex items-center justify-between gap-2.5 rounded-xl p-2.5 text-xs ${
+          !prereqOk ? 'opacity-65' : ''
         }`}
       >
+        <img
+          src={getSkillNodeSpriteUrl(node.id)}
+          alt={node.nameZh}
+          className="h-9 w-9 shrink-0 rounded-lg border-2 border-[#4a2d19] bg-[#f3e1bc] p-1 object-contain"
+        />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <span>{NODE_ICONS[node.id] ?? '✨'}</span>
-            <span className="font-semibold text-stone-100">{node.nameZh}</span>
-            <span className="rounded bg-stone-800 px-1.5 py-0.5 font-mono text-[10px] text-amber-300">
+            <span className="font-black text-[#2b1507]">{node.nameZh}</span>
+            <span className="rounded bg-[#5c361a] px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-200">
               {level}/{node.maxLevel}
             </span>
           </div>
-          <p className="mt-0.5 text-[11px] text-stone-400">
-            {node.descriptionZh}
-          </p>
-          {!isMaxed && (
-            <div className="mt-1.5">{renderCostPills(node, level)}</div>
-          )}
+          <p className="mt-0.5 text-[11px] text-[#6b4226]">{node.descriptionZh}</p>
+          {!isMaxed && <div className="mt-1.5">{renderCostPills(node, level)}</div>}
           {!prereqOk && missingNames.length > 0 && (
-            <div className="mt-1 text-[10px] text-rose-300/80">
+            <div className="mt-1 text-[10px] font-bold text-[#9f1239]">
               🔒 需先点亮：{missingNames.join('、')}
             </div>
           )}
@@ -220,11 +208,11 @@ export function SkillTreeModal({
 
         <div className="shrink-0">
           {isMaxed ? (
-            <span className="inline-block rounded-lg border border-amber-400/60 bg-amber-500/20 px-2.5 py-1 font-semibold text-amber-200">
+            <span className="inline-block rounded-lg border-2 border-[#b45309] bg-[#fef3c7] px-2.5 py-1 font-black text-[#92400e]">
               MAX
             </span>
           ) : !prereqOk ? (
-            <span className="inline-block rounded-lg border border-stone-800 bg-stone-900 px-2 py-1 text-[10px] text-stone-500">
+            <span className="inline-block rounded-lg border border-[#a87c4f] bg-[#e7d6b4] px-2 py-1 text-[10px] font-bold text-[#6b4226]">
               🔒 未解锁
             </span>
           ) : (
@@ -232,10 +220,10 @@ export function SkillTreeModal({
               type="button"
               disabled={!canBuy}
               onClick={() => onPurchaseSkill(node.id)}
-              className={`rounded-lg border px-2.5 py-1.5 font-semibold transition ${
+              className={`rounded-xl px-3 py-1.5 font-black ${
                 canBuy
-                  ? 'border-amber-400 bg-amber-500 text-stone-950 hover:bg-amber-400'
-                  : 'cursor-not-allowed border-stone-700 bg-stone-900 text-stone-500'
+                  ? 'ck-gold-btn'
+                  : 'cursor-not-allowed border-2 border-[#a87c4f] bg-[#e7d6b4] text-[#8c6b4a]'
               }`}
             >
               升级
@@ -259,52 +247,55 @@ export function SkillTreeModal({
     return (
       <aside
         data-testid="skill-inspector"
-        className="flex w-full flex-col justify-between gap-3 border-t border-stone-800 bg-stone-900/55 p-4 lg:w-72 lg:border-t-0 lg:border-l"
+        className="flex w-full flex-col justify-between gap-3 border-t-[3px] border-[#3b2314] bg-gradient-to-b from-[#fcf4e1] to-[#eed9b0] p-4 text-[#362114] lg:w-76 lg:border-t-0 lg:border-l-[3px]"
       >
         <div className="space-y-3">
           <div className="flex items-start gap-2.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-amber-400/50 bg-stone-950 text-2xl">
-              {NODE_ICONS[node.id] ?? '✨'}
+            <div className="flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl border-[2.5px] border-[#3b2314] bg-[#fff9ec] p-1.5 shadow">
+              <img
+                src={getSkillNodeSpriteUrl(node.id)}
+                alt={node.nameZh}
+                className="h-full w-full object-contain"
+              />
             </div>
             <div className="min-w-0 flex-1">
               <span
-                className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold ${meta.badge}`}
+                className={`inline-block rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${meta.badge}`}
               >
                 {meta.shortLabel}
               </span>
-              <h3 className="mt-1 text-sm font-bold text-stone-100">
+              <h3 className="mt-1 text-sm font-black text-[#2b1507]">
                 {node.nameZh}
               </h3>
-              <div className="font-mono text-[11px] text-amber-300">
+              <div className="font-mono text-[11px] font-bold text-[#9a3412]">
                 等级 {level} / {node.maxLevel}
                 {isMaxed ? ' · 已满级' : ''}
               </div>
             </div>
           </div>
 
-          <p className="rounded-lg border border-stone-800 bg-stone-950/80 p-2.5 text-xs leading-relaxed text-stone-300">
+          <p className="ck-parchment-card rounded-xl p-2.5 text-xs leading-relaxed font-medium text-[#4a2b14]">
             {node.descriptionZh}
           </p>
 
           {!isMaxed && (
-            <div className="space-y-1.5 rounded-lg border border-stone-800 bg-stone-950/70 p-2.5">
-              <div className="text-[11px] font-semibold text-stone-400">
-                下一级消耗
+            <div className="ck-parchment-card space-y-1.5 rounded-xl p-2.5">
+              <div className="text-[11px] font-bold text-[#6b4226]">
+                下一级消耗（单击查看 · 双击直升）
               </div>
               {renderCostPills(node, level)}
             </div>
           )}
 
           {!prereqOk && missingNames.length > 0 && (
-            <div className="rounded-lg border border-rose-500/40 bg-rose-950/30 p-2.5 text-xs text-rose-200">
-              🔒 需先点亮前置节点：
-              <span className="font-semibold">{missingNames.join('、')}</span>
+            <div className="rounded-xl border-2 border-[#be123c] bg-[#ffe4e6] p-2.5 text-xs font-bold text-[#881337]">
+              🔒 需先点亮前置节点：{missingNames.join('、')}
             </div>
           )}
 
           <div className="pt-1">
             {isMaxed ? (
-              <div className="rounded-xl border border-amber-400/60 bg-amber-500/15 py-2 text-center text-xs font-bold text-amber-200">
+              <div className="rounded-xl border-2 border-[#b45309] bg-[#fef3c7] py-2 text-center text-xs font-black text-[#92400e]">
                 ✨ 该炉灶节点已满级
               </div>
             ) : (
@@ -313,10 +304,10 @@ export function SkillTreeModal({
                 data-testid="skill-inspector-upgrade-btn"
                 disabled={!canBuy}
                 onClick={() => onPurchaseSkill(node.id)}
-                className={`w-full rounded-xl border py-2.5 text-xs font-bold transition ${
+                className={`w-full rounded-xl py-2.5 text-xs font-black ${
                   canBuy
-                    ? 'border-amber-400 bg-amber-500 text-stone-950 shadow hover:bg-amber-400'
-                    : 'cursor-not-allowed border-stone-700 bg-stone-900 text-stone-500'
+                    ? 'ck-gold-btn'
+                    : 'cursor-not-allowed border-2 border-[#a87c4f] bg-[#e7d6b4] text-[#8c6b4a]'
                 }`}
               >
                 {!prereqOk
@@ -329,30 +320,30 @@ export function SkillTreeModal({
           </div>
         </div>
 
-        {/* Live aggregated stats summary */}
-        <div className="rounded-xl border border-stone-800 bg-stone-950/80 p-3 text-[11px]">
-          <div className="mb-1.5 font-semibold text-amber-300">
+        {/* Live aggregated stats ledger */}
+        <div className="ck-parchment-card rounded-xl p-3 text-[11px]">
+          <div className="mb-1.5 border-b border-[#d4b68c] pb-1 font-black text-[#78350f]">
             大厨当前综合属性
           </div>
-          <div className="grid grid-cols-2 gap-x-2 gap-y-1 font-mono text-stone-300">
+          <div className="grid grid-cols-2 gap-x-2 gap-y-1 font-mono font-bold text-[#4a2b14]">
             <span>⚔️ 挥砍伤害</span>
-            <span className="text-right text-amber-200">{effectiveStats.damage}</span>
+            <span className="text-right text-[#9a3412]">{effectiveStats.damage}</span>
             <span>🌀 攻击扇形</span>
-            <span className="text-right text-amber-200">
+            <span className="text-right text-[#9a3412]">
               {effectiveStats.attackArcDeg}°
             </span>
             <span>⏱️ 探险时长</span>
-            <span className="text-right text-sky-300">
+            <span className="text-right text-[#0369a1]">
               {effectiveStats.runDurationSec}s
             </span>
             <span>❤️ 最大生命</span>
-            <span className="text-right text-rose-300">{effectiveStats.maxHp}</span>
+            <span className="text-right text-[#be123c]">{effectiveStats.maxHp}</span>
             <span>🪙 料理溢价</span>
-            <span className="text-right text-emerald-300">
+            <span className="text-right text-[#15803d]">
               {Math.round(effectiveStats.dishPriceMult * 100)}%
             </span>
             <span>👺 哥布林帮手</span>
-            <span className="text-right text-emerald-300">
+            <span className="text-right text-[#15803d]">
               厨{effectiveStats.goblinCookCount} / 端{effectiveStats.goblinServerCount}
             </span>
           </div>
@@ -361,7 +352,6 @@ export function SkillTreeModal({
     );
   };
 
-  // Build SVG edge segments between prerequisites (or center burner for roots)
   const edges: {
     key: string;
     x1: number;
@@ -412,36 +402,37 @@ export function SkillTreeModal({
   return (
     <div
       data-testid="skill-tree-modal"
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/80 p-4 backdrop-blur-sm"
     >
-      <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-amber-500/45 bg-stone-950 text-stone-200 shadow-2xl">
-        {/* Header with Stove Burner emblem, view toggle & live 3-currency balances */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-800 px-5 py-3">
+      <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border-[3.5px] border-[#3b2314] bg-[#241914] shadow-2xl">
+        {/* Carved Wood Header */}
+        <div className="ck-wood-header flex flex-wrap items-center justify-between gap-3 px-5 py-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-amber-400 bg-gradient-to-br from-orange-600/40 to-rose-700/40 text-xl shadow-inner">
-              🔥
-            </div>
+            <img
+              src={CORE_SPRITES.stationStoveTree}
+              alt="Stove Burner"
+              className="h-10 w-10 rounded-xl border-2 border-[#2b180c] bg-[#2a1c15] p-1 object-contain"
+            />
             <div>
-              <h2 className="text-base font-bold text-amber-200">
-                四向炉灶技能树 · Stove Burner Skill Tree
+              <h2 className="text-base font-black text-amber-200">
+                四向铸铁炉灶技能树 · Stove Burner Skill Tree
               </h2>
-              <p className="text-xs text-stone-400">
-                总进度 {totalLevels}/{maxTotalLevels}（全部点满解锁 Master Chef）·
-                点击炉灶节点查看或直接升级
+              <p className="text-xs text-amber-100/80">
+                总进度 {totalLevels}/{maxTotalLevels}（全部点满解锁 Master Chef）
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 font-mono text-xs">
-            <div className="flex overflow-hidden rounded-lg border border-stone-700 bg-stone-900">
+            <div className="flex overflow-hidden rounded-xl border-2 border-[#2b180c] bg-[#3b2212]">
               <button
                 type="button"
                 data-testid="skill-view-stove"
                 onClick={() => setViewMode('stove')}
-                className={`px-2.5 py-1 text-[11px] font-sans font-semibold transition ${
+                className={`px-2.5 py-1 font-sans text-[11px] font-black transition ${
                   viewMode === 'stove'
-                    ? 'bg-amber-500 text-stone-950'
-                    : 'text-stone-300 hover:bg-stone-800'
+                    ? 'bg-amber-400 text-[#2b1507]'
+                    : 'text-amber-100 hover:bg-[#523018]'
                 }`}
               >
                 🔥 炉灶图谱
@@ -450,28 +441,44 @@ export function SkillTreeModal({
                 type="button"
                 data-testid="skill-view-list"
                 onClick={() => setViewMode('list')}
-                className={`px-2.5 py-1 text-[11px] font-sans font-semibold transition ${
+                className={`px-2.5 py-1 font-sans text-[11px] font-black transition ${
                   viewMode === 'list'
-                    ? 'bg-amber-500 text-stone-950'
-                    : 'text-stone-300 hover:bg-stone-800'
+                    ? 'bg-amber-400 text-[#2b1507]'
+                    : 'text-amber-100 hover:bg-[#523018]'
                 }`}
               >
                 📋 列表视图
               </button>
             </div>
-            <span className="rounded-lg border border-stone-800 bg-stone-900 px-2 py-1 text-amber-200">
-              🪙 {currencies.gold}
+
+            <span className="flex items-center gap-1 rounded-lg border border-[#2b180c] bg-[#3b2212] px-2 py-1 font-bold text-amber-200">
+              <img
+                src={getCurrencySpriteUrl('gold')}
+                alt=""
+                className="h-3.5 w-3.5 object-contain"
+              />
+              {currencies.gold}
             </span>
-            <span className="rounded-lg border border-stone-800 bg-stone-900 px-2 py-1 text-emerald-300">
-              💚 {currencies.greenGems}
+            <span className="flex items-center gap-1 rounded-lg border border-[#2b180c] bg-[#3b2212] px-2 py-1 font-bold text-emerald-300">
+              <img
+                src={getCurrencySpriteUrl('greenGems')}
+                alt=""
+                className="h-3.5 w-3.5 object-contain"
+              />
+              {currencies.greenGems}
             </span>
-            <span className="rounded-lg border border-stone-800 bg-stone-900 px-2 py-1 text-rose-300">
-              ♦️ {currencies.redGems}
+            <span className="flex items-center gap-1 rounded-lg border border-[#2b180c] bg-[#3b2212] px-2 py-1 font-bold text-rose-300">
+              <img
+                src={getCurrencySpriteUrl('redGems')}
+                alt=""
+                className="h-3.5 w-3.5 object-contain"
+              />
+              {currencies.redGems}
             </span>
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg px-2 py-1 text-sm text-stone-400 transition hover:bg-stone-800 hover:text-stone-100"
+              className="rounded-lg px-2 py-1 text-sm font-black text-amber-200 transition hover:bg-[#3b2212]"
             >
               ✕
             </button>
@@ -480,94 +487,108 @@ export function SkillTreeModal({
 
         {viewMode === 'stove' ? (
           <div className="flex flex-1 flex-col overflow-hidden lg:flex-row">
-            {/* Radial Four-Way Stove Burner Interactive Map */}
-            <div className="relative flex flex-1 items-center justify-center overflow-auto bg-[radial-gradient(circle_at_center,_rgba(245,158,11,0.14)_0%,_rgba(12,10,9,0.96)_72%)] p-3">
+            {/* Cast-Iron Four-Way Stove Top */}
+            <div className="ck-stove-plate relative flex flex-1 items-center justify-center overflow-auto p-3">
               <div
                 data-testid="stove-radial-graph"
                 className="relative shrink-0"
                 style={{ width: GRAPH_W, height: GRAPH_H }}
               >
-                {/* Directional branch watermark badges */}
-                <span className="pointer-events-none absolute top-1 left-1/2 -translate-x-1/2 rounded-full border border-rose-500/35 bg-rose-950/60 px-2.5 py-0.5 text-[10px] font-semibold text-rose-200">
+                {/* Four branch carved-wood labels */}
+                <span className="ck-wood-pill pointer-events-none absolute top-1 left-1/2 -translate-x-1/2 rounded-full px-3 py-0.5 text-[10px] font-bold text-rose-200">
                   ⬆️ 战斗与 4 大招牌技
                 </span>
-                <span className="pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 rounded-full border border-amber-500/35 bg-amber-950/60 px-2.5 py-0.5 text-[10px] font-semibold text-amber-200">
+                <span className="ck-wood-pill pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 rounded-full px-3 py-0.5 text-[10px] font-bold text-amber-200">
                   ⬇️ 烹饪效率与哥布林帮手
                 </span>
-                <span className="pointer-events-none absolute top-[294px] left-2 -translate-y-1/2 rounded-full border border-emerald-500/35 bg-emerald-950/75 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-200">
+                <span className="ck-wood-pill pointer-events-none absolute top-[294px] left-2 -translate-y-1/2 rounded-full px-2.5 py-0.5 text-[10px] font-bold text-emerald-200">
                   ⬅️ 溢价/宝石
                 </span>
-                <span className="pointer-events-none absolute top-[294px] right-2 -translate-y-1/2 rounded-full border border-sky-500/35 bg-sky-950/75 px-2.5 py-0.5 text-[10px] font-semibold text-sky-200">
+                <span className="ck-wood-pill pointer-events-none absolute top-[294px] right-2 -translate-y-1/2 rounded-full px-2.5 py-0.5 text-[10px] font-bold text-sky-200">
                   ➡️ 时长/怪潮
                 </span>
 
-                {/* SVG Stove Burner Rings & Prerequisite Lines */}
+                {/* Cast-iron burner grates + glowing copper prerequisite pipes */}
                 <svg
                   className="pointer-events-none absolute inset-0"
                   width={GRAPH_W}
                   height={GRAPH_H}
                 >
-                  {/* Concentric stove burner rings */}
                   <circle
                     cx={CENTER_X}
                     cy={CENTER_Y}
-                    r={44}
-                    fill="rgba(234,88,12,0.15)"
-                    stroke="rgba(251,146,60,0.55)"
+                    r={48}
+                    fill="rgba(234,88,12,0.22)"
+                    stroke="#d97706"
+                    strokeWidth={3}
+                  />
+                  <circle
+                    cx={CENTER_X}
+                    cy={CENTER_Y}
+                    r={122}
+                    fill="none"
+                    stroke="rgba(217,119,6,0.25)"
                     strokeWidth={2}
+                    strokeDasharray="8 6"
                   />
                   <circle
                     cx={CENTER_X}
                     cy={CENTER_Y}
-                    r={118}
+                    r={212}
                     fill="none"
-                    stroke="rgba(168,162,158,0.14)"
-                    strokeWidth={1.5}
-                    strokeDasharray="6 6"
-                  />
-                  <circle
-                    cx={CENTER_X}
-                    cy={CENTER_Y}
-                    r={210}
-                    fill="none"
-                    stroke="rgba(168,162,158,0.1)"
-                    strokeWidth={1.5}
-                    strokeDasharray="4 8"
+                    stroke="rgba(217,119,6,0.16)"
+                    strokeWidth={2}
+                    strokeDasharray="6 8"
                   />
 
                   {edges.map((e) => (
-                    <line
-                      key={e.key}
-                      x1={e.x1}
-                      y1={e.y1}
-                      x2={e.x2}
-                      y2={e.y2}
-                      stroke={
-                        e.lit
-                          ? '#fbbf24'
-                          : e.available
-                            ? e.strokeHex
-                            : '#44403c'
-                      }
-                      strokeWidth={e.lit ? 3.5 : e.available ? 2.2 : 1.5}
-                      strokeOpacity={e.lit ? 0.95 : e.available ? 0.65 : 0.45}
-                      strokeDasharray={e.lit ? undefined : '5 4'}
-                    />
+                    <g key={e.key}>
+                      <line
+                        x1={e.x1}
+                        y1={e.y1}
+                        x2={e.x2}
+                        y2={e.y2}
+                        stroke="#1c120d"
+                        strokeWidth={e.lit ? 7 : 5}
+                        strokeLinecap="round"
+                      />
+                      <line
+                        x1={e.x1}
+                        y1={e.y1}
+                        x2={e.x2}
+                        y2={e.y2}
+                        stroke={
+                          e.lit
+                            ? '#fbbf24'
+                            : e.available
+                              ? e.strokeHex
+                              : '#57473e'
+                        }
+                        strokeWidth={e.lit ? 4 : e.available ? 2.5 : 1.8}
+                        strokeOpacity={e.lit ? 1 : e.available ? 0.78 : 0.45}
+                        strokeDasharray={e.lit ? undefined : '5 4'}
+                        strokeLinecap="round"
+                      />
+                    </g>
                   ))}
                 </svg>
 
-                {/* Central Stove Burner Emblem */}
+                {/* Central Cast-Iron Hearth Core */}
                 <div
-                  className="pointer-events-none absolute flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border-2 border-amber-400 bg-gradient-to-br from-orange-600/80 to-rose-700/80 shadow-[0_0_24px_rgba(245,158,11,0.45)]"
+                  className="pointer-events-none absolute flex h-18 w-18 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border-[3px] border-[#fbbf24] bg-gradient-to-br from-[#ea580c] to-[#9a3412] shadow-[0_0_28px_rgba(249,115,22,0.6)]"
                   style={{ left: CENTER_X, top: CENTER_Y }}
                 >
-                  <span className="text-2xl leading-none">🔥</span>
-                  <span className="mt-0.5 text-[9px] font-bold text-amber-100">
+                  <img
+                    src={CORE_SPRITES.stationStoveTree}
+                    alt=""
+                    className="h-10 w-10 object-contain"
+                  />
+                  <span className="-mt-1 text-[9px] font-black text-amber-100">
                     炉灶核心
                   </span>
                 </div>
 
-                {/* Positioned Skill Nodes */}
+                {/* Hand-drawn Medallion Skill Nodes */}
                 {SKILL_TREE_NODES.map((node) => {
                   const pos = nodeCoords(node);
                   const level = skillLevels[node.id] ?? 0;
@@ -577,8 +598,6 @@ export function SkillTreeModal({
                   const canBuy =
                     !isMaxed && prereqOk && canAffordCost(cost, currencies);
                   const isSelected = selectedNode.id === node.id;
-                  const isSignature =
-                    node.effect.stat === 'unlock_signature_skill';
 
                   return (
                     <button
@@ -592,43 +611,41 @@ export function SkillTreeModal({
                         }
                       }}
                       style={{ left: pos.x, top: pos.y }}
-                      className={`group absolute flex w-[96px] -translate-x-1/2 -translate-y-1/2 flex-col items-center rounded-xl border px-1.5 py-1.5 text-center transition ${
+                      className={`group absolute flex w-[100px] -translate-x-1/2 -translate-y-1/2 flex-col items-center rounded-2xl border-[2.5px] px-1.5 py-1.5 text-center transition ${
                         isSelected
-                          ? 'z-20 scale-105 border-amber-300 bg-stone-900 shadow-[0_0_16px_rgba(251,191,36,0.45)]'
+                          ? 'z-20 scale-106 border-[#fbbf24] bg-[#fcf4e1] text-[#2b1507] shadow-[0_0_18px_rgba(251,191,36,0.55)]'
                           : isMaxed
-                            ? 'z-10 border-amber-400/80 bg-amber-950/70'
+                            ? 'z-10 border-[#f59e0b] bg-[#fef3c7] text-[#3b200c]'
                             : canBuy
-                              ? 'z-10 border-emerald-400/80 bg-stone-900/95 hover:scale-105'
+                              ? 'z-10 border-[#34d399] bg-[#fff9ec] text-[#2b1507] hover:scale-105'
                               : prereqOk
-                                ? 'z-10 border-stone-600 bg-stone-900/90 hover:border-stone-400'
-                                : 'z-0 border-stone-800 bg-stone-950/85 opacity-55 hover:opacity-80'
+                                ? 'z-10 border-[#8c5a32] bg-[#452e20] text-amber-100 hover:border-amber-400'
+                                : 'z-0 border-[#73553e] bg-[#33241b] text-[#e2ceb7] opacity-85 hover:opacity-100 hover:border-amber-500/75'
                       }`}
                     >
                       <div className="flex items-center gap-1">
-                        <span className="text-sm leading-none">
-                          {NODE_ICONS[node.id] ?? '✨'}
-                        </span>
+                        <img
+                          src={getSkillNodeSpriteUrl(node.id)}
+                          alt=""
+                          className="h-5 w-5 object-contain"
+                        />
                         <span
-                          className={`rounded px-1 py-0.2 font-mono text-[9px] font-bold ${
+                          className={`rounded px-1 font-mono text-[9px] font-black ${
                             isMaxed
-                              ? 'bg-amber-400 text-stone-950'
+                              ? 'bg-[#d97706] text-white'
                               : canBuy
-                                ? 'bg-emerald-500/25 text-emerald-200'
-                                : 'bg-stone-800 text-stone-300'
+                                ? 'bg-[#059669] text-white'
+                                : 'bg-[#2b180c] text-amber-200'
                           }`}
                         >
                           {level}/{node.maxLevel}
                         </span>
                       </div>
-                      <span
-                        className={`mt-0.5 line-clamp-1 w-full text-[10px] font-semibold ${
-                          isSignature ? 'text-amber-200' : 'text-stone-100'
-                        }`}
-                      >
+                      <span className="mt-0.5 line-clamp-1 w-full text-[10px] font-black">
                         {node.nameZh.replace('招牌技：', '')}
                       </span>
                       {canBuy && (
-                        <span className="mt-0.5 rounded bg-amber-500/20 px-1 text-[9px] font-bold text-amber-300">
+                        <span className="mt-0.5 rounded bg-[#f59e0b]/25 px-1 text-[9px] font-black text-[#9a3412]">
                           可升级
                         </span>
                       )}
@@ -641,24 +658,24 @@ export function SkillTreeModal({
             {renderInspector(selectedNode)}
           </div>
         ) : (
-          <div className="grid flex-1 grid-cols-1 gap-3 overflow-y-auto p-4 md:grid-cols-2">
+          <div className="grid flex-1 grid-cols-1 gap-3 overflow-y-auto bg-[#efe0bc] p-4 md:grid-cols-2">
             {BRANCH_ORDER.map((branch) => {
               const meta = BRANCH_META[branch];
               const nodes = SKILL_TREE_NODES.filter((n) => n.branch === branch);
               return (
                 <section
                   key={branch}
-                  className={`flex flex-col gap-2 rounded-xl border bg-stone-900/40 p-3 ${meta.border}`}
+                  className="flex flex-col gap-2 rounded-2xl border-[2.5px] border-[#4a2d19] bg-[#fcf4e1]/90 p-3"
                 >
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center justify-between gap-2 border-b border-[#d4b68c] pb-1.5">
                     <div>
-                      <h3 className="text-xs font-bold text-stone-100">
+                      <h3 className="text-xs font-black text-[#2b1507]">
                         {meta.title}
                       </h3>
-                      <p className="text-[11px] text-stone-400">{meta.subtitle}</p>
+                      <p className="text-[11px] text-[#6b4226]">{meta.subtitle}</p>
                     </div>
                     <span
-                      className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${meta.badge}`}
+                      className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold ${meta.badge}`}
                     >
                       {nodes.length} 节点
                     </span>

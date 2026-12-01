@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+
+    <radialGradient id="stove_flame" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fef9c3"/>
+      <stop offset="50%" stop-color="#f97316"/>
+      <stop offset="100%" stop-color="#dc2626"/>
+    </radialGradient>
+    
+  </defs>
+
+    <!-- Cast iron stove body -->
+    <rect x="14" y="18" width="100" height="92" rx="14" fill="#3f3a36" stroke="#2b1b12" stroke-width="5"/>
+    <rect x="24" y="28" width="80" height="64" rx="10" fill="#292524" stroke="#78716c" stroke-width="3"/>
+    <!-- Brass four-way burner cross grates -->
+    <line x1="64" y1="30" x2="64" y2="90" stroke="#d97706" stroke-width="6" stroke-linecap="round"/>
+    <line x1="30" y1="60" x2="98" y2="60" stroke="#d97706" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="64" cy="60" r="24" fill="none" stroke="#f59e0b" stroke-width="5"/>
+    <!-- Roaring central burner fire -->
+    <circle cx="64" cy="60" r="15" fill="url(#stove_flame)" stroke="#2b1b12" stroke-width="3"/>
+    <path d="M56 64 C55 52 62 52 64 42 C68 52 74 52 72 64 C70 70 58 70 56 64 Z" fill="#fef08a"/>
+    <!-- Front control knobs -->
+    <circle cx="38" cy="100" r="5" fill="#fbbf24" stroke="#2b1b12" stroke-width="2.5"/>
+    <circle cx="64" cy="100" r="5" fill="#ef4444" stroke="#2b1b12" stroke-width="2.5"/>
+    <circle cx="90" cy="100" r="5" fill="#fbbf24" stroke="#2b1b12" stroke-width="2.5"/>
+    
+</svg>

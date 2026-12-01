@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+
+  </defs>
+
+    <ellipse cx="64" cy="108" rx="42" ry="11" fill="rgba(43,27,18,0.28)"/>
+    <!-- Wooden lectern stand -->
+    <rect x="24" y="24" width="80" height="82" rx="10" fill="#6b21a8" stroke="#2b1b12" stroke-width="5"/>
+    <!-- Open cream parchment pages -->
+    <path d="M16 34 Q40 24 64 36 Q88 24 112 34 L108 94 Q84 84 64 96 Q44 84 20 94 Z" fill="#fef3c7" stroke="#2b1b12" stroke-width="4.5" stroke-linejoin="round"/>
+    <line x1="64" y1="36" x2="64" y2="96" stroke="#2b1b12" stroke-width="3.5"/>
+    <!-- Hand-sketched dish diagram & ink lines -->
+    <circle cx="42" cy="58" r="11" fill="#fb923c" stroke="#2b1b12" stroke-width="3"/>
+    <line x1="28" y1="78" x2="54" y2="78" stroke="#92400e" stroke-width="3.5" stroke-linecap="round"/>
+    <line x1="74" y1="50" x2="98" y2="50" stroke="#92400e" stroke-width="3.5" stroke-linecap="round"/>
+    <line x1="74" y1="62" x2="96" y2="62" stroke="#92400e" stroke-width="3.5" stroke-linecap="round"/>
+    <line x1="74" y1="74" x2="92" y2="74" stroke="#92400e" stroke-width="3.5" stroke-linecap="round"/>
+    <!-- Red ribbon bookmark -->
+    <path d="M62 84 L58 112 L65 106 L71 112 L68 84 Z" fill="#e11d48" stroke="#2b1b12" stroke-width="3"/>
+    
+</svg>

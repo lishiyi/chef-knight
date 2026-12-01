@@ -1,11 +1,20 @@
+import { ART_ASSETS } from '@/data';
+
 interface EndingModalProps {
   readonly open: boolean;
   readonly onContinueEndless: () => void;
 }
 
+const ENDING_CAPTIONS = [
+  '1. 满载四区奇珍食材',
+  '2. 猛火抛面施展厨艺',
+  '3. 终极地牢披萨出炉',
+  '4. 全家烛光欢聚一堂',
+] as const;
+
 /**
- * Cozy 4-panel comic-inspired reunion ending card triggered on first
- * Candy Caverns Layer 4 clear ("It's Pizza Time"), followed by endless play.
+ * Hand-drawn 4-panel Family Reunion Ending comic (ending_comic.jpg)
+ * triggered on first Candy Caverns Layer 4 clear ("It's Pizza Time").
  */
 export function EndingModal({ open, onContinueEndless }: EndingModalProps) {
   if (!open) {
@@ -15,54 +24,46 @@ export function EndingModal({ open, onContinueEndless }: EndingModalProps) {
   return (
     <div
       data-testid="ending-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#140b06]/85 p-4 backdrop-blur-sm"
     >
-      <div className="flex w-full max-w-xl flex-col items-center rounded-2xl border-2 border-amber-400 bg-stone-950 p-6 text-center shadow-2xl">
-        <span className="rounded-full border border-amber-400/60 bg-amber-500/15 px-3 py-0.5 text-xs font-bold text-amber-300">
-          🍕 It&apos;s Pizza Time · 团圆结局
-        </span>
-        <h2 className="mt-2 text-2xl font-bold text-amber-100">
-          地牢大厨的丰盛团圆宴！
-        </h2>
-        <p className="mt-1 text-xs text-stone-400">
-          集齐四大生态洞窟珍稀食材后，大厨骑士终于为家人端上了热气腾腾的终极地牢盛宴披萨。
-        </p>
-
-        {/* Light 4-panel wordless comic story strip */}
-        <div className="mt-5 grid w-full grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="flex flex-col items-center rounded-xl border border-stone-800 bg-stone-900/80 p-3">
-            <span className="text-3xl">🍄🦐🌺🍬</span>
-            <span className="mt-2 text-[11px] font-medium text-stone-300">
-              集齐四区奇珍
-            </span>
-          </div>
-          <div className="flex flex-col items-center rounded-xl border border-stone-800 bg-stone-900/80 p-3">
-            <span className="text-3xl">👨‍🍳🔥🍳</span>
-            <span className="mt-2 text-[11px] font-medium text-stone-300">
-              猛火烹制盛宴
-            </span>
-          </div>
-          <div className="flex flex-col items-center rounded-xl border border-stone-800 bg-stone-900/80 p-3">
-            <span className="text-3xl">🍕✨🍲</span>
-            <span className="mt-2 text-[11px] font-medium text-stone-300">
-              团圆披萨出炉
-            </span>
-          </div>
-          <div className="flex flex-col items-center rounded-xl border border-amber-500/40 bg-amber-950/30 p-3">
-            <span className="text-3xl">🏠❤️👨‍👩‍👧‍👦</span>
-            <span className="mt-2 text-[11px] font-semibold text-amber-200">
-              全家欢聚一堂
-            </span>
-          </div>
+      <div className="ck-parchment flex w-full max-w-3xl flex-col items-center overflow-hidden rounded-3xl">
+        <div className="ck-wood-header flex w-full items-center justify-between px-6 py-3">
+          <span className="text-sm font-black tracking-wide text-amber-200">
+            🍕 It&apos;s Pizza Time · 团圆结局
+          </span>
+          <span className="text-xs text-amber-100/85">
+            地牢大厨的丰盛团圆宴！
+          </span>
         </div>
 
-        <button
-          type="button"
-          onClick={onContinueEndless}
-          className="mt-6 rounded-xl bg-amber-500 px-6 py-2.5 text-sm font-bold text-stone-950 shadow transition hover:bg-amber-400"
-        >
-          🎉 继续无限游玩
-        </button>
+        <div className="flex w-full flex-col items-center p-5">
+          <div className="w-full overflow-hidden rounded-2xl border-[3px] border-[#3b2314] bg-[#f8edd5] shadow-lg">
+            <img
+              src={ART_ASSETS.endingComic}
+              alt="Chef Knight Family Reunion Ending Comic"
+              className="block w-full object-cover"
+            />
+          </div>
+
+          <div className="mt-3 grid w-full grid-cols-2 gap-2 sm:grid-cols-4">
+            {ENDING_CAPTIONS.map((cap) => (
+              <div
+                key={cap}
+                className="rounded-lg border border-[#a87c4f]/60 bg-[#fff9ec] px-2 py-1 text-center text-[11px] font-bold text-[#4a2b14]"
+              >
+                {cap}
+              </div>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={onContinueEndless}
+            className="ck-gold-btn mt-4 rounded-xl px-7 py-2.5 text-sm font-black"
+          >
+            🎉 继续无限游玩
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -1,4 +1,14 @@
-import { BIOMES, ENEMIES, INGREDIENTS_BY_ID, RECIPES, type BiomeId } from '@/data';
+import {
+  BIOMES,
+  CORE_SPRITES,
+  ENEMIES,
+  getBiomeBannerUrl,
+  getEnemySpriteUrl,
+  getIngredientSpriteUrl,
+  INGREDIENTS_BY_ID,
+  RECIPES,
+  type BiomeId,
+} from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
 
 interface BiomeSelectModalProps {
@@ -9,7 +19,8 @@ interface BiomeSelectModalProps {
 }
 
 /**
- * 4-Biome expedition picker showing native monsters/drops, traps, and scroll unlock progress.
+ * Illustrated 4-Biome expedition map featuring hand-drawn biome banners,
+ * native monsters/ingredients SVGs, and scroll collection progress.
  */
 export function BiomeSelectModal({
   open,
@@ -24,28 +35,28 @@ export function BiomeSelectModal({
   return (
     <div
       data-testid="biome-select-modal"
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/78 p-4 backdrop-blur-sm"
     >
-      <div className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-sky-500/40 bg-stone-950 text-stone-200 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-stone-800 px-5 py-3.5">
+      <div className="ck-parchment flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl">
+        <div className="ck-wood-header flex items-center justify-between px-5 py-3.5">
           <div>
-            <h2 className="text-base font-bold text-sky-200">
-              🗺️ 选择地牢生态区域 · Select Biome
+            <h2 className="text-base font-black text-amber-200">
+              🗺️ 四大生态洞窟出征图 · Select Biome
             </h2>
-            <p className="mt-0.5 text-xs text-stone-400">
-              打通每区第 4 层并开启大宝箱即可解锁下一生态区域；每区产出 3 种专属食材与 4 道菜谱卷轴。
+            <p className="mt-0.5 text-xs text-amber-100/80">
+              打通每区第 4 层并开启黄金大宝箱即可解锁下一生态区域；每区产出 3 种专属食材与 4 道手绘菜谱。
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg px-2 py-1 text-sm text-stone-400 transition hover:bg-stone-800 hover:text-stone-100"
+            className="rounded-lg px-2 py-1 text-sm font-black text-amber-200 transition hover:bg-[#3b2212]"
           >
             ✕
           </button>
         </div>
 
-        <div className="space-y-2.5 overflow-y-auto p-4">
+        <div className="grid grid-cols-1 gap-3 overflow-y-auto p-4 md:grid-cols-2">
           {BIOMES.map((biome) => {
             const isUnlocked = snapshot.unlockedBiomes.includes(biome.id);
             const isCleared = snapshot.clearedBiomes.includes(biome.id);
@@ -60,41 +71,54 @@ export function BiomeSelectModal({
               <div
                 key={biome.id}
                 data-testid={`biome-card-${biome.id}`}
-                className={`flex items-center justify-between gap-3 rounded-xl border p-3.5 transition ${
+                className={`ck-parchment-card flex flex-col overflow-hidden rounded-2xl transition ${
                   isSelected
-                    ? 'border-sky-400 bg-sky-500/12'
+                    ? '!border-[#d97706] ring-2 ring-amber-400/70'
                     : isUnlocked
-                      ? 'border-stone-800 bg-stone-900/75 hover:border-stone-700'
-                      : 'border-stone-800/60 bg-stone-950/60 opacity-55'
+                      ? ''
+                      : 'opacity-65'
                 }`}
               >
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className="inline-block h-3 w-3 rounded-full"
-                      style={{ backgroundColor: biome.palette.accent }}
-                    />
-                    <span className="font-bold text-stone-100">
-                      {biome.order}. {biome.nameZh}
-                    </span>
-                    <span className="font-mono text-xs text-stone-500">
-                      {biome.name}
-                    </span>
+                {/* Hand-drawn scenic biome art banner */}
+                <div className="relative h-32 w-full overflow-hidden border-b-2 border-[#3b2314] bg-[#2a1c15]">
+                  <img
+                    src={getBiomeBannerUrl(biome.id)}
+                    alt={biome.nameZh}
+                    className={`h-full w-full object-cover ${
+                      !isUnlocked ? 'grayscale brightness-50' : ''
+                    }`}
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#1f120a]/85 via-transparent to-transparent" />
+                  <div className="absolute top-2 right-2 flex items-center gap-1.5">
                     {isCleared && (
-                      <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                      <span className="rounded-full border border-[#2b180c] bg-amber-400 px-2 py-0.5 text-[10px] font-black text-[#2b1507]">
                         👑 已通关
                       </span>
                     )}
-                    <span className="rounded bg-violet-500/15 px-1.5 py-0.5 font-mono text-[10px] text-violet-200">
-                      📜 菜谱 {biomeRecipesUnlocked}/{biomeRecipes.length}
+                    <span className="flex items-center gap-1 rounded-full border border-[#2b180c] bg-[#f8eed6] px-2 py-0.5 font-mono text-[10px] font-black text-[#4c1d95]">
+                      <img
+                        src={CORE_SPRITES.recipeScroll}
+                        alt=""
+                        className="h-3.5 w-3.5 object-contain"
+                      />
+                      {biomeRecipesUnlocked}/{biomeRecipes.length}
                     </span>
                   </div>
-
-                  <div className="text-xs text-stone-400">
-                    4 层结构 · 专属机关：{biome.trap.nameZh}（伤害 {biome.trap.damage}）
+                  <div className="absolute right-3 bottom-2 left-3 flex items-end justify-between">
+                    <div>
+                      <div className="text-sm font-black text-amber-100 drop-shadow">
+                        {biome.order}. {biome.nameZh}
+                      </div>
+                      <div className="font-mono text-[10px] font-bold text-amber-200/85">
+                        {biome.name} · 机关：{biome.trap.nameZh}
+                      </div>
+                    </div>
                   </div>
+                </div>
 
-                  <div className="flex flex-wrap gap-1.5 text-[11px]">
+                {/* Monster & drop miniatures + action button */}
+                <div className="flex flex-1 flex-col justify-between gap-2.5 p-3">
+                  <div className="flex flex-wrap gap-1.5">
                     {biomeEnemies.map((enemy) => {
                       const drop = INGREDIENTS_BY_ID.get(
                         enemy.guaranteedDrop.ingredientId,
@@ -102,29 +126,41 @@ export function BiomeSelectModal({
                       return (
                         <span
                           key={enemy.id}
-                          className="rounded border border-stone-800 bg-stone-950/80 px-2 py-0.5 text-stone-300"
+                          className="flex items-center gap-1 rounded-lg border border-[#b0895c] bg-[#fff9ec] px-1.5 py-0.5 text-[10px] font-bold text-[#3b200c]"
                         >
-                          {enemy.visual.icon} {enemy.nameZh} →{' '}
-                          {drop?.visual.icon ?? '🧺'} {drop?.nameZh ?? ''}
+                          <img
+                            src={getEnemySpriteUrl(enemy.id)}
+                            alt={enemy.nameZh}
+                            className="h-4 w-4 object-contain"
+                          />
+                          <span>{enemy.nameZh}</span>
+                          <span className="text-[#8c6b4a]">→</span>
+                          <img
+                            src={getIngredientSpriteUrl(
+                              enemy.guaranteedDrop.ingredientId,
+                            )}
+                            alt={drop?.nameZh ?? ''}
+                            className="h-3.5 w-3.5 object-contain"
+                          />
                         </span>
                       );
                     })}
                   </div>
-                </div>
 
-                {isUnlocked ? (
-                  <button
-                    type="button"
-                    onClick={() => onEnterBiome(biome.id)}
-                    className="shrink-0 rounded-lg bg-sky-500 px-3.5 py-2 text-xs font-bold text-stone-950 shadow transition hover:bg-sky-400"
-                  >
-                    ⚔️ 立即探险
-                  </button>
-                ) : (
-                  <span className="shrink-0 rounded-lg border border-stone-800 bg-stone-900 px-3 py-2 text-xs text-stone-500">
-                    🔒 未解锁
-                  </span>
-                )}
+                  {isUnlocked ? (
+                    <button
+                      type="button"
+                      onClick={() => onEnterBiome(biome.id)}
+                      className="ck-gold-btn w-full rounded-xl py-2 text-xs font-black"
+                    >
+                      ⚔️ 进入 {biome.nameZh} 探险
+                    </button>
+                  ) : (
+                    <div className="rounded-xl border border-[#a87c4f] bg-[#e7d6b4] py-2 text-center text-xs font-bold text-[#6b4226]">
+                      🔒 通关上一区域第 4 层大宝箱解锁
+                    </div>
+                  )}
+                </div>
               </div>
             );
           })}

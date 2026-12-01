@@ -12,6 +12,8 @@
 | **M3：烹饪与卖菜闭环** | ✅ 已完成 | 2026-11-30 | ✅ 0 errors | ✅ 0 errors | 100% 数据驱动 `CookingSystem`、大锅自动选最高级已解锁菜谱与靠近自动投料烹煮（防连点双扣）、菜谱书动态切换配方、哥布林排队柜台自动卖菜赚金币并持久化 |
 | **M4：单局闭环与首版 Debug** | ✅ 已完成 | 2026-11-30 | ✅ 0 errors | ✅ 0 errors | 30s 倒计时条、1 区 4 层推进（宝箱开绿宝石 / 卷轴解锁菜谱 / 传送门 / 第 4 层大宝箱通关）、并发防重结算锁与结算面板、可刷新红宝石任务体系、首版完整 Debug 面板，连续 3 轮闭环零残留 |
 | **Phase 3：v1.0 原版封版** | ✅ 已完成 | 2026-11-30 | ✅ 0 errors | ✅ 0 errors | 4 区×4 层全部生态与机关、12 专属怪物/食材、16 道递进菜谱、四向炉灶技能树（18 节点/59 级）、4 大招牌技能、哥布林帮厨与服务员、Web Audio 合成音效、糖果洞窟团圆结局与 9 项 Steam 成就全绿（23/23 单测 + 浏览器冒烟 0 报错） |
+| **Phase 3.5：原版 1:1 深度精修** | ✅ 已完成 | 2026-11-30 | ✅ 0 errors | ✅ 0 errors | 四向放射状炉灶技能树、双场景 Web Audio BGM、粒子池、4 格序章漫画、纯键盘转向+Space 挥砍、红宝石任务板实体、金色成就 Toast（25/25 单测 + 浏览器 0 报错） |
+| **Phase 3.6：原版手绘 UI 与全套美术图片** | ✅ 已完成 | 2026-11-30 | ✅ 0 errors | ✅ 0 errors | 12 张 1440×810 手绘水彩风插画（主界面/序章结局漫画/厨房/4 区横幅与俯视竞技场）+ 62 枚手绘描边 SVG 精灵/图标（总计 74 份资源，4.6 MB）+ 羊皮纸/雕花木/铸铁炉灶全 UI 主题重构，26/26 单测与 11 屏 Playwright 视觉巡检 0 报错、0 404 |
 
 ## 调参记录
 
@@ -47,5 +49,13 @@
 - **双场景 Web Audio BGM 与视听 Juice**：`SoundManager` 新增零素材厨房舒缓 BGM、4 区情绪差异化地牢 BGM 及传送门/低时间 5s 滴答音效；`EffectsRenderer` 扩充 Canvas 2D 粒子池并在 `resetRun()` 100% 清零；`CanvasRenderer` 新增 4 区主题底图装饰、主角挥铲动画与移动帽晃、哥布林帮手搅锅/端菜往返动画、屏幕边缘关键目标指向箭头与低血量/低时间边缘脉动。
 - **完整轻剧情与弹窗精修**：新增 4 格无文字开场序章漫画（首进厨房展示，与 4 区团圆结局首尾呼应）；HUD 新增招牌技冷却充能条、金色独立成就 Toast、切层横幅、可切菜谱提示与高对比 `BGM` 按钮；菜谱书按 4 区分组并展示实时溢价售价与实际耗时；生态选择器展示怪物/食材与卷轴进度；结算面板展示新解锁区域与可领任务提醒。
 - **自动化验收**：`tsc --noEmit` 0 errors、Vitest **25/25 全绿**、`vite build` 通过、Playwright 真实浏览器全流程冒烟 **0 console errors / 0 page errors**，4 张核心界面截图巡检零重叠、零错位。
+
+### 2026-11-30 · Phase 3.6 原版手绘 UI 与全套美术图片升级验收
+- **12 张原版手绘水彩插画（`public/assets/art/`，1440×810 JPEG Q86）**：涵盖满屏主界面主视觉（`title_hero.jpg`）、4 格无文字开场序章漫画（`intro_comic.jpg`）、4 格团圆结局漫画（`ending_comic.jpg`）、温馨手绘木石地牢厨房底图（`kitchen_bg.jpg`）、四大生态横幅插画（`biome_*.jpg`）以及四大俯视手绘地牢竞技场底图（`floor_*.jpg`）。
+- **62 枚手绘暖棕描边 SVG 精灵与图标（`public/assets/sprites/`）**：覆盖主角大厨骑士、哥布林顾客/帮厨/端菜员、5 大厨房交互站台（含原版风格拉面餐车柜台）、宝箱/卷轴/传送门、3 种货币与心形血条、4 大招牌技图标、全部 12 种怪物、12 种专属食材与 16 道精装料理成品（全套 74 份资源总占用仅 `4.6 MB`）。
+- **100% 数据驱动资源层与 Canvas 渲染升级**：新增纯 TS `src/data/assets.ts` 资源注册表与 Node/Vitest 安全降级的 `src/game/render/AssetManager.ts`；`CanvasRenderer` 全量接入手绘底图与 62 枚精灵渲染，并为四大生态地牢障碍物绘制手绘 3D 生态主题方柱（菌菇苔石、下水道铆钉铁栅、丛林藤蔓图腾、糖果糖霜蛋糕块）。
+- **全 UI 羊皮纸 + 雕花木 + 铸铁炉灶视觉体系**：在 `src/index.css` 统一设计语言，重构全部 11 个 React 界面与弹窗（全屏 `TitleScreen`、`IntroComicModal`、`EndingModal`、`HUD`、`InventoryBar`、`SkillTreeModal`、`CookingModal`、`BiomeSelectModal`、`QuestPanel`、`AchievementsModal`、`ResultScreen`）；视觉巡检顺手捕获并修复了 `dish_cavern_pepperoni_calzone.svg` 文件名对齐、静音按钮高对比度奶油色 SVG 喇叭图标、炉灶树外圈未解锁节点青铜对比度提升以及厨房 HUD 快捷「菜谱」入口。
+- **自动化验收**：零 React 越界、`featureFlags.ts` 零改动、`tsc --noEmit` 0 errors、Vitest **26/26 全绿**（含全量 74 份资源磁盘完整性单测）、`vite build` 通过、Playwright 真实 Chromium 全流程冒烟验证 **74/74 资源 HTTP 200 加载**、**0 console errors / 0 page errors / 0 failed requests**，全部 11 张界面截图逐张目检通过。
+
 
 
