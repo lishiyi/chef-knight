@@ -33,7 +33,7 @@ const REASON_META: Record<
   },
 };
 
-/** Full M4 single-run settlement overlay showing loot, gems, scrolls, and next action. */
+/** Full v1.0 single-run settlement overlay showing loot, gems, scrolls, newly unlocked biome, and quest alerts. */
 export function ResultScreen({
   snapshot,
   onReturnToKitchen,
@@ -42,6 +42,10 @@ export function ResultScreen({
   const summary = snapshot.lastRunSummary;
   const meta = REASON_META[summary?.reason ?? 'timeout'];
   const biome = summary ? BIOMES_BY_ID.get(summary.biomeId) : null;
+  const newlyUnlockedBiome = summary?.newlyUnlockedBiomeId
+    ? BIOMES_BY_ID.get(summary.newlyUnlockedBiomeId)
+    : null;
+  const nextTargetBiome = BIOMES_BY_ID.get(snapshot.selectedBiomeId);
   const collectedEntries = summary
     ? Object.entries(summary.collectedIngredients).filter(([, qty]) => qty > 0)
     : [];
@@ -55,6 +59,16 @@ export function ResultScreen({
         {meta.badge}
       </span>
       <h2 className="mt-2 text-lg font-bold text-stone-100">{meta.title}</h2>
+
+      {newlyUnlockedBiome && (
+        <div
+          data-testid="result-biome-unlocked"
+          className="mt-3 w-full rounded-xl border border-amber-400/70 bg-amber-500/15 px-3 py-2 text-xs font-bold text-amber-200"
+        >
+          🎉 已解锁新生态区域：{newlyUnlockedBiome.order}.{' '}
+          {newlyUnlockedBiome.nameZh}（{newlyUnlockedBiome.name}）！
+        </div>
+      )}
 
       {summary && (
         <div className="mt-4 w-full space-y-3 text-left">
@@ -122,6 +136,13 @@ export function ResultScreen({
               </div>
             </div>
           )}
+
+          {snapshot.claimableQuestCount > 0 && (
+            <div className="rounded-xl border border-rose-500/40 bg-rose-950/30 px-3 py-2 text-xs text-rose-200">
+              ♦️ 有 <span className="font-bold">{snapshot.claimableQuestCount}</span>{' '}
+              个阶段任务已完成，回厨房打开任务板即可领取红宝石！
+            </div>
+          )}
         </div>
       )}
 
@@ -136,9 +157,9 @@ export function ResultScreen({
         <button
           type="button"
           onClick={onRetryDungeon}
-          className="rounded-lg border border-stone-700 bg-stone-900 px-4 py-2 text-sm font-medium text-stone-200 transition hover:border-amber-500/60"
+          className="rounded-lg border border-stone-700 bg-stone-900 px-3.5 py-2 text-xs font-semibold text-stone-200 transition hover:border-amber-500/60"
         >
-          ⚔️ 再来一局
+          ⚔️ {nextTargetBiome ? `出征：${nextTargetBiome.nameZh}` : '再来一局'}
         </button>
       </div>
     </div>

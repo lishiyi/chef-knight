@@ -21,10 +21,12 @@ const MOVEMENT_CODES = new Set([
   'ArrowRight',
 ]);
 
+const ATTACK_CODES = new Set(['Space', 'KeyJ']);
+
 /**
  * Pure TypeScript input manager handling keyboard movement, mouse aiming in
- * logical canvas coordinates, primary attack click/hold, interact key edges,
- * and canvas clicks. Clears held states on blur/visibilitychange to prevent stuck inputs.
+ * logical canvas coordinates, primary attack click/hold (Left-Click / Space / J),
+ * interact key edges (E), and canvas clicks. Clears held states on blur/visibilitychange.
  */
 export class InputManager {
   private readonly pressedCodes = new Set<string>();
@@ -117,9 +119,12 @@ export class InputManager {
     return this.mouseHasMoved;
   }
 
-  /** True if primary attack button is held or was clicked since last fixed tick. */
+  /** True if primary attack button (mouse or Space/J) is held or queued since last tick. */
   consumePrimaryAttackActive(): boolean {
-    const active = this.primaryMouseHeld || this.primaryAttackQueued;
+    const keyAttackHeld =
+      this.pressedCodes.has('Space') || this.pressedCodes.has('KeyJ');
+    const active =
+      this.primaryMouseHeld || keyAttackHeld || this.primaryAttackQueued;
     this.primaryAttackQueued = false;
     return active;
   }
@@ -141,6 +146,9 @@ export class InputManager {
   setVirtualKey(code: string, down: boolean): void {
     if (down) {
       this.pressedCodes.add(code);
+      if (ATTACK_CODES.has(code)) {
+        this.primaryAttackQueued = true;
+      }
     } else {
       this.pressedCodes.delete(code);
     }
@@ -176,7 +184,16 @@ export class InputManager {
       return;
     }
 
-    if ((event.code === 'KeyE' || event.code === 'Space') && !event.repeat) {
+    if (ATTACK_CODES.has(event.code)) {
+      event.preventDefault();
+      this.pressedCodes.add(event.code);
+      if (!event.repeat) {
+        this.primaryAttackQueued = true;
+      }
+      return;
+    }
+
+    if (event.code === 'KeyE' && !event.repeat) {
       event.preventDefault();
       this.interactQueued = true;
     }

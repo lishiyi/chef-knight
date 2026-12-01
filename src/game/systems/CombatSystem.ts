@@ -101,6 +101,16 @@ export interface CombatStepCallbacks {
   readonly onPlaySfx: (kind: SfxKind) => void;
   readonly onHitStop: (durationSec: number) => void;
   readonly onCameraShake: (intensity: number, durationSec: number) => void;
+  readonly onParticles?: (options: {
+    x: number;
+    y: number;
+    color: string;
+    count?: number;
+    speed?: number;
+    size?: number;
+    lifeSec?: number;
+    shape?: 'circle' | 'spark';
+  }) => void;
   readonly onFloatingText: (
     x: number,
     y: number,
@@ -228,6 +238,24 @@ export class CombatSystem implements IGameSystem {
 
   healPlayerFull(): void {
     this.playerHealth.current = this.playerHealth.max;
+  }
+
+  getSignatureCooldownRatios(
+    unlocked: readonly SignatureSkillId[],
+  ): Readonly<Record<SignatureSkillId, number>> {
+    const pinMax = SIGNATURE_SKILLS_BY_ID.get('rolling_pin')?.baseCooldownSec ?? 4.5;
+    const hammerMax =
+      SIGNATURE_SKILLS_BY_ID.get('schnitzel_hammer')?.baseCooldownSec ?? 5.5;
+    return {
+      chain_lightning: 0,
+      rolling_pin: unlocked.includes('rolling_pin')
+        ? Math.max(0, Math.min(1, this.rollingPinCooldownSec / pinMax))
+        : 0,
+      schnitzel_hammer: unlocked.includes('schnitzel_hammer')
+        ? Math.max(0, Math.min(1, this.hammerCooldownSec / hammerMax))
+        : 0,
+      spinning_spatulas: 0,
+    };
   }
 
   getOrbitingSpatulas(
@@ -428,6 +456,16 @@ export class CombatSystem implements IGameSystem {
         changed = true;
         callbacks.onChestOpened(chest);
         callbacks.onPlaySfx('chest');
+        callbacks.onParticles?.({
+          x: chest.x,
+          y: chest.y,
+          color: chest.isBigChest ? '#fde047' : '#4ade80',
+          count: chest.isBigChest ? 22 : 12,
+          speed: chest.isBigChest ? 210 : 140,
+          size: chest.isBigChest ? 6 : 4.5,
+          lifeSec: 0.55,
+          shape: 'spark',
+        });
         this.eventBus?.emit('chest:opened', {
           greenGems: chest.greenGems,
           isBigChest: chest.isBigChest,
@@ -457,6 +495,16 @@ export class CombatSystem implements IGameSystem {
         changed = true;
         callbacks.onScrollCollected(scroll.recipeId);
         callbacks.onPlaySfx('chest');
+        callbacks.onParticles?.({
+          x: scroll.x,
+          y: scroll.y,
+          color: '#c4b5fd',
+          count: 16,
+          speed: 160,
+          size: 5,
+          lifeSec: 0.5,
+          shape: 'spark',
+        });
         const recipe = RECIPES_BY_ID.get(scroll.recipeId);
         callbacks.onFloatingText(
           player.x,
@@ -502,6 +550,16 @@ export class CombatSystem implements IGameSystem {
     this.playerHealth.hitFlashTimerSec = PLAYER_HIT_FLASH_SEC;
     callbacks.onPlaySfx('hurt');
     callbacks.onCameraShake(5, 0.16);
+    callbacks.onParticles?.({
+      x: player.x,
+      y: player.y,
+      color: '#fb7185',
+      count: 10,
+      speed: 145,
+      size: 4.5,
+      lifeSec: 0.35,
+      shape: 'spark',
+    });
     callbacks.onFloatingText(
       player.x,
       player.y - player.radius - 10,
@@ -536,6 +594,7 @@ export class CombatSystem implements IGameSystem {
       rng,
     } = options;
     const enemy = this.enemies[enemyIndex]!;
+    const enemyDef = ENEMIES_BY_ID.get(enemy.defId);
     enemy.hp -= damage;
     enemy.hitFlashTimerSec = ENEMY_HIT_FLASH_SEC;
 
@@ -573,11 +632,31 @@ export class CombatSystem implements IGameSystem {
       callbacks.onPlaySfx('kill');
       callbacks.onHitStop(0.032);
       callbacks.onCameraShake(3.2, 0.1);
+      callbacks.onParticles?.({
+        x: enemy.x,
+        y: enemy.y,
+        color: enemyDef?.visual.strokeColor ?? '#fef08a',
+        count: 11,
+        speed: 155,
+        size: 5,
+        lifeSec: 0.42,
+        shape: 'circle',
+      });
       this.spawnGuaranteedDrop(enemy, dropRateMult, rng);
       return { killed: true, enemy };
     }
 
     callbacks.onPlaySfx('hit');
+    callbacks.onParticles?.({
+      x: enemy.x,
+      y: enemy.y,
+      color: textColor,
+      count: 5,
+      speed: 115,
+      size: 3.5,
+      lifeSec: 0.24,
+      shape: 'spark',
+    });
     return { killed: false, enemy };
   }
 
@@ -851,6 +930,16 @@ export class CombatSystem implements IGameSystem {
         callbacks.onPlaySfx('hammer');
         callbacks.onCameraShake(7.5, 0.22);
         callbacks.onHitStop(0.042);
+        callbacks.onParticles?.({
+          x: sx,
+          y: sy,
+          color: '#fb923c',
+          count: 18,
+          speed: 220,
+          size: 5.5,
+          lifeSec: 0.45,
+          shape: 'spark',
+        });
         callbacks.onSignatureTriggered('schnitzel_hammer');
         changed = true;
       }

@@ -8,6 +8,7 @@ import { BiomeSelectModal } from '@/ui/BiomeSelectModal';
 import { CookingModal } from '@/ui/CookingModal';
 import { EndingModal } from '@/ui/EndingModal';
 import { HUD } from '@/ui/HUD';
+import { IntroComicModal } from '@/ui/IntroComicModal';
 import { InventoryBar } from '@/ui/InventoryBar';
 import { QuestPanel } from '@/ui/QuestPanel';
 import { ResultScreen } from '@/ui/ResultScreen';
@@ -69,10 +70,12 @@ export function App() {
         onOpenQuests={() => engine.openModal('quests')}
         onOpenSkillTree={() => engine.openModal('skill_tree')}
         onOpenBiomes={() => engine.openModal('biomes')}
+        onOpenCooking={() => engine.openModal('cooking')}
         onOpenAchievements={() => engine.openModal('achievements')}
         onSetControlMode={(mode) => engine.setControlMode(mode)}
         onSetAutoAttack={(enabled) => engine.setAutoAttack(enabled)}
         onToggleMuted={() => engine.setMuted(!snapshot.muted)}
+        onToggleBgm={() => engine.setBgmEnabled(!snapshot.bgmEnabled)}
         onToggleDebug={() => setDebugOpen((prev) => !prev)}
       />
 
@@ -80,7 +83,11 @@ export function App() {
         {snapshot.scene === 'title' && (
           <TitleScreen
             snapshot={snapshot}
-            onEnterKitchen={() => engine.goToScene('kitchen')}
+            onEnterKitchen={() => engine.startAdventureFromTitle()}
+            onReplayIntro={() => {
+              engine.goToScene('kitchen');
+              engine.openModal('intro');
+            }}
             onResetSave={() => engine.clearSave()}
           />
         )}
@@ -94,6 +101,10 @@ export function App() {
       </div>
 
       <InventoryBar snapshot={snapshot} />
+      <IntroComicModal
+        open={snapshot.activeModal === 'intro'}
+        onContinue={() => engine.dismissIntroComic()}
+      />
       <CookingModal
         open={snapshot.activeModal === 'cooking'}
         snapshot={snapshot}

@@ -25,6 +25,7 @@ export interface SaveSettings {
   controlMode: ControlMode;
   autoAttack: boolean;
   muted: boolean;
+  bgmEnabled: boolean;
 }
 
 export interface SaveData {
@@ -42,6 +43,7 @@ export interface SaveData {
   activeQuests: ActiveQuestState[];
   unlockedAchievements: AchievementId[];
   totalRunsCompleted: number;
+  introSeen: boolean;
   endingSeen: boolean;
   settings: SaveSettings;
 }
@@ -88,11 +90,13 @@ export function createDefaultSaveData(): SaveData {
     activeQuests: createStarterQuests(),
     unlockedAchievements: [],
     totalRunsCompleted: 0,
+    introSeen: false,
     endingSeen: false,
     settings: {
       controlMode: 'wasd_mouse',
       autoAttack: false,
       muted: false,
+      bgmEnabled: true,
     },
   };
 }

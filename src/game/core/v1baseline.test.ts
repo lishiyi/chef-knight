@@ -186,4 +186,88 @@ describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
     engine.input.setVirtualKey('KeyS', false);
     engine.destroy();
   });
+
+  it('supports Phase 3.5 intro comic lifecycle, BGM transitions, and alternative cookable recipe hints', () => {
+    const engine = new GameEngine(
+      new SaveManager('test_v1_intro_bgm', createMemoryStorage()),
+    );
+    expect(engine.sound.getSceneMusicMode()).toBe('none');
+    expect(engine.getSnapshot().introSeen).toBe(false);
+
+    // First adventure entry opens the 4-panel intro comic and starts Kitchen BGM
+    engine.startAdventureFromTitle();
+    expect(engine.getSnapshot().scene).toBe('kitchen');
+    expect(engine.getSnapshot().activeModal).toBe('intro');
+    expect(engine.sound.getSceneMusicMode()).toBe('kitchen');
+
+    engine.dismissIntroComic();
+    expect(engine.getSnapshot().introSeen).toBe(true);
+    expect(engine.getSnapshot().activeModal).toBe('none');
+
+    // Toggle BGM & mute safely in headless Node
+    engine.setBgmEnabled(false);
+    expect(engine.getSnapshot().bgmEnabled).toBe(false);
+    engine.setMuted(true);
+    expect(engine.getSnapshot().muted).toBe(true);
+
+    // Alternative cookable recipe hint: unlock Tomato Broth (selected auto) while owning only Mushrooms
+    engine.unlockRecipe('tomato_broth');
+    engine.grantDebugIngredient('mushroom', 2);
+    const snap = engine.getSnapshot();
+    expect(snap.cooking.activeRecipeId).toBe('tomato_broth');
+    expect(snap.cooking.canAffordActiveRecipe).toBe(false);
+    expect(snap.cooking.hasAlternativeCookableRecipe).toBe(true);
+
+    engine.destroy();
+  });
+
+  it('supports keyboard_only directional aiming, Spacebar sweeping attack, particle cleanup on resetRun, and newlyUnlockedBiomeId', () => {
+    const engine = new GameEngine(
+      new SaveManager('test_v1_kb_particles', createMemoryStorage()),
+    );
+    engine.setGodMode(true);
+    engine.setControlMode('keyboard_only');
+    engine.goToScene('kitchen');
+    engine.goToScene('dungeon');
+    expect(engine.sound.getSceneMusicMode()).toBe('dungeon');
+
+    // Move right in keyboard_only -> aim angle aligns to 0° (east)
+    engine.input.setVirtualKey('KeyD', true);
+    for (let i = 0; i < 6; i += 1) {
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    }
+    engine.input.setVirtualKey('KeyD', false);
+    const moved = engine.getSnapshot();
+    expect(moved.player.aimAngleDeg).toBe(0);
+
+    // Spawn mushroom directly east and swing using Spacebar (no mouse needed!)
+    engine.spawnDebugEnemy('mushroom', {
+      x: moved.player.x + 56,
+      y: moved.player.y,
+    });
+    engine.input.setVirtualKey('Space', true);
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    engine.input.setVirtualKey('Space', false);
+    expect(engine.getSnapshot().diagnostics.particleCount).toBeGreaterThan(0);
+
+    // resetRun() must clear 100% of particles
+    engine.resetRun('fungal_foyer');
+    expect(engine.getSnapshot().diagnostics.particleCount).toBe(0);
+
+    // Clearing Fungal Foyer reports newlyUnlockedBiomeId = 'seafood_sewers' & achievementToast
+    expect(
+      engine.resolveConcurrentSettlementForTest({
+        openedBigChest: true,
+        timedOut: false,
+        playerDefeated: false,
+      }),
+    ).toBe(true);
+    const post = engine.getSnapshot();
+    expect(post.lastRunSummary?.newlyUnlockedBiomeId).toBe('seafood_sewers');
+    expect(post.achievementToast?.achievementId).toBe('fungal_foyer_clear');
+    expect(engine.sound.getSceneMusicMode()).toBe('none');
+
+    engine.destroy();
+  });
 });
+

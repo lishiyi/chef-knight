@@ -3,13 +3,15 @@ import type { ReadonlyGameSnapshot } from '@/game/core';
 interface TitleScreenProps {
   readonly snapshot: ReadonlyGameSnapshot;
   readonly onEnterKitchen: () => void;
+  readonly onReplayIntro: () => void;
   readonly onResetSave: () => void;
 }
 
-/** v1.0-clone-baseline Title screen supporting continue vs fresh save reset. */
+/** v1.0-clone-baseline Title screen supporting continue, intro comic replay, and fresh save reset. */
 export function TitleScreen({
   snapshot,
   onEnterKitchen,
+  onReplayIntro,
   onResetSave,
 }: TitleScreenProps) {
   const { counts, ok } = snapshot.diagnostics.dataValidation;
@@ -24,7 +26,7 @@ export function TitleScreen({
         地牢大厨 · Chef Knight
       </h1>
       <p className="mt-2 max-w-md text-sm text-stone-400">
-        4 大生态区域 × 4 层、12 种怪物与专属食材、16 道料理、四向炉灶技能树、4 大招牌技能、哥布林厨师帮手与 9 项原版成就完整还原。
+        4 大生态区域 × 4 层、12 种怪物与专属食材、16 道料理、四向炉灶技能树、4 大招牌技能、哥布林厨师帮手、双场景配乐与 9 项原版成就完整还原。
       </p>
 
       <div className="mt-4 flex flex-wrap justify-center gap-2 font-mono text-xs text-stone-300">
@@ -32,7 +34,7 @@ export function TitleScreen({
           {counts.biomes} 区 · {counts.enemies} 怪 · {counts.recipes} 菜
         </span>
         <span className="rounded border border-stone-800 bg-stone-900 px-2.5 py-1">
-          技能树 {counts.skillNodes} 节点
+          炉灶树 {counts.skillNodes} 节点
         </span>
         <span className="rounded border border-stone-800 bg-stone-900 px-2.5 py-1">
           成就 {snapshot.unlockedAchievements.length}/{counts.achievements}
@@ -48,7 +50,7 @@ export function TitleScreen({
         </span>
       </div>
 
-      <div className="mt-6 flex items-center gap-3">
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
         <button
           type="button"
           onClick={onEnterKitchen}
@@ -56,6 +58,15 @@ export function TitleScreen({
         >
           {hasProgress ? '继续大厨冒险' : '进入大厨厨房'}
         </button>
+        {snapshot.introSeen && (
+          <button
+            type="button"
+            onClick={onReplayIntro}
+            className="rounded-lg border border-stone-700 bg-stone-900 px-4 py-2.5 text-xs font-medium text-stone-200 transition hover:border-amber-500/60"
+          >
+            📖 重看序章漫画
+          </button>
+        )}
         {hasProgress && (
           <button
             type="button"
@@ -67,9 +78,10 @@ export function TitleScreen({
         )}
       </div>
       <p className="mt-3 text-xs text-stone-500">
-        WASD 移动 · 鼠标瞄准挥砍 · <kbd className="rounded bg-stone-800 px-1.5 py-0.5 font-mono text-stone-300">E</kbd> 交互 ·{' '}
+        WASD 移动 · 左键 / <kbd className="rounded bg-stone-800 px-1.5 py-0.5 font-mono text-stone-300">Space</kbd> 挥砍 ·{' '}
+        <kbd className="rounded bg-stone-800 px-1.5 py-0.5 font-mono text-stone-300">E</kbd> 交互 ·{' '}
         <kbd className="rounded bg-stone-800 px-1.5 py-0.5 font-mono text-stone-300">F1</kbd> /{' '}
-        <kbd className="rounded bg-stone-800 px-1.5 py-0.5 font-mono text-stone-300">`</kbd> 完整调试面板
+        <kbd className="rounded bg-stone-800 px-1.5 py-0.5 font-mono text-stone-300">`</kbd> 调试面板
       </p>
     </div>
   );

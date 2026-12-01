@@ -173,7 +173,7 @@ export class MovementSystem implements IGameSystem {
     let moveX = 0;
     let moveY = 0;
 
-    if (controlMode === 'wasd_mouse') {
+    if (controlMode === 'wasd_mouse' || controlMode === 'keyboard_only') {
       const axis = input.getKeyboardMoveAxis();
       moveX = axis.x * effectiveSpeed;
       moveY = axis.y * effectiveSpeed;
@@ -216,11 +216,21 @@ export class MovementSystem implements IGameSystem {
       this.clampAndResolve(layout);
     }
 
-    // Recompute mouse world point after camera/player update for precise aim cone angle.
-    const aimDx = this.player.mouseWorldX - this.player.x;
-    const aimDy = this.player.mouseWorldY - this.player.y;
-    if (Math.hypot(aimDx, aimDy) > 1e-3) {
-      this.player.aimAngleRad = Math.atan2(aimDy, aimDx);
+    // Recompute aim cone angle: keyboard_only follows movement facing; mouse modes track cursor.
+    if (controlMode === 'keyboard_only') {
+      if (this.player.isMoving) {
+        this.player.aimAngleRad = Math.atan2(this.player.vy, this.player.vx);
+      }
+      this.player.mouseWorldX =
+        this.player.x + Math.cos(this.player.aimAngleRad) * 110;
+      this.player.mouseWorldY =
+        this.player.y + Math.sin(this.player.aimAngleRad) * 110;
+    } else {
+      const aimDx = this.player.mouseWorldX - this.player.x;
+      const aimDy = this.player.mouseWorldY - this.player.y;
+      if (Math.hypot(aimDx, aimDy) > 1e-3) {
+        this.player.aimAngleRad = Math.atan2(aimDy, aimDx);
+      }
     }
 
     this.nearbyInteractable = this.findNearestInteractable(layout);

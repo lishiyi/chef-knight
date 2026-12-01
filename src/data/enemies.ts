@@ -26,6 +26,8 @@ export interface EnemyDef {
   readonly radius: number;
   readonly aiType: EnemyAiType;
   readonly aiParams?: Readonly<Record<string, number>>;
+  /** Optional data-driven child enemy ID for `stationary_spawner` archetypes. */
+  readonly spawnChildEnemyId?: string;
   readonly guaranteedDrop: EnemyDropConfig;
   readonly visual: {
     readonly fillColor: string;
@@ -83,6 +85,7 @@ export const ENEMIES: readonly EnemyDef[] = [
     radius: 22,
     aiType: 'stationary_spawner',
     aiParams: { spawnIntervalSec: 4.5, maxChildren: 3 },
+    spawnChildEnemyId: 'mushroom',
     guaranteedDrop: { ingredientId: 'spider_egg', minQty: 1, maxQty: 2 },
     visual: { fillColor: '#cbd5e1', strokeColor: '#475569', icon: '🕸️' },
   },
