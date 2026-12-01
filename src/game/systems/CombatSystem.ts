@@ -293,14 +293,21 @@ export class CombatSystem implements IGameSystem {
       }
     }
 
-    // Also auto-aim unopened destructible chests (regular & Big Chest) within range
+    // Also auto-aim unopened destructible chests (Big Chest at full range; regular chests within reach)
+    const regularChestMaxRange = Math.min(
+      maxRange,
+      this.playerCombat.attackRange + 38,
+    );
     for (let i = 0; i < this.chests.length; i += 1) {
       const c = this.chests[i]!;
       if (c.opened) continue;
       const dx = c.x - originX;
       const dy = c.y - originY;
       const dSq = dx * dx + dy * dy;
-      if (dSq < bestDistSq) {
+      const limitSq = c.isBigChest
+        ? bestDistSq
+        : Math.min(bestDistSq, regularChestMaxRange * regularChestMaxRange);
+      if (dSq < limitSq) {
         bestDistSq = dSq;
         bestX = c.x;
         bestY = c.y;

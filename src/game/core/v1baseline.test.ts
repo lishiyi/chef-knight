@@ -239,6 +239,7 @@ describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
     );
     engine.setGodMode(true);
     engine.setAutoAttack(false);
+    engine.updateSettings({ autoAim: false });
     engine.setControlMode('keyboard_only');
     engine.goToScene('kitchen');
     engine.goToScene('dungeon');
