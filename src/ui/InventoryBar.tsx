@@ -1,4 +1,9 @@
-import { INGREDIENTS_BY_ID, RECIPES_BY_ID } from '@/data';
+import {
+  getDishSpriteUrl,
+  getIngredientSpriteUrl,
+  INGREDIENTS_BY_ID,
+  RECIPES_BY_ID,
+} from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
 
 interface InventoryBarProps {
@@ -6,7 +11,7 @@ interface InventoryBarProps {
 }
 
 /**
- * Bottom-left persistent backpack displaying both raw ingredients and cooked dishes.
+ * Bottom-left cozy wooden pantry tray displaying hand-drawn cooked dishes & raw ingredients.
  */
 export function InventoryBar({ snapshot }: InventoryBarProps) {
   const ingredientEntries = Object.entries(snapshot.inventory).filter(
@@ -31,20 +36,24 @@ export function InventoryBar({ snapshot }: InventoryBarProps) {
       {dishEntries.length > 0 && (
         <div
           data-testid="dishes-bar"
-          className="flex flex-wrap items-center gap-1.5 rounded-xl border border-amber-500/60 bg-stone-950/90 px-3 py-1.5 text-xs shadow-lg backdrop-blur"
+          className="ck-wood-pill flex flex-wrap items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs"
         >
-          <span className="font-semibold text-amber-300">🍽️ 待售料理</span>
+          <span className="font-bold text-amber-200">待售料理</span>
           {dishEntries.map(([recipeId, qty]) => {
             const def = RECIPES_BY_ID.get(recipeId);
             return (
               <span
                 key={recipeId}
                 data-testid={`dish-${recipeId}`}
-                className="flex items-center gap-1 rounded border border-amber-700/60 bg-amber-950/50 px-2 py-0.5 font-mono text-amber-100"
+                className="flex items-center gap-1 rounded-lg border-2 border-[#3b2314] bg-[#fcf4e1] px-2 py-0.5 font-mono text-[11px] font-bold text-[#3b200c]"
               >
-                <span>{def?.visual.icon ?? '🍲'}</span>
+                <img
+                  src={getDishSpriteUrl(recipeId)}
+                  alt={def?.nameZh ?? recipeId}
+                  className="h-4 w-4 object-contain"
+                />
                 <span>{def?.nameZh ?? recipeId}</span>
-                <span className="font-semibold text-amber-300">×{qty}</span>
+                <span className="text-[#b45309]">×{qty}</span>
               </span>
             );
           })}
@@ -52,19 +61,23 @@ export function InventoryBar({ snapshot }: InventoryBarProps) {
       )}
 
       {ingredientEntries.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-stone-700/80 bg-stone-950/88 px-3 py-1.5 text-xs shadow-lg backdrop-blur">
-          <span className="font-semibold text-stone-400">🎒 食材</span>
+        <div className="ck-wood-pill flex flex-wrap items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs">
+          <span className="font-bold text-amber-100/85">食材篮</span>
           {ingredientEntries.map(([ingredientId, qty]) => {
             const def = INGREDIENTS_BY_ID.get(ingredientId);
             return (
               <span
                 key={ingredientId}
                 data-testid={`inv-${ingredientId}`}
-                className="flex items-center gap-1 rounded border border-stone-800 bg-stone-900 px-2 py-0.5 font-mono text-stone-200"
+                className="flex items-center gap-1 rounded-lg border-2 border-[#3b2314] bg-[#fcf4e1] px-2 py-0.5 font-mono text-[11px] font-bold text-[#3b200c]"
               >
-                <span>{def?.visual.icon ?? '🧺'}</span>
+                <img
+                  src={getIngredientSpriteUrl(ingredientId)}
+                  alt={def?.nameZh ?? ingredientId}
+                  className="h-4 w-4 object-contain"
+                />
                 <span>{def?.nameZh ?? ingredientId}</span>
-                <span className="font-semibold text-amber-300">×{qty}</span>
+                <span className="text-[#9a3412]">×{qty}</span>
               </span>
             );
           })}

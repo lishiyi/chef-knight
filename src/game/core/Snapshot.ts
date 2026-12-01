@@ -8,11 +8,20 @@ import type {
   DataValidationResult,
   SignatureSkillId,
 } from '@/data';
+import type { ComputedStats } from '@/game/systems/ProgressionSystem';
 import type { GameSceneState, RunEndReason } from './EventBus';
 import type { ActiveQuestState } from './SaveManager';
 import type { InteractableKind } from './SceneLayout';
 
-export type ActiveModalKind = 'none' | 'cooking' | 'skill_tree' | 'quests';
+export type ActiveModalKind =
+  | 'none'
+  | 'intro'
+  | 'cooking'
+  | 'skill_tree'
+  | 'quests'
+  | 'biomes'
+  | 'achievements'
+  | 'ending';
 
 export interface PlayerSnapshot {
   readonly x: number;
@@ -54,6 +63,13 @@ export interface UiNoticeSnapshot {
   readonly text: string;
 }
 
+export interface AchievementToastSnapshot {
+  readonly id: number;
+  readonly achievementId: AchievementId;
+  readonly name: string;
+  readonly nameZh: string;
+}
+
 export interface RunSummarySnapshot {
   readonly biomeId: BiomeId;
   readonly reachedLayer: 1 | 2 | 3 | 4;
@@ -62,6 +78,8 @@ export interface RunSummarySnapshot {
   readonly greenGemsCollected: number;
   readonly collectedIngredients: Readonly<Record<string, number>>;
   readonly unlockedRecipeIds: readonly string[];
+  readonly newlyUnlockedBiomeId: BiomeId | null;
+  readonly triggeredEnding: boolean;
 }
 
 export interface RunLiveSnapshot {
@@ -80,6 +98,8 @@ export interface RunLiveSnapshot {
   readonly greenGemsCollected: number;
   readonly collectedIngredients: Readonly<Record<string, number>>;
   readonly unlockedRecipeIds: readonly string[];
+  /** 0 = ready / passive, 0..1 = remaining cooldown ratio for signature skills. */
+  readonly signatureCooldowns: Readonly<Record<SignatureSkillId, number>>;
 }
 
 export interface CookingStationSnapshot {
@@ -88,6 +108,8 @@ export interface CookingStationSnapshot {
   readonly isCooking: boolean;
   readonly progressRatio: number;
   readonly canAffordActiveRecipe: boolean;
+  /** True when active recipe lacks ingredients but another unlocked recipe can be cooked now. */
+  readonly hasAlternativeCookableRecipe: boolean;
   readonly totalCookedDishes: number;
   readonly goblinCookCount: number;
   readonly goblinServerCount: number;
@@ -101,11 +123,16 @@ export interface EngineDiagnosticsSnapshot {
   readonly godMode: boolean;
   readonly oneHitKill: boolean;
   readonly timerFrozen: boolean;
+  readonly damageMult: number;
+  readonly dropRateMult: number;
   readonly entityCount: number;
   readonly enemyCount: number;
   readonly lootDropCount: number;
   readonly chestCount: number;
   readonly scrollCount: number;
+  readonly trapCount: number;
+  readonly projectileCount: number;
+  readonly particleCount: number;
   readonly runListenerCount: number;
   readonly runResetCount: number;
   readonly dataValidation: DataValidationResult;
@@ -118,11 +145,17 @@ export interface EngineDiagnosticsSnapshot {
 export interface ReadonlyGameSnapshot {
   readonly scene: GameSceneState;
   readonly activeModal: ActiveModalKind;
+  readonly selectedBiomeId: BiomeId;
+  readonly introSeen: boolean;
+  readonly endingSeen: boolean;
+  readonly effectiveStats: ComputedStats;
   readonly player: PlayerSnapshot;
   readonly camera: CameraSnapshot;
   readonly arena: ArenaSnapshot;
   readonly nearbyInteractable: NearbyInteractableSnapshot | null;
   readonly uiNotice: UiNoticeSnapshot | null;
+  readonly achievementToast: AchievementToastSnapshot | null;
+  readonly layerBanner: UiNoticeSnapshot | null;
   readonly currencies: Readonly<Record<CurrencyType, number>>;
   readonly inventory: Readonly<Record<string, number>>;
   readonly cookedDishes: Readonly<Record<string, number>>;
@@ -139,6 +172,7 @@ export interface ReadonlyGameSnapshot {
   readonly controlMode: ControlMode;
   readonly autoAttack: boolean;
   readonly muted: boolean;
+  readonly bgmEnabled: boolean;
   readonly run: RunLiveSnapshot;
   readonly lastRunSummary: RunSummarySnapshot | null;
   readonly cooking: CookingStationSnapshot;

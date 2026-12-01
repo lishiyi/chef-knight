@@ -19,13 +19,11 @@ export interface IngredientDef {
 }
 
 /**
- * Phase 1 seed ingredients:
- * - Biome 1 (Fungal Foyer) complete 3 exclusive monster drops (locked).
- * - Biomes 2–4 representative skeleton entries so stages/enemies validate cleanly;
- *   Phase 3 expands to the full 12 monster-exclusive ingredients.
+ * Full 12 monster-exclusive ingredients (3 per biome × 4 biomes).
+ * Each enemy in src/data/enemies.ts maps 1:1 to its exclusive guaranteed drop.
  */
 export const INGREDIENTS: readonly IngredientDef[] = [
-  // --- Biome 1: Fungal Foyer (locked) ---
+  // === Biome 1: Fungal Foyer (locked) ===
   {
     id: 'mushroom',
     name: 'Mushroom',
@@ -44,7 +42,7 @@ export const INGREDIENTS: readonly IngredientDef[] = [
     biomeId: 'fungal_foyer',
     rarity: 'common',
     tags: ['produce', 'tangy', 'biome_1'],
-    dropWeight: 80,
+    dropWeight: 85,
     maxStack: 999,
     visual: { color: '#ef4444', icon: '🍅' },
   },
@@ -55,12 +53,12 @@ export const INGREDIENTS: readonly IngredientDef[] = [
     biomeId: 'fungal_foyer',
     rarity: 'uncommon',
     tags: ['protein', 'rich', 'biome_1'],
-    dropWeight: 60,
+    dropWeight: 65,
     maxStack: 999,
     visual: { color: '#e2e8f0', icon: '🥚' },
   },
 
-  // --- Biome 2: Seafood Sewers (主题补全项 · Phase 3 扩充至 3 种) ---
+  // === Biome 2: Seafood Sewers (主题补全项) ===
   {
     id: 'sewer_shrimp',
     name: 'Sewer Shrimp',
@@ -73,8 +71,32 @@ export const INGREDIENTS: readonly IngredientDef[] = [
     visual: { color: '#fb923c', icon: '🦐' },
     isThemeSupplement: true,
   },
+  {
+    id: 'pearl_clam',
+    name: 'Pearl Clam',
+    nameZh: '珍珠蛤肉',
+    biomeId: 'seafood_sewers',
+    rarity: 'uncommon',
+    tags: ['seafood', 'briny', 'biome_2'],
+    dropWeight: 80,
+    maxStack: 999,
+    visual: { color: '#38bdf8', icon: '🦪' },
+    isThemeSupplement: true,
+  },
+  {
+    id: 'squid_ink',
+    name: 'Squid Ink',
+    nameZh: '鲜浓墨鱼',
+    biomeId: 'seafood_sewers',
+    rarity: 'rare',
+    tags: ['seafood', 'savory', 'biome_2'],
+    dropWeight: 60,
+    maxStack: 999,
+    visual: { color: '#818cf8', icon: '🦑' },
+    isThemeSupplement: true,
+  },
 
-  // --- Biome 3: Juicy Jungle (主题补全项 · 对应原版食人花，Phase 3 扩充至 3 种) ---
+  // === Biome 3: Juicy Jungle (食人花对应掉落 + 主题补全项) ===
   {
     id: 'venus_nectar',
     name: 'Venus Nectar',
@@ -87,8 +109,32 @@ export const INGREDIENTS: readonly IngredientDef[] = [
     visual: { color: '#4ade80', icon: '🌺' },
     isThemeSupplement: true,
   },
+  {
+    id: 'jungle_melon',
+    name: 'Jungle Melon',
+    nameZh: '多汁西瓜',
+    biomeId: 'juicy_jungle',
+    rarity: 'rare',
+    tags: ['jungle', 'fruit', 'biome_3'],
+    dropWeight: 80,
+    maxStack: 999,
+    visual: { color: '#f43f5e', icon: '🍉' },
+    isThemeSupplement: true,
+  },
+  {
+    id: 'golden_pineapple',
+    name: 'Golden Pineapple',
+    nameZh: '黄金菠萝',
+    biomeId: 'juicy_jungle',
+    rarity: 'rare',
+    tags: ['jungle', 'sweet', 'biome_3'],
+    dropWeight: 60,
+    maxStack: 999,
+    visual: { color: '#facc15', icon: '🍍' },
+    isThemeSupplement: true,
+  },
 
-  // --- Biome 4: Candy Caverns (主题补全项 · Phase 3 扩充至 3 种) ---
+  // === Biome 4: Candy Caverns (主题补全项，呼应 It's Pizza Time) ===
   {
     id: 'sugar_dough',
     name: 'Sugar Dough',
@@ -99,6 +145,30 @@ export const INGREDIENTS: readonly IngredientDef[] = [
     dropWeight: 100,
     maxStack: 999,
     visual: { color: '#f472b6', icon: '🍬' },
+    isThemeSupplement: true,
+  },
+  {
+    id: 'frosting_cream',
+    name: 'Frosting Cream',
+    nameZh: '棉花糖霜',
+    biomeId: 'candy_caverns',
+    rarity: 'epic',
+    tags: ['sweet', 'creamy', 'biome_4'],
+    dropWeight: 80,
+    maxStack: 999,
+    visual: { color: '#f9a8d4', icon: '🧁' },
+    isThemeSupplement: true,
+  },
+  {
+    id: 'spicy_pepperoni',
+    name: 'Spicy Pepperoni',
+    nameZh: '炙烤香肠',
+    biomeId: 'candy_caverns',
+    rarity: 'epic',
+    tags: ['savory', 'pizza', 'biome_4'],
+    dropWeight: 60,
+    maxStack: 999,
+    visual: { color: '#f97316', icon: '🥓' },
     isThemeSupplement: true,
   },
 ];

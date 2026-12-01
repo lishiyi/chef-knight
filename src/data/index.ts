@@ -24,6 +24,7 @@ export * from './enemies';
 export * from './stages';
 export * from './upgrades';
 export * from './quests';
+export * from './assets';
 
 function indexById<T extends { readonly id: string }>(
   items: readonly T[],
@@ -124,7 +125,7 @@ export function validateGameData(): DataValidationResult {
     errors.push('RECIPES must contain at least one starter recipe (e.g. mushroom_soup)');
   }
 
-  // Enemy -> Ingredient & Biome checks
+  // Enemy -> Ingredient & Biome & Spawner Child checks
   for (const enemy of ENEMIES) {
     if (!BIOMES_BY_ID.has(enemy.biomeId)) {
       errors.push(`Enemy "${enemy.id}" references unknown biome "${enemy.biomeId}"`);
@@ -132,6 +133,11 @@ export function validateGameData(): DataValidationResult {
     if (!INGREDIENTS_BY_ID.has(enemy.guaranteedDrop.ingredientId)) {
       errors.push(
         `Enemy "${enemy.id}" drops unknown ingredient "${enemy.guaranteedDrop.ingredientId}"`,
+      );
+    }
+    if (enemy.spawnChildEnemyId && !ENEMIES_BY_ID.has(enemy.spawnChildEnemyId)) {
+      errors.push(
+        `Enemy "${enemy.id}" spawns unknown child enemy "${enemy.spawnChildEnemyId}"`,
       );
     }
   }

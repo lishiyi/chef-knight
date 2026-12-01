@@ -18,7 +18,7 @@ export interface EnemyDef {
   readonly name: string;
   readonly nameZh: string;
   readonly biomeId: BiomeId;
-  /** 3 progressive enemy tiers per biome (12 total in Phase 3). */
+  /** 3 progressive enemy tiers per biome (12 total). */
   readonly tierInBiome: 1 | 2 | 3;
   readonly maxHp: number;
   readonly moveSpeed: number;
@@ -26,6 +26,8 @@ export interface EnemyDef {
   readonly radius: number;
   readonly aiType: EnemyAiType;
   readonly aiParams?: Readonly<Record<string, number>>;
+  /** Optional data-driven child enemy ID for `stationary_spawner` archetypes. */
+  readonly spawnChildEnemyId?: string;
   readonly guaranteedDrop: EnemyDropConfig;
   readonly visual: {
     readonly fillColor: string;
@@ -37,13 +39,12 @@ export interface EnemyDef {
 }
 
 /**
- * Phase 1 seed enemy roster:
- * - Biome 1 (Fungal Foyer): full 3 locked enemies (Mushroom HP 20, Tomato HP 40, Spider Eggs).
- * - Biomes 2–4: 1 representative enemy per biome (including locked Carnivorous Plant in Biome 3)
- *   so all 4 biome stage configs pass strict referential integrity; Phase 3 completes all 12.
+ * Full 12 original-scale enemies (3 tiers × 4 Biomes).
+ * Locked entries: Mushroom, Tomato, Spider Eggs (Biome 1), Carnivorous Plant (Biome 3).
+ * Remaining entries marked `isThemeSupplement: true` per Section 2.4 naming policy.
  */
 export const ENEMIES: readonly EnemyDef[] = [
-  // --- Biome 1: Fungal Foyer (locked) ---
+  // === Biome 1: Fungal Foyer (locked) ===
   {
     id: 'mushroom',
     name: 'Mushroom',
@@ -84,59 +85,154 @@ export const ENEMIES: readonly EnemyDef[] = [
     radius: 22,
     aiType: 'stationary_spawner',
     aiParams: { spawnIntervalSec: 4.5, maxChildren: 3 },
+    spawnChildEnemyId: 'mushroom',
     guaranteedDrop: { ingredientId: 'spider_egg', minQty: 1, maxQty: 2 },
     visual: { fillColor: '#cbd5e1', strokeColor: '#475569', icon: '🕸️' },
   },
 
-  // --- Biome 2: Seafood Sewers (主题补全项 · Phase 3 扩充至 3 种) ---
+  // === Biome 2: Seafood Sewers (主题补全项) ===
   {
     id: 'sewer_prawn',
     name: 'Sewer Prawn',
     nameZh: '水道巨虾',
     biomeId: 'seafood_sewers',
     tierInBiome: 1,
-    maxHp: 85,
-    moveSpeed: 98,
-    contactDamage: 16,
-    radius: 20,
+    maxHp: 75,
+    moveSpeed: 96,
+    contactDamage: 15,
+    radius: 19,
     aiType: 'charger',
-    aiParams: { chargeCooldownSec: 3.0, chargeSpeedMult: 2.2 },
+    aiParams: { chargeCooldownSec: 3.0, telegraphSec: 0.45, dashDurationSec: 0.35, chargeSpeedMult: 2.3 },
     guaranteedDrop: { ingredientId: 'sewer_shrimp', minQty: 1, maxQty: 1 },
     visual: { fillColor: '#ea580c', strokeColor: '#fed7aa', icon: '🦐' },
     isThemeSupplement: true,
   },
+  {
+    id: 'clam_snapper',
+    name: 'Clam Snapper',
+    nameZh: '铁壳蛤蜊',
+    biomeId: 'seafood_sewers',
+    tierInBiome: 2,
+    maxHp: 115,
+    moveSpeed: 64,
+    contactDamage: 18,
+    radius: 23,
+    aiType: 'chase',
+    guaranteedDrop: { ingredientId: 'pearl_clam', minQty: 1, maxQty: 1 },
+    visual: { fillColor: '#0284c7', strokeColor: '#bae6fd', icon: '🦪' },
+    isThemeSupplement: true,
+  },
+  {
+    id: 'ink_squid',
+    name: 'Ink Squid',
+    nameZh: '墨汁乌贼',
+    biomeId: 'seafood_sewers',
+    tierInBiome: 3,
+    maxHp: 95,
+    moveSpeed: 76,
+    contactDamage: 16,
+    radius: 21,
+    aiType: 'ranged_spitter',
+    aiParams: { fireCooldownSec: 2.6, projectileSpeed: 195, projectileDamage: 13 },
+    guaranteedDrop: { ingredientId: 'squid_ink', minQty: 1, maxQty: 2 },
+    visual: { fillColor: '#4338ca', strokeColor: '#c7d2fe', icon: '🦑' },
+    isThemeSupplement: true,
+  },
 
-  // --- Biome 3: Juicy Jungle (locked Carnivorous Plant; Phase 3 adds 2 more) ---
+  // === Biome 3: Juicy Jungle (locked Carnivorous Plant + 主题补全项) ===
   {
     id: 'carnivorous_plant',
     name: 'Carnivorous Plant',
     nameZh: '食人花',
     biomeId: 'juicy_jungle',
     tierInBiome: 1,
-    maxHp: 140,
-    moveSpeed: 40,
+    maxHp: 135,
+    moveSpeed: 42,
     contactDamage: 20,
-    radius: 23,
+    radius: 22,
     aiType: 'ranged_spitter',
-    aiParams: { fireCooldownSec: 2.4, projectileSpeed: 210, projectileDamage: 14 },
+    aiParams: { fireCooldownSec: 2.3, projectileSpeed: 215, projectileDamage: 15 },
     guaranteedDrop: { ingredientId: 'venus_nectar', minQty: 1, maxQty: 1 },
     visual: { fillColor: '#16a34a', strokeColor: '#bef264', icon: '🪴' },
   },
+  {
+    id: 'melon_boar',
+    name: 'Melon Boar',
+    nameZh: '西瓜野猪',
+    biomeId: 'juicy_jungle',
+    tierInBiome: 2,
+    maxHp: 165,
+    moveSpeed: 102,
+    contactDamage: 22,
+    radius: 22,
+    aiType: 'charger',
+    aiParams: { chargeCooldownSec: 2.7, telegraphSec: 0.42, dashDurationSec: 0.4, chargeSpeedMult: 2.4 },
+    guaranteedDrop: { ingredientId: 'jungle_melon', minQty: 1, maxQty: 1 },
+    visual: { fillColor: '#e11d48', strokeColor: '#86efac', icon: '🍉' },
+    isThemeSupplement: true,
+  },
+  {
+    id: 'pineapple_golem',
+    name: 'Pineapple Golem',
+    nameZh: '菠萝巨像',
+    biomeId: 'juicy_jungle',
+    tierInBiome: 3,
+    maxHp: 210,
+    moveSpeed: 72,
+    contactDamage: 26,
+    radius: 25,
+    aiType: 'chase',
+    guaranteedDrop: { ingredientId: 'golden_pineapple', minQty: 1, maxQty: 2 },
+    visual: { fillColor: '#ca8a04', strokeColor: '#fef08a', icon: '🍍' },
+    isThemeSupplement: true,
+  },
 
-  // --- Biome 4: Candy Caverns (主题补全项 · Phase 3 扩充至 3 种) ---
+  // === Biome 4: Candy Caverns (主题补全项) ===
   {
     id: 'gummy_knight',
     name: 'Gummy Knight',
     nameZh: '软糖骑士',
     biomeId: 'candy_caverns',
     tierInBiome: 1,
-    maxHp: 220,
-    moveSpeed: 105,
-    contactDamage: 26,
-    radius: 22,
+    maxHp: 215,
+    moveSpeed: 106,
+    contactDamage: 25,
+    radius: 21,
     aiType: 'chase',
-    guaranteedDrop: { ingredientId: 'sugar_dough', minQty: 1, maxQty: 2 },
+    guaranteedDrop: { ingredientId: 'sugar_dough', minQty: 1, maxQty: 1 },
     visual: { fillColor: '#ec4899', strokeColor: '#fbcfe8', icon: '🍬' },
+    isThemeSupplement: true,
+  },
+  {
+    id: 'marshmallow_puff',
+    name: 'Marshmallow Puff',
+    nameZh: '棉花糖炮手',
+    biomeId: 'candy_caverns',
+    tierInBiome: 2,
+    maxHp: 235,
+    moveSpeed: 78,
+    contactDamage: 24,
+    radius: 23,
+    aiType: 'ranged_spitter',
+    aiParams: { fireCooldownSec: 2.1, projectileSpeed: 230, projectileDamage: 18 },
+    guaranteedDrop: { ingredientId: 'frosting_cream', minQty: 1, maxQty: 1 },
+    visual: { fillColor: '#f472b6', strokeColor: '#ffffff', icon: '🧁' },
+    isThemeSupplement: true,
+  },
+  {
+    id: 'pepperoni_slime',
+    name: 'Pepperoni Slime',
+    nameZh: '炙烤香肠史莱姆',
+    biomeId: 'candy_caverns',
+    tierInBiome: 3,
+    maxHp: 280,
+    moveSpeed: 112,
+    contactDamage: 28,
+    radius: 24,
+    aiType: 'charger',
+    aiParams: { chargeCooldownSec: 2.5, telegraphSec: 0.4, dashDurationSec: 0.42, chargeSpeedMult: 2.5 },
+    guaranteedDrop: { ingredientId: 'spicy_pepperoni', minQty: 1, maxQty: 2 },
+    visual: { fillColor: '#ea580c', strokeColor: '#fde047', icon: '🍕' },
     isThemeSupplement: true,
   },
 ];

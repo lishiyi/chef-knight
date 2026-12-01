@@ -4,6 +4,7 @@ import {
   TIME_SCALE_OPTIONS,
 } from '@/config/constants';
 import { FEATURE_FLAG_META } from '@/config/featureFlags';
+import { ACHIEVEMENTS, BIOMES } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
 import type { DebugActions } from './debugActions';
 
@@ -15,9 +16,9 @@ interface DebugPanelProps {
 }
 
 /**
- * Right-side collapsible developer debug panel toggled by F1 or Backquote (`).
- * First complete M4 edition: telemetry, combat survival, flow/timer/layer control,
- * resources/currencies, speed/timeScale, and Feature Flags.
+ * Complete Phase 3 Developer Debug Panel toggled via F1 or Backquote (`).
+ * Covers combat survival, resource/recipe/currency injection, biome/layer/timer flow,
+ * real-time tuning sliders (damage/speed/drop-rate), 9-achievement tracker, and Feature Flags.
  */
 export function DebugPanel({
   open,
@@ -29,7 +30,8 @@ export function DebugPanel({
     return null;
   }
 
-  const { diagnostics, featureFlags, player, camera, arena, run } = snapshot;
+  const { diagnostics, featureFlags, player, camera, arena, run, effectiveStats } =
+    snapshot;
   const validation = diagnostics.dataValidation;
   const inDungeon = snapshot.scene === 'dungeon';
 
@@ -45,7 +47,7 @@ export function DebugPanel({
             Chef Knight Debug
           </span>
           <span className="rounded bg-stone-800 px-1.5 py-0.5 font-mono text-[10px] text-stone-400">
-            F1 / `
+            v1.0
           </span>
         </div>
         <button
@@ -58,12 +60,12 @@ export function DebugPanel({
       </div>
 
       <div className="flex-1 space-y-4 overflow-y-auto p-3">
-        {/* Runtime Diagnostics & Spatial Telemetry */}
+        {/* Runtime Telemetry */}
         <section className="space-y-1.5">
           <h3 className="font-semibold tracking-wider text-stone-400 uppercase">
             引擎与状态监控
           </h3>
-          <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-stone-800 bg-stone-900/70 p-2 font-mono">
+          <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-stone-800 bg-stone-900/70 p-2 font-mono text-[11px]">
             <div>
               FPS: <span className="text-emerald-400">{diagnostics.fps}</span>
             </div>
@@ -97,8 +99,11 @@ export function DebugPanel({
             <div data-testid="debug-chests">
               Chests: <span className="text-emerald-300">{diagnostics.chestCount}</span>
             </div>
-            <div data-testid="debug-scrolls">
-              Scrolls: <span className="text-violet-300">{diagnostics.scrollCount}</span>
+            <div>
+              Traps/Proj:{' '}
+              <span className="text-purple-300">
+                {diagnostics.trapCount}/{diagnostics.projectileCount}
+              </span>
             </div>
             <div data-testid="debug-cooking">
               Cook:{' '}
@@ -108,11 +113,15 @@ export function DebugPanel({
                   : 'Idle'}
               </span>
             </div>
-            <div data-testid="debug-goblins">
-              Goblins:{' '}
-              <span className="text-emerald-300">
-                {snapshot.cooking.queuedCustomers}
+            <div data-testid="debug-achievements">
+              Ach:{' '}
+              <span className="text-amber-300">
+                {snapshot.unlockedAchievements.length}/{ACHIEVEMENTS.length}
               </span>
+            </div>
+            <div className="col-span-2 text-stone-300">
+              Stats: DMG {effectiveStats.damage} · Arc {effectiveStats.attackArcDeg}° ·
+              Dur {effectiveStats.runDurationSec}s
             </div>
             <div className="col-span-2" data-testid="debug-player-pos">
               Player:{' '}
@@ -130,21 +139,41 @@ export function DebugPanel({
               Aim: <span className="text-amber-200">{player.aimAngleDeg}°</span>
             </div>
             <div>
-              Run Subs:{' '}
-              <span className="text-stone-100">{diagnostics.runListenerCount}</span>
-            </div>
-            <div className="col-span-2">
-              resetRun() 次数:{' '}
-              <span className="text-sky-300">{diagnostics.runResetCount}</span>
+              Resets: <span className="text-sky-300">{diagnostics.runResetCount}</span>
             </div>
           </div>
         </section>
 
-        {/* M4 Flow, Timer & Layer Control */}
+        {/* Biomes & Flow Control */}
         <section className="space-y-2">
-          <h3 className="font-semibold tracking-wider text-stone-400 uppercase">
-            流程与倒计时控制
-          </h3>
+          <div className="flex items-center justify-between">
+            <h3 className="font-semibold tracking-wider text-stone-400 uppercase">
+              生态区域与流程控制
+            </h3>
+            <button
+              type="button"
+              onClick={() => actions.unlockAllBiomes()}
+              className="text-[11px] text-sky-400 hover:underline"
+            >
+              解锁全 4 区
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-1">
+            {BIOMES.map((biome) => (
+              <button
+                key={biome.id}
+                type="button"
+                data-testid={`debug-biome-${biome.id}`}
+                onClick={() => {
+                  actions.unlockAllBiomes();
+                  actions.enterBiome(biome.id);
+                }}
+                className="rounded border border-stone-700 bg-stone-900 px-2 py-1 text-[11px] text-stone-200 transition hover:border-sky-400"
+              >
+                {biome.order}. {biome.nameZh}
+              </button>
+            ))}
+          </div>
           <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
@@ -184,7 +213,7 @@ export function DebugPanel({
           </div>
         </section>
 
-        {/* Combat Survival Controls */}
+        {/* Combat Controls */}
         <section className="space-y-2">
           <h3 className="font-semibold tracking-wider text-stone-400 uppercase">
             战斗与刷怪测试
@@ -238,92 +267,134 @@ export function DebugPanel({
             <button
               type="button"
               disabled={!inDungeon}
-              onClick={() => actions.spawnEnemy('tomato')}
+              onClick={() => actions.spawnEnemy('carnivorous_plant')}
               className="rounded border border-stone-700 bg-stone-900 px-2 py-1.5 text-[11px] text-stone-200 transition hover:border-amber-500/60 disabled:opacity-40"
             >
-              + 召唤番茄
+              + 召唤食人花
             </button>
           </div>
         </section>
 
-        {/* Resources, Currencies & Recipes */}
+        {/* Resources, Currencies, Recipes & Skill Tree */}
         <section className="space-y-2">
           <h3 className="font-semibold tracking-wider text-stone-400 uppercase">
-            资源、三货币与菜谱
+            资源、三货币、料理与技能树
           </h3>
           <div className="grid grid-cols-3 gap-1">
             <button
               type="button"
-              onClick={() => actions.grantCurrency('gold', 50)}
-              className="rounded border border-amber-700/60 bg-amber-950/40 px-1.5 py-1.5 text-[11px] text-amber-200 transition hover:bg-amber-900/50"
+              onClick={() => actions.grantCurrency('gold', 200)}
+              className="rounded border border-amber-700/60 bg-amber-950/40 px-1.5 py-1.5 text-[11px] text-amber-200"
             >
-              +50 🪙
+              +200 🪙
             </button>
             <button
               type="button"
-              onClick={() => actions.grantCurrency('greenGems', 5)}
-              className="rounded border border-emerald-700/60 bg-emerald-950/40 px-1.5 py-1.5 text-[11px] text-emerald-200 transition hover:bg-emerald-900/50"
+              onClick={() => actions.grantCurrency('greenGems', 10)}
+              className="rounded border border-emerald-700/60 bg-emerald-950/40 px-1.5 py-1.5 text-[11px] text-emerald-200"
             >
-              +5 💚
+              +10 💚
             </button>
             <button
               type="button"
-              onClick={() => actions.grantCurrency('redGems', 5)}
-              className="rounded border border-rose-700/60 bg-rose-950/40 px-1.5 py-1.5 text-[11px] text-rose-200 transition hover:bg-rose-900/50"
+              onClick={() => actions.grantCurrency('redGems', 10)}
+              className="rounded border border-rose-700/60 bg-rose-950/40 px-1.5 py-1.5 text-[11px] text-rose-200"
             >
-              +5 ♦️
+              +10 ♦️
             </button>
             <button
               type="button"
               onClick={() => actions.grantIngredient('mushroom', 5)}
-              className="rounded border border-stone-700 bg-stone-900 px-1.5 py-1.5 text-[11px] text-stone-200 transition hover:border-amber-500/60"
+              className="rounded border border-stone-700 bg-stone-900 px-1.5 py-1.5 text-[11px] text-stone-200"
             >
               +5 🍄
             </button>
             <button
               type="button"
               onClick={() => actions.grantIngredient('tomato', 5)}
-              className="rounded border border-stone-700 bg-stone-900 px-1.5 py-1.5 text-[11px] text-stone-200 transition hover:border-amber-500/60"
+              className="rounded border border-stone-700 bg-stone-900 px-1.5 py-1.5 text-[11px] text-stone-200"
             >
               +5 🍅
             </button>
             <button
               type="button"
-              onClick={() => actions.grantIngredient('spider_egg', 5)}
-              className="rounded border border-stone-700 bg-stone-900 px-1.5 py-1.5 text-[11px] text-stone-200 transition hover:border-amber-500/60"
+              onClick={() => actions.craftCurrentDishInstant()}
+              className="rounded border border-amber-600/60 bg-amber-950/50 px-1.5 py-1.5 text-[11px] text-amber-200"
             >
-              +5 🥚
+              🍲 直出当前菜
             </button>
           </div>
-          <button
-            type="button"
-            onClick={() => actions.unlockBiome1Recipes()}
-            className="w-full rounded border border-violet-700/70 bg-violet-950/60 px-2 py-1.5 text-[11px] text-violet-200 transition hover:bg-violet-900/70"
-          >
-            📖 解锁 1 区全部菜谱（4 道）
-          </button>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => actions.unlockAllRecipes()}
+              className="rounded border border-violet-700/70 bg-violet-950/60 px-2 py-1.5 text-[11px] text-violet-200 transition hover:bg-violet-900/70"
+            >
+              📖 解锁全 16 菜
+            </button>
+            <button
+              type="button"
+              data-testid="debug-max-skills"
+              onClick={() => actions.maxAllSkills()}
+              className="rounded border border-amber-500/70 bg-amber-950/60 px-2 py-1.5 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-900/70"
+            >
+              🔥 满级技能树
+            </button>
+          </div>
         </section>
 
-        {/* Movement & TimeScale */}
+        {/* Live Tuning Sliders & TimeScale */}
         <section className="space-y-2">
-          <div className="flex items-center justify-between">
-            <h3 className="font-semibold tracking-wider text-stone-400 uppercase">
-              倍速、移速与重置
-            </h3>
-            <span className="font-mono text-amber-300">
-              移速 {player.moveSpeedMult.toFixed(1)}x
-            </span>
+          <h3 className="font-semibold tracking-wider text-stone-400 uppercase">
+            实时调参滑块与倍速
+          </h3>
+          <div className="space-y-1.5">
+            <div className="flex justify-between font-mono text-[11px]">
+              <span className="text-stone-400">移速倍率</span>
+              <span className="text-amber-300">{player.moveSpeedMult.toFixed(1)}x</span>
+            </div>
+            <input
+              type="range"
+              aria-label="移速倍率"
+              min={MOVE_SPEED_MULT_MIN}
+              max={MOVE_SPEED_MULT_MAX}
+              step={0.5}
+              value={player.moveSpeedMult}
+              onChange={(e) => actions.setMoveSpeedMultiplier(Number(e.target.value))}
+              className="w-full accent-amber-500"
+            />
+            <div className="flex justify-between font-mono text-[11px]">
+              <span className="text-stone-400">伤害倍率</span>
+              <span className="text-rose-300">{diagnostics.damageMult.toFixed(1)}x</span>
+            </div>
+            <input
+              type="range"
+              aria-label="伤害倍率"
+              min={0.5}
+              max={10}
+              step={0.5}
+              value={diagnostics.damageMult}
+              onChange={(e) => actions.setDamageMultiplier(Number(e.target.value))}
+              className="w-full accent-rose-500"
+            />
+            <div className="flex justify-between font-mono text-[11px]">
+              <span className="text-stone-400">食材掉率倍率</span>
+              <span className="text-emerald-300">
+                {diagnostics.dropRateMult.toFixed(1)}x
+              </span>
+            </div>
+            <input
+              type="range"
+              aria-label="掉率倍率"
+              min={1}
+              max={5}
+              step={0.5}
+              value={diagnostics.dropRateMult}
+              onChange={(e) => actions.setDropRateMultiplier(Number(e.target.value))}
+              className="w-full accent-emerald-500"
+            />
           </div>
-          <input
-            type="range"
-            aria-label="移速倍率"
-            min={MOVE_SPEED_MULT_MIN}
-            max={MOVE_SPEED_MULT_MAX}
-            step={0.5}
-            value={player.moveSpeedMult}
-            onChange={(e) => actions.setMoveSpeedMultiplier(Number(e.target.value))}
-            className="w-full accent-amber-500"
-          />
+
           <div className="grid grid-cols-4 gap-1">
             {TIME_SCALE_OPTIONS.map((scale) => (
               <button
@@ -345,14 +416,14 @@ export function DebugPanel({
             <button
               type="button"
               onClick={() => actions.togglePause(!diagnostics.paused)}
-              className="rounded border border-stone-700 bg-stone-900 px-2 py-1.5 text-stone-200 transition hover:border-amber-500/60"
+              className="rounded border border-stone-700 bg-stone-900 px-2 py-1.5 text-stone-200"
             >
               {diagnostics.paused ? '▶ 继续循环' : '⏸ 暂停循环'}
             </button>
             <button
               type="button"
               onClick={() => actions.resetRun()}
-              className="rounded border border-sky-700/70 bg-sky-950/60 px-2 py-1.5 text-sky-200 transition hover:bg-sky-900/70"
+              className="rounded border border-sky-700/70 bg-sky-950/60 px-2 py-1.5 text-sky-200"
             >
               ↺ resetRun()
             </button>
@@ -361,7 +432,7 @@ export function DebugPanel({
           <button
             type="button"
             onClick={() => actions.clearSave()}
-            className="w-full rounded border border-rose-800/80 bg-rose-950/60 px-2 py-1.5 text-rose-200 transition hover:bg-rose-900/70"
+            className="w-full rounded border border-rose-800/80 bg-rose-950/60 px-2 py-1.5 text-rose-200"
           >
             🗑 清空本地存档（SaveManager.clear）
           </button>

@@ -1,11 +1,13 @@
 import type { TimeScaleOption } from '@/config/constants';
 import { resetFeatureFlags, type FeatureFlagKey } from '@/config/featureFlags';
-import type { ControlMode, CurrencyType } from '@/data';
+import type { BiomeId, ControlMode, CurrencyType } from '@/data';
 import type { GameEngine, GameSceneState } from '@/game/core';
 
 export interface DebugActions {
   readonly setTimeScale: (scale: TimeScaleOption) => void;
   readonly setMoveSpeedMultiplier: (mult: number) => void;
+  readonly setDamageMultiplier: (mult: number) => void;
+  readonly setDropRateMultiplier: (mult: number) => void;
   readonly setControlMode: (mode: ControlMode) => void;
   readonly setAutoAttack: (enabled: boolean) => void;
   readonly setGodMode: (enabled: boolean) => void;
@@ -19,7 +21,11 @@ export interface DebugActions {
   readonly spawnEnemy: (enemyId: string) => boolean;
   readonly grantIngredient: (ingredientId: string, quantity: number) => boolean;
   readonly grantCurrency: (currency: CurrencyType, amount: number) => void;
-  readonly unlockBiome1Recipes: () => void;
+  readonly craftCurrentDishInstant: () => boolean;
+  readonly unlockAllBiomes: () => void;
+  readonly enterBiome: (biomeId: BiomeId) => boolean;
+  readonly unlockAllRecipes: () => void;
+  readonly maxAllSkills: () => void;
   readonly togglePause: (paused: boolean) => void;
   readonly resetRun: () => void;
   readonly clearSave: () => void;
@@ -29,12 +35,14 @@ export interface DebugActions {
 }
 
 /**
- * Narrow command bridge between React DebugPanel and pure-TS GameEngine.
+ * Complete Phase 3 command bridge between React DebugPanel and pure-TS GameEngine.
  */
 export function createDebugActions(engine: GameEngine): DebugActions {
   return {
     setTimeScale: (scale) => engine.setTimeScale(scale),
     setMoveSpeedMultiplier: (mult) => engine.setMoveSpeedMultiplier(mult),
+    setDamageMultiplier: (mult) => engine.setDamageMultiplier(mult),
+    setDropRateMultiplier: (mult) => engine.setDropRateMultiplier(mult),
     setControlMode: (mode) => engine.setControlMode(mode),
     setAutoAttack: (enabled) => engine.setAutoAttack(enabled),
     setGodMode: (enabled) => engine.setGodMode(enabled),
@@ -50,7 +58,11 @@ export function createDebugActions(engine: GameEngine): DebugActions {
       engine.grantDebugIngredient(ingredientId, quantity),
     grantCurrency: (currency, amount) =>
       engine.grantDebugCurrency(currency, amount),
-    unlockBiome1Recipes: () => engine.unlockAllBiome1Recipes(),
+    craftCurrentDishInstant: () => engine.craftCurrentDishInstant(),
+    unlockAllBiomes: () => engine.unlockAllBiomes(),
+    enterBiome: (biomeId) => engine.enterBiomeDungeon(biomeId),
+    unlockAllRecipes: () => engine.unlockAllRecipes(),
+    maxAllSkills: () => engine.maxAllSkills(),
     togglePause: (paused) => engine.setPaused(paused),
     resetRun: () => engine.resetRun(),
     clearSave: () => engine.clearSave(),

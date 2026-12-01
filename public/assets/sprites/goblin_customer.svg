@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+
+    <radialGradient id="gc_skin" cx="38%" cy="32%" r="68%">
+      <stop offset="0%" stop-color="#a3e635"/>
+      <stop offset="65%" stop-color="#65a30d"/>
+      <stop offset="100%" stop-color="#3f6212"/>
+    </radialGradient>
+    
+  </defs>
+
+    <ellipse cx="64" cy="110" rx="30" ry="9" fill="rgba(43,27,18,0.26)"/>
+    <!-- Pointy goblin ears -->
+    <path d="M36 56 L10 44 L28 70 Z" fill="url(#gc_skin)" stroke="#2b1b12" stroke-width="4.5" stroke-linejoin="round"/>
+    <path d="M92 56 L118 44 L100 70 Z" fill="url(#gc_skin)" stroke="#2b1b12" stroke-width="4.5" stroke-linejoin="round"/>
+    <!-- Tunic body -->
+    <path d="M36 78 Q64 70 92 78 L98 106 Q64 114 30 106 Z" fill="#92400e" stroke="#2b1b12" stroke-width="4.5" stroke-linejoin="round"/>
+    <!-- Head -->
+    <circle cx="64" cy="58" r="29" fill="url(#gc_skin)" stroke="#2b1b12" stroke-width="5"/>
+    <!-- Eyes & eager hungry smile -->
+    <circle cx="53" cy="54" r="5" fill="#fef08a" stroke="#2b1b12" stroke-width="3"/>
+    <circle cx="54" cy="54" r="2.2" fill="#2b1b12"/>
+    <circle cx="75" cy="54" r="5" fill="#fef08a" stroke="#2b1b12" stroke-width="3"/>
+    <circle cx="74" cy="54" r="2.2" fill="#2b1b12"/>
+    <ellipse cx="64" cy="62" rx="6" ry="4" fill="#84cc16" stroke="#2b1b12" stroke-width="3"/>
+    <path d="M48 69 Q64 81 80 69" fill="#7f1d1d" stroke="#2b1b12" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M55 71 L58 76 L61 71 M67 71 L70 76 L73 71" fill="#ffffff"/>
+    <!-- Holding wooden spoon -->
+    <line x1="100" y1="96" x2="112" y2="56" stroke="#78350f" stroke-width="6" stroke-linecap="round"/>
+    <ellipse cx="114" cy="50" rx="8" ry="11" transform="rotate(15 114 50)" fill="#b45309" stroke="#2b1b12" stroke-width="3.5"/>
+    
+</svg>

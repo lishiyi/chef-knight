@@ -10,20 +10,56 @@ export interface WorldPoint {
 }
 
 /**
- * 2D smooth follow camera with strict arena bounds clamping and exact
- * bidirectional screen <-> world coordinate conversion.
+ * 2D smooth follow camera with strict arena bounds clamping, micro screen-shake,
+ * and exact bidirectional screen <-> world coordinate conversion.
  */
 export class Camera {
   x = 0;
   y = 0;
   shakeTimerSec = 0;
+  shakeDurationSec = 0;
   shakeIntensity = 0;
+  private shakeOffsetX = 0;
+  private shakeOffsetY = 0;
 
   reset(): void {
     this.x = 0;
     this.y = 0;
     this.shakeTimerSec = 0;
+    this.shakeDurationSec = 0;
     this.shakeIntensity = 0;
+    this.shakeOffsetX = 0;
+    this.shakeOffsetY = 0;
+  }
+
+  triggerShake(intensity: number, durationSec: number): void {
+    if (intensity >= this.shakeIntensity || this.shakeTimerSec <= 0) {
+      this.shakeIntensity = Math.min(14, Math.max(0, intensity));
+      this.shakeDurationSec = Math.max(0.05, durationSec);
+      this.shakeTimerSec = this.shakeDurationSec;
+    }
+  }
+
+  updateShake(dtSec: number): void {
+    if (this.shakeTimerSec <= 0) {
+      this.shakeOffsetX = 0;
+      this.shakeOffsetY = 0;
+      this.shakeIntensity = 0;
+      return;
+    }
+    this.shakeTimerSec = Math.max(0, this.shakeTimerSec - dtSec);
+    const decay =
+      this.shakeDurationSec > 0 ? this.shakeTimerSec / this.shakeDurationSec : 0;
+    const mag = this.shakeIntensity * decay;
+    this.shakeOffsetX = (Math.random() * 2 - 1) * mag;
+    this.shakeOffsetY = (Math.random() * 2 - 1) * mag;
+  }
+
+  getRenderOrigin(): WorldPoint {
+    return {
+      x: this.x + this.shakeOffsetX,
+      y: this.y + this.shakeOffsetY,
+    };
   }
 
   snapTo(
@@ -60,7 +96,6 @@ export class Camera {
     this.x += (desired.x - this.x) * alpha;
     this.y += (desired.y - this.y) * alpha;
 
-    // Re-clamp to eliminate floating-point drift at world borders.
     const finalClamped = this.clampOrigin(this.x, this.y, arenaWidth, arenaHeight);
     this.x = finalClamped.x;
     this.y = finalClamped.y;

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+
+    <radialGradient id="ck_armor" cx="40%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#f5f5f4"/>
+      <stop offset="55%" stop-color="#cbd5e1"/>
+      <stop offset="100%" stop-color="#64748b"/>
+    </radialGradient>
+    <radialGradient id="ck_hat" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="75%" stop-color="#f8f2e4"/>
+      <stop offset="100%" stop-color="#d6cbb8"/>
+    </radialGradient>
+    <linearGradient id="ck_scarf" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ef4444"/>
+      <stop offset="100%" stop-color="#991b1b"/>
+    </linearGradient>
+    
+  </defs>
+
+    <ellipse cx="64" cy="112" rx="34" ry="10" fill="rgba(43,27,18,0.28)"/>
+    <!-- Armored body & shoulders -->
+    <rect x="34" y="68" width="60" height="40" rx="18" fill="url(#ck_armor)" stroke="#2b1b12" stroke-width="5"/>
+    <circle cx="32" cy="82" r="13" fill="url(#ck_armor)" stroke="#2b1b12" stroke-width="4.5"/>
+    <circle cx="96" cy="82" r="13" fill="url(#ck_armor)" stroke="#2b1b12" stroke-width="4.5"/>
+    <!-- Belt -->
+    <rect x="36" y="92" width="56" height="9" rx="3" fill="#78350f" stroke="#2b1b12" stroke-width="3.5"/>
+    <rect x="57" y="90" width="14" height="13" rx="3" fill="#fbbf24" stroke="#2b1b12" stroke-width="3"/>
+    <!-- Cozy red scarf -->
+    <path d="M36 74 Q64 88 92 74 Q88 86 64 90 Q40 86 36 74Z" fill="url(#ck_scarf)" stroke="#2b1b12" stroke-width="4.5" stroke-linejoin="round"/>
+    <path d="M74 82 L82 99 L70 97 L66 84Z" fill="#dc2626" stroke="#2b1b12" stroke-width="3.5" stroke-linejoin="round"/>
+    <!-- Knight helmet + warm cute face -->
+    <circle cx="64" cy="56" r="27" fill="url(#ck_armor)" stroke="#2b1b12" stroke-width="5"/>
+    <rect x="44" y="47" width="40" height="24" rx="10" fill="#fde6c4" stroke="#2b1b12" stroke-width="4"/>
+    <!-- Visor rim & rivets -->
+    <path d="M40 48 Q64 38 88 48" fill="none" stroke="#2b1b12" stroke-width="4.5" stroke-linecap="round"/>
+    <line x1="52" y1="36" x2="52" y2="45" stroke="#2b1b12" stroke-width="3.5" stroke-linecap="round"/>
+    <line x1="64" y1="34" x2="64" y2="43" stroke="#2b1b12" stroke-width="3.5" stroke-linecap="round"/>
+    <line x1="76" y1="36" x2="76" y2="45" stroke="#2b1b12" stroke-width="3.5" stroke-linecap="round"/>
+    <!-- Happy eyes & rosy cheeks -->
+    <circle cx="54" cy="58" r="3.5" fill="#2b1b12"/>
+    <circle cx="74" cy="58" r="3.5" fill="#2b1b12"/>
+    <circle cx="48" cy="63" r="3.5" fill="#fb7185" opacity="0.65"/>
+    <circle cx="80" cy="63" r="3.5" fill="#fb7185" opacity="0.65"/>
+    <path d="M58 64 Q64 69 70 64" stroke="#2b1b12" stroke-width="3" stroke-linecap="round"/>
+    <!-- Tall puffy Chef Toque Hat -->
+    <path d="M44 37 C34 32 34 15 48 16 C53 6 75 6 80 16 C94 15 94 32 84 37 Z" fill="url(#ck_hat)" stroke="#2b1b12" stroke-width="5" stroke-linejoin="round"/>
+    <rect x="45" y="31" width="38" height="10" rx="3" fill="#fffbeb" stroke="#2b1b12" stroke-width="4"/>
+    
+</svg>

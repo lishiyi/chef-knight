@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+
+    <radialGradient id="eps_cheese" cx="40%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="55%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#c2410c"/>
+    </radialGradient>
+    
+  </defs>
+
+    <ellipse cx="64" cy="110" rx="46" ry="11" fill="rgba(43,27,18,0.28)"/>
+    <!-- Melty cheesy slime mound -->
+    <path d="M18 96 C14 52 38 24 64 24 C90 24 114 52 110 96 C100 108 28 108 18 96 Z" fill="url(#eps_cheese)" stroke="#2b1b12" stroke-width="5"/>
+    <!-- Pepperoni slices embedded -->
+    <circle cx="42" cy="48" r="11" fill="#dc2626" stroke="#2b1b12" stroke-width="3.5"/>
+    <circle cx="88" cy="54" r="10" fill="#dc2626" stroke="#2b1b12" stroke-width="3.5"/>
+    <circle cx="76" cy="90" r="9" fill="#dc2626" stroke="#2b1b12" stroke-width="3.5"/>
+    <!-- Cheeky eyes -->
+    <circle cx="52" cy="70" r="5" fill="#2b1b12"/>
+    <circle cx="76" cy="70" r="5" fill="#2b1b12"/>
+    <path d="M54 84 Q64 92 74 84" stroke="#2b1b12" stroke-width="3.5" stroke-linecap="round"/>
+    
+</svg>

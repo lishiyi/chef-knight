@@ -33,11 +33,11 @@ export interface RecipeDef {
 }
 
 /**
- * Phase 1–2 MVP seed recipes (Biome 1: 4 dishes, starting with locked Mushroom Soup).
- * Phase 3 expands this table cleanly to all 16 original dishes across 4 biomes.
+ * Full 16 original-scale recipes (4 dishes × 4 Biomes, Tiers 1..16).
+ * Tier 1 Mushroom Soup is locked starter; Tiers 2–16 unlock via biome Recipe Scrolls.
  */
 export const RECIPES: readonly RecipeDef[] = [
-  // Starter dish (Phase 0 locked baseline: 2 Mushrooms, 2.5s, 10 Gold)
+  // === Biome 1: Fungal Foyer (T1–T4) ===
   {
     id: 'mushroom_soup',
     name: 'Mushroom Soup',
@@ -50,7 +50,6 @@ export const RECIPES: readonly RecipeDef[] = [
     unlockRule: { type: 'starter' },
     visual: { color: '#b45309', icon: '🍲' },
   },
-  // 主题补全项：用于 M3 菜谱书切换与多配方烹煮验收
   {
     id: 'tomato_broth',
     name: 'Tomato Broth',
@@ -64,7 +63,6 @@ export const RECIPES: readonly RecipeDef[] = [
     visual: { color: '#dc2626', icon: '🥣' },
     isThemeSupplement: true,
   },
-  // 主题补全项
   {
     id: 'fungal_skillet',
     name: 'Fungal Tomato Skillet',
@@ -81,7 +79,6 @@ export const RECIPES: readonly RecipeDef[] = [
     visual: { color: '#ea580c', icon: '🥘' },
     isThemeSupplement: true,
   },
-  // 主题补全项
   {
     id: 'arachnid_omelette',
     name: 'Spider Egg Omelette',
@@ -97,6 +94,200 @@ export const RECIPES: readonly RecipeDef[] = [
     sellPriceGold: 52,
     unlockRule: { type: 'scroll', biomeId: 'fungal_foyer', minLayer: 3 },
     visual: { color: '#eab308', icon: '🍳' },
+    isThemeSupplement: true,
+  },
+
+  // === Biome 2: Seafood Sewers (T5–T8 · 主题补全项) ===
+  {
+    id: 'garlic_shrimp_bowl',
+    name: 'Garlic Shrimp Bowl',
+    nameZh: '蒜香鲜虾碗',
+    tier: 5,
+    biomeId: 'seafood_sewers',
+    ingredients: [{ ingredientId: 'sewer_shrimp', quantity: 2 }],
+    cookTimeSec: 3.2,
+    sellPriceGold: 68,
+    unlockRule: { type: 'scroll', biomeId: 'seafood_sewers', minLayer: 1 },
+    visual: { color: '#fb923c', icon: '🍤' },
+    isThemeSupplement: true,
+  },
+  {
+    id: 'pearl_clam_chowder',
+    name: 'Pearl Clam Chowder',
+    nameZh: '珍珠蛤蜊浓汤',
+    tier: 6,
+    biomeId: 'seafood_sewers',
+    ingredients: [
+      { ingredientId: 'pearl_clam', quantity: 2 },
+      { ingredientId: 'mushroom', quantity: 1 },
+    ],
+    cookTimeSec: 3.6,
+    sellPriceGold: 92,
+    unlockRule: { type: 'scroll', biomeId: 'seafood_sewers', minLayer: 2 },
+    visual: { color: '#38bdf8', icon: '🫕' },
+    isThemeSupplement: true,
+  },
+  {
+    id: 'squid_ink_risotto',
+    name: 'Squid Ink Risotto',
+    nameZh: '墨鱼汁烩饭',
+    tier: 7,
+    biomeId: 'seafood_sewers',
+    ingredients: [
+      { ingredientId: 'squid_ink', quantity: 2 },
+      { ingredientId: 'sewer_shrimp', quantity: 1 },
+    ],
+    cookTimeSec: 4.0,
+    sellPriceGold: 125,
+    unlockRule: { type: 'scroll', biomeId: 'seafood_sewers', minLayer: 3 },
+    visual: { color: '#6366f1', icon: '🍛' },
+    isThemeSupplement: true,
+  },
+  {
+    id: 'sewer_bouillabaisse',
+    name: 'Grand Seafood Hotpot',
+    nameZh: '海鲜至尊砂锅',
+    tier: 8,
+    biomeId: 'seafood_sewers',
+    ingredients: [
+      { ingredientId: 'sewer_shrimp', quantity: 2 },
+      { ingredientId: 'pearl_clam', quantity: 2 },
+      { ingredientId: 'squid_ink', quantity: 1 },
+    ],
+    cookTimeSec: 4.5,
+    sellPriceGold: 175,
+    unlockRule: { type: 'scroll', biomeId: 'seafood_sewers', minLayer: 4 },
+    visual: { color: '#0ea5e9', icon: '🦞' },
+    isThemeSupplement: true,
+  },
+
+  // === Biome 3: Juicy Jungle (T9–T12 · 主题补全项) ===
+  {
+    id: 'nectar_glaze_salad',
+    name: 'Nectar Glaze Salad',
+    nameZh: '花蜜鲜果沙拉',
+    tier: 9,
+    biomeId: 'juicy_jungle',
+    ingredients: [{ ingredientId: 'venus_nectar', quantity: 2 }],
+    cookTimeSec: 3.5,
+    sellPriceGold: 210,
+    unlockRule: { type: 'scroll', biomeId: 'juicy_jungle', minLayer: 1 },
+    visual: { color: '#4ade80', icon: '🥗' },
+    isThemeSupplement: true,
+  },
+  {
+    id: 'chilled_melon_sorbet',
+    name: 'Chilled Melon Sorbet',
+    nameZh: '冰镇西瓜雪葩',
+    tier: 10,
+    biomeId: 'juicy_jungle',
+    ingredients: [
+      { ingredientId: 'jungle_melon', quantity: 2 },
+      { ingredientId: 'venus_nectar', quantity: 1 },
+    ],
+    cookTimeSec: 3.8,
+    sellPriceGold: 265,
+    unlockRule: { type: 'scroll', biomeId: 'juicy_jungle', minLayer: 2 },
+    visual: { color: '#f43f5e', icon: '🍧' },
+    isThemeSupplement: true,
+  },
+  {
+    id: 'golden_pineapple_curry',
+    name: 'Golden Pineapple Curry',
+    nameZh: '黄金菠萝炒饭',
+    tier: 11,
+    biomeId: 'juicy_jungle',
+    ingredients: [
+      { ingredientId: 'golden_pineapple', quantity: 2 },
+      { ingredientId: 'spider_egg', quantity: 1 },
+    ],
+    cookTimeSec: 4.2,
+    sellPriceGold: 340,
+    unlockRule: { type: 'scroll', biomeId: 'juicy_jungle', minLayer: 3 },
+    visual: { color: '#facc15', icon: '🍱' },
+    isThemeSupplement: true,
+  },
+  {
+    id: 'tropical_feast_platter',
+    name: 'Tropical Feast Platter',
+    nameZh: '多汁丛林水果拼盘',
+    tier: 12,
+    biomeId: 'juicy_jungle',
+    ingredients: [
+      { ingredientId: 'venus_nectar', quantity: 2 },
+      { ingredientId: 'jungle_melon', quantity: 2 },
+      { ingredientId: 'golden_pineapple', quantity: 2 },
+    ],
+    cookTimeSec: 4.8,
+    sellPriceGold: 460,
+    unlockRule: { type: 'scroll', biomeId: 'juicy_jungle', minLayer: 4 },
+    visual: { color: '#84cc16', icon: '🍹' },
+    isThemeSupplement: true,
+  },
+
+  // === Biome 4: Candy Caverns (T13–T16 · 主题补全项，终极披萨呼应 It's Pizza Time) ===
+  {
+    id: 'glazed_sugar_donut',
+    name: 'Glazed Sugar Donut',
+    nameZh: '糖霜甜甜圈',
+    tier: 13,
+    biomeId: 'candy_caverns',
+    ingredients: [{ ingredientId: 'sugar_dough', quantity: 2 }],
+    cookTimeSec: 3.8,
+    sellPriceGold: 540,
+    unlockRule: { type: 'scroll', biomeId: 'candy_caverns', minLayer: 1 },
+    visual: { color: '#f472b6', icon: '🍩' },
+    isThemeSupplement: true,
+  },
+  {
+    id: 'cloud_frosting_cake',
+    name: 'Cloud Frosting Cake',
+    nameZh: '云朵棉花糖蛋糕',
+    tier: 14,
+    biomeId: 'candy_caverns',
+    ingredients: [
+      { ingredientId: 'frosting_cream', quantity: 2 },
+      { ingredientId: 'sugar_dough', quantity: 1 },
+    ],
+    cookTimeSec: 4.2,
+    sellPriceGold: 680,
+    unlockRule: { type: 'scroll', biomeId: 'candy_caverns', minLayer: 2 },
+    visual: { color: '#ec4899', icon: '🎂' },
+    isThemeSupplement: true,
+  },
+  {
+    id: 'cavern_pepperoni_calzone',
+    name: 'Cavern Pepperoni Calzone',
+    nameZh: '洞窟炙烤香肠卷',
+    tier: 15,
+    biomeId: 'candy_caverns',
+    ingredients: [
+      { ingredientId: 'spicy_pepperoni', quantity: 2 },
+      { ingredientId: 'sugar_dough', quantity: 2 },
+      { ingredientId: 'tomato', quantity: 1 },
+    ],
+    cookTimeSec: 4.6,
+    sellPriceGold: 860,
+    unlockRule: { type: 'scroll', biomeId: 'candy_caverns', minLayer: 3 },
+    visual: { color: '#f97316', icon: '🌮' },
+    isThemeSupplement: true,
+  },
+  {
+    id: 'dungeon_feast_pizza',
+    name: "Chef's Dungeon Feast Pizza",
+    nameZh: '地牢大厨团圆披萨',
+    tier: 16,
+    biomeId: 'candy_caverns',
+    ingredients: [
+      { ingredientId: 'sugar_dough', quantity: 2 },
+      { ingredientId: 'spicy_pepperoni', quantity: 2 },
+      { ingredientId: 'tomato', quantity: 2 },
+      { ingredientId: 'mushroom', quantity: 2 },
+    ],
+    cookTimeSec: 5.0,
+    sellPriceGold: 1200,
+    unlockRule: { type: 'scroll', biomeId: 'candy_caverns', minLayer: 4 },
+    visual: { color: '#fbbf24', icon: '🍕' },
     isThemeSupplement: true,
   },
 ];

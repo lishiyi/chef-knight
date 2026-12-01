@@ -1,4 +1,8 @@
-import { QUEST_TEMPLATES_BY_ID } from '@/data';
+import {
+  CORE_SPRITES,
+  getCurrencySpriteUrl,
+  QUEST_TEMPLATES_BY_ID,
+} from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
 
 interface QuestPanelProps {
@@ -9,7 +13,7 @@ interface QuestPanelProps {
 }
 
 /**
- * 100% data-driven Refreshable Quests modal awarding Red Gems (src/data/quests.ts).
+ * Hand-drawn warm parchment Refreshable Quests bounty board awarding Red Gems (src/data/quests.ts).
  */
 export function QuestPanel({
   open,
@@ -21,25 +25,40 @@ export function QuestPanel({
     return null;
   }
 
+  const redGemUrl = getCurrencySpriteUrl('redGems');
+
   return (
     <div
       data-testid="quest-modal"
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/78 p-4 backdrop-blur-sm"
     >
-      <div className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-rose-500/40 bg-stone-950 text-stone-200 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-stone-800 px-5 py-3.5">
-          <div>
-            <h2 className="text-base font-bold text-rose-200">
-              📜 阶段任务 · Refreshable Quests
-            </h2>
-            <p className="mt-0.5 text-xs text-stone-400">
-              完成任务领取红宝石（♦️），领取后自动刷新更高阶段的新任务。
-            </p>
+      <div className="ck-parchment flex max-h-[86vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl">
+        <div className="ck-wood-header flex items-center justify-between px-5 py-3.5">
+          <div className="flex items-center gap-3">
+            <img
+              src={CORE_SPRITES.stationQuestBoard}
+              alt=""
+              className="h-9 w-9 object-contain"
+            />
+            <div>
+              <h2 className="text-base font-black text-amber-200">
+                📌 委托悬赏板 · Refreshable Quests
+              </h2>
+              <p className="mt-0.5 flex items-center gap-1 text-xs text-amber-100/80">
+                <span>完成委托领取红宝石</span>
+                <img
+                  src={redGemUrl}
+                  alt=""
+                  className="inline h-4 w-4 object-contain"
+                />
+                <span>，领取后自动刷新更高阶委托。</span>
+              </p>
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg px-2 py-1 text-sm text-stone-400 transition hover:bg-stone-800 hover:text-stone-100"
+            className="ck-wood-btn rounded-lg px-2.5 py-1 text-sm font-bold"
           >
             ✕
           </button>
@@ -61,30 +80,34 @@ export function QuestPanel({
               <div
                 key={quest.questId}
                 data-testid={`quest-card-${quest.templateId}`}
-                className={`rounded-xl border p-3.5 transition ${
+                className={`ck-parchment-card rounded-2xl p-3.5 transition ${
                   ready
-                    ? 'border-rose-400 bg-rose-500/12'
-                    : 'border-stone-800 bg-stone-900/70'
+                    ? 'border-[#be123c] bg-[#fff1f2]/95 ring-2 ring-rose-400/50'
+                    : ''
                 }`}
               >
-                <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <span className="font-semibold text-stone-100">{title}</span>
-                      <span className="rounded bg-stone-800 px-1.5 py-0.5 font-mono text-[10px] text-stone-400">
+                      <span className="text-sm font-black text-[#3b200c]">
+                        {title}
+                      </span>
+                      <span className="rounded-md border border-[#8c5a32] bg-[#f3e1bc] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#6b4226]">
                         Lv.{quest.refreshTier + 1}
                       </span>
                     </div>
                     <div className="mt-2 flex items-center gap-2">
-                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-stone-800">
+                      <div className="h-2.5 flex-1 overflow-hidden rounded-full border border-[#5c361a] bg-[#e5d2ab]">
                         <div
                           className={`h-full transition-[width] ${
-                            ready ? 'bg-rose-400' : 'bg-amber-400'
+                            ready
+                              ? 'bg-gradient-to-r from-rose-500 to-rose-400'
+                              : 'bg-gradient-to-r from-amber-600 to-amber-400'
                           }`}
                           style={{ width: `${Math.round(ratio * 100)}%` }}
                         />
                       </div>
-                      <span className="font-mono text-xs text-stone-300">
+                      <span className="font-mono text-xs font-bold text-[#5c361a]">
                         {quest.progress}/{quest.target}
                       </span>
                     </div>
@@ -95,13 +118,23 @@ export function QuestPanel({
                       <button
                         type="button"
                         onClick={() => onClaimQuest(quest.questId)}
-                        className="rounded-lg bg-rose-500 px-3 py-1.5 text-xs font-bold text-white shadow transition hover:bg-rose-400"
+                        className="ck-crimson-btn flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-black shadow"
                       >
-                        领取 +{quest.rewardRedGems} ♦️
+                        <span>领取 +{quest.rewardRedGems}</span>
+                        <img
+                          src={redGemUrl}
+                          alt="红宝石"
+                          className="h-4 w-4 object-contain"
+                        />
                       </button>
                     ) : (
-                      <span className="inline-block rounded-lg border border-stone-800 bg-stone-950 px-2.5 py-1.5 font-mono text-xs text-rose-300">
-                        +{quest.rewardRedGems} ♦️
+                      <span className="inline-flex items-center gap-1 rounded-xl border-2 border-[#b98a5b] bg-[#f5e6c8] px-2.5 py-1.5 font-mono text-xs font-bold text-[#9f1239]">
+                        <span>+{quest.rewardRedGems}</span>
+                        <img
+                          src={redGemUrl}
+                          alt="红宝石"
+                          className="h-4 w-4 object-contain"
+                        />
                       </span>
                     )}
                   </div>
@@ -114,3 +147,4 @@ export function QuestPanel({
     </div>
   );
 }
+

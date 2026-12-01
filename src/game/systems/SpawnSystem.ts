@@ -6,6 +6,7 @@ import {
   type LayerSpawnEntry,
 } from '@/data';
 import type {
+  ActiveTrapEntity,
   DungeonChestEntity,
   EnemyEntity,
   LayerPortalEntity,
@@ -22,7 +23,7 @@ const INITIAL_WAVE_COUNT = 3;
 
 /**
  * Data-driven dungeon spawner for enemies, Green Gem chests, Recipe Scrolls,
- * descent portals, and Layer 4 Big Chests (reads src/data/stages.ts & enemies.ts).
+ * biome-specific traps, descent portals, and Layer 4 Big Chests.
  */
 export class SpawnSystem implements IGameSystem {
   readonly name = 'SpawnSystem';
@@ -55,8 +56,7 @@ export class SpawnSystem implements IGameSystem {
   }
 
   /**
-   * Populates Green Gem chests and optional uncollected Recipe Scroll for a layer.
-   * Missed scrolls remain locked so they naturally roll again in subsequent runs.
+   * Populates Green Gem chests, biome traps, and optional uncollected Recipe Scroll.
    */
   populateLayerObjects(options: {
     biomeId: BiomeId;
@@ -65,8 +65,11 @@ export class SpawnSystem implements IGameSystem {
     playerX: number;
     playerY: number;
     unlockedRecipes: readonly string[];
+    chestSpawnBonus: number;
+    greenGemMult: number;
     chests: DungeonChestEntity[];
     scrolls: RecipeScrollEntity[];
+    traps: ActiveTrapEntity[];
     rng?: () => number;
   }): void {
     const {
@@ -76,22 +79,27 @@ export class SpawnSystem implements IGameSystem {
       playerX,
       playerY,
       unlockedRecipes,
+      chestSpawnBonus,
+      greenGemMult,
       chests,
       scrolls,
+      traps,
       rng = Math.random,
     } = options;
 
     chests.length = 0;
     scrolls.length = 0;
+    traps.length = 0;
 
     const biome = BIOMES_BY_ID.get(biomeId);
     const layer = biome?.layers[layerIndex - 1];
-    if (!layer) return;
+    if (!biome || !layer) return;
 
     const [minGems, maxGems] = layer.greenGemRange;
     const gemSpan = Math.max(0, maxGems - minGems);
+    const totalChests = Math.max(1, layer.chestCount + Math.floor(chestSpawnBonus));
 
-    for (let i = 0; i < layer.chestCount; i += 1) {
+    for (let i = 0; i < totalChests; i += 1) {
       const pos = this.findValidPoint(
         layout,
         24,
@@ -101,14 +109,49 @@ export class SpawnSystem implements IGameSystem {
         rng,
       );
       this.entitySeq += 1;
+      const baseGems = minGems + Math.floor(rng() * (gemSpan + 1));
       chests.push({
         id: `chest_${this.entitySeq}`,
         x: pos.x,
         y: pos.y,
         radius: 22,
-        greenGems: minGems + Math.floor(rng() * (gemSpan + 1)),
+        greenGems: Math.max(1, Math.round(baseGems * Math.max(1, greenGemMult))),
         isBigChest: false,
         opened: false,
+      });
+    }
+
+    // Spawn 2–3 biome-specific hazard traps staggered in phase
+    const trapDef = biome.trap;
+    const trapCount = layerIndex >= 3 ? 3 : 2;
+    for (let i = 0; i < trapCount; i += 1) {
+      const pos = this.findValidPoint(
+        layout,
+        trapDef.radius * 0.7,
+        playerX,
+        playerY,
+        SAFE_OBJECT_PLAYER_DIST_PX + 20,
+        rng,
+      );
+      this.entitySeq += 1;
+      const angle = rng() * Math.PI * 2;
+      const moveSpeed = trapDef.mechanic === 'moving_hazard' ? 88 : 0;
+      traps.push({
+        id: `trap_${this.entitySeq}`,
+        mechanic: trapDef.mechanic,
+        x: pos.x,
+        y: pos.y,
+        vx: Math.cos(angle) * moveSpeed,
+        vy: Math.sin(angle) * moveSpeed,
+        radius: trapDef.radius,
+        damage: trapDef.damage,
+        color: trapDef.color,
+        telegraphSec: trapDef.telegraphSec,
+        activeSec: trapDef.activeSec,
+        intervalSec: trapDef.intervalSec,
+        phase: 'cooldown',
+        phaseTimerSec: 1.5 + i * 1.4,
+        hasFiredBurst: false,
       });
     }
 
@@ -151,9 +194,10 @@ export class SpawnSystem implements IGameSystem {
     biomeId: BiomeId;
     layerIndex: 1 | 2 | 3 | 4;
     layout: SceneLayout;
+    greenGemMult: number;
     chests: DungeonChestEntity[];
   }): DungeonChestEntity {
-    const { biomeId, layerIndex, layout, chests } = options;
+    const { biomeId, layerIndex, layout, greenGemMult, chests } = options;
     const layer = BIOMES_BY_ID.get(biomeId)?.layers[layerIndex - 1];
     const maxGems = layer ? layer.greenGemRange[1] : 4;
     this.entitySeq += 1;
@@ -162,7 +206,7 @@ export class SpawnSystem implements IGameSystem {
       x: layout.width / 2,
       y: layout.height / 2,
       radius: 30,
-      greenGems: Math.max(5, maxGems * 2),
+      greenGems: Math.max(5, Math.round(maxGems * 2 * Math.max(1, greenGemMult))),
       isBigChest: true,
       opened: false,
     };
@@ -192,6 +236,7 @@ export class SpawnSystem implements IGameSystem {
     layout: SceneLayout;
     playerX: number;
     playerY: number;
+    spawnDensityMult: number;
     enemies: EnemyEntity[];
     rng?: () => number;
   }): void {
@@ -202,6 +247,7 @@ export class SpawnSystem implements IGameSystem {
       layout,
       playerX,
       playerY,
+      spawnDensityMult,
       enemies,
       rng = Math.random,
     } = options;
@@ -212,9 +258,16 @@ export class SpawnSystem implements IGameSystem {
       return;
     }
 
+    const density = Math.max(0.5, spawnDensityMult);
+    const maxConcurrent = Math.round(layer.maxConcurrentEnemies * density);
+    const effectiveInterval = Math.max(0.25, layer.baseSpawnIntervalSec / density);
+
     if (!this.initialWaveSpawned) {
       this.initialWaveSpawned = true;
-      const count = Math.min(INITIAL_WAVE_COUNT, layer.maxConcurrentEnemies);
+      const count = Math.min(
+        Math.round(INITIAL_WAVE_COUNT * Math.min(2, density)),
+        maxConcurrent,
+      );
       for (let i = 0; i < count; i += 1) {
         const enemyId = this.pickWeightedEnemyId(layer.spawnPool, rng);
         if (enemyId) {
@@ -228,7 +281,7 @@ export class SpawnSystem implements IGameSystem {
           });
         }
       }
-      this.spawnTimerSec = layer.baseSpawnIntervalSec;
+      this.spawnTimerSec = effectiveInterval;
       return;
     }
 
@@ -237,8 +290,8 @@ export class SpawnSystem implements IGameSystem {
       return;
     }
 
-    this.spawnTimerSec = layer.baseSpawnIntervalSec;
-    if (enemies.length >= layer.maxConcurrentEnemies) {
+    this.spawnTimerSec = effectiveInterval;
+    if (enemies.length >= maxConcurrent) {
       return;
     }
 
@@ -291,6 +344,13 @@ export class SpawnSystem implements IGameSystem {
       );
 
     this.entitySeq += 1;
+    const defaultTimer =
+      def.aiType === 'ranged_spitter'
+        ? (def.aiParams?.['fireCooldownSec'] ?? 2.4)
+        : def.aiType === 'charger'
+          ? (def.aiParams?.['chargeCooldownSec'] ?? 2.8)
+          : (def.aiParams?.['spawnIntervalSec'] ?? 4.5);
+
     const entity: EnemyEntity = {
       id: `enemy_${this.entitySeq}`,
       defId: def.id,
@@ -306,8 +366,11 @@ export class SpawnSystem implements IGameSystem {
       contactDamage: def.contactDamage,
       moveSpeed: def.moveSpeed,
       hitFlashTimerSec: 0,
-      aiTimerSec: def.aiParams?.['spawnIntervalSec'] ?? 4.5,
+      aiTimerSec: defaultTimer * (0.6 + rng() * 0.4),
       spawnedChildrenCount: 0,
+      chargePhase: 'idle',
+      chargeDirX: 0,
+      chargeDirY: 0,
     };
 
     enemies.push(entity);

@@ -1,0 +1,303 @@
+import { existsSync, statSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { FIXED_TIMESTEP_SEC } from '@/config/constants';
+import {
+  ACHIEVEMENTS,
+  ART_ASSETS,
+  BIOMES,
+  ENEMIES,
+  getAllCanvasAssetUrls,
+  getBiomeBannerUrl,
+  getSkillNodeSpriteUrl,
+  INGREDIENTS,
+  RECIPES,
+  SIGNATURE_SKILLS,
+  SKILL_TREE_NODES,
+  validateGameData,
+  type BiomeId,
+} from '@/data';
+import { GameEngine } from './GameEngine';
+import { SaveManager, type StorageBackend } from './SaveManager';
+
+function createMemoryStorage(): StorageBackend {
+  const store = new Map<string, string>();
+  return {
+    getItem: (key) => store.get(key) ?? null,
+    setItem: (key, value) => {
+      store.set(key, value);
+    },
+    removeItem: (key) => {
+      store.delete(key);
+    },
+  };
+}
+
+describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
+  it('contains complete 1:1 original data volume (4 Biomes, 12 Monsters, 12 Ingredients, 16 Recipes, 4 Signatures, 9 Achievements)', () => {
+    const res = validateGameData();
+    expect(res.errors).toEqual([]);
+    expect(res.ok).toBe(true);
+    expect(BIOMES).toHaveLength(4);
+    expect(ENEMIES).toHaveLength(12);
+    expect(INGREDIENTS).toHaveLength(12);
+    expect(RECIPES).toHaveLength(16);
+    expect(SIGNATURE_SKILLS).toHaveLength(4);
+    expect(ACHIEVEMENTS).toHaveLength(9);
+  });
+
+  it('enforces atomic anti-double-spend skill purchases and scales stats across all 4 stove branches', () => {
+    const engine = new GameEngine(
+      new SaveManager('test_v1_skills', createMemoryStorage()),
+    );
+    engine.goToScene('kitchen');
+
+    // Exact funds for 1 level of top_sharp_spatula (15 Gold)
+    engine.grantDebugCurrency('gold', 15);
+    let bought = 0;
+    for (let i = 0; i < 10; i += 1) {
+      if (engine.purchaseSkill('top_sharp_spatula')) bought += 1;
+    }
+    expect(bought).toBe(1);
+    expect(engine.getSnapshot().currencies.gold).toBe(0);
+    expect(engine.getSnapshot().skillLevels['top_sharp_spatula']).toBe(1);
+    expect(engine.getSnapshot().effectiveStats.damage).toBe(15);
+
+    // Prerequisite check: cannot buy top_sig_chain_lightning before top_wide_sweep
+    engine.grantDebugCurrency('gold', 500);
+    engine.grantDebugCurrency('redGems', 10);
+    expect(engine.purchaseSkill('top_sig_chain_lightning')).toBe(false);
+
+    // Max all skills -> 345° near-full-circle sweep, 120s run duration, Master Chef achievement
+    engine.maxAllSkills();
+    const maxed = engine.getSnapshot();
+    expect(maxed.effectiveStats.attackArcDeg).toBe(345);
+    expect(maxed.effectiveStats.runDurationSec).toBe(120);
+    expect(maxed.effectiveStats.goblinCookCount).toBe(2);
+    expect(maxed.effectiveStats.goblinServerCount).toBe(2);
+    expect(maxed.unlockedSignatureSkills).toHaveLength(4);
+    expect(maxed.unlockedAchievements).toContain('master_chef');
+    engine.destroy();
+  });
+
+  it('automates kitchen cooking & selling via hired Goblin Assistants while player stays away', () => {
+    const engine = new GameEngine(
+      new SaveManager('test_v1_goblins', createMemoryStorage()),
+    );
+    engine.goToScene('kitchen');
+    engine.maxAllSkills(); // hires 2 Goblin Sous-Chefs & 2 Goblin Waiters
+    engine.grantDebugIngredient('mushroom', 4);
+    // Player remains at spawn (640, 420), far from both Cauldron (240,280) and Counter (880,260)
+
+    for (let i = 0; i < 240; i += 1) {
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    }
+
+    const snap = engine.getSnapshot();
+    expect(snap.currencies.gold).toBeGreaterThan(0);
+    expect(snap.inventory['mushroom'] ?? 0).toBeLessThan(4);
+    engine.destroy();
+  });
+
+  it('unlocks all 9 original achievements via all 4 signature skills, all 4 biome clears, and Master Chef + triggers Candy Caverns ending', () => {
+    const engine = new GameEngine(
+      new SaveManager('test_v1_9ach', createMemoryStorage()),
+    );
+    engine.setGodMode(true);
+    engine.setAutoAttack(true);
+    engine.goToScene('kitchen');
+    engine.maxAllSkills(); // unlocks master_chef + all 4 signature skills
+
+    // Clear all 4 biomes sequentially while triggering all 4 signature skills in combat
+    const biomeOrder: BiomeId[] = [
+      'fungal_foyer',
+      'seafood_sewers',
+      'juicy_jungle',
+      'candy_caverns',
+    ];
+
+    for (const biomeId of biomeOrder) {
+      expect(engine.enterBiomeDungeon(biomeId)).toBe(true);
+      const s0 = engine.getSnapshot();
+      expect(s0.run.biomeId).toBe(biomeId);
+      expect(s0.diagnostics.trapCount).toBeGreaterThanOrEqual(2);
+
+      // Spawn enemies around player in Fungal Foyer so all 4 signature skills trigger cleanly
+      if (biomeId === 'fungal_foyer') {
+        for (let k = 0; k < 6; k += 1) {
+          const angle = (k * Math.PI * 2) / 6;
+          engine.spawnDebugEnemy('tomato', {
+            x: s0.player.x + Math.cos(angle) * 68,
+            y: s0.player.y + Math.sin(angle) * 68,
+          });
+        }
+        // Run ~7 seconds of combat so Rolling Pin (4.5s), Hammer (5.5s), Spatulas & Chain Lightning all trigger
+        for (let t = 0; t < 440; t += 1) {
+          engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+          if (t % 90 === 0 && engine.getSnapshot().diagnostics.enemyCount < 4) {
+            engine.spawnDebugEnemy('tomato', {
+              x: s0.player.x + 65,
+              y: s0.player.y + 10,
+            });
+          }
+        }
+      }
+
+      // Skip to Layer 4, spawn Big Chest, and resolve biome clear
+      expect(engine.skipToNextLayer()).toBe(true); // L2
+      expect(engine.skipToNextLayer()).toBe(true); // L3
+      expect(engine.skipToNextLayer()).toBe(true); // L4
+      expect(engine.skipToNextLayer()).toBe(true); // Big Chest
+      expect(
+        engine.resolveConcurrentSettlementForTest({
+          openedBigChest: true,
+          timedOut: false,
+          playerDefeated: false,
+        }),
+      ).toBe(true);
+
+      const post = engine.getSnapshot();
+      if (biomeId === 'candy_caverns') {
+        expect(post.endingSeen).toBe(true);
+        expect(post.activeModal).toBe('ending');
+        expect(post.lastRunSummary?.triggeredEnding).toBe(true);
+        engine.openModal('none');
+      }
+      expect(engine.goToScene('kitchen')).toBe(true);
+    }
+
+    const finalSnap = engine.getSnapshot();
+    expect(finalSnap.clearedBiomes).toHaveLength(4);
+    expect(finalSnap.unlockedAchievements).toHaveLength(9);
+    for (const ach of ACHIEVEMENTS) {
+      expect(
+        finalSnap.unlockedAchievements,
+        `Missing achievement ${ach.id}`,
+      ).toContain(ach.id);
+    }
+
+    // Extreme values stability test (maxed skills + 5x speed in Candy Caverns with traps & projectiles)
+    engine.setMoveSpeedMultiplier(5);
+    expect(engine.enterBiomeDungeon('candy_caverns')).toBe(true);
+    engine.input.setVirtualKey('KeyD', true);
+    engine.input.setVirtualKey('KeyS', true);
+    for (let i = 0; i < 180; i += 1) {
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+      const p = engine.getSnapshot().player;
+      expect(Number.isFinite(p.x)).toBe(true);
+      expect(Number.isFinite(p.y)).toBe(true);
+      expect(p.x).toBeLessThanOrEqual(1680 - 48 - p.radius + 0.5);
+      expect(p.y).toBeLessThanOrEqual(1120 - 48 - p.radius + 0.5);
+    }
+    engine.input.setVirtualKey('KeyD', false);
+    engine.input.setVirtualKey('KeyS', false);
+    engine.destroy();
+  });
+
+  it('supports Phase 3.5 intro comic lifecycle, BGM transitions, and alternative cookable recipe hints', () => {
+    const engine = new GameEngine(
+      new SaveManager('test_v1_intro_bgm', createMemoryStorage()),
+    );
+    expect(engine.sound.getSceneMusicMode()).toBe('none');
+    expect(engine.getSnapshot().introSeen).toBe(false);
+
+    // First adventure entry opens the 4-panel intro comic and starts Kitchen BGM
+    engine.startAdventureFromTitle();
+    expect(engine.getSnapshot().scene).toBe('kitchen');
+    expect(engine.getSnapshot().activeModal).toBe('intro');
+    expect(engine.sound.getSceneMusicMode()).toBe('kitchen');
+
+    engine.dismissIntroComic();
+    expect(engine.getSnapshot().introSeen).toBe(true);
+    expect(engine.getSnapshot().activeModal).toBe('none');
+
+    // Toggle BGM & mute safely in headless Node
+    engine.setBgmEnabled(false);
+    expect(engine.getSnapshot().bgmEnabled).toBe(false);
+    engine.setMuted(true);
+    expect(engine.getSnapshot().muted).toBe(true);
+
+    // Alternative cookable recipe hint: unlock Tomato Broth (selected auto) while owning only Mushrooms
+    engine.unlockRecipe('tomato_broth');
+    engine.grantDebugIngredient('mushroom', 2);
+    const snap = engine.getSnapshot();
+    expect(snap.cooking.activeRecipeId).toBe('tomato_broth');
+    expect(snap.cooking.canAffordActiveRecipe).toBe(false);
+    expect(snap.cooking.hasAlternativeCookableRecipe).toBe(true);
+
+    engine.destroy();
+  });
+
+  it('supports keyboard_only directional aiming, Spacebar sweeping attack, particle cleanup on resetRun, and newlyUnlockedBiomeId', () => {
+    const engine = new GameEngine(
+      new SaveManager('test_v1_kb_particles', createMemoryStorage()),
+    );
+    engine.setGodMode(true);
+    engine.setControlMode('keyboard_only');
+    engine.goToScene('kitchen');
+    engine.goToScene('dungeon');
+    expect(engine.sound.getSceneMusicMode()).toBe('dungeon');
+
+    // Move right in keyboard_only -> aim angle aligns to 0° (east)
+    engine.input.setVirtualKey('KeyD', true);
+    for (let i = 0; i < 6; i += 1) {
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    }
+    engine.input.setVirtualKey('KeyD', false);
+    const moved = engine.getSnapshot();
+    expect(moved.player.aimAngleDeg).toBe(0);
+
+    // Spawn mushroom directly east and swing using Spacebar (no mouse needed!)
+    engine.spawnDebugEnemy('mushroom', {
+      x: moved.player.x + 56,
+      y: moved.player.y,
+    });
+    engine.input.setVirtualKey('Space', true);
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    engine.input.setVirtualKey('Space', false);
+    expect(engine.getSnapshot().diagnostics.particleCount).toBeGreaterThan(0);
+
+    // resetRun() must clear 100% of particles
+    engine.resetRun('fungal_foyer');
+    expect(engine.getSnapshot().diagnostics.particleCount).toBe(0);
+
+    // Clearing Fungal Foyer reports newlyUnlockedBiomeId = 'seafood_sewers' & achievementToast
+    expect(
+      engine.resolveConcurrentSettlementForTest({
+        openedBigChest: true,
+        timedOut: false,
+        playerDefeated: false,
+      }),
+    ).toBe(true);
+    const post = engine.getSnapshot();
+    expect(post.lastRunSummary?.newlyUnlockedBiomeId).toBe('seafood_sewers');
+    expect(post.achievementToast?.achievementId).toBe('fungal_foyer_clear');
+    expect(engine.sound.getSceneMusicMode()).toBe('none');
+
+    engine.destroy();
+  });
+
+  it('registers complete Phase 3.6 hand-drawn art & SVG assets with every file present on disk', () => {
+    const publicDir = resolve(process.cwd(), 'public');
+    const allUrls = new Set<string>([
+      ...Object.values(ART_ASSETS),
+      ...BIOMES.map((b) => getBiomeBannerUrl(b.id)),
+      ...getAllCanvasAssetUrls(),
+      ...SKILL_TREE_NODES.map((n) => getSkillNodeSpriteUrl(n.id)),
+    ]);
+
+    expect(allUrls.size).toBe(74);
+    for (const url of allUrls) {
+      const assetsIdx = url.indexOf('assets/');
+      const rel = assetsIdx >= 0 ? url.slice(assetsIdx) : url.replace(/^\//, '');
+      const fullPath = resolve(publicDir, rel);
+      expect(existsSync(fullPath), `Missing asset file: ${fullPath}`).toBe(true);
+      expect(
+        statSync(fullPath).size,
+        `Empty asset file: ${fullPath}`,
+      ).toBeGreaterThan(200);
+    }
+  });
+});
+
+

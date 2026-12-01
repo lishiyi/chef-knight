@@ -1,76 +1,119 @@
+import { ART_ASSETS, CORE_SPRITES } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
 
 interface TitleScreenProps {
   readonly snapshot: ReadonlyGameSnapshot;
   readonly onEnterKitchen: () => void;
+  readonly onReplayIntro: () => void;
   readonly onResetSave: () => void;
 }
 
-/** M4 Title screen supporting continue vs fresh save reset. */
+/** Cozy hand-drawn illustrated Title Screen backed by title_hero.jpg key art. */
 export function TitleScreen({
   snapshot,
   onEnterKitchen,
+  onReplayIntro,
   onResetSave,
 }: TitleScreenProps) {
   const { counts, ok } = snapshot.diagnostics.dataValidation;
   const hasProgress = snapshot.hasExistingSaveProgress;
 
   return (
-    <div className="pointer-events-auto flex flex-col items-center justify-center rounded-2xl border border-amber-500/30 bg-stone-950/92 px-8 py-7 text-center shadow-2xl backdrop-blur">
-      <div className="mb-2 rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-0.5 text-xs font-medium text-amber-300">
-        Phase 2 · M4 完整单局闭环 MVP
-      </div>
-      <h1 className="text-3xl font-bold tracking-tight text-amber-100">
-        地牢大厨 · Chef Knight
-      </h1>
-      <p className="mt-2 max-w-md text-sm text-stone-400">
-        30s 限时下地牢聚怪清群、4 层推进开宝箱与卷轴、回厨房大锅烹煮卖给哥布林、领取红宝石任务循环变强！
-      </p>
+    <div className="pointer-events-auto relative flex h-full w-full items-center justify-center overflow-hidden">
+      {/* Full-bleed hand-drawn Chef Knight key art backdrop */}
+      <img
+        src={ART_ASSETS.titleHero}
+        alt="Chef Knight Key Art"
+        className="absolute inset-0 h-full w-full object-cover"
+      />
+      <div className="absolute inset-0 bg-gradient-to-t from-[#1a0f08]/92 via-[#1a0f08]/30 to-[#1a0f08]/60" />
 
-      <div className="mt-4 flex flex-wrap justify-center gap-2 font-mono text-xs text-stone-300">
-        <span className="rounded border border-stone-800 bg-stone-900 px-2.5 py-1">
-          Biomes: {counts.biomes}
-        </span>
-        <span className="rounded border border-stone-800 bg-stone-900 px-2.5 py-1">
-          Recipes: {counts.recipes}
-        </span>
-        <span className="rounded border border-stone-800 bg-stone-900 px-2.5 py-1">
-          已完成局数: {snapshot.totalRunsCompleted}
-        </span>
-        <span
-          className={`rounded border px-2.5 py-1 ${
-            ok
-              ? 'border-emerald-700/60 bg-emerald-950/50 text-emerald-300'
-              : 'border-rose-700/60 bg-rose-950/50 text-rose-300'
-          }`}
-        >
-          Data Check: {ok ? 'OK' : 'FAIL'}
-        </span>
-      </div>
+      {/* Center-bottom warm wooden tavern signboard & play controls */}
+      <div className="relative z-10 mt-auto mb-7 flex w-full max-w-xl flex-col items-center px-4">
+        <div className="ck-parchment relative flex w-full flex-col items-center rounded-3xl px-7 py-5 text-center">
+          {/* Decorative wooden header badge */}
+          <div className="ck-wood-pill -mt-9 mb-2 flex items-center gap-2 rounded-full px-4 py-1 text-xs font-bold tracking-wide text-amber-200">
+            <img
+              src={CORE_SPRITES.chefKnight}
+              alt=""
+              className="h-5 w-5 object-contain"
+            />
+            <span>v1.0 原版手绘 1:1 复刻 · Chef Knight</span>
+          </div>
 
-      <div className="mt-6 flex items-center gap-3">
-        <button
-          type="button"
-          onClick={onEnterKitchen}
-          className="rounded-lg bg-amber-500 px-6 py-2.5 text-sm font-semibold text-stone-950 shadow transition hover:bg-amber-400"
-        >
-          {hasProgress ? '继续大厨冒险' : '进入大厨厨房'}
-        </button>
-        {hasProgress && (
-          <button
-            type="button"
-            onClick={onResetSave}
-            className="rounded-lg border border-rose-800/70 bg-rose-950/50 px-4 py-2.5 text-xs font-medium text-rose-200 transition hover:bg-rose-900/60"
-          >
-            清空存档重开
-          </button>
-        )}
+          <h1 className="text-3xl font-black tracking-tight text-[#3b200c] drop-shadow-[0_1px_0_rgba(255,255,255,0.8)]">
+            地牢大厨 · Chef Knight
+          </h1>
+          <p className="mt-1.5 max-w-md text-xs font-medium text-[#6b4226]">
+            挥舞锅铲深入四大手绘洞窟采集怪物食材，回温馨哥布林小馆烹煮 16 道美味料理，点亮四向铸铁炉灶技能树！
+          </p>
+
+          <div className="mt-3 flex flex-wrap justify-center gap-2 font-mono text-[11px] font-bold">
+            <span className="rounded-lg border-2 border-[#5c361a] bg-[#f3e1bc] px-2.5 py-0.5 text-[#3b200c]">
+              {counts.biomes} 区 · {counts.enemies} 怪 · {counts.recipes} 菜
+            </span>
+            <span className="rounded-lg border-2 border-[#5c361a] bg-[#f3e1bc] px-2.5 py-0.5 text-[#3b200c]">
+              炉灶树 {counts.skillNodes} 节点
+            </span>
+            <span className="rounded-lg border-2 border-[#5c361a] bg-[#f3e1bc] px-2.5 py-0.5 text-[#78350f]">
+              🏆 成就 {snapshot.unlockedAchievements.length}/{counts.achievements}
+            </span>
+            <span
+              className={`rounded-lg border-2 px-2.5 py-0.5 ${
+                ok
+                  ? 'border-[#166534] bg-[#dcfce7] text-[#14532d]'
+                  : 'border-[#991b1b] bg-[#fee2e2] text-[#7f1d1d]'
+              }`}
+            >
+              Data: {ok ? 'OK' : 'FAIL'}
+            </span>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={onEnterKitchen}
+              className="ck-gold-btn rounded-xl px-7 py-2.5 text-sm font-black tracking-wide"
+            >
+              {hasProgress ? '继续大厨冒险' : '进入大厨厨房'}
+            </button>
+            {snapshot.introSeen && (
+              <button
+                type="button"
+                onClick={onReplayIntro}
+                className="ck-wood-btn rounded-xl px-4 py-2.5 text-xs font-bold"
+              >
+                📖 重看序章漫画
+              </button>
+            )}
+            {hasProgress && (
+              <button
+                type="button"
+                onClick={onResetSave}
+                className="ck-crimson-btn rounded-xl px-4 py-2.5 text-xs font-bold"
+              >
+                清空存档重开
+              </button>
+            )}
+          </div>
+
+          <p className="mt-3 text-[11px] font-medium text-[#7c5130]">
+            WASD 移动 · 左键 /{' '}
+            <kbd className="rounded border border-[#8c5a32] bg-[#fff8e7] px-1.5 py-0.5 font-mono text-[#3b200c]">
+              Space
+            </kbd>{' '}
+            挥砍 ·{' '}
+            <kbd className="rounded border border-[#8c5a32] bg-[#fff8e7] px-1.5 py-0.5 font-mono text-[#3b200c]">
+              E
+            </kbd>{' '}
+            交互 ·{' '}
+            <kbd className="rounded border border-[#8c5a32] bg-[#fff8e7] px-1.5 py-0.5 font-mono text-[#3b200c]">
+              F1
+            </kbd>{' '}
+            调试面板
+          </p>
+        </div>
       </div>
-      <p className="mt-3 text-xs text-stone-500">
-        WASD 移动 · 鼠标瞄准挥砍 · <kbd className="rounded bg-stone-800 px-1.5 py-0.5 font-mono text-stone-300">E</kbd> 交互 ·{' '}
-        <kbd className="rounded bg-stone-800 px-1.5 py-0.5 font-mono text-stone-300">F1</kbd> /{' '}
-        <kbd className="rounded bg-stone-800 px-1.5 py-0.5 font-mono text-stone-300">`</kbd> 调试面板
-      </p>
     </div>
   );
 }

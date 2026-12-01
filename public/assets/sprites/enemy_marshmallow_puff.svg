@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+
+  </defs>
+
+    <ellipse cx="64" cy="112" rx="36" ry="9" fill="rgba(43,27,18,0.25)"/>
+    <!-- Fluffy toasted marshmallow cylinder -->
+    <rect x="26" y="30" width="76" height="76" rx="24" fill="#fffbeb" stroke="#2b1b12" stroke-width="5"/>
+    <!-- Pink frosting swirl cap -->
+    <path d="M26 48 Q46 58 64 46 Q82 58 102 48 C100 24 84 18 64 18 C44 18 28 24 26 48 Z" fill="#f472b6" stroke="#2b1b12" stroke-width="4.5" stroke-linejoin="round"/>
+    <!-- Sprinkles -->
+    <line x1="46" y1="30" x2="54" y2="34" stroke="#fef08a" stroke-width="4" stroke-linecap="round"/>
+    <line x1="74" y1="28" x2="82" y2="34" stroke="#38bdf8" stroke-width="4" stroke-linecap="round"/>
+    <!-- Cute puff cheeks & O-mouth cannon -->
+    <circle cx="48" cy="70" r="4.5" fill="#2b1b12"/>
+    <circle cx="80" cy="70" r="4.5" fill="#2b1b12"/>
+    <circle cx="64" cy="84" r="8" fill="#be185d" stroke="#2b1b12" stroke-width="3.5"/>
+    
+</svg>

@@ -28,6 +28,7 @@ export interface DepartingGoblin {
   y: number;
   vx: number;
   vy: number;
+  readonly recipeId: string;
   readonly dishIcon: string;
   remainingSec: number;
 }
@@ -279,6 +280,7 @@ export class CookingSystem implements IGameSystem {
       y: servedGoblin.y,
       vx: 70,
       vy: -65,
+      recipeId: recipe.id,
       dishIcon: recipe.visual.icon,
       remainingSec: 0.9,
     });
@@ -298,6 +300,8 @@ export class CookingSystem implements IGameSystem {
     nearCauldron: boolean;
     nearCounter: boolean;
     allowAutoInteract: boolean;
+    goblinCookCount: number;
+    goblinServerCount: number;
     selectedRecipeId: string;
     unlockedRecipes: readonly string[];
     inventory: Record<string, number>;
@@ -311,6 +315,8 @@ export class CookingSystem implements IGameSystem {
       nearCauldron,
       nearCounter,
       allowAutoInteract,
+      goblinCookCount,
+      goblinServerCount,
       selectedRecipeId,
       unlockedRecipes,
       inventory,
@@ -326,9 +332,10 @@ export class CookingSystem implements IGameSystem {
       this.serveCooldownSec = Math.max(0, this.serveCooldownSec - dtSec);
     }
 
-    // 1) Refill goblin queue up to MAX_QUEUED_CUSTOMERS
+    // 1) Refill goblin queue up to MAX_QUEUED_CUSTOMERS (faster refill when Goblin Waiters are hired)
     if (this.customers.length < MAX_QUEUED_CUSTOMERS) {
-      this.customerSpawnTimerSec -= dtSec;
+      const customerRate = 1 + goblinServerCount * 0.35;
+      this.customerSpawnTimerSec -= dtSec * customerRate;
       if (this.customerSpawnTimerSec <= 0) {
         this.customerSpawnTimerSec = CUSTOMER_RESPAWN_INTERVAL_SEC;
         this.spawnCustomerAtBack();
@@ -381,8 +388,10 @@ export class CookingSystem implements IGameSystem {
       }
     }
 
-    // 5) Auto-deposit at cauldron when player stands nearby
-    if (allowAutoInteract && nearCauldron && this.activeCook === null) {
+    // 5) Auto-deposit at cauldron when player stands nearby OR Goblin Sous-Chef is hired
+    const canCookAuto =
+      (allowAutoInteract && nearCauldron) || goblinCookCount > 0;
+    if (canCookAuto && this.activeCook === null) {
       const res = this.tryStartCooking({
         recipeId: selectedRecipeId,
         unlockedRecipes,
@@ -395,8 +404,10 @@ export class CookingSystem implements IGameSystem {
       }
     }
 
-    // 6) Auto-serve at counter when player carries cooked dishes
-    if (allowAutoInteract && nearCounter && this.serveCooldownSec <= 0) {
+    // 6) Auto-serve at counter when player is nearby OR Goblin Waiter is hired
+    const canServeAuto =
+      (allowAutoInteract && nearCounter) || goblinServerCount > 0;
+    if (canServeAuto && this.serveCooldownSec <= 0) {
       const res = this.tryServeOne({
         cookedDishes,
         dishPriceMult,

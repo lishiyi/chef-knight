@@ -52,9 +52,7 @@ export interface BiomeDef {
 }
 
 /**
- * All 4 original Biomes × 4 Layers structure.
- * Biome 1 (Fungal Foyer) is fully tuned for Phase 2 MVP;
- * Biomes 2–4 hold valid skeleton pools ready for Phase 3 full 12-monster expansion.
+ * Full 4 Biomes × 4 Layers configuration using all 12 progressive enemies and 4 biome traps.
  */
 export const BIOMES: readonly BiomeDef[] = [
   {
@@ -92,7 +90,7 @@ export const BIOMES: readonly BiomeDef[] = [
         clearKillTarget: 10,
         chestCount: 1,
         greenGemRange: [1, 2],
-        scrollDropChance: 0.35,
+        scrollDropChance: 0.4,
         hasBigChest: false,
       },
       {
@@ -106,7 +104,7 @@ export const BIOMES: readonly BiomeDef[] = [
         clearKillTarget: 14,
         chestCount: 1,
         greenGemRange: [1, 3],
-        scrollDropChance: 0.4,
+        scrollDropChance: 0.45,
         hasBigChest: false,
       },
       {
@@ -121,7 +119,7 @@ export const BIOMES: readonly BiomeDef[] = [
         clearKillTarget: 18,
         chestCount: 2,
         greenGemRange: [2, 3],
-        scrollDropChance: 0.45,
+        scrollDropChance: 0.5,
         hasBigChest: false,
       },
       {
@@ -136,7 +134,7 @@ export const BIOMES: readonly BiomeDef[] = [
         clearKillTarget: 22,
         chestCount: 2,
         greenGemRange: [2, 4],
-        scrollDropChance: 0.55,
+        scrollDropChance: 0.6,
         hasBigChest: true,
       },
     ],
@@ -169,46 +167,61 @@ export const BIOMES: readonly BiomeDef[] = [
     layers: [
       {
         layerIndex: 1,
-        spawnPool: [{ enemyId: 'sewer_prawn', weight: 100 }],
+        spawnPool: [
+          { enemyId: 'sewer_prawn', weight: 70 },
+          { enemyId: 'clam_snapper', weight: 30 },
+        ],
         baseSpawnIntervalSec: 1.3,
         maxConcurrentEnemies: 16,
         clearKillTarget: 14,
         chestCount: 1,
         greenGemRange: [2, 4],
-        scrollDropChance: 0.4,
+        scrollDropChance: 0.45,
         hasBigChest: false,
       },
       {
         layerIndex: 2,
-        spawnPool: [{ enemyId: 'sewer_prawn', weight: 100 }],
+        spawnPool: [
+          { enemyId: 'sewer_prawn', weight: 45 },
+          { enemyId: 'clam_snapper', weight: 40 },
+          { enemyId: 'ink_squid', weight: 15 },
+        ],
         baseSpawnIntervalSec: 1.15,
         maxConcurrentEnemies: 20,
         clearKillTarget: 18,
         chestCount: 2,
         greenGemRange: [3, 5],
-        scrollDropChance: 0.45,
+        scrollDropChance: 0.5,
         hasBigChest: false,
       },
       {
         layerIndex: 3,
-        spawnPool: [{ enemyId: 'sewer_prawn', weight: 100 }],
+        spawnPool: [
+          { enemyId: 'sewer_prawn', weight: 35 },
+          { enemyId: 'clam_snapper', weight: 35 },
+          { enemyId: 'ink_squid', weight: 30 },
+        ],
         baseSpawnIntervalSec: 1.0,
         maxConcurrentEnemies: 24,
         clearKillTarget: 22,
         chestCount: 2,
         greenGemRange: [3, 6],
-        scrollDropChance: 0.5,
+        scrollDropChance: 0.55,
         hasBigChest: false,
       },
       {
         layerIndex: 4,
-        spawnPool: [{ enemyId: 'sewer_prawn', weight: 100 }],
+        spawnPool: [
+          { enemyId: 'sewer_prawn', weight: 30 },
+          { enemyId: 'clam_snapper', weight: 35 },
+          { enemyId: 'ink_squid', weight: 35 },
+        ],
         baseSpawnIntervalSec: 0.9,
         maxConcurrentEnemies: 28,
         clearKillTarget: 26,
         chestCount: 3,
         greenGemRange: [4, 7],
-        scrollDropChance: 0.6,
+        scrollDropChance: 0.65,
         hasBigChest: true,
       },
     ],
@@ -241,7 +254,10 @@ export const BIOMES: readonly BiomeDef[] = [
     layers: [
       {
         layerIndex: 1,
-        spawnPool: [{ enemyId: 'carnivorous_plant', weight: 100 }],
+        spawnPool: [
+          { enemyId: 'carnivorous_plant', weight: 65 },
+          { enemyId: 'melon_boar', weight: 35 },
+        ],
         baseSpawnIntervalSec: 1.25,
         maxConcurrentEnemies: 18,
         clearKillTarget: 16,
@@ -252,7 +268,11 @@ export const BIOMES: readonly BiomeDef[] = [
       },
       {
         layerIndex: 2,
-        spawnPool: [{ enemyId: 'carnivorous_plant', weight: 100 }],
+        spawnPool: [
+          { enemyId: 'carnivorous_plant', weight: 45 },
+          { enemyId: 'melon_boar', weight: 40 },
+          { enemyId: 'pineapple_golem', weight: 15 },
+        ],
         baseSpawnIntervalSec: 1.1,
         maxConcurrentEnemies: 22,
         clearKillTarget: 20,
@@ -263,7 +283,11 @@ export const BIOMES: readonly BiomeDef[] = [
       },
       {
         layerIndex: 3,
-        spawnPool: [{ enemyId: 'carnivorous_plant', weight: 100 }],
+        spawnPool: [
+          { enemyId: 'carnivorous_plant', weight: 35 },
+          { enemyId: 'melon_boar', weight: 35 },
+          { enemyId: 'pineapple_golem', weight: 30 },
+        ],
         baseSpawnIntervalSec: 0.95,
         maxConcurrentEnemies: 26,
         clearKillTarget: 24,
@@ -274,7 +298,11 @@ export const BIOMES: readonly BiomeDef[] = [
       },
       {
         layerIndex: 4,
-        spawnPool: [{ enemyId: 'carnivorous_plant', weight: 100 }],
+        spawnPool: [
+          { enemyId: 'carnivorous_plant', weight: 30 },
+          { enemyId: 'melon_boar', weight: 35 },
+          { enemyId: 'pineapple_golem', weight: 35 },
+        ],
         baseSpawnIntervalSec: 0.85,
         maxConcurrentEnemies: 30,
         clearKillTarget: 28,
@@ -313,7 +341,10 @@ export const BIOMES: readonly BiomeDef[] = [
     layers: [
       {
         layerIndex: 1,
-        spawnPool: [{ enemyId: 'gummy_knight', weight: 100 }],
+        spawnPool: [
+          { enemyId: 'gummy_knight', weight: 65 },
+          { enemyId: 'marshmallow_puff', weight: 35 },
+        ],
         baseSpawnIntervalSec: 1.2,
         maxConcurrentEnemies: 20,
         clearKillTarget: 18,
@@ -324,7 +355,11 @@ export const BIOMES: readonly BiomeDef[] = [
       },
       {
         layerIndex: 2,
-        spawnPool: [{ enemyId: 'gummy_knight', weight: 100 }],
+        spawnPool: [
+          { enemyId: 'gummy_knight', weight: 45 },
+          { enemyId: 'marshmallow_puff', weight: 40 },
+          { enemyId: 'pepperoni_slime', weight: 15 },
+        ],
         baseSpawnIntervalSec: 1.05,
         maxConcurrentEnemies: 24,
         clearKillTarget: 22,
@@ -335,7 +370,11 @@ export const BIOMES: readonly BiomeDef[] = [
       },
       {
         layerIndex: 3,
-        spawnPool: [{ enemyId: 'gummy_knight', weight: 100 }],
+        spawnPool: [
+          { enemyId: 'gummy_knight', weight: 35 },
+          { enemyId: 'marshmallow_puff', weight: 35 },
+          { enemyId: 'pepperoni_slime', weight: 30 },
+        ],
         baseSpawnIntervalSec: 0.9,
         maxConcurrentEnemies: 28,
         clearKillTarget: 26,
@@ -346,7 +385,11 @@ export const BIOMES: readonly BiomeDef[] = [
       },
       {
         layerIndex: 4,
-        spawnPool: [{ enemyId: 'gummy_knight', weight: 100 }],
+        spawnPool: [
+          { enemyId: 'gummy_knight', weight: 30 },
+          { enemyId: 'marshmallow_puff', weight: 35 },
+          { enemyId: 'pepperoni_slime', weight: 35 },
+        ],
         baseSpawnIntervalSec: 0.8,
         maxConcurrentEnemies: 32,
         clearKillTarget: 32,
