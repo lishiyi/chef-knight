@@ -146,8 +146,21 @@ export function ResultScreen({
             </div>
 
             <div className="ck-parchment-card rounded-2xl p-3">
-              <div className="text-xs font-black text-[#5c361a]">
-                🧺 本轮收集食材（已自动入包）
+              <div className="flex items-center justify-between text-xs font-black text-[#5c361a]">
+                <span>🧺 本轮收集食材（已自动入包）</span>
+                {summary.spiceBagsCollected > 0 && (
+                  <span
+                    data-testid="result-spice-bags"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#d97706] bg-[#fef3c7] px-2 py-0.5 font-mono text-[11px] font-black text-[#92400e]"
+                  >
+                    <img
+                      src={CORE_SPRITES.spiceBag}
+                      alt=""
+                      className="h-3.5 w-3.5 object-contain"
+                    />
+                    +{summary.spiceBagsCollected} 香料袋
+                  </span>
+                )}
               </div>
               {collectedEntries.length > 0 ? (
                 <div className="mt-2 flex flex-wrap gap-1.5">

@@ -7,6 +7,7 @@ export type InteractableKind =
   | 'cauldron'
   | 'recipe_book'
   | 'serving_counter'
+  | 'seasoning_station'
   | 'skill_tree'
   | 'quest_board';
 
@@ -104,6 +105,18 @@ const KITCHEN_OBSTACLES: readonly RectObstacle[] = [
     solid: true,
   },
   {
+    id: 'station_seasoning',
+    x: 590,
+    y: 514,
+    width: 100,
+    height: 84,
+    fillColor: '#5c3416',
+    strokeColor: '#fbbf24',
+    labelZh: '秘制调味台',
+    icon: '🌶️',
+    solid: true,
+  },
+  {
     id: 'station_quest_board',
     x: 916,
     y: 510,
@@ -120,6 +133,7 @@ const KITCHEN_OBSTACLES: readonly RectObstacle[] = [
 export function getKitchenLayout(
   selectedBiomeId: BiomeId = 'fungal_foyer',
   unlockedBiomeCount: number = 1,
+  seasoningUnlocked: boolean = false,
 ): SceneLayout {
   const biome = BIOMES_BY_ID.get(selectedBiomeId);
   const biomeLabel = biome ? `${biome.nameZh}（${biome.name}）` : '菌菇前厅（Fungal Foyer）';
@@ -206,6 +220,21 @@ export function getKitchenLayout(
         interactRadius: 52,
         accentColor: '#f59e0b',
         icon: '🔥',
+      },
+      {
+        id: 'zone_seasoning',
+        kind: 'seasoning_station',
+        labelZh: seasoningUnlocked ? '秘制调味台' : '秘制调味台（待解锁）',
+        promptZh: seasoningUnlocked
+          ? '端着料理靠近自动撒香料袋，使料理售价直接 ×3！（按 E 或点击手动撒料）'
+          : '在四向炉灶技能树左侧解锁「秘制调味台」，即可消耗香料袋让料理售价 ×3',
+        x: 590,
+        y: 514,
+        width: 100,
+        height: 84,
+        interactRadius: 56,
+        accentColor: '#fbbf24',
+        icon: '🌶️',
       },
       {
         id: 'zone_quest_board',

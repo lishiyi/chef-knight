@@ -35,13 +35,20 @@ export interface DepartingGoblin {
 
 export interface KitchenStepCallbacks {
   readonly onCookStarted: (recipe: RecipeDef) => void;
-  readonly onDishCooked: (recipe: RecipeDef) => void;
-  readonly onDishServed: (recipe: RecipeDef, goldEarned: number) => void;
+  readonly onDishCooked: (recipe: RecipeDef, batchQty: number) => void;
+  readonly onDishSeasoned?: (seasonedCount: number, remainingBags: number) => void;
+  readonly onDishServed: (
+    recipe: RecipeDef,
+    goldEarned: number,
+    seasoned: boolean,
+  ) => void;
 }
 
 const MAX_QUEUED_CUSTOMERS = 4;
 const CUSTOMER_RESPAWN_INTERVAL_SEC = 3.0;
 const SERVE_DEBOUNCE_SEC = 0.35;
+const SEASON_DEBOUNCE_SEC = 0.28;
+const SEASONING_VALUE_MULTIPLIER = 3;
 const GOBLIN_SLIDE_SPEED = 200;
 
 /** Queue slots neatly positioned along the north side of the serving counter (880..1070, y=260). */
@@ -87,6 +94,25 @@ export function getHighestUnlockedRecipeId(
   return starter?.id ?? 'mushroom_soup';
 }
 
+/**
+ * Returns the highest-tier unlocked recipe the chef can currently afford with
+ * their inventory, or null if no unlocked recipe has enough ingredients.
+ */
+export function getBestAffordableRecipeId(
+  unlockedRecipeIds: readonly string[],
+  inventory: Readonly<Record<string, number>>,
+): string | null {
+  let best: RecipeDef | null = null;
+  for (const id of unlockedRecipeIds) {
+    const def = RECIPES_BY_ID.get(id);
+    if (!def || !canAffordRecipe(def, inventory)) continue;
+    if (!best || def.tier > best.tier) {
+      best = def;
+    }
+  }
+  return best?.id ?? null;
+}
+
 export function getTotalCookedCount(
   cookedDishes: Readonly<Record<string, number>>,
 ): number {
@@ -130,6 +156,7 @@ export class CookingSystem implements IGameSystem {
   private readonly departingCustomers: DepartingGoblin[] = [];
   private customerSpawnTimerSec = CUSTOMER_RESPAWN_INTERVAL_SEC;
   private serveCooldownSec = 0;
+  private seasonCooldownSec = 0;
   private goblinSeq = 0;
 
   init(eventBus: EventBus): void {
@@ -142,8 +169,9 @@ export class CookingSystem implements IGameSystem {
   }
 
   resetRun(): void {
-    // Dungeon run resets never erase kitchen progression; only clear transient serve debounce.
+    // Dungeon run resets never erase kitchen progression; only clear transient debounces.
     this.serveCooldownSec = 0;
+    this.seasonCooldownSec = 0;
   }
 
   dispose(): void {
@@ -158,6 +186,7 @@ export class CookingSystem implements IGameSystem {
     this.customers.length = 0;
     this.departingCustomers.length = 0;
     this.serveCooldownSec = 0;
+    this.seasonCooldownSec = 0;
     this.customerSpawnTimerSec = CUSTOMER_RESPAWN_INTERVAL_SEC;
     this.seedInitialCustomers();
   }
@@ -239,12 +268,58 @@ export class CookingSystem implements IGameSystem {
   }
 
   /**
+   * Atomically sprinkles 1 dungeon Spice Bag onto 1 carried unseasoned dish,
+   * upgrading its sell value by 3× when served to goblin customers.
+   */
+  trySeasonOne(options: {
+    seasoningUnlocked: boolean;
+    cookedDishes: Readonly<Record<string, number>>;
+    seasoningState: { seasoningBags: number; seasonedDishCount: number };
+    onDishSeasoned?: (seasonedCount: number, remainingBags: number) => void;
+  }): {
+    seasoned: boolean;
+    reason?: 'locked' | 'cooldown' | 'no_bags' | 'no_unseasoned_dishes';
+  } {
+    if (!options.seasoningUnlocked) {
+      return { seasoned: false, reason: 'locked' };
+    }
+    if (this.seasonCooldownSec > 0) {
+      return { seasoned: false, reason: 'cooldown' };
+    }
+    const totalDishes = getTotalCookedCount(options.cookedDishes);
+    if (options.seasoningState.seasonedDishCount > totalDishes) {
+      options.seasoningState.seasonedDishCount = totalDishes;
+    }
+    if (totalDishes <= 0 || options.seasoningState.seasonedDishCount >= totalDishes) {
+      return { seasoned: false, reason: 'no_unseasoned_dishes' };
+    }
+    if (options.seasoningState.seasoningBags <= 0) {
+      return { seasoned: false, reason: 'no_bags' };
+    }
+
+    options.seasoningState.seasoningBags -= 1;
+    options.seasoningState.seasonedDishCount += 1;
+    this.seasonCooldownSec = SEASON_DEBOUNCE_SEC;
+    options.onDishSeasoned?.(
+      options.seasoningState.seasonedDishCount,
+      options.seasoningState.seasoningBags,
+    );
+    return { seasoned: true };
+  }
+
+  /**
    * Atomically serves one dish to the front-of-line goblin customer with debounce protection.
+   * Consumes one seasoned charge if available for 3× gold payout.
    */
   tryServeOne(options: {
     cookedDishes: Record<string, number>;
     dishPriceMult: number;
-    onDishServed: (recipe: RecipeDef, goldEarned: number) => void;
+    seasoningState?: { seasonedDishCount: number };
+    onDishServed: (
+      recipe: RecipeDef,
+      goldEarned: number,
+      seasoned: boolean,
+    ) => void;
   }): { served: boolean; reason?: 'cooldown' | 'no_customers' | 'no_dishes' } {
     if (this.serveCooldownSec > 0) {
       return { served: false, reason: 'cooldown' };
@@ -266,11 +341,26 @@ export class CookingSystem implements IGameSystem {
       options.cookedDishes[recipe.id] = nextQty;
     }
 
+    let seasoned = false;
+    if (options.seasoningState && options.seasoningState.seasonedDishCount > 0) {
+      options.seasoningState.seasonedDishCount -= 1;
+      seasoned = true;
+    }
+    if (options.seasoningState) {
+      const remainingTotal = getTotalCookedCount(options.cookedDishes);
+      if (options.seasoningState.seasonedDishCount > remainingTotal) {
+        options.seasoningState.seasonedDishCount = remainingTotal;
+      }
+    }
+
     const mult =
       Number.isFinite(options.dishPriceMult) && options.dishPriceMult > 0
         ? options.dishPriceMult
         : 1;
-    const goldEarned = Math.max(1, Math.round(recipe.sellPriceGold * mult));
+    const baseGold = Math.max(1, Math.round(recipe.sellPriceGold * mult));
+    const goldEarned = seasoned
+      ? baseGold * SEASONING_VALUE_MULTIPLIER
+      : baseGold;
 
     // Pop front goblin into cheerful walk-off state and advance queue slots
     const servedGoblin = this.customers.shift()!;
@@ -291,7 +381,7 @@ export class CookingSystem implements IGameSystem {
       recipeId: recipe.id,
       goldEarned,
     });
-    options.onDishServed(recipe, goldEarned);
+    options.onDishServed(recipe, goldEarned, seasoned);
     return { served: true };
   }
 
@@ -299,6 +389,7 @@ export class CookingSystem implements IGameSystem {
     dtSec: number;
     nearCauldron: boolean;
     nearCounter: boolean;
+    nearSeasoning?: boolean;
     allowAutoInteract: boolean;
     goblinCookCount: number;
     goblinServerCount: number;
@@ -307,13 +398,17 @@ export class CookingSystem implements IGameSystem {
     inventory: Record<string, number>;
     cookedDishes: Record<string, number>;
     cookSpeedMult: number;
+    cauldronBatchSize?: number;
     dishPriceMult: number;
+    seasoningUnlocked?: boolean;
+    seasoningState?: { seasoningBags: number; seasonedDishCount: number };
     callbacks: KitchenStepCallbacks;
   }): boolean {
     const {
       dtSec,
       nearCauldron,
       nearCounter,
+      nearSeasoning = false,
       allowAutoInteract,
       goblinCookCount,
       goblinServerCount,
@@ -322,7 +417,10 @@ export class CookingSystem implements IGameSystem {
       inventory,
       cookedDishes,
       cookSpeedMult,
+      cauldronBatchSize = 1,
       dishPriceMult,
+      seasoningUnlocked = false,
+      seasoningState,
       callbacks,
     } = options;
 
@@ -330,6 +428,9 @@ export class CookingSystem implements IGameSystem {
 
     if (this.serveCooldownSec > 0) {
       this.serveCooldownSec = Math.max(0, this.serveCooldownSec - dtSec);
+    }
+    if (this.seasonCooldownSec > 0) {
+      this.seasonCooldownSec = Math.max(0, this.seasonCooldownSec - dtSec);
     }
 
     // 1) Refill goblin queue up to MAX_QUEUED_CUSTOMERS (faster refill when Goblin Waiters are hired)
@@ -378,12 +479,13 @@ export class CookingSystem implements IGameSystem {
         this.activeCook = null;
         const finishedRecipe = RECIPES_BY_ID.get(finishedId);
         if (finishedRecipe) {
+          const batchQty = Math.max(1, Math.round(cauldronBatchSize));
           cookedDishes[finishedRecipe.id] =
-            (cookedDishes[finishedRecipe.id] ?? 0) + 1;
+            (cookedDishes[finishedRecipe.id] ?? 0) + batchQty;
           this.eventBus?.emit('cooking:completed', {
             recipeId: finishedRecipe.id,
           });
-          callbacks.onDishCooked(finishedRecipe);
+          callbacks.onDishCooked(finishedRecipe, batchQty);
         }
       }
     }
@@ -404,13 +506,31 @@ export class CookingSystem implements IGameSystem {
       }
     }
 
-    // 6) Auto-serve at counter when player is nearby OR Goblin Waiter is hired
+    // 6) Auto-season dishes at Seasoning Station (near station OR Goblin Waiter sprinkles spice)
+    const canSeasonAuto =
+      seasoningUnlocked &&
+      seasoningState !== undefined &&
+      ((allowAutoInteract && nearSeasoning) || goblinServerCount > 0);
+    if (canSeasonAuto && this.seasonCooldownSec <= 0 && seasoningState) {
+      const res = this.trySeasonOne({
+        seasoningUnlocked,
+        cookedDishes,
+        seasoningState,
+        onDishSeasoned: callbacks.onDishSeasoned,
+      });
+      if (res.seasoned) {
+        changed = true;
+      }
+    }
+
+    // 7) Auto-serve at counter when player is nearby OR Goblin Waiter is hired
     const canServeAuto =
       (allowAutoInteract && nearCounter) || goblinServerCount > 0;
     if (canServeAuto && this.serveCooldownSec <= 0) {
       const res = this.tryServeOne({
         cookedDishes,
         dishPriceMult,
+        seasoningState,
         onDishServed: callbacks.onDishServed,
       });
       if (res.served) {

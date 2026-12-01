@@ -110,9 +110,9 @@ export interface RollingPinProjectile {
   readonly id: string;
   x: number;
   y: number;
-  readonly vx: number;
-  readonly vy: number;
-  readonly angleRad: number;
+  vx: number;
+  vy: number;
+  angleRad: number;
   readonly halfWidth: number;
   readonly damage: number;
   traveledDist: number;

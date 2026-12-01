@@ -7,6 +7,7 @@ import {
   ART_ASSETS,
   BIOMES,
   ENEMIES,
+  formatNumber,
   getAllCanvasAssetUrls,
   getBiomeBannerUrl,
   getSkillNodeSpriteUrl,
@@ -122,22 +123,22 @@ describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
       expect(s0.run.biomeId).toBe(biomeId);
       expect(s0.diagnostics.trapCount).toBeGreaterThanOrEqual(2);
 
-      // Spawn enemies around player in Fungal Foyer so all 4 signature skills trigger cleanly
+      // Spawn sturdy enemies around player's 72px spatula orbit ring so all 4 signature skills connect cleanly
       if (biomeId === 'fungal_foyer') {
         for (let k = 0; k < 6; k += 1) {
           const angle = (k * Math.PI * 2) / 6;
-          engine.spawnDebugEnemy('tomato', {
-            x: s0.player.x + Math.cos(angle) * 68,
-            y: s0.player.y + Math.sin(angle) * 68,
+          engine.spawnDebugEnemy('pineapple_golem', {
+            x: s0.player.x + Math.cos(angle) * 72,
+            y: s0.player.y + Math.sin(angle) * 72,
           });
         }
         // Run ~7 seconds of combat so Rolling Pin (4.5s), Hammer (5.5s), Spatulas & Chain Lightning all trigger
         for (let t = 0; t < 440; t += 1) {
           engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
           if (t % 90 === 0 && engine.getSnapshot().diagnostics.enemyCount < 4) {
-            engine.spawnDebugEnemy('tomato', {
-              x: s0.player.x + 65,
-              y: s0.player.y + 10,
+            engine.spawnDebugEnemy('pineapple_golem', {
+              x: s0.player.x + 72,
+              y: s0.player.y,
             });
           }
         }
@@ -233,6 +234,7 @@ describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
       new SaveManager('test_v1_kb_particles', createMemoryStorage()),
     );
     engine.setGodMode(true);
+    engine.setAutoAttack(false);
     engine.setControlMode('keyboard_only');
     engine.goToScene('kitchen');
     engine.goToScene('dungeon');
@@ -286,7 +288,7 @@ describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
       ...SKILL_TREE_NODES.map((n) => getSkillNodeSpriteUrl(n.id)),
     ]);
 
-    expect(allUrls.size).toBe(74);
+    expect(allUrls.size).toBe(76);
     for (const url of allUrls) {
       const assetsIdx = url.indexOf('assets/');
       const rel = assetsIdx >= 0 ? url.slice(assetsIdx) : url.replace(/^\//, '');
@@ -298,6 +300,114 @@ describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
       ).toBeGreaterThan(200);
     }
   });
+
+  it('aligns with original Chef Knight cozy rules: peaceful monsters, Tier-1-only Layer 1 spawns, default auto-attack, and smart kitchen recipe selection', () => {
+    // 1) All 12 monsters have 0 contact damage (only Carnivorous Plant uses telegraphed snapper bite)
+    for (const enemy of ENEMIES) {
+      expect(enemy.contactDamage, `${enemy.id} should not deal contact damage`).toBe(0);
+    }
+    const plant = ENEMIES.find((e) => e.id === 'carnivorous_plant');
+    expect(plant?.aiType).toBe('snapper');
+
+    // 2) Every biome's Layer 1 introduces only Tier-1 enemy; Biome 1 spore trap deals 0 damage
+    for (const biome of BIOMES) {
+      expect(biome.layers[0].spawnPool).toHaveLength(1);
+    }
+    expect(BIOMES[0]?.trap.damage).toBe(0);
+
+    // 3) Default autoAttack is true & returning to Kitchen auto-picks affordable unlocked recipe
+    const engine = new GameEngine(
+      new SaveManager('test_v1_original_fidelity', createMemoryStorage()),
+    );
+    expect(engine.getSnapshot().autoAttack).toBe(true);
+    engine.unlockRecipe('tomato_broth');
+    engine.grantDebugIngredient('mushroom', 4);
+    expect(engine.getSnapshot().cooking.activeRecipeId).toBe('tomato_broth');
+    engine.goToScene('kitchen');
+    expect(engine.getSnapshot().cooking.activeRecipeId).toBe('mushroom_soup');
+    engine.destroy();
+  });
+
+  it('supports Phase 3.8: formatNumber K/M/B/T, 23 unique stove nodes, Seasoning Station 3x payout, Gamepad safety, and 4-step Onboarding Guide Ribbon', () => {
+    // 1) Large number formatting keeps exact digits < 10_000 and scales cleanly above
+    expect(formatNumber(0)).toBe('0');
+    expect(formatNumber(9999)).toBe('9999');
+    expect(formatNumber(12_500)).toBe('12.5K');
+    expect(formatNumber(3_420_000)).toBe('3.42M');
+    expect(formatNumber(1_200_000_000)).toBe('1.2B');
+    expect(formatNumber(5_000_000_000_000)).toBe('5T');
+
+    // 2) Expanded 23-node Four-Way Stove Skill Tree has zero overlapping grid coordinates
+    expect(SKILL_TREE_NODES).toHaveLength(23);
+    const coordKeys = new Set(
+      SKILL_TREE_NODES.map((n) => `${n.stovePos.x},${n.stovePos.y}`),
+    );
+    expect(coordKeys.size).toBe(SKILL_TREE_NODES.length);
+
+    // 3) 4-Step Non-Blocking Onboarding Guide Ribbon lifecycle
+    const engine = new GameEngine(
+      new SaveManager('test_v1_phase38', createMemoryStorage()),
+    );
+    engine.goToScene('kitchen');
+    expect(engine.getSnapshot().onboardingHint).toContain('1/4');
+
+    engine.goToScene('dungeon');
+    expect(engine.getSnapshot().onboardingHint).toContain('2/4');
+    // Node-safe Gamepad poll never throws
+    engine.input.pollGamepad();
+    expect(engine.getSnapshot().gamepadConnected).toBe(false);
+
+    engine.goToScene('kitchen');
+    engine.grantDebugIngredient('mushroom', 2);
+    expect(engine.getSnapshot().onboardingHint).toContain('3/4');
+
+    engine.grantDebugCurrency('gold', 100);
+    engine.grantDebugCurrency('redGems', 2);
+    expect(engine.getSnapshot().onboardingHint).toContain('4/4');
+
+    // 4) Seasoning Station 3x sell payout & onboarding auto-hide after purchasing skills
+    expect(engine.triggerSeasonNow()).toBe(false); // locked before skill unlock
+    expect(engine.purchaseSkill('left_gourmet_pricing')).toBe(true);
+    expect(engine.getSnapshot().onboardingHint).toBeNull(); // auto-hidden permanently!
+    expect(engine.purchaseSkill('left_seasoning_station')).toBe(true);
+    expect(engine.getSnapshot().cooking.seasoningUnlocked).toBe(true);
+
+    // Serve 1 unseasoned vs 1 seasoned Mushroom Soup and verify exact 3x payout
+    engine.craftCurrentDishInstant();
+    engine.craftCurrentDishInstant();
+    const goldBeforeUnseasoned = engine.getSnapshot().currencies.gold;
+    expect(engine.triggerServeNow()).toBe(true);
+    const unseasonedPayout =
+      engine.getSnapshot().currencies.gold - goldBeforeUnseasoned;
+    expect(unseasonedPayout).toBeGreaterThan(0);
+
+    // Advance past serve debounce, season 1 dish with 1 Spice Bag, and serve for 3x gold
+    for (let i = 0; i < 30; i += 1) {
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    }
+    engine.grantDebugSpiceBags(1);
+    expect(engine.triggerSeasonNow()).toBe(true);
+    expect(engine.getSnapshot().cooking.seasoningBags).toBe(0);
+    expect(engine.getSnapshot().cooking.seasonedDishCount).toBe(1);
+
+    const goldBeforeSeasoned = engine.getSnapshot().currencies.gold;
+    expect(engine.triggerServeNow()).toBe(true);
+    const seasonedPayout =
+      engine.getSnapshot().currencies.gold - goldBeforeSeasoned;
+    expect(seasonedPayout).toBe(unseasonedPayout * 3);
+
+    // 5) Maxed skills activate portalQuotaMult, cauldronBatchSize, signaturePowerMult & exponential prestige
+    engine.maxAllSkills();
+    const maxed = engine.getSnapshot().effectiveStats;
+    expect(maxed.portalQuotaMult).toBeLessThan(0.6);
+    expect(maxed.cauldronBatchSize).toBe(4);
+    expect(maxed.signaturePowerMult).toBeGreaterThan(2);
+    expect(maxed.signatureCooldownMult).toBeLessThan(0.6);
+    expect(maxed.dishPriceMult).toBeGreaterThan(20);
+
+    engine.destroy();
+  });
 });
+
 
 

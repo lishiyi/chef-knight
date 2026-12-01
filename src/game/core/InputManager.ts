@@ -38,7 +38,18 @@ export class InputManager {
   private primaryMouseHeld = false;
   private primaryAttackQueued = false;
   private interactQueued = false;
+  private cancelQueued = false;
   private clickQueued: CanvasPoint | null = null;
+
+  // Gamepad runtime state (Standard Mapping: Xbox / PlayStation / Steam Deck)
+  private gamepadConnected = false;
+  private gpMoveX = 0;
+  private gpMoveY = 0;
+  private gpAimX = 0;
+  private gpAimY = 0;
+  private gpAttackHeld = false;
+  private gpPrevInteractBtn = false;
+  private gpPrevCancelBtn = false;
 
   attach(canvas: HTMLCanvasElement): void {
     this.detach();
@@ -85,13 +96,110 @@ export class InputManager {
     this.primaryMouseHeld = false;
     this.primaryAttackQueued = false;
     this.interactQueued = false;
+    this.cancelQueued = false;
     this.clickQueued = null;
+    this.gpMoveX = 0;
+    this.gpMoveY = 0;
+    this.gpAimX = 0;
+    this.gpAimY = 0;
+    this.gpAttackHeld = false;
   }
 
-  /** Normalized 8-directional WASD / Arrow keyboard axis. */
+  /** Polls the first active Standard Gamepad cleanly (safe no-op in Node/Vitest). */
+  pollGamepad(): void {
+    if (
+      typeof navigator === 'undefined' ||
+      typeof navigator.getGamepads !== 'function'
+    ) {
+      this.gamepadConnected = false;
+      return;
+    }
+
+    const pads = navigator.getGamepads();
+    let activePad: Gamepad | null = null;
+    if (pads) {
+      for (const p of pads) {
+        if (p && p.connected) {
+          activePad = p;
+          break;
+        }
+      }
+    }
+
+    if (!activePad) {
+      this.gamepadConnected = false;
+      this.gpMoveX = 0;
+      this.gpMoveY = 0;
+      this.gpAimX = 0;
+      this.gpAimY = 0;
+      this.gpAttackHeld = false;
+      this.gpPrevInteractBtn = false;
+      this.gpPrevCancelBtn = false;
+      return;
+    }
+
+    this.gamepadConnected = true;
+    const deadzone = 0.2;
+    const rawLx = activePad.axes[0] ?? 0;
+    const rawLy = activePad.axes[1] ?? 0;
+    let mx = Math.abs(rawLx) >= deadzone ? rawLx : 0;
+    let my = Math.abs(rawLy) >= deadzone ? rawLy : 0;
+
+    // D-pad buttons (12=Up, 13=Down, 14=Left, 15=Right)
+    if (activePad.buttons[14]?.pressed) mx -= 1;
+    if (activePad.buttons[15]?.pressed) mx += 1;
+    if (activePad.buttons[12]?.pressed) my -= 1;
+    if (activePad.buttons[13]?.pressed) my += 1;
+
+    const mLen = Math.hypot(mx, my);
+    if (mLen > 1) {
+      mx /= mLen;
+      my /= mLen;
+    }
+    this.gpMoveX = mx;
+    this.gpMoveY = my;
+
+    const rawRx = activePad.axes[2] ?? 0;
+    const rawRy = activePad.axes[3] ?? 0;
+    const rLen = Math.hypot(rawRx, rawRy);
+    if (rLen >= 0.28) {
+      this.gpAimX = rawRx / rLen;
+      this.gpAimY = rawRy / rLen;
+    } else {
+      this.gpAimX = 0;
+      this.gpAimY = 0;
+    }
+
+    // Standard buttons: A(0), B(1), X(2), RB(5), RT(7)
+    const btnA = Boolean(activePad.buttons[0]?.pressed);
+    const btnB = Boolean(activePad.buttons[1]?.pressed);
+    const btnX = Boolean(activePad.buttons[2]?.pressed);
+    const btnRB = Boolean(activePad.buttons[5]?.pressed);
+    const btnRT = Boolean(activePad.buttons[7]?.pressed);
+
+    this.gpAttackHeld = btnA || btnX || btnRB || btnRT;
+    if (btnA && !this.gpPrevInteractBtn) {
+      this.interactQueued = true;
+    }
+    if (btnB && !this.gpPrevCancelBtn) {
+      this.cancelQueued = true;
+    }
+    this.gpPrevInteractBtn = btnA;
+    this.gpPrevCancelBtn = btnB;
+  }
+
+  isGamepadConnected(): boolean {
+    return this.gamepadConnected;
+  }
+
+  getGamepadAimAxis(): InputAxis {
+    return { x: this.gpAimX, y: this.gpAimY };
+  }
+
+  /** Normalized 8-directional WASD / Arrow keyboard + analog Gamepad move axis. */
   getKeyboardMoveAxis(): InputAxis {
-    let x = 0;
-    let y = 0;
+    let x = this.gpMoveX;
+    let y = this.gpMoveY;
     if (this.pressedCodes.has('KeyA') || this.pressedCodes.has('ArrowLeft')) {
       x -= 1;
     }
@@ -104,9 +212,9 @@ export class InputManager {
     if (this.pressedCodes.has('KeyS') || this.pressedCodes.has('ArrowDown')) {
       y += 1;
     }
-    if (x !== 0 && y !== 0) {
-      const invLen = 1 / Math.SQRT2;
-      return { x: x * invLen, y: y * invLen };
+    const len = Math.hypot(x, y);
+    if (len > 1) {
+      return { x: x / len, y: y / len };
     }
     return { x, y };
   }
@@ -119,12 +227,15 @@ export class InputManager {
     return this.mouseHasMoved;
   }
 
-  /** True if primary attack button (mouse or Space/J) is held or queued since last tick. */
+  /** True if primary attack button (mouse, Space/J, or Gamepad A/X/RB/RT) is held or queued. */
   consumePrimaryAttackActive(): boolean {
     const keyAttackHeld =
       this.pressedCodes.has('Space') || this.pressedCodes.has('KeyJ');
     const active =
-      this.primaryMouseHeld || keyAttackHeld || this.primaryAttackQueued;
+      this.primaryMouseHeld ||
+      keyAttackHeld ||
+      this.gpAttackHeld ||
+      this.primaryAttackQueued;
     this.primaryAttackQueued = false;
     return active;
   }
@@ -132,6 +243,12 @@ export class InputManager {
   consumeInteractPressed(): boolean {
     const queued = this.interactQueued;
     this.interactQueued = false;
+    return queued;
+  }
+
+  consumeCancelPressed(): boolean {
+    const queued = this.cancelQueued;
+    this.cancelQueued = false;
     return queued;
   }
 

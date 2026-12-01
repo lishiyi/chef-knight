@@ -2,6 +2,7 @@ import {
   BIOMES,
   BIOMES_BY_ID,
   CORE_SPRITES,
+  formatNumber,
   getCurrencySpriteUrl,
   getDishSpriteUrl,
   getIngredientSpriteUrl,
@@ -56,8 +57,13 @@ export function CookingModal({
                 {RECIPES.length}）
               </h2>
               <p className="mt-0.5 text-xs text-amber-100/80">
-                大锅默认选用最高阶菜谱；缺料时可切换其他配方（售价已含{' '}
-                {Math.round(effectiveStats.dishPriceMult * 100)}% 炉灶溢价）。
+                售价已含 {Math.round(effectiveStats.dishPriceMult * 100)}% 炉灶溢价
+                {effectiveStats.cauldronBatchSize > 1
+                  ? ` · 每锅出 ${effectiveStats.cauldronBatchSize} 碗`
+                  : ''}
+                {effectiveStats.seasoningUnlocked
+                  ? ' · ✨ 调味台撒料 ×3 售价'
+                  : ''}
               </p>
             </div>
           </div>
@@ -164,10 +170,10 @@ export function CookingModal({
                               alt=""
                               className="h-3.5 w-3.5 object-contain"
                             />
-                            {effGold}
+                            {formatNumber(effGold)}
                             {effGold > recipe.sellPriceGold && (
                               <span className="ml-0.5 text-[10px] text-[#8c6b4a] line-through">
-                                {recipe.sellPriceGold}
+                                {formatNumber(recipe.sellPriceGold)}
                               </span>
                             )}
                           </span>

@@ -1,8 +1,10 @@
 import type { BiomeId } from './types';
 
 export type EnemyAiType =
+  | 'wander'
   | 'chase'
   | 'stationary_spawner'
+  | 'snapper'
   | 'ranged_spitter'
   | 'charger';
 
@@ -40,11 +42,11 @@ export interface EnemyDef {
 
 /**
  * Full 12 original-scale enemies (3 tiers × 4 Biomes).
- * Locked entries: Mushroom, Tomato, Spider Eggs (Biome 1), Carnivorous Plant (Biome 3).
- * Remaining entries marked `isThemeSupplement: true` per Section 2.4 naming policy.
+ * Original Chef Knight fidelity: monsters are cozy harvestable creatures that wander/herd
+ * without dealing contact damage; only Biome 3's Carnivorous Plant snaps with clear telegraphing.
  */
 export const ENEMIES: readonly EnemyDef[] = [
-  // === Biome 1: Fungal Foyer (locked) ===
+  // === Biome 1: Fungal Foyer (locked — 100% peaceful starter monsters) ===
   {
     id: 'mushroom',
     name: 'Mushroom',
@@ -52,10 +54,11 @@ export const ENEMIES: readonly EnemyDef[] = [
     biomeId: 'fungal_foyer',
     tierInBiome: 1,
     maxHp: 20, // ~2 hits at base damage 10
-    moveSpeed: 72,
-    contactDamage: 8,
+    moveSpeed: 34,
+    contactDamage: 0,
     radius: 17,
-    aiType: 'chase',
+    aiType: 'wander',
+    aiParams: { herdPull: 0.45, changeDirSec: 2.2 },
     guaranteedDrop: { ingredientId: 'mushroom', minQty: 1, maxQty: 1 },
     visual: { fillColor: '#c26a4a', strokeColor: '#fde68a', icon: '🍄' },
   },
@@ -66,10 +69,11 @@ export const ENEMIES: readonly EnemyDef[] = [
     biomeId: 'fungal_foyer',
     tierInBiome: 2,
     maxHp: 40, // ~4 hits at base damage 10
-    moveSpeed: 84,
-    contactDamage: 12,
+    moveSpeed: 38,
+    contactDamage: 0,
     radius: 20,
-    aiType: 'chase',
+    aiType: 'wander',
+    aiParams: { herdPull: 0.42, changeDirSec: 2.0 },
     guaranteedDrop: { ingredientId: 'tomato', minQty: 1, maxQty: 1 },
     visual: { fillColor: '#dc2626', strokeColor: '#fca5a5', icon: '🍅' },
   },
@@ -81,7 +85,7 @@ export const ENEMIES: readonly EnemyDef[] = [
     tierInBiome: 3,
     maxHp: 50,
     moveSpeed: 0,
-    contactDamage: 10,
+    contactDamage: 0,
     radius: 22,
     aiType: 'stationary_spawner',
     aiParams: { spawnIntervalSec: 4.5, maxChildren: 3 },
@@ -90,7 +94,7 @@ export const ENEMIES: readonly EnemyDef[] = [
     visual: { fillColor: '#cbd5e1', strokeColor: '#475569', icon: '🕸️' },
   },
 
-  // === Biome 2: Seafood Sewers (主题补全项) ===
+  // === Biome 2: Seafood Sewers (peaceful seafood creatures; Sewer Geyser is the hazard) ===
   {
     id: 'sewer_prawn',
     name: 'Sewer Prawn',
@@ -98,11 +102,11 @@ export const ENEMIES: readonly EnemyDef[] = [
     biomeId: 'seafood_sewers',
     tierInBiome: 1,
     maxHp: 75,
-    moveSpeed: 96,
-    contactDamage: 15,
+    moveSpeed: 52,
+    contactDamage: 0,
     radius: 19,
-    aiType: 'charger',
-    aiParams: { chargeCooldownSec: 3.0, telegraphSec: 0.45, dashDurationSec: 0.35, chargeSpeedMult: 2.3 },
+    aiType: 'wander',
+    aiParams: { herdPull: 0.36, changeDirSec: 1.8 },
     guaranteedDrop: { ingredientId: 'sewer_shrimp', minQty: 1, maxQty: 1 },
     visual: { fillColor: '#ea580c', strokeColor: '#fed7aa', icon: '🦐' },
     isThemeSupplement: true,
@@ -114,10 +118,11 @@ export const ENEMIES: readonly EnemyDef[] = [
     biomeId: 'seafood_sewers',
     tierInBiome: 2,
     maxHp: 115,
-    moveSpeed: 64,
-    contactDamage: 18,
+    moveSpeed: 36,
+    contactDamage: 0,
     radius: 23,
-    aiType: 'chase',
+    aiType: 'wander',
+    aiParams: { herdPull: 0.32, changeDirSec: 2.6 },
     guaranteedDrop: { ingredientId: 'pearl_clam', minQty: 1, maxQty: 1 },
     visual: { fillColor: '#0284c7', strokeColor: '#bae6fd', icon: '🦪' },
     isThemeSupplement: true,
@@ -129,17 +134,17 @@ export const ENEMIES: readonly EnemyDef[] = [
     biomeId: 'seafood_sewers',
     tierInBiome: 3,
     maxHp: 95,
-    moveSpeed: 76,
-    contactDamage: 16,
+    moveSpeed: 48,
+    contactDamage: 0,
     radius: 21,
-    aiType: 'ranged_spitter',
-    aiParams: { fireCooldownSec: 2.6, projectileSpeed: 195, projectileDamage: 13 },
+    aiType: 'wander',
+    aiParams: { herdPull: 0.34, changeDirSec: 1.9 },
     guaranteedDrop: { ingredientId: 'squid_ink', minQty: 1, maxQty: 2 },
     visual: { fillColor: '#4338ca', strokeColor: '#c7d2fe', icon: '🦑' },
     isThemeSupplement: true,
   },
 
-  // === Biome 3: Juicy Jungle (locked Carnivorous Plant + 主题补全项) ===
+  // === Biome 3: Juicy Jungle (locked snapping Carnivorous Plant + peaceful fruit creatures) ===
   {
     id: 'carnivorous_plant',
     name: 'Carnivorous Plant',
@@ -147,11 +152,11 @@ export const ENEMIES: readonly EnemyDef[] = [
     biomeId: 'juicy_jungle',
     tierInBiome: 1,
     maxHp: 135,
-    moveSpeed: 42,
-    contactDamage: 20,
+    moveSpeed: 0,
+    contactDamage: 0,
     radius: 22,
-    aiType: 'ranged_spitter',
-    aiParams: { fireCooldownSec: 2.3, projectileSpeed: 215, projectileDamage: 15 },
+    aiType: 'snapper',
+    aiParams: { snapRange: 84, telegraphSec: 0.65, cooldownSec: 2.4, snapDamage: 12 },
     guaranteedDrop: { ingredientId: 'venus_nectar', minQty: 1, maxQty: 1 },
     visual: { fillColor: '#16a34a', strokeColor: '#bef264', icon: '🪴' },
   },
@@ -162,11 +167,11 @@ export const ENEMIES: readonly EnemyDef[] = [
     biomeId: 'juicy_jungle',
     tierInBiome: 2,
     maxHp: 165,
-    moveSpeed: 102,
-    contactDamage: 22,
+    moveSpeed: 56,
+    contactDamage: 0,
     radius: 22,
-    aiType: 'charger',
-    aiParams: { chargeCooldownSec: 2.7, telegraphSec: 0.42, dashDurationSec: 0.4, chargeSpeedMult: 2.4 },
+    aiType: 'wander',
+    aiParams: { herdPull: 0.36, changeDirSec: 1.8 },
     guaranteedDrop: { ingredientId: 'jungle_melon', minQty: 1, maxQty: 1 },
     visual: { fillColor: '#e11d48', strokeColor: '#86efac', icon: '🍉' },
     isThemeSupplement: true,
@@ -178,16 +183,17 @@ export const ENEMIES: readonly EnemyDef[] = [
     biomeId: 'juicy_jungle',
     tierInBiome: 3,
     maxHp: 210,
-    moveSpeed: 72,
-    contactDamage: 26,
+    moveSpeed: 40,
+    contactDamage: 0,
     radius: 25,
-    aiType: 'chase',
+    aiType: 'wander',
+    aiParams: { herdPull: 0.34, changeDirSec: 2.4 },
     guaranteedDrop: { ingredientId: 'golden_pineapple', minQty: 1, maxQty: 2 },
     visual: { fillColor: '#ca8a04', strokeColor: '#fef08a', icon: '🍍' },
     isThemeSupplement: true,
   },
 
-  // === Biome 4: Candy Caverns (主题补全项) ===
+  // === Biome 4: Candy Caverns (peaceful dessert creatures; Caramel Wave is the hazard) ===
   {
     id: 'gummy_knight',
     name: 'Gummy Knight',
@@ -195,10 +201,11 @@ export const ENEMIES: readonly EnemyDef[] = [
     biomeId: 'candy_caverns',
     tierInBiome: 1,
     maxHp: 215,
-    moveSpeed: 106,
-    contactDamage: 25,
+    moveSpeed: 54,
+    contactDamage: 0,
     radius: 21,
-    aiType: 'chase',
+    aiType: 'wander',
+    aiParams: { herdPull: 0.38, changeDirSec: 1.8 },
     guaranteedDrop: { ingredientId: 'sugar_dough', minQty: 1, maxQty: 1 },
     visual: { fillColor: '#ec4899', strokeColor: '#fbcfe8', icon: '🍬' },
     isThemeSupplement: true,
@@ -210,11 +217,11 @@ export const ENEMIES: readonly EnemyDef[] = [
     biomeId: 'candy_caverns',
     tierInBiome: 2,
     maxHp: 235,
-    moveSpeed: 78,
-    contactDamage: 24,
+    moveSpeed: 46,
+    contactDamage: 0,
     radius: 23,
-    aiType: 'ranged_spitter',
-    aiParams: { fireCooldownSec: 2.1, projectileSpeed: 230, projectileDamage: 18 },
+    aiType: 'wander',
+    aiParams: { herdPull: 0.34, changeDirSec: 2.1 },
     guaranteedDrop: { ingredientId: 'frosting_cream', minQty: 1, maxQty: 1 },
     visual: { fillColor: '#f472b6', strokeColor: '#ffffff', icon: '🧁' },
     isThemeSupplement: true,
@@ -226,13 +233,14 @@ export const ENEMIES: readonly EnemyDef[] = [
     biomeId: 'candy_caverns',
     tierInBiome: 3,
     maxHp: 280,
-    moveSpeed: 112,
-    contactDamage: 28,
+    moveSpeed: 56,
+    contactDamage: 0,
     radius: 24,
-    aiType: 'charger',
-    aiParams: { chargeCooldownSec: 2.5, telegraphSec: 0.4, dashDurationSec: 0.42, chargeSpeedMult: 2.5 },
+    aiType: 'wander',
+    aiParams: { herdPull: 0.36, changeDirSec: 1.7 },
     guaranteedDrop: { ingredientId: 'spicy_pepperoni', minQty: 1, maxQty: 2 },
     visual: { fillColor: '#ea580c', strokeColor: '#fde047', icon: '🍕' },
     isThemeSupplement: true,
   },
 ];
+

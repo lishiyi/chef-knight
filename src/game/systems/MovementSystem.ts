@@ -216,8 +216,21 @@ export class MovementSystem implements IGameSystem {
       this.clampAndResolve(layout);
     }
 
-    // Recompute aim cone angle: keyboard_only follows movement facing; mouse modes track cursor.
-    if (controlMode === 'keyboard_only') {
+    // Recompute aim cone angle: Gamepad Right Stick overrides smoothly when active,
+    // keyboard_only (or gamepad-only before mouse move) follows movement facing,
+    // and mouse modes track cursor position.
+    const gpAim = input.getGamepadAimAxis();
+    const hasGpAim = Math.hypot(gpAim.x, gpAim.y) > 0.25;
+    if (hasGpAim) {
+      this.player.aimAngleRad = Math.atan2(gpAim.y, gpAim.x);
+      this.player.mouseWorldX =
+        this.player.x + Math.cos(this.player.aimAngleRad) * 110;
+      this.player.mouseWorldY =
+        this.player.y + Math.sin(this.player.aimAngleRad) * 110;
+    } else if (
+      controlMode === 'keyboard_only' ||
+      (input.isGamepadConnected() && !input.hasMouseMoved())
+    ) {
       if (this.player.isMoving) {
         this.player.aimAngleRad = Math.atan2(this.player.vy, this.player.vx);
       }

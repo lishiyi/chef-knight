@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   CORE_SPRITES,
+  formatNumber,
   getCurrencySpriteUrl,
   getSkillNodeSpriteUrl,
   SKILL_NODES_BY_ID,
@@ -33,30 +34,30 @@ const BRANCH_META: Record<
   }
 > = {
   top: {
-    title: '⬆️ 上方 · 战斗与 4 大招牌技能',
+    title: '⬆️ 上方 · 战斗、4 大招牌技与精通',
     shortLabel: '⬆️ 战斗 · 招牌技',
-    subtitle: '挥砍伤害、345° 广角、攻速、血量与 4 大招牌技',
+    subtitle: '挥砍伤害、345° 广角、攻速、血量、4 大招牌技与招牌技精通',
     badge: 'bg-[#fee2e2] text-[#991b1b] border-[#b91c1c]',
     strokeHex: '#f87171',
   },
   right: {
-    title: '➡️ 右方 · 地牢时长与怪潮密度',
+    title: '➡️ 右方 · 时长、怪潮与疾速开门',
     shortLabel: '➡️ 时长 · 怪潮',
-    subtitle: '延长探险至 120s、提高刷怪密度与每层宝箱数',
+    subtitle: '延长探险至 120s、提高刷怪密度、缩减开门配额与增刷宝箱',
     badge: 'bg-[#e0f2fe] text-[#075985] border-[#0369a1]',
     strokeHex: '#38bdf8',
   },
   left: {
-    title: '⬅️ 左方 · 经济溢价与宝石掉落',
-    shortLabel: '⬅️ 溢价 · 宝石',
-    subtitle: '料理售卖溢价、绿宝石倍率与磁力拾取范围',
+    title: '⬅️ 左方 · 调味台 (×3) 与星级溢价',
+    shortLabel: '⬅️ 调味 · 溢价',
+    subtitle: '解锁秘制调味台 (3×售价)、米其林星级指数叠乘、寻宝与磁力拾取',
     badge: 'bg-[#dcfce7] text-[#14532d] border-[#15803d]',
     strokeHex: '#34d399',
   },
   bottom: {
-    title: '⬇️ 下方 · 烹饪效率与哥布林帮手',
+    title: '⬇️ 下方 · 猛火连煮与哥布林帮手',
     shortLabel: '⬇️ 烹饪 · 帮手',
-    subtitle: '猛火加速、雇佣哥布林帮厨/端菜员自动经营',
+    subtitle: '猛火加速、巨型连煮锅每锅出多碗、雇佣哥布林自动经营',
     badge: 'bg-[#fef3c7] text-[#92400e] border-[#b45309]',
     strokeHex: '#fbbf24',
   },
@@ -65,9 +66,9 @@ const BRANCH_META: Record<
 const BRANCH_ORDER: readonly SkillBranch[] = ['top', 'left', 'right', 'bottom'];
 
 const GRAPH_W = 640;
-const GRAPH_H = 500;
+const GRAPH_H = 516;
 const CENTER_X = 320;
-const CENTER_Y = 294;
+const CENTER_Y = 300;
 const STEP_X = 116;
 const STEP_Y = 76;
 
@@ -79,8 +80,8 @@ function nodeCoords(node: SkillNodeDef): { x: number; y: number } {
 }
 
 /**
- * Cast-Iron Four-Way Stove Burner Radial Skill Tree paired with a warm parchment
- * Recipe-Card Inspector and optional List View toggle.
+ * Cast-Iron Four-Way Stove Burner Radial Skill Tree (23 symmetrical nodes) paired
+ * with a warm parchment Recipe-Card Inspector and optional List View toggle.
  */
 export function SkillTreeModal({
   open,
@@ -129,7 +130,7 @@ export function SkillTreeModal({
               alt="Gold"
               className="h-3.5 w-3.5 object-contain"
             />
-            {cost.gold}
+            {formatNumber(cost.gold)}
           </span>
         )}
         {cost.greenGems !== undefined && (
@@ -145,7 +146,7 @@ export function SkillTreeModal({
               alt="Green Gems"
               className="h-3.5 w-3.5 object-contain"
             />
-            {cost.greenGems}
+            {formatNumber(cost.greenGems)}
           </span>
         )}
         {cost.redGems !== undefined && (
@@ -161,7 +162,7 @@ export function SkillTreeModal({
               alt="Red Gems"
               className="h-3.5 w-3.5 object-contain"
             />
-            {cost.redGems}
+            {formatNumber(cost.redGems)}
           </span>
         )}
       </div>
@@ -336,11 +337,21 @@ export function SkillTreeModal({
             <span className="text-right text-[#0369a1]">
               {effectiveStats.runDurationSec}s
             </span>
-            <span>❤️ 最大生命</span>
-            <span className="text-right text-[#be123c]">{effectiveStats.maxHp}</span>
+            <span>🌀 开门配额</span>
+            <span className="text-right text-[#0369a1]">
+              {Math.round(effectiveStats.portalQuotaMult * 100)}%
+            </span>
             <span>🪙 料理溢价</span>
             <span className="text-right text-[#15803d]">
               {Math.round(effectiveStats.dishPriceMult * 100)}%
+            </span>
+            <span>🌶️ 秘制调味台</span>
+            <span className="text-right text-[#b45309]">
+              {effectiveStats.seasoningUnlocked ? '已解锁 (×3)' : '未解锁'}
+            </span>
+            <span>🍲 每锅产量</span>
+            <span className="text-right text-[#9a3412]">
+              ×{effectiveStats.cauldronBatchSize} 碗
             </span>
             <span>👺 哥布林帮手</span>
             <span className="text-right text-[#15803d]">
@@ -418,7 +429,7 @@ export function SkillTreeModal({
                 四向铸铁炉灶技能树 · Stove Burner Skill Tree
               </h2>
               <p className="text-xs text-amber-100/80">
-                总进度 {totalLevels}/{maxTotalLevels}（全部点满解锁 Master Chef）
+                总进度 {totalLevels}/{maxTotalLevels}（{SKILL_TREE_NODES.length} 节点全部点满解锁 Master Chef）
               </p>
             </div>
           </div>
@@ -457,7 +468,7 @@ export function SkillTreeModal({
                 alt=""
                 className="h-3.5 w-3.5 object-contain"
               />
-              {currencies.gold}
+              {formatNumber(currencies.gold)}
             </span>
             <span className="flex items-center gap-1 rounded-lg border border-[#2b180c] bg-[#3b2212] px-2 py-1 font-bold text-emerald-300">
               <img
@@ -465,7 +476,7 @@ export function SkillTreeModal({
                 alt=""
                 className="h-3.5 w-3.5 object-contain"
               />
-              {currencies.greenGems}
+              {formatNumber(currencies.greenGems)}
             </span>
             <span className="flex items-center gap-1 rounded-lg border border-[#2b180c] bg-[#3b2212] px-2 py-1 font-bold text-rose-300">
               <img
@@ -473,7 +484,7 @@ export function SkillTreeModal({
                 alt=""
                 className="h-3.5 w-3.5 object-contain"
               />
-              {currencies.redGems}
+              {formatNumber(currencies.redGems)}
             </span>
             <button
               type="button"
@@ -494,18 +505,24 @@ export function SkillTreeModal({
                 className="relative shrink-0"
                 style={{ width: GRAPH_W, height: GRAPH_H }}
               >
-                {/* Four branch carved-wood labels */}
+                {/* Four branch carved-wood labels placed in guaranteed empty pockets */}
                 <span className="ck-wood-pill pointer-events-none absolute top-1 left-1/2 -translate-x-1/2 rounded-full px-3 py-0.5 text-[10px] font-bold text-rose-200">
-                  ⬆️ 战斗与 4 大招牌技
+                  ⬆️ 战斗、招牌技与精通
                 </span>
                 <span className="ck-wood-pill pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 rounded-full px-3 py-0.5 text-[10px] font-bold text-amber-200">
-                  ⬇️ 烹饪效率与哥布林帮手
+                  ⬇️ 猛火连煮与哥布林帮手
                 </span>
-                <span className="ck-wood-pill pointer-events-none absolute top-[294px] left-2 -translate-y-1/2 rounded-full px-2.5 py-0.5 text-[10px] font-bold text-emerald-200">
-                  ⬅️ 溢价/宝石
+                <span
+                  className="ck-wood-pill pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full px-2.5 py-0.5 text-[10px] font-bold whitespace-nowrap text-emerald-200"
+                  style={{ left: CENTER_X - 2 * STEP_X, top: CENTER_Y - 2 * STEP_Y }}
+                >
+                  ⬅️ 调味台 · 溢价
                 </span>
-                <span className="ck-wood-pill pointer-events-none absolute top-[294px] right-2 -translate-y-1/2 rounded-full px-2.5 py-0.5 text-[10px] font-bold text-sky-200">
-                  ➡️ 时长/怪潮
+                <span
+                  className="ck-wood-pill pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full px-2.5 py-0.5 text-[10px] font-bold whitespace-nowrap text-sky-200"
+                  style={{ left: CENTER_X + 2 * STEP_X, top: CENTER_Y - 2 * STEP_Y }}
+                >
+                  ➡️ 时长 · 开门 · 怪潮
                 </span>
 
                 {/* Cast-iron burner grates + glowing copper prerequisite pipes */}

@@ -2,6 +2,7 @@ import {
   ACHIEVEMENTS,
   BIOMES_BY_ID,
   CORE_SPRITES,
+  formatNumber,
   getCurrencySpriteUrl,
   getSignatureSpriteUrl,
   type ControlMode,
@@ -55,7 +56,8 @@ const CONTROL_MODE_CYCLE: Record<
 
 /**
  * Cozy hand-drawn carved-wood & parchment HUD overlay with custom SVG icons for
- * currencies, HP heart, brass countdown timer, and 4 signature skill medallions.
+ * currencies, Spice Bags, Gamepad indicator, HP heart, brass countdown timer,
+ * 4 signature skill medallions, and a non-blocking 4-step Onboarding Guide Ribbon.
  */
 export function HUD({
   snapshot,
@@ -96,6 +98,8 @@ export function HUD({
   const lowTime = snapshot.run.timeRemainingSec <= 5;
   const midTime = snapshot.run.timeRemainingSec <= 10;
   const modeInfo = CONTROL_MODE_CYCLE[snapshot.controlMode];
+  const showSpicePill =
+    snapshot.cooking.seasoningUnlocked || snapshot.cooking.seasoningBags > 0;
 
   return (
     <>
@@ -137,16 +141,38 @@ export function HUD({
                 </span>
               </div>
               <span className="text-amber-200/35">|</span>
-              <span
+              <div
                 data-testid="hud-kills"
-                className="font-mono font-bold text-amber-100"
+                className="flex items-center gap-1.5 font-mono font-bold text-amber-100"
               >
-                {snapshot.run.bigChestSpawned
-                  ? '👑 大宝箱已现'
-                  : snapshot.run.layerPortalOpen
-                    ? '🌀 传送门已开'
-                    : `⚔️ ${snapshot.run.layerKills}/${snapshot.run.layerKillTarget}`}
-              </span>
+                {snapshot.run.bigChestSpawned ? (
+                  <span className="text-amber-300">👑 大宝箱已现</span>
+                ) : snapshot.run.layerPortalOpen ? (
+                  <span className="text-sky-300">🌀 传送门已开</span>
+                ) : (
+                  <>
+                    <span>⚔️</span>
+                    <div className="h-2.5 w-14 overflow-hidden rounded-full border border-[#2b180c] bg-[#2a150c]">
+                      <div
+                        className="h-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-[width]"
+                        style={{
+                          width: `${Math.min(
+                            100,
+                            Math.round(
+                              (snapshot.run.layerKills /
+                                Math.max(1, snapshot.run.layerKillTarget)) *
+                                100,
+                            ),
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                    <span>
+                      {snapshot.run.layerKills}/{snapshot.run.layerKillTarget}
+                    </span>
+                  </>
+                )}
+              </div>
             </>
           )}
 
@@ -154,13 +180,14 @@ export function HUD({
           <span
             data-testid="hud-gold"
             className="flex items-center gap-1 font-mono font-bold text-amber-200"
+            title={`金币：${snapshot.currencies.gold}`}
           >
             <img
               src={getCurrencySpriteUrl('gold')}
               alt="Gold"
               className="h-4 w-4 object-contain"
             />
-            {snapshot.currencies.gold}
+            {formatNumber(snapshot.currencies.gold)}
           </span>
           <span
             data-testid="hud-green-gems"
@@ -171,7 +198,7 @@ export function HUD({
               alt="Green Gems"
               className="h-4 w-4 object-contain"
             />
-            {snapshot.currencies.greenGems}
+            {formatNumber(snapshot.currencies.greenGems)}
           </span>
           <span
             data-testid="hud-red-gems"
@@ -182,8 +209,31 @@ export function HUD({
               alt="Red Gems"
               className="h-4 w-4 object-contain"
             />
-            {snapshot.currencies.redGems}
+            {formatNumber(snapshot.currencies.redGems)}
           </span>
+          {showSpicePill && (
+            <span
+              data-testid="hud-spice-bags"
+              className="flex items-center gap-1 font-mono font-bold text-orange-300"
+              title="秘制香料袋：在厨房调味台撒料可使每碗料理售价 ×3"
+            >
+              <img
+                src={CORE_SPRITES.spiceBag}
+                alt="Spice Bags"
+                className="h-4 w-4 object-contain"
+              />
+              {snapshot.cooking.seasoningBags}
+            </span>
+          )}
+          {snapshot.gamepadConnected && (
+            <span
+              data-testid="hud-gamepad-badge"
+              className="rounded border border-amber-400/50 bg-amber-900/60 px-1.5 py-0.5 text-[10px] font-bold text-amber-200"
+              title="已连接手柄：左摇杆/十字键移动 · 右摇杆瞄准 · A/X/RB 攻击 · A 交互 · B 关闭"
+            >
+              🎮
+            </span>
+          )}
         </div>
 
         {/* Right wooden action buttons */}
@@ -472,9 +522,18 @@ export function HUD({
         </div>
       )}
 
-      {/* Bottom contextual interaction prompt, transient notice, and control hint */}
+      {/* Bottom contextual onboarding guide, transient notice, interaction prompt, and control hint */}
       {isPlayable && (
-        <div className="pointer-events-none fixed right-0 bottom-3 left-0 z-30 flex flex-col items-center gap-2 px-4">
+        <div className="pointer-events-none fixed right-0 bottom-3 left-0 z-30 flex flex-col items-center gap-1.5 px-4">
+          {snapshot.onboardingHint && snapshot.activeModal === 'none' && (
+            <div
+              data-testid="onboarding-banner"
+              className="ck-parchment rounded-full border-2 border-[#d97706] px-4 py-1 text-xs font-black text-[#78350f] shadow-lg"
+            >
+              {snapshot.onboardingHint}
+            </div>
+          )}
+
           {snapshot.uiNotice && (
             <div
               data-testid="ui-notice"
@@ -495,8 +554,8 @@ export function HUD({
           ) : (
             <div className="rounded-xl border-2 border-[#2b180c] bg-[#2a170c]/88 px-3.5 py-1 text-[11px] font-medium text-amber-100/85 shadow">
               {snapshot.scene === 'dungeon'
-                ? '左键 / Space / J 挥砍 · 跟着边缘箭头找卷轴与传送门 · 第 4 层大宝箱通关解锁下一区域'
-                : '靠近大锅烹煮 · 拉面车柜台卖菜赚金币 · 走近或点击炉灶/任务板/地牢入口交互'}
+                ? 'WASD / 手柄移动 · 鼠标 / 右摇杆瞄准 · 跟着边缘箭头找卷轴与传送门 · 第 4 层大宝箱通关解锁下一区域'
+                : '靠近大锅烹煮 · 解锁调味台撒香料 ×3 售价 · 拉面车柜台卖菜赚金币 · 走近或点击炉灶/任务板/地牢入口'}
             </div>
           )}
         </div>

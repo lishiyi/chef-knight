@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FIXED_TIMESTEP_SEC, PLAYER_BASE_STATS } from '@/config/constants';
 import { GameEngine } from '@/game/core/GameEngine';
 import { SaveManager, type StorageBackend } from '@/game/core/SaveManager';
@@ -77,72 +77,81 @@ describe('M2 Combat, Enemy AI & Loot Drops', () => {
   });
 
   it('kills Mushroom in 2 swings, Tomato in 4 swings, drops exclusive ingredients, and picks them up', () => {
+    const rngSpy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
     const storage = createMemoryStorage();
     const engine = new GameEngine(new SaveManager('test_m2_combat', storage));
-    engine.setGodMode(true);
-    engine.goToScene('kitchen');
-    engine.goToScene('dungeon');
+    try {
+      engine.setGodMode(true);
+      engine.goToScene('kitchen');
+      engine.goToScene('dungeon');
 
-    const startSnap = engine.getSnapshot();
-    const px = startSnap.player.x;
-    const py = startSnap.player.y;
+      const startSnap = engine.getSnapshot();
+      const px = startSnap.player.x;
+      const py = startSnap.player.y;
 
-    // Aim east (mouse to right of player in screen coordinates)
-    engine.input.setVirtualMouseCanvasPos(
-      px - startSnap.camera.x + 120,
-      py - startSnap.camera.y,
-    );
-
-    // Spawn 1 Mushroom (HP 20) & 1 Tomato (HP 40) directly in cone
-    expect(engine.spawnDebugEnemy('mushroom', { x: px + 56, y: py })).toBe(true);
-    expect(engine.spawnDebugEnemy('tomato', { x: px + 62, y: py + 8 })).toBe(true);
-
-    // Hold primary attack & advance ~2.8s (> 4 cooldown cycles of 0.6s) while letting magnet collect drops
-    engine.input.setVirtualPrimaryAttack(true);
-    for (let i = 0; i < 200; i += 1) {
-      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
-      // Keep aiming toward remaining nearby enemy / east
-      const s = engine.getSnapshot();
+      // Aim east (mouse to right of player in screen coordinates)
       engine.input.setVirtualMouseCanvasPos(
-        s.player.x - s.camera.x + 120,
-        s.player.y - s.camera.y,
+        px - startSnap.camera.x + 120,
+        py - startSnap.camera.y,
       );
+
+      // Spawn 1 Mushroom (HP 20) & 1 Tomato (HP 40) directly in the east attack cone
+      expect(engine.spawnDebugEnemy('mushroom', { x: px + 42, y: py })).toBe(true);
+      expect(engine.spawnDebugEnemy('tomato', { x: px + 52, y: py })).toBe(true);
+
+      // Hold primary attack: deterministic westward wander keeps both targets squarely in front
+      engine.input.setVirtualPrimaryAttack(true);
+      for (let i = 0; i < 240; i += 1) {
+        engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+      }
+      engine.input.setVirtualPrimaryAttack(false);
+
+      const after = engine.getSnapshot();
+      expect(after.run.enemiesDefeated).toBeGreaterThanOrEqual(2);
+      expect(after.inventory['mushroom'] ?? 0).toBeGreaterThanOrEqual(1);
+      expect(after.inventory['tomato'] ?? 0).toBeGreaterThanOrEqual(1);
+
+      // Return to kitchen -> ingredients persist, dungeon entities cleared
+      expect(engine.goToScene('kitchen')).toBe(true);
+      const kitchenSnap = engine.getSnapshot();
+      expect(kitchenSnap.inventory['mushroom']).toBe(after.inventory['mushroom']);
+      expect(kitchenSnap.inventory['tomato']).toBe(after.inventory['tomato']);
+      expect(kitchenSnap.diagnostics.enemyCount).toBe(0);
+      expect(kitchenSnap.diagnostics.lootDropCount).toBe(0);
+    } finally {
+      engine.destroy();
+      rngSpy.mockRestore();
     }
-    engine.input.setVirtualPrimaryAttack(false);
-
-    const after = engine.getSnapshot();
-    expect(after.run.enemiesDefeated).toBeGreaterThanOrEqual(2);
-    expect(after.inventory['mushroom'] ?? 0).toBeGreaterThanOrEqual(1);
-    expect(after.inventory['tomato'] ?? 0).toBeGreaterThanOrEqual(1);
-
-    // Return to kitchen -> ingredients persist, dungeon entities cleared
-    expect(engine.goToScene('kitchen')).toBe(true);
-    const kitchenSnap = engine.getSnapshot();
-    expect(kitchenSnap.inventory['mushroom']).toBe(after.inventory['mushroom']);
-    expect(kitchenSnap.inventory['tomato']).toBe(after.inventory['tomato']);
-    expect(kitchenSnap.diagnostics.enemyCount).toBe(0);
-    expect(kitchenSnap.diagnostics.lootDropCount).toBe(0);
-
-    engine.destroy();
   });
 
-  it('applies contact damage with i-frames and cleanly resets all combat entities on resetRun()', () => {
+  it('keeps early & standard monsters peaceful (0 contact damage), applies telegraphed Carnivorous Plant snap damage with i-frames, and cleanly resets on resetRun()', () => {
     const engine = new GameEngine(
       new SaveManager('test_m2_iframes', createMemoryStorage()),
     );
+    engine.setAutoAttack(false);
     engine.goToScene('kitchen');
     engine.goToScene('dungeon');
 
     const s0 = engine.getSnapshot();
     expect(s0.player.hp).toBe(PLAYER_BASE_STATS.maxHp);
 
-    // Spawn Mushroom overlapping player
+    // Original Chef Knight rule: overlapping Mushroom & Tomato in Fungal Foyer deal 0 damage!
     engine.spawnDebugEnemy('mushroom', { x: s0.player.x + 6, y: s0.player.y });
-    // Tick 10 frames (~0.16s < 0.65s i-frames) -> should only take 1 hit of 8 dmg
-    for (let i = 0; i < 10; i += 1) {
+    engine.spawnDebugEnemy('tomato', { x: s0.player.x - 6, y: s0.player.y });
+    for (let i = 0; i < 30; i += 1) {
       engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
     }
-    expect(engine.getSnapshot().player.hp).toBe(PLAYER_BASE_STATS.maxHp - 8);
+    expect(engine.getSnapshot().player.hp).toBe(PLAYER_BASE_STATS.maxHp);
+
+    // Biome 3 Carnivorous Plant snaps after its 0.65s telegraph when player lingers nearby
+    engine.spawnDebugEnemy('carnivorous_plant', {
+      x: s0.player.x + 48,
+      y: s0.player.y,
+    });
+    for (let i = 0; i < 65; i += 1) {
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    }
+    expect(engine.getSnapshot().player.hp).toBe(PLAYER_BASE_STATS.maxHp - 12);
 
     // resetRun() restores HP and removes all enemies/drops
     engine.resetRun();
@@ -155,3 +164,4 @@ describe('M2 Combat, Enemy AI & Loot Drops', () => {
     engine.destroy();
   });
 });
+

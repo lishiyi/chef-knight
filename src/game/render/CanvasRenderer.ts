@@ -53,8 +53,12 @@ export interface KitchenRenderState {
   readonly canAffordActiveRecipe: boolean;
   readonly hasAlternativeCookableRecipe: boolean;
   readonly totalCookedDishes: number;
+  readonly seasoningUnlocked: boolean;
+  readonly seasoningBags: number;
+  readonly seasonedDishCount: number;
   readonly carriedDishId: string | null;
   readonly carriedDishIcon: string | null;
+  readonly carriedDishStack: readonly string[];
   readonly goblinCookCount: number;
   readonly goblinServerCount: number;
   readonly claimableQuestCount: number;
@@ -148,7 +152,12 @@ export class CanvasRenderer {
       this.drawGoblinAssistants(ctx, payload.kitchenState, elapsedSec);
     }
 
-    this.drawObstacles(ctx, layout.obstacles, layout.biomeId);
+    this.drawObstacles(
+      ctx,
+      layout.obstacles,
+      layout.biomeId,
+      scene === 'kitchen' ? payload.kitchenState.seasoningUnlocked : true,
+    );
 
     if (scene === 'kitchen') {
       this.drawCauldronOverlay(ctx, layout.obstacles, payload.kitchenState, elapsedSec);
@@ -196,13 +205,17 @@ export class CanvasRenderer {
         scene === 'kitchen' &&
         payload.kitchenState.totalCookedDishes > 0
       ) {
-        this.drawCarriedDishBadge(
+        this.drawCarriedDishStack(
           ctx,
           player.x,
-          player.y - player.radius - 30,
+          player.y - player.radius - 26,
+          payload.kitchenState.carriedDishStack,
           payload.kitchenState.carriedDishId,
           payload.kitchenState.carriedDishIcon ?? '🍲',
           payload.kitchenState.totalCookedDishes,
+          payload.kitchenState.seasonedDishCount,
+          player.isMoving,
+          elapsedSec,
         );
       }
       this.drawCursorReticle(ctx, player.mouseWorldX, player.mouseWorldY);
@@ -575,19 +588,59 @@ export class CanvasRenderer {
         ctx.restore();
       }
     }
+
+    const seasoning = obstacles.find((o) => o.id === 'station_seasoning');
+    if (seasoning) {
+      const sx = seasoning.x + seasoning.width / 2;
+      const canSeasonNow =
+        kitchen.seasoningUnlocked &&
+        kitchen.seasoningBags > 0 &&
+        kitchen.totalCookedDishes > kitchen.seasonedDishCount;
+      const sy = seasoning.y - 14 - (canSeasonNow ? pulse * 3 : 0);
+      const label = kitchen.seasoningUnlocked
+        ? `🌶️ ×${kitchen.seasoningBags} · 3×售价`
+        : '🔒 炉灶左侧解锁';
+      ctx.save();
+      ctx.font = '800 10.5px system-ui, -apple-system, sans-serif';
+      const tw = Math.max(96, ctx.measureText(label).width + 16);
+      ctx.fillStyle = kitchen.seasoningUnlocked
+        ? canSeasonNow
+          ? '#fef08a'
+          : '#fef3c7'
+        : '#e7e5e4';
+      this.fillRoundedRect(ctx, sx - tw / 2, sy - 11, tw, 22, 7);
+      ctx.strokeStyle = canSeasonNow
+        ? '#ea580c'
+        : kitchen.seasoningUnlocked
+          ? '#b45309'
+          : '#57534e';
+      ctx.lineWidth = 2.2;
+      this.strokeRoundedRect(ctx, sx - tw / 2, sy - 11, tw, 22, 7);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = kitchen.seasoningUnlocked ? '#78350f' : '#57534e';
+      ctx.fillText(label, sx, sy);
+      ctx.restore();
+    }
   }
 
   private drawObstacles(
     ctx: CanvasRenderingContext2D,
     obstacles: readonly RectObstacle[],
     biomeId?: BiomeId,
+    seasoningUnlocked: boolean = true,
   ): void {
     for (const obs of obstacles) {
       const stationUrl = getStationSpriteUrl(obs.id);
       const stationImg = stationUrl ? this.assets.getReady(stationUrl) : null;
 
       if (stationImg) {
+        const isLockedSeasoning =
+          obs.id === 'station_seasoning' && !seasoningUnlocked;
         ctx.save();
+        if (isLockedSeasoning) {
+          ctx.globalAlpha = 0.56;
+        }
         // Soft warm contact shadow beneath hand-drawn station sprite
         ctx.fillStyle = 'rgba(43, 27, 18, 0.34)';
         this.fillRoundedRect(
@@ -608,18 +661,19 @@ export class CanvasRenderer {
 
         // Warm parchment wooden signboard plaque under station
         if (obs.labelZh) {
+          ctx.globalAlpha = 1;
           const cx = obs.x + obs.width / 2;
           const py = obs.y + obs.height + 12;
           ctx.font = '700 11px system-ui, -apple-system, sans-serif';
           const tw = Math.max(70, ctx.measureText(obs.labelZh).width + 18);
-          ctx.fillStyle = '#f8eed6';
+          ctx.fillStyle = isLockedSeasoning ? '#e7e5e4' : '#f8eed6';
           this.fillRoundedRect(ctx, cx - tw / 2, py - 10, tw, 20, 6);
           ctx.strokeStyle = '#3b2516';
           ctx.lineWidth = 2;
           this.strokeRoundedRect(ctx, cx - tw / 2, py - 10, tw, 20, 6);
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillStyle = '#2b1b12';
+          ctx.fillStyle = isLockedSeasoning ? '#57534e' : '#2b1b12';
           ctx.fillText(obs.labelZh, cx, py);
         }
         ctx.restore();
@@ -1023,33 +1077,90 @@ export class CanvasRenderer {
     }
   }
 
-  private drawCarriedDishBadge(
+  /**
+   * Iconic original Chef Knight visual: piles each carried dish bowl upward atop
+   * the chef's toque with playful walking sway, golden sparkle aura for 3x seasoned
+   * dishes, and a tidy count pill above the stack.
+   */
+  private drawCarriedDishStack(
     ctx: CanvasRenderingContext2D,
     x: number,
-    y: number,
-    dishId: string | null,
-    icon: string,
-    count: number,
+    baseY: number,
+    dishStack: readonly string[],
+    fallbackDishId: string | null,
+    fallbackIcon: string,
+    totalCount: number,
+    seasonedCount: number,
+    isMoving: boolean,
+    elapsedSec: number,
   ): void {
-    const dishImg = dishId ? this.assets.getReady(getDishSpriteUrl(dishId)) : null;
-    const label = dishImg ? `×${count}` : `${icon} ×${count}`;
+    const visibleCount = Math.min(8, Math.max(1, dishStack.length || totalCount));
+    const stepY = 12;
+    const clampedSeasoned = Math.max(0, Math.min(totalCount, seasonedCount));
     ctx.save();
-    ctx.font = '800 12px ui-monospace, SFMono-Regular, system-ui, sans-serif';
-    const w = dishImg ? 54 : Math.max(54, ctx.measureText(label).width + 16);
-    ctx.fillStyle = '#fef3c7';
-    this.fillRoundedRect(ctx, x - w / 2, y - 12, w, 24, 9);
-    ctx.strokeStyle = '#3b2516';
-    ctx.lineWidth = 2.2;
-    this.strokeRoundedRect(ctx, x - w / 2, y - 12, w, 24, 9);
 
-    if (dishImg) {
-      ctx.drawImage(dishImg, x - w / 2 + 5, y - 9, 18, 18);
+    let topX = x;
+    let topY = baseY;
+
+    for (let idx = 0; idx < visibleCount; idx += 1) {
+      const rid = dishStack[idx] ?? fallbackDishId;
+      const swayAmp = isMoving ? 1.8 * (idx + 1) : 0.45 * (idx + 1);
+      const swayX = Math.sin(elapsedSec * (isMoving ? 11 : 3.2) - idx * 0.45) * swayAmp;
+      const bx = x + swayX;
+      const by = baseY - idx * stepY;
+      topX = bx;
+      topY = by;
+
+      const isTopSeasoned =
+        clampedSeasoned > 0 && idx >= visibleCount - clampedSeasoned;
+
+      // Subtle ceramic rim shadow between stacked plates
+      ctx.fillStyle = 'rgba(43, 27, 18, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(bx, by + 6, 13, 4.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (isTopSeasoned) {
+        const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 9 + idx);
+        ctx.beginPath();
+        ctx.arc(bx, by, 15 + pulse * 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(250, 204, 21, ${(0.24 + pulse * 0.16).toFixed(2)})`;
+        ctx.fill();
+      }
+
+      const dishImg = rid ? this.assets.getReady(getDishSpriteUrl(rid)) : null;
+      if (dishImg) {
+        ctx.drawImage(dishImg, bx - 15, by - 15, 30, 30);
+      } else {
+        ctx.fillStyle = '#fef3c7';
+        ctx.strokeStyle = '#3b2516';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(bx, by, 12, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '13px system-ui, sans-serif';
+        ctx.fillText(fallbackIcon, bx, by);
+      }
     }
 
+    // Compact wooden count pill hovering cleanly above the top bowl
+    const label =
+      clampedSeasoned > 0 ? `✨×${totalCount} (3×)` : `×${totalCount}`;
+    ctx.font = '800 11px ui-monospace, SFMono-Regular, system-ui, sans-serif';
+    const w = Math.max(34, ctx.measureText(label).width + 14);
+    const pillY = topY - 22;
+    ctx.fillStyle = clampedSeasoned > 0 ? '#fef08a' : '#fef3c7';
+    this.fillRoundedRect(ctx, topX - w / 2, pillY - 9, w, 18, 7);
+    ctx.strokeStyle = clampedSeasoned > 0 ? '#b45309' : '#3b2516';
+    ctx.lineWidth = 2;
+    this.strokeRoundedRect(ctx, topX - w / 2, pillY - 9, w, 18, 7);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#78350f';
-    ctx.fillText(label, x + (dishImg ? 10 : 0), y);
+    ctx.fillText(label, topX, pillY + 0.5);
     ctx.restore();
   }
 
@@ -1199,11 +1310,24 @@ export class CanvasRenderer {
       ctx.save();
       if (isChargingTelegraph) {
         const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 24);
-        ctx.beginPath();
-        ctx.arc(enemy.x, enemy.y, enemy.radius + 9 + pulse * 3, 0, Math.PI * 2);
-        ctx.strokeStyle = '#fb7185';
-        ctx.lineWidth = 3;
-        ctx.stroke();
+        if (def?.aiType === 'snapper') {
+          const snapR = def.aiParams?.['snapRange'] ?? 84;
+          ctx.beginPath();
+          ctx.arc(enemy.x, enemy.y, snapR, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(244, 63, 94, ${0.14 + pulse * 0.1})`;
+          ctx.fill();
+          ctx.setLineDash([7, 5]);
+          ctx.strokeStyle = '#fb7185';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          ctx.setLineDash([]);
+        } else {
+          ctx.beginPath();
+          ctx.arc(enemy.x, enemy.y, enemy.radius + 9 + pulse * 3, 0, Math.PI * 2);
+          ctx.strokeStyle = '#fb7185';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+        }
       }
 
       if (img) {
