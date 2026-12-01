@@ -40,29 +40,29 @@ export function getBiomeFloorUrl(biomeId: BiomeId): string {
 }
 
 export const CORE_SPRITES = {
-  chefKnight: assetUrl('sprites/chef_knight.svg'),
-  goblinCustomer: assetUrl('sprites/goblin_customer.svg'),
-  goblinCook: assetUrl('sprites/goblin_cook.svg'),
-  goblinWaiter: assetUrl('sprites/goblin_waiter.svg'),
-  stationCauldron: assetUrl('sprites/station_cauldron.svg'),
-  stationRamenCart: assetUrl('sprites/station_ramen_cart.svg'),
-  stationRecipeBook: assetUrl('sprites/station_recipe_book.svg'),
-  stationStoveTree: assetUrl('sprites/station_stove_tree.svg'),
-  stationQuestBoard: assetUrl('sprites/station_quest_board.svg'),
-  stationSeasoning: assetUrl('sprites/station_seasoning.svg'),
-  spiceBag: assetUrl('sprites/spice_bag.svg'),
-  chestGreen: assetUrl('sprites/chest_green.svg'),
-  chestGreenOpen: assetUrl('sprites/chest_green_open.svg'),
-  chestBig: assetUrl('sprites/chest_big.svg'),
-  recipeScroll: assetUrl('sprites/recipe_scroll.svg'),
-  portalDescent: assetUrl('sprites/portal_descent.svg'),
-  heart: assetUrl('sprites/icon_heart.svg'),
+  chefKnight: assetUrl('sprites/chef_knight.webp'),
+  goblinCustomer: assetUrl('sprites/goblin_customer.webp'),
+  goblinCook: assetUrl('sprites/goblin_cook.webp'),
+  goblinWaiter: assetUrl('sprites/goblin_waiter.webp'),
+  stationCauldron: assetUrl('sprites/station_cauldron.webp'),
+  stationRamenCart: assetUrl('sprites/station_ramen_cart.webp'),
+  stationRecipeBook: assetUrl('sprites/station_recipe_book.webp'),
+  stationStoveTree: assetUrl('sprites/station_stove_tree.webp'),
+  stationQuestBoard: assetUrl('sprites/station_quest_board.webp'),
+  stationSeasoning: assetUrl('sprites/station_seasoning.webp'),
+  spiceBag: assetUrl('sprites/spice_bag.webp'),
+  chestGreen: assetUrl('sprites/chest_green.webp'),
+  chestGreenOpen: assetUrl('sprites/chest_green_open.webp'),
+  chestBig: assetUrl('sprites/chest_big.webp'),
+  recipeScroll: assetUrl('sprites/recipe_scroll.webp'),
+  portalDescent: assetUrl('sprites/portal_descent.webp'),
+  heart: assetUrl('sprites/icon_heart.webp'),
 } as const;
 
 const CURRENCY_SPRITE_MAP: Record<CurrencyType, string> = {
-  gold: assetUrl('sprites/currency_gold.svg'),
-  greenGems: assetUrl('sprites/currency_green_gem.svg'),
-  redGems: assetUrl('sprites/currency_red_gem.svg'),
+  gold: assetUrl('sprites/currency_gold.webp'),
+  greenGems: assetUrl('sprites/currency_green_gem.webp'),
+  redGems: assetUrl('sprites/currency_red_gem.webp'),
 };
 
 export function getCurrencySpriteUrl(currency: CurrencyType): string {
@@ -70,19 +70,19 @@ export function getCurrencySpriteUrl(currency: CurrencyType): string {
 }
 
 export function getSignatureSpriteUrl(skillId: SignatureSkillId): string {
-  return assetUrl(`sprites/sig_${skillId}.svg`);
+  return assetUrl(`sprites/sig_${skillId}.webp`);
 }
 
 export function getEnemySpriteUrl(enemyId: string): string {
-  return assetUrl(`sprites/enemy_${enemyId}.svg`);
+  return assetUrl(`sprites/enemy_${enemyId}.webp`);
 }
 
 export function getIngredientSpriteUrl(ingredientId: string): string {
-  return assetUrl(`sprites/ing_${ingredientId}.svg`);
+  return assetUrl(`sprites/ing_${ingredientId}.webp`);
 }
 
 export function getDishSpriteUrl(recipeId: string): string {
-  return assetUrl(`sprites/dish_${recipeId}.svg`);
+  return assetUrl(`sprites/dish_${recipeId}.webp`);
 }
 
 const STATION_SPRITE_BY_OBSTACLE_ID: Readonly<Record<string, string>> = {
