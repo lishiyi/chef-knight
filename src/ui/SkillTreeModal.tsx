@@ -132,9 +132,45 @@ export const SkillTreeModal = memo(function SkillTreeModal({
   const [selectedId, setSelectedId] = useState<string>('top_sharp_spatula');
   const selectedIdRef = useRef(selectedId);
   selectedIdRef.current = selectedId;
+  const stoveScrollRef = useRef<HTMLDivElement | null>(null);
 
   const moveSelection = useCallback((dx: number, dy: number) => {
     setSelectedId((prev) => findNearestNodeInDirection(prev, dx, dy));
+  }, []);
+
+  const jumpToBranch = useCallback(
+    (branch: SkillBranch) => {
+      const hubByBranch: Record<SkillBranch, string> = {
+        top: 'top_sharp_spatula',
+        right: 'right_extra_time',
+        left: 'left_gourmet_pricing',
+        bottom: 'bottom_high_heat',
+      };
+      const targetId = hubByBranch[branch];
+      setSelectedId(targetId);
+      const node = SKILL_NODES_BY_ID.get(targetId);
+      const container = stoveScrollRef.current;
+      if (node && container) {
+        const pt = nodeCoords(node);
+        const scrollX = Math.max(0, pt.x * zoom - container.clientWidth / 2);
+        const scrollY = Math.max(0, pt.y * zoom - container.clientHeight / 2);
+        container.scrollTo({ left: scrollX, top: scrollY, behavior: 'smooth' });
+      }
+    },
+    [zoom],
+  );
+
+  const fitAllZoom = useCallback(() => {
+    const container = stoveScrollRef.current;
+    if (!container) {
+      setZoom(0.7);
+      return;
+    }
+    const padW = Math.max(200, container.clientWidth - 28);
+    const padH = Math.max(180, container.clientHeight - 28);
+    const fit = Math.min(1, Math.max(0.48, Math.min(padW / GRAPH_W, padH / GRAPH_H)));
+    setZoom(Math.round(fit * 100) / 100);
+    container.scrollTo({ left: 0, top: 0, behavior: 'smooth' });
   }, []);
 
   // Keyboard spatial navigation (Arrow keys / WASD / Enter / Space)
@@ -373,7 +409,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
     return (
       <aside
         data-testid="skill-inspector"
-        className="flex w-full flex-col justify-between gap-3 border-t-[3px] border-[#3b2314] bg-gradient-to-b from-[#fcf4e1] to-[#eed9b0] p-4 text-[#362114] lg:w-76 lg:border-t-0 lg:border-l-[3px]"
+        className="flex w-full shrink-0 flex-col justify-between gap-2.5 overflow-y-auto border-t-[3px] border-[#3b2314] bg-gradient-to-b from-[#fcf4e1] to-[#eed9b0] p-3 text-[#362114] md:w-64 md:border-t-0 md:border-l-[3px] lg:w-76 lg:gap-3 lg:p-4"
       >
         <div className="space-y-3">
           <div className="flex items-start gap-2.5">
@@ -592,7 +628,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                 <button
                   type="button"
                   onClick={() =>
-                    setZoom((z) => Math.max(0.6, Math.round((z - 0.15) * 100) / 100))
+                    setZoom((z) => Math.max(0.48, Math.round((z - 0.15) * 100) / 100))
                   }
                   className="px-2 py-1 hover:bg-[#523018]"
                   aria-label="Zoom out"
@@ -611,10 +647,19 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                   onClick={() =>
                     setZoom((z) => Math.min(1.25, Math.round((z + 0.15) * 100) / 100))
                   }
-                  className="px-2 py-1 hover:bg-[#523018]"
+                  className="border-r border-[#2b180c] px-2 py-1 hover:bg-[#523018]"
                   aria-label="Zoom in"
                 >
                   +
+                </button>
+                <button
+                  type="button"
+                  data-testid="skill-fit-all"
+                  onClick={fitAllZoom}
+                  className="px-2 py-1 text-amber-300 hover:bg-[#523018]"
+                  title="缩放以完整查看全部 28 个技能节点"
+                >
+                  全览
                 </button>
               </div>
             )}
@@ -656,7 +701,37 @@ export const SkillTreeModal = memo(function SkillTreeModal({
         {viewMode === 'stove' ? (
           <div className="flex flex-1 flex-col overflow-hidden md:flex-row">
             {/* Official Aged Parchment Scroll Skill Map (steam_ss_3.jpg) */}
-            <div className="ck-parchment-scroll relative flex flex-1 touch-pan-x touch-pan-y items-center justify-center overflow-auto p-3">
+            <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+              {/* Four-branch quick-jump bar for effortless mobile & desktop navigation */}
+              <div
+                data-testid="skill-branch-nav"
+                className="flex flex-wrap items-center justify-center gap-1.5 border-b-2 border-[#3b2314] bg-[#2e1e15] px-2.5 py-1.5"
+              >
+                {BRANCH_ORDER.map((branch) => {
+                  const meta = BRANCH_META[branch];
+                  const isActiveBranch = selectedNode.branch === branch;
+                  return (
+                    <button
+                      key={branch}
+                      type="button"
+                      data-testid={`skill-jump-${branch}`}
+                      onClick={() => jumpToBranch(branch)}
+                      className={`rounded-lg border px-2 py-0.5 text-[11px] font-black transition ${
+                        isActiveBranch
+                          ? 'border-amber-300 bg-amber-400 text-[#2b1507]'
+                          : 'border-[#5c361a] bg-[#3d2618] text-amber-100 hover:bg-[#52321e]'
+                      }`}
+                    >
+                      {meta.shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div
+                ref={stoveScrollRef}
+                className="ck-parchment-scroll relative flex flex-1 touch-pan-x touch-pan-y items-center justify-center overflow-auto p-3"
+              >
               <div
                 style={{
                   width: Math.round(GRAPH_W * zoom),
@@ -862,6 +937,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                 </div>
               </div>
               </div>
+            </div>
             </div>
 
             {renderInspector(selectedNode)}

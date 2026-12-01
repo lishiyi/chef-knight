@@ -97,7 +97,7 @@ export const SIGNATURE_SKILLS: readonly SignatureSkillDef[] = [
     id: 'schnitzel_hammer',
     name: 'Schnitzel Hammer',
     nameZh: '炸肉排重锤',
-    descriptionZh: '周期性重砸前方地面，造成高额范围伤害与击退震屏效果。',
+    descriptionZh: '周期性向随机附近目标抛射旋转飞锤，落地造成高额范围伤害与击退震屏效果。',
     trigger: 'cooldown_auto',
     baseCooldownSec: 5.5,
     damageMultiplier: 2.5,

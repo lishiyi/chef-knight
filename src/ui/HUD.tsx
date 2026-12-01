@@ -768,31 +768,49 @@ export const HUD = memo(function HUD({
             </div>
           )}
 
-          {/* Bottom-Center Signature Skill Slots flanking Backpack (steam_ss_0/2.jpg) */}
+          {/* Bottom-Center Signature Skill Slots (compact icon-only squares on mobile/touch) */}
           {snapshot.unlockedSignatureSkills.length > 0 && (
             <div
               data-testid="hud-signatures"
-              className="pointer-events-none fixed right-0 bottom-11 left-0 z-30 flex justify-center"
+              className={`pointer-events-none fixed right-0 left-0 z-30 flex justify-center ${
+                isTouchDevice || isCompactLandscape
+                  ? 'bottom-[max(0.25rem,env(safe-area-inset-bottom))]'
+                  : 'bottom-11'
+              }`}
             >
-              <div className="ck-wood-pill flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-[11px]">
+              <div
+                className={`flex items-center rounded-xl ${
+                  isTouchDevice || isCompactLandscape
+                    ? 'gap-1 border-2 border-[#2b180c] bg-[#1e1513]/72 px-1.5 py-1 backdrop-blur-xs'
+                    : 'ck-wood-pill gap-1.5 px-2.5 py-1 text-[11px]'
+                }`}
+              >
                 {snapshot.unlockedSignatureSkills.map((sid) => {
                   const cdRatio = snapshot.run.signatureCooldowns[sid] ?? 0;
                   const readyPct = Math.round((1 - cdRatio) * 100);
+                  const compactSlot = isTouchDevice || isCompactLandscape;
                   return (
                     <span
                       key={sid}
-                      className="relative flex items-center gap-1 overflow-hidden rounded-lg border-2 border-[#2b180c] bg-[#2a170c] px-2 py-0.5 font-bold text-amber-100"
+                      title={SIGNATURE_LABELS[sid]}
+                      className={`relative flex items-center justify-center overflow-hidden rounded-lg border-2 border-[#2b180c] bg-[#2a170c] font-bold text-amber-100 ${
+                        compactSlot ? 'h-7 w-7 p-0.5' : 'gap-1 px-2 py-0.5'
+                      }`}
                     >
                       <span
-                        className="pointer-events-none absolute inset-y-0 left-0 bg-amber-500/35 transition-[width]"
+                        className="pointer-events-none absolute inset-y-0 left-0 bg-amber-500/38 transition-[width]"
                         style={{ width: `${readyPct}%` }}
                       />
                       <img
                         src={getSignatureSpriteUrl(sid)}
                         alt={SIGNATURE_LABELS[sid]}
-                        className="relative z-10 h-4 w-4 object-contain"
+                        className={`relative z-10 object-contain ${
+                          compactSlot ? 'h-5 w-5' : 'h-4 w-4'
+                        }`}
                       />
-                      <span className="relative z-10">{SIGNATURE_LABELS[sid]}</span>
+                      {!compactSlot && (
+                        <span className="relative z-10">{SIGNATURE_LABELS[sid]}</span>
+                      )}
                     </span>
                   );
                 })}
@@ -848,17 +866,23 @@ export const HUD = memo(function HUD({
         </div>
       )}
 
-      {/* Bottom contextual onboarding guide, transient notice, and interaction prompt */}
+      {/* Contextual onboarding guide, transient notice, and interaction prompt.
+          On mobile/touch, notices tuck cleanly near top-center and TouchJoystick owns the Interact button
+          so the bottom-center combat & walkway field of view stays 100% open. */}
       {isPlayable && (
         <div
           className={`pointer-events-none fixed right-0 left-0 z-30 flex flex-col items-center gap-1 px-4 ${
-            isTouchDevice || isCompactLandscape ? 'bottom-14' : 'bottom-11'
+            isTouchDevice || isCompactLandscape
+              ? snapshot.scene === 'dungeon'
+                ? 'top-[max(3.15rem,calc(env(safe-area-inset-top)+2.85rem))]'
+                : 'top-[max(5.2rem,calc(env(safe-area-inset-top)+4.9rem))]'
+              : 'bottom-11'
           }`}
         >
           {snapshot.onboardingHint && snapshot.activeModal === 'none' && (
             <div
               data-testid="onboarding-banner"
-              className="ck-parchment rounded-full border-2 border-[#d97706] px-4 py-1 text-xs font-black text-[#78350f] shadow-lg"
+              className="ck-parchment rounded-full border-2 border-[#d97706] px-3.5 py-0.5 text-[11px] font-black text-[#78350f] shadow-lg sm:px-4 sm:py-1 sm:text-xs"
             >
               {snapshot.onboardingHint}
             </div>
@@ -867,27 +891,14 @@ export const HUD = memo(function HUD({
           {snapshot.uiNotice && (
             <div
               data-testid="ui-notice"
-              className="ck-parchment rounded-xl px-4 py-1.5 text-xs font-bold text-[#3b200c]"
+              className="ck-parchment rounded-xl px-3.5 py-1 text-[11px] font-bold text-[#3b200c] sm:px-4 sm:py-1.5 sm:text-xs"
             >
               {snapshot.uiNotice.text}
             </div>
           )}
 
           {snapshot.nearbyInteractable &&
-            (isTouchDevice && onInteract ? (
-              <button
-                type="button"
-                data-testid="interact-prompt"
-                onClick={onInteract}
-                className="ck-gold-btn pointer-events-auto rounded-xl px-4 py-1.5 text-xs font-black shadow-lg"
-              >
-                {snapshot.nearbyInteractable.icon}{' '}
-                {snapshot.nearbyInteractable.promptZh.replace(
-                  /^按\s*E\s*/,
-                  '点此',
-                )}
-              </button>
-            ) : (
+            !isTouchDevice && (
               <div
                 data-testid="interact-prompt"
                 className="ck-wood-pill rounded-xl px-4 py-1 text-xs font-bold text-amber-100"
@@ -895,7 +906,18 @@ export const HUD = memo(function HUD({
                 {snapshot.nearbyInteractable.icon}{' '}
                 {snapshot.nearbyInteractable.promptZh}
               </div>
-            ))}
+            )}
+          {snapshot.nearbyInteractable && isTouchDevice && onInteract && (
+            <button
+              type="button"
+              data-testid="interact-prompt"
+              onClick={onInteract}
+              className="ck-gold-btn pointer-events-auto rounded-full px-3 py-0.5 text-[11px] font-black shadow-md"
+            >
+              {snapshot.nearbyInteractable.icon}{' '}
+              {snapshot.nearbyInteractable.labelZh}
+            </button>
+          )}
         </div>
       )}
     </>

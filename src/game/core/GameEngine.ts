@@ -250,15 +250,19 @@ export class GameEngine {
           this.autoPausedByTab = false;
           this.input.clearAll();
           this.sound.setSceneMusic('kitchen');
+          const preferredBiome =
+            this.lastRunSummary?.biomeId ?? this.saveData.selectedBiomeId;
+          const bestInBiome = getBestAffordableRecipeId(
+            this.saveData.unlockedRecipes,
+            this.saveData.inventory,
+            preferredBiome,
+          );
           const curRec = RECIPES_BY_ID.get(this.saveData.selectedRecipeId);
-          if (!curRec || !canAffordRecipe(curRec, this.saveData.inventory)) {
-            const bestAffordable = getBestAffordableRecipeId(
-              this.saveData.unlockedRecipes,
-              this.saveData.inventory,
-            );
-            if (bestAffordable) {
-              this.saveData.selectedRecipeId = bestAffordable;
-            }
+          const curAffordable = curRec
+            ? canAffordRecipe(curRec, this.saveData.inventory)
+            : false;
+          if (bestInBiome && (!curAffordable || curRec?.biomeId !== preferredBiome)) {
+            this.saveData.selectedRecipeId = bestInBiome;
           }
           this.kitchenCacheDirty = true;
           this.loadSceneLayout(this.buildKitchenLayout());
@@ -1089,6 +1093,9 @@ export class GameEngine {
     readonly traps: ReadonlyArray<{ readonly mechanic: string; readonly damage: number }>;
     readonly enemyDefIds: readonly string[];
     readonly invulnerableTimerSec: number;
+    readonly seasoningBagCount: number;
+    readonly chestHps: readonly number[];
+    readonly thrownHammerCount: number;
   } {
     return {
       traps: this.combatSystem.traps.map((t) => ({
@@ -1097,6 +1104,9 @@ export class GameEngine {
       })),
       enemyDefIds: this.combatSystem.enemies.map((e) => e.defId),
       invulnerableTimerSec: this.combatSystem.playerHealth.invulnerableTimerSec,
+      seasoningBagCount: this.combatSystem.seasoningBags.length,
+      chestHps: this.combatSystem.chests.map((c) => c.hp),
+      thrownHammerCount: this.combatSystem.thrownHammers.length,
     };
   }
 
@@ -1635,6 +1645,8 @@ export class GameEngine {
         maxCustomerQueue: this.effectiveStats.maxCustomerQueue,
         serveSpeedMult: this.effectiveStats.serveSpeedMult,
         selectedRecipeId: this.saveData.selectedRecipeId,
+        preferredBiomeId:
+          this.lastRunSummary?.biomeId ?? this.saveData.selectedBiomeId,
         unlockedRecipes: this.saveData.unlockedRecipes,
         inventory: this.saveData.inventory,
         cookedDishes: this.saveData.cookedDishes,
@@ -1893,6 +1905,7 @@ export class GameEngine {
       chests: this.combatSystem.chests,
       scrolls: this.combatSystem.scrolls,
       traps: this.combatSystem.traps,
+      seasoningBags: this.combatSystem.seasoningBags,
     });
 
     // Biome 3 (Juicy Jungle): Carnivorous Plants ARE the environmental hazard — seed 2–3 rooted plants immediately
@@ -2424,10 +2437,12 @@ export class GameEngine {
       lootDrops: this.combatSystem.lootDrops,
       chests: this.combatSystem.chests,
       scrolls: this.combatSystem.scrolls,
+      seasoningBags: this.combatSystem.seasoningBags,
       descentPortal: this.combatSystem.descentPortal,
       slashEffects: this.combatSystem.slashEffects,
       rollingPins: this.combatSystem.rollingPins,
       lightningBolts: this.combatSystem.lightningBolts,
+      thrownHammers: this.combatSystem.thrownHammers,
       hammerSlams: this.combatSystem.hammerSlams,
       orbitingSpatulas: this.combatSystem.getOrbitingSpatulas(
         player.x,

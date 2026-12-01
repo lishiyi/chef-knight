@@ -12,6 +12,7 @@ import type {
   EnemyEntity,
   LayerPortalEntity,
   RecipeScrollEntity,
+  SeasoningBagPickupEntity,
 } from '@/game/core/DungeonEntities';
 import type { EventBus } from '@/game/core/EventBus';
 import type { SceneLayout } from '@/game/core/SceneLayout';
@@ -23,8 +24,9 @@ const SAFE_OBJECT_PLAYER_DIST_PX = 160;
 const INITIAL_WAVE_COUNT = 3;
 
 /**
- * Data-driven dungeon spawner for enemies, Green Gem chests, Recipe Scrolls,
- * biome-specific traps, descent portals, and Layer 4 Big Chests.
+ * Data-driven dungeon spawner for enemies, destructible Green Gem chests,
+ * independent Seasoning Bag pickups, Recipe Scrolls, biome-specific traps,
+ * descent portals, and Layer 4 Big Chests.
  */
 export class SpawnSystem implements IGameSystem {
   readonly name = 'SpawnSystem';
@@ -57,7 +59,8 @@ export class SpawnSystem implements IGameSystem {
   }
 
   /**
-   * Populates Green Gem chests, biome traps, and optional uncollected Recipe Scroll.
+   * Populates destructible Green Gem chests, independent Seasoning Bags, biome traps,
+   * and optional uncollected Recipe Scroll.
    * Respects `excludedScrollRecipeIds` so a scroll missed earlier in the same run will not reappear until a later run.
    */
   populateLayerObjects(options: {
@@ -74,6 +77,7 @@ export class SpawnSystem implements IGameSystem {
     chests: DungeonChestEntity[];
     scrolls: RecipeScrollEntity[];
     traps: ActiveTrapEntity[];
+    seasoningBags?: SeasoningBagPickupEntity[];
     rng?: () => number;
   }): void {
     const {
@@ -90,12 +94,16 @@ export class SpawnSystem implements IGameSystem {
       chests,
       scrolls,
       traps,
+      seasoningBags,
       rng = Math.random,
     } = options;
 
     chests.length = 0;
     scrolls.length = 0;
     traps.length = 0;
+    if (seasoningBags) {
+      seasoningBags.length = 0;
+    }
 
     const biome = BIOMES_BY_ID.get(biomeId);
     const layer = biome?.layers[layerIndex - 1];
@@ -104,6 +112,7 @@ export class SpawnSystem implements IGameSystem {
     const [minGems, maxGems] = layer.greenGemRange;
     const gemSpan = Math.max(0, maxGems - minGems);
     const totalChests = Math.max(1, layer.chestCount + Math.floor(chestSpawnBonus));
+    const chestHp = Math.round(24 * Math.pow(1.9, biome.order - 1));
 
     for (let i = 0; i < totalChests; i += 1) {
       const pos = this.findValidPoint(
@@ -123,11 +132,37 @@ export class SpawnSystem implements IGameSystem {
         radius: 22,
         greenGems: Math.max(1, Math.round(baseGems * Math.max(1, greenGemMult))),
         isBigChest: false,
-        hp: 1,
-        maxHp: 1,
+        hp: chestHp,
+        maxHp: chestHp,
         hitFlashTimerSec: 0,
         opened: false,
       });
+    }
+
+    // Spawn independent collectible Seasoning Bags on the dungeon floor (original Steam Chef Knight mechanic)
+    if (seasoningBags) {
+      const bagCount = layerIndex >= 3 || biome.order >= 3 ? 2 : 1;
+      for (let i = 0; i < bagCount; i += 1) {
+        const pos = this.findValidPoint(
+          layout,
+          18,
+          playerX,
+          playerY,
+          SAFE_OBJECT_PLAYER_DIST_PX,
+          rng,
+        );
+        this.entitySeq += 1;
+        seasoningBags.push({
+          id: `spice_${this.entitySeq}`,
+          x: pos.x,
+          y: pos.y,
+          radius: 16,
+          quantity: 1,
+          ageSec: 0,
+          magnetized: false,
+          collected: false,
+        });
+      }
     }
 
     // Spawn biome-specific environmental hazards (100% aligned with original Chef Knight):

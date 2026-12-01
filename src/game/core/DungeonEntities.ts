@@ -98,6 +98,17 @@ export interface RecipeScrollEntity {
   collected: boolean;
 }
 
+export interface SeasoningBagPickupEntity {
+  readonly id: string;
+  x: number;
+  y: number;
+  readonly radius: number;
+  readonly quantity: number;
+  ageSec: number;
+  magnetized: boolean;
+  collected: boolean;
+}
+
 export interface LayerPortalEntity {
   readonly id: string;
   readonly x: number;
@@ -134,6 +145,23 @@ export interface LightningBoltVisual {
   readonly points: readonly { readonly x: number; readonly y: number }[];
   remainingSec: number;
   readonly durationSec: number;
+}
+
+export interface ThrownHammerProjectile {
+  readonly id: string;
+  readonly startX: number;
+  readonly startY: number;
+  readonly targetX: number;
+  readonly targetY: number;
+  x: number;
+  y: number;
+  arcHeight: number;
+  spinRad: number;
+  elapsedSec: number;
+  readonly flightDurationSec: number;
+  readonly radius: number;
+  readonly damage: number;
+  readonly knockbackForce: number;
 }
 
 export interface HammerSlamVisual {

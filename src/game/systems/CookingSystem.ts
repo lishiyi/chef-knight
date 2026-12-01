@@ -1,6 +1,7 @@
 import {
   RECIPES,
   RECIPES_BY_ID,
+  type BiomeId,
   type RecipeDef,
 } from '@/data';
 import type { EventBus } from '@/game/core/EventBus';
@@ -30,6 +31,9 @@ export interface DepartingGoblin {
   vy: number;
   readonly recipeId: string;
   readonly dishIcon: string;
+  /** Joyful bowl-catch hop timer before trotting off with the bowl. */
+  catchTimerSec: number;
+  readonly catchDurationSec: number;
   remainingSec: number;
 }
 
@@ -99,21 +103,29 @@ export function getHighestUnlockedRecipeId(
 
 /**
  * Returns the highest-tier unlocked recipe the chef can currently afford with
- * their inventory, or null if no unlocked recipe has enough ingredients.
+ * their inventory. When `preferredBiomeId` is provided, prioritizes affordable
+ * recipes from that biome first (matching Steam Chef Knight's return-from-run auto-select).
  */
 export function getBestAffordableRecipeId(
   unlockedRecipeIds: readonly string[],
   inventory: Readonly<Record<string, number>>,
+  preferredBiomeId?: BiomeId,
 ): string | null {
-  let best: RecipeDef | null = null;
+  let bestPreferred: RecipeDef | null = null;
+  let bestOverall: RecipeDef | null = null;
   for (const id of unlockedRecipeIds) {
     const def = RECIPES_BY_ID.get(id);
     if (!def || !canAffordRecipe(def, inventory)) continue;
-    if (!best || def.tier > best.tier) {
-      best = def;
+    if (preferredBiomeId && def.biomeId === preferredBiomeId) {
+      if (!bestPreferred || def.tier > bestPreferred.tier) {
+        bestPreferred = def;
+      }
+    }
+    if (!bestOverall || def.tier > bestOverall.tier) {
+      bestOverall = def;
     }
   }
-  return best?.id ?? null;
+  return (bestPreferred ?? bestOverall)?.id ?? null;
 }
 
 export function getTotalCookedCount(
@@ -366,7 +378,7 @@ export class CookingSystem implements IGameSystem {
       ? baseGold * SEASONING_VALUE_MULTIPLIER
       : baseGold;
 
-    // Pop front goblin into cheerful walk-off state (exiting left carrying dish) and advance queue slots
+    // Pop front goblin into cheerful bowl-catch hop then walk-off state
     const servedGoblin = this.customers.shift()!;
     this.departingCustomers.push({
       id: servedGoblin.id,
@@ -376,7 +388,9 @@ export class CookingSystem implements IGameSystem {
       vy: 18,
       recipeId: recipe.id,
       dishIcon: recipe.visual.icon,
-      remainingSec: 0.9,
+      catchTimerSec: 0.42,
+      catchDurationSec: 0.42,
+      remainingSec: 1.32,
     });
     this.reassignQueueTargets();
 
@@ -405,6 +419,7 @@ export class CookingSystem implements IGameSystem {
     maxCustomerQueue?: number;
     serveSpeedMult?: number;
     selectedRecipeId: string;
+    preferredBiomeId?: BiomeId;
     unlockedRecipes: readonly string[];
     inventory: Record<string, number>;
     cookedDishes: Record<string, number>;
@@ -428,6 +443,7 @@ export class CookingSystem implements IGameSystem {
       maxCustomerQueue = 4,
       serveSpeedMult = 1,
       selectedRecipeId,
+      preferredBiomeId,
       unlockedRecipes,
       inventory,
       cookedDishes,
@@ -488,11 +504,15 @@ export class CookingSystem implements IGameSystem {
       }
     }
 
-    // 3) Advance departing goblins (swap-remove on expiry)
+    // 3) Advance departing goblins (happy bowl-catch hop first, then trot away)
     for (let i = this.departingCustomers.length - 1; i >= 0; i -= 1) {
       const dep = this.departingCustomers[i]!;
-      dep.x += dep.vx * dtSec;
-      dep.y += dep.vy * dtSec;
+      if (dep.catchTimerSec > 0) {
+        dep.catchTimerSec = Math.max(0, dep.catchTimerSec - dtSec);
+      } else {
+        dep.x += dep.vx * dtSec;
+        dep.y += dep.vy * dtSec;
+      }
       dep.remainingSec -= dtSec;
       if (dep.remainingSec <= 0) {
         const last = this.departingCustomers.pop()!;
@@ -536,7 +556,11 @@ export class CookingSystem implements IGameSystem {
       });
       // If selected recipe ran out of ingredients mid-batch, automatically cook the next best affordable recipe
       if (!res.started && res.reason === 'missing_ingredients') {
-        const fallbackId = getBestAffordableRecipeId(unlockedRecipes, inventory);
+        const fallbackId = getBestAffordableRecipeId(
+          unlockedRecipes,
+          inventory,
+          preferredBiomeId,
+        );
         if (fallbackId && fallbackId !== selectedRecipeId) {
           res = this.tryStartCooking({
             recipeId: fallbackId,

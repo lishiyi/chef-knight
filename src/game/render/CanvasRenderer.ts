@@ -29,7 +29,9 @@ import type {
   OrbitingSpatulaPos,
   RecipeScrollEntity,
   RollingPinProjectile,
+  SeasoningBagPickupEntity,
   SlashArcEffect,
+  ThrownHammerProjectile,
 } from '@/game/core/DungeonEntities';
 import type { GameSceneState } from '@/game/core/EventBus';
 import type {
@@ -85,10 +87,12 @@ export interface SceneRenderPayload {
   readonly lootDrops: readonly LootDropEntity[];
   readonly chests: readonly DungeonChestEntity[];
   readonly scrolls: readonly RecipeScrollEntity[];
+  readonly seasoningBags?: readonly SeasoningBagPickupEntity[];
   readonly descentPortal: LayerPortalEntity | null;
   readonly slashEffects: readonly SlashArcEffect[];
   readonly rollingPins: readonly RollingPinProjectile[];
   readonly lightningBolts: readonly LightningBoltVisual[];
+  readonly thrownHammers?: readonly ThrownHammerProjectile[];
   readonly hammerSlams: readonly HammerSlamVisual[];
   readonly orbitingSpatulas: readonly OrbitingSpatulaPos[];
   readonly kitchenState: KitchenRenderState;
@@ -200,11 +204,17 @@ export class CanvasRenderer {
       }
       this.drawChests(ctx, payload.chests, elapsedSec);
       this.drawScrolls(ctx, payload.scrolls, elapsedSec);
+      if (payload.seasoningBags && payload.seasoningBags.length > 0) {
+        this.drawSeasoningBags(ctx, payload.seasoningBags, elapsedSec);
+      }
       this.drawLootDrops(ctx, payload.lootDrops, elapsedSec);
       this.drawHammerSlams(ctx, payload.hammerSlams);
       this.drawEnemies(ctx, payload.enemies, elapsedSec);
       this.drawEnemyProjectiles(ctx, payload.enemyProjectiles);
       this.drawRollingPins(ctx, payload.rollingPins);
+      if (payload.thrownHammers && payload.thrownHammers.length > 0) {
+        this.drawThrownHammers(ctx, payload.thrownHammers);
+      }
       this.drawLightningBolts(ctx, payload.lightningBolts);
     }
 
@@ -690,6 +700,62 @@ export class CanvasRenderer {
         ctx.fill();
         ctx.stroke();
         ctx.restore();
+      }
+      ctx.restore();
+    }
+  }
+
+  /** Renders spinning parabolic flying Schnitzel Hammers with ground target shadow. */
+  private drawThrownHammers(
+    ctx: CanvasRenderingContext2D,
+    hammers: readonly ThrownHammerProjectile[],
+  ): void {
+    const hammerImg = this.assets.getReady(
+      getSignatureSpriteUrl('schnitzel_hammer'),
+    );
+    for (const hammer of hammers) {
+      const t = Math.min(
+        1,
+        hammer.elapsedSec / Math.max(0.05, hammer.flightDurationSec),
+      );
+      ctx.save();
+
+      // Target landing ring preview + shadow on floor
+      ctx.beginPath();
+      ctx.ellipse(
+        hammer.x,
+        hammer.y + 4,
+        14 + t * 8,
+        7 + t * 4,
+        0,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fillStyle = 'rgba(20, 12, 8, 0.42)';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(hammer.targetX, hammer.targetY, hammer.radius * (0.28 + 0.22 * t), 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(251, 146, 60, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 5]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Spinning airborne hammer lifted by parabolic arcHeight
+      const drawY = hammer.y - hammer.arcHeight;
+      ctx.translate(hammer.x, drawY);
+      ctx.rotate(hammer.spinRad);
+      const scale = 1 + (hammer.arcHeight / 96) * 0.35;
+      ctx.scale(scale, scale);
+
+      if (hammerImg) {
+        ctx.drawImage(hammerImg, -22, -22, 44, 44);
+      } else {
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '28px system-ui, sans-serif';
+        ctx.fillText('🔨', 0, 0);
       }
       ctx.restore();
     }
@@ -1309,6 +1375,18 @@ export class CanvasRenderer {
         ctx.fillStyle = '#ffffff';
         ctx.font = '800 9px ui-monospace, SFMono-Regular, monospace';
         ctx.fillText(`${Math.ceil(chest.hp)}/${chest.maxHp}`, chest.x, by + barH / 2 + 0.5);
+      } else if (!chest.opened && !chest.isBigChest && chest.hp < chest.maxHp) {
+        // Destructible Green Gem chest mini HP bar when chipped
+        const barW = 48;
+        const barH = 6;
+        const bx = chest.x - barW / 2;
+        const by = chest.y - r - 14;
+        const hpRatio =
+          chest.maxHp > 0 ? Math.max(0, Math.min(1, chest.hp / chest.maxHp)) : 0;
+        ctx.fillStyle = '#1b1416';
+        this.fillRoundedRect(ctx, bx - 1.5, by - 1.5, barW + 3, barH + 3, 3);
+        ctx.fillStyle = '#4ade80';
+        this.fillRoundedRect(ctx, bx, by, Math.max(2, barW * hpRatio), barH, 2);
       }
       ctx.restore();
     }
@@ -1339,6 +1417,49 @@ export class CanvasRenderer {
         ctx.textBaseline = 'middle';
         ctx.font = '20px system-ui, sans-serif';
         ctx.fillText('📜', scroll.x, y + 1);
+      }
+      ctx.restore();
+    }
+  }
+
+  /** Renders independent collectible purple Seasoning Bags scattered on the dungeon floor. */
+  private drawSeasoningBags(
+    ctx: CanvasRenderingContext2D,
+    bags: readonly SeasoningBagPickupEntity[],
+    elapsedSec: number,
+  ): void {
+    const img = this.assets.getReady(CORE_SPRITES.spiceBag);
+    for (const bag of bags) {
+      if (bag.collected) continue;
+      if (!this.isInView(bag.x, bag.y, 48)) continue;
+      const bob = Math.sin(elapsedSec * 5.5 + bag.x * 0.05) * 3.5;
+      const y = bag.y + bob;
+      const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 7 + bag.y * 0.03);
+      ctx.save();
+
+      // Ground contact shadow
+      ctx.beginPath();
+      ctx.ellipse(bag.x, bag.y + 11, 13, 5, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(15, 10, 18, 0.45)';
+      ctx.fill();
+
+      // Soft pulsing violet spice aura
+      ctx.beginPath();
+      ctx.arc(bag.x, y, bag.radius + 6 + pulse * 3, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(192, 132, 252, 0.28)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(216, 180, 254, 0.72)';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      if (img) {
+        const sz = bag.radius * 2.35;
+        ctx.drawImage(img, bag.x - sz / 2, y - sz / 2, sz, sz);
+      } else {
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '18px system-ui, sans-serif';
+        ctx.fillText('🌶️', bag.x, y + 1);
       }
       ctx.restore();
     }
@@ -1475,16 +1596,48 @@ export class CanvasRenderer {
     }
 
     for (const dep of departing) {
-      const alpha = Math.max(0, Math.min(1, dep.remainingSec / 0.9));
+      const alpha = Math.max(0, Math.min(1, dep.remainingSec / 0.75));
       const dishImg = this.assets.getReady(getDishSpriteUrl(dep.recipeId));
+      const isCatching = dep.catchTimerSec > 0;
+      const catchT = isCatching
+        ? 1 - dep.catchTimerSec / Math.max(0.01, dep.catchDurationSec)
+        : 1;
+      // Joyful catch hop arc + excited bowl toss during catch phase
+      const hopY = isCatching
+        ? Math.sin(catchT * Math.PI) * 14
+        : Math.abs(Math.sin(elapsedSec * 12)) * 3.5;
+      const bowlArcY = isCatching ? Math.sin(catchT * Math.PI) * 18 : 0;
+
       ctx.save();
       ctx.globalAlpha = alpha;
+
+      // Ground shadow shrinks slightly during hop
+      ctx.beginPath();
+      ctx.ellipse(dep.x, dep.y + 22, 18 - hopY * 0.25, 5.5, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(15, 10, 14, 0.35)';
+      ctx.fill();
+
       if (goblinImg) {
-        ctx.drawImage(goblinImg, dep.x - 32, dep.y - 40, 64, 64);
+        ctx.drawImage(goblinImg, dep.x - 32, dep.y - 40 - hopY, 64, 64);
       }
       if (dishImg) {
-        ctx.drawImage(dishImg, dep.x - 13, dep.y - 54, 26, 26);
+        ctx.drawImage(dishImg, dep.x - 13, dep.y - 54 - hopY - bowlArcY, 26, 26);
       }
+
+      // Contented expression speech bubble ("😋" during catch-hop, "♥" while happily strolling away)
+      const bubbleY = dep.y - 72 - hopY;
+      ctx.fillStyle = '#fffbeb';
+      ctx.strokeStyle = '#3b2314';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(dep.x + 16, bubbleY, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '11px system-ui, sans-serif';
+      ctx.fillText(isCatching ? '😋' : '❤️', dep.x + 16, bubbleY + 0.5);
+
       ctx.restore();
     }
   }

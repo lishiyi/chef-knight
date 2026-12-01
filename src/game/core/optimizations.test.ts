@@ -325,4 +325,51 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
 
     engine.destroy();
   });
+
+  it('supports destructible regular chests, independent floor Seasoning Bags, thrown parabolic Schnitzel Hammer, peaceful non-charger monsters & per-biome smart recipe selection', () => {
+    // 1) Zero charger or ranged_spitter enemies anywhere; Biome 4 HP steps meaningfully above Biome 1
+    for (const enemy of ENEMIES) {
+      expect(enemy.aiType).not.toBe('charger');
+      expect(enemy.aiType).not.toBe('ranged_spitter');
+    }
+    const mushroom = ENEMIES.find((e) => e.id === 'mushroom')!;
+    const pepperoni = ENEMIES.find((e) => e.id === 'pepperoni_slime')!;
+    expect(pepperoni.maxHp).toBeGreaterThanOrEqual(mushroom.maxHp * 25);
+
+    const { storage } = createTrackedStorage();
+    const engine = new GameEngine(new SaveManager('test_steam_polish', storage));
+    engine.unlockAllBiomes();
+    engine.maxAllSkills();
+    engine.setGodMode(true);
+
+    // 2) Entering Seafood Sewers spawns destructible regular chests (HP > 1) and >=1 independent floor Seasoning Bag
+    engine.goToScene('kitchen');
+    expect(engine.enterBiomeDungeon('seafood_sewers')).toBe(true);
+    const initialState = engine.getHazardStateForTest();
+    expect(initialState.chestHps.length).toBeGreaterThanOrEqual(1);
+    expect(initialState.chestHps[0]!).toBeGreaterThan(20);
+    expect(initialState.seasoningBagCount).toBeGreaterThanOrEqual(1);
+
+    // 3) Stepping ~1.8s launches a parabolic Thrown Schnitzel Hammer projectile
+    let sawThrownHammer = false;
+    for (let i = 0; i < 120; i += 1) {
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+      if (engine.getHazardStateForTest().thrownHammerCount > 0) {
+        sawThrownHammer = true;
+        break;
+      }
+    }
+    expect(sawThrownHammer).toBe(true);
+
+    // 4) Manual exit does NOT grant unpicked floor Seasoning Bags for free (no exit-spam exploit),
+    //    AND returning to kitchen selects an affordable Seafood Sewers recipe automatically
+    const spiceBefore = engine.getSnapshot().cooking.seasoningBags;
+    engine.grantDebugIngredient('sewer_shrimp', 4);
+    engine.unlockAllRecipes();
+    engine.goToScene('kitchen');
+    expect(engine.getSnapshot().cooking.seasoningBags).toBe(spiceBefore);
+    expect(engine.getSnapshot().cooking.activeRecipeId).toBe('garlic_shrimp_bowl');
+
+    engine.destroy();
+  });
 });

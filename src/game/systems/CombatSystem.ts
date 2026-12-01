@@ -24,7 +24,9 @@ import type {
   OrbitingSpatulaPos,
   RecipeScrollEntity,
   RollingPinProjectile,
+  SeasoningBagPickupEntity,
   SlashArcEffect,
+  ThrownHammerProjectile,
 } from '@/game/core/DungeonEntities';
 import type { EventBus } from '@/game/core/EventBus';
 import type { SceneLayout } from '@/game/core/SceneLayout';
@@ -170,8 +172,10 @@ export class CombatSystem implements IGameSystem {
   readonly slashEffects: SlashArcEffect[] = [];
   readonly chests: DungeonChestEntity[] = [];
   readonly scrolls: RecipeScrollEntity[] = [];
+  readonly seasoningBags: SeasoningBagPickupEntity[] = [];
   readonly rollingPins: RollingPinProjectile[] = [];
   readonly lightningBolts: LightningBoltVisual[] = [];
+  readonly thrownHammers: ThrownHammerProjectile[] = [];
   readonly hammerSlams: HammerSlamVisual[] = [];
   descentPortal: LayerPortalEntity | null = null;
 
@@ -263,7 +267,7 @@ export class CombatSystem implements IGameSystem {
   }
 
   /**
-   * Finds the aim angle toward the nearest active enemy (or unbroken Layer 4 Big Chest)
+   * Finds the aim angle toward the nearest active enemy (or unbroken destructible chest)
    * within `maxRange`, powering optional smart auto-aim.
    */
   findNearestTargetAngle(
@@ -289,10 +293,10 @@ export class CombatSystem implements IGameSystem {
       }
     }
 
-    // Prioritize unbroken Layer 4 Big Chest if within range and no closer enemy
+    // Also auto-aim unopened destructible chests (regular & Big Chest) within range
     for (let i = 0; i < this.chests.length; i += 1) {
       const c = this.chests[i]!;
-      if (c.opened || !c.isBigChest) continue;
+      if (c.opened) continue;
       const dx = c.x - originX;
       const dy = c.y - originY;
       const dSq = dx * dx + dy * dy;
@@ -318,8 +322,10 @@ export class CombatSystem implements IGameSystem {
     this.slashEffects.length = 0;
     this.chests.length = 0;
     this.scrolls.length = 0;
+    this.seasoningBags.length = 0;
     this.rollingPins.length = 0;
     this.lightningBolts.length = 0;
+    this.thrownHammers.length = 0;
     this.hammerSlams.length = 0;
     this.spatulaHitCooldowns.clear();
     this.enemyGrid.clear();
@@ -575,18 +581,54 @@ export class CombatSystem implements IGameSystem {
       changed = true;
     }
 
-    // 7) Regular dungeon chests (open on walk-up; Layer 4 Big Chest must be broken by attacks/skills)
+    // 7) Destructible dungeon chests (both regular & Layer 4 Big Chest must be broken by attacks/skills)
     for (const chest of this.chests) {
       if (chest.hitFlashTimerSec > 0) {
         chest.hitFlashTimerSec = Math.max(0, chest.hitFlashTimerSec - dtSec);
       }
-      if (chest.opened || chest.isBigChest) continue;
-      const dist = Math.hypot(player.x - chest.x, player.y - chest.y);
-      if (dist <= player.radius + chest.radius + 10) {
+    }
+
+    // 7b) Independent collectible purple Seasoning Bags on the dungeon floor
+    for (let i = this.seasoningBags.length - 1; i >= 0; i -= 1) {
+      const bag = this.seasoningBags[i]!;
+      if (bag.collected) {
+        this.seasoningBags.splice(i, 1);
+        continue;
+      }
+      bag.ageSec += dtSec;
+      const dx = player.x - bag.x;
+      const dy = player.y - bag.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= Math.max(stats.pickupRadius, 92)) {
+        bag.magnetized = true;
+      }
+      if (bag.magnetized && dist > 1e-3) {
+        const pull = Math.min(dist, LOOT_MAGNET_SPEED * dtSec);
+        bag.x += (dx / dist) * pull;
+        bag.y += (dy / dist) * pull;
+      }
+      if (dist <= player.radius + bag.radius + 8) {
+        bag.collected = true;
+        this.seasoningBags.splice(i, 1);
         changed = true;
-        if (this.openChest(chest, callbacks)) {
-          openedBigChest = true;
-        }
+        callbacks.onSpiceBagCollected?.(bag.quantity);
+        callbacks.onPlaySfx('pickup');
+        callbacks.onParticles?.({
+          x: bag.x,
+          y: bag.y,
+          color: '#c084fc',
+          count: 14,
+          speed: 150,
+          size: 4.5,
+          lifeSec: 0.42,
+          shape: 'spark',
+        });
+        callbacks.onFloatingText(
+          player.x,
+          player.y - player.radius - 18,
+          `+${bag.quantity} 🌶️ 香料袋`,
+          '#d8b4fe',
+        );
       }
     }
 
@@ -643,8 +685,8 @@ export class CombatSystem implements IGameSystem {
   }
 
   /**
-   * Applies attack/skill damage to a dungeon chest.
-   * Regular chests pop open immediately; Layer 4 Big Chests must be broken down to 0 HP.
+   * Applies attack/skill damage to any dungeon chest (both regular Green Gem chests
+   * and Layer 4 Big Chests must be broken down to 0 HP, matching Steam Chef Knight).
    */
   private damageChest(
     chest: DungeonChestEntity,
@@ -653,7 +695,7 @@ export class CombatSystem implements IGameSystem {
     callbacks: CombatStepCallbacks,
   ): boolean {
     if (chest.opened) return false;
-    if (!chest.isBigChest || oneHitKill) {
+    if (oneHitKill) {
       chest.hp = 0;
       return this.openChest(chest, callbacks);
     }
@@ -667,12 +709,12 @@ export class CombatSystem implements IGameSystem {
       chest.x,
       chest.y - chest.radius - 12,
       `-${applied}`,
-      '#fde047',
+      chest.isBigChest ? '#fde047' : '#86efac',
     );
     callbacks.onParticles?.({
       x: chest.x,
       y: chest.y,
-      color: '#fde047',
+      color: chest.isBigChest ? '#fde047' : '#4ade80',
       count: 6,
       speed: 130,
       size: 4,
@@ -684,7 +726,7 @@ export class CombatSystem implements IGameSystem {
       return this.openChest(chest, callbacks);
     }
     callbacks.onPlaySfx('hit');
-    callbacks.onCameraShake(2.4, 0.08);
+    callbacks.onCameraShake(chest.isBigChest ? 2.4 : 1.5, 0.08);
     return false;
   }
 
@@ -695,9 +737,7 @@ export class CombatSystem implements IGameSystem {
     if (chest.opened) return false;
     chest.opened = true;
     chest.hp = 0;
-    const spiceQty = chest.isBigChest ? 2 : 1;
     callbacks.onChestOpened(chest);
-    callbacks.onSpiceBagCollected?.(spiceQty);
     callbacks.onPlaySfx('chest');
     callbacks.onParticles?.({
       x: chest.x,
@@ -721,12 +761,15 @@ export class CombatSystem implements IGameSystem {
         : `+${chest.greenGems} 💚`,
       '#4ade80',
     );
-    callbacks.onFloatingText(
-      chest.x,
-      chest.y - chest.radius - 30,
-      `+${spiceQty} 🌶️ 香料袋`,
-      '#fbbf24',
-    );
+    if (chest.isBigChest) {
+      callbacks.onSpiceBagCollected?.(2);
+      callbacks.onFloatingText(
+        chest.x,
+        chest.y - chest.radius - 30,
+        '+2 🌶️ 香料袋',
+        '#d8b4fe',
+      );
+    }
     return chest.isBigChest;
   }
 
@@ -991,14 +1034,13 @@ export class CombatSystem implements IGameSystem {
     }
 
     let openedBigChest = false;
-    const bigChestTarget = this.chests.find(
+    const chestTarget = this.chests.find(
       (c) =>
         !c.opened &&
-        c.isBigChest &&
         Math.hypot(c.x - player.x, c.y - player.y) <= triggerRange,
     );
 
-    if (firstIdx === -1 && !bigChestTarget) {
+    if (firstIdx === -1 && !chestTarget) {
       return { triggered: false, openedBigChest: false };
     }
 
@@ -1042,9 +1084,9 @@ export class CombatSystem implements IGameSystem {
       }
     }
 
-    if (bigChestTarget && Math.hypot(bigChestTarget.x - curX, bigChestTarget.y - curY) <= chainRange + 60) {
-      points.push({ x: bigChestTarget.x, y: bigChestTarget.y });
-      if (this.damageChest(bigChestTarget, baseDmg, oneHitKill, callbacks)) {
+    if (chestTarget && Math.hypot(chestTarget.x - curX, chestTarget.y - curY) <= chainRange + 60) {
+      points.push({ x: chestTarget.x, y: chestTarget.y });
+      if (this.damageChest(chestTarget, baseDmg, oneHitKill, callbacks)) {
         openedBigChest = true;
       }
     }
@@ -1242,14 +1284,13 @@ export class CombatSystem implements IGameSystem {
       }
     }
 
-    // Signature Skill #3: Schnitzel Hammer (heavy forward AoE slam)
+    // Signature Skill #3: Schnitzel Hammer (randomly thrown parabolic flying hammer -> heavy AoE slam)
     if (unlocked.includes('schnitzel_hammer')) {
       this.hammerCooldownSec -= dtSec;
       if (this.hammerCooldownSec <= 0) {
         const sig = SIGNATURE_SKILLS_BY_ID.get('schnitzel_hammer');
         this.hammerCooldownSec = (sig?.baseCooldownSec ?? 5.5) * cdMult;
         const radius = sig?.params['radius'] ?? 135;
-        const offset = sig?.params['forwardOffset'] ?? 85;
         const knock = sig?.params['knockbackForce'] ?? 320;
         const dmg = Math.max(
           1,
@@ -1258,20 +1299,87 @@ export class CombatSystem implements IGameSystem {
           ),
         );
 
-        const sx = player.x + Math.cos(player.aimAngleRad) * offset;
-        const sy = player.y + Math.sin(player.aimAngleRad) * offset;
+        // Pick a random nearby enemy (or unopened chest), or throw to a random spot around the chef
+        const candidates: { x: number; y: number }[] = [];
+        for (const e of this.enemies) {
+          if (Math.hypot(e.x - player.x, e.y - player.y) <= 440) {
+            candidates.push({ x: e.x, y: e.y });
+          }
+        }
+        if (candidates.length === 0) {
+          for (const c of this.chests) {
+            if (!c.opened && Math.hypot(c.x - player.x, c.y - player.y) <= 440) {
+              candidates.push({ x: c.x, y: c.y });
+            }
+          }
+        }
+
+        let targetX: number;
+        let targetY: number;
+        if (candidates.length > 0) {
+          const picked = candidates[Math.floor(rng() * candidates.length)]!;
+          targetX = picked.x;
+          targetY = picked.y;
+        } else {
+          const angle = rng() * Math.PI * 2;
+          const dist = 130 + rng() * 110;
+          targetX = player.x + Math.cos(angle) * dist;
+          targetY = player.y + Math.sin(angle) * dist;
+        }
+
+        const margin = layout.wallThickness + 28;
+        targetX = Math.max(margin, Math.min(layout.width - margin, targetX));
+        targetY = Math.max(margin, Math.min(layout.height - margin, targetY));
+
+        this.entitySeq += 1;
+        this.thrownHammers.push({
+          id: `hammer_${this.entitySeq}`,
+          startX: player.x,
+          startY: player.y,
+          targetX,
+          targetY,
+          x: player.x,
+          y: player.y,
+          arcHeight: 0,
+          spinRad: 0,
+          elapsedSec: 0,
+          flightDurationSec: 0.4,
+          radius,
+          damage: dmg,
+          knockbackForce: knock,
+        });
+        callbacks.onPlaySfx('swing');
+        callbacks.onSignatureTriggered('schnitzel_hammer');
+        changed = true;
+      }
+    }
+
+    // Advance in-flight Thrown Schnitzel Hammers along parabolic arc -> detonate on landing
+    for (let hIdx = this.thrownHammers.length - 1; hIdx >= 0; hIdx -= 1) {
+      const hammer = this.thrownHammers[hIdx]!;
+      hammer.elapsedSec += dtSec;
+      const t = Math.min(1, hammer.elapsedSec / Math.max(0.05, hammer.flightDurationSec));
+      hammer.x = hammer.startX + (hammer.targetX - hammer.startX) * t;
+      hammer.y = hammer.startY + (hammer.targetY - hammer.startY) * t;
+      hammer.arcHeight = Math.sin(t * Math.PI) * 96;
+      hammer.spinRad += dtSec * 16;
+
+      if (t >= 1) {
+        this.thrownHammers.splice(hIdx, 1);
+        const sx = hammer.targetX;
+        const sy = hammer.targetY;
         this.hammerSlams.push({
           x: sx,
           y: sy,
-          radius,
+          radius: hammer.radius,
           elapsedSec: 0,
           durationSec: 0.34,
         });
 
         for (const chest of this.chests) {
           if (chest.opened) continue;
-          if (Math.hypot(chest.x - sx, chest.y - sy) <= radius + chest.radius) {
-            if (this.damageChest(chest, dmg, oneHitKill, callbacks)) {
+          if (Math.hypot(chest.x - sx, chest.y - sy) <= hammer.radius + chest.radius) {
+            if (this.damageChest(chest, hammer.damage, oneHitKill, callbacks)) {
               openedBigChest = true;
             }
           }
@@ -1279,13 +1387,13 @@ export class CombatSystem implements IGameSystem {
 
         for (let eIdx = this.enemies.length - 1; eIdx >= 0; eIdx -= 1) {
           const enemy = this.enemies[eIdx]!;
-          if (Math.hypot(enemy.x - sx, enemy.y - sy) <= radius + enemy.radius) {
+          if (Math.hypot(enemy.x - sx, enemy.y - sy) <= hammer.radius + enemy.radius) {
             this.damageEnemy({
               enemyIndex: eIdx,
-              damage: oneHitKill ? enemy.maxHp : dmg,
+              damage: oneHitKill ? enemy.maxHp : hammer.damage,
               sourceX: sx,
               sourceY: sy,
-              knockSpeed: knock,
+              knockSpeed: hammer.knockbackForce,
               biomeId,
               dropRateMult,
               textColor: '#fb923c',
@@ -1310,7 +1418,6 @@ export class CombatSystem implements IGameSystem {
           lifeSec: 0.45,
           shape: 'spark',
         });
-        callbacks.onSignatureTriggered('schnitzel_hammer');
         changed = true;
       }
     }
