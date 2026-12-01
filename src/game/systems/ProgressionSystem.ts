@@ -39,11 +39,16 @@ export interface ComputedStats {
   readonly runDurationSec: number;
   readonly spawnDensityMult: number;
   readonly chestSpawnBonus: number;
+  readonly portalQuotaMult: number;
   readonly dishPriceMult: number;
+  readonly seasoningUnlocked: boolean;
   readonly greenGemMult: number;
   readonly pickupRadius: number;
   readonly ingredientDropBonus: number;
   readonly cookSpeedMult: number;
+  readonly cauldronBatchSize: number;
+  readonly signaturePowerMult: number;
+  readonly signatureCooldownMult: number;
   readonly goblinCookCount: number;
   readonly goblinServerCount: number;
   readonly unlockedSignatureSkills: readonly SignatureSkillId[];
@@ -106,7 +111,7 @@ export function areAllSkillsMaxed(
 
 /**
  * Pure aggregator converting purchased Stove Burner Skill Tree levels into
- * live runtime combat, dungeon, economy, and kitchen stats.
+ * live runtime combat, dungeon, economy, seasoning, and kitchen stats.
  */
 export function computeEffectiveStats(
   skillLevels: Readonly<Record<string, number>>,
@@ -120,11 +125,17 @@ export function computeEffectiveStats(
   let runDurationSec = INITIAL_RUN_DURATION_SEC;
   let spawnDensityBonus = 0;
   let chestSpawnBonus = 0;
+  let portalQuotaReduction = 0;
   let dishPriceBonus = 0;
+  let dishPriceExpMult = 1;
+  let seasoningUnlocked = false;
   let greenGemBonus = 0;
   let pickupRadius = PLAYER_BASE_STATS.pickupRadius;
   let ingredientDropBonus = 0;
   let cookSpeedBonus = 0;
+  let cauldronBatchSize = 1;
+  let signaturePowerBonus = 0;
+  let signatureCooldownReduction = 0;
   let goblinCookCount = 0;
   let goblinServerCount = 0;
   const unlockedSignatureSkills: SignatureSkillId[] = [];
@@ -160,6 +171,10 @@ export function computeEffectiveStats(
           unlockedSignatureSkills.push(node.effect.signatureSkillId);
         }
         break;
+      case 'signature_skill_power':
+        signaturePowerBonus += totalVal;
+        signatureCooldownReduction += level * 0.12;
+        break;
       case 'run_duration_sec':
         runDurationSec += totalVal;
         break;
@@ -169,8 +184,17 @@ export function computeEffectiveStats(
       case 'chest_spawn_bonus':
         chestSpawnBonus += totalVal;
         break;
+      case 'portal_quota_reduction':
+        portalQuotaReduction += totalVal;
+        break;
       case 'dish_price_mult':
         dishPriceBonus += totalVal;
+        break;
+      case 'dish_price_exponential':
+        dishPriceExpMult *= Math.pow(node.effect.valuePerLevel, level);
+        break;
+      case 'unlock_seasoning_station':
+        seasoningUnlocked = true;
         break;
       case 'green_gem_mult':
         greenGemBonus += totalVal;
@@ -184,6 +208,9 @@ export function computeEffectiveStats(
         break;
       case 'cook_speed_mult':
         cookSpeedBonus += totalVal;
+        break;
+      case 'cauldron_batch_size':
+        cauldronBatchSize += totalVal;
         break;
       case 'goblin_assistant_cook':
         goblinCookCount += totalVal;
@@ -209,11 +236,16 @@ export function computeEffectiveStats(
     runDurationSec,
     spawnDensityMult: 1 + spawnDensityBonus,
     chestSpawnBonus,
-    dishPriceMult: 1 + dishPriceBonus,
+    portalQuotaMult: Math.max(0.45, 1 - portalQuotaReduction),
+    dishPriceMult: (1 + dishPriceBonus) * dishPriceExpMult,
+    seasoningUnlocked,
     greenGemMult: 1 + greenGemBonus,
     pickupRadius,
     ingredientDropBonus,
     cookSpeedMult: 1 + cookSpeedBonus + goblinCookCount * 0.15,
+    cauldronBatchSize,
+    signaturePowerMult: 1 + signaturePowerBonus,
+    signatureCooldownMult: Math.max(0.45, 1 - signatureCooldownReduction),
     goblinCookCount,
     goblinServerCount,
     unlockedSignatureSkills,

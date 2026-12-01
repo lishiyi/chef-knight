@@ -304,17 +304,17 @@ export function DebugPanel({
             </button>
             <button
               type="button"
+              onClick={() => actions.grantSpiceBags(5)}
+              className="rounded border border-orange-600/60 bg-orange-950/50 px-1.5 py-1.5 text-[11px] text-orange-200"
+            >
+              +5 🌶️ 香料
+            </button>
+            <button
+              type="button"
               onClick={() => actions.grantIngredient('mushroom', 5)}
               className="rounded border border-stone-700 bg-stone-900 px-1.5 py-1.5 text-[11px] text-stone-200"
             >
               +5 🍄
-            </button>
-            <button
-              type="button"
-              onClick={() => actions.grantIngredient('tomato', 5)}
-              className="rounded border border-stone-700 bg-stone-900 px-1.5 py-1.5 text-[11px] text-stone-200"
-            >
-              +5 🍅
             </button>
             <button
               type="button"

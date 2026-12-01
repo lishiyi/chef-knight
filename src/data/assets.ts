@@ -49,6 +49,8 @@ export const CORE_SPRITES = {
   stationRecipeBook: assetUrl('sprites/station_recipe_book.svg'),
   stationStoveTree: assetUrl('sprites/station_stove_tree.svg'),
   stationQuestBoard: assetUrl('sprites/station_quest_board.svg'),
+  stationSeasoning: assetUrl('sprites/station_seasoning.svg'),
+  spiceBag: assetUrl('sprites/spice_bag.svg'),
   chestGreen: assetUrl('sprites/chest_green.svg'),
   chestGreenOpen: assetUrl('sprites/chest_green_open.svg'),
   chestBig: assetUrl('sprites/chest_big.svg'),
@@ -89,6 +91,7 @@ const STATION_SPRITE_BY_OBSTACLE_ID: Readonly<Record<string, string>> = {
   station_recipe_book: CORE_SPRITES.stationRecipeBook,
   station_skill_stove: CORE_SPRITES.stationStoveTree,
   station_quest_board: CORE_SPRITES.stationQuestBoard,
+  station_seasoning: CORE_SPRITES.stationSeasoning,
 };
 
 export function getStationSpriteUrl(obstacleId: string): string | null {
@@ -100,20 +103,25 @@ const SKILL_NODE_SPRITES: Readonly<Record<string, string>> = {
   top_wide_sweep: getSignatureSpriteUrl('spinning_spatulas'),
   top_quick_chop: getSignatureSpriteUrl('schnitzel_hammer'),
   top_hearty_apron: CORE_SPRITES.heart,
+  top_signature_mastery: getSignatureSpriteUrl('chain_lightning'),
   top_sig_chain_lightning: getSignatureSpriteUrl('chain_lightning'),
   top_sig_rolling_pin: getSignatureSpriteUrl('rolling_pin'),
   top_sig_schnitzel_hammer: getSignatureSpriteUrl('schnitzel_hammer'),
   top_sig_spinning_spatulas: getSignatureSpriteUrl('spinning_spatulas'),
   right_extra_time: CORE_SPRITES.portalDescent,
   right_mob_density: getEnemySpriteUrl('mushroom'),
+  right_fast_portal: CORE_SPRITES.portalDescent,
   right_extra_chests: CORE_SPRITES.chestGreen,
   left_gourmet_pricing: CURRENCY_SPRITE_MAP.gold,
+  left_seasoning_station: CORE_SPRITES.stationSeasoning,
   left_gem_hunter: CURRENCY_SPRITE_MAP.greenGems,
   left_magnet_apron: getIngredientSpriteUrl('tomato'),
+  left_gourmet_multiplier: getDishSpriteUrl('dungeon_feast_pizza'),
   bottom_high_heat: CORE_SPRITES.stationCauldron,
   bottom_goblin_cook: CORE_SPRITES.goblinCook,
   bottom_goblin_server: CORE_SPRITES.goblinWaiter,
   bottom_swift_boots: CORE_SPRITES.stationRamenCart,
+  bottom_batch_cauldron: CORE_SPRITES.stationCauldron,
 };
 
 export function getSkillNodeSpriteUrl(nodeId: string): string {

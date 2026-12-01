@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FIXED_TIMESTEP_SEC, PLAYER_BASE_STATS } from '@/config/constants';
 import { GameEngine } from '@/game/core/GameEngine';
 import { SaveManager, type StorageBackend } from '@/game/core/SaveManager';
@@ -77,53 +77,51 @@ describe('M2 Combat, Enemy AI & Loot Drops', () => {
   });
 
   it('kills Mushroom in 2 swings, Tomato in 4 swings, drops exclusive ingredients, and picks them up', () => {
+    const rngSpy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
     const storage = createMemoryStorage();
     const engine = new GameEngine(new SaveManager('test_m2_combat', storage));
-    engine.setGodMode(true);
-    engine.goToScene('kitchen');
-    engine.goToScene('dungeon');
+    try {
+      engine.setGodMode(true);
+      engine.goToScene('kitchen');
+      engine.goToScene('dungeon');
 
-    const startSnap = engine.getSnapshot();
-    const px = startSnap.player.x;
-    const py = startSnap.player.y;
+      const startSnap = engine.getSnapshot();
+      const px = startSnap.player.x;
+      const py = startSnap.player.y;
 
-    // Aim east (mouse to right of player in screen coordinates)
-    engine.input.setVirtualMouseCanvasPos(
-      px - startSnap.camera.x + 120,
-      py - startSnap.camera.y,
-    );
-
-    // Spawn 1 Mushroom (HP 20) & 1 Tomato (HP 40) right beside player
-    expect(engine.spawnDebugEnemy('mushroom', { x: px + 40, y: py })).toBe(true);
-    expect(engine.spawnDebugEnemy('tomato', { x: px + 44, y: py + 4 })).toBe(true);
-
-    // Hold primary attack & sweep smoothly around player so wandering targets are cleaved cleanly
-    engine.input.setVirtualPrimaryAttack(true);
-    for (let i = 0; i < 360; i += 1) {
-      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
-      const s = engine.getSnapshot();
-      const sweepAngle = Math.floor(i / 38) * ((Math.PI * 2) / 5);
+      // Aim east (mouse to right of player in screen coordinates)
       engine.input.setVirtualMouseCanvasPos(
-        s.player.x - s.camera.x + Math.cos(sweepAngle) * 120,
-        s.player.y - s.camera.y + Math.sin(sweepAngle) * 120,
+        px - startSnap.camera.x + 120,
+        py - startSnap.camera.y,
       );
+
+      // Spawn 1 Mushroom (HP 20) & 1 Tomato (HP 40) directly in the east attack cone
+      expect(engine.spawnDebugEnemy('mushroom', { x: px + 42, y: py })).toBe(true);
+      expect(engine.spawnDebugEnemy('tomato', { x: px + 52, y: py })).toBe(true);
+
+      // Hold primary attack: deterministic westward wander keeps both targets squarely in front
+      engine.input.setVirtualPrimaryAttack(true);
+      for (let i = 0; i < 240; i += 1) {
+        engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+      }
+      engine.input.setVirtualPrimaryAttack(false);
+
+      const after = engine.getSnapshot();
+      expect(after.run.enemiesDefeated).toBeGreaterThanOrEqual(2);
+      expect(after.inventory['mushroom'] ?? 0).toBeGreaterThanOrEqual(1);
+      expect(after.inventory['tomato'] ?? 0).toBeGreaterThanOrEqual(1);
+
+      // Return to kitchen -> ingredients persist, dungeon entities cleared
+      expect(engine.goToScene('kitchen')).toBe(true);
+      const kitchenSnap = engine.getSnapshot();
+      expect(kitchenSnap.inventory['mushroom']).toBe(after.inventory['mushroom']);
+      expect(kitchenSnap.inventory['tomato']).toBe(after.inventory['tomato']);
+      expect(kitchenSnap.diagnostics.enemyCount).toBe(0);
+      expect(kitchenSnap.diagnostics.lootDropCount).toBe(0);
+    } finally {
+      engine.destroy();
+      rngSpy.mockRestore();
     }
-    engine.input.setVirtualPrimaryAttack(false);
-
-    const after = engine.getSnapshot();
-    expect(after.run.enemiesDefeated).toBeGreaterThanOrEqual(2);
-    expect(after.inventory['mushroom'] ?? 0).toBeGreaterThanOrEqual(1);
-    expect(after.inventory['tomato'] ?? 0).toBeGreaterThanOrEqual(1);
-
-    // Return to kitchen -> ingredients persist, dungeon entities cleared
-    expect(engine.goToScene('kitchen')).toBe(true);
-    const kitchenSnap = engine.getSnapshot();
-    expect(kitchenSnap.inventory['mushroom']).toBe(after.inventory['mushroom']);
-    expect(kitchenSnap.inventory['tomato']).toBe(after.inventory['tomato']);
-    expect(kitchenSnap.diagnostics.enemyCount).toBe(0);
-    expect(kitchenSnap.diagnostics.lootDropCount).toBe(0);
-
-    engine.destroy();
   });
 
   it('keeps early & standard monsters peaceful (0 contact damage), applies telegraphed Carnivorous Plant snap damage with i-frames, and cleanly resets on resetRun()', () => {

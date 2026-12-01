@@ -34,6 +34,10 @@ export interface SaveData {
   currencies: Record<CurrencyType, number>;
   inventory: Record<string, number>;
   cookedDishes: Record<string, number>;
+  /** Spice bags found in dungeon chests/drops for 3x dish seasoning. */
+  seasoningBags: number;
+  /** Number of currently carried dishes already enhanced with 3x seasoning. */
+  seasonedDishCount: number;
   unlockedBiomes: BiomeId[];
   clearedBiomes: BiomeId[];
   selectedBiomeId: BiomeId;
@@ -81,6 +85,8 @@ export function createDefaultSaveData(): SaveData {
     },
     inventory: {},
     cookedDishes: {},
+    seasoningBags: 0,
+    seasonedDishCount: 0,
     unlockedBiomes: ['fungal_foyer'],
     clearedBiomes: [],
     selectedBiomeId: 'fungal_foyer',

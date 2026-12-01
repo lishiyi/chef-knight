@@ -15,16 +15,19 @@ export type UpgradeEffectStat =
   | 'move_speed'
   | 'unlock_signature_skill'
   | 'signature_skill_power'
-  // Right branch: Dungeon timer & mob density
+  // Right branch: Dungeon timer, mob density & portal quota
   | 'run_duration_sec'
   | 'spawn_density_mult'
   | 'chest_spawn_bonus'
-  // Left branch: Economy & gem drops
+  | 'portal_quota_reduction'
+  // Left branch: Economy, seasoning station & gem drops
   | 'dish_price_mult'
+  | 'dish_price_exponential'
+  | 'unlock_seasoning_station'
   | 'ingredient_drop_bonus'
   | 'green_gem_mult'
   | 'pickup_radius'
-  // Bottom branch: Cooking speed & Goblin Assistants
+  // Bottom branch: Cooking speed, batch pot & Goblin Assistants
   | 'cook_speed_mult'
   | 'cauldron_batch_size'
   | 'goblin_assistant_cook'
@@ -112,11 +115,11 @@ export const SIGNATURE_SKILLS: readonly SignatureSkillDef[] = [
 ];
 
 /**
- * Full Four-Way Stove Burner Skill Tree (18 nodes across Top / Right / Left / Bottom).
+ * Full Four-Way Stove Burner Skill Tree (23 symmetrical nodes across Top / Right / Left / Bottom).
  * Maxing every node unlocks the original Steam achievement `Master Chef`.
  */
 export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
-  // === TOP: Combat & 4 Signature Skills ===
+  // === TOP: Combat, 4 Signature Skills & Signature Mastery ===
   {
     id: 'top_sharp_spatula',
     branch: 'top',
@@ -168,6 +171,19 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     baseCost: { gold: 25 },
     costGrowth: 1.65,
     effect: { stat: 'max_hp', valuePerLevel: 25, mode: 'add' },
+  },
+  {
+    id: 'top_signature_mastery',
+    branch: 'top',
+    name: 'Signature Mastery',
+    nameZh: '招牌技精通',
+    descriptionZh: '每级提升 4 大招牌技伤害 +35%，并缩短擀面杖与重锤冷却 -12%。',
+    maxLevel: 4,
+    prerequisites: ['top_hearty_apron'],
+    stovePos: { x: 0, y: -3 },
+    baseCost: { gold: 160, greenGems: 3, redGems: 2 },
+    costGrowth: 2.1,
+    effect: { stat: 'signature_skill_power', valuePerLevel: 0.35, mode: 'multiply' },
   },
   {
     id: 'top_sig_chain_lightning',
@@ -242,7 +258,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     },
   },
 
-  // === RIGHT: Dungeon Timer, Mob Density & Chests ===
+  // === RIGHT: Dungeon Timer, Mob Density, Swift Portal & Chests ===
   {
     id: 'right_extra_time',
     branch: 'right',
@@ -270,11 +286,24 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     effect: { stat: 'spawn_density_mult', valuePerLevel: 0.2, mode: 'multiply' },
   },
   {
+    id: 'right_fast_portal',
+    branch: 'right',
+    name: 'Swift Quota',
+    nameZh: '疾速开门',
+    descriptionZh: '每级减少开启下一层传送门与第 4 层大宝箱所需击杀配额 -12%。',
+    maxLevel: 4,
+    prerequisites: ['right_extra_time'],
+    stovePos: { x: 2, y: 0 },
+    baseCost: { gold: 70, greenGems: 2, redGems: 1 },
+    costGrowth: 1.9,
+    effect: { stat: 'portal_quota_reduction', valuePerLevel: 0.12, mode: 'add' },
+  },
+  {
     id: 'right_extra_chests',
     branch: 'right',
     name: 'Hidden Alcoves',
     nameZh: '隐秘藏宝箱',
-    descriptionZh: '每级使每层额外多刷出 +1 个绿宝石宝箱。',
+    descriptionZh: '每级使每层额外多刷出 +1 个绿宝石宝箱（同时产出香料袋）。',
     maxLevel: 2,
     prerequisites: ['right_extra_time'],
     stovePos: { x: 2, y: 1 },
@@ -283,7 +312,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     effect: { stat: 'chest_spawn_bonus', valuePerLevel: 1, mode: 'add' },
   },
 
-  // === LEFT: Dish Price, Gem Drops & Magnet ===
+  // === LEFT: Dish Price, Seasoning Station (3x), Prestige Multiplier, Gem Drops & Magnet ===
   {
     id: 'left_gourmet_pricing',
     branch: 'left',
@@ -311,6 +340,19 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     effect: { stat: 'green_gem_mult', valuePerLevel: 0.3, mode: 'multiply' },
   },
   {
+    id: 'left_seasoning_station',
+    branch: 'left',
+    name: 'Seasoning Station',
+    nameZh: '秘制调味台',
+    descriptionZh: '解锁厨房「秘制调味台」：消耗地牢收集的香料袋为成品撒料，使该碗料理售价直接 ×3！',
+    maxLevel: 1,
+    prerequisites: ['left_gourmet_pricing'],
+    stovePos: { x: -2, y: 0 },
+    baseCost: { gold: 45, redGems: 1 },
+    costGrowth: 1,
+    effect: { stat: 'unlock_seasoning_station', valuePerLevel: 1, mode: 'unlock' },
+  },
+  {
     id: 'left_magnet_apron',
     branch: 'left',
     name: 'Magnet Pocket',
@@ -323,8 +365,21 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     costGrowth: 1.7,
     effect: { stat: 'pickup_radius', valuePerLevel: 24, mode: 'add' },
   },
+  {
+    id: 'left_gourmet_multiplier',
+    branch: 'left',
+    name: 'Culinary Prestige',
+    nameZh: '米其林星级',
+    descriptionZh: '每级使所有料理最终售价指数叠乘 ×1.6，打造大数字地牢美食帝国！',
+    maxLevel: 5,
+    prerequisites: ['left_magnet_apron'],
+    stovePos: { x: -2, y: 2 },
+    baseCost: { gold: 180, greenGems: 4, redGems: 2 },
+    costGrowth: 2.6,
+    effect: { stat: 'dish_price_exponential', valuePerLevel: 1.6, mode: 'multiply' },
+  },
 
-  // === BOTTOM: Cooking Efficiency & Goblin Assistants ===
+  // === BOTTOM: Cooking Efficiency, Batch Pot & Goblin Assistants ===
   {
     id: 'bottom_high_heat',
     branch: 'bottom',
@@ -352,6 +407,19 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     effect: { stat: 'goblin_assistant_cook', valuePerLevel: 1, mode: 'add' },
   },
   {
+    id: 'bottom_swift_boots',
+    branch: 'bottom',
+    name: 'Kitchen Dash Boots',
+    nameZh: '大厨疾行靴',
+    descriptionZh: '每级提升主角在厨房与地牢中的基础移速 +10%。',
+    maxLevel: 3,
+    prerequisites: ['bottom_high_heat'],
+    stovePos: { x: 0, y: 2 },
+    baseCost: { gold: 45, greenGems: 1 },
+    costGrowth: 1.7,
+    effect: { stat: 'move_speed', valuePerLevel: 0.1, mode: 'multiply' },
+  },
+  {
     id: 'bottom_goblin_server',
     branch: 'bottom',
     name: 'Goblin Waiter',
@@ -365,16 +433,17 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     effect: { stat: 'goblin_assistant_serve', valuePerLevel: 1, mode: 'add' },
   },
   {
-    id: 'bottom_swift_boots',
+    id: 'bottom_batch_cauldron',
     branch: 'bottom',
-    name: 'Kitchen Dash Boots',
-    nameZh: '大厨疾行靴',
-    descriptionZh: '每级提升主角在厨房与地牢中的基础移速 +10%。',
+    name: 'Big Batch Pot',
+    nameZh: '巨型连煮锅',
+    descriptionZh: '每级使每锅额外多出 +1 碗免费增量成品，瞬间堆出超高料理碗塔！',
     maxLevel: 3,
-    prerequisites: ['bottom_high_heat'],
-    stovePos: { x: 0, y: 2 },
-    baseCost: { gold: 45, greenGems: 1 },
-    costGrowth: 1.7,
-    effect: { stat: 'move_speed', valuePerLevel: 0.1, mode: 'multiply' },
+    prerequisites: ['bottom_goblin_server'],
+    stovePos: { x: 2, y: 2 },
+    baseCost: { gold: 150, greenGems: 3, redGems: 1 },
+    costGrowth: 2.2,
+    effect: { stat: 'cauldron_batch_size', valuePerLevel: 1, mode: 'add' },
   },
 ];
+

@@ -39,6 +39,14 @@ export function InventoryBar({ snapshot }: InventoryBarProps) {
           className="ck-wood-pill flex flex-wrap items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs"
         >
           <span className="font-bold text-amber-200">待售料理</span>
+          {snapshot.cooking.seasonedDishCount > 0 && (
+            <span
+              data-testid="dishes-seasoned-badge"
+              className="rounded-lg border border-amber-400 bg-amber-300/20 px-1.5 py-0.5 font-mono text-[10px] font-black text-amber-200"
+            >
+              ✨ 已调味 ×{snapshot.cooking.seasonedDishCount} (3×)
+            </span>
+          )}
           {dishEntries.map(([recipeId, qty]) => {
             const def = RECIPES_BY_ID.get(recipeId);
             return (

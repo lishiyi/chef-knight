@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="spiceWood" x1="16" y1="54" x2="112" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9a5b2c"/>
+      <stop offset="100%" stop-color="#6b3b18"/>
+    </linearGradient>
+    <linearGradient id="spiceTop" x1="12" y1="44" x2="116" y2="66" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#d49354"/>
+      <stop offset="100%" stop-color="#a86832"/>
+    </linearGradient>
+  </defs>
+  <!-- Contact shadow -->
+  <ellipse cx="64" cy="112" rx="50" ry="11" fill="rgba(43,27,18,0.28)"/>
+  <!-- Wooden spice table base -->
+  <rect x="18" y="60" width="92" height="50" rx="8" fill="url(#spiceWood)" stroke="#2b1b12" stroke-width="5"/>
+  <line x1="22" y1="84" x2="106" y2="84" stroke="#472610" stroke-width="3.5"/>
+  <!-- Drawer knob -->
+  <circle cx="64" cy="96" r="5" fill="#fbbf24" stroke="#2b1b12" stroke-width="3"/>
+  <!-- Countertop plank -->
+  <rect x="12" y="50" width="104" height="16" rx="6" fill="url(#spiceTop)" stroke="#2b1b12" stroke-width="5"/>
+  <!-- Left jar: Crimson paprika -->
+  <rect x="24" y="24" width="22" height="28" rx="6" fill="#ef4444" stroke="#2b1b12" stroke-width="4"/>
+  <rect x="27" y="18" width="16" height="8" rx="3" fill="#d97706" stroke="#2b1b12" stroke-width="3.5"/>
+  <rect x="28" y="34" width="14" height="10" rx="2" fill="#fef3c7" stroke="#2b1b12" stroke-width="2"/>
+  <!-- Center jar: Golden dungeon curry spice (tall) -->
+  <rect x="52" y="16" width="24" height="36" rx="7" fill="#fbbf24" stroke="#2b1b12" stroke-width="4.5"/>
+  <rect x="55" y="10" width="18" height="8" rx="3" fill="#b45309" stroke="#2b1b12" stroke-width="3.5"/>
+  <circle cx="64" cy="34" r="6" fill="#fffbeb" stroke="#2b1b12" stroke-width="2.5"/>
+  <path d="M64 30 L65.5 33 L68.5 34 L65.5 35 L64 38 L62.5 35 L59.5 34 L62.5 33 Z" fill="#ea580c"/>
+  <!-- Right mortar & pestle -->
+  <path d="M84 36 H110 L106 52 H88 Z" fill="#cbd5e1" stroke="#2b1b12" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M98 36 L108 18" stroke="#94a3b8" stroke-width="6" stroke-linecap="round"/>
+  <path d="M98 36 L108 18" stroke="#2b1b12" stroke-width="2.2" stroke-linecap="round"/>
+  <!-- Sparkling spice stars -->
+  <path d="M44 14 L46 18 L50 20 L46 22 L44 26 L42 22 L38 20 L42 18 Z" fill="#fef08a" stroke="#2b1b12" stroke-width="1.5"/>
+  <path d="M85 16 L86.5 19 L89.5 20.5 L86.5 22 L85 25 L83.5 22 L80.5 20.5 L83.5 19 Z" fill="#fde047" stroke="#2b1b12" stroke-width="1.5"/>
+</svg>

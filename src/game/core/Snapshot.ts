@@ -76,6 +76,7 @@ export interface RunSummarySnapshot {
   readonly reason: RunEndReason;
   readonly enemiesDefeated: number;
   readonly greenGemsCollected: number;
+  readonly spiceBagsCollected: number;
   readonly collectedIngredients: Readonly<Record<string, number>>;
   readonly unlockedRecipeIds: readonly string[];
   readonly newlyUnlockedBiomeId: BiomeId | null;
@@ -96,6 +97,7 @@ export interface RunLiveSnapshot {
   readonly layerPortalOpen: boolean;
   readonly bigChestSpawned: boolean;
   readonly greenGemsCollected: number;
+  readonly spiceBagsCollected: number;
   readonly collectedIngredients: Readonly<Record<string, number>>;
   readonly unlockedRecipeIds: readonly string[];
   /** 0 = ready / passive, 0..1 = remaining cooldown ratio for signature skills. */
@@ -111,6 +113,9 @@ export interface CookingStationSnapshot {
   /** True when active recipe lacks ingredients but another unlocked recipe can be cooked now. */
   readonly hasAlternativeCookableRecipe: boolean;
   readonly totalCookedDishes: number;
+  readonly seasoningBags: number;
+  readonly seasonedDishCount: number;
+  readonly seasoningUnlocked: boolean;
   readonly goblinCookCount: number;
   readonly goblinServerCount: number;
   readonly queuedCustomers: number;
@@ -156,6 +161,8 @@ export interface ReadonlyGameSnapshot {
   readonly uiNotice: UiNoticeSnapshot | null;
   readonly achievementToast: AchievementToastSnapshot | null;
   readonly layerBanner: UiNoticeSnapshot | null;
+  /** Contextual first-run onboarding guide banner (auto-hides once player buys first skill). */
+  readonly onboardingHint: string | null;
   readonly currencies: Readonly<Record<CurrencyType, number>>;
   readonly inventory: Readonly<Record<string, number>>;
   readonly cookedDishes: Readonly<Record<string, number>>;
@@ -171,6 +178,7 @@ export interface ReadonlyGameSnapshot {
   readonly unlockedAchievements: readonly AchievementId[];
   readonly controlMode: ControlMode;
   readonly autoAttack: boolean;
+  readonly gamepadConnected: boolean;
   readonly muted: boolean;
   readonly bgmEnabled: boolean;
   readonly run: RunLiveSnapshot;

@@ -95,6 +95,7 @@ export interface CombatStepCallbacks {
   readonly onLootPicked: (ingredientId: string, quantity: number) => void;
   readonly onEnemyDefeated: (enemyDefId: string) => void;
   readonly onChestOpened: (chest: DungeonChestEntity) => void;
+  readonly onSpiceBagCollected?: (quantity: number) => void;
   readonly onScrollCollected: (recipeId: string) => void;
   readonly onSpawnerEmitChild: (parent: EnemyEntity) => void;
   readonly onSignatureTriggered: (skillId: SignatureSkillId) => void;
@@ -242,10 +243,14 @@ export class CombatSystem implements IGameSystem {
 
   getSignatureCooldownRatios(
     unlocked: readonly SignatureSkillId[],
+    signatureCooldownMult: number = 1,
   ): Readonly<Record<SignatureSkillId, number>> {
-    const pinMax = SIGNATURE_SKILLS_BY_ID.get('rolling_pin')?.baseCooldownSec ?? 4.5;
+    const cdMult = Math.max(0.45, signatureCooldownMult);
+    const pinMax =
+      (SIGNATURE_SKILLS_BY_ID.get('rolling_pin')?.baseCooldownSec ?? 4.5) * cdMult;
     const hammerMax =
-      SIGNATURE_SKILLS_BY_ID.get('schnitzel_hammer')?.baseCooldownSec ?? 5.5;
+      (SIGNATURE_SKILLS_BY_ID.get('schnitzel_hammer')?.baseCooldownSec ?? 5.5) *
+      cdMult;
     return {
       chain_lightning: 0,
       rolling_pin: unlocked.includes('rolling_pin')
@@ -393,6 +398,7 @@ export class CombatSystem implements IGameSystem {
           player,
           biomeId,
           stats.unlockedSignatureSkills,
+          stats.signaturePowerMult,
           oneHitKill,
           effectiveDropMult,
           callbacks,
@@ -411,6 +417,8 @@ export class CombatSystem implements IGameSystem {
       player,
       biomeId,
       stats.unlockedSignatureSkills,
+      stats.signaturePowerMult,
+      stats.signatureCooldownMult,
       oneHitKill,
       effectiveDropMult,
       callbacks,
@@ -524,7 +532,9 @@ export class CombatSystem implements IGameSystem {
   ): boolean {
     if (chest.opened) return false;
     chest.opened = true;
+    const spiceQty = chest.isBigChest ? 2 : 1;
     callbacks.onChestOpened(chest);
+    callbacks.onSpiceBagCollected?.(spiceQty);
     callbacks.onPlaySfx('chest');
     callbacks.onParticles?.({
       x: chest.x,
@@ -547,6 +557,12 @@ export class CombatSystem implements IGameSystem {
         ? `👑 大宝箱 +${chest.greenGems} 💚`
         : `+${chest.greenGems} 💚`,
       '#4ade80',
+    );
+    callbacks.onFloatingText(
+      chest.x,
+      chest.y - chest.radius - 30,
+      `+${spiceQty} 🌶️ 香料袋`,
+      '#fbbf24',
     );
     return chest.isBigChest;
   }
@@ -663,6 +679,18 @@ export class CombatSystem implements IGameSystem {
         shape: 'circle',
       });
       this.spawnGuaranteedDrop(enemy, dropRateMult, rng);
+
+      // 12% bonus chance for defeated monsters to drop a dungeon Spice Bag (3x kitchen seasoning)
+      if (rng() < 0.12) {
+        callbacks.onSpiceBagCollected?.(1);
+        callbacks.onFloatingText(
+          enemy.x,
+          enemy.y - enemy.radius - 24,
+          '+1 🌶️ 香料袋',
+          '#fbbf24',
+        );
+      }
+
       return { killed: true, enemy };
     }
 
@@ -684,6 +712,7 @@ export class CombatSystem implements IGameSystem {
     player: Readonly<PlayerSpatialState>,
     biomeId: BiomeId,
     unlockedSignatures: readonly SignatureSkillId[],
+    signaturePowerMult: number,
     oneHitKill: boolean,
     dropRateMult: number,
     callbacks: CombatStepCallbacks,
@@ -769,6 +798,7 @@ export class CombatSystem implements IGameSystem {
           firstHitPos,
           hitIds,
           biomeId,
+          signaturePowerMult,
           oneHitKill,
           dropRateMult,
           callbacks,
@@ -784,6 +814,7 @@ export class CombatSystem implements IGameSystem {
     startPos: { x: number; y: number },
     alreadyHitIds: Set<string>,
     biomeId: BiomeId,
+    signaturePowerMult: number,
     oneHitKill: boolean,
     dropRateMult: number,
     callbacks: CombatStepCallbacks,
@@ -794,7 +825,11 @@ export class CombatSystem implements IGameSystem {
     const range = sig?.params['chainRange'] ?? 190;
     const baseDmg = Math.max(
       1,
-      Math.round(this.playerCombat.damage * (sig?.damageMultiplier ?? 0.9)),
+      Math.round(
+        this.playerCombat.damage *
+          (sig?.damageMultiplier ?? 0.9) *
+          Math.max(1, signaturePowerMult),
+      ),
     );
 
     const points: { x: number; y: number }[] = [{ x: startPos.x, y: startPos.y }];
@@ -854,6 +889,8 @@ export class CombatSystem implements IGameSystem {
     player: Readonly<PlayerSpatialState>,
     biomeId: BiomeId,
     unlocked: readonly SignatureSkillId[],
+    signaturePowerMult: number,
+    signatureCooldownMult: number,
     oneHitKill: boolean,
     dropRateMult: number,
     callbacks: CombatStepCallbacks,
@@ -861,19 +898,23 @@ export class CombatSystem implements IGameSystem {
   ): { changed: boolean; openedBigChest: boolean } {
     let changed = false;
     let openedBigChest = false;
+    const powerMult = Math.max(1, signaturePowerMult);
+    const cdMult = Math.max(0.45, signatureCooldownMult);
 
     // Signature Skill #2: Rolling Pin (bounces off arena walls & obstacles!)
     if (unlocked.includes('rolling_pin')) {
       this.rollingPinCooldownSec -= dtSec;
       if (this.rollingPinCooldownSec <= 0) {
         const sig = SIGNATURE_SKILLS_BY_ID.get('rolling_pin');
-        this.rollingPinCooldownSec = sig?.baseCooldownSec ?? 4.5;
+        this.rollingPinCooldownSec = (sig?.baseCooldownSec ?? 4.5) * cdMult;
         const speed = sig?.params['speed'] ?? 360;
         const width = sig?.params['width'] ?? 88;
         const maxDist = sig?.params['travelDistance'] ?? 760;
         const dmg = Math.max(
           1,
-          Math.round(this.playerCombat.damage * (sig?.damageMultiplier ?? 1.6)),
+          Math.round(
+            this.playerCombat.damage * (sig?.damageMultiplier ?? 1.6) * powerMult,
+          ),
         );
 
         this.entitySeq += 1;
@@ -997,13 +1038,15 @@ export class CombatSystem implements IGameSystem {
       this.hammerCooldownSec -= dtSec;
       if (this.hammerCooldownSec <= 0) {
         const sig = SIGNATURE_SKILLS_BY_ID.get('schnitzel_hammer');
-        this.hammerCooldownSec = sig?.baseCooldownSec ?? 5.5;
+        this.hammerCooldownSec = (sig?.baseCooldownSec ?? 5.5) * cdMult;
         const radius = sig?.params['radius'] ?? 135;
         const offset = sig?.params['forwardOffset'] ?? 85;
         const knock = sig?.params['knockbackForce'] ?? 320;
         const dmg = Math.max(
           1,
-          Math.round(this.playerCombat.damage * (sig?.damageMultiplier ?? 2.5)),
+          Math.round(
+            this.playerCombat.damage * (sig?.damageMultiplier ?? 2.5) * powerMult,
+          ),
         );
 
         const sx = player.x + Math.cos(player.aimAngleRad) * offset;
@@ -1068,7 +1111,9 @@ export class CombatSystem implements IGameSystem {
       const hitCd = sig?.params['hitCooldownSec'] ?? 0.35;
       const dmg = Math.max(
         1,
-        Math.round(this.playerCombat.damage * (sig?.damageMultiplier ?? 0.7)),
+        Math.round(
+          this.playerCombat.damage * (sig?.damageMultiplier ?? 0.7) * powerMult,
+        ),
       );
 
       this.spatulaAngleRad =
