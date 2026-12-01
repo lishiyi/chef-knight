@@ -55,6 +55,7 @@ export interface KitchenRenderState {
   readonly totalCookedDishes: number;
   readonly carriedDishId: string | null;
   readonly carriedDishIcon: string | null;
+  readonly carriedDishStack: readonly string[];
   readonly goblinCookCount: number;
   readonly goblinServerCount: number;
   readonly claimableQuestCount: number;
@@ -196,13 +197,16 @@ export class CanvasRenderer {
         scene === 'kitchen' &&
         payload.kitchenState.totalCookedDishes > 0
       ) {
-        this.drawCarriedDishBadge(
+        this.drawCarriedDishStack(
           ctx,
           player.x,
-          player.y - player.radius - 30,
+          player.y - player.radius - 26,
+          payload.kitchenState.carriedDishStack,
           payload.kitchenState.carriedDishId,
           payload.kitchenState.carriedDishIcon ?? '🍲',
           payload.kitchenState.totalCookedDishes,
+          player.isMoving,
+          elapsedSec,
         );
       }
       this.drawCursorReticle(ctx, player.mouseWorldX, player.mouseWorldY);
@@ -1023,33 +1027,75 @@ export class CanvasRenderer {
     }
   }
 
-  private drawCarriedDishBadge(
+  /**
+   * Iconic original Chef Knight visual: piles each carried dish bowl upward atop
+   * the chef's toque with playful walking sway, plus a tidy count pill above the stack.
+   */
+  private drawCarriedDishStack(
     ctx: CanvasRenderingContext2D,
     x: number,
-    y: number,
-    dishId: string | null,
-    icon: string,
-    count: number,
+    baseY: number,
+    dishStack: readonly string[],
+    fallbackDishId: string | null,
+    fallbackIcon: string,
+    totalCount: number,
+    isMoving: boolean,
+    elapsedSec: number,
   ): void {
-    const dishImg = dishId ? this.assets.getReady(getDishSpriteUrl(dishId)) : null;
-    const label = dishImg ? `×${count}` : `${icon} ×${count}`;
+    const visibleCount = Math.min(8, Math.max(1, dishStack.length || totalCount));
+    const stepY = 12;
     ctx.save();
-    ctx.font = '800 12px ui-monospace, SFMono-Regular, system-ui, sans-serif';
-    const w = dishImg ? 54 : Math.max(54, ctx.measureText(label).width + 16);
-    ctx.fillStyle = '#fef3c7';
-    this.fillRoundedRect(ctx, x - w / 2, y - 12, w, 24, 9);
-    ctx.strokeStyle = '#3b2516';
-    ctx.lineWidth = 2.2;
-    this.strokeRoundedRect(ctx, x - w / 2, y - 12, w, 24, 9);
 
-    if (dishImg) {
-      ctx.drawImage(dishImg, x - w / 2 + 5, y - 9, 18, 18);
+    let topX = x;
+    let topY = baseY;
+
+    for (let idx = 0; idx < visibleCount; idx += 1) {
+      const rid = dishStack[idx] ?? fallbackDishId;
+      const swayAmp = isMoving ? 1.8 * (idx + 1) : 0.45 * (idx + 1);
+      const swayX = Math.sin(elapsedSec * (isMoving ? 11 : 3.2) - idx * 0.45) * swayAmp;
+      const bx = x + swayX;
+      const by = baseY - idx * stepY;
+      topX = bx;
+      topY = by;
+
+      // Subtle ceramic rim shadow between stacked plates
+      ctx.fillStyle = 'rgba(43, 27, 18, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(bx, by + 6, 13, 4.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const dishImg = rid ? this.assets.getReady(getDishSpriteUrl(rid)) : null;
+      if (dishImg) {
+        ctx.drawImage(dishImg, bx - 15, by - 15, 30, 30);
+      } else {
+        ctx.fillStyle = '#fef3c7';
+        ctx.strokeStyle = '#3b2516';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(bx, by, 12, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '13px system-ui, sans-serif';
+        ctx.fillText(fallbackIcon, bx, by);
+      }
     }
 
+    // Compact wooden count pill hovering cleanly above the top bowl
+    const label = `×${totalCount}`;
+    ctx.font = '800 11px ui-monospace, SFMono-Regular, system-ui, sans-serif';
+    const w = Math.max(34, ctx.measureText(label).width + 14);
+    const pillY = topY - 22;
+    ctx.fillStyle = '#fef3c7';
+    this.fillRoundedRect(ctx, topX - w / 2, pillY - 9, w, 18, 7);
+    ctx.strokeStyle = '#3b2516';
+    ctx.lineWidth = 2;
+    this.strokeRoundedRect(ctx, topX - w / 2, pillY - 9, w, 18, 7);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#78350f';
-    ctx.fillText(label, x + (dishImg ? 10 : 0), y);
+    ctx.fillText(label, topX, pillY + 0.5);
     ctx.restore();
   }
 
@@ -1199,11 +1245,24 @@ export class CanvasRenderer {
       ctx.save();
       if (isChargingTelegraph) {
         const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 24);
-        ctx.beginPath();
-        ctx.arc(enemy.x, enemy.y, enemy.radius + 9 + pulse * 3, 0, Math.PI * 2);
-        ctx.strokeStyle = '#fb7185';
-        ctx.lineWidth = 3;
-        ctx.stroke();
+        if (def?.aiType === 'snapper') {
+          const snapR = def.aiParams?.['snapRange'] ?? 84;
+          ctx.beginPath();
+          ctx.arc(enemy.x, enemy.y, snapR, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(244, 63, 94, ${0.14 + pulse * 0.1})`;
+          ctx.fill();
+          ctx.setLineDash([7, 5]);
+          ctx.strokeStyle = '#fb7185';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          ctx.setLineDash([]);
+        } else {
+          ctx.beginPath();
+          ctx.arc(enemy.x, enemy.y, enemy.radius + 9 + pulse * 3, 0, Math.PI * 2);
+          ctx.strokeStyle = '#fb7185';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+        }
       }
 
       if (img) {

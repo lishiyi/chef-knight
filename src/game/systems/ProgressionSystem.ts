@@ -150,7 +150,7 @@ export function computeEffectiveStats(
         break;
       case 'max_hp':
         maxHp += totalVal;
-        moveSpeedBonus += level * 0.03;
+        moveSpeedBonus += level * 0.06;
         break;
       case 'move_speed':
         moveSpeedBonus += totalVal;

@@ -385,49 +385,57 @@ export class CombatSystem implements IGameSystem {
       if (slam.elapsedSec >= slam.durationSec) this.hammerSlams.splice(i, 1);
     }
 
-    // 1) Player sweeping-cone attack (+ Chain Lightning proc)
+    // 1) Player sweeping-cone attack (+ Chain Lightning proc + smash open chests)
+    let openedBigChest = false;
     if (attackRequested && this.playerCombat.cooldownRemainingSec <= 0) {
-      this.executeSweepAttack(
-        player,
-        biomeId,
-        stats.unlockedSignatureSkills,
-        oneHitKill,
-        effectiveDropMult,
-        callbacks,
-        rng,
-      );
+      if (
+        this.executeSweepAttack(
+          player,
+          biomeId,
+          stats.unlockedSignatureSkills,
+          oneHitKill,
+          effectiveDropMult,
+          callbacks,
+          rng,
+        )
+      ) {
+        openedBigChest = true;
+      }
       changed = true;
     }
 
-    // 2) Active & passive Signature Skills (Rolling Pin, Schnitzel Hammer, Spinning Spatulas)
-    if (
-      this.updateSignatureSkills(
-        dtSec,
-        player,
-        biomeId,
-        stats.unlockedSignatureSkills,
-        oneHitKill,
-        effectiveDropMult,
-        callbacks,
-        rng,
-      )
-    ) {
+    // 2) Active & passive Signature Skills (Wall-bouncing Rolling Pin, Schnitzel Hammer, Spinning Spatulas)
+    const sigRes = this.updateSignatureSkills(
+      dtSec,
+      layout,
+      player,
+      biomeId,
+      stats.unlockedSignatureSkills,
+      oneHitKill,
+      effectiveDropMult,
+      callbacks,
+      rng,
+    );
+    if (sigRes.changed) {
       changed = true;
     }
+    if (sigRes.openedBigChest) {
+      openedBigChest = true;
+    }
 
-    // 3) Biome-specific traps (periodic_zone, projectile_burst, moving_hazard)
+    // 3) Biome-specific environmental hazards (periodic_zone, projectile_burst, moving_hazard)
     if (this.updateTraps(dtSec, layout, player, godMode, callbacks)) {
       playerDefeated = true;
       changed = true;
     }
 
-    // 4) Enemy AI (chase, spawner, ranged_spitter, charger) & contact damage
-    if (this.updateEnemies(dtSec, layout, player, godMode, callbacks)) {
+    // 4) Enemy AI (peaceful wander/herd, spawner, snapping plant, ranged, charger)
+    if (this.updateEnemies(dtSec, layout, player, godMode, callbacks, rng)) {
       playerDefeated = true;
       changed = true;
     }
 
-    // 5) Enemy projectiles (light bullet-dodge)
+    // 5) Environmental & enemy projectiles
     if (this.updateEnemyProjectiles(dtSec, layout, player, godMode, callbacks)) {
       playerDefeated = true;
       changed = true;
@@ -446,39 +454,13 @@ export class CombatSystem implements IGameSystem {
       changed = true;
     }
 
-    // 7) Dungeon chests & Layer 4 Big Chest
-    let openedBigChest = false;
+    // 7) Dungeon chests & Layer 4 Big Chest (also openable by walking up)
     for (const chest of this.chests) {
       if (chest.opened) continue;
       const dist = Math.hypot(player.x - chest.x, player.y - chest.y);
       if (dist <= player.radius + chest.radius + 10) {
-        chest.opened = true;
         changed = true;
-        callbacks.onChestOpened(chest);
-        callbacks.onPlaySfx('chest');
-        callbacks.onParticles?.({
-          x: chest.x,
-          y: chest.y,
-          color: chest.isBigChest ? '#fde047' : '#4ade80',
-          count: chest.isBigChest ? 22 : 12,
-          speed: chest.isBigChest ? 210 : 140,
-          size: chest.isBigChest ? 6 : 4.5,
-          lifeSec: 0.55,
-          shape: 'spark',
-        });
-        this.eventBus?.emit('chest:opened', {
-          greenGems: chest.greenGems,
-          isBigChest: chest.isBigChest,
-        });
-        callbacks.onFloatingText(
-          chest.x,
-          chest.y - chest.radius - 10,
-          chest.isBigChest
-            ? `👑 大宝箱 +${chest.greenGems} 💚`
-            : `+${chest.greenGems} 💚`,
-          '#4ade80',
-        );
-        if (chest.isBigChest) {
+        if (this.openChest(chest, callbacks)) {
           openedBigChest = true;
         }
       }
@@ -536,13 +518,46 @@ export class CombatSystem implements IGameSystem {
     };
   }
 
+  private openChest(
+    chest: DungeonChestEntity,
+    callbacks: CombatStepCallbacks,
+  ): boolean {
+    if (chest.opened) return false;
+    chest.opened = true;
+    callbacks.onChestOpened(chest);
+    callbacks.onPlaySfx('chest');
+    callbacks.onParticles?.({
+      x: chest.x,
+      y: chest.y,
+      color: chest.isBigChest ? '#fde047' : '#4ade80',
+      count: chest.isBigChest ? 22 : 12,
+      speed: chest.isBigChest ? 210 : 140,
+      size: chest.isBigChest ? 6 : 4.5,
+      lifeSec: 0.55,
+      shape: 'spark',
+    });
+    this.eventBus?.emit('chest:opened', {
+      greenGems: chest.greenGems,
+      isBigChest: chest.isBigChest,
+    });
+    callbacks.onFloatingText(
+      chest.x,
+      chest.y - chest.radius - 10,
+      chest.isBigChest
+        ? `👑 大宝箱 +${chest.greenGems} 💚`
+        : `+${chest.greenGems} 💚`,
+      '#4ade80',
+    );
+    return chest.isBigChest;
+  }
+
   private damagePlayer(
     amount: number,
     player: Readonly<PlayerSpatialState>,
     godMode: boolean,
     callbacks: CombatStepCallbacks,
   ): boolean {
-    if (godMode || this.playerHealth.invulnerableTimerSec > 0) {
+    if (amount <= 0 || godMode || this.playerHealth.invulnerableTimerSec > 0) {
       return false;
     }
     this.playerHealth.current = Math.max(0, this.playerHealth.current - amount);
@@ -601,7 +616,12 @@ export class CombatSystem implements IGameSystem {
     const dx = enemy.x - sourceX;
     const dy = enemy.y - sourceY;
     const dist = Math.hypot(dx, dy);
-    const effectiveKnock = enemy.moveSpeed > 0 ? knockSpeed : knockSpeed * 0.2;
+    const effectiveKnock =
+      enemy.moveSpeed <= 0
+        ? knockSpeed * 0.15
+        : enemyDef?.aiType === 'wander'
+          ? Math.min(knockSpeed * 0.28, 85)
+          : knockSpeed;
     if (dist > 1e-4) {
       enemy.knockbackVx = (dx / dist) * effectiveKnock;
       enemy.knockbackVy = (dy / dist) * effectiveKnock;
@@ -668,7 +688,7 @@ export class CombatSystem implements IGameSystem {
     dropRateMult: number,
     callbacks: CombatStepCallbacks,
     rng: () => number,
-  ): void {
+  ): boolean {
     this.playerCombat.cooldownRemainingSec = this.playerCombat.attackCooldownSec;
     callbacks.onPlaySfx('swing');
 
@@ -683,7 +703,29 @@ export class CombatSystem implements IGameSystem {
     });
 
     let firstHitPos: { x: number; y: number } | null = null;
+    let openedBigChest = false;
     const hitIds = new Set<string>();
+
+    // Original Chef Knight feel: sweeping attacks can smash open dungeon chests & Big Chest!
+    for (const chest of this.chests) {
+      if (chest.opened) continue;
+      if (
+        isCircleInCone({
+          targetX: chest.x,
+          targetY: chest.y,
+          targetRadius: chest.radius,
+          originX: player.x,
+          originY: player.y,
+          aimAngleRad: player.aimAngleRad,
+          arcDeg: this.playerCombat.attackArcDeg,
+          range: this.playerCombat.attackRange,
+        })
+      ) {
+        if (this.openChest(chest, callbacks)) {
+          openedBigChest = true;
+        }
+      }
+    }
 
     for (let i = this.enemies.length - 1; i >= 0; i -= 1) {
       const enemy = this.enemies[i]!;
@@ -734,6 +776,8 @@ export class CombatSystem implements IGameSystem {
         );
       }
     }
+
+    return openedBigChest;
   }
 
   private triggerChainLightning(
@@ -806,6 +850,7 @@ export class CombatSystem implements IGameSystem {
 
   private updateSignatureSkills(
     dtSec: number,
+    layout: SceneLayout,
     player: Readonly<PlayerSpatialState>,
     biomeId: BiomeId,
     unlocked: readonly SignatureSkillId[],
@@ -813,18 +858,19 @@ export class CombatSystem implements IGameSystem {
     dropRateMult: number,
     callbacks: CombatStepCallbacks,
     rng: () => number,
-  ): boolean {
+  ): { changed: boolean; openedBigChest: boolean } {
     let changed = false;
+    let openedBigChest = false;
 
-    // Signature Skill #2: Rolling Pin (cooldown auto-projectile)
+    // Signature Skill #2: Rolling Pin (bounces off arena walls & obstacles!)
     if (unlocked.includes('rolling_pin')) {
       this.rollingPinCooldownSec -= dtSec;
       if (this.rollingPinCooldownSec <= 0) {
         const sig = SIGNATURE_SKILLS_BY_ID.get('rolling_pin');
         this.rollingPinCooldownSec = sig?.baseCooldownSec ?? 4.5;
-        const speed = sig?.params['speed'] ?? 350;
+        const speed = sig?.params['speed'] ?? 360;
         const width = sig?.params['width'] ?? 88;
-        const maxDist = sig?.params['travelDistance'] ?? 440;
+        const maxDist = sig?.params['travelDistance'] ?? 760;
         const dmg = Math.max(
           1,
           Math.round(this.playerCombat.damage * (sig?.damageMultiplier ?? 1.6)),
@@ -850,7 +896,13 @@ export class CombatSystem implements IGameSystem {
       }
     }
 
-    // Advance active Rolling Pin projectiles
+    // Advance active Rolling Pin projectiles with arena wall & pillar bouncing
+    const pinPad = 18;
+    const minPinX = layout.wallThickness + pinPad;
+    const maxPinX = layout.width - layout.wallThickness - pinPad;
+    const minPinY = layout.wallThickness + pinPad;
+    const maxPinY = layout.height - layout.wallThickness - pinPad;
+
     for (let i = this.rollingPins.length - 1; i >= 0; i -= 1) {
       const pin = this.rollingPins[i]!;
       const dx = pin.vx * dtSec;
@@ -858,6 +910,61 @@ export class CombatSystem implements IGameSystem {
       pin.x += dx;
       pin.y += dy;
       pin.traveledDist += Math.hypot(dx, dy);
+
+      let bounced = false;
+      if (pin.x < minPinX || pin.x > maxPinX) {
+        pin.vx = -pin.vx;
+        pin.x = Math.max(minPinX, Math.min(maxPinX, pin.x));
+        bounced = true;
+      }
+      if (pin.y < minPinY || pin.y > maxPinY) {
+        pin.vy = -pin.vy;
+        pin.y = Math.max(minPinY, Math.min(maxPinY, pin.y));
+        bounced = true;
+      }
+      for (const obs of layout.obstacles) {
+        if (!obs.solid) continue;
+        if (distancePointToRect(pin.x, pin.y, obs) <= pinPad) {
+          const cx = obs.x + obs.width / 2;
+          const cy = obs.y + obs.height / 2;
+          const overlapX = obs.width / 2 + pinPad - Math.abs(pin.x - cx);
+          const overlapY = obs.height / 2 + pinPad - Math.abs(pin.y - cy);
+          if (overlapX < overlapY) {
+            pin.vx = -pin.vx;
+            pin.x += pin.x < cx ? -overlapX : overlapX;
+          } else {
+            pin.vy = -pin.vy;
+            pin.y += pin.y < cy ? -overlapY : overlapY;
+          }
+          bounced = true;
+          break;
+        }
+      }
+      if (bounced) {
+        pin.angleRad = Math.atan2(pin.vy, pin.vx);
+        pin.hitEnemyIds.clear();
+        callbacks.onPlaySfx('hit');
+        callbacks.onParticles?.({
+          x: pin.x,
+          y: pin.y,
+          color: '#fbbf24',
+          count: 7,
+          speed: 140,
+          size: 4,
+          lifeSec: 0.25,
+          shape: 'spark',
+        });
+      }
+
+      for (const chest of this.chests) {
+        if (chest.opened) continue;
+        if (Math.hypot(chest.x - pin.x, chest.y - pin.y) <= pin.halfWidth + chest.radius) {
+          if (this.openChest(chest, callbacks)) {
+            openedBigChest = true;
+          }
+          changed = true;
+        }
+      }
 
       for (let eIdx = this.enemies.length - 1; eIdx >= 0; eIdx -= 1) {
         const enemy = this.enemies[eIdx]!;
@@ -908,6 +1015,15 @@ export class CombatSystem implements IGameSystem {
           elapsedSec: 0,
           durationSec: 0.34,
         });
+
+        for (const chest of this.chests) {
+          if (chest.opened) continue;
+          if (Math.hypot(chest.x - sx, chest.y - sy) <= radius + chest.radius) {
+            if (this.openChest(chest, callbacks)) {
+              openedBigChest = true;
+            }
+          }
+        }
 
         for (let eIdx = this.enemies.length - 1; eIdx >= 0; eIdx -= 1) {
           const enemy = this.enemies[eIdx]!;
@@ -968,6 +1084,16 @@ export class CombatSystem implements IGameSystem {
 
       const spatulas = this.getOrbitingSpatulas(player.x, player.y, unlocked);
       for (const sp of spatulas) {
+        for (const chest of this.chests) {
+          if (chest.opened) continue;
+          if (Math.hypot(chest.x - sp.x, chest.y - sp.y) <= 18 + chest.radius) {
+            if (this.openChest(chest, callbacks)) {
+              openedBigChest = true;
+            }
+            changed = true;
+          }
+        }
+
         for (let eIdx = this.enemies.length - 1; eIdx >= 0; eIdx -= 1) {
           const enemy = this.enemies[eIdx]!;
           if (this.spatulaHitCooldowns.has(enemy.id)) continue;
@@ -992,7 +1118,7 @@ export class CombatSystem implements IGameSystem {
       }
     }
 
-    return changed;
+    return { changed, openedBigChest };
   }
 
   private updateTraps(
@@ -1060,11 +1186,13 @@ export class CombatSystem implements IGameSystem {
           }
         }
 
-        // Zone damage check
-        const dist = Math.hypot(player.x - trap.x, player.y - trap.y);
-        if (dist <= trap.radius + player.radius * 0.6) {
-          if (this.damagePlayer(trap.damage, player, godMode, callbacks)) {
-            defeated = true;
+        // Zone damage check (harmless decorative spore puffs with damage <= 0 do not hurt)
+        if (trap.damage > 0) {
+          const dist = Math.hypot(player.x - trap.x, player.y - trap.y);
+          if (dist <= trap.radius + player.radius * 0.6) {
+            if (this.damagePlayer(trap.damage, player, godMode, callbacks)) {
+              defeated = true;
+            }
           }
         }
       }
@@ -1155,6 +1283,7 @@ export class CombatSystem implements IGameSystem {
     player: Readonly<PlayerSpatialState>,
     godMode: boolean,
     callbacks: CombatStepCallbacks,
+    rng: () => number,
   ): boolean {
     const knockbackDecay = Math.exp(-12 * dtSec);
     const count = this.enemies.length;
@@ -1174,7 +1303,86 @@ export class CombatSystem implements IGameSystem {
       let desiredVx = 0;
       let desiredVy = 0;
 
-      if (def?.aiType === 'stationary_spawner') {
+      if (def?.aiType === 'wander') {
+        // Original Chef Knight cozy creature behavior: gently wanders and loosely bunches up
+        // for satisfying sweeping-cone crowd management, without attacking the player.
+        const changeSec = def.aiParams?.['changeDirSec'] ?? 2.0;
+        const herdPull = def.aiParams?.['herdPull'] ?? 0.28;
+        enemy.aiTimerSec -= dtSec;
+        const headingLen = Math.hypot(enemy.chargeDirX, enemy.chargeDirY);
+        if (enemy.aiTimerSec <= 0 || headingLen < 0.1) {
+          enemy.aiTimerSec = changeSec * (0.65 + rng() * 0.7);
+          const a = rng() * Math.PI * 2;
+          enemy.chargeDirX = Math.cos(a);
+          enemy.chargeDirY = Math.sin(a);
+        }
+
+        // Bounce wander heading gently away from arena walls
+        const wallMargin = layout.wallThickness + enemy.radius + 24;
+        if (enemy.x < wallMargin && enemy.chargeDirX < 0) {
+          enemy.chargeDirX = Math.abs(enemy.chargeDirX);
+        } else if (enemy.x > layout.width - wallMargin && enemy.chargeDirX > 0) {
+          enemy.chargeDirX = -Math.abs(enemy.chargeDirX);
+        }
+        if (enemy.y < wallMargin && enemy.chargeDirY < 0) {
+          enemy.chargeDirY = Math.abs(enemy.chargeDirY);
+        } else if (enemy.y > layout.height - wallMargin && enemy.chargeDirY > 0) {
+          enemy.chargeDirY = -Math.abs(enemy.chargeDirY);
+        }
+
+        let dirX = enemy.chargeDirX;
+        let dirY = enemy.chargeDirY;
+        // Mild herding drift when player circles at medium range (never rushing face-first)
+        if (distToPlayer > 78 && distToPlayer < 240) {
+          dirX += (toPlayerX / distToPlayer) * herdPull;
+          dirY += (toPlayerY / distToPlayer) * herdPull;
+        }
+        const norm = Math.hypot(dirX, dirY);
+        if (norm > 1e-3 && enemy.moveSpeed > 0) {
+          desiredVx = (dirX / norm) * enemy.moveSpeed;
+          desiredVy = (dirY / norm) * enemy.moveSpeed;
+        }
+      } else if (def?.aiType === 'snapper') {
+        // Biome 3 Carnivorous Plant: rooted in place, only snaps with a clear red telegraph ring
+        // when the player lingers inside close biting range.
+        const snapRange = def.aiParams?.['snapRange'] ?? 84;
+        const telegraphSec = def.aiParams?.['telegraphSec'] ?? 0.65;
+        const cooldownSec = def.aiParams?.['cooldownSec'] ?? 2.4;
+        const snapDamage = def.aiParams?.['snapDamage'] ?? 12;
+
+        enemy.aiTimerSec = Math.max(0, enemy.aiTimerSec - dtSec);
+        if (enemy.chargePhase === 'idle') {
+          if (enemy.aiTimerSec <= 0 && distToPlayer <= snapRange) {
+            enemy.chargePhase = 'telegraph';
+            enemy.aiTimerSec = telegraphSec;
+          }
+        } else if (enemy.chargePhase === 'telegraph') {
+          if (enemy.aiTimerSec <= 0) {
+            enemy.chargePhase = 'dashing';
+            enemy.aiTimerSec = 0.22;
+            callbacks.onParticles?.({
+              x: enemy.x,
+              y: enemy.y,
+              color: '#bef264',
+              count: 8,
+              speed: 130,
+              size: 4,
+              lifeSec: 0.25,
+              shape: 'spark',
+            });
+            if (distToPlayer <= snapRange + 6) {
+              if (this.damagePlayer(snapDamage, player, godMode, callbacks)) {
+                defeated = true;
+              }
+            }
+          }
+        } else if (enemy.chargePhase === 'dashing') {
+          if (enemy.aiTimerSec <= 0) {
+            enemy.chargePhase = 'idle';
+            enemy.aiTimerSec = cooldownSec;
+          }
+        }
+      } else if (def?.aiType === 'stationary_spawner') {
         const maxChildren = def.aiParams?.['maxChildren'] ?? 3;
         const interval = def.aiParams?.['spawnIntervalSec'] ?? 4.5;
         enemy.aiTimerSec -= dtSec;
@@ -1280,7 +1488,10 @@ export class CombatSystem implements IGameSystem {
           enemy.x -= ((player.x - enemy.x) / contactDist) * push;
           enemy.y -= ((player.y - enemy.y) / contactDist) * push;
         }
-        if (this.damagePlayer(enemy.contactDamage, player, godMode, callbacks)) {
+        if (
+          enemy.contactDamage > 0 &&
+          this.damagePlayer(enemy.contactDamage, player, godMode, callbacks)
+        ) {
           defeated = true;
         }
       }

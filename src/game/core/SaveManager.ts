@@ -94,7 +94,7 @@ export function createDefaultSaveData(): SaveData {
     endingSeen: false,
     settings: {
       controlMode: 'wasd_mouse',
-      autoAttack: false,
+      autoAttack: true,
       muted: false,
       bgmEnabled: true,
     },

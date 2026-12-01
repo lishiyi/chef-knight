@@ -93,19 +93,19 @@ describe('M2 Combat, Enemy AI & Loot Drops', () => {
       py - startSnap.camera.y,
     );
 
-    // Spawn 1 Mushroom (HP 20) & 1 Tomato (HP 40) directly in cone
-    expect(engine.spawnDebugEnemy('mushroom', { x: px + 56, y: py })).toBe(true);
-    expect(engine.spawnDebugEnemy('tomato', { x: px + 62, y: py + 8 })).toBe(true);
+    // Spawn 1 Mushroom (HP 20) & 1 Tomato (HP 40) right beside player
+    expect(engine.spawnDebugEnemy('mushroom', { x: px + 40, y: py })).toBe(true);
+    expect(engine.spawnDebugEnemy('tomato', { x: px + 44, y: py + 4 })).toBe(true);
 
-    // Hold primary attack & advance ~2.8s (> 4 cooldown cycles of 0.6s) while letting magnet collect drops
+    // Hold primary attack & sweep smoothly around player so wandering targets are cleaved cleanly
     engine.input.setVirtualPrimaryAttack(true);
-    for (let i = 0; i < 200; i += 1) {
+    for (let i = 0; i < 360; i += 1) {
       engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
-      // Keep aiming toward remaining nearby enemy / east
       const s = engine.getSnapshot();
+      const sweepAngle = Math.floor(i / 38) * ((Math.PI * 2) / 5);
       engine.input.setVirtualMouseCanvasPos(
-        s.player.x - s.camera.x + 120,
-        s.player.y - s.camera.y,
+        s.player.x - s.camera.x + Math.cos(sweepAngle) * 120,
+        s.player.y - s.camera.y + Math.sin(sweepAngle) * 120,
       );
     }
     engine.input.setVirtualPrimaryAttack(false);
@@ -126,23 +126,34 @@ describe('M2 Combat, Enemy AI & Loot Drops', () => {
     engine.destroy();
   });
 
-  it('applies contact damage with i-frames and cleanly resets all combat entities on resetRun()', () => {
+  it('keeps early & standard monsters peaceful (0 contact damage), applies telegraphed Carnivorous Plant snap damage with i-frames, and cleanly resets on resetRun()', () => {
     const engine = new GameEngine(
       new SaveManager('test_m2_iframes', createMemoryStorage()),
     );
+    engine.setAutoAttack(false);
     engine.goToScene('kitchen');
     engine.goToScene('dungeon');
 
     const s0 = engine.getSnapshot();
     expect(s0.player.hp).toBe(PLAYER_BASE_STATS.maxHp);
 
-    // Spawn Mushroom overlapping player
+    // Original Chef Knight rule: overlapping Mushroom & Tomato in Fungal Foyer deal 0 damage!
     engine.spawnDebugEnemy('mushroom', { x: s0.player.x + 6, y: s0.player.y });
-    // Tick 10 frames (~0.16s < 0.65s i-frames) -> should only take 1 hit of 8 dmg
-    for (let i = 0; i < 10; i += 1) {
+    engine.spawnDebugEnemy('tomato', { x: s0.player.x - 6, y: s0.player.y });
+    for (let i = 0; i < 30; i += 1) {
       engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
     }
-    expect(engine.getSnapshot().player.hp).toBe(PLAYER_BASE_STATS.maxHp - 8);
+    expect(engine.getSnapshot().player.hp).toBe(PLAYER_BASE_STATS.maxHp);
+
+    // Biome 3 Carnivorous Plant snaps after its 0.65s telegraph when player lingers nearby
+    engine.spawnDebugEnemy('carnivorous_plant', {
+      x: s0.player.x + 48,
+      y: s0.player.y,
+    });
+    for (let i = 0; i < 65; i += 1) {
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    }
+    expect(engine.getSnapshot().player.hp).toBe(PLAYER_BASE_STATS.maxHp - 12);
 
     // resetRun() restores HP and removes all enemies/drops
     engine.resetRun();
@@ -155,3 +166,4 @@ describe('M2 Combat, Enemy AI & Loot Drops', () => {
     engine.destroy();
   });
 });
+

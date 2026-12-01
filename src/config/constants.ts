@@ -37,7 +37,7 @@ export const PLAYER_BASE_STATS = {
   attackCooldownSec: 0.6,
   attackArcDeg: 70,
   attackRange: 92,
-  pickupRadius: 56,
+  pickupRadius: 96,
 } as const;
 
 export const MAX_ACTIVE_QUESTS = 3;

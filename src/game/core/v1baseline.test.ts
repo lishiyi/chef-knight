@@ -122,22 +122,22 @@ describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
       expect(s0.run.biomeId).toBe(biomeId);
       expect(s0.diagnostics.trapCount).toBeGreaterThanOrEqual(2);
 
-      // Spawn enemies around player in Fungal Foyer so all 4 signature skills trigger cleanly
+      // Spawn sturdy enemies around player's 72px spatula orbit ring so all 4 signature skills connect cleanly
       if (biomeId === 'fungal_foyer') {
         for (let k = 0; k < 6; k += 1) {
           const angle = (k * Math.PI * 2) / 6;
-          engine.spawnDebugEnemy('tomato', {
-            x: s0.player.x + Math.cos(angle) * 68,
-            y: s0.player.y + Math.sin(angle) * 68,
+          engine.spawnDebugEnemy('pineapple_golem', {
+            x: s0.player.x + Math.cos(angle) * 72,
+            y: s0.player.y + Math.sin(angle) * 72,
           });
         }
         // Run ~7 seconds of combat so Rolling Pin (4.5s), Hammer (5.5s), Spatulas & Chain Lightning all trigger
         for (let t = 0; t < 440; t += 1) {
           engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
           if (t % 90 === 0 && engine.getSnapshot().diagnostics.enemyCount < 4) {
-            engine.spawnDebugEnemy('tomato', {
-              x: s0.player.x + 65,
-              y: s0.player.y + 10,
+            engine.spawnDebugEnemy('pineapple_golem', {
+              x: s0.player.x + 72,
+              y: s0.player.y,
             });
           }
         }
@@ -233,6 +233,7 @@ describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
       new SaveManager('test_v1_kb_particles', createMemoryStorage()),
     );
     engine.setGodMode(true);
+    engine.setAutoAttack(false);
     engine.setControlMode('keyboard_only');
     engine.goToScene('kitchen');
     engine.goToScene('dungeon');
@@ -298,6 +299,34 @@ describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
       ).toBeGreaterThan(200);
     }
   });
+
+  it('aligns with original Chef Knight cozy rules: peaceful monsters, Tier-1-only Layer 1 spawns, default auto-attack, and smart kitchen recipe selection', () => {
+    // 1) All 12 monsters have 0 contact damage (only Carnivorous Plant uses telegraphed snapper bite)
+    for (const enemy of ENEMIES) {
+      expect(enemy.contactDamage, `${enemy.id} should not deal contact damage`).toBe(0);
+    }
+    const plant = ENEMIES.find((e) => e.id === 'carnivorous_plant');
+    expect(plant?.aiType).toBe('snapper');
+
+    // 2) Every biome's Layer 1 introduces only Tier-1 enemy; Biome 1 spore trap deals 0 damage
+    for (const biome of BIOMES) {
+      expect(biome.layers[0].spawnPool).toHaveLength(1);
+    }
+    expect(BIOMES[0]?.trap.damage).toBe(0);
+
+    // 3) Default autoAttack is true & returning to Kitchen auto-picks affordable unlocked recipe
+    const engine = new GameEngine(
+      new SaveManager('test_v1_original_fidelity', createMemoryStorage()),
+    );
+    expect(engine.getSnapshot().autoAttack).toBe(true);
+    engine.unlockRecipe('tomato_broth');
+    engine.grantDebugIngredient('mushroom', 4);
+    expect(engine.getSnapshot().cooking.activeRecipeId).toBe('tomato_broth');
+    engine.goToScene('kitchen');
+    expect(engine.getSnapshot().cooking.activeRecipeId).toBe('mushroom_soup');
+    engine.destroy();
+  });
 });
+
 
 

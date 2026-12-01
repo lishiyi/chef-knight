@@ -57,5 +57,12 @@
 - **全 UI 羊皮纸 + 雕花木 + 铸铁炉灶视觉体系**：在 `src/index.css` 统一设计语言，重构全部 11 个 React 界面与弹窗（全屏 `TitleScreen`、`IntroComicModal`、`EndingModal`、`HUD`、`InventoryBar`、`SkillTreeModal`、`CookingModal`、`BiomeSelectModal`、`QuestPanel`、`AchievementsModal`、`ResultScreen`）；视觉巡检顺手捕获并修复了 `dish_cavern_pepperoni_calzone.svg` 文件名对齐、静音按钮高对比度奶油色 SVG 喇叭图标、炉灶树外圈未解锁节点青铜对比度提升以及厨房 HUD 快捷「菜谱」入口。
 - **自动化验收**：零 React 越界、`featureFlags.ts` 零改动、`tsc --noEmit` 0 errors、Vitest **26/26 全绿**（含全量 74 份资源磁盘完整性单测）、`vite build` 通过、Playwright 真实 Chromium 全流程冒烟验证 **74/74 资源 HTTP 200 加载**、**0 console errors / 0 page errors / 0 failed requests**，全部 11 张界面截图逐张目检通过。
 
+### 2026-11-30 · Phase 3.7 原版机制深度体检与 1:1 对齐修正验收
+- **小怪原版温顺行为重构（最高优先级修复）**：对照 Steam 原版实机评测修正全 12 种小怪——除 3 区「食人花」保留近身红圈前摇啃咬（`snapper`）外，其余 11 种怪物全部改为 `contactDamage: 0` 的温顺游荡/聚怪 AI（`wander` + `stationary_spawner`）并下调击退距离，彻底还原“走进怪堆放心聚怪、一铲清群”的温馨割草手感；1 区孢子轻雾菌改为无伤氛围效果，2–4 区环境机关伤害调回原版温和水平。
+- **默认自动挥砍 + 挥砍开箱 + 擀面杖弹墙**：默认 `autoAttack: true`（随时可手切）；主挥砍与三大招牌技均支持直接劈开地牢宝箱与第 4 层大宝箱；擀面杖撞击四壁与障碍柱时发生物理镜面反弹并重置命中判定；基础拾取吸附半径提升至 `96px` 对齐挥砍射程。
+- **原版每层递进刷怪 + 门进度槽 + 头顶叠碗高塔 + 厨房智能选菜**：4 区每区第 1 层改为纯 Tier-1 怪物、第 2 层引入 Tier-2、第 3 层引入 Tier-3；地牢 HUD 新增开门进度条；大厨端菜时头顶真正叠起随走路摇晃的手绘料理高塔；返回厨房且当前菜谱缺料时自动选用最高阶可煮已解锁菜谱。
+- **自动化验收**：`tsc --noEmit` 0 errors、Vitest **27/27 全绿**、`VITE_BASE_PATH=/chef-knight/ npm run build` 通过、Playwright 全流程冒烟 0 报错、0 失败请求。
+
+
 
 

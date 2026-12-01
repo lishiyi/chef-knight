@@ -87,6 +87,25 @@ export function getHighestUnlockedRecipeId(
   return starter?.id ?? 'mushroom_soup';
 }
 
+/**
+ * Returns the highest-tier unlocked recipe the chef can currently afford with
+ * their inventory, or null if no unlocked recipe has enough ingredients.
+ */
+export function getBestAffordableRecipeId(
+  unlockedRecipeIds: readonly string[],
+  inventory: Readonly<Record<string, number>>,
+): string | null {
+  let best: RecipeDef | null = null;
+  for (const id of unlockedRecipeIds) {
+    const def = RECIPES_BY_ID.get(id);
+    if (!def || !canAffordRecipe(def, inventory)) continue;
+    if (!best || def.tier > best.tier) {
+      best = def;
+    }
+  }
+  return best?.id ?? null;
+}
+
 export function getTotalCookedCount(
   cookedDishes: Readonly<Record<string, number>>,
 ): number {

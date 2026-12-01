@@ -344,12 +344,17 @@ export class SpawnSystem implements IGameSystem {
       );
 
     this.entitySeq += 1;
-    const defaultTimer =
-      def.aiType === 'ranged_spitter'
-        ? (def.aiParams?.['fireCooldownSec'] ?? 2.4)
-        : def.aiType === 'charger'
-          ? (def.aiParams?.['chargeCooldownSec'] ?? 2.8)
-          : (def.aiParams?.['spawnIntervalSec'] ?? 4.5);
+    const wanderAngle = rng() * Math.PI * 2;
+    const initialAiTimer =
+      def.aiType === 'snapper'
+        ? 0.15
+        : def.aiType === 'wander'
+          ? (def.aiParams?.['changeDirSec'] ?? 2.0) * (0.4 + rng() * 0.6)
+          : def.aiType === 'ranged_spitter'
+            ? (def.aiParams?.['fireCooldownSec'] ?? 2.4) * (0.6 + rng() * 0.4)
+            : def.aiType === 'charger'
+              ? (def.aiParams?.['chargeCooldownSec'] ?? 2.8) * (0.6 + rng() * 0.4)
+              : (def.aiParams?.['spawnIntervalSec'] ?? 4.5) * (0.6 + rng() * 0.4);
 
     const entity: EnemyEntity = {
       id: `enemy_${this.entitySeq}`,
@@ -366,11 +371,11 @@ export class SpawnSystem implements IGameSystem {
       contactDamage: def.contactDamage,
       moveSpeed: def.moveSpeed,
       hitFlashTimerSec: 0,
-      aiTimerSec: defaultTimer * (0.6 + rng() * 0.4),
+      aiTimerSec: initialAiTimer,
       spawnedChildrenCount: 0,
       chargePhase: 'idle',
-      chargeDirX: 0,
-      chargeDirY: 0,
+      chargeDirX: def.aiType === 'wander' ? Math.cos(wanderAngle) : 0,
+      chargeDirY: def.aiType === 'wander' ? Math.sin(wanderAngle) : 0,
     };
 
     enemies.push(entity);

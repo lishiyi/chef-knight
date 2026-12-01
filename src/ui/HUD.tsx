@@ -137,16 +137,38 @@ export function HUD({
                 </span>
               </div>
               <span className="text-amber-200/35">|</span>
-              <span
+              <div
                 data-testid="hud-kills"
-                className="font-mono font-bold text-amber-100"
+                className="flex items-center gap-1.5 font-mono font-bold text-amber-100"
               >
-                {snapshot.run.bigChestSpawned
-                  ? '👑 大宝箱已现'
-                  : snapshot.run.layerPortalOpen
-                    ? '🌀 传送门已开'
-                    : `⚔️ ${snapshot.run.layerKills}/${snapshot.run.layerKillTarget}`}
-              </span>
+                {snapshot.run.bigChestSpawned ? (
+                  <span className="text-amber-300">👑 大宝箱已现</span>
+                ) : snapshot.run.layerPortalOpen ? (
+                  <span className="text-sky-300">🌀 传送门已开</span>
+                ) : (
+                  <>
+                    <span>⚔️</span>
+                    <div className="h-2.5 w-14 overflow-hidden rounded-full border border-[#2b180c] bg-[#2a150c]">
+                      <div
+                        className="h-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-[width]"
+                        style={{
+                          width: `${Math.min(
+                            100,
+                            Math.round(
+                              (snapshot.run.layerKills /
+                                Math.max(1, snapshot.run.layerKillTarget)) *
+                                100,
+                            ),
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                    <span>
+                      {snapshot.run.layerKills}/{snapshot.run.layerKillTarget}
+                    </span>
+                  </>
+                )}
+              </div>
             </>
           )}
 

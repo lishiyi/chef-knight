@@ -38,6 +38,7 @@ import {
   computeEffectiveStats,
   CookingSystem,
   distancePointToRect,
+  getBestAffordableRecipeId,
   getHighestUnlockedRecipeId,
   getTotalCookedCount,
   MovementSystem,
@@ -225,6 +226,16 @@ export class GameEngine {
           this.activeModal = 'none';
           this.input.clearAll();
           this.sound.setSceneMusic('kitchen');
+          const curRec = RECIPES_BY_ID.get(this.saveData.selectedRecipeId);
+          if (!curRec || !canAffordRecipe(curRec, this.saveData.inventory)) {
+            const bestAffordable = getBestAffordableRecipeId(
+              this.saveData.unlockedRecipes,
+              this.saveData.inventory,
+            );
+            if (bestAffordable) {
+              this.saveData.selectedRecipeId = bestAffordable;
+            }
+          }
           this.loadSceneLayout(this.buildKitchenLayout());
         },
       })
@@ -1937,6 +1948,9 @@ export class GameEngine {
         totalCookedDishes: getTotalCookedCount(this.saveData.cookedDishes),
         carriedDishId: bestCarried?.id ?? null,
         carriedDishIcon: bestCarried?.visual.icon ?? null,
+        carriedDishStack: Object.entries(this.saveData.cookedDishes).flatMap(
+          ([rid, qty]) => Array.from({ length: Math.min(10, Math.max(0, qty)) }, () => rid),
+        ).slice(0, 10),
         goblinCookCount: this.effectiveStats.goblinCookCount,
         goblinServerCount: this.effectiveStats.goblinServerCount,
         claimableQuestCount: this.progressionSystem.countClaimable(
