@@ -422,6 +422,8 @@ export class CookingSystem implements IGameSystem {
     masterSpiceLevel?: number;
     featuredRecipeId?: string | null;
     seasoningState?: { seasonedDishCount: number };
+    sourceX?: number;
+    sourceY?: number;
     onDishServed: (
       recipe: RecipeDef,
       goldEarned: number,
@@ -496,13 +498,13 @@ export class CookingSystem implements IGameSystem {
       remainingSec: 1.32,
     });
 
-    // Parabolic tossed-bowl visual arc from Seasoning Table / Bench -> Food Cart (matches Steam toss feel!)
+    // Parabolic tossed-bowl visual arc from Chef Knight's head dish stack -> waiting Goblin customer!
     this.goblinSeq += 1;
     this.flyingDishes.push({
       id: `fly_${this.goblinSeq}`,
       recipeId: recipe.id,
-      startX: seasoned ? 434 : 558,
-      startY: seasoned ? 420 : 426,
+      startX: options.sourceX ?? (seasoned ? 434 : 558),
+      startY: options.sourceY ?? (seasoned ? 420 : 426),
       targetX: servedGoblin.x + 12,
       targetY: servedGoblin.y - 36,
       elapsedSec: 0,
@@ -537,6 +539,8 @@ export class CookingSystem implements IGameSystem {
     allowAutoInteract: boolean;
     cookSourceX?: number;
     cookSourceY?: number;
+    serveSourceX?: number;
+    serveSourceY?: number;
     goblinCookCount: number;
     goblinServerCount: number;
     unlockedBiomeCount?: number;
@@ -565,6 +569,8 @@ export class CookingSystem implements IGameSystem {
       allowAutoInteract,
       cookSourceX,
       cookSourceY,
+      serveSourceX,
+      serveSourceY,
       goblinCookCount,
       goblinServerCount,
       unlockedBiomeCount = 1,
@@ -766,6 +772,8 @@ export class CookingSystem implements IGameSystem {
         masterSpiceLevel,
         featuredRecipeId,
         seasoningState,
+        sourceX: serveSourceX,
+        sourceY: serveSourceY,
         onDishServed: callbacks.onDishServed,
       });
       if (res.served) {

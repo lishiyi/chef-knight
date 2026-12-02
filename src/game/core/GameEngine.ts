@@ -724,6 +724,8 @@ export class GameEngine {
     if (this.sceneMachine.state !== 'kitchen') {
       return false;
     }
+    const player = this.movementSystem.getPlayerState();
+    const visibleStack = Math.min(8, Math.max(1, this.cachedTotalCookedDishes));
     const result = this.cookingSystem.tryServeOne({
       cookedDishes: this.saveData.cookedDishes,
       dishPriceMult: this.effectiveStats.dishPriceMult,
@@ -731,6 +733,8 @@ export class GameEngine {
       masterSpiceLevel: this.effectiveStats.masterSpiceLevel,
       featuredRecipeId: this.featuredRecipeId,
       seasoningState: this.saveData,
+      sourceX: player.x,
+      sourceY: player.y - player.radius - 52 - (visibleStack - 1) * 10,
       onDishServed: (recipe, gold, seasoned, featured) =>
         this.handleDishServed(recipe, gold, seasoned, featured),
     });
@@ -1914,6 +1918,7 @@ export class GameEngine {
           seasoningZone.interactRadius
         : false;
 
+      const visibleStack = Math.min(8, Math.max(1, this.cachedTotalCookedDishes));
       const kitchenChanged = this.cookingSystem.stepKitchen({
         dtSec,
         nearCauldron,
@@ -1922,6 +1927,8 @@ export class GameEngine {
         allowAutoInteract: this.activeModal === 'none',
         cookSourceX: player.x,
         cookSourceY: player.y,
+        serveSourceX: player.x,
+        serveSourceY: player.y - player.radius - 52 - (visibleStack - 1) * 10,
         goblinCookCount: this.effectiveStats.goblinCookCount,
         goblinServerCount: this.effectiveStats.goblinServerCount,
         unlockedBiomeCount: this.saveData.unlockedBiomes.length,
@@ -2570,7 +2577,7 @@ export class GameEngine {
 
   private getLayerDamageMult(): number {
     const perLayerStep =
-      0.15 + Math.max(0, this.effectiveStats?.goldenHourLevel ?? 0) * 0.08;
+      0.12 + Math.max(0, this.effectiveStats?.goldenHourLevel ?? 0) * 0.06;
     return 1 + Math.max(0, (this.runState?.layerIndex ?? 1) - 1) * perLayerStep;
   }
 

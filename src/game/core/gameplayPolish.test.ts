@@ -22,11 +22,11 @@ describe('Original-Faithful 5 Gameplay Polish Optimizations', () => {
     expect(l1Snap.effectiveStats.signatureMasteryLevel).toBe(4);
     expect(l1Snap.run.layerDamageMult).toBeCloseTo(1.0, 5);
 
-    // Advance to Layer 2 and verify Over-the-Door layer damage multiplier (+15% base + 24% Golden Hour Lv3 = 1.39x)
+    // Advance to Layer 2 and verify Over-the-Door layer damage multiplier (+12% base + 18% Golden Hour Lv3 = 1.30x)
     expect(engine.skipToNextLayer()).toBe(true);
     const l2Snap = engine.getSnapshot();
     expect(l2Snap.run.layerIndex).toBe(2);
-    expect(l2Snap.run.layerDamageMult).toBeCloseTo(1.39, 5);
+    expect(l2Snap.run.layerDamageMult).toBeCloseTo(1.3, 5);
 
     // Verify Spinning Spatulas scales from 2 (lv0) -> 3 (lv2) -> 4 (lv4) -> 6 (with Spatula Storm Lv3)
     const combat = new CombatSystem();
@@ -124,6 +124,8 @@ describe('Original-Faithful 5 Gameplay Polish Optimizations', () => {
       cookedDishes,
       dishPriceMult: 1,
       featuredRecipeId: 'tomato_broth',
+      sourceX: 312,
+      sourceY: 438,
       onDishServed: (_r, gold, _seasoned, featured) => {
         earned = gold;
         wasFeatured = Boolean(featured);
@@ -137,6 +139,8 @@ describe('Original-Faithful 5 Gameplay Polish Optimizations', () => {
     );
     expect(cooking.getFlyingDishes().length).toBe(1);
     expect(cooking.getFlyingDishes()[0]?.featured).toBe(true);
+    expect(cooking.getFlyingDishes()[0]?.startX).toBe(312);
+    expect(cooking.getFlyingDishes()[0]?.startY).toBe(438);
   });
 
   it('3. Biome 2-4 recipes have zero cross-biome ingredient bottlenecks and Layer 1 guarantees first biome scroll + pity', () => {

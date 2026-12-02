@@ -1775,20 +1775,14 @@ export class CanvasRenderer {
       const t = Math.max(0, Math.min(1, dish.elapsedSec / dish.durationSec));
       const x = dish.startX + (dish.targetX - dish.startX) * t;
       const linearY = dish.startY + (dish.targetY - dish.startY) * t;
-      const arcHeight = Math.sin(t * Math.PI) * 82;
+      const arcHeight = Math.sin(t * Math.PI) * 50;
       const y = linearY - arcHeight;
-      const scale = 0.85 + Math.sin(t * Math.PI) * 0.32;
-      const spin = (t - 0.5) * 0.45;
+      const scale = 0.88 + Math.sin(t * Math.PI) * 0.24;
+      const spin = (t - 0.5) * 0.4;
       const recipe = RECIPES_BY_ID.get(dish.recipeId);
       const dishImg = this.assets.getReady(getDishSpriteUrl(dish.recipeId));
 
       ctx.save();
-      // Subtle airborne shadow along the floor projection
-      ctx.beginPath();
-      ctx.ellipse(x, linearY + 6, 14 * (1 - Math.sin(t * Math.PI) * 0.35), 5, 0, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(13, 10, 12, 0.28)';
-      ctx.fill();
-
       ctx.translate(x, y);
       ctx.rotate(spin);
       ctx.scale(scale, scale);
@@ -2807,9 +2801,9 @@ export class CanvasRenderer {
       grad.addColorStop(1, 'rgba(250, 204, 21, 0.34)');
     } else {
       grad.addColorStop(0, 'rgba(254, 243, 199, 0)');
-      grad.addColorStop(0.62, 'rgba(254, 243, 199, 0.025)');
-      grad.addColorStop(0.92, 'rgba(254, 243, 199, 0.075)');
-      grad.addColorStop(1, 'rgba(254, 243, 199, 0.11)');
+      grad.addColorStop(0.62, 'rgba(254, 243, 199, 0.012)');
+      grad.addColorStop(0.92, 'rgba(254, 243, 199, 0.035)');
+      grad.addColorStop(1, 'rgba(254, 243, 199, 0.052)');
     }
     ctx.fillStyle = grad;
     ctx.fill();
@@ -2846,12 +2840,12 @@ export class CanvasRenderer {
         ctx.setLineDash([]);
       }
     } else {
-      // Whisper-light tapered outer crescent sheen (no heavy solid circle or radial pie lines)
+      // Ultra-subtle tapered outer crescent sheen (keeps aiming readable while blending cleanly into the floor)
       if (arcDeg >= 355) {
         ctx.beginPath();
         ctx.arc(player.x, player.y, range, 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(254, 243, 199, 0.22)';
-        ctx.lineWidth = 1.3;
+        ctx.strokeStyle = 'rgba(254, 243, 199, 0.11)';
+        ctx.lineWidth = 1.0;
         ctx.stroke();
       } else {
         const segs = 14;
@@ -2860,7 +2854,7 @@ export class CanvasRenderer {
         for (let i = 0; i < segs; i += 1) {
           const tMid = (i + 0.5) / segs;
           const taper = Math.pow(Math.sin(tMid * Math.PI), 0.85);
-          const alpha = 0.04 + taper * 0.28;
+          const alpha = 0.015 + taper * 0.135;
           ctx.beginPath();
           ctx.arc(
             player.x,
@@ -2870,7 +2864,7 @@ export class CanvasRenderer {
             startAngle + (i + 1) * step + 0.008,
           );
           ctx.strokeStyle = `rgba(254, 243, 199, ${alpha.toFixed(3)})`;
-          ctx.lineWidth = 1.1 + taper * 0.65;
+          ctx.lineWidth = 0.9 + taper * 0.45;
           ctx.stroke();
         }
       }
@@ -2879,7 +2873,7 @@ export class CanvasRenderer {
       const tipX = player.x + Math.cos(player.aimAngleRad) * (range + 3.5);
       const tipY = player.y + Math.sin(player.aimAngleRad) * (range + 3.5);
       const backAngle = player.aimAngleRad + Math.PI;
-      const wingDist = 5.5;
+      const wingDist = 5.0;
       const wingSpread = 0.58;
       ctx.beginPath();
       ctx.moveTo(
@@ -2891,8 +2885,8 @@ export class CanvasRenderer {
         tipX + Math.cos(backAngle + wingSpread) * wingDist,
         tipY + Math.sin(backAngle + wingSpread) * wingDist,
       );
-      ctx.strokeStyle = 'rgba(254, 243, 199, 0.42)';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(254, 243, 199, 0.22)';
+      ctx.lineWidth = 1.25;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.stroke();
@@ -2906,7 +2900,7 @@ export class CanvasRenderer {
     highContrast: boolean,
     invulnerableSec: number,
     hitFlashSec: number,
-    attackCooldownRatio: number,
+    _attackCooldownRatio: number,
     latestSlash: SlashArcEffect | null,
     elapsedSec: number,
     showWeapon: boolean = true,
@@ -2978,16 +2972,11 @@ export class CanvasRenderer {
       ctx.setLineDash([]);
     }
 
-    if (showWeapon || highContrast) {
+    if (highContrast || (showWeapon && hitFlashSec > 0)) {
       ctx.beginPath();
       ctx.arc(x, y + 6, radius + 8, 0, Math.PI * 2);
-      ctx.strokeStyle =
-        hitFlashSec > 0
-          ? '#fb7185'
-          : highContrast
-            ? '#22d3ee'
-            : 'rgba(254, 240, 138, 0.42)';
-      ctx.lineWidth = highContrast ? 2.8 : 1.8;
+      ctx.strokeStyle = hitFlashSec > 0 ? '#fb7185' : '#22d3ee';
+      ctx.lineWidth = highContrast ? 2.8 : 2.2;
       ctx.stroke();
     }
 
@@ -3144,20 +3133,6 @@ export class CanvasRenderer {
       ctx.fill();
       ctx.strokeStyle = '#1b1416';
       ctx.lineWidth = 3;
-      ctx.stroke();
-    }
-
-    if (showWeapon && attackCooldownRatio > 0.02) {
-      ctx.beginPath();
-      ctx.arc(
-        x,
-        y + 6,
-        radius + 8,
-        -Math.PI / 2,
-        -Math.PI / 2 + Math.PI * 2 * (1 - attackCooldownRatio),
-      );
-      ctx.strokeStyle = 'rgba(248, 250, 252, 0.85)';
-      ctx.lineWidth = 2.2;
       ctx.stroke();
     }
 

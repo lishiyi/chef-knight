@@ -407,7 +407,8 @@ describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
     const maxed = engine.getSnapshot().effectiveStats;
     expect(maxed.portalQuotaMult).toBeLessThan(0.6);
     expect(maxed.cauldronBatchSize).toBe(4);
-    expect(maxed.signaturePowerMult).toBeGreaterThan(2);
+    expect(maxed.signaturePowerMult).toBeGreaterThanOrEqual(1.5);
+    expect(maxed.signaturePowerMult).toBeLessThan(2.0);
     expect(maxed.signatureCooldownMult).toBeLessThan(0.6);
     expect(maxed.dishPriceMult).toBeGreaterThan(20);
 

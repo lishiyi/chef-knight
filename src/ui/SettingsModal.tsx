@@ -317,9 +317,6 @@ export const SettingsModal = memo(function SettingsModal({
                 />
               </label>
             </div>
-            <p className="text-[11px] text-[#6b4226]">
-              💡 {t(locale, 'settings_compact_cone_desc')}
-            </p>
           </section>
 
           {/* Mobile / Touch Controls & Haptics (prominent on touch devices) */}

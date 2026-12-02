@@ -1350,9 +1350,9 @@ export class CombatSystem implements IGameSystem {
       1,
       Math.round(
         this.playerCombat.damage *
-          (sig?.damageMultiplier ?? 1.0) *
+          (sig?.damageMultiplier ?? 0.55) *
           Math.max(1, signaturePowerMult) *
-          (1 + arcLv * 0.25),
+          (1 + arcLv * 0.12),
       ),
     );
 
@@ -1658,9 +1658,9 @@ export class CombatSystem implements IGameSystem {
           1,
           Math.round(
             this.playerCombat.damage *
-              (sig?.damageMultiplier ?? 2.5) *
+              (sig?.damageMultiplier ?? 1.05) *
               powerMult *
-              (1 + hammerQuakeLv * 0.3),
+              (1 + hammerQuakeLv * 0.12),
           ),
         );
 
