@@ -73,7 +73,7 @@ describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
     engine.maxAllSkills();
     const maxed = engine.getSnapshot();
     expect(maxed.effectiveStats.attackArcDeg).toBe(345);
-    expect(maxed.effectiveStats.runDurationSec).toBe(150);
+    expect(maxed.effectiveStats.runDurationSec).toBe(120);
     expect(maxed.effectiveStats.goblinCookCount).toBe(2);
     expect(maxed.effectiveStats.goblinServerCount).toBe(2);
     expect(maxed.unlockedSignatureSkills).toHaveLength(4);

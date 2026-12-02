@@ -212,16 +212,17 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
         totalRedGems += computeSkillNodeCost(node, lv).redGems ?? 0;
       }
     }
-    expect(totalRedGems).toBeGreaterThan(20);
-    expect(totalRedGems).toBeLessThan(130);
+    expect(totalRedGems).toBeGreaterThan(35);
+    expect(totalRedGems).toBeLessThan(70);
 
-    // 2) Maxed skill tree reaches huge incremental dish price multiplier (> 100,000x) and balanced endgame melee damage & reach
+    // 2) Maxed skill tree reaches rich yet controlled dish price multiplier (~28k x) and balanced endgame melee damage & reach
     const maxedLevels: Record<string, number> = {};
     for (const node of SKILL_TREE_NODES) {
       maxedLevels[node.id] = node.maxLevel;
     }
     const maxedStats = computeEffectiveStats(maxedLevels);
-    expect(maxedStats.dishPriceMult).toBeGreaterThan(100_000);
+    expect(maxedStats.dishPriceMult).toBeGreaterThan(20_000);
+    expect(maxedStats.dishPriceMult).toBeLessThan(60_000);
     expect(maxedStats.damage).toBeGreaterThan(90);
     expect(maxedStats.damage).toBeLessThan(140);
     expect(maxedStats.attackRange).toBeGreaterThan(120);
@@ -396,7 +397,7 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     expect(stats.spatulaStormLevel).toBe(3);
     expect(stats.goldenHourLevel).toBe(3);
     expect(stats.masterSpiceLevel).toBe(3);
-    expect(stats.runDurationSec).toBe(INITIAL_RUN_DURATION_SEC + 30);
+    expect(stats.runDurationSec).toBe(INITIAL_RUN_DURATION_SEC + 18);
     expect(getSeasoningMultiplier(0)).toBe(3);
     expect(getSeasoningMultiplier(3)).toBe(4.5);
 

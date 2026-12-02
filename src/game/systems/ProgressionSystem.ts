@@ -249,7 +249,7 @@ export function computeEffectiveStats(
         break;
       case 'golden_hour_bonus':
         goldenHourLevel += level;
-        runDurationSec += level * 10;
+        runDurationSec += level * 6;
         break;
       case 'spawn_density_mult':
         spawnDensityBonus += totalVal;
