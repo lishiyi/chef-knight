@@ -47,7 +47,7 @@ const BRANCH_META: Record<
   right: {
     title: '➡️ 右方 · 时长、怪潮与疾速开门',
     shortLabel: '➡️ 时长 · 怪潮',
-    subtitle: '延长每层时长至 120s、提高刷怪密度、缩减开门配额与增刷宝箱',
+    subtitle: '延长单次出征总时长、提高刷怪密度、缩减开门配额与增刷宝箱',
     badge: 'bg-[#e0f2fe] text-[#075985] border-[#0369a1]',
     strokeHex: '#38bdf8',
   },
@@ -68,6 +68,31 @@ const BRANCH_META: Record<
 };
 
 const BRANCH_ORDER: readonly SkillBranch[] = ['top', 'left', 'right', 'bottom'];
+const SKILL_VIEW_MODE_KEY = 'chef_knight_skill_view_mode';
+
+function loadSavedSkillViewMode(fallback: 'stove' | 'list'): 'stove' | 'list' {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const saved = window.localStorage.getItem(SKILL_VIEW_MODE_KEY);
+      if (saved === 'stove' || saved === 'list') {
+        return saved;
+      }
+    }
+  } catch {
+    // Ignore storage access errors in private browsing / sandboxed contexts
+  }
+  return fallback;
+}
+
+function saveSkillViewMode(mode: 'stove' | 'list'): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(SKILL_VIEW_MODE_KEY, mode);
+    }
+  } catch {
+    // Ignore storage write errors
+  }
+}
 
 const GRAPH_W = 756;
 const GRAPH_H = 768;
@@ -115,8 +140,8 @@ function findNearestNodeInDirection(
 }
 
 /**
- * Cast-Iron Four-Way Stove Burner Radial Skill Tree (28 symmetrical nodes) paired
- * with a warm parchment Recipe-Card Inspector, List View toggle, and full
+ * Cast-Iron Four-Way Stove Burner Radial Skill Tree (34 nodes across 4 branches) paired
+ * with a warm parchment Recipe-Card Inspector, remembered Stove/List view mode, and full
  * Keyboard + Gamepad spatial node navigation.
  */
 export const SkillTreeModal = memo(function SkillTreeModal({
@@ -127,9 +152,13 @@ export const SkillTreeModal = memo(function SkillTreeModal({
   onPurchaseSkill,
   onClose,
 }: SkillTreeModalProps) {
-  const [viewMode, setViewMode] = useState<'stove' | 'list'>(() =>
-    compactDefaultList ? 'list' : 'stove',
+  const [viewMode, setViewModeState] = useState<'stove' | 'list'>(() =>
+    loadSavedSkillViewMode(compactDefaultList ? 'list' : 'stove'),
   );
+  const setViewMode = useCallback((mode: 'stove' | 'list') => {
+    setViewModeState(mode);
+    saveSkillViewMode(mode);
+  }, []);
   const [zoom, setZoom] = useState<number>(() => (compactDefaultList ? 0.72 : 1));
   const [selectedId, setSelectedId] = useState<string>('top_sharp_spatula');
   const selectedIdRef = useRef(selectedId);

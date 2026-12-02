@@ -2734,35 +2734,47 @@ export class CanvasRenderer {
     ctx: CanvasRenderingContext2D,
     slashes: readonly SlashArcEffect[],
   ): void {
-    // Crisp gleaming white-silver cleaver crescent slash arc (steam_header.jpg & steam_ss_2.jpg)
+    // Sleek, translucent steel-silver crescent slash swoosh (subtle motion cue without glaring white flash)
     for (const slash of slashes) {
       const t = Math.min(1, slash.elapsedSec / slash.durationSec);
-      const alpha = 1 - t;
+      const alpha = (1 - t) * (1 - t * 0.35);
       const halfArcRad = ((slash.arcDeg * Math.PI) / 180) / 2;
       const startAngle = slash.aimAngleRad - halfArcRad;
       const endAngle = slash.aimAngleRad + halfArcRad;
-      const outerRadius = slash.range * (0.86 + 0.18 * t);
+      const outerRadius = slash.range * (0.86 + 0.16 * t);
 
       ctx.save();
       ctx.globalAlpha = alpha;
+      const fillGrad = ctx.createRadialGradient(
+        slash.x,
+        slash.y,
+        outerRadius * 0.48,
+        slash.x,
+        slash.y,
+        outerRadius,
+      );
+      fillGrad.addColorStop(0, 'rgba(241, 245, 249, 0)');
+      fillGrad.addColorStop(0.76, 'rgba(241, 245, 249, 0.045)');
+      fillGrad.addColorStop(1, 'rgba(248, 250, 252, 0.14)');
+
       ctx.beginPath();
       ctx.moveTo(slash.x, slash.y);
       ctx.arc(slash.x, slash.y, outerRadius, startAngle, endAngle);
       ctx.closePath();
-      ctx.fillStyle = 'rgba(241, 245, 249, 0.34)';
+      ctx.fillStyle = fillGrad;
       ctx.fill();
 
       ctx.beginPath();
       ctx.arc(slash.x, slash.y, outerRadius, startAngle, endAngle);
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 8.5 * (1 - t * 0.45);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+      ctx.lineWidth = 3.8 * (1 - t * 0.5);
       ctx.lineCap = 'round';
       ctx.stroke();
 
       ctx.beginPath();
-      ctx.arc(slash.x, slash.y, outerRadius - 6, startAngle, endAngle);
-      ctx.strokeStyle = 'rgba(203, 213, 225, 0.8)';
-      ctx.lineWidth = 3 * (1 - t * 0.5);
+      ctx.arc(slash.x, slash.y, outerRadius - 5, startAngle, endAngle);
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.24)';
+      ctx.lineWidth = 1.6 * (1 - t * 0.5);
       ctx.stroke();
       ctx.restore();
     }
