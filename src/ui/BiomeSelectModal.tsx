@@ -38,19 +38,19 @@ export function BiomeSelectModal({
       className="fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/78 p-4 backdrop-blur-sm"
     >
       <div className="ck-parchment flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl">
-        <div className="ck-wood-header flex items-center justify-between px-5 py-3.5">
-          <div>
-            <h2 className="text-base font-black text-amber-200">
+        <div className="ck-wood-header flex shrink-0 flex-nowrap items-center justify-between gap-2 px-4 py-3 sm:px-5 sm:py-3.5">
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-sm font-black text-amber-200 sm:text-base">
               🗺️ 四大生态洞窟出征图 · Select Biome
             </h2>
-            <p className="mt-0.5 text-xs text-amber-100/80">
+            <p className="mt-0.5 truncate text-[11px] text-amber-100/80 sm:text-xs">
               打通每区第 4 层并开启黄金大宝箱即可解锁下一生态区域；每区产出 3 种专属食材与 4 道手绘菜谱。
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg px-2 py-1 text-sm font-black text-amber-200 transition hover:bg-[#3b2212]"
+            className="shrink-0 rounded-lg px-2 py-1 text-sm font-black text-amber-200 transition hover:bg-[#3b2212]"
           >
             ✕
           </button>

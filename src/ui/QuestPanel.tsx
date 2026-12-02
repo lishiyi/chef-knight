@@ -36,23 +36,23 @@ export const QuestPanel = memo(function QuestPanel({
       className="fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/78 p-4 backdrop-blur-sm"
     >
       <div className="ck-parchment flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-3xl">
-        <div className="ck-wood-header flex items-center justify-between px-5 py-3.5">
-          <div className="flex items-center gap-3">
+        <div className="ck-wood-header flex shrink-0 flex-nowrap items-center justify-between gap-2 px-4 py-3 sm:px-5 sm:py-3.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
             <img
               src={CORE_SPRITES.stationQuestBoard}
               alt=""
-              className="h-9 w-9 object-contain"
+              className="h-8 w-8 shrink-0 object-contain sm:h-9 sm:w-9"
             />
-            <div>
-              <h2 className="text-base font-black text-amber-200">
+            <div className="min-w-0 flex-1">
+              <h2 className="truncate text-sm font-black text-amber-200 sm:text-base">
                 📌 {t(locale, 'quests_title')}
               </h2>
-              <p className="mt-0.5 flex items-center gap-1 text-xs text-amber-100/80">
-                <span>{t(locale, 'quests_subtitle')}</span>
+              <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-amber-100/80 sm:text-xs">
+                <span className="truncate">{t(locale, 'quests_subtitle')}</span>
                 <img
                   src={redGemUrl}
                   alt=""
-                  className="inline h-4 w-4 object-contain"
+                  className="inline h-4 w-4 shrink-0 object-contain"
                 />
               </p>
             </div>
@@ -60,7 +60,7 @@ export const QuestPanel = memo(function QuestPanel({
           <button
             type="button"
             onClick={onClose}
-            className="ck-wood-btn rounded-lg px-2.5 py-1 text-sm font-bold"
+            className="ck-wood-btn shrink-0 rounded-lg px-2.5 py-1 text-sm font-bold"
           >
             ✕
           </button>

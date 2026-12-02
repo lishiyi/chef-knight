@@ -409,7 +409,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
     return (
       <aside
         data-testid="skill-inspector"
-        className="flex w-full shrink-0 flex-col justify-between gap-2.5 overflow-y-auto border-t-[3px] border-[#3b2314] bg-gradient-to-b from-[#fcf4e1] to-[#eed9b0] p-3 text-[#362114] md:w-64 md:border-t-0 md:border-l-[3px] lg:w-76 lg:gap-3 lg:p-4"
+        className="flex max-h-[42%] w-full shrink-0 flex-col justify-between gap-2 overflow-y-auto border-t-[3px] border-[#3b2314] bg-gradient-to-b from-[#fcf4e1] to-[#eed9b0] p-2.5 text-[#362114] sm:max-h-none sm:w-56 sm:border-t-0 sm:border-l-[3px] md:w-64 md:p-3 lg:w-76 lg:gap-3 lg:p-4"
       >
         <div className="space-y-3">
           <div className="flex items-start gap-2.5">
@@ -577,94 +577,65 @@ export const SkillTreeModal = memo(function SkillTreeModal({
       className="fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/80 p-2 backdrop-blur-sm sm:p-4"
     >
       <div className="flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border-[3.5px] border-[#3b2314] bg-[#241914] shadow-2xl">
-        {/* Carved Wood Header */}
-        <div className="ck-wood-header flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-5 sm:py-3">
-          <div className="flex items-center gap-2.5 sm:gap-3">
+        {/* Carved Wood Header — strictly single-row (identical width in list & stove modes so right-side menu never jumps!) */}
+        <div
+          data-testid="skill-tree-header"
+          className="ck-wood-header flex shrink-0 flex-nowrap items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-5 sm:py-2.5"
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
             <img
               src={CORE_SPRITES.stationStoveTree}
               alt="Stove Burner"
-              className="h-8 w-8 rounded-xl border-2 border-[#2b180c] bg-[#2a1c15] p-1 object-contain sm:h-10 sm:w-10"
+              className="h-7 w-7 shrink-0 rounded-xl border-2 border-[#2b180c] bg-[#2a1c15] p-0.5 object-contain sm:h-9 sm:w-9 sm:p-1"
             />
-            <div>
-              <h2 className="text-sm font-black text-amber-200 sm:text-base">
-                四向铸铁炉灶技能树 · Stove Burner Skill Tree
+            <div className="min-w-0 flex-1">
+              <h2 className="truncate text-xs font-black text-amber-200 sm:text-base">
+                <span className="lg:hidden">炉灶技能树</span>
+                <span className="hidden lg:inline">
+                  四向铸铁炉灶技能树 · Stove Burner Skill Tree
+                </span>
               </h2>
-              <p className="text-[11px] text-amber-100/80 sm:text-xs">
-                总进度 {totalLevels}/{maxTotalLevels}（{SKILL_TREE_NODES.length} 节点全部点满解锁 Master Chef）
+              <p className="truncate text-[10px] text-amber-100/80 sm:text-xs">
+                进度 {totalLevels}/{maxTotalLevels}
+                <span className="hidden sm:inline">
+                  （{SKILL_TREE_NODES.length} 节点全部点满解锁 Master Chef）
+                </span>
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs sm:gap-2">
-            <div className="flex overflow-hidden rounded-xl border-2 border-[#2b180c] bg-[#3b2212]">
+          <div
+            data-testid="skill-tree-header-actions"
+            className="flex shrink-0 flex-nowrap items-center gap-1 font-mono text-[11px] sm:gap-2 sm:text-xs"
+          >
+            <div className="flex shrink-0 overflow-hidden rounded-xl border-2 border-[#2b180c] bg-[#3b2212]">
               <button
                 type="button"
                 data-testid="skill-view-stove"
                 onClick={() => setViewMode('stove')}
-                className={`px-2.5 py-1 font-sans text-[11px] font-black transition ${
+                className={`whitespace-nowrap px-2 py-1 font-sans text-[11px] font-black transition sm:px-2.5 ${
                   viewMode === 'stove'
                     ? 'bg-amber-400 text-[#2b1507]'
                     : 'text-amber-100 hover:bg-[#523018]'
                 }`}
               >
-                🔥 炉灶图谱
+                🔥 <span className="hidden sm:inline">炉灶</span>图谱
               </button>
               <button
                 type="button"
                 data-testid="skill-view-list"
                 onClick={() => setViewMode('list')}
-                className={`px-2.5 py-1 font-sans text-[11px] font-black transition ${
+                className={`whitespace-nowrap px-2 py-1 font-sans text-[11px] font-black transition sm:px-2.5 ${
                   viewMode === 'list'
                     ? 'bg-amber-400 text-[#2b1507]'
                     : 'text-amber-100 hover:bg-[#523018]'
                 }`}
               >
-                📋 列表视图
+                📋 <span className="hidden sm:inline">列表</span>视图
               </button>
             </div>
 
-            {viewMode === 'stove' && (
-              <div className="flex overflow-hidden rounded-xl border-2 border-[#2b180c] bg-[#3b2212] text-[11px] font-black text-amber-100">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setZoom((z) => Math.max(0.48, Math.round((z - 0.15) * 100) / 100))
-                  }
-                  className="px-2 py-1 hover:bg-[#523018]"
-                  aria-label="Zoom out"
-                >
-                  −
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setZoom(1)}
-                  className="border-x border-[#2b180c] px-1.5 py-1 hover:bg-[#523018]"
-                >
-                  {Math.round(zoom * 100)}%
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setZoom((z) => Math.min(1.25, Math.round((z + 0.15) * 100) / 100))
-                  }
-                  className="border-r border-[#2b180c] px-2 py-1 hover:bg-[#523018]"
-                  aria-label="Zoom in"
-                >
-                  +
-                </button>
-                <button
-                  type="button"
-                  data-testid="skill-fit-all"
-                  onClick={fitAllZoom}
-                  className="px-2 py-1 text-amber-300 hover:bg-[#523018]"
-                  title="缩放以完整查看全部 28 个技能节点"
-                >
-                  全览
-                </button>
-              </div>
-            )}
-
-            <span className="flex items-center gap-1 rounded-lg border border-[#2b180c] bg-[#3b2212] px-2 py-1 font-bold text-amber-200">
+            <span className="flex shrink-0 items-center gap-1 rounded-lg border border-[#2b180c] bg-[#3b2212] px-1.5 py-1 font-bold text-amber-200 sm:px-2">
               <img
                 src={getCurrencySpriteUrl('gold')}
                 alt=""
@@ -672,7 +643,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
               />
               {formatNumber(currencies.gold)}
             </span>
-            <span className="flex items-center gap-1 rounded-lg border border-[#2b180c] bg-[#3b2212] px-2 py-1 font-bold text-emerald-300">
+            <span className="flex shrink-0 items-center gap-1 rounded-lg border border-[#2b180c] bg-[#3b2212] px-1.5 py-1 font-bold text-emerald-300 sm:px-2">
               <img
                 src={getCurrencySpriteUrl('greenGems')}
                 alt=""
@@ -680,7 +651,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
               />
               {formatNumber(currencies.greenGems)}
             </span>
-            <span className="flex items-center gap-1 rounded-lg border border-[#2b180c] bg-[#3b2212] px-2 py-1 font-bold text-rose-300">
+            <span className="flex shrink-0 items-center gap-1 rounded-lg border border-[#2b180c] bg-[#3b2212] px-1.5 py-1 font-bold text-rose-300 sm:px-2">
               <img
                 src={getCurrencySpriteUrl('redGems')}
                 alt=""
@@ -691,7 +662,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg px-2 py-1 text-sm font-black text-amber-200 transition hover:bg-[#3b2212]"
+              className="shrink-0 rounded-lg px-2 py-1 text-sm font-black text-amber-200 transition hover:bg-[#3b2212]"
             >
               ✕
             </button>
@@ -699,45 +670,93 @@ export const SkillTreeModal = memo(function SkillTreeModal({
         </div>
 
         {viewMode === 'stove' ? (
-          <div className="flex flex-1 flex-col overflow-hidden md:flex-row">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden sm:flex-row">
             {/* Official Aged Parchment Scroll Skill Map (steam_ss_3.jpg) */}
             <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-              {/* Four-branch quick-jump bar for effortless mobile & desktop navigation */}
+              {/* Single-row sub-toolbar: 4-branch quick-jump pills + zoom/fit-all controls */}
               <div
                 data-testid="skill-branch-nav"
-                className="flex flex-wrap items-center justify-center gap-1.5 border-b-2 border-[#3b2314] bg-[#2e1e15] px-2.5 py-1.5"
+                className="flex shrink-0 flex-nowrap items-center justify-between gap-2 overflow-x-auto border-b-2 border-[#3b2314] bg-[#2e1e15] px-2.5 py-1.5"
               >
-                {BRANCH_ORDER.map((branch) => {
-                  const meta = BRANCH_META[branch];
-                  const isActiveBranch = selectedNode.branch === branch;
-                  return (
-                    <button
-                      key={branch}
-                      type="button"
-                      data-testid={`skill-jump-${branch}`}
-                      onClick={() => jumpToBranch(branch)}
-                      className={`rounded-lg border px-2 py-0.5 text-[11px] font-black transition ${
-                        isActiveBranch
-                          ? 'border-amber-300 bg-amber-400 text-[#2b1507]'
-                          : 'border-[#5c361a] bg-[#3d2618] text-amber-100 hover:bg-[#52321e]'
-                      }`}
-                    >
-                      {meta.shortLabel}
-                    </button>
-                  );
-                })}
+                <div className="flex shrink-0 flex-nowrap items-center gap-1">
+                  {BRANCH_ORDER.map((branch) => {
+                    const meta = BRANCH_META[branch];
+                    const isActiveBranch = selectedNode.branch === branch;
+                    return (
+                      <button
+                        key={branch}
+                        type="button"
+                        data-testid={`skill-jump-${branch}`}
+                        onClick={() => jumpToBranch(branch)}
+                        className={`shrink-0 whitespace-nowrap rounded-lg border px-2 py-0.5 text-[11px] font-black transition ${
+                          isActiveBranch
+                            ? 'border-amber-300 bg-amber-400 text-[#2b1507]'
+                            : 'border-[#5c361a] bg-[#3d2618] text-amber-100 hover:bg-[#52321e]'
+                        }`}
+                      >
+                        {meta.shortLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex shrink-0 overflow-hidden rounded-lg border border-[#5c361a] bg-[#3b2212] font-mono text-[11px] font-black text-amber-100">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setZoom((z) =>
+                        Math.max(0.45, Math.round((z - 0.12) * 100) / 100),
+                      )
+                    }
+                    className="px-1.5 py-0.5 hover:bg-[#523018]"
+                    aria-label="Zoom out"
+                  >
+                    −
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setZoom(1)}
+                    className="border-x border-[#2b180c] px-1.5 py-0.5 hover:bg-[#523018]"
+                  >
+                    {Math.round(zoom * 100)}%
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setZoom((z) =>
+                        Math.min(1.25, Math.round((z + 0.12) * 100) / 100),
+                      )
+                    }
+                    className="border-r border-[#2b180c] px-1.5 py-0.5 hover:bg-[#523018]"
+                    aria-label="Zoom in"
+                  >
+                    +
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="skill-fit-all"
+                    onClick={fitAllZoom}
+                    className="whitespace-nowrap px-2 py-0.5 font-sans text-amber-300 hover:bg-[#523018]"
+                    title="缩放以完整查看全部 28 个技能节点"
+                  >
+                    全览
+                  </button>
+                </div>
               </div>
 
+              {/* Safe-centering scroll container: uses m-auto on child (NEVER items-center justify-center on overflow-auto!)
+                  so top & left branches are 100% scrollable and never clipped on short mobile screens. */}
               <div
                 ref={stoveScrollRef}
-                className="ck-parchment-scroll relative flex flex-1 touch-pan-x touch-pan-y items-center justify-center overflow-auto p-3"
+                data-testid="stove-scroll-container"
+                className="ck-parchment-scroll relative flex min-h-0 flex-1 touch-pan-x touch-pan-y overflow-auto p-3"
               >
               <div
                 style={{
                   width: Math.round(GRAPH_W * zoom),
                   height: Math.round(GRAPH_H * zoom),
                 }}
-                className="relative shrink-0"
+                className="relative m-auto shrink-0"
               >
               <div
                 data-testid="stove-radial-graph"

@@ -154,7 +154,7 @@ export const HUD = memo(function HUD({
           type="button"
           data-testid="hud-achievements-btn"
           onClick={onOpenAchievements}
-          className="ck-wood-btn rounded-xl px-2 py-1 font-mono text-xs font-bold text-amber-200"
+          className="ck-wood-btn shrink-0 whitespace-nowrap rounded-xl px-2 py-1 font-mono text-xs font-bold text-amber-200"
           title={t(locale, 'hud_achievements')}
         >
           🏆 {snapshot.unlockedAchievements.length}/{ACHIEVEMENTS.length}
@@ -165,7 +165,7 @@ export const HUD = memo(function HUD({
         type="button"
         data-testid="hud-settings-btn"
         onClick={onOpenSettings}
-        className="ck-wood-btn rounded-xl px-2 py-1 text-xs font-bold"
+        className="ck-wood-btn shrink-0 rounded-xl px-2 py-1 text-xs font-bold"
         title={t(locale, 'hud_settings')}
       >
         ⚙️
@@ -176,7 +176,7 @@ export const HUD = memo(function HUD({
           type="button"
           data-testid="hud-fullscreen-btn"
           onClick={onToggleFullscreen}
-          className="ck-wood-btn rounded-xl px-2 py-1 text-xs font-bold"
+          className="ck-wood-btn shrink-0 rounded-xl px-2 py-1 text-xs font-bold"
           title={
             isFullscreen
               ? t(locale, 'hud_exit_fullscreen')
@@ -193,7 +193,7 @@ export const HUD = memo(function HUD({
           type="button"
           data-testid="hud-control-mode-btn"
           onClick={() => onSetControlMode(modeInfo.next)}
-          className="ck-wood-btn rounded-xl px-2 py-1 text-xs font-bold"
+          className="ck-wood-btn shrink-0 whitespace-nowrap rounded-xl px-2 py-1 text-xs font-bold"
           title={modeInfo.title}
         >
           {modeInfo.label}
@@ -205,7 +205,7 @@ export const HUD = memo(function HUD({
           type="button"
           data-testid="hud-bgm-btn"
           onClick={onToggleBgm}
-          className={`rounded-xl px-2 py-1 font-mono text-[11px] font-black ${
+          className={`shrink-0 rounded-xl px-2 py-1 font-mono text-[11px] font-black ${
             snapshot.bgmEnabled && !snapshot.muted
               ? 'ck-gold-btn'
               : 'ck-wood-btn opacity-65 line-through'
@@ -221,7 +221,7 @@ export const HUD = memo(function HUD({
         data-testid="hud-mute-btn"
         data-muted={snapshot.muted ? 'true' : 'false'}
         onClick={onToggleMuted}
-        className={`flex items-center justify-center rounded-xl px-2 py-1 text-xs ${
+        className={`flex shrink-0 items-center justify-center rounded-xl px-2 py-1 text-xs ${
           snapshot.muted ? 'ck-crimson-btn' : 'ck-wood-btn'
         }`}
         title={t(locale, 'settings_mute')}
@@ -261,7 +261,7 @@ export const HUD = memo(function HUD({
         <button
           type="button"
           onClick={onToggleDebug}
-          className="ck-wood-btn rounded-xl px-2 py-1 font-mono text-xs font-bold"
+          className="ck-wood-btn shrink-0 rounded-xl px-2 py-1 font-mono text-xs font-bold"
           title="Debug Panel (` / F2)"
         >
           F2
@@ -280,22 +280,26 @@ export const HUD = memo(function HUD({
           } ${debugOpen ? 'right-[21.5rem]' : 'right-0'}`}
         >
           {/* Top-Left: Stacked Wooden-Framed Parchment Currency Plaques */}
-          <div className={`pointer-events-auto flex flex-col ${isCompactLandscape ? 'gap-1' : 'gap-1.5'}`}>
+          <div className={`pointer-events-auto flex shrink-0 flex-col ${isCompactLandscape ? 'gap-1' : 'gap-1.5'}`}>
             <div
               data-testid="hud-gold"
-              className="ck-currency-plaque flex items-center gap-1 rounded-lg p-0.5 sm:gap-1.5 sm:p-1"
+              className={`ck-currency-plaque flex items-center rounded-lg ${
+                isCompactLandscape ? 'gap-1 p-0.5' : 'gap-1.5 p-1'
+              }`}
               title={`金币：${snapshot.currencies.gold}`}
             >
-              <div className="flex h-5 w-5 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] sm:h-6 sm:w-6">
+              <div className={`flex items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-5 w-5' : 'h-6 w-6'}`}>
                 <img
                   src={getCurrencySpriteUrl('gold')}
                   alt="Gold"
-                  className="h-3.5 w-3.5 object-contain sm:h-4 sm:w-4"
+                  className={isCompactLandscape ? 'h-3.5 w-3.5 object-contain' : 'h-4 w-4 object-contain'}
                 />
               </div>
               <span
-                className={`ck-currency-value rounded px-1.5 py-0.5 font-mono text-[11px] font-black sm:px-2 sm:text-xs ${
-                  isCompactLandscape ? 'min-w-[54px]' : 'min-w-[74px]'
+                className={`ck-currency-value rounded font-mono font-black ${
+                  isCompactLandscape
+                    ? 'min-w-[48px] px-1.5 py-0.5 text-[11px]'
+                    : 'min-w-[74px] px-2 py-0.5 text-xs'
                 }`}
               >
                 {formatNumber(snapshot.currencies.gold)}
@@ -304,32 +308,48 @@ export const HUD = memo(function HUD({
 
             <div
               data-testid="hud-green-gems"
-              className="ck-currency-plaque flex items-center gap-1.5 rounded-lg p-1"
+              className={`ck-currency-plaque flex items-center rounded-lg ${
+                isCompactLandscape ? 'gap-1 p-0.5' : 'gap-1.5 p-1'
+              }`}
             >
-              <div className="flex h-6 w-6 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa]">
+              <div className={`flex items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-5 w-5' : 'h-6 w-6'}`}>
                 <img
                   src={getCurrencySpriteUrl('greenGems')}
                   alt="Green Gems"
-                  className="h-4 w-4 object-contain"
+                  className={isCompactLandscape ? 'h-3.5 w-3.5 object-contain' : 'h-4 w-4 object-contain'}
                 />
               </div>
-              <span className="ck-currency-value min-w-[74px] rounded px-2 py-0.5 font-mono text-xs font-black">
+              <span
+                className={`ck-currency-value rounded font-mono font-black ${
+                  isCompactLandscape
+                    ? 'min-w-[48px] px-1.5 py-0.5 text-[11px]'
+                    : 'min-w-[74px] px-2 py-0.5 text-xs'
+                }`}
+              >
                 {formatNumber(snapshot.currencies.greenGems)}
               </span>
             </div>
 
             <div
               data-testid="hud-red-gems"
-              className="ck-currency-plaque flex items-center gap-1.5 rounded-lg p-1"
+              className={`ck-currency-plaque flex items-center rounded-lg ${
+                isCompactLandscape ? 'gap-1 p-0.5' : 'gap-1.5 p-1'
+              }`}
             >
-              <div className="flex h-6 w-6 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa]">
+              <div className={`flex items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-5 w-5' : 'h-6 w-6'}`}>
                 <img
                   src={getCurrencySpriteUrl('redGems')}
                   alt="Red Gems"
-                  className="h-4 w-4 object-contain"
+                  className={isCompactLandscape ? 'h-3.5 w-3.5 object-contain' : 'h-4 w-4 object-contain'}
                 />
               </div>
-              <span className="ck-currency-value min-w-[74px] rounded px-2 py-0.5 font-mono text-xs font-black">
+              <span
+                className={`ck-currency-value rounded font-mono font-black ${
+                  isCompactLandscape
+                    ? 'min-w-[48px] px-1.5 py-0.5 text-[11px]'
+                    : 'min-w-[74px] px-2 py-0.5 text-xs'
+                }`}
+              >
                 {formatNumber(snapshot.currencies.redGems)}
               </span>
             </div>
@@ -337,17 +357,25 @@ export const HUD = memo(function HUD({
             {showSpicePill && (
               <div
                 data-testid="hud-spice-bags"
-                className="ck-currency-plaque flex items-center gap-1.5 rounded-lg p-1"
+                className={`ck-currency-plaque flex items-center rounded-lg ${
+                  isCompactLandscape ? 'gap-1 p-0.5' : 'gap-1.5 p-1'
+                }`}
                 title="紫色香料袋：在秘制调味台撒料使料理售价 ×3"
               >
-                <div className="flex h-6 w-6 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa]">
+                <div className={`flex items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-5 w-5' : 'h-6 w-6'}`}>
                   <img
                     src={CORE_SPRITES.spiceBag}
                     alt="Spice Bags"
-                    className="h-4 w-4 object-contain"
+                    className={isCompactLandscape ? 'h-3.5 w-3.5 object-contain' : 'h-4 w-4 object-contain'}
                   />
                 </div>
-                <span className="ck-currency-value min-w-[74px] rounded px-2 py-0.5 font-mono text-xs font-black text-[#6d28d9]">
+                <span
+                  className={`ck-currency-value rounded font-mono font-black text-[#6d28d9] ${
+                    isCompactLandscape
+                      ? 'min-w-[48px] px-1.5 py-0.5 text-[11px]'
+                      : 'min-w-[74px] px-2 py-0.5 text-xs'
+                  }`}
+                >
                   ×{snapshot.cooking.seasoningBags}
                 </span>
               </div>
@@ -363,14 +391,21 @@ export const HUD = memo(function HUD({
             )}
           </div>
 
-          {/* Top-Center: Clean Compact Tavern Quick-Action Strip */}
+          {/* Top-Center: Clean Single-Row Tavern Quick-Action Strip (never wraps into Pantry pill!) */}
           {snapshot.scene === 'kitchen' && (
-            <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 pt-0.5">
+            <div
+              data-testid="kitchen-top-actions"
+              className={`pointer-events-auto flex min-w-0 flex-nowrap items-center justify-center overflow-x-auto pt-0.5 ${
+                isCompactLandscape ? 'gap-1' : 'gap-1.5'
+              }`}
+            >
               <button
                 type="button"
                 data-testid="hud-skill-tree-btn"
                 onClick={onOpenSkillTree}
-                className="ck-gold-btn flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-black"
+                className={`ck-gold-btn flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl font-black ${
+                  isCompactLandscape ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1 text-xs'
+                }`}
               >
                 <img
                   src={CORE_SPRITES.stationStoveTree}
@@ -383,7 +418,9 @@ export const HUD = memo(function HUD({
                 type="button"
                 data-testid="hud-biomes-btn"
                 onClick={onOpenBiomes}
-                className="ck-emerald-btn rounded-xl px-2.5 py-1 text-xs font-black"
+                className={`ck-emerald-btn shrink-0 whitespace-nowrap rounded-xl font-black ${
+                  isCompactLandscape ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1 text-xs'
+                }`}
               >
                 ⚔️ {activeBiome?.nameZh ?? '下地牢'}
               </button>
@@ -391,7 +428,9 @@ export const HUD = memo(function HUD({
                 type="button"
                 data-testid="hud-cooking-btn"
                 onClick={onOpenCooking}
-                className={`flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-bold ${
+                className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl font-bold ${
+                  isCompactLandscape ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1 text-xs'
+                } ${
                   snapshot.cooking.hasAlternativeCookableRecipe
                     ? 'ck-gold-btn animate-pulse font-black'
                     : 'ck-wood-btn'
@@ -430,8 +469,8 @@ export const HUD = memo(function HUD({
               type="button"
               data-testid="hud-quests-btn"
               onClick={onOpenQuests}
-              className={`ck-parchment pointer-events-auto relative rounded-2xl text-left transition hover:brightness-105 ${
-                isCompactLandscape ? 'w-40 px-2.5 py-1.5' : 'w-56 px-3.5 py-2.5'
+              className={`ck-parchment pointer-events-auto relative shrink-0 rounded-2xl text-left transition hover:brightness-105 ${
+                isCompactLandscape ? 'w-36 px-2 py-1.5' : 'w-56 px-3.5 py-2.5'
               }`}
               title="点击查看并领取全部可刷新红宝石任务"
             >
@@ -502,8 +541,12 @@ export const HUD = memo(function HUD({
             } ${debugOpen ? 'right-[21.5rem]' : 'right-0'}`}
           >
             {/* Top-Left: Square Wooden Chef Portrait + Chef-Hat HP Pips + Brass Stopwatch Timer */}
-            <div className="pointer-events-auto flex items-center gap-2.5">
-              <div className="ck-currency-plaque flex h-12 w-12 shrink-0 items-center justify-center rounded-xl p-1">
+            <div className={`pointer-events-auto flex shrink-0 items-center ${isCompactLandscape ? 'gap-1.5' : 'gap-2.5'}`}>
+              <div
+                className={`ck-currency-plaque flex shrink-0 items-center justify-center rounded-xl p-1 ${
+                  isCompactLandscape ? 'h-9 w-9' : 'h-12 w-12'
+                }`}
+              >
                 <img
                   src={CORE_SPRITES.chefKnight}
                   alt="Chef Knight"
@@ -511,20 +554,20 @@ export const HUD = memo(function HUD({
                 />
               </div>
 
-              <div className="flex flex-col gap-1">
+              <div className="flex flex-col gap-0.5 sm:gap-1">
                 {/* White Chef-Hat Health Pips + Exact HP readout */}
                 <div
                   data-testid="hud-hp"
                   className="flex items-center gap-1.5"
                 >
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-0.5 sm:gap-1">
                     {Array.from({ length: totalHats }, (_, i) => (
                       <svg
                         key={i}
                         viewBox="0 0 28 24"
-                        className={`h-4 w-5 transition ${
-                          i < litHats ? 'opacity-100' : 'opacity-25'
-                        }`}
+                        className={`transition ${
+                          isCompactLandscape ? 'h-3.5 w-4' : 'h-4 w-5'
+                        } ${i < litHats ? 'opacity-100' : 'opacity-25'}`}
                         aria-hidden="true"
                       >
                         <path
@@ -536,7 +579,7 @@ export const HUD = memo(function HUD({
                       </svg>
                     ))}
                   </div>
-                  <span className="font-mono text-[11px] font-black text-amber-100 drop-shadow">
+                  <span className="font-mono text-[10px] font-black text-amber-100 drop-shadow sm:text-[11px]">
                     {snapshot.player.hp}/{snapshot.player.maxHp}
                   </span>
                 </div>
@@ -544,16 +587,20 @@ export const HUD = memo(function HUD({
                 {/* Official Brass Kitchen Stopwatch Countdown Bar */}
                 <div
                   data-testid="hud-timer"
-                  className="flex items-center gap-1.5"
+                  className="flex items-center gap-1 sm:gap-1.5"
                 >
                   <span
-                    className={`flex h-6 w-6 items-center justify-center rounded-full border-2 border-[#1b1416] bg-[#f3e4c3] text-xs font-black ${
-                      lowTime ? 'animate-pulse text-rose-600' : 'text-[#5c361a]'
-                    }`}
+                    className={`flex items-center justify-center rounded-full border-2 border-[#1b1416] bg-[#f3e4c3] font-black ${
+                      isCompactLandscape ? 'h-5 w-5 text-[10px]' : 'h-6 w-6 text-xs'
+                    } ${lowTime ? 'animate-pulse text-rose-600' : 'text-[#5c361a]'}`}
                   >
                     ⏱
                   </span>
-                  <div className="h-3.5 w-44 overflow-hidden rounded-full border-2 border-[#3b2314] bg-[#2a1a14] shadow-inner">
+                  <div
+                    className={`overflow-hidden rounded-full border-2 border-[#3b2314] bg-[#2a1a14] shadow-inner ${
+                      isCompactLandscape ? 'h-3 w-24' : 'h-3.5 w-44'
+                    }`}
+                  >
                     <div
                       className={`h-full transition-[width] ${
                         lowTime
@@ -566,9 +613,9 @@ export const HUD = memo(function HUD({
                     />
                   </div>
                   <span
-                    className={`w-11 font-mono text-xs font-black drop-shadow ${
-                      lowTime ? 'text-rose-400' : 'text-amber-100'
-                    }`}
+                    className={`w-10 font-mono font-black drop-shadow sm:w-11 ${
+                      isCompactLandscape ? 'text-[11px]' : 'text-xs'
+                    } ${lowTime ? 'text-rose-400' : 'text-amber-100'}`}
                   >
                     {snapshot.run.timeRemainingSec.toFixed(1)}s
                   </span>
@@ -576,28 +623,33 @@ export const HUD = memo(function HUD({
               </div>
             </div>
 
-            {/* Top-Right: Official Green Floor Quota Bar + 1F-4F Label + Compact Controls */}
-            <div className="pointer-events-auto flex flex-col items-end gap-1.5">
-              <div className={`flex flex-wrap items-center justify-end ${isCompactLandscape ? 'gap-1' : 'gap-2'}`}>
+            {/* Top-Right: Strictly Single-Row Floor Quota + Compact Controls (never wraps onto top-right Bag badge!) */}
+            <div className="pointer-events-auto flex min-w-0 flex-col items-end">
+              <div
+                data-testid="dungeon-top-actions"
+                className={`flex max-w-full flex-nowrap items-center justify-end overflow-x-auto ${
+                  isCompactLandscape ? 'gap-1' : 'gap-2'
+                }`}
+              >
                 <div
                   data-testid="hud-kills"
-                  className={`flex items-center rounded-xl border-2 border-[#2b180c] bg-[#1e1513]/90 ${
-                    isCompactLandscape ? 'gap-1.5 px-2 py-0.5' : 'gap-2 px-2.5 py-1'
+                  className={`flex shrink-0 items-center whitespace-nowrap rounded-xl border-2 border-[#2b180c] bg-[#1e1513]/90 ${
+                    isCompactLandscape ? 'gap-1 px-1.5 py-0.5' : 'gap-2 px-2.5 py-1'
                   }`}
                 >
                   {snapshot.run.bigChestSpawned ? (
-                    <span className="font-mono text-xs font-black text-amber-300">
-                      👑 大宝箱已现
+                    <span className="font-mono text-[11px] font-black text-amber-300 sm:text-xs">
+                      👑 {isCompactLandscape ? '大宝箱' : '大宝箱已现'}
                     </span>
                   ) : snapshot.run.layerPortalOpen ? (
-                    <span className="font-mono text-xs font-black text-sky-300">
-                      🌀 传送门已开
+                    <span className="font-mono text-[11px] font-black text-sky-300 sm:text-xs">
+                      🌀 {isCompactLandscape ? '传送门' : '传送门已开'}
                     </span>
                   ) : (
                     <>
                       <div
-                        className={`h-3 overflow-hidden rounded-full border-2 border-[#3b2314] bg-[#2a1a14] ${
-                          isCompactLandscape ? 'w-16' : 'w-32'
+                        className={`h-2.5 overflow-hidden rounded-full border-2 border-[#3b2314] bg-[#2a1a14] sm:h-3 ${
+                          isCompactLandscape ? 'w-12' : 'w-32'
                         }`}
                       >
                         <div
@@ -614,12 +666,12 @@ export const HUD = memo(function HUD({
                           }}
                         />
                       </div>
-                      <span className="font-mono text-[11px] font-black text-lime-200">
+                      <span className="font-mono text-[10px] font-black text-lime-200 sm:text-[11px]">
                         {snapshot.run.layerKills}/{snapshot.run.layerKillTarget}
                       </span>
                     </>
                   )}
-                  <span className="font-serif text-sm font-black text-amber-200">
+                  <span className="font-serif text-xs font-black text-amber-200 sm:text-sm">
                     {snapshot.run.layerIndex}F
                   </span>
                 </div>
@@ -627,7 +679,7 @@ export const HUD = memo(function HUD({
                 <button
                   type="button"
                   onClick={() => onSetAutoAttack(!snapshot.autoAttack)}
-                  className={`rounded-xl px-2 py-1 text-xs font-bold ${
+                  className={`shrink-0 whitespace-nowrap rounded-xl px-2 py-1 text-xs font-bold ${
                     snapshot.autoAttack ? 'ck-gold-btn' : 'ck-wood-btn'
                   }`}
                   title="开启后将按攻速自动挥砍"
@@ -639,7 +691,7 @@ export const HUD = memo(function HUD({
                   type="button"
                   data-testid="hud-quests-btn"
                   onClick={onOpenQuests}
-                  className={`relative rounded-xl px-2 py-1 text-xs font-bold ${
+                  className={`relative shrink-0 whitespace-nowrap rounded-xl px-2 py-1 text-xs font-bold ${
                     snapshot.claimableQuestCount > 0
                       ? 'ck-crimson-btn'
                       : 'ck-wood-btn'
@@ -660,7 +712,7 @@ export const HUD = memo(function HUD({
                   type="button"
                   data-testid="hud-pause-btn"
                   onClick={onPauseDungeon}
-                  className="ck-wood-btn rounded-xl px-2 py-1 text-xs font-bold"
+                  className="ck-wood-btn shrink-0 rounded-xl px-2 py-1 text-xs font-bold"
                   title={t(locale, 'hud_pause')}
                   aria-label="Pause"
                 >
@@ -672,7 +724,7 @@ export const HUD = memo(function HUD({
                 <button
                   type="button"
                   onClick={() => onGoToScene('kitchen')}
-                  className="ck-wood-btn rounded-xl px-2 py-1 text-xs font-bold"
+                  className="ck-wood-btn shrink-0 whitespace-nowrap rounded-xl px-2 py-1 text-xs font-bold"
                 >
                   🍲 {isCompactLandscape ? '' : '厨房'}
                 </button>

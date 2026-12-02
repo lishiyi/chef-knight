@@ -68,19 +68,19 @@ export function CookingModal({
     >
       <div className="ck-parchment flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl">
         {/* Leather-Bound Header */}
-        <div className="ck-wood-header flex items-center justify-between px-4 py-3 sm:px-5 sm:py-3.5">
-          <div className="flex items-center gap-2.5 sm:gap-3">
+        <div className="ck-wood-header flex shrink-0 flex-nowrap items-center justify-between gap-2 px-4 py-2.5 sm:px-5 sm:py-3.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
             <img
               src={CORE_SPRITES.stationRecipeBook}
               alt=""
-              className="h-8 w-8 object-contain sm:h-9 sm:w-9"
+              className="h-8 w-8 shrink-0 object-contain sm:h-9 sm:w-9"
             />
-            <div>
-              <h2 className="text-sm font-black text-amber-200 sm:text-base">
+            <div className="min-w-0 flex-1">
+              <h2 className="truncate text-sm font-black text-amber-200 sm:text-base">
                 📖 大厨菜谱书 · Recipe Book（{unlockedRecipes.length}/
                 {RECIPES.length}）
               </h2>
-              <p className="mt-0.5 text-[11px] text-amber-100/80 sm:text-xs">
+              <p className="mt-0.5 truncate text-[11px] text-amber-100/80 sm:text-xs">
                 售价已含 {Math.round(effectiveStats.dishPriceMult * 100)}% 炉灶溢价
                 {effectiveStats.cauldronBatchSize > 1
                   ? ` · 每锅出 ${effectiveStats.cauldronBatchSize} 碗`
@@ -94,14 +94,14 @@ export function CookingModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg px-2 py-1 text-sm font-black text-amber-200 transition hover:bg-[#3b2212]"
+            className="shrink-0 rounded-lg px-2 py-1 text-sm font-black text-amber-200 transition hover:bg-[#3b2212]"
           >
             ✕
           </button>
         </div>
 
-        {/* 4-Biome Page Tabs (1 page per Biome) */}
-        <div className="flex flex-wrap items-center gap-1.5 border-b-2 border-[#c29760] bg-[#efe0be] px-3 py-2 sm:px-4">
+        {/* 4-Biome Page Tabs (strictly single-row scrollable on compact mobile) */}
+        <div className="flex shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto border-b-2 border-[#c29760] bg-[#efe0be] px-3 py-1.5 sm:px-4 sm:py-2">
           {BIOMES.map((biome, idx) => {
             const pageRecipes = RECIPES.filter((r) => r.biomeId === biome.id);
             const unlockedCount = pageRecipes.filter((r) =>
@@ -121,7 +121,7 @@ export function CookingModal({
                 type="button"
                 data-testid={`cookbook-tab-${biome.id}`}
                 onClick={() => setPageIdx(idx)}
-                className={`relative flex flex-1 min-w-[6.5rem] items-center justify-center gap-1.5 rounded-xl border-2 px-2 py-1.5 text-[11px] font-black transition sm:text-xs ${
+                className={`relative flex shrink-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border-2 px-2.5 py-1 text-[11px] font-black transition sm:py-1.5 sm:text-xs ${
                   active
                     ? 'border-[#3b2314] bg-[#fff8e6] text-[#2b1507] shadow-sm'
                     : 'border-transparent bg-[#dfca9d]/70 text-[#6b4226] hover:bg-[#e8d6b0]'

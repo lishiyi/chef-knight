@@ -26,18 +26,18 @@ export function AchievementsModal({
       className="fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/78 p-4 backdrop-blur-sm"
     >
       <div className="ck-parchment flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-3xl">
-        <div className="ck-wood-header flex items-center justify-between px-5 py-3.5">
-          <div className="flex items-center gap-3">
+        <div className="ck-wood-header flex shrink-0 flex-nowrap items-center justify-between gap-2 px-4 py-3 sm:px-5 sm:py-3.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
             <img
               src={CORE_SPRITES.chefKnight}
               alt=""
-              className="h-9 w-9 object-contain"
+              className="h-8 w-8 shrink-0 object-contain sm:h-9 sm:w-9"
             />
-            <div>
-              <h2 className="text-base font-black text-amber-200">
+            <div className="min-w-0 flex-1">
+              <h2 className="truncate text-sm font-black text-amber-200 sm:text-base">
                 🏆 大厨荣誉册 · {unlockedCount}/{ACHIEVEMENTS.length}
               </h2>
-              <p className="mt-0.5 text-xs text-amber-100/80">
+              <p className="mt-0.5 truncate text-[11px] text-amber-100/80 sm:text-xs">
                 对应 Steam 原版 9 项完整成就路径（达成度 {pct}%）。
               </p>
             </div>
@@ -45,7 +45,7 @@ export function AchievementsModal({
           <button
             type="button"
             onClick={onClose}
-            className="ck-wood-btn rounded-lg px-2.5 py-1 text-sm font-bold"
+            className="ck-wood-btn shrink-0 rounded-lg px-2.5 py-1 text-sm font-bold"
           >
             ✕
           </button>
