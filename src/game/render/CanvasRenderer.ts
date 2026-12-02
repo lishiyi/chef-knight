@@ -104,6 +104,7 @@ export interface SceneRenderPayload {
   readonly nearbyInteractable: InteractableZone | null;
   readonly walkTarget?: { readonly x: number; readonly y: number } | null;
   readonly showCursorReticle?: boolean;
+  readonly isTouchDevice?: boolean;
   readonly highContrastOverlay: boolean;
   readonly elapsedSec: number;
 }
@@ -207,7 +208,13 @@ export class CanvasRenderer {
     ctx.translate(-Math.round(camOrigin.x), -Math.round(camOrigin.y));
 
     this.drawFloorAndWalls(ctx, layout);
-    this.drawInteractables(ctx, layout.interactables, nearbyInteractable, elapsedSec);
+    this.drawInteractables(
+      ctx,
+      layout.interactables,
+      nearbyInteractable,
+      elapsedSec,
+      Boolean(payload.isTouchDevice),
+    );
 
     if (scene === 'kitchen') {
       // Back-row 2.5D kitchen stations & Dish Pickup Bench sit behind the foreground brick walkway
@@ -312,7 +319,7 @@ export class CanvasRenderer {
         this.drawCarriedDishStack(
           ctx,
           player.x,
-          player.y - player.radius - 38,
+          player.y - player.radius - 52,
           payload.kitchenState.carriedDishStack,
           payload.kitchenState.carriedDishId,
           payload.kitchenState.carriedDishIcon ?? '🍲',
@@ -362,6 +369,20 @@ export class CanvasRenderer {
 
     if (bgImg) {
       ctx.drawImage(bgImg, 0, 0, width, height);
+      // Grounding ambient-occlusion shadow along the kitchen back-wall-to-flagstone horizon (y=468)
+      // so all 2.5D kitchen stations visually plant onto the stone corridor floor instead of floating
+      if (layout.sceneId === 'kitchen') {
+        ctx.save();
+        const wallSeamY = Math.round(height * 0.65);
+        const aoGrad = ctx.createLinearGradient(0, wallSeamY - 12, 0, wallSeamY + 34);
+        aoGrad.addColorStop(0, 'rgba(10, 7, 12, 0)');
+        aoGrad.addColorStop(0.32, 'rgba(10, 7, 12, 0.56)');
+        aoGrad.addColorStop(0.62, 'rgba(10, 7, 12, 0.28)');
+        aoGrad.addColorStop(1, 'rgba(10, 7, 12, 0)');
+        ctx.fillStyle = aoGrad;
+        ctx.fillRect(0, wallSeamY - 12, width, 46);
+        ctx.restore();
+      }
       return;
     }
 
@@ -926,14 +947,18 @@ export class CanvasRenderer {
     kitchen: KitchenRenderState,
   ): void {
     const bx = 516;
-    const by = 452;
+    const by = 476;
     const bw = 82;
     const bh = 38;
     ctx.save();
-    // Ground shadow
-    ctx.fillStyle = 'rgba(13, 10, 12, 0.42)';
+    // Two-layer grounded floor shadow
+    ctx.fillStyle = 'rgba(8, 5, 8, 0.38)';
     ctx.beginPath();
-    ctx.ellipse(bx + bw / 2, by + bh, bw * 0.54, 7, 0, 0, Math.PI * 2);
+    ctx.ellipse(bx + bw / 2, by + bh + 1, bw * 0.62, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(5, 3, 5, 0.62)';
+    ctx.beginPath();
+    ctx.ellipse(bx + bw / 2, by + bh, bw * 0.46, 5.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Wooden legs & bench top
@@ -1059,12 +1084,19 @@ export class CanvasRenderer {
     for (let i = 0; i < kitchen.goblinCookCount; i += 1) {
       const stir = kitchen.isCooking ? Math.sin(elapsedSec * 11 + i) * 5 : 0;
       const x = 608 + i * 194 + stir * 0.5;
-      const y = 486 + Math.sin(elapsedSec * 7 + i) * 2.2;
+      const baseY = 510;
+      const y = baseY + Math.sin(elapsedSec * 7 + i) * 2.2;
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(x, baseY + 26, 22, 6.5, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(10, 7, 10, 0.45)';
+      ctx.fill();
       if (cookImg) {
-        ctx.drawImage(cookImg, x - 32, y - 36, 64, 64);
+        ctx.drawImage(cookImg, x - 39, y - 48, 78, 78);
       } else {
         this.drawMiniAssistantFallback(ctx, x, y, '👨‍🍳');
       }
+      ctx.restore();
     }
 
     // Goblin Waiters shuttle horizontally along the 2.5D brick floor between Cauldron & Food Cart
@@ -1074,12 +1106,20 @@ export class CanvasRenderer {
         ? 0.5 + 0.5 * Math.sin(elapsedSec * (1.7 + i * 0.35) + i * 2.1)
         : 0.14 + i * 0.12;
       const x = 328 + t * (590 - 328);
-      const y = 524 + i * 18 + Math.abs(Math.sin(elapsedSec * 12 + i)) * 3;
+      const baseY = 548 + i * 18;
+      const hop = Math.abs(Math.sin(elapsedSec * 12 + i)) * 3;
+      const y = baseY - hop;
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(x, baseY + 26, 22, 6.5, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(10, 7, 10, 0.45)';
+      ctx.fill();
       if (waiterImg) {
-        ctx.drawImage(waiterImg, x - 32, y - 36, 64, 64);
+        ctx.drawImage(waiterImg, x - 39, y - 48, 78, 78);
       } else {
         this.drawMiniAssistantFallback(ctx, x, y, '🍽️');
       }
+      ctx.restore();
     }
   }
 
@@ -1206,21 +1246,54 @@ export class CanvasRenderer {
         if (isLockedSeasoning) {
           ctx.globalAlpha = 0.56;
         }
-        // Subtle grounded floor contact shadow beneath each 2.5D station
-        ctx.fillStyle = 'rgba(10, 7, 10, 0.44)';
+        // Rich two-layer grounded floor contact shadow beneath each 2.5D station
+        const baseCx = obs.x + obs.width / 2;
+        const baseY = obs.y + obs.height + 2;
+        ctx.fillStyle = 'rgba(8, 5, 8, 0.38)';
         ctx.beginPath();
         ctx.ellipse(
-          obs.x + obs.width / 2,
-          obs.y + obs.height + 1,
-          obs.width * 0.48,
-          Math.max(8, obs.height * 0.09),
+          baseCx,
+          baseY + 2,
+          obs.width * 0.56,
+          Math.max(12, obs.height * 0.115),
+          0,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+        ctx.fillStyle = 'rgba(5, 3, 5, 0.64)';
+        ctx.beginPath();
+        ctx.ellipse(
+          baseCx,
+          baseY,
+          obs.width * 0.44,
+          Math.max(6.5, obs.height * 0.055),
           0,
           0,
           Math.PI * 2,
         );
         ctx.fill();
 
-        // Aspect-ratio-preserving fit, centered horizontally and anchored cleanly to the floor line
+        // Warm campfire light pooling on the stone flagstones beneath the Cauldron
+        if (obs.id === 'station_cauldron') {
+          const firePool = ctx.createRadialGradient(
+            baseCx,
+            baseY + 4,
+            6,
+            baseCx,
+            baseY + 4,
+            obs.width * 0.68,
+          );
+          firePool.addColorStop(0, 'rgba(251, 146, 60, 0.28)');
+          firePool.addColorStop(0.55, 'rgba(245, 158, 11, 0.12)');
+          firePool.addColorStop(1, 'rgba(251, 146, 60, 0)');
+          ctx.fillStyle = firePool;
+          ctx.beginPath();
+          ctx.ellipse(baseCx, baseY + 4, obs.width * 0.68, 22, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Aspect-ratio-preserving fit, centered horizontally and planted cleanly into the floor shadow
         const boxW = obs.width + 14;
         const boxH = obs.height + 16;
         const natW = stationImg.naturalWidth || boxW;
@@ -1229,7 +1302,7 @@ export class CanvasRenderer {
         const drawW = natW * scale;
         const drawH = natH * scale;
         const drawX = obs.x + (obs.width - drawW) / 2;
-        const drawY = obs.y + obs.height - drawH + 4;
+        const drawY = obs.y + obs.height - drawH + 8;
         ctx.drawImage(stationImg, drawX, drawY, drawW, drawH);
 
         // Decorative mini stack of served bowls resting on the Red-Roof Food Cart counter
@@ -1883,17 +1956,17 @@ export class CanvasRenderer {
       ctx.save();
       // Grounded elliptical contact shadow
       ctx.beginPath();
-      ctx.ellipse(gx, goblin.y + 23, 18 * scaleVar, 5.8 * scaleVar, 0, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(12, 8, 12, 0.42)';
+      ctx.ellipse(gx, goblin.y + 26, 22 * scaleVar, 6.8 * scaleVar, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(12, 8, 12, 0.46)';
       ctx.fill();
 
       if (goblinImg) {
-        ctx.translate(gx, gy + 20);
+        ctx.translate(gx, gy + 24);
         ctx.scale(flipX * scaleVar * (2 - squash), scaleVar * squash);
-        ctx.drawImage(goblinImg, -34, -62, 68, 68);
+        ctx.drawImage(goblinImg, -42, -76, 84, 84);
       } else {
         ctx.beginPath();
-        ctx.arc(gx, gy, 18, 0, Math.PI * 2);
+        ctx.arc(gx, gy, 21, 0, Math.PI * 2);
         ctx.fillStyle = '#7da657';
         ctx.fill();
         ctx.strokeStyle = '#1b1416';
@@ -1921,19 +1994,19 @@ export class CanvasRenderer {
 
       // Ground shadow shrinks slightly during hop
       ctx.beginPath();
-      ctx.ellipse(dep.x, dep.y + 22, 18 - hopY * 0.25, 5.5, 0, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(15, 10, 14, 0.35)';
+      ctx.ellipse(dep.x, dep.y + 25, 21 - hopY * 0.25, 6.2, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(15, 10, 14, 0.38)';
       ctx.fill();
 
       if (goblinImg) {
-        ctx.drawImage(goblinImg, dep.x - 32, dep.y - 40 - hopY, 64, 64);
+        ctx.drawImage(goblinImg, dep.x - 39, dep.y - 50 - hopY, 78, 78);
       }
       if (dishImg) {
-        ctx.drawImage(dishImg, dep.x - 13, dep.y - 54 - hopY - bowlArcY, 26, 26);
+        ctx.drawImage(dishImg, dep.x - 14, dep.y - 64 - hopY - bowlArcY, 28, 28);
       }
 
       // Contented expression speech bubble ("😋" during catch-hop, "♥" while happily strolling away)
-      const bubbleY = dep.y - 72 - hopY;
+      const bubbleY = dep.y - 82 - hopY;
       ctx.fillStyle = '#fffbeb';
       ctx.strokeStyle = '#3b2314';
       ctx.lineWidth = 2;
@@ -2042,6 +2115,7 @@ export class CanvasRenderer {
     zones: readonly InteractableZone[],
     nearby: InteractableZone | null,
     elapsedSec: number,
+    isTouchDevice: boolean = false,
   ): void {
     const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 5);
 
@@ -2055,10 +2129,14 @@ export class CanvasRenderer {
         const baseY = zone.y + zone.height;
         const archImg = this.assets.getReady(CORE_SPRITES.stationDungeonArch);
 
-        // Grounded doorway shadow
-        ctx.fillStyle = 'rgba(10, 7, 10, 0.48)';
+        // Two-layer grounded doorway threshold shadow
+        ctx.fillStyle = 'rgba(8, 5, 8, 0.42)';
         ctx.beginPath();
-        ctx.ellipse(cx, baseY + 2, zone.width * 0.54, 12, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx, baseY + 3, zone.width * 0.6, 15, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(5, 3, 5, 0.66)';
+        ctx.beginPath();
+        ctx.ellipse(cx, baseY + 1, zone.width * 0.46, 8, 0, 0, Math.PI * 2);
         ctx.fill();
 
         if (archImg) {
@@ -2070,7 +2148,7 @@ export class CanvasRenderer {
           const drawW = natW * scale;
           const drawH = natH * scale;
           const drawX = cx - drawW / 2;
-          const drawY = baseY - drawH + 6;
+          const drawY = baseY - drawH + 9;
           ctx.drawImage(archImg, drawX, drawY, drawW, drawH);
 
           // Subtle biome-colored mystical mist glow inside the stone doorway
@@ -2170,24 +2248,29 @@ export class CanvasRenderer {
         );
         ctx.setLineDash([]);
 
-        const badgeX = zone.x + zone.width / 2;
+        const badgeX =
+          zone.kind === 'cauldron'
+            ? zone.x + zone.width - 14
+            : zone.x + zone.width / 2;
         const badgeY =
           zone.kind === 'cauldron'
-            ? zone.y + zone.height + 26 + pulse * 2
+            ? zone.y - 10 - pulse * 2
             : zone.kind === 'seasoning_station'
               ? zone.y - 44 - pulse * 2
               : zone.y - 22 - pulse * 2;
+        const badgeLabel = isTouchDevice ? '👆 点击交互' : '[E] 交互';
+        const badgeW = isTouchDevice ? 86 : 76;
         ctx.fillStyle = '#f8eed6';
-        this.fillRoundedRect(ctx, badgeX - 38, badgeY - 11, 76, 22, 7);
+        this.fillRoundedRect(ctx, badgeX - badgeW / 2, badgeY - 11, badgeW, 22, 7);
         ctx.strokeStyle = '#1b1416';
         ctx.lineWidth = 2.4;
-        this.strokeRoundedRect(ctx, badgeX - 38, badgeY - 11, 76, 22, 7);
+        this.strokeRoundedRect(ctx, badgeX - badgeW / 2, badgeY - 11, badgeW, 22, 7);
 
         ctx.fillStyle = '#78350f';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = '800 11px ui-monospace, SFMono-Regular, monospace';
-        ctx.fillText('[E] 交互', badgeX, badgeY);
+        ctx.font = '800 11px ui-monospace, SFMono-Regular, system-ui, sans-serif';
+        ctx.fillText(badgeLabel, badgeX, badgeY);
         ctx.restore();
       }
     }
@@ -2258,14 +2341,14 @@ export class CanvasRenderer {
       ctx.beginPath();
       ctx.ellipse(
         enemy.x,
-        enemy.y + enemy.radius * 0.82,
-        enemy.radius * (0.98 - hop * 0.03),
-        enemy.radius * 0.36,
+        enemy.y + enemy.radius * 0.96,
+        enemy.radius * (1.22 - hop * 0.03),
+        enemy.radius * 0.44,
         0,
         0,
         Math.PI * 2,
       );
-      ctx.fillStyle = 'rgba(12, 8, 12, 0.44)';
+      ctx.fillStyle = 'rgba(12, 8, 12, 0.46)';
       ctx.fill();
 
       if (isChargingTelegraph) {
@@ -2309,15 +2392,15 @@ export class CanvasRenderer {
       }
 
       if (img) {
-        const sz = enemy.radius * 2.65;
+        const sz = enemy.radius * 3.45;
         ctx.save();
-        ctx.translate(enemy.x, enemy.y + enemy.radius * 0.72 - hop);
+        ctx.translate(enemy.x, enemy.y + enemy.radius * 0.88 - hop);
         ctx.scale(flipX * squashX, squashY);
-        ctx.drawImage(img, -sz / 2, -sz * 0.78, sz, sz);
+        ctx.drawImage(img, -sz / 2, -sz * 0.8, sz, sz);
         ctx.restore();
         if (isFlashing) {
           ctx.beginPath();
-          ctx.arc(enemy.x, enemy.y - hop, enemy.radius * 0.95, 0, Math.PI * 2);
+          ctx.arc(enemy.x, enemy.y - hop, enemy.radius * 1.15, 0, Math.PI * 2);
           ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
           ctx.fill();
         }
@@ -2336,7 +2419,7 @@ export class CanvasRenderer {
       // Cozy biome micro-behavior visual: Clam Snapper closed shell shield arc
       if (enemy.defId === 'clam_snapper' && enemy.shellClosed) {
         ctx.beginPath();
-        ctx.arc(enemy.x, enemy.y - hop, enemy.radius + 5, 0, Math.PI * 2);
+        ctx.arc(enemy.x, enemy.y - hop, enemy.radius + 8, 0, Math.PI * 2);
         ctx.strokeStyle = '#93c5fd';
         ctx.lineWidth = 3.2;
         ctx.setLineDash([6, 4]);
@@ -2346,21 +2429,21 @@ export class CanvasRenderer {
         ctx.strokeStyle = '#1e3a8a';
         ctx.lineWidth = 1.8;
         ctx.beginPath();
-        ctx.arc(enemy.x + enemy.radius * 0.75, enemy.y - enemy.radius * 0.75 - hop, 8, 0, Math.PI * 2);
+        ctx.arc(enemy.x + enemy.radius * 0.9, enemy.y - enemy.radius * 0.9 - hop, 8.5, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         ctx.font = '800 9px system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('🛡️', enemy.x + enemy.radius * 0.75, enemy.y - enemy.radius * 0.75 - hop);
+        ctx.fillText('🛡️', enemy.x + enemy.radius * 0.9, enemy.y - enemy.radius * 0.9 - hop);
       }
 
       // Official sleek red HP bar underneath enemy with crisp white numeral (steam_ss_0/2/4.jpg)
       if (enemy.hp < enemy.maxHp) {
-        const barW = Math.max(32, enemy.radius * 1.9);
+        const barW = Math.max(36, enemy.radius * 2.15);
         const barH = 7;
         const bx = enemy.x - barW / 2;
-        const by = enemy.y + enemy.radius + 7;
+        const by = enemy.y + enemy.radius + 11;
         const ratio = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
 
         ctx.fillStyle = '#1b1416';
@@ -2569,24 +2652,25 @@ export class CanvasRenderer {
     }
 
     // Grounded contact shadow (shrinks subtly while stepping)
+    const shadowScale = showWeapon ? 1.32 : 1.48;
     ctx.beginPath();
     ctx.ellipse(
       x,
-      y + radius * 0.78,
-      radius * (1.1 - walkBob * 0.03),
-      radius * 0.42,
+      y + radius * (showWeapon ? 0.96 : 1.04),
+      radius * (shadowScale - walkBob * 0.03),
+      radius * (showWeapon ? 0.48 : 0.52),
       0,
       0,
       Math.PI * 2,
     );
-    ctx.fillStyle = 'rgba(13, 10, 12, 0.48)';
+    ctx.fillStyle = 'rgba(13, 10, 12, 0.5)';
     ctx.fill();
 
     // Rolling Pin Adrenaline Boost golden speed aura
     if (showWeapon && adrenalineRemainingSec > 0) {
       const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 18);
       ctx.beginPath();
-      ctx.arc(x, y + 4, radius + 12 + pulse * 4, 0, Math.PI * 2);
+      ctx.arc(x, y + 4, radius + 17 + pulse * 4, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(251, 191, 36, 0.22)';
       ctx.fill();
       ctx.strokeStyle = '#fde047';
@@ -2598,7 +2682,7 @@ export class CanvasRenderer {
 
     if (showWeapon || highContrast) {
       ctx.beginPath();
-      ctx.arc(x, y + 6, radius + 4, 0, Math.PI * 2);
+      ctx.arc(x, y + 6, radius + 8, 0, Math.PI * 2);
       ctx.strokeStyle =
         hitFlashSec > 0
           ? '#fb7185'
@@ -2626,49 +2710,49 @@ export class CanvasRenderer {
       // Dark wooden cleaver handle
       ctx.fillStyle = '#6c3e20';
       ctx.strokeStyle = '#1b1416';
-      ctx.lineWidth = 2.4;
-      this.fillRoundedRect(ctx, radius - 3, -3, 13, 6, 2);
-      this.strokeRoundedRect(ctx, radius - 3, -3, 13, 6, 2);
+      ctx.lineWidth = 2.6;
+      this.fillRoundedRect(ctx, radius, -3.5, 15, 7, 2.2);
+      this.strokeRoundedRect(ctx, radius, -3.5, 15, 7, 2.2);
       // Gleaming brushed-steel butcher cleaver blade with metallic gradient
-      const bladeGrad = ctx.createLinearGradient(radius + 9, -8, radius + 31, 9);
+      const bladeGrad = ctx.createLinearGradient(radius + 13, -10, radius + 40, 11);
       bladeGrad.addColorStop(0, '#cbd5e1');
       bladeGrad.addColorStop(0.55, '#f8fafc');
       bladeGrad.addColorStop(1, '#94a3b8');
       ctx.fillStyle = bladeGrad;
       ctx.beginPath();
-      ctx.moveTo(radius + 9, -4);
-      ctx.lineTo(radius + 31, -8);
-      ctx.lineTo(radius + 31, 9);
-      ctx.lineTo(radius + 9, 6);
+      ctx.moveTo(radius + 13, -5);
+      ctx.lineTo(radius + 40, -10);
+      ctx.lineTo(radius + 40, 11);
+      ctx.lineTo(radius + 13, 7.5);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
       // Razor edge specular highlight & tiny cleaver hang hole
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(radius + 11, 5.5, 18, 2.2);
+      ctx.fillRect(radius + 15, 6.8, 22, 2.4);
       ctx.beginPath();
-      ctx.arc(radius + 26, -3.5, 2, 0, Math.PI * 2);
+      ctx.arc(radius + 34, -4.5, 2.2, 0, Math.PI * 2);
       ctx.fillStyle = '#1b1416';
       ctx.fill();
       ctx.restore();
     }
 
     if (chefImg) {
-      const sz = showWeapon ? radius * 3.25 : radius * 4.55;
+      const sz = showWeapon ? radius * 4.15 : radius * 5.6;
       ctx.save();
-      ctx.translate(x, y + radius * 0.72 - walkBob);
+      ctx.translate(x, y + radius * (showWeapon ? 0.92 : 1.0) - walkBob);
       ctx.scale((faceLeft ? -1 : 1) * squashX, squashY);
       ctx.drawImage(
         chefImg,
         -sz / 2,
-        -sz * (showWeapon ? 0.78 : 0.8),
+        -sz * (showWeapon ? 0.8 : 0.82),
         sz,
         sz,
       );
       ctx.restore();
       if (hitFlashSec > 0) {
         ctx.beginPath();
-        ctx.arc(x, y - walkBob, radius, 0, Math.PI * 2);
+        ctx.arc(x, y - walkBob, radius * 1.2, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
         ctx.fill();
       }

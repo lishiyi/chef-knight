@@ -72,6 +72,19 @@ export class InputManager {
     return this.lastInputKind;
   }
 
+  /** True when the player is using touch input or on a coarse-pointer mobile/tablet screen without mouse activity. */
+  isTouchDevice(): boolean {
+    if (this.lastInputKind === 'touch') return true;
+    if (typeof window === 'undefined') return false;
+    const coarse =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: coarse)').matches;
+    const hasTouch =
+      'ontouchstart' in window ||
+      (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0);
+    return coarse || (hasTouch && !this.mouseHasMoved);
+  }
+
   setKeyBindings(bindings: KeyBindings): void {
     this.keyBindings = { ...DEFAULT_KEY_BINDINGS, ...bindings };
     this.pressedCodes.clear();

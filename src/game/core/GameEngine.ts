@@ -2502,15 +2502,18 @@ export class GameEngine {
       return null;
     }
 
+    const isTouch = this.input.isTouchDevice();
     const scene = this.sceneMachine.state;
     if (scene === 'dungeon') {
-      return '🧭 新手引导 2/4：前期小怪很温和！用 WASD 走位聚怪横扫，击杀达标即可开启传送门（每层独立计时）';
+      return isTouch
+        ? '🧭 新手引导 2/4：前期小怪很温和！拖动左侧摇杆聚怪自动挥砍，击杀达标即可开启传送门'
+        : '🧭 新手引导 2/4：前期小怪很温和！用 WASD 走位聚怪横扫，击杀达标即可开启传送门（每层独立计时）';
     }
     if (scene !== 'kitchen') {
       return null;
     }
 
-    if (this.saveData.currencies.gold >= 30) {
+    if (this.saveData.currencies.gold >= 15) {
       return '🧭 新手引导 4/4：赚够启动资金啦！点击右侧【技能树工作台】或顶部按钮展开羊皮卷购买首个升级';
     }
     const hasIngredients = Object.values(this.saveData.inventory).some(
@@ -2520,7 +2523,9 @@ export class GameEngine {
     if (hasIngredients || hasDishes) {
       return '🧭 新手引导 3/4：靠近中央【烹饪大锅】煮出料理，再端到左侧【哥布林售卖餐车】赚取金币';
     }
-    return '🧭 新手引导 1/4：走向右侧【地牢石门】按 E 或点击进入「菌菇前厅」狩猎首批食材';
+    return isTouch
+      ? '🧭 新手引导 1/4：直接点击右侧【地牢石门】进入「菌菇前厅」狩猎首批食材'
+      : '🧭 新手引导 1/4：走向右侧【地牢石门】按 E 或点击进入「菌菇前厅」狩猎首批食材';
   }
 
   private creditIngredient(ingredientId: string, quantity: number): void {
@@ -2700,6 +2705,7 @@ export class GameEngine {
         ? { x: this.kitchenWalkTarget.x, y: this.kitchenWalkTarget.y }
         : null,
       showCursorReticle,
+      isTouchDevice: this.input.isTouchDevice(),
       highContrastOverlay:
         this.saveData.settings.highContrastOverlay ||
         isFeatureEnabled('highContrastOverlay'),

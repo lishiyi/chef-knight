@@ -59,7 +59,7 @@ describe('M3 Cooking & Goblin Serving Loop', () => {
     expect(cookedSnap.cooking.totalCookedDishes).toBe(1);
     expect(cookedSnap.cooking.queuedCustomers).toBeGreaterThanOrEqual(1);
 
-    // Spam serve 10x in same frame -> must serve only 1 dish and award exact +10 Gold
+    // Spam serve 10x in same frame -> must serve only 1 dish and award exact +5 Gold
     let servedCount = 0;
     for (let i = 0; i < 10; i += 1) {
       if (engine.triggerServeNow()) servedCount += 1;
@@ -68,11 +68,11 @@ describe('M3 Cooking & Goblin Serving Loop', () => {
 
     const servedSnap = engine.getSnapshot();
     expect(servedSnap.cookedDishes['mushroom_soup'] ?? 0).toBe(0);
-    expect(servedSnap.currencies.gold).toBe(10);
+    expect(servedSnap.currencies.gold).toBe(5);
 
     // Verify persistence across reload
     const reloaded = saveManager.load();
-    expect(reloaded.currencies.gold).toBe(10);
+    expect(reloaded.currencies.gold).toBe(5);
     engine.destroy();
   });
 
@@ -103,7 +103,7 @@ describe('M3 Cooking & Goblin Serving Loop', () => {
     }
     expect(engine.getSnapshot().cookedDishes['mushroom_soup']).toBe(1);
 
-    // Next cook uses newly selected tomato_broth (2 tomatoes, 3.0s, 18 Gold)
+    // Next cook uses newly selected tomato_broth (2 tomatoes, 3.0s, 10 Gold)
     expect(engine.triggerCookNow()).toBe(true);
     expect(engine.getSnapshot().cooking.cookingRecipeId).toBe('tomato_broth');
     expect(engine.getSnapshot().inventory['tomato']).toBe(2);
@@ -114,9 +114,9 @@ describe('M3 Cooking & Goblin Serving Loop', () => {
     }
     expect(engine.getSnapshot().cookedDishes['tomato_broth']).toBe(1);
 
-    // Best dish served first -> Tomato Broth (18 Gold) before Mushroom Soup (10 Gold)
+    // Best dish served first -> Tomato Broth (10 Gold) before Mushroom Soup (5 Gold)
     expect(engine.triggerServeNow()).toBe(true);
-    expect(engine.getSnapshot().currencies.gold).toBe(18);
+    expect(engine.getSnapshot().currencies.gold).toBe(10);
     engine.destroy();
   });
 });

@@ -80,7 +80,7 @@ describe('M4 Single-Run Loop, Concurrency Settlement & Quests', () => {
     }
 
     const readySnap = engine.getSnapshot();
-    expect(readySnap.currencies.gold).toBe(30);
+    expect(readySnap.currencies.gold).toBe(15);
     expect(readySnap.claimableQuestCount).toBeGreaterThanOrEqual(2);
 
     const cookQuest = readySnap.activeQuests.find(

@@ -438,6 +438,7 @@ export function App() {
           open
           snapshot={snapshot}
           compactDefaultList={viewport.isCompactLandscape || viewport.isPortrait}
+          isTouchDevice={viewport.isTouchDevice}
           onPurchaseSkill={handlePurchaseSkill}
           onClose={handleCloseModal}
         />

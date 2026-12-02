@@ -367,7 +367,7 @@ describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
     engine.grantDebugIngredient('mushroom', 2);
     expect(engine.getSnapshot().onboardingHint).toContain('3/4');
 
-    engine.grantDebugCurrency('gold', 100);
+    engine.grantDebugCurrency('gold', 200);
     engine.grantDebugCurrency('redGems', 2);
     expect(engine.getSnapshot().onboardingHint).toContain('4/4');
 

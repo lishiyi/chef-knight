@@ -26,44 +26,49 @@ export function IntroComicModal({ open, onContinue }: IntroComicModalProps) {
       data-testid="intro-comic-modal"
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#140b06]/82 p-2 backdrop-blur-sm sm:p-4"
     >
-      <div className="ck-parchment flex max-h-[94dvh] w-full max-w-3xl flex-col items-center overflow-hidden rounded-3xl">
-        <div className="ck-wood-header flex w-full shrink-0 items-center justify-between px-4 py-2 sm:px-6 sm:py-3">
-          <span className="text-xs font-black tracking-wide text-amber-200 sm:text-sm">
+      <div className="ck-parchment flex max-h-[95dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl sm:max-h-[94dvh] sm:rounded-3xl [@media(max-height:500px)]:max-w-4xl">
+        <div className="ck-wood-header flex w-full shrink-0 items-center justify-between gap-2 px-4 py-2 sm:px-6 sm:py-3 [@media(max-height:500px)]:py-1.5">
+          <span className="truncate text-xs font-black tracking-wide text-amber-200 sm:text-sm">
             📖 冒险序章 · Chef Knight
           </span>
-          <span className="text-[11px] text-amber-100/80 sm:text-xs">
+          <span className="truncate text-[10px] text-amber-100/80 sm:text-xs">
             无文字手绘分镜 · 为了家人的丰盛晚餐！
           </span>
         </div>
 
-        <div className="flex w-full flex-1 flex-col items-center overflow-y-auto p-3 sm:p-5">
-          <div className="w-full overflow-hidden rounded-2xl border-[3px] border-[#3b2314] bg-[#f8edd5] shadow-lg">
+        <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto overscroll-contain p-3 sm:p-5 [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:items-stretch [@media(max-height:500px)]:gap-3 [@media(max-height:500px)]:overflow-hidden [@media(max-height:500px)]:p-2.5">
+          {/* Full-width 4-panel hand-drawn comic (fills 100% cleanly on both desktop vertical & phone landscape) */}
+          <div className="w-full overflow-hidden rounded-2xl border-[3px] border-[#3b2314] bg-[#f8edd5] shadow-lg [@media(max-height:500px)]:flex [@media(max-height:500px)]:min-w-0 [@media(max-height:500px)]:flex-1 [@media(max-height:500px)]:items-center [@media(max-height:500px)]:justify-center">
             <img
               src={ART_ASSETS.introComic}
               alt="Chef Knight Opening 4-Panel Comic"
-              className="mx-auto block max-h-[44dvh] w-full object-contain"
+              className="block h-auto w-full object-cover [@media(max-height:500px)]:h-full [@media(max-height:500px)]:w-full [@media(max-height:500px)]:object-contain"
             />
           </div>
 
-          <div className="mt-2 grid w-full grid-cols-2 gap-1.5 sm:mt-3 sm:grid-cols-4 sm:gap-2">
-            {INTRO_CAPTIONS.map((cap) => (
-              <div
-                key={cap}
-                className="rounded-lg border border-[#a87c4f]/60 bg-[#fff9ec] px-2 py-1 text-center text-[10px] font-bold text-[#4a2b14] sm:text-[11px]"
-              >
-                {cap}
-              </div>
-            ))}
-          </div>
+          <div className="flex flex-col gap-2.5 [@media(max-height:500px)]:w-48 [@media(max-height:500px)]:shrink-0 [@media(max-height:500px)]:justify-between">
+            <div className="grid w-full grid-cols-4 gap-1.5 sm:gap-2 [@media(max-height:500px)]:grid-cols-1 [@media(max-height:500px)]:gap-1.5">
+              {INTRO_CAPTIONS.map((cap) => (
+                <div
+                  key={cap}
+                  className="rounded-lg border border-[#a87c4f]/60 bg-[#fff9ec] px-1.5 py-1 text-center text-[10px] leading-tight font-bold text-[#4a2b14] sm:px-2 sm:text-[11px] [@media(max-height:500px)]:px-2.5 [@media(max-height:500px)]:py-1.5 [@media(max-height:500px)]:text-left"
+                >
+                  {cap}
+                </div>
+              ))}
+            </div>
 
-          <button
-            type="button"
-            data-testid="intro-comic-start-btn"
-            onClick={onContinue}
-            className="ck-gold-btn mt-2.5 shrink-0 rounded-xl px-6 py-2 text-xs font-black sm:mt-4 sm:px-7 sm:py-2.5 sm:text-sm"
-          >
-            🍳 拿起锅铲，开始营业！
-          </button>
+            <div className="flex shrink-0 justify-center pt-0.5 [@media(max-height:500px)]:pt-0">
+              <button
+                type="button"
+                data-testid="intro-comic-start-btn"
+                onClick={onContinue}
+                className="ck-gold-btn rounded-xl px-6 py-2 text-xs font-black sm:px-7 sm:py-2.5 sm:text-sm [@media(max-height:500px)]:w-full [@media(max-height:500px)]:px-3 [@media(max-height:500px)]:py-2"
+              >
+                🍳 拿起锅铲，开始营业！
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>

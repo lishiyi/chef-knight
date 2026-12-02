@@ -22,6 +22,7 @@ interface SkillTreeModalProps {
   readonly open: boolean;
   readonly snapshot: ReadonlyGameSnapshot;
   readonly compactDefaultList?: boolean;
+  readonly isTouchDevice?: boolean;
   readonly onPurchaseSkill: (nodeId: string) => void;
   readonly onClose: () => void;
 }
@@ -122,6 +123,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
   open,
   snapshot,
   compactDefaultList = false,
+  isTouchDevice = false,
   onPurchaseSkill,
   onClose,
 }: SkillTreeModalProps) {
@@ -1044,9 +1046,13 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                   );
                 })}
 
-                {/* Gamepad & Keyboard Spatial Navigation Hint */}
+                {/* Gamepad / Keyboard / Touch Navigation Hint */}
                 <div className="pointer-events-none absolute right-2 bottom-2 rounded-lg border border-[#8c5a32] bg-[#fcf4e1]/90 px-2.5 py-1 text-[10px] font-bold text-[#5c361a] shadow-sm">
-                  🎮 {t(locale, 'skill_tree_gamepad_hint')}
+                  {isTouchDevice
+                    ? locale === 'en'
+                      ? '👆 Tap node to inspect · Tap Upgrade'
+                      : '👆 点击节点查看详情 · 点击升级'
+                    : `🎮 ${t(locale, 'skill_tree_gamepad_hint')}`}
                 </div>
               </div>
               </div>

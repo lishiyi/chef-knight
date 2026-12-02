@@ -88,8 +88,8 @@ export function computeSkillNodeCost(
 ): CurrencyCost {
   const lv = Math.max(0, currentLevel);
   const goldFactor = Math.pow(node.costGrowth, lv);
-  const greenFactor = Math.pow(1 + (node.costGrowth - 1) * 0.32, lv);
-  const redFactor = Math.pow(1 + Math.min(0.45, (node.costGrowth - 1) * 0.16), lv);
+  const greenFactor = Math.pow(1 + Math.min(0.65, (node.costGrowth - 1) * 0.22), lv);
+  const redFactor = Math.pow(1 + Math.min(0.38, (node.costGrowth - 1) * 0.11), lv);
 
   const out: Partial<Record<CurrencyType, number>> = {};
   for (const [currency, baseVal] of Object.entries(node.baseCost) as [
