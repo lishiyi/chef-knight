@@ -41,14 +41,22 @@ export const AddToHomeScreenModal = memo(function AddToHomeScreenModal({
     >
       <div className="ck-parchment flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-3xl p-4 text-[#3b200c] sm:p-5">
         {/* Header */}
-        <div className="flex shrink-0 flex-nowrap items-center justify-between gap-2 border-b-2 border-[#c8a878] pb-2.5">
-          <div className="min-w-0">
-            <h2 className="truncate text-base font-black text-[#2b1507] sm:text-lg">
-              📱 {t(locale, 'a2hs_modal_title')}
-            </h2>
-            <p className="mt-0.5 text-[11px] font-bold text-[#6b4226]">
-              {t(locale, 'a2hs_modal_subtitle')}
-            </p>
+        <div className="flex shrink-0 flex-nowrap items-center justify-between gap-2.5 border-b-2 border-[#c8a878] pb-2.5">
+          <div className="flex min-w-0 items-center gap-3">
+            <img
+              src={`${import.meta.env.BASE_URL}icons/icon-192.png`}
+              alt="Chef Knight"
+              data-testid="a2hs-app-icon-preview"
+              className="h-12 w-12 shrink-0 rounded-[22%] border-2 border-[#3b2314] object-cover shadow-md"
+            />
+            <div className="min-w-0">
+              <h2 className="truncate text-base font-black text-[#2b1507] sm:text-lg">
+                {t(locale, 'a2hs_modal_title')}
+              </h2>
+              <p className="mt-0.5 text-[11px] font-bold text-[#6b4226]">
+                {t(locale, 'a2hs_modal_subtitle')}
+              </p>
+            </div>
           </div>
           <button
             type="button"

@@ -102,15 +102,24 @@ export const TitleScreen = memo(function TitleScreen({
               isCompactLandscape ? 'px-3 py-1.5' : 'px-3.5 py-2'
             }`}
           >
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-[11px] font-black text-amber-200 sm:text-xs">
-                {t(locale, 'a2hs_banner_title')}
-              </div>
-              {!isCompactLandscape && (
-                <div className="truncate text-[10px] font-medium text-amber-100/80">
-                  {t(locale, 'a2hs_banner_desc')}
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <img
+                src={`${import.meta.env.BASE_URL}icons/icon-192.png`}
+                alt="Chef Knight App Icon"
+                className={`shrink-0 rounded-[22%] border border-amber-300/50 object-cover shadow-md ${
+                  isCompactLandscape ? 'h-8 w-8' : 'h-10 w-10'
+                }`}
+              />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[11px] font-black text-amber-200 sm:text-xs">
+                  {t(locale, 'a2hs_banner_title')}
                 </div>
-              )}
+                {!isCompactLandscape && (
+                  <div className="truncate text-[10px] font-medium text-amber-100/80">
+                    {t(locale, 'a2hs_banner_desc')}
+                  </div>
+                )}
+              </div>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
               {canNativeInstall && onNativeInstall && (
