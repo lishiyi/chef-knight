@@ -1971,10 +1971,10 @@ export class GameEngine {
           ? counterZone.x + counterZone.width * 0.54
           : 216;
       const serveSourceY = nearCounter
-        ? player.y - player.radius - 52 - (visibleStack - 1) * 10
+        ? player.y - player.radius - 76 - (visibleStack - 1) * 14
         : counterZone
           ? counterZone.y + counterZone.height * 0.68
-          : 440;
+          : 488;
       const kitchenChanged = this.cookingSystem.stepKitchen({
         dtSec,
         nearCauldron,

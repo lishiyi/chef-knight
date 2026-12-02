@@ -63,6 +63,7 @@ export const CORE_SPRITES = {
   stationSeasoning: assetUrl('sprites/station_seasoning.webp'),
   stationDungeonArch: assetUrl('sprites/station_dungeon_arch.webp'),
   trapCandyBoulder: assetUrl('sprites/trap_candy_boulder.webp'),
+  carriedPlate: assetUrl('sprites/carried_plate.webp'),
   spiceBag: assetUrl('sprites/spice_bag.webp'),
   chestGreen: assetUrl('sprites/chest_green.webp'),
   chestGreenOpen: assetUrl('sprites/chest_green_open.webp'),

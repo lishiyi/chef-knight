@@ -60,6 +60,7 @@ describe('Graphics & Audio Polish Suite', () => {
       CORE_SPRITES.stationRamenCart,
       CORE_SPRITES.stationPrepTable,
       CORE_SPRITES.trapCandyBoulder,
+      CORE_SPRITES.carriedPlate,
       CORE_SPRITES.chestBigCracked,
       ...Object.values(ENEMY_ACTION_SPRITES),
     ];
@@ -77,6 +78,7 @@ describe('Graphics & Audio Polish Suite', () => {
     expect(preloaded.has(CORE_SPRITES.goblinWaiterWalk)).toBe(true);
     expect(preloaded.has(CORE_SPRITES.stationPrepTable)).toBe(true);
     expect(preloaded.has(CORE_SPRITES.trapCandyBoulder)).toBe(true);
+    expect(preloaded.has(CORE_SPRITES.carriedPlate)).toBe(true);
     expect(preloaded.has(CORE_SPRITES.chestBigCracked)).toBe(true);
     for (const enemyId of ['mushroom', 'clam_snapper', 'pineapple_golem', 'gummy_knight']) {
       const actionUrl = getEnemyActionSpriteUrl(enemyId);
@@ -321,6 +323,8 @@ describe('Graphics & Audio Polish Suite', () => {
     const seenPhases = new Set<string>();
     let sawCarriedDish = false;
     let sawLeftFacing = false;
+    let sawWaiterToss = false;
+    let sawWaiterLaunchedDish = false;
 
     for (let step = 0; step < 120; step += 1) {
       cookedDishes.mushroom_soup = 5;
@@ -348,6 +352,12 @@ describe('Graphics & Audio Polish Suite', () => {
         seenPhases.add(w.phase);
         if (w.carryingDishId === 'mushroom_soup') sawCarriedDish = true;
         if (w.facing === -1) sawLeftFacing = true;
+        if (w.tossTimerSec > 0) sawWaiterToss = true;
+        for (const arc of cooking.getFlyingDishes()) {
+          if (Math.abs(arc.startX - (w.x - 24)) < 12 && Math.abs(arc.startY - (w.y - 46)) < 12) {
+            sawWaiterLaunchedDish = true;
+          }
+        }
       }
     }
 
@@ -357,6 +367,8 @@ describe('Graphics & Audio Polish Suite', () => {
     expect(seenPhases.has('delivering')).toBe(true);
     expect(sawCarriedDish).toBe(true);
     expect(sawLeftFacing).toBe(true);
+    expect(sawWaiterToss).toBe(true);
+    expect(sawWaiterLaunchedDish).toBe(true);
     cooking.dispose();
   });
 });

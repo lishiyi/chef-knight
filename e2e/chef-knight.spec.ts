@@ -9,6 +9,7 @@ const EXPECTED_NEW_SPRITES = [
   'assets/sprites/station_prep_table.webp',
   'assets/sprites/trap_candy_boulder.webp',
   'assets/sprites/station_ramen_cart.webp',
+  'assets/sprites/carried_plate.webp',
 ];
 
 const EXPECTED_BGM_TRACKS = [

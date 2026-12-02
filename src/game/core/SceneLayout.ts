@@ -62,14 +62,14 @@ export interface SceneLayout {
 
 /**
  * Official 2.5D front-elevation dungeon kitchen station row (left -> right):
- * Red-Roof Food Cart -> Seasoning Table -> Dish Bench -> Campfire Cauldron -> Recipe Book -> Upgrade Bench -> Dungeon Archway.
- * All station bases rest solidly at y = 514 well onto the flagstone corridor floor (wall-floor seam is at y = 468).
+ * Red-Roof Food Cart -> Seasoning Table -> Prep Table -> Campfire Cauldron -> Recipe Book -> Upgrade Bench -> Dungeon Archway.
+ * All station bases rest solidly at y = 562 well out onto the flagstone corridor floor (wall-floor seam is at y = 468).
  */
 const KITCHEN_OBSTACLES: readonly RectObstacle[] = [
   {
     id: 'station_serving_counter',
     x: 68,
-    y: 266,
+    y: 314,
     width: 274,
     height: 248,
     fillColor: '#713f12',
@@ -81,7 +81,7 @@ const KITCHEN_OBSTACLES: readonly RectObstacle[] = [
   {
     id: 'station_seasoning',
     x: 378,
-    y: 410,
+    y: 458,
     width: 112,
     height: 104,
     fillColor: '#5c3416',
@@ -93,7 +93,7 @@ const KITCHEN_OBSTACLES: readonly RectObstacle[] = [
   {
     id: 'station_cauldron',
     x: 622,
-    y: 338,
+    y: 386,
     width: 168,
     height: 176,
     fillColor: '#44403c',
@@ -105,7 +105,7 @@ const KITCHEN_OBSTACLES: readonly RectObstacle[] = [
   {
     id: 'station_recipe_book',
     x: 810,
-    y: 418,
+    y: 466,
     width: 92,
     height: 96,
     fillColor: '#4c1d95',
@@ -117,7 +117,7 @@ const KITCHEN_OBSTACLES: readonly RectObstacle[] = [
   {
     id: 'station_skill_stove',
     x: 924,
-    y: 410,
+    y: 458,
     width: 104,
     height: 104,
     fillColor: '#3f2e2b',
@@ -146,10 +146,10 @@ export function getKitchenLayout(
     width: KITCHEN_ARENA_SIZE.width,
     height: KITCHEN_ARENA_SIZE.height,
     wallThickness: WALL_THICKNESS,
-    walkableMinY: 518,
-    walkableMaxY: 646,
+    walkableMinY: 564,
+    walkableMaxY: 668,
     spawnX: 540,
-    spawnY: 582,
+    spawnY: 618,
     floorColor: '#342e38',
     floorAltColor: '#3d3642',
     wallColor: '#252126',
@@ -162,7 +162,7 @@ export function getKitchenLayout(
         labelZh: '哥布林售卖餐车',
         promptZh: '携带料理靠近餐车自动售卖给哥布林（按 E 或点击上菜）',
         x: 68,
-        y: 266,
+        y: 314,
         width: 274,
         height: 256,
         interactRadius: 92,
@@ -177,7 +177,7 @@ export function getKitchenLayout(
           ? '端着料理靠近自动撒紫色香料袋，使料理售价直接 ×3！（按 E 或点击手动撒料）'
           : '在技能树左侧解锁「秘制调味台」，即可消耗香料袋让料理售价 ×3',
         x: 378,
-        y: 410,
+        y: 458,
         width: 112,
         height: 110,
         interactRadius: 88,
@@ -190,7 +190,7 @@ export function getKitchenLayout(
         labelZh: '烹饪大锅',
         promptZh: '靠近大锅自动投料烹煮（按 E 或点击手动开煮）',
         x: 622,
-        y: 338,
+        y: 386,
         width: 168,
         height: 184,
         interactRadius: 94,
@@ -203,7 +203,7 @@ export function getKitchenLayout(
         labelZh: '菜谱书',
         promptZh: '按 E 或点击打开菜谱书切换 16 道料理',
         x: 810,
-        y: 418,
+        y: 466,
         width: 92,
         height: 102,
         interactRadius: 88,
@@ -216,7 +216,7 @@ export function getKitchenLayout(
         labelZh: '技能树羊皮卷',
         promptZh: '按 E 或点击展开四向技能树羊皮卷永久强化',
         x: 924,
-        y: 410,
+        y: 458,
         width: 104,
         height: 110,
         interactRadius: 88,
@@ -229,7 +229,7 @@ export function getKitchenLayout(
         labelZh: biome ? `出征 · ${biome.nameZh}` : '地牢石门',
         promptZh: portalPrompt,
         x: 1060,
-        y: 296,
+        y: 344,
         width: 154,
         height: 220,
         interactRadius: 96,

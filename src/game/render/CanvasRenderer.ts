@@ -528,7 +528,7 @@ export class CanvasRenderer {
         this.drawCarriedDishStack(
           ctx,
           player.x,
-          player.y - player.radius - 52,
+          player.y - player.radius - 76,
           payload.kitchenState.carriedDishStack,
           payload.kitchenState.carriedDishId,
           payload.kitchenState.carriedDishIcon ?? '🍲',
@@ -1409,11 +1409,11 @@ export class CanvasRenderer {
     _kitchen: KitchenRenderState,
   ): void {
     const prepImg = this.assets.getReady(CORE_SPRITES.stationPrepTable);
-    // Positioned cleanly between Seasoning Table (x=378..490) and Cauldron (x=622..790), feet grounded at y=516
+    // Positioned cleanly between Seasoning Table (x=378..490) and Cauldron (x=622..790), feet grounded at y=564
     const drawW = 124;
     const drawH = 93;
     const drawX = 496;
-    const drawY = 516 - drawH + 3;
+    const drawY = 564 - drawH + 3;
     const contactY = drawY + drawH - 5;
 
     ctx.save();
@@ -1429,7 +1429,7 @@ export class CanvasRenderer {
 
     // Lightweight vector fallback while image finishes loading
     const bx = 516;
-    const by = 476;
+    const by = 524;
     const bw = 82;
     this.drawSoftContactShadow(ctx, bx + bw / 2, by + 35, bw * 0.5, 6.5, 0.24);
     ctx.strokeStyle = '#1b1416';
@@ -1533,103 +1533,117 @@ export class CanvasRenderer {
     const waiterIdleImg = this.assets.getReady(CORE_SPRITES.goblinWaiter);
     const waiterWalkImg =
       this.assets.getReady(CORE_SPRITES.goblinWaiterWalk) ?? waiterIdleImg;
+    const plateImg = this.assets.getReady(CORE_SPRITES.carriedPlate);
 
-    // Goblin Sous-Chefs stand beside the Campfire Cauldron stirring the pot (2-frame lively stir cycle)
+    // Goblin Sous-Chefs stand beside the Campfire Cauldron stirring the pot (enlarged 98px + 2-frame lively stir)
     for (let i = 0; i < kitchen.goblinCookCount; i += 1) {
       const stir = kitchen.isCooking ? Math.sin(elapsedSec * 11 + i) * 5 : 0;
-      const x = 608 + i * 194 + stir * 0.5;
-      const baseY = 510;
+      const x = 606 + i * 196 + stir * 0.5;
+      const baseY = 556;
       const squashY = 1 + Math.sin(elapsedSec * 7 + i) * 0.03;
-      const footY = baseY + 22;
+      const footY = baseY + 24;
       const useWorkFrame = kitchen.isCooking
         ? Math.floor(elapsedSec * 5.2 + i) % 2 === 0
         : Math.floor(elapsedSec * 1.4 + i) % 3 === 0;
       const cookImg = useWorkFrame ? cookWorkImg : cookIdleImg;
+      const cookSize = 98;
       ctx.save();
-      this.drawSoftContactShadow(ctx, x, footY - 1, 20, 5.2, 0.42);
+      this.drawSoftContactShadow(ctx, x, footY - 1, 24, 6.2, 0.44);
       if (cookImg) {
         ctx.translate(x, footY);
         ctx.scale(2 - squashY, squashY);
-        ctx.drawImage(cookImg, -39, -78 * 0.957, 78, 78);
+        ctx.drawImage(cookImg, -cookSize / 2, -cookSize * 0.957, cookSize, cookSize);
       } else {
         this.drawMiniAssistantFallback(ctx, x, baseY, '👨‍🍳');
       }
       ctx.restore();
     }
 
-    // Goblin Waiters walk a real Prep Table -> Ramen Cart service loop with 2-frame stride & carried dish!
+    // Goblin Waiters walk a real Prep Table -> Ramen Cart service loop (enlarged 98px + 2-frame stride + dish toss!)
     const waiterList = kitchen.waiters ?? [];
     const waiterCount = Math.max(kitchen.goblinServerCount, waiterList.length);
     for (let i = 0; i < waiterCount; i += 1) {
       const actor = waiterList[i];
       const x = actor ? actor.x : 342 + i * 28;
-      const baseY = actor ? actor.y : 540 + i * 14;
+      const baseY = actor ? actor.y : 586 + i * 14;
       const facing = actor ? actor.facing : 1;
       const isMoving = actor ? actor.isMoving : false;
       const phase = actor ? actor.phase : 'idle';
       const walkCycle = actor ? actor.walkCycleSec : elapsedSec;
       const carryingDishId = actor?.carryingDishId ?? null;
       const carryingSeasoned = actor?.carryingSeasoned ?? false;
+      const tossTimer = actor?.tossTimerSec ?? 0;
+      const isTossing = tossTimer > 0;
+      const tossArc = isTossing ? Math.sin((1 - tossTimer / 0.34) * Math.PI) : 0;
 
       const strideWave = isMoving ? Math.sin(walkCycle * 11.5) : 0;
-      const hop = isMoving
-        ? Math.abs(strideWave) * 3.8
-        : phase === 'delivering'
-          ? 2.2 + Math.sin(elapsedSec * 14) * 1.4
-          : Math.sin(elapsedSec * 3.2 + i) * 0.7;
-      const tiltRad = isMoving
-        ? strideWave * 0.055 + 0.04
-        : phase === 'delivering'
-          ? 0.06
-          : 0;
+      const hop = isTossing
+        ? tossArc * 11
+        : isMoving
+          ? Math.abs(strideWave) * 4.5
+          : phase === 'delivering'
+            ? 2.6 + Math.sin(elapsedSec * 14) * 1.6
+            : Math.sin(elapsedSec * 3.2 + i) * 0.8;
+      const tiltRad = isTossing
+        ? 0.14 * tossArc
+        : isMoving
+          ? strideWave * 0.06 + 0.045
+          : phase === 'delivering'
+            ? 0.07
+            : 0;
       const useWalkFrame =
-        isMoving && Math.floor(walkCycle * 6.5) % 2 === 0;
+        isTossing || (isMoving && Math.floor(walkCycle * 6.5) % 2 === 0);
       const waiterImg = useWalkFrame ? waiterWalkImg : waiterIdleImg;
-      const footY = baseY + 22;
+      const waiterSize = 98;
+      const footY = baseY + 24;
 
       ctx.save();
-      this.drawSoftContactShadow(ctx, x, footY - 1, 20 - hop * 0.45, 5.0, 0.42);
+      this.drawSoftContactShadow(ctx, x, footY - 1, Math.max(14, 24 - hop * 0.5), 6.0, 0.44);
       if (waiterImg) {
         ctx.translate(x, footY - hop);
         ctx.scale(facing, 1);
         ctx.rotate(tiltRad);
-        ctx.drawImage(waiterImg, -39, -78 * 0.855, 78, 78);
+        ctx.drawImage(waiterImg, -waiterSize / 2, -waiterSize * 0.855, waiterSize, waiterSize);
 
-        // When carrying a hot dish to the Ramen Cart, render the actual dish perched over the silver platter!
-        if (carryingDishId && (phase === 'to_cart' || phase === 'delivering')) {
+        // When carrying a hot dish to the Ramen Cart, render the plated dish perched over the silver platter!
+        if (carryingDishId && !isTossing && (phase === 'to_cart' || phase === 'delivering')) {
           const dishImg = this.assets.getReady(getDishSpriteUrl(carryingDishId));
-          const trayX = 21;
-          const trayY = phase === 'delivering' ? -43 : -39;
+          const trayX = 27;
+          const trayY = phase === 'delivering' ? -54 : -49;
 
           if (carryingSeasoned) {
             const spiceGlow = this.getGlowSprite('192,132,252');
             if (spiceGlow) {
               ctx.save();
-              ctx.globalAlpha = 0.52 + 0.18 * Math.sin(elapsedSec * 10);
-              ctx.drawImage(spiceGlow, trayX - 20, trayY - 20, 40, 40);
+              ctx.globalAlpha = 0.55 + 0.18 * Math.sin(elapsedSec * 10);
+              ctx.drawImage(spiceGlow, trayX - 24, trayY - 24, 48, 48);
               ctx.restore();
             }
           }
 
+          if (plateImg) {
+            ctx.drawImage(plateImg, trayX - 19, trayY - 2, 38, 17);
+          }
+
           if (dishImg) {
-            ctx.drawImage(dishImg, trayX - 14, trayY - 14, 28, 28);
+            ctx.drawImage(dishImg, trayX - 17, trayY - 19, 34, 34);
           } else {
-            ctx.font = '18px system-ui, sans-serif';
+            ctx.font = '20px system-ui, sans-serif';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText('🍲', trayX, trayY);
+            ctx.fillText('🍲', trayX, trayY - 2);
           }
 
           // Tiny curling hot steam wisp above the delivered dish
           const steamT = (elapsedSec * 2.1 + i * 0.4) % 1;
           ctx.save();
-          ctx.globalAlpha = (1 - steamT) * 0.65;
+          ctx.globalAlpha = (1 - steamT) * 0.68;
           ctx.fillStyle = carryingSeasoned ? '#e9d5ff' : '#fffbeb';
           ctx.beginPath();
           ctx.arc(
-            trayX + Math.sin(elapsedSec * 6 + i) * 3,
-            trayY - 12 - steamT * 14,
-            2.4 + steamT * 2.2,
+            trayX + Math.sin(elapsedSec * 6 + i) * 3.5,
+            trayY - 16 - steamT * 16,
+            2.6 + steamT * 2.4,
             0,
             Math.PI * 2,
           );
@@ -2090,14 +2104,15 @@ export class CanvasRenderer {
     flyingDishes: readonly FlyingDishArc[],
     elapsedSec: number,
   ): void {
+    const plateImg = this.assets.getReady(CORE_SPRITES.carriedPlate);
     for (const dish of flyingDishes) {
       const t = Math.max(0, Math.min(1, dish.elapsedSec / dish.durationSec));
       const x = dish.startX + (dish.targetX - dish.startX) * t;
       const linearY = dish.startY + (dish.targetY - dish.startY) * t;
-      const arcHeight = Math.sin(t * Math.PI) * 50;
+      const arcHeight = Math.sin(t * Math.PI) * 58;
       const y = linearY - arcHeight;
-      const scale = 0.88 + Math.sin(t * Math.PI) * 0.24;
-      const spin = (t - 0.5) * 0.4;
+      const scale = 0.92 + Math.sin(t * Math.PI) * 0.22;
+      const spin = (t - 0.5) * 0.34;
       const recipe = RECIPES_BY_ID.get(dish.recipeId);
       const dishImg = this.assets.getReady(getDishSpriteUrl(dish.recipeId));
 
@@ -2109,20 +2124,24 @@ export class CanvasRenderer {
       if (dish.seasoned || dish.featured) {
         const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 22);
         ctx.beginPath();
-        ctx.arc(0, 0, 21 + pulse * 3, 0, Math.PI * 2);
+        ctx.arc(0, 0, 26 + pulse * 3, 0, Math.PI * 2);
         ctx.fillStyle = dish.seasoned
-          ? 'rgba(250, 204, 21, 0.36)'
-          : 'rgba(251, 146, 60, 0.32)';
+          ? 'rgba(250, 204, 21, 0.38)'
+          : 'rgba(251, 146, 60, 0.34)';
         ctx.fill();
       }
 
+      if (plateImg) {
+        ctx.drawImage(plateImg, -23, -1, 46, 20);
+      }
+
       if (dishImg) {
-        ctx.drawImage(dishImg, -18, -18, 36, 36);
+        ctx.drawImage(dishImg, -19, -22, 38, 38);
       } else {
-        ctx.font = '24px system-ui, -apple-system, sans-serif';
+        ctx.font = '26px system-ui, -apple-system, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(recipe?.visual.icon ?? '🍲', 0, 0);
+        ctx.fillText(recipe?.visual.icon ?? '🍲', 0, -2);
       }
       ctx.restore();
     }
@@ -2513,8 +2532,9 @@ export class CanvasRenderer {
     const goblinIdleImg = this.assets.getReady(CORE_SPRITES.goblinCustomer);
     const goblinWalkImg =
       this.assets.getReady(CORE_SPRITES.goblinCustomerWalk) ?? goblinIdleImg;
+    const plateImg = this.assets.getReady(CORE_SPRITES.carriedPlate);
 
-    // Draw back-to-front by Y so goblins overlap naturally in 2.5D perspective
+    // Draw back-to-front by Y so enlarged 104px goblins overlap naturally in 2.5D perspective
     const sorted = [...customers].sort((a, b) => a.y - b.y);
     for (const goblin of sorted) {
       const idx = goblin.slotIndex;
@@ -2524,30 +2544,31 @@ export class CanvasRenderer {
       const scaleVar = 0.94 + (idx % 3) * 0.055;
       const flipX = idx % 2 === 1 ? -1 : 1;
       const gx = goblin.x;
-      const footY = goblin.y + 24;
+      const footY = goblin.y + 28;
       const goblinImg =
         Math.floor(elapsedSec * 2.4 + idx) % 3 === 0
           ? goblinWalkImg
           : goblinIdleImg;
+      const custSize = 104;
 
       ctx.save();
       // Soft feathered contact shadow tucked directly under the goblin's anchored shoes (7.0% bottom pad compensated)
       this.drawSoftContactShadow(
         ctx,
-        gx + flipX * 2.5 * scaleVar,
+        gx + flipX * 3.0 * scaleVar,
         footY - 1,
-        20 * scaleVar,
-        5.0 * scaleVar,
-        0.42,
+        24 * scaleVar,
+        6.0 * scaleVar,
+        0.44,
       );
 
       if (goblinImg) {
         ctx.translate(gx, footY);
         ctx.scale(flipX * scaleVar * (2 - squash), scaleVar * squash);
-        ctx.drawImage(goblinImg, -42, -84 * 0.93, 84, 84);
+        ctx.drawImage(goblinImg, -custSize / 2, -custSize * 0.93, custSize, custSize);
       } else {
         ctx.beginPath();
-        ctx.arc(gx, goblin.y, 21, 0, Math.PI * 2);
+        ctx.arc(gx, goblin.y, 25, 0, Math.PI * 2);
         ctx.fillStyle = '#7da657';
         ctx.fill();
         ctx.strokeStyle = '#1b1416';
@@ -2566,14 +2587,15 @@ export class CanvasRenderer {
         : 1;
       // Joyful catch hop arc + excited bowl toss during catch phase
       const hopY = isCatching
-        ? Math.sin(catchT * Math.PI) * 14
-        : Math.abs(Math.sin(elapsedSec * 12)) * 3.0;
-      const bowlArcY = isCatching ? Math.sin(catchT * Math.PI) * 18 : 0;
-      const footY = dep.y + 24;
+        ? Math.sin(catchT * Math.PI) * 15
+        : Math.abs(Math.sin(elapsedSec * 12)) * 3.6;
+      const bowlArcY = isCatching ? Math.sin(catchT * Math.PI) * 20 : 0;
+      const footY = dep.y + 28;
       const depImg =
         !isCatching && Math.floor(elapsedSec * 8) % 2 === 0
           ? goblinWalkImg
           : goblinIdleImg;
+      const depSize = 98;
 
       ctx.save();
       ctx.globalAlpha = alpha;
@@ -2583,31 +2605,35 @@ export class CanvasRenderer {
         ctx,
         dep.x + 2,
         footY - 1,
-        Math.max(11, 19 - hopY * 0.35),
-        4.8,
-        0.38,
+        Math.max(13, 23 - hopY * 0.38),
+        5.8,
+        0.4,
       );
 
       if (depImg) {
-        ctx.drawImage(depImg, dep.x - 39, footY - hopY - 78 * 0.93, 78, 78);
+        ctx.drawImage(depImg, dep.x - depSize / 2, footY - hopY - depSize * 0.93, depSize, depSize);
+      }
+      const dishCenterY = dep.y - 68 - hopY - bowlArcY;
+      if (plateImg) {
+        ctx.drawImage(plateImg, dep.x - 20, dishCenterY + 2, 40, 17);
       }
       if (dishImg) {
-        ctx.drawImage(dishImg, dep.x - 14, dep.y - 64 - hopY - bowlArcY, 28, 28);
+        ctx.drawImage(dishImg, dep.x - 17, dishCenterY - 17, 34, 34);
       }
 
       // Contented expression speech bubble ("😋" during catch-hop, "♥" while happily strolling away)
-      const bubbleY = dep.y - 82 - hopY;
+      const bubbleY = dep.y - 96 - hopY;
       ctx.fillStyle = '#fffbeb';
       ctx.strokeStyle = '#3b2314';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(dep.x + 16, bubbleY, 11, 0, Math.PI * 2);
+      ctx.arc(dep.x + 20, bubbleY, 12, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = '11px system-ui, sans-serif';
-      ctx.fillText(isCatching ? '😋' : '❤️', dep.x + 16, bubbleY + 0.5);
+      ctx.font = '12px system-ui, sans-serif';
+      ctx.fillText(isCatching ? '😋' : '❤️', dep.x + 20, bubbleY + 0.5);
 
       ctx.restore();
     }
@@ -2615,8 +2641,8 @@ export class CanvasRenderer {
 
   /**
    * Iconic original Chef Knight visual (steam_kitchen.jpg): curves a tall stack of
-   * carried dishes dynamically above the chef's toque, bending gracefully opposite
-   * walking momentum, with golden glow for seasoned bowls.
+   * carried dishes on hand-drawn ceramic platters dynamically above the chef's toque,
+   * bending gracefully opposite walking momentum, with golden glow for seasoned dishes.
    */
   private drawCarriedDishStack(
     ctx: CanvasRenderingContext2D,
@@ -2632,10 +2658,11 @@ export class CanvasRenderer {
     isMoving: boolean,
     elapsedSec: number,
   ): void {
-    const visibleCount = Math.min(12, Math.max(1, dishStack.length || totalCount));
-    const stepY = 10.5;
+    const visibleCount = Math.min(10, Math.max(1, dishStack.length || totalCount));
+    const stepY = 14.5;
     const clampedSeasoned = Math.max(0, Math.min(totalCount, seasonedCount));
-    const leanDir = Math.abs(playerVx) > 8 ? -Math.sign(playerVx) * 1.9 : 0.7;
+    const leanDir = Math.abs(playerVx) > 8 ? -Math.sign(playerVx) * 2.1 : 0.75;
+    const plateImg = this.assets.getReady(CORE_SPRITES.carriedPlate);
     ctx.save();
 
     let topX = x;
@@ -2643,8 +2670,8 @@ export class CanvasRenderer {
 
     for (let idx = 0; idx < visibleCount; idx += 1) {
       const rid = dishStack[idx] ?? fallbackDishId;
-      const curveX = leanDir * idx * idx * 0.24;
-      const swayAmp = isMoving ? 1.4 * (idx + 1) : 0.4 * (idx + 1);
+      const curveX = leanDir * idx * idx * 0.25;
+      const swayAmp = isMoving ? 1.5 * (idx + 1) : 0.45 * (idx + 1);
       const swayX =
         Math.sin(elapsedSec * (isMoving ? 10 : 3) - idx * 0.35) * swayAmp;
       const bx = x + curveX + swayX;
@@ -2655,31 +2682,43 @@ export class CanvasRenderer {
       const isTopSeasoned =
         clampedSeasoned > 0 && idx >= visibleCount - clampedSeasoned;
 
-      // Crisp white ceramic plate rim stacked beneath each dish
-      ctx.fillStyle = isTopSeasoned ? '#fef08a' : '#f4efe2';
-      ctx.strokeStyle = '#1b1416';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.ellipse(bx, by + 5, 16, 4.8, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
       if (isTopSeasoned) {
+        const glow = this.getGlowSprite('250,204,21');
         const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 9 + idx);
+        if (glow) {
+          ctx.save();
+          ctx.globalAlpha = 0.42 + pulse * 0.22;
+          ctx.drawImage(glow, bx - 34, by - 26, 68, 52);
+          ctx.restore();
+        } else {
+          ctx.beginPath();
+          ctx.arc(bx, by, 22 + pulse * 3, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(250, 204, 21, ${(0.28 + pulse * 0.16).toFixed(2)})`;
+          ctx.fill();
+        }
+      }
+
+      // Hand-drawn glazed ceramic platter generously proportioned to enlarged Chef Knight
+      if (plateImg) {
+        ctx.drawImage(plateImg, bx - 29, by - 3, 58, 25);
+      } else {
+        ctx.fillStyle = isTopSeasoned ? '#fef08a' : '#f4efe2';
+        ctx.strokeStyle = '#1b1416';
+        ctx.lineWidth = 2.4;
         ctx.beginPath();
-        ctx.arc(bx, by, 15 + pulse * 2.5, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(250, 204, 21, ${(0.24 + pulse * 0.16).toFixed(2)})`;
+        ctx.ellipse(bx, by + 7, 25, 7.5, 0, 0, Math.PI * 2);
         ctx.fill();
+        ctx.stroke();
       }
 
       const dishImg = rid ? this.assets.getReady(getDishSpriteUrl(rid)) : null;
       if (dishImg) {
-        ctx.drawImage(dishImg, bx - 14, by - 14, 28, 28);
+        ctx.drawImage(dishImg, bx - 19, by - 21, 38, 38);
       } else {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = '13px system-ui, sans-serif';
-        ctx.fillText(fallbackIcon, bx, by);
+        ctx.font = '18px system-ui, sans-serif';
+        ctx.fillText(fallbackIcon, bx, by - 2);
       }
     }
 
@@ -2688,14 +2727,14 @@ export class CanvasRenderer {
       clampedSeasoned > 0
         ? `✨×${totalCount} (${seasoningMult}×)`
         : `×${totalCount}`;
-    ctx.font = '800 11px ui-monospace, SFMono-Regular, system-ui, sans-serif';
-    const w = Math.max(36, ctx.measureText(label).width + 14);
-    const pillY = topY - 22;
+    ctx.font = '800 12px ui-monospace, SFMono-Regular, system-ui, sans-serif';
+    const w = Math.max(40, ctx.measureText(label).width + 16);
+    const pillY = topY - 29;
     ctx.fillStyle = clampedSeasoned > 0 ? '#fef08a' : '#f8eed6';
-    this.fillRoundedRect(ctx, topX - w / 2, pillY - 9, w, 18, 7);
+    this.fillRoundedRect(ctx, topX - w / 2, pillY - 10, w, 20, 7);
     ctx.strokeStyle = '#1b1416';
-    ctx.lineWidth = 2.2;
-    this.strokeRoundedRect(ctx, topX - w / 2, pillY - 9, w, 18, 7);
+    ctx.lineWidth = 2.3;
+    this.strokeRoundedRect(ctx, topX - w / 2, pillY - 10, w, 20, 7);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#4a250b';
@@ -3343,14 +3382,14 @@ export class CanvasRenderer {
     }
 
     // Soft feathered grounded contact shadow planted directly under Chef Knight's boots
-    const shadowScale = showWeapon ? 1.32 : 1.44;
-    const footY = y + radius * (showWeapon ? 0.92 : 1.0);
+    const shadowScale = showWeapon ? 1.32 : 1.66;
+    const footY = y + radius * (showWeapon ? 0.92 : 1.05);
     this.drawSoftContactShadow(
       ctx,
       x,
       footY - 1,
       radius * (shadowScale - walkBob * 0.03),
-      radius * (showWeapon ? 0.44 : 0.46),
+      radius * (showWeapon ? 0.44 : 0.5),
       0.46,
     );
 
@@ -3503,7 +3542,7 @@ export class CanvasRenderer {
     }
 
     if (chefImg) {
-      const sz = showWeapon ? radius * 4.15 : radius * 5.6;
+      const sz = showWeapon ? radius * 4.15 : radius * 6.95;
       ctx.save();
       ctx.translate(x, footY - walkBob);
       ctx.scale((faceLeft ? -1 : 1) * squashX, squashY);

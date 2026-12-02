@@ -80,6 +80,8 @@ export interface GoblinWaiterActor {
   phaseTimerSec: number;
   walkCycleSec: number;
   isMoving: boolean;
+  /** Brief celebratory toss animation timer when launching a dish toward a customer. */
+  tossTimerSec: number;
 }
 
 export interface KitchenStepCallbacks {
@@ -106,16 +108,16 @@ export function getSeasoningMultiplier(masterSpiceLevel: number = 0): number {
   return SEASONING_VALUE_MULTIPLIER + Math.max(0, masterSpiceLevel) * 0.5;
 }
 
-/** Queue slots positioned in the lower-left foreground in front of the red-roofed Food Cart (up to 8 goblins during peak rush). */
+/** Queue slots positioned in the lower-left foreground in front of the lowered Red-Roof Food Cart (up to 8 goblins during peak rush). */
 const CUSTOMER_QUEUE_SLOTS: readonly { readonly x: number; readonly y: number }[] = [
-  { x: 212, y: 548 },
-  { x: 168, y: 560 },
-  { x: 126, y: 546 },
-  { x: 86, y: 564 },
-  { x: 52, y: 548 },
-  { x: 188, y: 586 },
-  { x: 138, y: 588 },
-  { x: 92, y: 590 },
+  { x: 214, y: 594 },
+  { x: 166, y: 608 },
+  { x: 120, y: 592 },
+  { x: 78, y: 612 },
+  { x: 44, y: 596 },
+  { x: 188, y: 634 },
+  { x: 136, y: 636 },
+  { x: 88, y: 638 },
 ];
 
 /** Pure data-driven check: returns true iff inventory meets every ingredient requirement. */
@@ -361,9 +363,9 @@ export class CookingSystem implements IGameSystem {
 
     // Spawn cheerful parabolic flying ingredients arcing from Chef / Sous-Chef into the Cauldron mouth!
     const srcX = options.sourceX ?? 624;
-    const srcY = options.sourceY ?? 490;
+    const srcY = options.sourceY ?? 538;
     const cauldronMouthX = 706;
-    const cauldronMouthY = 394;
+    const cauldronMouthY = 442;
     const spawnedList: string[] = [];
     for (const req of recipe.ingredients) {
       const visualCopies = Math.min(2, Math.max(1, req.quantity));
@@ -734,7 +736,7 @@ export class CookingSystem implements IGameSystem {
       (allowAutoInteract && nearCauldron) || goblinCookCount > 0;
     if (canCookAuto && this.activeCook === null) {
       const srcX = nearCauldron ? cookSourceX : 608;
-      const srcY = nearCauldron ? cookSourceY : 504;
+      const srcY = nearCauldron ? cookSourceY : 552;
       let res = this.tryStartCooking({
         recipeId: selectedRecipeId,
         unlockedRecipes,
@@ -802,17 +804,25 @@ export class CookingSystem implements IGameSystem {
     const canServeAuto =
       (allowAutoInteract && nearCounter) || goblinServerCount > 0;
     if (canServeAuto && this.serveCooldownSec <= 0) {
-      const deliveringWaiter =
-        !nearCounter && this.waiters.length > 0
-          ? (this.waiters.find(
-              (w) => w.phase === 'delivering' || w.phase === 'to_cart',
-            ) ?? this.waiters[0])
-          : undefined;
-      const effServeX = deliveringWaiter
-        ? deliveringWaiter.x + deliveringWaiter.facing * 20
+      // Whenever Goblin Waiters are hired, visibly launch served dishes directly from the active waiter's tray!
+      let servingWaiter: GoblinWaiterActor | undefined;
+      if (goblinServerCount > 0 && this.waiters.length > 0) {
+        const cartSideWaiter = this.waiters.find(
+          (w) => w.phase === 'delivering' || (w.phase === 'to_cart' && w.x < 440),
+        );
+        if (!nearCounter) {
+          servingWaiter =
+            cartSideWaiter ??
+            this.waiters.reduce((best, cur) => (cur.x < best.x ? cur : best), this.waiters[0]!);
+        } else if (cartSideWaiter) {
+          servingWaiter = cartSideWaiter;
+        }
+      }
+      const effServeX = servingWaiter
+        ? servingWaiter.x - 24
         : serveSourceX;
-      const effServeY = deliveringWaiter
-        ? deliveringWaiter.y - 34
+      const effServeY = servingWaiter
+        ? servingWaiter.y - 46
         : serveSourceY;
       const res = this.tryServeOne({
         cookedDishes,
@@ -826,6 +836,10 @@ export class CookingSystem implements IGameSystem {
         onDishServed: callbacks.onDishServed,
       });
       if (res.served) {
+        if (servingWaiter) {
+          servingWaiter.facing = -1;
+          servingWaiter.tossTimerSec = 0.34;
+        }
         changed = true;
       }
     }
@@ -859,7 +873,7 @@ export class CookingSystem implements IGameSystem {
       this.waiters.push({
         index: idx,
         x: 348 + idx * 32,
-        y: 540 + idx * 14,
+        y: 586 + idx * 14,
         facing: 1,
         phase: 'idle',
         carryingDishId: null,
@@ -867,6 +881,7 @@ export class CookingSystem implements IGameSystem {
         phaseTimerSec: 0,
         walkCycleSec: idx * 0.7,
         isMoving: false,
+        tossTimerSec: 0,
       });
     }
     if (this.waiters.length === 0) return;
@@ -876,22 +891,25 @@ export class CookingSystem implements IGameSystem {
       pickBestDishToServe(cookedDishes, featuredRecipeId) ??
       (this.activeCook ? RECIPES_BY_ID.get(this.activeCook.recipeId) ?? null : null);
     const hasWork = totalCooked > 0 || this.activeCook !== null;
-    const walkSpeed = Math.min(265, 165 * Math.max(0.85, serveSpeedMult));
+    const walkSpeed = Math.min(285, 180 * Math.max(0.85, serveSpeedMult));
 
     for (const waiter of this.waiters) {
+      if (waiter.tossTimerSec > 0) {
+        waiter.tossTimerSec = Math.max(0, waiter.tossTimerSec - dtSec);
+      }
       const laneOffsetY = waiter.index * 14;
       const pickupX = 568 + waiter.index * 22;
-      const pickupY = 534 + laneOffsetY;
-      const deliverX = 248 + waiter.index * 20;
-      const deliverY = 528 + laneOffsetY;
+      const pickupY = 578 + laneOffsetY;
+      const deliverX = 258 + waiter.index * 20;
+      const deliverY = 574 + laneOffsetY;
       const standbyX = 342 + waiter.index * 28;
-      const standbyY = 540 + laneOffsetY;
+      const standbyY = 586 + laneOffsetY;
 
       const moveToward = (tx: number, ty: number, curveDepthY: number): boolean => {
         const dx = tx - waiter.x;
         const dy = ty - waiter.y;
         const dist = Math.hypot(dx, dy);
-        if (Math.abs(dx) > 2) {
+        if (Math.abs(dx) > 2 && waiter.tossTimerSec <= 0) {
           waiter.facing = dx >= 0 ? 1 : -1;
         }
         if (dist <= 3) {
