@@ -191,6 +191,7 @@ export class CombatSystem implements IGameSystem {
   private hammerCooldownSec = 1.6;
   private adrenalineTimerSec = 0;
   private spatulaAngleRad = 0;
+  private activeMasterSpiceLevel = 0;
   private readonly spatulaHitCooldowns = new Map<string, number>();
 
   init(eventBus: EventBus): void {
@@ -377,13 +378,17 @@ export class CombatSystem implements IGameSystem {
   getSignatureCooldownRatios(
     unlocked: readonly SignatureSkillId[],
     signatureCooldownMult: number = 1,
+    rollingTurboLevel: number = 0,
   ): Readonly<Record<SignatureSkillId, number>> {
     const cdMult = Math.max(0.45, signatureCooldownMult);
+    const pinTurboCdMult = Math.max(0.55, 1 - Math.max(0, rollingTurboLevel) * 0.12);
     const lightningMax =
       (SIGNATURE_SKILLS_BY_ID.get('chain_lightning')?.baseCooldownSec ?? 2.2) *
       cdMult;
     const pinMax =
-      (SIGNATURE_SKILLS_BY_ID.get('rolling_pin')?.baseCooldownSec ?? 4.5) * cdMult;
+      (SIGNATURE_SKILLS_BY_ID.get('rolling_pin')?.baseCooldownSec ?? 4.5) *
+      cdMult *
+      pinTurboCdMult;
     const hammerMax =
       (SIGNATURE_SKILLS_BY_ID.get('schnitzel_hammer')?.baseCooldownSec ?? 5.5) *
       cdMult;
@@ -406,6 +411,7 @@ export class CombatSystem implements IGameSystem {
     playerY: number,
     unlocked: readonly SignatureSkillId[],
     signatureMasteryLevel: number = 0,
+    spatulaStormLevel: number = 0,
   ): readonly OrbitingSpatulaPos[] {
     this.reusableSpatulaBuffer.length = 0;
     if (!unlocked.includes('spinning_spatulas')) {
@@ -413,7 +419,12 @@ export class CombatSystem implements IGameSystem {
     }
     const def = SIGNATURE_SKILLS_BY_ID.get('spinning_spatulas');
     const baseCount = def?.params['spatulaCount'] ?? 2;
-    const count = Math.min(4, baseCount + Math.floor(Math.max(0, signatureMasteryLevel) / 2));
+    const count = Math.min(
+      6,
+      baseCount +
+        Math.floor(Math.max(0, signatureMasteryLevel) / 2) +
+        Math.max(0, spatulaStormLevel),
+    );
     const radius = def?.params['orbitRadius'] ?? 72;
     for (let i = 0; i < count; i += 1) {
       const a = this.spatulaAngleRad + (i * Math.PI * 2) / count;
@@ -535,6 +546,8 @@ export class CombatSystem implements IGameSystem {
       if (slam.elapsedSec >= slam.durationSec) this.hammerSlams.splice(i, 1);
     }
 
+    this.activeMasterSpiceLevel = Math.max(0, stats.masterSpiceLevel);
+
     // 1) Player sweeping-cone attack (+ smash open chests + multi-kill sweep crit)
     let openedBigChest = false;
     if (attackRequested && this.playerCombat.cooldownRemainingSec <= 0) {
@@ -561,10 +574,7 @@ export class CombatSystem implements IGameSystem {
       layout,
       player,
       biomeId,
-      stats.unlockedSignatureSkills,
-      stats.signaturePowerMult,
-      stats.signatureCooldownMult,
-      stats.signatureMasteryLevel,
+      stats,
       oneHitKill,
       effectiveDropMult,
       callbacks,
@@ -1006,15 +1016,27 @@ export class CombatSystem implements IGameSystem {
       });
       this.spawnGuaranteedDrop(enemy, dropRateMult, rng);
 
-      // Biome 4 Gummy Knight: pops a bonus mini-gummy sugar_dough drop!
-      if (deadDefId === 'gummy_knight' && rng() < 0.45) {
-        this.spawnGuaranteedDrop(enemy, 1, rng);
-        callbacks.onFloatingText(
-          deadX,
-          deadY - enemy.radius - 26,
-          '🍬 分裂加料！',
-          '#f9a8d4',
-        );
+      // Biome 4 Gummy Knight: bursts into pastel sugar sparkles & pops a bonus sugar_dough drop!
+      if (deadDefId === 'gummy_knight') {
+        callbacks.onParticles?.({
+          x: deadX,
+          y: deadY,
+          color: '#f9a8d4',
+          count: 14,
+          speed: 175,
+          size: 5,
+          lifeSec: 0.45,
+          shape: 'spark',
+        });
+        if (rng() < 0.45) {
+          this.spawnGuaranteedDrop(enemy, 1, rng);
+          callbacks.onFloatingText(
+            deadX,
+            deadY - enemy.radius - 26,
+            '🍬 分裂加料！',
+            '#f9a8d4',
+          );
+        }
       }
 
       // Biome 4 Pepperoni Slime: sizzling spicy oil splash damages surrounding enemies!
@@ -1056,8 +1078,9 @@ export class CombatSystem implements IGameSystem {
         }
       }
 
-      // 12% bonus chance for defeated monsters to drop a dungeon Spice Bag (3x kitchen seasoning)
-      if (rng() < 0.12) {
+      // Bonus chance for defeated monsters to drop a dungeon Spice Bag (scales +30%/lv with Master Spice)
+      const spiceDropChance = 0.12 * (1 + 0.3 * this.activeMasterSpiceLevel);
+      if (rng() < spiceDropChance) {
         callbacks.onSpiceBagCollected?.(1);
         callbacks.onFloatingText(
           deadX,
@@ -1204,21 +1227,27 @@ export class CombatSystem implements IGameSystem {
     biomeId: BiomeId,
     signaturePowerMult: number,
     signatureMasteryLevel: number,
+    lightningArcsLevel: number,
     oneHitKill: boolean,
     dropRateMult: number,
     callbacks: CombatStepCallbacks,
     rng: () => number,
   ): { triggered: boolean; openedBigChest: boolean } {
     const sig = SIGNATURE_SKILLS_BY_ID.get('chain_lightning');
-    const maxJumps = (sig?.params['chainCount'] ?? 5) + Math.max(0, signatureMasteryLevel);
-    const chainRange = sig?.params['chainRange'] ?? 210;
+    const arcLv = Math.max(0, lightningArcsLevel);
+    const maxJumps =
+      (sig?.params['chainCount'] ?? 5) +
+      Math.max(0, signatureMasteryLevel) +
+      arcLv * 2;
+    const chainRange = (sig?.params['chainRange'] ?? 210) + arcLv * 18;
     const triggerRange = sig?.params['triggerRange'] ?? 240;
     const baseDmg = Math.max(
       1,
       Math.round(
         this.playerCombat.damage *
           (sig?.damageMultiplier ?? 1.0) *
-          Math.max(1, signaturePowerMult),
+          Math.max(1, signaturePowerMult) *
+          (1 + arcLv * 0.25),
       ),
     );
 
@@ -1312,10 +1341,7 @@ export class CombatSystem implements IGameSystem {
     layout: SceneLayout,
     player: Readonly<PlayerSpatialState>,
     biomeId: BiomeId,
-    unlocked: readonly SignatureSkillId[],
-    signaturePowerMult: number,
-    signatureCooldownMult: number,
-    signatureMasteryLevel: number,
+    stats: ComputedStats,
     oneHitKill: boolean,
     dropRateMult: number,
     callbacks: CombatStepCallbacks,
@@ -1323,11 +1349,16 @@ export class CombatSystem implements IGameSystem {
   ): { changed: boolean; openedBigChest: boolean } {
     let changed = false;
     let openedBigChest = false;
-    const powerMult = Math.max(1, signaturePowerMult);
-    const cdMult = Math.max(0.45, signatureCooldownMult);
-    const mastery = Math.max(0, signatureMasteryLevel);
+    const unlocked = stats.unlockedSignatureSkills;
+    const powerMult = Math.max(1, stats.signaturePowerMult);
+    const cdMult = Math.max(0.45, stats.signatureCooldownMult);
+    const mastery = Math.max(0, stats.signatureMasteryLevel);
+    const lightningArcsLv = Math.max(0, stats.lightningArcsLevel);
+    const rollingTurboLv = Math.max(0, stats.rollingTurboLevel);
+    const hammerQuakeLv = Math.max(0, stats.hammerQuakeLevel);
+    const spatulaStormLv = Math.max(0, stats.spatulaStormLevel);
 
-    // Signature Skill #1: Chain Lightning (true passive periodic auto-arc; mastery adds +1 jump/lv!)
+    // Signature Skill #1: Chain Lightning (true passive periodic auto-arc; mastery +1 jump, lightningArcs +2 jumps & +25% dmg/lv!)
     if (unlocked.includes('chain_lightning')) {
       this.chainLightningCooldownSec = Math.max(
         0,
@@ -1339,6 +1370,7 @@ export class CombatSystem implements IGameSystem {
           biomeId,
           powerMult,
           mastery,
+          lightningArcsLv,
           oneHitKill,
           dropRateMult,
           callbacks,
@@ -1355,15 +1387,22 @@ export class CombatSystem implements IGameSystem {
       }
     }
 
-    // Signature Skill #2: Rolling Pin (wall-bouncing + triggers 3s Adrenaline Boost matching original Steam synergy!)
+    // Signature Skill #2: Rolling Pin (wall-bouncing + triggers Adrenaline Boost; rollingTurbo boosts width, CD & Adrenaline duration!)
     if (unlocked.includes('rolling_pin')) {
       this.rollingPinCooldownSec -= dtSec;
       if (this.rollingPinCooldownSec <= 0) {
         const sig = SIGNATURE_SKILLS_BY_ID.get('rolling_pin');
-        this.rollingPinCooldownSec = (sig?.baseCooldownSec ?? 4.5) * cdMult;
-        const speed = sig?.params['speed'] ?? 360;
-        const width = (sig?.params['width'] ?? 88) + mastery * 12;
-        const maxDist = (sig?.params['travelDistance'] ?? 760) + mastery * 60;
+        const turboCdMult = Math.max(0.55, 1 - rollingTurboLv * 0.12);
+        this.rollingPinCooldownSec =
+          (sig?.baseCooldownSec ?? 4.5) * cdMult * turboCdMult;
+        const speed = (sig?.params['speed'] ?? 360) * (1 + rollingTurboLv * 0.08);
+        const width =
+          ((sig?.params['width'] ?? 88) + mastery * 12) *
+          (1 + rollingTurboLv * 0.22);
+        const maxDist =
+          (sig?.params['travelDistance'] ?? 760) +
+          mastery * 60 +
+          rollingTurboLv * 90;
         const dmg = Math.max(
           1,
           Math.round(
@@ -1385,8 +1424,9 @@ export class CombatSystem implements IGameSystem {
           maxDist,
           hitEnemyIds: new Set(),
         });
-        // Original Chef Knight synergy: throwing Rolling Pin grants 3.0s Adrenaline Boost!
-        this.adrenalineTimerSec = Math.max(this.adrenalineTimerSec, 3.0);
+        // Original Chef Knight synergy: throwing Rolling Pin grants Adrenaline Boost (+0.8s/lv with Rolling Turbo!)
+        const adrenalineSec = 3.0 + rollingTurboLv * 0.8;
+        this.adrenalineTimerSec = Math.max(this.adrenalineTimerSec, adrenalineSec);
         callbacks.onFloatingText(
           player.x,
           player.y - player.radius - 22,
@@ -1498,18 +1538,24 @@ export class CombatSystem implements IGameSystem {
       }
     }
 
-    // Signature Skill #3: Schnitzel Hammer (parabolic throw -> heavy AoE; mastery Lv3+ throws 2 hammers!)
+    // Signature Skill #3: Schnitzel Hammer (parabolic throw -> heavy AoE; hammerQuake boosts radius +24%/lv & dmg +30%/lv; Lv3 throws 2!)
     if (unlocked.includes('schnitzel_hammer')) {
       this.hammerCooldownSec -= dtSec;
       if (this.hammerCooldownSec <= 0) {
         const sig = SIGNATURE_SKILLS_BY_ID.get('schnitzel_hammer');
         this.hammerCooldownSec = (sig?.baseCooldownSec ?? 5.5) * cdMult;
-        const radius = (sig?.params['radius'] ?? 135) + mastery * 8;
+        const radius = Math.round(
+          ((sig?.params['radius'] ?? 135) + mastery * 8) *
+            (1 + hammerQuakeLv * 0.24),
+        );
         const knock = sig?.params['knockbackForce'] ?? 320;
         const dmg = Math.max(
           1,
           Math.round(
-            this.playerCombat.damage * (sig?.damageMultiplier ?? 2.5) * powerMult,
+            this.playerCombat.damage *
+              (sig?.damageMultiplier ?? 2.5) *
+              powerMult *
+              (1 + hammerQuakeLv * 0.3),
           ),
         );
 
@@ -1527,7 +1573,7 @@ export class CombatSystem implements IGameSystem {
           }
         }
 
-        const throwCount = mastery >= 3 ? 2 : 1;
+        const throwCount = mastery >= 3 || hammerQuakeLv >= 3 ? 2 : 1;
         const margin = layout.wallThickness + 28;
         for (let tIdx = 0; tIdx < throwCount; tIdx += 1) {
           let targetX: number;
@@ -1646,10 +1692,11 @@ export class CombatSystem implements IGameSystem {
       }
     }
 
-    // Signature Skill #4: Spinning Spatulas (passive orbiting blades; mastery evolves 2 -> 3 -> 4 blades!)
+    // Signature Skill #4: Spinning Spatulas (passive orbiting blades; spatulaStorm adds +1 blade & +20% spin speed/lv!)
     if (unlocked.includes('spinning_spatulas')) {
       const sig = SIGNATURE_SKILLS_BY_ID.get('spinning_spatulas');
-      const angSpeed = sig?.params['angularSpeedRad'] ?? 3.8;
+      const angSpeed =
+        (sig?.params['angularSpeedRad'] ?? 3.8) * (1 + spatulaStormLv * 0.2);
       const hitCd = sig?.params['hitCooldownSec'] ?? 0.35;
       const dmg = Math.max(
         1,
@@ -1674,6 +1721,7 @@ export class CombatSystem implements IGameSystem {
         player.y,
         unlocked,
         mastery,
+        spatulaStormLv,
       );
       for (const sp of spatulas) {
         for (const chest of this.chests) {
@@ -1946,13 +1994,90 @@ export class CombatSystem implements IGameSystem {
       const toPlayerY = player.y - enemy.y;
       const distToPlayer = Math.hypot(toPlayerX, toPlayerY);
 
+      // Cozy biome micro-behaviors (zero contact damage, purely lively biome personality!)
+      if (enemy.defId === 'ink_squid') {
+        const nextT = (enemy.microBehaviorTimerSec ?? 2.2 + rng() * 2.2) - dtSec;
+        if (nextT <= 0 && (enemy.inkDashSec ?? 0) <= 0 && distToPlayer < 250 && distToPlayer > 1e-3) {
+          enemy.microBehaviorTimerSec = 4.2 + rng() * 1.2;
+          enemy.inkDashSec = 0.42;
+          const sideSign = rng() < 0.5 ? 1 : -1;
+          enemy.chargeDirX = (-toPlayerY / distToPlayer) * sideSign;
+          enemy.chargeDirY = (toPlayerX / distToPlayer) * sideSign;
+          callbacks.onParticles?.({
+            x: enemy.x,
+            y: enemy.y,
+            color: '#4338ca',
+            count: 7,
+            speed: 105,
+            size: 4.5,
+            lifeSec: 0.36,
+            shape: 'circle',
+          });
+        } else {
+          enemy.microBehaviorTimerSec = nextT;
+        }
+      } else if (enemy.defId === 'melon_boar') {
+        const nextT = (enemy.microBehaviorTimerSec ?? 2.0 + rng() * 2.0) - dtSec;
+        if (nextT <= 0 && (enemy.inkDashSec ?? 0) <= 0) {
+          enemy.microBehaviorTimerSec = 3.8 + rng() * 1.1;
+          enemy.inkDashSec = 0.45;
+          callbacks.onParticles?.({
+            x: enemy.x,
+            y: enemy.y + enemy.radius * 0.5,
+            color: '#4ade80',
+            count: 6,
+            speed: 95,
+            size: 4,
+            lifeSec: 0.32,
+            shape: 'circle',
+          });
+        } else {
+          enemy.microBehaviorTimerSec = nextT;
+        }
+      } else if (enemy.defId === 'pineapple_golem') {
+        const nextT = (enemy.microBehaviorTimerSec ?? 2.5 + rng() * 2.5) - dtSec;
+        if (nextT <= 0) {
+          enemy.microBehaviorTimerSec = 4.8 + rng() * 1.2;
+          callbacks.onParticles?.({
+            x: enemy.x,
+            y: enemy.y - enemy.radius * 0.4,
+            color: '#facc15',
+            count: 8,
+            speed: 110,
+            size: 4,
+            lifeSec: 0.42,
+            shape: 'spark',
+          });
+        } else {
+          enemy.microBehaviorTimerSec = nextT;
+        }
+      } else if (enemy.defId === 'pepperoni_slime') {
+        const nextT = (enemy.microBehaviorTimerSec ?? 0.5 + rng() * 0.6) - dtSec;
+        if (nextT <= 0) {
+          enemy.microBehaviorTimerSec = 0.85 + rng() * 0.45;
+          callbacks.onParticles?.({
+            x: enemy.x + (rng() - 0.5) * enemy.radius,
+            y: enemy.y - 4,
+            color: '#fb923c',
+            count: 3,
+            speed: 65,
+            size: 3.2,
+            lifeSec: 0.32,
+            shape: 'spark',
+          });
+        } else {
+          enemy.microBehaviorTimerSec = nextT;
+        }
+      }
+
       let desiredVx = 0;
       let desiredVy = 0;
 
-      // Cozy biome micro-behavior 2: Ink Squid squirts an ink-jet dash away briefly after being hit
+      // Cozy biome micro-behavior burst: Ink Squid side-zip / flee jet, Melon Boar playful trot
       if ((enemy.inkDashSec ?? 0) > 0) {
         enemy.inkDashSec = Math.max(0, (enemy.inkDashSec ?? 0) - dtSec);
-        const dashSpeed = Math.max(85, enemy.moveSpeed) * 2.35;
+        const burstMult = enemy.defId === 'melon_boar' ? 2.0 : 2.3;
+        const dashSpeed = Math.max(85, enemy.moveSpeed) * burstMult;
         desiredVx = enemy.chargeDirX * dashSpeed;
         desiredVy = enemy.chargeDirY * dashSpeed;
       } else if (def?.aiType === 'wander') {

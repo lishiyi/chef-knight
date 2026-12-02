@@ -49,6 +49,7 @@ export interface SaveSettings {
   autoAttack: boolean;
   autoAim: boolean;
   compactCone: boolean;
+  classicSharedTimer: boolean;
   muted: boolean;
   bgmEnabled: boolean;
   masterVolume: number;
@@ -114,6 +115,7 @@ export function createDefaultSettings(): SaveSettings {
     autoAttack: true,
     autoAim: true,
     compactCone: true,
+    classicSharedTimer: false,
     muted: false,
     bgmEnabled: true,
     masterVolume: DEFAULT_MASTER_VOLUME,
@@ -440,6 +442,10 @@ export class SaveManager {
       settings: {
         ...defaults.settings,
         ...rawSettings,
+        classicSharedTimer:
+          typeof rawSettings.classicSharedTimer === 'boolean'
+            ? rawSettings.classicSharedTimer
+            : defaults.settings.classicSharedTimer,
         masterVolume: clampUnit(
           rawSettings.masterVolume,
           defaults.settings.masterVolume,

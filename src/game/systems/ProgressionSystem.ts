@@ -54,6 +54,12 @@ export interface ComputedStats {
   readonly signaturePowerMult: number;
   readonly signatureCooldownMult: number;
   readonly signatureMasteryLevel: number;
+  readonly lightningArcsLevel: number;
+  readonly rollingTurboLevel: number;
+  readonly hammerQuakeLevel: number;
+  readonly spatulaStormLevel: number;
+  readonly goldenHourLevel: number;
+  readonly masterSpiceLevel: number;
   readonly goblinCookCount: number;
   readonly goblinServerCount: number;
   readonly unlockedSignatureSkills: readonly SignatureSkillId[];
@@ -178,6 +184,12 @@ export function computeEffectiveStats(
   let signaturePowerBonus = 0;
   let signatureCooldownReduction = 0;
   let signatureMasteryLevel = 0;
+  let lightningArcsLevel = 0;
+  let rollingTurboLevel = 0;
+  let hammerQuakeLevel = 0;
+  let spatulaStormLevel = 0;
+  let goldenHourLevel = 0;
+  let masterSpiceLevel = 0;
   let goblinCookCount = 0;
   let goblinServerCount = 0;
   const unlockedSignatureSkills: SignatureSkillId[] = [];
@@ -221,8 +233,24 @@ export function computeEffectiveStats(
         signatureCooldownReduction += level * 0.12;
         signatureMasteryLevel += level;
         break;
+      case 'sig_lightning_arcs':
+        lightningArcsLevel += level;
+        break;
+      case 'sig_rolling_turbo':
+        rollingTurboLevel += level;
+        break;
+      case 'sig_hammer_quake':
+        hammerQuakeLevel += level;
+        break;
+      case 'sig_spatula_storm':
+        spatulaStormLevel += level;
+        break;
       case 'run_duration_sec':
         runDurationSec += totalVal;
+        break;
+      case 'golden_hour_bonus':
+        goldenHourLevel += level;
+        runDurationSec += level * 10;
         break;
       case 'spawn_density_mult':
         spawnDensityBonus += totalVal;
@@ -268,6 +296,9 @@ export function computeEffectiveStats(
       case 'goblin_assistant_serve':
         goblinServerCount += totalVal;
         break;
+      case 'master_spice_craft':
+        masterSpiceLevel += level;
+        break;
       default:
         break;
     }
@@ -299,6 +330,12 @@ export function computeEffectiveStats(
     signaturePowerMult: 1 + signaturePowerBonus,
     signatureCooldownMult: Math.max(0.45, 1 - signatureCooldownReduction),
     signatureMasteryLevel,
+    lightningArcsLevel,
+    rollingTurboLevel,
+    hammerQuakeLevel,
+    spatulaStormLevel,
+    goldenHourLevel,
+    masterSpiceLevel,
     goblinCookCount,
     goblinServerCount,
     unlockedSignatureSkills,

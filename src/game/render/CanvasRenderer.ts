@@ -43,6 +43,7 @@ import type {
 import type {
   DepartingGoblin,
   FlyingDishArc,
+  FlyingIngredientArc,
   GoblinCustomer,
 } from '@/game/systems/CookingSystem';
 import type { PlayerSpatialState } from '@/game/systems/MovementSystem';
@@ -63,6 +64,7 @@ export interface KitchenRenderState {
   readonly seasoningUnlocked: boolean;
   readonly seasoningBags: number;
   readonly seasonedDishCount: number;
+  readonly seasoningMult?: number;
   readonly carriedDishId: string | null;
   readonly carriedDishIcon: string | null;
   readonly carriedDishStack: readonly string[];
@@ -72,6 +74,7 @@ export interface KitchenRenderState {
   readonly customers: readonly GoblinCustomer[];
   readonly departingCustomers: readonly DepartingGoblin[];
   readonly flyingDishes?: readonly FlyingDishArc[];
+  readonly flyingIngredients?: readonly FlyingIngredientArc[];
 }
 
 export interface SceneRenderPayload {
@@ -86,6 +89,7 @@ export interface SceneRenderPayload {
   readonly playerHitFlashSec: number;
   readonly adrenalineRemainingSec?: number;
   readonly attackCooldownRatio: number;
+  readonly cleaverTier?: 0 | 1 | 2 | 3;
   readonly enemies: readonly EnemyEntity[];
   readonly enemyProjectiles: readonly EnemyProjectileEntity[];
   readonly traps: readonly ActiveTrapEntity[];
@@ -240,6 +244,16 @@ export class CanvasRenderer {
         elapsedSec,
       );
       if (
+        payload.kitchenState.flyingIngredients &&
+        payload.kitchenState.flyingIngredients.length > 0
+      ) {
+        this.drawFlyingIngredients(
+          ctx,
+          payload.kitchenState.flyingIngredients,
+          elapsedSec,
+        );
+      }
+      if (
         payload.kitchenState.flyingDishes &&
         payload.kitchenState.flyingDishes.length > 0
       ) {
@@ -311,6 +325,7 @@ export class CanvasRenderer {
         elapsedSec,
         scene === 'dungeon',
         payload.adrenalineRemainingSec ?? 0,
+        payload.cleaverTier ?? 0,
       );
       if (
         scene === 'kitchen' &&
@@ -325,6 +340,7 @@ export class CanvasRenderer {
           payload.kitchenState.carriedDishIcon ?? '🍲',
           payload.kitchenState.totalCookedDishes,
           payload.kitchenState.seasonedDishCount,
+          payload.kitchenState.seasoningMult ?? 3,
           player.vx,
           player.isMoving,
           elapsedSec,
@@ -941,6 +957,30 @@ export class CanvasRenderer {
     }
   }
 
+  /** Soft feathered elliptical radial-gradient contact shadow (no hard opaque puddle edges). */
+  private drawSoftContactShadow(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    rx: number,
+    ry: number,
+    peakAlpha: number = 0.44,
+  ): void {
+    if (rx <= 0.5 || ry <= 0.5 || peakAlpha <= 0) return;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(1, ry / rx);
+    const grad = ctx.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx);
+    grad.addColorStop(0, `rgba(10, 6, 10, ${peakAlpha.toFixed(3)})`);
+    grad.addColorStop(0.55, `rgba(10, 6, 10, ${(peakAlpha * 0.48).toFixed(3)})`);
+    grad.addColorStop(1, 'rgba(10, 6, 10, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, rx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   /** Low wooden Dish Pickup Bench sitting right beside the Cauldron (steam_kitchen.jpg). */
   private drawKitchenDishBench(
     ctx: CanvasRenderingContext2D,
@@ -949,17 +989,11 @@ export class CanvasRenderer {
     const bx = 516;
     const by = 476;
     const bw = 82;
-    const bh = 38;
     ctx.save();
-    // Two-layer grounded floor shadow
-    ctx.fillStyle = 'rgba(8, 5, 8, 0.38)';
-    ctx.beginPath();
-    ctx.ellipse(bx + bw / 2, by + bh + 1, bw * 0.62, 10, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(5, 3, 5, 0.62)';
-    ctx.beginPath();
-    ctx.ellipse(bx + bw / 2, by + bh, bw * 0.46, 5.5, 0, 0, Math.PI * 2);
-    ctx.fill();
+    // Subtle ambient shade beneath bench + tight contact shadows right under both wooden legs
+    this.drawSoftContactShadow(ctx, bx + bw / 2, by + 35, bw * 0.5, 6.5, 0.24);
+    this.drawSoftContactShadow(ctx, bx + 15, by + 36, 12, 4.2, 0.48);
+    this.drawSoftContactShadow(ctx, bx + bw - 15, by + 36, 12, 4.2, 0.48);
 
     // Wooden legs & bench top
     ctx.strokeStyle = '#1b1416';
@@ -1080,26 +1114,26 @@ export class CanvasRenderer {
     const cookImg = this.assets.getReady(CORE_SPRITES.goblinCook);
     const waiterImg = this.assets.getReady(CORE_SPRITES.goblinWaiter);
 
-    // Goblin Sous-Chefs stand beside the Campfire Cauldron stirring the pot
+    // Goblin Sous-Chefs stand beside the Campfire Cauldron stirring the pot (4.3% bottom pad -> exact shoe anchor)
     for (let i = 0; i < kitchen.goblinCookCount; i += 1) {
       const stir = kitchen.isCooking ? Math.sin(elapsedSec * 11 + i) * 5 : 0;
       const x = 608 + i * 194 + stir * 0.5;
       const baseY = 510;
-      const y = baseY + Math.sin(elapsedSec * 7 + i) * 2.2;
+      const squashY = 1 + Math.sin(elapsedSec * 7 + i) * 0.03;
+      const footY = baseY + 22;
       ctx.save();
-      ctx.beginPath();
-      ctx.ellipse(x, baseY + 26, 22, 6.5, 0, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(10, 7, 10, 0.45)';
-      ctx.fill();
+      this.drawSoftContactShadow(ctx, x, footY - 1, 20, 5.2, 0.42);
       if (cookImg) {
-        ctx.drawImage(cookImg, x - 39, y - 48, 78, 78);
+        ctx.translate(x, footY);
+        ctx.scale(2 - squashY, squashY);
+        ctx.drawImage(cookImg, -39, -78 * 0.957, 78, 78);
       } else {
-        this.drawMiniAssistantFallback(ctx, x, y, '👨‍🍳');
+        this.drawMiniAssistantFallback(ctx, x, baseY, '👨‍🍳');
       }
       ctx.restore();
     }
 
-    // Goblin Waiters shuttle horizontally along the 2.5D brick floor between Cauldron & Food Cart
+    // Goblin Waiters shuttle horizontally along the 2.5D brick floor (14.5% bottom pad compensated flush to feet!)
     for (let i = 0; i < kitchen.goblinServerCount; i += 1) {
       const activeShuttle = kitchen.totalCookedDishes > 0 || kitchen.isCooking;
       const t = activeShuttle
@@ -1107,17 +1141,14 @@ export class CanvasRenderer {
         : 0.14 + i * 0.12;
       const x = 328 + t * (590 - 328);
       const baseY = 548 + i * 18;
-      const hop = Math.abs(Math.sin(elapsedSec * 12 + i)) * 3;
-      const y = baseY - hop;
+      const hop = activeShuttle ? Math.abs(Math.sin(elapsedSec * 12 + i)) * 2.4 : 0;
+      const footY = baseY + 22;
       ctx.save();
-      ctx.beginPath();
-      ctx.ellipse(x, baseY + 26, 22, 6.5, 0, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(10, 7, 10, 0.45)';
-      ctx.fill();
+      this.drawSoftContactShadow(ctx, x, footY - 1, 20 - hop * 0.5, 5.0, 0.4);
       if (waiterImg) {
-        ctx.drawImage(waiterImg, x - 39, y - 48, 78, 78);
+        ctx.drawImage(waiterImg, x - 39, footY - hop - 78 * 0.855, 78, 78);
       } else {
-        this.drawMiniAssistantFallback(ctx, x, y, '🍽️');
+        this.drawMiniAssistantFallback(ctx, x, baseY - hop, '🍽️');
       }
       ctx.restore();
     }
@@ -1202,8 +1233,9 @@ export class CanvasRenderer {
         kitchen.seasoningBags > 0 &&
         kitchen.totalCookedDishes > kitchen.seasonedDishCount;
       const sy = seasoning.y - 14 - (canSeasonNow ? pulse * 3 : 0);
+      const spiceMult = kitchen.seasoningMult ?? 3;
       const label = kitchen.seasoningUnlocked
-        ? `🌶️ ×${kitchen.seasoningBags} · 3×售价`
+        ? `🌶️ ×${kitchen.seasoningBags} · ${spiceMult}×售价`
         : '🔒 炉灶左侧解锁';
       ctx.save();
       ctx.font = '800 10.5px system-ui, -apple-system, sans-serif';
@@ -1246,54 +1278,8 @@ export class CanvasRenderer {
         if (isLockedSeasoning) {
           ctx.globalAlpha = 0.56;
         }
-        // Rich two-layer grounded floor contact shadow beneath each 2.5D station
-        const baseCx = obs.x + obs.width / 2;
-        const baseY = obs.y + obs.height + 2;
-        ctx.fillStyle = 'rgba(8, 5, 8, 0.38)';
-        ctx.beginPath();
-        ctx.ellipse(
-          baseCx,
-          baseY + 2,
-          obs.width * 0.56,
-          Math.max(12, obs.height * 0.115),
-          0,
-          0,
-          Math.PI * 2,
-        );
-        ctx.fill();
-        ctx.fillStyle = 'rgba(5, 3, 5, 0.64)';
-        ctx.beginPath();
-        ctx.ellipse(
-          baseCx,
-          baseY,
-          obs.width * 0.44,
-          Math.max(6.5, obs.height * 0.055),
-          0,
-          0,
-          Math.PI * 2,
-        );
-        ctx.fill();
 
-        // Warm campfire light pooling on the stone flagstones beneath the Cauldron
-        if (obs.id === 'station_cauldron') {
-          const firePool = ctx.createRadialGradient(
-            baseCx,
-            baseY + 4,
-            6,
-            baseCx,
-            baseY + 4,
-            obs.width * 0.68,
-          );
-          firePool.addColorStop(0, 'rgba(251, 146, 60, 0.28)');
-          firePool.addColorStop(0.55, 'rgba(245, 158, 11, 0.12)');
-          firePool.addColorStop(1, 'rgba(251, 146, 60, 0)');
-          ctx.fillStyle = firePool;
-          ctx.beginPath();
-          ctx.ellipse(baseCx, baseY + 4, obs.width * 0.68, 22, 0, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        // Aspect-ratio-preserving fit, centered horizontally and planted cleanly into the floor shadow
+        // Compute exact sprite placement FIRST so contact shadows wrap tightly around true wheels/legs
         const boxW = obs.width + 14;
         const boxH = obs.height + 16;
         const natW = stationImg.naturalWidth || boxW;
@@ -1302,7 +1288,55 @@ export class CanvasRenderer {
         const drawW = natW * scale;
         const drawH = natH * scale;
         const drawX = obs.x + (obs.width - drawW) / 2;
-        const drawY = obs.y + obs.height - drawH + 8;
+        const drawY = obs.y + obs.height - drawH + 10;
+        const baseCx = drawX + drawW / 2;
+
+        // Per-station pixel-accurate soft feathered contact shadows (zero floating dark puddles!)
+        if (obs.id === 'station_serving_counter') {
+          const contactY = drawY + drawH * 0.974;
+          // Soft ambient shade beneath cart bed + crisp contact shadows directly under left leg (0.21) & right wheel (0.79)
+          this.drawSoftContactShadow(ctx, baseCx, contactY - 3, drawW * 0.42, 7.5, 0.22);
+          this.drawSoftContactShadow(ctx, drawX + drawW * 0.21, contactY - 1, 18, 5.2, 0.48);
+          this.drawSoftContactShadow(ctx, drawX + drawW * 0.79, contactY - 1, 32, 6.8, 0.52);
+        } else if (obs.id === 'station_skill_stove') {
+          const contactY = drawY + drawH * 0.962;
+          // Two wide workbench legs at 0.14 and 0.87 with light ambient under-table shade
+          this.drawSoftContactShadow(ctx, baseCx, contactY - 3, drawW * 0.44, 6.5, 0.2);
+          this.drawSoftContactShadow(ctx, drawX + drawW * 0.14, contactY - 1, 17, 4.8, 0.46);
+          this.drawSoftContactShadow(ctx, drawX + drawW * 0.87, contactY - 1, 17, 4.8, 0.46);
+        } else if (obs.id === 'station_seasoning') {
+          const contactY = drawY + drawH * 0.977;
+          // 3/4 isometric spice table: gentle shadow tucked slightly higher across all 4 table feet
+          this.drawSoftContactShadow(ctx, baseCx, contactY - 6, drawW * 0.4, 7.5, 0.34);
+          this.drawSoftContactShadow(ctx, drawX + drawW * 0.38, contactY - 2, 16, 4.5, 0.42);
+        } else if (obs.id === 'station_recipe_book') {
+          const contactY = drawY + drawH * 0.978;
+          // Three-legged lectern stand
+          this.drawSoftContactShadow(ctx, baseCx, contactY - 4, drawW * 0.35, 6.8, 0.38);
+        } else if (obs.id === 'station_cauldron') {
+          const contactY = drawY + drawH * 0.979;
+          this.drawSoftContactShadow(ctx, baseCx, contactY - 4, drawW * 0.42, 9, 0.44);
+          // Warm campfire light pooling on the stone flagstones beneath the Cauldron
+          const firePool = ctx.createRadialGradient(
+            baseCx,
+            contactY - 2,
+            6,
+            baseCx,
+            contactY - 2,
+            drawW * 0.62,
+          );
+          firePool.addColorStop(0, 'rgba(251, 146, 60, 0.28)');
+          firePool.addColorStop(0.55, 'rgba(245, 158, 11, 0.12)');
+          firePool.addColorStop(1, 'rgba(251, 146, 60, 0)');
+          ctx.fillStyle = firePool;
+          ctx.beginPath();
+          ctx.ellipse(baseCx, contactY - 2, drawW * 0.62, 20, 0, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          const contactY = drawY + drawH * 0.975;
+          this.drawSoftContactShadow(ctx, baseCx, contactY - 4, drawW * 0.38, 7, 0.32);
+        }
+
         ctx.drawImage(stationImg, drawX, drawY, drawW, drawH);
 
         // Decorative mini stack of served bowls resting on the Red-Roof Food Cart counter
@@ -1523,6 +1557,48 @@ export class CanvasRenderer {
       ctx.strokeStyle = '#2b1b12';
       ctx.lineWidth = 4.5;
       this.strokeRoundedRect(ctx, x, y, w, h, 14);
+      ctx.restore();
+    }
+  }
+
+  private drawFlyingIngredients(
+    ctx: CanvasRenderingContext2D,
+    flyingIngredients: readonly FlyingIngredientArc[],
+    elapsedSec: number,
+  ): void {
+    for (const item of flyingIngredients) {
+      if (item.delaySec > 0) continue;
+      const t = Math.max(0, Math.min(1, item.elapsedSec / item.durationSec));
+      const x = item.startX + (item.targetX - item.startX) * t;
+      const linearY = item.startY + (item.targetY - item.startY) * t;
+      const arcHeight = Math.sin(t * Math.PI) * 76;
+      const y = linearY - arcHeight;
+      // Plunge into the bubbling stew at the end of the arc
+      const scale = t > 0.78 ? 1 - ((t - 0.78) / 0.22) * 0.45 : 0.8 + Math.sin(t * Math.PI) * 0.35;
+      const spin = t * Math.PI * 2.2;
+      const ing = INGREDIENTS_BY_ID.get(item.ingredientId);
+      const ingImg = this.assets.getReady(getIngredientSpriteUrl(item.ingredientId));
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(spin);
+      ctx.scale(scale, scale);
+
+      // Warm golden motion sparkle ring
+      const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 20);
+      ctx.beginPath();
+      ctx.arc(0, 0, 14 + pulse * 2, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.32)';
+      ctx.fill();
+
+      if (ingImg) {
+        ctx.drawImage(ingImg, -15, -15, 30, 30);
+      } else {
+        ctx.font = '20px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(ing?.visual.icon ?? '🍄', 0, 0);
+      }
       ctx.restore();
     }
   }
@@ -1946,27 +2022,30 @@ export class CanvasRenderer {
       const idx = goblin.slotIndex;
       const phase = idx * 1.47;
       const speed = 4.2 + (idx % 3) * 0.65;
-      const bob = Math.sin(elapsedSec * speed + phase) * 2.5;
-      const squash = 1 + Math.sin(elapsedSec * speed + phase) * 0.035;
+      const squash = 1 + Math.sin(elapsedSec * speed + phase) * 0.042;
       const scaleVar = 0.94 + (idx % 3) * 0.055;
       const flipX = idx % 2 === 1 ? -1 : 1;
       const gx = goblin.x;
-      const gy = goblin.y + bob;
+      const footY = goblin.y + 24;
 
       ctx.save();
-      // Grounded elliptical contact shadow
-      ctx.beginPath();
-      ctx.ellipse(gx, goblin.y + 26, 22 * scaleVar, 6.8 * scaleVar, 0, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(12, 8, 12, 0.46)';
-      ctx.fill();
+      // Soft feathered contact shadow tucked directly under the goblin's anchored shoes (7.0% bottom pad compensated)
+      this.drawSoftContactShadow(
+        ctx,
+        gx + flipX * 2.5 * scaleVar,
+        footY - 1,
+        20 * scaleVar,
+        5.0 * scaleVar,
+        0.42,
+      );
 
       if (goblinImg) {
-        ctx.translate(gx, gy + 24);
+        ctx.translate(gx, footY);
         ctx.scale(flipX * scaleVar * (2 - squash), scaleVar * squash);
-        ctx.drawImage(goblinImg, -42, -76, 84, 84);
+        ctx.drawImage(goblinImg, -42, -84 * 0.93, 84, 84);
       } else {
         ctx.beginPath();
-        ctx.arc(gx, gy, 21, 0, Math.PI * 2);
+        ctx.arc(gx, goblin.y, 21, 0, Math.PI * 2);
         ctx.fillStyle = '#7da657';
         ctx.fill();
         ctx.strokeStyle = '#1b1416';
@@ -1986,20 +2065,25 @@ export class CanvasRenderer {
       // Joyful catch hop arc + excited bowl toss during catch phase
       const hopY = isCatching
         ? Math.sin(catchT * Math.PI) * 14
-        : Math.abs(Math.sin(elapsedSec * 12)) * 3.5;
+        : Math.abs(Math.sin(elapsedSec * 12)) * 3.0;
       const bowlArcY = isCatching ? Math.sin(catchT * Math.PI) * 18 : 0;
+      const footY = dep.y + 24;
 
       ctx.save();
       ctx.globalAlpha = alpha;
 
-      // Ground shadow shrinks slightly during hop
-      ctx.beginPath();
-      ctx.ellipse(dep.x, dep.y + 25, 21 - hopY * 0.25, 6.2, 0, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(15, 10, 14, 0.38)';
-      ctx.fill();
+      // Soft feathered ground shadow shrinks subtly during joyful catch hop
+      this.drawSoftContactShadow(
+        ctx,
+        dep.x + 2,
+        footY - 1,
+        Math.max(11, 19 - hopY * 0.35),
+        4.8,
+        0.38,
+      );
 
       if (goblinImg) {
-        ctx.drawImage(goblinImg, dep.x - 39, dep.y - 50 - hopY, 78, 78);
+        ctx.drawImage(goblinImg, dep.x - 39, footY - hopY - 78 * 0.93, 78, 78);
       }
       if (dishImg) {
         ctx.drawImage(dishImg, dep.x - 14, dep.y - 64 - hopY - bowlArcY, 28, 28);
@@ -2026,7 +2110,7 @@ export class CanvasRenderer {
   /**
    * Iconic original Chef Knight visual (steam_kitchen.jpg): curves a tall stack of
    * carried dishes dynamically above the chef's toque, bending gracefully opposite
-   * walking momentum, with golden glow for 3x seasoned bowls.
+   * walking momentum, with golden glow for seasoned bowls.
    */
   private drawCarriedDishStack(
     ctx: CanvasRenderingContext2D,
@@ -2037,6 +2121,7 @@ export class CanvasRenderer {
     fallbackIcon: string,
     totalCount: number,
     seasonedCount: number,
+    seasoningMult: number,
     playerVx: number,
     isMoving: boolean,
     elapsedSec: number,
@@ -2094,7 +2179,9 @@ export class CanvasRenderer {
 
     // Compact wooden count pill hovering cleanly above the curved tower
     const label =
-      clampedSeasoned > 0 ? `✨×${totalCount} (3×)` : `×${totalCount}`;
+      clampedSeasoned > 0
+        ? `✨×${totalCount} (${seasoningMult}×)`
+        : `×${totalCount}`;
     ctx.font = '800 11px ui-monospace, SFMono-Regular, system-ui, sans-serif';
     const w = Math.max(36, ctx.measureText(label).width + 14);
     const pillY = topY - 22;
@@ -2129,15 +2216,8 @@ export class CanvasRenderer {
         const baseY = zone.y + zone.height;
         const archImg = this.assets.getReady(CORE_SPRITES.stationDungeonArch);
 
-        // Two-layer grounded doorway threshold shadow
-        ctx.fillStyle = 'rgba(8, 5, 8, 0.42)';
-        ctx.beginPath();
-        ctx.ellipse(cx, baseY + 3, zone.width * 0.6, 15, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(5, 3, 5, 0.66)';
-        ctx.beginPath();
-        ctx.ellipse(cx, baseY + 1, zone.width * 0.46, 8, 0, 0, Math.PI * 2);
-        ctx.fill();
+        // Soft feathered grounded doorway threshold shadow tucked flush to the stone arch base
+        this.drawSoftContactShadow(ctx, cx, baseY - 2, zone.width * 0.56, 11, 0.46);
 
         if (archImg) {
           const boxW = zone.width + 24;
@@ -2635,6 +2715,7 @@ export class CanvasRenderer {
     elapsedSec: number,
     showWeapon: boolean = true,
     adrenalineRemainingSec: number = 0,
+    cleaverTier: 0 | 1 | 2 | 3 = 0,
   ): void {
     const { x, y, radius, aimAngleRad, isMoving } = player;
     const walkWave = isMoving ? Math.sin(elapsedSec * 14) : 0;
@@ -2651,20 +2732,17 @@ export class CanvasRenderer {
       ctx.globalAlpha = 0.6;
     }
 
-    // Grounded contact shadow (shrinks subtly while stepping)
-    const shadowScale = showWeapon ? 1.32 : 1.48;
-    ctx.beginPath();
-    ctx.ellipse(
+    // Soft feathered grounded contact shadow planted directly under Chef Knight's boots
+    const shadowScale = showWeapon ? 1.32 : 1.44;
+    const footY = y + radius * (showWeapon ? 0.92 : 1.0);
+    this.drawSoftContactShadow(
+      ctx,
       x,
-      y + radius * (showWeapon ? 0.96 : 1.04),
+      footY - 1,
       radius * (shadowScale - walkBob * 0.03),
-      radius * (showWeapon ? 0.48 : 0.52),
-      0,
-      0,
-      Math.PI * 2,
+      radius * (showWeapon ? 0.44 : 0.46),
+      0.46,
     );
-    ctx.fillStyle = 'rgba(13, 10, 12, 0.5)';
-    ctx.fill();
 
     // Rolling Pin Adrenaline Boost golden speed aura
     if (showWeapon && adrenalineRemainingSec > 0) {
@@ -2693,7 +2771,7 @@ export class CanvasRenderer {
       ctx.stroke();
     }
 
-    // Animated held Steel Butcher Cleaver swinging through attack arc (Dungeon only)
+    // Animated held Butcher Cleaver with 4-tier visual evolution (Iron -> Damascus -> Sunforged Gold -> Celestial Astral)
     if (showWeapon) {
       let weaponAngle = aimAngleRad + 0.52;
       if (latestSlash) {
@@ -2704,48 +2782,130 @@ export class CanvasRenderer {
         );
         weaponAngle = latestSlash.aimAngleRad - halfSpan + halfSpan * 2 * t;
       }
+      const bladeReach = 40 + cleaverTier * 3.5;
+      const bladeHalfH = 10 + cleaverTier * 1.1;
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(weaponAngle);
-      // Dark wooden cleaver handle
-      ctx.fillStyle = '#6c3e20';
+
+      // Subtle elemental aura glow for Tier 2 (Sunforged) and Tier 3 (Celestial Astral)
+      if (cleaverTier >= 2) {
+        const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 10);
+        ctx.save();
+        ctx.fillStyle =
+          cleaverTier === 3
+            ? `rgba(192, 132, 252, ${(0.22 + pulse * 0.14).toFixed(2)})`
+            : `rgba(251, 191, 36, ${(0.18 + pulse * 0.12).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.ellipse(
+          radius + 13 + (bladeReach - 13) * 0.55,
+          0.5,
+          (bladeReach - 10) * 0.65,
+          bladeHalfH + 4.5,
+          0,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Cleaver handle (evolves wood -> walnut -> gilded crimson -> royal violet-gold)
+      ctx.fillStyle =
+        cleaverTier === 3
+          ? '#4c1d95'
+          : cleaverTier === 2
+            ? '#7c2d12'
+            : cleaverTier === 1
+              ? '#5c3317'
+              : '#6c3e20';
       ctx.strokeStyle = '#1b1416';
       ctx.lineWidth = 2.6;
       this.fillRoundedRect(ctx, radius, -3.5, 15, 7, 2.2);
       this.strokeRoundedRect(ctx, radius, -3.5, 15, 7, 2.2);
-      // Gleaming brushed-steel butcher cleaver blade with metallic gradient
-      const bladeGrad = ctx.createLinearGradient(radius + 13, -10, radius + 40, 11);
-      bladeGrad.addColorStop(0, '#cbd5e1');
-      bladeGrad.addColorStop(0.55, '#f8fafc');
-      bladeGrad.addColorStop(1, '#94a3b8');
+
+      // Metallic bolster collar for Tier 1+
+      if (cleaverTier >= 1) {
+        ctx.fillStyle = cleaverTier >= 2 ? '#fbbf24' : '#e2e8f0';
+        ctx.fillRect(radius + 11, -4.5, 4.5, 9);
+        ctx.strokeRect(radius + 11, -4.5, 4.5, 9);
+      }
+
+      // Cleaver blade metallic gradient per evolution tier
+      const bladeGrad = ctx.createLinearGradient(
+        radius + 13,
+        -bladeHalfH,
+        radius + bladeReach,
+        bladeHalfH + 1,
+      );
+      if (cleaverTier === 3) {
+        bladeGrad.addColorStop(0, '#4f46e5');
+        bladeGrad.addColorStop(0.45, '#a855f7');
+        bladeGrad.addColorStop(0.82, '#e0e7ff');
+        bladeGrad.addColorStop(1, '#fde047');
+      } else if (cleaverTier === 2) {
+        bladeGrad.addColorStop(0, '#d97706');
+        bladeGrad.addColorStop(0.5, '#fef08a');
+        bladeGrad.addColorStop(1, '#f59e0b');
+      } else if (cleaverTier === 1) {
+        bladeGrad.addColorStop(0, '#94a3b8');
+        bladeGrad.addColorStop(0.5, '#f0f9ff');
+        bladeGrad.addColorStop(1, '#7dd3fc');
+      } else {
+        bladeGrad.addColorStop(0, '#cbd5e1');
+        bladeGrad.addColorStop(0.55, '#f8fafc');
+        bladeGrad.addColorStop(1, '#94a3b8');
+      }
+
       ctx.fillStyle = bladeGrad;
       ctx.beginPath();
       ctx.moveTo(radius + 13, -5);
-      ctx.lineTo(radius + 40, -10);
-      ctx.lineTo(radius + 40, 11);
+      ctx.lineTo(radius + bladeReach, -bladeHalfH);
+      ctx.lineTo(radius + bladeReach, bladeHalfH + 1);
       ctx.lineTo(radius + 13, 7.5);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      // Razor edge specular highlight & tiny cleaver hang hole
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(radius + 15, 6.8, 22, 2.4);
+
+      // Golden ornamental spine trim on Tier 2 & 3
+      if (cleaverTier >= 2) {
+        ctx.strokeStyle = cleaverTier === 3 ? '#fef08a' : '#b45309';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(radius + 14, -4.5);
+        ctx.lineTo(radius + bladeReach - 2, -bladeHalfH + 1.2);
+        ctx.stroke();
+      }
+
+      // Razor edge specular highlight & signature cleaver hang hole (or jewel eye on Tier 3)
+      ctx.fillStyle = cleaverTier === 3 ? '#fef08a' : '#ffffff';
+      ctx.fillRect(radius + 15, bladeHalfH - 3.2, bladeReach - 18, 2.5);
       ctx.beginPath();
-      ctx.arc(radius + 34, -4.5, 2.2, 0, Math.PI * 2);
-      ctx.fillStyle = '#1b1416';
+      ctx.arc(radius + bladeReach - 6, -bladeHalfH + 5.2, 2.4, 0, Math.PI * 2);
+      ctx.fillStyle =
+        cleaverTier === 3
+          ? '#fde047'
+          : cleaverTier === 2
+            ? '#fef3c7'
+            : '#1b1416';
       ctx.fill();
+      if (cleaverTier >= 2) {
+        ctx.strokeStyle = '#1b1416';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
     if (chefImg) {
       const sz = showWeapon ? radius * 4.15 : radius * 5.6;
       ctx.save();
-      ctx.translate(x, y + radius * (showWeapon ? 0.92 : 1.0) - walkBob);
+      ctx.translate(x, footY - walkBob);
       ctx.scale((faceLeft ? -1 : 1) * squashX, squashY);
       ctx.drawImage(
         chefImg,
         -sz / 2,
-        -sz * (showWeapon ? 0.8 : 0.82),
+        -sz * 0.957,
         sz,
         sz,
       );

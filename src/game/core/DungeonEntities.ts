@@ -30,6 +30,8 @@ export interface EnemyEntity {
   shellCycleSec?: number;
   /** Biome 2 Ink Squid brief flee burst timer after being hit. */
   inkDashSec?: number;
+  /** Biome 2-4 periodic cozy micro-behavior timer (trot burst, ink puff, sparkle, sizzle). */
+  microBehaviorTimerSec?: number;
 }
 
 export interface EnemyProjectileEntity {

@@ -22,13 +22,13 @@ describe('Original-Faithful 5 Gameplay Polish Optimizations', () => {
     expect(l1Snap.effectiveStats.signatureMasteryLevel).toBe(4);
     expect(l1Snap.run.layerDamageMult).toBeCloseTo(1.0, 5);
 
-    // Advance to Layer 2 and verify +20% Over-the-Door layer damage multiplier
+    // Advance to Layer 2 and verify Over-the-Door layer damage multiplier (+20% base + 30% Golden Hour Lv3 = 1.5x)
     expect(engine.skipToNextLayer()).toBe(true);
     const l2Snap = engine.getSnapshot();
     expect(l2Snap.run.layerIndex).toBe(2);
-    expect(l2Snap.run.layerDamageMult).toBeCloseTo(1.2, 5);
+    expect(l2Snap.run.layerDamageMult).toBeCloseTo(1.5, 5);
 
-    // Verify Spinning Spatulas scales from 2 (lv0) -> 3 (lv2) -> 4 (lv4)
+    // Verify Spinning Spatulas scales from 2 (lv0) -> 3 (lv2) -> 4 (lv4) -> 6 (with Spatula Storm Lv3)
     const combat = new CombatSystem();
     expect(
       combat.getOrbitingSpatulas(0, 0, ['spinning_spatulas'], 0).length,
@@ -39,6 +39,9 @@ describe('Original-Faithful 5 Gameplay Polish Optimizations', () => {
     expect(
       combat.getOrbitingSpatulas(0, 0, ['spinning_spatulas'], 4).length,
     ).toBe(4);
+    expect(
+      combat.getOrbitingSpatulas(0, 0, ['spinning_spatulas'], 4, 3).length,
+    ).toBe(6);
 
     // Trigger Rolling Pin in dungeon and verify 3.0s Adrenaline Boost activates
     const stats = computeEffectiveStats({

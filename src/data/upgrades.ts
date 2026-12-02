@@ -16,11 +16,16 @@ export type UpgradeEffectStat =
   | 'move_speed'
   | 'unlock_signature_skill'
   | 'signature_skill_power'
+  | 'sig_lightning_arcs'
+  | 'sig_rolling_turbo'
+  | 'sig_hammer_quake'
+  | 'sig_spatula_storm'
   // Right branch: Dungeon timer, mob density & portal quota
   | 'run_duration_sec'
   | 'spawn_density_mult'
   | 'chest_spawn_bonus'
   | 'portal_quota_reduction'
+  | 'golden_hour_bonus'
   // Left branch: Economy, seasoning station & gem drops
   | 'dish_price_mult'
   | 'dish_price_exponential'
@@ -33,7 +38,8 @@ export type UpgradeEffectStat =
   | 'serve_speed_mult'
   | 'cauldron_batch_size'
   | 'goblin_assistant_cook'
-  | 'goblin_assistant_serve';
+  | 'goblin_assistant_serve'
+  | 'master_spice_craft';
 
 export interface SkillNodeDef {
   readonly id: string;
@@ -289,6 +295,58 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
       signatureSkillId: 'spinning_spatulas',
     },
   },
+  {
+    id: 'top_sig_lightning_arcs',
+    branch: 'top',
+    name: 'High-Voltage Arcs',
+    nameZh: '高压连锁增压',
+    descriptionZh: '每级增加连锁闪电 +2 次弹射目标，并提升雷电额外伤害 +25%。',
+    maxLevel: 3,
+    prerequisites: ['top_sig_chain_lightning'],
+    stovePos: { x: -2, y: -4 },
+    baseCost: { gold: 450, greenGems: 2 },
+    costGrowth: 3.0,
+    effect: { stat: 'sig_lightning_arcs', valuePerLevel: 1, mode: 'add' },
+  },
+  {
+    id: 'top_sig_rolling_turbo',
+    branch: 'top',
+    name: 'Turbo Dough Roller',
+    nameZh: '涡轮巨型擀面杖',
+    descriptionZh: '每级扩大擀面杖宽度 +22%、缩短冷却 -12%，并延长肾上腺素加速 +0.8 秒！',
+    maxLevel: 3,
+    prerequisites: ['top_sig_rolling_pin'],
+    stovePos: { x: -1, y: -4 },
+    baseCost: { gold: 520, greenGems: 2 },
+    costGrowth: 3.0,
+    effect: { stat: 'sig_rolling_turbo', valuePerLevel: 1, mode: 'add' },
+  },
+  {
+    id: 'top_sig_hammer_quake',
+    branch: 'top',
+    name: 'Tenderizer Quake',
+    nameZh: '震地肉排重锤',
+    descriptionZh: '每级扩大重锤震波半径 +24%、伤害 +30%，满级必定双锤齐落！',
+    maxLevel: 3,
+    prerequisites: ['top_sig_schnitzel_hammer'],
+    stovePos: { x: 1, y: -4 },
+    baseCost: { gold: 600, greenGems: 2 },
+    costGrowth: 3.2,
+    effect: { stat: 'sig_hammer_quake', valuePerLevel: 1, mode: 'add' },
+  },
+  {
+    id: 'top_sig_spatula_storm',
+    branch: 'top',
+    name: 'Whirlwind Spatulas',
+    nameZh: '旋风锅铲阵',
+    descriptionZh: '每级额外召唤 +1 把环绕锅铲（可与精通叠加至 6 把！）并提升转速 +20%。',
+    maxLevel: 3,
+    prerequisites: ['top_sig_spinning_spatulas'],
+    stovePos: { x: 2, y: -4 },
+    baseCost: { gold: 680, greenGems: 2 },
+    costGrowth: 3.2,
+    effect: { stat: 'sig_spatula_storm', valuePerLevel: 1, mode: 'add' },
+  },
 
   // === RIGHT: Dungeon Timer, Mob Density, Swift Portal & Chests ===
   {
@@ -342,6 +400,19 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     baseCost: { gold: 240, greenGems: 3, redGems: 1 },
     costGrowth: 3.2,
     effect: { stat: 'chest_spawn_bonus', valuePerLevel: 1, mode: 'add' },
+  },
+  {
+    id: 'right_golden_hour',
+    branch: 'right',
+    name: 'Golden Rush Hour',
+    nameZh: '黄金冲层加时',
+    descriptionZh: '每级额外增加探险时长 +10 秒，且每次过层后额外叠加 +10% 过门士气伤害！',
+    maxLevel: 3,
+    prerequisites: ['right_fast_portal'],
+    stovePos: { x: 3, y: 0 },
+    baseCost: { gold: 1200, greenGems: 3 },
+    costGrowth: 3.6,
+    effect: { stat: 'golden_hour_bonus', valuePerLevel: 1, mode: 'add' },
   },
 
   // === LEFT: Dish Price, Seasoning Station (3x), Prestige Multiplier, Harvest & Culinary Empire ===
@@ -515,5 +586,18 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     baseCost: { gold: 600, greenGems: 2, redGems: 1 },
     costGrowth: 3.4,
     effect: { stat: 'serve_speed_mult', valuePerLevel: 0.35, mode: 'multiply' },
+  },
+  {
+    id: 'bottom_master_spice',
+    branch: 'bottom',
+    name: 'Master Spice Craft',
+    nameZh: '大师秘料手艺',
+    descriptionZh: '每级使调味料理售价额外再增幅 +50%（满级 4.5×！），并提升地牢香料袋额外掉落 +30%。',
+    maxLevel: 3,
+    prerequisites: ['bottom_express_counter'],
+    stovePos: { x: 0, y: 4 },
+    baseCost: { gold: 1400, greenGems: 3 },
+    costGrowth: 3.8,
+    effect: { stat: 'master_spice_craft', valuePerLevel: 1, mode: 'add' },
   },
 ];

@@ -69,10 +69,10 @@ const BRANCH_META: Record<
 
 const BRANCH_ORDER: readonly SkillBranch[] = ['top', 'left', 'right', 'bottom'];
 
-const GRAPH_W = 716;
-const GRAPH_H = 564;
-const CENTER_X = 376;
-const CENTER_Y = 286;
+const GRAPH_W = 756;
+const GRAPH_H = 768;
+const CENTER_X = 378;
+const CENTER_Y = 384;
 const STEP_X = 94;
 const STEP_Y = 72;
 
@@ -527,7 +527,9 @@ export const SkillTreeModal = memo(function SkillTreeModal({
             </span>
             <span>🌶️ 秘制调味台</span>
             <span className="text-right text-[#b45309]">
-              {effectiveStats.seasoningUnlocked ? '已解锁 (×3)' : '未解锁'}
+              {effectiveStats.seasoningUnlocked
+                ? `已解锁 (×${3 + effectiveStats.masterSpiceLevel * 0.5})`
+                : '未解锁'}
             </span>
             <span>🍲 每锅产量</span>
             <span className="text-right text-[#9a3412]">
@@ -850,7 +852,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                 <span
                   data-testid="skill-branch-label-right"
                   className="pointer-events-none absolute z-20 -translate-y-1/2 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-2.5 py-0.5 text-[10px] font-black whitespace-nowrap text-[#075985] shadow-sm"
-                  style={{ left: CENTER_X + 2 * STEP_X + 52, top: CENTER_Y }}
+                  style={{ right: 22, top: CENTER_Y - 118 }}
                 >
                   ➡️ 时长 · 怪潮
                 </span>

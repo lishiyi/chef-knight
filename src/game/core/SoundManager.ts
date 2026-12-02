@@ -17,6 +17,7 @@ export type SfxKind =
   | 'hit'
   | 'kill'
   | 'pickup'
+  | 'ingredient_plop'
   | 'chest'
   | 'cook_complete'
   | 'coin'
@@ -75,6 +76,7 @@ export class SoundManager {
   private bgmBiome: BiomeId = 'fungal_foyer';
   private bgmTimer: ReturnType<typeof setInterval> | null = null;
   private bgmStep = 0;
+  private lastSfxTime: Partial<Record<SfxKind, number>> = {};
 
   setMuted(muted: boolean): void {
     this.muted = muted;
@@ -182,60 +184,84 @@ export class SoundManager {
     }
 
     const now = ctx.currentTime;
+    // Prevent overlapping multi-hit spikes from stacking raw oscillators and clipping
+    const minGapSec =
+      kind === 'hit' || kind === 'kill' || kind === 'pickup'
+        ? 0.045
+        : kind === 'lightning' || kind === 'hammer' || kind === 'hurt'
+          ? 0.08
+          : 0.025;
+    const prevTime = this.lastSfxTime[kind] ?? -1;
+    if (prevTime >= 0 && now - prevTime < minGapSec) {
+      return;
+    }
+    this.lastSfxTime[kind] = now;
+
     try {
       switch (kind) {
         case 'swing':
-          this.tone(ctx, 'triangle', 320, 140, now, 0.08, 0.08);
+          this.tone(ctx, 'triangle', 310, 145, now, 0.075, 0.065, 'sfx', 950);
           break;
         case 'hit':
-          this.tone(ctx, 'square', 210, 95, now, 0.06, 0.09);
+          // Warm woody cleaver thump (no harsh raw square buzz)
+          this.tone(ctx, 'triangle', 220, 92, now, 0.065, 0.07, 'sfx', 680);
+          this.tone(ctx, 'sine', 135, 68, now, 0.055, 0.055, 'sfx', 480);
           break;
         case 'kill':
-          this.tone(ctx, 'triangle', 420, 680, now, 0.09, 0.11);
+          this.tone(ctx, 'triangle', 400, 620, now, 0.085, 0.085, 'sfx', 1500);
           break;
         case 'pickup':
-          this.tone(ctx, 'sine', 660, 990, now, 0.08, 0.09);
+          this.tone(ctx, 'sine', 640, 920, now, 0.075, 0.075, 'sfx', 2200);
+          break;
+        case 'ingredient_plop':
+          // Cozy water-drop "plop!" when an ingredient arcs into the boiling pot
+          this.tone(ctx, 'sine', 340, 620, now, 0.07, 0.08, 'sfx', 1600);
           break;
         case 'chest':
-          this.tone(ctx, 'triangle', 523, 659, now, 0.1, 0.11);
-          this.tone(ctx, 'triangle', 659, 1046, now + 0.09, 0.16, 0.12);
+          this.tone(ctx, 'triangle', 523, 659, now, 0.1, 0.095, 'sfx', 1800);
+          this.tone(ctx, 'triangle', 659, 1046, now + 0.09, 0.15, 0.1, 'sfx', 2200);
           break;
         case 'cook_complete':
-          this.tone(ctx, 'sine', 587, 880, now, 0.12, 0.11);
-          this.tone(ctx, 'sine', 880, 1175, now + 0.1, 0.15, 0.1);
+          this.tone(ctx, 'sine', 587, 880, now, 0.11, 0.095, 'sfx', 2200);
+          this.tone(ctx, 'sine', 880, 1175, now + 0.1, 0.14, 0.085, 'sfx', 2400);
           break;
         case 'coin':
-          this.tone(ctx, 'sine', 988, 1319, now, 0.07, 0.1);
-          this.tone(ctx, 'sine', 1319, 1568, now + 0.06, 0.1, 0.09);
+          this.tone(ctx, 'sine', 960, 1280, now, 0.065, 0.085, 'sfx', 2600);
+          this.tone(ctx, 'sine', 1280, 1520, now + 0.055, 0.09, 0.075, 'sfx', 2600);
           break;
         case 'upgrade':
-          this.tone(ctx, 'triangle', 440, 554, now, 0.08, 0.1);
-          this.tone(ctx, 'triangle', 554, 659, now + 0.07, 0.08, 0.1);
-          this.tone(ctx, 'triangle', 659, 880, now + 0.14, 0.16, 0.11);
+          this.tone(ctx, 'triangle', 440, 554, now, 0.08, 0.09, 'sfx', 1800);
+          this.tone(ctx, 'triangle', 554, 659, now + 0.07, 0.08, 0.09, 'sfx', 2000);
+          this.tone(ctx, 'triangle', 659, 880, now + 0.14, 0.15, 0.1, 'sfx', 2200);
           break;
         case 'hurt':
-          this.tone(ctx, 'sawtooth', 180, 72, now, 0.14, 0.12);
+          // Soft muffled knock (no harsh sawtooth screech)
+          this.tone(ctx, 'triangle', 165, 76, now, 0.13, 0.085, 'sfx', 520);
           break;
         case 'lightning':
-          this.tone(ctx, 'sawtooth', 1200, 320, now, 0.11, 0.09);
+          // Filtered crisp electric sparkle (replaces piercing 1200Hz raw sawtooth)
+          this.tone(ctx, 'triangle', 740, 390, now, 0.09, 0.055, 'sfx', 1350);
+          this.tone(ctx, 'sine', 960, 620, now + 0.02, 0.07, 0.04, 'sfx', 1800);
           break;
         case 'rolling_pin':
-          this.tone(ctx, 'triangle', 160, 110, now, 0.16, 0.12);
+          this.tone(ctx, 'triangle', 160, 108, now, 0.15, 0.095, 'sfx', 640);
           break;
         case 'hammer':
-          this.tone(ctx, 'sawtooth', 120, 48, now, 0.2, 0.16);
+          // Warm deep sub-bass slam (replaces harsh loud raw sawtooth explosion)
+          this.tone(ctx, 'sine', 118, 42, now, 0.18, 0.11, 'sfx', 380);
+          this.tone(ctx, 'triangle', 195, 68, now, 0.12, 0.07, 'sfx', 540);
           break;
         case 'achievement':
-          this.tone(ctx, 'triangle', 523, 659, now, 0.1, 0.12);
-          this.tone(ctx, 'triangle', 659, 784, now + 0.09, 0.1, 0.12);
-          this.tone(ctx, 'triangle', 784, 1046, now + 0.18, 0.22, 0.14);
+          this.tone(ctx, 'triangle', 523, 659, now, 0.1, 0.1, 'sfx', 2000);
+          this.tone(ctx, 'triangle', 659, 784, now + 0.09, 0.1, 0.1, 'sfx', 2200);
+          this.tone(ctx, 'triangle', 784, 1046, now + 0.18, 0.2, 0.12, 'sfx', 2400);
           break;
         case 'portal':
-          this.tone(ctx, 'sine', 330, 660, now, 0.18, 0.11);
-          this.tone(ctx, 'triangle', 660, 990, now + 0.12, 0.22, 0.1);
+          this.tone(ctx, 'sine', 330, 660, now, 0.17, 0.095, 'sfx', 1800);
+          this.tone(ctx, 'triangle', 660, 990, now + 0.12, 0.2, 0.085, 'sfx', 2000);
           break;
         case 'timer_tick':
-          this.tone(ctx, 'sine', 880, 660, now, 0.06, 0.07);
+          this.tone(ctx, 'sine', 840, 640, now, 0.055, 0.06, 'sfx', 1800);
           break;
       }
     } catch {
@@ -352,6 +378,7 @@ export class SoundManager {
     durationSec: number,
     peakGain: number,
     channel: 'sfx' | 'bgm' = 'sfx',
+    lowpassHz?: number,
   ): void {
     const channelScale =
       this.masterVolume * (channel === 'bgm' ? this.bgmVolume : this.sfxVolume);
@@ -372,7 +399,16 @@ export class SoundManager {
     gain.gain.linearRampToValueAtTime(scaledGain, startTime + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0001, startTime + durationSec);
 
-    osc.connect(gain);
+    if (lowpassHz && typeof ctx.createBiquadFilter === 'function') {
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(lowpassHz, startTime);
+      filter.Q.setValueAtTime(0.7, startTime);
+      osc.connect(filter);
+      filter.connect(gain);
+    } else {
+      osc.connect(gain);
+    }
     gain.connect(ctx.destination);
     osc.start(startTime);
     osc.stop(startTime + durationSec + 0.015);

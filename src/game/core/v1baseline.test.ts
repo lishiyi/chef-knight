@@ -69,11 +69,11 @@ describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
     engine.grantDebugCurrency('redGems', 10);
     expect(engine.purchaseSkill('top_sig_chain_lightning')).toBe(false);
 
-    // Max all skills -> 345° near-full-circle sweep, 120s run duration, Master Chef achievement
+    // Max all skills -> 345° near-full-circle sweep, 150s run duration (incl. Golden Hour Lv3), Master Chef achievement
     engine.maxAllSkills();
     const maxed = engine.getSnapshot();
     expect(maxed.effectiveStats.attackArcDeg).toBe(345);
-    expect(maxed.effectiveStats.runDurationSec).toBe(120);
+    expect(maxed.effectiveStats.runDurationSec).toBe(150);
     expect(maxed.effectiveStats.goblinCookCount).toBe(2);
     expect(maxed.effectiveStats.goblinServerCount).toBe(2);
     expect(maxed.unlockedSignatureSkills).toHaveLength(4);
@@ -343,8 +343,8 @@ describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
     expect(formatNumber(5_000_000_000_000)).toBe('5T');
     expect(formatNumber(6_220_000_000_000_000)).toBe('6.22Qa');
 
-    // 2) Expanded 28-node Four-Way Stove Skill Tree has zero overlapping grid coordinates
-    expect(SKILL_TREE_NODES).toHaveLength(28);
+    // 2) Expanded 34-node Four-Way Stove Skill Tree has zero overlapping grid coordinates
+    expect(SKILL_TREE_NODES).toHaveLength(34);
     const coordKeys = new Set(
       SKILL_TREE_NODES.map((n) => `${n.stovePos.x},${n.stovePos.y}`),
     );

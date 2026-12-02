@@ -664,6 +664,15 @@ export const HUD = memo(function HUD({
                   >
                     {snapshot.run.timeRemainingSec.toFixed(1)}s
                   </span>
+                  {snapshot.settings.classicSharedTimer && (
+                    <span
+                      data-testid="hud-classic-timer-badge"
+                      className="rounded border border-amber-500/70 bg-amber-950/80 px-1 py-0.5 text-[9px] font-black text-amber-200"
+                      title="经典连闯总计时模式：1~4 层共享单次倒计时"
+                    >
+                      连闯
+                    </span>
+                  )}
                 </div>
               </div>
             </div>

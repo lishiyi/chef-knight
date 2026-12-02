@@ -448,6 +448,9 @@ export function App() {
           open
           snapshot={snapshot}
           onEnterBiome={handleEnterBiome}
+          onToggleClassicSharedTimer={(enabled) =>
+            handleUpdateSettings({ classicSharedTimer: enabled })
+          }
           onClose={handleCloseModal}
         />
       )}

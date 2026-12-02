@@ -8,6 +8,10 @@ import {
 import { ENEMIES, SKILL_TREE_NODES } from '@/data';
 import { Camera } from '@/game/render/Camera';
 import {
+  CookingSystem,
+  getSeasoningMultiplier,
+} from '@/game/systems/CookingSystem';
+import {
   computeEffectiveStats,
   computeSkillNodeCost,
 } from '@/game/systems/ProgressionSystem';
@@ -371,5 +375,91 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     expect(engine.getSnapshot().cooking.activeRecipeId).toBe('garlic_shrimp_bowl');
 
     engine.destroy();
+  });
+
+  it('supports 34-node signature sub-branches, Classic Shared Timer mode, Flying Ingredients into Cauldron, and Master Spice multiplier scaling', () => {
+    // 1) All 6 new signature & late-game skill nodes aggregate cleanly in computeEffectiveStats
+    const stats = computeEffectiveStats({
+      top_sig_lightning_arcs: 3,
+      top_sig_rolling_turbo: 3,
+      top_sig_hammer_quake: 3,
+      top_sig_spatula_storm: 3,
+      right_golden_hour: 3,
+      bottom_master_spice: 3,
+    });
+    expect(stats.lightningArcsLevel).toBe(3);
+    expect(stats.rollingTurboLevel).toBe(3);
+    expect(stats.hammerQuakeLevel).toBe(3);
+    expect(stats.spatulaStormLevel).toBe(3);
+    expect(stats.goldenHourLevel).toBe(3);
+    expect(stats.masterSpiceLevel).toBe(3);
+    expect(stats.runDurationSec).toBe(INITIAL_RUN_DURATION_SEC + 30);
+    expect(getSeasoningMultiplier(0)).toBe(3);
+    expect(getSeasoningMultiplier(3)).toBe(4.5);
+
+    // 2) Classic Shared Timer mode preserves countdown across layers, while default resets per layer
+    const { storage } = createTrackedStorage();
+    const engine = new GameEngine(new SaveManager('test_classic_timer', storage));
+    engine.goToScene('kitchen');
+    engine.updateSettings({ classicSharedTimer: true });
+    engine.goToScene('dungeon');
+    const startSec = engine.getSnapshot().run.timeRemainingSec;
+    for (let i = 0; i < 120; i += 1) {
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    }
+    const beforeAdvanceSec = engine.getSnapshot().run.timeRemainingSec;
+    expect(beforeAdvanceSec).toBeLessThan(startSec - 1.5);
+    expect(engine.skipToNextLayer()).toBe(true);
+    expect(engine.getSnapshot().run.layerIndex).toBe(2);
+    expect(engine.getSnapshot().run.timeRemainingSec).toBeCloseTo(beforeAdvanceSec, 2);
+
+    // Switching back to per-layer reset restores full timer on next layer transition
+    engine.updateSettings({ classicSharedTimer: false });
+    expect(engine.skipToNextLayer()).toBe(true);
+    expect(engine.getSnapshot().run.layerIndex).toBe(3);
+    expect(engine.getSnapshot().run.timeRemainingSec).toBeCloseTo(startSec, 2);
+    engine.destroy();
+
+    // 3) CookingSystem spawns FlyingIngredientArcs on cook start and triggers onIngredientPlop upon arrival
+    const cooking = new CookingSystem();
+    const inv: Record<string, number> = { mushroom: 4 };
+    const cooked: Record<string, number> = {};
+    let plops = 0;
+    const res = cooking.tryStartCooking({
+      recipeId: 'mushroom_soup',
+      unlockedRecipes: ['mushroom_soup'],
+      inventory: inv,
+      cookSpeedMult: 1,
+      sourceX: 600,
+      sourceY: 500,
+    });
+    expect(res.started).toBe(true);
+    expect(cooking.getFlyingIngredients().length).toBeGreaterThanOrEqual(1);
+    for (let i = 0; i < 45; i += 1) {
+      cooking.stepKitchen({
+        dtSec: FIXED_TIMESTEP_SEC,
+        nearCauldron: false,
+        nearCounter: false,
+        allowAutoInteract: false,
+        goblinCookCount: 0,
+        goblinServerCount: 0,
+        selectedRecipeId: 'mushroom_soup',
+        unlockedRecipes: ['mushroom_soup'],
+        inventory: inv,
+        cookedDishes: cooked,
+        cookSpeedMult: 1,
+        dishPriceMult: 1,
+        callbacks: {
+          onCookStarted: () => {},
+          onIngredientPlop: () => {
+            plops += 1;
+          },
+          onDishCooked: () => {},
+          onDishServed: () => {},
+        },
+      });
+    }
+    expect(plops).toBeGreaterThanOrEqual(1);
+    expect(cooking.getFlyingIngredients()).toHaveLength(0);
   });
 });

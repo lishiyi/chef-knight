@@ -115,10 +115,15 @@ const SKILL_NODE_SPRITES: Readonly<Record<string, string>> = {
   top_sig_rolling_pin: getSignatureSpriteUrl('rolling_pin'),
   top_sig_schnitzel_hammer: getSignatureSpriteUrl('schnitzel_hammer'),
   top_sig_spinning_spatulas: getSignatureSpriteUrl('spinning_spatulas'),
+  top_sig_lightning_arcs: getSignatureSpriteUrl('chain_lightning'),
+  top_sig_rolling_turbo: getSignatureSpriteUrl('rolling_pin'),
+  top_sig_hammer_quake: getSignatureSpriteUrl('schnitzel_hammer'),
+  top_sig_spatula_storm: getSignatureSpriteUrl('spinning_spatulas'),
   right_extra_time: CORE_SPRITES.portalDescent,
   right_mob_density: getEnemySpriteUrl('mushroom'),
   right_fast_portal: CORE_SPRITES.portalDescent,
   right_extra_chests: CORE_SPRITES.chestGreen,
+  right_golden_hour: CORE_SPRITES.portalDescent,
   left_gourmet_pricing: CURRENCY_SPRITE_MAP.gold,
   left_seasoning_station: CORE_SPRITES.stationSeasoning,
   left_gem_hunter: CURRENCY_SPRITE_MAP.greenGems,
@@ -132,6 +137,7 @@ const SKILL_NODE_SPRITES: Readonly<Record<string, string>> = {
   bottom_swift_boots: CORE_SPRITES.stationRamenCart,
   bottom_batch_cauldron: CORE_SPRITES.stationCauldron,
   bottom_express_counter: CORE_SPRITES.stationRamenCart,
+  bottom_master_spice: CORE_SPRITES.spiceBag,
 };
 
 export function getSkillNodeSpriteUrl(nodeId: string): string {

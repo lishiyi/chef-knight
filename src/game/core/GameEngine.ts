@@ -43,6 +43,7 @@ import {
   distancePointToRect,
   getBestAffordableRecipeId,
   getHighestUnlockedRecipeId,
+  getSeasoningMultiplier,
   getTotalCookedCount,
   MovementSystem,
   pickBestDishToServe,
@@ -653,11 +654,14 @@ export class GameEngine {
     if (this.sceneMachine.state !== 'kitchen') {
       return false;
     }
+    const player = this.movementSystem.getPlayerState();
     const result = this.cookingSystem.tryStartCooking({
       recipeId: this.saveData.selectedRecipeId,
       unlockedRecipes: this.saveData.unlockedRecipes,
       inventory: this.saveData.inventory,
       cookSpeedMult: this.effectiveStats.cookSpeedMult,
+      sourceX: player.x,
+      sourceY: player.y,
       onCookStarted: (recipe) => this.handleCookStarted(recipe),
     });
     if (result.started) {
@@ -712,6 +716,7 @@ export class GameEngine {
       cookedDishes: this.saveData.cookedDishes,
       dishPriceMult: this.effectiveStats.dishPriceMult,
       serveSpeedMult: this.effectiveStats.serveSpeedMult,
+      masterSpiceLevel: this.effectiveStats.masterSpiceLevel,
       featuredRecipeId: this.featuredRecipeId,
       seasoningState: this.saveData,
       onDishServed: (recipe, gold, seasoned, featured) =>
@@ -1276,6 +1281,7 @@ export class GameEngine {
         signatureCooldowns: this.combatSystem.getSignatureCooldownRatios(
           this.effectiveStats.unlockedSignatureSkills,
           this.effectiveStats.signatureCooldownMult,
+          this.effectiveStats.rollingTurboLevel,
         ),
         adrenalineRemainingSec: this.combatSystem.getAdrenalineRemainingSec(),
         layerDamageMult: this.getLayerDamageMult(),
@@ -1791,11 +1797,14 @@ export class GameEngine {
         nearCounter,
         nearSeasoning,
         allowAutoInteract: this.activeModal === 'none',
+        cookSourceX: player.x,
+        cookSourceY: player.y,
         goblinCookCount: this.effectiveStats.goblinCookCount,
         goblinServerCount: this.effectiveStats.goblinServerCount,
         unlockedBiomeCount: this.saveData.unlockedBiomes.length,
         maxCustomerQueue: this.effectiveStats.maxCustomerQueue,
         serveSpeedMult: this.effectiveStats.serveSpeedMult,
+        masterSpiceLevel: this.effectiveStats.masterSpiceLevel,
         selectedRecipeId: this.saveData.selectedRecipeId,
         featuredRecipeId: this.featuredRecipeId,
         preferredBiomeId:
@@ -1813,6 +1822,19 @@ export class GameEngine {
         },
         callbacks: {
           onCookStarted: (recipe) => this.handleCookStarted(recipe),
+          onIngredientPlop: (x, y) => {
+            this.sound.play('ingredient_plop');
+            this.renderer.effects.spawnBurst({
+              x,
+              y,
+              color: '#fef08a',
+              count: 6,
+              speed: 72,
+              size: 3.6,
+              lifeSec: 0.28,
+              shape: 'circle',
+            });
+          },
           onDishCooked: (recipe, batchQty) =>
             this.handleDishCooked(recipe, batchQty),
           onDishSeasoned: (seasonedCount, remainingBags) =>
@@ -2137,9 +2159,11 @@ export class GameEngine {
     const nextLayer = (this.runState.layerIndex + 1) as 2 | 3 | 4;
     this.runState.layerIndex = nextLayer;
     this.runState.layerKills = 0;
-    // Original Chef Knight fidelity: each dungeon layer gets a fresh countdown timer!
-    this.runState.timeRemainingSec = this.runState.durationSec;
-    this.lastLowTimeTickInt = -1;
+    const classicShared = this.saveData.settings.classicSharedTimer;
+    if (!classicShared) {
+      this.runState.timeRemainingSec = this.runState.durationSec;
+      this.lastLowTimeTickInt = -1;
+    }
 
     this.combatSystem.clearLayerEntities();
     this.combatSystem.syncPlayerStats(
@@ -2165,7 +2189,9 @@ export class GameEngine {
       layerIndex: nextLayer,
     });
     this.showNotice(
-      `⬇️ 已进入第 ${nextLayer}/4 层！本层计时已重置 · 过门增伤 +${bonusPct}%`,
+      classicShared
+        ? `⬇️ 已进入第 ${nextLayer}/4 层！经典连闯总计时延续 · 过门增伤 +${bonusPct}%`
+        : `⬇️ 已进入第 ${nextLayer}/4 层！本层计时已重置 · 过门增伤 +${bonusPct}%`,
     );
     this.markSnapshotDirty();
     this.flushSnapshotNow();
@@ -2348,10 +2374,11 @@ export class GameEngine {
         lifeSec: 0.48,
         shape: 'spark',
       });
+      const spiceMult = getSeasoningMultiplier(this.effectiveStats.masterSpiceLevel);
       this.renderer.effects.spawnFloatingText({
         x: station.x + station.width / 2,
         y: station.y - 16,
-        text: '✨ 撒秘制香料 · 3×售价！',
+        text: `✨ 撒秘制香料 · ${spiceMult}×售价！`,
         color: '#fde047',
         durationSec: 0.95,
       });
@@ -2389,11 +2416,13 @@ export class GameEngine {
         lifeSec: 0.48,
         shape: 'spark',
       });
+      const spiceMult = getSeasoningMultiplier(this.effectiveStats.masterSpiceLevel);
+      const comboMult = Math.round(spiceMult * 1.8 * 10) / 10;
       const prefix =
         seasoned && featured
-          ? '👑✨5.4× '
+          ? `👑✨${comboMult}× `
           : seasoned
-            ? '✨3× '
+            ? `✨${spiceMult}× `
             : featured
               ? '👑热门×1.8 '
               : '';
@@ -2409,7 +2438,8 @@ export class GameEngine {
   }
 
   private getLayerDamageMult(): number {
-    return 1 + Math.max(0, (this.runState?.layerIndex ?? 1) - 1) * 0.2;
+    const perLayerStep = 0.2 + Math.max(0, this.effectiveStats?.goldenHourLevel ?? 0) * 0.1;
+    return 1 + Math.max(0, (this.runState?.layerIndex ?? 1) - 1) * perLayerStep;
   }
 
   private rollFeaturedRecipe(): void {
@@ -2641,6 +2671,15 @@ export class GameEngine {
     const showCursorReticle =
       this.input.getLastInputKind() === 'mouse' && this.input.hasMouseMoved();
 
+    const cleaverTier: 0 | 1 | 2 | 3 =
+      this.effectiveStats.damage >= 120
+        ? 3
+        : this.effectiveStats.damage >= 55
+          ? 2
+          : this.effectiveStats.damage >= 24
+            ? 1
+            : 0;
+
     this.renderer.render({
       scene: this.sceneMachine.state,
       layout: this.activeLayout,
@@ -2653,6 +2692,7 @@ export class GameEngine {
       playerHitFlashSec: hp.hitFlashTimerSec,
       adrenalineRemainingSec: this.combatSystem.getAdrenalineRemainingSec(),
       attackCooldownRatio: cooldownRatio,
+      cleaverTier,
       enemies: this.combatSystem.enemies,
       enemyProjectiles: this.combatSystem.enemyProjectiles,
       traps: this.combatSystem.traps,
@@ -2671,6 +2711,7 @@ export class GameEngine {
         player.y,
         this.effectiveStats.unlockedSignatureSkills,
         this.effectiveStats.signatureMasteryLevel,
+        this.effectiveStats.spatulaStormLevel,
       ),
       kitchenState: {
         activeRecipeId: this.saveData.selectedRecipeId,
@@ -2688,6 +2729,9 @@ export class GameEngine {
           totalCookedDishes,
           Math.max(0, this.saveData.seasonedDishCount),
         ),
+        seasoningMult: getSeasoningMultiplier(
+          this.effectiveStats.masterSpiceLevel,
+        ),
         carriedDishId: this.cachedBestCarriedId,
         carriedDishIcon: this.cachedBestCarriedIcon,
         carriedDishStack: this.cachedCarriedDishStack,
@@ -2699,6 +2743,7 @@ export class GameEngine {
         customers: this.cookingSystem.getCustomers(),
         departingCustomers: this.cookingSystem.getDepartingCustomers(),
         flyingDishes: this.cookingSystem.getFlyingDishes(),
+        flyingIngredients: this.cookingSystem.getFlyingIngredients(),
       },
       nearbyInteractable: this.movementSystem.getNearbyInteractable(),
       walkTarget: this.kitchenWalkTarget

@@ -50,8 +50,21 @@ export interface FlyingDishArc {
   readonly featured: boolean;
 }
 
+export interface FlyingIngredientArc {
+  readonly id: string;
+  readonly ingredientId: string;
+  readonly startX: number;
+  readonly startY: number;
+  readonly targetX: number;
+  readonly targetY: number;
+  elapsedSec: number;
+  readonly durationSec: number;
+  delaySec: number;
+}
+
 export interface KitchenStepCallbacks {
   readonly onCookStarted: (recipe: RecipeDef) => void;
+  readonly onIngredientPlop?: (x: number, y: number) => void;
   readonly onDishCooked: (recipe: RecipeDef, batchQty: number) => void;
   readonly onDishSeasoned?: (seasonedCount: number, remainingBags: number) => void;
   readonly onDishServed: (
@@ -68,6 +81,10 @@ const SEASON_DEBOUNCE_SEC = 0.28;
 const SEASONING_VALUE_MULTIPLIER = 3;
 export const FEATURED_RECIPE_MULTIPLIER = 1.8;
 const GOBLIN_SLIDE_SPEED = 220;
+
+export function getSeasoningMultiplier(masterSpiceLevel: number = 0): number {
+  return SEASONING_VALUE_MULTIPLIER + Math.max(0, masterSpiceLevel) * 0.5;
+}
 
 /** Queue slots positioned in the lower-left foreground in front of the red-roofed Food Cart (up to 8 goblins during peak rush). */
 const CUSTOMER_QUEUE_SLOTS: readonly { readonly x: number; readonly y: number }[] = [
@@ -193,6 +210,7 @@ export class CookingSystem implements IGameSystem {
   private readonly customers: GoblinCustomer[] = [];
   private readonly departingCustomers: DepartingGoblin[] = [];
   private readonly flyingDishes: FlyingDishArc[] = [];
+  private readonly flyingIngredients: FlyingIngredientArc[] = [];
   private customerSpawnTimerSec = BASE_CUSTOMER_RESPAWN_INTERVAL_SEC;
   private serveCooldownSec = 0;
   private seasonCooldownSec = 0;
@@ -212,6 +230,7 @@ export class CookingSystem implements IGameSystem {
     this.serveCooldownSec = 0;
     this.seasonCooldownSec = 0;
     this.flyingDishes.length = 0;
+    this.flyingIngredients.length = 0;
   }
 
   dispose(): void {
@@ -219,6 +238,7 @@ export class CookingSystem implements IGameSystem {
     this.customers.length = 0;
     this.departingCustomers.length = 0;
     this.flyingDishes.length = 0;
+    this.flyingIngredients.length = 0;
     this.eventBus = null;
   }
 
@@ -227,6 +247,7 @@ export class CookingSystem implements IGameSystem {
     this.customers.length = 0;
     this.departingCustomers.length = 0;
     this.flyingDishes.length = 0;
+    this.flyingIngredients.length = 0;
     this.serveCooldownSec = 0;
     this.seasonCooldownSec = 0;
     this.customerSpawnTimerSec = BASE_CUSTOMER_RESPAWN_INTERVAL_SEC;
@@ -259,6 +280,10 @@ export class CookingSystem implements IGameSystem {
     return this.flyingDishes;
   }
 
+  getFlyingIngredients(): readonly FlyingIngredientArc[] {
+    return this.flyingIngredients;
+  }
+
   /**
    * Atomically validates and deducts all recipe ingredients to start a cook job.
    * Rejects duplicate calls while a dish is already boiling (Phase 5 #4 debounce).
@@ -268,6 +293,8 @@ export class CookingSystem implements IGameSystem {
     unlockedRecipes: readonly string[];
     inventory: Record<string, number>;
     cookSpeedMult: number;
+    sourceX?: number;
+    sourceY?: number;
     onCookStarted?: (recipe: RecipeDef) => void;
   }): { started: boolean; reason?: 'busy' | 'locked' | 'missing_ingredients' } {
     if (this.activeCook !== null) {
@@ -304,6 +331,37 @@ export class CookingSystem implements IGameSystem {
       elapsedSec: 0,
       durationSec,
     };
+
+    // Spawn cheerful parabolic flying ingredients arcing from Chef / Sous-Chef into the Cauldron mouth!
+    const srcX = options.sourceX ?? 624;
+    const srcY = options.sourceY ?? 490;
+    const cauldronMouthX = 706;
+    const cauldronMouthY = 394;
+    const spawnedList: string[] = [];
+    for (const req of recipe.ingredients) {
+      const visualCopies = Math.min(2, Math.max(1, req.quantity));
+      for (let c = 0; c < visualCopies && spawnedList.length < 4; c += 1) {
+        spawnedList.push(req.ingredientId);
+      }
+    }
+    for (let idx = 0; idx < spawnedList.length; idx += 1) {
+      this.goblinSeq += 1;
+      const spreadX = (idx - (spawnedList.length - 1) / 2) * 14;
+      this.flyingIngredients.push({
+        id: `ing_fly_${this.goblinSeq}`,
+        ingredientId: spawnedList[idx]!,
+        startX: srcX + spreadX * 0.5,
+        startY: srcY - 22,
+        targetX: cauldronMouthX + spreadX * 0.45,
+        targetY: cauldronMouthY,
+        elapsedSec: 0,
+        durationSec: 0.34,
+        delaySec: idx * 0.065,
+      });
+    }
+    if (this.flyingIngredients.length > 12) {
+      this.flyingIngredients.splice(0, this.flyingIngredients.length - 12);
+    }
 
     this.eventBus?.emit('cooking:started', {
       recipeId: recipe.id,
@@ -361,6 +419,7 @@ export class CookingSystem implements IGameSystem {
     cookedDishes: Record<string, number>;
     dishPriceMult: number;
     serveSpeedMult?: number;
+    masterSpiceLevel?: number;
     featuredRecipeId?: string | null;
     seasoningState?: { seasonedDishCount: number };
     onDishServed: (
@@ -417,8 +476,9 @@ export class CookingSystem implements IGameSystem {
       1,
       Math.round(recipe.sellPriceGold * mult * featuredMult),
     );
+    const seasoningMult = getSeasoningMultiplier(options.masterSpiceLevel ?? 0);
     const goldEarned = seasoned
-      ? baseGold * SEASONING_VALUE_MULTIPLIER
+      ? Math.round(baseGold * seasoningMult)
       : baseGold;
 
     // Pop front goblin into cheerful bowl-catch hop then walk-off state
@@ -475,11 +535,14 @@ export class CookingSystem implements IGameSystem {
     nearCounter: boolean;
     nearSeasoning?: boolean;
     allowAutoInteract: boolean;
+    cookSourceX?: number;
+    cookSourceY?: number;
     goblinCookCount: number;
     goblinServerCount: number;
     unlockedBiomeCount?: number;
     maxCustomerQueue?: number;
     serveSpeedMult?: number;
+    masterSpiceLevel?: number;
     selectedRecipeId: string;
     featuredRecipeId?: string | null;
     preferredBiomeId?: BiomeId;
@@ -500,11 +563,14 @@ export class CookingSystem implements IGameSystem {
       nearCounter,
       nearSeasoning = false,
       allowAutoInteract,
+      cookSourceX,
+      cookSourceY,
       goblinCookCount,
       goblinServerCount,
       unlockedBiomeCount = 1,
       maxCustomerQueue = 4,
       serveSpeedMult = 1,
+      masterSpiceLevel = 0,
       selectedRecipeId,
       featuredRecipeId = null,
       preferredBiomeId,
@@ -535,6 +601,20 @@ export class CookingSystem implements IGameSystem {
       arc.elapsedSec += dtSec;
       if (arc.elapsedSec >= arc.durationSec) {
         this.flyingDishes.splice(i, 1);
+      }
+    }
+
+    // Advance flying ingredient arcs into cauldron with plop splash callback
+    for (let i = this.flyingIngredients.length - 1; i >= 0; i -= 1) {
+      const ing = this.flyingIngredients[i]!;
+      if (ing.delaySec > 0) {
+        ing.delaySec = Math.max(0, ing.delaySec - dtSec);
+        continue;
+      }
+      ing.elapsedSec += dtSec;
+      if (ing.elapsedSec >= ing.durationSec) {
+        this.flyingIngredients.splice(i, 1);
+        callbacks.onIngredientPlop?.(ing.targetX, ing.targetY);
       }
     }
 
@@ -620,11 +700,15 @@ export class CookingSystem implements IGameSystem {
     const canCookAuto =
       (allowAutoInteract && nearCauldron) || goblinCookCount > 0;
     if (canCookAuto && this.activeCook === null) {
+      const srcX = nearCauldron ? cookSourceX : 608;
+      const srcY = nearCauldron ? cookSourceY : 504;
       let res = this.tryStartCooking({
         recipeId: selectedRecipeId,
         unlockedRecipes,
         inventory,
         cookSpeedMult,
+        sourceX: srcX,
+        sourceY: srcY,
         onCookStarted: callbacks.onCookStarted,
       });
       // If selected recipe ran out of ingredients mid-batch, automatically cook the next best affordable recipe
@@ -640,6 +724,8 @@ export class CookingSystem implements IGameSystem {
             unlockedRecipes,
             inventory,
             cookSpeedMult,
+            sourceX: srcX,
+            sourceY: srcY,
             onCookStarted: callbacks.onCookStarted,
           });
           if (res.started) {
@@ -677,6 +763,7 @@ export class CookingSystem implements IGameSystem {
         cookedDishes,
         dishPriceMult,
         serveSpeedMult,
+        masterSpiceLevel,
         featuredRecipeId,
         seasoningState,
         onDishServed: callbacks.onDishServed,
