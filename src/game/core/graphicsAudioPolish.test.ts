@@ -239,6 +239,7 @@ describe('Graphics & Audio Polish Suite', () => {
       'ingredient_plop',
       'chest',
       'cook_complete',
+      'season',
       'coin',
       'upgrade',
       'hurt',

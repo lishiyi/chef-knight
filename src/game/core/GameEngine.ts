@@ -730,7 +730,24 @@ export class GameEngine {
       return false;
     }
     const player = this.movementSystem.getPlayerState();
+    const counterZone = this.activeLayout.interactables.find(
+      (z) => z.kind === 'serving_counter',
+    );
+    const nearCounter = counterZone
+      ? distancePointToRect(player.x, player.y, counterZone) <=
+        counterZone.interactRadius
+      : false;
     const visibleStack = Math.min(8, Math.max(1, this.cachedTotalCookedDishes));
+    const sourceX = nearCounter
+      ? player.x
+      : counterZone
+        ? counterZone.x + counterZone.width * 0.54
+        : 216;
+    const sourceY = nearCounter
+      ? player.y - player.radius - 52 - (visibleStack - 1) * 10
+      : counterZone
+        ? counterZone.y + counterZone.height * 0.68
+        : 440;
     const result = this.cookingSystem.tryServeOne({
       cookedDishes: this.saveData.cookedDishes,
       dishPriceMult: this.effectiveStats.dishPriceMult,
@@ -738,8 +755,8 @@ export class GameEngine {
       masterSpiceLevel: this.effectiveStats.masterSpiceLevel,
       featuredRecipeId: this.featuredRecipeId,
       seasoningState: this.saveData,
-      sourceX: player.x,
-      sourceY: player.y - player.radius - 52 - (visibleStack - 1) * 10,
+      sourceX,
+      sourceY,
       onDishServed: (recipe, gold, seasoned, featured) =>
         this.handleDishServed(recipe, gold, seasoned, featured),
     });
@@ -1948,6 +1965,16 @@ export class GameEngine {
         : false;
 
       const visibleStack = Math.min(8, Math.max(1, this.cachedTotalCookedDishes));
+      const serveSourceX = nearCounter
+        ? player.x
+        : counterZone
+          ? counterZone.x + counterZone.width * 0.54
+          : 216;
+      const serveSourceY = nearCounter
+        ? player.y - player.radius - 52 - (visibleStack - 1) * 10
+        : counterZone
+          ? counterZone.y + counterZone.height * 0.68
+          : 440;
       const kitchenChanged = this.cookingSystem.stepKitchen({
         dtSec,
         nearCauldron,
@@ -1956,8 +1983,8 @@ export class GameEngine {
         allowAutoInteract: this.activeModal === 'none',
         cookSourceX: player.x,
         cookSourceY: player.y,
-        serveSourceX: player.x,
-        serveSourceY: player.y - player.radius - 52 - (visibleStack - 1) * 10,
+        serveSourceX,
+        serveSourceY,
         goblinCookCount: this.effectiveStats.goblinCookCount,
         goblinServerCount: this.effectiveStats.goblinServerCount,
         unlockedBiomeCount: this.saveData.unlockedBiomes.length,
@@ -2527,7 +2554,7 @@ export class GameEngine {
   ): void {
     this.kitchenCacheDirty = true;
     this.saveManager.markDirty();
-    this.sound.play('upgrade');
+    this.sound.play('season');
     const station = this.activeLayout.obstacles.find(
       (o) => o.id === 'station_seasoning',
     );

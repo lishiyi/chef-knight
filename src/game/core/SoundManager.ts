@@ -30,6 +30,7 @@ export type SfxKind =
   | 'ingredient_plop'
   | 'chest'
   | 'cook_complete'
+  | 'season'
   | 'coin'
   | 'upgrade'
   | 'hurt'
@@ -260,22 +261,25 @@ export class SoundManager {
   };
 
   /**
-   * Advances a pentatonic combo pitch ladder (8 steps over 0.85s window) so rapid
-   * pickups, stacked dish coin payouts, and cleave multi-kills climb a joyful scale.
+   * Advances a gentle pentatonic combo pitch ladder over a 0.85s window so rapid
+   * pickups, stacked dish payouts, and cleave multi-kills feel musical without turning shrill.
    */
   getComboPitchMultiplier(
     group: 'pickup' | 'coin' | 'kill',
     nowSec: number,
   ): number {
-    const PENTATONIC_SEMIS = [0, 2, 4, 7, 9, 12, 14, 16] as const;
+    const scaleSemis =
+      group === 'coin'
+        ? ([0, 1, 2, 4, 5] as const)
+        : ([0, 2, 4, 7, 9, 12] as const);
     const entry = this.comboStreaks[group];
     if (nowSec - entry.lastAtSec <= 0.85) {
-      entry.count = Math.min(PENTATONIC_SEMIS.length - 1, entry.count + 1);
+      entry.count = Math.min(scaleSemis.length - 1, entry.count + 1);
     } else {
       entry.count = 0;
     }
     entry.lastAtSec = nowSec;
-    return Math.pow(2, PENTATONIC_SEMIS[entry.count]! / 12);
+    return Math.pow(2, scaleSemis[entry.count]! / 12);
   }
 
   setMuted(muted: boolean): void {
@@ -500,11 +504,19 @@ export class SoundManager {
         ? 0.04
         : kind === 'lightning' || kind === 'hammer' || kind === 'hurt'
           ? 0.075
-          : kind === 'footstep'
-            ? 0.16
-            : kind === 'ui_click'
-              ? 0.04
-              : 0.025;
+          : kind === 'ingredient_plop'
+            ? 0.11
+            : kind === 'coin'
+              ? 0.14
+              : kind === 'footstep'
+                ? 0.16
+                : kind === 'season'
+                  ? 0.18
+                  : kind === 'cook_complete'
+                    ? 0.22
+                    : kind === 'ui_click'
+                      ? 0.04
+                      : 0.025;
     const prevTime = this.lastSfxTime[kind] ?? -1;
     if (prevTime >= 0 && now - prevTime < minGapSec) {
       return;
@@ -610,16 +622,23 @@ export class SoundManager {
           break;
         }
         case 'cook_complete': {
-          // Warm cozy kitchen bell chime (no harsh highpass noise burst or jarring BGM ducking)
-          this.tone(ctx, 'sine', 587 * basePitch, 880 * basePitch, now, 0.12, 0.095 * volScale, 'sfx', 2000, pan, 0.22);
-          this.tone(ctx, 'sine', 880 * basePitch, 1175 * basePitch, now + 0.095, 0.18, 0.085 * volScale, 'sfx', 2200, pan, 0.26);
-          this.tone(ctx, 'triangle', 1175 * basePitch, 1175 * basePitch, now + 0.11, 0.14, 0.028 * volScale, 'sfx', 2400, pan, 0.18);
+          // Warm cozy kitchen chime kept strictly in mellow mid-register (no shrill upper harmonics)
+          this.tone(ctx, 'sine', 440 * basePitch, 587 * basePitch, now, 0.11, 0.078 * volScale, 'sfx', 1550, pan, 0.12);
+          this.tone(ctx, 'sine', 587 * basePitch, 784 * basePitch, now + 0.085, 0.14, 0.068 * volScale, 'sfx', 1650, pan, 0.14);
+          break;
+        }
+        case 'season': {
+          // Gentle spice-shaker sprinkle + soft warm wooden tap (never ducks BGM or escalates pitch)
+          const p = humanize(0.03);
+          this.noiseBurst(ctx, now, 0.048, 0.042 * volScale, 'bandpass', 1150 * p, 720, 1.3, pan);
+          this.tone(ctx, 'triangle', 440 * p, 523 * p, now + 0.015, 0.065, 0.046 * volScale, 'sfx', 1300, pan, 0.06);
           break;
         }
         case 'coin': {
-          const p = humanize(0.02) * this.getComboPitchMultiplier('coin', now);
-          this.tone(ctx, 'sine', 880 * p, 1175 * p, now, 0.065, 0.085 * volScale, 'sfx', 2800, pan, 0.18);
-          this.tone(ctx, 'sine', 1175 * p, 1480 * p, now + 0.055, 0.1, 0.075 * volScale, 'sfx', 3200, pan, 0.2);
+          // Warm brass-marimba register chime with gentle capped +5-semitone lift (max ~880 Hz, never shrill)
+          const p = humanize(0.025) * this.getComboPitchMultiplier('coin', now);
+          this.tone(ctx, 'triangle', 440 * p, 554 * p, now, 0.06, 0.068 * volScale, 'sfx', 1450, pan, 0.08);
+          this.tone(ctx, 'sine', 554 * p, 659 * p, now + 0.05, 0.085, 0.056 * volScale, 'sfx', 1550, pan, 0.08);
           break;
         }
         case 'upgrade': {
