@@ -395,6 +395,14 @@ export function App() {
             snapshot={snapshot}
             onReturnToKitchen={() => engine.goToScene('kitchen')}
             onRetryDungeon={() => engine.goToScene('dungeon')}
+            onOpenSkillTree={() => {
+              engine.goToScene('kitchen');
+              engine.openModal('skill_tree');
+            }}
+            onOpenQuests={() => {
+              engine.goToScene('kitchen');
+              engine.openModal('quests');
+            }}
           />
         </div>
       )}

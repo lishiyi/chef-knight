@@ -14,6 +14,8 @@ interface ResultScreenProps {
   readonly snapshot: ReadonlyGameSnapshot;
   readonly onReturnToKitchen: () => void;
   readonly onRetryDungeon: () => void;
+  readonly onOpenSkillTree?: () => void;
+  readonly onOpenQuests?: () => void;
 }
 
 const REASON_META: Record<
@@ -56,6 +58,8 @@ export function ResultScreen({
   snapshot,
   onReturnToKitchen,
   onRetryDungeon,
+  onOpenSkillTree,
+  onOpenQuests,
 }: ResultScreenProps) {
   const summary = snapshot.lastRunSummary;
   const meta = REASON_META[summary?.reason ?? 'timeout'];
@@ -222,22 +226,50 @@ export function ResultScreen({
             )}
 
             {snapshot.claimableQuestCount > 0 && (
-              <div className="flex items-center gap-2 rounded-2xl border-2 border-[#be123c]/60 bg-[#ffe4e6] px-3 py-2 text-xs font-bold text-[#881337]">
-                <img
-                  src={getCurrencySpriteUrl('redGems')}
-                  alt=""
-                  className="h-4 w-4 shrink-0 object-contain"
-                />
-                <span>
-                  有 <span className="font-black">{snapshot.claimableQuestCount}</span>{' '}
-                  个阶段委托已完成，回厨房打开任务板即可领取红宝石！
-                </span>
+              <div className="flex items-center justify-between gap-2 rounded-2xl border-2 border-[#be123c]/60 bg-[#ffe4e6] px-3 py-2 text-xs font-bold text-[#881337]">
+                <div className="flex items-center gap-2">
+                  <img
+                    src={getCurrencySpriteUrl('redGems')}
+                    alt=""
+                    className="h-4 w-4 shrink-0 object-contain"
+                  />
+                  <span>
+                    有 <span className="font-black">{snapshot.claimableQuestCount}</span>{' '}
+                    个阶段委托可领红宝石！
+                  </span>
+                </div>
+                {onOpenQuests && (
+                  <button
+                    type="button"
+                    data-testid="result-quick-quests"
+                    onClick={onOpenQuests}
+                    className="ck-crimson-btn shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-black"
+                  >
+                    ♦️ 立即领取
+                  </button>
+                )}
               </div>
             )}
           </div>
         )}
 
-        <div className="mt-5 flex w-full gap-3">
+        {(snapshot.affordableSkillCount > 0 && onOpenSkillTree) && (
+          <button
+            type="button"
+            data-testid="result-quick-skills"
+            onClick={onOpenSkillTree}
+            className="ck-emerald-btn mt-3.5 flex w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black"
+          >
+            <img
+              src={CORE_SPRITES.stationStoveTree}
+              alt=""
+              className="h-4 w-4 object-contain"
+            />
+            <span>🔥 炉灶有 {snapshot.affordableSkillCount} 项可升级，直达技能树</span>
+          </button>
+        )}
+
+        <div className="mt-4 flex w-full gap-3">
           <button
             type="button"
             onClick={onReturnToKitchen}

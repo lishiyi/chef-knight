@@ -104,10 +104,15 @@ export interface RunLiveSnapshot {
   readonly unlockedRecipeIds: readonly string[];
   /** 0 = ready / passive, 0..1 = remaining cooldown ratio for signature skills. */
   readonly signatureCooldowns: Readonly<Record<SignatureSkillId, number>>;
+  /** Remaining seconds of Rolling Pin Adrenaline Boost (move +25%, attack speed +15%). */
+  readonly adrenalineRemainingSec: number;
+  /** Over-the-door per-layer damage multiplier (1.0x L1 -> 1.6x L4). */
+  readonly layerDamageMult: number;
 }
 
 export interface CookingStationSnapshot {
   readonly activeRecipeId: string;
+  readonly featuredRecipeId: string | null;
   readonly cookingRecipeId: string | null;
   readonly isCooking: boolean;
   readonly progressRatio: number;
@@ -174,6 +179,7 @@ export interface ReadonlyGameSnapshot {
   readonly unlockedRecipes: readonly string[];
   readonly unlockedSignatureSkills: readonly SignatureSkillId[];
   readonly skillLevels: Readonly<Record<string, number>>;
+  readonly affordableSkillCount: number;
   readonly activeQuests: readonly ActiveQuestState[];
   readonly claimableQuestCount: number;
   readonly hasExistingSaveProgress: boolean;

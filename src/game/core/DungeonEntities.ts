@@ -25,6 +25,11 @@ export interface EnemyEntity {
   chargePhase: 'idle' | 'telegraph' | 'dashing';
   chargeDirX: number;
   chargeDirY: number;
+  /** Biome 2 Clam Snapper periodic defensive shell state. */
+  shellClosed?: boolean;
+  shellCycleSec?: number;
+  /** Biome 2 Ink Squid brief flee burst timer after being hit. */
+  inkDashSec?: number;
 }
 
 export interface EnemyProjectileEntity {
@@ -115,6 +120,11 @@ export interface LayerPortalEntity {
   readonly y: number;
   readonly radius: number;
   readonly targetLayer: 2 | 3 | 4;
+  /** Brief grace timer after spawning so players walking past center don't accidentally exit early. */
+  spawnGraceSec: number;
+  /** Accumulated stand-in-ring channel progress (0..channelRequiredSec). */
+  channelSec: number;
+  readonly channelRequiredSec: number;
 }
 
 export interface SlashArcEffect {

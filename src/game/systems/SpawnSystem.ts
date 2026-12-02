@@ -72,6 +72,8 @@ export class SpawnSystem implements IGameSystem {
     unlockedRecipes: readonly string[];
     excludedScrollRecipeIds?: ReadonlySet<string>;
     onScrollSpawned?: (recipeId: string) => void;
+    scrollPityBonus?: number;
+    onScrollOutcome?: (spawned: boolean) => void;
     chestSpawnBonus: number;
     greenGemMult: number;
     chests: DungeonChestEntity[];
@@ -89,6 +91,8 @@ export class SpawnSystem implements IGameSystem {
       unlockedRecipes,
       excludedScrollRecipeIds,
       onScrollSpawned,
+      scrollPityBonus = 0,
+      onScrollOutcome,
       chestSpawnBonus,
       greenGemMult,
       chests,
@@ -263,7 +267,9 @@ export class SpawnSystem implements IGameSystem {
       }
     }
 
-    // Roll for an uncollected biome Recipe Scroll (excluding scrolls already spawned & missed this run)
+    // Roll for an uncollected biome Recipe Scroll:
+    // - 100% guaranteed on first visit to a new biome when the player owns 0 recipes from that biome!
+    // - Otherwise scales with layer chance + escalating pity bonus so scrolls never feel stingy.
     const eligibleScrollRecipes = RECIPES.filter(
       (r) =>
         r.unlockRule.type === 'scroll' &&
@@ -273,29 +279,44 @@ export class SpawnSystem implements IGameSystem {
         !(excludedScrollRecipeIds?.has(r.id) ?? false),
     );
 
-    if (eligibleScrollRecipes.length > 0 && rng() <= layer.scrollDropChance) {
-      const chosen =
-        eligibleScrollRecipes[
-          Math.floor(rng() * eligibleScrollRecipes.length)
-        ]!;
-      const pos = this.findValidPoint(
-        layout,
-        20,
-        playerX,
-        playerY,
-        SAFE_OBJECT_PLAYER_DIST_PX,
-        rng,
+    if (eligibleScrollRecipes.length > 0) {
+      const ownsAnyInBiome = RECIPES.some(
+        (r) => r.biomeId === biomeId && unlockedRecipes.includes(r.id),
       );
-      this.entitySeq += 1;
-      scrolls.push({
-        id: `scroll_${this.entitySeq}`,
-        recipeId: chosen.id,
-        x: pos.x,
-        y: pos.y,
-        radius: 18,
-        collected: false,
-      });
-      onScrollSpawned?.(chosen.id);
+      const effectiveChance = ownsAnyInBiome
+        ? Math.min(1, layer.scrollDropChance + Math.max(0, scrollPityBonus))
+        : 1;
+
+      if (rng() <= effectiveChance) {
+        // Favor lowest-tier missing recipe first when guaranteeing a biome's starter scroll
+        const sortedEligible = [...eligibleScrollRecipes].sort(
+          (a, b) => a.tier - b.tier,
+        );
+        const chosen = ownsAnyInBiome
+          ? sortedEligible[Math.floor(rng() * sortedEligible.length)]!
+          : sortedEligible[0]!;
+        const pos = this.findValidPoint(
+          layout,
+          20,
+          playerX,
+          playerY,
+          SAFE_OBJECT_PLAYER_DIST_PX,
+          rng,
+        );
+        this.entitySeq += 1;
+        scrolls.push({
+          id: `scroll_${this.entitySeq}`,
+          recipeId: chosen.id,
+          x: pos.x,
+          y: pos.y,
+          radius: 18,
+          collected: false,
+        });
+        onScrollSpawned?.(chosen.id);
+        onScrollOutcome?.(true);
+      } else {
+        onScrollOutcome?.(false);
+      }
     }
   }
 
@@ -330,7 +351,7 @@ export class SpawnSystem implements IGameSystem {
     return chest;
   }
 
-  /** Creates a center-arena portal leading to the next dungeon layer. */
+  /** Creates a center-arena portal leading to the next dungeon layer with anti-accidental entry grace & channel ring. */
   createDescentPortal(options: {
     layout: SceneLayout;
     targetLayer: 2 | 3 | 4;
@@ -342,6 +363,9 @@ export class SpawnSystem implements IGameSystem {
       y: options.layout.height / 2,
       radius: 30,
       targetLayer: options.targetLayer,
+      spawnGraceSec: 0.8,
+      channelSec: 0,
+      channelRequiredSec: 0.45,
     };
   }
 

@@ -53,9 +53,28 @@ export interface ComputedStats {
   readonly cauldronBatchSize: number;
   readonly signaturePowerMult: number;
   readonly signatureCooldownMult: number;
+  readonly signatureMasteryLevel: number;
   readonly goblinCookCount: number;
   readonly goblinServerCount: number;
   readonly unlockedSignatureSkills: readonly SignatureSkillId[];
+}
+
+/** Counts how many skill tree nodes the player can currently unlock or upgrade right now. */
+export function countAffordableSkills(
+  skillLevels: Readonly<Record<string, number>>,
+  currencies: Readonly<Record<CurrencyType, number>>,
+): number {
+  let count = 0;
+  for (const node of SKILL_TREE_NODES) {
+    const level = skillLevels[node.id] ?? 0;
+    if (level >= node.maxLevel) continue;
+    if (!arePrerequisitesMet(node, skillLevels)) continue;
+    const cost = computeSkillNodeCost(node, level);
+    if (canAffordCost(cost, currencies)) {
+      count += 1;
+    }
+  }
+  return count;
 }
 
 /**
@@ -158,6 +177,7 @@ export function computeEffectiveStats(
   let cauldronBatchSize = 1;
   let signaturePowerBonus = 0;
   let signatureCooldownReduction = 0;
+  let signatureMasteryLevel = 0;
   let goblinCookCount = 0;
   let goblinServerCount = 0;
   const unlockedSignatureSkills: SignatureSkillId[] = [];
@@ -199,6 +219,7 @@ export function computeEffectiveStats(
       case 'signature_skill_power':
         signaturePowerBonus += totalVal;
         signatureCooldownReduction += level * 0.12;
+        signatureMasteryLevel += level;
         break;
       case 'run_duration_sec':
         runDurationSec += totalVal;
@@ -277,6 +298,7 @@ export function computeEffectiveStats(
     cauldronBatchSize,
     signaturePowerMult: 1 + signaturePowerBonus,
     signatureCooldownMult: Math.max(0.45, 1 - signatureCooldownReduction),
+    signatureMasteryLevel,
     goblinCookCount,
     goblinServerCount,
     unlockedSignatureSkills,

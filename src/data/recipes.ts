@@ -119,7 +119,7 @@ export const RECIPES: readonly RecipeDef[] = [
     biomeId: 'seafood_sewers',
     ingredients: [
       { ingredientId: 'pearl_clam', quantity: 2 },
-      { ingredientId: 'mushroom', quantity: 1 },
+      { ingredientId: 'sewer_shrimp', quantity: 1 },
     ],
     cookTimeSec: 3.6,
     sellPriceGold: 92,
@@ -199,7 +199,7 @@ export const RECIPES: readonly RecipeDef[] = [
     biomeId: 'juicy_jungle',
     ingredients: [
       { ingredientId: 'golden_pineapple', quantity: 2 },
-      { ingredientId: 'spider_egg', quantity: 1 },
+      { ingredientId: 'venus_nectar', quantity: 1 },
     ],
     cookTimeSec: 4.2,
     sellPriceGold: 340,
@@ -264,7 +264,7 @@ export const RECIPES: readonly RecipeDef[] = [
     ingredients: [
       { ingredientId: 'spicy_pepperoni', quantity: 2 },
       { ingredientId: 'sugar_dough', quantity: 2 },
-      { ingredientId: 'tomato', quantity: 1 },
+      { ingredientId: 'frosting_cream', quantity: 1 },
     ],
     cookTimeSec: 4.6,
     sellPriceGold: 860,
@@ -281,8 +281,7 @@ export const RECIPES: readonly RecipeDef[] = [
     ingredients: [
       { ingredientId: 'sugar_dough', quantity: 2 },
       { ingredientId: 'spicy_pepperoni', quantity: 2 },
-      { ingredientId: 'tomato', quantity: 2 },
-      { ingredientId: 'mushroom', quantity: 2 },
+      { ingredientId: 'frosting_cream', quantity: 2 },
     ],
     cookTimeSec: 5.0,
     sellPriceGold: 1200,

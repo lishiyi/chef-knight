@@ -6,10 +6,12 @@ import {
   CORE_SPRITES,
   formatNumber,
   getCurrencySpriteUrl,
+  getDishSpriteUrl,
   getIngredientSpriteUrl,
   getSignatureSpriteUrl,
   INGREDIENTS_BY_ID,
   QUEST_TEMPLATES_BY_ID,
+  RECIPES_BY_ID,
   t,
   type ControlMode,
   type SignatureSkillId,
@@ -403,7 +405,7 @@ export const HUD = memo(function HUD({
                 type="button"
                 data-testid="hud-skill-tree-btn"
                 onClick={onOpenSkillTree}
-                className={`ck-gold-btn flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl font-black ${
+                className={`ck-gold-btn relative flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl font-black ${
                   isCompactLandscape ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1 text-xs'
                 }`}
               >
@@ -413,6 +415,15 @@ export const HUD = memo(function HUD({
                   className="h-4 w-4 object-contain"
                 />
                 <span>技能树</span>
+                {snapshot.affordableSkillCount > 0 && (
+                  <span
+                    data-testid="hud-skill-badge"
+                    className="inline-flex h-4 min-w-4 animate-pulse items-center justify-center rounded-full border border-[#4c0519] bg-rose-600 px-1 font-mono text-[10px] font-black text-white"
+                    title={`当前有 ${snapshot.affordableSkillCount} 项技能可升级`}
+                  >
+                    {snapshot.affordableSkillCount}
+                  </span>
+                )}
               </button>
               <button
                 type="button"
@@ -463,73 +474,107 @@ export const HUD = memo(function HUD({
             </div>
           )}
 
-          {/* Top-Right: Official Pinned Parchment TASKS Note (steam_kitchen.jpg!) */}
+          {/* Top-Right: Official Pinned Parchment TASKS Note + Today's Featured Dish Special */}
           {snapshot.scene === 'kitchen' && (
-            <button
-              type="button"
-              data-testid="hud-quests-btn"
-              onClick={onOpenQuests}
-              className={`ck-parchment pointer-events-auto relative shrink-0 rounded-2xl text-left transition hover:brightness-105 ${
-                isCompactLandscape ? 'w-36 px-2 py-1.5' : 'w-56 px-3.5 py-2.5'
-              }`}
-              title="点击查看并领取全部可刷新红宝石任务"
-            >
-              {/* Iron wall tacks */}
-              <span className="absolute top-2 left-2.5 h-2 w-2 rounded-full border border-[#1b1416] bg-[#64748b]" />
-              <span className="absolute top-2 right-2.5 h-2 w-2 rounded-full border border-[#1b1416] bg-[#64748b]" />
+            <div className="pointer-events-auto flex shrink-0 flex-col items-end gap-1.5">
+              <button
+                type="button"
+                data-testid="hud-quests-btn"
+                onClick={onOpenQuests}
+                className={`ck-parchment relative shrink-0 rounded-2xl text-left transition hover:brightness-105 ${
+                  isCompactLandscape ? 'w-36 px-2 py-1.5' : 'w-56 px-3.5 py-2.5'
+                }`}
+                title="点击查看并领取全部可刷新红宝石任务"
+              >
+                {/* Iron wall tacks */}
+                <span className="absolute top-2 left-2.5 h-2 w-2 rounded-full border border-[#1b1416] bg-[#64748b]" />
+                <span className="absolute top-2 right-2.5 h-2 w-2 rounded-full border border-[#1b1416] bg-[#64748b]" />
 
-              <div className="flex items-center justify-center gap-1.5 border-b border-[#c29760] pb-1">
-                <span className="font-serif text-xs font-black tracking-widest text-[#3b200c]">
-                  TASKS · 委托
-                </span>
-                {snapshot.claimableQuestCount > 0 && (
-                  <span
-                    data-testid="hud-quests-badge"
-                    className="inline-flex h-4 min-w-4 animate-bounce items-center justify-center rounded-full border border-[#4c0519] bg-rose-600 px-1 font-mono text-[10px] font-black text-white"
-                  >
-                    {snapshot.claimableQuestCount}
+                <div className="flex items-center justify-center gap-1.5 border-b border-[#c29760] pb-1">
+                  <span className="font-serif text-xs font-black tracking-widest text-[#3b200c]">
+                    TASKS · 委托
                   </span>
-                )}
-              </div>
+                  {snapshot.claimableQuestCount > 0 && (
+                    <span
+                      data-testid="hud-quests-badge"
+                      className="inline-flex h-4 min-w-4 animate-bounce items-center justify-center rounded-full border border-[#4c0519] bg-rose-600 px-1 font-mono text-[10px] font-black text-white"
+                    >
+                      {snapshot.claimableQuestCount}
+                    </span>
+                  )}
+                </div>
 
-              {featuredQuest && featuredTpl ? (
-                <div className="mt-1.5 space-y-1">
-                  <div className="line-clamp-1 text-[11px] font-bold text-[#3b200c]">
-                    {featuredTpl.titleTemplateZh.replace(
-                      '{target}',
-                      String(featuredQuest.target),
-                    )}
-                  </div>
-                  <div className="flex items-center justify-between font-mono text-[10px] font-black text-[#6b4226]">
-                    <span>
-                      {featuredQuest.progress}/{featuredQuest.target}
-                    </span>
-                    <span className="flex items-center gap-0.5 text-rose-700">
-                      +{featuredQuest.rewardRedGems}
-                      <img
-                        src={getCurrencySpriteUrl('redGems')}
-                        alt=""
-                        className="h-3 w-3 object-contain"
+                {featuredQuest && featuredTpl ? (
+                  <div className="mt-1.5 space-y-1">
+                    <div className="line-clamp-1 text-[11px] font-bold text-[#3b200c]">
+                      {featuredTpl.titleTemplateZh.replace(
+                        '{target}',
+                        String(featuredQuest.target),
+                      )}
+                    </div>
+                    <div className="flex items-center justify-between font-mono text-[10px] font-black text-[#6b4226]">
+                      <span>
+                        {featuredQuest.progress}/{featuredQuest.target}
+                      </span>
+                      <span className="flex items-center gap-0.5 text-rose-700">
+                        +{featuredQuest.rewardRedGems}
+                        <img
+                          src={getCurrencySpriteUrl('redGems')}
+                          alt=""
+                          className="h-3 w-3 object-contain"
+                        />
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full border border-[#3b2314] bg-[#cbb286]">
+                      <div
+                        className={`h-full transition-[width] ${
+                          featuredQuest.progress >= featuredQuest.target
+                            ? 'bg-emerald-500'
+                            : 'bg-amber-500'
+                        }`}
+                        style={{ width: `${featuredPct}%` }}
                       />
-                    </span>
+                    </div>
                   </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full border border-[#3b2314] bg-[#cbb286]">
-                    <div
-                      className={`h-full transition-[width] ${
-                        featuredQuest.progress >= featuredQuest.target
-                          ? 'bg-emerald-500'
-                          : 'bg-amber-500'
-                      }`}
-                      style={{ width: `${featuredPct}%` }}
+                ) : (
+                  <div className="mt-1.5 text-center text-[11px] text-[#6b4226]">
+                    点击打开委托板
+                  </div>
+                )}
+              </button>
+
+              {(() => {
+                const featDef = snapshot.cooking.featuredRecipeId
+                  ? RECIPES_BY_ID.get(snapshot.cooking.featuredRecipeId)
+                  : null;
+                if (!featDef) return null;
+                return (
+                  <button
+                    type="button"
+                    data-testid="hud-featured-dish"
+                    onClick={onOpenCooking}
+                    className={`ck-parchment flex items-center gap-1.5 rounded-xl border-2 border-[#ea580c] text-left transition hover:brightness-105 ${
+                      isCompactLandscape ? 'w-36 px-2 py-1' : 'w-56 px-2.5 py-1.5'
+                    }`}
+                    title={`今日热门料理：售卖「${featDef.nameZh}」立享 ×1.8 金币（可与调味 ×3 叠加！）`}
+                  >
+                    <img
+                      src={getDishSpriteUrl(featDef.id)}
+                      alt={featDef.nameZh}
+                      className={isCompactLandscape ? 'h-5 w-5 shrink-0 object-contain' : 'h-6 w-6 shrink-0 object-contain'}
                     />
-                  </div>
-                </div>
-              ) : (
-                <div className="mt-1.5 text-center text-[11px] text-[#6b4226]">
-                  点击打开委托板
-                </div>
-              )}
-            </button>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[10px] font-black text-[#c2410c]">
+                        👑 今日热门 ×1.8
+                      </div>
+                      <div className="truncate text-[11px] font-black text-[#2b1507]">
+                        {featDef.nameZh}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })()}
+            </div>
           )}
         </header>
       ) : (
@@ -743,6 +788,22 @@ export const HUD = memo(function HUD({
             <div className="text-[10px] font-black text-amber-300/90">
               {activeBiome?.nameZh} {snapshot.run.layerIndex}/4
             </div>
+            {snapshot.run.layerDamageMult > 1.01 && (
+              <div
+                data-testid="hud-layer-dmg-badge"
+                className="rounded border border-amber-500/60 bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-black text-amber-200"
+              >
+                ⚔️ 过门 +{Math.round((snapshot.run.layerDamageMult - 1) * 100)}%
+              </div>
+            )}
+            {snapshot.run.adrenalineRemainingSec > 0 && (
+              <div
+                data-testid="hud-adrenaline-badge"
+                className="animate-pulse rounded border border-yellow-400/80 bg-yellow-500/25 px-1.5 py-0.5 text-[10px] font-black text-yellow-200"
+              >
+                ⚡ 肾上腺素 {snapshot.run.adrenalineRemainingSec.toFixed(1)}s
+              </div>
+            )}
             <div
               data-testid="hud-gold"
               className="flex items-center gap-1.5 text-amber-200"

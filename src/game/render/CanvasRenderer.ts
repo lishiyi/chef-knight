@@ -41,6 +41,7 @@ import type {
 } from '@/game/core/SceneLayout';
 import type {
   DepartingGoblin,
+  FlyingDishArc,
   GoblinCustomer,
 } from '@/game/systems/CookingSystem';
 import type { PlayerSpatialState } from '@/game/systems/MovementSystem';
@@ -50,6 +51,7 @@ import { EffectsRenderer } from './EffectsRenderer';
 
 export interface KitchenRenderState {
   readonly activeRecipeId: string;
+  readonly featuredRecipeId?: string | null;
   readonly cookingRecipeId: string | null;
   readonly isCooking: boolean;
   readonly progressRatio: number;
@@ -68,6 +70,7 @@ export interface KitchenRenderState {
   readonly claimableQuestCount: number;
   readonly customers: readonly GoblinCustomer[];
   readonly departingCustomers: readonly DepartingGoblin[];
+  readonly flyingDishes?: readonly FlyingDishArc[];
 }
 
 export interface SceneRenderPayload {
@@ -80,6 +83,7 @@ export interface SceneRenderPayload {
   readonly timeRemainingSec: number;
   readonly playerInvulnerableSec: number;
   readonly playerHitFlashSec: number;
+  readonly adrenalineRemainingSec?: number;
   readonly attackCooldownRatio: number;
   readonly enemies: readonly EnemyEntity[];
   readonly enemyProjectiles: readonly EnemyProjectileEntity[];
@@ -227,6 +231,12 @@ export class CanvasRenderer {
         payload.kitchenState.departingCustomers,
         elapsedSec,
       );
+      if (
+        payload.kitchenState.flyingDishes &&
+        payload.kitchenState.flyingDishes.length > 0
+      ) {
+        this.drawFlyingDishes(ctx, payload.kitchenState.flyingDishes, elapsedSec);
+      }
     }
 
     if (scene === 'dungeon') {
@@ -292,6 +302,7 @@ export class CanvasRenderer {
         payload.slashEffects[payload.slashEffects.length - 1] ?? null,
         elapsedSec,
         scene === 'dungeon',
+        payload.adrenalineRemainingSec ?? 0,
       );
       if (
         scene === 'kitchen' &&
@@ -1304,6 +1315,55 @@ export class CanvasRenderer {
     }
   }
 
+  private drawFlyingDishes(
+    ctx: CanvasRenderingContext2D,
+    flyingDishes: readonly FlyingDishArc[],
+    elapsedSec: number,
+  ): void {
+    for (const dish of flyingDishes) {
+      const t = Math.max(0, Math.min(1, dish.elapsedSec / dish.durationSec));
+      const x = dish.startX + (dish.targetX - dish.startX) * t;
+      const linearY = dish.startY + (dish.targetY - dish.startY) * t;
+      const arcHeight = Math.sin(t * Math.PI) * 82;
+      const y = linearY - arcHeight;
+      const scale = 0.85 + Math.sin(t * Math.PI) * 0.32;
+      const spin = (t - 0.5) * 0.45;
+      const recipe = RECIPES_BY_ID.get(dish.recipeId);
+      const dishImg = this.assets.getReady(getDishSpriteUrl(dish.recipeId));
+
+      ctx.save();
+      // Subtle airborne shadow along the floor projection
+      ctx.beginPath();
+      ctx.ellipse(x, linearY + 6, 14 * (1 - Math.sin(t * Math.PI) * 0.35), 5, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(13, 10, 12, 0.28)';
+      ctx.fill();
+
+      ctx.translate(x, y);
+      ctx.rotate(spin);
+      ctx.scale(scale, scale);
+
+      if (dish.seasoned || dish.featured) {
+        const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 22);
+        ctx.beginPath();
+        ctx.arc(0, 0, 21 + pulse * 3, 0, Math.PI * 2);
+        ctx.fillStyle = dish.seasoned
+          ? 'rgba(250, 204, 21, 0.36)'
+          : 'rgba(251, 146, 60, 0.32)';
+        ctx.fill();
+      }
+
+      if (dishImg) {
+        ctx.drawImage(dishImg, -18, -18, 36, 36);
+      } else {
+        ctx.font = '24px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(recipe?.visual.icon ?? '🍲', 0, 0);
+      }
+      ctx.restore();
+    }
+  }
+
   private drawDescentPortal(
     ctx: CanvasRenderingContext2D,
     portal: LayerPortalEntity,
@@ -1311,17 +1371,33 @@ export class CanvasRenderer {
   ): void {
     const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 5);
     const portalImg = this.assets.getReady(CORE_SPRITES.portalDescent);
+    const graceActive = (portal.spawnGraceSec ?? 0) > 0;
+    const channelRatio =
+      (portal.channelRequiredSec ?? 0.45) > 0
+        ? Math.max(
+            0,
+            Math.min(
+              1,
+              (portal.channelSec ?? 0) / (portal.channelRequiredSec ?? 0.45),
+            ),
+          )
+        : 0;
 
     ctx.save();
     ctx.beginPath();
     ctx.arc(portal.x, portal.y, portal.radius + 9 + pulse * 5, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.24)';
+    ctx.fillStyle = graceActive
+      ? 'rgba(148, 163, 184, 0.22)'
+      : 'rgba(56, 189, 248, 0.24)';
     ctx.fill();
 
     if (portalImg) {
       ctx.save();
       ctx.translate(portal.x, portal.y);
-      ctx.rotate(elapsedSec * 0.9);
+      ctx.rotate(elapsedSec * (channelRatio > 0 ? 2.4 : 0.9));
+      if (graceActive) {
+        ctx.globalAlpha = 0.72;
+      }
       const sz = (portal.radius + 8) * 2;
       ctx.drawImage(portalImg, -sz / 2, -sz / 2, sz, sz);
       ctx.restore();
@@ -1330,21 +1406,48 @@ export class CanvasRenderer {
       ctx.arc(portal.x, portal.y, portal.radius, 0, Math.PI * 2);
       ctx.fillStyle = '#1e1b4b';
       ctx.fill();
-      ctx.strokeStyle = '#38bdf8';
+      ctx.strokeStyle = graceActive ? '#94a3b8' : '#38bdf8';
       ctx.lineWidth = 3;
       ctx.stroke();
     }
 
+    // Anti-accidental channel progress ring around the portal
+    if (channelRatio > 0.01) {
+      ctx.beginPath();
+      ctx.arc(portal.x, portal.y, portal.radius + 11, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.75)';
+      ctx.lineWidth = 7;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(
+        portal.x,
+        portal.y,
+        portal.radius + 11,
+        -Math.PI / 2,
+        -Math.PI / 2 + Math.PI * 2 * channelRatio,
+      );
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 4.5;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    }
+
+    const labelText = graceActive
+      ? '传送门展开中…'
+      : channelRatio > 0.01
+        ? `传送中 ${Math.round(channelRatio * 100)}%`
+        : `站定进入第 ${portal.targetLayer} 层`;
     ctx.fillStyle = '#f8eed6';
-    this.fillRoundedRect(ctx, portal.x - 56, portal.y - portal.radius - 30, 112, 22, 7);
+    this.fillRoundedRect(ctx, portal.x - 62, portal.y - portal.radius - 30, 124, 22, 7);
     ctx.strokeStyle = '#2b1b12';
     ctx.lineWidth = 2.2;
-    this.strokeRoundedRect(ctx, portal.x - 56, portal.y - portal.radius - 30, 112, 22, 7);
+    this.strokeRoundedRect(ctx, portal.x - 62, portal.y - portal.radius - 30, 124, 22, 7);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#1e3a8a';
+    ctx.fillStyle = channelRatio > 0.01 ? '#b45309' : '#1e3a8a';
     ctx.font = '800 11px system-ui, -apple-system, sans-serif';
-    ctx.fillText(`前往第 ${portal.targetLayer} 层`, portal.x, portal.y - portal.radius - 19);
+    ctx.fillText(labelText, portal.x, portal.y - portal.radius - 19);
     ctx.restore();
   }
 
@@ -2013,6 +2116,28 @@ export class CanvasRenderer {
         ctx.stroke();
       }
 
+      // Cozy biome micro-behavior visual: Clam Snapper closed shell shield arc
+      if (enemy.defId === 'clam_snapper' && enemy.shellClosed) {
+        ctx.beginPath();
+        ctx.arc(enemy.x, enemy.y - hop, enemy.radius + 5, 0, Math.PI * 2);
+        ctx.strokeStyle = '#93c5fd';
+        ctx.lineWidth = 3.2;
+        ctx.setLineDash([6, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#e0f2fe';
+        ctx.strokeStyle = '#1e3a8a';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(enemy.x + enemy.radius * 0.75, enemy.y - enemy.radius * 0.75 - hop, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.font = '800 9px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('🛡️', enemy.x + enemy.radius * 0.75, enemy.y - enemy.radius * 0.75 - hop);
+      }
+
       // Official sleek red HP bar underneath enemy with crisp white numeral (steam_ss_0/2/4.jpg)
       if (enemy.hp < enemy.maxHp) {
         const barW = Math.max(32, enemy.radius * 1.9);
@@ -2119,6 +2244,7 @@ export class CanvasRenderer {
     latestSlash: SlashArcEffect | null,
     elapsedSec: number,
     showWeapon: boolean = true,
+    adrenalineRemainingSec: number = 0,
   ): void {
     const { x, y, radius, aimAngleRad, isMoving } = player;
     const walkBob = isMoving ? Math.abs(Math.sin(elapsedSec * 14)) * 3.8 : 0;
@@ -2134,6 +2260,20 @@ export class CanvasRenderer {
     ctx.ellipse(x, y + radius * 0.75, radius * 1.08, radius * 0.42, 0, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(13, 10, 12, 0.45)';
     ctx.fill();
+
+    // Rolling Pin Adrenaline Boost golden speed aura
+    if (showWeapon && adrenalineRemainingSec > 0) {
+      const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 18);
+      ctx.beginPath();
+      ctx.arc(x, y + 4, radius + 12 + pulse * 4, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.22)';
+      ctx.fill();
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([7, 5]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
 
     if (showWeapon || highContrast) {
       ctx.beginPath();
@@ -2274,6 +2414,18 @@ export class CanvasRenderer {
         color: '#c4b5fd',
         priority: 2,
       });
+    }
+    if (payload.seasoningBags) {
+      for (const bag of payload.seasoningBags) {
+        if (bag.collected) continue;
+        targets.push({
+          x: bag.x,
+          y: bag.y,
+          spriteUrl: CORE_SPRITES.spiceBag,
+          color: '#c084fc',
+          priority: 2.5,
+        });
+      }
     }
 
     targets.sort((a, b) => a.priority - b.priority);

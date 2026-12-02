@@ -207,7 +207,8 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     branch: 'top',
     name: 'Signature Mastery',
     nameZh: '招牌技精通',
-    descriptionZh: '每级提升 4 大招牌技伤害 +35%，并缩短招牌技冷却 -12%。',
+    descriptionZh:
+      '每级提升 4 大招牌技伤害 +35%、减冷却 -12%，并进化形态（闪电 +1 跳、旋铲增至 4 把、擀面杖加宽、3 级起双抛重锤）。',
     maxLevel: 4,
     prerequisites: ['top_hearty_apron'],
     stovePos: { x: 0, y: -3 },
@@ -238,7 +239,8 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     branch: 'top',
     name: 'Rolling Pin',
     nameZh: '招牌技：擀面杖滚压',
-    descriptionZh: '解锁招牌技能「擀面杖滚压」。',
+    descriptionZh:
+      '解锁招牌技能「擀面杖滚压」：滚出巨型擀面杖撞墙反弹，并触发 3 秒「肾上腺素加速」（移速 +25%、攻速 +15%）！',
     maxLevel: 1,
     prerequisites: ['top_wide_sweep'],
     stovePos: { x: -1, y: -3 },

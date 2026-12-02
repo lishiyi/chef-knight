@@ -37,6 +37,19 @@ export interface DepartingGoblin {
   remainingSec: number;
 }
 
+export interface FlyingDishArc {
+  readonly id: string;
+  readonly recipeId: string;
+  readonly startX: number;
+  readonly startY: number;
+  readonly targetX: number;
+  readonly targetY: number;
+  elapsedSec: number;
+  readonly durationSec: number;
+  readonly seasoned: boolean;
+  readonly featured: boolean;
+}
+
 export interface KitchenStepCallbacks {
   readonly onCookStarted: (recipe: RecipeDef) => void;
   readonly onDishCooked: (recipe: RecipeDef, batchQty: number) => void;
@@ -45,6 +58,7 @@ export interface KitchenStepCallbacks {
     recipe: RecipeDef,
     goldEarned: number,
     seasoned: boolean,
+    featured?: boolean,
   ) => void;
 }
 
@@ -52,6 +66,7 @@ const BASE_CUSTOMER_RESPAWN_INTERVAL_SEC = 2.4;
 const SERVE_DEBOUNCE_SEC = 0.35;
 const SEASON_DEBOUNCE_SEC = 0.28;
 const SEASONING_VALUE_MULTIPLIER = 3;
+export const FEATURED_RECIPE_MULTIPLIER = 1.8;
 const GOBLIN_SLIDE_SPEED = 220;
 
 /** Queue slots positioned in the lower-left foreground in front of the red-roofed Food Cart (up to 8 goblins during peak rush). */
@@ -138,21 +153,29 @@ export function getTotalCookedCount(
   return total;
 }
 
-/** Picks the highest-value cooked dish currently carried by the chef. */
+/** Picks the highest effective value cooked dish currently carried by the chef (accounting for Today's Featured 1.8x). */
 export function pickBestDishToServe(
   cookedDishes: Readonly<Record<string, number>>,
+  featuredRecipeId?: string | null,
 ): RecipeDef | null {
   let best: RecipeDef | null = null;
+  let bestEffectivePrice = -1;
   for (const [recipeId, qty] of Object.entries(cookedDishes)) {
     if (qty <= 0) continue;
     const def = RECIPES_BY_ID.get(recipeId);
     if (!def) continue;
+    const effPrice =
+      def.sellPriceGold *
+      (featuredRecipeId && def.id === featuredRecipeId
+        ? FEATURED_RECIPE_MULTIPLIER
+        : 1);
     if (
       !best ||
-      def.sellPriceGold > best.sellPriceGold ||
-      (def.sellPriceGold === best.sellPriceGold && def.tier > best.tier)
+      effPrice > bestEffectivePrice ||
+      (effPrice === bestEffectivePrice && def.tier > best.tier)
     ) {
       best = def;
+      bestEffectivePrice = effPrice;
     }
   }
   return best;
@@ -169,6 +192,7 @@ export class CookingSystem implements IGameSystem {
   private activeCook: ActiveCookJob | null = null;
   private readonly customers: GoblinCustomer[] = [];
   private readonly departingCustomers: DepartingGoblin[] = [];
+  private readonly flyingDishes: FlyingDishArc[] = [];
   private customerSpawnTimerSec = BASE_CUSTOMER_RESPAWN_INTERVAL_SEC;
   private serveCooldownSec = 0;
   private seasonCooldownSec = 0;
@@ -187,12 +211,14 @@ export class CookingSystem implements IGameSystem {
     // Dungeon run resets never erase kitchen progression; only clear transient debounces.
     this.serveCooldownSec = 0;
     this.seasonCooldownSec = 0;
+    this.flyingDishes.length = 0;
   }
 
   dispose(): void {
     this.activeCook = null;
     this.customers.length = 0;
     this.departingCustomers.length = 0;
+    this.flyingDishes.length = 0;
     this.eventBus = null;
   }
 
@@ -200,6 +226,7 @@ export class CookingSystem implements IGameSystem {
     this.activeCook = null;
     this.customers.length = 0;
     this.departingCustomers.length = 0;
+    this.flyingDishes.length = 0;
     this.serveCooldownSec = 0;
     this.seasonCooldownSec = 0;
     this.customerSpawnTimerSec = BASE_CUSTOMER_RESPAWN_INTERVAL_SEC;
@@ -226,6 +253,10 @@ export class CookingSystem implements IGameSystem {
 
   getDepartingCustomers(): readonly DepartingGoblin[] {
     return this.departingCustomers;
+  }
+
+  getFlyingDishes(): readonly FlyingDishArc[] {
+    return this.flyingDishes;
   }
 
   /**
@@ -330,11 +361,13 @@ export class CookingSystem implements IGameSystem {
     cookedDishes: Record<string, number>;
     dishPriceMult: number;
     serveSpeedMult?: number;
+    featuredRecipeId?: string | null;
     seasoningState?: { seasonedDishCount: number };
     onDishServed: (
       recipe: RecipeDef,
       goldEarned: number,
       seasoned: boolean,
+      featured?: boolean,
     ) => void;
   }): { served: boolean; reason?: 'cooldown' | 'no_customers' | 'no_dishes' } {
     if (this.serveCooldownSec > 0) {
@@ -344,7 +377,10 @@ export class CookingSystem implements IGameSystem {
       return { served: false, reason: 'no_customers' };
     }
 
-    const recipe = pickBestDishToServe(options.cookedDishes);
+    const recipe = pickBestDishToServe(
+      options.cookedDishes,
+      options.featuredRecipeId,
+    );
     if (!recipe) {
       return { served: false, reason: 'no_dishes' };
     }
@@ -369,11 +405,18 @@ export class CookingSystem implements IGameSystem {
       }
     }
 
+    const featured = Boolean(
+      options.featuredRecipeId && recipe.id === options.featuredRecipeId,
+    );
     const mult =
       Number.isFinite(options.dishPriceMult) && options.dishPriceMult > 0
         ? options.dishPriceMult
         : 1;
-    const baseGold = Math.max(1, Math.round(recipe.sellPriceGold * mult));
+    const featuredMult = featured ? FEATURED_RECIPE_MULTIPLIER : 1;
+    const baseGold = Math.max(
+      1,
+      Math.round(recipe.sellPriceGold * mult * featuredMult),
+    );
     const goldEarned = seasoned
       ? baseGold * SEASONING_VALUE_MULTIPLIER
       : baseGold;
@@ -392,6 +435,25 @@ export class CookingSystem implements IGameSystem {
       catchDurationSec: 0.42,
       remainingSec: 1.32,
     });
+
+    // Parabolic tossed-bowl visual arc from Seasoning Table / Bench -> Food Cart (matches Steam toss feel!)
+    this.goblinSeq += 1;
+    this.flyingDishes.push({
+      id: `fly_${this.goblinSeq}`,
+      recipeId: recipe.id,
+      startX: seasoned ? 434 : 558,
+      startY: seasoned ? 420 : 426,
+      targetX: servedGoblin.x + 12,
+      targetY: servedGoblin.y - 36,
+      elapsedSec: 0,
+      durationSec: 0.34,
+      seasoned,
+      featured,
+    });
+    if (this.flyingDishes.length > 10) {
+      this.flyingDishes.shift();
+    }
+
     this.reassignQueueTargets();
 
     const serveSpeed =
@@ -403,7 +465,7 @@ export class CookingSystem implements IGameSystem {
       recipeId: recipe.id,
       goldEarned,
     });
-    options.onDishServed(recipe, goldEarned, seasoned);
+    options.onDishServed(recipe, goldEarned, seasoned, featured);
     return { served: true };
   }
 
@@ -419,6 +481,7 @@ export class CookingSystem implements IGameSystem {
     maxCustomerQueue?: number;
     serveSpeedMult?: number;
     selectedRecipeId: string;
+    featuredRecipeId?: string | null;
     preferredBiomeId?: BiomeId;
     unlockedRecipes: readonly string[];
     inventory: Record<string, number>;
@@ -443,6 +506,7 @@ export class CookingSystem implements IGameSystem {
       maxCustomerQueue = 4,
       serveSpeedMult = 1,
       selectedRecipeId,
+      featuredRecipeId = null,
       preferredBiomeId,
       unlockedRecipes,
       inventory,
@@ -463,6 +527,15 @@ export class CookingSystem implements IGameSystem {
     }
     if (this.seasonCooldownSec > 0) {
       this.seasonCooldownSec = Math.max(0, this.seasonCooldownSec - dtSec);
+    }
+
+    // Advance flying dish bowl arcs
+    for (let i = this.flyingDishes.length - 1; i >= 0; i -= 1) {
+      const arc = this.flyingDishes[i]!;
+      arc.elapsedSec += dtSec;
+      if (arc.elapsedSec >= arc.durationSec) {
+        this.flyingDishes.splice(i, 1);
+      }
     }
 
     // 1) Refill goblin queue dynamically: customer rush scales with unlocked biomes & upgrades
@@ -604,6 +677,7 @@ export class CookingSystem implements IGameSystem {
         cookedDishes,
         dishPriceMult,
         serveSpeedMult,
+        featuredRecipeId,
         seasoningState,
         onDishServed: callbacks.onDishServed,
       });

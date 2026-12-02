@@ -114,6 +114,9 @@ export function CookingModal({
                   (req) => (inventory[req.ingredientId] ?? 0) >= req.quantity,
                 ),
             );
+            const hasFeatured = pageRecipes.some(
+              (r) => r.id === cooking.featuredRecipeId,
+            );
             const active = idx === pageIdx;
             return (
               <button
@@ -137,6 +140,14 @@ export function CookingModal({
                 <span className="font-mono text-[10px] opacity-75">
                   {unlockedCount}/{pageRecipes.length}
                 </span>
+                {hasFeatured && (
+                  <span
+                    className="shrink-0 text-[11px]"
+                    title="本页含今日热门料理 ×1.8 售价"
+                  >
+                    👑
+                  </span>
+                )}
                 {hasCookable && (
                   <span
                     className="h-2 w-2 shrink-0 rounded-full bg-emerald-500 ring-2 ring-emerald-200"
@@ -185,13 +196,21 @@ export function CookingModal({
           {biomeRecipes.map((recipe) => {
             const isUnlocked = unlockedRecipes.includes(recipe.id);
             const isSelected = cooking.activeRecipeId === recipe.id;
+            const isFeatured =
+              isUnlocked && cooking.featuredRecipeId === recipe.id;
             const affordable = recipe.ingredients.every(
               (req) => (inventory[req.ingredientId] ?? 0) >= req.quantity,
             );
-            const effGold = Math.max(
+            const baseEffGold = Math.max(
               1,
               Math.round(recipe.sellPriceGold * effectiveStats.dishPriceMult),
             );
+            const effGold = isFeatured
+              ? Math.max(
+                  1,
+                  Math.round(recipe.sellPriceGold * effectiveStats.dishPriceMult * 1.8),
+                )
+              : baseEffGold;
             const effTime = Math.max(
               0.25,
               recipe.cookTimeSec / effectiveStats.cookSpeedMult,
@@ -201,12 +220,15 @@ export function CookingModal({
               <div
                 key={recipe.id}
                 data-testid={`recipe-card-${recipe.id}`}
+                data-featured={isFeatured ? 'true' : 'false'}
                 className={`ck-parchment-card flex items-center justify-between gap-2.5 rounded-2xl p-2.5 transition sm:gap-3 sm:p-3 ${
                   isSelected
                     ? '!border-[#d97706] !bg-[#fff6d6] ring-2 ring-amber-400/60'
-                    : isUnlocked
-                      ? ''
-                      : 'opacity-60'
+                    : isFeatured
+                      ? '!border-[#ea580c] !bg-[#fff7ed] ring-1 ring-orange-400/55'
+                      : isUnlocked
+                        ? ''
+                        : 'opacity-60'
                 }`}
               >
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-2 border-[#4a2d19] bg-[#f3e1bc] p-1 sm:h-13 sm:w-13">
@@ -227,7 +249,21 @@ export function CookingModal({
                     <span className="rounded bg-[#e7d6b4] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#6b4226]">
                       T{recipe.tier}
                     </span>
-                    <span className="flex items-center gap-1 rounded border border-[#b45309] bg-[#fef3c7] px-1.5 py-0.5 font-mono text-[11px] font-black text-[#92400e]">
+                    {isFeatured && (
+                      <span
+                        data-testid="featured-recipe-badge"
+                        className="rounded-full border border-[#c2410c] bg-gradient-to-r from-amber-300 to-orange-300 px-2 py-0.5 text-[10px] font-black text-[#7c2d12] shadow-xs"
+                      >
+                        👑 今日热门 ×1.8
+                      </span>
+                    )}
+                    <span
+                      className={`flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[11px] font-black ${
+                        isFeatured
+                          ? 'border-[#c2410c] bg-[#ffedd5] text-[#9a3412]'
+                          : 'border-[#b45309] bg-[#fef3c7] text-[#92400e]'
+                      }`}
+                    >
                       <img
                         src={getCurrencySpriteUrl('gold')}
                         alt=""
@@ -236,7 +272,9 @@ export function CookingModal({
                       {formatNumber(effGold)}
                       {effGold > recipe.sellPriceGold && (
                         <span className="ml-0.5 text-[10px] text-[#8c6b4a] line-through">
-                          {formatNumber(recipe.sellPriceGold)}
+                          {formatNumber(
+                            isFeatured ? baseEffGold : recipe.sellPriceGold,
+                          )}
                         </span>
                       )}
                     </span>
