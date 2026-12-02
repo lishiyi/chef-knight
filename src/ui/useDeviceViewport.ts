@@ -114,10 +114,27 @@ export function useDeviceViewport(): DeviceViewportState {
         } else if (typeof doc.webkitExitFullscreen === 'function') {
           void doc.webkitExitFullscreen();
         }
-      } else if (typeof el.requestFullscreen === 'function') {
-        void el.requestFullscreen().catch(() => {});
-      } else if (typeof el.webkitRequestFullscreen === 'function') {
-        void el.webkitRequestFullscreen();
+      } else {
+        const lockLandscape = () => {
+          const orient = (
+            screen as Screen & {
+              orientation?: { lock?: (mode: string) => Promise<void> };
+            }
+          ).orientation;
+          if (typeof orient?.lock === 'function') {
+            void orient.lock('landscape').catch(() => {});
+          }
+        };
+        if (typeof el.requestFullscreen === 'function') {
+          void el
+            .requestFullscreen()
+            .then(lockLandscape)
+            .catch(() => {});
+        } else if (typeof el.webkitRequestFullscreen === 'function') {
+          void Promise.resolve(el.webkitRequestFullscreen())
+            .then(lockLandscape)
+            .catch(() => {});
+        }
       }
     } catch {
       // Ignore fullscreen rejections on restricted mobile browsers

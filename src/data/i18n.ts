@@ -98,7 +98,20 @@ export type TranslationKey =
   | 'settings_check_update'
   | 'settings_checking'
   | 'settings_up_to_date'
-  | 'settings_update_ready';
+  | 'settings_update_ready'
+  | 'settings_touch_title'
+  | 'settings_haptics'
+  | 'settings_left_handed'
+  | 'settings_idle_guide'
+  | 'settings_joystick_scale'
+  | 'settings_show_kb'
+  | 'settings_hide_kb'
+  | 'a2hs_banner_title'
+  | 'a2hs_banner_desc'
+  | 'a2hs_install_now'
+  | 'a2hs_how_to'
+  | 'a2hs_modal_title'
+  | 'a2hs_modal_subtitle';
 
 const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
   zh: {
@@ -196,6 +209,19 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     settings_checking: '检查中...',
     settings_up_to_date: '已是最新版本',
     settings_update_ready: '发现新版本，点击立即刷新升级！',
+    settings_touch_title: '触屏操控与震动反馈',
+    settings_haptics: '战斗与升级震动反馈（支持的设备）',
+    settings_left_handed: '左手模式（摇杆移至右侧，交互/瞄准移至左侧）',
+    settings_idle_guide: '静置时显示半透明摇杆位置提示圈',
+    settings_joystick_scale: '虚拟摇杆大小',
+    settings_show_kb: '展开外接键盘 / 鼠标设置 ▾',
+    settings_hide_kb: '收起外接键盘 / 鼠标设置 ▴',
+    a2hs_banner_title: '📱 添加到主屏幕 · 全屏畅玩体验更好',
+    a2hs_banner_desc: '隐藏浏览器地址栏、更大游戏视野，还支持离线打开！',
+    a2hs_install_now: '一键添加',
+    a2hs_how_to: '添加教程',
+    a2hs_modal_title: '如何添加到主屏幕？',
+    a2hs_modal_subtitle: '3 步变成全屏原生 App 体验，隐藏顶部地址栏且支持离线启动',
   },
   en: {
     app_subtitle: 'DUNGEON CHEF',
@@ -294,6 +320,19 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     settings_checking: 'Checking...',
     settings_up_to_date: 'Already up to date',
     settings_update_ready: 'New version available — tap to reload!',
+    settings_touch_title: 'Touch Controls & Haptics',
+    settings_haptics: 'Combat & Upgrade Haptics (supported devices)',
+    settings_left_handed: 'Left-Handed Layout (Joystick on Right)',
+    settings_idle_guide: 'Show translucent joystick guide when idle',
+    settings_joystick_scale: 'Joystick Size',
+    settings_show_kb: 'Show External Keyboard / Mouse Settings ▾',
+    settings_hide_kb: 'Hide External Keyboard / Mouse Settings ▴',
+    a2hs_banner_title: '📱 Add to Home Screen for the Best Experience',
+    a2hs_banner_desc: 'Play fullscreen without browser bars — works offline too!',
+    a2hs_install_now: 'Install',
+    a2hs_how_to: 'How to Add',
+    a2hs_modal_title: 'Add Chef Knight to Home Screen',
+    a2hs_modal_subtitle: '3 quick steps for fullscreen app-like play & offline launch',
   },
 };
 

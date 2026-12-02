@@ -11,6 +11,7 @@ import {
   type SaveSettings,
 } from '@/game/core';
 import { AchievementsModal } from '@/ui/AchievementsModal';
+import { AddToHomeScreenModal } from '@/ui/AddToHomeScreenModal';
 import { BiomeSelectModal } from '@/ui/BiomeSelectModal';
 import { CookingModal } from '@/ui/CookingModal';
 import { EndingModal } from '@/ui/EndingModal';
@@ -27,6 +28,38 @@ import { TouchJoystick } from '@/ui/TouchJoystick';
 import { UpdateBanner } from '@/ui/UpdateBanner';
 import { useAppUpdateCheck } from '@/ui/useAppUpdateCheck';
 import { useDeviceViewport } from '@/ui/useDeviceViewport';
+import { usePwaInstall } from '@/ui/usePwaInstall';
+
+interface WakeLockSentinelLike {
+  release: () => Promise<void>;
+}
+
+/**
+ * Computes full-bleed logical canvas dimensions from screen aspect ratio:
+ * - 16:9 desktop stays exact 1280×720.
+ * - Ultrawide phones (e.g. 20:9) expand width up to 1560×720 to eliminate side bars.
+ * - 4:3 tablets (e.g. iPad) expand height up to 1280×960 to eliminate top/bottom bars.
+ */
+function computeLogicalViewport(
+  winWidth: number,
+  winHeight: number,
+  isTouchDevice: boolean,
+): { width: number; height: number } {
+  if (!isTouchDevice || winWidth <= 0 || winHeight <= 0) {
+    return { width: CANVAS_WIDTH, height: CANVAS_HEIGHT };
+  }
+  const aspect = winWidth / winHeight;
+  const baseAspect = CANVAS_WIDTH / CANVAS_HEIGHT;
+  if (aspect > baseAspect + 0.03) {
+    const expandedW = Math.min(1560, Math.round(CANVAS_HEIGHT * aspect));
+    return { width: Math.max(CANVAS_WIDTH, expandedW), height: CANVAS_HEIGHT };
+  }
+  if (aspect < baseAspect - 0.03 && aspect >= 1) {
+    const expandedH = Math.min(960, Math.round(CANVAS_WIDTH / aspect));
+    return { width: CANVAS_WIDTH, height: Math.max(CANVAS_HEIGHT, expandedH) };
+  }
+  return { width: CANVAS_WIDTH, height: CANVAS_HEIGHT };
+}
 
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -34,13 +67,25 @@ export function App() {
   const debugActions = useMemo(() => createDebugActions(engine), [engine]);
   const viewport = useDeviceViewport();
   const appUpdate = useAppUpdateCheck();
+  const pwaInstall = usePwaInstall();
 
   const [snapshot, setSnapshot] = useState<ReadonlyGameSnapshot>(() =>
     engine.getSnapshot(),
   );
   const [debugOpen, setDebugOpen] = useState(false);
   const [portraitDismissed, setPortraitDismissed] = useState(false);
+  const [installGuideOpen, setInstallGuideOpen] = useState(false);
   const touchDefaultsApplied = useRef(false);
+
+  const logicalViewport = useMemo(
+    () =>
+      computeLogicalViewport(
+        viewport.width,
+        viewport.height,
+        viewport.isTouchDevice,
+      ),
+    [viewport.width, viewport.height, viewport.isTouchDevice],
+  );
 
   useEffect(() => {
     const unsubscribe = engine.subscribeSnapshot(setSnapshot);
@@ -50,19 +95,80 @@ export function App() {
     }
     engine.start();
 
-    // Reliably unlock WebAudio on first touch/click gesture (iOS Safari / Android Chrome)
+    // Reliably unlock & resume WebAudio on every touch/click & foreground return (iOS Safari fix)
     const unlockAudio = () => engine.sound.unlock();
-    window.addEventListener('pointerdown', unlockAudio, { passive: true, once: true });
-    window.addEventListener('touchstart', unlockAudio, { passive: true, once: true });
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        engine.sound.resume();
+      }
+    };
+    window.addEventListener('pointerdown', unlockAudio, { passive: true });
+    window.addEventListener('touchstart', unlockAudio, { passive: true });
+    window.addEventListener('pageshow', unlockAudio, { passive: true });
+    document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
       window.removeEventListener('pointerdown', unlockAudio);
       window.removeEventListener('touchstart', unlockAudio);
+      window.removeEventListener('pageshow', unlockAudio);
+      document.removeEventListener('visibilitychange', handleVisibility);
       unsubscribe();
       engine.stop();
       engine.detachCanvas();
     };
   }, [engine]);
+
+  // Synchronize full-bleed logical viewport size on ultrawide mobile & 4:3 tablets
+  useEffect(() => {
+    engine.setViewportSize(logicalViewport.width, logicalViewport.height);
+  }, [engine, logicalViewport.width, logicalViewport.height]);
+
+  // Screen Wake Lock during active touch gameplay so the screen never dims mid-dungeon
+  useEffect(() => {
+    if (!viewport.isTouchDevice) return;
+    const isPlaying =
+      snapshot.scene === 'kitchen' || snapshot.scene === 'dungeon';
+    if (!isPlaying) return;
+
+    const nav = navigator as Navigator & {
+      wakeLock?: { request: (type: 'screen') => Promise<WakeLockSentinelLike> };
+    };
+    if (!nav.wakeLock?.request) return;
+
+    let released = false;
+    let sentinel: WakeLockSentinelLike | null = null;
+
+    const acquire = () => {
+      if (released || document.hidden) return;
+      void nav.wakeLock
+        ?.request('screen')
+        .then((lock) => {
+          if (released) {
+            void lock.release().catch(() => {});
+          } else {
+            sentinel = lock;
+          }
+        })
+        .catch(() => {
+          // Ignore Wake Lock permission rejections on low-battery / restricted browsers
+        });
+    };
+
+    acquire();
+    const onVisChange = () => {
+      if (!document.hidden) acquire();
+    };
+    document.addEventListener('visibilitychange', onVisChange);
+
+    return () => {
+      released = true;
+      document.removeEventListener('visibilitychange', onVisChange);
+      if (sentinel) {
+        void sentinel.release().catch(() => {});
+        sentinel = null;
+      }
+    };
+  }, [viewport.isTouchDevice, snapshot.scene]);
 
   // Apply thumb-friendly Auto-Aim + Auto-Attack defaults once when touch play is detected
   useEffect(() => {
@@ -85,6 +191,10 @@ export function App() {
         event.preventDefault();
         setDebugOpen((prev) => !prev);
       } else if (event.key === 'Escape') {
+        if (installGuideOpen) {
+          setInstallGuideOpen(false);
+          return;
+        }
         const snap = engine.getSnapshot();
         if (snap.activeModal !== 'none') {
           engine.openModal('none');
@@ -97,7 +207,7 @@ export function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [engine]);
+  }, [engine, installGuideOpen]);
 
   // Stable callbacks prevent memoized HUD & modal components from redundant work
   const handleGoToScene = useCallback(
@@ -188,6 +298,14 @@ export function App() {
     (x: number, y: number) => engine.input.setTouchMoveAxis(x, y),
     [engine],
   );
+  const handleTouchAimVector = useCallback(
+    (dx: number, dy: number) => engine.input.setTouchAimVector(dx, dy),
+    [engine],
+  );
+  const handleTouchAimClear = useCallback(
+    () => engine.input.clearTouchAim(),
+    [engine],
+  );
   const handleTouchInteract = useCallback(
     () => engine.input.queueVirtualInteract(),
     [engine],
@@ -197,17 +315,34 @@ export function App() {
     [engine],
   );
   const handleDismissPortrait = useCallback(() => setPortraitDismissed(true), []);
+  const handleOpenInstallGuide = useCallback(() => setInstallGuideOpen(true), []);
+  const handleCloseInstallGuide = useCallback(
+    () => setInstallGuideOpen(false),
+    [],
+  );
+  const handleNativeInstall = useCallback(() => {
+    void pwaInstall.triggerNativeInstall();
+  }, [pwaInstall]);
 
   const activeModal = snapshot.activeModal;
+  const showInstallPrompt = !pwaInstall.isStandalone && !pwaInstall.dismissed;
+  const backdropBg =
+    snapshot.scene === 'kitchen' ? 'bg-[#1c1410]' : 'bg-[#141013]';
 
   return (
-    <main className="relative flex h-[100dvh] w-screen touch-none items-center justify-center overflow-hidden bg-stone-950 select-none">
+    <main
+      className={`relative flex h-[100dvh] w-screen touch-none items-center justify-center overflow-hidden select-none ${backdropBg}`}
+    >
       <canvas
         ref={canvasRef}
-        width={CANVAS_WIDTH}
-        height={CANVAS_HEIGHT}
-        className="max-h-full max-w-full cursor-crosshair touch-none rounded-lg shadow-2xl"
-        style={{ aspectRatio: `${CANVAS_WIDTH} / ${CANVAS_HEIGHT}` }}
+        width={logicalViewport.width}
+        height={logicalViewport.height}
+        className={`max-h-full max-w-full cursor-crosshair touch-none ${
+          viewport.isTouchDevice ? '' : 'rounded-lg shadow-2xl'
+        }`}
+        style={{
+          aspectRatio: `${logicalViewport.width} / ${logicalViewport.height}`,
+        }}
       />
 
       <HUD
@@ -241,6 +376,11 @@ export function App() {
             snapshot={snapshot}
             isTouchDevice={viewport.isTouchDevice}
             isCompactLandscape={viewport.isCompactLandscape}
+            showInstallPrompt={showInstallPrompt}
+            canNativeInstall={pwaInstall.canNativeInstall}
+            onNativeInstall={handleNativeInstall}
+            onOpenInstallGuide={handleOpenInstallGuide}
+            onDismissInstallPrompt={pwaInstall.dismiss}
             onEnterKitchen={handleEnterKitchen}
             onReplayIntro={handleReplayIntro}
             onOpenSettings={handleOpenSettings}
@@ -313,6 +453,7 @@ export function App() {
         <SettingsModal
           open
           snapshot={snapshot}
+          isTouchDevice={viewport.isTouchDevice}
           currentBuildId={appUpdate.currentBuildId}
           updateAvailable={appUpdate.updateAvailable}
           updateStatus={appUpdate.status}
@@ -341,6 +482,17 @@ export function App() {
         />
       )}
 
+      {installGuideOpen && (
+        <AddToHomeScreenModal
+          open
+          locale={snapshot.locale}
+          platform={pwaInstall.platform}
+          canNativeInstall={pwaInstall.canNativeInstall}
+          onNativeInstall={handleNativeInstall}
+          onClose={handleCloseInstallGuide}
+        />
+      )}
+
       {debugOpen && (
         <DebugPanel
           open
@@ -352,12 +504,18 @@ export function App() {
 
       <TouchJoystick
         enabled={viewport.isTouchDevice}
+        gamepadConnected={snapshot.gamepadConnected}
         scene={snapshot.scene}
-        modalOpen={activeModal !== 'none'}
+        modalOpen={activeModal !== 'none' || installGuideOpen}
         hasInteractable={snapshot.nearbyInteractable !== null}
         autoAttack={snapshot.autoAttack}
         compact={viewport.isCompactLandscape}
+        leftHanded={snapshot.settings.touchLeftHanded}
+        showIdleGuide={snapshot.settings.touchShowIdleGuide}
+        joystickScale={snapshot.settings.touchJoystickScale}
         onMoveAxis={handleTouchMove}
+        onAimVector={handleTouchAimVector}
+        onAimClear={handleTouchAimClear}
         onInteract={handleTouchInteract}
         onAttackHeld={handleTouchAttack}
       />

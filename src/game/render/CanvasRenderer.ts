@@ -97,6 +97,8 @@ export interface SceneRenderPayload {
   readonly orbitingSpatulas: readonly OrbitingSpatulaPos[];
   readonly kitchenState: KitchenRenderState;
   readonly nearbyInteractable: InteractableZone | null;
+  readonly walkTarget?: { readonly x: number; readonly y: number } | null;
+  readonly showCursorReticle?: boolean;
   readonly highContrastOverlay: boolean;
   readonly elapsedSec: number;
 }
@@ -115,6 +117,8 @@ export class CanvasRenderer {
   private canvas: HTMLCanvasElement | null = null;
   private ctx: CanvasRenderingContext2D | null = null;
   private dpr = 1;
+  private viewWidth = CANVAS_WIDTH;
+  private viewHeight = CANVAS_HEIGHT;
   private viewMinX = 0;
   private viewMaxX = CANVAS_WIDTH;
   private viewMinY = 0;
@@ -126,16 +130,44 @@ export class CanvasRenderer {
       typeof window !== 'undefined' && Number.isFinite(window.devicePixelRatio)
         ? Math.min(2, Math.max(1, window.devicePixelRatio))
         : 1;
-    this.canvas.width = Math.round(CANVAS_WIDTH * this.dpr);
-    this.canvas.height = Math.round(CANVAS_HEIGHT * this.dpr);
+    this.applyCanvasBufferSize();
     this.ctx = canvas.getContext('2d');
     this.assets.preloadAll();
+  }
+
+  resizeViewport(width: number, height: number): void {
+    const nextW = Math.round(
+      Math.max(CANVAS_WIDTH, Math.min(1560, Number.isFinite(width) ? width : CANVAS_WIDTH)),
+    );
+    const nextH = Math.round(
+      Math.max(CANVAS_HEIGHT, Math.min(960, Number.isFinite(height) ? height : CANVAS_HEIGHT)),
+    );
+    if (nextW === this.viewWidth && nextH === this.viewHeight) {
+      return;
+    }
+    this.viewWidth = nextW;
+    this.viewHeight = nextH;
+    this.camera.setViewportSize(nextW, nextH);
+    this.applyCanvasBufferSize();
+  }
+
+  private applyCanvasBufferSize(): void {
+    if (!this.canvas) return;
+    this.dpr =
+      typeof window !== 'undefined' && Number.isFinite(window.devicePixelRatio)
+        ? Math.min(2, Math.max(1, window.devicePixelRatio))
+        : 1;
+    this.canvas.width = Math.round(this.viewWidth * this.dpr);
+    this.canvas.height = Math.round(this.viewHeight * this.dpr);
   }
 
   detach(): void {
     this.canvas = null;
     this.ctx = null;
     this.dpr = 1;
+    this.viewWidth = CANVAS_WIDTH;
+    this.viewHeight = CANVAS_HEIGHT;
+    this.camera.setViewportSize(CANVAS_WIDTH, CANVAS_HEIGHT);
     this.camera.reset();
     this.effects.clear();
   }
@@ -158,13 +190,13 @@ export class CanvasRenderer {
     const { layout, player, nearbyInteractable, scene, elapsedSec } = payload;
     const camOrigin = this.camera.getRenderOrigin();
     this.viewMinX = camOrigin.x - 48;
-    this.viewMaxX = camOrigin.x + CANVAS_WIDTH + 48;
+    this.viewMaxX = camOrigin.x + this.viewWidth + 48;
     this.viewMinY = camOrigin.y - 48;
-    this.viewMaxY = camOrigin.y + CANVAS_HEIGHT + 48;
+    this.viewMaxY = camOrigin.y + this.viewHeight + 48;
 
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    ctx.fillStyle = '#141013';
-    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    ctx.fillStyle = layout.wallColor || '#141013';
+    ctx.fillRect(0, 0, this.viewWidth, this.viewHeight);
 
     ctx.save();
     ctx.translate(-Math.round(camOrigin.x), -Math.round(camOrigin.y));
@@ -219,6 +251,26 @@ export class CanvasRenderer {
     }
 
     if (scene === 'kitchen' || scene === 'dungeon') {
+      if (scene === 'kitchen' && payload.walkTarget) {
+        const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 10);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.85)';
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.22)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.ellipse(
+          payload.walkTarget.x,
+          payload.walkTarget.y,
+          14 + pulse * 6,
+          8 + pulse * 3,
+          0,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
       if (scene === 'dungeon') {
         this.drawAimCone(
           ctx,
@@ -259,7 +311,7 @@ export class CanvasRenderer {
           elapsedSec,
         );
       }
-      if (scene === 'dungeon') {
+      if (scene === 'dungeon' && payload.showCursorReticle !== false) {
         this.drawCursorReticle(ctx, player.mouseWorldX, player.mouseWorldY);
       }
     }
@@ -866,8 +918,8 @@ export class CanvasRenderer {
 
   /** Official olive-green canvas backpack rim peeking up at bottom-center (steam_kitchen.jpg & dungeon). */
   private drawForegroundBackpack(ctx: CanvasRenderingContext2D): void {
-    const cx = CANVAS_WIDTH / 2;
-    const y = CANVAS_HEIGHT - 30;
+    const cx = this.viewWidth / 2;
+    const y = this.viewHeight - 30;
     ctx.save();
     ctx.strokeStyle = '#1b1416';
     ctx.lineWidth = 4;
@@ -881,20 +933,20 @@ export class CanvasRenderer {
     // Main rounded olive-green backpack mouth
     ctx.fillStyle = '#4f5d24';
     ctx.beginPath();
-    ctx.moveTo(cx - 90, CANVAS_HEIGHT + 6);
+    ctx.moveTo(cx - 90, this.viewHeight + 6);
     ctx.lineTo(cx - 82, y + 2);
     ctx.quadraticCurveTo(cx, y - 14, cx + 82, y + 2);
-    ctx.lineTo(cx + 90, CANVAS_HEIGHT + 6);
+    ctx.lineTo(cx + 90, this.viewHeight + 6);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
     // Inner dark backpack pocket opening
     ctx.fillStyle = '#2d3515';
     ctx.beginPath();
-    ctx.moveTo(cx - 72, CANVAS_HEIGHT + 4);
+    ctx.moveTo(cx - 72, this.viewHeight + 4);
     ctx.lineTo(cx - 66, y + 8);
     ctx.quadraticCurveTo(cx, y - 2, cx + 66, y + 8);
-    ctx.lineTo(cx + 72, CANVAS_HEIGHT + 4);
+    ctx.lineTo(cx + 72, this.viewHeight + 4);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
@@ -2239,18 +2291,18 @@ export class CanvasRenderer {
       const sy = t.y - camOrigin.y;
       if (
         sx >= 24 &&
-        sx <= CANVAS_WIDTH - 24 &&
+        sx <= this.viewWidth - 24 &&
         sy >= 60 &&
-        sy <= CANVAS_HEIGHT - 24
+        sy <= this.viewHeight - 24
       ) {
         continue;
       }
 
-      const cx = CANVAS_WIDTH / 2;
-      const cy = CANVAS_HEIGHT / 2;
+      const cx = this.viewWidth / 2;
+      const cy = this.viewHeight / 2;
       const angle = Math.atan2(sy - cy, sx - cx);
-      const clampedX = Math.max(padLeft, Math.min(CANVAS_WIDTH - padRight, sx));
-      const clampedY = Math.max(padTop, Math.min(CANVAS_HEIGHT - padBottom, sy));
+      const clampedX = Math.max(padLeft, Math.min(this.viewWidth - padRight, sx));
+      const clampedY = Math.max(padTop, Math.min(this.viewHeight - padBottom, sy));
       const img = this.assets.getReady(t.spriteUrl);
 
       ctx.save();
@@ -2305,7 +2357,7 @@ export class CanvasRenderer {
     ctx.save();
     ctx.strokeStyle = color;
     ctx.lineWidth = 14;
-    ctx.strokeRect(7, 7, CANVAS_WIDTH - 14, CANVAS_HEIGHT - 14);
+    ctx.strokeRect(7, 7, this.viewWidth - 14, this.viewHeight - 14);
     ctx.restore();
   }
 

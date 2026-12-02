@@ -55,6 +55,7 @@ import {
   type GameSceneState,
   type RunEndReason,
 } from './EventBus';
+import { triggerHaptic } from './Haptics';
 import { InputManager } from './InputManager';
 import {
   DEFAULT_KEY_BINDINGS,
@@ -166,6 +167,11 @@ export class GameEngine {
   private cauldronSteamTimerSec = 0;
   private lastLowTimeTickInt = -1;
   private lastGamepadConnected = false;
+  private kitchenWalkTarget: {
+    readonly x: number;
+    readonly y: number;
+    readonly zone: InteractableZone | null;
+  } | null = null;
 
   // Cached kitchen-derived render values (recomputed only when inventory/dishes/recipes change)
   private kitchenCacheDirty = true;
@@ -326,6 +332,23 @@ export class GameEngine {
   attachCanvas(canvas: HTMLCanvasElement): void {
     this.renderer.attach(canvas);
     this.input.attach(canvas);
+    this.renderFrame();
+  }
+
+  /** Synchronizes logical viewport width/height for full-bleed ultrawide mobile & 4:3 tablet screens. */
+  setViewportSize(width: number, height: number): void {
+    this.renderer.resizeViewport(width, height);
+    this.input.setViewportSize(
+      this.renderer.camera.getViewportWidth(),
+      this.renderer.camera.getViewportHeight(),
+    );
+    const player = this.movementSystem.getPlayerState();
+    this.renderer.camera.snapTo(
+      player.x,
+      player.y,
+      this.activeLayout.width,
+      this.activeLayout.height,
+    );
     this.renderFrame();
   }
 
@@ -517,6 +540,7 @@ export class GameEngine {
     }
     this.activeModal = modal;
     if (modal !== 'none') {
+      this.kitchenWalkTarget = null;
       this.input.clearAll();
     }
     this.markSnapshotDirty();
@@ -540,6 +564,7 @@ export class GameEngine {
     }
     this.saveManager.save(this.saveData);
     this.sound.play('upgrade');
+    triggerHaptic(15, this.saveData.settings.hapticsEnabled);
     this.eventBus.emit('upgrade:purchased', {
       nodeId,
       newLevel: res.newLevel,
@@ -1397,6 +1422,36 @@ export class GameEngine {
       const prevDropCount = this.combatSystem.lootDrops.length;
       const prevHp = this.combatSystem.playerHealth.current;
 
+      // Kitchen Tap-to-Walk: cancel immediately if player provides manual movement input
+      const manualAxis = this.input.getKeyboardMoveAxis();
+      if (Math.hypot(manualAxis.x, manualAxis.y) > 0.08) {
+        this.kitchenWalkTarget = null;
+      }
+
+      let kitchenOverrideAxis: { readonly x: number; readonly y: number } | null = null;
+      if (scene === 'kitchen' && this.kitchenWalkTarget) {
+        const target = this.kitchenWalkTarget;
+        if (
+          target.zone &&
+          distancePointToRect(prevX, prevY, target.zone) <= target.zone.interactRadius
+        ) {
+          this.kitchenWalkTarget = null;
+          this.triggerInteractable(target.zone);
+        } else {
+          const dx = target.x - prevX;
+          const dy = target.y - prevY;
+          const dist = Math.hypot(dx, dy);
+          if (dist <= 12) {
+            this.kitchenWalkTarget = null;
+            if (target.zone) {
+              this.triggerInteractable(target.zone);
+            }
+          } else {
+            kitchenOverrideAxis = { x: dx / dist, y: dy / dist };
+          }
+        }
+      }
+
       this.movementSystem.stepMovement({
         dtSec,
         layout: this.activeLayout,
@@ -1404,9 +1459,21 @@ export class GameEngine {
         camera: this.renderer.camera,
         controlMode: this.saveData.settings.controlMode,
         moveSpeedMult: this.moveSpeedMult * this.effectiveStats.moveSpeedMult,
+        overrideMoveAxis: kitchenOverrideAxis,
       });
 
       const currPlayer = this.movementSystem.getPlayerState();
+      if (scene === 'kitchen' && this.kitchenWalkTarget?.zone) {
+        const targetZone = this.kitchenWalkTarget.zone;
+        if (
+          distancePointToRect(currPlayer.x, currPlayer.y, targetZone) <=
+          targetZone.interactRadius
+        ) {
+          this.kitchenWalkTarget = null;
+          this.triggerInteractable(targetZone);
+        }
+      }
+
       this.renderer.camera.follow(
         currPlayer.x,
         currPlayer.y,
@@ -1419,6 +1486,7 @@ export class GameEngine {
 
       let clickedHotspot = false;
       if (this.input.consumeInteractPressed() && nextNearby) {
+        this.kitchenWalkTarget = null;
         this.triggerInteractable(nextNearby);
         clickedHotspot = true;
       }
@@ -1432,7 +1500,52 @@ export class GameEngine {
           this.activeLayout,
         );
         if (clickedZone) {
-          this.triggerInteractable(clickedZone);
+          const distToZone = distancePointToRect(
+            currPlayer.x,
+            currPlayer.y,
+            clickedZone,
+          );
+          if (
+            scene === 'kitchen' &&
+            this.input.getLastInputKind() === 'touch' &&
+            distToZone > clickedZone.interactRadius
+          ) {
+            const minY =
+              this.activeLayout.walkableMinY ?? this.activeLayout.wallThickness + 24;
+            const maxY =
+              this.activeLayout.walkableMaxY ??
+              this.activeLayout.height - this.activeLayout.wallThickness - 24;
+            this.kitchenWalkTarget = {
+              x: clickedZone.x + clickedZone.width / 2,
+              y: Math.max(
+                minY,
+                Math.min(maxY, clickedZone.y + clickedZone.height + 16),
+              ),
+              zone: clickedZone,
+            };
+          } else {
+            this.kitchenWalkTarget = null;
+            this.triggerInteractable(clickedZone);
+          }
+          clickedHotspot = true;
+        } else if (scene === 'kitchen') {
+          const r = currPlayer.radius;
+          const minX = this.activeLayout.wallThickness + r;
+          const maxX = this.activeLayout.width - this.activeLayout.wallThickness - r;
+          const minY = Math.max(
+            this.activeLayout.wallThickness + r,
+            this.activeLayout.walkableMinY ?? this.activeLayout.wallThickness + r,
+          );
+          const maxY = Math.min(
+            this.activeLayout.height - this.activeLayout.wallThickness - r,
+            this.activeLayout.walkableMaxY ??
+              this.activeLayout.height - this.activeLayout.wallThickness - r,
+          );
+          this.kitchenWalkTarget = {
+            x: Math.max(minX, Math.min(maxX, clickWorld.x)),
+            y: Math.max(minY, Math.min(maxY, clickWorld.y)),
+            zone: null,
+          };
           clickedHotspot = true;
         }
       }
@@ -1443,11 +1556,13 @@ export class GameEngine {
         this.sceneMachine.state === 'dungeon' &&
         !this.runState.settled
       ) {
-        // Smart Auto-Aim: when autoAttack (or keyboard_only) + autoAim are enabled
-        // and the player isn't actively aiming with the right stick, aim at the nearest enemy/Big Chest
+        // Touch right-side drag-to-aim takes priority while active; otherwise Smart Auto-Aim
+        const touchAimAngle = this.input.getTouchAimAngle();
         const gpAim = this.input.getGamepadAimAxis();
         const hasRightStick = Math.hypot(gpAim.x, gpAim.y) > 0.25;
-        if (
+        if (touchAimAngle !== null) {
+          this.movementSystem.setAimAngleRad(touchAimAngle);
+        } else if (
           this.saveData.settings.autoAim &&
           !hasRightStick &&
           (this.saveData.settings.autoAttack ||
@@ -1515,6 +1630,10 @@ export class GameEngine {
             },
             onChestOpened: (chest) => {
               this.creditGreenGems(chest.greenGems);
+              triggerHaptic(
+                chest.isBigChest ? [25, 25, 45] : 26,
+                this.saveData.settings.hapticsEnabled,
+              );
             },
             onSpiceBagCollected: (qty) => {
               this.creditSpiceBags(qty);
@@ -1556,7 +1675,17 @@ export class GameEngine {
             onSignatureTriggered: (skillId) => {
               this.handleSignatureTriggered(skillId);
             },
-            onPlaySfx: (kind) => this.sound.play(kind),
+            onPlaySfx: (kind) => {
+              this.sound.play(kind);
+              if (kind === 'hurt') {
+                triggerHaptic(
+                  [32, 24, 48],
+                  this.saveData.settings.hapticsEnabled,
+                );
+              } else if (kind === 'hammer') {
+                triggerHaptic(22, this.saveData.settings.hapticsEnabled);
+              }
+            },
             onHitStop: (sec) => {
               if (this.saveData.settings.hitFlashEnabled) {
                 this.hitStopTimerSec = Math.max(this.hitStopTimerSec, sec);
@@ -1753,6 +1882,7 @@ export class GameEngine {
     this.saveData.unlockedAchievements.push(achievementId);
     this.saveManager.save(this.saveData);
     this.sound.play('achievement');
+    triggerHaptic([18, 24, 28], this.saveData.settings.hapticsEnabled);
     this.eventBus.emit('achievement:unlocked', { achievementId });
     const def = ACHIEVEMENTS_BY_ID.get(achievementId);
     if (def) {
@@ -2131,6 +2261,7 @@ export class GameEngine {
     this.kitchenCacheDirty = true;
     this.saveManager.markDirty();
     this.sound.play('cook_complete');
+    triggerHaptic(12, this.saveData.settings.hapticsEnabled);
     const cauldron = this.activeLayout.obstacles.find(
       (o) => o.id === 'station_cauldron',
     );
@@ -2396,6 +2527,7 @@ export class GameEngine {
 
   private loadSceneLayout(layout: SceneLayout): void {
     this.activeLayout = layout;
+    this.kitchenWalkTarget = null;
     this.movementSystem.placeAtSpawn(layout);
     const player = this.movementSystem.getPlayerState();
     this.renderer.camera.snapTo(
@@ -2419,6 +2551,8 @@ export class GameEngine {
     const activeCook = this.cookingSystem.getActiveCook();
     const totalCookedDishes = this.cachedTotalCookedDishes;
     const player = this.movementSystem.getPlayerState();
+    const showCursorReticle =
+      this.input.getLastInputKind() === 'mouse' && this.input.hasMouseMoved();
 
     this.renderer.render({
       scene: this.sceneMachine.state,
@@ -2476,6 +2610,10 @@ export class GameEngine {
         departingCustomers: this.cookingSystem.getDepartingCustomers(),
       },
       nearbyInteractable: this.movementSystem.getNearbyInteractable(),
+      walkTarget: this.kitchenWalkTarget
+        ? { x: this.kitchenWalkTarget.x, y: this.kitchenWalkTarget.y }
+        : null,
+      showCursorReticle,
       highContrastOverlay:
         this.saveData.settings.highContrastOverlay ||
         isFeatureEnabled('highContrastOverlay'),

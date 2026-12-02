@@ -171,8 +171,17 @@ export class MovementSystem implements IGameSystem {
     camera: Camera;
     controlMode: ControlMode;
     moveSpeedMult: number;
+    overrideMoveAxis?: { readonly x: number; readonly y: number } | null;
   }): void {
-    const { dtSec, layout, input, camera, controlMode, moveSpeedMult } = options;
+    const {
+      dtSec,
+      layout,
+      input,
+      camera,
+      controlMode,
+      moveSpeedMult,
+      overrideMoveAxis,
+    } = options;
     const safeDt = Number.isFinite(dtSec) && dtSec > 0 ? dtSec : 0;
     const safeSpeedMult =
       Number.isFinite(moveSpeedMult) && moveSpeedMult > 0 ? moveSpeedMult : 1;
@@ -186,7 +195,10 @@ export class MovementSystem implements IGameSystem {
     let moveX = 0;
     let moveY = 0;
 
-    if (controlMode === 'wasd_mouse' || controlMode === 'keyboard_only') {
+    if (overrideMoveAxis) {
+      moveX = overrideMoveAxis.x * effectiveSpeed;
+      moveY = overrideMoveAxis.y * effectiveSpeed;
+    } else if (controlMode === 'wasd_mouse' || controlMode === 'keyboard_only') {
       const axis = input.getKeyboardMoveAxis();
       moveX = axis.x * effectiveSpeed;
       moveY = axis.y * effectiveSpeed;

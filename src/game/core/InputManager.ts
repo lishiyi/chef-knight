@@ -23,14 +23,19 @@ const SECONDARY_MOVE_CODES = new Set([
  * in logical canvas coordinates, primary attack click/hold, interact edges,
  * Standard Gamepad API, and mobile virtual-joystick / pointer events.
  */
+export type InputDeviceKind = 'mouse' | 'touch' | 'keyboard' | 'gamepad';
+
 export class InputManager {
   private readonly pressedCodes = new Set<string>();
   private canvas: HTMLCanvasElement | null = null;
   private keyBindings: KeyBindings = { ...DEFAULT_KEY_BINDINGS };
+  private viewWidth = CANVAS_WIDTH;
+  private viewHeight = CANVAS_HEIGHT;
 
   private mouseCanvasX = CANVAS_WIDTH / 2;
   private mouseCanvasY = CANVAS_HEIGHT / 2;
   private mouseHasMoved = false;
+  private lastInputKind: InputDeviceKind = 'mouse';
   private primaryMouseHeld = false;
   private primaryAttackQueued = false;
   private interactQueued = false;
@@ -47,10 +52,25 @@ export class InputManager {
   private gpPrevInteractBtn = false;
   private gpPrevCancelBtn = false;
 
-  // Touch virtual joystick axis & attack button (set by TouchJoystick UI overlay)
+  // Touch virtual joystick axis, right-half drag-to-aim & attack button
   private touchMoveX = 0;
   private touchMoveY = 0;
   private touchAttackHeld = false;
+  private touchAimActive = false;
+  private touchAimAngleRad = 0;
+
+  setViewportSize(width: number, height: number): void {
+    if (Number.isFinite(width) && width > 0) {
+      this.viewWidth = width;
+    }
+    if (Number.isFinite(height) && height > 0) {
+      this.viewHeight = height;
+    }
+  }
+
+  getLastInputKind(): InputDeviceKind {
+    return this.lastInputKind;
+  }
 
   setKeyBindings(bindings: KeyBindings): void {
     this.keyBindings = { ...DEFAULT_KEY_BINDINGS, ...bindings };
@@ -63,6 +83,9 @@ export class InputManager {
 
   setTouchMoveAxis(x: number, y: number): void {
     const len = Math.hypot(x, y);
+    if (len > 0.01) {
+      this.lastInputKind = 'touch';
+    }
     if (len > 1) {
       this.touchMoveX = x / len;
       this.touchMoveY = y / len;
@@ -75,8 +98,26 @@ export class InputManager {
   setTouchAttackHeld(held: boolean): void {
     this.touchAttackHeld = held;
     if (held) {
+      this.lastInputKind = 'touch';
       this.primaryAttackQueued = true;
     }
+  }
+
+  setTouchAimVector(dx: number, dy: number): void {
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
+    if (Math.hypot(dx, dy) >= 8) {
+      this.touchAimActive = true;
+      this.touchAimAngleRad = Math.atan2(dy, dx);
+      this.lastInputKind = 'touch';
+    }
+  }
+
+  clearTouchAim(): void {
+    this.touchAimActive = false;
+  }
+
+  getTouchAimAngle(): number | null {
+    return this.touchAimActive ? this.touchAimAngleRad : null;
   }
 
   attach(canvas: HTMLCanvasElement): void {
@@ -136,6 +177,7 @@ export class InputManager {
     this.touchMoveX = 0;
     this.touchMoveY = 0;
     this.touchAttackHeld = false;
+    this.touchAimActive = false;
   }
 
   /** Polls the first active Standard Gamepad cleanly (safe no-op in Node/Vitest). */
@@ -211,6 +253,9 @@ export class InputManager {
     const btnRT = Boolean(activePad.buttons[7]?.pressed);
 
     this.gpAttackHeld = btnA || btnX || btnRB || btnRT;
+    if (mLen > 0.2 || rLen >= 0.28 || this.gpAttackHeld || btnB) {
+      this.lastInputKind = 'gamepad';
+    }
     if (btnA && !this.gpPrevInteractBtn) {
       this.interactQueued = true;
     }
@@ -322,6 +367,7 @@ export class InputManager {
     this.mouseCanvasX = x;
     this.mouseCanvasY = y;
     this.mouseHasMoved = true;
+    this.lastInputKind = 'mouse';
   }
 
   setVirtualPrimaryAttack(held: boolean): void {
@@ -333,6 +379,15 @@ export class InputManager {
 
   queueVirtualInteract(): void {
     this.interactQueued = true;
+  }
+
+  queueVirtualCanvasClick(
+    x: number,
+    y: number,
+    kind: InputDeviceKind = 'touch',
+  ): void {
+    this.lastInputKind = kind;
+    this.clickQueued = { x, y };
   }
 
   // --- DOM Event Handlers ---
@@ -387,6 +442,7 @@ export class InputManager {
     this.touchMoveX = 0;
     this.touchMoveY = 0;
     this.touchAttackHeld = false;
+    this.touchAimActive = false;
   };
 
   private readonly handleVisibilityChange = (): void => {
@@ -396,6 +452,7 @@ export class InputManager {
       this.touchMoveX = 0;
       this.touchMoveY = 0;
       this.touchAttackHeld = false;
+      this.touchAimActive = false;
     }
   };
 
@@ -406,16 +463,20 @@ export class InputManager {
     this.mouseCanvasX = point.x;
     this.mouseCanvasY = point.y;
     this.mouseHasMoved = true;
+    this.lastInputKind = 'mouse';
   };
 
   private readonly handlePointerDown = (event: PointerEvent): void => {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     const point = this.mapClientToCanvas(event.clientX, event.clientY);
     if (!point) return;
-    if (event.pointerType !== 'touch') {
+    if (event.pointerType === 'touch') {
+      this.lastInputKind = 'touch';
+    } else {
       this.mouseCanvasX = point.x;
       this.mouseCanvasY = point.y;
       this.mouseHasMoved = true;
+      this.lastInputKind = 'mouse';
       this.primaryMouseHeld = true;
       this.primaryAttackQueued = true;
     }
@@ -433,11 +494,11 @@ export class InputManager {
     const rect = canvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return null;
 
-    const x = ((clientX - rect.left) / rect.width) * CANVAS_WIDTH;
-    const y = ((clientY - rect.top) / rect.height) * CANVAS_HEIGHT;
+    const x = ((clientX - rect.left) / rect.width) * this.viewWidth;
+    const y = ((clientY - rect.top) / rect.height) * this.viewHeight;
     return {
-      x: Math.max(0, Math.min(CANVAS_WIDTH, x)),
-      y: Math.max(0, Math.min(CANVAS_HEIGHT, y)),
+      x: Math.max(0, Math.min(this.viewWidth, x)),
+      y: Math.max(0, Math.min(this.viewHeight, y)),
     };
   }
 

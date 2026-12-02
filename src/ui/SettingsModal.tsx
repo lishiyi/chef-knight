@@ -10,6 +10,7 @@ import type { UpdateCheckStatus } from '@/ui/useAppUpdateCheck';
 interface SettingsModalProps {
   readonly open: boolean;
   readonly snapshot: ReadonlyGameSnapshot;
+  readonly isTouchDevice?: boolean;
   readonly currentBuildId?: string;
   readonly updateAvailable?: boolean;
   readonly updateStatus?: UpdateCheckStatus;
@@ -50,6 +51,7 @@ const CONTROL_MODES: readonly {
 export const SettingsModal = memo(function SettingsModal({
   open,
   snapshot,
+  isTouchDevice = false,
   currentBuildId,
   updateAvailable = false,
   updateStatus = 'idle',
@@ -69,9 +71,16 @@ export const SettingsModal = memo(function SettingsModal({
   const [saveCode, setSaveCode] = useState('');
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [showKeyboardSection, setShowKeyboardSection] = useState<boolean>(
+    () => !isTouchDevice,
+  );
 
   const locale: Locale = snapshot.locale;
   const s = snapshot.settings;
+
+  useEffect(() => {
+    setShowKeyboardSection(!isTouchDevice);
+  }, [isTouchDevice]);
 
   useEffect(() => {
     if (!open || !rebindingAction) return;
@@ -277,30 +286,90 @@ export const SettingsModal = memo(function SettingsModal({
             </p>
           </section>
 
+          {/* Mobile / Touch Controls & Haptics (prominent on touch devices) */}
+          {isTouchDevice && (
+            <section
+              data-testid="settings-touch-section"
+              className="ck-parchment-card space-y-2.5 rounded-2xl p-3.5"
+            >
+              <div className="font-black text-[#2b1507]">
+                📱 {t(locale, 'settings_touch_title')}
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#c8a878] bg-[#fff8e7] px-3 py-2">
+                  <span className="font-bold">
+                    {t(locale, 'settings_haptics')}
+                  </span>
+                  <input
+                    type="checkbox"
+                    data-testid="settings-haptics-toggle"
+                    checked={s.hapticsEnabled}
+                    onChange={(e) =>
+                      onUpdateSettings({ hapticsEnabled: e.target.checked })
+                    }
+                    className="h-4 w-4 accent-amber-600"
+                  />
+                </label>
+
+                <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#c8a878] bg-[#fff8e7] px-3 py-2">
+                  <span className="font-bold">
+                    {t(locale, 'settings_left_handed')}
+                  </span>
+                  <input
+                    type="checkbox"
+                    data-testid="settings-lefthanded-toggle"
+                    checked={s.touchLeftHanded}
+                    onChange={(e) =>
+                      onUpdateSettings({ touchLeftHanded: e.target.checked })
+                    }
+                    className="h-4 w-4 accent-amber-600"
+                  />
+                </label>
+
+                <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#c8a878] bg-[#fff8e7] px-3 py-2 sm:col-span-2">
+                  <span className="font-bold">
+                    {t(locale, 'settings_idle_guide')}
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={s.touchShowIdleGuide}
+                    onChange={(e) =>
+                      onUpdateSettings({ touchShowIdleGuide: e.target.checked })
+                    }
+                    className="h-4 w-4 accent-amber-600"
+                  />
+                </label>
+              </div>
+
+              <label className="flex items-center gap-3">
+                <span className="w-32 font-bold text-[#5c361a]">
+                  {t(locale, 'settings_joystick_scale')}
+                </span>
+                <input
+                  type="range"
+                  min={85}
+                  max={125}
+                  step={5}
+                  value={Math.round((s.touchJoystickScale ?? 1) * 100)}
+                  onChange={(e) =>
+                    onUpdateSettings({
+                      touchJoystickScale: Number(e.target.value) / 100,
+                    })
+                  }
+                  className="flex-1 accent-amber-600"
+                />
+                <span className="w-10 text-right font-mono font-black">
+                  {Math.round((s.touchJoystickScale ?? 1) * 100)}%
+                </span>
+              </label>
+            </section>
+          )}
+
           {/* Controls & Key Bindings */}
           <section className="ck-parchment-card space-y-2.5 rounded-2xl p-3.5">
             <div className="font-black text-[#2b1507]">
               🎮 {t(locale, 'settings_controls')}
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-bold text-[#5c361a]">
-                {t(locale, 'settings_control_mode')}
-              </span>
-              <div className="flex gap-1.5">
-                {CONTROL_MODES.map((item) => (
-                  <button
-                    key={item.mode}
-                    type="button"
-                    onClick={() => onUpdateSettings({ controlMode: item.mode })}
-                    className={`rounded-lg px-2.5 py-1 font-bold ${
-                      s.controlMode === item.mode ? 'ck-gold-btn' : 'ck-wood-btn'
-                    }`}
-                  >
-                    {locale === 'en' ? item.labelEn : item.labelZh}
-                  </button>
-                ))}
-              </div>
             </div>
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -336,42 +405,85 @@ export const SettingsModal = memo(function SettingsModal({
               🎯 {t(locale, 'settings_auto_aim_desc')}
             </p>
 
-            <div className="mt-2 flex items-center justify-between">
-              <span className="font-bold text-[#5c361a]">
-                ⌨️ {t(locale, 'settings_keybindings')}
-              </span>
+            {isTouchDevice && (
               <button
                 type="button"
-                onClick={onResetKeyBindings}
-                className="ck-wood-btn rounded-lg px-2.5 py-1 text-[11px] font-bold"
+                data-testid="settings-toggle-kb-btn"
+                onClick={() => setShowKeyboardSection((prev) => !prev)}
+                className="ck-wood-btn w-full rounded-xl px-3 py-1.5 text-[11px] font-bold"
               >
-                {t(locale, 'settings_reset_keys')}
+                {showKeyboardSection
+                  ? t(locale, 'settings_hide_kb')
+                  : t(locale, 'settings_show_kb')}
               </button>
-            </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {KEY_ACTIONS.map(({ action, labelZh, labelEn }) => {
-                const listening = rebindingAction === action;
-                return (
+            )}
+
+            {showKeyboardSection && (
+              <div className="space-y-2.5 pt-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-[#5c361a]">
+                    {t(locale, 'settings_control_mode')}
+                  </span>
+                  <div className="flex gap-1.5">
+                    {CONTROL_MODES.map((item) => (
+                      <button
+                        key={item.mode}
+                        type="button"
+                        onClick={() =>
+                          onUpdateSettings({ controlMode: item.mode })
+                        }
+                        className={`rounded-lg px-2.5 py-1 font-bold ${
+                          s.controlMode === item.mode
+                            ? 'ck-gold-btn'
+                            : 'ck-wood-btn'
+                        }`}
+                      >
+                        {locale === 'en' ? item.labelEn : item.labelZh}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="mt-2 flex items-center justify-between">
+                  <span className="font-bold text-[#5c361a]">
+                    ⌨️ {t(locale, 'settings_keybindings')}
+                  </span>
                   <button
-                    key={action}
                     type="button"
-                    onClick={() => setRebindingAction(listening ? null : action)}
-                    className={`flex items-center justify-between rounded-xl border-2 px-2.5 py-1.5 text-[11px] font-bold ${
-                      listening
-                        ? 'border-amber-500 bg-amber-100 text-amber-900'
-                        : 'border-[#c8a878] bg-[#fff8e7] text-[#3b200c]'
-                    }`}
+                    onClick={onResetKeyBindings}
+                    className="ck-wood-btn rounded-lg px-2.5 py-1 text-[11px] font-bold"
                   >
-                    <span>{locale === 'en' ? labelEn : labelZh}</span>
-                    <kbd className="rounded bg-[#5c361a] px-1.5 py-0.5 font-mono text-[10px] text-amber-100">
-                      {listening
-                        ? t(locale, 'settings_press_key')
-                        : s.keyBindings[action]}
-                    </kbd>
+                    {t(locale, 'settings_reset_keys')}
                   </button>
-                );
-              })}
-            </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {KEY_ACTIONS.map(({ action, labelZh, labelEn }) => {
+                    const listening = rebindingAction === action;
+                    return (
+                      <button
+                        key={action}
+                        type="button"
+                        onClick={() =>
+                          setRebindingAction(listening ? null : action)
+                        }
+                        className={`flex items-center justify-between rounded-xl border-2 px-2.5 py-1.5 text-[11px] font-bold ${
+                          listening
+                            ? 'border-amber-500 bg-amber-100 text-amber-900'
+                            : 'border-[#c8a878] bg-[#fff8e7] text-[#3b200c]'
+                        }`}
+                      >
+                        <span>{locale === 'en' ? labelEn : labelZh}</span>
+                        <kbd className="rounded bg-[#5c361a] px-1.5 py-0.5 font-mono text-[10px] text-amber-100">
+                          {listening
+                            ? t(locale, 'settings_press_key')
+                            : s.keyBindings[action]}
+                        </kbd>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </section>
 
           {/* Save Export / Import */}

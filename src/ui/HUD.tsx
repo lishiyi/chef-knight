@@ -820,19 +820,21 @@ export const HUD = memo(function HUD({
             </div>
           )}
 
-          {/* Bottom-Center Signature Skill Slots (compact icon-only squares on mobile/touch) */}
+          {/* Bottom-Center Signature Skill Slots (compact icon-only squares on phones, readable pills on tablets/desktop) */}
           {snapshot.unlockedSignatureSkills.length > 0 && (
             <div
               data-testid="hud-signatures"
               className={`pointer-events-none fixed right-0 left-0 z-30 flex justify-center ${
-                isTouchDevice || isCompactLandscape
+                isCompactLandscape
                   ? 'bottom-[max(0.25rem,env(safe-area-inset-bottom))]'
-                  : 'bottom-11'
+                  : isTouchDevice
+                    ? 'bottom-[max(0.5rem,env(safe-area-inset-bottom))]'
+                    : 'bottom-11'
               }`}
             >
               <div
                 className={`flex items-center rounded-xl ${
-                  isTouchDevice || isCompactLandscape
+                  isCompactLandscape
                     ? 'gap-1 border-2 border-[#2b180c] bg-[#1e1513]/72 px-1.5 py-1 backdrop-blur-xs'
                     : 'ck-wood-pill gap-1.5 px-2.5 py-1 text-[11px]'
                 }`}
@@ -840,7 +842,7 @@ export const HUD = memo(function HUD({
                 {snapshot.unlockedSignatureSkills.map((sid) => {
                   const cdRatio = snapshot.run.signatureCooldowns[sid] ?? 0;
                   const readyPct = Math.round((1 - cdRatio) * 100);
-                  const compactSlot = isTouchDevice || isCompactLandscape;
+                  const compactSlot = isCompactLandscape;
                   return (
                     <span
                       key={sid}

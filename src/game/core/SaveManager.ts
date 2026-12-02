@@ -57,6 +57,10 @@ export interface SaveSettings {
   screenShakeEnabled: boolean;
   hitFlashEnabled: boolean;
   highContrastOverlay: boolean;
+  hapticsEnabled: boolean;
+  touchLeftHanded: boolean;
+  touchShowIdleGuide: boolean;
+  touchJoystickScale: number;
   locale: Locale;
   keyBindings: KeyBindings;
 }
@@ -118,6 +122,10 @@ export function createDefaultSettings(): SaveSettings {
     screenShakeEnabled: true,
     hitFlashEnabled: true,
     highContrastOverlay: false,
+    hapticsEnabled: true,
+    touchLeftHanded: false,
+    touchShowIdleGuide: true,
+    touchJoystickScale: 1,
     locale: 'zh',
     keyBindings: { ...DEFAULT_KEY_BINDINGS },
   };
@@ -438,6 +446,11 @@ export class SaveManager {
         ),
         sfxVolume: clampUnit(rawSettings.sfxVolume, defaults.settings.sfxVolume),
         bgmVolume: clampUnit(rawSettings.bgmVolume, defaults.settings.bgmVolume),
+        touchJoystickScale:
+          typeof rawSettings.touchJoystickScale === 'number' &&
+          Number.isFinite(rawSettings.touchJoystickScale)
+            ? Math.max(0.85, Math.min(1.25, rawSettings.touchJoystickScale))
+            : defaults.settings.touchJoystickScale,
         locale: rawSettings.locale === 'en' ? 'en' : 'zh',
         keyBindings: {
           ...DEFAULT_KEY_BINDINGS,

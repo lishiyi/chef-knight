@@ -132,7 +132,24 @@ export const SkillTreeModal = memo(function SkillTreeModal({
   const [selectedId, setSelectedId] = useState<string>('top_sharp_spatula');
   const selectedIdRef = useRef(selectedId);
   selectedIdRef.current = selectedId;
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
   const stoveScrollRef = useRef<HTMLDivElement | null>(null);
+  const pinchStartRef = useRef<{ dist: number; zoom: number } | null>(null);
+
+  // Auto-center scroll on the central stove burner when entering Stove Map view
+  useEffect(() => {
+    if (!open || viewMode !== 'stove') return;
+    const raf = requestAnimationFrame(() => {
+      const container = stoveScrollRef.current;
+      if (!container) return;
+      const curZoom = zoomRef.current;
+      const targetX = Math.max(0, CENTER_X * curZoom - container.clientWidth / 2);
+      const targetY = Math.max(0, CENTER_Y * curZoom - container.clientHeight / 2);
+      container.scrollTo({ left: targetX, top: targetY, behavior: 'auto' });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [open, viewMode]);
 
   const moveSelection = useCallback((dx: number, dy: number) => {
     setSelectedId((prev) => findNearestNodeInDirection(prev, dx, dy));
@@ -749,6 +766,47 @@ export const SkillTreeModal = memo(function SkillTreeModal({
               <div
                 ref={stoveScrollRef}
                 data-testid="stove-scroll-container"
+                onTouchStart={(e) => {
+                  if (e.touches.length === 2) {
+                    const t0 = e.touches[0]!;
+                    const t1 = e.touches[1]!;
+                    const dist = Math.hypot(
+                      t0.clientX - t1.clientX,
+                      t0.clientY - t1.clientY,
+                    );
+                    if (dist > 10) {
+                      pinchStartRef.current = { dist, zoom: zoomRef.current };
+                    }
+                  }
+                }}
+                onTouchMove={(e) => {
+                  if (e.touches.length === 2 && pinchStartRef.current) {
+                    const t0 = e.touches[0]!;
+                    const t1 = e.touches[1]!;
+                    const dist = Math.hypot(
+                      t0.clientX - t1.clientX,
+                      t0.clientY - t1.clientY,
+                    );
+                    const ratio = dist / pinchStartRef.current.dist;
+                    const nextZoom = Math.max(
+                      0.45,
+                      Math.min(
+                        1.25,
+                        Math.round(pinchStartRef.current.zoom * ratio * 100) /
+                          100,
+                      ),
+                    );
+                    setZoom(nextZoom);
+                  }
+                }}
+                onTouchEnd={(e) => {
+                  if (e.touches.length < 2) {
+                    pinchStartRef.current = null;
+                  }
+                }}
+                onTouchCancel={() => {
+                  pinchStartRef.current = null;
+                }}
                 className="ck-parchment-scroll relative flex min-h-0 flex-1 touch-pan-x touch-pan-y overflow-auto p-3"
               >
               <div

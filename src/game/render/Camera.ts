@@ -19,9 +19,28 @@ export class Camera {
   shakeTimerSec = 0;
   shakeDurationSec = 0;
   shakeIntensity = 0;
+  private viewWidth = CANVAS_WIDTH;
+  private viewHeight = CANVAS_HEIGHT;
   private shakeEnabled = true;
   private shakeOffsetX = 0;
   private shakeOffsetY = 0;
+
+  setViewportSize(width: number, height: number): void {
+    if (Number.isFinite(width) && width > 0) {
+      this.viewWidth = width;
+    }
+    if (Number.isFinite(height) && height > 0) {
+      this.viewHeight = height;
+    }
+  }
+
+  getViewportWidth(): number {
+    return this.viewWidth;
+  }
+
+  getViewportHeight(): number {
+    return this.viewHeight;
+  }
 
   setShakeEnabled(enabled: boolean): void {
     this.shakeEnabled = enabled;
@@ -139,8 +158,8 @@ export class Camera {
     arenaWidth: number,
     arenaHeight: number,
   ): WorldPoint {
-    const rawX = targetX - CANVAS_WIDTH / 2;
-    const rawY = targetY - CANVAS_HEIGHT / 2;
+    const rawX = targetX - this.viewWidth / 2;
+    const rawY = targetY - this.viewHeight / 2;
     return this.clampOrigin(rawX, rawY, arenaWidth, arenaHeight);
   }
 
@@ -151,13 +170,13 @@ export class Camera {
     arenaHeight: number,
   ): WorldPoint {
     const x =
-      arenaWidth <= CANVAS_WIDTH
-        ? (arenaWidth - CANVAS_WIDTH) / 2
-        : Math.max(0, Math.min(arenaWidth - CANVAS_WIDTH, rawX));
+      arenaWidth <= this.viewWidth
+        ? (arenaWidth - this.viewWidth) / 2
+        : Math.max(0, Math.min(arenaWidth - this.viewWidth, rawX));
     const y =
-      arenaHeight <= CANVAS_HEIGHT
-        ? (arenaHeight - CANVAS_HEIGHT) / 2
-        : Math.max(0, Math.min(arenaHeight - CANVAS_HEIGHT, rawY));
+      arenaHeight <= this.viewHeight
+        ? (arenaHeight - this.viewHeight) / 2
+        : Math.max(0, Math.min(arenaHeight - this.viewHeight, rawY));
     return {
       x: Number.isFinite(x) ? x : 0,
       y: Number.isFinite(y) ? y : 0,

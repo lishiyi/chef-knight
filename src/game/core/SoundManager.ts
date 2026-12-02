@@ -133,16 +133,21 @@ export class SoundManager {
   }
 
   resume(): void {
-    if (this.ctx && this.ctx.state === 'suspended' && !this.muted) {
+    const state = this.ctx?.state as string | undefined;
+    if (this.ctx && (state === 'suspended' || state === 'interrupted') && !this.muted) {
       void this.ctx.resume().catch(() => {});
+      if (this.bgmEnabled && this.bgmMode !== 'none' && !this.bgmTimer) {
+        this.syncBgmLoop();
+      }
     }
   }
 
-  /** Creates and resumes the WebAudio context on the first touch/click gesture (required by iOS Safari). */
+  /** Creates and resumes the WebAudio context on user touch/click gestures (required by iOS Safari). */
   unlock(): void {
     if (this.muted) return;
     const ctx = this.ensureContext();
-    if (ctx && ctx.state === 'suspended') {
+    const state = ctx?.state as string | undefined;
+    if (ctx && (state === 'suspended' || state === 'interrupted')) {
       void ctx.resume().catch(() => {});
     }
     if (this.bgmEnabled && this.bgmMode !== 'none' && !this.bgmTimer) {

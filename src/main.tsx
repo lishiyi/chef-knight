@@ -13,3 +13,15 @@ createRoot(rootEl).render(
     <App />
   </StrictMode>,
 );
+
+if (
+  import.meta.env.PROD &&
+  typeof window !== 'undefined' &&
+  'serviceWorker' in navigator
+) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register('./sw.js').catch(() => {
+      // Service worker registration is optional; degrade gracefully if blocked.
+    });
+  });
+}

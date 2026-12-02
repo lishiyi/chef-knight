@@ -6,4 +6,5 @@ export * from './SoundManager';
 export * from './StateMachine';
 export * from './SaveManager';
 export * from './Snapshot';
+export * from './Haptics';
 export * from './GameEngine';
