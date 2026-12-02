@@ -158,3 +158,59 @@ body,
     inset 0 0 0 3px rgba(74, 45, 25, 0.35);
 }
 
+@keyframes ck-toast-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.92);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ck-shimmer-sweep {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+  }
+  100% {
+    transform: translateX(260%) skewX(-22deg);
+  }
+}
+
+.ck-trophy-banner {
+  background: linear-gradient(135deg, #fffbeb 0%, #fde68a 45%, #f5e0b0 100%);
+  border: 3px solid #92400e;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.85),
+    0 0 0 2px rgba(251, 191, 36, 0.55),
+    0 12px 28px rgba(18, 9, 4, 0.65);
+  animation: ck-toast-pop 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ck-trophy-shimmer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.62) 50%,
+    transparent 100%
+  );
+  width: 45%;
+  animation: ck-shimmer-sweep 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ck-trophy-banner,
+  .ck-trophy-shimmer {
+    animation: none;
+  }
+}
+
+

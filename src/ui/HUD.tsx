@@ -5,6 +5,7 @@ import {
   BIOMES_BY_ID,
   CORE_SPRITES,
   formatNumber,
+  getAchievementSpriteUrl,
   getCurrencySpriteUrl,
   getDishSpriteUrl,
   getIngredientSpriteUrl,
@@ -961,20 +962,28 @@ export const HUD = memo(function HUD({
         </>
       )}
 
-      {/* Golden Parchment Achievement Unlocked Banner */}
+      {/* Bespoke Golden Trophy Card Achievement Unlocked Banner */}
       {snapshot.achievementToast && (
         <div
           data-testid="achievement-toast"
-          className={`ck-parchment pointer-events-none fixed bottom-16 z-40 flex items-center gap-2.5 rounded-2xl px-4 py-2.5 transition-[right] ${
+          className={`ck-trophy-banner pointer-events-none fixed bottom-16 z-40 flex items-center gap-3 overflow-hidden rounded-2xl px-4 py-2.5 transition-[right] ${
             debugOpen ? 'right-[21.75rem]' : 'right-4'
           }`}
         >
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#3b2314] bg-amber-400 text-xl shadow-inner">
-            🏆
-          </span>
-          <div>
+          <span className="ck-trophy-shimmer" aria-hidden="true" />
+          <div className="relative z-10 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-[#78350f] bg-gradient-to-b from-[#fef9c3] to-[#f59e0b] shadow-inner">
+            <img
+              src={getAchievementSpriteUrl(snapshot.achievementToast.achievementId)}
+              alt=""
+              className="h-8 w-8 object-contain drop-shadow"
+            />
+            <span className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full border border-[#78350f] bg-[#fffbeb] text-[10px] shadow">
+              🏆
+            </span>
+          </div>
+          <div className="relative z-10">
             <div className="text-[10px] font-black tracking-wider text-[#9a3412] uppercase">
-              成就解锁 · Achievement Unlocked
+              ✨ 成就解锁 · Achievement Unlocked
             </div>
             <div className="text-xs font-black text-[#2b1507]">
               {snapshot.achievementToast.name} · {snapshot.achievementToast.nameZh}

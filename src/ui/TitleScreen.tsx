@@ -192,6 +192,7 @@ export const TitleScreen = memo(function TitleScreen({
           >
             <button
               type="button"
+              data-testid="title-enter-btn"
               onClick={onEnterKitchen}
               className={`ck-gold-btn rounded-xl font-black tracking-wide ${
                 isCompactLandscape ? 'px-5 py-1.5 text-xs' : 'px-7 py-2.5 text-sm'

@@ -2,10 +2,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  ACHIEVEMENTS,
   ART_ASSETS,
+  BGM_TRACKS,
   CORE_SPRITES,
+  ENEMY_ACTION_SPRITES,
+  getAchievementSpriteUrl,
   getAllCanvasAssetUrls,
+  getBgmTrackSpec,
   getBiomeFloorUrl,
+  getEnemyActionSpriteUrl,
 } from '@/data';
 import {
   createDefaultSaveData,
@@ -33,7 +39,7 @@ function createMemoryStorage(): StorageBackend {
 }
 
 describe('Graphics & Audio Polish Suite', () => {
-  it('ships @2x WebP backdrops and 4-frame Chef Knight sprites on disk and registers them for preloading', () => {
+  it('ships @2x WebP backdrops, 4-frame Chef Knight sprites, 4 enemy action sprites, and 5 studio acoustic BGM loops on disk', () => {
     const publicDir = path.resolve(process.cwd(), 'public');
     const expectedFiles = [
       ART_ASSETS.titleHero,
@@ -51,6 +57,7 @@ describe('Graphics & Audio Polish Suite', () => {
       CORE_SPRITES.goblinCookWork,
       CORE_SPRITES.goblinCustomerWalk,
       CORE_SPRITES.chestBigCracked,
+      ...Object.values(ENEMY_ACTION_SPRITES),
     ];
 
     const preloaded = new Set(getAllCanvasAssetUrls());
@@ -64,6 +71,36 @@ describe('Graphics & Audio Polish Suite', () => {
     expect(preloaded.has(CORE_SPRITES.goblinCookWork)).toBe(true);
     expect(preloaded.has(CORE_SPRITES.goblinCustomerWalk)).toBe(true);
     expect(preloaded.has(CORE_SPRITES.chestBigCracked)).toBe(true);
+    for (const enemyId of ['mushroom', 'clam_snapper', 'pineapple_golem', 'gummy_knight']) {
+      const actionUrl = getEnemyActionSpriteUrl(enemyId);
+      expect(actionUrl).toBeTruthy();
+      expect(preloaded.has(actionUrl!)).toBe(true);
+    }
+
+    // All 5 acoustic multi-instrument BGM tracks exist & have compact streaming sizes
+    expect(Object.keys(BGM_TRACKS)).toHaveLength(5);
+    expect(getBgmTrackSpec('kitchen')?.key).toBe('kitchen');
+    expect(getBgmTrackSpec('dungeon', 'fungal_foyer')?.key).toBe('fungal');
+    expect(getBgmTrackSpec('dungeon', 'seafood_sewers')?.key).toBe('seafood');
+    expect(getBgmTrackSpec('dungeon', 'juicy_jungle')?.key).toBe('jungle');
+    expect(getBgmTrackSpec('dungeon', 'candy_caverns')?.key).toBe('candy');
+    expect(getBgmTrackSpec('none')).toBeNull();
+    for (const track of Object.values(BGM_TRACKS)) {
+      const rel = track.url.replace(/^\//, '');
+      const fullPath = path.join(publicDir, rel);
+      expect(fs.existsSync(fullPath), `Missing BGM track: ${fullPath}`).toBe(true);
+      const size = fs.statSync(fullPath).size;
+      expect(size).toBeGreaterThan(50_000);
+      expect(size).toBeLessThan(350_000);
+      expect(track.loopDurationSec).toBeGreaterThan(10);
+    }
+
+    // All 9 achievements resolve to real sprite icons on disk
+    for (const ach of ACHIEVEMENTS) {
+      const iconUrl = getAchievementSpriteUrl(ach.id);
+      const fullPath = path.join(publicDir, iconUrl.replace(/^\//, ''));
+      expect(fs.existsSync(fullPath), `Missing achievement sprite: ${fullPath}`).toBe(true);
+    }
 
     // Zero legacy JPGs remain under public/assets/art
     const artFiles = fs.readdirSync(path.join(publicDir, 'assets/art'));

@@ -10,6 +10,7 @@ import {
   getBiomeFloorUrl,
   getBiomeObstacleSpriteUrl,
   getDishSpriteUrl,
+  getEnemyActionSpriteUrl,
   getEnemySpriteUrl,
   getIngredientSpriteUrl,
   getSignatureSpriteUrl,
@@ -2663,10 +2664,11 @@ export class CanvasRenderer {
     for (const enemy of enemies) {
       if (!this.isInView(enemy.x, enemy.y, enemy.radius + 90)) continue;
       const def = ENEMIES_BY_ID.get(enemy.defId);
-      const spriteUrl = getEnemySpriteUrl(enemy.defId);
-      const img = this.assets.getReady(spriteUrl);
+      const baseSpriteUrl = getEnemySpriteUrl(enemy.defId);
+      const actionSpriteUrl = getEnemyActionSpriteUrl(enemy.defId);
       const isFlashing = enemy.hitFlashTimerSec > 0;
       const isChargingTelegraph = enemy.chargePhase === 'telegraph';
+      const isActivelyCharging = enemy.chargePhase === 'dashing';
       const phaseSeed = enemy.x * 0.03 + enemy.y * 0.02;
 
       // Archetype-specific procedural motion (floaters hover, slimes wobble, heavy brutes stomp)
@@ -2681,6 +2683,19 @@ export class CanvasRenderer {
         enemy.moveSpeed > 0 || isFloater
           ? Math.sin(elapsedSec * walkFreq + phaseSeed)
           : 0;
+      const speedSq = enemy.vx * enemy.vx + enemy.vy * enemy.vy;
+      // Show expressive 2nd action frame on telegraph/charge/hit or brisk stride peak
+      const wantActionFrame =
+        actionSpriteUrl !== null &&
+        (isChargingTelegraph ||
+          isActivelyCharging ||
+          (speedSq > 400 && walkWave > 0.32) ||
+          (enemy.moveSpeed === 0 && Math.sin(elapsedSec * 2.4 + phaseSeed) > 0.55));
+      const activeSpriteUrl =
+        wantActionFrame && this.assets.getReady(actionSpriteUrl)
+          ? actionSpriteUrl
+          : baseSpriteUrl;
+      const img = this.assets.getReady(activeSpriteUrl);
       const hop = isFloater
         ? 4.5 + walkWave * 3.2
         : Math.abs(walkWave) * (isHeavy ? 2.4 : 4.2);
@@ -2788,7 +2803,7 @@ export class CanvasRenderer {
         }
         ctx.drawImage(img, -sz / 2, -sz * 0.8, sz, sz);
         if (isFlashing) {
-          const sil = this.assets.getWhiteSilhouette(spriteUrl);
+          const sil = this.assets.getWhiteSilhouette(activeSpriteUrl);
           if (sil) {
             ctx.globalAlpha = 0.82;
             ctx.drawImage(sil, -sz / 2, -sz * 0.8, sz, sz);

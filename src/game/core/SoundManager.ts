@@ -3,7 +3,11 @@ import {
   DEFAULT_MASTER_VOLUME,
   DEFAULT_SFX_VOLUME,
 } from '@/config/constants';
-import type { BiomeId } from '@/data';
+import {
+  getBgmTrackSpec,
+  type BgmTrackSpec,
+  type BiomeId,
+} from '@/data';
 
 /**
  * Procedural studio-grade Web Audio API sound & dynamic music synthesizer.
@@ -254,6 +258,12 @@ export class SoundManager {
   private nextNoteTimeSec = 0;
   private urgencyLevel = 0;
   private lastSfxTime: Partial<Record<SfxKind, number>> = {};
+  private decodedBgmBuffers = new Map<string, AudioBuffer>();
+  private loadingBgmTracks = new Set<string>();
+  private failedBgmTracks = new Set<string>();
+  private activeSampleKey: string | null = null;
+  private activeSampleSource: AudioBufferSourceNode | null = null;
+  private activeSampleGain: GainNode | null = null;
   private comboStreaks: Record<'pickup' | 'coin' | 'kill', { count: number; lastAtSec: number }> = {
     pickup: { count: 0, lastAtSec: -10 },
     coin: { count: 0, lastAtSec: -10 },
@@ -337,12 +347,25 @@ export class SoundManager {
 
   /**
    * Controls dungeon countdown urgency (0 = calm, 1 = final second).
-   * Subtly speeds up dungeon BGM tempo and adds tense percussion pulses.
+   * Subtly speeds up dungeon BGM tempo (both sampled acoustic & procedural synth).
    */
   setUrgency(level: number): void {
     this.urgencyLevel = Number.isFinite(level)
       ? Math.max(0, Math.min(1, level))
       : 0;
+    if (this.activeSampleSource && this.ctx) {
+      const targetRate =
+        this.bgmMode === 'dungeon' ? 1 + this.urgencyLevel * 0.065 : 1;
+      try {
+        this.activeSampleSource.playbackRate.setTargetAtTime(
+          targetRate,
+          this.ctx.currentTime,
+          0.12,
+        );
+      } catch {
+        // Ignore AudioParam edge cases.
+      }
+    }
   }
 
   getUrgency(): number {
@@ -362,9 +385,13 @@ export class SoundManager {
       (state === 'suspended' || state === 'interrupted') &&
       !this.muted
     ) {
-      void this.ctx.resume().catch(() => {});
+      void this.ctx.resume().then(() => {
+        if (this.bgmEnabled && this.bgmMode !== 'none') {
+          this.syncBgmLoop();
+        }
+      }).catch(() => {});
       this.nextNoteTimeSec = this.ctx.currentTime + 0.04;
-      if (this.bgmEnabled && this.bgmMode !== 'none' && !this.bgmTimer) {
+      if (this.bgmEnabled && this.bgmMode !== 'none' && !this.hasActiveBgm()) {
         this.syncBgmLoop();
       }
     }
@@ -382,18 +409,28 @@ export class SoundManager {
     const ctx = this.ensureContext();
     const state = ctx?.state as string | undefined;
     if (ctx && (state === 'suspended' || state === 'interrupted')) {
-      void ctx.resume().catch(() => {
+      void ctx.resume().then(() => {
+        if (this.bgmEnabled && this.bgmMode !== 'none') {
+          this.syncBgmLoop();
+        }
+      }).catch(() => {
         // If iOS Safari refuses to resume an interrupted context, rebuild cleanly
         this.rebuildContext();
       });
     }
-    if (this.bgmEnabled && this.bgmMode !== 'none' && !this.bgmTimer) {
+    if (this.bgmEnabled && this.bgmMode !== 'none' && !this.hasActiveBgm()) {
       this.syncBgmLoop();
     }
   }
 
+  private hasActiveBgm(): boolean {
+    return this.bgmTimer !== null || this.activeSampleSource !== null;
+  }
+
   private resetContextNodes(): void {
     this.stopBgmLoop();
+    this.decodedBgmBuffers.clear();
+    this.loadingBgmTracks.clear();
     this.ctx = null;
     this.masterBus = null;
     this.sfxBus = null;
@@ -430,7 +467,7 @@ export class SoundManager {
       this.pendingSceneTimer = null;
     }
 
-    const hadActiveMusic = this.bgmMode !== 'none' && this.bgmTimer !== null;
+    const hadActiveMusic = this.bgmMode !== 'none' && this.hasActiveBgm();
     this.bgmMode = mode;
     this.bgmBiome = biomeId;
     if (mode !== 'dungeon') {
@@ -485,7 +522,7 @@ export class SoundManager {
     if (!ctx) return;
 
     // Ensure BGM resumes cleanly once browser unlocks AudioContext on interaction
-    if (this.bgmEnabled && this.bgmMode !== 'none' && !this.bgmTimer) {
+    if (this.bgmEnabled && this.bgmMode !== 'none' && !this.hasActiveBgm()) {
       this.fadeSceneGain(null, 1, 0.4);
       this.syncBgmLoop();
     }
@@ -733,6 +770,7 @@ export class SoundManager {
     bgmMode: BgmSceneMode;
     bgmBiome: BiomeId;
     urgencyLevel: number;
+    activeBgmSource: 'none' | 'sampled' | 'procedural';
   } {
     return {
       hasContext: this.ctx !== null,
@@ -741,6 +779,11 @@ export class SoundManager {
       bgmMode: this.bgmMode,
       bgmBiome: this.bgmBiome,
       urgencyLevel: this.urgencyLevel,
+      activeBgmSource: this.activeSampleSource
+        ? 'sampled'
+        : this.bgmTimer
+          ? 'procedural'
+          : 'none',
     };
   }
 
@@ -750,6 +793,9 @@ export class SoundManager {
       clearTimeout(this.pendingSceneTimer);
       this.pendingSceneTimer = null;
     }
+    this.decodedBgmBuffers.clear();
+    this.loadingBgmTracks.clear();
+    this.failedBgmTracks.clear();
     if (this.ctx) {
       void this.ctx.close().catch(() => {});
       this.ctx = null;
@@ -844,20 +890,196 @@ export class SoundManager {
       this.stopBgmLoop();
       return;
     }
-    if (this.bgmTimer) return;
 
-    if (this.ctx) {
-      this.nextNoteTimeSec = this.ctx.currentTime + 0.03;
+    const spec = getBgmTrackSpec(this.bgmMode, this.bgmBiome);
+    const ctx = this.ctx;
+    if (spec && ctx && ctx.state === 'running') {
+      const cached = this.decodedBgmBuffers.get(spec.key);
+      if (cached) {
+        this.stopProceduralTimer();
+        if (this.activeSampleKey === spec.key && this.activeSampleSource) {
+          return;
+        }
+        this.startSampledBgm(ctx, spec, cached);
+        return;
+      }
+      this.loadSampledBgm(spec);
+    }
+
+    // Instant procedural fallback while the acoustic MP3 fetches/decodes (or offline/headless)
+    if (this.bgmTimer || this.activeSampleSource) return;
+
+    if (ctx) {
+      this.nextNoteTimeSec = ctx.currentTime + 0.03;
     }
     this.bgmTimer = setInterval(() => {
       this.scheduleLookaheadSteps();
     }, LOOKAHEAD_INTERVAL_MS);
   }
 
-  private stopBgmLoop(): void {
+  private stopProceduralTimer(): void {
     if (this.bgmTimer !== null) {
       clearInterval(this.bgmTimer);
       this.bgmTimer = null;
+    }
+  }
+
+  private stopSampledBgm(): void {
+    const src = this.activeSampleSource;
+    const gain = this.activeSampleGain;
+    this.activeSampleSource = null;
+    this.activeSampleGain = null;
+    this.activeSampleKey = null;
+    if (!src) return;
+
+    const ctx = this.ctx;
+    try {
+      if (ctx && gain) {
+        const now = ctx.currentTime;
+        const param = gain.gain as AudioParam & {
+          cancelAndHoldAtTime?: (t: number) => AudioParam;
+        };
+        if (typeof param.cancelAndHoldAtTime === 'function') {
+          param.cancelAndHoldAtTime(now);
+        } else {
+          param.cancelScheduledValues(now);
+        }
+        param.setTargetAtTime(0.0001, now, 0.015);
+        src.onended = () => {
+          try {
+            src.disconnect();
+            gain.disconnect();
+          } catch {
+            // Already disconnected
+          }
+        };
+        src.stop(now + 0.07);
+      } else {
+        src.stop();
+        src.disconnect();
+        gain?.disconnect();
+      }
+    } catch {
+      try {
+        src.disconnect();
+        gain?.disconnect();
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+  }
+
+  private stopBgmLoop(): void {
+    this.stopProceduralTimer();
+    this.stopSampledBgm();
+  }
+
+  private loadSampledBgm(spec: BgmTrackSpec): void {
+    if (
+      this.decodedBgmBuffers.has(spec.key) ||
+      this.loadingBgmTracks.has(spec.key) ||
+      this.failedBgmTracks.has(spec.key)
+    ) {
+      return;
+    }
+    const ctx = this.ctx;
+    if (
+      !ctx ||
+      typeof fetch !== 'function' ||
+      typeof ctx.decodeAudioData !== 'function' ||
+      typeof ctx.createBufferSource !== 'function'
+    ) {
+      return;
+    }
+
+    this.loadingBgmTracks.add(spec.key);
+    void fetch(spec.url)
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.arrayBuffer();
+      })
+      .then((arrayBuf) => {
+        const activeCtx = this.ctx;
+        if (!activeCtx || (activeCtx.state as string) === 'closed') {
+          return null;
+        }
+        return activeCtx.decodeAudioData(arrayBuf);
+      })
+      .then((audioBuf) => {
+        this.loadingBgmTracks.delete(spec.key);
+        if (!audioBuf) return;
+        this.decodedBgmBuffers.set(spec.key, audioBuf);
+        const currentSpec = getBgmTrackSpec(this.bgmMode, this.bgmBiome);
+        if (
+          currentSpec?.key === spec.key &&
+          !this.muted &&
+          this.bgmEnabled &&
+          this.ctx &&
+          this.ctx.state === 'running'
+        ) {
+          this.stopProceduralTimer();
+          this.startSampledBgm(this.ctx, spec, audioBuf);
+        }
+      })
+      .catch(() => {
+        this.loadingBgmTracks.delete(spec.key);
+        this.failedBgmTracks.add(spec.key);
+      });
+  }
+
+  private startSampledBgm(
+    ctx: AudioContext,
+    spec: BgmTrackSpec,
+    buffer: AudioBuffer,
+  ): void {
+    if (typeof ctx.createBufferSource !== 'function') return;
+    this.stopSampledBgm();
+
+    try {
+      const src = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      src.buffer = buffer;
+
+      // Trim any MP3 encoder priming silence cleanly to match the exact 8-bar loop length
+      let loopStart = 0;
+      const excess = buffer.duration - spec.loopDurationSec;
+      if (excess > 0.008 && buffer.numberOfChannels > 0) {
+        const ch0 = buffer.getChannelData(0);
+        const maxScan = Math.min(ch0.length, Math.floor(Math.min(0.048, excess) * buffer.sampleRate));
+        for (let i = 0; i < maxScan; i += 1) {
+          if (Math.abs(ch0[i]!) > 0.0008) {
+            loopStart = i / buffer.sampleRate;
+            break;
+          }
+        }
+      }
+      const loopEnd = Math.min(
+        buffer.duration,
+        Math.max(loopStart + 1.0, loopStart + spec.loopDurationSec),
+      );
+
+      src.loop = true;
+      src.loopStart = loopStart;
+      src.loopEnd = loopEnd;
+      const rate = this.bgmMode === 'dungeon' ? 1 + this.urgencyLevel * 0.065 : 1;
+      src.playbackRate.setValueAtTime(rate, ctx.currentTime);
+
+      const now = ctx.currentTime;
+      gain.gain.setValueAtTime(0.0001, now);
+      // Warm balanced level (~0.44) so acoustic BGM blends smoothly under crisp SFX
+      gain.gain.setTargetAtTime(0.44, now, 0.14);
+
+      src.connect(gain);
+      gain.connect(this.bgmBus ?? ctx.destination);
+      src.start(now + 0.01, loopStart);
+
+      this.activeSampleKey = spec.key;
+      this.activeSampleSource = src;
+      this.activeSampleGain = gain;
+    } catch {
+      this.activeSampleKey = null;
+      this.activeSampleSource = null;
+      this.activeSampleGain = null;
     }
   }
 
@@ -877,6 +1099,18 @@ export class SoundManager {
     const ctx = this.ctx;
     if (!ctx || ctx.state !== 'running') {
       return;
+    }
+
+    // Automatically hand off from procedural fallback to studio acoustic BGM once running & decoded
+    const spec = getBgmTrackSpec(this.bgmMode, this.bgmBiome);
+    if (spec && !this.activeSampleSource) {
+      const cached = this.decodedBgmBuffers.get(spec.key);
+      if (cached) {
+        this.stopProceduralTimer();
+        this.startSampledBgm(ctx, spec, cached);
+        return;
+      }
+      this.loadSampledBgm(spec);
     }
 
     const now = ctx.currentTime;
@@ -1155,7 +1389,7 @@ export class SoundManager {
         }
         // Gentle fixed BGM room ambiance send (post-fader, zero per-note reverb node churn)
         const bgmReverbSend = ctx.createGain();
-        bgmReverbSend.gain.value = 0.22;
+        bgmReverbSend.gain.value = 0.12;
         bgmDuck.connect(bgmReverbSend);
         bgmReverbSend.connect(reverbIn);
         this.reverbInput = reverbIn;

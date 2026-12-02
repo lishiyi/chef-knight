@@ -443,6 +443,7 @@ export function App() {
               engine.goToScene('kitchen');
               engine.openModal('quests');
             }}
+            onTallyTick={() => engine.sound.play('coin', { volumeScale: 0.42 })}
           />
         </div>
       )}

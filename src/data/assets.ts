@@ -88,12 +88,93 @@ export function getEnemySpriteUrl(enemyId: string): string {
   return assetUrl(`sprites/enemy_${enemyId}.webp`);
 }
 
+export const ENEMY_ACTION_SPRITES: Readonly<Record<string, string>> = {
+  mushroom: assetUrl('sprites/enemy_mushroom_action.webp'),
+  clam_snapper: assetUrl('sprites/enemy_clam_snapper_action.webp'),
+  pineapple_golem: assetUrl('sprites/enemy_pineapple_golem_action.webp'),
+  gummy_knight: assetUrl('sprites/enemy_gummy_knight_action.webp'),
+};
+
+export function getEnemyActionSpriteUrl(enemyId: string): string | null {
+  return ENEMY_ACTION_SPRITES[enemyId] ?? null;
+}
+
+export interface BgmTrackSpec {
+  readonly key: 'kitchen' | 'fungal' | 'seafood' | 'jungle' | 'candy';
+  readonly url: string;
+  readonly loopDurationSec: number;
+}
+
+/** Studio-rendered acoustic multi-instrument seamless loop tracks (exact 8-bar loop durations). */
+export const BGM_TRACKS: Readonly<Record<BgmTrackSpec['key'], BgmTrackSpec>> = {
+  kitchen: {
+    key: 'kitchen',
+    url: assetUrl('audio/bgm_kitchen.mp3'),
+    loopDurationSec: 32 * (60 / 108),
+  },
+  fungal: {
+    key: 'fungal',
+    url: assetUrl('audio/bgm_fungal.mp3'),
+    loopDurationSec: 32 * (60 / 116),
+  },
+  seafood: {
+    key: 'seafood',
+    url: assetUrl('audio/bgm_seafood.mp3'),
+    loopDurationSec: 32 * (60 / 120),
+  },
+  jungle: {
+    key: 'jungle',
+    url: assetUrl('audio/bgm_jungle.mp3'),
+    loopDurationSec: 32 * (60 / 124),
+  },
+  candy: {
+    key: 'candy',
+    url: assetUrl('audio/bgm_candy.mp3'),
+    loopDurationSec: 32 * (60 / 128),
+  },
+};
+
+export function getBgmTrackSpec(
+  mode: 'none' | 'kitchen' | 'dungeon',
+  biomeId: BiomeId = 'fungal_foyer',
+): BgmTrackSpec | null {
+  if (mode === 'none') return null;
+  if (mode === 'kitchen') return BGM_TRACKS.kitchen;
+  switch (biomeId) {
+    case 'seafood_sewers':
+      return BGM_TRACKS.seafood;
+    case 'juicy_jungle':
+      return BGM_TRACKS.jungle;
+    case 'candy_caverns':
+      return BGM_TRACKS.candy;
+    case 'fungal_foyer':
+    default:
+      return BGM_TRACKS.fungal;
+  }
+}
+
 export function getIngredientSpriteUrl(ingredientId: string): string {
   return assetUrl(`sprites/ing_${ingredientId}.webp`);
 }
 
 export function getDishSpriteUrl(recipeId: string): string {
   return assetUrl(`sprites/dish_${recipeId}.webp`);
+}
+
+const ACHIEVEMENT_SPRITE_MAP: Readonly<Record<string, string>> = {
+  fungal_foyer_clear: getEnemySpriteUrl('mushroom'),
+  seafood_sewers_clear: getEnemySpriteUrl('clam_snapper'),
+  juicy_jungle_clear: getEnemySpriteUrl('pineapple_golem'),
+  its_pizza_time: getDishSpriteUrl('dungeon_feast_pizza'),
+  master_chef: CORE_SPRITES.stationStoveTree,
+  bolt_of_lightning: getSignatureSpriteUrl('chain_lightning'),
+  they_see_me_rollin: getSignatureSpriteUrl('rolling_pin'),
+  hammer_down: getSignatureSpriteUrl('schnitzel_hammer'),
+  horizontally_spinning_chef: getSignatureSpriteUrl('spinning_spatulas'),
+};
+
+export function getAchievementSpriteUrl(achievementId: string): string {
+  return ACHIEVEMENT_SPRITE_MAP[achievementId] ?? CORE_SPRITES.chestBig;
 }
 
 const STATION_SPRITE_BY_OBSTACLE_ID: Readonly<Record<string, string>> = {
@@ -169,6 +250,7 @@ export function getAllCanvasAssetUrls(): readonly string[] {
     getSignatureSpriteUrl('schnitzel_hammer'),
     getSignatureSpriteUrl('spinning_spatulas'),
     ...ENEMIES.map((e) => getEnemySpriteUrl(e.id)),
+    ...Object.values(ENEMY_ACTION_SPRITES),
     ...INGREDIENTS.map((i) => getIngredientSpriteUrl(i.id)),
     ...RECIPES.map((r) => getDishSpriteUrl(r.id)),
   ];

@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import {
   BIOMES_BY_ID,
   CORE_SPRITES,
@@ -16,6 +17,7 @@ interface ResultScreenProps {
   readonly onRetryDungeon: () => void;
   readonly onOpenSkillTree?: () => void;
   readonly onOpenQuests?: () => void;
+  readonly onTallyTick?: () => void;
 }
 
 const REASON_META: Record<
@@ -53,13 +55,14 @@ const REASON_META: Record<
   },
 };
 
-/** Hand-drawn warm parchment settlement ledger showing loot SVGs, gems, scrolls, newly unlocked biome art, and quest alerts. */
+/** Hand-drawn warm parchment settlement ledger showing rolling loot tally, gems, scrolls, newly unlocked biome art, and quest alerts. */
 export function ResultScreen({
   snapshot,
   onReturnToKitchen,
   onRetryDungeon,
   onOpenSkillTree,
   onOpenQuests,
+  onTallyTick,
 }: ResultScreenProps) {
   const summary = snapshot.lastRunSummary;
   const meta = REASON_META[summary?.reason ?? 'timeout'];
@@ -71,6 +74,67 @@ export function ResultScreen({
   const collectedEntries = summary
     ? Object.entries(summary.collectedIngredients).filter(([, qty]) => qty > 0)
     : [];
+  const totalIngredients = collectedEntries.reduce((acc, [, q]) => acc + q, 0);
+
+  // Smooth ease-out count-up roll animation (0 -> 1 over ~720ms) with pentatonic audio ticks
+  const [tallyProgress, setTallyProgress] = useState(1);
+  const onTallyTickRef = useRef(onTallyTick);
+  onTallyTickRef.current = onTallyTick;
+
+  const summaryKey = summary
+    ? `${summary.biomeId}:${summary.reachedLayer}:${summary.enemiesDefeated}:${summary.greenGemsCollected}:${summary.spiceBagsCollected}:${totalIngredients}`
+    : 'none';
+
+  useEffect(() => {
+    if (!summary) {
+      setTallyProgress(1);
+      return;
+    }
+    const hasNumbers =
+      summary.enemiesDefeated > 0 ||
+      summary.greenGemsCollected > 0 ||
+      summary.spiceBagsCollected > 0 ||
+      totalIngredients > 0;
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!hasNumbers || prefersReduced || typeof requestAnimationFrame !== 'function') {
+      setTallyProgress(1);
+      return;
+    }
+
+    setTallyProgress(0);
+    const durationMs = 720;
+    const startMs = performance.now();
+    let lastTickMs = -1000;
+    let tickCount = 0;
+    let rafId = 0;
+
+    const step = (now: number) => {
+      const raw = Math.min(1, Math.max(0, (now - startMs) / durationMs));
+      const eased = 1 - Math.pow(1 - raw, 3);
+      setTallyProgress(eased);
+
+      if (raw < 0.96 && tickCount < 5 && now - lastTickMs >= 120) {
+        lastTickMs = now;
+        tickCount += 1;
+        onTallyTickRef.current?.();
+      }
+
+      if (raw < 1) {
+        rafId = requestAnimationFrame(step);
+      } else {
+        setTallyProgress(1);
+      }
+    };
+
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [summaryKey, summary, totalIngredients]);
+
+  const rollInt = (target: number): number =>
+    tallyProgress >= 0.999 ? target : Math.round(target * tallyProgress);
 
   return (
     <div
@@ -130,39 +194,52 @@ export function ResultScreen({
                 <div className="text-[10px] font-bold text-[#7c5130]">
                   击败怪物
                 </div>
-                <div className="mt-1 font-black text-[#3b200c]">
-                  ⚔️ {summary.enemiesDefeated}
+                <div
+                  data-testid="result-enemies-defeated"
+                  className="mt-1 font-black tabular-nums text-[#3b200c]"
+                >
+                  ⚔️ {rollInt(summary.enemiesDefeated)}
                 </div>
               </div>
               <div>
                 <div className="text-[10px] font-bold text-[#7c5130]">
                   获得绿宝石
                 </div>
-                <div className="mt-1 flex items-center justify-center gap-1 font-black text-[#15803d]">
+                <div
+                  data-testid="result-green-gems"
+                  className="mt-1 flex items-center justify-center gap-1 font-black tabular-nums text-[#15803d]"
+                >
                   <img
                     src={getCurrencySpriteUrl('greenGems')}
                     alt=""
                     className="h-4 w-4 object-contain"
                   />
-                  <span>+{summary.greenGemsCollected}</span>
+                  <span>+{rollInt(summary.greenGemsCollected)}</span>
                 </div>
               </div>
             </div>
 
             <div className="ck-parchment-card rounded-2xl p-3">
               <div className="flex items-center justify-between text-xs font-black text-[#5c361a]">
-                <span>🧺 本轮收集食材（已自动入包）</span>
+                <span>
+                  🧺 本轮收集食材
+                  {totalIngredients > 0 && (
+                    <span className="ml-1 font-mono text-[11px] tabular-nums text-[#9a3412]">
+                      (共 {rollInt(totalIngredients)} 份)
+                    </span>
+                  )}
+                </span>
                 {summary.spiceBagsCollected > 0 && (
                   <span
                     data-testid="result-spice-bags"
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#d97706] bg-[#fef3c7] px-2 py-0.5 font-mono text-[11px] font-black text-[#92400e]"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#d97706] bg-[#fef3c7] px-2 py-0.5 font-mono text-[11px] font-black tabular-nums text-[#92400e]"
                   >
                     <img
                       src={CORE_SPRITES.spiceBag}
                       alt=""
                       className="h-3.5 w-3.5 object-contain"
                     />
-                    +{summary.spiceBagsCollected} 香料袋
+                    +{rollInt(summary.spiceBagsCollected)} 香料袋
                   </span>
                 )}
               </div>
@@ -173,7 +250,7 @@ export function ResultScreen({
                     return (
                       <span
                         key={id}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#a6835c] bg-[#fffaf0] px-2 py-0.5 font-mono text-xs font-bold text-[#3b200c]"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#a6835c] bg-[#fffaf0] px-2 py-0.5 font-mono text-xs font-bold tabular-nums text-[#3b200c]"
                       >
                         <img
                           src={getIngredientSpriteUrl(id)}
@@ -181,7 +258,7 @@ export function ResultScreen({
                           className="h-4 w-4 object-contain"
                         />
                         <span>
-                          {def?.nameZh ?? id} ×{qty}
+                          {def?.nameZh ?? id} ×{Math.max(1, rollInt(qty))}
                         </span>
                       </span>
                     );

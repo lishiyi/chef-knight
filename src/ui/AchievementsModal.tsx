@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS, CORE_SPRITES } from '@/data';
+import { ACHIEVEMENTS, CORE_SPRITES, getAchievementSpriteUrl } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
 
 interface AchievementsModalProps {
@@ -70,18 +70,25 @@ export function AchievementsModal({
                 className={`ck-parchment-card flex items-center justify-between gap-3 rounded-2xl p-3 text-xs transition ${
                   done
                     ? 'border-[#b45309] bg-[#fffbeb] ring-1 ring-amber-400/60'
-                    : 'opacity-70 saturate-75'
+                    : 'opacity-75 saturate-75'
                 }`}
               >
                 <div className="flex items-center gap-3">
                   <div
-                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-2 text-base shadow-inner ${
+                    className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 shadow-inner ${
                       done
-                        ? 'border-[#b45309] bg-gradient-to-b from-amber-200 to-amber-400'
+                        ? 'border-[#b45309] bg-gradient-to-b from-amber-100 to-amber-300'
                         : 'border-[#9c7852] bg-[#e8d5b0]'
                     }`}
                   >
-                    {done ? '🏆' : '🔒'}
+                    <img
+                      src={getAchievementSpriteUrl(ach.id)}
+                      alt=""
+                      className={`h-7 w-7 object-contain ${done ? '' : 'opacity-45 grayscale'}`}
+                    />
+                    <span className="absolute -right-1 -bottom-1 flex h-4 w-4 items-center justify-center rounded-full border border-[#3b2314] bg-[#fffbeb] text-[9px]">
+                      {done ? '🏆' : '🔒'}
+                    </span>
                   </div>
                   <div>
                     <div className="font-black text-[#3b200c]">

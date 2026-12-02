@@ -32,3 +32,12 @@ jobs:
         env:
           VITE_BASE_PATH: /chef-knight/
         run: npm run build
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run headless browser E2E tests
+        env:
+          VITE_BASE_PATH: /chef-knight/
+        run: npx playwright test
+

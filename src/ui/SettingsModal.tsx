@@ -130,6 +130,7 @@ export const SettingsModal = memo(function SettingsModal({
           </h2>
           <button
             type="button"
+            data-testid="settings-close-btn"
             onClick={onClose}
             className="ck-wood-btn rounded-xl px-3.5 py-1.5 text-xs font-bold"
           >
