@@ -11,8 +11,8 @@ export interface WorldPoint {
 
 /**
  * 2D smooth follow camera with strict arena bounds clamping, trauma-based
- * organic harmonic screen-shake + directional impact recoil kick, and
- * exact bidirectional screen <-> world coordinate conversion.
+ * organic harmonic screen-shake, directional impact recoil kick, subtle
+ * directional look-ahead, cinematic zoom pulses, and exact screen <-> world math.
  */
 export class Camera {
   x = 0;
@@ -25,6 +25,14 @@ export class Camera {
   private shakeAngleRad = 0;
   private kickX = 0;
   private kickY = 0;
+  private lookAheadX = 0;
+  private lookAheadY = 0;
+  private targetLookAheadX = 0;
+  private targetLookAheadY = 0;
+  private zoom = 1;
+  private zoomPulsePeak = 1;
+  private zoomPulseTimerSec = 0;
+  private zoomPulseDurationSec = 0;
   private viewWidth = CANVAS_WIDTH;
   private viewHeight = CANVAS_HEIGHT;
   private shakeEnabled = true;
@@ -79,6 +87,39 @@ export class Camera {
     this.shakeAngleRad = 0;
     this.kickX = 0;
     this.kickY = 0;
+    this.lookAheadX = 0;
+    this.lookAheadY = 0;
+    this.targetLookAheadX = 0;
+    this.targetLookAheadY = 0;
+    this.zoom = 1;
+    this.zoomPulsePeak = 1;
+    this.zoomPulseTimerSec = 0;
+    this.zoomPulseDurationSec = 0;
+  }
+
+  /**
+   * Sets a gentle camera look-ahead offset (e.g. 26-34px along aim/movement direction)
+   * so players spot traps, portals, and chests earlier in dungeon rooms.
+   */
+  setLookAhead(offsetX: number, offsetY: number): void {
+    this.targetLookAheadX = Number.isFinite(offsetX)
+      ? Math.max(-42, Math.min(42, offsetX))
+      : 0;
+    this.targetLookAheadY = Number.isFinite(offsetY)
+      ? Math.max(-32, Math.min(32, offsetY))
+      : 0;
+  }
+
+  /** Triggers a brief celebratory zoom pulse (e.g. Big Chest explosion). */
+  triggerZoomPulse(peakZoom: number, durationSec: number): void {
+    if (!Number.isFinite(peakZoom) || !Number.isFinite(durationSec)) return;
+    this.zoomPulsePeak = Math.max(1, Math.min(1.16, peakZoom));
+    this.zoomPulseDurationSec = Math.max(0.12, durationSec);
+    this.zoomPulseTimerSec = this.zoomPulseDurationSec;
+  }
+
+  getZoom(): number {
+    return this.zoom;
   }
 
   /**
@@ -100,7 +141,10 @@ export class Camera {
       this.shakeDurationSec = Math.max(0.06, durationSec);
       this.shakeTimerSec = this.shakeDurationSec;
     } else {
-      this.shakeTimerSec = Math.max(this.shakeTimerSec, Math.max(0.06, durationSec) * 0.75);
+      this.shakeTimerSec = Math.max(
+        this.shakeTimerSec,
+        Math.max(0.06, durationSec) * 0.75,
+      );
     }
   }
 
@@ -123,6 +167,17 @@ export class Camera {
 
   updateShake(dtSec: number): void {
     const safeDt = Number.isFinite(dtSec) && dtSec > 0 ? dtSec : 0;
+
+    // Smoothly advance zoom pulse envelope (sine arch 1 -> peak -> 1)
+    if (this.zoomPulseTimerSec > 0 && this.zoomPulseDurationSec > 0) {
+      this.zoomPulseTimerSec = Math.max(0, this.zoomPulseTimerSec - safeDt);
+      const progress = 1 - this.zoomPulseTimerSec / this.zoomPulseDurationSec;
+      const arch = Math.sin(progress * Math.PI);
+      this.zoom = 1 + (this.zoomPulsePeak - 1) * arch;
+    } else {
+      this.zoom = 1;
+    }
+
     if (!this.shakeEnabled) {
       this.shakeOffsetX = 0;
       this.shakeOffsetY = 0;
@@ -200,6 +255,10 @@ export class Camera {
     arenaWidth: number,
     arenaHeight: number,
   ): void {
+    this.lookAheadX = 0;
+    this.lookAheadY = 0;
+    this.targetLookAheadX = 0;
+    this.targetLookAheadY = 0;
     const clamped = this.computeTargetOrigin(
       targetX,
       targetY,
@@ -217,13 +276,17 @@ export class Camera {
     arenaHeight: number,
     dtSec: number,
   ): void {
+    const safeDt = Number.isFinite(dtSec) && dtSec > 0 ? dtSec : 0;
+    const lookAlpha = 1 - Math.exp(-5.5 * safeDt);
+    this.lookAheadX += (this.targetLookAheadX - this.lookAheadX) * lookAlpha;
+    this.lookAheadY += (this.targetLookAheadY - this.lookAheadY) * lookAlpha;
+
     const desired = this.computeTargetOrigin(
-      targetX,
-      targetY,
+      targetX + this.lookAheadX,
+      targetY + this.lookAheadY,
       arenaWidth,
       arenaHeight,
     );
-    const safeDt = Number.isFinite(dtSec) && dtSec > 0 ? dtSec : 0;
     const alpha = 1 - Math.exp(-CAMERA_FOLLOW_LERP * safeDt);
     this.x += (desired.x - this.x) * alpha;
     this.y += (desired.y - this.y) * alpha;

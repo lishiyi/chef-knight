@@ -48,9 +48,26 @@ import type {
   GoblinCustomer,
 } from '@/game/systems/CookingSystem';
 import type { PlayerSpatialState } from '@/game/systems/MovementSystem';
-import { AssetManager } from './AssetManager';
+import { AssetManager, type ReadyCanvasImage } from './AssetManager';
 import { Camera } from './Camera';
 import { EffectsRenderer } from './EffectsRenderer';
+
+function getImageNaturalSize(
+  img: ReadyCanvasImage,
+  fallbackW: number,
+  fallbackH: number,
+): { w: number; h: number } {
+  if ('naturalWidth' in img) {
+    return {
+      w: img.naturalWidth || fallbackW,
+      h: img.naturalHeight || fallbackH,
+    };
+  }
+  return {
+    w: img.width || fallbackW,
+    h: img.height || fallbackH,
+  };
+}
 
 export interface KitchenRenderState {
   readonly activeRecipeId: string;
@@ -151,8 +168,15 @@ export class CanvasRenderer {
   private staticBackdropCanvas: HTMLCanvasElement | null = null;
   private staticBackdropKey = '';
   private vignetteCache = new Map<string, HTMLCanvasElement>();
+  private dangerVignetteCache = new Map<string, HTMLCanvasElement>();
   private glowSpriteCache = new Map<string, HTMLCanvasElement>();
   private softShadowSprite: HTMLCanvasElement | null = null;
+
+  // Radial Iris Wipe scene/layer transition state
+  private irisElapsedSec = 0;
+  private irisDurationSec = 0;
+  private irisCenterX = 0.5;
+  private irisCenterY = 0.5;
 
   attach(canvas: HTMLCanvasElement): void {
     this.canvas = canvas;
@@ -167,6 +191,35 @@ export class CanvasRenderer {
       });
       this.resizeObserver.observe(canvas);
     }
+  }
+
+  /**
+   * Triggers a crisp radial Iris Wipe opening animation (0.34s) centered at
+   * normalized screen coordinates (0..1) on scene changes and layer descents.
+   */
+  triggerIrisTransition(
+    normCenterX = 0.5,
+    normCenterY = 0.5,
+    durationSec = 0.34,
+  ): void {
+    this.irisCenterX = Math.max(0.1, Math.min(0.9, normCenterX));
+    this.irisCenterY = Math.max(0.1, Math.min(0.9, normCenterY));
+    this.irisDurationSec = Math.max(0.12, durationSec);
+    this.irisElapsedSec = 0.0001;
+  }
+
+  updateTransition(dtSec: number): void {
+    if (this.irisElapsedSec <= 0 || this.irisDurationSec <= 0) return;
+    this.irisElapsedSec += Math.max(0, dtSec);
+    if (this.irisElapsedSec >= this.irisDurationSec) {
+      this.irisElapsedSec = 0;
+      this.irisDurationSec = 0;
+    }
+  }
+
+  getTransitionProgress(): number {
+    if (this.irisElapsedSec <= 0 || this.irisDurationSec <= 0) return 1;
+    return Math.max(0, Math.min(1, this.irisElapsedSec / this.irisDurationSec));
   }
 
   setGraphicsQuality(quality: GraphicsQuality): void {
@@ -295,8 +348,12 @@ export class CanvasRenderer {
     this.staticBackdropCanvas = null;
     this.staticBackdropKey = '';
     this.vignetteCache.clear();
+    this.dangerVignetteCache.clear();
     this.glowSpriteCache.clear();
     this.softShadowSprite = null;
+    this.irisElapsedSec = 0;
+    this.irisDurationSec = 0;
+    this.assets.disposeBitmaps();
     this.camera.setViewportSize(CANVAS_WIDTH, CANVAS_HEIGHT);
     this.camera.reset();
     this.effects.clear();
@@ -321,6 +378,7 @@ export class CanvasRenderer {
     const camOrigin = this.camera.getRenderOrigin();
     const camRollRad =
       this.graphicsQuality !== 'low' ? this.camera.getRenderRollRad() : 0;
+    const camZoom = this.camera.getZoom();
     this.viewMinX = camOrigin.x - 48;
     this.viewMaxX = camOrigin.x + this.viewWidth + 48;
     this.viewMinY = camOrigin.y - 48;
@@ -336,9 +394,14 @@ export class CanvasRenderer {
     ctx.fillRect(0, 0, this.viewWidth, this.viewHeight);
 
     ctx.save();
-    if (Math.abs(camRollRad) > 0.0001) {
+    if (Math.abs(camRollRad) > 0.0001 || Math.abs(camZoom - 1) > 0.0005) {
       ctx.translate(this.viewWidth * 0.5, this.viewHeight * 0.5);
-      ctx.rotate(camRollRad);
+      if (Math.abs(camZoom - 1) > 0.0005) {
+        ctx.scale(camZoom, camZoom);
+      }
+      if (Math.abs(camRollRad) > 0.0001) {
+        ctx.rotate(camRollRad);
+      }
       ctx.translate(-this.viewWidth * 0.5, -this.viewHeight * 0.5);
     }
     ctx.translate(-Math.round(camOrigin.x), -Math.round(camOrigin.y));
@@ -356,16 +419,12 @@ export class CanvasRenderer {
     if (scene === 'kitchen') {
       // Back-row 2.5D kitchen stations & Dish Pickup Bench sit behind the foreground brick walkway
       this.drawKitchenDishBench(ctx, payload.kitchenState);
-    }
-
-    this.drawObstacles(
-      ctx,
-      layout.obstacles,
-      layout.biomeId,
-      scene === 'kitchen' ? payload.kitchenState.seasoningUnlocked : true,
-    );
-
-    if (scene === 'kitchen') {
+      this.drawObstacles(
+        ctx,
+        layout.obstacles,
+        layout.biomeId,
+        payload.kitchenState.seasoningUnlocked,
+      );
       this.drawCauldronOverlay(ctx, layout.obstacles, payload.kitchenState, elapsedSec);
       this.drawKitchenHints(ctx, layout.obstacles, payload.kitchenState, elapsedSec);
       // Foreground goblins & assistants walk along the brick corridor IN FRONT of the cart & cauldron
@@ -399,15 +458,26 @@ export class CanvasRenderer {
       if (payload.descentPortal) {
         this.drawDescentPortal(ctx, payload.descentPortal, elapsedSec);
       }
-      this.drawChests(ctx, payload.chests, elapsedSec);
+      this.drawAimCone(
+        ctx,
+        player,
+        payload.attackArcDeg,
+        payload.attackRange,
+        payload.highContrastOverlay,
+      );
       this.drawScrolls(ctx, payload.scrolls, elapsedSec);
       if (payload.seasoningBags && payload.seasoningBags.length > 0) {
         this.drawSeasoningBags(ctx, payload.seasoningBags, elapsedSec);
       }
       this.drawLootDrops(ctx, payload.lootDrops, elapsedSec);
       this.drawHammerSlams(ctx, payload.hammerSlams);
-      this.drawEnemies(ctx, payload.enemies, elapsedSec);
+
+      // 2.5D Painter's Algorithm Y-depth sort across pillars, chests, monsters, and Chef Knight
+      this.drawDungeonDepthSorted(ctx, payload);
+
       this.drawEnemyProjectiles(ctx, payload.enemyProjectiles);
+      this.drawSlashEffects(ctx, payload.slashEffects);
+      this.drawOrbitingSpatulas(ctx, payload.orbitingSpatulas);
       this.drawRollingPins(ctx, payload.rollingPins);
       if (payload.thrownHammers && payload.thrownHammers.length > 0) {
         this.drawThrownHammers(ctx, payload.thrownHammers);
@@ -415,8 +485,8 @@ export class CanvasRenderer {
       this.drawLightningBolts(ctx, payload.lightningBolts);
     }
 
-    if (scene === 'kitchen' || scene === 'dungeon') {
-      if (scene === 'kitchen' && payload.walkTarget) {
+    if (scene === 'kitchen') {
+      if (payload.walkTarget) {
         const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 10);
         ctx.save();
         ctx.strokeStyle = 'rgba(253, 224, 71, 0.85)';
@@ -436,17 +506,6 @@ export class CanvasRenderer {
         ctx.stroke();
         ctx.restore();
       }
-      if (scene === 'dungeon') {
-        this.drawAimCone(
-          ctx,
-          player,
-          payload.attackArcDeg,
-          payload.attackRange,
-          payload.highContrastOverlay,
-        );
-        this.drawSlashEffects(ctx, payload.slashEffects);
-        this.drawOrbitingSpatulas(ctx, payload.orbitingSpatulas);
-      }
       this.drawPlayer(
         ctx,
         player,
@@ -454,16 +513,13 @@ export class CanvasRenderer {
         payload.playerInvulnerableSec,
         payload.playerHitFlashSec,
         payload.attackCooldownRatio,
-        payload.slashEffects[payload.slashEffects.length - 1] ?? null,
+        null,
         elapsedSec,
-        scene === 'dungeon',
-        payload.adrenalineRemainingSec ?? 0,
+        false,
+        0,
         payload.cleaverTier ?? 0,
       );
-      if (
-        scene === 'kitchen' &&
-        payload.kitchenState.totalCookedDishes > 0
-      ) {
+      if (payload.kitchenState.totalCookedDishes > 0) {
         this.drawCarriedDishStack(
           ctx,
           player.x,
@@ -479,9 +535,13 @@ export class CanvasRenderer {
           elapsedSec,
         );
       }
-      if (scene === 'dungeon' && payload.showCursorReticle !== false) {
-        this.drawCursorReticle(ctx, player.mouseWorldX, player.mouseWorldY);
+      if (this.graphicsQuality !== 'low') {
+        this.drawKitchenAtmosphere(ctx, layout, payload.kitchenState, elapsedSec);
       }
+    }
+
+    if (scene === 'dungeon' && payload.showCursorReticle !== false) {
+      this.drawCursorReticle(ctx, player.mouseWorldX, player.mouseWorldY);
     }
 
     if (scene === 'dungeon' && layout.biomeId && this.graphicsQuality !== 'low') {
@@ -503,6 +563,8 @@ export class CanvasRenderer {
         elapsedSec,
       );
     }
+
+    this.drawIrisTransition(ctx);
   }
 
   private drawFloorAndWalls(
@@ -756,17 +818,23 @@ export class CanvasRenderer {
         );
       const r = trap.radius;
 
-      // Soft pulsing crimson-pink radial impact zone wash (replaces harsh dashed wireframe circle!)
-      const warnGrad = ctx.createRadialGradient(trap.x, trap.y, 4, trap.x, trap.y, r);
-      warnGrad.addColorStop(0, `rgba(244, 63, 94, ${(0.06 + progress * 0.14).toFixed(3)})`);
-      warnGrad.addColorStop(0.72, `rgba(251, 113, 133, ${(0.14 + progress * 0.16).toFixed(3)})`);
-      warnGrad.addColorStop(1, `rgba(251, 113, 133, ${(0.28 + pulse * 0.14).toFixed(3)})`);
-      ctx.fillStyle = warnGrad;
-      ctx.beginPath();
-      ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
-      ctx.fill();
+      // Soft pulsing crimson-pink radial impact zone wash via cached glow sprite
+      const warnGlow = this.getGlowSprite('244,63,94');
+      if (warnGlow) {
+        ctx.save();
+        ctx.globalAlpha = 0.24 + progress * 0.22 + pulse * 0.1;
+        ctx.drawImage(warnGlow, trap.x - r, trap.y - r, r * 2, r * 2);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = `rgba(244, 63, 94, ${(0.16 + progress * 0.16).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       // Delicate smooth solid boundary rim
+      ctx.beginPath();
+      ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
       ctx.strokeStyle = `rgba(253, 164, 175, ${(0.45 + progress * 0.38).toFixed(2)})`;
       ctx.lineWidth = 2;
       ctx.stroke();
@@ -1274,16 +1342,22 @@ export class CanvasRenderer {
     kitchen: KitchenRenderState,
     elapsedSec: number,
   ): void {
-    const cookImg = this.assets.getReady(CORE_SPRITES.goblinCook);
+    const cookIdleImg = this.assets.getReady(CORE_SPRITES.goblinCook);
+    const cookWorkImg =
+      this.assets.getReady(CORE_SPRITES.goblinCookWork) ?? cookIdleImg;
     const waiterImg = this.assets.getReady(CORE_SPRITES.goblinWaiter);
 
-    // Goblin Sous-Chefs stand beside the Campfire Cauldron stirring the pot (4.3% bottom pad -> exact shoe anchor)
+    // Goblin Sous-Chefs stand beside the Campfire Cauldron stirring the pot (2-frame lively stir cycle)
     for (let i = 0; i < kitchen.goblinCookCount; i += 1) {
       const stir = kitchen.isCooking ? Math.sin(elapsedSec * 11 + i) * 5 : 0;
       const x = 608 + i * 194 + stir * 0.5;
       const baseY = 510;
       const squashY = 1 + Math.sin(elapsedSec * 7 + i) * 0.03;
       const footY = baseY + 22;
+      const useWorkFrame = kitchen.isCooking
+        ? Math.floor(elapsedSec * 5.2 + i) % 2 === 0
+        : Math.floor(elapsedSec * 1.4 + i) % 3 === 0;
+      const cookImg = useWorkFrame ? cookWorkImg : cookIdleImg;
       ctx.save();
       this.drawSoftContactShadow(ctx, x, footY - 1, 20, 5.2, 0.42);
       if (cookImg) {
@@ -1445,8 +1519,7 @@ export class CanvasRenderer {
         // Compute exact sprite placement FIRST so contact shadows wrap tightly around true wheels/legs
         const boxW = obs.width + 14;
         const boxH = obs.height + 16;
-        const natW = stationImg.naturalWidth || boxW;
-        const natH = stationImg.naturalHeight || boxH;
+        const { w: natW, h: natH } = getImageNaturalSize(stationImg, boxW, boxH);
         const scale = Math.min(boxW / natW, boxH / natH);
         const drawW = natW * scale;
         const drawH = natH * scale;
@@ -1479,22 +1552,20 @@ export class CanvasRenderer {
         } else if (obs.id === 'station_cauldron') {
           const contactY = drawY + drawH * 0.979;
           this.drawSoftContactShadow(ctx, baseCx, contactY - 4, drawW * 0.42, 9, 0.44);
-          // Warm campfire light pooling on the stone flagstones beneath the Cauldron
-          const firePool = ctx.createRadialGradient(
-            baseCx,
-            contactY - 2,
-            6,
-            baseCx,
-            contactY - 2,
-            drawW * 0.62,
-          );
-          firePool.addColorStop(0, 'rgba(251, 146, 60, 0.28)');
-          firePool.addColorStop(0.55, 'rgba(245, 158, 11, 0.12)');
-          firePool.addColorStop(1, 'rgba(251, 146, 60, 0)');
-          ctx.fillStyle = firePool;
-          ctx.beginPath();
-          ctx.ellipse(baseCx, contactY - 2, drawW * 0.62, 20, 0, 0, Math.PI * 2);
-          ctx.fill();
+          // Warm campfire light pooling on the stone flagstones via cached glow sprite
+          const fireGlow = this.getGlowSprite('251,146,60');
+          if (fireGlow) {
+            ctx.save();
+            ctx.globalAlpha = 0.28;
+            ctx.drawImage(
+              fireGlow,
+              baseCx - drawW * 0.62,
+              contactY - 22,
+              drawW * 1.24,
+              40,
+            );
+            ctx.restore();
+          }
         } else {
           const contactY = drawY + drawH * 0.975;
           this.drawSoftContactShadow(ctx, baseCx, contactY - 4, drawW * 0.38, 7, 0.32);
@@ -1566,8 +1637,7 @@ export class CanvasRenderer {
         );
         ctx.fill();
 
-        const natW = obstacleSprite.naturalWidth || 256;
-        const natH = obstacleSprite.naturalHeight || 256;
+        const { w: natW, h: natH } = getImageNaturalSize(obstacleSprite, 256, 256);
         if (w > h * 1.45) {
           // Wide Layer-2 horizontal baffle: draw 2 side-by-side pillars cleanly spanning the baffle width
           const count = 2;
@@ -1905,31 +1975,43 @@ export class CanvasRenderer {
     for (const chest of chests) {
       const r = chest.radius;
       if (!this.isInView(chest.x, chest.y, r + 60)) continue;
+      const isCrackedBig =
+        !chest.opened &&
+        chest.isBigChest &&
+        chest.maxHp > 0 &&
+        chest.hp <= chest.maxHp * 0.55;
       const spriteUrl = chest.opened
         ? CORE_SPRITES.chestGreenOpen
-        : chest.isBigChest
-          ? CORE_SPRITES.chestBig
-          : CORE_SPRITES.chestGreen;
-      const img = this.assets.getReady(spriteUrl);
+        : isCrackedBig
+          ? CORE_SPRITES.chestBigCracked
+          : chest.isBigChest
+            ? CORE_SPRITES.chestBig
+            : CORE_SPRITES.chestGreen;
+      const img =
+        this.assets.getReady(spriteUrl) ??
+        (isCrackedBig ? this.assets.getReady(CORE_SPRITES.chestBig) : null);
 
       ctx.save();
       if (chest.opened) {
         ctx.globalAlpha = 0.65;
       } else if (chest.isBigChest) {
         ctx.beginPath();
-        ctx.arc(chest.x, chest.y, r + 14 + pulse * 6, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(250, 204, 21, 0.32)';
+        ctx.arc(chest.x, chest.y, r + 14 + pulse * (isCrackedBig ? 9 : 6), 0, Math.PI * 2);
+        ctx.fillStyle = isCrackedBig
+          ? 'rgba(253, 224, 71, 0.42)'
+          : 'rgba(250, 204, 21, 0.32)';
         ctx.fill();
         ctx.strokeStyle = '#fde047';
-        ctx.lineWidth = 2.5;
+        ctx.lineWidth = isCrackedBig ? 3.2 : 2.5;
         ctx.stroke();
       }
 
       if (img) {
         const sz = chest.isBigChest ? r * 2.8 : r * 2.5;
         const isHit = chest.hitFlashTimerSec > 0;
+        const trembleX = isCrackedBig ? Math.sin(elapsedSec * 42) * 1.4 : 0;
         ctx.save();
-        ctx.translate(chest.x, chest.y);
+        ctx.translate(chest.x + trembleX, chest.y);
         if (isHit) {
           ctx.scale(1.09, 0.91);
         }
@@ -2179,7 +2261,9 @@ export class CanvasRenderer {
     departing: readonly DepartingGoblin[],
     elapsedSec: number,
   ): void {
-    const goblinImg = this.assets.getReady(CORE_SPRITES.goblinCustomer);
+    const goblinIdleImg = this.assets.getReady(CORE_SPRITES.goblinCustomer);
+    const goblinWalkImg =
+      this.assets.getReady(CORE_SPRITES.goblinCustomerWalk) ?? goblinIdleImg;
 
     // Draw back-to-front by Y so goblins overlap naturally in 2.5D perspective
     const sorted = [...customers].sort((a, b) => a.y - b.y);
@@ -2192,6 +2276,10 @@ export class CanvasRenderer {
       const flipX = idx % 2 === 1 ? -1 : 1;
       const gx = goblin.x;
       const footY = goblin.y + 24;
+      const goblinImg =
+        Math.floor(elapsedSec * 2.4 + idx) % 3 === 0
+          ? goblinWalkImg
+          : goblinIdleImg;
 
       ctx.save();
       // Soft feathered contact shadow tucked directly under the goblin's anchored shoes (7.0% bottom pad compensated)
@@ -2233,6 +2321,10 @@ export class CanvasRenderer {
         : Math.abs(Math.sin(elapsedSec * 12)) * 3.0;
       const bowlArcY = isCatching ? Math.sin(catchT * Math.PI) * 18 : 0;
       const footY = dep.y + 24;
+      const depImg =
+        !isCatching && Math.floor(elapsedSec * 8) % 2 === 0
+          ? goblinWalkImg
+          : goblinIdleImg;
 
       ctx.save();
       ctx.globalAlpha = alpha;
@@ -2247,8 +2339,8 @@ export class CanvasRenderer {
         0.38,
       );
 
-      if (goblinImg) {
-        ctx.drawImage(goblinImg, dep.x - 39, footY - hopY - 78 * 0.93, 78, 78);
+      if (depImg) {
+        ctx.drawImage(depImg, dep.x - 39, footY - hopY - 78 * 0.93, 78, 78);
       }
       if (dishImg) {
         ctx.drawImage(dishImg, dep.x - 14, dep.y - 64 - hopY - bowlArcY, 28, 28);
@@ -2387,8 +2479,7 @@ export class CanvasRenderer {
         if (archImg) {
           const boxW = zone.width + 24;
           const boxH = zone.height + 24;
-          const natW = archImg.naturalWidth || 265;
-          const natH = archImg.naturalHeight || 340;
+          const { w: natW, h: natH } = getImageNaturalSize(archImg, 265, 340);
           const scale = Math.min(boxW / natW, boxH / natH);
           const drawW = natW * scale;
           const drawH = natH * scale;
@@ -2608,14 +2699,41 @@ export class CanvasRenderer {
       const squashX = 2 - squashY;
       const flipX = enemy.vx < -8 ? -1 : 1;
 
+      // Ground summoning ring & elastic pop-in during the first 0.32s after spawning
+      const spawnAge = enemy.spawnAgeSec ?? 1;
+      const isEmerging = spawnAge < 0.32;
+      const emergeT = isEmerging ? Math.max(0, Math.min(1, spawnAge / 0.32)) : 1;
+      const emergeScale = isEmerging
+        ? 0.25 + (1 - Math.pow(1 - emergeT, 3)) * 0.75
+        : 1;
+
       ctx.save();
+      if (isEmerging) {
+        const ringR = enemy.radius * (0.7 + emergeT * 1.15);
+        ctx.save();
+        ctx.globalAlpha = (1 - emergeT) * 0.75;
+        ctx.strokeStyle = def?.visual.strokeColor ?? '#fde047';
+        ctx.lineWidth = 2.6 * (1 - emergeT * 0.5);
+        ctx.beginPath();
+        ctx.ellipse(
+          enemy.x,
+          enemy.y + enemy.radius * 0.92,
+          ringR,
+          ringR * 0.42,
+          0,
+          0,
+          Math.PI * 2,
+        );
+        ctx.stroke();
+        ctx.restore();
+      }
       // Soft grounded elliptical contact shadow via cached sprite (shrinks slightly at hop peak)
       this.drawSoftContactShadow(
         ctx,
         enemy.x,
         enemy.y + enemy.radius * 0.96,
-        enemy.radius * (1.24 - hop * 0.028),
-        enemy.radius * 0.45,
+        enemy.radius * (1.24 - hop * 0.028) * emergeScale,
+        enemy.radius * 0.45 * emergeScale,
         isFloater ? 0.34 : 0.48,
       );
 
@@ -2664,7 +2782,10 @@ export class CanvasRenderer {
         ctx.save();
         ctx.translate(enemy.x, enemy.y + enemy.radius * 0.88 - hop);
         ctx.rotate(tiltRad * flipX);
-        ctx.scale(flipX * squashX, squashY);
+        ctx.scale(flipX * squashX * emergeScale, squashY * emergeScale);
+        if (isEmerging) {
+          ctx.globalAlpha = Math.min(1, 0.35 + emergeT * 0.75);
+        }
         ctx.drawImage(img, -sz / 2, -sz * 0.8, sz, sz);
         if (isFlashing) {
           const sil = this.assets.getWhiteSilhouette(spriteUrl);
@@ -3275,7 +3396,7 @@ export class CanvasRenderer {
 
   private getStaticBackdropCanvas(
     bgUrl: string,
-    bgImg: HTMLImageElement,
+    bgImg: ReadyCanvasImage,
     sceneId: string,
     width: number,
     height: number,
@@ -3567,6 +3688,138 @@ export class CanvasRenderer {
     }
   }
 
+  /**
+   * 2.5D Painter's Algorithm Y-depth pass across dungeon pillars, chests, enemies, and Chef Knight
+   * so entities naturally overlap back-to-front by their grounded foot Y coordinate.
+   */
+  private drawDungeonDepthSorted(
+    ctx: CanvasRenderingContext2D,
+    payload: SceneRenderPayload,
+  ): void {
+    type DepthItem =
+      | { readonly kind: 'obstacle'; readonly y: number; readonly obs: RectObstacle }
+      | { readonly kind: 'chest'; readonly y: number; readonly chest: DungeonChestEntity }
+      | { readonly kind: 'enemy'; readonly y: number; readonly enemy: EnemyEntity }
+      | { readonly kind: 'player'; readonly y: number };
+
+    const items: DepthItem[] = [];
+    for (const obs of payload.layout.obstacles) {
+      items.push({ kind: 'obstacle', y: obs.y + obs.height, obs });
+    }
+    for (const chest of payload.chests) {
+      items.push({ kind: 'chest', y: chest.y + chest.radius * 0.75, chest });
+    }
+    for (const enemy of payload.enemies) {
+      items.push({ kind: 'enemy', y: enemy.y + enemy.radius * 0.9, enemy });
+    }
+    items.push({
+      kind: 'player',
+      y: payload.player.y + payload.player.radius * 0.92,
+    });
+
+    items.sort((a, b) => a.y - b.y);
+
+    const latestSlash =
+      payload.slashEffects[payload.slashEffects.length - 1] ?? null;
+
+    for (let i = 0; i < items.length; i += 1) {
+      const item = items[i]!;
+      if (item.kind === 'obstacle') {
+        this.drawObstacles(ctx, [item.obs], payload.layout.biomeId, true);
+      } else if (item.kind === 'chest') {
+        this.drawChests(ctx, [item.chest], payload.elapsedSec);
+      } else if (item.kind === 'enemy') {
+        this.drawEnemies(ctx, [item.enemy], payload.elapsedSec);
+      } else {
+        this.drawPlayer(
+          ctx,
+          payload.player,
+          payload.highContrastOverlay,
+          payload.playerInvulnerableSec,
+          payload.playerHitFlashSec,
+          payload.attackCooldownRatio,
+          latestSlash,
+          payload.elapsedSec,
+          true,
+          payload.adrenalineRemainingSec ?? 0,
+          payload.cleaverTier ?? 0,
+        );
+      }
+    }
+  }
+
+  /** Cozy ambient micro-details in the kitchen: rising torch embers, cauldron wisps, and portal dust motes. */
+  private drawKitchenAtmosphere(
+    ctx: CanvasRenderingContext2D,
+    layout: SceneLayout,
+    kitchen: KitchenRenderState,
+    elapsedSec: number,
+  ): void {
+    const w = layout.width;
+    const h = layout.height;
+    ctx.save();
+
+    // 1) Gentle rising embers above the 3 painted wall torches
+    const torches: readonly [number, number][] = [
+      [0.05, 0.37],
+      [0.405, 0.37],
+      [0.88, 0.37],
+    ];
+    for (let t = 0; t < torches.length; t += 1) {
+      const [nx, ny] = torches[t]!;
+      const tx = w * nx;
+      const ty = h * ny;
+      for (let k = 0; k < 3; k += 1) {
+        const cycle = (elapsedSec * 0.52 + t * 0.31 + k * 0.33) % 1;
+        const ex = tx + Math.sin(elapsedSec * 2.8 + t * 3 + k * 2) * 8;
+        const ey = ty - cycle * 42;
+        ctx.globalAlpha = Math.sin(cycle * Math.PI) * 0.72;
+        ctx.fillStyle = k === 0 ? '#fef08a' : '#fb923c';
+        ctx.beginPath();
+        ctx.arc(ex, ey, 1.8 - cycle * 0.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 2) Rising aromatic steam wisps above the Campfire Cauldron
+    const cauldron = layout.obstacles.find((o) => o.id === 'station_cauldron');
+    if (cauldron) {
+      const cx = cauldron.x + cauldron.width * 0.5;
+      const cy = cauldron.y + 18;
+      const wispCount = kitchen.isCooking ? 5 : 3;
+      for (let i = 0; i < wispCount; i += 1) {
+        const cycle = (elapsedSec * (kitchen.isCooking ? 0.58 : 0.34) + i / wispCount) % 1;
+        const wx = cx + Math.sin(elapsedSec * 2.1 + i * 1.9) * 14;
+        const wy = cy - cycle * 56;
+        const wr = 5 + cycle * 9;
+        ctx.globalAlpha = Math.sin(cycle * Math.PI) * (kitchen.isCooking ? 0.24 : 0.14);
+        ctx.fillStyle = '#fef3c7';
+        ctx.beginPath();
+        ctx.arc(wx, wy, wr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 3) Subtle violet arcane dust motes drifting by the Dungeon Entrance Archway
+    const arch = layout.interactables.find((z) => z.kind === 'dungeon_portal');
+    if (arch) {
+      const ax = arch.x + arch.width * 0.5;
+      const ay = arch.y + arch.height * 0.5;
+      for (let i = 0; i < 4; i += 1) {
+        const cycle = (elapsedSec * 0.36 + i * 0.25) % 1;
+        const mx = ax + Math.cos(elapsedSec * 1.4 + i * 1.7) * 32;
+        const my = ay + 24 - cycle * 64;
+        ctx.globalAlpha = Math.sin(cycle * Math.PI) * 0.55;
+        ctx.fillStyle = '#d8b4fe';
+        ctx.beginPath();
+        ctx.arc(mx, my, 2.2 - cycle * 0.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    ctx.restore();
+  }
+
   private drawDungeonVignette(
     ctx: CanvasRenderingContext2D,
     hpRatio: number,
@@ -3579,19 +3832,67 @@ export class CanvasRenderer {
 
     const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * (lowTime ? 10.5 : 6.2));
     const rgb = lowHp ? '225, 29, 72' : '245, 158, 11';
-    const peakAlpha = lowHp ? 0.24 + pulse * 0.2 : 0.16 + pulse * 0.16;
+    const alphaScale = lowHp ? 0.56 + pulse * 0.44 : 0.38 + pulse * 0.38;
+    const cacheKey = `${rgb}|${this.viewWidth}x${this.viewHeight}`;
 
-    // Smooth radial edge wash (replaces harsh 14px rectangular stroke box)
-    const cx = this.viewWidth * 0.5;
-    const cy = this.viewHeight * 0.5;
-    const outerR = Math.hypot(cx, cy);
+    let cached = this.dangerVignetteCache.get(cacheKey);
+    if (!cached && typeof document !== 'undefined') {
+      try {
+        const c = document.createElement('canvas');
+        c.width = this.viewWidth;
+        c.height = this.viewHeight;
+        const gctx = c.getContext('2d');
+        if (gctx) {
+          const cx = this.viewWidth * 0.5;
+          const cy = this.viewHeight * 0.5;
+          const outerR = Math.hypot(cx, cy);
+          const grad = gctx.createRadialGradient(
+            cx,
+            cy,
+            outerR * 0.58,
+            cx,
+            cy,
+            outerR,
+          );
+          grad.addColorStop(0, `rgba(${rgb}, 0)`);
+          grad.addColorStop(0.78, `rgba(${rgb}, 0.2)`);
+          grad.addColorStop(1, `rgba(${rgb}, 0.44)`);
+          gctx.fillStyle = grad;
+          gctx.fillRect(0, 0, this.viewWidth, this.viewHeight);
+          cached = c;
+          this.dangerVignetteCache.set(cacheKey, c);
+        }
+      } catch {
+        cached = undefined;
+      }
+    }
+
+    if (cached) {
+      ctx.save();
+      ctx.globalAlpha = alphaScale;
+      ctx.drawImage(cached, 0, 0, this.viewWidth, this.viewHeight);
+      ctx.restore();
+    }
+  }
+
+  /** Smooth radial Iris Wipe opening curtain on scene transitions & dungeon layer descents. */
+  private drawIrisTransition(ctx: CanvasRenderingContext2D): void {
+    if (this.irisElapsedSec <= 0 || this.irisDurationSec <= 0) return;
+    const t = Math.max(0, Math.min(1, this.irisElapsedSec / this.irisDurationSec));
+    // Cubic ease-out for a brisk, theatrical curtain reveal
+    const eased = 1 - Math.pow(1 - t, 3);
+    const cx = this.viewWidth * this.irisCenterX;
+    const cy = this.viewHeight * this.irisCenterY;
+    const maxR = Math.hypot(this.viewWidth, this.viewHeight);
+    const holeR = maxR * eased;
+
     ctx.save();
-    const grad = ctx.createRadialGradient(cx, cy, outerR * 0.58, cx, cy, outerR);
-    grad.addColorStop(0, `rgba(${rgb}, 0)`);
-    grad.addColorStop(0.78, `rgba(${rgb}, ${(peakAlpha * 0.45).toFixed(3)})`);
-    grad.addColorStop(1, `rgba(${rgb}, ${peakAlpha.toFixed(3)})`);
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, this.viewWidth, this.viewHeight);
+    ctx.fillStyle = '#0c0810';
+    ctx.globalAlpha = Math.max(0, 1 - eased * 0.35);
+    ctx.beginPath();
+    ctx.rect(0, 0, this.viewWidth, this.viewHeight);
+    ctx.arc(cx, cy, Math.max(1, holeR), 0, Math.PI * 2, true);
+    ctx.fill('evenodd');
     ctx.restore();
   }
 

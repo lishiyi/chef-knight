@@ -202,6 +202,7 @@ export class GameEngine {
   private damageDebugMult = 1;
   private dropRateDebugMult = 1;
   private hitStopTimerSec = 0;
+  private slowMoTimerSec = 0;
   private elapsedSec = 0;
   private accumulatorSec = 0;
   private lastTimestampMs = 0;
@@ -282,13 +283,16 @@ export class GameEngine {
             this.saveData.selectedRecipeId = bestInBiome;
           }
           this.kitchenCacheDirty = true;
+          this.slowMoTimerSec = 0;
           this.loadSceneLayout(this.buildKitchenLayout());
+          this.renderer.triggerIrisTransition(0.5, 0.5, 0.34);
         },
       })
       .register('dungeon', {
         onEnter: () => {
           this.activeModal = 'none';
           this.autoPausedByTab = false;
+          this.slowMoTimerSec = 0;
           this.input.clearAll();
           this.lastLowTimeTickInt = -1;
           this.combatSystem.syncPlayerStats(
@@ -302,6 +306,7 @@ export class GameEngine {
             getDungeonLayout(this.runState.biomeId, this.runState.layerIndex),
           );
           this.populateCurrentLayerObjects();
+          this.renderer.triggerIrisTransition(0.5, 0.5, 0.36);
           this.sound.setSceneMusic('dungeon', this.runState.biomeId);
           const biome = BIOMES_BY_ID.get(this.runState.biomeId);
           this.showLayerBanner(
@@ -1381,7 +1386,12 @@ export class GameEngine {
 
     const clampedDeltaSec = Math.min(rawDeltaMs / 1000, MAX_FRAME_DELTA_SEC);
     if (!this.paused) {
-      this.accumulatorSec += clampedDeltaSec * this.timeScale;
+      let slowMult = 1;
+      if (this.slowMoTimerSec > 0) {
+        this.slowMoTimerSec = Math.max(0, this.slowMoTimerSec - clampedDeltaSec);
+        slowMult = 0.38;
+      }
+      this.accumulatorSec += clampedDeltaSec * this.timeScale * slowMult;
       while (this.accumulatorSec >= FIXED_TIMESTEP_SEC) {
         this.fixedUpdate(FIXED_TIMESTEP_SEC);
         this.accumulatorSec -= FIXED_TIMESTEP_SEC;
@@ -1416,6 +1426,7 @@ export class GameEngine {
       }
     }
 
+    this.renderer.updateTransition(dtSec);
     this.renderer.camera.updateShake(dtSec);
     this.renderer.effects.update(dtSec);
 
@@ -1522,6 +1533,21 @@ export class GameEngine {
           this.kitchenWalkTarget = null;
           this.triggerInteractable(targetZone);
         }
+      }
+
+      if (scene === 'dungeon') {
+        const moveMag = Math.hypot(currPlayer.vx, currPlayer.vy);
+        const dirX =
+          moveMag > 15
+            ? currPlayer.vx / moveMag
+            : Math.cos(currPlayer.aimAngleRad);
+        const dirY =
+          moveMag > 15
+            ? currPlayer.vy / moveMag
+            : Math.sin(currPlayer.aimAngleRad);
+        this.renderer.camera.setLookAhead(dirX * 30, dirY * 22);
+      } else {
+        this.renderer.camera.setLookAhead(0, 0);
       }
 
       this.renderer.camera.follow(
@@ -1808,16 +1834,19 @@ export class GameEngine {
 
         if (stepResult.openedBigChest && !this.runState.bigChestOpened) {
           this.runState.bigChestOpened = true;
+          this.slowMoTimerSec = 0.35;
+          this.renderer.camera.triggerZoomPulse(1.075, 0.48);
+          this.renderer.camera.triggerShake(8.5, 0.28);
           this.sound.play('portal');
           this.renderer.effects.spawnBurst({
             x: currPlayer.x,
             y: currPlayer.y,
             color: '#facc15',
-            count: 26,
-            speed: 220,
+            count: 28,
+            speed: 230,
             size: 6,
-            lifeSec: 0.72,
-            shape: 'spark',
+            lifeSec: 0.78,
+            shape: 'confetti',
           });
           const left = this.combatSystem.enemies.length;
           if (left > 0) {
@@ -2313,6 +2342,7 @@ export class GameEngine {
     this.spawnSystem.resetForNextLayer();
     this.loadSceneLayout(getDungeonLayout(this.runState.biomeId, nextLayer));
     this.populateCurrentLayerObjects();
+    this.renderer.triggerIrisTransition(0.5, 0.5, 0.32);
     this.sound.play('portal');
 
     const biome = BIOMES_BY_ID.get(this.runState.biomeId);

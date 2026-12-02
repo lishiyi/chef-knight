@@ -1,7 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { CANVAS_HEIGHT, CANVAS_WIDTH } from '@/config/constants';
 import type { BiomeId, ControlMode } from '@/data';
-import { DebugPanel } from '@/debug/DebugPanel';
 import { createDebugActions } from '@/debug/debugActions';
 import {
   GameEngine,
@@ -10,25 +17,50 @@ import {
   type ReadonlyGameSnapshot,
   type SaveSettings,
 } from '@/game/core';
-import { AchievementsModal } from '@/ui/AchievementsModal';
-import { AddToHomeScreenModal } from '@/ui/AddToHomeScreenModal';
-import { BiomeSelectModal } from '@/ui/BiomeSelectModal';
-import { CookingModal } from '@/ui/CookingModal';
-import { EndingModal } from '@/ui/EndingModal';
 import { HUD } from '@/ui/HUD';
-import { IntroComicModal } from '@/ui/IntroComicModal';
 import { InventoryBar } from '@/ui/InventoryBar';
-import { QuestPanel } from '@/ui/QuestPanel';
 import { ResultScreen } from '@/ui/ResultScreen';
 import { RotateOverlay } from '@/ui/RotateOverlay';
-import { SettingsModal } from '@/ui/SettingsModal';
-import { SkillTreeModal } from '@/ui/SkillTreeModal';
 import { TitleScreen } from '@/ui/TitleScreen';
 import { TouchJoystick } from '@/ui/TouchJoystick';
 import { UpdateBanner } from '@/ui/UpdateBanner';
 import { useAppUpdateCheck } from '@/ui/useAppUpdateCheck';
 import { useDeviceViewport } from '@/ui/useDeviceViewport';
 import { usePwaInstall } from '@/ui/usePwaInstall';
+
+// Lazy-loaded UI chunks shrink initial JS parse & stay independently cached across deploys
+const DebugPanel = lazy(() =>
+  import('@/debug/DebugPanel').then((m) => ({ default: m.DebugPanel })),
+);
+const AchievementsModal = lazy(() =>
+  import('@/ui/AchievementsModal').then((m) => ({ default: m.AchievementsModal })),
+);
+const AddToHomeScreenModal = lazy(() =>
+  import('@/ui/AddToHomeScreenModal').then((m) => ({
+    default: m.AddToHomeScreenModal,
+  })),
+);
+const BiomeSelectModal = lazy(() =>
+  import('@/ui/BiomeSelectModal').then((m) => ({ default: m.BiomeSelectModal })),
+);
+const CookingModal = lazy(() =>
+  import('@/ui/CookingModal').then((m) => ({ default: m.CookingModal })),
+);
+const EndingModal = lazy(() =>
+  import('@/ui/EndingModal').then((m) => ({ default: m.EndingModal })),
+);
+const IntroComicModal = lazy(() =>
+  import('@/ui/IntroComicModal').then((m) => ({ default: m.IntroComicModal })),
+);
+const QuestPanel = lazy(() =>
+  import('@/ui/QuestPanel').then((m) => ({ default: m.QuestPanel })),
+);
+const SettingsModal = lazy(() =>
+  import('@/ui/SettingsModal').then((m) => ({ default: m.SettingsModal })),
+);
+const SkillTreeModal = lazy(() =>
+  import('@/ui/SkillTreeModal').then((m) => ({ default: m.SkillTreeModal })),
+);
 
 interface WakeLockSentinelLike {
   release: () => Promise<void>;
@@ -421,103 +453,105 @@ export function App() {
         isCompactLandscape={viewport.isCompactLandscape}
       />
 
-      {/* Conditional mounting: closed modals do zero work during 20Hz dungeon frames */}
-      {activeModal === 'intro' && (
-        <IntroComicModal open onContinue={() => engine.dismissIntroComic()} />
-      )}
-      {activeModal === 'cooking' && (
-        <CookingModal
-          open
-          snapshot={snapshot}
-          onSelectRecipe={handleSelectRecipe}
-          onClose={handleCloseModal}
-        />
-      )}
-      {activeModal === 'quests' && (
-        <QuestPanel
-          open
-          snapshot={snapshot}
-          onClaimQuest={handleClaimQuest}
-          onClose={handleCloseModal}
-        />
-      )}
-      {activeModal === 'skill_tree' && (
-        <SkillTreeModal
-          open
-          snapshot={snapshot}
-          compactDefaultList={viewport.isCompactLandscape || viewport.isPortrait}
-          isTouchDevice={viewport.isTouchDevice}
-          onPurchaseSkill={handlePurchaseSkill}
-          onClose={handleCloseModal}
-        />
-      )}
-      {activeModal === 'biomes' && (
-        <BiomeSelectModal
-          open
-          snapshot={snapshot}
-          onEnterBiome={handleEnterBiome}
-          onClose={handleCloseModal}
-        />
-      )}
-      {activeModal === 'achievements' && (
-        <AchievementsModal
-          open
-          snapshot={snapshot}
-          onClose={handleCloseModal}
-        />
-      )}
-      {activeModal === 'settings' && (
-        <SettingsModal
-          open
-          snapshot={snapshot}
-          isTouchDevice={viewport.isTouchDevice}
-          currentBuildId={appUpdate.currentBuildId}
-          updateAvailable={appUpdate.updateAvailable}
-          updateStatus={appUpdate.status}
-          onCheckUpdate={() => {
-            void appUpdate.checkForUpdate(true);
-          }}
-          onApplyUpdate={() => {
-            void appUpdate.applyUpdate(() => engine.flushSaveNow());
-          }}
-          onUpdateSettings={handleUpdateSettings}
-          onSetKeyBinding={handleSetKeyBinding}
-          onResetKeyBindings={handleResetKeyBindings}
-          onExportSave={handleExportSave}
-          onImportSave={handleImportSave}
-          onClearSave={handleResetSave}
-          onClose={handleCloseModal}
-        />
-      )}
-      {activeModal === 'ending' && (
-        <EndingModal
-          open
-          onContinueEndless={() => {
-            engine.openModal('none');
-            engine.goToScene('kitchen');
-          }}
-        />
-      )}
+      {/* Conditional lazy mounting: closed modals do zero work & stay code-split */}
+      <Suspense fallback={null}>
+        {activeModal === 'intro' && (
+          <IntroComicModal open onContinue={() => engine.dismissIntroComic()} />
+        )}
+        {activeModal === 'cooking' && (
+          <CookingModal
+            open
+            snapshot={snapshot}
+            onSelectRecipe={handleSelectRecipe}
+            onClose={handleCloseModal}
+          />
+        )}
+        {activeModal === 'quests' && (
+          <QuestPanel
+            open
+            snapshot={snapshot}
+            onClaimQuest={handleClaimQuest}
+            onClose={handleCloseModal}
+          />
+        )}
+        {activeModal === 'skill_tree' && (
+          <SkillTreeModal
+            open
+            snapshot={snapshot}
+            compactDefaultList={viewport.isCompactLandscape || viewport.isPortrait}
+            isTouchDevice={viewport.isTouchDevice}
+            onPurchaseSkill={handlePurchaseSkill}
+            onClose={handleCloseModal}
+          />
+        )}
+        {activeModal === 'biomes' && (
+          <BiomeSelectModal
+            open
+            snapshot={snapshot}
+            onEnterBiome={handleEnterBiome}
+            onClose={handleCloseModal}
+          />
+        )}
+        {activeModal === 'achievements' && (
+          <AchievementsModal
+            open
+            snapshot={snapshot}
+            onClose={handleCloseModal}
+          />
+        )}
+        {activeModal === 'settings' && (
+          <SettingsModal
+            open
+            snapshot={snapshot}
+            isTouchDevice={viewport.isTouchDevice}
+            currentBuildId={appUpdate.currentBuildId}
+            updateAvailable={appUpdate.updateAvailable}
+            updateStatus={appUpdate.status}
+            onCheckUpdate={() => {
+              void appUpdate.checkForUpdate(true);
+            }}
+            onApplyUpdate={() => {
+              void appUpdate.applyUpdate(() => engine.flushSaveNow());
+            }}
+            onUpdateSettings={handleUpdateSettings}
+            onSetKeyBinding={handleSetKeyBinding}
+            onResetKeyBindings={handleResetKeyBindings}
+            onExportSave={handleExportSave}
+            onImportSave={handleImportSave}
+            onClearSave={handleResetSave}
+            onClose={handleCloseModal}
+          />
+        )}
+        {activeModal === 'ending' && (
+          <EndingModal
+            open
+            onContinueEndless={() => {
+              engine.openModal('none');
+              engine.goToScene('kitchen');
+            }}
+          />
+        )}
 
-      {installGuideOpen && (
-        <AddToHomeScreenModal
-          open
-          locale={snapshot.locale}
-          platform={pwaInstall.platform}
-          canNativeInstall={pwaInstall.canNativeInstall}
-          onNativeInstall={handleNativeInstall}
-          onClose={handleCloseInstallGuide}
-        />
-      )}
+        {installGuideOpen && (
+          <AddToHomeScreenModal
+            open
+            locale={snapshot.locale}
+            platform={pwaInstall.platform}
+            canNativeInstall={pwaInstall.canNativeInstall}
+            onNativeInstall={handleNativeInstall}
+            onClose={handleCloseInstallGuide}
+          />
+        )}
 
-      {debugOpen && (
-        <DebugPanel
-          open
-          onClose={() => setDebugOpen(false)}
-          snapshot={snapshot}
-          actions={debugActions}
-        />
-      )}
+        {debugOpen && (
+          <DebugPanel
+            open
+            onClose={() => setDebugOpen(false)}
+            snapshot={snapshot}
+            actions={debugActions}
+          />
+        )}
+      </Suspense>
 
       <TouchJoystick
         enabled={viewport.isTouchDevice}

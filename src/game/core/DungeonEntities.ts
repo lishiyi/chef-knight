@@ -32,6 +32,8 @@ export interface EnemyEntity {
   inkDashSec?: number;
   /** Biome 2-4 periodic cozy micro-behavior timer (trot burst, ink puff, sparkle, sizzle). */
   microBehaviorTimerSec?: number;
+  /** Elapsed time since spawn for smooth ground-emergence summoning ring animation. */
+  spawnAgeSec?: number;
 }
 
 export interface EnemyProjectileEntity {

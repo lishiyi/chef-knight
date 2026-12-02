@@ -18,9 +18,9 @@ export function assetUrl(relativePath: string): string {
 }
 
 export const ART_ASSETS = {
-  titleHero: assetUrl('art/title_hero.jpg'),
-  introComic: assetUrl('art/intro_comic.jpg'),
-  endingComic: assetUrl('art/ending_comic.jpg'),
+  titleHero: assetUrl('art/title_hero.webp'),
+  introComic: assetUrl('art/intro_comic.webp'),
+  endingComic: assetUrl('art/ending_comic.webp'),
   kitchenBg: assetUrl('art/kitchen_bg.webp'),
 } as const;
 
@@ -32,7 +32,7 @@ const BIOME_ART_KEYS: Record<BiomeId, string> = {
 };
 
 export function getBiomeBannerUrl(biomeId: BiomeId): string {
-  return assetUrl(`art/biome_${BIOME_ART_KEYS[biomeId]}.jpg`);
+  return assetUrl(`art/biome_${BIOME_ART_KEYS[biomeId]}.webp`);
 }
 
 export function getBiomeFloorUrl(biomeId: BiomeId): string {
@@ -49,7 +49,9 @@ export const CORE_SPRITES = {
   chefKnightWalk2: assetUrl('sprites/chef_knight_walk2.webp'),
   chefKnightAttack: assetUrl('sprites/chef_knight_attack.webp'),
   goblinCustomer: assetUrl('sprites/goblin_customer.webp'),
+  goblinCustomerWalk: assetUrl('sprites/goblin_customer_walk.webp'),
   goblinCook: assetUrl('sprites/goblin_cook.webp'),
+  goblinCookWork: assetUrl('sprites/goblin_cook_work.webp'),
   goblinWaiter: assetUrl('sprites/goblin_waiter.webp'),
   stationCauldron: assetUrl('sprites/station_cauldron.webp'),
   stationRamenCart: assetUrl('sprites/station_ramen_cart.webp'),
@@ -62,6 +64,7 @@ export const CORE_SPRITES = {
   chestGreen: assetUrl('sprites/chest_green.webp'),
   chestGreenOpen: assetUrl('sprites/chest_green_open.webp'),
   chestBig: assetUrl('sprites/chest_big.webp'),
+  chestBigCracked: assetUrl('sprites/chest_big_cracked.webp'),
   recipeScroll: assetUrl('sprites/recipe_scroll.webp'),
   portalDescent: assetUrl('sprites/portal_descent.webp'),
   heart: assetUrl('sprites/icon_heart.webp'),

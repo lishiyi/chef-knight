@@ -520,6 +520,7 @@ export class SpawnSystem implements IGameSystem {
       chargePhase: 'idle',
       chargeDirX: def.aiType === 'wander' ? Math.cos(wanderAngle) : 0,
       chargeDirY: def.aiType === 'wander' ? Math.sin(wanderAngle) : 0,
+      spawnAgeSec: 0,
     };
 
     enemies.push(entity);

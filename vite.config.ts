@@ -1,3 +1,6 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -11,15 +14,47 @@ const BUILD_ID =
     ? `${process.env.GITHUB_SHA.slice(0, 7)}-${Date.now().toString(36)}`
     : `local-${Date.now().toString(36)}`);
 
+/** Computes deterministic 8-char SHA-256 content hashes for all static media under public/assets/. */
+function computePublicAssetHashes(): Record<string, string> {
+  const publicDir = fileURLToPath(new URL('./public', import.meta.url));
+  const assetsDir = path.join(publicDir, 'assets');
+  const hashes: Record<string, string> = {};
+  if (!fs.existsSync(assetsDir)) return hashes;
+
+  const walk = (dir: string): void => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (entry.isFile()) {
+        const rel = path.relative(publicDir, full).replace(/\\/g, '/');
+        const buf = fs.readFileSync(full);
+        hashes[rel] = crypto
+          .createHash('sha256')
+          .update(buf)
+          .digest('hex')
+          .slice(0, 8);
+      }
+    }
+  };
+  walk(assetsDir);
+  return hashes;
+}
+
 function emitVersionManifestPlugin(): Plugin {
-  const payload = JSON.stringify(
-    { buildId: BUILD_ID, builtAt: BUILD_TIMESTAMP },
-    null,
-    2,
-  );
   return {
     name: 'chef-knight-version-manifest',
     generateBundle() {
+      const assetHashes = computePublicAssetHashes();
+      const payload = JSON.stringify(
+        {
+          buildId: BUILD_ID,
+          builtAt: BUILD_TIMESTAMP,
+          assetHashes,
+        },
+        null,
+        2,
+      );
       this.emitFile({
         type: 'asset',
         fileName: 'version.json',
@@ -39,6 +74,25 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
+    },
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (
+            id.includes('node_modules/react/') ||
+            id.includes('node_modules/react-dom/') ||
+            id.includes('node_modules/scheduler/')
+          ) {
+            return 'vendor-react';
+          }
+          if (id.includes('/src/data/')) {
+            return 'game-data';
+          }
+          return undefined;
+        },
+      },
     },
   },
   test: {

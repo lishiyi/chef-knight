@@ -253,6 +253,30 @@ export class SoundManager {
   private nextNoteTimeSec = 0;
   private urgencyLevel = 0;
   private lastSfxTime: Partial<Record<SfxKind, number>> = {};
+  private comboStreaks: Record<'pickup' | 'coin' | 'kill', { count: number; lastAtSec: number }> = {
+    pickup: { count: 0, lastAtSec: -10 },
+    coin: { count: 0, lastAtSec: -10 },
+    kill: { count: 0, lastAtSec: -10 },
+  };
+
+  /**
+   * Advances a pentatonic combo pitch ladder (8 steps over 0.85s window) so rapid
+   * pickups, stacked dish coin payouts, and cleave multi-kills climb a joyful scale.
+   */
+  getComboPitchMultiplier(
+    group: 'pickup' | 'coin' | 'kill',
+    nowSec: number,
+  ): number {
+    const PENTATONIC_SEMIS = [0, 2, 4, 7, 9, 12, 14, 16] as const;
+    const entry = this.comboStreaks[group];
+    if (nowSec - entry.lastAtSec <= 0.85) {
+      entry.count = Math.min(PENTATONIC_SEMIS.length - 1, entry.count + 1);
+    } else {
+      entry.count = 0;
+    }
+    entry.lastAtSec = nowSec;
+    return Math.pow(2, PENTATONIC_SEMIS[entry.count]! / 12);
+  }
 
   setMuted(muted: boolean): void {
     this.muted = muted;
@@ -342,15 +366,48 @@ export class SoundManager {
     }
   }
 
-  /** Creates and resumes the WebAudio context on user touch/click gestures (required by iOS Safari). */
+  /**
+   * Creates, resumes, or seamlessly rebuilds the WebAudio context on user touch/click
+   * gestures (recovers cleanly from iOS Safari lockscreen / phone-call `interrupted` state).
+   */
   unlock(): void {
     if (this.muted) return;
+    if (this.ctx && (this.ctx.state as string) === 'closed') {
+      this.resetContextNodes();
+    }
     const ctx = this.ensureContext();
     const state = ctx?.state as string | undefined;
     if (ctx && (state === 'suspended' || state === 'interrupted')) {
-      void ctx.resume().catch(() => {});
+      void ctx.resume().catch(() => {
+        // If iOS Safari refuses to resume an interrupted context, rebuild cleanly
+        this.rebuildContext();
+      });
     }
     if (this.bgmEnabled && this.bgmMode !== 'none' && !this.bgmTimer) {
+      this.syncBgmLoop();
+    }
+  }
+
+  private resetContextNodes(): void {
+    this.stopBgmLoop();
+    this.ctx = null;
+    this.masterBus = null;
+    this.sfxBus = null;
+    this.bgmBus = null;
+    this.bgmSceneGain = null;
+    this.bgmDuckGain = null;
+    this.reverbInput = null;
+    this.compressor = null;
+    this.noiseBuffer = null;
+  }
+
+  private rebuildContext(): void {
+    if (this.ctx) {
+      void this.ctx.close().catch(() => {});
+    }
+    this.resetContextNodes();
+    const fresh = this.ensureContext();
+    if (fresh && this.bgmEnabled && this.bgmMode !== 'none') {
       this.syncBgmLoop();
     }
   }
@@ -496,50 +553,46 @@ export class SoundManager {
           break;
         }
         case 'kill': {
-          const p = humanize(0.06);
+          const p = humanize(0.03) * this.getComboPitchMultiplier('kill', now);
           const g = gainHuman();
-          this.tone(ctx, 'triangle', 410 * p, 650 * p, now, 0.09, 0.095 * g, 'sfx', 1600, pan, 0.18);
+          this.tone(ctx, 'triangle', 410 * p, 650 * p, now, 0.09, 0.095 * g, 'sfx', 1800, pan, 0.18);
           this.noiseBurst(ctx, now, 0.05, 0.065 * g, 'bandpass', 1800 * p, 900, 1.2, pan);
           break;
         }
         case 'kill_squish': {
-          // Juicy wet tomato/mushroom/slime pop
-          const p = humanize(0.08);
+          const p = humanize(0.03) * this.getComboPitchMultiplier('kill', now);
           const g = gainHuman();
-          this.tone(ctx, 'sine', 260 * p, 540 * p, now, 0.085, 0.095 * g, 'sfx', 1400, pan);
-          this.tone(ctx, 'triangle', 175 * p, 75 * p, now + 0.02, 0.075, 0.065 * g, 'sfx', 600, pan);
-          this.noiseBurst(ctx, now, 0.07, 0.085 * g, 'bandpass', 950 * p, 2200 * p, 2.2, pan);
+          this.tone(ctx, 'sine', 260 * p, 540 * p, now, 0.085, 0.095 * g, 'sfx', 1600, pan);
+          this.tone(ctx, 'triangle', 175 * p, 75 * p, now + 0.02, 0.075, 0.065 * g, 'sfx', 640, pan);
+          this.noiseBurst(ctx, now, 0.07, 0.08 * g, 'bandpass', 950 * p, 2200 * p, 2.0, pan);
           break;
         }
         case 'kill_crunch': {
-          // Crispy shell / golem / armored shatter
-          const p = humanize(0.07);
+          const p = humanize(0.03) * this.getComboPitchMultiplier('kill', now);
           const g = gainHuman();
-          this.tone(ctx, 'triangle', 340 * p, 120 * p, now, 0.09, 0.1 * g, 'sfx', 1400, pan);
-          this.noiseBurst(ctx, now, 0.075, 0.13 * g, 'bandpass', 2800 * p, 950, 1.5, pan);
-          this.noiseBurst(ctx, now + 0.032, 0.05, 0.09 * g, 'highpass', 3200 * p, 1800, 1.0, pan);
+          this.tone(ctx, 'triangle', 340 * p, 120 * p, now, 0.09, 0.1 * g, 'sfx', 1500, pan);
+          this.noiseBurst(ctx, now, 0.075, 0.115 * g, 'bandpass', 2500 * p, 950, 1.4, pan);
+          this.noiseBurst(ctx, now + 0.032, 0.05, 0.075 * g, 'bandpass', 2900 * p, 1600, 1.1, pan);
           break;
         }
         case 'kill_splash': {
-          // Aquatic sewer / juicy plant burst
-          const p = humanize(0.08);
+          const p = humanize(0.03) * this.getComboPitchMultiplier('kill', now);
           const g = gainHuman();
-          this.tone(ctx, 'sine', 380 * p, 740 * p, now, 0.095, 0.08 * g, 'sfx', 1800, pan, 0.2);
-          this.noiseBurst(ctx, now, 0.11, 0.095 * g, 'bandpass', 1600 * p, 520, 1.8, pan);
+          this.tone(ctx, 'sine', 380 * p, 740 * p, now, 0.095, 0.08 * g, 'sfx', 1900, pan, 0.18);
+          this.noiseBurst(ctx, now, 0.11, 0.09 * g, 'bandpass', 1500 * p, 520, 1.7, pan);
           break;
         }
         case 'kill_pop': {
-          // Fluffy marshmallow / egg hollow pop
-          const p = humanize(0.08);
+          const p = humanize(0.03) * this.getComboPitchMultiplier('kill', now);
           const g = gainHuman();
-          this.tone(ctx, 'sine', 290 * p, 790 * p, now, 0.07, 0.11 * g, 'sfx', 2400, pan, 0.2);
-          this.noiseBurst(ctx, now + 0.012, 0.03, 0.07 * g, 'highpass', 2200, 1600, 0.9, pan);
+          this.tone(ctx, 'sine', 290 * p, 790 * p, now, 0.07, 0.105 * g, 'sfx', 2400, pan, 0.18);
+          this.noiseBurst(ctx, now + 0.012, 0.03, 0.06 * g, 'bandpass', 2000, 1400, 1.0, pan);
           break;
         }
         case 'pickup': {
-          const p = humanize(0.06);
+          const p = humanize(0.02) * this.getComboPitchMultiplier('pickup', now);
           const g = gainHuman();
-          this.tone(ctx, 'sine', 660 * p, 960 * p, now, 0.075, 0.085 * g, 'sfx', 2400, pan, 0.2);
+          this.tone(ctx, 'sine', 620 * p, 920 * p, now, 0.075, 0.085 * g, 'sfx', 2600, pan, 0.2);
           break;
         }
         case 'ingredient_plop': {
@@ -564,9 +617,9 @@ export class SoundManager {
           break;
         }
         case 'coin': {
-          const p = humanize(0.04);
-          this.tone(ctx, 'sine', 988 * p, 1318 * p, now, 0.065, 0.085 * volScale, 'sfx', 2600, pan, 0.18);
-          this.tone(ctx, 'sine', 1318 * p, 1568 * p, now + 0.055, 0.1, 0.075 * volScale, 'sfx', 2800, pan, 0.2);
+          const p = humanize(0.02) * this.getComboPitchMultiplier('coin', now);
+          this.tone(ctx, 'sine', 880 * p, 1175 * p, now, 0.065, 0.085 * volScale, 'sfx', 2800, pan, 0.18);
+          this.tone(ctx, 'sine', 1175 * p, 1480 * p, now + 0.055, 0.1, 0.075 * volScale, 'sfx', 3200, pan, 0.2);
           break;
         }
         case 'upgrade': {
@@ -832,9 +885,10 @@ export class SoundManager {
         const stepSec = 0.285;
         const noteHz = KITCHEN_MELODY_HZ[step % KITCHEN_MELODY_HZ.length]!;
         if (noteHz > 0) {
-          // Warm plucked marimba/kalimba tone (reverb handled smoothly post-bgmBus)
-          this.tone(ctx, 'sine', noteHz, noteHz * 0.997, time, 0.26, 0.028, 'bgm', 2000, 0.08);
-          this.tone(ctx, 'triangle', noteHz * 2, noteHz * 1.99, time, 0.09, 0.007, 'bgm', 2400, 0.08);
+          // Warm acoustic marimba/kalimba voice (fundamental + fast-decaying harmonic mallet)
+          this.tone(ctx, 'sine', noteHz, noteHz * 0.997, time, 0.27, 0.028, 'bgm', 2000, 0.08);
+          this.tone(ctx, 'triangle', noteHz * 2, noteHz * 1.99, time, 0.085, 0.008, 'bgm', 2400, 0.08);
+          this.tone(ctx, 'sine', noteHz * 3, noteHz * 2.98, time, 0.04, 0.0035, 'bgm', 2600, 0.1);
         }
         if (step % 2 === 0) {
           const bassHz = KITCHEN_BASS_HZ[(step / 2) % KITCHEN_BASS_HZ.length]!;
@@ -848,9 +902,25 @@ export class SoundManager {
             this.tone(ctx, 'sine', hz, hz, time, 1.85, 0.011, 'bgm', 920, (c - 1) * 0.22);
           }
         }
-        // Gentle warm wooden pulse on offbeats (zero harsh highpass white-noise static)
+        // Gentle warm wooden pulse on offbeats
         if (step % 4 === 2) {
-          this.tone(ctx, 'sine', 740, 520, time, 0.036, 0.009, 'bgm', 1200, 0.14);
+          this.tone(ctx, 'sine', 740, 520, time, 0.036, 0.008, 'bgm', 1200, 0.14);
+        }
+        // Cozy simmering cauldron ambience: gentle organic soup bubble droplets
+        if (step % 5 === 1 || (step % 7 === 3 && Math.random() < 0.6)) {
+          const bFreq = 260 + Math.random() * 140;
+          this.tone(
+            ctx,
+            'sine',
+            bFreq,
+            bFreq * 1.55,
+            time + 0.04 + Math.random() * 0.08,
+            0.055,
+            0.0075,
+            'bgm',
+            1100,
+            -0.25 + Math.random() * 0.2,
+          );
         }
         return stepSec;
       }
@@ -868,7 +938,7 @@ export class SoundManager {
 
         const filterBoost = 1 + this.urgencyLevel * 0.35;
 
-        // 1) Lead melody
+        // 1) Acoustic harmonic lead melody
         const leadSemi = profile.leadOffsets[step % profile.leadOffsets.length];
         if (leadSemi !== null && leadSemi !== undefined) {
           const leadHz = semitoneHz(profile.rootHz, leadSemi);
@@ -879,10 +949,23 @@ export class SoundManager {
             leadHz * 0.996,
             time,
             baseStep * 0.88,
-            0.026,
+            0.025,
             'bgm',
             profile.leadFilterHz * filterBoost,
             0.08,
+          );
+          // Subtle fast-decaying harmonic overtone gives mallet/glockenspiel shimmer
+          this.tone(
+            ctx,
+            'sine',
+            leadHz * 2,
+            leadHz * 1.995,
+            time,
+            baseStep * 0.32,
+            0.0065,
+            'bgm',
+            2600,
+            0.12,
           );
         }
 
@@ -940,6 +1023,24 @@ export class SoundManager {
           const hatGain =
             beatInBar % 2 === 1 ? 0.011 : 0.007 + this.urgencyLevel * 0.008;
           this.noiseBurst(ctx, time, 0.026, hatGain, 'bandpass', 3800, 3200, 1.0, 0.12, 'bgm');
+        }
+
+        // 5) Biome environmental ambience accents (water drips / jungle warbles / candy chimes)
+        if (step % 11 === 5) {
+          const ambPan = (Math.random() - 0.5) * 1.2;
+          if (this.bgmBiome === 'seafood_sewers') {
+            const dHz = 920 + Math.random() * 260;
+            this.tone(ctx, 'sine', dHz, dHz * 1.48, time + 0.05, 0.07, 0.0085, 'bgm', 2200, ambPan);
+          } else if (this.bgmBiome === 'juicy_jungle') {
+            const jHz = 1180 + Math.random() * 320;
+            this.tone(ctx, 'sine', jHz, jHz * 0.84, time + 0.04, 0.09, 0.007, 'bgm', 2100, ambPan);
+          } else if (this.bgmBiome === 'candy_caverns') {
+            const cHz = 1568 + (step % 3) * 196;
+            this.tone(ctx, 'sine', cHz, cHz * 1.005, time + 0.04, 0.18, 0.0065, 'bgm', 2800, ambPan);
+          } else {
+            const fHz = 587.33;
+            this.tone(ctx, 'sine', fHz, fHz * 0.99, time + 0.05, 0.24, 0.006, 'bgm', 1400, ambPan);
+          }
         }
 
         return swingOffset;

@@ -3,6 +3,34 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 export interface VersionManifest {
   readonly buildId: string;
   readonly builtAt: string;
+  readonly assetHashes?: Readonly<Record<string, string>>;
+}
+
+function sendSwDeltaSync(version: Partial<VersionManifest>): Promise<void> {
+  if (
+    typeof navigator === 'undefined' ||
+    !('serviceWorker' in navigator) ||
+    !navigator.serviceWorker.controller
+  ) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    const timer = window.setTimeout(resolve, 1200);
+    channel.port1.onmessage = () => {
+      window.clearTimeout(timer);
+      resolve();
+    };
+    try {
+      navigator.serviceWorker.controller?.postMessage(
+        { type: 'SYNC_DELTA', version },
+        [channel.port2],
+      );
+    } catch {
+      window.clearTimeout(timer);
+      resolve();
+    }
+  });
 }
 
 export type UpdateCheckStatus = 'idle' | 'checking' | 'up_to_date' | 'available' | 'error';
@@ -30,8 +58,8 @@ function readCurrentBuildId(): string {
 
 /**
  * Periodically polls `./version.json` with `cache: 'no-store'` (bypassing GitHub Pages'
- * 10-minute HTTP cache) so open browser tabs and iOS/Android Home Screen PWAs detect
- * new deployments automatically and can update with one tap without losing save data.
+ * 10-minute HTTP cache) and coordinates with the Service Worker to incrementally pre-warm
+ * ONLY newly changed JS chunks and media hashes before reloading.
  */
 export function useAppUpdateCheck(): AppUpdateState {
   const currentBuildId = readCurrentBuildId();
@@ -42,6 +70,7 @@ export function useAppUpdateCheck(): AppUpdateState {
 
   const lastCheckAtRef = useRef(0);
   const inFlightRef = useRef(false);
+  const latestRemoteManifestRef = useRef<Partial<VersionManifest> | null>(null);
 
   const checkForUpdate = useCallback(
     async (manual = false): Promise<boolean> => {
@@ -82,7 +111,12 @@ export function useAppUpdateCheck(): AppUpdateState {
           return false;
         }
 
+        latestRemoteManifestRef.current = data;
         setRemoteBuildId(data.buildId);
+
+        // Keep Service Worker asset hash baseline synced even when already up-to-date
+        void sendSwDeltaSync(data);
+
         if (data.buildId !== currentBuildId) {
           setUpdateAvailable(true);
           setBannerDismissed(false);
@@ -151,7 +185,10 @@ export function useAppUpdateCheck(): AppUpdateState {
     }
     if (typeof window === 'undefined') return;
 
-    // Force browser HTTP cache to revalidate index.html even inside GitHub Pages' 10-min max-age
+    // Ensure delta chunks & changed media are warmed in SW cache before instant swap
+    if (latestRemoteManifestRef.current) {
+      await sendSwDeltaSync(latestRemoteManifestRef.current);
+    }
     try {
       await fetch(window.location.href, { cache: 'reload' });
     } catch {

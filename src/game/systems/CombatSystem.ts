@@ -2098,6 +2098,9 @@ export class CombatSystem implements IGameSystem {
     for (let i = 0; i < count; i += 1) {
       const enemy = this.enemies[i]!;
       const def = ENEMIES_BY_ID.get(enemy.defId);
+      if (enemy.spawnAgeSec !== undefined && enemy.spawnAgeSec < 1) {
+        enemy.spawnAgeSec += dtSec;
+      }
       if (enemy.hitFlashTimerSec > 0) {
         enemy.hitFlashTimerSec = Math.max(0, enemy.hitFlashTimerSec - dtSec);
       }

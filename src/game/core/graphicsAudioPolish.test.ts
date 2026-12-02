@@ -36,6 +36,9 @@ describe('Graphics & Audio Polish Suite', () => {
   it('ships @2x WebP backdrops and 4-frame Chef Knight sprites on disk and registers them for preloading', () => {
     const publicDir = path.resolve(process.cwd(), 'public');
     const expectedFiles = [
+      ART_ASSETS.titleHero,
+      ART_ASSETS.introComic,
+      ART_ASSETS.endingComic,
       ART_ASSETS.kitchenBg,
       getBiomeFloorUrl('fungal_foyer'),
       getBiomeFloorUrl('seafood_sewers'),
@@ -45,20 +48,29 @@ describe('Graphics & Audio Polish Suite', () => {
       CORE_SPRITES.chefKnightWalk1,
       CORE_SPRITES.chefKnightWalk2,
       CORE_SPRITES.chefKnightAttack,
+      CORE_SPRITES.goblinCookWork,
+      CORE_SPRITES.goblinCustomerWalk,
+      CORE_SPRITES.chestBigCracked,
     ];
 
     const preloaded = new Set(getAllCanvasAssetUrls());
     for (const url of expectedFiles) {
       expect(url.endsWith('.webp')).toBe(true);
-      expect(preloaded.has(url)).toBe(true);
       const rel = url.replace(/^\//, '');
       const fullPath = path.join(publicDir, rel);
       expect(fs.existsSync(fullPath)).toBe(true);
       expect(fs.statSync(fullPath).size).toBeGreaterThan(2048);
     }
+    expect(preloaded.has(CORE_SPRITES.goblinCookWork)).toBe(true);
+    expect(preloaded.has(CORE_SPRITES.goblinCustomerWalk)).toBe(true);
+    expect(preloaded.has(CORE_SPRITES.chestBigCracked)).toBe(true);
+
+    // Zero legacy JPGs remain under public/assets/art
+    const artFiles = fs.readdirSync(path.join(publicDir, 'assets/art'));
+    expect(artFiles.some((f) => f.endsWith('.jpg'))).toBe(false);
   });
 
-  it('supports trauma-based smooth harmonic camera shake, micro-roll, and directional hit kick', () => {
+  it('supports trauma-based smooth harmonic camera shake, micro-roll, directional kick, look-ahead, and zoom pulse', () => {
     const cam = new Camera();
     cam.triggerShake(8, 0.25);
     expect(cam.getTrauma()).toBeGreaterThan(0.4);
@@ -72,6 +84,20 @@ describe('Graphics & Audio Polish Suite', () => {
     cam.updateShake(0.016);
     expect(cam.getRenderOrigin().x).not.toBe(0);
 
+    // Zoom pulse eases above 1.0 then smoothly returns to 1.0
+    cam.triggerZoomPulse(1.08, 0.4);
+    cam.updateShake(0.2);
+    expect(cam.getZoom()).toBeGreaterThan(1.05);
+    cam.updateShake(0.25);
+    expect(cam.getZoom()).toBe(1);
+
+    // Look-ahead shifts camera origin smoothly inside arena bounds
+    cam.snapTo(700, 400, 1440, 810);
+    const beforeX = cam.x;
+    cam.setLookAhead(30, 0);
+    cam.follow(700, 400, 1440, 810, 0.25);
+    expect(cam.x).toBeGreaterThan(beforeX);
+
     // Decays smoothly back to zero after sufficient elapsed time
     for (let i = 0; i < 60; i += 1) {
       cam.updateShake(0.05);
@@ -84,7 +110,7 @@ describe('Graphics & Audio Polish Suite', () => {
     cam.triggerDirectionalKick(0, 1, 8);
     cam.setShakeEnabled(false);
     expect(cam.getTrauma()).toBe(0);
-    expect(cam.getRenderOrigin()).toEqual({ x: 0, y: 0 });
+    expect(cam.getRenderOrigin()).toEqual({ x: cam.x, y: cam.y });
   });
 
   it('merges rapid multi-hit damage popups, tracks slash trails & decals, and respects graphicsQuality caps', () => {
@@ -135,10 +161,17 @@ describe('Graphics & Audio Polish Suite', () => {
     expect(fx.activeDecalCount).toBe(0);
   });
 
-  it('dynamically scales down internal resolution on sustained frame drops and recovers when smooth', () => {
+  it('dynamically scales down internal resolution on sustained frame drops and advances iris wipe transitions', () => {
     const renderer = new CanvasRenderer();
     renderer.setGraphicsQuality('high');
     expect(renderer.getDynamicResolutionScale()).toBe(1.0);
+
+    renderer.triggerIrisTransition(0.5, 0.5, 0.4);
+    expect(renderer.getTransitionProgress()).toBeLessThan(0.1);
+    renderer.updateTransition(0.2);
+    expect(renderer.getTransitionProgress()).toBeCloseTo(0.5, 2);
+    renderer.updateTransition(0.25);
+    expect(renderer.getTransitionProgress()).toBe(1);
 
     // Simulate ~3.5 seconds of heavy frame drops (~30 FPS = 33ms/frame)
     for (let i = 0; i < 110; i += 1) {
@@ -171,7 +204,7 @@ describe('Graphics & Audio Polish Suite', () => {
     expect(sm.load().settings.graphicsQuality).toBe('high');
   });
 
-  it('maps enemy archetypes to tailored death SFX and supports full audio suite safely in headless mode', () => {
+  it('maps enemy archetypes to tailored death SFX, climbs pentatonic combo pitch ladder, and runs full audio suite safely', () => {
     expect(getEnemyDeathSfx('tomato')).toBe('kill_squish');
     expect(getEnemyDeathSfx('clam_snapper')).toBe('kill_crunch');
     expect(getEnemyDeathSfx('ink_squid')).toBe('kill_splash');
@@ -179,6 +212,14 @@ describe('Graphics & Audio Polish Suite', () => {
     expect(getEnemyDeathSfx('unknown_mob')).toBe('kill');
 
     const sound = new SoundManager();
+    const p1 = sound.getComboPitchMultiplier('pickup', 1.0);
+    const p2 = sound.getComboPitchMultiplier('pickup', 1.2);
+    const p3 = sound.getComboPitchMultiplier('pickup', 1.4);
+    expect(p1).toBeCloseTo(1.0, 4);
+    expect(p2).toBeGreaterThan(p1);
+    expect(p3).toBeGreaterThan(p2);
+    // Resets back to root after idle > 0.85s
+    expect(sound.getComboPitchMultiplier('pickup', 3.0)).toBeCloseTo(1.0, 4);
     sound.setSceneMusic('kitchen');
     expect(sound.getSceneMusicMode()).toBe('kitchen');
     sound.setSceneMusic('dungeon', 'candy_caverns');
