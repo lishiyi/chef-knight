@@ -56,6 +56,10 @@ describe('Graphics & Audio Polish Suite', () => {
       CORE_SPRITES.chefKnightAttack,
       CORE_SPRITES.goblinCookWork,
       CORE_SPRITES.goblinCustomerWalk,
+      CORE_SPRITES.goblinWaiterWalk,
+      CORE_SPRITES.stationRamenCart,
+      CORE_SPRITES.stationPrepTable,
+      CORE_SPRITES.trapCandyBoulder,
       CORE_SPRITES.chestBigCracked,
       ...Object.values(ENEMY_ACTION_SPRITES),
     ];
@@ -70,6 +74,9 @@ describe('Graphics & Audio Polish Suite', () => {
     }
     expect(preloaded.has(CORE_SPRITES.goblinCookWork)).toBe(true);
     expect(preloaded.has(CORE_SPRITES.goblinCustomerWalk)).toBe(true);
+    expect(preloaded.has(CORE_SPRITES.goblinWaiterWalk)).toBe(true);
+    expect(preloaded.has(CORE_SPRITES.stationPrepTable)).toBe(true);
+    expect(preloaded.has(CORE_SPRITES.trapCandyBoulder)).toBe(true);
     expect(preloaded.has(CORE_SPRITES.chestBigCracked)).toBe(true);
     for (const enemyId of ['mushroom', 'clam_snapper', 'pineapple_golem', 'gummy_knight']) {
       const actionUrl = getEnemyActionSpriteUrl(enemyId);
@@ -291,6 +298,8 @@ describe('Graphics & Audio Polish Suite', () => {
       'ui_click',
       'ui_open',
       'ui_close',
+      'result_victory',
+      'result_return',
     ];
     expect(() => {
       for (const sfx of allSfx) {
@@ -299,5 +308,55 @@ describe('Graphics & Audio Polish Suite', () => {
       sound.setVolumes({ master: 0.7, sfx: 0.8, bgm: 0.5 });
       sound.dispose();
     }).not.toThrow();
+  });
+
+  it('animates hired Goblin Waiters through a full Prep Table -> Ramen Cart delivery cycle carrying dishes', async () => {
+    const { CookingSystem } = await import('@/game/systems/CookingSystem');
+    const { EventBus } = await import('@/game/core/EventBus');
+    const bus = new EventBus();
+    const cooking = new CookingSystem();
+    cooking.init(bus);
+
+    const cookedDishes: Record<string, number> = { mushroom_soup: 5 };
+    const seenPhases = new Set<string>();
+    let sawCarriedDish = false;
+    let sawLeftFacing = false;
+
+    for (let step = 0; step < 120; step += 1) {
+      cookedDishes.mushroom_soup = 5;
+      cooking.stepKitchen({
+        dtSec: 0.05,
+        nearCauldron: false,
+        nearCounter: false,
+        allowAutoInteract: true,
+        goblinCookCount: 0,
+        goblinServerCount: 1,
+        selectedRecipeId: 'mushroom_soup',
+        unlockedRecipes: ['mushroom_soup'],
+        inventory: {},
+        cookedDishes,
+        cookSpeedMult: 1,
+        dishPriceMult: 1,
+        callbacks: {
+          onCookStarted: () => {},
+          onDishCooked: () => {},
+          onDishServed: () => {},
+        },
+      });
+      const w = cooking.getWaiters()[0];
+      if (w) {
+        seenPhases.add(w.phase);
+        if (w.carryingDishId === 'mushroom_soup') sawCarriedDish = true;
+        if (w.facing === -1) sawLeftFacing = true;
+      }
+    }
+
+    expect(seenPhases.has('to_pickup')).toBe(true);
+    expect(seenPhases.has('picking_up')).toBe(true);
+    expect(seenPhases.has('to_cart')).toBe(true);
+    expect(seenPhases.has('delivering')).toBe(true);
+    expect(sawCarriedDish).toBe(true);
+    expect(sawLeftFacing).toBe(true);
+    cooking.dispose();
   });
 });

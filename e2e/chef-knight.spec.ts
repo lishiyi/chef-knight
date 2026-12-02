@@ -1,10 +1,14 @@
 import { expect, test } from '@playwright/test';
 
-const EXPECTED_ENEMY_ACTIONS = [
+const EXPECTED_NEW_SPRITES = [
   'assets/sprites/enemy_mushroom_action.webp',
   'assets/sprites/enemy_clam_snapper_action.webp',
   'assets/sprites/enemy_pineapple_golem_action.webp',
   'assets/sprites/enemy_gummy_knight_action.webp',
+  'assets/sprites/goblin_waiter_walk.webp',
+  'assets/sprites/station_prep_table.webp',
+  'assets/sprites/trap_candy_boulder.webp',
+  'assets/sprites/station_ramen_cart.webp',
 ];
 
 const EXPECTED_BGM_TRACKS = [
@@ -72,7 +76,7 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     expect(failedResponses).toEqual([]);
   });
 
-  test('completes core flow: Title -> Intro -> Kitchen -> Settings -> Achievements -> Dungeon -> Pause/Resume', async ({
+  test('completes core flow: Title -> Intro -> Kitchen -> Settings -> Modals Close Buttons -> Dungeon -> Pause/Resume', async ({
     page,
   }) => {
     const pageErrors: string[] = [];
@@ -105,6 +109,23 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     await page.getByTestId('settings-close-btn').click();
     await expect(settingsModal).toBeHidden();
 
+    // Verify enlarged top-right close buttons (>= 34px x 34px) on Skill Tree, Cooking, and Biome Select
+    await page.getByTestId('hud-skill-tree-btn').click();
+    const skillClose = page.getByTestId('skill-tree-close-btn');
+    await expect(skillClose).toBeVisible();
+    const skillCloseBox = await skillClose.boundingBox();
+    expect(skillCloseBox!.width).toBeGreaterThanOrEqual(34);
+    expect(skillCloseBox!.height).toBeGreaterThanOrEqual(34);
+    await skillClose.click();
+
+    await page.getByTestId('hud-cooking-btn').click();
+    const cookClose = page.getByTestId('cooking-modal-close-btn');
+    await expect(cookClose).toBeVisible();
+    const cookCloseBox = await cookClose.boundingBox();
+    expect(cookCloseBox!.width).toBeGreaterThanOrEqual(34);
+    expect(cookCloseBox!.height).toBeGreaterThanOrEqual(34);
+    await cookClose.click();
+
     // Achievements modal: all 9 achievements render with loaded sprite icons
     await page.getByTestId('hud-achievements-btn').click();
     const achModal = page.getByTestId('achievements-modal');
@@ -120,13 +141,16 @@ test.describe('Chef Knight Headless Browser E2E', () => {
         ),
       )
       .toBe(true);
-    await achModal.getByRole('button', { name: '✕' }).click();
+    await page.getByTestId('achievements-close-btn').click();
     await expect(achModal).toBeHidden();
 
-    // Biome Select -> Enter Fungal Foyer Dungeon
+    // Biome Select -> check enlarged close button, then Enter Fungal Foyer Dungeon
     await page.getByTestId('hud-biomes-btn').click();
     const biomeModal = page.getByTestId('biome-select-modal');
     await expect(biomeModal).toBeVisible();
+    const biomeCloseBox = await page.getByTestId('biome-select-close-btn').boundingBox();
+    expect(biomeCloseBox!.width).toBeGreaterThanOrEqual(34);
+    expect(biomeCloseBox!.height).toBeGreaterThanOrEqual(34);
     await page.getByTestId('biome-card-fungal_foyer').getByRole('button').click();
     await expect(biomeModal).toBeHidden();
 
@@ -211,7 +235,7 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     expect(manifest.buildId!.length).toBeGreaterThan(3);
     expect(manifest.assetHashes).toBeTruthy();
 
-    for (const relPath of [...EXPECTED_ENEMY_ACTIONS, ...EXPECTED_BGM_TRACKS]) {
+    for (const relPath of [...EXPECTED_NEW_SPRITES, ...EXPECTED_BGM_TRACKS]) {
       expect(manifest.assetHashes![relPath], `Missing hash in version.json: ${relPath}`).toMatch(
         /^[0-9a-f]{8}$/,
       );

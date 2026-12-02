@@ -47,6 +47,7 @@ import type {
   FlyingDishArc,
   FlyingIngredientArc,
   GoblinCustomer,
+  GoblinWaiterActor,
 } from '@/game/systems/CookingSystem';
 import type { PlayerSpatialState } from '@/game/systems/MovementSystem';
 import { AssetManager, type ReadyCanvasImage } from './AssetManager';
@@ -94,6 +95,7 @@ export interface KitchenRenderState {
   readonly departingCustomers: readonly DepartingGoblin[];
   readonly flyingDishes?: readonly FlyingDishArc[];
   readonly flyingIngredients?: readonly FlyingIngredientArc[];
+  readonly waiters?: readonly GoblinWaiterActor[];
 }
 
 export interface SceneRenderPayload {
@@ -484,6 +486,8 @@ export class CanvasRenderer {
         this.drawThrownHammers(ctx, payload.thrownHammers);
       }
       this.drawLightningBolts(ctx, payload.lightningBolts);
+      // Foreground overhead hazard pass so Candy Cavern falling rocks stay unmistakably clear over maxed-out skills
+      this.drawOverheadTraps(ctx, payload.traps, elapsedSec);
     }
 
     if (scene === 'kitchen') {
@@ -798,7 +802,7 @@ export class CanvasRenderer {
     ctx.restore();
   }
 
-  /** Biome 4: Telegraphed Falling Cavern Rock / Candy-Crystal Boulder slamming from above. */
+  /** Biome 4 Ground Pass: high-contrast crimson-and-gold impact zone reticle & shrinking countdown ring. */
   private drawFallingRockTrap(
     ctx: CanvasRenderingContext2D,
     trap: ActiveTrapEntity,
@@ -819,123 +823,315 @@ export class CanvasRenderer {
         );
       const r = trap.radius;
 
-      // Soft pulsing crimson-pink radial impact zone wash via cached glow sprite
+      // High-contrast dark-backed crimson impact floor zone (stands out even beneath glowing skills)
+      ctx.beginPath();
+      ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(159, 18, 57, ${(0.28 + progress * 0.28 + pulse * 0.08).toFixed(3)})`;
+      ctx.fill();
+
       const warnGlow = this.getGlowSprite('244,63,94');
       if (warnGlow) {
         ctx.save();
-        ctx.globalAlpha = 0.24 + progress * 0.22 + pulse * 0.1;
-        ctx.drawImage(warnGlow, trap.x - r, trap.y - r, r * 2, r * 2);
+        ctx.globalAlpha = 0.42 + progress * 0.34;
+        ctx.drawImage(warnGlow, trap.x - r * 1.12, trap.y - r * 1.12, r * 2.24, r * 2.24);
         ctx.restore();
-      } else {
-        ctx.fillStyle = `rgba(244, 63, 94, ${(0.16 + progress * 0.16).toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
-        ctx.fill();
       }
 
-      // Delicate smooth solid boundary rim
+      // Bold dark ink halo + vibrant crimson-gold outer boundary ring
       ctx.beginPath();
       ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(253, 164, 175, ${(0.45 + progress * 0.38).toFixed(2)})`;
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(20, 8, 16, 0.85)';
+      ctx.lineWidth = 6.5;
       ctx.stroke();
 
-      // Growing dark overhead boulder shadow on the cavern floor
+      ctx.beginPath();
+      ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
+      ctx.strokeStyle = progress > 0.72 ? '#fef08a' : '#fb7185';
+      ctx.lineWidth = 3.2;
+      ctx.stroke();
+
+      // Rotating crisp yellow-white dashed inner danger reticle
+      ctx.save();
+      ctx.translate(trap.x, trap.y);
+      ctx.rotate(elapsedSec * 2.1);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.78, 0, Math.PI * 2);
+      ctx.setLineDash([10, 7]);
+      ctx.strokeStyle = `rgba(254, 240, 138, ${(0.62 + progress * 0.35).toFixed(2)})`;
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // Shrinking concentric timing ring that closes in right at impact (instant dodge-timing readability)
+      const timingR = Math.max(8, r * (1 - progress * 0.88));
+      ctx.beginPath();
+      ctx.arc(trap.x, trap.y, timingR, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(0.45 + progress * 0.5).toFixed(2)})`;
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      // Growing heavy dark overhead boulder shadow on the cavern floor
       ctx.beginPath();
       ctx.ellipse(
         trap.x,
-        trap.y + 5,
-        r * (0.28 + progress * 0.68),
-        r * (0.2 + progress * 0.56),
+        trap.y + 6,
+        r * (0.24 + progress * 0.66),
+        r * (0.16 + progress * 0.44),
         0,
         0,
         Math.PI * 2,
       );
-      ctx.fillStyle = `rgba(18, 8, 16, ${(0.3 + progress * 0.34).toFixed(2)})`;
+      ctx.fillStyle = `rgba(14, 6, 14, ${(0.38 + progress * 0.44).toFixed(2)})`;
       ctx.fill();
-
-      // Subtle ceiling pebbles / pink sugar dust trickling down before impact
-      ctx.fillStyle = 'rgba(253, 224, 71, 0.75)';
-      for (let k = 0; k < 3; k += 1) {
-        const pt = (elapsedSec * 2.4 + k * 0.33) % 1;
-        const px = trap.x + Math.sin(k * 2.1 + trap.x) * r * 0.42;
-        const py = trap.y - (1 - pt) * 76;
-        ctx.beginPath();
-        ctx.arc(px, py, 2.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Descending faceted cavern rock dropping from ceiling in the last 45% of telegraph
-      if (progress > 0.52) {
-        const dropT = (progress - 0.52) / 0.48;
-        const dropHeight = (1 - dropT * dropT) * 260;
-        ctx.globalAlpha = Math.min(1, 0.4 + dropT * 0.6);
-        this.drawCavernBoulderShape(ctx, trap.x, trap.y - dropHeight, r * 0.72, 1);
-      }
     } else {
-      // Active impact frame: landed boulder cracking apart with pink sugar-crystal ring
+      // Active impact floor crater mark
       const fade = Math.max(
         0,
         Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)),
       );
-      const shockR = trap.radius * (0.85 + (1 - fade) * 0.35);
-
+      ctx.globalAlpha = fade * 0.72;
       ctx.beginPath();
-      ctx.arc(trap.x, trap.y, shockR, 0, Math.PI * 2);
+      ctx.ellipse(trap.x, trap.y + 5, trap.radius * 0.92, trap.radius * 0.56, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(24, 10, 24, 0.58)';
+      ctx.fill();
       ctx.strokeStyle = '#f472b6';
-      ctx.globalAlpha = fade * 0.85;
-      ctx.lineWidth = 4.5 * fade + 1;
+      ctx.lineWidth = 2.5;
       ctx.stroke();
-
-      ctx.globalAlpha = fade;
-      this.drawCavernBoulderShape(
-        ctx,
-        trap.x + Math.sin(elapsedSec * 45) * 1.5 * fade,
-        trap.y,
-        trap.radius * (0.68 + fade * 0.08),
-        fade,
-      );
     }
     ctx.restore();
   }
 
-  private drawCavernBoulderShape(
+  /** Foreground pass drawn ABOVE player skills, lightning, and enemies so falling rocks always read clearly. */
+  private drawOverheadTraps(
+    ctx: CanvasRenderingContext2D,
+    traps: readonly ActiveTrapEntity[],
+    elapsedSec: number,
+  ): void {
+    if (traps.length === 0) return;
+    const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 16);
+    for (const trap of traps) {
+      if (trap.mechanic === 'falling_rock' && trap.phase !== 'cooldown') {
+        this.drawFallingRockTrapOverhead(ctx, trap, elapsedSec, pulse);
+      }
+    }
+  }
+
+  private drawFallingRockTrapOverhead(
+    ctx: CanvasRenderingContext2D,
+    trap: ActiveTrapEntity,
+    elapsedSec: number,
+    pulse: number,
+  ): void {
+    const r = trap.radius;
+    ctx.save();
+
+    if (trap.phase === 'telegraph') {
+      const progress =
+        1 -
+        Math.max(
+          0,
+          Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)),
+        );
+
+      // Vertical translucent crimson-pink ceiling danger beam so late-game skills never hide the rockfall lane
+      const beamH = 320;
+      const beamW = r * (0.52 + progress * 0.34);
+      const beamGrad = ctx.createLinearGradient(trap.x, trap.y - beamH, trap.x, trap.y);
+      beamGrad.addColorStop(0, 'rgba(244, 63, 94, 0)');
+      beamGrad.addColorStop(0.55, `rgba(244, 63, 94, ${(0.12 + progress * 0.16).toFixed(3)})`);
+      beamGrad.addColorStop(1, `rgba(254, 240, 138, ${(0.22 + progress * 0.22).toFixed(3)})`);
+      ctx.fillStyle = beamGrad;
+      ctx.fillRect(trap.x - beamW, trap.y - beamH, beamW * 2, beamH);
+
+      // Crisp falling crystal dust & pebble streaks from the ceiling
+      for (let k = 0; k < 5; k += 1) {
+        const pt = (elapsedSec * 2.8 + k * 0.2) % 1;
+        const px = trap.x + Math.sin(k * 2.3 + trap.x) * r * 0.58;
+        const py = trap.y - (1 - pt) * 180;
+        ctx.strokeStyle = k % 2 === 0 ? 'rgba(254, 240, 138, 0.88)' : 'rgba(249, 168, 212, 0.85)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(px, py - 10);
+        ctx.lineTo(px, py);
+        ctx.stroke();
+      }
+
+      // Bold high-visibility '!' hazard badge hovering above impact center before boulder covers it
+      if (progress < 0.86) {
+        const badgeY = trap.y - 22 - pulse * 5;
+        const badgeScale = 0.92 + progress * 0.26 + pulse * 0.08;
+        ctx.save();
+        ctx.translate(trap.x, badgeY);
+        ctx.scale(badgeScale, badgeScale);
+
+        // Downward chevron arrow pointing directly at the floor target
+        ctx.beginPath();
+        ctx.moveTo(-7, 13);
+        ctx.lineTo(7, 13);
+        ctx.lineTo(0, 21);
+        ctx.closePath();
+        ctx.fillStyle = '#fde047';
+        ctx.strokeStyle = '#1b1416';
+        ctx.lineWidth = 2.4;
+        ctx.fill();
+        ctx.stroke();
+
+        // Bold crimson-gold hazard emblem circle with '!'
+        ctx.beginPath();
+        ctx.arc(0, 0, 14, 0, Math.PI * 2);
+        ctx.fillStyle = progress > 0.65 ? '#e11d48' : '#be123c';
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#fef08a';
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 17px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('!', 0, 1);
+        ctx.restore();
+      }
+
+      // Descending hand-drawn Candy-Crystal Boulder plunging from ceiling in final 58% of telegraph
+      if (progress > 0.42) {
+        const dropT = (progress - 0.42) / 0.58;
+        const dropHeight = (1 - dropT * dropT) * 360;
+        const rockY = trap.y - dropHeight;
+        const spin = (1 - dropT) * 0.9 + Math.sin(trap.x) * 0.4;
+        const boulderSize = r * (1.72 + dropT * 0.22);
+
+        // Dramatic vertical wind/speed lines trailing behind the falling boulder
+        ctx.save();
+        ctx.globalAlpha = Math.min(0.85, dropT * 0.95);
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 2.5;
+        for (let s = -1; s <= 1; s += 1) {
+          const lx = trap.x + s * (r * 0.48);
+          const ly = rockY - boulderSize * 0.25 - Math.abs(s) * 12;
+          ctx.beginPath();
+          ctx.moveTo(lx, ly);
+          ctx.lineTo(lx, ly - (34 + dropT * 38));
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        this.drawCavernBoulderSprite(
+          ctx,
+          trap.x,
+          rockY,
+          boulderSize,
+          spin,
+          Math.min(1, 0.55 + dropT * 0.45),
+        );
+      }
+    } else {
+      // Active impact frame: intense shockwave rings + landed crystal boulder + shattering crystal shards!
+      const fade = Math.max(
+        0,
+        Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)),
+      );
+      const t = 1 - fade;
+      const shockR = r * (0.72 + t * 0.68);
+
+      // Blazing double impact shockwave (hot-pink outer + bright white-gold inner core)
+      ctx.beginPath();
+      ctx.arc(trap.x, trap.y, shockR, 0, Math.PI * 2);
+      ctx.strokeStyle = '#ec4899';
+      ctx.globalAlpha = fade * 0.95;
+      ctx.lineWidth = 7 * fade + 1.5;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(trap.x, trap.y, shockR * 0.82, 0, Math.PI * 2);
+      ctx.strokeStyle = '#fef9c3';
+      ctx.globalAlpha = fade * 0.85;
+      ctx.lineWidth = 3.5 * fade + 1;
+      ctx.stroke();
+
+      // Landed crystal boulder vibrating on impact and cracking away
+      const shakeX = Math.sin(elapsedSec * 60) * 3.2 * fade;
+      const boulderSize = r * (1.88 * (0.78 + fade * 0.22));
+      this.drawCavernBoulderSprite(
+        ctx,
+        trap.x + shakeX,
+        trap.y - 4 * fade,
+        boulderSize,
+        Math.sin(trap.x) * 0.3,
+        fade,
+      );
+
+      // 6 spinning rock-candy crystal fragments bursting outward on shatter
+      for (let i = 0; i < 6; i += 1) {
+        const ang = (i * Math.PI) / 3 + (trap.x % 1);
+        const dist = r * (0.28 + t * 1.18);
+        const fx = trap.x + Math.cos(ang) * dist;
+        const fy = trap.y + Math.sin(ang) * dist * 0.72 - Math.sin(t * Math.PI) * 28;
+        ctx.save();
+        ctx.translate(fx, fy);
+        ctx.rotate(ang + t * 4.5);
+        ctx.globalAlpha = fade;
+        ctx.beginPath();
+        ctx.moveTo(0, -8);
+        ctx.lineTo(6, 2);
+        ctx.lineTo(-1, 7);
+        ctx.lineTo(-6, -1);
+        ctx.closePath();
+        ctx.fillStyle = i % 2 === 0 ? '#f472b6' : '#581c4f';
+        ctx.strokeStyle = '#1b1416';
+        ctx.lineWidth = 2;
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  private drawCavernBoulderSprite(
     ctx: CanvasRenderingContext2D,
     cx: number,
     cy: number,
-    r: number,
+    size: number,
+    rotationRad: number,
     alpha: number,
   ): void {
+    const img = this.assets.getReady(CORE_SPRITES.trapCandyBoulder);
     ctx.save();
     ctx.translate(cx, cy);
+    ctx.rotate(rotationRad);
     ctx.globalAlpha = alpha;
-    // Irregular cel-shaded cavern boulder polygon
-    ctx.beginPath();
-    ctx.moveTo(-r * 0.85, -r * 0.2);
-    ctx.lineTo(-r * 0.45, -r * 0.82);
-    ctx.lineTo(r * 0.35, -r * 0.78);
-    ctx.lineTo(r * 0.88, -r * 0.15);
-    ctx.lineTo(r * 0.68, r * 0.68);
-    ctx.lineTo(-r * 0.15, r * 0.84);
-    ctx.lineTo(-r * 0.78, r * 0.55);
-    ctx.closePath();
-    ctx.fillStyle = '#7c4d66';
-    ctx.fill();
-    ctx.lineWidth = 3.5;
-    ctx.strokeStyle = '#1b1416';
-    ctx.stroke();
 
-    // Candy-crystal facet highlight
-    ctx.beginPath();
-    ctx.moveTo(-r * 0.35, -r * 0.58);
-    ctx.lineTo(r * 0.25, -r * 0.55);
-    ctx.lineTo(r * 0.45, -r * 0.05);
-    ctx.lineTo(-r * 0.12, r * 0.08);
-    ctx.closePath();
-    ctx.fillStyle = '#f9a8d4';
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.stroke();
+    // Luminous pink crystal halo around the falling rock so it pops against dark cavern tiles
+    const halo = this.getGlowSprite('244,114,182');
+    if (halo) {
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.45;
+      ctx.drawImage(halo, -size * 0.72, -size * 0.72, size * 1.44, size * 1.44);
+      ctx.restore();
+    }
+
+    if (img) {
+      ctx.drawImage(img, -size * 0.5, -size * 0.5, size, size);
+    } else {
+      const r = size * 0.42;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.85, -r * 0.2);
+      ctx.lineTo(-r * 0.45, -r * 0.82);
+      ctx.lineTo(r * 0.35, -r * 0.78);
+      ctx.lineTo(r * 0.88, -r * 0.15);
+      ctx.lineTo(r * 0.68, r * 0.68);
+      ctx.lineTo(-r * 0.15, r * 0.84);
+      ctx.lineTo(-r * 0.78, r * 0.55);
+      ctx.closePath();
+      ctx.fillStyle = '#581c4f';
+      ctx.fill();
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = '#1b1416';
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -1207,21 +1403,35 @@ export class CanvasRenderer {
     }
   }
 
-  /** Low wooden Kitchen Prep Bench sitting between the Seasoning Table and Cauldron. */
+  /** Hand-drawn wooden Kitchen Prep Table sitting between the Seasoning Table and Cauldron. */
   private drawKitchenDishBench(
     ctx: CanvasRenderingContext2D,
     _kitchen: KitchenRenderState,
   ): void {
+    const prepImg = this.assets.getReady(CORE_SPRITES.stationPrepTable);
+    // Positioned cleanly between Seasoning Table (x=378..490) and Cauldron (x=622..790), feet grounded at y=516
+    const drawW = 124;
+    const drawH = 93;
+    const drawX = 496;
+    const drawY = 516 - drawH + 3;
+    const contactY = drawY + drawH - 5;
+
+    ctx.save();
+    if (prepImg) {
+      // Soft ambient under-shelf shadow + grounded leg contact shadows matching neighboring stations
+      this.drawSoftContactShadow(ctx, drawX + drawW * 0.5, contactY - 3, drawW * 0.44, 7.5, 0.28);
+      this.drawSoftContactShadow(ctx, drawX + drawW * 0.29, contactY + 1, 16, 4.5, 0.44);
+      this.drawSoftContactShadow(ctx, drawX + drawW * 0.87, contactY - 4, 14, 4.2, 0.4);
+      ctx.drawImage(prepImg, drawX, drawY, drawW, drawH);
+      ctx.restore();
+      return;
+    }
+
+    // Lightweight vector fallback while image finishes loading
     const bx = 516;
     const by = 476;
     const bw = 82;
-    ctx.save();
-    // Subtle ambient shade beneath bench + tight contact shadows right under both wooden legs
     this.drawSoftContactShadow(ctx, bx + bw / 2, by + 35, bw * 0.5, 6.5, 0.24);
-    this.drawSoftContactShadow(ctx, bx + 15, by + 36, 12, 4.2, 0.48);
-    this.drawSoftContactShadow(ctx, bx + bw - 15, by + 36, 12, 4.2, 0.48);
-
-    // Wooden legs & bench top
     ctx.strokeStyle = '#1b1416';
     ctx.lineWidth = 3.2;
     ctx.fillStyle = '#7c4724';
@@ -1232,32 +1442,6 @@ export class CanvasRenderer {
     ctx.fillStyle = '#b4713c';
     this.fillRoundedRect(ctx, bx, by + 4, bw, 13, 4);
     this.strokeRoundedRect(ctx, bx, by + 4, bw, 13, 4);
-
-    // Static kitchen prep props: oak cutting board + 2 tidy empty ceramic prep bowls + wooden ladle
-    ctx.fillStyle = '#d9a066';
-    ctx.lineWidth = 2;
-    this.fillRoundedRect(ctx, bx + 8, by - 1, 30, 8, 3);
-    this.strokeRoundedRect(ctx, bx + 8, by - 1, 30, 8, 3);
-
-    // Small resting wooden ladle handle across the cutting board
-    ctx.strokeStyle = '#7c4724';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(bx + 13, by + 2);
-    ctx.lineTo(bx + 34, by - 4);
-    ctx.stroke();
-
-    // Two clean stacked empty ceramic prep bowls on the right side of the bench
-    ctx.strokeStyle = '#1b1416';
-    ctx.lineWidth = 1.9;
-    for (let i = 0; i < 2; i += 1) {
-      const py = by + 1 - i * 5;
-      ctx.fillStyle = i === 0 ? '#e7dfd0' : '#f8f4e8';
-      ctx.beginPath();
-      ctx.ellipse(bx + bw - 22, py, 13, 4, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
     ctx.restore();
   }
 
@@ -1346,7 +1530,9 @@ export class CanvasRenderer {
     const cookIdleImg = this.assets.getReady(CORE_SPRITES.goblinCook);
     const cookWorkImg =
       this.assets.getReady(CORE_SPRITES.goblinCookWork) ?? cookIdleImg;
-    const waiterImg = this.assets.getReady(CORE_SPRITES.goblinWaiter);
+    const waiterIdleImg = this.assets.getReady(CORE_SPRITES.goblinWaiter);
+    const waiterWalkImg =
+      this.assets.getReady(CORE_SPRITES.goblinWaiterWalk) ?? waiterIdleImg;
 
     // Goblin Sous-Chefs stand beside the Campfire Cauldron stirring the pot (2-frame lively stir cycle)
     for (let i = 0; i < kitchen.goblinCookCount; i += 1) {
@@ -1371,20 +1557,85 @@ export class CanvasRenderer {
       ctx.restore();
     }
 
-    // Goblin Waiters shuttle horizontally along the 2.5D brick floor (14.5% bottom pad compensated flush to feet!)
-    for (let i = 0; i < kitchen.goblinServerCount; i += 1) {
-      const activeShuttle = kitchen.totalCookedDishes > 0 || kitchen.isCooking;
-      const t = activeShuttle
-        ? 0.5 + 0.5 * Math.sin(elapsedSec * (1.7 + i * 0.35) + i * 2.1)
-        : 0.14 + i * 0.12;
-      const x = 328 + t * (590 - 328);
-      const baseY = 548 + i * 18;
-      const hop = activeShuttle ? Math.abs(Math.sin(elapsedSec * 12 + i)) * 2.4 : 0;
+    // Goblin Waiters walk a real Prep Table -> Ramen Cart service loop with 2-frame stride & carried dish!
+    const waiterList = kitchen.waiters ?? [];
+    const waiterCount = Math.max(kitchen.goblinServerCount, waiterList.length);
+    for (let i = 0; i < waiterCount; i += 1) {
+      const actor = waiterList[i];
+      const x = actor ? actor.x : 342 + i * 28;
+      const baseY = actor ? actor.y : 540 + i * 14;
+      const facing = actor ? actor.facing : 1;
+      const isMoving = actor ? actor.isMoving : false;
+      const phase = actor ? actor.phase : 'idle';
+      const walkCycle = actor ? actor.walkCycleSec : elapsedSec;
+      const carryingDishId = actor?.carryingDishId ?? null;
+      const carryingSeasoned = actor?.carryingSeasoned ?? false;
+
+      const strideWave = isMoving ? Math.sin(walkCycle * 11.5) : 0;
+      const hop = isMoving
+        ? Math.abs(strideWave) * 3.8
+        : phase === 'delivering'
+          ? 2.2 + Math.sin(elapsedSec * 14) * 1.4
+          : Math.sin(elapsedSec * 3.2 + i) * 0.7;
+      const tiltRad = isMoving
+        ? strideWave * 0.055 + 0.04
+        : phase === 'delivering'
+          ? 0.06
+          : 0;
+      const useWalkFrame =
+        isMoving && Math.floor(walkCycle * 6.5) % 2 === 0;
+      const waiterImg = useWalkFrame ? waiterWalkImg : waiterIdleImg;
       const footY = baseY + 22;
+
       ctx.save();
-      this.drawSoftContactShadow(ctx, x, footY - 1, 20 - hop * 0.5, 5.0, 0.4);
+      this.drawSoftContactShadow(ctx, x, footY - 1, 20 - hop * 0.45, 5.0, 0.42);
       if (waiterImg) {
-        ctx.drawImage(waiterImg, x - 39, footY - hop - 78 * 0.855, 78, 78);
+        ctx.translate(x, footY - hop);
+        ctx.scale(facing, 1);
+        ctx.rotate(tiltRad);
+        ctx.drawImage(waiterImg, -39, -78 * 0.855, 78, 78);
+
+        // When carrying a hot dish to the Ramen Cart, render the actual dish perched over the silver platter!
+        if (carryingDishId && (phase === 'to_cart' || phase === 'delivering')) {
+          const dishImg = this.assets.getReady(getDishSpriteUrl(carryingDishId));
+          const trayX = 21;
+          const trayY = phase === 'delivering' ? -43 : -39;
+
+          if (carryingSeasoned) {
+            const spiceGlow = this.getGlowSprite('192,132,252');
+            if (spiceGlow) {
+              ctx.save();
+              ctx.globalAlpha = 0.52 + 0.18 * Math.sin(elapsedSec * 10);
+              ctx.drawImage(spiceGlow, trayX - 20, trayY - 20, 40, 40);
+              ctx.restore();
+            }
+          }
+
+          if (dishImg) {
+            ctx.drawImage(dishImg, trayX - 14, trayY - 14, 28, 28);
+          } else {
+            ctx.font = '18px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('🍲', trayX, trayY);
+          }
+
+          // Tiny curling hot steam wisp above the delivered dish
+          const steamT = (elapsedSec * 2.1 + i * 0.4) % 1;
+          ctx.save();
+          ctx.globalAlpha = (1 - steamT) * 0.65;
+          ctx.fillStyle = carryingSeasoned ? '#e9d5ff' : '#fffbeb';
+          ctx.beginPath();
+          ctx.arc(
+            trayX + Math.sin(elapsedSec * 6 + i) * 3,
+            trayY - 12 - steamT * 14,
+            2.4 + steamT * 2.2,
+            0,
+            Math.PI * 2,
+          );
+          ctx.fill();
+          ctx.restore();
+        }
       } else {
         this.drawMiniAssistantFallback(ctx, x, baseY - hop, '🍽️');
       }
@@ -1574,19 +1825,16 @@ export class CanvasRenderer {
 
         ctx.drawImage(stationImg, drawX, drawY, drawW, drawH);
 
-        // Decorative mini stack of served bowls resting on the Red-Roof Food Cart counter
+        // Cozy warm lantern halo over the Red-Roof Food Cart's hanging brass lamp
         if (obs.id === 'station_serving_counter') {
-          const stackX = obs.x + 110;
-          const stackBaseY = obs.y + 148;
-          for (let s = 0; s < 5; s += 1) {
-            const sy = stackBaseY - s * 6.5;
-            ctx.fillStyle = s < 2 ? '#3b5998' : '#2f7a4d';
-            ctx.strokeStyle = '#1b1416';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.ellipse(stackX, sy, 13, 3.8, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
+          const lanternGlow = this.getGlowSprite('251,191,36');
+          if (lanternGlow) {
+            ctx.save();
+            ctx.globalAlpha = 0.34;
+            const lx = drawX + drawW * 0.1;
+            const ly = drawY + drawH * 0.51;
+            ctx.drawImage(lanternGlow, lx - 36, ly - 36, 72, 72);
+            ctx.restore();
           }
         }
 

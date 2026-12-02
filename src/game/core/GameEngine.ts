@@ -2471,6 +2471,9 @@ export class GameEngine {
     this.eventBus.clearScope('run');
 
     this.sceneMachine.transition('result', this);
+    this.sound.play(
+      finalReason === 'biome_cleared' ? 'result_victory' : 'result_return',
+    );
     if (triggeredEnding) {
       this.activeModal = 'ending';
     }
@@ -2940,6 +2943,7 @@ export class GameEngine {
         departingCustomers: this.cookingSystem.getDepartingCustomers(),
         flyingDishes: this.cookingSystem.getFlyingDishes(),
         flyingIngredients: this.cookingSystem.getFlyingIngredients(),
+        waiters: this.cookingSystem.getWaiters(),
       },
       nearbyInteractable: this.movementSystem.getNearbyInteractable(),
       walkTarget: this.kitchenWalkTarget

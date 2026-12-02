@@ -48,7 +48,9 @@ export type SfxKind =
   | 'heartbeat'
   | 'ui_click'
   | 'ui_open'
-  | 'ui_close';
+  | 'ui_close'
+  | 'result_victory'
+  | 'result_return';
 
 export interface PlaySfxOptions {
   /** Stereo pan from -1 (left) to +1 (right), clamped to [-0.82, 0.82]. */
@@ -754,6 +756,37 @@ export class SoundManager {
         }
         case 'ui_close': {
           this.tone(ctx, 'sine', 560, 360, now, 0.07, 0.044 * volScale, 'sfx', 1500, 0, 0.12);
+          break;
+        }
+        case 'result_victory': {
+          // Triumphant heroic C-major brass & celesta settlement fanfare (~1.35s)
+          const v = volScale;
+          // Rising fanfare notes: G4 -> C5 -> E5 -> G5 -> E5 -> C6
+          this.tone(ctx, 'triangle', 392.0, 392.0, now, 0.12, 0.095 * v, 'sfx', 1800, -0.1, 0.22);
+          this.tone(ctx, 'triangle', 523.25, 523.25, now + 0.11, 0.12, 0.1 * v, 'sfx', 2000, -0.05, 0.22);
+          this.tone(ctx, 'triangle', 659.25, 659.25, now + 0.22, 0.12, 0.105 * v, 'sfx', 2200, 0.05, 0.24);
+          this.tone(ctx, 'triangle', 783.99, 783.99, now + 0.33, 0.16, 0.11 * v, 'sfx', 2400, 0.1, 0.25);
+          this.tone(ctx, 'sine', 659.25, 659.25, now + 0.48, 0.11, 0.08 * v, 'sfx', 2200, -0.05, 0.2);
+          // Grand resolving C-major chord with sparkling bell overtone
+          this.tone(ctx, 'triangle', 261.63, 261.63, now + 0.59, 0.68, 0.075 * v, 'sfx', 1100, -0.22, 0.22);
+          this.tone(ctx, 'triangle', 392.0, 392.0, now + 0.59, 0.66, 0.068 * v, 'sfx', 1500, 0.22, 0.22);
+          this.tone(ctx, 'sine', 659.25, 659.25, now + 0.6, 0.64, 0.072 * v, 'sfx', 2300, -0.12, 0.25);
+          this.tone(ctx, 'triangle', 1046.5, 1046.5, now + 0.6, 0.72, 0.105 * v, 'sfx', 2900, 0.08, 0.28);
+          this.tone(ctx, 'sine', 2093.0, 2093.0, now + 0.62, 0.36, 0.03 * v, 'sfx', 3600, 0.14, 0.28);
+          break;
+        }
+        case 'result_return': {
+          // Warm cozy F-major tavern-return marimba & chime settlement cadence (~1.05s)
+          const v = volScale;
+          this.tone(ctx, 'sine', 523.25, 523.25, now, 0.13, 0.085 * v, 'sfx', 2000, -0.1, 0.2);
+          this.tone(ctx, 'sine', 698.46, 698.46, now + 0.11, 0.13, 0.09 * v, 'sfx', 2200, 0.06, 0.22);
+          this.tone(ctx, 'sine', 880.0, 880.0, now + 0.22, 0.15, 0.095 * v, 'sfx', 2400, -0.06, 0.24);
+          this.tone(ctx, 'triangle', 783.99, 783.99, now + 0.36, 0.11, 0.075 * v, 'sfx', 2100, 0.08, 0.2);
+          // Resolving warm F-major triad + gentle bell sparkle
+          this.tone(ctx, 'triangle', 349.23, 349.23, now + 0.47, 0.56, 0.07 * v, 'sfx', 1200, -0.18, 0.22);
+          this.tone(ctx, 'sine', 523.25, 523.25, now + 0.48, 0.54, 0.068 * v, 'sfx', 1800, 0.18, 0.22);
+          this.tone(ctx, 'sine', 698.46, 698.46, now + 0.48, 0.58, 0.09 * v, 'sfx', 2400, 0, 0.26);
+          this.tone(ctx, 'sine', 1396.91, 1396.91, now + 0.5, 0.3, 0.026 * v, 'sfx', 3200, 0.12, 0.26);
           break;
         }
       }

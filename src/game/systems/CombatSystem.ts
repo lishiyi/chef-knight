@@ -1972,15 +1972,15 @@ export class CombatSystem implements IGameSystem {
         if (!trap.hasFiredBurst) {
           trap.hasFiredBurst = true;
           callbacks.onPlaySfx('hammer');
-          callbacks.onCameraShake(4.2, 0.16);
+          callbacks.onCameraShake(5.4, 0.22);
           callbacks.onParticles?.({
             x: trap.x,
             y: trap.y,
-            color: '#f9a8d4',
-            count: 14,
-            speed: 175,
-            size: 5,
-            lifeSec: 0.42,
+            color: '#f472b6',
+            count: 20,
+            speed: 215,
+            size: 6,
+            lifeSec: 0.48,
             shape: 'spark',
           });
           if (trap.damage > 0) {

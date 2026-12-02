@@ -256,8 +256,11 @@ export function CookingModal({
           </div>
           <button
             type="button"
+            data-testid="cooking-modal-close-btn"
             onClick={onClose}
-            className="shrink-0 rounded-lg px-2 py-1 text-sm font-black text-amber-200 transition hover:bg-[#3b2212]"
+            aria-label="关闭菜谱书"
+            title="关闭 (Esc)"
+            className="ck-wood-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-lg leading-none font-black text-amber-100 sm:h-10 sm:w-10 sm:text-xl"
           >
             ✕
           </button>

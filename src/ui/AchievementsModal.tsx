@@ -44,8 +44,11 @@ export function AchievementsModal({
           </div>
           <button
             type="button"
+            data-testid="achievements-close-btn"
             onClick={onClose}
-            className="ck-wood-btn shrink-0 rounded-lg px-2.5 py-1 text-sm font-bold"
+            aria-label="关闭成就"
+            title="关闭 (Esc)"
+            className="ck-wood-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-lg leading-none font-black text-amber-100 sm:h-10 sm:w-10 sm:text-xl"
           >
             ✕
           </button>
