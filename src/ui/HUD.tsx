@@ -664,15 +664,6 @@ export const HUD = memo(function HUD({
                   >
                     {snapshot.run.timeRemainingSec.toFixed(1)}s
                   </span>
-                  {snapshot.settings.classicSharedTimer && (
-                    <span
-                      data-testid="hud-classic-timer-badge"
-                      className="rounded border border-amber-500/70 bg-amber-950/80 px-1 py-0.5 text-[9px] font-black text-amber-200"
-                      title="经典连闯总计时模式：1~4 层共享单次倒计时"
-                    >
-                      连闯
-                    </span>
-                  )}
                 </div>
               </div>
             </div>
@@ -691,7 +682,15 @@ export const HUD = memo(function HUD({
                     isCompactLandscape ? 'gap-1 px-1.5 py-0.5' : 'gap-2 px-2.5 py-1'
                   }`}
                 >
-                  {snapshot.run.bigChestSpawned ? (
+                  {snapshot.run.bigChestOpened ? (
+                    <span className="font-mono text-[11px] font-black text-emerald-300 sm:text-xs">
+                      {snapshot.run.remainingEnemies > 0
+                        ? isCompactLandscape
+                          ? `👑 余 ${snapshot.run.remainingEnemies} 怪`
+                          : `👑 宝箱已破 · 余 ${snapshot.run.remainingEnemies} 怪`
+                        : '🏆 凯旋结算中…'}
+                    </span>
+                  ) : snapshot.run.bigChestSpawned ? (
                     <span className="font-mono text-[11px] font-black text-amber-300 sm:text-xs">
                       👑 {isCompactLandscape ? '大宝箱' : '大宝箱已现'}
                     </span>

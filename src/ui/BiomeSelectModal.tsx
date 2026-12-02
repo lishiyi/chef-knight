@@ -15,7 +15,6 @@ interface BiomeSelectModalProps {
   readonly open: boolean;
   readonly snapshot: ReadonlyGameSnapshot;
   readonly onEnterBiome: (biomeId: BiomeId) => void;
-  readonly onToggleClassicSharedTimer?: (enabled: boolean) => void;
   readonly onClose: () => void;
 }
 
@@ -27,14 +26,11 @@ export function BiomeSelectModal({
   open,
   snapshot,
   onEnterBiome,
-  onToggleClassicSharedTimer,
   onClose,
 }: BiomeSelectModalProps) {
   if (!open) {
     return null;
   }
-
-  const classicShared = snapshot.settings.classicSharedTimer;
 
   return (
     <div
@@ -48,7 +44,7 @@ export function BiomeSelectModal({
               🗺️ 四大生态洞窟出征图 · Select Biome
             </h2>
             <p className="mt-0.5 truncate text-[10px] text-amber-100/80 sm:text-xs">
-              打通每区第 4 层并开启黄金大宝箱即可解锁下一生态区域；每区产出 3 种专属食材与 4 道手绘菜谱。
+              1~4 层共享单次总倒计时；击破第 4 层黄金大宝箱并清扫剩余怪物即可通关解锁下区。
             </p>
           </div>
           <button
@@ -59,30 +55,6 @@ export function BiomeSelectModal({
             ✕
           </button>
         </div>
-
-        {/* Classic Shared Timer Mode Quick Toggle */}
-        {onToggleClassicSharedTimer && (
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b-2 border-[#c29760] bg-[#efe0be] px-3.5 py-1.5 text-[11px] text-[#3b200c] sm:px-5">
-            <div className="flex items-center gap-1.5 font-bold">
-              <span>⏱ 计时规则：</span>
-              <span className="text-[#6b4226]">
-                {classicShared
-                  ? '经典连闯总计时（1~4 层共享同一倒计时，还原 Steam 原版冲层）'
-                  : '休闲每层重置计时（每进入下一层重置倒计时）'}
-              </span>
-            </div>
-            <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#b0895c] bg-[#fff8e7] px-2.5 py-0.5 font-black text-[#4a250b]">
-              <input
-                type="checkbox"
-                data-testid="biome-classic-timer-toggle"
-                checked={classicShared}
-                onChange={(e) => onToggleClassicSharedTimer(e.target.checked)}
-                className="h-3.5 w-3.5 accent-amber-600"
-              />
-              <span>经典连闯总计时</span>
-            </label>
-          </div>
-        )}
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2.5 sm:p-4">
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">

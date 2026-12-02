@@ -138,7 +138,8 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     for (let i = 0; i < 600; i += 1) {
       engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
     }
-    expect(engine.getSnapshot().run.timeRemainingSec).toBeLessThan(21);
+    const timeBeforeAdvance = engine.getSnapshot().run.timeRemainingSec;
+    expect(timeBeforeAdvance).toBeLessThan(21);
 
     // Spawn and kill a mushroom far away so loot remains unpicked on floor
     engine.spawnDebugEnemy('mushroom', { x: 1200, y: 800 });
@@ -146,11 +147,11 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     expect(engine.getSnapshot().diagnostics.lootDropCount).toBeGreaterThanOrEqual(1);
     const invBeforeAdvance = engine.getSnapshot().inventory['mushroom'] ?? 0;
 
-    // Advance to Layer 2 -> timer resets to full 30s AND unpicked floor loot is auto-collected!
+    // Advance to Layer 2 -> shared countdown continues seamlessly AND unpicked floor loot is auto-collected!
     expect(engine.skipToNextLayer()).toBe(true);
     const l2Snap = engine.getSnapshot();
     expect(l2Snap.run.layerIndex).toBe(2);
-    expect(l2Snap.run.timeRemainingSec).toBeCloseTo(INITIAL_RUN_DURATION_SEC, 1);
+    expect(l2Snap.run.timeRemainingSec).toBeCloseTo(timeBeforeAdvance, 1);
     expect(l2Snap.inventory['mushroom'] ?? 0).toBeGreaterThan(invBeforeAdvance);
 
     // Distinct arena layouts per layer 1..4
@@ -165,7 +166,7 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     engine.destroy();
   });
 
-  it('requires slashing/damaging Layer 4 Big Chest HP instead of opening on touch, and counts batch cook + Layer 4 clears', () => {
+  it('requires slashing/damaging Layer 4 Big Chest HP instead of opening on touch, lets player clear remaining enemies after chest break, and counts batch cook', () => {
     const { storage } = createTrackedStorage();
     const engine = new GameEngine(new SaveManager('test_big_chest', storage));
     engine.setGodMode(true);
@@ -214,15 +215,17 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     expect(totalRedGems).toBeGreaterThan(20);
     expect(totalRedGems).toBeLessThan(130);
 
-    // 2) Maxed skill tree reaches huge incremental dish price multiplier (> 100,000x) and multiplicative damage (> 150)
+    // 2) Maxed skill tree reaches huge incremental dish price multiplier (> 100,000x) and balanced endgame melee damage & reach
     const maxedLevels: Record<string, number> = {};
     for (const node of SKILL_TREE_NODES) {
       maxedLevels[node.id] = node.maxLevel;
     }
     const maxedStats = computeEffectiveStats(maxedLevels);
     expect(maxedStats.dishPriceMult).toBeGreaterThan(100_000);
-    expect(maxedStats.damage).toBeGreaterThan(150);
-    expect(maxedStats.attackRange).toBeGreaterThan(150);
+    expect(maxedStats.damage).toBeGreaterThan(90);
+    expect(maxedStats.damage).toBeLessThan(140);
+    expect(maxedStats.attackRange).toBeGreaterThan(120);
+    expect(maxedStats.attackRange).toBeLessThanOrEqual(140);
     expect(maxedStats.serveSpeedMult).toBeGreaterThan(2.0);
 
     // 3) Compact Cone caps active arc at 210° and converts excess into bonus damage & reach
@@ -397,11 +400,11 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     expect(getSeasoningMultiplier(0)).toBe(3);
     expect(getSeasoningMultiplier(3)).toBe(4.5);
 
-    // 2) Classic Shared Timer mode preserves countdown across layers, while default resets per layer
+    // 2) Canonical Steam Shared Timer preserves countdown continuously across Layers 1 -> 2 -> 3
     const { storage } = createTrackedStorage();
     const engine = new GameEngine(new SaveManager('test_classic_timer', storage));
     engine.goToScene('kitchen');
-    engine.updateSettings({ classicSharedTimer: true });
+    expect(engine.getSnapshot().settings.classicSharedTimer).toBe(true);
     engine.goToScene('dungeon');
     const startSec = engine.getSnapshot().run.timeRemainingSec;
     for (let i = 0; i < 120; i += 1) {
@@ -413,11 +416,15 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     expect(engine.getSnapshot().run.layerIndex).toBe(2);
     expect(engine.getSnapshot().run.timeRemainingSec).toBeCloseTo(beforeAdvanceSec, 2);
 
-    // Switching back to per-layer reset restores full timer on next layer transition
-    engine.updateSettings({ classicSharedTimer: false });
+    // Advancing again to Layer 3 continues the exact same countdown (never resets per floor)
+    for (let i = 0; i < 60; i += 1) {
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    }
+    const beforeL3Sec = engine.getSnapshot().run.timeRemainingSec;
+    expect(beforeL3Sec).toBeLessThan(beforeAdvanceSec - 0.8);
     expect(engine.skipToNextLayer()).toBe(true);
     expect(engine.getSnapshot().run.layerIndex).toBe(3);
-    expect(engine.getSnapshot().run.timeRemainingSec).toBeCloseTo(startSec, 2);
+    expect(engine.getSnapshot().run.timeRemainingSec).toBeCloseTo(beforeL3Sec, 2);
     engine.destroy();
 
     // 3) CookingSystem spawns FlyingIngredientArcs on cook start and triggers onIngredientPlop upon arrival
@@ -461,5 +468,59 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     }
     expect(plops).toBeGreaterThanOrEqual(1);
     expect(cooking.getFlyingIngredients()).toHaveLength(0);
+  });
+
+  it('holds Layer 4 settlement after breaking Big Chest until remaining enemies are cleared (stopping further spawns)', () => {
+    const { storage } = createTrackedStorage();
+    const engine = new GameEngine(new SaveManager('test_post_chest_clear', storage));
+    engine.setGodMode(true);
+    engine.setOneHitKill(true);
+    engine.setAutoAttack(true);
+    engine.goToScene('kitchen');
+    engine.goToScene('dungeon');
+
+    // Jump to Layer 4 and spawn the center Big Chest at (720, 480)
+    engine.skipToNextLayer(); // L2
+    engine.skipToNextLayer(); // L3
+    engine.skipToNextLayer(); // L4
+    engine.skipToNextLayer(); // Big Chest at arena center
+
+    // Clear nearby monsters and place one far-away mushroom so the room isn't empty yet
+    engine.clearScreenEnemies();
+    engine.spawnDebugEnemy('mushroom', { x: 1280, y: 840 });
+
+    // Walk south toward the center Big Chest and let auto-attack smash it
+    engine.input.setVirtualKey('KeyS', true);
+    for (let i = 0; i < 180; i += 1) {
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+      if (engine.getSnapshot().run.bigChestOpened) break;
+    }
+    engine.input.setVirtualKey('KeyS', false);
+
+    const afterChest = engine.getSnapshot();
+    expect(afterChest.run.bigChestOpened).toBe(true);
+    expect(afterChest.scene).toBe('dungeon');
+    expect(afterChest.run.remainingEnemies).toBeGreaterThanOrEqual(1);
+    const enemyCountAfterBreak = afterChest.run.remainingEnemies;
+
+    // Wait 2.5s -> no new enemies should spawn after Big Chest is broken
+    for (let i = 0; i < 150; i += 1) {
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    }
+    expect(engine.getSnapshot().scene).toBe('dungeon');
+    expect(engine.getSnapshot().run.remainingEnemies).toBeLessThanOrEqual(
+      enemyCountAfterBreak,
+    );
+
+    // Clear the remaining monsters -> brief victory savor (~0.85s) -> auto-settles as biome_cleared
+    engine.clearScreenEnemies();
+    for (let i = 0; i < 65; i += 1) {
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    }
+    const settled = engine.getSnapshot();
+    expect(settled.scene).toBe('result');
+    expect(settled.lastRunSummary?.reason).toBe('biome_cleared');
+    expect(settled.clearedBiomes).toContain('fungal_foyer');
+    engine.destroy();
   });
 });

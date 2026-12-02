@@ -243,8 +243,8 @@ export class CombatSystem implements IGameSystem {
     if (compactCone && effectiveArc > COMPACT_CONE_MAX_DEG) {
       const excessRatio = (effectiveArc - COMPACT_CONE_MAX_DEG) / 135;
       effectiveArc = COMPACT_CONE_MAX_DEG;
-      compactDmgMult = 1 + excessRatio * 0.4;
-      compactRangeBonus = Math.round(excessRatio * 28);
+      compactDmgMult = 1 + excessRatio * 0.15;
+      compactRangeBonus = Math.round(excessRatio * 10);
     }
 
     this.playerCombat.damage = Math.max(

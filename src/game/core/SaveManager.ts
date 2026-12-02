@@ -115,7 +115,7 @@ export function createDefaultSettings(): SaveSettings {
     autoAttack: true,
     autoAim: true,
     compactCone: true,
-    classicSharedTimer: false,
+    classicSharedTimer: true,
     muted: false,
     bgmEnabled: true,
     masterVolume: DEFAULT_MASTER_VOLUME,
@@ -442,10 +442,7 @@ export class SaveManager {
       settings: {
         ...defaults.settings,
         ...rawSettings,
-        classicSharedTimer:
-          typeof rawSettings.classicSharedTimer === 'boolean'
-            ? rawSettings.classicSharedTimer
-            : defaults.settings.classicSharedTimer,
+        classicSharedTimer: true,
         masterVolume: clampUnit(
           rawSettings.masterVolume,
           defaults.settings.masterVolume,

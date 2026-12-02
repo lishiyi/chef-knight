@@ -280,31 +280,6 @@ export const SettingsModal = memo(function SettingsModal({
                   className="h-4 w-4 accent-amber-600"
                 />
               </label>
-
-              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#c8a878] bg-[#fff8e7] px-3 py-2 sm:col-span-2">
-                <div className="pr-2">
-                  <div className="font-bold text-[#2b1507]">
-                    ⏱{' '}
-                    {locale === 'en'
-                      ? 'Classic Shared Timer Mode (Steam Original)'
-                      : '经典连闯总计时模式（还原 Steam 原版）'}
-                  </div>
-                  <div className="text-[10.5px] font-medium text-[#6b4226]">
-                    {locale === 'en'
-                      ? 'Layers 1–4 share one continuous run countdown instead of resetting per floor.'
-                      : '开启后 1~4 层共享同一单次总倒计时，过门不再重置时间，体验原版冲层紧张感。'}
-                  </div>
-                </div>
-                <input
-                  type="checkbox"
-                  data-testid="settings-classic-timer-toggle"
-                  checked={s.classicSharedTimer}
-                  onChange={(e) =>
-                    onUpdateSettings({ classicSharedTimer: e.target.checked })
-                  }
-                  className="h-4 w-4 shrink-0 accent-amber-600"
-                />
-              </label>
             </div>
             <p className="text-[11px] text-[#6b4226]">
               💡 {t(locale, 'settings_compact_cone_desc')}

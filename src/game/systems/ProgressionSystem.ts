@@ -208,7 +208,6 @@ export function computeEffectiveStats(
         break;
       case 'attack_speed':
         attackSpeedBonus += totalVal;
-        attackRange += level * 6;
         break;
       case 'attack_arc_deg':
         attackArcDeg += totalVal;

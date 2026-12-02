@@ -98,6 +98,8 @@ export interface RunLiveSnapshot {
   readonly layerKillTarget: number;
   readonly layerPortalOpen: boolean;
   readonly bigChestSpawned: boolean;
+  readonly bigChestOpened: boolean;
+  readonly remainingEnemies: number;
   readonly greenGemsCollected: number;
   readonly spiceBagsCollected: number;
   readonly collectedIngredients: Readonly<Record<string, number>>;

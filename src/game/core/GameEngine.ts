@@ -92,6 +92,8 @@ interface RunRuntimeState {
   enemiesDefeated: number;
   layerKills: number;
   bigChestSpawned: boolean;
+  bigChestOpened: boolean;
+  victorySettleTimerSec: number;
   greenGemsCollected: number;
   spiceBagsCollected: number;
   collectedIngredients: Record<string, number>;
@@ -115,6 +117,8 @@ function createCleanRunState(
     enemiesDefeated: 0,
     layerKills: 0,
     bigChestSpawned: false,
+    bigChestOpened: false,
+    victorySettleTimerSec: 0,
     greenGemsCollected: 0,
     spiceBagsCollected: 0,
     collectedIngredients: {},
@@ -471,6 +475,9 @@ export class GameEngine {
       this.resetRun(this.saveData.selectedBiomeId);
       this.runState.active = true;
     } else if (this.sceneMachine.state === 'dungeon' && target === 'kitchen') {
+      if (this.runState.bigChestOpened && !this.runState.settled) {
+        return this.settleRun('biome_cleared');
+      }
       this.combatSystem.collectAllRemainingLoot((id, qty) =>
         this.creditIngredient(id, qty),
       );
@@ -1274,6 +1281,8 @@ export class GameEngine {
         layerKillTarget: this.getLayerKillTarget(),
         layerPortalOpen: this.combatSystem.descentPortal !== null,
         bigChestSpawned: this.runState.bigChestSpawned,
+        bigChestOpened: this.runState.bigChestOpened,
+        remainingEnemies: this.combatSystem.enemies.length,
         greenGemsCollected: this.runState.greenGemsCollected,
         spiceBagsCollected: this.runState.spiceBagsCollected,
         collectedIngredients: { ...this.runState.collectedIngredients },
@@ -1624,16 +1633,18 @@ export class GameEngine {
           }
         }
 
-        this.spawnSystem.stepSpawning({
-          dtSec,
-          biomeId: this.runState.biomeId,
-          layerIndex: this.runState.layerIndex,
-          layout: this.activeLayout,
-          playerX: currPlayer.x,
-          playerY: currPlayer.y,
-          spawnDensityMult: this.effectiveStats.spawnDensityMult,
-          enemies: this.combatSystem.enemies,
-        });
+        if (!this.runState.bigChestOpened) {
+          this.spawnSystem.stepSpawning({
+            dtSec,
+            biomeId: this.runState.biomeId,
+            layerIndex: this.runState.layerIndex,
+            layout: this.activeLayout,
+            playerX: currPlayer.x,
+            playerY: currPlayer.y,
+            spawnDensityMult: this.effectiveStats.spawnDensityMult,
+            enemies: this.combatSystem.enemies,
+          });
+        }
 
         const attackRequested =
           primaryAttackInput || this.saveData.settings.autoAttack;
@@ -1673,6 +1684,9 @@ export class GameEngine {
               }
             },
             onSpawnerEmitChild: (parent) => {
+              if (this.runState.bigChestOpened) {
+                return;
+              }
               const layer = BIOMES_BY_ID.get(this.runState.biomeId)?.layers[
                 this.runState.layerIndex - 1
               ];
@@ -1739,8 +1753,51 @@ export class GameEngine {
           this.markSnapshotDirty();
         }
 
-        if (stepResult.openedBigChest) {
-          this.settleRun('biome_cleared');
+        if (stepResult.openedBigChest && !this.runState.bigChestOpened) {
+          this.runState.bigChestOpened = true;
+          this.sound.play('portal');
+          this.renderer.effects.spawnBurst({
+            x: currPlayer.x,
+            y: currPlayer.y,
+            color: '#facc15',
+            count: 26,
+            speed: 220,
+            size: 6,
+            lifeSec: 0.72,
+            shape: 'spark',
+          });
+          const left = this.combatSystem.enemies.length;
+          if (left > 0) {
+            this.showLayerBanner(`👑 黄金大宝箱已击破 · 清扫剩余 ${left} 只怪物凯旋！`);
+            this.showNotice(
+              `👑 大宝箱已击破！已锁定本区通关资格，消灭全场剩余 ${left} 只怪物（或随时撤离）即可凯旋！`,
+            );
+          } else {
+            this.runState.victorySettleTimerSec = 0.85;
+            this.combatSystem.grantTransitionInvulnerability(1.2);
+            this.showLayerBanner('👑 黄金大宝箱已击破 · 全场清空！');
+            this.showNotice('🏆 全场清空！凯旋结算中…');
+          }
+          this.markSnapshotDirty();
+        }
+
+        if (this.runState.bigChestOpened) {
+          if (this.combatSystem.enemies.length === 0) {
+            if (this.runState.victorySettleTimerSec <= 0) {
+              this.runState.victorySettleTimerSec = 0.85;
+              this.combatSystem.grantTransitionInvulnerability(1.2);
+              this.showNotice('🏆 全场清空！凯旋结算中…');
+              this.markSnapshotDirty();
+            } else {
+              this.runState.victorySettleTimerSec -= dtSec;
+              if (this.runState.victorySettleTimerSec <= 0) {
+                this.settleRun('biome_cleared');
+              }
+            }
+          } else if (timedOut || stepResult.playerDefeated) {
+            // Breaking the Layer 4 Big Chest permanently secures biome_cleared for this run
+            this.settleRun('biome_cleared');
+          }
         } else if (timedOut) {
           this.settleRun('timeout');
         } else if (stepResult.playerDefeated) {
@@ -2146,7 +2203,7 @@ export class GameEngine {
       chests: this.combatSystem.chests,
     });
     this.sound.play('portal');
-    this.showNotice('👑 第 4 层通关大宝箱已出现！挥砍击破即可通关本生态区域');
+    this.showNotice('👑 第 4 层黄金大宝箱已出现！击破宝箱并清扫剩余怪物即可通关');
   }
 
   private advanceToNextLayer(): void {
@@ -2159,12 +2216,8 @@ export class GameEngine {
     const nextLayer = (this.runState.layerIndex + 1) as 2 | 3 | 4;
     this.runState.layerIndex = nextLayer;
     this.runState.layerKills = 0;
-    const classicShared = this.saveData.settings.classicSharedTimer;
-    if (!classicShared) {
-      this.runState.timeRemainingSec = this.runState.durationSec;
-      this.lastLowTimeTickInt = -1;
-    }
 
+    // Canonical Steam Chef Knight rule: Layers 1–4 share one continuous countdown timer.
     this.combatSystem.clearLayerEntities();
     this.combatSystem.syncPlayerStats(
       this.effectiveStats,
@@ -2189,9 +2242,7 @@ export class GameEngine {
       layerIndex: nextLayer,
     });
     this.showNotice(
-      classicShared
-        ? `⬇️ 已进入第 ${nextLayer}/4 层！经典连闯总计时延续 · 过门增伤 +${bonusPct}%`
-        : `⬇️ 已进入第 ${nextLayer}/4 层！本层计时已重置 · 过门增伤 +${bonusPct}%`,
+      `⬇️ 已进入第 ${nextLayer}/4 层！总倒计时延续 · 过门增伤 +${bonusPct}%`,
     );
     this.markSnapshotDirty();
     this.flushSnapshotNow();
@@ -2201,6 +2252,9 @@ export class GameEngine {
     if (this.runState.settled || this.sceneMachine.state !== 'dungeon') {
       return false;
     }
+    const finalReason: RunEndReason = this.runState.bigChestOpened
+      ? 'biome_cleared'
+      : reason;
     this.runState.settled = true;
     this.runState.active = false;
 
@@ -2213,7 +2267,7 @@ export class GameEngine {
     let triggeredEnding = false;
     let newlyUnlockedBiomeId: BiomeId | null = null;
 
-    if (reason === 'biome_cleared' && biome) {
+    if (finalReason === 'biome_cleared' && biome) {
       // Layer 4 clear counts toward clear_layers quests as well
       this.progressionSystem.recordMetric(
         this.saveData.activeQuests,
@@ -2254,7 +2308,7 @@ export class GameEngine {
     this.lastRunSummary = {
       biomeId: this.runState.biomeId,
       reachedLayer: this.runState.layerIndex,
-      reason,
+      reason: finalReason,
       enemiesDefeated: this.runState.enemiesDefeated,
       greenGemsCollected: this.runState.greenGemsCollected,
       spiceBagsCollected: this.runState.spiceBagsCollected,
@@ -2266,7 +2320,7 @@ export class GameEngine {
 
     this.eventBus.emit('run:ended', {
       biomeId: this.runState.biomeId,
-      reason,
+      reason: finalReason,
       reachedLayer: this.runState.layerIndex,
     });
 
@@ -2438,7 +2492,8 @@ export class GameEngine {
   }
 
   private getLayerDamageMult(): number {
-    const perLayerStep = 0.2 + Math.max(0, this.effectiveStats?.goldenHourLevel ?? 0) * 0.1;
+    const perLayerStep =
+      0.15 + Math.max(0, this.effectiveStats?.goldenHourLevel ?? 0) * 0.08;
     return 1 + Math.max(0, (this.runState?.layerIndex ?? 1) - 1) * perLayerStep;
   }
 
@@ -2536,8 +2591,8 @@ export class GameEngine {
     const scene = this.sceneMachine.state;
     if (scene === 'dungeon') {
       return isTouch
-        ? '🧭 新手引导 2/4：前期小怪很温和！拖动左侧摇杆聚怪自动挥砍，击杀达标即可开启传送门'
-        : '🧭 新手引导 2/4：前期小怪很温和！用 WASD 走位聚怪横扫，击杀达标即可开启传送门（每层独立计时）';
+        ? '🧭 新手引导 2/4：前期小怪很温和！拖动左侧摇杆聚怪自动挥砍，击杀达标即可开启传送门（1~4 层共享倒计时）'
+        : '🧭 新手引导 2/4：前期小怪很温和！用 WASD 走位聚怪横扫，击杀达标即可开启传送门（1~4 层共享倒计时）';
     }
     if (scene !== 'kitchen') {
       return null;
@@ -2672,11 +2727,11 @@ export class GameEngine {
       this.input.getLastInputKind() === 'mouse' && this.input.hasMouseMoved();
 
     const cleaverTier: 0 | 1 | 2 | 3 =
-      this.effectiveStats.damage >= 120
+      this.effectiveStats.damage >= 90
         ? 3
-        : this.effectiveStats.damage >= 55
+        : this.effectiveStats.damage >= 45
           ? 2
-          : this.effectiveStats.damage >= 24
+          : this.effectiveStats.damage >= 22
             ? 1
             : 0;
 

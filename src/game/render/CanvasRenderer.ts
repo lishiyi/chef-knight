@@ -981,10 +981,10 @@ export class CanvasRenderer {
     ctx.restore();
   }
 
-  /** Low wooden Dish Pickup Bench sitting right beside the Cauldron (steam_kitchen.jpg). */
+  /** Low wooden Kitchen Prep Bench sitting between the Seasoning Table and Cauldron. */
   private drawKitchenDishBench(
     ctx: CanvasRenderingContext2D,
-    kitchen: KitchenRenderState,
+    _kitchen: KitchenRenderState,
   ): void {
     const bx = 516;
     const by = 476;
@@ -1007,24 +1007,30 @@ export class CanvasRenderer {
     this.fillRoundedRect(ctx, bx, by + 4, bw, 13, 4);
     this.strokeRoundedRect(ctx, bx, by + 4, bw, 13, 4);
 
-    // Stacked cooked dish preview on bench when dishes are cooked
-    if (kitchen.totalCookedDishes > 0) {
-      const plates = Math.min(6, kitchen.totalCookedDishes);
-      const rid = kitchen.carriedDishId ?? kitchen.activeRecipeId;
-      const dishImg = rid ? this.assets.getReady(getDishSpriteUrl(rid)) : null;
-      for (let i = 0; i < plates; i += 1) {
-        const py = by + 2 - i * 8;
-        ctx.fillStyle = '#f8f4e8';
-        ctx.strokeStyle = '#1b1416';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.ellipse(bx + bw / 2, py, 16, 4.5, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        if (i === plates - 1 && dishImg) {
-          ctx.drawImage(dishImg, bx + bw / 2 - 14, py - 18, 28, 28);
-        }
-      }
+    // Static kitchen prep props: oak cutting board + 2 tidy empty ceramic prep bowls + wooden ladle
+    ctx.fillStyle = '#d9a066';
+    ctx.lineWidth = 2;
+    this.fillRoundedRect(ctx, bx + 8, by - 1, 30, 8, 3);
+    this.strokeRoundedRect(ctx, bx + 8, by - 1, 30, 8, 3);
+
+    // Small resting wooden ladle handle across the cutting board
+    ctx.strokeStyle = '#7c4724';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(bx + 13, by + 2);
+    ctx.lineTo(bx + 34, by - 4);
+    ctx.stroke();
+
+    // Two clean stacked empty ceramic prep bowls on the right side of the bench
+    ctx.strokeStyle = '#1b1416';
+    ctx.lineWidth = 1.9;
+    for (let i = 0; i < 2; i += 1) {
+      const py = by + 1 - i * 5;
+      ctx.fillStyle = i === 0 ? '#e7dfd0' : '#f8f4e8';
+      ctx.beginPath();
+      ctx.ellipse(bx + bw - 22, py, 13, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
     }
     ctx.restore();
   }
@@ -2314,19 +2320,24 @@ export class CanvasRenderer {
 
       if (isNearby) {
         ctx.save();
-        const expand = 5 + pulse * 3.5;
-        ctx.strokeStyle = '#fef08a';
-        ctx.lineWidth = 3;
-        ctx.setLineDash([8, 5]);
-        this.strokeRoundedRect(
-          ctx,
-          zone.x - expand,
-          zone.y - expand,
-          zone.width + expand * 2,
-          zone.height + expand * 2,
-          14,
-        );
-        ctx.setLineDash([]);
+        // Soft warm golden floor highlight halo under the station base (replaces harsh dashed wireframe box)
+        const haloCx = zone.x + zone.width / 2;
+        const haloCy = zone.y + zone.height - 6;
+        const haloRx = Math.max(44, zone.width * 0.56);
+        const haloRy = Math.max(15, Math.min(24, zone.height * 0.22));
+        const haloAlpha = 0.2 + pulse * 0.08;
+        ctx.save();
+        ctx.translate(haloCx, haloCy);
+        ctx.scale(1, haloRy / haloRx);
+        const floorHalo = ctx.createRadialGradient(0, 0, haloRx * 0.12, 0, 0, haloRx);
+        floorHalo.addColorStop(0, `rgba(253, 224, 71, ${(haloAlpha * 1.15).toFixed(3)})`);
+        floorHalo.addColorStop(0.55, `rgba(251, 191, 36, ${(haloAlpha * 0.55).toFixed(3)})`);
+        floorHalo.addColorStop(1, 'rgba(251, 191, 36, 0)');
+        ctx.fillStyle = floorHalo;
+        ctx.beginPath();
+        ctx.arc(0, 0, haloRx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
 
         const badgeX =
           zone.kind === 'cauldron'
