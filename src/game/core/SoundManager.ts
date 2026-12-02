@@ -407,7 +407,7 @@ export class SoundManager {
       this.bgmStep = 0;
       this.stopBgmLoop();
       if (this.bgmMode !== 'none' && this.bgmEnabled && !this.muted) {
-        this.fadeSceneGain(0.0001, 1, 0.45);
+        this.fadeSceneGain(null, 1, 0.45);
         this.syncBgmLoop();
       }
     }, fadeOutSec * 1000);
@@ -425,7 +425,7 @@ export class SoundManager {
 
     // Ensure BGM resumes cleanly once browser unlocks AudioContext on interaction
     if (this.bgmEnabled && this.bgmMode !== 'none' && !this.bgmTimer) {
-      this.fadeSceneGain(0.0001, 1, 0.4);
+      this.fadeSceneGain(null, 1, 0.4);
       this.syncBgmLoop();
     }
 
@@ -484,7 +484,7 @@ export class SoundManager {
           const g = gainHuman();
           this.tone(ctx, 'triangle', 225 * p, 88 * p, now, 0.065, 0.085 * g, 'sfx', 720, pan);
           this.tone(ctx, 'sine', 140 * p, 62 * p, now, 0.06, 0.075 * g, 'sfx', 480, pan);
-          this.noiseBurst(ctx, now, 0.042, 0.09 * g, 'highpass', 1400 * p, 800, 0.8, pan);
+          this.noiseBurst(ctx, now, 0.045, 0.08 * g, 'bandpass', 1500 * p, 750, 0.9, pan);
           break;
         }
         case 'crit': {
@@ -545,88 +545,87 @@ export class SoundManager {
         case 'ingredient_plop': {
           const p = humanize(0.08);
           const g = gainHuman();
-          this.tone(ctx, 'sine', 330 * p, 640 * p, now, 0.075, 0.09 * g, 'sfx', 1700, pan, 0.15);
-          this.noiseBurst(ctx, now + 0.015, 0.04, 0.045 * g, 'bandpass', 1100, 1800, 2.5, pan);
+          this.tone(ctx, 'sine', 330 * p, 640 * p, now, 0.075, 0.085 * g, 'sfx', 1500, pan, 0.12);
+          this.tone(ctx, 'sine', 520 * p, 780 * p, now + 0.025, 0.05, 0.032 * g, 'sfx', 1600, pan);
           break;
         }
         case 'chest': {
-          this.duckBgm(0.36, 0.42);
-          this.noiseBurst(ctx, now, 0.06, 0.09 * volScale, 'bandpass', 1600, 650, 1.3, pan);
-          this.tone(ctx, 'triangle', 523 * basePitch, 659 * basePitch, now, 0.11, 0.11 * volScale, 'sfx', 2200, pan, 0.3);
-          this.tone(ctx, 'triangle', 659 * basePitch, 1046 * basePitch, now + 0.09, 0.18, 0.12 * volScale, 'sfx', 2800, pan, 0.35);
+          this.duckBgm(0.45, 0.38);
+          this.noiseBurst(ctx, now, 0.06, 0.075 * volScale, 'bandpass', 1400, 620, 1.1, pan);
+          this.tone(ctx, 'triangle', 523 * basePitch, 659 * basePitch, now, 0.11, 0.105 * volScale, 'sfx', 2000, pan, 0.2);
+          this.tone(ctx, 'triangle', 659 * basePitch, 1046 * basePitch, now + 0.09, 0.18, 0.11 * volScale, 'sfx', 2400, pan, 0.24);
           break;
         }
         case 'cook_complete': {
-          this.duckBgm(0.42, 0.36);
-          this.tone(ctx, 'sine', 587 * basePitch, 880 * basePitch, now, 0.11, 0.11 * volScale, 'sfx', 2400, pan, 0.3);
-          this.tone(ctx, 'sine', 880 * basePitch, 1175 * basePitch, now + 0.1, 0.16, 0.1 * volScale, 'sfx', 2800, pan, 0.35);
-          this.noiseBurst(ctx, now, 0.09, 0.045 * volScale, 'highpass', 3200, 2400, 0.7, pan);
+          // Warm cozy kitchen bell chime (no harsh highpass noise burst or jarring BGM ducking)
+          this.tone(ctx, 'sine', 587 * basePitch, 880 * basePitch, now, 0.12, 0.095 * volScale, 'sfx', 2000, pan, 0.22);
+          this.tone(ctx, 'sine', 880 * basePitch, 1175 * basePitch, now + 0.095, 0.18, 0.085 * volScale, 'sfx', 2200, pan, 0.26);
+          this.tone(ctx, 'triangle', 1175 * basePitch, 1175 * basePitch, now + 0.11, 0.14, 0.028 * volScale, 'sfx', 2400, pan, 0.18);
           break;
         }
         case 'coin': {
           const p = humanize(0.04);
-          this.tone(ctx, 'sine', 988 * p, 1318 * p, now, 0.065, 0.095 * volScale, 'sfx', 3200, pan, 0.25);
-          this.tone(ctx, 'sine', 1318 * p, 1568 * p, now + 0.055, 0.1, 0.085 * volScale, 'sfx', 3400, pan, 0.28);
+          this.tone(ctx, 'sine', 988 * p, 1318 * p, now, 0.065, 0.085 * volScale, 'sfx', 2600, pan, 0.18);
+          this.tone(ctx, 'sine', 1318 * p, 1568 * p, now + 0.055, 0.1, 0.075 * volScale, 'sfx', 2800, pan, 0.2);
           break;
         }
         case 'upgrade': {
-          this.duckBgm(0.35, 0.48);
-          this.tone(ctx, 'triangle', 440, 554, now, 0.085, 0.105 * volScale, 'sfx', 2100, 0, 0.28);
-          this.tone(ctx, 'triangle', 554, 659, now + 0.075, 0.085, 0.105 * volScale, 'sfx', 2400, 0, 0.3);
-          this.tone(ctx, 'triangle', 659, 880, now + 0.15, 0.19, 0.12 * volScale, 'sfx', 2800, 0, 0.35);
+          this.duckBgm(0.42, 0.44);
+          this.tone(ctx, 'triangle', 440, 554, now, 0.085, 0.1 * volScale, 'sfx', 1900, 0, 0.2);
+          this.tone(ctx, 'triangle', 554, 659, now + 0.075, 0.085, 0.1 * volScale, 'sfx', 2100, 0, 0.22);
+          this.tone(ctx, 'triangle', 659, 880, now + 0.15, 0.19, 0.11 * volScale, 'sfx', 2400, 0, 0.26);
           break;
         }
         case 'hurt': {
           const p = humanize(0.05);
-          this.tone(ctx, 'triangle', 170 * p, 68 * p, now, 0.14, 0.11 * volScale, 'sfx', 560, pan);
-          this.noiseBurst(ctx, now, 0.09, 0.11 * volScale, 'lowpass', 620, 220, 1.0, pan);
+          this.tone(ctx, 'triangle', 170 * p, 68 * p, now, 0.14, 0.105 * volScale, 'sfx', 540, pan);
+          this.noiseBurst(ctx, now, 0.09, 0.09 * volScale, 'lowpass', 580, 220, 0.9, pan);
           break;
         }
         case 'lightning': {
           const p = humanize(0.07);
-          this.tone(ctx, 'triangle', 760 * p, 360 * p, now, 0.095, 0.065 * volScale, 'sfx', 1650, pan, 0.22);
-          this.tone(ctx, 'sine', 1020 * p, 620 * p, now + 0.02, 0.08, 0.05 * volScale, 'sfx', 2400, pan, 0.22);
-          this.noiseBurst(ctx, now, 0.09, 0.11 * volScale, 'bandpass', 3400 * p, 1200, 1.8, pan);
+          this.tone(ctx, 'triangle', 760 * p, 360 * p, now, 0.095, 0.06 * volScale, 'sfx', 1600, pan, 0.16);
+          this.tone(ctx, 'sine', 1020 * p, 620 * p, now + 0.02, 0.08, 0.045 * volScale, 'sfx', 2200, pan, 0.16);
+          this.noiseBurst(ctx, now, 0.085, 0.085 * volScale, 'bandpass', 2600 * p, 1100, 1.4, pan);
           break;
         }
         case 'rolling_pin': {
           const p = humanize(0.05);
-          this.tone(ctx, 'triangle', 165 * p, 102 * p, now, 0.16, 0.105 * volScale, 'sfx', 680, pan);
-          this.noiseBurst(ctx, now, 0.16, 0.085 * volScale, 'lowpass', 480, 260, 1.2, pan);
+          this.tone(ctx, 'triangle', 165 * p, 102 * p, now, 0.16, 0.1 * volScale, 'sfx', 640, pan);
+          this.noiseBurst(ctx, now, 0.15, 0.075 * volScale, 'lowpass', 460, 240, 1.0, pan);
           break;
         }
         case 'hammer': {
           const p = humanize(0.05);
-          this.tone(ctx, 'sine', 124 * p, 38 * p, now, 0.22, 0.14 * volScale, 'sfx', 380, pan, 0.2);
-          this.tone(ctx, 'triangle', 205 * p, 64 * p, now, 0.13, 0.085 * volScale, 'sfx', 620, pan);
-          this.noiseBurst(ctx, now, 0.15, 0.14 * volScale, 'lowpass', 720, 180, 0.9, pan);
+          this.tone(ctx, 'sine', 124 * p, 38 * p, now, 0.22, 0.135 * volScale, 'sfx', 380, pan, 0.16);
+          this.tone(ctx, 'triangle', 205 * p, 64 * p, now, 0.13, 0.08 * volScale, 'sfx', 580, pan);
+          this.noiseBurst(ctx, now, 0.14, 0.115 * volScale, 'lowpass', 680, 180, 0.9, pan);
           break;
         }
         case 'achievement': {
-          this.duckBgm(0.32, 0.6);
-          this.tone(ctx, 'triangle', 523, 659, now, 0.11, 0.11 * volScale, 'sfx', 2200, 0, 0.35);
-          this.tone(ctx, 'triangle', 659, 784, now + 0.09, 0.11, 0.11 * volScale, 'sfx', 2400, 0, 0.35);
-          this.tone(ctx, 'triangle', 784, 1046, now + 0.18, 0.24, 0.13 * volScale, 'sfx', 2800, 0, 0.42);
+          this.duckBgm(0.4, 0.55);
+          this.tone(ctx, 'triangle', 523, 659, now, 0.11, 0.105 * volScale, 'sfx', 2000, 0, 0.24);
+          this.tone(ctx, 'triangle', 659, 784, now + 0.09, 0.11, 0.105 * volScale, 'sfx', 2200, 0, 0.24);
+          this.tone(ctx, 'triangle', 784, 1046, now + 0.18, 0.24, 0.12 * volScale, 'sfx', 2500, 0, 0.3);
           break;
         }
         case 'portal': {
-          this.duckBgm(0.4, 0.45);
-          this.tone(ctx, 'sine', 330, 660, now, 0.18, 0.105 * volScale, 'sfx', 2000, pan, 0.38);
-          this.tone(ctx, 'triangle', 660, 990, now + 0.12, 0.22, 0.095 * volScale, 'sfx', 2400, pan, 0.4);
-          this.noiseBurst(ctx, now, 0.22, 0.06 * volScale, 'bandpass', 600, 2200, 1.6, pan);
+          this.duckBgm(0.45, 0.42);
+          this.tone(ctx, 'sine', 330, 660, now, 0.18, 0.1 * volScale, 'sfx', 1900, pan, 0.26);
+          this.tone(ctx, 'triangle', 660, 990, now + 0.12, 0.22, 0.09 * volScale, 'sfx', 2200, pan, 0.28);
+          this.noiseBurst(ctx, now, 0.2, 0.045 * volScale, 'bandpass', 550, 1600, 1.3, pan);
           break;
         }
         case 'timer_tick': {
           const p = basePitch;
-          this.tone(ctx, 'sine', 840 * p, 640 * p, now, 0.055, 0.075 * volScale, 'sfx', 2200, 0);
-          this.noiseBurst(ctx, now, 0.018, 0.035 * volScale, 'highpass', 2600, 2600, 1.0, 0);
+          this.tone(ctx, 'sine', 840 * p, 640 * p, now, 0.055, 0.07 * volScale, 'sfx', 2000, 0);
           break;
         }
         case 'footstep': {
-          const p = humanize(0.1);
-          const g = volScale * randRange(0.85, 1.12);
-          this.tone(ctx, 'sine', 135 * p, 68 * p, now, 0.036, 0.028 * g, 'sfx', 380, pan);
-          this.noiseBurst(ctx, now, 0.032, 0.026 * g, 'bandpass', 720 * p, 420 * p, 1.4, pan);
+          const p = humanize(0.08);
+          const g = volScale * randRange(0.85, 1.1);
+          this.tone(ctx, 'sine', 132 * p, 66 * p, now, 0.04, 0.026 * g, 'sfx', 340, pan);
+          this.noiseBurst(ctx, now, 0.032, 0.016 * g, 'lowpass', 520 * p, 280 * p, 0.8, pan);
           break;
         }
         case 'heartbeat': {
@@ -637,18 +636,15 @@ export class SoundManager {
         }
         case 'ui_click': {
           const p = humanize(0.04);
-          this.tone(ctx, 'triangle', 620 * p, 420 * p, now, 0.035, 0.055 * volScale, 'sfx', 1800, 0);
-          this.noiseBurst(ctx, now, 0.018, 0.03 * volScale, 'bandpass', 2200, 1400, 1.2, 0);
+          this.tone(ctx, 'triangle', 580 * p, 390 * p, now, 0.038, 0.048 * volScale, 'sfx', 1500, 0);
           break;
         }
         case 'ui_open': {
-          this.tone(ctx, 'sine', 420, 680, now, 0.085, 0.055 * volScale, 'sfx', 2000, 0, 0.2);
-          this.noiseBurst(ctx, now, 0.055, 0.035 * volScale, 'bandpass', 1200, 2200, 1.4, 0);
+          this.tone(ctx, 'sine', 420, 680, now, 0.085, 0.05 * volScale, 'sfx', 1800, 0, 0.14);
           break;
         }
         case 'ui_close': {
-          this.tone(ctx, 'sine', 560, 360, now, 0.07, 0.048 * volScale, 'sfx', 1600, 0, 0.15);
-          this.noiseBurst(ctx, now, 0.04, 0.025 * volScale, 'bandpass', 1600, 900, 1.4, 0);
+          this.tone(ctx, 'sine', 560, 360, now, 0.07, 0.044 * volScale, 'sfx', 1500, 0, 0.12);
           break;
         }
       }
@@ -725,36 +721,42 @@ export class SoundManager {
     if (!ctx || !gainNode) return;
     const now = ctx.currentTime;
     try {
-      gainNode.gain.cancelScheduledValues(now);
-      if (from !== null) {
-        gainNode.gain.setValueAtTime(Math.max(0.0001, from), now);
+      const param = gainNode.gain as AudioParam & {
+        cancelAndHoldAtTime?: (t: number) => AudioParam;
+      };
+      if (typeof param.cancelAndHoldAtTime === 'function') {
+        param.cancelAndHoldAtTime(now);
       } else {
-        gainNode.gain.setValueAtTime(
-          Math.max(0.0001, gainNode.gain.value || 1),
-          now,
-        );
+        param.cancelScheduledValues(now);
       }
-      gainNode.gain.linearRampToValueAtTime(
-        Math.max(0.0001, to),
-        now + Math.max(0.02, durationSec),
-      );
+      if (from !== null) {
+        param.setValueAtTime(Math.max(0.0001, from), now);
+      }
+      const timeConst = Math.max(0.015, durationSec / 3);
+      param.setTargetAtTime(Math.max(0.0001, to), now, timeConst);
     } catch {
       // Ignore AudioParam edge cases.
     }
   }
 
-  /** Smoothly ducks BGM briefly so key fanfares (chest, upgrade, achievement) pop clearly. */
+  /** Smoothly ducks BGM briefly without ever snapping gain discontinuously. */
   private duckBgm(duckRatio: number, holdSec: number): void {
     const ctx = this.ctx;
     const duck = this.bgmDuckGain;
     if (!ctx || !duck) return;
     const now = ctx.currentTime;
     try {
-      duck.gain.cancelScheduledValues(now);
-      duck.gain.setValueAtTime(Math.max(0.15, duck.gain.value || 1), now);
-      duck.gain.linearRampToValueAtTime(duckRatio, now + 0.04);
-      duck.gain.setValueAtTime(duckRatio, now + 0.04 + holdSec);
-      duck.gain.linearRampToValueAtTime(1, now + 0.04 + holdSec + 0.42);
+      const param = duck.gain as AudioParam & {
+        cancelAndHoldAtTime?: (t: number) => AudioParam;
+      };
+      if (typeof param.cancelAndHoldAtTime === 'function') {
+        param.cancelAndHoldAtTime(now);
+      } else {
+        param.cancelScheduledValues(now);
+      }
+      // Smooth exponential target transitions avoid single-sample gain step clicks
+      param.setTargetAtTime(duckRatio, now, 0.025);
+      param.setTargetAtTime(1, now + 0.06 + holdSec, 0.14);
     } catch {
       // Ignore AudioParam edge cases.
     }
@@ -830,25 +832,25 @@ export class SoundManager {
         const stepSec = 0.285;
         const noteHz = KITCHEN_MELODY_HZ[step % KITCHEN_MELODY_HZ.length]!;
         if (noteHz > 0) {
-          // Warm plucked marimba/kalimba tone with subtle room reverb
-          this.tone(ctx, 'sine', noteHz, noteHz * 0.997, time, 0.26, 0.028, 'bgm', 2200, 0.1, 0.25);
-          this.tone(ctx, 'triangle', noteHz * 2, noteHz * 1.99, time, 0.09, 0.008, 'bgm', 2800, 0.1);
+          // Warm plucked marimba/kalimba tone (reverb handled smoothly post-bgmBus)
+          this.tone(ctx, 'sine', noteHz, noteHz * 0.997, time, 0.26, 0.028, 'bgm', 2000, 0.08);
+          this.tone(ctx, 'triangle', noteHz * 2, noteHz * 1.99, time, 0.09, 0.007, 'bgm', 2400, 0.08);
         }
         if (step % 2 === 0) {
           const bassHz = KITCHEN_BASS_HZ[(step / 2) % KITCHEN_BASS_HZ.length]!;
-          this.tone(ctx, 'triangle', bassHz, bassHz * 0.995, time, 0.44, 0.026, 'bgm', 620, -0.08);
+          this.tone(ctx, 'triangle', bassHz, bassHz * 0.995, time, 0.44, 0.026, 'bgm', 580, -0.08);
         }
         // Soft warm chord pad every 8 steps (1 bar)
         if (step % 8 === 0) {
           const chord = KITCHEN_CHORDS_HZ[(step / 8) % KITCHEN_CHORDS_HZ.length]!;
           for (let c = 0; c < chord.length; c += 1) {
             const hz = chord[c]!;
-            this.tone(ctx, 'sine', hz, hz, time, 1.85, 0.011, 'bgm', 950, (c - 1) * 0.25, 0.3);
+            this.tone(ctx, 'sine', hz, hz, time, 1.85, 0.011, 'bgm', 920, (c - 1) * 0.22);
           }
         }
-        // Cozy gentle brushed shaker on offbeats
-        if (step % 2 === 1) {
-          this.noiseBurst(ctx, time, 0.032, 0.011, 'highpass', 5200, 5200, 0.8, 0.15, 'bgm');
+        // Gentle warm wooden pulse on offbeats (zero harsh highpass white-noise static)
+        if (step % 4 === 2) {
+          this.tone(ctx, 'sine', 740, 520, time, 0.036, 0.009, 'bgm', 1200, 0.14);
         }
         return stepSec;
       }
@@ -881,7 +883,6 @@ export class SoundManager {
             'bgm',
             profile.leadFilterHz * filterBoost,
             0.08,
-            0.2,
           );
         }
 
@@ -919,29 +920,26 @@ export class SoundManager {
               stabDur,
               0.01,
               'bgm',
-              1250 * filterBoost,
-              (c - 1) * 0.22,
-              0.24,
+              1200 * filterBoost,
+              (c - 1) * 0.2,
             );
           }
         }
 
-        // 4) Procedural drum groove (soft punchy kick + crisp snare/rim + hi-hat)
+        // 4) Procedural drum groove (soft punchy kick + warm snare/rim + smooth hi-hat)
         const beatInBar = step % 8;
         if (beatInBar === 0 || beatInBar === 4) {
-          // Punchy sub kick
-          this.tone(ctx, 'sine', 118, 42, time, 0.11, 0.052, 'bgm', 260, 0);
+          this.tone(ctx, 'sine', 118, 42, time, 0.11, 0.05, 'bgm', 260, 0);
         }
         if (beatInBar === 2 || beatInBar === 6) {
-          // Light snappy snare / rimshot
-          this.noiseBurst(ctx, time, 0.055, 0.022, 'bandpass', 2100, 1200, 1.3, -0.1, 'bgm');
-          this.tone(ctx, 'triangle', 210, 115, time, 0.045, 0.018, 'bgm', 900, -0.1);
+          this.noiseBurst(ctx, time, 0.052, 0.018, 'bandpass', 1800, 1050, 1.1, -0.1, 'bgm');
+          this.tone(ctx, 'triangle', 210, 115, time, 0.045, 0.016, 'bgm', 850, -0.1);
         }
-        // Hi-hat (adds double-time urgency pulse in last 5 seconds!)
+        // Soft bandpass hi-hat (adds double-time urgency pulse in last 5 seconds)
         if (beatInBar % 2 === 1 || this.urgencyLevel > 0.25) {
           const hatGain =
-            beatInBar % 2 === 1 ? 0.014 : 0.008 + this.urgencyLevel * 0.01;
-          this.noiseBurst(ctx, time, 0.024, hatGain, 'highpass', 6400, 6400, 0.9, 0.14, 'bgm');
+            beatInBar % 2 === 1 ? 0.011 : 0.007 + this.urgencyLevel * 0.008;
+          this.noiseBurst(ctx, time, 0.026, hatGain, 'bandpass', 3800, 3200, 1.0, 0.12, 'bgm');
         }
 
         return swingOffset;
@@ -997,8 +995,8 @@ export class SoundManager {
       comp.threshold.value = -12;
       comp.knee.value = 12;
       comp.ratio.value = 8;
-      comp.attack.value = 0.003;
-      comp.release.value = 0.15;
+      comp.attack.value = 0.004;
+      comp.release.value = 0.16;
       master.connect(comp);
       comp.connect(ctx.destination);
       this.compressor = comp;
@@ -1011,23 +1009,23 @@ export class SoundManager {
     bgmScene.connect(bgmDuck);
     bgmDuck.connect(master);
 
-    // Subtle warm procedural room reverb send
+    // Subtle warm procedural room reverb send (connected post-bgmDuck so BGM volume/fades always govern reverb)
     if (
       typeof ctx.createConvolver === 'function' &&
       typeof ctx.createBuffer === 'function'
     ) {
       try {
         const reverbIn = ctx.createGain();
-        reverbIn.gain.value = 0.22;
+        reverbIn.gain.value = 0.16;
         const convolver = ctx.createConvolver();
-        convolver.buffer = this.createRoomImpulse(ctx, 0.45, 2.8);
+        convolver.buffer = this.createRoomImpulse(ctx, 0.42, 3.0);
         const reverbFilter =
           typeof ctx.createBiquadFilter === 'function'
             ? ctx.createBiquadFilter()
             : null;
         if (reverbFilter) {
           reverbFilter.type = 'lowpass';
-          reverbFilter.frequency.value = 2600;
+          reverbFilter.frequency.value = 2100;
           reverbIn.connect(convolver);
           convolver.connect(reverbFilter);
           reverbFilter.connect(master);
@@ -1035,20 +1033,32 @@ export class SoundManager {
           reverbIn.connect(convolver);
           convolver.connect(master);
         }
+        // Gentle fixed BGM room ambiance send (post-fader, zero per-note reverb node churn)
+        const bgmReverbSend = ctx.createGain();
+        bgmReverbSend.gain.value = 0.22;
+        bgmDuck.connect(bgmReverbSend);
+        bgmReverbSend.connect(reverbIn);
         this.reverbInput = reverbIn;
       } catch {
         this.reverbInput = null;
       }
     }
 
-    // Reusable 1-second noise buffer for foley & percussion
+    // Reusable 1-second warm pink-smoothed noise buffer (eliminates harsh raw white static)
     if (typeof ctx.createBuffer === 'function') {
       try {
         const len = Math.max(1, Math.floor(ctx.sampleRate * 1.0));
         const buf = ctx.createBuffer(1, len, ctx.sampleRate);
         const data = buf.getChannelData(0);
+        let b0 = 0;
+        let b1 = 0;
+        let b2 = 0;
         for (let i = 0; i < len; i += 1) {
-          data[i] = Math.random() * 2 - 1;
+          const white = Math.random() * 2 - 1;
+          b0 = 0.99765 * b0 + white * 0.099046;
+          b1 = 0.963 * b1 + white * 0.2965164;
+          b2 = 0.57 * b2 + white * 1.0526913;
+          data[i] = Math.max(-0.95, Math.min(0.95, (b0 + b1 + b2 + white * 0.1848) * 0.22));
         }
         this.noiseBuffer = buf;
       } catch {
@@ -1070,12 +1080,18 @@ export class SoundManager {
   ): AudioBuffer {
     const sampleRate = ctx.sampleRate || 44100;
     const length = Math.max(1, Math.floor(sampleRate * durationSec));
+    const fadeInSamples = Math.max(1, Math.floor(sampleRate * 0.015));
     const impulse = ctx.createBuffer(2, length, sampleRate);
     for (let ch = 0; ch < 2; ch += 1) {
       const channelData = impulse.getChannelData(ch);
+      let lp = 0;
       for (let i = 0; i < length; i += 1) {
-        const env = Math.pow(1 - i / length, decay);
-        channelData[i] = (Math.random() * 2 - 1) * env;
+        const attack = i < fadeInSamples ? i / fadeInSamples : 1;
+        const env = attack * Math.pow(1 - i / length, decay);
+        const raw = (Math.random() * 2 - 1) * env;
+        // 1-pole lowpass smoothing removes gritty impulse crackle
+        lp = lp * 0.65 + raw * 0.35;
+        channelData[i] = lp;
       }
     }
     return impulse;
@@ -1087,7 +1103,8 @@ export class SoundManager {
     channel: 'sfx' | 'bgm',
     pan: number,
     reverbSendAmount: number,
-  ): void {
+  ): AudioNode[] {
+    const createdNodes: AudioNode[] = [];
     const targetBus =
       channel === 'bgm'
         ? (this.bgmBus ?? ctx.destination)
@@ -1102,16 +1119,20 @@ export class SoundManager {
       panner.pan.value = pan;
       sourceOutput.connect(panner);
       lastNode = panner;
+      createdNodes.push(panner);
     }
 
     lastNode.connect(targetBus);
 
-    if (reverbSendAmount > 0 && this.reverbInput) {
+    // Only route per-note reverb send for SFX (BGM has dedicated post-fader reverb bus)
+    if (channel === 'sfx' && reverbSendAmount > 0 && this.reverbInput) {
       const sendGain = ctx.createGain();
-      sendGain.gain.value = reverbSendAmount;
+      sendGain.gain.value = Math.min(0.25, reverbSendAmount) * this.sfxVolume;
       lastNode.connect(sendGain);
       sendGain.connect(this.reverbInput);
+      createdNodes.push(sendGain);
     }
+    return createdNodes;
   }
 
   private tone(
@@ -1129,35 +1150,50 @@ export class SoundManager {
   ): void {
     if (peakGain <= 0.0002) return;
 
+    // Guarantee start is slightly ahead of current render quantum so attack ramp never truncates/clicks
+    const t0 = Math.max(startTime, ctx.currentTime + 0.006);
+    const dur = Math.max(0.024, durationSec);
+    const tEnd = t0 + dur;
+
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
+    const nodesToCleanup: AudioNode[] = [osc, gain];
 
     osc.type = type;
-    osc.frequency.setValueAtTime(Math.max(20, startFreq), startTime);
-    osc.frequency.exponentialRampToValueAtTime(
-      Math.max(20, endFreq),
-      startTime + durationSec,
-    );
+    osc.frequency.setValueAtTime(Math.max(20, startFreq), t0);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), tEnd);
 
-    const attackSec = Math.min(0.014, durationSec * 0.25);
-    gain.gain.setValueAtTime(0.0001, startTime);
-    gain.gain.linearRampToValueAtTime(peakGain, startTime + attackSec);
-    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + durationSec);
+    const attackSec = Math.max(0.008, Math.min(0.018, dur * 0.25));
+    const releaseTailStart = Math.max(t0 + attackSec + 0.002, tEnd - 0.008);
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(peakGain, t0 + attackSec);
+    gain.gain.exponentialRampToValueAtTime(0.0002, releaseTailStart);
+    gain.gain.linearRampToValueAtTime(0, tEnd);
 
     if (lowpassHz && typeof ctx.createBiquadFilter === 'function') {
       const filter = ctx.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(lowpassHz, startTime);
-      filter.Q.setValueAtTime(0.7, startTime);
+      filter.frequency.setValueAtTime(lowpassHz, t0);
+      filter.Q.setValueAtTime(0.7, t0);
       osc.connect(filter);
       filter.connect(gain);
+      nodesToCleanup.push(filter);
     } else {
       osc.connect(gain);
     }
 
-    this.routeToChannel(ctx, gain, channel, pan, reverbSend);
-    osc.start(startTime);
-    osc.stop(startTime + durationSec + 0.015);
+    nodesToCleanup.push(...this.routeToChannel(ctx, gain, channel, pan, reverbSend));
+    osc.onended = () => {
+      for (const n of nodesToCleanup) {
+        try {
+          n.disconnect();
+        } catch {
+          // Already disconnected
+        }
+      }
+    };
+    osc.start(t0);
+    osc.stop(tEnd + 0.015);
   }
 
   private noiseBurst(
@@ -1180,33 +1216,46 @@ export class SoundManager {
       return;
     }
 
+    const t0 = Math.max(startTime, ctx.currentTime + 0.006);
+    const dur = Math.max(0.02, durationSec);
+    const tEnd = t0 + dur;
+
     const src = ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
 
     const gain = ctx.createGain();
-    const attackSec = Math.min(0.008, durationSec * 0.2);
-    gain.gain.setValueAtTime(0.0001, startTime);
-    gain.gain.linearRampToValueAtTime(peakGain, startTime + attackSec);
-    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + durationSec);
+    const nodesToCleanup: AudioNode[] = [src, gain];
+    const attackSec = Math.max(0.006, Math.min(0.014, dur * 0.25));
+    const releaseTailStart = Math.max(t0 + attackSec + 0.002, tEnd - 0.006);
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(peakGain, t0 + attackSec);
+    gain.gain.exponentialRampToValueAtTime(0.0002, releaseTailStart);
+    gain.gain.linearRampToValueAtTime(0, tEnd);
 
     if (typeof ctx.createBiquadFilter === 'function') {
       const filter = ctx.createBiquadFilter();
       filter.type = filterType;
-      filter.frequency.setValueAtTime(Math.max(40, startHz), startTime);
-      filter.frequency.exponentialRampToValueAtTime(
-        Math.max(40, endHz),
-        startTime + durationSec,
-      );
-      filter.Q.setValueAtTime(q, startTime);
+      filter.frequency.setValueAtTime(Math.max(40, startHz), t0);
+      filter.frequency.exponentialRampToValueAtTime(Math.max(40, endHz), tEnd);
+      filter.Q.setValueAtTime(q, t0);
       src.connect(filter);
       filter.connect(gain);
+      nodesToCleanup.push(filter);
     } else {
       src.connect(gain);
     }
 
-    this.routeToChannel(ctx, gain, channel, pan, 0);
-    // Start at a random offset in the 1s buffer so consecutive hits never sound identical
-    const offset = Math.random() * Math.max(0.05, 0.9 - durationSec);
-    src.start(startTime, offset, durationSec + 0.02);
+    nodesToCleanup.push(...this.routeToChannel(ctx, gain, channel, pan, 0));
+    src.onended = () => {
+      for (const n of nodesToCleanup) {
+        try {
+          n.disconnect();
+        } catch {
+          // Already disconnected
+        }
+      }
+    };
+    const offset = Math.random() * Math.max(0.05, 0.9 - dur);
+    src.start(t0, offset, dur + 0.02);
   }
 }
