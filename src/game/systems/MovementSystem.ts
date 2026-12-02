@@ -290,17 +290,36 @@ export class MovementSystem implements IGameSystem {
 
   private clampAndResolve(layout: SceneLayout): void {
     const r = this.player.radius;
-    const minX = layout.wallThickness + r;
-    const maxX = Math.max(minX, layout.width - layout.wallThickness - r);
+    const minX = Math.max(
+      layout.wallThickness + r,
+      layout.walkableMinX !== undefined ? layout.walkableMinX + r : layout.wallThickness + r,
+    );
+    const maxX = Math.max(
+      minX,
+      Math.min(
+        layout.width - layout.wallThickness - r,
+        layout.walkableMaxX !== undefined
+          ? layout.walkableMaxX - r
+          : layout.width - layout.wallThickness - r,
+      ),
+    );
     const minY = Math.max(
       layout.wallThickness + r,
-      layout.walkableMinY ?? layout.wallThickness + r,
+      layout.walkableMinY !== undefined
+        ? layout.sceneId === 'dungeon'
+          ? layout.walkableMinY + r
+          : layout.walkableMinY
+        : layout.wallThickness + r,
     );
     const maxY = Math.max(
       minY,
       Math.min(
         layout.height - layout.wallThickness - r,
-        layout.walkableMaxY ?? layout.height - layout.wallThickness - r,
+        layout.walkableMaxY !== undefined
+          ? layout.sceneId === 'dungeon'
+            ? layout.walkableMaxY - r
+            : layout.walkableMaxY
+          : layout.height - layout.wallThickness - r,
       ),
     );
 

@@ -45,7 +45,9 @@ export interface SceneLayout {
   readonly width: number;
   readonly height: number;
   readonly wallThickness: number;
-  /** Optional vertical corridor bounds for 2.5D side-view scenes (Kitchen). */
+  /** Optional playable floor bounds matching painted wall margins. */
+  readonly walkableMinX?: number;
+  readonly walkableMaxX?: number;
   readonly walkableMinY?: number;
   readonly walkableMaxY?: number;
   readonly spawnX: number;
@@ -256,12 +258,17 @@ export function getDungeonLayout(
     accent: '#d97757',
   };
 
+  // Exact inner cobblestone floor edges measured from all 4 hand-painted dungeon rooms:
+  // Left/right painted stone walls occupy ~10.5% each side; top wall+torches ~24.5–25.5%; bottom wall ~15%.
+  const walkableMinX = Math.round(width * 0.105);
+  const walkableMaxX = Math.round(width * 0.895);
   const walkableMinY = Math.round(
-    height * (biomeId === 'seafood_sewers' ? 0.25 : 0.22),
+    height * (biomeId === 'seafood_sewers' ? 0.255 : 0.245),
   );
-  const walkableMaxY = Math.round(height * 0.9);
+  const walkableMaxY = Math.round(height * 0.85);
+  const floorWidth = walkableMaxX - walkableMinX;
   const floorHeight = walkableMaxY - walkableMinY;
-  const cx = width / 2;
+  const cx = Math.round((walkableMinX + walkableMaxX) / 2);
   const cy = Math.round((walkableMinY + walkableMaxY) / 2);
   const makeObstacle = (
     id: string,
@@ -282,8 +289,8 @@ export function getDungeonLayout(
 
   const pillars: RectObstacle[] = [];
   const pillarSize = 76;
-  const offsetX = Math.round(width * 0.22);
-  const offsetY = Math.round(floorHeight * 0.24);
+  const offsetX = Math.round(floorWidth * 0.25);
+  const offsetY = Math.round(floorHeight * 0.25);
 
   if (layerIndex === 1) {
     // Layer 1: Classic 4 corner pillars with wide open center
@@ -295,29 +302,29 @@ export function getDungeonLayout(
     );
   } else if (layerIndex === 2) {
     // Layer 2: Twin horizontal stone baffles creating herding lanes
-    const barW = Math.round(width * 0.14);
+    const barW = Math.round(floorWidth * 0.16);
     const barH = 64;
     pillars.push(
-      makeObstacle('baffle_left', cx - width * 0.28 - barW / 2, cy - barH / 2, barW, barH),
-      makeObstacle('baffle_right', cx + width * 0.28 - barW / 2, cy - barH / 2, barW, barH),
-      makeObstacle('pillar_n', cx - pillarSize / 2, cy - offsetY * 1.1 - pillarSize / 2, pillarSize, pillarSize),
-      makeObstacle('pillar_s', cx - pillarSize / 2, cy + offsetY * 1.1 - pillarSize / 2, pillarSize, pillarSize),
+      makeObstacle('baffle_left', cx - floorWidth * 0.3 - barW / 2, cy - barH / 2, barW, barH),
+      makeObstacle('baffle_right', cx + floorWidth * 0.3 - barW / 2, cy - barH / 2, barW, barH),
+      makeObstacle('pillar_n', cx - pillarSize / 2, cy - offsetY * 1.12 - pillarSize / 2, pillarSize, pillarSize),
+      makeObstacle('pillar_s', cx - pillarSize / 2, cy + offsetY * 1.12 - pillarSize / 2, pillarSize, pillarSize),
     );
   } else if (layerIndex === 3) {
     // Layer 3: Staggered diamond arena with 6 smaller cover stones
     const s = 64;
     pillars.push(
-      makeObstacle('diag_nw', cx - width * 0.27 - s / 2, cy - floorHeight * 0.25 - s / 2, s, s),
-      makeObstacle('diag_ne', cx + width * 0.27 - s / 2, cy - floorHeight * 0.25 - s / 2, s, s),
-      makeObstacle('diag_w', cx - width * 0.14 - s / 2, cy + floorHeight * 0.04 - s / 2, s, s),
-      makeObstacle('diag_e', cx + width * 0.14 - s / 2, cy - floorHeight * 0.04 - s / 2, s, s),
-      makeObstacle('diag_sw', cx - width * 0.27 - s / 2, cy + floorHeight * 0.26 - s / 2, s, s),
-      makeObstacle('diag_se', cx + width * 0.27 - s / 2, cy + floorHeight * 0.26 - s / 2, s, s),
+      makeObstacle('diag_nw', cx - floorWidth * 0.3 - s / 2, cy - floorHeight * 0.26 - s / 2, s, s),
+      makeObstacle('diag_ne', cx + floorWidth * 0.3 - s / 2, cy - floorHeight * 0.26 - s / 2, s, s),
+      makeObstacle('diag_w', cx - floorWidth * 0.15 - s / 2, cy + floorHeight * 0.04 - s / 2, s, s),
+      makeObstacle('diag_e', cx + floorWidth * 0.15 - s / 2, cy - floorHeight * 0.04 - s / 2, s, s),
+      makeObstacle('diag_sw', cx - floorWidth * 0.3 - s / 2, cy + floorHeight * 0.27 - s / 2, s, s),
+      makeObstacle('diag_se', cx + floorWidth * 0.3 - s / 2, cy + floorHeight * 0.27 - s / 2, s, s),
     );
   } else {
     // Layer 4: Grand octagonal perimeter leaving a spacious central chamber for the Big Chest
     const s = 72;
-    const rx = Math.round(width * 0.31);
+    const rx = Math.round(floorWidth * 0.33);
     const ry = Math.round(floorHeight * 0.3);
     pillars.push(
       makeObstacle('ring_nw', cx - rx - s / 2, cy - ry - s / 2, s, s),
@@ -334,10 +341,12 @@ export function getDungeonLayout(
     width,
     height,
     wallThickness: WALL_THICKNESS,
+    walkableMinX,
+    walkableMaxX,
     walkableMinY,
     walkableMaxY,
     spawnX: cx,
-    spawnY: Math.round(walkableMinY + 76),
+    spawnY: Math.round(walkableMinY + 72),
     floorColor: palette.floor,
     floorAltColor: palette.floorAlt,
     wallColor: palette.wall,
@@ -353,7 +362,7 @@ export function getDungeonLayout(
         y: Math.max(WALL_THICKNESS + 4, walkableMinY - 46),
         width: 152,
         height: 48,
-        interactRadius: 54,
+        interactRadius: 56,
         accentColor: '#fbbf24',
         icon: '🚪',
       },

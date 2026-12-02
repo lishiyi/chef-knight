@@ -362,18 +362,6 @@ export class CanvasRenderer {
 
     if (bgImg) {
       ctx.drawImage(bgImg, 0, 0, width, height);
-      // In dungeon arenas, subtle border framing keeps cel-shaded sprites razor sharp;
-      // in the 2.5D side-view kitchen, render full-bleed without a top-down box border.
-      if (layout.sceneId === 'dungeon') {
-        ctx.strokeStyle = 'rgba(20, 14, 16, 0.72)';
-        ctx.lineWidth = 4;
-        ctx.strokeRect(
-          wallThickness,
-          wallThickness,
-          width - wallThickness * 2,
-          height - wallThickness * 2,
-        );
-      }
       return;
     }
 
@@ -440,27 +428,72 @@ export class CanvasRenderer {
     ctx.translate(trap.x, trap.y);
     ctx.rotate(angle);
 
-    // 1) Water lane warning / active rushing stream
+    // 1) Diegetic water-ripple surge telegraph (zero wireframe dashed rectangles!)
     if (trap.phase === 'telegraph') {
-      const progress = 1 - Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)));
-      ctx.fillStyle = 'rgba(6, 182, 212, 0.16)';
+      const progress =
+        1 -
+        Math.max(
+          0,
+          Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)),
+        );
+
+      // Soft feathered translucent aqua mist lane fading organically to transparent at both edges
+      const laneGrad = ctx.createLinearGradient(0, -halfW, 0, halfW);
+      const baseAlpha = 0.1 + progress * 0.14 + pulse * 0.04;
+      laneGrad.addColorStop(0, 'rgba(56, 189, 248, 0)');
+      laneGrad.addColorStop(0.18, `rgba(56, 189, 248, ${(baseAlpha * 0.85).toFixed(3)})`);
+      laneGrad.addColorStop(0.5, `rgba(103, 232, 249, ${(baseAlpha * 1.15).toFixed(3)})`);
+      laneGrad.addColorStop(0.82, `rgba(56, 189, 248, ${(baseAlpha * 0.85).toFixed(3)})`);
+      laneGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = laneGrad;
       ctx.fillRect(0, -halfW, len, halfW * 2);
 
-      // Dashed aqua channel lane boundary
-      ctx.strokeStyle = '#38bdf8';
-      ctx.globalAlpha = 0.6 + pulse * 0.35;
-      ctx.lineWidth = 2.6;
-      ctx.setLineDash([12, 10]);
-      ctx.lineDashOffset = -elapsedSec * 90;
-      ctx.strokeRect(2, -halfW, len - 4, halfW * 2);
-      ctx.setLineDash([]);
-
-      // Swelling water surge preview at pipe mouth
-      ctx.globalAlpha = 0.55;
-      ctx.fillStyle = '#67e8f9';
+      // Delicate translucent water-edge shimmer ribbons (smooth solid fade, no harsh dashes)
+      ctx.strokeStyle = `rgba(125, 211, 252, ${(0.22 + progress * 0.25).toFixed(3)})`;
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.ellipse(18 + progress * 26, 0, 14 + progress * 18, halfW * (0.4 + progress * 0.45), 0, 0, Math.PI * 2);
+      ctx.moveTo(10, -halfW + 3);
+      ctx.lineTo(len - 10, -halfW + 3);
+      ctx.moveTo(10, halfW - 3);
+      ctx.lineTo(len - 10, halfW - 3);
+      ctx.stroke();
+
+      // Gliding translucent curved wave-crest chevrons showing flow direction & exact lane width
+      const spacing = 86;
+      const scroll = (elapsedSec * (150 + progress * 120)) % spacing;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (let wx = scroll; wx < len - 18; wx += spacing) {
+        const edgeFade = Math.min(1, wx / 70, (len - wx) / 90);
+        ctx.strokeStyle = `rgba(186, 230, 253, ${((0.28 + progress * 0.42) * edgeFade).toFixed(3)})`;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(wx - 12, -halfW * 0.62);
+        ctx.quadraticCurveTo(wx + 12, 0, wx - 12, halfW * 0.62);
+        ctx.stroke();
+      }
+
+      // Building turquoise foam pressure surge & spray droplets right at the pipe mouth
+      const surgeLen = 28 + progress * 56;
+      const mouthGrad = ctx.createRadialGradient(14, 0, 4, 14 + surgeLen * 0.4, 0, surgeLen);
+      mouthGrad.addColorStop(0, `rgba(224, 242, 254, ${(0.65 + progress * 0.28).toFixed(2)})`);
+      mouthGrad.addColorStop(0.5, `rgba(56, 189, 248, ${(0.42 + progress * 0.25).toFixed(2)})`);
+      mouthGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = mouthGrad;
+      ctx.beginPath();
+      ctx.ellipse(14 + surgeLen * 0.35, 0, surgeLen * 0.72, halfW * (0.52 + progress * 0.42), 0, 0, Math.PI * 2);
       ctx.fill();
+
+      // Tiny bubbling froth droplets vibrating out of the grate
+      ctx.fillStyle = `rgba(224, 242, 254, ${(0.55 + progress * 0.35).toFixed(2)})`;
+      for (let d = 0; d < 5; d += 1) {
+        const dt = (elapsedSec * 3.2 + d * 0.21) % 1;
+        const dx = 12 + dt * (26 + progress * 48);
+        const dy = Math.sin(d * 2.3 + elapsedSec * 6) * halfW * 0.58;
+        ctx.beginPath();
+        ctx.arc(dx, dy, 2.5 + (1 - dt) * 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
     } else if (trap.phase === 'active') {
       // Main rushing turquoise sewer stream
       const grad = ctx.createLinearGradient(0, -halfW, 0, halfW);
@@ -553,36 +586,45 @@ export class CanvasRenderer {
         );
       const r = trap.radius;
 
-      // Growing dark impact shadow on the cavern floor
+      // Soft pulsing crimson-pink radial impact zone wash (replaces harsh dashed wireframe circle!)
+      const warnGrad = ctx.createRadialGradient(trap.x, trap.y, 4, trap.x, trap.y, r);
+      warnGrad.addColorStop(0, `rgba(244, 63, 94, ${(0.06 + progress * 0.14).toFixed(3)})`);
+      warnGrad.addColorStop(0.72, `rgba(251, 113, 133, ${(0.14 + progress * 0.16).toFixed(3)})`);
+      warnGrad.addColorStop(1, `rgba(251, 113, 133, ${(0.28 + pulse * 0.14).toFixed(3)})`);
+      ctx.fillStyle = warnGrad;
+      ctx.beginPath();
+      ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Delicate smooth solid boundary rim
+      ctx.strokeStyle = `rgba(253, 164, 175, ${(0.45 + progress * 0.38).toFixed(2)})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Growing dark overhead boulder shadow on the cavern floor
       ctx.beginPath();
       ctx.ellipse(
         trap.x,
-        trap.y + 6,
-        r * (0.35 + progress * 0.65),
-        r * (0.24 + progress * 0.56),
+        trap.y + 5,
+        r * (0.28 + progress * 0.68),
+        r * (0.2 + progress * 0.56),
         0,
         0,
         Math.PI * 2,
       );
-      ctx.fillStyle = 'rgba(20, 10, 18, 0.52)';
+      ctx.fillStyle = `rgba(18, 8, 16, ${(0.3 + progress * 0.34).toFixed(2)})`;
       ctx.fill();
 
-      // Dotted red/pink target impact ring
-      ctx.beginPath();
-      ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
-      ctx.strokeStyle = '#fb7185';
-      ctx.globalAlpha = 0.65 + pulse * 0.35;
-      ctx.lineWidth = 3;
-      ctx.setLineDash([8, 6]);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Inner converging countdown ring
-      ctx.beginPath();
-      ctx.arc(trap.x, trap.y, Math.max(8, r * (1 - progress * 0.85)), 0, Math.PI * 2);
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 2.4;
-      ctx.stroke();
+      // Subtle ceiling pebbles / pink sugar dust trickling down before impact
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.75)';
+      for (let k = 0; k < 3; k += 1) {
+        const pt = (elapsedSec * 2.4 + k * 0.33) % 1;
+        const px = trap.x + Math.sin(k * 2.1 + trap.x) * r * 0.42;
+        const py = trap.y - (1 - pt) * 76;
+        ctx.beginPath();
+        ctx.arc(px, py, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       // Descending faceted cavern rock dropping from ceiling in the last 45% of telegraph
       if (progress > 0.52) {
@@ -2230,15 +2272,33 @@ export class CanvasRenderer {
         const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 24);
         if (def?.aiType === 'snapper') {
           const snapR = def.aiParams?.['snapRange'] ?? 84;
+          const snapGrad = ctx.createRadialGradient(
+            enemy.x,
+            enemy.y,
+            enemy.radius * 0.4,
+            enemy.x,
+            enemy.y,
+            snapR,
+          );
+          snapGrad.addColorStop(0, `rgba(251, 146, 60, ${0.06 + pulse * 0.05})`);
+          snapGrad.addColorStop(0.75, `rgba(244, 63, 94, ${0.14 + pulse * 0.09})`);
+          snapGrad.addColorStop(1, `rgba(244, 63, 94, ${0.26 + pulse * 0.1})`);
           ctx.beginPath();
           ctx.arc(enemy.x, enemy.y, snapR, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(244, 63, 94, ${0.14 + pulse * 0.1})`;
+          ctx.fillStyle = snapGrad;
           ctx.fill();
-          ctx.setLineDash([7, 5]);
-          ctx.strokeStyle = '#fb7185';
-          ctx.lineWidth = 3;
+
+          // Smooth outer warning halo + expanding inner shockwave pulse
+          ctx.strokeStyle = `rgba(253, 164, 175, ${0.42 + pulse * 0.22})`;
+          ctx.lineWidth = 1.6;
           ctx.stroke();
-          ctx.setLineDash([]);
+
+          const rippleR = enemy.radius + (snapR - enemy.radius) * ((elapsedSec * 2.2) % 1);
+          ctx.beginPath();
+          ctx.arc(enemy.x, enemy.y, rippleR, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(254, 205, 211, ${0.38 * (1 - ((elapsedSec * 2.2) % 1))})`;
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
         } else {
           ctx.beginPath();
           ctx.arc(enemy.x, enemy.y, enemy.radius + 9 + pulse * 3, 0, Math.PI * 2);
@@ -2378,55 +2438,105 @@ export class CanvasRenderer {
     const grad = ctx.createRadialGradient(
       player.x,
       player.y,
-      player.radius * 0.6,
+      player.radius * 0.75,
       player.x,
       player.y,
       range,
     );
     if (highContrast) {
       grad.addColorStop(0, 'rgba(250, 204, 21, 0.08)');
-      grad.addColorStop(1, 'rgba(250, 204, 21, 0.36)');
+      grad.addColorStop(1, 'rgba(250, 204, 21, 0.34)');
     } else {
-      grad.addColorStop(0, 'rgba(254, 243, 199, 0.02)');
-      grad.addColorStop(0.75, 'rgba(254, 243, 199, 0.1)');
-      grad.addColorStop(1, 'rgba(254, 243, 199, 0.2)');
+      grad.addColorStop(0, 'rgba(254, 243, 199, 0)');
+      grad.addColorStop(0.62, 'rgba(254, 243, 199, 0.025)');
+      grad.addColorStop(0.92, 'rgba(254, 243, 199, 0.075)');
+      grad.addColorStop(1, 'rgba(254, 243, 199, 0.11)');
     }
     ctx.fillStyle = grad;
     ctx.fill();
 
-    // Subtle outer reach arc rim instead of heavy black pie-slice outlines
-    ctx.beginPath();
-    if (arcDeg >= 355) {
-      ctx.arc(player.x, player.y, range, 0, Math.PI * 2);
-    } else {
-      ctx.arc(player.x, player.y, range, startAngle, endAngle);
-    }
-    ctx.strokeStyle = highContrast
-      ? '#fde047'
-      : 'rgba(254, 243, 199, 0.62)';
-    ctx.lineWidth = highContrast ? 3 : 2;
-    ctx.lineCap = 'round';
-    ctx.stroke();
-
-    if (arcDeg < 355) {
+    if (highContrast) {
+      // High-contrast accessibility mode keeps bold clear rim + radial guides
       ctx.beginPath();
-      ctx.moveTo(player.x, player.y);
-      ctx.lineTo(
-        player.x + Math.cos(startAngle) * range,
-        player.y + Math.sin(startAngle) * range,
-      );
-      ctx.moveTo(player.x, player.y);
-      ctx.lineTo(
-        player.x + Math.cos(endAngle) * range,
-        player.y + Math.sin(endAngle) * range,
-      );
-      ctx.strokeStyle = highContrast
-        ? 'rgba(255, 255, 255, 0.7)'
-        : 'rgba(254, 243, 199, 0.25)';
-      ctx.lineWidth = 1.4;
-      ctx.setLineDash([5, 5]);
+      if (arcDeg >= 355) {
+        ctx.arc(player.x, player.y, range, 0, Math.PI * 2);
+      } else {
+        ctx.arc(player.x, player.y, range, startAngle, endAngle);
+      }
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
       ctx.stroke();
-      ctx.setLineDash([]);
+
+      if (arcDeg < 355) {
+        ctx.beginPath();
+        ctx.moveTo(player.x, player.y);
+        ctx.lineTo(
+          player.x + Math.cos(startAngle) * range,
+          player.y + Math.sin(startAngle) * range,
+        );
+        ctx.moveTo(player.x, player.y);
+        ctx.lineTo(
+          player.x + Math.cos(endAngle) * range,
+          player.y + Math.sin(endAngle) * range,
+        );
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([5, 5]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    } else {
+      // Whisper-light tapered outer crescent sheen (no heavy solid circle or radial pie lines)
+      if (arcDeg >= 355) {
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, range, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(254, 243, 199, 0.22)';
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+      } else {
+        const segs = 14;
+        const step = (endAngle - startAngle) / segs;
+        ctx.lineCap = 'round';
+        for (let i = 0; i < segs; i += 1) {
+          const tMid = (i + 0.5) / segs;
+          const taper = Math.pow(Math.sin(tMid * Math.PI), 0.85);
+          const alpha = 0.04 + taper * 0.28;
+          ctx.beginPath();
+          ctx.arc(
+            player.x,
+            player.y,
+            range,
+            startAngle + i * step,
+            startAngle + (i + 1) * step + 0.008,
+          );
+          ctx.strokeStyle = `rgba(254, 243, 199, ${alpha.toFixed(3)})`;
+          ctx.lineWidth = 1.1 + taper * 0.65;
+          ctx.stroke();
+        }
+      }
+
+      // Delicate outer-rim center chevron tick indicating exact facing direction
+      const tipX = player.x + Math.cos(player.aimAngleRad) * (range + 3.5);
+      const tipY = player.y + Math.sin(player.aimAngleRad) * (range + 3.5);
+      const backAngle = player.aimAngleRad + Math.PI;
+      const wingDist = 5.5;
+      const wingSpread = 0.58;
+      ctx.beginPath();
+      ctx.moveTo(
+        tipX + Math.cos(backAngle - wingSpread) * wingDist,
+        tipY + Math.sin(backAngle - wingSpread) * wingDist,
+      );
+      ctx.lineTo(tipX, tipY);
+      ctx.lineTo(
+        tipX + Math.cos(backAngle + wingSpread) * wingDist,
+        tipY + Math.sin(backAngle + wingSpread) * wingDist,
+      );
+      ctx.strokeStyle = 'rgba(254, 243, 199, 0.42)';
+      ctx.lineWidth = 1.5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.stroke();
     }
     ctx.restore();
   }

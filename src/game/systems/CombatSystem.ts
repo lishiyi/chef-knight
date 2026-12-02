@@ -1401,10 +1401,10 @@ export class CombatSystem implements IGameSystem {
 
     // Advance active Rolling Pin projectiles with arena wall & pillar bouncing
     const pinPad = 18;
-    const minPinX = layout.wallThickness + pinPad;
-    const maxPinX = layout.width - layout.wallThickness - pinPad;
-    const minPinY = layout.wallThickness + pinPad;
-    const maxPinY = layout.height - layout.wallThickness - pinPad;
+    const minPinX = (layout.walkableMinX ?? layout.wallThickness) + pinPad;
+    const maxPinX = (layout.walkableMaxX ?? layout.width - layout.wallThickness) - pinPad;
+    const minPinY = (layout.walkableMinY ?? layout.wallThickness) + pinPad;
+    const maxPinY = (layout.walkableMaxY ?? layout.height - layout.wallThickness) - pinPad;
 
     for (let i = this.rollingPins.length - 1; i >= 0; i -= 1) {
       const pin = this.rollingPins[i]!;
@@ -1744,11 +1744,17 @@ export class CombatSystem implements IGameSystem {
 
         // Falling Cavern Rocks pick a fresh floor target each cycle (biased near player's zone)
         if (trap.mechanic === 'falling_rock') {
-          const margin = layout.wallThickness + trap.radius + 16;
-          const minX = margin;
-          const maxX = Math.max(minX + 1, layout.width - margin);
-          const minY = margin;
-          const maxY = Math.max(minY + 1, layout.height - margin);
+          const pad = trap.radius + 16;
+          const minX = (layout.walkableMinX ?? layout.wallThickness) + pad;
+          const maxX = Math.max(
+            minX + 1,
+            (layout.walkableMaxX ?? layout.width - layout.wallThickness) - pad,
+          );
+          const minY = (layout.walkableMinY ?? layout.wallThickness) + pad;
+          const maxY = Math.max(
+            minY + 1,
+            (layout.walkableMaxY ?? layout.height - layout.wallThickness) - pad,
+          );
           const offsetAngle = rng() * Math.PI * 2;
           const offsetDist = 70 + rng() * 210;
           const candX = player.x + Math.cos(offsetAngle) * offsetDist;
@@ -1964,15 +1970,19 @@ export class CombatSystem implements IGameSystem {
         }
 
         // Bounce wander heading gently away from arena walls
-        const wallMargin = layout.wallThickness + enemy.radius + 24;
-        if (enemy.x < wallMargin && enemy.chargeDirX < 0) {
+        const pad = enemy.radius + 24;
+        const minWanderX = (layout.walkableMinX ?? layout.wallThickness) + pad;
+        const maxWanderX = (layout.walkableMaxX ?? layout.width - layout.wallThickness) - pad;
+        const minWanderY = (layout.walkableMinY ?? layout.wallThickness) + pad;
+        const maxWanderY = (layout.walkableMaxY ?? layout.height - layout.wallThickness) - pad;
+        if (enemy.x < minWanderX && enemy.chargeDirX < 0) {
           enemy.chargeDirX = Math.abs(enemy.chargeDirX);
-        } else if (enemy.x > layout.width - wallMargin && enemy.chargeDirX > 0) {
+        } else if (enemy.x > maxWanderX && enemy.chargeDirX > 0) {
           enemy.chargeDirX = -Math.abs(enemy.chargeDirX);
         }
-        if (enemy.y < wallMargin && enemy.chargeDirY < 0) {
+        if (enemy.y < minWanderY && enemy.chargeDirY < 0) {
           enemy.chargeDirY = Math.abs(enemy.chargeDirY);
-        } else if (enemy.y > layout.height - wallMargin && enemy.chargeDirY > 0) {
+        } else if (enemy.y > maxWanderY && enemy.chargeDirY > 0) {
           enemy.chargeDirY = -Math.abs(enemy.chargeDirY);
         }
 
@@ -2206,17 +2216,26 @@ export class CombatSystem implements IGameSystem {
     radius: number,
     layout: SceneLayout,
   ): void {
-    const minX = layout.wallThickness + radius;
-    const maxX = Math.max(minX, layout.width - layout.wallThickness - radius);
+    const minX = Math.max(
+      layout.wallThickness + radius,
+      (layout.walkableMinX ?? layout.wallThickness) + radius,
+    );
+    const maxX = Math.max(
+      minX,
+      Math.min(
+        layout.width - layout.wallThickness - radius,
+        (layout.walkableMaxX ?? layout.width - layout.wallThickness) - radius,
+      ),
+    );
     const minY = Math.max(
       layout.wallThickness + radius,
-      layout.walkableMinY ?? layout.wallThickness + radius,
+      (layout.walkableMinY ?? layout.wallThickness) + radius,
     );
     const maxY = Math.max(
       minY,
       Math.min(
         layout.height - layout.wallThickness - radius,
-        layout.walkableMaxY ?? layout.height - layout.wallThickness - radius,
+        (layout.walkableMaxY ?? layout.height - layout.wallThickness) - radius,
       ),
     );
 

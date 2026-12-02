@@ -177,8 +177,12 @@ export class SpawnSystem implements IGameSystem {
     const trapDef = biome.trap;
     if (trapDef.mechanic === 'sewer_stream') {
       const streamCount = layerIndex >= 3 ? 3 : 2;
-      const innerW = layout.width - layout.wallThickness * 2;
-      const innerH = layout.height - layout.wallThickness * 2;
+      const floorMinX = layout.walkableMinX ?? layout.wallThickness;
+      const floorMaxX = layout.walkableMaxX ?? layout.width - layout.wallThickness;
+      const floorMinY = layout.walkableMinY ?? layout.wallThickness;
+      const floorMaxY = layout.walkableMaxY ?? layout.height - layout.wallThickness;
+      const innerW = Math.max(200, floorMaxX - floorMinX);
+      const innerH = Math.max(180, floorMaxY - floorMinY);
       for (let i = 0; i < streamCount; i += 1) {
         this.entitySeq += 1;
         // Alternate vertical top-wall pipes and horizontal left-wall pipes, avoiding center player spawn
@@ -189,22 +193,22 @@ export class SpawnSystem implements IGameSystem {
         let dirY: number;
         let length: number;
         if (horizontal) {
-          const laneFrac = i === 1 ? 0.26 : 0.74;
-          x = layout.wallThickness;
-          y = layout.wallThickness + innerH * laneFrac;
+          const laneFrac = i === 1 ? 0.3 : 0.72;
+          x = floorMinX;
+          y = floorMinY + innerH * laneFrac;
           if (Math.abs(y - playerY) < trapDef.radius + 55) {
-            y = layout.wallThickness + innerH * (laneFrac < 0.5 ? 0.78 : 0.22);
+            y = floorMinY + innerH * (laneFrac < 0.5 ? 0.76 : 0.26);
           }
           dirX = 1;
           dirY = 0;
           length = innerW;
         } else {
           const laneFrac = i === 0 ? 0.26 : 0.74;
-          x = layout.wallThickness + innerW * laneFrac;
+          x = floorMinX + innerW * laneFrac;
           if (Math.abs(x - playerX) < trapDef.radius + 55) {
-            x = layout.wallThickness + innerW * (laneFrac < 0.5 ? 0.76 : 0.24);
+            x = floorMinX + innerW * (laneFrac < 0.5 ? 0.76 : 0.24);
           }
-          y = layout.wallThickness;
+          y = floorMinY;
           dirX = 0;
           dirY = 1;
           length = innerH;
@@ -553,8 +557,17 @@ export class SpawnSystem implements IGameSystem {
     rng: () => number,
   ): { x: number; y: number } {
     const margin = layout.wallThickness + radius + 18;
-    const minX = margin;
-    const maxX = Math.max(minX, layout.width - margin);
+    const minX = Math.max(
+      margin,
+      (layout.walkableMinX ?? layout.wallThickness) + radius + 12,
+    );
+    const maxX = Math.max(
+      minX,
+      Math.min(
+        layout.width - margin,
+        (layout.walkableMaxX ?? layout.width - layout.wallThickness) - radius - 12,
+      ),
+    );
     const minY = Math.max(
       margin,
       (layout.walkableMinY ?? layout.wallThickness) + radius + 12,
