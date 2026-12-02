@@ -30,7 +30,7 @@ import type {
 } from '@/game/core/DungeonEntities';
 import type { EventBus } from '@/game/core/EventBus';
 import type { SceneLayout } from '@/game/core/SceneLayout';
-import type { SfxKind } from '@/game/core/SoundManager';
+import { getEnemyDeathSfx, type SfxKind } from '@/game/core/SoundManager';
 import { SpatialHash } from '@/game/core/SpatialHash';
 import {
   distancePointToRect,
@@ -109,9 +109,32 @@ export interface CombatStepCallbacks {
   readonly onScrollCollected: (recipeId: string) => void;
   readonly onSpawnerEmitChild: (parent: EnemyEntity) => void;
   readonly onSignatureTriggered: (skillId: SignatureSkillId) => void;
-  readonly onPlaySfx: (kind: SfxKind) => void;
+  readonly onPlaySfx: (kind: SfxKind, worldX?: number) => void;
   readonly onHitStop: (durationSec: number) => void;
   readonly onCameraShake: (intensity: number, durationSec: number) => void;
+  readonly onDirectionalKick?: (dx: number, dy: number, magnitudePx: number) => void;
+  readonly onSlashTrail?: (options: {
+    x: number;
+    y: number;
+    aimAngleRad: number;
+    arcRad: number;
+    range: number;
+    isCrit?: boolean;
+  }) => void;
+  readonly onDecal?: (options: {
+    x: number;
+    y: number;
+    radius: number;
+    color: string;
+    kind: 'splat' | 'scorch' | 'crack' | 'sugar';
+  }) => void;
+  readonly onShockwave?: (options: {
+    x: number;
+    y: number;
+    radius: number;
+    color: string;
+    durationSec?: number;
+  }) => void;
   readonly onTrapPushPlayer?: (dx: number, dy: number) => void;
   readonly onParticles?: (options: {
     x: number;
@@ -121,13 +144,19 @@ export interface CombatStepCallbacks {
     speed?: number;
     size?: number;
     lifeSec?: number;
-    shape?: 'circle' | 'spark';
+    shape?: 'circle' | 'spark' | 'crumb' | 'ring' | 'steam' | 'confetti';
   }) => void;
   readonly onFloatingText: (
     x: number,
     y: number,
     text: string,
     color: string,
+    meta?: {
+      isCrit?: boolean;
+      targetKey?: string;
+      numericValue?: number;
+      prefix?: string;
+    },
   ) => void;
 }
 
@@ -758,6 +787,7 @@ export class CombatSystem implements IGameSystem {
       chest.y - chest.radius - 12,
       `-${applied}`,
       chest.isBigChest ? '#fde047' : '#86efac',
+      { targetKey: chest.id, numericValue: applied, prefix: '-' },
     );
     callbacks.onParticles?.({
       x: chest.x,
@@ -773,7 +803,7 @@ export class CombatSystem implements IGameSystem {
     if (chest.hp <= 0) {
       return this.openChest(chest, callbacks);
     }
-    callbacks.onPlaySfx('hit');
+    callbacks.onPlaySfx('hit', chest.x);
     callbacks.onCameraShake(chest.isBigChest ? 2.4 : 1.5, 0.08);
     return false;
   }
@@ -786,16 +816,30 @@ export class CombatSystem implements IGameSystem {
     chest.opened = true;
     chest.hp = 0;
     callbacks.onChestOpened(chest);
-    callbacks.onPlaySfx('chest');
+    callbacks.onPlaySfx('chest', chest.x);
+    callbacks.onShockwave?.({
+      x: chest.x,
+      y: chest.y,
+      radius: chest.isBigChest ? 96 : 56,
+      color: chest.isBigChest ? '#fde047' : '#4ade80',
+      durationSec: chest.isBigChest ? 0.36 : 0.24,
+    });
+    callbacks.onDecal?.({
+      x: chest.x,
+      y: chest.y + chest.radius * 0.45,
+      radius: chest.isBigChest ? 34 : 20,
+      color: chest.isBigChest ? '#f59e0b' : '#22c55e',
+      kind: 'crack',
+    });
     callbacks.onParticles?.({
       x: chest.x,
       y: chest.y,
       color: chest.isBigChest ? '#fde047' : '#4ade80',
-      count: chest.isBigChest ? 22 : 12,
+      count: chest.isBigChest ? 24 : 12,
       speed: chest.isBigChest ? 210 : 140,
       size: chest.isBigChest ? 6 : 4.5,
       lifeSec: 0.55,
-      shape: 'spark',
+      shape: chest.isBigChest ? 'confetti' : 'spark',
     });
     this.eventBus?.emit('chest:opened', {
       greenGems: chest.greenGems,
@@ -808,6 +852,7 @@ export class CombatSystem implements IGameSystem {
         ? `👑 大宝箱 +${chest.greenGems} 💚`
         : `+${chest.greenGems} 💚`,
       '#4ade80',
+      { isCrit: chest.isBigChest },
     );
     if (chest.isBigChest) {
       callbacks.onSpiceBagCollected?.(2);
@@ -866,6 +911,7 @@ export class CombatSystem implements IGameSystem {
     dropRateMult: number;
     textColor?: string;
     isSignature?: boolean;
+    isCrit?: boolean;
     suppressChainSplash?: boolean;
     callbacks: CombatStepCallbacks;
     rng: () => number;
@@ -880,6 +926,7 @@ export class CombatSystem implements IGameSystem {
       dropRateMult,
       textColor = '#fef08a',
       isSignature = false,
+      isCrit = false,
       suppressChainSplash = false,
       callbacks,
       rng,
@@ -983,8 +1030,14 @@ export class CombatSystem implements IGameSystem {
     callbacks.onFloatingText(
       enemy.x,
       enemy.y - enemy.radius - 6,
-      `-${appliedDamage}`,
+      isCrit ? `-${appliedDamage}!` : `-${appliedDamage}`,
       displayColor,
+      {
+        isCrit,
+        targetKey: enemy.id,
+        numericValue: appliedDamage,
+        prefix: '-',
+      },
     );
 
     if (enemy.hp <= 0) {
@@ -999,20 +1052,39 @@ export class CombatSystem implements IGameSystem {
         y: deadY,
       });
       callbacks.onEnemyDefeated(deadDefId);
-      callbacks.onPlaySfx('kill');
+      callbacks.onPlaySfx(getEnemyDeathSfx(deadDefId), deadX);
       if (this.hitFlashEnabled) {
         callbacks.onHitStop(0.032);
       }
       callbacks.onCameraShake(3.2, 0.1);
+      const splatColor =
+        enemyDef?.visual.fillColor ?? enemyDef?.visual.strokeColor ?? '#fef08a';
+      callbacks.onDecal?.({
+        x: deadX,
+        y: deadY + enemy.radius * 0.45,
+        radius: Math.max(14, enemy.radius * 0.95),
+        color: splatColor,
+        kind:
+          deadDefId === 'gummy_knight' || deadDefId === 'marshmallow_puff'
+            ? 'sugar'
+            : 'splat',
+      });
+      callbacks.onShockwave?.({
+        x: deadX,
+        y: deadY,
+        radius: Math.max(26, enemy.radius * 1.9),
+        color: enemyDef?.visual.strokeColor ?? '#fef08a',
+        durationSec: 0.22,
+      });
       callbacks.onParticles?.({
         x: deadX,
         y: deadY,
-        color: enemyDef?.visual.strokeColor ?? '#fef08a',
+        color: splatColor,
         count: 11,
-        speed: 155,
+        speed: 165,
         size: 5,
-        lifeSec: 0.42,
-        shape: 'circle',
+        lifeSec: 0.44,
+        shape: 'crumb',
       });
       this.spawnGuaranteedDrop(enemy, dropRateMult, rng);
 
@@ -1042,6 +1114,20 @@ export class CombatSystem implements IGameSystem {
       // Biome 4 Pepperoni Slime: sizzling spicy oil splash damages surrounding enemies!
       if (deadDefId === 'pepperoni_slime' && !suppressChainSplash) {
         const splashDmg = Math.max(1, Math.round(this.playerCombat.damage * 0.45));
+        callbacks.onDecal?.({
+          x: deadX,
+          y: deadY + 6,
+          radius: 42,
+          color: '#f97316',
+          kind: 'scorch',
+        });
+        callbacks.onShockwave?.({
+          x: deadX,
+          y: deadY,
+          radius: 112,
+          color: '#f97316',
+          durationSec: 0.28,
+        });
         callbacks.onParticles?.({
           x: deadX,
           y: deadY,
@@ -1093,14 +1179,14 @@ export class CombatSystem implements IGameSystem {
       return { killed: true, enemy };
     }
 
-    callbacks.onPlaySfx('hit');
+    callbacks.onPlaySfx(isCrit ? 'crit' : 'hit', enemy.x);
     callbacks.onParticles?.({
       x: enemy.x,
       y: enemy.y,
-      color: displayColor,
-      count: 5,
-      speed: 115,
-      size: 3.5,
+      color: isCrit ? '#fde047' : displayColor,
+      count: isCrit ? 9 : 5,
+      speed: isCrit ? 170 : 115,
+      size: isCrit ? 4.5 : 3.5,
       lifeSec: 0.24,
       shape: 'spark',
     });
@@ -1118,7 +1204,7 @@ export class CombatSystem implements IGameSystem {
     rng: () => number,
   ): boolean {
     this.playerCombat.cooldownRemainingSec = this.playerCombat.attackCooldownSec;
-    callbacks.onPlaySfx('swing');
+    callbacks.onPlaySfx('swing', player.x);
 
     this.slashEffects.push({
       x: player.x,
@@ -1179,12 +1265,30 @@ export class CombatSystem implements IGameSystem {
       ? Math.round(this.playerCombat.damage * 1.25)
       : this.playerCombat.damage;
 
+    callbacks.onSlashTrail?.({
+      x: player.x,
+      y: player.y,
+      aimAngleRad: player.aimAngleRad,
+      arcRad: (this.playerCombat.attackArcDeg * Math.PI) / 180,
+      range: this.playerCombat.attackRange,
+      isCrit: isMultiCleave,
+    });
+
+    if (hitIndices.length > 0) {
+      callbacks.onDirectionalKick?.(
+        Math.cos(player.aimAngleRad),
+        Math.sin(player.aimAngleRad),
+        isMultiCleave ? 5.2 : 2.6,
+      );
+    }
+
     if (isMultiCleave) {
       callbacks.onFloatingText(
         player.x + Math.cos(player.aimAngleRad) * 44,
         player.y + Math.sin(player.aimAngleRad) * 44 - 22,
         `🔥 横扫 ×${hitIndices.length}！`,
         '#fbbf24',
+        { isCrit: true },
       );
       callbacks.onParticles?.({
         x: player.x + Math.cos(player.aimAngleRad) * 52,
@@ -1214,6 +1318,7 @@ export class CombatSystem implements IGameSystem {
         biomeId,
         dropRateMult,
         textColor: isMultiCleave ? '#fde047' : '#fef08a',
+        isCrit: isMultiCleave,
         callbacks,
         rng,
       });
@@ -1673,8 +1778,22 @@ export class CombatSystem implements IGameSystem {
           });
         }
 
-        callbacks.onPlaySfx('hammer');
+        callbacks.onPlaySfx('hammer', sx);
         callbacks.onCameraShake(7.5, 0.22);
+        callbacks.onShockwave?.({
+          x: sx,
+          y: sy,
+          radius: hammer.radius * 1.1,
+          color: '#fb923c',
+          durationSec: 0.34,
+        });
+        callbacks.onDecal?.({
+          x: sx,
+          y: sy + 4,
+          radius: hammer.radius * 0.52,
+          color: '#f97316',
+          kind: 'crack',
+        });
         if (this.hitFlashEnabled) {
           callbacks.onHitStop(0.042);
         }

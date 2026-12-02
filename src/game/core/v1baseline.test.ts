@@ -293,7 +293,7 @@ describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
       ...SKILL_TREE_NODES.map((n) => getSkillNodeSpriteUrl(n.id)),
     ]);
 
-    expect(allUrls.size).toBe(81);
+    expect(allUrls.size).toBe(84);
     for (const url of allUrls) {
       const assetsIdx = url.indexOf('assets/');
       const rel = assetsIdx >= 0 ? url.slice(assetsIdx) : url.replace(/^\//, '');

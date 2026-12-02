@@ -14,6 +14,7 @@ import {
   type BiomeId,
   type ControlMode,
   type CurrencyType,
+  type GraphicsQuality,
   type Locale,
 } from '@/data';
 
@@ -58,6 +59,7 @@ export interface SaveSettings {
   screenShakeEnabled: boolean;
   hitFlashEnabled: boolean;
   highContrastOverlay: boolean;
+  graphicsQuality: GraphicsQuality;
   hapticsEnabled: boolean;
   touchLeftHanded: boolean;
   touchShowIdleGuide: boolean;
@@ -124,6 +126,7 @@ export function createDefaultSettings(): SaveSettings {
     screenShakeEnabled: true,
     hitFlashEnabled: true,
     highContrastOverlay: false,
+    graphicsQuality: 'high',
     hapticsEnabled: true,
     touchLeftHanded: false,
     touchShowIdleGuide: true,
@@ -454,6 +457,12 @@ export class SaveManager {
           Number.isFinite(rawSettings.touchJoystickScale)
             ? Math.max(0.85, Math.min(1.25, rawSettings.touchJoystickScale))
             : defaults.settings.touchJoystickScale,
+        graphicsQuality:
+          rawSettings.graphicsQuality === 'low' ||
+          rawSettings.graphicsQuality === 'medium' ||
+          rawSettings.graphicsQuality === 'high'
+            ? rawSettings.graphicsQuality
+            : defaults.settings.graphicsQuality,
         locale: rawSettings.locale === 'en' ? 'en' : 'zh',
         keyBindings: {
           ...DEFAULT_KEY_BINDINGS,

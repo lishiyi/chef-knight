@@ -211,6 +211,8 @@ export class GameEngine {
   private runResetCount = 0;
   private snapshotDirty = true;
   private snapshotNotifyTimerSec = 0;
+  private footstepTimerSec = 0;
+  private heartbeatTimerSec = 0;
 
   private unsubscribeFlags: (() => void) | null = null;
 
@@ -556,6 +558,9 @@ export class GameEngine {
     if (modal !== 'none') {
       this.kitchenWalkTarget = null;
       this.input.clearAll();
+      this.sound.play('ui_open');
+    } else {
+      this.sound.play('ui_close');
     }
     this.markSnapshotDirty();
     this.flushSnapshotNow();
@@ -1357,6 +1362,9 @@ export class GameEngine {
 
     const rawDeltaMs = Math.max(0, timestampMs - this.lastTimestampMs);
     this.lastTimestampMs = timestampMs;
+    if (rawDeltaMs > 0) {
+      this.renderer.recordFrameTimeMs(rawDeltaMs);
+    }
 
     this.fpsFrameCount += 1;
     this.fpsWindowMs += rawDeltaMs;
@@ -1622,15 +1630,37 @@ export class GameEngine {
             0,
             this.runState.timeRemainingSec - dtSec,
           );
-          const ceilSec = Math.ceil(this.runState.timeRemainingSec);
+          const rem = this.runState.timeRemainingSec;
+          this.sound.setUrgency(rem > 0 && rem <= 5 ? (5 - rem) / 5 : 0);
+          const ceilSec = Math.ceil(rem);
           if (ceilSec > 0 && ceilSec <= 5 && ceilSec !== this.lastLowTimeTickInt) {
             this.lastLowTimeTickInt = ceilSec;
-            this.sound.play('timer_tick');
+            this.sound.play('timer_tick', {
+              pitchScale: 1 + (5 - ceilSec) * 0.08,
+            });
           }
           this.markSnapshotDirty();
           if (this.runState.timeRemainingSec <= 0) {
             timedOut = true;
           }
+        } else {
+          this.sound.setUrgency(0);
+        }
+
+        // Low-HP rhythmic heartbeat warning (1 Chef Hat or less remaining)
+        const hpRatio =
+          this.combatSystem.playerHealth.max > 0
+            ? this.combatSystem.playerHealth.current /
+              this.combatSystem.playerHealth.max
+            : 1;
+        if (hpRatio > 0 && hpRatio <= 0.28) {
+          this.heartbeatTimerSec -= dtSec;
+          if (this.heartbeatTimerSec <= 0) {
+            this.sound.play('heartbeat');
+            this.heartbeatTimerSec = 0.88;
+          }
+        } else {
+          this.heartbeatTimerSec = 0;
         }
 
         if (!this.runState.bigChestOpened) {
@@ -1718,8 +1748,9 @@ export class GameEngine {
             onSignatureTriggered: (skillId) => {
               this.handleSignatureTriggered(skillId);
             },
-            onPlaySfx: (kind) => {
-              this.sound.play(kind);
+            onPlaySfx: (kind, worldX) => {
+              const pan = this.computeStereoPan(worldX);
+              this.sound.play(kind, { pan });
               if (kind === 'hurt') {
                 triggerHaptic(
                   [32, 24, 48],
@@ -1737,14 +1768,32 @@ export class GameEngine {
             onCameraShake: (intensity, sec) => {
               this.renderer.camera.triggerShake(intensity, sec);
             },
+            onDirectionalKick: (dx, dy, mag) => {
+              this.renderer.camera.triggerDirectionalKick(dx, dy, mag);
+            },
+            onSlashTrail: (opts) => {
+              this.renderer.effects.spawnSlashTrail(opts);
+            },
+            onDecal: (opts) => {
+              this.renderer.effects.spawnDecal(opts);
+            },
+            onShockwave: (opts) => {
+              this.renderer.effects.spawnShockwave(opts);
+            },
             onTrapPushPlayer: (dx, dy) => {
               this.movementSystem.applyExternalPush(dx, dy, this.activeLayout);
             },
             onParticles: (opts) => {
               this.renderer.effects.spawnBurst(opts);
             },
-            onFloatingText: (x, y, text, color) => {
-              this.renderer.effects.spawnFloatingText({ x, y, text, color });
+            onFloatingText: (x, y, text, color, meta) => {
+              this.renderer.effects.spawnFloatingText({
+                x,
+                y,
+                text,
+                color,
+                ...meta,
+              });
             },
           },
         });
@@ -1805,6 +1854,23 @@ export class GameEngine {
         } else if (stepResult.enteredDescentPortal) {
           this.advanceToNextLayer();
         }
+      }
+
+      // Synced footstep foley & ground dust puffs while Chef Knight walks
+      if (currPlayer.isMoving && this.activeModal === 'none') {
+        this.footstepTimerSec -= dtSec;
+        if (this.footstepTimerSec <= 0) {
+          this.footstepTimerSec = 0.27;
+          this.sound.play('footstep', {
+            pan: this.computeStereoPan(currPlayer.x),
+          });
+          this.renderer.effects.spawnFootstepDust(
+            currPlayer.x,
+            currPlayer.y + currPlayer.radius * 0.9,
+          );
+        }
+      } else {
+        this.footstepTimerSec = Math.min(this.footstepTimerSec, 0.08);
       }
 
       if (
@@ -1937,6 +2003,16 @@ export class GameEngine {
     );
   }
 
+  private computeStereoPan(worldX?: number): number {
+    if (typeof worldX !== 'number' || !Number.isFinite(worldX)) {
+      return 0;
+    }
+    const camCenterX =
+      this.renderer.camera.x + this.renderer.camera.getViewportWidth() * 0.5;
+    const halfView = Math.max(1, this.renderer.camera.getViewportWidth() * 0.5);
+    return Math.max(-0.82, Math.min(0.82, (worldX - camCenterX) / halfView));
+  }
+
   private applySettingsToSubsystems(): void {
     const s = this.saveData.settings;
     this.sound.setMuted(s.muted);
@@ -1947,6 +2023,7 @@ export class GameEngine {
       bgm: s.bgmVolume,
     });
     this.renderer.camera.setShakeEnabled(s.screenShakeEnabled);
+    this.renderer.setGraphicsQuality(s.graphicsQuality);
     this.combatSystem.setHitFlashEnabled(s.hitFlashEnabled);
     this.input.setKeyBindings(s.keyBindings);
   }

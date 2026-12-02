@@ -1,0 +1,224 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import {
+  ART_ASSETS,
+  CORE_SPRITES,
+  getAllCanvasAssetUrls,
+  getBiomeFloorUrl,
+} from '@/data';
+import {
+  createDefaultSaveData,
+  getEnemyDeathSfx,
+  SaveManager,
+  SoundManager,
+  type SfxKind,
+  type StorageBackend,
+} from '@/game/core';
+import { Camera } from '@/game/render/Camera';
+import { CanvasRenderer } from '@/game/render/CanvasRenderer';
+import { EffectsRenderer } from '@/game/render/EffectsRenderer';
+
+function createMemoryStorage(): StorageBackend {
+  const map = new Map<string, string>();
+  return {
+    getItem: (k) => map.get(k) ?? null,
+    setItem: (k, v) => {
+      map.set(k, v);
+    },
+    removeItem: (k) => {
+      map.delete(k);
+    },
+  };
+}
+
+describe('Graphics & Audio Polish Suite', () => {
+  it('ships @2x WebP backdrops and 4-frame Chef Knight sprites on disk and registers them for preloading', () => {
+    const publicDir = path.resolve(process.cwd(), 'public');
+    const expectedFiles = [
+      ART_ASSETS.kitchenBg,
+      getBiomeFloorUrl('fungal_foyer'),
+      getBiomeFloorUrl('seafood_sewers'),
+      getBiomeFloorUrl('juicy_jungle'),
+      getBiomeFloorUrl('candy_caverns'),
+      CORE_SPRITES.chefKnight,
+      CORE_SPRITES.chefKnightWalk1,
+      CORE_SPRITES.chefKnightWalk2,
+      CORE_SPRITES.chefKnightAttack,
+    ];
+
+    const preloaded = new Set(getAllCanvasAssetUrls());
+    for (const url of expectedFiles) {
+      expect(url.endsWith('.webp')).toBe(true);
+      expect(preloaded.has(url)).toBe(true);
+      const rel = url.replace(/^\//, '');
+      const fullPath = path.join(publicDir, rel);
+      expect(fs.existsSync(fullPath)).toBe(true);
+      expect(fs.statSync(fullPath).size).toBeGreaterThan(2048);
+    }
+  });
+
+  it('supports trauma-based smooth harmonic camera shake, micro-roll, and directional hit kick', () => {
+    const cam = new Camera();
+    cam.triggerShake(8, 0.25);
+    expect(cam.getTrauma()).toBeGreaterThan(0.4);
+
+    cam.updateShake(0.05);
+    const origin1 = cam.getRenderOrigin();
+    expect(Math.hypot(origin1.x, origin1.y)).toBeGreaterThan(0.1);
+    expect(Math.abs(cam.getRenderRollRad())).toBeLessThanOrEqual(0.012);
+
+    cam.triggerDirectionalKick(1, 0, 6);
+    cam.updateShake(0.016);
+    expect(cam.getRenderOrigin().x).not.toBe(0);
+
+    // Decays smoothly back to zero after sufficient elapsed time
+    for (let i = 0; i < 60; i += 1) {
+      cam.updateShake(0.05);
+    }
+    expect(cam.getTrauma()).toBe(0);
+    expect(cam.getRenderRollRad()).toBe(0);
+
+    // Disabling camera shake zeroes everything immediately
+    cam.triggerShake(10, 0.3);
+    cam.triggerDirectionalKick(0, 1, 8);
+    cam.setShakeEnabled(false);
+    expect(cam.getTrauma()).toBe(0);
+    expect(cam.getRenderOrigin()).toEqual({ x: 0, y: 0 });
+  });
+
+  it('merges rapid multi-hit damage popups, tracks slash trails & decals, and respects graphicsQuality caps', () => {
+    const fx = new EffectsRenderer();
+    fx.setQuality('high');
+
+    // Rapid hits on the same target merge into a single accumulating popup
+    fx.spawnFloatingText({
+      x: 100,
+      y: 200,
+      text: '-12',
+      color: '#fef08a',
+      targetKey: 'enemy_1',
+      numericValue: 12,
+      prefix: '-',
+    });
+    fx.spawnFloatingText({
+      x: 104,
+      y: 198,
+      text: '-18',
+      color: '#fde047',
+      targetKey: 'enemy_1',
+      numericValue: 18,
+      prefix: '-',
+      isCrit: true,
+    });
+    expect(fx.activeCount).toBe(1);
+
+    fx.spawnSlashTrail({
+      x: 100,
+      y: 200,
+      aimAngleRad: 0,
+      arcRad: Math.PI / 2,
+      range: 92,
+      isCrit: true,
+    });
+    expect(fx.activeSlashTrailCount).toBe(1);
+
+    fx.spawnDecal({ x: 100, y: 200, radius: 22, color: '#ef4444', kind: 'splat' });
+    fx.spawnShockwave({ x: 100, y: 200, radius: 64, color: '#fb923c' });
+    expect(fx.activeDecalCount).toBe(1);
+    expect(fx.activeParticleCount).toBe(1);
+
+    // Low quality disables decals cleanly
+    fx.setQuality('low');
+    expect(fx.activeDecalCount).toBe(0);
+    fx.spawnDecal({ x: 50, y: 50, radius: 20, color: '#ef4444', kind: 'scorch' });
+    expect(fx.activeDecalCount).toBe(0);
+  });
+
+  it('dynamically scales down internal resolution on sustained frame drops and recovers when smooth', () => {
+    const renderer = new CanvasRenderer();
+    renderer.setGraphicsQuality('high');
+    expect(renderer.getDynamicResolutionScale()).toBe(1.0);
+
+    // Simulate ~3.5 seconds of heavy frame drops (~30 FPS = 33ms/frame)
+    for (let i = 0; i < 110; i += 1) {
+      renderer.recordFrameTimeMs(33);
+    }
+    expect(renderer.getDynamicResolutionScale()).toBeLessThan(1.0);
+
+    // Simulate sustained smooth 60 FPS (16ms/frame) recovery
+    for (let i = 0; i < 420; i += 1) {
+      renderer.recordFrameTimeMs(16);
+    }
+    expect(renderer.getDynamicResolutionScale()).toBe(1.0);
+  });
+
+  it('persists and normalizes graphicsQuality in SaveManager safely', () => {
+    const storage = createMemoryStorage();
+    const sm = new SaveManager('test_gfx_save', storage);
+    const data = createDefaultSaveData();
+    expect(data.settings.graphicsQuality).toBe('high');
+
+    data.settings.graphicsQuality = 'medium';
+    sm.save(data);
+    const loaded = sm.load();
+    expect(loaded.settings.graphicsQuality).toBe('medium');
+
+    // Invalid quality string normalizes cleanly back to default 'high'
+    const raw = JSON.parse(storage.getItem('test_gfx_save')!);
+    raw.settings.graphicsQuality = 'ultra_invalid';
+    storage.setItem('test_gfx_save', JSON.stringify(raw));
+    expect(sm.load().settings.graphicsQuality).toBe('high');
+  });
+
+  it('maps enemy archetypes to tailored death SFX and supports full audio suite safely in headless mode', () => {
+    expect(getEnemyDeathSfx('tomato')).toBe('kill_squish');
+    expect(getEnemyDeathSfx('clam_snapper')).toBe('kill_crunch');
+    expect(getEnemyDeathSfx('ink_squid')).toBe('kill_splash');
+    expect(getEnemyDeathSfx('marshmallow_puff')).toBe('kill_pop');
+    expect(getEnemyDeathSfx('unknown_mob')).toBe('kill');
+
+    const sound = new SoundManager();
+    sound.setSceneMusic('kitchen');
+    expect(sound.getSceneMusicMode()).toBe('kitchen');
+    sound.setSceneMusic('dungeon', 'candy_caverns');
+    sound.setUrgency(0.75);
+    expect(sound.getUrgency()).toBeCloseTo(0.75, 5);
+
+    const allSfx: SfxKind[] = [
+      'swing',
+      'hit',
+      'crit',
+      'kill',
+      'kill_squish',
+      'kill_crunch',
+      'kill_splash',
+      'kill_pop',
+      'pickup',
+      'ingredient_plop',
+      'chest',
+      'cook_complete',
+      'coin',
+      'upgrade',
+      'hurt',
+      'lightning',
+      'rolling_pin',
+      'hammer',
+      'achievement',
+      'portal',
+      'timer_tick',
+      'footstep',
+      'heartbeat',
+      'ui_click',
+      'ui_open',
+      'ui_close',
+    ];
+    expect(() => {
+      for (const sfx of allSfx) {
+        sound.play(sfx, { pan: 0.4, pitchScale: 1.05, volumeScale: 0.9 });
+      }
+      sound.setVolumes({ master: 0.7, sfx: 0.8, bgm: 0.5 });
+      sound.dispose();
+    }).not.toThrow();
+  });
+});

@@ -21,7 +21,7 @@ export const ART_ASSETS = {
   titleHero: assetUrl('art/title_hero.jpg'),
   introComic: assetUrl('art/intro_comic.jpg'),
   endingComic: assetUrl('art/ending_comic.jpg'),
-  kitchenBg: assetUrl('art/kitchen_bg.jpg'),
+  kitchenBg: assetUrl('art/kitchen_bg.webp'),
 } as const;
 
 const BIOME_ART_KEYS: Record<BiomeId, string> = {
@@ -36,7 +36,7 @@ export function getBiomeBannerUrl(biomeId: BiomeId): string {
 }
 
 export function getBiomeFloorUrl(biomeId: BiomeId): string {
-  return assetUrl(`art/floor_${BIOME_ART_KEYS[biomeId]}.jpg`);
+  return assetUrl(`art/floor_${BIOME_ART_KEYS[biomeId]}.webp`);
 }
 
 export function getBiomeObstacleSpriteUrl(biomeId: BiomeId): string {
@@ -45,6 +45,9 @@ export function getBiomeObstacleSpriteUrl(biomeId: BiomeId): string {
 
 export const CORE_SPRITES = {
   chefKnight: assetUrl('sprites/chef_knight.webp'),
+  chefKnightWalk1: assetUrl('sprites/chef_knight_walk1.webp'),
+  chefKnightWalk2: assetUrl('sprites/chef_knight_walk2.webp'),
+  chefKnightAttack: assetUrl('sprites/chef_knight_attack.webp'),
   goblinCustomer: assetUrl('sprites/goblin_customer.webp'),
   goblinCook: assetUrl('sprites/goblin_cook.webp'),
   goblinWaiter: assetUrl('sprites/goblin_waiter.webp'),

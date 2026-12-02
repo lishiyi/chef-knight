@@ -26,6 +26,8 @@ export type SkillBranch = 'top' | 'right' | 'left' | 'bottom';
 
 export type ControlMode = 'wasd_mouse' | 'mouse_only' | 'keyboard_only';
 
+export type GraphicsQuality = 'high' | 'medium' | 'low';
+
 export type SignatureSkillId =
   | 'chain_lightning'
   | 'rolling_pin'

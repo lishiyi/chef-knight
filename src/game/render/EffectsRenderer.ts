@@ -1,8 +1,21 @@
+import type { GraphicsQuality } from '@/data';
+
 /**
- * World-space floating damage/loot popups and lightweight Canvas 2D particle bursts
- * using O(1) swap-remove and in-place ring overwrite to avoid array shift/splice churn.
+ * World-space floating damage/loot popups, additive sparks, tumbling crumbs,
+ * shockwave rings, cleaver slash trail arcs, and fading ground decals.
+ * Uses O(1) swap-remove and ring overwrite to prevent GC churn.
  * Completely cleared on GameEngine.resetRun().
  */
+
+export type ParticleShape =
+  | 'circle'
+  | 'spark'
+  | 'crumb'
+  | 'ring'
+  | 'steam'
+  | 'confetti';
+
+export type DecalKind = 'splat' | 'scorch' | 'crack' | 'sugar';
 
 export interface FloatingTextEffect {
   x: number;
@@ -12,6 +25,12 @@ export interface FloatingTextEffect {
   color: string;
   remainingSec: number;
   durationSec: number;
+  elapsedSec: number;
+  isCrit: boolean;
+  scale: number;
+  targetKey?: string;
+  numericValue?: number;
+  prefix?: string;
 }
 
 export interface ParticleEffect {
@@ -24,17 +43,71 @@ export interface ParticleEffect {
   gravity: number;
   remainingSec: number;
   durationSec: number;
-  shape: 'circle' | 'spark';
+  shape: ParticleShape;
+  angle: number;
+  angularVel: number;
+  additive: boolean;
+}
+
+export interface SlashTrailEffect {
+  x: number;
+  y: number;
+  aimAngleRad: number;
+  arcRad: number;
+  range: number;
+  color: string;
+  isCrit: boolean;
+  remainingSec: number;
+  durationSec: number;
+}
+
+export interface GroundDecalEffect {
+  x: number;
+  y: number;
+  radius: number;
+  color: string;
+  kind: DecalKind;
+  angle: number;
+  remainingSec: number;
+  durationSec: number;
 }
 
 const MAX_FLOATING_TEXTS = 64;
-const MAX_PARTICLES = 180;
+const MAX_SLASH_TRAILS = 16;
+
+const QUALITY_CAPS: Record<
+  GraphicsQuality,
+  { particles: number; decals: number; additive: boolean; countScale: number }
+> = {
+  high: { particles: 240, decals: 48, additive: true, countScale: 1 },
+  medium: { particles: 140, decals: 24, additive: true, countScale: 0.72 },
+  low: { particles: 72, decals: 0, additive: false, countScale: 0.45 },
+};
 
 export class EffectsRenderer {
   private readonly floatingTexts: FloatingTextEffect[] = [];
   private readonly particles: ParticleEffect[] = [];
+  private readonly slashTrails: SlashTrailEffect[] = [];
+  private readonly decals: GroundDecalEffect[] = [];
+  private quality: GraphicsQuality = 'high';
   private textOverwriteCursor = 0;
   private particleOverwriteCursor = 0;
+  private decalOverwriteCursor = 0;
+
+  setQuality(quality: GraphicsQuality): void {
+    this.quality = quality;
+    const cap = QUALITY_CAPS[quality];
+    if (this.particles.length > cap.particles) {
+      this.particles.length = cap.particles;
+    }
+    if (this.decals.length > cap.decals) {
+      this.decals.length = cap.decals;
+    }
+  }
+
+  getQuality(): GraphicsQuality {
+    return this.quality;
+  }
 
   spawnFloatingText(options: {
     x: number;
@@ -42,28 +115,83 @@ export class EffectsRenderer {
     text: string;
     color: string;
     durationSec?: number;
+    isCrit?: boolean;
+    scale?: number;
+    targetKey?: string;
+    numericValue?: number;
+    prefix?: string;
   }): void {
-    const durationSec = options.durationSec ?? 0.65;
+    const durationSec = options.durationSec ?? (options.isCrit ? 0.82 : 0.65);
+    const isCrit = Boolean(options.isCrit);
+    const scale = options.scale ?? (isCrit ? 1.28 : 1);
+
+    // Merge rapid multi-hits on the same target within 0.28s for clean readability
+    if (
+      options.targetKey &&
+      typeof options.numericValue === 'number' &&
+      Number.isFinite(options.numericValue)
+    ) {
+      for (let i = this.floatingTexts.length - 1; i >= 0; i -= 1) {
+        const existing = this.floatingTexts[i]!;
+        if (
+          existing.targetKey === options.targetKey &&
+          typeof existing.numericValue === 'number' &&
+          existing.elapsedSec <= 0.28
+        ) {
+          const mergedVal = existing.numericValue + options.numericValue;
+          existing.numericValue = mergedVal;
+          const prefix = options.prefix ?? existing.prefix ?? '-';
+          existing.isCrit = existing.isCrit || isCrit;
+          existing.text = existing.isCrit
+            ? `${prefix}${Math.round(mergedVal)}!`
+            : `${prefix}${Math.round(mergedVal)}`;
+          existing.color = existing.isCrit ? '#fde047' : options.color;
+          existing.scale = Math.min(1.55, Math.max(existing.scale, scale) + 0.06);
+          existing.x = (existing.x + options.x) * 0.5;
+          existing.y = Math.min(existing.y, options.y) - 4;
+          existing.elapsedSec = 0;
+          existing.remainingSec = Math.max(existing.remainingSec, durationSec);
+          existing.durationSec = Math.max(existing.durationSec, durationSec);
+          return;
+        }
+      }
+    }
+
     if (this.floatingTexts.length >= MAX_FLOATING_TEXTS) {
-      const slot = this.floatingTexts[this.textOverwriteCursor % MAX_FLOATING_TEXTS]!;
-      this.textOverwriteCursor = (this.textOverwriteCursor + 1) % MAX_FLOATING_TEXTS;
+      const slot =
+        this.floatingTexts[this.textOverwriteCursor % MAX_FLOATING_TEXTS]!;
+      this.textOverwriteCursor =
+        (this.textOverwriteCursor + 1) % MAX_FLOATING_TEXTS;
       slot.x = options.x;
       slot.y = options.y;
-      slot.vy = -42;
+      slot.vy = isCrit ? -54 : -42;
       slot.text = options.text;
       slot.color = options.color;
       slot.remainingSec = durationSec;
       slot.durationSec = durationSec;
+      slot.elapsedSec = 0;
+      slot.isCrit = isCrit;
+      slot.scale = scale;
+      slot.targetKey = options.targetKey;
+      slot.numericValue = options.numericValue;
+      slot.prefix = options.prefix;
       return;
     }
+
     this.floatingTexts.push({
       x: options.x,
       y: options.y,
-      vy: -42,
+      vy: isCrit ? -54 : -42,
       text: options.text,
       color: options.color,
       remainingSec: durationSec,
       durationSec,
+      elapsedSec: 0,
+      isCrit,
+      scale,
+      targetKey: options.targetKey,
+      numericValue: options.numericValue,
+      prefix: options.prefix,
     });
   }
 
@@ -76,14 +204,38 @@ export class EffectsRenderer {
     size?: number;
     lifeSec?: number;
     gravity?: number;
-    shape?: 'circle' | 'spark';
+    shape?: ParticleShape;
+    additive?: boolean;
   }): void {
-    const count = options.count ?? 8;
+    const cap = QUALITY_CAPS[this.quality];
+    const baseCount = options.count ?? 8;
+    const count = Math.max(1, Math.round(baseCount * cap.countScale));
     const speed = options.speed ?? 130;
     const size = options.size ?? 4;
     const lifeSec = options.lifeSec ?? 0.36;
     const gravity = options.gravity ?? 80;
     const shape = options.shape ?? 'circle';
+    const additive =
+      (options.additive ?? (shape === 'spark' || shape === 'ring')) &&
+      cap.additive;
+
+    if (shape === 'ring') {
+      this.pushParticle(
+        options.x,
+        options.y,
+        0,
+        0,
+        size,
+        options.color,
+        0,
+        lifeSec,
+        'ring',
+        0,
+        0,
+        additive,
+      );
+      return;
+    }
 
     for (let i = 0; i < count; i += 1) {
       const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
@@ -99,8 +251,123 @@ export class EffectsRenderer {
         gravity,
         dur,
         shape,
+        Math.random() * Math.PI * 2,
+        (Math.random() - 0.5) * 10,
+        additive,
       );
     }
+  }
+
+  /** Spawns an expanding shockwave ring for hammer slams, chest breaks, and big kills. */
+  spawnShockwave(options: {
+    x: number;
+    y: number;
+    radius: number;
+    color: string;
+    durationSec?: number;
+  }): void {
+    this.pushParticle(
+      options.x,
+      options.y,
+      0,
+      0,
+      options.radius,
+      options.color,
+      0,
+      options.durationSec ?? 0.28,
+      'ring',
+      0,
+      0,
+      QUALITY_CAPS[this.quality].additive,
+    );
+  }
+
+  /** Spawns a glowing tapered cleaver slash arc trail that lingers smoothly after a swing. */
+  spawnSlashTrail(options: {
+    x: number;
+    y: number;
+    aimAngleRad: number;
+    arcRad: number;
+    range: number;
+    color?: string;
+    isCrit?: boolean;
+    durationSec?: number;
+  }): void {
+    const durationSec = options.durationSec ?? (options.isCrit ? 0.24 : 0.18);
+    if (this.slashTrails.length >= MAX_SLASH_TRAILS) {
+      this.slashTrails.shift();
+    }
+    this.slashTrails.push({
+      x: options.x,
+      y: options.y,
+      aimAngleRad: options.aimAngleRad,
+      arcRad: options.arcRad,
+      range: options.range,
+      color: options.color ?? (options.isCrit ? '#fde047' : '#fff7ed'),
+      isCrit: Boolean(options.isCrit),
+      remainingSec: durationSec,
+      durationSec,
+    });
+  }
+
+  /** Spawns a fading ground mark (juice splat, scorch mark, floor crack, sugar dust). */
+  spawnDecal(options: {
+    x: number;
+    y: number;
+    radius: number;
+    color: string;
+    kind: DecalKind;
+    durationSec?: number;
+  }): void {
+    const maxDecals = QUALITY_CAPS[this.quality].decals;
+    if (maxDecals <= 0) {
+      return;
+    }
+    const durationSec = options.durationSec ?? 4.2;
+    if (this.decals.length >= maxDecals) {
+      const slot = this.decals[this.decalOverwriteCursor % maxDecals]!;
+      this.decalOverwriteCursor = (this.decalOverwriteCursor + 1) % maxDecals;
+      slot.x = options.x;
+      slot.y = options.y;
+      slot.radius = options.radius;
+      slot.color = options.color;
+      slot.kind = options.kind;
+      slot.angle = Math.random() * Math.PI * 2;
+      slot.remainingSec = durationSec;
+      slot.durationSec = durationSec;
+      return;
+    }
+    this.decals.push({
+      x: options.x,
+      y: options.y,
+      radius: options.radius,
+      color: options.color,
+      kind: options.kind,
+      angle: Math.random() * Math.PI * 2,
+      remainingSec: durationSec,
+      durationSec,
+    });
+  }
+
+  /** Spawns a soft footstep dust puff beneath moving feet. */
+  spawnFootstepDust(x: number, y: number, color = '#d6c7b2'): void {
+    if (this.quality === 'low') {
+      return;
+    }
+    this.pushParticle(
+      x + (Math.random() - 0.5) * 10,
+      y + (Math.random() - 0.5) * 4,
+      (Math.random() - 0.5) * 22,
+      -(8 + Math.random() * 14),
+      3.5 + Math.random() * 2.5,
+      color,
+      -4,
+      0.32 + Math.random() * 0.14,
+      'steam',
+      0,
+      0,
+      false,
+    );
   }
 
   spawnSteamPuff(x: number, y: number): void {
@@ -114,7 +381,10 @@ export class EffectsRenderer {
       '#fef3c7',
       -8,
       dur,
-      'circle',
+      'steam',
+      0,
+      0,
+      false,
     );
   }
 
@@ -122,6 +392,10 @@ export class EffectsRenderer {
     let i = this.floatingTexts.length - 1;
     while (i >= 0) {
       const item = this.floatingTexts[i]!;
+      item.elapsedSec += dtSec;
+      // Smooth upward deceleration so numbers pop briskly then hover legibly
+      const riseDrag = Math.exp(-2.4 * dtSec);
+      item.vy *= riseDrag;
       item.y += item.vy * dtSec;
       item.remainingSec -= dtSec;
       if (item.remainingSec <= 0) {
@@ -141,6 +415,7 @@ export class EffectsRenderer {
       p.vx *= drag;
       p.x += p.vx * dtSec;
       p.y += p.vy * dtSec;
+      p.angle += p.angularVel * dtSec;
       p.remainingSec -= dtSec;
       if (p.remainingSec <= 0) {
         const last = this.particles.pop()!;
@@ -150,45 +425,262 @@ export class EffectsRenderer {
       }
       pIdx -= 1;
     }
+
+    let tIdx = this.slashTrails.length - 1;
+    while (tIdx >= 0) {
+      const trail = this.slashTrails[tIdx]!;
+      trail.remainingSec -= dtSec;
+      if (trail.remainingSec <= 0) {
+        const last = this.slashTrails.pop()!;
+        if (tIdx < this.slashTrails.length) {
+          this.slashTrails[tIdx] = last;
+        }
+      }
+      tIdx -= 1;
+    }
+
+    let dIdx = this.decals.length - 1;
+    while (dIdx >= 0) {
+      const decal = this.decals[dIdx]!;
+      decal.remainingSec -= dtSec;
+      if (decal.remainingSec <= 0) {
+        const last = this.decals.pop()!;
+        if (dIdx < this.decals.length) {
+          this.decals[dIdx] = last;
+        }
+      }
+      dIdx -= 1;
+    }
+  }
+
+  /** Renders fading ground decals beneath characters, loot, and projectiles. */
+  renderGroundLayer(ctx: CanvasRenderingContext2D): void {
+    if (this.decals.length === 0) {
+      return;
+    }
+    ctx.save();
+    for (let i = 0; i < this.decals.length; i += 1) {
+      const d = this.decals[i]!;
+      const ratio = Math.max(0, Math.min(1, d.remainingSec / d.durationSec));
+      const fade = ratio < 0.35 ? ratio / 0.35 : 1;
+      ctx.save();
+      ctx.translate(d.x, d.y);
+      ctx.rotate(d.angle);
+
+      if (d.kind === 'scorch') {
+        ctx.globalAlpha = fade * 0.42;
+        ctx.fillStyle = '#1c1412';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, d.radius, d.radius * 0.65, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = fade * 0.25;
+        ctx.strokeStyle = d.color;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      } else if (d.kind === 'crack') {
+        ctx.globalAlpha = fade * 0.55;
+        ctx.strokeStyle = '#1f1614';
+        ctx.lineWidth = 2;
+        for (let k = 0; k < 5; k += 1) {
+          const a = (k / 5) * Math.PI * 2 + 0.3;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(
+            Math.cos(a) * d.radius * 0.55,
+            Math.sin(a) * d.radius * 0.38,
+          );
+          ctx.lineTo(
+            Math.cos(a + 0.22) * d.radius,
+            Math.sin(a + 0.22) * d.radius * 0.68,
+          );
+          ctx.stroke();
+        }
+      } else {
+        // Organic food/slime juice splat or sugar crystals
+        ctx.globalAlpha = fade * (d.kind === 'sugar' ? 0.55 : 0.36);
+        ctx.fillStyle = d.color;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, d.radius, d.radius * 0.62, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(
+          d.radius * 0.72,
+          d.radius * 0.18,
+          d.radius * 0.34,
+          d.radius * 0.22,
+          0.3,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(
+          -d.radius * 0.68,
+          -d.radius * 0.22,
+          d.radius * 0.26,
+          d.radius * 0.18,
+          -0.2,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    ctx.restore();
   }
 
   render(ctx: CanvasRenderingContext2D): void {
+    // 1) Sweeping tapered slash trails
+    if (this.slashTrails.length > 0) {
+      const useAdditive = QUALITY_CAPS[this.quality].additive;
+      ctx.save();
+      if (useAdditive) {
+        ctx.globalCompositeOperation = 'lighter';
+      }
+      for (let i = 0; i < this.slashTrails.length; i += 1) {
+        const t = this.slashTrails[i]!;
+        const ratio = Math.max(0, Math.min(1, t.remainingSec / t.durationSec));
+        const halfArc = t.arcRad * 0.5;
+        const startA = t.aimAngleRad - halfArc;
+        const endA = t.aimAngleRad + halfArc;
+        const outerR = t.range * (0.94 + (1 - ratio) * 0.08);
+
+        // Outer soft colored arc
+        ctx.globalAlpha = ratio * (t.isCrit ? 0.58 : 0.42);
+        ctx.strokeStyle = t.color;
+        ctx.lineCap = 'round';
+        ctx.lineWidth = (t.isCrit ? 18 : 13) * ratio;
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, outerR - 4, startA, endA);
+        ctx.stroke();
+
+        // Crisp hot white blade edge
+        ctx.globalAlpha = ratio * 0.78;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = (t.isCrit ? 6 : 4) * ratio;
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, outerR, startA + halfArc * 0.15, endA);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 2) Particles (normal pass then additive glow pass for crisp blooms)
     if (this.particles.length > 0) {
       ctx.save();
-      for (let i = 0; i < this.particles.length; i += 1) {
-        const p = this.particles[i]!;
-        const ratio = Math.max(0, Math.min(1, p.remainingSec / p.durationSec));
-        ctx.globalAlpha = ratio * 0.9;
-        ctx.fillStyle = p.color;
-        if (p.shape === 'spark') {
-          const r = p.size * (0.4 + 0.6 * ratio);
-          ctx.fillRect(p.x - r, p.y - r * 0.45, r * 2, r * 0.9);
-        } else {
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, Math.max(1, p.size * ratio), 0, Math.PI * 2);
-          ctx.fill();
+      for (let pass = 0; pass < 2; pass += 1) {
+        const isAdditivePass = pass === 1;
+        ctx.globalCompositeOperation = isAdditivePass ? 'lighter' : 'source-over';
+        for (let i = 0; i < this.particles.length; i += 1) {
+          const p = this.particles[i]!;
+          if (p.additive !== isAdditivePass) {
+            continue;
+          }
+          const ratio = Math.max(0, Math.min(1, p.remainingSec / p.durationSec));
+          const progress = 1 - ratio;
+
+          if (p.shape === 'ring') {
+            const curR = Math.max(4, p.size * (0.28 + 0.72 * Math.sqrt(progress)));
+            ctx.globalAlpha = ratio * 0.75;
+            ctx.strokeStyle = p.color;
+            ctx.lineWidth = Math.max(1.5, 5.5 * ratio);
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, curR, 0, Math.PI * 2);
+            ctx.stroke();
+          } else if (p.shape === 'spark') {
+            // Velocity-aligned elongated spark streak
+            const velAngle =
+              Math.abs(p.vx) + Math.abs(p.vy) > 1
+                ? Math.atan2(p.vy, p.vx)
+                : p.angle;
+            const len = p.size * (1.2 + 1.8 * ratio);
+            const thick = Math.max(1.2, p.size * 0.42 * ratio);
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(velAngle);
+            ctx.globalAlpha = ratio * 0.95;
+            ctx.fillStyle = p.color;
+            ctx.fillRect(-len * 0.6, -thick * 0.5, len * 1.2, thick);
+            ctx.fillStyle = '#ffffff';
+            ctx.globalAlpha = ratio * 0.75;
+            ctx.fillRect(-len * 0.3, -thick * 0.26, len * 0.7, thick * 0.52);
+            ctx.restore();
+          } else if (p.shape === 'crumb' || p.shape === 'confetti') {
+            const r = Math.max(1.4, p.size * (0.55 + 0.45 * ratio));
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.angle);
+            ctx.globalAlpha = Math.min(1, ratio * 1.35);
+            ctx.fillStyle = p.color;
+            if (p.shape === 'confetti') {
+              ctx.fillRect(-r, -r * 0.45, r * 2, r * 0.9);
+            } else {
+              // Chunky ingredient crumb with dark outline
+              ctx.fillRect(-r * 0.65, -r * 0.55, r * 1.3, r * 1.1);
+              ctx.strokeStyle = 'rgba(28, 18, 12, 0.7)';
+              ctx.lineWidth = 1;
+              ctx.strokeRect(-r * 0.65, -r * 0.55, r * 1.3, r * 1.1);
+            }
+            ctx.restore();
+          } else if (p.shape === 'steam') {
+            // Soft expanding steam / footstep puff
+            const r = Math.max(1.5, p.size * (0.75 + progress * 0.85));
+            ctx.globalAlpha = ratio * 0.48;
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.globalAlpha = ratio * 0.9;
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, Math.max(1, p.size * ratio), 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
       }
       ctx.restore();
     }
 
+    // 3) Juicy floating combat & loot numbers (pop-in bounce + crit hierarchy)
     if (this.floatingTexts.length === 0) {
       return;
     }
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '800 15px ui-monospace, SFMono-Regular, system-ui, sans-serif';
 
     for (let i = 0; i < this.floatingTexts.length; i += 1) {
       const item = this.floatingTexts[i]!;
-      const alpha = Math.max(0, Math.min(1, item.remainingSec / item.durationSec));
+      const ratio = Math.max(0, Math.min(1, item.remainingSec / item.durationSec));
+      const alpha = ratio < 0.35 ? ratio / 0.35 : 1;
+
+      // Elastic pop-in bounce during the first 150ms
+      const popT = Math.min(1, item.elapsedSec / 0.15);
+      const popScale =
+        popT < 0.55
+          ? 0.72 + (popT / 0.55) * (item.isCrit ? 0.82 : 0.52)
+          : (item.isCrit ? 1.54 : 1.24) -
+            ((popT - 0.55) / 0.45) * (item.isCrit ? 0.54 : 0.24);
+      const finalScale = item.scale * popScale;
+
+      ctx.save();
+      ctx.translate(item.x, item.y);
+      ctx.scale(finalScale, finalScale);
       ctx.globalAlpha = alpha;
-      ctx.lineWidth = 3.5;
-      ctx.strokeStyle = 'rgba(12, 10, 9, 0.9)';
-      ctx.strokeText(item.text, item.x, item.y);
+      ctx.font = item.isCrit
+        ? '900 18px ui-monospace, SFMono-Regular, system-ui, sans-serif'
+        : '800 15px ui-monospace, SFMono-Regular, system-ui, sans-serif';
+      ctx.lineWidth = item.isCrit ? 4.4 : 3.5;
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = item.isCrit
+        ? 'rgba(69, 26, 3, 0.96)'
+        : 'rgba(12, 10, 9, 0.9)';
+      ctx.strokeText(item.text, 0, 0);
       ctx.fillStyle = item.color;
-      ctx.fillText(item.text, item.x, item.y);
+      ctx.fillText(item.text, 0, 0);
+      ctx.restore();
     }
 
     ctx.restore();
@@ -197,8 +689,11 @@ export class EffectsRenderer {
   clear(): void {
     this.floatingTexts.length = 0;
     this.particles.length = 0;
+    this.slashTrails.length = 0;
+    this.decals.length = 0;
     this.textOverwriteCursor = 0;
     this.particleOverwriteCursor = 0;
+    this.decalOverwriteCursor = 0;
   }
 
   get activeCount(): number {
@@ -207,6 +702,14 @@ export class EffectsRenderer {
 
   get activeParticleCount(): number {
     return this.particles.length;
+  }
+
+  get activeDecalCount(): number {
+    return this.decals.length;
+  }
+
+  get activeSlashTrailCount(): number {
+    return this.slashTrails.length;
   }
 
   private pushParticle(
@@ -218,11 +721,17 @@ export class EffectsRenderer {
     color: string,
     gravity: number,
     durationSec: number,
-    shape: 'circle' | 'spark',
+    shape: ParticleShape,
+    angle: number,
+    angularVel: number,
+    additive: boolean,
   ): void {
-    if (this.particles.length >= MAX_PARTICLES) {
-      const slot = this.particles[this.particleOverwriteCursor % MAX_PARTICLES]!;
-      this.particleOverwriteCursor = (this.particleOverwriteCursor + 1) % MAX_PARTICLES;
+    const maxParticles = QUALITY_CAPS[this.quality].particles;
+    if (this.particles.length >= maxParticles) {
+      const slot =
+        this.particles[this.particleOverwriteCursor % maxParticles]!;
+      this.particleOverwriteCursor =
+        (this.particleOverwriteCursor + 1) % maxParticles;
       slot.x = x;
       slot.y = y;
       slot.vx = vx;
@@ -233,6 +742,9 @@ export class EffectsRenderer {
       slot.remainingSec = durationSec;
       slot.durationSec = durationSec;
       slot.shape = shape;
+      slot.angle = angle;
+      slot.angularVel = angularVel;
+      slot.additive = additive;
       return;
     }
     this.particles.push({
@@ -246,6 +758,9 @@ export class EffectsRenderer {
       remainingSec: durationSec,
       durationSec,
       shape,
+      angle,
+      angularVel,
+      additive,
     });
   }
 }

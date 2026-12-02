@@ -97,6 +97,12 @@ export function App() {
 
     // Reliably unlock & resume WebAudio on every touch/click & foreground return (iOS Safari fix)
     const unlockAudio = () => engine.sound.unlock();
+    const handleUiClick = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('button, [role="button"]')) {
+        engine.sound.play('ui_click');
+      }
+    };
     const handleVisibility = () => {
       if (!document.hidden) {
         engine.sound.resume();
@@ -105,12 +111,14 @@ export function App() {
     window.addEventListener('pointerdown', unlockAudio, { passive: true });
     window.addEventListener('touchstart', unlockAudio, { passive: true });
     window.addEventListener('pageshow', unlockAudio, { passive: true });
+    document.addEventListener('click', handleUiClick, { passive: true });
     document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
       window.removeEventListener('pointerdown', unlockAudio);
       window.removeEventListener('touchstart', unlockAudio);
       window.removeEventListener('pageshow', unlockAudio);
+      document.removeEventListener('click', handleUiClick);
       document.removeEventListener('visibilitychange', handleVisibility);
       unsubscribe();
       engine.stop();

@@ -224,6 +224,42 @@ export const SettingsModal = memo(function SettingsModal({
               👁️ {t(locale, 'settings_comfort')}
             </div>
 
+            <div className="rounded-xl border border-[#c8a878] bg-[#fff8e7] px-3 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold text-[#2b1507]">
+                  ✨ {t(locale, 'settings_graphics_quality')}
+                </span>
+                <div className="flex gap-1.5">
+                  {(
+                    [
+                      ['high', t(locale, 'settings_quality_high')],
+                      ['medium', t(locale, 'settings_quality_medium')],
+                      ['low', t(locale, 'settings_quality_low')],
+                    ] as const
+                  ).map(([preset, label]) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      data-testid={`settings-quality-${preset}`}
+                      onClick={() =>
+                        onUpdateSettings({ graphicsQuality: preset })
+                      }
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                        s.graphicsQuality === preset
+                          ? 'ck-gold-btn'
+                          : 'ck-wood-btn opacity-80'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <p className="mt-1 text-[10.5px] font-medium text-[#6b4226]">
+                {t(locale, 'settings_graphics_quality_desc')}
+              </p>
+            </div>
+
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#c8a878] bg-[#fff8e7] px-3 py-2">
                 <span className="font-bold">

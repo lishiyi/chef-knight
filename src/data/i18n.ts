@@ -40,6 +40,11 @@ export type TranslationKey =
   | 'settings_mute'
   | 'settings_bgm'
   | 'settings_comfort'
+  | 'settings_graphics_quality'
+  | 'settings_quality_high'
+  | 'settings_quality_medium'
+  | 'settings_quality_low'
+  | 'settings_graphics_quality_desc'
   | 'settings_screen_shake'
   | 'settings_hit_flash'
   | 'settings_high_contrast'
@@ -150,6 +155,11 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     settings_mute: '静音',
     settings_bgm: '开启 BGM',
     settings_comfort: '镜头舒适度与视觉辅助',
+    settings_graphics_quality: '画质预设',
+    settings_quality_high: '高',
+    settings_quality_medium: '中',
+    settings_quality_low: '低',
+    settings_graphics_quality_desc: '调节分辨率上限、动态光照、地面痕迹与粒子密度（卡顿时自动动态降分辨率）',
     settings_screen_shake: '屏幕震动',
     settings_hit_flash: '受击闪白与顿帧',
     settings_high_contrast: '高对比度主角与瞄准轮廓',
@@ -259,6 +269,12 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     settings_mute: 'Mute All',
     settings_bgm: 'Enable BGM',
     settings_comfort: 'Camera Comfort & Accessibility',
+    settings_graphics_quality: 'Graphics Quality',
+    settings_quality_high: 'High',
+    settings_quality_medium: 'Medium',
+    settings_quality_low: 'Low',
+    settings_graphics_quality_desc:
+      'Controls resolution cap, atmospheric lighting, decals, and particle density (auto-scales resolution on frame drops)',
     settings_screen_shake: 'Screen Shake',
     settings_hit_flash: 'Hit Flash & Hit-Stop',
     settings_high_contrast: 'High-Contrast Chef & Aim Cone',

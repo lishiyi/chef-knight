@@ -5,7 +5,7 @@
  * - Stale-While-Revalidate for hashed static assets, sprites, and manifest for instant offline startup.
  */
 
-const CACHE_NAME = 'chef-knight-offline-v3';
+const CACHE_NAME = 'chef-knight-offline-v4';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting());

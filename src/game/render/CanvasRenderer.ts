@@ -17,6 +17,7 @@ import {
   INGREDIENTS_BY_ID,
   RECIPES_BY_ID,
   type BiomeId,
+  type GraphicsQuality,
 } from '@/data';
 import type {
   ActiveTrapEntity,
@@ -113,11 +114,17 @@ export interface SceneRenderPayload {
   readonly elapsedSec: number;
 }
 
+const QUALITY_DPR_CAP: Record<GraphicsQuality, number> = {
+  high: 2.0,
+  medium: 1.5,
+  low: 1.0,
+};
+
 /**
  * Pure HTML5 Canvas 2D cel-shaded storybook renderer (zero React dependencies).
  * Renders the official 2.5D front-elevation dungeon kitchen corridor and 4 dark-inked
- * dungeon arenas with bespoke cel-shaded sprites, curved wobbling dish towers, steel
- * butcher cleaver slashes, golden chain lightning, and olive foreground backpack.
+ * dungeon arenas with bespoke cel-shaded sprites, multi-frame Chef Knight animations,
+ * cached atmospheric lighting & vignettes, adaptive DPR scaling, and crisp silhouette flashes.
  */
 export class CanvasRenderer {
   readonly assets = new AssetManager();
@@ -126,6 +133,12 @@ export class CanvasRenderer {
 
   private canvas: HTMLCanvasElement | null = null;
   private ctx: CanvasRenderingContext2D | null = null;
+  private resizeObserver: ResizeObserver | null = null;
+  private graphicsQuality: GraphicsQuality = 'high';
+  private dynamicResScale = 1.0;
+  private emaFrameMs = 16.67;
+  private lowFpsHoldSec = 0;
+  private highFpsHoldSec = 0;
   private dpr = 1;
   private viewWidth = CANVAS_WIDTH;
   private viewHeight = CANVAS_HEIGHT;
@@ -134,15 +147,88 @@ export class CanvasRenderer {
   private viewMinY = 0;
   private viewMaxY = CANVAS_HEIGHT;
 
+  // Offscreen static caches (zero per-frame gradient allocations on hot paths)
+  private staticBackdropCanvas: HTMLCanvasElement | null = null;
+  private staticBackdropKey = '';
+  private vignetteCache = new Map<string, HTMLCanvasElement>();
+  private glowSpriteCache = new Map<string, HTMLCanvasElement>();
+  private softShadowSprite: HTMLCanvasElement | null = null;
+
   attach(canvas: HTMLCanvasElement): void {
     this.canvas = canvas;
-    this.dpr =
-      typeof window !== 'undefined' && Number.isFinite(window.devicePixelRatio)
-        ? Math.min(2, Math.max(1, window.devicePixelRatio))
-        : 1;
     this.applyCanvasBufferSize();
     this.ctx = canvas.getContext('2d');
     this.assets.preloadAll();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver?.disconnect();
+      this.resizeObserver = new ResizeObserver(() => {
+        this.applyCanvasBufferSize();
+      });
+      this.resizeObserver.observe(canvas);
+    }
+  }
+
+  setGraphicsQuality(quality: GraphicsQuality): void {
+    if (this.graphicsQuality === quality) {
+      return;
+    }
+    this.graphicsQuality = quality;
+    this.dynamicResScale = 1.0;
+    this.lowFpsHoldSec = 0;
+    this.highFpsHoldSec = 0;
+    this.effects.setQuality(quality);
+    this.vignetteCache.clear();
+    this.applyCanvasBufferSize();
+  }
+
+  getGraphicsQuality(): GraphicsQuality {
+    return this.graphicsQuality;
+  }
+
+  getEffectiveResolutionScale(): number {
+    return this.dpr;
+  }
+
+  getDynamicResolutionScale(): number {
+    return this.dynamicResScale;
+  }
+
+  /**
+   * Monitors real frame durations and gently steps down internal resolution if sustained
+   * frame drops occur (<44 FPS for 2s), restoring smoothly once performance recovers (>57 FPS).
+   */
+  recordFrameTimeMs(frameMs: number): void {
+    if (!Number.isFinite(frameMs) || frameMs <= 0 || frameMs > 250) {
+      return;
+    }
+    this.emaFrameMs = this.emaFrameMs * 0.92 + frameMs * 0.08;
+    const dtSec = frameMs / 1000;
+
+    if (this.graphicsQuality === 'low') {
+      return;
+    }
+
+    if (this.emaFrameMs > 22.8) {
+      this.lowFpsHoldSec += dtSec;
+      this.highFpsHoldSec = 0;
+      if (this.lowFpsHoldSec >= 2.0 && this.dynamicResScale > 0.72) {
+        this.dynamicResScale = Math.max(0.7, Number((this.dynamicResScale - 0.15).toFixed(2)));
+        this.lowFpsHoldSec = 0;
+        this.applyCanvasBufferSize();
+      }
+    } else if (this.emaFrameMs < 17.6 && this.dynamicResScale < 1.0) {
+      this.highFpsHoldSec += dtSec;
+      this.lowFpsHoldSec = 0;
+      if (this.highFpsHoldSec >= 4.0) {
+        this.dynamicResScale = Math.min(1.0, Number((this.dynamicResScale + 0.15).toFixed(2)));
+        this.highFpsHoldSec = 0;
+        this.applyCanvasBufferSize();
+      }
+    } else {
+      this.lowFpsHoldSec = Math.max(0, this.lowFpsHoldSec - dtSec * 0.5);
+      this.highFpsHoldSec = Math.max(0, this.highFpsHoldSec - dtSec * 0.5);
+    }
   }
 
   resizeViewport(width: number, height: number): void {
@@ -153,30 +239,64 @@ export class CanvasRenderer {
       Math.max(CANVAS_HEIGHT, Math.min(960, Number.isFinite(height) ? height : CANVAS_HEIGHT)),
     );
     if (nextW === this.viewWidth && nextH === this.viewHeight) {
+      this.applyCanvasBufferSize();
       return;
     }
     this.viewWidth = nextW;
     this.viewHeight = nextH;
     this.camera.setViewportSize(nextW, nextH);
+    this.vignetteCache.clear();
     this.applyCanvasBufferSize();
   }
 
   private applyCanvasBufferSize(): void {
     if (!this.canvas) return;
-    this.dpr =
+    const rawDpr =
       typeof window !== 'undefined' && Number.isFinite(window.devicePixelRatio)
-        ? Math.min(2, Math.max(1, window.devicePixelRatio))
+        ? Math.max(1, window.devicePixelRatio)
         : 1;
-    this.canvas.width = Math.round(this.viewWidth * this.dpr);
-    this.canvas.height = Math.round(this.viewHeight * this.dpr);
+    const qualityCap = QUALITY_DPR_CAP[this.graphicsQuality];
+
+    // Match actual displayed CSS pixel dimensions so small phones don't supersample invisible pixels
+    let targetScale = Math.min(qualityCap, rawDpr);
+    if (typeof this.canvas.getBoundingClientRect === 'function') {
+      const rect = this.canvas.getBoundingClientRect();
+      if (rect.width > 40 && rect.height > 40) {
+        const physScaleX = (rect.width * rawDpr) / this.viewWidth;
+        const physScaleY = (rect.height * rawDpr) / this.viewHeight;
+        const physicalNeeded = Math.max(physScaleX, physScaleY);
+        targetScale = Math.min(qualityCap, Math.max(0.75, physicalNeeded));
+      }
+    }
+
+    const effectiveScale = Math.max(
+      0.65,
+      Math.min(qualityCap, targetScale * this.dynamicResScale),
+    );
+    const nextBufW = Math.max(1, Math.round(this.viewWidth * effectiveScale));
+    const nextBufH = Math.max(1, Math.round(this.viewHeight * effectiveScale));
+
+    this.dpr = nextBufW / this.viewWidth;
+    if (this.canvas.width !== nextBufW || this.canvas.height !== nextBufH) {
+      this.canvas.width = nextBufW;
+      this.canvas.height = nextBufH;
+    }
   }
 
   detach(): void {
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
     this.canvas = null;
     this.ctx = null;
     this.dpr = 1;
+    this.dynamicResScale = 1.0;
     this.viewWidth = CANVAS_WIDTH;
     this.viewHeight = CANVAS_HEIGHT;
+    this.staticBackdropCanvas = null;
+    this.staticBackdropKey = '';
+    this.vignetteCache.clear();
+    this.glowSpriteCache.clear();
+    this.softShadowSprite = null;
     this.camera.setViewportSize(CANVAS_WIDTH, CANVAS_HEIGHT);
     this.camera.reset();
     this.effects.clear();
@@ -199,19 +319,32 @@ export class CanvasRenderer {
 
     const { layout, player, nearbyInteractable, scene, elapsedSec } = payload;
     const camOrigin = this.camera.getRenderOrigin();
+    const camRollRad =
+      this.graphicsQuality !== 'low' ? this.camera.getRenderRollRad() : 0;
     this.viewMinX = camOrigin.x - 48;
     this.viewMaxX = camOrigin.x + this.viewWidth + 48;
     this.viewMinY = camOrigin.y - 48;
     this.viewMaxY = camOrigin.y + this.viewHeight + 48;
 
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    if ('imageSmoothingQuality' in ctx) {
+      ctx.imageSmoothingQuality =
+        this.graphicsQuality === 'low' ? 'low' : 'high';
+    }
     ctx.fillStyle = layout.wallColor || '#141013';
     ctx.fillRect(0, 0, this.viewWidth, this.viewHeight);
 
     ctx.save();
+    if (Math.abs(camRollRad) > 0.0001) {
+      ctx.translate(this.viewWidth * 0.5, this.viewHeight * 0.5);
+      ctx.rotate(camRollRad);
+      ctx.translate(-this.viewWidth * 0.5, -this.viewHeight * 0.5);
+    }
     ctx.translate(-Math.round(camOrigin.x), -Math.round(camOrigin.y));
 
     this.drawFloorAndWalls(ctx, layout);
+    this.effects.renderGroundLayer(ctx);
     this.drawInteractables(
       ctx,
       layout.interactables,
@@ -351,12 +484,15 @@ export class CanvasRenderer {
       }
     }
 
-    if (scene === 'dungeon' && layout.biomeId) {
+    if (scene === 'dungeon' && layout.biomeId && this.graphicsQuality !== 'low') {
       this.drawBiomeAtmosphere(ctx, layout, layout.biomeId, elapsedSec);
     }
 
+    this.drawWorldLighting(ctx, payload);
     this.effects.render(ctx);
     ctx.restore();
+
+    this.drawAtmosphericOverlay(ctx, payload);
 
     if (scene === 'dungeon') {
       this.drawOffscreenIndicators(ctx, payload, camOrigin, elapsedSec);
@@ -383,22 +519,19 @@ export class CanvasRenderer {
           : null;
     const bgImg = bgUrl ? this.assets.getReady(bgUrl) : null;
 
-    if (bgImg) {
-      ctx.drawImage(bgImg, 0, 0, width, height);
-      // Grounding ambient-occlusion shadow along the kitchen back-wall-to-flagstone horizon (y=468)
-      // so all 2.5D kitchen stations visually plant onto the stone corridor floor instead of floating
-      if (layout.sceneId === 'kitchen') {
-        ctx.save();
-        const wallSeamY = Math.round(height * 0.65);
-        const aoGrad = ctx.createLinearGradient(0, wallSeamY - 12, 0, wallSeamY + 34);
-        aoGrad.addColorStop(0, 'rgba(10, 7, 12, 0)');
-        aoGrad.addColorStop(0.32, 'rgba(10, 7, 12, 0.56)');
-        aoGrad.addColorStop(0.62, 'rgba(10, 7, 12, 0.28)');
-        aoGrad.addColorStop(1, 'rgba(10, 7, 12, 0)');
-        ctx.fillStyle = aoGrad;
-        ctx.fillRect(0, wallSeamY - 12, width, 46);
-        ctx.restore();
+    if (bgImg && bgUrl) {
+      const cached = this.getStaticBackdropCanvas(
+        bgUrl,
+        bgImg,
+        layout.sceneId,
+        width,
+        height,
+      );
+      if (cached) {
+        ctx.drawImage(cached, 0, 0, width, height);
+        return;
       }
+      ctx.drawImage(bgImg, 0, 0, width, height);
       return;
     }
 
@@ -957,7 +1090,7 @@ export class CanvasRenderer {
     }
   }
 
-  /** Soft feathered elliptical radial-gradient contact shadow (no hard opaque puddle edges). */
+  /** Soft feathered elliptical contact shadow rendered via cached offscreen radial sprite. */
   private drawSoftContactShadow(
     ctx: CanvasRenderingContext2D,
     cx: number,
@@ -967,18 +1100,42 @@ export class CanvasRenderer {
     peakAlpha: number = 0.44,
   ): void {
     if (rx <= 0.5 || ry <= 0.5 || peakAlpha <= 0) return;
+    const sprite = this.getSoftShadowSprite();
+    if (sprite) {
+      ctx.save();
+      ctx.globalAlpha = peakAlpha;
+      ctx.drawImage(sprite, cx - rx, cy - ry, rx * 2, ry * 2);
+      ctx.restore();
+      return;
+    }
     ctx.save();
-    ctx.translate(cx, cy);
-    ctx.scale(1, ry / rx);
-    const grad = ctx.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx);
-    grad.addColorStop(0, `rgba(10, 6, 10, ${peakAlpha.toFixed(3)})`);
-    grad.addColorStop(0.55, `rgba(10, 6, 10, ${(peakAlpha * 0.48).toFixed(3)})`);
-    grad.addColorStop(1, 'rgba(10, 6, 10, 0)');
-    ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.arc(0, 0, rx, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(10, 6, 10, ${(peakAlpha * 0.85).toFixed(3)})`;
     ctx.fill();
     ctx.restore();
+  }
+
+  private getSoftShadowSprite(): HTMLCanvasElement | null {
+    if (this.softShadowSprite) return this.softShadowSprite;
+    if (typeof document === 'undefined') return null;
+    try {
+      const c = document.createElement('canvas');
+      c.width = 64;
+      c.height = 64;
+      const gctx = c.getContext('2d');
+      if (!gctx) return null;
+      const grad = gctx.createRadialGradient(32, 32, 3, 32, 32, 31);
+      grad.addColorStop(0, 'rgba(10, 6, 10, 1)');
+      grad.addColorStop(0.55, 'rgba(10, 6, 10, 0.48)');
+      grad.addColorStop(1, 'rgba(10, 6, 10, 0)');
+      gctx.fillStyle = grad;
+      gctx.fillRect(0, 0, 64, 64);
+      this.softShadowSprite = c;
+      return c;
+    } catch {
+      return null;
+    }
   }
 
   /** Low wooden Kitchen Prep Bench sitting between the Seasoning Table and Cauldron. */
@@ -1776,13 +1933,21 @@ export class CanvasRenderer {
 
       if (img) {
         const sz = chest.isBigChest ? r * 2.8 : r * 2.5;
-        ctx.drawImage(img, chest.x - sz / 2, chest.y - sz / 2, sz, sz);
-        if (chest.hitFlashTimerSec > 0) {
-          ctx.beginPath();
-          ctx.arc(chest.x, chest.y, r * 1.1, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
-          ctx.fill();
+        const isHit = chest.hitFlashTimerSec > 0;
+        ctx.save();
+        ctx.translate(chest.x, chest.y);
+        if (isHit) {
+          ctx.scale(1.09, 0.91);
         }
+        ctx.drawImage(img, -sz / 2, -sz / 2, sz, sz);
+        if (isHit) {
+          const sil = this.assets.getWhiteSilhouette(spriteUrl);
+          if (sil) {
+            ctx.globalAlpha = 0.78;
+            ctx.drawImage(sil, -sz / 2, -sz / 2, sz, sz);
+          }
+        }
+        ctx.restore();
       } else {
         const w = r * 1.9;
         const h = r * 1.45;
@@ -2413,56 +2578,74 @@ export class CanvasRenderer {
     for (const enemy of enemies) {
       if (!this.isInView(enemy.x, enemy.y, enemy.radius + 90)) continue;
       const def = ENEMIES_BY_ID.get(enemy.defId);
-      const img = this.assets.getReady(getEnemySpriteUrl(enemy.defId));
+      const spriteUrl = getEnemySpriteUrl(enemy.defId);
+      const img = this.assets.getReady(spriteUrl);
       const isFlashing = enemy.hitFlashTimerSec > 0;
       const isChargingTelegraph = enemy.chargePhase === 'telegraph';
+      const phaseSeed = enemy.x * 0.03 + enemy.y * 0.02;
+
+      // Archetype-specific procedural motion (floaters hover, slimes wobble, heavy brutes stomp)
+      const isFloater =
+        enemy.defId === 'marshmallow_puff' || enemy.defId === 'ink_squid';
+      const isHeavy =
+        enemy.defId === 'pineapple_golem' ||
+        enemy.defId === 'melon_boar' ||
+        enemy.defId === 'gummy_knight';
+      const walkFreq = isHeavy ? 6.5 : isFloater ? 4.8 : 9.5;
       const walkWave =
-        enemy.moveSpeed > 0 ? Math.sin(elapsedSec * 9 + enemy.x * 0.05) : 0;
-      const hop = Math.abs(walkWave) * 3.8;
+        enemy.moveSpeed > 0 || isFloater
+          ? Math.sin(elapsedSec * walkFreq + phaseSeed)
+          : 0;
+      const hop = isFloater
+        ? 4.5 + walkWave * 3.2
+        : Math.abs(walkWave) * (isHeavy ? 2.4 : 4.2);
+      const tiltRad = isFlashing
+        ? -0.14
+        : isFloater
+          ? walkWave * 0.08
+          : enemy.moveSpeed > 0
+            ? walkWave * (isHeavy ? 0.06 : 0.09)
+            : 0;
       const squashY = isFlashing
-        ? 0.86
+        ? 0.84
         : enemy.moveSpeed > 0
-          ? 0.96 + Math.abs(walkWave) * 0.08
-          : 1 + Math.sin(elapsedSec * 3.5 + enemy.x * 0.03) * 0.03;
+          ? 0.95 + Math.abs(walkWave) * (isHeavy ? 0.06 : 0.1)
+          : 1 + Math.sin(elapsedSec * 3.5 + phaseSeed) * 0.035;
       const squashX = 2 - squashY;
       const flipX = enemy.vx < -8 ? -1 : 1;
 
       ctx.save();
-      // Soft grounded elliptical contact shadow (shrinks slightly at hop peak)
-      ctx.beginPath();
-      ctx.ellipse(
+      // Soft grounded elliptical contact shadow via cached sprite (shrinks slightly at hop peak)
+      this.drawSoftContactShadow(
+        ctx,
         enemy.x,
         enemy.y + enemy.radius * 0.96,
-        enemy.radius * (1.22 - hop * 0.03),
-        enemy.radius * 0.44,
-        0,
-        0,
-        Math.PI * 2,
+        enemy.radius * (1.24 - hop * 0.028),
+        enemy.radius * 0.45,
+        isFloater ? 0.34 : 0.48,
       );
-      ctx.fillStyle = 'rgba(12, 8, 12, 0.46)';
-      ctx.fill();
 
       if (isChargingTelegraph) {
         const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 24);
         if (def?.aiType === 'snapper') {
           const snapR = def.aiParams?.['snapRange'] ?? 84;
-          const snapGrad = ctx.createRadialGradient(
-            enemy.x,
-            enemy.y,
-            enemy.radius * 0.4,
-            enemy.x,
-            enemy.y,
-            snapR,
-          );
-          snapGrad.addColorStop(0, `rgba(251, 146, 60, ${0.06 + pulse * 0.05})`);
-          snapGrad.addColorStop(0.75, `rgba(244, 63, 94, ${0.14 + pulse * 0.09})`);
-          snapGrad.addColorStop(1, `rgba(244, 63, 94, ${0.26 + pulse * 0.1})`);
-          ctx.beginPath();
-          ctx.arc(enemy.x, enemy.y, snapR, 0, Math.PI * 2);
-          ctx.fillStyle = snapGrad;
-          ctx.fill();
+          const glow = this.getGlowSprite('244,63,94');
+          if (glow) {
+            ctx.save();
+            ctx.globalAlpha = 0.28 + pulse * 0.16;
+            ctx.drawImage(
+              glow,
+              enemy.x - snapR,
+              enemy.y - snapR,
+              snapR * 2,
+              snapR * 2,
+            );
+            ctx.restore();
+          }
 
           // Smooth outer warning halo + expanding inner shockwave pulse
+          ctx.beginPath();
+          ctx.arc(enemy.x, enemy.y, snapR, 0, Math.PI * 2);
           ctx.strokeStyle = `rgba(253, 164, 175, ${0.42 + pulse * 0.22})`;
           ctx.lineWidth = 1.6;
           ctx.stroke();
@@ -2486,15 +2669,17 @@ export class CanvasRenderer {
         const sz = enemy.radius * 3.45;
         ctx.save();
         ctx.translate(enemy.x, enemy.y + enemy.radius * 0.88 - hop);
+        ctx.rotate(tiltRad * flipX);
         ctx.scale(flipX * squashX, squashY);
         ctx.drawImage(img, -sz / 2, -sz * 0.8, sz, sz);
-        ctx.restore();
         if (isFlashing) {
-          ctx.beginPath();
-          ctx.arc(enemy.x, enemy.y - hop, enemy.radius * 1.15, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
-          ctx.fill();
+          const sil = this.assets.getWhiteSilhouette(spriteUrl);
+          if (sil) {
+            ctx.globalAlpha = 0.82;
+            ctx.drawImage(sil, -sz / 2, -sz * 0.8, sz, sz);
+          }
         }
+        ctx.restore();
       } else {
         ctx.beginPath();
         ctx.arc(enemy.x, enemy.y, enemy.radius, 0, Math.PI * 2);
@@ -2729,14 +2914,38 @@ export class CanvasRenderer {
     cleaverTier: 0 | 1 | 2 | 3 = 0,
   ): void {
     const { x, y, radius, aimAngleRad, isMoving } = player;
+    const isSlashing =
+      showWeapon &&
+      latestSlash !== null &&
+      latestSlash.elapsedSec < latestSlash.durationSec * 0.78;
     const walkWave = isMoving ? Math.sin(elapsedSec * 14) : 0;
-    const walkBob = isMoving ? Math.abs(walkWave) * 3.8 : 0;
-    const squashY = isMoving ? 0.96 + Math.abs(walkWave) * 0.07 : 1;
+    const walkBob = isMoving ? Math.abs(walkWave) * 3.2 : 0;
+    const idleBreath = !isMoving && !isSlashing ? Math.sin(elapsedSec * 3.2) * 0.022 : 0;
+    const squashY = isSlashing
+      ? 0.94
+      : isMoving
+        ? 0.97 + Math.abs(walkWave) * 0.055
+        : 1 + idleBreath;
     const squashX = 2 - squashY;
     const faceLeft = showWeapon
       ? Math.cos(aimAngleRad) < -0.18
       : player.vx < -8;
-    const chefImg = this.assets.getReady(CORE_SPRITES.chefKnight);
+
+    // 4-frame animation state machine: attack lunge -> 4-step march cycle -> idle
+    let chefSpriteUrl: string = CORE_SPRITES.chefKnight;
+    if (isSlashing) {
+      chefSpriteUrl = CORE_SPRITES.chefKnightAttack;
+    } else if (isMoving) {
+      const stepIdx = Math.floor(elapsedSec * 9.5) % 4;
+      if (stepIdx === 0) chefSpriteUrl = CORE_SPRITES.chefKnightWalk1;
+      else if (stepIdx === 2) chefSpriteUrl = CORE_SPRITES.chefKnightWalk2;
+    }
+    const chefImg =
+      this.assets.getReady(chefSpriteUrl) ??
+      this.assets.getReady(CORE_SPRITES.chefKnight);
+    const activeChefUrl = this.assets.getReady(chefSpriteUrl)
+      ? chefSpriteUrl
+      : CORE_SPRITES.chefKnight;
 
     ctx.save();
     if (invulnerableSec > 0 && Math.floor(elapsedSec * 18) % 2 === 0) {
@@ -2920,13 +3129,14 @@ export class CanvasRenderer {
         sz,
         sz,
       );
-      ctx.restore();
       if (hitFlashSec > 0) {
-        ctx.beginPath();
-        ctx.arc(x, y - walkBob, radius * 1.2, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
-        ctx.fill();
+        const sil = this.assets.getWhiteSilhouette(activeChefUrl);
+        if (sil) {
+          ctx.globalAlpha = 0.78;
+          ctx.drawImage(sil, -sz / 2, -sz * 0.957, sz, sz);
+        }
       }
+      ctx.restore();
     } else {
       ctx.beginPath();
       ctx.arc(x, y, radius, 0, Math.PI * 2);
@@ -3076,6 +3286,300 @@ export class CanvasRenderer {
     }
   }
 
+  private getStaticBackdropCanvas(
+    bgUrl: string,
+    bgImg: HTMLImageElement,
+    sceneId: string,
+    width: number,
+    height: number,
+  ): HTMLCanvasElement | null {
+    if (typeof document === 'undefined') return null;
+    const scaleBucket = this.dpr >= 1.45 ? 2 : 1;
+    const key = `${bgUrl}|${sceneId}|${width}x${height}|${scaleBucket}`;
+    if (this.staticBackdropCanvas && this.staticBackdropKey === key) {
+      return this.staticBackdropCanvas;
+    }
+    try {
+      const c = document.createElement('canvas');
+      c.width = Math.round(width * scaleBucket);
+      c.height = Math.round(height * scaleBucket);
+      const bctx = c.getContext('2d');
+      if (!bctx) return null;
+      bctx.imageSmoothingEnabled = true;
+      if ('imageSmoothingQuality' in bctx) {
+        bctx.imageSmoothingQuality = 'high';
+      }
+      bctx.scale(scaleBucket, scaleBucket);
+      bctx.drawImage(bgImg, 0, 0, width, height);
+
+      // Bake kitchen horizon ambient occlusion shadow once instead of allocating a gradient every frame
+      if (sceneId === 'kitchen') {
+        const wallSeamY = Math.round(height * 0.65);
+        const aoGrad = bctx.createLinearGradient(0, wallSeamY - 12, 0, wallSeamY + 34);
+        aoGrad.addColorStop(0, 'rgba(10, 7, 12, 0)');
+        aoGrad.addColorStop(0.32, 'rgba(10, 7, 12, 0.56)');
+        aoGrad.addColorStop(0.62, 'rgba(10, 7, 12, 0.28)');
+        aoGrad.addColorStop(1, 'rgba(10, 7, 12, 0)');
+        bctx.fillStyle = aoGrad;
+        bctx.fillRect(0, wallSeamY - 12, width, 46);
+      }
+
+      this.staticBackdropCanvas = c;
+      this.staticBackdropKey = key;
+      return c;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Lazily pre-renders a reusable 64x64 radial additive light sprite for a given RGB triplet. */
+  private getGlowSprite(rgb: string): HTMLCanvasElement | null {
+    const cached = this.glowSpriteCache.get(rgb);
+    if (cached) return cached;
+    if (typeof document === 'undefined') return null;
+    try {
+      const c = document.createElement('canvas');
+      c.width = 64;
+      c.height = 64;
+      const gctx = c.getContext('2d');
+      if (!gctx) return null;
+      const grad = gctx.createRadialGradient(32, 32, 1, 32, 32, 31);
+      grad.addColorStop(0, `rgba(${rgb}, 1)`);
+      grad.addColorStop(0.35, `rgba(${rgb}, 0.48)`);
+      grad.addColorStop(0.7, `rgba(${rgb}, 0.14)`);
+      grad.addColorStop(1, `rgba(${rgb}, 0)`);
+      gctx.fillStyle = grad;
+      gctx.fillRect(0, 0, 64, 64);
+      this.glowSpriteCache.set(rgb, c);
+      return c;
+    } catch {
+      return null;
+    }
+  }
+
+  private drawGlowAt(
+    ctx: CanvasRenderingContext2D,
+    rgb: string,
+    x: number,
+    y: number,
+    radius: number,
+    alpha: number,
+  ): void {
+    if (alpha <= 0.005 || radius <= 1 || !this.isInView(x, y, radius)) return;
+    const sprite = this.getGlowSprite(rgb);
+    if (!sprite) return;
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(sprite, x - radius, y - radius, radius * 2, radius * 2);
+  }
+
+  /**
+   * World-space dynamic additive light pools aligned to painted torches,
+   * cauldron hearth, dungeon archway, descent portals, and player lantern aura.
+   */
+  private drawWorldLighting(
+    ctx: CanvasRenderingContext2D,
+    payload: SceneRenderPayload,
+  ): void {
+    if (this.graphicsQuality === 'low') {
+      return;
+    }
+    const { scene, layout, elapsedSec, player } = payload;
+    const isHigh = this.graphicsQuality === 'high';
+    const w = layout.width;
+    const h = layout.height;
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+
+    if (scene === 'kitchen') {
+      // Three painted wall torches in kitchen_bg.webp
+      const kitchenTorches: readonly [number, number][] = [
+        [0.05, 0.39],
+        [0.405, 0.39],
+        [0.88, 0.39],
+      ];
+      for (let i = 0; i < kitchenTorches.length; i += 1) {
+        const [nx, ny] = kitchenTorches[i]!;
+        const flicker =
+          Math.sin(elapsedSec * 7.3 + i * 2.1) * 0.06 +
+          Math.sin(elapsedSec * 16.7 + i * 1.3) * 0.03;
+        this.drawGlowAt(
+          ctx,
+          '255,168,76',
+          w * nx,
+          h * ny,
+          (isHigh ? 145 : 115) * (1 + flicker * 0.5),
+          0.26 + flicker,
+        );
+      }
+
+      // Warm cauldron firelight & magical dungeon entrance arch glow
+      const cauldron = layout.obstacles.find((o) => o.id === 'station_cauldron');
+      if (cauldron) {
+        const cookingBoost = payload.kitchenState.isCooking ? 0.14 : 0;
+        const f = Math.sin(elapsedSec * 9.1) * 0.05;
+        this.drawGlowAt(
+          ctx,
+          '251,146,60',
+          cauldron.x + cauldron.width * 0.5,
+          cauldron.y + cauldron.height * 0.65,
+          155,
+          0.24 + cookingBoost + f,
+        );
+      }
+      const arch = layout.interactables.find((z) => z.kind === 'dungeon_portal');
+      if (arch) {
+        const pulse = Math.sin(elapsedSec * 3.4) * 0.05;
+        this.drawGlowAt(
+          ctx,
+          '168,85,247',
+          arch.x + arch.width * 0.5,
+          arch.y + arch.height * 0.45,
+          135,
+          0.22 + pulse,
+        );
+      }
+    } else if (scene === 'dungeon') {
+      const biome = layout.biomeId ?? 'fungal_foyer';
+      if (biome === 'fungal_foyer') {
+        const torches: readonly [number, number][] = [
+          [0.19, 0.18],
+          [0.33, 0.18],
+          [0.62, 0.18],
+          [0.79, 0.18],
+        ];
+        for (let i = 0; i < torches.length; i += 1) {
+          const [nx, ny] = torches[i]!;
+          const fl = Math.sin(elapsedSec * 8.2 + i * 1.9) * 0.05;
+          this.drawGlowAt(ctx, '255,176,84', w * nx, h * ny, 140, 0.24 + fl);
+        }
+      } else if (biome === 'seafood_sewers') {
+        const sluices: readonly [number, number][] = [
+          [0.27, 0.26],
+          [0.495, 0.26],
+        ];
+        for (let i = 0; i < sluices.length; i += 1) {
+          const [nx, ny] = sluices[i]!;
+          const shimmer = Math.sin(elapsedSec * 4.5 + i * 2.2) * 0.05;
+          this.drawGlowAt(ctx, '52,211,153', w * nx, h * ny, 175, 0.22 + shimmer);
+        }
+      } else if (biome === 'juicy_jungle') {
+        const torches: readonly [number, number][] = [
+          [0.165, 0.165],
+          [0.325, 0.165],
+          [0.62, 0.165],
+          [0.8, 0.165],
+        ];
+        for (let i = 0; i < torches.length; i += 1) {
+          const [nx, ny] = torches[i]!;
+          const fl = Math.sin(elapsedSec * 7.5 + i * 1.7) * 0.05;
+          this.drawGlowAt(ctx, '251,191,36', w * nx, h * ny, 145, 0.23 + fl);
+        }
+      } else if (biome === 'candy_caverns') {
+        const torches: readonly [number, number][] = [
+          [0.165, 0.17],
+          [0.325, 0.17],
+          [0.5, 0.17],
+          [0.625, 0.17],
+          [0.8, 0.17],
+        ];
+        for (let i = 0; i < torches.length; i += 1) {
+          const [nx, ny] = torches[i]!;
+          const fl = Math.sin(elapsedSec * 8.6 + i * 1.5) * 0.05;
+          this.drawGlowAt(ctx, '244,114,182', w * nx, h * ny, 130, 0.2 + fl);
+        }
+      }
+
+      // Descent portal vibrant arcane aura
+      if (payload.descentPortal) {
+        const p = payload.descentPortal;
+        const pulse = Math.sin(elapsedSec * 5.2) * 0.06;
+        this.drawGlowAt(ctx, '192,132,252', p.x, p.y, 135, 0.34 + pulse);
+      }
+
+      // Subtle warm lantern rim around Chef Knight on high quality
+      if (isHigh) {
+        this.drawGlowAt(ctx, '254,240,138', player.x, player.y, 130, 0.11);
+      }
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * Screen-space cached vignette & subtle per-biome atmospheric color grade
+   * (zero per-frame gradient creation — rendered as one cached bitmap blit).
+   */
+  private drawAtmosphericOverlay(
+    ctx: CanvasRenderingContext2D,
+    payload: SceneRenderPayload,
+  ): void {
+    const { scene, layout } = payload;
+    if (scene !== 'kitchen' && scene !== 'dungeon') {
+      return;
+    }
+    const modeKey =
+      scene === 'kitchen' ? 'kitchen' : (layout.biomeId ?? 'fungal_foyer');
+    const cacheKey = `${modeKey}|${this.viewWidth}x${this.viewHeight}|${this.graphicsQuality}`;
+    let overlay = this.vignetteCache.get(cacheKey);
+    if (!overlay && typeof document !== 'undefined') {
+      try {
+        const c = document.createElement('canvas');
+        c.width = this.viewWidth;
+        c.height = this.viewHeight;
+        const vctx = c.getContext('2d');
+        if (vctx) {
+          const cx = this.viewWidth * 0.5;
+          const cy = this.viewHeight * 0.5;
+          const outerR = Math.hypot(cx, cy);
+          const edgeAlpha =
+            this.graphicsQuality === 'low'
+              ? 0.22
+              : scene === 'kitchen'
+                ? 0.34
+                : 0.4;
+          const vGrad = vctx.createRadialGradient(
+            cx,
+            cy,
+            outerR * 0.48,
+            cx,
+            cy,
+            outerR,
+          );
+          vGrad.addColorStop(0, 'rgba(8, 5, 12, 0)');
+          vGrad.addColorStop(0.7, `rgba(10, 6, 14, ${(edgeAlpha * 0.36).toFixed(3)})`);
+          vGrad.addColorStop(1, `rgba(6, 4, 10, ${edgeAlpha.toFixed(3)})`);
+          vctx.fillStyle = vGrad;
+          vctx.fillRect(0, 0, this.viewWidth, this.viewHeight);
+
+          // Subtle biome color tint wash on Medium & High quality
+          if (this.graphicsQuality !== 'low') {
+            const tint =
+              modeKey === 'kitchen'
+                ? 'rgba(255, 196, 120, 0.035)'
+                : modeKey === 'seafood_sewers'
+                  ? 'rgba(45, 212, 191, 0.045)'
+                  : modeKey === 'juicy_jungle'
+                    ? 'rgba(250, 204, 21, 0.04)'
+                    : modeKey === 'candy_caverns'
+                      ? 'rgba(244, 114, 182, 0.045)'
+                      : 'rgba(168, 85, 247, 0.035)';
+            vctx.fillStyle = tint;
+            vctx.fillRect(0, 0, this.viewWidth, this.viewHeight);
+          }
+          overlay = c;
+          this.vignetteCache.set(cacheKey, c);
+        }
+      } catch {
+        overlay = undefined;
+      }
+    }
+
+    if (overlay) {
+      ctx.drawImage(overlay, 0, 0, this.viewWidth, this.viewHeight);
+    }
+  }
+
   private drawDungeonVignette(
     ctx: CanvasRenderingContext2D,
     hpRatio: number,
@@ -3086,15 +3590,21 @@ export class CanvasRenderer {
     const lowTime = timeRemainingSec > 0 && timeRemainingSec <= 5;
     if (!lowHp && !lowTime) return;
 
-    const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * (lowTime ? 10 : 6));
-    const color = lowHp
-      ? `rgba(225, 29, 72, ${(0.18 + pulse * 0.16).toFixed(3)})`
-      : `rgba(245, 158, 11, ${(0.14 + pulse * 0.14).toFixed(3)})`;
+    const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * (lowTime ? 10.5 : 6.2));
+    const rgb = lowHp ? '225, 29, 72' : '245, 158, 11';
+    const peakAlpha = lowHp ? 0.24 + pulse * 0.2 : 0.16 + pulse * 0.16;
 
+    // Smooth radial edge wash (replaces harsh 14px rectangular stroke box)
+    const cx = this.viewWidth * 0.5;
+    const cy = this.viewHeight * 0.5;
+    const outerR = Math.hypot(cx, cy);
     ctx.save();
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 14;
-    ctx.strokeRect(7, 7, this.viewWidth - 14, this.viewHeight - 14);
+    const grad = ctx.createRadialGradient(cx, cy, outerR * 0.58, cx, cy, outerR);
+    grad.addColorStop(0, `rgba(${rgb}, 0)`);
+    grad.addColorStop(0.78, `rgba(${rgb}, ${(peakAlpha * 0.45).toFixed(3)})`);
+    grad.addColorStop(1, `rgba(${rgb}, ${peakAlpha.toFixed(3)})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, this.viewWidth, this.viewHeight);
     ctx.restore();
   }
 
