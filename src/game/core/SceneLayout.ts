@@ -256,8 +256,13 @@ export function getDungeonLayout(
     accent: '#d97757',
   };
 
+  const walkableMinY = Math.round(
+    height * (biomeId === 'seafood_sewers' ? 0.25 : 0.22),
+  );
+  const walkableMaxY = Math.round(height * 0.9);
+  const floorHeight = walkableMaxY - walkableMinY;
   const cx = width / 2;
-  const cy = height / 2;
+  const cy = Math.round((walkableMinY + walkableMaxY) / 2);
   const makeObstacle = (
     id: string,
     x: number,
@@ -278,7 +283,7 @@ export function getDungeonLayout(
   const pillars: RectObstacle[] = [];
   const pillarSize = 76;
   const offsetX = Math.round(width * 0.22);
-  const offsetY = Math.round(height * 0.2);
+  const offsetY = Math.round(floorHeight * 0.24);
 
   if (layerIndex === 1) {
     // Layer 1: Classic 4 corner pillars with wide open center
@@ -290,30 +295,30 @@ export function getDungeonLayout(
     );
   } else if (layerIndex === 2) {
     // Layer 2: Twin horizontal stone baffles creating herding lanes
-    const barW = Math.round(width * 0.16);
-    const barH = 56;
+    const barW = Math.round(width * 0.14);
+    const barH = 64;
     pillars.push(
       makeObstacle('baffle_left', cx - width * 0.28 - barW / 2, cy - barH / 2, barW, barH),
       makeObstacle('baffle_right', cx + width * 0.28 - barW / 2, cy - barH / 2, barW, barH),
-      makeObstacle('pillar_n', cx - pillarSize / 2, cy - offsetY * 1.15 - pillarSize / 2, pillarSize, pillarSize),
-      makeObstacle('pillar_s', cx - pillarSize / 2, cy + offsetY * 1.15 - pillarSize / 2, pillarSize, pillarSize),
+      makeObstacle('pillar_n', cx - pillarSize / 2, cy - offsetY * 1.1 - pillarSize / 2, pillarSize, pillarSize),
+      makeObstacle('pillar_s', cx - pillarSize / 2, cy + offsetY * 1.1 - pillarSize / 2, pillarSize, pillarSize),
     );
   } else if (layerIndex === 3) {
     // Layer 3: Staggered diamond arena with 6 smaller cover stones
     const s = 64;
     pillars.push(
-      makeObstacle('diag_nw', cx - width * 0.27 - s / 2, cy - height * 0.22 - s / 2, s, s),
-      makeObstacle('diag_ne', cx + width * 0.27 - s / 2, cy - height * 0.22 - s / 2, s, s),
-      makeObstacle('diag_w', cx - width * 0.14 - s / 2, cy + height * 0.04 - s / 2, s, s),
-      makeObstacle('diag_e', cx + width * 0.14 - s / 2, cy - height * 0.04 - s / 2, s, s),
-      makeObstacle('diag_sw', cx - width * 0.27 - s / 2, cy + height * 0.24 - s / 2, s, s),
-      makeObstacle('diag_se', cx + width * 0.27 - s / 2, cy + height * 0.24 - s / 2, s, s),
+      makeObstacle('diag_nw', cx - width * 0.27 - s / 2, cy - floorHeight * 0.25 - s / 2, s, s),
+      makeObstacle('diag_ne', cx + width * 0.27 - s / 2, cy - floorHeight * 0.25 - s / 2, s, s),
+      makeObstacle('diag_w', cx - width * 0.14 - s / 2, cy + floorHeight * 0.04 - s / 2, s, s),
+      makeObstacle('diag_e', cx + width * 0.14 - s / 2, cy - floorHeight * 0.04 - s / 2, s, s),
+      makeObstacle('diag_sw', cx - width * 0.27 - s / 2, cy + floorHeight * 0.26 - s / 2, s, s),
+      makeObstacle('diag_se', cx + width * 0.27 - s / 2, cy + floorHeight * 0.26 - s / 2, s, s),
     );
   } else {
     // Layer 4: Grand octagonal perimeter leaving a spacious central chamber for the Big Chest
     const s = 72;
     const rx = Math.round(width * 0.31);
-    const ry = Math.round(height * 0.27);
+    const ry = Math.round(floorHeight * 0.3);
     pillars.push(
       makeObstacle('ring_nw', cx - rx - s / 2, cy - ry - s / 2, s, s),
       makeObstacle('ring_ne', cx + rx - s / 2, cy - ry - s / 2, s, s),
@@ -329,8 +334,10 @@ export function getDungeonLayout(
     width,
     height,
     wallThickness: WALL_THICKNESS,
+    walkableMinY,
+    walkableMaxY,
     spawnX: cx,
-    spawnY: WALL_THICKNESS + 115,
+    spawnY: Math.round(walkableMinY + 76),
     floorColor: palette.floor,
     floorAltColor: palette.floorAlt,
     wallColor: palette.wall,
@@ -343,10 +350,10 @@ export function getDungeonLayout(
         labelZh: '撤离入口',
         promptZh: '按 E 或点击返回厨房',
         x: cx - 76,
-        y: WALL_THICKNESS + 4,
+        y: Math.max(WALL_THICKNESS + 4, walkableMinY - 46),
         width: 152,
-        height: 54,
-        interactRadius: 52,
+        height: 48,
+        interactRadius: 54,
         accentColor: '#fbbf24',
         icon: '🚪',
       },

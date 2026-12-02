@@ -39,6 +39,10 @@ export function getBiomeFloorUrl(biomeId: BiomeId): string {
   return assetUrl(`art/floor_${BIOME_ART_KEYS[biomeId]}.jpg`);
 }
 
+export function getBiomeObstacleSpriteUrl(biomeId: BiomeId): string {
+  return assetUrl(`sprites/obstacle_${BIOME_ART_KEYS[biomeId]}.webp`);
+}
+
 export const CORE_SPRITES = {
   chefKnight: assetUrl('sprites/chef_knight.webp'),
   goblinCustomer: assetUrl('sprites/goblin_customer.webp'),
@@ -50,6 +54,7 @@ export const CORE_SPRITES = {
   stationStoveTree: assetUrl('sprites/station_stove_tree.webp'),
   stationQuestBoard: assetUrl('sprites/station_quest_board.webp'),
   stationSeasoning: assetUrl('sprites/station_seasoning.webp'),
+  stationDungeonArch: assetUrl('sprites/station_dungeon_arch.webp'),
   spiceBag: assetUrl('sprites/spice_bag.webp'),
   chestGreen: assetUrl('sprites/chest_green.webp'),
   chestGreenOpen: assetUrl('sprites/chest_green_open.webp'),
@@ -141,6 +146,10 @@ export function getAllCanvasAssetUrls(): readonly string[] {
     getBiomeFloorUrl('seafood_sewers'),
     getBiomeFloorUrl('juicy_jungle'),
     getBiomeFloorUrl('candy_caverns'),
+    getBiomeObstacleSpriteUrl('fungal_foyer'),
+    getBiomeObstacleSpriteUrl('seafood_sewers'),
+    getBiomeObstacleSpriteUrl('juicy_jungle'),
+    getBiomeObstacleSpriteUrl('candy_caverns'),
     ...Object.values(CORE_SPRITES),
     ...Object.values(CURRENCY_SPRITE_MAP),
     getSignatureSpriteUrl('chain_lightning'),

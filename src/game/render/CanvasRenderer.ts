@@ -8,6 +8,7 @@ import {
   CORE_SPRITES,
   ENEMIES_BY_ID,
   getBiomeFloorUrl,
+  getBiomeObstacleSpriteUrl,
   getDishSpriteUrl,
   getEnemySpriteUrl,
   getIngredientSpriteUrl,
@@ -327,12 +328,12 @@ export class CanvasRenderer {
       }
     }
 
+    if (scene === 'dungeon' && layout.biomeId) {
+      this.drawBiomeAtmosphere(ctx, layout, layout.biomeId, elapsedSec);
+    }
+
     this.effects.render(ctx);
     ctx.restore();
-
-    if (scene === 'kitchen' || scene === 'dungeon') {
-      this.drawForegroundBackpack(ctx);
-    }
 
     if (scene === 'dungeon') {
       this.drawOffscreenIndicators(ctx, payload, camOrigin, elapsedSec);
@@ -927,44 +928,80 @@ export class CanvasRenderer {
     ctx.restore();
   }
 
-  /** Official olive-green canvas backpack rim peeking up at bottom-center (steam_kitchen.jpg & dungeon). */
-  private drawForegroundBackpack(ctx: CanvasRenderingContext2D): void {
-    const cx = this.viewWidth / 2;
-    const y = this.viewHeight - 30;
+  /** Zero-allocation deterministic ambient biome particles (spores / bubbles / fireflies / sugar sparkles). */
+  private drawBiomeAtmosphere(
+    ctx: CanvasRenderingContext2D,
+    layout: SceneLayout,
+    biomeId: BiomeId,
+    elapsedSec: number,
+  ): void {
+    const count = 18;
+    const minY = layout.walkableMinY ?? layout.wallThickness;
+    const maxY = layout.walkableMaxY ?? layout.height - layout.wallThickness;
+    const spanX = Math.max(200, layout.width - layout.wallThickness * 2);
+    const spanY = Math.max(160, maxY - minY);
+
     ctx.save();
-    ctx.strokeStyle = '#1b1416';
-    ctx.lineWidth = 4;
-    ctx.lineJoin = 'round';
-    // Side canvas straps
-    ctx.fillStyle = '#5d6b2d';
-    this.fillRoundedRect(ctx, cx - 102, y + 6, 22, 34, 8);
-    this.strokeRoundedRect(ctx, cx - 102, y + 6, 22, 34, 8);
-    this.fillRoundedRect(ctx, cx + 80, y + 6, 22, 34, 8);
-    this.strokeRoundedRect(ctx, cx + 80, y + 6, 22, 34, 8);
-    // Main rounded olive-green backpack mouth
-    ctx.fillStyle = '#4f5d24';
-    ctx.beginPath();
-    ctx.moveTo(cx - 90, this.viewHeight + 6);
-    ctx.lineTo(cx - 82, y + 2);
-    ctx.quadraticCurveTo(cx, y - 14, cx + 82, y + 2);
-    ctx.lineTo(cx + 90, this.viewHeight + 6);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    // Inner dark backpack pocket opening
-    ctx.fillStyle = '#2d3515';
-    ctx.beginPath();
-    ctx.moveTo(cx - 72, this.viewHeight + 4);
-    ctx.lineTo(cx - 66, y + 8);
-    ctx.quadraticCurveTo(cx, y - 2, cx + 66, y + 8);
-    ctx.lineTo(cx + 72, this.viewHeight + 4);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    // Stitched olive flap rim
-    ctx.fillStyle = '#6c7d33';
-    this.fillRoundedRect(ctx, cx - 64, y + 14, 128, 18, 7);
-    this.strokeRoundedRect(ctx, cx - 64, y + 14, 128, 18, 7);
+    for (let i = 0; i < count; i += 1) {
+      const seed = (i + 1) * 137.508;
+      const baseX = layout.wallThickness + ((Math.sin(seed) * 0.5 + 0.5) * spanX);
+      const baseY = minY + ((Math.cos(seed * 1.31) * 0.5 + 0.5) * spanY);
+      const driftX = Math.sin(elapsedSec * (0.45 + (i % 4) * 0.14) + seed) * 28;
+      const driftY =
+        biomeId === 'seafood_sewers'
+          ? ((elapsedSec * (18 + (i % 3) * 8) + seed * 10) % spanY) - (baseY - minY)
+          : Math.cos(elapsedSec * (0.6 + (i % 3) * 0.18) + seed * 0.7) * 22;
+      const px = baseX + driftX;
+      const py = baseY + driftY;
+      if (!this.isInView(px, py, 20)) continue;
+
+      const twinkle = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(elapsedSec * (2.2 + (i % 5) * 0.5) + seed));
+      const r = 2 + (i % 3) * 1.1;
+
+      if (biomeId === 'fungal_foyer') {
+        ctx.fillStyle = `rgba(253, 224, 71, ${(0.28 * twinkle).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(px, py, r + 1.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = `rgba(254, 249, 195, ${(0.65 * twinkle).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(px, py, r * 0.65, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (biomeId === 'seafood_sewers') {
+        ctx.strokeStyle = `rgba(125, 211, 252, ${(0.42 * twinkle).toFixed(2)})`;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(px, py, r + 1.2, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (biomeId === 'juicy_jungle') {
+        ctx.fillStyle = `rgba(190, 242, 100, ${(0.35 * twinkle).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(px, py, r + 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = `rgba(254, 240, 138, ${(0.8 * twinkle).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(px, py, r * 0.7, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Candy Caverns: cute twinkling pastel pink & sugar-white 4-point sparkles
+        ctx.fillStyle =
+          i % 2 === 0
+            ? `rgba(249, 168, 212, ${(0.62 * twinkle).toFixed(2)})`
+            : `rgba(255, 255, 255, ${(0.58 * twinkle).toFixed(2)})`;
+        const s = r + 1.5;
+        ctx.beginPath();
+        ctx.moveTo(px, py - s);
+        ctx.lineTo(px + s * 0.35, py - s * 0.35);
+        ctx.lineTo(px + s, py);
+        ctx.lineTo(px + s * 0.35, py + s * 0.35);
+        ctx.lineTo(px, py + s);
+        ctx.lineTo(px - s * 0.35, py + s * 0.35);
+        ctx.lineTo(px - s, py);
+        ctx.lineTo(px - s * 0.35, py - s * 0.35);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
     ctx.restore();
   }
 
@@ -1195,7 +1232,67 @@ export class CanvasRenderer {
         continue;
       }
 
-      // Hand-inked 3D biome-themed obstacle pillar
+      // Hand-drawn biome obstacle prop sprite (with soft grounded elliptical contact shadow)
+      const obstacleSprite = biomeId
+        ? this.assets.getReady(getBiomeObstacleSpriteUrl(biomeId))
+        : null;
+      if (obstacleSprite) {
+        const { x, y, width: w, height: h } = obs;
+        if (!this.isInView(x + w / 2, y + h / 2, Math.max(w, h) + 40)) continue;
+        ctx.save();
+        // Grounded soft contact shadow
+        ctx.fillStyle = 'rgba(14, 9, 10, 0.46)';
+        ctx.beginPath();
+        ctx.ellipse(
+          x + w / 2,
+          y + h - 4,
+          w * 0.56,
+          Math.max(10, h * 0.24),
+          0,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+
+        const natW = obstacleSprite.naturalWidth || 256;
+        const natH = obstacleSprite.naturalHeight || 256;
+        if (w > h * 1.45) {
+          // Wide Layer-2 horizontal baffle: draw 2 side-by-side pillars cleanly spanning the baffle width
+          const count = 2;
+          const cellW = w / count;
+          const fitH = h * 1.42;
+          const scale = Math.min((cellW * 1.25) / natW, fitH / natH);
+          const drawW = natW * scale;
+          const drawH = natH * scale;
+          for (let k = 0; k < count; k += 1) {
+            const cx = x + cellW * (k + 0.5);
+            ctx.drawImage(
+              obstacleSprite,
+              cx - drawW / 2,
+              y + h - drawH + 4,
+              drawW,
+              drawH,
+            );
+          }
+        } else {
+          const boxW = w * 1.34;
+          const boxH = h * 1.38;
+          const scale = Math.min(boxW / natW, boxH / natH);
+          const drawW = natW * scale;
+          const drawH = natH * scale;
+          ctx.drawImage(
+            obstacleSprite,
+            x + (w - drawW) / 2,
+            y + h - drawH + 4,
+            drawW,
+            drawH,
+          );
+        }
+        ctx.restore();
+        continue;
+      }
+
+      // Fallback hand-inked 3D biome-themed obstacle pillar while sprite preloads
       ctx.save();
       const { x, y, width: w, height: h } = obs;
       // Grounded drop shadow
@@ -1731,13 +1828,27 @@ export class CanvasRenderer {
     // Draw back-to-front by Y so goblins overlap naturally in 2.5D perspective
     const sorted = [...customers].sort((a, b) => a.y - b.y);
     for (const goblin of sorted) {
-      const bob = Math.sin(elapsedSec * 4.5 + goblin.slotIndex) * 2.4;
+      const idx = goblin.slotIndex;
+      const phase = idx * 1.47;
+      const speed = 4.2 + (idx % 3) * 0.65;
+      const bob = Math.sin(elapsedSec * speed + phase) * 2.5;
+      const squash = 1 + Math.sin(elapsedSec * speed + phase) * 0.035;
+      const scaleVar = 0.94 + (idx % 3) * 0.055;
+      const flipX = idx % 2 === 1 ? -1 : 1;
       const gx = goblin.x;
       const gy = goblin.y + bob;
 
       ctx.save();
+      // Grounded elliptical contact shadow
+      ctx.beginPath();
+      ctx.ellipse(gx, goblin.y + 23, 18 * scaleVar, 5.8 * scaleVar, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(12, 8, 12, 0.42)';
+      ctx.fill();
+
       if (goblinImg) {
-        ctx.drawImage(goblinImg, gx - 34, gy - 42, 68, 68);
+        ctx.translate(gx, gy + 20);
+        ctx.scale(flipX * scaleVar * (2 - squash), scaleVar * squash);
+        ctx.drawImage(goblinImg, -34, -62, 68, 68);
       } else {
         ctx.beginPath();
         ctx.arc(gx, gy, 18, 0, Math.PI * 2);
@@ -1896,69 +2007,91 @@ export class CanvasRenderer {
       const isNearby = nearby?.id === zone.id;
 
       if (zone.kind === 'dungeon_portal') {
-        // Official Gothic Arched Dungeon Stone Doorway on the right wall of the 2.5D Kitchen (steam_ss_5.jpg)
+        // Hand-drawn Medieval Carved Dungeon Entrance Archway on the right wall of the 2.5D Kitchen
         ctx.save();
         const cx = zone.x + zone.width / 2;
         const baseY = zone.y + zone.height;
-        const archR = zone.width * 0.44;
-        const archCy = zone.y + archR + 18;
+        const archImg = this.assets.getReady(CORE_SPRITES.stationDungeonArch);
 
-        // Outer carved stone archway frame
-        ctx.fillStyle = '#4c444e';
-        ctx.strokeStyle = '#1b1416';
-        ctx.lineWidth = 4;
+        // Grounded doorway shadow
+        ctx.fillStyle = 'rgba(10, 7, 10, 0.48)';
         ctx.beginPath();
-        ctx.moveTo(cx - archR - 14, baseY);
-        ctx.lineTo(cx - archR - 14, archCy);
-        ctx.arc(cx, archCy, archR + 14, Math.PI, 0, false);
-        ctx.lineTo(cx + archR + 14, baseY);
-        ctx.closePath();
+        ctx.ellipse(cx, baseY + 2, zone.width * 0.54, 12, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.stroke();
 
-        // Deep dark dungeon doorway interior with subtle biome glow
-        const innerGrad = ctx.createRadialGradient(
-          cx,
-          archCy + 35,
-          10,
-          cx,
-          archCy + 35,
-          archR + 30,
-        );
-        innerGrad.addColorStop(0, isNearby ? '#2b2436' : '#18141d');
-        innerGrad.addColorStop(1, '#09070b');
-        ctx.fillStyle = innerGrad;
-        ctx.beginPath();
-        ctx.moveTo(cx - archR + 2, baseY);
-        ctx.lineTo(cx - archR + 2, archCy);
-        ctx.arc(cx, archCy, archR - 2, Math.PI, 0, false);
-        ctx.lineTo(cx + archR - 2, baseY);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
+        if (archImg) {
+          const boxW = zone.width + 24;
+          const boxH = zone.height + 24;
+          const natW = archImg.naturalWidth || 265;
+          const natH = archImg.naturalHeight || 340;
+          const scale = Math.min(boxW / natW, boxH / natH);
+          const drawW = natW * scale;
+          const drawH = natH * scale;
+          const drawX = cx - drawW / 2;
+          const drawY = baseY - drawH + 6;
+          ctx.drawImage(archImg, drawX, drawY, drawW, drawH);
 
-        // Stone stairs descending into the dungeon
-        ctx.fillStyle = '#332d38';
-        for (let step = 0; step < 3; step += 1) {
-          const sy = baseY - 12 - step * 14;
-          const inset = 12 + step * 7;
-          ctx.fillRect(cx - archR + inset, sy, (archR - inset) * 2, 10);
-          ctx.strokeRect(cx - archR + inset, sy, (archR - inset) * 2, 10);
+          // Subtle biome-colored mystical mist glow inside the stone doorway
+          const mist = ctx.createRadialGradient(
+            cx,
+            baseY - drawH * 0.42,
+            6,
+            cx,
+            baseY - drawH * 0.42,
+            drawW * 0.36,
+          );
+          mist.addColorStop(0, zone.accentColor);
+          mist.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.save();
+          ctx.globalAlpha = isNearby ? 0.36 + pulse * 0.14 : 0.18 + pulse * 0.08;
+          ctx.fillStyle = mist;
+          ctx.beginPath();
+          ctx.ellipse(cx, baseY - drawH * 0.42, drawW * 0.28, drawH * 0.34, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          // Warm flickering glow around the archway's twin brass lanterns
+          const flicker = 0.22 + 0.1 * Math.sin(elapsedSec * 14);
+          for (const lx of [drawX + drawW * 0.15, drawX + drawW * 0.85]) {
+            const ly = drawY + drawH * 0.55;
+            const lg = ctx.createRadialGradient(lx, ly, 2, lx, ly, 26);
+            lg.addColorStop(0, `rgba(253, 224, 71, ${(flicker + 0.15).toFixed(2)})`);
+            lg.addColorStop(1, 'rgba(251, 146, 60, 0)');
+            ctx.fillStyle = lg;
+            ctx.beginPath();
+            ctx.arc(lx, ly, 26, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else {
+          const archR = zone.width * 0.44;
+          const archCy = zone.y + archR + 18;
+          ctx.fillStyle = '#4c444e';
+          ctx.strokeStyle = '#1b1416';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(cx - archR - 14, baseY);
+          ctx.lineTo(cx - archR - 14, archCy);
+          ctx.arc(cx, archCy, archR + 14, Math.PI, 0, false);
+          ctx.lineTo(cx + archR + 14, baseY);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
         }
 
         // Hanging wooden expedition signboard above archway
         ctx.font = '800 12px system-ui, -apple-system, sans-serif';
         const signText = `${zone.icon} ${zone.labelZh}`;
         const sw = Math.max(118, ctx.measureText(signText).width + 22);
+        const signY = zone.y - 22;
         ctx.fillStyle = isNearby ? '#7c4724' : '#583016';
-        this.fillRoundedRect(ctx, cx - sw / 2, zone.y - 10, sw, 26, 8);
+        this.fillRoundedRect(ctx, cx - sw / 2, signY, sw, 26, 8);
         ctx.strokeStyle = '#1b1416';
         ctx.lineWidth = 3;
-        this.strokeRoundedRect(ctx, cx - sw / 2, zone.y - 10, sw, 26, 8);
+        this.strokeRoundedRect(ctx, cx - sw / 2, signY, sw, 26, 8);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = '#fef3c7';
-        ctx.fillText(signText, cx, zone.y + 3);
+        ctx.fillText(signText, cx, signY + 13);
         ctx.restore();
       } else if (zone.kind === 'kitchen_exit') {
         ctx.save();
@@ -2067,12 +2200,32 @@ export class CanvasRenderer {
       const img = this.assets.getReady(getEnemySpriteUrl(enemy.defId));
       const isFlashing = enemy.hitFlashTimerSec > 0;
       const isChargingTelegraph = enemy.chargePhase === 'telegraph';
-      const hop =
-        enemy.moveSpeed > 0
-          ? Math.abs(Math.sin(elapsedSec * 9 + enemy.x * 0.05)) * 3.5
-          : 0;
+      const walkWave =
+        enemy.moveSpeed > 0 ? Math.sin(elapsedSec * 9 + enemy.x * 0.05) : 0;
+      const hop = Math.abs(walkWave) * 3.8;
+      const squashY = isFlashing
+        ? 0.86
+        : enemy.moveSpeed > 0
+          ? 0.96 + Math.abs(walkWave) * 0.08
+          : 1 + Math.sin(elapsedSec * 3.5 + enemy.x * 0.03) * 0.03;
+      const squashX = 2 - squashY;
+      const flipX = enemy.vx < -8 ? -1 : 1;
 
       ctx.save();
+      // Soft grounded elliptical contact shadow (shrinks slightly at hop peak)
+      ctx.beginPath();
+      ctx.ellipse(
+        enemy.x,
+        enemy.y + enemy.radius * 0.82,
+        enemy.radius * (0.98 - hop * 0.03),
+        enemy.radius * 0.36,
+        0,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fillStyle = 'rgba(12, 8, 12, 0.44)';
+      ctx.fill();
+
       if (isChargingTelegraph) {
         const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 24);
         if (def?.aiType === 'snapper') {
@@ -2097,11 +2250,15 @@ export class CanvasRenderer {
 
       if (img) {
         const sz = enemy.radius * 2.65;
-        ctx.drawImage(img, enemy.x - sz / 2, enemy.y - sz / 2 - hop, sz, sz);
+        ctx.save();
+        ctx.translate(enemy.x, enemy.y + enemy.radius * 0.72 - hop);
+        ctx.scale(flipX * squashX, squashY);
+        ctx.drawImage(img, -sz / 2, -sz * 0.78, sz, sz);
+        ctx.restore();
         if (isFlashing) {
           ctx.beginPath();
           ctx.arc(enemy.x, enemy.y - hop, enemy.radius * 0.95, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
           ctx.fill();
         }
       } else {
@@ -2218,19 +2375,59 @@ export class CanvasRenderer {
       ctx.arc(player.x, player.y, range, startAngle, endAngle);
       ctx.closePath();
     }
-    ctx.fillStyle = highContrast
-      ? 'rgba(250, 204, 21, 0.34)'
-      : 'rgba(241, 245, 249, 0.12)';
+    const grad = ctx.createRadialGradient(
+      player.x,
+      player.y,
+      player.radius * 0.6,
+      player.x,
+      player.y,
+      range,
+    );
+    if (highContrast) {
+      grad.addColorStop(0, 'rgba(250, 204, 21, 0.08)');
+      grad.addColorStop(1, 'rgba(250, 204, 21, 0.36)');
+    } else {
+      grad.addColorStop(0, 'rgba(254, 243, 199, 0.02)');
+      grad.addColorStop(0.75, 'rgba(254, 243, 199, 0.1)');
+      grad.addColorStop(1, 'rgba(254, 243, 199, 0.2)');
+    }
+    ctx.fillStyle = grad;
     ctx.fill();
 
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(27, 20, 22, 0.72)';
-    ctx.lineWidth = highContrast ? 5 : 3.5;
+    // Subtle outer reach arc rim instead of heavy black pie-slice outlines
+    ctx.beginPath();
+    if (arcDeg >= 355) {
+      ctx.arc(player.x, player.y, range, 0, Math.PI * 2);
+    } else {
+      ctx.arc(player.x, player.y, range, startAngle, endAngle);
+    }
+    ctx.strokeStyle = highContrast
+      ? '#fde047'
+      : 'rgba(254, 243, 199, 0.62)';
+    ctx.lineWidth = highContrast ? 3 : 2;
+    ctx.lineCap = 'round';
     ctx.stroke();
 
-    ctx.strokeStyle = highContrast ? '#ffffff' : 'rgba(248, 250, 252, 0.65)';
-    ctx.lineWidth = highContrast ? 2.8 : 1.8;
-    ctx.stroke();
+    if (arcDeg < 355) {
+      ctx.beginPath();
+      ctx.moveTo(player.x, player.y);
+      ctx.lineTo(
+        player.x + Math.cos(startAngle) * range,
+        player.y + Math.sin(startAngle) * range,
+      );
+      ctx.moveTo(player.x, player.y);
+      ctx.lineTo(
+        player.x + Math.cos(endAngle) * range,
+        player.y + Math.sin(endAngle) * range,
+      );
+      ctx.strokeStyle = highContrast
+        ? 'rgba(255, 255, 255, 0.7)'
+        : 'rgba(254, 243, 199, 0.25)';
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([5, 5]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
     ctx.restore();
   }
 
@@ -2247,7 +2444,13 @@ export class CanvasRenderer {
     adrenalineRemainingSec: number = 0,
   ): void {
     const { x, y, radius, aimAngleRad, isMoving } = player;
-    const walkBob = isMoving ? Math.abs(Math.sin(elapsedSec * 14)) * 3.8 : 0;
+    const walkWave = isMoving ? Math.sin(elapsedSec * 14) : 0;
+    const walkBob = isMoving ? Math.abs(walkWave) * 3.8 : 0;
+    const squashY = isMoving ? 0.96 + Math.abs(walkWave) * 0.07 : 1;
+    const squashX = 2 - squashY;
+    const faceLeft = showWeapon
+      ? Math.cos(aimAngleRad) < -0.18
+      : player.vx < -8;
     const chefImg = this.assets.getReady(CORE_SPRITES.chefKnight);
 
     ctx.save();
@@ -2255,10 +2458,18 @@ export class CanvasRenderer {
       ctx.globalAlpha = 0.6;
     }
 
-    // Subtle grounded contact shadow (plus beacon ring only in dungeon or high-contrast mode)
+    // Grounded contact shadow (shrinks subtly while stepping)
     ctx.beginPath();
-    ctx.ellipse(x, y + radius * 0.75, radius * 1.08, radius * 0.42, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(13, 10, 12, 0.45)';
+    ctx.ellipse(
+      x,
+      y + radius * 0.78,
+      radius * (1.1 - walkBob * 0.03),
+      radius * 0.42,
+      0,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fillStyle = 'rgba(13, 10, 12, 0.48)';
     ctx.fill();
 
     // Rolling Pin Adrenaline Boost golden speed aura
@@ -2278,12 +2489,13 @@ export class CanvasRenderer {
     if (showWeapon || highContrast) {
       ctx.beginPath();
       ctx.arc(x, y + 6, radius + 4, 0, Math.PI * 2);
-      ctx.strokeStyle = '#1b1416';
-      ctx.lineWidth = 4;
-      ctx.stroke();
       ctx.strokeStyle =
-        hitFlashSec > 0 ? '#fb7185' : highContrast ? '#22d3ee' : 'rgba(254, 240, 138, 0.72)';
-      ctx.lineWidth = 2;
+        hitFlashSec > 0
+          ? '#fb7185'
+          : highContrast
+            ? '#22d3ee'
+            : 'rgba(254, 240, 138, 0.42)';
+      ctx.lineWidth = highContrast ? 2.8 : 1.8;
       ctx.stroke();
     }
 
@@ -2307,8 +2519,12 @@ export class CanvasRenderer {
       ctx.lineWidth = 2.4;
       this.fillRoundedRect(ctx, radius - 3, -3, 13, 6, 2);
       this.strokeRoundedRect(ctx, radius - 3, -3, 13, 6, 2);
-      // Gleaming silver steel butcher cleaver blade
-      ctx.fillStyle = '#e2e8f0';
+      // Gleaming brushed-steel butcher cleaver blade with metallic gradient
+      const bladeGrad = ctx.createLinearGradient(radius + 9, -8, radius + 31, 9);
+      bladeGrad.addColorStop(0, '#cbd5e1');
+      bladeGrad.addColorStop(0.55, '#f8fafc');
+      bladeGrad.addColorStop(1, '#94a3b8');
+      ctx.fillStyle = bladeGrad;
       ctx.beginPath();
       ctx.moveTo(radius + 9, -4);
       ctx.lineTo(radius + 31, -8);
@@ -2329,13 +2545,17 @@ export class CanvasRenderer {
 
     if (chefImg) {
       const sz = showWeapon ? radius * 3.25 : radius * 4.55;
+      ctx.save();
+      ctx.translate(x, y + radius * 0.72 - walkBob);
+      ctx.scale((faceLeft ? -1 : 1) * squashX, squashY);
       ctx.drawImage(
         chefImg,
-        x - sz / 2,
-        y - sz / 2 - (showWeapon ? 8 : 14) - walkBob,
+        -sz / 2,
+        -sz * (showWeapon ? 0.78 : 0.8),
         sz,
         sz,
       );
+      ctx.restore();
       if (hitFlashSec > 0) {
         ctx.beginPath();
         ctx.arc(x, y - walkBob, radius, 0, Math.PI * 2);

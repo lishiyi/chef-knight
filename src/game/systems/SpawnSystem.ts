@@ -555,8 +555,17 @@ export class SpawnSystem implements IGameSystem {
     const margin = layout.wallThickness + radius + 18;
     const minX = margin;
     const maxX = Math.max(minX, layout.width - margin);
-    const minY = margin;
-    const maxY = Math.max(minY, layout.height - margin);
+    const minY = Math.max(
+      margin,
+      (layout.walkableMinY ?? layout.wallThickness) + radius + 12,
+    );
+    const maxY = Math.max(
+      minY,
+      Math.min(
+        layout.height - margin,
+        (layout.walkableMaxY ?? layout.height - layout.wallThickness) - radius - 12,
+      ),
+    );
 
     for (let attempt = 0; attempt < 28; attempt += 1) {
       const x = minX + rng() * (maxX - minX);

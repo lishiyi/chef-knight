@@ -2208,8 +2208,17 @@ export class CombatSystem implements IGameSystem {
   ): void {
     const minX = layout.wallThickness + radius;
     const maxX = Math.max(minX, layout.width - layout.wallThickness - radius);
-    const minY = layout.wallThickness + radius;
-    const maxY = Math.max(minY, layout.height - layout.wallThickness - radius);
+    const minY = Math.max(
+      layout.wallThickness + radius,
+      layout.walkableMinY ?? layout.wallThickness + radius,
+    );
+    const maxY = Math.max(
+      minY,
+      Math.min(
+        layout.height - layout.wallThickness - radius,
+        layout.walkableMaxY ?? layout.height - layout.wallThickness - radius,
+      ),
+    );
 
     for (const obstacle of layout.obstacles) {
       if (!obstacle.solid) continue;

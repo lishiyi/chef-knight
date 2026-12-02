@@ -32,7 +32,7 @@ export const TitleScreen = memo(function TitleScreen({
   onOpenSettings,
   onResetSave,
 }: TitleScreenProps) {
-  const { counts, ok } = snapshot.diagnostics.dataValidation;
+  const { counts } = snapshot.diagnostics.dataValidation;
   const hasProgress = snapshot.hasExistingSaveProgress;
   const locale = snapshot.locale;
 
@@ -48,7 +48,7 @@ export const TitleScreen = memo(function TitleScreen({
         alt="Chef Knight Key Art"
         className="absolute inset-0 h-full w-full object-cover"
       />
-      <div className="absolute inset-0 bg-gradient-to-b from-[#130e12]/55 via-[#130e12]/15 to-[#130e12]/88" />
+      <div className="absolute inset-0 bg-gradient-to-b from-[#130e12]/50 via-[#130e12]/10 to-[#130e12]/85" />
 
       {/* Top-Center Iconic Metallic Serving Cloche & Gold-Trimmed Wooden Shield Logo */}
       <div
@@ -57,32 +57,33 @@ export const TitleScreen = memo(function TitleScreen({
         }`}
       >
         <div className="relative flex flex-col items-center">
-          {/* Metallic silver cloche dome with golden sparkles */}
+          {/* Metallic silver cloche dome perched cleanly ABOVE the wooden shield banner */}
           <svg
-            viewBox="0 0 360 120"
-            className="h-24 w-72 drop-shadow-[0_6px_12px_rgba(0,0,0,0.65)]"
+            viewBox="0 0 360 112"
+            className="h-20 w-64 drop-shadow-[0_6px_12px_rgba(0,0,0,0.65)] sm:h-22 sm:w-72"
             aria-hidden="true"
           >
-            <circle cx="180" cy="22" r="12" fill="#9ea6b0" stroke="#1b1416" strokeWidth="5" />
-            <circle cx="177" cy="18" r="4" fill="#e2e8f0" />
+            <circle cx="180" cy="20" r="12" fill="#cbd5e1" stroke="#1b1416" strokeWidth="5" />
+            <circle cx="176" cy="16" r="4" fill="#ffffff" />
             <path
-              d="M52 114 C56 44 106 24 180 24 C254 24 304 44 308 114 Z"
+              d="M52 104 C56 38 106 20 180 20 C254 20 304 38 308 104 Z"
               fill="#9ba3ad"
               stroke="#1b1416"
               strokeWidth="6"
             />
             <path
-              d="M66 108 C72 52 116 34 180 34 C236 34 276 50 288 94 C264 58 226 44 176 44 C122 44 82 66 66 108 Z"
-              fill="#cfd6de"
-              opacity="0.72"
+              d="M68 98 C74 46 116 30 180 30 C236 30 276 46 288 86 C264 52 226 40 176 40 C122 40 84 60 68 98 Z"
+              fill="#e2e8f0"
+              opacity="0.78"
             />
-            <ellipse cx="222" cy="48" rx="18" ry="6" transform="rotate(14 222 48)" fill="#ffffff" opacity="0.85" />
-            <path d="M36 46 L40 34 L44 46 L56 50 L44 54 L40 66 L36 54 L24 50 Z" fill="#fde047" />
-            <path d="M318 62 L321 52 L324 62 L334 65 L324 68 L321 78 L318 68 L308 65 Z" fill="#fb923c" />
+            <ellipse cx="222" cy="44" rx="18" ry="6" transform="rotate(14 222 44)" fill="#ffffff" opacity="0.9" />
+            <rect x="40" y="96" width="280" height="12" rx="6" fill="#f3c14b" stroke="#1b1416" strokeWidth="4.5" />
+            <path d="M34 42 L38 30 L42 42 L54 46 L42 50 L38 62 L34 50 L22 46 Z" fill="#fde047" />
+            <path d="M322 54 L325 44 L328 54 L338 57 L328 60 L325 70 L322 60 L312 57 Z" fill="#fb923c" />
           </svg>
 
-          {/* Carved Wooden Shield Banner with Gold Rim */}
-          <div className="-mt-11 flex flex-col items-center rounded-2xl border-[4px] border-[#f3c14b] bg-gradient-to-b from-[#8b5229] via-[#74411e] to-[#593014] px-9 py-3 text-center shadow-[0_0_0_4px_#1b1416,0_12px_28px_rgba(0,0,0,0.75)]">
+          {/* Carved Wooden Shield Banner with Gold Rim (sits cleanly below the cloche brim) */}
+          <div className="-mt-2 flex flex-col items-center rounded-2xl border-[4px] border-[#f3c14b] bg-gradient-to-b from-[#8b5229] via-[#74411e] to-[#593014] px-9 py-2.5 text-center shadow-[0_0_0_4px_#1b1416,0_12px_28px_rgba(0,0,0,0.75)]">
             <h1 className="font-serif text-4xl font-black tracking-wide text-[#fcf2d6] drop-shadow-[0_3px_0_#1b1416]">
               CHEF KNIGHT
             </h1>
@@ -182,17 +183,6 @@ export const TitleScreen = memo(function TitleScreen({
             <span className="rounded-lg border-2 border-[#3b2314] bg-[#f3e1bc] px-2 py-0.5 text-[#78350f]">
               🏆 {snapshot.unlockedAchievements.length}/{counts.achievements}
             </span>
-            {!isCompactLandscape && (
-              <span
-                className={`rounded-lg border-2 px-2.5 py-0.5 ${
-                  ok
-                    ? 'border-[#166534] bg-[#dcfce7] text-[#14532d]'
-                    : 'border-[#991b1b] bg-[#fee2e2] text-[#7f1d1d]'
-                }`}
-              >
-                Data: {ok ? 'OK' : 'FAIL'}
-              </span>
-            )}
           </div>
 
           <div
@@ -250,7 +240,9 @@ export const TitleScreen = memo(function TitleScreen({
           >
             {isTouchDevice
               ? `${t(locale, 'touch_joystick_hint')} · ${t(locale, 'touch_interact_hint')}`
-              : t(locale, 'title_controls_hint')}
+              : locale === 'en'
+                ? 'WASD / Gamepad Move · Auto-Aim or Mouse · E Interact'
+                : 'WASD / 手柄移动 · 鼠标或自动瞄准 · E 键交互'}
           </p>
         </div>
       </div>

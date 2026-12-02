@@ -68,11 +68,11 @@ const BRANCH_META: Record<
 
 const BRANCH_ORDER: readonly SkillBranch[] = ['top', 'left', 'right', 'bottom'];
 
-const GRAPH_W = 740;
-const GRAPH_H = 560;
-const CENTER_X = 392;
+const GRAPH_W = 716;
+const GRAPH_H = 564;
+const CENTER_X = 376;
 const CENTER_Y = 286;
-const STEP_X = 104;
+const STEP_X = 94;
 const STEP_Y = 72;
 
 function nodeCoords(node: SkillNodeDef): { x: number; y: number } {
@@ -825,47 +825,83 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                   transform: zoom === 1 ? undefined : `scale(${zoom})`,
                 }}
               >
-                {/* Four branch parchment ink labels placed in guaranteed empty pockets */}
-                <span className="pointer-events-none absolute top-1 left-1/2 -translate-x-1/2 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-3 py-0.5 text-[10px] font-black text-[#881337] shadow-sm">
+                {/* Four branch parchment ink labels placed in mathematically guaranteed zero-overlap pockets */}
+                <span
+                  data-testid="skill-branch-label-top"
+                  className="pointer-events-none absolute top-1 left-1/2 z-20 -translate-x-1/2 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-3 py-0.5 text-[10px] font-black text-[#881337] shadow-sm"
+                >
                   ⬆️ 战斗 · 招牌技与精通
                 </span>
-                <span className="pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-3 py-0.5 text-[10px] font-black text-[#78350f] shadow-sm">
+                <span
+                  data-testid="skill-branch-label-bottom"
+                  className="pointer-events-none absolute bottom-1 left-1/2 z-20 -translate-x-1/2 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-3 py-0.5 text-[10px] font-black text-[#78350f] shadow-sm"
+                >
                   ⬇️ 猛火连煮与哥布林帮手
                 </span>
                 <span
-                  className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-2.5 py-0.5 text-[10px] font-black whitespace-nowrap text-[#14532d] shadow-sm"
-                  style={{ left: CENTER_X - 2 * STEP_X, top: CENTER_Y - 2 * STEP_Y }}
+                  data-testid="skill-branch-label-left"
+                  className="pointer-events-none absolute z-20 -translate-y-1/2 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-2.5 py-0.5 text-[10px] font-black whitespace-nowrap text-[#14532d] shadow-sm"
+                  style={{ left: 22, top: CENTER_Y - 118 }}
                 >
-                  ⬅️ 调味台 · 溢价
+                  ⬅️ 调味 · 溢价
                 </span>
                 <span
-                  className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-2.5 py-0.5 text-[10px] font-black whitespace-nowrap text-[#075985] shadow-sm"
-                  style={{ left: CENTER_X + 2 * STEP_X, top: CENTER_Y - 2 * STEP_Y }}
+                  data-testid="skill-branch-label-right"
+                  className="pointer-events-none absolute z-20 -translate-y-1/2 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-2.5 py-0.5 text-[10px] font-black whitespace-nowrap text-[#075985] shadow-sm"
+                  style={{ left: CENTER_X + 2 * STEP_X + 52, top: CENTER_Y }}
                 >
-                  ➡️ 时长 · 开门 · 怪潮
+                  ➡️ 时长 · 怪潮
                 </span>
 
-                {/* Faint hand-sketched blueprint alchemy ring + golden/emerald prerequisite lines */}
+                {/* Hand-sketched cast-iron four-way stove burner blueprint + prerequisite lines */}
                 <svg
                   className="pointer-events-none absolute inset-0"
                   width={GRAPH_W}
                   height={GRAPH_H}
                 >
-                  {/* Faint vintage sepia culinary alchemy rings (matches steam_ss_3.jpg!) */}
+                  <defs>
+                    <radialGradient id="stoveEmberGlow" cx="50%" cy="50%" r="50%">
+                      <stop offset="0%" stopColor="rgba(245, 158, 11, 0.26)" />
+                      <stop offset="65%" stopColor="rgba(217, 119, 6, 0.08)" />
+                      <stop offset="100%" stopColor="rgba(217, 119, 6, 0)" />
+                    </radialGradient>
+                  </defs>
+                  {/* Warm ember glow behind central cast-iron stove hub */}
+                  <circle cx={CENTER_X} cy={CENTER_Y} r={88} fill="url(#stoveEmberGlow)" />
+                  {/* Cast-iron 4-way grate crossbars */}
+                  <line
+                    x1={CENTER_X - 66}
+                    y1={CENTER_Y}
+                    x2={CENTER_X + 66}
+                    y2={CENTER_Y}
+                    stroke="rgba(74, 43, 20, 0.28)"
+                    strokeWidth={7}
+                    strokeLinecap="round"
+                  />
+                  <line
+                    x1={CENTER_X}
+                    y1={CENTER_Y - 66}
+                    x2={CENTER_X}
+                    y2={CENTER_Y + 66}
+                    stroke="rgba(74, 43, 20, 0.28)"
+                    strokeWidth={7}
+                    strokeLinecap="round"
+                  />
+                  {/* Vintage sepia culinary stove burner rings */}
                   <circle
                     cx={CENTER_X}
                     cy={CENTER_Y}
-                    r={62}
+                    r={60}
                     fill="rgba(217, 155, 67, 0.1)"
-                    stroke="rgba(120, 74, 34, 0.25)"
-                    strokeWidth={2.5}
+                    stroke="rgba(92, 54, 26, 0.32)"
+                    strokeWidth={3}
                   />
                   <circle
                     cx={CENTER_X}
                     cy={CENTER_Y}
-                    r={128}
+                    r={126}
                     fill="none"
-                    stroke="rgba(120, 74, 34, 0.2)"
+                    stroke="rgba(120, 74, 34, 0.22)"
                     strokeWidth={2}
                     strokeDasharray="10 6"
                   />
@@ -880,7 +916,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                   <circle
                     cx={CENTER_X}
                     cy={CENTER_Y}
-                    r={218}
+                    r={216}
                     fill="none"
                     stroke="rgba(120, 74, 34, 0.14)"
                     strokeWidth={1.8}
