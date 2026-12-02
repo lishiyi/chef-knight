@@ -777,104 +777,122 @@ export const HUD = memo(function HUD({
             </div>
           </header>
 
-          {/* Left Margin Vertical Run Loot & Currency Tally (steam_ss_0/2/4.jpg) */}
+          {/* Slim Horizontal Dungeon Status & Currency Strip tucked in the non-walkable top-wall band */}
           <aside
-            className={`pointer-events-none fixed left-[max(0.75rem,env(safe-area-inset-left))] z-20 flex flex-col rounded-xl border-2 border-[#2b180c] bg-[#161113]/82 font-mono font-bold text-amber-100 ${
+            data-testid="dungeon-status-strip"
+            className={`pointer-events-none fixed left-[max(0.5rem,env(safe-area-inset-left))] z-20 flex max-w-[calc(100vw-6.5rem)] flex-wrap items-center rounded-xl border border-[#3b2314]/85 bg-[#161113]/62 font-mono font-bold text-amber-100 backdrop-blur-[2px] ${
               isCompactLandscape
-                ? 'top-14 max-h-[38dvh] gap-1 overflow-hidden px-2 py-1 text-[10px]'
-                : 'top-20 gap-1.5 px-2.5 py-2 text-xs'
+                ? 'top-[max(2.9rem,calc(env(safe-area-inset-top)+2.65rem))] gap-x-2 gap-y-0.5 px-2 py-0.5 text-[10px]'
+                : 'top-[max(4.15rem,calc(env(safe-area-inset-top)+3.85rem))] gap-x-2.5 gap-y-1 px-2.5 py-1 text-[11px]'
             }`}
           >
-            <div className="text-[10px] font-black text-amber-300/90">
+            <span className="shrink-0 font-black text-amber-300/95">
               {activeBiome?.nameZh} {snapshot.run.layerIndex}/4
-            </div>
-            {snapshot.run.layerDamageMult > 1.01 && (
-              <div
-                data-testid="hud-layer-dmg-badge"
-                className="rounded border border-amber-500/60 bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-black text-amber-200"
-              >
-                ⚔️ 过门 +{Math.round((snapshot.run.layerDamageMult - 1) * 100)}%
-              </div>
-            )}
-            {snapshot.run.adrenalineRemainingSec > 0 && (
-              <div
-                data-testid="hud-adrenaline-badge"
-                className="animate-pulse rounded border border-yellow-400/80 bg-yellow-500/25 px-1.5 py-0.5 text-[10px] font-black text-yellow-200"
-              >
-                ⚡ 肾上腺素 {snapshot.run.adrenalineRemainingSec.toFixed(1)}s
-              </div>
-            )}
-            <div
+            </span>
+
+            <span className="h-3 w-px bg-amber-200/20" aria-hidden="true" />
+
+            <span
               data-testid="hud-gold"
-              className="flex items-center gap-1.5 text-amber-200"
+              className="flex shrink-0 items-center gap-1 text-amber-200"
             >
               <img
                 src={getCurrencySpriteUrl('gold')}
                 alt="Gold"
-                className="h-4 w-4 object-contain"
+                className="h-3.5 w-3.5 object-contain"
               />
               {formatNumber(snapshot.currencies.gold)}
-            </div>
-            <div
+            </span>
+            <span
               data-testid="hud-green-gems"
-              className="flex items-center gap-1.5 text-emerald-300"
+              className="flex shrink-0 items-center gap-1 text-emerald-300"
             >
               <img
                 src={getCurrencySpriteUrl('greenGems')}
                 alt="Green Gems"
-                className="h-4 w-4 object-contain"
+                className="h-3.5 w-3.5 object-contain"
               />
               {formatNumber(snapshot.currencies.greenGems)}
-            </div>
-            <div
+            </span>
+            <span
               data-testid="hud-red-gems"
-              className="flex items-center gap-1.5 text-rose-300"
+              className="flex shrink-0 items-center gap-1 text-rose-300"
             >
               <img
                 src={getCurrencySpriteUrl('redGems')}
                 alt="Red Gems"
-                className="h-4 w-4 object-contain"
+                className="h-3.5 w-3.5 object-contain"
               />
               {formatNumber(snapshot.currencies.redGems)}
-            </div>
+            </span>
             {showSpicePill && (
-              <div
+              <span
                 data-testid="hud-spice-bags"
-                className="flex items-center gap-1.5 text-purple-300"
+                className="flex shrink-0 items-center gap-1 text-purple-300"
               >
                 <img
                   src={CORE_SPRITES.spiceBag}
                   alt="Spice Bags"
-                  className="h-4 w-4 object-contain"
+                  className="h-3.5 w-3.5 object-contain"
                 />
                 {snapshot.cooking.seasoningBags}
-              </div>
+              </span>
             )}
-            {runIngredients.length > 0 && (
-              <div className="mt-1 space-y-1 border-t border-amber-200/20 pt-1">
-                {runIngredients.map(([ingId, qty]) => {
-                  const def = INGREDIENTS_BY_ID.get(ingId);
-                  return (
-                    <div key={ingId} className="flex items-center gap-1.5 text-amber-50">
-                      <img
-                        src={getIngredientSpriteUrl(ingId)}
-                        alt={def?.nameZh ?? ingId}
-                        className="h-4 w-4 object-contain"
-                      />
-                      <span>{qty}</span>
-                    </div>
-                  );
-                })}
-              </div>
+
+            {snapshot.run.layerDamageMult > 1.01 && (
+              <span
+                data-testid="hud-layer-dmg-badge"
+                className="shrink-0 rounded border border-amber-500/60 bg-amber-500/22 px-1.5 py-px text-[10px] font-black text-amber-200"
+              >
+                ⚔️ +{Math.round((snapshot.run.layerDamageMult - 1) * 100)}%
+              </span>
+            )}
+            {snapshot.run.adrenalineRemainingSec > 0 && (
+              <span
+                data-testid="hud-adrenaline-badge"
+                className="shrink-0 animate-pulse rounded border border-yellow-400/80 bg-yellow-500/28 px-1.5 py-px text-[10px] font-black text-yellow-200"
+              >
+                ⚡ {snapshot.run.adrenalineRemainingSec.toFixed(1)}s
+              </span>
+            )}
+
+            {!isCompactLandscape && !isTouchDevice && runIngredients.length > 0 && (
+              <>
+                <span className="h-3 w-px bg-amber-200/20" aria-hidden="true" />
+                <span className="flex shrink-0 items-center gap-2">
+                  {runIngredients.map(([ingId, qty]) => {
+                    const def = INGREDIENTS_BY_ID.get(ingId);
+                    return (
+                      <span
+                        key={ingId}
+                        className="flex items-center gap-0.5 text-amber-50"
+                      >
+                        <img
+                          src={getIngredientSpriteUrl(ingId)}
+                          alt={def?.nameZh ?? ingId}
+                          className="h-3.5 w-3.5 object-contain"
+                        />
+                        <span>{qty}</span>
+                      </span>
+                    );
+                  })}
+                </span>
+              </>
             )}
           </aside>
 
           {/* Center-Top Layer Transition Banner */}
           {snapshot.layerBanner && (
-            <div className="pointer-events-none fixed top-16 right-0 left-0 z-30 flex justify-center">
+            <div
+              className={`pointer-events-none fixed right-0 left-0 z-30 flex justify-center ${
+                isCompactLandscape
+                  ? 'top-[max(4.75rem,calc(env(safe-area-inset-top)+4.5rem))]'
+                  : 'top-[6.35rem]'
+              }`}
+            >
               <div
                 data-testid="layer-banner"
-                className="ck-parchment rounded-full px-5 py-1 text-xs font-black tracking-wide text-[#5c2d0e]"
+                className="ck-parchment rounded-full px-4 py-1 text-xs font-black tracking-wide text-[#5c2d0e] sm:px-5"
               >
                 ⚔️ {snapshot.layerBanner.text}
               </div>
