@@ -59,6 +59,47 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
     expect(spatulaLv1 + heatLv1 + pricingLv1).toBeLessThanOrEqual(solidRun1Gold);
   });
 
+  it('provides smooth early Green & Red Gem sinks (pure-gem Ring 2 nodes + low-gold unlocks) so gems never pile up unspendable', () => {
+    // Pure-gem Ring-2 nodes require zero Gold so players spend early chest/quest gems immediately
+    const pureGreenIds = ['left_magnet_apron', 'bottom_swift_boots', 'left_gem_hunter'];
+    for (const id of pureGreenIds) {
+      const cost = computeSkillNodeCost(SKILL_NODES_BY_ID.get(id)!, 0);
+      expect(cost.gold ?? 0, `${id} should be purchasable with pure Green Gems`).toBe(0);
+      expect(cost.greenGems ?? 0).toBeGreaterThanOrEqual(3);
+    }
+
+    const seasoningCost = computeSkillNodeCost(
+      SKILL_NODES_BY_ID.get('left_seasoning_station')!,
+      0,
+    );
+    expect(seasoningCost.gold ?? 0).toBe(0);
+    expect(seasoningCost.redGems).toBe(2);
+
+    const extraChestsCost = computeSkillNodeCost(
+      SKILL_NODES_BY_ID.get('right_extra_chests')!,
+      0,
+    );
+    expect(extraChestsCost.gold ?? 0).toBe(0);
+    expect(extraChestsCost.greenGems ?? 0).toBeGreaterThanOrEqual(5);
+    expect(extraChestsCost.redGems ?? 0).toBeGreaterThanOrEqual(2);
+
+    // Aggregate early-game (<= 500 Gold) gem spend capacity across base levels
+    let earlyGreenCapacity = 0;
+    let earlyRedCapacity = 0;
+    for (const node of SKILL_TREE_NODES) {
+      const cap = getBaseMaxLevel(node);
+      for (let lv = 0; lv < cap; lv += 1) {
+        const c = computeSkillNodeCost(node, lv);
+        if ((c.gold ?? 0) <= 500) {
+          earlyGreenCapacity += c.greenGems ?? 0;
+          earlyRedCapacity += c.redGems ?? 0;
+        }
+      }
+    }
+    expect(earlyGreenCapacity).toBeGreaterThanOrEqual(90);
+    expect(earlyRedCapacity).toBeGreaterThanOrEqual(15);
+  });
+
   it('enforces dual-path (34-base vs 38-grand) stat caps, monotonic dish tiers, zero cross-biome bottlenecks, and 8-hat HP invariant', () => {
     // 1) All 24 recipes across Biomes 2-6 are strictly biome self-contained
     for (const recipe of RECIPES) {

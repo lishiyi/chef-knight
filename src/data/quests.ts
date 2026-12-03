@@ -40,7 +40,7 @@ export const QUEST_TEMPLATES: readonly QuestTemplateDef[] = [
     titleTemplateEn: 'Defeat {target} dungeon monsters',
     baseTarget: 15,
     targetGrowth: 1.25,
-    rewardRedGems: 2,
+    rewardRedGems: 1,
     minBiomeOrder: 1,
   },
   {
@@ -50,7 +50,7 @@ export const QUEST_TEMPLATES: readonly QuestTemplateDef[] = [
     titleTemplateEn: 'Cook {target} dishes in the kitchen',
     baseTarget: 3,
     targetGrowth: 1.3,
-    rewardRedGems: 2,
+    rewardRedGems: 1,
     minBiomeOrder: 1,
   },
   {
@@ -60,7 +60,7 @@ export const QUEST_TEMPLATES: readonly QuestTemplateDef[] = [
     titleTemplateEn: 'Serve {target} dishes to goblin customers',
     baseTarget: 3,
     targetGrowth: 1.3,
-    rewardRedGems: 2,
+    rewardRedGems: 1,
     minBiomeOrder: 1,
   },
   {
@@ -70,7 +70,7 @@ export const QUEST_TEMPLATES: readonly QuestTemplateDef[] = [
     titleTemplateEn: 'Open {target} dungeon chests',
     baseTarget: 2,
     targetGrowth: 1.25,
-    rewardRedGems: 2,
+    rewardRedGems: 1,
     minBiomeOrder: 1,
   },
   {
@@ -80,7 +80,7 @@ export const QUEST_TEMPLATES: readonly QuestTemplateDef[] = [
     titleTemplateEn: 'Collect {target} Green Gems in dungeons',
     baseTarget: 5,
     targetGrowth: 1.3,
-    rewardRedGems: 3,
+    rewardRedGems: 2,
     minBiomeOrder: 1,
   },
   {
@@ -90,7 +90,7 @@ export const QUEST_TEMPLATES: readonly QuestTemplateDef[] = [
     titleTemplateEn: 'Harvest {target} monster ingredients',
     baseTarget: 12,
     targetGrowth: 1.25,
-    rewardRedGems: 2,
+    rewardRedGems: 1,
     minBiomeOrder: 1,
   },
   {
@@ -100,7 +100,7 @@ export const QUEST_TEMPLATES: readonly QuestTemplateDef[] = [
     titleTemplateEn: 'Clear {target} dungeon layers',
     baseTarget: 2,
     targetGrowth: 1.25,
-    rewardRedGems: 3,
+    rewardRedGems: 2,
     minBiomeOrder: 1,
   },
 ];
