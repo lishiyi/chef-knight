@@ -6,7 +6,7 @@ interface EndingModalProps {
 }
 
 const ENDING_CAPTIONS = [
-  '1. 满载四区奇珍食材',
+  '1. 满载六区奇珍食材',
   '2. 猛火抛面施展厨艺',
   '3. 终极地牢披萨出炉',
   '4. 全家烛光欢聚一堂',
@@ -14,7 +14,7 @@ const ENDING_CAPTIONS = [
 
 /**
  * Hand-drawn 4-panel Family Reunion Ending comic (ending_comic.jpg)
- * triggered on first Candy Caverns Layer 4 clear ("It's Pizza Time").
+ * triggered on first Frostbite Freezer (Biome 6) Layer 4 clear.
  */
 export function EndingModal({ open, onContinueEndless }: EndingModalProps) {
   if (!open) {

@@ -4,6 +4,7 @@ import {
   BLESSING_RARITY_META,
   BLESSINGS_BY_ID,
   formatBlessingTitle,
+  getBlessingSpriteUrl,
   type BlessingId,
   type BlessingRarity,
 } from '@/data';
@@ -23,7 +24,7 @@ const RARITY_STYLES: Readonly<
       readonly cardBg: string;
       readonly border: string;
       readonly badge: string;
-      readonly emblemBg: string;
+      readonly emblemGlow: string;
       readonly titleColor: string;
       readonly cta: string;
       readonly shimmer: boolean;
@@ -34,7 +35,7 @@ const RARITY_STYLES: Readonly<
     cardBg: 'bg-gradient-to-b from-[#faf8f5] to-[#e7e5e4]',
     border: 'border-[#78716c] hover:border-[#57534e]',
     badge: 'bg-[#78716c] text-white border-[#44403c]',
-    emblemBg: 'bg-[#f5f5f4] border-[#a8a29e]',
+    emblemGlow: 'drop-shadow-[0_4px_8px_rgba(68,64,60,0.35)]',
     titleColor: 'text-[#292524]',
     cta: 'bg-gradient-to-b from-[#78716c] to-[#57534e] text-white border-[#292524]',
     shimmer: false,
@@ -43,7 +44,7 @@ const RARITY_STYLES: Readonly<
     cardBg: 'bg-gradient-to-b from-[#eff6ff] to-[#dbeafe]',
     border: 'border-[#2563eb] ring-1 ring-blue-400/40 hover:border-[#1d4ed8]',
     badge: 'bg-[#2563eb] text-white border-[#1e3a8a]',
-    emblemBg: 'bg-[#dbeafe] border-[#60a5fa]',
+    emblemGlow: 'drop-shadow-[0_4px_12px_rgba(37,99,235,0.45)]',
     titleColor: 'text-[#1e3a8a]',
     cta: 'bg-gradient-to-b from-[#3b82f6] to-[#1d4ed8] text-white border-[#1e3a8a]',
     shimmer: false,
@@ -52,7 +53,7 @@ const RARITY_STYLES: Readonly<
     cardBg: 'bg-gradient-to-b from-[#faf5ff] to-[#ede9fe]',
     border: 'border-[#9333ea] ring-2 ring-purple-400/45 hover:border-[#7e22ce]',
     badge: 'bg-[#9333ea] text-white border-[#581c87]',
-    emblemBg: 'bg-[#f3e8ff] border-[#c084fc]',
+    emblemGlow: 'drop-shadow-[0_4px_14px_rgba(147,51,234,0.5)]',
     titleColor: 'text-[#581c87]',
     cta: 'bg-gradient-to-b from-[#a855f7] to-[#7e22ce] text-white border-[#581c87]',
     shimmer: false,
@@ -63,7 +64,7 @@ const RARITY_STYLES: Readonly<
       'border-[#ea580c] ring-2 ring-orange-400/75 shadow-[0_0_24px_rgba(234,88,12,0.45)] hover:border-[#c2410c]',
     badge:
       'bg-gradient-to-r from-[#ea580c] to-[#f97316] text-white border-[#7c2d12]',
-    emblemBg: 'bg-[#ffedd5] border-[#fb923c]',
+    emblemGlow: 'drop-shadow-[0_4px_16px_rgba(234,88,12,0.65)]',
     titleColor: 'text-[#9a3412]',
     cta: 'bg-gradient-to-b from-[#f97316] to-[#c2410c] text-white border-[#7c2d12]',
     shimmer: true,
@@ -120,7 +121,11 @@ export function BlessingModal({
           }`}
         >
           <div className="flex items-center gap-2">
-            <span className={compact ? 'text-lg' : 'text-2xl'}>🔥</span>
+            <img
+              src={getBlessingSpriteUrl('blessing_fierce_flame')}
+              alt=""
+              className={compact ? 'h-5 w-5 object-contain' : 'h-7 w-7 object-contain'}
+            />
             <h2
               className={`font-black tracking-wide text-amber-100 ${
                 compact ? 'text-sm' : 'text-lg'
@@ -188,15 +193,15 @@ export function BlessingModal({
                   </span>
                 </div>
 
-                {/* Emblem + Title + Effect */}
+                {/* Bespoke Hand-Painted WebP Emblem + Title + Effect */}
                 <div className="relative z-10 flex flex-1 flex-col items-center justify-center gap-1.5 py-1.5">
-                  <div
-                    className={`flex items-center justify-center rounded-2xl border-2 shadow-inner transition-transform duration-150 group-hover:scale-105 ${
-                      style.emblemBg
-                    } ${compact ? 'h-11 w-11 text-2xl' : 'h-16 w-16 text-4xl'}`}
-                  >
-                    {def.icon}
-                  </div>
+                  <img
+                    src={getBlessingSpriteUrl(choice.id)}
+                    alt={title}
+                    className={`object-contain transition-transform duration-150 group-hover:scale-110 ${
+                      style.emblemGlow
+                    } ${compact ? 'h-16 w-16' : 'h-24 w-24'}`}
+                  />
                   <div
                     className={`font-black leading-tight ${style.titleColor} ${
                       compact ? 'text-sm' : 'text-lg'

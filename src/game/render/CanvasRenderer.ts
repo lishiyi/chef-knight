@@ -1935,6 +1935,30 @@ export class CanvasRenderer {
     const goblinIdleImg = this.assets.getReady(CORE_SPRITES.goblinCustomer);
     const goblinWalkImg =
       this.assets.getReady(CORE_SPRITES.goblinCustomerWalk) ?? goblinIdleImg;
+    const regularVariants = [
+      { idle: goblinIdleImg, walk: goblinWalkImg },
+      {
+        idle: this.assets.getReady(CORE_SPRITES.goblinCustomerV2) ?? goblinIdleImg,
+        walk:
+          this.assets.getReady(CORE_SPRITES.goblinCustomerV2Walk) ??
+          this.assets.getReady(CORE_SPRITES.goblinCustomerV2) ??
+          goblinWalkImg,
+      },
+      {
+        idle: this.assets.getReady(CORE_SPRITES.goblinCustomerV3) ?? goblinIdleImg,
+        walk:
+          this.assets.getReady(CORE_SPRITES.goblinCustomerV3Walk) ??
+          this.assets.getReady(CORE_SPRITES.goblinCustomerV3) ??
+          goblinWalkImg,
+      },
+      {
+        idle: this.assets.getReady(CORE_SPRITES.goblinCustomerV4) ?? goblinIdleImg,
+        walk:
+          this.assets.getReady(CORE_SPRITES.goblinCustomerV4Walk) ??
+          this.assets.getReady(CORE_SPRITES.goblinCustomerV4) ??
+          goblinWalkImg,
+      },
+    ];
     const vipIdleImg =
       this.assets.getReady(CORE_SPRITES.goblinVip) ?? goblinIdleImg;
     const vipWalkImg =
@@ -1946,6 +1970,8 @@ export class CanvasRenderer {
     for (const goblin of sorted) {
       const isVip = Boolean(goblin.isVip);
       const idx = goblin.slotIndex;
+      const variantIdx = ((goblin.variant ?? idx) % regularVariants.length + regularVariants.length) % regularVariants.length;
+      const regSprites = regularVariants[variantIdx]!;
       const phase = idx * 1.47;
       const speed = isVip ? 5.6 : 4.2 + (idx % 3) * 0.65;
       const squash = 1 + Math.sin(elapsedSec * speed + phase) * (isVip ? 0.055 : 0.042);
@@ -1962,9 +1988,13 @@ export class CanvasRenderer {
           : Math.floor(elapsedSec * 2.2) % 3 === 0
             ? vipWalkImg
             : vipIdleImg
-        : Math.floor(elapsedSec * 2.4 + idx) % 3 === 0
-          ? goblinWalkImg
-          : goblinIdleImg;
+        : isMoving
+          ? Math.floor(elapsedSec * 7) % 2 === 0
+            ? regSprites.walk
+            : regSprites.idle
+          : Math.floor(elapsedSec * 2.4 + idx) % 3 === 0
+            ? regSprites.walk
+            : regSprites.idle;
       const custSize = isVip ? 112 : 104;
 
       ctx.save();
@@ -2053,6 +2083,8 @@ export class CanvasRenderer {
 
     for (const dep of departing) {
       const isVip = Boolean(dep.isVip);
+      const depVarIdx = ((dep.variant ?? 0) % regularVariants.length + regularVariants.length) % regularVariants.length;
+      const depReg = regularVariants[depVarIdx]!;
       const alpha = Math.max(0, Math.min(1, dep.remainingSec / 0.75));
       const dishImg = this.assets.getReady(getDishSpriteUrl(dep.recipeId));
       const isCatching = dep.catchTimerSec > 0;
@@ -2070,8 +2102,8 @@ export class CanvasRenderer {
           ? vipWalkImg
           : vipIdleImg
         : !isCatching && Math.floor(elapsedSec * 8) % 2 === 0
-          ? goblinWalkImg
-          : goblinIdleImg;
+          ? depReg.walk
+          : depReg.idle;
       const depSize = isVip ? 108 : 98;
 
       ctx.save();
@@ -2135,8 +2167,8 @@ export class CanvasRenderer {
     isMoving: boolean,
     elapsedSec: number,
   ): void {
-    const visibleCount = Math.min(10, Math.max(1, dishStack.length || totalCount));
-    const stepY = 14.5;
+    const visibleCount = Math.min(15, Math.max(1, dishStack.length || totalCount));
+    const stepY = visibleCount > 10 ? 12.8 : 14.5;
     const clampedSeasoned = Math.max(0, Math.min(totalCount, seasonedCount));
     const leanDir = Math.abs(playerVx) > 8 ? -Math.sign(playerVx) * 2.1 : 0.75;
     const plateImg = this.assets.getReady(CORE_SPRITES.carriedPlate);
@@ -2147,8 +2179,9 @@ export class CanvasRenderer {
 
     for (let idx = 0; idx < visibleCount; idx += 1) {
       const rid = dishStack[idx] ?? fallbackDishId;
-      const curveX = leanDir * idx * idx * 0.25;
-      const swayAmp = isMoving ? 1.5 * (idx + 1) : 0.45 * (idx + 1);
+      const dampIdx = Math.min(idx, 10) + Math.max(0, idx - 10) * 0.45;
+      const curveX = leanDir * dampIdx * dampIdx * 0.22;
+      const swayAmp = isMoving ? 1.35 * (dampIdx + 1) : 0.42 * (dampIdx + 1);
       const swayX =
         Math.sin(elapsedSec * (isMoving ? 10 : 3) - idx * 0.35) * swayAmp;
       const bx = x + curveX + swayX;

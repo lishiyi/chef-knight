@@ -8,6 +8,7 @@ import {
   formatBlessingTitle,
   formatNumber,
   getAchievementSpriteUrl,
+  getBlessingSpriteUrl,
   getCurrencySpriteUrl,
   getDishSpriteUrl,
   getIngredientSpriteUrl,
@@ -991,11 +992,15 @@ export const HUD = memo(function HUD({
                     <span
                       key={entry.id}
                       title={`${formatBlessingTitle(bDef, entry.rarity)}：${bDef.tiers[entry.rarity].descZh}`}
-                      className={`rounded border px-1 py-px text-[10px] font-black ${rarityPillClass[entry.rarity]}`}
+                      className={`inline-flex items-center gap-0.5 rounded border px-1 py-px text-[10px] font-black ${rarityPillClass[entry.rarity]}`}
                     >
-                      {bDef.icon}
+                      <img
+                        src={getBlessingSpriteUrl(entry.id)}
+                        alt={bDef.nameZh}
+                        className="h-3.5 w-3.5 shrink-0 object-contain"
+                      />
                       {!isCompactLandscape && (
-                        <span className="ml-0.5">
+                        <span>
                           {formatBlessingTitle(bDef, entry.rarity)}
                         </span>
                       )}

@@ -805,7 +805,7 @@ export class GameEngine {
       ? distancePointToRect(player.x, player.y, counterZone) <=
         counterZone.interactRadius
       : false;
-    const visibleStack = Math.min(8, Math.max(1, this.cachedTotalCookedDishes));
+    const visibleStack = Math.min(13, Math.max(1, this.cachedTotalCookedDishes));
     const sourceX = nearCounter
       ? player.x
       : counterZone
@@ -2301,7 +2301,7 @@ export class GameEngine {
           seasoningZone.interactRadius
         : false;
 
-      const visibleStack = Math.min(8, Math.max(1, this.cachedTotalCookedDishes));
+      const visibleStack = Math.min(13, Math.max(1, this.cachedTotalCookedDishes));
       const serveSourceX = nearCounter
         ? player.x
         : counterZone
@@ -2912,8 +2912,8 @@ export class GameEngine {
       }
       this.unlockAchievement(biome.clearAchievementId);
 
-      // Clearing Candy Caverns Layer 4 triggers the Family Reunion Ending!
-      if (biome.id === 'candy_caverns' && !this.saveData.endingSeen) {
+      // Clearing Frostbite Freezer (Biome 6) Layer 4 triggers the Family Reunion Ending!
+      if (biome.id === 'frostbite_freezer' && !this.saveData.endingSeen) {
         this.saveData.endingSeen = true;
         triggeredEnding = true;
       }
@@ -3403,11 +3403,11 @@ export class GameEngine {
     this.cachedBestCarriedIcon = bestCarried?.visual.icon ?? null;
     const stack: string[] = [];
     for (const [rid, qty] of Object.entries(this.saveData.cookedDishes)) {
-      const n = Math.min(10 - stack.length, Math.max(0, qty));
+      const n = Math.min(15 - stack.length, Math.max(0, qty));
       for (let i = 0; i < n; i += 1) {
         stack.push(rid);
       }
-      if (stack.length >= 10) break;
+      if (stack.length >= 15) break;
     }
     this.cachedCarriedDishStack = stack;
   }

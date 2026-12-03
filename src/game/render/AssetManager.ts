@@ -13,6 +13,9 @@ export class AssetManager {
   private readonly cache = new Map<string, HTMLImageElement>();
   private readonly bitmapCache = new Map<string, ImageBitmap>();
   private readonly bitmapPending = new Set<string>();
+  private readonly decodeQueue: Array<{ url: string; img: HTMLImageElement }> = [];
+  private activeDecodes = 0;
+  private static readonly MAX_CONCURRENT_DECODES = 6;
   private readonly silhouetteCache = new Map<string, HTMLCanvasElement>();
   private preloaded = false;
 
@@ -116,6 +119,7 @@ export class AssetManager {
     }
     this.bitmapCache.clear();
     this.bitmapPending.clear();
+    this.decodeQueue.length = 0;
   }
 
   private scheduleBitmapDecode(url: string, img: HTMLImageElement): void {
@@ -128,13 +132,29 @@ export class AssetManager {
       return;
     }
     this.bitmapPending.add(url);
-    void createImageBitmap(img)
-      .then((bmp) => {
-        this.bitmapPending.delete(url);
-        this.bitmapCache.set(url, bmp);
-      })
-      .catch(() => {
-        this.bitmapPending.delete(url);
-      });
+    this.decodeQueue.push({ url, img });
+    this.pumpDecodeQueue();
+  }
+
+  private pumpDecodeQueue(): void {
+    while (
+      this.activeDecodes < AssetManager.MAX_CONCURRENT_DECODES &&
+      this.decodeQueue.length > 0
+    ) {
+      const next = this.decodeQueue.shift()!;
+      this.activeDecodes += 1;
+      void createImageBitmap(next.img)
+        .then((bmp) => {
+          this.bitmapPending.delete(next.url);
+          this.bitmapCache.set(next.url, bmp);
+        })
+        .catch(() => {
+          this.bitmapPending.delete(next.url);
+        })
+        .finally(() => {
+          this.activeDecodes -= 1;
+          this.pumpDecodeQueue();
+        });
+    }
   }
 }

@@ -13,6 +13,8 @@ export interface ActiveCookJob {
   readonly durationSec: number;
 }
 
+export const REGULAR_GOBLIN_VARIANT_COUNT = 4;
+
 export interface GoblinCustomer {
   readonly id: string;
   slotIndex: number;
@@ -22,6 +24,8 @@ export interface GoblinCustomer {
   targetY: number;
   happyTimerSec: number;
   readonly isVip?: boolean;
+  /** Purely cosmetic regular goblin appearance index (0..3). */
+  readonly variant?: number;
 }
 
 export interface DepartingGoblin {
@@ -37,6 +41,7 @@ export interface DepartingGoblin {
   readonly catchDurationSec: number;
   remainingSec: number;
   readonly isVip?: boolean;
+  readonly variant?: number;
 }
 
 export interface FlyingDishArc {
@@ -602,6 +607,7 @@ export class CookingSystem implements IGameSystem {
       catchDurationSec: isVip ? 0.52 : 0.42,
       remainingSec: isVip ? 1.55 : 1.32,
       isVip,
+      ...(servedGoblin.variant !== undefined ? { variant: servedGoblin.variant } : {}),
     });
 
     if (!options.skipFlyingArc) {
@@ -1176,6 +1182,7 @@ export class CookingSystem implements IGameSystem {
         targetX: slot.x,
         targetY: slot.y,
         happyTimerSec: 0,
+        variant: i % REGULAR_GOBLIN_VARIANT_COUNT,
       });
     }
   }
@@ -1194,6 +1201,16 @@ export class CookingSystem implements IGameSystem {
     if (shouldBeVip) {
       this.vipRemainingThisVisit -= 1;
     }
+    let variant: number | undefined;
+    if (!shouldBeVip) {
+      const prevRegular = [...this.customers].reverse().find((c) => !c.isVip);
+      const picked = Math.floor(rng() * REGULAR_GOBLIN_VARIANT_COUNT);
+      variant =
+        prevRegular !== undefined && prevRegular.variant === picked
+          ? (picked + 1 + Math.floor(rng() * (REGULAR_GOBLIN_VARIANT_COUNT - 1))) %
+            REGULAR_GOBLIN_VARIANT_COUNT
+          : picked;
+    }
     this.customers.push({
       id: shouldBeVip ? `goblin_vip_${this.goblinSeq}` : `goblin_${this.goblinSeq}`,
       slotIndex,
@@ -1202,7 +1219,7 @@ export class CookingSystem implements IGameSystem {
       targetX: slot.x,
       targetY: slot.y,
       happyTimerSec: 0,
-      ...(shouldBeVip ? { isVip: true } : {}),
+      ...(shouldBeVip ? { isVip: true } : { variant }),
     });
     this.reassignQueueTargets();
   }

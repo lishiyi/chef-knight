@@ -1,3 +1,4 @@
+import type { BlessingId } from './blessings';
 import { BIOME_BOSSES, type BossId } from './bosses';
 import { ENEMIES } from './enemies';
 import { INGREDIENTS } from './ingredients';
@@ -54,6 +55,12 @@ export const CORE_SPRITES = {
   chefKnightAttack: assetUrl('sprites/chef_knight_attack.webp'),
   goblinCustomer: assetUrl('sprites/goblin_customer.webp'),
   goblinCustomerWalk: assetUrl('sprites/goblin_customer_walk.webp'),
+  goblinCustomerV2: assetUrl('sprites/goblin_customer_v2.webp'),
+  goblinCustomerV2Walk: assetUrl('sprites/goblin_customer_v2_walk.webp'),
+  goblinCustomerV3: assetUrl('sprites/goblin_customer_v3.webp'),
+  goblinCustomerV3Walk: assetUrl('sprites/goblin_customer_v3_walk.webp'),
+  goblinCustomerV4: assetUrl('sprites/goblin_customer_v4.webp'),
+  goblinCustomerV4Walk: assetUrl('sprites/goblin_customer_v4_walk.webp'),
   goblinVip: assetUrl('sprites/goblin_vip.webp'),
   goblinVipWalk: assetUrl('sprites/goblin_vip_walk.webp'),
   goblinCook: assetUrl('sprites/goblin_cook.webp'),
@@ -295,6 +302,10 @@ const SKILL_NODE_SPRITES: Readonly<Record<string, string>> = {
   bottom_master_spice: CORE_SPRITES.spiceBag,
   bottom_master_flame: getDishSpriteUrl('glacial_royal_banquet'),
 };
+
+export function getBlessingSpriteUrl(blessingId: BlessingId): string {
+  return assetUrl(`sprites/${blessingId}.webp`);
+}
 
 export function getSkillNodeSpriteUrl(nodeId: string): string {
   return SKILL_NODE_SPRITES[nodeId] ?? CORE_SPRITES.stationStoveTree;

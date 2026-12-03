@@ -6,10 +6,12 @@ import {
   ACHIEVEMENTS,
   ART_ASSETS,
   BIOMES,
+  BLESSINGS,
   ENEMIES,
   formatNumber,
   getAllCanvasAssetUrls,
   getBiomeBannerUrl,
+  getBlessingSpriteUrl,
   getSkillNodeSpriteUrl,
   INGREDIENTS,
   RECIPES,
@@ -171,6 +173,10 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
 
       const post = engine.getSnapshot();
       if (biomeId === 'candy_caverns') {
+        expect(post.endingSeen).toBe(false);
+        expect(post.activeModal).not.toBe('ending');
+      }
+      if (biomeId === 'frostbite_freezer') {
         expect(post.endingSeen).toBe(true);
         expect(post.activeModal).toBe('ending');
         expect(post.lastRunSummary?.triggeredEnding).toBe(true);
@@ -292,16 +298,17 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     engine.destroy();
   });
 
-  it('registers complete hand-drawn WebP art & sprite assets (150 URLs across 6 biomes incl. 12 Boss, 2 VIP, 6 Curio & 4 Telegraph decals) with every file present on disk', () => {
+  it('registers complete hand-drawn WebP art & sprite assets (174 URLs across 6 biomes incl. 12 Boss, 2 VIP, 6 Curio, 4 Telegraph, 18 Blessing & 6 Customer Variant sprites) with every file present on disk', () => {
     const publicDir = resolve(process.cwd(), 'public');
     const allUrls = new Set<string>([
       ...Object.values(ART_ASSETS),
       ...BIOMES.map((b) => getBiomeBannerUrl(b.id)),
+      ...BLESSINGS.map((b) => getBlessingSpriteUrl(b.id)),
       ...getAllCanvasAssetUrls(),
       ...SKILL_TREE_NODES.map((n) => getSkillNodeSpriteUrl(n.id)),
     ]);
 
-    expect(allUrls.size).toBe(150);
+    expect(allUrls.size).toBe(174);
     for (const url of allUrls) {
       const assetsIdx = url.indexOf('assets/');
       const rel = assetsIdx >= 0 ? url.slice(assetsIdx) : url.replace(/^\//, '');
