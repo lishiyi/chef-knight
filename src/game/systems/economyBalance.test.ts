@@ -204,6 +204,7 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
       'right_mob_density',
       'left_gourmet_pricing',
       'bottom_high_heat',
+      'bottom_express_counter',
     ];
 
     // Before Biome 5 unlock: inner-ring nodes are hidden and return late_locked
@@ -230,8 +231,8 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
 
     // countAffordableSkills(levels, rich, false) MUST be 0 (no ghost badge for hidden/late-locked tiers!)
     expect(countAffordableSkills(levels, richCurrencies, false)).toBe(0);
-    // Once lateUnlocked = true, all 8 late-tier targets (4 inner-ring + 4 old refinements) become affordable!
-    expect(countAffordableSkills(levels, richCurrencies, true)).toBe(8);
+    // Once lateUnlocked = true, all 9 late-tier targets (4 inner-ring + 5 old refinements incl. Express Food Cart Lv5-6) become affordable!
+    expect(countAffordableSkills(levels, richCurrencies, true)).toBe(9);
 
     // Attempting to buy any inner-ring node or old refinement while lateUnlocked = false returns 'late_locked'
     for (const id of [...innerRingIds, ...refinedOldIds]) {
@@ -249,6 +250,11 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
     }
     expect(areAllGrandSkillsMaxed(levels)).toBe(true);
     expect(countAffordableSkills(levels, richCurrencies, true)).toBe(0);
+
+    // Express Food Cart Lv6 boosts late-game customer queue to 10 and serve speed > 3.5x
+    const fullStats = computeEffectiveStats(levels);
+    expect(fullStats.maxCustomerQueue).toBe(10);
+    expect(fullStats.serveSpeedMult).toBeGreaterThanOrEqual(3.5);
   });
 
   it('migrates v2 saves cleanly to v3 and backfills Biome 5 / Biome 6 unlocks for veteran clears + fires one-time kitchen toast', () => {

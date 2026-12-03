@@ -381,7 +381,7 @@ export function computeEffectiveStats(
     ingredientDropBonus,
     cookSpeedMult: 1 + cookSpeedBonus + goblinCookCount * 0.45,
     serveSpeedMult: 1 + serveSpeedBonus + goblinServerCount * 0.25,
-    maxCustomerQueue: Math.min(8, 4 + extraCustomerSlots),
+    maxCustomerQueue: Math.min(10, 4 + extraCustomerSlots),
     cauldronBatchSize,
     signaturePowerMult: 1 + signaturePowerBonus,
     signatureCooldownMult: Math.max(0.45, 1 - signatureCooldownReduction),

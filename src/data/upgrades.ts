@@ -679,11 +679,12 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     name: 'Express Food Cart',
     nameZh: '极速出餐餐车',
     descriptionZh: '每级提升餐车上菜速度 +35% 并扩大哥布林排队长队容量 +1，轻松消化高峰订单潮！',
-    maxLevel: 4,
+    maxLevel: 6,
     prerequisites: ['bottom_swift_boots'],
     stovePos: { x: 0, y: 3 },
     baseCost: { gold: 18000, greenGems: 3 },
     costGrowth: 5.5,
+    lateTier: { fromLevel: 4, baseGold: 600_000_000, growth: 8.0 },
     effect: { stat: 'serve_speed_mult', valuePerLevel: 0.35, mode: 'multiply' },
   },
   {

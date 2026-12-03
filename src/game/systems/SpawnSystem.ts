@@ -435,18 +435,23 @@ export class SpawnSystem implements IGameSystem {
     return boss;
   }
 
-  /** Creates a center-arena portal leading to the next dungeon layer with anti-accidental entry grace & channel ring. */
+  /** Creates a large center-arena portal leading to the next dungeon layer with anti-accidental entry grace & channel ring. */
   createDescentPortal(options: {
     layout: SceneLayout;
     targetLayer: 2 | 3 | 4;
   }): LayerPortalEntity {
+    const { layout, targetLayer } = options;
+    const minX = layout.walkableMinX ?? layout.wallThickness;
+    const maxX = layout.walkableMaxX ?? layout.width - layout.wallThickness;
+    const minY = layout.walkableMinY ?? layout.wallThickness;
+    const maxY = layout.walkableMaxY ?? layout.height - layout.wallThickness;
     this.entitySeq += 1;
     return {
       id: `portal_${this.entitySeq}`,
-      x: options.layout.width / 2,
-      y: options.layout.height / 2,
-      radius: 30,
-      targetLayer: options.targetLayer,
+      x: Math.round((minX + maxX) / 2),
+      y: Math.round((minY + maxY) / 2),
+      radius: 46,
+      targetLayer,
       spawnGraceSec: 0.8,
       channelSec: 0,
       channelRequiredSec: 0.45,

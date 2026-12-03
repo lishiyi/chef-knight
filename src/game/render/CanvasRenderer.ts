@@ -1552,11 +1552,26 @@ export class CanvasRenderer {
 
     ctx.save();
     ctx.beginPath();
-    ctx.arc(portal.x, portal.y, portal.radius + 9 + pulse * 5, 0, Math.PI * 2);
+    ctx.arc(portal.x, portal.y, portal.radius + 14 + pulse * 6, 0, Math.PI * 2);
     ctx.fillStyle = graceActive
-      ? 'rgba(148, 163, 184, 0.22)'
-      : 'rgba(56, 189, 248, 0.24)';
+      ? 'rgba(148, 163, 184, 0.24)'
+      : 'rgba(56, 189, 248, 0.28)';
     ctx.fill();
+
+    // Crisp outer rotating dashed arcane halo so the larger portal pops unmistakably on any floor
+    ctx.save();
+    ctx.translate(portal.x, portal.y);
+    ctx.rotate(-elapsedSec * 0.75);
+    ctx.beginPath();
+    ctx.arc(0, 0, portal.radius + 10 + pulse * 2.5, 0, Math.PI * 2);
+    ctx.strokeStyle = graceActive
+      ? 'rgba(148, 163, 184, 0.65)'
+      : 'rgba(125, 211, 252, 0.82)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([12, 8]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
 
     if (portalImg) {
       ctx.save();
@@ -1565,7 +1580,7 @@ export class CanvasRenderer {
       if (graceActive) {
         ctx.globalAlpha = 0.72;
       }
-      const sz = (portal.radius + 8) * 2;
+      const sz = (portal.radius + 14) * 2;
       ctx.drawImage(portalImg, -sz / 2, -sz / 2, sz, sz);
       ctx.restore();
     } else {
@@ -1574,28 +1589,28 @@ export class CanvasRenderer {
       ctx.fillStyle = '#1e1b4b';
       ctx.fill();
       ctx.strokeStyle = graceActive ? '#94a3b8' : '#38bdf8';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 3.5;
       ctx.stroke();
     }
 
     // Anti-accidental channel progress ring around the portal
     if (channelRatio > 0.01) {
       ctx.beginPath();
-      ctx.arc(portal.x, portal.y, portal.radius + 11, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(15, 23, 42, 0.75)';
-      ctx.lineWidth = 7;
+      ctx.arc(portal.x, portal.y, portal.radius + 15, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.78)';
+      ctx.lineWidth = 8;
       ctx.stroke();
 
       ctx.beginPath();
       ctx.arc(
         portal.x,
         portal.y,
-        portal.radius + 11,
+        portal.radius + 15,
         -Math.PI / 2,
         -Math.PI / 2 + Math.PI * 2 * channelRatio,
       );
       ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 4.5;
+      ctx.lineWidth = 5;
       ctx.lineCap = 'round';
       ctx.stroke();
     }
@@ -1606,15 +1621,15 @@ export class CanvasRenderer {
         ? `传送中 ${Math.round(channelRatio * 100)}%`
         : `站定进入第 ${portal.targetLayer} 层`;
     ctx.fillStyle = '#f8eed6';
-    this.fillRoundedRect(ctx, portal.x - 62, portal.y - portal.radius - 30, 124, 22, 7);
+    this.fillRoundedRect(ctx, portal.x - 68, portal.y - portal.radius - 36, 136, 24, 8);
     ctx.strokeStyle = '#2b1b12';
-    ctx.lineWidth = 2.2;
-    this.strokeRoundedRect(ctx, portal.x - 62, portal.y - portal.radius - 30, 124, 22, 7);
+    ctx.lineWidth = 2.4;
+    this.strokeRoundedRect(ctx, portal.x - 68, portal.y - portal.radius - 36, 136, 24, 8);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = channelRatio > 0.01 ? '#b45309' : '#1e3a8a';
-    ctx.font = '800 11px system-ui, -apple-system, sans-serif';
-    ctx.fillText(labelText, portal.x, portal.y - portal.radius - 19);
+    ctx.font = '800 12px system-ui, -apple-system, sans-serif';
+    ctx.fillText(labelText, portal.x, portal.y - portal.radius - 24);
     ctx.restore();
   }
 

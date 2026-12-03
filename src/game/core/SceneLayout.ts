@@ -299,23 +299,24 @@ export function getDungeonLayout(
       makeObstacle('pillar_se', cx + offsetX - pillarSize / 2, cy + offsetY - pillarSize / 2, pillarSize, pillarSize),
     );
   } else if (layerIndex === 2) {
-    // Layer 2: Twin horizontal stone baffles creating herding lanes
+    // Layer 2: Twin horizontal stone baffles + flanking north cover pillars (keeps spawn & center portal wide open)
     const barW = Math.round(floorWidth * 0.16);
     const barH = 64;
+    const flankX = Math.round(floorWidth * 0.22);
     pillars.push(
       makeObstacle('baffle_left', cx - floorWidth * 0.3 - barW / 2, cy - barH / 2, barW, barH),
       makeObstacle('baffle_right', cx + floorWidth * 0.3 - barW / 2, cy - barH / 2, barW, barH),
-      makeObstacle('pillar_n', cx - pillarSize / 2, cy - offsetY * 1.12 - pillarSize / 2, pillarSize, pillarSize),
-      makeObstacle('pillar_s', cx - pillarSize / 2, cy + offsetY * 1.12 - pillarSize / 2, pillarSize, pillarSize),
+      makeObstacle('pillar_nw', cx - flankX - pillarSize / 2, cy + offsetY * 1.05 - pillarSize / 2, pillarSize, pillarSize),
+      makeObstacle('pillar_ne', cx + flankX - pillarSize / 2, cy + offsetY * 1.05 - pillarSize / 2, pillarSize, pillarSize),
     );
   } else if (layerIndex === 3) {
-    // Layer 3: Staggered diamond arena with 6 smaller cover stones
+    // Layer 3: Staggered diamond arena with 6 cover stones keeping generous clearance around center portal & spawn
     const s = 64;
     pillars.push(
       makeObstacle('diag_nw', cx - floorWidth * 0.3 - s / 2, cy - floorHeight * 0.26 - s / 2, s, s),
       makeObstacle('diag_ne', cx + floorWidth * 0.3 - s / 2, cy - floorHeight * 0.26 - s / 2, s, s),
-      makeObstacle('diag_w', cx - floorWidth * 0.15 - s / 2, cy + floorHeight * 0.04 - s / 2, s, s),
-      makeObstacle('diag_e', cx + floorWidth * 0.15 - s / 2, cy - floorHeight * 0.04 - s / 2, s, s),
+      makeObstacle('diag_w', cx - floorWidth * 0.2 - s / 2, cy + floorHeight * 0.05 - s / 2, s, s),
+      makeObstacle('diag_e', cx + floorWidth * 0.2 - s / 2, cy - floorHeight * 0.05 - s / 2, s, s),
       makeObstacle('diag_sw', cx - floorWidth * 0.3 - s / 2, cy + floorHeight * 0.27 - s / 2, s, s),
       makeObstacle('diag_se', cx + floorWidth * 0.3 - s / 2, cy + floorHeight * 0.27 - s / 2, s, s),
     );

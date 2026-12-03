@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { FIXED_TIMESTEP_SEC } from '@/config/constants';
-import { INGREDIENTS_BY_ID, RECIPES, RECIPES_BY_ID } from '@/data';
+import { BIOMES, INGREDIENTS_BY_ID, RECIPES, RECIPES_BY_ID } from '@/data';
 import {
   CombatSystem,
   computeEffectiveStats,
   CookingSystem,
   countAffordableSkills,
+  distancePointToRect,
   FEATURED_RECIPE_MULTIPLIER,
   SpawnSystem,
 } from '@/game/systems';
@@ -243,6 +244,38 @@ describe('Original-Faithful 5 Gameplay Polish Optimizations', () => {
       }
     }
     expect(entered).toBe(true);
+    expect(portal.radius).toBe(46);
+
+    // Invariant across ALL 6 biomes × 4 layers: zero obstacles encroach on player spawn OR enlarged descent portal!
+    for (const biome of BIOMES) {
+      for (const layerIdx of [1, 2, 3, 4] as const) {
+        const layerLayout = getDungeonLayout(biome.id, layerIdx);
+        const layerPortal = spawn.createDescentPortal({
+          layout: layerLayout,
+          targetLayer: Math.min(4, layerIdx + 1) as 2 | 3 | 4,
+        });
+        for (const obs of layerLayout.obstacles) {
+          const spawnClearance = distancePointToRect(
+            layerLayout.spawnX,
+            layerLayout.spawnY,
+            obs,
+          );
+          const portalClearance = distancePointToRect(
+            layerPortal.x,
+            layerPortal.y,
+            obs,
+          );
+          expect(
+            spawnClearance,
+            `${biome.id} L${layerIdx} obstacle ${obs.id} too close to player spawn`,
+          ).toBeGreaterThanOrEqual(85);
+          expect(
+            portalClearance,
+            `${biome.id} L${layerIdx} obstacle ${obs.id} too close to descent portal`,
+          ).toBeGreaterThanOrEqual(layerPortal.radius + 55);
+        }
+      }
+    }
   });
 
   it('5. Clam Snapper closed shell mitigates normal melee, Multi-Hit Sweep Cleave triggers >=3 bonus, and affordableSkillCount tracks upgrades', () => {

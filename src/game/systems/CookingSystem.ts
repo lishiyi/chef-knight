@@ -108,7 +108,7 @@ export function getSeasoningMultiplier(masterSpiceLevel: number = 0): number {
   return SEASONING_VALUE_MULTIPLIER + Math.max(0, masterSpiceLevel) * 0.5;
 }
 
-/** Queue slots positioned in the lower-left foreground in front of the lowered Red-Roof Food Cart (up to 8 goblins during peak rush). */
+/** Queue slots positioned in the lower-left foreground in front of the lowered Red-Roof Food Cart (up to 10 goblins during peak rush). */
 const CUSTOMER_QUEUE_SLOTS: readonly { readonly x: number; readonly y: number }[] = [
   { x: 214, y: 594 },
   { x: 166, y: 608 },
@@ -118,6 +118,8 @@ const CUSTOMER_QUEUE_SLOTS: readonly { readonly x: number; readonly y: number }[
   { x: 188, y: 634 },
   { x: 136, y: 636 },
   { x: 88, y: 638 },
+  { x: 46, y: 636 },
+  { x: 234, y: 628 },
 ];
 
 /** Pure data-driven check: returns true iff inventory meets every ingredient requirement. */
@@ -551,7 +553,7 @@ export class CookingSystem implements IGameSystem {
       options.serveSpeedMult && Number.isFinite(options.serveSpeedMult) && options.serveSpeedMult > 0
         ? options.serveSpeedMult
         : 1;
-    this.serveCooldownSec = Math.max(0.08, SERVE_DEBOUNCE_SEC / serveSpeed);
+    this.serveCooldownSec = Math.max(0.05, SERVE_DEBOUNCE_SEC / serveSpeed);
     this.eventBus?.emit('dish:served', {
       recipeId: recipe.id,
       goldEarned,
@@ -664,9 +666,9 @@ export class CookingSystem implements IGameSystem {
         1 +
         Math.max(0, unlockedBiomeCount - 1) * 0.55 +
         goblinServerCount * 0.5 +
-        Math.max(0, serveSpeedMult - 1) * 0.45;
+        Math.max(0, serveSpeedMult - 1) * 0.75;
       const effectiveInterval = Math.max(
-        0.55,
+        0.22,
         BASE_CUSTOMER_RESPAWN_INTERVAL_SEC / rushFactor,
       );
       this.customerSpawnTimerSec -= dtSec;
@@ -891,7 +893,7 @@ export class CookingSystem implements IGameSystem {
       pickBestDishToServe(cookedDishes, featuredRecipeId) ??
       (this.activeCook ? RECIPES_BY_ID.get(this.activeCook.recipeId) ?? null : null);
     const hasWork = totalCooked > 0 || this.activeCook !== null;
-    const walkSpeed = Math.min(285, 180 * Math.max(0.85, serveSpeedMult));
+    const walkSpeed = Math.min(360, 180 * Math.max(0.85, serveSpeedMult));
 
     for (const waiter of this.waiters) {
       if (waiter.tossTimerSec > 0) {
