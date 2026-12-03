@@ -81,7 +81,26 @@ export const CORE_SPRITES = {
   recipeScroll: assetUrl('sprites/recipe_scroll.webp'),
   portalDescent: assetUrl('sprites/portal_descent.webp'),
   heart: assetUrl('sprites/icon_heart.webp'),
+  curioIngredientPot: assetUrl('sprites/curio_ingredient_pot.webp'),
+  curioTimeHourglass: assetUrl('sprites/curio_time_hourglass.webp'),
+  curioSpiceBarrel: assetUrl('sprites/curio_spice_barrel.webp'),
+  curioHealingSoupPot: assetUrl('sprites/curio_healing_soup_pot.webp'),
+  curioMagnetBrazier: assetUrl('sprites/curio_magnet_brazier.webp'),
+  curioChiliJar: assetUrl('sprites/curio_chili_jar.webp'),
 } as const;
+
+const CURIO_SPRITE_MAP: Readonly<Record<string, string>> = {
+  ingredient_pot: CORE_SPRITES.curioIngredientPot,
+  time_hourglass: CORE_SPRITES.curioTimeHourglass,
+  spice_barrel: CORE_SPRITES.curioSpiceBarrel,
+  healing_soup_pot: CORE_SPRITES.curioHealingSoupPot,
+  magnet_brazier: CORE_SPRITES.curioMagnetBrazier,
+  chili_jar: CORE_SPRITES.curioChiliJar,
+};
+
+export function getCurioSpriteUrl(kind: string): string {
+  return CURIO_SPRITE_MAP[kind] ?? CORE_SPRITES.curioIngredientPot;
+}
 
 const CURRENCY_SPRITE_MAP: Record<CurrencyType, string> = {
   gold: assetUrl('sprites/currency_gold.webp'),

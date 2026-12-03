@@ -34,6 +34,14 @@ const EXPECTED_NEW_SPRITES = [
   'assets/sprites/boss_ember_wyrm_action.webp',
   'assets/sprites/boss_frost_yeti_king.webp',
   'assets/sprites/boss_frost_yeti_king_action.webp',
+  'assets/sprites/goblin_vip.webp',
+  'assets/sprites/goblin_vip_walk.webp',
+  'assets/sprites/curio_ingredient_pot.webp',
+  'assets/sprites/curio_time_hourglass.webp',
+  'assets/sprites/curio_spice_barrel.webp',
+  'assets/sprites/curio_healing_soup_pot.webp',
+  'assets/sprites/curio_magnet_brazier.webp',
+  'assets/sprites/curio_chili_jar.webp',
 ];
 
 const EXPECTED_BGM_TRACKS = [
@@ -500,13 +508,40 @@ test.describe('Chef Knight Headless Browser E2E', () => {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_dungeon_curio.png') });
     }
 
-    // Spawn & defeat boss + mobs to unlock Bestiary entries and personal best record
+    // Spawn & defeat boss + mobs, advance layers to complete a quest, then settle into ResultScreen
     await page.keyboard.press('Backquote');
     await page.getByRole('button', { name: /\+ 召唤蘑菇/ }).click();
     await page.getByTestId('debug-spawn-boss').click();
     await page.getByRole('button', { name: /一键清屏/ }).click();
+    await page.getByRole('button', { name: /\+200 🪙/ }).click();
+    await page.getByRole('button', { name: /跳下一层/ }).click();
+    await page.getByRole('button', { name: /跳下一层/ }).click();
+    await page.getByRole('button', { name: /跳下一层/ }).click();
+    await page.getByRole('button', { name: /立即超时结算/ }).click();
     await page.keyboard.press('Backquote');
-    await page.getByTestId('hud-return-kitchen-btn').click();
+
+    // Verify ResultScreen stays active when opening QuestPanel or SkillTreeModal from ResultScreen!
+    const resultScreen = page.getByTestId('result-screen');
+    await expect(resultScreen).toBeVisible();
+    const quickSkillsBtn = page.getByTestId('result-quick-skills');
+    await expect(quickSkillsBtn).toBeVisible();
+    await quickSkillsBtn.click();
+    await expect(page.getByTestId('skill-tree-modal')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('skill-tree-modal')).toBeHidden();
+    await expect(resultScreen).toBeVisible();
+
+    const quickQuestsBtn = page.getByTestId('result-quick-quests');
+    if (await quickQuestsBtn.isVisible()) {
+      await quickQuestsBtn.click();
+      await expect(page.getByTestId('quest-modal')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('quest-modal')).toBeHidden();
+      await expect(resultScreen).toBeVisible();
+    }
+
+    await resultScreen.getByRole('button', { name: /返回厨房煮菜/ }).click();
+    await expect(resultScreen).toBeHidden();
 
     // 3) Open Honor Ledger -> Bestiary tab and verify Boss + Monster entries render with loaded sprites
     await page.getByTestId('hud-achievements-btn').click();

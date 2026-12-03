@@ -12,6 +12,7 @@ import {
   getBiomeObstacleSpriteUrl,
   getBossActionSpriteUrl,
   getBossSpriteUrl,
+  getCurioSpriteUrl,
   getDishSpriteUrl,
   getEnemyActionSpriteUrl,
   getEnemySpriteUrl,
@@ -3705,7 +3706,7 @@ export class CanvasRenderer {
         targets.push({
           x: curio.x,
           y: curio.y,
-          spriteUrl: CORE_SPRITES.chestBig,
+          spriteUrl: getCurioSpriteUrl(curio.kind),
           color: '#fbbf24',
           priority: 2.2,
         });
@@ -4102,7 +4103,7 @@ export class CanvasRenderer {
     }
   }
 
-  /** Renders one-slash smashable Random Dungeon Curios in thick-inked storybook cel-shaded style. */
+  /** Renders one-slash smashable Random Dungeon Curios using bespoke hand-drawn 256×256 transparent WebP art. */
   private drawCurio(
     ctx: CanvasRenderingContext2D,
     curio: DungeonCurioEntity,
@@ -4110,206 +4111,118 @@ export class CanvasRenderer {
   ): void {
     if (curio.opened) return;
     const { x, y, kind } = curio;
-    const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 5.2);
-    const bobY = Math.sin(elapsedSec * 4.2) * 3.5;
+    const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 5.0);
+    const bobY = Math.sin(elapsedSec * 3.8) * 3.2;
+    const breath = 1 + Math.sin(elapsedSec * 4.4) * 0.032;
 
     const palette: Record<
       DungeonCurioEntity['kind'],
-      { glow: string; badgeBg: string; label: string }
+      { glow: string; ring: string; spark: string; badgeBg: string; label: string }
     > = {
-      ingredient_pot: { glow: 'rgba(250, 204, 21, 0.34)', badgeBg: '#78350f', label: '🏺 食材瓮' },
-      time_hourglass: { glow: 'rgba(56, 189, 248, 0.34)', badgeBg: '#0c4a6e', label: '⏳ 时间沙漏' },
-      spice_barrel: { glow: 'rgba(192, 132, 252, 0.34)', badgeBg: '#4c1d95', label: '🌶️ 香料木桶' },
-      healing_soup_pot: { glow: 'rgba(74, 222, 128, 0.34)', badgeBg: '#14532d', label: '🍲 高汤锅' },
-      magnet_brazier: { glow: 'rgba(45, 212, 191, 0.34)', badgeBg: '#134e4a', label: '🧲 磁力炉' },
-      chili_jar: { glow: 'rgba(249, 115, 22, 0.36)', badgeBg: '#7c2d12', label: '🔥 辣椒罐' },
+      ingredient_pot: {
+        glow: 'rgba(250, 204, 21, 0.34)',
+        ring: 'rgba(254, 240, 138, 0.78)',
+        spark: '#fef08a',
+        badgeBg: '#78350f',
+        label: '🏺 食材瓮',
+      },
+      time_hourglass: {
+        glow: 'rgba(56, 189, 248, 0.34)',
+        ring: 'rgba(125, 211, 252, 0.8)',
+        spark: '#7dd3fc',
+        badgeBg: '#0c4a6e',
+        label: '⏳ 时间沙漏',
+      },
+      spice_barrel: {
+        glow: 'rgba(192, 132, 252, 0.34)',
+        ring: 'rgba(216, 180, 254, 0.8)',
+        spark: '#e9d5ff',
+        badgeBg: '#4c1d95',
+        label: '🌶️ 香料木桶',
+      },
+      healing_soup_pot: {
+        glow: 'rgba(74, 222, 128, 0.34)',
+        ring: 'rgba(134, 239, 172, 0.8)',
+        spark: '#86efac',
+        badgeBg: '#14532d',
+        label: '🍲 高汤锅',
+      },
+      magnet_brazier: {
+        glow: 'rgba(45, 212, 191, 0.34)',
+        ring: 'rgba(94, 234, 212, 0.82)',
+        spark: '#5eead4',
+        badgeBg: '#134e4a',
+        label: '🧲 磁力炉',
+      },
+      chili_jar: {
+        glow: 'rgba(249, 115, 22, 0.38)',
+        ring: 'rgba(253, 186, 116, 0.85)',
+        spark: '#fdba74',
+        badgeBg: '#7c2d12',
+        label: '🔥 辣椒罐',
+      },
     };
     const meta = palette[kind];
+    const sprite = this.assets.getReady(getCurioSpriteUrl(kind));
+    const footY = y + 20;
+    const drawSize = 72;
 
     ctx.save();
     // Ground contact shadow & radiant aura ring
-    this.drawSoftContactShadow(ctx, x, y + 18, 24, 8, 0.45);
+    this.drawSoftContactShadow(ctx, x, footY, 26, 8.5, 0.48);
     ctx.beginPath();
-    ctx.ellipse(x, y + 17, 29 + pulse * 4, 10 + pulse * 1.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, footY - 1, 31 + pulse * 4, 10.5 + pulse * 1.5, 0, 0, Math.PI * 2);
     ctx.fillStyle = meta.glow;
     ctx.fill();
+    ctx.strokeStyle = meta.ring;
+    ctx.lineWidth = 2;
+    ctx.stroke();
 
-    ctx.translate(x, y + bobY);
-    ctx.strokeStyle = '#1b1416';
-    ctx.lineWidth = 3;
-    ctx.lineJoin = 'round';
-
-    switch (kind) {
-      case 'ingredient_pot': {
-        // Golden glazed double-handled terracotta amphora
-        ctx.beginPath();
-        ctx.arc(-15, -4, 7, Math.PI * 0.5, Math.PI * 1.5);
-        ctx.strokeStyle = '#d97706';
-        ctx.lineWidth = 5;
-        ctx.stroke();
-        ctx.strokeStyle = '#1b1416';
-        ctx.lineWidth = 2.6;
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(15, -4, 7, -Math.PI * 0.5, Math.PI * 0.5);
-        ctx.strokeStyle = '#d97706';
-        ctx.lineWidth = 5;
-        ctx.stroke();
-        ctx.strokeStyle = '#1b1416';
-        ctx.lineWidth = 2.6;
-        ctx.stroke();
-
-        const g = ctx.createLinearGradient(-16, -16, 16, 16);
-        g.addColorStop(0, '#fef08a');
-        g.addColorStop(0.5, '#f59e0b');
-        g.addColorStop(1, '#b45309');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.ellipse(0, 2, 16, 17, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = '#fde047';
-        ctx.beginPath();
-        ctx.roundRect(-11, -20, 22, 7, 3);
-        ctx.fill();
-        ctx.stroke();
-        break;
-      }
-      case 'time_hourglass': {
-        // Sky-blue sand brass hourglass
-        ctx.fillStyle = '#bae6fd';
-        ctx.beginPath();
-        ctx.moveTo(-12, -16);
-        ctx.lineTo(12, -16);
-        ctx.lineTo(3, 0);
-        ctx.lineTo(12, 16);
-        ctx.lineTo(-12, 16);
-        ctx.lineTo(-3, 0);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = '#38bdf8';
-        ctx.beginPath();
-        ctx.moveTo(-8, -13);
-        ctx.lineTo(8, -13);
-        ctx.lineTo(0, -2);
-        ctx.closePath();
-        ctx.fill();
-        ctx.beginPath();
-        ctx.moveTo(-9, 14);
-        ctx.lineTo(9, 14);
-        ctx.lineTo(0, 5);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.fillStyle = '#f59e0b';
-        ctx.beginPath();
-        ctx.roundRect(-15, -20, 30, 5, 2.5);
-        ctx.roundRect(-15, 15, 30, 5, 2.5);
-        ctx.fill();
-        ctx.stroke();
-        break;
-      }
-      case 'spice_barrel': {
-        // Oak barrel with royal-purple iron hoops
-        ctx.fillStyle = '#92400e';
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 16, 19, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = '#a855f7';
-        ctx.beginPath();
-        ctx.roundRect(-16, -10, 32, 5, 2);
-        ctx.roundRect(-16, 5, 32, 5, 2);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = '#fde047';
-        ctx.beginPath();
-        ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        break;
-      }
-      case 'healing_soup_pot': {
-        // Red glazed ceramic soup cauldron with bubbling broth
-        ctx.fillStyle = '#dc2626';
-        ctx.beginPath();
-        ctx.ellipse(0, 4, 17, 14, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = '#4ade80';
-        ctx.beginPath();
-        ctx.ellipse(0, -5, 14, 5.5, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = '#fffbeb';
-        ctx.fillRect(-3, 0, 6, 12);
-        ctx.fillRect(-6, 3, 12, 6);
-        break;
-      }
-      case 'magnet_brazier': {
-        // Teal & gold magnetic brazier bowl
-        ctx.fillStyle = '#0f766e';
-        ctx.beginPath();
-        ctx.arc(0, 3, 16, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.strokeStyle = '#ef4444';
-        ctx.lineWidth = 6;
-        ctx.beginPath();
-        ctx.arc(0, -1, 8, Math.PI, 0, false);
-        ctx.stroke();
-        ctx.strokeStyle = '#fde047';
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(0, -1, 13 + pulse * 2.5, 0, Math.PI * 2);
-        ctx.stroke();
-        break;
-      }
-      case 'chili_jar': {
-        // Crimson chili spice jar with flickering flame crest
-        const g = ctx.createLinearGradient(0, -16, 0, 18);
-        g.addColorStop(0, '#fb923c');
-        g.addColorStop(0.45, '#ef4444');
-        g.addColorStop(1, '#991b1b');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.ellipse(0, 3, 15, 16, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = '#fde047';
-        ctx.beginPath();
-        ctx.moveTo(0, -24 - pulse * 3);
-        ctx.quadraticCurveTo(9, -14, 0, -8);
-        ctx.quadraticCurveTo(-9, -14, 0, -24 - pulse * 3);
-        ctx.fill();
-        ctx.stroke();
-        break;
-      }
+    // Bespoke hand-drawn cel-shaded WebP sprite
+    if (sprite) {
+      ctx.save();
+      ctx.translate(x, footY + bobY);
+      ctx.scale(2 - breath, breath);
+      ctx.drawImage(sprite, -drawSize / 2, -drawSize * 0.92, drawSize, drawSize);
+      ctx.restore();
+    } else {
+      ctx.beginPath();
+      ctx.arc(x, y + bobY, 20, 0, Math.PI * 2);
+      ctx.fillStyle = meta.spark;
+      ctx.fill();
+      ctx.strokeStyle = '#1b1416';
+      ctx.lineWidth = 3;
+      ctx.stroke();
     }
 
-    // Crisp label pill above curio
+    // Gently rising magical sparkle motes
+    for (let s = 0; s < 3; s += 1) {
+      const cyc = (elapsedSec * 0.9 + s * 0.33) % 1;
+      const sx = x + Math.sin(elapsedSec * 3.2 + s * 2.1) * 24;
+      const sy = footY - 14 - cyc * 58;
+      ctx.globalAlpha = Math.sin(cyc * Math.PI) * 0.88;
+      ctx.fillStyle = s === 0 ? '#ffffff' : meta.spark;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 2.6 - cyc * 1.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Crisp floating label pill above sprite
+    const pillY = footY - drawSize - 4 + bobY * 0.7;
     ctx.font = '900 10.5px system-ui, sans-serif';
     const tw = ctx.measureText(meta.label).width + 12;
     ctx.fillStyle = meta.badgeBg;
     ctx.strokeStyle = '#fef08a';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.roundRect(-tw / 2, -39, tw, 18, 9);
+    ctx.roundRect(x - tw / 2, pillY - 9, tw, 18, 9);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#fef9c3';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(meta.label, 0, -29.5);
+    ctx.fillText(meta.label, x, pillY + 0.5);
     ctx.restore();
   }
 

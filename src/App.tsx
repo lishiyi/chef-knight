@@ -464,14 +464,8 @@ export function App() {
               snapshot={snapshot}
               onReturnToKitchen={() => engine.goToScene('kitchen')}
               onRetryDungeon={() => engine.goToScene('dungeon')}
-              onOpenSkillTree={() => {
-                engine.goToScene('kitchen');
-                engine.openModal('skill_tree');
-              }}
-              onOpenQuests={() => {
-                engine.goToScene('kitchen');
-                engine.openModal('quests');
-              }}
+              onOpenSkillTree={() => engine.openModal('skill_tree')}
+              onOpenQuests={() => engine.openModal('quests')}
               onTallyTick={() => engine.sound.play('coin', { volumeScale: 0.42 })}
             />
           </Suspense>
