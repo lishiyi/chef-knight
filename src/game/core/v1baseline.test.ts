@@ -292,7 +292,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     engine.destroy();
   });
 
-  it('registers complete hand-drawn WebP art & sprite assets (146 URLs across 6 biomes incl. 12 Boss, 2 VIP & 6 Curio sprites) with every file present on disk', () => {
+  it('registers complete hand-drawn WebP art & sprite assets (150 URLs across 6 biomes incl. 12 Boss, 2 VIP, 6 Curio & 4 Telegraph decals) with every file present on disk', () => {
     const publicDir = resolve(process.cwd(), 'public');
     const allUrls = new Set<string>([
       ...Object.values(ART_ASSETS),
@@ -301,7 +301,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
       ...SKILL_TREE_NODES.map((n) => getSkillNodeSpriteUrl(n.id)),
     ]);
 
-    expect(allUrls.size).toBe(146);
+    expect(allUrls.size).toBe(150);
     for (const url of allUrls) {
       const assetsIdx = url.indexOf('assets/');
       const rel = assetsIdx >= 0 ? url.slice(assetsIdx) : url.replace(/^\//, '');
@@ -414,7 +414,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     engine.maxAllSkills();
     const maxed = engine.getSnapshot().effectiveStats;
     expect(maxed.portalQuotaMult).toBeLessThan(0.6);
-    expect(maxed.cauldronBatchSize).toBe(6);
+    expect(maxed.cauldronBatchSize).toBe(4);
     expect(maxed.signaturePowerMult).toBeGreaterThanOrEqual(1.5);
     expect(maxed.signaturePowerMult).toBeLessThan(2.0);
     expect(maxed.signatureCooldownMult).toBeLessThan(0.6);

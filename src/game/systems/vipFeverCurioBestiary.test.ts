@@ -537,15 +537,22 @@ describe('VIP Royal Goblin, Wok Fever, 6 Dungeon Curios & Bestiary/Records', () 
     engine.destroy();
   });
 
-  it('applies +20%/level Goblin Sous-Chef speed, 3-level Goblin Waiter cap, and explicit Wok Fever notice', () => {
+  it('applies +25%/level Goblin Sous-Chef speed, 3-level Goblin Waiter cap, Lv9 High Flame Burner, nerfed Big Batch Pot, removed dungeon exit, and explicit Wok Fever notice', () => {
     const lv0 = computeEffectiveStats({});
     const lv1Cook = computeEffectiveStats({ bottom_goblin_cook: 1 });
     const lv2Cook = computeEffectiveStats({ bottom_goblin_cook: 2 });
-    expect(lv1Cook.cookSpeedMult - lv0.cookSpeedMult).toBeCloseTo(0.2, 5);
-    expect(lv2Cook.cookSpeedMult - lv0.cookSpeedMult).toBeCloseTo(0.4, 5);
+    expect(lv1Cook.cookSpeedMult - lv0.cookSpeedMult).toBeCloseTo(0.25, 5);
+    expect(lv2Cook.cookSpeedMult - lv0.cookSpeedMult).toBeCloseTo(0.5, 5);
 
     const lv3Waiter = computeEffectiveStats({ bottom_goblin_server: 3 });
     expect(lv3Waiter.goblinServerCount).toBe(3);
+
+    const lv9Heat = computeEffectiveStats({ bottom_high_heat: 9 });
+    expect(lv9Heat.cookSpeedMult).toBeCloseTo(1 + 9 * 0.25, 5);
+
+    // Dungeon layouts no longer render or expose the 撤离入口 interactable
+    expect(getDungeonLayout('fungal_foyer', 1).interactables).toHaveLength(0);
+    expect(getDungeonLayout('juicy_jungle', 2).interactables).toHaveLength(0);
 
     const engine = new GameEngine(
       new SaveManager('test_fever_notice', createMemoryStorage().storage),

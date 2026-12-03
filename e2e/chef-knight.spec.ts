@@ -304,8 +304,9 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     await expect(blessingModal).toBeHidden();
     await expect(page.getByTestId('hud-active-blessings')).toBeVisible();
 
-    // Summon Layer 4 Biome Mini-Boss (Frost Yeti King) and verify Boss HP Bar + bespoke sprite render
+    // Summon Layer 4 Biome Mini-Boss (Frost Yeti King) with God Mode enabled and verify Boss HP Bar + bespoke telegraph render
     await page.keyboard.press('Backquote');
+    await page.getByRole('button', { name: /无敌锁血: 关/ }).click();
     await page.getByTestId('debug-spawn-boss').click();
     await page.keyboard.press('Backquote');
     const bossBar = page.getByTestId('hud-boss-bar');
@@ -539,6 +540,16 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     expect(noticeBox!.y).toBeGreaterThan(statusStripBox!.y + statusStripBox!.height + 40);
     if (SCREENSHOT_DIR) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_dungeon_notice_clear.png') });
+    }
+
+    // Summon a Carnivorous Plant right next to Chef Knight & capture its fang-vine telegraph decal + ! crest
+    await page.keyboard.press('Backquote');
+    await page.getByRole('button', { name: /无敌锁血: 关/ }).click();
+    await page.getByRole('button', { name: /\+ 召唤食人花/ }).click();
+    await page.keyboard.press('Backquote');
+    await page.waitForTimeout(380);
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_carnivorous_telegraph.png') });
     }
 
     // Spawn & defeat boss + mobs, advance layers to complete a quest, then settle into ResultScreen

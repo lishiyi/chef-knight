@@ -3218,12 +3218,12 @@ export class CombatSystem implements IGameSystem {
           desiredVy = (dirY / norm) * enemy.moveSpeed;
         }
       } else if (def?.aiType === 'snapper') {
-        // Biome 3 Carnivorous Plant: rooted in place, only snaps with a clear red telegraph ring
-        // when the player lingers inside close biting range.
+        // Biome 3 Carnivorous Plant: rooted in place, telegraphing an unmistakable vine-fang bite zone
+        // before snapping shut on players lingering inside close biting range.
         const snapRange = def.aiParams?.['snapRange'] ?? 84;
-        const telegraphSec = def.aiParams?.['telegraphSec'] ?? 0.65;
-        const cooldownSec = def.aiParams?.['cooldownSec'] ?? 2.4;
-        const snapDamage = def.aiParams?.['snapDamage'] ?? 12;
+        const telegraphSec = def.aiParams?.['telegraphSec'] ?? 0.85;
+        const cooldownSec = def.aiParams?.['cooldownSec'] ?? 2.5;
+        const snapDamage = def.aiParams?.['snapDamage'] ?? 25;
 
         enemy.aiTimerSec = Math.max(0, enemy.aiTimerSec - dtSec);
         if (enemy.chargePhase === 'idle') {
@@ -3234,16 +3234,34 @@ export class CombatSystem implements IGameSystem {
         } else if (enemy.chargePhase === 'telegraph') {
           if (enemy.aiTimerSec <= 0) {
             enemy.chargePhase = 'dashing';
-            enemy.aiTimerSec = 0.22;
+            enemy.aiTimerSec = 0.28;
+            callbacks.onPlaySfx('hit', enemy.x);
+            callbacks.onShockwave?.({
+              x: enemy.x,
+              y: enemy.y,
+              radius: snapRange,
+              color: '#f43f5e',
+              durationSec: 0.24,
+            });
             callbacks.onParticles?.({
               x: enemy.x,
               y: enemy.y,
               color: '#bef264',
-              count: 8,
-              speed: 130,
-              size: 4,
-              lifeSec: 0.25,
+              count: 10,
+              speed: 145,
+              size: 4.5,
+              lifeSec: 0.28,
               shape: 'spark',
+            });
+            callbacks.onParticles?.({
+              x: enemy.x,
+              y: enemy.y,
+              color: '#fb7185',
+              count: 8,
+              speed: 120,
+              size: 4,
+              lifeSec: 0.26,
+              shape: 'crumb',
             });
             if (distToPlayer <= snapRange + 6) {
               if (this.damagePlayer(snapDamage, player, godMode, callbacks)) {

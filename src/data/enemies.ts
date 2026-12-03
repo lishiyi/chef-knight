@@ -169,7 +169,7 @@ export const ENEMIES: readonly EnemyDef[] = [
     contactDamage: 0,
     radius: 22,
     aiType: 'snapper',
-    aiParams: { snapRange: 84, telegraphSec: 0.72, cooldownSec: 2.5, snapDamage: 25 },
+    aiParams: { snapRange: 84, telegraphSec: 0.85, cooldownSec: 2.5, snapDamage: 25 },
     guaranteedDrop: { ingredientId: 'venus_nectar', minQty: 1, maxQty: 1 },
     visual: { fillColor: '#16a34a', strokeColor: '#bef264', icon: '🪴' },
   },

@@ -351,20 +351,6 @@ export function getDungeonLayout(
     wallColor: palette.wall,
     accentColor: palette.accent,
     obstacles: pillars,
-    interactables: [
-      {
-        id: 'zone_kitchen_exit',
-        kind: 'kitchen_exit',
-        labelZh: '撤离入口',
-        promptZh: '按 E 或点击返回厨房',
-        x: cx - 76,
-        y: Math.max(WALL_THICKNESS + 4, walkableMinY - 46),
-        width: 152,
-        height: 48,
-        interactRadius: 56,
-        accentColor: '#fbbf24',
-        icon: '🚪',
-      },
-    ],
+    interactables: [],
   };
 }

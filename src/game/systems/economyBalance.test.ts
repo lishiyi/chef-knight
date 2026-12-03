@@ -162,8 +162,8 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
     expect(grandStats.damage).toBeGreaterThanOrEqual(300);
     expect(grandStats.damage).toBeLessThanOrEqual(380);
     expect(grandStats.dishPriceMult).toBeGreaterThan(baseStats.dishPriceMult);
-    expect(grandStats.cauldronBatchSize).toBe(6);
-    expect(baseStats.cauldronBatchSize).toBe(4);
+    expect(grandStats.cauldronBatchSize).toBe(4);
+    expect(baseStats.cauldronBatchSize).toBe(2);
 
     // Multi-tier gold sink: base 34 nodes ~900M+ G, full 38 nodes >> base (consumes Fire & Ice gold cleanly)
     expect(baseGoldTotal).toBeGreaterThan(500_000_000);

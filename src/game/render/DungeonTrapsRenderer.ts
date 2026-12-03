@@ -195,7 +195,7 @@ function drawSewerStreamTrap(
   ctx.restore();
 }
 
-/** Biome 4 Ground Pass: high-contrast crimson-and-gold impact zone reticle & shrinking countdown ring. */
+/** Biome 4 Ground Pass: hand-painted crimson-gold rune impact decal + radial fill & growing drop shadow. */
 function drawFallingRockTrap(
   ctx: CanvasRenderingContext2D,
   trap: ActiveTrapEntity,
@@ -215,61 +215,65 @@ function drawFallingRockTrap(
       );
     const r = trap.radius;
 
+    // Soft feathered crimson danger wash (zero harsh solid vector borders!)
+    const fillGrad = ctx.createRadialGradient(trap.x, trap.y, r * 0.1, trap.x, trap.y, r);
+    fillGrad.addColorStop(0, `rgba(225, 29, 72, ${(0.16 + progress * 0.34).toFixed(3)})`);
+    fillGrad.addColorStop(0.75, `rgba(159, 18, 57, ${(0.22 + progress * 0.28 + pulse * 0.06).toFixed(3)})`);
+    fillGrad.addColorStop(1, 'rgba(159, 18, 57, 0.04)');
     ctx.beginPath();
     ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(159, 18, 57, ${(0.28 + progress * 0.28 + pulse * 0.08).toFixed(3)})`;
+    ctx.fillStyle = fillGrad;
+    ctx.fill();
+
+    // Expanding inner charge core fills toward the rune perimeter as impact nears
+    const chargeR = Math.max(6, r * (0.16 + progress * 0.78));
+    const coreGrad = ctx.createRadialGradient(trap.x, trap.y, 2, trap.x, trap.y, chargeR);
+    coreGrad.addColorStop(0, `rgba(254, 240, 138, ${(0.16 + progress * 0.34).toFixed(3)})`);
+    coreGrad.addColorStop(0.78, `rgba(244, 63, 94, ${(0.22 + progress * 0.32).toFixed(3)})`);
+    coreGrad.addColorStop(1, 'rgba(244, 63, 94, 0)');
+    ctx.beginPath();
+    ctx.arc(trap.x, trap.y, chargeR, 0, Math.PI * 2);
+    ctx.fillStyle = coreGrad;
     ctx.fill();
 
     const warnGlow = helpers.getGlowSprite('244,63,94');
     if (warnGlow) {
       ctx.save();
-      ctx.globalAlpha = 0.42 + progress * 0.34;
-      ctx.drawImage(warnGlow, trap.x - r * 1.12, trap.y - r * 1.12, r * 2.24, r * 2.24);
+      ctx.globalAlpha = 0.36 + progress * 0.36;
+      ctx.drawImage(warnGlow, trap.x - r * 1.18, trap.y - r * 1.18, r * 2.36, r * 2.36);
       ctx.restore();
     }
 
-    ctx.beginPath();
-    ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(20, 8, 16, 0.85)';
-    ctx.lineWidth = 6.5;
-    ctx.stroke();
+    // Hand-painted crimson-gold rune decal (rotates smoothly, intensifies right before impact)
+    const runeImg = helpers.assets.getReady(CORE_SPRITES.telegraphDangerRune);
+    if (runeImg) {
+      const sz = r * (2.22 + pulse * 0.06);
+      ctx.save();
+      ctx.translate(trap.x, trap.y);
+      ctx.rotate(elapsedSec * (0.9 + progress * 1.4));
+      ctx.globalAlpha = Math.min(1, 0.72 + progress * 0.28);
+      ctx.drawImage(runeImg, -sz / 2, -sz / 2, sz, sz);
+      ctx.restore();
+    } else {
+      ctx.beginPath();
+      ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
+      ctx.strokeStyle = progress > 0.72 ? '#fef08a' : '#fb7185';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
 
-    ctx.beginPath();
-    ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
-    ctx.strokeStyle = progress > 0.72 ? '#fef08a' : '#fb7185';
-    ctx.lineWidth = 3.2;
-    ctx.stroke();
-
-    ctx.save();
-    ctx.translate(trap.x, trap.y);
-    ctx.rotate(elapsedSec * 2.1);
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 0.78, 0, Math.PI * 2);
-    ctx.setLineDash([10, 7]);
-    ctx.strokeStyle = `rgba(254, 240, 138, ${(0.62 + progress * 0.35).toFixed(2)})`;
-    ctx.lineWidth = 2.4;
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
-
-    const timingR = Math.max(8, r * (1 - progress * 0.88));
-    ctx.beginPath();
-    ctx.arc(trap.x, trap.y, timingR, 0, Math.PI * 2);
-    ctx.strokeStyle = `rgba(255, 255, 255, ${(0.45 + progress * 0.5).toFixed(2)})`;
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
-
+    // Growing dark boulder shadow directly beneath the falling rock
     ctx.beginPath();
     ctx.ellipse(
       trap.x,
       trap.y + 6,
-      r * (0.24 + progress * 0.66),
-      r * (0.16 + progress * 0.44),
+      r * (0.24 + progress * 0.64),
+      r * (0.16 + progress * 0.42),
       0,
       0,
       Math.PI * 2,
     );
-    ctx.fillStyle = `rgba(14, 6, 14, ${(0.38 + progress * 0.44).toFixed(2)})`;
+    ctx.fillStyle = `rgba(14, 6, 14, ${(0.36 + progress * 0.44).toFixed(2)})`;
     ctx.fill();
   } else {
     const fade = Math.max(
@@ -281,9 +285,6 @@ function drawFallingRockTrap(
     ctx.ellipse(trap.x, trap.y + 5, trap.radius * 0.92, trap.radius * 0.56, 0, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(24, 10, 24, 0.58)';
     ctx.fill();
-    ctx.strokeStyle = '#f472b6';
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
   }
   ctx.restore();
 }
@@ -498,7 +499,7 @@ function drawCavernBoulderSprite(
   ctx.restore();
 }
 
-/** Biome 5 Ground Pass: High-contrast molten-gold cracked vent warning & shrinking countdown ring. */
+/** Biome 5 Ground Pass: hand-painted molten-gold rune vent decal + expanding magma core. */
 function drawLavaGeyserGround(
   ctx: CanvasRenderingContext2D,
   trap: ActiveTrapEntity,
@@ -518,51 +519,52 @@ function drawLavaGeyserGround(
         Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)),
       );
 
+    // Feathered molten ground heat wash
+    const heatGrad = ctx.createRadialGradient(trap.x, trap.y, r * 0.08, trap.x, trap.y, r);
+    heatGrad.addColorStop(0, `rgba(250, 204, 21, ${(0.2 + progress * 0.34).toFixed(3)})`);
+    heatGrad.addColorStop(0.65, `rgba(234, 88, 12, ${(0.24 + progress * 0.3 + pulse * 0.06).toFixed(3)})`);
+    heatGrad.addColorStop(1, 'rgba(180, 42, 12, 0.04)');
     ctx.beginPath();
     ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(180, 42, 12, ${(0.28 + progress * 0.3 + pulse * 0.08).toFixed(3)})`;
+    ctx.fillStyle = heatGrad;
+    ctx.fill();
+
+    // Expanding bubbling magma core showing exact eruption timing
+    const chargeR = Math.max(6, r * (0.18 + progress * 0.78));
+    const coreGrad = ctx.createRadialGradient(trap.x, trap.y, 2, trap.x, trap.y, chargeR);
+    coreGrad.addColorStop(0, `rgba(254, 249, 195, ${(0.28 + progress * 0.48).toFixed(3)})`);
+    coreGrad.addColorStop(0.7, `rgba(249, 115, 22, ${(0.24 + progress * 0.34).toFixed(3)})`);
+    coreGrad.addColorStop(1, 'rgba(249, 115, 22, 0)');
+    ctx.beginPath();
+    ctx.arc(trap.x, trap.y, chargeR, 0, Math.PI * 2);
+    ctx.fillStyle = coreGrad;
     ctx.fill();
 
     const glow = helpers.getGlowSprite('250,204,21');
     if (glow) {
       ctx.save();
-      ctx.globalAlpha = 0.36 + progress * 0.38;
-      ctx.drawImage(glow, trap.x - r * 1.15, trap.y - r * 1.15, r * 2.3, r * 2.3);
+      ctx.globalAlpha = 0.34 + progress * 0.4;
+      ctx.drawImage(glow, trap.x - r * 1.2, trap.y - r * 1.2, r * 2.4, r * 2.4);
       ctx.restore();
     }
 
-    // High-contrast obsidian rim + bright molten-gold ring (stands out clearly on red/orange floor!)
-    ctx.beginPath();
-    ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(20, 8, 4, 0.88)';
-    ctx.lineWidth = 6.5;
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
-    ctx.strokeStyle = progress > 0.72 ? '#fef08a' : '#facc15';
-    ctx.lineWidth = 3.2;
-    ctx.stroke();
-
-    // Glowing radial magma fissures cracking open inside the vent
-    ctx.strokeStyle = `rgba(254, 240, 138, ${(0.5 + progress * 0.45).toFixed(2)})`;
-    ctx.lineWidth = 2.2;
-    for (let k = 0; k < 6; k += 1) {
-      const ang = (k * Math.PI) / 3 + elapsedSec * 0.45;
-      const len = r * (0.35 + progress * 0.55);
+    // Hand-painted fiery danger rune decal (replaces plain solid outline)
+    const runeImg = helpers.assets.getReady(CORE_SPRITES.telegraphDangerRune);
+    if (runeImg) {
+      const sz = r * (2.24 + pulse * 0.06);
+      ctx.save();
+      ctx.translate(trap.x, trap.y);
+      ctx.rotate(-elapsedSec * (0.85 + progress * 1.3));
+      ctx.globalAlpha = Math.min(1, 0.76 + progress * 0.24);
+      ctx.drawImage(runeImg, -sz / 2, -sz / 2, sz, sz);
+      ctx.restore();
+    } else {
       ctx.beginPath();
-      ctx.moveTo(trap.x, trap.y);
-      ctx.lineTo(trap.x + Math.cos(ang) * len, trap.y + Math.sin(ang) * len * 0.88);
+      ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 3;
       ctx.stroke();
     }
-
-    // Shrinking white-gold timing ring
-    const timingR = Math.max(8, r * (1 - progress * 0.88));
-    ctx.beginPath();
-    ctx.arc(trap.x, trap.y, timingR, 0, Math.PI * 2);
-    ctx.strokeStyle = `rgba(255, 255, 255, ${(0.52 + progress * 0.45).toFixed(2)})`;
-    ctx.lineWidth = 2.4;
-    ctx.stroke();
   } else {
     const fade = Math.max(
       0,
@@ -577,11 +579,8 @@ function drawLavaGeyserGround(
     }
     ctx.beginPath();
     ctx.ellipse(trap.x, trap.y + 4, r * 0.96, r * 0.66, 0, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(234, 88, 12, ${(0.62 * Math.min(1, fade * 1.4)).toFixed(2)})`;
+    ctx.fillStyle = `rgba(234, 88, 12, ${(0.58 * Math.min(1, fade * 1.4)).toFixed(2)})`;
     ctx.fill();
-    ctx.strokeStyle = '#fef08a';
-    ctx.lineWidth = 3;
-    ctx.stroke();
   }
 
   ctx.restore();
@@ -659,7 +658,7 @@ function drawLavaGeyserOverhead(
   ctx.restore();
 }
 
-/** Biome 6 Ground Pass: High-contrast icy hexagonal frost rune warning & shrinking countdown ring. */
+/** Biome 6 Ground Pass: hand-painted crystalline frost rune WebP decal + expanding ice surge core. */
 function drawIceSpikeGround(
   ctx: CanvasRenderingContext2D,
   trap: ActiveTrapEntity,
@@ -679,56 +678,52 @@ function drawIceSpikeGround(
         Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)),
       );
 
+    // Feathered glacial frost mist wash
+    const frostGrad = ctx.createRadialGradient(trap.x, trap.y, r * 0.1, trap.x, trap.y, r);
+    frostGrad.addColorStop(0, `rgba(224, 242, 254, ${(0.2 + progress * 0.32).toFixed(3)})`);
+    frostGrad.addColorStop(0.68, `rgba(14, 116, 144, ${(0.24 + progress * 0.28 + pulse * 0.06).toFixed(3)})`);
+    frostGrad.addColorStop(1, 'rgba(14, 116, 144, 0.04)');
     ctx.beginPath();
     ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(14, 116, 144, ${(0.26 + progress * 0.28 + pulse * 0.08).toFixed(3)})`;
+    ctx.fillStyle = frostGrad;
+    ctx.fill();
+
+    // Expanding crystalline frost core fills out toward the snowflake ring
+    const chargeR = Math.max(6, r * (0.16 + progress * 0.78));
+    const coreGrad = ctx.createRadialGradient(trap.x, trap.y, 2, trap.x, trap.y, chargeR);
+    coreGrad.addColorStop(0, `rgba(255, 255, 255, ${(0.28 + progress * 0.46).toFixed(3)})`);
+    coreGrad.addColorStop(0.75, `rgba(56, 189, 248, ${(0.24 + progress * 0.32).toFixed(3)})`);
+    coreGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.beginPath();
+    ctx.arc(trap.x, trap.y, chargeR, 0, Math.PI * 2);
+    ctx.fillStyle = coreGrad;
     ctx.fill();
 
     const glow = helpers.getGlowSprite('186,230,253');
     if (glow) {
       ctx.save();
-      ctx.globalAlpha = 0.36 + progress * 0.36;
-      ctx.drawImage(glow, trap.x - r * 1.15, trap.y - r * 1.15, r * 2.3, r * 2.3);
+      ctx.globalAlpha = 0.34 + progress * 0.38;
+      ctx.drawImage(glow, trap.x - r * 1.18, trap.y - r * 1.18, r * 2.36, r * 2.36);
       ctx.restore();
     }
 
-    // Deep indigo outline + crisp ice-white ring for high contrast against glacier tiles
-    ctx.beginPath();
-    ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(15, 23, 42, 0.88)';
-    ctx.lineWidth = 6.5;
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
-    ctx.strokeStyle = progress > 0.72 ? '#ffffff' : '#e0f2fe';
-    ctx.lineWidth = 3.2;
-    ctx.stroke();
-
-    // Rotating hexagonal snowflake rune inside the hazard circle
-    ctx.save();
-    ctx.translate(trap.x, trap.y);
-    ctx.rotate(elapsedSec * 1.35);
-    ctx.strokeStyle = `rgba(224, 242, 254, ${(0.55 + progress * 0.4).toFixed(2)})`;
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    for (let k = 0; k < 6; k += 1) {
-      const ang = (k * Math.PI) / 3;
-      const hx = Math.cos(ang) * r * 0.74;
-      const hy = Math.sin(ang) * r * 0.74;
-      if (k === 0) ctx.moveTo(hx, hy);
-      else ctx.lineTo(hx, hy);
+    // Hand-painted frost snowflake rune decal (replaces plain solid outline + vector hexagon)
+    const frostRuneImg = helpers.assets.getReady(CORE_SPRITES.telegraphFrostRune);
+    if (frostRuneImg) {
+      const sz = r * (2.24 + pulse * 0.06);
+      ctx.save();
+      ctx.translate(trap.x, trap.y);
+      ctx.rotate(elapsedSec * (0.8 + progress * 1.2));
+      ctx.globalAlpha = Math.min(1, 0.76 + progress * 0.24);
+      ctx.drawImage(frostRuneImg, -sz / 2, -sz / 2, sz, sz);
+      ctx.restore();
+    } else {
+      ctx.beginPath();
+      ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.lineWidth = 3;
+      ctx.stroke();
     }
-    ctx.closePath();
-    ctx.stroke();
-    ctx.restore();
-
-    const timingR = Math.max(8, r * (1 - progress * 0.88));
-    ctx.beginPath();
-    ctx.arc(trap.x, trap.y, timingR, 0, Math.PI * 2);
-    ctx.strokeStyle = `rgba(255, 255, 255, ${(0.55 + progress * 0.42).toFixed(2)})`;
-    ctx.lineWidth = 2.4;
-    ctx.stroke();
   } else {
     const fade = Math.max(
       0,
@@ -739,9 +734,6 @@ function drawIceSpikeGround(
     ctx.ellipse(trap.x, trap.y + 4, r * 0.94, r * 0.62, 0, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
     ctx.fill();
-    ctx.strokeStyle = '#e0f2fe';
-    ctx.lineWidth = 2.8;
-    ctx.stroke();
   }
 
   ctx.restore();

@@ -2314,23 +2314,6 @@ export class CanvasRenderer {
         ctx.fillStyle = '#fef3c7';
         ctx.fillText(signText, cx, signY + 13);
         ctx.restore();
-      } else if (zone.kind === 'kitchen_exit') {
-        ctx.save();
-        ctx.fillStyle = isNearby ? '#78350f' : '#5c2e14';
-        this.fillRoundedRect(ctx, zone.x, zone.y, zone.width, zone.height, 14);
-        ctx.strokeStyle = '#1b1416';
-        ctx.lineWidth = 4;
-        this.strokeRoundedRect(ctx, zone.x, zone.y, zone.width, zone.height, 14);
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillStyle = '#fef3c7';
-        ctx.font = '800 13px system-ui, -apple-system, sans-serif';
-        ctx.fillText(
-          `${zone.icon} ${zone.labelZh}`,
-          zone.x + zone.width / 2,
-          zone.y + zone.height / 2,
-        );
-        ctx.restore();
       }
 
       if (isNearby) {
@@ -2752,6 +2735,26 @@ export class CanvasRenderer {
             ? 0.95 + Math.abs(walkWave) * (isHeavy ? 0.06 : 0.1)
             : 1 + Math.sin(elapsedSec * 3.5 + phaseSeed) * 0.035;
         squashX = 2 - squashY;
+        if (def?.aiType === 'snapper') {
+          if (isChargingTelegraph) {
+            const telegraphDur = def.aiParams?.['telegraphSec'] ?? 0.85;
+            const prog = Math.max(
+              0,
+              Math.min(1, 1 - enemy.aiTimerSec / Math.max(0.1, telegraphDur)),
+            );
+            // Coils down & puffs wider while rapidly trembling before biting
+            squashX = 1.08 + prog * 0.2 + Math.sin(elapsedSec * 36) * 0.05;
+            squashY = 0.92 - prog * 0.14 - Math.sin(elapsedSec * 36) * 0.04;
+            tiltRad = Math.sin(elapsedSec * 44) * (0.08 + prog * 0.08);
+            hop = prog * 3.5;
+          } else if (isActivelyCharging) {
+            // Sudden upward lunging snap!
+            squashX = 0.86;
+            squashY = 1.24;
+            hop = 11;
+            tiltRad = 0.08;
+          }
+        }
         flipX = enemy.vx < -8 ? -1 : 1;
       }
 
@@ -2845,9 +2848,15 @@ export class CanvasRenderer {
         ctx.setLineDash([]);
         ctx.restore();
 
-        // Boss Skill Telegraph Ground Indicators (crystal-clear fair dodge warning!)
+        // Boss Skill Telegraph Ground Indicators (hand-painted WebP runes & sweeping charge arrows!)
         if (isBossTelegraph) {
           const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 24);
+          const bossTelegraphDur = Math.max(0.15, bossDef.telegraphSec ?? 0.8);
+          const bossProg = Math.max(
+            0,
+            Math.min(1, 1 - (enemy.bossSkillTimerSec ?? 0) / bossTelegraphDur),
+          );
+          const isFrostBoss = bossDef.pattern === 'frost_charge';
           const isChargeTelegraph =
             bossDef.pattern === 'charge_slam' ||
             bossDef.pattern === 'frost_charge' ||
@@ -2857,46 +2866,101 @@ export class CanvasRenderer {
           if (isChargeTelegraph) {
             const angle = Math.atan2(enemy.chargeDirY, enemy.chargeDirX);
             const laneLen = 285;
-            const laneHalfW = enemy.radius * 0.82;
+            const laneHalfW = enemy.radius * 0.84;
             ctx.save();
             ctx.translate(enemy.x, enemy.y);
             ctx.rotate(angle);
-            ctx.fillStyle = `rgba(239, 68, 68, ${(0.18 + pulse * 0.14).toFixed(2)})`;
-            this.fillRoundedRect(ctx, 0, -laneHalfW, laneLen, laneHalfW * 2, 12);
-            ctx.strokeStyle = `rgba(254, 202, 202, ${(0.72 + pulse * 0.24).toFixed(2)})`;
-            ctx.lineWidth = 3;
-            ctx.setLineDash([12, 8]);
-            this.strokeRoundedRect(ctx, 0, -laneHalfW, laneLen, laneHalfW * 2, 12);
-            ctx.setLineDash([]);
-            // Bold directional arrow chevron near tip
-            ctx.fillStyle = '#fde047';
-            ctx.beginPath();
-            ctx.moveTo(laneLen + 10, 0);
-            ctx.lineTo(laneLen - 18, -16);
-            ctx.lineTo(laneLen - 10, 0);
-            ctx.lineTo(laneLen - 18, 16);
-            ctx.closePath();
-            ctx.fill();
+
+            // Feathered translucent danger corridor (replaces plain dashed box wireframe)
+            const laneGrad = ctx.createLinearGradient(0, -laneHalfW, 0, laneHalfW);
+            const laneAlpha = 0.14 + bossProg * 0.22 + pulse * 0.05;
+            const rgb = isFrostBoss ? '56, 189, 248' : '239, 68, 68';
+            const coreRgb = isFrostBoss ? '186, 230, 253' : '251, 146, 60';
+            laneGrad.addColorStop(0, `rgba(${rgb}, 0)`);
+            laneGrad.addColorStop(0.16, `rgba(${rgb}, ${(laneAlpha * 0.85).toFixed(3)})`);
+            laneGrad.addColorStop(0.5, `rgba(${coreRgb}, ${(laneAlpha * 1.18).toFixed(3)})`);
+            laneGrad.addColorStop(0.84, `rgba(${rgb}, ${(laneAlpha * 0.85).toFixed(3)})`);
+            laneGrad.addColorStop(1, `rgba(${rgb}, 0)`);
+            ctx.fillStyle = laneGrad;
+            this.fillRoundedRect(ctx, 0, -laneHalfW, laneLen, laneHalfW * 2, 16);
+
+            // Expanding forward charge progress wash
+            const fillLen = Math.max(24, laneLen * (0.14 + bossProg * 0.86));
+            const progGrad = ctx.createLinearGradient(0, 0, fillLen, 0);
+            progGrad.addColorStop(0, `rgba(${coreRgb}, 0.08)`);
+            progGrad.addColorStop(0.82, `rgba(${rgb}, ${(0.22 + bossProg * 0.34).toFixed(3)})`);
+            progGrad.addColorStop(1, `rgba(254, 240, 138, ${(0.36 + bossProg * 0.42).toFixed(3)})`);
+            ctx.fillStyle = progGrad;
+            this.fillRoundedRect(ctx, 0, -laneHalfW * 0.78, fillLen, laneHalfW * 1.56, 12);
+
+            // Animated scrolling hand-painted crimson-gold chevron arrows along the charge lane
+            const arrowImg = this.assets.getReady(CORE_SPRITES.telegraphChargeArrow);
+            const arrowSz = Math.min(laneHalfW * 1.65, 68);
+            const spacing = 78;
+            const scroll = (elapsedSec * (175 + bossProg * 140)) % spacing;
+            for (let ax = scroll + 14; ax < laneLen - 12; ax += spacing) {
+              const edgeFade = Math.min(1, ax / 52, (laneLen - ax) / 56);
+              ctx.save();
+              ctx.globalAlpha = Math.max(0, Math.min(1, (0.58 + bossProg * 0.42) * edgeFade));
+              if (arrowImg) {
+                ctx.drawImage(arrowImg, ax - arrowSz / 2, -arrowSz / 2, arrowSz, arrowSz);
+              } else {
+                ctx.fillStyle = '#fde047';
+                ctx.beginPath();
+                ctx.moveTo(ax + 14, 0);
+                ctx.lineTo(ax - 8, -14);
+                ctx.lineTo(ax - 2, 0);
+                ctx.lineTo(ax - 8, 14);
+                ctx.closePath();
+                ctx.fill();
+              }
+              ctx.restore();
+            }
+
+            // Leading anchor arrow at the tip of the charge lane
+            if (arrowImg) {
+              const tipSz = arrowSz * (1.06 + pulse * 0.08);
+              ctx.globalAlpha = 0.86 + pulse * 0.14;
+              ctx.drawImage(arrowImg, laneLen - tipSz * 0.65, -tipSz / 2, tipSz, tipSz);
+            }
             ctx.restore();
           } else {
             const warnR = enemy.radius * 2.15;
             ctx.save();
+            // Feathered danger wash + expanding radial charge core
+            const washGrad = ctx.createRadialGradient(enemy.x, enemy.y, enemy.radius * 0.2, enemy.x, enemy.y, warnR);
+            washGrad.addColorStop(0, `rgba(239, 68, 68, ${(0.1 + bossProg * 0.24).toFixed(3)})`);
+            washGrad.addColorStop(0.75, `rgba(220, 38, 38, ${(0.16 + bossProg * 0.24 + pulse * 0.05).toFixed(3)})`);
+            washGrad.addColorStop(1, 'rgba(220, 38, 38, 0.02)');
             ctx.beginPath();
             ctx.arc(enemy.x, enemy.y, warnR, 0, Math.PI * 2);
-            ctx.fillStyle = `rgba(239, 68, 68, ${(0.12 + pulse * 0.1).toFixed(2)})`;
+            ctx.fillStyle = washGrad;
             ctx.fill();
-            ctx.strokeStyle = `rgba(252, 165, 165, ${(0.65 + pulse * 0.3).toFixed(2)})`;
-            ctx.lineWidth = 2.6;
-            ctx.setLineDash([10, 6]);
-            ctx.stroke();
-            ctx.setLineDash([]);
-            const rippleT = (elapsedSec * 2.4) % 1;
-            const rippleR = enemy.radius + (warnR - enemy.radius) * rippleT;
+
+            const chargeR = Math.max(enemy.radius * 0.4, warnR * (0.2 + bossProg * 0.78));
+            const coreGrad = ctx.createRadialGradient(enemy.x, enemy.y, 4, enemy.x, enemy.y, chargeR);
+            coreGrad.addColorStop(0, `rgba(254, 240, 138, ${(0.14 + bossProg * 0.34).toFixed(3)})`);
+            coreGrad.addColorStop(0.76, `rgba(249, 115, 22, ${(0.18 + bossProg * 0.32).toFixed(3)})`);
+            coreGrad.addColorStop(1, 'rgba(249, 115, 22, 0)');
             ctx.beginPath();
-            ctx.arc(enemy.x, enemy.y, rippleR, 0, Math.PI * 2);
-            ctx.strokeStyle = `rgba(253, 224, 71, ${(0.72 * (1 - rippleT)).toFixed(2)})`;
-            ctx.lineWidth = 2.4;
-            ctx.stroke();
+            ctx.arc(enemy.x, enemy.y, chargeR, 0, Math.PI * 2);
+            ctx.fillStyle = coreGrad;
+            ctx.fill();
+
+            // Rotating hand-painted arcane danger rune decal
+            const runeUrl = isFrostBoss
+              ? CORE_SPRITES.telegraphFrostRune
+              : CORE_SPRITES.telegraphDangerRune;
+            const runeImg = this.assets.getReady(runeUrl);
+            if (runeImg) {
+              const sz = warnR * (2.22 + pulse * 0.06);
+              ctx.save();
+              ctx.translate(enemy.x, enemy.y);
+              ctx.rotate(elapsedSec * (0.95 + bossProg * 1.4));
+              ctx.globalAlpha = Math.min(1, 0.74 + bossProg * 0.26);
+              ctx.drawImage(runeImg, -sz / 2, -sz / 2, sz, sz);
+              ctx.restore();
+            }
             ctx.restore();
           }
         }
@@ -2930,45 +2994,80 @@ export class CanvasRenderer {
         const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 24);
         if (def?.aiType === 'snapper') {
           const snapR = def.aiParams?.['snapRange'] ?? 84;
+          const telegraphDur = Math.max(0.15, def.aiParams?.['telegraphSec'] ?? 0.85);
+          const prog = Math.max(
+            0,
+            Math.min(1, 1 - enemy.aiTimerSec / telegraphDur),
+          );
+
+          // 1) Feathered crimson danger wash covering exact bite radius
+          const biteWash = ctx.createRadialGradient(enemy.x, enemy.y, enemy.radius * 0.3, enemy.x, enemy.y, snapR);
+          biteWash.addColorStop(0, `rgba(225, 29, 72, ${(0.18 + prog * 0.32).toFixed(3)})`);
+          biteWash.addColorStop(0.75, `rgba(159, 18, 57, ${(0.24 + prog * 0.28 + pulse * 0.06).toFixed(3)})`);
+          biteWash.addColorStop(1, 'rgba(159, 18, 57, 0.04)');
+          ctx.beginPath();
+          ctx.arc(enemy.x, enemy.y, snapR, 0, Math.PI * 2);
+          ctx.fillStyle = biteWash;
+          ctx.fill();
+
+          // 2) Expanding golden-scarlet charge core filling outward toward the fang perimeter
+          const chargeR = Math.max(enemy.radius * 0.45, snapR * (0.2 + prog * 0.78));
+          const chargeGrad = ctx.createRadialGradient(enemy.x, enemy.y, 4, enemy.x, enemy.y, chargeR);
+          chargeGrad.addColorStop(0, `rgba(254, 240, 138, ${(0.22 + prog * 0.42).toFixed(3)})`);
+          chargeGrad.addColorStop(0.72, `rgba(244, 63, 94, ${(0.26 + prog * 0.36).toFixed(3)})`);
+          chargeGrad.addColorStop(1, 'rgba(244, 63, 94, 0)');
+          ctx.beginPath();
+          ctx.arc(enemy.x, enemy.y, chargeR, 0, Math.PI * 2);
+          ctx.fillStyle = chargeGrad;
+          ctx.fill();
+
           const glow = this.getGlowSprite('244,63,94');
           if (glow) {
             ctx.save();
-            ctx.globalAlpha = 0.28 + pulse * 0.16;
+            ctx.globalAlpha = 0.34 + prog * 0.36 + pulse * 0.1;
             ctx.drawImage(
               glow,
-              enemy.x - snapR,
-              enemy.y - snapR,
-              snapR * 2,
-              snapR * 2,
+              enemy.x - snapR * 1.15,
+              enemy.y - snapR * 1.15,
+              snapR * 2.3,
+              snapR * 2.3,
             );
             ctx.restore();
           }
 
-          // Smooth outer warning halo + expanding inner shockwave pulse
-          ctx.beginPath();
-          ctx.arc(enemy.x, enemy.y, snapR, 0, Math.PI * 2);
-          ctx.strokeStyle = `rgba(253, 164, 175, ${0.42 + pulse * 0.22})`;
-          ctx.lineWidth = 1.6;
-          ctx.stroke();
-
-          const rippleR = enemy.radius + (snapR - enemy.radius) * ((elapsedSec * 2.2) % 1);
-          ctx.beginPath();
-          ctx.arc(enemy.x, enemy.y, rippleR, 0, Math.PI * 2);
-          ctx.strokeStyle = `rgba(254, 205, 211, ${0.38 * (1 - ((elapsedSec * 2.2) % 1))})`;
-          ctx.lineWidth = 1.8;
-          ctx.stroke();
+          // 3) Hand-painted Carnivorous Plant Vine-Fang Bite Decal (gently rotates & tightens right before snapping!)
+          const biteDecal = this.assets.getReady(CORE_SPRITES.telegraphSnapperBite);
+          if (biteDecal) {
+            const tighten = 1.06 - prog * 0.08 + pulse * 0.03;
+            const sz = snapR * 2.18 * tighten;
+            ctx.save();
+            ctx.translate(enemy.x, enemy.y);
+            ctx.rotate(elapsedSec * (0.75 + prog * 1.65));
+            ctx.globalAlpha = Math.min(1, 0.76 + prog * 0.24);
+            ctx.drawImage(biteDecal, -sz / 2, -sz / 2, sz, sz);
+            ctx.restore();
+          }
         } else {
-          ctx.beginPath();
-          ctx.arc(enemy.x, enemy.y, enemy.radius + 9 + pulse * 3, 0, Math.PI * 2);
-          ctx.strokeStyle = '#fb7185';
-          ctx.lineWidth = 3;
-          ctx.stroke();
+          const runeImg = this.assets.getReady(CORE_SPRITES.telegraphDangerRune);
+          const warnR = enemy.radius + 14;
+          if (runeImg) {
+            const sz = warnR * (2.2 + pulse * 0.08);
+            ctx.save();
+            ctx.translate(enemy.x, enemy.y);
+            ctx.rotate(elapsedSec * 1.8);
+            ctx.globalAlpha = 0.8 + pulse * 0.2;
+            ctx.drawImage(runeImg, -sz / 2, -sz / 2, sz, sz);
+            ctx.restore();
+          }
         }
       }
 
       if (img) {
         const sz = bossDef ? enemy.radius * 3.15 : enemy.radius * 3.45;
-        const shudderX = isBossTelegraph ? Math.sin(elapsedSec * 44) * 3.2 : 0;
+        const shudderX =
+          isBossTelegraph || (isChargingTelegraph && def?.aiType === 'snapper')
+            ? Math.sin(elapsedSec * 46) * 3.5
+            : 0;
 
         // Motion afterimage ghosts during Boss charge dash
         if (bossDef && isBossExecuting && speedSq > 16000) {
@@ -3011,6 +3110,95 @@ export class CanvasRenderer {
         ctx.lineWidth = bossDef ? 4 : 3;
         ctx.strokeStyle = '#2b1b12';
         ctx.stroke();
+      }
+
+      // Animated overhead crimson-gold "!" warning crest for Carnivorous Plant & Boss telegraph windups
+      if (isBossTelegraph || (isChargingTelegraph && def?.aiType === 'snapper')) {
+        const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 24);
+        const badgeY =
+          enemy.y - (bossDef ? enemy.radius * 2.1 : enemy.radius * 2.25) - pulse * 6;
+        const badgeScale = bossDef ? 1.18 + pulse * 0.14 : 1.02 + pulse * 0.14;
+        ctx.save();
+        ctx.translate(enemy.x, badgeY);
+        ctx.scale(badgeScale, badgeScale);
+        // Pointed bottom pointer
+        ctx.beginPath();
+        ctx.moveTo(-6, 11);
+        ctx.lineTo(6, 11);
+        ctx.lineTo(0, 19);
+        ctx.closePath();
+        ctx.fillStyle = '#fde047';
+        ctx.strokeStyle = '#1b1416';
+        ctx.lineWidth = 2.4;
+        ctx.fill();
+        ctx.stroke();
+        // Crimson warning emblem circle
+        ctx.beginPath();
+        ctx.arc(0, 0, 13, 0, Math.PI * 2);
+        ctx.fillStyle = '#e11d48';
+        ctx.fill();
+        ctx.lineWidth = 2.8;
+        ctx.strokeStyle = '#fef08a';
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 17px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('!', 0, 1);
+        ctx.restore();
+      }
+
+      // Carnivorous Plant active snap-bite animation: dramatic ivory chomp jaws snapping shut!
+      if (isActivelyCharging && !bossDef && def?.aiType === 'snapper') {
+        const snapR = def.aiParams?.['snapRange'] ?? 84;
+        const biteT = Math.max(0, Math.min(1, 1 - enemy.aiTimerSec / 0.28));
+        const jawClose = Math.sin(Math.min(1, biteT * 1.35) * Math.PI * 0.5);
+        const fade = Math.max(0, 1 - Math.max(0, (biteT - 0.35) / 0.65));
+        const biteDecal = this.assets.getReady(CORE_SPRITES.telegraphSnapperBite);
+
+        ctx.save();
+        ctx.translate(enemy.x, enemy.y);
+        ctx.globalAlpha = fade * 0.92;
+        if (biteDecal) {
+          // Rapidly contracts the fang seal inward to simulate jaws clamping shut
+          const clampScale = 1.05 - jawClose * 0.38;
+          const sz = snapR * 2.15 * clampScale;
+          ctx.drawImage(biteDecal, -sz / 2, -sz / 2, sz, sz);
+        }
+        // Upper & lower stylized ivory bite-arc jaws snapping together across the plant
+        const jawGap = (1 - jawClose) * (snapR * 0.42);
+        const jawSpan = snapR * 0.72;
+        for (const dir of [-1, 1] as const) {
+          ctx.save();
+          ctx.translate(0, dir * (jawGap + 6));
+          ctx.beginPath();
+          ctx.moveTo(-jawSpan, 0);
+          ctx.quadraticCurveTo(0, -dir * (snapR * 0.46), jawSpan, 0);
+          ctx.strokeStyle = '#1b1416';
+          ctx.lineWidth = 9;
+          ctx.lineCap = 'round';
+          ctx.stroke();
+          ctx.strokeStyle = '#fffbeb';
+          ctx.lineWidth = 4.5;
+          ctx.stroke();
+          // 5 sharp snapping fang triangles along the arc
+          for (let f = -2; f <= 2; f += 1) {
+            const fx = (f / 2.4) * jawSpan;
+            const fy = -dir * (1 - (f * f) / 6.5) * (snapR * 0.24);
+            ctx.beginPath();
+            ctx.moveTo(fx - 7, fy);
+            ctx.lineTo(fx + 7, fy);
+            ctx.lineTo(fx, fy - dir * 18);
+            ctx.closePath();
+            ctx.fillStyle = '#fef9c3';
+            ctx.strokeStyle = '#1b1416';
+            ctx.lineWidth = 2;
+            ctx.fill();
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+        ctx.restore();
       }
 
       // Zero-GC elemental micro-particles (<=3 tiny dots) for Fire & Ice monsters
