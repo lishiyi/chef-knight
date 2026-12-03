@@ -51,7 +51,16 @@ import type {
 } from '@/game/systems/CookingSystem';
 import type { PlayerSpatialState } from '@/game/systems/MovementSystem';
 import { AssetManager, type ReadyCanvasImage } from './AssetManager';
+import {
+  BIOME_ATMOSPHERE_SPECS,
+  drawBiomeAtmosphereParticle,
+  drawFallbackObstaclePillar,
+} from './biomeAtmosphere';
 import { Camera } from './Camera';
+import {
+  drawDungeonOverheadTraps,
+  drawDungeonTraps,
+} from './DungeonTrapsRenderer';
 import { EffectsRenderer } from './EffectsRenderer';
 
 function getImageNaturalSize(
@@ -640,499 +649,22 @@ export class CanvasRenderer {
     traps: readonly ActiveTrapEntity[],
     elapsedSec: number,
   ): void {
-    const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 12);
-    for (const trap of traps) {
-      if (trap.mechanic === 'sewer_stream') {
-        this.drawSewerStreamTrap(ctx, trap, elapsedSec, pulse);
-      } else if (trap.mechanic === 'falling_rock') {
-        this.drawFallingRockTrap(ctx, trap, elapsedSec, pulse);
-      }
-    }
+    drawDungeonTraps(ctx, traps, elapsedSec, {
+      assets: this.assets,
+      getGlowSprite: (rgb) => this.getGlowSprite(rgb),
+    });
   }
 
-  /** Biome 2: Wall-mounted cast-iron sewer pipe spraying a periodic rushing water channel. */
-  private drawSewerStreamTrap(
-    ctx: CanvasRenderingContext2D,
-    trap: ActiveTrapEntity,
-    elapsedSec: number,
-    pulse: number,
-  ): void {
-    const angle = Math.atan2(trap.dirY, trap.dirX);
-    const halfW = trap.halfWidth;
-    const len = trap.length;
-
-    ctx.save();
-    ctx.translate(trap.x, trap.y);
-    ctx.rotate(angle);
-
-    // 1) Diegetic water-ripple surge telegraph (zero wireframe dashed rectangles!)
-    if (trap.phase === 'telegraph') {
-      const progress =
-        1 -
-        Math.max(
-          0,
-          Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)),
-        );
-
-      // Soft feathered translucent aqua mist lane fading organically to transparent at both edges
-      const laneGrad = ctx.createLinearGradient(0, -halfW, 0, halfW);
-      const baseAlpha = 0.1 + progress * 0.14 + pulse * 0.04;
-      laneGrad.addColorStop(0, 'rgba(56, 189, 248, 0)');
-      laneGrad.addColorStop(0.18, `rgba(56, 189, 248, ${(baseAlpha * 0.85).toFixed(3)})`);
-      laneGrad.addColorStop(0.5, `rgba(103, 232, 249, ${(baseAlpha * 1.15).toFixed(3)})`);
-      laneGrad.addColorStop(0.82, `rgba(56, 189, 248, ${(baseAlpha * 0.85).toFixed(3)})`);
-      laneGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
-      ctx.fillStyle = laneGrad;
-      ctx.fillRect(0, -halfW, len, halfW * 2);
-
-      // Delicate translucent water-edge shimmer ribbons (smooth solid fade, no harsh dashes)
-      ctx.strokeStyle = `rgba(125, 211, 252, ${(0.22 + progress * 0.25).toFixed(3)})`;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(10, -halfW + 3);
-      ctx.lineTo(len - 10, -halfW + 3);
-      ctx.moveTo(10, halfW - 3);
-      ctx.lineTo(len - 10, halfW - 3);
-      ctx.stroke();
-
-      // Gliding translucent curved wave-crest chevrons showing flow direction & exact lane width
-      const spacing = 86;
-      const scroll = (elapsedSec * (150 + progress * 120)) % spacing;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      for (let wx = scroll; wx < len - 18; wx += spacing) {
-        const edgeFade = Math.min(1, wx / 70, (len - wx) / 90);
-        ctx.strokeStyle = `rgba(186, 230, 253, ${((0.28 + progress * 0.42) * edgeFade).toFixed(3)})`;
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.moveTo(wx - 12, -halfW * 0.62);
-        ctx.quadraticCurveTo(wx + 12, 0, wx - 12, halfW * 0.62);
-        ctx.stroke();
-      }
-
-      // Building turquoise foam pressure surge & spray droplets right at the pipe mouth
-      const surgeLen = 28 + progress * 56;
-      const mouthGrad = ctx.createRadialGradient(14, 0, 4, 14 + surgeLen * 0.4, 0, surgeLen);
-      mouthGrad.addColorStop(0, `rgba(224, 242, 254, ${(0.65 + progress * 0.28).toFixed(2)})`);
-      mouthGrad.addColorStop(0.5, `rgba(56, 189, 248, ${(0.42 + progress * 0.25).toFixed(2)})`);
-      mouthGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
-      ctx.fillStyle = mouthGrad;
-      ctx.beginPath();
-      ctx.ellipse(14 + surgeLen * 0.35, 0, surgeLen * 0.72, halfW * (0.52 + progress * 0.42), 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Tiny bubbling froth droplets vibrating out of the grate
-      ctx.fillStyle = `rgba(224, 242, 254, ${(0.55 + progress * 0.35).toFixed(2)})`;
-      for (let d = 0; d < 5; d += 1) {
-        const dt = (elapsedSec * 3.2 + d * 0.21) % 1;
-        const dx = 12 + dt * (26 + progress * 48);
-        const dy = Math.sin(d * 2.3 + elapsedSec * 6) * halfW * 0.58;
-        ctx.beginPath();
-        ctx.arc(dx, dy, 2.5 + (1 - dt) * 2.8, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else if (trap.phase === 'active') {
-      // Main rushing turquoise sewer stream
-      const grad = ctx.createLinearGradient(0, -halfW, 0, halfW);
-      grad.addColorStop(0, 'rgba(14, 116, 144, 0.78)');
-      grad.addColorStop(0.22, 'rgba(6, 182, 212, 0.86)');
-      grad.addColorStop(0.5, 'rgba(103, 232, 249, 0.92)');
-      grad.addColorStop(0.78, 'rgba(6, 182, 212, 0.86)');
-      grad.addColorStop(1, 'rgba(14, 116, 144, 0.78)');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, -halfW, len, halfW * 2);
-
-      // Cel dark edges
-      ctx.strokeStyle = '#0f2933';
-      ctx.lineWidth = 3.2;
-      ctx.beginPath();
-      ctx.moveTo(0, -halfW);
-      ctx.lineTo(len, -halfW);
-      ctx.moveTo(0, halfW);
-      ctx.lineTo(len, halfW);
-      ctx.stroke();
-
-      // Animated high-speed white foam streaks rushing downstream
-      ctx.strokeStyle = 'rgba(236, 254, 255, 0.88)';
-      ctx.lineCap = 'round';
-      for (let lane = -2; lane <= 2; lane += 1) {
-        const ly = (lane / 2.6) * (halfW - 8);
-        const offset = ((elapsedSec * 420 + (lane + 3) * 95) % 140) - 70;
-        ctx.lineWidth = lane === 0 ? 4 : 2.5;
-        for (let sx = offset; sx < len; sx += 140) {
-          const x0 = Math.max(4, sx);
-          const x1 = Math.min(len - 4, sx + 52);
-          if (x1 <= x0) continue;
-          ctx.beginPath();
-          ctx.moveTo(x0, ly + Math.sin(elapsedSec * 9 + sx * 0.04) * 3);
-          ctx.lineTo(x1, ly + Math.cos(elapsedSec * 9 + sx * 0.04) * 3);
-          ctx.stroke();
-        }
-      }
-    }
-
-    // 2) Cast-iron sewer pipe grate mounted on the arena wall (always visible so players read lanes!)
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = '#334155';
-    ctx.strokeStyle = '#1b1416';
-    ctx.lineWidth = 3.2;
-    ctx.beginPath();
-    ctx.roundRect(-22, -halfW * 0.78, 30, halfW * 1.56, 7);
-    ctx.fill();
-    ctx.stroke();
-
-    // Pipe rim flange
-    ctx.fillStyle = trap.phase === 'telegraph' ? '#38bdf8' : trap.phase === 'active' ? '#67e8f9' : '#64748b';
-    ctx.beginPath();
-    ctx.roundRect(2, -halfW * 0.86, 10, halfW * 1.72, 4);
-    ctx.fill();
-    ctx.stroke();
-
-    // Iron grate bars
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 2.4;
-    for (let g = -1; g <= 1; g += 1) {
-      const gy = g * (halfW * 0.42);
-      ctx.beginPath();
-      ctx.moveTo(-16, gy);
-      ctx.lineTo(0, gy);
-      ctx.stroke();
-    }
-
-    ctx.restore();
-  }
-
-  /** Biome 4 Ground Pass: high-contrast crimson-and-gold impact zone reticle & shrinking countdown ring. */
-  private drawFallingRockTrap(
-    ctx: CanvasRenderingContext2D,
-    trap: ActiveTrapEntity,
-    elapsedSec: number,
-    pulse: number,
-  ): void {
-    if (trap.phase === 'cooldown') {
-      return;
-    }
-
-    ctx.save();
-    if (trap.phase === 'telegraph') {
-      const progress =
-        1 -
-        Math.max(
-          0,
-          Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)),
-        );
-      const r = trap.radius;
-
-      // High-contrast dark-backed crimson impact floor zone (stands out even beneath glowing skills)
-      ctx.beginPath();
-      ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(159, 18, 57, ${(0.28 + progress * 0.28 + pulse * 0.08).toFixed(3)})`;
-      ctx.fill();
-
-      const warnGlow = this.getGlowSprite('244,63,94');
-      if (warnGlow) {
-        ctx.save();
-        ctx.globalAlpha = 0.42 + progress * 0.34;
-        ctx.drawImage(warnGlow, trap.x - r * 1.12, trap.y - r * 1.12, r * 2.24, r * 2.24);
-        ctx.restore();
-      }
-
-      // Bold dark ink halo + vibrant crimson-gold outer boundary ring
-      ctx.beginPath();
-      ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(20, 8, 16, 0.85)';
-      ctx.lineWidth = 6.5;
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
-      ctx.strokeStyle = progress > 0.72 ? '#fef08a' : '#fb7185';
-      ctx.lineWidth = 3.2;
-      ctx.stroke();
-
-      // Rotating crisp yellow-white dashed inner danger reticle
-      ctx.save();
-      ctx.translate(trap.x, trap.y);
-      ctx.rotate(elapsedSec * 2.1);
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.78, 0, Math.PI * 2);
-      ctx.setLineDash([10, 7]);
-      ctx.strokeStyle = `rgba(254, 240, 138, ${(0.62 + progress * 0.35).toFixed(2)})`;
-      ctx.lineWidth = 2.4;
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.restore();
-
-      // Shrinking concentric timing ring that closes in right at impact (instant dodge-timing readability)
-      const timingR = Math.max(8, r * (1 - progress * 0.88));
-      ctx.beginPath();
-      ctx.arc(trap.x, trap.y, timingR, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(255, 255, 255, ${(0.45 + progress * 0.5).toFixed(2)})`;
-      ctx.lineWidth = 2.2;
-      ctx.stroke();
-
-      // Growing heavy dark overhead boulder shadow on the cavern floor
-      ctx.beginPath();
-      ctx.ellipse(
-        trap.x,
-        trap.y + 6,
-        r * (0.24 + progress * 0.66),
-        r * (0.16 + progress * 0.44),
-        0,
-        0,
-        Math.PI * 2,
-      );
-      ctx.fillStyle = `rgba(14, 6, 14, ${(0.38 + progress * 0.44).toFixed(2)})`;
-      ctx.fill();
-    } else {
-      // Active impact floor crater mark
-      const fade = Math.max(
-        0,
-        Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)),
-      );
-      ctx.globalAlpha = fade * 0.72;
-      ctx.beginPath();
-      ctx.ellipse(trap.x, trap.y + 5, trap.radius * 0.92, trap.radius * 0.56, 0, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(24, 10, 24, 0.58)';
-      ctx.fill();
-      ctx.strokeStyle = '#f472b6';
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  /** Foreground pass drawn ABOVE player skills, lightning, and enemies so falling rocks always read clearly. */
+  /** Foreground pass drawn ABOVE player skills, lightning, and enemies so falling hazards always read clearly. */
   private drawOverheadTraps(
     ctx: CanvasRenderingContext2D,
     traps: readonly ActiveTrapEntity[],
     elapsedSec: number,
   ): void {
-    if (traps.length === 0) return;
-    const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 16);
-    for (const trap of traps) {
-      if (trap.mechanic === 'falling_rock' && trap.phase !== 'cooldown') {
-        this.drawFallingRockTrapOverhead(ctx, trap, elapsedSec, pulse);
-      }
-    }
-  }
-
-  private drawFallingRockTrapOverhead(
-    ctx: CanvasRenderingContext2D,
-    trap: ActiveTrapEntity,
-    elapsedSec: number,
-    pulse: number,
-  ): void {
-    const r = trap.radius;
-    ctx.save();
-
-    if (trap.phase === 'telegraph') {
-      const progress =
-        1 -
-        Math.max(
-          0,
-          Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)),
-        );
-
-      // Vertical translucent crimson-pink ceiling danger beam so late-game skills never hide the rockfall lane
-      const beamH = 320;
-      const beamW = r * (0.52 + progress * 0.34);
-      const beamGrad = ctx.createLinearGradient(trap.x, trap.y - beamH, trap.x, trap.y);
-      beamGrad.addColorStop(0, 'rgba(244, 63, 94, 0)');
-      beamGrad.addColorStop(0.55, `rgba(244, 63, 94, ${(0.12 + progress * 0.16).toFixed(3)})`);
-      beamGrad.addColorStop(1, `rgba(254, 240, 138, ${(0.22 + progress * 0.22).toFixed(3)})`);
-      ctx.fillStyle = beamGrad;
-      ctx.fillRect(trap.x - beamW, trap.y - beamH, beamW * 2, beamH);
-
-      // Crisp falling crystal dust & pebble streaks from the ceiling
-      for (let k = 0; k < 5; k += 1) {
-        const pt = (elapsedSec * 2.8 + k * 0.2) % 1;
-        const px = trap.x + Math.sin(k * 2.3 + trap.x) * r * 0.58;
-        const py = trap.y - (1 - pt) * 180;
-        ctx.strokeStyle = k % 2 === 0 ? 'rgba(254, 240, 138, 0.88)' : 'rgba(249, 168, 212, 0.85)';
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.moveTo(px, py - 10);
-        ctx.lineTo(px, py);
-        ctx.stroke();
-      }
-
-      // Bold high-visibility '!' hazard badge hovering above impact center before boulder covers it
-      if (progress < 0.86) {
-        const badgeY = trap.y - 22 - pulse * 5;
-        const badgeScale = 0.92 + progress * 0.26 + pulse * 0.08;
-        ctx.save();
-        ctx.translate(trap.x, badgeY);
-        ctx.scale(badgeScale, badgeScale);
-
-        // Downward chevron arrow pointing directly at the floor target
-        ctx.beginPath();
-        ctx.moveTo(-7, 13);
-        ctx.lineTo(7, 13);
-        ctx.lineTo(0, 21);
-        ctx.closePath();
-        ctx.fillStyle = '#fde047';
-        ctx.strokeStyle = '#1b1416';
-        ctx.lineWidth = 2.4;
-        ctx.fill();
-        ctx.stroke();
-
-        // Bold crimson-gold hazard emblem circle with '!'
-        ctx.beginPath();
-        ctx.arc(0, 0, 14, 0, Math.PI * 2);
-        ctx.fillStyle = progress > 0.65 ? '#e11d48' : '#be123c';
-        ctx.fill();
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = '#fef08a';
-        ctx.stroke();
-
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '900 17px system-ui, -apple-system, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('!', 0, 1);
-        ctx.restore();
-      }
-
-      // Descending hand-drawn Candy-Crystal Boulder plunging from ceiling in final 58% of telegraph
-      if (progress > 0.42) {
-        const dropT = (progress - 0.42) / 0.58;
-        const dropHeight = (1 - dropT * dropT) * 360;
-        const rockY = trap.y - dropHeight;
-        const spin = (1 - dropT) * 0.9 + Math.sin(trap.x) * 0.4;
-        const boulderSize = r * (1.72 + dropT * 0.22);
-
-        // Dramatic vertical wind/speed lines trailing behind the falling boulder
-        ctx.save();
-        ctx.globalAlpha = Math.min(0.85, dropT * 0.95);
-        ctx.strokeStyle = '#fef08a';
-        ctx.lineWidth = 2.5;
-        for (let s = -1; s <= 1; s += 1) {
-          const lx = trap.x + s * (r * 0.48);
-          const ly = rockY - boulderSize * 0.25 - Math.abs(s) * 12;
-          ctx.beginPath();
-          ctx.moveTo(lx, ly);
-          ctx.lineTo(lx, ly - (34 + dropT * 38));
-          ctx.stroke();
-        }
-        ctx.restore();
-
-        this.drawCavernBoulderSprite(
-          ctx,
-          trap.x,
-          rockY,
-          boulderSize,
-          spin,
-          Math.min(1, 0.55 + dropT * 0.45),
-        );
-      }
-    } else {
-      // Active impact frame: intense shockwave rings + landed crystal boulder + shattering crystal shards!
-      const fade = Math.max(
-        0,
-        Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)),
-      );
-      const t = 1 - fade;
-      const shockR = r * (0.72 + t * 0.68);
-
-      // Blazing double impact shockwave (hot-pink outer + bright white-gold inner core)
-      ctx.beginPath();
-      ctx.arc(trap.x, trap.y, shockR, 0, Math.PI * 2);
-      ctx.strokeStyle = '#ec4899';
-      ctx.globalAlpha = fade * 0.95;
-      ctx.lineWidth = 7 * fade + 1.5;
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.arc(trap.x, trap.y, shockR * 0.82, 0, Math.PI * 2);
-      ctx.strokeStyle = '#fef9c3';
-      ctx.globalAlpha = fade * 0.85;
-      ctx.lineWidth = 3.5 * fade + 1;
-      ctx.stroke();
-
-      // Landed crystal boulder vibrating on impact and cracking away
-      const shakeX = Math.sin(elapsedSec * 60) * 3.2 * fade;
-      const boulderSize = r * (1.88 * (0.78 + fade * 0.22));
-      this.drawCavernBoulderSprite(
-        ctx,
-        trap.x + shakeX,
-        trap.y - 4 * fade,
-        boulderSize,
-        Math.sin(trap.x) * 0.3,
-        fade,
-      );
-
-      // 6 spinning rock-candy crystal fragments bursting outward on shatter
-      for (let i = 0; i < 6; i += 1) {
-        const ang = (i * Math.PI) / 3 + (trap.x % 1);
-        const dist = r * (0.28 + t * 1.18);
-        const fx = trap.x + Math.cos(ang) * dist;
-        const fy = trap.y + Math.sin(ang) * dist * 0.72 - Math.sin(t * Math.PI) * 28;
-        ctx.save();
-        ctx.translate(fx, fy);
-        ctx.rotate(ang + t * 4.5);
-        ctx.globalAlpha = fade;
-        ctx.beginPath();
-        ctx.moveTo(0, -8);
-        ctx.lineTo(6, 2);
-        ctx.lineTo(-1, 7);
-        ctx.lineTo(-6, -1);
-        ctx.closePath();
-        ctx.fillStyle = i % 2 === 0 ? '#f472b6' : '#581c4f';
-        ctx.strokeStyle = '#1b1416';
-        ctx.lineWidth = 2;
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
-      }
-    }
-
-    ctx.restore();
-  }
-
-  private drawCavernBoulderSprite(
-    ctx: CanvasRenderingContext2D,
-    cx: number,
-    cy: number,
-    size: number,
-    rotationRad: number,
-    alpha: number,
-  ): void {
-    const img = this.assets.getReady(CORE_SPRITES.trapCandyBoulder);
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(rotationRad);
-    ctx.globalAlpha = alpha;
-
-    // Luminous pink crystal halo around the falling rock so it pops against dark cavern tiles
-    const halo = this.getGlowSprite('244,114,182');
-    if (halo) {
-      ctx.save();
-      ctx.globalAlpha = alpha * 0.45;
-      ctx.drawImage(halo, -size * 0.72, -size * 0.72, size * 1.44, size * 1.44);
-      ctx.restore();
-    }
-
-    if (img) {
-      ctx.drawImage(img, -size * 0.5, -size * 0.5, size, size);
-    } else {
-      const r = size * 0.42;
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.85, -r * 0.2);
-      ctx.lineTo(-r * 0.45, -r * 0.82);
-      ctx.lineTo(r * 0.35, -r * 0.78);
-      ctx.lineTo(r * 0.88, -r * 0.15);
-      ctx.lineTo(r * 0.68, r * 0.68);
-      ctx.lineTo(-r * 0.15, r * 0.84);
-      ctx.lineTo(-r * 0.78, r * 0.55);
-      ctx.closePath();
-      ctx.fillStyle = '#581c4f';
-      ctx.fill();
-      ctx.lineWidth = 3.5;
-      ctx.strokeStyle = '#1b1416';
-      ctx.stroke();
-    }
-    ctx.restore();
+    drawDungeonOverheadTraps(ctx, traps, elapsedSec, {
+      assets: this.assets,
+      getGlowSprite: (rgb) => this.getGlowSprite(rgb),
+    });
   }
 
   private drawEnemyProjectiles(
@@ -1445,13 +977,14 @@ export class CanvasRenderer {
     ctx.restore();
   }
 
-  /** Zero-allocation deterministic ambient biome particles (spores / bubbles / fireflies / sugar sparkles). */
+  /** Zero-allocation deterministic ambient biome particles (spores / bubbles / fireflies / sugar sparkles / embers / snow). */
   private drawBiomeAtmosphere(
     ctx: CanvasRenderingContext2D,
     layout: SceneLayout,
     biomeId: BiomeId,
     elapsedSec: number,
   ): void {
+    const spec = BIOME_ATMOSPHERE_SPECS[biomeId];
     const count = 18;
     const minY = layout.walkableMinY ?? layout.wallThickness;
     const maxY = layout.walkableMaxY ?? layout.height - layout.wallThickness;
@@ -1461,63 +994,24 @@ export class CanvasRenderer {
     ctx.save();
     for (let i = 0; i < count; i += 1) {
       const seed = (i + 1) * 137.508;
-      const baseX = layout.wallThickness + ((Math.sin(seed) * 0.5 + 0.5) * spanX);
-      const baseY = minY + ((Math.cos(seed * 1.31) * 0.5 + 0.5) * spanY);
+      const baseX = layout.wallThickness + (Math.sin(seed) * 0.5 + 0.5) * spanX;
+      const baseY = minY + (Math.cos(seed * 1.31) * 0.5 + 0.5) * spanY;
       const driftX = Math.sin(elapsedSec * (0.45 + (i % 4) * 0.14) + seed) * 28;
       const driftY =
-        biomeId === 'seafood_sewers'
+        spec.particleKind === 'sewer_bubbles' || spec.particleKind === 'freezer_snowflakes'
           ? ((elapsedSec * (18 + (i % 3) * 8) + seed * 10) % spanY) - (baseY - minY)
-          : Math.cos(elapsedSec * (0.6 + (i % 3) * 0.18) + seed * 0.7) * 22;
+          : spec.particleKind === 'volcano_embers'
+            ? spanY - ((elapsedSec * (24 + (i % 3) * 9) + seed * 10) % spanY) - (baseY - minY)
+            : Math.cos(elapsedSec * (0.6 + (i % 3) * 0.18) + seed * 0.7) * 22;
       const px = baseX + driftX;
       const py = baseY + driftY;
       if (!this.isInView(px, py, 20)) continue;
 
-      const twinkle = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(elapsedSec * (2.2 + (i % 5) * 0.5) + seed));
+      const twinkle =
+        0.35 +
+        0.65 * (0.5 + 0.5 * Math.sin(elapsedSec * (2.2 + (i % 5) * 0.5) + seed));
       const r = 2 + (i % 3) * 1.1;
-
-      if (biomeId === 'fungal_foyer') {
-        ctx.fillStyle = `rgba(253, 224, 71, ${(0.28 * twinkle).toFixed(2)})`;
-        ctx.beginPath();
-        ctx.arc(px, py, r + 1.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = `rgba(254, 249, 195, ${(0.65 * twinkle).toFixed(2)})`;
-        ctx.beginPath();
-        ctx.arc(px, py, r * 0.65, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (biomeId === 'seafood_sewers') {
-        ctx.strokeStyle = `rgba(125, 211, 252, ${(0.42 * twinkle).toFixed(2)})`;
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.arc(px, py, r + 1.2, 0, Math.PI * 2);
-        ctx.stroke();
-      } else if (biomeId === 'juicy_jungle') {
-        ctx.fillStyle = `rgba(190, 242, 100, ${(0.35 * twinkle).toFixed(2)})`;
-        ctx.beginPath();
-        ctx.arc(px, py, r + 2.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = `rgba(254, 240, 138, ${(0.8 * twinkle).toFixed(2)})`;
-        ctx.beginPath();
-        ctx.arc(px, py, r * 0.7, 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        // Candy Caverns: cute twinkling pastel pink & sugar-white 4-point sparkles
-        ctx.fillStyle =
-          i % 2 === 0
-            ? `rgba(249, 168, 212, ${(0.62 * twinkle).toFixed(2)})`
-            : `rgba(255, 255, 255, ${(0.58 * twinkle).toFixed(2)})`;
-        const s = r + 1.5;
-        ctx.beginPath();
-        ctx.moveTo(px, py - s);
-        ctx.lineTo(px + s * 0.35, py - s * 0.35);
-        ctx.lineTo(px + s, py);
-        ctx.lineTo(px + s * 0.35, py + s * 0.35);
-        ctx.lineTo(px, py + s);
-        ctx.lineTo(px - s * 0.35, py + s * 0.35);
-        ctx.lineTo(px - s, py);
-        ctx.lineTo(px - s * 0.35, py - s * 0.35);
-        ctx.closePath();
-        ctx.fill();
-      }
+      drawBiomeAtmosphereParticle(ctx, spec.particleKind, px, py, r, twinkle, i);
     }
     ctx.restore();
   }
@@ -1938,122 +1432,7 @@ export class CanvasRenderer {
       }
 
       // Fallback hand-inked 3D biome-themed obstacle pillar while sprite preloads
-      ctx.save();
-      const { x, y, width: w, height: h } = obs;
-      // Grounded drop shadow
-      ctx.fillStyle = 'rgba(20, 12, 8, 0.48)';
-      this.fillRoundedRect(ctx, x + 7, y + 10, w, h, 14);
-
-      // Lower front rock/block skirt (darker base)
-      const baseColor =
-        biomeId === 'candy_caverns'
-          ? '#6b3a2e'
-          : biomeId === 'seafood_sewers'
-            ? '#24464e'
-            : biomeId === 'juicy_jungle'
-              ? '#3f5228'
-              : '#533c2e';
-      const topColor =
-        biomeId === 'candy_caverns'
-          ? '#a86452'
-          : biomeId === 'seafood_sewers'
-            ? '#3b6d78'
-            : biomeId === 'juicy_jungle'
-              ? '#637e3c'
-              : '#7c5d48';
-
-      ctx.fillStyle = baseColor;
-      this.fillRoundedRect(ctx, x, y, w, h, 14);
-
-      // Raised sunlit top plateau
-      ctx.fillStyle = topColor;
-      this.fillRoundedRect(ctx, x + 4, y + 4, w - 8, h - 18, 10);
-
-      // Soft warm specular sheen on top-left corner
-      ctx.fillStyle = 'rgba(255, 248, 230, 0.2)';
-      this.fillRoundedRect(ctx, x + 9, y + 8, w - 22, (h - 22) * 0.42, 6);
-
-      // Biome-specific hand-inked surface motifs
-      if (biomeId === 'candy_caverns') {
-        // Pink frosting cap drizzle + colorful sprinkles
-        ctx.fillStyle = '#f9a8d4';
-        this.fillRoundedRect(ctx, x + 6, y + 5, w - 12, h * 0.48, 9);
-        ctx.beginPath();
-        ctx.arc(x + w * 0.28, y + h * 0.52, 8, 0, Math.PI);
-        ctx.arc(x + w * 0.55, y + h * 0.55, 10, 0, Math.PI);
-        ctx.arc(x + w * 0.78, y + h * 0.5, 7, 0, Math.PI);
-        ctx.fill();
-        ctx.strokeStyle = '#3b1f1a';
-        ctx.lineWidth = 2.5;
-        this.strokeRoundedRect(ctx, x + 6, y + 5, w - 12, h * 0.48, 9);
-        // Sprinkles
-        const sprinkles: [number, number, string][] = [
-          [0.25, 0.22, '#fef08a'],
-          [0.52, 0.18, '#38bdf8'],
-          [0.74, 0.28, '#4ade80'],
-          [0.38, 0.36, '#fb923c'],
-          [0.64, 0.4, '#fef08a'],
-        ];
-        for (const [sx, sy, col] of sprinkles) {
-          ctx.fillStyle = col;
-          ctx.fillRect(x + w * sx - 3, y + h * sy - 1.5, 7, 3.5);
-        }
-      } else if (biomeId === 'seafood_sewers') {
-        // Riveted iron pipe grate lines
-        ctx.strokeStyle = '#183036';
-        ctx.lineWidth = 3;
-        for (let gx = x + 18; gx <= x + w - 18; gx += 16) {
-          ctx.beginPath();
-          ctx.moveTo(gx, y + 12);
-          ctx.lineTo(gx, y + h - 22);
-          ctx.stroke();
-        }
-        ctx.fillStyle = '#94a3b8';
-        const rivets: readonly [number, number][] = [
-          [x + 12, y + 12],
-          [x + w - 12, y + 12],
-          [x + 12, y + h - 22],
-          [x + w - 12, y + h - 22],
-        ];
-        for (const [rx, ry] of rivets) {
-          ctx.beginPath();
-          ctx.arc(rx, ry, 3, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      } else if (biomeId === 'juicy_jungle') {
-        // Carved jungle vine bands & tropical leaf sprout
-        ctx.strokeStyle = '#2b3d17';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(x + 12, y + h * 0.42);
-        ctx.quadraticCurveTo(x + w * 0.5, y + h * 0.28, x + w - 12, y + h * 0.46);
-        ctx.stroke();
-        ctx.fillStyle = '#4ade80';
-        ctx.beginPath();
-        ctx.ellipse(x + w * 0.3, y + 14, 9, 5, -0.4, 0, Math.PI * 2);
-        ctx.ellipse(x + w * 0.68, y + 18, 8, 4.5, 0.5, 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        // Fungal mossy stone cracks & green moss patches
-        ctx.strokeStyle = 'rgba(43, 27, 18, 0.55)';
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.moveTo(x + w * 0.22, y + h * 0.32);
-        ctx.lineTo(x + w * 0.48, y + h * 0.44);
-        ctx.lineTo(x + w * 0.62, y + h * 0.34);
-        ctx.stroke();
-        ctx.fillStyle = '#65a30d';
-        ctx.beginPath();
-        ctx.ellipse(x + w * 0.26, y + 13, 11, 5.5, -0.2, 0, Math.PI * 2);
-        ctx.ellipse(x + w * 0.72, y + h - 24, 9, 4.5, 0.3, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Bold hand-inked outer sepia outline
-      ctx.strokeStyle = '#2b1b12';
-      ctx.lineWidth = 4.5;
-      this.strokeRoundedRect(ctx, x, y, w, h, 14);
-      ctx.restore();
+      drawFallbackObstaclePillar(ctx, biomeId ?? 'fungal_foyer', obs.x, obs.y, obs.width, obs.height);
     }
   }
 
@@ -3851,53 +3230,20 @@ export class CanvasRenderer {
       }
     } else if (scene === 'dungeon') {
       const biome = layout.biomeId ?? 'fungal_foyer';
-      if (biome === 'fungal_foyer') {
-        const torches: readonly [number, number][] = [
-          [0.19, 0.18],
-          [0.33, 0.18],
-          [0.62, 0.18],
-          [0.79, 0.18],
-        ];
-        for (let i = 0; i < torches.length; i += 1) {
-          const [nx, ny] = torches[i]!;
-          const fl = Math.sin(elapsedSec * 8.2 + i * 1.9) * 0.05;
-          this.drawGlowAt(ctx, '255,176,84', w * nx, h * ny, 140, 0.24 + fl);
-        }
-      } else if (biome === 'seafood_sewers') {
-        const sluices: readonly [number, number][] = [
-          [0.27, 0.26],
-          [0.495, 0.26],
-        ];
-        for (let i = 0; i < sluices.length; i += 1) {
-          const [nx, ny] = sluices[i]!;
-          const shimmer = Math.sin(elapsedSec * 4.5 + i * 2.2) * 0.05;
-          this.drawGlowAt(ctx, '52,211,153', w * nx, h * ny, 175, 0.22 + shimmer);
-        }
-      } else if (biome === 'juicy_jungle') {
-        const torches: readonly [number, number][] = [
-          [0.165, 0.165],
-          [0.325, 0.165],
-          [0.62, 0.165],
-          [0.8, 0.165],
-        ];
-        for (let i = 0; i < torches.length; i += 1) {
-          const [nx, ny] = torches[i]!;
-          const fl = Math.sin(elapsedSec * 7.5 + i * 1.7) * 0.05;
-          this.drawGlowAt(ctx, '251,191,36', w * nx, h * ny, 145, 0.23 + fl);
-        }
-      } else if (biome === 'candy_caverns') {
-        const torches: readonly [number, number][] = [
-          [0.165, 0.17],
-          [0.325, 0.17],
-          [0.5, 0.17],
-          [0.625, 0.17],
-          [0.8, 0.17],
-        ];
-        for (let i = 0; i < torches.length; i += 1) {
-          const [nx, ny] = torches[i]!;
-          const fl = Math.sin(elapsedSec * 8.6 + i * 1.5) * 0.05;
-          this.drawGlowAt(ctx, '244,114,182', w * nx, h * ny, 130, 0.2 + fl);
-        }
+      const lightSpec = BIOME_ATMOSPHERE_SPECS[biome].lights;
+      for (let i = 0; i < lightSpec.positions.length; i += 1) {
+        const [nx, ny] = lightSpec.positions[i]!;
+        const flicker =
+          Math.sin(elapsedSec * lightSpec.flickerSpeed + i * lightSpec.phaseStep) *
+          0.05;
+        this.drawGlowAt(
+          ctx,
+          lightSpec.rgb,
+          w * nx,
+          h * ny,
+          lightSpec.radius,
+          lightSpec.baseAlpha + flicker,
+        );
       }
 
       // Descent portal vibrant arcane aura
@@ -3967,13 +3313,7 @@ export class CanvasRenderer {
             const tint =
               modeKey === 'kitchen'
                 ? 'rgba(255, 196, 120, 0.035)'
-                : modeKey === 'seafood_sewers'
-                  ? 'rgba(45, 212, 191, 0.045)'
-                  : modeKey === 'juicy_jungle'
-                    ? 'rgba(250, 204, 21, 0.04)'
-                    : modeKey === 'candy_caverns'
-                      ? 'rgba(244, 114, 182, 0.045)'
-                      : 'rgba(168, 85, 247, 0.035)';
+                : BIOME_ATMOSPHERE_SPECS[modeKey].overlayTint;
             vctx.fillStyle = tint;
             vctx.fillRect(0, 0, this.viewWidth, this.viewHeight);
           }

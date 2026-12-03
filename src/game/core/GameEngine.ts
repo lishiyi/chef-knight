@@ -2663,6 +2663,26 @@ export class GameEngine {
   }
 
   private ensureValidSaveSelections(): void {
+    let unlocksChanged = false;
+    let progressed = true;
+    while (progressed) {
+      progressed = false;
+      for (const biome of BIOMES) {
+        if (
+          biome.unlockByClearingBiome &&
+          this.saveData.clearedBiomes.includes(biome.unlockByClearingBiome) &&
+          !this.saveData.unlockedBiomes.includes(biome.id)
+        ) {
+          this.saveData.unlockedBiomes.push(biome.id);
+          unlocksChanged = true;
+          progressed = true;
+        }
+      }
+    }
+    if (unlocksChanged) {
+      this.saveManager.save(this.saveData);
+    }
+
     if (
       !RECIPES_BY_ID.has(this.saveData.selectedRecipeId) ||
       !this.saveData.unlockedRecipes.includes(this.saveData.selectedRecipeId)

@@ -44,6 +44,8 @@ export interface BiomeDef {
   readonly nameZh: string;
   readonly unlockByClearingBiome?: BiomeId;
   readonly arenaSize: { readonly width: number; readonly height: number };
+  /** Optional ratio of room height occupied by top painted wall (defaults to 0.245). */
+  readonly walkableMinYRatio?: number;
   readonly palette: {
     readonly floor: string;
     readonly floorAlt: string;
@@ -152,6 +154,7 @@ export const BIOMES: readonly BiomeDef[] = [
     nameZh: '海鲜下水道',
     unlockByClearingBiome: 'fungal_foyer',
     arenaSize: { width: 1520, height: 1020 },
+    walkableMinYRatio: 0.255,
     palette: {
       floor: '#16262e',
       floorAlt: '#1b313b',

@@ -122,7 +122,7 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
   zh: {
     app_subtitle: '地 牢 大 厨',
     title_tagline:
-      '挥舞菜刀深入四大暗黑手绘地牢采集怪物食材，回地下厨房烹煮 16 道美味料理，点亮四向羊皮卷技能树！',
+      '挥舞菜刀深入 {biomes} 大暗黑手绘地牢采集怪物食材，回地下厨房烹煮 {recipes} 道美味料理，点亮四向羊皮卷技能树！',
     title_continue: '继续大厨冒险',
     title_enter: '进入大厨厨房',
     title_replay_intro: '📖 重看序章漫画',
@@ -236,7 +236,7 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
   en: {
     app_subtitle: 'DUNGEON CHEF',
     title_tagline:
-      'Slash through 4 hand-painted dungeons for monster ingredients, cook 16 dishes, and light up the Stove Skill Tree!',
+      'Slash through {biomes} hand-painted dungeons for monster ingredients, cook {recipes} dishes, and light up the Stove Skill Tree!',
     title_continue: 'Continue Adventure',
     title_enter: 'Enter Kitchen',
     title_replay_intro: '📖 Replay Intro',

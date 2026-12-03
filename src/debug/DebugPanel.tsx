@@ -4,7 +4,7 @@ import {
   TIME_SCALE_OPTIONS,
 } from '@/config/constants';
 import { FEATURE_FLAG_META } from '@/config/featureFlags';
-import { ACHIEVEMENTS, BIOMES } from '@/data';
+import { ACHIEVEMENTS, BIOMES, RECIPES } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
 import type { DebugActions } from './debugActions';
 
@@ -47,7 +47,7 @@ export function DebugPanel({
             Chef Knight Debug
           </span>
           <span className="rounded bg-stone-800 px-1.5 py-0.5 font-mono text-[10px] text-stone-400">
-            v1.0
+            v1.2
           </span>
         </div>
         <button
@@ -155,7 +155,7 @@ export function DebugPanel({
               onClick={() => actions.unlockAllBiomes()}
               className="text-[11px] text-sky-400 hover:underline"
             >
-              解锁全 4 区
+              解锁全 {BIOMES.length} 区
             </button>
           </div>
           <div className="grid grid-cols-2 gap-1">
@@ -330,7 +330,7 @@ export function DebugPanel({
               onClick={() => actions.unlockAllRecipes()}
               className="rounded border border-violet-700/70 bg-violet-950/60 px-2 py-1.5 text-[11px] text-violet-200 transition hover:bg-violet-900/70"
             >
-              📖 解锁全 16 菜
+              📖 解锁全 {RECIPES.length} 菜
             </button>
             <button
               type="button"

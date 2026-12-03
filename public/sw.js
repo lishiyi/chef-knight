@@ -57,44 +57,53 @@ async function syncIncrementalDelta(payload) {
     payload && typeof payload.assetHashes === 'object' && payload.assetHashes !== null
       ? payload.assetHashes
       : null;
+  const remoteChunks =
+    payload && Array.isArray(payload.chunks)
+      ? payload.chunks.filter((c) => typeof c === 'string' && c.length > 0)
+      : [];
 
-  // 1) Pre-fetch fresh index.html and warm ONLY missing new hashed entry chunks
+  // 1) Pre-fetch fresh index.html and warm ALL missing hashed chunks (entry + React.lazy modals).
+  // CRITICAL: Add-only during SYNC_DELTA — never delete old chunks while the previous page is still open!
   try {
+    const chunkUrls = new Set();
+    for (const relChunk of remoteChunks) {
+      chunkUrls.add(new URL(relChunk, scopeBase).toString());
+    }
+
     const htmlUrl = new URL('./', scopeBase).toString();
     const htmlRes = await fetch(htmlUrl, { cache: 'reload' });
     if (htmlRes && htmlRes.ok) {
       const htmlText = await htmlRes.clone().text();
       await shellCache.put(htmlUrl, htmlRes);
 
-      const chunkUrls = new Set();
       const attrRe = /(?:src|href)=["']([^"']*assets\/[^"']+\.(?:js|css))["']/gi;
       let match;
       while ((match = attrRe.exec(htmlText)) !== null) {
         chunkUrls.add(new URL(match[1], scopeBase).toString());
       }
-
-      // Fetch only chunks not already in CHUNK_CACHE
-      await Promise.all(
-        Array.from(chunkUrls).map(async (url) => {
-          const existing = await chunkCache.match(url);
-          if (!existing) {
-            try {
-              const res = await fetch(url);
-              if (res && res.ok) {
-                await chunkCache.put(url, res);
-              }
-            } catch {
-              // Ignore transient network failures during background pre-warm
-            }
-          }
-        }),
-      );
     }
+
+    // Fetch only chunks not already in CHUNK_CACHE
+    await Promise.all(
+      Array.from(chunkUrls).map(async (url) => {
+        const existing = await chunkCache.match(url);
+        if (!existing) {
+          try {
+            const res = await fetch(url);
+            if (res && res.ok) {
+              await chunkCache.put(url, res);
+            }
+          } catch {
+            // Ignore transient network failures during background pre-warm
+          }
+        }
+      }),
+    );
   } catch {
     // Ignore offline pre-warm failure
   }
 
-  // 2) Selectively refresh ONLY media files whose SHA-256 hash changed
+  // 2) Selectively refresh changed media files AND pre-warm newly added media files on upgrades
   if (remoteHashes) {
     let prevHashes = {};
     try {
@@ -106,11 +115,15 @@ async function syncIncrementalDelta(payload) {
       prevHashes = {};
     }
 
+    const hasPrevBaseline = Object.keys(prevHashes).length > 0;
     const changedPaths = [];
+    const addedPaths = [];
     const removedPaths = [];
     for (const [relPath, hash] of Object.entries(remoteHashes)) {
       if (prevHashes[relPath] && prevHashes[relPath] !== hash) {
         changedPaths.push(relPath);
+      } else if (hasPrevBaseline && !(relPath in prevHashes)) {
+        addedPaths.push(relPath);
       }
     }
     for (const relPath of Object.keys(prevHashes)) {
@@ -134,6 +147,19 @@ async function syncIncrementalDelta(payload) {
           // Keep previous cached copy if offline
         }
       }),
+      ...addedPaths.map(async (relPath) => {
+        const assetUrl = new URL(relPath, scopeBase).toString();
+        const existing = await mediaCache.match(assetUrl);
+        if (existing) return;
+        try {
+          const fresh = await fetch(assetUrl);
+          if (fresh && fresh.ok) {
+            await mediaCache.put(assetUrl, fresh);
+          }
+        } catch {
+          // Ignore transient network failures for newly added assets
+        }
+      }),
     ]);
 
     await metaCache.put(
@@ -145,19 +171,55 @@ async function syncIncrementalDelta(payload) {
   }
 }
 
+/**
+ * Safely prunes orphaned JS/CSS chunks ONLY AFTER the new build is active and running,
+ * guaranteeing an open tab on a previous build never hits 404 on a lazy modal chunk.
+ */
+async function pruneStaleChunks(activeChunks) {
+  if (!Array.isArray(activeChunks) || activeChunks.length === 0) return;
+  const scopeBase = self.registration.scope;
+  const activeUrls = new Set(
+    activeChunks
+      .filter((c) => typeof c === 'string' && c.length > 0)
+      .map((c) => new URL(c, scopeBase).toString()),
+  );
+  if (activeUrls.size === 0) return;
+
+  const chunkCache = await caches.open(CHUNK_CACHE);
+  const cachedRequests = await chunkCache.keys();
+  await Promise.all(
+    cachedRequests
+      .filter((req) => !activeUrls.has(req.url))
+      .map((req) => chunkCache.delete(req)),
+  );
+}
+
 self.addEventListener('message', (event) => {
   const data = event.data;
-  if (!data || data.type !== 'SYNC_DELTA') return;
+  if (!data) return;
   const replyPort = event.ports && event.ports[0];
-  event.waitUntil(
-    syncIncrementalDelta(data.version)
-      .then(() => {
-        if (replyPort) replyPort.postMessage({ ok: true });
-      })
-      .catch(() => {
-        if (replyPort) replyPort.postMessage({ ok: false });
-      }),
-  );
+
+  if (data.type === 'SYNC_DELTA') {
+    event.waitUntil(
+      syncIncrementalDelta(data.version)
+        .then(() => {
+          if (replyPort) replyPort.postMessage({ ok: true });
+        })
+        .catch(() => {
+          if (replyPort) replyPort.postMessage({ ok: false });
+        }),
+    );
+  } else if (data.type === 'PRUNE_STALE_CHUNKS') {
+    event.waitUntil(
+      pruneStaleChunks(data.chunks)
+        .then(() => {
+          if (replyPort) replyPort.postMessage({ ok: true });
+        })
+        .catch(() => {
+          if (replyPort) replyPort.postMessage({ ok: false });
+        }),
+    );
+  }
 });
 
 self.addEventListener('fetch', (event) => {

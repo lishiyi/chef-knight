@@ -1,6 +1,7 @@
 import { ENEMIES } from './enemies';
 import { INGREDIENTS } from './ingredients';
 import { RECIPES } from './recipes';
+import { BIOMES } from './stages';
 import type { BiomeId, CurrencyType, SignatureSkillId } from './types';
 
 function resolveBaseUrl(): string {
@@ -138,23 +139,20 @@ export const BGM_TRACKS: Readonly<Record<BgmTrackSpec['key'], BgmTrackSpec>> = {
   },
 };
 
+const BIOME_BGM_TRACK_MAP: Readonly<Record<BiomeId, BgmTrackSpec>> = {
+  fungal_foyer: BGM_TRACKS.fungal,
+  seafood_sewers: BGM_TRACKS.seafood,
+  juicy_jungle: BGM_TRACKS.jungle,
+  candy_caverns: BGM_TRACKS.candy,
+};
+
 export function getBgmTrackSpec(
   mode: 'none' | 'kitchen' | 'dungeon',
   biomeId: BiomeId = 'fungal_foyer',
 ): BgmTrackSpec | null {
   if (mode === 'none') return null;
   if (mode === 'kitchen') return BGM_TRACKS.kitchen;
-  switch (biomeId) {
-    case 'seafood_sewers':
-      return BGM_TRACKS.seafood;
-    case 'juicy_jungle':
-      return BGM_TRACKS.jungle;
-    case 'candy_caverns':
-      return BGM_TRACKS.candy;
-    case 'fungal_foyer':
-    default:
-      return BGM_TRACKS.fungal;
-  }
+  return BIOME_BGM_TRACK_MAP[biomeId] ?? BGM_TRACKS.fungal;
 }
 
 export function getIngredientSpriteUrl(ingredientId: string): string {
@@ -239,14 +237,8 @@ export function getSkillNodeSpriteUrl(nodeId: string): string {
 export function getAllCanvasAssetUrls(): readonly string[] {
   return [
     ART_ASSETS.kitchenBg,
-    getBiomeFloorUrl('fungal_foyer'),
-    getBiomeFloorUrl('seafood_sewers'),
-    getBiomeFloorUrl('juicy_jungle'),
-    getBiomeFloorUrl('candy_caverns'),
-    getBiomeObstacleSpriteUrl('fungal_foyer'),
-    getBiomeObstacleSpriteUrl('seafood_sewers'),
-    getBiomeObstacleSpriteUrl('juicy_jungle'),
-    getBiomeObstacleSpriteUrl('candy_caverns'),
+    ...BIOMES.map((b) => getBiomeFloorUrl(b.id)),
+    ...BIOMES.map((b) => getBiomeObstacleSpriteUrl(b.id)),
     ...Object.values(CORE_SPRITES),
     ...Object.values(CURRENCY_SPRITE_MAP),
     getSignatureSpriteUrl('chain_lightning'),
