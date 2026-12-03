@@ -1,0 +1,188 @@
+/**
+ * Pure data definitions for all 6 Layer 4 Biome Mini-Bosses guarding the Golden Big Chest.
+ * Zero React dependencies.
+ */
+import type { BiomeId } from './types';
+
+export type BossId =
+  | 'boss_mushroom_king'
+  | 'boss_kraken_chef'
+  | 'boss_pineapple_titan'
+  | 'boss_pepperoni_duke'
+  | 'boss_ember_wyrm'
+  | 'boss_frost_yeti_king';
+
+export type BossSkillPattern =
+  | 'spore_ring'
+  | 'ink_fan'
+  | 'charge_slam'
+  | 'hybrid_volley'
+  | 'flame_breath'
+  | 'frost_charge';
+
+export type BossAnimStyle =
+  | 'royal_bounce'
+  | 'tentacle_glide'
+  | 'heavy_stomp'
+  | 'ooze_surge'
+  | 'dragon_hover'
+  | 'yeti_lumber';
+
+export interface BiomeBossDef {
+  readonly id: BossId;
+  readonly biomeId: BiomeId;
+  /** Reference tier-3 (or iconic) enemy id for guaranteed high-value ingredient burst. */
+  readonly lootEnemyId: string;
+  readonly nameZh: string;
+  readonly maxHp: number;
+  readonly radius: number;
+  readonly moveSpeed: number;
+  readonly pattern: BossSkillPattern;
+  readonly telegraphSec: number;
+  readonly cooldownSec: number;
+  readonly skillDamage: number;
+  readonly projectileColor: string;
+  readonly auraColor: string;
+  readonly auraRgb: string;
+  readonly animStyle: BossAnimStyle;
+  readonly burstIngredientCount: number;
+  readonly bonusSpiceBags: number;
+  readonly bonusGreenGems: number;
+}
+
+/**
+ * DPS-calibrated Layer 4 Biome Mini-Bosses (target TTK ~4.5–7.5s at expected biome progression):
+ * - Single-hit skill damage strictly locked at 25 HP (1 Chef Hat) with clear telegraphing
+ * - Contact damage = 0 (cozy fair dodge play)
+ * - Defeating the boss spawns a 1-HP Golden Big Chest (1-hit celebratory smash, auto-cracks on timeout).
+ */
+export const BIOME_BOSSES: readonly BiomeBossDef[] = [
+  {
+    id: 'boss_mushroom_king',
+    biomeId: 'fungal_foyer',
+    lootEnemyId: 'spider_eggs',
+    nameZh: '巨伞菌菇王',
+    maxHp: 360,
+    radius: 36,
+    moveSpeed: 42,
+    pattern: 'spore_ring',
+    telegraphSec: 0.9,
+    cooldownSec: 2.9,
+    skillDamage: 25,
+    projectileColor: '#fde047',
+    auraColor: '#f59e0b',
+    auraRgb: '245,158,11',
+    animStyle: 'royal_bounce',
+    burstIngredientCount: 5,
+    bonusSpiceBags: 2,
+    bonusGreenGems: 2,
+  },
+  {
+    id: 'boss_kraken_chef',
+    biomeId: 'seafood_sewers',
+    lootEnemyId: 'ink_squid',
+    nameZh: '深海墨影乌贼王',
+    maxHp: 1050,
+    radius: 38,
+    moveSpeed: 56,
+    pattern: 'ink_fan',
+    telegraphSec: 0.8,
+    cooldownSec: 2.6,
+    skillDamage: 25,
+    projectileColor: '#a78bfa',
+    auraColor: '#8b5cf6',
+    auraRgb: '139,92,246',
+    animStyle: 'tentacle_glide',
+    burstIngredientCount: 5,
+    bonusSpiceBags: 2,
+    bonusGreenGems: 2,
+  },
+  {
+    id: 'boss_pineapple_titan',
+    biomeId: 'juicy_jungle',
+    lootEnemyId: 'pineapple_golem',
+    nameZh: '黄金菠萝霸主',
+    maxHp: 2400,
+    radius: 40,
+    moveSpeed: 50,
+    pattern: 'charge_slam',
+    telegraphSec: 0.78,
+    cooldownSec: 2.7,
+    skillDamage: 25,
+    projectileColor: '#facc15',
+    auraColor: '#eab308',
+    auraRgb: '234,179,8',
+    animStyle: 'heavy_stomp',
+    burstIngredientCount: 5,
+    bonusSpiceBags: 2,
+    bonusGreenGems: 2,
+  },
+  {
+    id: 'boss_pepperoni_duke',
+    biomeId: 'candy_caverns',
+    lootEnemyId: 'pepperoni_slime',
+    nameZh: '炙油香肠史莱姆王',
+    maxHp: 5200,
+    radius: 40,
+    moveSpeed: 58,
+    pattern: 'hybrid_volley',
+    telegraphSec: 0.75,
+    cooldownSec: 2.5,
+    skillDamage: 25,
+    projectileColor: '#fb923c',
+    auraColor: '#f97316',
+    auraRgb: '249,115,22',
+    animStyle: 'ooze_surge',
+    burstIngredientCount: 5,
+    bonusSpiceBags: 2,
+    bonusGreenGems: 3,
+  },
+  {
+    id: 'boss_ember_wyrm',
+    biomeId: 'sizzling_volcano',
+    lootEnemyId: 'ember_dragonet',
+    nameZh: '赤焰龙王',
+    maxHp: 11000,
+    radius: 42,
+    moveSpeed: 64,
+    pattern: 'flame_breath',
+    telegraphSec: 0.72,
+    cooldownSec: 2.4,
+    skillDamage: 25,
+    projectileColor: '#fb923c',
+    auraColor: '#ef4444',
+    auraRgb: '239,68,68',
+    animStyle: 'dragon_hover',
+    burstIngredientCount: 5,
+    bonusSpiceBags: 2,
+    bonusGreenGems: 3,
+  },
+  {
+    id: 'boss_frost_yeti_king',
+    biomeId: 'frostbite_freezer',
+    lootEnemyId: 'frost_salmon',
+    nameZh: '极地雪怪之王',
+    maxHp: 22000,
+    radius: 42,
+    moveSpeed: 54,
+    pattern: 'frost_charge',
+    telegraphSec: 0.72,
+    cooldownSec: 2.4,
+    skillDamage: 25,
+    projectileColor: '#7dd3fc',
+    auraColor: '#38bdf8',
+    auraRgb: '56,189,248',
+    animStyle: 'yeti_lumber',
+    burstIngredientCount: 5,
+    bonusSpiceBags: 2,
+    bonusGreenGems: 3,
+  },
+];
+
+export const BIOME_BOSSES_BY_ID: ReadonlyMap<BossId, BiomeBossDef> = new Map(
+  BIOME_BOSSES.map((b) => [b.id, b]),
+);
+
+export const BIOME_BOSS_BY_BIOME: ReadonlyMap<BiomeId, BiomeBossDef> = new Map(
+  BIOME_BOSSES.map((b) => [b.biomeId, b]),
+);

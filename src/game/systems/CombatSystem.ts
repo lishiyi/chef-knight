@@ -5,11 +5,15 @@ import {
   PLAYER_BASE_STATS,
 } from '@/config/constants';
 import {
+  BIOME_BOSSES_BY_ID,
   ENEMIES_BY_ID,
   INGREDIENTS_BY_ID,
+  NEUTRAL_BLESSING_MODIFIERS,
   RECIPES_BY_ID,
   SIGNATURE_SKILLS_BY_ID,
+  type AggregatedBlessingModifiers,
   type BiomeId,
+  type BossId,
   type SignatureSkillId,
 } from '@/data';
 import type { CombatComponent, HealthComponent } from '@/game/components';
@@ -106,8 +110,15 @@ export interface CombatStepCallbacks {
   readonly onLootPicked: (ingredientId: string, quantity: number) => void;
   readonly onEnemyDefeated: (
     enemyDefId: string,
-    meta?: { readonly isElite: boolean; readonly x: number; readonly y: number },
+    meta?: {
+      readonly isElite: boolean;
+      readonly isBoss?: boolean;
+      readonly bossId?: BossId;
+      readonly x: number;
+      readonly y: number;
+    },
   ) => void;
+  readonly onTryConsumeShield?: () => boolean;
   readonly onChestOpened: (chest: DungeonChestEntity) => void;
   readonly onSpiceBagCollected?: (quantity: number) => void;
   readonly onScrollCollected: (recipeId: string) => void;
@@ -225,6 +236,7 @@ export class CombatSystem implements IGameSystem {
   private adrenalineTimerSec = 0;
   private spatulaAngleRad = 0;
   private activeMasterSpiceLevel = 0;
+  private activeBlessings: AggregatedBlessingModifiers = NEUTRAL_BLESSING_MODIFIERS;
   private readonly spatulaHitCooldowns = new Map<string, number>();
 
   init(eventBus: EventBus): void {
@@ -237,6 +249,30 @@ export class CombatSystem implements IGameSystem {
 
   setHitFlashEnabled(enabled: boolean): void {
     this.hitFlashEnabled = enabled;
+  }
+
+  setActiveBlessings(blessings: AggregatedBlessingModifiers): void {
+    this.activeBlessings = blessings;
+  }
+
+  healPlayerAmount(amount: number): number {
+    if (amount <= 0) return 0;
+    const prev = this.playerHealth.current;
+    this.playerHealth.current = Math.min(this.playerHealth.max, prev + amount);
+    return this.playerHealth.current - prev;
+  }
+
+  /** Auto-cracks any unopened Layer 4 Big Chest (anti-frustration protection on timeout after boss defeat). */
+  forceOpenUnopenedBigChest(
+    callbacks: Pick<
+      CombatStepCallbacks,
+      'onChestOpened' | 'onPlaySfx' | 'onCameraShake' | 'onParticles' | 'onFloatingText' | 'onSpiceBagCollected'
+    >,
+  ): boolean {
+    const bigChest = this.chests.find((c) => c.isBigChest && !c.opened);
+    if (!bigChest) return false;
+    bigChest.hp = 0;
+    return this.openChest(bigChest, callbacks as CombatStepCallbacks);
   }
 
   getAdrenalineRemainingSec(): number {
@@ -258,7 +294,9 @@ export class CombatSystem implements IGameSystem {
     damageDebugMult: number = 1,
     compactCone: boolean = false,
     layerDamageMult: number = 1,
+    blessings: AggregatedBlessingModifiers = this.activeBlessings,
   ): void {
+    this.activeBlessings = blessings;
     const prevMax = this.playerHealth.max;
     this.playerHealth.max = stats.maxHp;
     if (stats.maxHp > prevMax) {
@@ -270,7 +308,7 @@ export class CombatSystem implements IGameSystem {
       this.playerHealth.current = stats.maxHp;
     }
 
-    let effectiveArc = stats.attackArcDeg;
+    let effectiveArc = Math.min(360, stats.attackArcDeg + blessings.arcBonusDeg);
     let compactDmgMult = 1;
     let compactRangeBonus = 0;
     if (compactCone && effectiveArc > COMPACT_CONE_MAX_DEG) {
@@ -286,12 +324,17 @@ export class CombatSystem implements IGameSystem {
         stats.damage *
           compactDmgMult *
           Math.max(1, layerDamageMult) *
+          Math.max(0.5, blessings.damageMult) *
           Math.max(0.25, damageDebugMult),
       ),
     );
-    this.playerCombat.attackCooldownSec = stats.attackCooldownSec;
+    this.playerCombat.attackCooldownSec = Math.max(
+      0.16,
+      stats.attackCooldownSec / Math.max(0.5, blessings.attackSpeedMult),
+    );
     this.playerCombat.attackArcDeg = effectiveArc;
-    this.playerCombat.attackRange = stats.attackRange + compactRangeBonus;
+    this.playerCombat.attackRange =
+      stats.attackRange + compactRangeBonus + blessings.rangeBonusPx;
   }
 
   /**
@@ -386,6 +429,7 @@ export class CombatSystem implements IGameSystem {
 
   resetRun(): void {
     this.clearLayerEntities();
+    this.activeBlessings = NEUTRAL_BLESSING_MODIFIERS;
     this.entitySeq = 0;
     this.chainLightningCooldownSec = 0.8;
     this.rollingPinCooldownSec = 1.2;
@@ -498,10 +542,14 @@ export class CombatSystem implements IGameSystem {
       });
       callbacks.onEnemyDefeated(enemy.defId, {
         isElite: Boolean(enemy.isElite),
+        isBoss: Boolean(enemy.isBoss),
+        bossId: enemy.bossId,
         x: enemy.x,
         y: enemy.y,
       });
-      if (enemy.isElite) {
+      if (enemy.isBoss) {
+        this.spawnBossLootBurst(enemy, dropRateMult, rng);
+      } else if (enemy.isElite) {
         this.spawnEliteLootBurst(enemy, dropRateMult, rng);
       } else {
         this.spawnGuaranteedDrop(enemy, dropRateMult, rng);
@@ -520,6 +568,7 @@ export class CombatSystem implements IGameSystem {
     godMode: boolean;
     oneHitKill: boolean;
     dropRateMult: number;
+    blessings?: AggregatedBlessingModifiers;
     callbacks: CombatStepCallbacks;
     rng?: () => number;
   }): CombatStepResult {
@@ -533,18 +582,32 @@ export class CombatSystem implements IGameSystem {
       godMode,
       oneHitKill,
       dropRateMult,
+      blessings = this.activeBlessings,
       callbacks,
       rng = Math.random,
     } = options;
 
+    this.activeBlessings = blessings;
     let changed = false;
     let playerDefeated = false;
     this.playerCombat.aimAngleRad = player.aimAngleRad;
 
     const effectiveDropMult = Math.max(
       0.5,
-      dropRateMult + stats.ingredientDropBonus,
+      dropRateMult + stats.ingredientDropBonus + blessings.dropBonus,
     );
+    const effectivePickupRadius = stats.pickupRadius + blessings.pickupRadiusBonusPx;
+    const effectiveStatsForSig: ComputedStats =
+      blessings.sigCdMult !== 1 || blessings.sigPowerMult !== 1
+        ? {
+            ...stats,
+            signatureCooldownMult: Math.max(
+              0.35,
+              stats.signatureCooldownMult * blessings.sigCdMult,
+            ),
+            signaturePowerMult: stats.signaturePowerMult * blessings.sigPowerMult,
+          }
+        : stats;
 
     if (this.adrenalineTimerSec > 0) {
       this.adrenalineTimerSec = Math.max(0, this.adrenalineTimerSec - dtSec);
@@ -596,8 +659,8 @@ export class CombatSystem implements IGameSystem {
         this.executeSweepAttack(
           player,
           biomeId,
-          stats.unlockedSignatureSkills,
-          stats.signaturePowerMult,
+          effectiveStatsForSig.unlockedSignatureSkills,
+          effectiveStatsForSig.signaturePowerMult,
           oneHitKill,
           effectiveDropMult,
           callbacks,
@@ -615,7 +678,7 @@ export class CombatSystem implements IGameSystem {
       layout,
       player,
       biomeId,
-      stats,
+      effectiveStatsForSig,
       oneHitKill,
       effectiveDropMult,
       callbacks,
@@ -634,7 +697,7 @@ export class CombatSystem implements IGameSystem {
       changed = true;
     }
 
-    // 4) Enemy AI (peaceful wander/herd, spawner, snapping plant, ranged, charger + biome quirks)
+    // 4) Enemy AI (peaceful wander/herd, spawner, snapping plant, ranged, charger, Layer 4 Boss + biome quirks)
     if (this.updateEnemies(dtSec, layout, player, godMode, callbacks, rng)) {
       playerDefeated = true;
       changed = true;
@@ -652,7 +715,7 @@ export class CombatSystem implements IGameSystem {
         dtSec,
         layout,
         player,
-        stats.pickupRadius,
+        effectivePickupRadius,
         callbacks,
       )
     ) {
@@ -677,7 +740,7 @@ export class CombatSystem implements IGameSystem {
       const dx = player.x - bag.x;
       const dy = player.y - bag.y;
       const dist = Math.hypot(dx, dy);
-      if (dist <= Math.max(stats.pickupRadius, 92)) {
+      if (dist <= Math.max(effectivePickupRadius, 92)) {
         bag.magnetized = true;
       }
       if (bag.magnetized && dist > 1e-3) {
@@ -887,6 +950,35 @@ export class CombatSystem implements IGameSystem {
     if (amount <= 0 || godMode || this.playerHealth.invulnerableTimerSec > 0) {
       return false;
     }
+    if (callbacks.onTryConsumeShield?.()) {
+      this.playerHealth.invulnerableTimerSec = PLAYER_IFRAMES_SEC;
+      callbacks.onPlaySfx('crit', player.x);
+      callbacks.onShockwave?.({
+        x: player.x,
+        y: player.y,
+        radius: 44,
+        color: '#38bdf8',
+        durationSec: 0.28,
+      });
+      callbacks.onParticles?.({
+        x: player.x,
+        y: player.y,
+        color: '#7dd3fc',
+        count: 14,
+        speed: 170,
+        size: 5,
+        lifeSec: 0.4,
+        shape: 'spark',
+      });
+      callbacks.onFloatingText(
+        player.x,
+        player.y - player.radius - 14,
+        '🛡️ 护盾格挡！',
+        '#7dd3fc',
+        { isCrit: true },
+      );
+      return false;
+    }
     this.playerHealth.current = Math.max(0, this.playerHealth.current - amount);
     this.playerHealth.invulnerableTimerSec = PLAYER_IFRAMES_SEC;
     if (this.hitFlashEnabled) {
@@ -908,7 +1000,7 @@ export class CombatSystem implements IGameSystem {
       player.x,
       player.y - player.radius - 10,
       `-${amount}`,
-      '#fb7185',
+      '#fda4af',
     );
     return this.playerHealth.current <= 0;
   }
@@ -949,7 +1041,35 @@ export class CombatSystem implements IGameSystem {
     // Biome 2 Clam Snapper: closed shell reduces normal melee damage by 35%; Signature Skills crack it open!
     let appliedDamage = damage;
     let displayColor = textColor;
-    if (enemy.defId === 'clam_snapper' && enemy.shellClosed) {
+    let finalCrit = isCrit;
+
+    // Blessing: Hunter Instinct bonus damage vs Elites & Biome Bosses
+    if (
+      (enemy.isElite || enemy.isBoss) &&
+      this.activeBlessings.eliteBossDamageMult > 1
+    ) {
+      appliedDamage = Math.max(
+        1,
+        Math.round(appliedDamage * this.activeBlessings.eliteBossDamageMult),
+      );
+    }
+
+    // Blessing: Crit Sear melee/hit critical strike roll
+    if (
+      !finalCrit &&
+      !suppressChainSplash &&
+      this.activeBlessings.critChance > 0 &&
+      rng() < this.activeBlessings.critChance
+    ) {
+      finalCrit = true;
+      appliedDamage = Math.max(
+        1,
+        Math.round(appliedDamage * this.activeBlessings.critMult),
+      );
+      displayColor = '#fb923c';
+    }
+
+    if (enemy.defId === 'clam_snapper' && enemy.shellClosed && !enemy.isBoss) {
       if (isSignature) {
         enemy.shellClosed = false;
         enemy.shellCycleSec = 0;
@@ -960,7 +1080,7 @@ export class CombatSystem implements IGameSystem {
           '#38bdf8',
         );
       } else {
-        appliedDamage = Math.max(1, Math.round(damage * 0.65));
+        appliedDamage = Math.max(1, Math.round(appliedDamage * 0.65));
         displayColor = '#93c5fd';
       }
     }
@@ -979,12 +1099,56 @@ export class CombatSystem implements IGameSystem {
         : enemyDef?.aiType === 'wander'
           ? Math.min(knockSpeed * 0.28, 85)
           : knockSpeed;
-    if (enemy.isElite) {
+    if (enemy.isBoss) {
+      effectiveKnock *= 0.2;
+    } else if (enemy.isElite) {
       effectiveKnock *= ELITE_ENEMY_CONFIG.knockbackResist;
     }
 
+    // Blessing: Ember Splash hot-oil AoE burst on hit
+    if (
+      !suppressChainSplash &&
+      this.activeBlessings.splashChance > 0 &&
+      rng() < this.activeBlessings.splashChance
+    ) {
+      const splashDmg = Math.max(
+        1,
+        Math.round(appliedDamage * this.activeBlessings.splashRatio),
+      );
+      callbacks.onParticles?.({
+        x: enemy.x,
+        y: enemy.y,
+        color: '#fb923c',
+        count: 7,
+        speed: 145,
+        size: 4,
+        lifeSec: 0.3,
+        shape: 'spark',
+      });
+      for (let otherIdx = this.enemies.length - 1; otherIdx >= 0; otherIdx -= 1) {
+        if (otherIdx === enemyIndex) continue;
+        const other = this.enemies[otherIdx];
+        if (!other) continue;
+        if (Math.hypot(other.x - enemy.x, other.y - enemy.y) <= 84 + other.radius) {
+          this.damageEnemy({
+            enemyIndex: otherIdx,
+            damage: splashDmg,
+            sourceX: enemy.x,
+            sourceY: enemy.y,
+            knockSpeed: 70,
+            biomeId,
+            dropRateMult,
+            textColor: '#fdba74',
+            suppressChainSplash: true,
+            callbacks,
+            rng,
+          });
+        }
+      }
+    }
+
     // Biome 3 Melon Boar: bouncy melon roll on hit + bowling splash into adjacent monsters!
-    if (enemy.defId === 'melon_boar' && enemy.hp > 0) {
+    if (enemy.defId === 'melon_boar' && !enemy.isBoss && enemy.hp > 0) {
       effectiveKnock = Math.max(effectiveKnock, 195);
       if (!suppressChainSplash && dist > 1e-4) {
         const rollX = enemy.x + (dx / dist) * 46;
@@ -1013,7 +1177,7 @@ export class CombatSystem implements IGameSystem {
     }
 
     // Biome 2 Ink Squid: squirts ink & darts away briefly on hit!
-    if (enemy.defId === 'ink_squid' && enemy.hp > 0 && (enemy.inkDashSec ?? 0) <= 0) {
+    if (enemy.defId === 'ink_squid' && !enemy.isBoss && enemy.hp > 0 && (enemy.inkDashSec ?? 0) <= 0) {
       enemy.inkDashSec = 0.55;
       if (dist > 1e-4) {
         enemy.chargeDirX = dx / dist;
@@ -1045,10 +1209,10 @@ export class CombatSystem implements IGameSystem {
     callbacks.onFloatingText(
       enemy.x,
       enemy.y - enemy.radius - 6,
-      isCrit ? `-${appliedDamage}!` : `-${appliedDamage}`,
+      finalCrit ? `-${appliedDamage}!` : `-${appliedDamage}`,
       displayColor,
       {
-        isCrit,
+        isCrit: finalCrit,
         targetKey: enemy.id,
         numericValue: appliedDamage,
         prefix: '-',
@@ -1060,7 +1224,12 @@ export class CombatSystem implements IGameSystem {
       const deadY = enemy.y;
       const deadDefId = enemy.defId;
       const wasElite = Boolean(enemy.isElite);
-      this.enemies.splice(enemyIndex, 1);
+      const wasBoss = Boolean(enemy.isBoss);
+      const deadBossId = enemy.bossId;
+      const idxNow = this.enemies.indexOf(enemy);
+      if (idxNow >= 0) {
+        this.enemies.splice(idxNow, 1);
+      }
       this.eventBus?.emit('enemy:killed', {
         enemyId: deadDefId,
         biomeId,
@@ -1069,23 +1238,28 @@ export class CombatSystem implements IGameSystem {
       });
       callbacks.onEnemyDefeated(deadDefId, {
         isElite: wasElite,
+        isBoss: wasBoss,
+        bossId: deadBossId,
         x: deadX,
         y: deadY,
       });
       callbacks.onPlaySfx(getEnemyDeathSfx(deadDefId), deadX);
-      if (wasElite) {
+      if (wasBoss || wasElite) {
         callbacks.onPlaySfx('chest', deadX);
       }
       if (this.hitFlashEnabled) {
-        callbacks.onHitStop(wasElite ? 0.055 : 0.032);
+        callbacks.onHitStop(wasBoss ? 0.085 : wasElite ? 0.055 : 0.032);
       }
-      callbacks.onCameraShake(wasElite ? 5.2 : 3.2, wasElite ? 0.16 : 0.1);
+      callbacks.onCameraShake(
+        wasBoss ? 7.5 : wasElite ? 5.2 : 3.2,
+        wasBoss ? 0.24 : wasElite ? 0.16 : 0.1,
+      );
       const splatColor =
         enemyDef?.visual.fillColor ?? enemyDef?.visual.strokeColor ?? '#fef08a';
       callbacks.onDecal?.({
         x: deadX,
         y: deadY + enemy.radius * 0.45,
-        radius: Math.max(14, enemy.radius * (wasElite ? 1.15 : 0.95)),
+        radius: Math.max(14, enemy.radius * (wasBoss ? 1.35 : wasElite ? 1.15 : 0.95)),
         color: splatColor,
         kind:
           deadDefId === 'gummy_knight' || deadDefId === 'marshmallow_puff'
@@ -1095,9 +1269,9 @@ export class CombatSystem implements IGameSystem {
       callbacks.onShockwave?.({
         x: deadX,
         y: deadY,
-        radius: Math.max(26, enemy.radius * (wasElite ? 2.4 : 1.9)),
-        color: wasElite ? '#facc15' : (enemyDef?.visual.strokeColor ?? '#fef08a'),
-        durationSec: wasElite ? 0.34 : 0.22,
+        radius: Math.max(26, enemy.radius * (wasBoss ? 3.2 : wasElite ? 2.4 : 1.9)),
+        color: wasBoss ? '#fb923c' : wasElite ? '#facc15' : (enemyDef?.visual.strokeColor ?? '#fef08a'),
+        durationSec: wasBoss ? 0.48 : wasElite ? 0.34 : 0.22,
       });
       callbacks.onParticles?.({
         x: deadX,
@@ -1110,7 +1284,26 @@ export class CombatSystem implements IGameSystem {
         shape: 'crumb',
       });
 
-      if (wasElite) {
+      if (wasBoss) {
+        callbacks.onParticles?.({
+          x: deadX,
+          y: deadY,
+          color: '#fde047',
+          count: 34,
+          speed: 260,
+          size: 7,
+          lifeSec: 0.68,
+          shape: 'confetti',
+        });
+        callbacks.onFloatingText(
+          deadX,
+          deadY - enemy.radius - 28,
+          '👑 头领击破！',
+          '#fde047',
+          { isCrit: true },
+        );
+        this.spawnBossLootBurst(enemy, dropRateMult, rng);
+      } else if (wasElite) {
         callbacks.onParticles?.({
           x: deadX,
           y: deadY,
@@ -1128,9 +1321,20 @@ export class CombatSystem implements IGameSystem {
           '#fde047',
           { isCrit: true },
         );
-        this.spawnEliteLootBurst(enemy, dropRateMult, rng);
+        this.spawnEliteLootBurst(
+          enemy,
+          dropRateMult + this.activeBlessings.eliteDropBonus,
+          rng,
+        );
       } else {
         this.spawnGuaranteedDrop(enemy, dropRateMult, rng);
+        // Blessing: Golden Garnish chance for bonus double ingredient drop
+        if (
+          this.activeBlessings.doubleDropChance > 0 &&
+          rng() < this.activeBlessings.doubleDropChance
+        ) {
+          this.spawnGuaranteedDrop(enemy, 1, rng);
+        }
       }
 
       // Biome 4 Gummy Knight: bursts into pastel sugar sparkles & pops a bonus sugar_dough drop!
@@ -2214,6 +2418,91 @@ export class CombatSystem implements IGameSystem {
     }
   }
 
+  /** Bursts 5 radial high-tier ingredients + 2 guaranteed Seasoning Bags when a Layer 4 Biome Boss falls. */
+  private spawnBossLootBurst(
+    enemy: EnemyEntity,
+    dropRateMult: number,
+    rng: () => number,
+  ): void {
+    const bossDef = enemy.bossId ? BIOME_BOSSES_BY_ID.get(enemy.bossId) : null;
+    const burstCount = bossDef?.burstIngredientCount ?? 5;
+    const baseAngle = rng() * Math.PI * 2;
+    for (let i = 0; i < burstCount; i += 1) {
+      const fanAngle = baseAngle + (i * Math.PI * 2) / burstCount + (rng() - 0.5) * 0.22;
+      const popSpeed = 145 + rng() * 65;
+      this.spawnGuaranteedDrop(enemy, dropRateMult, rng, fanAngle, popSpeed);
+    }
+
+    const spiceCount = bossDef?.bonusSpiceBags ?? 2;
+    for (let s = 0; s < spiceCount; s += 1) {
+      this.entitySeq += 1;
+      const a = baseAngle + ((s + 0.5) * Math.PI * 2) / Math.max(1, spiceCount);
+      this.seasoningBags.push({
+        id: `boss_spice_${this.entitySeq}`,
+        x: enemy.x + Math.cos(a) * 28,
+        y: enemy.y + Math.sin(a) * 28,
+        radius: 16,
+        quantity: 1,
+        ageSec: 0,
+        magnetized: false,
+        collected: false,
+      });
+    }
+  }
+
+  private fireBossProjectileRing(
+    boss: EnemyEntity,
+    count: number,
+    speed: number,
+    damage: number,
+    color: string,
+    startAngleRad: number,
+  ): void {
+    for (let k = 0; k < count; k += 1) {
+      const a = startAngleRad + (k * Math.PI * 2) / count;
+      this.entitySeq += 1;
+      this.enemyProjectiles.push({
+        id: `boss_proj_${this.entitySeq}`,
+        x: boss.x + Math.cos(a) * (boss.radius * 0.6),
+        y: boss.y + Math.sin(a) * (boss.radius * 0.6),
+        vx: Math.cos(a) * speed,
+        vy: Math.sin(a) * speed,
+        radius: 10,
+        damage,
+        color,
+        remainingSec: 3.1,
+      });
+    }
+  }
+
+  private fireBossProjectileFan(
+    boss: EnemyEntity,
+    centerAngleRad: number,
+    count: number,
+    spreadRad: number,
+    speed: number,
+    damage: number,
+    color: string,
+  ): void {
+    const half = count > 1 ? spreadRad * 0.5 : 0;
+    for (let k = 0; k < count; k += 1) {
+      const t = count > 1 ? k / (count - 1) : 0.5;
+      const a = centerAngleRad - half + t * spreadRad;
+      this.entitySeq += 1;
+      this.enemyProjectiles.push({
+        id: `boss_proj_${this.entitySeq}`,
+        x: boss.x + Math.cos(a) * (boss.radius * 0.65),
+        y: boss.y + Math.sin(a) * (boss.radius * 0.65),
+        vx: Math.cos(a) * speed,
+        vy: Math.sin(a) * speed,
+        radius: 10,
+        damage,
+        color,
+        remainingSec: 2.9,
+      });
+    }
+  }
+
   private updateEnemies(
     dtSec: number,
     layout: SceneLayout,
@@ -2239,104 +2528,237 @@ export class CombatSystem implements IGameSystem {
         enemy.hitFlashTimerSec = Math.max(0, enemy.hitFlashTimerSec - dtSec);
       }
 
-      // Cozy biome micro-behavior 1: Clam Snapper cycles its shell shut briefly every 4.5s
-      if (enemy.defId === 'clam_snapper') {
-        const nextCycle = ((enemy.shellCycleSec ?? rng() * 4.5) + dtSec) % 4.5;
-        enemy.shellCycleSec = nextCycle;
-        enemy.shellClosed = nextCycle >= 3.1;
-      }
-
       const toPlayerX = player.x - enemy.x;
       const toPlayerY = player.y - enemy.y;
       const distToPlayer = Math.hypot(toPlayerX, toPlayerY);
 
-      // Cozy biome micro-behaviors (zero contact damage, purely lively biome personality!)
-      if (enemy.defId === 'ink_squid') {
-        const nextT = (enemy.microBehaviorTimerSec ?? 2.2 + rng() * 2.2) - dtSec;
-        if (nextT <= 0 && (enemy.inkDashSec ?? 0) <= 0 && distToPlayer < 250 && distToPlayer > 1e-3) {
-          enemy.microBehaviorTimerSec = 4.2 + rng() * 1.2;
-          enemy.inkDashSec = 0.42;
-          const sideSign = rng() < 0.5 ? 1 : -1;
-          enemy.chargeDirX = (-toPlayerY / distToPlayer) * sideSign;
-          enemy.chargeDirY = (toPlayerX / distToPlayer) * sideSign;
-          callbacks.onParticles?.({
-            x: enemy.x,
-            y: enemy.y,
-            color: '#4338ca',
-            count: 7,
-            speed: 105,
-            size: 4.5,
-            lifeSec: 0.36,
-            shape: 'circle',
-          });
-        } else {
-          enemy.microBehaviorTimerSec = nextT;
-        }
-      } else if (enemy.defId === 'melon_boar') {
-        const nextT = (enemy.microBehaviorTimerSec ?? 2.0 + rng() * 2.0) - dtSec;
-        if (nextT <= 0 && (enemy.inkDashSec ?? 0) <= 0) {
-          enemy.microBehaviorTimerSec = 3.8 + rng() * 1.1;
-          enemy.inkDashSec = 0.45;
-          callbacks.onParticles?.({
-            x: enemy.x,
-            y: enemy.y + enemy.radius * 0.5,
-            color: '#4ade80',
-            count: 6,
-            speed: 95,
-            size: 4,
-            lifeSec: 0.32,
-            shape: 'circle',
-          });
-        } else {
-          enemy.microBehaviorTimerSec = nextT;
-        }
-      } else if (enemy.defId === 'pineapple_golem') {
-        const nextT = (enemy.microBehaviorTimerSec ?? 2.5 + rng() * 2.5) - dtSec;
-        if (nextT <= 0) {
-          enemy.microBehaviorTimerSec = 4.8 + rng() * 1.2;
-          callbacks.onParticles?.({
-            x: enemy.x,
-            y: enemy.y - enemy.radius * 0.4,
-            color: '#facc15',
-            count: 8,
-            speed: 110,
-            size: 4,
-            lifeSec: 0.42,
-            shape: 'spark',
-          });
-        } else {
-          enemy.microBehaviorTimerSec = nextT;
-        }
-      } else if (enemy.defId === 'pepperoni_slime') {
-        const nextT = (enemy.microBehaviorTimerSec ?? 0.5 + rng() * 0.6) - dtSec;
-        if (nextT <= 0) {
-          enemy.microBehaviorTimerSec = 0.85 + rng() * 0.45;
-          callbacks.onParticles?.({
-            x: enemy.x + (rng() - 0.5) * enemy.radius,
-            y: enemy.y - 4,
-            color: '#fb923c',
-            count: 3,
-            speed: 65,
-            size: 3.2,
-            lifeSec: 0.32,
-            shape: 'spark',
-          });
-        } else {
-          enemy.microBehaviorTimerSec = nextT;
-        }
-      }
-
       let desiredVx = 0;
       let desiredVy = 0;
 
-      // Cozy biome micro-behavior burst: Ink Squid side-zip / flee jet, Melon Boar playful trot
-      if ((enemy.inkDashSec ?? 0) > 0) {
-        enemy.inkDashSec = Math.max(0, (enemy.inkDashSec ?? 0) - dtSec);
-        const burstMult = enemy.defId === 'melon_boar' ? 2.0 : 2.3;
-        const dashSpeed = Math.max(85, enemy.moveSpeed) * burstMult;
-        desiredVx = enemy.chargeDirX * dashSpeed;
-        desiredVy = enemy.chargeDirY * dashSpeed;
-      } else if (def?.aiType === 'wander') {
+      // === Layer 4 Biome Mini-Boss 3-phase skill AI (idle -> telegraph -> executing) ===
+      if (enemy.isBoss && enemy.bossId) {
+        const bossDef = BIOME_BOSSES_BY_ID.get(enemy.bossId);
+        const phase = enemy.bossSkillPhase ?? 'idle';
+        const timer = (enemy.bossSkillTimerSec ?? 1.2) - dtSec;
+        enemy.bossSkillTimerSec = timer;
+        const pattern = bossDef?.pattern ?? 'spore_ring';
+        const skillDmg = bossDef?.skillDamage ?? 25;
+        const projColor = bossDef?.projectileColor ?? '#fde047';
+        const skillIdx = enemy.bossSkillCount ?? 0;
+
+        const isChargeSkill =
+          pattern === 'charge_slam' ||
+          pattern === 'frost_charge' ||
+          (pattern === 'hybrid_volley' && skillIdx % 2 === 1);
+
+        if (phase === 'idle') {
+          enemy.chargePhase = 'idle';
+          // Regal medium-range stalking orbit around the chef
+          if (distToPlayer > 1e-3) {
+            if (distToPlayer > 175) {
+              desiredVx = (toPlayerX / distToPlayer) * enemy.moveSpeed;
+              desiredVy = (toPlayerY / distToPlayer) * enemy.moveSpeed;
+            } else if (distToPlayer < 105) {
+              desiredVx = (-toPlayerX / distToPlayer) * enemy.moveSpeed * 0.45;
+              desiredVy = (-toPlayerY / distToPlayer) * enemy.moveSpeed * 0.45;
+            } else {
+              // Gentle lateral strut
+              const side = skillIdx % 2 === 0 ? 1 : -1;
+              desiredVx = (-toPlayerY / distToPlayer) * enemy.moveSpeed * 0.55 * side;
+              desiredVy = (toPlayerX / distToPlayer) * enemy.moveSpeed * 0.55 * side;
+            }
+          }
+
+          if (timer <= 0 && distToPlayer > 1e-3) {
+            enemy.bossSkillPhase = 'telegraph';
+            enemy.chargePhase = 'telegraph';
+            enemy.bossSkillTimerSec = bossDef?.telegraphSec ?? 0.8;
+            enemy.chargeDirX = toPlayerX / distToPlayer;
+            enemy.chargeDirY = toPlayerY / distToPlayer;
+            callbacks.onPlaySfx('timer_tick', enemy.x);
+          }
+        } else if (phase === 'telegraph') {
+          // Hold position while flashing clear telegraph warning on ground
+          if (timer <= 0) {
+            enemy.bossSkillPhase = 'executing';
+            enemy.chargePhase = isChargeSkill ? 'dashing' : 'idle';
+            enemy.bossSkillCount = skillIdx + 1;
+            const aimAngle = Math.atan2(enemy.chargeDirY, enemy.chargeDirX);
+
+            if (pattern === 'spore_ring') {
+              this.fireBossProjectileRing(enemy, 6, 175, skillDmg, projColor, aimAngle);
+              callbacks.onShockwave?.({
+                x: enemy.x,
+                y: enemy.y,
+                radius: enemy.radius * 2.5,
+                color: projColor,
+                durationSec: 0.34,
+              });
+              callbacks.onPlaySfx('kill_pop', enemy.x);
+              enemy.bossSkillTimerSec = 0.42;
+            } else if (pattern === 'ink_fan') {
+              this.fireBossProjectileFan(enemy, aimAngle, 3, 0.72, 195, skillDmg, projColor);
+              callbacks.onPlaySfx('kill_splash', enemy.x);
+              // Side-glide away briefly
+              enemy.chargeDirX = -Math.sin(aimAngle);
+              enemy.chargeDirY = Math.cos(aimAngle);
+              enemy.bossSkillTimerSec = 0.44;
+            } else if (pattern === 'flame_breath') {
+              this.fireBossProjectileFan(enemy, aimAngle, 5, 1.05, 210, skillDmg, projColor);
+              callbacks.onShockwave?.({
+                x: enemy.x,
+                y: enemy.y,
+                radius: enemy.radius * 2.3,
+                color: '#fb923c',
+                durationSec: 0.32,
+              });
+              callbacks.onPlaySfx('hammer', enemy.x);
+              enemy.bossSkillTimerSec = 0.45;
+            } else if (pattern === 'hybrid_volley' && !isChargeSkill) {
+              this.fireBossProjectileRing(enemy, 5, 195, skillDmg, projColor, aimAngle);
+              callbacks.onPlaySfx('kill_pop', enemy.x);
+              enemy.bossSkillTimerSec = 0.42;
+            } else {
+              // Charge slam / frost charge / hybrid charge dash
+              callbacks.onPlaySfx('rolling_pin', enemy.x);
+              enemy.bossSkillTimerSec = 0.48;
+            }
+          }
+        } else {
+          // Executing phase
+          if (isChargeSkill) {
+            const dashSpeed = Math.max(260, enemy.moveSpeed * 4.4);
+            desiredVx = enemy.chargeDirX * dashSpeed;
+            desiredVy = enemy.chargeDirY * dashSpeed;
+            // Charge impact deals single 25-HP hit (1 Chef Hat) with i-frames
+            if (distToPlayer <= player.radius + enemy.radius + 4) {
+              if (this.damagePlayer(skillDmg, player, godMode, callbacks)) {
+                defeated = true;
+              }
+            }
+          } else if (pattern === 'ink_fan') {
+            desiredVx = enemy.chargeDirX * enemy.moveSpeed * 1.9;
+            desiredVy = enemy.chargeDirY * enemy.moveSpeed * 1.9;
+          }
+
+          if (timer <= 0) {
+            if (pattern === 'charge_slam') {
+              callbacks.onShockwave?.({
+                x: enemy.x,
+                y: enemy.y,
+                radius: enemy.radius * 2.6,
+                color: projColor,
+                durationSec: 0.32,
+              });
+              callbacks.onCameraShake(4.2, 0.14);
+            } else if (pattern === 'frost_charge') {
+              const a = Math.atan2(toPlayerY, toPlayerX);
+              this.fireBossProjectileRing(enemy, 6, 185, skillDmg, projColor, a);
+              callbacks.onShockwave?.({
+                x: enemy.x,
+                y: enemy.y,
+                radius: enemy.radius * 2.5,
+                color: projColor,
+                durationSec: 0.34,
+              });
+            }
+            enemy.bossSkillPhase = 'idle';
+            enemy.chargePhase = 'idle';
+            enemy.bossSkillTimerSec = bossDef?.cooldownSec ?? 2.5;
+          }
+        }
+      } else {
+        // Cozy biome micro-behavior 1: Clam Snapper cycles its shell shut briefly every 4.5s
+        if (enemy.defId === 'clam_snapper') {
+          const nextCycle = ((enemy.shellCycleSec ?? rng() * 4.5) + dtSec) % 4.5;
+          enemy.shellCycleSec = nextCycle;
+          enemy.shellClosed = nextCycle >= 3.1;
+        }
+
+        // Cozy biome micro-behaviors (zero contact damage, purely lively biome personality!)
+        if (enemy.defId === 'ink_squid') {
+          const nextT = (enemy.microBehaviorTimerSec ?? 2.2 + rng() * 2.2) - dtSec;
+          if (nextT <= 0 && (enemy.inkDashSec ?? 0) <= 0 && distToPlayer < 250 && distToPlayer > 1e-3) {
+            enemy.microBehaviorTimerSec = 4.2 + rng() * 1.2;
+            enemy.inkDashSec = 0.42;
+            const sideSign = rng() < 0.5 ? 1 : -1;
+            enemy.chargeDirX = (-toPlayerY / distToPlayer) * sideSign;
+            enemy.chargeDirY = (toPlayerX / distToPlayer) * sideSign;
+            callbacks.onParticles?.({
+              x: enemy.x,
+              y: enemy.y,
+              color: '#4338ca',
+              count: 7,
+              speed: 105,
+              size: 4.5,
+              lifeSec: 0.36,
+              shape: 'circle',
+            });
+          } else {
+            enemy.microBehaviorTimerSec = nextT;
+          }
+        } else if (enemy.defId === 'melon_boar') {
+          const nextT = (enemy.microBehaviorTimerSec ?? 2.0 + rng() * 2.0) - dtSec;
+          if (nextT <= 0 && (enemy.inkDashSec ?? 0) <= 0) {
+            enemy.microBehaviorTimerSec = 3.8 + rng() * 1.1;
+            enemy.inkDashSec = 0.45;
+            callbacks.onParticles?.({
+              x: enemy.x,
+              y: enemy.y + enemy.radius * 0.5,
+              color: '#4ade80',
+              count: 6,
+              speed: 95,
+              size: 4,
+              lifeSec: 0.32,
+              shape: 'circle',
+            });
+          } else {
+            enemy.microBehaviorTimerSec = nextT;
+          }
+        } else if (enemy.defId === 'pineapple_golem') {
+          const nextT = (enemy.microBehaviorTimerSec ?? 2.5 + rng() * 2.5) - dtSec;
+          if (nextT <= 0) {
+            enemy.microBehaviorTimerSec = 4.8 + rng() * 1.2;
+            callbacks.onParticles?.({
+              x: enemy.x,
+              y: enemy.y - enemy.radius * 0.4,
+              color: '#facc15',
+              count: 8,
+              speed: 110,
+              size: 4,
+              lifeSec: 0.42,
+              shape: 'spark',
+            });
+          } else {
+            enemy.microBehaviorTimerSec = nextT;
+          }
+        } else if (enemy.defId === 'pepperoni_slime') {
+          const nextT = (enemy.microBehaviorTimerSec ?? 0.5 + rng() * 0.6) - dtSec;
+          if (nextT <= 0) {
+            enemy.microBehaviorTimerSec = 0.85 + rng() * 0.45;
+            callbacks.onParticles?.({
+              x: enemy.x + (rng() - 0.5) * enemy.radius,
+              y: enemy.y - 4,
+              color: '#fb923c',
+              count: 3,
+              speed: 65,
+              size: 3.2,
+              lifeSec: 0.32,
+              shape: 'spark',
+            });
+          } else {
+            enemy.microBehaviorTimerSec = nextT;
+          }
+        }
+
+        // Cozy biome micro-behavior burst: Ink Squid side-zip / flee jet, Melon Boar playful trot
+        if ((enemy.inkDashSec ?? 0) > 0) {
+          enemy.inkDashSec = Math.max(0, (enemy.inkDashSec ?? 0) - dtSec);
+          const burstMult = enemy.defId === 'melon_boar' ? 2.0 : 2.3;
+          const dashSpeed = Math.max(85, enemy.moveSpeed) * burstMult;
+          desiredVx = enemy.chargeDirX * dashSpeed;
+          desiredVy = enemy.chargeDirY * dashSpeed;
+        } else if (def?.aiType === 'wander') {
         // Cozy herding creature behavior: wanders gently and drifts into clusters around the chef
         // across medium-long range (64..480px) so players spend time sweeping instead of chasing corners.
         const changeSec = def.aiParams?.['changeDirSec'] ?? 2.0;
@@ -2486,6 +2908,7 @@ export class CombatSystem implements IGameSystem {
       } else if (distToPlayer > 1e-3 && enemy.moveSpeed > 0) {
         desiredVx = (toPlayerX / distToPlayer) * enemy.moveSpeed;
         desiredVy = (toPlayerY / distToPlayer) * enemy.moveSpeed;
+      }
       }
 
       let sepX = 0;

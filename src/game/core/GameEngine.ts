@@ -1,6 +1,7 @@
 import {
   ELITE_ENEMY_CONFIG,
   FIXED_TIMESTEP_SEC,
+  HP_PER_CHEF_HAT,
   MAX_FRAME_DELTA_SEC,
   MOVE_SPEED_MULT_MAX,
   MOVE_SPEED_MULT_MIN,
@@ -15,22 +16,33 @@ import {
 } from '@/config/featureFlags';
 import {
   ACHIEVEMENTS_BY_ID,
+  aggregateRunBlessings,
+  BIOME_BOSS_BY_BIOME,
+  BIOME_BOSSES_BY_ID,
   BIOMES,
   BIOMES_BY_ID,
+  BLESSINGS_BY_ID,
   ENEMIES_BY_ID,
+  formatBlessingTitle,
   INGREDIENTS_BY_ID,
+  NEUTRAL_BLESSING_MODIFIERS,
   RECIPES,
   RECIPES_BY_ID,
+  rollBlessingChoices,
   SIGNATURE_SKILLS_BY_ID,
   SKILL_TREE_NODES,
   t,
   validateGameData,
   type AchievementId,
+  type AggregatedBlessingModifiers,
   type BiomeId,
+  type BlessingId,
+  type BossId,
   type ControlMode,
   type CurrencyType,
   type DataValidationResult,
   type Locale,
+  type OfferedBlessing,
   type RecipeDef,
   type SignatureSkillId,
 } from '@/data';
@@ -76,6 +88,7 @@ import {
 } from './SceneLayout';
 import type {
   AchievementToastSnapshot,
+  ActiveBossSnapshot,
   ActiveModalKind,
   ReadonlyGameSnapshot,
   RunSummarySnapshot,
@@ -94,6 +107,8 @@ interface RunRuntimeState {
   enemiesDefeated: number;
   elitesDefeated: number;
   layerKills: number;
+  bossSpawned: boolean;
+  bossDefeated: boolean;
   bigChestSpawned: boolean;
   bigChestOpened: boolean;
   victorySettleTimerSec: number;
@@ -102,6 +117,11 @@ interface RunRuntimeState {
   collectedIngredients: Record<string, number>;
   unlockedRecipeIds: string[];
   seenScrollRecipeIds: Set<string>;
+  pendingBlessingChoices: OfferedBlessing[];
+  activeBlessings: OfferedBlessing[];
+  offeredBlessingIds: Set<BlessingId>;
+  shieldCharges: number;
+  layerKillTimeRecoveredSec: number;
   activeTimers: Map<string, number>;
   activeBuffs: Map<string, number>;
 }
@@ -120,6 +140,8 @@ function createCleanRunState(
     enemiesDefeated: 0,
     elitesDefeated: 0,
     layerKills: 0,
+    bossSpawned: false,
+    bossDefeated: false,
     bigChestSpawned: false,
     bigChestOpened: false,
     victorySettleTimerSec: 0,
@@ -128,6 +150,11 @@ function createCleanRunState(
     collectedIngredients: {},
     unlockedRecipeIds: [],
     seenScrollRecipeIds: new Set(),
+    pendingBlessingChoices: [],
+    activeBlessings: [],
+    offeredBlessingIds: new Set(),
+    shieldCharges: 0,
+    layerKillTimeRecoveredSec: 0,
     activeTimers: new Map(),
     activeBuffs: new Map(),
   };
@@ -161,6 +188,7 @@ export class GameEngine {
 
   private saveData: SaveData;
   private effectiveStats: ComputedStats;
+  private cachedBlessingMods: AggregatedBlessingModifiers = NEUTRAL_BLESSING_MODIFIERS;
   private runState: RunRuntimeState;
   private activeLayout: SceneLayout = getKitchenLayout();
   private lastRunSummary: RunSummarySnapshot | null = null;
@@ -447,6 +475,9 @@ export class GameEngine {
     this.runState.activeTimers.clear();
     this.runState.activeBuffs.clear();
     this.runState.seenScrollRecipeIds.clear();
+    this.runState.offeredBlessingIds.clear();
+    this.cachedBlessingMods = NEUTRAL_BLESSING_MODIFIERS;
+    this.combatSystem.setActiveBlessings(NEUTRAL_BLESSING_MODIFIERS);
     this.eventBus.clearScope('run');
     this.renderer.effects.clear();
     this.renderer.camera.reset();
@@ -501,6 +532,12 @@ export class GameEngine {
       );
       this.saveManager.flushNow(this.saveData);
       this.runState.active = false;
+      this.runState.pendingBlessingChoices = [];
+      this.runState.activeBlessings = [];
+      this.runState.offeredBlessingIds.clear();
+      this.runState.shieldCharges = 0;
+      this.cachedBlessingMods = NEUTRAL_BLESSING_MODIFIERS;
+      this.combatSystem.setActiveBlessings(NEUTRAL_BLESSING_MODIFIERS);
       this.combatSystem.resetRun();
       this.spawnSystem.resetRun();
       this.renderer.effects.clear();
@@ -891,7 +928,135 @@ export class GameEngine {
       return false;
     }
     this.runState.timeRemainingSec = 0;
-    return this.settleRun('timeout');
+    return this.handleRunTimeout();
+  }
+
+  /** Selects one of the 3 pending between-layer temporary stove blessings and resumes the run. */
+  selectBlessing(blessingId: BlessingId): boolean {
+    if (this.sceneMachine.state !== 'dungeon' || this.runState.settled) {
+      return false;
+    }
+    const offered = this.runState.pendingBlessingChoices.find(
+      (choice) => choice.id === blessingId,
+    );
+    if (!offered) {
+      return false;
+    }
+    const def = BLESSINGS_BY_ID.get(offered.id);
+    if (!def) {
+      return false;
+    }
+    const tier = def.tiers[offered.rarity];
+
+    this.runState.activeBlessings.push(offered);
+    this.runState.pendingBlessingChoices = [];
+    this.activeModal = 'none';
+
+    // Apply instant pickup effects immediately
+    if (tier.instantTimeSec && tier.instantTimeSec > 0) {
+      this.runState.timeRemainingSec += tier.instantTimeSec;
+      if (this.runState.timeRemainingSec > this.runState.durationSec) {
+        this.runState.durationSec = this.runState.timeRemainingSec;
+      }
+    }
+    if (tier.instantHealHats && tier.instantHealHats > 0) {
+      this.combatSystem.healPlayerAmount(tier.instantHealHats * HP_PER_CHEF_HAT);
+    }
+    if (tier.instantSpiceBags && tier.instantSpiceBags > 0) {
+      this.creditSpiceBags(tier.instantSpiceBags);
+    }
+    if (tier.instantGreenGems && tier.instantGreenGems > 0) {
+      this.creditGreenGems(tier.instantGreenGems);
+    }
+    if (tier.instantShieldCharges && tier.instantShieldCharges > 0) {
+      this.runState.shieldCharges += tier.instantShieldCharges;
+    }
+
+    this.cachedBlessingMods = aggregateRunBlessings(this.runState.activeBlessings);
+    this.combatSystem.syncPlayerStats(
+      this.effectiveStats,
+      this.damageDebugMult,
+      this.saveData.settings.compactCone,
+      this.getLayerDamageMult(),
+      this.cachedBlessingMods,
+    );
+    this.combatSystem.grantTransitionInvulnerability(0.6);
+
+    const title = formatBlessingTitle(def, offered.rarity);
+    const player = this.movementSystem.getPlayerState();
+    this.sound.play('upgrade');
+    triggerHaptic(16, this.saveData.settings.hapticsEnabled);
+    this.renderer.effects.spawnBurst({
+      x: player.x,
+      y: player.y,
+      color:
+        offered.rarity === 'epic'
+          ? '#fb923c'
+          : offered.rarity === 'rare'
+            ? '#c084fc'
+            : offered.rarity === 'uncommon'
+              ? '#60a5fa'
+              : '#fde047',
+      count: offered.rarity === 'epic' ? 22 : 14,
+      speed: 145,
+      size: 5,
+      lifeSec: 0.55,
+      shape: 'spark',
+    });
+    this.renderer.effects.spawnFloatingText({
+      x: player.x,
+      y: player.y - player.radius - 26,
+      text: `${def.icon} ${title}`,
+      color:
+        offered.rarity === 'epic'
+          ? '#fb923c'
+          : offered.rarity === 'rare'
+            ? '#d8b4fe'
+            : offered.rarity === 'uncommon'
+              ? '#93c5fd'
+              : '#fef08a',
+      isCrit: offered.rarity === 'rare' || offered.rarity === 'epic',
+    });
+    this.showNotice(`${def.icon} 获得灶火祝福「${title}」：${tier.descZh}`);
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+    return true;
+  }
+
+  /** Debug helper: immediately opens a 3-choice between-layer blessing modal in the dungeon. */
+  openDebugBlessingChoice(): boolean {
+    if (this.sceneMachine.state !== 'dungeon' || this.runState.settled) {
+      return false;
+    }
+    const nextLayer = Math.min(4, Math.max(2, this.runState.layerIndex + 1)) as
+      | 2
+      | 3
+      | 4;
+    const hp = this.combatSystem.playerHealth;
+    const hpRatio = hp.max > 0 ? hp.current / hp.max : 1;
+    const choices = rollBlessingChoices({
+      nextLayer,
+      offeredIdsThisRun: this.runState.offeredBlessingIds,
+      hpRatio,
+    });
+    for (const c of choices) {
+      this.runState.offeredBlessingIds.add(c.id);
+    }
+    this.runState.pendingBlessingChoices = choices;
+    this.activeModal = 'blessing';
+    this.input.clearAll();
+    this.sound.play('ui_open');
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+    return true;
+  }
+
+  /** Debug helper: immediately summons the current biome's Layer 4 Mini-Boss near the center. */
+  spawnDebugBoss(overridePos?: { readonly x: number; readonly y: number }): boolean {
+    if (this.sceneMachine.state !== 'dungeon' || this.runState.settled) {
+      return false;
+    }
+    return this.spawnLayer4Boss(overridePos);
   }
 
   skipToNextLayer(): boolean {
@@ -899,7 +1064,7 @@ export class GameEngine {
       return false;
     }
     if (this.runState.layerIndex < 4) {
-      this.advanceToNextLayer();
+      this.advanceToNextLayer(false);
       return true;
     }
     if (!this.runState.bigChestSpawned) {
@@ -916,7 +1081,9 @@ export class GameEngine {
     const count = this.combatSystem.clearAllEnemies({
       biomeId: this.runState.biomeId,
       dropRateMult:
-        this.dropRateDebugMult + this.effectiveStats.ingredientDropBonus,
+        this.dropRateDebugMult +
+        this.effectiveStats.ingredientDropBonus +
+        this.cachedBlessingMods.dropBonus,
       callbacks: {
         onEnemyDefeated: (_enemyDefId, meta) => {
           this.handleEnemyDefeatedMeta(meta);
@@ -1373,11 +1540,15 @@ export class GameEngine {
         unlockedRecipeIds: [...this.runState.unlockedRecipeIds],
         signatureCooldowns: this.combatSystem.getSignatureCooldownRatios(
           this.effectiveStats.unlockedSignatureSkills,
-          this.effectiveStats.signatureCooldownMult,
+          this.effectiveStats.signatureCooldownMult * this.cachedBlessingMods.sigCdMult,
           this.effectiveStats.rollingTurboLevel,
         ),
         adrenalineRemainingSec: this.combatSystem.getAdrenalineRemainingSec(),
         layerDamageMult: this.getLayerDamageMult(),
+        pendingBlessingChoices: [...this.runState.pendingBlessingChoices],
+        activeBlessings: [...this.runState.activeBlessings],
+        shieldCharges: this.runState.shieldCharges,
+        activeBoss: this.getActiveBossSnapshot(),
       },
       lastRunSummary: this.lastRunSummary,
       cooking: {
@@ -1491,7 +1662,7 @@ export class GameEngine {
     if (this.input.consumeCancelPressed() && this.activeModal !== 'none') {
       if (this.activeModal === 'intro') {
         this.dismissIntroComic();
-      } else {
+      } else if (this.activeModal !== 'blessing') {
         this.openModal('none');
       }
     }
@@ -1580,6 +1751,8 @@ export class GameEngine {
         scene === 'dungeon' && this.combatSystem.getAdrenalineRemainingSec() > 0
           ? 1.25
           : 1;
+      const blessingSpeedMult =
+        scene === 'dungeon' ? this.cachedBlessingMods.moveSpeedMult : 1;
       this.movementSystem.stepMovement({
         dtSec,
         layout: this.activeLayout,
@@ -1589,7 +1762,8 @@ export class GameEngine {
         moveSpeedMult:
           this.moveSpeedMult *
           this.effectiveStats.moveSpeedMult *
-          adrenalineSpeedMult,
+          adrenalineSpeedMult *
+          blessingSpeedMult,
         overrideMoveAxis: kitchenOverrideAxis,
       });
 
@@ -1763,7 +1937,7 @@ export class GameEngine {
           this.heartbeatTimerSec = 0;
         }
 
-        if (!this.runState.bigChestOpened) {
+        if (!this.runState.bigChestOpened && !this.runState.bossSpawned) {
           this.spawnSystem.stepSpawning({
             dtSec,
             biomeId: this.runState.biomeId,
@@ -1772,6 +1946,7 @@ export class GameEngine {
             playerX: currPlayer.x,
             playerY: currPlayer.y,
             spawnDensityMult: this.effectiveStats.spawnDensityMult,
+            extraElitesPerLayer: this.cachedBlessingMods.extraElitesPerLayer,
             enemies: this.combatSystem.enemies,
             onEliteSpawned: (elite) => {
               this.handleEliteSpawnedEffect(elite);
@@ -1787,6 +1962,7 @@ export class GameEngine {
           layout: this.activeLayout,
           player: currPlayer,
           stats: this.effectiveStats,
+          blessings: this.cachedBlessingMods,
           attackRequested,
           biomeId: this.runState.biomeId,
           godMode: this.godMode,
@@ -1796,6 +1972,14 @@ export class GameEngine {
             onEnemyDefeated: (_enemyDefId, meta) => {
               this.handleEnemyDefeatedMeta(meta);
               this.checkLayerObjectiveProgress();
+            },
+            onTryConsumeShield: () => {
+              if (this.runState.shieldCharges > 0) {
+                this.runState.shieldCharges -= 1;
+                this.markSnapshotDirty();
+                return true;
+              }
+              return false;
             },
             onLootPicked: (ingredientId, quantity) => {
               this.creditIngredient(ingredientId, quantity);
@@ -1816,7 +2000,7 @@ export class GameEngine {
               }
             },
             onSpawnerEmitChild: (parent) => {
-              if (this.runState.bigChestOpened) {
+              if (this.runState.bigChestOpened || this.runState.bossSpawned) {
                 return;
               }
               const layer = BIOMES_BY_ID.get(this.runState.biomeId)?.layers[
@@ -1953,11 +2137,11 @@ export class GameEngine {
             this.settleRun('biome_cleared');
           }
         } else if (timedOut) {
-          this.settleRun('timeout');
+          this.handleRunTimeout();
         } else if (stepResult.playerDefeated) {
           this.settleRun('player_ko');
         } else if (stepResult.enteredDescentPortal) {
-          this.advanceToNextLayer();
+          this.advanceToNextLayer(true);
         }
       }
 
@@ -2118,6 +2302,7 @@ export class GameEngine {
       this.damageDebugMult,
       this.saveData.settings.compactCone,
       this.getLayerDamageMult(),
+      this.cachedBlessingMods,
     );
   }
 
@@ -2333,8 +2518,12 @@ export class GameEngine {
       onScrollOutcome: (spawned) => {
         this.scrollMissStreak = spawned ? 0 : this.scrollMissStreak + 1;
       },
-      chestSpawnBonus: this.effectiveStats.chestSpawnBonus,
-      greenGemMult: this.effectiveStats.greenGemMult,
+      chestSpawnBonus:
+        this.effectiveStats.chestSpawnBonus +
+        this.cachedBlessingMods.extraChestsPerLayer,
+      greenGemMult:
+        this.effectiveStats.greenGemMult +
+        this.cachedBlessingMods.chestGemMultBonus,
       chests: this.combatSystem.chests,
       scrolls: this.combatSystem.scrolls,
       traps: this.combatSystem.traps,
@@ -2362,7 +2551,14 @@ export class GameEngine {
       this.runState.layerIndex - 1
     ];
     const base = layer?.clearKillTarget ?? 10;
-    return Math.max(4, Math.round(base * this.effectiveStats.portalQuotaMult));
+    return Math.max(
+      4,
+      Math.round(
+        base *
+          this.effectiveStats.portalQuotaMult *
+          this.cachedBlessingMods.quotaMult,
+      ),
+    );
   }
 
   private checkLayerObjectiveProgress(): void {
@@ -2383,25 +2579,124 @@ export class GameEngine {
           `🌀 击杀达标！中央传送门已开启，站定 0.45s 进入第 ${nextLayer} 层`,
         );
       }
-    } else if (!this.runState.bigChestSpawned) {
-      this.spawnLayer4BigChest();
+    } else if (!this.runState.bossSpawned && !this.runState.bigChestSpawned) {
+      this.spawnLayer4Boss();
     }
   }
 
-  private spawnLayer4BigChest(): void {
+  private spawnLayer4Boss(overridePos?: { readonly x: number; readonly y: number }): boolean {
+    if (this.combatSystem.enemies.some((e) => e.isBoss)) {
+      return false;
+    }
+    const boss = this.spawnSystem.spawnBiomeBoss({
+      biomeId: this.runState.biomeId,
+      layout: this.activeLayout,
+      enemies: this.combatSystem.enemies,
+      overridePos,
+    });
+    if (!boss) {
+      this.spawnLayer4BigChest();
+      return false;
+    }
+    this.runState.bossSpawned = true;
+    this.sound.play('hammer');
+    this.sound.play('portal');
+    this.renderer.camera.triggerShake(6.5, 0.28);
+    this.renderer.effects.spawnShockwave({
+      x: boss.x,
+      y: boss.y,
+      radius: Math.max(82, boss.radius * 2.3),
+      color: '#ef4444',
+      durationSec: 0.55,
+    });
+    this.renderer.effects.spawnBurst({
+      x: boss.x,
+      y: boss.y,
+      color: '#facc15',
+      count: 22,
+      speed: 185,
+      size: 5.5,
+      lifeSec: 0.62,
+      shape: 'spark',
+    });
+    const bossName = boss.bossNameZh ?? '生态头领';
+    this.showLayerBanner(`👑 ${bossName} 现身！`);
+    this.showNotice(`👑 ${bossName} 守护着黄金大宝箱！击败头领一刀开箱通关`);
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+    return true;
+  }
+
+  private spawnLayer4BigChest(
+    overrideHp?: number,
+    overridePos?: { readonly x: number; readonly y: number },
+  ): void {
     this.runState.bigChestSpawned = true;
     this.spawnSystem.spawnBigChest({
       biomeId: this.runState.biomeId,
       layerIndex: this.runState.layerIndex,
       layout: this.activeLayout,
-      greenGemMult: this.effectiveStats.greenGemMult,
+      greenGemMult:
+        this.effectiveStats.greenGemMult +
+        this.cachedBlessingMods.chestGemMultBonus,
       chests: this.combatSystem.chests,
+      overrideHp,
+      overridePos,
     });
     this.sound.play('portal');
-    this.showNotice('👑 第 4 层黄金大宝箱已出现！击破宝箱并清扫剩余怪物即可通关');
+    this.showNotice(
+      overrideHp === 1
+        ? '👑 头领已击败！一刀击破黄金大宝箱通关（时间到也会自动爆开）'
+        : '👑 第 4 层黄金大宝箱已出现！击破宝箱并清扫剩余怪物即可通关',
+    );
   }
 
-  private advanceToNextLayer(): void {
+  private getActiveBossSnapshot(): ActiveBossSnapshot | null {
+    const boss = this.combatSystem.enemies.find((e) => e.isBoss);
+    if (!boss) return null;
+    return {
+      nameZh: boss.bossNameZh ?? '生态头领',
+      hp: Math.max(0, Math.ceil(boss.hp)),
+      maxHp: boss.maxHp,
+      telegraphing: boss.bossSkillPhase === 'telegraph',
+    };
+  }
+
+  private handleRunTimeout(): boolean {
+    // Anti-frustration: if Boss is already defeated and the 1-HP Big Chest is waiting on the floor,
+    // automatically burst it open, credit all gems/spice bags, and settle as biome_cleared!
+    if (
+      this.runState.bossDefeated &&
+      this.runState.bigChestSpawned &&
+      !this.runState.bigChestOpened
+    ) {
+      this.combatSystem.forceOpenUnopenedBigChest({
+        onChestOpened: (chest) => {
+          this.creditGreenGems(chest.greenGems);
+        },
+        onSpiceBagCollected: (qty) => {
+          this.creditSpiceBags(qty);
+        },
+        onPlaySfx: (kind, worldX) => {
+          this.sound.play(kind, { pan: this.computeStereoPan(worldX) });
+        },
+        onCameraShake: (intensity, sec) => {
+          this.renderer.camera.triggerShake(intensity, sec);
+        },
+        onParticles: (opts) => {
+          this.renderer.effects.spawnBurst(opts);
+        },
+        onFloatingText: (x, y, text, color, meta) => {
+          this.renderer.effects.spawnFloatingText({ x, y, text, color, ...meta });
+        },
+      });
+      this.runState.bigChestOpened = true;
+      return this.settleRun('biome_cleared');
+    }
+    return this.settleRun('timeout');
+  }
+
+  private advanceToNextLayer(offerBlessing: boolean = false): void {
     if (this.runState.layerIndex >= 4) return;
     // Auto-collect any remaining floor loot drops before clearing layer entities
     this.combatSystem.collectAllRemainingLoot((id, qty) =>
@@ -2411,6 +2706,7 @@ export class GameEngine {
     const nextLayer = (this.runState.layerIndex + 1) as 2 | 3 | 4;
     this.runState.layerIndex = nextLayer;
     this.runState.layerKills = 0;
+    this.runState.layerKillTimeRecoveredSec = 0;
 
     // Canonical Steam Chef Knight rule: Layers 1–4 share one continuous countdown timer.
     this.combatSystem.clearLayerEntities();
@@ -2419,6 +2715,7 @@ export class GameEngine {
       this.damageDebugMult,
       this.saveData.settings.compactCone,
       this.getLayerDamageMult(),
+      this.cachedBlessingMods,
     );
     this.combatSystem.grantTransitionInvulnerability();
     this.spawnSystem.resetForNextLayer();
@@ -2440,6 +2737,24 @@ export class GameEngine {
     this.showNotice(
       `⬇️ 已进入第 ${nextLayer}/4 层！总倒计时延续 · 过门增伤 +${bonusPct}%`,
     );
+
+    if (offerBlessing) {
+      const hp = this.combatSystem.playerHealth;
+      const hpRatio = hp.max > 0 ? hp.current / hp.max : 1;
+      const choices = rollBlessingChoices({
+        nextLayer,
+        offeredIdsThisRun: this.runState.offeredBlessingIds,
+        hpRatio,
+      });
+      for (const c of choices) {
+        this.runState.offeredBlessingIds.add(c.id);
+      }
+      this.runState.pendingBlessingChoices = choices;
+      this.activeModal = 'blessing';
+      this.input.clearAll();
+      this.sound.play('ui_open');
+    }
+
     this.markSnapshotDirty();
     this.flushSnapshotNow();
   }
@@ -2453,6 +2768,12 @@ export class GameEngine {
       : reason;
     this.runState.settled = true;
     this.runState.active = false;
+    this.runState.pendingBlessingChoices = [];
+    this.runState.activeBlessings = [];
+    this.runState.offeredBlessingIds.clear();
+    this.runState.shieldCharges = 0;
+    this.cachedBlessingMods = NEUTRAL_BLESSING_MODIFIERS;
+    this.combatSystem.setActiveBlessings(NEUTRAL_BLESSING_MODIFIERS);
 
     // Auto-collect all unpicked floor loot drops before resetting the dungeon
     this.combatSystem.collectAllRemainingLoot((id, qty) =>
@@ -2569,11 +2890,57 @@ export class GameEngine {
 
   private handleEnemyDefeatedMeta(meta?: {
     readonly isElite: boolean;
+    readonly isBoss?: boolean;
+    readonly bossId?: BossId;
     readonly x: number;
     readonly y: number;
   }): void {
     this.runState.enemiesDefeated += 1;
-    if (meta?.isElite) {
+
+    // Momentum Dash blessing: recover countdown time per kill up to per-layer cap
+    const killBonusSec = this.cachedBlessingMods.killTimeBonusSec;
+    const killCapSec = this.cachedBlessingMods.killTimeLayerCapSec;
+    if (
+      killBonusSec > 0 &&
+      killCapSec > 0 &&
+      this.runState.layerKillTimeRecoveredSec < killCapSec
+    ) {
+      const grant = Math.min(
+        killBonusSec,
+        killCapSec - this.runState.layerKillTimeRecoveredSec,
+      );
+      if (grant > 0) {
+        this.runState.layerKillTimeRecoveredSec += grant;
+        this.runState.timeRemainingSec += grant;
+        if (this.runState.timeRemainingSec > this.runState.durationSec) {
+          this.runState.durationSec = this.runState.timeRemainingSec;
+        }
+      }
+    }
+
+    if (meta?.isBoss) {
+      this.runState.bossDefeated = true;
+      const bossDef = meta.bossId
+        ? BIOME_BOSSES_BY_ID.get(meta.bossId)
+        : BIOME_BOSS_BY_BIOME.get(this.runState.biomeId);
+      const bonusGems = bossDef?.bonusGreenGems ?? 2;
+      this.creditGreenGems(bonusGems);
+      this.renderer.effects.spawnFloatingText({
+        x: meta.x,
+        y: meta.y - 54,
+        text: `+${bonusGems} 💎`,
+        color: '#4ade80',
+        isCrit: true,
+      });
+      triggerHaptic(
+        [28, 24, 52],
+        this.saveData.settings.hapticsEnabled,
+      );
+      if (!this.runState.bigChestSpawned) {
+        this.spawnLayer4BigChest(1, { x: meta.x, y: meta.y });
+      }
+      this.markSnapshotDirty();
+    } else if (meta?.isElite) {
       this.runState.elitesDefeated += 1;
       this.runState.layerKills += ELITE_ENEMY_CONFIG.killQuotaValue;
       const biomeOrder = BIOMES_BY_ID.get(this.runState.biomeId)?.order ?? 1;
@@ -3021,6 +3388,7 @@ export class GameEngine {
       timeRemainingSec: this.runState.timeRemainingSec,
       playerInvulnerableSec: hp.invulnerableTimerSec,
       playerHitFlashSec: hp.hitFlashTimerSec,
+      playerShieldCharges: this.runState.shieldCharges,
       adrenalineRemainingSec: this.combatSystem.getAdrenalineRemainingSec(),
       attackCooldownRatio: cooldownRatio,
       cleaverTier,

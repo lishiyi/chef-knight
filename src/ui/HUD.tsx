@@ -3,7 +3,9 @@ import { HP_PER_CHEF_HAT } from '@/config/constants';
 import {
   ACHIEVEMENTS,
   BIOMES_BY_ID,
+  BLESSINGS_BY_ID,
   CORE_SPRITES,
+  formatBlessingTitle,
   formatNumber,
   getAchievementSpriteUrl,
   getCurrencySpriteUrl,
@@ -14,6 +16,7 @@ import {
   QUEST_TEMPLATES_BY_ID,
   RECIPES_BY_ID,
   t,
+  type BlessingRarity,
   type ControlMode,
   type SignatureSkillId,
 } from '@/data';
@@ -733,7 +736,11 @@ export const HUD = memo(function HUD({
                     </span>
                   ) : snapshot.run.bigChestSpawned ? (
                     <span className="font-mono text-[11px] font-black text-amber-300 sm:text-xs">
-                      👑 {isCompactLandscape ? '大宝箱' : '大宝箱已现'}
+                      👑 {isCompactLandscape ? '大宝箱' : '一刀开箱'}
+                    </span>
+                  ) : snapshot.run.activeBoss ? (
+                    <span className="font-mono text-[11px] font-black text-rose-300 sm:text-xs">
+                      👹 {isCompactLandscape ? '头领战' : '生态头领'}
                     </span>
                   ) : snapshot.run.layerPortalOpen ? (
                     <span className="font-mono text-[11px] font-black text-sky-300 sm:text-xs">
@@ -896,12 +903,51 @@ export const HUD = memo(function HUD({
                 ⚔️ +{Math.round((snapshot.run.layerDamageMult - 1) * 100)}%
               </span>
             )}
+            {snapshot.run.shieldCharges > 0 && (
+              <span
+                data-testid="hud-shield-badge"
+                className="shrink-0 rounded border border-sky-400/70 bg-sky-500/25 px-1.5 py-px text-[10px] font-black text-sky-200"
+              >
+                🛡️×{snapshot.run.shieldCharges}
+              </span>
+            )}
             {snapshot.run.adrenalineRemainingSec > 0 && (
               <span
                 data-testid="hud-adrenaline-badge"
                 className="shrink-0 animate-pulse rounded border border-yellow-400/80 bg-yellow-500/28 px-1.5 py-px text-[10px] font-black text-yellow-200"
               >
                 ⚡ {snapshot.run.adrenalineRemainingSec.toFixed(1)}s
+              </span>
+            )}
+            {snapshot.run.activeBlessings.length > 0 && (
+              <span
+                data-testid="hud-active-blessings"
+                className="flex shrink-0 items-center gap-1"
+              >
+                {snapshot.run.activeBlessings.map((entry) => {
+                  const bDef = BLESSINGS_BY_ID.get(entry.id);
+                  if (!bDef) return null;
+                  const rarityPillClass: Record<BlessingRarity, string> = {
+                    common: 'border-stone-400/70 bg-stone-600/35 text-stone-100',
+                    uncommon: 'border-blue-400/80 bg-blue-600/35 text-blue-100',
+                    rare: 'border-purple-400/80 bg-purple-600/35 text-purple-100',
+                    epic: 'border-orange-400/90 bg-orange-600/40 text-orange-100',
+                  };
+                  return (
+                    <span
+                      key={entry.id}
+                      title={`${formatBlessingTitle(bDef, entry.rarity)}：${bDef.tiers[entry.rarity].descZh}`}
+                      className={`rounded border px-1 py-px text-[10px] font-black ${rarityPillClass[entry.rarity]}`}
+                    >
+                      {bDef.icon}
+                      {!isCompactLandscape && (
+                        <span className="ml-0.5">
+                          {formatBlessingTitle(bDef, entry.rarity)}
+                        </span>
+                      )}
+                    </span>
+                  );
+                })}
               </span>
             )}
 
@@ -930,8 +976,75 @@ export const HUD = memo(function HUD({
             )}
           </aside>
 
+          {/* Dedicated Top-Center Layer 4 Biome Mini-Boss HP Bar */}
+          {snapshot.run.activeBoss && (
+            <div
+              data-testid="hud-boss-bar"
+              className={`pointer-events-none fixed right-0 left-0 z-30 flex justify-center px-3 ${
+                isCompactLandscape
+                  ? 'top-[max(4.55rem,calc(env(safe-area-inset-top)+4.3rem))]'
+                  : 'top-[6.25rem]'
+              }`}
+            >
+              <div
+                className={`ck-wood-pill flex w-full flex-col rounded-2xl transition-colors ${
+                  snapshot.run.activeBoss.telegraphing
+                    ? 'border-rose-400 ring-2 ring-rose-500/55'
+                    : ''
+                } ${
+                  isCompactLandscape
+                    ? 'max-w-[300px] gap-0.5 px-3 py-1'
+                    : 'max-w-[420px] gap-1 px-4 py-1.5'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={`truncate font-black text-amber-100 ${
+                      isCompactLandscape ? 'text-[11px]' : 'text-xs'
+                    }`}
+                  >
+                    👑 {snapshot.run.activeBoss.nameZh}
+                  </span>
+                  <span
+                    className={`shrink-0 font-mono font-black text-rose-200 ${
+                      isCompactLandscape ? 'text-[10px]' : 'text-xs'
+                    }`}
+                  >
+                    {snapshot.run.activeBoss.hp} / {snapshot.run.activeBoss.maxHp}
+                  </span>
+                </div>
+                <div
+                  className={`w-full overflow-hidden rounded-full border-2 border-[#2b1507] bg-[#1e100a] ${
+                    isCompactLandscape ? 'h-2.5' : 'h-3.5'
+                  }`}
+                >
+                  <div
+                    className={`h-full transition-[width] duration-100 ${
+                      snapshot.run.activeBoss.telegraphing
+                        ? 'bg-gradient-to-r from-[#f97316] via-[#ef4444] to-[#fde047]'
+                        : 'bg-gradient-to-r from-[#991b1b] via-[#dc2626] to-[#f59e0b]'
+                    }`}
+                    style={{
+                      width: `${Math.max(
+                        0,
+                        Math.min(
+                          100,
+                          Math.round(
+                            (snapshot.run.activeBoss.hp /
+                              Math.max(1, snapshot.run.activeBoss.maxHp)) *
+                              100,
+                          ),
+                        ),
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Center-Top Layer Transition Banner */}
-          {snapshot.layerBanner && (
+          {snapshot.layerBanner && !snapshot.run.activeBoss && (
             <div
               className={`pointer-events-none fixed right-0 left-0 z-30 flex justify-center ${
                 isCompactLandscape

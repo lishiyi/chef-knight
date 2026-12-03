@@ -281,6 +281,24 @@ export function DebugPanel({
             >
               👑 召唤精英食材怪
             </button>
+            <button
+              type="button"
+              data-testid="debug-open-blessing"
+              disabled={!inDungeon}
+              onClick={() => actions.openBlessingChoice()}
+              className="rounded border border-purple-500/70 bg-purple-950/60 px-2 py-1.5 text-[11px] font-bold text-purple-200 transition hover:bg-purple-900/70 disabled:opacity-40"
+            >
+              🔥 灶火祝福三选一
+            </button>
+            <button
+              type="button"
+              data-testid="debug-spawn-boss"
+              disabled={!inDungeon}
+              onClick={() => actions.spawnBoss()}
+              className="rounded border border-rose-500/70 bg-rose-950/60 px-2 py-1.5 text-[11px] font-bold text-rose-200 transition hover:bg-rose-900/70 disabled:opacity-40"
+            >
+              👹 召唤生态头领
+            </button>
           </div>
         </section>
 

@@ -1,4 +1,4 @@
-import type { TrapMechanic } from '@/data';
+import type { BossId, BossSkillPattern, TrapMechanic } from '@/data';
 
 /**
  * Pure TypeScript runtime entity definitions for active dungeon runs.
@@ -36,6 +36,15 @@ export interface EnemyEntity {
   spawnAgeSec?: number;
   /** True for high-value Golden Elite Ingredient Monsters (larger, crowned, burst loot). */
   readonly isElite?: boolean;
+  /** True for Layer 4 Biome Mini-Boss guarding the Golden Big Chest. */
+  readonly isBoss?: boolean;
+  readonly bossId?: BossId;
+  readonly bossNameZh?: string;
+  readonly bossPattern?: BossSkillPattern;
+  bossSkillPhase?: 'idle' | 'telegraph' | 'executing';
+  bossSkillTimerSec?: number;
+  bossSkillCooldownSec?: number;
+  bossSkillCount?: number;
 }
 
 export interface EnemyProjectileEntity {

@@ -1,5 +1,6 @@
 import { BIG_CHEST_BASE_HP, ELITE_ENEMY_CONFIG } from '@/config/constants';
 import {
+  BIOME_BOSS_BY_BIOME,
   BIOMES_BY_ID,
   ENEMIES_BY_ID,
   RECIPES,
@@ -334,25 +335,38 @@ export class SpawnSystem implements IGameSystem {
     }
   }
 
-  /** Spawns the golden Layer 4 Big Chest near arena center with biome-scaled HP to smash open. */
+  /** Spawns the golden Layer 4 Big Chest near arena center (1 HP when dropped by a defeated Biome Boss). */
   spawnBigChest(options: {
     biomeId: BiomeId;
     layerIndex: 1 | 2 | 3 | 4;
     layout: SceneLayout;
     greenGemMult: number;
     chests: DungeonChestEntity[];
+    overrideHp?: number;
+    overridePos?: { readonly x: number; readonly y: number };
   }): DungeonChestEntity {
-    const { biomeId, layerIndex, layout, greenGemMult, chests } = options;
+    const {
+      biomeId,
+      layerIndex,
+      layout,
+      greenGemMult,
+      chests,
+      overrideHp,
+      overridePos,
+    } = options;
     const biome = BIOMES_BY_ID.get(biomeId);
     const layer = biome?.layers[layerIndex - 1];
     const maxGems = layer ? layer.greenGemRange[1] : 4;
     const biomeOrder = biome?.order ?? 1;
-    const bigHp = Math.round(BIG_CHEST_BASE_HP * Math.pow(2.2, biomeOrder - 1));
+    const bigHp =
+      overrideHp !== undefined
+        ? Math.max(1, Math.round(overrideHp))
+        : Math.round(BIG_CHEST_BASE_HP * Math.pow(2.2, biomeOrder - 1));
     this.entitySeq += 1;
     const chest: DungeonChestEntity = {
       id: `big_chest_${this.entitySeq}`,
-      x: layout.width / 2,
-      y: layout.height / 2,
+      x: overridePos?.x ?? layout.width / 2,
+      y: overridePos?.y ?? layout.height / 2,
       radius: 32,
       greenGems: Math.max(5, Math.round(maxGems * 2 * Math.max(1, greenGemMult))),
       isBigChest: true,
@@ -363,6 +377,62 @@ export class SpawnSystem implements IGameSystem {
     };
     chests.push(chest);
     return chest;
+  }
+
+  /** Spawns the Layer 4 Biome Mini-Boss guarding the Golden Big Chest. */
+  spawnBiomeBoss(options: {
+    biomeId: BiomeId;
+    layout: SceneLayout;
+    enemies: EnemyEntity[];
+    overridePos?: { readonly x: number; readonly y: number };
+  }): EnemyEntity | null {
+    const { biomeId, layout, enemies, overridePos } = options;
+    const bossDef = BIOME_BOSS_BY_BIOME.get(biomeId);
+    if (!bossDef) {
+      return null;
+    }
+
+    const minX = (layout.walkableMinX ?? layout.wallThickness) + bossDef.radius + 24;
+    const maxX = (layout.walkableMaxX ?? layout.width - layout.wallThickness) - bossDef.radius - 24;
+    const minY = (layout.walkableMinY ?? layout.wallThickness) + bossDef.radius + 24;
+    const maxY = (layout.walkableMaxY ?? layout.height - layout.wallThickness) - bossDef.radius - 24;
+    const cx = Math.max(minX, Math.min(maxX, overridePos?.x ?? layout.width / 2));
+    const cy = Math.max(minY, Math.min(maxY, overridePos?.y ?? layout.height * 0.52));
+
+    this.entitySeq += 1;
+    const boss: EnemyEntity = {
+      id: `boss_${this.entitySeq}`,
+      defId: bossDef.lootEnemyId,
+      x: cx,
+      y: cy,
+      vx: 0,
+      vy: 0,
+      knockbackVx: 0,
+      knockbackVy: 0,
+      radius: bossDef.radius,
+      hp: bossDef.maxHp,
+      maxHp: bossDef.maxHp,
+      contactDamage: 0,
+      moveSpeed: bossDef.moveSpeed,
+      hitFlashTimerSec: 0,
+      aiTimerSec: 1.1,
+      spawnedChildrenCount: 0,
+      chargePhase: 'idle',
+      chargeDirX: 0,
+      chargeDirY: 1,
+      spawnAgeSec: 0,
+      isBoss: true,
+      bossId: bossDef.id,
+      bossNameZh: bossDef.nameZh,
+      bossPattern: bossDef.pattern,
+      bossSkillPhase: 'idle',
+      bossSkillTimerSec: 1.2,
+      bossSkillCooldownSec: bossDef.cooldownSec,
+      bossSkillCount: 0,
+    };
+
+    enemies.push(boss);
+    return boss;
   }
 
   /** Creates a center-arena portal leading to the next dungeon layer with anti-accidental entry grace & channel ring. */
@@ -391,6 +461,7 @@ export class SpawnSystem implements IGameSystem {
     playerX: number;
     playerY: number;
     spawnDensityMult: number;
+    extraElitesPerLayer?: number;
     enemies: EnemyEntity[];
     onEliteSpawned?: (enemy: EnemyEntity) => void;
     rng?: () => number;
@@ -403,6 +474,7 @@ export class SpawnSystem implements IGameSystem {
       playerX,
       playerY,
       spawnDensityMult,
+      extraElitesPerLayer = 0,
       enemies,
       onEliteSpawned,
       rng = Math.random,
@@ -453,8 +525,8 @@ export class SpawnSystem implements IGameSystem {
 
     this.regularSpawnsSinceLayerStart += 1;
 
-    // Roll for a Golden Elite Ingredient Monster (max 1 active at once; guaranteed 1 per layer, up to 2 on L3-L4)
-    const maxElitesForLayer = layerIndex >= 3 ? 2 : 1;
+    // Roll for a Golden Elite Ingredient Monster (max 1 active at once; guaranteed 1 per layer, boosted by Golden Bait blessing)
+    const maxElitesForLayer = (layerIndex >= 3 ? 2 : 1) + Math.max(0, extraElitesPerLayer);
     const hasActiveElite = enemies.some((e) => e.isElite);
     let spawnAsElite = false;
     if (!hasActiveElite && this.elitesSpawnedThisLayer < maxElitesForLayer) {
@@ -464,7 +536,8 @@ export class SpawnSystem implements IGameSystem {
             ELITE_ENEMY_CONFIG.guaranteedAfterSpawns ||
           rng() < ELITE_ENEMY_CONFIG.earlyRollChance;
       } else {
-        spawnAsElite = rng() < ELITE_ENEMY_CONFIG.secondRollChance;
+        const boostChance = extraElitesPerLayer > 0 ? 0.24 : ELITE_ENEMY_CONFIG.secondRollChance;
+        spawnAsElite = rng() < boostChance;
       }
     }
 

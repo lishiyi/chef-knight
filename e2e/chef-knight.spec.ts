@@ -22,6 +22,18 @@ const EXPECTED_NEW_SPRITES = [
   'assets/art/biome_freezer.webp',
   'assets/art/floor_volcano.webp',
   'assets/art/floor_freezer.webp',
+  'assets/sprites/boss_mushroom_king.webp',
+  'assets/sprites/boss_mushroom_king_action.webp',
+  'assets/sprites/boss_kraken_chef.webp',
+  'assets/sprites/boss_kraken_chef_action.webp',
+  'assets/sprites/boss_pineapple_titan.webp',
+  'assets/sprites/boss_pineapple_titan_action.webp',
+  'assets/sprites/boss_pepperoni_duke.webp',
+  'assets/sprites/boss_pepperoni_duke_action.webp',
+  'assets/sprites/boss_ember_wyrm.webp',
+  'assets/sprites/boss_ember_wyrm_action.webp',
+  'assets/sprites/boss_frost_yeti_king.webp',
+  'assets/sprites/boss_frost_yeti_king_action.webp',
 ];
 
 const EXPECTED_BGM_TRACKS = [
@@ -261,9 +273,39 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     await page.keyboard.press('Backquote');
     await page.getByTestId('debug-biome-frostbite_freezer').click();
     await page.keyboard.press('Backquote');
-    await page.waitForTimeout(1200);
+    await page.waitForTimeout(1000);
     if (SCREENSHOT_DIR) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_biome6_freezer.png') });
+    }
+
+    // Trigger Between-Layer Stove Blessing 3-choice modal, verify Esc cannot bypass, select a card
+    await page.keyboard.press('Backquote');
+    await page.getByTestId('debug-open-blessing').click();
+    await page.keyboard.press('Backquote');
+    const blessingModal = page.getByTestId('blessing-modal');
+    await expect(blessingModal).toBeVisible();
+    await expect(page.getByTestId('blessing-card-0')).toBeVisible();
+    await expect(page.getByTestId('blessing-card-1')).toBeVisible();
+    await expect(page.getByTestId('blessing-card-2')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(blessingModal).toBeVisible();
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_blessing_modal.png') });
+    }
+    await page.getByTestId('blessing-card-0').click();
+    await expect(blessingModal).toBeHidden();
+    await expect(page.getByTestId('hud-active-blessings')).toBeVisible();
+
+    // Summon Layer 4 Biome Mini-Boss (Frost Yeti King) and verify Boss HP Bar + bespoke sprite render
+    await page.keyboard.press('Backquote');
+    await page.getByTestId('debug-spawn-boss').click();
+    await page.keyboard.press('Backquote');
+    const bossBar = page.getByTestId('hud-boss-bar');
+    await expect(bossBar).toBeVisible();
+    await expect(bossBar).toContainText('极地雪怪之王');
+    await page.waitForTimeout(900);
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_boss_fight.png') });
     }
 
     // Return to Kitchen so Featured Dish rolls, then verify Quest Board & Featured Dish separation
@@ -382,6 +424,25 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     await page.getByTestId('skill-view-stove').click();
     await page.getByTestId('skill-fit-all').click();
     await expect(page.getByTestId('skill-node-top_obsidian_cleaver')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // Mobile 844x390 Blessing 3-choice modal single-screen fit check
+    await page.keyboard.press('Backquote');
+    await page.getByTestId('debug-biome-fungal_foyer').click();
+    await page.getByTestId('debug-open-blessing').click();
+    await page.keyboard.press('Backquote');
+    const mobileBlessing = page.getByTestId('blessing-modal');
+    await expect(mobileBlessing).toBeVisible();
+    const mobileBlessingCard = mobileBlessing.locator('.ck-parchment').first();
+    const mbBox = await mobileBlessingCard.boundingBox();
+    expect(mbBox).not.toBeNull();
+    expect(mbBox!.width).toBeLessThanOrEqual(844);
+    expect(mbBox!.height).toBeLessThanOrEqual(390);
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_mobile_blessing.png') });
+    }
+    await page.getByTestId('blessing-card-1').click();
+    await expect(mobileBlessing).toBeHidden();
 
     expect(pageErrors).toEqual([]);
     await context.close();

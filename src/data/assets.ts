@@ -1,3 +1,4 @@
+import { BIOME_BOSSES, type BossId } from './bosses';
 import { ENEMIES } from './enemies';
 import { INGREDIENTS } from './ingredients';
 import { RECIPES } from './recipes';
@@ -109,6 +110,14 @@ export const ENEMY_ACTION_SPRITES: Readonly<Record<string, string>> = {
 
 export function getEnemyActionSpriteUrl(enemyId: string): string | null {
   return ENEMY_ACTION_SPRITES[enemyId] ?? null;
+}
+
+export function getBossSpriteUrl(bossId: BossId): string {
+  return assetUrl(`sprites/${bossId}.webp`);
+}
+
+export function getBossActionSpriteUrl(bossId: BossId): string {
+  return assetUrl(`sprites/${bossId}_action.webp`);
 }
 
 export interface BgmTrackSpec {
@@ -280,6 +289,8 @@ export function getAllCanvasAssetUrls(): readonly string[] {
     getSignatureSpriteUrl('spinning_spatulas'),
     ...ENEMIES.map((e) => getEnemySpriteUrl(e.id)),
     ...Object.values(ENEMY_ACTION_SPRITES),
+    ...BIOME_BOSSES.map((b) => getBossSpriteUrl(b.id)),
+    ...BIOME_BOSSES.map((b) => getBossActionSpriteUrl(b.id)),
     ...INGREDIENTS.map((i) => getIngredientSpriteUrl(i.id)),
     ...RECIPES.map((r) => getDishSpriteUrl(r.id)),
   ];

@@ -5,10 +5,13 @@ import {
 } from '@/config/constants';
 import {
   ART_ASSETS,
+  BIOME_BOSSES_BY_ID,
   CORE_SPRITES,
   ENEMIES_BY_ID,
   getBiomeFloorUrl,
   getBiomeObstacleSpriteUrl,
+  getBossActionSpriteUrl,
+  getBossSpriteUrl,
   getDishSpriteUrl,
   getEnemyActionSpriteUrl,
   getEnemySpriteUrl,
@@ -117,6 +120,7 @@ export interface SceneRenderPayload {
   readonly timeRemainingSec: number;
   readonly playerInvulnerableSec: number;
   readonly playerHitFlashSec: number;
+  readonly playerShieldCharges?: number;
   readonly adrenalineRemainingSec?: number;
   readonly attackCooldownRatio: number;
   readonly cleaverTier?: 0 | 1 | 2 | 3;
@@ -2431,11 +2435,23 @@ export class CanvasRenderer {
     elapsedSec: number,
   ): void {
     for (const enemy of enemies) {
-      if (!this.isInView(enemy.x, enemy.y, enemy.radius + 90)) continue;
+      if (!this.isInView(enemy.x, enemy.y, enemy.radius + 130)) continue;
       const def = ENEMIES_BY_ID.get(enemy.defId);
-      const baseSpriteUrl = getEnemySpriteUrl(enemy.defId);
-      const actionSpriteUrl = getEnemyActionSpriteUrl(enemy.defId);
+      const bossDef =
+        enemy.isBoss && enemy.bossId
+          ? BIOME_BOSSES_BY_ID.get(enemy.bossId)
+          : undefined;
+      const baseSpriteUrl = bossDef
+        ? getBossSpriteUrl(bossDef.id)
+        : getEnemySpriteUrl(enemy.defId);
+      const actionSpriteUrl = bossDef
+        ? getBossActionSpriteUrl(bossDef.id)
+        : getEnemyActionSpriteUrl(enemy.defId);
       const isFlashing = enemy.hitFlashTimerSec > 0;
+      const isBossTelegraph =
+        Boolean(bossDef) && enemy.bossSkillPhase === 'telegraph';
+      const isBossExecuting =
+        Boolean(bossDef) && enemy.bossSkillPhase === 'executing';
       const isChargingTelegraph = enemy.chargePhase === 'telegraph';
       const isActivelyCharging = enemy.chargePhase === 'dashing';
       const phaseSeed = enemy.x * 0.03 + enemy.y * 0.02;
@@ -2451,7 +2467,91 @@ export class CanvasRenderer {
       let squashY: number;
       let flipX: number;
 
-      if (anim) {
+      if (bossDef) {
+        const netVx = enemy.vx - enemy.knockbackVx;
+        let facing: 1 | -1 = this.enemyAnimFacing.get(enemy) ?? 1;
+        if (netVx < -10) facing = -1;
+        else if (netVx > 10) facing = 1;
+        this.enemyAnimFacing.set(enemy, facing);
+        flipX = facing;
+
+        switch (bossDef.animStyle) {
+          case 'royal_bounce': {
+            walkFreq = 6.2;
+            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+            const absW = Math.abs(walkWave);
+            hop = absW * 8.5;
+            tiltRad = walkWave * 0.08;
+            squashY = 0.91 + absW * 0.16;
+            squashX = 2 - squashY;
+            break;
+          }
+          case 'tentacle_glide': {
+            isFloater = true;
+            walkFreq = 4.6;
+            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+            hop = 7 + walkWave * 4.5;
+            tiltRad = walkWave * 0.11;
+            squashX = 0.95 + Math.abs(walkWave) * 0.1;
+            squashY = 2 - squashX;
+            break;
+          }
+          case 'heavy_stomp': {
+            walkFreq = 5.4;
+            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+            const absW = Math.abs(walkWave);
+            hop = absW * 4.2;
+            tiltRad = walkWave * 0.09;
+            squashY = 0.93 + absW * 0.11;
+            squashX = 2 - squashY;
+            break;
+          }
+          case 'ooze_surge': {
+            walkFreq = 7.2;
+            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+            const absW = Math.abs(walkWave);
+            hop = absW * 5.2;
+            tiltRad = walkWave * 0.06;
+            squashY = 0.87 + absW * 0.22;
+            squashX = 2 - squashY;
+            break;
+          }
+          case 'dragon_hover': {
+            isFloater = true;
+            walkFreq = 5.2;
+            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+            hop = 10 + walkWave * 5.6;
+            tiltRad = walkWave * 0.09;
+            squashY = 0.96 + Math.cos(elapsedSec * walkFreq + phaseSeed) * 0.06;
+            squashX = 2 - squashY;
+            break;
+          }
+          case 'yeti_lumber': {
+            walkFreq = 5.0;
+            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+            const absW = Math.abs(walkWave);
+            hop = absW * 4.8;
+            tiltRad = walkWave * 0.105;
+            squashY = 0.94 + absW * 0.1;
+            squashX = 2 - squashY;
+            break;
+          }
+        }
+
+        if (isBossTelegraph) {
+          // Charged windup squash + aggressive lean
+          squashX = 1.14 + Math.sin(elapsedSec * 28) * 0.04;
+          squashY = 0.88 - Math.sin(elapsedSec * 28) * 0.03;
+          tiltRad = Math.sin(elapsedSec * 36) * 0.08;
+        } else if (isBossExecuting) {
+          squashX = 1.1;
+          squashY = 0.92;
+        } else if (isFlashing) {
+          squashX = 1.16;
+          squashY = 0.86;
+          tiltRad = -0.11;
+        }
+      } else if (anim) {
         // Opt-in procedural animation for Fire & Ice monsters (facing hysteresis on net velocity)
         const netVx = enemy.vx - enemy.knockbackVx;
         let facing: 1 | -1 = this.enemyAnimFacing.get(enemy) ?? 1;
@@ -2563,10 +2663,12 @@ export class CanvasRenderer {
       }
 
       const speedSq = enemy.vx * enemy.vx + enemy.vy * enemy.vy;
-      // Show expressive 2nd action frame on telegraph/charge/hit or brisk stride peak
+      // Show expressive 2nd action frame on telegraph/charge/skill execution or brisk stride peak
       const wantActionFrame =
         actionSpriteUrl !== null &&
-        (isChargingTelegraph ||
+        (isBossTelegraph ||
+          isBossExecuting ||
+          isChargingTelegraph ||
           isActivelyCharging ||
           (speedSq > 400 && walkWave > 0.32) ||
           (enemy.moveSpeed === 0 && Math.sin(elapsedSec * 2.4 + phaseSeed) > 0.55));
@@ -2589,8 +2691,8 @@ export class CanvasRenderer {
         const ringR = enemy.radius * (0.7 + emergeT * 1.15);
         ctx.save();
         ctx.globalAlpha = (1 - emergeT) * 0.75;
-        ctx.strokeStyle = def?.visual.strokeColor ?? '#fde047';
-        ctx.lineWidth = 2.6 * (1 - emergeT * 0.5);
+        ctx.strokeStyle = bossDef?.auraColor ?? def?.visual.strokeColor ?? '#fde047';
+        ctx.lineWidth = (bossDef ? 4.2 : 2.6) * (1 - emergeT * 0.5);
         ctx.beginPath();
         ctx.ellipse(
           enemy.x,
@@ -2609,13 +2711,104 @@ export class CanvasRenderer {
         ctx,
         enemy.x,
         enemy.y + enemy.radius * 0.96,
-        enemy.radius * (1.24 - hop * 0.028) * emergeScale,
+        enemy.radius * (1.24 - hop * 0.024) * emergeScale,
         enemy.radius * 0.45 * emergeScale,
         isFloater ? 0.34 : 0.48,
       );
 
-      // Golden Elite Ingredient Monster: pulsing ground aura + slowly rotating dashed gold ring
-      if (enemy.isElite) {
+      // Layer 4 Biome Boss: Double counter-rotating crimson & gold arcane boss ring + warm glow
+      if (bossDef) {
+        const bossPulse = 0.5 + 0.5 * Math.sin(elapsedSec * 5.8);
+        const bossGlow = this.getGlowSprite(bossDef.auraRgb);
+        if (bossGlow) {
+          const gr = enemy.radius * (2.5 + bossPulse * 0.25) * emergeScale;
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = isBossTelegraph ? 0.58 : 0.38 + bossPulse * 0.14;
+          ctx.drawImage(bossGlow, enemy.x - gr, enemy.y - gr, gr * 2, gr * 2);
+          ctx.restore();
+        }
+        // Outer crimson dashed ring (clockwise)
+        ctx.save();
+        ctx.translate(enemy.x, enemy.y + enemy.radius * 0.82);
+        ctx.scale(1, 0.45);
+        ctx.rotate(elapsedSec * 0.85);
+        ctx.beginPath();
+        ctx.arc(0, 0, enemy.radius * (1.58 + bossPulse * 0.08) * emergeScale, 0, Math.PI * 2);
+        ctx.strokeStyle = isBossTelegraph
+          ? 'rgba(248, 113, 113, 0.95)'
+          : `rgba(239, 68, 68, ${(0.68 + bossPulse * 0.22).toFixed(2)})`;
+        ctx.lineWidth = 4;
+        ctx.setLineDash([14, 7]);
+        ctx.stroke();
+        // Inner royal gold ring (counter-clockwise)
+        ctx.rotate(-elapsedSec * 2.1);
+        ctx.beginPath();
+        ctx.arc(0, 0, enemy.radius * (1.26 + bossPulse * 0.05) * emergeScale, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(250, 204, 21, ${(0.78 + bossPulse * 0.2).toFixed(2)})`;
+        ctx.lineWidth = 2.8;
+        ctx.setLineDash([8, 6]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // Boss Skill Telegraph Ground Indicators (crystal-clear fair dodge warning!)
+        if (isBossTelegraph) {
+          const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 24);
+          const isChargeTelegraph =
+            bossDef.pattern === 'charge_slam' ||
+            bossDef.pattern === 'frost_charge' ||
+            (bossDef.pattern === 'hybrid_volley' &&
+              (enemy.bossSkillCount ?? 0) % 2 === 1);
+
+          if (isChargeTelegraph) {
+            const angle = Math.atan2(enemy.chargeDirY, enemy.chargeDirX);
+            const laneLen = 285;
+            const laneHalfW = enemy.radius * 0.82;
+            ctx.save();
+            ctx.translate(enemy.x, enemy.y);
+            ctx.rotate(angle);
+            ctx.fillStyle = `rgba(239, 68, 68, ${(0.18 + pulse * 0.14).toFixed(2)})`;
+            this.fillRoundedRect(ctx, 0, -laneHalfW, laneLen, laneHalfW * 2, 12);
+            ctx.strokeStyle = `rgba(254, 202, 202, ${(0.72 + pulse * 0.24).toFixed(2)})`;
+            ctx.lineWidth = 3;
+            ctx.setLineDash([12, 8]);
+            this.strokeRoundedRect(ctx, 0, -laneHalfW, laneLen, laneHalfW * 2, 12);
+            ctx.setLineDash([]);
+            // Bold directional arrow chevron near tip
+            ctx.fillStyle = '#fde047';
+            ctx.beginPath();
+            ctx.moveTo(laneLen + 10, 0);
+            ctx.lineTo(laneLen - 18, -16);
+            ctx.lineTo(laneLen - 10, 0);
+            ctx.lineTo(laneLen - 18, 16);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          } else {
+            const warnR = enemy.radius * 2.15;
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(enemy.x, enemy.y, warnR, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(239, 68, 68, ${(0.12 + pulse * 0.1).toFixed(2)})`;
+            ctx.fill();
+            ctx.strokeStyle = `rgba(252, 165, 165, ${(0.65 + pulse * 0.3).toFixed(2)})`;
+            ctx.lineWidth = 2.6;
+            ctx.setLineDash([10, 6]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            const rippleT = (elapsedSec * 2.4) % 1;
+            const rippleR = enemy.radius + (warnR - enemy.radius) * rippleT;
+            ctx.beginPath();
+            ctx.arc(enemy.x, enemy.y, rippleR, 0, Math.PI * 2);
+            ctx.strokeStyle = `rgba(253, 224, 71, ${(0.72 * (1 - rippleT)).toFixed(2)})`;
+            ctx.lineWidth = 2.4;
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+      } else if (enemy.isElite) {
+        // Golden Elite Ingredient Monster: pulsing ground aura + slowly rotating dashed gold ring
         const elitePulse = 0.5 + 0.5 * Math.sin(elapsedSec * 5.2 + phaseSeed);
         const eliteGlow = this.getGlowSprite('250,204,21');
         if (eliteGlow) {
@@ -2640,7 +2833,7 @@ export class CanvasRenderer {
         ctx.restore();
       }
 
-      if (isChargingTelegraph) {
+      if (isChargingTelegraph && !bossDef) {
         const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 24);
         if (def?.aiType === 'snapper') {
           const snapR = def.aiParams?.['snapRange'] ?? 84;
@@ -2681,9 +2874,26 @@ export class CanvasRenderer {
       }
 
       if (img) {
-        const sz = enemy.radius * 3.45;
+        const sz = bossDef ? enemy.radius * 3.15 : enemy.radius * 3.45;
+        const shudderX = isBossTelegraph ? Math.sin(elapsedSec * 44) * 3.2 : 0;
+
+        // Motion afterimage ghosts during Boss charge dash
+        if (bossDef && isBossExecuting && speedSq > 16000) {
+          for (let g = 2; g >= 1; g -= 1) {
+            ctx.save();
+            ctx.globalAlpha = g === 1 ? 0.3 : 0.16;
+            ctx.translate(
+              enemy.x - enemy.chargeDirX * g * 20,
+              enemy.y - enemy.chargeDirY * g * 20 + enemy.radius * 0.88 - hop,
+            );
+            ctx.scale(flipX * squashX * emergeScale, squashY * emergeScale);
+            ctx.drawImage(img, -sz / 2, -sz * 0.8, sz, sz);
+            ctx.restore();
+          }
+        }
+
         ctx.save();
-        ctx.translate(enemy.x, enemy.y + enemy.radius * 0.88 - hop);
+        ctx.translate(enemy.x + shudderX, enemy.y + enemy.radius * 0.88 - hop);
         ctx.rotate(tiltRad * flipX);
         ctx.scale(flipX * squashX * emergeScale, squashY * emergeScale);
         if (isEmerging) {
@@ -2703,15 +2913,15 @@ export class CanvasRenderer {
         ctx.arc(enemy.x, enemy.y, enemy.radius, 0, Math.PI * 2);
         ctx.fillStyle = isFlashing
           ? '#ffffff'
-          : (def?.visual.fillColor ?? '#ef4444');
+          : (bossDef?.auraColor ?? def?.visual.fillColor ?? '#ef4444');
         ctx.fill();
-        ctx.lineWidth = 3;
+        ctx.lineWidth = bossDef ? 4 : 3;
         ctx.strokeStyle = '#2b1b12';
         ctx.stroke();
       }
 
       // Zero-GC elemental micro-particles (<=3 tiny dots) for Fire & Ice monsters
-      if (anim && this.graphicsQuality !== 'low') {
+      if (anim && !bossDef && this.graphicsQuality !== 'low') {
         const isFire =
           anim.style === 'bounce_fiery' ||
           anim.style === 'sizzle_pulse' ||
@@ -2740,8 +2950,8 @@ export class CanvasRenderer {
         }
       }
 
-      // Golden Elite overhead hand-drawn crown + rising golden star sparkles
-      if (enemy.isElite) {
+      // Golden Elite overhead hand-drawn crown + rising golden star sparkles (Bosses wear bespoke crowns in their sprite art)
+      if (enemy.isElite && !bossDef) {
         const crownBob = Math.sin(elapsedSec * 6.5 + phaseSeed) * 2.4;
         const crownX = enemy.x;
         const crownY = enemy.y - enemy.radius * 1.52 - hop + crownBob;
@@ -2816,7 +3026,7 @@ export class CanvasRenderer {
       }
 
       // Cozy biome micro-behavior visual: Clam Snapper closed shell shield arc
-      if (enemy.defId === 'clam_snapper' && enemy.shellClosed) {
+      if (!bossDef && enemy.defId === 'clam_snapper' && enemy.shellClosed) {
         ctx.beginPath();
         ctx.arc(enemy.x, enemy.y - hop, enemy.radius + 8, 0, Math.PI * 2);
         ctx.strokeStyle = '#93c5fd';
@@ -2837,8 +3047,8 @@ export class CanvasRenderer {
         ctx.fillText('🛡️', enemy.x + enemy.radius * 0.9, enemy.y - enemy.radius * 0.9 - hop);
       }
 
-      // Sleek HP bar underneath enemy (elites always display a gold-rimmed bar so players can spot & focus them)
-      if (enemy.isElite || enemy.hp < enemy.maxHp) {
+      // Sleek HP bar underneath enemy (Boss HP is rendered prominently in the top HUD Boss Bar)
+      if (!bossDef && (enemy.isElite || enemy.hp < enemy.maxHp)) {
         const barW = Math.max(enemy.isElite ? 48 : 36, enemy.radius * 2.15);
         const barH = enemy.isElite ? 8.5 : 7;
         const bx = enemy.x - barW / 2;
@@ -3058,6 +3268,7 @@ export class CanvasRenderer {
     showWeapon: boolean = true,
     adrenalineRemainingSec: number = 0,
     cleaverTier: 0 | 1 | 2 | 3 = 0,
+    shieldCharges: number = 0,
   ): void {
     const { x, y, radius, aimAngleRad, isMoving } = player;
     const isSlashing =
@@ -3109,6 +3320,20 @@ export class CanvasRenderer {
       radius * (showWeapon ? 0.44 : 0.5),
       0.46,
     );
+
+    // Iron Apron Blessing protective sky-blue shield barrier
+    if (showWeapon && shieldCharges > 0) {
+      const sp = 0.5 + 0.5 * Math.sin(elapsedSec * 6.5);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(x, y + 2, radius + 14 + sp * 2.5, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(56, 189, 248, ${(0.12 + sp * 0.06).toFixed(2)})`;
+      ctx.fill();
+      ctx.strokeStyle = `rgba(125, 211, 252, ${(0.72 + sp * 0.22).toFixed(2)})`;
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Rolling Pin Adrenaline Boost golden speed aura
     if (showWeapon && adrenalineRemainingSec > 0) {
@@ -3723,6 +3948,7 @@ export class CanvasRenderer {
           true,
           payload.adrenalineRemainingSec ?? 0,
           payload.cleaverTier ?? 0,
+          payload.playerShieldCharges ?? 0,
         );
       }
     }

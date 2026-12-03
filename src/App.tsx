@@ -8,7 +8,7 @@ import {
   useState,
 } from 'react';
 import { CANVAS_HEIGHT, CANVAS_WIDTH } from '@/config/constants';
-import type { BiomeId, ControlMode } from '@/data';
+import type { BiomeId, BlessingId, ControlMode } from '@/data';
 import { createDebugActions } from '@/debug/debugActions';
 import {
   GameEngine,
@@ -44,6 +44,9 @@ const AddToHomeScreenModal = lazy(() =>
 );
 const BiomeSelectModal = lazy(() =>
   import('@/ui/BiomeSelectModal').then((m) => ({ default: m.BiomeSelectModal })),
+);
+const BlessingModal = lazy(() =>
+  import('@/ui/BlessingModal').then((m) => ({ default: m.BlessingModal })),
 );
 const CookingModal = lazy(() =>
   import('@/ui/CookingModal').then((m) => ({ default: m.CookingModal })),
@@ -252,6 +255,9 @@ export function App() {
           return;
         }
         const snap = engine.getSnapshot();
+        if (snap.activeModal === 'blessing') {
+          return;
+        }
         if (snap.activeModal !== 'none') {
           engine.openModal('none');
         } else if (snap.diagnostics.paused) {
@@ -269,6 +275,12 @@ export function App() {
   const handleGoToScene = useCallback(
     (scene: GameSceneState) => {
       engine.goToScene(scene);
+    },
+    [engine],
+  );
+  const handleSelectBlessing = useCallback(
+    (blessingId: BlessingId) => {
+      engine.selectBlessing(blessingId);
     },
     [engine],
   );
@@ -539,6 +551,14 @@ export function App() {
             onImportSave={handleImportSave}
             onClearSave={handleResetSave}
             onClose={handleCloseModal}
+          />
+        )}
+        {activeModal === 'blessing' && (
+          <BlessingModal
+            open
+            snapshot={snapshot}
+            compact={viewport.isCompactLandscape}
+            onSelectBlessing={handleSelectBlessing}
           />
         )}
         {activeModal === 'ending' && (

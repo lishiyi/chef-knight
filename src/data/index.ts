@@ -21,6 +21,8 @@ export * from './types';
 export * from './ingredients';
 export * from './recipes';
 export * from './enemies';
+export * from './bosses';
+export * from './blessings';
 export * from './stages';
 export * from './upgrades';
 export * from './quests';

@@ -7,6 +7,7 @@ import type {
   CurrencyType,
   DataValidationResult,
   Locale,
+  OfferedBlessing,
   SignatureSkillId,
 } from '@/data';
 import type { ComputedStats } from '@/game/systems/ProgressionSystem';
@@ -23,7 +24,15 @@ export type ActiveModalKind =
   | 'biomes'
   | 'achievements'
   | 'settings'
+  | 'blessing'
   | 'ending';
+
+export interface ActiveBossSnapshot {
+  readonly nameZh: string;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly telegraphing: boolean;
+}
 
 export interface PlayerSnapshot {
   readonly x: number;
@@ -112,6 +121,14 @@ export interface RunLiveSnapshot {
   readonly adrenalineRemainingSec: number;
   /** Over-the-door per-layer damage multiplier (1.0x L1 -> 1.6x L4). */
   readonly layerDamageMult: number;
+  /** Pending 3-choice between-layer blessings waiting for selection. */
+  readonly pendingBlessingChoices: readonly OfferedBlessing[];
+  /** Temporary blessings selected during the current run. */
+  readonly activeBlessings: readonly OfferedBlessing[];
+  /** Remaining Iron Apron shield charges absorbing 1 hit each. */
+  readonly shieldCharges: number;
+  /** Active Layer 4 Biome Mini-Boss guarding the Big Chest, or null. */
+  readonly activeBoss: ActiveBossSnapshot | null;
 }
 
 export interface CookingStationSnapshot {
