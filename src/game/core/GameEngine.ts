@@ -127,6 +127,7 @@ interface DungeonRoomRuntime {
   visited: boolean;
   bonusTimeClaimed: boolean;
   populated: boolean;
+  sealed: boolean;
   enemies: EnemyEntity[];
   chests: DungeonChestEntity[];
   curios: DungeonCurioEntity[];
@@ -2418,6 +2419,9 @@ export class GameEngine {
           this.activeLayout.roomExits.length > 0
         ) {
           for (const door of this.activeLayout.roomExits) {
+            if (this.layerRooms.get(door.targetRoomId)?.sealed) {
+              continue;
+            }
             if (
               distancePointToRect(currPlayer.x, currPlayer.y, door) <=
               currPlayer.radius * 0.72
@@ -2523,6 +2527,7 @@ export class GameEngine {
         cookedDishes: this.saveData.cookedDishes,
         cookSpeedMult: this.effectiveStats.cookSpeedMult,
         cauldronBatchSize: this.effectiveStats.cauldronBatchSize,
+        cauldronBonusDishChance: this.effectiveStats.cauldronBonusDishChance,
         dishPriceMult: this.effectiveStats.dishPriceMult,
         seasoningUnlocked: this.effectiveStats.seasoningUnlocked,
         seasoningState: this.saveData,
@@ -2544,8 +2549,8 @@ export class GameEngine {
               shape: 'circle',
             });
           },
-          onDishCooked: (recipe, batchQty) =>
-            this.handleDishCooked(recipe, batchQty),
+          onDishCooked: (recipe, batchQty, bonusProc) =>
+            this.handleDishCooked(recipe, batchQty, bonusProc),
           onDishSeasoned: (seasonedCount, remainingBags) =>
             this.handleDishSeasoned(seasonedCount, remainingBags),
           onDishServed: (recipe, gold, seasoned, featured, isVip, vipSpiceGift) =>
@@ -2810,12 +2815,29 @@ export class GameEngine {
       (d) => d.direction === direction,
     );
     if (!door) return false;
+    if (this.layerRooms.get(door.targetRoomId)?.sealed) {
+      return false;
+    }
     this.transitionToRoom(door);
     return true;
   }
 
   private areRoomDoorsLocked(): boolean {
-    return this.runState.bossSpawned && !this.runState.bossDefeated;
+    if (this.runState.bossSpawned && !this.runState.bossDefeated) {
+      return true;
+    }
+    if (this.currentRoomId !== 'hub' && this.combatSystem.enemies.length > 0) {
+      return true;
+    }
+    return false;
+  }
+
+  private getSealedRoomIds(): readonly string[] {
+    const sealed: string[] = [];
+    for (const room of this.layerRooms.values()) {
+      if (room.sealed) sealed.push(room.id);
+    }
+    return sealed;
   }
 
   private initializeCurrentLayerRooms(
@@ -2884,6 +2906,7 @@ export class GameEngine {
       visited: true,
       bonusTimeClaimed: true,
       populated: true,
+      sealed: false,
       enemies: [],
       chests: [],
       curios: [],
@@ -2919,6 +2942,7 @@ export class GameEngine {
         visited: false,
         bonusTimeClaimed: false,
         populated: false,
+        sealed: false,
         enemies: [],
         chests: [],
         curios: [],
@@ -2961,9 +2985,18 @@ export class GameEngine {
 
   private transitionToRoom(door: RoomExitDoor): void {
     const targetRoom = this.layerRooms.get(door.targetRoomId);
-    if (!targetRoom) return;
+    if (!targetRoom || targetRoom.sealed) return;
 
+    const prevRoom = this.layerRooms.get(this.currentRoomId);
     this.saveCurrentRoomEntities();
+
+    // Returning from a cleared side room to the hub permanently seals that side room's door
+    let sealedPrevNameZh: string | null = null;
+    if (prevRoom && prevRoom.kind !== 'hub' && targetRoom.kind === 'hub') {
+      prevRoom.sealed = true;
+      sealedPrevNameZh = ROOM_KIND_META[prevRoom.kind].nameZh;
+    }
+
     this.currentRoomId = targetRoom.id;
     targetRoom.visited = true;
 
@@ -3028,8 +3061,10 @@ export class GameEngine {
         durationSec: 1.35,
       });
       this.showNotice(
-        `${meta.icon} 发现${meta.nameZh}！探索续时 +${ROOM_FIRST_VISIT_BONUS_SEC}s`,
+        `${meta.icon} 发现${meta.nameZh}！探索续时 +${ROOM_FIRST_VISIT_BONUS_SEC}s · 击败室内怪物开启返回门`,
       );
+    } else if (sealedPrevNameZh) {
+      this.showNotice(`✓ 「${sealedPrevNameZh}」已探索封门，继续征战主厅！`);
     }
 
     // Returning to Hub on Layer 4 after completing kill quota spawns the Boss immediately
@@ -3094,11 +3129,13 @@ export class GameEngine {
         visited: room.visited,
         current: isCurrent,
         cleared:
-          room.visited &&
-          room.kind !== 'hub' &&
-          enemiesLeft === 0 &&
-          chestsLeft === 0 &&
-          curiosLeft === 0,
+          room.sealed ||
+          (room.visited &&
+            room.kind !== 'hub' &&
+            enemiesLeft === 0 &&
+            chestsLeft === 0 &&
+            curiosLeft === 0),
+        sealed: room.sealed,
         hasPortalOrBoss,
       });
     }
@@ -3633,6 +3670,25 @@ export class GameEngine {
     } else {
       this.runState.layerKills += 1;
     }
+
+    // Side-room clear check: unlock return door to Hub once all monsters in the side room are defeated
+    if (this.currentRoomId !== 'hub') {
+      const aliveInRoom = this.combatSystem.enemies.some((e) => e.hp > 0);
+      if (!aliveInRoom) {
+        this.sound.play('portal', { pitchScale: 1.35, volumeScale: 0.72 });
+        const player = this.movementSystem.getPlayerState();
+        this.renderer.effects.spawnFloatingText({
+          x: player.x,
+          y: player.y - 44,
+          text: '🔓 返回主厅之门已开启！',
+          color: '#fde047',
+          isCrit: true,
+          durationSec: 1.35,
+        });
+        this.showNotice('🔓 室内怪物已清剿！返回主厅之门已解锁');
+        this.markSnapshotDirty();
+      }
+    }
   }
 
   private creditGreenGems(amount: number): void {
@@ -3674,7 +3730,11 @@ export class GameEngine {
     this.markSnapshotDirty();
   }
 
-  private handleDishCooked(recipe: RecipeDef, batchQty: number = 1): void {
+  private handleDishCooked(
+    recipe: RecipeDef,
+    batchQty: number = 1,
+    bonusProc: boolean = false,
+  ): void {
     this.kitchenCacheDirty = true;
     this.saveManager.markDirty();
     this.sound.play('cook_complete');
@@ -3686,19 +3746,22 @@ export class GameEngine {
       this.renderer.effects.spawnBurst({
         x: cauldron.x + cauldron.width / 2,
         y: cauldron.y + 18,
-        color: '#fef08a',
-        count: 10,
-        speed: 120,
-        size: 4,
-        lifeSec: 0.45,
+        color: bonusProc ? '#fb923c' : '#fef08a',
+        count: bonusProc ? 16 : 10,
+        speed: bonusProc ? 150 : 120,
+        size: bonusProc ? 4.8 : 4,
+        lifeSec: 0.5,
         shape: 'spark',
       });
       this.renderer.effects.spawnFloatingText({
         x: cauldron.x + cauldron.width / 2,
         y: cauldron.y - 18,
-        text: `+${batchQty} ${recipe.visual.icon} ${recipe.nameZh}`,
-        color: '#fef08a',
-        durationSec: 0.9,
+        text: bonusProc
+          ? `🔥 冰火加锅 +${batchQty} ${recipe.visual.icon} ${recipe.nameZh}！`
+          : `+${batchQty} ${recipe.visual.icon} ${recipe.nameZh}`,
+        color: bonusProc ? '#fb923c' : '#fef08a',
+        isCrit: bonusProc,
+        durationSec: bonusProc ? 1.15 : 0.9,
       });
     }
     this.markSnapshotDirty();
@@ -4108,6 +4171,9 @@ export class GameEngine {
       seasoningBags: this.combatSystem.seasoningBags,
       descentPortal: this.combatSystem.descentPortal,
       doorsLocked: this.areRoomDoorsLocked(),
+      sealedRoomIds: this.getSealedRoomIds(),
+      roomLockRemainingEnemies:
+        this.currentRoomId !== 'hub' ? this.combatSystem.enemies.length : 0,
       slashEffects: this.combatSystem.slashEffects,
       rollingPins: this.combatSystem.rollingPins,
       lightningBolts: this.combatSystem.lightningBolts,

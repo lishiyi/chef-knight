@@ -94,7 +94,11 @@ export interface GoblinWaiterActor {
 export interface KitchenStepCallbacks {
   readonly onCookStarted: (recipe: RecipeDef) => void;
   readonly onIngredientPlop?: (x: number, y: number) => void;
-  readonly onDishCooked: (recipe: RecipeDef, batchQty: number) => void;
+  readonly onDishCooked: (
+    recipe: RecipeDef,
+    batchQty: number,
+    bonusProc?: boolean,
+  ) => void;
   readonly onDishSeasoned?: (seasonedCount: number, remainingBags: number) => void;
   readonly onDishServed: (
     recipe: RecipeDef,
@@ -678,6 +682,7 @@ export class CookingSystem implements IGameSystem {
     cookedDishes: Record<string, number>;
     cookSpeedMult: number;
     cauldronBatchSize?: number;
+    cauldronBonusDishChance?: number;
     dishPriceMult: number;
     seasoningUnlocked?: boolean;
     seasoningState?: { seasoningBags: number; seasonedDishCount: number };
@@ -709,6 +714,7 @@ export class CookingSystem implements IGameSystem {
       cookedDishes,
       cookSpeedMult,
       cauldronBatchSize = 1,
+      cauldronBonusDishChance = 0,
       dishPriceMult,
       seasoningUnlocked = false,
       seasoningState,
@@ -815,14 +821,17 @@ export class CookingSystem implements IGameSystem {
         this.activeCook = null;
         const finishedRecipe = RECIPES_BY_ID.get(finishedId);
         if (finishedRecipe) {
-          const batchQty = Math.max(1, Math.round(cauldronBatchSize));
+          const bonusProc =
+            cauldronBonusDishChance > 0 && rng() < cauldronBonusDishChance;
+          const batchQty =
+            Math.max(1, Math.round(cauldronBatchSize)) + (bonusProc ? 1 : 0);
           cookedDishes[finishedRecipe.id] =
             (cookedDishes[finishedRecipe.id] ?? 0) + batchQty;
           this.eventBus?.emit('cooking:completed', {
             recipeId: finishedRecipe.id,
             quantity: batchQty,
           });
-          callbacks.onDishCooked(finishedRecipe, batchQty);
+          callbacks.onDishCooked(finishedRecipe, batchQty, bonusProc);
         }
       }
     }

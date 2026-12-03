@@ -420,15 +420,15 @@ export function buildRoomExitDoor(options: {
   const icon = targetKind === 'hub' ? '↩️' : meta.icon;
   const labelZh = targetKind === 'hub' ? '返回主厅' : meta.nameZh;
 
-  const doorSpan = 108;
-  const doorDepth = 30;
+  const doorSpan = 132;
+  const doorDepth = 36;
   if (direction === 'north') {
     return {
       direction,
       targetRoomId,
       targetKind,
       x: Math.round(cx - doorSpan / 2),
-      y: Math.round(minY - 8),
+      y: Math.round(minY - 12),
       width: doorSpan,
       height: doorDepth,
       icon,
@@ -441,7 +441,7 @@ export function buildRoomExitDoor(options: {
       targetRoomId,
       targetKind,
       x: Math.round(cx - doorSpan / 2),
-      y: Math.round(maxY - doorDepth + 8),
+      y: Math.round(maxY - doorDepth + 12),
       width: doorSpan,
       height: doorDepth,
       icon,
@@ -453,7 +453,7 @@ export function buildRoomExitDoor(options: {
       direction,
       targetRoomId,
       targetKind,
-      x: Math.round(minX - 8),
+      x: Math.round(minX - 12),
       y: Math.round(cy - doorSpan / 2),
       width: doorDepth,
       height: doorSpan,
@@ -465,7 +465,7 @@ export function buildRoomExitDoor(options: {
     direction,
     targetRoomId,
     targetKind,
-    x: Math.round(maxX - doorDepth + 8),
+    x: Math.round(maxX - doorDepth + 12),
     y: Math.round(cy - doorSpan / 2),
     width: doorDepth,
     height: doorSpan,

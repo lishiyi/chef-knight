@@ -138,6 +138,8 @@ export interface SceneRenderPayload {
   readonly seasoningBags?: readonly SeasoningBagPickupEntity[];
   readonly descentPortal: LayerPortalEntity | null;
   readonly doorsLocked?: boolean;
+  readonly sealedRoomIds?: readonly string[];
+  readonly roomLockRemainingEnemies?: number;
   readonly slashEffects: readonly SlashArcEffect[];
   readonly rollingPins: readonly RollingPinProjectile[];
   readonly lightningBolts: readonly LightningBoltVisual[];
@@ -483,6 +485,8 @@ export class CanvasRenderer {
           ctx,
           layout.roomExits,
           Boolean(payload.doorsLocked),
+          payload.sealedRoomIds ?? [],
+          payload.roomLockRemainingEnemies ?? 0,
           elapsedSec,
         );
       }
@@ -1549,127 +1553,201 @@ export class CanvasRenderer {
     ctx: CanvasRenderingContext2D,
     exits: readonly RoomExitDoor[],
     doorsLocked: boolean,
+    sealedRoomIds: readonly string[],
+    roomLockRemainingEnemies: number,
     elapsedSec: number,
   ): void {
     const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 4.8);
-    const bounce = Math.sin(elapsedSec * 6.2) * 4.5;
+    const bounce = Math.sin(elapsedSec * 6.0) * 4.5;
+    const sealedSet = new Set(sealedRoomIds);
 
     for (const door of exits) {
       const cx = door.x + door.width / 2;
       const cy = door.y + door.height / 2;
+      const isSealed = sealedSet.has(door.targetRoomId);
+      const isLocked = !isSealed && doorsLocked;
       const isHorizontal =
         door.direction === 'north' || door.direction === 'south';
-      const glowColor = doorsLocked
-        ? 'rgba(239, 68, 68, 0.35)'
-        : door.targetKind === 'treasure'
-          ? 'rgba(250, 204, 21, 0.42)'
-          : door.targetKind === 'curio'
-            ? 'rgba(56, 189, 248, 0.42)'
-            : door.targetKind === 'lair'
-              ? 'rgba(251, 113, 133, 0.42)'
-              : 'rgba(251, 191, 36, 0.36)';
-      const borderColor = doorsLocked
-        ? '#f87171'
-        : door.targetKind === 'treasure'
-          ? '#fde047'
-          : door.targetKind === 'curio'
-            ? '#7dd3fc'
-            : door.targetKind === 'lair'
-              ? '#fda4af'
-              : '#fcd34d';
+
+      const spriteUrl = isSealed
+        ? CORE_SPRITES.doorSealedStone
+        : isLocked
+          ? CORE_SPRITES.doorLockedBars
+          : door.targetKind === 'treasure'
+            ? CORE_SPRITES.doorOpenTreasure
+            : door.targetKind === 'curio'
+              ? CORE_SPRITES.doorOpenCurio
+              : door.targetKind === 'lair'
+                ? CORE_SPRITES.doorOpenLair
+                : CORE_SPRITES.doorReturnHub;
+      const doorImg = this.assets.getReady(spriteUrl);
+
+      const glowColor = isSealed
+        ? 'rgba(120, 113, 108, 0.16)'
+        : isLocked
+          ? 'rgba(239, 68, 68, 0.42)'
+          : door.targetKind === 'treasure'
+            ? 'rgba(250, 204, 21, 0.48)'
+            : door.targetKind === 'curio'
+              ? 'rgba(56, 189, 248, 0.48)'
+              : door.targetKind === 'lair'
+                ? 'rgba(251, 113, 133, 0.48)'
+                : 'rgba(251, 191, 36, 0.44)';
+      const borderColor = isSealed
+        ? '#a8a29e'
+        : isLocked
+          ? '#f87171'
+          : door.targetKind === 'treasure'
+            ? '#fde047'
+            : door.targetKind === 'curio'
+              ? '#7dd3fc'
+              : door.targetKind === 'lair'
+                ? '#fda4af'
+                : '#fcd34d';
 
       ctx.save();
 
-      // Warm beckoning light pool spilling onto dungeon cobblestones
-      const grad = ctx.createRadialGradient(
-        cx,
-        cy,
-        8,
-        cx,
-        cy,
-        isHorizontal ? door.width * 0.72 : door.height * 0.72,
-      );
-      grad.addColorStop(0, glowColor);
-      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.ellipse(
-        cx,
-        cy,
-        isHorizontal ? door.width * 0.68 + pulse * 6 : door.width * 0.95 + pulse * 4,
-        isHorizontal ? door.height * 0.95 + pulse * 4 : door.height * 0.68 + pulse * 6,
-        0,
-        0,
-        Math.PI * 2,
-      );
-      ctx.fill();
+      // 1) Beckoning light spill onto dungeon cobblestones (omitted when sealed)
+      if (!isSealed) {
+        const grad = ctx.createRadialGradient(
+          cx,
+          cy,
+          10,
+          cx,
+          cy,
+          isHorizontal ? door.width * 0.85 : door.height * 0.85,
+        );
+        grad.addColorStop(0, glowColor);
+        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.ellipse(
+          cx,
+          cy,
+          isHorizontal
+            ? door.width * 0.78 + pulse * 8
+            : door.width * 1.25 + pulse * 6,
+          isHorizontal
+            ? door.height * 1.25 + pulse * 6
+            : door.height * 0.78 + pulse * 8,
+          0,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+      }
 
-      // Storybook stone/timber doorway frame
-      ctx.fillStyle = doorsLocked ? '#3b1518' : '#2a1810';
-      ctx.strokeStyle = '#140b06';
-      ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      ctx.roundRect(door.x, door.y, door.width, door.height, 8);
-      ctx.fill();
-      ctx.stroke();
+      // 2) Render bespoke hand-painted cel-shaded WebP archway sprite anchored on the wall
+      if (doorImg) {
+        ctx.save();
+        if (isSealed) {
+          ctx.globalAlpha = 0.82;
+        }
+        if (door.direction === 'north') {
+          const drawW = 112;
+          const drawH = 128;
+          ctx.drawImage(
+            doorImg,
+            cx - drawW / 2,
+            door.y + door.height - drawH + 10,
+            drawW,
+            drawH,
+          );
+        } else if (door.direction === 'south') {
+          const drawW = 110;
+          const drawH = 114;
+          ctx.drawImage(
+            doorImg,
+            cx - drawW / 2,
+            door.y - 42,
+            drawW,
+            drawH,
+          );
+        } else if (door.direction === 'west') {
+          const drawW = 94;
+          const drawH = 112;
+          ctx.drawImage(
+            doorImg,
+            door.x - 36,
+            cy - drawH / 2 - 8,
+            drawW,
+            drawH,
+          );
+        } else {
+          const drawW = 94;
+          const drawH = 112;
+          ctx.drawImage(
+            doorImg,
+            door.x + door.width - drawW + 36,
+            cy - drawH / 2 - 8,
+            drawW,
+            drawH,
+          );
+        }
+        ctx.restore();
+      } else {
+        // Fallback geometric doorway if sprite is still loading
+        ctx.fillStyle = isSealed ? '#44403c' : isLocked ? '#3b1518' : '#2a1810';
+        ctx.strokeStyle = borderColor;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(door.x, door.y, door.width, door.height, 8);
+        ctx.fill();
+        ctx.stroke();
+      }
 
-      // Inner glowing passage strip
-      ctx.fillStyle = doorsLocked
-        ? 'rgba(185, 28, 28, 0.45)'
-        : glowColor;
-      ctx.strokeStyle = borderColor;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(
-        door.x + 4,
-        door.y + 4,
-        Math.max(4, door.width - 8),
-        Math.max(4, door.height - 8),
-        5,
-      );
-      ctx.fill();
-      ctx.stroke();
-
-      // Animated directional chevron + readable floating pill inset onto floor
+      // 3) Bold, crisp 15px high-contrast signboard plaque
       let badgeX = cx;
       let badgeY = cy;
       let arrowChar = '▲';
+      const activeBounce = isSealed ? 0 : bounce * 0.45;
       if (door.direction === 'north') {
-        badgeY = door.y - 16 - bounce * 0.4;
+        badgeY = door.y - 84 - activeBounce;
         arrowChar = '▲';
       } else if (door.direction === 'south') {
-        badgeY = door.y - 16 - bounce * 0.45;
+        badgeY = door.y - 46 - activeBounce;
         arrowChar = '▼';
       } else if (door.direction === 'west') {
-        badgeX = door.x + door.width + 48 + bounce * 0.45;
+        badgeX = door.x + door.width + 64 + activeBounce;
+        badgeY = cy - 4;
         arrowChar = '◀';
       } else {
-        badgeX = door.x - 48 - bounce * 0.45;
+        badgeX = door.x - 64 - activeBounce;
+        badgeY = cy - 4;
         arrowChar = '▶';
       }
 
-      const labelText = doorsLocked
-        ? '🔒 激战中'
-        : `${door.icon} ${door.labelZh} ${arrowChar}`;
-      ctx.font = 'bold 12px "Noto Sans SC", system-ui, sans-serif';
+      const labelText = isSealed
+        ? '✓ 已探索'
+        : isLocked
+          ? roomLockRemainingEnemies > 0
+            ? `🔒 击败余敌 (${roomLockRemainingEnemies})`
+            : '🔒 激战中'
+          : `${door.icon} ${door.labelZh} ${arrowChar}`;
+
+      ctx.font = '900 15px "Noto Sans SC", system-ui, sans-serif';
       const textW = ctx.measureText(labelText).width;
-      const pillW = Math.max(76, textW + 18);
-      const pillH = 22;
-      ctx.fillStyle = 'rgba(26, 15, 10, 0.88)';
+      const pillW = Math.max(96, textW + 24);
+      const pillH = 29;
+      ctx.fillStyle = isSealed
+        ? 'rgba(28, 25, 23, 0.78)'
+        : isLocked
+          ? 'rgba(69, 10, 10, 0.92)'
+          : 'rgba(24, 13, 8, 0.92)';
       ctx.strokeStyle = borderColor;
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = isSealed ? 1.5 : 2.4;
       ctx.beginPath();
       ctx.roundRect(
         badgeX - pillW / 2,
         badgeY - pillH / 2,
         pillW,
         pillH,
-        11,
+        14,
       );
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = '#fef3c7';
+      ctx.fillStyle = isSealed ? '#d6d3d1' : isLocked ? '#fecaca' : '#fef3c7';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(labelText, badgeX, badgeY + 0.5);

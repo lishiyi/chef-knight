@@ -187,11 +187,11 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     }
     expect(engine.getSnapshot().scene).toBe('dungeon');
 
-    // Batch cook quest counting: with maxed cauldronBatchSize (4 bowls/pot), 1 craft increments cook_dishes by 4!
+    // Batch cook quest counting: with maxed cauldronBatchSize (2 bowls/pot), 1 craft increments cook_dishes by 2!
     engine.goToScene('kitchen');
     engine.maxAllSkills();
     const batchSize = engine.getSnapshot().effectiveStats.cauldronBatchSize;
-    expect(batchSize).toBe(4);
+    expect(batchSize).toBe(2);
     const cookQuestBefore = engine
       .getSnapshot()
       .activeQuests.find((q) => q.templateId === 'quest_cook_any');

@@ -60,25 +60,30 @@ describe('Phase 2A: Multi-Room Dungeon Exploration (4-Directional Exits, Side Ch
     engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
     expect(engine.getSnapshot().run.timeRemainingSec).toBeCloseTo(frozenTime, 4);
 
-    // Clear all guards in the treasure room, leave to hub, and re-enter -> guards stay cleared & NO second +4s bonus!
-    engine.clearScreenEnemies();
-    expect(engine.getSnapshot().diagnostics.enemyCount).toBe(0);
-
+    // Return door MUST stay locked while enemies are alive inside the side room
     const returnDir = OPPOSITE_EXIT_DIRECTION[treasureDoor.direction];
     expect(engine.getCurrentRoomExits()).toHaveLength(1);
     expect(engine.getCurrentRoomExits()[0]?.direction).toBe(returnDir);
+    expect(engine.getSnapshot().run.roomMap.doorsLocked).toBe(true);
+    expect(engine.enterAdjacentRoom(returnDir)).toBe(false);
+
+    // Defeat all guards in the treasure room -> return door unlocks immediately!
+    engine.clearScreenEnemies();
+    expect(engine.getSnapshot().diagnostics.enemyCount).toBe(0);
+    expect(engine.getSnapshot().run.roomMap.doorsLocked).toBe(false);
+
+    // Return to hub -> the explored treasure room door permanently seals so you cannot re-enter!
     expect(engine.enterAdjacentRoom(returnDir)).toBe(true);
+    const backInHub = engine.getSnapshot();
+    expect(backInHub.run.roomMap.currentRoomId).toBe('hub');
+    const treasureCell = backInHub.run.roomMap.rooms.find(
+      (r) => r.id === treasureDoor.targetRoomId,
+    );
+    expect(treasureCell?.sealed).toBe(true);
+    expect(engine.enterAdjacentRoom(treasureDoor.direction)).toBe(false);
     expect(engine.getSnapshot().run.roomMap.currentRoomId).toBe('hub');
 
-    const timeBeforeRevisit = engine.getSnapshot().run.timeRemainingSec;
-    expect(engine.enterAdjacentRoom(treasureDoor.direction)).toBe(true);
-    const revisitSnap = engine.getSnapshot();
-    expect(revisitSnap.run.roomMap.roomsExplored).toBe(1);
-    expect(revisitSnap.run.timeRemainingSec).toBeCloseTo(timeBeforeRevisit, 2);
-    expect(revisitSnap.diagnostics.enemyCount).toBe(0);
-
-    // Return to hub and visit the Curio Shrine room -> spawns 2 distinct curios & grants second +4s
-    expect(engine.enterAdjacentRoom(returnDir)).toBe(true);
+    // Visit the Curio Shrine room -> spawns 2 distinct curios & grants second +4s
     const curioDoor = engine
       .getCurrentRoomExits()
       .find((e) => e.targetKind === 'curio')!;
@@ -88,6 +93,7 @@ describe('Phase 2A: Multi-Room Dungeon Exploration (4-Directional Exits, Side Ch
     expect(inCurio.run.roomMap.currentRoomKind).toBe('curio');
     expect(inCurio.run.roomMap.roomsExplored).toBe(2);
     expect(inCurio.run.timeRemainingSec).toBeCloseTo(timeBeforeCurio + 4, 2);
+    expect(inCurio.run.roomMap.doorsLocked).toBe(true);
 
     engine.destroy();
   });

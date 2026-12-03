@@ -337,7 +337,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
       ...SKILL_TREE_NODES.map((n) => getSkillNodeSpriteUrl(n.id)),
     ]);
 
-    expect(allUrls.size).toBe(174);
+    expect(allUrls.size).toBe(180);
     for (const url of allUrls) {
       const assetsIdx = url.indexOf('assets/');
       const rel = assetsIdx >= 0 ? url.slice(assetsIdx) : url.replace(/^\//, '');
@@ -450,7 +450,8 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     engine.maxAllSkills();
     const maxed = engine.getSnapshot().effectiveStats;
     expect(maxed.portalQuotaMult).toBeCloseTo(0.8, 5);
-    expect(maxed.cauldronBatchSize).toBe(4);
+    expect(maxed.cauldronBatchSize).toBe(2);
+    expect(maxed.cauldronBonusDishChance).toBeCloseTo(0.4, 5);
     expect(maxed.signaturePowerMult).toBeGreaterThanOrEqual(1.5);
     expect(maxed.signaturePowerMult).toBeLessThan(2.0);
     expect(maxed.signatureCooldownMult).toBeLessThan(0.6);

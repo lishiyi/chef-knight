@@ -37,6 +37,7 @@ export type UpgradeEffectStat =
   | 'cook_speed_mult'
   | 'serve_speed_mult'
   | 'cauldron_batch_size'
+  | 'cauldron_bonus_dish_chance'
   | 'goblin_assistant_cook'
   | 'goblin_assistant_serve'
   | 'master_spice_craft';
@@ -170,7 +171,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     branch: 'top',
     name: 'Obsidian Cleaver',
     nameZh: '黑曜石锻刃',
-    descriptionZh: '每级提升总攻击伤害 +30%（线性加法叠加），大幅增强挥砍爆发力！',
+    descriptionZh: '每级提升总攻击伤害 +30%，大幅增强挥砍爆发力！',
     maxLevel: 7,
     prerequisites: ['top_sharp_spatula'],
     stovePos: { x: -1, y: -1 },
@@ -241,7 +242,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     branch: 'top',
     name: 'Master Chef Fury',
     nameZh: '厨神爆发',
-    descriptionZh: '每级提升总攻击伤害 +25%（线性加法叠加），轻松击溃深层强敌！',
+    descriptionZh: '每级提升总攻击伤害 +25%，轻松击溃深层强敌！',
     maxLevel: 8,
     prerequisites: ['top_quick_chop'],
     stovePos: { x: 2, y: -2 },
@@ -484,7 +485,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     branch: 'left',
     name: 'Gourmet Pricing',
     nameZh: '招牌溢价',
-    descriptionZh: '每级提升所有料理售卖金币 +20%（线性加法叠加）。',
+    descriptionZh: '每级提升所有料理售卖金币 +20%。',
     maxLevel: 10,
     prerequisites: [],
     stovePos: { x: -1, y: 0 },
@@ -571,7 +572,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     branch: 'left',
     name: 'Culinary Prestige',
     nameZh: '米其林星级',
-    descriptionZh: '每级提升所有料理售价 +40%（线性加法叠加），迈向顶级美食收益！',
+    descriptionZh: '每级提升所有料理售价 +40%，迈向顶级美食收益！',
     maxLevel: 8,
     prerequisites: ['left_magnet_apron'],
     stovePos: { x: -2, y: 2 },
@@ -585,7 +586,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     branch: 'left',
     name: 'Dungeon Food Empire',
     nameZh: '地牢美食帝国',
-    descriptionZh: '每级提升所有料理售价 +60%（线性加法叠加），铸就美食帝国！',
+    descriptionZh: '每级提升所有料理售价 +60%，铸就美食帝国！',
     maxLevel: 8,
     prerequisites: ['left_gourmet_multiplier'],
     stovePos: { x: -3, y: 1 },
@@ -615,7 +616,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     branch: 'bottom',
     name: 'Twin Frost-Fire Pot',
     nameZh: '冰火双炉',
-    descriptionZh: '每级使每锅额外多出 +1 碗成品，瞬间堆高黄金碗塔！',
+    descriptionZh: '每级使烹煮出锅时有 +20% 概率额外多出 1 碗成品，并加速烹煮 +15%！',
     maxLevel: 2,
     prerequisites: ['bottom_high_heat'],
     stovePos: { x: 1, y: 1 },
@@ -627,7 +628,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
       growth: 1.85,
       unlockGems: { greenGems: 22, redGems: 3 },
     },
-    effect: { stat: 'cauldron_batch_size', valuePerLevel: 1, mode: 'add' },
+    effect: { stat: 'cauldron_bonus_dish_chance', valuePerLevel: 0.2, mode: 'add' },
   },
   {
     id: 'bottom_goblin_cook',

@@ -511,6 +511,46 @@ export const HUD = memo(function HUD({
                     : '菜谱'}
                 </span>
               </button>
+              {snapshot.reunionFeast.unlocked && (() => {
+                const feast = snapshot.reunionFeast;
+                const missingList = feast.requirements
+                  .filter((r) => r.owned < r.required)
+                  .map((r) => r.ingredientNameZh)
+                  .join('、');
+                const titleText = feast.alreadyHosted
+                  ? '重温全家团圆结局漫画'
+                  : feast.canHost
+                    ? '全区奇珍食材齐备！点击消耗各区奇珍食材各 1 份，烹制终极团圆宴'
+                    : `集齐各区奇珍食材各 1 份即可烹制终极团圆宴（还缺：${missingList}）`;
+                return (
+                  <button
+                    type="button"
+                    data-testid="hud-reunion-feast-btn"
+                    onClick={onHostReunionFeast}
+                    title={titleText}
+                    className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl font-black shadow-md ${
+                      isCompactLandscape
+                        ? 'px-2.5 py-1.5 text-xs'
+                        : 'px-3.5 py-2 text-sm'
+                    } ${
+                      feast.alreadyHosted
+                        ? 'ck-wood-btn text-amber-200'
+                        : feast.canHost
+                          ? 'ck-gold-btn animate-pulse'
+                          : 'ck-wood-btn'
+                    }`}
+                  >
+                    <span>{feast.alreadyHosted ? '📖' : '🍕'}</span>
+                    <span>
+                      {feast.alreadyHosted
+                        ? '重温团圆结局'
+                        : feast.canHost
+                          ? '烹制终极团圆宴'
+                          : `团圆宴 ${feast.readyCount}/${feast.totalCount}`}
+                    </span>
+                  </button>
+                );
+              })()}
               {renderUtilityButtons('kitchen')}
             </div>
           )}
@@ -648,65 +688,6 @@ export const HUD = memo(function HUD({
                       </div>
                       <div className="truncate text-[11px] font-black text-[#2b1507]">
                         {featDef.nameZh}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })()}
-
-              {snapshot.reunionFeast.unlocked && (() => {
-                const feast = snapshot.reunionFeast;
-                const firstMissing = feast.requirements.find(
-                  (r) => r.owned < r.required,
-                );
-                const missingList = feast.requirements
-                  .filter((r) => r.owned < r.required)
-                  .map((r) => r.ingredientNameZh)
-                  .join('、');
-                const titleText = feast.alreadyHosted
-                  ? '重温全家团圆结局漫画（免费）'
-                  : feast.canHost
-                    ? '全区奇珍食材齐备！点击消耗各区奇珍食材各 1 份，烹制终极团圆宴'
-                    : `集齐各区奇珍食材各 1 份即可烹制终极团圆宴（还缺：${missingList}）`;
-                return (
-                  <button
-                    type="button"
-                    data-testid="hud-reunion-feast-btn"
-                    onClick={onHostReunionFeast}
-                    className={`relative z-10 flex items-center gap-2 rounded-xl text-left transition hover:brightness-105 active:translate-y-0.5 ${
-                      isCompactLandscape ? 'w-38 px-2 py-1' : 'w-56 px-2.5 py-1.5'
-                    } ${
-                      feast.alreadyHosted
-                        ? 'ck-hud-featured-plaque'
-                        : feast.canHost
-                          ? 'ck-gold-btn animate-pulse border-2 border-[#7c2d12] shadow-lg'
-                          : 'ck-hud-featured-plaque opacity-95'
-                    }`}
-                    title={titleText}
-                  >
-                    <div
-                      className={`flex shrink-0 items-center justify-center rounded-lg border border-[#c2410c]/70 bg-[#fffaf0] text-base shadow-inner ${
-                        isCompactLandscape ? 'h-7 w-7 text-sm' : 'h-8 w-8'
-                      }`}
-                    >
-                      {feast.alreadyHosted ? '📖' : '🍕'}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-[10px] font-black text-[#9a3412]">
-                        {feast.alreadyHosted
-                          ? '✨ 全家团圆宴'
-                          : feast.canHost
-                            ? '🎉 奇珍齐备 · 点击开席'
-                            : `🍕 筹备团圆宴 (${feast.readyCount}/${feast.totalCount})`}
-                      </div>
-                      <div className="truncate text-[11px] font-black text-[#2b1507]">
-                        {feast.alreadyHosted
-                          ? '重温团圆结局'
-                          : feast.canHost
-                            ? '烹制终极团圆宴'
-                            : firstMissing
-                              ? `缺 ${firstMissing.ingredientNameZh}`
-                              : '点击烹制团圆宴'}
                       </div>
                     </div>
                   </button>
@@ -1136,27 +1117,32 @@ export const HUD = memo(function HUD({
                       ? snapshot.run.layerIndex === 4
                         ? '👑'
                         : '🌀'
-                      : room.kind === 'hub'
-                        ? '⚔️'
-                        : room.kind === 'treasure'
-                          ? '🎁'
-                          : room.kind === 'curio'
-                            ? '✨'
-                            : '🥩';
+                      : room.sealed
+                        ? '✓'
+                        : room.kind === 'hub'
+                          ? '⚔️'
+                          : room.kind === 'treasure'
+                            ? '🎁'
+                            : room.kind === 'curio'
+                              ? '✨'
+                              : '🥩';
                     return (
                       <div
                         key={room.id}
                         data-testid={`minimap-room-${room.id}`}
                         data-current={room.current ? 'true' : 'false'}
                         data-visited={room.visited ? 'true' : 'false'}
-                        className={`flex items-center justify-center rounded border leading-none ${cellSize} ${
+                        data-sealed={room.sealed ? 'true' : 'false'}
+                        className={`flex items-center justify-center rounded border font-black leading-none ${cellSize} ${
                           room.current
                             ? 'border-amber-300 bg-amber-400/95 text-[#2b1507] shadow-[0_0_6px_rgba(251,191,36,0.9)]'
                             : room.hasPortalOrBoss
                               ? 'animate-pulse border-sky-300 bg-sky-500/45 text-sky-100'
-                              : room.visited
-                                ? 'border-amber-600/80 bg-[#5c3d24]/90 text-amber-100'
-                                : 'border-amber-700/70 bg-[#2d1d14]/90 text-amber-200/85'
+                              : room.sealed
+                                ? 'border-emerald-600/70 bg-emerald-950/80 text-emerald-300'
+                                : room.visited
+                                  ? 'border-amber-600/80 bg-[#5c3d24]/90 text-amber-100'
+                                  : 'border-amber-700/70 bg-[#2d1d14]/90 text-amber-200/85'
                         }`}
                       >
                         {icon}

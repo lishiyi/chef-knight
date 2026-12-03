@@ -42,6 +42,7 @@ export interface MinimapRoomSnapshot {
   readonly visited: boolean;
   readonly current: boolean;
   readonly cleared: boolean;
+  readonly sealed: boolean;
   readonly hasPortalOrBoss: boolean;
 }
 

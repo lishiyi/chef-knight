@@ -98,6 +98,12 @@ export const CORE_SPRITES = {
   telegraphDangerRune: assetUrl('sprites/telegraph_danger_rune.webp'),
   telegraphFrostRune: assetUrl('sprites/telegraph_frost_rune.webp'),
   telegraphChargeArrow: assetUrl('sprites/telegraph_charge_arrow.webp'),
+  doorOpenTreasure: assetUrl('sprites/door_open_treasure.webp'),
+  doorOpenCurio: assetUrl('sprites/door_open_curio.webp'),
+  doorOpenLair: assetUrl('sprites/door_open_lair.webp'),
+  doorReturnHub: assetUrl('sprites/door_return_hub.webp'),
+  doorLockedBars: assetUrl('sprites/door_locked_bars.webp'),
+  doorSealedStone: assetUrl('sprites/door_sealed_stone.webp'),
 } as const;
 
 const CURIO_SPRITE_MAP: Readonly<Record<string, string>> = {

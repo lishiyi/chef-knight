@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import {
   BLESSING_CATEGORY_META,
   BLESSING_RARITY_META,
@@ -23,56 +23,94 @@ const RARITY_STYLES: Readonly<
     {
       readonly cardBg: string;
       readonly border: string;
+      readonly cornerColor: string;
       readonly badge: string;
+      readonly haloBg: string;
       readonly emblemGlow: string;
       readonly titleColor: string;
+      readonly statHighlight: string;
       readonly cta: string;
       readonly shimmer: boolean;
     }
   >
 > = {
   common: {
-    cardBg: 'bg-gradient-to-b from-[#faf8f5] to-[#e7e5e4]',
-    border: 'border-[#78716c] hover:border-[#57534e]',
-    badge: 'bg-[#78716c] text-white border-[#44403c]',
-    emblemGlow: 'drop-shadow-[0_4px_8px_rgba(68,64,60,0.35)]',
-    titleColor: 'text-[#292524]',
-    cta: 'bg-gradient-to-b from-[#78716c] to-[#57534e] text-white border-[#292524]',
+    cardBg: 'bg-gradient-to-b from-[#fbf1da] via-[#f4e4c1] to-[#e4caa0]',
+    border:
+      'border-[#8b6b46] hover:border-[#b48a54] shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_6px_14px_rgba(15,8,4,0.45)]',
+    cornerColor: 'border-[#8b6b46]/70',
+    badge: 'bg-[#6b533b] text-amber-50 border-[#3f2c1b]',
+    haloBg:
+      'bg-[radial-gradient(circle,rgba(180,138,84,0.34)_0%,rgba(180,138,84,0)_70%)]',
+    emblemGlow: 'drop-shadow-[0_5px_8px_rgba(59,35,20,0.42)]',
+    titleColor: 'text-[#3b2314]',
+    statHighlight: 'text-[#854d0e]',
+    cta: 'bg-gradient-to-b from-[#8b6b46] to-[#5e4429] text-amber-50 border-[#2b180c]',
     shimmer: false,
   },
   uncommon: {
-    cardBg: 'bg-gradient-to-b from-[#eff6ff] to-[#dbeafe]',
-    border: 'border-[#2563eb] ring-1 ring-blue-400/40 hover:border-[#1d4ed8]',
-    badge: 'bg-[#2563eb] text-white border-[#1e3a8a]',
-    emblemGlow: 'drop-shadow-[0_4px_12px_rgba(37,99,235,0.45)]',
+    cardBg: 'bg-gradient-to-b from-[#f5f3e6] via-[#e5effa] to-[#cfe0f5]',
+    border:
+      'border-[#2563eb] ring-1 ring-sky-300/60 hover:border-[#3b82f6] shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_8px_18px_rgba(30,64,175,0.35)]',
+    cornerColor: 'border-[#2563eb]/75',
+    badge: 'bg-gradient-to-r from-[#2563eb] to-[#0284c7] text-white border-[#1e3a8a]',
+    haloBg:
+      'bg-[radial-gradient(circle,rgba(56,189,248,0.46)_0%,rgba(37,99,235,0)_72%)]',
+    emblemGlow: 'drop-shadow-[0_6px_14px_rgba(37,99,235,0.52)]',
     titleColor: 'text-[#1e3a8a]',
-    cta: 'bg-gradient-to-b from-[#3b82f6] to-[#1d4ed8] text-white border-[#1e3a8a]',
+    statHighlight: 'text-[#1d4ed8]',
+    cta: 'bg-gradient-to-b from-[#3b82f6] to-[#1d4ed8] text-white border-[#172554]',
     shimmer: false,
   },
   rare: {
-    cardBg: 'bg-gradient-to-b from-[#faf5ff] to-[#ede9fe]',
-    border: 'border-[#9333ea] ring-2 ring-purple-400/45 hover:border-[#7e22ce]',
-    badge: 'bg-[#9333ea] text-white border-[#581c87]',
-    emblemGlow: 'drop-shadow-[0_4px_14px_rgba(147,51,234,0.5)]',
+    cardBg: 'bg-gradient-to-b from-[#faf2f8] via-[#efe5fb] to-[#dfd0f7]',
+    border:
+      'border-[#9333ea] ring-2 ring-purple-300/60 hover:border-[#a855f7] shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_8px_22px_rgba(126,34,206,0.42)]',
+    cornerColor: 'border-[#9333ea]/80',
+    badge: 'bg-gradient-to-r from-[#9333ea] to-[#7c3aed] text-white border-[#4c1d95]',
+    haloBg:
+      'bg-[radial-gradient(circle,rgba(192,132,252,0.52)_0%,rgba(147,51,234,0)_72%)]',
+    emblemGlow: 'drop-shadow-[0_6px_16px_rgba(147,51,234,0.58)]',
     titleColor: 'text-[#581c87]',
-    cta: 'bg-gradient-to-b from-[#a855f7] to-[#7e22ce] text-white border-[#581c87]',
+    statHighlight: 'text-[#7e22ce]',
+    cta: 'bg-gradient-to-b from-[#a855f7] to-[#7e22ce] text-white border-[#3b0764]',
     shimmer: false,
   },
   epic: {
-    cardBg: 'bg-gradient-to-b from-[#fff7ed] via-[#ffedd5] to-[#fed7aa]',
+    cardBg: 'bg-gradient-to-b from-[#fff7df] via-[#fde3b4] to-[#f9c77e]',
     border:
-      'border-[#ea580c] ring-2 ring-orange-400/75 shadow-[0_0_24px_rgba(234,88,12,0.45)] hover:border-[#c2410c]',
+      'border-[#ea580c] ring-2 ring-amber-300/90 hover:border-[#f97316] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_0_28px_rgba(249,115,22,0.55)]',
+    cornerColor: 'border-[#c2410c]/90',
     badge:
-      'bg-gradient-to-r from-[#ea580c] to-[#f97316] text-white border-[#7c2d12]',
-    emblemGlow: 'drop-shadow-[0_4px_16px_rgba(234,88,12,0.65)]',
+      'bg-gradient-to-r from-[#ea580c] via-[#f59e0b] to-[#ea580c] text-white border-[#7c2d12]',
+    haloBg:
+      'bg-[radial-gradient(circle,rgba(251,191,36,0.68)_0%,rgba(234,88,12,0)_72%)]',
+    emblemGlow: 'drop-shadow-[0_6px_18px_rgba(234,88,12,0.72)]',
     titleColor: 'text-[#9a3412]',
-    cta: 'bg-gradient-to-b from-[#f97316] to-[#c2410c] text-white border-[#7c2d12]',
+    statHighlight: 'text-[#c2410c]',
+    cta: 'bg-gradient-to-b from-[#f59e0b] via-[#ea580c] to-[#b45309] text-white border-[#431407]',
     shimmer: true,
   },
 };
 
+/** Splits numeric tokens (+16%, -10%, 2 层, +0.35s, ×1.6) for crisp emphasis inside blessing cards. */
+function renderHighlightedEffect(text: string, highlightClass: string): ReactNode {
+  const regex = /([+-]?\d+(?:\.\d+)?(?:%|s|px|°)?|×\d+(?:\.\d+)?)/g;
+  const parts = text.split(regex);
+  return parts.map((part, idx) =>
+    idx % 2 === 1 ? (
+      <span key={idx} className={`font-black ${highlightClass}`}>
+        {part}
+      </span>
+    ) : (
+      <span key={idx}>{part}</span>
+    ),
+  );
+}
+
 /**
- * Between-Layer Temporary Stove Blessing 3-choice modal.
+ * Between-Layer Temporary Stove Blessing 3-choice altar modal.
+ * Styled as a dark-walnut hearth altar presenting 3 hand-painted tarot-like parchment cards.
  * Freezes dungeon countdown until the player selects one of the 3 rarity-scaled cards.
  */
 export function BlessingModal({
@@ -82,6 +120,7 @@ export function BlessingModal({
   onSelectBlessing,
 }: BlessingModalProps) {
   const choices = snapshot.run.pendingBlessingChoices;
+  const activeBlessings = snapshot.run.activeBlessings;
 
   useEffect(() => {
     if (!open || choices.length === 0) return;
@@ -108,41 +147,61 @@ export function BlessingModal({
   return (
     <div
       data-testid="blessing-modal"
-      className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#120905]/75 p-2.5 backdrop-blur-xs sm:p-5"
+      className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#0f0704]/82 p-2.5 backdrop-blur-sm sm:p-5"
     >
       <div
-        className={`ck-parchment flex w-full flex-col overflow-hidden rounded-3xl ${
-          compact ? 'max-w-[740px]' : 'max-w-[820px]'
+        data-testid="blessing-modal-panel"
+        className={`relative flex w-full flex-col overflow-hidden rounded-3xl border-[3px] border-[#8b5a2b] bg-gradient-to-b from-[#3b2112] via-[#2a170c] to-[#1e1008] shadow-[0_24px_60px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(251,191,36,0.35)] ${
+          compact ? 'max-w-[760px]' : 'max-w-[860px]'
         }`}
       >
+        {/* Warm Hearth Altar Header */}
         <div
-          className={`ck-wood-header flex items-center justify-between ${
+          className={`relative flex items-center justify-between overflow-hidden border-b-2 border-[#6b4226] bg-gradient-to-r from-[#4a2611] via-[#693215] to-[#4a2611] ${
             compact ? 'px-4 py-2' : 'px-6 py-3.5'
           }`}
         >
-          <div className="flex items-center gap-2">
-            <img
-              src={getBlessingSpriteUrl('blessing_fierce_flame')}
-              alt=""
-              className={compact ? 'h-5 w-5 object-contain' : 'h-7 w-7 object-contain'}
-            />
-            <h2
-              className={`font-black tracking-wide text-amber-100 ${
-                compact ? 'text-sm' : 'text-lg'
+          <div
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(251,191,36,0.28),transparent_70%)]"
+            aria-hidden="true"
+          />
+          <div className="relative z-10 flex items-center gap-2.5">
+            <div
+              className={`flex items-center justify-center rounded-xl border-2 border-amber-400/70 bg-[#2b1507]/85 shadow-inner ${
+                compact ? 'h-7 w-7 p-0.5' : 'h-10 w-10 p-1'
               }`}
             >
-              灶火祝福
-            </h2>
+              <img
+                src={getBlessingSpriteUrl('blessing_fierce_flame')}
+                alt=""
+                className="h-full w-full object-contain"
+              />
+            </div>
+            <div>
+              <h2
+                className={`font-black tracking-wide text-amber-100 drop-shadow ${
+                  compact ? 'text-sm' : 'text-xl'
+                }`}
+              >
+                灶火赐福
+              </h2>
+              {!compact && (
+                <p className="text-[11px] font-bold text-amber-200/80">
+                  ⏱️ 倒计时已暂停 · 择一灶火之力助战深层地牢
+                </p>
+              )}
+            </div>
           </div>
           <span
-            className={`rounded-full border border-amber-300/40 bg-[#2b1507]/70 font-mono font-black text-amber-200 ${
-              compact ? 'px-2.5 py-0.5 text-[11px]' : 'px-3 py-1 text-xs'
+            className={`relative z-10 rounded-full border-2 border-amber-400/60 bg-[#1e0f07]/85 font-mono font-black text-amber-200 shadow-inner ${
+              compact ? 'px-2.5 py-0.5 text-[11px]' : 'px-3.5 py-1 text-xs'
             }`}
           >
             第 {snapshot.run.layerIndex}/4 层
           </span>
         </div>
 
+        {/* 3 Hand-Painted Parchment Tarot Cards */}
         <div
           className={`grid grid-cols-3 ${
             compact ? 'gap-2.5 p-3' : 'gap-4 p-5'
@@ -156,6 +215,10 @@ export function BlessingModal({
             const catMeta = BLESSING_CATEGORY_META[def.category];
             const style = RARITY_STYLES[choice.rarity];
             const title = formatBlessingTitle(def, choice.rarity);
+            const effectLines = tier.descZh
+              .split('·')
+              .map((line) => line.trim())
+              .filter(Boolean);
 
             return (
               <button
@@ -165,68 +228,99 @@ export function BlessingModal({
                 data-blessing-id={choice.id}
                 data-blessing-rarity={choice.rarity}
                 onClick={() => onSelectBlessing(choice.id)}
-                className={`group relative flex flex-col items-center justify-between overflow-hidden rounded-2xl border-[3px] text-center transition-transform duration-150 hover:-translate-y-1 active:translate-y-0 ${
+                className={`group relative flex flex-col items-center justify-between overflow-hidden rounded-2xl border-[3px] text-center transition-all duration-150 hover:-translate-y-1.5 hover:brightness-[1.03] active:translate-y-0 ${
                   style.cardBg
                 } ${style.border} ${
-                  compact ? 'min-h-[215px] p-2.5' : 'min-h-[290px] p-4'
+                  compact ? 'min-h-[218px] p-2.5' : 'min-h-[312px] p-4'
                 }`}
               >
                 {style.shimmer && (
                   <span className="ck-trophy-shimmer" aria-hidden="true" />
                 )}
 
+                {/* Ornamental Inner Corner Filigree */}
+                <span
+                  className={`pointer-events-none absolute top-1.5 left-1.5 h-3 w-3 rounded-tl-md border-t-2 border-l-2 ${style.cornerColor}`}
+                  aria-hidden="true"
+                />
+                <span
+                  className={`pointer-events-none absolute top-1.5 right-1.5 h-3 w-3 rounded-tr-md border-t-2 border-r-2 ${style.cornerColor}`}
+                  aria-hidden="true"
+                />
+                <span
+                  className={`pointer-events-none absolute bottom-1.5 left-1.5 h-3 w-3 rounded-bl-md border-b-2 border-l-2 ${style.cornerColor}`}
+                  aria-hidden="true"
+                />
+                <span
+                  className={`pointer-events-none absolute right-1.5 bottom-1.5 h-3 w-3 rounded-br-md border-r-2 border-b-2 ${style.cornerColor}`}
+                  aria-hidden="true"
+                />
+
                 {/* Top Rarity & Category Row */}
                 <div className="relative z-10 flex w-full items-center justify-between gap-1">
                   <span
-                    className={`rounded-full border font-black ${style.badge} ${
-                      compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2.5 py-0.5 text-[11px]'
+                    className={`rounded-full border font-black shadow-xs ${style.badge} ${
+                      compact ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-0.5 text-[11px]'
                     }`}
                   >
-                    {choice.rarity === 'epic' ? `★ ${rarityMeta.labelZh}` : rarityMeta.labelZh}
+                    {choice.rarity === 'epic'
+                      ? `✦ ${rarityMeta.labelZh}`
+                      : rarityMeta.labelZh}
                   </span>
                   <span
-                    className={`font-bold text-[#6b4226] ${
-                      compact ? 'text-[10px]' : 'text-[11px]'
+                    className={`rounded-full border border-[#8b6b46]/35 bg-[#3b2314]/10 font-bold text-[#5c361a] ${
+                      compact ? 'px-1.5 py-px text-[9px]' : 'px-2 py-0.5 text-[11px]'
                     }`}
                   >
                     {catMeta.labelZh}
                   </span>
                 </div>
 
-                {/* Bespoke Hand-Painted WebP Emblem + Title + Effect */}
-                <div className="relative z-10 flex flex-1 flex-col items-center justify-center gap-1.5 py-1.5">
-                  <img
-                    src={getBlessingSpriteUrl(choice.id)}
-                    alt={title}
-                    className={`object-contain transition-transform duration-150 group-hover:scale-110 ${
-                      style.emblemGlow
-                    } ${compact ? 'h-16 w-16' : 'h-24 w-24'}`}
-                  />
+                {/* Radiant Emblem Medallion + Title + Structured Effects */}
+                <div className="relative z-10 flex w-full flex-1 flex-col items-center justify-center gap-1.5 py-1.5">
                   <div
-                    className={`font-black leading-tight ${style.titleColor} ${
+                    className={`relative flex items-center justify-center rounded-full ${style.haloBg} ${
+                      compact ? 'h-18 w-18' : 'h-28 w-28'
+                    }`}
+                  >
+                    <img
+                      src={getBlessingSpriteUrl(choice.id)}
+                      alt={title}
+                      className={`object-contain transition-transform duration-200 group-hover:scale-110 ${
+                        style.emblemGlow
+                      } ${compact ? 'h-16 w-16' : 'h-24 w-24'}`}
+                    />
+                  </div>
+                  <div
+                    className={`font-black leading-tight tracking-tight ${style.titleColor} ${
                       compact ? 'text-sm' : 'text-lg'
                     }`}
                   >
                     {title}
                   </div>
-                  <p
-                    className={`font-bold leading-snug text-[#4a2c16] ${
-                      compact ? 'text-[11px]' : 'text-xs'
-                    }`}
-                  >
-                    {tier.descZh}
-                  </p>
+                  <div className="flex w-full flex-col gap-1 px-0.5">
+                    {effectLines.map((line, lIdx) => (
+                      <div
+                        key={lIdx}
+                        className={`rounded-lg border border-[#8b6b46]/25 bg-[#fffaf0]/65 px-2 font-bold leading-snug text-[#422512] ${
+                          compact ? 'py-0.5 text-[10px]' : 'py-1 text-xs'
+                        }`}
+                      >
+                        {renderHighlightedEffect(line, style.statHighlight)}
+                      </div>
+                    ))}
+                  </div>
                 </div>
 
-                {/* CTA Footer */}
+                {/* Embossed Tactile CTA Footer */}
                 <div
-                  className={`relative z-10 flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-b-[3px] font-black shadow-xs ${
+                  className={`relative z-10 flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-b-[4px] font-black shadow-sm transition-transform group-hover:brightness-110 ${
                     style.cta
                   } ${compact ? 'py-1 text-xs' : 'py-2 text-sm'}`}
                 >
-                  <span>选择</span>
+                  <span>接受赐福</span>
                   {!compact && (
-                    <span className="rounded bg-black/25 px-1.5 py-px font-mono text-[10px]">
+                    <span className="rounded border border-white/25 bg-black/30 px-1.5 py-px font-mono text-[10px]">
                       {idx + 1}
                     </span>
                   )}
@@ -235,6 +329,37 @@ export function BlessingModal({
             );
           })}
         </div>
+
+        {/* Bottom Active Run Blessings Strip (helps players plan synergies) */}
+        {activeBlessings.length > 0 && (
+          <div
+            data-testid="blessing-modal-active-strip"
+            className={`flex flex-wrap items-center justify-center gap-1.5 border-t border-[#6b4226]/70 bg-[#1a0e07]/90 ${
+              compact ? 'px-3 py-1.5' : 'px-5 py-2.5'
+            }`}
+          >
+            <span className="text-[11px] font-bold text-amber-200/75">
+              本局已获赐福：
+            </span>
+            {activeBlessings.map((entry) => {
+              const bDef = BLESSINGS_BY_ID.get(entry.id);
+              if (!bDef) return null;
+              return (
+                <span
+                  key={entry.id}
+                  className="inline-flex items-center gap-1 rounded-full border border-amber-500/45 bg-[#3b2112]/90 px-2 py-0.5 text-[11px] font-bold text-amber-100"
+                >
+                  <img
+                    src={getBlessingSpriteUrl(entry.id)}
+                    alt=""
+                    className="h-3.5 w-3.5 object-contain"
+                  />
+                  <span>{formatBlessingTitle(bDef, entry.rarity)}</span>
+                </span>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

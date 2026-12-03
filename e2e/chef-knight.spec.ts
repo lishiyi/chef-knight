@@ -42,6 +42,12 @@ const EXPECTED_NEW_SPRITES = [
   'assets/sprites/curio_healing_soup_pot.webp',
   'assets/sprites/curio_magnet_brazier.webp',
   'assets/sprites/curio_chili_jar.webp',
+  'assets/sprites/door_open_treasure.webp',
+  'assets/sprites/door_open_curio.webp',
+  'assets/sprites/door_open_lair.webp',
+  'assets/sprites/door_return_hub.webp',
+  'assets/sprites/door_locked_bars.webp',
+  'assets/sprites/door_sealed_stone.webp',
 ];
 
 const EXPECTED_BGM_TRACKS = [
@@ -442,7 +448,7 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     await page.keyboard.press('Backquote');
     const mobileBlessing = page.getByTestId('blessing-modal');
     await expect(mobileBlessing).toBeVisible();
-    const mobileBlessingCard = mobileBlessing.locator('.ck-parchment').first();
+    const mobileBlessingCard = mobileBlessing.getByTestId('blessing-modal-panel');
     const mbBox = await mobileBlessingCard.boundingBox();
     expect(mbBox).not.toBeNull();
     expect(mbBox!.width).toBeLessThanOrEqual(844);

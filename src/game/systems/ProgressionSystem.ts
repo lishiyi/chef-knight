@@ -51,6 +51,7 @@ export interface ComputedStats {
   readonly serveSpeedMult: number;
   readonly maxCustomerQueue: number;
   readonly cauldronBatchSize: number;
+  readonly cauldronBonusDishChance: number;
   readonly signaturePowerMult: number;
   readonly signatureCooldownMult: number;
   readonly signatureMasteryLevel: number;
@@ -237,6 +238,7 @@ export function computeEffectiveStats(
   let serveSpeedBonus = 0;
   let extraCustomerSlots = 0;
   let cauldronBatchSize = 1;
+  let cauldronBonusDishChance = 0;
   let signaturePowerBonus = 0;
   let signatureCooldownReduction = 0;
   let signatureMasteryLevel = 0;
@@ -343,6 +345,10 @@ export function computeEffectiveStats(
       case 'cauldron_batch_size':
         cauldronBatchSize += totalVal;
         break;
+      case 'cauldron_bonus_dish_chance':
+        cauldronBonusDishChance += totalVal;
+        cookSpeedBonus += level * 0.15;
+        break;
       case 'goblin_assistant_cook':
         goblinCookCount += totalVal;
         break;
@@ -380,6 +386,7 @@ export function computeEffectiveStats(
     serveSpeedMult: 1 + serveSpeedBonus + goblinServerCount * 0.25,
     maxCustomerQueue: Math.min(10, 4 + extraCustomerSlots),
     cauldronBatchSize,
+    cauldronBonusDishChance: Math.min(0.6, cauldronBonusDishChance),
     signaturePowerMult: 1 + signaturePowerBonus,
     signatureCooldownMult: Math.max(0.45, 1 - signatureCooldownReduction),
     signatureMasteryLevel,
