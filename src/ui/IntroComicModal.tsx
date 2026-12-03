@@ -29,7 +29,7 @@ export function IntroComicModal({ open, onContinue }: IntroComicModalProps) {
       <div className="ck-parchment flex max-h-[95dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl sm:max-h-[94dvh] sm:rounded-3xl [@media(max-height:500px)]:max-w-4xl">
         <div className="ck-wood-header flex w-full shrink-0 items-center justify-between gap-2 px-4 py-2 sm:px-6 sm:py-3 [@media(max-height:500px)]:py-1.5">
           <span className="truncate text-xs font-black tracking-wide text-amber-200 sm:text-sm">
-            📖 冒险序章 · Chef Knight
+            📖 冒险序章
           </span>
           <span className="truncate text-[10px] text-amber-100/80 sm:text-xs">
             无文字手绘分镜 · 为了家人的丰盛晚餐！

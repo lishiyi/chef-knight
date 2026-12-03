@@ -150,128 +150,136 @@ export const HUD = memo(function HUD({
     ([, qty]) => qty > 0,
   );
 
-  const renderUtilityButtons = () => (
-    <>
-      {!isCompactLandscape && (
-        <button
-          type="button"
-          data-testid="hud-achievements-btn"
-          onClick={onOpenAchievements}
-          className="ck-wood-btn shrink-0 whitespace-nowrap rounded-xl px-2 py-1 font-mono text-xs font-bold text-amber-200"
-          title={t(locale, 'hud_achievements')}
-        >
-          🏆 {snapshot.unlockedAchievements.length}/{ACHIEVEMENTS.length}
-        </button>
-      )}
-
-      <button
-        type="button"
-        data-testid="hud-settings-btn"
-        onClick={onOpenSettings}
-        className="ck-wood-btn shrink-0 rounded-xl px-2 py-1 text-xs font-bold"
-        title={t(locale, 'hud_settings')}
-      >
-        ⚙️
-      </button>
-
-      {canFullscreen && onToggleFullscreen && (
-        <button
-          type="button"
-          data-testid="hud-fullscreen-btn"
-          onClick={onToggleFullscreen}
-          className="ck-wood-btn shrink-0 rounded-xl px-2 py-1 text-xs font-bold"
-          title={
-            isFullscreen
-              ? t(locale, 'hud_exit_fullscreen')
-              : t(locale, 'hud_fullscreen')
-          }
-          aria-label={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
-        >
-          {isFullscreen ? '🗗' : '⛶'}
-        </button>
-      )}
-
-      {!isTouchDevice && (
-        <button
-          type="button"
-          data-testid="hud-control-mode-btn"
-          onClick={() => onSetControlMode(modeInfo.next)}
-          className="ck-wood-btn shrink-0 whitespace-nowrap rounded-xl px-2 py-1 text-xs font-bold"
-          title={modeInfo.title}
-        >
-          {modeInfo.label}
-        </button>
-      )}
-
-      {!isCompactLandscape && (
-        <button
-          type="button"
-          data-testid="hud-bgm-btn"
-          onClick={onToggleBgm}
-          className={`shrink-0 rounded-xl px-2 py-1 font-mono text-[11px] font-black ${
-            snapshot.bgmEnabled && !snapshot.muted
-              ? 'ck-gold-btn'
-              : 'ck-wood-btn opacity-65 line-through'
-          }`}
-          title="BGM"
-        >
-          BGM
-        </button>
-      )}
-
-      <button
-        type="button"
-        data-testid="hud-mute-btn"
-        data-muted={snapshot.muted ? 'true' : 'false'}
-        onClick={onToggleMuted}
-        className={`flex shrink-0 items-center justify-center rounded-xl px-2 py-1 text-xs ${
-          snapshot.muted ? 'ck-crimson-btn' : 'ck-wood-btn'
-        }`}
-        title={t(locale, 'settings_mute')}
-        aria-label={snapshot.muted ? 'Unmute' : 'Mute'}
-      >
-        {snapshot.muted ? (
-          <svg
-            viewBox="0 0 20 20"
-            className="h-4 w-4"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.1"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+  const renderUtilityButtons = (size: 'kitchen' | 'dungeon' = 'dungeon') => {
+    const isKitchenSize = size === 'kitchen';
+    const btnPad = isKitchenSize
+      ? isCompactLandscape
+        ? 'px-2.5 py-1.5 text-xs'
+        : 'px-3 py-2 text-sm'
+      : 'px-2 py-1 text-xs';
+    return (
+      <>
+        {!isCompactLandscape && (
+          <button
+            type="button"
+            data-testid="hud-achievements-btn"
+            onClick={onOpenAchievements}
+            className={`ck-wood-btn shrink-0 whitespace-nowrap rounded-xl font-mono font-bold text-amber-200 ${btnPad}`}
+            title={t(locale, 'hud_achievements')}
           >
-            <path d="M3 8h3l4-3.5v11L6 12H3V8Z" fill="currentColor" />
-            <path d="M13 7.5l4 5m0-5l-4 5" />
-          </svg>
-        ) : (
-          <svg
-            viewBox="0 0 20 20"
-            className="h-4 w-4 text-amber-200"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.1"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M3 8h3l4-3.5v11L6 12H3V8Z" fill="currentColor" />
-            <path d="M13.5 7.2a4 4 0 0 1 0 5.6" />
-            <path d="M15.8 5a7 7 0 0 1 0 10" />
-          </svg>
+            🏆 {snapshot.unlockedAchievements.length}/{ACHIEVEMENTS.length}
+          </button>
         )}
-      </button>
 
-      {!isTouchDevice && (
         <button
           type="button"
-          onClick={onToggleDebug}
-          className="ck-wood-btn shrink-0 rounded-xl px-2 py-1 font-mono text-xs font-bold"
-          title="Debug Panel (` / F2)"
+          data-testid="hud-settings-btn"
+          onClick={onOpenSettings}
+          className={`ck-wood-btn shrink-0 rounded-xl font-bold ${btnPad}`}
+          title={t(locale, 'hud_settings')}
         >
-          F2
+          ⚙️
         </button>
-      )}
-    </>
-  );
+
+        {canFullscreen && onToggleFullscreen && (
+          <button
+            type="button"
+            data-testid="hud-fullscreen-btn"
+            onClick={onToggleFullscreen}
+            className={`ck-wood-btn shrink-0 rounded-xl font-bold ${btnPad}`}
+            title={
+              isFullscreen
+                ? t(locale, 'hud_exit_fullscreen')
+                : t(locale, 'hud_fullscreen')
+            }
+            aria-label={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+          >
+            {isFullscreen ? '🗗' : '⛶'}
+          </button>
+        )}
+
+        {!isTouchDevice && (
+          <button
+            type="button"
+            data-testid="hud-control-mode-btn"
+            onClick={() => onSetControlMode(modeInfo.next)}
+            className={`ck-wood-btn shrink-0 whitespace-nowrap rounded-xl font-bold ${btnPad}`}
+            title={modeInfo.title}
+          >
+            {modeInfo.label}
+          </button>
+        )}
+
+        {!isCompactLandscape && (
+          <button
+            type="button"
+            data-testid="hud-bgm-btn"
+            onClick={onToggleBgm}
+            className={`shrink-0 whitespace-nowrap rounded-xl font-black ${btnPad} ${
+              snapshot.bgmEnabled && !snapshot.muted
+                ? 'ck-gold-btn'
+                : 'ck-wood-btn opacity-65 line-through'
+            }`}
+            title="背景音乐"
+          >
+            音乐
+          </button>
+        )}
+
+        <button
+          type="button"
+          data-testid="hud-mute-btn"
+          data-muted={snapshot.muted ? 'true' : 'false'}
+          onClick={onToggleMuted}
+          className={`flex shrink-0 items-center justify-center rounded-xl ${btnPad} ${
+            snapshot.muted ? 'ck-crimson-btn' : 'ck-wood-btn'
+          }`}
+          title={t(locale, 'settings_mute')}
+          aria-label={snapshot.muted ? 'Unmute' : 'Mute'}
+        >
+          {snapshot.muted ? (
+            <svg
+              viewBox="0 0 20 20"
+              className="h-4 w-4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.1"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M3 8h3l4-3.5v11L6 12H3V8Z" fill="currentColor" />
+              <path d="M13 7.5l4 5m0-5l-4 5" />
+            </svg>
+          ) : (
+            <svg
+              viewBox="0 0 20 20"
+              className="h-4 w-4 text-amber-200"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.1"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M3 8h3l4-3.5v11L6 12H3V8Z" fill="currentColor" />
+              <path d="M13.5 7.2a4 4 0 0 1 0 5.6" />
+              <path d="M15.8 5a7 7 0 0 1 0 10" />
+            </svg>
+          )}
+        </button>
+
+        {!isTouchDevice && (
+          <button
+            type="button"
+            onClick={onToggleDebug}
+            className={`ck-wood-btn shrink-0 rounded-xl font-mono font-bold ${btnPad}`}
+            title="调试面板 (` / F2)"
+          >
+            F2
+          </button>
+        )}
+      </>
+    );
+  };
 
   return (
     <>
@@ -394,26 +402,28 @@ export const HUD = memo(function HUD({
             )}
           </div>
 
-          {/* Top-Center: Clean Single-Row Tavern Quick-Action Strip (never wraps into Pantry pill!) */}
+          {/* Top-Center: Generous Tavern Quick-Action Strip (enlarged for comfortable mobile tap & desktop click) */}
           {snapshot.scene === 'kitchen' && (
             <div
               data-testid="kitchen-top-actions"
               className={`pointer-events-auto flex min-w-0 flex-nowrap items-center justify-center overflow-x-auto pt-0.5 ${
-                isCompactLandscape ? 'gap-1' : 'gap-1.5'
+                isCompactLandscape ? 'gap-1.5' : 'gap-2'
               }`}
             >
               <button
                 type="button"
                 data-testid="hud-skill-tree-btn"
                 onClick={onOpenSkillTree}
-                className={`ck-gold-btn relative flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl font-black ${
-                  isCompactLandscape ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1 text-xs'
+                className={`ck-gold-btn relative flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl font-black shadow-md ${
+                  isCompactLandscape
+                    ? 'px-3 py-1.5 text-xs'
+                    : 'px-4 py-2 text-sm'
                 }`}
               >
                 <img
                   src={CORE_SPRITES.stationStoveTree}
                   alt=""
-                  className="h-4 w-4 object-contain"
+                  className={isCompactLandscape ? 'h-4 w-4 object-contain' : 'h-5 w-5 object-contain'}
                 />
                 <span>技能树</span>
                 {snapshot.affordableSkillCount > 0 && (
@@ -430,8 +440,10 @@ export const HUD = memo(function HUD({
                 type="button"
                 data-testid="hud-biomes-btn"
                 onClick={onOpenBiomes}
-                className={`ck-emerald-btn shrink-0 whitespace-nowrap rounded-xl font-black ${
-                  isCompactLandscape ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1 text-xs'
+                className={`ck-emerald-btn shrink-0 whitespace-nowrap rounded-xl font-black shadow-md ${
+                  isCompactLandscape
+                    ? 'px-3 py-1.5 text-xs'
+                    : 'px-4 py-2 text-sm'
                 }`}
               >
                 ⚔️ {activeBiome?.nameZh ?? '下地牢'}
@@ -440,18 +452,20 @@ export const HUD = memo(function HUD({
                 type="button"
                 data-testid="hud-cooking-btn"
                 onClick={onOpenCooking}
-                className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl font-bold ${
-                  isCompactLandscape ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1 text-xs'
+                className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl font-black shadow-md ${
+                  isCompactLandscape
+                    ? 'px-3 py-1.5 text-xs'
+                    : 'px-4 py-2 text-sm'
                 } ${
                   snapshot.cooking.hasAlternativeCookableRecipe
-                    ? 'ck-gold-btn animate-pulse font-black'
+                    ? 'ck-gold-btn animate-pulse'
                     : 'ck-wood-btn'
                 }`}
               >
                 <img
                   src={CORE_SPRITES.stationRecipeBook}
                   alt=""
-                  className="h-4 w-4 object-contain"
+                  className={isCompactLandscape ? 'h-4 w-4 object-contain' : 'h-5 w-5 object-contain'}
                 />
                 <span>
                   {snapshot.cooking.hasAlternativeCookableRecipe
@@ -459,7 +473,7 @@ export const HUD = memo(function HUD({
                     : '菜谱'}
                 </span>
               </button>
-              {renderUtilityButtons()}
+              {renderUtilityButtons('kitchen')}
             </div>
           )}
 
@@ -475,7 +489,7 @@ export const HUD = memo(function HUD({
             </div>
           )}
 
-          {/* Top-Right: Official Pinned Parchment TASKS Note + Today's Featured Dish Special */}
+          {/* Top-Right: Official Pinned Parchment Quest Note + Today's Featured Dish Special */}
           {snapshot.scene === 'kitchen' && (
             <div className="pointer-events-auto flex shrink-0 flex-col items-end gap-1.5">
               <button
@@ -493,7 +507,7 @@ export const HUD = memo(function HUD({
 
                 <div className="flex items-center justify-center gap-1.5 border-b border-[#c29760] pb-1">
                   <span className="font-serif text-xs font-black tracking-widest text-[#3b200c]">
-                    TASKS · 委托
+                    委托任务
                   </span>
                   {snapshot.claimableQuestCount > 0 && (
                     <span
@@ -982,11 +996,11 @@ export const HUD = memo(function HUD({
             </span>
           </div>
           <div className="relative z-10">
-            <div className="text-[10px] font-black tracking-wider text-[#9a3412] uppercase">
-              ✨ 成就解锁 · Achievement Unlocked
+            <div className="text-[10px] font-black tracking-wider text-[#9a3412]">
+              ✨ 成就解锁
             </div>
             <div className="text-xs font-black text-[#2b1507]">
-              {snapshot.achievementToast.name} · {snapshot.achievementToast.nameZh}
+              {snapshot.achievementToast.nameZh}
             </div>
           </div>
         </div>

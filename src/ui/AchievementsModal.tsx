@@ -38,7 +38,7 @@ export function AchievementsModal({
                 🏆 大厨荣誉册 · {unlockedCount}/{ACHIEVEMENTS.length}
               </h2>
               <p className="mt-0.5 truncate text-[11px] text-amber-100/80 sm:text-xs">
-                对应 Steam 原版 9 项完整成就路径（达成度 {pct}%）。
+                共 {ACHIEVEMENTS.length} 项大厨荣誉成就（达成度 {pct}%）
               </p>
             </div>
           </div>
@@ -95,10 +95,7 @@ export function AchievementsModal({
                   </div>
                   <div>
                     <div className="font-black text-[#3b200c]">
-                      {ach.name}{' '}
-                      <span className="font-bold text-[#7c5130]">
-                        · {ach.nameZh}
-                      </span>
+                      {ach.nameZh}
                     </div>
                     <div className="mt-0.5 text-[11px] font-medium text-[#6b4226]">
                       {ach.conditionZh}

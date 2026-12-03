@@ -681,16 +681,14 @@ export const SkillTreeModal = memo(function SkillTreeModal({
             <div className="min-w-0 flex-1">
               <h2 className="truncate text-xs font-black text-amber-200 sm:text-base">
                 <span className="lg:hidden">炉灶技能树</span>
-                <span className="hidden lg:inline">
-                  四向铸铁炉灶技能树 · Stove Burner Skill Tree
-                </span>
+                <span className="hidden lg:inline">四向铸铁炉灶技能树</span>
               </h2>
               <p className="truncate text-[10px] text-amber-100/80 sm:text-xs">
                 进度 {totalLevels}/{maxTotalLevels}
                 <span className="hidden sm:inline">
                   {lateTierUnlocked
-                    ? `（34 基础满级 Master Chef · ${visibleNodes.length} 全满解锁冰火食神）`
-                    : `（${visibleNodes.length} 基础节点点满解锁 Master Chef）`}
+                    ? `（34 基础满级解锁厨神 · ${visibleNodes.length} 全满解锁冰火食神）`
+                    : `（${visibleNodes.length} 基础节点点满解锁厨神）`}
                 </span>
               </p>
             </div>

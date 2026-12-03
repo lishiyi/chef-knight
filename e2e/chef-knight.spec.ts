@@ -287,6 +287,9 @@ test.describe('Chef Knight Headless Browser E2E', () => {
 
     await expect(page.getByTestId('kitchen-top-actions')).toBeVisible();
     await expect(page.getByTestId('touch-joystick-zone')).toBeVisible();
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_mobile_kitchen.png') });
+    }
 
     // Document has zero horizontal overflow
     const overflow = await page.evaluate(
@@ -304,10 +307,39 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     expect(box!.height).toBeLessThanOrEqual(390);
     await page.getByTestId('settings-close-btn').click();
 
-    // Unlock all 6 biomes so all 38 nodes are visible, then verify Skill Tree fits cleanly inside 844x390
+    // Unlock all 6 biomes & 24 recipes so Cookbook & 38-node Skill Tree can be verified on mobile 844x390
     await page.keyboard.press('Backquote');
     await page.getByRole('button', { name: /解锁全 6 区/ }).click();
+    await page.getByRole('button', { name: /解锁全 24 菜/ }).click();
     await page.keyboard.press('Backquote');
+
+    // Mobile Cookbook: fits inside 844x390 and all 4 chapter dishes render aligned without vertical cutoff
+    await page.getByTestId('hud-cooking-btn').click();
+    const cookModal = page.getByTestId('cooking-modal');
+    await expect(cookModal).toBeVisible();
+    const cookCard = cookModal.locator('.ck-parchment').first();
+    const cookBox = await cookCard.boundingBox();
+    expect(cookBox).not.toBeNull();
+    expect(cookBox!.width).toBeLessThanOrEqual(844);
+    expect(cookBox!.height).toBeLessThanOrEqual(390);
+    const mobileRecipeCards = cookModal.locator('[data-testid^="recipe-card-"]');
+    await expect(mobileRecipeCards).toHaveCount(4);
+    const cardBoxes = await mobileRecipeCards.evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, height: r.height };
+      }),
+    );
+    // All 4 cards have uniform height (<=2px diff) and fit inside the 390px viewport!
+    const heights = cardBoxes.map((b) => b.height);
+    expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(2);
+    for (const b of cardBoxes) {
+      expect(b.bottom).toBeLessThanOrEqual(390);
+    }
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_mobile_cookbook.png') });
+    }
+    await page.getByTestId('cooking-modal-close-btn').click();
 
     await page.getByTestId('hud-skill-tree-btn').click();
     const skillModal = page.getByTestId('skill-tree-modal');

@@ -171,7 +171,7 @@ export const TouchJoystick = memo(function TouchJoystick({
           leftHanded ? 'right-0' : 'left-0'
         }`}
       >
-        {/* Idle translucent resting indicator in bottom safe area */}
+        {/* Subtle dark-glass resting indicator in bottom safe area (no harsh yellow dashed ring) */}
         {!origin && showIdleGuide && (
           <div
             data-testid="touch-joystick-idle-guide"
@@ -183,11 +183,11 @@ export const TouchJoystick = memo(function TouchJoystick({
                 : { left: 'max(1rem, env(safe-area-inset-left))' }),
               bottom: 'max(1rem, env(safe-area-inset-bottom))',
             }}
-            className="pointer-events-none fixed flex items-center justify-center rounded-full border-2 border-dashed border-amber-300/40 bg-stone-950/28 backdrop-blur-[1px]"
+            className="pointer-events-none fixed flex items-center justify-center rounded-full border border-white/18 bg-stone-950/18 shadow-[inset_0_1px_4px_rgba(0,0,0,0.28)] backdrop-blur-[1px]"
           >
             <div
               style={{ width: knobSize, height: knobSize }}
-              className="rounded-full border-2 border-amber-200/60 bg-amber-500/45 shadow-md"
+              className="rounded-full border border-white/25 bg-white/15 shadow-sm"
             />
           </div>
         )}
