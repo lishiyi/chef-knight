@@ -14,7 +14,6 @@ import type { ReadonlyGameSnapshot, RunEndReason } from '@/game/core';
 interface ResultScreenProps {
   readonly snapshot: ReadonlyGameSnapshot;
   readonly onReturnToKitchen: () => void;
-  readonly onRetryDungeon: () => void;
   readonly onOpenSkillTree?: () => void;
   readonly onOpenQuests?: () => void;
   readonly onTallyTick?: () => void;
@@ -59,7 +58,6 @@ const REASON_META: Record<
 export function ResultScreen({
   snapshot,
   onReturnToKitchen,
-  onRetryDungeon,
   onOpenSkillTree,
   onOpenQuests,
   onTallyTick,
@@ -70,7 +68,6 @@ export function ResultScreen({
   const newlyUnlockedBiome = summary?.newlyUnlockedBiomeId
     ? BIOMES_BY_ID.get(summary.newlyUnlockedBiomeId)
     : null;
-  const nextTargetBiome = BIOMES_BY_ID.get(snapshot.selectedBiomeId);
   const collectedEntries = summary
     ? Object.entries(summary.collectedIngredients).filter(([, qty]) => qty > 0)
     : [];
@@ -362,7 +359,7 @@ export function ResultScreen({
           </button>
         )}
 
-        <div className="mt-4 flex w-full gap-3">
+        <div className="mt-4 flex w-full">
           <button
             type="button"
             onClick={onReturnToKitchen}
@@ -374,13 +371,6 @@ export function ResultScreen({
               className="h-5 w-5 object-contain"
             />
             <span>返回厨房煮菜</span>
-          </button>
-          <button
-            type="button"
-            onClick={onRetryDungeon}
-            className="ck-wood-btn rounded-xl px-3.5 py-2.5 text-xs font-bold"
-          >
-            ⚔️ {nextTargetBiome ? `出征：${nextTargetBiome.nameZh}` : '再来一局'}
           </button>
         </div>
       </div>

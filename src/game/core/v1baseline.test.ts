@@ -75,7 +75,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     expect(maxed.effectiveStats.attackArcDeg).toBe(345);
     expect(maxed.effectiveStats.runDurationSec).toBe(135);
     expect(maxed.effectiveStats.goblinCookCount).toBe(2);
-    expect(maxed.effectiveStats.goblinServerCount).toBe(2);
+    expect(maxed.effectiveStats.goblinServerCount).toBe(3);
     expect(maxed.unlockedSignatureSkills).toHaveLength(4);
     expect(maxed.unlockedAchievements).toContain('master_chef');
     expect(maxed.unlockedAchievements).toContain('grand_gastronomist');

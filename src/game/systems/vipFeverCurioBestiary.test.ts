@@ -530,10 +530,38 @@ describe('VIP Royal Goblin, Wok Fever, 6 Dungeon Curios & Bestiary/Records', () 
       resultSnap.biomeBestRecords['fungal_foyer']?.bestRunKills,
     ).toBeGreaterThanOrEqual(2);
 
-    // Returning from result screen to kitchen activates the 1-per-visit VIP quota
+    // Returning from result screen to kitchen activates the VIP quota
     engine.goToScene('kitchen');
     expect(engine.spawnDebugVipCustomer()).toBe(true);
     expect(engine.getSnapshot().cooking.hasVipCustomer).toBe(true);
+    engine.destroy();
+  });
+
+  it('applies +20%/level Goblin Sous-Chef speed, 3-level Goblin Waiter cap, and explicit Wok Fever notice', () => {
+    const lv0 = computeEffectiveStats({});
+    const lv1Cook = computeEffectiveStats({ bottom_goblin_cook: 1 });
+    const lv2Cook = computeEffectiveStats({ bottom_goblin_cook: 2 });
+    expect(lv1Cook.cookSpeedMult - lv0.cookSpeedMult).toBeCloseTo(0.2, 5);
+    expect(lv2Cook.cookSpeedMult - lv0.cookSpeedMult).toBeCloseTo(0.4, 5);
+
+    const lv3Waiter = computeEffectiveStats({ bottom_goblin_server: 3 });
+    expect(lv3Waiter.goblinServerCount).toBe(3);
+
+    const engine = new GameEngine(
+      new SaveManager('test_fever_notice', createMemoryStorage().storage),
+    );
+    engine.goToScene('kitchen');
+    engine.goToScene('dungeon');
+    const p = engine.getSnapshot().player;
+    engine.spawnDebugCurio('chili_jar', { x: p.x + 28, y: p.y });
+    engine.setAutoAttack(true);
+    for (let i = 0; i < 6; i += 1) {
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    }
+    const snap = engine.getSnapshot();
+    expect(snap.run.feverRemainingSec).toBeGreaterThan(0);
+    expect(snap.uiNotice?.text).toContain('攻速 +10%');
+    expect(snap.uiNotice?.text).toContain('移速 +6%');
     engine.destroy();
   });
 });

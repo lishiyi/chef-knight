@@ -295,8 +295,38 @@ export const HUD = memo(function HUD({
             isCompactLandscape ? 'py-1.5' : 'gap-2 p-3'
           } ${debugOpen ? 'right-[21.5rem]' : 'right-0'}`}
         >
-          {/* Top-Left: Stacked Wooden-Framed Parchment Currency Plaques */}
+          {/* Top-Left: Business Day Plaque + Stacked Wooden-Framed Parchment Currency Plaques */}
           <div className={`pointer-events-auto flex shrink-0 flex-col ${isCompactLandscape ? 'gap-1' : 'gap-1.5'}`}>
+            {snapshot.scene === 'kitchen' && (
+              <div
+                data-testid="hud-business-day"
+                className={`ck-hud-quest-board relative flex w-fit shrink-0 items-center justify-center overflow-hidden rounded-lg whitespace-nowrap ${
+                  isCompactLandscape ? 'px-4 py-0.5' : 'px-5 py-1'
+                }`}
+                title="每进入一次地牢探险，营业天数 +1"
+              >
+                <span
+                  aria-hidden="true"
+                  className="absolute left-1.5 h-1.5 w-1.5 rounded-full border border-[#1b1416] bg-gradient-to-br from-[#fef08a] via-[#d97706] to-[#78350f] shadow-[0_1px_1px_rgba(0,0,0,0.45)]"
+                />
+                <span
+                  aria-hidden="true"
+                  className="absolute right-1.5 h-1.5 w-1.5 rounded-full border border-[#1b1416] bg-gradient-to-br from-[#fef08a] via-[#d97706] to-[#78350f] shadow-[0_1px_1px_rgba(0,0,0,0.45)]"
+                />
+                <span
+                  className={`font-serif font-black tracking-wide text-[#4a260e] ${
+                    isCompactLandscape ? 'text-[10px]' : 'text-xs'
+                  }`}
+                >
+                  🏮 营业第{' '}
+                  <span className="font-mono text-[#b45309] tabular-nums">
+                    {snapshot.businessDay}
+                  </span>{' '}
+                  天
+                </span>
+              </div>
+            )}
+
             <div
               data-testid="hud-gold"
               className={`ck-currency-plaque flex items-center rounded-lg ${
@@ -494,42 +524,13 @@ export const HUD = memo(function HUD({
             </div>
           )}
 
-          {/* Top-Right: Carved Wood Business Day Plaque + Quest Board + Featured Dish Plaque */}
+          {/* Top-Right: Official Carved Wood Quest Board + Featured Dish Plaque */}
           {snapshot.scene === 'kitchen' && (
             <div
               className={`pointer-events-auto flex shrink-0 flex-col items-end ${
                 isCompactLandscape ? 'gap-1.5' : 'gap-2.5'
               }`}
             >
-              {/* Carved Wood Tavern Signboard: Business Day Counter */}
-              <div
-                data-testid="hud-business-day"
-                className={`ck-hud-quest-board relative flex shrink-0 items-center justify-center overflow-hidden rounded-xl ${
-                  isCompactLandscape ? 'w-38 px-2 py-1' : 'w-56 px-3 py-1.5'
-                }`}
-                title="每进入一次地牢探险，营业天数 +1"
-              >
-                <span
-                  aria-hidden="true"
-                  className="absolute left-2 h-2 w-2 rounded-full border border-[#1b1416] bg-gradient-to-br from-[#fef08a] via-[#d97706] to-[#78350f] shadow-[0_1px_1px_rgba(0,0,0,0.45)]"
-                />
-                <span
-                  aria-hidden="true"
-                  className="absolute right-2 h-2 w-2 rounded-full border border-[#1b1416] bg-gradient-to-br from-[#fef08a] via-[#d97706] to-[#78350f] shadow-[0_1px_1px_rgba(0,0,0,0.45)]"
-                />
-                <span
-                  className={`font-serif font-black tracking-wide text-[#4a260e] ${
-                    isCompactLandscape ? 'text-[11px]' : 'text-xs'
-                  }`}
-                >
-                  🏮 营业第{' '}
-                  <span className="font-mono text-[#b45309] tabular-nums">
-                    {snapshot.businessDay}
-                  </span>{' '}
-                  天
-                </span>
-              </div>
-
               <button
                 type="button"
                 data-testid="hud-quests-btn"
@@ -954,16 +955,22 @@ export const HUD = memo(function HUD({
             {snapshot.run.feverRemainingSec > 0 ? (
               <span
                 data-testid="hud-fever-badge"
-                className="shrink-0 animate-pulse rounded border border-orange-400/90 bg-gradient-to-r from-orange-600/55 to-amber-500/45 px-1.5 py-px text-[10px] font-black text-amber-100 shadow-sm"
+                title="猛火狂热生效中：挥砍攻速 +10%，移动速度 +6%"
+                className="shrink-0 animate-pulse rounded border border-orange-400/90 bg-gradient-to-r from-orange-600/65 to-amber-500/50 px-1.5 py-px text-[10px] font-black text-amber-100 shadow-sm"
               >
-                🔥 狂热 {snapshot.run.feverRemainingSec.toFixed(1)}s
+                {isCompactLandscape
+                  ? `🔥 狂热 ${snapshot.run.feverRemainingSec.toFixed(1)}s 攻速+10% 移速+6%`
+                  : `🔥 猛火狂热 ${snapshot.run.feverRemainingSec.toFixed(1)}s · 攻速+10% 移速+6%`}
               </span>
             ) : snapshot.run.comboCount >= 3 ? (
               <span
                 data-testid="hud-combo-badge"
+                title="连续击杀积攒猛火狂热，点燃后 5 秒内挥砍攻速 +10%、移动速度 +6%"
                 className="shrink-0 rounded border border-orange-500/70 bg-orange-600/30 px-1.5 py-px text-[10px] font-black tabular-nums text-orange-200"
               >
-                🔥 ×{snapshot.run.comboCount}
+                {isCompactLandscape
+                  ? `🔥 连击×${snapshot.run.comboCount}（蓄力狂热）`
+                  : `🔥 连击 ×${snapshot.run.comboCount}（蓄力狂热：攻速+10% 移速+6%）`}
               </span>
             ) : null}
             {snapshot.run.activeBlessings.length > 0 && (
@@ -1090,13 +1097,13 @@ export const HUD = memo(function HUD({
             </div>
           )}
 
-          {/* Center-Top Layer Transition Banner */}
+          {/* Center-Top Layer Transition Banner (positioned cleanly below the status strip) */}
           {snapshot.layerBanner && !snapshot.run.activeBoss && (
             <div
               className={`pointer-events-none fixed right-0 left-0 z-30 flex justify-center ${
                 isCompactLandscape
-                  ? 'top-[max(4.75rem,calc(env(safe-area-inset-top)+4.5rem))]'
-                  : 'top-[6.35rem]'
+                  ? 'top-[max(5.5rem,calc(env(safe-area-inset-top)+5.2rem))]'
+                  : 'top-[7.25rem]'
               }`}
             >
               <div
@@ -1217,22 +1224,28 @@ export const HUD = memo(function HUD({
       )}
 
       {/* Contextual onboarding guide, transient notice, and interaction prompt.
-          On mobile/touch, notices tuck cleanly near top-center and TouchJoystick owns the Interact button
-          so the bottom-center combat & walkway field of view stays 100% open. */}
+          In dungeon runs, always anchor notices at bottom-center above signature skills so blessings
+          and combat alerts NEVER cover the top-center status strip or Boss HP bar. */}
       {isPlayable && (
         <div
           className={`pointer-events-none fixed right-0 left-0 z-30 flex flex-col items-center gap-1 px-4 ${
-            isTouchDevice || isCompactLandscape
-              ? snapshot.scene === 'dungeon'
-                ? 'top-[max(3.15rem,calc(env(safe-area-inset-top)+2.85rem))]'
-                : 'top-[max(5.2rem,calc(env(safe-area-inset-top)+4.9rem))]'
-              : 'bottom-11'
+            snapshot.scene === 'dungeon'
+              ? isCompactLandscape
+                ? 'bottom-[max(2.85rem,calc(env(safe-area-inset-bottom)+2.6rem))]'
+                : isTouchDevice
+                  ? 'bottom-[max(3.5rem,calc(env(safe-area-inset-bottom)+3.25rem))]'
+                  : snapshot.unlockedSignatureSkills.length > 0
+                    ? 'bottom-[5.25rem]'
+                    : 'bottom-12'
+              : isTouchDevice || isCompactLandscape
+                ? 'top-[max(5.2rem,calc(env(safe-area-inset-top)+4.9rem))]'
+                : 'bottom-11'
           }`}
         >
           {snapshot.onboardingHint && snapshot.activeModal === 'none' && (
             <div
               data-testid="onboarding-banner"
-              className="ck-parchment rounded-full border-2 border-[#d97706] px-3.5 py-0.5 text-[11px] font-black text-[#78350f] shadow-lg sm:px-4 sm:py-1 sm:text-xs"
+              className="ck-parchment max-w-[min(90vw,34rem)] rounded-full border-2 border-[#d97706] px-3.5 py-0.5 text-center text-[11px] font-black text-[#78350f] shadow-lg sm:px-4 sm:py-1 sm:text-xs"
             >
               {snapshot.onboardingHint}
             </div>
@@ -1241,7 +1254,7 @@ export const HUD = memo(function HUD({
           {snapshot.uiNotice && (
             <div
               data-testid="ui-notice"
-              className="ck-parchment rounded-xl px-3.5 py-1 text-[11px] font-bold text-[#3b200c] sm:px-4 sm:py-1.5 sm:text-xs"
+              className="ck-parchment max-w-[min(90vw,34rem)] rounded-xl px-3.5 py-1 text-center text-[11px] font-bold text-[#3b200c] shadow-lg sm:px-4 sm:py-1.5 sm:text-xs"
             >
               {snapshot.uiNotice.text}
             </div>

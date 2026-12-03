@@ -507,6 +507,9 @@ export class CookingSystem implements IGameSystem {
     serveSpeedMult?: number;
     masterSpiceLevel?: number;
     featuredRecipeId?: string | null;
+    preferredRecipeId?: string | null;
+    skipFlyingArc?: boolean;
+    bypassCooldown?: boolean;
     seasoningState?: { seasonedDishCount: number };
     sourceX?: number;
     sourceY?: number;
@@ -520,17 +523,24 @@ export class CookingSystem implements IGameSystem {
       vipSpiceGift?: number,
     ) => void;
   }): { served: boolean; reason?: 'cooldown' | 'no_customers' | 'no_dishes' } {
-    if (this.serveCooldownSec > 0) {
+    if (!options.bypassCooldown && this.serveCooldownSec > 0) {
       return { served: false, reason: 'cooldown' };
     }
     if (this.customers.length === 0) {
       return { served: false, reason: 'no_customers' };
     }
 
-    const recipe = pickBestDishToServe(
-      options.cookedDishes,
-      options.featuredRecipeId,
-    );
+    const preferredDef =
+      options.preferredRecipeId &&
+      (options.cookedDishes[options.preferredRecipeId] ?? 0) > 0
+        ? RECIPES_BY_ID.get(options.preferredRecipeId) ?? null
+        : null;
+    const recipe =
+      preferredDef ??
+      pickBestDishToServe(
+        options.cookedDishes,
+        options.featuredRecipeId,
+      );
     if (!recipe) {
       return { served: false, reason: 'no_dishes' };
     }
@@ -594,31 +604,35 @@ export class CookingSystem implements IGameSystem {
       isVip,
     });
 
-    // Parabolic tossed-bowl visual arc from Chef Knight's head dish stack -> waiting Goblin customer!
-    this.goblinSeq += 1;
-    this.flyingDishes.push({
-      id: `fly_${this.goblinSeq}`,
-      recipeId: recipe.id,
-      startX: options.sourceX ?? (seasoned ? 434 : 558),
-      startY: options.sourceY ?? (seasoned ? 420 : 426),
-      targetX: servedGoblin.x + 12,
-      targetY: servedGoblin.y - 36,
-      elapsedSec: 0,
-      durationSec: 0.34,
-      seasoned,
-      featured,
-    });
-    if (this.flyingDishes.length > 10) {
-      this.flyingDishes.shift();
+    if (!options.skipFlyingArc) {
+      // Parabolic tossed-bowl visual arc from Chef Knight's head dish stack -> waiting Goblin customer
+      this.goblinSeq += 1;
+      this.flyingDishes.push({
+        id: `fly_${this.goblinSeq}`,
+        recipeId: recipe.id,
+        startX: options.sourceX ?? (seasoned ? 434 : 558),
+        startY: options.sourceY ?? (seasoned ? 420 : 426),
+        targetX: servedGoblin.x + 12,
+        targetY: servedGoblin.y - 36,
+        elapsedSec: 0,
+        durationSec: 0.34,
+        seasoned,
+        featured,
+      });
+      if (this.flyingDishes.length > 10) {
+        this.flyingDishes.shift();
+      }
     }
 
     this.reassignQueueTargets();
 
-    const serveSpeed =
-      options.serveSpeedMult && Number.isFinite(options.serveSpeedMult) && options.serveSpeedMult > 0
-        ? options.serveSpeedMult
-        : 1;
-    this.serveCooldownSec = Math.max(0.05, SERVE_DEBOUNCE_SEC / serveSpeed);
+    if (!options.bypassCooldown) {
+      const serveSpeed =
+        options.serveSpeedMult && Number.isFinite(options.serveSpeedMult) && options.serveSpeedMult > 0
+          ? options.serveSpeedMult
+          : 1;
+      this.serveCooldownSec = Math.max(0.05, SERVE_DEBOUNCE_SEC / serveSpeed);
+    }
     this.eventBus?.emit('dish:served', {
       recipeId: recipe.id,
       goldEarned,
@@ -866,40 +880,27 @@ export class CookingSystem implements IGameSystem {
       }
     }
 
-    // 7) Advance Goblin Waiters along realistic Prep Table -> Ramen Cart delivery trajectories
-    this.stepWaiters({
-      dtSec,
-      goblinServerCount,
-      cookedDishes,
-      featuredRecipeId,
-      seasonedDishCount: seasoningState?.seasonedDishCount ?? 0,
-      serveSpeedMult,
-    });
+    // 7) Advance Goblin Waiters along realistic Prep Table -> Ramen Cart hand-delivery trajectories
+    // Each waiter carries 1 dish per trip and hands it directly across the counter (no flying dish toss).
+    if (
+      this.stepWaiters({
+        dtSec,
+        goblinServerCount,
+        cookedDishes,
+        dishPriceMult,
+        serveSpeedMult,
+        masterSpiceLevel,
+        featuredRecipeId,
+        seasoningState,
+        rng,
+        onDishServed: callbacks.onDishServed,
+      })
+    ) {
+      changed = true;
+    }
 
-    // 8) Auto-serve at counter when player is nearby OR Goblin Waiter is hired
-    const canServeAuto =
-      (allowAutoInteract && nearCounter) || goblinServerCount > 0;
-    if (canServeAuto && this.serveCooldownSec <= 0) {
-      // Whenever Goblin Waiters are hired, visibly launch served dishes directly from the active waiter's tray!
-      let servingWaiter: GoblinWaiterActor | undefined;
-      if (goblinServerCount > 0 && this.waiters.length > 0) {
-        const cartSideWaiter = this.waiters.find(
-          (w) => w.phase === 'delivering' || (w.phase === 'to_cart' && w.x < 440),
-        );
-        if (!nearCounter) {
-          servingWaiter =
-            cartSideWaiter ??
-            this.waiters.reduce((best, cur) => (cur.x < best.x ? cur : best), this.waiters[0]!);
-        } else if (cartSideWaiter) {
-          servingWaiter = cartSideWaiter;
-        }
-      }
-      const effServeX = servingWaiter
-        ? servingWaiter.x - 24
-        : serveSourceX;
-      const effServeY = servingWaiter
-        ? servingWaiter.y - 46
-        : serveSourceY;
+    // 8) Auto-serve at counter when the player personally stands near the Ramen Cart
+    if (allowAutoInteract && nearCounter && this.serveCooldownSec <= 0) {
       const res = this.tryServeOne({
         cookedDishes,
         dishPriceMult,
@@ -907,16 +908,12 @@ export class CookingSystem implements IGameSystem {
         masterSpiceLevel,
         featuredRecipeId,
         seasoningState,
-        sourceX: effServeX,
-        sourceY: effServeY,
+        sourceX: serveSourceX,
+        sourceY: serveSourceY,
         rng,
         onDishServed: callbacks.onDishServed,
       });
       if (res.served) {
-        if (servingWaiter) {
-          servingWaiter.facing = -1;
-          servingWaiter.tossTimerSec = 0.34;
-        }
         changed = true;
       }
     }
@@ -927,21 +924,29 @@ export class CookingSystem implements IGameSystem {
   private stepWaiters(options: {
     dtSec: number;
     goblinServerCount: number;
-    cookedDishes: Readonly<Record<string, number>>;
-    featuredRecipeId: string | null;
-    seasonedDishCount: number;
+    cookedDishes: Record<string, number>;
+    dishPriceMult: number;
     serveSpeedMult: number;
-  }): void {
+    masterSpiceLevel: number;
+    featuredRecipeId: string | null;
+    seasoningState?: { seasonedDishCount: number };
+    rng: () => number;
+    onDishServed: KitchenStepCallbacks['onDishServed'];
+  }): boolean {
     const {
       dtSec,
       goblinServerCount,
       cookedDishes,
-      featuredRecipeId,
-      seasonedDishCount,
+      dishPriceMult,
       serveSpeedMult,
+      masterSpiceLevel,
+      featuredRecipeId,
+      seasoningState,
+      rng,
+      onDishServed,
     } = options;
 
-    // Sync waiter roster size
+    // Sync waiter roster size (supports 1..3 Goblin Waiters)
     while (this.waiters.length > goblinServerCount) {
       this.waiters.pop();
     }
@@ -949,8 +954,8 @@ export class CookingSystem implements IGameSystem {
       const idx = this.waiters.length;
       this.waiters.push({
         index: idx,
-        x: 348 + idx * 32,
-        y: 586 + idx * 14,
+        x: 336 + idx * 26,
+        y: 582 + idx * 13,
         facing: 1,
         phase: 'idle',
         carryingDishId: null,
@@ -961,32 +966,74 @@ export class CookingSystem implements IGameSystem {
         tossTimerSec: 0,
       });
     }
-    if (this.waiters.length === 0) return;
+    if (this.waiters.length === 0) return false;
 
-    const totalCooked = getTotalCookedCount(cookedDishes);
-    const bestDish =
-      pickBestDishToServe(cookedDishes, featuredRecipeId) ??
-      (this.activeCook ? RECIPES_BY_ID.get(this.activeCook.recipeId) ?? null : null);
-    const hasWork = totalCooked > 0 || this.activeCook !== null;
+    let servedAny = false;
     const walkSpeed = Math.min(360, 180 * Math.max(0.85, serveSpeedMult));
 
-    for (const waiter of this.waiters) {
-      if (waiter.tossTimerSec > 0) {
-        waiter.tossTimerSec = Math.max(0, waiter.tossTimerSec - dtSec);
+    const countOtherCarriers = (excludeIndex: number): number => {
+      let count = 0;
+      for (const other of this.waiters) {
+        if (other.index !== excludeIndex && other.carryingDishId !== null) {
+          count += 1;
+        }
       }
-      const laneOffsetY = waiter.index * 14;
-      const pickupX = 568 + waiter.index * 22;
-      const pickupY = 578 + laneOffsetY;
-      const deliverX = 258 + waiter.index * 20;
-      const deliverY = 574 + laneOffsetY;
-      const standbyX = 342 + waiter.index * 28;
-      const standbyY = 586 + laneOffsetY;
+      return count;
+    };
+
+    const tryHandDeliverDish = (waiter: GoblinWaiterActor): boolean => {
+      if (this.customers.length === 0 || getTotalCookedCount(cookedDishes) <= 0) {
+        return false;
+      }
+      const res = this.tryServeOne({
+        cookedDishes,
+        dishPriceMult,
+        serveSpeedMult,
+        masterSpiceLevel,
+        featuredRecipeId,
+        preferredRecipeId: waiter.carryingDishId,
+        skipFlyingArc: true,
+        bypassCooldown: true,
+        seasoningState,
+        rng,
+        onDishServed,
+      });
+      if (res.served) {
+        waiter.carryingDishId = null;
+        waiter.carryingSeasoned = false;
+        waiter.facing = -1;
+        waiter.tossTimerSec = 0;
+        servedAny = true;
+        return true;
+      }
+      return false;
+    };
+
+    for (const waiter of this.waiters) {
+      waiter.tossTimerSec = 0;
+      const laneOffsetY = waiter.index * 13;
+      const pickupX = 562 + waiter.index * 20;
+      const pickupY = 574 + laneOffsetY;
+      const deliverX = 250 + waiter.index * 18;
+      const deliverY = 570 + laneOffsetY;
+      const standbyX = 336 + waiter.index * 26;
+      const standbyY = 582 + laneOffsetY;
+
+      const totalCooked = getTotalCookedCount(cookedDishes);
+      const otherCarriers = countOtherCarriers(waiter.index);
+      const availableUnclaimed = Math.max(0, totalCooked - otherCarriers);
+      const hasWork = availableUnclaimed > 0 || this.activeCook !== null;
+      const bestDish =
+        availableUnclaimed > 0
+          ? pickBestDishToServe(cookedDishes, featuredRecipeId)
+          : null;
+      const seasonedDishCount = seasoningState?.seasonedDishCount ?? 0;
 
       const moveToward = (tx: number, ty: number, curveDepthY: number): boolean => {
         const dx = tx - waiter.x;
         const dy = ty - waiter.y;
         const dist = Math.hypot(dx, dy);
-        if (Math.abs(dx) > 2 && waiter.tossTimerSec <= 0) {
+        if (Math.abs(dx) > 2) {
           waiter.facing = dx >= 0 ? 1 : -1;
         }
         if (dist <= 3) {
@@ -1042,11 +1089,14 @@ export class CookingSystem implements IGameSystem {
           waiter.isMoving = false;
           waiter.phaseTimerSec -= dtSec;
           if (waiter.phaseTimerSec <= 0) {
-            if (hasWork && bestDish) {
+            if (bestDish) {
               waiter.carryingDishId = bestDish.id;
-              waiter.carryingSeasoned = seasonedDishCount > 0;
+              waiter.carryingSeasoned = seasonedDishCount > otherCarriers;
               waiter.phase = 'to_cart';
               waiter.facing = -1;
+            } else if (this.activeCook !== null) {
+              // Wait briefly by the cauldron for the batch currently cooking
+              waiter.phaseTimerSec = 0.14;
             } else {
               waiter.phase = 'idle';
             }
@@ -1054,30 +1104,63 @@ export class CookingSystem implements IGameSystem {
           break;
         }
         case 'to_cart': {
-          if (!waiter.carryingDishId && bestDish) {
-            waiter.carryingDishId = bestDish.id;
+          if (totalCooked <= 0) {
+            waiter.carryingDishId = null;
+            waiter.carryingSeasoned = false;
+            waiter.phase = this.activeCook !== null ? 'to_pickup' : 'idle';
+            break;
           }
-          // Return trip carrying hot dish curves slightly forward along the walkway to the Cart window
+          if (!waiter.carryingDishId) {
+            const fallbackDish = pickBestDishToServe(cookedDishes, featuredRecipeId);
+            if (fallbackDish) {
+              waiter.carryingDishId = fallbackDish.id;
+            }
+          }
+          // Return trip carrying 1 hot dish curves slightly forward along the walkway to the Cart window
           if (moveToward(deliverX, deliverY, 22)) {
             waiter.phase = 'delivering';
-            waiter.phaseTimerSec = 0.28;
             waiter.facing = -1;
             waiter.isMoving = false;
+            if (tryHandDeliverDish(waiter)) {
+              waiter.phaseTimerSec = 0.24;
+            } else {
+              // Hold the plate briefly at the window until a customer steps up
+              waiter.phaseTimerSec = 0.16;
+            }
           }
           break;
         }
         case 'delivering': {
           waiter.isMoving = false;
+          if (waiter.carryingDishId !== null) {
+            if (totalCooked <= 0) {
+              waiter.carryingDishId = null;
+              waiter.carryingSeasoned = false;
+              waiter.phase = this.activeCook !== null ? 'to_pickup' : 'idle';
+              break;
+            }
+            if (tryHandDeliverDish(waiter)) {
+              waiter.phaseTimerSec = 0.24;
+            }
+            break;
+          }
           waiter.phaseTimerSec -= dtSec;
           if (waiter.phaseTimerSec <= 0) {
-            waiter.carryingDishId = null;
-            waiter.carryingSeasoned = false;
-            waiter.phase = hasWork ? 'to_pickup' : 'idle';
+            const remainingUnclaimed = Math.max(
+              0,
+              getTotalCookedCount(cookedDishes) - countOtherCarriers(waiter.index),
+            );
+            waiter.phase =
+              remainingUnclaimed > 0 || this.activeCook !== null
+                ? 'to_pickup'
+                : 'idle';
           }
           break;
         }
       }
     }
+
+    return servedAny;
   }
 
   private seedInitialCustomers(): void {

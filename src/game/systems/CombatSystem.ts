@@ -134,6 +134,7 @@ export interface CombatStepCallbacks {
   readonly onScrollCollected: (recipeId: string) => void;
   readonly onSpawnerEmitChild: (parent: EnemyEntity) => void;
   readonly onSignatureTriggered: (skillId: SignatureSkillId) => void;
+  readonly onWokFeverTriggered?: (durationSec: number) => void;
   readonly onPlaySfx: (kind: SfxKind, worldX?: number) => void;
   readonly onHitStop: (durationSec: number) => void;
   readonly onCameraShake: (intensity: number, durationSec: number) => void;
@@ -287,10 +288,11 @@ export class CombatSystem implements IGameSystem {
     originY?: number,
     callbacks?: Pick<
       CombatStepCallbacks,
-      'onPlaySfx' | 'onShockwave' | 'onParticles' | 'onFloatingText'
+      'onPlaySfx' | 'onShockwave' | 'onParticles' | 'onFloatingText' | 'onWokFeverTriggered'
     >,
   ): void {
     this.feverTimerSec = Math.max(this.feverTimerSec, durationSec);
+    callbacks?.onWokFeverTriggered?.(durationSec);
     if (callbacks && originX !== undefined && originY !== undefined) {
       callbacks.onPlaySfx('crit', originX);
       callbacks.onShockwave?.({
@@ -313,7 +315,7 @@ export class CombatSystem implements IGameSystem {
       callbacks.onFloatingText(
         originX,
         originY - 46,
-        '🔥 猛火狂热！',
+        '🔥 猛火狂热！攻速+10% 移速+6%',
         '#fb923c',
         { isCrit: true },
       );

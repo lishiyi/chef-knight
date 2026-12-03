@@ -338,18 +338,20 @@ describe('Graphics & Audio Polish Suite', () => {
     const seenPhases = new Set<string>();
     let sawCarriedDish = false;
     let sawLeftFacing = false;
-    let sawWaiterToss = false;
-    let sawWaiterLaunchedDish = false;
+    let servedCount = 0;
+    let maxFlyingDishes = 0;
 
-    for (let step = 0; step < 120; step += 1) {
-      cookedDishes.mushroom_soup = 5;
+    for (let step = 0; step < 140; step += 1) {
+      if ((cookedDishes.mushroom_soup ?? 0) < 2) {
+        cookedDishes.mushroom_soup = 5;
+      }
       cooking.stepKitchen({
         dtSec: 0.05,
         nearCauldron: false,
         nearCounter: false,
         allowAutoInteract: true,
         goblinCookCount: 0,
-        goblinServerCount: 1,
+        goblinServerCount: 3,
         selectedRecipeId: 'mushroom_soup',
         unlockedRecipes: ['mushroom_soup'],
         inventory: {},
@@ -359,31 +361,29 @@ describe('Graphics & Audio Polish Suite', () => {
         callbacks: {
           onCookStarted: () => {},
           onDishCooked: () => {},
-          onDishServed: () => {},
+          onDishServed: () => {
+            servedCount += 1;
+          },
         },
       });
-      const w = cooking.getWaiters()[0];
-      if (w) {
+      maxFlyingDishes = Math.max(maxFlyingDishes, cooking.getFlyingDishes().length);
+      for (const w of cooking.getWaiters()) {
         seenPhases.add(w.phase);
         if (w.carryingDishId === 'mushroom_soup') sawCarriedDish = true;
         if (w.facing === -1) sawLeftFacing = true;
-        if (w.tossTimerSec > 0) sawWaiterToss = true;
-        for (const arc of cooking.getFlyingDishes()) {
-          if (Math.abs(arc.startX - (w.x - 24)) < 12 && Math.abs(arc.startY - (w.y - 46)) < 12) {
-            sawWaiterLaunchedDish = true;
-          }
-        }
+        expect(w.tossTimerSec).toBe(0);
       }
     }
 
+    expect(cooking.getWaiters()).toHaveLength(3);
     expect(seenPhases.has('to_pickup')).toBe(true);
     expect(seenPhases.has('picking_up')).toBe(true);
     expect(seenPhases.has('to_cart')).toBe(true);
     expect(seenPhases.has('delivering')).toBe(true);
     expect(sawCarriedDish).toBe(true);
     expect(sawLeftFacing).toBe(true);
-    expect(sawWaiterToss).toBe(true);
-    expect(sawWaiterLaunchedDish).toBe(true);
+    expect(servedCount).toBeGreaterThanOrEqual(3);
+    expect(maxFlyingDishes).toBe(0);
     cooking.dispose();
   });
 });

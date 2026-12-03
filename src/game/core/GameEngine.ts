@@ -2126,6 +2126,12 @@ export class GameEngine {
             onSignatureTriggered: (skillId) => {
               this.handleSignatureTriggered(skillId);
             },
+            onWokFeverTriggered: (durationSec) => {
+              this.showNotice(
+                `🔥 猛火狂热激活（${Math.round(durationSec)}秒）：攻速 +10%，移速 +6%！`,
+              );
+              this.markSnapshotDirty();
+            },
             onPlaySfx: (kind, worldX) => {
               const pan = this.computeStereoPan(worldX);
               this.sound.play(kind, { pan });

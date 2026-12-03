@@ -379,7 +379,7 @@ export function computeEffectiveStats(
     greenGemMult: 1 + greenGemBonus,
     pickupRadius,
     ingredientDropBonus,
-    cookSpeedMult: 1 + cookSpeedBonus + goblinCookCount * 0.45,
+    cookSpeedMult: 1 + cookSpeedBonus + goblinCookCount * 0.2,
     serveSpeedMult: 1 + serveSpeedBonus + goblinServerCount * 0.25,
     maxCustomerQueue: Math.min(10, 4 + extraCustomerSlots),
     cauldronBatchSize,

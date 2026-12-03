@@ -451,6 +451,11 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     }
     await page.getByTestId('blessing-card-1').click();
     await expect(mobileBlessing).toBeHidden();
+    const mNoticeBox = await page.getByTestId('ui-notice').boundingBox();
+    const mStripBox = await page.getByTestId('dungeon-status-strip').boundingBox();
+    expect(mNoticeBox).not.toBeNull();
+    expect(mStripBox).not.toBeNull();
+    expect(mNoticeBox!.y).toBeGreaterThan(mStripBox!.y + mStripBox!.height + 20);
 
     // Mobile 844x390 Bestiary tab layout check
     await page.getByTestId('hud-return-kitchen-btn').click();
@@ -489,8 +494,16 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     await page.getByTestId('title-enter-btn').click();
     await page.getByTestId('intro-comic-start-btn').click();
 
-    // 1) Verify Business Day plaque starts at Day 1, spawn VIP Royal Gourmet Goblin in kitchen & screenshot
-    await expect(page.getByTestId('hud-business-day')).toContainText('营业第 1 天');
+    // 1) Verify Business Day plaque starts at Day 1 in Top-Left above Gold, spawn VIP Royal Gourmet Goblin & screenshot
+    const businessDayPlaque = page.getByTestId('hud-business-day');
+    await expect(businessDayPlaque).toContainText('营业第 1 天');
+    const dayBox = await businessDayPlaque.boundingBox();
+    const goldBox = await page.getByTestId('hud-gold').boundingBox();
+    expect(dayBox).not.toBeNull();
+    expect(goldBox).not.toBeNull();
+    expect(dayBox!.x).toBeLessThan(120);
+    expect(dayBox!.y).toBeLessThan(goldBox!.y);
+
     await page.keyboard.press('Backquote');
     await page.getByTestId('debug-spawn-vip').click();
     await page.keyboard.press('Backquote');
@@ -499,7 +512,7 @@ test.describe('Chef Knight Headless Browser E2E', () => {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_vip_customer.png') });
     }
 
-    // 2) Enter dungeon, spawn Random Curio + defeat enemies to populate Bestiary, & screenshot
+    // 2) Enter dungeon, spawn Random Curio & screenshot, then trigger Blessing and assert ui-notice never overlaps top status strip
     await page.keyboard.press('Backquote');
     await page.getByTestId('debug-biome-fungal_foyer').click();
     await page.getByTestId('debug-spawn-curio').click();
@@ -507,6 +520,25 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     await page.waitForTimeout(350);
     if (SCREENSHOT_DIR) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_dungeon_curio.png') });
+    }
+
+    // Trigger a blessing choice, pick the first card, and verify the "获得灶火祝福" notice clears dungeon-status-strip
+    await page.keyboard.press('Backquote');
+    await page.getByTestId('debug-open-blessing').click();
+    await page.keyboard.press('Backquote');
+    await expect(page.getByTestId('blessing-modal')).toBeVisible();
+    await page.getByTestId('blessing-modal').locator('button').first().click();
+    await expect(page.getByTestId('blessing-modal')).toBeHidden();
+    const dungeonNotice = page.getByTestId('ui-notice');
+    await expect(dungeonNotice).toBeVisible();
+    await expect(dungeonNotice).toContainText('获得灶火祝福');
+    const noticeBox = await dungeonNotice.boundingBox();
+    const statusStripBox = await page.getByTestId('dungeon-status-strip').boundingBox();
+    expect(noticeBox).not.toBeNull();
+    expect(statusStripBox).not.toBeNull();
+    expect(noticeBox!.y).toBeGreaterThan(statusStripBox!.y + statusStripBox!.height + 40);
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_dungeon_notice_clear.png') });
     }
 
     // Spawn & defeat boss + mobs, advance layers to complete a quest, then settle into ResultScreen
@@ -521,9 +553,13 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     await page.getByRole('button', { name: /立即超时结算/ }).click();
     await page.keyboard.press('Backquote');
 
-    // Verify ResultScreen stays active when opening QuestPanel or SkillTreeModal from ResultScreen!
+    // Verify ResultScreen stays active when opening QuestPanel or SkillTreeModal, and only offers Return to Kitchen (no Retry/Continue Expedition)
     const resultScreen = page.getByTestId('result-screen');
     await expect(resultScreen).toBeVisible();
+    await expect(resultScreen.getByRole('button', { name: /出征|再来一局/ })).toHaveCount(0);
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_result_kitchen_only.png') });
+    }
     const quickSkillsBtn = page.getByTestId('result-quick-skills');
     await expect(quickSkillsBtn).toBeVisible();
     await quickSkillsBtn.click();
