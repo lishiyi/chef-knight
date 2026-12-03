@@ -66,7 +66,17 @@ import {
   type ComputedStats,
   type IGameSystem,
 } from '@/game/systems';
-import type { DungeonCurioKind, EnemyEntity } from './DungeonEntities';
+import type {
+  ActiveTrapEntity,
+  DungeonChestEntity,
+  DungeonCurioEntity,
+  DungeonCurioKind,
+  EnemyEntity,
+  LayerPortalEntity,
+  LootDropEntity,
+  RecipeScrollEntity,
+  SeasoningBagPickupEntity,
+} from './DungeonEntities';
 import {
   EventBus,
   type GameSceneState,
@@ -82,15 +92,23 @@ import {
   type SaveSettings,
 } from './SaveManager';
 import {
-  getDungeonLayout,
+  getDungeonRoomLayout,
   getKitchenLayout,
+  getRoomArrivalPoint,
+  OPPOSITE_EXIT_DIRECTION,
+  ROOM_KIND_META,
+  type DungeonRoomKind,
   type InteractableZone,
+  type RoomExitDirection,
+  type RoomExitDoor,
   type SceneLayout,
 } from './SceneLayout';
 import type {
   AchievementToastSnapshot,
   ActiveBossSnapshot,
   ActiveModalKind,
+  DungeonRoomMapSnapshot,
+  MinimapRoomSnapshot,
   ReadonlyGameSnapshot,
   ReunionFeastIngredientStatus,
   ReunionFeastSnapshot,
@@ -99,6 +117,29 @@ import type {
 } from './Snapshot';
 import { SoundManager } from './SoundManager';
 import { StateMachine } from './StateMachine';
+
+interface DungeonRoomRuntime {
+  readonly id: string;
+  readonly gx: -1 | 0 | 1;
+  readonly gy: -1 | 0 | 1;
+  readonly kind: DungeonRoomKind;
+  readonly layout: SceneLayout;
+  visited: boolean;
+  bonusTimeClaimed: boolean;
+  populated: boolean;
+  enemies: EnemyEntity[];
+  chests: DungeonChestEntity[];
+  curios: DungeonCurioEntity[];
+  scrolls: RecipeScrollEntity[];
+  seasoningBags: SeasoningBagPickupEntity[];
+  lootDrops: LootDropEntity[];
+  traps: ActiveTrapEntity[];
+  descentPortal: LayerPortalEntity | null;
+}
+
+const ROOM_FIRST_VISIT_BONUS_SEC = 4;
+const ROOM_TRANSITION_FREEZE_SEC = 0.18;
+const ROOM_TRANSITION_COOLDOWN_SEC = 0.5;
 
 interface RunRuntimeState {
   active: boolean;
@@ -110,6 +151,7 @@ interface RunRuntimeState {
   enemiesDefeated: number;
   elitesDefeated: number;
   layerKills: number;
+  roomsExplored: number;
   bossSpawned: boolean;
   bossDefeated: boolean;
   bigChestSpawned: boolean;
@@ -143,6 +185,7 @@ function createCleanRunState(
     enemiesDefeated: 0,
     elitesDefeated: 0,
     layerKills: 0,
+    roomsExplored: 0,
     bossSpawned: false,
     bossDefeated: false,
     bigChestSpawned: false,
@@ -194,6 +237,10 @@ export class GameEngine {
   private cachedBlessingMods: AggregatedBlessingModifiers = NEUTRAL_BLESSING_MODIFIERS;
   private runState: RunRuntimeState;
   private activeLayout: SceneLayout = getKitchenLayout();
+  private layerRooms = new Map<string, DungeonRoomRuntime>();
+  private currentRoomId = 'hub';
+  private roomTransitionCooldownSec = 0;
+  private roomTransitionFreezeSec = 0;
   private lastRunSummary: RunSummarySnapshot | null = null;
   private activeModal: ActiveModalKind = 'none';
   private uiNotice: UiNoticeSnapshot | null = null;
@@ -344,10 +391,10 @@ export class GameEngine {
             this.getLayerDamageMult(),
           );
           this.combatSystem.healPlayerFull();
-          this.loadSceneLayout(
-            getDungeonLayout(this.runState.biomeId, this.runState.layerIndex),
+          this.initializeCurrentLayerRooms(
+            this.runState.biomeId,
+            this.runState.layerIndex,
           );
-          this.populateCurrentLayerObjects();
           this.renderer.triggerIrisTransition(0.5, 0.5, 0.36);
           this.sound.setSceneMusic('dungeon', this.runState.biomeId);
           const biome = BIOMES_BY_ID.get(this.runState.biomeId);
@@ -479,6 +526,10 @@ export class GameEngine {
     this.runState.activeBuffs.clear();
     this.runState.seenScrollRecipeIds.clear();
     this.runState.offeredBlessingIds.clear();
+    this.layerRooms.clear();
+    this.currentRoomId = 'hub';
+    this.roomTransitionCooldownSec = 0;
+    this.roomTransitionFreezeSec = 0;
     this.cachedBlessingMods = NEUTRAL_BLESSING_MODIFIERS;
     this.combatSystem.setActiveBlessings(NEUTRAL_BLESSING_MODIFIERS);
     this.eventBus.clearScope('run');
@@ -507,12 +558,10 @@ export class GameEngine {
     this.accumulatorSec = 0;
     this.runResetCount += 1;
 
-    const layout = inDungeon
-      ? getDungeonLayout(nextBiomeId, this.runState.layerIndex)
-      : this.buildKitchenLayout();
-    this.loadSceneLayout(layout);
     if (inDungeon) {
-      this.populateCurrentLayerObjects();
+      this.initializeCurrentLayerRooms(nextBiomeId, this.runState.layerIndex);
+    } else {
+      this.loadSceneLayout(this.buildKitchenLayout());
     }
 
     this.eventBus.emit('run:reset', { runCount: this.runResetCount });
@@ -531,9 +580,9 @@ export class GameEngine {
       if (this.runState.bigChestOpened && !this.runState.settled) {
         return this.settleRun('biome_cleared');
       }
-      this.combatSystem.collectAllRemainingLoot((id, qty) =>
-        this.creditIngredient(id, qty),
-      );
+      this.collectAllRoomsRemainingLoot();
+      this.layerRooms.clear();
+      this.currentRoomId = 'hub';
       this.saveManager.flushNow(this.saveData);
       this.runState.active = false;
       this.runState.pendingBlessingChoices = [];
@@ -1705,7 +1754,9 @@ export class GameEngine {
         elitesDefeated: this.runState.elitesDefeated,
         layerKills: this.runState.layerKills,
         layerKillTarget: this.getLayerKillTarget(),
-        layerPortalOpen: this.combatSystem.descentPortal !== null,
+        layerPortalOpen:
+          this.combatSystem.descentPortal !== null ||
+          (this.layerRooms.get('hub')?.descentPortal ?? null) !== null,
         bigChestSpawned: this.runState.bigChestSpawned,
         bigChestOpened: this.runState.bigChestOpened,
         remainingEnemies: this.combatSystem.enemies.length,
@@ -1726,6 +1777,7 @@ export class GameEngine {
         activeBlessings: [...this.runState.activeBlessings],
         shieldCharges: this.runState.shieldCharges,
         activeBoss: this.getActiveBossSnapshot(),
+        roomMap: this.getDungeonRoomMapSnapshot(),
       },
       lastRunSummary: this.lastRunSummary,
       cooking: {
@@ -2081,8 +2133,22 @@ export class GameEngine {
           }
         }
 
+        if (this.roomTransitionCooldownSec > 0) {
+          this.roomTransitionCooldownSec = Math.max(
+            0,
+            this.roomTransitionCooldownSec - dtSec,
+          );
+        }
+        const roomTransitionPaused = this.roomTransitionFreezeSec > 0;
+        if (roomTransitionPaused) {
+          this.roomTransitionFreezeSec = Math.max(
+            0,
+            this.roomTransitionFreezeSec - dtSec,
+          );
+        }
+
         let timedOut = false;
-        if (!this.timerFrozen) {
+        if (!this.timerFrozen && !roomTransitionPaused) {
           this.runState.timeRemainingSec = Math.max(
             0,
             this.runState.timeRemainingSec - dtSec,
@@ -2120,7 +2186,11 @@ export class GameEngine {
           this.heartbeatTimerSec = 0;
         }
 
-        if (!this.runState.bigChestOpened && !this.runState.bossSpawned) {
+        if (
+          this.currentRoomId === 'hub' &&
+          !this.runState.bigChestOpened &&
+          !this.runState.bossSpawned
+        ) {
           this.spawnSystem.stepSpawning({
             dtSec,
             biomeId: this.runState.biomeId,
@@ -2341,6 +2411,21 @@ export class GameEngine {
           this.settleRun('player_ko');
         } else if (stepResult.enteredDescentPortal) {
           this.advanceToNextLayer(true);
+        } else if (
+          this.roomTransitionCooldownSec <= 0 &&
+          !this.areRoomDoorsLocked() &&
+          this.activeLayout.roomExits &&
+          this.activeLayout.roomExits.length > 0
+        ) {
+          for (const door of this.activeLayout.roomExits) {
+            if (
+              distancePointToRect(currPlayer.x, currPlayer.y, door) <=
+              currPlayer.radius * 0.72
+            ) {
+              this.transitionToRoom(door);
+              break;
+            }
+          }
         }
       }
 
@@ -2707,6 +2792,326 @@ export class GameEngine {
     );
   }
 
+  /** Returns current room's 4-directional exit doors (empty in kitchen). */
+  getCurrentRoomExits(): readonly RoomExitDoor[] {
+    return this.activeLayout.roomExits ?? [];
+  }
+
+  /** Public helper to enter an adjacent dungeon room in the given cardinal direction. */
+  enterAdjacentRoom(direction: RoomExitDirection): boolean {
+    if (
+      this.sceneMachine.state !== 'dungeon' ||
+      this.runState.settled ||
+      this.areRoomDoorsLocked()
+    ) {
+      return false;
+    }
+    const door = this.activeLayout.roomExits?.find(
+      (d) => d.direction === direction,
+    );
+    if (!door) return false;
+    this.transitionToRoom(door);
+    return true;
+  }
+
+  private areRoomDoorsLocked(): boolean {
+    return this.runState.bossSpawned && !this.runState.bossDefeated;
+  }
+
+  private initializeCurrentLayerRooms(
+    biomeId: BiomeId,
+    layerIndex: 1 | 2 | 3 | 4,
+  ): void {
+    this.layerRooms.clear();
+    this.currentRoomId = 'hub';
+    this.roomTransitionCooldownSec = 0.45;
+    this.roomTransitionFreezeSec = 0;
+
+    // Pick 2 distinct cardinal directions from North/South/East/West
+    const dirs: RoomExitDirection[] = ['north', 'south', 'east', 'west'];
+    for (let i = dirs.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = dirs[i]!;
+      dirs[i] = dirs[j]!;
+      dirs[j] = tmp;
+    }
+    const chosenDirs: RoomExitDirection[] = [dirs[0]!, dirs[1]!];
+
+    // Layer 1 always showcases 1 Treasure Room + 1 Curio Shrine; L2-L4 mix Treasure, Curio & Lair
+    const sidePool: ('treasure' | 'curio' | 'lair')[] =
+      layerIndex === 1
+        ? ['treasure', 'curio']
+        : (() => {
+            const all: ('treasure' | 'curio' | 'lair')[] = [
+              'treasure',
+              'curio',
+              'lair',
+            ];
+            for (let i = all.length - 1; i > 0; i -= 1) {
+              const j = Math.floor(Math.random() * (i + 1));
+              const tmp = all[i]!;
+              all[i] = all[j]!;
+              all[j] = tmp;
+            }
+            return [all[0]!, all[1]!];
+          })();
+
+    const dirToGrid: Record<RoomExitDirection, readonly [-1 | 0 | 1, -1 | 0 | 1]> = {
+      north: [0, -1],
+      south: [0, 1],
+      west: [-1, 0],
+      east: [1, 0],
+    };
+
+    const hubExitSpecs = chosenDirs.map((direction, idx) => ({
+      direction,
+      targetRoomId: direction,
+      targetKind: sidePool[idx]!,
+    }));
+    const hubLayout = getDungeonRoomLayout({
+      biomeId,
+      layerIndex,
+      roomKind: 'hub',
+      exitSpecs: hubExitSpecs,
+    });
+
+    this.layerRooms.set('hub', {
+      id: 'hub',
+      gx: 0,
+      gy: 0,
+      kind: 'hub',
+      layout: hubLayout,
+      visited: true,
+      bonusTimeClaimed: true,
+      populated: true,
+      enemies: [],
+      chests: [],
+      curios: [],
+      scrolls: [],
+      seasoningBags: [],
+      lootDrops: [],
+      traps: [],
+      descentPortal: null,
+    });
+
+    for (let i = 0; i < chosenDirs.length; i += 1) {
+      const dir = chosenDirs[i]!;
+      const kind = sidePool[i]!;
+      const [gx, gy] = dirToGrid[dir];
+      const sideLayout = getDungeonRoomLayout({
+        biomeId,
+        layerIndex,
+        roomKind: kind,
+        exitSpecs: [
+          {
+            direction: OPPOSITE_EXIT_DIRECTION[dir],
+            targetRoomId: 'hub',
+            targetKind: 'hub',
+          },
+        ],
+      });
+      this.layerRooms.set(dir, {
+        id: dir,
+        gx,
+        gy,
+        kind,
+        layout: sideLayout,
+        visited: false,
+        bonusTimeClaimed: false,
+        populated: false,
+        enemies: [],
+        chests: [],
+        curios: [],
+        scrolls: [],
+        seasoningBags: [],
+        lootDrops: [],
+        traps: [],
+        descentPortal: null,
+      });
+    }
+
+    this.loadSceneLayout(hubLayout);
+    this.populateCurrentLayerObjects();
+  }
+
+  private saveCurrentRoomEntities(): void {
+    const room = this.layerRooms.get(this.currentRoomId);
+    if (!room) return;
+    room.enemies = [...this.combatSystem.enemies];
+    room.chests = [...this.combatSystem.chests];
+    room.curios = [...this.combatSystem.curios];
+    room.scrolls = [...this.combatSystem.scrolls];
+    room.seasoningBags = [...this.combatSystem.seasoningBags];
+    room.lootDrops = [...this.combatSystem.lootDrops];
+    room.traps = [...this.combatSystem.traps];
+    room.descentPortal = this.combatSystem.descentPortal;
+  }
+
+  private restoreRoomEntities(room: DungeonRoomRuntime): void {
+    this.combatSystem.clearLayerEntities();
+    this.combatSystem.enemies.push(...room.enemies);
+    this.combatSystem.chests.push(...room.chests);
+    this.combatSystem.curios.push(...room.curios);
+    this.combatSystem.scrolls.push(...room.scrolls);
+    this.combatSystem.seasoningBags.push(...room.seasoningBags);
+    this.combatSystem.lootDrops.push(...room.lootDrops);
+    this.combatSystem.traps.push(...room.traps);
+    this.combatSystem.descentPortal = room.descentPortal;
+  }
+
+  private transitionToRoom(door: RoomExitDoor): void {
+    const targetRoom = this.layerRooms.get(door.targetRoomId);
+    if (!targetRoom) return;
+
+    this.saveCurrentRoomEntities();
+    this.currentRoomId = targetRoom.id;
+    targetRoom.visited = true;
+
+    this.activeLayout = targetRoom.layout;
+    this.kitchenWalkTarget = null;
+    const arrival = getRoomArrivalPoint(targetRoom.layout, door.direction);
+    this.movementSystem.placeAtPoint(arrival.x, arrival.y, targetRoom.layout);
+    const player = this.movementSystem.getPlayerState();
+    this.renderer.camera.snapTo(
+      player.x,
+      player.y,
+      targetRoom.layout.width,
+      targetRoom.layout.height,
+    );
+
+    if (!targetRoom.populated && targetRoom.kind !== 'hub') {
+      targetRoom.populated = true;
+      this.combatSystem.clearLayerEntities();
+      this.spawnSystem.populateSideRoomObjects({
+        roomKind: targetRoom.kind,
+        biomeId: this.runState.biomeId,
+        layerIndex: this.runState.layerIndex,
+        layout: targetRoom.layout,
+        playerX: player.x,
+        playerY: player.y,
+        greenGemMult:
+          this.effectiveStats.greenGemMult +
+          this.cachedBlessingMods.chestGemMultBonus,
+        enemies: this.combatSystem.enemies,
+        chests: this.combatSystem.chests,
+        curios: this.combatSystem.curios,
+        seasoningBags: this.combatSystem.seasoningBags,
+        onEliteSpawned: (elite) => {
+          this.handleEliteSpawnedEffect(elite);
+        },
+      });
+      this.saveCurrentRoomEntities();
+    } else {
+      this.restoreRoomEntities(targetRoom);
+    }
+
+    this.roomTransitionCooldownSec = ROOM_TRANSITION_COOLDOWN_SEC;
+    this.roomTransitionFreezeSec = ROOM_TRANSITION_FREEZE_SEC;
+    this.combatSystem.grantTransitionInvulnerability(0.55);
+    this.renderer.triggerIrisTransition(0.5, 0.5, 0.22);
+    this.sound.play('portal', { pitchScale: 1.25, volumeScale: 0.65 });
+
+    if (!targetRoom.bonusTimeClaimed && targetRoom.kind !== 'hub') {
+      targetRoom.bonusTimeClaimed = true;
+      this.runState.timeRemainingSec += ROOM_FIRST_VISIT_BONUS_SEC;
+      this.runState.durationSec = Math.max(
+        this.runState.durationSec,
+        this.runState.timeRemainingSec,
+      );
+      this.runState.roomsExplored += 1;
+      const meta = ROOM_KIND_META[targetRoom.kind];
+      this.renderer.effects.spawnFloatingText({
+        x: player.x,
+        y: player.y - 36,
+        text: `+${ROOM_FIRST_VISIT_BONUS_SEC}s 探索${meta.nameZh}！`,
+        color: '#fde047',
+        durationSec: 1.35,
+      });
+      this.showNotice(
+        `${meta.icon} 发现${meta.nameZh}！探索续时 +${ROOM_FIRST_VISIT_BONUS_SEC}s`,
+      );
+    }
+
+    // Returning to Hub on Layer 4 after completing kill quota spawns the Boss immediately
+    if (
+      targetRoom.kind === 'hub' &&
+      this.runState.layerIndex === 4 &&
+      this.runState.layerKills >= this.getLayerKillTarget() &&
+      !this.runState.bossSpawned &&
+      !this.runState.bigChestSpawned
+    ) {
+      this.spawnLayer4Boss();
+    }
+
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+  }
+
+  private collectAllRoomsRemainingLoot(): void {
+    this.combatSystem.collectAllRemainingLoot((id, qty) =>
+      this.creditIngredient(id, qty),
+    );
+    for (const [roomId, room] of this.layerRooms) {
+      if (roomId === this.currentRoomId) continue;
+      for (const drop of room.lootDrops) {
+        if (drop.quantity > 0) {
+          this.creditIngredient(drop.ingredientId, drop.quantity);
+        }
+      }
+      room.lootDrops.length = 0;
+    }
+  }
+
+  private getDungeonRoomMapSnapshot(): DungeonRoomMapSnapshot {
+    const activeRoom = this.layerRooms.get(this.currentRoomId);
+    const activeKind: DungeonRoomKind = activeRoom?.kind ?? 'hub';
+    const rooms: MinimapRoomSnapshot[] = [];
+    for (const room of this.layerRooms.values()) {
+      const isCurrent = room.id === this.currentRoomId;
+      const enemiesLeft = isCurrent
+        ? this.combatSystem.enemies.length
+        : room.enemies.length;
+      const chestsLeft = isCurrent
+        ? this.combatSystem.chests.filter((c) => !c.opened).length
+        : room.chests.filter((c) => !c.opened).length;
+      const curiosLeft = isCurrent
+        ? this.combatSystem.curios.filter((c) => !c.opened).length
+        : room.curios.filter((c) => !c.opened).length;
+      const hasPortalOrBoss =
+        room.kind === 'hub' &&
+        (isCurrent
+          ? this.combatSystem.descentPortal !== null ||
+            this.runState.bossSpawned ||
+            this.runState.bigChestSpawned
+          : room.descentPortal !== null ||
+            (this.runState.layerIndex === 4 &&
+              this.runState.layerKills >= this.getLayerKillTarget()));
+      rooms.push({
+        id: room.id,
+        gx: room.gx,
+        gy: room.gy,
+        kind: room.kind,
+        visited: room.visited,
+        current: isCurrent,
+        cleared:
+          room.visited &&
+          room.kind !== 'hub' &&
+          enemiesLeft === 0 &&
+          chestsLeft === 0 &&
+          curiosLeft === 0,
+        hasPortalOrBoss,
+      });
+    }
+    return {
+      currentRoomId: this.currentRoomId,
+      currentRoomKind: activeKind,
+      currentRoomNameZh: ROOM_KIND_META[activeKind].nameZh,
+      roomsExplored: this.runState.roomsExplored,
+      doorsLocked: this.areRoomDoorsLocked(),
+      rooms,
+    };
+  }
+
   private populateCurrentLayerObjects(): void {
     const player = this.movementSystem.getPlayerState();
     this.spawnSystem.populateLayerObjects({
@@ -2775,19 +3180,37 @@ export class GameEngine {
     }
 
     if (this.runState.layerIndex < 4) {
-      if (!this.combatSystem.descentPortal) {
-        const nextLayer = (this.runState.layerIndex + 1) as 2 | 3 | 4;
-        this.combatSystem.descentPortal = this.spawnSystem.createDescentPortal({
-          layout: this.activeLayout,
-          targetLayer: nextLayer,
-        });
-        this.sound.play('portal');
-        this.showNotice(
-          `🌀 击杀达标！中央传送门已开启，站定 0.45s 进入第 ${nextLayer} 层`,
-        );
+      const nextLayer = (this.runState.layerIndex + 1) as 2 | 3 | 4;
+      if (this.currentRoomId === 'hub') {
+        if (!this.combatSystem.descentPortal) {
+          this.combatSystem.descentPortal = this.spawnSystem.createDescentPortal({
+            layout: this.activeLayout,
+            targetLayer: nextLayer,
+          });
+          this.sound.play('portal');
+          this.showNotice(
+            `🌀 击杀达标！中央传送门已开启，站定 0.45s 进入第 ${nextLayer} 层`,
+          );
+        }
+      } else {
+        const hubRoom = this.layerRooms.get('hub');
+        if (hubRoom && !hubRoom.descentPortal) {
+          hubRoom.descentPortal = this.spawnSystem.createDescentPortal({
+            layout: hubRoom.layout,
+            targetLayer: nextLayer,
+          });
+          this.sound.play('portal');
+          this.showNotice(
+            `🌀 击杀达标！主厅中央传送门已开启，返回主厅进入第 ${nextLayer} 层`,
+          );
+        }
       }
     } else if (!this.runState.bossSpawned && !this.runState.bigChestSpawned) {
-      this.spawnLayer4Boss();
+      if (this.currentRoomId === 'hub') {
+        this.spawnLayer4Boss();
+      } else {
+        this.showNotice('👑 击杀达标！生态头领已在主战厅现身，返回主厅迎战！');
+      }
     }
   }
 
@@ -2905,10 +3328,8 @@ export class GameEngine {
 
   private advanceToNextLayer(offerBlessing: boolean = false): void {
     if (this.runState.layerIndex >= 4) return;
-    // Auto-collect any remaining floor loot drops before clearing layer entities
-    this.combatSystem.collectAllRemainingLoot((id, qty) =>
-      this.creditIngredient(id, qty),
-    );
+    // Auto-collect any remaining floor loot drops across all rooms before clearing layer entities
+    this.collectAllRoomsRemainingLoot();
 
     const nextLayer = (this.runState.layerIndex + 1) as 2 | 3 | 4;
     this.runState.layerIndex = nextLayer;
@@ -2926,8 +3347,7 @@ export class GameEngine {
     );
     this.combatSystem.grantTransitionInvulnerability();
     this.spawnSystem.resetForNextLayer();
-    this.loadSceneLayout(getDungeonLayout(this.runState.biomeId, nextLayer));
-    this.populateCurrentLayerObjects();
+    this.initializeCurrentLayerRooms(this.runState.biomeId, nextLayer);
     this.renderer.triggerIrisTransition(0.5, 0.5, 0.32);
     this.sound.play('portal');
 
@@ -2982,10 +3402,10 @@ export class GameEngine {
     this.cachedBlessingMods = NEUTRAL_BLESSING_MODIFIERS;
     this.combatSystem.setActiveBlessings(NEUTRAL_BLESSING_MODIFIERS);
 
-    // Auto-collect all unpicked floor loot drops before resetting the dungeon
-    this.combatSystem.collectAllRemainingLoot((id, qty) =>
-      this.creditIngredient(id, qty),
-    );
+    // Auto-collect all unpicked floor loot drops across all rooms before resetting the dungeon
+    this.collectAllRoomsRemainingLoot();
+    this.layerRooms.clear();
+    this.currentRoomId = 'hub';
 
     const biome = BIOMES_BY_ID.get(this.runState.biomeId);
     const triggeredEnding = false;
@@ -3687,6 +4107,7 @@ export class GameEngine {
       scrolls: this.combatSystem.scrolls,
       seasoningBags: this.combatSystem.seasoningBags,
       descentPortal: this.combatSystem.descentPortal,
+      doorsLocked: this.areRoomDoorsLocked(),
       slashEffects: this.combatSystem.slashEffects,
       rollingPins: this.combatSystem.rollingPins,
       lightningBolts: this.combatSystem.lightningBolts,

@@ -156,6 +156,17 @@ export class MovementSystem implements IGameSystem {
     this.nearbyInteractable = this.findNearestInteractable(layout);
   }
 
+  /** Places the player at a specific interior coordinate (e.g., arriving through a room doorway). */
+  placeAtPoint(x: number, y: number, layout: SceneLayout): void {
+    this.player.x = x;
+    this.player.y = y;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.player.isMoving = false;
+    this.clampAndResolve(layout);
+    this.nearbyInteractable = this.findNearestInteractable(layout);
+  }
+
   /** Applies an external environmental push (e.g. Sewer Stream current) with wall/obstacle clamping. */
   applyExternalPush(dx: number, dy: number, layout: SceneLayout): void {
     if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;

@@ -519,6 +519,16 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     await page.getByTestId('debug-spawn-curio').click();
     await page.keyboard.press('Backquote');
     await page.waitForTimeout(350);
+    // Verify 3×3 multi-room parchment minimap is visible with Hub + 2 side rooms and never overlaps status strip
+    const minimap = page.getByTestId('hud-dungeon-minimap');
+    await expect(minimap).toBeVisible();
+    await expect(page.getByTestId('hud-current-room-label')).toContainText('主战厅');
+    await expect(minimap.locator('[data-testid^="minimap-room-"]')).toHaveCount(3);
+    const minimapBox = await minimap.boundingBox();
+    const stripBoxBefore = await page.getByTestId('dungeon-status-strip').boundingBox();
+    expect(minimapBox).not.toBeNull();
+    expect(stripBoxBefore).not.toBeNull();
+    expect(minimapBox!.x).toBeGreaterThanOrEqual(stripBoxBefore!.x + stripBoxBefore!.width - 2);
     if (SCREENSHOT_DIR) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_dungeon_curio.png') });
     }

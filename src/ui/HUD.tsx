@@ -1096,6 +1096,86 @@ export const HUD = memo(function HUD({
             )}
           </aside>
 
+          {/* Compact 3×3 Parchment Room Minimap (top-right, zero overlap with mobile thumb controls) */}
+          {snapshot.run.roomMap.rooms.length > 1 && (
+            <aside
+              data-testid="hud-dungeon-minimap"
+              className={`pointer-events-none fixed z-20 flex flex-col items-center rounded-xl border-2 border-[#5c361a] bg-[#211510]/85 shadow-lg backdrop-blur-[2px] ${
+                isCompactLandscape
+                  ? 'top-[max(2.9rem,calc(env(safe-area-inset-top)+2.65rem))] gap-0.5 p-1'
+                  : 'top-[max(4.15rem,calc(env(safe-area-inset-top)+3.85rem))] gap-1 p-1.5'
+              } ${
+                debugOpen
+                  ? 'right-[22rem]'
+                  : 'right-[max(0.5rem,env(safe-area-inset-right))]'
+              }`}
+            >
+              <div
+                className={`grid grid-cols-3 ${
+                  isCompactLandscape ? 'gap-0.5' : 'gap-1'
+                }`}
+              >
+                {([-1, 0, 1] as const).flatMap((gy) =>
+                  ([-1, 0, 1] as const).map((gx) => {
+                    const room = snapshot.run.roomMap.rooms.find(
+                      (r) => r.gx === gx && r.gy === gy,
+                    );
+                    const cellSize = isCompactLandscape
+                      ? 'h-4 w-4 text-[9px]'
+                      : 'h-5 w-5 text-[11px]';
+                    if (!room) {
+                      return (
+                        <div
+                          key={`${gx}_${gy}`}
+                          className={cellSize}
+                          aria-hidden="true"
+                        />
+                      );
+                    }
+                    const icon = room.hasPortalOrBoss
+                      ? snapshot.run.layerIndex === 4
+                        ? '👑'
+                        : '🌀'
+                      : room.kind === 'hub'
+                        ? '⚔️'
+                        : room.kind === 'treasure'
+                          ? '🎁'
+                          : room.kind === 'curio'
+                            ? '✨'
+                            : '🥩';
+                    return (
+                      <div
+                        key={room.id}
+                        data-testid={`minimap-room-${room.id}`}
+                        data-current={room.current ? 'true' : 'false'}
+                        data-visited={room.visited ? 'true' : 'false'}
+                        className={`flex items-center justify-center rounded border leading-none ${cellSize} ${
+                          room.current
+                            ? 'border-amber-300 bg-amber-400/95 text-[#2b1507] shadow-[0_0_6px_rgba(251,191,36,0.9)]'
+                            : room.hasPortalOrBoss
+                              ? 'animate-pulse border-sky-300 bg-sky-500/45 text-sky-100'
+                              : room.visited
+                                ? 'border-amber-600/80 bg-[#5c3d24]/90 text-amber-100'
+                                : 'border-amber-700/70 bg-[#2d1d14]/90 text-amber-200/85'
+                        }`}
+                      >
+                        {icon}
+                      </div>
+                    );
+                  }),
+                )}
+              </div>
+              <div
+                data-testid="hud-current-room-label"
+                className={`max-w-[76px] truncate font-black tracking-tight text-amber-200 ${
+                  isCompactLandscape ? 'text-[9px]' : 'text-[10px]'
+                }`}
+              >
+                {snapshot.run.roomMap.currentRoomNameZh}
+              </div>
+            </aside>
+          )}
+
           {/* Dedicated Top-Center Layer 4 Biome Mini-Boss HP Bar */}
           {snapshot.run.activeBoss && (
             <div

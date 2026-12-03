@@ -45,6 +45,7 @@ import type { GameSceneState } from '@/game/core/EventBus';
 import type {
   InteractableZone,
   RectObstacle,
+  RoomExitDoor,
   SceneLayout,
 } from '@/game/core/SceneLayout';
 import type {
@@ -136,6 +137,7 @@ export interface SceneRenderPayload {
   readonly scrolls: readonly RecipeScrollEntity[];
   readonly seasoningBags?: readonly SeasoningBagPickupEntity[];
   readonly descentPortal: LayerPortalEntity | null;
+  readonly doorsLocked?: boolean;
   readonly slashEffects: readonly SlashArcEffect[];
   readonly rollingPins: readonly RollingPinProjectile[];
   readonly lightningBolts: readonly LightningBoltVisual[];
@@ -476,6 +478,14 @@ export class CanvasRenderer {
 
     if (scene === 'dungeon') {
       this.drawTraps(ctx, payload.traps, elapsedSec);
+      if (layout.roomExits && layout.roomExits.length > 0) {
+        this.drawRoomExitDoors(
+          ctx,
+          layout.roomExits,
+          Boolean(payload.doorsLocked),
+          elapsedSec,
+        );
+      }
       if (payload.descentPortal) {
         this.drawDescentPortal(ctx, payload.descentPortal, elapsedSec);
       }
@@ -1531,6 +1541,139 @@ export class CanvasRenderer {
         ctx.textBaseline = 'middle';
         ctx.fillText(recipe?.visual.icon ?? '🍲', 0, -2);
       }
+      ctx.restore();
+    }
+  }
+
+  private drawRoomExitDoors(
+    ctx: CanvasRenderingContext2D,
+    exits: readonly RoomExitDoor[],
+    doorsLocked: boolean,
+    elapsedSec: number,
+  ): void {
+    const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 4.8);
+    const bounce = Math.sin(elapsedSec * 6.2) * 4.5;
+
+    for (const door of exits) {
+      const cx = door.x + door.width / 2;
+      const cy = door.y + door.height / 2;
+      const isHorizontal =
+        door.direction === 'north' || door.direction === 'south';
+      const glowColor = doorsLocked
+        ? 'rgba(239, 68, 68, 0.35)'
+        : door.targetKind === 'treasure'
+          ? 'rgba(250, 204, 21, 0.42)'
+          : door.targetKind === 'curio'
+            ? 'rgba(56, 189, 248, 0.42)'
+            : door.targetKind === 'lair'
+              ? 'rgba(251, 113, 133, 0.42)'
+              : 'rgba(251, 191, 36, 0.36)';
+      const borderColor = doorsLocked
+        ? '#f87171'
+        : door.targetKind === 'treasure'
+          ? '#fde047'
+          : door.targetKind === 'curio'
+            ? '#7dd3fc'
+            : door.targetKind === 'lair'
+              ? '#fda4af'
+              : '#fcd34d';
+
+      ctx.save();
+
+      // Warm beckoning light pool spilling onto dungeon cobblestones
+      const grad = ctx.createRadialGradient(
+        cx,
+        cy,
+        8,
+        cx,
+        cy,
+        isHorizontal ? door.width * 0.72 : door.height * 0.72,
+      );
+      grad.addColorStop(0, glowColor);
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(
+        cx,
+        cy,
+        isHorizontal ? door.width * 0.68 + pulse * 6 : door.width * 0.95 + pulse * 4,
+        isHorizontal ? door.height * 0.95 + pulse * 4 : door.height * 0.68 + pulse * 6,
+        0,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+
+      // Storybook stone/timber doorway frame
+      ctx.fillStyle = doorsLocked ? '#3b1518' : '#2a1810';
+      ctx.strokeStyle = '#140b06';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.roundRect(door.x, door.y, door.width, door.height, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner glowing passage strip
+      ctx.fillStyle = doorsLocked
+        ? 'rgba(185, 28, 28, 0.45)'
+        : glowColor;
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(
+        door.x + 4,
+        door.y + 4,
+        Math.max(4, door.width - 8),
+        Math.max(4, door.height - 8),
+        5,
+      );
+      ctx.fill();
+      ctx.stroke();
+
+      // Animated directional chevron + readable floating pill inset onto floor
+      let badgeX = cx;
+      let badgeY = cy;
+      let arrowChar = '▲';
+      if (door.direction === 'north') {
+        badgeY = door.y - 16 - bounce * 0.4;
+        arrowChar = '▲';
+      } else if (door.direction === 'south') {
+        badgeY = door.y - 16 - bounce * 0.45;
+        arrowChar = '▼';
+      } else if (door.direction === 'west') {
+        badgeX = door.x + door.width + 48 + bounce * 0.45;
+        arrowChar = '◀';
+      } else {
+        badgeX = door.x - 48 - bounce * 0.45;
+        arrowChar = '▶';
+      }
+
+      const labelText = doorsLocked
+        ? '🔒 激战中'
+        : `${door.icon} ${door.labelZh} ${arrowChar}`;
+      ctx.font = 'bold 12px "Noto Sans SC", system-ui, sans-serif';
+      const textW = ctx.measureText(labelText).width;
+      const pillW = Math.max(76, textW + 18);
+      const pillH = 22;
+      ctx.fillStyle = 'rgba(26, 15, 10, 0.88)';
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.roundRect(
+        badgeX - pillW / 2,
+        badgeY - pillH / 2,
+        pillW,
+        pillH,
+        11,
+      );
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#fef3c7';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(labelText, badgeX, badgeY + 0.5);
+
       ctx.restore();
     }
   }

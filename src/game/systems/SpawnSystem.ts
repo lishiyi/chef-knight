@@ -376,6 +376,164 @@ export class SpawnSystem implements IGameSystem {
     }
   }
 
+  /**
+   * Populates a dungeon side room ('treasure' | 'curio' | 'lair') on first visit:
+   * - treasure: 2 Green Gem chests + 1 Seasoning Bag + 1 Golden Elite + 2 guards
+   * - curio: 2 distinct smashable Dungeon Curios + 2 guards
+   * - lair: 5 high-tier biome monsters (1 Golden Elite) + 1 Green Gem chest
+   */
+  populateSideRoomObjects(options: {
+    roomKind: 'treasure' | 'curio' | 'lair';
+    biomeId: BiomeId;
+    layerIndex: 1 | 2 | 3 | 4;
+    layout: SceneLayout;
+    playerX: number;
+    playerY: number;
+    greenGemMult: number;
+    enemies: EnemyEntity[];
+    chests: DungeonChestEntity[];
+    curios: DungeonCurioEntity[];
+    seasoningBags: SeasoningBagPickupEntity[];
+    onEliteSpawned?: (elite: EnemyEntity) => void;
+    rng?: () => number;
+  }): void {
+    const {
+      roomKind,
+      biomeId,
+      layerIndex,
+      layout,
+      playerX,
+      playerY,
+      greenGemMult,
+      enemies,
+      chests,
+      curios,
+      seasoningBags,
+      onEliteSpawned,
+      rng = Math.random,
+    } = options;
+
+    const biome = BIOMES_BY_ID.get(biomeId);
+    const layer = biome?.layers[layerIndex - 1];
+    if (!biome || !layer) return;
+
+    const [minGems, maxGems] = layer.greenGemRange;
+    const gemSpan = Math.max(0, maxGems - minGems);
+    const chestHp = Math.round(24 * Math.pow(1.9, biome.order - 1));
+
+    const spawnChestHere = () => {
+      const pos = this.findValidPoint(
+        layout,
+        24,
+        playerX,
+        playerY,
+        130,
+        rng,
+      );
+      this.entitySeq += 1;
+      const baseGems = minGems + Math.floor(rng() * (gemSpan + 1));
+      chests.push({
+        id: `chest_${this.entitySeq}`,
+        x: pos.x,
+        y: pos.y,
+        radius: 22,
+        greenGems: Math.max(1, Math.round((baseGems + 1) * Math.max(1, greenGemMult))),
+        isBigChest: false,
+        hp: chestHp,
+        maxHp: chestHp,
+        hitFlashTimerSec: 0,
+        opened: false,
+      });
+    };
+
+    const spawnGuard = (preferHighTier: boolean, isElite: boolean) => {
+      let enemyId: string | null = null;
+      if (preferHighTier && layer.spawnPool.length > 0) {
+        // Pick from the upper half of the biome's spawn pool (T2 / T3 rare ingredients)
+        const sortedPool = [...layer.spawnPool].sort((a, b) => {
+          const hpA = ENEMIES_BY_ID.get(a.enemyId)?.maxHp ?? 0;
+          const hpB = ENEMIES_BY_ID.get(b.enemyId)?.maxHp ?? 0;
+          return hpB - hpA;
+        });
+        const topPool = sortedPool.slice(0, Math.min(2, sortedPool.length));
+        enemyId = isElite
+          ? this.pickEliteCandidateEnemyId(topPool, rng)
+          : topPool[Math.floor(rng() * topPool.length)]?.enemyId ?? null;
+      } else {
+        enemyId = isElite
+          ? this.pickEliteCandidateEnemyId(layer.spawnPool, rng)
+          : this.pickWeightedEnemyId(layer.spawnPool, rng);
+      }
+      if (!enemyId) return;
+      const pos = this.findValidPoint(
+        layout,
+        26,
+        playerX,
+        playerY,
+        150,
+        rng,
+      );
+      const spawned = this.spawnSpecificEnemy({
+        enemyId,
+        layout,
+        playerX,
+        playerY,
+        enemies,
+        overridePos: pos,
+        isElite,
+      });
+      if (spawned && isElite) {
+        onEliteSpawned?.(spawned);
+      }
+    };
+
+    if (roomKind === 'treasure') {
+      spawnChestHere();
+      spawnChestHere();
+      const bagPos = this.findValidPoint(layout, 18, playerX, playerY, 130, rng);
+      this.entitySeq += 1;
+      seasoningBags.push({
+        id: `spice_${this.entitySeq}`,
+        x: bagPos.x,
+        y: bagPos.y,
+        radius: 16,
+        quantity: 1,
+        ageSec: 0,
+        magnetized: false,
+        collected: false,
+      });
+      spawnGuard(false, true);
+      spawnGuard(false, false);
+      spawnGuard(false, false);
+    } else if (roomKind === 'curio') {
+      // Pick 2 distinct curios so curio shrine rooms always feel rich and varied
+      const pool = [...DUNGEON_CURIO_KINDS];
+      for (let i = 0; i < 2 && pool.length > 0; i += 1) {
+        const idx = Math.floor(rng() * pool.length);
+        const kind = pool.splice(idx, 1)[0]!;
+        const pos = this.findValidPoint(layout, 28, playerX, playerY, 130, rng);
+        this.spawnRandomCurio({
+          layout,
+          playerX,
+          playerY,
+          curios,
+          kind,
+          overridePos: pos,
+          rng,
+        });
+      }
+      spawnGuard(false, false);
+      spawnGuard(false, false);
+    } else {
+      // 'lair': High-tier rare ingredient ambush room + 1 bonus chest
+      spawnChestHere();
+      spawnGuard(true, true);
+      for (let i = 0; i < 4; i += 1) {
+        spawnGuard(true, false);
+      }
+    }
+  }
+
   /** Spawns 1 one-slash smashable Dungeon Curio safely away from player, portal center, and obstacles. */
   spawnRandomCurio(options: {
     layout: SceneLayout;

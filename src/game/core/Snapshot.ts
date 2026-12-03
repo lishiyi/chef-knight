@@ -13,7 +13,7 @@ import type {
 import type { ComputedStats } from '@/game/systems/ProgressionSystem';
 import type { GameSceneState, RunEndReason } from './EventBus';
 import type { ActiveQuestState, BiomeBestRecord, SaveSettings } from './SaveManager';
-import type { InteractableKind } from './SceneLayout';
+import type { DungeonRoomKind, InteractableKind } from './SceneLayout';
 
 export type ActiveModalKind =
   | 'none'
@@ -32,6 +32,26 @@ export interface ActiveBossSnapshot {
   readonly hp: number;
   readonly maxHp: number;
   readonly telegraphing: boolean;
+}
+
+export interface MinimapRoomSnapshot {
+  readonly id: string;
+  readonly gx: -1 | 0 | 1;
+  readonly gy: -1 | 0 | 1;
+  readonly kind: DungeonRoomKind;
+  readonly visited: boolean;
+  readonly current: boolean;
+  readonly cleared: boolean;
+  readonly hasPortalOrBoss: boolean;
+}
+
+export interface DungeonRoomMapSnapshot {
+  readonly currentRoomId: string;
+  readonly currentRoomKind: DungeonRoomKind;
+  readonly currentRoomNameZh: string;
+  readonly roomsExplored: number;
+  readonly doorsLocked: boolean;
+  readonly rooms: readonly MinimapRoomSnapshot[];
 }
 
 export interface PlayerSnapshot {
@@ -136,6 +156,8 @@ export interface RunLiveSnapshot {
   readonly shieldCharges: number;
   /** Active Layer 4 Biome Mini-Boss guarding the Big Chest, or null. */
   readonly activeBoss: ActiveBossSnapshot | null;
+  /** Current layer's multi-room star-grid minimap state. */
+  readonly roomMap: DungeonRoomMapSnapshot;
 }
 
 export interface CookingStationSnapshot {

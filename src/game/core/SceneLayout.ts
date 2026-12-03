@@ -38,9 +38,48 @@ export interface InteractableZone {
   readonly icon: string;
 }
 
+export type DungeonRoomKind = 'hub' | 'treasure' | 'curio' | 'lair';
+
+export type RoomExitDirection = 'north' | 'south' | 'east' | 'west';
+
+export interface RoomExitDoor {
+  readonly direction: RoomExitDirection;
+  readonly targetRoomId: string;
+  readonly targetKind: DungeonRoomKind;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly icon: string;
+  readonly labelZh: string;
+}
+
+export const OPPOSITE_EXIT_DIRECTION: Readonly<
+  Record<RoomExitDirection, RoomExitDirection>
+> = {
+  north: 'south',
+  south: 'north',
+  east: 'west',
+  west: 'east',
+};
+
+export const ROOM_KIND_META: Readonly<
+  Record<
+    DungeonRoomKind,
+    { readonly icon: string; readonly nameZh: string; readonly accentColor: string }
+  >
+> = {
+  hub: { icon: '⚔️', nameZh: '主战厅', accentColor: '#f59e0b' },
+  treasure: { icon: '🎁', nameZh: '宝藏密室', accentColor: '#facc15' },
+  curio: { icon: '✨', nameZh: '奇遇秘境', accentColor: '#38bdf8' },
+  lair: { icon: '🥩', nameZh: '奇珍巢穴', accentColor: '#fb7185' },
+};
+
 export interface SceneLayout {
   readonly sceneId: 'kitchen' | 'dungeon';
   readonly biomeId?: BiomeId;
+  readonly roomKind?: DungeonRoomKind;
+  readonly roomExits?: readonly RoomExitDoor[];
   readonly titleZh: string;
   readonly width: number;
   readonly height: number;
@@ -336,6 +375,8 @@ export function getDungeonLayout(
   return {
     sceneId: 'dungeon',
     biomeId,
+    roomKind: 'hub',
+    roomExits: [],
     titleZh: biome ? `${biome.nameZh} · ${biome.name}` : biomeId,
     width,
     height,
@@ -345,7 +386,7 @@ export function getDungeonLayout(
     walkableMinY,
     walkableMaxY,
     spawnX: cx,
-    spawnY: Math.round(walkableMinY + 72),
+    spawnY: Math.round(walkableMinY + 96),
     floorColor: palette.floor,
     floorAltColor: palette.floorAlt,
     wallColor: palette.wall,
@@ -353,4 +394,239 @@ export function getDungeonLayout(
     obstacles: pillars,
     interactables: [],
   };
+}
+
+/**
+ * Builds a doorway hitbox flush with one of the 4 cardinal walkable room walls.
+ */
+export function buildRoomExitDoor(options: {
+  readonly layout: Pick<
+    SceneLayout,
+    'width' | 'height' | 'wallThickness' | 'walkableMinX' | 'walkableMaxX' | 'walkableMinY' | 'walkableMaxY'
+  >;
+  readonly direction: RoomExitDirection;
+  readonly targetRoomId: string;
+  readonly targetKind: DungeonRoomKind;
+}): RoomExitDoor {
+  const { layout, direction, targetRoomId, targetKind } = options;
+  const minX = layout.walkableMinX ?? layout.wallThickness;
+  const maxX = layout.walkableMaxX ?? layout.width - layout.wallThickness;
+  const minY = layout.walkableMinY ?? layout.wallThickness;
+  const maxY = layout.walkableMaxY ?? layout.height - layout.wallThickness;
+  const cx = Math.round((minX + maxX) / 2);
+  const cy = Math.round((minY + maxY) / 2);
+
+  const meta = ROOM_KIND_META[targetKind];
+  const icon = targetKind === 'hub' ? '↩️' : meta.icon;
+  const labelZh = targetKind === 'hub' ? '返回主厅' : meta.nameZh;
+
+  const doorSpan = 108;
+  const doorDepth = 30;
+  if (direction === 'north') {
+    return {
+      direction,
+      targetRoomId,
+      targetKind,
+      x: Math.round(cx - doorSpan / 2),
+      y: Math.round(minY - 8),
+      width: doorSpan,
+      height: doorDepth,
+      icon,
+      labelZh,
+    };
+  }
+  if (direction === 'south') {
+    return {
+      direction,
+      targetRoomId,
+      targetKind,
+      x: Math.round(cx - doorSpan / 2),
+      y: Math.round(maxY - doorDepth + 8),
+      width: doorSpan,
+      height: doorDepth,
+      icon,
+      labelZh,
+    };
+  }
+  if (direction === 'west') {
+    return {
+      direction,
+      targetRoomId,
+      targetKind,
+      x: Math.round(minX - 8),
+      y: Math.round(cy - doorSpan / 2),
+      width: doorDepth,
+      height: doorSpan,
+      icon,
+      labelZh,
+    };
+  }
+  return {
+    direction,
+    targetRoomId,
+    targetKind,
+    x: Math.round(maxX - doorDepth + 8),
+    y: Math.round(cy - doorSpan / 2),
+    width: doorDepth,
+    height: doorSpan,
+    icon,
+    labelZh,
+  };
+}
+
+/**
+ * Builds a dungeon room layout (either the main hub arena or a compact side chamber)
+ * equipped with 4-directional exit doors.
+ */
+export function getDungeonRoomLayout(options: {
+  readonly biomeId: BiomeId;
+  readonly layerIndex: 1 | 2 | 3 | 4;
+  readonly roomKind: DungeonRoomKind;
+  readonly exitSpecs: readonly {
+    readonly direction: RoomExitDirection;
+    readonly targetRoomId: string;
+    readonly targetKind: DungeonRoomKind;
+  }[];
+}): SceneLayout {
+  const { biomeId, layerIndex, roomKind, exitSpecs } = options;
+  if (roomKind === 'hub') {
+    const base = getDungeonLayout(biomeId, layerIndex);
+    const roomExits = exitSpecs.map((spec) =>
+      buildRoomExitDoor({ layout: base, ...spec }),
+    );
+    return {
+      ...base,
+      roomKind: 'hub',
+      roomExits,
+    };
+  }
+
+  const biome = BIOMES_BY_ID.get(biomeId);
+  const width = 1120;
+  const height = 780;
+  const palette = biome?.palette ?? {
+    floor: '#2b241f',
+    floorAlt: '#332a24',
+    wall: '#4d3b2e',
+    accent: '#d97757',
+  };
+  const walkableMinX = Math.round(width * 0.105);
+  const walkableMaxX = Math.round(width * 0.895);
+  const walkableMinY = Math.round(height * (biome?.walkableMinYRatio ?? 0.245));
+  const walkableMaxY = Math.round(height * 0.85);
+  const floorWidth = walkableMaxX - walkableMinX;
+  const floorHeight = walkableMaxY - walkableMinY;
+  const cx = Math.round((walkableMinX + walkableMaxX) / 2);
+  const cy = Math.round((walkableMinY + walkableMaxY) / 2);
+  const pSize = 64;
+  const ox = Math.round(floorWidth * 0.28);
+  const oy = Math.round(floorHeight * 0.25);
+
+  const obstacles: RectObstacle[] =
+    roomKind === 'curio'
+      ? [
+          {
+            id: 'side_pillar_nw',
+            x: Math.round(cx - ox - pSize / 2),
+            y: Math.round(cy - oy - pSize / 2),
+            width: pSize,
+            height: pSize,
+            fillColor: palette.wall,
+            strokeColor: palette.accent,
+            solid: true,
+          },
+          {
+            id: 'side_pillar_se',
+            x: Math.round(cx + ox - pSize / 2),
+            y: Math.round(cy + oy - pSize / 2),
+            width: pSize,
+            height: pSize,
+            fillColor: palette.wall,
+            strokeColor: palette.accent,
+            solid: true,
+          },
+        ]
+      : [
+          {
+            id: 'side_pillar_ne',
+            x: Math.round(cx + ox - pSize / 2),
+            y: Math.round(cy - oy - pSize / 2),
+            width: pSize,
+            height: pSize,
+            fillColor: palette.wall,
+            strokeColor: palette.accent,
+            solid: true,
+          },
+          {
+            id: 'side_pillar_sw',
+            x: Math.round(cx - ox - pSize / 2),
+            y: Math.round(cy + oy - pSize / 2),
+            width: pSize,
+            height: pSize,
+            fillColor: palette.wall,
+            strokeColor: palette.accent,
+            solid: true,
+          },
+        ];
+
+  const meta = ROOM_KIND_META[roomKind];
+  const baseSide: SceneLayout = {
+    sceneId: 'dungeon',
+    biomeId,
+    roomKind,
+    roomExits: [],
+    titleZh: `${biome?.nameZh ?? biomeId} · ${meta.nameZh}`,
+    width,
+    height,
+    wallThickness: WALL_THICKNESS,
+    walkableMinX,
+    walkableMaxX,
+    walkableMinY,
+    walkableMaxY,
+    spawnX: cx,
+    spawnY: cy,
+    floorColor: palette.floor,
+    floorAltColor: palette.floorAlt,
+    wallColor: palette.wall,
+    accentColor: meta.accentColor,
+    obstacles,
+    interactables: [],
+  };
+
+  const roomExits = exitSpecs.map((spec) =>
+    buildRoomExitDoor({ layout: baseSide, ...spec }),
+  );
+  return {
+    ...baseSide,
+    roomExits,
+  };
+}
+
+/**
+ * Computes a safe interior arrival point inside `targetLayout` when entering
+ * via an exit pointing in `travelDirection` (e.g., walking through a north exit
+ * places the player just inside the south edge of the destination room).
+ */
+export function getRoomArrivalPoint(
+  targetLayout: SceneLayout,
+  travelDirection: RoomExitDirection,
+): { readonly x: number; readonly y: number } {
+  const minX = targetLayout.walkableMinX ?? targetLayout.wallThickness;
+  const maxX = targetLayout.walkableMaxX ?? targetLayout.width - targetLayout.wallThickness;
+  const minY = targetLayout.walkableMinY ?? targetLayout.wallThickness;
+  const maxY = targetLayout.walkableMaxY ?? targetLayout.height - targetLayout.wallThickness;
+  const cx = Math.round((minX + maxX) / 2);
+  const cy = Math.round((minY + maxY) / 2);
+  const inset = 64;
+
+  switch (travelDirection) {
+    case 'north':
+      return { x: cx, y: Math.round(maxY - inset) };
+    case 'south':
+      return { x: cx, y: Math.round(minY + inset) };
+    case 'west':
+      return { x: Math.round(maxX - inset), y: cy };
+    case 'east':
+      return { x: Math.round(minX + inset), y: cy };
+  }
 }
