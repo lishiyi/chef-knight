@@ -44,12 +44,16 @@ function computePublicAssetHashes(): Record<string, string> {
 function emitVersionManifestPlugin(): Plugin {
   return {
     name: 'chef-knight-version-manifest',
-    generateBundle() {
+    generateBundle(_options, bundle) {
       const assetHashes = computePublicAssetHashes();
+      const chunks = Object.keys(bundle)
+        .filter((fileName) => /\.(?:js|css)$/i.test(fileName))
+        .sort();
       const payload = JSON.stringify(
         {
           buildId: BUILD_ID,
           builtAt: BUILD_TIMESTAMP,
+          chunks,
           assetHashes,
         },
         null,
@@ -89,6 +93,9 @@ export default defineConfig({
           }
           if (id.includes('/src/data/')) {
             return 'game-data';
+          }
+          if (id.includes('/src/game/')) {
+            return 'game-engine';
           }
           return undefined;
         },

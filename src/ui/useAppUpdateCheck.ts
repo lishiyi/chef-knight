@@ -3,10 +3,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 export interface VersionManifest {
   readonly buildId: string;
   readonly builtAt: string;
+  readonly chunks?: readonly string[];
   readonly assetHashes?: Readonly<Record<string, string>>;
 }
 
-function sendSwDeltaSync(version: Partial<VersionManifest>): Promise<void> {
+function postSwMessage(message: Record<string, unknown>): Promise<void> {
   if (
     typeof navigator === 'undefined' ||
     !('serviceWorker' in navigator) ||
@@ -22,15 +23,21 @@ function sendSwDeltaSync(version: Partial<VersionManifest>): Promise<void> {
       resolve();
     };
     try {
-      navigator.serviceWorker.controller?.postMessage(
-        { type: 'SYNC_DELTA', version },
-        [channel.port2],
-      );
+      navigator.serviceWorker.controller?.postMessage(message, [channel.port2]);
     } catch {
       window.clearTimeout(timer);
       resolve();
     }
   });
+}
+
+function sendSwDeltaSync(version: Partial<VersionManifest>): Promise<void> {
+  return postSwMessage({ type: 'SYNC_DELTA', version });
+}
+
+function sendSwPruneStaleChunks(chunks?: readonly string[]): Promise<void> {
+  if (!chunks || chunks.length === 0) return Promise.resolve();
+  return postSwMessage({ type: 'PRUNE_STALE_CHUNKS', chunks });
 }
 
 export type UpdateCheckStatus = 'idle' | 'checking' | 'up_to_date' | 'available' | 'error';
@@ -114,8 +121,8 @@ export function useAppUpdateCheck(): AppUpdateState {
         latestRemoteManifestRef.current = data;
         setRemoteBuildId(data.buildId);
 
-        // Keep Service Worker asset hash baseline synced even when already up-to-date
-        void sendSwDeltaSync(data);
+        // Phase 1 (add-only): keep SW chunks & asset hash baseline synced
+        const syncPromise = sendSwDeltaSync(data);
 
         if (data.buildId !== currentBuildId) {
           setUpdateAvailable(true);
@@ -123,6 +130,9 @@ export function useAppUpdateCheck(): AppUpdateState {
           setStatus('available');
           return true;
         }
+
+        // Phase 2: only prune orphaned historical chunks once the running build matches remote
+        void syncPromise.then(() => sendSwPruneStaleChunks(data.chunks));
 
         if (manual) {
           setStatus('up_to_date');

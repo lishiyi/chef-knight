@@ -204,30 +204,38 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     engine.destroy();
   });
 
-  it('keeps total Red Gem cost achievable for Master Chef, scales dish prices into millions+, and supports Compact Cone + SpatialHash + Camera Comfort', () => {
-    // 1) Total Red Gems across ALL 28 skill nodes should stay realistically achievable (< 130)
+  it('keeps total Red Gem cost achievable for Master Chef & Grand Gastronomist, scales dish prices smoothly, and supports Compact Cone + SpatialHash + Camera Comfort', () => {
+    // 1) Base 34-node Red Gem total stays < 70, and full 38-node total stays realistically achievable (<= 80)
+    let baseRedGems = 0;
     let totalRedGems = 0;
     for (const node of SKILL_TREE_NODES) {
+      const baseCap = node.lateTier ? node.lateTier.fromLevel : node.maxLevel;
       for (let lv = 0; lv < node.maxLevel; lv += 1) {
-        totalRedGems += computeSkillNodeCost(node, lv).redGems ?? 0;
+        const rg = computeSkillNodeCost(node, lv).redGems ?? 0;
+        totalRedGems += rg;
+        if (lv < baseCap) {
+          baseRedGems += rg;
+        }
       }
     }
-    expect(totalRedGems).toBeGreaterThan(35);
-    expect(totalRedGems).toBeLessThan(70);
+    expect(baseRedGems).toBeGreaterThan(35);
+    expect(baseRedGems).toBeLessThan(70);
+    expect(totalRedGems).toBeLessThanOrEqual(80);
 
-    // 2) Maxed skill tree reaches rich yet controlled dish price multiplier (~28k x) and balanced endgame melee damage & reach
+    // 2) Full 38-node maxed tree reaches rebalanced Fire & Ice endgame stats cleanly
     const maxedLevels: Record<string, number> = {};
     for (const node of SKILL_TREE_NODES) {
       maxedLevels[node.id] = node.maxLevel;
     }
     const maxedStats = computeEffectiveStats(maxedLevels);
-    expect(maxedStats.dishPriceMult).toBeGreaterThan(20_000);
-    expect(maxedStats.dishPriceMult).toBeLessThan(60_000);
-    expect(maxedStats.damage).toBeGreaterThan(90);
-    expect(maxedStats.damage).toBeLessThan(140);
+    expect(maxedStats.dishPriceMult).toBeGreaterThan(250);
+    expect(maxedStats.dishPriceMult).toBeLessThan(500);
+    expect(maxedStats.damage).toBeGreaterThan(300);
+    expect(maxedStats.damage).toBeLessThan(400);
     expect(maxedStats.attackRange).toBeGreaterThan(120);
-    expect(maxedStats.attackRange).toBeLessThanOrEqual(140);
+    expect(maxedStats.attackRange).toBeLessThanOrEqual(145);
     expect(maxedStats.serveSpeedMult).toBeGreaterThan(2.0);
+    expect(maxedStats.maxHp).toBe(200);
 
     // 3) Compact Cone caps active arc at 210° and converts excess into bonus damage & reach
     const { storage } = createTrackedStorage();
@@ -285,7 +293,7 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     engine.destroy();
   });
 
-  it('matches original Steam Chef Knight dungeon hazards: safe Biome 1, Sewer Streams, Carnivorous Plants, Falling Rocks, peaceful standard monsters & transition i-frames', () => {
+  it('matches original Steam Chef Knight dungeon hazards: safe Biome 1, Sewer Streams, Carnivorous Plants, Falling Rocks, Lava Geysers, Ice Spikes, peaceful monsters & transition i-frames', () => {
     // 1) No standard monster shoots damaging projectiles (ranged_spitter removed)
     for (const enemy of ENEMIES) {
       expect(enemy.contactDamage).toBe(0);
@@ -330,6 +338,22 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     const cavernState = engine.getHazardStateForTest();
     expect(cavernState.traps[0]?.mechanic).toBe('falling_rock');
     expect(cavernState.traps[0]?.damage).toBe(25);
+
+    // 6) Biome 5 Sizzling Volcano spawns telegraphed Lava Geysers dealing strictly 25 HP (1 Chef Hat)
+    engine.goToScene('kitchen');
+    expect(engine.enterBiomeDungeon('sizzling_volcano')).toBe(true);
+    expect(engine.getSnapshot().diagnostics.trapCount).toBeGreaterThanOrEqual(2);
+    const volcanoState = engine.getHazardStateForTest();
+    expect(volcanoState.traps[0]?.mechanic).toBe('lava_geyser');
+    expect(volcanoState.traps[0]?.damage).toBe(25);
+
+    // 7) Biome 6 Frostbite Freezer spawns telegraphed Ice Spike Zones dealing strictly 25 HP (1 Chef Hat)
+    engine.goToScene('kitchen');
+    expect(engine.enterBiomeDungeon('frostbite_freezer')).toBe(true);
+    expect(engine.getSnapshot().diagnostics.trapCount).toBeGreaterThanOrEqual(2);
+    const freezerState = engine.getHazardStateForTest();
+    expect(freezerState.traps[0]?.mechanic).toBe('ice_spike_zone');
+    expect(freezerState.traps[0]?.damage).toBe(25);
 
     engine.destroy();
   });

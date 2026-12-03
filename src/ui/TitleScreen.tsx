@@ -163,7 +163,9 @@ export const TitleScreen = memo(function TitleScreen({
         >
           {!isCompactLandscape && (
             <p className="text-xs font-bold text-[#5c361a]">
-              {t(locale, 'title_tagline')}
+              {t(locale, 'title_tagline')
+                .replace('{biomes}', String(counts.biomes))
+                .replace('{recipes}', String(counts.recipes))}
             </p>
           )}
 

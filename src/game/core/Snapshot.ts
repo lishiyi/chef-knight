@@ -181,6 +181,7 @@ export interface ReadonlyGameSnapshot {
   readonly unlockedRecipes: readonly string[];
   readonly unlockedSignatureSkills: readonly SignatureSkillId[];
   readonly skillLevels: Readonly<Record<string, number>>;
+  readonly lateTierUnlocked: boolean;
   readonly affordableSkillCount: number;
   readonly activeQuests: readonly ActiveQuestState[];
   readonly claimableQuestCount: number;

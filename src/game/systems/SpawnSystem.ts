@@ -235,9 +235,13 @@ export class SpawnSystem implements IGameSystem {
           hasFiredBurst: false,
         });
       }
-    } else if (trapDef.mechanic === 'falling_rock') {
-      const rockCount = layerIndex >= 3 ? 3 : 2;
-      for (let i = 0; i < rockCount; i += 1) {
+    } else if (
+      trapDef.mechanic === 'falling_rock' ||
+      trapDef.mechanic === 'lava_geyser' ||
+      trapDef.mechanic === 'ice_spike_zone'
+    ) {
+      const zoneCount = layerIndex >= 3 ? 3 : 2;
+      for (let i = 0; i < zoneCount; i += 1) {
         const pos = this.findValidPoint(
           layout,
           trapDef.radius * 0.75,
@@ -249,7 +253,7 @@ export class SpawnSystem implements IGameSystem {
         this.entitySeq += 1;
         traps.push({
           id: `trap_${this.entitySeq}`,
-          mechanic: 'falling_rock',
+          mechanic: trapDef.mechanic,
           x: pos.x,
           y: pos.y,
           vx: 0,

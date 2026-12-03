@@ -1,6 +1,7 @@
 import { ENEMIES } from './enemies';
 import { INGREDIENTS } from './ingredients';
 import { RECIPES } from './recipes';
+import { BIOMES } from './stages';
 import type { BiomeId, CurrencyType, SignatureSkillId } from './types';
 
 function resolveBaseUrl(): string {
@@ -29,6 +30,8 @@ const BIOME_ART_KEYS: Record<BiomeId, string> = {
   seafood_sewers: 'seafood',
   juicy_jungle: 'jungle',
   candy_caverns: 'candy',
+  sizzling_volcano: 'volcano',
+  frostbite_freezer: 'freezer',
 };
 
 export function getBiomeBannerUrl(biomeId: BiomeId): string {
@@ -63,6 +66,9 @@ export const CORE_SPRITES = {
   stationSeasoning: assetUrl('sprites/station_seasoning.webp'),
   stationDungeonArch: assetUrl('sprites/station_dungeon_arch.webp'),
   trapCandyBoulder: assetUrl('sprites/trap_candy_boulder.webp'),
+  trapLavaGeyser: assetUrl('sprites/trap_lava_geyser.webp'),
+  trapIceSpike: assetUrl('sprites/trap_ice_spike.webp'),
+  achGrandGastronomist: assetUrl('sprites/ach_grand_gastronomist.webp'),
   carriedPlate: assetUrl('sprites/carried_plate.webp'),
   spiceBag: assetUrl('sprites/spice_bag.webp'),
   chestGreen: assetUrl('sprites/chest_green.webp'),
@@ -97,6 +103,8 @@ export const ENEMY_ACTION_SPRITES: Readonly<Record<string, string>> = {
   clam_snapper: assetUrl('sprites/enemy_clam_snapper_action.webp'),
   pineapple_golem: assetUrl('sprites/enemy_pineapple_golem_action.webp'),
   gummy_knight: assetUrl('sprites/enemy_gummy_knight_action.webp'),
+  chili_imp: assetUrl('sprites/enemy_chili_imp_action.webp'),
+  snow_cone_yeti: assetUrl('sprites/enemy_snow_cone_yeti_action.webp'),
 };
 
 export function getEnemyActionSpriteUrl(enemyId: string): string | null {
@@ -104,7 +112,14 @@ export function getEnemyActionSpriteUrl(enemyId: string): string | null {
 }
 
 export interface BgmTrackSpec {
-  readonly key: 'kitchen' | 'fungal' | 'seafood' | 'jungle' | 'candy';
+  readonly key:
+    | 'kitchen'
+    | 'fungal'
+    | 'seafood'
+    | 'jungle'
+    | 'candy'
+    | 'volcano'
+    | 'freezer';
   readonly url: string;
   readonly loopDurationSec: number;
 }
@@ -136,6 +151,25 @@ export const BGM_TRACKS: Readonly<Record<BgmTrackSpec['key'], BgmTrackSpec>> = {
     url: assetUrl('audio/bgm_candy.mp3'),
     loopDurationSec: 32 * (60 / 128),
   },
+  volcano: {
+    key: 'volcano',
+    url: assetUrl('audio/bgm_volcano.mp3'),
+    loopDurationSec: 32 * (60 / 132),
+  },
+  freezer: {
+    key: 'freezer',
+    url: assetUrl('audio/bgm_freezer.mp3'),
+    loopDurationSec: 32 * (60 / 112),
+  },
+};
+
+const BIOME_BGM_TRACK_MAP: Readonly<Record<BiomeId, BgmTrackSpec>> = {
+  fungal_foyer: BGM_TRACKS.fungal,
+  seafood_sewers: BGM_TRACKS.seafood,
+  juicy_jungle: BGM_TRACKS.jungle,
+  candy_caverns: BGM_TRACKS.candy,
+  sizzling_volcano: BGM_TRACKS.volcano,
+  frostbite_freezer: BGM_TRACKS.freezer,
 };
 
 export function getBgmTrackSpec(
@@ -144,17 +178,7 @@ export function getBgmTrackSpec(
 ): BgmTrackSpec | null {
   if (mode === 'none') return null;
   if (mode === 'kitchen') return BGM_TRACKS.kitchen;
-  switch (biomeId) {
-    case 'seafood_sewers':
-      return BGM_TRACKS.seafood;
-    case 'juicy_jungle':
-      return BGM_TRACKS.jungle;
-    case 'candy_caverns':
-      return BGM_TRACKS.candy;
-    case 'fungal_foyer':
-    default:
-      return BGM_TRACKS.fungal;
-  }
+  return BIOME_BGM_TRACK_MAP[biomeId] ?? BGM_TRACKS.fungal;
 }
 
 export function getIngredientSpriteUrl(ingredientId: string): string {
@@ -170,7 +194,10 @@ const ACHIEVEMENT_SPRITE_MAP: Readonly<Record<string, string>> = {
   seafood_sewers_clear: getEnemySpriteUrl('clam_snapper'),
   juicy_jungle_clear: getEnemySpriteUrl('pineapple_golem'),
   its_pizza_time: getDishSpriteUrl('dungeon_feast_pizza'),
+  sizzling_volcano_clear: getEnemySpriteUrl('ember_dragonet'),
+  frostbite_freezer_clear: getEnemySpriteUrl('frost_salmon'),
   master_chef: CORE_SPRITES.stationStoveTree,
+  grand_gastronomist: CORE_SPRITES.achGrandGastronomist,
   bolt_of_lightning: getSignatureSpriteUrl('chain_lightning'),
   they_see_me_rollin: getSignatureSpriteUrl('rolling_pin'),
   hammer_down: getSignatureSpriteUrl('schnitzel_hammer'),
@@ -201,6 +228,7 @@ const SKILL_NODE_SPRITES: Readonly<Record<string, string>> = {
   top_hearty_apron: CORE_SPRITES.heart,
   top_cleaver_reach: getSignatureSpriteUrl('rolling_pin'),
   top_chef_fury: CORE_SPRITES.chefKnight,
+  top_obsidian_cleaver: getEnemySpriteUrl('ember_dragonet'),
   top_signature_mastery: getSignatureSpriteUrl('chain_lightning'),
   top_sig_chain_lightning: getSignatureSpriteUrl('chain_lightning'),
   top_sig_rolling_pin: getSignatureSpriteUrl('rolling_pin'),
@@ -215,6 +243,7 @@ const SKILL_NODE_SPRITES: Readonly<Record<string, string>> = {
   right_fast_portal: CORE_SPRITES.portalDescent,
   right_extra_chests: CORE_SPRITES.chestGreen,
   right_golden_hour: CORE_SPRITES.portalDescent,
+  right_portal_surge: CORE_SPRITES.portalDescent,
   left_gourmet_pricing: CURRENCY_SPRITE_MAP.gold,
   left_seasoning_station: CORE_SPRITES.stationSeasoning,
   left_gem_hunter: CURRENCY_SPRITE_MAP.greenGems,
@@ -222,6 +251,7 @@ const SKILL_NODE_SPRITES: Readonly<Record<string, string>> = {
   left_gourmet_multiplier: getDishSpriteUrl('dungeon_feast_pizza'),
   left_bountiful_harvest: getIngredientSpriteUrl('golden_pineapple'),
   left_culinary_empire: CURRENCY_SPRITE_MAP.gold,
+  left_royal_tip_jar: getIngredientSpriteUrl('frozen_berry'),
   bottom_high_heat: CORE_SPRITES.stationCauldron,
   bottom_goblin_cook: CORE_SPRITES.goblinCook,
   bottom_goblin_server: CORE_SPRITES.goblinWaiter,
@@ -229,6 +259,7 @@ const SKILL_NODE_SPRITES: Readonly<Record<string, string>> = {
   bottom_batch_cauldron: CORE_SPRITES.stationCauldron,
   bottom_express_counter: CORE_SPRITES.stationRamenCart,
   bottom_master_spice: CORE_SPRITES.spiceBag,
+  bottom_master_flame: getDishSpriteUrl('glacial_royal_banquet'),
 };
 
 export function getSkillNodeSpriteUrl(nodeId: string): string {
@@ -239,14 +270,8 @@ export function getSkillNodeSpriteUrl(nodeId: string): string {
 export function getAllCanvasAssetUrls(): readonly string[] {
   return [
     ART_ASSETS.kitchenBg,
-    getBiomeFloorUrl('fungal_foyer'),
-    getBiomeFloorUrl('seafood_sewers'),
-    getBiomeFloorUrl('juicy_jungle'),
-    getBiomeFloorUrl('candy_caverns'),
-    getBiomeObstacleSpriteUrl('fungal_foyer'),
-    getBiomeObstacleSpriteUrl('seafood_sewers'),
-    getBiomeObstacleSpriteUrl('juicy_jungle'),
-    getBiomeObstacleSpriteUrl('candy_caverns'),
+    ...BIOMES.map((b) => getBiomeFloorUrl(b.id)),
+    ...BIOMES.map((b) => getBiomeObstacleSpriteUrl(b.id)),
     ...Object.values(CORE_SPRITES),
     ...Object.values(CURRENCY_SPRITE_MAP),
     getSignatureSpriteUrl('chain_lightning'),

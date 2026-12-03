@@ -20,8 +20,10 @@ if (
   'serviceWorker' in navigator
 ) {
   window.addEventListener('load', () => {
-    void navigator.serviceWorker.register('./sw.js').catch(() => {
-      // Service worker registration is optional; degrade gracefully if blocked.
-    });
+    void navigator.serviceWorker
+      .register('./sw.js', { updateViaCache: 'none' })
+      .catch(() => {
+        // Service worker registration is optional; degrade gracefully if blocked.
+      });
   });
 }

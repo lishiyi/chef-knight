@@ -15,12 +15,20 @@ export interface EnemyDropConfig {
   readonly maxQty: number;
 }
 
+export type EnemyAnimStyle =
+  | 'bounce_fiery'
+  | 'sizzle_pulse'
+  | 'hover_flap'
+  | 'jelly_squash'
+  | 'waddle_heavy'
+  | 'swim_glide';
+
 export interface EnemyDef {
   readonly id: string;
   readonly name: string;
   readonly nameZh: string;
   readonly biomeId: BiomeId;
-  /** 3 progressive enemy tiers per biome (12 total). */
+  /** 3 progressive enemy tiers per biome (18 total across 6 biomes). */
   readonly tierInBiome: 1 | 2 | 3;
   readonly maxHp: number;
   readonly moveSpeed: number;
@@ -35,6 +43,11 @@ export interface EnemyDef {
     readonly fillColor: string;
     readonly strokeColor: string;
     readonly icon: string;
+  };
+  /** Optional opt-in procedural animation profile (enabled for Fire & Ice monsters). */
+  readonly anim?: {
+    readonly style: EnemyAnimStyle;
+    readonly facesLeft?: boolean;
   };
   /** Marks themed defaults created for items not explicitly named in public docs. */
   readonly isThemeSupplement?: boolean;
@@ -241,6 +254,106 @@ export const ENEMIES: readonly EnemyDef[] = [
     guaranteedDrop: { ingredientId: 'spicy_pepperoni', minQty: 1, maxQty: 2 },
     visual: { fillColor: '#ea580c', strokeColor: '#fde047', icon: '🍕' },
     isThemeSupplement: true,
+  },
+
+  // === Biome 5: Sizzling Volcano (1150–1800 HP · cozy wander + opt-in animations) ===
+  {
+    id: 'chili_imp',
+    name: 'Chili Imp',
+    nameZh: '赤焰辣椒妖',
+    biomeId: 'sizzling_volcano',
+    tierInBiome: 1,
+    maxHp: 1150,
+    moveSpeed: 64,
+    contactDamage: 0,
+    radius: 20,
+    aiType: 'wander',
+    aiParams: { herdPull: 0.42, changeDirSec: 1.4 },
+    guaranteedDrop: { ingredientId: 'ghost_chili', minQty: 1, maxQty: 1 },
+    visual: { fillColor: '#ef4444', strokeColor: '#fde047', icon: '🌶️' },
+    anim: { style: 'bounce_fiery' },
+  },
+  {
+    id: 'lava_steak',
+    name: 'Lava Sizzle Steak',
+    nameZh: '熔岩炙烤牛排怪',
+    biomeId: 'sizzling_volcano',
+    tierInBiome: 2,
+    maxHp: 1450,
+    moveSpeed: 44,
+    contactDamage: 0,
+    radius: 24,
+    aiType: 'wander',
+    aiParams: { herdPull: 0.36, changeDirSec: 2.3 },
+    guaranteedDrop: { ingredientId: 'charred_steak', minQty: 1, maxQty: 1 },
+    visual: { fillColor: '#9a3412', strokeColor: '#fb923c', icon: '🥩' },
+    anim: { style: 'sizzle_pulse' },
+  },
+  {
+    id: 'ember_dragonet',
+    name: 'Ember Dragonet',
+    nameZh: '余烬火龙仔',
+    biomeId: 'sizzling_volcano',
+    tierInBiome: 3,
+    maxHp: 1800,
+    moveSpeed: 56,
+    contactDamage: 0,
+    radius: 23,
+    aiType: 'wander',
+    aiParams: { herdPull: 0.38, changeDirSec: 1.9 },
+    guaranteedDrop: { ingredientId: 'dragon_spice', minQty: 1, maxQty: 2 },
+    visual: { fillColor: '#b45309', strokeColor: '#fde047', icon: '🐉' },
+    anim: { style: 'hover_flap' },
+  },
+
+  // === Biome 6: Frostbite Freezer (2100–3300 HP · cozy wander + opt-in animations) ===
+  {
+    id: 'ice_cube_slime',
+    name: 'Ice Cube Slime',
+    nameZh: '方冰块史莱姆',
+    biomeId: 'frostbite_freezer',
+    tierInBiome: 1,
+    maxHp: 2100,
+    moveSpeed: 50,
+    contactDamage: 0,
+    radius: 21,
+    aiType: 'wander',
+    aiParams: { herdPull: 0.4, changeDirSec: 1.8 },
+    guaranteedDrop: { ingredientId: 'glacial_mint', minQty: 1, maxQty: 1 },
+    visual: { fillColor: '#38bdf8', strokeColor: '#e0f2fe', icon: '🧊' },
+    anim: { style: 'jelly_squash' },
+  },
+  {
+    id: 'snow_cone_yeti',
+    name: 'Snow Cone Yeti',
+    nameZh: '刨冰雪怪',
+    biomeId: 'frostbite_freezer',
+    tierInBiome: 2,
+    maxHp: 2650,
+    moveSpeed: 40,
+    contactDamage: 0,
+    radius: 25,
+    aiType: 'wander',
+    aiParams: { herdPull: 0.35, changeDirSec: 2.5 },
+    guaranteedDrop: { ingredientId: 'frozen_berry', minQty: 1, maxQty: 1 },
+    visual: { fillColor: '#60a5fa', strokeColor: '#ffffff', icon: '⛄' },
+    anim: { style: 'waddle_heavy' },
+  },
+  {
+    id: 'frost_salmon',
+    name: 'Arctic Frost Salmon',
+    nameZh: '极地冰鲑鱼',
+    biomeId: 'frostbite_freezer',
+    tierInBiome: 3,
+    maxHp: 3300,
+    moveSpeed: 62,
+    contactDamage: 0,
+    radius: 23,
+    aiType: 'wander',
+    aiParams: { herdPull: 0.36, changeDirSec: 1.7 },
+    guaranteedDrop: { ingredientId: 'arctic_salmon', minQty: 1, maxQty: 2 },
+    visual: { fillColor: '#0ea5e9', strokeColor: '#bae6fd', icon: '🐟' },
+    anim: { style: 'swim_glide', facesLeft: true },
   },
 ];
 

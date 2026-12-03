@@ -1,5 +1,5 @@
 import { KITCHEN_ARENA_SIZE, WALL_THICKNESS } from '@/config/constants';
-import { BIOMES_BY_ID, type BiomeId } from '@/data';
+import { BIOMES, BIOMES_BY_ID, RECIPES, type BiomeId } from '@/data';
 
 export type InteractableKind =
   | 'dungeon_portal'
@@ -137,7 +137,7 @@ export function getKitchenLayout(
   const biomeLabel = biome ? `${biome.nameZh}（${biome.name}）` : '菌菇前厅（Fungal Foyer）';
   const portalPrompt =
     unlockedBiomeCount > 1
-      ? `按 E 或点击选择出征区域（当前：${biome?.nameZh ?? selectedBiomeId}，已解锁 ${unlockedBiomeCount}/4 区）`
+      ? `按 E 或点击选择出征区域（当前：${biome?.nameZh ?? selectedBiomeId}，已解锁 ${unlockedBiomeCount}/${BIOMES.length} 区）`
       : `按 E 或点击进入${biomeLabel}`;
 
   return {
@@ -201,7 +201,7 @@ export function getKitchenLayout(
         id: 'zone_recipe_book',
         kind: 'recipe_book',
         labelZh: '菜谱书',
-        promptZh: '按 E 或点击打开菜谱书切换 16 道料理',
+        promptZh: `按 E 或点击打开菜谱书切换 ${RECIPES.length} 道料理`,
         x: 810,
         y: 466,
         width: 92,
@@ -258,13 +258,11 @@ export function getDungeonLayout(
     accent: '#d97757',
   };
 
-  // Exact inner cobblestone floor edges measured from all 4 hand-painted dungeon rooms:
+  // Exact inner cobblestone floor edges measured from hand-painted dungeon rooms:
   // Left/right painted stone walls occupy ~10.5% each side; top wall+torches ~24.5–25.5%; bottom wall ~15%.
   const walkableMinX = Math.round(width * 0.105);
   const walkableMaxX = Math.round(width * 0.895);
-  const walkableMinY = Math.round(
-    height * (biomeId === 'seafood_sewers' ? 0.255 : 0.245),
-  );
+  const walkableMinY = Math.round(height * (biome?.walkableMinYRatio ?? 0.245));
   const walkableMaxY = Math.round(height * 0.85);
   const floorWidth = walkableMaxX - walkableMinX;
   const floorHeight = walkableMaxY - walkableMinY;

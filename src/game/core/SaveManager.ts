@@ -89,6 +89,7 @@ export interface SaveData {
   totalRunsCompleted: number;
   introSeen: boolean;
   endingSeen: boolean;
+  lateTierNoticeSeen: boolean;
   settings: SaveSettings;
 }
 
@@ -165,6 +166,7 @@ export function createDefaultSaveData(): SaveData {
     totalRunsCompleted: 0,
     introSeen: false,
     endingSeen: false,
+    lateTierNoticeSeen: false,
     settings: createDefaultSettings(),
   };
 }
@@ -212,7 +214,7 @@ function base64ToUtf8(encoded: string): string {
 type SaveMigrator = (raw: Record<string, unknown>) => Record<string, unknown>;
 
 /**
- * Forward schema migration chain: migrates v1 -> v2 without losing any player progress.
+ * Forward schema migration chain: migrates v1 -> v2 -> v3 without losing any player progress.
  */
 const SAVE_MIGRATIONS: Readonly<Record<number, SaveMigrator>> = {
   1: (raw) => {
@@ -236,6 +238,12 @@ const SAVE_MIGRATIONS: Readonly<Record<number, SaveMigrator>> = {
       },
     };
   },
+  2: (raw) => ({
+    ...raw,
+    version: 3,
+    lateTierNoticeSeen:
+      typeof raw.lateTierNoticeSeen === 'boolean' ? raw.lateTierNoticeSeen : false,
+  }),
 };
 
 /**

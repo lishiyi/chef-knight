@@ -19,7 +19,6 @@ import {
 } from '@/game/core';
 import { HUD } from '@/ui/HUD';
 import { InventoryBar } from '@/ui/InventoryBar';
-import { ResultScreen } from '@/ui/ResultScreen';
 import { RotateOverlay } from '@/ui/RotateOverlay';
 import { TitleScreen } from '@/ui/TitleScreen';
 import { TouchJoystick } from '@/ui/TouchJoystick';
@@ -29,6 +28,9 @@ import { useDeviceViewport } from '@/ui/useDeviceViewport';
 import { usePwaInstall } from '@/ui/usePwaInstall';
 
 // Lazy-loaded UI chunks shrink initial JS parse & stay independently cached across deploys
+const ResultScreen = lazy(() =>
+  import('@/ui/ResultScreen').then((m) => ({ default: m.ResultScreen })),
+);
 const DebugPanel = lazy(() =>
   import('@/debug/DebugPanel').then((m) => ({ default: m.DebugPanel })),
 );
@@ -140,9 +142,22 @@ export function App() {
         engine.sound.resume();
       }
     };
+    const handlePreloadError = () => {
+      engine.flushSaveNow();
+      try {
+        const key = 'ck_preload_reload_once';
+        if (window.sessionStorage.getItem(key) !== '1') {
+          window.sessionStorage.setItem(key, '1');
+          window.location.reload();
+        }
+      } catch {
+        window.location.reload();
+      }
+    };
     window.addEventListener('pointerdown', unlockAudio, { passive: true });
     window.addEventListener('touchstart', unlockAudio, { passive: true });
     window.addEventListener('pageshow', unlockAudio, { passive: true });
+    window.addEventListener('vite:preloadError', handlePreloadError);
     document.addEventListener('click', handleUiClick, { passive: true });
     document.addEventListener('visibilitychange', handleVisibility);
 
@@ -150,6 +165,7 @@ export function App() {
       window.removeEventListener('pointerdown', unlockAudio);
       window.removeEventListener('touchstart', unlockAudio);
       window.removeEventListener('pageshow', unlockAudio);
+      window.removeEventListener('vite:preloadError', handlePreloadError);
       document.removeEventListener('click', handleUiClick);
       document.removeEventListener('visibilitychange', handleVisibility);
       unsubscribe();
@@ -431,20 +447,22 @@ export function App() {
 
       {snapshot.scene === 'result' && activeModal !== 'ending' && (
         <div className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center bg-[#140b06]/60 p-4 backdrop-blur-xs">
-          <ResultScreen
-            snapshot={snapshot}
-            onReturnToKitchen={() => engine.goToScene('kitchen')}
-            onRetryDungeon={() => engine.goToScene('dungeon')}
-            onOpenSkillTree={() => {
-              engine.goToScene('kitchen');
-              engine.openModal('skill_tree');
-            }}
-            onOpenQuests={() => {
-              engine.goToScene('kitchen');
-              engine.openModal('quests');
-            }}
-            onTallyTick={() => engine.sound.play('coin', { volumeScale: 0.42 })}
-          />
+          <Suspense fallback={null}>
+            <ResultScreen
+              snapshot={snapshot}
+              onReturnToKitchen={() => engine.goToScene('kitchen')}
+              onRetryDungeon={() => engine.goToScene('dungeon')}
+              onOpenSkillTree={() => {
+                engine.goToScene('kitchen');
+                engine.openModal('skill_tree');
+              }}
+              onOpenQuests={() => {
+                engine.goToScene('kitchen');
+                engine.openModal('quests');
+              }}
+              onTallyTick={() => engine.sound.play('coin', { volumeScale: 0.42 })}
+            />
+          </Suspense>
         </div>
       )}
 

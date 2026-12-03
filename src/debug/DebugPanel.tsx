@@ -4,7 +4,7 @@ import {
   TIME_SCALE_OPTIONS,
 } from '@/config/constants';
 import { FEATURE_FLAG_META } from '@/config/featureFlags';
-import { ACHIEVEMENTS, BIOMES } from '@/data';
+import { ACHIEVEMENTS, BIOMES, RECIPES } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
 import type { DebugActions } from './debugActions';
 
@@ -47,7 +47,7 @@ export function DebugPanel({
             Chef Knight Debug
           </span>
           <span className="rounded bg-stone-800 px-1.5 py-0.5 font-mono text-[10px] text-stone-400">
-            v1.0
+            v1.2
           </span>
         </div>
         <button
@@ -155,7 +155,7 @@ export function DebugPanel({
               onClick={() => actions.unlockAllBiomes()}
               className="text-[11px] text-sky-400 hover:underline"
             >
-              解锁全 4 区
+              解锁全 {BIOMES.length} 区
             </button>
           </div>
           <div className="grid grid-cols-2 gap-1">
@@ -304,17 +304,18 @@ export function DebugPanel({
             </button>
             <button
               type="button"
+              data-testid="debug-grant-10b-gold"
+              onClick={() => actions.grantCurrency('gold', 10_000_000_000)}
+              className="rounded border border-amber-500/70 bg-amber-900/50 px-1.5 py-1.5 text-[11px] font-semibold text-amber-100"
+            >
+              +10B 🪙
+            </button>
+            <button
+              type="button"
               onClick={() => actions.grantSpiceBags(5)}
               className="rounded border border-orange-600/60 bg-orange-950/50 px-1.5 py-1.5 text-[11px] text-orange-200"
             >
               +5 🌶️ 香料
-            </button>
-            <button
-              type="button"
-              onClick={() => actions.grantIngredient('mushroom', 5)}
-              className="rounded border border-stone-700 bg-stone-900 px-1.5 py-1.5 text-[11px] text-stone-200"
-            >
-              +5 🍄
             </button>
             <button
               type="button"
@@ -323,6 +324,13 @@ export function DebugPanel({
             >
               🍲 直出当前菜
             </button>
+            <button
+              type="button"
+              onClick={() => actions.grantIngredient('mushroom', 5)}
+              className="col-span-3 rounded border border-stone-700 bg-stone-900 px-1.5 py-1 text-[11px] text-stone-200"
+            >
+              +5 🍄 蘑菇
+            </button>
           </div>
           <div className="grid grid-cols-2 gap-1.5">
             <button
@@ -330,7 +338,7 @@ export function DebugPanel({
               onClick={() => actions.unlockAllRecipes()}
               className="rounded border border-violet-700/70 bg-violet-950/60 px-2 py-1.5 text-[11px] text-violet-200 transition hover:bg-violet-900/70"
             >
-              📖 解锁全 16 菜
+              📖 解锁全 {RECIPES.length} 菜
             </button>
             <button
               type="button"

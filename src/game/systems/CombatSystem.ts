@@ -1909,8 +1909,12 @@ export class CombatSystem implements IGameSystem {
         trap.phaseTimerSec = trap.telegraphSec;
         trap.hasFiredBurst = false;
 
-        // Falling Cavern Rocks pick a fresh floor target each cycle (biased near player's zone)
-        if (trap.mechanic === 'falling_rock') {
+        // Dynamic floor hazards pick a fresh walkable target near the player's zone each cycle
+        if (
+          trap.mechanic === 'falling_rock' ||
+          trap.mechanic === 'lava_geyser' ||
+          trap.mechanic === 'ice_spike_zone'
+        ) {
           const pad = trap.radius + 16;
           const minX = (layout.walkableMinX ?? layout.wallThickness) + pad;
           const maxX = Math.max(
@@ -1923,7 +1927,10 @@ export class CombatSystem implements IGameSystem {
             (layout.walkableMaxY ?? layout.height - layout.wallThickness) - pad,
           );
           const offsetAngle = rng() * Math.PI * 2;
-          const offsetDist = 70 + rng() * 210;
+          const offsetDist =
+            trap.mechanic === 'lava_geyser'
+              ? 85 + rng() * 220
+              : 70 + rng() * 210;
           const candX = player.x + Math.cos(offsetAngle) * offsetDist;
           const candY = player.y + Math.sin(offsetAngle) * offsetDist;
           trap.x = Math.max(minX, Math.min(maxX, candX));
@@ -1989,6 +1996,56 @@ export class CombatSystem implements IGameSystem {
               if (this.damagePlayer(trap.damage, player, godMode, callbacks)) {
                 defeated = true;
               }
+            }
+          }
+        }
+      } else if (trap.mechanic === 'lava_geyser') {
+        // Biome 5 Lava Geyser: bursts upward with molten sparks, stays hazardous during active window (25 dmg = 1 hat)
+        if (!trap.hasFiredBurst) {
+          trap.hasFiredBurst = true;
+          callbacks.onPlaySfx('hammer', trap.x);
+          callbacks.onCameraShake(4.4, 0.18);
+          callbacks.onParticles?.({
+            x: trap.x,
+            y: trap.y,
+            color: '#f97316',
+            count: 18,
+            speed: 200,
+            size: 5.5,
+            lifeSec: 0.46,
+            shape: 'spark',
+          });
+        }
+        if (trap.damage > 0) {
+          const dist = Math.hypot(player.x - trap.x, player.y - trap.y);
+          if (dist <= trap.radius + player.radius * 0.45) {
+            if (this.damagePlayer(trap.damage, player, godMode, callbacks)) {
+              defeated = true;
+            }
+          }
+        }
+      } else if (trap.mechanic === 'ice_spike_zone') {
+        // Biome 6 Ice Spike Zone: shatters upward from frost runes, deals strictly 25 dmg (1 hat) during active window
+        if (!trap.hasFiredBurst) {
+          trap.hasFiredBurst = true;
+          callbacks.onPlaySfx('crit', trap.x);
+          callbacks.onCameraShake(3.8, 0.16);
+          callbacks.onParticles?.({
+            x: trap.x,
+            y: trap.y,
+            color: '#7dd3fc',
+            count: 16,
+            speed: 190,
+            size: 5,
+            lifeSec: 0.42,
+            shape: 'spark',
+          });
+        }
+        if (trap.damage > 0) {
+          const dist = Math.hypot(player.x - trap.x, player.y - trap.y);
+          if (dist <= trap.radius + player.radius * 0.45) {
+            if (this.damagePlayer(trap.damage, player, godMode, callbacks)) {
+              defeated = true;
             }
           }
         }
