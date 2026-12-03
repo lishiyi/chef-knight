@@ -664,4 +664,90 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     expect(swText).toContain('SYNC_DELTA');
     expect(swText).toContain('PRUNE_STALE_CHUNKS');
   });
+
+  test('unlocks Kitchen Reunion Feast plaque after clearing all biomes, consumes rare T3 ingredients, and opens replayable EndingModal', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.addInitScript(() => {
+      const seeded = {
+        version: 3,
+        updatedAtIso: new Date().toISOString(),
+        currencies: { gold: 50000, greenGems: 20, redGems: 5 },
+        inventory: {
+          spider_egg: 1,
+          squid_ink: 1,
+          golden_pineapple: 1,
+          spicy_pepperoni: 1,
+          dragon_spice: 1,
+          arctic_salmon: 1,
+        },
+        cookedDishes: {},
+        seasoningBags: 0,
+        seasonedDishCount: 0,
+        unlockedBiomes: [
+          'fungal_foyer',
+          'seafood_sewers',
+          'juicy_jungle',
+          'candy_caverns',
+          'sizzling_volcano',
+          'frostbite_freezer',
+        ],
+        clearedBiomes: [
+          'fungal_foyer',
+          'seafood_sewers',
+          'juicy_jungle',
+          'candy_caverns',
+          'sizzling_volcano',
+          'frostbite_freezer',
+        ],
+        selectedBiomeId: 'frostbite_freezer',
+        unlockedRecipes: ['mushroom_soup', 'tomato_broth'],
+        selectedRecipeId: 'mushroom_soup',
+        skillLevels: { top_sharp_spatula: 1 },
+        activeQuests: [],
+        unlockedAchievements: [],
+        enemyKillCounts: {},
+        bossKillCounts: {},
+        biomeBestRecords: {},
+        totalRunsCompleted: 42,
+        businessDay: 43,
+        introSeen: true,
+        endingSeen: false,
+        lateTierNoticeSeen: true,
+        settings: { locale: 'zh', autoAttack: true, muted: true },
+      };
+      window.localStorage.setItem('chef_knight_save_v1', JSON.stringify(seeded));
+    });
+
+    await page.goto('./');
+    await page.getByTestId('title-enter-btn').click();
+    await expect(page.getByTestId('hud-skill-tree-btn')).toBeVisible();
+
+    // Verify Kitchen Reunion Feast button appears ready to host
+    const feastBtn = page.getByTestId('hud-reunion-feast-btn');
+    await expect(feastBtn).toBeVisible();
+    await expect(feastBtn).toContainText('烹制终极团圆宴');
+
+    // Click to host -> opens EndingModal with biome-count-agnostic caption
+    await feastBtn.click();
+    const endingModal = page.getByTestId('ending-modal');
+    await expect(endingModal).toBeVisible();
+    await expect(endingModal).toContainText('1. 满载地牢奇珍食材');
+
+    // Continue endless -> closes modal, button flips to free replay
+    await endingModal.getByRole('button', { name: /继续无限游玩/ }).click();
+    await expect(endingModal).toBeHidden();
+    await expect(feastBtn).toContainText('重温团圆结局');
+
+    // Clicking again replays EndingModal for free
+    await feastBtn.click();
+    await expect(endingModal).toBeVisible();
+    await endingModal.getByRole('button', { name: /继续无限游玩/ }).click();
+    await expect(endingModal).toBeHidden();
+
+    expect(pageErrors).toEqual([]);
+  });
 });

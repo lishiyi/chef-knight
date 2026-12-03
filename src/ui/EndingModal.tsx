@@ -6,7 +6,7 @@ interface EndingModalProps {
 }
 
 const ENDING_CAPTIONS = [
-  '1. 满载六区奇珍食材',
+  '1. 满载地牢奇珍食材',
   '2. 猛火抛面施展厨艺',
   '3. 终极地牢披萨出炉',
   '4. 全家烛光欢聚一堂',
@@ -14,7 +14,8 @@ const ENDING_CAPTIONS = [
 
 /**
  * Hand-drawn 4-panel Family Reunion Ending comic (ending_comic.jpg)
- * triggered on first Frostbite Freezer (Biome 6) Layer 4 clear.
+ * triggered when the player hosts the Grand Family Reunion Feast in the Kitchen
+ * after clearing all available biomes and gathering 1 rare T3 ingredient per biome.
  */
 export function EndingModal({ open, onContinueEndless }: EndingModalProps) {
   if (!open) {

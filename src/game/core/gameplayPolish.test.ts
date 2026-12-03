@@ -23,11 +23,11 @@ describe('Original-Faithful 5 Gameplay Polish Optimizations', () => {
     expect(l1Snap.effectiveStats.signatureMasteryLevel).toBe(4);
     expect(l1Snap.run.layerDamageMult).toBeCloseTo(1.0, 5);
 
-    // Advance to Layer 2 and verify Over-the-Door layer damage multiplier (+12% base + 18% Golden Hour Lv3 = 1.30x)
+    // Advance to Layer 2 and verify Over-the-Door layer damage multiplier (+10% base + 15% Golden Hour Lv3 = 1.25x)
     expect(engine.skipToNextLayer()).toBe(true);
     const l2Snap = engine.getSnapshot();
     expect(l2Snap.run.layerIndex).toBe(2);
-    expect(l2Snap.run.layerDamageMult).toBeCloseTo(1.3, 5);
+    expect(l2Snap.run.layerDamageMult).toBeCloseTo(1.25, 5);
 
     // Verify Spinning Spatulas scales from 2 (lv0) -> 3 (lv2) -> 4 (lv4) -> 6 (with Spatula Storm Lv3)
     const combat = new CombatSystem();

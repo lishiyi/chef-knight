@@ -71,11 +71,11 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     engine.grantDebugCurrency('redGems', 10);
     expect(engine.purchaseSkill('top_sig_chain_lightning')).toBe(false);
 
-    // Max all skills -> 345° near-full-circle sweep, 135s run duration (incl. late-tier refinement), Master Chef + Grand Gastronomist
+    // Max all skills -> 345° near-full-circle sweep, 114s run duration (Ch2 additive pacing), Master Chef + Grand Gastronomist
     engine.maxAllSkills();
     const maxed = engine.getSnapshot();
     expect(maxed.effectiveStats.attackArcDeg).toBe(345);
-    expect(maxed.effectiveStats.runDurationSec).toBe(135);
+    expect(maxed.effectiveStats.runDurationSec).toBe(114);
     expect(maxed.effectiveStats.goblinCookCount).toBe(2);
     expect(maxed.effectiveStats.goblinServerCount).toBe(3);
     expect(maxed.unlockedSignatureSkills).toHaveLength(4);
@@ -103,7 +103,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     engine.destroy();
   });
 
-  it('unlocks all 12 achievements via all 4 signature skills, all 6 biome clears, Master Chef & Grand Gastronomist + triggers Candy Caverns ending', () => {
+  it('unlocks all 12 achievements via all 4 signature skills, all 6 biome clears, Master Chef & Grand Gastronomist + Kitchen Reunion Feast ending ritual', () => {
     const engine = new GameEngine(
       new SaveManager('test_v1_12ach', createMemoryStorage()),
     );
@@ -172,15 +172,12 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
       ).toBe(true);
 
       const post = engine.getSnapshot();
-      if (biomeId === 'candy_caverns') {
-        expect(post.endingSeen).toBe(false);
-        expect(post.activeModal).not.toBe('ending');
-      }
+      // Ending never pops up abruptly on dungeon clear; it is hosted via the Kitchen Reunion Feast ritual!
+      expect(post.endingSeen).toBe(false);
+      expect(post.activeModal).not.toBe('ending');
       if (biomeId === 'frostbite_freezer') {
-        expect(post.endingSeen).toBe(true);
-        expect(post.activeModal).toBe('ending');
-        expect(post.lastRunSummary?.triggeredEnding).toBe(true);
-        engine.openModal('none');
+        expect(post.reunionFeast.unlocked).toBe(true);
+        expect(post.reunionFeast.totalCount).toBe(BIOMES.length);
       }
       expect(engine.goToScene('kitchen')).toBe(true);
     }
@@ -194,6 +191,38 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
         `Missing achievement ${ach.id}`,
       ).toContain(ach.id);
     }
+
+    // Kitchen Reunion Feast ritual: requires 1 rare T3 ingredient per biome (scales 6 -> 10 biomes)
+    expect(finalSnap.reunionFeast.unlocked).toBe(true);
+    if (!finalSnap.reunionFeast.canHost) {
+      expect(engine.hostReunionFeast()).toBe(false);
+      expect(engine.getSnapshot().endingSeen).toBe(false);
+    }
+    for (const req of finalSnap.reunionFeast.requirements) {
+      engine.grantDebugIngredient(req.ingredientId, 2);
+    }
+    const readySnap = engine.getSnapshot();
+    expect(readySnap.reunionFeast.canHost).toBe(true);
+    expect(readySnap.reunionFeast.readyCount).toBe(BIOMES.length);
+
+    // Hosting deducts 1 of each rare ingredient, marks endingSeen, and opens EndingModal
+    const ownedBefore = Object.fromEntries(
+      readySnap.reunionFeast.requirements.map((r) => [r.ingredientId, r.owned]),
+    );
+    expect(engine.hostReunionFeast()).toBe(true);
+    const hostedSnap = engine.getSnapshot();
+    expect(hostedSnap.endingSeen).toBe(true);
+    expect(hostedSnap.activeModal).toBe('ending');
+    expect(hostedSnap.reunionFeast.alreadyHosted).toBe(true);
+    for (const req of hostedSnap.reunionFeast.requirements) {
+      expect(req.owned).toBe((ownedBefore[req.ingredientId] ?? 0) - 1);
+    }
+
+    // Closing modal and calling hostReunionFeast again replays EndingModal for free
+    engine.openModal('none');
+    expect(engine.hostReunionFeast()).toBe(true);
+    expect(engine.getSnapshot().activeModal).toBe('ending');
+    engine.openModal('none');
 
     // Extreme values stability test (maxed skills + 5x speed in Frostbite Freezer with traps)
     engine.setMoveSpeedMultiplier(5);
@@ -417,15 +446,15 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
       engine.getSnapshot().currencies.gold - goldBeforeSeasoned;
     expect(seasonedPayout).toBe(unseasonedPayout * 3);
 
-    // 5) Maxed skills activate portalQuotaMult, cauldronBatchSize, signaturePowerMult & exponential prestige
+    // 5) Maxed skills activate portalQuotaMult (capped >= 0.75), cauldronBatchSize, signaturePowerMult & additive culinary empire
     engine.maxAllSkills();
     const maxed = engine.getSnapshot().effectiveStats;
-    expect(maxed.portalQuotaMult).toBeLessThan(0.6);
+    expect(maxed.portalQuotaMult).toBeCloseTo(0.8, 5);
     expect(maxed.cauldronBatchSize).toBe(4);
     expect(maxed.signaturePowerMult).toBeGreaterThanOrEqual(1.5);
     expect(maxed.signaturePowerMult).toBeLessThan(2.0);
     expect(maxed.signatureCooldownMult).toBeLessThan(0.6);
-    expect(maxed.dishPriceMult).toBeGreaterThan(250);
+    expect(maxed.dishPriceMult).toBeCloseTo(11.0, 5);
 
     engine.destroy();
   });

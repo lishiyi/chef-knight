@@ -218,7 +218,7 @@ export function computeEffectiveStats(
   skillLevels: Readonly<Record<string, number>>,
 ): ComputedStats {
   let damageBase = PLAYER_BASE_STATS.baseDamage;
-  let damageExpMult = 1;
+  let damagePctBonus = 0;
   let attackSpeedBonus = 0;
   let attackArcDeg = PLAYER_BASE_STATS.attackArcDeg;
   let attackRange = PLAYER_BASE_STATS.attackRange;
@@ -229,7 +229,6 @@ export function computeEffectiveStats(
   let chestSpawnBonus = 0;
   let portalQuotaReduction = 0;
   let dishPriceBonus = 0;
-  let dishPriceExpMult = 1;
   let seasoningUnlocked = false;
   let greenGemBonus = 0;
   let pickupRadius = PLAYER_BASE_STATS.pickupRadius;
@@ -261,7 +260,7 @@ export function computeEffectiveStats(
         damageBase += totalVal;
         break;
       case 'attack_damage_mult':
-        damageExpMult *= Math.pow(node.effect.valuePerLevel, level);
+        damagePctBonus += totalVal;
         break;
       case 'attack_speed':
         attackSpeedBonus += totalVal;
@@ -286,8 +285,8 @@ export function computeEffectiveStats(
         break;
       case 'signature_skill_power':
         signaturePowerBonus += totalVal;
-        signatureCooldownReduction += level * 0.12;
-        signatureMasteryLevel += level;
+        signatureCooldownReduction += Math.min(0.55, level * 0.12);
+        signatureMasteryLevel += Math.min(4, level);
         break;
       case 'sig_lightning_arcs':
         lightningArcsLevel += level;
@@ -306,7 +305,7 @@ export function computeEffectiveStats(
         break;
       case 'golden_hour_bonus':
         goldenHourLevel += level;
-        runDurationSec += level * 6;
+        runDurationSec += level * 5;
         break;
       case 'spawn_density_mult':
         spawnDensityBonus += totalVal;
@@ -318,10 +317,8 @@ export function computeEffectiveStats(
         portalQuotaReduction += totalVal;
         break;
       case 'dish_price_mult':
-        dishPriceBonus += totalVal;
-        break;
       case 'dish_price_exponential':
-        dishPriceExpMult *= Math.pow(node.effect.valuePerLevel, level);
+        dishPriceBonus += totalVal;
         break;
       case 'unlock_seasoning_station':
         seasoningUnlocked = true;
@@ -361,7 +358,7 @@ export function computeEffectiveStats(
   }
 
   return {
-    damage: Math.max(1, Math.round(damageBase * damageExpMult)),
+    damage: Math.max(1, Math.round(damageBase * (1 + damagePctBonus))),
     attackCooldownSec: Math.max(
       0.16,
       PLAYER_BASE_STATS.attackCooldownSec / (1 + attackSpeedBonus),
@@ -370,11 +367,11 @@ export function computeEffectiveStats(
     attackRange,
     maxHp,
     moveSpeedMult: 1 + moveSpeedBonus,
-    runDurationSec,
-    spawnDensityMult: 1 + spawnDensityBonus,
+    runDurationSec: Math.min(135, runDurationSec),
+    spawnDensityMult: 1 + Math.min(1.6, spawnDensityBonus),
     chestSpawnBonus,
-    portalQuotaMult: Math.max(0.45, 1 - portalQuotaReduction),
-    dishPriceMult: (1 + dishPriceBonus) * dishPriceExpMult,
+    portalQuotaMult: Math.max(0.75, 1 - portalQuotaReduction),
+    dishPriceMult: 1 + dishPriceBonus,
     seasoningUnlocked,
     greenGemMult: 1 + greenGemBonus,
     pickupRadius,

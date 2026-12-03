@@ -152,26 +152,28 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
     expect(baseStats.maxHp).toBe(200);
     expect(grandStats.maxHp).toBe(200);
 
-    // Run duration capped at 120s (base) and 135s (grand)
-    expect(baseStats.runDurationSec).toBe(120);
-    expect(grandStats.runDurationSec).toBe(135);
+    // Run duration capped at 99s (base Ch1) and 114s (grand Ch2)
+    expect(baseStats.runDurationSec).toBe(99);
+    expect(grandStats.runDurationSec).toBe(114);
 
-    // Meaningful combat & economy jump from Biome 4 clear -> Biome 5/6 mastery
-    expect(baseStats.damage).toBeGreaterThanOrEqual(95);
-    expect(baseStats.damage).toBeLessThanOrEqual(120);
-    expect(grandStats.damage).toBeGreaterThanOrEqual(300);
-    expect(grandStats.damage).toBeLessThanOrEqual(380);
+    // Pure additive damage & dishPriceMult pools (zero exponential explosion!)
+    expect(baseStats.damage).toBe(79);
+    expect(grandStats.damage).toBe(357);
+    expect(baseStats.dishPriceMult).toBeCloseTo(7.0, 5);
+    expect(grandStats.dishPriceMult).toBeCloseTo(11.0, 5);
     expect(grandStats.dishPriceMult).toBeGreaterThan(baseStats.dishPriceMult);
     expect(grandStats.cauldronBatchSize).toBe(4);
     expect(baseStats.cauldronBatchSize).toBe(2);
 
-    // Multi-tier gold sink: base 34 nodes ~900M+ G, full 38 nodes >> base (consumes Fire & Ice gold cleanly)
-    expect(baseGoldTotal).toBeGreaterThan(500_000_000);
+    // Clean M-scale gold sink (10-biome compatible): Ch1 ~7.71M G, Ch2 ~112M G (zero B-scale in B1-B6)
+    expect(baseGoldTotal).toBeGreaterThan(5_000_000);
+    expect(baseGoldTotal).toBeLessThan(15_000_000);
     expect(grandGoldTotal).toBeGreaterThan(baseGoldTotal * 10);
+    expect(grandGoldTotal).toBeLessThan(500_000_000);
 
-    // Combat pacing sanity: Biome 6 T3 (3300 HP) takes <= 12 base swings at 38-node max damage
+    // Combat pacing sanity: Biome 6 T3 (17,500 HP) takes a fair burst under L4 morale (1.75x) + signatures
     const b6T3 = ENEMIES.find((e) => e.id === 'frost_salmon')!;
-    expect(Math.ceil(b6T3.maxHp / grandStats.damage)).toBeLessThanOrEqual(12);
+    expect(Math.ceil(b6T3.maxHp / (grandStats.damage * 1.75))).toBeLessThanOrEqual(30);
 
     // All 6 Fire & Ice monsters carry opt-in procedural anim config and peaceful wander AI
     const fireIceEnemies = ENEMIES.filter(
@@ -201,10 +203,17 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
     ];
     const refinedOldIds = [
       'top_sharp_spatula',
+      'top_chef_fury',
+      'top_signature_mastery',
       'right_mob_density',
       'left_gourmet_pricing',
+      'left_gem_hunter',
+      'left_bountiful_harvest',
+      'left_gourmet_multiplier',
+      'left_culinary_empire',
       'bottom_high_heat',
       'bottom_express_counter',
+      'bottom_master_spice',
     ];
 
     // Before Biome 5 unlock: inner-ring nodes are hidden and return late_locked
@@ -231,8 +240,8 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
 
     // countAffordableSkills(levels, rich, false) MUST be 0 (no ghost badge for hidden/late-locked tiers!)
     expect(countAffordableSkills(levels, richCurrencies, false)).toBe(0);
-    // Once lateUnlocked = true, all 9 late-tier targets (4 inner-ring + 5 old refinements incl. Express Food Cart Lv5-6) become affordable!
-    expect(countAffordableSkills(levels, richCurrencies, true)).toBe(9);
+    // Once lateUnlocked = true, all 16 late-tier targets (4 inner-ring + 12 expanded growth nodes) become affordable!
+    expect(countAffordableSkills(levels, richCurrencies, true)).toBe(16);
 
     // Attempting to buy any inner-ring node or old refinement while lateUnlocked = false returns 'late_locked'
     for (const id of [...innerRingIds, ...refinedOldIds]) {

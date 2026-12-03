@@ -54,7 +54,7 @@ describe('Between-Layer Temporary Stove Blessings & Layer 4 Biome Mini-Bosses', 
       { id: 'blessing_rush_quota', rarity: 'epic' },
     ]);
     expect(agg.damageMult).toBeCloseTo(1.2, 4);
-    expect(agg.quotaMult).toBeCloseTo(0.78, 4);
+    expect(agg.quotaMult).toBeCloseTo(0.87, 4);
   });
 
   it('draws 9 zero-duplicate blessings across L2/L3/L4 and guarantees >= uncommon on Layer 4', () => {

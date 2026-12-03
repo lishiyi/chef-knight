@@ -299,6 +299,10 @@ export function App() {
     () => engine.openModal('settings'),
     [engine],
   );
+  const handleHostReunionFeast = useCallback(
+    () => engine.hostReunionFeast(),
+    [engine],
+  );
   const handleCloseModal = useCallback(() => engine.openModal('none'), [engine]);
   const handlePauseDungeon = useCallback(() => engine.setPaused(true), [engine]);
   const handleResumePause = useCallback(() => engine.resumeFromPause(), [engine]);
@@ -427,6 +431,7 @@ export function App() {
         onOpenCooking={handleOpenCooking}
         onOpenAchievements={handleOpenAchievements}
         onOpenSettings={handleOpenSettings}
+        onHostReunionFeast={handleHostReunionFeast}
         onPauseDungeon={handlePauseDungeon}
         onResumePause={handleResumePause}
         onToggleFullscreen={viewport.toggleFullscreen}

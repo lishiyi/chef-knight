@@ -24,7 +24,7 @@ import type { IGameSystem } from './types';
 
 const SAFE_PLAYER_SPAWN_DIST_PX = 220;
 const SAFE_OBJECT_PLAYER_DIST_PX = 160;
-const INITIAL_WAVE_COUNT = 3;
+const INITIAL_WAVE_COUNT = 5;
 
 export const DUNGEON_CURIO_KINDS: readonly DungeonCurioKind[] = [
   'ingredient_pot',

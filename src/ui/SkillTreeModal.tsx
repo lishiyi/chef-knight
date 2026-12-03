@@ -56,7 +56,7 @@ const BRANCH_META: Record<
   left: {
     title: '⬅️ 左方 · 调味台 (×3) 与美食帝国',
     shortLabel: '⬅️ 调味 · 帝国',
-    subtitle: '解锁秘制调味台 (3×)、丰收掉率、星级与美食帝国指数叠乘',
+    subtitle: '解锁秘制调味台 (3×)、丰收掉率、星级与美食帝国高额溢价',
     badge: 'bg-[#dcfce7] text-[#14532d] border-[#15803d]',
     strokeHex: '#34d399',
   },

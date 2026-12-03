@@ -157,6 +157,27 @@ export interface CookingStationSnapshot {
   readonly hasVipCustomer: boolean;
 }
 
+export interface ReunionFeastIngredientStatus {
+  readonly biomeId: BiomeId;
+  readonly biomeNameZh: string;
+  readonly ingredientId: string;
+  readonly ingredientNameZh: string;
+  readonly owned: number;
+  readonly required: number;
+}
+
+export interface ReunionFeastSnapshot {
+  /** Unlocked once every available biome in BIOMES has been cleared at least once. */
+  readonly unlocked: boolean;
+  /** True when unlocked and the player owns >= required of every biome's rare T3 ingredient. */
+  readonly canHost: boolean;
+  /** True once the player has already hosted the Grand Family Reunion Feast (replayable for free). */
+  readonly alreadyHosted: boolean;
+  readonly readyCount: number;
+  readonly totalCount: number;
+  readonly requirements: readonly ReunionFeastIngredientStatus[];
+}
+
 export interface EngineDiagnosticsSnapshot {
   readonly fps: number;
   readonly timeScale: TimeScaleOption;
@@ -190,6 +211,7 @@ export interface ReadonlyGameSnapshot {
   readonly selectedBiomeId: BiomeId;
   readonly introSeen: boolean;
   readonly endingSeen: boolean;
+  readonly reunionFeast: ReunionFeastSnapshot;
   readonly effectiveStats: ComputedStats;
   readonly player: PlayerSnapshot;
   readonly camera: CameraSnapshot;

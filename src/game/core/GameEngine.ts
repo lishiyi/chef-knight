@@ -92,6 +92,8 @@ import type {
   ActiveBossSnapshot,
   ActiveModalKind,
   ReadonlyGameSnapshot,
+  ReunionFeastIngredientStatus,
+  ReunionFeastSnapshot,
   RunSummarySnapshot,
   UiNoticeSnapshot,
 } from './Snapshot';
@@ -556,11 +558,109 @@ export class GameEngine {
         (prevScene === 'dungeon' || prevScene === 'result')
       ) {
         this.cookingSystem.markReturnedFromDungeon();
+        const feast = this.getReunionFeastSnapshot();
+        if (feast.unlocked && !this.saveData.endingSeen) {
+          this.showNotice(
+            feast.canHost
+              ? '🍕 全区奇珍齐备！点击厨房右上角【烹制终极团圆宴】开启团圆结局！'
+              : `🍕 已征服全部 ${BIOMES.length} 大生态区！集齐各区奇珍食材 (${feast.readyCount}/${feast.totalCount}) 即可在厨房烹制【终极团圆宴】！`,
+          );
+        }
       }
       this.saveManager.flushNow(this.saveData);
       this.flushSnapshotNow();
     }
     return transitioned;
+  }
+
+  /**
+   * Computes current status of the Kitchen "Grand Family Reunion Feast" ending ritual.
+   * Dynamically scales with `BIOMES` (6 → 8 → 10 biomes) by requiring 1 rare T3 ingredient
+   * from each biome's Boss / T3 loot pool once all available biomes are cleared.
+   */
+  getReunionFeastSnapshot(): ReunionFeastSnapshot {
+    const unlocked = BIOMES.every((b) =>
+      this.saveData.clearedBiomes.includes(b.id),
+    );
+    const requirements: ReunionFeastIngredientStatus[] = [];
+    for (const biome of BIOMES) {
+      const boss = BIOME_BOSS_BY_BIOME.get(biome.id);
+      const lootEnemy = boss ? ENEMIES_BY_ID.get(boss.lootEnemyId) : undefined;
+      const ingredientId = lootEnemy?.guaranteedDrop.ingredientId;
+      const ingredient = ingredientId
+        ? INGREDIENTS_BY_ID.get(ingredientId)
+        : undefined;
+      if (!ingredientId || !ingredient) continue;
+      requirements.push({
+        biomeId: biome.id,
+        biomeNameZh: biome.nameZh,
+        ingredientId,
+        ingredientNameZh: ingredient.nameZh,
+        owned: Math.max(
+          0,
+          Math.floor(this.saveData.inventory[ingredientId] ?? 0),
+        ),
+        required: 1,
+      });
+    }
+    const readyCount = requirements.filter((r) => r.owned >= r.required).length;
+    const totalCount = requirements.length;
+    const canHost = unlocked && totalCount > 0 && readyCount === totalCount;
+    return {
+      unlocked,
+      canHost,
+      alreadyHosted: this.saveData.endingSeen,
+      readyCount,
+      totalCount,
+      requirements,
+    };
+  }
+
+  /**
+   * Hosts the Kitchen "Grand Family Reunion Feast" to trigger the Family Reunion Ending.
+   * First hosting consumes 1 rare T3 ingredient from each biome; subsequent calls replay for free.
+   */
+  hostReunionFeast(): boolean {
+    const feast = this.getReunionFeastSnapshot();
+    if (!feast.unlocked) {
+      this.showNotice(
+        `🔒 需先通关全部 ${BIOMES.length} 大生态区域，方可开启团圆宴！`,
+      );
+      return false;
+    }
+    if (this.saveData.endingSeen) {
+      this.activeModal = 'ending';
+      this.sound.play('ui_open');
+      this.markSnapshotDirty();
+      this.flushSnapshotNow();
+      return true;
+    }
+    if (!feast.canHost) {
+      const missing = feast.requirements
+        .filter((r) => r.owned < r.required)
+        .map((r) => r.ingredientNameZh);
+      this.showNotice(
+        `🍕 筹备团圆宴还缺奇珍食材（各需 1 份）：${missing.join('、')}`,
+      );
+      return false;
+    }
+    for (const req of feast.requirements) {
+      const current = this.saveData.inventory[req.ingredientId] ?? 0;
+      const next = Math.max(0, current - req.required);
+      if (next === 0) {
+        delete this.saveData.inventory[req.ingredientId];
+      } else {
+        this.saveData.inventory[req.ingredientId] = next;
+      }
+    }
+    this.kitchenCacheDirty = true;
+    this.saveData.endingSeen = true;
+    this.activeModal = 'ending';
+    this.sound.play('result_victory');
+    this.saveManager.flushNow(this.saveData);
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+    return true;
   }
 
   /**
@@ -1519,6 +1619,7 @@ export class GameEngine {
       selectedBiomeId: this.saveData.selectedBiomeId,
       introSeen: this.saveData.introSeen,
       endingSeen: this.saveData.endingSeen,
+      reunionFeast: this.getReunionFeastSnapshot(),
       effectiveStats: this.effectiveStats,
       player: {
         x: Math.round(player.x * 10) / 10,
@@ -2887,7 +2988,7 @@ export class GameEngine {
     );
 
     const biome = BIOMES_BY_ID.get(this.runState.biomeId);
-    let triggeredEnding = false;
+    const triggeredEnding = false;
     let newlyUnlockedBiomeId: BiomeId | null = null;
 
     if (finalReason === 'biome_cleared' && biome) {
@@ -2911,12 +3012,6 @@ export class GameEngine {
         newlyUnlockedBiomeId = nextBiome.id;
       }
       this.unlockAchievement(biome.clearAchievementId);
-
-      // Clearing Frostbite Freezer (Biome 6) Layer 4 triggers the Family Reunion Ending!
-      if (biome.id === 'frostbite_freezer' && !this.saveData.endingSeen) {
-        this.saveData.endingSeen = true;
-        triggeredEnding = true;
-      }
     }
 
     // Per-run quest refresh: rotate incomplete quests while preserving completed claimable ones
@@ -3306,7 +3401,7 @@ export class GameEngine {
 
   private getLayerDamageMult(): number {
     const perLayerStep =
-      0.12 + Math.max(0, this.effectiveStats?.goldenHourLevel ?? 0) * 0.06;
+      0.1 + Math.max(0, this.effectiveStats?.goldenHourLevel ?? 0) * 0.05;
     return 1 + Math.max(0, (this.runState?.layerIndex ?? 1) - 1) * perLayerStep;
   }
 

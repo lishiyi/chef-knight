@@ -232,10 +232,8 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
       maxedLevels[node.id] = node.maxLevel;
     }
     const maxedStats = computeEffectiveStats(maxedLevels);
-    expect(maxedStats.dishPriceMult).toBeGreaterThan(250);
-    expect(maxedStats.dishPriceMult).toBeLessThan(500);
-    expect(maxedStats.damage).toBeGreaterThan(300);
-    expect(maxedStats.damage).toBeLessThan(400);
+    expect(maxedStats.dishPriceMult).toBeCloseTo(11.0, 5);
+    expect(maxedStats.damage).toBe(357);
     expect(maxedStats.attackRange).toBeGreaterThan(120);
     expect(maxedStats.attackRange).toBeLessThanOrEqual(145);
     expect(maxedStats.serveSpeedMult).toBeGreaterThan(2.0);
@@ -425,7 +423,7 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     expect(stats.spatulaStormLevel).toBe(3);
     expect(stats.goldenHourLevel).toBe(3);
     expect(stats.masterSpiceLevel).toBe(3);
-    expect(stats.runDurationSec).toBe(INITIAL_RUN_DURATION_SEC + 18);
+    expect(stats.runDurationSec).toBe(INITIAL_RUN_DURATION_SEC + 15);
     expect(getSeasoningMultiplier(0)).toBe(3);
     expect(getSeasoningMultiplier(3)).toBe(4.5);
 

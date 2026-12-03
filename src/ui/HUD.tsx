@@ -37,6 +37,7 @@ interface HUDProps {
   readonly onOpenCooking: () => void;
   readonly onOpenAchievements: () => void;
   readonly onOpenSettings: () => void;
+  readonly onHostReunionFeast: () => void;
   readonly onPauseDungeon: () => void;
   readonly onResumePause: () => void;
   readonly onToggleFullscreen?: () => void;
@@ -93,6 +94,7 @@ export const HUD = memo(function HUD({
   onOpenCooking,
   onOpenAchievements,
   onOpenSettings,
+  onHostReunionFeast,
   onPauseDungeon,
   onResumePause,
   onToggleFullscreen,
@@ -646,6 +648,65 @@ export const HUD = memo(function HUD({
                       </div>
                       <div className="truncate text-[11px] font-black text-[#2b1507]">
                         {featDef.nameZh}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })()}
+
+              {snapshot.reunionFeast.unlocked && (() => {
+                const feast = snapshot.reunionFeast;
+                const firstMissing = feast.requirements.find(
+                  (r) => r.owned < r.required,
+                );
+                const missingList = feast.requirements
+                  .filter((r) => r.owned < r.required)
+                  .map((r) => r.ingredientNameZh)
+                  .join('、');
+                const titleText = feast.alreadyHosted
+                  ? '重温全家团圆结局漫画（免费）'
+                  : feast.canHost
+                    ? '全区奇珍食材齐备！点击消耗各区奇珍食材各 1 份，烹制终极团圆宴'
+                    : `集齐各区奇珍食材各 1 份即可烹制终极团圆宴（还缺：${missingList}）`;
+                return (
+                  <button
+                    type="button"
+                    data-testid="hud-reunion-feast-btn"
+                    onClick={onHostReunionFeast}
+                    className={`relative z-10 flex items-center gap-2 rounded-xl text-left transition hover:brightness-105 active:translate-y-0.5 ${
+                      isCompactLandscape ? 'w-38 px-2 py-1' : 'w-56 px-2.5 py-1.5'
+                    } ${
+                      feast.alreadyHosted
+                        ? 'ck-hud-featured-plaque'
+                        : feast.canHost
+                          ? 'ck-gold-btn animate-pulse border-2 border-[#7c2d12] shadow-lg'
+                          : 'ck-hud-featured-plaque opacity-95'
+                    }`}
+                    title={titleText}
+                  >
+                    <div
+                      className={`flex shrink-0 items-center justify-center rounded-lg border border-[#c2410c]/70 bg-[#fffaf0] text-base shadow-inner ${
+                        isCompactLandscape ? 'h-7 w-7 text-sm' : 'h-8 w-8'
+                      }`}
+                    >
+                      {feast.alreadyHosted ? '📖' : '🍕'}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[10px] font-black text-[#9a3412]">
+                        {feast.alreadyHosted
+                          ? '✨ 全家团圆宴'
+                          : feast.canHost
+                            ? '🎉 奇珍齐备 · 点击开席'
+                            : `🍕 筹备团圆宴 (${feast.readyCount}/${feast.totalCount})`}
+                      </div>
+                      <div className="truncate text-[11px] font-black text-[#2b1507]">
+                        {feast.alreadyHosted
+                          ? '重温团圆结局'
+                          : feast.canHost
+                            ? '烹制终极团圆宴'
+                            : firstMissing
+                              ? `缺 ${firstMissing.ingredientNameZh}`
+                              : '点击烹制团圆宴'}
                       </div>
                     </div>
                   </button>
