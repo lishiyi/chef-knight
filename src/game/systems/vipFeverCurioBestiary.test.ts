@@ -13,11 +13,13 @@ import {
   computeEffectiveStats,
   CookingSystem,
   DUNGEON_CURIO_KINDS,
+  FEATURED_RECIPE_MULTIPLIER,
   getLayerCurioSpawnChance,
   SpawnSystem,
   VIP_CUSTOMER_GOLD_MULTIPLIER,
   VIP_CUSTOMER_SPAWN_CHANCE,
   VIP_CUSTOMER_SPICE_GIFT_CHANCE,
+  VIP_MAX_PER_DAY,
   WOK_FEVER_COMBO_WINDOW_SEC,
   WOK_FEVER_DURATION_SEC,
   WOK_FEVER_FIRST_THRESHOLD,
@@ -43,16 +45,19 @@ function createMemoryStorage(): {
 }
 
 describe('VIP Royal Goblin, Wok Fever, 6 Dungeon Curios & Bestiary/Records', () => {
-  it('spawns VIP Goblin only after returning from dungeon (12% chance, max 1 per return) and pays 2x Gold + 30% +1 Spice Bag', () => {
+  it('spawns VIP Goblin only after returning from dungeon (12% chance, max 3 per day) and pays 2x Gold + 30% +1 Spice Bag while Featured is 1.5x', () => {
     expect(VIP_CUSTOMER_SPAWN_CHANCE).toBe(0.12);
     expect(VIP_CUSTOMER_GOLD_MULTIPLIER).toBe(2.0);
     expect(VIP_CUSTOMER_SPICE_GIFT_CHANCE).toBe(0.3);
+    expect(VIP_MAX_PER_DAY).toBe(3);
+    expect(FEATURED_RECIPE_MULTIPLIER).toBe(1.5);
 
     const cooking = new CookingSystem();
     cooking.init({ emit: () => {} } as never);
 
-    // Before first dungeon run, VIP quota is inactive even with low RNG roll
+    // Before first dungeon run, VIP quota is 0 even with low RNG roll
     expect(cooking.isVipAvailableThisVisit()).toBe(false);
+    expect(cooking.getVipRemainingThisVisit()).toBe(0);
     cooking.stepKitchen({
       dtSec: 3.0,
       nearCauldron: false,
@@ -75,11 +80,12 @@ describe('VIP Royal Goblin, Wok Fever, 6 Dungeon Curios & Bestiary/Records', () 
     });
     expect(cooking.hasVipCustomer()).toBe(false);
 
-    // Returning from dungeon unlocks 1 VIP opportunity
+    // Returning from dungeon unlocks up to 3 VIP visits for the day
     cooking.markReturnedFromDungeon();
     expect(cooking.isVipAvailableThisVisit()).toBe(true);
+    expect(cooking.getVipRemainingThisVisit()).toBe(3);
 
-    // Roll >= 12% does NOT consume the VIP opportunity
+    // Roll >= 12% does NOT consume any VIP quota
     cooking.stepKitchen({
       dtSec: 3.0,
       nearCauldron: false,
@@ -102,9 +108,9 @@ describe('VIP Royal Goblin, Wok Fever, 6 Dungeon Curios & Bestiary/Records', () 
       },
     });
     expect(cooking.hasVipCustomer()).toBe(false);
-    expect(cooking.isVipAvailableThisVisit()).toBe(true);
+    expect(cooking.getVipRemainingThisVisit()).toBe(3);
 
-    // Roll < 12% spawns exactly 1 VIP and immediately consumes the visit quota
+    // Roll < 12% spawns 1st VIP and decrements daily quota 3 -> 2
     cooking.stepKitchen({
       dtSec: 3.0,
       nearCauldron: false,
@@ -127,13 +133,15 @@ describe('VIP Royal Goblin, Wok Fever, 6 Dungeon Curios & Bestiary/Records', () 
       },
     });
     expect(cooking.hasVipCustomer()).toBe(true);
-    expect(cooking.isVipAvailableThisVisit()).toBe(false);
+    expect(cooking.getVipRemainingThisVisit()).toBe(2);
 
-    // Serving a VIP pays 2x Gold and grants +1 Spice Bag when roll < 0.30
+    // Serving a VIP pays 2x Gold and grants +1 Spice Bag when roll < 0.30, and allows up to 3 VIPs per day
     const cooking2 = new CookingSystem();
     cooking2.init({ emit: () => {} } as never);
+    cooking2.markReturnedFromDungeon();
     expect(cooking2.spawnVipCustomerNow()).toBe(true);
-    expect(cooking2.spawnVipCustomerNow()).toBe(false); // max 1 VIP in queue
+    expect(cooking2.getVipRemainingThisVisit()).toBe(2);
+    expect(cooking2.spawnVipCustomerNow()).toBe(false); // max 1 VIP in queue at a time
 
     const mushroomSoup = RECIPES_BY_ID.get('mushroom_soup')!;
     let earnedGold = 0;
@@ -154,6 +162,32 @@ describe('VIP Royal Goblin, Wok Fever, 6 Dungeon Curios & Bestiary/Records', () 
     expect(earnedGold).toBe(Math.round(mushroomSoup.sellPriceGold * 2));
     expect(spiceGift).toBe(1);
     expect(cooking2.getDepartingCustomers()[0]?.isVip).toBe(true);
+
+    // Can spawn 2nd and 3rd VIP after serving previous VIP, then daily quota hits 0
+    expect(cooking2.spawnVipCustomerNow()).toBe(true);
+    expect(cooking2.getVipRemainingThisVisit()).toBe(1);
+    cooking2.stepKitchen({
+      dtSec: 0.5,
+      nearCauldron: false,
+      nearCounter: true,
+      allowAutoInteract: true,
+      goblinCookCount: 0,
+      goblinServerCount: 0,
+      selectedRecipeId: 'mushroom_soup',
+      unlockedRecipes: ['mushroom_soup'],
+      inventory: {},
+      cookedDishes: { mushroom_soup: 1 },
+      cookSpeedMult: 1,
+      dishPriceMult: 1,
+      callbacks: {
+        onCookStarted: () => {},
+        onDishCooked: () => {},
+        onDishServed: () => {},
+      },
+    });
+    expect(cooking2.spawnVipCustomerNow()).toBe(true);
+    expect(cooking2.getVipRemainingThisVisit()).toBe(0);
+    expect(cooking2.isVipAvailableThisVisit()).toBe(false);
   });
 
   it('tracks Wok Fever kill combo, ignites 5s Fever at 15 kills, persists across layer clears, and decays after 3.2s', () => {
@@ -472,11 +506,15 @@ describe('VIP Royal Goblin, Wok Fever, 6 Dungeon Curios & Bestiary/Records', () 
     expect(loaded.bossKillCounts[b1Boss.id]).toBe(1);
     expect(loaded.enemyKillCounts).toEqual({});
     expect(loaded.biomeBestRecords).toEqual({});
+    // Legacy save with totalRunsCompleted=2 safely hydrates businessDay to 3
+    expect(loaded.businessDay).toBe(3);
 
-    // Run a dungeon session in GameEngine, kill monsters, settle, and verify records + VIP return reset
+    // Run a dungeon session in GameEngine, kill monsters, settle, and verify records + Day increment + VIP return reset
     const engine = new GameEngine(saveManager);
     engine.goToScene('kitchen');
+    expect(engine.getSnapshot().businessDay).toBe(3);
     engine.goToScene('dungeon');
+    expect(engine.getSnapshot().businessDay).toBe(4);
     engine.spawnDebugEnemy('mushroom');
     engine.spawnDebugEnemy('tomato');
     engine.clearScreenEnemies();

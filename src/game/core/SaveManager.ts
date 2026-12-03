@@ -93,6 +93,8 @@ export interface SaveData {
   activeQuests: ActiveQuestState[];
   unlockedAchievements: AchievementId[];
   totalRunsCompleted: number;
+  /** Tavern business day counter (starts at Day 1; increments +1 each time player enters a dungeon). */
+  businessDay: number;
   introSeen: boolean;
   endingSeen: boolean;
   lateTierNoticeSeen: boolean;
@@ -176,6 +178,7 @@ export function createDefaultSaveData(): SaveData {
     activeQuests: createStarterQuests(),
     unlockedAchievements: [],
     totalRunsCompleted: 0,
+    businessDay: 1,
     introSeen: false,
     endingSeen: false,
     lateTierNoticeSeen: false,
@@ -519,10 +522,23 @@ export class SaveManager {
       }
     }
 
+    const rawTotalRuns =
+      typeof current.totalRunsCompleted === 'number' &&
+      Number.isFinite(current.totalRunsCompleted)
+        ? Math.max(0, Math.floor(current.totalRunsCompleted))
+        : 0;
+    const businessDay =
+      typeof current.businessDay === 'number' &&
+      Number.isFinite(current.businessDay) &&
+      current.businessDay >= 1
+        ? Math.floor(current.businessDay)
+        : Math.max(1, rawTotalRuns + 1);
+
     const normalized: SaveData = {
       ...defaults,
       ...(current as unknown as SaveData),
       version: SAVE_SCHEMA_VERSION,
+      businessDay,
       currencies: {
         ...defaults.currencies,
         ...(current.currencies as Partial<Record<CurrencyType, number>>),

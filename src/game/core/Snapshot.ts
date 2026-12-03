@@ -214,6 +214,7 @@ export interface ReadonlyGameSnapshot {
   readonly claimableQuestCount: number;
   readonly hasExistingSaveProgress: boolean;
   readonly totalRunsCompleted: number;
+  readonly businessDay: number;
   readonly unlockedAchievements: readonly AchievementId[];
   readonly enemyKillCounts: Readonly<Record<string, number>>;
   readonly bossKillCounts: Readonly<Record<string, number>>;

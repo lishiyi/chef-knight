@@ -88,7 +88,7 @@ export function CookingModal({
     const effGold = isFeatured
       ? Math.max(
           1,
-          Math.round(recipe.sellPriceGold * effectiveStats.dishPriceMult * 1.8),
+          Math.round(recipe.sellPriceGold * effectiveStats.dishPriceMult * 1.5),
         )
       : baseEffGold;
     const effTime = Math.max(
@@ -132,7 +132,7 @@ export function CookingModal({
                   data-testid="featured-recipe-badge"
                   className="shrink-0 rounded-full border border-[#c2410c] bg-gradient-to-r from-amber-300 to-orange-300 px-1.5 py-0.5 text-[9.5px] font-black text-[#7c2d12]"
                 >
-                  👑 ×1.8
+                  👑 ×1.5
                 </span>
               )}
             </div>
@@ -342,7 +342,7 @@ export function CookingModal({
                 {hasFeatured && (
                   <span
                     className="shrink-0 text-[10px] [@media(max-height:480px)]:text-[9px]"
-                    title="本页含今日热门料理 ×1.8 售价"
+                    title="本页含今日热门料理 ×1.5 售价"
                   >
                     👑
                   </span>

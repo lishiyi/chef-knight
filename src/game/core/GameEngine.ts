@@ -547,6 +547,10 @@ export class GameEngine {
 
     const transitioned = this.sceneMachine.transition(target, this);
     if (transitioned) {
+      if (target === 'dungeon') {
+        this.saveData.businessDay = Math.max(1, this.saveData.businessDay) + 1;
+        this.saveManager.markDirty();
+      }
       if (
         target === 'kitchen' &&
         (prevScene === 'dungeon' || prevScene === 'result')
@@ -1573,6 +1577,7 @@ export class GameEngine {
       ),
       hasExistingSaveProgress,
       totalRunsCompleted: this.saveData.totalRunsCompleted,
+      businessDay: Math.max(1, this.saveData.businessDay),
       unlockedAchievements: [...this.saveData.unlockedAchievements],
       enemyKillCounts: { ...this.saveData.enemyKillCounts },
       bossKillCounts: { ...this.saveData.bossKillCounts },
@@ -3256,14 +3261,14 @@ export class GameEngine {
         shape: isVip ? 'confetti' : 'spark',
       });
       const spiceMult = getSeasoningMultiplier(this.effectiveStats.masterSpiceLevel);
-      const comboMult = Math.round(spiceMult * 1.8 * 10) / 10;
+      const comboMult = Math.round(spiceMult * 1.5 * 10) / 10;
       const basePrefix =
         seasoned && featured
           ? `✨${comboMult}× `
           : seasoned
             ? `✨${spiceMult}× `
             : featured
-              ? '🔥热门×1.8 '
+              ? '🔥热门×1.5 '
               : '';
       const prefix = isVip ? `👑VIP×2 ${basePrefix}` : basePrefix;
       this.renderer.effects.spawnFloatingText({

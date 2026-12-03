@@ -110,7 +110,7 @@ describe('Original-Faithful 5 Gameplay Polish Optimizations', () => {
     expect(sawDualHammer).toBe(true);
   });
 
-  it('2. Kitchen Today Featured Dish gives x1.8 gold and spawns parabolic FlyingDishArc on serve', () => {
+  it('2. Kitchen Today Featured Dish gives x1.5 gold and spawns parabolic FlyingDishArc on serve', () => {
     const cooking = new CookingSystem();
     cooking.init(new GameEngine(new SaveManager('test_bus', null)).eventBus);
 

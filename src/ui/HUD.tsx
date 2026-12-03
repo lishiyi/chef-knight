@@ -494,13 +494,42 @@ export const HUD = memo(function HUD({
             </div>
           )}
 
-          {/* Top-Right: Tactile 3D Wood-Trimmed Quest Board + Elevated Featured Dish Plaque */}
+          {/* Top-Right: Carved Wood Business Day Plaque + Quest Board + Featured Dish Plaque */}
           {snapshot.scene === 'kitchen' && (
             <div
               className={`pointer-events-auto flex shrink-0 flex-col items-end ${
-                isCompactLandscape ? 'gap-2' : 'gap-2.5'
+                isCompactLandscape ? 'gap-1.5' : 'gap-2.5'
               }`}
             >
+              {/* Carved Wood Tavern Signboard: Business Day Counter */}
+              <div
+                data-testid="hud-business-day"
+                className={`ck-hud-quest-board relative flex shrink-0 items-center justify-center overflow-hidden rounded-xl ${
+                  isCompactLandscape ? 'w-38 px-2 py-1' : 'w-56 px-3 py-1.5'
+                }`}
+                title="每进入一次地牢探险，营业天数 +1"
+              >
+                <span
+                  aria-hidden="true"
+                  className="absolute left-2 h-2 w-2 rounded-full border border-[#1b1416] bg-gradient-to-br from-[#fef08a] via-[#d97706] to-[#78350f] shadow-[0_1px_1px_rgba(0,0,0,0.45)]"
+                />
+                <span
+                  aria-hidden="true"
+                  className="absolute right-2 h-2 w-2 rounded-full border border-[#1b1416] bg-gradient-to-br from-[#fef08a] via-[#d97706] to-[#78350f] shadow-[0_1px_1px_rgba(0,0,0,0.45)]"
+                />
+                <span
+                  className={`font-serif font-black tracking-wide text-[#4a260e] ${
+                    isCompactLandscape ? 'text-[11px]' : 'text-xs'
+                  }`}
+                >
+                  🏮 营业第{' '}
+                  <span className="font-mono text-[#b45309] tabular-nums">
+                    {snapshot.businessDay}
+                  </span>{' '}
+                  天
+                </span>
+              </div>
+
               <button
                 type="button"
                 data-testid="hud-quests-btn"
@@ -596,7 +625,7 @@ export const HUD = memo(function HUD({
                     className={`ck-hud-featured-plaque relative z-10 flex items-center gap-2 rounded-xl text-left transition hover:brightness-105 active:translate-y-0.5 ${
                       isCompactLandscape ? 'w-38 px-2 py-1' : 'w-56 px-2.5 py-1.5'
                     }`}
-                    title={`今日热门料理：售卖「${featDef.nameZh}」立享 ×1.8 金币`}
+                    title={`今日热门料理：售卖「${featDef.nameZh}」立享 ×1.5 金币`}
                   >
                     <div
                       className={`flex shrink-0 items-center justify-center rounded-lg border border-[#c2410c]/70 bg-[#fffaf0] p-0.5 shadow-inner ${
@@ -611,7 +640,7 @@ export const HUD = memo(function HUD({
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[10px] font-black text-[#c2410c]">
-                        👑 今日热门 ×1.8
+                        👑 今日热门 ×1.5
                       </div>
                       <div className="truncate text-[11px] font-black text-[#2b1507]">
                         {featDef.nameZh}

@@ -105,10 +105,11 @@ const BASE_CUSTOMER_RESPAWN_INTERVAL_SEC = 2.4;
 const SERVE_DEBOUNCE_SEC = 0.35;
 const SEASON_DEBOUNCE_SEC = 0.28;
 const SEASONING_VALUE_MULTIPLIER = 3;
-export const FEATURED_RECIPE_MULTIPLIER = 1.8;
+export const FEATURED_RECIPE_MULTIPLIER = 1.5;
 export const VIP_CUSTOMER_SPAWN_CHANCE = 0.12;
 export const VIP_CUSTOMER_GOLD_MULTIPLIER = 2.0;
 export const VIP_CUSTOMER_SPICE_GIFT_CHANCE = 0.3;
+export const VIP_MAX_PER_DAY = 3;
 const GOBLIN_SLIDE_SPEED = 220;
 
 export function getSeasoningMultiplier(masterSpiceLevel: number = 0): number {
@@ -247,8 +248,8 @@ export class CookingSystem implements IGameSystem {
   private serveCooldownSec = 0;
   private seasonCooldownSec = 0;
   private goblinSeq = 0;
-  /** True once player returns from a dungeon run; allows at most 1 VIP customer per return visit. */
-  private vipAvailableThisVisit = false;
+  /** Remaining VIP spawns allowed for the current business day (reset to VIP_MAX_PER_DAY on dungeon return). */
+  private vipRemainingThisVisit = 0;
 
   init(eventBus: EventBus): void {
     this.eventBus = eventBus;
@@ -274,7 +275,7 @@ export class CookingSystem implements IGameSystem {
     this.flyingDishes.length = 0;
     this.flyingIngredients.length = 0;
     this.waiters.length = 0;
-    this.vipAvailableThisVisit = false;
+    this.vipRemainingThisVisit = 0;
     this.eventBus = null;
   }
 
@@ -287,18 +288,22 @@ export class CookingSystem implements IGameSystem {
     this.waiters.length = 0;
     this.serveCooldownSec = 0;
     this.seasonCooldownSec = 0;
-    this.vipAvailableThisVisit = false;
+    this.vipRemainingThisVisit = 0;
     this.customerSpawnTimerSec = BASE_CUSTOMER_RESPAWN_INTERVAL_SEC;
     this.seedInitialCustomers();
   }
 
-  /** Grants 1 VIP visit opportunity when returning to the kitchen after a dungeon run. */
+  /** Grants up to VIP_MAX_PER_DAY (3) VIP visits when returning to the kitchen after a dungeon run. */
   markReturnedFromDungeon(): void {
-    this.vipAvailableThisVisit = true;
+    this.vipRemainingThisVisit = VIP_MAX_PER_DAY;
   }
 
   isVipAvailableThisVisit(): boolean {
-    return this.vipAvailableThisVisit;
+    return this.vipRemainingThisVisit > 0;
+  }
+
+  getVipRemainingThisVisit(): number {
+    return this.vipRemainingThisVisit;
   }
 
   hasVipCustomer(): boolean {
@@ -326,7 +331,7 @@ export class CookingSystem implements IGameSystem {
     if (this.customers.length > CUSTOMER_QUEUE_SLOTS.length) {
       this.customers.pop();
     }
-    this.vipAvailableThisVisit = false;
+    this.vipRemainingThisVisit = Math.max(0, this.vipRemainingThisVisit - 1);
     this.reassignQueueTargets();
     return true;
   }
@@ -1100,11 +1105,11 @@ export class CookingSystem implements IGameSystem {
     const slot = CUSTOMER_QUEUE_SLOTS[slotIndex]!;
     this.goblinSeq += 1;
     const shouldBeVip =
-      this.vipAvailableThisVisit &&
+      this.vipRemainingThisVisit > 0 &&
       !this.hasVipCustomer() &&
       rng() < VIP_CUSTOMER_SPAWN_CHANCE;
     if (shouldBeVip) {
-      this.vipAvailableThisVisit = false;
+      this.vipRemainingThisVisit -= 1;
     }
     this.customers.push({
       id: shouldBeVip ? `goblin_vip_${this.goblinSeq}` : `goblin_${this.goblinSeq}`,

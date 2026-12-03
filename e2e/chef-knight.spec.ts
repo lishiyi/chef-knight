@@ -489,7 +489,8 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     await page.getByTestId('title-enter-btn').click();
     await page.getByTestId('intro-comic-start-btn').click();
 
-    // 1) Spawn VIP Royal Gourmet Goblin in kitchen & screenshot
+    // 1) Verify Business Day plaque starts at Day 1, spawn VIP Royal Gourmet Goblin in kitchen & screenshot
+    await expect(page.getByTestId('hud-business-day')).toContainText('营业第 1 天');
     await page.keyboard.press('Backquote');
     await page.getByTestId('debug-spawn-vip').click();
     await page.keyboard.press('Backquote');
@@ -542,6 +543,7 @@ test.describe('Chef Knight Headless Browser E2E', () => {
 
     await resultScreen.getByRole('button', { name: /返回厨房煮菜/ }).click();
     await expect(resultScreen).toBeHidden();
+    await expect(page.getByTestId('hud-business-day')).toContainText('营业第 2 天');
 
     // 3) Open Honor Ledger -> Bestiary tab and verify Boss + Monster entries render with loaded sprites
     await page.getByTestId('hud-achievements-btn').click();
