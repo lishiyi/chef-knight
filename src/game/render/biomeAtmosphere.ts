@@ -129,6 +129,50 @@ export const BIOME_ATMOSPHERE_SPECS: Readonly<Record<BiomeId, BiomeAtmosphereSpe
       motif: 'candy',
     },
   },
+  sizzling_volcano: {
+    particleKind: 'volcano_embers',
+    overlayTint: 'rgba(249, 115, 22, 0.05)',
+    lights: {
+      rgb: '251,146,60',
+      radius: 160,
+      baseAlpha: 0.28,
+      flickerSpeed: 9.8,
+      phaseStep: 1.6,
+      positions: [
+        [0.18, 0.2],
+        [0.36, 0.18],
+        [0.64, 0.18],
+        [0.82, 0.2],
+      ],
+    },
+    obstacleFallback: {
+      baseColor: '#3b1d17',
+      topColor: '#693225',
+      motif: 'volcano',
+    },
+  },
+  frostbite_freezer: {
+    particleKind: 'freezer_snowflakes',
+    overlayTint: 'rgba(56, 189, 248, 0.045)',
+    lights: {
+      rgb: '125,211,252',
+      radius: 155,
+      baseAlpha: 0.24,
+      flickerSpeed: 4.2,
+      phaseStep: 2.0,
+      positions: [
+        [0.2, 0.19],
+        [0.42, 0.17],
+        [0.58, 0.17],
+        [0.8, 0.19],
+      ],
+    },
+    obstacleFallback: {
+      baseColor: '#1e3a5f',
+      topColor: '#3b6ea5',
+      motif: 'freezer',
+    },
+  },
 };
 
 export function drawBiomeAtmosphereParticle(

@@ -304,6 +304,14 @@ export function DebugPanel({
             </button>
             <button
               type="button"
+              data-testid="debug-grant-10b-gold"
+              onClick={() => actions.grantCurrency('gold', 10_000_000_000)}
+              className="rounded border border-amber-500/70 bg-amber-900/50 px-1.5 py-1.5 text-[11px] font-semibold text-amber-100"
+            >
+              +10B 🪙
+            </button>
+            <button
+              type="button"
               onClick={() => actions.grantSpiceBags(5)}
               className="rounded border border-orange-600/60 bg-orange-950/50 px-1.5 py-1.5 text-[11px] text-orange-200"
             >
@@ -311,17 +319,17 @@ export function DebugPanel({
             </button>
             <button
               type="button"
-              onClick={() => actions.grantIngredient('mushroom', 5)}
-              className="rounded border border-stone-700 bg-stone-900 px-1.5 py-1.5 text-[11px] text-stone-200"
-            >
-              +5 🍄
-            </button>
-            <button
-              type="button"
               onClick={() => actions.craftCurrentDishInstant()}
               className="rounded border border-amber-600/60 bg-amber-950/50 px-1.5 py-1.5 text-[11px] text-amber-200"
             >
               🍲 直出当前菜
+            </button>
+            <button
+              type="button"
+              onClick={() => actions.grantIngredient('mushroom', 5)}
+              className="col-span-3 rounded border border-stone-700 bg-stone-900 px-1.5 py-1 text-[11px] text-stone-200"
+            >
+              +5 🍄 蘑菇
             </button>
           </div>
           <div className="grid grid-cols-2 gap-1.5">

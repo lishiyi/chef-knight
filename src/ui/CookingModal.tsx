@@ -266,8 +266,8 @@ export function CookingModal({
           </button>
         </div>
 
-        {/* 4-Chapter Bookmark Tabs (strictly single-row scrollable on compact mobile) */}
-        <div className="flex shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto border-b-2 border-[#c29760] bg-[#e9d4aa] px-3 py-1.5 sm:px-4 sm:py-2">
+        {/* 6-Chapter Bookmark Tabs (clean 3x2 on mobile, full 6-column bar on desktop with zero clipping) */}
+        <div className="grid shrink-0 grid-cols-3 gap-1 border-b-2 border-[#c29760] bg-[#e9d4aa] px-2.5 py-1.5 sm:grid-cols-6 sm:gap-1.5 sm:px-3.5 sm:py-2">
           {BIOMES.map((biome, idx) => {
             const pageRecipes = RECIPES.filter((r) => r.biomeId === biome.id);
             const unlockedCount = pageRecipes.filter((r) =>
@@ -290,25 +290,25 @@ export function CookingModal({
                 type="button"
                 data-testid={`cookbook-tab-${biome.id}`}
                 onClick={() => setPageIdx(idx)}
-                className={`relative flex shrink-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border-2 px-2.5 py-1 text-[11px] font-black transition sm:py-1.5 sm:text-xs ${
+                className={`relative flex min-w-0 items-center justify-center gap-1 rounded-xl border-2 px-1.5 py-1 text-[10.5px] font-black transition sm:py-1.5 sm:text-[11px] ${
                   active
                     ? 'border-[#3b2314] bg-[#fff8e6] text-[#2b1507] shadow-sm'
                     : 'border-transparent bg-[#dcc493]/75 text-[#6b4226] hover:bg-[#e8d6b0]'
                 }`}
               >
                 <span
-                  className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border border-[#2b180c]"
+                  className="inline-block h-2 w-2 shrink-0 rounded-full border border-[#2b180c]"
                   style={{ backgroundColor: biome.palette.accent }}
                 />
                 <span className="truncate">
-                  {biome.order}. {biome.nameZh}
+                  {biome.order}.{biome.nameZh}
                 </span>
-                <span className="font-mono text-[10px] opacity-75">
+                <span className="shrink-0 font-mono text-[9.5px] opacity-75">
                   {unlockedCount}/{pageRecipes.length}
                 </span>
                 {hasFeatured && (
                   <span
-                    className="shrink-0 text-[11px]"
+                    className="shrink-0 text-[10px]"
                     title="本页含今日热门料理 ×1.8 售价"
                   >
                     👑
@@ -316,7 +316,7 @@ export function CookingModal({
                 )}
                 {hasCookable && (
                   <span
-                    className="h-2 w-2 shrink-0 rounded-full bg-emerald-500 ring-2 ring-emerald-200"
+                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500 ring-1 ring-emerald-200"
                     title="本页有可立即烹煮的料理"
                   />
                 )}

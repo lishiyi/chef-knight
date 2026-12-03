@@ -173,6 +173,7 @@ export class CanvasRenderer {
   private viewHeight = CANVAS_HEIGHT;
   private viewMinX = 0;
   private viewMaxX = CANVAS_WIDTH;
+  private readonly enemyAnimFacing = new WeakMap<EnemyEntity, 1 | -1>();
   private viewMinY = 0;
   private viewMaxY = CANVAS_HEIGHT;
 
@@ -2337,18 +2338,128 @@ export class CanvasRenderer {
       const isActivelyCharging = enemy.chargePhase === 'dashing';
       const phaseSeed = enemy.x * 0.03 + enemy.y * 0.02;
 
-      // Archetype-specific procedural motion (floaters hover, slimes wobble, heavy brutes stomp)
-      const isFloater =
+      const anim = def?.anim;
+      let isFloater =
         enemy.defId === 'marshmallow_puff' || enemy.defId === 'ink_squid';
-      const isHeavy =
-        enemy.defId === 'pineapple_golem' ||
-        enemy.defId === 'melon_boar' ||
-        enemy.defId === 'gummy_knight';
-      const walkFreq = isHeavy ? 6.5 : isFloater ? 4.8 : 9.5;
-      const walkWave =
-        enemy.moveSpeed > 0 || isFloater
-          ? Math.sin(elapsedSec * walkFreq + phaseSeed)
-          : 0;
+      let walkFreq: number;
+      let walkWave: number;
+      let hop: number;
+      let tiltRad: number;
+      let squashX: number;
+      let squashY: number;
+      let flipX: number;
+
+      if (anim) {
+        // Opt-in procedural animation for Fire & Ice monsters (facing hysteresis on net velocity)
+        const netVx = enemy.vx - enemy.knockbackVx;
+        let facing: 1 | -1 = this.enemyAnimFacing.get(enemy) ?? 1;
+        if (netVx < -8) {
+          facing = -1;
+        } else if (netVx > 8) {
+          facing = 1;
+        }
+        this.enemyAnimFacing.set(enemy, facing);
+        flipX = anim.facesLeft ? -facing : facing;
+
+        switch (anim.style) {
+          case 'bounce_fiery': {
+            walkFreq = 10.5;
+            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+            const absW = Math.abs(walkWave);
+            hop = absW * 7.5;
+            tiltRad = walkWave * 0.14;
+            squashY = 0.92 + absW * 0.16;
+            squashX = 2 - squashY;
+            break;
+          }
+          case 'sizzle_pulse': {
+            walkFreq = 7.4;
+            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+            const absW = Math.abs(walkWave);
+            hop = absW * 2.4;
+            tiltRad = Math.sin(elapsedSec * 10.2 + phaseSeed) * 0.08;
+            squashY = 0.94 + Math.sin(elapsedSec * 14.8 + phaseSeed) * 0.08;
+            squashX = 2 - squashY;
+            break;
+          }
+          case 'hover_flap': {
+            isFloater = true;
+            walkFreq = 5.4;
+            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+            hop = 6.5 + walkWave * 4.8;
+            tiltRad = walkWave * 0.1;
+            squashY = 0.96 + Math.cos(elapsedSec * walkFreq + phaseSeed) * 0.06;
+            squashX = 2 - squashY;
+            break;
+          }
+          case 'jelly_squash': {
+            walkFreq = 8.4;
+            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+            const absW = Math.abs(walkWave);
+            hop = absW * 6.2;
+            tiltRad = walkWave * 0.07;
+            squashY = 0.86 + absW * 0.24;
+            squashX = 2 - squashY;
+            break;
+          }
+          case 'waddle_heavy': {
+            walkFreq = 6.2;
+            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+            const absW = Math.abs(walkWave);
+            hop = absW * 3.0;
+            tiltRad = walkWave * 0.095;
+            squashY = 0.95 + absW * 0.08;
+            squashX = 2 - squashY;
+            break;
+          }
+          case 'swim_glide': {
+            isFloater = true;
+            walkFreq = 6.8;
+            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+            const absW = Math.abs(walkWave);
+            hop = 4.2 + Math.sin(elapsedSec * 4.8 + phaseSeed) * 3.0;
+            tiltRad = Math.sin(elapsedSec * 8.6 + phaseSeed) * 0.15;
+            squashX = 0.95 + absW * 0.1;
+            squashY = 2 - squashX;
+            break;
+          }
+        }
+
+        if (isFlashing) {
+          squashX = 1.18;
+          squashY = 0.85;
+          tiltRad = -0.14;
+        }
+      } else {
+        // Archetype-specific procedural motion for Biomes 1-4 (preserved intact)
+        const isHeavy =
+          enemy.defId === 'pineapple_golem' ||
+          enemy.defId === 'melon_boar' ||
+          enemy.defId === 'gummy_knight';
+        walkFreq = isHeavy ? 6.5 : isFloater ? 4.8 : 9.5;
+        walkWave =
+          enemy.moveSpeed > 0 || isFloater
+            ? Math.sin(elapsedSec * walkFreq + phaseSeed)
+            : 0;
+        hop = isFloater
+          ? 4.5 + walkWave * 3.2
+          : Math.abs(walkWave) * (isHeavy ? 2.4 : 4.2);
+        tiltRad = isFlashing
+          ? -0.14
+          : isFloater
+            ? walkWave * 0.08
+            : enemy.moveSpeed > 0
+              ? walkWave * (isHeavy ? 0.06 : 0.09)
+              : 0;
+        squashY = isFlashing
+          ? 0.84
+          : enemy.moveSpeed > 0
+            ? 0.95 + Math.abs(walkWave) * (isHeavy ? 0.06 : 0.1)
+            : 1 + Math.sin(elapsedSec * 3.5 + phaseSeed) * 0.035;
+        squashX = 2 - squashY;
+        flipX = enemy.vx < -8 ? -1 : 1;
+      }
+
       const speedSq = enemy.vx * enemy.vx + enemy.vy * enemy.vy;
       // Show expressive 2nd action frame on telegraph/charge/hit or brisk stride peak
       const wantActionFrame =
@@ -2362,23 +2473,6 @@ export class CanvasRenderer {
           ? actionSpriteUrl
           : baseSpriteUrl;
       const img = this.assets.getReady(activeSpriteUrl);
-      const hop = isFloater
-        ? 4.5 + walkWave * 3.2
-        : Math.abs(walkWave) * (isHeavy ? 2.4 : 4.2);
-      const tiltRad = isFlashing
-        ? -0.14
-        : isFloater
-          ? walkWave * 0.08
-          : enemy.moveSpeed > 0
-            ? walkWave * (isHeavy ? 0.06 : 0.09)
-            : 0;
-      const squashY = isFlashing
-        ? 0.84
-        : enemy.moveSpeed > 0
-          ? 0.95 + Math.abs(walkWave) * (isHeavy ? 0.06 : 0.1)
-          : 1 + Math.sin(elapsedSec * 3.5 + phaseSeed) * 0.035;
-      const squashX = 2 - squashY;
-      const flipX = enemy.vx < -8 ? -1 : 1;
 
       // Ground summoning ring & elastic pop-in during the first 0.32s after spawning
       const spawnAge = enemy.spawnAgeSec ?? 1;
@@ -2488,6 +2582,36 @@ export class CanvasRenderer {
         ctx.stroke();
       }
 
+      // Zero-GC elemental micro-particles (<=3 tiny dots) for Fire & Ice monsters
+      if (anim && this.graphicsQuality !== 'low') {
+        const isFire =
+          anim.style === 'bounce_fiery' ||
+          anim.style === 'sizzle_pulse' ||
+          anim.style === 'hover_flap';
+        for (let p = 0; p < 3; p += 1) {
+          const cycle = (elapsedSec * 1.45 + phaseSeed * 0.13 + p * 0.33) % 1;
+          const px =
+            enemy.x +
+            Math.sin(elapsedSec * 2.8 + p * 2.1 + phaseSeed) * (enemy.radius * 0.78);
+          const py = isFire
+            ? enemy.y + enemy.radius * 0.25 - cycle * (enemy.radius * 1.65)
+            : enemy.y - enemy.radius * 0.7 + cycle * (enemy.radius * 1.5);
+          const alpha = Math.sin(cycle * Math.PI) * 0.82;
+          if (alpha > 0.05) {
+            ctx.fillStyle = isFire
+              ? p === 0
+                ? `rgba(254, 240, 138, ${alpha.toFixed(2)})`
+                : `rgba(249, 115, 22, ${alpha.toFixed(2)})`
+              : p === 0
+                ? `rgba(255, 255, 255, ${alpha.toFixed(2)})`
+                : `rgba(125, 211, 252, ${alpha.toFixed(2)})`;
+            ctx.beginPath();
+            ctx.arc(px, py, isFire ? 2.4 : 2.1, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
       // Cozy biome micro-behavior visual: Clam Snapper closed shell shield arc
       if (enemy.defId === 'clam_snapper' && enemy.shellClosed) {
         ctx.beginPath();
@@ -2510,7 +2634,7 @@ export class CanvasRenderer {
         ctx.fillText('🛡️', enemy.x + enemy.radius * 0.9, enemy.y - enemy.radius * 0.9 - hop);
       }
 
-      // Official sleek red HP bar underneath enemy with crisp white numeral (steam_ss_0/2/4.jpg)
+      // Official sleek red HP bar underneath enemy with crisp white numeral (strictly outside flipped transform)
       if (enemy.hp < enemy.maxHp) {
         const barW = Math.max(36, enemy.radius * 2.15);
         const barH = 7;

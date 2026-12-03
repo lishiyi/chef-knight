@@ -4,7 +4,9 @@ export type TrapMechanic =
   | 'none'
   | 'sewer_stream'
   | 'carnivorous_ambush'
-  | 'falling_rock';
+  | 'falling_rock'
+  | 'lava_geyser'
+  | 'ice_spike_zone';
 
 export interface TrapDef {
   readonly id: string;
@@ -39,7 +41,7 @@ export interface LayerDef {
 
 export interface BiomeDef {
   readonly id: BiomeId;
-  readonly order: 1 | 2 | 3 | 4;
+  readonly order: 1 | 2 | 3 | 4 | 5 | 6;
   readonly name: string;
   readonly nameZh: string;
   readonly unlockByClearingBiome?: BiomeId;
@@ -396,6 +398,172 @@ export const BIOMES: readonly BiomeDef[] = [
       },
     ],
     clearAchievementId: 'its_pizza_time',
+  },
+  {
+    id: 'sizzling_volcano',
+    order: 5,
+    name: 'Sizzling Volcano',
+    nameZh: '炽焰铁板熔炉',
+    unlockByClearingBiome: 'candy_caverns',
+    arenaSize: { width: 1720, height: 1140 },
+    palette: {
+      floor: '#261a16',
+      floorAlt: '#32211b',
+      wall: '#522518',
+      accent: '#f97316',
+    },
+    trap: {
+      id: 'lava_geyser',
+      nameZh: '熔岩喷涌口',
+      mechanic: 'lava_geyser',
+      intervalSec: 4.8,
+      telegraphSec: 1.35,
+      activeSec: 1.1,
+      damage: 25,
+      radius: 56,
+      color: '#facc15',
+    },
+    layers: [
+      {
+        layerIndex: 1,
+        spawnPool: [{ enemyId: 'chili_imp', weight: 100 }],
+        baseSpawnIntervalSec: 1.15,
+        maxConcurrentEnemies: 22,
+        clearKillTarget: 20,
+        chestCount: 2,
+        greenGemRange: [10, 14],
+        scrollDropChance: 0.5,
+        hasBigChest: false,
+      },
+      {
+        layerIndex: 2,
+        spawnPool: [
+          { enemyId: 'chili_imp', weight: 55 },
+          { enemyId: 'lava_steak', weight: 45 },
+        ],
+        baseSpawnIntervalSec: 1.0,
+        maxConcurrentEnemies: 26,
+        clearKillTarget: 24,
+        chestCount: 3,
+        greenGemRange: [12, 17],
+        scrollDropChance: 0.55,
+        hasBigChest: false,
+      },
+      {
+        layerIndex: 3,
+        spawnPool: [
+          { enemyId: 'chili_imp', weight: 35 },
+          { enemyId: 'lava_steak', weight: 35 },
+          { enemyId: 'ember_dragonet', weight: 30 },
+        ],
+        baseSpawnIntervalSec: 0.88,
+        maxConcurrentEnemies: 30,
+        clearKillTarget: 28,
+        chestCount: 3,
+        greenGemRange: [14, 20],
+        scrollDropChance: 0.6,
+        hasBigChest: false,
+      },
+      {
+        layerIndex: 4,
+        spawnPool: [
+          { enemyId: 'chili_imp', weight: 30 },
+          { enemyId: 'lava_steak', weight: 35 },
+          { enemyId: 'ember_dragonet', weight: 35 },
+        ],
+        baseSpawnIntervalSec: 0.78,
+        maxConcurrentEnemies: 34,
+        clearKillTarget: 34,
+        chestCount: 4,
+        greenGemRange: [18, 26],
+        scrollDropChance: 0.75,
+        hasBigChest: true,
+      },
+    ],
+    clearAchievementId: 'sizzling_volcano_clear',
+  },
+  {
+    id: 'frostbite_freezer',
+    order: 6,
+    name: 'Frostbite Freezer',
+    nameZh: '霜雪冰窖',
+    unlockByClearingBiome: 'sizzling_volcano',
+    arenaSize: { width: 1760, height: 1160 },
+    palette: {
+      floor: '#152232',
+      floorAlt: '#1b2c42',
+      wall: '#2c4a6b',
+      accent: '#38bdf8',
+    },
+    trap: {
+      id: 'ice_spike_zone',
+      nameZh: '霜晶地刺阵',
+      mechanic: 'ice_spike_zone',
+      intervalSec: 4.6,
+      telegraphSec: 1.3,
+      activeSec: 1.0,
+      damage: 25,
+      radius: 54,
+      color: '#e0f2fe',
+    },
+    layers: [
+      {
+        layerIndex: 1,
+        spawnPool: [{ enemyId: 'ice_cube_slime', weight: 100 }],
+        baseSpawnIntervalSec: 1.1,
+        maxConcurrentEnemies: 24,
+        clearKillTarget: 22,
+        chestCount: 3,
+        greenGemRange: [14, 20],
+        scrollDropChance: 0.5,
+        hasBigChest: false,
+      },
+      {
+        layerIndex: 2,
+        spawnPool: [
+          { enemyId: 'ice_cube_slime', weight: 55 },
+          { enemyId: 'snow_cone_yeti', weight: 45 },
+        ],
+        baseSpawnIntervalSec: 0.95,
+        maxConcurrentEnemies: 28,
+        clearKillTarget: 26,
+        chestCount: 3,
+        greenGemRange: [17, 24],
+        scrollDropChance: 0.55,
+        hasBigChest: false,
+      },
+      {
+        layerIndex: 3,
+        spawnPool: [
+          { enemyId: 'ice_cube_slime', weight: 35 },
+          { enemyId: 'snow_cone_yeti', weight: 35 },
+          { enemyId: 'frost_salmon', weight: 30 },
+        ],
+        baseSpawnIntervalSec: 0.85,
+        maxConcurrentEnemies: 32,
+        clearKillTarget: 30,
+        chestCount: 4,
+        greenGemRange: [20, 28],
+        scrollDropChance: 0.6,
+        hasBigChest: false,
+      },
+      {
+        layerIndex: 4,
+        spawnPool: [
+          { enemyId: 'ice_cube_slime', weight: 30 },
+          { enemyId: 'snow_cone_yeti', weight: 35 },
+          { enemyId: 'frost_salmon', weight: 35 },
+        ],
+        baseSpawnIntervalSec: 0.75,
+        maxConcurrentEnemies: 36,
+        clearKillTarget: 36,
+        chestCount: 4,
+        greenGemRange: [24, 34],
+        scrollDropChance: 0.75,
+        hasBigChest: true,
+      },
+    ],
+    clearAchievementId: 'frostbite_freezer_clear',
   },
 ];
 

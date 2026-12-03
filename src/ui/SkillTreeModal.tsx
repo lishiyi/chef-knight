@@ -16,6 +16,8 @@ import {
   arePrerequisitesMet,
   canAffordCost,
   computeSkillNodeCost,
+  getEffectiveMaxLevel,
+  isSkillNodeVisible,
 } from '@/game/systems';
 
 interface SkillTreeModalProps {
@@ -108,19 +110,20 @@ function nodeCoords(node: SkillNodeDef): { x: number; y: number } {
   };
 }
 
-/** Finds the closest Stove Skill Tree node in the requested directional cone (dx, dy). */
+/** Finds the closest visible Stove Skill Tree node in the requested directional cone (dx, dy). */
 function findNearestNodeInDirection(
   currentId: string,
   dx: number,
   dy: number,
+  visibleNodes: readonly SkillNodeDef[],
 ): string {
   const cur = SKILL_NODES_BY_ID.get(currentId);
-  if (!cur) return currentId;
+  if (!cur) return visibleNodes[0]?.id ?? currentId;
 
   let bestId = currentId;
   let bestScore = Infinity;
 
-  for (const cand of SKILL_TREE_NODES) {
+  for (const cand of visibleNodes) {
     if (cand.id === currentId) continue;
     const vx = cand.stovePos.x - cur.stovePos.x;
     const vy = cand.stovePos.y - cur.stovePos.y;
@@ -140,9 +143,9 @@ function findNearestNodeInDirection(
 }
 
 /**
- * Cast-Iron Four-Way Stove Burner Radial Skill Tree (34 nodes across 4 branches) paired
- * with a warm parchment Recipe-Card Inspector, remembered Stove/List view mode, and full
- * Keyboard + Gamepad spatial node navigation.
+ * Cast-Iron Four-Way Stove Burner Radial Skill Tree (34 base + 4 inner-ring late-tier nodes
+ * across 4 branches) paired with a warm parchment Recipe-Card Inspector, remembered Stove/List
+ * view mode, and full Keyboard + Gamepad spatial node navigation.
  */
 export const SkillTreeModal = memo(function SkillTreeModal({
   open,
@@ -167,6 +170,9 @@ export const SkillTreeModal = memo(function SkillTreeModal({
   zoomRef.current = zoom;
   const stoveScrollRef = useRef<HTMLDivElement | null>(null);
   const pinchStartRef = useRef<{ dist: number; zoom: number } | null>(null);
+  const lateTierUnlocked = snapshot.lateTierUnlocked;
+  const lateTierUnlockedRef = useRef(lateTierUnlocked);
+  lateTierUnlockedRef.current = lateTierUnlocked;
 
   // Auto-center scroll on the central stove burner when entering Stove Map view
   useEffect(() => {
@@ -183,7 +189,10 @@ export const SkillTreeModal = memo(function SkillTreeModal({
   }, [open, viewMode]);
 
   const moveSelection = useCallback((dx: number, dy: number) => {
-    setSelectedId((prev) => findNearestNodeInDirection(prev, dx, dy));
+    const visible = SKILL_TREE_NODES.filter((n) =>
+      isSkillNodeVisible(n, lateTierUnlockedRef.current),
+    );
+    setSelectedId((prev) => findNearestNodeInDirection(prev, dx, dy, visible));
   }, []);
 
   const jumpToBranch = useCallback(
@@ -306,16 +315,23 @@ export const SkillTreeModal = memo(function SkillTreeModal({
 
   const locale = snapshot.locale;
   const { skillLevels, currencies, effectiveStats } = snapshot;
+  const visibleNodes = SKILL_TREE_NODES.filter((node) =>
+    isSkillNodeVisible(node, lateTierUnlocked),
+  );
 
   let totalLevels = 0;
   let maxTotalLevels = 0;
-  for (const node of SKILL_TREE_NODES) {
-    totalLevels += skillLevels[node.id] ?? 0;
-    maxTotalLevels += node.maxLevel;
+  for (const node of visibleNodes) {
+    const cap = getEffectiveMaxLevel(node, lateTierUnlocked);
+    totalLevels += Math.min(cap, skillLevels[node.id] ?? 0);
+    maxTotalLevels += cap;
   }
 
+  const rawSelected = SKILL_NODES_BY_ID.get(selectedId);
   const selectedNode =
-    SKILL_NODES_BY_ID.get(selectedId) ?? SKILL_TREE_NODES[0]!;
+    rawSelected && isSkillNodeVisible(rawSelected, lateTierUnlocked)
+      ? rawSelected
+      : visibleNodes[0] ?? SKILL_TREE_NODES[0]!;
 
   const getMissingPrereqNames = (node: SkillNodeDef): string[] =>
     node.prerequisites
@@ -380,7 +396,12 @@ export const SkillTreeModal = memo(function SkillTreeModal({
 
   const renderListCard = (node: SkillNodeDef) => {
     const level = skillLevels[node.id] ?? 0;
-    const isMaxed = level >= node.maxLevel;
+    const effectiveCap = getEffectiveMaxLevel(node, lateTierUnlocked);
+    const isMaxed = level >= effectiveCap;
+    const isRefinementTier =
+      lateTierUnlocked &&
+      Boolean(node.lateTier) &&
+      level >= node.lateTier!.fromLevel;
     const prereqOk = arePrerequisitesMet(node, skillLevels);
     const missingNames = getMissingPrereqNames(node);
     const cost = computeSkillNodeCost(node, level);
@@ -401,11 +422,16 @@ export const SkillTreeModal = memo(function SkillTreeModal({
           className="h-9 w-9 shrink-0 rounded-lg border-2 border-[#4a2d19] bg-[#f3e1bc] p-1 object-contain"
         />
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <span className="font-black text-[#2b1507]">{node.nameZh}</span>
             <span className="rounded bg-[#5c361a] px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-200">
-              {level}/{node.maxLevel}
+              {level}/{effectiveCap}
             </span>
+            {isRefinementTier && !isMaxed && (
+              <span className="rounded border border-[#c2410c] bg-[#ffedd5] px-1.5 py-0.5 text-[9.5px] font-black text-[#9a3412]">
+                精炼
+              </span>
+            )}
           </div>
           <p className="mt-0.5 text-[11px] text-[#6b4226]">{node.descriptionZh}</p>
           {!isMaxed && <div className="mt-1.5">{renderCostPills(node, level)}</div>}
@@ -446,7 +472,12 @@ export const SkillTreeModal = memo(function SkillTreeModal({
 
   const renderInspector = (node: SkillNodeDef) => {
     const level = skillLevels[node.id] ?? 0;
-    const isMaxed = level >= node.maxLevel;
+    const effectiveCap = getEffectiveMaxLevel(node, lateTierUnlocked);
+    const isMaxed = level >= effectiveCap;
+    const isRefinementTier =
+      lateTierUnlocked &&
+      Boolean(node.lateTier) &&
+      level >= node.lateTier!.fromLevel;
     const prereqOk = arePrerequisitesMet(node, skillLevels);
     const missingNames = getMissingPrereqNames(node);
     const cost = computeSkillNodeCost(node, level);
@@ -469,16 +500,23 @@ export const SkillTreeModal = memo(function SkillTreeModal({
               />
             </div>
             <div className="min-w-0 flex-1">
-              <span
-                className={`inline-block rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${meta.badge}`}
-              >
-                {meta.shortLabel}
-              </span>
+              <div className="flex flex-wrap items-center gap-1">
+                <span
+                  className={`inline-block rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${meta.badge}`}
+                >
+                  {meta.shortLabel}
+                </span>
+                {isRefinementTier && (
+                  <span className="inline-block rounded-md border border-[#c2410c] bg-[#ffedd5] px-1.5 py-0.5 text-[10px] font-black text-[#9a3412]">
+                    🔥 高阶精炼
+                  </span>
+                )}
+              </div>
               <h3 className="mt-1 text-sm font-black text-[#2b1507]">
                 {node.nameZh}
               </h3>
               <div className="font-mono text-[11px] font-bold text-[#9a3412]">
-                等级 {level} / {node.maxLevel}
+                等级 {level} / {effectiveCap}
                 {isMaxed ? ' · 已满级' : ''}
               </div>
             </div>
@@ -491,7 +529,9 @@ export const SkillTreeModal = memo(function SkillTreeModal({
           {!isMaxed && (
             <div className="ck-parchment-card space-y-1.5 rounded-xl p-2.5">
               <div className="text-[11px] font-bold text-[#6b4226]">
-                下一级消耗（单击查看 · 双击直升）
+                {isRefinementTier
+                  ? '高阶精炼消耗（单击查看 · 双击直升）'
+                  : '下一级消耗（单击查看 · 双击直升）'}
               </div>
               {renderCostPills(node, level)}
             </div>
@@ -585,7 +625,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
     strokeHex: string;
   }[] = [];
 
-  for (const node of SKILL_TREE_NODES) {
+  for (const node of visibleNodes) {
     const to = nodeCoords(node);
     const nodeLevel = skillLevels[node.id] ?? 0;
     const prereqOk = arePrerequisitesMet(node, skillLevels);
@@ -605,7 +645,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
     } else {
       for (const pid of node.prerequisites) {
         const parent = SKILL_NODES_BY_ID.get(pid);
-        if (!parent) continue;
+        if (!parent || !isSkillNodeVisible(parent, lateTierUnlocked)) continue;
         const from = nodeCoords(parent);
         edges.push({
           key: `${pid}->${node.id}`,
@@ -648,7 +688,9 @@ export const SkillTreeModal = memo(function SkillTreeModal({
               <p className="truncate text-[10px] text-amber-100/80 sm:text-xs">
                 进度 {totalLevels}/{maxTotalLevels}
                 <span className="hidden sm:inline">
-                  （{SKILL_TREE_NODES.length} 节点全部点满解锁 Master Chef）
+                  {lateTierUnlocked
+                    ? `（34 基础满级 Master Chef · ${visibleNodes.length} 全满解锁冰火食神）`
+                    : `（${visibleNodes.length} 基础节点点满解锁 Master Chef）`}
                 </span>
               </p>
             </div>
@@ -790,7 +832,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                     data-testid="skill-fit-all"
                     onClick={fitAllZoom}
                     className="whitespace-nowrap px-2 py-0.5 font-sans text-amber-300 hover:bg-[#523018]"
-                    title="缩放以完整查看全部 28 个技能节点"
+                    title={`缩放以完整查看全部 ${visibleNodes.length} 个技能节点`}
                   >
                     全览
                   </button>
@@ -1011,10 +1053,15 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                 </div>
 
                 {/* Official Circular Cel-Shaded Golden / Emerald / Stone Medallion Nodes */}
-                {SKILL_TREE_NODES.map((node) => {
+                {visibleNodes.map((node) => {
                   const pos = nodeCoords(node);
                   const level = skillLevels[node.id] ?? 0;
-                  const isMaxed = level >= node.maxLevel;
+                  const effectiveCap = getEffectiveMaxLevel(node, lateTierUnlocked);
+                  const isMaxed = level >= effectiveCap;
+                  const isRefinementTier =
+                    lateTierUnlocked &&
+                    Boolean(node.lateTier) &&
+                    level >= node.lateTier!.fromLevel;
                   const prereqOk = arePrerequisitesMet(node, skillLevels);
                   const cost = computeSkillNodeCost(node, level);
                   const canBuy =
@@ -1066,8 +1113,13 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                                 : 'bg-[#3b2314] text-amber-100'
                           }`}
                         >
-                          {level}/{node.maxLevel}
+                          {level}/{effectiveCap}
                         </span>
+                        {isRefinementTier && !isMaxed && (
+                          <span className="absolute -bottom-1 -left-2 rounded-full border border-[#7c2d12] bg-[#fb923c] px-1 text-[8px] font-black text-white">
+                            精炼
+                          </span>
+                        )}
                       </div>
                       <span className="mt-0.5 line-clamp-1 rounded border border-[#7c5130]/50 bg-[#fcf4e1]/92 px-1.5 py-0.2 text-[9.5px] font-black text-[#2b1507] shadow-sm">
                         {pickLocaleText(
@@ -1099,7 +1151,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
           <div className="grid flex-1 grid-cols-1 gap-3 overflow-y-auto bg-[#efe0bc] p-4 md:grid-cols-2">
             {BRANCH_ORDER.map((branch) => {
               const meta = BRANCH_META[branch];
-              const nodes = SKILL_TREE_NODES.filter((n) => n.branch === branch);
+              const nodes = visibleNodes.filter((n) => n.branch === branch);
               return (
                 <section
                   key={branch}

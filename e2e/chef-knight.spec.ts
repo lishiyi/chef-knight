@@ -1,15 +1,27 @@
+import path from 'node:path';
 import { expect, test } from '@playwright/test';
+
+const SCREENSHOT_DIR = process.env.CK_SCREENSHOT_DIR || '';
 
 const EXPECTED_NEW_SPRITES = [
   'assets/sprites/enemy_mushroom_action.webp',
   'assets/sprites/enemy_clam_snapper_action.webp',
   'assets/sprites/enemy_pineapple_golem_action.webp',
   'assets/sprites/enemy_gummy_knight_action.webp',
+  'assets/sprites/enemy_chili_imp_action.webp',
+  'assets/sprites/enemy_snow_cone_yeti_action.webp',
   'assets/sprites/goblin_waiter_walk.webp',
   'assets/sprites/station_prep_table.webp',
   'assets/sprites/trap_candy_boulder.webp',
+  'assets/sprites/trap_lava_geyser.webp',
+  'assets/sprites/trap_ice_spike.webp',
+  'assets/sprites/ach_grand_gastronomist.webp',
   'assets/sprites/station_ramen_cart.webp',
   'assets/sprites/carried_plate.webp',
+  'assets/art/biome_volcano.webp',
+  'assets/art/biome_freezer.webp',
+  'assets/art/floor_volcano.webp',
+  'assets/art/floor_freezer.webp',
 ];
 
 const EXPECTED_BGM_TRACKS = [
@@ -18,6 +30,8 @@ const EXPECTED_BGM_TRACKS = [
   'assets/audio/bgm_seafood.mp3',
   'assets/audio/bgm_jungle.mp3',
   'assets/audio/bgm_candy.mp3',
+  'assets/audio/bgm_volcano.mp3',
+  'assets/audio/bgm_freezer.mp3',
 ];
 
 test.describe('Chef Knight Headless Browser E2E', () => {
@@ -127,14 +141,14 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     expect(cookCloseBox!.height).toBeGreaterThanOrEqual(34);
     await cookClose.click();
 
-    // Achievements modal: all 9 achievements render with loaded sprite icons
+    // Achievements modal: all 12 achievements render with loaded sprite icons
     await page.getByTestId('hud-achievements-btn').click();
     const achModal = page.getByTestId('achievements-modal');
     await expect(achModal).toBeVisible();
     await expect
       .poll(async () =>
         achModal.locator('img').evaluateAll((imgs) =>
-          imgs.length >= 9 &&
+          imgs.length >= 12 &&
           imgs.every((el) => {
             const img = el as HTMLImageElement;
             return img.complete && img.naturalWidth > 0;
@@ -171,7 +185,89 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     expect(consoleErrors).toEqual([]);
   });
 
-  test('fits mobile landscape viewport (844x390 touch) with TouchJoystick and zero horizontal overflow', async ({
+  test('renders Fire & Ice Biomes 5–6, 38-node Skill Tree, 6-biome Select Modal & 24-recipe Cookbook cleanly', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    const consoleErrors: string[] = [];
+    const failedResponses: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('response', (res) => {
+      if (res.status() >= 400 && !res.url().includes('favicon')) {
+        failedResponses.push(`${res.status()} ${res.url()}`);
+      }
+    });
+
+    await page.goto('./');
+    await page.getByTestId('title-enter-btn').click();
+    await page.getByTestId('intro-comic-start-btn').click();
+
+    // Open Debug Panel via Backquote to unlock all 6 biomes & 24 recipes
+    await page.keyboard.press('Backquote');
+    const debugPanel = page.getByTestId('debug-panel');
+    await expect(debugPanel).toBeVisible();
+    await debugPanel.getByRole('button', { name: /解锁全 6 区/ }).click();
+    await debugPanel.getByRole('button', { name: /解锁全 24 菜/ }).click();
+    await debugPanel.getByTestId('debug-grant-10b-gold').click();
+    await page.keyboard.press('Backquote');
+    await expect(debugPanel).toBeHidden();
+
+    // Verify 38-node Skill Tree renders all 4 inner-ring nodes when Biome 5 is unlocked
+    await page.getByTestId('hud-skill-tree-btn').click();
+    await expect(page.getByTestId('skill-tree-modal')).toBeVisible();
+    await page.getByTestId('skill-view-stove').click();
+    await page.getByTestId('skill-fit-all').click();
+    await expect(page.getByTestId('skill-node-top_obsidian_cleaver')).toBeVisible();
+    await expect(page.getByTestId('skill-node-right_portal_surge')).toBeVisible();
+    await expect(page.getByTestId('skill-node-left_royal_tip_jar')).toBeVisible();
+    await expect(page.getByTestId('skill-node-bottom_master_flame')).toBeVisible();
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_skill_tree_38.png') });
+    }
+    await page.getByTestId('skill-tree-close-btn').click();
+
+    // Verify 6-page Cookbook displays Fire & Ice recipes
+    await page.getByTestId('hud-cooking-btn').click();
+    await expect(page.getByTestId('cooking-modal')).toBeVisible();
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_cookbook_6biomes.png') });
+    }
+    await page.getByTestId('cooking-modal-close-btn').click();
+
+    // Verify 6-biome Select Modal & enter Biome 5 (Sizzling Volcano)
+    await page.getByTestId('hud-biomes-btn').click();
+    const biomeModal = page.getByTestId('biome-select-modal');
+    await expect(biomeModal).toBeVisible();
+    await expect(page.getByTestId('biome-card-sizzling_volcano')).toBeVisible();
+    await expect(page.getByTestId('biome-card-frostbite_freezer')).toBeVisible();
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_biomes_6.png') });
+    }
+    await page.getByTestId('biome-card-sizzling_volcano').getByRole('button').click();
+    await expect(page.getByTestId('hud-timer')).toBeVisible();
+    await page.waitForTimeout(1200);
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_biome5_volcano.png') });
+    }
+
+    // Switch to Biome 6 (Frostbite Freezer) via Debug Panel
+    await page.keyboard.press('Backquote');
+    await page.getByTestId('debug-biome-frostbite_freezer').click();
+    await page.keyboard.press('Backquote');
+    await page.waitForTimeout(1200);
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_biome6_freezer.png') });
+    }
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+    expect(failedResponses).toEqual([]);
+  });
+
+  test('fits mobile landscape viewport (844x390 touch) with TouchJoystick, 38-node Skill Tree, and zero horizontal overflow', async ({
     browser,
     baseURL,
   }) => {
@@ -208,7 +304,11 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     expect(box!.height).toBeLessThanOrEqual(390);
     await page.getByTestId('settings-close-btn').click();
 
-    // Skill tree modal fits cleanly inside 844x390 viewport
+    // Unlock all 6 biomes so all 38 nodes are visible, then verify Skill Tree fits cleanly inside 844x390
+    await page.keyboard.press('Backquote');
+    await page.getByRole('button', { name: /解锁全 6 区/ }).click();
+    await page.keyboard.press('Backquote');
+
     await page.getByTestId('hud-skill-tree-btn').click();
     const skillModal = page.getByTestId('skill-tree-modal');
     await expect(skillModal).toBeVisible();
@@ -217,12 +317,15 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     expect(skillBox).not.toBeNull();
     expect(skillBox!.width).toBeLessThanOrEqual(844);
     expect(skillBox!.height).toBeLessThanOrEqual(390);
+    await page.getByTestId('skill-view-stove').click();
+    await page.getByTestId('skill-fit-all').click();
+    await expect(page.getByTestId('skill-node-top_obsidian_cleaver')).toBeVisible();
 
     expect(pageErrors).toEqual([]);
     await context.close();
   });
 
-  test('ships incremental PWA delta manifest (version.json), acoustic BGM MP3s, and 3-tier Service Worker (sw.js)', async ({
+  test('ships incremental PWA delta manifest (version.json with chunks), 7 acoustic BGM MP3s, and 2-phase 3-tier Service Worker (sw.js)', async ({
     page,
   }) => {
     const versionRes = await page.request.get('./version.json');
@@ -230,10 +333,13 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     const manifest = (await versionRes.json()) as {
       buildId?: string;
       builtAt?: string;
+      chunks?: string[];
       assetHashes?: Record<string, string>;
     };
     expect(typeof manifest.buildId).toBe('string');
     expect(manifest.buildId!.length).toBeGreaterThan(3);
+    expect(Array.isArray(manifest.chunks)).toBe(true);
+    expect(manifest.chunks!.length).toBeGreaterThan(0);
     expect(manifest.assetHashes).toBeTruthy();
 
     for (const relPath of [...EXPECTED_NEW_SPRITES, ...EXPECTED_BGM_TRACKS]) {
@@ -242,13 +348,19 @@ test.describe('Chef Knight Headless Browser E2E', () => {
       );
     }
 
-    // Verify sampled acoustic MP3 is served cleanly with real payload
-    const bgmRes = await page.request.get('./assets/audio/bgm_kitchen.mp3');
-    expect(bgmRes.ok()).toBe(true);
-    const bgmBytes = await bgmRes.body();
-    expect(bgmBytes.byteLength).toBeGreaterThan(50_000);
+    // Verify new volcano & freezer acoustic MP3s are served cleanly with real payload
+    for (const trackPath of [
+      './assets/audio/bgm_kitchen.mp3',
+      './assets/audio/bgm_volcano.mp3',
+      './assets/audio/bgm_freezer.mp3',
+    ]) {
+      const bgmRes = await page.request.get(trackPath);
+      expect(bgmRes.ok(), `Failed to fetch ${trackPath}`).toBe(true);
+      const bgmBytes = await bgmRes.body();
+      expect(bgmBytes.byteLength).toBeGreaterThan(50_000);
+    }
 
-    // Verify 3-tier incremental Service Worker is served cleanly
+    // Verify 2-phase 3-tier incremental Service Worker is served cleanly
     const swRes = await page.request.get('./sw.js');
     expect(swRes.ok()).toBe(true);
     const swText = await swRes.text();
@@ -256,5 +368,6 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     expect(swText).toContain('chef-knight-chunks-v1');
     expect(swText).toContain('chef-knight-media-v1');
     expect(swText).toContain('SYNC_DELTA');
+    expect(swText).toContain('PRUNE_STALE_CHUNKS');
   });
 });

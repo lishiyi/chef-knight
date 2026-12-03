@@ -1,0 +1,283 @@
+import { describe, expect, it } from 'vitest';
+import { SAVE_SCHEMA_VERSION } from '@/config/constants';
+import {
+  BIOMES,
+  ENEMIES,
+  INGREDIENTS_BY_ID,
+  RECIPES,
+  SKILL_NODES_BY_ID,
+  SKILL_TREE_NODES,
+  type CurrencyType,
+} from '@/data';
+import { GameEngine } from '@/game/core/GameEngine';
+import { SaveManager, type StorageBackend } from '@/game/core/SaveManager';
+import {
+  areAllGrandSkillsMaxed,
+  areAllSkillsMaxed,
+  computeEffectiveStats,
+  computeSkillNodeCost,
+  countAffordableSkills,
+  getBaseMaxLevel,
+  getEffectiveMaxLevel,
+  isSkillNodeVisible,
+  ProgressionSystem,
+} from './ProgressionSystem';
+
+function createMemoryStorage(): {
+  storage: StorageBackend;
+  store: Map<string, string>;
+} {
+  const store = new Map<string, string>();
+  return {
+    store,
+    storage: {
+      getItem: (key) => store.get(key) ?? null,
+      setItem: (key, value) => {
+        store.set(key, value);
+      },
+      removeItem: (key) => {
+        store.delete(key);
+      },
+    },
+  };
+}
+
+describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration', () => {
+  it('guarantees brisk Run 1 buyability (>= 2 Lv1 skills affordable from starter Mushroom Soup income)', () => {
+    const mushroomSoup = RECIPES.find((r) => r.id === 'mushroom_soup')!;
+    // Typical 30s starter Run 1 harvests ~16-24 mushrooms -> 8-12 bowls of Mushroom Soup (40-60 G)
+    const conservativeRun1Gold = mushroomSoup.sellPriceGold * 8;
+    const solidRun1Gold = mushroomSoup.sellPriceGold * 12;
+    expect(conservativeRun1Gold).toBeGreaterThanOrEqual(40);
+
+    const spatulaLv1 = computeSkillNodeCost(SKILL_NODES_BY_ID.get('top_sharp_spatula')!, 0).gold ?? 0;
+    const heatLv1 = computeSkillNodeCost(SKILL_NODES_BY_ID.get('bottom_high_heat')!, 0).gold ?? 0;
+    const pricingLv1 = computeSkillNodeCost(SKILL_NODES_BY_ID.get('left_gourmet_pricing')!, 0).gold ?? 0;
+
+    // Even a conservative Run 1 (40 G) buys >= 2 Lv1 skills immediately; a solid Run 1 (60 G) buys 3!
+    expect(spatulaLv1 + heatLv1).toBeLessThanOrEqual(conservativeRun1Gold);
+    expect(spatulaLv1 + heatLv1 + pricingLv1).toBeLessThanOrEqual(solidRun1Gold);
+  });
+
+  it('enforces dual-path (34-base vs 38-grand) stat caps, monotonic dish tiers, zero cross-biome bottlenecks, and 8-hat HP invariant', () => {
+    // 1) All 24 recipes across Biomes 2-6 are strictly biome self-contained
+    for (const recipe of RECIPES) {
+      if (recipe.biomeId === 'fungal_foyer') continue;
+      for (const req of recipe.ingredients) {
+        const ing = INGREDIENTS_BY_ID.get(req.ingredientId);
+        expect(ing?.biomeId, `${recipe.id} should only use ${recipe.biomeId} ingredients`).toBe(
+          recipe.biomeId,
+        );
+      }
+    }
+
+    // 2) Recipe sellPriceGold strictly increases across tiers T1..T24
+    const sortedRecipes = [...RECIPES].sort((a, b) => a.tier - b.tier);
+    for (let i = 1; i < sortedRecipes.length; i += 1) {
+      expect(sortedRecipes[i]!.sellPriceGold).toBeGreaterThan(
+        sortedRecipes[i - 1]!.sellPriceGold,
+      );
+    }
+
+    // 3) 34-node base cap stats vs 38-node full cap stats
+    const baseMaxLevels: Record<string, number> = {};
+    const grandMaxLevels: Record<string, number> = {};
+    let baseGoldTotal = 0;
+    let grandGoldTotal = 0;
+
+    for (const node of SKILL_TREE_NODES) {
+      const baseCap = getBaseMaxLevel(node);
+      if (baseCap > 0) baseMaxLevels[node.id] = baseCap;
+      grandMaxLevels[node.id] = node.maxLevel;
+
+      for (let lv = 0; lv < node.maxLevel; lv += 1) {
+        const g = computeSkillNodeCost(node, lv).gold ?? 0;
+        grandGoldTotal += g;
+        if (lv < baseCap) {
+          baseGoldTotal += g;
+        }
+      }
+    }
+
+    const baseStats = computeEffectiveStats(baseMaxLevels);
+    const grandStats = computeEffectiveStats(grandMaxLevels);
+
+    // 8 Chef Hats HP invariant (HUD clamps at 8 hats -> maxHp MUST be 200)
+    expect(SKILL_NODES_BY_ID.get('top_hearty_apron')!.maxLevel).toBe(4);
+    expect(baseStats.maxHp).toBe(200);
+    expect(grandStats.maxHp).toBe(200);
+
+    // Run duration capped at 120s (base) and 135s (grand)
+    expect(baseStats.runDurationSec).toBe(120);
+    expect(grandStats.runDurationSec).toBe(135);
+
+    // Meaningful combat & economy jump from Biome 4 clear -> Biome 5/6 mastery
+    expect(baseStats.damage).toBeGreaterThanOrEqual(95);
+    expect(baseStats.damage).toBeLessThanOrEqual(120);
+    expect(grandStats.damage).toBeGreaterThanOrEqual(300);
+    expect(grandStats.damage).toBeLessThanOrEqual(380);
+    expect(grandStats.dishPriceMult).toBeGreaterThan(baseStats.dishPriceMult);
+    expect(grandStats.cauldronBatchSize).toBe(6);
+    expect(baseStats.cauldronBatchSize).toBe(4);
+
+    // Multi-tier gold sink: base 34 nodes ~900M+ G, full 38 nodes >> base (consumes Fire & Ice gold cleanly)
+    expect(baseGoldTotal).toBeGreaterThan(500_000_000);
+    expect(grandGoldTotal).toBeGreaterThan(baseGoldTotal * 10);
+
+    // Combat pacing sanity: Biome 6 T3 (3300 HP) takes <= 12 base swings at 38-node max damage
+    const b6T3 = ENEMIES.find((e) => e.id === 'frost_salmon')!;
+    expect(Math.ceil(b6T3.maxHp / grandStats.damage)).toBeLessThanOrEqual(12);
+
+    // All 6 Fire & Ice monsters carry opt-in procedural anim config and peaceful wander AI
+    const fireIceEnemies = ENEMIES.filter(
+      (e) => e.biomeId === 'sizzling_volcano' || e.biomeId === 'frostbite_freezer',
+    );
+    expect(fireIceEnemies).toHaveLength(6);
+    for (const enemy of fireIceEnemies) {
+      expect(enemy.anim).toBeDefined();
+      expect(enemy.contactDamage).toBe(0);
+      expect(enemy.aiType).toBe('wander');
+    }
+  });
+
+  it('strictly gates late-tier refinements & 4 inner-ring nodes behind sizzling_volcano unlock and splits Master Chef (34) vs Grand Gastronomist (38)', () => {
+    const progression = new ProgressionSystem();
+    const richCurrencies: Record<CurrencyType, number> = {
+      gold: 1_000_000_000_000,
+      greenGems: 100_000,
+      redGems: 10_000,
+    };
+
+    const innerRingIds = [
+      'top_obsidian_cleaver',
+      'right_portal_surge',
+      'left_royal_tip_jar',
+      'bottom_master_flame',
+    ];
+    const refinedOldIds = [
+      'top_sharp_spatula',
+      'right_mob_density',
+      'left_gourmet_pricing',
+      'bottom_high_heat',
+    ];
+
+    // Before Biome 5 unlock: inner-ring nodes are hidden and return late_locked
+    for (const id of innerRingIds) {
+      const node = SKILL_NODES_BY_ID.get(id)!;
+      expect(isSkillNodeVisible(node, false)).toBe(false);
+      expect(getEffectiveMaxLevel(node, false)).toBe(0);
+      expect(isSkillNodeVisible(node, true)).toBe(true);
+      expect(getEffectiveMaxLevel(node, true)).toBe(node.maxLevel);
+    }
+
+    // Buy all 34 base nodes up to base cap while lateUnlocked = false
+    const levels: Record<string, number> = {};
+    for (const node of SKILL_TREE_NODES) {
+      const baseCap = getBaseMaxLevel(node);
+      if (baseCap > 0) {
+        levels[node.id] = baseCap;
+      }
+    }
+
+    // Master Chef is achieved at 34 base nodes, Grand Gastronomist is NOT yet achieved
+    expect(areAllSkillsMaxed(levels)).toBe(true);
+    expect(areAllGrandSkillsMaxed(levels)).toBe(false);
+
+    // countAffordableSkills(levels, rich, false) MUST be 0 (no ghost badge for hidden/late-locked tiers!)
+    expect(countAffordableSkills(levels, richCurrencies, false)).toBe(0);
+    // Once lateUnlocked = true, all 8 late-tier targets (4 inner-ring + 4 old refinements) become affordable!
+    expect(countAffordableSkills(levels, richCurrencies, true)).toBe(8);
+
+    // Attempting to buy any inner-ring node or old refinement while lateUnlocked = false returns 'late_locked'
+    for (const id of [...innerRingIds, ...refinedOldIds]) {
+      const res = progression.purchaseSkillNode(id, levels, { ...richCurrencies }, false);
+      expect(res.ok).toBe(false);
+      expect(res.reason).toBe('late_locked');
+    }
+
+    // Unlocking lateUnlocked = true permits purchasing every remaining level up to Grand Gastronomist
+    for (const node of SKILL_TREE_NODES) {
+      while ((levels[node.id] ?? 0) < node.maxLevel) {
+        const res = progression.purchaseSkillNode(node.id, levels, richCurrencies, true);
+        expect(res.ok, `Failed to purchase late tier of ${node.id}: ${res.reason}`).toBe(true);
+      }
+    }
+    expect(areAllGrandSkillsMaxed(levels)).toBe(true);
+    expect(countAffordableSkills(levels, richCurrencies, true)).toBe(0);
+  });
+
+  it('migrates v2 saves cleanly to v3 and backfills Biome 5 / Biome 6 unlocks for veteran clears + fires one-time kitchen toast', () => {
+    // Case A: Veteran cleared Candy Caverns (Biome 4) on v2 -> migrates to v3 & unlocks sizzling_volcano
+    const { storage, store } = createMemoryStorage();
+    const v2VeteranCandy = {
+      version: 2,
+      updatedAtIso: '2026-11-01T00:00:00.000Z',
+      currencies: { gold: 9_999_999, greenGems: 250, redGems: 40 },
+      inventory: { sugar_dough: 12 },
+      cookedDishes: {},
+      seasoningBags: 5,
+      seasonedDishCount: 0,
+      unlockedBiomes: [
+        'fungal_foyer',
+        'seafood_sewers',
+        'juicy_jungle',
+        'candy_caverns',
+      ],
+      clearedBiomes: [
+        'fungal_foyer',
+        'seafood_sewers',
+        'juicy_jungle',
+        'candy_caverns',
+      ],
+      selectedBiomeId: 'candy_caverns',
+      unlockedRecipes: ['mushroom_soup'],
+      selectedRecipeId: 'mushroom_soup',
+      skillLevels: { top_sharp_spatula: 5 },
+      activeQuests: [],
+      unlockedAchievements: ['candy_caverns_clear'],
+      totalRunsCompleted: 28,
+      introSeen: true,
+      endingSeen: true,
+      settings: { locale: 'zh', autoAttack: true },
+    };
+    store.set('test_v2_veteran', JSON.stringify(v2VeteranCandy));
+
+    const saveMgr = new SaveManager('test_v2_veteran', storage);
+    const loaded = saveMgr.load();
+    expect(saveMgr.getLastLoadOutcome()).toBe('migrated');
+    expect(loaded.version).toBe(SAVE_SCHEMA_VERSION);
+    expect(loaded.lateTierNoticeSeen).toBe(false);
+
+    const engine = new GameEngine(new SaveManager('test_v2_veteran', storage));
+    const snap = engine.getSnapshot();
+    expect(snap.unlockedBiomes).toContain('sizzling_volcano');
+    expect(snap.unlockedBiomes).not.toContain('frostbite_freezer');
+    expect(snap.lateTierUnlocked).toBe(true);
+
+    // Entering kitchen shows one-time late-tier unlock toast & marks lateTierNoticeSeen persisted
+    engine.goToScene('kitchen');
+    expect(engine.getSnapshot().uiNotice?.text).toContain('冰火双章');
+    engine.destroy();
+
+    // Case B: Veteran cleared both Candy Caverns and Sizzling Volcano -> chained backfill unlocks Frostbite Freezer too!
+    const { storage: storageB, store: storeB } = createMemoryStorage();
+    storeB.set(
+      'test_v2_chain',
+      JSON.stringify({
+        ...v2VeteranCandy,
+        clearedBiomes: [
+          'fungal_foyer',
+          'seafood_sewers',
+          'juicy_jungle',
+          'candy_caverns',
+          'sizzling_volcano',
+        ],
+      }),
+    );
+    const engineB = new GameEngine(new SaveManager('test_v2_chain', storageB));
+    expect(engineB.getSnapshot().unlockedBiomes).toHaveLength(BIOMES.length);
+    expect(engineB.getSnapshot().unlockedBiomes).toContain('sizzling_volcano');
+    expect(engineB.getSnapshot().unlockedBiomes).toContain('frostbite_freezer');
+    engineB.destroy();
+  });
+});

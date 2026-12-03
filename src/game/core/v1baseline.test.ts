@@ -34,17 +34,17 @@ function createMemoryStorage(): StorageBackend {
   };
 }
 
-describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
-  it('contains complete 1:1 original data volume (4 Biomes, 12 Monsters, 12 Ingredients, 16 Recipes, 4 Signatures, 9 Achievements)', () => {
+describe('Phase 3/4 Full Content Baseline Regression', () => {
+  it('contains complete 6-biome data volume (6 Biomes, 18 Monsters, 18 Ingredients, 24 Recipes, 4 Signatures, 12 Achievements)', () => {
     const res = validateGameData();
     expect(res.errors).toEqual([]);
     expect(res.ok).toBe(true);
-    expect(BIOMES).toHaveLength(4);
-    expect(ENEMIES).toHaveLength(12);
-    expect(INGREDIENTS).toHaveLength(12);
-    expect(RECIPES).toHaveLength(16);
+    expect(BIOMES).toHaveLength(6);
+    expect(ENEMIES).toHaveLength(18);
+    expect(INGREDIENTS).toHaveLength(18);
+    expect(RECIPES).toHaveLength(24);
     expect(SIGNATURE_SKILLS).toHaveLength(4);
-    expect(ACHIEVEMENTS).toHaveLength(9);
+    expect(ACHIEVEMENTS).toHaveLength(12);
   });
 
   it('enforces atomic anti-double-spend skill purchases and scales stats across all 4 stove branches', () => {
@@ -69,15 +69,16 @@ describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
     engine.grantDebugCurrency('redGems', 10);
     expect(engine.purchaseSkill('top_sig_chain_lightning')).toBe(false);
 
-    // Max all skills -> 345° near-full-circle sweep, 150s run duration (incl. Golden Hour Lv3), Master Chef achievement
+    // Max all skills -> 345° near-full-circle sweep, 135s run duration (incl. late-tier refinement), Master Chef + Grand Gastronomist
     engine.maxAllSkills();
     const maxed = engine.getSnapshot();
     expect(maxed.effectiveStats.attackArcDeg).toBe(345);
-    expect(maxed.effectiveStats.runDurationSec).toBe(120);
+    expect(maxed.effectiveStats.runDurationSec).toBe(135);
     expect(maxed.effectiveStats.goblinCookCount).toBe(2);
     expect(maxed.effectiveStats.goblinServerCount).toBe(2);
     expect(maxed.unlockedSignatureSkills).toHaveLength(4);
     expect(maxed.unlockedAchievements).toContain('master_chef');
+    expect(maxed.unlockedAchievements).toContain('grand_gastronomist');
     engine.destroy();
   });
 
@@ -100,28 +101,35 @@ describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
     engine.destroy();
   });
 
-  it('unlocks all 9 original achievements via all 4 signature skills, all 4 biome clears, and Master Chef + triggers Candy Caverns ending', () => {
+  it('unlocks all 12 achievements via all 4 signature skills, all 6 biome clears, Master Chef & Grand Gastronomist + triggers Candy Caverns ending', () => {
     const engine = new GameEngine(
-      new SaveManager('test_v1_9ach', createMemoryStorage()),
+      new SaveManager('test_v1_12ach', createMemoryStorage()),
     );
     engine.setGodMode(true);
     engine.setAutoAttack(true);
     engine.goToScene('kitchen');
-    engine.maxAllSkills(); // unlocks master_chef + all 4 signature skills
+    engine.maxAllSkills(); // unlocks master_chef + grand_gastronomist + all 4 signature skills
 
-    // Clear all 4 biomes sequentially while triggering all 4 signature skills in combat
+    // Clear all 6 biomes sequentially while triggering all 4 signature skills in combat
     const biomeOrder: BiomeId[] = [
       'fungal_foyer',
       'seafood_sewers',
       'juicy_jungle',
       'candy_caverns',
+      'sizzling_volcano',
+      'frostbite_freezer',
     ];
 
     for (const biomeId of biomeOrder) {
       expect(engine.enterBiomeDungeon(biomeId)).toBe(true);
       const s0 = engine.getSnapshot();
       expect(s0.run.biomeId).toBe(biomeId);
-      if (biomeId === 'seafood_sewers' || biomeId === 'candy_caverns') {
+      if (
+        biomeId === 'seafood_sewers' ||
+        biomeId === 'candy_caverns' ||
+        biomeId === 'sizzling_volcano' ||
+        biomeId === 'frostbite_freezer'
+      ) {
         expect(s0.diagnostics.trapCount).toBeGreaterThanOrEqual(2);
       } else {
         expect(s0.diagnostics.trapCount).toBe(0);
@@ -172,8 +180,8 @@ describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
     }
 
     const finalSnap = engine.getSnapshot();
-    expect(finalSnap.clearedBiomes).toHaveLength(4);
-    expect(finalSnap.unlockedAchievements).toHaveLength(9);
+    expect(finalSnap.clearedBiomes).toHaveLength(6);
+    expect(finalSnap.unlockedAchievements).toHaveLength(12);
     for (const ach of ACHIEVEMENTS) {
       expect(
         finalSnap.unlockedAchievements,
@@ -181,9 +189,9 @@ describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
       ).toContain(ach.id);
     }
 
-    // Extreme values stability test (maxed skills + 5x speed in Candy Caverns with traps & projectiles)
+    // Extreme values stability test (maxed skills + 5x speed in Frostbite Freezer with traps)
     engine.setMoveSpeedMultiplier(5);
-    expect(engine.enterBiomeDungeon('candy_caverns')).toBe(true);
+    expect(engine.enterBiomeDungeon('frostbite_freezer')).toBe(true);
     engine.input.setVirtualKey('KeyD', true);
     engine.input.setVirtualKey('KeyS', true);
     for (let i = 0; i < 180; i += 1) {
@@ -284,7 +292,7 @@ describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
     engine.destroy();
   });
 
-  it('registers complete Phase 3.6 hand-drawn art & SVG assets with every file present on disk', () => {
+  it('registers complete hand-drawn WebP art & sprite assets (126 URLs across 6 biomes) with every file present on disk', () => {
     const publicDir = resolve(process.cwd(), 'public');
     const allUrls = new Set<string>([
       ...Object.values(ART_ASSETS),
@@ -293,7 +301,7 @@ describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
       ...SKILL_TREE_NODES.map((n) => getSkillNodeSpriteUrl(n.id)),
     ]);
 
-    expect(allUrls.size).toBe(95);
+    expect(allUrls.size).toBe(126);
     for (const url of allUrls) {
       const assetsIdx = url.indexOf('assets/');
       const rel = assetsIdx >= 0 ? url.slice(assetsIdx) : url.replace(/^\//, '');
@@ -307,7 +315,7 @@ describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
   });
 
   it('aligns with original Chef Knight cozy rules: peaceful monsters, Tier-1-only Layer 1 spawns, default auto-attack, and smart kitchen recipe selection', () => {
-    // 1) All 12 monsters have 0 contact damage (only Carnivorous Plant uses telegraphed snapper bite)
+    // 1) All 18 monsters have 0 contact damage (only Carnivorous Plant uses telegraphed snapper bite)
     for (const enemy of ENEMIES) {
       expect(enemy.contactDamage, `${enemy.id} should not deal contact damage`).toBe(0);
     }
@@ -333,7 +341,7 @@ describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
     engine.destroy();
   });
 
-  it('supports Phase 3.8: formatNumber K/M/B/T, 23 unique stove nodes, Seasoning Station 3x payout, Gamepad safety, and 4-step Onboarding Guide Ribbon', () => {
+  it('supports Phase 3.8/4: formatNumber K/M/B/T, 38 unique stove nodes, Seasoning Station 3x payout, Gamepad safety, and 4-step Onboarding Guide Ribbon', () => {
     // 1) Large number formatting keeps exact digits < 10_000 and scales cleanly above
     expect(formatNumber(0)).toBe('0');
     expect(formatNumber(9999)).toBe('9999');
@@ -343,8 +351,8 @@ describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
     expect(formatNumber(5_000_000_000_000)).toBe('5T');
     expect(formatNumber(6_220_000_000_000_000)).toBe('6.22Qa');
 
-    // 2) Expanded 34-node Four-Way Stove Skill Tree has zero overlapping grid coordinates
-    expect(SKILL_TREE_NODES).toHaveLength(34);
+    // 2) Expanded 38-node Four-Way Stove Skill Tree has zero overlapping grid coordinates
+    expect(SKILL_TREE_NODES).toHaveLength(38);
     const coordKeys = new Set(
       SKILL_TREE_NODES.map((n) => `${n.stovePos.x},${n.stovePos.y}`),
     );
@@ -367,7 +375,7 @@ describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
     engine.grantDebugIngredient('mushroom', 2);
     expect(engine.getSnapshot().onboardingHint).toContain('3/4');
 
-    engine.grantDebugCurrency('gold', 200);
+    engine.grantDebugCurrency('gold', 1000);
     engine.grantDebugCurrency('redGems', 2);
     expect(engine.getSnapshot().onboardingHint).toContain('4/4');
 
@@ -406,11 +414,11 @@ describe('Phase 3 v1.0-clone-baseline Full Regression', () => {
     engine.maxAllSkills();
     const maxed = engine.getSnapshot().effectiveStats;
     expect(maxed.portalQuotaMult).toBeLessThan(0.6);
-    expect(maxed.cauldronBatchSize).toBe(4);
+    expect(maxed.cauldronBatchSize).toBe(6);
     expect(maxed.signaturePowerMult).toBeGreaterThanOrEqual(1.5);
     expect(maxed.signaturePowerMult).toBeLessThan(2.0);
     expect(maxed.signatureCooldownMult).toBeLessThan(0.6);
-    expect(maxed.dishPriceMult).toBeGreaterThan(20);
+    expect(maxed.dishPriceMult).toBeGreaterThan(250);
 
     engine.destroy();
   });

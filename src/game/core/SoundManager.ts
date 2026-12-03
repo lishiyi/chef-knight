@@ -74,13 +74,19 @@ export function getEnemyDeathSfx(enemyDefId: string): SfxKind {
     case 'pineapple_golem':
     case 'melon_boar':
     case 'gummy_knight':
+    case 'lava_steak':
+    case 'ice_cube_slime':
+    case 'snow_cone_yeti':
       return 'kill_crunch';
     case 'sewer_prawn':
     case 'ink_squid':
     case 'carnivorous_plant':
+    case 'frost_salmon':
       return 'kill_splash';
     case 'marshmallow_puff':
     case 'spider_eggs':
+    case 'chili_imp':
+    case 'ember_dragonet':
       return 'kill_pop';
     default:
       return 'kill';
@@ -212,6 +218,54 @@ const BIOME_MUSIC_PROFILES: Record<BiomeId, BiomeMusicProfile> = {
       [0, 4, 7],
     ],
     swingFactor: 0.03,
+  },
+  // D Phrygian fiery volcanic brass-pulse groove (fallback before bgm_volcano.mp3 loads)
+  sizzling_volcano: {
+    rootHz: 293.66,
+    baseStepSec: 0.182,
+    leadWave: 'sawtooth',
+    leadFilterHz: 1950,
+    leadOffsets: [
+      0, 1, null, 5, 7, null, 8, 7,
+      5, null, 3, 1, 0, null, 7, null,
+      0, 1, 5, 7, 12, null, 10, 8,
+      7, 5, 3, 1, 0, null, 1, null,
+    ],
+    bassOffsets: [
+      -12, -12, -11, -11, -7, -7, -11, -9,
+      -12, -12, -5, -7, -11, -7, -12, -12,
+    ],
+    chords: [
+      [0, 3, 7],
+      [1, 5, 8],
+      [-2, 1, 5],
+      [0, 3, 7],
+    ],
+    swingFactor: 0.05,
+  },
+  // F# Natural Minor sparkling crystalline winter dance (fallback before bgm_freezer.mp3 loads)
+  frostbite_freezer: {
+    rootHz: 369.99,
+    baseStepSec: 0.214,
+    leadWave: 'sine',
+    leadFilterHz: 2750,
+    leadOffsets: [
+      0, null, 3, 7, 10, null, 12, 10,
+      7, null, 5, 3, 2, null, 7, null,
+      0, 3, 7, 12, 15, null, 14, 12,
+      10, 7, 5, 3, 0, null, null, null,
+    ],
+    bassOffsets: [
+      -12, -12, -9, -9, -5, -5, -7, -7,
+      -12, -12, -4, -4, -5, -7, -12, -12,
+    ],
+    chords: [
+      [0, 3, 7],
+      [-4, 0, 3],
+      [-5, -2, 2],
+      [-7, -4, 0],
+    ],
+    swingFactor: 0.02,
   },
 };
 
@@ -1311,7 +1365,7 @@ export class SoundManager {
           this.noiseBurst(ctx, time, 0.026, hatGain, 'bandpass', 3800, 3200, 1.0, 0.12, 'bgm');
         }
 
-        // 5) Biome environmental ambience accents (water drips / jungle warbles / candy chimes)
+        // 5) Biome environmental ambience accents (water drips / jungle warbles / candy chimes / embers / ice bells)
         if (step % 11 === 5) {
           const ambPan = (Math.random() - 0.5) * 1.2;
           if (this.bgmBiome === 'seafood_sewers') {
@@ -1323,6 +1377,13 @@ export class SoundManager {
           } else if (this.bgmBiome === 'candy_caverns') {
             const cHz = 1568 + (step % 3) * 196;
             this.tone(ctx, 'sine', cHz, cHz * 1.005, time + 0.04, 0.18, 0.0065, 'bgm', 2800, ambPan);
+          } else if (this.bgmBiome === 'sizzling_volcano') {
+            this.noiseBurst(ctx, time + 0.04, 0.055, 0.009, 'bandpass', 2400, 1400, 1.4, ambPan, 'bgm');
+            const vHz = 195 + Math.random() * 45;
+            this.tone(ctx, 'triangle', vHz, vHz * 0.72, time + 0.04, 0.14, 0.008, 'bgm', 750, ambPan);
+          } else if (this.bgmBiome === 'frostbite_freezer') {
+            const iHz = 1480 + (step % 4) * 220;
+            this.tone(ctx, 'sine', iHz, iHz * 1.01, time + 0.04, 0.24, 0.007, 'bgm', 3400, ambPan);
           } else {
             const fHz = 587.33;
             this.tone(ctx, 'sine', fHz, fHz * 0.99, time + 0.05, 0.24, 0.006, 'bgm', 1400, ambPan);

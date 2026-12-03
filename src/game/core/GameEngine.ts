@@ -286,6 +286,13 @@ export class GameEngine {
           this.slowMoTimerSec = 0;
           this.loadSceneLayout(this.buildKitchenLayout());
           this.renderer.triggerIrisTransition(0.5, 0.5, 0.34);
+          if (this.isLateTierUnlocked() && !this.saveData.lateTierNoticeSeen) {
+            this.saveData.lateTierNoticeSeen = true;
+            this.saveManager.save(this.saveData);
+            this.showNotice(
+              '✨ 冰火双章与内环高阶精炼已解锁！打开炉灶技能树查看新节点',
+            );
+          }
         },
       })
       .register('dungeon', {
@@ -571,12 +578,17 @@ export class GameEngine {
     this.flushSnapshotNow();
   }
 
+  private isLateTierUnlocked(): boolean {
+    return this.saveData.unlockedBiomes.includes('sizzling_volcano');
+  }
+
   /** Atomic skill tree node purchase (Phase 5 #4 anti-double-spend). */
   purchaseSkill(nodeId: string): boolean {
     const res = this.progressionSystem.purchaseSkillNode(
       nodeId,
       this.saveData.skillLevels,
       this.saveData.currencies,
+      this.isLateTierUnlocked(),
     );
     if (!res.ok || res.newLevel === undefined) {
       return false;
@@ -596,6 +608,9 @@ export class GameEngine {
 
     if (res.allMaxedNow) {
       this.unlockAchievement('master_chef');
+    }
+    if (res.allGrandMaxedNow) {
+      this.unlockAchievement('grand_gastronomist');
     }
 
     this.markSnapshotDirty();
@@ -1001,14 +1016,14 @@ export class GameEngine {
       }
     }
     this.saveManager.save(this.saveData);
-    this.showNotice('🗺️ 已解锁全部 4 大生态区域！');
+    this.showNotice(`🗺️ 已解锁全部 ${BIOMES.length} 大生态区域！`);
   }
 
   unlockAllRecipes(): void {
     for (const recipe of RECIPES) {
       this.unlockRecipe(recipe.id);
     }
-    this.showNotice('📖 已解锁全部 16 道原版料理！');
+    this.showNotice(`📖 已解锁全部 ${RECIPES.length} 道料理！`);
   }
 
   unlockAllBiome1Recipes(): void {
@@ -1030,7 +1045,8 @@ export class GameEngine {
     }
     this.saveManager.save(this.saveData);
     this.unlockAchievement('master_chef');
-    this.showNotice('🔥 四向炉灶技能树已全部点满！（成就 Master Chef 解锁）');
+    this.unlockAchievement('grand_gastronomist');
+    this.showNotice('🔥 四向炉灶技能树已全部点满！（Master Chef & 冰火食神 解锁）');
   }
 
   setControlMode(mode: ControlMode): void {
@@ -1278,6 +1294,7 @@ export class GameEngine {
       unlockedRecipes: [...this.saveData.unlockedRecipes],
       unlockedSignatureSkills: [...this.effectiveStats.unlockedSignatureSkills],
       skillLevels: { ...this.saveData.skillLevels },
+      lateTierUnlocked: this.isLateTierUnlocked(),
       activeQuests: this.saveData.activeQuests.map((q) => ({ ...q })),
       claimableQuestCount: this.progressionSystem.countClaimable(
         this.saveData.activeQuests,
@@ -1285,6 +1302,7 @@ export class GameEngine {
       affordableSkillCount: countAffordableSkills(
         this.saveData.skillLevels,
         this.saveData.currencies,
+        this.isLateTierUnlocked(),
       ),
       hasExistingSaveProgress,
       totalRunsCompleted: this.saveData.totalRunsCompleted,

@@ -65,15 +65,38 @@ export interface ComputedStats {
   readonly unlockedSignatureSkills: readonly SignatureSkillId[];
 }
 
+/** Returns the original pre-Biome-5 max level for a node (0 for new inner-ring late-only nodes). */
+export function getBaseMaxLevel(node: SkillNodeDef): number {
+  return node.lateTier ? node.lateTier.fromLevel : node.maxLevel;
+}
+
+/** Returns the currently purchasable max level respecting whether late-tier Fire & Ice refinements are unlocked. */
+export function getEffectiveMaxLevel(
+  node: SkillNodeDef,
+  lateUnlocked: boolean,
+): number {
+  return lateUnlocked ? node.maxLevel : getBaseMaxLevel(node);
+}
+
+/** Inner-ring late-only nodes stay hidden until Biome 4 is cleared (Biome 5 unlocked). */
+export function isSkillNodeVisible(
+  node: SkillNodeDef,
+  lateUnlocked: boolean,
+): boolean {
+  return getEffectiveMaxLevel(node, lateUnlocked) > 0;
+}
+
 /** Counts how many skill tree nodes the player can currently unlock or upgrade right now. */
 export function countAffordableSkills(
   skillLevels: Readonly<Record<string, number>>,
   currencies: Readonly<Record<CurrencyType, number>>,
+  lateUnlocked: boolean = false,
 ): number {
   let count = 0;
   for (const node of SKILL_TREE_NODES) {
+    const cap = getEffectiveMaxLevel(node, lateUnlocked);
     const level = skillLevels[node.id] ?? 0;
-    if (level >= node.maxLevel) continue;
+    if (level >= cap) continue;
     if (!arePrerequisitesMet(node, skillLevels)) continue;
     const cost = computeSkillNodeCost(node, level);
     if (canAffordCost(cost, currencies)) {
@@ -85,14 +108,31 @@ export function countAffordableSkills(
 
 /**
  * Computes currency costs for a skill node level.
- * Gold scales steeply with `node.costGrowth` for incremental depth, while Green & Red Gems
- * follow gentler curves so maxing every node (Master Chef) stays realistically achievable.
+ * - Levels below `lateTier.fromLevel` use the original baseCost × costGrowth curve (gentle gem curve).
+ * - Levels at or above `lateTier.fromLevel` switch to the late-tier Fire & Ice gold curve, with
+ *   optional one-time `unlockGems` on the very first late level (`level === fromLevel`).
  */
 export function computeSkillNodeCost(
   node: SkillNodeDef,
   currentLevel: number,
 ): CurrencyCost {
   const lv = Math.max(0, currentLevel);
+  if (node.lateTier && lv >= node.lateTier.fromLevel) {
+    const step = lv - node.lateTier.fromLevel;
+    const out: Partial<Record<CurrencyType, number>> = {
+      gold: Math.max(1, Math.round(node.lateTier.baseGold * Math.pow(node.lateTier.growth, step))),
+    };
+    if (step === 0 && node.lateTier.unlockGems) {
+      if (node.lateTier.unlockGems.greenGems && node.lateTier.unlockGems.greenGems > 0) {
+        out.greenGems = node.lateTier.unlockGems.greenGems;
+      }
+      if (node.lateTier.unlockGems.redGems && node.lateTier.unlockGems.redGems > 0) {
+        out.redGems = node.lateTier.unlockGems.redGems;
+      }
+    }
+    return out;
+  }
+
   const goldFactor = Math.pow(node.costGrowth, lv);
   const greenFactor = Math.pow(1 + Math.min(0.65, (node.costGrowth - 1) * 0.22), lv);
   const redFactor = Math.pow(1 + Math.min(0.38, (node.costGrowth - 1) * 0.11), lv);
@@ -142,7 +182,24 @@ export function canAffordCost(
   return true;
 }
 
+/** Original `Master Chef` achievement: all 34 base skill nodes reached their original base cap. */
 export function areAllSkillsMaxed(
+  skillLevels: Readonly<Record<string, number>>,
+): boolean {
+  let checked = 0;
+  for (const node of SKILL_TREE_NODES) {
+    const baseCap = getBaseMaxLevel(node);
+    if (baseCap <= 0) continue;
+    checked += 1;
+    if ((skillLevels[node.id] ?? 0) < baseCap) {
+      return false;
+    }
+  }
+  return checked > 0;
+}
+
+/** Expansion `Grand Gastronomist` achievement: all 38 skill nodes maxed including late-tier refinements. */
+export function areAllGrandSkillsMaxed(
   skillLevels: Readonly<Record<string, number>>,
 ): boolean {
   for (const node of SKILL_TREE_NODES) {
@@ -343,10 +400,11 @@ export function computeEffectiveStats(
 
 export interface PurchaseSkillResult {
   readonly ok: boolean;
-  readonly reason?: 'unknown' | 'maxed' | 'locked' | 'insufficient_funds';
+  readonly reason?: 'unknown' | 'maxed' | 'locked' | 'late_locked' | 'insufficient_funds';
   readonly newLevel?: number;
   readonly costPaid?: CurrencyCost;
   readonly allMaxedNow?: boolean;
+  readonly allGrandMaxedNow?: boolean;
 }
 
 /**
@@ -375,13 +433,14 @@ export class ProgressionSystem implements IGameSystem {
   }
 
   /**
-   * Atomically validates prerequisites, max level, and 3-currency balance,
-   * deducts cost, and increments skill level (Phase 5 #4 anti-double-spend).
+   * Atomically validates prerequisites, max level (including Biome 5 late-tier gate),
+   * and 3-currency balance, deducts cost, and increments skill level (anti-double-spend).
    */
   purchaseSkillNode(
     nodeId: string,
     skillLevels: Record<string, number>,
     currencies: Record<CurrencyType, number>,
+    lateUnlocked: boolean = false,
   ): PurchaseSkillResult {
     const node = SKILL_NODES_BY_ID.get(nodeId);
     if (!node) {
@@ -390,6 +449,10 @@ export class ProgressionSystem implements IGameSystem {
     const currentLevel = skillLevels[node.id] ?? 0;
     if (currentLevel >= node.maxLevel) {
       return { ok: false, reason: 'maxed' };
+    }
+    const effectiveMax = getEffectiveMaxLevel(node, lateUnlocked);
+    if (currentLevel >= effectiveMax) {
+      return { ok: false, reason: 'late_locked' };
     }
     if (!arePrerequisitesMet(node, skillLevels)) {
       return { ok: false, reason: 'locked' };
@@ -418,6 +481,7 @@ export class ProgressionSystem implements IGameSystem {
       newLevel,
       costPaid: cost,
       allMaxedNow: areAllSkillsMaxed(skillLevels),
+      allGrandMaxedNow: areAllGrandSkillsMaxed(skillLevels),
     };
   }
 

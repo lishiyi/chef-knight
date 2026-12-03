@@ -7,7 +7,9 @@ export type BiomeId =
   | 'fungal_foyer'
   | 'seafood_sewers'
   | 'juicy_jungle'
-  | 'candy_caverns';
+  | 'candy_caverns'
+  | 'sizzling_volcano'
+  | 'frostbite_freezer';
 
 export type CurrencyType = 'gold' | 'greenGems' | 'redGems';
 
@@ -39,7 +41,10 @@ export type AchievementId =
   | 'seafood_sewers_clear'
   | 'juicy_jungle_clear'
   | 'its_pizza_time'
+  | 'sizzling_volcano_clear'
+  | 'frostbite_freezer_clear'
   | 'master_chef'
+  | 'grand_gastronomist'
   | 'bolt_of_lightning'
   | 'they_see_me_rollin'
   | 'hammer_down'
@@ -52,7 +57,7 @@ export interface AchievementDef {
   readonly conditionZh: string;
 }
 
-/** 9 original Steam achievements used as Phase 3 regression checklist. */
+/** 9 original Steam achievements + 3 Fire & Ice expansion achievements (12 total). */
 export const ACHIEVEMENTS: readonly AchievementDef[] = [
   {
     id: 'fungal_foyer_clear',
@@ -79,10 +84,28 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     conditionZh: '打通糖果洞窟第 4 层并触发团圆结局。',
   },
   {
+    id: 'sizzling_volcano_clear',
+    name: 'Sizzling Volcano Clear',
+    nameZh: '炽焰铁板征服者',
+    conditionZh: '打通炽焰铁板熔炉第 4 层并击破黄金大宝箱。',
+  },
+  {
+    id: 'frostbite_freezer_clear',
+    name: 'Frostbite Freezer Clear',
+    nameZh: '极地冰厨传奇',
+    conditionZh: '打通霜雪冰窖第 4 层并击破黄金大宝箱。',
+  },
+  {
     id: 'master_chef',
     name: 'Master Chef',
     nameZh: '地牢大厨大师',
-    conditionZh: '点亮四向炉灶技能树中的全部节点。',
+    conditionZh: '点满原版四向炉灶技能树中的全部 34 枚基础节点。',
+  },
+  {
+    id: 'grand_gastronomist',
+    name: 'Grand Gastronomist',
+    nameZh: '冰火食神',
+    conditionZh: '点满包含冰火高阶精炼与内环在内的全部 38 枚炉灶节点。',
   },
   {
     id: 'bolt_of_lightning',

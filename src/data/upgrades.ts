@@ -41,6 +41,23 @@ export type UpgradeEffectStat =
   | 'goblin_assistant_serve'
   | 'master_spice_craft';
 
+/**
+ * Optional late-game refinement / inner-ring pricing curve unlocked after clearing Biome 4
+ * (unlocking Biome 5 Sizzling Volcano).
+ * - For expanded original nodes: `fromLevel` equals the original maxLevel (e.g. 5).
+ * - For new inner-ring nodes: `fromLevel` is 0 (hidden until Biome 5 unlocks), with optional
+ *   one-time `unlockGems` on Lv1 to give Biome 5-6 chests a rewarding gem sink.
+ */
+export interface SkillLateTierConfig {
+  readonly fromLevel: number;
+  readonly baseGold: number;
+  readonly growth: number;
+  readonly unlockGems?: {
+    readonly greenGems?: number;
+    readonly redGems?: number;
+  };
+}
+
 export interface SkillNodeDef {
   readonly id: string;
   readonly branch: SkillBranch;
@@ -54,6 +71,7 @@ export interface SkillNodeDef {
   readonly baseCost: CurrencyCost;
   /** Exponential per-level cost growth multiplier (Gold uses full curve; Gems scale gently). */
   readonly costGrowth: number;
+  readonly lateTier?: SkillLateTierConfig;
   readonly effect: {
     readonly stat: UpgradeEffectStat;
     readonly valuePerLevel: number;
@@ -123,10 +141,11 @@ export const SIGNATURE_SKILLS: readonly SignatureSkillDef[] = [
 ];
 
 /**
- * Expanded Four-Way Stove Burner Skill Tree (28 symmetrical nodes across Top / Right / Left / Bottom).
- * Hooks up every stat including attack_range, attack_damage_mult, ingredient_drop_bonus,
- * serve_speed_mult, and late-game exponential dish pricing (K -> M -> B -> T -> Qa).
- * Maxing every node unlocks the original Steam achievement `Master Chef`.
+ * Full 38-node Four-Way Stove Burner Skill Tree:
+ * - 34 original base nodes (maxing all 34 to base caps unlocks `Master Chef`)
+ * - 4 symmetric old-node late-tier refinements (1 per branch, unlocked after Biome 4 clear)
+ * - 4 symmetric inner-ring nodes at (-1,-1), (1,-1), (-1,1), (1,1) (unlocked after Biome 4 clear;
+ *   maxing all 38 nodes unlocks `Grand Gastronomist`).
  */
 export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
   // === TOP: Combat, Reach, Multiplicative Damage, 4 Signature Skills & Mastery ===
@@ -135,13 +154,33 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     branch: 'top',
     name: 'Sharpened Spatula',
     nameZh: '开刃锅铲',
-    descriptionZh: '每级提升基础挥砍伤害 +5。',
-    maxLevel: 5,
+    descriptionZh: '每级提升基础挥砍伤害 +5（通关 4 区后开放 6–10 级炽焰精炼）。',
+    maxLevel: 10,
     prerequisites: [],
     stovePos: { x: 0, y: -1 },
     baseCost: { gold: 15 },
-    costGrowth: 2.35,
+    costGrowth: 3.2,
+    lateTier: { fromLevel: 5, baseGold: 150_000_000, growth: 2.5 },
     effect: { stat: 'attack_damage', valuePerLevel: 5, mode: 'add' },
+  },
+  {
+    id: 'top_obsidian_cleaver',
+    branch: 'top',
+    name: 'Obsidian Cleaver',
+    nameZh: '黑曜石锻刃',
+    descriptionZh: '冰火内环神技：每级使总攻击伤害再次指数叠乘 ×1.14（满级 ×1.93），畅快斩穿 5–6 区！',
+    maxLevel: 5,
+    prerequisites: ['top_sharp_spatula'],
+    stovePos: { x: -1, y: -1 },
+    baseCost: { gold: 800_000_000 },
+    costGrowth: 3.0,
+    lateTier: {
+      fromLevel: 0,
+      baseGold: 800_000_000,
+      growth: 3.0,
+      unlockGems: { greenGems: 15, redGems: 2 },
+    },
+    effect: { stat: 'attack_damage_mult', valuePerLevel: 1.14, mode: 'multiply' },
   },
   {
     id: 'top_wide_sweep',
@@ -152,8 +191,8 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     maxLevel: 5,
     prerequisites: ['top_sharp_spatula'],
     stovePos: { x: -1, y: -2 },
-    baseCost: { gold: 45, greenGems: 1 },
-    costGrowth: 2.4,
+    baseCost: { gold: 180, greenGems: 1 },
+    costGrowth: 3.6,
     effect: { stat: 'attack_arc_deg', valuePerLevel: 55, mode: 'add' },
   },
   {
@@ -165,8 +204,8 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     maxLevel: 5,
     prerequisites: ['top_sharp_spatula'],
     stovePos: { x: 1, y: -2 },
-    baseCost: { gold: 50, greenGems: 1 },
-    costGrowth: 2.45,
+    baseCost: { gold: 220, greenGems: 1 },
+    costGrowth: 3.6,
     effect: { stat: 'attack_speed', valuePerLevel: 0.15, mode: 'multiply' },
   },
   {
@@ -174,12 +213,12 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     branch: 'top',
     name: 'Hearty Apron',
     nameZh: '铁板围裙',
-    descriptionZh: '每级提升最大生命值 +25（抵御生态机关与食人花）并提升移动速度 +6%。',
+    descriptionZh: '每级提升最大生命值 +25（+1 顶厨师帽，满级 8 顶帽）并提升移动速度 +6%。',
     maxLevel: 4,
     prerequisites: ['top_sharp_spatula'],
     stovePos: { x: 0, y: -2 },
-    baseCost: { gold: 35 },
-    costGrowth: 2.5,
+    baseCost: { gold: 40 },
+    costGrowth: 3.4,
     effect: { stat: 'max_hp', valuePerLevel: 25, mode: 'add' },
   },
   {
@@ -191,8 +230,8 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     maxLevel: 4,
     prerequisites: ['top_wide_sweep'],
     stovePos: { x: -2, y: -2 },
-    baseCost: { gold: 280, greenGems: 2 },
-    costGrowth: 2.9,
+    baseCost: { gold: 4500, greenGems: 2 },
+    costGrowth: 4.5,
     effect: { stat: 'attack_range', valuePerLevel: 9, mode: 'add' },
   },
   {
@@ -204,8 +243,8 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     maxLevel: 5,
     prerequisites: ['top_quick_chop'],
     stovePos: { x: 2, y: -2 },
-    baseCost: { gold: 1000, greenGems: 2, redGems: 1 },
-    costGrowth: 3.6,
+    baseCost: { gold: 250_000, greenGems: 2, redGems: 1 },
+    costGrowth: 5.5,
     effect: { stat: 'attack_damage_mult', valuePerLevel: 1.24, mode: 'multiply' },
   },
   {
@@ -218,8 +257,8 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     maxLevel: 4,
     prerequisites: ['top_hearty_apron'],
     stovePos: { x: 0, y: -3 },
-    baseCost: { gold: 800, greenGems: 2, redGems: 1 },
-    costGrowth: 3.4,
+    baseCost: { gold: 120_000, greenGems: 2, redGems: 1 },
+    costGrowth: 6.0,
     effect: { stat: 'signature_skill_power', valuePerLevel: 0.15, mode: 'multiply' },
   },
   {
@@ -231,7 +270,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     maxLevel: 1,
     prerequisites: ['top_wide_sweep'],
     stovePos: { x: -2, y: -3 },
-    baseCost: { gold: 220, redGems: 2 },
+    baseCost: { gold: 2200, redGems: 2 },
     costGrowth: 1,
     effect: {
       stat: 'unlock_signature_skill',
@@ -250,7 +289,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     maxLevel: 1,
     prerequisites: ['top_wide_sweep'],
     stovePos: { x: -1, y: -3 },
-    baseCost: { gold: 280, redGems: 2 },
+    baseCost: { gold: 4000, redGems: 2 },
     costGrowth: 1,
     effect: {
       stat: 'unlock_signature_skill',
@@ -268,7 +307,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     maxLevel: 1,
     prerequisites: ['top_quick_chop'],
     stovePos: { x: 1, y: -3 },
-    baseCost: { gold: 350, redGems: 3 },
+    baseCost: { gold: 12000, redGems: 3 },
     costGrowth: 1,
     effect: {
       stat: 'unlock_signature_skill',
@@ -286,7 +325,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     maxLevel: 1,
     prerequisites: ['top_quick_chop'],
     stovePos: { x: 2, y: -3 },
-    baseCost: { gold: 420, redGems: 3 },
+    baseCost: { gold: 25000, redGems: 3 },
     costGrowth: 1,
     effect: {
       stat: 'unlock_signature_skill',
@@ -304,8 +343,8 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     maxLevel: 3,
     prerequisites: ['top_sig_chain_lightning'],
     stovePos: { x: -2, y: -4 },
-    baseCost: { gold: 450, greenGems: 2 },
-    costGrowth: 3.0,
+    baseCost: { gold: 35000, greenGems: 2 },
+    costGrowth: 5.0,
     effect: { stat: 'sig_lightning_arcs', valuePerLevel: 1, mode: 'add' },
   },
   {
@@ -317,8 +356,8 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     maxLevel: 3,
     prerequisites: ['top_sig_rolling_pin'],
     stovePos: { x: -1, y: -4 },
-    baseCost: { gold: 520, greenGems: 2 },
-    costGrowth: 3.0,
+    baseCost: { gold: 45000, greenGems: 2 },
+    costGrowth: 5.0,
     effect: { stat: 'sig_rolling_turbo', valuePerLevel: 1, mode: 'add' },
   },
   {
@@ -330,8 +369,8 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     maxLevel: 3,
     prerequisites: ['top_sig_schnitzel_hammer'],
     stovePos: { x: 1, y: -4 },
-    baseCost: { gold: 600, greenGems: 2 },
-    costGrowth: 3.2,
+    baseCost: { gold: 60000, greenGems: 2 },
+    costGrowth: 5.2,
     effect: { stat: 'sig_hammer_quake', valuePerLevel: 1, mode: 'add' },
   },
   {
@@ -343,8 +382,8 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     maxLevel: 3,
     prerequisites: ['top_sig_spinning_spatulas'],
     stovePos: { x: 2, y: -4 },
-    baseCost: { gold: 680, greenGems: 2 },
-    costGrowth: 3.2,
+    baseCost: { gold: 80000, greenGems: 2 },
+    costGrowth: 5.2,
     effect: { stat: 'sig_spatula_storm', valuePerLevel: 1, mode: 'add' },
   },
 
@@ -359,20 +398,40 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     prerequisites: [],
     stovePos: { x: 1, y: 0 },
     baseCost: { gold: 25 },
-    costGrowth: 2.4,
+    costGrowth: 3.2,
     effect: { stat: 'run_duration_sec', valuePerLevel: 12, mode: 'add' },
+  },
+  {
+    id: 'right_portal_surge',
+    branch: 'right',
+    name: 'Volcanic Hourglass',
+    nameZh: '秘境加时沙漏',
+    descriptionZh: '冰火内环神技：每级额外延长单次出征总时长 +5 秒（满级总计 135 秒），从容横扫 5–6 区！',
+    maxLevel: 3,
+    prerequisites: ['right_extra_time'],
+    stovePos: { x: 1, y: -1 },
+    baseCost: { gold: 900_000_000 },
+    costGrowth: 3.5,
+    lateTier: {
+      fromLevel: 0,
+      baseGold: 900_000_000,
+      growth: 3.5,
+      unlockGems: { greenGems: 12, redGems: 2 },
+    },
+    effect: { stat: 'run_duration_sec', valuePerLevel: 5, mode: 'add' },
   },
   {
     id: 'right_mob_density',
     branch: 'right',
     name: 'Dinner Rush',
     nameZh: '怪潮密度提升',
-    descriptionZh: '每级提升刷怪速率与同屏怪群上限 +20%。',
-    maxLevel: 4,
+    descriptionZh: '每级提升刷怪速率与同屏怪群上限 +20%（通关 4 区后开放 5–6 级精炼）。',
+    maxLevel: 6,
     prerequisites: ['right_extra_time'],
     stovePos: { x: 2, y: -1 },
-    baseCost: { gold: 90, greenGems: 2 },
-    costGrowth: 2.6,
+    baseCost: { gold: 400, greenGems: 2 },
+    costGrowth: 3.8,
+    lateTier: { fromLevel: 4, baseGold: 400_000_000, growth: 3.2 },
     effect: { stat: 'spawn_density_mult', valuePerLevel: 0.2, mode: 'multiply' },
   },
   {
@@ -384,8 +443,8 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     maxLevel: 4,
     prerequisites: ['right_extra_time'],
     stovePos: { x: 2, y: 0 },
-    baseCost: { gold: 320, greenGems: 2 },
-    costGrowth: 3.0,
+    baseCost: { gold: 5000, greenGems: 2 },
+    costGrowth: 5.0,
     effect: { stat: 'portal_quota_reduction', valuePerLevel: 0.12, mode: 'add' },
   },
   {
@@ -397,8 +456,8 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     maxLevel: 2,
     prerequisites: ['right_extra_time'],
     stovePos: { x: 2, y: 1 },
-    baseCost: { gold: 240, greenGems: 3, redGems: 1 },
-    costGrowth: 3.2,
+    baseCost: { gold: 2500, greenGems: 3, redGems: 1 },
+    costGrowth: 5.0,
     effect: { stat: 'chest_spawn_bonus', valuePerLevel: 1, mode: 'add' },
   },
   {
@@ -406,12 +465,12 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     branch: 'right',
     name: 'Golden Rush Hour',
     nameZh: '黄金冲层加时',
-    descriptionZh: '每级额外增加出征总时长 +6 秒（满级总计 120 秒），且每次过层后额外叠加 +6% 过门士气伤害！',
+    descriptionZh: '每级额外增加出征总时长 +6 秒（原版满级总计 120 秒），且每次过层后额外叠加 +6% 过门士气伤害！',
     maxLevel: 3,
     prerequisites: ['right_fast_portal'],
     stovePos: { x: 3, y: 0 },
-    baseCost: { gold: 1200, greenGems: 2 },
-    costGrowth: 3.4,
+    baseCost: { gold: 1_200_000, greenGems: 2 },
+    costGrowth: 6.0,
     effect: { stat: 'golden_hour_bonus', valuePerLevel: 1, mode: 'add' },
   },
 
@@ -421,13 +480,33 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     branch: 'left',
     name: 'Gourmet Pricing',
     nameZh: '招牌溢价',
-    descriptionZh: '每级提升所有料理售卖金币 +25%。',
-    maxLevel: 5,
+    descriptionZh: '每级提升所有料理售卖金币 +20%（通关 4 区后开放 6–8 级精炼）。',
+    maxLevel: 8,
     prerequisites: [],
     stovePos: { x: -1, y: 0 },
     baseCost: { gold: 25 },
-    costGrowth: 2.4,
-    effect: { stat: 'dish_price_mult', valuePerLevel: 0.25, mode: 'multiply' },
+    costGrowth: 3.3,
+    lateTier: { fromLevel: 5, baseGold: 450_000_000, growth: 3.2 },
+    effect: { stat: 'dish_price_mult', valuePerLevel: 0.2, mode: 'multiply' },
+  },
+  {
+    id: 'left_royal_tip_jar',
+    branch: 'left',
+    name: 'Royal Harvest Jar',
+    nameZh: '豪客丰收罐',
+    descriptionZh: '冰火内环神技：每级直接提升怪物食材额外掉率 +20%，满载稀有冰火食材！',
+    maxLevel: 5,
+    prerequisites: ['left_gourmet_pricing'],
+    stovePos: { x: -1, y: 1 },
+    baseCost: { gold: 1_000_000_000 },
+    costGrowth: 2.9,
+    lateTier: {
+      fromLevel: 0,
+      baseGold: 1_000_000_000,
+      growth: 2.9,
+      unlockGems: { greenGems: 15, redGems: 2 },
+    },
+    effect: { stat: 'ingredient_drop_bonus', valuePerLevel: 0.2, mode: 'add' },
   },
   {
     id: 'left_gem_hunter',
@@ -438,8 +517,8 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     maxLevel: 4,
     prerequisites: ['left_gourmet_pricing'],
     stovePos: { x: -2, y: -1 },
-    baseCost: { gold: 120, greenGems: 2 },
-    costGrowth: 2.7,
+    baseCost: { gold: 450, greenGems: 2 },
+    costGrowth: 3.8,
     effect: { stat: 'green_gem_mult', valuePerLevel: 0.3, mode: 'multiply' },
   },
   {
@@ -451,7 +530,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     maxLevel: 1,
     prerequisites: ['left_gourmet_pricing'],
     stovePos: { x: -2, y: 0 },
-    baseCost: { gold: 150, redGems: 1 },
+    baseCost: { gold: 800, redGems: 1 },
     costGrowth: 1,
     effect: { stat: 'unlock_seasoning_station', valuePerLevel: 1, mode: 'unlock' },
   },
@@ -464,8 +543,8 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     maxLevel: 4,
     prerequisites: ['left_seasoning_station'],
     stovePos: { x: -3, y: 0 },
-    baseCost: { gold: 900, greenGems: 2 },
-    costGrowth: 3.4,
+    baseCost: { gold: 40000, greenGems: 2 },
+    costGrowth: 5.5,
     effect: { stat: 'ingredient_drop_bonus', valuePerLevel: 0.35, mode: 'add' },
   },
   {
@@ -477,8 +556,8 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     maxLevel: 3,
     prerequisites: ['left_gourmet_pricing'],
     stovePos: { x: -2, y: 1 },
-    baseCost: { gold: 80, greenGems: 1 },
-    costGrowth: 2.5,
+    baseCost: { gold: 350, greenGems: 1 },
+    costGrowth: 3.8,
     effect: { stat: 'pickup_radius', valuePerLevel: 24, mode: 'add' },
   },
   {
@@ -486,26 +565,26 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     branch: 'left',
     name: 'Culinary Prestige',
     nameZh: '米其林星级',
-    descriptionZh: '每级使所有料理最终售价指数叠乘 ×2.2，迈向百万级美食收益！',
+    descriptionZh: '每级使所有料理最终售价指数叠乘 ×1.55，稳步迈向百万级美食收益！',
     maxLevel: 5,
     prerequisites: ['left_magnet_apron'],
     stovePos: { x: -2, y: 2 },
-    baseCost: { gold: 1500, greenGems: 2, redGems: 1 },
-    costGrowth: 4.2,
-    effect: { stat: 'dish_price_exponential', valuePerLevel: 2.2, mode: 'multiply' },
+    baseCost: { gold: 12000, greenGems: 2, redGems: 1 },
+    costGrowth: 5.0,
+    effect: { stat: 'dish_price_exponential', valuePerLevel: 1.55, mode: 'multiply' },
   },
   {
     id: 'left_culinary_empire',
     branch: 'left',
     name: 'Dungeon Food Empire',
     nameZh: '地牢美食帝国',
-    descriptionZh: '终极增量节点：每级使料理售价再次指数叠乘 ×3.0，稳步迈向千万级美食帝国！',
+    descriptionZh: '终极增量节点：每级使料理售价再次指数叠乘 ×1.70，铸就十亿级美食帝国！',
     maxLevel: 5,
     prerequisites: ['left_gourmet_multiplier'],
     stovePos: { x: -3, y: 1 },
-    baseCost: { gold: 25000, greenGems: 3, redGems: 1 },
-    costGrowth: 7.5,
-    effect: { stat: 'dish_price_exponential', valuePerLevel: 3.0, mode: 'multiply' },
+    baseCost: { gold: 800_000, greenGems: 3, redGems: 1 },
+    costGrowth: 4.6,
+    effect: { stat: 'dish_price_exponential', valuePerLevel: 1.7, mode: 'multiply' },
   },
 
   // === BOTTOM: Cooking Efficiency, Express Counter, Batch Pot & Goblin Assistants ===
@@ -514,13 +593,33 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     branch: 'bottom',
     name: 'High Flame Burner',
     nameZh: '猛火炉灶',
-    descriptionZh: '每级提升大锅烹煮速度 +25%。',
-    maxLevel: 5,
+    descriptionZh: '每级提升大锅烹煮速度 +25%（通关 4 区后开放 6–8 级精炼）。',
+    maxLevel: 8,
     prerequisites: [],
     stovePos: { x: 0, y: 1 },
     baseCost: { gold: 20 },
-    costGrowth: 2.35,
+    costGrowth: 3.2,
+    lateTier: { fromLevel: 5, baseGold: 200_000_000, growth: 3.0 },
     effect: { stat: 'cook_speed_mult', valuePerLevel: 0.25, mode: 'multiply' },
+  },
+  {
+    id: 'bottom_master_flame',
+    branch: 'bottom',
+    name: 'Twin Frost-Fire Pot',
+    nameZh: '冰火双炉',
+    descriptionZh: '冰火内环神技：每级使每锅额外多出 +1 碗增量成品（最高每锅 6 碗！），瞬间拉满黄金碗塔！',
+    maxLevel: 2,
+    prerequisites: ['bottom_high_heat'],
+    stovePos: { x: 1, y: 1 },
+    baseCost: { gold: 18_000_000_000 },
+    costGrowth: 4.2,
+    lateTier: {
+      fromLevel: 0,
+      baseGold: 18_000_000_000,
+      growth: 4.2,
+      unlockGems: { greenGems: 20, redGems: 3 },
+    },
+    effect: { stat: 'cauldron_batch_size', valuePerLevel: 1, mode: 'add' },
   },
   {
     id: 'bottom_goblin_cook',
@@ -531,8 +630,8 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     maxLevel: 2,
     prerequisites: ['bottom_high_heat'],
     stovePos: { x: -1, y: 2 },
-    baseCost: { gold: 180, redGems: 1 },
-    costGrowth: 3.2,
+    baseCost: { gold: 1200, redGems: 1 },
+    costGrowth: 5.0,
     effect: { stat: 'goblin_assistant_cook', valuePerLevel: 1, mode: 'add' },
   },
   {
@@ -544,8 +643,8 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     maxLevel: 3,
     prerequisites: ['bottom_high_heat'],
     stovePos: { x: 0, y: 2 },
-    baseCost: { gold: 110, greenGems: 1 },
-    costGrowth: 2.6,
+    baseCost: { gold: 400, greenGems: 1 },
+    costGrowth: 3.8,
     effect: { stat: 'move_speed', valuePerLevel: 0.1, mode: 'multiply' },
   },
   {
@@ -557,8 +656,8 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     maxLevel: 2,
     prerequisites: ['bottom_high_heat'],
     stovePos: { x: 1, y: 2 },
-    baseCost: { gold: 180, redGems: 1 },
-    costGrowth: 3.2,
+    baseCost: { gold: 1200, redGems: 1 },
+    costGrowth: 5.0,
     effect: { stat: 'goblin_assistant_serve', valuePerLevel: 1, mode: 'add' },
   },
   {
@@ -570,8 +669,8 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     maxLevel: 3,
     prerequisites: ['bottom_goblin_server'],
     stovePos: { x: 2, y: 2 },
-    baseCost: { gold: 750, greenGems: 2, redGems: 1 },
-    costGrowth: 3.4,
+    baseCost: { gold: 35000, greenGems: 2, redGems: 1 },
+    costGrowth: 6.0,
     effect: { stat: 'cauldron_batch_size', valuePerLevel: 1, mode: 'add' },
   },
   {
@@ -583,8 +682,8 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     maxLevel: 4,
     prerequisites: ['bottom_swift_boots'],
     stovePos: { x: 0, y: 3 },
-    baseCost: { gold: 600, greenGems: 2 },
-    costGrowth: 3.2,
+    baseCost: { gold: 25000, greenGems: 2 },
+    costGrowth: 5.5,
     effect: { stat: 'serve_speed_mult', valuePerLevel: 0.35, mode: 'multiply' },
   },
   {
@@ -596,8 +695,8 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     maxLevel: 3,
     prerequisites: ['bottom_express_counter'],
     stovePos: { x: 0, y: 4 },
-    baseCost: { gold: 1400, greenGems: 3 },
-    costGrowth: 3.8,
+    baseCost: { gold: 1_500_000, greenGems: 3 },
+    costGrowth: 6.5,
     effect: { stat: 'master_spice_craft', valuePerLevel: 1, mode: 'add' },
   },
 ];

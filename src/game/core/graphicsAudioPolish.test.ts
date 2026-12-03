@@ -39,7 +39,7 @@ function createMemoryStorage(): StorageBackend {
 }
 
 describe('Graphics & Audio Polish Suite', () => {
-  it('ships @2x WebP backdrops, 4-frame Chef Knight sprites, 4 enemy action sprites, and 5 studio acoustic BGM loops on disk', () => {
+  it('ships @2x WebP backdrops, 4-frame Chef Knight sprites, 6 enemy action sprites, and 7 studio acoustic BGM loops on disk', () => {
     const publicDir = path.resolve(process.cwd(), 'public');
     const expectedFiles = [
       ART_ASSETS.titleHero,
@@ -50,6 +50,8 @@ describe('Graphics & Audio Polish Suite', () => {
       getBiomeFloorUrl('seafood_sewers'),
       getBiomeFloorUrl('juicy_jungle'),
       getBiomeFloorUrl('candy_caverns'),
+      getBiomeFloorUrl('sizzling_volcano'),
+      getBiomeFloorUrl('frostbite_freezer'),
       CORE_SPRITES.chefKnight,
       CORE_SPRITES.chefKnightWalk1,
       CORE_SPRITES.chefKnightWalk2,
@@ -60,6 +62,8 @@ describe('Graphics & Audio Polish Suite', () => {
       CORE_SPRITES.stationRamenCart,
       CORE_SPRITES.stationPrepTable,
       CORE_SPRITES.trapCandyBoulder,
+      CORE_SPRITES.trapLavaGeyser,
+      CORE_SPRITES.trapIceSpike,
       CORE_SPRITES.carriedPlate,
       CORE_SPRITES.chestBigCracked,
       ...Object.values(ENEMY_ACTION_SPRITES),
@@ -78,21 +82,32 @@ describe('Graphics & Audio Polish Suite', () => {
     expect(preloaded.has(CORE_SPRITES.goblinWaiterWalk)).toBe(true);
     expect(preloaded.has(CORE_SPRITES.stationPrepTable)).toBe(true);
     expect(preloaded.has(CORE_SPRITES.trapCandyBoulder)).toBe(true);
+    expect(preloaded.has(CORE_SPRITES.trapLavaGeyser)).toBe(true);
+    expect(preloaded.has(CORE_SPRITES.trapIceSpike)).toBe(true);
     expect(preloaded.has(CORE_SPRITES.carriedPlate)).toBe(true);
     expect(preloaded.has(CORE_SPRITES.chestBigCracked)).toBe(true);
-    for (const enemyId of ['mushroom', 'clam_snapper', 'pineapple_golem', 'gummy_knight']) {
+    for (const enemyId of [
+      'mushroom',
+      'clam_snapper',
+      'pineapple_golem',
+      'gummy_knight',
+      'chili_imp',
+      'snow_cone_yeti',
+    ]) {
       const actionUrl = getEnemyActionSpriteUrl(enemyId);
       expect(actionUrl).toBeTruthy();
       expect(preloaded.has(actionUrl!)).toBe(true);
     }
 
-    // All 5 acoustic multi-instrument BGM tracks exist & have compact streaming sizes
-    expect(Object.keys(BGM_TRACKS)).toHaveLength(5);
+    // All 7 acoustic multi-instrument BGM tracks exist & have compact streaming sizes
+    expect(Object.keys(BGM_TRACKS)).toHaveLength(7);
     expect(getBgmTrackSpec('kitchen')?.key).toBe('kitchen');
     expect(getBgmTrackSpec('dungeon', 'fungal_foyer')?.key).toBe('fungal');
     expect(getBgmTrackSpec('dungeon', 'seafood_sewers')?.key).toBe('seafood');
     expect(getBgmTrackSpec('dungeon', 'juicy_jungle')?.key).toBe('jungle');
     expect(getBgmTrackSpec('dungeon', 'candy_caverns')?.key).toBe('candy');
+    expect(getBgmTrackSpec('dungeon', 'sizzling_volcano')?.key).toBe('volcano');
+    expect(getBgmTrackSpec('dungeon', 'frostbite_freezer')?.key).toBe('freezer');
     expect(getBgmTrackSpec('none')).toBeNull();
     for (const track of Object.values(BGM_TRACKS)) {
       const rel = track.url.replace(/^\//, '');
@@ -104,7 +119,7 @@ describe('Graphics & Audio Polish Suite', () => {
       expect(track.loopDurationSec).toBeGreaterThan(10);
     }
 
-    // All 9 achievements resolve to real sprite icons on disk
+    // All 12 achievements resolve to real sprite icons on disk
     for (const ach of ACHIEVEMENTS) {
       const iconUrl = getAchievementSpriteUrl(ach.id);
       const fullPath = path.join(publicDir, iconUrl.replace(/^\//, ''));

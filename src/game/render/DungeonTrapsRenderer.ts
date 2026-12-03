@@ -20,11 +20,15 @@ export function drawDungeonTraps(
       drawSewerStreamTrap(ctx, trap, elapsedSec, pulse);
     } else if (trap.mechanic === 'falling_rock') {
       drawFallingRockTrap(ctx, trap, elapsedSec, pulse, helpers);
+    } else if (trap.mechanic === 'lava_geyser') {
+      drawLavaGeyserGround(ctx, trap, elapsedSec, pulse, helpers);
+    } else if (trap.mechanic === 'ice_spike_zone') {
+      drawIceSpikeGround(ctx, trap, elapsedSec, pulse, helpers);
     }
   }
 }
 
-/** Foreground pass drawn ABOVE player skills, lightning, and enemies so falling hazards always read clearly. */
+/** Foreground pass drawn ABOVE player skills, lightning, and enemies so falling/erupting hazards always read clearly. */
 export function drawDungeonOverheadTraps(
   ctx: CanvasRenderingContext2D,
   traps: readonly ActiveTrapEntity[],
@@ -34,8 +38,13 @@ export function drawDungeonOverheadTraps(
   if (traps.length === 0) return;
   const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 16);
   for (const trap of traps) {
-    if (trap.mechanic === 'falling_rock' && trap.phase !== 'cooldown') {
+    if (trap.phase === 'cooldown') continue;
+    if (trap.mechanic === 'falling_rock') {
       drawFallingRockTrapOverhead(ctx, trap, elapsedSec, pulse, helpers);
+    } else if (trap.mechanic === 'lava_geyser') {
+      drawLavaGeyserOverhead(ctx, trap, elapsedSec, pulse, helpers);
+    } else if (trap.mechanic === 'ice_spike_zone') {
+      drawIceSpikeOverhead(ctx, trap, elapsedSec, pulse, helpers);
     }
   }
 }
@@ -486,5 +495,335 @@ function drawCavernBoulderSprite(
     ctx.strokeStyle = '#1b1416';
     ctx.stroke();
   }
+  ctx.restore();
+}
+
+/** Biome 5 Ground Pass: High-contrast molten-gold cracked vent warning & shrinking countdown ring. */
+function drawLavaGeyserGround(
+  ctx: CanvasRenderingContext2D,
+  trap: ActiveTrapEntity,
+  elapsedSec: number,
+  pulse: number,
+  helpers: TrapRenderHelpers,
+): void {
+  if (trap.phase === 'cooldown') return;
+  const r = trap.radius;
+  ctx.save();
+
+  if (trap.phase === 'telegraph') {
+    const progress =
+      1 -
+      Math.max(
+        0,
+        Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)),
+      );
+
+    ctx.beginPath();
+    ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(180, 42, 12, ${(0.28 + progress * 0.3 + pulse * 0.08).toFixed(3)})`;
+    ctx.fill();
+
+    const glow = helpers.getGlowSprite('250,204,21');
+    if (glow) {
+      ctx.save();
+      ctx.globalAlpha = 0.36 + progress * 0.38;
+      ctx.drawImage(glow, trap.x - r * 1.15, trap.y - r * 1.15, r * 2.3, r * 2.3);
+      ctx.restore();
+    }
+
+    // High-contrast obsidian rim + bright molten-gold ring (stands out clearly on red/orange floor!)
+    ctx.beginPath();
+    ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(20, 8, 4, 0.88)';
+    ctx.lineWidth = 6.5;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
+    ctx.strokeStyle = progress > 0.72 ? '#fef08a' : '#facc15';
+    ctx.lineWidth = 3.2;
+    ctx.stroke();
+
+    // Glowing radial magma fissures cracking open inside the vent
+    ctx.strokeStyle = `rgba(254, 240, 138, ${(0.5 + progress * 0.45).toFixed(2)})`;
+    ctx.lineWidth = 2.2;
+    for (let k = 0; k < 6; k += 1) {
+      const ang = (k * Math.PI) / 3 + elapsedSec * 0.45;
+      const len = r * (0.35 + progress * 0.55);
+      ctx.beginPath();
+      ctx.moveTo(trap.x, trap.y);
+      ctx.lineTo(trap.x + Math.cos(ang) * len, trap.y + Math.sin(ang) * len * 0.88);
+      ctx.stroke();
+    }
+
+    // Shrinking white-gold timing ring
+    const timingR = Math.max(8, r * (1 - progress * 0.88));
+    ctx.beginPath();
+    ctx.arc(trap.x, trap.y, timingR, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(255, 255, 255, ${(0.52 + progress * 0.45).toFixed(2)})`;
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+  } else {
+    const fade = Math.max(
+      0,
+      Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)),
+    );
+    const glow = helpers.getGlowSprite('249,115,22');
+    if (glow) {
+      ctx.save();
+      ctx.globalAlpha = 0.65 * Math.min(1, fade * 1.4);
+      ctx.drawImage(glow, trap.x - r * 1.4, trap.y - r * 1.4, r * 2.8, r * 2.8);
+      ctx.restore();
+    }
+    ctx.beginPath();
+    ctx.ellipse(trap.x, trap.y + 4, r * 0.96, r * 0.66, 0, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(234, 88, 12, ${(0.62 * Math.min(1, fade * 1.4)).toFixed(2)})`;
+    ctx.fill();
+    ctx.strokeStyle = '#fef08a';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+/** Biome 5 Overhead Pass: telegraph "!" badge + erupting Lava Geyser sprite column. */
+function drawLavaGeyserOverhead(
+  ctx: CanvasRenderingContext2D,
+  trap: ActiveTrapEntity,
+  elapsedSec: number,
+  pulse: number,
+  helpers: TrapRenderHelpers,
+): void {
+  const r = trap.radius;
+  ctx.save();
+
+  if (trap.phase === 'telegraph') {
+    const progress =
+      1 -
+      Math.max(
+        0,
+        Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)),
+      );
+    // Rising steam/ember wisps
+    for (let k = 0; k < 4; k += 1) {
+      const pt = (elapsedSec * 3.1 + k * 0.25) % 1;
+      const px = trap.x + Math.sin(k * 2.1 + trap.x) * r * 0.48;
+      const py = trap.y - pt * (45 + progress * 48);
+      ctx.fillStyle = `rgba(254, 240, 138, ${((1 - pt) * 0.85).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(px, py, 3 + (1 - pt) * 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const badgeY = trap.y - 20 - pulse * 4;
+    ctx.save();
+    ctx.translate(trap.x, badgeY);
+    ctx.beginPath();
+    ctx.arc(0, 0, 13, 0, Math.PI * 2);
+    ctx.fillStyle = progress > 0.68 ? '#ea580c' : '#9a3412';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#fef08a';
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 16px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('!', 0, 1);
+    ctx.restore();
+  } else {
+    const fade = Math.max(
+      0,
+      Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)),
+    );
+    const eruptAlpha = Math.min(1, fade * 2.2);
+    const img = helpers.assets.getReady(CORE_SPRITES.trapLavaGeyser);
+    const w = r * 2.15;
+    const h = r * (2.2 + 0.14 * Math.sin(elapsedSec * 32));
+    ctx.globalAlpha = eruptAlpha;
+    if (img) {
+      ctx.drawImage(img, trap.x - w / 2, trap.y - h * 0.78, w, h);
+    } else {
+      const grad = ctx.createLinearGradient(trap.x, trap.y - h * 0.7, trap.x, trap.y + r * 0.3);
+      grad.addColorStop(0, '#fef08a');
+      grad.addColorStop(0.5, '#f97316');
+      grad.addColorStop(1, '#dc2626');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(trap.x, trap.y - h * 0.25, r * 0.72, h * 0.48, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  ctx.restore();
+}
+
+/** Biome 6 Ground Pass: High-contrast icy hexagonal frost rune warning & shrinking countdown ring. */
+function drawIceSpikeGround(
+  ctx: CanvasRenderingContext2D,
+  trap: ActiveTrapEntity,
+  elapsedSec: number,
+  pulse: number,
+  helpers: TrapRenderHelpers,
+): void {
+  if (trap.phase === 'cooldown') return;
+  const r = trap.radius;
+  ctx.save();
+
+  if (trap.phase === 'telegraph') {
+    const progress =
+      1 -
+      Math.max(
+        0,
+        Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)),
+      );
+
+    ctx.beginPath();
+    ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(14, 116, 144, ${(0.26 + progress * 0.28 + pulse * 0.08).toFixed(3)})`;
+    ctx.fill();
+
+    const glow = helpers.getGlowSprite('186,230,253');
+    if (glow) {
+      ctx.save();
+      ctx.globalAlpha = 0.36 + progress * 0.36;
+      ctx.drawImage(glow, trap.x - r * 1.15, trap.y - r * 1.15, r * 2.3, r * 2.3);
+      ctx.restore();
+    }
+
+    // Deep indigo outline + crisp ice-white ring for high contrast against glacier tiles
+    ctx.beginPath();
+    ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.88)';
+    ctx.lineWidth = 6.5;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
+    ctx.strokeStyle = progress > 0.72 ? '#ffffff' : '#e0f2fe';
+    ctx.lineWidth = 3.2;
+    ctx.stroke();
+
+    // Rotating hexagonal snowflake rune inside the hazard circle
+    ctx.save();
+    ctx.translate(trap.x, trap.y);
+    ctx.rotate(elapsedSec * 1.35);
+    ctx.strokeStyle = `rgba(224, 242, 254, ${(0.55 + progress * 0.4).toFixed(2)})`;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    for (let k = 0; k < 6; k += 1) {
+      const ang = (k * Math.PI) / 3;
+      const hx = Math.cos(ang) * r * 0.74;
+      const hy = Math.sin(ang) * r * 0.74;
+      if (k === 0) ctx.moveTo(hx, hy);
+      else ctx.lineTo(hx, hy);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+
+    const timingR = Math.max(8, r * (1 - progress * 0.88));
+    ctx.beginPath();
+    ctx.arc(trap.x, trap.y, timingR, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(255, 255, 255, ${(0.55 + progress * 0.42).toFixed(2)})`;
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+  } else {
+    const fade = Math.max(
+      0,
+      Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)),
+    );
+    ctx.globalAlpha = Math.min(1, fade * 1.5);
+    ctx.beginPath();
+    ctx.ellipse(trap.x, trap.y + 4, r * 0.94, r * 0.62, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
+    ctx.fill();
+    ctx.strokeStyle = '#e0f2fe';
+    ctx.lineWidth = 2.8;
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+/** Biome 6 Overhead Pass: frost warning badge + bursting crystalline Ice Spike sprite. */
+function drawIceSpikeOverhead(
+  ctx: CanvasRenderingContext2D,
+  trap: ActiveTrapEntity,
+  elapsedSec: number,
+  pulse: number,
+  helpers: TrapRenderHelpers,
+): void {
+  const r = trap.radius;
+  ctx.save();
+
+  if (trap.phase === 'telegraph') {
+    const progress =
+      1 -
+      Math.max(
+        0,
+        Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)),
+      );
+    const badgeY = trap.y - 20 - pulse * 4;
+    ctx.save();
+    ctx.translate(trap.x, badgeY);
+    ctx.beginPath();
+    ctx.arc(0, 0, 13, 0, Math.PI * 2);
+    ctx.fillStyle = progress > 0.68 ? '#0284c7' : '#0369a1';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#e0f2fe';
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 16px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('!', 0, 1);
+    ctx.restore();
+  } else {
+    const fade = Math.max(
+      0,
+      Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)),
+    );
+    const t = 1 - fade;
+    const popScale = Math.min(1, 0.45 + t * 5.2);
+    const alpha = Math.min(1, fade * 2.4);
+    const img = helpers.assets.getReady(CORE_SPRITES.trapIceSpike);
+    const w = r * 2.08;
+    const h = r * 2.08 * popScale;
+    ctx.globalAlpha = alpha;
+    if (img) {
+      ctx.drawImage(img, trap.x - w / 2, trap.y - h * 0.78, w, h);
+    } else {
+      ctx.fillStyle = '#bae6fd';
+      ctx.strokeStyle = '#0c4a6e';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(trap.x, trap.y - h * 0.75);
+      ctx.lineTo(trap.x + r * 0.65, trap.y + r * 0.25);
+      ctx.lineTo(trap.x - r * 0.65, trap.y + r * 0.25);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Crisp icy shatter glints
+    for (let i = 0; i < 4; i += 1) {
+      const ang = (i * Math.PI) / 2 + elapsedSec * 1.4;
+      const dist = r * (0.35 + t * 0.85);
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.9)';
+      ctx.beginPath();
+      ctx.arc(
+        trap.x + Math.cos(ang) * dist,
+        trap.y - 12 + Math.sin(ang) * dist * 0.55,
+        2.8,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+    }
+  }
+
   ctx.restore();
 }

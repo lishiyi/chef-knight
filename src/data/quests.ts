@@ -25,7 +25,7 @@ export interface QuestTemplateDef {
   readonly targetGrowth: number;
   /** Red Gems awarded upon claiming (scales gently with refresh tier). */
   readonly rewardRedGems: number;
-  readonly minBiomeOrder: 1 | 2 | 3 | 4;
+  readonly minBiomeOrder: 1 | 2 | 3 | 4 | 5 | 6;
 }
 
 /**
