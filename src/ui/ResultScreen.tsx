@@ -143,7 +143,7 @@ export function ResultScreen({
     >
       {/* Carved-wood ribbon header */}
       <div className="ck-wood-header flex flex-col items-center px-5 py-4">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-center gap-2">
           <img
             src={meta.headerIcon}
             alt=""
@@ -154,6 +154,14 @@ export function ResultScreen({
           >
             {meta.badge}
           </span>
+          {(summary?.newClearTimeRecord || summary?.newKillsRecord) && (
+            <span
+              data-testid="result-new-record-badge"
+              className="rounded-full border-2 border-[#b45309] bg-gradient-to-r from-amber-300 to-yellow-200 px-2.5 py-0.5 text-xs font-black text-[#78350f] shadow-sm"
+            >
+              🏅 新纪录
+            </span>
+          )}
         </div>
         <h2 className="mt-2 text-base font-black text-amber-100">
           {meta.title}

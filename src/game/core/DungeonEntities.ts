@@ -129,6 +129,26 @@ export interface SeasoningBagPickupEntity {
   collected: boolean;
 }
 
+export type DungeonCurioKind =
+  | 'ingredient_pot'
+  | 'time_hourglass'
+  | 'spice_barrel'
+  | 'healing_soup_pot'
+  | 'magnet_brazier'
+  | 'chili_jar';
+
+export interface DungeonCurioEntity {
+  readonly id: string;
+  readonly kind: DungeonCurioKind;
+  readonly x: number;
+  readonly y: number;
+  readonly radius: number;
+  hp: number;
+  readonly maxHp: number;
+  hitFlashTimerSec: number;
+  opened: boolean;
+}
+
 export interface LayerPortalEntity {
   readonly id: string;
   readonly x: number;

@@ -26,6 +26,7 @@ import {
 import type {
   ActiveTrapEntity,
   DungeonChestEntity,
+  DungeonCurioEntity,
   EnemyEntity,
   EnemyProjectileEntity,
   HammerSlamVisual,
@@ -122,6 +123,7 @@ export interface SceneRenderPayload {
   readonly playerHitFlashSec: number;
   readonly playerShieldCharges?: number;
   readonly adrenalineRemainingSec?: number;
+  readonly feverRemainingSec?: number;
   readonly attackCooldownRatio: number;
   readonly cleaverTier?: 0 | 1 | 2 | 3;
   readonly enemies: readonly EnemyEntity[];
@@ -129,6 +131,7 @@ export interface SceneRenderPayload {
   readonly traps: readonly ActiveTrapEntity[];
   readonly lootDrops: readonly LootDropEntity[];
   readonly chests: readonly DungeonChestEntity[];
+  readonly curios?: readonly DungeonCurioEntity[];
   readonly scrolls: readonly RecipeScrollEntity[];
   readonly seasoningBags?: readonly SeasoningBagPickupEntity[];
   readonly descentPortal: LayerPortalEntity | null;
@@ -1931,24 +1934,37 @@ export class CanvasRenderer {
     const goblinIdleImg = this.assets.getReady(CORE_SPRITES.goblinCustomer);
     const goblinWalkImg =
       this.assets.getReady(CORE_SPRITES.goblinCustomerWalk) ?? goblinIdleImg;
+    const vipIdleImg =
+      this.assets.getReady(CORE_SPRITES.goblinVip) ?? goblinIdleImg;
+    const vipWalkImg =
+      this.assets.getReady(CORE_SPRITES.goblinVipWalk) ?? vipIdleImg;
     const plateImg = this.assets.getReady(CORE_SPRITES.carriedPlate);
 
     // Draw back-to-front by Y so enlarged 104px goblins overlap naturally in 2.5D perspective
     const sorted = [...customers].sort((a, b) => a.y - b.y);
     for (const goblin of sorted) {
+      const isVip = Boolean(goblin.isVip);
       const idx = goblin.slotIndex;
       const phase = idx * 1.47;
-      const speed = 4.2 + (idx % 3) * 0.65;
-      const squash = 1 + Math.sin(elapsedSec * speed + phase) * 0.042;
-      const scaleVar = 0.94 + (idx % 3) * 0.055;
-      const flipX = idx % 2 === 1 ? -1 : 1;
+      const speed = isVip ? 5.6 : 4.2 + (idx % 3) * 0.65;
+      const squash = 1 + Math.sin(elapsedSec * speed + phase) * (isVip ? 0.055 : 0.042);
+      const scaleVar = isVip ? 1.06 : 0.94 + (idx % 3) * 0.055;
+      const isMoving = Math.hypot(goblin.targetX - goblin.x, goblin.targetY - goblin.y) > 2;
+      const flipX = isVip ? 1 : idx % 2 === 1 ? -1 : 1;
       const gx = goblin.x;
       const footY = goblin.y + 28;
-      const goblinImg =
-        Math.floor(elapsedSec * 2.4 + idx) % 3 === 0
+      const goblinImg = isVip
+        ? isMoving
+          ? Math.floor(elapsedSec * 7) % 2 === 0
+            ? vipWalkImg
+            : vipIdleImg
+          : Math.floor(elapsedSec * 2.2) % 3 === 0
+            ? vipWalkImg
+            : vipIdleImg
+        : Math.floor(elapsedSec * 2.4 + idx) % 3 === 0
           ? goblinWalkImg
           : goblinIdleImg;
-      const custSize = 104;
+      const custSize = isVip ? 112 : 104;
 
       ctx.save();
       // Soft feathered contact shadow tucked directly under the goblin's anchored shoes (7.0% bottom pad compensated)
@@ -1956,28 +1972,86 @@ export class CanvasRenderer {
         ctx,
         gx + flipX * 3.0 * scaleVar,
         footY - 1,
-        24 * scaleVar,
-        6.0 * scaleVar,
+        (isVip ? 28 : 24) * scaleVar,
+        (isVip ? 7.2 : 6.0) * scaleVar,
         0.44,
       );
 
+      // VIP warm golden floor aura ring
+      if (isVip) {
+        const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 5.2);
+        ctx.save();
+        ctx.beginPath();
+        ctx.ellipse(
+          gx,
+          footY - 2,
+          34 + pulse * 4,
+          10.5 + pulse * 1.5,
+          0,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fillStyle = `rgba(250, 204, 21, ${(0.22 + pulse * 0.14).toFixed(2)})`;
+        ctx.fill();
+        ctx.strokeStyle = `rgba(254, 240, 138, ${(0.72 + pulse * 0.25).toFixed(2)})`;
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+        ctx.restore();
+      }
+
       if (goblinImg) {
-        ctx.translate(gx, footY);
+        const swayRad = isVip ? Math.sin(elapsedSec * 3.8) * 0.045 : 0;
+        const vipHop = isVip && isMoving ? Math.abs(Math.sin(elapsedSec * 11)) * 5 : 0;
+        ctx.translate(gx, footY - vipHop);
+        ctx.rotate(swayRad);
         ctx.scale(flipX * scaleVar * (2 - squash), scaleVar * squash);
         ctx.drawImage(goblinImg, -custSize / 2, -custSize * 0.93, custSize, custSize);
       } else {
         ctx.beginPath();
         ctx.arc(gx, goblin.y, 25, 0, Math.PI * 2);
-        ctx.fillStyle = '#7da657';
+        ctx.fillStyle = isVip ? '#eab308' : '#7da657';
         ctx.fill();
         ctx.strokeStyle = '#1b1416';
         ctx.lineWidth = 3;
         ctx.stroke();
       }
       ctx.restore();
+
+      // VIP floating golden star sparkles + crisp badge above crown
+      if (isVip) {
+        ctx.save();
+        for (let s = 0; s < 3; s += 1) {
+          const cycle = (elapsedSec * 0.85 + s * 0.33) % 1;
+          const sx = gx + Math.sin(elapsedSec * 3.1 + s * 2.2) * 26;
+          const sy = footY - 24 - cycle * 78;
+          ctx.globalAlpha = Math.sin(cycle * Math.PI) * 0.9;
+          ctx.fillStyle = s % 2 === 0 ? '#fef08a' : '#fbbf24';
+          ctx.beginPath();
+          ctx.arc(sx, sy, 2.8 - cycle * 1.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        const tagY = footY - custSize * scaleVar - 8 + Math.sin(elapsedSec * 4.5) * 2.5;
+        ctx.font = '900 11px system-ui, sans-serif';
+        const tagText = '👑 VIP ×2';
+        const tw = ctx.measureText(tagText).width + 14;
+        ctx.fillStyle = '#78350f';
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(gx - tw / 2, tagY - 10, tw, 20, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(tagText, gx, tagY + 0.5);
+        ctx.restore();
+      }
     }
 
     for (const dep of departing) {
+      const isVip = Boolean(dep.isVip);
       const alpha = Math.max(0, Math.min(1, dep.remainingSec / 0.75));
       const dishImg = this.assets.getReady(getDishSpriteUrl(dep.recipeId));
       const isCatching = dep.catchTimerSec > 0;
@@ -1986,15 +2060,18 @@ export class CanvasRenderer {
         : 1;
       // Joyful catch hop arc + excited bowl toss during catch phase
       const hopY = isCatching
-        ? Math.sin(catchT * Math.PI) * 15
-        : Math.abs(Math.sin(elapsedSec * 12)) * 3.6;
+        ? Math.sin(catchT * Math.PI) * (isVip ? 21 : 15)
+        : Math.abs(Math.sin(elapsedSec * (isVip ? 14 : 12))) * (isVip ? 5.2 : 3.6);
       const bowlArcY = isCatching ? Math.sin(catchT * Math.PI) * 20 : 0;
       const footY = dep.y + 28;
-      const depImg =
-        !isCatching && Math.floor(elapsedSec * 8) % 2 === 0
+      const depImg = isVip
+        ? isCatching || Math.floor(elapsedSec * 8) % 2 === 0
+          ? vipWalkImg
+          : vipIdleImg
+        : !isCatching && Math.floor(elapsedSec * 8) % 2 === 0
           ? goblinWalkImg
           : goblinIdleImg;
-      const depSize = 98;
+      const depSize = isVip ? 108 : 98;
 
       ctx.save();
       ctx.globalAlpha = alpha;
@@ -2004,7 +2081,7 @@ export class CanvasRenderer {
         ctx,
         dep.x + 2,
         footY - 1,
-        Math.max(13, 23 - hopY * 0.38),
+        Math.max(13, (isVip ? 26 : 23) - hopY * 0.38),
         5.8,
         0.4,
       );
@@ -2012,7 +2089,7 @@ export class CanvasRenderer {
       if (depImg) {
         ctx.drawImage(depImg, dep.x - depSize / 2, footY - hopY - depSize * 0.93, depSize, depSize);
       }
-      const dishCenterY = dep.y - 68 - hopY - bowlArcY;
+      const dishCenterY = dep.y - (isVip ? 74 : 68) - hopY - bowlArcY;
       if (plateImg) {
         ctx.drawImage(plateImg, dep.x - 20, dishCenterY + 2, 40, 17);
       }
@@ -2020,10 +2097,10 @@ export class CanvasRenderer {
         ctx.drawImage(dishImg, dep.x - 17, dishCenterY - 17, 34, 34);
       }
 
-      // Contented expression speech bubble ("😋" during catch-hop, "♥" while happily strolling away)
-      const bubbleY = dep.y - 96 - hopY;
-      ctx.fillStyle = '#fffbeb';
-      ctx.strokeStyle = '#3b2314';
+      // Contented expression speech bubble ("👑" for VIP, "😋" / "❤️" for regular goblins)
+      const bubbleY = dep.y - (isVip ? 104 : 96) - hopY;
+      ctx.fillStyle = isVip ? '#fef3c7' : '#fffbeb';
+      ctx.strokeStyle = isVip ? '#b45309' : '#3b2314';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(dep.x + 20, bubbleY, 12, 0, Math.PI * 2);
@@ -2032,7 +2109,7 @@ export class CanvasRenderer {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = '12px system-ui, sans-serif';
-      ctx.fillText(isCatching ? '😋' : '❤️', dep.x + 20, bubbleY + 0.5);
+      ctx.fillText(isVip ? '👑' : isCatching ? '😋' : '❤️', dep.x + 20, bubbleY + 0.5);
 
       ctx.restore();
     }
@@ -3284,6 +3361,7 @@ export class CanvasRenderer {
     adrenalineRemainingSec: number = 0,
     cleaverTier: 0 | 1 | 2 | 3 = 0,
     shieldCharges: number = 0,
+    feverRemainingSec: number = 0,
   ): void {
     const { x, y, radius, aimAngleRad, isMoving } = player;
     const isSlashing =
@@ -3335,6 +3413,38 @@ export class CanvasRenderer {
       radius * (showWeapon ? 0.44 : 0.5),
       0.46,
     );
+
+    // Wok Fever fiery stove aura + rising embers
+    if (showWeapon && feverRemainingSec > 0) {
+      const fp = 0.5 + 0.5 * Math.sin(elapsedSec * 15);
+      ctx.save();
+      const grad = ctx.createRadialGradient(x, y, 4, x, y, radius + 24 + fp * 5);
+      grad.addColorStop(0, 'rgba(251, 146, 60, 0.34)');
+      grad.addColorStop(0.65, 'rgba(249, 115, 22, 0.16)');
+      grad.addColorStop(1, 'rgba(249, 115, 22, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(x, y, radius + 24 + fp * 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(251, 146, 60, ${(0.55 + fp * 0.35).toFixed(2)})`;
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.arc(x, y + 2, radius + 12 + fp * 2.5, elapsedSec * 3.5, elapsedSec * 3.5 + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      for (let e = 0; e < 4; e += 1) {
+        const cyc = (elapsedSec * 1.45 + e * 0.25) % 1;
+        const ex = x + Math.cos(elapsedSec * 4.2 + e * 1.7) * (radius + 6);
+        const ey = y + 10 - cyc * 46;
+        ctx.globalAlpha = Math.sin(cyc * Math.PI) * 0.9;
+        ctx.fillStyle = e % 2 === 0 ? '#fde047' : '#fb923c';
+        ctx.beginPath();
+        ctx.arc(ex, ey, 3.2 - cyc * 1.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
 
     // Iron Apron Blessing protective sky-blue shield barrier
     if (showWeapon && shieldCharges > 0) {
@@ -3586,6 +3696,18 @@ export class CanvasRenderer {
           spriteUrl: CORE_SPRITES.spiceBag,
           color: '#c084fc',
           priority: 2.5,
+        });
+      }
+    }
+    if (payload.curios) {
+      for (const curio of payload.curios) {
+        if (curio.opened) continue;
+        targets.push({
+          x: curio.x,
+          y: curio.y,
+          spriteUrl: CORE_SPRITES.chestBig,
+          color: '#fbbf24',
+          priority: 2.2,
         });
       }
     }
@@ -3919,6 +4041,7 @@ export class CanvasRenderer {
     type DepthItem =
       | { readonly kind: 'obstacle'; readonly y: number; readonly obs: RectObstacle }
       | { readonly kind: 'chest'; readonly y: number; readonly chest: DungeonChestEntity }
+      | { readonly kind: 'curio'; readonly y: number; readonly curio: DungeonCurioEntity }
       | { readonly kind: 'enemy'; readonly y: number; readonly enemy: EnemyEntity }
       | { readonly kind: 'player'; readonly y: number };
 
@@ -3928,6 +4051,13 @@ export class CanvasRenderer {
     }
     for (const chest of payload.chests) {
       items.push({ kind: 'chest', y: chest.y + chest.radius * 0.75, chest });
+    }
+    if (payload.curios) {
+      for (const curio of payload.curios) {
+        if (!curio.opened) {
+          items.push({ kind: 'curio', y: curio.y + curio.radius * 0.75, curio });
+        }
+      }
     }
     for (const enemy of payload.enemies) {
       items.push({ kind: 'enemy', y: enemy.y + enemy.radius * 0.9, enemy });
@@ -3948,6 +4078,8 @@ export class CanvasRenderer {
         this.drawObstacles(ctx, [item.obs], payload.layout.biomeId, true);
       } else if (item.kind === 'chest') {
         this.drawChests(ctx, [item.chest], payload.elapsedSec);
+      } else if (item.kind === 'curio') {
+        this.drawCurio(ctx, item.curio, payload.elapsedSec);
       } else if (item.kind === 'enemy') {
         this.drawEnemies(ctx, [item.enemy], payload.elapsedSec);
       } else {
@@ -3964,9 +4096,221 @@ export class CanvasRenderer {
           payload.adrenalineRemainingSec ?? 0,
           payload.cleaverTier ?? 0,
           payload.playerShieldCharges ?? 0,
+          payload.feverRemainingSec ?? 0,
         );
       }
     }
+  }
+
+  /** Renders one-slash smashable Random Dungeon Curios in thick-inked storybook cel-shaded style. */
+  private drawCurio(
+    ctx: CanvasRenderingContext2D,
+    curio: DungeonCurioEntity,
+    elapsedSec: number,
+  ): void {
+    if (curio.opened) return;
+    const { x, y, kind } = curio;
+    const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 5.2);
+    const bobY = Math.sin(elapsedSec * 4.2) * 3.5;
+
+    const palette: Record<
+      DungeonCurioEntity['kind'],
+      { glow: string; badgeBg: string; label: string }
+    > = {
+      ingredient_pot: { glow: 'rgba(250, 204, 21, 0.34)', badgeBg: '#78350f', label: '🏺 食材瓮' },
+      time_hourglass: { glow: 'rgba(56, 189, 248, 0.34)', badgeBg: '#0c4a6e', label: '⏳ 时间沙漏' },
+      spice_barrel: { glow: 'rgba(192, 132, 252, 0.34)', badgeBg: '#4c1d95', label: '🌶️ 香料木桶' },
+      healing_soup_pot: { glow: 'rgba(74, 222, 128, 0.34)', badgeBg: '#14532d', label: '🍲 高汤锅' },
+      magnet_brazier: { glow: 'rgba(45, 212, 191, 0.34)', badgeBg: '#134e4a', label: '🧲 磁力炉' },
+      chili_jar: { glow: 'rgba(249, 115, 22, 0.36)', badgeBg: '#7c2d12', label: '🔥 辣椒罐' },
+    };
+    const meta = palette[kind];
+
+    ctx.save();
+    // Ground contact shadow & radiant aura ring
+    this.drawSoftContactShadow(ctx, x, y + 18, 24, 8, 0.45);
+    ctx.beginPath();
+    ctx.ellipse(x, y + 17, 29 + pulse * 4, 10 + pulse * 1.5, 0, 0, Math.PI * 2);
+    ctx.fillStyle = meta.glow;
+    ctx.fill();
+
+    ctx.translate(x, y + bobY);
+    ctx.strokeStyle = '#1b1416';
+    ctx.lineWidth = 3;
+    ctx.lineJoin = 'round';
+
+    switch (kind) {
+      case 'ingredient_pot': {
+        // Golden glazed double-handled terracotta amphora
+        ctx.beginPath();
+        ctx.arc(-15, -4, 7, Math.PI * 0.5, Math.PI * 1.5);
+        ctx.strokeStyle = '#d97706';
+        ctx.lineWidth = 5;
+        ctx.stroke();
+        ctx.strokeStyle = '#1b1416';
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(15, -4, 7, -Math.PI * 0.5, Math.PI * 0.5);
+        ctx.strokeStyle = '#d97706';
+        ctx.lineWidth = 5;
+        ctx.stroke();
+        ctx.strokeStyle = '#1b1416';
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+
+        const g = ctx.createLinearGradient(-16, -16, 16, 16);
+        g.addColorStop(0, '#fef08a');
+        g.addColorStop(0.5, '#f59e0b');
+        g.addColorStop(1, '#b45309');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.ellipse(0, 2, 16, 17, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.roundRect(-11, -20, 22, 7, 3);
+        ctx.fill();
+        ctx.stroke();
+        break;
+      }
+      case 'time_hourglass': {
+        // Sky-blue sand brass hourglass
+        ctx.fillStyle = '#bae6fd';
+        ctx.beginPath();
+        ctx.moveTo(-12, -16);
+        ctx.lineTo(12, -16);
+        ctx.lineTo(3, 0);
+        ctx.lineTo(12, 16);
+        ctx.lineTo(-12, 16);
+        ctx.lineTo(-3, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.moveTo(-8, -13);
+        ctx.lineTo(8, -13);
+        ctx.lineTo(0, -2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-9, 14);
+        ctx.lineTo(9, 14);
+        ctx.lineTo(0, 5);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath();
+        ctx.roundRect(-15, -20, 30, 5, 2.5);
+        ctx.roundRect(-15, 15, 30, 5, 2.5);
+        ctx.fill();
+        ctx.stroke();
+        break;
+      }
+      case 'spice_barrel': {
+        // Oak barrel with royal-purple iron hoops
+        ctx.fillStyle = '#92400e';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 16, 19, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#a855f7';
+        ctx.beginPath();
+        ctx.roundRect(-16, -10, 32, 5, 2);
+        ctx.roundRect(-16, 5, 32, 5, 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        break;
+      }
+      case 'healing_soup_pot': {
+        // Red glazed ceramic soup cauldron with bubbling broth
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath();
+        ctx.ellipse(0, 4, 17, 14, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#4ade80';
+        ctx.beginPath();
+        ctx.ellipse(0, -5, 14, 5.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#fffbeb';
+        ctx.fillRect(-3, 0, 6, 12);
+        ctx.fillRect(-6, 3, 12, 6);
+        break;
+      }
+      case 'magnet_brazier': {
+        // Teal & gold magnetic brazier bowl
+        ctx.fillStyle = '#0f766e';
+        ctx.beginPath();
+        ctx.arc(0, 3, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(0, -1, 8, Math.PI, 0, false);
+        ctx.stroke();
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, -1, 13 + pulse * 2.5, 0, Math.PI * 2);
+        ctx.stroke();
+        break;
+      }
+      case 'chili_jar': {
+        // Crimson chili spice jar with flickering flame crest
+        const g = ctx.createLinearGradient(0, -16, 0, 18);
+        g.addColorStop(0, '#fb923c');
+        g.addColorStop(0.45, '#ef4444');
+        g.addColorStop(1, '#991b1b');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.ellipse(0, 3, 15, 16, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.moveTo(0, -24 - pulse * 3);
+        ctx.quadraticCurveTo(9, -14, 0, -8);
+        ctx.quadraticCurveTo(-9, -14, 0, -24 - pulse * 3);
+        ctx.fill();
+        ctx.stroke();
+        break;
+      }
+    }
+
+    // Crisp label pill above curio
+    ctx.font = '900 10.5px system-ui, sans-serif';
+    const tw = ctx.measureText(meta.label).width + 12;
+    ctx.fillStyle = meta.badgeBg;
+    ctx.strokeStyle = '#fef08a';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(-tw / 2, -39, tw, 18, 9);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fef9c3';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(meta.label, 0, -29.5);
+    ctx.restore();
   }
 
   /** Cozy ambient micro-details in the kitchen: rising torch embers, cauldron wisps, and portal dust motes. */

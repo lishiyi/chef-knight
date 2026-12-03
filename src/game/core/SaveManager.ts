@@ -8,6 +8,7 @@ import {
   SAVE_THROTTLE_INTERVAL_SEC,
 } from '@/config/constants';
 import {
+  BIOME_BOSS_BY_BIOME,
   QUEST_TEMPLATES,
   RECIPES,
   type AchievementId,
@@ -68,6 +69,11 @@ export interface SaveSettings {
   keyBindings: KeyBindings;
 }
 
+export interface BiomeBestRecord {
+  bestClearRemainingSec?: number;
+  bestRunKills: number;
+}
+
 export interface SaveData {
   version: number;
   updatedAtIso: string;
@@ -90,6 +96,12 @@ export interface SaveData {
   introSeen: boolean;
   endingSeen: boolean;
   lateTierNoticeSeen: boolean;
+  /** Lifetime kill counts for regular monsters (bestiary tracking). */
+  enemyKillCounts: Record<string, number>;
+  /** Lifetime defeat counts for Layer 4 Biome Mini-Bosses (bestiary tracking). */
+  bossKillCounts: Record<string, number>;
+  /** Personal best clear remaining time and single-run kills per biome. */
+  biomeBestRecords: Partial<Record<BiomeId, BiomeBestRecord>>;
   settings: SaveSettings;
 }
 
@@ -167,6 +179,9 @@ export function createDefaultSaveData(): SaveData {
     introSeen: false,
     endingSeen: false,
     lateTierNoticeSeen: false,
+    enemyKillCounts: {},
+    bossKillCounts: {},
+    biomeBestRecords: {},
     settings: createDefaultSettings(),
   };
 }
@@ -442,6 +457,68 @@ export class SaveManager {
         ? (rawSettings.keyBindings as Partial<KeyBindings>)
         : {};
 
+    const rawEnemyKills =
+      typeof current.enemyKillCounts === 'object' &&
+      current.enemyKillCounts !== null &&
+      !Array.isArray(current.enemyKillCounts)
+        ? (current.enemyKillCounts as Record<string, unknown>)
+        : {};
+    const enemyKillCounts: Record<string, number> = {};
+    for (const [k, v] of Object.entries(rawEnemyKills)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        enemyKillCounts[k] = Math.floor(v);
+      }
+    }
+
+    const rawBossKills =
+      typeof current.bossKillCounts === 'object' &&
+      current.bossKillCounts !== null &&
+      !Array.isArray(current.bossKillCounts)
+        ? (current.bossKillCounts as Record<string, unknown>)
+        : {};
+    const bossKillCounts: Record<string, number> = {};
+    for (const [k, v] of Object.entries(rawBossKills)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        bossKillCounts[k] = Math.floor(v);
+      }
+    }
+    const clearedList = Array.isArray(current.clearedBiomes)
+      ? (current.clearedBiomes as BiomeId[])
+      : [];
+    for (const clearedBiomeId of clearedList) {
+      const boss = BIOME_BOSS_BY_BIOME.get(clearedBiomeId);
+      if (boss && !bossKillCounts[boss.id]) {
+        bossKillCounts[boss.id] = 1;
+      }
+    }
+
+    const rawBestRecords =
+      typeof current.biomeBestRecords === 'object' &&
+      current.biomeBestRecords !== null &&
+      !Array.isArray(current.biomeBestRecords)
+        ? (current.biomeBestRecords as Record<string, unknown>)
+        : {};
+    const biomeBestRecords: Partial<Record<BiomeId, BiomeBestRecord>> = {};
+    for (const [biomeKey, recRaw] of Object.entries(rawBestRecords)) {
+      if (typeof recRaw === 'object' && recRaw !== null) {
+        const recObj = recRaw as Record<string, unknown>;
+        const bestRunKills =
+          typeof recObj.bestRunKills === 'number' && Number.isFinite(recObj.bestRunKills)
+            ? Math.max(0, Math.floor(recObj.bestRunKills))
+            : 0;
+        const bestClearRemainingSec =
+          typeof recObj.bestClearRemainingSec === 'number' &&
+          Number.isFinite(recObj.bestClearRemainingSec) &&
+          recObj.bestClearRemainingSec >= 0
+            ? recObj.bestClearRemainingSec
+            : undefined;
+        biomeBestRecords[biomeKey as BiomeId] =
+          bestClearRemainingSec !== undefined
+            ? { bestRunKills, bestClearRemainingSec }
+            : { bestRunKills };
+      }
+    }
+
     const normalized: SaveData = {
       ...defaults,
       ...(current as unknown as SaveData),
@@ -450,6 +527,9 @@ export class SaveManager {
         ...defaults.currencies,
         ...(current.currencies as Partial<Record<CurrencyType, number>>),
       },
+      enemyKillCounts,
+      bossKillCounts,
+      biomeBestRecords,
       settings: {
         ...defaults.settings,
         ...rawSettings,

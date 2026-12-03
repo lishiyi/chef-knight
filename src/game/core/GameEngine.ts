@@ -62,10 +62,11 @@ import {
   pickBestDishToServe,
   ProgressionSystem,
   SpawnSystem,
+  WOK_FEVER_MOVE_SPEED_BONUS,
   type ComputedStats,
   type IGameSystem,
 } from '@/game/systems';
-import type { EnemyEntity } from './DungeonEntities';
+import type { DungeonCurioKind, EnemyEntity } from './DungeonEntities';
 import {
   EventBus,
   type GameSceneState,
@@ -520,6 +521,7 @@ export class GameEngine {
   // --- Scene, Biome & Progression Command API ---
 
   goToScene(target: GameSceneState): boolean {
+    const prevScene = this.sceneMachine.state;
     if (target === 'dungeon') {
       this.resetRun(this.saveData.selectedBiomeId);
       this.runState.active = true;
@@ -545,6 +547,12 @@ export class GameEngine {
 
     const transitioned = this.sceneMachine.transition(target, this);
     if (transitioned) {
+      if (
+        target === 'kitchen' &&
+        (prevScene === 'dungeon' || prevScene === 'result')
+      ) {
+        this.cookingSystem.markReturnedFromDungeon();
+      }
       this.saveManager.flushNow(this.saveData);
       this.flushSnapshotNow();
     }
@@ -813,8 +821,15 @@ export class GameEngine {
       seasoningState: this.saveData,
       sourceX,
       sourceY,
-      onDishServed: (recipe, gold, seasoned, featured) =>
-        this.handleDishServed(recipe, gold, seasoned, featured),
+      onDishServed: (recipe, gold, seasoned, featured, isVip, vipSpiceGift) =>
+        this.handleDishServed(
+          recipe,
+          gold,
+          seasoned,
+          featured,
+          isVip,
+          vipSpiceGift,
+        ),
     });
     if (result.served) {
       this.saveManager.flushNow(this.saveData);
@@ -1085,8 +1100,8 @@ export class GameEngine {
         this.effectiveStats.ingredientDropBonus +
         this.cachedBlessingMods.dropBonus,
       callbacks: {
-        onEnemyDefeated: (_enemyDefId, meta) => {
-          this.handleEnemyDefeatedMeta(meta);
+        onEnemyDefeated: (enemyDefId, meta) => {
+          this.handleEnemyDefeatedMeta(enemyDefId, meta);
         },
         onFloatingText: (x, y, text, color) => {
           this.renderer.effects.spawnFloatingText({ x, y, text, color });
@@ -1126,6 +1141,57 @@ export class GameEngine {
     this.combatSystem.healPlayerFull();
     this.markSnapshotDirty();
     this.flushSnapshotNow();
+  }
+
+  spawnDebugVipCustomer(): boolean {
+    if (this.sceneMachine.state !== 'kitchen') {
+      return false;
+    }
+    const spawned = this.cookingSystem.spawnVipCustomerNow();
+    if (spawned) {
+      this.showNotice('👑 VIP 贵宾哥布林光临餐车！');
+      this.markSnapshotDirty();
+      this.flushSnapshotNow();
+    }
+    return spawned;
+  }
+
+  spawnDebugCurio(
+    kind?: DungeonCurioKind,
+    overridePos?: { readonly x: number; readonly y: number },
+  ): boolean {
+    if (this.sceneMachine.state !== 'dungeon' || this.runState.settled) {
+      return false;
+    }
+    const player = this.movementSystem.getPlayerState();
+    const defaultPos = overridePos ?? {
+      x: Math.min(
+        this.activeLayout.width - this.activeLayout.wallThickness - 60,
+        player.x + 128,
+      ),
+      y: Math.min(
+        this.activeLayout.height - this.activeLayout.wallThickness - 60,
+        player.y + 42,
+      ),
+    };
+    const curio = this.spawnSystem.spawnRandomCurio({
+      layout: this.activeLayout,
+      playerX: player.x,
+      playerY: player.y,
+      curios: this.combatSystem.curios,
+      kind,
+      overridePos: defaultPos,
+    });
+    this.renderer.effects.spawnShockwave({
+      x: curio.x,
+      y: curio.y,
+      radius: 56,
+      color: '#fde047',
+      durationSec: 0.32,
+    });
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+    return true;
   }
 
   spawnDebugEnemy(
@@ -1508,6 +1574,9 @@ export class GameEngine {
       hasExistingSaveProgress,
       totalRunsCompleted: this.saveData.totalRunsCompleted,
       unlockedAchievements: [...this.saveData.unlockedAchievements],
+      enemyKillCounts: { ...this.saveData.enemyKillCounts },
+      bossKillCounts: { ...this.saveData.bossKillCounts },
+      biomeBestRecords: { ...this.saveData.biomeBestRecords },
       controlMode: this.saveData.settings.controlMode,
       autoAttack: this.saveData.settings.autoAttack,
       gamepadConnected: this.input.isGamepadConnected(),
@@ -1544,6 +1613,8 @@ export class GameEngine {
           this.effectiveStats.rollingTurboLevel,
         ),
         adrenalineRemainingSec: this.combatSystem.getAdrenalineRemainingSec(),
+        comboCount: this.combatSystem.getComboCount(),
+        feverRemainingSec: this.combatSystem.getFeverRemainingSec(),
         layerDamageMult: this.getLayerDamageMult(),
         pendingBlessingChoices: [...this.runState.pendingBlessingChoices],
         activeBlessings: [...this.runState.activeBlessings],
@@ -1566,6 +1637,7 @@ export class GameEngine {
         goblinCookCount: this.effectiveStats.goblinCookCount,
         goblinServerCount: this.effectiveStats.goblinServerCount,
         queuedCustomers: this.cookingSystem.getCustomers().length,
+        hasVipCustomer: this.cookingSystem.hasVipCustomer(),
       },
       featureFlags: getFeatureFlags(),
       diagnostics: {
@@ -1751,6 +1823,10 @@ export class GameEngine {
         scene === 'dungeon' && this.combatSystem.getAdrenalineRemainingSec() > 0
           ? 1.25
           : 1;
+      const feverSpeedMult =
+        scene === 'dungeon' && this.combatSystem.getFeverRemainingSec() > 0
+          ? 1 + WOK_FEVER_MOVE_SPEED_BONUS
+          : 1;
       const blessingSpeedMult =
         scene === 'dungeon' ? this.cachedBlessingMods.moveSpeedMult : 1;
       this.movementSystem.stepMovement({
@@ -1763,6 +1839,7 @@ export class GameEngine {
           this.moveSpeedMult *
           this.effectiveStats.moveSpeedMult *
           adrenalineSpeedMult *
+          feverSpeedMult *
           blessingSpeedMult,
         overrideMoveAxis: kitchenOverrideAxis,
       });
@@ -1969,8 +2046,8 @@ export class GameEngine {
           oneHitKill: this.oneHitKill,
           dropRateMult: this.dropRateDebugMult,
           callbacks: {
-            onEnemyDefeated: (_enemyDefId, meta) => {
-              this.handleEnemyDefeatedMeta(meta);
+            onEnemyDefeated: (enemyDefId, meta) => {
+              this.handleEnemyDefeatedMeta(enemyDefId, meta);
               this.checkLayerObjectiveProgress();
             },
             onTryConsumeShield: () => {
@@ -1990,6 +2067,16 @@ export class GameEngine {
                 chest.isBigChest ? [25, 25, 45] : 26,
                 this.saveData.settings.hapticsEnabled,
               );
+            },
+            onCurioOpened: (curio) => {
+              if (curio.kind === 'time_hourglass') {
+                this.runState.timeRemainingSec += 5;
+                if (this.runState.timeRemainingSec > this.runState.durationSec) {
+                  this.runState.durationSec = this.runState.timeRemainingSec;
+                }
+              }
+              triggerHaptic(22, this.saveData.settings.hapticsEnabled);
+              this.markSnapshotDirty();
             },
             onSpiceBagCollected: (qty) => {
               this.creditSpiceBags(qty);
@@ -2264,8 +2351,15 @@ export class GameEngine {
             this.handleDishCooked(recipe, batchQty),
           onDishSeasoned: (seasonedCount, remainingBags) =>
             this.handleDishSeasoned(seasonedCount, remainingBags),
-          onDishServed: (recipe, gold, seasoned, featured) =>
-            this.handleDishServed(recipe, gold, seasoned, featured),
+          onDishServed: (recipe, gold, seasoned, featured, isVip, vipSpiceGift) =>
+            this.handleDishServed(
+              recipe,
+              gold,
+              seasoned,
+              featured,
+              isVip,
+              vipSpiceGift,
+            ),
         },
       });
       if (kitchenChanged) {
@@ -2528,6 +2622,7 @@ export class GameEngine {
       scrolls: this.combatSystem.scrolls,
       traps: this.combatSystem.traps,
       seasoningBags: this.combatSystem.seasoningBags,
+      curios: this.combatSystem.curios,
     });
 
     // Biome 3 (Juicy Jungle): Carnivorous Plants ARE the environmental hazard — seed 2–3 rooted plants immediately
@@ -2819,6 +2914,38 @@ export class GameEngine {
       this.saveData.unlockedBiomes.length,
     );
 
+    // Personal Best Records per biome (best clear remaining time & best single-run kills)
+    const runBiomeId = this.runState.biomeId;
+    const prevRec = this.saveData.biomeBestRecords[runBiomeId];
+    const clearRemSec =
+      finalReason === 'biome_cleared'
+        ? Math.max(0, Math.round(this.runState.timeRemainingSec * 10) / 10)
+        : undefined;
+    const newKillsRecord =
+      this.runState.enemiesDefeated > 0 &&
+      this.runState.enemiesDefeated > (prevRec?.bestRunKills ?? 0);
+    const newClearTimeRecord =
+      clearRemSec !== undefined &&
+      (prevRec?.bestClearRemainingSec === undefined ||
+        clearRemSec > prevRec.bestClearRemainingSec);
+    if (
+      this.runState.enemiesDefeated > 0 ||
+      clearRemSec !== undefined
+    ) {
+      const nextBestKills = Math.max(
+        prevRec?.bestRunKills ?? 0,
+        this.runState.enemiesDefeated,
+      );
+      const nextBestClear =
+        clearRemSec !== undefined
+          ? Math.max(prevRec?.bestClearRemainingSec ?? -1, clearRemSec)
+          : prevRec?.bestClearRemainingSec;
+      this.saveData.biomeBestRecords[runBiomeId] =
+        nextBestClear !== undefined
+          ? { bestRunKills: nextBestKills, bestClearRemainingSec: nextBestClear }
+          : { bestRunKills: nextBestKills };
+    }
+
     this.saveData.totalRunsCompleted += 1;
     this.saveManager.save(this.saveData);
 
@@ -2834,6 +2961,9 @@ export class GameEngine {
       unlockedRecipeIds: [...this.runState.unlockedRecipeIds],
       newlyUnlockedBiomeId,
       triggeredEnding,
+      ...(clearRemSec !== undefined ? { clearRemainingSec: clearRemSec } : {}),
+      ...(newClearTimeRecord ? { newClearTimeRecord: true } : {}),
+      ...(newKillsRecord ? { newKillsRecord: true } : {}),
     };
 
     this.eventBus.emit('run:ended', {
@@ -2888,14 +3018,32 @@ export class GameEngine {
     });
   }
 
-  private handleEnemyDefeatedMeta(meta?: {
-    readonly isElite: boolean;
-    readonly isBoss?: boolean;
-    readonly bossId?: BossId;
-    readonly x: number;
-    readonly y: number;
-  }): void {
+  private handleEnemyDefeatedMeta(
+    enemyDefId: string,
+    meta?: {
+      readonly isElite: boolean;
+      readonly isBoss?: boolean;
+      readonly bossId?: BossId;
+      readonly x: number;
+      readonly y: number;
+    },
+  ): void {
     this.runState.enemiesDefeated += 1;
+
+    // Bestiary persistent kill counters
+    if (meta?.isBoss) {
+      const resolvedBossId =
+        meta.bossId ?? BIOME_BOSS_BY_BIOME.get(this.runState.biomeId)?.id;
+      if (resolvedBossId) {
+        this.saveData.bossKillCounts[resolvedBossId] =
+          (this.saveData.bossKillCounts[resolvedBossId] ?? 0) + 1;
+        this.saveManager.markDirty();
+      }
+    } else if (enemyDefId && ENEMIES_BY_ID.has(enemyDefId)) {
+      this.saveData.enemyKillCounts[enemyDefId] =
+        (this.saveData.enemyKillCounts[enemyDefId] ?? 0) + 1;
+      this.saveManager.markDirty();
+    }
 
     // Momentum Dash blessing: recover countdown time per kill up to per-layer cap
     const killBonusSec = this.cachedBlessingMods.killTimeBonusSec;
@@ -3068,11 +3216,19 @@ export class GameEngine {
     goldEarned: number,
     seasoned: boolean = false,
     featured: boolean = false,
+    isVip: boolean = false,
+    vipSpiceGift: number = 0,
   ): void {
     this.saveData.currencies.gold += goldEarned;
+    if (vipSpiceGift > 0) {
+      this.saveData.seasoningBags += vipSpiceGift;
+    }
     this.kitchenCacheDirty = true;
     this.saveManager.markDirty();
-    this.sound.play('coin');
+    this.sound.play('coin', isVip ? { pitchScale: 1.24 } : undefined);
+    if (isVip) {
+      this.sound.play('chest', { pitchScale: 1.18, volumeScale: 0.7 });
+    }
     this.eventBus.emit('currency:changed', {
       currency: 'gold',
       delta: goldEarned,
@@ -3082,34 +3238,57 @@ export class GameEngine {
       (o) => o.id === 'station_serving_counter',
     );
     if (counter) {
-      const special = seasoned || featured;
+      const special = seasoned || featured || isVip;
       this.renderer.effects.spawnBurst({
         x: counter.x + counter.width / 2,
         y: counter.y + 8,
-        color: seasoned ? '#fbbf24' : featured ? '#fb923c' : '#fde047',
-        count: seasoned && featured ? 22 : special ? 16 : 10,
-        speed: special ? 165 : 135,
-        size: special ? 5 : 4,
-        lifeSec: 0.48,
-        shape: 'spark',
+        color: isVip
+          ? '#facc15'
+          : seasoned
+            ? '#fbbf24'
+            : featured
+              ? '#fb923c'
+              : '#fde047',
+        count: isVip ? 26 : seasoned && featured ? 22 : special ? 16 : 10,
+        speed: isVip ? 195 : special ? 165 : 135,
+        size: isVip ? 5.5 : special ? 5 : 4,
+        lifeSec: isVip ? 0.62 : 0.48,
+        shape: isVip ? 'confetti' : 'spark',
       });
       const spiceMult = getSeasoningMultiplier(this.effectiveStats.masterSpiceLevel);
       const comboMult = Math.round(spiceMult * 1.8 * 10) / 10;
-      const prefix =
+      const basePrefix =
         seasoned && featured
-          ? `👑✨${comboMult}× `
+          ? `✨${comboMult}× `
           : seasoned
             ? `✨${spiceMult}× `
             : featured
-              ? '👑热门×1.8 '
+              ? '🔥热门×1.8 '
               : '';
+      const prefix = isVip ? `👑VIP×2 ${basePrefix}` : basePrefix;
       this.renderer.effects.spawnFloatingText({
         x: counter.x + counter.width / 2,
         y: counter.y - 16,
         text: `${prefix}+${goldEarned} 🪙 (${recipe.visual.icon})`,
-        color: seasoned ? '#fbbf24' : featured ? '#fdba74' : '#fde047',
-        durationSec: special ? 1.15 : 1.0,
+        color: isVip
+          ? '#fde047'
+          : seasoned
+            ? '#fbbf24'
+            : featured
+              ? '#fdba74'
+              : '#fde047',
+        durationSec: isVip ? 1.35 : special ? 1.15 : 1.0,
+        isCrit: isVip,
       });
+      if (vipSpiceGift > 0) {
+        this.renderer.effects.spawnFloatingText({
+          x: counter.x + counter.width / 2,
+          y: counter.y - 42,
+          text: `👑 贵宾回赠 +${vipSpiceGift} 🌶️ 香料袋！`,
+          color: '#d8b4fe',
+          durationSec: 1.4,
+        });
+      }
     }
     this.markSnapshotDirty();
   }
@@ -3390,6 +3569,7 @@ export class GameEngine {
       playerHitFlashSec: hp.hitFlashTimerSec,
       playerShieldCharges: this.runState.shieldCharges,
       adrenalineRemainingSec: this.combatSystem.getAdrenalineRemainingSec(),
+      feverRemainingSec: this.combatSystem.getFeverRemainingSec(),
       attackCooldownRatio: cooldownRatio,
       cleaverTier,
       enemies: this.combatSystem.enemies,
@@ -3397,6 +3577,7 @@ export class GameEngine {
       traps: this.combatSystem.traps,
       lootDrops: this.combatSystem.lootDrops,
       chests: this.combatSystem.chests,
+      curios: this.combatSystem.curios,
       scrolls: this.combatSystem.scrolls,
       seasoningBags: this.combatSystem.seasoningBags,
       descentPortal: this.combatSystem.descentPortal,

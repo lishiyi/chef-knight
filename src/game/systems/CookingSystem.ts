@@ -21,6 +21,7 @@ export interface GoblinCustomer {
   targetX: number;
   targetY: number;
   happyTimerSec: number;
+  readonly isVip?: boolean;
 }
 
 export interface DepartingGoblin {
@@ -35,6 +36,7 @@ export interface DepartingGoblin {
   catchTimerSec: number;
   readonly catchDurationSec: number;
   remainingSec: number;
+  readonly isVip?: boolean;
 }
 
 export interface FlyingDishArc {
@@ -94,6 +96,8 @@ export interface KitchenStepCallbacks {
     goldEarned: number,
     seasoned: boolean,
     featured?: boolean,
+    isVip?: boolean,
+    vipSpiceGift?: number,
   ) => void;
 }
 
@@ -102,6 +106,9 @@ const SERVE_DEBOUNCE_SEC = 0.35;
 const SEASON_DEBOUNCE_SEC = 0.28;
 const SEASONING_VALUE_MULTIPLIER = 3;
 export const FEATURED_RECIPE_MULTIPLIER = 1.8;
+export const VIP_CUSTOMER_SPAWN_CHANCE = 0.12;
+export const VIP_CUSTOMER_GOLD_MULTIPLIER = 2.0;
+export const VIP_CUSTOMER_SPICE_GIFT_CHANCE = 0.3;
 const GOBLIN_SLIDE_SPEED = 220;
 
 export function getSeasoningMultiplier(masterSpiceLevel: number = 0): number {
@@ -240,6 +247,8 @@ export class CookingSystem implements IGameSystem {
   private serveCooldownSec = 0;
   private seasonCooldownSec = 0;
   private goblinSeq = 0;
+  /** True once player returns from a dungeon run; allows at most 1 VIP customer per return visit. */
+  private vipAvailableThisVisit = false;
 
   init(eventBus: EventBus): void {
     this.eventBus = eventBus;
@@ -265,6 +274,7 @@ export class CookingSystem implements IGameSystem {
     this.flyingDishes.length = 0;
     this.flyingIngredients.length = 0;
     this.waiters.length = 0;
+    this.vipAvailableThisVisit = false;
     this.eventBus = null;
   }
 
@@ -277,8 +287,48 @@ export class CookingSystem implements IGameSystem {
     this.waiters.length = 0;
     this.serveCooldownSec = 0;
     this.seasonCooldownSec = 0;
+    this.vipAvailableThisVisit = false;
     this.customerSpawnTimerSec = BASE_CUSTOMER_RESPAWN_INTERVAL_SEC;
     this.seedInitialCustomers();
+  }
+
+  /** Grants 1 VIP visit opportunity when returning to the kitchen after a dungeon run. */
+  markReturnedFromDungeon(): void {
+    this.vipAvailableThisVisit = true;
+  }
+
+  isVipAvailableThisVisit(): boolean {
+    return this.vipAvailableThisVisit;
+  }
+
+  hasVipCustomer(): boolean {
+    return this.customers.some((c) => Boolean(c.isVip));
+  }
+
+  /** Debug helper: brings a VIP Royal Gourmet Goblin straight to the front of the queue (max 1 in queue). */
+  spawnVipCustomerNow(): boolean {
+    if (this.hasVipCustomer()) {
+      return false;
+    }
+    const frontSlot = CUSTOMER_QUEUE_SLOTS[0]!;
+    this.goblinSeq += 1;
+    const vip: GoblinCustomer = {
+      id: `goblin_vip_${this.goblinSeq}`,
+      slotIndex: 0,
+      x: Math.max(-24, frontSlot.x - 65),
+      y: frontSlot.y + 8,
+      targetX: frontSlot.x,
+      targetY: frontSlot.y,
+      happyTimerSec: 0,
+      isVip: true,
+    };
+    this.customers.unshift(vip);
+    if (this.customers.length > CUSTOMER_QUEUE_SLOTS.length) {
+      this.customers.pop();
+    }
+    this.vipAvailableThisVisit = false;
+    this.reassignQueueTargets();
+    return true;
   }
 
   getActiveCook(): Readonly<ActiveCookJob> | null {
@@ -455,11 +505,14 @@ export class CookingSystem implements IGameSystem {
     seasoningState?: { seasonedDishCount: number };
     sourceX?: number;
     sourceY?: number;
+    rng?: () => number;
     onDishServed: (
       recipe: RecipeDef,
       goldEarned: number,
       seasoned: boolean,
       featured?: boolean,
+      isVip?: boolean,
+      vipSpiceGift?: number,
     ) => void;
   }): { served: boolean; reason?: 'cooldown' | 'no_customers' | 'no_dishes' } {
     if (this.serveCooldownSec > 0) {
@@ -497,6 +550,11 @@ export class CookingSystem implements IGameSystem {
       }
     }
 
+    // Pop front goblin into cheerful bowl-catch hop then walk-off state
+    const servedGoblin = this.customers.shift()!;
+    const isVip = Boolean(servedGoblin.isVip);
+    const rng = options.rng ?? Math.random;
+
     const featured = Boolean(
       options.featuredRecipeId && recipe.id === options.featuredRecipeId,
     );
@@ -505,17 +563,18 @@ export class CookingSystem implements IGameSystem {
         ? options.dishPriceMult
         : 1;
     const featuredMult = featured ? FEATURED_RECIPE_MULTIPLIER : 1;
+    const vipMult = isVip ? VIP_CUSTOMER_GOLD_MULTIPLIER : 1;
     const baseGold = Math.max(
       1,
-      Math.round(recipe.sellPriceGold * mult * featuredMult),
+      Math.round(recipe.sellPriceGold * mult * featuredMult * vipMult),
     );
     const seasoningMult = getSeasoningMultiplier(options.masterSpiceLevel ?? 0);
     const goldEarned = seasoned
       ? Math.round(baseGold * seasoningMult)
       : baseGold;
+    const vipSpiceGift =
+      isVip && rng() < VIP_CUSTOMER_SPICE_GIFT_CHANCE ? 1 : 0;
 
-    // Pop front goblin into cheerful bowl-catch hop then walk-off state
-    const servedGoblin = this.customers.shift()!;
     this.departingCustomers.push({
       id: servedGoblin.id,
       x: servedGoblin.x,
@@ -524,9 +583,10 @@ export class CookingSystem implements IGameSystem {
       vy: 18,
       recipeId: recipe.id,
       dishIcon: recipe.visual.icon,
-      catchTimerSec: 0.42,
-      catchDurationSec: 0.42,
-      remainingSec: 1.32,
+      catchTimerSec: isVip ? 0.52 : 0.42,
+      catchDurationSec: isVip ? 0.52 : 0.42,
+      remainingSec: isVip ? 1.55 : 1.32,
+      isVip,
     });
 
     // Parabolic tossed-bowl visual arc from Chef Knight's head dish stack -> waiting Goblin customer!
@@ -558,7 +618,14 @@ export class CookingSystem implements IGameSystem {
       recipeId: recipe.id,
       goldEarned,
     });
-    options.onDishServed(recipe, goldEarned, seasoned, featured);
+    options.onDishServed(
+      recipe,
+      goldEarned,
+      seasoned,
+      featured,
+      isVip,
+      vipSpiceGift,
+    );
     return { served: true };
   }
 
@@ -590,6 +657,7 @@ export class CookingSystem implements IGameSystem {
     seasoningUnlocked?: boolean;
     seasoningState?: { seasoningBags: number; seasonedDishCount: number };
     onAutoFallbackRecipe?: (recipeId: string) => void;
+    rng?: () => number;
     callbacks: KitchenStepCallbacks;
   }): boolean {
     const {
@@ -620,6 +688,7 @@ export class CookingSystem implements IGameSystem {
       seasoningUnlocked = false,
       seasoningState,
       onAutoFallbackRecipe,
+      rng = Math.random,
       callbacks,
     } = options;
 
@@ -674,7 +743,7 @@ export class CookingSystem implements IGameSystem {
       this.customerSpawnTimerSec -= dtSec;
       if (this.customerSpawnTimerSec <= 0) {
         this.customerSpawnTimerSec = effectiveInterval;
-        this.spawnCustomerAtBack();
+        this.spawnCustomerAtBack(rng);
         changed = true;
       }
     }
@@ -835,6 +904,7 @@ export class CookingSystem implements IGameSystem {
         seasoningState,
         sourceX: effServeX,
         sourceY: effServeY,
+        rng,
         onDishServed: callbacks.onDishServed,
       });
       if (res.served) {
@@ -1022,21 +1092,29 @@ export class CookingSystem implements IGameSystem {
     }
   }
 
-  private spawnCustomerAtBack(): void {
+  private spawnCustomerAtBack(rng: () => number = Math.random): void {
     const slotIndex = Math.min(
       this.customers.length,
       CUSTOMER_QUEUE_SLOTS.length - 1,
     );
     const slot = CUSTOMER_QUEUE_SLOTS[slotIndex]!;
     this.goblinSeq += 1;
+    const shouldBeVip =
+      this.vipAvailableThisVisit &&
+      !this.hasVipCustomer() &&
+      rng() < VIP_CUSTOMER_SPAWN_CHANCE;
+    if (shouldBeVip) {
+      this.vipAvailableThisVisit = false;
+    }
     this.customers.push({
-      id: `goblin_${this.goblinSeq}`,
+      id: shouldBeVip ? `goblin_vip_${this.goblinSeq}` : `goblin_${this.goblinSeq}`,
       slotIndex,
       x: Math.max(-24, slot.x - 95),
       y: slot.y + 10,
       targetX: slot.x,
       targetY: slot.y,
       happyTimerSec: 0,
+      ...(shouldBeVip ? { isVip: true } : {}),
     });
     this.reassignQueueTargets();
   }

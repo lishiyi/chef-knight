@@ -162,7 +162,7 @@ export const HUD = memo(function HUD({
       : 'px-2 py-1 text-xs';
     return (
       <>
-        {!isCompactLandscape && (
+        {(!isCompactLandscape || isKitchenSize) && (
           <button
             type="button"
             data-testid="hud-achievements-btn"
@@ -170,7 +170,9 @@ export const HUD = memo(function HUD({
             className={`ck-wood-btn shrink-0 whitespace-nowrap rounded-xl font-mono font-bold text-amber-200 ${btnPad}`}
             title={t(locale, 'hud_achievements')}
           >
-            🏆 {snapshot.unlockedAchievements.length}/{ACHIEVEMENTS.length}
+            {isCompactLandscape
+              ? '🏆'
+              : `🏆 ${snapshot.unlockedAchievements.length}/${ACHIEVEMENTS.length}`}
           </button>
         )}
 
@@ -824,6 +826,7 @@ export const HUD = memo(function HUD({
 
                 <button
                   type="button"
+                  data-testid="hud-return-kitchen-btn"
                   onClick={() => onGoToScene('kitchen')}
                   className="ck-wood-btn shrink-0 whitespace-nowrap rounded-xl px-2 py-1 text-xs font-bold"
                 >
@@ -919,6 +922,21 @@ export const HUD = memo(function HUD({
                 ⚡ {snapshot.run.adrenalineRemainingSec.toFixed(1)}s
               </span>
             )}
+            {snapshot.run.feverRemainingSec > 0 ? (
+              <span
+                data-testid="hud-fever-badge"
+                className="shrink-0 animate-pulse rounded border border-orange-400/90 bg-gradient-to-r from-orange-600/55 to-amber-500/45 px-1.5 py-px text-[10px] font-black text-amber-100 shadow-sm"
+              >
+                🔥 狂热 {snapshot.run.feverRemainingSec.toFixed(1)}s
+              </span>
+            ) : snapshot.run.comboCount >= 3 ? (
+              <span
+                data-testid="hud-combo-badge"
+                className="shrink-0 rounded border border-orange-500/70 bg-orange-600/30 px-1.5 py-px text-[10px] font-black tabular-nums text-orange-200"
+              >
+                🔥 ×{snapshot.run.comboCount}
+              </span>
+            ) : null}
             {snapshot.run.activeBlessings.length > 0 && (
               <span
                 data-testid="hud-active-blessings"

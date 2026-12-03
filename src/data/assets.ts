@@ -54,6 +54,8 @@ export const CORE_SPRITES = {
   chefKnightAttack: assetUrl('sprites/chef_knight_attack.webp'),
   goblinCustomer: assetUrl('sprites/goblin_customer.webp'),
   goblinCustomerWalk: assetUrl('sprites/goblin_customer_walk.webp'),
+  goblinVip: assetUrl('sprites/goblin_vip.webp'),
+  goblinVipWalk: assetUrl('sprites/goblin_vip_walk.webp'),
   goblinCook: assetUrl('sprites/goblin_cook.webp'),
   goblinCookWork: assetUrl('sprites/goblin_cook_work.webp'),
   goblinWaiter: assetUrl('sprites/goblin_waiter.webp'),

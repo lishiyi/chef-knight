@@ -444,8 +444,95 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     await page.getByTestId('blessing-card-1').click();
     await expect(mobileBlessing).toBeHidden();
 
+    // Mobile 844x390 Bestiary tab layout check
+    await page.getByTestId('hud-return-kitchen-btn').click();
+    await page.getByTestId('hud-achievements-btn').click();
+    await expect(page.getByTestId('achievements-modal')).toBeVisible();
+    await page.getByTestId('honor-tab-bestiary').click();
+    await expect(page.getByTestId('bestiary-panel')).toBeVisible();
+    const mobileBestiaryCard = page
+      .getByTestId('achievements-modal')
+      .locator('.ck-parchment')
+      .first();
+    const mBestBox = await mobileBestiaryCard.boundingBox();
+    expect(mBestBox).not.toBeNull();
+    expect(mBestBox!.width).toBeLessThanOrEqual(844);
+    expect(mBestBox!.height).toBeLessThanOrEqual(390);
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_mobile_bestiary.png') });
+    }
+    await page.getByTestId('achievements-close-btn').click();
+
     expect(pageErrors).toEqual([]);
     await context.close();
+  });
+
+  test('renders VIP Royal Gourmet Goblin, Random Dungeon Curios, and Bestiary ledger cleanly', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    const consoleErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    await page.goto('./');
+    await page.getByTestId('title-enter-btn').click();
+    await page.getByTestId('intro-comic-start-btn').click();
+
+    // 1) Spawn VIP Royal Gourmet Goblin in kitchen & screenshot
+    await page.keyboard.press('Backquote');
+    await page.getByTestId('debug-spawn-vip').click();
+    await page.keyboard.press('Backquote');
+    await page.waitForTimeout(450);
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_vip_customer.png') });
+    }
+
+    // 2) Enter dungeon, spawn Random Curio + defeat enemies to populate Bestiary, & screenshot
+    await page.keyboard.press('Backquote');
+    await page.getByTestId('debug-biome-fungal_foyer').click();
+    await page.getByTestId('debug-spawn-curio').click();
+    await page.keyboard.press('Backquote');
+    await page.waitForTimeout(350);
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_dungeon_curio.png') });
+    }
+
+    // Spawn & defeat boss + mobs to unlock Bestiary entries and personal best record
+    await page.keyboard.press('Backquote');
+    await page.getByRole('button', { name: /\+ 召唤蘑菇/ }).click();
+    await page.getByTestId('debug-spawn-boss').click();
+    await page.getByRole('button', { name: /一键清屏/ }).click();
+    await page.keyboard.press('Backquote');
+    await page.getByTestId('hud-return-kitchen-btn').click();
+
+    // 3) Open Honor Ledger -> Bestiary tab and verify Boss + Monster entries render with loaded sprites
+    await page.getByTestId('hud-achievements-btn').click();
+    await expect(page.getByTestId('achievements-modal')).toBeVisible();
+    await page.getByTestId('honor-tab-bestiary').click();
+    const bestiaryPanel = page.getByTestId('bestiary-panel');
+    await expect(bestiaryPanel).toBeVisible();
+    await expect(page.getByTestId('bestiary-boss-boss_mushroom_king')).toContainText('巨伞菌菇王');
+    await expect
+      .poll(async () =>
+        bestiaryPanel.locator('img').evaluateAll((imgs) =>
+          imgs.length >= 24 &&
+          imgs.every((el) => {
+            const img = el as HTMLImageElement;
+            return img.complete && img.naturalWidth > 0;
+          }),
+        ),
+      )
+      .toBe(true);
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_bestiary.png') });
+    }
+    await page.getByTestId('achievements-close-btn').click();
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
   });
 
   test('ships incremental PWA delta manifest (version.json with chunks), 7 acoustic BGM MP3s, and 2-phase 3-tier Service Worker (sw.js)', async ({

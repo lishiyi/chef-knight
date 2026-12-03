@@ -12,7 +12,7 @@ import type {
 } from '@/data';
 import type { ComputedStats } from '@/game/systems/ProgressionSystem';
 import type { GameSceneState, RunEndReason } from './EventBus';
-import type { ActiveQuestState, SaveSettings } from './SaveManager';
+import type { ActiveQuestState, BiomeBestRecord, SaveSettings } from './SaveManager';
 import type { InteractableKind } from './SceneLayout';
 
 export type ActiveModalKind =
@@ -93,6 +93,9 @@ export interface RunSummarySnapshot {
   readonly unlockedRecipeIds: readonly string[];
   readonly newlyUnlockedBiomeId: BiomeId | null;
   readonly triggeredEnding: boolean;
+  readonly clearRemainingSec?: number;
+  readonly newClearTimeRecord?: boolean;
+  readonly newKillsRecord?: boolean;
 }
 
 export interface RunLiveSnapshot {
@@ -119,6 +122,10 @@ export interface RunLiveSnapshot {
   readonly signatureCooldowns: Readonly<Record<SignatureSkillId, number>>;
   /** Remaining seconds of Rolling Pin Adrenaline Boost (move +25%, attack speed +15%). */
   readonly adrenalineRemainingSec: number;
+  /** Current Wok Fever kill combo count (decays after 3.2s without kills). */
+  readonly comboCount: number;
+  /** Remaining seconds of Wok Fever (+10% attack speed, +6% move speed). */
+  readonly feverRemainingSec: number;
   /** Over-the-door per-layer damage multiplier (1.0x L1 -> 1.6x L4). */
   readonly layerDamageMult: number;
   /** Pending 3-choice between-layer blessings waiting for selection. */
@@ -147,6 +154,7 @@ export interface CookingStationSnapshot {
   readonly goblinCookCount: number;
   readonly goblinServerCount: number;
   readonly queuedCustomers: number;
+  readonly hasVipCustomer: boolean;
 }
 
 export interface EngineDiagnosticsSnapshot {
@@ -207,6 +215,9 @@ export interface ReadonlyGameSnapshot {
   readonly hasExistingSaveProgress: boolean;
   readonly totalRunsCompleted: number;
   readonly unlockedAchievements: readonly AchievementId[];
+  readonly enemyKillCounts: Readonly<Record<string, number>>;
+  readonly bossKillCounts: Readonly<Record<string, number>>;
+  readonly biomeBestRecords: Readonly<Partial<Record<BiomeId, BiomeBestRecord>>>;
   readonly controlMode: ControlMode;
   readonly autoAttack: boolean;
   readonly gamepadConnected: boolean;

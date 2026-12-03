@@ -299,6 +299,24 @@ export function DebugPanel({
             >
               👹 召唤生态头领
             </button>
+            <button
+              type="button"
+              data-testid="debug-spawn-curio"
+              disabled={!inDungeon}
+              onClick={() => actions.spawnCurio()}
+              className="rounded border border-teal-500/70 bg-teal-950/60 px-2 py-1.5 text-[11px] font-bold text-teal-200 transition hover:bg-teal-900/70 disabled:opacity-40"
+            >
+              ✨ 召唤随机奇遇
+            </button>
+            <button
+              type="button"
+              data-testid="debug-spawn-vip"
+              disabled={snapshot.scene !== 'kitchen'}
+              onClick={() => actions.spawnVipCustomer()}
+              className="rounded border border-yellow-500/70 bg-yellow-950/60 px-2 py-1.5 text-[11px] font-bold text-yellow-200 transition hover:bg-yellow-900/70 disabled:opacity-40"
+            >
+              👑 召唤 VIP 食客
+            </button>
           </div>
         </section>
 

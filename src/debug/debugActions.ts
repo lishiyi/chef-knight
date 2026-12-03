@@ -22,6 +22,8 @@ export interface DebugActions {
   readonly spawnEliteEnemy: () => boolean;
   readonly spawnBoss: () => boolean;
   readonly openBlessingChoice: () => boolean;
+  readonly spawnVipCustomer: () => boolean;
+  readonly spawnCurio: () => boolean;
   readonly grantIngredient: (ingredientId: string, quantity: number) => boolean;
   readonly grantCurrency: (currency: CurrencyType, amount: number) => void;
   readonly grantSpiceBags: (amount: number) => void;
@@ -61,6 +63,8 @@ export function createDebugActions(engine: GameEngine): DebugActions {
     spawnEliteEnemy: () => engine.spawnDebugEliteEnemy(),
     spawnBoss: () => engine.spawnDebugBoss(),
     openBlessingChoice: () => engine.openDebugBlessingChoice(),
+    spawnVipCustomer: () => engine.spawnDebugVipCustomer(),
+    spawnCurio: () => engine.spawnDebugCurio(),
     grantIngredient: (ingredientId, quantity) =>
       engine.grantDebugIngredient(ingredientId, quantity),
     grantCurrency: (currency, amount) =>

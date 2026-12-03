@@ -7,6 +7,7 @@ import {
 import {
   BIOME_BOSSES_BY_ID,
   ENEMIES_BY_ID,
+  INGREDIENTS,
   INGREDIENTS_BY_ID,
   NEUTRAL_BLESSING_MODIFIERS,
   RECIPES_BY_ID,
@@ -20,6 +21,7 @@ import type { CombatComponent, HealthComponent } from '@/game/components';
 import type {
   ActiveTrapEntity,
   DungeonChestEntity,
+  DungeonCurioEntity,
   EnemyEntity,
   EnemyProjectileEntity,
   HammerSlamVisual,
@@ -55,6 +57,13 @@ const LOOT_MAGNET_SPEED = 410;
 const SPATULA_HIT_RADIUS = 18;
 const ENEMY_SEPARATION_STRENGTH = 110;
 const SEWER_STREAM_PUSH_SPEED = 145;
+
+export const WOK_FEVER_COMBO_WINDOW_SEC = 3.2;
+export const WOK_FEVER_FIRST_THRESHOLD = 15;
+export const WOK_FEVER_STEP_THRESHOLD = 25;
+export const WOK_FEVER_DURATION_SEC = 5.0;
+export const WOK_FEVER_ATK_SPEED_BONUS = 0.1;
+export const WOK_FEVER_MOVE_SPEED_BONUS = 0.06;
 
 function normalizeAngleRad(angle: number): number {
   let a = angle;
@@ -120,6 +129,7 @@ export interface CombatStepCallbacks {
   ) => void;
   readonly onTryConsumeShield?: () => boolean;
   readonly onChestOpened: (chest: DungeonChestEntity) => void;
+  readonly onCurioOpened?: (curio: DungeonCurioEntity) => void;
   readonly onSpiceBagCollected?: (quantity: number) => void;
   readonly onScrollCollected: (recipeId: string) => void;
   readonly onSpawnerEmitChild: (parent: EnemyEntity) => void;
@@ -215,6 +225,7 @@ export class CombatSystem implements IGameSystem {
   readonly lootDrops: LootDropEntity[] = [];
   readonly slashEffects: SlashArcEffect[] = [];
   readonly chests: DungeonChestEntity[] = [];
+  readonly curios: DungeonCurioEntity[] = [];
   readonly scrolls: RecipeScrollEntity[] = [];
   readonly seasoningBags: SeasoningBagPickupEntity[] = [];
   readonly rollingPins: RollingPinProjectile[] = [];
@@ -239,6 +250,12 @@ export class CombatSystem implements IGameSystem {
   private activeBlessings: AggregatedBlessingModifiers = NEUTRAL_BLESSING_MODIFIERS;
   private readonly spatulaHitCooldowns = new Map<string, number>();
 
+  // Wok Fever combo & burst runtime state (persists across layer transitions; resets per run)
+  private comboCount = 0;
+  private comboTimerSec = 0;
+  private feverTimerSec = 0;
+  private nextFeverThreshold = WOK_FEVER_FIRST_THRESHOLD;
+
   init(eventBus: EventBus): void {
     this.eventBus = eventBus;
   }
@@ -253,6 +270,70 @@ export class CombatSystem implements IGameSystem {
 
   setActiveBlessings(blessings: AggregatedBlessingModifiers): void {
     this.activeBlessings = blessings;
+  }
+
+  getComboCount(): number {
+    return this.comboCount;
+  }
+
+  getFeverRemainingSec(): number {
+    return this.feverTimerSec;
+  }
+
+  /** Ignites Wok Fever (+10% attack speed, +6% move speed) with fiery shockwave feedback. */
+  triggerWokFever(
+    durationSec: number = WOK_FEVER_DURATION_SEC,
+    originX?: number,
+    originY?: number,
+    callbacks?: Pick<
+      CombatStepCallbacks,
+      'onPlaySfx' | 'onShockwave' | 'onParticles' | 'onFloatingText'
+    >,
+  ): void {
+    this.feverTimerSec = Math.max(this.feverTimerSec, durationSec);
+    if (callbacks && originX !== undefined && originY !== undefined) {
+      callbacks.onPlaySfx('crit', originX);
+      callbacks.onShockwave?.({
+        x: originX,
+        y: originY,
+        radius: 95,
+        color: '#f97316',
+        durationSec: 0.34,
+      });
+      callbacks.onParticles?.({
+        x: originX,
+        y: originY,
+        color: '#fb923c',
+        count: 18,
+        speed: 190,
+        size: 5.5,
+        lifeSec: 0.45,
+        shape: 'spark',
+      });
+      callbacks.onFloatingText(
+        originX,
+        originY - 46,
+        '🔥 猛火狂热！',
+        '#fb923c',
+        { isCrit: true },
+      );
+    }
+  }
+
+  private registerComboKill(
+    increment: number,
+    x: number,
+    y: number,
+    callbacks: CombatStepCallbacks,
+  ): void {
+    this.comboCount += Math.max(1, increment);
+    this.comboTimerSec = WOK_FEVER_COMBO_WINDOW_SEC;
+    if (this.comboCount >= this.nextFeverThreshold) {
+      while (this.comboCount >= this.nextFeverThreshold) {
+        this.nextFeverThreshold += WOK_FEVER_STEP_THRESHOLD;
+      }
+      this.triggerWokFever(WOK_FEVER_DURATION_SEC, x, y, callbacks);
+    }
   }
 
   healPlayerAmount(amount: number): number {
@@ -403,6 +484,21 @@ export class CombatSystem implements IGameSystem {
       }
     }
 
+    const curioLimitSq = regularChestMaxRange * regularChestMaxRange;
+    for (let i = 0; i < this.curios.length; i += 1) {
+      const curio = this.curios[i]!;
+      if (curio.opened) continue;
+      const dx = curio.x - originX;
+      const dy = curio.y - originY;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < Math.min(bestDistSq, curioLimitSq)) {
+        bestDistSq = dSq;
+        bestX = curio.x;
+        bestY = curio.y;
+        found = true;
+      }
+    }
+
     if (!found) {
       return null;
     }
@@ -416,6 +512,7 @@ export class CombatSystem implements IGameSystem {
     this.lootDrops.length = 0;
     this.slashEffects.length = 0;
     this.chests.length = 0;
+    this.curios.length = 0;
     this.scrolls.length = 0;
     this.seasoningBags.length = 0;
     this.rollingPins.length = 0;
@@ -436,6 +533,10 @@ export class CombatSystem implements IGameSystem {
     this.hammerCooldownSec = 1.6;
     this.adrenalineTimerSec = 0;
     this.spatulaAngleRad = 0;
+    this.comboCount = 0;
+    this.comboTimerSec = 0;
+    this.feverTimerSec = 0;
+    this.nextFeverThreshold = WOK_FEVER_FIRST_THRESHOLD;
 
     this.playerHealth.current = this.playerHealth.max;
     this.playerHealth.invulnerableTimerSec = 0;
@@ -612,9 +713,22 @@ export class CombatSystem implements IGameSystem {
     if (this.adrenalineTimerSec > 0) {
       this.adrenalineTimerSec = Math.max(0, this.adrenalineTimerSec - dtSec);
     }
+    if (this.feverTimerSec > 0) {
+      this.feverTimerSec = Math.max(0, this.feverTimerSec - dtSec);
+    }
+    if (this.comboTimerSec > 0) {
+      this.comboTimerSec = Math.max(0, this.comboTimerSec - dtSec);
+      if (this.comboTimerSec <= 0 && this.comboCount > 0) {
+        this.comboCount = 0;
+        this.nextFeverThreshold = WOK_FEVER_FIRST_THRESHOLD;
+        changed = true;
+      }
+    }
 
     if (this.playerCombat.cooldownRemainingSec > 0) {
-      const cdRate = this.adrenalineTimerSec > 0 ? 1.15 : 1;
+      const cdRate =
+        (this.adrenalineTimerSec > 0 ? 1.15 : 1) *
+        (this.feverTimerSec > 0 ? 1 + WOK_FEVER_ATK_SPEED_BONUS : 1);
       this.playerCombat.cooldownRemainingSec = Math.max(
         0,
         this.playerCombat.cooldownRemainingSec - dtSec * cdRate,
@@ -939,6 +1053,283 @@ export class CombatSystem implements IGameSystem {
       );
     }
     return chest.isBigChest;
+  }
+
+  private spawnBiomeRandomIngredients(
+    originX: number,
+    originY: number,
+    biomeId: BiomeId,
+    count: number,
+    rng: () => number,
+  ): void {
+    const pool = INGREDIENTS.filter((ing) => ing.biomeId === biomeId);
+    const list = pool.length > 0 ? pool : INGREDIENTS;
+    for (let i = 0; i < count; i += 1) {
+      const chosen = list[Math.floor(rng() * list.length)] ?? list[0];
+      if (!chosen) continue;
+      const angle = (Math.PI * 2 * i) / Math.max(1, count) + (rng() - 0.5) * 0.45;
+      const speed = 135 + rng() * 65;
+      this.entitySeq += 1;
+      this.lootDrops.push({
+        id: `curio_loot_${this.entitySeq}`,
+        ingredientId: chosen.id,
+        quantity: 1,
+        x: originX,
+        y: originY,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        ageSec: 0,
+        magnetized: false,
+      });
+    }
+  }
+
+  /** Smashes a 1-HP Dungeon Curio in a single slash and immediately resolves its themed reward. */
+  smashCurio(
+    curio: DungeonCurioEntity,
+    biomeId: BiomeId,
+    dropRateMult: number,
+    callbacks: CombatStepCallbacks,
+    rng: () => number = Math.random,
+  ): boolean {
+    if (curio.opened) return false;
+    curio.opened = true;
+    curio.hp = 0;
+
+    switch (curio.kind) {
+      case 'ingredient_pot': {
+        this.spawnBiomeRandomIngredients(curio.x, curio.y, biomeId, 4, rng);
+        callbacks.onPlaySfx('chest', curio.x);
+        callbacks.onShockwave?.({
+          x: curio.x,
+          y: curio.y,
+          radius: 76,
+          color: '#fbbf24',
+          durationSec: 0.3,
+        });
+        callbacks.onParticles?.({
+          x: curio.x,
+          y: curio.y,
+          color: '#fde047',
+          count: 18,
+          speed: 175,
+          size: 5,
+          lifeSec: 0.48,
+          shape: 'confetti',
+        });
+        callbacks.onFloatingText(
+          curio.x,
+          curio.y - curio.radius - 14,
+          '🏺 +4 本区食材！',
+          '#fde047',
+          { isCrit: true },
+        );
+        break;
+      }
+      case 'time_hourglass': {
+        callbacks.onPlaySfx('chest', curio.x);
+        callbacks.onShockwave?.({
+          x: curio.x,
+          y: curio.y,
+          radius: 82,
+          color: '#38bdf8',
+          durationSec: 0.32,
+        });
+        callbacks.onParticles?.({
+          x: curio.x,
+          y: curio.y,
+          color: '#7dd3fc',
+          count: 16,
+          speed: 165,
+          size: 5,
+          lifeSec: 0.48,
+          shape: 'spark',
+        });
+        callbacks.onFloatingText(
+          curio.x,
+          curio.y - curio.radius - 14,
+          '⏳ +5s 倒计时！',
+          '#7dd3fc',
+          { isCrit: true },
+        );
+        break;
+      }
+      case 'spice_barrel': {
+        callbacks.onSpiceBagCollected?.(2);
+        callbacks.onPlaySfx('chest', curio.x);
+        callbacks.onShockwave?.({
+          x: curio.x,
+          y: curio.y,
+          radius: 76,
+          color: '#c084fc',
+          durationSec: 0.3,
+        });
+        callbacks.onParticles?.({
+          x: curio.x,
+          y: curio.y,
+          color: '#d8b4fe',
+          count: 18,
+          speed: 170,
+          size: 5,
+          lifeSec: 0.48,
+          shape: 'spark',
+        });
+        callbacks.onFloatingText(
+          curio.x,
+          curio.y - curio.radius - 14,
+          '🌶️ +2 香料袋！',
+          '#d8b4fe',
+          { isCrit: true },
+        );
+        break;
+      }
+      case 'healing_soup_pot': {
+        const healed = this.healPlayerAmount(25);
+        callbacks.onPlaySfx('chest', curio.x);
+        callbacks.onShockwave?.({
+          x: curio.x,
+          y: curio.y,
+          radius: 78,
+          color: healed > 0 ? '#4ade80' : '#fbbf24',
+          durationSec: 0.3,
+        });
+        callbacks.onParticles?.({
+          x: curio.x,
+          y: curio.y,
+          color: healed > 0 ? '#86efac' : '#fde047',
+          count: 16,
+          speed: 160,
+          size: 5,
+          lifeSec: 0.45,
+          shape: 'spark',
+        });
+        if (healed > 0) {
+          callbacks.onFloatingText(
+            curio.x,
+            curio.y - curio.radius - 14,
+            '🍲 回复 +1 生命！',
+            '#86efac',
+            { isCrit: true },
+          );
+        } else {
+          this.spawnBiomeRandomIngredients(curio.x, curio.y, biomeId, 3, rng);
+          callbacks.onFloatingText(
+            curio.x,
+            curio.y - curio.radius - 14,
+            '🍲 满血转 +3 食材！',
+            '#fde047',
+            { isCrit: true },
+          );
+        }
+        break;
+      }
+      case 'magnet_brazier': {
+        const lootPicked = this.collectAllRemainingLoot(callbacks.onLootPicked);
+        let spicePicked = 0;
+        for (const bag of this.seasoningBags) {
+          if (!bag.collected) {
+            bag.collected = true;
+            spicePicked += bag.quantity;
+            callbacks.onSpiceBagCollected?.(bag.quantity);
+          }
+        }
+        callbacks.onPlaySfx('chest', curio.x);
+        callbacks.onShockwave?.({
+          x: curio.x,
+          y: curio.y,
+          radius: 190,
+          color: '#2dd4bf',
+          durationSec: 0.42,
+        });
+        callbacks.onParticles?.({
+          x: curio.x,
+          y: curio.y,
+          color: '#5eead4',
+          count: 20,
+          speed: 195,
+          size: 5,
+          lifeSec: 0.5,
+          shape: 'spark',
+        });
+        const summary =
+          lootPicked + spicePicked > 0
+            ? `🧲 全图吸取 +${lootPicked + spicePicked}！`
+            : '🧲 磁力吸尘波！';
+        callbacks.onFloatingText(
+          curio.x,
+          curio.y - curio.radius - 14,
+          summary,
+          '#5eead4',
+          { isCrit: true },
+        );
+        break;
+      }
+      case 'chili_jar': {
+        const blastRadius = 170;
+        const blastDmg = Math.max(1, Math.round(this.playerCombat.damage * 2.5));
+        callbacks.onPlaySfx('crit', curio.x);
+        callbacks.onCameraShake(4.2, 0.18);
+        callbacks.onDecal?.({
+          x: curio.x,
+          y: curio.y + 6,
+          radius: 56,
+          color: '#ef4444',
+          kind: 'scorch',
+        });
+        callbacks.onShockwave?.({
+          x: curio.x,
+          y: curio.y,
+          radius: blastRadius,
+          color: '#f97316',
+          durationSec: 0.36,
+        });
+        callbacks.onParticles?.({
+          x: curio.x,
+          y: curio.y,
+          color: '#fb923c',
+          count: 26,
+          speed: 230,
+          size: 6,
+          lifeSec: 0.52,
+          shape: 'spark',
+        });
+        for (let idx = this.enemies.length - 1; idx >= 0; idx -= 1) {
+          const enemy = this.enemies[idx]!;
+          if (
+            Math.hypot(enemy.x - curio.x, enemy.y - curio.y) <=
+            blastRadius + enemy.radius
+          ) {
+            this.damageEnemy({
+              enemyIndex: idx,
+              damage: blastDmg,
+              sourceX: curio.x,
+              sourceY: curio.y,
+              knockSpeed: 240,
+              biomeId,
+              dropRateMult,
+              textColor: '#fb923c',
+              isCrit: true,
+              suppressChainSplash: true,
+              callbacks,
+              rng,
+            });
+          }
+        }
+        this.triggerWokFever(WOK_FEVER_DURATION_SEC, curio.x, curio.y, callbacks);
+        callbacks.onFloatingText(
+          curio.x,
+          curio.y - curio.radius - 18,
+          '🔥 辣椒爆破·猛火狂热！',
+          '#fb923c',
+          { isCrit: true },
+        );
+        break;
+      }
+    }
+
+    callbacks.onCameraShake(2.2, 0.1);
+    callbacks.onCurioOpened?.(curio);
+    return true;
   }
 
   private damagePlayer(
@@ -1425,6 +1816,10 @@ export class CombatSystem implements IGameSystem {
         );
       }
 
+      // Wok Fever combo counter (+1 normal / +2 elite / +3 boss)
+      const comboInc = wasBoss ? 3 : wasElite ? 2 : 1;
+      this.registerComboKill(comboInc, deadX, deadY, callbacks);
+
       return { killed: true, enemy };
     }
 
@@ -1487,6 +1882,25 @@ export class CombatSystem implements IGameSystem {
         ) {
           openedBigChest = true;
         }
+      }
+    }
+
+    // Sweeping attacks instantly crack 1-HP Random Dungeon Curios!
+    for (const curio of this.curios) {
+      if (curio.opened) continue;
+      if (
+        isCircleInCone({
+          targetX: curio.x,
+          targetY: curio.y,
+          targetRadius: curio.radius,
+          originX: player.x,
+          originY: player.y,
+          aimAngleRad: player.aimAngleRad,
+          arcDeg: this.playerCombat.attackArcDeg,
+          range: this.playerCombat.attackRange,
+        })
+      ) {
+        this.smashCurio(curio, biomeId, dropRateMult, callbacks, rng);
       }
     }
 

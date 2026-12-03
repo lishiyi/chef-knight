@@ -10,6 +10,8 @@ import {
 import type {
   ActiveTrapEntity,
   DungeonChestEntity,
+  DungeonCurioEntity,
+  DungeonCurioKind,
   EnemyEntity,
   LayerPortalEntity,
   RecipeScrollEntity,
@@ -23,6 +25,29 @@ import type { IGameSystem } from './types';
 const SAFE_PLAYER_SPAWN_DIST_PX = 220;
 const SAFE_OBJECT_PLAYER_DIST_PX = 160;
 const INITIAL_WAVE_COUNT = 3;
+
+export const DUNGEON_CURIO_KINDS: readonly DungeonCurioKind[] = [
+  'ingredient_pot',
+  'time_hourglass',
+  'spice_barrel',
+  'healing_soup_pot',
+  'magnet_brazier',
+  'chili_jar',
+];
+
+/** Progressive per-layer curio spawn chance: L1 15%, L2 20%, L3 25%, L4 30% (max 1 per layer). */
+export function getLayerCurioSpawnChance(layerIndex: 1 | 2 | 3 | 4): number {
+  switch (layerIndex) {
+    case 1:
+      return 0.15;
+    case 2:
+      return 0.2;
+    case 3:
+      return 0.25;
+    case 4:
+      return 0.3;
+  }
+}
 
 /**
  * Data-driven dungeon spawner for enemies (including Golden Elite Ingredient Monsters),
@@ -87,6 +112,7 @@ export class SpawnSystem implements IGameSystem {
     scrolls: RecipeScrollEntity[];
     traps: ActiveTrapEntity[];
     seasoningBags?: SeasoningBagPickupEntity[];
+    curios?: DungeonCurioEntity[];
     rng?: () => number;
   }): void {
     const {
@@ -106,6 +132,7 @@ export class SpawnSystem implements IGameSystem {
       scrolls,
       traps,
       seasoningBags,
+      curios,
       rng = Math.random,
     } = options;
 
@@ -114,6 +141,9 @@ export class SpawnSystem implements IGameSystem {
     traps.length = 0;
     if (seasoningBags) {
       seasoningBags.length = 0;
+    }
+    if (curios) {
+      curios.length = 0;
     }
 
     const biome = BIOMES_BY_ID.get(biomeId);
@@ -333,6 +363,66 @@ export class SpawnSystem implements IGameSystem {
         onScrollOutcome?.(false);
       }
     }
+
+    // Roll 1 optional smashable Dungeon Curio per layer with progressive L1-L4 chance (15%/20%/25%/30%)
+    if (curios && rng() < getLayerCurioSpawnChance(layerIndex)) {
+      this.spawnRandomCurio({
+        layout,
+        playerX,
+        playerY,
+        curios,
+        rng,
+      });
+    }
+  }
+
+  /** Spawns 1 one-slash smashable Dungeon Curio safely away from player, portal center, and obstacles. */
+  spawnRandomCurio(options: {
+    layout: SceneLayout;
+    playerX: number;
+    playerY: number;
+    curios: DungeonCurioEntity[];
+    kind?: DungeonCurioKind;
+    overridePos?: { readonly x: number; readonly y: number };
+    rng?: () => number;
+  }): DungeonCurioEntity {
+    const {
+      layout,
+      playerX,
+      playerY,
+      curios,
+      kind,
+      overridePos,
+      rng = Math.random,
+    } = options;
+    const chosenKind =
+      kind ??
+      DUNGEON_CURIO_KINDS[Math.floor(rng() * DUNGEON_CURIO_KINDS.length)] ??
+      'ingredient_pot';
+    const pos =
+      overridePos ??
+      this.findValidPoint(
+        layout,
+        28,
+        playerX,
+        playerY,
+        SAFE_OBJECT_PLAYER_DIST_PX,
+        rng,
+      );
+    this.entitySeq += 1;
+    const curio: DungeonCurioEntity = {
+      id: `curio_${this.entitySeq}`,
+      kind: chosenKind,
+      x: pos.x,
+      y: pos.y,
+      radius: 24,
+      hp: 1,
+      maxHp: 1,
+      hitFlashTimerSec: 0,
+      opened: false,
+    };
+    curios.push(curio);
+    return curio;
   }
 
   /** Spawns the golden Layer 4 Big Chest near arena center (1 HP when dropped by a defeated Biome Boss). */

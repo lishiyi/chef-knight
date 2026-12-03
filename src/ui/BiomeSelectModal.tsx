@@ -148,6 +148,26 @@ export function BiomeSelectModal({
                       })}
                     </div>
 
+                    {(() => {
+                      const rec = snapshot.biomeBestRecords[biome.id];
+                      if (!rec || (rec.bestRunKills <= 0 && rec.bestClearRemainingSec === undefined)) {
+                        return null;
+                      }
+                      return (
+                        <div
+                          data-testid={`biome-record-${biome.id}`}
+                          className="flex flex-wrap items-center gap-2 rounded-lg border border-[#c8a36c] bg-[#f7ebd1] px-2 py-1 font-mono text-[10px] font-bold text-[#6b4226]"
+                        >
+                          {rec.bestClearRemainingSec !== undefined && (
+                            <span>⏱ 最佳余时 {rec.bestClearRemainingSec.toFixed(1)}s</span>
+                          )}
+                          {rec.bestRunKills > 0 && (
+                            <span>⚔️ 最高 {rec.bestRunKills} 杀</span>
+                          )}
+                        </div>
+                      );
+                    })()}
+
                     {isUnlocked ? (
                       <button
                         type="button"
