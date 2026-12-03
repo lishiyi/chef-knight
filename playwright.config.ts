@@ -28,8 +28,8 @@ export default defineConfig({
     trace: 'retain-on-failure',
     launchOptions:
       !process.env.CI && systemChrome
-        ? { executablePath: systemChrome }
-        : undefined,
+        ? { executablePath: systemChrome, args: ['--disable-dev-shm-usage'] }
+        : { args: ['--disable-dev-shm-usage'] },
   },
   webServer: {
     command: `npx vite preview --host 127.0.0.1 --port ${port} --strictPort`,

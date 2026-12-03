@@ -37,9 +37,6 @@ export function AchievementsModal({
               <h2 className="truncate text-sm font-black text-amber-200 sm:text-base">
                 🏆 大厨荣誉册 · {unlockedCount}/{ACHIEVEMENTS.length}
               </h2>
-              <p className="mt-0.5 truncate text-[11px] text-amber-100/80 sm:text-xs">
-                共 {ACHIEVEMENTS.length} 项大厨荣誉成就（达成度 {pct}%）
-              </p>
             </div>
           </div>
           <button

@@ -41,11 +41,8 @@ export function BiomeSelectModal({
         <div className="ck-wood-header flex shrink-0 flex-nowrap items-center justify-between gap-2 px-3.5 py-2 sm:px-5 sm:py-3.5">
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-sm font-black text-amber-200 sm:text-base">
-              🗺️ {BIOMES.length} 大生态洞窟出征图
+              🗺️ 生态洞窟出征图
             </h2>
-            <p className="mt-0.5 truncate text-[10px] text-amber-100/80 sm:text-xs">
-              1~4 层共享单次总倒计时；击破第 4 层黄金大宝箱并清扫剩余怪物即可通关解锁下区。
-            </p>
           </div>
           <button
             type="button"

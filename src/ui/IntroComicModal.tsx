@@ -32,7 +32,7 @@ export function IntroComicModal({ open, onContinue }: IntroComicModalProps) {
             📖 冒险序章
           </span>
           <span className="truncate text-[10px] text-amber-100/80 sm:text-xs">
-            无文字手绘分镜 · 为了家人的丰盛晚餐！
+            为了家人的丰盛晚餐！
           </span>
         </div>
 

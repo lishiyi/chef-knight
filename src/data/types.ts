@@ -99,13 +99,13 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     id: 'master_chef',
     name: 'Master Chef',
     nameZh: '地牢大厨大师',
-    conditionZh: '点满原版四向炉灶技能树中的全部 34 枚基础节点。',
+    conditionZh: '点满炉灶技能树中的全部基础节点。',
   },
   {
     id: 'grand_gastronomist',
     name: 'Grand Gastronomist',
     nameZh: '冰火食神',
-    conditionZh: '点满包含冰火高阶精炼与内环在内的全部 38 枚炉灶节点。',
+    conditionZh: '点满炉灶技能树中的全部高阶节点。',
   },
   {
     id: 'bolt_of_lightning',

@@ -489,73 +489,93 @@ export const HUD = memo(function HUD({
             </div>
           )}
 
-          {/* Top-Right: Official Pinned Parchment Quest Note + Today's Featured Dish Special */}
+          {/* Top-Right: Tactile 3D Wood-Trimmed Quest Board + Elevated Featured Dish Plaque */}
           {snapshot.scene === 'kitchen' && (
-            <div className="pointer-events-auto flex shrink-0 flex-col items-end gap-1.5">
+            <div
+              className={`pointer-events-auto flex shrink-0 flex-col items-end ${
+                isCompactLandscape ? 'gap-2' : 'gap-2.5'
+              }`}
+            >
               <button
                 type="button"
                 data-testid="hud-quests-btn"
                 onClick={onOpenQuests}
-                className={`ck-parchment relative shrink-0 rounded-2xl text-left transition hover:brightness-105 ${
-                  isCompactLandscape ? 'w-36 px-2 py-1.5' : 'w-56 px-3.5 py-2.5'
+                className={`ck-hud-quest-board relative shrink-0 overflow-hidden rounded-2xl text-left transition hover:brightness-105 active:translate-y-0.5 ${
+                  isCompactLandscape ? 'w-38' : 'w-56'
                 }`}
-                title="点击查看并领取全部可刷新红宝石任务"
+                title="点击查看并领取全部委托任务"
               >
-                {/* Iron wall tacks */}
-                <span className="absolute top-2 left-2.5 h-2 w-2 rounded-full border border-[#1b1416] bg-[#64748b]" />
-                <span className="absolute top-2 right-2.5 h-2 w-2 rounded-full border border-[#1b1416] bg-[#64748b]" />
-
-                <div className="flex items-center justify-center gap-1.5 border-b border-[#c29760] pb-1">
-                  <span className="font-serif text-xs font-black tracking-widest text-[#3b200c]">
+                {/* Carved Wooden Header Strip with 3D Brass Rivets */}
+                <div
+                  className={`relative flex items-center justify-center gap-1.5 border-b-2 border-[#2b180c] bg-gradient-to-b from-[#7f4a26] via-[#66381a] to-[#4e2912] shadow-[inset_0_1.5px_0_rgba(254,240,180,0.3)] ${
+                    isCompactLandscape ? 'px-2 py-1' : 'px-3 py-1.5'
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="absolute left-2 h-2 w-2 rounded-full border border-[#1b1416] bg-gradient-to-br from-[#fef08a] via-[#d97706] to-[#78350f] shadow-[0_1px_1px_rgba(0,0,0,0.5)]"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="absolute right-2 h-2 w-2 rounded-full border border-[#1b1416] bg-gradient-to-br from-[#fef08a] via-[#d97706] to-[#78350f] shadow-[0_1px_1px_rgba(0,0,0,0.5)]"
+                  />
+                  <span
+                    className={`font-serif font-black tracking-widest text-amber-100 drop-shadow-[0_1px_0_#1b1416] ${
+                      isCompactLandscape ? 'text-[11px]' : 'text-xs'
+                    }`}
+                  >
                     委托任务
                   </span>
                   {snapshot.claimableQuestCount > 0 && (
                     <span
                       data-testid="hud-quests-badge"
-                      className="inline-flex h-4 min-w-4 animate-bounce items-center justify-center rounded-full border border-[#4c0519] bg-rose-600 px-1 font-mono text-[10px] font-black text-white"
+                      className="inline-flex h-4 min-w-4 animate-bounce items-center justify-center rounded-full border border-[#4c0519] bg-rose-600 px-1 font-mono text-[10px] font-black text-white shadow-sm"
                     >
                       {snapshot.claimableQuestCount}
                     </span>
                   )}
                 </div>
 
-                {featuredQuest && featuredTpl ? (
-                  <div className="mt-1.5 space-y-1">
-                    <div className="line-clamp-1 text-[11px] font-bold text-[#3b200c]">
-                      {featuredTpl.titleTemplateZh.replace(
-                        '{target}',
-                        String(featuredQuest.target),
-                      )}
-                    </div>
-                    <div className="flex items-center justify-between font-mono text-[10px] font-black text-[#6b4226]">
-                      <span>
-                        {featuredQuest.progress}/{featuredQuest.target}
-                      </span>
-                      <span className="flex items-center gap-0.5 text-rose-700">
-                        +{featuredQuest.rewardRedGems}
-                        <img
-                          src={getCurrencySpriteUrl('redGems')}
-                          alt=""
-                          className="h-3 w-3 object-contain"
+                {/* Recessed Parchment Body */}
+                <div className={isCompactLandscape ? 'px-2 py-1.5' : 'px-3.5 py-2'}>
+                  {featuredQuest && featuredTpl ? (
+                    <div className="space-y-1">
+                      <div className="line-clamp-1 text-[11px] font-bold text-[#3b200c]">
+                        {featuredTpl.titleTemplateZh.replace(
+                          '{target}',
+                          String(featuredQuest.target),
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between font-mono text-[10px] font-black text-[#6b4226]">
+                        <span>
+                          {featuredQuest.progress}/{featuredQuest.target}
+                        </span>
+                        <span className="flex items-center gap-0.5 text-rose-700">
+                          +{featuredQuest.rewardRedGems}
+                          <img
+                            src={getCurrencySpriteUrl('redGems')}
+                            alt=""
+                            className="h-3 w-3 object-contain"
+                          />
+                        </span>
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full border border-[#3b2314] bg-[#cbb286] shadow-inner">
+                        <div
+                          className={`h-full transition-[width] ${
+                            featuredQuest.progress >= featuredQuest.target
+                              ? 'bg-emerald-500'
+                              : 'bg-amber-500'
+                          }`}
+                          style={{ width: `${featuredPct}%` }}
                         />
-                      </span>
+                      </div>
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full border border-[#3b2314] bg-[#cbb286]">
-                      <div
-                        className={`h-full transition-[width] ${
-                          featuredQuest.progress >= featuredQuest.target
-                            ? 'bg-emerald-500'
-                            : 'bg-amber-500'
-                        }`}
-                        style={{ width: `${featuredPct}%` }}
-                      />
+                  ) : (
+                    <div className="text-center text-[11px] font-bold text-[#6b4226]">
+                      点击打开委托板
                     </div>
-                  </div>
-                ) : (
-                  <div className="mt-1.5 text-center text-[11px] text-[#6b4226]">
-                    点击打开委托板
-                  </div>
-                )}
+                  )}
+                </div>
               </button>
 
               {(() => {
@@ -568,16 +588,22 @@ export const HUD = memo(function HUD({
                     type="button"
                     data-testid="hud-featured-dish"
                     onClick={onOpenCooking}
-                    className={`ck-parchment flex items-center gap-1.5 rounded-xl border-2 border-[#ea580c] text-left transition hover:brightness-105 ${
-                      isCompactLandscape ? 'w-36 px-2 py-1' : 'w-56 px-2.5 py-1.5'
+                    className={`ck-hud-featured-plaque relative z-10 flex items-center gap-2 rounded-xl text-left transition hover:brightness-105 active:translate-y-0.5 ${
+                      isCompactLandscape ? 'w-38 px-2 py-1' : 'w-56 px-2.5 py-1.5'
                     }`}
-                    title={`今日热门料理：售卖「${featDef.nameZh}」立享 ×1.8 金币（可与调味 ×3 叠加！）`}
+                    title={`今日热门料理：售卖「${featDef.nameZh}」立享 ×1.8 金币`}
                   >
-                    <img
-                      src={getDishSpriteUrl(featDef.id)}
-                      alt={featDef.nameZh}
-                      className={isCompactLandscape ? 'h-5 w-5 shrink-0 object-contain' : 'h-6 w-6 shrink-0 object-contain'}
-                    />
+                    <div
+                      className={`flex shrink-0 items-center justify-center rounded-lg border border-[#c2410c]/70 bg-[#fffaf0] p-0.5 shadow-inner ${
+                        isCompactLandscape ? 'h-7 w-7' : 'h-8 w-8'
+                      }`}
+                    >
+                      <img
+                        src={getDishSpriteUrl(featDef.id)}
+                        alt={featDef.nameZh}
+                        className="h-full w-full object-contain"
+                      />
+                    </div>
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[10px] font-black text-[#c2410c]">
                         👑 今日热门 ×1.8

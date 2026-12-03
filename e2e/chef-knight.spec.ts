@@ -262,6 +262,18 @@ test.describe('Chef Knight Headless Browser E2E', () => {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_biome6_freezer.png') });
     }
 
+    // Return to Kitchen so Featured Dish rolls, then verify Quest Board & Featured Dish separation
+    await page.getByTestId('dungeon-top-actions').getByRole('button', { name: /厨房/ }).click();
+    await expect(page.getByTestId('kitchen-top-actions')).toBeVisible();
+    const questsBox = await page.getByTestId('hud-quests-btn').boundingBox();
+    const featuredBox = await page.getByTestId('hud-featured-dish').boundingBox();
+    expect(questsBox).not.toBeNull();
+    expect(featuredBox).not.toBeNull();
+    expect(featuredBox!.y - (questsBox!.y + questsBox!.height)).toBeGreaterThanOrEqual(6);
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_kitchen_featured.png') });
+    }
+
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
     expect(failedResponses).toEqual([]);
@@ -297,14 +309,19 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     );
     expect(overflow).toBeLessThanOrEqual(2);
 
-    // Settings modal fits cleanly inside 844x390 viewport
+    // Settings modal fits cleanly inside 844x390 viewport with concise title
     await page.getByTestId('hud-settings-btn').click();
-    const settingsCard = page.getByTestId('settings-modal').locator('.ck-parchment').first();
+    const settingsModal = page.getByTestId('settings-modal');
+    const settingsCard = settingsModal.locator('.ck-parchment').first();
     await expect(settingsCard).toBeVisible();
+    await expect(settingsModal.locator('h2')).toHaveText('⚙️ 设置');
     const box = await settingsCard.boundingBox();
     expect(box).not.toBeNull();
     expect(box!.width).toBeLessThanOrEqual(844);
     expect(box!.height).toBeLessThanOrEqual(390);
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_mobile_settings.png') });
+    }
     await page.getByTestId('settings-close-btn').click();
 
     // Unlock all 6 biomes & 24 recipes so Cookbook & 38-node Skill Tree can be verified on mobile 844x390
@@ -313,15 +330,27 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     await page.getByRole('button', { name: /解锁全 24 菜/ }).click();
     await page.keyboard.press('Backquote');
 
-    // Mobile Cookbook: fits inside 844x390 and all 4 chapter dishes render aligned without vertical cutoff
+    // Mobile Cookbook: well-proportioned, locked dimensions across chapter switches, all 4 dishes aligned
     await page.getByTestId('hud-cooking-btn').click();
     const cookModal = page.getByTestId('cooking-modal');
     await expect(cookModal).toBeVisible();
-    const cookCard = cookModal.locator('.ck-parchment').first();
-    const cookBox = await cookCard.boundingBox();
-    expect(cookBox).not.toBeNull();
-    expect(cookBox!.width).toBeLessThanOrEqual(844);
-    expect(cookBox!.height).toBeLessThanOrEqual(390);
+    const cookCard = page.getByTestId('cooking-modal-book');
+    await page.getByTestId('cookbook-tab-frostbite_freezer').click();
+    const boxCh6 = await cookCard.boundingBox();
+    expect(boxCh6).not.toBeNull();
+    expect(boxCh6!.width).toBeLessThanOrEqual(650);
+    expect(boxCh6!.height).toBeLessThanOrEqual(390);
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_mobile_cookbook.png') });
+    }
+
+    // Switch to Chapter 1 (1-ingredient recipes) and verify outer book size never changes!
+    await page.getByTestId('cookbook-tab-fungal_foyer').click();
+    const boxCh1 = await cookCard.boundingBox();
+    expect(boxCh1).not.toBeNull();
+    expect(Math.abs(boxCh1!.width - boxCh6!.width)).toBeLessThanOrEqual(1);
+    expect(Math.abs(boxCh1!.height - boxCh6!.height)).toBeLessThanOrEqual(1);
+
     const mobileRecipeCards = cookModal.locator('[data-testid^="recipe-card-"]');
     await expect(mobileRecipeCards).toHaveCount(4);
     const cardBoxes = await mobileRecipeCards.evaluateAll((els) =>
@@ -335,9 +364,6 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(2);
     for (const b of cardBoxes) {
       expect(b.bottom).toBeLessThanOrEqual(390);
-    }
-    if (SCREENSHOT_DIR) {
-      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_mobile_cookbook.png') });
     }
     await page.getByTestId('cooking-modal-close-btn').click();
 

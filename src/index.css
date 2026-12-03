@@ -59,6 +59,28 @@ body,
   box-shadow: inset 0 2px 0 rgba(253, 224, 155, 0.28);
 }
 
+/* Tactile 3D Kitchen HUD Quest Board & Featured Dish Plaque (compact contact shadow so cards never darken each other) */
+.ck-hud-quest-board {
+  background: linear-gradient(180deg, #fffaf0 0%, #f5e5c2 75%, #ead2a0 100%);
+  color: #362114;
+  border: 2.5px solid #2b180c;
+  border-bottom-width: 4px;
+  box-shadow:
+    inset 0 -2px 0 rgba(168, 124, 72, 0.42),
+    0 3px 6px rgba(18, 9, 4, 0.36);
+}
+
+.ck-hud-featured-plaque {
+  background: linear-gradient(180deg, #fffdf2 0%, #fef0c7 55%, #fde08d 100%);
+  color: #2b1507;
+  border: 2.5px solid #9a3412;
+  border-bottom-width: 4px;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -2px 0 rgba(194, 65, 12, 0.25),
+    0 3px 6px rgba(18, 9, 4, 0.34);
+}
+
 .ck-wood-pill {
   background: linear-gradient(180deg, #683b1d 0%, #482712 100%);
   color: #fef3c7;

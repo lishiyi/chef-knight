@@ -2290,35 +2290,137 @@ export class CanvasRenderer {
     drops: readonly LootDropEntity[],
     elapsedSec: number,
   ): void {
+    const glowSprite = this.getGlowSprite('250,204,21');
     for (const drop of drops) {
-      if (!this.isInView(drop.x, drop.y, 28)) continue;
+      if (!this.isInView(drop.x, drop.y, 44)) continue;
       const ing = INGREDIENTS_BY_ID.get(drop.ingredientId);
       const ingImg = this.assets.getReady(getIngredientSpriteUrl(drop.ingredientId));
-      const bob = Math.sin(elapsedSec * 6 + drop.x * 0.05) * 3;
+      const phase = drop.x * 0.05 + drop.y * 0.03;
+      const bob = Math.sin(elapsedSec * 5.8 + phase) * 3.5;
+      const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 5.2 + phase);
+      // Bouncy spawn pop-in during the first 0.28s
+      const spawnScale =
+        drop.ageSec < 0.28
+          ? 0.55 + 0.58 * Math.sin((drop.ageSec / 0.28) * Math.PI * 0.65)
+          : 1;
       const y = drop.y + bob;
 
       ctx.save();
+
+      // Ground contact shadow
       ctx.beginPath();
-      ctx.ellipse(drop.x, drop.y + 12, 11, 5, 0, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(43, 27, 18, 0.36)';
+      ctx.ellipse(drop.x, drop.y + 15, 14, 6, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(20, 12, 8, 0.52)';
       ctx.fill();
 
+      // Warm golden aura halo so drops stand out clearly on dark floors
+      if (glowSprite) {
+        const glowRadius = 31 + pulse * 5 + (drop.magnetized ? 6 : 0);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = drop.magnetized ? 0.62 : 0.42 + pulse * 0.16;
+        ctx.drawImage(
+          glowSprite,
+          drop.x - glowRadius,
+          y - glowRadius,
+          glowRadius * 2,
+          glowRadius * 2,
+        );
+        ctx.restore();
+      }
+
+      // Fresh-drop rising golden light beam shimmer (fades gently over first 1.1s)
+      if (drop.ageSec < 1.1) {
+        const beamAlpha = (1 - drop.ageSec / 1.1) * 0.55;
+        const beamH = 44 + (1 - drop.ageSec / 1.1) * 18;
+        const grad = ctx.createLinearGradient(drop.x, y + 6, drop.x, y - beamH);
+        grad.addColorStop(0, `rgba(254, 240, 138, ${beamAlpha.toFixed(3)})`);
+        grad.addColorStop(0.55, `rgba(251, 191, 36, ${(beamAlpha * 0.55).toFixed(3)})`);
+        grad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(drop.x - 9, y - beamH, 18, beamH + 6);
+      }
+
+      // Medallion + sprite group with spawn bounce scale
+      ctx.translate(drop.x, y);
+      ctx.scale(spawnScale, spawnScale);
+
+      // Pulsing outer golden highlight ring
       ctx.beginPath();
-      ctx.arc(drop.x, y, 16, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(254, 243, 199, 0.45)';
-      ctx.fill();
-      ctx.strokeStyle = '#2b1b12';
+      ctx.arc(0, 0, 21 + pulse * 2, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(253, 224, 71, ${(0.45 + pulse * 0.35).toFixed(3)})`;
       ctx.lineWidth = 2;
       ctx.stroke();
 
+      // Crisp high-contrast warm cream medallion with dark ink outline + golden inner rim
+      const medallionGrad = ctx.createRadialGradient(-4, -5, 2, 0, 0, 19);
+      medallionGrad.addColorStop(0, '#fffef7');
+      medallionGrad.addColorStop(0.7, '#fef3c7');
+      medallionGrad.addColorStop(1, '#fcd34d');
+      ctx.beginPath();
+      ctx.arc(0, 0, 19, 0, Math.PI * 2);
+      ctx.fillStyle = medallionGrad;
+      ctx.fill();
+      ctx.strokeStyle = '#1b1416';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, 16.2, 0, Math.PI * 2);
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Larger, crisp ingredient sprite
       if (ingImg) {
-        ctx.drawImage(ingImg, drop.x - 14, y - 14, 28, 28);
+        ctx.drawImage(ingImg, -15.5, -15.5, 31, 31);
       } else {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = '16px system-ui, sans-serif';
-        ctx.fillText(ing?.visual.icon ?? '🧺', drop.x, y + 1);
+        ctx.font = '18px system-ui, sans-serif';
+        ctx.fillText(ing?.visual.icon ?? '🧺', 0, 1);
       }
+
+      // Subtle orbiting 4-point golden twinkle sparkle
+      const sparkAngle = elapsedSec * 2.8 + phase;
+      const sx = Math.cos(sparkAngle) * 18;
+      const sy = Math.sin(sparkAngle) * 18;
+      const sr = 2.6 + pulse * 1.4;
+      ctx.fillStyle = '#fffbeb';
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - sr * 1.6);
+      ctx.lineTo(sx + sr * 0.55, sy - sr * 0.55);
+      ctx.lineTo(sx + sr * 1.6, sy);
+      ctx.lineTo(sx + sr * 0.55, sy + sr * 0.55);
+      ctx.lineTo(sx, sy + sr * 1.6);
+      ctx.lineTo(sx - sr * 0.55, sy + sr * 0.55);
+      ctx.lineTo(sx - sr * 1.6, sy);
+      ctx.lineTo(sx - sr * 0.55, sy - sr * 0.55);
+      ctx.closePath();
+      ctx.fill();
+
+      // Crisp ×N badge when multiple ingredients drop together
+      if (drop.quantity > 1) {
+        const badgeText = `×${drop.quantity}`;
+        ctx.font = '900 10.5px ui-monospace, SFMono-Regular, system-ui, sans-serif';
+        const tw = ctx.measureText(badgeText).width;
+        const bw = Math.max(18, tw + 7);
+        const bh = 14;
+        const bx = 13 - bw * 0.5;
+        const by = 11 - bh * 0.5;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, bw, bh, 5);
+        ctx.fillStyle = '#fef08a';
+        ctx.fill();
+        ctx.strokeStyle = '#1b1416';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#2b1507';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(badgeText, bx + bw * 0.5, by + bh * 0.5 + 0.5);
+      }
+
       ctx.restore();
     }
   }

@@ -260,9 +260,12 @@ export function CookingModal({
       data-testid="cooking-modal"
       className="fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/78 p-1.5 backdrop-blur-sm sm:p-3 [@media(max-height:480px)]:p-1"
     >
-      <div className="ck-parchment flex max-h-[96dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border-[3.5px] border-[#4b2812] shadow-2xl sm:max-h-[93dvh] sm:rounded-3xl [@media(max-height:480px)]:max-h-[98dvh]">
+      <div
+        data-testid="cooking-modal-book"
+        className="ck-parchment flex h-[min(580px,90dvh)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border-[3.5px] border-[#4b2812] shadow-2xl sm:rounded-3xl [@media(max-height:480px)]:h-[92dvh] [@media(max-height:480px)]:max-w-[640px]"
+      >
         {/* Leather-Bound Book Cover Header */}
-        <div className="ck-wood-header flex shrink-0 flex-nowrap items-center justify-between gap-2 px-3.5 py-2 sm:px-5 sm:py-2.5 [@media(max-height:480px)]:px-3 [@media(max-height:480px)]:py-1">
+        <div className="ck-wood-header flex shrink-0 flex-nowrap items-center justify-between gap-2 px-3.5 py-2 sm:px-5 sm:py-2.5 [@media(max-height:480px)]:px-3 [@media(max-height:480px)]:py-1.5">
           <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
             <img
               src={CORE_SPRITES.stationRecipeBook}
@@ -299,7 +302,7 @@ export function CookingModal({
         </div>
 
         {/* 6-Chapter Bookmark Tabs (clean Chinese biome names without number prefixes) */}
-        <div className="grid shrink-0 grid-cols-3 gap-1 border-b-2 border-[#c29760] bg-[#e9d4aa] px-2.5 py-1.5 sm:grid-cols-6 sm:gap-1.5 sm:px-3.5 sm:py-2 [@media(max-height:480px)]:px-2 [@media(max-height:480px)]:py-1">
+        <div className="grid shrink-0 grid-cols-3 gap-1 border-b-2 border-[#c29760] bg-[#e9d4aa] px-2.5 py-1.5 sm:grid-cols-6 sm:gap-1.5 sm:px-3.5 sm:py-2 [@media(max-height:480px)]:gap-1 [@media(max-height:480px)]:px-2 [@media(max-height:480px)]:py-1">
           {BIOMES.map((biome, idx) => {
             const pageRecipes = RECIPES.filter((r) => r.biomeId === biome.id);
             const unlockedCount = pageRecipes.filter((r) =>
@@ -322,23 +325,23 @@ export function CookingModal({
                 type="button"
                 data-testid={`cookbook-tab-${biome.id}`}
                 onClick={() => setPageIdx(idx)}
-                className={`relative flex min-w-0 items-center justify-center gap-1 rounded-xl border-2 px-1.5 py-1 text-[10.5px] font-black transition sm:py-1.5 sm:text-[11px] [@media(max-height:480px)]:rounded-lg [@media(max-height:480px)]:py-0.5 [@media(max-height:480px)]:text-[10px] ${
+                className={`relative flex min-w-0 items-center justify-center gap-1 rounded-xl border-2 px-1.5 py-1 text-[10.5px] font-black transition sm:py-1.5 sm:text-[11px] [@media(max-height:480px)]:gap-0.5 [@media(max-height:480px)]:rounded-lg [@media(max-height:480px)]:px-1 [@media(max-height:480px)]:py-0.5 [@media(max-height:480px)]:text-[9.5px] ${
                   active
                     ? 'border-[#3b2314] bg-[#fff8e6] text-[#2b1507] shadow-sm'
                     : 'border-transparent bg-[#dcc493]/75 text-[#6b4226] hover:bg-[#e8d6b0]'
                 }`}
               >
                 <span
-                  className="inline-block h-2 w-2 shrink-0 rounded-full border border-[#2b180c]"
+                  className="inline-block h-2 w-2 shrink-0 rounded-full border border-[#2b180c] [@media(max-height:480px)]:h-1.5 [@media(max-height:480px)]:w-1.5"
                   style={{ backgroundColor: biome.palette.accent }}
                 />
                 <span className="truncate">{biome.nameZh}</span>
-                <span className="shrink-0 font-mono text-[9.5px] opacity-75">
+                <span className="shrink-0 font-mono text-[9.5px] opacity-75 [@media(max-height:480px)]:text-[8.5px]">
                   {unlockedCount}/{pageRecipes.length}
                 </span>
                 {hasFeatured && (
                   <span
-                    className="shrink-0 text-[10px]"
+                    className="shrink-0 text-[10px] [@media(max-height:480px)]:text-[9px]"
                     title="本页含今日热门料理 ×1.8 售价"
                   >
                     👑
@@ -369,10 +372,10 @@ export function CookingModal({
           </div>
         )}
 
-        {/* Open Double-Spread Illustrated Flip-Book Pages (uniform equal-height 2x2 grid) */}
+        {/* Open Double-Spread Illustrated Flip-Book Pages (locked 2x2 grid so every chapter has identical outer book size & card alignment) */}
         <div
           key={currentBiome.id}
-          className="relative flex min-h-0 flex-1 flex-col overflow-y-auto bg-[#f6e8c8] p-2.5 sm:p-4 [@media(max-height:480px)]:p-2"
+          className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#f6e8c8] p-2.5 sm:p-4 [@media(max-height:480px)]:p-2"
         >
           {/* Decorative crimson bookmark ribbon tucked at the center spine */}
           <div
@@ -396,7 +399,7 @@ export function CookingModal({
           </div>
 
           {/* Uniform 2x2 Equal-Height Spread Grid (fits all 4 dishes cleanly on mobile landscape & aligns perfectly on desktop) */}
-          <div className="relative grid flex-1 grid-cols-1 gap-2 sm:grid-cols-2 sm:auto-rows-fr sm:gap-3 [@media(max-height:480px)]:grid-cols-2 [@media(max-height:480px)]:gap-2">
+          <div className="relative grid min-h-0 flex-1 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2 sm:grid-rows-2 sm:gap-3 sm:overflow-hidden [@media(max-height:480px)]:grid-cols-2 [@media(max-height:480px)]:grid-rows-2 [@media(max-height:480px)]:gap-2 [@media(max-height:480px)]:overflow-hidden">
             {/* Subtle parchment spine shadow divider down the center */}
             <div
               aria-hidden="true"

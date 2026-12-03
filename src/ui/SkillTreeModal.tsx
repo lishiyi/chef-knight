@@ -319,14 +319,6 @@ export const SkillTreeModal = memo(function SkillTreeModal({
     isSkillNodeVisible(node, lateTierUnlocked),
   );
 
-  let totalLevels = 0;
-  let maxTotalLevels = 0;
-  for (const node of visibleNodes) {
-    const cap = getEffectiveMaxLevel(node, lateTierUnlocked);
-    totalLevels += Math.min(cap, skillLevels[node.id] ?? 0);
-    maxTotalLevels += cap;
-  }
-
   const rawSelected = SKILL_NODES_BY_ID.get(selectedId);
   const selectedNode =
     rawSelected && isSkillNodeVisible(rawSelected, lateTierUnlocked)
@@ -529,9 +521,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
           {!isMaxed && (
             <div className="ck-parchment-card space-y-1.5 rounded-xl p-2.5">
               <div className="text-[11px] font-bold text-[#6b4226]">
-                {isRefinementTier
-                  ? '高阶精炼消耗（单击查看 · 双击直升）'
-                  : '下一级消耗（单击查看 · 双击直升）'}
+                {isRefinementTier ? '高阶精炼消耗' : '下一级消耗'}
               </div>
               {renderCostPills(node, level)}
             </div>
@@ -683,14 +673,6 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                 <span className="lg:hidden">炉灶技能树</span>
                 <span className="hidden lg:inline">四向铸铁炉灶技能树</span>
               </h2>
-              <p className="truncate text-[10px] text-amber-100/80 sm:text-xs">
-                进度 {totalLevels}/{maxTotalLevels}
-                <span className="hidden sm:inline">
-                  {lateTierUnlocked
-                    ? `（34 基础满级解锁厨神 · ${visibleNodes.length} 全满解锁冰火食神）`
-                    : `（${visibleNodes.length} 基础节点点满解锁厨神）`}
-                </span>
-              </p>
             </div>
           </div>
 
