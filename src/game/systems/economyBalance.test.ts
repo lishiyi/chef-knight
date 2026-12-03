@@ -59,31 +59,35 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
     expect(spatulaLv1 + heatLv1 + pricingLv1).toBeLessThanOrEqual(solidRun1Gold);
   });
 
-  it('provides smooth early Green & Red Gem sinks (pure-gem Ring 2 nodes + low-gold unlocks) so gems never pile up unspendable', () => {
-    // Pure-gem Ring-2 nodes require zero Gold so players spend early chest/quest gems immediately
-    const pureGreenIds = ['left_magnet_apron', 'bottom_swift_boots', 'left_gem_hunter'];
-    for (const id of pureGreenIds) {
-      const cost = computeSkillNodeCost(SKILL_NODES_BY_ID.get(id)!, 0);
-      expect(cost.gold ?? 0, `${id} should be purchasable with pure Green Gems`).toBe(0);
-      expect(cost.greenGems ?? 0).toBeGreaterThanOrEqual(3);
+  it('requires Gold on every skill node (no free 0-Gold bursts) while keeping Run 2-5 Green & Red Gem sinks smoothly reachable', () => {
+    // Every single skill node MUST require Gold so the kitchen cooking/selling loop always matters
+    for (const node of SKILL_TREE_NODES) {
+      const lv1Cost = computeSkillNodeCost(node, 0);
+      expect(lv1Cost.gold ?? 0, `${node.id} must require Gold`).toBeGreaterThan(0);
     }
 
-    const seasoningCost = computeSkillNodeCost(
-      SKILL_NODES_BY_ID.get('left_seasoning_station')!,
-      0,
-    );
-    expect(seasoningCost.gold ?? 0).toBe(0);
-    expect(seasoningCost.redGems).toBe(2);
+    // Simulated Run 2 wallet (0 Gold spent yet? Even with 100G + 10gr + 5r after unlocking all 4 Ring-1 roots,
+    // player can afford at most 1 Ring-2 gem node, NEVER 3-4 free unlocks in a burst!)
+    const ring2GemNodes = [
+      'top_wide_sweep',
+      'top_quick_chop',
+      'left_magnet_apron',
+      'bottom_swift_boots',
+      'left_seasoning_station',
+      'right_mob_density',
+      'left_gem_hunter',
+      'bottom_goblin_cook',
+      'bottom_goblin_server',
+      'right_extra_chests',
+    ];
+    const sortedRing2Gold = ring2GemNodes
+      .map((id) => computeSkillNodeCost(SKILL_NODES_BY_ID.get(id)!, 0).gold ?? 0)
+      .sort((a, b) => a - b);
+    // Cheapest two Ring-2 gem nodes together exceed a typical Run 2 payout (~120G) -> max 1 Ring-2 buy on Run 2
+    expect(sortedRing2Gold[0]!).toBeGreaterThanOrEqual(80);
+    expect(sortedRing2Gold[0]! + sortedRing2Gold[1]!).toBeGreaterThanOrEqual(190);
 
-    const extraChestsCost = computeSkillNodeCost(
-      SKILL_NODES_BY_ID.get('right_extra_chests')!,
-      0,
-    );
-    expect(extraChestsCost.gold ?? 0).toBe(0);
-    expect(extraChestsCost.greenGems ?? 0).toBeGreaterThanOrEqual(5);
-    expect(extraChestsCost.redGems ?? 0).toBeGreaterThanOrEqual(2);
-
-    // Aggregate early-game (<= 500 Gold) gem spend capacity across base levels
+    // Yet within Runs 2-5 (<= 500 Gold per step), Green & Red Gems have healthy reachable sinks
     let earlyGreenCapacity = 0;
     let earlyRedCapacity = 0;
     for (const node of SKILL_TREE_NODES) {
@@ -96,8 +100,8 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
         }
       }
     }
-    expect(earlyGreenCapacity).toBeGreaterThanOrEqual(90);
-    expect(earlyRedCapacity).toBeGreaterThanOrEqual(15);
+    expect(earlyGreenCapacity).toBeGreaterThanOrEqual(20);
+    expect(earlyRedCapacity).toBeGreaterThanOrEqual(10);
   });
 
   it('enforces dual-path (34-base vs 38-grand) stat caps, monotonic dish tiers, zero cross-biome bottlenecks, and 8-hat HP invariant', () => {

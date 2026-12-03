@@ -62,10 +62,10 @@ describe('M4 Single-Run Loop, Concurrency Settlement & Quests', () => {
       new SaveManager('test_m4_quests', createMemoryStorage()),
     );
     engine.goToScene('kitchen');
-    engine.grantDebugIngredient('mushroom', 6);
+    engine.grantDebugIngredient('mushroom', 10);
 
-    // Cook & sell 3 Mushroom Soups to complete both quest_cook_any (3) and quest_sell_any (3)
-    for (let i = 0; i < 3; i += 1) {
+    // Cook & sell 5 Mushroom Soups to complete both quest_cook_any (5) and quest_sell_any (5)
+    for (let i = 0; i < 5; i += 1) {
       expect(engine.triggerCookNow()).toBe(true);
       const cookTicks = Math.ceil(2.6 / FIXED_TIMESTEP_SEC);
       for (let t = 0; t < cookTicks; t += 1) {
@@ -80,7 +80,7 @@ describe('M4 Single-Run Loop, Concurrency Settlement & Quests', () => {
     }
 
     const readySnap = engine.getSnapshot();
-    expect(readySnap.currencies.gold).toBe(15);
+    expect(readySnap.currencies.gold).toBe(25);
     expect(readySnap.claimableQuestCount).toBeGreaterThanOrEqual(2);
 
     const cookQuest = readySnap.activeQuests.find(
