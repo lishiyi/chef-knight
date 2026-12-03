@@ -1,8 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
-import { FIXED_TIMESTEP_SEC, PLAYER_BASE_STATS } from '@/config/constants';
+import {
+  ELITE_ENEMY_CONFIG,
+  FIXED_TIMESTEP_SEC,
+  PLAYER_BASE_STATS,
+} from '@/config/constants';
+import { ENEMIES_BY_ID } from '@/data';
+import type { EnemyEntity } from '@/game/core/DungeonEntities';
 import { GameEngine } from '@/game/core/GameEngine';
 import { SaveManager, type StorageBackend } from '@/game/core/SaveManager';
+import { getDungeonLayout } from '@/game/core/SceneLayout';
 import { isCircleInCone } from './CombatSystem';
+import { SpawnSystem } from './SpawnSystem';
 
 function createMemoryStorage(): StorageBackend {
   const store = new Map<string, string>();
@@ -160,8 +168,123 @@ describe('M2 Combat, Enemy AI & Loot Drops', () => {
     expect(afterReset.diagnostics.enemyCount).toBe(0);
     expect(afterReset.diagnostics.lootDropCount).toBe(0);
     expect(afterReset.run.enemiesDefeated).toBe(0);
+    expect(afterReset.run.elitesDefeated).toBe(0);
 
     engine.destroy();
+  });
+
+  it('guarantees 1 Golden Elite per layer without spawning on initial wave, scales HP/size safely, and avoids stationary spawners', () => {
+    const spawner = new SpawnSystem();
+    const layout = getDungeonLayout('fungal_foyer', 3);
+    const enemies: EnemyEntity[] = [];
+    const eliteEvents: EnemyEntity[] = [];
+
+    // Deterministic high RNG (0.99) skips early random roll to test guaranteed pity spawn
+    const highRng = () => 0.99;
+
+    // Initial wave never contains an elite
+    spawner.stepSpawning({
+      dtSec: 0.016,
+      biomeId: 'fungal_foyer',
+      layerIndex: 3,
+      layout,
+      playerX: layout.width / 2,
+      playerY: layout.height / 2,
+      spawnDensityMult: 1,
+      enemies,
+      onEliteSpawned: (e) => eliteEvents.push(e),
+      rng: highRng,
+    });
+    expect(enemies.length).toBeGreaterThan(0);
+    expect(enemies.some((e) => e.isElite)).toBe(false);
+    expect(eliteEvents.length).toBe(0);
+
+    // Advance enough regular spawns to hit guaranteedAfterSpawns
+    for (let i = 0; i < ELITE_ENEMY_CONFIG.guaranteedAfterSpawns; i += 1) {
+      spawner.stepSpawning({
+        dtSec: 3.0,
+        biomeId: 'fungal_foyer',
+        layerIndex: 3,
+        layout,
+        playerX: layout.width / 2,
+        playerY: layout.height / 2,
+        spawnDensityMult: 1,
+        enemies,
+        onEliteSpawned: (e) => eliteEvents.push(e),
+        rng: highRng,
+      });
+    }
+
+    expect(eliteEvents.length).toBe(1);
+    const elite = eliteEvents[0]!;
+    const baseDef = ENEMIES_BY_ID.get(elite.defId)!;
+    expect(elite.isElite).toBe(true);
+    expect(baseDef.aiType).not.toBe('stationary_spawner');
+    expect(elite.maxHp).toBe(
+      Math.max(baseDef.maxHp + 10, Math.round(baseDef.maxHp * ELITE_ENEMY_CONFIG.hpMult)),
+    );
+    expect(elite.radius).toBe(Math.round(baseDef.radius * ELITE_ENEMY_CONFIG.radiusMult));
+    expect(elite.contactDamage).toBe(baseDef.contactDamage);
+  });
+
+  it('defeating a Golden Elite awards 2x kill quota, 3x burst ingredients, a Spice Bag pickup, bonus Green Gems, and updates run summary', () => {
+    const rngSpy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const engine = new GameEngine(
+      new SaveManager('test_elite_kill', createMemoryStorage()),
+    );
+    try {
+      engine.setGodMode(true);
+      engine.setAutoAttack(false);
+      engine.goToScene('kitchen');
+      engine.goToScene('dungeon');
+      // Clear initial wave so we isolate the single Golden Elite cleanly
+      engine.clearScreenEnemies();
+
+      const before = engine.getSnapshot();
+      const px = before.player.x;
+      const py = before.player.y;
+      const gemsBefore = before.currencies.greenGems;
+      const spiceBefore = before.cooking.seasoningBags;
+      const mushBefore = before.inventory['mushroom'] ?? 0;
+      const layerKillsBefore = before.run.layerKills;
+
+      expect(
+        engine.spawnDebugEnemy('mushroom', { x: px + 44, y: py }, { isElite: true }),
+      ).toBe(true);
+      expect(engine.getSnapshot().diagnostics.enemyCount).toBe(1);
+
+      // Clear the elite & verify 3 ingredient drops + 1 spice bag + bonus gems + 2x quota
+      engine.clearScreenEnemies();
+      const afterKill = engine.getSnapshot();
+      expect(afterKill.run.elitesDefeated).toBe(1);
+      expect(afterKill.run.layerKills - layerKillsBefore).toBe(
+        ELITE_ENEMY_CONFIG.killQuotaValue,
+      );
+      expect(afterKill.currencies.greenGems - gemsBefore).toBe(1);
+      expect(afterKill.diagnostics.lootDropCount).toBe(
+        ELITE_ENEMY_CONFIG.ingredientBurstCount,
+      );
+
+      // Step simulation so all 3 drops + the bonus Spice Bag magnetize into inventory
+      for (let i = 0; i < 90; i += 1) {
+        engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+      }
+      const afterPickup = engine.getSnapshot();
+      expect((afterPickup.inventory['mushroom'] ?? 0) - mushBefore).toBeGreaterThanOrEqual(
+        ELITE_ENEMY_CONFIG.ingredientBurstCount,
+      );
+      expect(afterPickup.cooking.seasoningBags - spiceBefore).toBeGreaterThanOrEqual(
+        ELITE_ENEMY_CONFIG.bonusSpiceBags,
+      );
+
+      // Force timeout settlement and verify elitesDefeated persists in lastRunSummary
+      engine.forceTimeoutSettlement();
+      const summarySnap = engine.getSnapshot();
+      expect(summarySnap.lastRunSummary?.elitesDefeated).toBe(1);
+    } finally {
+      engine.destroy();
+      rngSpy.mockRestore();
+    }
   });
 });
 

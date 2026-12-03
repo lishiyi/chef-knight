@@ -34,6 +34,8 @@ export interface EnemyEntity {
   microBehaviorTimerSec?: number;
   /** Elapsed time since spawn for smooth ground-emergence summoning ring animation. */
   spawnAgeSec?: number;
+  /** True for high-value Golden Elite Ingredient Monsters (larger, crowned, burst loot). */
+  readonly isElite?: boolean;
 }
 
 export interface EnemyProjectileEntity {

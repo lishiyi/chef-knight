@@ -272,6 +272,15 @@ export function DebugPanel({
             >
               + 召唤食人花
             </button>
+            <button
+              type="button"
+              data-testid="debug-spawn-elite"
+              disabled={!inDungeon}
+              onClick={() => actions.spawnEliteEnemy()}
+              className="col-span-2 rounded border border-amber-500/70 bg-amber-950/60 px-2 py-1.5 text-[11px] font-bold text-amber-200 transition hover:bg-amber-900/70 disabled:opacity-40"
+            >
+              👑 召唤精英食材怪
+            </button>
           </div>
         </section>
 

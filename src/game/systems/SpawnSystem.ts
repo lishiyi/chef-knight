@@ -1,4 +1,4 @@
-import { BIG_CHEST_BASE_HP } from '@/config/constants';
+import { BIG_CHEST_BASE_HP, ELITE_ENEMY_CONFIG } from '@/config/constants';
 import {
   BIOMES_BY_ID,
   ENEMIES_BY_ID,
@@ -24,9 +24,9 @@ const SAFE_OBJECT_PLAYER_DIST_PX = 160;
 const INITIAL_WAVE_COUNT = 3;
 
 /**
- * Data-driven dungeon spawner for enemies, destructible Green Gem chests,
- * independent Seasoning Bag pickups, Recipe Scrolls, biome-specific traps,
- * descent portals, and Layer 4 Big Chests.
+ * Data-driven dungeon spawner for enemies (including Golden Elite Ingredient Monsters),
+ * destructible Green Gem chests, independent Seasoning Bag pickups, Recipe Scrolls,
+ * biome-specific traps, descent portals, and Layer 4 Big Chests.
  */
 export class SpawnSystem implements IGameSystem {
   readonly name = 'SpawnSystem';
@@ -34,6 +34,8 @@ export class SpawnSystem implements IGameSystem {
   private spawnTimerSec = 0;
   private initialWaveSpawned = false;
   private entitySeq = 0;
+  private elitesSpawnedThisLayer = 0;
+  private regularSpawnsSinceLayerStart = 0;
 
   init(_eventBus: EventBus): void {
     // Driven explicitly by GameEngine during active dungeon frames.
@@ -47,11 +49,15 @@ export class SpawnSystem implements IGameSystem {
     this.spawnTimerSec = 0;
     this.initialWaveSpawned = false;
     this.entitySeq = 0;
+    this.elitesSpawnedThisLayer = 0;
+    this.regularSpawnsSinceLayerStart = 0;
   }
 
   resetForNextLayer(): void {
     this.spawnTimerSec = 0;
     this.initialWaveSpawned = false;
+    this.elitesSpawnedThisLayer = 0;
+    this.regularSpawnsSinceLayerStart = 0;
   }
 
   dispose(): void {
@@ -386,6 +392,7 @@ export class SpawnSystem implements IGameSystem {
     playerY: number;
     spawnDensityMult: number;
     enemies: EnemyEntity[];
+    onEliteSpawned?: (enemy: EnemyEntity) => void;
     rng?: () => number;
   }): void {
     const {
@@ -397,6 +404,7 @@ export class SpawnSystem implements IGameSystem {
       playerY,
       spawnDensityMult,
       enemies,
+      onEliteSpawned,
       rng = Math.random,
     } = options;
 
@@ -443,16 +451,40 @@ export class SpawnSystem implements IGameSystem {
       return;
     }
 
-    const enemyId = this.pickWeightedEnemyId(layer.spawnPool, rng);
+    this.regularSpawnsSinceLayerStart += 1;
+
+    // Roll for a Golden Elite Ingredient Monster (max 1 active at once; guaranteed 1 per layer, up to 2 on L3-L4)
+    const maxElitesForLayer = layerIndex >= 3 ? 2 : 1;
+    const hasActiveElite = enemies.some((e) => e.isElite);
+    let spawnAsElite = false;
+    if (!hasActiveElite && this.elitesSpawnedThisLayer < maxElitesForLayer) {
+      if (this.elitesSpawnedThisLayer === 0) {
+        spawnAsElite =
+          this.regularSpawnsSinceLayerStart >=
+            ELITE_ENEMY_CONFIG.guaranteedAfterSpawns ||
+          rng() < ELITE_ENEMY_CONFIG.earlyRollChance;
+      } else {
+        spawnAsElite = rng() < ELITE_ENEMY_CONFIG.secondRollChance;
+      }
+    }
+
+    const enemyId = spawnAsElite
+      ? this.pickEliteCandidateEnemyId(layer.spawnPool, rng)
+      : this.pickWeightedEnemyId(layer.spawnPool, rng);
     if (enemyId) {
-      this.spawnSpecificEnemy({
+      const spawned = this.spawnSpecificEnemy({
         enemyId,
         layout,
         playerX,
         playerY,
         enemies,
+        isElite: spawnAsElite,
         rng,
       });
+      if (spawned && spawnAsElite) {
+        this.elitesSpawnedThisLayer += 1;
+        onEliteSpawned?.(spawned);
+      }
     }
   }
 
@@ -463,6 +495,7 @@ export class SpawnSystem implements IGameSystem {
     playerY: number;
     enemies: EnemyEntity[];
     overridePos?: { readonly x: number; readonly y: number };
+    isElite?: boolean;
     rng?: () => number;
   }): EnemyEntity | null {
     const {
@@ -472,6 +505,7 @@ export class SpawnSystem implements IGameSystem {
       playerY,
       enemies,
       overridePos,
+      isElite = false,
       rng = Math.random,
     } = options;
 
@@ -480,11 +514,21 @@ export class SpawnSystem implements IGameSystem {
       return null;
     }
 
+    const radius = isElite
+      ? Math.round(def.radius * ELITE_ENEMY_CONFIG.radiusMult)
+      : def.radius;
+    const maxHp = isElite
+      ? Math.max(def.maxHp + 10, Math.round(def.maxHp * ELITE_ENEMY_CONFIG.hpMult))
+      : def.maxHp;
+    const moveSpeed = isElite
+      ? Math.round(def.moveSpeed * ELITE_ENEMY_CONFIG.speedMult)
+      : def.moveSpeed;
+
     const pos =
       overridePos ??
       this.findValidPoint(
         layout,
-        def.radius,
+        radius,
         playerX,
         playerY,
         SAFE_PLAYER_SPAWN_DIST_PX,
@@ -513,11 +557,11 @@ export class SpawnSystem implements IGameSystem {
       vy: 0,
       knockbackVx: 0,
       knockbackVy: 0,
-      radius: def.radius,
-      hp: def.maxHp,
-      maxHp: def.maxHp,
+      radius,
+      hp: maxHp,
+      maxHp,
       contactDamage: def.contactDamage,
-      moveSpeed: def.moveSpeed,
+      moveSpeed,
       hitFlashTimerSec: 0,
       aiTimerSec: initialAiTimer,
       spawnedChildrenCount: 0,
@@ -525,10 +569,26 @@ export class SpawnSystem implements IGameSystem {
       chargeDirX: def.aiType === 'wander' ? Math.cos(wanderAngle) : 0,
       chargeDirY: def.aiType === 'wander' ? Math.sin(wanderAngle) : 0,
       spawnAgeSec: 0,
+      ...(isElite ? { isElite: true } : {}),
     };
 
     enemies.push(entity);
     return entity;
+  }
+
+  /** Prefers mobile enemy archetypes when selecting an elite target (excludes stationary spawners unless no mobile foes exist). */
+  pickEliteCandidateEnemyId(
+    pool: readonly LayerSpawnEntry[],
+    rng: () => number,
+  ): string | null {
+    const mobilePool = pool.filter((entry) => {
+      const def = ENEMIES_BY_ID.get(entry.enemyId);
+      return def !== undefined && def.aiType !== 'stationary_spawner';
+    });
+    return this.pickWeightedEnemyId(
+      mobilePool.length > 0 ? mobilePool : pool,
+      rng,
+    );
   }
 
   private pickWeightedEnemyId(

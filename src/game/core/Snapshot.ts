@@ -77,6 +77,7 @@ export interface RunSummarySnapshot {
   readonly reachedLayer: 1 | 2 | 3 | 4;
   readonly reason: RunEndReason;
   readonly enemiesDefeated: number;
+  readonly elitesDefeated: number;
   readonly greenGemsCollected: number;
   readonly spiceBagsCollected: number;
   readonly collectedIngredients: Readonly<Record<string, number>>;
@@ -94,6 +95,7 @@ export interface RunLiveSnapshot {
   readonly playerHp: number;
   readonly playerMaxHp: number;
   readonly enemiesDefeated: number;
+  readonly elitesDefeated: number;
   readonly layerKills: number;
   readonly layerKillTarget: number;
   readonly layerPortalOpen: boolean;

@@ -2614,6 +2614,32 @@ export class CanvasRenderer {
         isFloater ? 0.34 : 0.48,
       );
 
+      // Golden Elite Ingredient Monster: pulsing ground aura + slowly rotating dashed gold ring
+      if (enemy.isElite) {
+        const elitePulse = 0.5 + 0.5 * Math.sin(elapsedSec * 5.2 + phaseSeed);
+        const eliteGlow = this.getGlowSprite('250,204,21');
+        if (eliteGlow) {
+          const gr = enemy.radius * (2.25 + elitePulse * 0.25) * emergeScale;
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = 0.36 + elitePulse * 0.16;
+          ctx.drawImage(eliteGlow, enemy.x - gr, enemy.y - gr, gr * 2, gr * 2);
+          ctx.restore();
+        }
+        ctx.save();
+        ctx.translate(enemy.x, enemy.y + enemy.radius * 0.86);
+        ctx.scale(1, 0.46);
+        ctx.rotate(elapsedSec * 0.9 + phaseSeed);
+        ctx.beginPath();
+        ctx.arc(0, 0, enemy.radius * (1.34 + elitePulse * 0.08) * emergeScale, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(253, 224, 71, ${(0.72 + elitePulse * 0.22).toFixed(2)})`;
+        ctx.lineWidth = 3.2;
+        ctx.setLineDash([10, 6]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
       if (isChargingTelegraph) {
         const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 24);
         if (def?.aiType === 'snapper') {
@@ -2714,6 +2740,81 @@ export class CanvasRenderer {
         }
       }
 
+      // Golden Elite overhead hand-drawn crown + rising golden star sparkles
+      if (enemy.isElite) {
+        const crownBob = Math.sin(elapsedSec * 6.5 + phaseSeed) * 2.4;
+        const crownX = enemy.x;
+        const crownY = enemy.y - enemy.radius * 1.52 - hop + crownBob;
+        const cw = Math.max(20, enemy.radius * 0.88);
+        const ch = cw * 0.62;
+
+        ctx.save();
+        ctx.translate(crownX, crownY);
+        ctx.scale(emergeScale, emergeScale);
+        // Hand-drawn 3-peak golden crown with dark ink outline
+        ctx.beginPath();
+        ctx.moveTo(-cw * 0.5, ch * 0.42);
+        ctx.lineTo(-cw * 0.62, -ch * 0.36);
+        ctx.lineTo(-cw * 0.22, ch * 0.02);
+        ctx.lineTo(0, -ch * 0.58);
+        ctx.lineTo(cw * 0.22, ch * 0.02);
+        ctx.lineTo(cw * 0.62, -ch * 0.36);
+        ctx.lineTo(cw * 0.5, ch * 0.42);
+        ctx.closePath();
+        const crownGrad = ctx.createLinearGradient(0, -ch * 0.6, 0, ch * 0.45);
+        crownGrad.addColorStop(0, '#fef08a');
+        crownGrad.addColorStop(0.55, '#facc15');
+        crownGrad.addColorStop(1, '#d97706');
+        ctx.fillStyle = crownGrad;
+        ctx.fill();
+        ctx.strokeStyle = '#1b1416';
+        ctx.lineWidth = 2.4;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+
+        // Crown base jewel band & 3 sparkling gems
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath();
+        ctx.arc(0, ch * 0.16, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(-cw * 0.28, ch * 0.19, 1.9, 0, Math.PI * 2);
+        ctx.arc(cw * 0.28, ch * 0.19, 1.9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // 2 gently rising golden sparkle motes
+        if (this.graphicsQuality !== 'low') {
+          for (let s = 0; s < 2; s += 1) {
+            const cycle = (elapsedSec * 1.15 + phaseSeed * 0.2 + s * 0.5) % 1;
+            const sx =
+              enemy.x +
+              Math.sin(elapsedSec * 3.1 + s * 3.2 + phaseSeed) * (enemy.radius * 0.95);
+            const sy = enemy.y + enemy.radius * 0.3 - cycle * (enemy.radius * 2.1);
+            const alpha = Math.sin(cycle * Math.PI) * 0.9;
+            if (alpha > 0.08) {
+              const r = 3.2;
+              ctx.save();
+              ctx.globalAlpha = alpha;
+              ctx.fillStyle = '#fef08a';
+              ctx.beginPath();
+              ctx.moveTo(sx, sy - r);
+              ctx.lineTo(sx + r * 0.35, sy - r * 0.35);
+              ctx.lineTo(sx + r, sy);
+              ctx.lineTo(sx + r * 0.35, sy + r * 0.35);
+              ctx.lineTo(sx, sy + r);
+              ctx.lineTo(sx - r * 0.35, sy + r * 0.35);
+              ctx.lineTo(sx - r, sy);
+              ctx.lineTo(sx - r * 0.35, sy - r * 0.35);
+              ctx.closePath();
+              ctx.fill();
+              ctx.restore();
+            }
+          }
+        }
+      }
+
       // Cozy biome micro-behavior visual: Clam Snapper closed shell shield arc
       if (enemy.defId === 'clam_snapper' && enemy.shellClosed) {
         ctx.beginPath();
@@ -2736,23 +2837,34 @@ export class CanvasRenderer {
         ctx.fillText('🛡️', enemy.x + enemy.radius * 0.9, enemy.y - enemy.radius * 0.9 - hop);
       }
 
-      // Official sleek red HP bar underneath enemy with crisp white numeral (strictly outside flipped transform)
-      if (enemy.hp < enemy.maxHp) {
-        const barW = Math.max(36, enemy.radius * 2.15);
-        const barH = 7;
+      // Sleek HP bar underneath enemy (elites always display a gold-rimmed bar so players can spot & focus them)
+      if (enemy.isElite || enemy.hp < enemy.maxHp) {
+        const barW = Math.max(enemy.isElite ? 48 : 36, enemy.radius * 2.15);
+        const barH = enemy.isElite ? 8.5 : 7;
         const bx = enemy.x - barW / 2;
         const by = enemy.y + enemy.radius + 11;
         const ratio = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
 
-        ctx.fillStyle = '#1b1416';
-        this.fillRoundedRect(ctx, bx - 1.5, by - 1.5, barW + 3, barH + 3, 3);
-        ctx.fillStyle = '#dc2626';
+        ctx.fillStyle = enemy.isElite ? '#facc15' : '#1b1416';
+        this.fillRoundedRect(
+          ctx,
+          bx - (enemy.isElite ? 2.2 : 1.5),
+          by - (enemy.isElite ? 2.2 : 1.5),
+          barW + (enemy.isElite ? 4.4 : 3),
+          barH + (enemy.isElite ? 4.4 : 3),
+          3.5,
+        );
+        if (enemy.isElite) {
+          ctx.fillStyle = '#1b1416';
+          this.fillRoundedRect(ctx, bx - 1, by - 1, barW + 2, barH + 2, 2.5);
+        }
+        ctx.fillStyle = enemy.isElite ? '#f59e0b' : '#dc2626';
         this.fillRoundedRect(ctx, bx, by, Math.max(2, barW * ratio), barH, 2);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
         ctx.font = '800 9px ui-monospace, SFMono-Regular, monospace';
-        ctx.fillStyle = '#ffffff';
-        ctx.fillText(String(Math.ceil(enemy.hp)), enemy.x, by + barH + 1.5);
+        ctx.fillStyle = enemy.isElite ? '#fef08a' : '#ffffff';
+        ctx.fillText(String(Math.ceil(enemy.hp)), enemy.x, by + barH + 2);
       }
       ctx.restore();
     }

@@ -248,7 +248,11 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     }
     await page.getByTestId('biome-card-sizzling_volcano').getByRole('button').click();
     await expect(page.getByTestId('hud-timer')).toBeVisible();
-    await page.waitForTimeout(1200);
+    // Spawn a Golden Elite Ingredient Monster via Debug Panel for visual verification
+    await page.keyboard.press('Backquote');
+    await page.getByTestId('debug-spawn-elite').click();
+    await page.keyboard.press('Backquote');
+    await page.waitForTimeout(900);
     if (SCREENSHOT_DIR) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_biome5_volcano.png') });
     }

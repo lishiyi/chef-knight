@@ -46,6 +46,20 @@ export const HP_PER_CHEF_HAT = 25;
 /** Brief invulnerability granted on layer transitions (matches official Steam QoL patch). */
 export const LAYER_TRANSITION_IFRAMES_SEC = 1.5;
 
+/** Golden Elite Ingredient Monster tuning (zero extra contact damage; burst ingredients + spice bag + bonus gems). */
+export const ELITE_ENEMY_CONFIG = {
+  hpMult: 2.6,
+  radiusMult: 1.32,
+  speedMult: 1.08,
+  knockbackResist: 0.5,
+  ingredientBurstCount: 3,
+  killQuotaValue: 2,
+  bonusSpiceBags: 1,
+  earlyRollChance: 0.14,
+  secondRollChance: 0.1,
+  guaranteedAfterSpawns: 3,
+} as const;
+
 /** Phase 0 locked baseline: starter player combat & survivability stats. */
 export const PLAYER_BASE_STATS = {
   maxHp: 100,

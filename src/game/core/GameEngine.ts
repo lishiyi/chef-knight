@@ -1,4 +1,5 @@
 import {
+  ELITE_ENEMY_CONFIG,
   FIXED_TIMESTEP_SEC,
   MAX_FRAME_DELTA_SEC,
   MOVE_SPEED_MULT_MAX,
@@ -52,6 +53,7 @@ import {
   type ComputedStats,
   type IGameSystem,
 } from '@/game/systems';
+import type { EnemyEntity } from './DungeonEntities';
 import {
   EventBus,
   type GameSceneState,
@@ -90,6 +92,7 @@ interface RunRuntimeState {
   durationSec: number;
   timeRemainingSec: number;
   enemiesDefeated: number;
+  elitesDefeated: number;
   layerKills: number;
   bigChestSpawned: boolean;
   bigChestOpened: boolean;
@@ -115,6 +118,7 @@ function createCleanRunState(
     durationSec,
     timeRemainingSec: durationSec,
     enemiesDefeated: 0,
+    elitesDefeated: 0,
     layerKills: 0,
     bigChestSpawned: false,
     bigChestOpened: false,
@@ -914,9 +918,8 @@ export class GameEngine {
       dropRateMult:
         this.dropRateDebugMult + this.effectiveStats.ingredientDropBonus,
       callbacks: {
-        onEnemyDefeated: () => {
-          this.runState.enemiesDefeated += 1;
-          this.runState.layerKills += 1;
+        onEnemyDefeated: (_enemyDefId, meta) => {
+          this.handleEnemyDefeatedMeta(meta);
         },
         onFloatingText: (x, y, text, color) => {
           this.renderer.effects.spawnFloatingText({ x, y, text, color });
@@ -961,6 +964,7 @@ export class GameEngine {
   spawnDebugEnemy(
     enemyId: string,
     overridePos?: { readonly x: number; readonly y: number },
+    options?: { readonly isElite?: boolean },
   ): boolean {
     if (this.sceneMachine.state !== 'dungeon') {
       return false;
@@ -973,13 +977,43 @@ export class GameEngine {
       playerY: player.y,
       enemies: this.combatSystem.enemies,
       overridePos,
+      isElite: options?.isElite,
     });
     if (spawned) {
+      if (spawned.isElite) {
+        this.handleEliteSpawnedEffect(spawned);
+      }
       this.markSnapshotDirty();
       this.flushSnapshotNow();
       return true;
     }
     return false;
+  }
+
+  spawnDebugEliteEnemy(overridePos?: { readonly x: number; readonly y: number }): boolean {
+    if (this.sceneMachine.state !== 'dungeon') {
+      return false;
+    }
+    const biome = BIOMES_BY_ID.get(this.runState.biomeId);
+    const layer = biome?.layers[this.runState.layerIndex - 1];
+    const enemyId =
+      (layer
+        ? this.spawnSystem.pickEliteCandidateEnemyId(layer.spawnPool, Math.random)
+        : null) ?? 'mushroom';
+    const player = this.movementSystem.getPlayerState();
+    const minX = (this.activeLayout.walkableMinX ?? this.activeLayout.wallThickness) + 48;
+    const maxX =
+      (this.activeLayout.walkableMaxX ??
+        this.activeLayout.width - this.activeLayout.wallThickness) - 48;
+    const minY = (this.activeLayout.walkableMinY ?? this.activeLayout.wallThickness) + 48;
+    const maxY =
+      (this.activeLayout.walkableMaxY ??
+        this.activeLayout.height - this.activeLayout.wallThickness) - 48;
+    const targetPos = overridePos ?? {
+      x: Math.max(minX, Math.min(maxX, player.x + 145)),
+      y: Math.max(minY, Math.min(maxY, player.y + 48)),
+    };
+    return this.spawnDebugEnemy(enemyId, targetPos, { isElite: true });
   }
 
   grantDebugIngredient(ingredientId: string, quantity: number): boolean {
@@ -1326,6 +1360,7 @@ export class GameEngine {
         playerHp: Math.ceil(hp.current),
         playerMaxHp: hp.max,
         enemiesDefeated: this.runState.enemiesDefeated,
+        elitesDefeated: this.runState.elitesDefeated,
         layerKills: this.runState.layerKills,
         layerKillTarget: this.getLayerKillTarget(),
         layerPortalOpen: this.combatSystem.descentPortal !== null,
@@ -1738,6 +1773,9 @@ export class GameEngine {
             playerY: currPlayer.y,
             spawnDensityMult: this.effectiveStats.spawnDensityMult,
             enemies: this.combatSystem.enemies,
+            onEliteSpawned: (elite) => {
+              this.handleEliteSpawnedEffect(elite);
+            },
           });
         }
 
@@ -1755,9 +1793,8 @@ export class GameEngine {
           oneHitKill: this.oneHitKill,
           dropRateMult: this.dropRateDebugMult,
           callbacks: {
-            onEnemyDefeated: () => {
-              this.runState.enemiesDefeated += 1;
-              this.runState.layerKills += 1;
+            onEnemyDefeated: (_enemyDefId, meta) => {
+              this.handleEnemyDefeatedMeta(meta);
               this.checkLayerObjectiveProgress();
             },
             onLootPicked: (ingredientId, quantity) => {
@@ -2469,6 +2506,7 @@ export class GameEngine {
       reachedLayer: this.runState.layerIndex,
       reason: finalReason,
       enemiesDefeated: this.runState.enemiesDefeated,
+      elitesDefeated: this.runState.elitesDefeated,
       greenGemsCollected: this.runState.greenGemsCollected,
       spiceBagsCollected: this.runState.spiceBagsCollected,
       collectedIngredients: { ...this.runState.collectedIngredients },
@@ -2498,6 +2536,62 @@ export class GameEngine {
     this.markSnapshotDirty();
     this.flushSnapshotNow();
     return true;
+  }
+
+  private handleEliteSpawnedEffect(elite: EnemyEntity): void {
+    const pan = this.computeStereoPan(elite.x);
+    this.sound.play('crit', { pan, pitchScale: 1.25, volumeScale: 0.78 });
+    this.renderer.effects.spawnShockwave({
+      x: elite.x,
+      y: elite.y,
+      radius: Math.max(48, elite.radius * 2.2),
+      color: '#facc15',
+      durationSec: 0.42,
+    });
+    this.renderer.effects.spawnBurst({
+      x: elite.x,
+      y: elite.y,
+      color: '#fde047',
+      count: 14,
+      speed: 145,
+      size: 5,
+      lifeSec: 0.5,
+      shape: 'spark',
+    });
+    this.renderer.effects.spawnFloatingText({
+      x: elite.x,
+      y: elite.y - elite.radius - 26,
+      text: '👑 精英食材怪！',
+      color: '#fde047',
+      isCrit: true,
+    });
+  }
+
+  private handleEnemyDefeatedMeta(meta?: {
+    readonly isElite: boolean;
+    readonly x: number;
+    readonly y: number;
+  }): void {
+    this.runState.enemiesDefeated += 1;
+    if (meta?.isElite) {
+      this.runState.elitesDefeated += 1;
+      this.runState.layerKills += ELITE_ENEMY_CONFIG.killQuotaValue;
+      const biomeOrder = BIOMES_BY_ID.get(this.runState.biomeId)?.order ?? 1;
+      const bonusGems = biomeOrder >= 4 ? 2 : 1;
+      this.creditGreenGems(bonusGems);
+      this.renderer.effects.spawnFloatingText({
+        x: meta.x,
+        y: meta.y - 44,
+        text: `+${bonusGems} 💎`,
+        color: '#4ade80',
+      });
+      triggerHaptic(
+        [18, 22, 38],
+        this.saveData.settings.hapticsEnabled,
+      );
+    } else {
+      this.runState.layerKills += 1;
+    }
   }
 
   private creditGreenGems(amount: number): void {

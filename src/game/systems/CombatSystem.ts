@@ -1,5 +1,6 @@
 import {
   COMPACT_CONE_MAX_DEG,
+  ELITE_ENEMY_CONFIG,
   LAYER_TRANSITION_IFRAMES_SEC,
   PLAYER_BASE_STATS,
 } from '@/config/constants';
@@ -103,7 +104,10 @@ export function isCircleInCone(options: {
 
 export interface CombatStepCallbacks {
   readonly onLootPicked: (ingredientId: string, quantity: number) => void;
-  readonly onEnemyDefeated: (enemyDefId: string) => void;
+  readonly onEnemyDefeated: (
+    enemyDefId: string,
+    meta?: { readonly isElite: boolean; readonly x: number; readonly y: number },
+  ) => void;
   readonly onChestOpened: (chest: DungeonChestEntity) => void;
   readonly onSpiceBagCollected?: (quantity: number) => void;
   readonly onScrollCollected: (recipeId: string) => void;
@@ -492,8 +496,16 @@ export class CombatSystem implements IGameSystem {
         x: enemy.x,
         y: enemy.y,
       });
-      callbacks.onEnemyDefeated(enemy.defId);
-      this.spawnGuaranteedDrop(enemy, dropRateMult, rng);
+      callbacks.onEnemyDefeated(enemy.defId, {
+        isElite: Boolean(enemy.isElite),
+        x: enemy.x,
+        y: enemy.y,
+      });
+      if (enemy.isElite) {
+        this.spawnEliteLootBurst(enemy, dropRateMult, rng);
+      } else {
+        this.spawnGuaranteedDrop(enemy, dropRateMult, rng);
+      }
     }
     return defeatedCount;
   }
@@ -967,6 +979,9 @@ export class CombatSystem implements IGameSystem {
         : enemyDef?.aiType === 'wander'
           ? Math.min(knockSpeed * 0.28, 85)
           : knockSpeed;
+    if (enemy.isElite) {
+      effectiveKnock *= ELITE_ENEMY_CONFIG.knockbackResist;
+    }
 
     // Biome 3 Melon Boar: bouncy melon roll on hit + bowling splash into adjacent monsters!
     if (enemy.defId === 'melon_boar' && enemy.hp > 0) {
@@ -1044,6 +1059,7 @@ export class CombatSystem implements IGameSystem {
       const deadX = enemy.x;
       const deadY = enemy.y;
       const deadDefId = enemy.defId;
+      const wasElite = Boolean(enemy.isElite);
       this.enemies.splice(enemyIndex, 1);
       this.eventBus?.emit('enemy:killed', {
         enemyId: deadDefId,
@@ -1051,18 +1067,25 @@ export class CombatSystem implements IGameSystem {
         x: deadX,
         y: deadY,
       });
-      callbacks.onEnemyDefeated(deadDefId);
+      callbacks.onEnemyDefeated(deadDefId, {
+        isElite: wasElite,
+        x: deadX,
+        y: deadY,
+      });
       callbacks.onPlaySfx(getEnemyDeathSfx(deadDefId), deadX);
-      if (this.hitFlashEnabled) {
-        callbacks.onHitStop(0.032);
+      if (wasElite) {
+        callbacks.onPlaySfx('chest', deadX);
       }
-      callbacks.onCameraShake(3.2, 0.1);
+      if (this.hitFlashEnabled) {
+        callbacks.onHitStop(wasElite ? 0.055 : 0.032);
+      }
+      callbacks.onCameraShake(wasElite ? 5.2 : 3.2, wasElite ? 0.16 : 0.1);
       const splatColor =
         enemyDef?.visual.fillColor ?? enemyDef?.visual.strokeColor ?? '#fef08a';
       callbacks.onDecal?.({
         x: deadX,
         y: deadY + enemy.radius * 0.45,
-        radius: Math.max(14, enemy.radius * 0.95),
+        radius: Math.max(14, enemy.radius * (wasElite ? 1.15 : 0.95)),
         color: splatColor,
         kind:
           deadDefId === 'gummy_knight' || deadDefId === 'marshmallow_puff'
@@ -1072,9 +1095,9 @@ export class CombatSystem implements IGameSystem {
       callbacks.onShockwave?.({
         x: deadX,
         y: deadY,
-        radius: Math.max(26, enemy.radius * 1.9),
-        color: enemyDef?.visual.strokeColor ?? '#fef08a',
-        durationSec: 0.22,
+        radius: Math.max(26, enemy.radius * (wasElite ? 2.4 : 1.9)),
+        color: wasElite ? '#facc15' : (enemyDef?.visual.strokeColor ?? '#fef08a'),
+        durationSec: wasElite ? 0.34 : 0.22,
       });
       callbacks.onParticles?.({
         x: deadX,
@@ -1086,7 +1109,29 @@ export class CombatSystem implements IGameSystem {
         lifeSec: 0.44,
         shape: 'crumb',
       });
-      this.spawnGuaranteedDrop(enemy, dropRateMult, rng);
+
+      if (wasElite) {
+        callbacks.onParticles?.({
+          x: deadX,
+          y: deadY,
+          color: '#fde047',
+          count: 22,
+          speed: 225,
+          size: 6,
+          lifeSec: 0.58,
+          shape: 'spark',
+        });
+        callbacks.onFloatingText(
+          deadX,
+          deadY - enemy.radius - 24,
+          '👑 精英大爆！',
+          '#fde047',
+          { isCrit: true },
+        );
+        this.spawnEliteLootBurst(enemy, dropRateMult, rng);
+      } else {
+        this.spawnGuaranteedDrop(enemy, dropRateMult, rng);
+      }
 
       // Biome 4 Gummy Knight: bursts into pastel sugar sparkles & pops a bonus sugar_dough drop!
       if (deadDefId === 'gummy_knight') {
@@ -2109,6 +2154,8 @@ export class CombatSystem implements IGameSystem {
     enemy: EnemyEntity,
     dropRateMult: number,
     rng: () => number,
+    overrideAngle?: number,
+    overridePopSpeed?: number,
   ): void {
     const def = ENEMIES_BY_ID.get(enemy.defId);
     if (!def) return;
@@ -2121,8 +2168,8 @@ export class CombatSystem implements IGameSystem {
     const quantity = baseQty + bonusWhole + (rng() < bonusFrac ? 1 : 0);
     if (quantity <= 0) return;
 
-    const angle = rng() * Math.PI * 2;
-    const popSpeed = 95 + rng() * 55;
+    const angle = overrideAngle ?? rng() * Math.PI * 2;
+    const popSpeed = overridePopSpeed ?? 95 + rng() * 55;
     this.entitySeq += 1;
     this.lootDrops.push({
       id: `loot_${this.entitySeq}`,
@@ -2135,6 +2182,36 @@ export class CombatSystem implements IGameSystem {
       ageSec: 0,
       magnetized: false,
     });
+  }
+
+  /** Bursts 3 radial ingredient drops + 1 guaranteed Seasoning Bag pickup when a Golden Elite falls. */
+  private spawnEliteLootBurst(
+    enemy: EnemyEntity,
+    dropRateMult: number,
+    rng: () => number,
+  ): void {
+    const burstCount = ELITE_ENEMY_CONFIG.ingredientBurstCount;
+    const baseAngle = rng() * Math.PI * 2;
+    for (let i = 0; i < burstCount; i += 1) {
+      const fanAngle = baseAngle + (i * Math.PI * 2) / burstCount + (rng() - 0.5) * 0.35;
+      const popSpeed = 120 + rng() * 55;
+      this.spawnGuaranteedDrop(enemy, dropRateMult, rng, fanAngle, popSpeed);
+    }
+
+    if (ELITE_ENEMY_CONFIG.bonusSpiceBags > 0) {
+      this.entitySeq += 1;
+      const spiceAngle = baseAngle + Math.PI / burstCount;
+      this.seasoningBags.push({
+        id: `elite_spice_${this.entitySeq}`,
+        x: enemy.x + Math.cos(spiceAngle) * 18,
+        y: enemy.y + Math.sin(spiceAngle) * 18,
+        radius: 16,
+        quantity: ELITE_ENEMY_CONFIG.bonusSpiceBags,
+        ageSec: 0,
+        magnetized: false,
+        collected: false,
+      });
+    }
   }
 
   private updateEnemies(

@@ -196,9 +196,17 @@ export function ResultScreen({
                 </div>
                 <div
                   data-testid="result-enemies-defeated"
-                  className="mt-1 font-black tabular-nums text-[#3b200c]"
+                  className="mt-1 flex items-center justify-center gap-1 font-black tabular-nums text-[#3b200c]"
                 >
-                  ⚔️ {rollInt(summary.enemiesDefeated)}
+                  <span>⚔️ {rollInt(summary.enemiesDefeated)}</span>
+                  {summary.elitesDefeated > 0 && (
+                    <span
+                      data-testid="result-elites-defeated"
+                      className="rounded-md border border-[#b45309] bg-[#fef3c7] px-1 py-0.2 text-[10px] font-black text-[#92400e]"
+                    >
+                      👑×{rollInt(summary.elitesDefeated)}
+                    </span>
+                  )}
                 </div>
               </div>
               <div>
