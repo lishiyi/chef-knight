@@ -275,7 +275,9 @@ export class SpawnSystem implements IGameSystem {
     } else if (
       trapDef.mechanic === 'falling_rock' ||
       trapDef.mechanic === 'lava_geyser' ||
-      trapDef.mechanic === 'ice_spike_zone'
+      trapDef.mechanic === 'ice_spike_zone' ||
+      trapDef.mechanic === 'boiling_wax_drop' ||
+      trapDef.mechanic === 'starfall_beam'
     ) {
       const zoneCount = layerIndex >= 3 ? 3 : 2;
       for (let i = 0; i < zoneCount; i += 1) {

@@ -3489,6 +3489,101 @@ export class CanvasRenderer {
               ctx.drawImage(arrowImg, laneLen - tipSz * 0.65, -tipSz / 2, tipSz, tipSz);
             }
             ctx.restore();
+          } else if (bossDef.pattern === 'star_cross_beam') {
+            // Biome 8 Boss (Starlight Maitre): 4-arm alternating + / × celestial star-cross corridor telegraph
+            const crossBaseAngle = (enemy.bossSkillCount ?? 0) % 2 === 0 ? 0 : Math.PI / 4;
+            const beamLen = 310;
+            const beamHalfW = 26;
+            ctx.save();
+            ctx.translate(enemy.x, enemy.y);
+            for (let k = 0; k < 4; k += 1) {
+              ctx.save();
+              ctx.rotate(crossBaseAngle + (k * Math.PI) / 2);
+              const armGrad = ctx.createLinearGradient(0, -beamHalfW, 0, beamHalfW);
+              const armAlpha = 0.14 + bossProg * 0.28 + pulse * 0.06;
+              armGrad.addColorStop(0, 'rgba(168, 85, 247, 0)');
+              armGrad.addColorStop(0.2, `rgba(168, 85, 247, ${(armAlpha * 0.85).toFixed(3)})`);
+              armGrad.addColorStop(0.5, `rgba(254, 240, 138, ${(armAlpha * 1.25).toFixed(3)})`);
+              armGrad.addColorStop(0.8, `rgba(168, 85, 247, ${(armAlpha * 0.85).toFixed(3)})`);
+              armGrad.addColorStop(1, 'rgba(168, 85, 247, 0)');
+              ctx.fillStyle = armGrad;
+              ctx.fillRect(10, -beamHalfW, beamLen - 10, beamHalfW * 2);
+
+              // Progressing inner golden starlight line
+              const progLen = Math.max(20, beamLen * (0.15 + bossProg * 0.85));
+              ctx.strokeStyle = `rgba(254, 240, 138, ${(0.45 + bossProg * 0.5).toFixed(2)})`;
+              ctx.lineWidth = 2.5 + bossProg * 2;
+              ctx.beginPath();
+              ctx.moveTo(12, 0);
+              ctx.lineTo(progLen, 0);
+              ctx.stroke();
+
+              // Animated starlight chevrons along each beam axis
+              const sp = 74;
+              const sc = (elapsedSec * (150 + bossProg * 120)) % sp;
+              ctx.strokeStyle = `rgba(233, 213, 255, ${(0.45 + bossProg * 0.45).toFixed(2)})`;
+              ctx.lineWidth = 2.2;
+              for (let ax = sc + 24; ax < beamLen - 14; ax += sp) {
+                ctx.beginPath();
+                ctx.moveTo(ax - 8, -10);
+                ctx.lineTo(ax + 6, 0);
+                ctx.lineTo(ax - 8, 10);
+                ctx.stroke();
+              }
+              ctx.restore();
+            }
+            ctx.restore();
+          } else if (bossDef.pattern === 'honey_barrage') {
+            // Biome 7 Boss (Honey Queen): golden honeycomb ring + 6 amber directional volley indicators
+            const warnR = enemy.radius * 2.2;
+            const aimAngle = Math.atan2(enemy.chargeDirY, enemy.chargeDirX);
+            const ringOffset = (enemy.bossSkillCount ?? 0) % 2 === 0 ? aimAngle : aimAngle + Math.PI / 6;
+            ctx.save();
+            ctx.translate(enemy.x, enemy.y);
+
+            const honeyGrad = ctx.createRadialGradient(0, 0, enemy.radius * 0.25, 0, 0, warnR);
+            honeyGrad.addColorStop(0, `rgba(251, 191, 36, ${(0.14 + bossProg * 0.28).toFixed(3)})`);
+            honeyGrad.addColorStop(0.75, `rgba(217, 119, 6, ${(0.2 + bossProg * 0.24 + pulse * 0.05).toFixed(3)})`);
+            honeyGrad.addColorStop(1, 'rgba(217, 119, 6, 0)');
+            ctx.beginPath();
+            ctx.arc(0, 0, warnR, 0, Math.PI * 2);
+            ctx.fillStyle = honeyGrad;
+            ctx.fill();
+
+            // Rotating golden hexagon seal
+            ctx.save();
+            ctx.rotate(elapsedSec * 0.85);
+            ctx.beginPath();
+            for (let s = 0; s < 6; s += 1) {
+              const ha = (s * Math.PI) / 3;
+              const hx = Math.cos(ha) * warnR * 0.92;
+              const hy = Math.sin(ha) * warnR * 0.92;
+              if (s === 0) ctx.moveTo(hx, hy);
+              else ctx.lineTo(hx, hy);
+            }
+            ctx.closePath();
+            ctx.strokeStyle = `rgba(253, 224, 71, ${(0.55 + bossProg * 0.4).toFixed(2)})`;
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.restore();
+
+            // 6 clear trajectory arrows matching the exact 6-orb honey barrage angles
+            for (let k = 0; k < 6; k += 1) {
+              const a = ringOffset + (k * Math.PI) / 3;
+              const r0 = enemy.radius * 1.1;
+              const r1 = warnR * (1.1 + bossProg * 0.35);
+              ctx.strokeStyle = `rgba(254, 240, 138, ${(0.5 + bossProg * 0.45).toFixed(2)})`;
+              ctx.lineWidth = 2.6;
+              ctx.beginPath();
+              ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
+              ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
+              ctx.stroke();
+              ctx.fillStyle = '#fef08a';
+              ctx.beginPath();
+              ctx.arc(Math.cos(a) * r1, Math.sin(a) * r1, 4.2, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.restore();
           } else {
             const warnR = enemy.radius * 2.15;
             ctx.save();
@@ -3528,6 +3623,33 @@ export class CanvasRenderer {
             }
             ctx.restore();
           }
+        } else if (
+          enemy.bossSkillPhase === 'executing' &&
+          bossDef.pattern === 'star_cross_beam'
+        ) {
+          // Blazing fading 4-way celestial star-cross slash beams matching the exact fired + / × orientation
+          const crossFade = Math.max(0, Math.min(1, (enemy.bossSkillTimerSec ?? 0) / 0.48));
+          const firedIdx = Math.max(0, (enemy.bossSkillCount ?? 1) - 1);
+          const crossBaseAngle = firedIdx % 2 === 0 ? 0 : Math.PI / 4;
+          const beamLen = 310;
+          const beamHalfW = 26 * (0.55 + crossFade * 0.55);
+          ctx.save();
+          ctx.translate(enemy.x, enemy.y);
+          ctx.globalAlpha = crossFade;
+          for (let k = 0; k < 4; k += 1) {
+            ctx.save();
+            ctx.rotate(crossBaseAngle + (k * Math.PI) / 2);
+            const slashGrad = ctx.createLinearGradient(0, -beamHalfW, 0, beamHalfW);
+            slashGrad.addColorStop(0, 'rgba(168, 85, 247, 0)');
+            slashGrad.addColorStop(0.22, 'rgba(192, 132, 252, 0.85)');
+            slashGrad.addColorStop(0.5, 'rgba(254, 249, 195, 0.98)');
+            slashGrad.addColorStop(0.78, 'rgba(192, 132, 252, 0.85)');
+            slashGrad.addColorStop(1, 'rgba(168, 85, 247, 0)');
+            ctx.fillStyle = slashGrad;
+            ctx.fillRect(0, -beamHalfW, beamLen, beamHalfW * 2);
+            ctx.restore();
+          }
+          ctx.restore();
         }
       } else if (enemy.isElite) {
         // Golden Elite Ingredient Monster: pulsing ground aura + slowly rotating dashed gold ring

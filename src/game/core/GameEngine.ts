@@ -2401,6 +2401,8 @@ export class GameEngine {
           : 1;
       const blessingSpeedMult =
         scene === 'dungeon' ? this.cachedBlessingMods.moveSpeedMult : 1;
+      const trapSlowMult =
+        scene === 'dungeon' ? this.combatSystem.getPlayerTrapSpeedMult() : 1;
       this.movementSystem.stepMovement({
         dtSec,
         layout: this.activeLayout,
@@ -2412,7 +2414,8 @@ export class GameEngine {
           this.effectiveStats.moveSpeedMult *
           adrenalineSpeedMult *
           feverSpeedMult *
-          blessingSpeedMult,
+          blessingSpeedMult *
+          trapSlowMult,
         overrideMoveAxis: kitchenOverrideAxis,
       });
 

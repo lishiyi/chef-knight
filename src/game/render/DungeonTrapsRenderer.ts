@@ -24,6 +24,10 @@ export function drawDungeonTraps(
       drawLavaGeyserGround(ctx, trap, elapsedSec, pulse, helpers);
     } else if (trap.mechanic === 'ice_spike_zone') {
       drawIceSpikeGround(ctx, trap, elapsedSec, pulse, helpers);
+    } else if (trap.mechanic === 'boiling_wax_drop') {
+      drawBoilingWaxGround(ctx, trap, elapsedSec, pulse, helpers);
+    } else if (trap.mechanic === 'starfall_beam') {
+      drawStarfallBeamGround(ctx, trap, elapsedSec, pulse, helpers);
     }
   }
 }
@@ -45,6 +49,10 @@ export function drawDungeonOverheadTraps(
       drawLavaGeyserOverhead(ctx, trap, elapsedSec, pulse, helpers);
     } else if (trap.mechanic === 'ice_spike_zone') {
       drawIceSpikeOverhead(ctx, trap, elapsedSec, pulse, helpers);
+    } else if (trap.mechanic === 'boiling_wax_drop') {
+      drawBoilingWaxOverhead(ctx, trap, elapsedSec, pulse, helpers);
+    } else if (trap.mechanic === 'starfall_beam') {
+      drawStarfallBeamOverhead(ctx, trap, elapsedSec, pulse, helpers);
     }
   }
 }
@@ -853,3 +861,410 @@ function drawIceSpikeOverhead(
 
   ctx.restore();
 }
+
+/** Biome 7 Ground Pass: warm amber honeycomb ripple telegraph -> glossy golden lingering sticky honey puddle (-22% slow, 0 dmg). */
+function drawBoilingWaxGround(
+  ctx: CanvasRenderingContext2D,
+  trap: ActiveTrapEntity,
+  elapsedSec: number,
+  pulse: number,
+  helpers: TrapRenderHelpers,
+): void {
+  if (trap.phase === 'cooldown') return;
+  const r = trap.radius;
+  ctx.save();
+
+  if (trap.phase === 'telegraph') {
+    const progress =
+      1 -
+      Math.max(
+        0,
+        Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)),
+      );
+
+    // Warm golden-amber danger wash
+    const washGrad = ctx.createRadialGradient(trap.x, trap.y, r * 0.1, trap.x, trap.y, r);
+    washGrad.addColorStop(0, `rgba(254, 240, 138, ${(0.22 + progress * 0.34).toFixed(3)})`);
+    washGrad.addColorStop(0.68, `rgba(217, 119, 6, ${(0.24 + progress * 0.3 + pulse * 0.06).toFixed(3)})`);
+    washGrad.addColorStop(1, 'rgba(180, 83, 9, 0.04)');
+    ctx.beginPath();
+    ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = washGrad;
+    ctx.fill();
+
+    // Expanding molten wax core filling toward outer hexagonal ring
+    const chargeR = Math.max(6, r * (0.18 + progress * 0.78));
+    const coreGrad = ctx.createRadialGradient(trap.x, trap.y, 2, trap.x, trap.y, chargeR);
+    coreGrad.addColorStop(0, `rgba(255, 251, 235, ${(0.28 + progress * 0.48).toFixed(3)})`);
+    coreGrad.addColorStop(0.75, `rgba(245, 158, 11, ${(0.24 + progress * 0.36).toFixed(3)})`);
+    coreGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+    ctx.beginPath();
+    ctx.arc(trap.x, trap.y, chargeR, 0, Math.PI * 2);
+    ctx.fillStyle = coreGrad;
+    ctx.fill();
+
+    const glow = helpers.getGlowSprite('251,191,36');
+    if (glow) {
+      ctx.save();
+      ctx.globalAlpha = 0.34 + progress * 0.38;
+      ctx.drawImage(glow, trap.x - r * 1.18, trap.y - r * 1.18, r * 2.36, r * 2.36);
+      ctx.restore();
+    }
+
+    // Rotating golden honeycomb hexagon warning border
+    ctx.save();
+    ctx.translate(trap.x, trap.y);
+    ctx.rotate(elapsedSec * (0.75 + progress * 1.1));
+    ctx.beginPath();
+    for (let s = 0; s < 6; s += 1) {
+      const ha = (s * Math.PI) / 3;
+      const hx = Math.cos(ha) * r * (0.98 + pulse * 0.03);
+      const hy = Math.sin(ha) * r * (0.98 + pulse * 0.03);
+      if (s === 0) ctx.moveTo(hx, hy);
+      else ctx.lineTo(hx, hy);
+    }
+    ctx.closePath();
+    ctx.strokeStyle = progress > 0.72 ? '#fef08a' : '#f59e0b';
+    ctx.lineWidth = 3.2;
+    ctx.stroke();
+    ctx.restore();
+
+    // Growing dark wax droplet shadow beneath falling drop
+    ctx.beginPath();
+    ctx.ellipse(
+      trap.x,
+      trap.y + 5,
+      r * (0.2 + progress * 0.56),
+      r * (0.14 + progress * 0.36),
+      0,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fillStyle = `rgba(69, 26, 3, ${(0.3 + progress * 0.36).toFixed(2)})`;
+    ctx.fill();
+  } else {
+    // Lingering golden sticky honey puddle (clearly safe/sticky amber gloss, fading smoothly over 1.8s)
+    const fade = Math.max(
+      0,
+      Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)),
+    );
+    const puddleAlpha = Math.min(0.86, fade * 1.65);
+    ctx.globalAlpha = puddleAlpha;
+
+    // Outer caramelized rim
+    ctx.beginPath();
+    ctx.ellipse(trap.x, trap.y + 3, r * 1.02, r * 0.72, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(180, 83, 9, 0.72)';
+    ctx.fill();
+
+    // Glossy amber honey body
+    const honeyGrad = ctx.createRadialGradient(
+      trap.x - r * 0.22,
+      trap.y - r * 0.14,
+      r * 0.08,
+      trap.x,
+      trap.y + 2,
+      r * 0.96,
+    );
+    honeyGrad.addColorStop(0, 'rgba(254, 240, 138, 0.88)');
+    honeyGrad.addColorStop(0.55, 'rgba(245, 158, 11, 0.84)');
+    honeyGrad.addColorStop(1, 'rgba(217, 119, 6, 0.76)');
+    ctx.beginPath();
+    ctx.ellipse(trap.x, trap.y + 2, r * 0.94, r * 0.65, 0, 0, Math.PI * 2);
+    ctx.fillStyle = honeyGrad;
+    ctx.fill();
+
+    // Specular honey sheen arc + gently popping sticky bubbles
+    ctx.beginPath();
+    ctx.ellipse(trap.x - r * 0.28, trap.y - r * 0.14, r * 0.28, r * 0.11, -0.25, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 251, 235, 0.58)';
+    ctx.fill();
+
+    for (let b = 0; b < 3; b += 1) {
+      const bt = (elapsedSec * 1.6 + b * 0.33 + trap.x * 0.01) % 1;
+      const bx = trap.x + Math.cos(b * 2.2 + trap.x) * r * 0.45;
+      const by = trap.y + Math.sin(b * 2.2 + trap.y) * r * 0.25;
+      const br = 2.4 + Math.sin(bt * Math.PI) * 3.2;
+      ctx.beginPath();
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(254, 249, 195, 0.75)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    }
+  }
+
+  ctx.restore();
+}
+
+/** Biome 7 Overhead Pass: falling hand-painted golden wax droplet + brief impact splash ring. */
+function drawBoilingWaxOverhead(
+  ctx: CanvasRenderingContext2D,
+  trap: ActiveTrapEntity,
+  _elapsedSec: number,
+  pulse: number,
+  helpers: TrapRenderHelpers,
+): void {
+  const r = trap.radius;
+  ctx.save();
+
+  if (trap.phase === 'telegraph') {
+    const progress =
+      1 -
+      Math.max(
+        0,
+        Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)),
+      );
+
+    if (progress < 0.84) {
+      const badgeY = trap.y - 22 - pulse * 4;
+      ctx.save();
+      ctx.translate(trap.x, badgeY);
+      ctx.beginPath();
+      ctx.arc(0, 0, 13, 0, Math.PI * 2);
+      ctx.fillStyle = progress > 0.68 ? '#d97706' : '#92400e';
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#fef08a';
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 16px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('!', 0, 1);
+      ctx.restore();
+    }
+
+    if (progress > 0.4) {
+      const dropT = (progress - 0.4) / 0.6;
+      const dropHeight = (1 - dropT * dropT) * 310;
+      const dropY = trap.y - dropHeight;
+      const img = helpers.assets.getReady(CORE_SPRITES.trapWaxDrop);
+      const sz = r * (1.55 + dropT * 0.2);
+      ctx.globalAlpha = Math.min(1, 0.55 + dropT * 0.45);
+      if (img) {
+        ctx.drawImage(img, trap.x - sz / 2, dropY - sz / 2, sz, sz);
+      } else {
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath();
+        ctx.arc(trap.x, dropY, r * 0.45, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else {
+    // Brief golden splash crown right after droplet lands (first 0.36s of activeSec)
+    const elapsedActive = Math.max(0, trap.activeSec - trap.phaseTimerSec);
+    if (elapsedActive < 0.36) {
+      const splashT = elapsedActive / 0.36;
+      const splashAlpha = 1 - splashT;
+      ctx.globalAlpha = splashAlpha * 0.9;
+      ctx.beginPath();
+      ctx.ellipse(
+        trap.x,
+        trap.y,
+        r * (0.62 + splashT * 0.62),
+        r * (0.42 + splashT * 0.42),
+        0,
+        0,
+        Math.PI * 2,
+      );
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 5 * splashAlpha + 1;
+      ctx.stroke();
+    }
+  }
+
+  ctx.restore();
+}
+
+/** Biome 8 Ground Pass: royal indigo-violet & gold 8-point astral starfall circle + impact glow. */
+function drawStarfallBeamGround(
+  ctx: CanvasRenderingContext2D,
+  trap: ActiveTrapEntity,
+  elapsedSec: number,
+  pulse: number,
+  helpers: TrapRenderHelpers,
+): void {
+  if (trap.phase === 'cooldown') return;
+  const r = trap.radius;
+  ctx.save();
+
+  if (trap.phase === 'telegraph') {
+    const progress =
+      1 -
+      Math.max(
+        0,
+        Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)),
+      );
+
+    // Feathered royal violet-gold astral wash
+    const washGrad = ctx.createRadialGradient(trap.x, trap.y, r * 0.08, trap.x, trap.y, r);
+    washGrad.addColorStop(0, `rgba(254, 240, 138, ${(0.2 + progress * 0.36).toFixed(3)})`);
+    washGrad.addColorStop(0.65, `rgba(147, 51, 234, ${(0.24 + progress * 0.3 + pulse * 0.06).toFixed(3)})`);
+    washGrad.addColorStop(1, 'rgba(88, 28, 135, 0.04)');
+    ctx.beginPath();
+    ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = washGrad;
+    ctx.fill();
+
+    // Expanding golden starlight charge core
+    const chargeR = Math.max(6, r * (0.16 + progress * 0.8));
+    const coreGrad = ctx.createRadialGradient(trap.x, trap.y, 2, trap.x, trap.y, chargeR);
+    coreGrad.addColorStop(0, `rgba(255, 255, 255, ${(0.3 + progress * 0.5).toFixed(3)})`);
+    coreGrad.addColorStop(0.7, `rgba(192, 132, 252, ${(0.26 + progress * 0.34).toFixed(3)})`);
+    coreGrad.addColorStop(1, 'rgba(192, 132, 252, 0)');
+    ctx.beginPath();
+    ctx.arc(trap.x, trap.y, chargeR, 0, Math.PI * 2);
+    ctx.fillStyle = coreGrad;
+    ctx.fill();
+
+    const glow = helpers.getGlowSprite('192,132,252');
+    if (glow) {
+      ctx.save();
+      ctx.globalAlpha = 0.38 + progress * 0.4;
+      ctx.drawImage(glow, trap.x - r * 1.24, trap.y - r * 1.24, r * 2.48, r * 2.48);
+      ctx.restore();
+    }
+
+    // Rotating 8-point celestial star-sigil (2 overlaid golden-violet squares + outer circle)
+    ctx.save();
+    ctx.translate(trap.x, trap.y);
+    ctx.strokeStyle = progress > 0.72 ? '#fef08a' : '#e9d5ff';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * (0.98 + pulse * 0.03), 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.rotate(elapsedSec * (0.9 + progress * 1.4));
+    const sq = r * 0.7;
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.85)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-sq, -sq, sq * 2, sq * 2);
+    ctx.rotate(Math.PI / 4);
+    ctx.strokeStyle = 'rgba(216, 180, 254, 0.85)';
+    ctx.strokeRect(-sq, -sq, sq * 2, sq * 2);
+    ctx.restore();
+  } else {
+    const fade = Math.max(
+      0,
+      Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)),
+    );
+    const glow = helpers.getGlowSprite('192,132,252');
+    if (glow) {
+      ctx.save();
+      ctx.globalAlpha = 0.72 * Math.min(1, fade * 1.6);
+      ctx.drawImage(glow, trap.x - r * 1.45, trap.y - r * 1.45, r * 2.9, r * 2.9);
+      ctx.restore();
+    }
+    ctx.beginPath();
+    ctx.ellipse(trap.x, trap.y + 3, r * 0.96, r * 0.64, 0, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(192, 132, 252, ${(0.55 * Math.min(1, fade * 1.6)).toFixed(2)})`;
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+/** Biome 8 Overhead Pass: descending starlight guide ray + blazing hand-painted Starfall Beam pillar. */
+function drawStarfallBeamOverhead(
+  ctx: CanvasRenderingContext2D,
+  trap: ActiveTrapEntity,
+  elapsedSec: number,
+  pulse: number,
+  helpers: TrapRenderHelpers,
+): void {
+  const r = trap.radius;
+  ctx.save();
+
+  if (trap.phase === 'telegraph') {
+    const progress =
+      1 -
+      Math.max(
+        0,
+        Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)),
+      );
+
+    // Thin vertical celestial lock-on guide ray descending from sky
+    const rayH = 340;
+    const rayW = 4 + progress * 16;
+    const rayGrad = ctx.createLinearGradient(trap.x, trap.y - rayH, trap.x, trap.y);
+    rayGrad.addColorStop(0, 'rgba(192, 132, 252, 0)');
+    rayGrad.addColorStop(0.55, `rgba(192, 132, 252, ${(0.14 + progress * 0.24).toFixed(3)})`);
+    rayGrad.addColorStop(1, `rgba(254, 240, 138, ${(0.28 + progress * 0.36).toFixed(3)})`);
+    ctx.fillStyle = rayGrad;
+    ctx.fillRect(trap.x - rayW, trap.y - rayH, rayW * 2, rayH);
+
+    // Twinkling stardust motes spiraling down into target
+    for (let k = 0; k < 4; k += 1) {
+      const pt = (elapsedSec * 2.6 + k * 0.25) % 1;
+      const px = trap.x + Math.sin(elapsedSec * 5 + k * 1.9) * r * 0.55 * (1 - pt * 0.5);
+      const py = trap.y - (1 - pt) * 190;
+      ctx.fillStyle = k % 2 === 0 ? 'rgba(254, 240, 138, 0.9)' : 'rgba(233, 213, 255, 0.9)';
+      ctx.beginPath();
+      ctx.arc(px, py, 2.8 + pt * 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const badgeY = trap.y - 20 - pulse * 4;
+    ctx.save();
+    ctx.translate(trap.x, badgeY);
+    ctx.beginPath();
+    ctx.arc(0, 0, 13, 0, Math.PI * 2);
+    ctx.fillStyle = progress > 0.68 ? '#9333ea' : '#581c87';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#fef08a';
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 16px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('!', 0, 1);
+    ctx.restore();
+  } else {
+    const fade = Math.max(
+      0,
+      Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)),
+    );
+    const beamAlpha = Math.min(1, fade * 2.2);
+    const img = helpers.assets.getReady(CORE_SPRITES.trapStarfallBeam);
+    const w = r * (2.15 + 0.08 * Math.sin(elapsedSec * 36));
+    const h = r * 4.2;
+
+    // Radiant sky-to-floor celestial beam halo behind sprite
+    ctx.save();
+    ctx.globalAlpha = beamAlpha * 0.72;
+    const skyGrad = ctx.createLinearGradient(trap.x - r * 0.8, trap.y, trap.x + r * 0.8, trap.y);
+    skyGrad.addColorStop(0, 'rgba(168, 85, 247, 0)');
+    skyGrad.addColorStop(0.25, 'rgba(192, 132, 252, 0.75)');
+    skyGrad.addColorStop(0.5, 'rgba(254, 249, 195, 0.95)');
+    skyGrad.addColorStop(0.75, 'rgba(192, 132, 252, 0.75)');
+    skyGrad.addColorStop(1, 'rgba(168, 85, 247, 0)');
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(trap.x - r * 0.8, trap.y - 360, r * 1.6, 372);
+    ctx.restore();
+
+    ctx.globalAlpha = beamAlpha;
+    if (img) {
+      ctx.drawImage(img, trap.x - w / 2, trap.y - h * 0.84, w, h);
+    }
+
+    // Orbiting star glints around pillar base
+    for (let i = 0; i < 5; i += 1) {
+      const ang = (i * Math.PI * 2) / 5 + elapsedSec * 4.5;
+      const dist = r * (0.55 + 0.35 * (1 - fade));
+      ctx.fillStyle = i % 2 === 0 ? '#fef08a' : '#e9d5ff';
+      ctx.beginPath();
+      ctx.arc(
+        trap.x + Math.cos(ang) * dist,
+        trap.y - 10 + Math.sin(ang) * dist * 0.45,
+        3.2,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+    }
+  }
+
+  ctx.restore();
+}
+

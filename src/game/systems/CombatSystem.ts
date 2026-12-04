@@ -262,6 +262,8 @@ export class CombatSystem implements IGameSystem {
   private comboTimerSec = 0;
   private feverTimerSec = 0;
   private nextFeverThreshold = WOK_FEVER_FIRST_THRESHOLD;
+  /** Brief sticky-honey puddle slow timer (Biome 7 boiling_wax_drop: -22% move speed, 0 dmg). */
+  private playerTrapSlowTimerSec = 0;
 
   init(eventBus: EventBus): void {
     this.eventBus = eventBus;
@@ -307,6 +309,11 @@ export class CombatSystem implements IGameSystem {
 
   getFeverRemainingSec(): number {
     return this.feverTimerSec;
+  }
+
+  /** Returns 0.78 while stepping inside a Biome 7 lingering sticky honey puddle, else 1.0. */
+  getPlayerTrapSpeedMult(): number {
+    return this.playerTrapSlowTimerSec > 0 ? 0.78 : 1;
   }
 
   /** Ignites Wok Fever (+10% attack speed, +6% move speed) with fiery shockwave feedback. */
@@ -568,6 +575,7 @@ export class CombatSystem implements IGameSystem {
     this.spatulaHitCooldowns.clear();
     this.enemyGrid.clear();
     this.descentPortal = null;
+    this.playerTrapSlowTimerSec = 0;
   }
 
   resetRun(): void {
@@ -2889,6 +2897,9 @@ export class CombatSystem implements IGameSystem {
     callbacks: CombatStepCallbacks,
     rng: () => number,
   ): boolean {
+    if (this.playerTrapSlowTimerSec > 0) {
+      this.playerTrapSlowTimerSec = Math.max(0, this.playerTrapSlowTimerSec - dtSec);
+    }
     let defeated = false;
     for (const trap of this.traps) {
       if (trap.mechanic === 'none' || trap.mechanic === 'carnivorous_ambush') {
@@ -2905,7 +2916,9 @@ export class CombatSystem implements IGameSystem {
         if (
           trap.mechanic === 'falling_rock' ||
           trap.mechanic === 'lava_geyser' ||
-          trap.mechanic === 'ice_spike_zone'
+          trap.mechanic === 'ice_spike_zone' ||
+          trap.mechanic === 'boiling_wax_drop' ||
+          trap.mechanic === 'starfall_beam'
         ) {
           const pad = trap.radius + 16;
           const minX = (layout.walkableMinX ?? layout.wallThickness) + pad;
@@ -3036,6 +3049,72 @@ export class CombatSystem implements IGameSystem {
         if (trap.damage > 0) {
           const dist = Math.hypot(player.x - trap.x, player.y - trap.y);
           if (dist <= trap.radius + player.radius * 0.45) {
+            if (this.damagePlayer(trap.damage, player, godMode, callbacks)) {
+              defeated = true;
+            }
+          }
+        }
+      } else if (trap.mechanic === 'boiling_wax_drop') {
+        // Biome 7 Boiling Wax Drop: discrete 25-HP splash on initial impact, then lingers as a harmless -22% sticky honey puddle
+        const dist = Math.hypot(player.x - trap.x, player.y - trap.y);
+        if (!trap.hasFiredBurst) {
+          trap.hasFiredBurst = true;
+          callbacks.onPlaySfx('kill_splash', trap.x);
+          callbacks.onCameraShake(3.6, 0.16);
+          callbacks.onShockwave?.({
+            x: trap.x,
+            y: trap.y,
+            radius: trap.radius * 1.15,
+            color: '#fbbf24',
+            durationSec: 0.3,
+          });
+          callbacks.onParticles?.({
+            x: trap.x,
+            y: trap.y,
+            color: '#fbbf24',
+            count: 18,
+            speed: 185,
+            size: 5.5,
+            lifeSec: 0.44,
+            shape: 'circle',
+          });
+          if (trap.damage > 0 && dist <= trap.radius + player.radius * 0.45) {
+            if (this.damagePlayer(trap.damage, player, godMode, callbacks)) {
+              defeated = true;
+            }
+          }
+        }
+        // Lingering golden honey puddle applies gentle -22% move slow with ZERO extra damage
+        if (dist <= trap.radius + player.radius * 0.4) {
+          this.playerTrapSlowTimerSec = Math.max(this.playerTrapSlowTimerSec, 0.16);
+        }
+      } else if (trap.mechanic === 'starfall_beam') {
+        // Biome 8 Starfall Beam: celestial star-pillar descends after astral rune telegraph (strictly 25 dmg = 1 hat)
+        if (!trap.hasFiredBurst) {
+          trap.hasFiredBurst = true;
+          callbacks.onPlaySfx('crit', trap.x);
+          callbacks.onCameraShake(4.2, 0.18);
+          callbacks.onShockwave?.({
+            x: trap.x,
+            y: trap.y,
+            radius: trap.radius * 1.25,
+            color: '#c084fc',
+            durationSec: 0.34,
+          });
+          callbacks.onParticles?.({
+            x: trap.x,
+            y: trap.y,
+            color: '#fde047',
+            count: 20,
+            speed: 210,
+            size: 5,
+            lifeSec: 0.46,
+            shape: 'spark',
+          });
+        }
+        if (trap.damage > 0) {
+          const dist = Math.hypot(player.x - trap.x, player.y - trap.y);
+          if (dist <= trap.radius + player.radius * 0.42) {
             if (this.damagePlayer(trap.damage, player, godMode, callbacks)) {
               defeated = true;
             }
@@ -3361,6 +3440,79 @@ export class CombatSystem implements IGameSystem {
               this.fireBossProjectileRing(enemy, 5, 195, skillDmg, projColor, aimAngle);
               callbacks.onPlaySfx('kill_pop', enemy.x);
               enemy.bossSkillTimerSec = 0.42;
+            } else if (pattern === 'honey_barrage') {
+              // Biome 7 Boss (Honey Queen): 6 controllable amber honey-wax orbs in alternating weave + golden shockwave
+              const ringOffset = skillIdx % 2 === 0 ? aimAngle : aimAngle + Math.PI / 6;
+              this.fireBossProjectileRing(enemy, 6, 172, skillDmg, projColor, ringOffset);
+              callbacks.onShockwave?.({
+                x: enemy.x,
+                y: enemy.y,
+                radius: enemy.radius * 2.55,
+                color: '#fbbf24',
+                durationSec: 0.34,
+              });
+              callbacks.onParticles?.({
+                x: enemy.x,
+                y: enemy.y,
+                color: '#fbbf24',
+                count: 16,
+                speed: 175,
+                size: 5,
+                lifeSec: 0.42,
+                shape: 'circle',
+              });
+              callbacks.onPlaySfx('kill_splash', enemy.x);
+              // Gentle regal hover side-glide
+              const side = skillIdx % 2 === 0 ? 1 : -1;
+              enemy.chargeDirX = -Math.sin(aimAngle) * side;
+              enemy.chargeDirY = Math.cos(aimAngle) * side;
+              enemy.bossSkillTimerSec = 0.46;
+            } else if (pattern === 'star_cross_beam') {
+              // Biome 8 Boss (Starlight Maitre): 4-arm alternating + / × celestial cross slash (310px, 25 HP) + 4 trailing star orbs
+              const crossBaseAngle = skillIdx % 2 === 0 ? 0 : Math.PI / 4;
+              const beamLen = 310;
+              const beamHalfW = 26;
+              let hitByCross = false;
+              for (let k = 0; k < 4; k += 1) {
+                const a = crossBaseAngle + (k * Math.PI) / 2;
+                const ca = Math.cos(a);
+                const sa = Math.sin(a);
+                const along = toPlayerX * ca + toPlayerY * sa;
+                const perp = Math.abs(toPlayerX * -sa + toPlayerY * ca);
+                if (
+                  along >= -player.radius * 0.3 &&
+                  along <= beamLen + player.radius * 0.4 &&
+                  perp <= beamHalfW + player.radius * 0.4
+                ) {
+                  hitByCross = true;
+                }
+              }
+              if (hitByCross) {
+                if (this.damagePlayer(skillDmg, player, godMode, callbacks)) {
+                  defeated = true;
+                }
+              }
+              this.fireBossProjectileRing(enemy, 4, 165, skillDmg, projColor, crossBaseAngle);
+              callbacks.onShockwave?.({
+                x: enemy.x,
+                y: enemy.y,
+                radius: enemy.radius * 2.8,
+                color: '#c084fc',
+                durationSec: 0.38,
+              });
+              callbacks.onParticles?.({
+                x: enemy.x,
+                y: enemy.y,
+                color: '#fde047',
+                count: 22,
+                speed: 225,
+                size: 5,
+                lifeSec: 0.48,
+                shape: 'spark',
+              });
+              callbacks.onCameraShake(4.4, 0.16);
+              callbacks.onPlaySfx('crit', enemy.x);
+              enemy.bossSkillTimerSec = 0.48;
             } else {
               // Charge slam / frost charge / hybrid charge dash
               callbacks.onPlaySfx('rolling_pin', enemy.x);
@@ -3379,9 +3531,9 @@ export class CombatSystem implements IGameSystem {
                 defeated = true;
               }
             }
-          } else if (pattern === 'ink_fan') {
-            desiredVx = enemy.chargeDirX * enemy.moveSpeed * 1.9;
-            desiredVy = enemy.chargeDirY * enemy.moveSpeed * 1.9;
+          } else if (pattern === 'ink_fan' || pattern === 'honey_barrage') {
+            desiredVx = enemy.chargeDirX * enemy.moveSpeed * 1.75;
+            desiredVy = enemy.chargeDirY * enemy.moveSpeed * 1.75;
           }
 
           if (timer <= 0) {

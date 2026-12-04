@@ -366,6 +366,22 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     expect(freezerState.traps[0]?.mechanic).toBe('ice_spike_zone');
     expect(freezerState.traps[0]?.damage).toBe(25);
 
+    // 8) Biome 7 Amber Honey Cellar spawns telegraphed Boiling Wax Drops (25 HP splash + harmless -22% sticky puddle)
+    engine.goToScene('kitchen');
+    expect(engine.enterBiomeDungeon('amber_honey_cellar')).toBe(true);
+    expect(engine.getSnapshot().diagnostics.trapCount).toBeGreaterThanOrEqual(2);
+    const honeyState = engine.getHazardStateForTest();
+    expect(honeyState.traps[0]?.mechanic).toBe('boiling_wax_drop');
+    expect(honeyState.traps[0]?.damage).toBe(25);
+
+    // 9) Biome 8 Starlight Royal Kitchen spawns telegraphed Starfall Beams dealing strictly 25 HP (1 Chef Hat)
+    engine.goToScene('kitchen');
+    expect(engine.enterBiomeDungeon('starlight_royal_kitchen')).toBe(true);
+    expect(engine.getSnapshot().diagnostics.trapCount).toBeGreaterThanOrEqual(2);
+    const starlightState = engine.getHazardStateForTest();
+    expect(starlightState.traps[0]?.mechanic).toBe('starfall_beam');
+    expect(starlightState.traps[0]?.damage).toBe(25);
+
     engine.destroy();
   });
 

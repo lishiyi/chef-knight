@@ -133,7 +133,9 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
         biomeId === 'seafood_sewers' ||
         biomeId === 'candy_caverns' ||
         biomeId === 'sizzling_volcano' ||
-        biomeId === 'frostbite_freezer'
+        biomeId === 'frostbite_freezer' ||
+        biomeId === 'amber_honey_cellar' ||
+        biomeId === 'starlight_royal_kitchen'
       ) {
         expect(s0.diagnostics.trapCount).toBeGreaterThanOrEqual(2);
       } else {

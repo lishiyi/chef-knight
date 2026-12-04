@@ -239,9 +239,10 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     expect(consoleErrors).toEqual([]);
   });
 
-  test('renders Fire & Ice Biomes 5–6, 38-node Skill Tree, 6-biome Select Modal & 24-recipe Cookbook cleanly', async ({
+  test('renders Biomes 5–8 (Volcano, Freezer, Honey Cellar, Starlight Kitchen), 42-node Skill Tree, 8-biome Select Modal & 32-recipe Cookbook cleanly', async ({
     page,
   }) => {
+    test.setTimeout(60_000);
     const pageErrors: string[] = [];
     const consoleErrors: string[] = [];
     const failedResponses: string[] = [];
@@ -354,6 +355,30 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     await page.waitForTimeout(900);
     if (SCREENSHOT_DIR) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_boss_fight.png') });
+    }
+
+    // Switch to Biome 7 (Amber Honey Cellar), summon Honey Queen Boss & verify Boiling Wax trap + Boss bar
+    await page.keyboard.press('Backquote');
+    await page.getByTestId('debug-biome-amber_honey_cellar').click();
+    await page.getByTestId('debug-spawn-boss').click();
+    await page.keyboard.press('Backquote');
+    await expect(bossBar).toBeVisible();
+    await expect(bossBar).toContainText('蜂巢女皇蜂');
+    await page.waitForTimeout(1100);
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_biome7_honey.png') });
+    }
+
+    // Switch to Biome 8 (Starlight Royal Kitchen), summon Starlight Maitre Boss & verify Starfall Beam + Cross Slash
+    await page.keyboard.press('Backquote');
+    await page.getByTestId('debug-biome-starlight_royal_kitchen').click();
+    await page.getByTestId('debug-spawn-boss').click();
+    await page.keyboard.press('Backquote');
+    await expect(bossBar).toBeVisible();
+    await expect(bossBar).toContainText('星辉大厨魔像');
+    await page.waitForTimeout(1250);
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_biome8_starlight.png') });
     }
 
     // Return to Kitchen so Featured Dish rolls, then verify Quest Board & Featured Dish separation

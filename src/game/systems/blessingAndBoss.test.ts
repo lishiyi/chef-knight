@@ -194,4 +194,218 @@ describe('Between-Layer Temporary Stove Blessings & Layer 4 Biome Mini-Bosses', 
     expect(settledSnap.clearedBiomes).toContain('fungal_foyer');
     engine.destroy();
   });
+
+  it('executes Phase 3B Biome 7-8 bespoke traps (boiling_wax_drop honey slow + starfall_beam) and Boss patterns (honey_barrage + star_cross_beam)', async () => {
+    const { CombatSystem } = await import('./CombatSystem');
+    const { computeEffectiveStats } = await import('./ProgressionSystem');
+    const { getDungeonLayout } = await import('@/game/core/SceneLayout');
+
+    const stats = computeEffectiveStats({});
+    const noopCallbacks = {
+      onLootPicked: () => {},
+      onEnemyDefeated: () => {},
+      onChestOpened: () => {},
+      onScrollCollected: () => {},
+      onSpawnerEmitChild: () => {},
+      onSignatureTriggered: () => {},
+      onPlaySfx: () => {},
+      onHitStop: () => {},
+      onCameraShake: () => {},
+      onFloatingText: () => {},
+    };
+
+    // 1) Biome 7 boiling_wax_drop: initial splash deals 25 HP once; lingering puddle applies 0.78x slow with 0 extra damage
+    const combat = new CombatSystem();
+    combat.resetRun();
+    combat.syncPlayerStats(stats);
+    const honeyLayout = getDungeonLayout('amber_honey_cellar', 2);
+    const player = {
+      x: 600,
+      y: 550,
+      vx: 0,
+      vy: 0,
+      radius: 18,
+      aimAngleRad: 0,
+      isMoving: false,
+      mouseWorldX: 650,
+      mouseWorldY: 550,
+    };
+    combat.traps.push({
+      id: 'wax_1',
+      mechanic: 'boiling_wax_drop',
+      x: 600,
+      y: 550,
+      vx: 0,
+      vy: 0,
+      dirX: 0,
+      dirY: 1,
+      length: 0,
+      halfWidth: 56,
+      radius: 56,
+      damage: 25,
+      color: '#fbbf24',
+      telegraphSec: 1.25,
+      activeSec: 1.8,
+      intervalSec: 4.5,
+      phase: 'active',
+      phaseTimerSec: 1.8,
+      hasFiredBurst: false,
+    });
+    const hpStart = combat.playerHealth.current;
+    combat.stepCombat({
+      dtSec: 0.05,
+      player,
+      layout: honeyLayout,
+      biomeId: 'amber_honey_cellar',
+      stats,
+      attackRequested: false,
+      godMode: false,
+      oneHitKill: false,
+      dropRateMult: 1,
+      callbacks: noopCallbacks,
+    });
+    expect(combat.playerHealth.current).toBe(hpStart - 25);
+    expect(combat.getPlayerTrapSpeedMult()).toBeCloseTo(0.78, 3);
+    // Wait out i-frames while standing in lingering honey puddle -> STILL slowed, ZERO additional damage!
+    combat.playerHealth.invulnerableTimerSec = 0;
+    combat.stepCombat({
+      dtSec: 0.05,
+      player,
+      layout: honeyLayout,
+      biomeId: 'amber_honey_cellar',
+      stats,
+      attackRequested: false,
+      godMode: false,
+      oneHitKill: false,
+      dropRateMult: 1,
+      callbacks: noopCallbacks,
+    });
+    expect(combat.playerHealth.current).toBe(hpStart - 25);
+    expect(combat.getPlayerTrapSpeedMult()).toBeCloseTo(0.78, 3);
+
+    // 2) Biome 7 Boss (Honey Queen): honey_barrage launches 6 controllable 25-HP amber wax orbs
+    combat.resetRun();
+    combat.syncPlayerStats(stats);
+    const queenDef = BIOME_BOSS_BY_BIOME.get('amber_honey_cellar')!;
+    combat.enemies.push({
+      id: 'boss_queen_test',
+      defId: queenDef.lootEnemyId,
+      x: 780,
+      y: 550,
+      vx: 0,
+      vy: 0,
+      knockbackVx: 0,
+      knockbackVy: 0,
+      radius: queenDef.radius,
+      hp: queenDef.maxHp,
+      maxHp: queenDef.maxHp,
+      contactDamage: 0,
+      moveSpeed: queenDef.moveSpeed,
+      hitFlashTimerSec: 0,
+      aiTimerSec: 1,
+      spawnedChildrenCount: 0,
+      chargePhase: 'telegraph',
+      chargeDirX: -1,
+      chargeDirY: 0,
+      spawnAgeSec: 1,
+      isBoss: true,
+      bossId: queenDef.id,
+      bossNameZh: queenDef.nameZh,
+      bossPattern: queenDef.pattern,
+      bossSkillPhase: 'telegraph',
+      bossSkillTimerSec: 0.02,
+      bossSkillCooldownSec: queenDef.cooldownSec,
+      bossSkillCount: 0,
+    });
+    combat.stepCombat({
+      dtSec: 0.05,
+      player,
+      layout: honeyLayout,
+      biomeId: 'amber_honey_cellar',
+      stats,
+      attackRequested: false,
+      godMode: false,
+      oneHitKill: false,
+      dropRateMult: 1,
+      callbacks: noopCallbacks,
+    });
+    expect(combat.enemyProjectiles).toHaveLength(6);
+    expect(combat.enemyProjectiles[0]?.damage).toBe(25);
+
+    // 3) Biome 8 Boss (Starlight Maitre): star_cross_beam (+) hits cardinal player for 25 HP + spawns 4 star orbs,
+    //    while 45° diagonal player safely dodges the + beam!
+    combat.resetRun();
+    combat.syncPlayerStats(stats);
+    const starLayout = getDungeonLayout('starlight_royal_kitchen', 4);
+    const maitreDef = BIOME_BOSS_BY_BIOME.get('starlight_royal_kitchen')!;
+    const spawnMaitre = (skillCount: number) => {
+      combat.enemies.push({
+        id: `boss_maitre_${skillCount}`,
+        defId: maitreDef.lootEnemyId,
+        x: 700,
+        y: 550,
+        vx: 0,
+        vy: 0,
+        knockbackVx: 0,
+        knockbackVy: 0,
+        radius: maitreDef.radius,
+        hp: maitreDef.maxHp,
+        maxHp: maitreDef.maxHp,
+        contactDamage: 0,
+        moveSpeed: maitreDef.moveSpeed,
+        hitFlashTimerSec: 0,
+        aiTimerSec: 1,
+        spawnedChildrenCount: 0,
+        chargePhase: 'telegraph',
+        chargeDirX: -1,
+        chargeDirY: 0,
+        spawnAgeSec: 1,
+        isBoss: true,
+        bossId: maitreDef.id,
+        bossNameZh: maitreDef.nameZh,
+        bossPattern: maitreDef.pattern,
+        bossSkillPhase: 'telegraph',
+        bossSkillTimerSec: 0.02,
+        bossSkillCooldownSec: maitreDef.cooldownSec,
+        bossSkillCount: skillCount,
+      });
+    };
+
+    // Cast 0 (+ cross): player directly west at (540, 550) takes 25 HP
+    spawnMaitre(0);
+    const hpBeforeCross = combat.playerHealth.current;
+    combat.stepCombat({
+      dtSec: 0.05,
+      player: { ...player, x: 540, y: 550 },
+      layout: starLayout,
+      biomeId: 'starlight_royal_kitchen',
+      stats,
+      attackRequested: false,
+      godMode: false,
+      oneHitKill: false,
+      dropRateMult: 1,
+      callbacks: noopCallbacks,
+    });
+    expect(combat.playerHealth.current).toBe(hpBeforeCross - 25);
+    expect(combat.enemyProjectiles).toHaveLength(4);
+
+    // Cast 0 (+ cross) with player at 45° diagonal (580, 430): takes 0 damage!
+    combat.resetRun();
+    combat.syncPlayerStats(stats);
+    spawnMaitre(0);
+    const hpDiagStart = combat.playerHealth.current;
+    combat.stepCombat({
+      dtSec: 0.05,
+      player: { ...player, x: 580, y: 430 },
+      layout: starLayout,
+      biomeId: 'starlight_royal_kitchen',
+      stats,
+      attackRequested: false,
+      godMode: false,
+      oneHitKill: false,
+      dropRateMult: 1,
+      callbacks: noopCallbacks,
+    });
+    expect(combat.playerHealth.current).toBe(hpDiagStart);
+  });
 });
