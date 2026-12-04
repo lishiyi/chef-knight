@@ -56,6 +56,9 @@ export interface KitchenRenderState {
   readonly hasAlternativeCookableRecipe: boolean;
   readonly inventory: Readonly<Record<string, number>>;
   readonly totalCookedDishes: number;
+  readonly potDishCount?: number;
+  readonly potDishStack?: readonly string[];
+  readonly carriedDishCount?: number;
   readonly seasoningUnlocked: boolean;
   readonly seasoningBags: number;
   readonly seasonedDishCount: number;

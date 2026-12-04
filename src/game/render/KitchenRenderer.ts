@@ -426,10 +426,11 @@ export class KitchenRenderer {
     const seasoning = obstacles.find((o) => o.id === 'station_seasoning');
     if (seasoning) {
       const sx = seasoning.x + seasoning.width / 2;
+      const carriedCount = kitchen.carriedDishCount ?? kitchen.totalCookedDishes;
       const canSeasonNow =
         kitchen.seasoningUnlocked &&
         kitchen.seasoningBags > 0 &&
-        kitchen.totalCookedDishes > kitchen.seasonedDishCount;
+        carriedCount > kitchen.seasonedDishCount;
       const sy = seasoning.y - 14 - (canSeasonNow ? pulse * 3 : 0);
       const spiceMult = kitchen.seasoningMult ?? getSeasoningMultiplier(0);
       const label = kitchen.seasoningUnlocked
@@ -628,6 +629,48 @@ export class KitchenRenderer {
       cx + bubbleW / 2 - 6,
       bubbleY + 17,
     );
+
+    // 4) Ready-to-pickup cooked dishes waiting beside the cauldron rim (must walk to pot to pick up!)
+    const potCount = kitchen.potDishCount ?? 0;
+    if (potCount > 0) {
+      const potStack = kitchen.potDishStack ?? [];
+      const plateImg = this.h.assets.getReady(CORE_SPRITES.carriedPlate);
+      const stackX = cauldron.x + 14;
+      const stackBaseY = cauldron.y + cauldron.height - 34;
+      const vis = Math.min(6, potCount);
+      const glow = this.h.getGlowSprite('254,240,138');
+      if (glow) {
+        ctx.save();
+        ctx.globalAlpha = 0.32 + 0.14 * Math.sin(elapsedSec * 6);
+        ctx.drawImage(glow, stackX - 30, stackBaseY - vis * 9 - 18, 60, 48);
+        ctx.restore();
+      }
+      for (let i = 0; i < vis; i += 1) {
+        const rid = potStack[i] ?? displayId;
+        const py = stackBaseY - i * 9.5;
+        if (plateImg) {
+          ctx.drawImage(plateImg, stackX - 21, py - 2, 42, 18);
+        }
+        const img = this.h.assets.getReady(getDishSpriteUrl(rid));
+        if (img) {
+          ctx.drawImage(img, stackX - 16, py - 18, 32, 32);
+        }
+      }
+      const badgeY = stackBaseY - (vis - 1) * 9.5 - 22 + Math.sin(elapsedSec * 5) * 2;
+      const label = `取菜 ×${potCount}`;
+      ctx.font = '800 10.5px system-ui, -apple-system, sans-serif';
+      const bw = Math.max(54, ctx.measureText(label).width + 12);
+      ctx.fillStyle = '#fef3c7';
+      ctx.strokeStyle = '#b45309';
+      ctx.lineWidth = 2;
+      this.h.fillRoundedRect(ctx, stackX - bw / 2, badgeY - 10, bw, 20, 7);
+      this.h.strokeRoundedRect(ctx, stackX - bw / 2, badgeY - 10, bw, 20, 7);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#78350f';
+      ctx.fillText(label, stackX, badgeY);
+    }
+
     ctx.restore();
   }
 

@@ -183,6 +183,9 @@ export class GameEngine {
   private cachedCanAffordActive = false;
   private cachedHasAlternativeCookable = false;
   private cachedTotalCookedDishes = 0;
+  private cachedTotalPotDishes = 0;
+  private cachedPotDishStack: string[] = [];
+  private cachedTotalCarriedDishes = 0;
   private cachedBestCarriedId: string | null = null;
   private cachedBestCarriedIcon: string | null = null;
   private cachedCarriedDishStack: string[] = [];
@@ -1078,6 +1081,10 @@ export class GameEngine {
 
   triggerCookNow(): boolean {
     return this.kitchenController.triggerCookNow();
+  }
+
+  pickupPotDishes(): number {
+    return this.kitchenController.pickupPotDishes();
   }
 
   triggerSeasonNow(): boolean {
@@ -2196,7 +2203,7 @@ export class GameEngine {
         ? distancePointToRect(player.x, player.y, seasoningZone) <= seasoningZone.interactRadius
         : false;
 
-      const visibleStack = Math.min(13, Math.max(1, this.cachedTotalCookedDishes));
+      const visibleStack = Math.min(13, Math.max(1, this.cachedTotalCarriedDishes));
       const serveSourceX = nearCounter
         ? player.x
         : counterZone
@@ -2240,6 +2247,7 @@ export class GameEngine {
         unlockedRecipes: this.saveData.unlockedRecipes,
         inventory: this.saveData.inventory,
         cookedDishes: this.saveData.cookedDishes,
+        carriedDishes: this.saveData.carriedDishes,
         recipeCookCounts: this.saveData.recipeCookCounts,
         cookSpeedMult: kitchenSpeeds.cookSpeedMult,
         cauldronBatchSize: this.effectiveStats.cauldronBatchSize,
@@ -2284,6 +2292,8 @@ export class GameEngine {
           },
           onDishCooked: (recipe, batchQty, bonusProc) =>
             this.handleDishCooked(recipe, batchQty, bonusProc),
+          onDishesPickedUp: (pickedCount, topRecipeId) =>
+            this.kitchenController.handleDishesPickedUp(pickedCount, topRecipeId),
           onDishSeasoned: (seasonedCount, remainingBags) =>
             this.handleDishSeasoned(seasonedCount, remainingBags),
           onDishServed: (recipe, gold, seasoned, featured, isVip, vipSpiceGift) =>
@@ -2701,9 +2711,9 @@ export class GameEngine {
     ) {
       this.saveData.selectedBiomeId = this.saveData.unlockedBiomes[0] ?? 'fungal_foyer';
     }
-    const totalCooked = getTotalCookedCount(this.saveData.cookedDishes);
-    if (this.saveData.seasonedDishCount > totalCooked) {
-      this.saveData.seasonedDishCount = totalCooked;
+    const totalCarried = getTotalCookedCount(this.saveData.carriedDishes);
+    if (this.saveData.seasonedDishCount > totalCarried) {
+      this.saveData.seasonedDishCount = totalCarried;
     }
     if (!this.featuredRecipeId || !this.saveData.unlockedRecipes.includes(this.featuredRecipeId)) {
       this.rollFeaturedRecipe();
@@ -2728,12 +2738,24 @@ export class GameEngine {
         const r = RECIPES_BY_ID.get(rid);
         return r ? canAffordRecipe(r, this.saveData.inventory) : false;
       });
-    this.cachedTotalCookedDishes = getTotalCookedCount(this.saveData.cookedDishes);
-    const bestCarried = pickBestDishToServe(this.saveData.cookedDishes, this.featuredRecipeId);
+    this.cachedTotalPotDishes = getTotalCookedCount(this.saveData.cookedDishes);
+    this.cachedTotalCarriedDishes = getTotalCookedCount(this.saveData.carriedDishes);
+    this.cachedTotalCookedDishes = this.cachedTotalPotDishes + this.cachedTotalCarriedDishes;
+    const potStack: string[] = [];
+    for (const [rid, qty] of Object.entries(this.saveData.cookedDishes)) {
+      const n = Math.min(6 - potStack.length, Math.max(0, qty));
+      for (let i = 0; i < n; i += 1) {
+        potStack.push(rid);
+      }
+      if (potStack.length >= 6) break;
+    }
+    this.cachedPotDishStack = potStack;
+
+    const bestCarried = pickBestDishToServe(this.saveData.carriedDishes, this.featuredRecipeId);
     this.cachedBestCarriedId = bestCarried?.id ?? null;
     this.cachedBestCarriedIcon = bestCarried?.visual.icon ?? null;
     const stack: string[] = [];
-    for (const [rid, qty] of Object.entries(this.saveData.cookedDishes)) {
+    for (const [rid, qty] of Object.entries(this.saveData.carriedDishes)) {
       const n = Math.min(15 - stack.length, Math.max(0, qty));
       for (let i = 0; i < n; i += 1) {
         stack.push(rid);
@@ -2793,6 +2815,7 @@ export class GameEngine {
         this.openModal('quests');
         break;
       case 'cauldron':
+        this.pickupPotDishes();
         this.triggerCookNow();
         break;
       case 'seasoning_station':
@@ -2953,10 +2976,13 @@ export class GameEngine {
         hasAlternativeCookableRecipe: this.cachedHasAlternativeCookable,
         inventory: this.saveData.inventory,
         totalCookedDishes,
+        potDishCount: this.cachedTotalPotDishes,
+        potDishStack: this.cachedPotDishStack,
+        carriedDishCount: this.cachedTotalCarriedDishes,
         seasoningUnlocked: this.effectiveStats.seasoningUnlocked,
         seasoningBags: this.saveData.seasoningBags,
         seasonedDishCount: Math.min(
-          totalCookedDishes,
+          this.cachedTotalCarriedDishes,
           Math.max(0, this.saveData.seasonedDishCount),
         ),
         seasoningMult: getSeasoningMultiplier(this.effectiveStats.masterSpiceLevel),

@@ -462,7 +462,9 @@ export class CanvasRenderer {
         0,
         payload.cleaverTier ?? 0,
       );
-      if (payload.kitchenState.totalCookedDishes > 0) {
+      const carriedCount =
+        payload.kitchenState.carriedDishCount ?? payload.kitchenState.totalCookedDishes;
+      if (carriedCount > 0) {
         this.kitchenRenderer.drawCarriedDishStack(
           ctx,
           player.x,
@@ -470,7 +472,7 @@ export class CanvasRenderer {
           payload.kitchenState.carriedDishStack,
           payload.kitchenState.carriedDishId,
           payload.kitchenState.carriedDishIcon ?? '🍲',
-          payload.kitchenState.totalCookedDishes,
+          carriedCount,
           payload.kitchenState.seasonedDishCount,
           payload.kitchenState.seasoningMult ?? 3,
           player.vx,

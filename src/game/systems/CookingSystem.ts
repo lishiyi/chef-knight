@@ -85,6 +85,7 @@ export interface KitchenStepCallbacks {
   readonly onCookStarted: (recipe: RecipeDef) => void;
   readonly onIngredientPlop?: (x: number, y: number) => void;
   readonly onDishCooked: (recipe: RecipeDef, batchQty: number, bonusProc?: boolean) => void;
+  readonly onDishesPickedUp?: (pickedCount: number, topRecipeId: string) => void;
   readonly onDishSeasoned?: (seasonedCount: number, remainingBags: number) => void;
   readonly onDishServed: (
     recipe: RecipeDef,
@@ -512,6 +513,52 @@ export class CookingSystem implements IGameSystem {
   }
 
   /**
+   * Transfers all unclaimed ready dishes sitting at the cauldron (`cookedDishes`) onto the
+   * chef's head (`carriedDishes`), supporting unlimited stacking while leaving dishes already
+   * claimed by Goblin Waiters in transit untouched.
+   */
+  pickupAllPotDishes(
+    cookedDishes: Record<string, number>,
+    carriedDishes: Record<string, number>,
+  ): { pickedCount: number; topRecipeId: string | null } {
+    if (cookedDishes === carriedDishes) {
+      return { pickedCount: 0, topRecipeId: null };
+    }
+    // Reserve dishes currently being carried by Goblin Waiters from cauldron to cart
+    const reservedByRecipe: Record<string, number> = {};
+    for (const waiter of this.waiters) {
+      if (waiter.carryingDishId) {
+        reservedByRecipe[waiter.carryingDishId] =
+          (reservedByRecipe[waiter.carryingDishId] ?? 0) + 1;
+      }
+    }
+    let pickedCount = 0;
+    let topRecipeId: string | null = null;
+    let topTier = -1;
+    for (const [rid, qty] of Object.entries(cookedDishes)) {
+      if (qty <= 0) continue;
+      const reserved = reservedByRecipe[rid] ?? 0;
+      const take = Math.max(0, qty - reserved);
+      if (take <= 0) continue;
+      const remain = qty - take;
+      if (remain <= 0) {
+        delete cookedDishes[rid];
+      } else {
+        cookedDishes[rid] = remain;
+      }
+      carriedDishes[rid] = (carriedDishes[rid] ?? 0) + take;
+      pickedCount += take;
+      const def = RECIPES_BY_ID.get(rid);
+      const tier = def?.tier ?? 0;
+      if (topRecipeId === null || tier > topTier) {
+        topRecipeId = rid;
+        topTier = tier;
+      }
+    }
+    return { pickedCount, topRecipeId };
+  }
+
+  /**
    * Atomically serves one dish to the front-of-line goblin customer with debounce protection.
    * Consumes one seasoned charge if available for 3× gold payout.
    */
@@ -526,6 +573,8 @@ export class CookingSystem implements IGameSystem {
     priorityRecipeIds?: readonly string[];
     skipFlyingArc?: boolean;
     bypassCooldown?: boolean;
+    /** When true, marks this served dish as seasoned without consuming player's seasonedDishCount (used by Goblin Waiters). */
+    forceSeasoned?: boolean;
     seasoningState?: { seasonedDishCount: number };
     sourceX?: number;
     sourceY?: number;
@@ -570,12 +619,12 @@ export class CookingSystem implements IGameSystem {
       options.cookedDishes[recipe.id] = nextQty;
     }
 
-    let seasoned = false;
-    if (options.seasoningState && options.seasoningState.seasonedDishCount > 0) {
+    let seasoned = Boolean(options.forceSeasoned);
+    if (!seasoned && options.seasoningState && options.seasoningState.seasonedDishCount > 0) {
       options.seasoningState.seasonedDishCount -= 1;
       seasoned = true;
     }
-    if (options.seasoningState) {
+    if (options.seasoningState && !options.forceSeasoned) {
       const remainingTotal = getTotalCookedCount(options.cookedDishes);
       if (options.seasoningState.seasonedDishCount > remainingTotal) {
         options.seasoningState.seasonedDishCount = remainingTotal;
@@ -680,7 +729,10 @@ export class CookingSystem implements IGameSystem {
     priorityServeRecipeIds?: readonly string[];
     unlockedRecipes: readonly string[];
     inventory: Record<string, number>;
+    /** Dishes ready at the cauldron waiting to be picked up by player or Goblin Waiters. */
     cookedDishes: Record<string, number>;
+    /** Dishes stacked on the chef's head (unlimited stack). Defaults to `cookedDishes` if omitted. */
+    carriedDishes?: Record<string, number>;
     recipeCookCounts?: Readonly<Record<string, number>>;
     cookSpeedMult: number;
     cauldronBatchSize?: number;
@@ -716,6 +768,7 @@ export class CookingSystem implements IGameSystem {
       unlockedRecipes,
       inventory,
       cookedDishes,
+      carriedDishes,
       recipeCookCounts,
       cookSpeedMult,
       cauldronBatchSize = 1,
@@ -727,6 +780,8 @@ export class CookingSystem implements IGameSystem {
       rng = Math.random,
       callbacks,
     } = options;
+    const carriedPool = carriedDishes ?? cookedDishes;
+    const separatedPools = carriedPool !== cookedDishes;
 
     let changed = false;
 
@@ -814,7 +869,7 @@ export class CookingSystem implements IGameSystem {
       }
     }
 
-    // 4) Advance cauldron cook progress
+    // 4) Advance cauldron cook progress (cooked dishes rest at cauldron until picked up)
     if (this.activeCook !== null) {
       this.activeCook.elapsedSec += dtSec;
       changed = true;
@@ -893,15 +948,24 @@ export class CookingSystem implements IGameSystem {
       }
     }
 
-    // 6) Auto-season dishes at Seasoning Station (near station OR Goblin Waiter sprinkles spice)
+    // 5.5) Player picks up ready dishes from cauldron onto head (unlimited stack!)
+    if (separatedPools && allowAutoInteract && nearCauldron) {
+      const picked = this.pickupAllPotDishes(cookedDishes, carriedPool);
+      if (picked.pickedCount > 0 && picked.topRecipeId) {
+        callbacks.onDishesPickedUp?.(picked.pickedCount, picked.topRecipeId);
+        changed = true;
+      }
+    }
+
+    // 6) Auto-season dishes carried by player at Seasoning Station (waiters season their own tray on pickup)
     const canSeasonAuto =
       seasoningUnlocked &&
       seasoningState !== undefined &&
-      ((allowAutoInteract && nearSeasoning) || goblinServerCount > 0);
+      ((allowAutoInteract && nearSeasoning) || (!separatedPools && goblinServerCount > 0));
     if (canSeasonAuto && this.seasonCooldownSec <= 0 && seasoningState) {
       const res = this.trySeasonOne({
         seasoningUnlocked,
-        cookedDishes,
+        cookedDishes: carriedPool,
         seasoningState,
         onDishSeasoned: callbacks.onDishSeasoned,
       });
@@ -911,12 +975,14 @@ export class CookingSystem implements IGameSystem {
     }
 
     // 7) Advance Goblin Waiters along realistic Prep Table -> Ramen Cart hand-delivery trajectories
-    // Each waiter carries 1 dish per trip and hands it directly across the counter (no flying dish toss).
+    // Each waiter carries 1 dish per trip from the cauldron and hands it directly across the counter.
     if (
       this.stepWaiters({
         dtSec,
         goblinServerCount,
         cookedDishes,
+        separatedPools,
+        seasoningUnlocked,
         recipeCookCounts,
         dishPriceMult,
         serveSpeedMult,
@@ -925,16 +991,17 @@ export class CookingSystem implements IGameSystem {
         priorityServeRecipeIds,
         seasoningState,
         rng,
+        onDishSeasoned: callbacks.onDishSeasoned,
         onDishServed: callbacks.onDishServed,
       })
     ) {
       changed = true;
     }
 
-    // 8) Auto-serve at counter when the player personally stands near the Ramen Cart
+    // 8) Auto-serve at counter when the player personally stands near the Ramen Cart (from player's head stack!)
     if (allowAutoInteract && nearCounter && this.serveCooldownSec <= 0) {
       const res = this.tryServeOne({
-        cookedDishes,
+        cookedDishes: carriedPool,
         recipeCookCounts,
         dishPriceMult,
         serveSpeedMult,
@@ -959,20 +1026,25 @@ export class CookingSystem implements IGameSystem {
     dtSec: number;
     goblinServerCount: number;
     cookedDishes: Record<string, number>;
+    separatedPools: boolean;
+    seasoningUnlocked: boolean;
     recipeCookCounts?: Readonly<Record<string, number>>;
     dishPriceMult: number;
     serveSpeedMult: number;
     masterSpiceLevel: number;
     featuredRecipeId: string | null;
     priorityServeRecipeIds?: readonly string[];
-    seasoningState?: { seasonedDishCount: number };
+    seasoningState?: { seasoningBags: number; seasonedDishCount: number };
     rng: () => number;
+    onDishSeasoned?: KitchenStepCallbacks['onDishSeasoned'];
     onDishServed: KitchenStepCallbacks['onDishServed'];
   }): boolean {
     const {
       dtSec,
       goblinServerCount,
       cookedDishes,
+      separatedPools,
+      seasoningUnlocked,
       recipeCookCounts,
       dishPriceMult,
       serveSpeedMult,
@@ -981,6 +1053,7 @@ export class CookingSystem implements IGameSystem {
       priorityServeRecipeIds,
       seasoningState,
       rng,
+      onDishSeasoned,
       onDishServed,
     } = options;
 
@@ -1034,7 +1107,8 @@ export class CookingSystem implements IGameSystem {
         priorityRecipeIds: priorityServeRecipeIds,
         skipFlyingArc: true,
         bypassCooldown: true,
-        seasoningState,
+        forceSeasoned: separatedPools ? waiter.carryingSeasoned : undefined,
+        seasoningState: separatedPools ? undefined : seasoningState,
         rng,
         onDishServed,
       });
@@ -1136,7 +1210,17 @@ export class CookingSystem implements IGameSystem {
           if (waiter.phaseTimerSec <= 0) {
             if (bestDish) {
               waiter.carryingDishId = bestDish.id;
-              waiter.carryingSeasoned = seasonedDishCount > otherCarriers;
+              if (separatedPools) {
+                if (seasoningUnlocked && seasoningState && seasoningState.seasoningBags > 0) {
+                  seasoningState.seasoningBags -= 1;
+                  waiter.carryingSeasoned = true;
+                  onDishSeasoned?.(seasoningState.seasonedDishCount, seasoningState.seasoningBags);
+                } else {
+                  waiter.carryingSeasoned = false;
+                }
+              } else {
+                waiter.carryingSeasoned = seasonedDishCount > otherCarriers;
+              }
               waiter.phase = 'to_cart';
               waiter.facing = -1;
             } else if (this.activeCook !== null) {

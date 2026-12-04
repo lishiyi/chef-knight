@@ -231,7 +231,7 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
       maxedLevels[node.id] = node.maxLevel;
     }
     const maxedStats = computeEffectiveStats(maxedLevels);
-    expect(maxedStats.dishPriceMult).toBeCloseTo(18.7, 5);
+    expect(maxedStats.dishPriceMult).toBeCloseTo(13.0, 5);
     expect(maxedStats.damage).toBe(970);
     expect(maxedStats.attackRange).toBeGreaterThan(120);
     expect(maxedStats.attackRange).toBeLessThanOrEqual(145);

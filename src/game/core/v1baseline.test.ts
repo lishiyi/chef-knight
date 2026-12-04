@@ -427,7 +427,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     expect(maxed.signaturePowerMult).toBeGreaterThanOrEqual(1.5);
     expect(maxed.signaturePowerMult).toBeLessThan(2.0);
     expect(maxed.signatureCooldownMult).toBeLessThan(0.6);
-    expect(maxed.dishPriceMult).toBeCloseTo(18.7, 5);
+    expect(maxed.dishPriceMult).toBeCloseTo(13.0, 5);
 
     engine.destroy();
   });

@@ -85,6 +85,8 @@ export interface SaveData {
   currencies: Record<CurrencyType, number>;
   inventory: Record<string, number>;
   cookedDishes: Record<string, number>;
+  /** Dishes picked up from the cauldron and currently stacked on the chef's head (unlimited stack). */
+  carriedDishes: Record<string, number>;
   /** Spice bags found in dungeon chests/drops for 3x dish seasoning. */
   seasoningBags: number;
   /** Number of currently carried dishes already enhanced with 3x seasoning. */
@@ -189,6 +191,7 @@ export function createDefaultSaveData(): SaveData {
     },
     inventory: {},
     cookedDishes: {},
+    carriedDishes: {},
     seasoningBags: 0,
     seasonedDishCount: 0,
     unlockedBiomes: ['fungal_foyer'],
@@ -695,9 +698,23 @@ export class SaveManager {
     const endgameTierNoticeSeen =
       typeof current.endgameTierNoticeSeen === 'boolean' ? current.endgameTierNoticeSeen : false;
 
+    const rawCarriedDishes =
+      typeof current.carriedDishes === 'object' &&
+      current.carriedDishes !== null &&
+      !Array.isArray(current.carriedDishes)
+        ? (current.carriedDishes as Record<string, unknown>)
+        : {};
+    const carriedDishes: Record<string, number> = {};
+    for (const [k, v] of Object.entries(rawCarriedDishes)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        carriedDishes[k] = Math.floor(v);
+      }
+    }
+
     const normalized: SaveData = {
       ...defaults,
       ...(current as unknown as SaveData),
+      carriedDishes,
       version: SAVE_SCHEMA_VERSION,
       businessDay,
       endgameTierNoticeSeen,

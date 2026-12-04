@@ -721,6 +721,7 @@ export class CombatSystem implements IGameSystem {
       if (
         this.executeSweepAttack(
           player,
+          layout,
           biomeId,
           effectiveStatsForSig.unlockedSignatureSkills,
           effectiveStatsForSig.signaturePowerMult,
@@ -972,7 +973,7 @@ export class CombatSystem implements IGameSystem {
     callbacks.onFloatingText(
       chest.x,
       chest.y - chest.radius - 10,
-      chest.isBigChest ? `👑 大宝箱 +${chest.greenGems} 💚` : `+${chest.greenGems} 💚`,
+      chest.isBigChest ? `👑 大宝箱 +${chest.greenGems} 💎绿宝石` : `+${chest.greenGems} 💎绿宝石`,
       '#4ade80',
       { isCrit: chest.isBigChest },
     );
@@ -1019,6 +1020,8 @@ export class CombatSystem implements IGameSystem {
     dropRateMult: number,
     callbacks: CombatStepCallbacks,
     rng: () => number = Math.random,
+    playerPos?: { readonly x: number; readonly y: number; readonly radius?: number },
+    layout?: SceneLayout,
   ): boolean {
     if (curio.opened) return false;
     curio.opened = true;
@@ -1157,6 +1160,50 @@ export class CombatSystem implements IGameSystem {
             callbacks.onSpiceBagCollected?.(bag.quantity);
           }
         }
+        // Gently herd all living enemies in the room toward the player (respecting a safe stop distance)
+        const targetX = playerPos?.x ?? curio.x;
+        const targetY = playerPos?.y ?? curio.y;
+        const playerRadius = playerPos?.radius ?? 20;
+        const minX = layout ? (layout.walkableMinX ?? layout.wallThickness) : -Infinity;
+        const maxX = layout
+          ? (layout.walkableMaxX ?? layout.width - layout.wallThickness)
+          : Infinity;
+        const minY = layout ? (layout.walkableMinY ?? layout.wallThickness) : -Infinity;
+        const maxY = layout
+          ? (layout.walkableMaxY ?? layout.height - layout.wallThickness)
+          : Infinity;
+        let pulledCount = 0;
+        for (const enemy of this.enemies) {
+          if (enemy.hp <= 0) continue;
+          const dx = targetX - enemy.x;
+          const dy = targetY - enemy.y;
+          const dist = Math.hypot(dx, dy);
+          const safeStopDist = Math.max(92, playerRadius + enemy.radius + 48);
+          if (dist <= safeStopDist) continue;
+          const maxPull = enemy.isBoss ? 60 : 120;
+          const pullDist = Math.min(maxPull, dist - safeStopDist);
+          if (pullDist <= 1) continue;
+          const nx = dx / dist;
+          const ny = dy / dist;
+          const nextX = enemy.x + nx * pullDist;
+          const nextY = enemy.y + ny * pullDist;
+          enemy.x = Math.max(minX + enemy.radius, Math.min(maxX - enemy.radius, nextX));
+          enemy.y = Math.max(minY + enemy.radius, Math.min(maxY - enemy.radius, nextY));
+          // Slight inward momentum impulse for smooth visual follow-through
+          enemy.knockbackVx += nx * 90;
+          enemy.knockbackVy += ny * 90;
+          pulledCount += 1;
+          callbacks.onParticles?.({
+            x: enemy.x,
+            y: enemy.y,
+            color: '#5eead4',
+            count: 5,
+            speed: 90,
+            size: 3.5,
+            lifeSec: 0.32,
+            shape: 'spark',
+          });
+        }
         callbacks.onPlaySfx('chest', curio.x);
         callbacks.onShockwave?.({
           x: curio.x,
@@ -1175,10 +1222,15 @@ export class CombatSystem implements IGameSystem {
           lifeSec: 0.5,
           shape: 'spark',
         });
+        const totalLoot = lootPicked + spicePicked;
         const summary =
-          lootPicked + spicePicked > 0
-            ? `🧲 全图吸取 +${lootPicked + spicePicked}！`
-            : '🧲 磁力吸尘波！';
+          totalLoot > 0 && pulledCount > 0
+            ? `🧲 磁力聚怪 + 吸取 +${totalLoot}！`
+            : totalLoot > 0
+              ? `🧲 全图吸取 +${totalLoot}！`
+              : pulledCount > 0
+                ? `🧲 磁力聚怪 ×${pulledCount}！`
+                : '🧲 磁力吸尘波！';
         callbacks.onFloatingText(curio.x, curio.y - curio.radius - 14, summary, '#5eead4', {
           isCrit: true,
         });
@@ -1725,6 +1777,7 @@ export class CombatSystem implements IGameSystem {
 
   private executeSweepAttack(
     player: Readonly<PlayerSpatialState>,
+    layout: SceneLayout,
     biomeId: BiomeId,
     _unlockedSignatures: readonly SignatureSkillId[],
     _signaturePowerMult: number,
@@ -1830,7 +1883,7 @@ export class CombatSystem implements IGameSystem {
           geometry: effectiveGeometry,
         })
       ) {
-        this.smashCurio(curio, biomeId, dropRateMult, callbacks, rng);
+        this.smashCurio(curio, biomeId, dropRateMult, callbacks, rng, player, layout);
       }
     }
 

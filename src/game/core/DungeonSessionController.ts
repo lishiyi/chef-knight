@@ -1041,7 +1041,7 @@ export class DungeonSessionController {
       this.ctx.renderer.effects.spawnFloatingText({
         x: meta.x,
         y: meta.y - 68,
-        text: `👑 黄金猎宴 +${this.ctx.cachedBlessingMods.goldenHuntExtraIngredients}食材 +${this.ctx.cachedBlessingMods.goldenHuntExtraGems}💚`,
+        text: `👑 黄金猎宴 +${this.ctx.cachedBlessingMods.goldenHuntExtraIngredients}食材 +${this.ctx.cachedBlessingMods.goldenHuntExtraGems}💎`,
         color: '#fde047',
         isCrit: true,
       });
@@ -1151,8 +1151,8 @@ export class DungeonSessionController {
           currentRoom.clearBountyClaimed = true;
           if (currentRoom.kind === 'treasure') {
             this.ctx.creditGreenGems(2);
-            bountyLabel = '+2 💚 绿宝石';
-            bountyShort = '🏆 +2 💚 绿宝石';
+            bountyLabel = '+2 💎 绿宝石';
+            bountyShort = '🏆 +2 💎 绿宝石';
           } else if (currentRoom.kind === 'curio') {
             this.ctx.saveData.seasoningBags += 1;
             this.ctx.runState.spiceBagsCollected += 1;

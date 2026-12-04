@@ -122,6 +122,28 @@ export function ResultScreen({ snapshot, onReturnToKitchen, onTallyTick }: Resul
     return () => cancelAnimationFrame(rafId);
   }, [summaryKey, summary, totalIngredients]);
 
+  // Desktop keyboard shortcut: press Space to return to kitchen
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.repeat) return;
+      if (event.code !== 'Space' && event.key !== ' ') return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      onReturnToKitchen();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onReturnToKitchen]);
+
   const rollInt = (target: number): number =>
     tallyProgress >= 0.999 ? target : Math.round(target * tallyProgress);
 
@@ -299,6 +321,9 @@ export function ResultScreen({ snapshot, onReturnToKitchen, onTallyTick }: Resul
           >
             <img src={CORE_SPRITES.stationCauldron} alt="" className="h-5 w-5 object-contain" />
             <span>返回厨房煮菜</span>
+            <span className="hidden rounded border border-[#78350f]/35 bg-[#78350f]/15 px-1.5 py-0.5 font-mono text-[10px] font-black text-[#5c361a] sm:inline-block">
+              Space
+            </span>
           </button>
         </div>
       </div>

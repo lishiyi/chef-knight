@@ -135,7 +135,7 @@ export function computeSkillNodeCost(node: SkillNodeDef, currentLevel: number): 
   const lv = Math.max(0, currentLevel);
   if (node.endgameTier && lv >= node.endgameTier.fromLevel) {
     const step = lv - node.endgameTier.fromLevel;
-    const baseGold = Math.round(node.endgameTier.baseGold * 1.48);
+    const baseGold = Math.round(node.endgameTier.baseGold * 1.05);
     const growth = Math.max(1.68, node.endgameTier.growth - 0.02);
     const out: Partial<Record<CurrencyType, number>> = {
       gold: Math.max(1, Math.round(baseGold * growth ** step)),
@@ -158,7 +158,7 @@ export function computeSkillNodeCost(node: SkillNodeDef, currentLevel: number): 
 
   if (node.lateTier && lv >= node.lateTier.fromLevel) {
     const step = lv - node.lateTier.fromLevel;
-    const baseGold = Math.round(node.lateTier.baseGold * 0.74);
+    const baseGold = Math.round(node.lateTier.baseGold * 0.56);
     const growth = Math.max(1.62, node.lateTier.growth - 0.04);
     const out: Partial<Record<CurrencyType, number>> = {
       gold: Math.max(1, Math.round(baseGold * growth ** step)),

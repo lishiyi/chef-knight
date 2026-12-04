@@ -69,7 +69,7 @@ export class KitchenController {
     return true;
   }
 
-  /** Returns active Gourmet Critic recipe IDs that still need more bowls cooked (excluding already delivered + cooked-in-hand). */
+  /** Returns active Gourmet Critic recipe IDs that still need more bowls cooked (excluding already delivered + cooked in pot/hand). */
   getPriorityCriticCookRecipeIds(): string[] {
     const critic = this.ctx.saveData.gourmetCritic;
     if (!critic || !critic.active || critic.items.length === 0) {
@@ -77,8 +77,9 @@ export class KitchenController {
     }
     return critic.items
       .filter((item) => {
-        const cookedInHand = this.ctx.saveData.cookedDishes[item.recipeId] ?? 0;
-        return item.deliveredCount + cookedInHand < item.requiredCount;
+        const cookedInPot = this.ctx.saveData.cookedDishes[item.recipeId] ?? 0;
+        const carriedInHand = this.ctx.saveData.carriedDishes[item.recipeId] ?? 0;
+        return item.deliveredCount + cookedInPot + carriedInHand < item.requiredCount;
       })
       .map((item) => item.recipeId);
   }
@@ -92,6 +93,51 @@ export class KitchenController {
     return critic.items
       .filter((item) => item.deliveredCount < item.requiredCount)
       .map((item) => item.recipeId);
+  }
+
+  /** Picks up all unclaimed cooked dishes sitting at the cauldron onto the chef's head (unlimited stack). */
+  pickupPotDishes(): number {
+    if (this.ctx.sceneMachine.state !== 'kitchen') {
+      return 0;
+    }
+    const picked = this.ctx.cookingSystem.pickupAllPotDishes(
+      this.ctx.saveData.cookedDishes,
+      this.ctx.saveData.carriedDishes,
+    );
+    if (picked.pickedCount > 0 && picked.topRecipeId) {
+      this.handleDishesPickedUp(picked.pickedCount, picked.topRecipeId);
+      this.ctx.saveManager.flushNow(this.ctx.saveData);
+      this.ctx.flushSnapshotNow();
+    }
+    return picked.pickedCount;
+  }
+
+  handleDishesPickedUp(pickedCount: number, topRecipeId: string): void {
+    this.ctx.kitchenCacheDirty = true;
+    this.ctx.saveManager.markDirty();
+    this.ctx.sound.play('ui_click', { pitchScale: 1.15 });
+    triggerHaptic(10, this.ctx.saveData.settings.hapticsEnabled);
+    const player = this.ctx.movementSystem.getPlayerState();
+    const topRecipe = RECIPES_BY_ID.get(topRecipeId);
+    const icon = topRecipe?.visual.icon ?? '🍲';
+    this.ctx.renderer.effects.spawnBurst({
+      x: player.x,
+      y: player.y - player.radius - 42,
+      color: '#fef08a',
+      count: Math.min(14, 5 + pickedCount * 2),
+      speed: 105,
+      size: 3.6,
+      lifeSec: 0.36,
+      shape: 'spark',
+    });
+    this.ctx.renderer.effects.spawnFloatingText({
+      x: player.x,
+      y: player.y - player.radius - 58,
+      text: `${icon} 端起 +${pickedCount} 碗`,
+      color: '#fef08a',
+      durationSec: 0.85,
+    });
+    this.ctx.markSnapshotDirty();
   }
 
   triggerCookNow(): boolean {
@@ -152,7 +198,7 @@ export class KitchenController {
     }
     const result = this.ctx.cookingSystem.trySeasonOne({
       seasoningUnlocked: this.ctx.effectiveStats.seasoningUnlocked,
-      cookedDishes: this.ctx.saveData.cookedDishes,
+      cookedDishes: this.ctx.saveData.carriedDishes,
       seasoningState: this.ctx.saveData,
       onDishSeasoned: (seasonedCount, remainingBags) =>
         this.handleDishSeasoned(seasonedCount, remainingBags),
@@ -168,7 +214,12 @@ export class KitchenController {
     } else if (result.reason === 'no_bags') {
       this.ctx.showNotice('🌶️ 香料袋不足！在地牢开启宝箱或击败怪物可掉落香料袋');
     } else if (result.reason === 'no_unseasoned_dishes') {
-      this.ctx.showNotice('✨ 当前没有未调味的料理，请先靠近大锅烹煮！');
+      const hasPotDishes = Object.values(this.ctx.saveData.cookedDishes).some((q) => q > 0);
+      this.ctx.showNotice(
+        hasPotDishes
+          ? '🍲 菜还在大锅旁！先去锅边端起菜再过来调味'
+          : '✨ 当前没有未调味的料理，请先靠近大锅烹煮并端菜！',
+      );
     }
     return false;
   }
@@ -184,7 +235,11 @@ export class KitchenController {
     const nearCounter = counterZone
       ? distancePointToRect(player.x, player.y, counterZone) <= counterZone.interactRadius
       : false;
-    const visibleStack = Math.min(13, Math.max(1, this.ctx.cachedTotalCookedDishes));
+    const carriedCount = Object.values(this.ctx.saveData.carriedDishes).reduce(
+      (sum, q) => sum + (q > 0 ? q : 0),
+      0,
+    );
+    const visibleStack = Math.min(13, Math.max(1, carriedCount));
     const sourceX = nearCounter
       ? player.x
       : counterZone
@@ -197,7 +252,7 @@ export class KitchenController {
         : 440;
     const kitchenSpeeds = this.ctx.getEffectiveKitchenSpeeds();
     const result = this.ctx.cookingSystem.tryServeOne({
-      cookedDishes: this.ctx.saveData.cookedDishes,
+      cookedDishes: this.ctx.saveData.carriedDishes,
       recipeCookCounts: this.ctx.saveData.recipeCookCounts,
       dishPriceMult: this.ctx.effectiveStats.dishPriceMult,
       serveSpeedMult: kitchenSpeeds.serveSpeedMult,
@@ -216,7 +271,12 @@ export class KitchenController {
       return true;
     }
     if (result.reason === 'no_dishes') {
-      this.ctx.showNotice('🍽️ 暂无已出锅料理，请先靠近大锅烹煮！');
+      const hasPotDishes = Object.values(this.ctx.saveData.cookedDishes).some((q) => q > 0);
+      this.ctx.showNotice(
+        hasPotDishes
+          ? '🍲 菜还在大锅旁！先去大锅边端起菜再送往餐车'
+          : '🍽️ 暂无已出锅料理，请先靠近大锅烹煮！',
+      );
     } else if (result.reason === 'no_customers') {
       this.ctx.showNotice('⏳ 哥布林顾客正在赶来排队…');
     }
@@ -577,7 +637,7 @@ export class KitchenController {
     this.ctx.renderer.effects.spawnFloatingText({
       x: fxX,
       y: fxY - 40,
-      text: `⭐⭐⭐ 满星评鉴！+${reward.gold}🪙 +${reward.spiceBags}🌶️ +${reward.greenGems}💚`,
+      text: `⭐⭐⭐ 满星评鉴！+${reward.gold}🪙 +${reward.spiceBags}🌶️ +${reward.greenGems}💎`,
       color: '#fde047',
       isCrit: true,
       durationSec: 2.1,

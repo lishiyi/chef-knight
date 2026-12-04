@@ -337,7 +337,7 @@ export function DebugPanel({ open, onClose, snapshot, actions }: DebugPanelProps
               onClick={() => actions.grantCurrency('greenGems', 10)}
               className="rounded border border-emerald-700/60 bg-emerald-950/40 px-1.5 py-1.5 text-[11px] text-emerald-200"
             >
-              +10 💚
+              +10 💎
             </button>
             <button
               type="button"

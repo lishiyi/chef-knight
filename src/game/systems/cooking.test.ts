@@ -43,7 +43,17 @@ describe('M3 Cooking & Goblin Serving Loop', () => {
     expect(cookedSnap.cooking.isCooking).toBe(false);
     expect(cookedSnap.cookedDishes['mushroom_soup']).toBe(1);
     expect(cookedSnap.cooking.totalCookedDishes).toBe(1);
+    expect(cookedSnap.cooking.potDishCount).toBe(1);
+    expect(cookedSnap.cooking.carriedDishCount).toBe(0);
     expect(cookedSnap.cooking.queuedCustomers).toBeGreaterThanOrEqual(1);
+
+    // Cannot serve while dish is still sitting at the cauldron (not yet picked up onto head)
+    expect(engine.triggerServeNow()).toBe(false);
+
+    // Walk/pick up from cauldron onto head
+    expect(engine.pickupPotDishes()).toBe(1);
+    expect(engine.getSnapshot().cooking.potDishCount).toBe(0);
+    expect(engine.getSnapshot().cooking.carriedDishCount).toBe(1);
 
     // Spam serve 10x in same frame -> must serve only 1 dish and award exact +5 Gold
     let servedCount = 0;
@@ -97,6 +107,13 @@ describe('M3 Cooking & Goblin Serving Loop', () => {
       engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
     }
     expect(engine.getSnapshot().cookedDishes['tomato_broth']).toBe(1);
+    expect(engine.getSnapshot().cooking.potDishCount).toBe(2);
+    expect(engine.getSnapshot().cooking.carriedDishCount).toBe(0);
+
+    // Pick up all ready dishes from pot onto head (unlimited stack)
+    expect(engine.pickupPotDishes()).toBe(2);
+    expect(engine.getSnapshot().cooking.potDishCount).toBe(0);
+    expect(engine.getSnapshot().cooking.carriedDishCount).toBe(2);
 
     // Best dish served first -> Tomato Broth (10 Gold) before Mushroom Soup (5 Gold)
     expect(engine.triggerServeNow()).toBe(true);

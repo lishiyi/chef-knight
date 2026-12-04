@@ -223,6 +223,10 @@ export interface CookingStationSnapshot {
   /** True when active recipe lacks ingredients but another unlocked recipe can be cooked now. */
   readonly hasAlternativeCookableRecipe: boolean;
   readonly totalCookedDishes: number;
+  /** Dishes cooked in the cauldron waiting at the pot to be picked up by player or goblin waiter. */
+  readonly potDishCount: number;
+  /** Dishes currently stacked on the chef's head ready to season or serve at the counter. */
+  readonly carriedDishCount: number;
   readonly seasoningBags: number;
   readonly seasonedDishCount: number;
   readonly seasoningUnlocked: boolean;

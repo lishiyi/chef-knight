@@ -384,7 +384,7 @@ describe('VIP Royal Goblin, Wok Fever, 6 Dungeon Curios & Bestiary/Records', () 
       expect(INGREDIENTS_BY_ID.get(drop.ingredientId)?.biomeId).toBe('fungal_foyer');
     }
 
-    // 2) magnet_brazier -> immediately collects all floor loot + spice bags
+    // 2) magnet_brazier -> immediately collects all floor loot + spice bags AND gently pulls enemies toward player
     combat.seasoningBags.push({
       id: 'bag_1',
       x: 100,
@@ -395,10 +395,38 @@ describe('VIP Royal Goblin, Wok Fever, 6 Dungeon Curios & Bestiary/Records', () 
       magnetized: false,
       collected: false,
     });
-    combat.smashCurio(makeCurio('magnet_brazier'), 'fungal_foyer', 1, callbacks, () => 0.5);
+    combat.enemies.push({
+      id: 'mag_enemy_far',
+      defId: 'mushroom_slime',
+      x: 680,
+      y: 300,
+      vx: 0,
+      vy: 0,
+      knockbackVx: 0,
+      knockbackVy: 0,
+      radius: 18,
+      hp: 30,
+      maxHp: 30,
+      contactDamage: 0,
+      moveSpeed: 60,
+      hitFlashTimerSec: 0,
+      aiTimerSec: 0,
+      spawnedChildrenCount: 0,
+      chargePhase: 'idle',
+      chargeDirX: 0,
+      chargeDirY: 0,
+    });
+    combat.smashCurio(makeCurio('magnet_brazier'), 'fungal_foyer', 1, callbacks, () => 0.5, {
+      x: 300,
+      y: 300,
+      radius: 20,
+    });
     expect(combat.lootDrops).toHaveLength(0);
     expect(lootPickedCount).toBe(4);
     expect(spiceCollected).toBe(1);
+    expect(combat.enemies[0]!.x).toBeLessThan(680);
+    expect(combat.enemies[0]!.x).toBeGreaterThanOrEqual(300 + 92);
+    combat.enemies.length = 0;
 
     // 3) spice_barrel -> +2 spice bags (zero extra ingredients)
     combat.smashCurio(makeCurio('spice_barrel'), 'fungal_foyer', 1, callbacks, () => 0.5);

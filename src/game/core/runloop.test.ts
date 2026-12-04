@@ -55,6 +55,7 @@ describe('M4 Single-Run Loop, Concurrency Settlement & Quests', () => {
       for (let t = 0; t < cookTicks; t += 1) {
         engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
       }
+      expect(engine.pickupPotDishes()).toBe(1);
       expect(engine.triggerServeNow()).toBe(true);
       // Clear 0.35s serve debounce before next bowl
       const serveTicks = Math.ceil(0.4 / FIXED_TIMESTEP_SEC);

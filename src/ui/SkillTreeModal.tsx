@@ -1036,15 +1036,19 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                         >
                           <div
                             className={`relative flex h-11 w-11 items-center justify-center rounded-full border-[3px] shadow-md transition ${
+                              isMaxed
+                                ? 'border-[#78350f] bg-gradient-to-b from-[#fde047] to-[#eab308]'
+                                : canBuy
+                                  ? 'border-[#14532d] bg-gradient-to-b from-[#bbf7d0] to-[#4ade80]'
+                                  : prereqOk
+                                    ? level > 0
+                                      ? 'border-[#9a3412] bg-gradient-to-b from-[#fef3c7] to-[#e9c88a]'
+                                      : 'border-[#5c361a] bg-gradient-to-b from-[#f8eed6] to-[#dec494]'
+                                    : 'border-[#57534e] bg-gradient-to-b from-[#b8b0a4] to-[#8c847a] opacity-85'
+                            } ${
                               isSelected
-                                ? 'border-[#1b1416] bg-gradient-to-b from-[#fef08a] to-[#f59e0b] ring-3 ring-[#d97706]'
-                                : isMaxed
-                                  ? 'border-[#78350f] bg-gradient-to-b from-[#fde047] to-[#eab308]'
-                                  : canBuy
-                                    ? 'border-[#14532d] bg-gradient-to-b from-[#bbf7d0] to-[#4ade80]'
-                                    : prereqOk
-                                      ? 'border-[#5c361a] bg-gradient-to-b from-[#f8eed6] to-[#dec494]'
-                                      : 'border-[#57534e] bg-gradient-to-b from-[#b8b0a4] to-[#8c847a] opacity-85'
+                                ? 'ring-[3.5px] ring-[#0ea5e9] ring-offset-2 ring-offset-[#f4e4c1] shadow-[0_0_16px_rgba(14,165,233,0.72)]'
+                                : ''
                             }`}
                           >
                             <img

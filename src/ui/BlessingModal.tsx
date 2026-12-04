@@ -209,6 +209,14 @@ export function BlessingModal({
             const style = RARITY_STYLES[choice.rarity];
             const title = formatBlessingTitle(def, choice.rarity);
             const synergyMatch = findSynergyMatchForCandidate(choice.id, activeBlessings);
+            const synergyPartnerId = synergyMatch
+              ? synergyMatch.pair[0] === choice.id
+                ? synergyMatch.pair[1]
+                : synergyMatch.pair[0]
+              : null;
+            const synergyPartnerDef = synergyPartnerId
+              ? BLESSINGS_BY_ID.get(synergyPartnerId)
+              : null;
             const effectLines = tier.descZh
               .split('·')
               .map((line) => line.trim())
@@ -280,7 +288,7 @@ export function BlessingModal({
                     }`}
                   >
                     <span>
-                      ✨ 可触发共鸣：{synergyMatch.icon} {synergyMatch.nameZh}
+                      ✨ 可触发连携：{synergyMatch.icon} {synergyMatch.nameZh}
                     </span>
                   </div>
                 )}
@@ -289,7 +297,7 @@ export function BlessingModal({
                 <div className="relative z-10 flex w-full flex-1 flex-col items-center justify-center gap-1.5 py-1.5">
                   <div
                     className={`relative flex items-center justify-center rounded-full ${style.haloBg} ${
-                      compact ? (synergyMatch ? 'h-14 w-14' : 'h-18 w-18') : 'h-24 w-24'
+                      compact ? (synergyMatch ? 'h-12 w-12' : 'h-18 w-18') : 'h-24 w-24'
                     }`}
                   >
                     <img
@@ -297,7 +305,7 @@ export function BlessingModal({
                       alt={title}
                       className={`object-contain transition-transform duration-200 group-hover:scale-110 ${
                         style.emblemGlow
-                      } ${compact ? (synergyMatch ? 'h-12 w-12' : 'h-16 w-16') : 'h-20 w-20'}`}
+                      } ${compact ? (synergyMatch ? 'h-10 w-10' : 'h-16 w-16') : 'h-20 w-20'}`}
                     />
                   </div>
                   <div
@@ -318,9 +326,23 @@ export function BlessingModal({
                         {renderHighlightedEffect(line, style.statHighlight)}
                       </div>
                     ))}
-                    {synergyMatch && !compact && (
-                      <div className="rounded-lg border border-amber-500/55 bg-amber-100/85 px-2 py-1 text-[11px] font-black leading-snug text-[#92400e]">
-                        ✨ 共鸣：{synergyMatch.shortDescZh}
+                    {synergyMatch && (
+                      <div
+                        data-testid="blessing-synergy-effect"
+                        className={`rounded-lg border border-amber-500/70 bg-amber-100/92 font-black leading-snug text-[#92400e] shadow-xs ${
+                          compact ? 'px-1.5 py-0.5 text-[9.5px]' : 'px-2 py-1 text-[11px]'
+                        }`}
+                      >
+                        {!compact && synergyPartnerDef && (
+                          <div className="mb-0.5 text-[10px] font-bold text-[#b45309]">
+                            🔗 与「{synergyPartnerDef.nameZh}」连携效果：
+                          </div>
+                        )}
+                        <div>
+                          {compact
+                            ? `✨ ${synergyMatch.shortDescZh}`
+                            : renderHighlightedEffect(synergyMatch.descZh, 'text-[#c2410c]')}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -332,7 +354,7 @@ export function BlessingModal({
                     style.cta
                   } ${compact ? 'py-1 text-xs' : 'py-2 text-sm'}`}
                 >
-                  <span>{synergyMatch ? '觉醒共鸣' : '接受赐福'}</span>
+                  <span>{synergyMatch ? '觉醒连携' : '接受赐福'}</span>
                   {!compact && (
                     <span className="rounded border border-white/25 bg-black/30 px-1.5 py-px font-mono text-[10px]">
                       {idx + 1}
@@ -377,10 +399,14 @@ export function BlessingModal({
                 <span
                   key={syn.id}
                   data-testid="blessing-modal-active-synergy"
+                  title={`✨ 连携效果·${syn.nameZh}：${syn.descZh}`}
                   className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-gradient-to-r from-amber-700 to-orange-700 px-2.5 py-0.5 text-[11px] font-black text-amber-50 shadow-sm"
                 >
                   <span>
-                    ✨ 羁绊：{syn.icon} {syn.nameZh}
+                    ✨ 连携：{syn.icon} {syn.nameZh}
+                    {!compact && (
+                      <span className="ml-1 font-bold text-amber-200">（{syn.shortDescZh}）</span>
+                    )}
                   </span>
                 </span>
               );

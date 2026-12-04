@@ -362,8 +362,8 @@ export class GameEngineDebugAdapter {
     const recipe = RECIPES_BY_ID.get(this.ctx.saveData.selectedRecipeId);
     if (!recipe) return false;
     const batchQty = Math.max(1, Math.round(this.ctx.effectiveStats.cauldronBatchSize));
-    this.ctx.saveData.cookedDishes[recipe.id] =
-      (this.ctx.saveData.cookedDishes[recipe.id] ?? 0) + batchQty;
+    this.ctx.saveData.carriedDishes[recipe.id] =
+      (this.ctx.saveData.carriedDishes[recipe.id] ?? 0) + batchQty;
     this.ctx.kitchenCacheDirty = true;
     this.ctx.saveManager.save(this.ctx.saveData);
     this.ctx.eventBus.emit('cooking:completed', {

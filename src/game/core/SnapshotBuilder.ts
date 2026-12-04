@@ -348,10 +348,21 @@ export function buildGameSnapshot(ctx: SnapshotBuildContext): ReadonlyGameSnapsh
       ? Math.max(0, Math.min(1, combat.cooldownRemainingSec / combat.attackCooldownSec))
       : 0;
 
-  const clampedSeasoned = Math.min(
-    cachedTotalCookedDishes,
-    Math.max(0, saveData.seasonedDishCount),
+  const totalPotDishes = Object.values(saveData.cookedDishes).reduce(
+    (sum, q) => sum + (q > 0 ? q : 0),
+    0,
   );
+  const totalCarriedDishes = Object.values(saveData.carriedDishes ?? {}).reduce(
+    (sum, q) => sum + (q > 0 ? q : 0),
+    0,
+  );
+  const mergedCookedDishes: Record<string, number> = { ...saveData.cookedDishes };
+  for (const [rid, qty] of Object.entries(saveData.carriedDishes ?? {})) {
+    if (qty > 0) {
+      mergedCookedDishes[rid] = (mergedCookedDishes[rid] ?? 0) + qty;
+    }
+  }
+  const clampedSeasoned = Math.min(totalCarriedDishes, Math.max(0, saveData.seasonedDishCount));
 
   const hasExistingSaveProgress =
     saveData.totalRunsCompleted > 0 ||
@@ -420,7 +431,7 @@ export function buildGameSnapshot(ctx: SnapshotBuildContext): ReadonlyGameSnapsh
     }),
     currencies: { ...saveData.currencies },
     inventory: { ...saveData.inventory },
-    cookedDishes: { ...saveData.cookedDishes },
+    cookedDishes: mergedCookedDishes,
     unlockedBiomes: [...saveData.unlockedBiomes],
     clearedBiomes: [...saveData.clearedBiomes],
     unlockedRecipes: [...saveData.unlockedRecipes],
@@ -519,6 +530,8 @@ export function buildGameSnapshot(ctx: SnapshotBuildContext): ReadonlyGameSnapsh
       canAffordActiveRecipe: cachedCanAffordActive,
       hasAlternativeCookableRecipe: cachedHasAlternativeCookable,
       totalCookedDishes: cachedTotalCookedDishes,
+      potDishCount: totalPotDishes,
+      carriedDishCount: totalCarriedDishes,
       seasoningBags: saveData.seasoningBags,
       seasonedDishCount: clampedSeasoned,
       seasoningUnlocked: effectiveStats.seasoningUnlocked,

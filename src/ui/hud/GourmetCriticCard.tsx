@@ -4,6 +4,7 @@ import {
   CORE_SPRITES,
   CRITIC_COOLDOWN_DAYS,
   formatNumber,
+  getCurrencySpriteUrl,
   getDishSpriteUrl,
 } from '@/data';
 import type { GourmetCriticSnapshot } from '@/game/core';
@@ -151,9 +152,16 @@ export const GourmetCriticCard = memo(function GourmetCriticCard({
       {critic.rewardPreview && (
         <div className="flex flex-wrap items-center justify-between gap-1 rounded-lg bg-[#451a03]/10 px-2 py-1 text-[9.5px] font-black text-[#78350f]">
           <span>满星赏</span>
-          <span className="font-mono text-[#9a3412]">
-            🪙+{formatNumber(critic.rewardPreview.gold)} · 🌶️+{critic.rewardPreview.spiceBags} · 💚+
-            {critic.rewardPreview.greenGems} · ⭐口碑
+          <span className="inline-flex items-center gap-0.5 font-mono text-[#9a3412]">
+            <span>
+              🪙+{formatNumber(critic.rewardPreview.gold)} · 🌶️+{critic.rewardPreview.spiceBags} ·
+            </span>
+            <img
+              src={getCurrencySpriteUrl('greenGems')}
+              alt="绿宝石"
+              className="h-3 w-3 object-contain"
+            />
+            <span>+{critic.rewardPreview.greenGems} · ⭐口碑</span>
           </span>
         </div>
       )}
