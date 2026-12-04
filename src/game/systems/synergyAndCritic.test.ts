@@ -173,7 +173,7 @@ describe('Phase 2D: 6 Blessing Synergies & Reworked 3-Day Gourmet Critic', () =>
     ).toBe(false);
     expect(
       canGourmetCriticArrive({
-        businessDay: 3,
+        businessDay: 4,
         unlockedRecipeCount: 2,
         nextEligibleDay: 0,
       }),
@@ -184,19 +184,26 @@ describe('Phase 2D: 6 Blessing Synergies & Reworked 3-Day Gourmet Critic', () =>
         unlockedRecipeCount: 3,
         nextEligibleDay: 0,
       }),
+    ).toBe(false);
+    expect(
+      canGourmetCriticArrive({
+        businessDay: 4,
+        unlockedRecipeCount: 3,
+        nextEligibleDay: 0,
+      }),
     ).toBe(true);
 
     const order = rollGourmetCriticOrder({
       visitSeq: 1,
-      businessDay: 3,
+      businessDay: 4,
       unlockedRecipes: ['mushroom_soup', 'tomato_broth', 'garlic_shrimp_bowl'],
       unlockedBiomes: ['fungal_foyer', 'seafood_sewers'],
       inventory: { mushroom: 10 },
       rng: () => 0.1,
     });
     expect(order).not.toBeNull();
-    expect(order!.arrivedDay).toBe(3);
-    expect(order!.expiresAfterDay).toBe(3 + CRITIC_STAY_DAYS - 1);
+    expect(order!.arrivedDay).toBe(4);
+    expect(order!.expiresAfterDay).toBe(4 + CRITIC_STAY_DAYS - 1);
     expect(order!.items).toHaveLength(2);
     // Dish A prefers cookable recipe (mushroom_soup), Dish B prefers another biome (sewer_shrimp_soup)
     expect(order!.items[0]!.recipeId).toBe('mushroom_soup');
@@ -215,14 +222,16 @@ describe('Phase 2D: 6 Blessing Synergies & Reworked 3-Day Gourmet Critic', () =>
     expect(reward.gold).toBeGreaterThan(40);
   });
 
-  it('Gourmet Critic survives dungeon trips across 3 business days and preserves partial progress in SaveData', () => {
+  it('Gourmet Critic survives dungeon trips across 4 business days and respects 4-day cooldown in SaveData', () => {
     const engine = createTestEngine();
     engine.goToScene('kitchen');
     expect(engine.triggerDebugCriticVisit()).toBe(true);
 
     let snap = engine.getSnapshot();
     expect(snap.gourmetCritic.active).toBe(true);
-    expect(snap.gourmetCritic.daysRemaining).toBe(3);
+    expect(snap.gourmetCritic.daysRemaining).toBe(CRITIC_STAY_DAYS);
+    expect(CRITIC_STAY_DAYS).toBe(4);
+    expect(CRITIC_COOLDOWN_DAYS).toBe(4);
     const visitSeq = snap.gourmetCritic.visitSeq;
 
     // Enter a dungeon (businessDay increments 3 -> 4), settle, and return to kitchen
@@ -234,27 +243,29 @@ describe('Phase 2D: 6 Blessing Synergies & Reworked 3-Day Gourmet Critic', () =>
     expect(snap.businessDay).toBe(4);
     expect(snap.gourmetCritic.active).toBe(true);
     expect(snap.gourmetCritic.visitSeq).toBe(visitSeq);
-    expect(snap.gourmetCritic.daysRemaining).toBe(2);
+    expect(snap.gourmetCritic.daysRemaining).toBe(CRITIC_STAY_DAYS - 1);
 
-    // Voluntary dismiss works with zero penalty and enters 2-day cooldown
+    // Voluntary dismiss works with zero penalty and enters 4-day cooldown (nextEligibleDay = 4 + 4 = 8)
     expect(engine.dismissGourmetCritic()).toBe(true);
     snap = engine.getSnapshot();
     expect(snap.gourmetCritic.active).toBe(false);
 
-    // Next business day (day 5 = 4 + 1 < 4 + CRITIC_COOLDOWN_DAYS) critic stays on cooldown
-    engine.enterBiomeDungeon('fungal_foyer');
-    engine.forceTimeoutSettlement();
-    engine.goToScene('kitchen');
-    expect(engine.getSnapshot().businessDay).toBe(5);
-    expect(engine.getSnapshot().gourmetCritic.active).toBe(false);
+    // Days 5, 6, 7 stay on cooldown
+    for (let d = 5; d < 4 + CRITIC_COOLDOWN_DAYS; d += 1) {
+      engine.enterBiomeDungeon('fungal_foyer');
+      engine.forceTimeoutSettlement();
+      engine.goToScene('kitchen');
+      expect(engine.getSnapshot().businessDay).toBe(d);
+      expect(engine.getSnapshot().gourmetCritic.active).toBe(false);
+    }
 
-    // Day 6 (= 4 + CRITIC_COOLDOWN_DAYS) critic returns automatically!
+    // Day 8 (= 4 + CRITIC_COOLDOWN_DAYS) critic returns automatically with 4-day stay!
     engine.enterBiomeDungeon('fungal_foyer');
     engine.forceTimeoutSettlement();
     engine.goToScene('kitchen');
     expect(engine.getSnapshot().businessDay).toBe(4 + CRITIC_COOLDOWN_DAYS);
     expect(engine.getSnapshot().gourmetCritic.active).toBe(true);
-    expect(engine.getSnapshot().gourmetCritic.daysRemaining).toBe(3);
+    expect(engine.getSnapshot().gourmetCritic.daysRemaining).toBe(CRITIC_STAY_DAYS);
   });
 
   it('completes Gourmet Critic order via kitchen serving with 0 Red Gems gained and activates +30% 3-dish reputation tip', () => {

@@ -213,7 +213,7 @@ export class SpawnSystem implements IGameSystem {
     // - Biome 4 (falling_rock): telegraphed ceiling rockfall impact zones
     const trapDef = biome.trap;
     if (trapDef.mechanic === 'sewer_stream') {
-      const streamCount = layerIndex >= 3 ? 3 : 2;
+      const streamCount = 2;
       const floorMinX = layout.walkableMinX ?? layout.wallThickness;
       const floorMaxX = layout.walkableMaxX ?? layout.width - layout.wallThickness;
       const floorMinY = layout.walkableMinY ?? layout.wallThickness;
@@ -222,7 +222,7 @@ export class SpawnSystem implements IGameSystem {
       const innerH = Math.max(180, floorMaxY - floorMinY);
       for (let i = 0; i < streamCount; i += 1) {
         this.entitySeq += 1;
-        // Alternate vertical top-wall pipes and horizontal left-wall pipes, avoiding center player spawn
+        // Alternate vertical top-wall pipe and horizontal left-wall pipe, avoiding center player spawn
         const horizontal = i % 2 === 1;
         let x: number;
         let y: number;
@@ -238,17 +238,17 @@ export class SpawnSystem implements IGameSystem {
           }
           dirX = 1;
           dirY = 0;
-          length = innerW;
+          length = Math.round(innerW * 0.62);
         } else {
-          const laneFrac = i === 0 ? 0.26 : 0.74;
+          const laneFrac = i === 0 ? 0.28 : 0.72;
           x = floorMinX + innerW * laneFrac;
           if (Math.abs(x - playerX) < trapDef.radius + 55) {
-            x = floorMinX + innerW * (laneFrac < 0.5 ? 0.76 : 0.24);
+            x = floorMinX + innerW * (laneFrac < 0.5 ? 0.74 : 0.26);
           }
           y = floorMinY;
           dirX = 0;
           dirY = 1;
-          length = innerH;
+          length = Math.round(innerH * 0.62);
         }
         traps.push({
           id: `trap_${this.entitySeq}`,

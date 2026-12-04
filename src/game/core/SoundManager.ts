@@ -4,6 +4,7 @@ import {
   DEFAULT_SFX_VOLUME,
 } from '@/config/constants';
 import {
+  BGM_TRACKS,
   getBgmTrackSpec,
   type BgmTrackSpec,
   type BiomeId,
@@ -450,25 +451,16 @@ export class SoundManager {
   }
 
   /**
-   * Controls dungeon countdown urgency (0 = calm, 1 = final second).
-   * Subtly speeds up dungeon BGM tempo (both sampled acoustic & procedural synth).
+   * Controls dungeon countdown urgency (0 = calm, >0 = final-10s sprint track).
+   * Crossfades cleanly to the dedicated `bgm_urgent.mp3` sprint track at native 1.0x pitch.
    */
   setUrgency(level: number): void {
-    this.urgencyLevel = Number.isFinite(level)
-      ? Math.max(0, Math.min(1, level))
-      : 0;
-    if (this.activeSampleSource && this.ctx) {
-      const targetRate =
-        this.bgmMode === 'dungeon' ? 1 + this.urgencyLevel * 0.065 : 1;
-      try {
-        this.activeSampleSource.playbackRate.setTargetAtTime(
-          targetRate,
-          this.ctx.currentTime,
-          0.12,
-        );
-      } catch {
-        // Ignore AudioParam edge cases.
-      }
+    const next = Number.isFinite(level) ? Math.max(0, Math.min(1, level)) : 0;
+    const wasUrgent = this.urgencyLevel > 0;
+    const isUrgent = next > 0;
+    this.urgencyLevel = next;
+    if (this.bgmMode === 'dungeon' && wasUrgent !== isUrgent) {
+      this.syncBgmLoop();
     }
   }
 
@@ -1015,6 +1007,14 @@ export class SoundManager {
     }
   }
 
+  private getDesiredBgmSpec(): BgmTrackSpec | null {
+    return getBgmTrackSpec(
+      this.bgmMode,
+      this.bgmBiome,
+      this.bgmMode === 'dungeon' && this.urgencyLevel > 0,
+    );
+  }
+
   private syncBgmLoop(): void {
     if (
       typeof window === 'undefined' ||
@@ -1026,9 +1026,13 @@ export class SoundManager {
       return;
     }
 
-    const spec = getBgmTrackSpec(this.bgmMode, this.bgmBiome);
+    const spec = this.getDesiredBgmSpec();
     const ctx = this.ctx;
     if (spec && ctx && ctx.state === 'running') {
+      // Pre-decode final-10s sprint track eagerly while in dungeon so crossfade is instant
+      if (this.bgmMode === 'dungeon' && spec.key !== 'urgent') {
+        this.loadSampledBgm(BGM_TRACKS.urgent);
+      }
       const cached = this.decodedBgmBuffers.get(spec.key);
       if (cached) {
         this.stopProceduralTimer();
@@ -1079,7 +1083,7 @@ export class SoundManager {
         } else {
           param.cancelScheduledValues(now);
         }
-        param.setTargetAtTime(0.0001, now, 0.015);
+        param.setTargetAtTime(0.0001, now, 0.04);
         src.onended = () => {
           try {
             src.disconnect();
@@ -1088,7 +1092,7 @@ export class SoundManager {
             // Already disconnected
           }
         };
-        src.stop(now + 0.07);
+        src.stop(now + 0.14);
       } else {
         src.stop();
         src.disconnect();
@@ -1144,7 +1148,7 @@ export class SoundManager {
         this.loadingBgmTracks.delete(spec.key);
         if (!audioBuf) return;
         this.decodedBgmBuffers.set(spec.key, audioBuf);
-        const currentSpec = getBgmTrackSpec(this.bgmMode, this.bgmBiome);
+        const currentSpec = this.getDesiredBgmSpec();
         if (
           currentSpec?.key === spec.key &&
           !this.muted &&
@@ -1196,13 +1200,12 @@ export class SoundManager {
       src.loop = true;
       src.loopStart = loopStart;
       src.loopEnd = loopEnd;
-      const rate = this.bgmMode === 'dungeon' ? 1 + this.urgencyLevel * 0.065 : 1;
-      src.playbackRate.setValueAtTime(rate, ctx.currentTime);
+      src.playbackRate.setValueAtTime(1, ctx.currentTime);
 
       const now = ctx.currentTime;
       gain.gain.setValueAtTime(0.0001, now);
       // Warm balanced level (~0.44) so acoustic BGM blends smoothly under crisp SFX
-      gain.gain.setTargetAtTime(0.44, now, 0.14);
+      gain.gain.setTargetAtTime(0.44, now, 0.12);
 
       src.connect(gain);
       gain.connect(this.bgmBus ?? ctx.destination);
@@ -1237,7 +1240,7 @@ export class SoundManager {
     }
 
     // Automatically hand off from procedural fallback to studio acoustic BGM once running & decoded
-    const spec = getBgmTrackSpec(this.bgmMode, this.bgmBiome);
+    const spec = this.getDesiredBgmSpec();
     if (spec && !this.activeSampleSource) {
       const cached = this.decodedBgmBuffers.get(spec.key);
       if (cached) {

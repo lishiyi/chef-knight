@@ -238,4 +238,43 @@ describe('Collectible Trophies & Recipe Mastery (Phase 2B)', () => {
     expect(engine.getSnapshot().activeModal).toBe('trophy_cabinet');
     engine.destroy();
   });
+
+  it('deduplicates legacy trophy counts to 1 on load and prevents owned trophies from dropping again', () => {
+    const store = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+    };
+    const mgr = new SaveManager('test_unique_trophy_v4', storage);
+    const seed = createDefaultSaveData();
+    seed.collectedTrophies = { trophy_mushroom: 4, trophy_boss_mushroom_king: 2 };
+    store.set('test_unique_trophy_v4', JSON.stringify(seed));
+
+    const loaded = mgr.load();
+    expect(loaded.collectedTrophies.trophy_mushroom).toBe(1);
+    expect(loaded.collectedTrophies.trophy_boss_mushroom_king).toBe(1);
+
+    // Granting again via debug or combat keeps count strictly at 1
+    const engine = new GameEngine(new SaveManager('test_unique_trophy_v4', storage));
+    engine.grantDebugTrophy('trophy_mushroom');
+    expect(engine.getSnapshot().collectedTrophies.trophy_mushroom).toBe(1);
+
+    // Even when pity is maxed, an already-owned trophy must NOT drop or increment pity again
+    engine.goToScene('kitchen');
+    engine.enterBiomeDungeon('fungal_foyer');
+    const prevToastId = engine.getSnapshot().trophyToast?.id ?? 0;
+    for (let i = 0; i < 40; i += 1) {
+      engine.spawnDebugEnemy('mushroom', { x: 640, y: 420 }, { isElite: true });
+    }
+    engine.clearScreenEnemies();
+    expect(engine.getSnapshot().collectedTrophies.trophy_mushroom).toBe(1);
+    expect(engine.getSnapshot().trophyPityCounts.trophy_mushroom ?? 0).toBe(0);
+    expect(engine.getSnapshot().trophyToast?.id ?? 0).toBe(prevToastId);
+    engine.destroy();
+  });
 });

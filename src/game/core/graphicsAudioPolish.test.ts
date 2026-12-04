@@ -99,10 +99,11 @@ describe('Graphics & Audio Polish Suite', () => {
       expect(preloaded.has(actionUrl!)).toBe(true);
     }
 
-    // All 9 acoustic multi-instrument BGM tracks exist & have compact streaming sizes
-    expect(Object.keys(BGM_TRACKS)).toHaveLength(9);
+    // All 10 acoustic multi-instrument BGM tracks exist & have compact streaming sizes (incl. urgent 10s sprint)
+    expect(Object.keys(BGM_TRACKS)).toHaveLength(10);
     expect(getBgmTrackSpec('kitchen')?.key).toBe('kitchen');
     expect(getBgmTrackSpec('dungeon', 'fungal_foyer')?.key).toBe('fungal');
+    expect(getBgmTrackSpec('dungeon', 'fungal_foyer', true)?.key).toBe('urgent');
     expect(getBgmTrackSpec('dungeon', 'seafood_sewers')?.key).toBe('seafood');
     expect(getBgmTrackSpec('dungeon', 'juicy_jungle')?.key).toBe('jungle');
     expect(getBgmTrackSpec('dungeon', 'candy_caverns')?.key).toBe('candy');

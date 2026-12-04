@@ -71,6 +71,11 @@ const TrophyCabinetModal = lazy(() =>
     default: m.TrophyCabinetModal,
   })),
 );
+const WeaponUnlockModal = lazy(() =>
+  import('@/ui/WeaponUnlockModal').then((m) => ({
+    default: m.WeaponUnlockModal,
+  })),
+);
 
 interface WakeLockSentinelLike {
   release: () => Promise<void>;
@@ -263,6 +268,10 @@ export function App() {
         if (snap.activeModal === 'blessing') {
           return;
         }
+        if (snap.activeModal === 'weapon_unlock') {
+          engine.dismissWeaponUnlockModal(false);
+          return;
+        }
         if (snap.activeModal !== 'none') {
           engine.openModal('none');
         } else if (snap.diagnostics.paused) {
@@ -298,6 +307,10 @@ export function App() {
   const handleOpenCooking = useCallback(() => engine.openModal('cooking'), [engine]);
   const handleOpenTrophyCabinet = useCallback(
     () => engine.openModal('trophy_cabinet'),
+    [engine],
+  );
+  const handleOpenWeaponRack = useCallback(
+    () => engine.openModal('weapon_rack'),
     [engine],
   );
   const handleOpenAchievements = useCallback(
@@ -451,6 +464,7 @@ export function App() {
         onOpenBiomes={handleOpenBiomes}
         onOpenCooking={handleOpenCooking}
         onOpenTrophyCabinet={handleOpenTrophyCabinet}
+        onOpenWeaponRack={handleOpenWeaponRack}
         onOpenAchievements={handleOpenAchievements}
         onOpenSettings={handleOpenSettings}
         onHostReunionFeast={handleHostReunionFeast}
@@ -501,16 +515,17 @@ export function App() {
         </div>
       )}
 
-      {!(
-        snapshot.scene === 'kitchen' &&
-        (viewport.isTouchDevice || viewport.isCompactLandscape)
-      ) && (
-        <InventoryBar
-          snapshot={snapshot}
-          isTouchDevice={viewport.isTouchDevice}
-          isCompactLandscape={viewport.isCompactLandscape}
-        />
-      )}
+      {snapshot.scene !== 'result' &&
+        !(
+          snapshot.scene === 'kitchen' &&
+          (viewport.isTouchDevice || viewport.isCompactLandscape)
+        ) && (
+          <InventoryBar
+            snapshot={snapshot}
+            isTouchDevice={viewport.isTouchDevice}
+            isCompactLandscape={viewport.isCompactLandscape}
+          />
+        )}
 
       {/* Conditional lazy mounting: closed modals do zero work & stay code-split */}
       <Suspense fallback={null}>
@@ -560,12 +575,21 @@ export function App() {
             onClose={handleCloseModal}
           />
         )}
-        {activeModal === 'trophy_cabinet' && (
+        {(activeModal === 'trophy_cabinet' || activeModal === 'weapon_rack') && (
           <TrophyCabinetModal
             open
             snapshot={snapshot}
+            initialTab={activeModal === 'weapon_rack' ? 'weapons' : 'trophies'}
             onEquipWeapon={(weaponId) => engine.equipWeapon(weaponId)}
             onClose={handleCloseModal}
+          />
+        )}
+        {activeModal === 'weapon_unlock' && snapshot.activeWeaponUnlockId && (
+          <WeaponUnlockModal
+            open
+            weaponId={snapshot.activeWeaponUnlockId}
+            onEquipNow={() => engine.dismissWeaponUnlockModal(true)}
+            onKeepCurrent={() => engine.dismissWeaponUnlockModal(false)}
           />
         )}
         {activeModal === 'settings' && (

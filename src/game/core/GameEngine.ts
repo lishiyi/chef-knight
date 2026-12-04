@@ -278,6 +278,7 @@ export class GameEngine {
   private trophyToastTimerSec = 0;
   private trophyToastSeq = 0;
   private trophyFlashTimerSec = 0;
+  private activeWeaponUnlockId: WeaponId | null = null;
   private synergyToast: SynergyToastSnapshot | null = null;
   private synergyToastTimerSec = 0;
   private synergyToastSeq = 0;
@@ -660,6 +661,12 @@ export class GameEngine {
               : `🍕 已征服全部 ${BIOMES.length} 大生态区！集齐各区奇珍食材 (${feast.readyCount}/${feast.totalCount}) 即可在厨房烹制【终极团圆宴】！`,
           );
         }
+        if (
+          this.activeModal === 'none' &&
+          this.saveData.pendingWeaponUnlocks.length > 0
+        ) {
+          this.presentNextPendingWeaponUnlock();
+        }
       }
       this.saveManager.flushNow(this.saveData);
       this.flushSnapshotNow();
@@ -859,7 +866,42 @@ export class GameEngine {
     return true;
   }
 
-  /** Syncs unlocked weapons from cleared biomes and grants Arsenal Master when all 6 are unlocked. */
+  /** Presents the next queued weapon unlock celebration modal in the Kitchen. */
+  private presentNextPendingWeaponUnlock(): boolean {
+    if (this.saveData.pendingWeaponUnlocks.length === 0) {
+      this.activeWeaponUnlockId = null;
+      return false;
+    }
+    const nextId = this.saveData.pendingWeaponUnlocks.shift()!;
+    this.activeWeaponUnlockId = nextId;
+    this.saveManager.save(this.saveData);
+    this.sound.play('result_victory');
+    this.sound.play('upgrade');
+    triggerHaptic([18, 28, 42], this.saveData.settings.hapticsEnabled);
+    this.openModal('weapon_unlock');
+    return true;
+  }
+
+  /** Closes the weapon unlock celebration modal, optionally equipping the newly unlocked weapon. */
+  dismissWeaponUnlockModal(equipNow: boolean = false): void {
+    const weaponId = this.activeWeaponUnlockId;
+    this.activeWeaponUnlockId = null;
+    if (equipNow && weaponId && this.saveData.unlockedWeapons.includes(weaponId)) {
+      this.equipWeapon(weaponId);
+    }
+    if (this.saveData.pendingWeaponUnlocks.length > 0 && this.sceneMachine.state === 'kitchen') {
+      this.presentNextPendingWeaponUnlock();
+      return;
+    }
+    if (this.activeModal === 'weapon_unlock') {
+      this.openModal('none');
+    } else {
+      this.markSnapshotDirty();
+      this.flushSnapshotNow();
+    }
+  }
+
+  /** Syncs unlocked weapons from cleared biomes; queues Kitchen unlock celebration when new weapons unlock. */
   private syncUnlockedWeapons(announceNew: boolean = false): WeaponId[] {
     const prevSet = new Set<WeaponId>(this.saveData.unlockedWeapons);
     const nextList = computeUnlockedWeaponIds(
@@ -870,8 +912,16 @@ export class GameEngine {
     if (newlyUnlocked.length > 0) {
       this.saveData.unlockedWeapons = nextList;
       if (announceNew) {
-        const names = newlyUnlocked.map((id) => getWeaponDef(id).nameZh).join('、');
-        this.showNotice(`⚔️ 解锁新兵器「${names}」！前往展示柜兵器架或出征图切换`);
+        for (const id of newlyUnlocked) {
+          if (!this.saveData.pendingWeaponUnlocks.includes(id)) {
+            this.saveData.pendingWeaponUnlocks.push(id);
+          }
+        }
+        // If already in the Kitchen with no modal open, celebrate immediately;
+        // if inside a dungeon/result, wait until returning to the Kitchen!
+        if (this.sceneMachine.state === 'kitchen' && this.activeModal === 'none') {
+          this.presentNextPendingWeaponUnlock();
+        }
       }
     }
     if (this.saveData.unlockedWeapons.length >= WEAPONS.length) {
@@ -1595,8 +1645,7 @@ export class GameEngine {
         .completedBiomeIds,
     );
     const isNew = (this.saveData.collectedTrophies[trophy.id] ?? 0) === 0;
-    this.saveData.collectedTrophies[trophy.id] =
-      (this.saveData.collectedTrophies[trophy.id] ?? 0) + 1;
+    this.saveData.collectedTrophies[trophy.id] = 1;
     this.saveData.trophyPityCounts[trophy.id] = 0;
     const nextCompleted = computeTrophyBonuses(
       Object.keys(this.saveData.collectedTrophies),
@@ -2089,6 +2138,8 @@ export class GameEngine {
       endgameTierUnlocked: this.isEndgameTierUnlocked(),
       equippedWeaponId: this.saveData.equippedWeaponId,
       unlockedWeapons: [...this.saveData.unlockedWeapons],
+      pendingWeaponUnlocks: [...this.saveData.pendingWeaponUnlocks],
+      activeWeaponUnlockId: this.activeWeaponUnlockId,
       activeQuests: this.saveData.activeQuests.map((q) => ({ ...q })),
       claimableQuestCount: this.progressionSystem.countClaimable(
         this.saveData.activeQuests,
@@ -2479,6 +2530,7 @@ export class GameEngine {
           );
           if (
             scene === 'kitchen' &&
+            clickedZone.kind !== 'weapon_rack' &&
             this.input.getLastInputKind() === 'touch' &&
             distToZone > clickedZone.interactRadius
           ) {
@@ -2571,7 +2623,11 @@ export class GameEngine {
             this.runState.timeRemainingSec - dtSec,
           );
           const rem = this.runState.timeRemainingSec;
-          this.sound.setUrgency(rem > 0 && rem <= 5 ? (5 - rem) / 5 : 0);
+          this.sound.setUrgency(
+            rem > 0 && rem <= 10 && !this.runState.bigChestOpened
+              ? (10 - rem) / 10
+              : 0,
+          );
           const ceilSec = Math.ceil(rem);
           if (ceilSec > 0 && ceilSec <= 5 && ceilSec !== this.lastLowTimeTickInt) {
             this.lastLowTimeTickInt = ceilSec;
@@ -3288,7 +3344,7 @@ export class GameEngine {
   }
 
   private areRoomDoorsLocked(): boolean {
-    if (this.runState.bossSpawned && !this.runState.bossDefeated) {
+    if (this.runState.bossSpawned) {
       return true;
     }
     if (this.currentRoomId !== 'hub' && this.combatSystem.enemies.length > 0) {
@@ -4126,6 +4182,11 @@ export class GameEngine {
 
     if (meta?.isBoss) {
       this.runState.bossDefeated = true;
+      for (const room of this.layerRooms.values()) {
+        if (room.id !== 'hub') {
+          room.sealed = true;
+        }
+      }
       const bossDef = meta.bossId
         ? BIOME_BOSSES_BY_ID.get(meta.bossId)
         : BIOME_BOSS_BY_BIOME.get(this.runState.biomeId);
@@ -4214,7 +4275,7 @@ export class GameEngine {
         ? (meta.bossId ?? BIOME_BOSS_BY_BIOME.get(this.runState.biomeId)?.id)
         : enemyDefId;
       const trophy = sourceId ? TROPHY_BY_SOURCE_ID.get(sourceId) : undefined;
-      if (trophy) {
+      if (trophy && (this.saveData.collectedTrophies[trophy.id] ?? 0) === 0) {
         const currentMiss = this.saveData.trophyPityCounts[trophy.id] ?? 0;
         const dropChance = getTrophyDropChance(trophy.sourceKind, currentMiss);
         if (Math.random() < dropChance) {
@@ -4222,9 +4283,8 @@ export class GameEngine {
             computeTrophyBonuses(Object.keys(this.saveData.collectedTrophies))
               .completedBiomeIds,
           );
-          const isNew = (this.saveData.collectedTrophies[trophy.id] ?? 0) === 0;
-          this.saveData.collectedTrophies[trophy.id] =
-            (this.saveData.collectedTrophies[trophy.id] ?? 0) + 1;
+          const isNew = true;
+          this.saveData.collectedTrophies[trophy.id] = 1;
           this.saveData.trophyPityCounts[trophy.id] = 0;
           this.saveManager.markDirty();
           const nextCompleted = computeTrophyBonuses(
@@ -4971,6 +5031,9 @@ export class GameEngine {
         break;
       case 'trophy_cabinet':
         this.openModal('trophy_cabinet');
+        break;
+      case 'weapon_rack':
+        this.openModal('weapon_rack');
         break;
       case 'serving_counter':
         this.triggerServeNow();

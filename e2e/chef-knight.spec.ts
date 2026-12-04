@@ -709,6 +709,9 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     const resultScreen = page.getByTestId('result-screen');
     await expect(resultScreen).toBeVisible();
     await expect(resultScreen.getByRole('button', { name: /出征|再来一局/ })).toHaveCount(0);
+    // Regression guard for IMG_9202.PNG: zero floating InventoryBar or mobile-kitchen-pill-row on Result screen!
+    await expect(page.getByTestId('inventory-toggle-btn')).toHaveCount(0);
+    await expect(page.getByTestId('mobile-kitchen-pill-row')).toHaveCount(0);
     if (SCREENSHOT_DIR) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_result_kitchen_only.png') });
     }
@@ -732,6 +735,17 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     await resultScreen.getByRole('button', { name: /返回厨房煮菜/ }).click();
     await expect(resultScreen).toBeHidden();
     await expect(page.getByTestId('hud-business-day')).toContainText('营业第 2 天');
+
+    // Phase 3B.6: Clearing Biome 1 queues butcher_cleaver and celebrates with WeaponUnlockModal on Kitchen return!
+    const weaponUnlockModal = page.getByTestId('weapon-unlock-modal');
+    await expect(weaponUnlockModal).toBeVisible();
+    await expect(weaponUnlockModal).toContainText('秘银斩骨重刀');
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_weapon_unlock_modal.png') });
+    }
+    await page.getByTestId('weapon-unlock-equip-btn').click();
+    await expect(weaponUnlockModal).toBeHidden();
+    await expect(page.getByTestId('hud-weapon-plaque')).toContainText('秘银斩骨重刀');
 
     // 3) Open Honor Ledger -> Bestiary tab and verify Boss + Monster entries render with loaded sprites
     await page.getByTestId('hud-achievements-btn').click();
@@ -790,6 +804,7 @@ test.describe('Chef Knight Headless Browser E2E', () => {
       './assets/audio/bgm_freezer.mp3',
       './assets/audio/bgm_honey.mp3',
       './assets/audio/bgm_starlight.mp3',
+      './assets/audio/bgm_urgent.mp3',
     ]) {
       const bgmRes = await page.request.get(trackPath);
       expect(bgmRes.ok(), `Failed to fetch ${trackPath}`).toBe(true);
@@ -1179,8 +1194,8 @@ test.describe('Chef Knight Headless Browser E2E', () => {
         skillLevels: { left_seasoning_station: 1 },
         activeQuests: [],
         unlockedAchievements: [],
-        totalRunsCompleted: 2,
-        businessDay: 3,
+        totalRunsCompleted: 3,
+        businessDay: 4,
         introSeen: true,
         endingSeen: false,
         lateTierNoticeSeen: false,
@@ -1200,12 +1215,22 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     await page.goto('./');
     await page.getByTestId('title-enter-btn').click();
 
-    // 1) Day 3 Kitchen: Gourmet Critic arrives automatically with 3-day stay & 0 Red Gems reward
+    // 1) Day 4 Kitchen: Gourmet Critic arrives automatically with 4-day stay & 0 Red Gems reward
     const criticCard = page.getByTestId('gourmet-critic-card');
     await expect(criticCard).toBeVisible();
-    await expect(page.getByTestId('gourmet-critic-days')).toContainText('候场剩余 3 天');
+    await expect(page.getByTestId('gourmet-critic-days')).toContainText('候场剩余 4 天');
     await expect(criticCard).toContainText('满星赏');
     await expect(criticCard).not.toContainText('♦️');
+
+    // Left-column unobstructed Weapon Rack plaque opens the Weapons tab directly in 1 click!
+    const weaponPlaque = page.getByTestId('hud-weapon-plaque');
+    await expect(weaponPlaque).toBeVisible();
+    await weaponPlaque.click();
+    await expect(page.getByTestId('trophy-cabinet-modal')).toBeVisible();
+    await expect(page.getByTestId('weapon-card-iron_spatula')).toBeVisible();
+    await page.getByTestId('trophy-cabinet-close-btn').click();
+    await expect(page.getByTestId('trophy-cabinet-modal')).toBeHidden();
+
     await page.waitForTimeout(350);
     if (SCREENSHOT_DIR) {
       await page.screenshot({
@@ -1225,6 +1250,7 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     expect(topBarOverflow.scrollWidth).toBeLessThanOrEqual(
       topBarOverflow.clientWidth + 1,
     );
+    await expect(page.getByTestId('hud-weapon-plaque')).toBeVisible();
     const invToggle = page.getByTestId('inventory-toggle-btn');
     const mobileToggle = page.getByTestId('gourmet-critic-mobile-toggle');
     await expect(invToggle).toBeVisible();
@@ -1251,7 +1277,7 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.waitForTimeout(150);
 
-    // 3) Enter Dungeon (Day 3 -> Day 4), open Synergy Blessing Offer, verify gleaming match badge
+    // 3) Enter Dungeon (Day 4 -> Day 5), open Synergy Blessing Offer, verify gleaming match badge
     await page.keyboard.press('Backquote');
     await page.getByTestId('debug-biome-fungal_foyer').click();
     await page.getByTestId('debug-open-synergy').click();
@@ -1287,7 +1313,7 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     await page.getByRole('button', { name: /返回厨房/ }).click();
 
     await expect(page.getByTestId('gourmet-critic-card')).toBeVisible();
-    await expect(page.getByTestId('gourmet-critic-days')).toContainText('候场剩余 2 天');
+    await expect(page.getByTestId('gourmet-critic-days')).toContainText('候场剩余 3 天');
 
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);

@@ -15,10 +15,13 @@ import {
   getIngredientSpriteUrl,
   getSignatureSpriteUrl,
   getTrophySpriteUrl,
+  getWeaponDef,
+  getWeaponSpriteUrl,
   INGREDIENTS_BY_ID,
   QUEST_TEMPLATES_BY_ID,
   RECIPES_BY_ID,
   t,
+  WEAPONS,
   type BiomeId,
   type BlessingRarity,
   type ControlMode,
@@ -40,6 +43,7 @@ interface HUDProps {
   readonly onOpenBiomes: () => void;
   readonly onOpenCooking: () => void;
   readonly onOpenTrophyCabinet: () => void;
+  readonly onOpenWeaponRack: () => void;
   readonly onOpenAchievements: () => void;
   readonly onOpenSettings: () => void;
   readonly onHostReunionFeast: () => void;
@@ -112,6 +116,7 @@ export const HUD = memo(function HUD({
   onOpenBiomes,
   onOpenCooking,
   onOpenTrophyCabinet,
+  onOpenWeaponRack,
   onOpenAchievements,
   onOpenSettings,
   onHostReunionFeast,
@@ -453,6 +458,48 @@ export const HUD = memo(function HUD({
                 </span>
               </div>
             )}
+
+            {snapshot.scene === 'kitchen' && (() => {
+              const equippedWeapon = getWeaponDef(snapshot.equippedWeaponId);
+              return (
+                <button
+                  type="button"
+                  data-testid="hud-weapon-plaque"
+                  onClick={onOpenWeaponRack}
+                  title={`大厨兵器架：当前装备「${equippedWeapon.nameZh}」（已解锁 ${snapshot.unlockedWeapons.length}/${WEAPONS.length}）— 点击切换兵器`}
+                  className={`ck-currency-plaque group flex w-fit items-center rounded-lg border-amber-400/70 transition hover:brightness-110 ${
+                    isCompactLandscape ? 'gap-1 p-0.5' : 'gap-1.5 p-1'
+                  }`}
+                >
+                  <div
+                    className={`flex shrink-0 items-center justify-center rounded border border-[#78350f] bg-amber-200/95 ${
+                      isCompactLandscape ? 'h-5 w-5' : 'h-6 w-6'
+                    }`}
+                  >
+                    <img
+                      src={getWeaponSpriteUrl(equippedWeapon.id)}
+                      alt={equippedWeapon.nameZh}
+                      className={
+                        isCompactLandscape
+                          ? 'h-4 w-4 object-contain'
+                          : 'h-5 w-5 object-contain'
+                      }
+                    />
+                  </div>
+                  <span
+                    className={`ck-currency-value rounded font-black text-[#7c2d12] ${
+                      isCompactLandscape
+                        ? 'px-1.5 py-0.5 text-[10px]'
+                        : 'px-2 py-0.5 text-[11px]'
+                    }`}
+                  >
+                    {isCompactLandscape
+                      ? `兵器 ${snapshot.unlockedWeapons.length}/${WEAPONS.length}`
+                      : equippedWeapon.nameZh}
+                  </span>
+                </button>
+              );
+            })()}
 
             {snapshot.gamepadConnected && (
               <span
@@ -907,8 +954,8 @@ export const HUD = memo(function HUD({
             </div>
           )}
 
-          {/* Shared Mobile Kitchen Top-Center Flex Row: Backpack Pill + Gourmet Critic Pill (Zero Overlap Guaranteed) */}
-          {(isTouchDevice || isCompactLandscape) && (
+          {/* Shared Mobile Kitchen Top-Center Flex Row: Backpack Pill + Gourmet Critic Pill (hidden on Result screen!) */}
+          {snapshot.scene === 'kitchen' && (isTouchDevice || isCompactLandscape) && (
             <div
               data-testid="mobile-kitchen-pill-row"
               className="pointer-events-none fixed top-[max(3.15rem,calc(env(safe-area-inset-top)+2.85rem))] left-1/2 z-30 flex -translate-x-1/2 items-start justify-center gap-2"

@@ -132,6 +132,40 @@ describe('Phase 3A: 6-Weapon Equippable Arsenal & AI Balance Parity', () => {
     engine.destroy();
   });
 
+  it('defers newly unlocked weapon celebration modal until returning to the Kitchen and supports 1-tap equip', () => {
+    const engine = new GameEngine(new SaveManager('test_deferred_weapon_unlock', createMemoryStorage()));
+    engine.goToScene('kitchen');
+    engine.enterBiomeDungeon('fungal_foyer');
+    // Reach Layer 4, defeat Boss -> spawns Big Chest -> settle run to crack Big Chest & queue butcher_cleaver
+    expect(engine.skipToNextLayer()).toBe(true);
+    expect(engine.skipToNextLayer()).toBe(true);
+    expect(engine.skipToNextLayer()).toBe(true);
+    expect(engine.spawnDebugBoss()).toBe(true);
+    engine.clearScreenEnemies();
+    engine.forceTimeoutSettlement();
+
+    const resultSnap = engine.getSnapshot();
+    expect(resultSnap.scene).toBe('result');
+    expect(resultSnap.unlockedWeapons).toContain('butcher_cleaver');
+    expect(resultSnap.pendingWeaponUnlocks).toContain('butcher_cleaver');
+    expect(resultSnap.activeModal).toBe('none');
+
+    // Returning to Kitchen pops the celebratory weapon_unlock modal automatically!
+    engine.goToScene('kitchen');
+    const kitchenSnap = engine.getSnapshot();
+    expect(kitchenSnap.activeModal).toBe('weapon_unlock');
+    expect(kitchenSnap.activeWeaponUnlockId).toBe('butcher_cleaver');
+    expect(kitchenSnap.pendingWeaponUnlocks).toEqual([]);
+
+    // Clicking "Equip Now" equips butcher_cleaver and closes the modal cleanly
+    engine.dismissWeaponUnlockModal(true);
+    const afterEquip = engine.getSnapshot();
+    expect(afterEquip.equippedWeaponId).toBe('butcher_cleaver');
+    expect(afterEquip.activeModal).toBe('none');
+    expect(afterEquip.activeWeaponUnlockId).toBeNull();
+    engine.destroy();
+  });
+
   it('applies distinct weapon passives in CombatSystem (360° wok, sweet-spot lance, fast whisks, fever threshold)', () => {
     const stats = computeEffectiveStats({
       top_sharp_spatula: 10,

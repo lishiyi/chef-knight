@@ -29,6 +29,8 @@ export type ActiveModalKind =
   | 'biomes'
   | 'achievements'
   | 'trophy_cabinet'
+  | 'weapon_rack'
+  | 'weapon_unlock'
   | 'settings'
   | 'blessing'
   | 'ending';
@@ -312,6 +314,8 @@ export interface ReadonlyGameSnapshot {
   readonly endgameTierUnlocked: boolean;
   readonly equippedWeaponId: WeaponId;
   readonly unlockedWeapons: readonly WeaponId[];
+  readonly pendingWeaponUnlocks: readonly WeaponId[];
+  readonly activeWeaponUnlockId: WeaponId | null;
   readonly affordableSkillCount: number;
   readonly activeQuests: readonly ActiveQuestState[];
   readonly claimableQuestCount: number;

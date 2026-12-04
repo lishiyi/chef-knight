@@ -465,6 +465,12 @@ export class CanvasRenderer {
         payload.kitchenState,
         elapsedSec,
       );
+      this.drawKitchenWeaponRack(
+        ctx,
+        layout.interactables,
+        payload.equippedWeaponId ?? DEFAULT_WEAPON_ID,
+        elapsedSec,
+      );
       this.drawCauldronOverlay(ctx, layout.obstacles, payload.kitchenState, elapsedSec);
       this.drawKitchenHints(ctx, layout.obstacles, payload.kitchenState, elapsedSec);
       // Foreground goblins & assistants walk along the brick corridor IN FRONT of the cart & cauldron
@@ -1089,6 +1095,67 @@ export class CanvasRenderer {
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#fde68a';
     ctx.fillText(badgeText, bx + bw / 2, by + 8.5);
+    ctx.restore();
+  }
+
+  /**
+   * Highlights the wall-mounted wooden Weapon Rack above the right-side kitchen desks
+   * with a glowing gilded emblem of the currently equipped weapon + clickable wooden plaque.
+   */
+  private drawKitchenWeaponRack(
+    ctx: CanvasRenderingContext2D,
+    interactables: readonly InteractableZone[],
+    equippedWeaponId: WeaponId,
+    elapsedSec: number,
+  ): void {
+    const rack = interactables.find((z) => z.kind === 'weapon_rack');
+    if (!rack) return;
+
+    const weapon = getWeaponDef(equippedWeaponId);
+    const img = this.assets.getReady(getWeaponSpriteUrl(weapon.id));
+    const cx = rack.x + rack.width * 0.5;
+    const cy = rack.y + rack.height * 0.54;
+    const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 3.2);
+
+    ctx.save();
+    // Warm gilded wall halo behind the mounted weapon
+    const halo = ctx.createRadialGradient(cx, cy, 8, cx, cy, 44);
+    halo.addColorStop(0, `rgba(251, 191, 36, ${0.34 + pulse * 0.14})`);
+    halo.addColorStop(1, 'rgba(251, 191, 36, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 44, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Carved dark-walnut circular crest plaque holding the equipped weapon
+    ctx.fillStyle = 'rgba(42, 22, 10, 0.88)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 28, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = `rgba(251, 191, 36, ${0.78 + pulse * 0.22})`;
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+
+    if (img) {
+      const size = 44;
+      ctx.drawImage(img, cx - size / 2, cy - size / 2, size, size);
+    }
+
+    // Crisp wall header plaque cleanly above the rack (zero overlap with front desks below)
+    const label = `⚔️ 兵器架 · ${weapon.nameZh}`;
+    ctx.font = '800 10.5px "PingFang SC", "Microsoft YaHei", sans-serif';
+    const pw = Math.max(92, ctx.measureText(label).width + 16);
+    const px = cx - pw / 2;
+    const py = rack.y + 4;
+    ctx.fillStyle = 'rgba(38, 19, 8, 0.92)';
+    this.fillRoundedRect(ctx, px, py, pw, 20, 7);
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 1.6;
+    this.strokeRoundedRect(ctx, px, py, pw, 20, 7);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fef3c7';
+    ctx.fillText(label, cx, py + 10.5);
     ctx.restore();
   }
 

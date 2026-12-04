@@ -16,10 +16,10 @@ import type { BiomeId } from './types';
  * - Rewards 0 Red Gems to protect Skill Tree Red Gem scarcity & Quest Board identity.
  */
 
-export const CRITIC_MIN_BUSINESS_DAY = 3;
+export const CRITIC_MIN_BUSINESS_DAY = 4;
 export const CRITIC_MIN_UNLOCKED_RECIPES = 3;
-export const CRITIC_STAY_DAYS = 3;
-export const CRITIC_COOLDOWN_DAYS = 2;
+export const CRITIC_STAY_DAYS = 4;
+export const CRITIC_COOLDOWN_DAYS = 4;
 export const CRITIC_DISH_REQUIRED_COUNT = 2;
 export const CRITIC_GOLD_PRICE_MULTIPLIER = 2.5;
 export const CRITIC_REWARD_SPICE_BAGS = 2;

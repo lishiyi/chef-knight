@@ -9,6 +9,7 @@ export type InteractableKind =
   | 'serving_counter'
   | 'seasoning_station'
   | 'trophy_cabinet'
+  | 'weapon_rack'
   | 'skill_tree'
   | 'quest_board';
 
@@ -226,8 +227,8 @@ export function getKitchenLayout(
         kind: 'seasoning_station',
         labelZh: seasoningUnlocked ? '秘制调味台' : '秘制调味台（待解锁）',
         promptZh: seasoningUnlocked
-          ? '端着料理靠近自动撒紫色香料袋，使料理售价直接 ×3！（按 E 或点击手动撒料）'
-          : '在技能树左侧解锁「秘制调味台」，即可消耗香料袋让料理售价 ×3',
+          ? '端着料理靠近自动撒紫色香料袋，使料理售价直接 ×2！（按 E 或点击手动撒料）'
+          : '在技能树左侧解锁「秘制调味台」，即可消耗香料袋让料理售价 ×2',
         x: 378,
         y: 458,
         width: 112,
@@ -287,6 +288,19 @@ export function getKitchenLayout(
         interactRadius: 88,
         accentColor: '#f59e0b',
         icon: '🔥',
+      },
+      {
+        id: 'zone_weapon_rack',
+        kind: 'weapon_rack',
+        labelZh: '大厨兵器架',
+        promptZh: '点击墙上兵器架或左侧兵器徽章，自由切换 6 把特色厨具兵器',
+        x: 858,
+        y: 274,
+        width: 168,
+        height: 152,
+        interactRadius: 68,
+        accentColor: '#fbbf24',
+        icon: '⚔️',
       },
       {
         id: 'zone_dungeon_portal',

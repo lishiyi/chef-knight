@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   BIOMES,
   BIOMES_BY_ID,
@@ -18,6 +18,7 @@ import type { ReadonlyGameSnapshot } from '@/game/core';
 interface TrophyCabinetModalProps {
   readonly open: boolean;
   readonly snapshot: ReadonlyGameSnapshot;
+  readonly initialTab?: 'trophies' | 'weapons';
   readonly onEquipWeapon?: (weaponId: WeaponId) => void;
   readonly onClose: () => void;
 }
@@ -30,11 +31,18 @@ interface TrophyCabinetModalProps {
 export function TrophyCabinetModal({
   open,
   snapshot,
+  initialTab = 'trophies',
   onEquipWeapon,
   onClose,
 }: TrophyCabinetModalProps) {
-  const [activeTab, setActiveTab] = useState<'trophies' | 'weapons'>('trophies');
+  const [activeTab, setActiveTab] = useState<'trophies' | 'weapons'>(initialTab);
   const [selectedTrophy, setSelectedTrophy] = useState<TrophyDef | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setActiveTab(initialTab);
+    }
+  }, [open, initialTab]);
 
   if (!open) {
     return null;
@@ -344,11 +352,6 @@ export function TrophyCabinetModal({
                                   : 'opacity-30 brightness-0 invert-[0.15]'
                               }`}
                             />
-                            {collected && count > 1 && (
-                              <span className="absolute -right-1 -bottom-1 rounded-full border border-amber-300/70 bg-[#2b1507] px-1 font-mono text-[8.5px] font-black text-amber-200">
-                                ×{count}
-                              </span>
-                            )}
                           </div>
 
                           <div

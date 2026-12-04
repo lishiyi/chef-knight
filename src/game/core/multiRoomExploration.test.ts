@@ -177,6 +177,19 @@ describe('Phase 2A/2E: Multi-Room Dungeon Exploration (Random 0–2 Side Chamber
     expect(engine.enterAdjacentRoom('west')).toBe(false);
     expect(engine.enterAdjacentRoom('east')).toBe(false);
 
+    // Defeating the Boss keeps Layer 4 side-room doors locked & seals all side rooms into closed doors
+    engine.clearScreenEnemies();
+    const afterBossSnap = engine.getSnapshot();
+    expect(afterBossSnap.run.activeBoss).toBeNull();
+    expect(afterBossSnap.run.roomMap.doorsLocked).toBe(true);
+    for (const room of afterBossSnap.run.roomMap.rooms) {
+      if (room.id !== 'hub') {
+        expect(room.sealed).toBe(true);
+      }
+    }
+    expect(engine.enterAdjacentRoom('west')).toBe(false);
+    expect(engine.enterAdjacentRoom('east')).toBe(false);
+
     engine.destroy();
   });
 });

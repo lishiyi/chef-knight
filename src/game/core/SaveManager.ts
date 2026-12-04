@@ -108,13 +108,15 @@ export interface SaveData {
   equippedWeaponId: WeaponId;
   /** All unlocked weapon IDs (auto-synced with clearedBiomes on load & clear). */
   unlockedWeapons: WeaponId[];
+  /** Newly unlocked weapon IDs queued to celebrate when returning to the Kitchen. */
+  pendingWeaponUnlocks: WeaponId[];
   /** Lifetime kill counts for regular monsters (bestiary tracking). */
   enemyKillCounts: Record<string, number>;
   /** Lifetime defeat counts for Layer 4 Biome Mini-Bosses (bestiary tracking). */
   bossKillCounts: Record<string, number>;
   /** Personal best clear remaining time and single-run kills per biome. */
   biomeBestRecords: Partial<Record<BiomeId, BiomeBestRecord>>;
-  /** Collected rare elite/boss trophies (trophyId -> total times obtained). */
+  /** Collected unique rare elite/boss trophies (trophyId -> 1). */
   collectedTrophies: Record<string, number>;
   /** Hidden bad-luck protection miss counters per trophyId (resets on drop). */
   trophyPityCounts: Record<string, number>;
@@ -207,6 +209,7 @@ export function createDefaultSaveData(): SaveData {
     endgameTierNoticeSeen: false,
     equippedWeaponId: DEFAULT_WEAPON_ID,
     unlockedWeapons: [DEFAULT_WEAPON_ID],
+    pendingWeaponUnlocks: [],
     enemyKillCounts: {},
     bossKillCounts: {},
     biomeBestRecords: {},
@@ -587,7 +590,11 @@ export class SaveManager {
       }
       return out;
     };
-    const collectedTrophies = sanitizePositiveIntMap(current.collectedTrophies);
+    const rawCollectedTrophies = sanitizePositiveIntMap(current.collectedTrophies);
+    const collectedTrophies: Record<string, number> = {};
+    for (const trophyId of Object.keys(rawCollectedTrophies)) {
+      collectedTrophies[trophyId] = 1;
+    }
     const trophyPityCounts = sanitizePositiveIntMap(current.trophyPityCounts);
     const recipeCookCounts = sanitizePositiveIntMap(current.recipeCookCounts);
 
@@ -676,6 +683,18 @@ export class SaveManager {
         ) as WeaponId[])
       : [];
     const unlockedWeapons = computeUnlockedWeaponIds(clearedList, rawUnlockedWeapons);
+    const pendingWeaponUnlocks = Array.isArray(current.pendingWeaponUnlocks)
+      ? Array.from(
+          new Set(
+            current.pendingWeaponUnlocks.filter(
+              (w): w is WeaponId =>
+                typeof w === 'string' &&
+                WEAPONS_BY_ID.has(w as WeaponId) &&
+                unlockedWeapons.includes(w as WeaponId),
+            ),
+          ),
+        )
+      : [];
     const rawEquippedWeapon =
       typeof current.equippedWeaponId === 'string' &&
       WEAPONS_BY_ID.has(current.equippedWeaponId as WeaponId)
@@ -697,6 +716,7 @@ export class SaveManager {
       endgameTierNoticeSeen,
       equippedWeaponId,
       unlockedWeapons,
+      pendingWeaponUnlocks,
       currencies: {
         ...defaults.currencies,
         ...(current.currencies as Partial<Record<CurrencyType, number>>),
