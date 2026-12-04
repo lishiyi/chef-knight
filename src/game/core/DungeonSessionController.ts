@@ -1140,16 +1140,19 @@ export class DungeonSessionController {
         const player = this.ctx.movementSystem.getPlayerState();
         const currentRoom = this.ctx.layerRooms.get(this.ctx.currentRoomId);
         let bountyLabel = '';
+        let bountyShort = '';
         if (currentRoom && !currentRoom.clearBountyClaimed) {
           currentRoom.clearBountyClaimed = true;
           if (currentRoom.kind === 'treasure') {
             this.ctx.creditGreenGems(2);
-            bountyLabel = '密室全清 +2 💚';
+            bountyLabel = '+2 💚 绿宝石';
+            bountyShort = '🏆 +2 💚 绿宝石';
           } else if (currentRoom.kind === 'curio') {
             this.ctx.saveData.seasoningBags += 1;
             this.ctx.runState.spiceBagsCollected += 1;
             this.ctx.saveManager.markDirty();
-            bountyLabel = '密室全清 +1 🌶️';
+            bountyLabel = '+1 🌶️ 香料袋';
+            bountyShort = '🏆 +1 🌶️ 香料袋';
           } else if (currentRoom.kind === 'lair') {
             const biomeIngredients = INGREDIENTS.filter(
               (ing) => ing.biomeId === this.ctx.runState.biomeId,
@@ -1157,7 +1160,8 @@ export class DungeonSessionController {
             const highTier = biomeIngredients[biomeIngredients.length - 1] ?? biomeIngredients[0];
             if (highTier) {
               this.ctx.creditIngredient(highTier.id, 3);
-              bountyLabel = `密室全清 +3 ${highTier.nameZh}`;
+              bountyLabel = `+3 ${highTier.visual.icon} ${highTier.nameZh}`;
+              bountyShort = `🏆 +3 ${highTier.visual.icon} ${highTier.nameZh}`;
             }
           }
           if (bountyLabel) {
@@ -1172,27 +1176,26 @@ export class DungeonSessionController {
               lifeSec: 0.5,
               shape: 'confetti',
             });
+            // Single elevated floating reward callout well clear of combat/loot text
             this.ctx.renderer.effects.spawnFloatingText({
               x: player.x,
-              y: player.y - 64,
-              text: `✨ ${bountyLabel}！`,
-              color: '#fde047',
+              y: player.y - 84,
+              text: bountyShort,
+              color: '#fef08a',
               isCrit: true,
-              durationSec: 1.55,
+              durationSec: 1.75,
             });
           }
         }
-        this.ctx.renderer.effects.spawnFloatingText({
-          x: player.x,
-          y: player.y - 40,
-          text: '🔓 返回主厅之门已开启！',
-          color: '#fde047',
-          isCrit: true,
-          durationSec: 1.35,
-        });
+        // Dedicated centered banner so room-clear reward & door unlock never collide with loot/damage popups
+        this.ctx.showLayerBanner(
+          bountyLabel
+            ? `🏆 密室全清！奖励 ${bountyLabel} · 返回门已开`
+            : '🔓 密室清剿完成 · 返回主厅之门已开启',
+        );
         this.ctx.showNotice(
           bountyLabel
-            ? `🔓 密室清剿！${bountyLabel} · 返回主厅之门已解锁`
+            ? `🏆 密室全清奖励：${bountyLabel}（返回主厅之门已解锁）`
             : '🔓 室内怪物已清剿！返回主厅之门已解锁',
         );
         this.ctx.markSnapshotDirty();

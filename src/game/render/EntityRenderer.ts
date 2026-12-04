@@ -638,9 +638,18 @@ export class EntityRenderer {
       }
       ctx.restore();
 
-      // Enlarged recipe scroll sprite (~56px) with gentle breathing scale
+      // Enlarged recipe scroll sprite (~56px) at full 100% opacity with crisp warm medallion backing
       const scale = 1 + (pulse - 0.5) * 0.1;
       const sz = Math.max(54, scroll.radius * 2.55) * scale;
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      ctx.arc(scroll.x, y, sz * 0.45, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 251, 235, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+
       if (img) {
         ctx.drawImage(img, scroll.x - sz / 2, y - sz / 2, sz, sz);
       } else {

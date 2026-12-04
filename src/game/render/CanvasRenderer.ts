@@ -877,8 +877,10 @@ export class CanvasRenderer {
     if (alpha <= 0.005 || radius <= 1 || !this.isInView(x, y, radius)) return;
     const sprite = this.getGlowSprite(rgb);
     if (!sprite) return;
-    ctx.globalAlpha = alpha;
+    const prevAlpha = ctx.globalAlpha;
+    ctx.globalAlpha = prevAlpha * alpha;
     ctx.drawImage(sprite, x - radius, y - radius, radius * 2, radius * 2);
+    ctx.globalAlpha = prevAlpha;
   }
 
   /**

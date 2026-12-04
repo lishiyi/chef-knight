@@ -488,13 +488,14 @@ export class SpawnSystem implements IGameSystem {
         magnetized: false,
         collected: false,
       });
-      // 1 Elite + 5 Guards (6 total, biased toward mid/high-tier ingredients)
+      // 1 Elite + 7 Guards (8 total, biased toward mid/high-tier ingredients)
       spawnGuard(true, true);
-      for (let i = 0; i < 3; i += 1) {
+      for (let i = 0; i < 4; i += 1) {
         spawnGuard(true, false);
       }
-      spawnGuard(false, false);
-      spawnGuard(false, false);
+      for (let i = 0; i < 3; i += 1) {
+        spawnGuard(false, false);
+      }
     } else if (roomKind === 'curio') {
       // Pick 2 distinct curios so curio shrine rooms always feel rich and varied
       const pool = [...DUNGEON_CURIO_KINDS];
@@ -512,17 +513,20 @@ export class SpawnSystem implements IGameSystem {
           rng,
         });
       }
-      // 1 Elite + 4 Guards (5 total)
+      // 1 Elite + 6 Guards (7 total, half biased toward higher-tier ingredients)
       spawnGuard(false, true);
-      for (let i = 0; i < 4; i += 1) {
+      for (let i = 0; i < 3; i += 1) {
+        spawnGuard(true, false);
+      }
+      for (let i = 0; i < 3; i += 1) {
         spawnGuard(false, false);
       }
     } else {
-      // 'lair': High-tier rare ingredient ambush room + 1 bonus chest (2 Elites + 6 High-Tier Guards = 8 total)
+      // 'lair': High-tier rare ingredient ambush room + 1 bonus chest (2 Elites + 8 High-Tier Guards = 10 total)
       spawnChestHere();
       spawnGuard(true, true);
       spawnGuard(true, true);
-      for (let i = 0; i < 6; i += 1) {
+      for (let i = 0; i < 8; i += 1) {
         spawnGuard(true, false);
       }
     }

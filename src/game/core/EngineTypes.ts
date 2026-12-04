@@ -39,7 +39,7 @@ import type {
 import type { SoundManager } from './SoundManager';
 import type { StateMachine } from './StateMachine';
 
-export const ROOM_FIRST_VISIT_BONUS_SEC = 8;
+export const ROOM_FIRST_VISIT_BONUS_SEC = 5;
 export const ROOM_TRANSITION_FREEZE_SEC = 0.18;
 export const ROOM_TRANSITION_COOLDOWN_SEC = 0.5;
 

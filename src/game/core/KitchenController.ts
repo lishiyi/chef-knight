@@ -67,13 +67,50 @@ export class KitchenController {
     return true;
   }
 
+  /** Returns active Gourmet Critic recipe IDs that still need more bowls cooked (excluding already delivered + cooked-in-hand). */
+  getPriorityCriticCookRecipeIds(): string[] {
+    const critic = this.ctx.saveData.gourmetCritic;
+    if (!critic || !critic.active || critic.items.length === 0) {
+      return [];
+    }
+    return critic.items
+      .filter((item) => {
+        const cookedInHand = this.ctx.saveData.cookedDishes[item.recipeId] ?? 0;
+        return item.deliveredCount + cookedInHand < item.requiredCount;
+      })
+      .map((item) => item.recipeId);
+  }
+
+  /** Returns active Gourmet Critic recipe IDs that still need to be served/delivered. */
+  getPriorityCriticServeRecipeIds(): string[] {
+    const critic = this.ctx.saveData.gourmetCritic;
+    if (!critic || !critic.active || critic.items.length === 0) {
+      return [];
+    }
+    return critic.items
+      .filter((item) => item.deliveredCount < item.requiredCount)
+      .map((item) => item.recipeId);
+  }
+
   triggerCookNow(): boolean {
     if (this.ctx.sceneMachine.state !== 'kitchen') {
       return false;
     }
+    // If an active Gourmet Critic dish still needs more bowls and ingredients are available, prioritize cooking it first!
+    const criticPriorityIds = this.getPriorityCriticCookRecipeIds();
+    let targetRecipeId = this.ctx.saveData.selectedRecipeId;
+    for (const cid of criticPriorityIds) {
+      if (!this.ctx.saveData.unlockedRecipes.includes(cid)) continue;
+      const def = RECIPES_BY_ID.get(cid);
+      if (def && hasIngredientsForRecipe(def, this.ctx.saveData.inventory)) {
+        targetRecipeId = cid;
+        break;
+      }
+    }
+
     const player = this.ctx.movementSystem.getPlayerState();
     const result = this.ctx.cookingSystem.tryStartCooking({
-      recipeId: this.ctx.saveData.selectedRecipeId,
+      recipeId: targetRecipeId,
       unlockedRecipes: this.ctx.saveData.unlockedRecipes,
       inventory: this.ctx.saveData.inventory,
       cookSpeedMult: this.ctx.effectiveStats.cookSpeedMult,
@@ -82,6 +119,14 @@ export class KitchenController {
       onCookStarted: (recipe) => this.handleCookStarted(recipe),
     });
     if (result.started) {
+      if (this.ctx.saveData.selectedRecipeId !== targetRecipeId) {
+        this.ctx.saveData.selectedRecipeId = targetRecipeId;
+        this.ctx.kitchenCacheDirty = true;
+        const switched = RECIPES_BY_ID.get(targetRecipeId);
+        if (switched) {
+          this.ctx.showNotice(`🎩 优先烹煮评论家特单「${switched.nameZh}」`);
+        }
+      }
       this.ctx.saveManager.flushNow(this.ctx.saveData);
       this.ctx.flushSnapshotNow();
       return true;
@@ -154,6 +199,7 @@ export class KitchenController {
       serveSpeedMult: this.ctx.effectiveStats.serveSpeedMult,
       masterSpiceLevel: this.ctx.effectiveStats.masterSpiceLevel,
       featuredRecipeId: this.ctx.featuredRecipeId,
+      priorityRecipeIds: this.getPriorityCriticServeRecipeIds(),
       seasoningState: this.ctx.saveData,
       sourceX,
       sourceY,

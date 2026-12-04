@@ -13,6 +13,7 @@ import {
   findSynergyMatchForCandidate,
   getCriticGreenGemSubsidy,
   type OfferedBlessing,
+  RECIPES_BY_ID,
   rollBlessingChoices,
   rollGourmetCriticOrder,
 } from '@/data';
@@ -300,5 +301,68 @@ describe('Phase 2D: 6 Blessing Synergies & Reworked 3-Day Gourmet Critic', () =>
     expect(engine.getSnapshot().gourmetCritic.reputationDishesRemaining).toBe(
       CRITIC_REPUTATION_DISHES - 1,
     );
+  });
+
+  it('prioritizes cooking affordable Gourmet Critic dishes before non-critic recipes and stops once quota is cooked', () => {
+    const engine = createTestEngine();
+    engine.goToScene('kitchen');
+    expect(engine.triggerDebugCriticVisit()).toBe(true);
+
+    const criticItems = engine.getSnapshot().gourmetCritic.items;
+    expect(criticItems.length).toBe(2);
+    const firstCriticId = criticItems[0]!.recipeId;
+    const secondCriticId = criticItems[1]!.recipeId;
+    const criticIdSet = new Set([firstCriticId, secondCriticId]);
+
+    // Pick a different unlocked recipe (e.g. from Biome 1/2) that is NOT requested by the critic
+    const nonCriticRecipe = engine
+      .getSnapshot()
+      .unlockedRecipes.find((id) => !criticIdSet.has(id))!;
+    expect(nonCriticRecipe).toBeDefined();
+
+    // Grant abundant ingredients for both critic dishes AND the non-critic recipe
+    for (const rid of [firstCriticId, secondCriticId, nonCriticRecipe]) {
+      const def = RECIPES_BY_ID.get(rid)!;
+      for (const req of def.ingredients) {
+        engine.grantDebugIngredient(req.ingredientId, req.quantity * 5);
+      }
+    }
+
+    // Select the non-critic recipe explicitly, then cook -> cauldron MUST prioritize the first cookable critic dish!
+    expect(engine.selectRecipe(nonCriticRecipe)).toBe(true);
+    expect(engine.triggerCookNow()).toBe(true);
+    expect(engine.getSnapshot().cooking.cookingRecipeId).toBe(firstCriticId);
+    expect(engine.getSnapshot().cooking.activeRecipeId).toBe(firstCriticId);
+
+    // Finish boiling all required bowls for firstCriticId (requiredCount bowls in hand)
+    const stepCook = (sec: number) => {
+      const steps = Math.ceil(sec / (1 / 60));
+      for (let s = 0; s < steps; s += 1) {
+        engine.stepSimulationForTest(1 / 60);
+      }
+    };
+    stepCook(5.0);
+    for (let i = 1; i < criticItems[0]!.requiredCount; i += 1) {
+      expect(engine.triggerCookNow()).toBe(true);
+      expect(engine.getSnapshot().cooking.cookingRecipeId).toBe(firstCriticId);
+      stepCook(5.0);
+    }
+
+    // Once firstCriticId has enough cooked bowls in hand, next cook MUST automatically prioritize secondCriticId!
+    expect(engine.triggerCookNow()).toBe(true);
+    expect(engine.getSnapshot().cooking.cookingRecipeId).toBe(secondCriticId);
+    stepCook(5.0);
+    for (let i = 1; i < criticItems[1]!.requiredCount; i += 1) {
+      expect(engine.triggerCookNow()).toBe(true);
+      expect(engine.getSnapshot().cooking.cookingRecipeId).toBe(secondCriticId);
+      stepCook(5.0);
+    }
+
+    // Once ALL critic dishes are prepared in hand, selecting nonCriticRecipe cooks nonCriticRecipe normally!
+    expect(engine.selectRecipe(nonCriticRecipe)).toBe(true);
+    expect(engine.triggerCookNow()).toBe(true);
+    expect(engine.getSnapshot().cooking.cookingRecipeId).toBe(nonCriticRecipe);
+
+    engine.destroy();
   });
 });

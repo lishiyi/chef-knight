@@ -59,7 +59,7 @@ describe('Phase 2A/2E: Multi-Room Dungeon Exploration (Random 0–2 Side Chamber
     expect(sideKinds.has('treasure')).toBe(true);
     expect(sideKinds.has('curio')).toBe(true);
 
-    // Enter the treasure room and verify +8s first-visit bonus, treasure chests, expanded guards (6), and reciprocal hub exit
+    // Enter the treasure room and verify +5s first-visit bonus, treasure chests, expanded guards (8), and reciprocal hub exit
     const treasureDoor = hubExits.find((e) => e.targetKind === 'treasure')!;
     const timeBefore = engine.getSnapshot().run.timeRemainingSec;
     expect(engine.enterAdjacentRoom(treasureDoor.direction)).toBe(true);
@@ -68,9 +68,9 @@ describe('Phase 2A/2E: Multi-Room Dungeon Exploration (Random 0–2 Side Chamber
     expect(inTreasure.run.roomMap.currentRoomId).toBe(treasureDoor.targetRoomId);
     expect(inTreasure.run.roomMap.currentRoomKind).toBe('treasure');
     expect(inTreasure.run.roomMap.roomsExplored).toBe(1);
-    expect(inTreasure.run.timeRemainingSec).toBeCloseTo(timeBefore + 8, 2);
+    expect(inTreasure.run.timeRemainingSec).toBeCloseTo(timeBefore + 5, 2);
     expect(inTreasure.diagnostics.chestCount).toBeGreaterThanOrEqual(2);
-    expect(inTreasure.diagnostics.enemyCount).toBeGreaterThanOrEqual(6);
+    expect(inTreasure.diagnostics.enemyCount).toBeGreaterThanOrEqual(8);
 
     // Timer stays frozen during the 0.18s room transition fade
     const frozenTime = inTreasure.run.timeRemainingSec;
@@ -84,12 +84,15 @@ describe('Phase 2A/2E: Multi-Room Dungeon Exploration (Random 0–2 Side Chamber
     expect(engine.getSnapshot().run.roomMap.doorsLocked).toBe(true);
     expect(engine.enterAdjacentRoom(returnDir)).toBe(false);
 
-    // Defeat all guards in the treasure room -> return door unlocks & grants +2 Green Gem clear bounty!
+    // Defeat all guards in the treasure room -> return door unlocks, grants +2 Green Gem bounty & shows clear banner!
     const gemsBeforeClear = engine.getSnapshot().currencies.greenGems;
     engine.clearScreenEnemies();
-    expect(engine.getSnapshot().diagnostics.enemyCount).toBe(0);
-    expect(engine.getSnapshot().run.roomMap.doorsLocked).toBe(false);
-    expect(engine.getSnapshot().currencies.greenGems).toBeGreaterThanOrEqual(gemsBeforeClear + 2);
+    const afterTreasureClear = engine.getSnapshot();
+    expect(afterTreasureClear.diagnostics.enemyCount).toBe(0);
+    expect(afterTreasureClear.run.roomMap.doorsLocked).toBe(false);
+    expect(afterTreasureClear.currencies.greenGems).toBeGreaterThanOrEqual(gemsBeforeClear + 2);
+    expect(afterTreasureClear.layerBanner?.text).toContain('密室全清');
+    expect(afterTreasureClear.layerBanner?.text).toContain('+2');
 
     // Return to hub -> the explored treasure room door permanently seals so you cannot re-enter!
     expect(engine.enterAdjacentRoom(returnDir)).toBe(true);
@@ -102,21 +105,23 @@ describe('Phase 2A/2E: Multi-Room Dungeon Exploration (Random 0–2 Side Chamber
     expect(engine.enterAdjacentRoom(treasureDoor.direction)).toBe(false);
     expect(engine.getSnapshot().run.roomMap.currentRoomId).toBe('hub');
 
-    // Visit the Curio Shrine room -> spawns 2 distinct curios, 5 guards & grants second +8s
+    // Visit the Curio Shrine room -> spawns 2 distinct curios, 7 guards & grants second +5s
     const curioDoor = engine.getCurrentRoomExits().find((e) => e.targetKind === 'curio')!;
     const timeBeforeCurio = engine.getSnapshot().run.timeRemainingSec;
     expect(engine.enterAdjacentRoom(curioDoor.direction)).toBe(true);
     const inCurio = engine.getSnapshot();
     expect(inCurio.run.roomMap.currentRoomKind).toBe('curio');
     expect(inCurio.run.roomMap.roomsExplored).toBe(2);
-    expect(inCurio.run.timeRemainingSec).toBeCloseTo(timeBeforeCurio + 8, 2);
-    expect(inCurio.diagnostics.enemyCount).toBeGreaterThanOrEqual(5);
+    expect(inCurio.run.timeRemainingSec).toBeCloseTo(timeBeforeCurio + 5, 2);
+    expect(inCurio.diagnostics.enemyCount).toBeGreaterThanOrEqual(7);
     expect(inCurio.run.roomMap.doorsLocked).toBe(true);
 
-    // Clearing Curio room awards +1 Spice Bag clear bounty
+    // Clearing Curio room awards +1 Spice Bag clear bounty & shows clear banner
     const spiceBeforeClear = engine.getSnapshot().cooking.seasoningBags;
     engine.clearScreenEnemies();
-    expect(engine.getSnapshot().cooking.seasoningBags).toBeGreaterThanOrEqual(spiceBeforeClear + 1);
+    const afterCurioClear = engine.getSnapshot();
+    expect(afterCurioClear.cooking.seasoningBags).toBeGreaterThanOrEqual(spiceBeforeClear + 1);
+    expect(afterCurioClear.layerBanner?.text).toContain('密室全清');
 
     engine.destroy();
   });

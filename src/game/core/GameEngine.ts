@@ -461,15 +461,21 @@ export class GameEngine {
           this.rollFeaturedRecipe();
           this.syncGourmetCriticVisit();
           const preferredBiome = this.lastRunSummary?.biomeId ?? this.saveData.selectedBiomeId;
-          const bestInBiome = getBestAffordableRecipeId(
+          const criticPriorityIds = this.kitchenController.getPriorityCriticCookRecipeIds();
+          const bestRecipe = getBestAffordableRecipeId(
             this.saveData.unlockedRecipes,
             this.saveData.inventory,
             preferredBiome,
+            criticPriorityIds,
           );
+          const isCriticPick = Boolean(bestRecipe && criticPriorityIds.includes(bestRecipe));
           const curRec = RECIPES_BY_ID.get(this.saveData.selectedRecipeId);
           const curAffordable = curRec ? canAffordRecipe(curRec, this.saveData.inventory) : false;
-          if (bestInBiome && (!curAffordable || curRec?.biomeId !== preferredBiome)) {
-            this.saveData.selectedRecipeId = bestInBiome;
+          if (
+            bestRecipe &&
+            (isCriticPick || !curAffordable || curRec?.biomeId !== preferredBiome)
+          ) {
+            this.saveData.selectedRecipeId = bestRecipe;
           }
           this.kitchenCacheDirty = true;
           this.slowMoTimerSec = 0;
@@ -2162,6 +2168,8 @@ export class GameEngine {
         selectedRecipeId: this.saveData.selectedRecipeId,
         featuredRecipeId: this.featuredRecipeId,
         preferredBiomeId: this.lastRunSummary?.biomeId ?? this.saveData.selectedBiomeId,
+        priorityCookRecipeIds: this.kitchenController.getPriorityCriticCookRecipeIds(),
+        priorityServeRecipeIds: this.kitchenController.getPriorityCriticServeRecipeIds(),
         unlockedRecipes: this.saveData.unlockedRecipes,
         inventory: this.saveData.inventory,
         cookedDishes: this.saveData.cookedDishes,
@@ -2172,7 +2180,7 @@ export class GameEngine {
         dishPriceMult: this.effectiveStats.dishPriceMult,
         seasoningUnlocked: this.effectiveStats.seasoningUnlocked,
         seasoningState: this.saveData,
-        onAutoFallbackRecipe: (fallbackId) => {
+        onAutoFallbackRecipe: (fallbackId, reason) => {
           if (
             fallbackId &&
             this.saveData.selectedRecipeId !== fallbackId &&
@@ -2182,7 +2190,11 @@ export class GameEngine {
             this.saveManager.markDirty();
             const fallbackDef = RECIPES_BY_ID.get(fallbackId);
             if (fallbackDef) {
-              this.showNotice(`🍲 原菜食材已用尽，大锅已自动切至「${fallbackDef.nameZh}」`);
+              this.showNotice(
+                reason === 'critic'
+                  ? `🎩 优先烹煮评论家特单「${fallbackDef.nameZh}」`
+                  : `🍲 原菜食材已用尽，大锅已自动切至「${fallbackDef.nameZh}」`,
+              );
             }
           }
           this.kitchenCacheDirty = true;

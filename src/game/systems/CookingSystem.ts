@@ -160,14 +160,25 @@ export function getHighestUnlockedRecipeId(unlockedRecipeIds: readonly string[])
 
 /**
  * Returns the highest-tier unlocked recipe the chef can currently afford with
- * their inventory. When `preferredBiomeId` is provided, prioritizes affordable
- * recipes from that biome first (matching Steam Chef Knight's return-from-run auto-select).
+ * their inventory. When `priorityRecipeIds` is provided (e.g., active Gourmet Critic
+ * unfulfilled orders), prioritizes the first unlocked affordable priority recipe.
+ * Otherwise prioritizes affordable recipes from `preferredBiomeId` first.
  */
 export function getBestAffordableRecipeId(
   unlockedRecipeIds: readonly string[],
   inventory: Readonly<Record<string, number>>,
   preferredBiomeId?: BiomeId,
+  priorityRecipeIds?: readonly string[],
 ): string | null {
+  if (priorityRecipeIds && priorityRecipeIds.length > 0) {
+    for (const id of priorityRecipeIds) {
+      if (!unlockedRecipeIds.includes(id)) continue;
+      const def = RECIPES_BY_ID.get(id);
+      if (def && canAffordRecipe(def, inventory)) {
+        return def.id;
+      }
+    }
+  }
   let bestPreferred: RecipeDef | null = null;
   let bestOverall: RecipeDef | null = null;
   for (const id of unlockedRecipeIds) {
@@ -193,12 +204,25 @@ export function getTotalCookedCount(cookedDishes: Readonly<Record<string, number
   return total;
 }
 
-/** Picks the highest effective value cooked dish currently carried by the chef (accounting for Today's Featured 1.8x). */
+/**
+ * Picks the best cooked dish currently carried by the chef:
+ * prioritizes any unfulfilled Gourmet Critic dish first, then highest effective value.
+ */
 export function pickBestDishToServe(
   cookedDishes: Readonly<Record<string, number>>,
   featuredRecipeId?: string | null,
   recipeCookCounts?: Readonly<Record<string, number>>,
+  priorityRecipeIds?: readonly string[],
 ): RecipeDef | null {
+  if (priorityRecipeIds && priorityRecipeIds.length > 0) {
+    for (const id of priorityRecipeIds) {
+      if ((cookedDishes[id] ?? 0) <= 0) continue;
+      const def = RECIPES_BY_ID.get(id);
+      if (def) {
+        return def;
+      }
+    }
+  }
   let best: RecipeDef | null = null;
   let bestEffectivePrice = -1;
   for (const [recipeId, qty] of Object.entries(cookedDishes)) {
@@ -498,6 +522,7 @@ export class CookingSystem implements IGameSystem {
     masterSpiceLevel?: number;
     featuredRecipeId?: string | null;
     preferredRecipeId?: string | null;
+    priorityRecipeIds?: readonly string[];
     skipFlyingArc?: boolean;
     bypassCooldown?: boolean;
     seasoningState?: { seasonedDishCount: number };
@@ -526,7 +551,12 @@ export class CookingSystem implements IGameSystem {
         : null;
     const recipe =
       preferredDef ??
-      pickBestDishToServe(options.cookedDishes, options.featuredRecipeId, options.recipeCookCounts);
+      pickBestDishToServe(
+        options.cookedDishes,
+        options.featuredRecipeId,
+        options.recipeCookCounts,
+        options.priorityRecipeIds,
+      );
     if (!recipe) {
       return { served: false, reason: 'no_dishes' };
     }
@@ -645,6 +675,8 @@ export class CookingSystem implements IGameSystem {
     selectedRecipeId: string;
     featuredRecipeId?: string | null;
     preferredBiomeId?: BiomeId;
+    priorityCookRecipeIds?: readonly string[];
+    priorityServeRecipeIds?: readonly string[];
     unlockedRecipes: readonly string[];
     inventory: Record<string, number>;
     cookedDishes: Record<string, number>;
@@ -655,7 +687,7 @@ export class CookingSystem implements IGameSystem {
     dishPriceMult: number;
     seasoningUnlocked?: boolean;
     seasoningState?: { seasoningBags: number; seasonedDishCount: number };
-    onAutoFallbackRecipe?: (recipeId: string) => void;
+    onAutoFallbackRecipe?: (recipeId: string, reason?: 'critic' | 'fallback') => void;
     rng?: () => number;
     callbacks: KitchenStepCallbacks;
   }): boolean {
@@ -678,6 +710,8 @@ export class CookingSystem implements IGameSystem {
       selectedRecipeId,
       featuredRecipeId = null,
       preferredBiomeId,
+      priorityCookRecipeIds,
+      priorityServeRecipeIds,
       unlockedRecipes,
       inventory,
       cookedDishes,
@@ -805,8 +839,21 @@ export class CookingSystem implements IGameSystem {
     if (canCookAuto && this.activeCook === null) {
       const srcX = nearCauldron ? cookSourceX : 608;
       const srcY = nearCauldron ? cookSourceY : 552;
+      // Prioritize any cookable Gourmet Critic order dish before normal selectedRecipeId
+      let priorityTargetId: string | null = null;
+      if (priorityCookRecipeIds && priorityCookRecipeIds.length > 0) {
+        for (const cid of priorityCookRecipeIds) {
+          if (!unlockedRecipes.includes(cid)) continue;
+          const def = RECIPES_BY_ID.get(cid);
+          if (def && canAffordRecipe(def, inventory)) {
+            priorityTargetId = cid;
+            break;
+          }
+        }
+      }
+      const primaryRecipeId = priorityTargetId ?? selectedRecipeId;
       let res = this.tryStartCooking({
-        recipeId: selectedRecipeId,
+        recipeId: primaryRecipeId,
         unlockedRecipes,
         inventory,
         cookSpeedMult,
@@ -814,9 +861,17 @@ export class CookingSystem implements IGameSystem {
         sourceY: srcY,
         onCookStarted: callbacks.onCookStarted,
       });
+      if (res.started && priorityTargetId && priorityTargetId !== selectedRecipeId) {
+        onAutoFallbackRecipe?.(priorityTargetId, 'critic');
+      }
       // If selected recipe ran out of ingredients mid-batch, automatically cook the next best affordable recipe
       if (!res.started && res.reason === 'missing_ingredients') {
-        const fallbackId = getBestAffordableRecipeId(unlockedRecipes, inventory, preferredBiomeId);
+        const fallbackId = getBestAffordableRecipeId(
+          unlockedRecipes,
+          inventory,
+          preferredBiomeId,
+          priorityCookRecipeIds,
+        );
         if (fallbackId && fallbackId !== selectedRecipeId) {
           res = this.tryStartCooking({
             recipeId: fallbackId,
@@ -828,7 +883,7 @@ export class CookingSystem implements IGameSystem {
             onCookStarted: callbacks.onCookStarted,
           });
           if (res.started) {
-            onAutoFallbackRecipe?.(fallbackId);
+            onAutoFallbackRecipe?.(fallbackId, 'fallback');
           }
         }
       }
@@ -866,6 +921,7 @@ export class CookingSystem implements IGameSystem {
         serveSpeedMult,
         masterSpiceLevel,
         featuredRecipeId,
+        priorityServeRecipeIds,
         seasoningState,
         rng,
         onDishServed: callbacks.onDishServed,
@@ -883,6 +939,7 @@ export class CookingSystem implements IGameSystem {
         serveSpeedMult,
         masterSpiceLevel,
         featuredRecipeId,
+        priorityRecipeIds: priorityServeRecipeIds,
         seasoningState,
         sourceX: serveSourceX,
         sourceY: serveSourceY,
@@ -906,6 +963,7 @@ export class CookingSystem implements IGameSystem {
     serveSpeedMult: number;
     masterSpiceLevel: number;
     featuredRecipeId: string | null;
+    priorityServeRecipeIds?: readonly string[];
     seasoningState?: { seasonedDishCount: number };
     rng: () => number;
     onDishServed: KitchenStepCallbacks['onDishServed'];
@@ -919,6 +977,7 @@ export class CookingSystem implements IGameSystem {
       serveSpeedMult,
       masterSpiceLevel,
       featuredRecipeId,
+      priorityServeRecipeIds,
       seasoningState,
       rng,
       onDishServed,
@@ -971,6 +1030,7 @@ export class CookingSystem implements IGameSystem {
         masterSpiceLevel,
         featuredRecipeId,
         preferredRecipeId: waiter.carryingDishId,
+        priorityRecipeIds: priorityServeRecipeIds,
         skipFlyingArc: true,
         bypassCooldown: true,
         seasoningState,
@@ -1003,7 +1063,14 @@ export class CookingSystem implements IGameSystem {
       const availableUnclaimed = Math.max(0, totalCooked - otherCarriers);
       const hasWork = availableUnclaimed > 0 || this.activeCook !== null;
       const bestDish =
-        availableUnclaimed > 0 ? pickBestDishToServe(cookedDishes, featuredRecipeId) : null;
+        availableUnclaimed > 0
+          ? pickBestDishToServe(
+              cookedDishes,
+              featuredRecipeId,
+              recipeCookCounts,
+              priorityServeRecipeIds,
+            )
+          : null;
       const seasonedDishCount = seasoningState?.seasonedDishCount ?? 0;
 
       const moveToward = (tx: number, ty: number, curveDepthY: number): boolean => {
