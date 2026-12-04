@@ -19,8 +19,10 @@ import {
   getIngredientSpriteUrl,
   getSignatureSpriteUrl,
   getStationSpriteUrl,
+  getTrophySpriteUrl,
   INGREDIENTS_BY_ID,
   RECIPES_BY_ID,
+  TROPHIES_BY_ID,
   type BiomeId,
   type GraphicsQuality,
 } from '@/data';
@@ -106,6 +108,7 @@ export interface KitchenRenderState {
   readonly goblinCookCount: number;
   readonly goblinServerCount: number;
   readonly claimableQuestCount: number;
+  readonly collectedTrophyIds?: readonly string[];
   readonly customers: readonly GoblinCustomer[];
   readonly departingCustomers: readonly DepartingGoblin[];
   readonly flyingDishes?: readonly FlyingDishArc[];
@@ -442,13 +445,18 @@ export class CanvasRenderer {
     );
 
     if (scene === 'kitchen') {
-      // Back-row 2.5D kitchen stations & Dish Pickup Bench sit behind the foreground brick walkway
-      this.drawKitchenDishBench(ctx, payload.kitchenState);
+      // Back-row 2.5D kitchen stations (including the Trophy Cabinet) sit behind the foreground brick walkway
       this.drawObstacles(
         ctx,
         layout.obstacles,
         layout.biomeId,
         payload.kitchenState.seasoningUnlocked,
+      );
+      this.drawTrophyCabinetShelves(
+        ctx,
+        layout.obstacles,
+        payload.kitchenState,
+        elapsedSec,
       );
       this.drawCauldronOverlay(ctx, layout.obstacles, payload.kitchenState, elapsedSec);
       this.drawKitchenHints(ctx, layout.obstacles, payload.kitchenState, elapsedSec);
@@ -958,45 +966,115 @@ export class CanvasRenderer {
     }
   }
 
-  /** Hand-drawn wooden Kitchen Prep Table sitting between the Seasoning Table and Cauldron. */
-  private drawKitchenDishBench(
+  /**
+   * Renders up to 6 collected miniature WebP trophies seated on the 3 interior
+   * oak shelves behind the Trophy Cabinet's glass doors, plus a golden count badge.
+   */
+  private drawTrophyCabinetShelves(
     ctx: CanvasRenderingContext2D,
-    _kitchen: KitchenRenderState,
+    obstacles: readonly RectObstacle[],
+    kitchen: KitchenRenderState,
+    elapsedSec: number,
   ): void {
-    const prepImg = this.assets.getReady(CORE_SPRITES.stationPrepTable);
-    // Positioned cleanly between Seasoning Table (x=378..490) and Cauldron (x=622..790), feet grounded at y=564
-    const drawW = 124;
-    const drawH = 93;
-    const drawX = 496;
-    const drawY = 564 - drawH + 3;
-    const contactY = drawY + drawH - 5;
+    const cabinet = obstacles.find((o) => o.id === 'station_trophy_cabinet');
+    if (!cabinet) return;
+
+    const collectedIds = kitchen.collectedTrophyIds ?? [];
+    if (collectedIds.length === 0) return;
+
+    const stationUrl = getStationSpriteUrl(cabinet.id);
+    const stationImg = stationUrl ? this.assets.getReady(stationUrl) : null;
+    const boxW = cabinet.width + 14;
+    const boxH = cabinet.height + 16;
+    const { w: natW, h: natH } = stationImg
+      ? getImageNaturalSize(stationImg, boxW, boxH)
+      : { w: 202, h: 320 };
+    const scale = Math.min(boxW / natW, boxH / natH);
+    const drawW = natW * scale;
+    const drawH = natH * scale;
+    const drawX = cabinet.x + (cabinet.width - drawW) / 2;
+    const drawY = cabinet.y + cabinet.height - drawH + 10;
+
+    // Prioritize Boss trophies on the top shelves, followed by most impressive elite trophies
+    const orderedIds = [...collectedIds]
+      .filter((id) => TROPHIES_BY_ID.has(id))
+      .sort((a, b) => {
+        const ta = TROPHIES_BY_ID.get(a)!;
+        const tb = TROPHIES_BY_ID.get(b)!;
+        if (ta.sourceKind !== tb.sourceKind) {
+          return ta.sourceKind === 'boss' ? -1 : 1;
+        }
+        return b.localeCompare(a);
+      })
+      .slice(0, 6);
+
+    // 6 glass-door shelf slots (left pane & right pane across top/mid/bottom oak shelves)
+    const shelfSlots: readonly { readonly rx: number; readonly ry: number }[] = [
+      { rx: 0.265, ry: 0.362 },
+      { rx: 0.595, ry: 0.362 },
+      { rx: 0.265, ry: 0.548 },
+      { rx: 0.595, ry: 0.548 },
+      { rx: 0.265, ry: 0.722 },
+      { rx: 0.595, ry: 0.722 },
+    ];
 
     ctx.save();
-    if (prepImg) {
-      // Soft ambient under-shelf shadow + grounded leg contact shadows matching neighboring stations
-      this.drawSoftContactShadow(ctx, drawX + drawW * 0.5, contactY - 3, drawW * 0.44, 7.5, 0.28);
-      this.drawSoftContactShadow(ctx, drawX + drawW * 0.29, contactY + 1, 16, 4.5, 0.44);
-      this.drawSoftContactShadow(ctx, drawX + drawW * 0.87, contactY - 4, 14, 4.2, 0.4);
-      ctx.drawImage(prepImg, drawX, drawY, drawW, drawH);
+    // Subtle warm museum showcase shimmer inside glass cabinet
+    const warmGlow = this.getGlowSprite('251,191,36');
+    if (warmGlow) {
+      ctx.save();
+      ctx.globalAlpha = 0.18 + 0.05 * Math.sin(elapsedSec * 2.2);
+      ctx.drawImage(
+        warmGlow,
+        drawX + drawW * 0.08,
+        drawY + drawH * 0.22,
+        drawW * 0.74,
+        drawH * 0.56,
+      );
       ctx.restore();
-      return;
     }
 
-    // Lightweight vector fallback while image finishes loading
-    const bx = 516;
-    const by = 524;
-    const bw = 82;
-    this.drawSoftContactShadow(ctx, bx + bw / 2, by + 35, bw * 0.5, 6.5, 0.24);
-    ctx.strokeStyle = '#1b1416';
-    ctx.lineWidth = 3.2;
-    ctx.fillStyle = '#7c4724';
-    ctx.fillRect(bx + 10, by + 14, 10, 22);
-    ctx.strokeRect(bx + 10, by + 14, 10, 22);
-    ctx.fillRect(bx + bw - 20, by + 14, 10, 22);
-    ctx.strokeRect(bx + bw - 20, by + 14, 10, 22);
-    ctx.fillStyle = '#b4713c';
-    this.fillRoundedRect(ctx, bx, by + 4, bw, 13, 4);
-    this.strokeRoundedRect(ctx, bx, by + 4, bw, 13, 4);
+    const iconSize = Math.round(drawW * 0.255);
+    for (let i = 0; i < orderedIds.length; i += 1) {
+      const trophyId = orderedIds[i]!;
+      const slot = shelfSlots[i]!;
+      const img = this.assets.getReady(getTrophySpriteUrl(trophyId));
+      const sx = drawX + drawW * slot.rx;
+      const sy = drawY + drawH * slot.ry;
+
+      if (img) {
+        ctx.save();
+        // Tiny shelf contact shadow beneath each trophy base
+        ctx.fillStyle = 'rgba(20, 10, 4, 0.36)';
+        ctx.beginPath();
+        ctx.ellipse(sx, sy + 1, iconSize * 0.36, 2.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.drawImage(
+          img,
+          sx - iconSize / 2,
+          sy - iconSize + 2,
+          iconSize,
+          iconSize,
+        );
+        ctx.restore();
+      }
+    }
+
+    // Small golden collection counter badge perched cleanly at top-right corner of the cabinet
+    const badgeText = `${collectedIds.length}/${TROPHIES_BY_ID.size}`;
+    ctx.font = '800 9.5px ui-monospace, SFMono-Regular, monospace';
+    const bw = Math.max(36, ctx.measureText(badgeText).width + 10);
+    const bx = drawX + drawW - bw + 2;
+    const by = drawY + 6;
+    ctx.fillStyle = 'rgba(43, 21, 7, 0.92)';
+    this.fillRoundedRect(ctx, bx, by, bw, 16, 6);
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 1.6;
+    this.strokeRoundedRect(ctx, bx, by, bw, 16, 6);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fde68a';
+    ctx.fillText(badgeText, bx + bw / 2, by + 8.5);
     ctx.restore();
   }
 

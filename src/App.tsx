@@ -66,6 +66,11 @@ const SettingsModal = lazy(() =>
 const SkillTreeModal = lazy(() =>
   import('@/ui/SkillTreeModal').then((m) => ({ default: m.SkillTreeModal })),
 );
+const TrophyCabinetModal = lazy(() =>
+  import('@/ui/TrophyCabinetModal').then((m) => ({
+    default: m.TrophyCabinetModal,
+  })),
+);
 
 interface WakeLockSentinelLike {
   release: () => Promise<void>;
@@ -291,6 +296,10 @@ export function App() {
   );
   const handleOpenBiomes = useCallback(() => engine.openModal('biomes'), [engine]);
   const handleOpenCooking = useCallback(() => engine.openModal('cooking'), [engine]);
+  const handleOpenTrophyCabinet = useCallback(
+    () => engine.openModal('trophy_cabinet'),
+    [engine],
+  );
   const handleOpenAchievements = useCallback(
     () => engine.openModal('achievements'),
     [engine],
@@ -429,6 +438,7 @@ export function App() {
         onOpenSkillTree={handleOpenSkillTree}
         onOpenBiomes={handleOpenBiomes}
         onOpenCooking={handleOpenCooking}
+        onOpenTrophyCabinet={handleOpenTrophyCabinet}
         onOpenAchievements={handleOpenAchievements}
         onOpenSettings={handleOpenSettings}
         onHostReunionFeast={handleHostReunionFeast}
@@ -523,6 +533,13 @@ export function App() {
         )}
         {activeModal === 'achievements' && (
           <AchievementsModal
+            open
+            snapshot={snapshot}
+            onClose={handleCloseModal}
+          />
+        )}
+        {activeModal === 'trophy_cabinet' && (
+          <TrophyCabinetModal
             open
             snapshot={snapshot}
             onClose={handleCloseModal}

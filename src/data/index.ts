@@ -23,6 +23,7 @@ export * from './recipes';
 export * from './enemies';
 export * from './bosses';
 export * from './blessings';
+export * from './collectibles';
 export * from './stages';
 export * from './upgrades';
 export * from './quests';

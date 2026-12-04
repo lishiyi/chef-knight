@@ -9,6 +9,7 @@ import type {
   Locale,
   OfferedBlessing,
   SignatureSkillId,
+  TrophyBonusTotals,
 } from '@/data';
 import type { ComputedStats } from '@/game/systems/ProgressionSystem';
 import type { GameSceneState, RunEndReason } from './EventBus';
@@ -23,6 +24,7 @@ export type ActiveModalKind =
   | 'quests'
   | 'biomes'
   | 'achievements'
+  | 'trophy_cabinet'
   | 'settings'
   | 'blessing'
   | 'ending';
@@ -100,6 +102,15 @@ export interface AchievementToastSnapshot {
   readonly achievementId: AchievementId;
   readonly name: string;
   readonly nameZh: string;
+}
+
+export interface TrophyToastSnapshot {
+  readonly id: number;
+  readonly trophyId: string;
+  readonly nameZh: string;
+  readonly sourceNameZh: string;
+  readonly isBoss: boolean;
+  readonly isNew: boolean;
 }
 
 export interface RunSummarySnapshot {
@@ -242,6 +253,7 @@ export interface ReadonlyGameSnapshot {
   readonly nearbyInteractable: NearbyInteractableSnapshot | null;
   readonly uiNotice: UiNoticeSnapshot | null;
   readonly achievementToast: AchievementToastSnapshot | null;
+  readonly trophyToast: TrophyToastSnapshot | null;
   readonly layerBanner: UiNoticeSnapshot | null;
   /** Contextual first-run onboarding guide banner (auto-hides once player buys first skill). */
   readonly onboardingHint: string | null;
@@ -264,6 +276,10 @@ export interface ReadonlyGameSnapshot {
   readonly enemyKillCounts: Readonly<Record<string, number>>;
   readonly bossKillCounts: Readonly<Record<string, number>>;
   readonly biomeBestRecords: Readonly<Partial<Record<BiomeId, BiomeBestRecord>>>;
+  readonly collectedTrophies: Readonly<Record<string, number>>;
+  readonly trophyPityCounts: Readonly<Record<string, number>>;
+  readonly trophyBonuses: TrophyBonusTotals;
+  readonly recipeCookCounts: Readonly<Record<string, number>>;
   readonly controlMode: ControlMode;
   readonly autoAttack: boolean;
   readonly gamepadConnected: boolean;

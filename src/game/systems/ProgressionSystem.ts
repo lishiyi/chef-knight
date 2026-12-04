@@ -4,6 +4,7 @@ import {
   PLAYER_BASE_STATS,
 } from '@/config/constants';
 import {
+  computeTrophyBonuses,
   QUEST_TEMPLATES,
   QUEST_TEMPLATES_BY_ID,
   SKILL_NODES_BY_ID,
@@ -217,19 +218,21 @@ export function areAllGrandSkillsMaxed(
  */
 export function computeEffectiveStats(
   skillLevels: Readonly<Record<string, number>>,
+  collectedTrophyIds: readonly string[] = [],
 ): ComputedStats {
+  const trophyBonuses = computeTrophyBonuses(collectedTrophyIds);
   let damageBase = PLAYER_BASE_STATS.baseDamage;
-  let damagePctBonus = 0;
+  let damagePctBonus = trophyBonuses.damageBonusPct;
   let attackSpeedBonus = 0;
   let attackArcDeg = PLAYER_BASE_STATS.attackArcDeg;
   let attackRange = PLAYER_BASE_STATS.attackRange;
   let maxHp = PLAYER_BASE_STATS.maxHp;
   let moveSpeedBonus = 0;
-  let runDurationSec = INITIAL_RUN_DURATION_SEC;
+  let runDurationSec = INITIAL_RUN_DURATION_SEC + trophyBonuses.runDurationBonusSec;
   let spawnDensityBonus = 0;
   let chestSpawnBonus = 0;
   let portalQuotaReduction = 0;
-  let dishPriceBonus = 0;
+  let dishPriceBonus = trophyBonuses.dishPriceBonusPct;
   let seasoningUnlocked = false;
   let greenGemBonus = 0;
   let pickupRadius = PLAYER_BASE_STATS.pickupRadius;
@@ -373,7 +376,7 @@ export function computeEffectiveStats(
     attackRange,
     maxHp,
     moveSpeedMult: 1 + moveSpeedBonus,
-    runDurationSec: Math.min(135, runDurationSec),
+    runDurationSec: Math.min(145, runDurationSec),
     spawnDensityMult: 1 + Math.min(1.6, spawnDensityBonus),
     chestSpawnBonus,
     portalQuotaMult: Math.max(0.75, 1 - portalQuotaReduction),

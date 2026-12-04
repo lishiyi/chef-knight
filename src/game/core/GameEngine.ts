@@ -22,8 +22,11 @@ import {
   BIOMES,
   BIOMES_BY_ID,
   BLESSINGS_BY_ID,
+  computeTrophyBonuses,
   ENEMIES_BY_ID,
   formatBlessingTitle,
+  getRecipeMastery,
+  getTrophyDropChance,
   INGREDIENTS_BY_ID,
   NEUTRAL_BLESSING_MODIFIERS,
   RECIPES,
@@ -32,6 +35,8 @@ import {
   SIGNATURE_SKILLS_BY_ID,
   SKILL_TREE_NODES,
   t,
+  TROPHIES_BY_ID,
+  TROPHY_BY_SOURCE_ID,
   validateGameData,
   type AchievementId,
   type AggregatedBlessingModifiers,
@@ -113,6 +118,7 @@ import type {
   ReunionFeastIngredientStatus,
   ReunionFeastSnapshot,
   RunSummarySnapshot,
+  TrophyToastSnapshot,
   UiNoticeSnapshot,
 } from './Snapshot';
 import { SoundManager } from './SoundManager';
@@ -250,6 +256,9 @@ export class GameEngine {
   private achievementToast: AchievementToastSnapshot | null = null;
   private achievementToastTimerSec = 0;
   private achievementToastSeq = 0;
+  private trophyToast: TrophyToastSnapshot | null = null;
+  private trophyToastTimerSec = 0;
+  private trophyToastSeq = 0;
   private layerBanner: UiNoticeSnapshot | null = null;
   private layerBannerTimerSec = 0;
   private layerBannerSeq = 0;
@@ -968,6 +977,7 @@ export class GameEngine {
         : 440;
     const result = this.cookingSystem.tryServeOne({
       cookedDishes: this.saveData.cookedDishes,
+      recipeCookCounts: this.saveData.recipeCookCounts,
       dishPriceMult: this.effectiveStats.dishPriceMult,
       serveSpeedMult: this.effectiveStats.serveSpeedMult,
       masterSpiceLevel: this.effectiveStats.masterSpiceLevel,
@@ -1291,6 +1301,46 @@ export class GameEngine {
     this.flushSnapshotNow();
   }
 
+  grantDebugTrophy(trophyId: string): boolean {
+    const trophy = TROPHIES_BY_ID.get(trophyId);
+    if (!trophy) return false;
+    const isNew = (this.saveData.collectedTrophies[trophy.id] ?? 0) === 0;
+    this.saveData.collectedTrophies[trophy.id] =
+      (this.saveData.collectedTrophies[trophy.id] ?? 0) + 1;
+    this.saveData.trophyPityCounts[trophy.id] = 0;
+    this.recomputeStats();
+    this.trophyToastSeq += 1;
+    this.trophyToast = {
+      id: this.trophyToastSeq,
+      trophyId: trophy.id,
+      nameZh: trophy.nameZh,
+      sourceNameZh: trophy.sourceNameZh,
+      isBoss: trophy.sourceKind === 'boss',
+      isNew,
+    };
+    this.trophyToastTimerSec = 4.2;
+    this.saveManager.save(this.saveData);
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+    return true;
+  }
+
+  setDebugRecipeCookCount(recipeId: string, count: number): boolean {
+    if (!RECIPES_BY_ID.has(recipeId) || !Number.isFinite(count) || count < 0) {
+      return false;
+    }
+    const safe = Math.floor(count);
+    if (safe === 0) {
+      delete this.saveData.recipeCookCounts[recipeId];
+    } else {
+      this.saveData.recipeCookCounts[recipeId] = safe;
+    }
+    this.saveManager.save(this.saveData);
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+    return true;
+  }
+
   healPlayerFull(): void {
     this.combatSystem.healPlayerFull();
     this.markSnapshotDirty();
@@ -1569,6 +1619,8 @@ export class GameEngine {
     this.lastRunSummary = null;
     this.achievementToast = null;
     this.achievementToastTimerSec = 0;
+    this.trophyToast = null;
+    this.trophyToastTimerSec = 0;
     if (this.sceneMachine.state !== 'title') {
       if (
         this.sceneMachine.state === 'dungeon' ||
@@ -1706,6 +1758,7 @@ export class GameEngine {
         : null,
       uiNotice: this.uiNotice ? { ...this.uiNotice } : null,
       achievementToast: this.achievementToast ? { ...this.achievementToast } : null,
+      trophyToast: this.trophyToast ? { ...this.trophyToast } : null,
       layerBanner: this.layerBanner ? { ...this.layerBanner } : null,
       onboardingHint: this.computeOnboardingHint(),
       currencies: { ...this.saveData.currencies },
@@ -1733,6 +1786,12 @@ export class GameEngine {
       enemyKillCounts: { ...this.saveData.enemyKillCounts },
       bossKillCounts: { ...this.saveData.bossKillCounts },
       biomeBestRecords: { ...this.saveData.biomeBestRecords },
+      collectedTrophies: { ...this.saveData.collectedTrophies },
+      trophyPityCounts: { ...this.saveData.trophyPityCounts },
+      trophyBonuses: computeTrophyBonuses(
+        Object.keys(this.saveData.collectedTrophies),
+      ),
+      recipeCookCounts: { ...this.saveData.recipeCookCounts },
       controlMode: this.saveData.settings.controlMode,
       autoAttack: this.saveData.settings.autoAttack,
       gamepadConnected: this.input.isGamepadConnected(),
@@ -1916,6 +1975,15 @@ export class GameEngine {
       if (this.achievementToastTimerSec <= 0) {
         this.achievementToast = null;
         this.achievementToastTimerSec = 0;
+        this.markSnapshotDirty();
+      }
+    }
+
+    if (this.trophyToastTimerSec > 0) {
+      this.trophyToastTimerSec -= dtSec;
+      if (this.trophyToastTimerSec <= 0) {
+        this.trophyToast = null;
+        this.trophyToastTimerSec = 0;
         this.markSnapshotDirty();
       }
     }
@@ -2525,6 +2593,7 @@ export class GameEngine {
         unlockedRecipes: this.saveData.unlockedRecipes,
         inventory: this.saveData.inventory,
         cookedDishes: this.saveData.cookedDishes,
+        recipeCookCounts: this.saveData.recipeCookCounts,
         cookSpeedMult: this.effectiveStats.cookSpeedMult,
         cauldronBatchSize: this.effectiveStats.cauldronBatchSize,
         cauldronBonusDishChance: this.effectiveStats.cauldronBonusDishChance,
@@ -2592,7 +2661,10 @@ export class GameEngine {
   }
 
   private recomputeStats(): void {
-    this.effectiveStats = computeEffectiveStats(this.saveData.skillLevels);
+    this.effectiveStats = computeEffectiveStats(
+      this.saveData.skillLevels,
+      Object.keys(this.saveData.collectedTrophies),
+    );
     this.combatSystem.syncPlayerStats(
       this.effectiveStats,
       this.damageDebugMult,
@@ -3671,6 +3743,73 @@ export class GameEngine {
       this.runState.layerKills += 1;
     }
 
+    // Rare Monster/Boss Trophy Drop with hidden bad-luck protection (25th elite / 10th boss guaranteed)
+    if (meta?.isBoss || meta?.isElite) {
+      const sourceId = meta.isBoss
+        ? (meta.bossId ?? BIOME_BOSS_BY_BIOME.get(this.runState.biomeId)?.id)
+        : enemyDefId;
+      const trophy = sourceId ? TROPHY_BY_SOURCE_ID.get(sourceId) : undefined;
+      if (trophy) {
+        const currentMiss = this.saveData.trophyPityCounts[trophy.id] ?? 0;
+        const dropChance = getTrophyDropChance(trophy.sourceKind, currentMiss);
+        if (Math.random() < dropChance) {
+          const isNew = (this.saveData.collectedTrophies[trophy.id] ?? 0) === 0;
+          this.saveData.collectedTrophies[trophy.id] =
+            (this.saveData.collectedTrophies[trophy.id] ?? 0) + 1;
+          this.saveData.trophyPityCounts[trophy.id] = 0;
+          this.saveManager.markDirty();
+          if (isNew) {
+            this.recomputeStats();
+          }
+          this.trophyToastSeq += 1;
+          this.trophyToast = {
+            id: this.trophyToastSeq,
+            trophyId: trophy.id,
+            nameZh: trophy.nameZh,
+            sourceNameZh: trophy.sourceNameZh,
+            isBoss: trophy.sourceKind === 'boss',
+            isNew,
+          };
+          this.trophyToastTimerSec = 4.2;
+          this.sound.play('upgrade');
+          this.renderer.effects.spawnShockwave({
+            x: meta.x,
+            y: meta.y,
+            radius: 110,
+            color: '#fbbf24',
+            durationSec: 0.48,
+          });
+          this.renderer.effects.spawnBurst({
+            x: meta.x,
+            y: meta.y - 16,
+            color: '#fde047',
+            count: 22,
+            speed: 190,
+            size: 5,
+            lifeSec: 0.72,
+            shape: 'spark',
+          });
+          this.renderer.effects.spawnFloatingText({
+            x: meta.x,
+            y: meta.y - 72,
+            text: `🏆 稀世奇珍「${trophy.nameZh}」！`,
+            color: '#fef08a',
+            isCrit: true,
+            durationSec: 1.6,
+          });
+          this.showNotice(
+            isNew
+              ? `🏆 获得新奇珍「${trophy.nameZh}」！已陈列至厨房展示柜`
+              : `🏆 再次获得奇珍「${trophy.nameZh}」！`,
+          );
+          this.markSnapshotDirty();
+        } else {
+          this.saveData.trophyPityCounts[trophy.id] = currentMiss + 1;
+          this.saveManager.markDirty();
+        }
+      }
+    }
+
     // Side-room clear check: unlock return door to Hub once all monsters in the side room are defeated
     if (this.currentRoomId !== 'hub') {
       const aliveInRoom = this.combatSystem.enemies.some((e) => e.hp > 0);
@@ -3737,6 +3876,20 @@ export class GameEngine {
   ): void {
     this.kitchenCacheDirty = true;
     this.saveManager.markDirty();
+
+    // Track permanent Recipe Mastery bowls cooked & announce star rank-ups (+5% / +10% / +15%)
+    const prevCount = this.saveData.recipeCookCounts[recipe.id] ?? 0;
+    const prevMastery = getRecipeMastery(prevCount);
+    const nextCount = prevCount + Math.max(1, Math.floor(batchQty));
+    this.saveData.recipeCookCounts[recipe.id] = nextCount;
+    const nextMastery = getRecipeMastery(nextCount);
+    if (nextMastery.stars > prevMastery.stars) {
+      this.sound.play('upgrade');
+      this.showNotice(
+        `⭐ 「${recipe.nameZh}」晋升 ${nextMastery.tierLabelZh}！基础售价永久 +${Math.round(nextMastery.bonusPct * 100)}%`,
+      );
+    }
+
     this.sound.play('cook_complete');
     triggerHaptic(12, this.saveData.settings.hapticsEnabled);
     const cauldron = this.activeLayout.obstacles.find(
@@ -4079,6 +4232,9 @@ export class GameEngine {
       case 'seasoning_station':
         this.triggerSeasonNow();
         break;
+      case 'trophy_cabinet':
+        this.openModal('trophy_cabinet');
+        break;
       case 'serving_counter':
         this.triggerServeNow();
         break;
@@ -4213,6 +4369,7 @@ export class GameEngine {
         claimableQuestCount: this.progressionSystem.countClaimable(
           this.saveData.activeQuests,
         ),
+        collectedTrophyIds: Object.keys(this.saveData.collectedTrophies),
         customers: this.cookingSystem.getCustomers(),
         departingCustomers: this.cookingSystem.getDepartingCustomers(),
         flyingDishes: this.cookingSystem.getFlyingDishes(),

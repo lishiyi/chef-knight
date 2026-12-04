@@ -48,6 +48,14 @@ const EXPECTED_NEW_SPRITES = [
   'assets/sprites/door_return_hub.webp',
   'assets/sprites/door_locked_bars.webp',
   'assets/sprites/door_sealed_stone.webp',
+  'assets/sprites/station_trophy_cabinet.webp',
+  'assets/sprites/trophy_mushroom.webp',
+  'assets/sprites/trophy_boss_mushroom_king.webp',
+  'assets/sprites/trophy_boss_kraken_chef.webp',
+  'assets/sprites/trophy_boss_pineapple_titan.webp',
+  'assets/sprites/trophy_boss_pepperoni_duke.webp',
+  'assets/sprites/trophy_boss_ember_wyrm.webp',
+  'assets/sprites/trophy_boss_frost_yeti_king.webp',
 ];
 
 const EXPECTED_BGM_TRACKS = [
@@ -765,5 +773,161 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     await expect(endingModal).toBeHidden();
 
     expect(pageErrors).toEqual([]);
+  });
+
+  test('displays Kitchen Trophy Cabinet with miniature WebPs, TrophyCabinetModal 24-slot museum, and 1-3 star Recipe Mastery frames', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    const consoleErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    await page.addInitScript(() => {
+      const seeded = {
+        version: 3,
+        updatedAtIso: new Date().toISOString(),
+        currencies: { gold: 8000, greenGems: 15, redGems: 4 },
+        inventory: { mushroom: 12, tomato: 10, spider_egg: 6 },
+        cookedDishes: {},
+        seasoningBags: 2,
+        seasonedDishCount: 0,
+        unlockedBiomes: ['fungal_foyer', 'seafood_sewers', 'juicy_jungle'],
+        clearedBiomes: ['fungal_foyer'],
+        selectedBiomeId: 'fungal_foyer',
+        unlockedRecipes: [
+          'mushroom_soup',
+          'tomato_broth',
+          'fungal_skillet',
+          'arachnid_omelette',
+        ],
+        selectedRecipeId: 'arachnid_omelette',
+        skillLevels: { top_sharp_spatula: 2, left_seasoning_station: 1 },
+        activeQuests: [],
+        unlockedAchievements: [],
+        enemyKillCounts: {},
+        bossKillCounts: { boss_mushroom_king: 2 },
+        biomeBestRecords: {},
+        collectedTrophies: {
+          trophy_mushroom: 2,
+          trophy_tomato: 1,
+          trophy_spider_eggs: 1,
+          trophy_boss_mushroom_king: 1,
+          trophy_boss_kraken_chef: 1,
+          trophy_boss_ember_wyrm: 1,
+        },
+        trophyPityCounts: {
+          trophy_sewer_prawn: 8,
+        },
+        recipeCookCounts: {
+          mushroom_soup: 185,
+          tomato_broth: 64,
+          fungal_skillet: 18,
+          arachnid_omelette: 4,
+        },
+        totalRunsCompleted: 14,
+        businessDay: 15,
+        introSeen: true,
+        endingSeen: false,
+        lateTierNoticeSeen: false,
+        settings: { locale: 'zh', autoAttack: true, muted: true },
+      };
+      window.localStorage.setItem('chef_knight_save_v1', JSON.stringify(seeded));
+    });
+
+    await page.goto('./');
+    await page.waitForLoadState('networkidle');
+    await page.getByTestId('title-enter-btn').click();
+    await expect(page.getByTestId('hud-trophy-cabinet-btn')).toBeVisible();
+    await expect(page.getByTestId('hud-trophy-cabinet-btn')).toContainText('6/24');
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(450);
+
+    // 1) Capture Kitchen with Trophy Cabinet centerpiece + 6 miniature trophies inside glass shelves
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, 'e2e_kitchen_trophy_cabinet.png'),
+      });
+    }
+
+    // 2) Open TrophyCabinetModal and verify all 24 WebP trophy sprites load, Fungal Foyer 4/4 gold frame lights up, and micro-bonuses show
+    await page.getByTestId('hud-trophy-cabinet-btn').click();
+    const cabinetModal = page.getByTestId('trophy-cabinet-modal');
+    await expect(cabinetModal).toBeVisible();
+    await expect(page.getByTestId('trophy-shelf-fungal_foyer')).toHaveAttribute(
+      'data-complete',
+      'true',
+    );
+    await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText('+1.5%');
+    await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText('+3%');
+    await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText('+3s');
+
+    // Verify all 24 WebP trophy images decode cleanly
+    await expect
+      .poll(async () =>
+        cabinetModal.locator('[data-testid^="trophy-slot-"] img').evaluateAll((imgs) =>
+          imgs.length === 24 &&
+          imgs.every((el) => {
+            const img = el as HTMLImageElement;
+            return img.complete && img.naturalWidth > 0;
+          }),
+        ),
+      )
+      .toBe(true);
+
+    // Click an uncollected trophy to inspect pity progress, then click a collected boss trophy to inspect museum plaque
+    await page.getByTestId('trophy-slot-trophy_sewer_prawn').click();
+    await expect(page.getByTestId('trophy-cabinet-detail')).toContainText('8/25');
+    await page.getByTestId('trophy-slot-trophy_boss_ember_wyrm').click();
+    await expect(page.getByTestId('trophy-cabinet-detail')).toContainText('赤焰龙王心晶');
+
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, 'e2e_trophy_cabinet_modal.png'),
+      });
+    }
+    await page.getByTestId('trophy-cabinet-close-btn').click();
+    await expect(cabinetModal).toBeHidden();
+
+    // 3) Open Cookbook and verify 3★ Gold (185), 2★ Silver (64), 1★ Bronze (18), and 0★ (4) mastery frames & badges
+    await page.getByTestId('hud-cooking-btn').click();
+    await expect(page.getByTestId('cooking-modal')).toBeVisible();
+    await expect(page.getByTestId('recipe-card-mushroom_soup')).toHaveAttribute(
+      'data-mastery-stars',
+      '3',
+    );
+    await expect(page.getByTestId('recipe-mastery-badge-mushroom_soup')).toContainText(
+      '★★★ +15%',
+    );
+    await expect(page.getByTestId('recipe-card-tomato_broth')).toHaveAttribute(
+      'data-mastery-stars',
+      '2',
+    );
+    await expect(page.getByTestId('recipe-mastery-badge-tomato_broth')).toContainText(
+      '★★ +10%',
+    );
+    await expect(page.getByTestId('recipe-card-fungal_skillet')).toHaveAttribute(
+      'data-mastery-stars',
+      '1',
+    );
+    await expect(page.getByTestId('recipe-mastery-badge-fungal_skillet')).toContainText(
+      '★ +5%',
+    );
+    await expect(page.getByTestId('recipe-card-arachnid_omelette')).toHaveAttribute(
+      'data-mastery-stars',
+      '0',
+    );
+
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, 'e2e_cooking_mastery.png'),
+      });
+    }
+    await page.getByTestId('cooking-modal-close-btn').click();
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
   });
 });

@@ -8,6 +8,7 @@ export type InteractableKind =
   | 'recipe_book'
   | 'serving_counter'
   | 'seasoning_station'
+  | 'trophy_cabinet'
   | 'skill_tree'
   | 'quest_board';
 
@@ -130,6 +131,18 @@ const KITCHEN_OBSTACLES: readonly RectObstacle[] = [
     solid: true,
   },
   {
+    id: 'station_trophy_cabinet',
+    x: 500,
+    y: 404,
+    width: 108,
+    height: 158,
+    fillColor: '#4a2a14',
+    strokeColor: '#fbbf24',
+    labelZh: '奇珍展示柜',
+    icon: '🏆',
+    solid: true,
+  },
+  {
     id: 'station_cauldron',
     x: 622,
     y: 386,
@@ -222,6 +235,19 @@ export function getKitchenLayout(
         interactRadius: 88,
         accentColor: '#c084fc',
         icon: '🌶️',
+      },
+      {
+        id: 'zone_trophy_cabinet',
+        kind: 'trophy_cabinet',
+        labelZh: '奇珍展示柜',
+        promptZh: '按 E 或点击陈列柜，欣赏精英与首领稀世藏品及全局小加成',
+        x: 500,
+        y: 404,
+        width: 108,
+        height: 164,
+        interactRadius: 84,
+        accentColor: '#fbbf24',
+        icon: '🏆',
       },
       {
         id: 'zone_cauldron',

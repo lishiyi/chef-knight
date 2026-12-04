@@ -411,3 +411,74 @@ export const RECIPES: readonly RecipeDef[] = [
     visual: { color: '#60a5fa', icon: '🍽️' },
   },
 ];
+
+export interface RecipeMasteryTierDef {
+  readonly stars: 1 | 2 | 3;
+  readonly threshold: number;
+  readonly bonusPct: number;
+  readonly labelZh: string;
+  readonly frameTone: 'bronze' | 'silver' | 'gold';
+}
+
+export const RECIPE_MASTERY_TIERS: readonly RecipeMasteryTierDef[] = [
+  { stars: 1, threshold: 15, bonusPct: 0.05, labelZh: '1★ 熟手', frameTone: 'bronze' },
+  { stars: 2, threshold: 60, bonusPct: 0.1, labelZh: '2★ 匠心', frameTone: 'silver' },
+  { stars: 3, threshold: 180, bonusPct: 0.15, labelZh: '3★ 宗师', frameTone: 'gold' },
+] as const;
+
+export interface RecipeMasteryInfo {
+  readonly cookCount: number;
+  readonly stars: 0 | 1 | 2 | 3;
+  readonly bonusPct: number;
+  readonly priceMult: number;
+  readonly tierLabelZh: string;
+  readonly frameTone: 'none' | 'bronze' | 'silver' | 'gold';
+  readonly nextThreshold: number | null;
+  readonly prevThreshold: number;
+  readonly progressRatio: number;
+}
+
+/**
+ * Computes permanent Recipe Mastery tier & restrained dish price bonus
+ * (+5% at 15 bowls, +10% at 60 bowls, +15% at 180 bowls).
+ */
+export function getRecipeMastery(cookCount: number): RecipeMasteryInfo {
+  const safeCount = Math.max(0, Math.floor(Number.isFinite(cookCount) ? cookCount : 0));
+  let matched: RecipeMasteryTierDef | null = null;
+  let nextTier: RecipeMasteryTierDef | null = null;
+
+  for (const tier of RECIPE_MASTERY_TIERS) {
+    if (safeCount >= tier.threshold) {
+      matched = tier;
+    } else if (!nextTier) {
+      nextTier = tier;
+    }
+  }
+
+  const stars: 0 | 1 | 2 | 3 = matched ? matched.stars : 0;
+  const bonusPct = matched ? matched.bonusPct : 0;
+  const prevThreshold = matched ? matched.threshold : 0;
+  const nextThreshold = nextTier ? nextTier.threshold : null;
+  const progressRatio =
+    nextThreshold === null
+      ? 1
+      : Math.max(
+          0,
+          Math.min(
+            1,
+            (safeCount - prevThreshold) / Math.max(1, nextThreshold - prevThreshold),
+          ),
+        );
+
+  return {
+    cookCount: safeCount,
+    stars,
+    bonusPct,
+    priceMult: 1 + bonusPct,
+    tierLabelZh: matched ? matched.labelZh : '初学',
+    frameTone: matched ? matched.frameTone : 'none',
+    nextThreshold,
+    prevThreshold,
+    progressRatio,
+  };
+}

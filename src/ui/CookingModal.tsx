@@ -7,6 +7,7 @@ import {
   getCurrencySpriteUrl,
   getDishSpriteUrl,
   getIngredientSpriteUrl,
+  getRecipeMastery,
   INGREDIENTS_BY_ID,
   RECIPES,
   RECIPES_BY_ID,
@@ -21,8 +22,8 @@ interface CookingModalProps {
 }
 
 /**
- * Four-Page Leather-Bound Parchment Cookbook modal (1 page per Biome, matching Steam Chef Knight),
- * displaying all 16 bespoke hand-drawn plated dishes and ingredient requirements with page-turn controls.
+ * Illustrated Leather-Bound Parchment Cookbook modal (1 chapter per Biome),
+ * displaying all plated dishes, 3-star Recipe Mastery badges & progress bars, and ingredient requirements.
  */
 export function CookingModal({
   open,
@@ -30,7 +31,8 @@ export function CookingModal({
   onSelectRecipe,
   onClose,
 }: CookingModalProps) {
-  const { cooking, inventory, unlockedRecipes, effectiveStats } = snapshot;
+  const { cooking, inventory, unlockedRecipes, effectiveStats, recipeCookCounts } =
+    snapshot;
 
   const resolveTargetPageIdx = () => {
     const activeDef = RECIPES_BY_ID.get(cooking.activeRecipeId);
@@ -78,17 +80,26 @@ export function CookingModal({
     const isSelected = cooking.activeRecipeId === recipe.id;
     const isFeatured =
       isUnlocked && cooking.featuredRecipeId === recipe.id;
+    const cookCount = recipeCookCounts[recipe.id] ?? 0;
+    const mastery = getRecipeMastery(cookCount);
     const affordable = recipe.ingredients.every(
       (req) => (inventory[req.ingredientId] ?? 0) >= req.quantity,
     );
     const baseEffGold = Math.max(
       1,
-      Math.round(recipe.sellPriceGold * effectiveStats.dishPriceMult),
+      Math.round(
+        recipe.sellPriceGold * effectiveStats.dishPriceMult * mastery.priceMult,
+      ),
     );
     const effGold = isFeatured
       ? Math.max(
           1,
-          Math.round(recipe.sellPriceGold * effectiveStats.dishPriceMult * 1.5),
+          Math.round(
+            recipe.sellPriceGold *
+              effectiveStats.dishPriceMult *
+              mastery.priceMult *
+              1.5,
+          ),
         )
       : baseEffGold;
     const effTime = Math.max(
@@ -96,23 +107,51 @@ export function CookingModal({
       recipe.cookTimeSec / effectiveStats.cookSpeedMult,
     );
 
+    const masteryCardBorder =
+      mastery.frameTone === 'gold'
+        ? '!border-[#ca8a04] shadow-[inset_0_0_0_1px_rgba(250,204,21,0.55)]'
+        : mastery.frameTone === 'silver'
+          ? '!border-[#64748b] shadow-[inset_0_0_0_1px_rgba(203,213,225,0.55)]'
+          : mastery.frameTone === 'bronze'
+            ? '!border-[#b45309] shadow-[inset_0_0_0_1px_rgba(217,119,6,0.35)]'
+            : '';
+
+    const masteryBadgeStyle =
+      mastery.frameTone === 'gold'
+        ? 'border-[#a16207] bg-gradient-to-r from-amber-300 to-yellow-200 text-[#713f12]'
+        : mastery.frameTone === 'silver'
+          ? 'border-[#475569] bg-gradient-to-r from-slate-200 to-slate-100 text-[#1e293b]'
+          : 'border-[#9a3412] bg-gradient-to-r from-amber-200 to-orange-200 text-[#7c2d12]';
+
+    const masteryDishFrame =
+      mastery.frameTone === 'gold'
+        ? 'border-[#ca8a04] bg-gradient-to-b from-[#fef9c3] to-[#fde68a]'
+        : mastery.frameTone === 'silver'
+          ? 'border-[#64748b] bg-gradient-to-b from-[#f8fafc] to-[#e2e8f0]'
+          : mastery.frameTone === 'bronze'
+            ? 'border-[#b45309] bg-gradient-to-b from-[#ffedd5] to-[#fed7aa]'
+            : 'border-[#4a2d19] bg-[#f3e1bc]';
+
     return (
       <div
         key={recipe.id}
         data-testid={`recipe-card-${recipe.id}`}
         data-featured={isFeatured ? 'true' : 'false'}
+        data-mastery-stars={String(mastery.stars)}
         className={`ck-parchment-card flex h-full flex-col justify-between gap-1.5 rounded-2xl p-2.5 transition sm:p-3 [@media(max-height:480px)]:gap-1 [@media(max-height:480px)]:rounded-xl [@media(max-height:480px)]:p-2 ${
           isSelected
             ? '!border-[#d97706] !bg-[#fff6d6] ring-2 ring-amber-400/60'
             : isFeatured
               ? '!border-[#ea580c] !bg-[#fff7ed] ring-1 ring-orange-400/55'
               : isUnlocked
-                ? ''
+                ? masteryCardBorder
                 : 'opacity-60'
         }`}
       >
         <div className="flex items-center gap-2 sm:gap-2.5">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-[#4a2d19] bg-[#f3e1bc] p-1 sm:h-12 sm:w-12 [@media(max-height:480px)]:h-9 [@media(max-height:480px)]:w-9 [@media(max-height:480px)]:rounded-lg [@media(max-height:480px)]:p-0.5">
+          <div
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 p-1 sm:h-12 sm:w-12 [@media(max-height:480px)]:h-9 [@media(max-height:480px)]:w-9 [@media(max-height:480px)]:rounded-lg [@media(max-height:480px)]:p-0.5 ${masteryDishFrame}`}
+          >
             <img
               src={getDishSpriteUrl(recipe.id)}
               alt={recipe.nameZh}
@@ -123,10 +162,19 @@ export function CookingModal({
           </div>
 
           <div className="min-w-0 flex-1 space-y-1 [@media(max-height:480px)]:space-y-0.5">
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1">
               <span className="truncate text-xs font-black text-[#2b1507] sm:text-sm [@media(max-height:480px)]:text-xs">
                 {recipe.nameZh}
               </span>
+              {isUnlocked && mastery.stars > 0 && (
+                <span
+                  data-testid={`recipe-mastery-badge-${recipe.id}`}
+                  className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[9.5px] font-black leading-none ${masteryBadgeStyle}`}
+                  title={`已烹煮 ${mastery.cookCount} 碗 · 熟练度加成 +${Math.round(mastery.bonusPct * 100)}%`}
+                >
+                  {'★'.repeat(mastery.stars)} +{Math.round(mastery.bonusPct * 100)}%
+                </span>
+              )}
               {isFeatured && (
                 <span
                   data-testid="featured-recipe-badge"
@@ -163,6 +211,28 @@ export function CookingModal({
                 ⏱ {effTime.toFixed(1)}s
               </span>
             </div>
+
+            {isUnlocked && (
+              <div className="flex items-center gap-1.5 [@media(max-height:480px)]:hidden">
+                <div className="h-1.5 flex-1 overflow-hidden rounded-full border border-[#c29760]/70 bg-[#e6d3ad]">
+                  <div
+                    className={`h-full rounded-full transition-all ${
+                      mastery.stars >= 3
+                        ? 'bg-gradient-to-r from-amber-500 to-yellow-400'
+                        : mastery.stars === 2
+                          ? 'bg-gradient-to-r from-slate-500 to-slate-400'
+                          : 'bg-gradient-to-r from-amber-700 to-amber-500'
+                    }`}
+                    style={{ width: `${Math.round(mastery.progressRatio * 100)}%` }}
+                  />
+                </div>
+                <span className="shrink-0 font-mono text-[9.5px] font-bold text-[#6b4226]">
+                  {mastery.nextThreshold !== null
+                    ? `${mastery.cookCount}/${mastery.nextThreshold}碗`
+                    : `${mastery.cookCount}碗 满星`}
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Inline action button on right of top row on short mobile landscape so bottom ingredient row stays 1 clean line */}

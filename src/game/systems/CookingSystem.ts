@@ -1,4 +1,5 @@
 import {
+  getRecipeMastery,
   RECIPES,
   RECIPES_BY_ID,
   type BiomeId,
@@ -215,6 +216,7 @@ export function getTotalCookedCount(
 export function pickBestDishToServe(
   cookedDishes: Readonly<Record<string, number>>,
   featuredRecipeId?: string | null,
+  recipeCookCounts?: Readonly<Record<string, number>>,
 ): RecipeDef | null {
   let best: RecipeDef | null = null;
   let bestEffectivePrice = -1;
@@ -222,8 +224,10 @@ export function pickBestDishToServe(
     if (qty <= 0) continue;
     const def = RECIPES_BY_ID.get(recipeId);
     if (!def) continue;
+    const masteryMult = getRecipeMastery(recipeCookCounts?.[def.id] ?? 0).priceMult;
     const effPrice =
       def.sellPriceGold *
+      masteryMult *
       (featuredRecipeId && def.id === featuredRecipeId
         ? FEATURED_RECIPE_MULTIPLIER
         : 1);
@@ -512,6 +516,7 @@ export class CookingSystem implements IGameSystem {
    */
   tryServeOne(options: {
     cookedDishes: Record<string, number>;
+    recipeCookCounts?: Readonly<Record<string, number>>;
     dishPriceMult: number;
     serveSpeedMult?: number;
     masterSpiceLevel?: number;
@@ -549,6 +554,7 @@ export class CookingSystem implements IGameSystem {
       pickBestDishToServe(
         options.cookedDishes,
         options.featuredRecipeId,
+        options.recipeCookCounts,
       );
     if (!recipe) {
       return { served: false, reason: 'no_dishes' };
@@ -586,11 +592,16 @@ export class CookingSystem implements IGameSystem {
       Number.isFinite(options.dishPriceMult) && options.dishPriceMult > 0
         ? options.dishPriceMult
         : 1;
+    const masteryMult = getRecipeMastery(
+      options.recipeCookCounts?.[recipe.id] ?? 0,
+    ).priceMult;
     const featuredMult = featured ? FEATURED_RECIPE_MULTIPLIER : 1;
     const vipMult = isVip ? VIP_CUSTOMER_GOLD_MULTIPLIER : 1;
     const baseGold = Math.max(
       1,
-      Math.round(recipe.sellPriceGold * mult * featuredMult * vipMult),
+      Math.round(
+        recipe.sellPriceGold * mult * masteryMult * featuredMult * vipMult,
+      ),
     );
     const seasoningMult = getSeasoningMultiplier(options.masterSpiceLevel ?? 0);
     const goldEarned = seasoned
@@ -680,6 +691,7 @@ export class CookingSystem implements IGameSystem {
     unlockedRecipes: readonly string[];
     inventory: Record<string, number>;
     cookedDishes: Record<string, number>;
+    recipeCookCounts?: Readonly<Record<string, number>>;
     cookSpeedMult: number;
     cauldronBatchSize?: number;
     cauldronBonusDishChance?: number;
@@ -712,6 +724,7 @@ export class CookingSystem implements IGameSystem {
       unlockedRecipes,
       inventory,
       cookedDishes,
+      recipeCookCounts,
       cookSpeedMult,
       cauldronBatchSize = 1,
       cauldronBonusDishChance = 0,
@@ -902,6 +915,7 @@ export class CookingSystem implements IGameSystem {
         dtSec,
         goblinServerCount,
         cookedDishes,
+        recipeCookCounts,
         dishPriceMult,
         serveSpeedMult,
         masterSpiceLevel,
@@ -918,6 +932,7 @@ export class CookingSystem implements IGameSystem {
     if (allowAutoInteract && nearCounter && this.serveCooldownSec <= 0) {
       const res = this.tryServeOne({
         cookedDishes,
+        recipeCookCounts,
         dishPriceMult,
         serveSpeedMult,
         masterSpiceLevel,
@@ -940,6 +955,7 @@ export class CookingSystem implements IGameSystem {
     dtSec: number;
     goblinServerCount: number;
     cookedDishes: Record<string, number>;
+    recipeCookCounts?: Readonly<Record<string, number>>;
     dishPriceMult: number;
     serveSpeedMult: number;
     masterSpiceLevel: number;
@@ -952,6 +968,7 @@ export class CookingSystem implements IGameSystem {
       dtSec,
       goblinServerCount,
       cookedDishes,
+      recipeCookCounts,
       dishPriceMult,
       serveSpeedMult,
       masterSpiceLevel,
@@ -1002,6 +1019,7 @@ export class CookingSystem implements IGameSystem {
       }
       const res = this.tryServeOne({
         cookedDishes,
+        recipeCookCounts,
         dishPriceMult,
         serveSpeedMult,
         masterSpiceLevel,

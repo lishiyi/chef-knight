@@ -13,6 +13,7 @@ import {
   getDishSpriteUrl,
   getIngredientSpriteUrl,
   getSignatureSpriteUrl,
+  getTrophySpriteUrl,
   INGREDIENTS_BY_ID,
   QUEST_TEMPLATES_BY_ID,
   RECIPES_BY_ID,
@@ -35,6 +36,7 @@ interface HUDProps {
   readonly onOpenSkillTree: () => void;
   readonly onOpenBiomes: () => void;
   readonly onOpenCooking: () => void;
+  readonly onOpenTrophyCabinet: () => void;
   readonly onOpenAchievements: () => void;
   readonly onOpenSettings: () => void;
   readonly onHostReunionFeast: () => void;
@@ -92,6 +94,7 @@ export const HUD = memo(function HUD({
   onOpenSkillTree,
   onOpenBiomes,
   onOpenCooking,
+  onOpenTrophyCabinet,
   onOpenAchievements,
   onOpenSettings,
   onHostReunionFeast,
@@ -160,8 +163,8 @@ export const HUD = memo(function HUD({
     const isKitchenSize = size === 'kitchen';
     const btnPad = isKitchenSize
       ? isCompactLandscape
-        ? 'px-2.5 py-1.5 text-xs'
-        : 'px-3 py-2 text-sm'
+        ? 'px-2 py-1 text-xs'
+        : 'px-2.5 py-1.5 text-xs'
       : 'px-2 py-1 text-xs';
     return (
       <>
@@ -444,24 +447,22 @@ export const HUD = memo(function HUD({
           {snapshot.scene === 'kitchen' && (
             <div
               data-testid="kitchen-top-actions"
-              className={`pointer-events-auto flex min-w-0 flex-nowrap items-center justify-center overflow-x-auto pt-0.5 ${
-                isCompactLandscape ? 'gap-1.5' : 'gap-2'
-              }`}
+              className="pointer-events-auto flex min-w-0 flex-nowrap items-center justify-center gap-1.5 overflow-x-auto pt-0.5"
             >
               <button
                 type="button"
                 data-testid="hud-skill-tree-btn"
                 onClick={onOpenSkillTree}
-                className={`ck-gold-btn relative flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl font-black shadow-md ${
+                className={`ck-gold-btn relative flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl font-black shadow-md ${
                   isCompactLandscape
-                    ? 'px-3 py-1.5 text-xs'
-                    : 'px-4 py-2 text-sm'
+                    ? 'px-2.5 py-1 text-xs'
+                    : 'px-3 py-1.5 text-xs'
                 }`}
               >
                 <img
                   src={CORE_SPRITES.stationStoveTree}
                   alt=""
-                  className={isCompactLandscape ? 'h-4 w-4 object-contain' : 'h-5 w-5 object-contain'}
+                  className="h-4 w-4 object-contain"
                 />
                 <span>技能树</span>
                 {snapshot.affordableSkillCount > 0 && (
@@ -480,8 +481,8 @@ export const HUD = memo(function HUD({
                 onClick={onOpenBiomes}
                 className={`ck-emerald-btn shrink-0 whitespace-nowrap rounded-xl font-black shadow-md ${
                   isCompactLandscape
-                    ? 'px-3 py-1.5 text-xs'
-                    : 'px-4 py-2 text-sm'
+                    ? 'px-2.5 py-1 text-xs'
+                    : 'px-3 py-1.5 text-xs'
                 }`}
               >
                 ⚔️ {activeBiome?.nameZh ?? '下地牢'}
@@ -490,10 +491,10 @@ export const HUD = memo(function HUD({
                 type="button"
                 data-testid="hud-cooking-btn"
                 onClick={onOpenCooking}
-                className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl font-black shadow-md ${
+                className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl font-black shadow-md ${
                   isCompactLandscape
-                    ? 'px-3 py-1.5 text-xs'
-                    : 'px-4 py-2 text-sm'
+                    ? 'px-2.5 py-1 text-xs'
+                    : 'px-3 py-1.5 text-xs'
                 } ${
                   snapshot.cooking.hasAlternativeCookableRecipe
                     ? 'ck-gold-btn animate-pulse'
@@ -503,13 +504,36 @@ export const HUD = memo(function HUD({
                 <img
                   src={CORE_SPRITES.stationRecipeBook}
                   alt=""
-                  className={isCompactLandscape ? 'h-4 w-4 object-contain' : 'h-5 w-5 object-contain'}
+                  className="h-4 w-4 object-contain"
                 />
                 <span>
                   {snapshot.cooking.hasAlternativeCookableRecipe
                     ? '可切菜谱'
                     : '菜谱'}
                 </span>
+              </button>
+              <button
+                type="button"
+                data-testid="hud-trophy-cabinet-btn"
+                onClick={onOpenTrophyCabinet}
+                title={`奇珍展示柜（已收集 ${snapshot.trophyBonuses.collectedCount}/${snapshot.trophyBonuses.totalCount}）`}
+                className={`ck-wood-btn flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl font-black shadow-md ${
+                  isCompactLandscape
+                    ? 'px-2 py-1 text-xs'
+                    : 'px-2.5 py-1.5 text-xs'
+                }`}
+              >
+                <img
+                  src={CORE_SPRITES.stationTrophyCabinet}
+                  alt=""
+                  className="h-4 w-4 object-contain"
+                />
+                <span>展示柜</span>
+                {snapshot.trophyBonuses.collectedCount > 0 && (
+                  <span className="rounded-full border border-amber-400/55 bg-amber-950/75 px-1.5 py-0.5 font-mono text-[10px] font-black text-amber-200">
+                    {snapshot.trophyBonuses.collectedCount}/{snapshot.trophyBonuses.totalCount}
+                  </span>
+                )}
               </button>
               {snapshot.reunionFeast.unlocked && (() => {
                 const feast = snapshot.reunionFeast;
@@ -530,8 +554,8 @@ export const HUD = memo(function HUD({
                     title={titleText}
                     className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl font-black shadow-md ${
                       isCompactLandscape
-                        ? 'px-2.5 py-1.5 text-xs'
-                        : 'px-3.5 py-2 text-sm'
+                        ? 'px-2 py-1 text-xs'
+                        : 'px-2.5 py-1.5 text-xs'
                     } ${
                       feast.alreadyHosted
                         ? 'ck-wood-btn text-amber-200'
@@ -1326,6 +1350,41 @@ export const HUD = memo(function HUD({
             </div>
             <div className="text-xs font-black text-[#2b1507]">
               {snapshot.achievementToast.nameZh}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Rare Monster/Boss Trophy Drop Toast Banner */}
+      {snapshot.trophyToast && (
+        <div
+          data-testid="trophy-toast"
+          className={`ck-trophy-banner pointer-events-none fixed z-40 flex items-center gap-3 overflow-hidden rounded-2xl px-4 py-2.5 transition-[right] ${
+            snapshot.achievementToast ? 'bottom-34' : 'bottom-16'
+          } ${debugOpen ? 'right-[21.75rem]' : 'right-4'}`}
+        >
+          <span className="ck-trophy-shimmer" aria-hidden="true" />
+          <div className="relative z-10 flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-2 border-[#78350f] bg-gradient-to-b from-[#fef9c3] to-[#f59e0b] p-1 shadow-inner">
+            <img
+              src={getTrophySpriteUrl(snapshot.trophyToast.trophyId)}
+              alt=""
+              className="h-full w-full object-contain drop-shadow"
+            />
+            <span className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full border border-[#78350f] bg-[#fffbeb] text-[10px] shadow">
+              {snapshot.trophyToast.isBoss ? '👑' : '🏆'}
+            </span>
+          </div>
+          <div className="relative z-10">
+            <div className="text-[10px] font-black tracking-wider text-[#9a3412]">
+              {snapshot.trophyToast.isNew ? '✨ 稀世奇珍入柜' : '✨ 再获稀世奇珍'}
+            </div>
+            <div className="text-xs font-black text-[#2b1507]">
+              {snapshot.trophyToast.nameZh}
+            </div>
+            <div className="text-[10px] font-bold text-[#78350f]">
+              {snapshot.trophyToast.isBoss
+                ? '全菜售价 +1% · 探险时长 +1s'
+                : '全局伤害 +0.5%'}
             </div>
           </div>
         </div>

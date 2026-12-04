@@ -104,6 +104,12 @@ export interface SaveData {
   bossKillCounts: Record<string, number>;
   /** Personal best clear remaining time and single-run kills per biome. */
   biomeBestRecords: Partial<Record<BiomeId, BiomeBestRecord>>;
+  /** Collected rare elite/boss trophies (trophyId -> total times obtained). */
+  collectedTrophies: Record<string, number>;
+  /** Hidden bad-luck protection miss counters per trophyId (resets on drop). */
+  trophyPityCounts: Record<string, number>;
+  /** Lifetime cooked bowl counts per recipeId for 3-star Recipe Mastery. */
+  recipeCookCounts: Record<string, number>;
   settings: SaveSettings;
 }
 
@@ -185,6 +191,9 @@ export function createDefaultSaveData(): SaveData {
     enemyKillCounts: {},
     bossKillCounts: {},
     biomeBestRecords: {},
+    collectedTrophies: {},
+    trophyPityCounts: {},
+    recipeCookCounts: {},
     settings: createDefaultSettings(),
   };
 }
@@ -534,6 +543,21 @@ export class SaveManager {
         ? Math.floor(current.businessDay)
         : Math.max(1, rawTotalRuns + 1);
 
+    const sanitizePositiveIntMap = (rawMap: unknown): Record<string, number> => {
+      const out: Record<string, number> = {};
+      if (typeof rawMap === 'object' && rawMap !== null && !Array.isArray(rawMap)) {
+        for (const [k, v] of Object.entries(rawMap as Record<string, unknown>)) {
+          if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+            out[k] = Math.floor(v);
+          }
+        }
+      }
+      return out;
+    };
+    const collectedTrophies = sanitizePositiveIntMap(current.collectedTrophies);
+    const trophyPityCounts = sanitizePositiveIntMap(current.trophyPityCounts);
+    const recipeCookCounts = sanitizePositiveIntMap(current.recipeCookCounts);
+
     const normalized: SaveData = {
       ...defaults,
       ...(current as unknown as SaveData),
@@ -546,6 +570,9 @@ export class SaveManager {
       enemyKillCounts,
       bossKillCounts,
       biomeBestRecords,
+      collectedTrophies,
+      trophyPityCounts,
+      recipeCookCounts,
       settings: {
         ...defaults.settings,
         ...rawSettings,

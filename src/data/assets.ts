@@ -1,5 +1,6 @@
 import type { BlessingId } from './blessings';
 import { BIOME_BOSSES, type BossId } from './bosses';
+import { TROPHIES } from './collectibles';
 import { ENEMIES } from './enemies';
 import { INGREDIENTS } from './ingredients';
 import { RECIPES } from './recipes';
@@ -74,6 +75,7 @@ export const CORE_SPRITES = {
   stationStoveTree: assetUrl('sprites/station_stove_tree.webp'),
   stationQuestBoard: assetUrl('sprites/station_quest_board.webp'),
   stationSeasoning: assetUrl('sprites/station_seasoning.webp'),
+  stationTrophyCabinet: assetUrl('sprites/station_trophy_cabinet.webp'),
   stationDungeonArch: assetUrl('sprites/station_dungeon_arch.webp'),
   trapCandyBoulder: assetUrl('sprites/trap_candy_boulder.webp'),
   trapLavaGeyser: assetUrl('sprites/trap_lava_geyser.webp'),
@@ -262,10 +264,15 @@ const STATION_SPRITE_BY_OBSTACLE_ID: Readonly<Record<string, string>> = {
   station_skill_stove: CORE_SPRITES.stationStoveTree,
   station_quest_board: CORE_SPRITES.stationQuestBoard,
   station_seasoning: CORE_SPRITES.stationSeasoning,
+  station_trophy_cabinet: CORE_SPRITES.stationTrophyCabinet,
 };
 
 export function getStationSpriteUrl(obstacleId: string): string | null {
   return STATION_SPRITE_BY_OBSTACLE_ID[obstacleId] ?? null;
+}
+
+export function getTrophySpriteUrl(trophyId: string): string {
+  return assetUrl(`sprites/${trophyId}.webp`);
 }
 
 const SKILL_NODE_SPRITES: Readonly<Record<string, string>> = {
@@ -335,5 +342,6 @@ export function getAllCanvasAssetUrls(): readonly string[] {
     ...BIOME_BOSSES.map((b) => getBossActionSpriteUrl(b.id)),
     ...INGREDIENTS.map((i) => getIngredientSpriteUrl(i.id)),
     ...RECIPES.map((r) => getDishSpriteUrl(r.id)),
+    ...TROPHIES.map((t) => getTrophySpriteUrl(t.id)),
   ];
 }
