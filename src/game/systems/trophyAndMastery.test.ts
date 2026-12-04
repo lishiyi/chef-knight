@@ -178,8 +178,8 @@ describe('Collectible Trophies & Recipe Mastery (Phase 2B)', () => {
       },
     });
 
-    expect(earnedBase).toBe(1000);
-    expect(earnedMastered).toBe(1150);
+    expect(earnedBase).toBe(recipe.sellPriceGold);
+    expect(earnedMastered).toBe(Math.round(recipe.sellPriceGold * 1.15));
   });
 
   it('places station_trophy_cabinet in kitchen without overlapping neighbors and opens trophy_cabinet modal', () => {

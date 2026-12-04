@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { SAVE_SCHEMA_VERSION } from '@/config/constants';
 import {
+  BIOMES,
+  BIOME_BOSS_BY_BIOME,
   ENEMIES,
   INGREDIENTS_BY_ID,
   RECIPES,
   SKILL_NODES_BY_ID,
   SKILL_TREE_NODES,
+  type BiomeId,
   type CurrencyType,
+  type SkillNodeDef,
 } from '@/data';
 import { GameEngine } from '@/game/core/GameEngine';
 import { SaveManager, type StorageBackend } from '@/game/core/SaveManager';
@@ -14,6 +18,8 @@ import {
   areAllCelestialSkillsMaxed,
   areAllGrandSkillsMaxed,
   areAllSkillsMaxed,
+  arePrerequisitesMet,
+  canAffordCost,
   computeEffectiveStats,
   computeSkillNodeCost,
   countAffordableSkills,
@@ -22,6 +28,7 @@ import {
   getGrandMaxLevel,
   isSkillNodeVisible,
   ProgressionSystem,
+  type ComputedStats,
 } from './ProgressionSystem';
 
 function createMemoryStorage(): {
@@ -367,5 +374,259 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
     expect(engineB.getSnapshot().unlockedBiomes).toContain('sizzling_volcano');
     expect(engineB.getSnapshot().unlockedBiomes).toContain('frostbite_freezer');
     engineB.destroy();
+  });
+
+  it('maintains Phase 3B.5 ~8-run/biome main-room pacing, 0 zero-buy runs, and high B1-B8 Green Gem utilization', () => {
+    // 1) Verify early core Lv2+ and Ch2/Ch3 refinement Green Gem sinks exist
+    for (const id of [
+      'top_sharp_spatula',
+      'right_extra_time',
+      'left_gourmet_pricing',
+      'bottom_high_heat',
+      'top_hearty_apron',
+    ]) {
+      const node = SKILL_NODES_BY_ID.get(id)!;
+      expect(computeSkillNodeCost(node, 0).greenGems ?? 0).toBe(0);
+      expect(computeSkillNodeCost(node, 1).greenGems ?? 0).toBeGreaterThan(0);
+    }
+    const ch2Refined = SKILL_NODES_BY_ID.get('top_sharp_spatula')!;
+    expect(computeSkillNodeCost(ch2Refined, ch2Refined.lateTier!.fromLevel + 1).greenGems ?? 0).toBeGreaterThan(0);
+    expect(computeSkillNodeCost(ch2Refined, ch2Refined.endgameTier!.fromLevel + 1).greenGems ?? 0).toBeGreaterThan(0);
+
+    // 2) Run deterministic 3-seed 1->8 Biome Main-Room-Only AI campaign simulation
+    const mulberry32 = (seed: number): (() => number) => {
+      let a = seed >>> 0;
+      return () => {
+        a = (a + 0x6d2b79f5) >>> 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    };
+
+    const estimateDps = (stats: ComputedStats, layerIndex: number): number => {
+      const morale =
+        layerIndex === 1
+          ? 1.0
+          : layerIndex === 2
+            ? 1.25 + stats.goldenHourLevel * 0.05
+            : layerIndex === 3
+              ? 1.5 + stats.goldenHourLevel * 0.1
+              : 1.75 + stats.goldenHourLevel * 0.15;
+      const blessing = layerIndex === 1 ? 1.0 : layerIndex === 2 ? 1.09 : layerIndex === 3 ? 1.2 : 1.32;
+      const compactBonus = stats.attackArcDeg > 210 ? 1 + ((stats.attackArcDeg - 210) / 135) * 0.15 : 1;
+      const melee =
+        stats.damage * compactBonus * morale * blessing * (1 / Math.max(0.08, stats.attackCooldownSec));
+      const targets = Math.min(
+        3.6,
+        1.15 +
+          (Math.min(210, stats.attackArcDeg) / 70 - 1) * 0.65 +
+          (stats.attackRange / 86 - 1) * 0.8 +
+          (stats.spawnDensityMult - 1) * 0.3,
+      );
+      let sigDps = 0;
+      const sigBase = stats.damage * morale * blessing * stats.signaturePowerMult;
+      const cdMult = stats.signatureCooldownMult;
+      for (const sig of stats.unlockedSignatureSkills) {
+        if (sig === 'chain_lightning') {
+          sigDps += (sigBase * 0.55 * (1 + stats.lightningArcsLevel * 0.12) * Math.min(5 + stats.lightningArcsLevel * 2, 6)) / (2.2 * cdMult);
+        } else if (sig === 'rolling_pin') {
+          sigDps += (sigBase * 0.85 * 3.8) / (4.5 * cdMult * Math.max(0.6, 1 - stats.rollingTurboLevel * 0.12));
+        } else if (sig === 'schnitzel_hammer') {
+          sigDps += (sigBase * 1.05 * (1 + stats.hammerQuakeLevel * 0.12) * 3.2 * (stats.hammerQuakeLevel >= 3 ? 2 : 1)) / (5.5 * cdMult);
+        } else if (sig === 'spinning_spatulas') {
+          sigDps += sigBase * 0.35 * (2 + stats.spatulaStormLevel) * 1.35;
+        }
+      }
+      return melee * targets * 0.78 + sigDps;
+    };
+
+    const scoreSkill = (
+      node: SkillNodeDef,
+      cost: Partial<Record<CurrencyType, number>>,
+      currencies: Record<CurrencyType, number>,
+    ): number => {
+      const stat = node.effect.stat;
+      let weight = 14;
+      if (stat === 'attack_damage' || stat === 'attack_damage_mult') weight = 34;
+      else if (stat === 'attack_speed' || stat === 'attack_arc_deg' || stat === 'attack_range') weight = 28;
+      else if (stat === 'run_duration_sec' || stat === 'golden_hour_bonus') weight = 30;
+      else if (stat === 'unlock_signature_skill') weight = 40;
+      else if (stat === 'signature_skill_power' || stat.startsWith('sig_')) weight = 26;
+      else if (stat === 'dish_price_mult' || stat === 'dish_price_exponential') weight = 31;
+      else if (stat === 'ingredient_drop_bonus') weight = 29;
+      else if (stat === 'unlock_seasoning_station' || stat === 'master_spice_craft') weight = 27;
+      else if (stat === 'spawn_density_mult' || stat === 'portal_quota_reduction') weight = 24;
+      else if (stat === 'chest_spawn_bonus' || stat === 'green_gem_mult') weight = 22;
+      else if (stat === 'goblin_assistant_cook' || stat === 'goblin_assistant_serve') weight = 20;
+      if ((cost.greenGems ?? 0) > 0 && currencies.greenGems >= (cost.greenGems ?? 0) * 1.4) weight *= 1.18;
+      return weight * (0.7 + 0.3 * Math.min(3, Math.log10(Math.max(1.2, currencies.gold / Math.max(1, cost.gold ?? 1))) + 1));
+    };
+
+    const seeds = [101, 202, 303, 404, 505];
+    const perBiome = BIOMES.map(() => ({ runs: 0, zeroBuy: 0, greenEarned: 0, greenSpent: 0 }));
+
+    for (const seed of seeds) {
+      const rng = mulberry32(seed);
+      const currencies: Record<CurrencyType, number> = { gold: 0, greenGems: 0, redGems: 0 };
+      const skillLevels: Record<string, number> = {};
+      const inventory: Record<string, number> = {};
+      const unlockedRecipes = new Set<string>(['mushroom_soup']);
+      const unlockedBiomes = new Set<BiomeId>(['fungal_foyer']);
+      const clearedBiomes = new Set<BiomeId>();
+      let spiceBags = 0;
+      let totalRuns = 0;
+
+      for (let bi = 0; bi < BIOMES.length; bi += 1) {
+        const biome = BIOMES[bi]!;
+        expect(unlockedBiomes.has(biome.id)).toBe(true);
+        const biomeRecipes = RECIPES.filter((r) => r.biomeId === biome.id).sort((a, b) => a.tier - b.tier);
+        let cleared = false;
+        let runsInBiome = 0;
+
+        while (!cleared && runsInBiome < 20) {
+          runsInBiome += 1;
+          totalRuns += 1;
+          const stats = computeEffectiveStats(skillLevels);
+          let rem = stats.runDurationSec;
+          const dropMult = 1 + stats.ingredientDropBonus;
+
+          for (const layer of biome.layers) {
+            if (rem <= 0.5) break;
+            const quota = Math.max(5, Math.ceil(layer.clearKillTarget * stats.portalQuotaMult));
+            const totalW = layer.spawnPool.reduce((s, e) => s + e.weight, 0);
+            const avgHp =
+              layer.spawnPool.reduce(
+                (s, e) => s + (ENEMIES.find((x) => x.id === e.enemyId)!.maxHp * e.weight) / totalW,
+                0,
+              ) *
+              (1 + 0.12 * 1.1);
+            const dps = estimateDps(stats, layer.layerIndex);
+            const spawnInterval = layer.baseSpawnIntervalSec / stats.spawnDensityMult;
+            const combatTime = (quota * avgHp) / Math.max(1, dps);
+            const spawnSupplyTime = Math.max(0, (quota - 4) * spawnInterval * 0.78);
+            const layerTimeNeeded = Math.max(combatTime, spawnSupplyTime) + 1.8;
+
+            const actualLayerTime = Math.min(rem, layerTimeNeeded);
+            const fracCleared = Math.min(1, actualLayerTime / Math.max(0.5, layerTimeNeeded));
+            const killsThisLayer = Math.max(1, Math.round(quota * fracCleared));
+            rem -= actualLayerTime;
+
+            for (const p of layer.spawnPool) {
+              const eDef = ENEMIES.find((x) => x.id === p.enemyId)!;
+              const qty = Math.floor(killsThisLayer * (p.weight / totalW) * dropMult);
+              inventory[eDef.guaranteedDrop.ingredientId] =
+                (inventory[eDef.guaranteedDrop.ingredientId] ?? 0) + qty;
+            }
+
+            const chests = layer.chestCount + stats.chestSpawnBonus;
+            const openedChests = Math.round(chests * (fracCleared >= 1 ? 0.88 : fracCleared * 0.65));
+            for (let c = 0; c < openedChests; c += 1) {
+              const raw = layer.greenGemRange[0] + rng() * (layer.greenGemRange[1] - layer.greenGemRange[0]);
+              const gems = Math.max(1, Math.round(raw * stats.greenGemMult));
+              currencies.greenGems += gems;
+              perBiome[bi]!.greenEarned += gems;
+              if (rng() < 0.38) spiceBags += 1 + Math.floor(stats.masterSpiceLevel * 0.3);
+            }
+
+            const nextLock = biomeRecipes.find(
+              (r) => !unlockedRecipes.has(r.id) && r.unlockRule.type === 'scroll' && r.unlockRule.minLayer <= layer.layerIndex,
+            );
+            const ownsAny = biomeRecipes.some((r) => unlockedRecipes.has(r.id));
+            if (nextLock && (!ownsAny || (fracCleared > 0.5 && rng() < layer.scrollDropChance))) {
+              unlockedRecipes.add(nextLock.id);
+            }
+
+            if (layer.layerIndex === 4 && fracCleared >= 1 && rem > 0.5) {
+              const boss = BIOME_BOSS_BY_BIOME.get(biome.id)!;
+              const bossTtk = boss.maxHp / Math.max(1, dps * 0.52) + 1.2;
+              if (rem >= bossTtk) {
+                rem -= bossTtk;
+                cleared = true;
+                clearedBiomes.add(biome.id);
+                const nextB = BIOMES.find((b) => b.unlockByClearingBiome === biome.id);
+                if (nextB) unlockedBiomes.add(nextB.id);
+                const bossGems = Math.max(1, Math.round(boss.bonusGreenGems * stats.greenGemMult));
+                currencies.greenGems += bossGems;
+                perBiome[bi]!.greenEarned += bossGems;
+                currencies.redGems += 3;
+                spiceBags += boss.bonusSpiceBags;
+                const missed = biomeRecipes.find((r) => !unlockedRecipes.has(r.id));
+                if (missed) unlockedRecipes.add(missed.id);
+              }
+            }
+          }
+
+          currencies.redGems += 1 + (totalRuns % 3 === 0 ? 1 : 0);
+          const cookList = RECIPES.filter((r) => unlockedRecipes.has(r.id)).sort((a, b) => b.tier - a.tier);
+          for (const recipe of cookList) {
+            let maxB = Infinity;
+            for (const req of recipe.ingredients) {
+              maxB = Math.min(maxB, Math.floor((inventory[req.ingredientId] ?? 0) / req.quantity));
+            }
+            if (maxB > 0 && Number.isFinite(maxB)) {
+              for (const req of recipe.ingredients) {
+                inventory[req.ingredientId] = (inventory[req.ingredientId] ?? 0) - req.quantity * maxB;
+              }
+              const bonus = Math.round(maxB * stats.cauldronBonusDishChance);
+              let gold = 0;
+              for (let d = 0; d < maxB + bonus; d += 1) {
+                let mult = stats.dishPriceMult * 1.12;
+                if (stats.seasoningUnlocked && spiceBags > 0) {
+                  spiceBags -= 1;
+                  mult *= 2 + stats.masterSpiceLevel * 0.25;
+                }
+                gold += Math.round(recipe.sellPriceGold * mult);
+              }
+              currencies.gold += gold;
+            }
+          }
+
+          const lateUnlocked = unlockedBiomes.has('sizzling_volcano');
+          const endgameUnlocked = unlockedBiomes.has('amber_honey_cellar');
+          let bought = 0;
+          while (bought < 12) {
+            let best: { node: SkillNodeDef; cost: Partial<Record<CurrencyType, number>>; score: number } | null = null;
+            for (const node of SKILL_TREE_NODES) {
+              const lv = skillLevels[node.id] ?? 0;
+              if (lv >= getEffectiveMaxLevel(node, lateUnlocked, endgameUnlocked)) continue;
+              if (!arePrerequisitesMet(node, skillLevels)) continue;
+              const cost = computeSkillNodeCost(node, lv);
+              if (!canAffordCost(cost, currencies)) continue;
+              const sc = scoreSkill(node, cost, currencies);
+              if (!best || sc > best.score) best = { node, cost, score: sc };
+            }
+            if (!best) break;
+            currencies.gold -= best.cost.gold ?? 0;
+            currencies.greenGems -= best.cost.greenGems ?? 0;
+            currencies.redGems -= best.cost.redGems ?? 0;
+            perBiome[bi]!.greenSpent += best.cost.greenGems ?? 0;
+            skillLevels[best.node.id] = (skillLevels[best.node.id] ?? 0) + 1;
+            bought += 1;
+          }
+          if (bought === 0) perBiome[bi]!.zeroBuy += 1;
+        }
+        expect(cleared, `Seed ${seed} should clear ${biome.id} within 20 runs`).toBe(true);
+        perBiome[bi]!.runs += runsInBiome;
+      }
+    }
+
+    let cumGreenEarned = 0;
+    let cumGreenSpent = 0;
+    for (let bi = 0; bi < BIOMES.length; bi += 1) {
+      const avgRuns = perBiome[bi]!.runs / seeds.length;
+      const zeroRuns = perBiome[bi]!.zeroBuy;
+      cumGreenEarned += perBiome[bi]!.greenEarned;
+      cumGreenSpent += perBiome[bi]!.greenSpent;
+      const spendRate = cumGreenSpent / Math.max(1, cumGreenEarned);
+
+      expect(avgRuns, `${BIOMES[bi]!.id} avgRuns=${avgRuns.toFixed(2)}`).toBeGreaterThanOrEqual(6.5);
+      expect(avgRuns, `${BIOMES[bi]!.id} avgRuns=${avgRuns.toFixed(2)}`).toBeLessThanOrEqual(10.5);
+      expect(zeroRuns, `${BIOMES[bi]!.id} zero-buy runs`).toBe(0);
+      expect(
+        spendRate,
+        `${BIOMES[bi]!.id} cumulative Green Gem spend rate=${(spendRate * 100).toFixed(1)}%`,
+      ).toBeGreaterThanOrEqual(bi < 3 ? 0.75 : 0.6);
+    }
   });
 });

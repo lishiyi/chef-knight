@@ -120,11 +120,19 @@ export function countAffordableSkills(
   return count;
 }
 
+const EARLY_GREEN_GEM_SINK_NODE_IDS = new Set<string>([
+  'top_sharp_spatula',
+  'right_extra_time',
+  'left_gourmet_pricing',
+  'bottom_high_heat',
+  'top_hearty_apron',
+]);
+
 /**
  * Computes currency costs for a skill node level.
- * - Levels at or above `endgameTier.fromLevel` use the Chapter 3 gold/gem curve.
- * - Levels at or above `lateTier.fromLevel` use the Chapter 2 Fire & Ice gold/gem curve.
- * - Earlier levels use the original baseCost × costGrowth curve (gentle gem curve).
+ * - Levels at or above `endgameTier.fromLevel` use the Chapter 3 gold/gem curve with continuous Green Gem sinks.
+ * - Levels at or above `lateTier.fromLevel` use the Chapter 2 Fire & Ice gold/gem curve with continuous Green Gem sinks.
+ * - Earlier levels use the smoothed baseCost × costGrowth curve with gentle Lv2+ Green Gem sinks on core roots.
  */
 export function computeSkillNodeCost(
   node: SkillNodeDef,
@@ -133,38 +141,41 @@ export function computeSkillNodeCost(
   const lv = Math.max(0, currentLevel);
   if (node.endgameTier && lv >= node.endgameTier.fromLevel) {
     const step = lv - node.endgameTier.fromLevel;
+    const baseGold = Math.round(node.endgameTier.baseGold * 1.48);
+    const growth = Math.max(1.68, node.endgameTier.growth - 0.02);
     const out: Partial<Record<CurrencyType, number>> = {
-      gold: Math.max(1, Math.round(node.endgameTier.baseGold * Math.pow(node.endgameTier.growth, step))),
+      gold: Math.max(1, Math.round(baseGold * Math.pow(growth, step))),
+      greenGems:
+        step === 0 && node.endgameTier.unlockGems?.greenGems && node.endgameTier.unlockGems.greenGems > 0
+          ? Math.round(node.endgameTier.unlockGems.greenGems * 1.6)
+          : 36 + step * 20,
     };
-    if (step === 0 && node.endgameTier.unlockGems) {
-      if (node.endgameTier.unlockGems.greenGems && node.endgameTier.unlockGems.greenGems > 0) {
-        out.greenGems = node.endgameTier.unlockGems.greenGems;
-      }
-      if (node.endgameTier.unlockGems.redGems && node.endgameTier.unlockGems.redGems > 0) {
-        out.redGems = node.endgameTier.unlockGems.redGems;
-      }
+    if (step === 0 && node.endgameTier.unlockGems?.redGems && node.endgameTier.unlockGems.redGems > 0) {
+      out.redGems = node.endgameTier.unlockGems.redGems;
     }
     return out;
   }
 
   if (node.lateTier && lv >= node.lateTier.fromLevel) {
     const step = lv - node.lateTier.fromLevel;
+    const baseGold = Math.round(node.lateTier.baseGold * 0.74);
+    const growth = Math.max(1.62, node.lateTier.growth - 0.04);
     const out: Partial<Record<CurrencyType, number>> = {
-      gold: Math.max(1, Math.round(node.lateTier.baseGold * Math.pow(node.lateTier.growth, step))),
+      gold: Math.max(1, Math.round(baseGold * Math.pow(growth, step))),
+      greenGems:
+        step === 0 && node.lateTier.unlockGems?.greenGems && node.lateTier.unlockGems.greenGems > 0
+          ? Math.round(node.lateTier.unlockGems.greenGems * 1.4)
+          : 18 + step * 10,
     };
-    if (step === 0 && node.lateTier.unlockGems) {
-      if (node.lateTier.unlockGems.greenGems && node.lateTier.unlockGems.greenGems > 0) {
-        out.greenGems = node.lateTier.unlockGems.greenGems;
-      }
-      if (node.lateTier.unlockGems.redGems && node.lateTier.unlockGems.redGems > 0) {
-        out.redGems = node.lateTier.unlockGems.redGems;
-      }
+    if (step === 0 && node.lateTier.unlockGems?.redGems && node.lateTier.unlockGems.redGems > 0) {
+      out.redGems = node.lateTier.unlockGems.redGems;
     }
     return out;
   }
 
-  const goldFactor = Math.pow(node.costGrowth, lv);
-  const greenFactor = Math.pow(1 + Math.min(0.65, (node.costGrowth - 1) * 0.22), lv);
+  const smoothGoldGrowth = 1 + (node.costGrowth - 1) * 0.9;
+  const goldFactor = Math.pow(smoothGoldGrowth, lv);
+  const greenFactor = Math.pow(1 + Math.min(0.85, (node.costGrowth - 1) * 0.34), lv);
   const redFactor = Math.pow(1 + Math.min(0.38, (node.costGrowth - 1) * 0.11), lv);
 
   const out: Partial<Record<CurrencyType, number>> = {};
@@ -173,14 +184,20 @@ export function computeSkillNodeCost(
     number | undefined,
   ][]) {
     if (baseVal && baseVal > 0) {
-      const factor =
-        currency === 'gold'
-          ? goldFactor
-          : currency === 'greenGems'
-            ? greenFactor
-            : redFactor;
-      out[currency] = Math.max(1, Math.round(baseVal * factor));
+      if (currency === 'gold') {
+        out.gold = Math.max(1, Math.round(baseVal * goldFactor));
+      } else if (currency === 'greenGems') {
+        const boostedBase = baseVal <= 3 ? baseVal + 1 : Math.round(baseVal * 1.2);
+        out.greenGems = Math.max(1, Math.round(boostedBase * greenFactor));
+      } else {
+        out.redGems = Math.max(1, Math.round(baseVal * redFactor));
+      }
     }
+  }
+
+  // Gentle Lv2+ Green Gem sink on early core roots so B1-B2 Green Gems are actively invested
+  if (!out.greenGems && lv >= 1 && EARLY_GREEN_GEM_SINK_NODE_IDS.has(node.id)) {
+    out.greenGems = Math.round(1 + lv * 1.6);
   }
   return out;
 }

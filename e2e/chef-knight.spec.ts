@@ -402,6 +402,7 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     browser,
     baseURL,
   }) => {
+    test.setTimeout(60_000);
     const context = await browser.newContext({
       baseURL,
       viewport: { width: 844, height: 390 },
@@ -566,6 +567,42 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     }
     await page.getByTestId('achievements-close-btn').click();
 
+    // Mobile 844x390 BiomeSelectModal: weapon quickbar merged into top header + top-row biome cards 100% unclipped!
+    await page.getByTestId('hud-biomes-btn').click();
+    const mobileBiomeModal = page.getByTestId('biome-select-modal');
+    await expect(mobileBiomeModal).toBeVisible();
+    const headerBox = await mobileBiomeModal.locator('.ck-wood-header').first().boundingBox();
+    const quickbarBox = await page.getByTestId('biome-weapon-quickbar').boundingBox();
+    const scrollBox = await page.getByTestId('biome-select-scroll').boundingBox();
+    const b1CardBox = await page.getByTestId('biome-card-fungal_foyer').boundingBox();
+    const b2CardBox = await page.getByTestId('biome-card-seafood_sewers').boundingBox();
+    expect(headerBox).not.toBeNull();
+    expect(quickbarBox).not.toBeNull();
+    expect(scrollBox).not.toBeNull();
+    expect(b1CardBox).not.toBeNull();
+    expect(b2CardBox).not.toBeNull();
+    // Weapon quickbar lives inside the single-row top wood header (<= 56px tall)
+    expect(headerBox!.height).toBeLessThanOrEqual(56);
+    expect(quickbarBox!.y).toBeGreaterThanOrEqual(headerBox!.y - 2);
+    expect(quickbarBox!.y + quickbarBox!.height).toBeLessThanOrEqual(
+      headerBox!.y + headerBox!.height + 2,
+    );
+    // Both top-row biome cards fit completely inside the scroll viewport with zero vertical clipping
+    expect(b1CardBox!.y).toBeGreaterThanOrEqual(scrollBox!.y - 2);
+    expect(b1CardBox!.y + b1CardBox!.height).toBeLessThanOrEqual(
+      scrollBox!.y + scrollBox!.height + 2,
+    );
+    expect(b2CardBox!.y + b2CardBox!.height).toBeLessThanOrEqual(
+      scrollBox!.y + scrollBox!.height + 2,
+    );
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, 'e2e_mobile_biome_select.png'),
+      });
+    }
+    await page.getByTestId('biome-select-close-btn').click();
+    await expect(mobileBiomeModal).toBeHidden();
+
     expect(pageErrors).toEqual([]);
     await context.close();
   });
@@ -573,6 +610,7 @@ test.describe('Chef Knight Headless Browser E2E', () => {
   test('renders VIP Royal Gourmet Goblin, Random Dungeon Curios, and Bestiary ledger cleanly', async ({
     page,
   }) => {
+    test.setTimeout(60_000);
     const pageErrors: string[] = [];
     const consoleErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));

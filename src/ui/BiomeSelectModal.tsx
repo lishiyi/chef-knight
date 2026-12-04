@@ -45,74 +45,75 @@ export function BiomeSelectModal({
       data-testid="biome-select-modal"
       className="fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/78 p-2 backdrop-blur-sm sm:p-4"
     >
-      <div className="ck-parchment flex max-h-[95dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl sm:max-h-[92dvh] sm:rounded-3xl">
-        <div className="ck-wood-header flex shrink-0 flex-nowrap items-center justify-between gap-2 px-3.5 py-2 sm:px-5 sm:py-3.5">
-          <div className="min-w-0 flex-1">
+      <div className="ck-parchment flex max-h-[96dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl sm:max-h-[92dvh] sm:rounded-3xl">
+        <div className="ck-wood-header flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-3 py-1.5 sm:flex-nowrap sm:px-4 sm:py-2 [@media(max-height:480px)]:py-1.5">
+          <div className="flex min-w-0 shrink-0 items-center gap-2">
             <h2 className="truncate text-sm font-black text-amber-200 sm:text-base">
               🗺️ 生态洞窟出征图
             </h2>
           </div>
+
+          {/* Header-merged Quick-Equip Weapon Strip (reclaims vertical height on mobile landscape) */}
+          <div
+            data-testid="biome-weapon-quickbar"
+            className="flex min-w-0 flex-1 items-center justify-end gap-1.5 sm:gap-2"
+          >
+            <div className="hidden min-w-0 items-center gap-1 rounded-lg border border-amber-300/35 bg-[#2a170c]/65 px-2 py-0.5 text-[11px] font-black text-amber-100 sm:flex">
+              <span className="shrink-0">⚔️</span>
+              <span className="truncate text-amber-200">{equippedWeapon.nameZh}</span>
+            </div>
+            <div className="flex flex-nowrap items-center gap-1">
+              {WEAPONS.map((w) => {
+                const unlocked = snapshot.unlockedWeapons.includes(w.id);
+                const equipped = snapshot.equippedWeaponId === w.id;
+                return (
+                  <button
+                    key={w.id}
+                    type="button"
+                    data-testid={`quick-weapon-${w.id}`}
+                    disabled={!unlocked}
+                    onClick={() => unlocked && onEquipWeapon(w.id)}
+                    title={
+                      unlocked
+                        ? `${w.nameZh}：${w.passiveDescZh}`
+                        : `🔒 ${w.nameZh}（通关对应生态解锁）`
+                    }
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 p-0.5 sm:h-8 sm:w-8 ${
+                      equipped
+                        ? 'border-amber-300 bg-amber-200 ring-2 ring-amber-400/90'
+                        : unlocked
+                          ? 'border-[#b0895c] bg-[#fff9ec] hover:bg-amber-100'
+                          : 'cursor-not-allowed border-[#7c6244] bg-[#4a3220]/70 opacity-45 grayscale'
+                    }`}
+                  >
+                    <img
+                      src={getWeaponSpriteUrl(w.id)}
+                      alt={w.nameZh}
+                      className="h-full w-full object-contain"
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <button
             type="button"
             data-testid="biome-select-close-btn"
             onClick={onClose}
             aria-label="关闭出征选择"
             title="关闭 (Esc)"
-            className="ck-wood-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-lg leading-none font-black text-amber-100 sm:h-10 sm:w-10 sm:text-xl"
+            className="ck-wood-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-base leading-none font-black text-amber-100 sm:h-9 sm:w-9 sm:text-lg"
           >
             ✕
           </button>
         </div>
 
-        {/* Compact Quick-Equip Weapon Strip (zero extra mobile top-bar buttons!) */}
         <div
-          data-testid="biome-weapon-quickbar"
-          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b-2 border-[#b0895c]/60 bg-[#f6e8c8] px-3 py-1.5 sm:px-4 sm:py-2"
+          data-testid="biome-select-scroll"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 sm:p-3.5 [@media(max-height:480px)]:p-2"
         >
-          <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-black text-[#4a2b14]">
-            <span>⚔️ 出征兵器：</span>
-            <span className="truncate text-[#9a3412]">{equippedWeapon.nameZh}</span>
-            <span className="hidden text-[10px] font-bold text-[#7c5530] sm:inline">
-              · {equippedWeapon.passiveNameZh}
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-1">
-            {WEAPONS.map((w) => {
-              const unlocked = snapshot.unlockedWeapons.includes(w.id);
-              const equipped = snapshot.equippedWeaponId === w.id;
-              return (
-                <button
-                  key={w.id}
-                  type="button"
-                  data-testid={`quick-weapon-${w.id}`}
-                  disabled={!unlocked}
-                  onClick={() => unlocked && onEquipWeapon(w.id)}
-                  title={
-                    unlocked
-                      ? `${w.nameZh}：${w.passiveDescZh}`
-                      : `🔒 ${w.nameZh}（通关对应生态解锁）`
-                  }
-                  className={`flex h-8 w-8 items-center justify-center rounded-lg border-2 p-0.5 transition ${
-                    equipped
-                      ? 'border-[#d97706] bg-amber-200 ring-2 ring-amber-400/80'
-                      : unlocked
-                        ? 'border-[#8c6239] bg-[#fff9ec] hover:bg-amber-100'
-                        : 'cursor-not-allowed border-[#a89172] bg-[#e5d8bc] opacity-45 grayscale'
-                  }`}
-                >
-                  <img
-                    src={getWeaponSpriteUrl(w.id)}
-                    alt={w.nameZh}
-                    className="h-full w-full object-contain"
-                  />
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2.5 sm:p-4">
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 [@media(max-height:480px)]:gap-2">
             {BIOMES.map((biome) => {
               const isUnlocked = snapshot.unlockedBiomes.includes(biome.id);
               const isCleared = snapshot.clearedBiomes.includes(biome.id);
@@ -136,7 +137,7 @@ export function BiomeSelectModal({
                   }`}
                 >
                   {/* Hand-drawn scenic biome art banner (locked aspect + shrink-0 so it never collapses on short viewports) */}
-                  <div className="relative aspect-[16/9] w-full shrink-0 overflow-hidden border-b-2 border-[#3b2314] bg-[#2a1c15] [@media(max-height:480px)]:aspect-[2.15/1]">
+                  <div className="relative aspect-[16/9] w-full shrink-0 overflow-hidden border-b-2 border-[#3b2314] bg-[#2a1c15] [@media(max-height:480px)]:aspect-[2.75/1]">
                     <img
                       src={getBiomeBannerUrl(biome.id)}
                       alt={biome.nameZh}
@@ -145,7 +146,7 @@ export function BiomeSelectModal({
                       }`}
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-[#1f120a]/88 via-[#1f120a]/15 to-transparent" />
-                    <div className="absolute top-2 right-2 flex items-center gap-1.5">
+                    <div className="absolute top-1.5 right-2 flex items-center gap-1.5">
                       {isCleared && (
                         <span className="rounded-full border border-[#2b180c] bg-amber-400 px-2 py-0.5 text-[10px] font-black text-[#2b1507]">
                           👑 已通关
@@ -160,7 +161,7 @@ export function BiomeSelectModal({
                         {biomeRecipesUnlocked}/{biomeRecipes.length}
                       </span>
                     </div>
-                    <div className="absolute right-3 bottom-2 left-3 flex items-end justify-between">
+                    <div className="absolute right-3 bottom-1.5 left-3 flex items-end justify-between">
                       <div className="min-w-0">
                         <div className="truncate text-sm font-black text-amber-100 drop-shadow">
                           {biome.nameZh}
@@ -173,8 +174,8 @@ export function BiomeSelectModal({
                   </div>
 
                   {/* Monster & drop miniatures + action button */}
-                  <div className="flex flex-1 flex-col justify-between gap-2.5 p-2.5 sm:p-3">
-                    <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-1 flex-col justify-between gap-2 p-2.5 sm:p-3 [@media(max-height:480px)]:gap-1.5 [@media(max-height:480px)]:p-2">
+                    <div className="flex flex-wrap gap-1 [@media(max-height:480px)]:gap-1">
                       {biomeEnemies.map((enemy) => {
                         const drop = INGREDIENTS_BY_ID.get(
                           enemy.guaranteedDrop.ingredientId,
@@ -211,7 +212,7 @@ export function BiomeSelectModal({
                       return (
                         <div
                           data-testid={`biome-record-${biome.id}`}
-                          className="flex flex-wrap items-center gap-2 rounded-lg border border-[#c8a36c] bg-[#f7ebd1] px-2 py-1 font-mono text-[10px] font-bold text-[#6b4226]"
+                          className="flex flex-wrap items-center gap-2 rounded-lg border border-[#c8a36c] bg-[#f7ebd1] px-2 py-1 font-mono text-[10px] font-bold text-[#6b4226] [@media(max-height:480px)]:py-0.5"
                         >
                           {rec.bestClearRemainingSec !== undefined && (
                             <span>⏱ 最佳余时 {rec.bestClearRemainingSec.toFixed(1)}s</span>
@@ -227,12 +228,12 @@ export function BiomeSelectModal({
                       <button
                         type="button"
                         onClick={() => onEnterBiome(biome.id)}
-                        className="ck-gold-btn w-full rounded-xl py-2 text-xs font-black"
+                        className="ck-gold-btn w-full rounded-xl py-2 text-xs font-black [@media(max-height:480px)]:py-1.5"
                       >
                         ⚔️ 进入 {biome.nameZh} 探险
                       </button>
                     ) : (
-                      <div className="rounded-xl border border-[#a87c4f] bg-[#e7d6b4] py-2 text-center text-xs font-bold text-[#6b4226]">
+                      <div className="rounded-xl border border-[#a87c4f] bg-[#e7d6b4] py-2 text-center text-xs font-bold text-[#6b4226] [@media(max-height:480px)]:py-1.5">
                         🔒 通关上一区域第 4 层大宝箱解锁
                       </div>
                     )}
