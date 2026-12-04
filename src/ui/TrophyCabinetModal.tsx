@@ -242,6 +242,10 @@ export function TrophyCabinetModal({
                 <span className="rounded-lg border border-sky-400/45 bg-sky-950/70 px-2 py-0.5 text-sky-200">
                   ⏱ 探险时长 +{trophyBonuses.runDurationBonusSec}s
                 </span>
+                <span className="rounded-lg border border-orange-400/45 bg-orange-950/70 px-2 py-0.5 text-orange-200">
+                  🔥 烹煮 +{Math.round(trophyBonuses.cookSpeedBonusPct * 100)}% · 上菜 +
+                  {Math.round(trophyBonuses.serveSpeedBonusPct * 100)}%
+                </span>
               </div>
               <div className="font-mono text-[10.5px] text-amber-300/90 [@media(max-height:480px)]:text-[9.5px]">
                 已激活套装 {trophyBonuses.completedBiomeCount}/{trophyBonuses.totalBiomeCount} 区

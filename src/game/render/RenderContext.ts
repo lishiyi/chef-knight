@@ -81,6 +81,7 @@ export interface SceneRenderPayload {
   readonly player: Readonly<PlayerSpatialState>;
   readonly attackArcDeg: number;
   readonly attackRange: number;
+  readonly weaponHitGeometry?: import('@/game/systems/combatFormulas').WeaponHitGeometry;
   readonly playerHpRatio: number;
   readonly timeRemainingSec: number;
   readonly playerInvulnerableSec: number;

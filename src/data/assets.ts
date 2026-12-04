@@ -360,6 +360,8 @@ const SKILL_NODE_SPRITES: Readonly<Record<string, string>> = {
   bottom_master_spice: CORE_SPRITES.spiceBag,
   bottom_master_flame: getDishSpriteUrl('glacial_royal_banquet'),
   bottom_astral_wok: getWeaponSpriteUrl('cast_iron_wok'),
+  bottom_pressure_lid: CORE_SPRITES.stationCauldron,
+  bottom_auto_bellows: CORE_SPRITES.stationRamenCart,
 };
 
 export function getBlessingSpriteUrl(blessingId: BlessingId): string {

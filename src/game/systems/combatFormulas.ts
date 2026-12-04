@@ -1,4 +1,4 @@
-import { COMPACT_CONE_MAX_DEG } from '@/config/constants';
+import { COMPACT_CONE_MAX_DEG, PLAYER_BASE_STATS } from '@/config/constants';
 import {
   type AggregatedBlessingModifiers,
   DEFAULT_WEAPON_ID,
@@ -9,17 +9,121 @@ import {
 } from '@/data';
 import type { ComputedStats } from './ProgressionSystem';
 
+export type WeaponHitShapeKind = 'cone' | 'corridor' | 'circle';
+
+/**
+ * Canonical melee hitbox geometry shared 1:1 between CombatSystem damage detection
+ * and WeaponVfxRenderer ground indicator / slash rendering (WYSIWYG).
+ */
+export interface WeaponHitGeometry {
+  readonly kind: WeaponHitShapeKind;
+  readonly range: number;
+  readonly arcDeg: number;
+  /** Half-width in pixels when kind === 'corridor' (e.g. Skewer Lance thrust lane). */
+  readonly corridorHalfWidth: number;
+  /** Normalized range ratio where sweet-spot bonus begins (e.g. 0.62 for Skewer Lance). */
+  readonly sweetSpotStartRatio?: number;
+}
+
 export interface EffectiveCombatNumbers {
   readonly damage: number;
   readonly attackCooldownSec: number;
   readonly attackArcDeg: number;
   readonly attackRange: number;
+  readonly hitGeometry: WeaponHitGeometry;
+}
+
+/**
+ * Resolves exact weapon hit geometry from effective stats, equipped weapon, and active blessings.
+ */
+export function resolveWeaponHitGeometry(options: {
+  readonly weapon: WeaponDef;
+  readonly effectiveArcDeg: number;
+  readonly effectiveRange: number;
+  readonly investedArcDeg: number;
+  readonly forceFullCircleOverride?: boolean;
+}): WeaponHitGeometry {
+  const { weapon, effectiveArcDeg, effectiveRange, investedArcDeg, forceFullCircleOverride } =
+    options;
+
+  if (forceFullCircleOverride || weapon.forceFullCircle || effectiveArcDeg >= 355) {
+    return {
+      kind: 'circle',
+      range: effectiveRange,
+      arcDeg: 360,
+      corridorHalfWidth: 0,
+    };
+  }
+
+  if (weapon.visual.slashStyle === 'lance_thrust') {
+    const extraArcDeg = Math.max(0, investedArcDeg - PLAYER_BASE_STATS.attackArcDeg);
+    const corridorHalfWidth = Math.round(26 + (extraArcDeg / 45) * 7);
+    return {
+      kind: 'corridor',
+      range: effectiveRange,
+      arcDeg: effectiveArcDeg,
+      corridorHalfWidth,
+      sweetSpotStartRatio: weapon.sweetSpotBonusPct ? 0.62 : undefined,
+    };
+  }
+
+  return {
+    kind: 'cone',
+    range: effectiveRange,
+    arcDeg: effectiveArcDeg,
+    corridorHalfWidth: 0,
+  };
+}
+
+/**
+ * Single source of truth for testing whether a circular target (enemy, chest, curio)
+ * intersects the player's melee WeaponHitGeometry.
+ */
+export function isCircleInWeaponGeometry(params: {
+  readonly targetX: number;
+  readonly targetY: number;
+  readonly targetRadius: number;
+  readonly originX: number;
+  readonly originY: number;
+  readonly aimAngleRad: number;
+  readonly geometry: WeaponHitGeometry;
+}): boolean {
+  const { targetX, targetY, targetRadius, originX, originY, aimAngleRad, geometry } = params;
+  const dx = targetX - originX;
+  const dy = targetY - originY;
+
+  if (geometry.kind === 'circle' || geometry.arcDeg >= 355) {
+    return Math.hypot(dx, dy) <= geometry.range + targetRadius;
+  }
+
+  if (geometry.kind === 'corridor') {
+    const ux = Math.cos(aimAngleRad);
+    const uy = Math.sin(aimAngleRad);
+    const along = dx * ux + dy * uy;
+    const perp = Math.abs(-dx * uy + dy * ux);
+    const clampedAlong = Math.max(0, Math.min(geometry.range, along));
+    const clampedPerp = Math.min(geometry.corridorHalfWidth, perp);
+    const distToRect = Math.hypot(along - clampedAlong, perp - clampedPerp);
+    return distToRect <= targetRadius;
+  }
+
+  // Standard polar sector ('cone')
+  const dist = Math.hypot(dx, dy);
+  if (dist > geometry.range + targetRadius) return false;
+  if (dist <= targetRadius + 2) return true;
+  const halfArcRad = (geometry.arcDeg * Math.PI) / 180 / 2;
+  const angleToTarget = Math.atan2(dy, dx);
+  let diff = angleToTarget - aimAngleRad;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  const radiusAngleSlack = Math.asin(Math.min(1, targetRadius / Math.max(1, dist)));
+  return Math.abs(diff) <= halfArcRad + radiusAngleSlack;
 }
 
 /**
  * Single source of truth for resolving effective player melee damage, cooldown,
- * arc, and range from skill-tree stats, equipped weapon, active blessings,
- * layer morale, compact-cone conversion, and debug multiplier.
+ * arc, range, and WYSIWYG hit geometry from skill-tree stats, equipped weapon,
+ * active blessings, layer morale, compact-cone conversion, and debug multiplier.
  * Shared by CombatSystem.syncPlayerStats() and balance/DPS estimators to prevent drift.
  */
 export function computeEffectivePlayerCombatStats(options: {
@@ -39,19 +143,26 @@ export function computeEffectivePlayerCombatStats(options: {
     damageDebugMult = 1,
   } = options;
 
+  const isCorridorWeapon = weapon.visual.slashStyle === 'lance_thrust';
+  const investedArc = stats.attackArcDeg + blessings.arcBonusDeg;
+
   let effectiveArc = weapon.forceFullCircle
     ? 360
-    : Math.max(46, Math.min(360, stats.attackArcDeg + blessings.arcBonusDeg + weapon.arcDeltaDeg));
+    : Math.max(46, Math.min(360, investedArc + weapon.arcDeltaDeg));
   let compactDmgMult = 1;
   let compactRangeBonus = 0;
 
-  if (compactCone && !weapon.forceFullCircle && effectiveArc > COMPACT_CONE_MAX_DEG) {
+  if (
+    compactCone &&
+    !weapon.forceFullCircle &&
+    !isCorridorWeapon &&
+    effectiveArc > COMPACT_CONE_MAX_DEG
+  ) {
     const excessRatio = (effectiveArc - COMPACT_CONE_MAX_DEG) / 135;
     effectiveArc = COMPACT_CONE_MAX_DEG;
     compactDmgMult = 1 + excessRatio * 0.15;
     compactRangeBonus = Math.round(excessRatio * 10);
   } else if (weapon.forceFullCircle) {
-    const investedArc = stats.attackArcDeg + blessings.arcBonusDeg;
     if (investedArc > COMPACT_CONE_MAX_DEG) {
       const excessRatio = Math.min(1.2, (investedArc - COMPACT_CONE_MAX_DEG) / 135);
       compactDmgMult = 1 + excessRatio * 0.12;
@@ -81,11 +192,19 @@ export function computeEffectivePlayerCombatStats(options: {
     stats.attackRange + compactRangeBonus + blessings.rangeBonusPx + weapon.rangeDeltaPx,
   );
 
+  const hitGeometry = resolveWeaponHitGeometry({
+    weapon,
+    effectiveArcDeg: effectiveArc,
+    effectiveRange: attackRange,
+    investedArcDeg: investedArc,
+  });
+
   return {
     damage,
     attackCooldownSec,
     attackArcDeg: effectiveArc,
     attackRange,
+    hitGeometry,
   };
 }
 

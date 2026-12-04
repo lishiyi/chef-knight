@@ -250,8 +250,8 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
 
     // countAffordableSkills(levels, rich, false, false) MUST be 0 (no ghost badge for hidden/late-locked tiers!)
     expect(countAffordableSkills(levels, richCurrencies, false, false)).toBe(0);
-    // Once lateUnlocked = true (still Ch2), all 16 Ch2 targets (4 inner-ring + 12 expanded growth nodes) become affordable!
-    expect(countAffordableSkills(levels, richCurrencies, true, false)).toBe(16);
+    // Once lateUnlocked = true (still Ch2), all 18 Ch2 targets (6 Ch2 nodes + 12 expanded growth nodes) become affordable!
+    expect(countAffordableSkills(levels, richCurrencies, true, false)).toBe(18);
 
     // Attempting to buy any inner-ring node or old refinement while lateUnlocked = false returns 'late_locked'
     for (const id of [...innerRingIds, ...refinedOldIds]) {
@@ -420,7 +420,14 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
     };
 
     const seeds = [101, 202, 303, 404, 505];
-    const perBiome = BIOMES.map(() => ({ runs: 0, zeroBuy: 0, greenEarned: 0, greenSpent: 0 }));
+    const perBiome = BIOMES.map(() => ({
+      runs: 0,
+      zeroBuy: 0,
+      boughtTotal: 0,
+      maxBought: 0,
+      greenEarned: 0,
+      greenSpent: 0,
+    }));
 
     for (const seed of seeds) {
       const rng = mulberry32(seed);
@@ -576,6 +583,8 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
             bought += 1;
           }
           if (bought === 0) perBiome[bi]!.zeroBuy += 1;
+          perBiome[bi]!.boughtTotal += bought;
+          if (bought > perBiome[bi]!.maxBought) perBiome[bi]!.maxBought = bought;
         }
         expect(cleared, `Seed ${seed} should clear ${biome.id} within 20 runs`).toBe(true);
         perBiome[bi]!.runs += runsInBiome;
@@ -584,22 +593,42 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
 
     let cumGreenEarned = 0;
     let cumGreenSpent = 0;
-    for (let bi = 0; bi < BIOMES.length; bi += 1) {
+    const biomeSummaries = BIOMES.map((biome, bi) => {
       const avgRuns = perBiome[bi]!.runs / seeds.length;
+      const avgUpg = perBiome[bi]!.boughtTotal / Math.max(1, perBiome[bi]!.runs);
       const zeroRuns = perBiome[bi]!.zeroBuy;
       cumGreenEarned += perBiome[bi]!.greenEarned;
       cumGreenSpent += perBiome[bi]!.greenSpent;
       const spendRate = cumGreenSpent / Math.max(1, cumGreenEarned);
-
-      expect(avgRuns, `${BIOMES[bi]!.id} avgRuns=${avgRuns.toFixed(2)}`).toBeGreaterThanOrEqual(
-        6.5,
-      );
-      expect(avgRuns, `${BIOMES[bi]!.id} avgRuns=${avgRuns.toFixed(2)}`).toBeLessThanOrEqual(10.5);
-      expect(zeroRuns, `${BIOMES[bi]!.id} zero-buy runs`).toBe(0);
-      expect(
+      return {
+        bi,
+        id: biome.id,
+        avgRuns,
+        avgUpg,
+        maxBought: perBiome[bi]!.maxBought,
+        zeroRuns,
         spendRate,
-        `${BIOMES[bi]!.id} cumulative Green Gem spend rate=${(spendRate * 100).toFixed(1)}%`,
-      ).toBeGreaterThanOrEqual(bi < 3 ? 0.75 : 0.6);
+      };
+    });
+    if (process.env['BALANCE_DIAG']) {
+      console.log(
+        '[CAMPAIGN_1_TO_8]\n' +
+          biomeSummaries
+            .map(
+              (r) =>
+                `B${r.bi + 1} ${r.id}: avgRuns=${r.avgRuns.toFixed(2)}, avgUpg/run=${r.avgUpg.toFixed(2)} (max=${r.maxBought}), zeroBuy=${r.zeroRuns}, greenSpend=${(r.spendRate * 100).toFixed(1)}%`,
+            )
+            .join('\n'),
+      );
+    }
+    for (const r of biomeSummaries) {
+      expect(r.avgRuns, `${r.id} avgRuns=${r.avgRuns.toFixed(2)}`).toBeGreaterThanOrEqual(6.5);
+      expect(r.avgRuns, `${r.id} avgRuns=${r.avgRuns.toFixed(2)}`).toBeLessThanOrEqual(10.5);
+      expect(r.zeroRuns, `${r.id} zero-buy runs`).toBe(0);
+      expect(
+        r.spendRate,
+        `${r.id} cumulative Green Gem spend rate=${(r.spendRate * 100).toFixed(1)}%`,
+      ).toBeGreaterThanOrEqual(r.bi < 3 ? 0.75 : 0.6);
     }
   });
 

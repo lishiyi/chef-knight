@@ -36,7 +36,9 @@ export type UpgradeEffectStat =
   | 'goblin_assistant_cook'
   | 'goblin_assistant_serve'
   | 'master_spice_craft'
-  | 'astral_wok_mastery';
+  | 'astral_wok_mastery'
+  | 'pressure_lid_cook'
+  | 'auto_bellows_mastery';
 
 /**
  * Optional late-game refinement / inner-ring pricing curve unlocked after clearing Biome 4
@@ -190,13 +192,13 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     branch: 'top',
     name: 'Wide Sweep',
     nameZh: '广角挥砍',
-    descriptionZh: '每级扩大扇形攻击角度 +55°。',
+    descriptionZh: '每级扩大攻击范围角度 +45°（穿串长签转化为加宽穿刺廊道）。',
     maxLevel: 5,
     prerequisites: ['top_sharp_spatula'],
     stovePos: { x: -1, y: -2 },
     baseCost: { gold: 95, greenGems: 2 },
     costGrowth: 3.2,
-    effect: { stat: 'attack_arc_deg', valuePerLevel: 55, mode: 'add' },
+    effect: { stat: 'attack_arc_deg', valuePerLevel: 45, mode: 'add' },
   },
   {
     id: 'top_quick_chop',
@@ -795,5 +797,44 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     costGrowth: 2.7,
     lateTier: { fromLevel: 3, baseGold: 700_000, growth: 1.8 },
     effect: { stat: 'master_spice_craft', valuePerLevel: 1, mode: 'add' },
+  },
+  {
+    id: 'bottom_pressure_lid',
+    branch: 'bottom',
+    name: 'Pressure Steam Lid',
+    nameZh: '高压焖煮盖',
+    descriptionZh:
+      '每级提升大锅烹煮速度 +25%；当背包可连续烹煮当前菜谱 ≥5 份时进入压力蓄热，额外加速 +15%/级！',
+    maxLevel: 3,
+    prerequisites: ['bottom_goblin_cook'],
+    stovePos: { x: -1, y: 3 },
+    baseCost: { gold: 420_000 },
+    costGrowth: 1.82,
+    lateTier: {
+      fromLevel: 0,
+      baseGold: 420_000,
+      growth: 1.82,
+      unlockGems: { greenGems: 14 },
+    },
+    effect: { stat: 'pressure_lid_cook', valuePerLevel: 1, mode: 'add' },
+  },
+  {
+    id: 'bottom_auto_bellows',
+    branch: 'bottom',
+    name: 'Twin Bellows Hearth',
+    nameZh: '连环风箱灶',
+    descriptionZh: '每级同步提升大锅烹煮速度 +25% 与餐车上菜速度 +20%，轻松消化大批量食材！',
+    maxLevel: 3,
+    prerequisites: ['bottom_batch_cauldron'],
+    stovePos: { x: 2, y: 3 },
+    baseCost: { gold: 1_100_000 },
+    costGrowth: 1.86,
+    lateTier: {
+      fromLevel: 0,
+      baseGold: 1_100_000,
+      growth: 1.86,
+      unlockGems: { greenGems: 18 },
+    },
+    effect: { stat: 'auto_bellows_mastery', valuePerLevel: 1, mode: 'add' },
   },
 ];

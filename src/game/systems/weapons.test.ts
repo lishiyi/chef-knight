@@ -447,6 +447,11 @@ describe('Phase 3A: 6-Weapon Equippable Arsenal & AI Balance Parity', () => {
       );
     }
 
+    const scoreboard = WEAPONS.map((w) => `${w.id}=${scores.get(w.id)!.toFixed(3)}`).join(', ');
+    if (process.env['BALANCE_DIAG']) {
+      console.log('[WEAPON_PARITY_ENDGAME]', scoreboard);
+    }
+
     // Weapons 1–5 must stay within tight ±8% parity
     for (const id of [
       'iron_spatula',
@@ -456,14 +461,16 @@ describe('Phase 3A: 6-Weapon Equippable Arsenal & AI Balance Parity', () => {
       'cast_iron_wok',
     ] as const) {
       const s = scores.get(id)!;
-      expect(s, `${id} score=${s.toFixed(3)}`).toBeGreaterThanOrEqual(0.92);
-      expect(s, `${id} score=${s.toFixed(3)}`).toBeLessThanOrEqual(1.08);
+      expect(s, `${id} score=${s.toFixed(3)} [${scoreboard}]`).toBeGreaterThanOrEqual(0.92);
+      expect(s, `${id} score=${s.toFixed(3)} [${scoreboard}]`).toBeLessThanOrEqual(1.08);
     }
 
     // Finale Weapon 6 (starlight_ladle) must be noticeably stronger than all Weapons 1–5
     const ladleScore = scores.get('starlight_ladle')!;
-    expect(ladleScore).toBeGreaterThanOrEqual(1.1);
-    expect(ladleScore).toBeLessThanOrEqual(1.3);
+    expect(ladleScore, `ladle=${ladleScore.toFixed(3)} [${scoreboard}]`).toBeGreaterThanOrEqual(
+      1.1,
+    );
+    expect(ladleScore, `ladle=${ladleScore.toFixed(3)} [${scoreboard}]`).toBeLessThanOrEqual(1.3);
     for (const id of [
       'iron_spatula',
       'butcher_cleaver',
@@ -471,7 +478,72 @@ describe('Phase 3A: 6-Weapon Equippable Arsenal & AI Balance Parity', () => {
       'skewer_lance',
       'cast_iron_wok',
     ] as const) {
-      expect(ladleScore).toBeGreaterThan(scores.get(id)! + 0.05);
+      expect(ladleScore, `[${scoreboard}]`).toBeGreaterThan(scores.get(id)! + 0.05);
     }
+  });
+
+  it('enforces 1:1 WYSIWYG hit geometry for corridor (Skewer Lance), cone (Spatula), and 360° circle (Wok)', async () => {
+    const { isCircleInWeaponGeometry } = await import('./combatFormulas');
+    const stats = computeEffectiveStats({ top_wide_sweep: 2 });
+    const combat = new CombatSystem();
+
+    // 1) Skewer Lance uses exact rectangular corridor [0..range] x [-corridorHalfWidth..+corridorHalfWidth]
+    combat.setEquippedWeapon('skewer_lance');
+    combat.syncPlayerStats(stats, 1, false, 1);
+    const lanceGeom = combat.playerHitGeometry;
+    expect(lanceGeom.kind).toBe('corridor');
+    expect(lanceGeom.corridorHalfWidth).toBe(26 + 2 * 7); // 40px half-width
+    // Target near the far tip inside the rectangular lane -> HIT
+    expect(
+      isCircleInWeaponGeometry({
+        targetX: lanceGeom.range - 5,
+        targetY: lanceGeom.corridorHalfWidth - 4,
+        targetRadius: 10,
+        originX: 0,
+        originY: 0,
+        aimAngleRad: 0,
+        geometry: lanceGeom,
+      }),
+    ).toBe(true);
+    // Target beside the player outside the rectangular lane (would be inside a wide cone, but outside corridor!) -> MISS
+    expect(
+      isCircleInWeaponGeometry({
+        targetX: 40,
+        targetY: lanceGeom.corridorHalfWidth + 24,
+        targetRadius: 10,
+        originX: 0,
+        originY: 0,
+        aimAngleRad: 0,
+        geometry: lanceGeom,
+      }),
+    ).toBe(false);
+    // Target behind player -> MISS
+    expect(
+      isCircleInWeaponGeometry({
+        targetX: -28,
+        targetY: 0,
+        targetRadius: 10,
+        originX: 0,
+        originY: 0,
+        aimAngleRad: 0,
+        geometry: lanceGeom,
+      }),
+    ).toBe(false);
+
+    // 2) Cast-Iron Wok uses exact 360° circle (hits directly behind player)
+    combat.setEquippedWeapon('cast_iron_wok');
+    combat.syncPlayerStats(stats, 1, false, 1);
+    expect(combat.playerHitGeometry.kind).toBe('circle');
+    expect(
+      isCircleInWeaponGeometry({
+        targetX: -(combat.playerHitGeometry.range - 4),
+        targetY: 0,
+        targetRadius: 10,
+        originX: 0,
+        originY: 0,
+        aimAngleRad: 0,
+        geometry: combat.playerHitGeometry,
+      }),
+    ).toBe(true);
   });
 });

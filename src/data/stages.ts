@@ -173,7 +173,7 @@ export const BIOMES: readonly BiomeDef[] = [
       mechanic: 'sewer_stream',
       intervalSec: 7.4,
       telegraphSec: 1.25,
-      activeSec: 1.4,
+      activeSec: 1.05,
       damage: 25,
       radius: 30,
       color: '#06b6d4',

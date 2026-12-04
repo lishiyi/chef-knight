@@ -35,7 +35,7 @@ test.describe('Biomes 5–8, Skill Tree, Cookbook & Boss Encounters', () => {
     await page.keyboard.press('Backquote');
     await expect(debugPanel).toBeHidden();
 
-    // Verify 42-node Skill Tree renders Ch2 inner-ring & Ch3 celestial nodes
+    // Verify 44-node Skill Tree renders Ch2 inner-ring, Phase 3B.7 cooking nodes & Ch3 celestial nodes
     await page.getByTestId('hud-skill-tree-btn').click();
     await expect(page.getByTestId('skill-tree-modal')).toBeVisible();
     await page.getByTestId('skill-view-stove').click();
@@ -44,8 +44,10 @@ test.describe('Biomes 5–8, Skill Tree, Cookbook & Boss Encounters', () => {
     await expect(page.getByTestId('skill-node-right_portal_surge')).toBeVisible();
     await expect(page.getByTestId('skill-node-left_royal_tip_jar')).toBeVisible();
     await expect(page.getByTestId('skill-node-bottom_master_flame')).toBeVisible();
+    await expect(page.getByTestId('skill-node-bottom_pressure_lid')).toBeVisible();
+    await expect(page.getByTestId('skill-node-bottom_auto_bellows')).toBeVisible();
     if (SCREENSHOT_DIR) {
-      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_skill_tree_42.png') });
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_skill_tree_44.png') });
     }
     await page.getByTestId('skill-tree-close-btn').click();
 

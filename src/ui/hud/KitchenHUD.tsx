@@ -272,6 +272,30 @@ export const KitchenHUD = memo(function KitchenHUD({
               );
             })()}
 
+          {snapshot.scene === 'kitchen' && snapshot.cooking.harvestRushRemainingSec > 0 && (
+            <span
+              data-testid="hud-harvest-rush-badge"
+              title="凯旋旺火时刻：大锅烹煮 +50%，出餐与来客 +35%"
+              className={`self-start rounded-lg border border-orange-400/90 bg-gradient-to-r from-orange-700/90 to-amber-600/85 font-mono font-black text-amber-50 shadow-sm ${
+                isCompactLandscape ? 'px-1.5 py-0.5 text-[9.5px]' : 'px-2 py-0.5 text-[10.5px]'
+              }`}
+            >
+              🔥 旺火 {Math.ceil(snapshot.cooking.harvestRushRemainingSec)}s
+            </span>
+          )}
+
+          {snapshot.scene === 'kitchen' && snapshot.cooking.pressureLidActive && (
+            <span
+              data-testid="hud-pressure-lid-badge"
+              title="高压焖煮盖蓄热生效中：库存充裕（≥5份）时额外加速大锅烹煮"
+              className={`self-start rounded-lg border border-sky-400/75 bg-sky-900/85 font-bold text-sky-100 shadow-sm ${
+                isCompactLandscape ? 'px-1.5 py-0.5 text-[9px]' : 'px-2 py-0.5 text-[10px]'
+              }`}
+            >
+              💨 高压蓄热
+            </span>
+          )}
+
           {snapshot.gamepadConnected && (
             <span
               data-testid="hud-gamepad-badge"

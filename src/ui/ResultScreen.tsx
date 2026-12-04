@@ -14,7 +14,6 @@ import type { ReadonlyGameSnapshot, RunEndReason } from '@/game/core';
 interface ResultScreenProps {
   readonly snapshot: ReadonlyGameSnapshot;
   readonly onReturnToKitchen: () => void;
-  readonly onOpenSkillTree?: () => void;
   readonly onOpenQuests?: () => void;
   readonly onTallyTick?: () => void;
 }
@@ -58,7 +57,6 @@ const REASON_META: Record<
 export function ResultScreen({
   snapshot,
   onReturnToKitchen,
-  onOpenSkillTree,
   onOpenQuests,
   onTallyTick,
 }: ResultScreenProps) {
@@ -323,18 +321,6 @@ export function ResultScreen({
               </div>
             )}
           </div>
-        )}
-
-        {snapshot.affordableSkillCount > 0 && onOpenSkillTree && (
-          <button
-            type="button"
-            data-testid="result-quick-skills"
-            onClick={onOpenSkillTree}
-            className="ck-emerald-btn mt-3.5 flex w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black"
-          >
-            <img src={CORE_SPRITES.stationStoveTree} alt="" className="h-4 w-4 object-contain" />
-            <span>🔥 炉灶有 {snapshot.affordableSkillCount} 项可升级，直达技能树</span>
-          </button>
         )}
 
         <div className="mt-4 flex w-full">

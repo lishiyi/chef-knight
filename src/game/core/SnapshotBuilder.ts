@@ -75,6 +75,8 @@ export interface SnapshotBuildContext {
   readonly trophyFlashTimerSec: number;
   readonly activeWeaponUnlockId: WeaponId | null;
   readonly criticCelebrateTimerSec: number;
+  readonly harvestRushRemainingSec: number;
+  readonly pressureLidActive: boolean;
   readonly layerBanner: UiNoticeSnapshot | null;
   readonly featuredRecipeId: string | null;
   readonly cachedCanAffordActive: boolean;
@@ -518,6 +520,8 @@ export function buildGameSnapshot(ctx: SnapshotBuildContext): ReadonlyGameSnapsh
       goblinServerCount: effectiveStats.goblinServerCount,
       queuedCustomers: cookingSystem.getCustomers().length,
       hasVipCustomer: cookingSystem.hasVipCustomer(),
+      harvestRushRemainingSec: Math.max(0, Number(ctx.harvestRushRemainingSec.toFixed(1))),
+      pressureLidActive: ctx.pressureLidActive,
     },
     featureFlags: getFeatureFlags(),
     diagnostics: {

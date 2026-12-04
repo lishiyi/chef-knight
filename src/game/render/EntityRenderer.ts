@@ -586,24 +586,80 @@ export class EntityRenderer {
     const img = this.h.assets.getReady(CORE_SPRITES.recipeScroll);
     for (const scroll of scrolls) {
       if (scroll.collected) continue;
-      const bob = Math.sin(elapsedSec * 5 + scroll.x * 0.04) * 4;
+      const bob = Math.sin(elapsedSec * 4.5 + scroll.x * 0.04) * 4.5;
+      const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 5.2 + scroll.x * 0.03);
       const y = scroll.y + bob;
       ctx.save();
 
-      ctx.beginPath();
-      ctx.arc(scroll.x, y, scroll.radius + 7, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(196, 181, 253, 0.32)';
-      ctx.fill();
+      // Ground contact shadow beneath floating scroll
+      this.h.drawSoftContactShadow(ctx, scroll.x, scroll.y + 20, 20, 7, 0.34);
 
+      // Warm cached golden radial halo (zero per-frame gradient allocation)
+      this.h.drawGlowAt(ctx, '250, 204, 21', scroll.x, y, 48 + pulse * 6, 0.42 + pulse * 0.14);
+
+      // Pulsing outer solid golden aura ring
+      const ringR = scroll.radius + 12 + pulse * 4;
+      ctx.beginPath();
+      ctx.arc(scroll.x, y, ringR, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(253, 224, 71, ${(0.55 + pulse * 0.35).toFixed(2)})`;
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+
+      // Slowly rotating golden dashed starlight halo ring
+      ctx.save();
+      ctx.translate(scroll.x, y);
+      ctx.rotate(elapsedSec * 0.85);
+      ctx.beginPath();
+      ctx.arc(0, 0, scroll.radius + 17, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(254, 240, 138, 0.72)';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([7, 7]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 4 orbiting golden 4-point sparkles
+      for (let i = 0; i < 4; i += 1) {
+        const a = (i * Math.PI) / 2;
+        const sx = Math.cos(a) * (scroll.radius + 17);
+        const sy = Math.sin(a) * (scroll.radius + 17);
+        const sr = i % 2 === 0 ? 5.2 : 3.8;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - sr);
+        ctx.lineTo(sx + sr * 0.36, sy - sr * 0.36);
+        ctx.lineTo(sx + sr, sy);
+        ctx.lineTo(sx + sr * 0.36, sy + sr * 0.36);
+        ctx.lineTo(sx, sy + sr);
+        ctx.lineTo(sx - sr * 0.36, sy + sr * 0.36);
+        ctx.lineTo(sx - sr, sy);
+        ctx.lineTo(sx - sr * 0.36, sy - sr * 0.36);
+        ctx.closePath();
+        ctx.fillStyle = '#fef9c3';
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Enlarged recipe scroll sprite (~56px) with gentle breathing scale
+      const scale = 1 + (pulse - 0.5) * 0.1;
+      const sz = Math.max(54, scroll.radius * 2.55) * scale;
       if (img) {
-        const sz = scroll.radius * 2.5;
         ctx.drawImage(img, scroll.x - sz / 2, y - sz / 2, sz, sz);
       } else {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = '20px system-ui, sans-serif';
+        ctx.font = '32px system-ui, sans-serif';
         ctx.fillText('📜', scroll.x, y + 1);
       }
+
+      // High-contrast floating callout badge above the scroll
+      ctx.font = '900 11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = 'rgba(43, 24, 12, 0.92)';
+      ctx.strokeText('📜 新菜谱', scroll.x, y - sz * 0.52);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillText('📜 新菜谱', scroll.x, y - sz * 0.52);
+
       ctx.restore();
     }
   }

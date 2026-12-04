@@ -244,7 +244,7 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     engine.maxAllSkills();
     engine.updateSettings({ compactCone: false });
     const rawStats = engine.getSnapshot().effectiveStats;
-    expect(rawStats.attackArcDeg).toBe(345);
+    expect(rawStats.attackArcDeg).toBe(295);
     engine.updateSettings({ compactCone: true });
     expect(engine.getSnapshot().settings.compactCone).toBe(true);
     expect(COMPACT_CONE_MAX_DEG).toBe(210);

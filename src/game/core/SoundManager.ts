@@ -559,6 +559,10 @@ export class SoundManager {
   private activeSampleKey: string | null = null;
   private activeSampleSource: AudioBufferSourceNode | null = null;
   private activeSampleGain: GainNode | null = null;
+  private activeSampleFilter: BiquadFilterNode | null = null;
+  private activeSampleStartedAtSec = 0;
+  private activeSampleLoopDurSec = 16;
+  private readonly fadingSampleSources = new Set<AudioBufferSourceNode>();
   private comboStreaks: Record<'pickup' | 'coin' | 'kill', { count: number; lastAtSec: number }> = {
     pickup: { count: 0, lastAtSec: -10 },
     coin: { count: 0, lastAtSec: -10 },
@@ -1645,17 +1649,33 @@ export class SoundManager {
     }
   }
 
-  private stopSampledBgm(): void {
+  private stopSampledBgm(fadeOutSec: number = 0.14): void {
     const src = this.activeSampleSource;
     const gain = this.activeSampleGain;
+    const filter = this.activeSampleFilter;
     this.activeSampleSource = null;
     this.activeSampleGain = null;
+    this.activeSampleFilter = null;
     this.activeSampleKey = null;
+
+    if (fadeOutSec <= 0.02) {
+      // Hard stop any lingering crossfading tails (e.g. mute/destroy)
+      for (const oldSrc of this.fadingSampleSources) {
+        try {
+          oldSrc.stop();
+          oldSrc.disconnect();
+        } catch {
+          // Ignore
+        }
+      }
+      this.fadingSampleSources.clear();
+    }
+
     if (!src) return;
 
     const ctx = this.ctx;
     try {
-      if (ctx && gain) {
+      if (ctx && gain && fadeOutSec > 0.02) {
         const now = ctx.currentTime;
         const param = gain.gain as AudioParam & {
           cancelAndHoldAtTime?: (t: number) => AudioParam;
@@ -1665,24 +1685,53 @@ export class SoundManager {
         } else {
           param.cancelScheduledValues(now);
         }
-        param.setTargetAtTime(0.0001, now, 0.04);
+        // Smooth cosine equal-power fade-out curve eliminates volume dip during crossfades
+        if (fadeOutSec >= 0.4 && typeof param.setValueCurveAtTime === 'function') {
+          const steps = 16;
+          const curve = new Float32Array(steps);
+          const startGain = Math.max(0.001, Math.min(0.44, gain.gain.value || 0.44));
+          for (let i = 0; i < steps; i += 1) {
+            const frac = i / (steps - 1);
+            curve[i] = Math.max(0.0001, startGain * Math.cos(frac * Math.PI * 0.5));
+          }
+          param.setValueCurveAtTime(curve, now, fadeOutSec);
+        } else {
+          param.setTargetAtTime(0.0001, now, Math.max(0.02, fadeOutSec / 3.5));
+        }
+
+        // Gentle lowpass sweep on outgoing track lets it recede naturally behind the incoming track
+        if (filter && fadeOutSec >= 0.4) {
+          try {
+            filter.frequency.cancelScheduledValues(now);
+            filter.frequency.setValueAtTime(Math.max(900, filter.frequency.value || 16000), now);
+            filter.frequency.exponentialRampToValueAtTime(850, now + fadeOutSec);
+          } catch {
+            // Ignore filter curve edge cases
+          }
+        }
+
+        this.fadingSampleSources.add(src);
         src.onended = () => {
+          this.fadingSampleSources.delete(src);
           try {
             src.disconnect();
+            filter?.disconnect();
             gain.disconnect();
           } catch {
             // Already disconnected
           }
         };
-        src.stop(now + 0.14);
+        src.stop(now + fadeOutSec + 0.06);
       } else {
         src.stop();
         src.disconnect();
+        filter?.disconnect();
         gain?.disconnect();
       }
     } catch {
       try {
         src.disconnect();
+        filter?.disconnect();
         gain?.disconnect();
       } catch {
         // Ignore cleanup errors
@@ -1692,7 +1741,40 @@ export class SoundManager {
 
   private stopBgmLoop(): void {
     this.stopProceduralTimer();
-    this.stopSampledBgm();
+    this.stopSampledBgm(0.12);
+  }
+
+  /** Plays a warm 0.45s ascending wooden-tick + soft shimmer stinger bridging dungeon BGM into urgent sprint. */
+  private playUrgencyTransitionStinger(ctx: AudioContext, startTimeSec: number): void {
+    try {
+      const notes = [587.33, 698.46, 880.0]; // D5 -> F5 -> A5 warm ascending triplet
+      notes.forEach((hz, idx) => {
+        const t = startTimeSec + idx * 0.12;
+        this.tone(ctx, 'triangle', hz, hz * 1.004, t, 0.18, 0.048, 'bgm', 2600, 0.12);
+        this.tone(ctx, 'sine', hz * 2, hz * 2, t, 0.11, 0.018, 'bgm', 3800, 0.08);
+      });
+      // Soft cymbal/shimmer swell leading right into the 152 BPM downbeat
+      if (this.noiseBuffer && this.bgmBus) {
+        const noise = ctx.createBufferSource();
+        noise.buffer = this.noiseBuffer;
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'bandpass';
+        hp.frequency.setValueAtTime(3400, startTimeSec);
+        hp.frequency.exponentialRampToValueAtTime(6200, startTimeSec + 0.42);
+        hp.Q.setValueAtTime(1.4, startTimeSec);
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(0.0001, startTimeSec);
+        ng.gain.exponentialRampToValueAtTime(0.032, startTimeSec + 0.36);
+        ng.gain.exponentialRampToValueAtTime(0.0001, startTimeSec + 0.48);
+        noise.connect(hp);
+        hp.connect(ng);
+        ng.connect(this.bgmBus);
+        noise.start(startTimeSec);
+        noise.stop(startTimeSec + 0.5);
+      }
+    } catch {
+      // Ignore Web Audio edge cases
+    }
   }
 
   private loadSampledBgm(spec: BgmTrackSpec): void {
@@ -1750,10 +1832,30 @@ export class SoundManager {
 
   private startSampledBgm(ctx: AudioContext, spec: BgmTrackSpec, buffer: AudioBuffer): void {
     if (typeof ctx.createBufferSource !== 'function') return;
-    this.stopSampledBgm();
+
+    const prevKey = this.activeSampleKey;
+    const isEnteringUrgent = prevKey !== null && prevKey !== 'urgent' && spec.key === 'urgent';
+    const isLeavingUrgent = prevKey === 'urgent' && spec.key !== 'urgent';
+    const isUrgencyCrossfade = isEnteringUrgent || isLeavingUrgent;
+    const crossfadeSec = isEnteringUrgent ? 1.2 : isLeavingUrgent ? 1.4 : 0.22;
+
+    // Beat-align urgent transitions to the outgoing track's next half-beat (capped at <= 0.25s)
+    const now = ctx.currentTime;
+    let startOffsetDelaySec = 0.01;
+    if (isUrgencyCrossfade && this.activeSampleLoopDurSec > 1) {
+      const halfBeatSec = this.activeSampleLoopDurSec / 64; // 32 beats per 8-bar loop -> 64 half-beats
+      if (halfBeatSec > 0.05 && halfBeatSec <= 0.4) {
+        const elapsed = Math.max(0, now - this.activeSampleStartedAtSec);
+        const rem = halfBeatSec - (elapsed % halfBeatSec);
+        startOffsetDelaySec = Math.min(0.25, Math.max(0.015, rem));
+      }
+    }
+
+    this.stopSampledBgm(crossfadeSec);
 
     try {
       const src = ctx.createBufferSource();
+      const filter = typeof ctx.createBiquadFilter === 'function' ? ctx.createBiquadFilter() : null;
       const gain = ctx.createGain();
       src.buffer = buffer;
 
@@ -1781,24 +1883,55 @@ export class SoundManager {
       src.loop = true;
       src.loopStart = loopStart;
       src.loopEnd = loopEnd;
-      src.playbackRate.setValueAtTime(1, ctx.currentTime);
+      src.playbackRate.setValueAtTime(1, now);
 
-      const now = ctx.currentTime;
+      const tStart = now + startOffsetDelaySec;
+      const targetGain = 0.44;
       gain.gain.setValueAtTime(0.0001, now);
-      // Warm balanced level (~0.44) so acoustic BGM blends smoothly under crisp SFX
-      gain.gain.setTargetAtTime(0.44, now, 0.12);
+      if (isUrgencyCrossfade && typeof gain.gain.setValueCurveAtTime === 'function') {
+        // Equal-power sine fade-in mirrors the outgoing track's cosine fade-out
+        const steps = 16;
+        const curve = new Float32Array(steps);
+        for (let i = 0; i < steps; i += 1) {
+          const frac = i / (steps - 1);
+          curve[i] = Math.max(0.0001, targetGain * Math.sin(frac * Math.PI * 0.5));
+        }
+        gain.gain.setValueCurveAtTime(curve, tStart, crossfadeSec);
+      } else {
+        gain.gain.setTargetAtTime(targetGain, tStart, 0.12);
+      }
 
-      src.connect(gain);
+      if (filter) {
+        filter.type = 'lowpass';
+        if (isUrgencyCrossfade) {
+          filter.frequency.setValueAtTime(1800, tStart);
+          filter.frequency.exponentialRampToValueAtTime(16000, tStart + crossfadeSec * 0.8);
+        } else {
+          filter.frequency.setValueAtTime(16000, now);
+        }
+        src.connect(filter);
+        filter.connect(gain);
+      } else {
+        src.connect(gain);
+      }
       gain.connect(this.bgmBus ?? ctx.destination);
-      src.start(now + 0.01, loopStart);
+      src.start(tStart, loopStart);
+
+      if (isEnteringUrgent) {
+        this.playUrgencyTransitionStinger(ctx, now);
+      }
 
       this.activeSampleKey = spec.key;
       this.activeSampleSource = src;
       this.activeSampleGain = gain;
+      this.activeSampleFilter = filter;
+      this.activeSampleStartedAtSec = tStart;
+      this.activeSampleLoopDurSec = spec.loopDurationSec;
     } catch {
       this.activeSampleKey = null;
       this.activeSampleSource = null;
       this.activeSampleGain = null;
+      this.activeSampleFilter = null;
     }
   }
 

@@ -238,7 +238,7 @@ export class SpawnSystem implements IGameSystem {
           }
           dirX = 1;
           dirY = 0;
-          length = Math.round(innerW * 0.62);
+          length = Math.round(innerW);
         } else {
           const laneFrac = i === 0 ? 0.28 : 0.72;
           x = floorMinX + innerW * laneFrac;
@@ -248,7 +248,7 @@ export class SpawnSystem implements IGameSystem {
           y = floorMinY;
           dirX = 0;
           dirY = 1;
-          length = Math.round(innerH * 0.62);
+          length = Math.round(innerH);
         }
         traps.push({
           id: `trap_${this.entitySeq}`,
@@ -354,7 +354,7 @@ export class SpawnSystem implements IGameSystem {
           recipeId: chosen.id,
           x: pos.x,
           y: pos.y,
-          radius: 18,
+          radius: 22,
           collected: false,
         });
         onScrollSpawned?.(chosen.id);
@@ -488,7 +488,11 @@ export class SpawnSystem implements IGameSystem {
         magnetized: false,
         collected: false,
       });
-      spawnGuard(false, true);
+      // 1 Elite + 5 Guards (6 total, biased toward mid/high-tier ingredients)
+      spawnGuard(true, true);
+      for (let i = 0; i < 3; i += 1) {
+        spawnGuard(true, false);
+      }
       spawnGuard(false, false);
       spawnGuard(false, false);
     } else if (roomKind === 'curio') {
@@ -508,13 +512,17 @@ export class SpawnSystem implements IGameSystem {
           rng,
         });
       }
-      spawnGuard(false, false);
-      spawnGuard(false, false);
+      // 1 Elite + 4 Guards (5 total)
+      spawnGuard(false, true);
+      for (let i = 0; i < 4; i += 1) {
+        spawnGuard(false, false);
+      }
     } else {
-      // 'lair': High-tier rare ingredient ambush room + 1 bonus chest
+      // 'lair': High-tier rare ingredient ambush room + 1 bonus chest (2 Elites + 6 High-Tier Guards = 8 total)
       spawnChestHere();
       spawnGuard(true, true);
-      for (let i = 0; i < 4; i += 1) {
+      spawnGuard(true, true);
+      for (let i = 0; i < 6; i += 1) {
         spawnGuard(true, false);
       }
     }

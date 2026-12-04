@@ -60,7 +60,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     // Max all skills -> 345° near-full-circle sweep, 129s run duration (Ch3 additive pacing), Master Chef + Grand Gastronomist + Celestial Culinary God
     engine.maxAllSkills();
     const maxed = engine.getSnapshot();
-    expect(maxed.effectiveStats.attackArcDeg).toBe(345);
+    expect(maxed.effectiveStats.attackArcDeg).toBe(295);
     expect(maxed.effectiveStats.runDurationSec).toBe(129);
     expect(maxed.effectiveStats.goblinCookCount).toBe(2);
     expect(maxed.effectiveStats.goblinServerCount).toBe(3);
@@ -365,8 +365,8 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     expect(formatNumber(5_000_000_000_000)).toBe('5T');
     expect(formatNumber(6_220_000_000_000_000)).toBe('6.22Qa');
 
-    // 2) Expanded 42-node Four-Way Stove Skill Tree has zero overlapping grid coordinates
-    expect(SKILL_TREE_NODES).toHaveLength(42);
+    // 2) Expanded 44-node Four-Way Stove Skill Tree has zero overlapping grid coordinates
+    expect(SKILL_TREE_NODES).toHaveLength(44);
     const coordKeys = new Set(SKILL_TREE_NODES.map((n) => `${n.stovePos.x},${n.stovePos.y}`));
     expect(coordKeys.size).toBe(SKILL_TREE_NODES.length);
 

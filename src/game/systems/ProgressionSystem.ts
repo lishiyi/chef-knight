@@ -60,6 +60,7 @@ export interface ComputedStats {
   readonly masterSpiceLevel: number;
   readonly goblinCookCount: number;
   readonly goblinServerCount: number;
+  readonly pressureLidLevel: number;
   readonly unlockedSignatureSkills: readonly SignatureSkillId[];
 }
 
@@ -288,8 +289,8 @@ export function computeEffectiveStats(
   let greenGemBonus = 0;
   let pickupRadius = PLAYER_BASE_STATS.pickupRadius;
   let ingredientDropBonus = 0;
-  let cookSpeedBonus = 0;
-  let serveSpeedBonus = 0;
+  let cookSpeedBonus = trophyBonuses.cookSpeedBonusPct;
+  let serveSpeedBonus = trophyBonuses.serveSpeedBonusPct;
   let extraCustomerSlots = 0;
   let cauldronBatchSize = 1;
   let cauldronBonusDishChance = 0;
@@ -304,6 +305,7 @@ export function computeEffectiveStats(
   let masterSpiceLevel = 0;
   let goblinCookCount = 0;
   let goblinServerCount = 0;
+  let pressureLidLevel = 0;
   const unlockedSignatureSkills: SignatureSkillId[] = [];
 
   for (const node of SKILL_TREE_NODES) {
@@ -416,6 +418,14 @@ export function computeEffectiveStats(
         cookSpeedBonus += level * 0.35;
         serveSpeedBonus += level * 0.25;
         break;
+      case 'pressure_lid_cook':
+        pressureLidLevel += level;
+        cookSpeedBonus += level * 0.25;
+        break;
+      case 'auto_bellows_mastery':
+        cookSpeedBonus += level * 0.25;
+        serveSpeedBonus += level * 0.2;
+        break;
       default:
         break;
     }
@@ -453,6 +463,7 @@ export function computeEffectiveStats(
     masterSpiceLevel,
     goblinCookCount,
     goblinServerCount,
+    pressureLidLevel,
     unlockedSignatureSkills,
   };
 }

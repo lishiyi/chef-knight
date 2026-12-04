@@ -172,6 +172,9 @@ export interface SlashArcEffect {
   readonly durationSec: number;
   readonly weaponId?: WeaponId;
   readonly isWeaponProc?: boolean;
+  readonly hitShape?: 'cone' | 'corridor' | 'circle';
+  readonly corridorHalfWidth?: number;
+  readonly swingFlip?: 1 | -1;
 }
 
 export interface RollingPinProjectile {

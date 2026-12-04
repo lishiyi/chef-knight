@@ -230,6 +230,10 @@ export interface CookingStationSnapshot {
   readonly goblinServerCount: number;
   readonly queuedCustomers: number;
   readonly hasVipCustomer: boolean;
+  /** Remaining seconds of the 20s Harvest Rush kitchen speed buff (+50% cook, +35% serve). */
+  readonly harvestRushRemainingSec: number;
+  /** True when Pressure Steam Lid is actively accelerating bulk cooking (>= 5 servings in stock). */
+  readonly pressureLidActive: boolean;
 }
 
 export interface ReunionFeastIngredientStatus {

@@ -41,7 +41,12 @@ import type { EventBus } from '@/game/core/EventBus';
 import type { SceneLayout } from '@/game/core/SceneLayout';
 import { getEnemyDeathSfx, type SfxKind } from '@/game/core/SoundManager';
 import { SpatialHash } from '@/game/core/SpatialHash';
-import { computeEffectivePlayerCombatStats } from './combatFormulas';
+import {
+  computeEffectivePlayerCombatStats,
+  isCircleInWeaponGeometry,
+  resolveWeaponHitGeometry,
+  type WeaponHitGeometry,
+} from './combatFormulas';
 import { updateEnemiesAI } from './EnemyAISystem';
 import {
   distancePointToRect,
@@ -213,6 +218,14 @@ export class CombatSystem implements IGameSystem {
     attackRange: PLAYER_BASE_STATS.attackRange,
     aimAngleRad: -Math.PI / 2,
   };
+
+  /** Canonical WYSIWYG hitbox geometry shared 1:1 with WeaponVfxRenderer ground indicator. */
+  playerHitGeometry: WeaponHitGeometry = resolveWeaponHitGeometry({
+    weapon: getWeaponDef(DEFAULT_WEAPON_ID),
+    effectiveArcDeg: PLAYER_BASE_STATS.attackArcDeg,
+    effectiveRange: PLAYER_BASE_STATS.attackRange,
+    investedArcDeg: PLAYER_BASE_STATS.attackArcDeg,
+  });
 
   readonly enemies: EnemyEntity[] = [];
   readonly enemyProjectiles: EnemyProjectileEntity[] = [];
@@ -420,6 +433,7 @@ export class CombatSystem implements IGameSystem {
     this.playerCombat.attackCooldownSec = effective.attackCooldownSec;
     this.playerCombat.attackArcDeg = effective.attackArcDeg;
     this.playerCombat.attackRange = effective.attackRange;
+    this.playerHitGeometry = effective.hitGeometry;
   }
 
   /**
@@ -1722,10 +1736,18 @@ export class CombatSystem implements IGameSystem {
     const isBlazingWhirlwind =
       this.activeBlessings.blazingWhirlwindEvery > 0 &&
       this.meleeSwingCount % this.activeBlessings.blazingWhirlwindEvery === 0;
-    const effectiveArcDeg = isBlazingWhirlwind ? 360 : this.playerCombat.attackArcDeg;
     const effectiveRange = isBlazingWhirlwind
       ? this.playerCombat.attackRange + 18
       : this.playerCombat.attackRange;
+    const effectiveGeometry: WeaponHitGeometry = isBlazingWhirlwind
+      ? {
+          kind: 'circle',
+          range: effectiveRange,
+          arcDeg: 360,
+          corridorHalfWidth: 0,
+        }
+      : this.playerHitGeometry;
+    const effectiveArcDeg = effectiveGeometry.arcDeg;
     callbacks.onPlaySfx(isBlazingWhirlwind ? 'crit' : 'swing', player.x);
 
     this.slashEffects.push({
@@ -1733,10 +1755,13 @@ export class CombatSystem implements IGameSystem {
       y: player.y,
       aimAngleRad: player.aimAngleRad,
       arcDeg: effectiveArcDeg,
-      range: effectiveRange,
+      range: effectiveGeometry.range,
       elapsedSec: 0,
       durationSec: isBlazingWhirlwind ? SLASH_EFFECT_DURATION_SEC * 1.4 : SLASH_EFFECT_DURATION_SEC,
       weaponId: weapon.id,
+      hitShape: effectiveGeometry.kind,
+      corridorHalfWidth: effectiveGeometry.corridorHalfWidth,
+      swingFlip: this.meleeSwingCount % 2 === 0 ? 1 : -1,
     });
 
     if (isBlazingWhirlwind) {
@@ -1772,15 +1797,14 @@ export class CombatSystem implements IGameSystem {
     for (const chest of this.chests) {
       if (chest.opened) continue;
       if (
-        isCircleInCone({
+        isCircleInWeaponGeometry({
           targetX: chest.x,
           targetY: chest.y,
           targetRadius: chest.radius,
           originX: player.x,
           originY: player.y,
           aimAngleRad: player.aimAngleRad,
-          arcDeg: effectiveArcDeg,
-          range: effectiveRange,
+          geometry: effectiveGeometry,
         })
       ) {
         if (this.damageChest(chest, this.playerCombat.damage, oneHitKill, callbacks)) {
@@ -1793,34 +1817,32 @@ export class CombatSystem implements IGameSystem {
     for (const curio of this.curios) {
       if (curio.opened) continue;
       if (
-        isCircleInCone({
+        isCircleInWeaponGeometry({
           targetX: curio.x,
           targetY: curio.y,
           targetRadius: curio.radius,
           originX: player.x,
           originY: player.y,
           aimAngleRad: player.aimAngleRad,
-          arcDeg: effectiveArcDeg,
-          range: effectiveRange,
+          geometry: effectiveGeometry,
         })
       ) {
         this.smashCurio(curio, biomeId, dropRateMult, callbacks, rng);
       }
     }
 
-    // Identify all enemies inside the sweep cone first to reward herding with a 1.25x Multi-Hit Cleave Crit!
+    // Identify all enemies inside the exact weapon hit geometry first to reward herding with a 1.25x Multi-Hit Cleave Crit!
     const hitIndices: number[] = [];
     for (let i = this.enemies.length - 1; i >= 0; i -= 1) {
       const enemy = this.enemies[i]!;
-      const hit = isCircleInCone({
+      const hit = isCircleInWeaponGeometry({
         targetX: enemy.x,
         targetY: enemy.y,
         targetRadius: enemy.radius,
         originX: player.x,
         originY: player.y,
         aimAngleRad: player.aimAngleRad,
-        arcDeg: effectiveArcDeg,
-        range: effectiveRange,
+        geometry: effectiveGeometry,
       });
       if (hit) {
         hitIndices.push(i);

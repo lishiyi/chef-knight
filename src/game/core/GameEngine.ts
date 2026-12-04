@@ -160,6 +160,7 @@ export class GameEngine {
   private synergyToastTimerSec = 0;
   private synergyToastSeq = 0;
   private criticCelebrateTimerSec = 0;
+  private harvestRushRemainingSec = 0;
   private layerBanner: UiNoticeSnapshot | null = null;
   private layerBannerTimerSec = 0;
   private layerBannerSeq = 0;
@@ -708,6 +709,17 @@ export class GameEngine {
       }
       if (target === 'kitchen' && (prevScene === 'dungeon' || prevScene === 'result')) {
         this.cookingSystem.markReturnedFromDungeon();
+        const summary = this.lastRunSummary;
+        if (summary) {
+          const totalLoot = Object.values(summary.collectedIngredients).reduce(
+            (sum, q) => sum + Math.max(0, q),
+            0,
+          );
+          if (totalLoot >= 15 || summary.reason === 'biome_cleared') {
+            this.harvestRushRemainingSec = 20;
+            this.showNotice('🔥 凯旋旺火时刻 (20s)！大锅烹煮 +50% · 出餐 +35%');
+          }
+        }
         const feast = this.getReunionFeastSnapshot();
         if (feast.unlocked && !this.saveData.endingSeen) {
           this.showNotice(
@@ -1417,6 +1429,8 @@ export class GameEngine {
       trophyFlashTimerSec: this.trophyFlashTimerSec,
       activeWeaponUnlockId: this.activeWeaponUnlockId,
       criticCelebrateTimerSec: this.criticCelebrateTimerSec,
+      harvestRushRemainingSec: this.harvestRushRemainingSec,
+      pressureLidActive: this.isPressureLidActive(),
       layerBanner: this.layerBanner,
       featuredRecipeId: this.featuredRecipeId,
       cachedCanAffordActive: this.cachedCanAffordActive,
@@ -2120,6 +2134,15 @@ export class GameEngine {
         : counterZone
           ? counterZone.y + counterZone.height * 0.68
           : 488;
+      if (this.harvestRushRemainingSec > 0) {
+        const prevWhole = Math.ceil(this.harvestRushRemainingSec);
+        this.harvestRushRemainingSec = Math.max(0, this.harvestRushRemainingSec - dtSec);
+        if (Math.ceil(this.harvestRushRemainingSec) !== prevWhole) {
+          this.markSnapshotDirty();
+        }
+      }
+
+      const kitchenSpeeds = this.getEffectiveKitchenSpeeds();
       const kitchenChanged = this.cookingSystem.stepKitchen({
         dtSec,
         nearCauldron,
@@ -2134,7 +2157,7 @@ export class GameEngine {
         goblinServerCount: this.effectiveStats.goblinServerCount,
         unlockedBiomeCount: this.saveData.unlockedBiomes.length,
         maxCustomerQueue: this.effectiveStats.maxCustomerQueue,
-        serveSpeedMult: this.effectiveStats.serveSpeedMult,
+        serveSpeedMult: kitchenSpeeds.serveSpeedMult,
         masterSpiceLevel: this.effectiveStats.masterSpiceLevel,
         selectedRecipeId: this.saveData.selectedRecipeId,
         featuredRecipeId: this.featuredRecipeId,
@@ -2143,7 +2166,7 @@ export class GameEngine {
         inventory: this.saveData.inventory,
         cookedDishes: this.saveData.cookedDishes,
         recipeCookCounts: this.saveData.recipeCookCounts,
-        cookSpeedMult: this.effectiveStats.cookSpeedMult,
+        cookSpeedMult: kitchenSpeeds.cookSpeedMult,
         cauldronBatchSize: this.effectiveStats.cauldronBatchSize,
         cauldronBonusDishChance: this.effectiveStats.cauldronBonusDishChance,
         dishPriceMult: this.effectiveStats.dishPriceMult,
@@ -2720,6 +2743,39 @@ export class GameEngine {
     this.renderer.camera.snapTo(player.x, player.y, layout.width, layout.height);
   }
 
+  private isPressureLidActive(): boolean {
+    if (this.effectiveStats.pressureLidLevel <= 0) return false;
+    const recipe = RECIPES_BY_ID.get(this.saveData.selectedRecipeId);
+    if (!recipe || recipe.ingredients.length === 0) return false;
+    let maxServings = Number.POSITIVE_INFINITY;
+    for (const req of recipe.ingredients) {
+      if (req.quantity <= 0) continue;
+      const owned = this.saveData.inventory[req.ingredientId] ?? 0;
+      maxServings = Math.min(maxServings, Math.floor(owned / req.quantity));
+    }
+    return Number.isFinite(maxServings) && maxServings >= 5;
+  }
+
+  private getEffectiveKitchenSpeeds(): { cookSpeedMult: number; serveSpeedMult: number } {
+    let cookBonus = 0;
+    let serveBonus = 0;
+    if (this.isPressureLidActive()) {
+      cookBonus += this.effectiveStats.pressureLidLevel * 0.15;
+    }
+    if (this.harvestRushRemainingSec > 0) {
+      cookBonus += 0.5;
+      serveBonus += 0.35;
+    }
+    if (this.saveData.criticReputationDishesRemaining > 0) {
+      cookBonus += 0.3;
+      serveBonus += 0.3;
+    }
+    return {
+      cookSpeedMult: this.effectiveStats.cookSpeedMult + cookBonus,
+      serveSpeedMult: this.effectiveStats.serveSpeedMult + serveBonus,
+    };
+  }
+
   private renderFrame(): void {
     this.refreshKitchenCacheIfDirty();
     const combat = this.combatSystem.playerCombat;
@@ -2751,6 +2807,7 @@ export class GameEngine {
       player,
       attackArcDeg: combat.attackArcDeg,
       attackRange: combat.attackRange,
+      weaponHitGeometry: this.combatSystem.playerHitGeometry,
       playerHpRatio: hpRatio,
       timeRemainingSec: this.runState.timeRemainingSec,
       playerInvulnerableSec: hp.invulnerableTimerSec,

@@ -399,7 +399,7 @@ export class CookingSystem implements IGameSystem {
       Number.isFinite(options.cookSpeedMult) && options.cookSpeedMult > 0
         ? options.cookSpeedMult
         : 1;
-    const durationSec = Math.max(0.25, recipe.cookTimeSec / speed);
+    const durationSec = Math.max(0.14, recipe.cookTimeSec / speed);
 
     this.activeCook = {
       recipeId: recipe.id,

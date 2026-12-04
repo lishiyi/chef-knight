@@ -108,16 +108,11 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     // Regression guard for IMG_9202.PNG: zero floating InventoryBar or mobile-kitchen-pill-row on Result screen!
     await expect(page.getByTestId('inventory-toggle-btn')).toHaveCount(0);
     await expect(page.getByTestId('mobile-kitchen-pill-row')).toHaveCount(0);
+    // Phase 3B.7: Skill upgrades happen strictly in the Kitchen (no quick-skills button on Result screen)
+    await expect(page.getByTestId('result-quick-skills')).toHaveCount(0);
     if (SCREENSHOT_DIR) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_result_kitchen_only.png') });
     }
-    const quickSkillsBtn = page.getByTestId('result-quick-skills');
-    await expect(quickSkillsBtn).toBeVisible();
-    await quickSkillsBtn.click();
-    await expect(page.getByTestId('skill-tree-modal')).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(page.getByTestId('skill-tree-modal')).toBeHidden();
-    await expect(resultScreen).toBeVisible();
 
     const quickQuestsBtn = page.getByTestId('result-quick-quests');
     if (await quickQuestsBtn.isVisible()) {
@@ -131,6 +126,7 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     await resultScreen.getByRole('button', { name: /返回厨房煮菜/ }).click();
     await expect(resultScreen).toBeHidden();
     await expect(page.getByTestId('hud-business-day')).toContainText('营业第 2 天');
+    await expect(page.getByTestId('hud-harvest-rush-badge')).toBeVisible();
 
     // Phase 3B.6: Clearing Biome 1 queues butcher_cleaver and celebrates with WeaponUnlockModal on Kitchen return!
     const weaponUnlockModal = page.getByTestId('weapon-unlock-modal');

@@ -39,7 +39,7 @@ import type {
 import type { SoundManager } from './SoundManager';
 import type { StateMachine } from './StateMachine';
 
-export const ROOM_FIRST_VISIT_BONUS_SEC = 4;
+export const ROOM_FIRST_VISIT_BONUS_SEC = 8;
 export const ROOM_TRANSITION_FREEZE_SEC = 0.18;
 export const ROOM_TRANSITION_COOLDOWN_SEC = 0.5;
 
@@ -51,6 +51,7 @@ export interface DungeonRoomRuntime {
   readonly layout: SceneLayout;
   visited: boolean;
   bonusTimeClaimed: boolean;
+  clearBountyClaimed: boolean;
   populated: boolean;
   sealed: boolean;
   enemies: EnemyEntity[];

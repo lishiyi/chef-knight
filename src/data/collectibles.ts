@@ -29,6 +29,10 @@ export interface TrophyBonusTotals {
   readonly dishPriceBonusPct: number;
   /** Extra dungeon exploration seconds activated by completed 4/4 biome sets (+1s per biome). */
   readonly runDurationBonusSec: number;
+  /** Restrained cooking speed bonus from trophies (+1% per trophy + +2% per completed 4/4 biome set). */
+  readonly cookSpeedBonusPct: number;
+  /** Restrained serving speed bonus from trophies (+1% per trophy). */
+  readonly serveSpeedBonusPct: number;
   /** Biome IDs where all 4 trophies (3 elites + 1 boss) are collected. */
   readonly completedBiomeIds: readonly BiomeId[];
 }
@@ -45,6 +49,10 @@ export const BOSS_TROPHY_PITY_GUARANTEE = 14;
 export const BIOME_SET_DAMAGE_BONUS = 0.015; // +1.5% global damage per completed 4/4 biome
 export const BIOME_SET_PRICE_BONUS = 0.01; // +1% global dish price per completed 4/4 biome
 export const BIOME_SET_TIME_BONUS_SEC = 1; // +1s run duration per completed 4/4 biome
+/** Restrained kitchen culinary resonance from display cabinet collection. */
+export const TROPHY_COOK_SPEED_PER_ITEM = 0.01; // +1% cook speed per collected trophy
+export const TROPHY_SERVE_SPEED_PER_ITEM = 0.01; // +1% serve speed per collected trophy
+export const BIOME_SET_COOK_SPEED_BONUS = 0.02; // +2% extra cook speed per completed 4/4 biome set
 
 /**
  * 24 hand-painted WebP rare monster/boss trophies (6 biomes × 4 per biome).
@@ -451,6 +459,10 @@ export function computeTrophyBonuses(collectedIds: readonly string[]): TrophyBon
     damageBonusPct: completedBiomeCount * BIOME_SET_DAMAGE_BONUS,
     dishPriceBonusPct: completedBiomeCount * BIOME_SET_PRICE_BONUS,
     runDurationBonusSec: completedBiomeCount * BIOME_SET_TIME_BONUS_SEC,
+    cookSpeedBonusPct:
+      uniqueSet.size * TROPHY_COOK_SPEED_PER_ITEM +
+      completedBiomeCount * BIOME_SET_COOK_SPEED_BONUS,
+    serveSpeedBonusPct: uniqueSet.size * TROPHY_SERVE_SPEED_PER_ITEM,
     completedBiomeIds,
   };
 }

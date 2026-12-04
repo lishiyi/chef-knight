@@ -296,6 +296,7 @@ export class DungeonSessionController {
       layout: hubLayout,
       visited: true,
       bonusTimeClaimed: true,
+      clearBountyClaimed: true,
       populated: true,
       sealed: false,
       enemies: [],
@@ -332,6 +333,7 @@ export class DungeonSessionController {
         layout: sideLayout,
         visited: false,
         bonusTimeClaimed: false,
+        clearBountyClaimed: false,
         populated: false,
         sealed: false,
         enemies: [],
@@ -1130,21 +1132,69 @@ export class DungeonSessionController {
       }
     }
 
-    // Side-room clear check: unlock return door to Hub once all monsters in the side room are defeated
+    // Side-room clear check: unlock return door to Hub & grant clear bounty once all monsters are defeated
     if (this.ctx.currentRoomId !== 'hub') {
       const aliveInRoom = this.ctx.combatSystem.enemies.some((e) => e.hp > 0);
       if (!aliveInRoom) {
         this.ctx.sound.play('portal', { pitchScale: 1.35, volumeScale: 0.72 });
         const player = this.ctx.movementSystem.getPlayerState();
+        const currentRoom = this.ctx.layerRooms.get(this.ctx.currentRoomId);
+        let bountyLabel = '';
+        if (currentRoom && !currentRoom.clearBountyClaimed) {
+          currentRoom.clearBountyClaimed = true;
+          if (currentRoom.kind === 'treasure') {
+            this.ctx.creditGreenGems(2);
+            bountyLabel = '密室全清 +2 💚';
+          } else if (currentRoom.kind === 'curio') {
+            this.ctx.saveData.seasoningBags += 1;
+            this.ctx.runState.spiceBagsCollected += 1;
+            this.ctx.saveManager.markDirty();
+            bountyLabel = '密室全清 +1 🌶️';
+          } else if (currentRoom.kind === 'lair') {
+            const biomeIngredients = INGREDIENTS.filter(
+              (ing) => ing.biomeId === this.ctx.runState.biomeId,
+            );
+            const highTier = biomeIngredients[biomeIngredients.length - 1] ?? biomeIngredients[0];
+            if (highTier) {
+              this.ctx.creditIngredient(highTier.id, 3);
+              bountyLabel = `密室全清 +3 ${highTier.nameZh}`;
+            }
+          }
+          if (bountyLabel) {
+            this.ctx.sound.play('chest', { pitchScale: 1.12, volumeScale: 0.85 });
+            this.ctx.renderer.effects.spawnBurst({
+              x: player.x,
+              y: player.y - 12,
+              color: '#fde047',
+              count: 18,
+              speed: 175,
+              size: 4.5,
+              lifeSec: 0.5,
+              shape: 'confetti',
+            });
+            this.ctx.renderer.effects.spawnFloatingText({
+              x: player.x,
+              y: player.y - 64,
+              text: `✨ ${bountyLabel}！`,
+              color: '#fde047',
+              isCrit: true,
+              durationSec: 1.55,
+            });
+          }
+        }
         this.ctx.renderer.effects.spawnFloatingText({
           x: player.x,
-          y: player.y - 44,
+          y: player.y - 40,
           text: '🔓 返回主厅之门已开启！',
           color: '#fde047',
           isCrit: true,
           durationSec: 1.35,
         });
-        this.ctx.showNotice('🔓 室内怪物已清剿！返回主厅之门已解锁');
+        this.ctx.showNotice(
+          bountyLabel
+            ? `🔓 密室清剿！${bountyLabel} · 返回主厅之门已解锁`
+            : '🔓 室内怪物已清剿！返回主厅之门已解锁',
+        );
         this.ctx.markSnapshotDirty();
       }
     }
