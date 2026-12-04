@@ -24,6 +24,7 @@ export * from './enemies';
 export * from './bosses';
 export * from './blessings';
 export * from './collectibles';
+export * from './critic';
 export * from './stages';
 export * from './upgrades';
 export * from './quests';

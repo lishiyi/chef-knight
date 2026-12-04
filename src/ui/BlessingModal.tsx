@@ -2,7 +2,9 @@ import { useEffect, type ReactNode } from 'react';
 import {
   BLESSING_CATEGORY_META,
   BLESSING_RARITY_META,
+  BLESSING_SYNERGIES_BY_ID,
   BLESSINGS_BY_ID,
+  findSynergyMatchForCandidate,
   formatBlessingTitle,
   getBlessingSpriteUrl,
   type BlessingId,
@@ -215,6 +217,10 @@ export function BlessingModal({
             const catMeta = BLESSING_CATEGORY_META[def.category];
             const style = RARITY_STYLES[choice.rarity];
             const title = formatBlessingTitle(def, choice.rarity);
+            const synergyMatch = findSynergyMatchForCandidate(
+              choice.id,
+              activeBlessings,
+            );
             const effectLines = tier.descZh
               .split('·')
               .map((line) => line.trim())
@@ -227,14 +233,17 @@ export function BlessingModal({
                 data-testid={`blessing-card-${idx}`}
                 data-blessing-id={choice.id}
                 data-blessing-rarity={choice.rarity}
+                data-synergy-match={synergyMatch?.id ?? ''}
                 onClick={() => onSelectBlessing(choice.id)}
                 className={`group relative flex flex-col items-center justify-between overflow-hidden rounded-2xl border-[3px] text-center transition-all duration-150 hover:-translate-y-1.5 hover:brightness-[1.03] active:translate-y-0 ${
                   style.cardBg
                 } ${style.border} ${
-                  compact ? 'min-h-[218px] p-2.5' : 'min-h-[312px] p-4'
-                }`}
+                  synergyMatch
+                    ? 'ring-2 ring-amber-300 shadow-[0_0_26px_rgba(251,191,36,0.62)]'
+                    : ''
+                } ${compact ? 'min-h-[218px] p-2.5' : 'min-h-[318px] p-4'}`}
               >
-                {style.shimmer && (
+                {(style.shimmer || synergyMatch) && (
                   <span className="ck-trophy-shimmer" aria-hidden="true" />
                 )}
 
@@ -276,11 +285,27 @@ export function BlessingModal({
                   </span>
                 </div>
 
+                {/* Gleaming Synergy Resonance Preview Tag */}
+                {synergyMatch && (
+                  <div
+                    data-testid="blessing-synergy-match-badge"
+                    className={`relative z-10 mt-1 flex w-full items-center justify-center gap-1 rounded-full border border-amber-400 bg-gradient-to-r from-[#78350f] via-[#b45309] to-[#78350f] font-black whitespace-nowrap text-amber-100 shadow-sm ${
+                      compact ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-0.5 text-[11px]'
+                    }`}
+                  >
+                    <span>✨ 可触发共鸣：{synergyMatch.icon} {synergyMatch.nameZh}</span>
+                  </div>
+                )}
+
                 {/* Radiant Emblem Medallion + Title + Structured Effects */}
                 <div className="relative z-10 flex w-full flex-1 flex-col items-center justify-center gap-1.5 py-1.5">
                   <div
                     className={`relative flex items-center justify-center rounded-full ${style.haloBg} ${
-                      compact ? 'h-18 w-18' : 'h-28 w-28'
+                      compact
+                        ? synergyMatch
+                          ? 'h-14 w-14'
+                          : 'h-18 w-18'
+                        : 'h-24 w-24'
                     }`}
                   >
                     <img
@@ -288,7 +313,13 @@ export function BlessingModal({
                       alt={title}
                       className={`object-contain transition-transform duration-200 group-hover:scale-110 ${
                         style.emblemGlow
-                      } ${compact ? 'h-16 w-16' : 'h-24 w-24'}`}
+                      } ${
+                        compact
+                          ? synergyMatch
+                            ? 'h-12 w-12'
+                            : 'h-16 w-16'
+                          : 'h-20 w-20'
+                      }`}
                     />
                   </div>
                   <div
@@ -309,6 +340,11 @@ export function BlessingModal({
                         {renderHighlightedEffect(line, style.statHighlight)}
                       </div>
                     ))}
+                    {synergyMatch && !compact && (
+                      <div className="rounded-lg border border-amber-500/55 bg-amber-100/85 px-2 py-1 text-[11px] font-black leading-snug text-[#92400e]">
+                        ✨ 共鸣：{synergyMatch.shortDescZh}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -318,7 +354,7 @@ export function BlessingModal({
                     style.cta
                   } ${compact ? 'py-1 text-xs' : 'py-2 text-sm'}`}
                 >
-                  <span>接受赐福</span>
+                  <span>{synergyMatch ? '觉醒共鸣' : '接受赐福'}</span>
                   {!compact && (
                     <span className="rounded border border-white/25 bg-black/30 px-1.5 py-px font-mono text-[10px]">
                       {idx + 1}
@@ -330,7 +366,7 @@ export function BlessingModal({
           })}
         </div>
 
-        {/* Bottom Active Run Blessings Strip (helps players plan synergies) */}
+        {/* Bottom Active Run Blessings & Synergies Strip */}
         {activeBlessings.length > 0 && (
           <div
             data-testid="blessing-modal-active-strip"
@@ -355,6 +391,19 @@ export function BlessingModal({
                     className="h-3.5 w-3.5 object-contain"
                   />
                   <span>{formatBlessingTitle(bDef, entry.rarity)}</span>
+                </span>
+              );
+            })}
+            {snapshot.run.activeSynergyIds.map((synId) => {
+              const syn = BLESSING_SYNERGIES_BY_ID.get(synId);
+              if (!syn) return null;
+              return (
+                <span
+                  key={syn.id}
+                  data-testid="blessing-modal-active-synergy"
+                  className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-gradient-to-r from-amber-700 to-orange-700 px-2.5 py-0.5 text-[11px] font-black text-amber-50 shadow-sm"
+                >
+                  <span>✨ 羁绊：{syn.icon} {syn.nameZh}</span>
                 </span>
               );
             })}

@@ -312,6 +312,18 @@ export function App() {
     () => engine.hostReunionFeast(),
     [engine],
   );
+  const handleDismissCritic = useCallback(
+    () => engine.dismissGourmetCritic(),
+    [engine],
+  );
+  const handleSelectRecipeFromCritic = useCallback(
+    (recipeId: string) => engine.selectRecipeFromCritic(recipeId),
+    [engine],
+  );
+  const handleSelectBiomeFromCritic = useCallback(
+    (biomeId: BiomeId) => engine.selectBiomeFromCritic(biomeId),
+    [engine],
+  );
   const handleCloseModal = useCallback(() => engine.openModal('none'), [engine]);
   const handlePauseDungeon = useCallback(() => engine.setPaused(true), [engine]);
   const handleResumePause = useCallback(() => engine.resumeFromPause(), [engine]);
@@ -442,6 +454,9 @@ export function App() {
         onOpenAchievements={handleOpenAchievements}
         onOpenSettings={handleOpenSettings}
         onHostReunionFeast={handleHostReunionFeast}
+        onDismissCritic={handleDismissCritic}
+        onSelectRecipeFromCritic={handleSelectRecipeFromCritic}
+        onSelectBiomeFromCritic={handleSelectBiomeFromCritic}
         onPauseDungeon={handlePauseDungeon}
         onResumePause={handleResumePause}
         onToggleFullscreen={viewport.toggleFullscreen}

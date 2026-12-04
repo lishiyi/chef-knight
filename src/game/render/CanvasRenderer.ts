@@ -50,6 +50,7 @@ import type {
   RoomExitDoor,
   SceneLayout,
 } from '@/game/core/SceneLayout';
+import type { GourmetCriticSnapshot } from '@/game/core/Snapshot';
 import type {
   DepartingGoblin,
   FlyingDishArc,
@@ -109,6 +110,7 @@ export interface KitchenRenderState {
   readonly goblinServerCount: number;
   readonly claimableQuestCount: number;
   readonly collectedTrophyIds?: readonly string[];
+  readonly gourmetCritic?: GourmetCriticSnapshot;
   readonly customers: readonly GoblinCustomer[];
   readonly departingCustomers: readonly DepartingGoblin[];
   readonly flyingDishes?: readonly FlyingDishArc[];
@@ -468,6 +470,13 @@ export class CanvasRenderer {
         payload.kitchenState.departingCustomers,
         elapsedSec,
       );
+      if (payload.kitchenState.gourmetCritic) {
+        this.drawGourmetCritic(
+          ctx,
+          payload.kitchenState.gourmetCritic,
+          elapsedSec,
+        );
+      }
       if (
         payload.kitchenState.flyingIngredients &&
         payload.kitchenState.flyingIngredients.length > 0
@@ -2445,6 +2454,145 @@ export class CanvasRenderer {
 
       ctx.restore();
     }
+  }
+
+  /**
+   * Draws the visiting Gourmet Critic standing beside the Food Cart on a burgundy velvet mat,
+   * holding his tasting ledger (or beaming with his 3-star golden medallion upon completion)
+   * with a compact overhead bubble showing the requested dish thumbnails.
+   */
+  private drawGourmetCritic(
+    ctx: CanvasRenderingContext2D,
+    critic: GourmetCriticSnapshot,
+    elapsedSec: number,
+  ): void {
+    if (!critic.active && !critic.celebrating) {
+      return;
+    }
+
+    const cx = 366;
+    const footY = 636;
+    const isStar = critic.celebrating;
+    const bobY = isStar
+      ? Math.abs(Math.sin(elapsedSec * 9.5)) * 8
+      : Math.sin(elapsedSec * 3.2) * 2.2;
+
+    const criticImg = isStar
+      ? (this.assets.getReady(CORE_SPRITES.npcGourmetCriticStar) ??
+        this.assets.getReady(CORE_SPRITES.npcGourmetCritic))
+      : this.assets.getReady(CORE_SPRITES.npcGourmetCritic);
+
+    ctx.save();
+
+    // Burgundy & gold velvet tasting mat beneath his feet
+    ctx.fillStyle = 'rgba(127, 29, 29, 0.72)';
+    ctx.strokeStyle = isStar ? '#fde047' : '#d97706';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(cx, footY + 1, 42, 13, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Warm spotlight halo during 3-star celebration
+    if (isStar) {
+      const grad = ctx.createRadialGradient(
+        cx,
+        footY - 50,
+        8,
+        cx,
+        footY - 50,
+        74,
+      );
+      grad.addColorStop(0, 'rgba(253, 224, 71, 0.44)');
+      grad.addColorStop(1, 'rgba(251, 191, 36, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, footY - 50, 74, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    this.drawSoftContactShadow(ctx, cx, footY, 24, 6, 0.42);
+
+    const drawSize = 104;
+    if (criticImg) {
+      ctx.drawImage(
+        criticImg,
+        cx - drawSize / 2,
+        footY - bobY - drawSize * 0.94,
+        drawSize,
+        drawSize,
+      );
+    }
+
+    // Overhead speech bubble: 2 dish thumbnails while waiting, or 3 golden stars when celebrating
+    const bubbleY = footY - bobY - drawSize - 14;
+    if (isStar) {
+      ctx.fillStyle = '#fef3c7';
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.roundRect(cx - 38, bubbleY - 15, 76, 30, 14);
+      ctx.fill();
+      ctx.stroke();
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#b45309';
+      ctx.fillText('⭐⭐⭐', cx, bubbleY + 0.5);
+    } else if (critic.items.length > 0) {
+      const bubbleW = critic.items.length * 34 + 14;
+      ctx.fillStyle = 'rgba(255, 251, 235, 0.95)';
+      ctx.strokeStyle = '#92400e';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.roundRect(cx - bubbleW / 2, bubbleY - 18, bubbleW, 36, 14);
+      ctx.fill();
+      ctx.stroke();
+
+      // Tiny downward tail
+      ctx.beginPath();
+      ctx.moveTo(cx - 5, bubbleY + 18);
+      ctx.lineTo(cx, bubbleY + 24);
+      ctx.lineTo(cx + 5, bubbleY + 18);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      critic.items.forEach((item, idx) => {
+        const ix =
+          cx - ((critic.items.length - 1) * 34) / 2 + idx * 34;
+        const dishImg = this.assets.getReady(getDishSpriteUrl(item.recipeId));
+        if (dishImg) {
+          ctx.save();
+          if (item.completed) ctx.globalAlpha = 0.5;
+          ctx.drawImage(dishImg, ix - 13, bubbleY - 13, 26, 26);
+          ctx.restore();
+        }
+        if (item.completed) {
+          ctx.fillStyle = '#15803d';
+          ctx.font = 'bold 13px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('✓', ix, bubbleY + 1);
+        }
+      });
+    }
+
+    // Compact dark-walnut title plaque below velvet mat
+    ctx.fillStyle = 'rgba(34, 18, 10, 0.86)';
+    ctx.strokeStyle = isStar ? '#fde047' : '#b45309';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(cx - 46, footY + 11, 92, 20, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = isStar ? '#fde047' : '#fef3c7';
+    ctx.font = 'bold 11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(isStar ? '⭐ 满星品鉴' : '🎩 美食评论家', cx, footY + 21.5);
+
+    ctx.restore();
   }
 
   /**

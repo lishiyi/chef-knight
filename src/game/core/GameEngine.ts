@@ -21,17 +21,26 @@ import {
   BIOME_BOSSES_BY_ID,
   BIOMES,
   BIOMES_BY_ID,
+  BLESSING_SYNERGIES_BY_ID,
   BLESSINGS_BY_ID,
+  canGourmetCriticArrive,
+  computeGourmetCriticReward,
   computeTrophyBonuses,
+  CRITIC_COOLDOWN_DAYS,
+  CRITIC_REPUTATION_TIP_BONUS,
   ENEMIES_BY_ID,
   formatBlessingTitle,
+  getHighestUnlockedBiomeOrder,
   getRecipeMastery,
   getTrophyDropChance,
+  hasIngredientsForRecipe,
+  INGREDIENTS,
   INGREDIENTS_BY_ID,
   NEUTRAL_BLESSING_MODIFIERS,
   RECIPES,
   RECIPES_BY_ID,
   rollBlessingChoices,
+  rollGourmetCriticOrder,
   SIGNATURE_SKILLS_BY_ID,
   SKILL_TREE_NODES,
   t,
@@ -113,11 +122,14 @@ import type {
   ActiveBossSnapshot,
   ActiveModalKind,
   DungeonRoomMapSnapshot,
+  GourmetCriticOrderItemSnapshot,
+  GourmetCriticSnapshot,
   MinimapRoomSnapshot,
   ReadonlyGameSnapshot,
   ReunionFeastIngredientStatus,
   ReunionFeastSnapshot,
   RunSummarySnapshot,
+  SynergyToastSnapshot,
   TrophyToastSnapshot,
   UiNoticeSnapshot,
 } from './Snapshot';
@@ -174,6 +186,7 @@ interface RunRuntimeState {
   offeredBlessingIds: Set<BlessingId>;
   shieldCharges: number;
   layerKillTimeRecoveredSec: number;
+  layerTreasureVaultSpiceClaimed: boolean;
   activeTimers: Map<string, number>;
   activeBuffs: Map<string, number>;
 }
@@ -208,6 +221,7 @@ function createCleanRunState(
     offeredBlessingIds: new Set(),
     shieldCharges: 0,
     layerKillTimeRecoveredSec: 0,
+    layerTreasureVaultSpiceClaimed: false,
     activeTimers: new Map(),
     activeBuffs: new Map(),
   };
@@ -260,6 +274,10 @@ export class GameEngine {
   private trophyToastTimerSec = 0;
   private trophyToastSeq = 0;
   private trophyFlashTimerSec = 0;
+  private synergyToast: SynergyToastSnapshot | null = null;
+  private synergyToastTimerSec = 0;
+  private synergyToastSeq = 0;
+  private criticCelebrateTimerSec = 0;
   private layerBanner: UiNoticeSnapshot | null = null;
   private layerBannerTimerSec = 0;
   private layerBannerSeq = 0;
@@ -361,6 +379,7 @@ export class GameEngine {
           this.input.clearAll();
           this.sound.setSceneMusic('kitchen');
           this.rollFeaturedRecipe();
+          this.syncGourmetCriticVisit();
           const preferredBiome =
             this.lastRunSummary?.biomeId ?? this.saveData.selectedBiomeId;
           const bestInBiome = getBestAffordableRecipeId(
@@ -1152,6 +1171,7 @@ export class GameEngine {
       this.runState.shieldCharges += tier.instantShieldCharges;
     }
 
+    const prevSynergies = new Set(this.cachedBlessingMods.activeSynergyIds);
     this.cachedBlessingMods = aggregateRunBlessings(this.runState.activeBlessings);
     this.combatSystem.syncPlayerStats(
       this.effectiveStats,
@@ -1164,40 +1184,98 @@ export class GameEngine {
 
     const title = formatBlessingTitle(def, offered.rarity);
     const player = this.movementSystem.getPlayerState();
-    this.sound.play('upgrade');
-    triggerHaptic(16, this.saveData.settings.hapticsEnabled);
-    this.renderer.effects.spawnBurst({
-      x: player.x,
-      y: player.y,
-      color:
-        offered.rarity === 'epic'
-          ? '#fb923c'
-          : offered.rarity === 'rare'
-            ? '#c084fc'
-            : offered.rarity === 'uncommon'
-              ? '#60a5fa'
-              : '#fde047',
-      count: offered.rarity === 'epic' ? 22 : 14,
-      speed: 145,
-      size: 5,
-      lifeSec: 0.55,
-      shape: 'spark',
-    });
-    this.renderer.effects.spawnFloatingText({
-      x: player.x,
-      y: player.y - player.radius - 26,
-      text: `${def.icon} ${title}`,
-      color:
-        offered.rarity === 'epic'
-          ? '#fb923c'
-          : offered.rarity === 'rare'
-            ? '#d8b4fe'
-            : offered.rarity === 'uncommon'
-              ? '#93c5fd'
-              : '#fef08a',
-      isCrit: offered.rarity === 'rare' || offered.rarity === 'epic',
-    });
-    this.showNotice(`${def.icon} 获得灶火祝福「${title}」：${tier.descZh}`);
+    const newlyUnlockedSynId = this.cachedBlessingMods.activeSynergyIds.find(
+      (id) => !prevSynergies.has(id),
+    );
+    const newlyUnlockedSyn = newlyUnlockedSynId
+      ? BLESSING_SYNERGIES_BY_ID.get(newlyUnlockedSynId)
+      : undefined;
+
+    if (newlyUnlockedSyn) {
+      this.synergyToastSeq += 1;
+      this.synergyToast = {
+        id: this.synergyToastSeq,
+        synergyId: newlyUnlockedSyn.id,
+        nameZh: newlyUnlockedSyn.nameZh,
+        icon: newlyUnlockedSyn.icon,
+        pair: newlyUnlockedSyn.pair,
+        shortDescZh: newlyUnlockedSyn.shortDescZh,
+        accentColor: newlyUnlockedSyn.accentColor,
+      };
+      this.synergyToastTimerSec = 2.8;
+      this.sound.play('result_victory');
+      triggerHaptic([24, 24, 48], this.saveData.settings.hapticsEnabled);
+      this.renderer.effects.spawnShockwave({
+        x: player.x,
+        y: player.y,
+        radius: 96,
+        color: newlyUnlockedSyn.accentColor,
+        durationSec: 0.42,
+      });
+      this.renderer.effects.spawnShockwave({
+        x: player.x,
+        y: player.y,
+        radius: 158,
+        color: '#fde047',
+        durationSec: 0.56,
+      });
+      this.renderer.effects.spawnBurst({
+        x: player.x,
+        y: player.y,
+        color: newlyUnlockedSyn.accentColor,
+        count: 28,
+        speed: 190,
+        size: 5.5,
+        lifeSec: 0.68,
+        shape: 'spark',
+      });
+      this.renderer.effects.spawnFloatingText({
+        x: player.x,
+        y: player.y - player.radius - 34,
+        text: `✨ 羁绊觉醒：${newlyUnlockedSyn.icon} ${newlyUnlockedSyn.nameZh}！`,
+        color: '#fde047',
+        isCrit: true,
+        durationSec: 1.5,
+      });
+      this.showNotice(
+        `✨ 灶火羁绊觉醒「${newlyUnlockedSyn.icon} ${newlyUnlockedSyn.nameZh}」：${newlyUnlockedSyn.descZh}`,
+      );
+    } else {
+      this.sound.play('upgrade');
+      triggerHaptic(16, this.saveData.settings.hapticsEnabled);
+      this.renderer.effects.spawnBurst({
+        x: player.x,
+        y: player.y,
+        color:
+          offered.rarity === 'epic'
+            ? '#fb923c'
+            : offered.rarity === 'rare'
+              ? '#c084fc'
+              : offered.rarity === 'uncommon'
+                ? '#60a5fa'
+                : '#fde047',
+        count: offered.rarity === 'epic' ? 22 : 14,
+        speed: 145,
+        size: 5,
+        lifeSec: 0.55,
+        shape: 'spark',
+      });
+      this.renderer.effects.spawnFloatingText({
+        x: player.x,
+        y: player.y - player.radius - 26,
+        text: `${def.icon} ${title}`,
+        color:
+          offered.rarity === 'epic'
+            ? '#fb923c'
+            : offered.rarity === 'rare'
+              ? '#d8b4fe'
+              : offered.rarity === 'uncommon'
+                ? '#93c5fd'
+                : '#fef08a',
+        isCrit: offered.rarity === 'rare' || offered.rarity === 'epic',
+      });
+      this.showNotice(`${def.icon} 获得灶火祝福「${title}」：${tier.descZh}`);
+    }
     this.markSnapshotDirty();
     this.flushSnapshotNow();
     return true;
@@ -1217,6 +1295,7 @@ export class GameEngine {
     const choices = rollBlessingChoices({
       nextLayer,
       offeredIdsThisRun: this.runState.offeredBlessingIds,
+      activeBlessingIds: new Set(this.runState.activeBlessings.map((b) => b.id)),
       hpRatio,
     });
     for (const c of choices) {
@@ -1226,6 +1305,142 @@ export class GameEngine {
     this.activeModal = 'blessing';
     this.input.clearAll();
     this.sound.play('ui_open');
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+    return true;
+  }
+
+  /** Debug helper: ensures player holds 1st half of Blazing Whirlwind and offers its synergy partner in BlessingModal. */
+  openDebugSynergyOffer(): boolean {
+    if (this.sceneMachine.state !== 'dungeon' || this.runState.settled) {
+      return false;
+    }
+    if (
+      !this.runState.activeBlessings.some(
+        (b) => b.id === 'blessing_fierce_flame',
+      )
+    ) {
+      this.runState.activeBlessings.push({
+        id: 'blessing_fierce_flame',
+        rarity: 'rare',
+      });
+      this.runState.offeredBlessingIds.add('blessing_fierce_flame');
+      this.cachedBlessingMods = aggregateRunBlessings(
+        this.runState.activeBlessings,
+      );
+      this.combatSystem.syncPlayerStats(
+        this.effectiveStats,
+        this.damageDebugMult,
+        this.saveData.settings.compactCone,
+        this.getLayerDamageMult(),
+        this.cachedBlessingMods,
+      );
+    }
+    const choices: OfferedBlessing[] = [
+      { id: 'blessing_swift_chop', rarity: 'epic' },
+      { id: 'blessing_bountiful_pot', rarity: 'rare' },
+      { id: 'blessing_momentum_dash', rarity: 'uncommon' },
+    ];
+    for (const c of choices) {
+      this.runState.offeredBlessingIds.add(c.id);
+    }
+    this.runState.pendingBlessingChoices = choices;
+    this.activeModal = 'blessing';
+    this.input.clearAll();
+    this.sound.play('ui_open');
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+    return true;
+  }
+
+  /** Voluntarily dismisses the visiting Gourmet Critic with zero penalty (enters 2-day cooldown). */
+  dismissGourmetCritic(): boolean {
+    const critic = this.saveData.gourmetCritic;
+    if (!critic || !critic.active) {
+      return false;
+    }
+    const day = Math.max(1, this.saveData.businessDay);
+    this.saveData.gourmetCritic = {
+      ...critic,
+      active: false,
+      nextEligibleDay: day + CRITIC_COOLDOWN_DAYS,
+    };
+    this.saveManager.markDirty();
+    this.sound.play('ui_click');
+    this.showNotice('🎩 美食评论家礼貌致意离场，2 个营业日后再携新特单来访');
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+    return true;
+  }
+
+  /** Switches active cauldron recipe directly from the Gourmet Critic order card. */
+  selectRecipeFromCritic(recipeId: string): boolean {
+    if (this.sceneMachine.state !== 'kitchen') return false;
+    const recipe = RECIPES_BY_ID.get(recipeId);
+    if (!recipe || !this.saveData.unlockedRecipes.includes(recipeId)) {
+      return false;
+    }
+    this.saveData.selectedRecipeId = recipeId;
+    this.kitchenCacheDirty = true;
+    this.saveManager.markDirty();
+    this.sound.play('ui_click');
+    if (hasIngredientsForRecipe(recipe, this.saveData.inventory)) {
+      this.showNotice(`🍲 已切至「${recipe.nameZh}」，前往大锅烹煮并上菜即可交付评论家！`);
+    } else {
+      const biome = BIOMES_BY_ID.get(recipe.biomeId);
+      this.showNotice(
+        `📦 「${recipe.nameZh}」食材不足，可前往「${biome?.nameZh ?? recipe.biomeId}」采集！`,
+      );
+    }
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+    return true;
+  }
+
+  /** Switches the selected dungeon biome directly from the Gourmet Critic order card for ingredient farming. */
+  selectBiomeFromCritic(biomeId: BiomeId): boolean {
+    if (this.sceneMachine.state !== 'kitchen') return false;
+    if (!this.saveData.unlockedBiomes.includes(biomeId)) {
+      return false;
+    }
+    this.saveData.selectedBiomeId = biomeId;
+    this.saveManager.markDirty();
+    this.sound.play('ui_click');
+    const biome = BIOMES_BY_ID.get(biomeId);
+    this.showNotice(
+      `📍 已切换出征地牢至「${biome?.nameZh ?? biomeId}」，前往右侧石门出征寻材！`,
+    );
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+    return true;
+  }
+
+  /** Debug helper: ensures >= 3 unlocked recipes and summons a fresh 3-day Gourmet Critic visit immediately. */
+  triggerDebugCriticVisit(): boolean {
+    if (this.saveData.unlockedRecipes.length < 3) {
+      for (const r of RECIPES) {
+        if (!this.saveData.unlockedRecipes.includes(r.id)) {
+          this.saveData.unlockedRecipes.push(r.id);
+        }
+        if (this.saveData.unlockedRecipes.length >= 3) break;
+      }
+    }
+    if (this.saveData.businessDay < 3) {
+      this.saveData.businessDay = 3;
+    }
+    const prevSeq = this.saveData.gourmetCritic?.visitSeq ?? 0;
+    const rolled = rollGourmetCriticOrder({
+      visitSeq: prevSeq + 1,
+      businessDay: Math.max(3, this.saveData.businessDay),
+      unlockedRecipes: this.saveData.unlockedRecipes,
+      unlockedBiomes: this.saveData.unlockedBiomes,
+      inventory: this.saveData.inventory,
+    });
+    if (!rolled) return false;
+    this.saveData.gourmetCritic = rolled;
+    this.criticCelebrateTimerSec = 0;
+    this.saveManager.markDirty();
+    this.showNotice('🎩 美食评论家驾到！带来 3 个营业日有效的双菜品鉴特单');
     this.markSnapshotDirty();
     this.flushSnapshotNow();
     return true;
@@ -1636,6 +1851,9 @@ export class GameEngine {
     this.trophyToast = null;
     this.trophyToastTimerSec = 0;
     this.trophyFlashTimerSec = 0;
+    this.synergyToast = null;
+    this.synergyToastTimerSec = 0;
+    this.criticCelebrateTimerSec = 0;
     if (this.sceneMachine.state !== 'title') {
       if (
         this.sceneMachine.state === 'dungeon' ||
@@ -1737,6 +1955,7 @@ export class GameEngine {
       introSeen: this.saveData.introSeen,
       endingSeen: this.saveData.endingSeen,
       reunionFeast: this.getReunionFeastSnapshot(),
+      gourmetCritic: this.getGourmetCriticSnapshot(),
       effectiveStats: this.effectiveStats,
       player: {
         x: Math.round(player.x * 10) / 10,
@@ -1774,6 +1993,7 @@ export class GameEngine {
       uiNotice: this.uiNotice ? { ...this.uiNotice } : null,
       achievementToast: this.achievementToast ? { ...this.achievementToast } : null,
       trophyToast: this.trophyToast ? { ...this.trophyToast } : null,
+      synergyToast: this.synergyToast ? { ...this.synergyToast } : null,
       trophyFlashRatio: Math.max(0, Math.min(1, this.trophyFlashTimerSec / 0.9)),
       layerBanner: this.layerBanner ? { ...this.layerBanner } : null,
       onboardingHint: this.computeOnboardingHint(),
@@ -1851,6 +2071,7 @@ export class GameEngine {
         layerDamageMult: this.getLayerDamageMult(),
         pendingBlessingChoices: [...this.runState.pendingBlessingChoices],
         activeBlessings: [...this.runState.activeBlessings],
+        activeSynergyIds: [...this.cachedBlessingMods.activeSynergyIds],
         shieldCharges: this.runState.shieldCharges,
         activeBoss: this.getActiveBossSnapshot(),
         roomMap: this.getDungeonRoomMapSnapshot(),
@@ -2007,6 +2228,25 @@ export class GameEngine {
     if (this.trophyFlashTimerSec > 0) {
       this.trophyFlashTimerSec = Math.max(0, this.trophyFlashTimerSec - dtSec);
       this.markSnapshotDirty();
+    }
+
+    if (this.synergyToastTimerSec > 0) {
+      this.synergyToastTimerSec -= dtSec;
+      if (this.synergyToastTimerSec <= 0) {
+        this.synergyToast = null;
+        this.synergyToastTimerSec = 0;
+        this.markSnapshotDirty();
+      }
+    }
+
+    if (this.criticCelebrateTimerSec > 0) {
+      this.criticCelebrateTimerSec = Math.max(
+        0,
+        this.criticCelebrateTimerSec - dtSec,
+      );
+      if (this.criticCelebrateTimerSec === 0) {
+        this.markSnapshotDirty();
+      }
     }
 
     if (this.layerBannerTimerSec > 0) {
@@ -2329,6 +2569,36 @@ export class GameEngine {
             },
             onChestOpened: (chest) => {
               this.creditGreenGems(chest.greenGems);
+              if (this.cachedBlessingMods.treasureVaultChestTimeSec > 0) {
+                const addSec = this.cachedBlessingMods.treasureVaultChestTimeSec;
+                this.runState.timeRemainingSec += addSec;
+                if (this.runState.timeRemainingSec > this.runState.durationSec) {
+                  this.runState.durationSec = this.runState.timeRemainingSec;
+                }
+                this.renderer.effects.spawnFloatingText({
+                  x: chest.x,
+                  y: chest.y - chest.radius - 28,
+                  text: `🧰 满载宝库 +${addSec}s`,
+                  color: '#34d399',
+                  isCrit: true,
+                });
+              }
+              if (
+                this.cachedBlessingMods.treasureVaultFirstChestSpice > 0 &&
+                !this.runState.layerTreasureVaultSpiceClaimed
+              ) {
+                this.runState.layerTreasureVaultSpiceClaimed = true;
+                this.creditSpiceBags(
+                  this.cachedBlessingMods.treasureVaultFirstChestSpice,
+                );
+                this.renderer.effects.spawnFloatingText({
+                  x: chest.x,
+                  y: chest.y - chest.radius - 48,
+                  text: `🧰 首箱赠 +${this.cachedBlessingMods.treasureVaultFirstChestSpice} 🌶️ 香料`,
+                  color: '#d8b4fe',
+                  isCrit: true,
+                });
+              }
               triggerHaptic(
                 chest.isBigChest ? [25, 25, 45] : 26,
                 this.saveData.settings.hapticsEnabled,
@@ -3461,6 +3731,21 @@ export class GameEngine {
     this.runState.layerIndex = nextLayer;
     this.runState.layerKills = 0;
     this.runState.layerKillTimeRecoveredSec = 0;
+    this.runState.layerTreasureVaultSpiceClaimed = false;
+
+    // Tempest Breach synergy: restore +4s countdown & 1 chef hat on layer descent
+    if (this.cachedBlessingMods.tempestDescentTimeSec > 0) {
+      this.runState.timeRemainingSec +=
+        this.cachedBlessingMods.tempestDescentTimeSec;
+      if (this.runState.timeRemainingSec > this.runState.durationSec) {
+        this.runState.durationSec = this.runState.timeRemainingSec;
+      }
+    }
+    if (this.cachedBlessingMods.tempestDescentHealHats > 0) {
+      this.combatSystem.healPlayerAmount(
+        this.cachedBlessingMods.tempestDescentHealHats * HP_PER_CHEF_HAT,
+      );
+    }
 
     // Canonical Steam Chef Knight rule: Layers 1–4 share one continuous countdown timer.
     this.combatSystem.clearLayerEntities();
@@ -3476,6 +3761,20 @@ export class GameEngine {
     this.initializeCurrentLayerRooms(this.runState.biomeId, nextLayer);
     this.renderer.triggerIrisTransition(0.5, 0.5, 0.32);
     this.sound.play('portal');
+
+    if (
+      this.cachedBlessingMods.tempestDescentTimeSec > 0 ||
+      this.cachedBlessingMods.tempestDescentHealHats > 0
+    ) {
+      const p = this.movementSystem.getPlayerState();
+      this.renderer.effects.spawnFloatingText({
+        x: p.x,
+        y: p.y - p.radius - 28,
+        text: `⏱️ 疾风破阵 +${this.cachedBlessingMods.tempestDescentTimeSec}s · +${this.cachedBlessingMods.tempestDescentHealHats}帽`,
+        color: '#d8b4fe',
+        isCrit: true,
+      });
+    }
 
     const biome = BIOMES_BY_ID.get(this.runState.biomeId);
     const bonusPct = Math.round((this.getLayerDamageMult() - 1) * 100);
@@ -3497,6 +3796,7 @@ export class GameEngine {
       const choices = rollBlessingChoices({
         nextLayer,
         offeredIdsThisRun: this.runState.offeredBlessingIds,
+        activeBlessingIds: new Set(this.runState.activeBlessings.map((b) => b.id)),
         hpRatio,
       });
       for (const c of choices) {
@@ -3758,6 +4058,48 @@ export class GameEngine {
       );
     } else {
       this.runState.layerKills += 1;
+    }
+
+    // Golden Hunt synergy: Elites & Biome Bosses burst +2 extra ingredients & +1 Green Gem
+    if (
+      (meta?.isBoss || meta?.isElite) &&
+      (this.cachedBlessingMods.goldenHuntExtraIngredients > 0 ||
+        this.cachedBlessingMods.goldenHuntExtraGems > 0)
+    ) {
+      const enemyDef = ENEMIES_BY_ID.get(enemyDefId);
+      const biomeIngredients = INGREDIENTS.filter(
+        (ing) => ing.biomeId === this.runState.biomeId,
+      );
+      const bonusIngId =
+        enemyDef?.guaranteedDrop.ingredientId ??
+        biomeIngredients[biomeIngredients.length - 1]?.id ??
+        'mushroom';
+      if (this.cachedBlessingMods.goldenHuntExtraIngredients > 0) {
+        this.creditIngredient(
+          bonusIngId,
+          this.cachedBlessingMods.goldenHuntExtraIngredients,
+        );
+      }
+      if (this.cachedBlessingMods.goldenHuntExtraGems > 0) {
+        this.creditGreenGems(this.cachedBlessingMods.goldenHuntExtraGems);
+      }
+      this.renderer.effects.spawnBurst({
+        x: meta.x,
+        y: meta.y,
+        color: '#fbbf24',
+        count: 16,
+        speed: 170,
+        size: 4.5,
+        lifeSec: 0.48,
+        shape: 'confetti',
+      });
+      this.renderer.effects.spawnFloatingText({
+        x: meta.x,
+        y: meta.y - 68,
+        text: `👑 黄金猎宴 +${this.cachedBlessingMods.goldenHuntExtraIngredients}食材 +${this.cachedBlessingMods.goldenHuntExtraGems}💚`,
+        color: '#fde047',
+        isCrit: true,
+      });
     }
 
     // Rare Monster/Boss Trophy Drop with hidden bad-luck protection (35th elite / 14th boss guaranteed)
@@ -4076,7 +4418,252 @@ export class GameEngine {
         });
       }
     }
+
+    // Apply existing 3-star Gourmet Critic reputation tip (+30% gold on next 3 served dishes)
+    if (this.saveData.criticReputationDishesRemaining > 0) {
+      const repTip = Math.max(
+        1,
+        Math.round(goldEarned * CRITIC_REPUTATION_TIP_BONUS),
+      );
+      this.saveData.currencies.gold += repTip;
+      this.saveData.criticReputationDishesRemaining = Math.max(
+        0,
+        this.saveData.criticReputationDishesRemaining - 1,
+      );
+      this.saveManager.markDirty();
+      this.eventBus.emit('currency:changed', {
+        currency: 'gold',
+        delta: repTip,
+        total: this.saveData.currencies.gold,
+      });
+      if (counter) {
+        this.renderer.effects.spawnFloatingText({
+          x: counter.x + counter.width / 2 + 24,
+          y: counter.y - 54,
+          text: `⭐ 三星口碑 +${repTip} 🪙`,
+          color: '#fde047',
+          durationSec: 1.25,
+        });
+      }
+    }
+
+    // Progress visiting Gourmet Critic specialty order if this dish matches
+    this.progressGourmetCriticOrder(recipe, counter);
+
     this.markSnapshotDirty();
+  }
+
+  private progressGourmetCriticOrder(
+    recipe: RecipeDef,
+    counter?: { readonly x: number; readonly y: number; readonly width: number },
+  ): void {
+    const critic = this.saveData.gourmetCritic;
+    if (!critic || !critic.active || critic.items.length === 0) return;
+
+    const matchIdx = critic.items.findIndex(
+      (item) =>
+        item.recipeId === recipe.id && item.deliveredCount < item.requiredCount,
+    );
+    if (matchIdx === -1) return;
+
+    const updatedItems = critic.items.map((item, idx) =>
+      idx === matchIdx
+        ? {
+            ...item,
+            deliveredCount: Math.min(item.requiredCount, item.deliveredCount + 1),
+          }
+        : item,
+    );
+    const updatedItem = updatedItems[matchIdx]!;
+    const allComplete = updatedItems.every(
+      (item) => item.deliveredCount >= item.requiredCount,
+    );
+
+    const fxX = counter ? counter.x + counter.width + 44 : 420;
+    const fxY = counter ? counter.y + 4 : 430;
+
+    if (!allComplete) {
+      this.saveData.gourmetCritic = {
+        ...critic,
+        items: updatedItems,
+      };
+      this.saveManager.markDirty();
+      this.renderer.effects.spawnFloatingText({
+        x: fxX,
+        y: fxY - 26,
+        text: `🎩 评鉴 ${recipe.nameZh} ${updatedItem.deliveredCount}/${updatedItem.requiredCount}`,
+        color: '#fde68a',
+        durationSec: 1.35,
+      });
+      return;
+    }
+
+    // 3-Star Gourmet Critic Review Completed! (Strictly 0 Red Gems to protect Skill Tree economy)
+    const highestOrder = getHighestUnlockedBiomeOrder(
+      this.saveData.unlockedBiomes,
+    );
+    const reward = computeGourmetCriticReward({
+      items: updatedItems,
+      dishPriceMult: this.effectiveStats.dishPriceMult,
+      recipeCookCounts: this.saveData.recipeCookCounts,
+      highestBiomeOrder: highestOrder,
+    });
+
+    this.saveData.currencies.gold += reward.gold;
+    this.saveData.currencies.greenGems += reward.greenGems;
+    this.saveData.seasoningBags += reward.spiceBags;
+    this.saveData.criticReputationDishesRemaining = reward.reputationDishes;
+    this.saveData.criticReviewsCompleted += 1;
+
+    const day = Math.max(1, this.saveData.businessDay);
+    this.saveData.gourmetCritic = {
+      ...critic,
+      active: false,
+      items: updatedItems,
+      nextEligibleDay: day + CRITIC_COOLDOWN_DAYS,
+    };
+    this.criticCelebrateTimerSec = 6.0;
+    this.kitchenCacheDirty = true;
+    this.saveManager.markDirty();
+
+    this.eventBus.emit('currency:changed', {
+      currency: 'gold',
+      delta: reward.gold,
+      total: this.saveData.currencies.gold,
+    });
+    this.eventBus.emit('currency:changed', {
+      currency: 'greenGems',
+      delta: reward.greenGems,
+      total: this.saveData.currencies.greenGems,
+    });
+
+    this.sound.play('result_victory');
+    triggerHaptic([24, 24, 52], this.saveData.settings.hapticsEnabled);
+    this.renderer.effects.spawnShockwave({
+      x: fxX,
+      y: fxY,
+      radius: 120,
+      color: '#fbbf24',
+      durationSec: 0.55,
+    });
+    this.renderer.effects.spawnBurst({
+      x: fxX,
+      y: fxY,
+      color: '#fde047',
+      count: 34,
+      speed: 210,
+      size: 5.5,
+      lifeSec: 0.78,
+      shape: 'confetti',
+    });
+    this.renderer.effects.spawnFloatingText({
+      x: fxX,
+      y: fxY - 40,
+      text: `⭐⭐⭐ 满星评鉴！+${reward.gold}🪙 +${reward.spiceBags}🌶️ +${reward.greenGems}💚`,
+      color: '#fde047',
+      isCrit: true,
+      durationSec: 2.1,
+    });
+    this.showNotice(
+      `🎩 美食评论家满星评鉴！获 +${reward.gold} 金币 · +${reward.spiceBags} 秘制香料 · +${reward.greenGems} 绿宝石 · 接下来 ${reward.reputationDishes} 碗享 +30% 三星口碑小费！`,
+    );
+  }
+
+  private syncGourmetCriticVisit(): void {
+    const day = Math.max(1, this.saveData.businessDay);
+    const existing = this.saveData.gourmetCritic;
+
+    if (existing?.active) {
+      // Stays patiently across 3 full business days (arrivedDay .. expiresAfterDay)
+      if (day <= existing.expiresAfterDay) {
+        return;
+      }
+      // Expired naturally after 3 business days -> zero penalty, 2-day cooldown
+      this.saveData.gourmetCritic = {
+        ...existing,
+        active: false,
+        nextEligibleDay: day + CRITIC_COOLDOWN_DAYS,
+      };
+      this.saveManager.markDirty();
+      return;
+    }
+
+    const nextEligibleDay = existing?.nextEligibleDay ?? 0;
+    if (
+      canGourmetCriticArrive({
+        businessDay: day,
+        unlockedRecipeCount: this.saveData.unlockedRecipes.length,
+        nextEligibleDay,
+      })
+    ) {
+      const rolled = rollGourmetCriticOrder({
+        visitSeq: (existing?.visitSeq ?? 0) + 1,
+        businessDay: day,
+        unlockedRecipes: this.saveData.unlockedRecipes,
+        unlockedBiomes: this.saveData.unlockedBiomes,
+        inventory: this.saveData.inventory,
+      });
+      if (rolled) {
+        this.saveData.gourmetCritic = rolled;
+        this.saveManager.markDirty();
+        this.showNotice(
+          '🎩 美食评论家到访厨房！本次停留 3 个营业日，完成双菜品鉴可获丰厚赏金与三星口碑',
+        );
+      }
+    }
+  }
+
+  private getGourmetCriticSnapshot(): GourmetCriticSnapshot {
+    const critic = this.saveData.gourmetCritic;
+    const day = Math.max(1, this.saveData.businessDay);
+    const active = Boolean(critic?.active && critic.items.length > 0);
+    const celebrating = !active && this.criticCelebrateTimerSec > 0;
+    const items: GourmetCriticOrderItemSnapshot[] = (critic?.items ?? []).map(
+      (item) => {
+        const recipe = RECIPES_BY_ID.get(item.recipeId);
+        const biome = BIOMES_BY_ID.get(item.sourceBiomeId);
+        const canCookNow = recipe
+          ? hasIngredientsForRecipe(recipe, this.saveData.inventory)
+          : false;
+        return {
+          recipeId: item.recipeId,
+          nameZh: recipe?.nameZh ?? item.recipeId,
+          sourceBiomeId: item.sourceBiomeId,
+          sourceBiomeNameZh: biome?.nameZh ?? item.sourceBiomeId,
+          requiredCount: item.requiredCount,
+          deliveredCount: item.deliveredCount,
+          canCookNow,
+          completed: item.deliveredCount >= item.requiredCount,
+        };
+      },
+    );
+
+    const highestOrder = getHighestUnlockedBiomeOrder(
+      this.saveData.unlockedBiomes,
+    );
+    const rewardPreview =
+      active && critic
+        ? computeGourmetCriticReward({
+            items: critic.items,
+            dishPriceMult: this.effectiveStats.dishPriceMult,
+            recipeCookCounts: this.saveData.recipeCookCounts,
+            highestBiomeOrder: highestOrder,
+          })
+        : null;
+
+    return {
+      active,
+      celebrating,
+      visitSeq: critic?.visitSeq ?? 0,
+      daysRemaining:
+        active && critic
+          ? Math.max(1, critic.expiresAfterDay - day + 1)
+          : 0,
+      items,
+      rewardPreview,
+      reputationDishesRemaining: this.saveData.criticReputationDishesRemaining,
+      reviewsCompleted: this.saveData.criticReviewsCompleted,
+    };
   }
 
   private getLayerDamageMult(): number {
@@ -4414,6 +5001,7 @@ export class GameEngine {
           this.saveData.activeQuests,
         ),
         collectedTrophyIds: Object.keys(this.saveData.collectedTrophies),
+        gourmetCritic: this.getGourmetCriticSnapshot(),
         customers: this.cookingSystem.getCustomers(),
         departingCustomers: this.cookingSystem.getDepartingCustomers(),
         flyingDishes: this.cookingSystem.getFlyingDishes(),

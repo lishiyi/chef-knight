@@ -1,8 +1,9 @@
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import { HP_PER_CHEF_HAT } from '@/config/constants';
 import {
   ACHIEVEMENTS,
   BIOMES_BY_ID,
+  BLESSING_SYNERGIES_BY_ID,
   BLESSINGS_BY_ID,
   CORE_SPRITES,
   formatBlessingTitle,
@@ -18,6 +19,7 @@ import {
   QUEST_TEMPLATES_BY_ID,
   RECIPES_BY_ID,
   t,
+  type BiomeId,
   type BlessingRarity,
   type ControlMode,
   type SignatureSkillId,
@@ -40,6 +42,9 @@ interface HUDProps {
   readonly onOpenAchievements: () => void;
   readonly onOpenSettings: () => void;
   readonly onHostReunionFeast: () => void;
+  readonly onDismissCritic?: () => void;
+  readonly onSelectRecipeFromCritic?: (recipeId: string) => void;
+  readonly onSelectBiomeFromCritic?: (biomeId: BiomeId) => void;
   readonly onPauseDungeon: () => void;
   readonly onResumePause: () => void;
   readonly onToggleFullscreen?: () => void;
@@ -98,6 +103,9 @@ export const HUD = memo(function HUD({
   onOpenAchievements,
   onOpenSettings,
   onHostReunionFeast,
+  onDismissCritic,
+  onSelectRecipeFromCritic,
+  onSelectBiomeFromCritic,
   onPauseDungeon,
   onResumePause,
   onToggleFullscreen,
@@ -108,6 +116,7 @@ export const HUD = memo(function HUD({
   onToggleBgm,
   onToggleDebug,
 }: HUDProps) {
+  const [criticDrawerOpen, setCriticDrawerOpen] = useState(false);
   if (snapshot.scene === 'title') {
     return null;
   }
@@ -706,6 +715,202 @@ export const HUD = memo(function HUD({
                   </button>
                 );
               })()}
+
+              {/* 3-Star Gourmet Critic Reputation Tip Pill (next 3 dishes +30% gold) */}
+              {snapshot.gourmetCritic.reputationDishesRemaining > 0 && (
+                <div
+                  data-testid="hud-critic-reputation-pill"
+                  className={`relative z-10 flex items-center justify-between gap-1.5 rounded-xl border border-amber-400/85 bg-gradient-to-r from-[#78350f]/95 via-[#92400e]/95 to-[#78350f]/95 text-amber-100 shadow-md ${
+                    isCompactLandscape
+                      ? 'w-38 px-2 py-1 text-[10px]'
+                      : 'w-56 px-2.5 py-1.5 text-[11px]'
+                  }`}
+                >
+                  <span className="truncate font-black">
+                    ⭐ 三星口碑 +30%
+                  </span>
+                  <span className="shrink-0 rounded-full bg-amber-300/20 px-1.5 py-px font-mono text-[10px] font-black text-amber-200">
+                    余 {snapshot.gourmetCritic.reputationDishesRemaining} 碗
+                  </span>
+                </div>
+              )}
+
+              {/* Visiting Gourmet Critic 3-Day Specialty Order Card */}
+              {snapshot.gourmetCritic.active && (() => {
+                const critic = snapshot.gourmetCritic;
+                const totalDelivered = critic.items.reduce(
+                  (acc, i) => acc + i.deliveredCount,
+                  0,
+                );
+                const totalRequired = critic.items.reduce(
+                  (acc, i) => acc + i.requiredCount,
+                  0,
+                );
+                const renderCriticCardBody = (isMobilePopover: boolean) => (
+                  <div
+                    data-testid="gourmet-critic-card"
+                    className={`relative z-20 flex flex-col gap-1.5 rounded-xl border-2 border-[#b45309] bg-gradient-to-b from-[#fffbeb] via-[#fef3c7] to-[#fde68a]/90 text-left shadow-[0_10px_24px_rgba(24,10,4,0.52)] ${
+                      isMobilePopover
+                        ? 'w-64 p-2.5'
+                        : 'w-56 p-2.5'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1.5 border-b border-[#b45309]/25 pb-1.5">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#92400e]/70 bg-[#451a03]/90 p-0.5 shadow-inner">
+                          <img
+                            src={CORE_SPRITES.npcGourmetCritic}
+                            alt="美食评论家"
+                            className="h-full w-full object-contain"
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="truncate text-[11px] font-black text-[#7c2d12]">
+                            🎩 美食评论家
+                          </div>
+                          <div
+                            data-testid="gourmet-critic-days"
+                            className="text-[9.5px] font-bold text-[#9a3412]"
+                          >
+                            {critic.daysRemaining <= 1
+                              ? '今日最后 1 天'
+                              : `候场剩余 ${critic.daysRemaining} 天`}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        {onDismissCritic && (
+                          <button
+                            type="button"
+                            data-testid="gourmet-critic-dismiss-btn"
+                            onClick={() => {
+                              setCriticDrawerOpen(false);
+                              onDismissCritic();
+                            }}
+                            title="礼貌暂辞（无惩罚，2 个营业日后再来）"
+                            className="rounded-md border border-[#92400e]/35 bg-[#78350f]/10 px-1.5 py-0.5 text-[9.5px] font-bold text-[#78350f] hover:bg-[#78350f]/20"
+                          >
+                            暂辞
+                          </button>
+                        )}
+                        {isMobilePopover && (
+                          <button
+                            type="button"
+                            onClick={() => setCriticDrawerOpen(false)}
+                            className="flex h-5 w-5 items-center justify-center rounded-md border border-[#92400e]/40 bg-[#451a03]/85 text-[11px] font-black text-amber-100"
+                            aria-label="收起特单"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      {critic.items.map((item) => (
+                        <div
+                          key={item.recipeId}
+                          data-testid={`critic-item-${item.recipeId}`}
+                          className={`flex items-center justify-between gap-1.5 rounded-lg border px-1.5 py-1 ${
+                            item.completed
+                              ? 'border-emerald-600/40 bg-emerald-100/75'
+                              : 'border-[#b45309]/25 bg-[#fffaf0]/85'
+                          }`}
+                        >
+                          <img
+                            src={getDishSpriteUrl(item.recipeId)}
+                            alt={item.nameZh}
+                            className="h-6 w-6 shrink-0 object-contain"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-[10.5px] font-black text-[#2b1507]">
+                              {item.nameZh}
+                            </div>
+                            <div className="flex items-center gap-1 text-[9.5px] font-bold text-[#78350f]">
+                              <span className="font-mono font-black text-[#9a3412]">
+                                {item.deliveredCount}/{item.requiredCount}
+                              </span>
+                              {!item.completed && (
+                                <span className="truncate text-[#92400e]/85">
+                                  · {item.sourceBiomeNameZh}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          {item.completed ? (
+                            <span className="shrink-0 rounded-md bg-emerald-700 px-1.5 py-0.5 text-[9.5px] font-black text-white">
+                              ✓ 完成
+                            </span>
+                          ) : item.canCookNow ? (
+                            <button
+                              type="button"
+                              data-testid={`critic-cook-btn-${item.recipeId}`}
+                              onClick={() => {
+                                setCriticDrawerOpen(false);
+                                onSelectRecipeFromCritic?.(item.recipeId);
+                              }}
+                              className="shrink-0 rounded-md border border-emerald-800 bg-emerald-600 px-1.5 py-0.5 text-[9.5px] font-black text-white shadow-xs hover:brightness-110"
+                            >
+                              去烹饪
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              data-testid={`critic-biome-btn-${item.recipeId}`}
+                              onClick={() => {
+                                setCriticDrawerOpen(false);
+                                onSelectBiomeFromCritic?.(item.sourceBiomeId);
+                              }}
+                              className="shrink-0 rounded-md border border-[#9a3412] bg-[#d97706] px-1.5 py-0.5 text-[9.5px] font-black text-white shadow-xs hover:brightness-110"
+                            >
+                              去寻材
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    {critic.rewardPreview && (
+                      <div className="flex flex-wrap items-center justify-between gap-1 rounded-lg bg-[#451a03]/10 px-2 py-1 text-[9.5px] font-black text-[#78350f]">
+                        <span>满星赏</span>
+                        <span className="font-mono text-[#9a3412]">
+                          🪙+{formatNumber(critic.rewardPreview.gold)} · 🌶️+
+                          {critic.rewardPreview.spiceBags} · 💚+
+                          {critic.rewardPreview.greenGems} · ⭐口碑
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                );
+
+                if (isCompactLandscape) {
+                  return (
+                    <div className="relative z-20 flex flex-col items-end gap-1">
+                      <button
+                        type="button"
+                        data-testid="gourmet-critic-mobile-toggle"
+                        onClick={() => setCriticDrawerOpen((v) => !v)}
+                        className="flex w-38 items-center justify-between gap-1 rounded-xl border-2 border-[#d97706] bg-gradient-to-r from-[#7c2d12] via-[#9a3412] to-[#7c2d12] px-2 py-1 text-left text-[10px] font-black text-amber-100 shadow-md"
+                      >
+                        <span className="flex shrink-0 items-center gap-1">
+                          <img
+                            src={CORE_SPRITES.npcGourmetCritic}
+                            alt=""
+                            className="h-4 w-4 shrink-0 object-contain"
+                          />
+                          <span>特单</span>
+                        </span>
+                        <span className="shrink-0 rounded-full bg-amber-300/20 px-1.5 py-px font-mono text-[9.5px] text-amber-200">
+                          {totalDelivered}/{totalRequired}·{critic.daysRemaining}天
+                        </span>
+                      </button>
+                      {criticDrawerOpen && renderCriticCardBody(true)}
+                    </div>
+                  );
+                }
+
+                return renderCriticCardBody(false);
+              })()}
             </div>
           )}
         </header>
@@ -1059,6 +1264,21 @@ export const HUD = memo(function HUD({
                     </span>
                   );
                 })}
+                {snapshot.run.activeSynergyIds.map((synId) => {
+                  const syn = BLESSING_SYNERGIES_BY_ID.get(synId);
+                  if (!syn) return null;
+                  return (
+                    <span
+                      key={syn.id}
+                      data-testid="hud-active-synergy"
+                      title={`✨ 羁绊共鸣·${syn.nameZh}：${syn.descZh}`}
+                      className="inline-flex items-center gap-0.5 rounded border border-amber-300 bg-gradient-to-r from-amber-700/90 to-orange-600/90 px-1.5 py-px text-[10px] font-black text-amber-50 shadow-sm"
+                    >
+                      <span>✨{syn.icon}</span>
+                      {!isCompactLandscape && <span>{syn.nameZh}</span>}
+                    </span>
+                  );
+                })}
               </span>
             )}
 
@@ -1240,7 +1460,10 @@ export const HUD = memo(function HUD({
           )}
 
           {/* Center-Top Layer Transition Banner (positioned cleanly below the status strip) */}
-          {snapshot.layerBanner && !snapshot.run.activeBoss && (
+          {snapshot.layerBanner &&
+            !snapshot.run.activeBoss &&
+            !snapshot.synergyToast &&
+            !snapshot.trophyToast && (
             <div
               className={`pointer-events-none fixed right-0 left-0 z-30 flex justify-center ${
                 isCompactLandscape
@@ -1392,6 +1615,47 @@ export const HUD = memo(function HUD({
                 {snapshot.trophyToast.biomeSetCompletedNameZh
                   ? '套装祝福激活：全局伤害 +1.5% · 菜价 +1% · 时长 +1s'
                   : `源自 ${snapshot.trophyToast.sourceNameZh} · 已陈列至厨房奇珍展示柜`}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Prominent Top-Center Celebration Banner for Blessing Synergy Awakening */}
+      {snapshot.synergyToast && (
+        <div
+          data-testid="synergy-toast"
+          className={`pointer-events-none fixed right-0 left-0 z-40 flex justify-center px-3 ${
+            isCompactLandscape
+              ? 'top-[max(4.0rem,calc(env(safe-area-inset-top)+3.6rem))]'
+              : 'top-[6.2rem]'
+          }`}
+        >
+          <div className="ck-trophy-banner relative flex items-center gap-3 overflow-hidden rounded-2xl border-2 border-amber-400 px-4 py-2.5 shadow-[0_0_30px_rgba(251,146,60,0.7),0_12px_28px_rgba(0,0,0,0.55)]">
+            <span className="ck-trophy-shimmer" aria-hidden="true" />
+            <div className="relative z-10 flex shrink-0 items-center -space-x-2">
+              {snapshot.synergyToast.pair.map((bid) => (
+                <div
+                  key={bid}
+                  className="flex h-10 w-10 items-center justify-center rounded-xl border-2 border-[#78350f] bg-gradient-to-b from-[#fef9c3] via-[#fde047] to-[#f59e0b] p-1 shadow"
+                >
+                  <img
+                    src={getBlessingSpriteUrl(bid)}
+                    alt=""
+                    className="h-full w-full object-contain drop-shadow"
+                  />
+                </div>
+              ))}
+            </div>
+            <div className="relative z-10 min-w-0">
+              <div className="text-[10.5px] font-black tracking-wider text-[#9a3412]">
+                ✨ 灶火羁绊觉醒！
+              </div>
+              <div className="truncate text-sm font-black text-[#2b1507]">
+                {snapshot.synergyToast.icon} {snapshot.synergyToast.nameZh}
+              </div>
+              <div className="truncate text-[10.5px] font-bold text-[#78350f]">
+                {snapshot.synergyToast.shortDescZh}
               </div>
             </div>
           </div>

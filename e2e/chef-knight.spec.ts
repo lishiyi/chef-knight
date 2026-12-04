@@ -1014,4 +1014,132 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });
+
+  test('renders Phase 2D Blessing Synergy resonance & 3-day Kitchen Gourmet Critic across desktop and mobile', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    const consoleErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    await page.addInitScript(() => {
+      const save = {
+        version: 1,
+        updatedAtIso: new Date().toISOString(),
+        currencies: { gold: 1200, greenGems: 10, redGems: 2 },
+        inventory: { mushroom: 12, tomato: 10 },
+        cookedDishes: {},
+        seasoningBags: 1,
+        seasonedDishCount: 0,
+        unlockedBiomes: ['fungal_foyer', 'seafood_sewers'],
+        clearedBiomes: ['fungal_foyer'],
+        selectedBiomeId: 'fungal_foyer',
+        unlockedRecipes: [
+          'mushroom_soup',
+          'tomato_broth',
+          'fungal_skillet',
+          'garlic_shrimp_bowl',
+        ],
+        selectedRecipeId: 'mushroom_soup',
+        skillLevels: { left_seasoning_station: 1 },
+        activeQuests: [],
+        unlockedAchievements: [],
+        totalRunsCompleted: 2,
+        businessDay: 3,
+        introSeen: true,
+        endingSeen: false,
+        lateTierNoticeSeen: false,
+        enemyKillCounts: {},
+        bossKillCounts: {},
+        biomeBestRecords: {},
+        collectedTrophies: {},
+        trophyPityCounts: {},
+        recipeCookCounts: {},
+        gourmetCritic: null,
+        criticReputationDishesRemaining: 0,
+        criticReviewsCompleted: 0,
+      };
+      window.localStorage.setItem('chef_knight_save_v1', JSON.stringify(save));
+    });
+
+    await page.goto('./');
+    await page.waitForLoadState('networkidle');
+    await page.getByTestId('title-enter-btn').click();
+
+    // 1) Day 3 Kitchen: Gourmet Critic arrives automatically with 3-day stay & 0 Red Gems reward
+    const criticCard = page.getByTestId('gourmet-critic-card');
+    await expect(criticCard).toBeVisible();
+    await expect(page.getByTestId('gourmet-critic-days')).toContainText('候场剩余 3 天');
+    await expect(criticCard).toContainText('满星赏');
+    await expect(criticCard).not.toContainText('♦️');
+    await page.waitForTimeout(350);
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, 'e2e_kitchen_critic.png'),
+      });
+    }
+
+    // 2) Mobile landscape 844x390: Critic collapses to compact pill and expands cleanly on click
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.waitForTimeout(180);
+    const mobileToggle = page.getByTestId('gourmet-critic-mobile-toggle');
+    await expect(mobileToggle).toBeVisible();
+    await mobileToggle.click();
+    await expect(criticCard).toBeVisible();
+    const mBox = await criticCard.boundingBox();
+    expect(mBox).not.toBeNull();
+    expect(mBox!.x + mBox!.width).toBeLessThanOrEqual(844);
+    expect(mBox!.y + mBox!.height).toBeLessThanOrEqual(390);
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, 'e2e_mobile_critic.png'),
+      });
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.waitForTimeout(150);
+
+    // 3) Enter Dungeon (Day 3 -> Day 4), open Synergy Blessing Offer, verify gleaming match badge
+    await page.keyboard.press('Backquote');
+    await page.getByTestId('debug-biome-fungal_foyer').click();
+    await page.getByTestId('debug-open-synergy').click();
+    await page.keyboard.press('Backquote');
+
+    await expect(page.getByTestId('blessing-modal')).toBeVisible();
+    const synBadge = page.getByTestId('blessing-synergy-match-badge');
+    await expect(synBadge).toBeVisible();
+    await expect(synBadge).toContainText('烈火连斩');
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, 'e2e_synergy_modal.png'),
+      });
+    }
+
+    // 4) Pick synergy partner -> triggers Synergy Awakening Toast + Active Synergy HUD pill
+    await page.getByTestId('blessing-card-0').click();
+    await expect(page.getByTestId('blessing-modal')).toBeHidden();
+    await expect(page.getByTestId('synergy-toast')).toBeVisible();
+    await expect(page.getByTestId('synergy-toast')).toContainText('烈火连斩');
+    await expect(page.getByTestId('hud-active-synergy')).toBeVisible();
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, 'e2e_synergy_active.png'),
+      });
+    }
+
+    // 5) Settle dungeon and return to Kitchen -> verify Gourmet Critic is STILL waiting (2 days left!)
+    await page.keyboard.press('Backquote');
+    await page.getByRole('button', { name: '⏹ 立即超时结算' }).click();
+    await page.keyboard.press('Backquote');
+    await expect(page.getByTestId('result-screen')).toBeVisible();
+    await page.getByRole('button', { name: /返回厨房/ }).click();
+
+    await expect(page.getByTestId('gourmet-critic-card')).toBeVisible();
+    await expect(page.getByTestId('gourmet-critic-days')).toContainText('候场剩余 2 天');
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
 });

@@ -317,6 +317,24 @@ export function DebugPanel({
             >
               👑 召唤 VIP 食客
             </button>
+            <button
+              type="button"
+              data-testid="debug-open-synergy"
+              disabled={!inDungeon}
+              onClick={() => actions.openSynergyOffer()}
+              className="rounded border border-orange-500/70 bg-orange-950/60 px-2 py-1.5 text-[11px] font-bold text-orange-200 transition hover:bg-orange-900/70 disabled:opacity-40"
+            >
+              ✨ 羁绊共鸣抽卡
+            </button>
+            <button
+              type="button"
+              data-testid="debug-spawn-critic"
+              disabled={snapshot.scene !== 'kitchen'}
+              onClick={() => actions.triggerCriticVisit()}
+              className="rounded border border-amber-500/70 bg-amber-950/60 px-2 py-1.5 text-[11px] font-bold text-amber-200 transition hover:bg-amber-900/70 disabled:opacity-40"
+            >
+              🎩 召唤美食评论家
+            </button>
           </div>
         </section>
 

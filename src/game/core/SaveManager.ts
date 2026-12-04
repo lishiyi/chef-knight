@@ -15,6 +15,7 @@ import {
   type BiomeId,
   type ControlMode,
   type CurrencyType,
+  type GourmetCriticSaveState,
   type GraphicsQuality,
   type Locale,
 } from '@/data';
@@ -110,6 +111,12 @@ export interface SaveData {
   trophyPityCounts: Record<string, number>;
   /** Lifetime cooked bowl counts per recipeId for 3-star Recipe Mastery. */
   recipeCookCounts: Record<string, number>;
+  /** Persistent 3-business-day Gourmet Critic specialty order & cooldown state. */
+  gourmetCritic: GourmetCriticSaveState | null;
+  /** Remaining dishes boosted by +30% 3-star Gourmet Critic reputation tips (max 3). */
+  criticReputationDishesRemaining: number;
+  /** Lifetime 3-star Gourmet Critic reviews completed. */
+  criticReviewsCompleted: number;
   settings: SaveSettings;
 }
 
@@ -194,6 +201,9 @@ export function createDefaultSaveData(): SaveData {
     collectedTrophies: {},
     trophyPityCounts: {},
     recipeCookCounts: {},
+    gourmetCritic: null,
+    criticReputationDishesRemaining: 0,
+    criticReviewsCompleted: 0,
     settings: createDefaultSettings(),
   };
 }
@@ -558,6 +568,85 @@ export class SaveManager {
     const trophyPityCounts = sanitizePositiveIntMap(current.trophyPityCounts);
     const recipeCookCounts = sanitizePositiveIntMap(current.recipeCookCounts);
 
+    let gourmetCritic: GourmetCriticSaveState | null = null;
+    if (
+      typeof current.gourmetCritic === 'object' &&
+      current.gourmetCritic !== null &&
+      !Array.isArray(current.gourmetCritic)
+    ) {
+      const rawCritic = current.gourmetCritic as Record<string, unknown>;
+      const rawItems = Array.isArray(rawCritic.items) ? rawCritic.items : [];
+      const sanitizedItems = rawItems
+        .filter(
+          (entry): entry is Record<string, unknown> =>
+            typeof entry === 'object' && entry !== null,
+        )
+        .map((entry) => ({
+          recipeId: typeof entry.recipeId === 'string' ? entry.recipeId : '',
+          sourceBiomeId: (typeof entry.sourceBiomeId === 'string'
+            ? entry.sourceBiomeId
+            : 'fungal_foyer') as BiomeId,
+          requiredCount:
+            typeof entry.requiredCount === 'number' &&
+            Number.isFinite(entry.requiredCount) &&
+            entry.requiredCount > 0
+              ? Math.floor(entry.requiredCount)
+              : 2,
+          deliveredCount:
+            typeof entry.deliveredCount === 'number' &&
+            Number.isFinite(entry.deliveredCount) &&
+            entry.deliveredCount >= 0
+              ? Math.floor(entry.deliveredCount)
+              : 0,
+        }))
+        .filter((item) => item.recipeId.length > 0);
+      const visitSeq =
+        typeof rawCritic.visitSeq === 'number' &&
+        Number.isFinite(rawCritic.visitSeq) &&
+        rawCritic.visitSeq >= 0
+          ? Math.floor(rawCritic.visitSeq)
+          : 0;
+      const arrivedDay =
+        typeof rawCritic.arrivedDay === 'number' &&
+        Number.isFinite(rawCritic.arrivedDay) &&
+        rawCritic.arrivedDay >= 0
+          ? Math.floor(rawCritic.arrivedDay)
+          : 0;
+      const expiresAfterDay =
+        typeof rawCritic.expiresAfterDay === 'number' &&
+        Number.isFinite(rawCritic.expiresAfterDay) &&
+        rawCritic.expiresAfterDay >= 0
+          ? Math.floor(rawCritic.expiresAfterDay)
+          : 0;
+      const nextEligibleDay =
+        typeof rawCritic.nextEligibleDay === 'number' &&
+        Number.isFinite(rawCritic.nextEligibleDay) &&
+        rawCritic.nextEligibleDay >= 0
+          ? Math.floor(rawCritic.nextEligibleDay)
+          : 0;
+      gourmetCritic = {
+        visitSeq,
+        active: Boolean(rawCritic.active) && sanitizedItems.length > 0,
+        arrivedDay,
+        expiresAfterDay,
+        nextEligibleDay,
+        items: sanitizedItems,
+      };
+    }
+
+    const criticReputationDishesRemaining =
+      typeof current.criticReputationDishesRemaining === 'number' &&
+      Number.isFinite(current.criticReputationDishesRemaining) &&
+      current.criticReputationDishesRemaining > 0
+        ? Math.min(10, Math.floor(current.criticReputationDishesRemaining))
+        : 0;
+    const criticReviewsCompleted =
+      typeof current.criticReviewsCompleted === 'number' &&
+      Number.isFinite(current.criticReviewsCompleted) &&
+      current.criticReviewsCompleted > 0
+        ? Math.floor(current.criticReviewsCompleted)
+        : 0;
+
     const normalized: SaveData = {
       ...defaults,
       ...(current as unknown as SaveData),
@@ -573,6 +662,9 @@ export class SaveManager {
       collectedTrophies,
       trophyPityCounts,
       recipeCookCounts,
+      gourmetCritic,
+      criticReputationDishesRemaining,
+      criticReviewsCompleted,
       settings: {
         ...defaults.settings,
         ...rawSettings,

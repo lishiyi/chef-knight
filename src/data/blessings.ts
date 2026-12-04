@@ -646,20 +646,178 @@ function rollRarity(
   return picked;
 }
 
+export type BlessingSynergyId =
+  | 'synergy_blazing_whirlwind'
+  | 'synergy_thunder_oil'
+  | 'synergy_grand_blade'
+  | 'synergy_golden_hunt'
+  | 'synergy_treasure_vault'
+  | 'synergy_tempest_breach';
+
+export interface BlessingSynergyDef {
+  readonly id: BlessingSynergyId;
+  readonly nameZh: string;
+  readonly icon: string;
+  readonly pair: readonly [BlessingId, BlessingId];
+  readonly accentColor: string;
+  readonly shortDescZh: string;
+  readonly descZh: string;
+}
+
+/**
+ * 6 two-blessing combo synergies covering all 3 categories (Offense / Harvest / Tempo).
+ * Uses distinct mechanics and gentle additive bonuses to preserve pure-additive balance.
+ */
+export const BLESSING_SYNERGIES: readonly BlessingSynergyDef[] = [
+  {
+    id: 'synergy_blazing_whirlwind',
+    nameZh: '烈火连斩',
+    icon: '🔥',
+    pair: ['blessing_fierce_flame', 'blessing_swift_chop'],
+    accentColor: '#f97316',
+    shortDescZh: '每第 5 刀释放 360° 烈火旋斩',
+    descZh: '每完成 5 次挥砍，第 5 刀化作 360° 烈火旋斩并额外造成 +35% 伤害',
+  },
+  {
+    id: 'synergy_thunder_oil',
+    nameZh: '爆油雷霆',
+    icon: '⚡',
+    pair: ['blessing_crit_sear', 'blessing_ember_splash'],
+    accentColor: '#eab308',
+    shortDescZh: '暴击必触发扩大热油爆溅',
+    descZh: '暴击命中必触发 100% 热油爆溅，溅射范围 +25%、溅射伤害 +10%',
+  },
+  {
+    id: 'synergy_grand_blade',
+    nameZh: '宗师秘技',
+    icon: '🌀',
+    pair: ['blessing_wide_cleave', 'blessing_signature_overclock'],
+    accentColor: '#38bdf8',
+    shortDescZh: '招牌技追加宽刃剑气与冷却 -8%',
+    descZh: '施放招牌技能时向前追加宽刃剑气（45% 招牌技威力），招牌技冷却额外 -8%',
+  },
+  {
+    id: 'synergy_golden_hunt',
+    nameZh: '黄金猎宴',
+    icon: '👑',
+    pair: ['blessing_elite_magnet', 'blessing_bountiful_pot'],
+    accentColor: '#fbbf24',
+    shortDescZh: '精英与首领加爆 +2 食材与 +1 绿宝石',
+    descZh: '击败黄金精英或区域首领时，额外喷涌 +2 份食材与 +1 颗绿宝石',
+  },
+  {
+    id: 'synergy_treasure_vault',
+    nameZh: '满载宝库',
+    icon: '🧰',
+    pair: ['blessing_gem_radar', 'blessing_chest_feast'],
+    accentColor: '#34d399',
+    shortDescZh: '开箱 +2s 时长，每层首箱赠 +1 香料',
+    descZh: '开启地牢宝箱额外恢复 +2s 探险倒计时，且每层首次开箱必赠 +1 袋秘制香料',
+  },
+  {
+    id: 'synergy_tempest_breach',
+    nameZh: '疾风破阵',
+    icon: '⏱️',
+    pair: ['blessing_momentum_dash', 'blessing_rush_quota'],
+    accentColor: '#c084fc',
+    shortDescZh: '进下层 +4s 与 1 顶厨师帽，移速 +8%',
+    descZh: '跨层进入下一层时恢复 +4s 倒计时与 1 顶厨师帽，本局移动速度额外 +8%',
+  },
+];
+
+export const BLESSING_SYNERGIES_BY_ID: ReadonlyMap<
+  BlessingSynergyId,
+  BlessingSynergyDef
+> = new Map(BLESSING_SYNERGIES.map((syn) => [syn.id, syn]));
+
+/** Computes active synergy IDs from the player's current run blessings (capped at 1 per run). */
+export function computeActiveSynergies(
+  active: readonly OfferedBlessing[],
+): BlessingSynergyId[] {
+  if (active.length < 2) return [];
+  const held = new Set<BlessingId>(active.map((b) => b.id));
+  const result: BlessingSynergyId[] = [];
+  for (const syn of BLESSING_SYNERGIES) {
+    if (held.has(syn.pair[0]) && held.has(syn.pair[1])) {
+      result.push(syn.id);
+      if (result.length >= 1) break;
+    }
+  }
+  return result;
+}
+
+/**
+ * Checks whether picking `candidateId` would immediately complete a synergy pair
+ * with the player's already held run blessings (when no synergy is active yet).
+ */
+export function findSynergyMatchForCandidate(
+  candidateId: BlessingId,
+  active: readonly OfferedBlessing[],
+): BlessingSynergyDef | null {
+  if (active.length === 0 || computeActiveSynergies(active).length > 0) {
+    return null;
+  }
+  const held = new Set<BlessingId>(active.map((b) => b.id));
+  if (held.has(candidateId)) return null;
+  for (const syn of BLESSING_SYNERGIES) {
+    const [a, b] = syn.pair;
+    if (
+      (candidateId === a && held.has(b)) ||
+      (candidateId === b && held.has(a))
+    ) {
+      return syn;
+    }
+  }
+  return null;
+}
+
 /**
  * Rolls 3 distinct blessings (1 Offense, 1 Harvest, 1 Tempo), strictly excluding
  * any blessings already offered earlier in the same run so all 9 cards across L2-L4 are unique.
+ * Gently weights synergy partner cards on layers 3–4 when the player holds 1 half of a pair.
  */
 export function rollBlessingChoices(options: {
   readonly nextLayer: 2 | 3 | 4;
   readonly offeredIdsThisRun: ReadonlySet<BlessingId>;
+  readonly activeBlessingIds?: ReadonlySet<BlessingId>;
   readonly hpRatio: number;
   readonly rng?: () => number;
 }): OfferedBlessing[] {
-  const { nextLayer, offeredIdsThisRun, hpRatio, rng = Math.random } = options;
+  const {
+    nextLayer,
+    offeredIdsThisRun,
+    activeBlessingIds,
+    hpRatio,
+    rng = Math.random,
+  } = options;
   const categories: readonly BlessingCategory[] = ['offense', 'harvest', 'tempo'];
   const picks: OfferedBlessing[] = [];
   const chosenIds = new Set<BlessingId>();
+
+  // Determine partner IDs that can complete a synergy (only if no synergy is active yet)
+  const partnerBoostIds = new Set<BlessingId>();
+  if (activeBlessingIds && activeBlessingIds.size > 0) {
+    let alreadyCompleted = false;
+    for (const syn of BLESSING_SYNERGIES) {
+      if (
+        activeBlessingIds.has(syn.pair[0]) &&
+        activeBlessingIds.has(syn.pair[1])
+      ) {
+        alreadyCompleted = true;
+        break;
+      }
+    }
+    if (!alreadyCompleted) {
+      for (const syn of BLESSING_SYNERGIES) {
+        const [a, b] = syn.pair;
+        if (activeBlessingIds.has(a) && !activeBlessingIds.has(b)) {
+          partnerBoostIds.add(b);
+        } else if (activeBlessingIds.has(b) && !activeBlessingIds.has(a)) {
+          partnerBoostIds.add(a);
+        }
+      }
+    }
+  }
 
   for (const cat of categories) {
     const freshPool = BLESSINGS.filter(
@@ -674,14 +832,17 @@ export function rollBlessingChoices(options: {
         : BLESSINGS.filter((b) => b.category === cat && !chosenIds.has(b.id));
     if (pool.length === 0) continue;
 
-    // Slight survival weighting when player HP is below 75%
+    // Slight survival weighting when HP < 75%, plus gentle synergy partner weighting
     const weighted = pool.map((b) => {
       let w = 1;
       if (
         hpRatio < 0.75 &&
         (b.id === 'blessing_warm_broth' || b.id === 'blessing_iron_apron')
       ) {
-        w = 2.0;
+        w *= 2.0;
+      }
+      if (partnerBoostIds.has(b.id)) {
+        w *= 2.8;
       }
       return { item: b, weight: w };
     });
@@ -730,6 +891,8 @@ export interface AggregatedBlessingModifiers {
   readonly sigPowerMult: number;
   readonly splashChance: number;
   readonly splashRatio: number;
+  readonly splashRadiusMult: number;
+  readonly critGuaranteedSplash: boolean;
   readonly dropBonus: number;
   readonly pickupRadiusBonusPx: number;
   readonly chestGemMultBonus: number;
@@ -742,6 +905,16 @@ export interface AggregatedBlessingModifiers {
   readonly quotaMult: number;
   readonly killTimeBonusSec: number;
   readonly killTimeLayerCapSec: number;
+  readonly activeSynergyIds: readonly BlessingSynergyId[];
+  readonly blazingWhirlwindEvery: number;
+  readonly blazingWhirlwindDmgBonus: number;
+  readonly grandBladeWavePowerRatio: number;
+  readonly goldenHuntExtraIngredients: number;
+  readonly goldenHuntExtraGems: number;
+  readonly treasureVaultChestTimeSec: number;
+  readonly treasureVaultFirstChestSpice: number;
+  readonly tempestDescentTimeSec: number;
+  readonly tempestDescentHealHats: number;
 }
 
 export const NEUTRAL_BLESSING_MODIFIERS: AggregatedBlessingModifiers = {
@@ -755,6 +928,8 @@ export const NEUTRAL_BLESSING_MODIFIERS: AggregatedBlessingModifiers = {
   sigPowerMult: 1,
   splashChance: 0,
   splashRatio: 0,
+  splashRadiusMult: 1,
+  critGuaranteedSplash: false,
   dropBonus: 0,
   pickupRadiusBonusPx: 0,
   chestGemMultBonus: 0,
@@ -767,6 +942,16 @@ export const NEUTRAL_BLESSING_MODIFIERS: AggregatedBlessingModifiers = {
   quotaMult: 1,
   killTimeBonusSec: 0,
   killTimeLayerCapSec: 0,
+  activeSynergyIds: [],
+  blazingWhirlwindEvery: 0,
+  blazingWhirlwindDmgBonus: 0,
+  grandBladeWavePowerRatio: 0,
+  goldenHuntExtraIngredients: 0,
+  goldenHuntExtraGems: 0,
+  treasureVaultChestTimeSec: 0,
+  treasureVaultFirstChestSpice: 0,
+  tempestDescentTimeSec: 0,
+  tempestDescentHealHats: 0,
 };
 
 export function aggregateRunBlessings(
@@ -820,13 +1005,59 @@ export function aggregateRunBlessings(
     chestGemMultBonus += tier.chestGemBonus ?? 0;
     extraElitesPerLayer += tier.extraElitesPerLayer ?? 0;
     eliteDropBonus += tier.eliteDropBonus ?? 0;
-    doubleDropChance = Math.min(0.75, doubleDropChance + (tier.doubleDropChance ?? 0));
+    doubleDropChance = Math.min(
+      0.75,
+      doubleDropChance + (tier.doubleDropChance ?? 0),
+    );
     extraChestsPerLayer += tier.extraChestsPerLayer ?? 0;
     moveSpeedBonus += tier.moveSpeedBonus ?? 0;
     eliteBossDamageBonus += tier.eliteBossDamageBonus ?? 0;
     quotaReduction += tier.quotaReduction ?? 0;
     killTimeBonusSec += tier.killTimeBonusSec ?? 0;
     killTimeLayerCapSec += tier.killTimeLayerCapSec ?? 0;
+  }
+
+  // Apply active Synergy Combo Resonances (additive / mechanical, capped at 1 per run)
+  const activeSynergyIds = computeActiveSynergies(active);
+  const hasSyn = (id: BlessingSynergyId) => activeSynergyIds.includes(id);
+
+  let splashRadiusMult = 1;
+  let critGuaranteedSplash = false;
+  let blazingWhirlwindEvery = 0;
+  let blazingWhirlwindDmgBonus = 0;
+  let grandBladeWavePowerRatio = 0;
+  let goldenHuntExtraIngredients = 0;
+  let goldenHuntExtraGems = 0;
+  let treasureVaultChestTimeSec = 0;
+  let treasureVaultFirstChestSpice = 0;
+  let tempestDescentTimeSec = 0;
+  let tempestDescentHealHats = 0;
+
+  if (hasSyn('synergy_blazing_whirlwind')) {
+    blazingWhirlwindEvery = 5;
+    blazingWhirlwindDmgBonus = 0.35;
+  }
+  if (hasSyn('synergy_thunder_oil')) {
+    critGuaranteedSplash = true;
+    splashRadiusMult = 1.25;
+    splashRatio += 0.1;
+  }
+  if (hasSyn('synergy_grand_blade')) {
+    grandBladeWavePowerRatio = 0.45;
+    sigCdReduction += 0.08;
+  }
+  if (hasSyn('synergy_golden_hunt')) {
+    goldenHuntExtraIngredients = 2;
+    goldenHuntExtraGems = 1;
+  }
+  if (hasSyn('synergy_treasure_vault')) {
+    treasureVaultChestTimeSec = 2;
+    treasureVaultFirstChestSpice = 1;
+  }
+  if (hasSyn('synergy_tempest_breach')) {
+    tempestDescentTimeSec = 4;
+    tempestDescentHealHats = 1;
+    moveSpeedBonus += 0.08;
   }
 
   return {
@@ -836,10 +1067,12 @@ export function aggregateRunBlessings(
     arcBonusDeg,
     critChance: Math.min(0.75, critChance),
     critMult,
-    sigCdMult: Math.max(0.5, 1 - sigCdReduction),
+    sigCdMult: Math.max(0.45, 1 - sigCdReduction),
     sigPowerMult: 1 + sigPowerBonus,
     splashChance,
     splashRatio,
+    splashRadiusMult,
+    critGuaranteedSplash,
     dropBonus,
     pickupRadiusBonusPx,
     chestGemMultBonus,
@@ -852,5 +1085,15 @@ export function aggregateRunBlessings(
     quotaMult: Math.max(0.8, 1 - quotaReduction),
     killTimeBonusSec,
     killTimeLayerCapSec,
+    activeSynergyIds,
+    blazingWhirlwindEvery,
+    blazingWhirlwindDmgBonus,
+    grandBladeWavePowerRatio,
+    goldenHuntExtraIngredients,
+    goldenHuntExtraGems,
+    treasureVaultChestTimeSec,
+    treasureVaultFirstChestSpice,
+    tempestDescentTimeSec,
+    tempestDescentHealHats,
   };
 }

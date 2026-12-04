@@ -3,9 +3,12 @@ import type { FeatureFlags } from '@/config/featureFlags';
 import type {
   AchievementId,
   BiomeId,
+  BlessingId,
+  BlessingSynergyId,
   ControlMode,
   CurrencyType,
   DataValidationResult,
+  GourmetCriticReward,
   Locale,
   OfferedBlessing,
   SignatureSkillId,
@@ -114,6 +117,38 @@ export interface TrophyToastSnapshot {
   readonly biomeSetCompletedNameZh?: string;
 }
 
+export interface SynergyToastSnapshot {
+  readonly id: number;
+  readonly synergyId: BlessingSynergyId;
+  readonly nameZh: string;
+  readonly icon: string;
+  readonly pair: readonly [BlessingId, BlessingId];
+  readonly shortDescZh: string;
+  readonly accentColor: string;
+}
+
+export interface GourmetCriticOrderItemSnapshot {
+  readonly recipeId: string;
+  readonly nameZh: string;
+  readonly sourceBiomeId: BiomeId;
+  readonly sourceBiomeNameZh: string;
+  readonly requiredCount: number;
+  readonly deliveredCount: number;
+  readonly canCookNow: boolean;
+  readonly completed: boolean;
+}
+
+export interface GourmetCriticSnapshot {
+  readonly active: boolean;
+  readonly celebrating: boolean;
+  readonly visitSeq: number;
+  readonly daysRemaining: number;
+  readonly items: readonly GourmetCriticOrderItemSnapshot[];
+  readonly rewardPreview: GourmetCriticReward | null;
+  readonly reputationDishesRemaining: number;
+  readonly reviewsCompleted: number;
+}
+
 export interface RunSummarySnapshot {
   readonly biomeId: BiomeId;
   readonly reachedLayer: 1 | 2 | 3 | 4;
@@ -165,6 +200,8 @@ export interface RunLiveSnapshot {
   readonly pendingBlessingChoices: readonly OfferedBlessing[];
   /** Temporary blessings selected during the current run. */
   readonly activeBlessings: readonly OfferedBlessing[];
+  /** Activated two-blessing combo synergy IDs for the current run. */
+  readonly activeSynergyIds: readonly BlessingSynergyId[];
   /** Remaining Iron Apron shield charges absorbing 1 hit each. */
   readonly shieldCharges: number;
   /** Active Layer 4 Biome Mini-Boss guarding the Big Chest, or null. */
@@ -247,6 +284,7 @@ export interface ReadonlyGameSnapshot {
   readonly introSeen: boolean;
   readonly endingSeen: boolean;
   readonly reunionFeast: ReunionFeastSnapshot;
+  readonly gourmetCritic: GourmetCriticSnapshot;
   readonly effectiveStats: ComputedStats;
   readonly player: PlayerSnapshot;
   readonly camera: CameraSnapshot;
@@ -255,6 +293,7 @@ export interface ReadonlyGameSnapshot {
   readonly uiNotice: UiNoticeSnapshot | null;
   readonly achievementToast: AchievementToastSnapshot | null;
   readonly trophyToast: TrophyToastSnapshot | null;
+  readonly synergyToast: SynergyToastSnapshot | null;
   /** 0..1 golden radiance flash intensity triggered when a rare trophy drops. */
   readonly trophyFlashRatio: number;
   readonly layerBanner: UiNoticeSnapshot | null;

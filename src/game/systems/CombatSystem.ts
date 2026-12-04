@@ -249,6 +249,7 @@ export class CombatSystem implements IGameSystem {
   private spatulaAngleRad = 0;
   private activeMasterSpiceLevel = 0;
   private activeBlessings: AggregatedBlessingModifiers = NEUTRAL_BLESSING_MODIFIERS;
+  private meleeSwingCount = 0;
   private readonly spatulaHitCooldowns = new Map<string, number>();
 
   // Wok Fever combo & burst runtime state (persists across layer transitions; resets per run)
@@ -529,6 +530,7 @@ export class CombatSystem implements IGameSystem {
   resetRun(): void {
     this.clearLayerEntities();
     this.activeBlessings = NEUTRAL_BLESSING_MODIFIERS;
+    this.meleeSwingCount = 0;
     this.entitySeq = 0;
     this.chainLightningCooldownSec = 0.8;
     this.rollingPinCooldownSec = 1.2;
@@ -1498,31 +1500,50 @@ export class CombatSystem implements IGameSystem {
       effectiveKnock *= ELITE_ENEMY_CONFIG.knockbackResist;
     }
 
-    // Blessing: Ember Splash hot-oil AoE burst on hit
+    // Blessing: Ember Splash hot-oil AoE burst on hit (+ Thunder Oil synergy: 100% on crit, +25% radius)
+    const thunderOilProc = finalCrit && this.activeBlessings.critGuaranteedSplash;
     if (
       !suppressChainSplash &&
-      this.activeBlessings.splashChance > 0 &&
-      rng() < this.activeBlessings.splashChance
+      (thunderOilProc ||
+        (this.activeBlessings.splashChance > 0 &&
+          rng() < this.activeBlessings.splashChance))
     ) {
       const splashDmg = Math.max(
         1,
-        Math.round(appliedDamage * this.activeBlessings.splashRatio),
+        Math.round(
+          appliedDamage * Math.max(0.25, this.activeBlessings.splashRatio),
+        ),
       );
+      const splashRadius = Math.round(
+        84 * Math.max(1, this.activeBlessings.splashRadiusMult),
+      );
+      if (thunderOilProc) {
+        callbacks.onShockwave?.({
+          x: enemy.x,
+          y: enemy.y,
+          radius: splashRadius,
+          color: '#eab308',
+          durationSec: 0.26,
+        });
+      }
       callbacks.onParticles?.({
         x: enemy.x,
         y: enemy.y,
-        color: '#fb923c',
-        count: 7,
-        speed: 145,
-        size: 4,
-        lifeSec: 0.3,
+        color: thunderOilProc ? '#fde047' : '#fb923c',
+        count: thunderOilProc ? 11 : 7,
+        speed: thunderOilProc ? 175 : 145,
+        size: thunderOilProc ? 4.5 : 4,
+        lifeSec: 0.32,
         shape: 'spark',
       });
       for (let otherIdx = this.enemies.length - 1; otherIdx >= 0; otherIdx -= 1) {
         if (otherIdx === enemyIndex) continue;
         const other = this.enemies[otherIdx];
         if (!other) continue;
-        if (Math.hypot(other.x - enemy.x, other.y - enemy.y) <= 84 + other.radius) {
+        if (
+          Math.hypot(other.x - enemy.x, other.y - enemy.y) <=
+          splashRadius + other.radius
+        ) {
           this.damageEnemy({
             enemyIndex: otherIdx,
             damage: splashDmg,
@@ -1531,7 +1552,7 @@ export class CombatSystem implements IGameSystem {
             knockSpeed: 70,
             biomeId,
             dropRateMult,
-            textColor: '#fdba74',
+            textColor: thunderOilProc ? '#fde047' : '#fdba74',
             suppressChainSplash: true,
             callbacks,
             rng,
@@ -1850,17 +1871,56 @@ export class CombatSystem implements IGameSystem {
     rng: () => number,
   ): boolean {
     this.playerCombat.cooldownRemainingSec = this.playerCombat.attackCooldownSec;
-    callbacks.onPlaySfx('swing', player.x);
+    this.meleeSwingCount += 1;
+    const isBlazingWhirlwind =
+      this.activeBlessings.blazingWhirlwindEvery > 0 &&
+      this.meleeSwingCount % this.activeBlessings.blazingWhirlwindEvery === 0;
+    const effectiveArcDeg = isBlazingWhirlwind
+      ? 360
+      : this.playerCombat.attackArcDeg;
+    const effectiveRange = isBlazingWhirlwind
+      ? this.playerCombat.attackRange + 18
+      : this.playerCombat.attackRange;
+    callbacks.onPlaySfx(isBlazingWhirlwind ? 'crit' : 'swing', player.x);
 
     this.slashEffects.push({
       x: player.x,
       y: player.y,
       aimAngleRad: player.aimAngleRad,
-      arcDeg: this.playerCombat.attackArcDeg,
-      range: this.playerCombat.attackRange,
+      arcDeg: effectiveArcDeg,
+      range: effectiveRange,
       elapsedSec: 0,
-      durationSec: SLASH_EFFECT_DURATION_SEC,
+      durationSec: isBlazingWhirlwind
+        ? SLASH_EFFECT_DURATION_SEC * 1.4
+        : SLASH_EFFECT_DURATION_SEC,
     });
+
+    if (isBlazingWhirlwind) {
+      callbacks.onShockwave?.({
+        x: player.x,
+        y: player.y,
+        radius: effectiveRange,
+        color: '#f97316',
+        durationSec: 0.32,
+      });
+      callbacks.onParticles?.({
+        x: player.x,
+        y: player.y,
+        color: '#fb923c',
+        count: 16,
+        speed: 195,
+        size: 5,
+        lifeSec: 0.36,
+        shape: 'spark',
+      });
+      callbacks.onFloatingText(
+        player.x,
+        player.y - player.radius - 28,
+        '🔥 烈火旋斩！',
+        '#fb923c',
+        { isCrit: true },
+      );
+    }
 
     let openedBigChest = false;
 
@@ -1875,8 +1935,8 @@ export class CombatSystem implements IGameSystem {
           originX: player.x,
           originY: player.y,
           aimAngleRad: player.aimAngleRad,
-          arcDeg: this.playerCombat.attackArcDeg,
-          range: this.playerCombat.attackRange,
+          arcDeg: effectiveArcDeg,
+          range: effectiveRange,
         })
       ) {
         if (
@@ -1898,8 +1958,8 @@ export class CombatSystem implements IGameSystem {
           originX: player.x,
           originY: player.y,
           aimAngleRad: player.aimAngleRad,
-          arcDeg: this.playerCombat.attackArcDeg,
-          range: this.playerCombat.attackRange,
+          arcDeg: effectiveArcDeg,
+          range: effectiveRange,
         })
       ) {
         this.smashCurio(curio, biomeId, dropRateMult, callbacks, rng);
@@ -1917,8 +1977,8 @@ export class CombatSystem implements IGameSystem {
         originX: player.x,
         originY: player.y,
         aimAngleRad: player.aimAngleRad,
-        arcDeg: this.playerCombat.attackArcDeg,
-        range: this.playerCombat.attackRange,
+        arcDeg: effectiveArcDeg,
+        range: effectiveRange,
       });
       if (hit) {
         hitIndices.push(i);
@@ -1926,24 +1986,25 @@ export class CombatSystem implements IGameSystem {
     }
 
     const isMultiCleave = hitIndices.length >= 3;
-    const sweepDmg = isMultiCleave
-      ? Math.round(this.playerCombat.damage * 1.25)
-      : this.playerCombat.damage;
+    const bonusMult =
+      (isMultiCleave ? 0.25 : 0) +
+      (isBlazingWhirlwind ? this.activeBlessings.blazingWhirlwindDmgBonus : 0);
+    const sweepDmg = Math.round(this.playerCombat.damage * (1 + bonusMult));
 
     callbacks.onSlashTrail?.({
       x: player.x,
       y: player.y,
       aimAngleRad: player.aimAngleRad,
-      arcRad: (this.playerCombat.attackArcDeg * Math.PI) / 180,
-      range: this.playerCombat.attackRange,
-      isCrit: isMultiCleave,
+      arcRad: (effectiveArcDeg * Math.PI) / 180,
+      range: effectiveRange,
+      isCrit: isMultiCleave || isBlazingWhirlwind,
     });
 
     if (hitIndices.length > 0) {
       callbacks.onDirectionalKick?.(
         Math.cos(player.aimAngleRad),
         Math.sin(player.aimAngleRad),
-        isMultiCleave ? 5.2 : 2.6,
+        isMultiCleave || isBlazingWhirlwind ? 5.2 : 2.6,
       );
     }
 
@@ -1979,17 +2040,113 @@ export class CombatSystem implements IGameSystem {
         damage: dmg,
         sourceX: player.x,
         sourceY: player.y,
-        knockSpeed: ENEMY_KNOCKBACK_SPEED,
+        knockSpeed: isBlazingWhirlwind
+          ? ENEMY_KNOCKBACK_SPEED * 1.25
+          : ENEMY_KNOCKBACK_SPEED,
         biomeId,
         dropRateMult,
-        textColor: isMultiCleave ? '#fde047' : '#fef08a',
-        isCrit: isMultiCleave,
+        textColor: isBlazingWhirlwind
+          ? '#fb923c'
+          : isMultiCleave
+            ? '#fde047'
+            : '#fef08a',
+        isCrit: isMultiCleave || isBlazingWhirlwind,
         callbacks,
         rng,
       });
     }
 
     return openedBigChest;
+  }
+
+  /** Grand Blade synergy: launches an extra forward cleave wave whenever a signature skill fires. */
+  private fireGrandBladeWave(
+    player: Readonly<PlayerSpatialState>,
+    biomeId: BiomeId,
+    powerMult: number,
+    oneHitKill: boolean,
+    dropRateMult: number,
+    callbacks: CombatStepCallbacks,
+    rng: () => number,
+  ): void {
+    const ratio = this.activeBlessings.grandBladeWavePowerRatio;
+    if (ratio <= 0) return;
+
+    const waveRange = Math.round(this.playerCombat.attackRange * 1.45);
+    const waveArcDeg = 140;
+    const waveDmg = Math.max(
+      1,
+      Math.round(this.playerCombat.damage * Math.max(1, powerMult) * ratio),
+    );
+
+    this.slashEffects.push({
+      x: player.x,
+      y: player.y,
+      aimAngleRad: player.aimAngleRad,
+      arcDeg: waveArcDeg,
+      range: waveRange,
+      elapsedSec: 0,
+      durationSec: SLASH_EFFECT_DURATION_SEC * 1.35,
+    });
+    callbacks.onSlashTrail?.({
+      x: player.x,
+      y: player.y,
+      aimAngleRad: player.aimAngleRad,
+      arcRad: (waveArcDeg * Math.PI) / 180,
+      range: waveRange,
+      isCrit: true,
+    });
+    callbacks.onShockwave?.({
+      x: player.x + Math.cos(player.aimAngleRad) * 42,
+      y: player.y + Math.sin(player.aimAngleRad) * 42,
+      radius: waveRange * 0.72,
+      color: '#38bdf8',
+      durationSec: 0.28,
+    });
+    callbacks.onFloatingText(
+      player.x,
+      player.y - player.radius - 34,
+      '🌀 宽刃剑气！',
+      '#7dd3fc',
+      { isCrit: true },
+    );
+
+    const hitIds: string[] = [];
+    for (const enemy of this.enemies) {
+      if (
+        isCircleInCone({
+          targetX: enemy.x,
+          targetY: enemy.y,
+          targetRadius: enemy.radius,
+          originX: player.x,
+          originY: player.y,
+          aimAngleRad: player.aimAngleRad,
+          arcDeg: waveArcDeg,
+          range: waveRange,
+        })
+      ) {
+        hitIds.push(enemy.id);
+      }
+    }
+    for (const tid of hitIds) {
+      const idx = this.enemies.findIndex((e) => e.id === tid);
+      if (idx === -1) continue;
+      const enemy = this.enemies[idx]!;
+      this.damageEnemy({
+        enemyIndex: idx,
+        damage: oneHitKill ? enemy.maxHp : waveDmg,
+        sourceX: player.x,
+        sourceY: player.y,
+        knockSpeed: 150,
+        biomeId,
+        dropRateMult,
+        textColor: '#7dd3fc',
+        isSignature: true,
+        suppressChainSplash: true,
+        callbacks,
+        rng,
+      });
+    }
   }
 
   private triggerPassiveChainLightning(
@@ -2149,6 +2306,15 @@ export class CombatSystem implements IGameSystem {
         if (res.triggered) {
           const sig = SIGNATURE_SKILLS_BY_ID.get('chain_lightning');
           this.chainLightningCooldownSec = (sig?.baseCooldownSec ?? 2.2) * cdMult;
+          this.fireGrandBladeWave(
+            player,
+            biomeId,
+            powerMult,
+            oneHitKill,
+            dropRateMult,
+            callbacks,
+            rng,
+          );
           changed = true;
           if (res.openedBigChest) {
             openedBigChest = true;
@@ -2205,6 +2371,15 @@ export class CombatSystem implements IGameSystem {
         );
         callbacks.onPlaySfx('rolling_pin');
         callbacks.onSignatureTriggered('rolling_pin');
+        this.fireGrandBladeWave(
+          player,
+          biomeId,
+          powerMult,
+          oneHitKill,
+          dropRateMult,
+          callbacks,
+          rng,
+        );
         changed = true;
       }
     }
@@ -2383,6 +2558,15 @@ export class CombatSystem implements IGameSystem {
         }
         callbacks.onPlaySfx('swing');
         callbacks.onSignatureTriggered('schnitzel_hammer');
+        this.fireGrandBladeWave(
+          player,
+          biomeId,
+          powerMult,
+          oneHitKill,
+          dropRateMult,
+          callbacks,
+          rng,
+        );
         changed = true;
       }
     }
