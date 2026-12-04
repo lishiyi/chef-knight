@@ -20,27 +20,31 @@ export interface TrophyBonusTotals {
   readonly totalCount: number;
   readonly eliteCollectedCount: number;
   readonly bossCollectedCount: number;
-  /** Pure additive global damage bonus (e.g. 0.06 = +6%). */
+  /** Number of biomes where all 4 trophies (3 elites + 1 boss) are collected. */
+  readonly completedBiomeCount: number;
+  readonly totalBiomeCount: number;
+  /** Pure additive global damage bonus activated by completed 4/4 biome sets (+1.5% per biome). */
   readonly damageBonusPct: number;
-  /** Pure additive global dish price bonus (e.g. 0.04 = +4%). */
+  /** Pure additive global dish price bonus activated by completed 4/4 biome sets (+1% per biome). */
   readonly dishPriceBonusPct: number;
-  /** Extra dungeon exploration seconds granted by collected Boss trophies. */
+  /** Extra dungeon exploration seconds activated by completed 4/4 biome sets (+1s per biome). */
   readonly runDurationBonusSec: number;
   /** Biome IDs where all 4 trophies (3 elites + 1 boss) are collected. */
   readonly completedBiomeIds: readonly BiomeId[];
 }
 
-export const ELITE_TROPHY_BASE_CHANCE = 0.04;
-export const ELITE_TROPHY_PITY_STEP = 0.01;
-export const ELITE_TROPHY_PITY_GUARANTEE = 25;
+export const ELITE_TROPHY_BASE_CHANCE = 0.025;
+export const ELITE_TROPHY_PITY_STEP = 0.0075;
+export const ELITE_TROPHY_PITY_GUARANTEE = 35;
 
-export const BOSS_TROPHY_BASE_CHANCE = 0.12;
-export const BOSS_TROPHY_PITY_STEP = 0.04;
-export const BOSS_TROPHY_PITY_GUARANTEE = 10;
+export const BOSS_TROPHY_BASE_CHANCE = 0.08;
+export const BOSS_TROPHY_PITY_STEP = 0.03;
+export const BOSS_TROPHY_PITY_GUARANTEE = 14;
 
-export const ELITE_TROPHY_DAMAGE_BONUS = 0.005; // +0.5% per elite trophy
-export const BOSS_TROPHY_PRICE_BONUS = 0.01; // +1% per boss trophy
-export const BOSS_TROPHY_TIME_BONUS_SEC = 1; // +1s per boss trophy
+/** Global bonuses activate ONLY when all 4 trophies of a biome are collected (pure collection focus). */
+export const BIOME_SET_DAMAGE_BONUS = 0.015; // +1.5% global damage per completed 4/4 biome
+export const BIOME_SET_PRICE_BONUS = 0.01; // +1% global dish price per completed 4/4 biome
+export const BIOME_SET_TIME_BONUS_SEC = 1; // +1s run duration per completed 4/4 biome
 
 /**
  * 24 hand-painted WebP rare monster/boss trophies (6 biomes × 4 per biome).
@@ -356,15 +360,18 @@ export function computeTrophyBonuses(
       completedBiomeIds.push(biomeId);
     }
   }
+  const completedBiomeCount = completedBiomeIds.length;
 
   return {
     collectedCount: uniqueSet.size,
     totalCount: TROPHIES.length,
     eliteCollectedCount,
     bossCollectedCount,
-    damageBonusPct: eliteCollectedCount * ELITE_TROPHY_DAMAGE_BONUS,
-    dishPriceBonusPct: bossCollectedCount * BOSS_TROPHY_PRICE_BONUS,
-    runDurationBonusSec: bossCollectedCount * BOSS_TROPHY_TIME_BONUS_SEC,
+    completedBiomeCount,
+    totalBiomeCount: biomeTotals.size,
+    damageBonusPct: completedBiomeCount * BIOME_SET_DAMAGE_BONUS,
+    dishPriceBonusPct: completedBiomeCount * BIOME_SET_PRICE_BONUS,
+    runDurationBonusSec: completedBiomeCount * BIOME_SET_TIME_BONUS_SEC,
     completedBiomeIds,
   };
 }

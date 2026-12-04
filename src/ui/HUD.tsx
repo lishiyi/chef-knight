@@ -529,11 +529,6 @@ export const HUD = memo(function HUD({
                   className="h-4 w-4 object-contain"
                 />
                 <span>展示柜</span>
-                {snapshot.trophyBonuses.collectedCount > 0 && (
-                  <span className="rounded-full border border-amber-400/55 bg-amber-950/75 px-1.5 py-0.5 font-mono text-[10px] font-black text-amber-200">
-                    {snapshot.trophyBonuses.collectedCount}/{snapshot.trophyBonuses.totalCount}
-                  </span>
-                )}
               </button>
               {snapshot.reunionFeast.unlocked && !snapshot.reunionFeast.alreadyHosted && (() => {
                 const feast = snapshot.reunionFeast;
@@ -737,33 +732,30 @@ export const HUD = memo(function HUD({
               </div>
 
               <div className="flex flex-col gap-0.5 sm:gap-1">
-                {/* White Chef-Hat Health Pips + Exact HP readout */}
+                {/* White Chef-Hat Health Pips */}
                 <div
                   data-testid="hud-hp"
-                  className="flex items-center gap-1.5"
+                  aria-label={`生命值 ${snapshot.player.hp}/${snapshot.player.maxHp}`}
+                  title={`生命值 ${snapshot.player.hp}/${snapshot.player.maxHp}`}
+                  className="flex items-center gap-0.5 sm:gap-1"
                 >
-                  <div className="flex items-center gap-0.5 sm:gap-1">
-                    {Array.from({ length: totalHats }, (_, i) => (
-                      <svg
-                        key={i}
-                        viewBox="0 0 28 24"
-                        className={`transition ${
-                          isCompactLandscape ? 'h-3.5 w-4' : 'h-4 w-5'
-                        } ${i < litHats ? 'opacity-100' : 'opacity-25'}`}
-                        aria-hidden="true"
-                      >
-                        <path
-                          d="M5 17 C1 15 2 7 9 7 C11 2 17 2 19 7 C26 7 27 15 23 17 L21 21 L7 21 Z"
-                          fill={i < litHats ? '#f7f4ec' : '#3a3438'}
-                          stroke="#1b1416"
-                          strokeWidth="2.4"
-                        />
-                      </svg>
-                    ))}
-                  </div>
-                  <span className="font-mono text-[10px] font-black text-amber-100 drop-shadow sm:text-[11px]">
-                    {snapshot.player.hp}/{snapshot.player.maxHp}
-                  </span>
+                  {Array.from({ length: totalHats }, (_, i) => (
+                    <svg
+                      key={i}
+                      viewBox="0 0 28 24"
+                      className={`transition ${
+                        isCompactLandscape ? 'h-3.5 w-4' : 'h-4 w-5'
+                      } ${i < litHats ? 'opacity-100' : 'opacity-25'}`}
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M5 17 C1 15 2 7 9 7 C11 2 17 2 19 7 C26 7 27 15 23 17 L21 21 L7 21 Z"
+                        fill={i < litHats ? '#f7f4ec' : '#3a3438'}
+                        stroke="#1b1416"
+                        strokeWidth="2.4"
+                      />
+                    </svg>
+                  ))}
                 </div>
 
                 {/* Official Brass Kitchen Stopwatch Countdown Bar */}
@@ -1349,36 +1341,58 @@ export const HUD = memo(function HUD({
         </div>
       )}
 
-      {/* Rare Monster/Boss Trophy Drop Toast Banner */}
+      {/* Full-Screen Warm Golden Radiance Flash when a Rare Trophy Drops */}
+      {snapshot.trophyFlashRatio > 0.01 && (
+        <div
+          data-testid="trophy-flash-overlay"
+          aria-hidden="true"
+          style={{
+            opacity: Math.min(1, snapshot.trophyFlashRatio * 0.9),
+            background:
+              'radial-gradient(circle at 50% 42%, rgba(254, 240, 138, 0.34) 0%, rgba(251, 191, 36, 0.22) 48%, rgba(245, 158, 11, 0.38) 100%)',
+          }}
+          className="pointer-events-none fixed inset-0 z-35 transition-opacity duration-75"
+        />
+      )}
+
+      {/* Prominent Top-Center Golden Celebration Banner for Rare Monster/Boss Trophy Drops */}
       {snapshot.trophyToast && (
         <div
           data-testid="trophy-toast"
-          className={`ck-trophy-banner pointer-events-none fixed z-40 flex items-center gap-3 overflow-hidden rounded-2xl px-4 py-2.5 transition-[right] ${
-            snapshot.achievementToast ? 'bottom-34' : 'bottom-16'
-          } ${debugOpen ? 'right-[21.75rem]' : 'right-4'}`}
+          className={`pointer-events-none fixed right-0 left-0 z-40 flex justify-center px-3 ${
+            isCompactLandscape
+              ? 'top-[max(3.2rem,calc(env(safe-area-inset-top)+2.95rem))]'
+              : 'top-[4.4rem]'
+          }`}
         >
-          <span className="ck-trophy-shimmer" aria-hidden="true" />
-          <div className="relative z-10 flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-2 border-[#78350f] bg-gradient-to-b from-[#fef9c3] to-[#f59e0b] p-1 shadow-inner">
-            <img
-              src={getTrophySpriteUrl(snapshot.trophyToast.trophyId)}
-              alt=""
-              className="h-full w-full object-contain drop-shadow"
-            />
-            <span className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full border border-[#78350f] bg-[#fffbeb] text-[10px] shadow">
-              {snapshot.trophyToast.isBoss ? '👑' : '🏆'}
-            </span>
-          </div>
-          <div className="relative z-10">
-            <div className="text-[10px] font-black tracking-wider text-[#9a3412]">
-              {snapshot.trophyToast.isNew ? '✨ 稀世奇珍入柜' : '✨ 再获稀世奇珍'}
+          <div className="ck-trophy-banner relative flex items-center gap-3 overflow-hidden rounded-2xl border-2 border-amber-300 px-4 py-2.5 shadow-[0_0_32px_rgba(251,191,36,0.72),0_12px_30px_rgba(0,0,0,0.55)]">
+            <span className="ck-trophy-shimmer" aria-hidden="true" />
+            <div className="relative z-10 flex h-13 w-13 shrink-0 items-center justify-center rounded-xl border-2 border-[#78350f] bg-gradient-to-b from-[#fef9c3] via-[#fde047] to-[#f59e0b] p-1 shadow-[0_0_18px_rgba(250,204,21,0.85)]">
+              <img
+                src={getTrophySpriteUrl(snapshot.trophyToast.trophyId)}
+                alt=""
+                className="h-full w-full object-contain drop-shadow"
+              />
+              <span className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full border border-[#78350f] bg-[#fffbeb] text-[10px] shadow">
+                {snapshot.trophyToast.isBoss ? '👑' : '🏆'}
+              </span>
             </div>
-            <div className="text-xs font-black text-[#2b1507]">
-              {snapshot.trophyToast.nameZh}
-            </div>
-            <div className="text-[10px] font-bold text-[#78350f]">
-              {snapshot.trophyToast.isBoss
-                ? '全菜售价 +1% · 探险时长 +1s'
-                : '全局伤害 +0.5%'}
+            <div className="relative z-10 min-w-0">
+              <div className="text-[10.5px] font-black tracking-wider text-[#9a3412]">
+                {snapshot.trophyToast.biomeSetCompletedNameZh
+                  ? `👑 「${snapshot.trophyToast.biomeSetCompletedNameZh}」4/4 全藏金框点亮！`
+                  : snapshot.trophyToast.isNew
+                    ? '✨ 稀世奇珍入柜！'
+                    : '✨ 再获稀世奇珍！'}
+              </div>
+              <div className="truncate text-sm font-black text-[#2b1507]">
+                {snapshot.trophyToast.nameZh}
+              </div>
+              <div className="text-[10.5px] font-bold text-[#78350f]">
+                {snapshot.trophyToast.biomeSetCompletedNameZh
+                  ? '套装祝福激活：全局伤害 +1.5% · 菜价 +1% · 时长 +1s'
+                  : `源自 ${snapshot.trophyToast.sourceNameZh} · 已陈列至厨房奇珍展示柜`}
+              </div>
             </div>
           </div>
         </div>

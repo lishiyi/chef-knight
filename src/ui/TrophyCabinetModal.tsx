@@ -61,7 +61,7 @@ export function TrophyCabinetModal({
                   🏆 奇珍展示柜（{trophyBonuses.collectedCount}/{trophyBonuses.totalCount}）
                 </h2>
                 <span className="truncate text-[10.5px] font-bold text-amber-200/75 sm:text-xs [@media(max-height:480px)]:hidden">
-                  击败精英怪与首领有概率掉落稀世藏品，集齐单区可点亮金框陈列
+                  集齐单区全部 4 件奇珍可点亮金框并激活区域套装加成
                 </span>
               </div>
             </div>
@@ -95,8 +95,8 @@ export function TrophyCabinetModal({
               ⏱ 探险时长 +{trophyBonuses.runDurationBonusSec}s
             </span>
           </div>
-          <div className="font-mono text-[10.5px] text-amber-300/85 [@media(max-height:480px)]:text-[9.5px]">
-            精英 {trophyBonuses.eliteCollectedCount}/18 · 首领 {trophyBonuses.bossCollectedCount}/6
+          <div className="font-mono text-[10.5px] text-amber-300/90 [@media(max-height:480px)]:text-[9.5px]">
+            已激活套装 {trophyBonuses.completedBiomeCount}/{trophyBonuses.totalBiomeCount} 区
           </div>
         </div>
 
@@ -123,21 +123,25 @@ export function TrophyCabinetModal({
                 >
                   {/* Shelf Title Row */}
                   <div className="mb-1.5 flex items-center justify-between gap-2 border-b border-[#8c5a26]/40 pb-1">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex min-w-0 items-center gap-1.5">
                       <span
-                        className="inline-block h-2.5 w-2.5 rounded-full border border-[#1a0d06]"
+                        className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border border-[#1a0d06]"
                         style={{ backgroundColor: biome.palette.accent }}
                       />
-                      <h3 className="text-xs font-black text-amber-100">
+                      <h3 className="truncate text-xs font-black text-amber-100">
                         {biome.nameZh}
                       </h3>
-                      {isBiomeComplete && (
-                        <span className="rounded-full border border-amber-300/75 bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-black text-amber-200">
-                          ✨ 全藏金框
+                      {isBiomeComplete ? (
+                        <span className="shrink-0 rounded-full border border-amber-300/75 bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-black text-amber-200">
+                          ✨ 套装已激活
+                        </span>
+                      ) : (
+                        <span className="hidden truncate text-[9px] font-bold text-amber-200/50 sm:inline">
+                          集齐 4/4 激活套装
                         </span>
                       )}
                     </div>
-                    <span className="font-mono text-[10px] font-black text-amber-300/90">
+                    <span className="shrink-0 font-mono text-[10px] font-black text-amber-300/90">
                       {ownedCount}/{shelfTrophies.length}
                     </span>
                   </div>
@@ -150,9 +154,11 @@ export function TrophyCabinetModal({
                       const isBoss = trophy.sourceKind === 'boss';
                       const isPicked = selectedTrophy?.id === trophy.id;
                       const missCount = trophyPityCounts[trophy.id] ?? 0;
-                      const nextPct = Math.round(
-                        getTrophyDropChance(trophy.sourceKind, missCount) * 100,
-                      );
+                      const nextPct = (
+                        getTrophyDropChance(trophy.sourceKind, missCount) * 100
+                      )
+                        .toFixed(1)
+                        .replace(/\.0$/, '');
 
                       return (
                         <button
@@ -217,8 +223,8 @@ export function TrophyCabinetModal({
                           <div className="w-full truncate text-[8.5px] font-bold text-amber-300/65">
                             {collected
                               ? isBoss
-                                ? '+1%菜价 +1s'
-                                : '+0.5%伤害'
+                                ? '首领珍藏'
+                                : '精英珍藏'
                               : isBoss
                                 ? '首领掉落'
                                 : '精英掉落'}
@@ -252,9 +258,12 @@ export function TrophyCabinetModal({
               selectedTrophy.sourceKind === 'boss'
                 ? BOSS_TROPHY_PITY_GUARANTEE
                 : ELITE_TROPHY_PITY_GUARANTEE;
-            const dropPct = Math.round(
-              getTrophyDropChance(selectedTrophy.sourceKind, missCount) * 100,
-            );
+            const dropPct = (
+              getTrophyDropChance(selectedTrophy.sourceKind, missCount) * 100
+            )
+              .toFixed(1)
+              .replace(/\.0$/, '');
+            const setActive = completedBiomeSet.has(selectedTrophy.biomeId);
             return (
               <>
                 <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -273,10 +282,16 @@ export function TrophyCabinetModal({
                       <span className="rounded border border-amber-400/35 bg-amber-950/70 px-1.5 py-0.5 text-[10px] font-bold text-amber-200/90">
                         来源：{selectedTrophy.sourceNameZh}
                       </span>
-                      <span className="rounded border border-emerald-400/35 bg-emerald-950/60 px-1.5 py-0.5 text-[10px] font-bold text-emerald-200">
-                        {selectedTrophy.sourceKind === 'boss'
-                          ? '加成：全菜售价 +1% · 探险时长 +1s'
-                          : '加成：全局伤害 +0.5%'}
+                      <span
+                        className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${
+                          setActive
+                            ? 'border-emerald-400/45 bg-emerald-950/65 text-emerald-200'
+                            : 'border-amber-500/35 bg-[#3a2210] text-amber-200/80'
+                        }`}
+                      >
+                        {setActive
+                          ? '✨ 本区套装已激活（+1.5%伤害 · +1%菜价 · +1s）'
+                          : '集齐本区 4/4 件激活（+1.5%伤害 · +1%菜价 · +1s）'}
                       </span>
                     </div>
                     <p className="mt-0.5 truncate text-[11px] text-amber-100/80">
@@ -292,7 +307,7 @@ export function TrophyCabinetModal({
             <div className="flex w-full items-center justify-between gap-2 text-[11px] font-bold text-amber-200/80">
               <span>点击任意陈列格查看藏品典故、掉落来源与保底进度</span>
               <span className="shrink-0 text-amber-300/85">
-                精英藏品 +0.5% 伤害 · 首领藏品 +1% 菜价 & +1s
+                每集齐 1 区（4/4）激活：+1.5% 伤害 · +1% 菜价 · +1s
               </span>
             </div>
           )}

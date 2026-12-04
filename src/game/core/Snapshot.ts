@@ -111,6 +111,7 @@ export interface TrophyToastSnapshot {
   readonly sourceNameZh: string;
   readonly isBoss: boolean;
   readonly isNew: boolean;
+  readonly biomeSetCompletedNameZh?: string;
 }
 
 export interface RunSummarySnapshot {
@@ -254,6 +255,8 @@ export interface ReadonlyGameSnapshot {
   readonly uiNotice: UiNoticeSnapshot | null;
   readonly achievementToast: AchievementToastSnapshot | null;
   readonly trophyToast: TrophyToastSnapshot | null;
+  /** 0..1 golden radiance flash intensity triggered when a rare trophy drops. */
+  readonly trophyFlashRatio: number;
   readonly layerBanner: UiNoticeSnapshot | null;
   /** Contextual first-run onboarding guide banner (auto-hides once player buys first skill). */
   readonly onboardingHint: string | null;

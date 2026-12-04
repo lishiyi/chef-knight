@@ -259,6 +259,7 @@ export class GameEngine {
   private trophyToast: TrophyToastSnapshot | null = null;
   private trophyToastTimerSec = 0;
   private trophyToastSeq = 0;
+  private trophyFlashTimerSec = 0;
   private layerBanner: UiNoticeSnapshot | null = null;
   private layerBannerTimerSec = 0;
   private layerBannerSeq = 0;
@@ -1304,10 +1305,21 @@ export class GameEngine {
   grantDebugTrophy(trophyId: string): boolean {
     const trophy = TROPHIES_BY_ID.get(trophyId);
     if (!trophy) return false;
+    const prevCompleted = new Set(
+      computeTrophyBonuses(Object.keys(this.saveData.collectedTrophies))
+        .completedBiomeIds,
+    );
     const isNew = (this.saveData.collectedTrophies[trophy.id] ?? 0) === 0;
     this.saveData.collectedTrophies[trophy.id] =
       (this.saveData.collectedTrophies[trophy.id] ?? 0) + 1;
     this.saveData.trophyPityCounts[trophy.id] = 0;
+    const nextCompleted = computeTrophyBonuses(
+      Object.keys(this.saveData.collectedTrophies),
+    ).completedBiomeIds;
+    const newlyCompletedBiomeId = nextCompleted.find((b) => !prevCompleted.has(b));
+    const biomeSetCompletedNameZh = newlyCompletedBiomeId
+      ? BIOMES_BY_ID.get(newlyCompletedBiomeId)?.nameZh
+      : undefined;
     this.recomputeStats();
     this.trophyToastSeq += 1;
     this.trophyToast = {
@@ -1317,8 +1329,10 @@ export class GameEngine {
       sourceNameZh: trophy.sourceNameZh,
       isBoss: trophy.sourceKind === 'boss',
       isNew,
+      ...(biomeSetCompletedNameZh ? { biomeSetCompletedNameZh } : {}),
     };
-    this.trophyToastTimerSec = 4.2;
+    this.trophyToastTimerSec = 4.6;
+    this.trophyFlashTimerSec = 0.9;
     this.saveManager.save(this.saveData);
     this.markSnapshotDirty();
     this.flushSnapshotNow();
@@ -1621,6 +1635,7 @@ export class GameEngine {
     this.achievementToastTimerSec = 0;
     this.trophyToast = null;
     this.trophyToastTimerSec = 0;
+    this.trophyFlashTimerSec = 0;
     if (this.sceneMachine.state !== 'title') {
       if (
         this.sceneMachine.state === 'dungeon' ||
@@ -1759,6 +1774,7 @@ export class GameEngine {
       uiNotice: this.uiNotice ? { ...this.uiNotice } : null,
       achievementToast: this.achievementToast ? { ...this.achievementToast } : null,
       trophyToast: this.trophyToast ? { ...this.trophyToast } : null,
+      trophyFlashRatio: Math.max(0, Math.min(1, this.trophyFlashTimerSec / 0.9)),
       layerBanner: this.layerBanner ? { ...this.layerBanner } : null,
       onboardingHint: this.computeOnboardingHint(),
       currencies: { ...this.saveData.currencies },
@@ -1986,6 +2002,11 @@ export class GameEngine {
         this.trophyToastTimerSec = 0;
         this.markSnapshotDirty();
       }
+    }
+
+    if (this.trophyFlashTimerSec > 0) {
+      this.trophyFlashTimerSec = Math.max(0, this.trophyFlashTimerSec - dtSec);
+      this.markSnapshotDirty();
     }
 
     if (this.layerBannerTimerSec > 0) {
@@ -3739,7 +3760,7 @@ export class GameEngine {
       this.runState.layerKills += 1;
     }
 
-    // Rare Monster/Boss Trophy Drop with hidden bad-luck protection (25th elite / 10th boss guaranteed)
+    // Rare Monster/Boss Trophy Drop with hidden bad-luck protection (35th elite / 14th boss guaranteed)
     if (meta?.isBoss || meta?.isElite) {
       const sourceId = meta.isBoss
         ? (meta.bossId ?? BIOME_BOSS_BY_BIOME.get(this.runState.biomeId)?.id)
@@ -3749,12 +3770,25 @@ export class GameEngine {
         const currentMiss = this.saveData.trophyPityCounts[trophy.id] ?? 0;
         const dropChance = getTrophyDropChance(trophy.sourceKind, currentMiss);
         if (Math.random() < dropChance) {
+          const prevCompleted = new Set(
+            computeTrophyBonuses(Object.keys(this.saveData.collectedTrophies))
+              .completedBiomeIds,
+          );
           const isNew = (this.saveData.collectedTrophies[trophy.id] ?? 0) === 0;
           this.saveData.collectedTrophies[trophy.id] =
             (this.saveData.collectedTrophies[trophy.id] ?? 0) + 1;
           this.saveData.trophyPityCounts[trophy.id] = 0;
           this.saveManager.markDirty();
-          if (isNew) {
+          const nextCompleted = computeTrophyBonuses(
+            Object.keys(this.saveData.collectedTrophies),
+          ).completedBiomeIds;
+          const newlyCompletedBiomeId = nextCompleted.find(
+            (b) => !prevCompleted.has(b),
+          );
+          const biomeSetCompletedNameZh = newlyCompletedBiomeId
+            ? BIOMES_BY_ID.get(newlyCompletedBiomeId)?.nameZh
+            : undefined;
+          if (newlyCompletedBiomeId) {
             this.recomputeStats();
           }
           this.trophyToastSeq += 1;
@@ -3765,38 +3799,52 @@ export class GameEngine {
             sourceNameZh: trophy.sourceNameZh,
             isBoss: trophy.sourceKind === 'boss',
             isNew,
+            ...(biomeSetCompletedNameZh ? { biomeSetCompletedNameZh } : {}),
           };
-          this.trophyToastTimerSec = 4.2;
+          this.trophyToastTimerSec = 4.6;
+          this.trophyFlashTimerSec = 0.9;
+          this.sound.play('result_victory');
           this.sound.play('upgrade');
           this.renderer.effects.spawnShockwave({
             x: meta.x,
             y: meta.y,
-            radius: 110,
-            color: '#fbbf24',
-            durationSec: 0.48,
+            radius: 135,
+            color: '#fef08a',
+            durationSec: 0.45,
+          });
+          this.renderer.effects.spawnShockwave({
+            x: meta.x,
+            y: meta.y,
+            radius: 210,
+            color: '#f59e0b',
+            durationSec: 0.72,
           });
           this.renderer.effects.spawnBurst({
             x: meta.x,
             y: meta.y - 16,
             color: '#fde047',
-            count: 22,
-            speed: 190,
-            size: 5,
-            lifeSec: 0.72,
+            count: 36,
+            speed: 230,
+            size: 5.5,
+            lifeSec: 0.85,
             shape: 'spark',
           });
           this.renderer.effects.spawnFloatingText({
             x: meta.x,
-            y: meta.y - 72,
-            text: `🏆 稀世奇珍「${trophy.nameZh}」！`,
+            y: meta.y - 76,
+            text: biomeSetCompletedNameZh
+              ? `👑 稀世奇珍「${trophy.nameZh}」· 全区套装激活！`
+              : `✨ 稀世奇珍「${trophy.nameZh}」！`,
             color: '#fef08a',
             isCrit: true,
-            durationSec: 1.6,
+            durationSec: 1.85,
           });
           this.showNotice(
-            isNew
-              ? `🏆 获得新奇珍「${trophy.nameZh}」！已陈列至厨房展示柜`
-              : `🏆 再次获得奇珍「${trophy.nameZh}」！`,
+            biomeSetCompletedNameZh
+              ? `👑 集齐「${biomeSetCompletedNameZh}」全 4 件奇珍！套装祝福已激活`
+              : isNew
+                ? `✨ 获得新奇珍「${trophy.nameZh}」！已陈列至厨房展示柜`
+                : `✨ 再次获得奇珍「${trophy.nameZh}」！`,
           );
           this.markSnapshotDirty();
         } else {

@@ -59,58 +59,90 @@ describe('Collectible Trophies & Recipe Mastery (Phase 2B)', () => {
     }
   });
 
-  it('enforces bad-luck protection guarantees (25th elite, 10th boss)', () => {
-    expect(getTrophyDropChance('elite', 0)).toBeCloseTo(0.04, 6);
-    expect(getTrophyDropChance('elite', 10)).toBeCloseTo(0.14, 6);
+  it('enforces bad-luck protection guarantees (35th elite, 14th boss) with rarer base rates', () => {
+    expect(getTrophyDropChance('elite', 0)).toBeCloseTo(0.025, 6);
+    expect(getTrophyDropChance('elite', 10)).toBeCloseTo(0.1, 6);
     expect(getTrophyDropChance('elite', ELITE_TROPHY_PITY_GUARANTEE - 1)).toBe(1);
     expect(getTrophyDropChance('elite', 99)).toBe(1);
 
-    expect(getTrophyDropChance('boss', 0)).toBeCloseTo(0.12, 6);
-    expect(getTrophyDropChance('boss', 5)).toBeCloseTo(0.32, 6);
+    expect(getTrophyDropChance('boss', 0)).toBeCloseTo(0.08, 6);
+    expect(getTrophyDropChance('boss', 5)).toBeCloseTo(0.23, 6);
     expect(getTrophyDropChance('boss', BOSS_TROPHY_PITY_GUARANTEE - 1)).toBe(1);
     expect(getTrophyDropChance('boss', 50)).toBe(1);
   });
 
-  it('aggregates restrained pure-additive trophy micro-bonuses and feeds into computeEffectiveStats', () => {
-    // Full 24/24 collection: 18 elites (+9% dmg) + 6 bosses (+6% dish price, +6s duration)
+  it('activates global micro-bonuses ONLY when all 4 trophies of a biome are collected (0 bonus at 3/4, +1.5%/+1%/+1s per completed biome)', () => {
+    // 3 of 4 fungal_foyer trophies -> pure collection, ZERO global stat bonus yet!
+    const partial = computeTrophyBonuses([
+      'trophy_mushroom',
+      'trophy_tomato',
+      'trophy_spider_eggs',
+    ]);
+    expect(partial.collectedCount).toBe(3);
+    expect(partial.completedBiomeCount).toBe(0);
+    expect(partial.damageBonusPct).toBe(0);
+    expect(partial.dishPriceBonusPct).toBe(0);
+    expect(partial.runDurationBonusSec).toBe(0);
+
+    // 4 of 4 fungal_foyer trophies + 1 stray boss trophy from another biome -> exactly 1 completed set!
+    const oneSetPlusStray = computeTrophyBonuses([
+      'trophy_mushroom',
+      'trophy_tomato',
+      'trophy_spider_eggs',
+      'trophy_boss_mushroom_king',
+      'trophy_boss_kraken_chef',
+    ]);
+    expect(oneSetPlusStray.collectedCount).toBe(5);
+    expect(oneSetPlusStray.completedBiomeCount).toBe(1);
+    expect(oneSetPlusStray.damageBonusPct).toBeCloseTo(0.015, 6);
+    expect(oneSetPlusStray.dishPriceBonusPct).toBeCloseTo(0.01, 6);
+    expect(oneSetPlusStray.runDurationBonusSec).toBe(1);
+
+    // Full 24/24 collection (6 completed biome sets): +9% dmg, +6% price, +6s duration
     const allIds = TROPHIES.map((t) => t.id);
     const full = computeTrophyBonuses(allIds);
     expect(full.collectedCount).toBe(24);
-    expect(full.eliteCollectedCount).toBe(18);
-    expect(full.bossCollectedCount).toBe(6);
+    expect(full.completedBiomeCount).toBe(6);
+    expect(full.totalBiomeCount).toBe(6);
     expect(full.damageBonusPct).toBeCloseTo(0.09, 6);
     expect(full.dishPriceBonusPct).toBeCloseTo(0.06, 6);
     expect(full.runDurationBonusSec).toBe(6);
     expect(full.completedBiomeIds.length).toBe(6);
 
     const baseStats = computeEffectiveStats({});
+    const withPartial = computeEffectiveStats({}, ['trophy_boss_mushroom_king']);
+    expect(withPartial.dishPriceMult).toBeCloseTo(baseStats.dishPriceMult, 6);
+    expect(withPartial.runDurationSec).toBe(baseStats.runDurationSec);
+
     const withTrophies = computeEffectiveStats({}, allIds);
     expect(withTrophies.dishPriceMult).toBeCloseTo(baseStats.dishPriceMult + 0.06, 6);
     expect(withTrophies.runDurationSec).toBe(baseStats.runDurationSec + 6);
     expect(withTrophies.damage).toBeGreaterThanOrEqual(baseStats.damage);
   });
 
-  it('computes rebalanced 3-star Recipe Mastery tiers (+5% / +10% / +15% at 15 / 60 / 180 bowls)', () => {
+  it('computes raised 3-star Recipe Mastery tiers (+5% / +10% / +15% at 50 / 200 / 600 bowls)', () => {
     const m0 = getRecipeMastery(0);
     expect(m0.stars).toBe(0);
     expect(m0.priceMult).toBe(1);
-    expect(m0.nextThreshold).toBe(15);
+    expect(m0.nextThreshold).toBe(50);
 
-    const m1 = getRecipeMastery(15);
+    expect(getRecipeMastery(49).stars).toBe(0);
+
+    const m1 = getRecipeMastery(50);
     expect(m1.stars).toBe(1);
     expect(m1.bonusPct).toBeCloseTo(0.05, 6);
     expect(m1.priceMult).toBeCloseTo(1.05, 6);
     expect(m1.frameTone).toBe('bronze');
-    expect(m1.nextThreshold).toBe(60);
+    expect(m1.nextThreshold).toBe(200);
 
-    const m2 = getRecipeMastery(60);
+    const m2 = getRecipeMastery(200);
     expect(m2.stars).toBe(2);
     expect(m2.bonusPct).toBeCloseTo(0.1, 6);
     expect(m2.priceMult).toBeCloseTo(1.1, 6);
     expect(m2.frameTone).toBe('silver');
-    expect(m2.nextThreshold).toBe(180);
+    expect(m2.nextThreshold).toBe(600);
 
-    const m3 = getRecipeMastery(180);
+    const m3 = getRecipeMastery(600);
     expect(m3.stars).toBe(3);
     expect(m3.bonusPct).toBeCloseTo(0.15, 6);
     expect(m3.priceMult).toBeCloseTo(1.15, 6);
@@ -138,7 +170,7 @@ describe('Collectible Trophies & Recipe Mastery (Phase 2B)', () => {
     let earnedMastered = 0;
     cooking.tryServeOne({
       cookedDishes: { [recipe.id]: 1 },
-      recipeCookCounts: { [recipe.id]: 180 },
+      recipeCookCounts: { [recipe.id]: 600 },
       dishPriceMult: 1,
       bypassCooldown: true,
       onDishServed: (_r, gold) => {
@@ -166,7 +198,7 @@ describe('Collectible Trophies & Recipe Mastery (Phase 2B)', () => {
     expect(zone).toBeDefined();
   });
 
-  it('keeps legacy v3 saves backwards compatible and persists trophies & cook counts cleanly', () => {
+  it('keeps legacy v3 saves backwards compatible, triggers golden flash on trophy drop, and activates set bonus on 4th biome trophy', () => {
     const storage = createMemoryStorage();
     const mgr = new SaveManager('test_trophy_v3', storage);
     const legacy = createDefaultSaveData();
@@ -184,14 +216,23 @@ describe('Collectible Trophies & Recipe Mastery (Phase 2B)', () => {
 
     const engine = new GameEngine();
     engine.goToScene('kitchen');
+    expect(engine.grantDebugTrophy('trophy_mushroom')).toBe(true);
+    expect(engine.grantDebugTrophy('trophy_tomato')).toBe(true);
+    expect(engine.grantDebugTrophy('trophy_spider_eggs')).toBe(true);
+    expect(engine.getSnapshot().trophyBonuses.completedBiomeCount).toBe(0);
+    expect(engine.getSnapshot().trophyBonuses.runDurationBonusSec).toBe(0);
+
+    // 4th trophy completes Fungal Foyer -> activates set bonus & golden flash!
     expect(engine.grantDebugTrophy('trophy_boss_mushroom_king')).toBe(true);
-    expect(engine.setDebugRecipeCookCount('mushroom_soup', 60)).toBe(true);
+    expect(engine.setDebugRecipeCookCount('mushroom_soup', 200)).toBe(true);
 
     const snap = engine.getSnapshot();
-    expect(snap.trophyBonuses.bossCollectedCount).toBe(1);
+    expect(snap.trophyBonuses.completedBiomeCount).toBe(1);
     expect(snap.trophyBonuses.runDurationBonusSec).toBe(1);
+    expect(snap.trophyFlashRatio).toBeGreaterThan(0.8);
     expect(snap.trophyToast?.trophyId).toBe('trophy_boss_mushroom_king');
-    expect(snap.recipeCookCounts.mushroom_soup).toBe(60);
+    expect(snap.trophyToast?.biomeSetCompletedNameZh).toBe('菌菇前厅');
+    expect(snap.recipeCookCounts.mushroom_soup).toBe(200);
 
     engine.openModal('trophy_cabinet');
     expect(engine.getSnapshot().activeModal).toBe('trophy_cabinet');

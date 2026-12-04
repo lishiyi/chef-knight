@@ -852,10 +852,12 @@ test.describe('Chef Knight Headless Browser E2E', () => {
           trophy_sewer_prawn: 8,
         },
         recipeCookCounts: {
-          mushroom_soup: 185,
-          tomato_broth: 64,
-          fungal_skillet: 18,
-          arachnid_omelette: 4,
+          mushroom_soup: 612,
+          tomato_broth: 215,
+          fungal_skillet: 58,
+          arachnid_omelette: 12,
+          tropical_feast_platter: 650,
+          chilled_melon_sorbet: 220,
         },
         totalRunsCompleted: 14,
         businessDay: 15,
@@ -871,7 +873,8 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     await page.waitForLoadState('networkidle');
     await page.getByTestId('title-enter-btn').click();
     await expect(page.getByTestId('hud-trophy-cabinet-btn')).toBeVisible();
-    await expect(page.getByTestId('hud-trophy-cabinet-btn')).toContainText('6/24');
+    // Trophy Cabinet button stays compact without trailing 6/24 numeric badge
+    await expect(page.getByTestId('hud-trophy-cabinet-btn')).toHaveText('展示柜');
     // Verify spice bag count displays pure number without '×' prefix
     await expect(page.getByTestId('hud-spice-bags')).toHaveText('2');
     await page.waitForLoadState('networkidle');
@@ -884,7 +887,7 @@ test.describe('Chef Knight Headless Browser E2E', () => {
       });
     }
 
-    // 2) Open TrophyCabinetModal and verify all 24 WebP trophy sprites load, Fungal Foyer 4/4 gold frame lights up, and micro-bonuses show
+    // 2) Open TrophyCabinetModal and verify all 24 WebP trophy sprites load & ONLY the 1 completed 4/4 biome activates set bonuses (+1.5% / +1% / +1s)
     await page.getByTestId('hud-trophy-cabinet-btn').click();
     const cabinetModal = page.getByTestId('trophy-cabinet-modal');
     await expect(cabinetModal).toBeVisible();
@@ -893,8 +896,9 @@ test.describe('Chef Knight Headless Browser E2E', () => {
       'true',
     );
     await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText('+1.5%');
-    await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText('+3%');
-    await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText('+3s');
+    await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText('+1%');
+    await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText('+1s');
+    await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText('1/6');
 
     // Verify all 24 WebP trophy images decode cleanly
     await expect
@@ -909,9 +913,9 @@ test.describe('Chef Knight Headless Browser E2E', () => {
       )
       .toBe(true);
 
-    // Click an uncollected trophy to inspect pity progress, then click a collected boss trophy to inspect museum plaque
+    // Click an uncollected trophy to inspect raised pity progress (8/35), then click a collected boss trophy
     await page.getByTestId('trophy-slot-trophy_sewer_prawn').click();
-    await expect(page.getByTestId('trophy-cabinet-detail')).toContainText('8/25');
+    await expect(page.getByTestId('trophy-cabinet-detail')).toContainText('8/35');
     await page.getByTestId('trophy-slot-trophy_boss_ember_wyrm').click();
     await expect(page.getByTestId('trophy-cabinet-detail')).toContainText('赤焰龙王心晶');
 
@@ -923,7 +927,7 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     await page.getByTestId('trophy-cabinet-close-btn').click();
     await expect(cabinetModal).toBeHidden();
 
-    // 3) Open Cookbook and verify 3★ Gold (185), 2★ Silver (64), 1★ Bronze (18), and 0★ (4) mastery frames & badges
+    // 3) Open Cookbook and verify 3★ Gold (612), 2★ Silver (215), 1★ Bronze (58), and 0★ (12) mastery frames & badges
     await page.getByTestId('hud-cooking-btn').click();
     await expect(page.getByTestId('cooking-modal')).toBeVisible();
     await expect(page.getByTestId('recipe-card-mushroom_soup')).toHaveAttribute(
@@ -957,14 +961,49 @@ test.describe('Chef Knight Headless Browser E2E', () => {
         path: path.join(SCREENSHOT_DIR, 'e2e_cooking_mastery.png'),
       });
     }
+
+    // 3b) Switch viewport to mobile landscape 844x390 and assert title/price rows NEVER wrap even with 3★ + featured ×1.5!
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.waitForTimeout(200);
+    const mobileCookbookMetrics = await page
+      .locator('[data-testid^="recipe-card-"]')
+      .evaluateAll((cards) =>
+        cards.map((card) => {
+          const r = card.getBoundingClientRect();
+          const titleRow = card.querySelector('[data-testid^="recipe-title-row-"]');
+          const priceRow = card.querySelector('[data-testid^="recipe-price-row-"]');
+          return {
+            height: r.height,
+            bottom: r.bottom,
+            titleH: titleRow ? titleRow.getBoundingClientRect().height : 0,
+            priceH: priceRow ? priceRow.getBoundingClientRect().height : 0,
+          };
+        }),
+      );
+    expect(mobileCookbookMetrics.length).toBe(4);
+    const mHeights = mobileCookbookMetrics.map((m) => m.height);
+    expect(Math.max(...mHeights) - Math.min(...mHeights)).toBeLessThanOrEqual(2);
+    for (const m of mobileCookbookMetrics) {
+      expect(m.titleH).toBeLessThanOrEqual(24);
+      expect(m.priceH).toBeLessThanOrEqual(24);
+      expect(m.bottom).toBeLessThanOrEqual(390);
+    }
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, 'e2e_mobile_cooking_mastery.png'),
+      });
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
     await page.getByTestId('cooking-modal-close-btn').click();
 
-    // 4) Enter Biome 2 Seafood Sewers to verify hand-painted WebP sewer trap, symmetric West/East doors, and translucent Boss bar
+    // 4) Enter Biome 2 Seafood Sewers to verify pure chef-hat HP (no numbers), WebP sewer trap, mirrored doors, and translucent Boss bar
     await page.keyboard.press('Backquote');
     await page.getByTestId('debug-biome-seafood_sewers').click();
     await page.getByTestId('debug-spawn-boss').click();
     await page.keyboard.press('Backquote');
     await expect(page.getByTestId('hud-boss-bar')).toBeVisible();
+    // Dungeon HP bar displays pure chef hats with ZERO numeric text
+    await expect(page.getByTestId('hud-hp')).toHaveText('');
     await page.waitForTimeout(1150);
     if (SCREENSHOT_DIR) {
       await page.screenshot({

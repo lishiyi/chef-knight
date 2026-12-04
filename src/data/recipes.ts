@@ -421,9 +421,9 @@ export interface RecipeMasteryTierDef {
 }
 
 export const RECIPE_MASTERY_TIERS: readonly RecipeMasteryTierDef[] = [
-  { stars: 1, threshold: 15, bonusPct: 0.05, labelZh: '1★ 熟手', frameTone: 'bronze' },
-  { stars: 2, threshold: 60, bonusPct: 0.1, labelZh: '2★ 匠心', frameTone: 'silver' },
-  { stars: 3, threshold: 180, bonusPct: 0.15, labelZh: '3★ 宗师', frameTone: 'gold' },
+  { stars: 1, threshold: 50, bonusPct: 0.05, labelZh: '1★ 熟手', frameTone: 'bronze' },
+  { stars: 2, threshold: 200, bonusPct: 0.1, labelZh: '2★ 匠心', frameTone: 'silver' },
+  { stars: 3, threshold: 600, bonusPct: 0.15, labelZh: '3★ 宗师', frameTone: 'gold' },
 ] as const;
 
 export interface RecipeMasteryInfo {
@@ -440,7 +440,7 @@ export interface RecipeMasteryInfo {
 
 /**
  * Computes permanent Recipe Mastery tier & restrained dish price bonus
- * (+5% at 15 bowls, +10% at 60 bowls, +15% at 180 bowls).
+ * (+5% at 50 bowls, +10% at 200 bowls, +15% at 600 bowls).
  */
 export function getRecipeMastery(cookCount: number): RecipeMasteryInfo {
   const safeCount = Math.max(0, Math.floor(Number.isFinite(cookCount) ? cookCount : 0));

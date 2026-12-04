@@ -162,32 +162,30 @@ export function CookingModal({
           </div>
 
           <div className="min-w-0 flex-1 space-y-1 [@media(max-height:480px)]:space-y-0.5">
-            <div className="flex flex-wrap items-center gap-1">
-              <span className="truncate text-xs font-black text-[#2b1507] sm:text-sm [@media(max-height:480px)]:text-xs">
+            <div
+              data-testid={`recipe-title-row-${recipe.id}`}
+              className="flex flex-nowrap items-center gap-1"
+            >
+              <span className="min-w-0 truncate text-xs font-black text-[#2b1507] sm:text-sm [@media(max-height:480px)]:text-[11.5px]">
                 {recipe.nameZh}
               </span>
               {isUnlocked && mastery.stars > 0 && (
                 <span
                   data-testid={`recipe-mastery-badge-${recipe.id}`}
-                  className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[9.5px] font-black leading-none ${masteryBadgeStyle}`}
+                  className={`shrink-0 whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[9.5px] font-black leading-none [@media(max-height:480px)]:px-1 [@media(max-height:480px)]:text-[8.5px] ${masteryBadgeStyle}`}
                   title={`已烹煮 ${mastery.cookCount} 碗 · 熟练度加成 +${Math.round(mastery.bonusPct * 100)}%`}
                 >
                   {'★'.repeat(mastery.stars)} +{Math.round(mastery.bonusPct * 100)}%
                 </span>
               )}
-              {isFeatured && (
-                <span
-                  data-testid="featured-recipe-badge"
-                  className="shrink-0 rounded-full border border-[#c2410c] bg-gradient-to-r from-amber-300 to-orange-300 px-1.5 py-0.5 text-[9.5px] font-black text-[#7c2d12]"
-                >
-                  👑 ×1.5
-                </span>
-              )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div
+              data-testid={`recipe-price-row-${recipe.id}`}
+              className="flex flex-nowrap items-center gap-1 sm:gap-1.5"
+            >
               <span
-                className={`flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[11px] font-black [@media(max-height:480px)]:py-0 [@media(max-height:480px)]:text-[10px] ${
+                className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded border px-1.5 py-0.5 font-mono text-[11px] font-black [@media(max-height:480px)]:px-1 [@media(max-height:480px)]:py-0 [@media(max-height:480px)]:text-[10px] ${
                   isFeatured
                     ? 'border-[#c2410c] bg-[#ffedd5] text-[#9a3412]'
                     : 'border-[#b45309] bg-[#fef3c7] text-[#92400e]'
@@ -200,14 +198,22 @@ export function CookingModal({
                 />
                 {formatNumber(effGold)}
                 {effGold > recipe.sellPriceGold && (
-                  <span className="ml-0.5 text-[9.5px] text-[#8c6b4a] line-through">
+                  <span className="ml-0.5 text-[9.5px] text-[#8c6b4a] line-through [@media(max-height:480px)]:hidden">
                     {formatNumber(
                       isFeatured ? baseEffGold : recipe.sellPriceGold,
                     )}
                   </span>
                 )}
               </span>
-              <span className="font-mono text-[10.5px] font-bold text-[#6b4226] [@media(max-height:480px)]:text-[10px]">
+              {isFeatured && (
+                <span
+                  data-testid="featured-recipe-badge"
+                  className="shrink-0 whitespace-nowrap rounded-full border border-[#c2410c] bg-gradient-to-r from-amber-300 to-orange-300 px-1.5 py-0.5 text-[9.5px] font-black leading-none text-[#7c2d12] [@media(max-height:480px)]:px-1 [@media(max-height:480px)]:text-[8.5px]"
+                >
+                  👑 ×1.5
+                </span>
+              )}
+              <span className="shrink-0 whitespace-nowrap font-mono text-[10.5px] font-bold text-[#6b4226] [@media(max-height:480px)]:text-[9.5px]">
                 ⏱ {effTime.toFixed(1)}s
               </span>
             </div>
