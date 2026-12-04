@@ -100,7 +100,7 @@ export const QUEST_TEMPLATES: readonly QuestTemplateDef[] = [
     titleTemplateEn: 'Clear {target} dungeon layers',
     baseTarget: 3,
     targetGrowth: 1.25,
-    rewardRedGems: 2,
+    rewardRedGems: 1,
     minBiomeOrder: 1,
   },
 ];

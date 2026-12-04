@@ -135,7 +135,7 @@ export function computeSkillNodeCost(node: SkillNodeDef, currentLevel: number): 
   const lv = Math.max(0, currentLevel);
   if (node.endgameTier && lv >= node.endgameTier.fromLevel) {
     const step = lv - node.endgameTier.fromLevel;
-    const baseGold = Math.round(node.endgameTier.baseGold * 1.05);
+    const baseGold = Math.round(node.endgameTier.baseGold * 1.38);
     const growth = Math.max(1.68, node.endgameTier.growth - 0.02);
     const out: Partial<Record<CurrencyType, number>> = {
       gold: Math.max(1, Math.round(baseGold * growth ** step)),
@@ -143,8 +143,8 @@ export function computeSkillNodeCost(node: SkillNodeDef, currentLevel: number): 
         step === 0 &&
         node.endgameTier.unlockGems?.greenGems &&
         node.endgameTier.unlockGems.greenGems > 0
-          ? Math.round(node.endgameTier.unlockGems.greenGems * 1.6)
-          : 36 + step * 20,
+          ? Math.round(node.endgameTier.unlockGems.greenGems * 1.7)
+          : 42 + step * 24,
     };
     if (
       step === 0 &&
@@ -152,6 +152,8 @@ export function computeSkillNodeCost(node: SkillNodeDef, currentLevel: number): 
       node.endgameTier.unlockGems.redGems > 0
     ) {
       out.redGems = node.endgameTier.unlockGems.redGems;
+    } else if (step > 0 && step % 2 === 1) {
+      out.redGems = 3;
     }
     return out;
   }
@@ -169,6 +171,8 @@ export function computeSkillNodeCost(node: SkillNodeDef, currentLevel: number): 
     };
     if (step === 0 && node.lateTier.unlockGems?.redGems && node.lateTier.unlockGems.redGems > 0) {
       out.redGems = node.lateTier.unlockGems.redGems;
+    } else if (step > 0 && step % 2 === 1) {
+      out.redGems = 2;
     }
     return out;
   }
@@ -669,9 +673,9 @@ export class ProgressionSystem implements IGameSystem {
       keptTemplateIds.add(picked.id);
       this.refreshSeq += 1;
 
-      const scale = 1 + Math.max(0, unlockedBiomeCount - 1) * 0.25;
+      const scale = 1 + Math.max(0, unlockedBiomeCount - 1) * 0.55;
       const target = Math.max(1, Math.round(picked.baseTarget * scale));
-      const rewardRedGems = picked.rewardRedGems + Math.max(0, unlockedBiomeCount - 1);
+      const rewardRedGems = picked.rewardRedGems;
 
       activeQuests[i] = {
         questId: `${picked.id}_run_${this.refreshSeq}`,

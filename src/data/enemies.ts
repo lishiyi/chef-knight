@@ -362,14 +362,14 @@ export const ENEMIES: readonly EnemyDef[] = [
     anim: { style: 'swim_glide', facesLeft: true },
   },
 
-  // === Biome 7: Amber Honey Cellar (14520–22770 HP · cozy wander + opt-in animations) ===
+  // === Biome 7: Amber Honey Cellar (12600–19800 HP · cozy wander + opt-in animations) ===
   {
     id: 'honey_bee_pup',
     name: 'Honey Bee Pup',
     nameZh: '蜜蜡蜂宝',
     biomeId: 'amber_honey_cellar',
     tierInBiome: 1,
-    maxHp: 14520,
+    maxHp: 12600,
     moveSpeed: 58,
     contactDamage: 0,
     radius: 21,
@@ -385,7 +385,7 @@ export const ENEMIES: readonly EnemyDef[] = [
     nameZh: '陈酿芝士怪',
     biomeId: 'amber_honey_cellar',
     tierInBiome: 2,
-    maxHp: 18480,
+    maxHp: 16000,
     moveSpeed: 46,
     contactDamage: 0,
     radius: 24,
@@ -401,7 +401,7 @@ export const ENEMIES: readonly EnemyDef[] = [
     nameZh: '橡木酒桶精',
     biomeId: 'amber_honey_cellar',
     tierInBiome: 3,
-    maxHp: 22770,
+    maxHp: 19800,
     moveSpeed: 44,
     contactDamage: 0,
     radius: 25,
@@ -412,14 +412,14 @@ export const ENEMIES: readonly EnemyDef[] = [
     anim: { style: 'barrel_hop' },
   },
 
-  // === Biome 8: Starlight Royal Kitchen (22800–35600 HP · cozy wander + opt-in animations) ===
+  // === Biome 8: Starlight Royal Kitchen (18200–28200 HP · cozy wander + opt-in animations) ===
   {
     id: 'star_puff_sprite',
     name: 'Stardust Puff Sprite',
     nameZh: '星尘泡芙灵',
     biomeId: 'starlight_royal_kitchen',
     tierInBiome: 1,
-    maxHp: 22800,
+    maxHp: 18200,
     moveSpeed: 56,
     contactDamage: 0,
     radius: 21,
@@ -435,7 +435,7 @@ export const ENEMIES: readonly EnemyDef[] = [
     nameZh: '银河鱼子蚌',
     biomeId: 'starlight_royal_kitchen',
     tierInBiome: 2,
-    maxHp: 28800,
+    maxHp: 23000,
     moveSpeed: 42,
     contactDamage: 0,
     radius: 24,
@@ -451,7 +451,7 @@ export const ENEMIES: readonly EnemyDef[] = [
     nameZh: '煌金琉璃凤雏',
     biomeId: 'starlight_royal_kitchen',
     tierInBiome: 3,
-    maxHp: 35600,
+    maxHp: 28200,
     moveSpeed: 60,
     contactDamage: 0,
     radius: 24,

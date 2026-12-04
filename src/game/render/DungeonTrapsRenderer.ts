@@ -58,24 +58,24 @@ const LAVA_FALLBACK_STOPS: readonly GradientStop[] = [
   [1, '#dc2626'],
 ];
 const ICE_WASH_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(224, 242, 254, 0.9)'],
-  [0.68, 'rgba(14, 116, 144, 0.92)'],
-  [1, 'rgba(14, 116, 144, 0.06)'],
+  [0, 'rgba(255, 228, 230, 0.9)'],
+  [0.64, 'rgba(225, 29, 72, 0.88)'],
+  [1, 'rgba(159, 18, 57, 0.06)'],
 ];
 const ICE_CORE_STOPS: readonly GradientStop[] = [
   [0, 'rgba(255, 255, 255, 1)'],
-  [0.75, 'rgba(56, 189, 248, 0.82)'],
-  [1, 'rgba(56, 189, 248, 0)'],
+  [0.72, 'rgba(244, 63, 94, 0.86)'],
+  [1, 'rgba(244, 63, 94, 0)'],
 ];
 const WAX_WASH_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(254, 240, 138, 0.92)'],
-  [0.68, 'rgba(217, 119, 6, 0.92)'],
-  [1, 'rgba(180, 83, 9, 0.06)'],
+  [0, 'rgba(255, 228, 230, 0.92)'],
+  [0.64, 'rgba(225, 29, 72, 0.92)'],
+  [1, 'rgba(136, 19, 55, 0.08)'],
 ];
 const WAX_CORE_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(255, 251, 235, 1)'],
-  [0.75, 'rgba(245, 158, 11, 0.85)'],
-  [1, 'rgba(245, 158, 11, 0)'],
+  [0, 'rgba(255, 241, 242, 1)'],
+  [0.72, 'rgba(244, 63, 94, 0.9)'],
+  [1, 'rgba(190, 18, 60, 0)'],
 ];
 const WAX_PUDDLE_STOPS: readonly GradientStop[] = [
   [0, 'rgba(254, 240, 138, 0.88)'],
@@ -699,6 +699,13 @@ function drawLavaGeyserGround(
       ctx.lineWidth = 3;
       ctx.stroke();
     }
+
+    // Crisp high-contrast bright rim so lava geyser stands out from volcanic floor fissures
+    ctx.beginPath();
+    ctx.arc(trap.x, trap.y, r * (1.01 + pulse * 0.025), 0, Math.PI * 2);
+    ctx.strokeStyle = progress > 0.7 ? 'rgba(255, 255, 255, 0.95)' : 'rgba(254, 240, 138, 0.88)';
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
   } else {
     const fade = Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)));
     const glow = helpers.getGlowSprite('249,115,22');
@@ -750,7 +757,7 @@ function drawLavaGeyserOverhead(
     ctx.fillStyle = progress > 0.68 ? '#ea580c' : '#9a3412';
     ctx.fill();
     ctx.lineWidth = 3;
-    ctx.strokeStyle = '#fef08a';
+    ctx.strokeStyle = '#ffffff';
     ctx.stroke();
     ctx.fillStyle = '#ffffff';
     ctx.font = '900 16px system-ui, -apple-system, sans-serif';
@@ -785,7 +792,7 @@ function drawLavaGeyserOverhead(
   ctx.restore();
 }
 
-/** Biome 6 Ground Pass: hand-painted crystalline frost rune WebP decal + expanding ice surge core. */
+/** Biome 6 Ground Pass: hand-painted crystalline frost rune WebP decal + high-contrast crimson danger ring. */
 function drawIceSpikeGround(
   ctx: CanvasRenderingContext2D,
   trap: ActiveTrapEntity,
@@ -801,7 +808,7 @@ function drawIceSpikeGround(
     const progress =
       1 - Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)));
 
-    // Feathered glacial frost mist wash (cached radial sprite)
+    // High-contrast crimson-rose danger wash against pale ice-blue floor
     drawCachedRadialGradient(
       ctx,
       trap.x,
@@ -809,10 +816,10 @@ function drawIceSpikeGround(
       r,
       'ice_wash',
       ICE_WASH_STOPS,
-      0.25 + progress * 0.34 + pulse * 0.06,
+      0.28 + progress * 0.36 + pulse * 0.06,
     );
 
-    // Expanding crystalline frost core fills out toward the snowflake ring
+    // Expanding crystalline danger core fills out toward the warning ring
     const chargeR = Math.max(6, r * (0.16 + progress * 0.78));
     drawCachedRadialGradient(
       ctx,
@@ -821,34 +828,38 @@ function drawIceSpikeGround(
       chargeR,
       'ice_core',
       ICE_CORE_STOPS,
-      0.28 + progress * 0.46,
+      0.3 + progress * 0.48,
     );
 
-    const glow = helpers.getGlowSprite('186,230,253');
+    const glow = helpers.getGlowSprite('244,63,94');
     if (glow) {
       ctx.save();
-      ctx.globalAlpha = 0.34 + progress * 0.38;
+      ctx.globalAlpha = 0.36 + progress * 0.38;
       ctx.drawImage(glow, trap.x - r * 1.18, trap.y - r * 1.18, r * 2.36, r * 2.36);
       ctx.restore();
     }
 
-    // Hand-painted frost snowflake rune decal (replaces plain solid outline + vector hexagon)
+    // Hand-painted frost snowflake rune decal (retains icy theme inside the crimson danger ring)
     const frostRuneImg = helpers.assets.getReady(CORE_SPRITES.telegraphFrostRune);
     if (frostRuneImg) {
       const sz = r * (2.24 + pulse * 0.06);
       ctx.save();
       ctx.translate(trap.x, trap.y);
       ctx.rotate(elapsedSec * (0.8 + progress * 1.2));
-      ctx.globalAlpha = Math.min(1, 0.76 + progress * 0.24);
+      ctx.globalAlpha = Math.min(1, 0.7 + progress * 0.25);
       ctx.drawImage(frostRuneImg, -sz / 2, -sz / 2, sz, sz);
       ctx.restore();
-    } else {
-      ctx.beginPath();
-      ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
-      ctx.strokeStyle = '#e0f2fe';
-      ctx.lineWidth = 3;
-      ctx.stroke();
     }
+
+    // High-contrast crimson-rose danger perimeter ring so telegraph pops unmistakably on ice floors
+    ctx.beginPath();
+    ctx.arc(trap.x, trap.y, r * (1.0 + pulse * 0.025), 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(136, 19, 55, 0.85)';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.strokeStyle = progress > 0.72 ? '#ffe4e6' : '#f43f5e';
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
   } else {
     const fade = Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)));
     ctx.globalAlpha = Math.min(1, fade * 1.5);
@@ -861,7 +872,7 @@ function drawIceSpikeGround(
   ctx.restore();
 }
 
-/** Biome 6 Overhead Pass: frost warning badge + bursting crystalline Ice Spike sprite. */
+/** Biome 6 Overhead Pass: high-contrast crimson warning badge + bursting crystalline Ice Spike sprite. */
 function drawIceSpikeOverhead(
   ctx: CanvasRenderingContext2D,
   trap: ActiveTrapEntity,
@@ -880,10 +891,10 @@ function drawIceSpikeOverhead(
     ctx.translate(trap.x, badgeY);
     ctx.beginPath();
     ctx.arc(0, 0, 13, 0, Math.PI * 2);
-    ctx.fillStyle = progress > 0.68 ? '#0284c7' : '#0369a1';
+    ctx.fillStyle = progress > 0.68 ? '#e11d48' : '#be123c';
     ctx.fill();
     ctx.lineWidth = 3;
-    ctx.strokeStyle = '#e0f2fe';
+    ctx.strokeStyle = '#ffe4e6';
     ctx.stroke();
     ctx.fillStyle = '#ffffff';
     ctx.font = '900 16px system-ui, -apple-system, sans-serif';
@@ -974,15 +985,15 @@ function drawBoilingWaxGround(
       0.28 + progress * 0.48,
     );
 
-    const glow = helpers.getGlowSprite('251,191,36');
+    const glow = helpers.getGlowSprite('225,29,72');
     if (glow) {
       ctx.save();
-      ctx.globalAlpha = 0.34 + progress * 0.38;
+      ctx.globalAlpha = 0.36 + progress * 0.4;
       ctx.drawImage(glow, trap.x - r * 1.18, trap.y - r * 1.18, r * 2.36, r * 2.36);
       ctx.restore();
     }
 
-    // Rotating golden honeycomb hexagon warning border
+    // Rotating high-contrast crimson-magenta hexagon warning border (pops against golden honeycomb floor)
     ctx.save();
     ctx.translate(trap.x, trap.y);
     ctx.rotate(elapsedSec * (0.75 + progress * 1.1));
@@ -995,12 +1006,15 @@ function drawBoilingWaxGround(
       else ctx.lineTo(hx, hy);
     }
     ctx.closePath();
-    ctx.strokeStyle = progress > 0.72 ? '#fef08a' : '#f59e0b';
-    ctx.lineWidth = 3.2;
+    ctx.strokeStyle = 'rgba(136, 19, 55, 0.9)';
+    ctx.lineWidth = 5.6;
+    ctx.stroke();
+    ctx.strokeStyle = progress > 0.72 ? '#ffe4e6' : '#f43f5e';
+    ctx.lineWidth = 2.8;
     ctx.stroke();
     ctx.restore();
 
-    // Growing dark wax droplet shadow beneath falling drop
+    // Growing dark crimson-plum shadow beneath falling drop
     ctx.beginPath();
     ctx.ellipse(
       trap.x,
@@ -1011,7 +1025,7 @@ function drawBoilingWaxGround(
       0,
       Math.PI * 2,
     );
-    ctx.fillStyle = `rgba(69, 26, 3, ${(0.3 + progress * 0.36).toFixed(2)})`;
+    ctx.fillStyle = `rgba(76, 5, 25, ${(0.34 + progress * 0.38).toFixed(2)})`;
     ctx.fill();
   } else {
     // Lingering golden sticky honey puddle (clearly safe/sticky amber gloss, fading smoothly over 1.8s)
@@ -1022,7 +1036,7 @@ function drawBoilingWaxGround(
     // Outer caramelized rim
     ctx.beginPath();
     ctx.ellipse(trap.x, trap.y + 3, r * 1.02, r * 0.72, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(180, 83, 9, 0.72)';
+    ctx.fillStyle = 'rgba(146, 64, 14, 0.82)';
     ctx.fill();
 
     // Glossy amber honey body (cached elliptical gradient)
@@ -1059,7 +1073,7 @@ function drawBoilingWaxGround(
   ctx.restore();
 }
 
-/** Biome 7 Overhead Pass: falling hand-painted golden wax droplet + brief impact splash ring. */
+/** Biome 7 Overhead Pass: high-contrast crimson badge + falling golden wax droplet + brief impact splash ring. */
 function drawBoilingWaxOverhead(
   ctx: CanvasRenderingContext2D,
   trap: ActiveTrapEntity,
@@ -1080,10 +1094,10 @@ function drawBoilingWaxOverhead(
       ctx.translate(trap.x, badgeY);
       ctx.beginPath();
       ctx.arc(0, 0, 13, 0, Math.PI * 2);
-      ctx.fillStyle = progress > 0.68 ? '#d97706' : '#92400e';
+      ctx.fillStyle = progress > 0.68 ? '#e11d48' : '#9f1239';
       ctx.fill();
       ctx.lineWidth = 3;
-      ctx.strokeStyle = '#fef08a';
+      ctx.strokeStyle = '#ffe4e6';
       ctx.stroke();
       ctx.fillStyle = '#ffffff';
       ctx.font = '900 16px system-ui, -apple-system, sans-serif';
@@ -1103,14 +1117,14 @@ function drawBoilingWaxOverhead(
       if (img) {
         ctx.drawImage(img, trap.x - sz / 2, dropY - sz / 2, sz, sz);
       } else {
-        ctx.fillStyle = '#f59e0b';
+        ctx.fillStyle = '#e11d48';
         ctx.beginPath();
         ctx.arc(trap.x, dropY, r * 0.45, 0, Math.PI * 2);
         ctx.fill();
       }
     }
   } else {
-    // Brief golden splash crown right after droplet lands (first 0.36s of activeSec)
+    // Brief crimson-gold splash crown right after droplet lands (first 0.36s of activeSec)
     const elapsedActive = Math.max(0, trap.activeSec - trap.phaseTimerSec);
     if (elapsedActive < 0.36) {
       const splashT = elapsedActive / 0.36;
@@ -1126,7 +1140,7 @@ function drawBoilingWaxOverhead(
         0,
         Math.PI * 2,
       );
-      ctx.strokeStyle = '#fef08a';
+      ctx.strokeStyle = '#fb7185';
       ctx.lineWidth = 5 * splashAlpha + 1;
       ctx.stroke();
     }
@@ -1182,22 +1196,25 @@ function drawStarfallBeamGround(
       ctx.restore();
     }
 
-    // Rotating 8-point celestial star-sigil (2 overlaid golden-violet squares + outer circle)
+    // Rotating 8-point celestial star-sigil with high-contrast rose-gold danger outer ring
     ctx.save();
     ctx.translate(trap.x, trap.y);
-    ctx.strokeStyle = progress > 0.72 ? '#fef08a' : '#e9d5ff';
-    ctx.lineWidth = 2.6;
+    ctx.strokeStyle = 'rgba(244, 63, 94, 0.9)';
+    ctx.lineWidth = 4.6;
     ctx.beginPath();
     ctx.arc(0, 0, r * (0.98 + pulse * 0.03), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = progress > 0.72 ? '#fef08a' : '#ffe4e6';
+    ctx.lineWidth = 2.2;
     ctx.stroke();
 
     ctx.rotate(elapsedSec * (0.9 + progress * 1.4));
     const sq = r * 0.7;
-    ctx.strokeStyle = 'rgba(253, 224, 71, 0.85)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.9)';
+    ctx.lineWidth = 2.2;
     ctx.strokeRect(-sq, -sq, sq * 2, sq * 2);
     ctx.rotate(Math.PI / 4);
-    ctx.strokeStyle = 'rgba(216, 180, 254, 0.85)';
+    ctx.strokeStyle = 'rgba(251, 113, 133, 0.9)';
     ctx.strokeRect(-sq, -sq, sq * 2, sq * 2);
     ctx.restore();
   } else {

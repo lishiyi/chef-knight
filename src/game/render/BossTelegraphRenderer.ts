@@ -11,11 +11,11 @@ const CHARGE_LANE_RED_STOPS: readonly GradientStop[] = [
   [1, 'rgba(239, 68, 68, 0)'],
 ];
 const CHARGE_LANE_FROST_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(56, 189, 248, 0)'],
-  [0.16, 'rgba(56, 189, 248, 0.85)'],
-  [0.5, 'rgba(186, 230, 253, 1)'],
-  [0.84, 'rgba(56, 189, 248, 0.85)'],
-  [1, 'rgba(56, 189, 248, 0)'],
+  [0, 'rgba(225, 29, 72, 0)'],
+  [0.14, 'rgba(244, 63, 94, 0.92)'],
+  [0.5, 'rgba(255, 228, 230, 0.96)'],
+  [0.86, 'rgba(244, 63, 94, 0.92)'],
+  [1, 'rgba(225, 29, 72, 0)'],
 ];
 const CHARGE_PROG_RED_STOPS: readonly GradientStop[] = [
   [0, 'rgba(251, 146, 60, 0.12)'],
@@ -23,16 +23,16 @@ const CHARGE_PROG_RED_STOPS: readonly GradientStop[] = [
   [1, 'rgba(254, 240, 138, 1)'],
 ];
 const CHARGE_PROG_FROST_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(186, 230, 253, 0.12)'],
-  [0.82, 'rgba(56, 189, 248, 0.78)'],
+  [0, 'rgba(255, 228, 230, 0.16)'],
+  [0.8, 'rgba(225, 29, 72, 0.84)'],
   [1, 'rgba(254, 240, 138, 1)'],
 ];
 const STAR_CROSS_ARM_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(168, 85, 247, 0)'],
-  [0.2, 'rgba(168, 85, 247, 0.72)'],
+  [0, 'rgba(244, 63, 94, 0)'],
+  [0.16, 'rgba(244, 63, 94, 0.85)'],
   [0.5, 'rgba(254, 240, 138, 1)'],
-  [0.8, 'rgba(168, 85, 247, 0.72)'],
-  [1, 'rgba(168, 85, 247, 0)'],
+  [0.84, 'rgba(244, 63, 94, 0.85)'],
+  [1, 'rgba(244, 63, 94, 0)'],
 ];
 const STAR_CROSS_SLASH_STOPS: readonly GradientStop[] = [
   [0, 'rgba(168, 85, 247, 0)'],
@@ -42,9 +42,10 @@ const STAR_CROSS_SLASH_STOPS: readonly GradientStop[] = [
   [1, 'rgba(168, 85, 247, 0)'],
 ];
 const HONEY_RING_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(251, 191, 36, 0.85)'],
-  [0.75, 'rgba(217, 119, 6, 0.9)'],
-  [1, 'rgba(217, 119, 6, 0)'],
+  [0, 'rgba(255, 228, 230, 0.92)'],
+  [0.55, 'rgba(225, 29, 72, 0.9)'],
+  [0.88, 'rgba(159, 18, 57, 0.85)'],
+  [1, 'rgba(136, 19, 55, 0)'],
 ];
 const BOSS_WASH_STOPS: readonly GradientStop[] = [
   [0, 'rgba(239, 68, 68, 0.85)'],
@@ -228,8 +229,11 @@ export function drawBossSkillTelegraph(
         else ctx.lineTo(hx, hy);
       }
       ctx.closePath();
-      ctx.strokeStyle = `rgba(253, 224, 71, ${(0.55 + bossProg * 0.4).toFixed(2)})`;
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = `rgba(136, 19, 55, ${(0.72 + bossProg * 0.25).toFixed(2)})`;
+      ctx.lineWidth = 5.4;
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(244, 63, 94, ${(0.72 + bossProg * 0.28).toFixed(2)})`;
+      ctx.lineWidth = 2.8;
       ctx.stroke();
       ctx.restore();
 
@@ -237,15 +241,22 @@ export function drawBossSkillTelegraph(
         const a = ringOffset + (k * Math.PI) / 3;
         const r0 = enemy.radius * 1.1;
         const r1 = warnR * (1.1 + bossProg * 0.35);
-        ctx.strokeStyle = `rgba(254, 240, 138, ${(0.5 + bossProg * 0.45).toFixed(2)})`;
-        ctx.lineWidth = 2.6;
+        ctx.strokeStyle = `rgba(136, 19, 55, ${(0.65 + bossProg * 0.3).toFixed(2)})`;
+        ctx.lineWidth = 4.6;
         ctx.beginPath();
         ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
         ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
         ctx.stroke();
-        ctx.fillStyle = '#fef08a';
+        ctx.strokeStyle = `rgba(255, 228, 230, ${(0.7 + bossProg * 0.3).toFixed(2)})`;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+        ctx.fillStyle = '#e11d48';
         ctx.beginPath();
-        ctx.arc(Math.cos(a) * r1, Math.sin(a) * r1, 4.2, 0, Math.PI * 2);
+        ctx.arc(Math.cos(a) * r1, Math.sin(a) * r1, 5.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffe4e6';
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * r1, Math.sin(a) * r1, 2.4, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();

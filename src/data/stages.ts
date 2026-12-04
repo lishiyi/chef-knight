@@ -508,7 +508,7 @@ export const BIOMES: readonly BiomeDef[] = [
       activeSec: 1.0,
       damage: 25,
       radius: 68,
-      color: '#e0f2fe',
+      color: '#f43f5e',
     },
     layers: [
       {
@@ -592,7 +592,7 @@ export const BIOMES: readonly BiomeDef[] = [
       activeSec: 1.8,
       damage: 25,
       radius: 72,
-      color: '#fbbf24',
+      color: '#e11d48',
     },
     layers: [
       {

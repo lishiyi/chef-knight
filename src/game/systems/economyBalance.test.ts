@@ -15,7 +15,7 @@ import {
   WEAPONS,
 } from '@/data';
 import { GameEngine } from '@/game/core/GameEngine';
-import { SaveManager } from '@/game/core/SaveManager';
+import { type ActiveQuestState, SaveManager } from '@/game/core/SaveManager';
 import { createMemoryStorageWithStore } from '@/test/testHelpers';
 import { CombatSystem } from './CombatSystem';
 import { computeEffectivePlayerCombatStats, estimateCampaignDps } from './combatFormulas';
@@ -159,11 +159,11 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
 
     // Pure additive damage & dishPriceMult pools (zero exponential explosion!)
     expect(baseStats.damage).toBe(79);
-    expect(grandStats.damage).toBe(357);
-    expect(celestialStats.damage).toBe(970);
+    expect(grandStats.damage).toBe(333);
+    expect(celestialStats.damage).toBe(825);
     expect(baseStats.dishPriceMult).toBeCloseTo(5.0, 5);
     expect(grandStats.dishPriceMult).toBeCloseTo(7.8, 5);
-    expect(celestialStats.dishPriceMult).toBeCloseTo(13.0, 5);
+    expect(celestialStats.dishPriceMult).toBeCloseTo(12.1, 5);
     expect(grandStats.dishPriceMult).toBeGreaterThan(baseStats.dishPriceMult);
     expect(celestialStats.dishPriceMult).toBeGreaterThan(grandStats.dishPriceMult);
     expect(grandStats.cauldronBatchSize).toBe(1);
@@ -419,7 +419,7 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
       );
     };
 
-    const seeds = [101, 202, 303, 404, 505];
+    const seeds = Array.from({ length: 20 }, (_, i) => 101 * (i + 1));
     const perBiome = BIOMES.map(() => ({
       runs: 0,
       zeroBuy: 0,
@@ -427,10 +427,16 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
       maxBought: 0,
       greenEarned: 0,
       greenSpent: 0,
+      redEarned: 0,
+      redSpent: 0,
+      ingredientsEarned: 0,
     }));
 
     for (const seed of seeds) {
       const rng = mulberry32(seed);
+      const questSys = new ProgressionSystem();
+      const activeQuests: ActiveQuestState[] = [];
+      questSys.refreshQuestsForNewRun(activeQuests, 1, rng);
       const currencies: Record<CurrencyType, number> = { gold: 0, greenGems: 0, redGems: 0 };
       const skillLevels: Record<string, number> = {};
       const inventory: Record<string, number> = {};
@@ -438,7 +444,6 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
       const unlockedBiomes = new Set<BiomeId>(['fungal_foyer']);
       const clearedBiomes = new Set<BiomeId>();
       let spiceBags = 0;
-      let totalRuns = 0;
 
       for (let bi = 0; bi < BIOMES.length; bi += 1) {
         const biome = BIOMES[bi]!;
@@ -451,10 +456,14 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
 
         while (!cleared && runsInBiome < 20) {
           runsInBiome += 1;
-          totalRuns += 1;
           const stats = computeEffectiveStats(skillLevels);
           let rem = stats.runDurationSec;
           const dropMult = 1 + stats.ingredientDropBonus;
+          let runKills = 0;
+          let runIngredients = 0;
+          let runChests = 0;
+          let runGreenGems = 0;
+          let runLayersCleared = 0;
 
           for (const layer of biome.layers) {
             if (rem <= 0.5) break;
@@ -476,23 +485,28 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
             const fracCleared = Math.min(1, actualLayerTime / Math.max(0.5, layerTimeNeeded));
             const killsThisLayer = Math.max(1, Math.round(quota * fracCleared));
             rem -= actualLayerTime;
+            runKills += killsThisLayer;
+            if (fracCleared >= 1) runLayersCleared += 1;
 
             for (const p of layer.spawnPool) {
               const eDef = ENEMIES.find((x) => x.id === p.enemyId)!;
               const qty = Math.floor(killsThisLayer * (p.weight / totalW) * dropMult);
               inventory[eDef.guaranteedDrop.ingredientId] =
                 (inventory[eDef.guaranteedDrop.ingredientId] ?? 0) + qty;
+              runIngredients += qty;
             }
 
             const chests = layer.chestCount + stats.chestSpawnBonus;
             const openedChests = Math.round(
               chests * (fracCleared >= 1 ? 0.88 : fracCleared * 0.65),
             );
+            runChests += openedChests;
             for (let c = 0; c < openedChests; c += 1) {
               const raw =
                 layer.greenGemRange[0] + rng() * (layer.greenGemRange[1] - layer.greenGemRange[0]);
               const gems = Math.max(1, Math.round(raw * stats.greenGemMult));
               currencies.greenGems += gems;
+              runGreenGems += gems;
               perBiome[bi]!.greenEarned += gems;
               if (rng() < 0.38) spiceBags += 1 + Math.floor(stats.masterSpiceLevel * 0.3);
             }
@@ -519,8 +533,8 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
                 if (nextB) unlockedBiomes.add(nextB.id);
                 const bossGems = Math.max(1, Math.round(boss.bonusGreenGems * stats.greenGemMult));
                 currencies.greenGems += bossGems;
+                runGreenGems += bossGems;
                 perBiome[bi]!.greenEarned += bossGems;
-                currencies.redGems += 3;
                 spiceBags += boss.bonusSpiceBags;
                 const missed = biomeRecipes.find((r) => !unlockedRecipes.has(r.id));
                 if (missed) unlockedRecipes.add(missed.id);
@@ -528,7 +542,14 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
             }
           }
 
-          currencies.redGems += 1 + (totalRuns % 3 === 0 ? 1 : 0);
+          perBiome[bi]!.ingredientsEarned += runIngredients;
+          questSys.recordMetric(activeQuests, 'kill_enemies', runKills);
+          questSys.recordMetric(activeQuests, 'collect_ingredients', runIngredients);
+          questSys.recordMetric(activeQuests, 'open_chests', runChests);
+          questSys.recordMetric(activeQuests, 'collect_gems', runGreenGems);
+          questSys.recordMetric(activeQuests, 'clear_layers', runLayersCleared);
+
+          let dishesCookedThisRun = 0;
           const cookList = RECIPES.filter((r) => unlockedRecipes.has(r.id)).sort(
             (a, b) => b.tier - a.tier,
           );
@@ -543,6 +564,7 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
                   (inventory[req.ingredientId] ?? 0) - req.quantity * maxB;
               }
               const bonus = Math.round(maxB * stats.cauldronBonusDishChance);
+              dishesCookedThisRun += maxB + bonus;
               let gold = 0;
               for (let d = 0; d < maxB + bonus; d += 1) {
                 let mult = stats.dishPriceMult * 1.12;
@@ -555,6 +577,20 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
               currencies.gold += gold;
             }
           }
+
+          questSys.recordMetric(activeQuests, 'cook_dishes', dishesCookedThisRun);
+          questSys.recordMetric(activeQuests, 'sell_dishes', dishesCookedThisRun);
+          // Claim completed quests from the real Quest Board and refresh for next run
+          for (const q of [...activeQuests]) {
+            if (q.progress >= q.target) {
+              const claimed = questSys.claimQuest(activeQuests, q.questId);
+              if (claimed) {
+                currencies.redGems += claimed.rewardRedGems;
+                perBiome[bi]!.redEarned += claimed.rewardRedGems;
+              }
+            }
+          }
+          questSys.refreshQuestsForNewRun(activeQuests, unlockedBiomes.size, rng);
 
           const lateUnlocked = unlockedBiomes.has('sizzling_volcano');
           const endgameUnlocked = unlockedBiomes.has('amber_honey_cellar');
@@ -579,6 +615,7 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
             currencies.greenGems -= best.cost.greenGems ?? 0;
             currencies.redGems -= best.cost.redGems ?? 0;
             perBiome[bi]!.greenSpent += best.cost.greenGems ?? 0;
+            perBiome[bi]!.redSpent += best.cost.redGems ?? 0;
             skillLevels[best.node.id] = (skillLevels[best.node.id] ?? 0) + 1;
             bought += 1;
           }
@@ -593,30 +630,40 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
 
     let cumGreenEarned = 0;
     let cumGreenSpent = 0;
+    let cumRedEarned = 0;
+    let cumRedSpent = 0;
     const biomeSummaries = BIOMES.map((biome, bi) => {
       const avgRuns = perBiome[bi]!.runs / seeds.length;
       const avgUpg = perBiome[bi]!.boughtTotal / Math.max(1, perBiome[bi]!.runs);
+      const avgIng = perBiome[bi]!.ingredientsEarned / Math.max(1, perBiome[bi]!.runs);
       const zeroRuns = perBiome[bi]!.zeroBuy;
       cumGreenEarned += perBiome[bi]!.greenEarned;
       cumGreenSpent += perBiome[bi]!.greenSpent;
+      cumRedEarned += perBiome[bi]!.redEarned;
+      cumRedSpent += perBiome[bi]!.redSpent;
       const spendRate = cumGreenSpent / Math.max(1, cumGreenEarned);
+      const redSpendRate = cumRedSpent / Math.max(1, cumRedEarned);
       return {
         bi,
         id: biome.id,
         avgRuns,
         avgUpg,
+        avgIng,
         maxBought: perBiome[bi]!.maxBought,
         zeroRuns,
         spendRate,
+        redSpendRate,
+        redEarnedAvg: cumRedEarned / seeds.length,
+        redSpentAvg: cumRedSpent / seeds.length,
       };
     });
     if (process.env['BALANCE_DIAG']) {
       console.log(
-        '[CAMPAIGN_1_TO_8]\n' +
+        `[CAMPAIGN_1_TO_8 (${seeds.length} seeds)]\n` +
           biomeSummaries
             .map(
               (r) =>
-                `B${r.bi + 1} ${r.id}: avgRuns=${r.avgRuns.toFixed(2)}, avgUpg/run=${r.avgUpg.toFixed(2)} (max=${r.maxBought}), zeroBuy=${r.zeroRuns}, greenSpend=${(r.spendRate * 100).toFixed(1)}%`,
+                `B${r.bi + 1} ${r.id}: avgRuns=${r.avgRuns.toFixed(2)}, avgUpg/run=${r.avgUpg.toFixed(2)} (max=${r.maxBought}), zeroBuy=${r.zeroRuns}, avgIng/run=${r.avgIng.toFixed(0)}, greenSpend=${(r.spendRate * 100).toFixed(1)}%, redSpend=${(r.redSpendRate * 100).toFixed(1)}% (${r.redSpentAvg.toFixed(0)}/${r.redEarnedAvg.toFixed(0)})`,
             )
             .join('\n'),
       );
