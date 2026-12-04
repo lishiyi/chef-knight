@@ -129,7 +129,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     id: 'celestial_culinary_god',
     name: 'Celestial Culinary God',
     nameZh: '传奇星辉食神',
-    conditionZh: '点满炉灶技能树中的全部 42 枚终章节点。',
+    conditionZh: '点满炉灶技能树中的全部 44 枚终章节点。',
   },
   {
     id: 'arsenal_master',

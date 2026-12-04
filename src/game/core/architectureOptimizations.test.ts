@@ -1,19 +1,26 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FIXED_TIMESTEP_SEC } from '@/config/constants';
 import {
   BIOME_BOSSES,
   BIOMES,
   BIOMES_BY_ID,
+  CORE_SPRITES,
+  CRITIC_COOLDOWN_DAYS,
+  CRITIC_STAY_DAYS,
   computeTrophyBonuses,
   getBiomeCanvasAssetUrls,
   getBiomeFloorUrl,
   getBossSpriteUrl,
   getCoreCanvasAssetUrls,
+  RECIPES_BY_ID,
   TROPHIES,
 } from '@/data';
+import { AssetManager } from '@/game/render/AssetManager';
 import {
   BOSS_PATTERN_HANDLERS,
   computeEffectiveStats,
+  getSeasoningMultiplier,
+  MIN_COOK_DURATION_SEC,
   SpawnSystem,
   TRAP_MECHANIC_HANDLERS,
 } from '@/game/systems';
@@ -134,5 +141,201 @@ describe('Architecture & Performance Optimization Guards', () => {
     sound.setUrgency(0);
     expect(sound.getUrgency()).toBe(0);
     sound.dispose();
+  });
+
+  it('applies Phase 3B.7 acceleration (Harvest Rush + Pressure Lid + 3-Star Reputation) to manual triggerCookNow and triggerServeNow', () => {
+    const engine = createTestEngine();
+    engine.goToScene('kitchen');
+
+    // Baseline manual cook duration without Harvest Rush
+    const mushroomSoup = RECIPES_BY_ID.get('mushroom_soup')!;
+    engine.grantDebugIngredient('mushroom', 20);
+    let baselineDuration = 0;
+    const unsub1 = engine.eventBus.on('cooking:started', (e) => {
+      baselineDuration = e.durationSec;
+    });
+    expect(engine.triggerCookNow()).toBe(true);
+    unsub1();
+    expect(baselineDuration).toBeCloseTo(
+      Math.max(MIN_COOK_DURATION_SEC, mushroomSoup.cookTimeSec / 1),
+      4,
+    );
+
+    // Finish baseline cook
+    engine.stepSimulationForTest(baselineDuration + 0.1);
+
+    // Trigger 20s Harvest Rush via dungeon Boss clear + return to Kitchen
+    engine.enterBiomeDungeon('fungal_foyer');
+    engine.skipToNextLayer();
+    engine.skipToNextLayer();
+    engine.skipToNextLayer();
+    engine.spawnDebugBoss();
+    engine.clearScreenEnemies();
+    engine.forceTimeoutSettlement();
+    engine.goToScene('kitchen');
+    expect(engine.getSnapshot().cooking.harvestRushRemainingSec).toBeGreaterThan(19);
+
+    // Manual triggerCookNow now receives +0.5 cookSpeedMult from Harvest Rush (1.5x total)
+    let rushDuration = 0;
+    const unsub2 = engine.eventBus.on('cooking:started', (e) => {
+      rushDuration = e.durationSec;
+    });
+    expect(engine.triggerCookNow()).toBe(true);
+    unsub2();
+    expect(rushDuration).toBeLessThan(baselineDuration);
+    expect(rushDuration).toBeCloseTo(
+      Math.max(MIN_COOK_DURATION_SEC, mushroomSoup.cookTimeSec / 1.5),
+      4,
+    );
+
+    // Manual triggerServeNow receives +0.35 serveSpeedMult from Harvest Rush:
+    // cooldown = 0.35 / 1.35 ≈ 0.259s (strictly shorter than baseline 0.35s)
+    engine.craftCurrentDishInstant();
+    engine.craftCurrentDishInstant();
+    expect(engine.triggerServeNow()).toBe(true);
+    // Advance 0.28s (> 0.259s with Harvest Rush, < 0.35s without Harvest Rush)
+    engine.stepSimulationForTest(0.28);
+    expect(engine.triggerServeNow()).toBe(true);
+
+    expect(getSeasoningMultiplier(0)).toBe(2);
+    expect(MIN_COOK_DURATION_SEC).toBe(0.14);
+    engine.destroy();
+  });
+
+  it('evicts non-resident biome ImageBitmaps via LRU (Core + active + 1 recent) and calls bmp.close()', () => {
+    const assets = new AssetManager();
+    const makeMockBitmap = () => ({
+      width: 64,
+      height: 64,
+      close: vi.fn(),
+    });
+
+    const coreBmp = makeMockBitmap();
+    const b1Bmp = makeMockBitmap();
+    const b2Bmp = makeMockBitmap();
+    const b3Bmp = makeMockBitmap();
+
+    const coreUrl = CORE_SPRITES.chefKnight;
+    const b1Url = getBiomeFloorUrl('fungal_foyer');
+    const b2Url = getBiomeFloorUrl('seafood_sewers');
+    const b3Url = getBiomeFloorUrl('juicy_jungle');
+
+    assets.prioritizeBiome('fungal_foyer');
+    expect(assets.registerDecodedBitmap(coreUrl, coreBmp as unknown as ImageBitmap)).toBe(true);
+    expect(assets.registerDecodedBitmap(b1Url, b1Bmp as unknown as ImageBitmap)).toBe(true);
+
+    assets.prioritizeBiome('seafood_sewers');
+    expect(assets.registerDecodedBitmap(b2Url, b2Bmp as unknown as ImageBitmap)).toBe(true);
+    expect(assets.getResidentBiomes()).toEqual(['seafood_sewers', 'fungal_foyer']);
+    expect(assets.hasBitmap(coreUrl)).toBe(true);
+    expect(assets.hasBitmap(b1Url)).toBe(true);
+    expect(assets.hasBitmap(b2Url)).toBe(true);
+    expect(b1Bmp.close).not.toHaveBeenCalled();
+
+    // Switching to a 3rd biome evicts the oldest biome (fungal_foyer) and calls close()
+    assets.prioritizeBiome('juicy_jungle');
+    expect(assets.getResidentBiomes()).toEqual(['juicy_jungle', 'seafood_sewers']);
+    expect(assets.hasBitmap(coreUrl)).toBe(true);
+    expect(assets.hasBitmap(b2Url)).toBe(true);
+    expect(assets.hasBitmap(b1Url)).toBe(false);
+    expect(b1Bmp.close).toHaveBeenCalledTimes(1);
+    expect(coreBmp.close).not.toHaveBeenCalled();
+    expect(b2Bmp.close).not.toHaveBeenCalled();
+
+    expect(assets.registerDecodedBitmap(b3Url, b3Bmp as unknown as ImageBitmap)).toBe(true);
+    expect(assets.getBitmapCacheSize()).toBe(3);
+
+    // Late-arriving decode for an already evicted biome is immediately closed & rejected
+    const staleBmp = makeMockBitmap();
+    expect(assets.registerDecodedBitmap(b1Url, staleBmp as unknown as ImageBitmap)).toBe(false);
+    expect(staleBmp.close).toHaveBeenCalledTimes(1);
+
+    assets.disposeBitmaps();
+    expect(coreBmp.close).toHaveBeenCalledTimes(1);
+    expect(b2Bmp.close).toHaveBeenCalledTimes(1);
+    expect(b3Bmp.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('caps SoundManager decodedBgmBuffers to kitchen + urgent + 2 most recent biomes via LRU', () => {
+    const sound = new SoundManager();
+    const mockBuf = { duration: 16, numberOfChannels: 2, sampleRate: 44100 } as AudioBuffer;
+
+    sound.storeDecodedBgmBuffer('kitchen', mockBuf);
+    sound.storeDecodedBgmBuffer('urgent', mockBuf);
+    sound.storeDecodedBgmBuffer('fungal', mockBuf);
+    sound.storeDecodedBgmBuffer('seafood', mockBuf);
+    expect(sound.getDecodedBgmCount()).toBe(4);
+
+    // Adding a 3rd biome track evicts 'fungal' while retaining kitchen + urgent + seafood + jungle
+    sound.storeDecodedBgmBuffer('jungle', mockBuf);
+    expect(sound.getDecodedBgmCount()).toBe(4);
+    expect(sound.getDecodedBgmKeys()).toContain('kitchen');
+    expect(sound.getDecodedBgmKeys()).toContain('urgent');
+    expect(sound.getDecodedBgmKeys()).toContain('seafood');
+    expect(sound.getDecodedBgmKeys()).toContain('jungle');
+    expect(sound.getDecodedBgmKeys()).not.toContain('fungal');
+
+    // Adding a 4th biome track evicts 'seafood'
+    sound.storeDecodedBgmBuffer('volcano', mockBuf);
+    expect(sound.getDecodedBgmCount()).toBe(4);
+    expect(sound.getDecodedBgmKeys()).toContain('kitchen');
+    expect(sound.getDecodedBgmKeys()).toContain('urgent');
+    expect(sound.getDecodedBgmKeys()).toContain('jungle');
+    expect(sound.getDecodedBgmKeys()).toContain('volcano');
+    expect(sound.getDecodedBgmKeys()).not.toContain('seafood');
+
+    sound.dispose();
+    expect(sound.getDecodedBgmCount()).toBe(0);
+  });
+
+  it('reuses low-frequency derived snapshot references across 20Hz dungeon frames and invalidates on state change', () => {
+    const engine = createTestEngine();
+    engine.goToScene('kitchen');
+    engine.enterBiomeDungeon('fungal_foyer');
+
+    const snap1 = engine.getSnapshot();
+    // Simulate several dungeon movement/timer frames with no inventory/trophy/currency mutation
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    const snap2 = engine.getSnapshot();
+
+    expect(snap2.trophyBonuses).toBe(snap1.trophyBonuses);
+    expect(snap2.reunionFeast).toBe(snap1.reunionFeast);
+    expect(snap2.gourmetCritic).toBe(snap1.gourmetCritic);
+    expect(snap2.affordableSkillCount).toBe(snap1.affordableSkillCount);
+
+    // Mutating currency invalidates affordableSkillCount
+    engine.grantDebugCurrency('gold', 5000);
+    const snap3 = engine.getSnapshot();
+    expect(snap3.affordableSkillCount).toBeGreaterThan(snap1.affordableSkillCount);
+    // Unrelated caches stay reused
+    expect(snap3.trophyBonuses).toBe(snap1.trophyBonuses);
+    expect(snap3.reunionFeast).toBe(snap1.reunionFeast);
+
+    // Granting a trophy invalidates trophyBonuses
+    expect(engine.grantDebugTrophy('trophy_mushroom')).toBe(true);
+    const snap4 = engine.getSnapshot();
+    expect(snap4.trophyBonuses).not.toBe(snap1.trophyBonuses);
+    expect(snap4.trophyBonuses.collectedCount).toBe(1);
+
+    // Granting a rare T3 ingredient invalidates reunionFeast and gourmetCritic
+    expect(engine.grantDebugIngredient('spider_egg', 1)).toBe(true);
+    const snap5 = engine.getSnapshot();
+    expect(snap5.reunionFeast).not.toBe(snap1.reunionFeast);
+    expect(snap5.gourmetCritic).not.toBe(snap1.gourmetCritic);
+
+    engine.destroy();
+  });
+
+  it('keeps Gourmet Critic arrival and dismissal notices strictly aligned with CRITIC_STAY_DAYS and CRITIC_COOLDOWN_DAYS', () => {
+    const engine = createTestEngine();
+    engine.goToScene('kitchen');
+
+    expect(engine.triggerDebugCriticVisit()).toBe(true);
+    expect(engine.getSnapshot().uiNotice?.text).toContain(`${CRITIC_STAY_DAYS} 个营业日`);
+
+    expect(engine.dismissGourmetCritic()).toBe(true);
+    expect(engine.getSnapshot().uiNotice?.text).toContain(`${CRITIC_COOLDOWN_DAYS} 个营业日`);
+
+    engine.destroy();
   });
 });

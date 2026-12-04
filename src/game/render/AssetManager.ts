@@ -31,16 +31,79 @@ export class AssetManager {
   private readonly queuedUrls = new Set<string>();
   private readonly warmedBiomes = new Set<BiomeId>();
   private readonly coreUrlSet = new Set<string>();
+  /** LRU order of resident biome IDs (index 0 = active biome, max 2 = active + 1 recent). */
+  private readonly recentBiomes: BiomeId[] = [];
   private activeBiomeId: BiomeId | null = null;
   private activeLoads = 0;
   private activeDecodes = 0;
   private static readonly MAX_CONCURRENT_LOADS = 12;
   private static readonly MAX_CONCURRENT_DECODES = 6;
+  static readonly MAX_RESIDENT_BIOMES = 2;
   private readonly silhouetteCache = new Map<string, HTMLCanvasElement>();
   private corePreloaded = false;
   private idleWarmQueue: BiomeId[] = [];
   private idleHandle: IdleCallbackHandle | null = null;
   private idleTimeoutHandle: ReturnType<typeof setTimeout> | null = null;
+
+  private ensureCoreUrlSet(): void {
+    if (this.coreUrlSet.size > 0) return;
+    for (const url of getCoreCanvasAssetUrls()) {
+      this.coreUrlSet.add(url);
+    }
+  }
+
+  private buildResidentUrlSet(): Set<string> {
+    this.ensureCoreUrlSet();
+    const keepSet = new Set<string>(this.coreUrlSet);
+    for (const biomeId of this.recentBiomes) {
+      for (const u of getBiomeCanvasAssetUrls(biomeId)) {
+        keepSet.add(u);
+      }
+    }
+    return keepSet;
+  }
+
+  private isResidentUrl(url: string): boolean {
+    if (this.recentBiomes.length === 0) {
+      return true;
+    }
+    this.ensureCoreUrlSet();
+    if (this.coreUrlSet.has(url)) {
+      return true;
+    }
+    for (const biomeId of this.recentBiomes) {
+      if (getBiomeCanvasAssetUrls(biomeId).includes(url)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Evicts decoded ImageBitmaps outside Core + active biome + 1 most recent biome,
+   * calling `bmp.close()` to release GPU texture memory promptly on mobile Safari/Chrome.
+   */
+  private evictNonResidentBitmaps(keepSet: ReadonlySet<string>): void {
+    for (const [url, bmp] of Array.from(this.bitmapCache.entries())) {
+      if (!keepSet.has(url)) {
+        try {
+          bmp.close();
+        } catch {
+          // Ignore already-closed bitmap
+        }
+        this.bitmapCache.delete(url);
+      }
+    }
+    if (this.decodeQueue.length > 0) {
+      for (let i = this.decodeQueue.length - 1; i >= 0; i -= 1) {
+        const queued = this.decodeQueue[i]!;
+        if (!keepSet.has(queued.url)) {
+          this.bitmapPending.delete(queued.url);
+          this.decodeQueue.splice(i, 1);
+        }
+      }
+    }
+  }
 
   /**
    * Tiered boot preload: loads core kitchen/shared assets + active biome immediately,
@@ -52,11 +115,8 @@ export class AssetManager {
     }
     if (!this.corePreloaded) {
       this.corePreloaded = true;
-      const coreUrls = getCoreCanvasAssetUrls();
-      for (const url of coreUrls) {
-        this.coreUrlSet.add(url);
-      }
-      this.enqueueUrls(coreUrls, false);
+      this.ensureCoreUrlSet();
+      this.enqueueUrls(getCoreCanvasAssetUrls(), false);
     }
 
     this.prioritizeBiome(activeBiomeId);
@@ -74,21 +134,39 @@ export class AssetManager {
   }
 
   /**
-   * Prioritizes a biome's assets at the front of the preload queue and evicts
-   * offscreen white-silhouette canvases belonging to non-active biomes.
+   * Prioritizes a biome's assets at the front of the preload queue, updates the
+   * Core + active + 1 recent biome LRU window, evicts older biome ImageBitmaps via `close()`,
+   * and evicts offscreen white-silhouette canvases belonging to non-active biomes.
    */
   prioritizeBiome(biomeId: BiomeId): void {
     const prevBiome = this.activeBiomeId;
     this.activeBiomeId = biomeId;
+    this.ensureCoreUrlSet();
+
+    // Update biome LRU (keep active biome + 1 most recent previous biome)
+    const existingIdx = this.recentBiomes.indexOf(biomeId);
+    if (existingIdx !== -1) {
+      this.recentBiomes.splice(existingIdx, 1);
+    }
+    this.recentBiomes.unshift(biomeId);
+    if (this.recentBiomes.length > AssetManager.MAX_RESIDENT_BIOMES) {
+      this.recentBiomes.length = AssetManager.MAX_RESIDENT_BIOMES;
+    }
+
     const biomeUrls = getBiomeCanvasAssetUrls(biomeId);
+    const residentUrls = this.buildResidentUrlSet();
+
+    if (this.bitmapCache.size > 0 || this.decodeQueue.length > 0) {
+      this.evictNonResidentBitmaps(residentUrls);
+    }
 
     if (prevBiome && prevBiome !== biomeId && this.silhouetteCache.size > 0) {
-      const keepSet = new Set<string>(this.coreUrlSet);
+      const activeKeepSet = new Set<string>(this.coreUrlSet);
       for (const u of biomeUrls) {
-        keepSet.add(u);
+        activeKeepSet.add(u);
       }
       for (const key of Array.from(this.silhouetteCache.keys())) {
-        if (!keepSet.has(key)) {
+        if (!activeKeepSet.has(key)) {
           this.silhouetteCache.delete(key);
         }
       }
@@ -108,9 +186,7 @@ export class AssetManager {
     }
     if (!this.corePreloaded) {
       this.corePreloaded = true;
-      for (const url of getCoreCanvasAssetUrls()) {
-        this.coreUrlSet.add(url);
-      }
+      this.ensureCoreUrlSet();
     }
     this.enqueueUrls(getAllCanvasAssetUrls(), false);
   }
@@ -274,6 +350,43 @@ export class AssetManager {
     return this.silhouetteCache.size;
   }
 
+  /** Returns current count of resident GPU ImageBitmaps (for telemetry/tests). */
+  getBitmapCacheSize(): number {
+    return this.bitmapCache.size;
+  }
+
+  /** Returns the current biome LRU residency list (most recent first, max 2). */
+  getResidentBiomes(): readonly BiomeId[] {
+    return this.recentBiomes;
+  }
+
+  /** Returns true if a decoded ImageBitmap is currently resident for `url`. */
+  hasBitmap(url: string): boolean {
+    return this.bitmapCache.has(url);
+  }
+
+  /** Stores a decoded ImageBitmap while enforcing the active Core + 2-biome LRU bound (used internally and by unit tests). */
+  registerDecodedBitmap(url: string, bmp: ImageBitmap): boolean {
+    if (!this.isResidentUrl(url)) {
+      try {
+        bmp.close();
+      } catch {
+        // Ignore already-closed bitmap
+      }
+      return false;
+    }
+    const existing = this.bitmapCache.get(url);
+    if (existing && existing !== bmp) {
+      try {
+        existing.close();
+      } catch {
+        // Ignore already-closed bitmap
+      }
+    }
+    this.bitmapCache.set(url, bmp);
+    return true;
+  }
+
   disposeBitmaps(): void {
     if (typeof window !== 'undefined' && this.idleHandle !== null) {
       const win = window as unknown as WindowWithIdle;
@@ -297,6 +410,8 @@ export class AssetManager {
     this.bitmapPending.clear();
     this.decodeQueue.length = 0;
     this.silhouetteCache.clear();
+    this.recentBiomes.length = 0;
+    this.activeBiomeId = null;
   }
 
   private scheduleBitmapDecode(url: string, img: HTMLImageElement): void {
@@ -304,7 +419,8 @@ export class AssetManager {
       this.bitmapCache.has(url) ||
       this.bitmapPending.has(url) ||
       typeof createImageBitmap !== 'function' ||
-      img.naturalWidth <= 0
+      img.naturalWidth <= 0 ||
+      !this.isResidentUrl(url)
     ) {
       return;
     }
@@ -323,7 +439,7 @@ export class AssetManager {
       void createImageBitmap(next.img)
         .then((bmp) => {
           this.bitmapPending.delete(next.url);
-          this.bitmapCache.set(next.url, bmp);
+          this.registerDecodedBitmap(next.url, bmp);
         })
         .catch(() => {
           this.bitmapPending.delete(next.url);

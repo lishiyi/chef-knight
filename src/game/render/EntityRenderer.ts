@@ -32,10 +32,155 @@ import type { PlayerSpatialState } from '@/game/systems/MovementSystem';
 import { drawBossSkillTelegraph, drawEnemyChargeTelegraph } from './BossTelegraphRenderer';
 import { drawFallbackObstaclePillar } from './biomeAtmosphere';
 import {
+  drawCachedEllipticalGradient,
+  drawCachedLinearBand,
+  drawCachedRadialGradient,
+  type GradientStop,
+} from './gradientCache';
+import {
   type CanvasRenderHelpers,
   getImageNaturalSize,
   type SceneRenderPayload,
 } from './RenderContext';
+
+type DepthItem =
+  | { readonly kind: 'obstacle'; readonly y: number; readonly obs: RectObstacle }
+  | { readonly kind: 'chest'; readonly y: number; readonly chest: DungeonChestEntity }
+  | { readonly kind: 'curio'; readonly y: number; readonly curio: DungeonCurioEntity }
+  | { readonly kind: 'enemy'; readonly y: number; readonly enemy: EnemyEntity }
+  | { readonly kind: 'player'; readonly y: number };
+
+const DOOR_GLOW_STOPS: Readonly<Record<string, readonly GradientStop[]>> = {
+  locked: [
+    [0, 'rgba(239, 68, 68, 0.42)'],
+    [1, 'rgba(0, 0, 0, 0)'],
+  ],
+  treasure: [
+    [0, 'rgba(250, 204, 21, 0.48)'],
+    [1, 'rgba(0, 0, 0, 0)'],
+  ],
+  curio: [
+    [0, 'rgba(56, 189, 248, 0.48)'],
+    [1, 'rgba(0, 0, 0, 0)'],
+  ],
+  lair: [
+    [0, 'rgba(251, 113, 133, 0.48)'],
+    [1, 'rgba(0, 0, 0, 0)'],
+  ],
+  hub: [
+    [0, 'rgba(251, 191, 36, 0.44)'],
+    [1, 'rgba(0, 0, 0, 0)'],
+  ],
+};
+
+const ARCH_LANTERN_GLOW_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(253, 224, 71, 1)'],
+  [1, 'rgba(251, 146, 60, 0)'],
+];
+
+const INTERACT_FLOOR_HALO_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(253, 224, 71, 1)'],
+  [0.55, 'rgba(251, 191, 36, 0.48)'],
+  [1, 'rgba(251, 191, 36, 0)'],
+];
+
+const LOOT_BEAM_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(254, 240, 138, 0)'],
+  [0.45, 'rgba(251, 191, 36, 0.55)'],
+  [1, 'rgba(254, 240, 138, 1)'],
+];
+
+const LOOT_MEDALLION_STOPS: readonly GradientStop[] = [
+  [0, '#fffef7'],
+  [0.7, '#fef3c7'],
+  [1, '#fcd34d'],
+];
+
+const ELITE_CROWN_STOPS: readonly GradientStop[] = [
+  [0, '#fef08a'],
+  [0.55, '#facc15'],
+  [1, '#d97706'],
+];
+
+const WOK_FEVER_AURA_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(251, 146, 60, 0.34)'],
+  [0.65, 'rgba(249, 115, 22, 0.16)'],
+  [1, 'rgba(249, 115, 22, 0)'],
+];
+
+const CLEAVER_BLADE_STOPS: Readonly<Record<0 | 1 | 2 | 3, readonly GradientStop[]>> = {
+  0: [
+    [0, '#cbd5e1'],
+    [0.55, '#f8fafc'],
+    [1, '#94a3b8'],
+  ],
+  1: [
+    [0, '#94a3b8'],
+    [0.5, '#f0f9ff'],
+    [1, '#7dd3fc'],
+  ],
+  2: [
+    [0, '#d97706'],
+    [0.5, '#fef08a'],
+    [1, '#f59e0b'],
+  ],
+  3: [
+    [0, '#4f46e5'],
+    [0.45, '#a855f7'],
+    [0.82, '#e0e7ff'],
+    [1, '#fde047'],
+  ],
+};
+
+const CURIO_PALETTE: Readonly<
+  Record<
+    DungeonCurioEntity['kind'],
+    { glow: string; ring: string; spark: string; badgeBg: string; label: string }
+  >
+> = {
+  ingredient_pot: {
+    glow: 'rgba(250, 204, 21, 0.34)',
+    ring: 'rgba(254, 240, 138, 0.78)',
+    spark: '#fef08a',
+    badgeBg: '#78350f',
+    label: '🏺 食材瓮',
+  },
+  time_hourglass: {
+    glow: 'rgba(56, 189, 248, 0.34)',
+    ring: 'rgba(125, 211, 252, 0.8)',
+    spark: '#7dd3fc',
+    badgeBg: '#0c4a6e',
+    label: '⏳ 时间沙漏',
+  },
+  spice_barrel: {
+    glow: 'rgba(192, 132, 252, 0.34)',
+    ring: 'rgba(216, 180, 254, 0.8)',
+    spark: '#e9d5ff',
+    badgeBg: '#4c1d95',
+    label: '🌶️ 香料木桶',
+  },
+  healing_soup_pot: {
+    glow: 'rgba(74, 222, 128, 0.34)',
+    ring: 'rgba(134, 239, 172, 0.8)',
+    spark: '#86efac',
+    badgeBg: '#14532d',
+    label: '🍲 高汤锅',
+  },
+  magnet_brazier: {
+    glow: 'rgba(45, 212, 191, 0.34)',
+    ring: 'rgba(94, 234, 212, 0.82)',
+    spark: '#5eead4',
+    badgeBg: '#134e4a',
+    label: '🧲 磁力炉',
+  },
+  chili_jar: {
+    glow: 'rgba(249, 115, 22, 0.38)',
+    ring: 'rgba(253, 186, 116, 0.85)',
+    spark: '#fdba74',
+    badgeBg: '#7c2d12',
+    label: '🔥 辣椒罐',
+  },
+};
 
 /**
  * World-entity render pass: Chef Knight, enemies & bosses (with depth sorting),
@@ -43,11 +188,13 @@ import {
  */
 export class EntityRenderer {
   private enemyAnimFacing = new WeakMap<EnemyEntity, 1 | -1>();
+  private readonly depthItems: DepthItem[] = [];
 
   constructor(private readonly h: CanvasRenderHelpers) {}
 
   clearTransientState(): void {
     this.enemyAnimFacing = new WeakMap<EnemyEntity, 1 | -1>();
+    this.depthItems.length = 0;
   }
 
   drawObstacles(
@@ -56,151 +203,153 @@ export class EntityRenderer {
     biomeId?: BiomeId,
     seasoningUnlocked: boolean = true,
   ): void {
-    for (const obs of obstacles) {
-      const stationUrl = getStationSpriteUrl(obs.id);
-      const stationImg = stationUrl ? this.h.assets.getReady(stationUrl) : null;
+    for (let i = 0; i < obstacles.length; i += 1) {
+      this.drawSingleObstacle(ctx, obstacles[i]!, biomeId, seasoningUnlocked);
+    }
+  }
 
-      if (stationImg) {
-        const isLockedSeasoning = obs.id === 'station_seasoning' && !seasoningUnlocked;
-        ctx.save();
-        if (isLockedSeasoning) {
-          ctx.globalAlpha = 0.56;
+  drawSingleObstacle(
+    ctx: CanvasRenderingContext2D,
+    obs: RectObstacle,
+    biomeId?: BiomeId,
+    seasoningUnlocked: boolean = true,
+  ): void {
+    const stationUrl = getStationSpriteUrl(obs.id);
+    const stationImg = stationUrl ? this.h.assets.getReady(stationUrl) : null;
+
+    if (stationImg) {
+      const isLockedSeasoning = obs.id === 'station_seasoning' && !seasoningUnlocked;
+      ctx.save();
+      if (isLockedSeasoning) {
+        ctx.globalAlpha = 0.56;
+      }
+
+      // Compute exact sprite placement FIRST so contact shadows wrap tightly around true wheels/legs
+      const boxW = obs.width + 14;
+      const boxH = obs.height + 16;
+      const { w: natW, h: natH } = getImageNaturalSize(stationImg, boxW, boxH);
+      const scale = Math.min(boxW / natW, boxH / natH);
+      const drawW = natW * scale;
+      const drawH = natH * scale;
+      const drawX = obs.x + (obs.width - drawW) / 2;
+      const drawY = obs.y + obs.height - drawH + 10;
+      const baseCx = drawX + drawW / 2;
+
+      // Per-station pixel-accurate soft feathered contact shadows (zero floating dark puddles!)
+      if (obs.id === 'station_serving_counter') {
+        const contactY = drawY + drawH * 0.974;
+        // Soft ambient shade beneath cart bed + crisp contact shadows directly under left leg (0.21) & right wheel (0.79)
+        this.h.drawSoftContactShadow(ctx, baseCx, contactY - 3, drawW * 0.42, 7.5, 0.22);
+        this.h.drawSoftContactShadow(ctx, drawX + drawW * 0.21, contactY - 1, 18, 5.2, 0.48);
+        this.h.drawSoftContactShadow(ctx, drawX + drawW * 0.79, contactY - 1, 32, 6.8, 0.52);
+      } else if (obs.id === 'station_skill_stove') {
+        const contactY = drawY + drawH * 0.962;
+        // Two wide workbench legs at 0.14 and 0.87 with light ambient under-table shade
+        this.h.drawSoftContactShadow(ctx, baseCx, contactY - 3, drawW * 0.44, 6.5, 0.2);
+        this.h.drawSoftContactShadow(ctx, drawX + drawW * 0.14, contactY - 1, 17, 4.8, 0.46);
+        this.h.drawSoftContactShadow(ctx, drawX + drawW * 0.87, contactY - 1, 17, 4.8, 0.46);
+      } else if (obs.id === 'station_seasoning') {
+        const contactY = drawY + drawH * 0.977;
+        // 3/4 isometric spice table: gentle shadow tucked slightly higher across all 4 table feet
+        this.h.drawSoftContactShadow(ctx, baseCx, contactY - 6, drawW * 0.4, 7.5, 0.34);
+        this.h.drawSoftContactShadow(ctx, drawX + drawW * 0.38, contactY - 2, 16, 4.5, 0.42);
+      } else if (obs.id === 'station_recipe_book') {
+        const contactY = drawY + drawH * 0.978;
+        // Three-legged lectern stand
+        this.h.drawSoftContactShadow(ctx, baseCx, contactY - 4, drawW * 0.35, 6.8, 0.38);
+      } else if (obs.id === 'station_cauldron') {
+        const contactY = drawY + drawH * 0.979;
+        this.h.drawSoftContactShadow(ctx, baseCx, contactY - 4, drawW * 0.42, 9, 0.44);
+        // Warm campfire light pooling on the stone flagstones via cached glow sprite
+        const fireGlow = this.h.getGlowSprite('251,146,60');
+        if (fireGlow) {
+          ctx.save();
+          ctx.globalAlpha = 0.28;
+          ctx.drawImage(fireGlow, baseCx - drawW * 0.62, contactY - 22, drawW * 1.24, 40);
+          ctx.restore();
         }
+      } else {
+        const contactY = drawY + drawH * 0.975;
+        this.h.drawSoftContactShadow(ctx, baseCx, contactY - 4, drawW * 0.38, 7, 0.32);
+      }
 
-        // Compute exact sprite placement FIRST so contact shadows wrap tightly around true wheels/legs
-        const boxW = obs.width + 14;
-        const boxH = obs.height + 16;
-        const { w: natW, h: natH } = getImageNaturalSize(stationImg, boxW, boxH);
+      ctx.drawImage(stationImg, drawX, drawY, drawW, drawH);
+
+      // Cozy warm lantern halo over the Red-Roof Food Cart's hanging brass lamp
+      if (obs.id === 'station_serving_counter') {
+        const lanternGlow = this.h.getGlowSprite('251,191,36');
+        if (lanternGlow) {
+          ctx.save();
+          ctx.globalAlpha = 0.34;
+          const lx = drawX + drawW * 0.1;
+          const ly = drawY + drawH * 0.51;
+          ctx.drawImage(lanternGlow, lx - 36, ly - 36, 72, 72);
+          ctx.restore();
+        }
+      }
+
+      // Sleek dark dungeon signboard pill neatly tucked below each station
+      if (obs.labelZh) {
+        ctx.globalAlpha = 0.92;
+        const cx = obs.x + obs.width / 2;
+        const py = obs.id === 'station_serving_counter' ? obs.y - 10 : obs.y + obs.height + 12;
+        ctx.font = '700 10.5px system-ui, -apple-system, sans-serif';
+        const tw = Math.max(66, ctx.measureText(obs.labelZh).width + 16);
+        ctx.fillStyle = isLockedSeasoning ? 'rgba(42, 37, 44, 0.85)' : 'rgba(30, 22, 26, 0.86)';
+        this.h.fillRoundedRect(ctx, cx - tw / 2, py - 9.5, tw, 19, 6);
+        ctx.strokeStyle = isLockedSeasoning ? '#57534e' : '#784826';
+        ctx.lineWidth = 1.8;
+        this.h.strokeRoundedRect(ctx, cx - tw / 2, py - 9.5, tw, 19, 6);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = isLockedSeasoning ? '#a8a29e' : '#fde68a';
+        ctx.fillText(obs.labelZh, cx, py);
+      }
+      ctx.restore();
+      return;
+    }
+
+    // Hand-drawn biome obstacle prop sprite (with soft grounded elliptical contact shadow)
+    const obstacleSprite = biomeId
+      ? this.h.assets.getReady(getBiomeObstacleSpriteUrl(biomeId))
+      : null;
+    if (obstacleSprite) {
+      const { x, y, width: w, height: h } = obs;
+      if (!this.h.isInView(x + w / 2, y + h / 2, Math.max(w, h) + 40)) return;
+      ctx.save();
+      // Grounded soft contact shadow
+      ctx.fillStyle = 'rgba(14, 9, 10, 0.46)';
+      ctx.beginPath();
+      ctx.ellipse(x + w / 2, y + h - 4, w * 0.56, Math.max(10, h * 0.24), 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const { w: natW, h: natH } = getImageNaturalSize(obstacleSprite, 256, 256);
+      if (w > h * 1.45) {
+        // Wide Layer-2 horizontal baffle: draw 2 side-by-side pillars cleanly spanning the baffle width
+        const count = 2;
+        const cellW = w / count;
+        const fitH = h * 1.42;
+        const scale = Math.min((cellW * 1.25) / natW, fitH / natH);
+        const drawW = natW * scale;
+        const drawH = natH * scale;
+        for (let k = 0; k < count; k += 1) {
+          const cx = x + cellW * (k + 0.5);
+          ctx.drawImage(obstacleSprite, cx - drawW / 2, y + h - drawH + 4, drawW, drawH);
+        }
+      } else {
+        const boxW = w * 1.34;
+        const boxH = h * 1.38;
         const scale = Math.min(boxW / natW, boxH / natH);
         const drawW = natW * scale;
         const drawH = natH * scale;
-        const drawX = obs.x + (obs.width - drawW) / 2;
-        const drawY = obs.y + obs.height - drawH + 10;
-        const baseCx = drawX + drawW / 2;
-
-        // Per-station pixel-accurate soft feathered contact shadows (zero floating dark puddles!)
-        if (obs.id === 'station_serving_counter') {
-          const contactY = drawY + drawH * 0.974;
-          // Soft ambient shade beneath cart bed + crisp contact shadows directly under left leg (0.21) & right wheel (0.79)
-          this.h.drawSoftContactShadow(ctx, baseCx, contactY - 3, drawW * 0.42, 7.5, 0.22);
-          this.h.drawSoftContactShadow(ctx, drawX + drawW * 0.21, contactY - 1, 18, 5.2, 0.48);
-          this.h.drawSoftContactShadow(ctx, drawX + drawW * 0.79, contactY - 1, 32, 6.8, 0.52);
-        } else if (obs.id === 'station_skill_stove') {
-          const contactY = drawY + drawH * 0.962;
-          // Two wide workbench legs at 0.14 and 0.87 with light ambient under-table shade
-          this.h.drawSoftContactShadow(ctx, baseCx, contactY - 3, drawW * 0.44, 6.5, 0.2);
-          this.h.drawSoftContactShadow(ctx, drawX + drawW * 0.14, contactY - 1, 17, 4.8, 0.46);
-          this.h.drawSoftContactShadow(ctx, drawX + drawW * 0.87, contactY - 1, 17, 4.8, 0.46);
-        } else if (obs.id === 'station_seasoning') {
-          const contactY = drawY + drawH * 0.977;
-          // 3/4 isometric spice table: gentle shadow tucked slightly higher across all 4 table feet
-          this.h.drawSoftContactShadow(ctx, baseCx, contactY - 6, drawW * 0.4, 7.5, 0.34);
-          this.h.drawSoftContactShadow(ctx, drawX + drawW * 0.38, contactY - 2, 16, 4.5, 0.42);
-        } else if (obs.id === 'station_recipe_book') {
-          const contactY = drawY + drawH * 0.978;
-          // Three-legged lectern stand
-          this.h.drawSoftContactShadow(ctx, baseCx, contactY - 4, drawW * 0.35, 6.8, 0.38);
-        } else if (obs.id === 'station_cauldron') {
-          const contactY = drawY + drawH * 0.979;
-          this.h.drawSoftContactShadow(ctx, baseCx, contactY - 4, drawW * 0.42, 9, 0.44);
-          // Warm campfire light pooling on the stone flagstones via cached glow sprite
-          const fireGlow = this.h.getGlowSprite('251,146,60');
-          if (fireGlow) {
-            ctx.save();
-            ctx.globalAlpha = 0.28;
-            ctx.drawImage(fireGlow, baseCx - drawW * 0.62, contactY - 22, drawW * 1.24, 40);
-            ctx.restore();
-          }
-        } else {
-          const contactY = drawY + drawH * 0.975;
-          this.h.drawSoftContactShadow(ctx, baseCx, contactY - 4, drawW * 0.38, 7, 0.32);
-        }
-
-        ctx.drawImage(stationImg, drawX, drawY, drawW, drawH);
-
-        // Cozy warm lantern halo over the Red-Roof Food Cart's hanging brass lamp
-        if (obs.id === 'station_serving_counter') {
-          const lanternGlow = this.h.getGlowSprite('251,191,36');
-          if (lanternGlow) {
-            ctx.save();
-            ctx.globalAlpha = 0.34;
-            const lx = drawX + drawW * 0.1;
-            const ly = drawY + drawH * 0.51;
-            ctx.drawImage(lanternGlow, lx - 36, ly - 36, 72, 72);
-            ctx.restore();
-          }
-        }
-
-        // Sleek dark dungeon signboard pill neatly tucked below each station
-        if (obs.labelZh) {
-          ctx.globalAlpha = 0.92;
-          const cx = obs.x + obs.width / 2;
-          const py = obs.id === 'station_serving_counter' ? obs.y - 10 : obs.y + obs.height + 12;
-          ctx.font = '700 10.5px system-ui, -apple-system, sans-serif';
-          const tw = Math.max(66, ctx.measureText(obs.labelZh).width + 16);
-          ctx.fillStyle = isLockedSeasoning ? 'rgba(42, 37, 44, 0.85)' : 'rgba(30, 22, 26, 0.86)';
-          this.h.fillRoundedRect(ctx, cx - tw / 2, py - 9.5, tw, 19, 6);
-          ctx.strokeStyle = isLockedSeasoning ? '#57534e' : '#784826';
-          ctx.lineWidth = 1.8;
-          this.h.strokeRoundedRect(ctx, cx - tw / 2, py - 9.5, tw, 19, 6);
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillStyle = isLockedSeasoning ? '#a8a29e' : '#fde68a';
-          ctx.fillText(obs.labelZh, cx, py);
-        }
-        ctx.restore();
-        continue;
+        ctx.drawImage(obstacleSprite, x + (w - drawW) / 2, y + h - drawH + 4, drawW, drawH);
       }
-
-      // Hand-drawn biome obstacle prop sprite (with soft grounded elliptical contact shadow)
-      const obstacleSprite = biomeId
-        ? this.h.assets.getReady(getBiomeObstacleSpriteUrl(biomeId))
-        : null;
-      if (obstacleSprite) {
-        const { x, y, width: w, height: h } = obs;
-        if (!this.h.isInView(x + w / 2, y + h / 2, Math.max(w, h) + 40)) continue;
-        ctx.save();
-        // Grounded soft contact shadow
-        ctx.fillStyle = 'rgba(14, 9, 10, 0.46)';
-        ctx.beginPath();
-        ctx.ellipse(x + w / 2, y + h - 4, w * 0.56, Math.max(10, h * 0.24), 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        const { w: natW, h: natH } = getImageNaturalSize(obstacleSprite, 256, 256);
-        if (w > h * 1.45) {
-          // Wide Layer-2 horizontal baffle: draw 2 side-by-side pillars cleanly spanning the baffle width
-          const count = 2;
-          const cellW = w / count;
-          const fitH = h * 1.42;
-          const scale = Math.min((cellW * 1.25) / natW, fitH / natH);
-          const drawW = natW * scale;
-          const drawH = natH * scale;
-          for (let k = 0; k < count; k += 1) {
-            const cx = x + cellW * (k + 0.5);
-            ctx.drawImage(obstacleSprite, cx - drawW / 2, y + h - drawH + 4, drawW, drawH);
-          }
-        } else {
-          const boxW = w * 1.34;
-          const boxH = h * 1.38;
-          const scale = Math.min(boxW / natW, boxH / natH);
-          const drawW = natW * scale;
-          const drawH = natH * scale;
-          ctx.drawImage(obstacleSprite, x + (w - drawW) / 2, y + h - drawH + 4, drawW, drawH);
-        }
-        ctx.restore();
-        continue;
-      }
-
-      // Fallback hand-inked 3D biome-themed obstacle pillar while sprite preloads
-      drawFallbackObstaclePillar(
-        ctx,
-        biomeId ?? 'fungal_foyer',
-        obs.x,
-        obs.y,
-        obs.width,
-        obs.height,
-      );
+      ctx.restore();
+      return;
     }
+
+    // Fallback hand-inked 3D biome-themed obstacle pillar while sprite preloads
+    drawFallbackObstaclePillar(ctx, biomeId ?? 'fungal_foyer', obs.x, obs.y, obs.width, obs.height);
   }
 
   drawRoomExitDoors(
@@ -213,12 +362,11 @@ export class EntityRenderer {
   ): void {
     const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 4.8);
     const bounce = Math.sin(elapsedSec * 6.0) * 4.5;
-    const sealedSet = new Set(sealedRoomIds);
 
     for (const door of exits) {
       const cx = door.x + door.width / 2;
       const cy = door.y + door.height / 2;
-      const isSealed = sealedSet.has(door.targetRoomId);
+      const isSealed = sealedRoomIds.length > 0 && sealedRoomIds.includes(door.targetRoomId);
       const isLocked = !isSealed && doorsLocked;
       const isHorizontal = door.direction === 'north' || door.direction === 'south';
 
@@ -235,17 +383,15 @@ export class EntityRenderer {
                 : CORE_SPRITES.doorReturnHub;
       const doorImg = this.h.assets.getReady(spriteUrl);
 
-      const glowColor = isSealed
-        ? 'rgba(120, 113, 108, 0.16)'
-        : isLocked
-          ? 'rgba(239, 68, 68, 0.42)'
-          : door.targetKind === 'treasure'
-            ? 'rgba(250, 204, 21, 0.48)'
-            : door.targetKind === 'curio'
-              ? 'rgba(56, 189, 248, 0.48)'
-              : door.targetKind === 'lair'
-                ? 'rgba(251, 113, 133, 0.48)'
-                : 'rgba(251, 191, 36, 0.44)';
+      const glowKey = isLocked
+        ? 'locked'
+        : door.targetKind === 'treasure'
+          ? 'treasure'
+          : door.targetKind === 'curio'
+            ? 'curio'
+            : door.targetKind === 'lair'
+              ? 'lair'
+              : 'hub';
       const borderColor = isSealed
         ? '#a8a29e'
         : isLocked
@@ -260,30 +406,18 @@ export class EntityRenderer {
 
       ctx.save();
 
-      // 1) Beckoning light spill onto dungeon cobblestones (omitted when sealed)
+      // 1) Beckoning light spill onto dungeon cobblestones (cached offscreen radial sprite)
       if (!isSealed) {
-        const grad = ctx.createRadialGradient(
-          cx,
-          cy,
-          10,
-          cx,
-          cy,
-          isHorizontal ? door.width * 0.85 : door.height * 0.85,
-        );
-        grad.addColorStop(0, glowColor);
-        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.ellipse(
+        drawCachedEllipticalGradient(
+          ctx,
           cx,
           cy,
           isHorizontal ? door.width * 0.78 + pulse * 8 : door.width * 1.25 + pulse * 6,
           isHorizontal ? door.height * 1.25 + pulse * 6 : door.height * 0.78 + pulse * 8,
-          0,
-          0,
-          Math.PI * 2,
+          `door_glow_${glowKey}`,
+          DOOR_GLOW_STOPS[glowKey]!,
+          1,
         );
-        ctx.fill();
       }
 
       // 2) Render bespoke hand-painted cel-shaded WebP archway sprite anchored on the wall
@@ -479,103 +613,112 @@ export class EntityRenderer {
     elapsedSec: number,
   ): void {
     const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 6);
-    for (const chest of chests) {
-      const r = chest.radius;
-      if (!this.h.isInView(chest.x, chest.y, r + 60)) continue;
-      const isCrackedBig =
-        !chest.opened && chest.isBigChest && chest.maxHp > 0 && chest.hp <= chest.maxHp * 0.55;
-      const spriteUrl = chest.opened
-        ? CORE_SPRITES.chestGreenOpen
-        : isCrackedBig
-          ? CORE_SPRITES.chestBigCracked
-          : chest.isBigChest
-            ? CORE_SPRITES.chestBig
-            : CORE_SPRITES.chestGreen;
-      const img =
-        this.h.assets.getReady(spriteUrl) ??
-        (isCrackedBig ? this.h.assets.getReady(CORE_SPRITES.chestBig) : null);
+    for (let i = 0; i < chests.length; i += 1) {
+      this.drawSingleChest(ctx, chests[i]!, elapsedSec, pulse);
+    }
+  }
 
+  drawSingleChest(
+    ctx: CanvasRenderingContext2D,
+    chest: DungeonChestEntity,
+    elapsedSec: number,
+    pulse: number = 0.5 + 0.5 * Math.sin(elapsedSec * 6),
+  ): void {
+    const r = chest.radius;
+    if (!this.h.isInView(chest.x, chest.y, r + 60)) return;
+    const isCrackedBig =
+      !chest.opened && chest.isBigChest && chest.maxHp > 0 && chest.hp <= chest.maxHp * 0.55;
+    const spriteUrl = chest.opened
+      ? CORE_SPRITES.chestGreenOpen
+      : isCrackedBig
+        ? CORE_SPRITES.chestBigCracked
+        : chest.isBigChest
+          ? CORE_SPRITES.chestBig
+          : CORE_SPRITES.chestGreen;
+    const img =
+      this.h.assets.getReady(spriteUrl) ??
+      (isCrackedBig ? this.h.assets.getReady(CORE_SPRITES.chestBig) : null);
+
+    ctx.save();
+    if (chest.opened) {
+      ctx.globalAlpha = 0.65;
+    } else if (chest.isBigChest) {
+      ctx.beginPath();
+      ctx.arc(chest.x, chest.y, r + 14 + pulse * (isCrackedBig ? 9 : 6), 0, Math.PI * 2);
+      ctx.fillStyle = isCrackedBig ? 'rgba(253, 224, 71, 0.42)' : 'rgba(250, 204, 21, 0.32)';
+      ctx.fill();
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = isCrackedBig ? 3.2 : 2.5;
+      ctx.stroke();
+    }
+
+    if (img) {
+      const sz = chest.isBigChest ? r * 2.8 : r * 2.5;
+      const isHit = chest.hitFlashTimerSec > 0;
+      const trembleX = isCrackedBig ? Math.sin(elapsedSec * 42) * 1.4 : 0;
       ctx.save();
-      if (chest.opened) {
-        ctx.globalAlpha = 0.65;
-      } else if (chest.isBigChest) {
-        ctx.beginPath();
-        ctx.arc(chest.x, chest.y, r + 14 + pulse * (isCrackedBig ? 9 : 6), 0, Math.PI * 2);
-        ctx.fillStyle = isCrackedBig ? 'rgba(253, 224, 71, 0.42)' : 'rgba(250, 204, 21, 0.32)';
-        ctx.fill();
-        ctx.strokeStyle = '#fde047';
-        ctx.lineWidth = isCrackedBig ? 3.2 : 2.5;
-        ctx.stroke();
+      ctx.translate(chest.x + trembleX, chest.y);
+      if (isHit) {
+        ctx.scale(1.09, 0.91);
       }
-
-      if (img) {
-        const sz = chest.isBigChest ? r * 2.8 : r * 2.5;
-        const isHit = chest.hitFlashTimerSec > 0;
-        const trembleX = isCrackedBig ? Math.sin(elapsedSec * 42) * 1.4 : 0;
-        ctx.save();
-        ctx.translate(chest.x + trembleX, chest.y);
-        if (isHit) {
-          ctx.scale(1.09, 0.91);
+      ctx.drawImage(img, -sz / 2, -sz / 2, sz, sz);
+      if (isHit) {
+        const sil = this.h.assets.getWhiteSilhouette(spriteUrl);
+        if (sil) {
+          ctx.globalAlpha = 0.78;
+          ctx.drawImage(sil, -sz / 2, -sz / 2, sz, sz);
         }
-        ctx.drawImage(img, -sz / 2, -sz / 2, sz, sz);
-        if (isHit) {
-          const sil = this.h.assets.getWhiteSilhouette(spriteUrl);
-          if (sil) {
-            ctx.globalAlpha = 0.78;
-            ctx.drawImage(sil, -sz / 2, -sz / 2, sz, sz);
-          }
-        }
-        ctx.restore();
-      } else {
-        const w = r * 1.9;
-        const h = r * 1.45;
-        ctx.fillStyle =
-          chest.hitFlashTimerSec > 0 ? '#ffffff' : chest.isBigChest ? '#ca8a04' : '#78350f';
-        this.h.fillRoundedRect(ctx, chest.x - w / 2, chest.y - h / 2, w, h, 7);
-        ctx.strokeStyle = '#2b1b12';
-        ctx.lineWidth = 3;
-        this.h.strokeRoundedRect(ctx, chest.x - w / 2, chest.y - h / 2, w, h, 7);
-      }
-
-      if (!chest.opened && chest.isBigChest) {
-        // Golden banner label + destructible Big Chest HP bar
-        ctx.fillStyle = '#fef3c7';
-        this.h.fillRoundedRect(ctx, chest.x - 54, chest.y - r - 44, 108, 20, 7);
-        ctx.strokeStyle = '#2b1b12';
-        ctx.lineWidth = 2.2;
-        this.h.strokeRoundedRect(ctx, chest.x - 54, chest.y - r - 44, 108, 20, 7);
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillStyle = '#92400e';
-        ctx.font = '800 11px system-ui, -apple-system, sans-serif';
-        ctx.fillText('⚔️ 击破大宝箱', chest.x, chest.y - r - 34);
-
-        const barW = 92;
-        const barH = 10;
-        const bx = chest.x - barW / 2;
-        const by = chest.y - r - 19;
-        const hpRatio = chest.maxHp > 0 ? Math.max(0, Math.min(1, chest.hp / chest.maxHp)) : 0;
-        ctx.fillStyle = '#1b1416';
-        this.h.fillRoundedRect(ctx, bx - 2, by - 2, barW + 4, barH + 4, 4);
-        ctx.fillStyle = '#f59e0b';
-        this.h.fillRoundedRect(ctx, bx, by, Math.max(2, barW * hpRatio), barH, 3);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '800 9px ui-monospace, SFMono-Regular, monospace';
-        ctx.fillText(`${Math.ceil(chest.hp)}/${chest.maxHp}`, chest.x, by + barH / 2 + 0.5);
-      } else if (!chest.opened && !chest.isBigChest && chest.hp < chest.maxHp) {
-        // Destructible Green Gem chest mini HP bar when chipped
-        const barW = 48;
-        const barH = 6;
-        const bx = chest.x - barW / 2;
-        const by = chest.y - r - 14;
-        const hpRatio = chest.maxHp > 0 ? Math.max(0, Math.min(1, chest.hp / chest.maxHp)) : 0;
-        ctx.fillStyle = '#1b1416';
-        this.h.fillRoundedRect(ctx, bx - 1.5, by - 1.5, barW + 3, barH + 3, 3);
-        ctx.fillStyle = '#4ade80';
-        this.h.fillRoundedRect(ctx, bx, by, Math.max(2, barW * hpRatio), barH, 2);
       }
       ctx.restore();
+    } else {
+      const w = r * 1.9;
+      const h = r * 1.45;
+      ctx.fillStyle =
+        chest.hitFlashTimerSec > 0 ? '#ffffff' : chest.isBigChest ? '#ca8a04' : '#78350f';
+      this.h.fillRoundedRect(ctx, chest.x - w / 2, chest.y - h / 2, w, h, 7);
+      ctx.strokeStyle = '#2b1b12';
+      ctx.lineWidth = 3;
+      this.h.strokeRoundedRect(ctx, chest.x - w / 2, chest.y - h / 2, w, h, 7);
     }
+
+    if (!chest.opened && chest.isBigChest) {
+      // Golden banner label + destructible Big Chest HP bar
+      ctx.fillStyle = '#fef3c7';
+      this.h.fillRoundedRect(ctx, chest.x - 54, chest.y - r - 44, 108, 20, 7);
+      ctx.strokeStyle = '#2b1b12';
+      ctx.lineWidth = 2.2;
+      this.h.strokeRoundedRect(ctx, chest.x - 54, chest.y - r - 44, 108, 20, 7);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#92400e';
+      ctx.font = '800 11px system-ui, -apple-system, sans-serif';
+      ctx.fillText('⚔️ 击破大宝箱', chest.x, chest.y - r - 34);
+
+      const barW = 92;
+      const barH = 10;
+      const bx = chest.x - barW / 2;
+      const by = chest.y - r - 19;
+      const hpRatio = chest.maxHp > 0 ? Math.max(0, Math.min(1, chest.hp / chest.maxHp)) : 0;
+      ctx.fillStyle = '#1b1416';
+      this.h.fillRoundedRect(ctx, bx - 2, by - 2, barW + 4, barH + 4, 4);
+      ctx.fillStyle = '#f59e0b';
+      this.h.fillRoundedRect(ctx, bx, by, Math.max(2, barW * hpRatio), barH, 3);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 9px ui-monospace, SFMono-Regular, monospace';
+      ctx.fillText(`${Math.ceil(chest.hp)}/${chest.maxHp}`, chest.x, by + barH / 2 + 0.5);
+    } else if (!chest.opened && !chest.isBigChest && chest.hp < chest.maxHp) {
+      // Destructible Green Gem chest mini HP bar when chipped
+      const barW = 48;
+      const barH = 6;
+      const bx = chest.x - barW / 2;
+      const by = chest.y - r - 14;
+      const hpRatio = chest.maxHp > 0 ? Math.max(0, Math.min(1, chest.hp / chest.maxHp)) : 0;
+      ctx.fillStyle = '#1b1416';
+      this.h.fillRoundedRect(ctx, bx - 1.5, by - 1.5, barW + 3, barH + 3, 3);
+      ctx.fillStyle = '#4ade80';
+      this.h.fillRoundedRect(ctx, bx, by, Math.max(2, barW * hpRatio), barH, 2);
+    }
+    ctx.restore();
   }
 
   drawScrolls(
@@ -751,37 +894,42 @@ export class EntityRenderer {
           const drawY = baseY - drawH + 9;
           ctx.drawImage(archImg, drawX, drawY, drawW, drawH);
 
-          // Subtle biome-colored mystical mist glow inside the stone doorway
-          const mist = ctx.createRadialGradient(
+          // Subtle biome-colored mystical mist glow inside the stone doorway (cached)
+          drawCachedEllipticalGradient(
+            ctx,
             cx,
             baseY - drawH * 0.42,
-            6,
-            cx,
-            baseY - drawH * 0.42,
-            drawW * 0.36,
+            drawW * 0.28,
+            drawH * 0.34,
+            `dungeon_arch_mist_${zone.accentColor}`,
+            [
+              [0, zone.accentColor],
+              [1, 'rgba(0, 0, 0, 0)'],
+            ],
+            isNearby ? 0.36 + pulse * 0.14 : 0.18 + pulse * 0.08,
           );
-          mist.addColorStop(0, zone.accentColor);
-          mist.addColorStop(1, 'rgba(0, 0, 0, 0)');
-          ctx.save();
-          ctx.globalAlpha = isNearby ? 0.36 + pulse * 0.14 : 0.18 + pulse * 0.08;
-          ctx.fillStyle = mist;
-          ctx.beginPath();
-          ctx.ellipse(cx, baseY - drawH * 0.42, drawW * 0.28, drawH * 0.34, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
 
-          // Warm flickering glow around the archway's twin brass lanterns
+          // Warm flickering glow around the archway's twin brass lanterns (cached)
           const flicker = 0.22 + 0.1 * Math.sin(elapsedSec * 14);
-          for (const lx of [drawX + drawW * 0.15, drawX + drawW * 0.85]) {
-            const ly = drawY + drawH * 0.55;
-            const lg = ctx.createRadialGradient(lx, ly, 2, lx, ly, 26);
-            lg.addColorStop(0, `rgba(253, 224, 71, ${(flicker + 0.15).toFixed(2)})`);
-            lg.addColorStop(1, 'rgba(251, 146, 60, 0)');
-            ctx.fillStyle = lg;
-            ctx.beginPath();
-            ctx.arc(lx, ly, 26, 0, Math.PI * 2);
-            ctx.fill();
-          }
+          const ly = drawY + drawH * 0.55;
+          drawCachedRadialGradient(
+            ctx,
+            drawX + drawW * 0.15,
+            ly,
+            26,
+            'dungeon_arch_lantern',
+            ARCH_LANTERN_GLOW_STOPS,
+            flicker + 0.15,
+          );
+          drawCachedRadialGradient(
+            ctx,
+            drawX + drawW * 0.85,
+            ly,
+            26,
+            'dungeon_arch_lantern',
+            ARCH_LANTERN_GLOW_STOPS,
+            flicker + 0.15,
+          );
         } else {
           const archR = zone.width * 0.44;
           const archCy = zone.y + archR + 18;
@@ -817,24 +965,22 @@ export class EntityRenderer {
 
       if (isNearby) {
         ctx.save();
-        // Soft warm golden floor highlight halo under the station base (replaces harsh dashed wireframe box)
+        // Soft warm golden floor highlight halo under the station base (cached offscreen radial sprite)
         const haloCx = zone.x + zone.width / 2;
         const haloCy = zone.y + zone.height - 6;
         const haloRx = Math.max(44, zone.width * 0.56);
         const haloRy = Math.max(15, Math.min(24, zone.height * 0.22));
         const haloAlpha = 0.2 + pulse * 0.08;
-        ctx.save();
-        ctx.translate(haloCx, haloCy);
-        ctx.scale(1, haloRy / haloRx);
-        const floorHalo = ctx.createRadialGradient(0, 0, haloRx * 0.12, 0, 0, haloRx);
-        floorHalo.addColorStop(0, `rgba(253, 224, 71, ${(haloAlpha * 1.15).toFixed(3)})`);
-        floorHalo.addColorStop(0.55, `rgba(251, 191, 36, ${(haloAlpha * 0.55).toFixed(3)})`);
-        floorHalo.addColorStop(1, 'rgba(251, 191, 36, 0)');
-        ctx.fillStyle = floorHalo;
-        ctx.beginPath();
-        ctx.arc(0, 0, haloRx, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+        drawCachedEllipticalGradient(
+          ctx,
+          haloCx,
+          haloCy,
+          haloRx,
+          haloRy,
+          'interact_floor_halo',
+          INTERACT_FLOOR_HALO_STOPS,
+          haloAlpha * 1.15,
+        );
 
         const badgeX =
           zone.kind === 'cauldron' ? zone.x + zone.width - 14 : zone.x + zone.width / 2;
@@ -904,16 +1050,21 @@ export class EntityRenderer {
         ctx.restore();
       }
 
-      // Fresh-drop rising golden light beam shimmer (fades gently over first 1.1s)
+      // Fresh-drop rising golden light beam shimmer (cached vertical linear band)
       if (drop.ageSec < 1.1) {
         const beamAlpha = (1 - drop.ageSec / 1.1) * 0.55;
         const beamH = 44 + (1 - drop.ageSec / 1.1) * 18;
-        const grad = ctx.createLinearGradient(drop.x, y + 6, drop.x, y - beamH);
-        grad.addColorStop(0, `rgba(254, 240, 138, ${beamAlpha.toFixed(3)})`);
-        grad.addColorStop(0.55, `rgba(251, 191, 36, ${(beamAlpha * 0.55).toFixed(3)})`);
-        grad.addColorStop(1, 'rgba(254, 240, 138, 0)');
-        ctx.fillStyle = grad;
-        ctx.fillRect(drop.x - 9, y - beamH, 18, beamH + 6);
+        drawCachedLinearBand(
+          ctx,
+          drop.x - 9,
+          y - beamH,
+          18,
+          beamH + 6,
+          'vertical',
+          'loot_fresh_beam',
+          LOOT_BEAM_STOPS,
+          beamAlpha,
+        );
       }
 
       // Medallion + sprite group with spawn bounce scale
@@ -927,15 +1078,15 @@ export class EntityRenderer {
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      // Crisp high-contrast warm cream medallion with dark ink outline + golden inner rim
-      const medallionGrad = ctx.createRadialGradient(-4, -5, 2, 0, 0, 19);
-      medallionGrad.addColorStop(0, '#fffef7');
-      medallionGrad.addColorStop(0.7, '#fef3c7');
-      medallionGrad.addColorStop(1, '#fcd34d');
+      // Crisp high-contrast warm cream medallion with dark ink outline + golden inner rim (cached radial sprite)
       ctx.beginPath();
       ctx.arc(0, 0, 19, 0, Math.PI * 2);
-      ctx.fillStyle = medallionGrad;
+      ctx.fillStyle = '#fef3c7';
       ctx.fill();
+      ctx.save();
+      ctx.clip();
+      drawCachedRadialGradient(ctx, -3, -4, 23, 'loot_medallion', LOOT_MEDALLION_STOPS, 1);
+      ctx.restore();
       ctx.strokeStyle = '#1b1416';
       ctx.lineWidth = 3;
       ctx.stroke();
@@ -1005,734 +1156,741 @@ export class EntityRenderer {
     enemies: readonly EnemyEntity[],
     elapsedSec: number,
   ): void {
-    for (const enemy of enemies) {
-      if (!this.h.isInView(enemy.x, enemy.y, enemy.radius + 130)) continue;
-      const def = ENEMIES_BY_ID.get(enemy.defId);
-      const bossDef =
-        enemy.isBoss && enemy.bossId ? BIOME_BOSSES_BY_ID.get(enemy.bossId) : undefined;
-      const baseSpriteUrl = bossDef ? getBossSpriteUrl(bossDef.id) : getEnemySpriteUrl(enemy.defId);
-      const actionSpriteUrl = bossDef
-        ? getBossActionSpriteUrl(bossDef.id)
-        : getEnemyActionSpriteUrl(enemy.defId);
-      const isFlashing = enemy.hitFlashTimerSec > 0;
-      const isBossTelegraph = Boolean(bossDef) && enemy.bossSkillPhase === 'telegraph';
-      const isBossExecuting = Boolean(bossDef) && enemy.bossSkillPhase === 'executing';
-      const isChargingTelegraph = enemy.chargePhase === 'telegraph';
-      const isActivelyCharging = enemy.chargePhase === 'dashing';
-      const phaseSeed = enemy.x * 0.03 + enemy.y * 0.02;
+    for (let i = 0; i < enemies.length; i += 1) {
+      this.drawSingleEnemy(ctx, enemies[i]!, elapsedSec);
+    }
+  }
 
-      const anim = def?.anim;
-      let isFloater = enemy.defId === 'marshmallow_puff' || enemy.defId === 'ink_squid';
-      let walkFreq: number;
-      let walkWave: number;
-      let hop: number;
-      let tiltRad: number;
-      let squashX: number;
-      let squashY: number;
-      let flipX: number;
+  drawSingleEnemy(ctx: CanvasRenderingContext2D, enemy: EnemyEntity, elapsedSec: number): void {
+    if (!this.h.isInView(enemy.x, enemy.y, enemy.radius + 130)) return;
+    const def = ENEMIES_BY_ID.get(enemy.defId);
+    const bossDef = enemy.isBoss && enemy.bossId ? BIOME_BOSSES_BY_ID.get(enemy.bossId) : undefined;
+    const baseSpriteUrl = bossDef ? getBossSpriteUrl(bossDef.id) : getEnemySpriteUrl(enemy.defId);
+    const actionSpriteUrl = bossDef
+      ? getBossActionSpriteUrl(bossDef.id)
+      : getEnemyActionSpriteUrl(enemy.defId);
+    const isFlashing = enemy.hitFlashTimerSec > 0;
+    const isBossTelegraph = Boolean(bossDef) && enemy.bossSkillPhase === 'telegraph';
+    const isBossExecuting = Boolean(bossDef) && enemy.bossSkillPhase === 'executing';
+    const isChargingTelegraph = enemy.chargePhase === 'telegraph';
+    const isActivelyCharging = enemy.chargePhase === 'dashing';
+    const phaseSeed = enemy.x * 0.03 + enemy.y * 0.02;
 
-      if (bossDef) {
-        const netVx = enemy.vx - enemy.knockbackVx;
-        let facing: 1 | -1 = this.enemyAnimFacing.get(enemy) ?? 1;
-        if (netVx < -10) facing = -1;
-        else if (netVx > 10) facing = 1;
-        this.enemyAnimFacing.set(enemy, facing);
-        flipX = facing;
+    const anim = def?.anim;
+    let isFloater = enemy.defId === 'marshmallow_puff' || enemy.defId === 'ink_squid';
+    let walkFreq: number;
+    let walkWave: number;
+    let hop: number;
+    let tiltRad: number;
+    let squashX: number;
+    let squashY: number;
+    let flipX: number;
 
-        switch (bossDef.animStyle) {
-          case 'royal_bounce': {
-            walkFreq = 6.2;
-            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
-            const absW = Math.abs(walkWave);
-            hop = absW * 8.5;
-            tiltRad = walkWave * 0.08;
-            squashY = 0.91 + absW * 0.16;
-            squashX = 2 - squashY;
-            break;
-          }
-          case 'tentacle_glide': {
-            isFloater = true;
-            walkFreq = 4.6;
-            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
-            hop = 7 + walkWave * 4.5;
-            tiltRad = walkWave * 0.11;
-            squashX = 0.95 + Math.abs(walkWave) * 0.1;
-            squashY = 2 - squashX;
-            break;
-          }
-          case 'heavy_stomp': {
-            walkFreq = 5.4;
-            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
-            const absW = Math.abs(walkWave);
-            hop = absW * 4.2;
-            tiltRad = walkWave * 0.09;
-            squashY = 0.93 + absW * 0.11;
-            squashX = 2 - squashY;
-            break;
-          }
-          case 'ooze_surge': {
-            walkFreq = 7.2;
-            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
-            const absW = Math.abs(walkWave);
-            hop = absW * 5.2;
-            tiltRad = walkWave * 0.06;
-            squashY = 0.87 + absW * 0.22;
-            squashX = 2 - squashY;
-            break;
-          }
-          case 'dragon_hover': {
-            isFloater = true;
-            walkFreq = 5.2;
-            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
-            hop = 10 + walkWave * 5.6;
-            tiltRad = walkWave * 0.09;
-            squashY = 0.96 + Math.cos(elapsedSec * walkFreq + phaseSeed) * 0.06;
-            squashX = 2 - squashY;
-            break;
-          }
-          case 'yeti_lumber': {
-            walkFreq = 5.0;
-            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
-            const absW = Math.abs(walkWave);
-            hop = absW * 4.8;
-            tiltRad = walkWave * 0.105;
-            squashY = 0.94 + absW * 0.1;
-            squashX = 2 - squashY;
-            break;
-          }
-          case 'queen_hover': {
-            isFloater = true;
-            walkFreq = 7.4;
-            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
-            hop = 11 + Math.sin(elapsedSec * 4.8 + phaseSeed) * 5.2;
-            tiltRad = walkWave * 0.08;
-            squashY = 0.95 + Math.abs(walkWave) * 0.09;
-            squashX = 2 - squashY;
-            break;
-          }
-          case 'astral_float': {
-            isFloater = true;
-            walkFreq = 4.6;
-            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
-            hop = 12 + walkWave * 6.0;
-            tiltRad = Math.cos(elapsedSec * 3.8 + phaseSeed) * 0.07;
-            squashY = 0.96 + Math.cos(elapsedSec * walkFreq + phaseSeed) * 0.06;
-            squashX = 2 - squashY;
-            break;
-          }
-        }
+    if (bossDef) {
+      const netVx = enemy.vx - enemy.knockbackVx;
+      let facing: 1 | -1 = this.enemyAnimFacing.get(enemy) ?? 1;
+      if (netVx < -10) facing = -1;
+      else if (netVx > 10) facing = 1;
+      this.enemyAnimFacing.set(enemy, facing);
+      flipX = facing;
 
-        if (isBossTelegraph) {
-          // Charged windup squash + aggressive lean
-          squashX = 1.14 + Math.sin(elapsedSec * 28) * 0.04;
-          squashY = 0.88 - Math.sin(elapsedSec * 28) * 0.03;
-          tiltRad = Math.sin(elapsedSec * 36) * 0.08;
-        } else if (isBossExecuting) {
-          squashX = 1.1;
-          squashY = 0.92;
-        } else if (isFlashing) {
-          squashX = 1.16;
-          squashY = 0.86;
-          tiltRad = -0.11;
+      switch (bossDef.animStyle) {
+        case 'royal_bounce': {
+          walkFreq = 6.2;
+          walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+          const absW = Math.abs(walkWave);
+          hop = absW * 8.5;
+          tiltRad = walkWave * 0.08;
+          squashY = 0.91 + absW * 0.16;
+          squashX = 2 - squashY;
+          break;
         }
-      } else if (anim) {
-        // Opt-in procedural animation for Fire & Ice monsters (facing hysteresis on net velocity)
-        const netVx = enemy.vx - enemy.knockbackVx;
-        let facing: 1 | -1 = this.enemyAnimFacing.get(enemy) ?? 1;
-        if (netVx < -8) {
-          facing = -1;
-        } else if (netVx > 8) {
-          facing = 1;
+        case 'tentacle_glide': {
+          isFloater = true;
+          walkFreq = 4.6;
+          walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+          hop = 7 + walkWave * 4.5;
+          tiltRad = walkWave * 0.11;
+          squashX = 0.95 + Math.abs(walkWave) * 0.1;
+          squashY = 2 - squashX;
+          break;
         }
-        this.enemyAnimFacing.set(enemy, facing);
-        flipX = anim.facesLeft ? -facing : facing;
-
-        switch (anim.style) {
-          case 'bounce_fiery': {
-            walkFreq = 10.5;
-            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
-            const absW = Math.abs(walkWave);
-            hop = absW * 7.5;
-            tiltRad = walkWave * 0.14;
-            squashY = 0.92 + absW * 0.16;
-            squashX = 2 - squashY;
-            break;
-          }
-          case 'sizzle_pulse': {
-            walkFreq = 7.4;
-            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
-            const absW = Math.abs(walkWave);
-            hop = absW * 2.4;
-            tiltRad = Math.sin(elapsedSec * 10.2 + phaseSeed) * 0.08;
-            squashY = 0.94 + Math.sin(elapsedSec * 14.8 + phaseSeed) * 0.08;
-            squashX = 2 - squashY;
-            break;
-          }
-          case 'hover_flap': {
-            isFloater = true;
-            walkFreq = 5.4;
-            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
-            hop = 6.5 + walkWave * 4.8;
-            tiltRad = walkWave * 0.1;
-            squashY = 0.96 + Math.cos(elapsedSec * walkFreq + phaseSeed) * 0.06;
-            squashX = 2 - squashY;
-            break;
-          }
-          case 'jelly_squash': {
-            walkFreq = 8.4;
-            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
-            const absW = Math.abs(walkWave);
-            hop = absW * 6.2;
-            tiltRad = walkWave * 0.07;
-            squashY = 0.86 + absW * 0.24;
-            squashX = 2 - squashY;
-            break;
-          }
-          case 'waddle_heavy': {
-            walkFreq = 6.2;
-            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
-            const absW = Math.abs(walkWave);
-            hop = absW * 3.0;
-            tiltRad = walkWave * 0.095;
-            squashY = 0.95 + absW * 0.08;
-            squashX = 2 - squashY;
-            break;
-          }
-          case 'swim_glide': {
-            isFloater = true;
-            walkFreq = 6.8;
-            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
-            const absW = Math.abs(walkWave);
-            hop = 4.2 + Math.sin(elapsedSec * 4.8 + phaseSeed) * 3.0;
-            tiltRad = Math.sin(elapsedSec * 8.6 + phaseSeed) * 0.15;
-            squashX = 0.95 + absW * 0.1;
-            squashY = 2 - squashX;
-            break;
-          }
-          case 'hover_buzz': {
-            isFloater = true;
-            walkFreq = 11.2;
-            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
-            hop = 7.0 + Math.sin(elapsedSec * 6.4 + phaseSeed) * 4.2;
-            tiltRad = walkWave * 0.08;
-            squashY = 0.96 + Math.abs(walkWave) * 0.08;
-            squashX = 2 - squashY;
-            break;
-          }
-          case 'roll_wobble': {
-            walkFreq = 7.6;
-            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
-            const absW = Math.abs(walkWave);
-            hop = absW * 3.6;
-            tiltRad = walkWave * 0.18;
-            squashY = 0.93 + absW * 0.12;
-            squashX = 2 - squashY;
-            break;
-          }
-          case 'barrel_hop': {
-            walkFreq = 6.6;
-            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
-            const absW = Math.abs(walkWave);
-            hop = absW * 6.8;
-            tiltRad = walkWave * 0.11;
-            squashY = 0.9 + absW * 0.18;
-            squashX = 2 - squashY;
-            break;
-          }
-          case 'star_float': {
-            isFloater = true;
-            walkFreq = 5.2;
-            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
-            hop = 8.0 + walkWave * 4.6;
-            tiltRad = Math.cos(elapsedSec * 4.2 + phaseSeed) * 0.1;
-            squashY = 0.95 + Math.abs(walkWave) * 0.09;
-            squashX = 2 - squashY;
-            break;
-          }
-          case 'orb_pulse': {
-            walkFreq = 6.0;
-            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
-            const absW = Math.abs(walkWave);
-            hop = absW * 2.8;
-            tiltRad = walkWave * 0.07;
-            squashY = 0.92 + Math.sin(elapsedSec * 8.4 + phaseSeed) * 0.1;
-            squashX = 2 - squashY;
-            break;
-          }
-          case 'phoenix_glide': {
-            isFloater = true;
-            walkFreq = 6.4;
-            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
-            hop = 8.5 + walkWave * 5.2;
-            tiltRad = walkWave * 0.12;
-            squashX = 0.96 + Math.abs(walkWave) * 0.09;
-            squashY = 2 - squashX;
-            break;
-          }
+        case 'heavy_stomp': {
+          walkFreq = 5.4;
+          walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+          const absW = Math.abs(walkWave);
+          hop = absW * 4.2;
+          tiltRad = walkWave * 0.09;
+          squashY = 0.93 + absW * 0.11;
+          squashX = 2 - squashY;
+          break;
         }
-
-        if (isFlashing) {
-          squashX = 1.18;
-          squashY = 0.85;
-          tiltRad = -0.14;
+        case 'ooze_surge': {
+          walkFreq = 7.2;
+          walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+          const absW = Math.abs(walkWave);
+          hop = absW * 5.2;
+          tiltRad = walkWave * 0.06;
+          squashY = 0.87 + absW * 0.22;
+          squashX = 2 - squashY;
+          break;
         }
-      } else {
-        // Archetype-specific procedural motion for Biomes 1-4 (preserved intact)
-        const isHeavy =
-          enemy.defId === 'pineapple_golem' ||
-          enemy.defId === 'melon_boar' ||
-          enemy.defId === 'gummy_knight';
-        walkFreq = isHeavy ? 6.5 : isFloater ? 4.8 : 9.5;
-        walkWave =
-          enemy.moveSpeed > 0 || isFloater ? Math.sin(elapsedSec * walkFreq + phaseSeed) : 0;
-        hop = isFloater ? 4.5 + walkWave * 3.2 : Math.abs(walkWave) * (isHeavy ? 2.4 : 4.2);
-        tiltRad = isFlashing
-          ? -0.14
-          : isFloater
-            ? walkWave * 0.08
-            : enemy.moveSpeed > 0
-              ? walkWave * (isHeavy ? 0.06 : 0.09)
-              : 0;
-        squashY = isFlashing
-          ? 0.84
-          : enemy.moveSpeed > 0
-            ? 0.95 + Math.abs(walkWave) * (isHeavy ? 0.06 : 0.1)
-            : 1 + Math.sin(elapsedSec * 3.5 + phaseSeed) * 0.035;
-        squashX = 2 - squashY;
-        if (def?.aiType === 'snapper') {
-          if (isChargingTelegraph) {
-            const telegraphDur = def.aiParams?.['telegraphSec'] ?? 0.85;
-            const prog = Math.max(
-              0,
-              Math.min(1, 1 - enemy.aiTimerSec / Math.max(0.1, telegraphDur)),
-            );
-            // Coils down & puffs wider while rapidly trembling before biting
-            squashX = 1.08 + prog * 0.2 + Math.sin(elapsedSec * 36) * 0.05;
-            squashY = 0.92 - prog * 0.14 - Math.sin(elapsedSec * 36) * 0.04;
-            tiltRad = Math.sin(elapsedSec * 44) * (0.08 + prog * 0.08);
-            hop = prog * 3.5;
-          } else if (isActivelyCharging) {
-            // Sudden upward lunging snap!
-            squashX = 0.86;
-            squashY = 1.24;
-            hop = 11;
-            tiltRad = 0.08;
-          }
+        case 'dragon_hover': {
+          isFloater = true;
+          walkFreq = 5.2;
+          walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+          hop = 10 + walkWave * 5.6;
+          tiltRad = walkWave * 0.09;
+          squashY = 0.96 + Math.cos(elapsedSec * walkFreq + phaseSeed) * 0.06;
+          squashX = 2 - squashY;
+          break;
         }
-        flipX = enemy.vx < -8 ? -1 : 1;
+        case 'yeti_lumber': {
+          walkFreq = 5.0;
+          walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+          const absW = Math.abs(walkWave);
+          hop = absW * 4.8;
+          tiltRad = walkWave * 0.105;
+          squashY = 0.94 + absW * 0.1;
+          squashX = 2 - squashY;
+          break;
+        }
+        case 'queen_hover': {
+          isFloater = true;
+          walkFreq = 7.4;
+          walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+          hop = 11 + Math.sin(elapsedSec * 4.8 + phaseSeed) * 5.2;
+          tiltRad = walkWave * 0.08;
+          squashY = 0.95 + Math.abs(walkWave) * 0.09;
+          squashX = 2 - squashY;
+          break;
+        }
+        case 'astral_float': {
+          isFloater = true;
+          walkFreq = 4.6;
+          walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+          hop = 12 + walkWave * 6.0;
+          tiltRad = Math.cos(elapsedSec * 3.8 + phaseSeed) * 0.07;
+          squashY = 0.96 + Math.cos(elapsedSec * walkFreq + phaseSeed) * 0.06;
+          squashX = 2 - squashY;
+          break;
+        }
       }
 
-      const speedSq = enemy.vx * enemy.vx + enemy.vy * enemy.vy;
-      // Show expressive 2nd action frame on telegraph/charge/skill execution or brisk stride peak
-      const wantActionFrame =
-        actionSpriteUrl !== null &&
-        (isBossTelegraph ||
-          isBossExecuting ||
-          isChargingTelegraph ||
-          isActivelyCharging ||
-          (speedSq > 400 && walkWave > 0.32) ||
-          (enemy.moveSpeed === 0 && Math.sin(elapsedSec * 2.4 + phaseSeed) > 0.55));
-      const activeSpriteUrl =
-        wantActionFrame && this.h.assets.getReady(actionSpriteUrl)
-          ? actionSpriteUrl
-          : baseSpriteUrl;
-      const img = this.h.assets.getReady(activeSpriteUrl);
+      if (isBossTelegraph) {
+        // Charged windup squash + aggressive lean
+        squashX = 1.14 + Math.sin(elapsedSec * 28) * 0.04;
+        squashY = 0.88 - Math.sin(elapsedSec * 28) * 0.03;
+        tiltRad = Math.sin(elapsedSec * 36) * 0.08;
+      } else if (isBossExecuting) {
+        squashX = 1.1;
+        squashY = 0.92;
+      } else if (isFlashing) {
+        squashX = 1.16;
+        squashY = 0.86;
+        tiltRad = -0.11;
+      }
+    } else if (anim) {
+      // Opt-in procedural animation for Fire & Ice monsters (facing hysteresis on net velocity)
+      const netVx = enemy.vx - enemy.knockbackVx;
+      let facing: 1 | -1 = this.enemyAnimFacing.get(enemy) ?? 1;
+      if (netVx < -8) {
+        facing = -1;
+      } else if (netVx > 8) {
+        facing = 1;
+      }
+      this.enemyAnimFacing.set(enemy, facing);
+      flipX = anim.facesLeft ? -facing : facing;
 
-      // Ground summoning ring & elastic pop-in during the first 0.32s after spawning
-      const spawnAge = enemy.spawnAgeSec ?? 1;
-      const isEmerging = spawnAge < 0.32;
-      const emergeT = isEmerging ? Math.max(0, Math.min(1, spawnAge / 0.32)) : 1;
-      const emergeScale = isEmerging ? 0.25 + (1 - (1 - emergeT) ** 3) * 0.75 : 1;
+      switch (anim.style) {
+        case 'bounce_fiery': {
+          walkFreq = 10.5;
+          walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+          const absW = Math.abs(walkWave);
+          hop = absW * 7.5;
+          tiltRad = walkWave * 0.14;
+          squashY = 0.92 + absW * 0.16;
+          squashX = 2 - squashY;
+          break;
+        }
+        case 'sizzle_pulse': {
+          walkFreq = 7.4;
+          walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+          const absW = Math.abs(walkWave);
+          hop = absW * 2.4;
+          tiltRad = Math.sin(elapsedSec * 10.2 + phaseSeed) * 0.08;
+          squashY = 0.94 + Math.sin(elapsedSec * 14.8 + phaseSeed) * 0.08;
+          squashX = 2 - squashY;
+          break;
+        }
+        case 'hover_flap': {
+          isFloater = true;
+          walkFreq = 5.4;
+          walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+          hop = 6.5 + walkWave * 4.8;
+          tiltRad = walkWave * 0.1;
+          squashY = 0.96 + Math.cos(elapsedSec * walkFreq + phaseSeed) * 0.06;
+          squashX = 2 - squashY;
+          break;
+        }
+        case 'jelly_squash': {
+          walkFreq = 8.4;
+          walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+          const absW = Math.abs(walkWave);
+          hop = absW * 6.2;
+          tiltRad = walkWave * 0.07;
+          squashY = 0.86 + absW * 0.24;
+          squashX = 2 - squashY;
+          break;
+        }
+        case 'waddle_heavy': {
+          walkFreq = 6.2;
+          walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+          const absW = Math.abs(walkWave);
+          hop = absW * 3.0;
+          tiltRad = walkWave * 0.095;
+          squashY = 0.95 + absW * 0.08;
+          squashX = 2 - squashY;
+          break;
+        }
+        case 'swim_glide': {
+          isFloater = true;
+          walkFreq = 6.8;
+          walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+          const absW = Math.abs(walkWave);
+          hop = 4.2 + Math.sin(elapsedSec * 4.8 + phaseSeed) * 3.0;
+          tiltRad = Math.sin(elapsedSec * 8.6 + phaseSeed) * 0.15;
+          squashX = 0.95 + absW * 0.1;
+          squashY = 2 - squashX;
+          break;
+        }
+        case 'hover_buzz': {
+          isFloater = true;
+          walkFreq = 11.2;
+          walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+          hop = 7.0 + Math.sin(elapsedSec * 6.4 + phaseSeed) * 4.2;
+          tiltRad = walkWave * 0.08;
+          squashY = 0.96 + Math.abs(walkWave) * 0.08;
+          squashX = 2 - squashY;
+          break;
+        }
+        case 'roll_wobble': {
+          walkFreq = 7.6;
+          walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+          const absW = Math.abs(walkWave);
+          hop = absW * 3.6;
+          tiltRad = walkWave * 0.18;
+          squashY = 0.93 + absW * 0.12;
+          squashX = 2 - squashY;
+          break;
+        }
+        case 'barrel_hop': {
+          walkFreq = 6.6;
+          walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+          const absW = Math.abs(walkWave);
+          hop = absW * 6.8;
+          tiltRad = walkWave * 0.11;
+          squashY = 0.9 + absW * 0.18;
+          squashX = 2 - squashY;
+          break;
+        }
+        case 'star_float': {
+          isFloater = true;
+          walkFreq = 5.2;
+          walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+          hop = 8.0 + walkWave * 4.6;
+          tiltRad = Math.cos(elapsedSec * 4.2 + phaseSeed) * 0.1;
+          squashY = 0.95 + Math.abs(walkWave) * 0.09;
+          squashX = 2 - squashY;
+          break;
+        }
+        case 'orb_pulse': {
+          walkFreq = 6.0;
+          walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+          const absW = Math.abs(walkWave);
+          hop = absW * 2.8;
+          tiltRad = walkWave * 0.07;
+          squashY = 0.92 + Math.sin(elapsedSec * 8.4 + phaseSeed) * 0.1;
+          squashX = 2 - squashY;
+          break;
+        }
+        case 'phoenix_glide': {
+          isFloater = true;
+          walkFreq = 6.4;
+          walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+          hop = 8.5 + walkWave * 5.2;
+          tiltRad = walkWave * 0.12;
+          squashX = 0.96 + Math.abs(walkWave) * 0.09;
+          squashY = 2 - squashX;
+          break;
+        }
+      }
+
+      if (isFlashing) {
+        squashX = 1.18;
+        squashY = 0.85;
+        tiltRad = -0.14;
+      }
+    } else {
+      // Archetype-specific procedural motion for Biomes 1-4 (preserved intact)
+      const isHeavy =
+        enemy.defId === 'pineapple_golem' ||
+        enemy.defId === 'melon_boar' ||
+        enemy.defId === 'gummy_knight';
+      walkFreq = isHeavy ? 6.5 : isFloater ? 4.8 : 9.5;
+      walkWave = enemy.moveSpeed > 0 || isFloater ? Math.sin(elapsedSec * walkFreq + phaseSeed) : 0;
+      hop = isFloater ? 4.5 + walkWave * 3.2 : Math.abs(walkWave) * (isHeavy ? 2.4 : 4.2);
+      tiltRad = isFlashing
+        ? -0.14
+        : isFloater
+          ? walkWave * 0.08
+          : enemy.moveSpeed > 0
+            ? walkWave * (isHeavy ? 0.06 : 0.09)
+            : 0;
+      squashY = isFlashing
+        ? 0.84
+        : enemy.moveSpeed > 0
+          ? 0.95 + Math.abs(walkWave) * (isHeavy ? 0.06 : 0.1)
+          : 1 + Math.sin(elapsedSec * 3.5 + phaseSeed) * 0.035;
+      squashX = 2 - squashY;
+      if (def?.aiType === 'snapper') {
+        if (isChargingTelegraph) {
+          const telegraphDur = def.aiParams?.['telegraphSec'] ?? 0.85;
+          const prog = Math.max(0, Math.min(1, 1 - enemy.aiTimerSec / Math.max(0.1, telegraphDur)));
+          // Coils down & puffs wider while rapidly trembling before biting
+          squashX = 1.08 + prog * 0.2 + Math.sin(elapsedSec * 36) * 0.05;
+          squashY = 0.92 - prog * 0.14 - Math.sin(elapsedSec * 36) * 0.04;
+          tiltRad = Math.sin(elapsedSec * 44) * (0.08 + prog * 0.08);
+          hop = prog * 3.5;
+        } else if (isActivelyCharging) {
+          // Sudden upward lunging snap!
+          squashX = 0.86;
+          squashY = 1.24;
+          hop = 11;
+          tiltRad = 0.08;
+        }
+      }
+      flipX = enemy.vx < -8 ? -1 : 1;
+    }
+
+    const speedSq = enemy.vx * enemy.vx + enemy.vy * enemy.vy;
+    // Show expressive 2nd action frame on telegraph/charge/skill execution or brisk stride peak
+    const wantActionFrame =
+      actionSpriteUrl !== null &&
+      (isBossTelegraph ||
+        isBossExecuting ||
+        isChargingTelegraph ||
+        isActivelyCharging ||
+        (speedSq > 400 && walkWave > 0.32) ||
+        (enemy.moveSpeed === 0 && Math.sin(elapsedSec * 2.4 + phaseSeed) > 0.55));
+    const activeSpriteUrl =
+      wantActionFrame && this.h.assets.getReady(actionSpriteUrl) ? actionSpriteUrl : baseSpriteUrl;
+    const img = this.h.assets.getReady(activeSpriteUrl);
+
+    // Ground summoning ring & elastic pop-in during the first 0.32s after spawning
+    const spawnAge = enemy.spawnAgeSec ?? 1;
+    const isEmerging = spawnAge < 0.32;
+    const emergeT = isEmerging ? Math.max(0, Math.min(1, spawnAge / 0.32)) : 1;
+    const emergeScale = isEmerging ? 0.25 + (1 - (1 - emergeT) ** 3) * 0.75 : 1;
+
+    ctx.save();
+    if (isEmerging) {
+      const ringR = enemy.radius * (0.7 + emergeT * 1.15);
+      ctx.save();
+      ctx.globalAlpha = (1 - emergeT) * 0.75;
+      ctx.strokeStyle = bossDef?.auraColor ?? def?.visual.strokeColor ?? '#fde047';
+      ctx.lineWidth = (bossDef ? 4.2 : 2.6) * (1 - emergeT * 0.5);
+      ctx.beginPath();
+      ctx.ellipse(enemy.x, enemy.y + enemy.radius * 0.92, ringR, ringR * 0.42, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    // Soft grounded elliptical contact shadow via cached sprite (shrinks slightly at hop peak)
+    this.h.drawSoftContactShadow(
+      ctx,
+      enemy.x,
+      enemy.y + enemy.radius * 0.96,
+      enemy.radius * (1.24 - hop * 0.024) * emergeScale,
+      enemy.radius * 0.45 * emergeScale,
+      isFloater ? 0.34 : 0.48,
+    );
+
+    // Layer 4 Biome Boss: Double counter-rotating crimson & gold arcane boss ring + warm glow
+    if (bossDef) {
+      const bossPulse = 0.5 + 0.5 * Math.sin(elapsedSec * 5.8);
+      const bossGlow = this.h.getGlowSprite(bossDef.auraRgb);
+      if (bossGlow) {
+        const gr = enemy.radius * (2.5 + bossPulse * 0.25) * emergeScale;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = isBossTelegraph ? 0.58 : 0.38 + bossPulse * 0.14;
+        ctx.drawImage(bossGlow, enemy.x - gr, enemy.y - gr, gr * 2, gr * 2);
+        ctx.restore();
+      }
+      // Outer crimson dashed ring (clockwise)
+      ctx.save();
+      ctx.translate(enemy.x, enemy.y + enemy.radius * 0.82);
+      ctx.scale(1, 0.45);
+      ctx.rotate(elapsedSec * 0.85);
+      ctx.beginPath();
+      ctx.arc(0, 0, enemy.radius * (1.58 + bossPulse * 0.08) * emergeScale, 0, Math.PI * 2);
+      ctx.strokeStyle = isBossTelegraph
+        ? 'rgba(248, 113, 113, 0.95)'
+        : `rgba(239, 68, 68, ${(0.68 + bossPulse * 0.22).toFixed(2)})`;
+      ctx.lineWidth = 4;
+      ctx.setLineDash([14, 7]);
+      ctx.stroke();
+      // Inner royal gold ring (counter-clockwise)
+      ctx.rotate(-elapsedSec * 2.1);
+      ctx.beginPath();
+      ctx.arc(0, 0, enemy.radius * (1.26 + bossPulse * 0.05) * emergeScale, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(250, 204, 21, ${(0.78 + bossPulse * 0.2).toFixed(2)})`;
+      ctx.lineWidth = 2.8;
+      ctx.setLineDash([8, 6]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      drawBossSkillTelegraph(ctx, enemy, bossDef, elapsedSec, this.h);
+    } else if (enemy.isElite) {
+      // Golden Elite Ingredient Monster: pulsing ground aura + slowly rotating dashed gold ring
+      const elitePulse = 0.5 + 0.5 * Math.sin(elapsedSec * 5.2 + phaseSeed);
+      const eliteGlow = this.h.getGlowSprite('250,204,21');
+      if (eliteGlow) {
+        const gr = enemy.radius * (2.25 + elitePulse * 0.25) * emergeScale;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.36 + elitePulse * 0.16;
+        ctx.drawImage(eliteGlow, enemy.x - gr, enemy.y - gr, gr * 2, gr * 2);
+        ctx.restore();
+      }
+      ctx.save();
+      ctx.translate(enemy.x, enemy.y + enemy.radius * 0.86);
+      ctx.scale(1, 0.46);
+      ctx.rotate(elapsedSec * 0.9 + phaseSeed);
+      ctx.beginPath();
+      ctx.arc(0, 0, enemy.radius * (1.34 + elitePulse * 0.08) * emergeScale, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(253, 224, 71, ${(0.72 + elitePulse * 0.22).toFixed(2)})`;
+      ctx.lineWidth = 3.2;
+      ctx.setLineDash([10, 6]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    if (isChargingTelegraph && !bossDef) {
+      drawEnemyChargeTelegraph(ctx, enemy, def, elapsedSec, this.h);
+    }
+
+    if (img) {
+      const sz = bossDef ? enemy.radius * 3.15 : enemy.radius * 3.45;
+      const shudderX =
+        isBossTelegraph || (isChargingTelegraph && def?.aiType === 'snapper')
+          ? Math.sin(elapsedSec * 46) * 3.5
+          : 0;
+
+      // Motion afterimage ghosts during Boss charge dash
+      if (bossDef && isBossExecuting && speedSq > 16000) {
+        for (let g = 2; g >= 1; g -= 1) {
+          ctx.save();
+          ctx.globalAlpha = g === 1 ? 0.3 : 0.16;
+          ctx.translate(
+            enemy.x - enemy.chargeDirX * g * 20,
+            enemy.y - enemy.chargeDirY * g * 20 + enemy.radius * 0.88 - hop,
+          );
+          ctx.scale(flipX * squashX * emergeScale, squashY * emergeScale);
+          ctx.drawImage(img, -sz / 2, -sz * 0.8, sz, sz);
+          ctx.restore();
+        }
+      }
 
       ctx.save();
+      ctx.translate(enemy.x + shudderX, enemy.y + enemy.radius * 0.88 - hop);
+      ctx.rotate(tiltRad * flipX);
+      ctx.scale(flipX * squashX * emergeScale, squashY * emergeScale);
       if (isEmerging) {
-        const ringR = enemy.radius * (0.7 + emergeT * 1.15);
-        ctx.save();
-        ctx.globalAlpha = (1 - emergeT) * 0.75;
-        ctx.strokeStyle = bossDef?.auraColor ?? def?.visual.strokeColor ?? '#fde047';
-        ctx.lineWidth = (bossDef ? 4.2 : 2.6) * (1 - emergeT * 0.5);
-        ctx.beginPath();
-        ctx.ellipse(enemy.x, enemy.y + enemy.radius * 0.92, ringR, ringR * 0.42, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
+        ctx.globalAlpha = Math.min(1, 0.35 + emergeT * 0.75);
       }
-      // Soft grounded elliptical contact shadow via cached sprite (shrinks slightly at hop peak)
-      this.h.drawSoftContactShadow(
-        ctx,
-        enemy.x,
-        enemy.y + enemy.radius * 0.96,
-        enemy.radius * (1.24 - hop * 0.024) * emergeScale,
-        enemy.radius * 0.45 * emergeScale,
-        isFloater ? 0.34 : 0.48,
-      );
-
-      // Layer 4 Biome Boss: Double counter-rotating crimson & gold arcane boss ring + warm glow
-      if (bossDef) {
-        const bossPulse = 0.5 + 0.5 * Math.sin(elapsedSec * 5.8);
-        const bossGlow = this.h.getGlowSprite(bossDef.auraRgb);
-        if (bossGlow) {
-          const gr = enemy.radius * (2.5 + bossPulse * 0.25) * emergeScale;
-          ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
-          ctx.globalAlpha = isBossTelegraph ? 0.58 : 0.38 + bossPulse * 0.14;
-          ctx.drawImage(bossGlow, enemy.x - gr, enemy.y - gr, gr * 2, gr * 2);
-          ctx.restore();
+      ctx.drawImage(img, -sz / 2, -sz * 0.8, sz, sz);
+      if (isFlashing) {
+        const sil = this.h.assets.getWhiteSilhouette(activeSpriteUrl);
+        if (sil) {
+          ctx.globalAlpha = 0.82;
+          ctx.drawImage(sil, -sz / 2, -sz * 0.8, sz, sz);
         }
-        // Outer crimson dashed ring (clockwise)
-        ctx.save();
-        ctx.translate(enemy.x, enemy.y + enemy.radius * 0.82);
-        ctx.scale(1, 0.45);
-        ctx.rotate(elapsedSec * 0.85);
-        ctx.beginPath();
-        ctx.arc(0, 0, enemy.radius * (1.58 + bossPulse * 0.08) * emergeScale, 0, Math.PI * 2);
-        ctx.strokeStyle = isBossTelegraph
-          ? 'rgba(248, 113, 113, 0.95)'
-          : `rgba(239, 68, 68, ${(0.68 + bossPulse * 0.22).toFixed(2)})`;
-        ctx.lineWidth = 4;
-        ctx.setLineDash([14, 7]);
-        ctx.stroke();
-        // Inner royal gold ring (counter-clockwise)
-        ctx.rotate(-elapsedSec * 2.1);
-        ctx.beginPath();
-        ctx.arc(0, 0, enemy.radius * (1.26 + bossPulse * 0.05) * emergeScale, 0, Math.PI * 2);
-        ctx.strokeStyle = `rgba(250, 204, 21, ${(0.78 + bossPulse * 0.2).toFixed(2)})`;
-        ctx.lineWidth = 2.8;
-        ctx.setLineDash([8, 6]);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
-
-        drawBossSkillTelegraph(ctx, enemy, bossDef, elapsedSec, this.h);
-      } else if (enemy.isElite) {
-        // Golden Elite Ingredient Monster: pulsing ground aura + slowly rotating dashed gold ring
-        const elitePulse = 0.5 + 0.5 * Math.sin(elapsedSec * 5.2 + phaseSeed);
-        const eliteGlow = this.h.getGlowSprite('250,204,21');
-        if (eliteGlow) {
-          const gr = enemy.radius * (2.25 + elitePulse * 0.25) * emergeScale;
-          ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
-          ctx.globalAlpha = 0.36 + elitePulse * 0.16;
-          ctx.drawImage(eliteGlow, enemy.x - gr, enemy.y - gr, gr * 2, gr * 2);
-          ctx.restore();
-        }
-        ctx.save();
-        ctx.translate(enemy.x, enemy.y + enemy.radius * 0.86);
-        ctx.scale(1, 0.46);
-        ctx.rotate(elapsedSec * 0.9 + phaseSeed);
-        ctx.beginPath();
-        ctx.arc(0, 0, enemy.radius * (1.34 + elitePulse * 0.08) * emergeScale, 0, Math.PI * 2);
-        ctx.strokeStyle = `rgba(253, 224, 71, ${(0.72 + elitePulse * 0.22).toFixed(2)})`;
-        ctx.lineWidth = 3.2;
-        ctx.setLineDash([10, 6]);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
       }
+      ctx.restore();
+    } else {
+      ctx.beginPath();
+      ctx.arc(enemy.x, enemy.y, enemy.radius, 0, Math.PI * 2);
+      ctx.fillStyle = isFlashing
+        ? '#ffffff'
+        : (bossDef?.auraColor ?? def?.visual.fillColor ?? '#ef4444');
+      ctx.fill();
+      ctx.lineWidth = bossDef ? 4 : 3;
+      ctx.strokeStyle = '#2b1b12';
+      ctx.stroke();
+    }
 
-      if (isChargingTelegraph && !bossDef) {
-        drawEnemyChargeTelegraph(ctx, enemy, def, elapsedSec, this.h);
+    // Animated overhead crimson-gold "!" warning crest for Carnivorous Plant & Boss telegraph windups
+    if (isBossTelegraph || (isChargingTelegraph && def?.aiType === 'snapper')) {
+      const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 24);
+      const badgeY = enemy.y - (bossDef ? enemy.radius * 2.1 : enemy.radius * 2.25) - pulse * 6;
+      const badgeScale = bossDef ? 1.18 + pulse * 0.14 : 1.02 + pulse * 0.14;
+      ctx.save();
+      ctx.translate(enemy.x, badgeY);
+      ctx.scale(badgeScale, badgeScale);
+      // Pointed bottom pointer
+      ctx.beginPath();
+      ctx.moveTo(-6, 11);
+      ctx.lineTo(6, 11);
+      ctx.lineTo(0, 19);
+      ctx.closePath();
+      ctx.fillStyle = '#fde047';
+      ctx.strokeStyle = '#1b1416';
+      ctx.lineWidth = 2.4;
+      ctx.fill();
+      ctx.stroke();
+      // Crimson warning emblem circle
+      ctx.beginPath();
+      ctx.arc(0, 0, 13, 0, Math.PI * 2);
+      ctx.fillStyle = '#e11d48';
+      ctx.fill();
+      ctx.lineWidth = 2.8;
+      ctx.strokeStyle = '#fef08a';
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 17px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('!', 0, 1);
+      ctx.restore();
+    }
+
+    // Carnivorous Plant active snap-bite animation: dramatic ivory chomp jaws snapping shut!
+    if (isActivelyCharging && !bossDef && def?.aiType === 'snapper') {
+      const snapR = def.aiParams?.['snapRange'] ?? 84;
+      const biteT = Math.max(0, Math.min(1, 1 - enemy.aiTimerSec / 0.28));
+      const jawClose = Math.sin(Math.min(1, biteT * 1.35) * Math.PI * 0.5);
+      const fade = Math.max(0, 1 - Math.max(0, (biteT - 0.35) / 0.65));
+      const biteDecal = this.h.assets.getReady(CORE_SPRITES.telegraphSnapperBite);
+
+      ctx.save();
+      ctx.translate(enemy.x, enemy.y);
+      ctx.globalAlpha = fade * 0.92;
+      if (biteDecal) {
+        // Rapidly contracts the fang seal inward to simulate jaws clamping shut
+        const clampScale = 1.05 - jawClose * 0.38;
+        const sz = snapR * 2.15 * clampScale;
+        ctx.drawImage(biteDecal, -sz / 2, -sz / 2, sz, sz);
       }
-
-      if (img) {
-        const sz = bossDef ? enemy.radius * 3.15 : enemy.radius * 3.45;
-        const shudderX =
-          isBossTelegraph || (isChargingTelegraph && def?.aiType === 'snapper')
-            ? Math.sin(elapsedSec * 46) * 3.5
-            : 0;
-
-        // Motion afterimage ghosts during Boss charge dash
-        if (bossDef && isBossExecuting && speedSq > 16000) {
-          for (let g = 2; g >= 1; g -= 1) {
-            ctx.save();
-            ctx.globalAlpha = g === 1 ? 0.3 : 0.16;
-            ctx.translate(
-              enemy.x - enemy.chargeDirX * g * 20,
-              enemy.y - enemy.chargeDirY * g * 20 + enemy.radius * 0.88 - hop,
-            );
-            ctx.scale(flipX * squashX * emergeScale, squashY * emergeScale);
-            ctx.drawImage(img, -sz / 2, -sz * 0.8, sz, sz);
-            ctx.restore();
-          }
-        }
-
+      // Upper & lower stylized ivory bite-arc jaws snapping together across the plant
+      const jawGap = (1 - jawClose) * (snapR * 0.42);
+      const jawSpan = snapR * 0.72;
+      for (const dir of [-1, 1] as const) {
         ctx.save();
-        ctx.translate(enemy.x + shudderX, enemy.y + enemy.radius * 0.88 - hop);
-        ctx.rotate(tiltRad * flipX);
-        ctx.scale(flipX * squashX * emergeScale, squashY * emergeScale);
-        if (isEmerging) {
-          ctx.globalAlpha = Math.min(1, 0.35 + emergeT * 0.75);
-        }
-        ctx.drawImage(img, -sz / 2, -sz * 0.8, sz, sz);
-        if (isFlashing) {
-          const sil = this.h.assets.getWhiteSilhouette(activeSpriteUrl);
-          if (sil) {
-            ctx.globalAlpha = 0.82;
-            ctx.drawImage(sil, -sz / 2, -sz * 0.8, sz, sz);
-          }
-        }
-        ctx.restore();
-      } else {
+        ctx.translate(0, dir * (jawGap + 6));
         ctx.beginPath();
-        ctx.arc(enemy.x, enemy.y, enemy.radius, 0, Math.PI * 2);
-        ctx.fillStyle = isFlashing
-          ? '#ffffff'
-          : (bossDef?.auraColor ?? def?.visual.fillColor ?? '#ef4444');
-        ctx.fill();
-        ctx.lineWidth = bossDef ? 4 : 3;
-        ctx.strokeStyle = '#2b1b12';
-        ctx.stroke();
-      }
-
-      // Animated overhead crimson-gold "!" warning crest for Carnivorous Plant & Boss telegraph windups
-      if (isBossTelegraph || (isChargingTelegraph && def?.aiType === 'snapper')) {
-        const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 24);
-        const badgeY = enemy.y - (bossDef ? enemy.radius * 2.1 : enemy.radius * 2.25) - pulse * 6;
-        const badgeScale = bossDef ? 1.18 + pulse * 0.14 : 1.02 + pulse * 0.14;
-        ctx.save();
-        ctx.translate(enemy.x, badgeY);
-        ctx.scale(badgeScale, badgeScale);
-        // Pointed bottom pointer
-        ctx.beginPath();
-        ctx.moveTo(-6, 11);
-        ctx.lineTo(6, 11);
-        ctx.lineTo(0, 19);
-        ctx.closePath();
-        ctx.fillStyle = '#fde047';
+        ctx.moveTo(-jawSpan, 0);
+        ctx.quadraticCurveTo(0, -dir * (snapR * 0.46), jawSpan, 0);
         ctx.strokeStyle = '#1b1416';
-        ctx.lineWidth = 2.4;
-        ctx.fill();
+        ctx.lineWidth = 9;
+        ctx.lineCap = 'round';
         ctx.stroke();
-        // Crimson warning emblem circle
-        ctx.beginPath();
-        ctx.arc(0, 0, 13, 0, Math.PI * 2);
-        ctx.fillStyle = '#e11d48';
-        ctx.fill();
-        ctx.lineWidth = 2.8;
-        ctx.strokeStyle = '#fef08a';
+        ctx.strokeStyle = '#fffbeb';
+        ctx.lineWidth = 4.5;
         ctx.stroke();
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '900 17px system-ui, -apple-system, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('!', 0, 1);
-        ctx.restore();
-      }
-
-      // Carnivorous Plant active snap-bite animation: dramatic ivory chomp jaws snapping shut!
-      if (isActivelyCharging && !bossDef && def?.aiType === 'snapper') {
-        const snapR = def.aiParams?.['snapRange'] ?? 84;
-        const biteT = Math.max(0, Math.min(1, 1 - enemy.aiTimerSec / 0.28));
-        const jawClose = Math.sin(Math.min(1, biteT * 1.35) * Math.PI * 0.5);
-        const fade = Math.max(0, 1 - Math.max(0, (biteT - 0.35) / 0.65));
-        const biteDecal = this.h.assets.getReady(CORE_SPRITES.telegraphSnapperBite);
-
-        ctx.save();
-        ctx.translate(enemy.x, enemy.y);
-        ctx.globalAlpha = fade * 0.92;
-        if (biteDecal) {
-          // Rapidly contracts the fang seal inward to simulate jaws clamping shut
-          const clampScale = 1.05 - jawClose * 0.38;
-          const sz = snapR * 2.15 * clampScale;
-          ctx.drawImage(biteDecal, -sz / 2, -sz / 2, sz, sz);
-        }
-        // Upper & lower stylized ivory bite-arc jaws snapping together across the plant
-        const jawGap = (1 - jawClose) * (snapR * 0.42);
-        const jawSpan = snapR * 0.72;
-        for (const dir of [-1, 1] as const) {
-          ctx.save();
-          ctx.translate(0, dir * (jawGap + 6));
+        // 5 sharp snapping fang triangles along the arc
+        for (let f = -2; f <= 2; f += 1) {
+          const fx = (f / 2.4) * jawSpan;
+          const fy = -dir * (1 - (f * f) / 6.5) * (snapR * 0.24);
           ctx.beginPath();
-          ctx.moveTo(-jawSpan, 0);
-          ctx.quadraticCurveTo(0, -dir * (snapR * 0.46), jawSpan, 0);
+          ctx.moveTo(fx - 7, fy);
+          ctx.lineTo(fx + 7, fy);
+          ctx.lineTo(fx, fy - dir * 18);
+          ctx.closePath();
+          ctx.fillStyle = '#fef9c3';
           ctx.strokeStyle = '#1b1416';
-          ctx.lineWidth = 9;
-          ctx.lineCap = 'round';
+          ctx.lineWidth = 2;
+          ctx.fill();
           ctx.stroke();
-          ctx.strokeStyle = '#fffbeb';
-          ctx.lineWidth = 4.5;
-          ctx.stroke();
-          // 5 sharp snapping fang triangles along the arc
-          for (let f = -2; f <= 2; f += 1) {
-            const fx = (f / 2.4) * jawSpan;
-            const fy = -dir * (1 - (f * f) / 6.5) * (snapR * 0.24);
-            ctx.beginPath();
-            ctx.moveTo(fx - 7, fy);
-            ctx.lineTo(fx + 7, fy);
-            ctx.lineTo(fx, fy - dir * 18);
-            ctx.closePath();
-            ctx.fillStyle = '#fef9c3';
-            ctx.strokeStyle = '#1b1416';
-            ctx.lineWidth = 2;
-            ctx.fill();
-            ctx.stroke();
-          }
-          ctx.restore();
         }
         ctx.restore();
-      }
-
-      // Zero-GC elemental micro-particles (<=3 tiny dots) for Fire & Ice monsters
-      if (anim && !bossDef && this.h.getGraphicsQuality() !== 'low') {
-        const isFire =
-          anim.style === 'bounce_fiery' ||
-          anim.style === 'sizzle_pulse' ||
-          anim.style === 'hover_flap';
-        for (let p = 0; p < 3; p += 1) {
-          const cycle = (elapsedSec * 1.45 + phaseSeed * 0.13 + p * 0.33) % 1;
-          const px =
-            enemy.x + Math.sin(elapsedSec * 2.8 + p * 2.1 + phaseSeed) * (enemy.radius * 0.78);
-          const py = isFire
-            ? enemy.y + enemy.radius * 0.25 - cycle * (enemy.radius * 1.65)
-            : enemy.y - enemy.radius * 0.7 + cycle * (enemy.radius * 1.5);
-          const alpha = Math.sin(cycle * Math.PI) * 0.82;
-          if (alpha > 0.05) {
-            ctx.fillStyle = isFire
-              ? p === 0
-                ? `rgba(254, 240, 138, ${alpha.toFixed(2)})`
-                : `rgba(249, 115, 22, ${alpha.toFixed(2)})`
-              : p === 0
-                ? `rgba(255, 255, 255, ${alpha.toFixed(2)})`
-                : `rgba(125, 211, 252, ${alpha.toFixed(2)})`;
-            ctx.beginPath();
-            ctx.arc(px, py, isFire ? 2.4 : 2.1, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
-      }
-
-      // Golden Elite overhead hand-drawn crown + rising golden star sparkles (Bosses wear bespoke crowns in their sprite art)
-      if (enemy.isElite && !bossDef) {
-        const crownBob = Math.sin(elapsedSec * 6.5 + phaseSeed) * 2.4;
-        const crownX = enemy.x;
-        const crownY = enemy.y - enemy.radius * 1.52 - hop + crownBob;
-        const cw = Math.max(20, enemy.radius * 0.88);
-        const ch = cw * 0.62;
-
-        ctx.save();
-        ctx.translate(crownX, crownY);
-        ctx.scale(emergeScale, emergeScale);
-        // Hand-drawn 3-peak golden crown with dark ink outline
-        ctx.beginPath();
-        ctx.moveTo(-cw * 0.5, ch * 0.42);
-        ctx.lineTo(-cw * 0.62, -ch * 0.36);
-        ctx.lineTo(-cw * 0.22, ch * 0.02);
-        ctx.lineTo(0, -ch * 0.58);
-        ctx.lineTo(cw * 0.22, ch * 0.02);
-        ctx.lineTo(cw * 0.62, -ch * 0.36);
-        ctx.lineTo(cw * 0.5, ch * 0.42);
-        ctx.closePath();
-        const crownGrad = ctx.createLinearGradient(0, -ch * 0.6, 0, ch * 0.45);
-        crownGrad.addColorStop(0, '#fef08a');
-        crownGrad.addColorStop(0.55, '#facc15');
-        crownGrad.addColorStop(1, '#d97706');
-        ctx.fillStyle = crownGrad;
-        ctx.fill();
-        ctx.strokeStyle = '#1b1416';
-        ctx.lineWidth = 2.4;
-        ctx.lineJoin = 'round';
-        ctx.stroke();
-
-        // Crown base jewel band & 3 sparkling gems
-        ctx.fillStyle = '#dc2626';
-        ctx.beginPath();
-        ctx.arc(0, ch * 0.16, 2.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#38bdf8';
-        ctx.beginPath();
-        ctx.arc(-cw * 0.28, ch * 0.19, 1.9, 0, Math.PI * 2);
-        ctx.arc(cw * 0.28, ch * 0.19, 1.9, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-
-        // 2 gently rising golden sparkle motes
-        if (this.h.getGraphicsQuality() !== 'low') {
-          for (let s = 0; s < 2; s += 1) {
-            const cycle = (elapsedSec * 1.15 + phaseSeed * 0.2 + s * 0.5) % 1;
-            const sx =
-              enemy.x + Math.sin(elapsedSec * 3.1 + s * 3.2 + phaseSeed) * (enemy.radius * 0.95);
-            const sy = enemy.y + enemy.radius * 0.3 - cycle * (enemy.radius * 2.1);
-            const alpha = Math.sin(cycle * Math.PI) * 0.9;
-            if (alpha > 0.08) {
-              const r = 3.2;
-              ctx.save();
-              ctx.globalAlpha = alpha;
-              ctx.fillStyle = '#fef08a';
-              ctx.beginPath();
-              ctx.moveTo(sx, sy - r);
-              ctx.lineTo(sx + r * 0.35, sy - r * 0.35);
-              ctx.lineTo(sx + r, sy);
-              ctx.lineTo(sx + r * 0.35, sy + r * 0.35);
-              ctx.lineTo(sx, sy + r);
-              ctx.lineTo(sx - r * 0.35, sy + r * 0.35);
-              ctx.lineTo(sx - r, sy);
-              ctx.lineTo(sx - r * 0.35, sy - r * 0.35);
-              ctx.closePath();
-              ctx.fill();
-              ctx.restore();
-            }
-          }
-        }
-      }
-
-      // Cozy biome micro-behavior visual: Clam Snapper closed shell shield arc
-      if (!bossDef && enemy.defId === 'clam_snapper' && enemy.shellClosed) {
-        ctx.beginPath();
-        ctx.arc(enemy.x, enemy.y - hop, enemy.radius + 8, 0, Math.PI * 2);
-        ctx.strokeStyle = '#93c5fd';
-        ctx.lineWidth = 3.2;
-        ctx.setLineDash([6, 4]);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.fillStyle = '#e0f2fe';
-        ctx.strokeStyle = '#1e3a8a';
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.arc(
-          enemy.x + enemy.radius * 0.9,
-          enemy.y - enemy.radius * 0.9 - hop,
-          8.5,
-          0,
-          Math.PI * 2,
-        );
-        ctx.fill();
-        ctx.stroke();
-        ctx.font = '800 9px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('🛡️', enemy.x + enemy.radius * 0.9, enemy.y - enemy.radius * 0.9 - hop);
-      }
-
-      // Sleek HP bar underneath enemy (Boss HP is rendered prominently in the top HUD Boss Bar)
-      if (!bossDef && (enemy.isElite || enemy.hp < enemy.maxHp)) {
-        const barW = Math.max(enemy.isElite ? 48 : 36, enemy.radius * 2.15);
-        const barH = enemy.isElite ? 8.5 : 7;
-        const bx = enemy.x - barW / 2;
-        const by = enemy.y + enemy.radius + 11;
-        const ratio = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
-
-        ctx.fillStyle = enemy.isElite ? '#facc15' : '#1b1416';
-        this.h.fillRoundedRect(
-          ctx,
-          bx - (enemy.isElite ? 2.2 : 1.5),
-          by - (enemy.isElite ? 2.2 : 1.5),
-          barW + (enemy.isElite ? 4.4 : 3),
-          barH + (enemy.isElite ? 4.4 : 3),
-          3.5,
-        );
-        if (enemy.isElite) {
-          ctx.fillStyle = '#1b1416';
-          this.h.fillRoundedRect(ctx, bx - 1, by - 1, barW + 2, barH + 2, 2.5);
-        }
-        ctx.fillStyle = enemy.isElite ? '#f59e0b' : '#dc2626';
-        this.h.fillRoundedRect(ctx, bx, by, Math.max(2, barW * ratio), barH, 2);
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'top';
-        ctx.font = '800 9px ui-monospace, SFMono-Regular, monospace';
-        ctx.fillStyle = enemy.isElite ? '#fef08a' : '#ffffff';
-        ctx.fillText(String(Math.ceil(enemy.hp)), enemy.x, by + barH + 2);
       }
       ctx.restore();
     }
+
+    // Zero-GC elemental micro-particles (<=3 tiny dots) for Fire & Ice monsters
+    if (anim && !bossDef && this.h.getGraphicsQuality() !== 'low') {
+      const isFire =
+        anim.style === 'bounce_fiery' ||
+        anim.style === 'sizzle_pulse' ||
+        anim.style === 'hover_flap';
+      for (let p = 0; p < 3; p += 1) {
+        const cycle = (elapsedSec * 1.45 + phaseSeed * 0.13 + p * 0.33) % 1;
+        const px =
+          enemy.x + Math.sin(elapsedSec * 2.8 + p * 2.1 + phaseSeed) * (enemy.radius * 0.78);
+        const py = isFire
+          ? enemy.y + enemy.radius * 0.25 - cycle * (enemy.radius * 1.65)
+          : enemy.y - enemy.radius * 0.7 + cycle * (enemy.radius * 1.5);
+        const alpha = Math.sin(cycle * Math.PI) * 0.82;
+        if (alpha > 0.05) {
+          ctx.fillStyle = isFire
+            ? p === 0
+              ? `rgba(254, 240, 138, ${alpha.toFixed(2)})`
+              : `rgba(249, 115, 22, ${alpha.toFixed(2)})`
+            : p === 0
+              ? `rgba(255, 255, 255, ${alpha.toFixed(2)})`
+              : `rgba(125, 211, 252, ${alpha.toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(px, py, isFire ? 2.4 : 2.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    // Golden Elite overhead hand-drawn crown + rising golden star sparkles (Bosses wear bespoke crowns in their sprite art)
+    if (enemy.isElite && !bossDef) {
+      const crownBob = Math.sin(elapsedSec * 6.5 + phaseSeed) * 2.4;
+      const crownX = enemy.x;
+      const crownY = enemy.y - enemy.radius * 1.52 - hop + crownBob;
+      const cw = Math.max(20, enemy.radius * 0.88);
+      const ch = cw * 0.62;
+
+      ctx.save();
+      ctx.translate(crownX, crownY);
+      ctx.scale(emergeScale, emergeScale);
+      // Hand-drawn 3-peak golden crown with dark ink outline
+      ctx.beginPath();
+      ctx.moveTo(-cw * 0.5, ch * 0.42);
+      ctx.lineTo(-cw * 0.62, -ch * 0.36);
+      ctx.lineTo(-cw * 0.22, ch * 0.02);
+      ctx.lineTo(0, -ch * 0.58);
+      ctx.lineTo(cw * 0.22, ch * 0.02);
+      ctx.lineTo(cw * 0.62, -ch * 0.36);
+      ctx.lineTo(cw * 0.5, ch * 0.42);
+      ctx.closePath();
+      ctx.fillStyle = '#facc15';
+      ctx.fill();
+      ctx.save();
+      ctx.clip();
+      drawCachedLinearBand(
+        ctx,
+        -cw * 0.65,
+        -ch * 0.6,
+        cw * 1.3,
+        ch * 1.05,
+        'vertical',
+        'elite_crown',
+        ELITE_CROWN_STOPS,
+        1,
+      );
+      ctx.restore();
+      ctx.strokeStyle = '#1b1416';
+      ctx.lineWidth = 2.4;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+
+      // Crown base jewel band & 3 sparkling gems
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath();
+      ctx.arc(0, ch * 0.16, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(-cw * 0.28, ch * 0.19, 1.9, 0, Math.PI * 2);
+      ctx.arc(cw * 0.28, ch * 0.19, 1.9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 2 gently rising golden sparkle motes
+      if (this.h.getGraphicsQuality() !== 'low') {
+        for (let s = 0; s < 2; s += 1) {
+          const cycle = (elapsedSec * 1.15 + phaseSeed * 0.2 + s * 0.5) % 1;
+          const sx =
+            enemy.x + Math.sin(elapsedSec * 3.1 + s * 3.2 + phaseSeed) * (enemy.radius * 0.95);
+          const sy = enemy.y + enemy.radius * 0.3 - cycle * (enemy.radius * 2.1);
+          const alpha = Math.sin(cycle * Math.PI) * 0.9;
+          if (alpha > 0.08) {
+            const r = 3.2;
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = '#fef08a';
+            ctx.beginPath();
+            ctx.moveTo(sx, sy - r);
+            ctx.lineTo(sx + r * 0.35, sy - r * 0.35);
+            ctx.lineTo(sx + r, sy);
+            ctx.lineTo(sx + r * 0.35, sy + r * 0.35);
+            ctx.lineTo(sx, sy + r);
+            ctx.lineTo(sx - r * 0.35, sy + r * 0.35);
+            ctx.lineTo(sx - r, sy);
+            ctx.lineTo(sx - r * 0.35, sy - r * 0.35);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+      }
+    }
+
+    // Cozy biome micro-behavior visual: Clam Snapper closed shell shield arc
+    if (!bossDef && enemy.defId === 'clam_snapper' && enemy.shellClosed) {
+      ctx.beginPath();
+      ctx.arc(enemy.x, enemy.y - hop, enemy.radius + 8, 0, Math.PI * 2);
+      ctx.strokeStyle = '#93c5fd';
+      ctx.lineWidth = 3.2;
+      ctx.setLineDash([6, 4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#e0f2fe';
+      ctx.strokeStyle = '#1e3a8a';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(
+        enemy.x + enemy.radius * 0.9,
+        enemy.y - enemy.radius * 0.9 - hop,
+        8.5,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+      ctx.stroke();
+      ctx.font = '800 9px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🛡️', enemy.x + enemy.radius * 0.9, enemy.y - enemy.radius * 0.9 - hop);
+    }
+
+    // Sleek HP bar underneath enemy (Boss HP is rendered prominently in the top HUD Boss Bar)
+    if (!bossDef && (enemy.isElite || enemy.hp < enemy.maxHp)) {
+      const barW = Math.max(enemy.isElite ? 48 : 36, enemy.radius * 2.15);
+      const barH = enemy.isElite ? 8.5 : 7;
+      const bx = enemy.x - barW / 2;
+      const by = enemy.y + enemy.radius + 11;
+      const ratio = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
+
+      ctx.fillStyle = enemy.isElite ? '#facc15' : '#1b1416';
+      this.h.fillRoundedRect(
+        ctx,
+        bx - (enemy.isElite ? 2.2 : 1.5),
+        by - (enemy.isElite ? 2.2 : 1.5),
+        barW + (enemy.isElite ? 4.4 : 3),
+        barH + (enemy.isElite ? 4.4 : 3),
+        3.5,
+      );
+      if (enemy.isElite) {
+        ctx.fillStyle = '#1b1416';
+        this.h.fillRoundedRect(ctx, bx - 1, by - 1, barW + 2, barH + 2, 2.5);
+      }
+      ctx.fillStyle = enemy.isElite ? '#f59e0b' : '#dc2626';
+      this.h.fillRoundedRect(ctx, bx, by, Math.max(2, barW * ratio), barH, 2);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.font = '800 9px ui-monospace, SFMono-Regular, monospace';
+      ctx.fillStyle = enemy.isElite ? '#fef08a' : '#ffffff';
+      ctx.fillText(String(Math.ceil(enemy.hp)), enemy.x, by + barH + 2);
+    }
+    ctx.restore();
   }
 
   drawPlayer(
@@ -1797,18 +1955,19 @@ export class EntityRenderer {
       0.46,
     );
 
-    // Wok Fever fiery stove aura + rising embers
+    // Wok Fever fiery stove aura + rising embers (cached offscreen radial sprite)
     if (showWeapon && feverRemainingSec > 0) {
       const fp = 0.5 + 0.5 * Math.sin(elapsedSec * 15);
       ctx.save();
-      const grad = ctx.createRadialGradient(x, y, 4, x, y, radius + 24 + fp * 5);
-      grad.addColorStop(0, 'rgba(251, 146, 60, 0.34)');
-      grad.addColorStop(0.65, 'rgba(249, 115, 22, 0.16)');
-      grad.addColorStop(1, 'rgba(249, 115, 22, 0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(x, y, radius + 24 + fp * 5, 0, Math.PI * 2);
-      ctx.fill();
+      drawCachedRadialGradient(
+        ctx,
+        x,
+        y,
+        radius + 24 + fp * 5,
+        'wok_fever_aura',
+        WOK_FEVER_AURA_STOPS,
+        1,
+      );
       ctx.strokeStyle = `rgba(251, 146, 60, ${(0.55 + fp * 0.35).toFixed(2)})`;
       ctx.lineWidth = 2.4;
       ctx.setLineDash([7, 5]);
@@ -1951,40 +2110,29 @@ export class EntityRenderer {
           ctx.strokeRect(radius + 11, -4.5, 4.5, 9);
         }
 
-        // Cleaver blade metallic gradient per evolution tier
-        const bladeGrad = ctx.createLinearGradient(
-          radius + 13,
-          -bladeHalfH,
-          radius + bladeReach,
-          bladeHalfH + 1,
-        );
-        if (cleaverTier === 3) {
-          bladeGrad.addColorStop(0, '#4f46e5');
-          bladeGrad.addColorStop(0.45, '#a855f7');
-          bladeGrad.addColorStop(0.82, '#e0e7ff');
-          bladeGrad.addColorStop(1, '#fde047');
-        } else if (cleaverTier === 2) {
-          bladeGrad.addColorStop(0, '#d97706');
-          bladeGrad.addColorStop(0.5, '#fef08a');
-          bladeGrad.addColorStop(1, '#f59e0b');
-        } else if (cleaverTier === 1) {
-          bladeGrad.addColorStop(0, '#94a3b8');
-          bladeGrad.addColorStop(0.5, '#f0f9ff');
-          bladeGrad.addColorStop(1, '#7dd3fc');
-        } else {
-          bladeGrad.addColorStop(0, '#cbd5e1');
-          bladeGrad.addColorStop(0.55, '#f8fafc');
-          bladeGrad.addColorStop(1, '#94a3b8');
-        }
-
-        ctx.fillStyle = bladeGrad;
+        // Cleaver blade metallic gradient per evolution tier (cached horizontal band)
         ctx.beginPath();
         ctx.moveTo(radius + 13, -5);
         ctx.lineTo(radius + bladeReach, -bladeHalfH);
         ctx.lineTo(radius + bladeReach, bladeHalfH + 1);
         ctx.lineTo(radius + 13, 7.5);
         ctx.closePath();
+        ctx.fillStyle = '#cbd5e1';
         ctx.fill();
+        ctx.save();
+        ctx.clip();
+        drawCachedLinearBand(
+          ctx,
+          radius + 13,
+          -bladeHalfH,
+          bladeReach - 13,
+          bladeHalfH * 2 + 2,
+          'horizontal',
+          `cleaver_blade_t${cleaverTier}`,
+          CLEAVER_BLADE_STOPS[cleaverTier],
+          1,
+        );
+        ctx.restore();
         ctx.stroke();
 
         // Golden ornamental spine trim on Tier 2 & 3
@@ -2043,30 +2191,34 @@ export class EntityRenderer {
   /**
    * 2.5D Painter's Algorithm Y-depth pass across dungeon pillars, chests, enemies, and Chef Knight
    * so entities naturally overlap back-to-front by their grounded foot Y coordinate.
+   * Reuses class-level `depthItems` buffer and calls single-entity drawers with zero per-entity array allocations.
    */
   drawDungeonDepthSorted(ctx: CanvasRenderingContext2D, payload: SceneRenderPayload): void {
-    type DepthItem =
-      | { readonly kind: 'obstacle'; readonly y: number; readonly obs: RectObstacle }
-      | { readonly kind: 'chest'; readonly y: number; readonly chest: DungeonChestEntity }
-      | { readonly kind: 'curio'; readonly y: number; readonly curio: DungeonCurioEntity }
-      | { readonly kind: 'enemy'; readonly y: number; readonly enemy: EnemyEntity }
-      | { readonly kind: 'player'; readonly y: number };
+    const items = this.depthItems;
+    items.length = 0;
 
-    const items: DepthItem[] = [];
-    for (const obs of payload.layout.obstacles) {
+    const obstacles = payload.layout.obstacles;
+    for (let i = 0; i < obstacles.length; i += 1) {
+      const obs = obstacles[i]!;
       items.push({ kind: 'obstacle', y: obs.y + obs.height, obs });
     }
-    for (const chest of payload.chests) {
+    const chests = payload.chests;
+    for (let i = 0; i < chests.length; i += 1) {
+      const chest = chests[i]!;
       items.push({ kind: 'chest', y: chest.y + chest.radius * 0.75, chest });
     }
     if (payload.curios) {
-      for (const curio of payload.curios) {
+      const curios = payload.curios;
+      for (let i = 0; i < curios.length; i += 1) {
+        const curio = curios[i]!;
         if (!curio.opened) {
           items.push({ kind: 'curio', y: curio.y + curio.radius * 0.75, curio });
         }
       }
     }
-    for (const enemy of payload.enemies) {
+    const enemies = payload.enemies;
+    for (let i = 0; i < enemies.length; i += 1) {
+      const enemy = enemies[i]!;
       items.push({ kind: 'enemy', y: enemy.y + enemy.radius * 0.9, enemy });
     }
     items.push({
@@ -2077,17 +2229,18 @@ export class EntityRenderer {
     items.sort((a, b) => a.y - b.y);
 
     const latestSlash = payload.slashEffects[payload.slashEffects.length - 1] ?? null;
+    const chestPulse = 0.5 + 0.5 * Math.sin(payload.elapsedSec * 6);
 
     for (let i = 0; i < items.length; i += 1) {
       const item = items[i]!;
       if (item.kind === 'obstacle') {
-        this.drawObstacles(ctx, [item.obs], payload.layout.biomeId, true);
+        this.drawSingleObstacle(ctx, item.obs, payload.layout.biomeId, true);
       } else if (item.kind === 'chest') {
-        this.drawChests(ctx, [item.chest], payload.elapsedSec);
+        this.drawSingleChest(ctx, item.chest, payload.elapsedSec, chestPulse);
       } else if (item.kind === 'curio') {
         this.drawCurio(ctx, item.curio, payload.elapsedSec);
       } else if (item.kind === 'enemy') {
-        this.drawEnemies(ctx, [item.enemy], payload.elapsedSec);
+        this.drawSingleEnemy(ctx, item.enemy, payload.elapsedSec);
       } else {
         this.drawPlayer(
           ctx,
@@ -2110,8 +2263,6 @@ export class EntityRenderer {
   }
 
   /** Renders one-slash smashable Random Dungeon Curios using bespoke hand-drawn 256×256 transparent WebP art. */
-
-  /** Renders one-slash smashable Random Dungeon Curios using bespoke hand-drawn 256×256 transparent WebP art. */
   drawCurio(ctx: CanvasRenderingContext2D, curio: DungeonCurioEntity, elapsedSec: number): void {
     if (curio.opened) return;
     const { x, y, kind } = curio;
@@ -2119,54 +2270,7 @@ export class EntityRenderer {
     const bobY = Math.sin(elapsedSec * 3.8) * 3.2;
     const breath = 1 + Math.sin(elapsedSec * 4.4) * 0.032;
 
-    const palette: Record<
-      DungeonCurioEntity['kind'],
-      { glow: string; ring: string; spark: string; badgeBg: string; label: string }
-    > = {
-      ingredient_pot: {
-        glow: 'rgba(250, 204, 21, 0.34)',
-        ring: 'rgba(254, 240, 138, 0.78)',
-        spark: '#fef08a',
-        badgeBg: '#78350f',
-        label: '🏺 食材瓮',
-      },
-      time_hourglass: {
-        glow: 'rgba(56, 189, 248, 0.34)',
-        ring: 'rgba(125, 211, 252, 0.8)',
-        spark: '#7dd3fc',
-        badgeBg: '#0c4a6e',
-        label: '⏳ 时间沙漏',
-      },
-      spice_barrel: {
-        glow: 'rgba(192, 132, 252, 0.34)',
-        ring: 'rgba(216, 180, 254, 0.8)',
-        spark: '#e9d5ff',
-        badgeBg: '#4c1d95',
-        label: '🌶️ 香料木桶',
-      },
-      healing_soup_pot: {
-        glow: 'rgba(74, 222, 128, 0.34)',
-        ring: 'rgba(134, 239, 172, 0.8)',
-        spark: '#86efac',
-        badgeBg: '#14532d',
-        label: '🍲 高汤锅',
-      },
-      magnet_brazier: {
-        glow: 'rgba(45, 212, 191, 0.34)',
-        ring: 'rgba(94, 234, 212, 0.82)',
-        spark: '#5eead4',
-        badgeBg: '#134e4a',
-        label: '🧲 磁力炉',
-      },
-      chili_jar: {
-        glow: 'rgba(249, 115, 22, 0.38)',
-        ring: 'rgba(253, 186, 116, 0.85)',
-        spark: '#fdba74',
-        badgeBg: '#7c2d12',
-        label: '🔥 辣椒罐',
-      },
-    };
-    const meta = palette[kind];
+    const meta = CURIO_PALETTE[kind];
     const sprite = this.h.assets.getReady(getCurioSpriteUrl(kind));
     const footY = y + 20;
     const drawSize = 72;

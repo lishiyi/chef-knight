@@ -13,6 +13,7 @@ import {
   hasIngredientsForRecipe,
   INGREDIENTS_BY_ID,
   RECIPES_BY_ID,
+  type TrophyBonusTotals,
   type WeaponId,
 } from '@/data';
 import type { CanvasRenderer } from '@/game/render';
@@ -82,6 +83,10 @@ export interface SnapshotBuildContext {
   readonly cachedCanAffordActive: boolean;
   readonly cachedHasAlternativeCookable: boolean;
   readonly cachedTotalCookedDishes: number;
+  readonly cachedAffordableSkillCount?: number;
+  readonly cachedTrophyBonuses?: TrophyBonusTotals;
+  readonly cachedReunionFeast?: ReunionFeastSnapshot;
+  readonly cachedGourmetCritic?: GourmetCriticSnapshot;
   readonly lateTierUnlocked: boolean;
   readonly endgameTierUnlocked: boolean;
   readonly moveSpeedMult: number;
@@ -363,12 +368,10 @@ export function buildGameSnapshot(ctx: SnapshotBuildContext): ReadonlyGameSnapsh
     selectedBiomeId: saveData.selectedBiomeId,
     introSeen: saveData.introSeen,
     endingSeen: saveData.endingSeen,
-    reunionFeast: buildReunionFeastSnapshot(saveData),
-    gourmetCritic: buildGourmetCriticSnapshot(
-      saveData,
-      effectiveStats.dishPriceMult,
-      criticCelebrateTimerSec,
-    ),
+    reunionFeast: ctx.cachedReunionFeast ?? buildReunionFeastSnapshot(saveData),
+    gourmetCritic:
+      ctx.cachedGourmetCritic ??
+      buildGourmetCriticSnapshot(saveData, effectiveStats.dishPriceMult, criticCelebrateTimerSec),
     effectiveStats,
     player: {
       x: Math.round(player.x * 10) / 10,
@@ -431,12 +434,14 @@ export function buildGameSnapshot(ctx: SnapshotBuildContext): ReadonlyGameSnapsh
     activeWeaponUnlockId,
     activeQuests: saveData.activeQuests.map((q) => ({ ...q })),
     claimableQuestCount: progressionSystem.countClaimable(saveData.activeQuests),
-    affordableSkillCount: countAffordableSkills(
-      saveData.skillLevels,
-      saveData.currencies,
-      lateTierUnlocked,
-      endgameTierUnlocked,
-    ),
+    affordableSkillCount:
+      ctx.cachedAffordableSkillCount ??
+      countAffordableSkills(
+        saveData.skillLevels,
+        saveData.currencies,
+        lateTierUnlocked,
+        endgameTierUnlocked,
+      ),
     hasExistingSaveProgress,
     totalRunsCompleted: saveData.totalRunsCompleted,
     businessDay: Math.max(1, saveData.businessDay),
@@ -446,7 +451,8 @@ export function buildGameSnapshot(ctx: SnapshotBuildContext): ReadonlyGameSnapsh
     biomeBestRecords: { ...saveData.biomeBestRecords },
     collectedTrophies: { ...saveData.collectedTrophies },
     trophyPityCounts: { ...saveData.trophyPityCounts },
-    trophyBonuses: computeTrophyBonuses(Object.keys(saveData.collectedTrophies)),
+    trophyBonuses:
+      ctx.cachedTrophyBonuses ?? computeTrophyBonuses(Object.keys(saveData.collectedTrophies)),
     recipeCookCounts: { ...saveData.recipeCookCounts },
     controlMode: saveData.settings.controlMode,
     autoAttack: saveData.settings.autoAttack,

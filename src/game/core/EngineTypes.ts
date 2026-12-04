@@ -187,6 +187,13 @@ export interface EngineControllerContext {
   creditSpiceBags(amount: number): void;
   creditIngredient(ingredientId: string, quantity: number): void;
   getLayerDamageMult(): number;
+  getEffectiveKitchenSpeeds(recipeId?: string): {
+    readonly cookSpeedMult: number;
+    readonly serveSpeedMult: number;
+  };
+  invalidateDerivedCaches(
+    scope?: 'all' | { skills?: boolean; trophies?: boolean; feast?: boolean; critic?: boolean },
+  ): void;
   getReunionFeastSnapshot(): ReunionFeastSnapshot;
   buildKitchenLayout(): SceneLayout;
   loadSceneLayout(layout: SceneLayout): void;

@@ -4,6 +4,7 @@ import {
   type BiomeId,
   CRITIC_COOLDOWN_DAYS,
   CRITIC_REPUTATION_TIP_BONUS,
+  CRITIC_STAY_DAYS,
   canGourmetCriticArrive,
   computeGourmetCriticReward,
   getHighestUnlockedBiomeOrder,
@@ -59,6 +60,7 @@ export class KitchenController {
     }
     this.ctx.kitchenCacheDirty = true;
     this.ctx.saveData.endingSeen = true;
+    this.ctx.invalidateDerivedCaches({ feast: true });
     this.ctx.activeModal = 'ending';
     this.ctx.sound.play('result_victory');
     this.ctx.saveManager.flushNow(this.ctx.saveData);
@@ -109,11 +111,12 @@ export class KitchenController {
     }
 
     const player = this.ctx.movementSystem.getPlayerState();
+    const kitchenSpeeds = this.ctx.getEffectiveKitchenSpeeds(targetRecipeId);
     const result = this.ctx.cookingSystem.tryStartCooking({
       recipeId: targetRecipeId,
       unlockedRecipes: this.ctx.saveData.unlockedRecipes,
       inventory: this.ctx.saveData.inventory,
-      cookSpeedMult: this.ctx.effectiveStats.cookSpeedMult,
+      cookSpeedMult: kitchenSpeeds.cookSpeedMult,
       sourceX: player.x,
       sourceY: player.y,
       onCookStarted: (recipe) => this.handleCookStarted(recipe),
@@ -192,11 +195,12 @@ export class KitchenController {
       : counterZone
         ? counterZone.y + counterZone.height * 0.68
         : 440;
+    const kitchenSpeeds = this.ctx.getEffectiveKitchenSpeeds();
     const result = this.ctx.cookingSystem.tryServeOne({
       cookedDishes: this.ctx.saveData.cookedDishes,
       recipeCookCounts: this.ctx.saveData.recipeCookCounts,
       dishPriceMult: this.ctx.effectiveStats.dishPriceMult,
-      serveSpeedMult: this.ctx.effectiveStats.serveSpeedMult,
+      serveSpeedMult: kitchenSpeeds.serveSpeedMult,
       masterSpiceLevel: this.ctx.effectiveStats.masterSpiceLevel,
       featuredRecipeId: this.ctx.featuredRecipeId,
       priorityRecipeIds: this.getPriorityCriticServeRecipeIds(),
@@ -219,7 +223,7 @@ export class KitchenController {
     return false;
   }
 
-  /** Voluntarily dismisses the visiting Gourmet Critic with zero penalty (enters 2-day cooldown). */
+  /** Voluntarily dismisses the visiting Gourmet Critic with zero penalty (enters cooldown). */
   dismissGourmetCritic(): boolean {
     const critic = this.ctx.saveData.gourmetCritic;
     if (!critic || !critic.active) {
@@ -231,9 +235,12 @@ export class KitchenController {
       active: false,
       nextEligibleDay: day + CRITIC_COOLDOWN_DAYS,
     };
+    this.ctx.invalidateDerivedCaches({ critic: true });
     this.ctx.saveManager.markDirty();
     this.ctx.sound.play('ui_click');
-    this.ctx.showNotice('🎩 美食评论家礼貌致意离场，2 个营业日后再携新特单来访');
+    this.ctx.showNotice(
+      `🎩 美食评论家礼貌致意离场，${CRITIC_COOLDOWN_DAYS} 个营业日后再携新特单来访`,
+    );
     this.ctx.markSnapshotDirty();
     this.ctx.flushSnapshotNow();
     return true;
@@ -498,6 +505,7 @@ export class KitchenController {
         ...critic,
         items: updatedItems,
       };
+      this.ctx.invalidateDerivedCaches({ critic: true });
       this.ctx.saveManager.markDirty();
       this.ctx.renderer.effects.spawnFloatingText({
         x: fxX,
@@ -533,6 +541,7 @@ export class KitchenController {
     };
     this.ctx.criticCelebrateTimerSec = 6.0;
     this.ctx.kitchenCacheDirty = true;
+    this.ctx.invalidateDerivedCaches({ critic: true, skills: true });
     this.ctx.saveManager.markDirty();
 
     this.ctx.eventBus.emit('currency:changed', {
@@ -583,16 +592,17 @@ export class KitchenController {
     const existing = this.ctx.saveData.gourmetCritic;
 
     if (existing?.active) {
-      // Stays patiently across 3 full business days (arrivedDay .. expiresAfterDay)
+      // Stays patiently across CRITIC_STAY_DAYS full business days (arrivedDay .. expiresAfterDay)
       if (day <= existing.expiresAfterDay) {
         return;
       }
-      // Expired naturally after 3 business days -> zero penalty, 2-day cooldown
+      // Expired naturally -> zero penalty, enters cooldown
       this.ctx.saveData.gourmetCritic = {
         ...existing,
         active: false,
         nextEligibleDay: day + CRITIC_COOLDOWN_DAYS,
       };
+      this.ctx.invalidateDerivedCaches({ critic: true });
       this.ctx.saveManager.markDirty();
       return;
     }
@@ -614,9 +624,10 @@ export class KitchenController {
       });
       if (rolled) {
         this.ctx.saveData.gourmetCritic = rolled;
+        this.ctx.invalidateDerivedCaches({ critic: true });
         this.ctx.saveManager.markDirty();
         this.ctx.showNotice(
-          '🎩 美食评论家到访厨房！本次停留 3 个营业日，完成双菜品鉴可获丰厚赏金与三星口碑',
+          `🎩 美食评论家到访厨房！本次停留 ${CRITIC_STAY_DAYS} 个营业日，完成双菜品鉴可获丰厚赏金与三星口碑`,
         );
       }
     }

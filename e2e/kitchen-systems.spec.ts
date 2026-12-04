@@ -31,8 +31,8 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     await page.keyboard.press('Backquote');
     await page.getByTestId('debug-spawn-vip').click();
     await page.keyboard.press('Backquote');
-    await page.waitForTimeout(450);
     if (SCREENSHOT_DIR) {
+      await page.waitForTimeout(450);
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_vip_customer.png') });
     }
 
@@ -41,7 +41,7 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     await page.getByTestId('debug-biome-fungal_foyer').click();
     await page.getByTestId('debug-spawn-curio').click();
     await page.keyboard.press('Backquote');
-    await page.waitForTimeout(350);
+    await expect(page.getByTestId('dungeon-status-strip')).toBeVisible();
     // Verify multi-room minimap (when 1–2 random side rooms spawn) shows 2–3 rooms and never overlaps status strip
     const minimap = page.getByTestId('hud-dungeon-minimap');
     const minimapVisible = await minimap.isVisible().catch(() => false);
@@ -57,6 +57,7 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
       expect(minimapBox!.x).toBeGreaterThanOrEqual(stripBoxBefore!.x + stripBoxBefore!.width - 2);
     }
     if (SCREENSHOT_DIR) {
+      await page.waitForTimeout(350);
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_dungeon_curio.png') });
     }
 
@@ -84,8 +85,8 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     await page.getByRole('button', { name: /无敌锁血: 关/ }).click();
     await page.getByRole('button', { name: /\+ 召唤食人花/ }).click();
     await page.keyboard.press('Backquote');
-    await page.waitForTimeout(380);
     if (SCREENSHOT_DIR) {
+      await page.waitForTimeout(380);
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_carnivorous_telegraph.png') });
     }
 
@@ -327,10 +328,10 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     // Verify spice bag count displays pure number without '×' prefix
     await expect(page.getByTestId('hud-spice-bags')).toHaveText('2');
     await page.waitForLoadState('networkidle');
-    await page.waitForTimeout(450);
 
     // 1) Capture Kitchen with Trophy Cabinet centerpiece + compact currency bar + 6 miniature trophies
     if (SCREENSHOT_DIR) {
+      await page.waitForTimeout(450);
       await page.screenshot({
         path: path.join(SCREENSHOT_DIR, 'e2e_kitchen_trophy_cabinet.png'),
       });
@@ -476,8 +477,8 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     await expect(page.getByTestId('hud-boss-bar')).toBeVisible();
     // Dungeon HP bar displays pure chef hats with ZERO numeric text
     await expect(page.getByTestId('hud-hp')).toHaveText('');
-    await page.waitForTimeout(1150);
     if (SCREENSHOT_DIR) {
+      await page.waitForTimeout(1150);
       await page.screenshot({
         path: path.join(SCREENSHOT_DIR, 'e2e_sewer_trap.png'),
       });
@@ -551,8 +552,8 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     await page.getByTestId('trophy-cabinet-close-btn').click();
     await expect(page.getByTestId('trophy-cabinet-modal')).toBeHidden();
 
-    await page.waitForTimeout(350);
     if (SCREENSHOT_DIR) {
+      await page.waitForTimeout(350);
       await page.screenshot({
         path: path.join(SCREENSHOT_DIR, 'e2e_kitchen_critic.png'),
       });

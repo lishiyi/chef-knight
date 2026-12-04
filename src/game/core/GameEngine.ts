@@ -22,6 +22,7 @@ import {
   type BossId,
   type ControlMode,
   type CurrencyType,
+  computeTrophyBonuses,
   computeUnlockedWeaponIds,
   type DataValidationResult,
   ENEMIES_BY_ID,
@@ -33,6 +34,7 @@ import {
   type RecipeDef,
   SIGNATURE_SKILLS_BY_ID,
   type SignatureSkillId,
+  type TrophyBonusTotals,
   t,
   validateGameData,
   WEAPONS,
@@ -46,6 +48,7 @@ import {
   canAffordRecipe,
   computeEffectiveStats,
   computeLayerMoraleDamageMult,
+  countAffordableSkills,
   distancePointToRect,
   getBestAffordableRecipeId,
   getHighestUnlockedRecipeId,
@@ -183,6 +186,16 @@ export class GameEngine {
   private cachedBestCarriedId: string | null = null;
   private cachedBestCarriedIcon: string | null = null;
   private cachedCarriedDishStack: string[] = [];
+
+  // Dirty-flag caches for low-frequency snapshot derivations (reused by reference on 20Hz dungeon ticks)
+  private affordableSkillCountDirty = true;
+  private cachedAffordableSkillCount = 0;
+  private trophyBonusesDirty = true;
+  private cachedTrophyBonuses: TrophyBonusTotals | null = null;
+  private reunionFeastDirty = true;
+  private cachedReunionFeast: ReunionFeastSnapshot | null = null;
+  private gourmetCriticDirty = true;
+  private cachedGourmetCritic: GourmetCriticSnapshot | null = null;
 
   private rafId: number | null = null;
   private running = false;
@@ -392,6 +405,8 @@ export class GameEngine {
       creditSpiceBags: (amt) => self.creditSpiceBags(amt),
       creditIngredient: (id, qty) => self.creditIngredient(id, qty),
       getLayerDamageMult: () => self.getLayerDamageMult(),
+      getEffectiveKitchenSpeeds: (recipeId) => self.getEffectiveKitchenSpeeds(recipeId),
+      invalidateDerivedCaches: (scope) => self.invalidateDerivedCaches(scope),
       getReunionFeastSnapshot: () => self.getReunionFeastSnapshot(),
       buildKitchenLayout: () => self.buildKitchenLayout(),
       loadSceneLayout: (l) => self.loadSceneLayout(l),
@@ -711,6 +726,7 @@ export class GameEngine {
     if (transitioned) {
       if (target === 'dungeon') {
         this.saveData.businessDay = Math.max(1, this.saveData.businessDay) + 1;
+        this.invalidateDerivedCaches({ critic: true });
         this.saveManager.markDirty();
       }
       if (target === 'kitchen' && (prevScene === 'dungeon' || prevScene === 'result')) {
@@ -744,8 +760,54 @@ export class GameEngine {
     return transitioned;
   }
 
+  invalidateDerivedCaches(
+    scope:
+      | 'all'
+      | { skills?: boolean; trophies?: boolean; feast?: boolean; critic?: boolean } = 'all',
+  ): void {
+    if (scope === 'all') {
+      this.affordableSkillCountDirty = true;
+      this.trophyBonusesDirty = true;
+      this.reunionFeastDirty = true;
+      this.gourmetCriticDirty = true;
+      return;
+    }
+    if (scope.skills) this.affordableSkillCountDirty = true;
+    if (scope.trophies) this.trophyBonusesDirty = true;
+    if (scope.feast) this.reunionFeastDirty = true;
+    if (scope.critic) this.gourmetCriticDirty = true;
+  }
+
+  private getAffordableSkillCount(): number {
+    if (this.affordableSkillCountDirty) {
+      this.affordableSkillCountDirty = false;
+      this.cachedAffordableSkillCount = countAffordableSkills(
+        this.saveData.skillLevels,
+        this.saveData.currencies,
+        this.isLateTierUnlocked(),
+        this.isEndgameTierUnlocked(),
+      );
+    }
+    return this.cachedAffordableSkillCount;
+  }
+
+  private getTrophyBonuses(): TrophyBonusTotals {
+    if (this.trophyBonusesDirty || !this.cachedTrophyBonuses) {
+      this.trophyBonusesDirty = false;
+      this.cachedTrophyBonuses = computeTrophyBonuses(Object.keys(this.saveData.collectedTrophies));
+    }
+    return this.cachedTrophyBonuses;
+  }
+
   getReunionFeastSnapshot(): ReunionFeastSnapshot {
-    return buildReunionFeastSnapshot(this.saveData);
+    if (this.kitchenCacheDirty) {
+      this.refreshKitchenCacheIfDirty();
+    }
+    if (this.reunionFeastDirty || !this.cachedReunionFeast) {
+      this.reunionFeastDirty = false;
+      this.cachedReunionFeast = buildReunionFeastSnapshot(this.saveData);
+    }
+    return this.cachedReunionFeast;
   }
 
   hostReunionFeast(): boolean {
@@ -1442,6 +1504,10 @@ export class GameEngine {
       cachedCanAffordActive: this.cachedCanAffordActive,
       cachedHasAlternativeCookable: this.cachedHasAlternativeCookable,
       cachedTotalCookedDishes: this.cachedTotalCookedDishes,
+      cachedAffordableSkillCount: this.getAffordableSkillCount(),
+      cachedTrophyBonuses: this.getTrophyBonuses(),
+      cachedReunionFeast: this.getReunionFeastSnapshot(),
+      cachedGourmetCritic: this.getGourmetCriticSnapshot(),
       lateTierUnlocked: this.isLateTierUnlocked(),
       endgameTierUnlocked: this.isEndgameTierUnlocked(),
       moveSpeedMult: this.moveSpeedMult,
@@ -1571,6 +1637,7 @@ export class GameEngine {
     if (this.criticCelebrateTimerSec > 0) {
       this.criticCelebrateTimerSec = Math.max(0, this.criticCelebrateTimerSec - dtSec);
       if (this.criticCelebrateTimerSec === 0) {
+        this.invalidateDerivedCaches({ critic: true });
         this.markSnapshotDirty();
       }
     }
@@ -2250,6 +2317,7 @@ export class GameEngine {
       this.saveData.skillLevels,
       Object.keys(this.saveData.collectedTrophies),
     );
+    this.invalidateDerivedCaches({ skills: true, trophies: true, critic: true });
     this.combatSystem.syncPlayerStats(
       this.effectiveStats,
       this.damageDebugMult,
@@ -2440,6 +2508,14 @@ export class GameEngine {
       },
       'global',
     );
+
+    this.eventBus.on(
+      'currency:changed',
+      () => {
+        this.invalidateDerivedCaches({ skills: true });
+      },
+      'global',
+    );
   }
 
   getCurrentRoomExits(): readonly RoomExitDoor[] {
@@ -2567,11 +2643,18 @@ export class GameEngine {
   }
 
   private getGourmetCriticSnapshot(): GourmetCriticSnapshot {
-    return buildGourmetCriticSnapshot(
-      this.saveData,
-      this.effectiveStats.dishPriceMult,
-      this.criticCelebrateTimerSec,
-    );
+    if (this.kitchenCacheDirty) {
+      this.refreshKitchenCacheIfDirty();
+    }
+    if (this.gourmetCriticDirty || !this.cachedGourmetCritic) {
+      this.gourmetCriticDirty = false;
+      this.cachedGourmetCritic = buildGourmetCriticSnapshot(
+        this.saveData,
+        this.effectiveStats.dishPriceMult,
+        this.criticCelebrateTimerSec,
+      );
+    }
+    return this.cachedGourmetCritic;
   }
 
   private getLayerDamageMult(): number {
@@ -2626,11 +2709,14 @@ export class GameEngine {
       this.rollFeaturedRecipe();
     }
     this.kitchenCacheDirty = true;
+    this.invalidateDerivedCaches('all');
   }
 
   private refreshKitchenCacheIfDirty(): void {
     if (!this.kitchenCacheDirty) return;
     this.kitchenCacheDirty = false;
+    this.reunionFeastDirty = true;
+    this.gourmetCriticDirty = true;
     const selectedRecipe = RECIPES_BY_ID.get(this.saveData.selectedRecipeId);
     this.cachedCanAffordActive = selectedRecipe
       ? canAffordRecipe(selectedRecipe, this.saveData.inventory)
@@ -2755,9 +2841,9 @@ export class GameEngine {
     this.renderer.camera.snapTo(player.x, player.y, layout.width, layout.height);
   }
 
-  private isPressureLidActive(): boolean {
+  private isPressureLidActive(recipeId: string = this.saveData.selectedRecipeId): boolean {
     if (this.effectiveStats.pressureLidLevel <= 0) return false;
-    const recipe = RECIPES_BY_ID.get(this.saveData.selectedRecipeId);
+    const recipe = RECIPES_BY_ID.get(recipeId);
     if (!recipe || recipe.ingredients.length === 0) return false;
     let maxServings = Number.POSITIVE_INFINITY;
     for (const req of recipe.ingredients) {
@@ -2768,10 +2854,13 @@ export class GameEngine {
     return Number.isFinite(maxServings) && maxServings >= 5;
   }
 
-  private getEffectiveKitchenSpeeds(): { cookSpeedMult: number; serveSpeedMult: number } {
+  private getEffectiveKitchenSpeeds(recipeId?: string): {
+    cookSpeedMult: number;
+    serveSpeedMult: number;
+  } {
     let cookBonus = 0;
     let serveBonus = 0;
-    if (this.isPressureLidActive()) {
+    if (this.isPressureLidActive(recipeId)) {
       cookBonus += this.effectiveStats.pressureLidLevel * 0.15;
     }
     if (this.harvestRushRemainingSec > 0) {

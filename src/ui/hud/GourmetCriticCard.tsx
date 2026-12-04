@@ -1,0 +1,162 @@
+import { memo } from 'react';
+import {
+  type BiomeId,
+  CORE_SPRITES,
+  CRITIC_COOLDOWN_DAYS,
+  formatNumber,
+  getDishSpriteUrl,
+} from '@/data';
+import type { GourmetCriticSnapshot } from '@/game/core';
+
+export interface GourmetCriticCardProps {
+  readonly critic: GourmetCriticSnapshot;
+  readonly variant: 'desktop' | 'mobile';
+  readonly onDismiss?: () => void;
+  readonly onClose?: () => void;
+  readonly onSelectRecipe?: (recipeId: string) => void;
+  readonly onSelectBiome?: (biomeId: BiomeId) => void;
+}
+
+/**
+ * Unified visiting Gourmet Critic specialty order card shared between the
+ * desktop right-rail HUD and the mobile compact landscape popover.
+ */
+export const GourmetCriticCard = memo(function GourmetCriticCard({
+  critic,
+  variant,
+  onDismiss,
+  onClose,
+  onSelectRecipe,
+  onSelectBiome,
+}: GourmetCriticCardProps) {
+  const isMobile = variant === 'mobile';
+
+  return (
+    <div
+      data-testid="gourmet-critic-card"
+      onClick={isMobile ? (e) => e.stopPropagation() : undefined}
+      className={`relative flex flex-col gap-1.5 rounded-xl border-2 border-[#b45309] bg-gradient-to-b from-[#fffbeb] via-[#fef3c7] p-2.5 text-left ${
+        isMobile
+          ? 'w-68 to-[#fde68a] shadow-[0_14px_34px_rgba(15,6,2,0.72)]'
+          : 'z-20 w-56 to-[#fde68a]/90 shadow-[0_10px_24px_rgba(24,10,4,0.52)]'
+      }`}
+    >
+      <div className="flex items-center justify-between gap-1.5 border-b border-[#b45309]/25 pb-1.5">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#92400e]/70 bg-[#451a03]/90 p-0.5 shadow-inner">
+            <img
+              src={CORE_SPRITES.npcGourmetCritic}
+              alt="美食评论家"
+              className="h-full w-full object-contain"
+            />
+          </div>
+          <div className="min-w-0">
+            <div className="truncate text-[11px] font-black text-[#7c2d12]">🎩 美食评论家</div>
+            <div
+              data-testid="gourmet-critic-days"
+              className="text-[9.5px] font-bold text-[#9a3412]"
+            >
+              {critic.daysRemaining <= 1 ? '今日最后 1 天' : `候场剩余 ${critic.daysRemaining} 天`}
+            </div>
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          {onDismiss && (
+            <button
+              type="button"
+              data-testid="gourmet-critic-dismiss-btn"
+              onClick={() => {
+                onClose?.();
+                onDismiss();
+              }}
+              title={`礼貌暂辞（无惩罚，${CRITIC_COOLDOWN_DAYS} 个营业日后再来）`}
+              className="rounded-md border border-[#92400e]/35 bg-[#78350f]/10 px-1.5 py-0.5 text-[9.5px] font-bold text-[#78350f] hover:bg-[#78350f]/20"
+            >
+              暂辞
+            </button>
+          )}
+          {isMobile && onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex h-5 w-5 items-center justify-center rounded-md border border-[#92400e]/40 bg-[#451a03]/85 text-[11px] font-black text-amber-100"
+              aria-label="收起特单"
+            >
+              ×
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-1">
+        {critic.items.map((item) => (
+          <div
+            key={item.recipeId}
+            data-testid={`critic-item-${item.recipeId}`}
+            className={`flex items-center justify-between gap-1.5 rounded-lg border px-1.5 py-1 ${
+              item.completed
+                ? 'border-emerald-600/40 bg-emerald-100/75'
+                : 'border-[#b45309]/25 bg-[#fffaf0]/85'
+            }`}
+          >
+            <img
+              src={getDishSpriteUrl(item.recipeId)}
+              alt={item.nameZh}
+              className="h-6 w-6 shrink-0 object-contain"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[10.5px] font-black text-[#2b1507]">{item.nameZh}</div>
+              <div className="flex items-center gap-1 text-[9.5px] font-bold text-[#78350f]">
+                <span className="font-mono font-black text-[#9a3412]">
+                  {item.deliveredCount}/{item.requiredCount}
+                </span>
+                {!item.completed && (
+                  <span className="truncate text-[#92400e]/85">· {item.sourceBiomeNameZh}</span>
+                )}
+              </div>
+            </div>
+            {item.completed ? (
+              <span className="shrink-0 rounded-md bg-emerald-700 px-1.5 py-0.5 text-[9.5px] font-black text-white">
+                ✓ 完成
+              </span>
+            ) : item.canCookNow ? (
+              <button
+                type="button"
+                data-testid={`critic-cook-btn-${item.recipeId}`}
+                onClick={() => {
+                  onClose?.();
+                  onSelectRecipe?.(item.recipeId);
+                }}
+                className="shrink-0 rounded-md border border-emerald-800 bg-emerald-600 px-1.5 py-0.5 text-[9.5px] font-black text-white shadow-xs hover:brightness-110"
+              >
+                去烹饪
+              </button>
+            ) : (
+              <button
+                type="button"
+                data-testid={`critic-biome-btn-${item.recipeId}`}
+                onClick={() => {
+                  onClose?.();
+                  onSelectBiome?.(item.sourceBiomeId);
+                }}
+                className="shrink-0 rounded-md border border-[#9a3412] bg-[#d97706] px-1.5 py-0.5 text-[9.5px] font-black text-white shadow-xs hover:brightness-110"
+              >
+                去寻材
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {critic.rewardPreview && (
+        <div className="flex flex-wrap items-center justify-between gap-1 rounded-lg bg-[#451a03]/10 px-2 py-1 text-[9.5px] font-black text-[#78350f]">
+          <span>满星赏</span>
+          <span className="font-mono text-[#9a3412]">
+            🪙+{formatNumber(critic.rewardPreview.gold)} · 🌶️+{critic.rewardPreview.spiceBags} · 💚+
+            {critic.rewardPreview.greenGems} · ⭐口碑
+          </span>
+        </div>
+      )}
+    </div>
+  );
+});

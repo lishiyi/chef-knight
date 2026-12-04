@@ -797,14 +797,20 @@ export class DungeonSessionController {
         biomeId: biome.id,
       });
 
+      let biomeProgressionChanged = false;
       if (!this.ctx.saveData.clearedBiomes.includes(biome.id)) {
         this.ctx.saveData.clearedBiomes.push(biome.id);
+        biomeProgressionChanged = true;
       }
       const nextBiome = BIOMES.find((b) => b.unlockByClearingBiome === biome.id);
       if (nextBiome && !this.ctx.saveData.unlockedBiomes.includes(nextBiome.id)) {
         this.ctx.saveData.unlockedBiomes.push(nextBiome.id);
         this.ctx.saveData.selectedBiomeId = nextBiome.id;
         newlyUnlockedBiomeId = nextBiome.id;
+        biomeProgressionChanged = true;
+      }
+      if (biomeProgressionChanged) {
+        this.ctx.invalidateDerivedCaches({ skills: true, feast: true, critic: true });
       }
       this.ctx.unlockAchievement(biome.clearAchievementId);
       this.ctx.syncUnlockedWeapons(true);

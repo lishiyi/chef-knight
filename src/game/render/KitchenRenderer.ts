@@ -13,17 +13,29 @@ import {
 } from '@/data';
 import type { InteractableZone, RectObstacle, SceneLayout } from '@/game/core/SceneLayout';
 import type { GourmetCriticSnapshot } from '@/game/core/Snapshot';
-import type {
-  DepartingGoblin,
-  FlyingDishArc,
-  FlyingIngredientArc,
-  GoblinCustomer,
+import {
+  type DepartingGoblin,
+  type FlyingDishArc,
+  type FlyingIngredientArc,
+  type GoblinCustomer,
+  getSeasoningMultiplier,
 } from '@/game/systems/CookingSystem';
+import { drawCachedRadialGradient, type GradientStop } from './gradientCache';
 import {
   type CanvasRenderHelpers,
   getImageNaturalSize,
   type KitchenRenderState,
 } from './RenderContext';
+
+const WEAPON_RACK_HALO_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(251, 191, 36, 1)'],
+  [1, 'rgba(251, 191, 36, 0)'],
+];
+
+const CRITIC_STAR_SPOTLIGHT_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(253, 224, 71, 1)'],
+  [1, 'rgba(251, 191, 36, 0)'],
+];
 
 /**
  * Kitchen-scene render pass: stations, trophy cabinet, wall weapon rack, cauldron,
@@ -163,14 +175,16 @@ export class KitchenRenderer {
     const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 3.2);
 
     ctx.save();
-    // Warm gilded wall halo behind the mounted weapon
-    const halo = ctx.createRadialGradient(cx, cy, 8, cx, cy, 44);
-    halo.addColorStop(0, `rgba(251, 191, 36, ${0.34 + pulse * 0.14})`);
-    halo.addColorStop(1, 'rgba(251, 191, 36, 0)');
-    ctx.fillStyle = halo;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 44, 0, Math.PI * 2);
-    ctx.fill();
+    // Warm gilded wall halo behind the mounted weapon (cached offscreen radial sprite)
+    drawCachedRadialGradient(
+      ctx,
+      cx,
+      cy,
+      44,
+      'kitchen_weapon_rack_halo',
+      WEAPON_RACK_HALO_STOPS,
+      0.34 + pulse * 0.14,
+    );
 
     // Carved dark-walnut circular crest plaque holding the equipped weapon
     ctx.fillStyle = 'rgba(42, 22, 10, 0.88)';
@@ -417,7 +431,7 @@ export class KitchenRenderer {
         kitchen.seasoningBags > 0 &&
         kitchen.totalCookedDishes > kitchen.seasonedDishCount;
       const sy = seasoning.y - 14 - (canSeasonNow ? pulse * 3 : 0);
-      const spiceMult = kitchen.seasoningMult ?? 3;
+      const spiceMult = kitchen.seasoningMult ?? getSeasoningMultiplier(0);
       const label = kitchen.seasoningUnlocked
         ? `🌶️ ×${kitchen.seasoningBags} · ${spiceMult}×售价`
         : '🔒 炉灶左侧解锁';
@@ -873,15 +887,17 @@ export class KitchenRenderer {
     ctx.fill();
     ctx.stroke();
 
-    // Warm spotlight halo during 3-star celebration
+    // Warm spotlight halo during 3-star celebration (cached offscreen radial sprite)
     if (isStar) {
-      const grad = ctx.createRadialGradient(cx, footY - 50, 8, cx, footY - 50, 74);
-      grad.addColorStop(0, 'rgba(253, 224, 71, 0.44)');
-      grad.addColorStop(1, 'rgba(251, 191, 36, 0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(cx, footY - 50, 74, 0, Math.PI * 2);
-      ctx.fill();
+      drawCachedRadialGradient(
+        ctx,
+        cx,
+        footY - 50,
+        74,
+        'kitchen_critic_star_spotlight',
+        CRITIC_STAR_SPOTLIGHT_STOPS,
+        0.44,
+      );
     }
 
     this.h.drawSoftContactShadow(ctx, cx, footY, 24, 6, 0.42);

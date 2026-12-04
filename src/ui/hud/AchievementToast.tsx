@@ -124,7 +124,7 @@ export const AchievementToast = memo(function AchievementToast({
               <div className="truncate text-sm font-black text-[#2b1507]">{trophyToast.nameZh}</div>
               <div className="text-[10.5px] font-bold text-[#78350f]">
                 {trophyToast.biomeSetCompletedNameZh
-                  ? '套装祝福激活：全局伤害 +1.5% · 菜价 +1% · 时长 +1s'
+                  ? '套装祝福激活：全局伤害 +1.5% · 菜价 +1% · 时长 +1s · +2% 烹煮'
                   : `源自 ${trophyToast.sourceNameZh} · 已陈列至厨房奇珍展示柜`}
               </div>
             </div>

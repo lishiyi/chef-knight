@@ -2,6 +2,7 @@ import {
   aggregateRunBlessings,
   BIOMES,
   BIOMES_BY_ID,
+  CRITIC_STAY_DAYS,
   type CurrencyType,
   computeTrophyBonuses,
   INGREDIENTS_BY_ID,
@@ -110,8 +111,9 @@ export class GameEngineDebugAdapter {
     if (!rolled) return false;
     this.ctx.saveData.gourmetCritic = rolled;
     this.ctx.criticCelebrateTimerSec = 0;
+    this.ctx.invalidateDerivedCaches({ critic: true });
     this.ctx.saveManager.markDirty();
-    this.ctx.showNotice('🎩 美食评论家驾到！带来 3 个营业日有效的双菜品鉴特单');
+    this.ctx.showNotice(`🎩 美食评论家驾到！带来 ${CRITIC_STAY_DAYS} 个营业日有效的双菜品鉴特单`);
     this.ctx.markSnapshotDirty();
     this.ctx.flushSnapshotNow();
     return true;
@@ -233,6 +235,7 @@ export class GameEngineDebugAdapter {
     } else {
       this.ctx.saveData.recipeCookCounts[recipeId] = safe;
     }
+    this.ctx.invalidateDerivedCaches({ critic: true });
     this.ctx.saveManager.save(this.ctx.saveData);
     this.ctx.markSnapshotDirty();
     this.ctx.flushSnapshotNow();
@@ -378,6 +381,7 @@ export class GameEngineDebugAdapter {
         this.ctx.saveData.unlockedBiomes.push(biome.id);
       }
     }
+    this.ctx.invalidateDerivedCaches({ skills: true, critic: true });
     this.ctx.saveManager.save(this.ctx.saveData);
     this.ctx.showNotice(`🗺️ 已解锁全部 ${BIOMES.length} 大生态区域！`);
   }
@@ -420,7 +424,7 @@ export class GameEngineDebugAdapter {
     this.ctx.unlockAchievement('grand_gastronomist');
     this.ctx.unlockAchievement('celestial_culinary_god');
     this.ctx.showNotice(
-      '🔥 四向炉灶全部 42 枚技能已点满！（Master Chef / 冰火食神 / 传奇星辉食神 解锁）',
+      `🔥 四向炉灶全部 ${SKILL_TREE_NODES.length} 枚技能已点满！（Master Chef / 冰火食神 / 传奇星辉食神 解锁）`,
     );
   }
 }

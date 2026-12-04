@@ -13,6 +13,7 @@ import {
   RECIPES_BY_ID,
 } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
+import { getSeasoningMultiplier, MIN_COOK_DURATION_SEC } from '@/game/systems';
 
 interface CookingModalProps {
   readonly open: boolean;
@@ -56,7 +57,7 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
   );
   const biomeUnlocked = biomeRecipes.filter((r) => unlockedRecipes.includes(r.id)).length;
 
-  const spiceMult = 3 + (effectiveStats.masterSpiceLevel ?? 0) * 0.5;
+  const spiceMult = getSeasoningMultiplier(effectiveStats.masterSpiceLevel);
   // Interleave left (T1/T2) & right (T3/T4) into 2x2 rows so every row & card aligns with uniform height
   const spreadRecipes = [biomeRecipes[0], biomeRecipes[2], biomeRecipes[1], biomeRecipes[3]].filter(
     (r): r is (typeof biomeRecipes)[number] => Boolean(r),
@@ -81,7 +82,10 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
           Math.round(recipe.sellPriceGold * effectiveStats.dishPriceMult * mastery.priceMult * 1.5),
         )
       : baseEffGold;
-    const effTime = Math.max(0.25, recipe.cookTimeSec / effectiveStats.cookSpeedMult);
+    const effTime = Math.max(
+      MIN_COOK_DURATION_SEC,
+      recipe.cookTimeSec / effectiveStats.cookSpeedMult,
+    );
 
     const masteryCardBorder =
       mastery.frameTone === 'gold'

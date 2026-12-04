@@ -554,6 +554,8 @@ export class SoundManager {
   private urgencyLevel = 0;
   private lastSfxTime: Partial<Record<SfxKind, number>> = {};
   private decodedBgmBuffers = new Map<string, AudioBuffer>();
+  private readonly recentBiomeBgmKeys: string[] = [];
+  static readonly MAX_RESIDENT_BIOME_BGMS = 2;
   private loadingBgmTracks = new Set<string>();
   private failedBgmTracks = new Set<string>();
   private activeSampleKey: string | null = null;
@@ -713,6 +715,7 @@ export class SoundManager {
   private resetContextNodes(): void {
     this.stopBgmLoop();
     this.decodedBgmBuffers.clear();
+    this.recentBiomeBgmKeys.length = 0;
     this.loadingBgmTracks.clear();
     this.ctx = null;
     this.masterBus = null;
@@ -755,6 +758,11 @@ export class SoundManager {
     this.bgmBiome = biomeId;
     if (mode !== 'dungeon') {
       this.urgencyLevel = 0;
+    } else {
+      const biomeSpec = getBgmTrackSpec('dungeon', biomeId, false);
+      if (biomeSpec) {
+        this.touchBgmTrackLru(biomeSpec.key);
+      }
     }
 
     const ctx = this.ctx;
@@ -1504,6 +1512,52 @@ export class SoundManager {
     };
   }
 
+  /** Returns currently resident decoded BGM track keys (for telemetry/tests). */
+  getDecodedBgmKeys(): readonly string[] {
+    return Array.from(this.decodedBgmBuffers.keys());
+  }
+
+  /** Returns number of resident decoded PCM BGM AudioBuffers (bounded to kitchen + urgent + 2 recent biomes). */
+  getDecodedBgmCount(): number {
+    return this.decodedBgmBuffers.size;
+  }
+
+  /**
+   * Stores a decoded BGM AudioBuffer and enforces the PCM memory LRU bound:
+   * permanently retains `kitchen` and `urgent`, plus at most `MAX_RESIDENT_BIOME_BGMS` (2) recent biomes.
+   */
+  storeDecodedBgmBuffer(key: string, buffer: AudioBuffer): void {
+    this.decodedBgmBuffers.set(key, buffer);
+    this.touchBgmTrackLru(key);
+  }
+
+  private touchBgmTrackLru(key: string): void {
+    if (key !== 'kitchen' && key !== 'urgent') {
+      const idx = this.recentBiomeBgmKeys.indexOf(key);
+      if (idx !== -1) {
+        this.recentBiomeBgmKeys.splice(idx, 1);
+      }
+      this.recentBiomeBgmKeys.unshift(key);
+      if (this.recentBiomeBgmKeys.length > SoundManager.MAX_RESIDENT_BIOME_BGMS) {
+        this.recentBiomeBgmKeys.length = SoundManager.MAX_RESIDENT_BIOME_BGMS;
+      }
+    }
+    this.evictNonResidentBgmBuffers();
+  }
+
+  private evictNonResidentBgmBuffers(): void {
+    if (this.decodedBgmBuffers.size === 0) return;
+    const keepKeys = new Set<string>(['kitchen', 'urgent', ...this.recentBiomeBgmKeys]);
+    if (this.activeSampleKey) {
+      keepKeys.add(this.activeSampleKey);
+    }
+    for (const key of Array.from(this.decodedBgmBuffers.keys())) {
+      if (!keepKeys.has(key)) {
+        this.decodedBgmBuffers.delete(key);
+      }
+    }
+  }
+
   dispose(): void {
     this.stopBgmLoop();
     if (this.pendingSceneTimer !== null) {
@@ -1511,6 +1565,7 @@ export class SoundManager {
       this.pendingSceneTimer = null;
     }
     this.decodedBgmBuffers.clear();
+    this.recentBiomeBgmKeys.length = 0;
     this.loadingBgmTracks.clear();
     this.failedBgmTracks.clear();
     if (this.ctx) {
@@ -1811,7 +1866,7 @@ export class SoundManager {
       .then((audioBuf) => {
         this.loadingBgmTracks.delete(spec.key);
         if (!audioBuf) return;
-        this.decodedBgmBuffers.set(spec.key, audioBuf);
+        this.storeDecodedBgmBuffer(spec.key, audioBuf);
         const currentSpec = this.getDesiredBgmSpec();
         if (
           currentSpec?.key === spec.key &&

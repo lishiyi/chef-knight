@@ -14,19 +14,7 @@ import {
 } from '@/data';
 import { createDefaultSaveData, GameEngine, getKitchenLayout, SaveManager } from '@/game/core';
 import { CookingSystem, computeEffectiveStats } from '@/game/systems';
-
-function createMemoryStorage() {
-  const map = new Map<string, string>();
-  return {
-    getItem: (k: string) => map.get(k) ?? null,
-    setItem: (k: string, v: string) => {
-      map.set(k, v);
-    },
-    removeItem: (k: string) => {
-      map.delete(k);
-    },
-  };
-}
+import { createMemoryStorage } from '@/test/testHelpers';
 
 describe('Collectible Trophies & Recipe Mastery (Phase 2B)', () => {
   it('maps all 32 hand-painted trophies 1-to-1 to all 24 biome enemies and 8 biome bosses', () => {

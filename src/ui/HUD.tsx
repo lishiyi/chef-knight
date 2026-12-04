@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useMemo } from 'react';
 import type { BiomeId, ControlMode } from '@/data';
 import type { GameSceneState, ReadonlyGameSnapshot } from '@/game/core';
 import { AchievementToast } from './hud/AchievementToast';
@@ -74,34 +74,58 @@ export const HUD = memo(function HUD({
   onToggleBgm,
   onToggleDebug,
 }: HUDProps) {
+  const isKitchenOrResult = snapshot.scene === 'kitchen' || snapshot.scene === 'result';
+  const utilitySize = isKitchenOrResult ? 'kitchen' : 'dungeon';
+  const unlockedAchievementCount = snapshot.unlockedAchievements.length;
+
+  const utilityControls = useMemo(
+    () => (
+      <UtilityControls
+        size={utilitySize}
+        locale={snapshot.locale}
+        unlockedAchievementCount={unlockedAchievementCount}
+        controlMode={snapshot.controlMode}
+        bgmEnabled={snapshot.bgmEnabled}
+        muted={snapshot.muted}
+        debugEnabled={debugEnabled}
+        isTouchDevice={isTouchDevice}
+        isCompactLandscape={isCompactLandscape}
+        canFullscreen={canFullscreen}
+        isFullscreen={isFullscreen}
+        onOpenAchievements={onOpenAchievements}
+        onOpenSettings={onOpenSettings}
+        onToggleFullscreen={onToggleFullscreen}
+        onSetControlMode={onSetControlMode}
+        onToggleBgm={onToggleBgm}
+        onToggleMuted={onToggleMuted}
+        onToggleDebug={onToggleDebug}
+      />
+    ),
+    [
+      utilitySize,
+      snapshot.locale,
+      unlockedAchievementCount,
+      snapshot.controlMode,
+      snapshot.bgmEnabled,
+      snapshot.muted,
+      debugEnabled,
+      isTouchDevice,
+      isCompactLandscape,
+      canFullscreen,
+      isFullscreen,
+      onOpenAchievements,
+      onOpenSettings,
+      onToggleFullscreen,
+      onSetControlMode,
+      onToggleBgm,
+      onToggleMuted,
+      onToggleDebug,
+    ],
+  );
+
   if (snapshot.scene === 'title') {
     return null;
   }
-
-  const isKitchenOrResult = snapshot.scene === 'kitchen' || snapshot.scene === 'result';
-
-  const utilityControls = (
-    <UtilityControls
-      size={isKitchenOrResult ? 'kitchen' : 'dungeon'}
-      locale={snapshot.locale}
-      unlockedAchievementCount={snapshot.unlockedAchievements.length}
-      controlMode={snapshot.controlMode}
-      bgmEnabled={snapshot.bgmEnabled}
-      muted={snapshot.muted}
-      debugEnabled={debugEnabled}
-      isTouchDevice={isTouchDevice}
-      isCompactLandscape={isCompactLandscape}
-      canFullscreen={canFullscreen}
-      isFullscreen={isFullscreen}
-      onOpenAchievements={onOpenAchievements}
-      onOpenSettings={onOpenSettings}
-      onToggleFullscreen={onToggleFullscreen}
-      onSetControlMode={onSetControlMode}
-      onToggleBgm={onToggleBgm}
-      onToggleMuted={onToggleMuted}
-      onToggleDebug={onToggleDebug}
-    />
-  );
 
   return (
     <>

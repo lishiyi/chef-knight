@@ -100,6 +100,7 @@ const BASE_CUSTOMER_RESPAWN_INTERVAL_SEC = 2.4;
 const SERVE_DEBOUNCE_SEC = 0.35;
 const SEASON_DEBOUNCE_SEC = 0.28;
 const SEASONING_VALUE_MULTIPLIER = 2;
+export const MIN_COOK_DURATION_SEC = 0.14;
 export const FEATURED_RECIPE_MULTIPLIER = 1.5;
 export const VIP_CUSTOMER_SPAWN_CHANCE = 0.12;
 export const VIP_CUSTOMER_GOLD_MULTIPLIER = 2.0;
@@ -423,7 +424,7 @@ export class CookingSystem implements IGameSystem {
       Number.isFinite(options.cookSpeedMult) && options.cookSpeedMult > 0
         ? options.cookSpeedMult
         : 1;
-    const durationSec = Math.max(0.14, recipe.cookTimeSec / speed);
+    const durationSec = Math.max(MIN_COOK_DURATION_SEC, recipe.cookTimeSec / speed);
 
     this.activeCook = {
       recipeId: recipe.id,
