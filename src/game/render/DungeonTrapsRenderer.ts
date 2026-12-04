@@ -17,7 +17,7 @@ export function drawDungeonTraps(
   const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 12);
   for (const trap of traps) {
     if (trap.mechanic === 'sewer_stream') {
-      drawSewerStreamTrap(ctx, trap, elapsedSec, pulse);
+      drawSewerStreamTrap(ctx, trap, elapsedSec, pulse, helpers);
     } else if (trap.mechanic === 'falling_rock') {
       drawFallingRockTrap(ctx, trap, elapsedSec, pulse, helpers);
     } else if (trap.mechanic === 'lava_geyser') {
@@ -49,22 +49,25 @@ export function drawDungeonOverheadTraps(
   }
 }
 
-/** Biome 2: Wall-mounted cast-iron sewer pipe spraying a periodic rushing water channel. */
+/** Biome 2: Hand-painted mossy cast-iron sewer sluice pipe spraying a jade-seafoam rushing torrent. */
 function drawSewerStreamTrap(
   ctx: CanvasRenderingContext2D,
   trap: ActiveTrapEntity,
   elapsedSec: number,
   pulse: number,
+  helpers: TrapRenderHelpers,
 ): void {
   const angle = Math.atan2(trap.dirY, trap.dirX);
   const halfW = trap.halfWidth;
   const len = trap.length;
+  const pipeImg = helpers.assets.getReady(CORE_SPRITES.trapSewerPipe);
+  const waveImg = helpers.assets.getReady(CORE_SPRITES.trapSewerWave);
 
   ctx.save();
   ctx.translate(trap.x, trap.y);
   ctx.rotate(angle);
 
-  // 1) Diegetic water-ripple surge telegraph (zero wireframe dashed rectangles!)
+  // 1) Diegetic jade-seafoam ripple telegraph (matching floor_seafood.webp mossy emerald water)
   if (trap.phase === 'telegraph') {
     const progress =
       1 -
@@ -73,122 +76,153 @@ function drawSewerStreamTrap(
         Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)),
       );
 
-    // Soft feathered translucent aqua mist lane fading organically to transparent at both edges
+    // Soft feathered translucent jade-aqua mist lane
     const laneGrad = ctx.createLinearGradient(0, -halfW, 0, halfW);
-    const baseAlpha = 0.1 + progress * 0.14 + pulse * 0.04;
-    laneGrad.addColorStop(0, 'rgba(56, 189, 248, 0)');
-    laneGrad.addColorStop(0.18, `rgba(56, 189, 248, ${(baseAlpha * 0.85).toFixed(3)})`);
-    laneGrad.addColorStop(0.5, `rgba(103, 232, 249, ${(baseAlpha * 1.15).toFixed(3)})`);
-    laneGrad.addColorStop(0.82, `rgba(56, 189, 248, ${(baseAlpha * 0.85).toFixed(3)})`);
-    laneGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    const baseAlpha = 0.1 + progress * 0.16 + pulse * 0.04;
+    laneGrad.addColorStop(0, 'rgba(45, 212, 191, 0)');
+    laneGrad.addColorStop(0.18, `rgba(20, 184, 166, ${(baseAlpha * 0.85).toFixed(3)})`);
+    laneGrad.addColorStop(0.5, `rgba(94, 234, 212, ${(baseAlpha * 1.15).toFixed(3)})`);
+    laneGrad.addColorStop(0.82, `rgba(20, 184, 166, ${(baseAlpha * 0.85).toFixed(3)})`);
+    laneGrad.addColorStop(1, 'rgba(45, 212, 191, 0)');
     ctx.fillStyle = laneGrad;
-    ctx.fillRect(0, -halfW, len, halfW * 2);
+    ctx.fillRect(10, -halfW, Math.max(0, len - 10), halfW * 2);
 
-    // Delicate translucent water-edge shimmer ribbons
-    ctx.strokeStyle = `rgba(125, 211, 252, ${(0.22 + progress * 0.25).toFixed(3)})`;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(10, -halfW + 3);
-    ctx.lineTo(len - 10, -halfW + 3);
-    ctx.moveTo(10, halfW - 3);
-    ctx.lineTo(len - 10, halfW - 3);
-    ctx.stroke();
+    // Faint hand-painted wave ghost preview fading in as pressure builds
+    if (waveImg) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(12, -halfW * 0.92, Math.max(0, len - 12), halfW * 1.84);
+      ctx.clip();
+      ctx.globalAlpha = 0.12 + progress * 0.22;
+      const tileH = halfW * 1.95;
+      const tileW = Math.round(tileH * (512 / 195));
+      const scroll = (elapsedSec * (170 + progress * 140)) % tileW;
+      for (let tx = -tileW + scroll; tx < len + tileW; tx += tileW) {
+        ctx.drawImage(waveImg, tx, -tileH / 2, tileW, tileH);
+      }
+      ctx.restore();
+    }
 
-    // Gliding translucent curved wave-crest chevrons showing flow direction & exact lane width
-    const spacing = 86;
-    const scroll = (elapsedSec * (150 + progress * 120)) % spacing;
+    // Gliding seafoam wave-crest chevrons indicating exact rush direction
+    const spacing = 88;
+    const scroll = (elapsedSec * (160 + progress * 130)) % spacing;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     for (let wx = scroll; wx < len - 18; wx += spacing) {
       const edgeFade = Math.min(1, wx / 70, (len - wx) / 90);
-      ctx.strokeStyle = `rgba(186, 230, 253, ${((0.28 + progress * 0.42) * edgeFade).toFixed(3)})`;
-      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = `rgba(204, 251, 241, ${((0.3 + progress * 0.44) * edgeFade).toFixed(3)})`;
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
-      ctx.moveTo(wx - 12, -halfW * 0.62);
-      ctx.quadraticCurveTo(wx + 12, 0, wx - 12, halfW * 0.62);
+      ctx.moveTo(wx - 12, -halfW * 0.56);
+      ctx.quadraticCurveTo(wx + 13, 0, wx - 12, halfW * 0.56);
       ctx.stroke();
     }
 
-    // Building turquoise foam pressure surge & spray droplets right at the pipe mouth
+    // Building seafoam pressure surge right at the cast-iron spout mouth
     const surgeLen = 28 + progress * 56;
-    const mouthGrad = ctx.createRadialGradient(14, 0, 4, 14 + surgeLen * 0.4, 0, surgeLen);
-    mouthGrad.addColorStop(0, `rgba(224, 242, 254, ${(0.65 + progress * 0.28).toFixed(2)})`);
-    mouthGrad.addColorStop(0.5, `rgba(56, 189, 248, ${(0.42 + progress * 0.25).toFixed(2)})`);
-    mouthGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    const mouthGrad = ctx.createRadialGradient(22, 0, 4, 22 + surgeLen * 0.4, 0, surgeLen);
+    mouthGrad.addColorStop(0, `rgba(240, 253, 250, ${(0.68 + progress * 0.28).toFixed(2)})`);
+    mouthGrad.addColorStop(0.5, `rgba(45, 212, 191, ${(0.45 + progress * 0.25).toFixed(2)})`);
+    mouthGrad.addColorStop(1, 'rgba(20, 184, 166, 0)');
     ctx.fillStyle = mouthGrad;
     ctx.beginPath();
-    ctx.ellipse(14 + surgeLen * 0.35, 0, surgeLen * 0.72, halfW * (0.52 + progress * 0.42), 0, 0, Math.PI * 2);
+    ctx.ellipse(22 + surgeLen * 0.35, 0, surgeLen * 0.72, halfW * (0.48 + progress * 0.42), 0, 0, Math.PI * 2);
     ctx.fill();
-
-    ctx.fillStyle = `rgba(224, 242, 254, ${(0.55 + progress * 0.35).toFixed(2)})`;
-    for (let d = 0; d < 5; d += 1) {
-      const dt = (elapsedSec * 3.2 + d * 0.21) % 1;
-      const dx = 12 + dt * (26 + progress * 48);
-      const dy = Math.sin(d * 2.3 + elapsedSec * 6) * halfW * 0.58;
-      ctx.beginPath();
-      ctx.arc(dx, dy, 2.5 + (1 - dt) * 2.8, 0, Math.PI * 2);
-      ctx.fill();
-    }
   } else if (trap.phase === 'active') {
+    // Active rushing sewer torrent: soft emerald bed + scrolling hand-painted trap_sewer_wave.webp!
     const grad = ctx.createLinearGradient(0, -halfW, 0, halfW);
-    grad.addColorStop(0, 'rgba(14, 116, 144, 0.78)');
-    grad.addColorStop(0.22, 'rgba(6, 182, 212, 0.86)');
-    grad.addColorStop(0.5, 'rgba(103, 232, 249, 0.92)');
-    grad.addColorStop(0.78, 'rgba(6, 182, 212, 0.86)');
-    grad.addColorStop(1, 'rgba(14, 116, 144, 0.78)');
+    grad.addColorStop(0, 'rgba(13, 148, 136, 0.25)');
+    grad.addColorStop(0.18, 'rgba(15, 118, 110, 0.78)');
+    grad.addColorStop(0.5, 'rgba(45, 212, 191, 0.88)');
+    grad.addColorStop(0.82, 'rgba(15, 118, 110, 0.78)');
+    grad.addColorStop(1, 'rgba(13, 148, 136, 0.25)');
     ctx.fillStyle = grad;
-    ctx.fillRect(0, -halfW, len, halfW * 2);
+    ctx.fillRect(10, -halfW * 0.92, Math.max(0, len - 10), halfW * 1.84);
 
-    ctx.strokeStyle = '#0f2933';
-    ctx.lineWidth = 3.2;
-    ctx.beginPath();
-    ctx.moveTo(0, -halfW);
-    ctx.lineTo(len, -halfW);
-    ctx.moveTo(0, halfW);
-    ctx.lineTo(len, halfW);
-    ctx.stroke();
-
-    ctx.strokeStyle = 'rgba(236, 254, 255, 0.88)';
-    ctx.lineCap = 'round';
-    for (let lane = -2; lane <= 2; lane += 1) {
-      const ly = (lane / 2.6) * (halfW - 8);
-      const offset = ((elapsedSec * 420 + (lane + 3) * 95) % 140) - 70;
-      ctx.lineWidth = lane === 0 ? 4 : 2.5;
-      for (let sx = offset; sx < len; sx += 140) {
-        const x0 = Math.max(4, sx);
-        const x1 = Math.min(len - 4, sx + 52);
-        if (x1 <= x0) continue;
-        ctx.beginPath();
-        ctx.moveTo(x0, ly + Math.sin(elapsedSec * 9 + sx * 0.04) * 3);
-        ctx.lineTo(x1, ly + Math.cos(elapsedSec * 9 + sx * 0.04) * 3);
-        ctx.stroke();
+    if (waveImg) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(12, -halfW * 1.12, Math.max(0, len - 12), halfW * 2.24);
+      ctx.clip();
+      const tileH = halfW * 2.18;
+      const tileW = Math.round(tileH * (512 / 195));
+      const scroll = (elapsedSec * 460) % tileW;
+      ctx.globalAlpha = 0.96;
+      for (let tx = -tileW + scroll; tx < len + tileW; tx += tileW) {
+        ctx.drawImage(waveImg, tx, -tileH / 2, tileW, tileH);
       }
+      ctx.restore();
+    } else {
+      // Fallback seafoam streaks while WebP finishes loading
+      ctx.strokeStyle = 'rgba(240, 253, 250, 0.85)';
+      ctx.lineCap = 'round';
+      for (let lane = -2; lane <= 2; lane += 1) {
+        const ly = (lane / 2.6) * (halfW - 8);
+        const offset = ((elapsedSec * 420 + (lane + 3) * 95) % 140) - 70;
+        ctx.lineWidth = lane === 0 ? 4 : 2.5;
+        for (let sx = offset; sx < len; sx += 140) {
+          const x0 = Math.max(12, sx);
+          const x1 = Math.min(len - 4, sx + 52);
+          if (x1 <= x0) continue;
+          ctx.beginPath();
+          ctx.moveTo(x0, ly + Math.sin(elapsedSec * 9 + sx * 0.04) * 3);
+          ctx.lineTo(x1, ly + Math.cos(elapsedSec * 9 + sx * 0.04) * 3);
+          ctx.stroke();
+        }
+      }
+    }
+
+    // Energetic foam burst right at the pipe spout & far splash droplets
+    ctx.fillStyle = 'rgba(240, 253, 250, 0.86)';
+    for (let d = 0; d < 6; d += 1) {
+      const dt = (elapsedSec * 4.8 + d * 0.17) % 1;
+      const dx = 18 + dt * 52;
+      const dy = Math.sin(d * 2.1 + elapsedSec * 12) * halfW * 0.68;
+      ctx.beginPath();
+      ctx.arc(dx, dy, 2.6 + (1 - dt) * 3.6, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 
-  // 2) Cast-iron sewer pipe grate mounted on the arena wall
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = '#334155';
-  ctx.strokeStyle = '#1b1416';
-  ctx.lineWidth = 3.2;
-  ctx.beginPath();
-  ctx.roundRect(-22, -halfW * 0.78, 30, halfW * 1.56, 7);
-  ctx.fill();
-  ctx.stroke();
+  // 2) Hand-painted mossy cast-iron sewer sluice pipe mounted on the arena wall
+  if (pipeImg) {
+    ctx.save();
+    // Keep the top bronze turn-valve upright when spraying leftward (angle ≈ ±π)
+    if (Math.cos(angle) < -0.25) {
+      ctx.scale(1, -1);
+    }
+    const drawH = Math.max(58, halfW * 1.95);
+    const drawW = Math.round(drawH * (256 / 173));
+    const jitter = trap.phase === 'active' ? Math.sin(elapsedSec * 44) * 1.4 : 0;
 
-  ctx.fillStyle = trap.phase === 'telegraph' ? '#38bdf8' : trap.phase === 'active' ? '#67e8f9' : '#64748b';
-  ctx.beginPath();
-  ctx.roundRect(2, -halfW * 0.86, 10, halfW * 1.72, 4);
-  ctx.fill();
-  ctx.stroke();
+    // Subtle glowing aqua pressure halo over the pipe spout during telegraph/active
+    if (trap.phase === 'telegraph' || trap.phase === 'active') {
+      const glow = helpers.getGlowSprite('45,212,191');
+      if (glow) {
+        ctx.save();
+        ctx.globalAlpha = trap.phase === 'active' ? 0.55 : 0.25 + pulse * 0.25;
+        ctx.drawImage(glow, -8, -drawH * 0.52, drawH * 1.04, drawH * 1.04);
+        ctx.restore();
+      }
+    }
 
-  ctx.strokeStyle = '#0f172a';
-  ctx.lineWidth = 2.4;
-  for (let g = -1; g <= 1; g += 1) {
-    const gy = g * (halfW * 0.42);
+    ctx.drawImage(
+      pipeImg,
+      -drawW * 0.68 + jitter,
+      -drawH * 0.54,
+      drawW,
+      drawH,
+    );
+    ctx.restore();
+  } else {
+    // Lightweight fallback while WebP finishes loading
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#334155';
+    ctx.strokeStyle = '#1b1416';
+    ctx.lineWidth = 3.2;
     ctx.beginPath();
-    ctx.moveTo(-16, gy);
-    ctx.lineTo(0, gy);
+    ctx.roundRect(-22, -halfW * 0.78, 30, halfW * 1.56, 7);
+    ctx.fill();
     ctx.stroke();
   }
 

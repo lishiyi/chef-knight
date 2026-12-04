@@ -1744,6 +1744,7 @@ export class CanvasRenderer {
         } else if (door.direction === 'west') {
           const drawW = 94;
           const drawH = 112;
+          // Source archway faces right (inward from left/west wall)
           ctx.drawImage(
             doorImg,
             door.x - 36,
@@ -1754,13 +1755,12 @@ export class CanvasRenderer {
         } else {
           const drawW = 94;
           const drawH = 112;
-          ctx.drawImage(
-            doorImg,
-            door.x + door.width - drawW + 36,
-            cy - drawH / 2 - 8,
-            drawW,
-            drawH,
-          );
+          // Mirror horizontally so right/east-wall archways face left (inward into the room)
+          const drawX = door.x + door.width - drawW + 36;
+          const drawY = cy - drawH / 2 - 8;
+          ctx.translate(drawX + drawW / 2, drawY + drawH / 2);
+          ctx.scale(-1, 1);
+          ctx.drawImage(doorImg, -drawW / 2, -drawH / 2, drawW, drawH);
         }
         ctx.restore();
       } else {

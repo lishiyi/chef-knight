@@ -17,15 +17,17 @@ import type { ReadonlyGameSnapshot } from '@/game/core';
 interface AchievementsModalProps {
   readonly open: boolean;
   readonly snapshot: ReadonlyGameSnapshot;
+  readonly onHostReunionFeast?: () => void;
   readonly onClose: () => void;
 }
 
-type HonorTab = 'achievements' | 'bestiary';
+type HonorTab = 'achievements' | 'bestiary' | 'reunion';
 
-/** Cozy parchment ledger displaying Achievements and the 6-Boss + 18-Monster Bestiary. */
+/** Cozy parchment ledger displaying Achievements, Bestiary, and Reunion Feast / Ending Replay. */
 export function AchievementsModal({
   open,
   snapshot,
+  onHostReunionFeast,
   onClose,
 }: AchievementsModalProps) {
   const [tab, setTab] = useState<HonorTab>('achievements');
@@ -47,7 +49,17 @@ export function AchievementsModal({
   const discoveredTotal = discoveredBosses + discoveredEnemies;
   const bestiaryPct = Math.round((discoveredTotal / Math.max(1, totalBestiary)) * 100);
 
-  const activePct = tab === 'achievements' ? achPct : bestiaryPct;
+  const feast = snapshot.reunionFeast;
+  const reunionPct = feast.alreadyHosted
+    ? 100
+    : Math.round((feast.readyCount / Math.max(1, feast.totalCount)) * 100);
+
+  const activePct =
+    tab === 'achievements'
+      ? achPct
+      : tab === 'bestiary'
+        ? bestiaryPct
+        : reunionPct;
 
   return (
     <div
@@ -66,7 +78,11 @@ export function AchievementsModal({
               <h2 className="truncate text-sm font-black text-amber-200 sm:text-base">
                 {tab === 'achievements'
                   ? `🏆 大厨荣誉册 · ${unlockedCount}/${ACHIEVEMENTS.length}`
-                  : `📖 怪物与头领图鉴 · ${discoveredTotal}/${totalBestiary}`}
+                  : tab === 'bestiary'
+                    ? `📖 怪物与头领图鉴 · ${discoveredTotal}/${totalBestiary}`
+                    : feast.alreadyHosted
+                      ? '🍕 终极团圆结局 · 已达成'
+                      : `🍕 终极团圆宴 · ${feast.readyCount}/${feast.totalCount}`}
               </h2>
             </div>
           </div>
@@ -76,7 +92,7 @@ export function AchievementsModal({
               type="button"
               data-testid="honor-tab-achievements"
               onClick={() => setTab('achievements')}
-              className={`rounded-lg px-2.5 py-1 text-xs font-black transition ${
+              className={`rounded-lg px-2 py-1 text-xs font-black transition sm:px-2.5 ${
                 tab === 'achievements'
                   ? 'bg-amber-400 text-[#2b1507] shadow-sm'
                   : 'text-amber-100/80 hover:text-amber-100'
@@ -88,7 +104,7 @@ export function AchievementsModal({
               type="button"
               data-testid="honor-tab-bestiary"
               onClick={() => setTab('bestiary')}
-              className={`rounded-lg px-2.5 py-1 text-xs font-black transition ${
+              className={`rounded-lg px-2 py-1 text-xs font-black transition sm:px-2.5 ${
                 tab === 'bestiary'
                   ? 'bg-amber-400 text-[#2b1507] shadow-sm'
                   : 'text-amber-100/80 hover:text-amber-100'
@@ -96,6 +112,20 @@ export function AchievementsModal({
             >
               📖 图鉴
             </button>
+            {feast.unlocked && (
+              <button
+                type="button"
+                data-testid="honor-tab-reunion"
+                onClick={() => setTab('reunion')}
+                className={`rounded-lg px-2 py-1 text-xs font-black transition sm:px-2.5 ${
+                  tab === 'reunion'
+                    ? 'bg-amber-400 text-[#2b1507] shadow-sm'
+                    : 'text-amber-100/80 hover:text-amber-100'
+                }`}
+              >
+                🍕 团圆结局
+              </button>
+            )}
           </div>
 
           <button
@@ -172,7 +202,7 @@ export function AchievementsModal({
               );
             })}
           </div>
-        ) : (
+        ) : tab === 'bestiary' ? (
           <div
             data-testid="bestiary-panel"
             className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-3 sm:p-4"
@@ -287,6 +317,84 @@ export function AchievementsModal({
                 );
               })}
             </section>
+          </div>
+        ) : (
+          <div
+            data-testid="reunion-ending-panel"
+            className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-5"
+          >
+            <div className="ck-parchment-card rounded-2xl border-2 border-[#b45309] bg-gradient-to-b from-[#fffbeb] to-[#f8e7c4] p-4 text-center">
+              <div className="text-3xl">{feast.alreadyHosted ? '📖' : '🍕'}</div>
+              <h3 className="mt-1.5 text-base font-black text-[#3b200c]">
+                {feast.alreadyHosted
+                  ? '全家团圆宴 · 已圆满开席'
+                  : '终极团圆宴 · 奇珍食材筹备'}
+              </h3>
+              <p className="mt-1 text-xs font-medium text-[#6b4226]">
+                {feast.alreadyHosted
+                  ? '你已集齐各地牢稀世奇珍，亲手烹制出温暖全家的终极团圆宴！随时可在此免费重温团圆结局漫画。'
+                  : '集齐各个生态区的珍稀食材各 1 份，即可在厨房烹制终极团圆宴并解锁团圆结局漫画。'}
+              </p>
+
+              {onHostReunionFeast && (
+                <button
+                  type="button"
+                  data-testid="honor-replay-ending-btn"
+                  disabled={!feast.alreadyHosted && !feast.canHost}
+                  onClick={onHostReunionFeast}
+                  className={`mt-3.5 rounded-xl px-5 py-2 text-sm font-black shadow-md transition ${
+                    feast.alreadyHosted || feast.canHost
+                      ? 'ck-gold-btn'
+                      : 'cursor-not-allowed border border-[#b89b72] bg-[#e5d5b3] text-[#8c6b4a]'
+                  }`}
+                >
+                  {feast.alreadyHosted
+                    ? '📖 重温团圆结局漫画'
+                    : feast.canHost
+                      ? '🍕 立即烹制终极团圆宴'
+                      : `尚缺 ${feast.totalCount - feast.readyCount} 种奇珍食材`}
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {feast.requirements.map((req) => {
+                const enough = feast.alreadyHosted || req.owned >= req.required;
+                return (
+                  <div
+                    key={req.biomeId}
+                    className={`ck-parchment-card flex items-center gap-2 rounded-xl p-2 text-xs ${
+                      enough
+                        ? 'border-[#15803d] bg-[#f0fdf4]'
+                        : 'bg-[#f6ebd2]/80 opacity-85'
+                    }`}
+                  >
+                    <img
+                      src={getIngredientSpriteUrl(req.ingredientId)}
+                      alt={req.ingredientNameZh}
+                      className="h-8 w-8 shrink-0 object-contain"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-black text-[#3b200c]">
+                        {req.ingredientNameZh}
+                      </div>
+                      <div className="truncate text-[10px] font-bold text-[#6b4226]">
+                        {req.biomeNameZh}
+                      </div>
+                      <div
+                        className={`font-mono text-[10px] font-black ${
+                          enough ? 'text-[#15803d]' : 'text-[#be123c]'
+                        }`}
+                      >
+                        {feast.alreadyHosted
+                          ? '✓ 已献宴'
+                          : `${req.owned}/${req.required}`}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
       </div>

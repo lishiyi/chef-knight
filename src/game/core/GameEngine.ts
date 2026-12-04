@@ -2921,15 +2921,11 @@ export class GameEngine {
     this.roomTransitionCooldownSec = 0.45;
     this.roomTransitionFreezeSec = 0;
 
-    // Pick 2 distinct cardinal directions from North/South/East/West
-    const dirs: RoomExitDirection[] = ['north', 'south', 'east', 'west'];
-    for (let i = dirs.length - 1; i > 0; i -= 1) {
-      const j = Math.floor(Math.random() * (i + 1));
-      const tmp = dirs[i]!;
-      dirs[i] = dirs[j]!;
-      dirs[j] = tmp;
-    }
-    const chosenDirs: RoomExitDirection[] = [dirs[0]!, dirs[1]!];
+    // Always place the 2 side chambers symmetrically on the West & East walls so
+    // no doorway ever spawns on the thin angled bottom wall (in either Hub or Side Rooms)
+    // and painted top-wall sewer pipes/torches remain unobstructed.
+    const chosenDirs: RoomExitDirection[] =
+      Math.random() < 0.5 ? ['west', 'east'] : ['east', 'west'];
 
     // Layer 1 always showcases 1 Treasure Room + 1 Curio Shrine; L2-L4 mix Treasure, Curio & Lair
     const sidePool: ('treasure' | 'curio' | 'lair')[] =

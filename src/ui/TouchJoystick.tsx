@@ -278,9 +278,9 @@ export const TouchJoystick = memo(function TouchJoystick({
         <div
           style={{
             ...(leftHanded
-              ? { left: 'max(1rem, env(safe-area-inset-left))' }
-              : { right: 'max(1rem, env(safe-area-inset-right))' }),
-            bottom: 'max(1rem, env(safe-area-inset-bottom))',
+              ? { left: 'max(2.75rem, calc(env(safe-area-inset-left) + 2.25rem))' }
+              : { right: 'max(2.75rem, calc(env(safe-area-inset-right) + 2.25rem))' }),
+            bottom: 'max(1.25rem, env(safe-area-inset-bottom))',
           }}
           className="pointer-events-none fixed z-30 flex items-end gap-3"
         >

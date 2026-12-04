@@ -302,7 +302,7 @@ export const HUD = memo(function HUD({
           } ${debugOpen ? 'right-[21.5rem]' : 'right-0'}`}
         >
           {/* Top-Left: Business Day Plaque + Stacked Wooden-Framed Parchment Currency Plaques */}
-          <div className={`pointer-events-auto flex shrink-0 flex-col ${isCompactLandscape ? 'gap-1' : 'gap-1.5'}`}>
+          <div className={`pointer-events-auto flex shrink-0 flex-col items-start ${isCompactLandscape ? 'gap-1' : 'gap-1.5'}`}>
             {snapshot.scene === 'kitchen' && (
               <div
                 data-testid="hud-business-day"
@@ -335,12 +335,12 @@ export const HUD = memo(function HUD({
 
             <div
               data-testid="hud-gold"
-              className={`ck-currency-plaque flex items-center rounded-lg ${
+              className={`ck-currency-plaque flex w-fit items-center rounded-lg ${
                 isCompactLandscape ? 'gap-1 p-0.5' : 'gap-1.5 p-1'
               }`}
               title={`金币：${snapshot.currencies.gold}`}
             >
-              <div className={`flex items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-5 w-5' : 'h-6 w-6'}`}>
+              <div className={`flex shrink-0 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-5 w-5' : 'h-6 w-6'}`}>
                 <img
                   src={getCurrencySpriteUrl('gold')}
                   alt="Gold"
@@ -348,10 +348,10 @@ export const HUD = memo(function HUD({
                 />
               </div>
               <span
-                className={`ck-currency-value rounded font-mono font-black ${
+                className={`ck-currency-value rounded text-right font-mono font-black tabular-nums ${
                   isCompactLandscape
-                    ? 'min-w-[48px] px-1.5 py-0.5 text-[11px]'
-                    : 'min-w-[74px] px-2 py-0.5 text-xs'
+                    ? 'min-w-[36px] px-1.5 py-0.5 text-[11px]'
+                    : 'min-w-[46px] px-2 py-0.5 text-xs'
                 }`}
               >
                 {formatNumber(snapshot.currencies.gold)}
@@ -360,11 +360,11 @@ export const HUD = memo(function HUD({
 
             <div
               data-testid="hud-green-gems"
-              className={`ck-currency-plaque flex items-center rounded-lg ${
+              className={`ck-currency-plaque flex w-fit items-center rounded-lg ${
                 isCompactLandscape ? 'gap-1 p-0.5' : 'gap-1.5 p-1'
               }`}
             >
-              <div className={`flex items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-5 w-5' : 'h-6 w-6'}`}>
+              <div className={`flex shrink-0 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-5 w-5' : 'h-6 w-6'}`}>
                 <img
                   src={getCurrencySpriteUrl('greenGems')}
                   alt="Green Gems"
@@ -372,10 +372,10 @@ export const HUD = memo(function HUD({
                 />
               </div>
               <span
-                className={`ck-currency-value rounded font-mono font-black ${
+                className={`ck-currency-value rounded text-right font-mono font-black tabular-nums ${
                   isCompactLandscape
-                    ? 'min-w-[48px] px-1.5 py-0.5 text-[11px]'
-                    : 'min-w-[74px] px-2 py-0.5 text-xs'
+                    ? 'min-w-[36px] px-1.5 py-0.5 text-[11px]'
+                    : 'min-w-[46px] px-2 py-0.5 text-xs'
                 }`}
               >
                 {formatNumber(snapshot.currencies.greenGems)}
@@ -384,11 +384,11 @@ export const HUD = memo(function HUD({
 
             <div
               data-testid="hud-red-gems"
-              className={`ck-currency-plaque flex items-center rounded-lg ${
+              className={`ck-currency-plaque flex w-fit items-center rounded-lg ${
                 isCompactLandscape ? 'gap-1 p-0.5' : 'gap-1.5 p-1'
               }`}
             >
-              <div className={`flex items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-5 w-5' : 'h-6 w-6'}`}>
+              <div className={`flex shrink-0 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-5 w-5' : 'h-6 w-6'}`}>
                 <img
                   src={getCurrencySpriteUrl('redGems')}
                   alt="Red Gems"
@@ -396,10 +396,10 @@ export const HUD = memo(function HUD({
                 />
               </div>
               <span
-                className={`ck-currency-value rounded font-mono font-black ${
+                className={`ck-currency-value rounded text-right font-mono font-black tabular-nums ${
                   isCompactLandscape
-                    ? 'min-w-[48px] px-1.5 py-0.5 text-[11px]'
-                    : 'min-w-[74px] px-2 py-0.5 text-xs'
+                    ? 'min-w-[36px] px-1.5 py-0.5 text-[11px]'
+                    : 'min-w-[46px] px-2 py-0.5 text-xs'
                 }`}
               >
                 {formatNumber(snapshot.currencies.redGems)}
@@ -409,12 +409,12 @@ export const HUD = memo(function HUD({
             {showSpicePill && (
               <div
                 data-testid="hud-spice-bags"
-                className={`ck-currency-plaque flex items-center rounded-lg ${
+                className={`ck-currency-plaque flex w-fit items-center rounded-lg ${
                   isCompactLandscape ? 'gap-1 p-0.5' : 'gap-1.5 p-1'
                 }`}
                 title="紫色香料袋：在秘制调味台撒料使料理售价 ×3"
               >
-                <div className={`flex items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-5 w-5' : 'h-6 w-6'}`}>
+                <div className={`flex shrink-0 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-5 w-5' : 'h-6 w-6'}`}>
                   <img
                     src={CORE_SPRITES.spiceBag}
                     alt="Spice Bags"
@@ -422,13 +422,13 @@ export const HUD = memo(function HUD({
                   />
                 </div>
                 <span
-                  className={`ck-currency-value rounded font-mono font-black text-[#6d28d9] ${
+                  className={`ck-currency-value rounded text-right font-mono font-black text-[#6d28d9] tabular-nums ${
                     isCompactLandscape
-                      ? 'min-w-[48px] px-1.5 py-0.5 text-[11px]'
-                      : 'min-w-[74px] px-2 py-0.5 text-xs'
+                      ? 'min-w-[36px] px-1.5 py-0.5 text-[11px]'
+                      : 'min-w-[46px] px-2 py-0.5 text-xs'
                   }`}
                 >
-                  ×{snapshot.cooking.seasoningBags}
+                  {snapshot.cooking.seasoningBags}
                 </span>
               </div>
             )}
@@ -535,17 +535,15 @@ export const HUD = memo(function HUD({
                   </span>
                 )}
               </button>
-              {snapshot.reunionFeast.unlocked && (() => {
+              {snapshot.reunionFeast.unlocked && !snapshot.reunionFeast.alreadyHosted && (() => {
                 const feast = snapshot.reunionFeast;
                 const missingList = feast.requirements
                   .filter((r) => r.owned < r.required)
                   .map((r) => r.ingredientNameZh)
                   .join('、');
-                const titleText = feast.alreadyHosted
-                  ? '重温全家团圆结局漫画'
-                  : feast.canHost
-                    ? '全区奇珍食材齐备！点击消耗各区奇珍食材各 1 份，烹制终极团圆宴'
-                    : `集齐各区奇珍食材各 1 份即可烹制终极团圆宴（还缺：${missingList}）`;
+                const titleText = feast.canHost
+                  ? '全区奇珍食材齐备！点击消耗各区奇珍食材各 1 份，烹制终极团圆宴'
+                  : `集齐各区奇珍食材各 1 份即可烹制终极团圆宴（还缺：${missingList}）`;
                 return (
                   <button
                     type="button"
@@ -557,20 +555,16 @@ export const HUD = memo(function HUD({
                         ? 'px-2 py-1 text-xs'
                         : 'px-2.5 py-1.5 text-xs'
                     } ${
-                      feast.alreadyHosted
-                        ? 'ck-wood-btn text-amber-200'
-                        : feast.canHost
-                          ? 'ck-gold-btn animate-pulse'
-                          : 'ck-wood-btn'
+                      feast.canHost
+                        ? 'ck-gold-btn animate-pulse'
+                        : 'ck-wood-btn'
                     }`}
                   >
-                    <span>{feast.alreadyHosted ? '📖' : '🍕'}</span>
+                    <span>🍕</span>
                     <span>
-                      {feast.alreadyHosted
-                        ? '重温团圆结局'
-                        : feast.canHost
-                          ? '烹制终极团圆宴'
-                          : `团圆宴 ${feast.readyCount}/${feast.totalCount}`}
+                      {feast.canHost
+                        ? '烹制终极团圆宴'
+                        : `团圆宴 ${feast.readyCount}/${feast.totalCount}`}
                     </span>
                   </button>
                 );
@@ -1186,46 +1180,46 @@ export const HUD = memo(function HUD({
             </aside>
           )}
 
-          {/* Dedicated Top-Center Layer 4 Biome Mini-Boss HP Bar */}
+          {/* Dedicated Top-Center Layer 4 Biome Mini-Boss HP Bar (slim translucent glass to preserve combat visibility) */}
           {snapshot.run.activeBoss && (
             <div
               data-testid="hud-boss-bar"
               className={`pointer-events-none fixed right-0 left-0 z-30 flex justify-center px-3 ${
                 isCompactLandscape
-                  ? 'top-[max(4.55rem,calc(env(safe-area-inset-top)+4.3rem))]'
-                  : 'top-[6.25rem]'
+                  ? 'top-[max(2.75rem,calc(env(safe-area-inset-top)+2.5rem))]'
+                  : 'top-[3.75rem]'
               }`}
             >
               <div
-                className={`ck-wood-pill flex w-full flex-col rounded-2xl transition-colors ${
+                className={`flex w-full flex-col rounded-xl border bg-[#1a0d08]/55 shadow-md backdrop-blur-[2px] transition-colors ${
                   snapshot.run.activeBoss.telegraphing
-                    ? 'border-rose-400 ring-2 ring-rose-500/55'
-                    : ''
+                    ? 'border-rose-400/90 ring-1 ring-rose-500/60'
+                    : 'border-amber-400/45'
                 } ${
                   isCompactLandscape
-                    ? 'max-w-[300px] gap-0.5 px-3 py-1'
-                    : 'max-w-[420px] gap-1 px-4 py-1.5'
+                    ? 'max-w-[240px] gap-0.5 px-2.5 py-0.5'
+                    : 'max-w-[340px] gap-0.5 px-3 py-1'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span
-                    className={`truncate font-black text-amber-100 ${
-                      isCompactLandscape ? 'text-[11px]' : 'text-xs'
+                    className={`truncate font-black text-amber-100 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] ${
+                      isCompactLandscape ? 'text-[10px]' : 'text-[11px]'
                     }`}
                   >
                     👑 {snapshot.run.activeBoss.nameZh}
                   </span>
                   <span
-                    className={`shrink-0 font-mono font-black text-rose-200 ${
-                      isCompactLandscape ? 'text-[10px]' : 'text-xs'
+                    className={`shrink-0 font-mono font-black text-rose-200 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] ${
+                      isCompactLandscape ? 'text-[9.5px]' : 'text-[10.5px]'
                     }`}
                   >
                     {snapshot.run.activeBoss.hp} / {snapshot.run.activeBoss.maxHp}
                   </span>
                 </div>
                 <div
-                  className={`w-full overflow-hidden rounded-full border-2 border-[#2b1507] bg-[#1e100a] ${
-                    isCompactLandscape ? 'h-2.5' : 'h-3.5'
+                  className={`w-full overflow-hidden rounded-full border border-[#2b1507]/80 bg-[#140a06]/70 ${
+                    isCompactLandscape ? 'h-1.5' : 'h-2'
                   }`}
                 >
                   <div
@@ -1415,19 +1409,18 @@ export const HUD = memo(function HUD({
       )}
 
       {/* Contextual onboarding guide, transient notice, and interaction prompt.
-          In dungeon runs, always anchor notices at bottom-center above signature skills so blessings
-          and combat alerts NEVER cover the top-center status strip or Boss HP bar. */}
+          In dungeon runs, anchor notices low with translucent glass so blessings & alerts never obscure combat. */}
       {isPlayable && (
         <div
           className={`pointer-events-none fixed right-0 left-0 z-30 flex flex-col items-center gap-1 px-4 ${
             snapshot.scene === 'dungeon'
               ? isCompactLandscape
-                ? 'bottom-[max(2.85rem,calc(env(safe-area-inset-bottom)+2.6rem))]'
+                ? 'bottom-[max(1.75rem,calc(env(safe-area-inset-bottom)+1.5rem))]'
                 : isTouchDevice
-                  ? 'bottom-[max(3.5rem,calc(env(safe-area-inset-bottom)+3.25rem))]'
+                  ? 'bottom-[max(2.35rem,calc(env(safe-area-inset-bottom)+2.1rem))]'
                   : snapshot.unlockedSignatureSkills.length > 0
-                    ? 'bottom-[5.25rem]'
-                    : 'bottom-12'
+                    ? 'bottom-[4.75rem]'
+                    : 'bottom-4'
               : isTouchDevice || isCompactLandscape
                 ? 'top-[max(5.2rem,calc(env(safe-area-inset-top)+4.9rem))]'
                 : 'bottom-11'
@@ -1436,7 +1429,11 @@ export const HUD = memo(function HUD({
           {snapshot.onboardingHint && snapshot.activeModal === 'none' && (
             <div
               data-testid="onboarding-banner"
-              className="ck-parchment max-w-[min(90vw,34rem)] rounded-full border-2 border-[#d97706] px-3.5 py-0.5 text-center text-[11px] font-black text-[#78350f] shadow-lg sm:px-4 sm:py-1 sm:text-xs"
+              className={`max-w-[min(90vw,34rem)] rounded-full px-3.5 py-0.5 text-center text-[11px] font-black shadow-md sm:px-4 sm:py-1 sm:text-xs ${
+                snapshot.scene === 'dungeon'
+                  ? 'border border-amber-400/50 bg-[#1c1009]/58 text-amber-100 backdrop-blur-[2px]'
+                  : 'ck-parchment border-2 border-[#d97706] text-[#78350f]'
+              }`}
             >
               {snapshot.onboardingHint}
             </div>
@@ -1445,7 +1442,11 @@ export const HUD = memo(function HUD({
           {snapshot.uiNotice && (
             <div
               data-testid="ui-notice"
-              className="ck-parchment max-w-[min(90vw,34rem)] rounded-xl px-3.5 py-1 text-center text-[11px] font-bold text-[#3b200c] shadow-lg sm:px-4 sm:py-1.5 sm:text-xs"
+              className={`max-w-[min(90vw,34rem)] rounded-xl px-3.5 py-1 text-center text-[11px] font-bold shadow-md sm:px-4 sm:py-1.5 sm:text-xs ${
+                snapshot.scene === 'dungeon'
+                  ? 'border border-amber-400/45 bg-[#1c1009]/58 text-amber-100 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] backdrop-blur-[2px]'
+                  : 'ck-parchment text-[#3b200c]'
+              }`}
             >
               {snapshot.uiNotice.text}
             </div>

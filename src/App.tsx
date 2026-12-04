@@ -535,6 +535,7 @@ export function App() {
           <AchievementsModal
             open
             snapshot={snapshot}
+            onHostReunionFeast={handleHostReunionFeast}
             onClose={handleCloseModal}
           />
         )}

@@ -36,6 +36,9 @@ describe('Phase 2A: Multi-Room Dungeon Exploration (4-Directional Exits, Side Ch
     expect(hubExits).toHaveLength(2);
     const dirSet = new Set(hubExits.map((e) => e.direction));
     expect(dirSet.size).toBe(2);
+    expect(dirSet.has('west')).toBe(true);
+    expect(dirSet.has('east')).toBe(true);
+    expect(dirSet.has('south')).toBe(false);
 
     // Layer 1 always pairs 1 treasure + 1 curio side room
     const sideKinds = new Set(hubExits.map((e) => e.targetKind));

@@ -56,6 +56,8 @@ const EXPECTED_NEW_SPRITES = [
   'assets/sprites/trophy_boss_pepperoni_duke.webp',
   'assets/sprites/trophy_boss_ember_wyrm.webp',
   'assets/sprites/trophy_boss_frost_yeti_king.webp',
+  'assets/sprites/trap_sewer_pipe.webp',
+  'assets/sprites/trap_sewer_wave.webp',
 ];
 
 const EXPECTED_BGM_TRACKS = [
@@ -449,8 +451,9 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     await expect(page.getByTestId('skill-node-top_obsidian_cleaver')).toBeVisible();
     await page.keyboard.press('Escape');
 
-    // Mobile 844x390 Blessing 3-choice modal single-screen fit check
+    // Mobile 844x390 Blessing 3-choice modal single-screen fit check + Dungeon Minimap vs Bag zero-overlap check
     await page.keyboard.press('Backquote');
+    await page.getByRole('button', { name: /\+5 .*蘑菇/ }).click();
     await page.getByTestId('debug-biome-fungal_foyer').click();
     await page.getByTestId('debug-open-blessing').click();
     await page.keyboard.press('Backquote');
@@ -471,6 +474,24 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     expect(mNoticeBox).not.toBeNull();
     expect(mStripBox).not.toBeNull();
     expect(mNoticeBox!.y).toBeGreaterThan(mStripBox!.y + mStripBox!.height + 20);
+
+    // Assert mobile dungeon backpack button sits cleanly to the LEFT of the minimap with zero overlap!
+    const mBagBox = await page.getByTestId('inventory-toggle-btn').boundingBox();
+    const mMiniBox = await page.getByTestId('hud-dungeon-minimap').boundingBox();
+    expect(mBagBox).not.toBeNull();
+    expect(mMiniBox).not.toBeNull();
+    const overlapsHoriz =
+      mBagBox!.x < mMiniBox!.x + mMiniBox!.width &&
+      mBagBox!.x + mBagBox!.width > mMiniBox!.x;
+    const overlapsVert =
+      mBagBox!.y < mMiniBox!.y + mMiniBox!.height &&
+      mBagBox!.y + mBagBox!.height > mMiniBox!.y;
+    expect(overlapsHoriz && overlapsVert).toBe(false);
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, 'e2e_mobile_dungeon_minimap.png'),
+      });
+    }
 
     // Mobile 844x390 Bestiary tab layout check
     await page.getByTestId('hud-return-kitchen-btn').click();
@@ -761,13 +782,22 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     await expect(endingModal).toBeVisible();
     await expect(endingModal).toContainText('1. 满载地牢奇珍食材');
 
-    // Continue endless -> closes modal, button flips to free replay
+    // Continue endless -> closes modal, top-bar Reunion Feast button retires cleanly into Honor Ledger -> Reunion Ending tab
     await endingModal.getByRole('button', { name: /继续无限游玩/ }).click();
     await expect(endingModal).toBeHidden();
-    await expect(feastBtn).toContainText('重温团圆结局');
+    await expect(feastBtn).toBeHidden();
 
-    // Clicking again replays EndingModal for free
-    await feastBtn.click();
+    // Open Honor Ledger -> Reunion Ending tab -> Replay EndingModal for free!
+    await page.getByTestId('hud-achievements-btn').click();
+    await expect(page.getByTestId('achievements-modal')).toBeVisible();
+    await page.getByTestId('honor-tab-reunion').click();
+    await expect(page.getByTestId('reunion-ending-panel')).toBeVisible();
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, 'e2e_honor_reunion_tab.png'),
+      });
+    }
+    await page.getByTestId('honor-replay-ending-btn').click();
     await expect(endingModal).toBeVisible();
     await endingModal.getByRole('button', { name: /继续无限游玩/ }).click();
     await expect(endingModal).toBeHidden();
@@ -842,10 +872,12 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     await page.getByTestId('title-enter-btn').click();
     await expect(page.getByTestId('hud-trophy-cabinet-btn')).toBeVisible();
     await expect(page.getByTestId('hud-trophy-cabinet-btn')).toContainText('6/24');
+    // Verify spice bag count displays pure number without '×' prefix
+    await expect(page.getByTestId('hud-spice-bags')).toHaveText('2');
     await page.waitForLoadState('networkidle');
     await page.waitForTimeout(450);
 
-    // 1) Capture Kitchen with Trophy Cabinet centerpiece + 6 miniature trophies inside glass shelves
+    // 1) Capture Kitchen with Trophy Cabinet centerpiece + compact currency bar + 6 miniature trophies
     if (SCREENSHOT_DIR) {
       await page.screenshot({
         path: path.join(SCREENSHOT_DIR, 'e2e_kitchen_trophy_cabinet.png'),
@@ -926,6 +958,19 @@ test.describe('Chef Knight Headless Browser E2E', () => {
       });
     }
     await page.getByTestId('cooking-modal-close-btn').click();
+
+    // 4) Enter Biome 2 Seafood Sewers to verify hand-painted WebP sewer trap, symmetric West/East doors, and translucent Boss bar
+    await page.keyboard.press('Backquote');
+    await page.getByTestId('debug-biome-seafood_sewers').click();
+    await page.getByTestId('debug-spawn-boss').click();
+    await page.keyboard.press('Backquote');
+    await expect(page.getByTestId('hud-boss-bar')).toBeVisible();
+    await page.waitForTimeout(1150);
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, 'e2e_sewer_trap.png'),
+      });
+    }
 
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
