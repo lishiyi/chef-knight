@@ -26,6 +26,7 @@ import {
   computeUnlockedWeaponIds,
   type DataValidationResult,
   ENEMIES_BY_ID,
+  getCriticPermanentPriceBonus,
   getWeaponDef,
   INGREDIENTS_BY_ID,
   type Locale,
@@ -2252,7 +2253,9 @@ export class GameEngine {
         cookSpeedMult: kitchenSpeeds.cookSpeedMult,
         cauldronBatchSize: this.effectiveStats.cauldronBatchSize,
         cauldronBonusDishChance: this.effectiveStats.cauldronBonusDishChance,
-        dishPriceMult: this.effectiveStats.dishPriceMult,
+        dishPriceMult:
+          this.effectiveStats.dishPriceMult *
+          (1 + getCriticPermanentPriceBonus(this.saveData.criticReviewsCompleted)),
         seasoningUnlocked: this.effectiveStats.seasoningUnlocked,
         seasoningState: this.saveData,
         onAutoFallbackRecipe: (fallbackId, reason) => {

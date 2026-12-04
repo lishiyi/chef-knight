@@ -22,9 +22,11 @@ export const CRITIC_STAY_DAYS = 4;
 export const CRITIC_COOLDOWN_DAYS = 4;
 export const CRITIC_DISH_REQUIRED_COUNT = 2;
 export const CRITIC_GOLD_PRICE_MULTIPLIER = 2.5;
-export const CRITIC_REWARD_SPICE_BAGS = 2;
-export const CRITIC_REPUTATION_DISHES = 3;
-export const CRITIC_REPUTATION_TIP_BONUS = 0.3;
+export const CRITIC_REWARD_SPICE_BAGS = 4;
+export const CRITIC_REPUTATION_DISHES = 15;
+export const CRITIC_REPUTATION_TIP_BONUS = 0.5;
+export const CRITIC_PERMANENT_BONUS_PER_REVIEW = 0.01;
+export const CRITIC_PERMANENT_BONUS_MAX = 0.2;
 
 export interface GourmetCriticOrderItem {
   readonly recipeId: string;
@@ -57,11 +59,27 @@ export interface GourmetCriticReward {
   readonly reputationTipBonus: number;
 }
 
-/** Gentle Green Gem subsidy scaling by highest unlocked biome order (B1-2: 1, B3-4: 2, B5+: 3). */
+/** Tiered Green Gem subsidy scaling by highest unlocked biome order (B1-2: 3, B3-4: 8, B5-6: 18, B7-8: 32). */
 export function getCriticGreenGemSubsidy(highestBiomeOrder: number): number {
-  if (highestBiomeOrder >= 5) return 3;
-  if (highestBiomeOrder >= 3) return 2;
-  return 1;
+  if (highestBiomeOrder >= 7) return 32;
+  if (highestBiomeOrder >= 5) return 18;
+  if (highestBiomeOrder >= 3) return 8;
+  return 3;
+}
+
+/** Tiered Spice Bag reward scaling by highest unlocked biome order (B1-2: 4, B3-4: 5, B5-6: 6, B7-8: 8). */
+export function getCriticSpiceBagReward(highestBiomeOrder: number): number {
+  if (highestBiomeOrder >= 7) return 8;
+  if (highestBiomeOrder >= 5) return 6;
+  if (highestBiomeOrder >= 3) return 5;
+  return CRITIC_REWARD_SPICE_BAGS;
+}
+
+/** Permanent all-dish sell price bonus earned from completed Gourmet Critic reviews (+1%/review, capped at +20%). */
+export function getCriticPermanentPriceBonus(reviewsCompleted: number): number {
+  const count =
+    Number.isFinite(reviewsCompleted) && reviewsCompleted > 0 ? Math.floor(reviewsCompleted) : 0;
+  return Math.min(CRITIC_PERMANENT_BONUS_MAX, count * CRITIC_PERMANENT_BONUS_PER_REVIEW);
 }
 
 /** Checks if the player's kitchen inventory has enough ingredients to cook at least 1 bowl of a recipe. */
@@ -200,7 +218,7 @@ export function computeGourmetCriticReward(options: {
   const gold = Math.max(40, Math.round(combinedPrice * CRITIC_GOLD_PRICE_MULTIPLIER));
   return {
     gold,
-    spiceBags: CRITIC_REWARD_SPICE_BAGS,
+    spiceBags: getCriticSpiceBagReward(options.highestBiomeOrder),
     greenGems: getCriticGreenGemSubsidy(options.highestBiomeOrder),
     redGems: 0,
     reputationDishes: CRITIC_REPUTATION_DISHES,

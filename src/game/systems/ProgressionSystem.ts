@@ -143,8 +143,8 @@ export function computeSkillNodeCost(node: SkillNodeDef, currentLevel: number): 
         step === 0 &&
         node.endgameTier.unlockGems?.greenGems &&
         node.endgameTier.unlockGems.greenGems > 0
-          ? Math.round(node.endgameTier.unlockGems.greenGems * 1.7)
-          : 42 + step * 24,
+          ? Math.round(node.endgameTier.unlockGems.greenGems * 1.8)
+          : 46 + step * 26,
     };
     if (
       step === 0 &&
@@ -166,8 +166,8 @@ export function computeSkillNodeCost(node: SkillNodeDef, currentLevel: number): 
       gold: Math.max(1, Math.round(baseGold * growth ** step)),
       greenGems:
         step === 0 && node.lateTier.unlockGems?.greenGems && node.lateTier.unlockGems.greenGems > 0
-          ? Math.round(node.lateTier.unlockGems.greenGems * 1.4)
-          : 18 + step * 10,
+          ? Math.round(node.lateTier.unlockGems.greenGems * 1.5)
+          : 20 + step * 11,
     };
     if (step === 0 && node.lateTier.unlockGems?.redGems && node.lateTier.unlockGems.redGems > 0) {
       out.redGems = node.lateTier.unlockGems.redGems;

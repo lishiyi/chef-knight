@@ -3,7 +3,9 @@ import {
   type BiomeId,
   CORE_SPRITES,
   CRITIC_COOLDOWN_DAYS,
+  CRITIC_PERMANENT_BONUS_MAX,
   formatNumber,
+  getCriticPermanentPriceBonus,
   getCurrencySpriteUrl,
   getDishSpriteUrl,
 } from '@/data';
@@ -31,6 +33,8 @@ export const GourmetCriticCard = memo(function GourmetCriticCard({
   onSelectBiome,
 }: GourmetCriticCardProps) {
   const isMobile = variant === 'mobile';
+  const permBonusPct = Math.round(getCriticPermanentPriceBonus(critic.reviewsCompleted) * 100);
+  const permCapPct = Math.round(CRITIC_PERMANENT_BONUS_MAX * 100);
 
   return (
     <div
@@ -150,19 +154,30 @@ export const GourmetCriticCard = memo(function GourmetCriticCard({
       </div>
 
       {critic.rewardPreview && (
-        <div className="flex flex-wrap items-center justify-between gap-1 rounded-lg bg-[#451a03]/10 px-2 py-1 text-[9.5px] font-black text-[#78350f]">
-          <span>满星赏</span>
-          <span className="inline-flex items-center gap-0.5 font-mono text-[#9a3412]">
-            <span>
-              🪙+{formatNumber(critic.rewardPreview.gold)} · 🌶️+{critic.rewardPreview.spiceBags} ·
+        <div className="flex flex-col gap-0.5 rounded-lg bg-[#451a03]/10 px-2 py-1 text-[9.5px] font-black text-[#78350f]">
+          <div className="flex flex-wrap items-center justify-between gap-1">
+            <span>满星赏</span>
+            <span className="inline-flex items-center gap-0.5 font-mono text-[#9a3412]">
+              <span>
+                🪙+{formatNumber(critic.rewardPreview.gold)} · 🌶️+{critic.rewardPreview.spiceBags} ·
+              </span>
+              <img
+                src={getCurrencySpriteUrl('greenGems')}
+                alt="绿宝石"
+                className="h-3 w-3 object-contain"
+              />
+              <span>+{critic.rewardPreview.greenGems}</span>
             </span>
-            <img
-              src={getCurrencySpriteUrl('greenGems')}
-              alt="绿宝石"
-              className="h-3 w-3 object-contain"
-            />
-            <span>+{critic.rewardPreview.greenGems} · ⭐口碑</span>
-          </span>
+          </div>
+          <div className="flex items-center justify-between text-[9px] font-bold text-[#9a3412]">
+            <span>
+              ⭐ {critic.rewardPreview.reputationDishes}碗 +
+              {Math.round(critic.rewardPreview.reputationTipBonus * 100)}%
+            </span>
+            <span>
+              🏅 永久+{permBonusPct}%/{permCapPct}%
+            </span>
+          </div>
         </div>
       )}
     </div>

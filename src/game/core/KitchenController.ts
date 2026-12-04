@@ -7,6 +7,7 @@ import {
   CRITIC_STAY_DAYS,
   canGourmetCriticArrive,
   computeGourmetCriticReward,
+  getCriticPermanentPriceBonus,
   getCurrencySpriteUrl,
   getHighestUnlockedBiomeOrder,
   getRecipeMastery,
@@ -255,7 +256,9 @@ export class KitchenController {
     const result = this.ctx.cookingSystem.tryServeOne({
       cookedDishes: this.ctx.saveData.carriedDishes,
       recipeCookCounts: this.ctx.saveData.recipeCookCounts,
-      dishPriceMult: this.ctx.effectiveStats.dishPriceMult,
+      dishPriceMult:
+        this.ctx.effectiveStats.dishPriceMult *
+        (1 + getCriticPermanentPriceBonus(this.ctx.saveData.criticReviewsCompleted)),
       serveSpeedMult: kitchenSpeeds.serveSpeedMult,
       masterSpiceLevel: this.ctx.effectiveStats.masterSpiceLevel,
       featuredRecipeId: this.ctx.featuredRecipeId,
@@ -644,8 +647,12 @@ export class KitchenController {
       durationSec: 2.1,
       iconUrl: getCurrencySpriteUrl('greenGems'),
     });
+    const permPct = Math.round(
+      getCriticPermanentPriceBonus(this.ctx.saveData.criticReviewsCompleted) * 100,
+    );
+    const tipPct = Math.round(reward.reputationTipBonus * 100);
     this.ctx.showNotice(
-      `🎩 美食评论家满星评鉴！获 +${reward.gold} 金币 · +${reward.spiceBags} 秘制香料 · +${reward.greenGems} 绿宝石 · 接下来 ${reward.reputationDishes} 碗享 +30% 三星口碑小费！`,
+      `🎩 美食评论家满星评鉴！获 +${reward.gold} 金币 · +${reward.spiceBags} 秘制香料 · +${reward.greenGems} 绿宝石 · 接下来 ${reward.reputationDishes} 碗享 +${tipPct}% 口碑小费（永久售价 +${permPct}%）！`,
     );
   }
 
