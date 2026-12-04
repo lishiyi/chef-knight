@@ -1,0 +1,216 @@
+import type {
+  AchievementId,
+  AggregatedBlessingModifiers,
+  BiomeId,
+  BlessingId,
+  OfferedBlessing,
+  RecipeDef,
+} from '@/data';
+import type { CanvasRenderer } from '@/game/render';
+import type {
+  CombatSystem,
+  ComputedStats,
+  CookingSystem,
+  MovementSystem,
+  ProgressionSystem,
+  SpawnSystem,
+} from '@/game/systems';
+import type {
+  ActiveTrapEntity,
+  DungeonChestEntity,
+  DungeonCurioEntity,
+  EnemyEntity,
+  LayerPortalEntity,
+  LootDropEntity,
+  RecipeScrollEntity,
+  SeasoningBagPickupEntity,
+} from './DungeonEntities';
+import type { EventBus, GameSceneState } from './EventBus';
+import type { InputManager } from './InputManager';
+import type { SaveData, SaveManager } from './SaveManager';
+import type { DungeonRoomKind, InteractableZone, SceneLayout } from './SceneLayout';
+import type {
+  ActiveModalKind,
+  ReunionFeastSnapshot,
+  RunSummarySnapshot,
+  SynergyToastSnapshot,
+  TrophyToastSnapshot,
+} from './Snapshot';
+import type { SoundManager } from './SoundManager';
+import type { StateMachine } from './StateMachine';
+
+export const ROOM_FIRST_VISIT_BONUS_SEC = 4;
+export const ROOM_TRANSITION_FREEZE_SEC = 0.18;
+export const ROOM_TRANSITION_COOLDOWN_SEC = 0.5;
+
+export interface DungeonRoomRuntime {
+  readonly id: string;
+  readonly gx: -1 | 0 | 1;
+  readonly gy: -1 | 0 | 1;
+  readonly kind: DungeonRoomKind;
+  readonly layout: SceneLayout;
+  visited: boolean;
+  bonusTimeClaimed: boolean;
+  populated: boolean;
+  sealed: boolean;
+  enemies: EnemyEntity[];
+  chests: DungeonChestEntity[];
+  curios: DungeonCurioEntity[];
+  scrolls: RecipeScrollEntity[];
+  seasoningBags: SeasoningBagPickupEntity[];
+  lootDrops: LootDropEntity[];
+  traps: ActiveTrapEntity[];
+  descentPortal: LayerPortalEntity | null;
+}
+
+export interface RunRuntimeState {
+  active: boolean;
+  settled: boolean;
+  biomeId: BiomeId;
+  layerIndex: 1 | 2 | 3 | 4;
+  durationSec: number;
+  timeRemainingSec: number;
+  enemiesDefeated: number;
+  elitesDefeated: number;
+  layerKills: number;
+  roomsExplored: number;
+  bossSpawned: boolean;
+  bossDefeated: boolean;
+  bigChestSpawned: boolean;
+  bigChestOpened: boolean;
+  victorySettleTimerSec: number;
+  greenGemsCollected: number;
+  spiceBagsCollected: number;
+  collectedIngredients: Record<string, number>;
+  unlockedRecipeIds: string[];
+  seenScrollRecipeIds: Set<string>;
+  pendingBlessingChoices: OfferedBlessing[];
+  activeBlessings: OfferedBlessing[];
+  offeredBlessingIds: Set<BlessingId>;
+  shieldCharges: number;
+  layerKillTimeRecoveredSec: number;
+  layerTreasureVaultSpiceClaimed: boolean;
+  activeTimers: Map<string, number>;
+  activeBuffs: Map<string, number>;
+}
+
+export function createCleanRunState(biomeId: BiomeId, durationSec: number): RunRuntimeState {
+  return {
+    active: false,
+    settled: false,
+    biomeId,
+    layerIndex: 1,
+    durationSec,
+    timeRemainingSec: durationSec,
+    enemiesDefeated: 0,
+    elitesDefeated: 0,
+    layerKills: 0,
+    roomsExplored: 0,
+    bossSpawned: false,
+    bossDefeated: false,
+    bigChestSpawned: false,
+    bigChestOpened: false,
+    victorySettleTimerSec: 0,
+    greenGemsCollected: 0,
+    spiceBagsCollected: 0,
+    collectedIngredients: {},
+    unlockedRecipeIds: [],
+    seenScrollRecipeIds: new Set(),
+    pendingBlessingChoices: [],
+    activeBlessings: [],
+    offeredBlessingIds: new Set(),
+    shieldCharges: 0,
+    layerKillTimeRecoveredSec: 0,
+    layerTreasureVaultSpiceClaimed: false,
+    activeTimers: new Map(),
+    activeBuffs: new Map(),
+  };
+}
+
+/**
+ * Strongly-typed bridge exposing GameEngine subsystems & shared runtime state to
+ * KitchenController, DungeonSessionController, and GameEngineDebugAdapter without
+ * circular module dependencies.
+ */
+export interface EngineControllerContext {
+  readonly eventBus: EventBus;
+  readonly input: InputManager;
+  readonly sound: SoundManager;
+  readonly saveManager: SaveManager;
+  readonly sceneMachine: StateMachine<GameSceneState, unknown>;
+  readonly movementSystem: MovementSystem;
+  readonly spawnSystem: SpawnSystem;
+  readonly combatSystem: CombatSystem;
+  readonly cookingSystem: CookingSystem;
+  readonly progressionSystem: ProgressionSystem;
+  readonly renderer: CanvasRenderer;
+  readonly layerRooms: Map<string, DungeonRoomRuntime>;
+
+  saveData: SaveData;
+  effectiveStats: ComputedStats;
+  cachedBlessingMods: AggregatedBlessingModifiers;
+  runState: RunRuntimeState;
+  activeLayout: SceneLayout;
+  currentRoomId: string;
+  roomTransitionCooldownSec: number;
+  roomTransitionFreezeSec: number;
+  lastRunSummary: RunSummarySnapshot | null;
+  activeModal: ActiveModalKind;
+  trophyToast: TrophyToastSnapshot | null;
+  trophyToastTimerSec: number;
+  trophyToastSeq: number;
+  trophyFlashTimerSec: number;
+  synergyToast: SynergyToastSnapshot | null;
+  synergyToastTimerSec: number;
+  synergyToastSeq: number;
+  criticCelebrateTimerSec: number;
+  featuredRecipeId: string | null;
+  scrollMissStreak: number;
+  kitchenWalkTarget: {
+    readonly x: number;
+    readonly y: number;
+    readonly zone: InteractableZone | null;
+  } | null;
+  kitchenCacheDirty: boolean;
+  cachedTotalCookedDishes: number;
+  damageDebugMult: number;
+  dropRateDebugMult: number;
+
+  openModal(modal: ActiveModalKind): void;
+  recomputeStats(): void;
+  computeStereoPan(worldX?: number): number;
+  unlockAchievement(id: AchievementId): void;
+  unlockRecipe(recipeId: string): boolean;
+  syncUnlockedWeapons(silent?: boolean): void;
+  creditGreenGems(amount: number): void;
+  creditSpiceBags(amount: number): void;
+  creditIngredient(ingredientId: string, quantity: number): void;
+  getLayerDamageMult(): number;
+  getReunionFeastSnapshot(): ReunionFeastSnapshot;
+  buildKitchenLayout(): SceneLayout;
+  loadSceneLayout(layout: SceneLayout): void;
+  showLayerBanner(text: string): void;
+  showNotice(text: string): void;
+  markSnapshotDirty(): void;
+  flushSnapshotNow(): void;
+  // Cross-controller delegates used by DebugAdapter
+  handleDishCooked(recipe: RecipeDef, batchQty?: number, bonusProc?: boolean): void;
+  handleEliteSpawnedEffect(elite: EnemyEntity): void;
+  handleEnemyDefeatedMeta(
+    enemyDefId: string,
+    meta?: {
+      readonly isElite: boolean;
+      readonly isBoss?: boolean;
+      readonly bossId?: import('@/data').BossId;
+      readonly x: number;
+      readonly y: number;
+    },
+  ): void;
+  advanceToNextLayer(bypassBlessingModal?: boolean): void;
+  checkLayerObjectiveProgress(): void;
+  spawnLayer4Boss(overridePos?: { readonly x: number; readonly y: number }): boolean;
+  spawnLayer4BigChest(
+    overrideHp?: number,
+    overridePos?: { readonly x: number; readonly y: number },
+  ): void;
+}

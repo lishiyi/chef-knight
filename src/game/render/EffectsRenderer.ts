@@ -7,13 +7,7 @@ import type { GraphicsQuality } from '@/data';
  * Completely cleared on GameEngine.resetRun().
  */
 
-export type ParticleShape =
-  | 'circle'
-  | 'spark'
-  | 'crumb'
-  | 'ring'
-  | 'steam'
-  | 'confetti';
+export type ParticleShape = 'circle' | 'spark' | 'crumb' | 'ring' | 'steam' | 'confetti';
 
 export type DecalKind = 'splat' | 'scorch' | 'crack' | 'sugar';
 
@@ -158,10 +152,8 @@ export class EffectsRenderer {
     }
 
     if (this.floatingTexts.length >= MAX_FLOATING_TEXTS) {
-      const slot =
-        this.floatingTexts[this.textOverwriteCursor % MAX_FLOATING_TEXTS]!;
-      this.textOverwriteCursor =
-        (this.textOverwriteCursor + 1) % MAX_FLOATING_TEXTS;
+      const slot = this.floatingTexts[this.textOverwriteCursor % MAX_FLOATING_TEXTS]!;
+      this.textOverwriteCursor = (this.textOverwriteCursor + 1) % MAX_FLOATING_TEXTS;
       slot.x = options.x;
       slot.y = options.y;
       slot.vy = isCrit ? -54 : -42;
@@ -215,9 +207,7 @@ export class EffectsRenderer {
     const lifeSec = options.lifeSec ?? 0.36;
     const gravity = options.gravity ?? 80;
     const shape = options.shape ?? 'circle';
-    const additive =
-      (options.additive ?? (shape === 'spark' || shape === 'ring')) &&
-      cap.additive;
+    const additive = (options.additive ?? (shape === 'spark' || shape === 'ring')) && cap.additive;
 
     if (shape === 'ring') {
       this.pushParticle(
@@ -485,14 +475,8 @@ export class EffectsRenderer {
           const a = (k / 5) * Math.PI * 2 + 0.3;
           ctx.beginPath();
           ctx.moveTo(0, 0);
-          ctx.lineTo(
-            Math.cos(a) * d.radius * 0.55,
-            Math.sin(a) * d.radius * 0.38,
-          );
-          ctx.lineTo(
-            Math.cos(a + 0.22) * d.radius,
-            Math.sin(a + 0.22) * d.radius * 0.68,
-          );
+          ctx.lineTo(Math.cos(a) * d.radius * 0.55, Math.sin(a) * d.radius * 0.38);
+          ctx.lineTo(Math.cos(a + 0.22) * d.radius, Math.sin(a + 0.22) * d.radius * 0.68);
           ctx.stroke();
         }
       } else {
@@ -590,10 +574,7 @@ export class EffectsRenderer {
             ctx.stroke();
           } else if (p.shape === 'spark') {
             // Velocity-aligned elongated spark streak
-            const velAngle =
-              Math.abs(p.vx) + Math.abs(p.vy) > 1
-                ? Math.atan2(p.vy, p.vx)
-                : p.angle;
+            const velAngle = Math.abs(p.vx) + Math.abs(p.vy) > 1 ? Math.atan2(p.vy, p.vx) : p.angle;
             const len = p.size * (1.2 + 1.8 * ratio);
             const thick = Math.max(1.2, p.size * 0.42 * ratio);
             ctx.save();
@@ -661,8 +642,7 @@ export class EffectsRenderer {
       const popScale =
         popT < 0.55
           ? 0.72 + (popT / 0.55) * (item.isCrit ? 0.82 : 0.52)
-          : (item.isCrit ? 1.54 : 1.24) -
-            ((popT - 0.55) / 0.45) * (item.isCrit ? 0.54 : 0.24);
+          : (item.isCrit ? 1.54 : 1.24) - ((popT - 0.55) / 0.45) * (item.isCrit ? 0.54 : 0.24);
       const finalScale = item.scale * popScale;
 
       ctx.save();
@@ -674,9 +654,7 @@ export class EffectsRenderer {
         : '800 15px ui-monospace, SFMono-Regular, system-ui, sans-serif';
       ctx.lineWidth = item.isCrit ? 4.4 : 3.5;
       ctx.lineJoin = 'round';
-      ctx.strokeStyle = item.isCrit
-        ? 'rgba(69, 26, 3, 0.96)'
-        : 'rgba(12, 10, 9, 0.9)';
+      ctx.strokeStyle = item.isCrit ? 'rgba(69, 26, 3, 0.96)' : 'rgba(12, 10, 9, 0.9)';
       ctx.strokeText(item.text, 0, 0);
       ctx.fillStyle = item.color;
       ctx.fillText(item.text, 0, 0);
@@ -728,10 +706,8 @@ export class EffectsRenderer {
   ): void {
     const maxParticles = QUALITY_CAPS[this.quality].particles;
     if (this.particles.length >= maxParticles) {
-      const slot =
-        this.particles[this.particleOverwriteCursor % maxParticles]!;
-      this.particleOverwriteCursor =
-        (this.particleOverwriteCursor + 1) % maxParticles;
+      const slot = this.particles[this.particleOverwriteCursor % maxParticles]!;
+      this.particleOverwriteCursor = (this.particleOverwriteCursor + 1) % maxParticles;
       slot.x = x;
       slot.y = y;
       slot.vx = vx;

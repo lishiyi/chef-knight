@@ -1,19 +1,15 @@
+import { INITIAL_RUN_DURATION_SEC, MAX_ACTIVE_QUESTS, PLAYER_BASE_STATS } from '@/config/constants';
 import {
-  INITIAL_RUN_DURATION_SEC,
-  MAX_ACTIVE_QUESTS,
-  PLAYER_BASE_STATS,
-} from '@/config/constants';
-import {
-  computeTrophyBonuses,
-  QUEST_TEMPLATES,
-  QUEST_TEMPLATES_BY_ID,
-  SKILL_NODES_BY_ID,
-  SKILL_TREE_NODES,
   type BiomeId,
   type CurrencyCost,
   type CurrencyType,
+  computeTrophyBonuses,
+  QUEST_TEMPLATES,
+  QUEST_TEMPLATES_BY_ID,
   type QuestMetric,
   type SignatureSkillId,
+  SKILL_NODES_BY_ID,
+  SKILL_TREE_NODES,
   type SkillNodeDef,
 } from '@/data';
 import type { EventBus } from '@/game/core/EventBus';
@@ -134,23 +130,26 @@ const EARLY_GREEN_GEM_SINK_NODE_IDS = new Set<string>([
  * - Levels at or above `lateTier.fromLevel` use the Chapter 2 Fire & Ice gold/gem curve with continuous Green Gem sinks.
  * - Earlier levels use the smoothed baseCost × costGrowth curve with gentle Lv2+ Green Gem sinks on core roots.
  */
-export function computeSkillNodeCost(
-  node: SkillNodeDef,
-  currentLevel: number,
-): CurrencyCost {
+export function computeSkillNodeCost(node: SkillNodeDef, currentLevel: number): CurrencyCost {
   const lv = Math.max(0, currentLevel);
   if (node.endgameTier && lv >= node.endgameTier.fromLevel) {
     const step = lv - node.endgameTier.fromLevel;
     const baseGold = Math.round(node.endgameTier.baseGold * 1.48);
     const growth = Math.max(1.68, node.endgameTier.growth - 0.02);
     const out: Partial<Record<CurrencyType, number>> = {
-      gold: Math.max(1, Math.round(baseGold * Math.pow(growth, step))),
+      gold: Math.max(1, Math.round(baseGold * growth ** step)),
       greenGems:
-        step === 0 && node.endgameTier.unlockGems?.greenGems && node.endgameTier.unlockGems.greenGems > 0
+        step === 0 &&
+        node.endgameTier.unlockGems?.greenGems &&
+        node.endgameTier.unlockGems.greenGems > 0
           ? Math.round(node.endgameTier.unlockGems.greenGems * 1.6)
           : 36 + step * 20,
     };
-    if (step === 0 && node.endgameTier.unlockGems?.redGems && node.endgameTier.unlockGems.redGems > 0) {
+    if (
+      step === 0 &&
+      node.endgameTier.unlockGems?.redGems &&
+      node.endgameTier.unlockGems.redGems > 0
+    ) {
       out.redGems = node.endgameTier.unlockGems.redGems;
     }
     return out;
@@ -161,7 +160,7 @@ export function computeSkillNodeCost(
     const baseGold = Math.round(node.lateTier.baseGold * 0.74);
     const growth = Math.max(1.62, node.lateTier.growth - 0.04);
     const out: Partial<Record<CurrencyType, number>> = {
-      gold: Math.max(1, Math.round(baseGold * Math.pow(growth, step))),
+      gold: Math.max(1, Math.round(baseGold * growth ** step)),
       greenGems:
         step === 0 && node.lateTier.unlockGems?.greenGems && node.lateTier.unlockGems.greenGems > 0
           ? Math.round(node.lateTier.unlockGems.greenGems * 1.4)
@@ -174,9 +173,9 @@ export function computeSkillNodeCost(
   }
 
   const smoothGoldGrowth = 1 + (node.costGrowth - 1) * 0.9;
-  const goldFactor = Math.pow(smoothGoldGrowth, lv);
-  const greenFactor = Math.pow(1 + Math.min(0.85, (node.costGrowth - 1) * 0.34), lv);
-  const redFactor = Math.pow(1 + Math.min(0.38, (node.costGrowth - 1) * 0.11), lv);
+  const goldFactor = smoothGoldGrowth ** lv;
+  const greenFactor = (1 + Math.min(0.85, (node.costGrowth - 1) * 0.34)) ** lv;
+  const redFactor = (1 + Math.min(0.38, (node.costGrowth - 1) * 0.11)) ** lv;
 
   const out: Partial<Record<CurrencyType, number>> = {};
   for (const [currency, baseVal] of Object.entries(node.baseCost) as [
@@ -218,10 +217,7 @@ export function canAffordCost(
   cost: CurrencyCost,
   currencies: Readonly<Record<CurrencyType, number>>,
 ): boolean {
-  for (const [currency, amount] of Object.entries(cost) as [
-    CurrencyType,
-    number | undefined,
-  ][]) {
+  for (const [currency, amount] of Object.entries(cost) as [CurrencyType, number | undefined][]) {
     if (amount && currencies[currency] < amount) {
       return false;
     }
@@ -230,9 +226,7 @@ export function canAffordCost(
 }
 
 /** Original `Master Chef` achievement: all 34 base skill nodes reached their original base cap. */
-export function areAllSkillsMaxed(
-  skillLevels: Readonly<Record<string, number>>,
-): boolean {
+export function areAllSkillsMaxed(skillLevels: Readonly<Record<string, number>>): boolean {
   let checked = 0;
   for (const node of SKILL_TREE_NODES) {
     const baseCap = getBaseMaxLevel(node);
@@ -246,9 +240,7 @@ export function areAllSkillsMaxed(
 }
 
 /** Expansion `Grand Gastronomist` achievement: all 38 Fire & Ice skill nodes reached Chapter 2 cap. */
-export function areAllGrandSkillsMaxed(
-  skillLevels: Readonly<Record<string, number>>,
-): boolean {
+export function areAllGrandSkillsMaxed(skillLevels: Readonly<Record<string, number>>): boolean {
   let checked = 0;
   for (const node of SKILL_TREE_NODES) {
     const grandCap = getGrandMaxLevel(node);
@@ -262,9 +254,7 @@ export function areAllGrandSkillsMaxed(
 }
 
 /** Finale `Celestial Culinary God` achievement: all 42 skill nodes maxed including Chapter 3 endgame tiers. */
-export function areAllCelestialSkillsMaxed(
-  skillLevels: Readonly<Record<string, number>>,
-): boolean {
+export function areAllCelestialSkillsMaxed(skillLevels: Readonly<Record<string, number>>): boolean {
   for (const node of SKILL_TREE_NODES) {
     if ((skillLevels[node.id] ?? 0) < node.maxLevel) {
       return false;
@@ -433,10 +423,7 @@ export function computeEffectiveStats(
 
   return {
     damage: Math.max(1, Math.round(damageBase * (1 + damagePctBonus))),
-    attackCooldownSec: Math.max(
-      0.16,
-      PLAYER_BASE_STATS.attackCooldownSec / (1 + attackSpeedBonus),
-    ),
+    attackCooldownSec: Math.max(0.16, PLAYER_BASE_STATS.attackCooldownSec / (1 + attackSpeedBonus)),
     attackArcDeg: Math.min(350, attackArcDeg),
     attackRange,
     maxHp,
@@ -538,10 +525,7 @@ export class ProgressionSystem implements IGameSystem {
     }
 
     // Atomic deduction
-    for (const [currency, amount] of Object.entries(cost) as [
-      CurrencyType,
-      number | undefined,
-    ][]) {
+    for (const [currency, amount] of Object.entries(cost) as [CurrencyType, number | undefined][]) {
       if (amount && amount > 0) {
         currencies[currency] = Math.max(0, currencies[currency] - amount);
       }
@@ -590,10 +574,7 @@ export class ProgressionSystem implements IGameSystem {
     return changed;
   }
 
-  claimQuest(
-    activeQuests: ActiveQuestState[],
-    questId: string,
-  ): ClaimQuestResult | null {
+  claimQuest(activeQuests: ActiveQuestState[], questId: string): ClaimQuestResult | null {
     const idx = activeQuests.findIndex((q) => q.questId === questId);
     if (idx === -1) {
       return null;
@@ -613,10 +594,7 @@ export class ProgressionSystem implements IGameSystem {
     const nextTarget = tpl
       ? Math.min(
           Math.ceil(tpl.baseTarget * 3.5),
-          Math.max(
-            quest.target + 1,
-            Math.ceil(tpl.baseTarget * Math.pow(tpl.targetGrowth, effectiveTier)),
-          ),
+          Math.max(quest.target + 1, Math.ceil(tpl.baseTarget * tpl.targetGrowth ** effectiveTier)),
         )
       : Math.ceil(quest.target * 1.25);
 
@@ -675,16 +653,14 @@ export class ProgressionSystem implements IGameSystem {
         (tpl) => !keptTemplateIds.has(tpl.id) && tpl.id !== existing?.templateId,
       );
       const fallbackPool = eligible.filter((tpl) => !keptTemplateIds.has(tpl.id));
-      const candidates =
-        pool.length > 0 ? pool : fallbackPool.length > 0 ? fallbackPool : eligible;
+      const candidates = pool.length > 0 ? pool : fallbackPool.length > 0 ? fallbackPool : eligible;
       const picked = candidates[Math.floor(rng() * candidates.length)]!;
       keptTemplateIds.add(picked.id);
       this.refreshSeq += 1;
 
       const scale = 1 + Math.max(0, unlockedBiomeCount - 1) * 0.25;
       const target = Math.max(1, Math.round(picked.baseTarget * scale));
-      const rewardRedGems =
-        picked.rewardRedGems + Math.max(0, unlockedBiomeCount - 1);
+      const rewardRedGems = picked.rewardRedGems + Math.max(0, unlockedBiomeCount - 1);
 
       activeQuests[i] = {
         questId: `${picked.id}_run_${this.refreshSeq}`,

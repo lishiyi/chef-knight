@@ -1,20 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import {
   BIOME_BOSS_BY_BIOME,
+  type BiomeId,
+  computeUnlockedWeaponIds,
   DEFAULT_WEAPON_ID,
   ENEMIES,
   ENEMIES_BY_ID,
+  getWeaponDef,
   SKILL_TREE_NODES,
   WEAPONS,
-  computeUnlockedWeaponIds,
-  getWeaponDef,
-  type BiomeId,
   type WeaponId,
 } from '@/data';
 import { GameEngine } from '@/game/core/GameEngine';
 import { SaveManager } from '@/game/core/SaveManager';
 import { getDungeonLayout } from '@/game/core/SceneLayout';
-import { CombatSystem, WOK_FEVER_COMBO_WINDOW_SEC, WOK_FEVER_FIRST_THRESHOLD } from './CombatSystem';
+import {
+  CombatSystem,
+  WOK_FEVER_COMBO_WINDOW_SEC,
+  WOK_FEVER_FIRST_THRESHOLD,
+} from './CombatSystem';
 import { computeEffectiveStats } from './ProgressionSystem';
 
 function mulberry32(seed: number): () => number {
@@ -133,7 +137,9 @@ describe('Phase 3A: 6-Weapon Equippable Arsenal & AI Balance Parity', () => {
   });
 
   it('defers newly unlocked weapon celebration modal until returning to the Kitchen and supports 1-tap equip', () => {
-    const engine = new GameEngine(new SaveManager('test_deferred_weapon_unlock', createMemoryStorage()));
+    const engine = new GameEngine(
+      new SaveManager('test_deferred_weapon_unlock', createMemoryStorage()),
+    );
     engine.goToScene('kitchen');
     engine.enterBiomeDungeon('fungal_foyer');
     // Reach Layer 4, defeat Boss -> spawns Big Chest -> settle run to crack Big Chest & queue butcher_cleaver
@@ -191,7 +197,9 @@ describe('Phase 3A: 6-Weapon Equippable Arsenal & AI Balance Parity', () => {
     // 3. Skewer Lance extended reach (+38px) & narrower cone
     combat.setEquippedWeapon('skewer_lance');
     combat.syncPlayerStats(stats, 1, false, 1);
-    expect(combat.playerCombat.attackRange).toBe(baseRange + getWeaponDef('skewer_lance').rangeDeltaPx);
+    expect(combat.playerCombat.attackRange).toBe(
+      baseRange + getWeaponDef('skewer_lance').rangeDeltaPx,
+    );
 
     // 4. Cast-Iron Wok 360° full circle & lowered Wok Fever threshold (15 - 3 = 12)
     combat.setEquippedWeapon('cast_iron_wok');
@@ -318,7 +326,12 @@ describe('Phase 3A: 6-Weapon Equippable Arsenal & AI Balance Parity', () => {
         onLootPicked: () => {},
         onEnemyDefeated: (
           _id: string,
-          meta?: { readonly isBoss?: boolean; readonly isElite: boolean; readonly x: number; readonly y: number },
+          meta?: {
+            readonly isBoss?: boolean;
+            readonly isElite: boolean;
+            readonly x: number;
+            readonly y: number;
+          },
         ) => {
           if (meta?.isBoss && bossTtkSec >= maxDurationSec) {
             bossTtkSec = simTime;
@@ -378,11 +391,17 @@ describe('Phase 3A: 6-Weapon Equippable Arsenal & AI Balance Parity', () => {
           const ny = dy / dist;
           player.x = Math.max(
             110,
-            Math.min(layout.width - 110, player.x + (nx * moveDir - ny * strafe) * player.moveSpeed * dt),
+            Math.min(
+              layout.width - 110,
+              player.x + (nx * moveDir - ny * strafe) * player.moveSpeed * dt,
+            ),
           );
           player.y = Math.max(
             300,
-            Math.min(layout.height - 110, player.y + (ny * moveDir + nx * strafe) * player.moveSpeed * dt),
+            Math.min(
+              layout.height - 110,
+              player.y + (ny * moveDir + nx * strafe) * player.moveSpeed * dt,
+            ),
           );
         }
         combat.stepCombat({
@@ -419,8 +438,7 @@ describe('Phase 3A: 6-Weapon Equippable Arsenal & AI Balance Parity', () => {
         seeds.reduce((sum, s) => sum + evalWeapon(w.id, 'swarm', s), 0) / seeds.length;
       const scatDps =
         seeds.reduce((sum, s) => sum + evalWeapon(w.id, 'scattered', s), 0) / seeds.length;
-      const bossTtk =
-        seeds.reduce((sum, s) => sum + evalWeapon(w.id, 'boss', s), 0) / seeds.length;
+      const bossTtk = seeds.reduce((sum, s) => sum + evalWeapon(w.id, 'boss', s), 0) / seeds.length;
       scores.set(
         w.id,
         (swarmDps / baseSwarm) * 0.45 +

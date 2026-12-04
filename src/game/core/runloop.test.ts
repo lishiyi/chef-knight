@@ -1,26 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { FIXED_TIMESTEP_SEC, INITIAL_RUN_DURATION_SEC } from '@/config/constants';
+import { createMemoryStorage } from '@/test/testHelpers';
 import { GameEngine } from './GameEngine';
-import { SaveManager, type StorageBackend } from './SaveManager';
-
-function createMemoryStorage(): StorageBackend {
-  const store = new Map<string, string>();
-  return {
-    getItem: (key) => store.get(key) ?? null,
-    setItem: (key, value) => {
-      store.set(key, value);
-    },
-    removeItem: (key) => {
-      store.delete(key);
-    },
-  };
-}
+import { SaveManager } from './SaveManager';
 
 describe('M4 Single-Run Loop, Concurrency Settlement & Quests', () => {
   it('enforces same-frame settlement priority (biome_cleared > timeout > player_ko) with single-popup latch', () => {
-    const engine = new GameEngine(
-      new SaveManager('test_m4_concurrency', createMemoryStorage()),
-    );
+    const engine = new GameEngine(new SaveManager('test_m4_concurrency', createMemoryStorage()));
     let runEndedEvents = 0;
     engine.eventBus.on('run:ended', () => {
       runEndedEvents += 1;
@@ -58,9 +44,7 @@ describe('M4 Single-Run Loop, Concurrency Settlement & Quests', () => {
   });
 
   it('tracks refreshable Red Gem quests via EventBus and blocks double-claiming', () => {
-    const engine = new GameEngine(
-      new SaveManager('test_m4_quests', createMemoryStorage()),
-    );
+    const engine = new GameEngine(new SaveManager('test_m4_quests', createMemoryStorage()));
     engine.goToScene('kitchen');
     engine.grantDebugIngredient('mushroom', 10);
 
@@ -83,9 +67,7 @@ describe('M4 Single-Run Loop, Concurrency Settlement & Quests', () => {
     expect(readySnap.currencies.gold).toBe(25);
     expect(readySnap.claimableQuestCount).toBeGreaterThanOrEqual(2);
 
-    const cookQuest = readySnap.activeQuests.find(
-      (q) => q.templateId === 'quest_cook_any',
-    )!;
+    const cookQuest = readySnap.activeQuests.find((q) => q.templateId === 'quest_cook_any')!;
     expect(cookQuest.progress).toBe(cookQuest.target);
 
     // Spam claimQuest 10x with the same questId -> only claims ONCE and refreshes target upward
@@ -97,9 +79,7 @@ describe('M4 Single-Run Loop, Concurrency Settlement & Quests', () => {
 
     const afterClaim = engine.getSnapshot();
     expect(afterClaim.currencies.redGems).toBe(cookQuest.rewardRedGems);
-    const refreshed = afterClaim.activeQuests.find(
-      (q) => q.templateId === 'quest_cook_any',
-    )!;
+    const refreshed = afterClaim.activeQuests.find((q) => q.templateId === 'quest_cook_any')!;
     expect(refreshed.questId).not.toBe(cookQuest.questId);
     expect(refreshed.refreshTier).toBe(1);
     expect(refreshed.progress).toBe(0);
@@ -108,9 +88,7 @@ describe('M4 Single-Run Loop, Concurrency Settlement & Quests', () => {
   });
 
   it('runs 3 consecutive complete dungeon -> result -> kitchen loops with zero stale state', () => {
-    const engine = new GameEngine(
-      new SaveManager('test_m4_3runs', createMemoryStorage()),
-    );
+    const engine = new GameEngine(new SaveManager('test_m4_3runs', createMemoryStorage()));
     engine.setGodMode(true);
     engine.goToScene('kitchen');
 
@@ -119,10 +97,7 @@ describe('M4 Single-Run Loop, Concurrency Settlement & Quests', () => {
       const startSnap = engine.getSnapshot();
       expect(startSnap.run.layerIndex).toBe(1);
       expect(startSnap.run.enemiesDefeated).toBe(0);
-      expect(startSnap.run.timeRemainingSec).toBeCloseTo(
-        INITIAL_RUN_DURATION_SEC,
-        1,
-      );
+      expect(startSnap.run.timeRemainingSec).toBeCloseTo(INITIAL_RUN_DURATION_SEC, 1);
       expect(startSnap.diagnostics.chestCount).toBeGreaterThanOrEqual(1);
 
       // Register a run-scoped listener to prove cleanup across runs

@@ -1,10 +1,4 @@
-import {
-  getRecipeMastery,
-  RECIPES,
-  RECIPES_BY_ID,
-  type BiomeId,
-  type RecipeDef,
-} from '@/data';
+import { type BiomeId, getRecipeMastery, RECIPES, RECIPES_BY_ID, type RecipeDef } from '@/data';
 import type { EventBus } from '@/game/core/EventBus';
 import type { IGameSystem } from './types';
 
@@ -70,12 +64,7 @@ export interface FlyingIngredientArc {
   delaySec: number;
 }
 
-export type GoblinWaiterPhase =
-  | 'idle'
-  | 'to_pickup'
-  | 'picking_up'
-  | 'to_cart'
-  | 'delivering';
+export type GoblinWaiterPhase = 'idle' | 'to_pickup' | 'picking_up' | 'to_cart' | 'delivering';
 
 export interface GoblinWaiterActor {
   readonly index: number;
@@ -95,11 +84,7 @@ export interface GoblinWaiterActor {
 export interface KitchenStepCallbacks {
   readonly onCookStarted: (recipe: RecipeDef) => void;
   readonly onIngredientPlop?: (x: number, y: number) => void;
-  readonly onDishCooked: (
-    recipe: RecipeDef,
-    batchQty: number,
-    bonusProc?: boolean,
-  ) => void;
+  readonly onDishCooked: (recipe: RecipeDef, batchQty: number, bonusProc?: boolean) => void;
   readonly onDishSeasoned?: (seasonedCount: number, remainingBags: number) => void;
   readonly onDishServed: (
     recipe: RecipeDef,
@@ -157,9 +142,7 @@ export function canAffordRecipe(
  * Returns the highest-tier unlocked recipe ID (Phase 0 rule: cauldron auto-selects
  * highest unlocked recipe by default).
  */
-export function getHighestUnlockedRecipeId(
-  unlockedRecipeIds: readonly string[],
-): string {
+export function getHighestUnlockedRecipeId(unlockedRecipeIds: readonly string[]): string {
   let best: RecipeDef | null = null;
   for (const id of unlockedRecipeIds) {
     const def = RECIPES_BY_ID.get(id);
@@ -202,9 +185,7 @@ export function getBestAffordableRecipeId(
   return (bestPreferred ?? bestOverall)?.id ?? null;
 }
 
-export function getTotalCookedCount(
-  cookedDishes: Readonly<Record<string, number>>,
-): number {
+export function getTotalCookedCount(cookedDishes: Readonly<Record<string, number>>): number {
   let total = 0;
   for (const qty of Object.values(cookedDishes)) {
     if (qty > 0) total += qty;
@@ -228,9 +209,7 @@ export function pickBestDishToServe(
     const effPrice =
       def.sellPriceGold *
       masteryMult *
-      (featuredRecipeId && def.id === featuredRecipeId
-        ? FEATURED_RECIPE_MULTIPLIER
-        : 1);
+      (featuredRecipeId && def.id === featuredRecipeId ? FEATURED_RECIPE_MULTIPLIER : 1);
     if (
       !best ||
       effPrice > bestEffectivePrice ||
@@ -357,10 +336,7 @@ export class CookingSystem implements IGameSystem {
     if (!this.activeCook || this.activeCook.durationSec <= 0) {
       return 0;
     }
-    return Math.max(
-      0,
-      Math.min(1, this.activeCook.elapsedSec / this.activeCook.durationSec),
-    );
+    return Math.max(0, Math.min(1, this.activeCook.elapsedSec / this.activeCook.durationSec));
   }
 
   getCustomers(): readonly GoblinCustomer[] {
@@ -545,17 +521,12 @@ export class CookingSystem implements IGameSystem {
     }
 
     const preferredDef =
-      options.preferredRecipeId &&
-      (options.cookedDishes[options.preferredRecipeId] ?? 0) > 0
-        ? RECIPES_BY_ID.get(options.preferredRecipeId) ?? null
+      options.preferredRecipeId && (options.cookedDishes[options.preferredRecipeId] ?? 0) > 0
+        ? (RECIPES_BY_ID.get(options.preferredRecipeId) ?? null)
         : null;
     const recipe =
       preferredDef ??
-      pickBestDishToServe(
-        options.cookedDishes,
-        options.featuredRecipeId,
-        options.recipeCookCounts,
-      );
+      pickBestDishToServe(options.cookedDishes, options.featuredRecipeId, options.recipeCookCounts);
     if (!recipe) {
       return { served: false, reason: 'no_dishes' };
     }
@@ -585,30 +556,21 @@ export class CookingSystem implements IGameSystem {
     const isVip = Boolean(servedGoblin.isVip);
     const rng = options.rng ?? Math.random;
 
-    const featured = Boolean(
-      options.featuredRecipeId && recipe.id === options.featuredRecipeId,
-    );
+    const featured = Boolean(options.featuredRecipeId && recipe.id === options.featuredRecipeId);
     const mult =
       Number.isFinite(options.dishPriceMult) && options.dishPriceMult > 0
         ? options.dishPriceMult
         : 1;
-    const masteryMult = getRecipeMastery(
-      options.recipeCookCounts?.[recipe.id] ?? 0,
-    ).priceMult;
+    const masteryMult = getRecipeMastery(options.recipeCookCounts?.[recipe.id] ?? 0).priceMult;
     const featuredMult = featured ? FEATURED_RECIPE_MULTIPLIER : 1;
     const vipMult = isVip ? VIP_CUSTOMER_GOLD_MULTIPLIER : 1;
     const baseGold = Math.max(
       1,
-      Math.round(
-        recipe.sellPriceGold * mult * masteryMult * featuredMult * vipMult,
-      ),
+      Math.round(recipe.sellPriceGold * mult * masteryMult * featuredMult * vipMult),
     );
     const seasoningMult = getSeasoningMultiplier(options.masterSpiceLevel ?? 0);
-    const goldEarned = seasoned
-      ? Math.round(baseGold * seasoningMult)
-      : baseGold;
-    const vipSpiceGift =
-      isVip && rng() < VIP_CUSTOMER_SPICE_GIFT_CHANCE ? 1 : 0;
+    const goldEarned = seasoned ? Math.round(baseGold * seasoningMult) : baseGold;
+    const vipSpiceGift = isVip && rng() < VIP_CUSTOMER_SPICE_GIFT_CHANCE ? 1 : 0;
 
     this.departingCustomers.push({
       id: servedGoblin.id,
@@ -649,7 +611,9 @@ export class CookingSystem implements IGameSystem {
 
     if (!options.bypassCooldown) {
       const serveSpeed =
-        options.serveSpeedMult && Number.isFinite(options.serveSpeedMult) && options.serveSpeedMult > 0
+        options.serveSpeedMult &&
+        Number.isFinite(options.serveSpeedMult) &&
+        options.serveSpeedMult > 0
           ? options.serveSpeedMult
           : 1;
       this.serveCooldownSec = Math.max(0.05, SERVE_DEBOUNCE_SEC / serveSpeed);
@@ -658,14 +622,7 @@ export class CookingSystem implements IGameSystem {
       recipeId: recipe.id,
       goldEarned,
     });
-    options.onDishServed(
-      recipe,
-      goldEarned,
-      seasoned,
-      featured,
-      isVip,
-      vipSpiceGift,
-    );
+    options.onDishServed(recipe, goldEarned, seasoned, featured, isVip, vipSpiceGift);
     return { served: true };
   }
 
@@ -780,10 +737,7 @@ export class CookingSystem implements IGameSystem {
         Math.max(0, unlockedBiomeCount - 1) * 0.55 +
         goblinServerCount * 0.5 +
         Math.max(0, serveSpeedMult - 1) * 0.75;
-      const effectiveInterval = Math.max(
-        0.22,
-        BASE_CUSTOMER_RESPAWN_INTERVAL_SEC / rushFactor,
-      );
+      const effectiveInterval = Math.max(0.22, BASE_CUSTOMER_RESPAWN_INTERVAL_SEC / rushFactor);
       this.customerSpawnTimerSec -= dtSec;
       if (this.customerSpawnTimerSec <= 0) {
         this.customerSpawnTimerSec = effectiveInterval;
@@ -834,12 +788,9 @@ export class CookingSystem implements IGameSystem {
         this.activeCook = null;
         const finishedRecipe = RECIPES_BY_ID.get(finishedId);
         if (finishedRecipe) {
-          const bonusProc =
-            cauldronBonusDishChance > 0 && rng() < cauldronBonusDishChance;
-          const batchQty =
-            Math.max(1, Math.round(cauldronBatchSize)) + (bonusProc ? 1 : 0);
-          cookedDishes[finishedRecipe.id] =
-            (cookedDishes[finishedRecipe.id] ?? 0) + batchQty;
+          const bonusProc = cauldronBonusDishChance > 0 && rng() < cauldronBonusDishChance;
+          const batchQty = Math.max(1, Math.round(cauldronBatchSize)) + (bonusProc ? 1 : 0);
+          cookedDishes[finishedRecipe.id] = (cookedDishes[finishedRecipe.id] ?? 0) + batchQty;
           this.eventBus?.emit('cooking:completed', {
             recipeId: finishedRecipe.id,
             quantity: batchQty,
@@ -850,8 +801,7 @@ export class CookingSystem implements IGameSystem {
     }
 
     // 5) Auto-deposit at cauldron when player stands nearby OR Goblin Sous-Chef is hired
-    const canCookAuto =
-      (allowAutoInteract && nearCauldron) || goblinCookCount > 0;
+    const canCookAuto = (allowAutoInteract && nearCauldron) || goblinCookCount > 0;
     if (canCookAuto && this.activeCook === null) {
       const srcX = nearCauldron ? cookSourceX : 608;
       const srcY = nearCauldron ? cookSourceY : 552;
@@ -866,11 +816,7 @@ export class CookingSystem implements IGameSystem {
       });
       // If selected recipe ran out of ingredients mid-batch, automatically cook the next best affordable recipe
       if (!res.started && res.reason === 'missing_ingredients') {
-        const fallbackId = getBestAffordableRecipeId(
-          unlockedRecipes,
-          inventory,
-          preferredBiomeId,
-        );
+        const fallbackId = getBestAffordableRecipeId(unlockedRecipes, inventory, preferredBiomeId);
         if (fallbackId && fallbackId !== selectedRecipeId) {
           res = this.tryStartCooking({
             recipeId: fallbackId,
@@ -1057,9 +1003,7 @@ export class CookingSystem implements IGameSystem {
       const availableUnclaimed = Math.max(0, totalCooked - otherCarriers);
       const hasWork = availableUnclaimed > 0 || this.activeCook !== null;
       const bestDish =
-        availableUnclaimed > 0
-          ? pickBestDishToServe(cookedDishes, featuredRecipeId)
-          : null;
+        availableUnclaimed > 0 ? pickBestDishToServe(cookedDishes, featuredRecipeId) : null;
       const seasonedDishCount = seasoningState?.seasonedDishCount ?? 0;
 
       const moveToward = (tx: number, ty: number, curveDepthY: number): boolean => {
@@ -1184,9 +1128,7 @@ export class CookingSystem implements IGameSystem {
               getTotalCookedCount(cookedDishes) - countOtherCarriers(waiter.index),
             );
             waiter.phase =
-              remainingUnclaimed > 0 || this.activeCook !== null
-                ? 'to_pickup'
-                : 'idle';
+              remainingUnclaimed > 0 || this.activeCook !== null ? 'to_pickup' : 'idle';
           }
           break;
         }
@@ -1215,16 +1157,11 @@ export class CookingSystem implements IGameSystem {
   }
 
   private spawnCustomerAtBack(rng: () => number = Math.random): void {
-    const slotIndex = Math.min(
-      this.customers.length,
-      CUSTOMER_QUEUE_SLOTS.length - 1,
-    );
+    const slotIndex = Math.min(this.customers.length, CUSTOMER_QUEUE_SLOTS.length - 1);
     const slot = CUSTOMER_QUEUE_SLOTS[slotIndex]!;
     this.goblinSeq += 1;
     const shouldBeVip =
-      this.vipRemainingThisVisit > 0 &&
-      !this.hasVipCustomer() &&
-      rng() < VIP_CUSTOMER_SPAWN_CHANCE;
+      this.vipRemainingThisVisit > 0 && !this.hasVipCustomer() && rng() < VIP_CUSTOMER_SPAWN_CHANCE;
     if (shouldBeVip) {
       this.vipRemainingThisVisit -= 1;
     }
@@ -1254,8 +1191,7 @@ export class CookingSystem implements IGameSystem {
   private reassignQueueTargets(): void {
     for (let i = 0; i < this.customers.length; i += 1) {
       const goblin = this.customers[i]!;
-      const slot =
-        CUSTOMER_QUEUE_SLOTS[Math.min(i, CUSTOMER_QUEUE_SLOTS.length - 1)]!;
+      const slot = CUSTOMER_QUEUE_SLOTS[Math.min(i, CUSTOMER_QUEUE_SLOTS.length - 1)]!;
       goblin.slotIndex = i;
       goblin.targetX = slot.x;
       goblin.targetY = slot.y;

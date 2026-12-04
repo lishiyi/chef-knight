@@ -2,23 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { CANVAS_HEIGHT, CANVAS_WIDTH, FIXED_TIMESTEP_SEC } from '@/config/constants';
 import { GameEngine } from '@/game/core/GameEngine';
 import { InputManager } from '@/game/core/InputManager';
-import { SaveManager, type StorageBackend } from '@/game/core/SaveManager';
+import { SaveManager } from '@/game/core/SaveManager';
 import { getDungeonLayout, getKitchenLayout } from '@/game/core/SceneLayout';
 import { Camera } from '@/game/render/Camera';
+import { createMemoryStorage } from '@/test/testHelpers';
 import { MovementSystem, resolveCircleVsRect } from './MovementSystem';
-
-function createMemoryStorage(): StorageBackend {
-  const store = new Map<string, string>();
-  return {
-    getItem: (key) => store.get(key) ?? null,
-    setItem: (key, value) => {
-      store.set(key, value);
-    },
-    removeItem: (key) => {
-      store.delete(key);
-    },
-  };
-}
 
 describe('M1 Movement, Collision & Camera', () => {
   it('normalizes diagonal WASD input so diagonal speed equals cardinal speed', () => {
@@ -111,9 +99,7 @@ describe('M1 Movement, Collision & Camera', () => {
   });
 
   it('walks to Kitchen Dungeon Portal, enters Dungeon via [E], scrolls camera, and resets cleanly', () => {
-    const engine = new GameEngine(
-      new SaveManager('test_m1_engine', createMemoryStorage()),
-    );
+    const engine = new GameEngine(new SaveManager('test_m1_engine', createMemoryStorage()));
     expect(engine.goToScene('kitchen')).toBe(true);
 
     // Walk east along the 2.5D kitchen corridor toward the arched Dungeon Doorway on the right

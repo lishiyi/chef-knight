@@ -1,8 +1,4 @@
-import {
-  MOVE_SPEED_MULT_MAX,
-  MOVE_SPEED_MULT_MIN,
-  TIME_SCALE_OPTIONS,
-} from '@/config/constants';
+import { MOVE_SPEED_MULT_MAX, MOVE_SPEED_MULT_MIN, TIME_SCALE_OPTIONS } from '@/config/constants';
 import { FEATURE_FLAG_META } from '@/config/featureFlags';
 import { ACHIEVEMENTS, BIOMES, RECIPES } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
@@ -20,18 +16,12 @@ interface DebugPanelProps {
  * Covers combat survival, resource/recipe/currency injection, biome/layer/timer flow,
  * real-time tuning sliders (damage/speed/drop-rate), 9-achievement tracker, and Feature Flags.
  */
-export function DebugPanel({
-  open,
-  onClose,
-  snapshot,
-  actions,
-}: DebugPanelProps) {
+export function DebugPanel({ open, onClose, snapshot, actions }: DebugPanelProps) {
   if (!open) {
     return null;
   }
 
-  const { diagnostics, featureFlags, player, camera, arena, run, effectiveStats } =
-    snapshot;
+  const { diagnostics, featureFlags, player, camera, arena, run, effectiveStats } = snapshot;
   const validation = diagnostics.dataValidation;
   const inDungeon = snapshot.scene === 'dungeon';
 
@@ -43,9 +33,7 @@ export function DebugPanel({
       <div className="flex items-center justify-between border-b border-stone-800 px-3 py-2.5">
         <div className="flex items-center gap-2">
           <span className="inline-block h-2 w-2 rounded-full bg-emerald-400" />
-          <span className="font-semibold tracking-wide text-amber-300">
-            Chef Knight Debug
-          </span>
+          <span className="font-semibold tracking-wide text-amber-300">Chef Knight Debug</span>
           <span className="rounded bg-stone-800 px-1.5 py-0.5 font-mono text-[10px] text-stone-400">
             v1.2
           </span>
@@ -62,9 +50,7 @@ export function DebugPanel({
       <div className="flex-1 space-y-4 overflow-y-auto p-3">
         {/* Runtime Telemetry */}
         <section className="space-y-1.5">
-          <h3 className="font-semibold tracking-wider text-stone-400 uppercase">
-            引擎与状态监控
-          </h3>
+          <h3 className="font-semibold tracking-wider text-stone-400 uppercase">引擎与状态监控</h3>
           <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-stone-800 bg-stone-900/70 p-2 font-mono text-[11px]">
             <div>
               FPS: <span className="text-emerald-400">{diagnostics.fps}</span>
@@ -85,10 +71,7 @@ export function DebugPanel({
               Layer: <span className="text-sky-300">{run.layerIndex}/4</span>
             </div>
             <div data-testid="debug-timer">
-              Timer:{' '}
-              <span className="text-amber-200">
-                {run.timeRemainingSec.toFixed(1)}s
-              </span>
+              Timer: <span className="text-amber-200">{run.timeRemainingSec.toFixed(1)}s</span>
             </div>
             <div data-testid="debug-enemies">
               Enemies: <span className="text-orange-300">{diagnostics.enemyCount}</span>
@@ -120,8 +103,8 @@ export function DebugPanel({
               </span>
             </div>
             <div className="col-span-2 text-stone-300">
-              Stats: DMG {effectiveStats.damage} · Arc {effectiveStats.attackArcDeg}° ·
-              Dur {effectiveStats.runDurationSec}s
+              Stats: DMG {effectiveStats.damage} · Arc {effectiveStats.attackArcDeg}° · Dur{' '}
+              {effectiveStats.runDurationSec}s
             </div>
             <div className="col-span-2" data-testid="debug-player-pos">
               Player:{' '}
@@ -215,9 +198,7 @@ export function DebugPanel({
 
         {/* Combat Controls */}
         <section className="space-y-2">
-          <h3 className="font-semibold tracking-wider text-stone-400 uppercase">
-            战斗与刷怪测试
-          </h3>
+          <h3 className="font-semibold tracking-wider text-stone-400 uppercase">战斗与刷怪测试</h3>
           <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
@@ -458,9 +439,7 @@ export function DebugPanel({
             />
             <div className="flex justify-between font-mono text-[11px]">
               <span className="text-stone-400">食材掉率倍率</span>
-              <span className="text-emerald-300">
-                {diagnostics.dropRateMult.toFixed(1)}x
-              </span>
+              <span className="text-emerald-300">{diagnostics.dropRateMult.toFixed(1)}x</span>
             </div>
             <input
               type="range"
@@ -574,9 +553,7 @@ export function DebugPanel({
                   <input
                     type="checkbox"
                     checked={checked}
-                    onChange={(e) =>
-                      actions.setFeatureFlag(flag.key, e.target.checked)
-                    }
+                    onChange={(e) => actions.setFeatureFlag(flag.key, e.target.checked)}
                     className="mt-0.5 accent-amber-500"
                   />
                 </label>

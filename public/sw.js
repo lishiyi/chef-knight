@@ -41,6 +41,28 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+const SYNC_CONCURRENCY_LIMIT = 5;
+
+/** Runs async worker over items with a strict max-concurrency ceiling so weak networks stay responsive. */
+async function runWithConcurrency(items, limit, worker) {
+  if (!Array.isArray(items) || items.length === 0) return;
+  const maxWorkers = Math.max(1, Math.min(limit, items.length));
+  let cursor = 0;
+  const runners = [];
+  for (let w = 0; w < maxWorkers; w += 1) {
+    runners.push(
+      (async () => {
+        while (cursor < items.length) {
+          const idx = cursor;
+          cursor += 1;
+          await worker(items[idx]);
+        }
+      })(),
+    );
+  }
+  await Promise.all(runners);
+}
+
 /**
  * Incrementally pre-warms ONLY newly changed JS/CSS chunks and changed media files
  * using version.json's per-file SHA-256 assetHashes. Unchanged sprites & vendor chunks
@@ -83,9 +105,11 @@ async function syncIncrementalDelta(payload) {
       }
     }
 
-    // Fetch only chunks not already in CHUNK_CACHE
-    await Promise.all(
-      Array.from(chunkUrls).map(async (url) => {
+    // Fetch only chunks not already in CHUNK_CACHE (bounded concurrency)
+    await runWithConcurrency(
+      Array.from(chunkUrls),
+      SYNC_CONCURRENCY_LIMIT,
+      async (url) => {
         const existing = await chunkCache.match(url);
         if (!existing) {
           try {
@@ -97,7 +121,7 @@ async function syncIncrementalDelta(payload) {
             // Ignore transient network failures during background pre-warm
           }
         }
-      }),
+      },
     );
   } catch {
     // Ignore offline pre-warm failure
@@ -132,35 +156,38 @@ async function syncIncrementalDelta(payload) {
       }
     }
 
-    await Promise.all([
-      ...removedPaths.map((relPath) =>
+    await Promise.all(
+      removedPaths.map((relPath) =>
         mediaCache.delete(new URL(relPath, scopeBase).toString()),
       ),
-      ...changedPaths.map(async (relPath) => {
+    );
+
+    const mediaJobs = [
+      ...changedPaths.map((relPath) => ({ relPath, forceReload: true })),
+      ...addedPaths.map((relPath) => ({ relPath, forceReload: false })),
+    ];
+
+    await runWithConcurrency(
+      mediaJobs,
+      SYNC_CONCURRENCY_LIMIT,
+      async ({ relPath, forceReload }) => {
         const assetUrl = new URL(relPath, scopeBase).toString();
+        if (!forceReload) {
+          const existing = await mediaCache.match(assetUrl);
+          if (existing) return;
+        }
         try {
-          const fresh = await fetch(assetUrl, { cache: 'reload' });
+          const fresh = forceReload
+            ? await fetch(assetUrl, { cache: 'reload' })
+            : await fetch(assetUrl);
           if (fresh && fresh.ok) {
             await mediaCache.put(assetUrl, fresh);
           }
         } catch {
-          // Keep previous cached copy if offline
+          // Keep previous cached copy or ignore transient failure if offline
         }
-      }),
-      ...addedPaths.map(async (relPath) => {
-        const assetUrl = new URL(relPath, scopeBase).toString();
-        const existing = await mediaCache.match(assetUrl);
-        if (existing) return;
-        try {
-          const fresh = await fetch(assetUrl);
-          if (fresh && fresh.ok) {
-            await mediaCache.put(assetUrl, fresh);
-          }
-        } catch {
-          // Ignore transient network failures for newly added assets
-        }
-      }),
-    ]);
+      },
+    );
 
     await metaCache.put(
       META_HASHES_KEY,

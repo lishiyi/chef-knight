@@ -1,13 +1,26 @@
-import { getAllCanvasAssetUrls } from '@/data';
+import {
+  type BiomeId,
+  getAllCanvasAssetUrls,
+  getBiomeCanvasAssetUrls,
+  getCoreCanvasAssetUrls,
+} from '@/data';
 
 export type ReadyCanvasImage = HTMLImageElement | ImageBitmap;
 
+type IdleCallbackHandle = number;
+interface WindowWithIdle {
+  requestIdleCallback?: (cb: () => void, options?: { timeout?: number }) => IdleCallbackHandle;
+  cancelIdleCallback?: (handle: IdleCallbackHandle) => void;
+}
+
 /**
  * Pure TypeScript Canvas 2D image cache (zero React dependencies).
- * Preloads all hand-drawn arena backdrops and sprites asynchronously,
- * upgrades loaded images to GPU-ready ImageBitmaps via `createImageBitmap()`
- * to eliminate first-frame upload jank, provides cached offscreen white silhouette
- * canvases for crisp hit-flashes, and safely degrades in headless Node / Vitest.
+ * Implements tiered on-demand preloading:
+ * - Tier 1 (boot): Core kitchen/hero/UI assets + currently selected biome only.
+ * - Tier 2 (idle): Remaining unlocked biomes warmed lazily via requestIdleCallback.
+ * - Biome switch: Prioritizes target biome and evicts offscreen white-silhouette canvases
+ *   for non-active biomes to keep mobile Safari memory pressure low.
+ * Safely degrades in headless Node / Vitest.
  */
 export class AssetManager {
   private readonly cache = new Map<string, HTMLImageElement>();
@@ -15,32 +28,147 @@ export class AssetManager {
   private readonly bitmapPending = new Set<string>();
   private readonly decodeQueue: Array<{ url: string; img: HTMLImageElement }> = [];
   private readonly preloadQueue: string[] = [];
+  private readonly queuedUrls = new Set<string>();
+  private readonly warmedBiomes = new Set<BiomeId>();
+  private readonly coreUrlSet = new Set<string>();
+  private activeBiomeId: BiomeId | null = null;
   private activeLoads = 0;
   private activeDecodes = 0;
   private static readonly MAX_CONCURRENT_LOADS = 12;
   private static readonly MAX_CONCURRENT_DECODES = 6;
   private readonly silhouetteCache = new Map<string, HTMLCanvasElement>();
-  private preloaded = false;
+  private corePreloaded = false;
+  private idleWarmQueue: BiomeId[] = [];
+  private idleHandle: IdleCallbackHandle | null = null;
+  private idleTimeoutHandle: ReturnType<typeof setTimeout> | null = null;
 
-  preloadAll(): void {
-    if (this.preloaded || typeof Image === 'undefined') {
+  /**
+   * Tiered boot preload: loads core kitchen/shared assets + active biome immediately,
+   * and idle-warms other unlocked biomes in background batches.
+   */
+  preloadCoreAndBiome(activeBiomeId: BiomeId, unlockedBiomes: readonly BiomeId[] = []): void {
+    if (typeof Image === 'undefined') {
       return;
     }
-    this.preloaded = true;
-    for (const url of getAllCanvasAssetUrls()) {
-      if (!this.cache.has(url)) {
-        this.preloadQueue.push(url);
+    if (!this.corePreloaded) {
+      this.corePreloaded = true;
+      const coreUrls = getCoreCanvasAssetUrls();
+      for (const url of coreUrls) {
+        this.coreUrlSet.add(url);
+      }
+      this.enqueueUrls(coreUrls, false);
+    }
+
+    this.prioritizeBiome(activeBiomeId);
+
+    for (const biomeId of unlockedBiomes) {
+      if (
+        biomeId !== activeBiomeId &&
+        !this.warmedBiomes.has(biomeId) &&
+        !this.idleWarmQueue.includes(biomeId)
+      ) {
+        this.idleWarmQueue.push(biomeId);
+      }
+    }
+    this.scheduleIdleBiomeWarm();
+  }
+
+  /**
+   * Prioritizes a biome's assets at the front of the preload queue and evicts
+   * offscreen white-silhouette canvases belonging to non-active biomes.
+   */
+  prioritizeBiome(biomeId: BiomeId): void {
+    const prevBiome = this.activeBiomeId;
+    this.activeBiomeId = biomeId;
+    const biomeUrls = getBiomeCanvasAssetUrls(biomeId);
+
+    if (prevBiome && prevBiome !== biomeId && this.silhouetteCache.size > 0) {
+      const keepSet = new Set<string>(this.coreUrlSet);
+      for (const u of biomeUrls) {
+        keepSet.add(u);
+      }
+      for (const key of Array.from(this.silhouetteCache.keys())) {
+        if (!keepSet.has(key)) {
+          this.silhouetteCache.delete(key);
+        }
+      }
+    }
+
+    if (typeof Image === 'undefined') {
+      return;
+    }
+    this.warmedBiomes.add(biomeId);
+    this.enqueueUrls(biomeUrls, true);
+  }
+
+  /** Legacy full-preload entry point (used by tests or explicit eager warm). */
+  preloadAll(): void {
+    if (typeof Image === 'undefined') {
+      return;
+    }
+    if (!this.corePreloaded) {
+      this.corePreloaded = true;
+      for (const url of getCoreCanvasAssetUrls()) {
+        this.coreUrlSet.add(url);
+      }
+    }
+    this.enqueueUrls(getAllCanvasAssetUrls(), false);
+  }
+
+  private enqueueUrls(urls: readonly string[], front: boolean): void {
+    if (front) {
+      for (let i = urls.length - 1; i >= 0; i -= 1) {
+        const url = urls[i]!;
+        if (!this.cache.has(url) && !this.queuedUrls.has(url)) {
+          this.queuedUrls.add(url);
+          this.preloadQueue.unshift(url);
+        }
+      }
+    } else {
+      for (const url of urls) {
+        if (!this.cache.has(url) && !this.queuedUrls.has(url)) {
+          this.queuedUrls.add(url);
+          this.preloadQueue.push(url);
+        }
       }
     }
     this.pumpPreloadQueue();
   }
 
-  private pumpPreloadQueue(): void {
-    while (
-      this.activeLoads < AssetManager.MAX_CONCURRENT_LOADS &&
-      this.preloadQueue.length > 0
+  private scheduleIdleBiomeWarm(): void {
+    if (
+      this.idleWarmQueue.length === 0 ||
+      this.idleHandle !== null ||
+      this.idleTimeoutHandle !== null ||
+      typeof window === 'undefined'
     ) {
+      return;
+    }
+    const runNextBatch = () => {
+      this.idleHandle = null;
+      this.idleTimeoutHandle = null;
+      const nextBiome = this.idleWarmQueue.shift();
+      if (nextBiome && !this.warmedBiomes.has(nextBiome)) {
+        this.warmedBiomes.add(nextBiome);
+        this.enqueueUrls(getBiomeCanvasAssetUrls(nextBiome), false);
+      }
+      if (this.idleWarmQueue.length > 0) {
+        this.scheduleIdleBiomeWarm();
+      }
+    };
+
+    const win = window as unknown as WindowWithIdle;
+    if (typeof win.requestIdleCallback === 'function') {
+      this.idleHandle = win.requestIdleCallback(runNextBatch, { timeout: 2500 });
+    } else {
+      this.idleTimeoutHandle = setTimeout(runNextBatch, 650);
+    }
+  }
+
+  private pumpPreloadQueue(): void {
+    while (this.activeLoads < AssetManager.MAX_CONCURRENT_LOADS && this.preloadQueue.length > 0) {
       const nextUrl = this.preloadQueue.shift()!;
+      this.queuedUrls.delete(nextUrl);
       if (this.cache.has(nextUrl)) {
         continue;
       }
@@ -141,7 +269,23 @@ export class AssetManager {
     }
   }
 
+  /** Returns current count of cached offscreen silhouette canvases (for telemetry/tests). */
+  getSilhouetteCacheSize(): number {
+    return this.silhouetteCache.size;
+  }
+
   disposeBitmaps(): void {
+    if (typeof window !== 'undefined' && this.idleHandle !== null) {
+      const win = window as unknown as WindowWithIdle;
+      win.cancelIdleCallback?.(this.idleHandle);
+      this.idleHandle = null;
+    }
+    if (this.idleTimeoutHandle !== null) {
+      clearTimeout(this.idleTimeoutHandle);
+      this.idleTimeoutHandle = null;
+    }
+    this.idleWarmQueue.length = 0;
+
     for (const bmp of this.bitmapCache.values()) {
       try {
         bmp.close();
@@ -152,6 +296,7 @@ export class AssetManager {
     this.bitmapCache.clear();
     this.bitmapPending.clear();
     this.decodeQueue.length = 0;
+    this.silhouetteCache.clear();
   }
 
   private scheduleBitmapDecode(url: string, img: HTMLImageElement): void {

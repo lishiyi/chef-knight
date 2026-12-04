@@ -1,5 +1,5 @@
 import type { TimeScaleOption } from '@/config/constants';
-import { resetFeatureFlags, type FeatureFlagKey } from '@/config/featureFlags';
+import { type FeatureFlagKey, resetFeatureFlags } from '@/config/featureFlags';
 import type { BiomeId, ControlMode, CurrencyType } from '@/data';
 import type { GameEngine, GameSceneState } from '@/game/core';
 
@@ -72,8 +72,7 @@ export function createDebugActions(engine: GameEngine): DebugActions {
     spawnCurio: () => engine.spawnDebugCurio(),
     grantIngredient: (ingredientId, quantity) =>
       engine.grantDebugIngredient(ingredientId, quantity),
-    grantCurrency: (currency, amount) =>
-      engine.grantDebugCurrency(currency, amount),
+    grantCurrency: (currency, amount) => engine.grantDebugCurrency(currency, amount),
     grantSpiceBags: (amount) => engine.grantDebugSpiceBags(amount),
     craftCurrentDishInstant: () => engine.craftCurrentDishInstant(),
     unlockAllBiomes: () => engine.unlockAllBiomes(),

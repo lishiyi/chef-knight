@@ -78,9 +78,7 @@ export function hasIngredientsForRecipe(
 }
 
 /** Computes the highest biome order among the player's unlocked biomes (defaults to 1). */
-export function getHighestUnlockedBiomeOrder(
-  unlockedBiomes: readonly BiomeId[],
-): number {
+export function getHighestUnlockedBiomeOrder(unlockedBiomes: readonly BiomeId[]): number {
   let highest = 1;
   for (const biome of BIOMES) {
     if (unlockedBiomes.includes(biome.id) && biome.order > highest) {
@@ -141,34 +139,21 @@ export function rollGourmetCriticOrder(options: {
 
   const highestOrder = getHighestUnlockedBiomeOrder(unlockedBiomes);
   const highestBiomeIds = new Set<BiomeId>(
-    BIOMES.filter((b) => b.order >= Math.max(1, highestOrder - 1)).map(
-      (b) => b.id,
-    ),
+    BIOMES.filter((b) => b.order >= Math.max(1, highestOrder - 1)).map((b) => b.id),
   );
 
   // Dish A pool: prefer cookable-right-now recipes, then latest-biome recipes, then all unlocked
-  const cookableNow = available.filter((r) =>
-    hasIngredientsForRecipe(r, inventory),
-  );
+  const cookableNow = available.filter((r) => hasIngredientsForRecipe(r, inventory));
   const latestRecipes = available.filter((r) => highestBiomeIds.has(r.biomeId));
   const poolA =
-    cookableNow.length > 0
-      ? cookableNow
-      : latestRecipes.length > 0
-        ? latestRecipes
-        : available;
+    cookableNow.length > 0 ? cookableNow : latestRecipes.length > 0 ? latestRecipes : available;
   const dishA = pickRandom(poolA, rng);
   if (!dishA) return null;
 
   // Dish B pool: prefer a distinct recipe from another biome
-  const otherBiomePool = available.filter(
-    (r) => r.id !== dishA.id && r.biomeId !== dishA.biomeId,
-  );
+  const otherBiomePool = available.filter((r) => r.id !== dishA.id && r.biomeId !== dishA.biomeId);
   const fallbackPoolB = available.filter((r) => r.id !== dishA.id);
-  const dishB = pickRandom(
-    otherBiomePool.length > 0 ? otherBiomePool : fallbackPoolB,
-    rng,
-  );
+  const dishB = pickRandom(otherBiomePool.length > 0 ? otherBiomePool : fallbackPoolB, rng);
   if (!dishB) return null;
 
   return {
@@ -209,15 +194,10 @@ export function computeGourmetCriticReward(options: {
   for (const item of options.items) {
     const def = recipeById.get(item.recipeId);
     if (!def) continue;
-    const masteryMult = getRecipeMastery(
-      options.recipeCookCounts[def.id] ?? 0,
-    ).priceMult;
+    const masteryMult = getRecipeMastery(options.recipeCookCounts[def.id] ?? 0).priceMult;
     combinedPrice += def.sellPriceGold * options.dishPriceMult * masteryMult;
   }
-  const gold = Math.max(
-    40,
-    Math.round(combinedPrice * CRITIC_GOLD_PRICE_MULTIPLIER),
-  );
+  const gold = Math.max(40, Math.round(combinedPrice * CRITIC_GOLD_PRICE_MULTIPLIER));
   return {
     gold,
     spiceBags: CRITIC_REWARD_SPICE_BAGS,

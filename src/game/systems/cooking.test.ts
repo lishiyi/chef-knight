@@ -1,26 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { FIXED_TIMESTEP_SEC } from '@/config/constants';
 import { GameEngine } from '@/game/core/GameEngine';
-import { SaveManager, type StorageBackend } from '@/game/core/SaveManager';
-
-function createMemoryStorage(): StorageBackend {
-  const store = new Map<string, string>();
-  return {
-    getItem: (key) => store.get(key) ?? null,
-    setItem: (key, value) => {
-      store.set(key, value);
-    },
-    removeItem: (key) => {
-      store.delete(key);
-    },
-  };
-}
+import { SaveManager } from '@/game/core/SaveManager';
+import { createMemoryStorage } from '@/test/testHelpers';
 
 describe('M3 Cooking & Goblin Serving Loop', () => {
   it('enforces atomic deduction & debounce against rapid repeated cook clicks', () => {
-    const engine = new GameEngine(
-      new SaveManager('test_m3_debounce', createMemoryStorage()),
-    );
+    const engine = new GameEngine(new SaveManager('test_m3_debounce', createMemoryStorage()));
     engine.goToScene('kitchen');
     engine.grantDebugIngredient('mushroom', 4);
 
@@ -77,9 +63,7 @@ describe('M3 Cooking & Goblin Serving Loop', () => {
   });
 
   it('auto-selects highest unlocked recipe and preserves in-progress boil when switching recipes', () => {
-    const engine = new GameEngine(
-      new SaveManager('test_m3_switch', createMemoryStorage()),
-    );
+    const engine = new GameEngine(new SaveManager('test_m3_switch', createMemoryStorage()));
     engine.goToScene('kitchen');
     engine.grantDebugIngredient('mushroom', 4);
     engine.grantDebugIngredient('tomato', 4);

@@ -11,12 +11,7 @@ export interface CanvasPoint {
   readonly y: number;
 }
 
-const SECONDARY_MOVE_CODES = new Set([
-  'ArrowUp',
-  'ArrowDown',
-  'ArrowLeft',
-  'ArrowRight',
-]);
+const SECONDARY_MOVE_CODES = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 
 /**
  * Pure TypeScript input manager handling customizable keyboard movement, mouse aiming
@@ -77,8 +72,7 @@ export class InputManager {
     if (this.lastInputKind === 'touch') return true;
     if (typeof window === 'undefined') return false;
     const coarse =
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(pointer: coarse)').matches;
+      typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
     const hasTouch =
       'ontouchstart' in window ||
       (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0);
@@ -161,10 +155,7 @@ export class InputManager {
       window.removeEventListener('blur', this.handleResetKeys);
     }
     if (typeof document !== 'undefined') {
-      document.removeEventListener(
-        'visibilitychange',
-        this.handleVisibilityChange,
-      );
+      document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     }
 
     if (this.canvas) {
@@ -195,10 +186,7 @@ export class InputManager {
 
   /** Polls the first active Standard Gamepad cleanly (safe no-op in Node/Vitest). */
   pollGamepad(): void {
-    if (
-      typeof navigator === 'undefined' ||
-      typeof navigator.getGamepads !== 'function'
-    ) {
+    if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') {
       this.gamepadConnected = false;
       return;
     }
@@ -291,28 +279,16 @@ export class InputManager {
   getKeyboardMoveAxis(): InputAxis {
     let x = this.gpMoveX + this.touchMoveX;
     let y = this.gpMoveY + this.touchMoveY;
-    if (
-      this.pressedCodes.has(this.keyBindings.moveLeft) ||
-      this.pressedCodes.has('ArrowLeft')
-    ) {
+    if (this.pressedCodes.has(this.keyBindings.moveLeft) || this.pressedCodes.has('ArrowLeft')) {
       x -= 1;
     }
-    if (
-      this.pressedCodes.has(this.keyBindings.moveRight) ||
-      this.pressedCodes.has('ArrowRight')
-    ) {
+    if (this.pressedCodes.has(this.keyBindings.moveRight) || this.pressedCodes.has('ArrowRight')) {
       x += 1;
     }
-    if (
-      this.pressedCodes.has(this.keyBindings.moveUp) ||
-      this.pressedCodes.has('ArrowUp')
-    ) {
+    if (this.pressedCodes.has(this.keyBindings.moveUp) || this.pressedCodes.has('ArrowUp')) {
       y -= 1;
     }
-    if (
-      this.pressedCodes.has(this.keyBindings.moveDown) ||
-      this.pressedCodes.has('ArrowDown')
-    ) {
+    if (this.pressedCodes.has(this.keyBindings.moveDown) || this.pressedCodes.has('ArrowDown')) {
       y += 1;
     }
     const len = Math.hypot(x, y);
@@ -333,8 +309,7 @@ export class InputManager {
   /** True if primary attack button (mouse, custom attack key / KeyJ, or Gamepad) is held or queued. */
   consumePrimaryAttackActive(): boolean {
     const keyAttackHeld =
-      this.pressedCodes.has(this.keyBindings.attack) ||
-      this.pressedCodes.has('KeyJ');
+      this.pressedCodes.has(this.keyBindings.attack) || this.pressedCodes.has('KeyJ');
     const active =
       this.primaryMouseHeld ||
       keyAttackHeld ||
@@ -394,11 +369,7 @@ export class InputManager {
     this.interactQueued = true;
   }
 
-  queueVirtualCanvasClick(
-    x: number,
-    y: number,
-    kind: InputDeviceKind = 'touch',
-  ): void {
+  queueVirtualCanvasClick(x: number, y: number, kind: InputDeviceKind = 'touch'): void {
     this.lastInputKind = kind;
     this.clickQueued = { x, y };
   }

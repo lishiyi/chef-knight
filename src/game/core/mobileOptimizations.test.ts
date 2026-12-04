@@ -1,19 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FIXED_TIMESTEP_SEC } from '@/config/constants';
-import { GameEngine, SaveManager, triggerHaptic, type StorageBackend } from './index';
-
-function createMemoryStorage(): StorageBackend {
-  const map = new Map<string, string>();
-  return {
-    getItem: (key) => map.get(key) ?? null,
-    setItem: (key, value) => {
-      map.set(key, value);
-    },
-    removeItem: (key) => {
-      map.delete(key);
-    },
-  };
-}
+import { createMemoryStorage } from '@/test/testHelpers';
+import { GameEngine, SaveManager, triggerHaptic } from './index';
 
 describe('Mobile & Tablet Optimization Engine Invariants', () => {
   it('persists touch/haptics settings and clamps touchJoystickScale safely', () => {
@@ -60,10 +48,7 @@ describe('Mobile & Tablet Optimization Engine Invariants', () => {
     // Drag straight left (-X => PI)
     engine.input.setTouchAimVector(-60, 0);
     engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
-    expect(Math.abs(engine.getSnapshot().player.aimAngleRad)).toBeCloseTo(
-      Math.PI,
-      3,
-    );
+    expect(Math.abs(engine.getSnapshot().player.aimAngleRad)).toBeCloseTo(Math.PI, 3);
 
     // Release clears touch aim cleanly
     engine.input.clearTouchAim();

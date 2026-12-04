@@ -44,8 +44,7 @@ function detectPlatform(): InstallPlatform {
 function readInitialDismissed(): boolean {
   try {
     return (
-      typeof sessionStorage !== 'undefined' &&
-      sessionStorage.getItem(DISMISS_SESSION_KEY) === '1'
+      typeof sessionStorage !== 'undefined' && sessionStorage.getItem(DISMISS_SESSION_KEY) === '1'
     );
   } catch {
     return false;
@@ -59,8 +58,7 @@ function readInitialDismissed(): boolean {
 export function usePwaInstall(): PwaInstallState {
   const [isStandalone, setIsStandalone] = useState<boolean>(detectStandalone);
   const [platform] = useState<InstallPlatform>(detectPlatform);
-  const [deferredPrompt, setDeferredPrompt] =
-    useState<BeforeInstallPromptEvent | null>(null);
+  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [dismissed, setDismissed] = useState<boolean>(readInitialDismissed);
 
   useEffect(() => {

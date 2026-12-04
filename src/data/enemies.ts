@@ -462,4 +462,3 @@ export const ENEMIES: readonly EnemyDef[] = [
     anim: { style: 'phoenix_glide' },
   },
 ];
-

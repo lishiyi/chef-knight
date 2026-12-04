@@ -3,14 +3,14 @@ import { FIXED_TIMESTEP_SEC } from '@/config/constants';
 import { BIOMES, INGREDIENTS_BY_ID, RECIPES, RECIPES_BY_ID } from '@/data';
 import {
   CombatSystem,
-  computeEffectiveStats,
   CookingSystem,
+  computeEffectiveStats,
   countAffordableSkills,
   distancePointToRect,
   FEATURED_RECIPE_MULTIPLIER,
   SpawnSystem,
 } from '@/game/systems';
-import { getDungeonLayout, GameEngine, SaveManager } from './index';
+import { GameEngine, getDungeonLayout, SaveManager } from './index';
 
 describe('Original-Faithful 5 Gameplay Polish Optimizations', () => {
   it('1. Signature Mastery evolves Spinning Spatulas (2->3->4), Rolling Pin grants 3s Adrenaline Boost, and Over-the-Door scales layer damage', () => {
@@ -31,18 +31,10 @@ describe('Original-Faithful 5 Gameplay Polish Optimizations', () => {
 
     // Verify Spinning Spatulas scales from 2 (lv0) -> 3 (lv2) -> 4 (lv4) -> 6 (with Spatula Storm Lv3)
     const combat = new CombatSystem();
-    expect(
-      combat.getOrbitingSpatulas(0, 0, ['spinning_spatulas'], 0).length,
-    ).toBe(2);
-    expect(
-      combat.getOrbitingSpatulas(0, 0, ['spinning_spatulas'], 2).length,
-    ).toBe(3);
-    expect(
-      combat.getOrbitingSpatulas(0, 0, ['spinning_spatulas'], 4).length,
-    ).toBe(4);
-    expect(
-      combat.getOrbitingSpatulas(0, 0, ['spinning_spatulas'], 4, 3).length,
-    ).toBe(6);
+    expect(combat.getOrbitingSpatulas(0, 0, ['spinning_spatulas'], 0).length).toBe(2);
+    expect(combat.getOrbitingSpatulas(0, 0, ['spinning_spatulas'], 2).length).toBe(3);
+    expect(combat.getOrbitingSpatulas(0, 0, ['spinning_spatulas'], 4).length).toBe(4);
+    expect(combat.getOrbitingSpatulas(0, 0, ['spinning_spatulas'], 4, 3).length).toBe(6);
 
     // Trigger Rolling Pin in dungeon and verify 3.0s Adrenaline Boost activates
     const stats = computeEffectiveStats({
@@ -135,9 +127,7 @@ describe('Original-Faithful 5 Gameplay Polish Optimizations', () => {
 
     expect(res.served).toBe(true);
     expect(wasFeatured).toBe(true);
-    expect(earned).toBe(
-      Math.round(tomatoBroth.sellPriceGold * FEATURED_RECIPE_MULTIPLIER),
-    );
+    expect(earned).toBe(Math.round(tomatoBroth.sellPriceGold * FEATURED_RECIPE_MULTIPLIER));
     expect(cooking.getFlyingDishes().length).toBe(1);
     expect(cooking.getFlyingDishes()[0]?.featured).toBe(true);
     expect(cooking.getFlyingDishes()[0]?.startX).toBe(312);
@@ -255,16 +245,8 @@ describe('Original-Faithful 5 Gameplay Polish Optimizations', () => {
           targetLayer: Math.min(4, layerIdx + 1) as 2 | 3 | 4,
         });
         for (const obs of layerLayout.obstacles) {
-          const spawnClearance = distancePointToRect(
-            layerLayout.spawnX,
-            layerLayout.spawnY,
-            obs,
-          );
-          const portalClearance = distancePointToRect(
-            layerPortal.x,
-            layerPortal.y,
-            obs,
-          );
+          const spawnClearance = distancePointToRect(layerLayout.spawnX, layerLayout.spawnY, obs);
+          const portalClearance = distancePointToRect(layerPortal.x, layerPortal.y, obs);
           expect(
             spawnClearance,
             `${biome.id} L${layerIdx} obstacle ${obs.id} too close to player spawn`,
@@ -362,11 +344,7 @@ describe('Original-Faithful 5 Gameplay Polish Optimizations', () => {
     expect(clamDmgTaken).toBeLessThan(prawnDmgTaken);
 
     // countAffordableSkills accurately detects upgrades when currencies are sufficient
-    expect(
-      countAffordableSkills({}, { gold: 0, greenGems: 0, redGems: 0 }),
-    ).toBe(0);
-    expect(
-      countAffordableSkills({}, { gold: 200, greenGems: 20, redGems: 10 }),
-    ).toBeGreaterThan(0);
+    expect(countAffordableSkills({}, { gold: 0, greenGems: 0, redGems: 0 })).toBe(0);
+    expect(countAffordableSkills({}, { gold: 200, greenGems: 20, redGems: 10 })).toBeGreaterThan(0);
   });
 });

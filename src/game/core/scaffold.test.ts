@@ -6,22 +6,10 @@ import {
   setFeatureFlag,
 } from '@/config/featureFlags';
 import { BIOMES, RECIPES, SIGNATURE_SKILLS, validateGameData } from '@/data';
+import { createMemoryStorage } from '@/test/testHelpers';
 import { EventBus } from './EventBus';
 import { GameEngine } from './GameEngine';
-import { SaveManager, type StorageBackend } from './SaveManager';
-
-function createMemoryStorage(): StorageBackend {
-  const store = new Map<string, string>();
-  return {
-    getItem: (key) => store.get(key) ?? null,
-    setItem: (key, value) => {
-      store.set(key, value);
-    },
-    removeItem: (key) => {
-      store.delete(key);
-    },
-  };
-}
+import { SaveManager } from './SaveManager';
 
 describe('Phase 1 Scaffold Integrity', () => {
   it('validates all src/data/ tables with zero referential errors', () => {
@@ -52,12 +40,20 @@ describe('Phase 1 Scaffold Integrity', () => {
     let globalHits = 0;
     let runHits = 0;
 
-    bus.on('loot:picked', () => {
-      globalHits += 1;
-    }, 'global');
-    bus.on('loot:picked', () => {
-      runHits += 1;
-    }, 'run');
+    bus.on(
+      'loot:picked',
+      () => {
+        globalHits += 1;
+      },
+      'global',
+    );
+    bus.on(
+      'loot:picked',
+      () => {
+        runHits += 1;
+      },
+      'run',
+    );
 
     bus.emit('loot:picked', { ingredientId: 'mushroom', quantity: 1 });
     expect(globalHits).toBe(1);
@@ -91,9 +87,7 @@ describe('Phase 1 Scaffold Integrity', () => {
   });
 
   it('cleanly resets run-scoped listeners across 3 consecutive runs', () => {
-    const engine = new GameEngine(
-      new SaveManager('test_engine_key', createMemoryStorage()),
-    );
+    const engine = new GameEngine(new SaveManager('test_engine_key', createMemoryStorage()));
 
     expect(engine.goToScene('kitchen')).toBe(true);
     for (let i = 0; i < 3; i += 1) {

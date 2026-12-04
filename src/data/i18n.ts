@@ -204,7 +204,8 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     save_corrupt_notice: '检测到旧存档损坏，已自动备份原数据并启用新存档。',
     save_migrated_notice: '旧版存档已自动升级至最新格式，进度完整保留！',
     mobile_rotate_title: '建议横屏游玩',
-    mobile_rotate_desc: '《地牢大厨》采用 16:9 横版厨房与地牢视野，将手机横置可获得更舒适的摇杆操作与完整技能树体验。',
+    mobile_rotate_desc:
+      '《地牢大厨》采用 16:9 横版厨房与地牢视野，将手机横置可获得更舒适的摇杆操作与完整技能树体验。',
     mobile_rotate_continue: '仍然竖屏继续',
     hud_fullscreen: '全屏',
     hud_exit_fullscreen: '退出全屏',
@@ -273,20 +274,17 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     settings_quality_high: 'High',
     settings_quality_medium: 'Medium',
     settings_quality_low: 'Low',
-    settings_graphics_quality_desc:
-      'Adjusts visual clarity, lighting, and particle effects',
+    settings_graphics_quality_desc: 'Adjusts visual clarity, lighting, and particle effects',
     settings_screen_shake: 'Screen Shake',
     settings_hit_flash: 'Hit Flash & Hit-Stop',
     settings_high_contrast: 'High-Contrast Chef & Aim Cone',
     settings_compact_cone: 'Compact Cone Cap (210°)',
-    settings_compact_cone_desc:
-      'Converts arc degrees above 210° into bonus damage & reach',
+    settings_compact_cone_desc: 'Converts arc degrees above 210° into bonus damage & reach',
     settings_controls: 'Controls & Assist',
     settings_control_mode: 'Control Mode',
     settings_auto_attack: 'Auto-Slash',
     settings_auto_aim: 'Auto-Aim Nearest Monster',
-    settings_auto_aim_desc:
-      'Automatically aims toward the nearest enemy or Big Chest',
+    settings_auto_aim_desc: 'Automatically aims toward the nearest enemy or Big Chest',
     settings_keybindings: 'Key Bindings (click then press a key)',
     settings_reset_keys: 'Reset Defaults',
     settings_press_key: 'Press key...',
@@ -319,9 +317,11 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     result_return_kitchen: 'Return to Kitchen',
     result_retry_dungeon: 'Dive Again',
     save_corrupt_notice: 'Corrupted save backed up automatically; started a clean save.',
-    save_migrated_notice: 'Save automatically migrated to the latest format with all progress preserved!',
+    save_migrated_notice:
+      'Save automatically migrated to the latest format with all progress preserved!',
     mobile_rotate_title: 'Rotate to Landscape',
-    mobile_rotate_desc: 'Chef Knight plays best in 16:9 landscape for comfortable thumb controls and full stove skill tree view.',
+    mobile_rotate_desc:
+      'Chef Knight plays best in 16:9 landscape for comfortable thumb controls and full stove skill tree view.',
     mobile_rotate_continue: 'Continue in Portrait Anyway',
     hud_fullscreen: 'Fullscreen',
     hud_exit_fullscreen: 'Exit Fullscreen',

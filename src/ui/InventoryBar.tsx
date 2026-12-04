@@ -49,9 +49,7 @@ export const InventoryBar = memo(
       setDrawerOpen(false);
     }, [snapshot.scene, snapshot.activeModal]);
 
-    const ingredientEntries = Object.entries(snapshot.inventory).filter(
-      ([, qty]) => qty > 0,
-    );
+    const ingredientEntries = Object.entries(snapshot.inventory).filter(([, qty]) => qty > 0);
     // Cooked dishes are only relevant in kitchen/result (cannot sell dishes inside a dungeon!)
     const showDishes = snapshot.scene !== 'dungeon';
     const dishEntries = showDishes
@@ -126,9 +124,7 @@ export const InventoryBar = memo(
                   <div className="flex flex-wrap gap-1">
                     {dishEntries.map(([recipeId, qty]) => {
                       const def = RECIPES_BY_ID.get(recipeId);
-                      const label = def
-                        ? pickLocaleText(locale, def.nameZh, def.name)
-                        : recipeId;
+                      const label = def ? pickLocaleText(locale, def.nameZh, def.name) : recipeId;
                       return (
                         <span
                           key={recipeId}
@@ -203,16 +199,13 @@ export const InventoryBar = memo(
                 data-testid="dishes-seasoned-badge"
                 className="shrink-0 rounded-lg border border-amber-400 bg-amber-300/20 px-1.5 py-0.5 font-mono text-[10px] font-black text-amber-200"
               >
-                ✨ {locale === 'en' ? 'Seasoned' : '已调味'} ×
-                {snapshot.cooking.seasonedDishCount} (
+                ✨ {locale === 'en' ? 'Seasoned' : '已调味'} ×{snapshot.cooking.seasonedDishCount} (
                 {2 + snapshot.effectiveStats.masterSpiceLevel * 0.25}×)
               </span>
             )}
             {dishEntries.map(([recipeId, qty]) => {
               const def = RECIPES_BY_ID.get(recipeId);
-              const label = def
-                ? pickLocaleText(locale, def.nameZh, def.name)
-                : recipeId;
+              const label = def ? pickLocaleText(locale, def.nameZh, def.name) : recipeId;
               return (
                 <span
                   key={recipeId}
@@ -239,9 +232,7 @@ export const InventoryBar = memo(
             </span>
             {ingredientEntries.map(([ingredientId, qty]) => {
               const def = INGREDIENTS_BY_ID.get(ingredientId);
-              const label = def
-                ? pickLocaleText(locale, def.nameZh, def.name)
-                : ingredientId;
+              const label = def ? pickLocaleText(locale, def.nameZh, def.name) : ingredientId;
               return (
                 <span
                   key={ingredientId}
@@ -269,8 +260,7 @@ export const InventoryBar = memo(
     prev.snapshot.scene === next.snapshot.scene &&
     prev.snapshot.activeModal === next.snapshot.activeModal &&
     prev.snapshot.locale === next.snapshot.locale &&
-    prev.snapshot.cooking.seasonedDishCount ===
-      next.snapshot.cooking.seasonedDishCount &&
+    prev.snapshot.cooking.seasonedDishCount === next.snapshot.cooking.seasonedDishCount &&
     shallowRecordEqual(prev.snapshot.inventory, next.snapshot.inventory) &&
     shallowRecordEqual(prev.snapshot.cookedDishes, next.snapshot.cookedDishes),
 );

@@ -110,7 +110,7 @@ export function ResultScreen({
 
     const step = (now: number) => {
       const raw = Math.min(1, Math.max(0, (now - startMs) / durationMs));
-      const eased = 1 - Math.pow(1 - raw, 3);
+      const eased = 1 - (1 - raw) ** 3;
       setTallyProgress(eased);
 
       if (raw < 0.96 && tickCount < 5 && now - lastTickMs >= 120) {
@@ -141,11 +141,7 @@ export function ResultScreen({
       {/* Carved-wood ribbon header */}
       <div className="ck-wood-header flex flex-col items-center px-5 py-4">
         <div className="flex flex-wrap items-center justify-center gap-2">
-          <img
-            src={meta.headerIcon}
-            alt=""
-            className="h-7 w-7 object-contain"
-          />
+          <img src={meta.headerIcon} alt="" className="h-7 w-7 object-contain" />
           <span
             className={`rounded-full border-2 px-3 py-0.5 text-xs font-black shadow-sm ${meta.badgeClass}`}
           >
@@ -160,9 +156,7 @@ export function ResultScreen({
             </span>
           )}
         </div>
-        <h2 className="mt-2 text-base font-black text-amber-100">
-          {meta.title}
-        </h2>
+        <h2 className="mt-2 text-base font-black text-amber-100">{meta.title}</h2>
       </div>
 
       <div className="flex flex-col items-center p-5">
@@ -178,8 +172,8 @@ export function ResultScreen({
             />
             <div className="absolute inset-0 bg-gradient-to-t from-[#1e1108]/92 via-[#1e1108]/40 to-transparent" />
             <div className="absolute inset-x-0 bottom-0 px-3 py-2 text-left text-xs font-black text-amber-200 drop-shadow">
-              🎉 已解锁新生态区域：{newlyUnlockedBiome.order}.{' '}
-              {newlyUnlockedBiome.nameZh}（{newlyUnlockedBiome.name}）！
+              🎉 已解锁新生态区域：{newlyUnlockedBiome.order}. {newlyUnlockedBiome.nameZh}（
+              {newlyUnlockedBiome.name}）！
             </div>
           </div>
         )}
@@ -188,17 +182,13 @@ export function ResultScreen({
           <div className="w-full space-y-3 text-left">
             <div className="ck-parchment-card grid grid-cols-3 gap-2 rounded-2xl p-3 text-center font-mono text-xs">
               <div>
-                <div className="text-[10px] font-bold text-[#7c5130]">
-                  到达进度
-                </div>
+                <div className="text-[10px] font-bold text-[#7c5130]">到达进度</div>
                 <div className="mt-1 font-black text-[#3b200c]">
                   {biome?.nameZh ?? summary.biomeId} {summary.reachedLayer}/4
                 </div>
               </div>
               <div>
-                <div className="text-[10px] font-bold text-[#7c5130]">
-                  击败怪物
-                </div>
+                <div className="text-[10px] font-bold text-[#7c5130]">击败怪物</div>
                 <div
                   data-testid="result-enemies-defeated"
                   className="mt-1 flex items-center justify-center gap-1 font-black tabular-nums text-[#3b200c]"
@@ -215,9 +205,7 @@ export function ResultScreen({
                 </div>
               </div>
               <div>
-                <div className="text-[10px] font-bold text-[#7c5130]">
-                  获得绿宝石
-                </div>
+                <div className="text-[10px] font-bold text-[#7c5130]">获得绿宝石</div>
                 <div
                   data-testid="result-green-gems"
                   className="mt-1 flex items-center justify-center gap-1 font-black tabular-nums text-[#15803d]"
@@ -278,20 +266,14 @@ export function ResultScreen({
                   })}
                 </div>
               ) : (
-                <div className="mt-1.5 text-xs font-medium text-[#8c6440]">
-                  本轮未拾取到食材
-                </div>
+                <div className="mt-1.5 text-xs font-medium text-[#8c6440]">本轮未拾取到食材</div>
               )}
             </div>
 
             {summary.unlockedRecipeIds.length > 0 && (
               <div className="rounded-2xl border-2 border-[#7e22ce]/55 bg-[#f3e8ff] p-3">
                 <div className="flex items-center gap-1.5 text-xs font-black text-[#581c87]">
-                  <img
-                    src={CORE_SPRITES.recipeScroll}
-                    alt=""
-                    className="h-4 w-4 object-contain"
-                  />
+                  <img src={CORE_SPRITES.recipeScroll} alt="" className="h-4 w-4 object-contain" />
                   <span>新解锁菜谱卷轴</span>
                 </div>
                 <div className="mt-2 flex flex-wrap gap-1.5">
@@ -343,18 +325,14 @@ export function ResultScreen({
           </div>
         )}
 
-        {(snapshot.affordableSkillCount > 0 && onOpenSkillTree) && (
+        {snapshot.affordableSkillCount > 0 && onOpenSkillTree && (
           <button
             type="button"
             data-testid="result-quick-skills"
             onClick={onOpenSkillTree}
             className="ck-emerald-btn mt-3.5 flex w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black"
           >
-            <img
-              src={CORE_SPRITES.stationStoveTree}
-              alt=""
-              className="h-4 w-4 object-contain"
-            />
+            <img src={CORE_SPRITES.stationStoveTree} alt="" className="h-4 w-4 object-contain" />
             <span>🔥 炉灶有 {snapshot.affordableSkillCount} 项可升级，直达技能树</span>
           </button>
         )}
@@ -365,11 +343,7 @@ export function ResultScreen({
             onClick={onReturnToKitchen}
             className="ck-gold-btn flex flex-1 items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-black"
           >
-            <img
-              src={CORE_SPRITES.stationCauldron}
-              alt=""
-              className="h-5 w-5 object-contain"
-            />
+            <img src={CORE_SPRITES.stationCauldron} alt="" className="h-5 w-5 object-contain" />
             <span>返回厨房煮菜</span>
           </button>
         </div>
@@ -377,4 +351,3 @@ export function ResultScreen({
     </div>
   );
 }
-

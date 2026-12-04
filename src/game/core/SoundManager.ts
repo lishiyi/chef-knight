@@ -1,14 +1,5 @@
-import {
-  DEFAULT_BGM_VOLUME,
-  DEFAULT_MASTER_VOLUME,
-  DEFAULT_SFX_VOLUME,
-} from '@/config/constants';
-import {
-  BGM_TRACKS,
-  getBgmTrackSpec,
-  type BgmTrackSpec,
-  type BiomeId,
-} from '@/data';
+import { DEFAULT_BGM_VOLUME, DEFAULT_MASTER_VOLUME, DEFAULT_SFX_VOLUME } from '@/config/constants';
+import { BGM_TRACKS, type BgmTrackSpec, type BiomeId, getBgmTrackSpec } from '@/data';
 
 /**
  * Procedural studio-grade Web Audio API sound & dynamic music synthesizer.
@@ -96,14 +87,13 @@ export function getEnemyDeathSfx(enemyDefId: string): SfxKind {
 
 // Cozy 32-step F-major / Lydian Kitchen melody (0 = rest)
 const KITCHEN_MELODY_HZ: readonly number[] = [
-  349.23, 0, 440.0, 523.25, 659.25, 0, 587.33, 523.25,
-  440.0, 0, 392.0, 440.0, 523.25, 0, 0, 440.0,
-  349.23, 0, 523.25, 587.33, 698.46, 0, 659.25, 587.33,
-  523.25, 440.0, 392.0, 440.0, 349.23, 0, 0, 0,
+  349.23, 0, 440.0, 523.25, 659.25, 0, 587.33, 523.25, 440.0, 0, 392.0, 440.0, 523.25, 0, 0, 440.0,
+  349.23, 0, 523.25, 587.33, 698.46, 0, 659.25, 587.33, 523.25, 440.0, 392.0, 440.0, 349.23, 0, 0,
+  0,
 ];
 const KITCHEN_BASS_HZ: readonly number[] = [
-  174.61, 174.61, 220.0, 220.0, 196.0, 196.0, 130.81, 130.81,
-  174.61, 174.61, 233.08, 233.08, 196.0, 130.81, 174.61, 174.61,
+  174.61, 174.61, 220.0, 220.0, 196.0, 196.0, 130.81, 130.81, 174.61, 174.61, 233.08, 233.08, 196.0,
+  130.81, 174.61, 174.61,
 ];
 const KITCHEN_CHORDS_HZ: readonly (readonly number[])[] = [
   [349.23, 440.0, 523.25], // Fmaj
@@ -131,15 +121,40 @@ const BIOME_MUSIC_PROFILES: Record<BiomeId, BiomeMusicProfile> = {
     leadWave: 'triangle',
     leadFilterHz: 1850,
     leadOffsets: [
-      0, null, 3, 7, 10, null, 9, 7,
-      5, null, 3, 5, 7, null, 3, null,
-      0, 3, 7, 12, 10, null, 9, 7,
-      5, 7, 3, 2, 0, null, null, null,
+      0,
+      null,
+      3,
+      7,
+      10,
+      null,
+      9,
+      7,
+      5,
+      null,
+      3,
+      5,
+      7,
+      null,
+      3,
+      null,
+      0,
+      3,
+      7,
+      12,
+      10,
+      null,
+      9,
+      7,
+      5,
+      7,
+      3,
+      2,
+      0,
+      null,
+      null,
+      null,
     ],
-    bassOffsets: [
-      -12, -12, -9, -9, -5, -5, -7, -7,
-      -12, -12, -10, -10, -7, -5, -12, -12,
-    ],
+    bassOffsets: [-12, -12, -9, -9, -5, -5, -7, -7, -12, -12, -10, -10, -7, -5, -12, -12],
     chords: [
       [0, 3, 7],
       [-2, 2, 5],
@@ -155,15 +170,40 @@ const BIOME_MUSIC_PROFILES: Record<BiomeId, BiomeMusicProfile> = {
     leadWave: 'sine',
     leadFilterHz: 2100,
     leadOffsets: [
-      0, 4, null, 7, 10, null, 7, 4,
-      5, null, 7, 10, 12, null, 10, 7,
-      0, null, 4, 7, 14, 12, 10, null,
-      7, 5, 4, 2, 0, null, 7, null,
+      0,
+      4,
+      null,
+      7,
+      10,
+      null,
+      7,
+      4,
+      5,
+      null,
+      7,
+      10,
+      12,
+      null,
+      10,
+      7,
+      0,
+      null,
+      4,
+      7,
+      14,
+      12,
+      10,
+      null,
+      7,
+      5,
+      4,
+      2,
+      0,
+      null,
+      7,
+      null,
     ],
-    bassOffsets: [
-      -12, -12, -10, -8, -7, -7, -5, -7,
-      -12, -12, -7, -5, -10, -7, -12, -12,
-    ],
+    bassOffsets: [-12, -12, -10, -8, -7, -7, -5, -7, -12, -12, -7, -5, -10, -7, -12, -12],
     chords: [
       [0, 4, 7],
       [-2, 2, 5],
@@ -179,15 +219,40 @@ const BIOME_MUSIC_PROFILES: Record<BiomeId, BiomeMusicProfile> = {
     leadWave: 'triangle',
     leadFilterHz: 2300,
     leadOffsets: [
-      0, 4, 7, null, 9, 7, 4, null,
-      2, 4, 7, 12, 9, null, 7, 4,
-      0, 4, 7, 9, 12, null, 14, 12,
-      9, 7, 4, 2, 0, null, 4, null,
+      0,
+      4,
+      7,
+      null,
+      9,
+      7,
+      4,
+      null,
+      2,
+      4,
+      7,
+      12,
+      9,
+      null,
+      7,
+      4,
+      0,
+      4,
+      7,
+      9,
+      12,
+      null,
+      14,
+      12,
+      9,
+      7,
+      4,
+      2,
+      0,
+      null,
+      4,
+      null,
     ],
-    bassOffsets: [
-      -12, -8, -5, -8, -10, -5, -7, -5,
-      -12, -8, -5, -3, -7, -5, -12, -12,
-    ],
+    bassOffsets: [-12, -8, -5, -8, -10, -5, -7, -5, -12, -8, -5, -3, -7, -5, -12, -12],
     chords: [
       [0, 4, 7],
       [2, 5, 9],
@@ -203,15 +268,40 @@ const BIOME_MUSIC_PROFILES: Record<BiomeId, BiomeMusicProfile> = {
     leadWave: 'triangle',
     leadFilterHz: 2600,
     leadOffsets: [
-      0, 4, 7, 12, 11, 9, 7, null,
-      5, 9, 12, 11, 9, 7, 4, null,
-      0, 4, 7, 12, 14, 12, 11, 9,
-      7, 9, 11, 12, 12, null, 7, null,
+      0,
+      4,
+      7,
+      12,
+      11,
+      9,
+      7,
+      null,
+      5,
+      9,
+      12,
+      11,
+      9,
+      7,
+      4,
+      null,
+      0,
+      4,
+      7,
+      12,
+      14,
+      12,
+      11,
+      9,
+      7,
+      9,
+      11,
+      12,
+      12,
+      null,
+      7,
+      null,
     ],
-    bassOffsets: [
-      -12, -12, -5, -5, -7, -7, -3, -3,
-      -12, -12, -8, -8, -5, -7, -12, -12,
-    ],
+    bassOffsets: [-12, -12, -5, -5, -7, -7, -3, -3, -12, -12, -8, -8, -5, -7, -12, -12],
     chords: [
       [0, 4, 7],
       [5, 9, 12],
@@ -227,15 +317,40 @@ const BIOME_MUSIC_PROFILES: Record<BiomeId, BiomeMusicProfile> = {
     leadWave: 'sawtooth',
     leadFilterHz: 1950,
     leadOffsets: [
-      0, 1, null, 5, 7, null, 8, 7,
-      5, null, 3, 1, 0, null, 7, null,
-      0, 1, 5, 7, 12, null, 10, 8,
-      7, 5, 3, 1, 0, null, 1, null,
+      0,
+      1,
+      null,
+      5,
+      7,
+      null,
+      8,
+      7,
+      5,
+      null,
+      3,
+      1,
+      0,
+      null,
+      7,
+      null,
+      0,
+      1,
+      5,
+      7,
+      12,
+      null,
+      10,
+      8,
+      7,
+      5,
+      3,
+      1,
+      0,
+      null,
+      1,
+      null,
     ],
-    bassOffsets: [
-      -12, -12, -11, -11, -7, -7, -11, -9,
-      -12, -12, -5, -7, -11, -7, -12, -12,
-    ],
+    bassOffsets: [-12, -12, -11, -11, -7, -7, -11, -9, -12, -12, -5, -7, -11, -7, -12, -12],
     chords: [
       [0, 3, 7],
       [1, 5, 8],
@@ -251,15 +366,40 @@ const BIOME_MUSIC_PROFILES: Record<BiomeId, BiomeMusicProfile> = {
     leadWave: 'sine',
     leadFilterHz: 2750,
     leadOffsets: [
-      0, null, 3, 7, 10, null, 12, 10,
-      7, null, 5, 3, 2, null, 7, null,
-      0, 3, 7, 12, 15, null, 14, 12,
-      10, 7, 5, 3, 0, null, null, null,
+      0,
+      null,
+      3,
+      7,
+      10,
+      null,
+      12,
+      10,
+      7,
+      null,
+      5,
+      3,
+      2,
+      null,
+      7,
+      null,
+      0,
+      3,
+      7,
+      12,
+      15,
+      null,
+      14,
+      12,
+      10,
+      7,
+      5,
+      3,
+      0,
+      null,
+      null,
+      null,
     ],
-    bassOffsets: [
-      -12, -12, -9, -9, -5, -5, -7, -7,
-      -12, -12, -4, -4, -5, -7, -12, -12,
-    ],
+    bassOffsets: [-12, -12, -9, -9, -5, -5, -7, -7, -12, -12, -4, -4, -5, -7, -12, -12],
     chords: [
       [0, 3, 7],
       [-4, 0, 3],
@@ -275,15 +415,40 @@ const BIOME_MUSIC_PROFILES: Record<BiomeId, BiomeMusicProfile> = {
     leadWave: 'triangle',
     leadFilterHz: 2150,
     leadOffsets: [
-      0, null, 4, 7, 12, null, 7, 4,
-      2, null, 6, 9, 7, null, 4, null,
-      0, 4, 7, 11, 12, null, 9, 7,
-      6, 4, 2, 0, 0, null, null, null,
+      0,
+      null,
+      4,
+      7,
+      12,
+      null,
+      7,
+      4,
+      2,
+      null,
+      6,
+      9,
+      7,
+      null,
+      4,
+      null,
+      0,
+      4,
+      7,
+      11,
+      12,
+      null,
+      9,
+      7,
+      6,
+      4,
+      2,
+      0,
+      0,
+      null,
+      null,
+      null,
     ],
-    bassOffsets: [
-      -12, -12, -5, -5, -7, -7, -12, -12,
-      -10, -10, -5, -5, -7, -7, -12, -12,
-    ],
+    bassOffsets: [-12, -12, -5, -5, -7, -7, -12, -12, -10, -10, -5, -5, -7, -7, -12, -12],
     chords: [
       [0, 4, 7],
       [-5, -1, 2],
@@ -299,15 +464,40 @@ const BIOME_MUSIC_PROFILES: Record<BiomeId, BiomeMusicProfile> = {
     leadWave: 'sine',
     leadFilterHz: 2950,
     leadOffsets: [
-      0, null, 3, 7, 10, null, 12, 10,
-      7, null, 5, 3, 7, null, 10, null,
-      12, 10, 7, 12, 15, null, 14, 12,
-      10, 7, 5, 3, 0, null, null, null,
+      0,
+      null,
+      3,
+      7,
+      10,
+      null,
+      12,
+      10,
+      7,
+      null,
+      5,
+      3,
+      7,
+      null,
+      10,
+      null,
+      12,
+      10,
+      7,
+      12,
+      15,
+      null,
+      14,
+      12,
+      10,
+      7,
+      5,
+      3,
+      0,
+      null,
+      null,
+      null,
     ],
-    bassOffsets: [
-      -12, -12, -4, -4, -9, -9, -2, -2,
-      -7, -7, -12, -12, -4, -5, -12, -12,
-    ],
+    bassOffsets: [-12, -12, -4, -4, -9, -9, -2, -2, -7, -7, -12, -12, -4, -5, -12, -12],
     chords: [
       [0, 3, 7],
       [-4, 0, 3],
@@ -322,7 +512,7 @@ const LOOKAHEAD_INTERVAL_MS = 25;
 const SCHEDULE_AHEAD_SEC = 0.12;
 
 function semitoneHz(rootHz: number, semis: number): number {
-  return rootHz * Math.pow(2, semis / 12);
+  return rootHz * 2 ** (semis / 12);
 }
 
 function clampVol(v: number): number {
@@ -379,14 +569,9 @@ export class SoundManager {
    * Advances a gentle pentatonic combo pitch ladder over a 0.85s window so rapid
    * pickups, stacked dish payouts, and cleave multi-kills feel musical without turning shrill.
    */
-  getComboPitchMultiplier(
-    group: 'pickup' | 'coin' | 'kill',
-    nowSec: number,
-  ): number {
+  getComboPitchMultiplier(group: 'pickup' | 'coin' | 'kill', nowSec: number): number {
     const scaleSemis =
-      group === 'coin'
-        ? ([0, 1, 2, 4, 5] as const)
-        : ([0, 2, 4, 7, 9, 12] as const);
+      group === 'coin' ? ([0, 1, 2, 4, 5] as const) : ([0, 2, 4, 7, 9, 12] as const);
     const entry = this.comboStreaks[group];
     if (nowSec - entry.lastAtSec <= 0.85) {
       entry.count = Math.min(scaleSemis.length - 1, entry.count + 1);
@@ -394,7 +579,7 @@ export class SoundManager {
       entry.count = 0;
     }
     entry.lastAtSec = nowSec;
-    return Math.pow(2, scaleSemis[entry.count]! / 12);
+    return 2 ** (scaleSemis[entry.count]! / 12);
   }
 
   setMuted(muted: boolean): void {
@@ -425,11 +610,7 @@ export class SoundManager {
     return this.bgmEnabled;
   }
 
-  setVolumes(volumes: {
-    master?: number;
-    sfx?: number;
-    bgm?: number;
-  }): void {
+  setVolumes(volumes: { master?: number; sfx?: number; bgm?: number }): void {
     if (volumes.master !== undefined) {
       this.masterVolume = clampVol(volumes.master);
     }
@@ -476,16 +657,15 @@ export class SoundManager {
 
   resume(): void {
     const state = this.ctx?.state as string | undefined;
-    if (
-      this.ctx &&
-      (state === 'suspended' || state === 'interrupted') &&
-      !this.muted
-    ) {
-      void this.ctx.resume().then(() => {
-        if (this.bgmEnabled && this.bgmMode !== 'none') {
-          this.syncBgmLoop();
-        }
-      }).catch(() => {});
+    if (this.ctx && (state === 'suspended' || state === 'interrupted') && !this.muted) {
+      void this.ctx
+        .resume()
+        .then(() => {
+          if (this.bgmEnabled && this.bgmMode !== 'none') {
+            this.syncBgmLoop();
+          }
+        })
+        .catch(() => {});
       this.nextNoteTimeSec = this.ctx.currentTime + 0.04;
       if (this.bgmEnabled && this.bgmMode !== 'none' && !this.hasActiveBgm()) {
         this.syncBgmLoop();
@@ -505,14 +685,17 @@ export class SoundManager {
     const ctx = this.ensureContext();
     const state = ctx?.state as string | undefined;
     if (ctx && (state === 'suspended' || state === 'interrupted')) {
-      void ctx.resume().then(() => {
-        if (this.bgmEnabled && this.bgmMode !== 'none') {
-          this.syncBgmLoop();
-        }
-      }).catch(() => {
-        // If iOS Safari refuses to resume an interrupted context, rebuild cleanly
-        this.rebuildContext();
-      });
+      void ctx
+        .resume()
+        .then(() => {
+          if (this.bgmEnabled && this.bgmMode !== 'none') {
+            this.syncBgmLoop();
+          }
+        })
+        .catch(() => {
+          // If iOS Safari refuses to resume an interrupted context, rebuild cleanly
+          this.rebuildContext();
+        });
     }
     if (this.bgmEnabled && this.bgmMode !== 'none' && !this.hasActiveBgm()) {
       this.syncBgmLoop();
@@ -587,12 +770,15 @@ export class SoundManager {
     const fadeOutSec = 0.22;
     this.fadeSceneGain(null, 0.0001, fadeOutSec);
     if (mode === 'none') {
-      this.pendingSceneTimer = setTimeout(() => {
-        this.pendingSceneTimer = null;
-        if (this.bgmMode === 'none') {
-          this.stopBgmLoop();
-        }
-      }, fadeOutSec * 1000 + 20);
+      this.pendingSceneTimer = setTimeout(
+        () => {
+          this.pendingSceneTimer = null;
+          if (this.bgmMode === 'none') {
+            this.stopBgmLoop();
+          }
+        },
+        fadeOutSec * 1000 + 20,
+      );
       return;
     }
 
@@ -658,13 +844,11 @@ export class SoundManager {
 
     const pan = clampPan(options?.pan);
     const basePitch =
-      typeof options?.pitchScale === 'number' &&
-      Number.isFinite(options.pitchScale)
+      typeof options?.pitchScale === 'number' && Number.isFinite(options.pitchScale)
         ? Math.max(0.5, Math.min(2.0, options.pitchScale))
         : 1;
     const volScale =
-      typeof options?.volumeScale === 'number' &&
-      Number.isFinite(options.volumeScale)
+      typeof options?.volumeScale === 'number' && Number.isFinite(options.volumeScale)
         ? Math.max(0.1, Math.min(1.5, options.volumeScale))
         : 1;
 
@@ -693,14 +877,38 @@ export class SoundManager {
           const p = humanize(0.05);
           const g = gainHuman();
           this.tone(ctx, 'triangle', 260 * p, 95 * p, now, 0.085, 0.11 * g, 'sfx', 1100, pan);
-          this.tone(ctx, 'sine', 920 * p, 1380 * p, now + 0.01, 0.12, 0.08 * g, 'sfx', 3200, pan, 0.25);
+          this.tone(
+            ctx,
+            'sine',
+            920 * p,
+            1380 * p,
+            now + 0.01,
+            0.12,
+            0.08 * g,
+            'sfx',
+            3200,
+            pan,
+            0.25,
+          );
           this.noiseBurst(ctx, now, 0.055, 0.12 * g, 'bandpass', 2400 * p, 1100, 1.1, pan);
           break;
         }
         case 'kill': {
           const p = humanize(0.03) * this.getComboPitchMultiplier('kill', now);
           const g = gainHuman();
-          this.tone(ctx, 'triangle', 410 * p, 650 * p, now, 0.09, 0.095 * g, 'sfx', 1800, pan, 0.18);
+          this.tone(
+            ctx,
+            'triangle',
+            410 * p,
+            650 * p,
+            now,
+            0.09,
+            0.095 * g,
+            'sfx',
+            1800,
+            pan,
+            0.18,
+          );
           this.noiseBurst(ctx, now, 0.05, 0.065 * g, 'bandpass', 1800 * p, 900, 1.2, pan);
           break;
         }
@@ -708,7 +916,18 @@ export class SoundManager {
           const p = humanize(0.03) * this.getComboPitchMultiplier('kill', now);
           const g = gainHuman();
           this.tone(ctx, 'sine', 260 * p, 540 * p, now, 0.085, 0.095 * g, 'sfx', 1600, pan);
-          this.tone(ctx, 'triangle', 175 * p, 75 * p, now + 0.02, 0.075, 0.065 * g, 'sfx', 640, pan);
+          this.tone(
+            ctx,
+            'triangle',
+            175 * p,
+            75 * p,
+            now + 0.02,
+            0.075,
+            0.065 * g,
+            'sfx',
+            640,
+            pan,
+          );
           this.noiseBurst(ctx, now, 0.07, 0.08 * g, 'bandpass', 950 * p, 2200 * p, 2.0, pan);
           break;
         }
@@ -750,35 +969,143 @@ export class SoundManager {
         case 'chest': {
           this.duckBgm(0.45, 0.38);
           this.noiseBurst(ctx, now, 0.06, 0.075 * volScale, 'bandpass', 1400, 620, 1.1, pan);
-          this.tone(ctx, 'triangle', 523 * basePitch, 659 * basePitch, now, 0.11, 0.105 * volScale, 'sfx', 2000, pan, 0.2);
-          this.tone(ctx, 'triangle', 659 * basePitch, 1046 * basePitch, now + 0.09, 0.18, 0.11 * volScale, 'sfx', 2400, pan, 0.24);
+          this.tone(
+            ctx,
+            'triangle',
+            523 * basePitch,
+            659 * basePitch,
+            now,
+            0.11,
+            0.105 * volScale,
+            'sfx',
+            2000,
+            pan,
+            0.2,
+          );
+          this.tone(
+            ctx,
+            'triangle',
+            659 * basePitch,
+            1046 * basePitch,
+            now + 0.09,
+            0.18,
+            0.11 * volScale,
+            'sfx',
+            2400,
+            pan,
+            0.24,
+          );
           break;
         }
         case 'cook_complete': {
           // Warm cozy kitchen chime kept strictly in mellow mid-register (no shrill upper harmonics)
-          this.tone(ctx, 'sine', 440 * basePitch, 587 * basePitch, now, 0.11, 0.078 * volScale, 'sfx', 1550, pan, 0.12);
-          this.tone(ctx, 'sine', 587 * basePitch, 784 * basePitch, now + 0.085, 0.14, 0.068 * volScale, 'sfx', 1650, pan, 0.14);
+          this.tone(
+            ctx,
+            'sine',
+            440 * basePitch,
+            587 * basePitch,
+            now,
+            0.11,
+            0.078 * volScale,
+            'sfx',
+            1550,
+            pan,
+            0.12,
+          );
+          this.tone(
+            ctx,
+            'sine',
+            587 * basePitch,
+            784 * basePitch,
+            now + 0.085,
+            0.14,
+            0.068 * volScale,
+            'sfx',
+            1650,
+            pan,
+            0.14,
+          );
           break;
         }
         case 'season': {
           // Gentle spice-shaker sprinkle + soft warm wooden tap (never ducks BGM or escalates pitch)
           const p = humanize(0.03);
           this.noiseBurst(ctx, now, 0.048, 0.042 * volScale, 'bandpass', 1150 * p, 720, 1.3, pan);
-          this.tone(ctx, 'triangle', 440 * p, 523 * p, now + 0.015, 0.065, 0.046 * volScale, 'sfx', 1300, pan, 0.06);
+          this.tone(
+            ctx,
+            'triangle',
+            440 * p,
+            523 * p,
+            now + 0.015,
+            0.065,
+            0.046 * volScale,
+            'sfx',
+            1300,
+            pan,
+            0.06,
+          );
           break;
         }
         case 'coin': {
           // Warm brass-marimba register chime with gentle capped +5-semitone lift (max ~880 Hz, never shrill)
           const p = humanize(0.025) * this.getComboPitchMultiplier('coin', now);
-          this.tone(ctx, 'triangle', 440 * p, 554 * p, now, 0.06, 0.068 * volScale, 'sfx', 1450, pan, 0.08);
-          this.tone(ctx, 'sine', 554 * p, 659 * p, now + 0.05, 0.085, 0.056 * volScale, 'sfx', 1550, pan, 0.08);
+          this.tone(
+            ctx,
+            'triangle',
+            440 * p,
+            554 * p,
+            now,
+            0.06,
+            0.068 * volScale,
+            'sfx',
+            1450,
+            pan,
+            0.08,
+          );
+          this.tone(
+            ctx,
+            'sine',
+            554 * p,
+            659 * p,
+            now + 0.05,
+            0.085,
+            0.056 * volScale,
+            'sfx',
+            1550,
+            pan,
+            0.08,
+          );
           break;
         }
         case 'upgrade': {
           this.duckBgm(0.42, 0.44);
           this.tone(ctx, 'triangle', 440, 554, now, 0.085, 0.1 * volScale, 'sfx', 1900, 0, 0.2);
-          this.tone(ctx, 'triangle', 554, 659, now + 0.075, 0.085, 0.1 * volScale, 'sfx', 2100, 0, 0.22);
-          this.tone(ctx, 'triangle', 659, 880, now + 0.15, 0.19, 0.11 * volScale, 'sfx', 2400, 0, 0.26);
+          this.tone(
+            ctx,
+            'triangle',
+            554,
+            659,
+            now + 0.075,
+            0.085,
+            0.1 * volScale,
+            'sfx',
+            2100,
+            0,
+            0.22,
+          );
+          this.tone(
+            ctx,
+            'triangle',
+            659,
+            880,
+            now + 0.15,
+            0.19,
+            0.11 * volScale,
+            'sfx',
+            2400,
+            0,
+            0.26,
+          );
           break;
         }
         case 'hurt': {
@@ -789,8 +1116,32 @@ export class SoundManager {
         }
         case 'lightning': {
           const p = humanize(0.07);
-          this.tone(ctx, 'triangle', 760 * p, 360 * p, now, 0.095, 0.06 * volScale, 'sfx', 1600, pan, 0.16);
-          this.tone(ctx, 'sine', 1020 * p, 620 * p, now + 0.02, 0.08, 0.045 * volScale, 'sfx', 2200, pan, 0.16);
+          this.tone(
+            ctx,
+            'triangle',
+            760 * p,
+            360 * p,
+            now,
+            0.095,
+            0.06 * volScale,
+            'sfx',
+            1600,
+            pan,
+            0.16,
+          );
+          this.tone(
+            ctx,
+            'sine',
+            1020 * p,
+            620 * p,
+            now + 0.02,
+            0.08,
+            0.045 * volScale,
+            'sfx',
+            2200,
+            pan,
+            0.16,
+          );
           this.noiseBurst(ctx, now, 0.085, 0.085 * volScale, 'bandpass', 2600 * p, 1100, 1.4, pan);
           break;
         }
@@ -802,7 +1153,19 @@ export class SoundManager {
         }
         case 'hammer': {
           const p = humanize(0.05);
-          this.tone(ctx, 'sine', 124 * p, 38 * p, now, 0.22, 0.135 * volScale, 'sfx', 380, pan, 0.16);
+          this.tone(
+            ctx,
+            'sine',
+            124 * p,
+            38 * p,
+            now,
+            0.22,
+            0.135 * volScale,
+            'sfx',
+            380,
+            pan,
+            0.16,
+          );
           this.tone(ctx, 'triangle', 205 * p, 64 * p, now, 0.13, 0.08 * volScale, 'sfx', 580, pan);
           this.noiseBurst(ctx, now, 0.14, 0.115 * volScale, 'lowpass', 680, 180, 0.9, pan);
           break;
@@ -810,14 +1173,50 @@ export class SoundManager {
         case 'achievement': {
           this.duckBgm(0.4, 0.55);
           this.tone(ctx, 'triangle', 523, 659, now, 0.11, 0.105 * volScale, 'sfx', 2000, 0, 0.24);
-          this.tone(ctx, 'triangle', 659, 784, now + 0.09, 0.11, 0.105 * volScale, 'sfx', 2200, 0, 0.24);
-          this.tone(ctx, 'triangle', 784, 1046, now + 0.18, 0.24, 0.12 * volScale, 'sfx', 2500, 0, 0.3);
+          this.tone(
+            ctx,
+            'triangle',
+            659,
+            784,
+            now + 0.09,
+            0.11,
+            0.105 * volScale,
+            'sfx',
+            2200,
+            0,
+            0.24,
+          );
+          this.tone(
+            ctx,
+            'triangle',
+            784,
+            1046,
+            now + 0.18,
+            0.24,
+            0.12 * volScale,
+            'sfx',
+            2500,
+            0,
+            0.3,
+          );
           break;
         }
         case 'portal': {
           this.duckBgm(0.45, 0.42);
           this.tone(ctx, 'sine', 330, 660, now, 0.18, 0.1 * volScale, 'sfx', 1900, pan, 0.26);
-          this.tone(ctx, 'triangle', 660, 990, now + 0.12, 0.22, 0.09 * volScale, 'sfx', 2200, pan, 0.28);
+          this.tone(
+            ctx,
+            'triangle',
+            660,
+            990,
+            now + 0.12,
+            0.22,
+            0.09 * volScale,
+            'sfx',
+            2200,
+            pan,
+            0.28,
+          );
           this.noiseBurst(ctx, now, 0.2, 0.045 * volScale, 'bandpass', 550, 1600, 1.3, pan);
           break;
         }
@@ -841,7 +1240,18 @@ export class SoundManager {
         }
         case 'ui_click': {
           const p = humanize(0.04);
-          this.tone(ctx, 'triangle', 580 * p, 390 * p, now, 0.038, 0.048 * volScale, 'sfx', 1500, 0);
+          this.tone(
+            ctx,
+            'triangle',
+            580 * p,
+            390 * p,
+            now,
+            0.038,
+            0.048 * volScale,
+            'sfx',
+            1500,
+            0,
+          );
           break;
         }
         case 'ui_open': {
@@ -857,30 +1267,210 @@ export class SoundManager {
           const v = volScale;
           // Rising fanfare notes: G4 -> C5 -> E5 -> G5 -> E5 -> C6
           this.tone(ctx, 'triangle', 392.0, 392.0, now, 0.12, 0.095 * v, 'sfx', 1800, -0.1, 0.22);
-          this.tone(ctx, 'triangle', 523.25, 523.25, now + 0.11, 0.12, 0.1 * v, 'sfx', 2000, -0.05, 0.22);
-          this.tone(ctx, 'triangle', 659.25, 659.25, now + 0.22, 0.12, 0.105 * v, 'sfx', 2200, 0.05, 0.24);
-          this.tone(ctx, 'triangle', 783.99, 783.99, now + 0.33, 0.16, 0.11 * v, 'sfx', 2400, 0.1, 0.25);
-          this.tone(ctx, 'sine', 659.25, 659.25, now + 0.48, 0.11, 0.08 * v, 'sfx', 2200, -0.05, 0.2);
+          this.tone(
+            ctx,
+            'triangle',
+            523.25,
+            523.25,
+            now + 0.11,
+            0.12,
+            0.1 * v,
+            'sfx',
+            2000,
+            -0.05,
+            0.22,
+          );
+          this.tone(
+            ctx,
+            'triangle',
+            659.25,
+            659.25,
+            now + 0.22,
+            0.12,
+            0.105 * v,
+            'sfx',
+            2200,
+            0.05,
+            0.24,
+          );
+          this.tone(
+            ctx,
+            'triangle',
+            783.99,
+            783.99,
+            now + 0.33,
+            0.16,
+            0.11 * v,
+            'sfx',
+            2400,
+            0.1,
+            0.25,
+          );
+          this.tone(
+            ctx,
+            'sine',
+            659.25,
+            659.25,
+            now + 0.48,
+            0.11,
+            0.08 * v,
+            'sfx',
+            2200,
+            -0.05,
+            0.2,
+          );
           // Grand resolving C-major chord with sparkling bell overtone
-          this.tone(ctx, 'triangle', 261.63, 261.63, now + 0.59, 0.68, 0.075 * v, 'sfx', 1100, -0.22, 0.22);
-          this.tone(ctx, 'triangle', 392.0, 392.0, now + 0.59, 0.66, 0.068 * v, 'sfx', 1500, 0.22, 0.22);
-          this.tone(ctx, 'sine', 659.25, 659.25, now + 0.6, 0.64, 0.072 * v, 'sfx', 2300, -0.12, 0.25);
-          this.tone(ctx, 'triangle', 1046.5, 1046.5, now + 0.6, 0.72, 0.105 * v, 'sfx', 2900, 0.08, 0.28);
-          this.tone(ctx, 'sine', 2093.0, 2093.0, now + 0.62, 0.36, 0.03 * v, 'sfx', 3600, 0.14, 0.28);
+          this.tone(
+            ctx,
+            'triangle',
+            261.63,
+            261.63,
+            now + 0.59,
+            0.68,
+            0.075 * v,
+            'sfx',
+            1100,
+            -0.22,
+            0.22,
+          );
+          this.tone(
+            ctx,
+            'triangle',
+            392.0,
+            392.0,
+            now + 0.59,
+            0.66,
+            0.068 * v,
+            'sfx',
+            1500,
+            0.22,
+            0.22,
+          );
+          this.tone(
+            ctx,
+            'sine',
+            659.25,
+            659.25,
+            now + 0.6,
+            0.64,
+            0.072 * v,
+            'sfx',
+            2300,
+            -0.12,
+            0.25,
+          );
+          this.tone(
+            ctx,
+            'triangle',
+            1046.5,
+            1046.5,
+            now + 0.6,
+            0.72,
+            0.105 * v,
+            'sfx',
+            2900,
+            0.08,
+            0.28,
+          );
+          this.tone(
+            ctx,
+            'sine',
+            2093.0,
+            2093.0,
+            now + 0.62,
+            0.36,
+            0.03 * v,
+            'sfx',
+            3600,
+            0.14,
+            0.28,
+          );
           break;
         }
         case 'result_return': {
           // Warm cozy F-major tavern-return marimba & chime settlement cadence (~1.05s)
           const v = volScale;
           this.tone(ctx, 'sine', 523.25, 523.25, now, 0.13, 0.085 * v, 'sfx', 2000, -0.1, 0.2);
-          this.tone(ctx, 'sine', 698.46, 698.46, now + 0.11, 0.13, 0.09 * v, 'sfx', 2200, 0.06, 0.22);
-          this.tone(ctx, 'sine', 880.0, 880.0, now + 0.22, 0.15, 0.095 * v, 'sfx', 2400, -0.06, 0.24);
-          this.tone(ctx, 'triangle', 783.99, 783.99, now + 0.36, 0.11, 0.075 * v, 'sfx', 2100, 0.08, 0.2);
+          this.tone(
+            ctx,
+            'sine',
+            698.46,
+            698.46,
+            now + 0.11,
+            0.13,
+            0.09 * v,
+            'sfx',
+            2200,
+            0.06,
+            0.22,
+          );
+          this.tone(
+            ctx,
+            'sine',
+            880.0,
+            880.0,
+            now + 0.22,
+            0.15,
+            0.095 * v,
+            'sfx',
+            2400,
+            -0.06,
+            0.24,
+          );
+          this.tone(
+            ctx,
+            'triangle',
+            783.99,
+            783.99,
+            now + 0.36,
+            0.11,
+            0.075 * v,
+            'sfx',
+            2100,
+            0.08,
+            0.2,
+          );
           // Resolving warm F-major triad + gentle bell sparkle
-          this.tone(ctx, 'triangle', 349.23, 349.23, now + 0.47, 0.56, 0.07 * v, 'sfx', 1200, -0.18, 0.22);
-          this.tone(ctx, 'sine', 523.25, 523.25, now + 0.48, 0.54, 0.068 * v, 'sfx', 1800, 0.18, 0.22);
+          this.tone(
+            ctx,
+            'triangle',
+            349.23,
+            349.23,
+            now + 0.47,
+            0.56,
+            0.07 * v,
+            'sfx',
+            1200,
+            -0.18,
+            0.22,
+          );
+          this.tone(
+            ctx,
+            'sine',
+            523.25,
+            523.25,
+            now + 0.48,
+            0.54,
+            0.068 * v,
+            'sfx',
+            1800,
+            0.18,
+            0.22,
+          );
           this.tone(ctx, 'sine', 698.46, 698.46, now + 0.48, 0.58, 0.09 * v, 'sfx', 2400, 0, 0.26);
-          this.tone(ctx, 'sine', 1396.91, 1396.91, now + 0.5, 0.3, 0.026 * v, 'sfx', 3200, 0.12, 0.26);
+          this.tone(
+            ctx,
+            'sine',
+            1396.91,
+            1396.91,
+            now + 0.5,
+            0.3,
+            0.026 * v,
+            'sfx',
+            3200,
+            0.12,
+            0.26,
+          );
           break;
         }
       }
@@ -906,11 +1496,7 @@ export class SoundManager {
       bgmMode: this.bgmMode,
       bgmBiome: this.bgmBiome,
       urgencyLevel: this.urgencyLevel,
-      activeBgmSource: this.activeSampleSource
-        ? 'sampled'
-        : this.bgmTimer
-          ? 'procedural'
-          : 'none',
+      activeBgmSource: this.activeSampleSource ? 'sampled' : this.bgmTimer ? 'procedural' : 'none',
     };
   }
 
@@ -956,11 +1542,7 @@ export class SoundManager {
     }
   }
 
-  private fadeSceneGain(
-    from: number | null,
-    to: number,
-    durationSec: number,
-  ): void {
+  private fadeSceneGain(from: number | null, to: number, durationSec: number): void {
     const ctx = this.ctx;
     const gainNode = this.bgmSceneGain;
     if (!ctx || !gainNode) return;
@@ -1166,11 +1748,7 @@ export class SoundManager {
       });
   }
 
-  private startSampledBgm(
-    ctx: AudioContext,
-    spec: BgmTrackSpec,
-    buffer: AudioBuffer,
-  ): void {
+  private startSampledBgm(ctx: AudioContext, spec: BgmTrackSpec, buffer: AudioBuffer): void {
     if (typeof ctx.createBufferSource !== 'function') return;
     this.stopSampledBgm();
 
@@ -1184,7 +1762,10 @@ export class SoundManager {
       const excess = buffer.duration - spec.loopDurationSec;
       if (excess > 0.008 && buffer.numberOfChannels > 0) {
         const ch0 = buffer.getChannelData(0);
-        const maxScan = Math.min(ch0.length, Math.floor(Math.min(0.048, excess) * buffer.sampleRate));
+        const maxScan = Math.min(
+          ch0.length,
+          Math.floor(Math.min(0.048, excess) * buffer.sampleRate),
+        );
         for (let i = 0; i < maxScan; i += 1) {
           if (Math.abs(ch0[i]!) > 0.0008) {
             loopStart = i / buffer.sampleRate;
@@ -1266,11 +1847,7 @@ export class SoundManager {
     }
   }
 
-  private scheduleBgmStep(
-    ctx: AudioContext,
-    step: number,
-    time: number,
-  ): number {
+  private scheduleBgmStep(ctx: AudioContext, step: number, time: number): number {
     try {
       if (this.bgmMode === 'kitchen') {
         const stepSec = 0.285;
@@ -1278,7 +1855,18 @@ export class SoundManager {
         if (noteHz > 0) {
           // Warm acoustic marimba/kalimba voice (fundamental + fast-decaying harmonic mallet)
           this.tone(ctx, 'sine', noteHz, noteHz * 0.997, time, 0.27, 0.028, 'bgm', 2000, 0.08);
-          this.tone(ctx, 'triangle', noteHz * 2, noteHz * 1.99, time, 0.085, 0.008, 'bgm', 2400, 0.08);
+          this.tone(
+            ctx,
+            'triangle',
+            noteHz * 2,
+            noteHz * 1.99,
+            time,
+            0.085,
+            0.008,
+            'bgm',
+            2400,
+            0.08,
+          );
           this.tone(ctx, 'sine', noteHz * 3, noteHz * 2.98, time, 0.04, 0.0035, 'bgm', 2600, 0.1);
         }
         if (step % 2 === 0) {
@@ -1317,8 +1905,7 @@ export class SoundManager {
       }
 
       if (this.bgmMode === 'dungeon') {
-        const profile =
-          BIOME_MUSIC_PROFILES[this.bgmBiome] ?? BIOME_MUSIC_PROFILES.fungal_foyer;
+        const profile = BIOME_MUSIC_PROFILES[this.bgmBiome] ?? BIOME_MUSIC_PROFILES.fungal_foyer;
         // Urgency speeds up tempo up to +14% and brightens the mix
         const tempoMult = 1 - this.urgencyLevel * 0.14;
         const baseStep = profile.baseStepSec * tempoMult;
@@ -1362,8 +1949,7 @@ export class SoundManager {
 
         // 2) Bassline on even steps
         if (step % 2 === 0) {
-          const bassSemi =
-            profile.bassOffsets[(step / 2) % profile.bassOffsets.length]!;
+          const bassSemi = profile.bassOffsets[(step / 2) % profile.bassOffsets.length]!;
           const bassHz = semitoneHz(profile.rootHz, bassSemi);
           this.tone(
             ctx,
@@ -1411,8 +1997,7 @@ export class SoundManager {
         }
         // Soft bandpass hi-hat (adds double-time urgency pulse in last 5 seconds)
         if (beatInBar % 2 === 1 || this.urgencyLevel > 0.25) {
-          const hatGain =
-            beatInBar % 2 === 1 ? 0.011 : 0.007 + this.urgencyLevel * 0.008;
+          const hatGain = beatInBar % 2 === 1 ? 0.011 : 0.007 + this.urgencyLevel * 0.008;
           this.noiseBurst(ctx, time, 0.026, hatGain, 'bandpass', 3800, 3200, 1.0, 0.12, 'bgm');
         }
 
@@ -1427,17 +2012,61 @@ export class SoundManager {
             this.tone(ctx, 'sine', jHz, jHz * 0.84, time + 0.04, 0.09, 0.007, 'bgm', 2100, ambPan);
           } else if (this.bgmBiome === 'candy_caverns') {
             const cHz = 1568 + (step % 3) * 196;
-            this.tone(ctx, 'sine', cHz, cHz * 1.005, time + 0.04, 0.18, 0.0065, 'bgm', 2800, ambPan);
+            this.tone(
+              ctx,
+              'sine',
+              cHz,
+              cHz * 1.005,
+              time + 0.04,
+              0.18,
+              0.0065,
+              'bgm',
+              2800,
+              ambPan,
+            );
           } else if (this.bgmBiome === 'sizzling_volcano') {
-            this.noiseBurst(ctx, time + 0.04, 0.055, 0.009, 'bandpass', 2400, 1400, 1.4, ambPan, 'bgm');
+            this.noiseBurst(
+              ctx,
+              time + 0.04,
+              0.055,
+              0.009,
+              'bandpass',
+              2400,
+              1400,
+              1.4,
+              ambPan,
+              'bgm',
+            );
             const vHz = 195 + Math.random() * 45;
-            this.tone(ctx, 'triangle', vHz, vHz * 0.72, time + 0.04, 0.14, 0.008, 'bgm', 750, ambPan);
+            this.tone(
+              ctx,
+              'triangle',
+              vHz,
+              vHz * 0.72,
+              time + 0.04,
+              0.14,
+              0.008,
+              'bgm',
+              750,
+              ambPan,
+            );
           } else if (this.bgmBiome === 'frostbite_freezer') {
             const iHz = 1480 + (step % 4) * 220;
             this.tone(ctx, 'sine', iHz, iHz * 1.01, time + 0.04, 0.24, 0.007, 'bgm', 3400, ambPan);
           } else if (this.bgmBiome === 'amber_honey_cellar') {
             const hHz = 440 + (step % 3) * 110;
-            this.tone(ctx, 'triangle', hHz, hHz * 0.96, time + 0.05, 0.22, 0.0065, 'bgm', 1500, ambPan);
+            this.tone(
+              ctx,
+              'triangle',
+              hHz,
+              hHz * 0.96,
+              time + 0.05,
+              0.22,
+              0.0065,
+              'bgm',
+              1500,
+              ambPan,
+            );
           } else if (this.bgmBiome === 'starlight_royal_kitchen') {
             const sHz = 1318.5 + (step % 4) * 263.7;
             this.tone(ctx, 'sine', sHz, sHz * 1.006, time + 0.04, 0.3, 0.0075, 'bgm', 3800, ambPan);
@@ -1461,8 +2090,7 @@ export class SoundManager {
     }
     const Ctor =
       window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext })
-        .webkitAudioContext;
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) {
       return null;
     }
@@ -1515,19 +2143,14 @@ export class SoundManager {
     bgmDuck.connect(master);
 
     // Subtle warm procedural room reverb send (connected post-bgmDuck so BGM volume/fades always govern reverb)
-    if (
-      typeof ctx.createConvolver === 'function' &&
-      typeof ctx.createBuffer === 'function'
-    ) {
+    if (typeof ctx.createConvolver === 'function' && typeof ctx.createBuffer === 'function') {
       try {
         const reverbIn = ctx.createGain();
         reverbIn.gain.value = 0.16;
         const convolver = ctx.createConvolver();
         convolver.buffer = this.createRoomImpulse(ctx, 0.42, 3.0);
         const reverbFilter =
-          typeof ctx.createBiquadFilter === 'function'
-            ? ctx.createBiquadFilter()
-            : null;
+          typeof ctx.createBiquadFilter === 'function' ? ctx.createBiquadFilter() : null;
         if (reverbFilter) {
           reverbFilter.type = 'lowpass';
           reverbFilter.frequency.value = 2100;
@@ -1578,11 +2201,7 @@ export class SoundManager {
     this.bgmDuckGain = bgmDuck;
   }
 
-  private createRoomImpulse(
-    ctx: AudioContext,
-    durationSec: number,
-    decay: number,
-  ): AudioBuffer {
+  private createRoomImpulse(ctx: AudioContext, durationSec: number, decay: number): AudioBuffer {
     const sampleRate = ctx.sampleRate || 44100;
     const length = Math.max(1, Math.floor(sampleRate * durationSec));
     const fadeInSamples = Math.max(1, Math.floor(sampleRate * 0.015));
@@ -1592,7 +2211,7 @@ export class SoundManager {
       let lp = 0;
       for (let i = 0; i < length; i += 1) {
         const attack = i < fadeInSamples ? i / fadeInSamples : 1;
-        const env = attack * Math.pow(1 - i / length, decay);
+        const env = attack * (1 - i / length) ** decay;
         const raw = (Math.random() * 2 - 1) * env;
         // 1-pole lowpass smoothing removes gritty impulse crackle
         lp = lp * 0.65 + raw * 0.35;
@@ -1611,15 +2230,10 @@ export class SoundManager {
   ): AudioNode[] {
     const createdNodes: AudioNode[] = [];
     const targetBus =
-      channel === 'bgm'
-        ? (this.bgmBus ?? ctx.destination)
-        : (this.sfxBus ?? ctx.destination);
+      channel === 'bgm' ? (this.bgmBus ?? ctx.destination) : (this.sfxBus ?? ctx.destination);
 
     let lastNode: AudioNode = sourceOutput;
-    if (
-      Math.abs(pan) > 0.01 &&
-      typeof ctx.createStereoPanner === 'function'
-    ) {
+    if (Math.abs(pan) > 0.01 && typeof ctx.createStereoPanner === 'function') {
       const panner = ctx.createStereoPanner();
       panner.pan.value = pan;
       sourceOutput.connect(panner);
@@ -1713,11 +2327,7 @@ export class SoundManager {
     pan = 0,
     channel: 'sfx' | 'bgm' = 'sfx',
   ): void {
-    if (
-      !this.noiseBuffer ||
-      peakGain <= 0.0002 ||
-      typeof ctx.createBufferSource !== 'function'
-    ) {
+    if (!this.noiseBuffer || peakGain <= 0.0002 || typeof ctx.createBufferSource !== 'function') {
       return;
     }
 

@@ -1,10 +1,5 @@
 import { memo } from 'react';
-import {
-  CORE_SPRITES,
-  getCurrencySpriteUrl,
-  QUEST_TEMPLATES_BY_ID,
-  t,
-} from '@/data';
+import { CORE_SPRITES, getCurrencySpriteUrl, QUEST_TEMPLATES_BY_ID, t } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
 
 interface QuestPanelProps {
@@ -49,11 +44,7 @@ export const QuestPanel = memo(function QuestPanel({
               </h2>
               <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-amber-100/80 sm:text-xs">
                 <span className="truncate">{t(locale, 'quests_subtitle')}</span>
-                <img
-                  src={redGemUrl}
-                  alt=""
-                  className="inline h-4 w-4 shrink-0 object-contain"
-                />
+                <img src={redGemUrl} alt="" className="inline h-4 w-4 shrink-0 object-contain" />
               </p>
             </div>
           </div>
@@ -88,17 +79,13 @@ export const QuestPanel = memo(function QuestPanel({
                 key={quest.questId}
                 data-testid={`quest-card-${quest.templateId}`}
                 className={`ck-parchment-card rounded-2xl p-3.5 transition ${
-                  ready
-                    ? 'border-[#be123c] bg-[#fff1f2]/95 ring-2 ring-rose-400/50'
-                    : ''
+                  ready ? 'border-[#be123c] bg-[#fff1f2]/95 ring-2 ring-rose-400/50' : ''
                 }`}
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-black text-[#3b200c]">
-                        {title}
-                      </span>
+                      <span className="text-sm font-black text-[#3b200c]">{title}</span>
                       <span className="rounded-md border border-[#8c5a32] bg-[#f3e1bc] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#6b4226]">
                         Lv.{quest.refreshTier + 1}
                       </span>
@@ -130,20 +117,12 @@ export const QuestPanel = memo(function QuestPanel({
                         <span>
                           {t(locale, 'quests_claim')} +{quest.rewardRedGems}
                         </span>
-                        <img
-                          src={redGemUrl}
-                          alt="Red Gem"
-                          className="h-4 w-4 object-contain"
-                        />
+                        <img src={redGemUrl} alt="Red Gem" className="h-4 w-4 object-contain" />
                       </button>
                     ) : (
                       <span className="inline-flex items-center gap-1 rounded-xl border-2 border-[#b98a5b] bg-[#f5e6c8] px-2.5 py-1.5 font-mono text-xs font-bold text-[#9f1239]">
                         <span>+{quest.rewardRedGems}</span>
-                        <img
-                          src={redGemUrl}
-                          alt="Red Gem"
-                          className="h-4 w-4 object-contain"
-                        />
+                        <img src={redGemUrl} alt="Red Gem" className="h-4 w-4 object-contain" />
                       </span>
                     )}
                   </div>

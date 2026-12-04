@@ -94,8 +94,26 @@ export default defineConfig({
           if (id.includes('/src/data/')) {
             return 'game-data';
           }
-          if (id.includes('/src/game/')) {
+          if (id.includes('/src/game/render/')) {
+            return 'game-render';
+          }
+          if (id.includes('/src/game/systems/')) {
+            return 'game-systems';
+          }
+          if (
+            id.includes('/src/game/core/index') ||
+            id.includes('/src/game/core/GameEngine') ||
+            id.includes('/src/game/core/KitchenController') ||
+            id.includes('/src/game/core/DungeonSessionController') ||
+            id.includes('/src/game/core/SnapshotBuilder')
+          ) {
             return 'game-engine';
+          }
+          if (id.includes('/src/game/')) {
+            return 'game-foundation';
+          }
+          if (id.includes('/src/debug/')) {
+            return 'debug-tools';
           }
           return undefined;
         },

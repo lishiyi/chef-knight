@@ -76,10 +76,30 @@ export const TitleScreen = memo(function TitleScreen({
               fill="#e2e8f0"
               opacity="0.78"
             />
-            <ellipse cx="222" cy="44" rx="18" ry="6" transform="rotate(14 222 44)" fill="#ffffff" opacity="0.9" />
-            <rect x="40" y="96" width="280" height="12" rx="6" fill="#f3c14b" stroke="#1b1416" strokeWidth="4.5" />
+            <ellipse
+              cx="222"
+              cy="44"
+              rx="18"
+              ry="6"
+              transform="rotate(14 222 44)"
+              fill="#ffffff"
+              opacity="0.9"
+            />
+            <rect
+              x="40"
+              y="96"
+              width="280"
+              height="12"
+              rx="6"
+              fill="#f3c14b"
+              stroke="#1b1416"
+              strokeWidth="4.5"
+            />
             <path d="M34 42 L38 30 L42 42 L54 46 L42 50 L38 62 L34 50 L22 46 Z" fill="#fde047" />
-            <path d="M322 54 L325 44 L328 54 L338 57 L328 60 L325 70 L322 60 L312 57 Z" fill="#fb923c" />
+            <path
+              d="M322 54 L325 44 L328 54 L338 57 L328 60 L325 70 L322 60 L312 57 Z"
+              fill="#fb923c"
+            />
           </svg>
 
           {/* Carved Wooden Shield Banner with Gold Rim (sits cleanly below the cloche brim) */}

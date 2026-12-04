@@ -6,29 +6,11 @@ import {
   BIOMES,
   BLESSINGS,
   BLESSINGS_BY_ID,
+  type BlessingId,
   formatBlessingTitle,
   rollBlessingChoices,
-  type BlessingId,
 } from '@/data';
-import { GameEngine } from '@/game/core/GameEngine';
-import { SaveManager, type StorageBackend } from '@/game/core/SaveManager';
-
-function createMemoryStorage(): StorageBackend {
-  const store = new Map<string, string>();
-  return {
-    getItem: (key) => store.get(key) ?? null,
-    setItem: (key, value) => {
-      store.set(key, value);
-    },
-    removeItem: (key) => {
-      store.delete(key);
-    },
-  };
-}
-
-function createTestEngine(): GameEngine {
-  return new GameEngine(new SaveManager('ck_test_blessing_boss', createMemoryStorage()));
-}
+import { createNoopCombatCallbacks, createTestEngine } from '@/test/testHelpers';
 
 describe('Between-Layer Temporary Stove Blessings & Layer 4 Biome Mini-Bosses', () => {
   it('defines 18 balanced blessings across 3 categories × 4 rarity tiers with Roman suffixes', () => {
@@ -173,9 +155,7 @@ describe('Between-Layer Temporary Stove Blessings & Layer 4 Biome Mini-Bosses', 
     expect(postBossSnap.run.activeBoss).toBeNull();
     expect(postBossSnap.run.bigChestSpawned).toBe(true);
     expect(postBossSnap.run.bigChestOpened).toBe(false);
-    expect(postBossSnap.currencies.greenGems).toBeGreaterThanOrEqual(
-      gemsBeforeBossKill + 2,
-    );
+    expect(postBossSnap.currencies.greenGems).toBeGreaterThanOrEqual(gemsBeforeBossKill + 2);
     expect(postBossSnap.diagnostics.lootDropCount).toBeGreaterThanOrEqual(5);
 
     // Verify the spawned Big Chest has exactly 1 HP (1-hit celebratory smash!)
@@ -201,18 +181,7 @@ describe('Between-Layer Temporary Stove Blessings & Layer 4 Biome Mini-Bosses', 
     const { getDungeonLayout } = await import('@/game/core/SceneLayout');
 
     const stats = computeEffectiveStats({});
-    const noopCallbacks = {
-      onLootPicked: () => {},
-      onEnemyDefeated: () => {},
-      onChestOpened: () => {},
-      onScrollCollected: () => {},
-      onSpawnerEmitChild: () => {},
-      onSignatureTriggered: () => {},
-      onPlaySfx: () => {},
-      onHitStop: () => {},
-      onCameraShake: () => {},
-      onFloatingText: () => {},
-    };
+    const noopCallbacks = createNoopCombatCallbacks();
 
     // 1) Biome 7 boiling_wax_drop: initial splash deals 25 HP once; lingering puddle applies 0.78x slow with 0 extra damage
     const combat = new CombatSystem();

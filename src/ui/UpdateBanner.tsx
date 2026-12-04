@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { t, type Locale } from '@/data';
+import { type Locale, t } from '@/data';
 
 interface UpdateBannerProps {
   readonly locale: Locale;
@@ -22,9 +22,7 @@ export const UpdateBanner = memo(function UpdateBanner({
       className="ck-safe-top pointer-events-none fixed top-2 right-0 left-0 z-50 flex justify-center px-3"
     >
       <div className="ck-parchment pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-2xl border-2 border-[#d97706] px-3.5 py-2 text-xs shadow-2xl">
-        <span className="font-black text-[#5c2d0e]">
-          ✨ {t(locale, 'update_banner_title')}
-        </span>
+        <span className="font-black text-[#5c2d0e]">✨ {t(locale, 'update_banner_title')}</span>
         <button
           type="button"
           data-testid="update-banner-apply-btn"

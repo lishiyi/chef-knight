@@ -25,14 +25,8 @@ interface CookingModalProps {
  * Illustrated Leather-Bound Parchment Cookbook modal (1 chapter per Biome),
  * displaying all plated dishes, 3-star Recipe Mastery badges & progress bars, and ingredient requirements.
  */
-export function CookingModal({
-  open,
-  snapshot,
-  onSelectRecipe,
-  onClose,
-}: CookingModalProps) {
-  const { cooking, inventory, unlockedRecipes, effectiveStats, recipeCookCounts } =
-    snapshot;
+export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: CookingModalProps) {
+  const { cooking, inventory, unlockedRecipes, effectiveStats, recipeCookCounts } = snapshot;
 
   const resolveTargetPageIdx = () => {
     const activeDef = RECIPES_BY_ID.get(cooking.activeRecipeId);
@@ -54,32 +48,24 @@ export function CookingModal({
     return null;
   }
 
-  const boilingRecipe = cooking.cookingRecipeId
-    ? RECIPES_BY_ID.get(cooking.cookingRecipeId)
-    : null;
+  const boilingRecipe = cooking.cookingRecipeId ? RECIPES_BY_ID.get(cooking.cookingRecipeId) : null;
 
   const currentBiome = BIOMES[pageIdx] ?? BIOMES[0]!;
-  const biomeRecipes = RECIPES.filter(
-    (r) => r.biomeId === currentBiome.id,
-  ).sort((a, b) => a.tier - b.tier);
-  const biomeUnlocked = biomeRecipes.filter((r) =>
-    unlockedRecipes.includes(r.id),
-  ).length;
+  const biomeRecipes = RECIPES.filter((r) => r.biomeId === currentBiome.id).sort(
+    (a, b) => a.tier - b.tier,
+  );
+  const biomeUnlocked = biomeRecipes.filter((r) => unlockedRecipes.includes(r.id)).length;
 
   const spiceMult = 3 + (effectiveStats.masterSpiceLevel ?? 0) * 0.5;
   // Interleave left (T1/T2) & right (T3/T4) into 2x2 rows so every row & card aligns with uniform height
-  const spreadRecipes = [
-    biomeRecipes[0],
-    biomeRecipes[2],
-    biomeRecipes[1],
-    biomeRecipes[3],
-  ].filter((r): r is (typeof biomeRecipes)[number] => Boolean(r));
+  const spreadRecipes = [biomeRecipes[0], biomeRecipes[2], biomeRecipes[1], biomeRecipes[3]].filter(
+    (r): r is (typeof biomeRecipes)[number] => Boolean(r),
+  );
 
   const renderRecipeCard = (recipe: (typeof biomeRecipes)[number]) => {
     const isUnlocked = unlockedRecipes.includes(recipe.id);
     const isSelected = cooking.activeRecipeId === recipe.id;
-    const isFeatured =
-      isUnlocked && cooking.featuredRecipeId === recipe.id;
+    const isFeatured = isUnlocked && cooking.featuredRecipeId === recipe.id;
     const cookCount = recipeCookCounts[recipe.id] ?? 0;
     const mastery = getRecipeMastery(cookCount);
     const affordable = recipe.ingredients.every(
@@ -87,25 +73,15 @@ export function CookingModal({
     );
     const baseEffGold = Math.max(
       1,
-      Math.round(
-        recipe.sellPriceGold * effectiveStats.dishPriceMult * mastery.priceMult,
-      ),
+      Math.round(recipe.sellPriceGold * effectiveStats.dishPriceMult * mastery.priceMult),
     );
     const effGold = isFeatured
       ? Math.max(
           1,
-          Math.round(
-            recipe.sellPriceGold *
-              effectiveStats.dishPriceMult *
-              mastery.priceMult *
-              1.5,
-          ),
+          Math.round(recipe.sellPriceGold * effectiveStats.dishPriceMult * mastery.priceMult * 1.5),
         )
       : baseEffGold;
-    const effTime = Math.max(
-      0.25,
-      recipe.cookTimeSec / effectiveStats.cookSpeedMult,
-    );
+    const effTime = Math.max(0.25, recipe.cookTimeSec / effectiveStats.cookSpeedMult);
 
     const masteryCardBorder =
       mastery.frameTone === 'gold'
@@ -199,9 +175,7 @@ export function CookingModal({
                 {formatNumber(effGold)}
                 {effGold > recipe.sellPriceGold && (
                   <span className="ml-0.5 text-[9.5px] text-[#8c6b4a] line-through [@media(max-height:480px)]:hidden">
-                    {formatNumber(
-                      isFeatured ? baseEffGold : recipe.sellPriceGold,
-                    )}
+                    {formatNumber(isFeatured ? baseEffGold : recipe.sellPriceGold)}
                   </span>
                 )}
               </span>
@@ -269,19 +243,13 @@ export function CookingModal({
           <div className="flex flex-wrap items-center gap-1 text-[10px] sm:text-[10.5px] [@media(max-height:480px)]:flex-nowrap [@media(max-height:480px)]:overflow-x-auto">
             {recipe.ingredients.map((req) => {
               const ing = INGREDIENTS_BY_ID.get(req.ingredientId);
-              const ingBiome = ing
-                ? BIOMES_BY_ID.get(ing.biomeId)
-                : null;
+              const ingBiome = ing ? BIOMES_BY_ID.get(ing.biomeId) : null;
               const owned = inventory[req.ingredientId] ?? 0;
               const enough = owned >= req.quantity;
               return (
                 <span
                   key={req.ingredientId}
-                  title={
-                    ingBiome
-                      ? `产出区域：${ingBiome.nameZh}`
-                      : undefined
-                  }
+                  title={ingBiome ? `产出区域：${ingBiome.nameZh}` : undefined}
                   className={`flex shrink-0 items-center gap-0.5 rounded-lg border px-1.5 py-0.5 font-mono font-bold whitespace-nowrap [@media(max-height:480px)]:px-1 [@media(max-height:480px)]:py-0 [@media(max-height:480px)]:text-[9.5px] ${
                     enough
                       ? 'border-[#15803d] bg-[#dcfce7] text-[#14532d]'
@@ -358,9 +326,7 @@ export function CookingModal({
                   {effectiveStats.cauldronBatchSize > 1
                     ? ` · 每锅 ${effectiveStats.cauldronBatchSize} 碗`
                     : ''}
-                  {effectiveStats.seasoningUnlocked
-                    ? ` · ✨ 撒料 ×${spiceMult}`
-                    : ''}
+                  {effectiveStats.seasoningUnlocked ? ` · ✨ 撒料 ×${spiceMult}` : ''}
                 </p>
               </div>
             </div>
@@ -381,19 +347,13 @@ export function CookingModal({
         <div className="grid shrink-0 grid-cols-3 gap-1 border-b-2 border-[#c29760] bg-[#e9d4aa] px-2.5 py-1.5 sm:grid-cols-6 sm:gap-1.5 sm:px-3.5 sm:py-2 [@media(max-height:480px)]:gap-1 [@media(max-height:480px)]:px-2 [@media(max-height:480px)]:py-1">
           {BIOMES.map((biome, idx) => {
             const pageRecipes = RECIPES.filter((r) => r.biomeId === biome.id);
-            const unlockedCount = pageRecipes.filter((r) =>
-              unlockedRecipes.includes(r.id),
-            ).length;
+            const unlockedCount = pageRecipes.filter((r) => unlockedRecipes.includes(r.id)).length;
             const hasCookable = pageRecipes.some(
               (r) =>
                 unlockedRecipes.includes(r.id) &&
-                r.ingredients.every(
-                  (req) => (inventory[req.ingredientId] ?? 0) >= req.quantity,
-                ),
+                r.ingredients.every((req) => (inventory[req.ingredientId] ?? 0) >= req.quantity),
             );
-            const hasFeatured = pageRecipes.some(
-              (r) => r.id === cooking.featuredRecipeId,
-            );
+            const hasFeatured = pageRecipes.some((r) => r.id === cooking.featuredRecipeId);
             const active = idx === pageIdx;
             return (
               <button

@@ -7,9 +7,9 @@ import {
   pickLocaleText,
   SKILL_NODES_BY_ID,
   SKILL_TREE_NODES,
-  t,
   type SkillBranch,
   type SkillNodeDef,
+  t,
 } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
 import {
@@ -326,7 +326,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
   const selectedNode =
     rawSelected && isSkillNodeVisible(rawSelected, lateTierUnlocked, endgameTierUnlocked)
       ? rawSelected
-      : visibleNodes[0] ?? SKILL_TREE_NODES[0]!;
+      : (visibleNodes[0] ?? SKILL_TREE_NODES[0]!);
 
   const getMissingPrereqNames = (node: SkillNodeDef): string[] =>
     node.prerequisites
@@ -394,9 +394,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
     const effectiveCap = getEffectiveMaxLevel(node, lateTierUnlocked, endgameTierUnlocked);
     const isMaxed = level >= effectiveCap;
     const isRefinementTier =
-      lateTierUnlocked &&
-      Boolean(node.lateTier) &&
-      level >= node.lateTier!.fromLevel;
+      lateTierUnlocked && Boolean(node.lateTier) && level >= node.lateTier!.fromLevel;
     const prereqOk = arePrerequisitesMet(node, skillLevels);
     const missingNames = getMissingPrereqNames(node);
     const cost = computeSkillNodeCost(node, level);
@@ -470,9 +468,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
     const effectiveCap = getEffectiveMaxLevel(node, lateTierUnlocked, endgameTierUnlocked);
     const isMaxed = level >= effectiveCap;
     const isRefinementTier =
-      lateTierUnlocked &&
-      Boolean(node.lateTier) &&
-      level >= node.lateTier!.fromLevel;
+      lateTierUnlocked && Boolean(node.lateTier) && level >= node.lateTier!.fromLevel;
     const prereqOk = arePrerequisitesMet(node, skillLevels);
     const missingNames = getMissingPrereqNames(node);
     const cost = computeSkillNodeCost(node, level);
@@ -507,9 +503,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                   </span>
                 )}
               </div>
-              <h3 className="mt-1 text-sm font-black text-[#2b1507]">
-                {node.nameZh}
-              </h3>
+              <h3 className="mt-1 text-sm font-black text-[#2b1507]">{node.nameZh}</h3>
               <div className="font-mono text-[11px] font-bold text-[#9a3412]">
                 等级 {level} / {effectiveCap}
                 {isMaxed ? ' · 已满级' : ''}
@@ -572,13 +566,9 @@ export const SkillTreeModal = memo(function SkillTreeModal({
             <span>⚔️ 挥砍伤害</span>
             <span className="text-right text-[#9a3412]">{effectiveStats.damage}</span>
             <span>🌀 攻击扇形</span>
-            <span className="text-right text-[#9a3412]">
-              {effectiveStats.attackArcDeg}°
-            </span>
+            <span className="text-right text-[#9a3412]">{effectiveStats.attackArcDeg}°</span>
             <span>⏱️ 探险时长</span>
-            <span className="text-right text-[#0369a1]">
-              {effectiveStats.runDurationSec}s
-            </span>
+            <span className="text-right text-[#0369a1]">{effectiveStats.runDurationSec}s</span>
             <span>🌀 开门配额</span>
             <span className="text-right text-[#0369a1]">
               {Math.round(effectiveStats.portalQuotaMult * 100)}%
@@ -782,9 +772,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                   <button
                     type="button"
                     onClick={() =>
-                      setZoom((z) =>
-                        Math.max(0.45, Math.round((z - 0.12) * 100) / 100),
-                      )
+                      setZoom((z) => Math.max(0.45, Math.round((z - 0.12) * 100) / 100))
                     }
                     className="px-1.5 py-0.5 hover:bg-[#523018]"
                     aria-label="Zoom out"
@@ -801,9 +789,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                   <button
                     type="button"
                     onClick={() =>
-                      setZoom((z) =>
-                        Math.min(1.25, Math.round((z + 0.12) * 100) / 100),
-                      )
+                      setZoom((z) => Math.min(1.25, Math.round((z + 0.12) * 100) / 100))
                     }
                     className="border-r border-[#2b180c] px-1.5 py-0.5 hover:bg-[#523018]"
                     aria-label="Zoom in"
@@ -831,10 +817,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                   if (e.touches.length === 2) {
                     const t0 = e.touches[0]!;
                     const t1 = e.touches[1]!;
-                    const dist = Math.hypot(
-                      t0.clientX - t1.clientX,
-                      t0.clientY - t1.clientY,
-                    );
+                    const dist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
                     if (dist > 10) {
                       pinchStartRef.current = { dist, zoom: zoomRef.current };
                     }
@@ -844,18 +827,11 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                   if (e.touches.length === 2 && pinchStartRef.current) {
                     const t0 = e.touches[0]!;
                     const t1 = e.touches[1]!;
-                    const dist = Math.hypot(
-                      t0.clientX - t1.clientX,
-                      t0.clientY - t1.clientY,
-                    );
+                    const dist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
                     const ratio = dist / pinchStartRef.current.dist;
                     const nextZoom = Math.max(
                       0.45,
-                      Math.min(
-                        1.25,
-                        Math.round(pinchStartRef.current.zoom * ratio * 100) /
-                          100,
-                      ),
+                      Math.min(1.25, Math.round(pinchStartRef.current.zoom * ratio * 100) / 100),
                     );
                     setZoom(nextZoom);
                   }
@@ -870,262 +846,249 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                 }}
                 className="ck-parchment-scroll relative flex min-h-0 flex-1 touch-pan-x touch-pan-y overflow-auto p-3"
               >
-              <div
-                style={{
-                  width: Math.round(GRAPH_W * zoom),
-                  height: Math.round(GRAPH_H * zoom),
-                }}
-                className="relative m-auto shrink-0"
-              >
-              <div
-                data-testid="stove-radial-graph"
-                className="relative shrink-0 origin-top-left"
-                style={{
-                  width: GRAPH_W,
-                  height: GRAPH_H,
-                  transform: zoom === 1 ? undefined : `scale(${zoom})`,
-                }}
-              >
-                {/* Four branch parchment ink labels placed in mathematically guaranteed zero-overlap pockets */}
-                <span
-                  data-testid="skill-branch-label-top"
-                  className="pointer-events-none absolute top-1 left-1/2 z-20 -translate-x-1/2 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-3 py-0.5 text-[10px] font-black text-[#881337] shadow-sm"
-                >
-                  ⬆️ 战斗 · 招牌技与精通
-                </span>
-                <span
-                  data-testid="skill-branch-label-bottom"
-                  className="pointer-events-none absolute bottom-1 left-1/2 z-20 -translate-x-1/2 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-3 py-0.5 text-[10px] font-black text-[#78350f] shadow-sm"
-                >
-                  ⬇️ 猛火连煮与哥布林帮手
-                </span>
-                <span
-                  data-testid="skill-branch-label-left"
-                  className="pointer-events-none absolute z-20 -translate-y-1/2 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-2.5 py-0.5 text-[10px] font-black whitespace-nowrap text-[#14532d] shadow-sm"
-                  style={{ left: 22, top: CENTER_Y - 118 }}
-                >
-                  ⬅️ 调味 · 溢价
-                </span>
-                <span
-                  data-testid="skill-branch-label-right"
-                  className="pointer-events-none absolute z-20 -translate-y-1/2 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-2.5 py-0.5 text-[10px] font-black whitespace-nowrap text-[#075985] shadow-sm"
-                  style={{ right: 22, top: CENTER_Y - 118 }}
-                >
-                  ➡️ 时长 · 怪潮
-                </span>
-
-                {/* Hand-sketched cast-iron four-way stove burner blueprint + prerequisite lines */}
-                <svg
-                  className="pointer-events-none absolute inset-0"
-                  width={GRAPH_W}
-                  height={GRAPH_H}
-                >
-                  <defs>
-                    <radialGradient id="stoveEmberGlow" cx="50%" cy="50%" r="50%">
-                      <stop offset="0%" stopColor="rgba(245, 158, 11, 0.26)" />
-                      <stop offset="65%" stopColor="rgba(217, 119, 6, 0.08)" />
-                      <stop offset="100%" stopColor="rgba(217, 119, 6, 0)" />
-                    </radialGradient>
-                  </defs>
-                  {/* Warm ember glow behind central cast-iron stove hub */}
-                  <circle cx={CENTER_X} cy={CENTER_Y} r={88} fill="url(#stoveEmberGlow)" />
-                  {/* Cast-iron 4-way grate crossbars */}
-                  <line
-                    x1={CENTER_X - 66}
-                    y1={CENTER_Y}
-                    x2={CENTER_X + 66}
-                    y2={CENTER_Y}
-                    stroke="rgba(74, 43, 20, 0.28)"
-                    strokeWidth={7}
-                    strokeLinecap="round"
-                  />
-                  <line
-                    x1={CENTER_X}
-                    y1={CENTER_Y - 66}
-                    x2={CENTER_X}
-                    y2={CENTER_Y + 66}
-                    stroke="rgba(74, 43, 20, 0.28)"
-                    strokeWidth={7}
-                    strokeLinecap="round"
-                  />
-                  {/* Vintage sepia culinary stove burner rings */}
-                  <circle
-                    cx={CENTER_X}
-                    cy={CENTER_Y}
-                    r={60}
-                    fill="rgba(217, 155, 67, 0.1)"
-                    stroke="rgba(92, 54, 26, 0.32)"
-                    strokeWidth={3}
-                  />
-                  <circle
-                    cx={CENTER_X}
-                    cy={CENTER_Y}
-                    r={126}
-                    fill="none"
-                    stroke="rgba(120, 74, 34, 0.22)"
-                    strokeWidth={2}
-                    strokeDasharray="10 6"
-                  />
-                  <circle
-                    cx={CENTER_X}
-                    cy={CENTER_Y}
-                    r={148}
-                    fill="none"
-                    stroke="rgba(120, 74, 34, 0.14)"
-                    strokeWidth={1.6}
-                  />
-                  <circle
-                    cx={CENTER_X}
-                    cy={CENTER_Y}
-                    r={216}
-                    fill="none"
-                    stroke="rgba(120, 74, 34, 0.14)"
-                    strokeWidth={1.8}
-                    strokeDasharray="6 8"
-                  />
-
-                  {edges.map((e) => (
-                    <g key={e.key}>
-                      <line
-                        x1={e.x1}
-                        y1={e.y1}
-                        x2={e.x2}
-                        y2={e.y2}
-                        stroke={
-                          e.lit
-                            ? '#78350f'
-                            : e.available
-                              ? '#5c4028'
-                              : '#8c765a'
-                        }
-                        strokeWidth={e.lit ? 6 : 4}
-                        strokeOpacity={e.lit ? 0.5 : 0.35}
-                        strokeLinecap="round"
-                      />
-                      <line
-                        x1={e.x1}
-                        y1={e.y1}
-                        x2={e.x2}
-                        y2={e.y2}
-                        stroke={
-                          e.lit
-                            ? '#f59e0b'
-                            : e.available
-                              ? '#65a30d'
-                              : '#a3937a'
-                        }
-                        strokeWidth={e.lit ? 3.5 : 2.2}
-                        strokeOpacity={e.lit ? 1 : e.available ? 0.85 : 0.55}
-                        strokeDasharray={e.lit ? undefined : '5 4'}
-                        strokeLinecap="round"
-                      />
-                    </g>
-                  ))}
-                </svg>
-
-                {/* Central Culinary Medallion Core */}
                 <div
-                  className="pointer-events-none absolute flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border-[3px] border-[#3b2314] bg-gradient-to-br from-[#fbbf24] to-[#d97706] shadow-[0_4px_14px_rgba(92,48,14,0.4)]"
-                  style={{ left: CENTER_X, top: CENTER_Y }}
+                  style={{
+                    width: Math.round(GRAPH_W * zoom),
+                    height: Math.round(GRAPH_H * zoom),
+                  }}
+                  className="relative m-auto shrink-0"
                 >
-                  <img
-                    src={CORE_SPRITES.chefKnight}
-                    alt=""
-                    className="h-10 w-10 object-contain"
-                  />
-                </div>
-
-                {/* Official Circular Cel-Shaded Golden / Emerald / Stone Medallion Nodes */}
-                {visibleNodes.map((node) => {
-                  const pos = nodeCoords(node);
-                  const level = skillLevels[node.id] ?? 0;
-                  const effectiveCap = getEffectiveMaxLevel(node, lateTierUnlocked, endgameTierUnlocked);
-                  const isMaxed = level >= effectiveCap;
-                  const isRefinementTier =
-                    lateTierUnlocked &&
-                    Boolean(node.lateTier) &&
-                    level >= node.lateTier!.fromLevel;
-                  const prereqOk = arePrerequisitesMet(node, skillLevels);
-                  const cost = computeSkillNodeCost(node, level);
-                  const canBuy =
-                    !isMaxed && prereqOk && canAffordCost(cost, currencies);
-                  const isSelected = selectedNode.id === node.id;
-
-                  return (
-                    <button
-                      key={node.id}
-                      type="button"
-                      data-testid={`skill-node-${node.id}`}
-                      onClick={() => setSelectedId(node.id)}
-                      onDoubleClick={() => {
-                        if (canBuy) {
-                          onPurchaseSkill(node.id);
-                        }
-                      }}
-                      style={{ left: pos.x, top: pos.y }}
-                      className={`group absolute flex w-[100px] -translate-x-1/2 -translate-y-1/2 flex-col items-center transition ${
-                        isSelected ? 'z-20 scale-108' : 'z-10 hover:scale-105'
-                      }`}
+                  <div
+                    data-testid="stove-radial-graph"
+                    className="relative shrink-0 origin-top-left"
+                    style={{
+                      width: GRAPH_W,
+                      height: GRAPH_H,
+                      transform: zoom === 1 ? undefined : `scale(${zoom})`,
+                    }}
+                  >
+                    {/* Four branch parchment ink labels placed in mathematically guaranteed zero-overlap pockets */}
+                    <span
+                      data-testid="skill-branch-label-top"
+                      className="pointer-events-none absolute top-1 left-1/2 z-20 -translate-x-1/2 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-3 py-0.5 text-[10px] font-black text-[#881337] shadow-sm"
                     >
-                      <div
-                        className={`relative flex h-11 w-11 items-center justify-center rounded-full border-[3px] shadow-md transition ${
-                          isSelected
-                            ? 'border-[#1b1416] bg-gradient-to-b from-[#fef08a] to-[#f59e0b] ring-3 ring-[#d97706]'
-                            : isMaxed
-                              ? 'border-[#78350f] bg-gradient-to-b from-[#fde047] to-[#eab308]'
-                              : canBuy
-                                ? 'border-[#14532d] bg-gradient-to-b from-[#bbf7d0] to-[#4ade80]'
-                                : prereqOk
-                                  ? 'border-[#5c361a] bg-gradient-to-b from-[#f8eed6] to-[#dec494]'
-                                  : 'border-[#57534e] bg-gradient-to-b from-[#b8b0a4] to-[#8c847a] opacity-85'
-                        }`}
-                      >
-                        <img
-                          src={getSkillNodeSpriteUrl(node.id)}
-                          alt=""
-                          className={`h-6 w-6 object-contain ${
-                            !prereqOk ? 'grayscale opacity-75' : ''
-                          }`}
-                        />
-                        <span
-                          className={`absolute -top-1 -right-2 rounded-full border border-[#1b1416] px-1 font-mono text-[9px] font-black ${
-                            isMaxed
-                              ? 'bg-[#d97706] text-white'
-                              : canBuy
-                                ? 'bg-[#15803d] text-white'
-                                : 'bg-[#3b2314] text-amber-100'
+                      ⬆️ 战斗 · 招牌技与精通
+                    </span>
+                    <span
+                      data-testid="skill-branch-label-bottom"
+                      className="pointer-events-none absolute bottom-1 left-1/2 z-20 -translate-x-1/2 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-3 py-0.5 text-[10px] font-black text-[#78350f] shadow-sm"
+                    >
+                      ⬇️ 猛火连煮与哥布林帮手
+                    </span>
+                    <span
+                      data-testid="skill-branch-label-left"
+                      className="pointer-events-none absolute z-20 -translate-y-1/2 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-2.5 py-0.5 text-[10px] font-black whitespace-nowrap text-[#14532d] shadow-sm"
+                      style={{ left: 22, top: CENTER_Y - 118 }}
+                    >
+                      ⬅️ 调味 · 溢价
+                    </span>
+                    <span
+                      data-testid="skill-branch-label-right"
+                      className="pointer-events-none absolute z-20 -translate-y-1/2 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-2.5 py-0.5 text-[10px] font-black whitespace-nowrap text-[#075985] shadow-sm"
+                      style={{ right: 22, top: CENTER_Y - 118 }}
+                    >
+                      ➡️ 时长 · 怪潮
+                    </span>
+
+                    {/* Hand-sketched cast-iron four-way stove burner blueprint + prerequisite lines */}
+                    <svg
+                      className="pointer-events-none absolute inset-0"
+                      width={GRAPH_W}
+                      height={GRAPH_H}
+                    >
+                      <defs>
+                        <radialGradient id="stoveEmberGlow" cx="50%" cy="50%" r="50%">
+                          <stop offset="0%" stopColor="rgba(245, 158, 11, 0.26)" />
+                          <stop offset="65%" stopColor="rgba(217, 119, 6, 0.08)" />
+                          <stop offset="100%" stopColor="rgba(217, 119, 6, 0)" />
+                        </radialGradient>
+                      </defs>
+                      {/* Warm ember glow behind central cast-iron stove hub */}
+                      <circle cx={CENTER_X} cy={CENTER_Y} r={88} fill="url(#stoveEmberGlow)" />
+                      {/* Cast-iron 4-way grate crossbars */}
+                      <line
+                        x1={CENTER_X - 66}
+                        y1={CENTER_Y}
+                        x2={CENTER_X + 66}
+                        y2={CENTER_Y}
+                        stroke="rgba(74, 43, 20, 0.28)"
+                        strokeWidth={7}
+                        strokeLinecap="round"
+                      />
+                      <line
+                        x1={CENTER_X}
+                        y1={CENTER_Y - 66}
+                        x2={CENTER_X}
+                        y2={CENTER_Y + 66}
+                        stroke="rgba(74, 43, 20, 0.28)"
+                        strokeWidth={7}
+                        strokeLinecap="round"
+                      />
+                      {/* Vintage sepia culinary stove burner rings */}
+                      <circle
+                        cx={CENTER_X}
+                        cy={CENTER_Y}
+                        r={60}
+                        fill="rgba(217, 155, 67, 0.1)"
+                        stroke="rgba(92, 54, 26, 0.32)"
+                        strokeWidth={3}
+                      />
+                      <circle
+                        cx={CENTER_X}
+                        cy={CENTER_Y}
+                        r={126}
+                        fill="none"
+                        stroke="rgba(120, 74, 34, 0.22)"
+                        strokeWidth={2}
+                        strokeDasharray="10 6"
+                      />
+                      <circle
+                        cx={CENTER_X}
+                        cy={CENTER_Y}
+                        r={148}
+                        fill="none"
+                        stroke="rgba(120, 74, 34, 0.14)"
+                        strokeWidth={1.6}
+                      />
+                      <circle
+                        cx={CENTER_X}
+                        cy={CENTER_Y}
+                        r={216}
+                        fill="none"
+                        stroke="rgba(120, 74, 34, 0.14)"
+                        strokeWidth={1.8}
+                        strokeDasharray="6 8"
+                      />
+
+                      {edges.map((e) => (
+                        <g key={e.key}>
+                          <line
+                            x1={e.x1}
+                            y1={e.y1}
+                            x2={e.x2}
+                            y2={e.y2}
+                            stroke={e.lit ? '#78350f' : e.available ? '#5c4028' : '#8c765a'}
+                            strokeWidth={e.lit ? 6 : 4}
+                            strokeOpacity={e.lit ? 0.5 : 0.35}
+                            strokeLinecap="round"
+                          />
+                          <line
+                            x1={e.x1}
+                            y1={e.y1}
+                            x2={e.x2}
+                            y2={e.y2}
+                            stroke={e.lit ? '#f59e0b' : e.available ? '#65a30d' : '#a3937a'}
+                            strokeWidth={e.lit ? 3.5 : 2.2}
+                            strokeOpacity={e.lit ? 1 : e.available ? 0.85 : 0.55}
+                            strokeDasharray={e.lit ? undefined : '5 4'}
+                            strokeLinecap="round"
+                          />
+                        </g>
+                      ))}
+                    </svg>
+
+                    {/* Central Culinary Medallion Core */}
+                    <div
+                      className="pointer-events-none absolute flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border-[3px] border-[#3b2314] bg-gradient-to-br from-[#fbbf24] to-[#d97706] shadow-[0_4px_14px_rgba(92,48,14,0.4)]"
+                      style={{ left: CENTER_X, top: CENTER_Y }}
+                    >
+                      <img
+                        src={CORE_SPRITES.chefKnight}
+                        alt=""
+                        className="h-10 w-10 object-contain"
+                      />
+                    </div>
+
+                    {/* Official Circular Cel-Shaded Golden / Emerald / Stone Medallion Nodes */}
+                    {visibleNodes.map((node) => {
+                      const pos = nodeCoords(node);
+                      const level = skillLevels[node.id] ?? 0;
+                      const effectiveCap = getEffectiveMaxLevel(
+                        node,
+                        lateTierUnlocked,
+                        endgameTierUnlocked,
+                      );
+                      const isMaxed = level >= effectiveCap;
+                      const isRefinementTier =
+                        lateTierUnlocked &&
+                        Boolean(node.lateTier) &&
+                        level >= node.lateTier!.fromLevel;
+                      const prereqOk = arePrerequisitesMet(node, skillLevels);
+                      const cost = computeSkillNodeCost(node, level);
+                      const canBuy = !isMaxed && prereqOk && canAffordCost(cost, currencies);
+                      const isSelected = selectedNode.id === node.id;
+
+                      return (
+                        <button
+                          key={node.id}
+                          type="button"
+                          data-testid={`skill-node-${node.id}`}
+                          onClick={() => setSelectedId(node.id)}
+                          onDoubleClick={() => {
+                            if (canBuy) {
+                              onPurchaseSkill(node.id);
+                            }
+                          }}
+                          style={{ left: pos.x, top: pos.y }}
+                          className={`group absolute flex w-[100px] -translate-x-1/2 -translate-y-1/2 flex-col items-center transition ${
+                            isSelected ? 'z-20 scale-108' : 'z-10 hover:scale-105'
                           }`}
                         >
-                          {level}/{effectiveCap}
-                        </span>
-                        {isRefinementTier && !isMaxed && (
-                          <span className="absolute -bottom-1 -left-2 rounded-full border border-[#7c2d12] bg-[#fb923c] px-1 text-[8px] font-black text-white">
-                            精炼
+                          <div
+                            className={`relative flex h-11 w-11 items-center justify-center rounded-full border-[3px] shadow-md transition ${
+                              isSelected
+                                ? 'border-[#1b1416] bg-gradient-to-b from-[#fef08a] to-[#f59e0b] ring-3 ring-[#d97706]'
+                                : isMaxed
+                                  ? 'border-[#78350f] bg-gradient-to-b from-[#fde047] to-[#eab308]'
+                                  : canBuy
+                                    ? 'border-[#14532d] bg-gradient-to-b from-[#bbf7d0] to-[#4ade80]'
+                                    : prereqOk
+                                      ? 'border-[#5c361a] bg-gradient-to-b from-[#f8eed6] to-[#dec494]'
+                                      : 'border-[#57534e] bg-gradient-to-b from-[#b8b0a4] to-[#8c847a] opacity-85'
+                            }`}
+                          >
+                            <img
+                              src={getSkillNodeSpriteUrl(node.id)}
+                              alt=""
+                              className={`h-6 w-6 object-contain ${
+                                !prereqOk ? 'grayscale opacity-75' : ''
+                              }`}
+                            />
+                            <span
+                              className={`absolute -top-1 -right-2 rounded-full border border-[#1b1416] px-1 font-mono text-[9px] font-black ${
+                                isMaxed
+                                  ? 'bg-[#d97706] text-white'
+                                  : canBuy
+                                    ? 'bg-[#15803d] text-white'
+                                    : 'bg-[#3b2314] text-amber-100'
+                              }`}
+                            >
+                              {level}/{effectiveCap}
+                            </span>
+                            {isRefinementTier && !isMaxed && (
+                              <span className="absolute -bottom-1 -left-2 rounded-full border border-[#7c2d12] bg-[#fb923c] px-1 text-[8px] font-black text-white">
+                                精炼
+                              </span>
+                            )}
+                          </div>
+                          <span className="mt-0.5 line-clamp-1 rounded border border-[#7c5130]/50 bg-[#fcf4e1]/92 px-1.5 py-0.2 text-[9.5px] font-black text-[#2b1507] shadow-sm">
+                            {pickLocaleText(locale, node.nameZh.replace('招牌技：', ''), node.name)}
                           </span>
-                        )}
-                      </div>
-                      <span className="mt-0.5 line-clamp-1 rounded border border-[#7c5130]/50 bg-[#fcf4e1]/92 px-1.5 py-0.2 text-[9.5px] font-black text-[#2b1507] shadow-sm">
-                        {pickLocaleText(
-                          locale,
-                          node.nameZh.replace('招牌技：', ''),
-                          node.name,
-                        )}
-                      </span>
-                    </button>
-                  );
-                })}
+                        </button>
+                      );
+                    })}
 
-                {/* Gamepad / Keyboard / Touch Navigation Hint */}
-                <div className="pointer-events-none absolute right-2 bottom-2 rounded-lg border border-[#8c5a32] bg-[#fcf4e1]/90 px-2.5 py-1 text-[10px] font-bold text-[#5c361a] shadow-sm">
-                  {isTouchDevice
-                    ? locale === 'en'
-                      ? '👆 Tap node to inspect · Tap Upgrade'
-                      : '👆 点击节点查看详情 · 点击升级'
-                    : `🎮 ${t(locale, 'skill_tree_gamepad_hint')}`}
+                    {/* Gamepad / Keyboard / Touch Navigation Hint */}
+                    <div className="pointer-events-none absolute right-2 bottom-2 rounded-lg border border-[#8c5a32] bg-[#fcf4e1]/90 px-2.5 py-1 text-[10px] font-bold text-[#5c361a] shadow-sm">
+                      {isTouchDevice
+                        ? locale === 'en'
+                          ? '👆 Tap node to inspect · Tap Upgrade'
+                          : '👆 点击节点查看详情 · 点击升级'
+                        : `🎮 ${t(locale, 'skill_tree_gamepad_hint')}`}
+                    </div>
+                  </div>
                 </div>
               </div>
-              </div>
-            </div>
             </div>
 
             {renderInspector(selectedNode)}
@@ -1142,9 +1105,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                 >
                   <div className="flex items-center justify-between gap-2 border-b border-[#d4b68c] pb-1.5">
                     <div>
-                      <h3 className="text-xs font-black text-[#2b1507]">
-                        {meta.title}
-                      </h3>
+                      <h3 className="text-xs font-black text-[#2b1507]">{meta.title}</h3>
                       <p className="text-[11px] text-[#6b4226]">{meta.subtitle}</p>
                     </div>
                     <span

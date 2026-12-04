@@ -1,17 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { FIXED_TIMESTEP_SEC, SAVE_SCHEMA_VERSION } from '@/config/constants';
 import { BIOME_BOSS_BY_BIOME, INGREDIENTS_BY_ID, RECIPES_BY_ID } from '@/data';
-import {
-  GameEngine,
-  getDungeonLayout,
-  SaveManager,
-  type StorageBackend,
-} from '@/game/core';
+import { GameEngine, getDungeonLayout, SaveManager, type StorageBackend } from '@/game/core';
 import type { DungeonCurioEntity } from '@/game/core/DungeonEntities';
 import {
   CombatSystem,
-  computeEffectiveStats,
   CookingSystem,
+  computeEffectiveStats,
   DUNGEON_CURIO_KINDS,
   FEATURED_RECIPE_MULTIPLIER,
   getLayerCurioSpawnChance,
@@ -348,7 +343,7 @@ describe('VIP Royal Goblin, Wok Fever, 6 Dungeon Curios & Bestiary/Records', () 
 
     let spiceCollected = 0;
     let lootPickedCount = 0;
-    let openedKinds: string[] = [];
+    const openedKinds: string[] = [];
     const callbacks = {
       onLootPicked: (_id: string, qty: number) => {
         lootPickedCount += qty;
@@ -525,9 +520,7 @@ describe('VIP Royal Goblin, Wok Fever, 6 Dungeon Curios & Bestiary/Records', () 
     engine.forceTimeoutSettlement();
     const resultSnap = engine.getSnapshot();
     expect(resultSnap.lastRunSummary?.newKillsRecord).toBe(true);
-    expect(
-      resultSnap.biomeBestRecords['fungal_foyer']?.bestRunKills,
-    ).toBeGreaterThanOrEqual(2);
+    expect(resultSnap.biomeBestRecords['fungal_foyer']?.bestRunKills).toBeGreaterThanOrEqual(2);
 
     // Returning from result screen to kitchen activates the VIP quota
     engine.goToScene('kitchen');

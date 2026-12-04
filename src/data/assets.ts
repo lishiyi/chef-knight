@@ -10,8 +10,7 @@ import { WEAPONS, type WeaponId } from './weapons';
 
 function resolveBaseUrl(): string {
   const base =
-    typeof import.meta !== 'undefined' &&
-    typeof import.meta.env?.BASE_URL === 'string'
+    typeof import.meta !== 'undefined' && typeof import.meta.env?.BASE_URL === 'string'
       ? import.meta.env.BASE_URL
       : '/';
   return base.endsWith('/') ? base : `${base}/`;
@@ -371,7 +370,54 @@ export function getSkillNodeSpriteUrl(nodeId: string): string {
   return SKILL_NODE_SPRITES[nodeId] ?? CORE_SPRITES.stationStoveTree;
 }
 
-/** Canonical list of all Canvas-rendered image URLs for eager preloading. */
+/** Core assets needed immediately on boot (title + kitchen + chef + weapons + shared dungeon props). */
+export function getCoreCanvasAssetUrls(): readonly string[] {
+  return [
+    ART_ASSETS.kitchenBg,
+    ...Object.values(CORE_SPRITES),
+    ...Object.values(CURRENCY_SPRITE_MAP),
+    getSignatureSpriteUrl('chain_lightning'),
+    getSignatureSpriteUrl('rolling_pin'),
+    getSignatureSpriteUrl('schnitzel_hammer'),
+    getSignatureSpriteUrl('spinning_spatulas'),
+    ...WEAPONS.map((w) => getWeaponSpriteUrl(w.id)),
+  ];
+}
+
+/** Biome-specific assets loaded on demand for the active biome and idle-warmed for other unlocked biomes. */
+export function getBiomeCanvasAssetUrls(biomeId: BiomeId): readonly string[] {
+  const urls: string[] = [
+    getBiomeBannerUrl(biomeId),
+    getBiomeFloorUrl(biomeId),
+    getBiomeObstacleSpriteUrl(biomeId),
+  ];
+  for (const enemy of ENEMIES) {
+    if (enemy.biomeId !== biomeId) continue;
+    urls.push(getEnemySpriteUrl(enemy.id));
+    const actionUrl = getEnemyActionSpriteUrl(enemy.id);
+    if (actionUrl) urls.push(actionUrl);
+  }
+  for (const boss of BIOME_BOSSES) {
+    if (boss.biomeId !== biomeId) continue;
+    urls.push(getBossSpriteUrl(boss.id));
+    urls.push(getBossActionSpriteUrl(boss.id));
+  }
+  for (const ing of INGREDIENTS) {
+    if (ing.biomeId !== biomeId) continue;
+    urls.push(getIngredientSpriteUrl(ing.id));
+  }
+  for (const rec of RECIPES) {
+    if (rec.biomeId !== biomeId) continue;
+    urls.push(getDishSpriteUrl(rec.id));
+  }
+  for (const trophy of TROPHIES) {
+    if (trophy.biomeId !== biomeId) continue;
+    urls.push(getTrophySpriteUrl(trophy.id));
+  }
+  return urls;
+}
+
+/** Canonical list of all Canvas-rendered image URLs (union of core + all 8 biomes). */
 export function getAllCanvasAssetUrls(): readonly string[] {
   return [
     ART_ASSETS.kitchenBg,

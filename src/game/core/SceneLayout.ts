@@ -1,5 +1,5 @@
 import { KITCHEN_ARENA_SIZE, WALL_THICKNESS } from '@/config/constants';
-import { BIOMES, BIOMES_BY_ID, RECIPES, type BiomeId } from '@/data';
+import { BIOMES, BIOMES_BY_ID, type BiomeId, RECIPES } from '@/data';
 
 export type InteractableKind =
   | 'dungeon_portal'
@@ -56,9 +56,7 @@ export interface RoomExitDoor {
   readonly labelZh: string;
 }
 
-export const OPPOSITE_EXIT_DIRECTION: Readonly<
-  Record<RoomExitDirection, RoomExitDirection>
-> = {
+export const OPPOSITE_EXIT_DIRECTION: Readonly<Record<RoomExitDirection, RoomExitDirection>> = {
   north: 'south',
   south: 'north',
   east: 'west',
@@ -323,10 +321,7 @@ export function getKitchenLayout(
  * Builds a data-driven dungeon arena layout from src/data/stages.ts.
  * Varies obstacle layout across layers 1–4 so each descent layer offers distinct navigation & kiting geometry.
  */
-export function getDungeonLayout(
-  biomeId: BiomeId,
-  layerIndex: 1 | 2 | 3 | 4 = 1,
-): SceneLayout {
+export function getDungeonLayout(biomeId: BiomeId, layerIndex: 1 | 2 | 3 | 4 = 1): SceneLayout {
   const biome = BIOMES_BY_ID.get(biomeId);
   const width = biome?.arenaSize.width ?? 1440;
   const height = biome?.arenaSize.height ?? 960;
@@ -347,13 +342,7 @@ export function getDungeonLayout(
   const floorHeight = walkableMaxY - walkableMinY;
   const cx = Math.round((walkableMinX + walkableMaxX) / 2);
   const cy = Math.round((walkableMinY + walkableMaxY) / 2);
-  const makeObstacle = (
-    id: string,
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-  ): RectObstacle => ({
+  const makeObstacle = (id: string, x: number, y: number, w: number, h: number): RectObstacle => ({
     id,
     x: Math.round(x),
     y: Math.round(y),
@@ -372,10 +361,34 @@ export function getDungeonLayout(
   if (layerIndex === 1) {
     // Layer 1: Classic 4 corner pillars with wide open center
     pillars.push(
-      makeObstacle('pillar_nw', cx - offsetX - pillarSize / 2, cy - offsetY - pillarSize / 2, pillarSize, pillarSize),
-      makeObstacle('pillar_ne', cx + offsetX - pillarSize / 2, cy - offsetY - pillarSize / 2, pillarSize, pillarSize),
-      makeObstacle('pillar_sw', cx - offsetX - pillarSize / 2, cy + offsetY - pillarSize / 2, pillarSize, pillarSize),
-      makeObstacle('pillar_se', cx + offsetX - pillarSize / 2, cy + offsetY - pillarSize / 2, pillarSize, pillarSize),
+      makeObstacle(
+        'pillar_nw',
+        cx - offsetX - pillarSize / 2,
+        cy - offsetY - pillarSize / 2,
+        pillarSize,
+        pillarSize,
+      ),
+      makeObstacle(
+        'pillar_ne',
+        cx + offsetX - pillarSize / 2,
+        cy - offsetY - pillarSize / 2,
+        pillarSize,
+        pillarSize,
+      ),
+      makeObstacle(
+        'pillar_sw',
+        cx - offsetX - pillarSize / 2,
+        cy + offsetY - pillarSize / 2,
+        pillarSize,
+        pillarSize,
+      ),
+      makeObstacle(
+        'pillar_se',
+        cx + offsetX - pillarSize / 2,
+        cy + offsetY - pillarSize / 2,
+        pillarSize,
+        pillarSize,
+      ),
     );
   } else if (layerIndex === 2) {
     // Layer 2: Twin horizontal stone baffles + flanking north cover pillars (keeps spawn & center portal wide open)
@@ -385,8 +398,20 @@ export function getDungeonLayout(
     pillars.push(
       makeObstacle('baffle_left', cx - floorWidth * 0.3 - barW / 2, cy - barH / 2, barW, barH),
       makeObstacle('baffle_right', cx + floorWidth * 0.3 - barW / 2, cy - barH / 2, barW, barH),
-      makeObstacle('pillar_nw', cx - flankX - pillarSize / 2, cy + offsetY * 1.05 - pillarSize / 2, pillarSize, pillarSize),
-      makeObstacle('pillar_ne', cx + flankX - pillarSize / 2, cy + offsetY * 1.05 - pillarSize / 2, pillarSize, pillarSize),
+      makeObstacle(
+        'pillar_nw',
+        cx - flankX - pillarSize / 2,
+        cy + offsetY * 1.05 - pillarSize / 2,
+        pillarSize,
+        pillarSize,
+      ),
+      makeObstacle(
+        'pillar_ne',
+        cx + flankX - pillarSize / 2,
+        cy + offsetY * 1.05 - pillarSize / 2,
+        pillarSize,
+        pillarSize,
+      ),
     );
   } else if (layerIndex === 3) {
     // Layer 3: Staggered diamond arena with 6 cover stones keeping generous clearance around center portal & spawn
@@ -442,7 +467,13 @@ export function getDungeonLayout(
 export function buildRoomExitDoor(options: {
   readonly layout: Pick<
     SceneLayout,
-    'width' | 'height' | 'wallThickness' | 'walkableMinX' | 'walkableMaxX' | 'walkableMinY' | 'walkableMaxY'
+    | 'width'
+    | 'height'
+    | 'wallThickness'
+    | 'walkableMinX'
+    | 'walkableMaxX'
+    | 'walkableMinY'
+    | 'walkableMaxY'
   >;
   readonly direction: RoomExitDirection;
   readonly targetRoomId: string;
@@ -531,9 +562,7 @@ export function getDungeonRoomLayout(options: {
   const { biomeId, layerIndex, roomKind, exitSpecs } = options;
   if (roomKind === 'hub') {
     const base = getDungeonLayout(biomeId, layerIndex);
-    const roomExits = exitSpecs.map((spec) =>
-      buildRoomExitDoor({ layout: base, ...spec }),
-    );
+    const roomExits = exitSpecs.map((spec) => buildRoomExitDoor({ layout: base, ...spec }));
     return {
       ...base,
       roomKind: 'hub',
@@ -633,9 +662,7 @@ export function getDungeonRoomLayout(options: {
     interactables: [],
   };
 
-  const roomExits = exitSpecs.map((spec) =>
-    buildRoomExitDoor({ layout: baseSide, ...spec }),
-  );
+  const roomExits = exitSpecs.map((spec) => buildRoomExitDoor({ layout: baseSide, ...spec }));
   return {
     ...baseSide,
     roomExits,

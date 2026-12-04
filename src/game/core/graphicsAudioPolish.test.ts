@@ -17,26 +17,13 @@ import {
   createDefaultSaveData,
   getEnemyDeathSfx,
   SaveManager,
-  SoundManager,
   type SfxKind,
-  type StorageBackend,
+  SoundManager,
 } from '@/game/core';
 import { Camera } from '@/game/render/Camera';
 import { CanvasRenderer } from '@/game/render/CanvasRenderer';
 import { EffectsRenderer } from '@/game/render/EffectsRenderer';
-
-function createMemoryStorage(): StorageBackend {
-  const map = new Map<string, string>();
-  return {
-    getItem: (k) => map.get(k) ?? null,
-    setItem: (k, v) => {
-      map.set(k, v);
-    },
-    removeItem: (k) => {
-      map.delete(k);
-    },
-  };
-}
+import { createMemoryStorage } from '@/test/testHelpers';
 
 describe('Graphics & Audio Polish Suite', () => {
   it('ships @2x WebP backdrops, 4-frame Chef Knight sprites, 6 enemy action sprites, and 7 studio acoustic BGM loops on disk', () => {

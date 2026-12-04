@@ -228,7 +228,8 @@ export const WEAPONS: readonly WeaponDef[] = [
     icon: '🌌',
     taglineZh: '通关星辉御膳殿解锁的终极神兵',
     passiveNameZh: '星辉余波',
-    passiveDescZh: '广域星芒挥洒，每第 3 下挥砍向前方释放一道穿透星辉波（0.38× 伤害），综合战力略胜一筹！',
+    passiveDescZh:
+      '广域星芒挥洒，每第 3 下挥砍向前方释放一道穿透星辉波（0.38× 伤害），综合战力略胜一筹！',
     unlockByClearingBiome: 'starlight_royal_kitchen',
     damageMult: 0.99,
     attackSpeedMult: 1.02,

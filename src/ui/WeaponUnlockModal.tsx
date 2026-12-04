@@ -1,8 +1,4 @@
-import {
-  getWeaponDef,
-  getWeaponSpriteUrl,
-  type WeaponId,
-} from '@/data';
+import { getWeaponDef, getWeaponSpriteUrl, type WeaponId } from '@/data';
 
 interface WeaponUnlockModalProps {
   readonly open: boolean;

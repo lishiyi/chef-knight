@@ -1,9 +1,4 @@
-import type {
-  AchievementId,
-  BiomeId,
-  CurrencyType,
-  SignatureSkillId,
-} from '@/data';
+import type { AchievementId, BiomeId, CurrencyType, SignatureSkillId } from '@/data';
 
 export type GameSceneState = 'title' | 'kitchen' | 'dungeon' | 'result';
 
@@ -46,10 +41,7 @@ interface Subscription<K extends GameEventName> {
 }
 
 export class EventBus {
-  private readonly channels = new Map<
-    GameEventName,
-    Set<Subscription<GameEventName>>
-  >();
+  private readonly channels = new Map<GameEventName, Set<Subscription<GameEventName>>>();
 
   on<K extends GameEventName>(
     event: K,

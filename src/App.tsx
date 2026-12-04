@@ -1,15 +1,7 @@
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CANVAS_HEIGHT, CANVAS_WIDTH } from '@/config/constants';
 import type { BiomeId, BlessingId, ControlMode } from '@/data';
-import { createDebugActions } from '@/debug/debugActions';
+import { isDebugModeEnabled } from '@/debug/debugGate';
 import {
   GameEngine,
   type GameSceneState,
@@ -31,8 +23,8 @@ import { usePwaInstall } from '@/ui/usePwaInstall';
 const ResultScreen = lazy(() =>
   import('@/ui/ResultScreen').then((m) => ({ default: m.ResultScreen })),
 );
-const DebugPanel = lazy(() =>
-  import('@/debug/DebugPanel').then((m) => ({ default: m.DebugPanel })),
+const LazyDebugPanel = lazy(() =>
+  import('@/debug/LazyDebugPanel').then((m) => ({ default: m.LazyDebugPanel })),
 );
 const AchievementsModal = lazy(() =>
   import('@/ui/AchievementsModal').then((m) => ({ default: m.AchievementsModal })),
@@ -57,9 +49,7 @@ const EndingModal = lazy(() =>
 const IntroComicModal = lazy(() =>
   import('@/ui/IntroComicModal').then((m) => ({ default: m.IntroComicModal })),
 );
-const QuestPanel = lazy(() =>
-  import('@/ui/QuestPanel').then((m) => ({ default: m.QuestPanel })),
-);
+const QuestPanel = lazy(() => import('@/ui/QuestPanel').then((m) => ({ default: m.QuestPanel })));
 const SettingsModal = lazy(() =>
   import('@/ui/SettingsModal').then((m) => ({ default: m.SettingsModal })),
 );
@@ -111,26 +101,19 @@ function computeLogicalViewport(
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engine = useMemo(() => new GameEngine(), []);
-  const debugActions = useMemo(() => createDebugActions(engine), [engine]);
+  const debugEnabled = useMemo(() => isDebugModeEnabled(), []);
   const viewport = useDeviceViewport();
   const appUpdate = useAppUpdateCheck();
   const pwaInstall = usePwaInstall();
 
-  const [snapshot, setSnapshot] = useState<ReadonlyGameSnapshot>(() =>
-    engine.getSnapshot(),
-  );
+  const [snapshot, setSnapshot] = useState<ReadonlyGameSnapshot>(() => engine.getSnapshot());
   const [debugOpen, setDebugOpen] = useState(false);
   const [portraitDismissed, setPortraitDismissed] = useState(false);
   const [installGuideOpen, setInstallGuideOpen] = useState(false);
   const touchDefaultsApplied = useRef(false);
 
   const logicalViewport = useMemo(
-    () =>
-      computeLogicalViewport(
-        viewport.width,
-        viewport.height,
-        viewport.isTouchDevice,
-      ),
+    () => computeLogicalViewport(viewport.width, viewport.height, viewport.isTouchDevice),
     [viewport.width, viewport.height, viewport.isTouchDevice],
   );
 
@@ -195,8 +178,7 @@ export function App() {
   // Screen Wake Lock during active touch gameplay so the screen never dims mid-dungeon
   useEffect(() => {
     if (!viewport.isTouchDevice) return;
-    const isPlaying =
-      snapshot.scene === 'kitchen' || snapshot.scene === 'dungeon';
+    const isPlaying = snapshot.scene === 'kitchen' || snapshot.scene === 'dungeon';
     if (!isPlaying) return;
 
     const nav = navigator as Navigator & {
@@ -253,9 +235,8 @@ export function App() {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (
-        event.key === 'F1' ||
-        event.key === 'F2' ||
-        event.code === 'Backquote'
+        debugEnabled &&
+        (event.key === 'F1' || event.key === 'F2' || event.code === 'Backquote')
       ) {
         event.preventDefault();
         setDebugOpen((prev) => !prev);
@@ -283,7 +264,7 @@ export function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [engine, installGuideOpen]);
+  }, [engine, installGuideOpen, debugEnabled]);
 
   // Stable callbacks prevent memoized HUD & modal components from redundant work
   const handleGoToScene = useCallback(
@@ -299,36 +280,15 @@ export function App() {
     [engine],
   );
   const handleOpenQuests = useCallback(() => engine.openModal('quests'), [engine]);
-  const handleOpenSkillTree = useCallback(
-    () => engine.openModal('skill_tree'),
-    [engine],
-  );
+  const handleOpenSkillTree = useCallback(() => engine.openModal('skill_tree'), [engine]);
   const handleOpenBiomes = useCallback(() => engine.openModal('biomes'), [engine]);
   const handleOpenCooking = useCallback(() => engine.openModal('cooking'), [engine]);
-  const handleOpenTrophyCabinet = useCallback(
-    () => engine.openModal('trophy_cabinet'),
-    [engine],
-  );
-  const handleOpenWeaponRack = useCallback(
-    () => engine.openModal('weapon_rack'),
-    [engine],
-  );
-  const handleOpenAchievements = useCallback(
-    () => engine.openModal('achievements'),
-    [engine],
-  );
-  const handleOpenSettings = useCallback(
-    () => engine.openModal('settings'),
-    [engine],
-  );
-  const handleHostReunionFeast = useCallback(
-    () => engine.hostReunionFeast(),
-    [engine],
-  );
-  const handleDismissCritic = useCallback(
-    () => engine.dismissGourmetCritic(),
-    [engine],
-  );
+  const handleOpenTrophyCabinet = useCallback(() => engine.openModal('trophy_cabinet'), [engine]);
+  const handleOpenWeaponRack = useCallback(() => engine.openModal('weapon_rack'), [engine]);
+  const handleOpenAchievements = useCallback(() => engine.openModal('achievements'), [engine]);
+  const handleOpenSettings = useCallback(() => engine.openModal('settings'), [engine]);
+  const handleHostReunionFeast = useCallback(() => engine.hostReunionFeast(), [engine]);
+  const handleDismissCritic = useCallback(() => engine.dismissGourmetCritic(), [engine]);
   const handleSelectRecipeFromCritic = useCallback(
     (recipeId: string) => engine.selectRecipeFromCritic(recipeId),
     [engine],
@@ -357,10 +317,7 @@ export function App() {
     [engine],
   );
   const handleToggleDebug = useCallback(() => setDebugOpen((prev) => !prev), []);
-  const handleEnterKitchen = useCallback(
-    () => engine.startAdventureFromTitle(),
-    [engine],
-  );
+  const handleEnterKitchen = useCallback(() => engine.startAdventureFromTitle(), [engine]);
   const handleReplayIntro = useCallback(() => {
     engine.goToScene('kitchen');
     engine.openModal('intro');
@@ -370,10 +327,7 @@ export function App() {
     (recipeId: string) => engine.selectRecipe(recipeId),
     [engine],
   );
-  const handleClaimQuest = useCallback(
-    (questId: string) => engine.claimQuest(questId),
-    [engine],
-  );
+  const handleClaimQuest = useCallback((questId: string) => engine.claimQuest(questId), [engine]);
   const handlePurchaseSkill = useCallback(
     (nodeId: string) => engine.purchaseSkill(nodeId),
     [engine],
@@ -387,14 +341,10 @@ export function App() {
     [engine],
   );
   const handleSetKeyBinding = useCallback(
-    (action: keyof KeyBindings, code: string) =>
-      engine.setKeyBinding(action, code),
+    (action: keyof KeyBindings, code: string) => engine.setKeyBinding(action, code),
     [engine],
   );
-  const handleResetKeyBindings = useCallback(
-    () => engine.resetKeyBindings(),
-    [engine],
-  );
+  const handleResetKeyBindings = useCallback(() => engine.resetKeyBindings(), [engine]);
   const handleExportSave = useCallback(() => engine.exportSaveBase64(), [engine]);
   const handleImportSave = useCallback(
     (encoded: string) => engine.importSaveBase64(encoded),
@@ -408,32 +358,22 @@ export function App() {
     (dx: number, dy: number) => engine.input.setTouchAimVector(dx, dy),
     [engine],
   );
-  const handleTouchAimClear = useCallback(
-    () => engine.input.clearTouchAim(),
-    [engine],
-  );
-  const handleTouchInteract = useCallback(
-    () => engine.input.queueVirtualInteract(),
-    [engine],
-  );
+  const handleTouchAimClear = useCallback(() => engine.input.clearTouchAim(), [engine]);
+  const handleTouchInteract = useCallback(() => engine.input.queueVirtualInteract(), [engine]);
   const handleTouchAttack = useCallback(
     (held: boolean) => engine.input.setTouchAttackHeld(held),
     [engine],
   );
   const handleDismissPortrait = useCallback(() => setPortraitDismissed(true), []);
   const handleOpenInstallGuide = useCallback(() => setInstallGuideOpen(true), []);
-  const handleCloseInstallGuide = useCallback(
-    () => setInstallGuideOpen(false),
-    [],
-  );
+  const handleCloseInstallGuide = useCallback(() => setInstallGuideOpen(false), []);
   const handleNativeInstall = useCallback(() => {
     void pwaInstall.triggerNativeInstall();
   }, [pwaInstall]);
 
   const activeModal = snapshot.activeModal;
   const showInstallPrompt = !pwaInstall.isStandalone && !pwaInstall.dismissed;
-  const backdropBg =
-    snapshot.scene === 'kitchen' ? 'bg-[#1c1410]' : 'bg-[#141013]';
+  const backdropBg = snapshot.scene === 'kitchen' ? 'bg-[#1c1410]' : 'bg-[#141013]';
 
   return (
     <main
@@ -453,7 +393,8 @@ export function App() {
 
       <HUD
         snapshot={snapshot}
-        debugOpen={debugOpen}
+        debugOpen={debugEnabled && debugOpen}
+        debugEnabled={debugEnabled}
         isTouchDevice={viewport.isTouchDevice}
         isCompactLandscape={viewport.isCompactLandscape}
         canFullscreen={viewport.canFullscreen}
@@ -644,12 +585,12 @@ export function App() {
           />
         )}
 
-        {debugOpen && (
-          <DebugPanel
+        {debugEnabled && debugOpen && (
+          <LazyDebugPanel
             open
             onClose={() => setDebugOpen(false)}
+            engine={engine}
             snapshot={snapshot}
-            actions={debugActions}
           />
         )}
       </Suspense>
@@ -685,10 +626,7 @@ export function App() {
         )}
 
       {viewport.isTouchDevice && viewport.isPortrait && !portraitDismissed && (
-        <RotateOverlay
-          locale={snapshot.locale}
-          onDismiss={handleDismissPortrait}
-        />
+        <RotateOverlay locale={snapshot.locale} onDismiss={handleDismissPortrait} />
       )}
     </main>
   );

@@ -6,6 +6,7 @@ import {
   ACHIEVEMENTS,
   ART_ASSETS,
   BIOMES,
+  type BiomeId,
   BLESSINGS,
   ENEMIES,
   formatNumber,
@@ -18,23 +19,10 @@ import {
   SIGNATURE_SKILLS,
   SKILL_TREE_NODES,
   validateGameData,
-  type BiomeId,
 } from '@/data';
+import { createMemoryStorage } from '@/test/testHelpers';
 import { GameEngine } from './GameEngine';
-import { SaveManager, type StorageBackend } from './SaveManager';
-
-function createMemoryStorage(): StorageBackend {
-  const store = new Map<string, string>();
-  return {
-    getItem: (key) => store.get(key) ?? null,
-    setItem: (key, value) => {
-      store.set(key, value);
-    },
-    removeItem: (key) => {
-      store.delete(key);
-    },
-  };
-}
+import { SaveManager } from './SaveManager';
 
 describe('Phase 3/4 Full Content Baseline Regression', () => {
   it('contains complete 8-biome data volume (8 Biomes, 24 Monsters, 24 Ingredients, 32 Recipes, 4 Signatures, 16 Achievements)', () => {
@@ -50,9 +38,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
   });
 
   it('enforces atomic anti-double-spend skill purchases and scales stats across all 4 stove branches', () => {
-    const engine = new GameEngine(
-      new SaveManager('test_v1_skills', createMemoryStorage()),
-    );
+    const engine = new GameEngine(new SaveManager('test_v1_skills', createMemoryStorage()));
     engine.goToScene('kitchen');
 
     // Exact funds for 1 level of top_sharp_spatula (15 Gold)
@@ -86,9 +72,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
   });
 
   it('automates kitchen cooking & selling via hired Goblin Assistants while player stays away', () => {
-    const engine = new GameEngine(
-      new SaveManager('test_v1_goblins', createMemoryStorage()),
-    );
+    const engine = new GameEngine(new SaveManager('test_v1_goblins', createMemoryStorage()));
     engine.goToScene('kitchen');
     engine.maxAllSkills(); // hires 2 Goblin Sous-Chefs & 2 Goblin Waiters
     engine.grantDebugIngredient('mushroom', 4);
@@ -105,9 +89,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
   });
 
   it('unlocks all 16 achievements via all 4 signature skills, all 8 biome clears, 6 weapons, Master Chef / Grand / Celestial + Kitchen Reunion Feast ending ritual', () => {
-    const engine = new GameEngine(
-      new SaveManager('test_v1_16ach', createMemoryStorage()),
-    );
+    const engine = new GameEngine(new SaveManager('test_v1_16ach', createMemoryStorage()));
     engine.setGodMode(true);
     engine.setAutoAttack(true);
     engine.goToScene('kitchen');
@@ -192,10 +174,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     expect(finalSnap.unlockedWeapons).toHaveLength(6);
     expect(finalSnap.unlockedAchievements).toHaveLength(16);
     for (const ach of ACHIEVEMENTS) {
-      expect(
-        finalSnap.unlockedAchievements,
-        `Missing achievement ${ach.id}`,
-      ).toContain(ach.id);
+      expect(finalSnap.unlockedAchievements, `Missing achievement ${ach.id}`).toContain(ach.id);
     }
 
     // Kitchen Reunion Feast ritual: requires 1 rare T3 ingredient per biome (scales 6 -> 10 biomes)
@@ -249,9 +228,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
   });
 
   it('supports Phase 3.5 intro comic lifecycle, BGM transitions, and alternative cookable recipe hints', () => {
-    const engine = new GameEngine(
-      new SaveManager('test_v1_intro_bgm', createMemoryStorage()),
-    );
+    const engine = new GameEngine(new SaveManager('test_v1_intro_bgm', createMemoryStorage()));
     expect(engine.sound.getSceneMusicMode()).toBe('none');
     expect(engine.getSnapshot().introSeen).toBe(false);
 
@@ -283,9 +260,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
   });
 
   it('supports keyboard_only directional aiming, Spacebar sweeping attack, particle cleanup on resetRun, and newlyUnlockedBiomeId', () => {
-    const engine = new GameEngine(
-      new SaveManager('test_v1_kb_particles', createMemoryStorage()),
-    );
+    const engine = new GameEngine(new SaveManager('test_v1_kb_particles', createMemoryStorage()));
     engine.setGodMode(true);
     engine.setAutoAttack(false);
     engine.updateSettings({ autoAim: false });
@@ -349,10 +324,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
       const rel = assetsIdx >= 0 ? url.slice(assetsIdx) : url.replace(/^\//, '');
       const fullPath = resolve(publicDir, rel);
       expect(existsSync(fullPath), `Missing asset file: ${fullPath}`).toBe(true);
-      expect(
-        statSync(fullPath).size,
-        `Empty asset file: ${fullPath}`,
-      ).toBeGreaterThan(200);
+      expect(statSync(fullPath).size, `Empty asset file: ${fullPath}`).toBeGreaterThan(200);
     }
   });
 
@@ -395,15 +367,11 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
 
     // 2) Expanded 42-node Four-Way Stove Skill Tree has zero overlapping grid coordinates
     expect(SKILL_TREE_NODES).toHaveLength(42);
-    const coordKeys = new Set(
-      SKILL_TREE_NODES.map((n) => `${n.stovePos.x},${n.stovePos.y}`),
-    );
+    const coordKeys = new Set(SKILL_TREE_NODES.map((n) => `${n.stovePos.x},${n.stovePos.y}`));
     expect(coordKeys.size).toBe(SKILL_TREE_NODES.length);
 
     // 3) 4-Step Non-Blocking Onboarding Guide Ribbon lifecycle
-    const engine = new GameEngine(
-      new SaveManager('test_v1_phase38', createMemoryStorage()),
-    );
+    const engine = new GameEngine(new SaveManager('test_v1_phase38', createMemoryStorage()));
     engine.goToScene('kitchen');
     expect(engine.getSnapshot().onboardingHint).toContain('1/4');
 
@@ -433,8 +401,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     engine.craftCurrentDishInstant();
     const goldBeforeUnseasoned = engine.getSnapshot().currencies.gold;
     expect(engine.triggerServeNow()).toBe(true);
-    const unseasonedPayout =
-      engine.getSnapshot().currencies.gold - goldBeforeUnseasoned;
+    const unseasonedPayout = engine.getSnapshot().currencies.gold - goldBeforeUnseasoned;
     expect(unseasonedPayout).toBeGreaterThan(0);
 
     // Advance past serve debounce, season 1 dish with 1 Spice Bag, and serve for 3x gold
@@ -448,8 +415,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
 
     const goldBeforeSeasoned = engine.getSnapshot().currencies.gold;
     expect(engine.triggerServeNow()).toBe(true);
-    const seasonedPayout =
-      engine.getSnapshot().currencies.gold - goldBeforeSeasoned;
+    const seasonedPayout = engine.getSnapshot().currencies.gold - goldBeforeSeasoned;
     expect(seasonedPayout).toBe(unseasonedPayout * 2);
 
     // 5) Maxed skills activate portalQuotaMult (capped >= 0.75), non-doubling cauldronBatchSize=1, signaturePowerMult & additive culinary empire
@@ -466,6 +432,3 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     engine.destroy();
   });
 });
-
-
-

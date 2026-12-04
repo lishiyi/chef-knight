@@ -1,11 +1,13 @@
 import {
-  COMPACT_CONE_MAX_DEG,
   ELITE_ENEMY_CONFIG,
   LAYER_TRANSITION_IFRAMES_SEC,
   PLAYER_BASE_STATS,
 } from '@/config/constants';
 import {
+  type AggregatedBlessingModifiers,
   BIOME_BOSSES_BY_ID,
+  type BiomeId,
+  type BossId,
   DEFAULT_WEAPON_ID,
   ENEMIES_BY_ID,
   getWeaponDef,
@@ -13,10 +15,6 @@ import {
   INGREDIENTS_BY_ID,
   NEUTRAL_BLESSING_MODIFIERS,
   RECIPES_BY_ID,
-  SIGNATURE_SKILLS_BY_ID,
-  type AggregatedBlessingModifiers,
-  type BiomeId,
-  type BossId,
   type SignatureSkillId,
   type WeaponDef,
   type WeaponId,
@@ -43,12 +41,16 @@ import type { EventBus } from '@/game/core/EventBus';
 import type { SceneLayout } from '@/game/core/SceneLayout';
 import { getEnemyDeathSfx, type SfxKind } from '@/game/core/SoundManager';
 import { SpatialHash } from '@/game/core/SpatialHash';
+import { computeEffectivePlayerCombatStats } from './combatFormulas';
+import { updateEnemiesAI } from './EnemyAISystem';
 import {
   distancePointToRect,
-  resolveCircleVsRect,
   type PlayerSpatialState,
+  resolveCircleVsRect,
 } from './MovementSystem';
 import type { ComputedStats } from './ProgressionSystem';
+import { SignatureSkillSystem, type SignatureStepHost } from './SignatureSkillSystem';
+import { updateActiveTraps } from './TrapSystem';
 import type { IGameSystem } from './types';
 
 const SLASH_EFFECT_DURATION_SEC = 0.16;
@@ -58,9 +60,6 @@ const PLAYER_IFRAMES_SEC = 0.95;
 const PLAYER_HIT_FLASH_SEC = 0.16;
 const LOOT_POP_SETTLE_SEC = 0.16;
 const LOOT_MAGNET_SPEED = 410;
-const SPATULA_HIT_RADIUS = 18;
-const ENEMY_SEPARATION_STRENGTH = 110;
-const SEWER_STREAM_PUSH_SPEED = 145;
 
 export const WOK_FEVER_COMBO_WINDOW_SEC = 3.2;
 export const WOK_FEVER_FIRST_THRESHOLD = 15;
@@ -89,16 +88,7 @@ export function isCircleInCone(options: {
   arcDeg: number;
   range: number;
 }): boolean {
-  const {
-    targetX,
-    targetY,
-    targetRadius,
-    originX,
-    originY,
-    aimAngleRad,
-    arcDeg,
-    range,
-  } = options;
+  const { targetX, targetY, targetRadius, originX, originY, aimAngleRad, arcDeg, range } = options;
 
   const dx = targetX - originX;
   const dy = targetY - originY;
@@ -113,7 +103,7 @@ export function isCircleInCone(options: {
 
   const angleToTarget = Math.atan2(dy, dx);
   const delta = Math.abs(normalizeAngleRad(angleToTarget - aimAngleRad));
-  const halfArcRad = ((arcDeg * Math.PI) / 180) / 2;
+  const halfArcRad = (arcDeg * Math.PI) / 180 / 2;
   const angularSlack = Math.asin(Math.min(1, targetRadius / dist));
 
   return delta <= halfArcRad + angularSlack;
@@ -233,29 +223,22 @@ export class CombatSystem implements IGameSystem {
   readonly curios: DungeonCurioEntity[] = [];
   readonly scrolls: RecipeScrollEntity[] = [];
   readonly seasoningBags: SeasoningBagPickupEntity[] = [];
-  readonly rollingPins: RollingPinProjectile[] = [];
-  readonly lightningBolts: LightningBoltVisual[] = [];
-  readonly thrownHammers: ThrownHammerProjectile[] = [];
-  readonly hammerSlams: HammerSlamVisual[] = [];
+  private readonly signatureSkills = new SignatureSkillSystem();
+  readonly rollingPins: RollingPinProjectile[] = this.signatureSkills.rollingPins;
+  readonly lightningBolts: LightningBoltVisual[] = this.signatureSkills.lightningBolts;
+  readonly thrownHammers: ThrownHammerProjectile[] = this.signatureSkills.thrownHammers;
+  readonly hammerSlams: HammerSlamVisual[] = this.signatureSkills.hammerSlams;
   descentPortal: LayerPortalEntity | null = null;
 
   private eventBus: EventBus | null = null;
   private entitySeq = 0;
   private hitFlashEnabled = true;
   private readonly enemyGrid = new SpatialHash<EnemyEntity>(64);
-  private readonly reusableSpatulaBuffer: OrbitingSpatulaPos[] = [];
 
-  // Signature skill runtime timers & synergies
-  private chainLightningCooldownSec = 0.8;
-  private rollingPinCooldownSec = 1.2;
-  private hammerCooldownSec = 1.6;
-  private adrenalineTimerSec = 0;
-  private spatulaAngleRad = 0;
   private activeMasterSpiceLevel = 0;
   private activeBlessings: AggregatedBlessingModifiers = NEUTRAL_BLESSING_MODIFIERS;
   private equippedWeapon: WeaponDef = getWeaponDef(DEFAULT_WEAPON_ID);
   private meleeSwingCount = 0;
-  private readonly spatulaHitCooldowns = new Map<string, number>();
 
   // Wok Fever combo & burst runtime state (persists across layer transitions; resets per run)
   private comboCount = 0;
@@ -347,13 +330,9 @@ export class CombatSystem implements IGameSystem {
         lifeSec: 0.45,
         shape: 'spark',
       });
-      callbacks.onFloatingText(
-        originX,
-        originY - 46,
-        '🔥 猛火狂热！攻速+10% 移速+6%',
-        '#fb923c',
-        { isCrit: true },
-      );
+      callbacks.onFloatingText(originX, originY - 46, '🔥 猛火狂热！攻速+10% 移速+6%', '#fb923c', {
+        isCrit: true,
+      });
     }
   }
 
@@ -384,7 +363,12 @@ export class CombatSystem implements IGameSystem {
   forceOpenUnopenedBigChest(
     callbacks: Pick<
       CombatStepCallbacks,
-      'onChestOpened' | 'onPlaySfx' | 'onCameraShake' | 'onParticles' | 'onFloatingText' | 'onSpiceBagCollected'
+      | 'onChestOpened'
+      | 'onPlaySfx'
+      | 'onCameraShake'
+      | 'onParticles'
+      | 'onFloatingText'
+      | 'onSpiceBagCollected'
     >,
   ): boolean {
     const bigChest = this.chests.find((c) => c.isBigChest && !c.opened);
@@ -394,13 +378,11 @@ export class CombatSystem implements IGameSystem {
   }
 
   getAdrenalineRemainingSec(): number {
-    return this.adrenalineTimerSec;
+    return this.signatureSkills.getAdrenalineRemainingSec();
   }
 
   /** Grants brief invulnerability during layer transitions (matches Steam QoL patch). */
-  grantTransitionInvulnerability(
-    durationSec: number = LAYER_TRANSITION_IFRAMES_SEC,
-  ): void {
+  grantTransitionInvulnerability(durationSec: number = LAYER_TRANSITION_IFRAMES_SEC): void {
     this.playerHealth.invulnerableTimerSec = Math.max(
       this.playerHealth.invulnerableTimerSec,
       Math.max(0, durationSec),
@@ -415,7 +397,6 @@ export class CombatSystem implements IGameSystem {
     blessings: AggregatedBlessingModifiers = this.activeBlessings,
   ): void {
     this.activeBlessings = blessings;
-    const weapon = this.equippedWeapon;
     const prevMax = this.playerHealth.max;
     this.playerHealth.max = stats.maxHp;
     if (stats.maxHp > prevMax) {
@@ -427,57 +408,25 @@ export class CombatSystem implements IGameSystem {
       this.playerHealth.current = stats.maxHp;
     }
 
-    let effectiveArc = weapon.forceFullCircle
-      ? 360
-      : Math.max(
-          46,
-          Math.min(360, stats.attackArcDeg + blessings.arcBonusDeg + weapon.arcDeltaDeg),
-        );
-    let compactDmgMult = 1;
-    let compactRangeBonus = 0;
-    if (compactCone && !weapon.forceFullCircle && effectiveArc > COMPACT_CONE_MAX_DEG) {
-      const excessRatio = (effectiveArc - COMPACT_CONE_MAX_DEG) / 135;
-      effectiveArc = COMPACT_CONE_MAX_DEG;
-      compactDmgMult = 1 + excessRatio * 0.15;
-      compactRangeBonus = Math.round(excessRatio * 10);
-    } else if (weapon.forceFullCircle) {
-      const investedArc = stats.attackArcDeg + blessings.arcBonusDeg;
-      if (investedArc > COMPACT_CONE_MAX_DEG) {
-        const excessRatio = Math.min(1.2, (investedArc - COMPACT_CONE_MAX_DEG) / 135);
-        compactDmgMult = 1 + excessRatio * 0.12;
-      }
-    }
-
-    this.playerCombat.damage = Math.max(
-      1,
-      Math.round(
-        stats.damage *
-          weapon.damageMult *
-          compactDmgMult *
-          Math.max(1, layerDamageMult) *
-          Math.max(0.5, blessings.damageMult) *
-          Math.max(0.25, damageDebugMult),
-      ),
-    );
-    this.playerCombat.attackCooldownSec = Math.max(
-      0.08,
-      stats.attackCooldownSec /
-        (Math.max(0.5, blessings.attackSpeedMult) * Math.max(0.5, weapon.attackSpeedMult)),
-    );
-    this.playerCombat.attackArcDeg = effectiveArc;
-    this.playerCombat.attackRange = Math.max(
-      52,
-      stats.attackRange + compactRangeBonus + blessings.rangeBonusPx + weapon.rangeDeltaPx,
-    );
+    const effective = computeEffectivePlayerCombatStats({
+      stats,
+      weapon: this.equippedWeapon,
+      blessings,
+      layerDamageMult,
+      compactCone,
+      damageDebugMult,
+    });
+    this.playerCombat.damage = effective.damage;
+    this.playerCombat.attackCooldownSec = effective.attackCooldownSec;
+    this.playerCombat.attackArcDeg = effective.attackArcDeg;
+    this.playerCombat.attackRange = effective.attackRange;
   }
 
   /**
    * Collects every unpicked loot drop currently on the floor into inventory.
    * Called before layer transition or run settlement so zero ingredients are lost.
    */
-  collectAllRemainingLoot(
-    onLootPicked: (ingredientId: string, quantity: number) => void,
-  ): number {
+  collectAllRemainingLoot(onLootPicked: (ingredientId: string, quantity: number) => void): number {
     let collectedCount = 0;
     for (let i = 0; i < this.lootDrops.length; i += 1) {
       const drop = this.lootDrops[i]!;
@@ -492,11 +441,7 @@ export class CombatSystem implements IGameSystem {
    * Finds the aim angle toward the nearest active enemy (or unbroken destructible chest)
    * within `maxRange`, powering optional smart auto-aim.
    */
-  findNearestTargetAngle(
-    originX: number,
-    originY: number,
-    maxRange: number,
-  ): number | null {
+  findNearestTargetAngle(originX: number, originY: number, maxRange: number): number | null {
     let bestDistSq = maxRange * maxRange;
     let bestX = 0;
     let bestY = 0;
@@ -516,10 +461,7 @@ export class CombatSystem implements IGameSystem {
     }
 
     // Also auto-aim unopened destructible chests (Big Chest at full range; regular chests within reach)
-    const regularChestMaxRange = Math.min(
-      maxRange,
-      this.playerCombat.attackRange + 38,
-    );
+    const regularChestMaxRange = Math.min(maxRange, this.playerCombat.attackRange + 38);
     for (let i = 0; i < this.chests.length; i += 1) {
       const c = this.chests[i]!;
       if (c.opened) continue;
@@ -568,11 +510,7 @@ export class CombatSystem implements IGameSystem {
     this.curios.length = 0;
     this.scrolls.length = 0;
     this.seasoningBags.length = 0;
-    this.rollingPins.length = 0;
-    this.lightningBolts.length = 0;
-    this.thrownHammers.length = 0;
-    this.hammerSlams.length = 0;
-    this.spatulaHitCooldowns.clear();
+    this.signatureSkills.clearLayerEntities();
     this.enemyGrid.clear();
     this.descentPortal = null;
     this.playerTrapSlowTimerSec = 0;
@@ -583,11 +521,7 @@ export class CombatSystem implements IGameSystem {
     this.activeBlessings = NEUTRAL_BLESSING_MODIFIERS;
     this.meleeSwingCount = 0;
     this.entitySeq = 0;
-    this.chainLightningCooldownSec = 0.8;
-    this.rollingPinCooldownSec = 1.2;
-    this.hammerCooldownSec = 1.6;
-    this.adrenalineTimerSec = 0;
-    this.spatulaAngleRad = 0;
+    this.signatureSkills.resetRun();
     this.comboCount = 0;
     this.comboTimerSec = 0;
     this.feverTimerSec = 0;
@@ -613,30 +547,11 @@ export class CombatSystem implements IGameSystem {
     signatureCooldownMult: number = 1,
     rollingTurboLevel: number = 0,
   ): Readonly<Record<SignatureSkillId, number>> {
-    const cdMult = Math.max(0.45, signatureCooldownMult);
-    const pinTurboCdMult = Math.max(0.55, 1 - Math.max(0, rollingTurboLevel) * 0.12);
-    const lightningMax =
-      (SIGNATURE_SKILLS_BY_ID.get('chain_lightning')?.baseCooldownSec ?? 2.2) *
-      cdMult;
-    const pinMax =
-      (SIGNATURE_SKILLS_BY_ID.get('rolling_pin')?.baseCooldownSec ?? 4.5) *
-      cdMult *
-      pinTurboCdMult;
-    const hammerMax =
-      (SIGNATURE_SKILLS_BY_ID.get('schnitzel_hammer')?.baseCooldownSec ?? 5.5) *
-      cdMult;
-    return {
-      chain_lightning: unlocked.includes('chain_lightning')
-        ? Math.max(0, Math.min(1, this.chainLightningCooldownSec / lightningMax))
-        : 0,
-      rolling_pin: unlocked.includes('rolling_pin')
-        ? Math.max(0, Math.min(1, this.rollingPinCooldownSec / pinMax))
-        : 0,
-      schnitzel_hammer: unlocked.includes('schnitzel_hammer')
-        ? Math.max(0, Math.min(1, this.hammerCooldownSec / hammerMax))
-        : 0,
-      spinning_spatulas: 0,
-    };
+    return this.signatureSkills.getCooldownRatios(
+      unlocked,
+      signatureCooldownMult,
+      rollingTurboLevel,
+    );
   }
 
   getOrbitingSpatulas(
@@ -646,37 +561,19 @@ export class CombatSystem implements IGameSystem {
     signatureMasteryLevel: number = 0,
     spatulaStormLevel: number = 0,
   ): readonly OrbitingSpatulaPos[] {
-    this.reusableSpatulaBuffer.length = 0;
-    if (!unlocked.includes('spinning_spatulas')) {
-      return this.reusableSpatulaBuffer;
-    }
-    const def = SIGNATURE_SKILLS_BY_ID.get('spinning_spatulas');
-    const baseCount = def?.params['spatulaCount'] ?? 2;
-    const count = Math.min(
-      6,
-      baseCount +
-        Math.floor(Math.max(0, signatureMasteryLevel) / 2) +
-        Math.max(0, spatulaStormLevel),
+    return this.signatureSkills.getOrbitingSpatulas(
+      playerX,
+      playerY,
+      unlocked,
+      signatureMasteryLevel,
+      spatulaStormLevel,
     );
-    const radius = def?.params['orbitRadius'] ?? 72;
-    for (let i = 0; i < count; i += 1) {
-      const a = this.spatulaAngleRad + (i * Math.PI * 2) / count;
-      this.reusableSpatulaBuffer.push({
-        x: playerX + Math.cos(a) * radius,
-        y: playerY + Math.sin(a) * radius,
-        angleRad: a,
-      });
-    }
-    return this.reusableSpatulaBuffer;
   }
 
   clearAllEnemies(options: {
     biomeId: BiomeId;
     dropRateMult?: number;
-    callbacks: Pick<
-      CombatStepCallbacks,
-      'onEnemyDefeated' | 'onFloatingText'
-    >;
+    callbacks: Pick<CombatStepCallbacks, 'onEnemyDefeated' | 'onFloatingText'>;
     rng?: () => number;
   }): number {
     const { biomeId, dropRateMult = 1, callbacks, rng = Math.random } = options;
@@ -684,12 +581,7 @@ export class CombatSystem implements IGameSystem {
     for (let i = this.enemies.length - 1; i >= 0; i -= 1) {
       const enemy = this.enemies[i]!;
       this.enemies.splice(i, 1);
-      callbacks.onFloatingText(
-        enemy.x,
-        enemy.y - enemy.radius - 6,
-        `-${enemy.hp}`,
-        '#fef08a',
-      );
+      callbacks.onFloatingText(enemy.x, enemy.y - enemy.radius - 6, `-${enemy.hp}`, '#fef08a');
       this.eventBus?.emit('enemy:killed', {
         enemyId: enemy.defId,
         biomeId,
@@ -765,9 +657,7 @@ export class CombatSystem implements IGameSystem {
           }
         : stats;
 
-    if (this.adrenalineTimerSec > 0) {
-      this.adrenalineTimerSec = Math.max(0, this.adrenalineTimerSec - dtSec);
-    }
+    this.signatureSkills.tickTimers(dtSec);
     if (this.feverTimerSec > 0) {
       this.feverTimerSec = Math.max(0, this.feverTimerSec - dtSec);
     }
@@ -782,7 +672,7 @@ export class CombatSystem implements IGameSystem {
 
     if (this.playerCombat.cooldownRemainingSec > 0) {
       const cdRate =
-        (this.adrenalineTimerSec > 0 ? 1.15 : 1) *
+        (this.signatureSkills.getAdrenalineRemainingSec() > 0 ? 1.15 : 1) *
         (this.feverTimerSec > 0 ? 1 + WOK_FEVER_ATK_SPEED_BONUS : 1);
       this.playerCombat.cooldownRemainingSec = Math.max(
         0,
@@ -796,10 +686,7 @@ export class CombatSystem implements IGameSystem {
       );
     }
     if (this.playerHealth.hitFlashTimerSec > 0) {
-      this.playerHealth.hitFlashTimerSec = Math.max(
-        0,
-        this.playerHealth.hitFlashTimerSec - dtSec,
-      );
+      this.playerHealth.hitFlashTimerSec = Math.max(0, this.playerHealth.hitFlashTimerSec - dtSec);
     }
 
     // Decay transient visual effects
@@ -807,16 +694,6 @@ export class CombatSystem implements IGameSystem {
       const fx = this.slashEffects[i]!;
       fx.elapsedSec += dtSec;
       if (fx.elapsedSec >= fx.durationSec) this.slashEffects.splice(i, 1);
-    }
-    for (let i = this.lightningBolts.length - 1; i >= 0; i -= 1) {
-      const bolt = this.lightningBolts[i]!;
-      bolt.remainingSec -= dtSec;
-      if (bolt.remainingSec <= 0) this.lightningBolts.splice(i, 1);
-    }
-    for (let i = this.hammerSlams.length - 1; i >= 0; i -= 1) {
-      const slam = this.hammerSlams[i]!;
-      slam.elapsedSec += dtSec;
-      if (slam.elapsedSec >= slam.durationSec) this.hammerSlams.splice(i, 1);
     }
 
     this.activeMasterSpiceLevel = Math.max(0, stats.masterSpiceLevel);
@@ -879,15 +756,7 @@ export class CombatSystem implements IGameSystem {
     }
 
     // 6) Magnetized loot drops
-    if (
-      this.updateLootDrops(
-        dtSec,
-        layout,
-        player,
-        effectivePickupRadius,
-        callbacks,
-      )
-    ) {
+    if (this.updateLootDrops(dtSec, layout, player, effectivePickupRadius, callbacks)) {
       changed = true;
     }
 
@@ -982,10 +851,7 @@ export class CombatSystem implements IGameSystem {
       } else {
         const dist = Math.hypot(player.x - portal.x, player.y - portal.y);
         if (dist <= player.radius + portal.radius + 6) {
-          portal.channelSec = Math.min(
-            portal.channelRequiredSec,
-            portal.channelSec + dtSec,
-          );
+          portal.channelSec = Math.min(portal.channelRequiredSec, portal.channelSec + dtSec);
           if (portal.channelSec >= portal.channelRequiredSec) {
             enteredDescentPortal = true;
           }
@@ -1052,10 +918,7 @@ export class CombatSystem implements IGameSystem {
     return false;
   }
 
-  private openChest(
-    chest: DungeonChestEntity,
-    callbacks: CombatStepCallbacks,
-  ): boolean {
+  private openChest(chest: DungeonChestEntity, callbacks: CombatStepCallbacks): boolean {
     if (chest.opened) return false;
     chest.opened = true;
     chest.hp = 0;
@@ -1092,20 +955,13 @@ export class CombatSystem implements IGameSystem {
     callbacks.onFloatingText(
       chest.x,
       chest.y - chest.radius - 10,
-      chest.isBigChest
-        ? `👑 大宝箱 +${chest.greenGems} 💚`
-        : `+${chest.greenGems} 💚`,
+      chest.isBigChest ? `👑 大宝箱 +${chest.greenGems} 💚` : `+${chest.greenGems} 💚`,
       '#4ade80',
       { isCrit: chest.isBigChest },
     );
     if (chest.isBigChest) {
       callbacks.onSpiceBagCollected?.(2);
-      callbacks.onFloatingText(
-        chest.x,
-        chest.y - chest.radius - 30,
-        '+2 🌶️ 香料袋',
-        '#d8b4fe',
-      );
+      callbacks.onFloatingText(chest.x, chest.y - chest.radius - 30, '+2 🌶️ 香料袋', '#d8b4fe');
     }
     return chest.isBigChest;
   }
@@ -1229,13 +1085,9 @@ export class CombatSystem implements IGameSystem {
           lifeSec: 0.48,
           shape: 'spark',
         });
-        callbacks.onFloatingText(
-          curio.x,
-          curio.y - curio.radius - 14,
-          '🌶️ +2 香料袋！',
-          '#d8b4fe',
-          { isCrit: true },
-        );
+        callbacks.onFloatingText(curio.x, curio.y - curio.radius - 14, '🌶️ +2 香料袋！', '#d8b4fe', {
+          isCrit: true,
+        });
         break;
       }
       case 'healing_soup_pot': {
@@ -1310,13 +1162,9 @@ export class CombatSystem implements IGameSystem {
           lootPicked + spicePicked > 0
             ? `🧲 全图吸取 +${lootPicked + spicePicked}！`
             : '🧲 磁力吸尘波！';
-        callbacks.onFloatingText(
-          curio.x,
-          curio.y - curio.radius - 14,
-          summary,
-          '#5eead4',
-          { isCrit: true },
-        );
+        callbacks.onFloatingText(curio.x, curio.y - curio.radius - 14, summary, '#5eead4', {
+          isCrit: true,
+        });
         break;
       }
       case 'chili_jar': {
@@ -1350,10 +1198,7 @@ export class CombatSystem implements IGameSystem {
         });
         for (let idx = this.enemies.length - 1; idx >= 0; idx -= 1) {
           const enemy = this.enemies[idx]!;
-          if (
-            Math.hypot(enemy.x - curio.x, enemy.y - curio.y) <=
-            blastRadius + enemy.radius
-          ) {
+          if (Math.hypot(enemy.x - curio.x, enemy.y - curio.y) <= blastRadius + enemy.radius) {
             this.damageEnemy({
               enemyIndex: idx,
               damage: blastDmg,
@@ -1416,13 +1261,9 @@ export class CombatSystem implements IGameSystem {
         lifeSec: 0.4,
         shape: 'spark',
       });
-      callbacks.onFloatingText(
-        player.x,
-        player.y - player.radius - 14,
-        '🛡️ 护盾格挡！',
-        '#7dd3fc',
-        { isCrit: true },
-      );
+      callbacks.onFloatingText(player.x, player.y - player.radius - 14, '🛡️ 护盾格挡！', '#7dd3fc', {
+        isCrit: true,
+      });
       return false;
     }
     this.playerHealth.current = Math.max(0, this.playerHealth.current - amount);
@@ -1442,12 +1283,7 @@ export class CombatSystem implements IGameSystem {
       lifeSec: 0.35,
       shape: 'spark',
     });
-    callbacks.onFloatingText(
-      player.x,
-      player.y - player.radius - 10,
-      `-${amount}`,
-      '#fda4af',
-    );
+    callbacks.onFloatingText(player.x, player.y - player.radius - 10, `-${amount}`, '#fda4af');
     return this.playerHealth.current <= 0;
   }
 
@@ -1490,10 +1326,7 @@ export class CombatSystem implements IGameSystem {
     let finalCrit = isCrit;
 
     // Blessing: Hunter Instinct bonus damage vs Elites & Biome Bosses
-    if (
-      (enemy.isElite || enemy.isBoss) &&
-      this.activeBlessings.eliteBossDamageMult > 1
-    ) {
+    if ((enemy.isElite || enemy.isBoss) && this.activeBlessings.eliteBossDamageMult > 1) {
       appliedDamage = Math.max(
         1,
         Math.round(appliedDamage * this.activeBlessings.eliteBossDamageMult),
@@ -1508,10 +1341,7 @@ export class CombatSystem implements IGameSystem {
       rng() < this.activeBlessings.critChance
     ) {
       finalCrit = true;
-      appliedDamage = Math.max(
-        1,
-        Math.round(appliedDamage * this.activeBlessings.critMult),
-      );
+      appliedDamage = Math.max(1, Math.round(appliedDamage * this.activeBlessings.critMult));
       displayColor = '#fb923c';
     }
 
@@ -1519,12 +1349,7 @@ export class CombatSystem implements IGameSystem {
       if (isSignature) {
         enemy.shellClosed = false;
         enemy.shellCycleSec = 0;
-        callbacks.onFloatingText(
-          enemy.x,
-          enemy.y - enemy.radius - 22,
-          '💥 破壳！',
-          '#38bdf8',
-        );
+        callbacks.onFloatingText(enemy.x, enemy.y - enemy.radius - 22, '💥 破壳！', '#38bdf8');
       } else {
         appliedDamage = Math.max(1, Math.round(appliedDamage * 0.65));
         displayColor = '#93c5fd';
@@ -1556,18 +1381,13 @@ export class CombatSystem implements IGameSystem {
     if (
       !suppressChainSplash &&
       (thunderOilProc ||
-        (this.activeBlessings.splashChance > 0 &&
-          rng() < this.activeBlessings.splashChance))
+        (this.activeBlessings.splashChance > 0 && rng() < this.activeBlessings.splashChance))
     ) {
       const splashDmg = Math.max(
         1,
-        Math.round(
-          appliedDamage * Math.max(0.25, this.activeBlessings.splashRatio),
-        ),
+        Math.round(appliedDamage * Math.max(0.25, this.activeBlessings.splashRatio)),
       );
-      const splashRadius = Math.round(
-        84 * Math.max(1, this.activeBlessings.splashRadiusMult),
-      );
+      const splashRadius = Math.round(84 * Math.max(1, this.activeBlessings.splashRadiusMult));
       if (thunderOilProc) {
         callbacks.onShockwave?.({
           x: enemy.x,
@@ -1591,10 +1411,7 @@ export class CombatSystem implements IGameSystem {
         if (otherIdx === enemyIndex) continue;
         const other = this.enemies[otherIdx];
         if (!other) continue;
-        if (
-          Math.hypot(other.x - enemy.x, other.y - enemy.y) <=
-          splashRadius + other.radius
-        ) {
+        if (Math.hypot(other.x - enemy.x, other.y - enemy.y) <= splashRadius + other.radius) {
           this.damageEnemy({
             enemyIndex: otherIdx,
             damage: splashDmg,
@@ -1642,7 +1459,12 @@ export class CombatSystem implements IGameSystem {
     }
 
     // Biome 2 Ink Squid: squirts ink & darts away briefly on hit!
-    if (enemy.defId === 'ink_squid' && !enemy.isBoss && enemy.hp > 0 && (enemy.inkDashSec ?? 0) <= 0) {
+    if (
+      enemy.defId === 'ink_squid' &&
+      !enemy.isBoss &&
+      enemy.hp > 0 &&
+      (enemy.inkDashSec ?? 0) <= 0
+    ) {
       enemy.inkDashSec = 0.55;
       if (dist > 1e-4) {
         enemy.chargeDirX = dx / dist;
@@ -1719,23 +1541,23 @@ export class CombatSystem implements IGameSystem {
         wasBoss ? 7.5 : wasElite ? 5.2 : 3.2,
         wasBoss ? 0.24 : wasElite ? 0.16 : 0.1,
       );
-      const splatColor =
-        enemyDef?.visual.fillColor ?? enemyDef?.visual.strokeColor ?? '#fef08a';
+      const splatColor = enemyDef?.visual.fillColor ?? enemyDef?.visual.strokeColor ?? '#fef08a';
       callbacks.onDecal?.({
         x: deadX,
         y: deadY + enemy.radius * 0.45,
         radius: Math.max(14, enemy.radius * (wasBoss ? 1.35 : wasElite ? 1.15 : 0.95)),
         color: splatColor,
-        kind:
-          deadDefId === 'gummy_knight' || deadDefId === 'marshmallow_puff'
-            ? 'sugar'
-            : 'splat',
+        kind: deadDefId === 'gummy_knight' || deadDefId === 'marshmallow_puff' ? 'sugar' : 'splat',
       });
       callbacks.onShockwave?.({
         x: deadX,
         y: deadY,
         radius: Math.max(26, enemy.radius * (wasBoss ? 3.2 : wasElite ? 2.4 : 1.9)),
-        color: wasBoss ? '#fb923c' : wasElite ? '#facc15' : (enemyDef?.visual.strokeColor ?? '#fef08a'),
+        color: wasBoss
+          ? '#fb923c'
+          : wasElite
+            ? '#facc15'
+            : (enemyDef?.visual.strokeColor ?? '#fef08a'),
         durationSec: wasBoss ? 0.48 : wasElite ? 0.34 : 0.22,
       });
       callbacks.onParticles?.({
@@ -1760,13 +1582,9 @@ export class CombatSystem implements IGameSystem {
           lifeSec: 0.68,
           shape: 'confetti',
         });
-        callbacks.onFloatingText(
-          deadX,
-          deadY - enemy.radius - 28,
-          '👑 头领击破！',
-          '#fde047',
-          { isCrit: true },
-        );
+        callbacks.onFloatingText(deadX, deadY - enemy.radius - 28, '👑 头领击破！', '#fde047', {
+          isCrit: true,
+        });
         this.spawnBossLootBurst(enemy, dropRateMult, rng);
       } else if (wasElite) {
         callbacks.onParticles?.({
@@ -1779,18 +1597,10 @@ export class CombatSystem implements IGameSystem {
           lifeSec: 0.58,
           shape: 'spark',
         });
-        callbacks.onFloatingText(
-          deadX,
-          deadY - enemy.radius - 24,
-          '👑 精英大爆！',
-          '#fde047',
-          { isCrit: true },
-        );
-        this.spawnEliteLootBurst(
-          enemy,
-          dropRateMult + this.activeBlessings.eliteDropBonus,
-          rng,
-        );
+        callbacks.onFloatingText(deadX, deadY - enemy.radius - 24, '👑 精英大爆！', '#fde047', {
+          isCrit: true,
+        });
+        this.spawnEliteLootBurst(enemy, dropRateMult + this.activeBlessings.eliteDropBonus, rng);
       } else {
         this.spawnGuaranteedDrop(enemy, dropRateMult, rng);
         // Blessing: Golden Garnish chance for bonus double ingredient drop
@@ -1816,12 +1626,7 @@ export class CombatSystem implements IGameSystem {
         });
         if (rng() < 0.45) {
           this.spawnGuaranteedDrop(enemy, 1, rng);
-          callbacks.onFloatingText(
-            deadX,
-            deadY - enemy.radius - 26,
-            '🍬 分裂加料！',
-            '#f9a8d4',
-          );
+          callbacks.onFloatingText(deadX, deadY - enemy.radius - 26, '🍬 分裂加料！', '#f9a8d4');
         }
       }
 
@@ -1852,12 +1657,7 @@ export class CombatSystem implements IGameSystem {
           lifeSec: 0.42,
           shape: 'spark',
         });
-        callbacks.onFloatingText(
-          deadX,
-          deadY - enemy.radius - 24,
-          '🔥 热油溅射！',
-          '#fb923c',
-        );
+        callbacks.onFloatingText(deadX, deadY - enemy.radius - 24, '🔥 热油溅射！', '#fb923c');
         for (let sIdx = this.enemies.length - 1; sIdx >= 0; sIdx -= 1) {
           const nearby = this.enemies[sIdx]!;
           if (Math.hypot(nearby.x - deadX, nearby.y - deadY) <= 115 + nearby.radius) {
@@ -1882,12 +1682,7 @@ export class CombatSystem implements IGameSystem {
       const spiceDropChance = 0.12 * (1 + 0.3 * this.activeMasterSpiceLevel);
       if (rng() < spiceDropChance) {
         callbacks.onSpiceBagCollected?.(1);
-        callbacks.onFloatingText(
-          deadX,
-          deadY - enemy.radius - 24,
-          '+1 🌶️ 香料袋',
-          '#fbbf24',
-        );
+        callbacks.onFloatingText(deadX, deadY - enemy.radius - 24, '+1 🌶️ 香料袋', '#fbbf24');
       }
 
       // Wok Fever combo counter (+1 normal / +2 elite / +3 boss)
@@ -1927,9 +1722,7 @@ export class CombatSystem implements IGameSystem {
     const isBlazingWhirlwind =
       this.activeBlessings.blazingWhirlwindEvery > 0 &&
       this.meleeSwingCount % this.activeBlessings.blazingWhirlwindEvery === 0;
-    const effectiveArcDeg = isBlazingWhirlwind
-      ? 360
-      : this.playerCombat.attackArcDeg;
+    const effectiveArcDeg = isBlazingWhirlwind ? 360 : this.playerCombat.attackArcDeg;
     const effectiveRange = isBlazingWhirlwind
       ? this.playerCombat.attackRange + 18
       : this.playerCombat.attackRange;
@@ -1942,9 +1735,7 @@ export class CombatSystem implements IGameSystem {
       arcDeg: effectiveArcDeg,
       range: effectiveRange,
       elapsedSec: 0,
-      durationSec: isBlazingWhirlwind
-        ? SLASH_EFFECT_DURATION_SEC * 1.4
-        : SLASH_EFFECT_DURATION_SEC,
+      durationSec: isBlazingWhirlwind ? SLASH_EFFECT_DURATION_SEC * 1.4 : SLASH_EFFECT_DURATION_SEC,
       weaponId: weapon.id,
     });
 
@@ -1992,9 +1783,7 @@ export class CombatSystem implements IGameSystem {
           range: effectiveRange,
         })
       ) {
-        if (
-          this.damageChest(chest, this.playerCombat.damage, oneHitKill, callbacks)
-        ) {
+        if (this.damageChest(chest, this.playerCombat.damage, oneHitKill, callbacks)) {
           openedBigChest = true;
         }
       }
@@ -2124,10 +1913,7 @@ export class CombatSystem implements IGameSystem {
     }
 
     // Weapon every-Nth-swing special proc (Twin Whisks cyclone / Starlight Ladle piercing wave)
-    if (
-      weapon.procEveryNthSwing &&
-      this.meleeSwingCount % weapon.procEveryNthSwing.every === 0
-    ) {
+    if (weapon.procEveryNthSwing && this.meleeSwingCount % weapon.procEveryNthSwing.every === 0) {
       const proc = weapon.procEveryNthSwing;
       const procRange = Math.round(effectiveRange * proc.rangeMult);
       const procArcDeg = proc.kind === 'whisk_cyclone' ? 360 : 115;
@@ -2210,208 +1996,25 @@ export class CombatSystem implements IGameSystem {
     return openedBigChest;
   }
 
-  /** Grand Blade synergy: launches an extra forward cleave wave whenever a signature skill fires. */
-  private fireGrandBladeWave(
-    player: Readonly<PlayerSpatialState>,
-    biomeId: BiomeId,
-    powerMult: number,
-    oneHitKill: boolean,
-    dropRateMult: number,
-    callbacks: CombatStepCallbacks,
-    rng: () => number,
-  ): void {
-    const ratio = this.activeBlessings.grandBladeWavePowerRatio;
-    if (ratio <= 0) return;
-
-    const waveRange = Math.round(this.playerCombat.attackRange * 1.45);
-    const waveArcDeg = 140;
-    const waveDmg = Math.max(
-      1,
-      Math.round(this.playerCombat.damage * Math.max(1, powerMult) * ratio),
-    );
-
-    this.slashEffects.push({
-      x: player.x,
-      y: player.y,
-      aimAngleRad: player.aimAngleRad,
-      arcDeg: waveArcDeg,
-      range: waveRange,
-      elapsedSec: 0,
-      durationSec: SLASH_EFFECT_DURATION_SEC * 1.35,
-    });
-    callbacks.onSlashTrail?.({
-      x: player.x,
-      y: player.y,
-      aimAngleRad: player.aimAngleRad,
-      arcRad: (waveArcDeg * Math.PI) / 180,
-      range: waveRange,
-      isCrit: true,
-    });
-    callbacks.onShockwave?.({
-      x: player.x + Math.cos(player.aimAngleRad) * 42,
-      y: player.y + Math.sin(player.aimAngleRad) * 42,
-      radius: waveRange * 0.72,
-      color: '#38bdf8',
-      durationSec: 0.28,
-    });
-    callbacks.onFloatingText(
-      player.x,
-      player.y - player.radius - 34,
-      '🌀 宽刃剑气！',
-      '#7dd3fc',
-      { isCrit: true },
-    );
-
-    const hitIds: string[] = [];
-    for (const enemy of this.enemies) {
-      if (
-        isCircleInCone({
-          targetX: enemy.x,
-          targetY: enemy.y,
-          targetRadius: enemy.radius,
-          originX: player.x,
-          originY: player.y,
-          aimAngleRad: player.aimAngleRad,
-          arcDeg: waveArcDeg,
-          range: waveRange,
-        })
-      ) {
-        hitIds.push(enemy.id);
-      }
-    }
-    for (const tid of hitIds) {
-      const idx = this.enemies.findIndex((e) => e.id === tid);
-      if (idx === -1) continue;
-      const enemy = this.enemies[idx]!;
-      this.damageEnemy({
-        enemyIndex: idx,
-        damage: oneHitKill ? enemy.maxHp : waveDmg,
-        sourceX: player.x,
-        sourceY: player.y,
-        knockSpeed: 150,
-        biomeId,
-        dropRateMult,
-        textColor: '#7dd3fc',
-        isSignature: true,
-        suppressChainSplash: true,
-        callbacks,
-        rng,
-      });
-    }
+  private nextEntityId(prefix: string): string {
+    this.entitySeq += 1;
+    return `${prefix}_${this.entitySeq}`;
   }
 
-  private triggerPassiveChainLightning(
-    player: Readonly<PlayerSpatialState>,
-    biomeId: BiomeId,
-    signaturePowerMult: number,
-    signatureMasteryLevel: number,
-    lightningArcsLevel: number,
-    oneHitKill: boolean,
-    dropRateMult: number,
-    callbacks: CombatStepCallbacks,
-    rng: () => number,
-  ): { triggered: boolean; openedBigChest: boolean } {
-    const sig = SIGNATURE_SKILLS_BY_ID.get('chain_lightning');
-    const arcLv = Math.max(0, lightningArcsLevel);
-    const maxJumps =
-      (sig?.params['chainCount'] ?? 5) +
-      Math.max(0, signatureMasteryLevel) +
-      arcLv * 2;
-    const chainRange = (sig?.params['chainRange'] ?? 210) + arcLv * 18;
-    const triggerRange = sig?.params['triggerRange'] ?? 240;
-    const baseDmg = Math.max(
-      1,
-      Math.round(
-        this.playerCombat.damage *
-          (sig?.damageMultiplier ?? 0.55) *
-          Math.max(1, signaturePowerMult) *
-          (1 + arcLv * 0.12),
-      ),
-    );
-
-    // Find nearest initial target (enemy or unbroken Big Chest) around player
-    let firstIdx = -1;
-    let firstDist = triggerRange;
-    for (let i = 0; i < this.enemies.length; i += 1) {
-      const candidate = this.enemies[i]!;
-      const d = Math.hypot(candidate.x - player.x, candidate.y - player.y);
-      if (d <= firstDist) {
-        firstDist = d;
-        firstIdx = i;
-      }
-    }
-
-    let openedBigChest = false;
-    const chestTarget = this.chests.find(
-      (c) =>
-        !c.opened &&
-        Math.hypot(c.x - player.x, c.y - player.y) <= triggerRange,
-    );
-
-    if (firstIdx === -1 && !chestTarget) {
-      return { triggered: false, openedBigChest: false };
-    }
-
-    const points: { x: number; y: number }[] = [{ x: player.x, y: player.y }];
-    let curX = player.x;
-    let curY = player.y;
-    const struckIds = new Set<string>();
-
-    if (firstIdx !== -1) {
-      for (let jump = 0; jump < maxJumps; jump += 1) {
-        let bestIdx = -1;
-        let bestDist = jump === 0 ? triggerRange : chainRange;
-        for (let i = 0; i < this.enemies.length; i += 1) {
-          const candidate = this.enemies[i]!;
-          if (struckIds.has(candidate.id)) continue;
-          const d = Math.hypot(candidate.x - curX, candidate.y - curY);
-          if (d <= bestDist) {
-            bestDist = d;
-            bestIdx = i;
-          }
-        }
-        if (bestIdx === -1) break;
-        const target = this.enemies[bestIdx]!;
-        struckIds.add(target.id);
-        points.push({ x: target.x, y: target.y });
-        curX = target.x;
-        curY = target.y;
-
-        this.damageEnemy({
-          enemyIndex: bestIdx,
-          damage: oneHitKill ? target.maxHp : baseDmg,
-          sourceX: player.x,
-          sourceY: player.y,
-          knockSpeed: 120,
-          biomeId,
-          dropRateMult,
-          textColor: '#38bdf8',
-          isSignature: true,
-          callbacks,
-          rng,
-        });
-      }
-    }
-
-    if (chestTarget && Math.hypot(chestTarget.x - curX, chestTarget.y - curY) <= chainRange + 60) {
-      points.push({ x: chestTarget.x, y: chestTarget.y });
-      if (this.damageChest(chestTarget, baseDmg, oneHitKill, callbacks)) {
-        openedBigChest = true;
-      }
-    }
-
-    if (points.length <= 1) {
-      return { triggered: false, openedBigChest: false };
-    }
-
-    this.lightningBolts.push({
-      points,
-      remainingSec: 0.24,
-      durationSec: 0.24,
-    });
-    callbacks.onPlaySfx('lightning');
-    callbacks.onSignatureTriggered('chain_lightning');
-    return { triggered: true, openedBigChest };
+  private createSignatureHost(): SignatureStepHost {
+    return {
+      enemies: this.enemies,
+      chests: this.chests,
+      slashEffects: this.slashEffects,
+      playerDamage: this.playerCombat.damage,
+      playerAttackRange: this.playerCombat.attackRange,
+      hitFlashEnabled: this.hitFlashEnabled,
+      activeBlessings: this.activeBlessings,
+      nextEntityId: (prefix) => this.nextEntityId(prefix),
+      damageChest: (chest, damage, oneHitKill, callbacks) =>
+        this.damageChest(chest, damage, oneHitKill, callbacks),
+      damageEnemy: (opts) => this.damageEnemy(opts),
+    };
   }
 
   private updateSignatureSkills(
@@ -2425,468 +2028,18 @@ export class CombatSystem implements IGameSystem {
     callbacks: CombatStepCallbacks,
     rng: () => number,
   ): { changed: boolean; openedBigChest: boolean } {
-    let changed = false;
-    let openedBigChest = false;
-    const unlocked = stats.unlockedSignatureSkills;
-    const powerMult = Math.max(1, stats.signaturePowerMult);
-    const cdMult = Math.max(0.45, stats.signatureCooldownMult);
-    const mastery = Math.max(0, stats.signatureMasteryLevel);
-    const lightningArcsLv = Math.max(0, stats.lightningArcsLevel);
-    const rollingTurboLv = Math.max(0, stats.rollingTurboLevel);
-    const hammerQuakeLv = Math.max(0, stats.hammerQuakeLevel);
-    const spatulaStormLv = Math.max(0, stats.spatulaStormLevel);
-
-    // Signature Skill #1: Chain Lightning (true passive periodic auto-arc; mastery +1 jump, lightningArcs +2 jumps & +25% dmg/lv!)
-    if (unlocked.includes('chain_lightning')) {
-      this.chainLightningCooldownSec = Math.max(
-        0,
-        this.chainLightningCooldownSec - dtSec,
-      );
-      if (this.chainLightningCooldownSec <= 0) {
-        const res = this.triggerPassiveChainLightning(
-          player,
-          biomeId,
-          powerMult,
-          mastery,
-          lightningArcsLv,
-          oneHitKill,
-          dropRateMult,
-          callbacks,
-          rng,
-        );
-        if (res.triggered) {
-          const sig = SIGNATURE_SKILLS_BY_ID.get('chain_lightning');
-          this.chainLightningCooldownSec = (sig?.baseCooldownSec ?? 2.2) * cdMult;
-          this.fireGrandBladeWave(
-            player,
-            biomeId,
-            powerMult,
-            oneHitKill,
-            dropRateMult,
-            callbacks,
-            rng,
-          );
-          changed = true;
-          if (res.openedBigChest) {
-            openedBigChest = true;
-          }
-        }
-      }
-    }
-
-    // Signature Skill #2: Rolling Pin (wall-bouncing + triggers Adrenaline Boost; rollingTurbo boosts width, CD & Adrenaline duration!)
-    if (unlocked.includes('rolling_pin')) {
-      this.rollingPinCooldownSec -= dtSec;
-      if (this.rollingPinCooldownSec <= 0) {
-        const sig = SIGNATURE_SKILLS_BY_ID.get('rolling_pin');
-        const turboCdMult = Math.max(0.55, 1 - rollingTurboLv * 0.12);
-        this.rollingPinCooldownSec =
-          (sig?.baseCooldownSec ?? 4.5) * cdMult * turboCdMult;
-        const speed = (sig?.params['speed'] ?? 360) * (1 + rollingTurboLv * 0.08);
-        const width =
-          ((sig?.params['width'] ?? 88) + mastery * 12) *
-          (1 + rollingTurboLv * 0.22);
-        const maxDist =
-          (sig?.params['travelDistance'] ?? 760) +
-          mastery * 60 +
-          rollingTurboLv * 90;
-        const dmg = Math.max(
-          1,
-          Math.round(
-            this.playerCombat.damage * (sig?.damageMultiplier ?? 1.6) * powerMult,
-          ),
-        );
-
-        this.entitySeq += 1;
-        this.rollingPins.push({
-          id: `pin_${this.entitySeq}`,
-          x: player.x + Math.cos(player.aimAngleRad) * 28,
-          y: player.y + Math.sin(player.aimAngleRad) * 28,
-          vx: Math.cos(player.aimAngleRad) * speed,
-          vy: Math.sin(player.aimAngleRad) * speed,
-          angleRad: player.aimAngleRad,
-          halfWidth: width / 2,
-          damage: dmg,
-          traveledDist: 0,
-          maxDist,
-          hitEnemyIds: new Set(),
-        });
-        // Original Chef Knight synergy: throwing Rolling Pin grants Adrenaline Boost (+0.8s/lv with Rolling Turbo!)
-        const adrenalineSec = 3.0 + rollingTurboLv * 0.8;
-        this.adrenalineTimerSec = Math.max(this.adrenalineTimerSec, adrenalineSec);
-        callbacks.onFloatingText(
-          player.x,
-          player.y - player.radius - 22,
-          '⚡ 肾上腺素加速！',
-          '#fde047',
-        );
-        callbacks.onPlaySfx('rolling_pin');
-        callbacks.onSignatureTriggered('rolling_pin');
-        this.fireGrandBladeWave(
-          player,
-          biomeId,
-          powerMult,
-          oneHitKill,
-          dropRateMult,
-          callbacks,
-          rng,
-        );
-        changed = true;
-      }
-    }
-
-    // Advance active Rolling Pin projectiles with arena wall & pillar bouncing
-    const pinPad = 18;
-    const minPinX = (layout.walkableMinX ?? layout.wallThickness) + pinPad;
-    const maxPinX = (layout.walkableMaxX ?? layout.width - layout.wallThickness) - pinPad;
-    const minPinY = (layout.walkableMinY ?? layout.wallThickness) + pinPad;
-    const maxPinY = (layout.walkableMaxY ?? layout.height - layout.wallThickness) - pinPad;
-
-    for (let i = this.rollingPins.length - 1; i >= 0; i -= 1) {
-      const pin = this.rollingPins[i]!;
-      const dx = pin.vx * dtSec;
-      const dy = pin.vy * dtSec;
-      pin.x += dx;
-      pin.y += dy;
-      pin.traveledDist += Math.hypot(dx, dy);
-
-      let bounced = false;
-      if (pin.x < minPinX || pin.x > maxPinX) {
-        pin.vx = -pin.vx;
-        pin.x = Math.max(minPinX, Math.min(maxPinX, pin.x));
-        bounced = true;
-      }
-      if (pin.y < minPinY || pin.y > maxPinY) {
-        pin.vy = -pin.vy;
-        pin.y = Math.max(minPinY, Math.min(maxPinY, pin.y));
-        bounced = true;
-      }
-      for (const obs of layout.obstacles) {
-        if (!obs.solid) continue;
-        if (distancePointToRect(pin.x, pin.y, obs) <= pinPad) {
-          const cx = obs.x + obs.width / 2;
-          const cy = obs.y + obs.height / 2;
-          const overlapX = obs.width / 2 + pinPad - Math.abs(pin.x - cx);
-          const overlapY = obs.height / 2 + pinPad - Math.abs(pin.y - cy);
-          if (overlapX < overlapY) {
-            pin.vx = -pin.vx;
-            pin.x += pin.x < cx ? -overlapX : overlapX;
-          } else {
-            pin.vy = -pin.vy;
-            pin.y += pin.y < cy ? -overlapY : overlapY;
-          }
-          bounced = true;
-          break;
-        }
-      }
-      if (bounced) {
-        pin.angleRad = Math.atan2(pin.vy, pin.vx);
-        pin.hitEnemyIds.clear();
-        callbacks.onPlaySfx('hit');
-        callbacks.onParticles?.({
-          x: pin.x,
-          y: pin.y,
-          color: '#fbbf24',
-          count: 7,
-          speed: 140,
-          size: 4,
-          lifeSec: 0.25,
-          shape: 'spark',
-        });
-      }
-
-      for (const chest of this.chests) {
-        if (chest.opened) continue;
-        if (pin.hitEnemyIds.has(chest.id)) continue;
-        if (Math.hypot(chest.x - pin.x, chest.y - pin.y) <= pin.halfWidth + chest.radius) {
-          pin.hitEnemyIds.add(chest.id);
-          if (this.damageChest(chest, pin.damage, oneHitKill, callbacks)) {
-            openedBigChest = true;
-          }
-          changed = true;
-        }
-      }
-
-      for (let eIdx = this.enemies.length - 1; eIdx >= 0; eIdx -= 1) {
-        const enemy = this.enemies[eIdx]!;
-        if (pin.hitEnemyIds.has(enemy.id)) continue;
-        if (Math.hypot(enemy.x - pin.x, enemy.y - pin.y) <= pin.halfWidth + enemy.radius) {
-          pin.hitEnemyIds.add(enemy.id);
-          this.damageEnemy({
-            enemyIndex: eIdx,
-            damage: oneHitKill ? enemy.maxHp : pin.damage,
-            sourceX: pin.x - pin.vx * 0.05,
-            sourceY: pin.y - pin.vy * 0.05,
-            knockSpeed: 310,
-            biomeId,
-            dropRateMult,
-            textColor: '#fdba74',
-            isSignature: true,
-            callbacks,
-            rng,
-          });
-          changed = true;
-        }
-      }
-
-      if (pin.traveledDist >= pin.maxDist) {
-        this.rollingPins.splice(i, 1);
-      }
-    }
-
-    // Signature Skill #3: Schnitzel Hammer (parabolic throw -> heavy AoE; hammerQuake boosts radius +24%/lv & dmg +30%/lv; Lv3 throws 2!)
-    if (unlocked.includes('schnitzel_hammer')) {
-      this.hammerCooldownSec -= dtSec;
-      if (this.hammerCooldownSec <= 0) {
-        const sig = SIGNATURE_SKILLS_BY_ID.get('schnitzel_hammer');
-        this.hammerCooldownSec = (sig?.baseCooldownSec ?? 5.5) * cdMult;
-        const radius = Math.round(
-          ((sig?.params['radius'] ?? 135) + mastery * 8) *
-            (1 + hammerQuakeLv * 0.24),
-        );
-        const knock = sig?.params['knockbackForce'] ?? 320;
-        const dmg = Math.max(
-          1,
-          Math.round(
-            this.playerCombat.damage *
-              (sig?.damageMultiplier ?? 1.05) *
-              powerMult *
-              (1 + hammerQuakeLv * 0.12),
-          ),
-        );
-
-        const candidates: { x: number; y: number }[] = [];
-        for (const e of this.enemies) {
-          if (Math.hypot(e.x - player.x, e.y - player.y) <= 440) {
-            candidates.push({ x: e.x, y: e.y });
-          }
-        }
-        if (candidates.length === 0) {
-          for (const c of this.chests) {
-            if (!c.opened && Math.hypot(c.x - player.x, c.y - player.y) <= 440) {
-              candidates.push({ x: c.x, y: c.y });
-            }
-          }
-        }
-
-        const throwCount = mastery >= 3 || hammerQuakeLv >= 3 ? 2 : 1;
-        const margin = layout.wallThickness + 28;
-        for (let tIdx = 0; tIdx < throwCount; tIdx += 1) {
-          let targetX: number;
-          let targetY: number;
-          if (candidates.length > 0) {
-            const pickedIdx = Math.floor(rng() * candidates.length);
-            const picked = candidates.splice(pickedIdx, 1)[0]!;
-            targetX = picked.x;
-            targetY = picked.y;
-          } else {
-            const angle = rng() * Math.PI * 2;
-            const dist = 130 + rng() * 110;
-            targetX = player.x + Math.cos(angle) * dist;
-            targetY = player.y + Math.sin(angle) * dist;
-          }
-
-          targetX = Math.max(margin, Math.min(layout.width - margin, targetX));
-          targetY = Math.max(margin, Math.min(layout.height - margin, targetY));
-
-          this.entitySeq += 1;
-          this.thrownHammers.push({
-            id: `hammer_${this.entitySeq}`,
-            startX: player.x,
-            startY: player.y,
-            targetX,
-            targetY,
-            x: player.x,
-            y: player.y,
-            arcHeight: 0,
-            spinRad: tIdx * 1.4,
-            elapsedSec: 0,
-            flightDurationSec: 0.4 + tIdx * 0.08,
-            radius,
-            damage: dmg,
-            knockbackForce: knock,
-          });
-        }
-        callbacks.onPlaySfx('swing');
-        callbacks.onSignatureTriggered('schnitzel_hammer');
-        this.fireGrandBladeWave(
-          player,
-          biomeId,
-          powerMult,
-          oneHitKill,
-          dropRateMult,
-          callbacks,
-          rng,
-        );
-        changed = true;
-      }
-    }
-
-    // Advance in-flight Thrown Schnitzel Hammers along parabolic arc -> detonate on landing
-    for (let hIdx = this.thrownHammers.length - 1; hIdx >= 0; hIdx -= 1) {
-      const hammer = this.thrownHammers[hIdx]!;
-      hammer.elapsedSec += dtSec;
-      const t = Math.min(1, hammer.elapsedSec / Math.max(0.05, hammer.flightDurationSec));
-      hammer.x = hammer.startX + (hammer.targetX - hammer.startX) * t;
-      hammer.y = hammer.startY + (hammer.targetY - hammer.startY) * t;
-      hammer.arcHeight = Math.sin(t * Math.PI) * 96;
-      hammer.spinRad += dtSec * 16;
-
-      if (t >= 1) {
-        this.thrownHammers.splice(hIdx, 1);
-        const sx = hammer.targetX;
-        const sy = hammer.targetY;
-        this.hammerSlams.push({
-          x: sx,
-          y: sy,
-          radius: hammer.radius,
-          elapsedSec: 0,
-          durationSec: 0.34,
-        });
-
-        for (const chest of this.chests) {
-          if (chest.opened) continue;
-          if (Math.hypot(chest.x - sx, chest.y - sy) <= hammer.radius + chest.radius) {
-            if (this.damageChest(chest, hammer.damage, oneHitKill, callbacks)) {
-              openedBigChest = true;
-            }
-          }
-        }
-
-        const slamTargetIds: string[] = [];
-        for (const enemy of this.enemies) {
-          if (Math.hypot(enemy.x - sx, enemy.y - sy) <= hammer.radius + enemy.radius) {
-            slamTargetIds.push(enemy.id);
-          }
-        }
-        for (const tid of slamTargetIds) {
-          const eIdx = this.enemies.findIndex((e) => e.id === tid);
-          if (eIdx === -1) continue;
-          const enemy = this.enemies[eIdx]!;
-          this.damageEnemy({
-            enemyIndex: eIdx,
-            damage: oneHitKill ? enemy.maxHp : hammer.damage,
-            sourceX: sx,
-            sourceY: sy,
-            knockSpeed: hammer.knockbackForce,
-            biomeId,
-            dropRateMult,
-            textColor: '#fb923c',
-            isSignature: true,
-            callbacks,
-            rng,
-          });
-        }
-
-        callbacks.onPlaySfx('hammer', sx);
-        callbacks.onCameraShake(7.5, 0.22);
-        callbacks.onShockwave?.({
-          x: sx,
-          y: sy,
-          radius: hammer.radius * 1.1,
-          color: '#fb923c',
-          durationSec: 0.34,
-        });
-        callbacks.onDecal?.({
-          x: sx,
-          y: sy + 4,
-          radius: hammer.radius * 0.52,
-          color: '#f97316',
-          kind: 'crack',
-        });
-        if (this.hitFlashEnabled) {
-          callbacks.onHitStop(0.042);
-        }
-        callbacks.onParticles?.({
-          x: sx,
-          y: sy,
-          color: '#fb923c',
-          count: 18,
-          speed: 220,
-          size: 5.5,
-          lifeSec: 0.45,
-          shape: 'spark',
-        });
-        changed = true;
-      }
-    }
-
-    // Signature Skill #4: Spinning Spatulas (passive orbiting blades; spatulaStorm adds +1 blade & +20% spin speed/lv!)
-    if (unlocked.includes('spinning_spatulas')) {
-      const sig = SIGNATURE_SKILLS_BY_ID.get('spinning_spatulas');
-      const angSpeed =
-        (sig?.params['angularSpeedRad'] ?? 3.8) * (1 + spatulaStormLv * 0.2);
-      const hitCd = sig?.params['hitCooldownSec'] ?? 0.35;
-      const dmg = Math.max(
-        1,
-        Math.round(
-          this.playerCombat.damage * (sig?.damageMultiplier ?? 0.7) * powerMult,
-        ),
-      );
-
-      this.spatulaAngleRad =
-        (this.spatulaAngleRad + angSpeed * dtSec) % (Math.PI * 2);
-
-      for (const [eid, rem] of this.spatulaHitCooldowns.entries()) {
-        if (rem - dtSec <= 0) {
-          this.spatulaHitCooldowns.delete(eid);
-        } else {
-          this.spatulaHitCooldowns.set(eid, rem - dtSec);
-        }
-      }
-
-      const spatulas = this.getOrbitingSpatulas(
-        player.x,
-        player.y,
-        unlocked,
-        mastery,
-        spatulaStormLv,
-      );
-      for (const sp of spatulas) {
-        for (const chest of this.chests) {
-          if (chest.opened) continue;
-          if (this.spatulaHitCooldowns.has(chest.id)) continue;
-          if (
-            Math.hypot(chest.x - sp.x, chest.y - sp.y) <=
-            SPATULA_HIT_RADIUS + chest.radius
-          ) {
-            this.spatulaHitCooldowns.set(chest.id, hitCd);
-            if (this.damageChest(chest, dmg, oneHitKill, callbacks)) {
-              openedBigChest = true;
-            }
-            changed = true;
-          }
-        }
-
-        for (let eIdx = this.enemies.length - 1; eIdx >= 0; eIdx -= 1) {
-          const enemy = this.enemies[eIdx]!;
-          if (this.spatulaHitCooldowns.has(enemy.id)) continue;
-          if (
-            Math.hypot(enemy.x - sp.x, enemy.y - sp.y) <=
-            SPATULA_HIT_RADIUS + enemy.radius
-          ) {
-            this.spatulaHitCooldowns.set(enemy.id, hitCd);
-            this.damageEnemy({
-              enemyIndex: eIdx,
-              damage: oneHitKill ? enemy.maxHp : dmg,
-              sourceX: player.x,
-              sourceY: player.y,
-              knockSpeed: 165,
-              biomeId,
-              dropRateMult,
-              textColor: '#a7f3d0',
-              isSignature: true,
-              callbacks,
-              rng,
-            });
-            callbacks.onSignatureTriggered('spinning_spatulas');
-            changed = true;
-          }
-        }
-      }
-    }
-
-    return { changed, openedBigChest };
+    return this.signatureSkills.update({
+      host: this.createSignatureHost(),
+      dtSec,
+      layout,
+      player,
+      biomeId,
+      stats,
+      oneHitKill,
+      dropRateMult,
+      callbacks,
+      rng,
+    });
   }
 
   private updateTraps(
@@ -2900,229 +2053,18 @@ export class CombatSystem implements IGameSystem {
     if (this.playerTrapSlowTimerSec > 0) {
       this.playerTrapSlowTimerSec = Math.max(0, this.playerTrapSlowTimerSec - dtSec);
     }
-    let defeated = false;
-    for (const trap of this.traps) {
-      if (trap.mechanic === 'none' || trap.mechanic === 'carnivorous_ambush') {
-        continue;
-      }
-
-      trap.phaseTimerSec -= dtSec;
-      if (trap.phase === 'cooldown' && trap.phaseTimerSec <= 0) {
-        trap.phase = 'telegraph';
-        trap.phaseTimerSec = trap.telegraphSec;
-        trap.hasFiredBurst = false;
-
-        // Dynamic floor hazards pick a fresh walkable target near the player's zone each cycle
-        if (
-          trap.mechanic === 'falling_rock' ||
-          trap.mechanic === 'lava_geyser' ||
-          trap.mechanic === 'ice_spike_zone' ||
-          trap.mechanic === 'boiling_wax_drop' ||
-          trap.mechanic === 'starfall_beam'
-        ) {
-          const pad = trap.radius + 16;
-          const minX = (layout.walkableMinX ?? layout.wallThickness) + pad;
-          const maxX = Math.max(
-            minX + 1,
-            (layout.walkableMaxX ?? layout.width - layout.wallThickness) - pad,
-          );
-          const minY = (layout.walkableMinY ?? layout.wallThickness) + pad;
-          const maxY = Math.max(
-            minY + 1,
-            (layout.walkableMaxY ?? layout.height - layout.wallThickness) - pad,
-          );
-          const offsetAngle = rng() * Math.PI * 2;
-          const offsetDist =
-            trap.mechanic === 'lava_geyser'
-              ? 85 + rng() * 220
-              : 70 + rng() * 210;
-          const candX = player.x + Math.cos(offsetAngle) * offsetDist;
-          const candY = player.y + Math.sin(offsetAngle) * offsetDist;
-          trap.x = Math.max(minX, Math.min(maxX, candX));
-          trap.y = Math.max(minY, Math.min(maxY, candY));
-        }
-      } else if (trap.phase === 'telegraph' && trap.phaseTimerSec <= 0) {
-        trap.phase = 'active';
-        trap.phaseTimerSec = trap.activeSec;
-      } else if (trap.phase === 'active' && trap.phaseTimerSec <= 0) {
-        trap.phase = 'cooldown';
-        trap.phaseTimerSec = Math.max(
-          1.2,
-          trap.intervalSec - trap.telegraphSec - trap.activeSec,
-        );
-      }
-
-      if (trap.phase !== 'active') {
-        continue;
-      }
-
-      if (trap.mechanic === 'sewer_stream') {
-        // Check if player overlaps the oriented rectangular water lane from (x, y) along (dirX, dirY)
-        const relX = player.x - trap.x;
-        const relY = player.y - trap.y;
-        const along = relX * trap.dirX + relY * trap.dirY;
-        const perp = Math.abs(relX * -trap.dirY + relY * trap.dirX);
-        if (
-          along >= -player.radius * 0.4 &&
-          along <= trap.length + player.radius * 0.4 &&
-          perp <= trap.halfWidth + player.radius * 0.45
-        ) {
-          // Gentle downstream water current push (matches original Sewer Stream feel)
-          callbacks.onTrapPushPlayer?.(
-            trap.dirX * SEWER_STREAM_PUSH_SPEED * dtSec,
-            trap.dirY * SEWER_STREAM_PUSH_SPEED * dtSec,
-          );
-          if (
-            trap.damage > 0 &&
-            this.damagePlayer(trap.damage, player, godMode, callbacks)
-          ) {
-            defeated = true;
-          }
-        }
-      } else if (trap.mechanic === 'falling_rock') {
-        // Single crisp boulder slam upon impact with crystal debris & camera shake
-        if (!trap.hasFiredBurst) {
-          trap.hasFiredBurst = true;
-          callbacks.onPlaySfx('hammer');
-          callbacks.onCameraShake(5.4, 0.22);
-          callbacks.onParticles?.({
-            x: trap.x,
-            y: trap.y,
-            color: '#f472b6',
-            count: 20,
-            speed: 215,
-            size: 6,
-            lifeSec: 0.48,
-            shape: 'spark',
-          });
-          if (trap.damage > 0) {
-            const dist = Math.hypot(player.x - trap.x, player.y - trap.y);
-            if (dist <= trap.radius + player.radius * 0.5) {
-              if (this.damagePlayer(trap.damage, player, godMode, callbacks)) {
-                defeated = true;
-              }
-            }
-          }
-        }
-      } else if (trap.mechanic === 'lava_geyser') {
-        // Biome 5 Lava Geyser: bursts upward with molten sparks, stays hazardous during active window (25 dmg = 1 hat)
-        if (!trap.hasFiredBurst) {
-          trap.hasFiredBurst = true;
-          callbacks.onPlaySfx('hammer', trap.x);
-          callbacks.onCameraShake(4.4, 0.18);
-          callbacks.onParticles?.({
-            x: trap.x,
-            y: trap.y,
-            color: '#f97316',
-            count: 18,
-            speed: 200,
-            size: 5.5,
-            lifeSec: 0.46,
-            shape: 'spark',
-          });
-        }
-        if (trap.damage > 0) {
-          const dist = Math.hypot(player.x - trap.x, player.y - trap.y);
-          if (dist <= trap.radius + player.radius * 0.45) {
-            if (this.damagePlayer(trap.damage, player, godMode, callbacks)) {
-              defeated = true;
-            }
-          }
-        }
-      } else if (trap.mechanic === 'ice_spike_zone') {
-        // Biome 6 Ice Spike Zone: shatters upward from frost runes, deals strictly 25 dmg (1 hat) during active window
-        if (!trap.hasFiredBurst) {
-          trap.hasFiredBurst = true;
-          callbacks.onPlaySfx('crit', trap.x);
-          callbacks.onCameraShake(3.8, 0.16);
-          callbacks.onParticles?.({
-            x: trap.x,
-            y: trap.y,
-            color: '#7dd3fc',
-            count: 16,
-            speed: 190,
-            size: 5,
-            lifeSec: 0.42,
-            shape: 'spark',
-          });
-        }
-        if (trap.damage > 0) {
-          const dist = Math.hypot(player.x - trap.x, player.y - trap.y);
-          if (dist <= trap.radius + player.radius * 0.45) {
-            if (this.damagePlayer(trap.damage, player, godMode, callbacks)) {
-              defeated = true;
-            }
-          }
-        }
-      } else if (trap.mechanic === 'boiling_wax_drop') {
-        // Biome 7 Boiling Wax Drop: discrete 25-HP splash on initial impact, then lingers as a harmless -22% sticky honey puddle
-        const dist = Math.hypot(player.x - trap.x, player.y - trap.y);
-        if (!trap.hasFiredBurst) {
-          trap.hasFiredBurst = true;
-          callbacks.onPlaySfx('kill_splash', trap.x);
-          callbacks.onCameraShake(3.6, 0.16);
-          callbacks.onShockwave?.({
-            x: trap.x,
-            y: trap.y,
-            radius: trap.radius * 1.15,
-            color: '#fbbf24',
-            durationSec: 0.3,
-          });
-          callbacks.onParticles?.({
-            x: trap.x,
-            y: trap.y,
-            color: '#fbbf24',
-            count: 18,
-            speed: 185,
-            size: 5.5,
-            lifeSec: 0.44,
-            shape: 'circle',
-          });
-          if (trap.damage > 0 && dist <= trap.radius + player.radius * 0.45) {
-            if (this.damagePlayer(trap.damage, player, godMode, callbacks)) {
-              defeated = true;
-            }
-          }
-        }
-        // Lingering golden honey puddle applies gentle -22% move slow with ZERO extra damage
-        if (dist <= trap.radius + player.radius * 0.4) {
-          this.playerTrapSlowTimerSec = Math.max(this.playerTrapSlowTimerSec, 0.16);
-        }
-      } else if (trap.mechanic === 'starfall_beam') {
-        // Biome 8 Starfall Beam: celestial star-pillar descends after astral rune telegraph (strictly 25 dmg = 1 hat)
-        if (!trap.hasFiredBurst) {
-          trap.hasFiredBurst = true;
-          callbacks.onPlaySfx('crit', trap.x);
-          callbacks.onCameraShake(4.2, 0.18);
-          callbacks.onShockwave?.({
-            x: trap.x,
-            y: trap.y,
-            radius: trap.radius * 1.25,
-            color: '#c084fc',
-            durationSec: 0.34,
-          });
-          callbacks.onParticles?.({
-            x: trap.x,
-            y: trap.y,
-            color: '#fde047',
-            count: 20,
-            speed: 210,
-            size: 5,
-            lifeSec: 0.46,
-            shape: 'spark',
-          });
-        }
-        if (trap.damage > 0) {
-          const dist = Math.hypot(player.x - trap.x, player.y - trap.y);
-          if (dist <= trap.radius + player.radius * 0.42) {
-            if (this.damagePlayer(trap.damage, player, godMode, callbacks)) {
-              defeated = true;
-            }
-          }
-        }
-      }
-    }
-    return defeated;
+    return updateActiveTraps(this.traps, {
+      dtSec,
+      layout,
+      player,
+      godMode,
+      callbacks,
+      rng,
+      damagePlayer: (amount) => this.damagePlayer(amount, player, godMode, callbacks),
+      applyPlayerTrapSlow: (durationSec) => {
+        this.playerTrapSlowTimerSec = Math.max(this.playerTrapSlowTimerSec, durationSec);
+      },
+    });
   }
 
   private updateEnemyProjectiles(
@@ -3211,11 +2153,7 @@ export class CombatSystem implements IGameSystem {
   }
 
   /** Bursts 3 radial ingredient drops + 1 guaranteed Seasoning Bag pickup when a Golden Elite falls. */
-  private spawnEliteLootBurst(
-    enemy: EnemyEntity,
-    dropRateMult: number,
-    rng: () => number,
-  ): void {
+  private spawnEliteLootBurst(enemy: EnemyEntity, dropRateMult: number, rng: () => number): void {
     const burstCount = ELITE_ENEMY_CONFIG.ingredientBurstCount;
     const baseAngle = rng() * Math.PI * 2;
     for (let i = 0; i < burstCount; i += 1) {
@@ -3241,11 +2179,7 @@ export class CombatSystem implements IGameSystem {
   }
 
   /** Bursts 5 radial high-tier ingredients + 2 guaranteed Seasoning Bags when a Layer 4 Biome Boss falls. */
-  private spawnBossLootBurst(
-    enemy: EnemyEntity,
-    dropRateMult: number,
-    rng: () => number,
-  ): void {
+  private spawnBossLootBurst(enemy: EnemyEntity, dropRateMult: number, rng: () => number): void {
     const bossDef = enemy.bossId ? BIOME_BOSSES_BY_ID.get(enemy.bossId) : null;
     const burstCount = bossDef?.burstIngredientCount ?? 5;
     const baseAngle = rng() * Math.PI * 2;
@@ -3272,59 +2206,6 @@ export class CombatSystem implements IGameSystem {
     }
   }
 
-  private fireBossProjectileRing(
-    boss: EnemyEntity,
-    count: number,
-    speed: number,
-    damage: number,
-    color: string,
-    startAngleRad: number,
-  ): void {
-    for (let k = 0; k < count; k += 1) {
-      const a = startAngleRad + (k * Math.PI * 2) / count;
-      this.entitySeq += 1;
-      this.enemyProjectiles.push({
-        id: `boss_proj_${this.entitySeq}`,
-        x: boss.x + Math.cos(a) * (boss.radius * 0.6),
-        y: boss.y + Math.sin(a) * (boss.radius * 0.6),
-        vx: Math.cos(a) * speed,
-        vy: Math.sin(a) * speed,
-        radius: 10,
-        damage,
-        color,
-        remainingSec: 3.1,
-      });
-    }
-  }
-
-  private fireBossProjectileFan(
-    boss: EnemyEntity,
-    centerAngleRad: number,
-    count: number,
-    spreadRad: number,
-    speed: number,
-    damage: number,
-    color: string,
-  ): void {
-    const half = count > 1 ? spreadRad * 0.5 : 0;
-    for (let k = 0; k < count; k += 1) {
-      const t = count > 1 ? k / (count - 1) : 0.5;
-      const a = centerAngleRad - half + t * spreadRad;
-      this.entitySeq += 1;
-      this.enemyProjectiles.push({
-        id: `boss_proj_${this.entitySeq}`,
-        x: boss.x + Math.cos(a) * (boss.radius * 0.65),
-        y: boss.y + Math.sin(a) * (boss.radius * 0.65),
-        vx: Math.cos(a) * speed,
-        vy: Math.sin(a) * speed,
-        radius: 10,
-        damage,
-        color,
-        remainingSec: 2.9,
-      });
-    }
-  }
-
   private updateEnemies(
     dtSec: number,
     layout: SceneLayout,
@@ -3333,543 +2214,20 @@ export class CombatSystem implements IGameSystem {
     callbacks: CombatStepCallbacks,
     rng: () => number,
   ): boolean {
-    const knockbackDecay = Math.exp(-12 * dtSec);
-    const count = this.enemies.length;
-    let defeated = false;
-
-    // Rebuild 64px SpatialHash once per step for O(n) neighbor separation
-    this.enemyGrid.rebuild(this.enemies);
-
-    for (let i = 0; i < count; i += 1) {
-      const enemy = this.enemies[i]!;
-      const def = ENEMIES_BY_ID.get(enemy.defId);
-      if (enemy.spawnAgeSec !== undefined && enemy.spawnAgeSec < 1) {
-        enemy.spawnAgeSec += dtSec;
-      }
-      if (enemy.hitFlashTimerSec > 0) {
-        enemy.hitFlashTimerSec = Math.max(0, enemy.hitFlashTimerSec - dtSec);
-      }
-
-      const toPlayerX = player.x - enemy.x;
-      const toPlayerY = player.y - enemy.y;
-      const distToPlayer = Math.hypot(toPlayerX, toPlayerY);
-
-      let desiredVx = 0;
-      let desiredVy = 0;
-
-      // === Layer 4 Biome Mini-Boss 3-phase skill AI (idle -> telegraph -> executing) ===
-      if (enemy.isBoss && enemy.bossId) {
-        const bossDef = BIOME_BOSSES_BY_ID.get(enemy.bossId);
-        const phase = enemy.bossSkillPhase ?? 'idle';
-        const timer = (enemy.bossSkillTimerSec ?? 1.2) - dtSec;
-        enemy.bossSkillTimerSec = timer;
-        const pattern = bossDef?.pattern ?? 'spore_ring';
-        const skillDmg = bossDef?.skillDamage ?? 25;
-        const projColor = bossDef?.projectileColor ?? '#fde047';
-        const skillIdx = enemy.bossSkillCount ?? 0;
-
-        const isChargeSkill =
-          pattern === 'charge_slam' ||
-          pattern === 'frost_charge' ||
-          (pattern === 'hybrid_volley' && skillIdx % 2 === 1);
-
-        if (phase === 'idle') {
-          enemy.chargePhase = 'idle';
-          // Regal medium-range stalking orbit around the chef
-          if (distToPlayer > 1e-3) {
-            if (distToPlayer > 175) {
-              desiredVx = (toPlayerX / distToPlayer) * enemy.moveSpeed;
-              desiredVy = (toPlayerY / distToPlayer) * enemy.moveSpeed;
-            } else if (distToPlayer < 105) {
-              desiredVx = (-toPlayerX / distToPlayer) * enemy.moveSpeed * 0.45;
-              desiredVy = (-toPlayerY / distToPlayer) * enemy.moveSpeed * 0.45;
-            } else {
-              // Gentle lateral strut
-              const side = skillIdx % 2 === 0 ? 1 : -1;
-              desiredVx = (-toPlayerY / distToPlayer) * enemy.moveSpeed * 0.55 * side;
-              desiredVy = (toPlayerX / distToPlayer) * enemy.moveSpeed * 0.55 * side;
-            }
-          }
-
-          if (timer <= 0 && distToPlayer > 1e-3) {
-            enemy.bossSkillPhase = 'telegraph';
-            enemy.chargePhase = 'telegraph';
-            enemy.bossSkillTimerSec = bossDef?.telegraphSec ?? 0.8;
-            enemy.chargeDirX = toPlayerX / distToPlayer;
-            enemy.chargeDirY = toPlayerY / distToPlayer;
-            callbacks.onPlaySfx('timer_tick', enemy.x);
-          }
-        } else if (phase === 'telegraph') {
-          // Hold position while flashing clear telegraph warning on ground
-          if (timer <= 0) {
-            enemy.bossSkillPhase = 'executing';
-            enemy.chargePhase = isChargeSkill ? 'dashing' : 'idle';
-            enemy.bossSkillCount = skillIdx + 1;
-            const aimAngle = Math.atan2(enemy.chargeDirY, enemy.chargeDirX);
-
-            if (pattern === 'spore_ring') {
-              this.fireBossProjectileRing(enemy, 6, 175, skillDmg, projColor, aimAngle);
-              callbacks.onShockwave?.({
-                x: enemy.x,
-                y: enemy.y,
-                radius: enemy.radius * 2.5,
-                color: projColor,
-                durationSec: 0.34,
-              });
-              callbacks.onPlaySfx('kill_pop', enemy.x);
-              enemy.bossSkillTimerSec = 0.42;
-            } else if (pattern === 'ink_fan') {
-              this.fireBossProjectileFan(enemy, aimAngle, 3, 0.72, 195, skillDmg, projColor);
-              callbacks.onPlaySfx('kill_splash', enemy.x);
-              // Side-glide away briefly
-              enemy.chargeDirX = -Math.sin(aimAngle);
-              enemy.chargeDirY = Math.cos(aimAngle);
-              enemy.bossSkillTimerSec = 0.44;
-            } else if (pattern === 'flame_breath') {
-              this.fireBossProjectileFan(enemy, aimAngle, 5, 1.05, 210, skillDmg, projColor);
-              callbacks.onShockwave?.({
-                x: enemy.x,
-                y: enemy.y,
-                radius: enemy.radius * 2.3,
-                color: '#fb923c',
-                durationSec: 0.32,
-              });
-              callbacks.onPlaySfx('hammer', enemy.x);
-              enemy.bossSkillTimerSec = 0.45;
-            } else if (pattern === 'hybrid_volley' && !isChargeSkill) {
-              this.fireBossProjectileRing(enemy, 5, 195, skillDmg, projColor, aimAngle);
-              callbacks.onPlaySfx('kill_pop', enemy.x);
-              enemy.bossSkillTimerSec = 0.42;
-            } else if (pattern === 'honey_barrage') {
-              // Biome 7 Boss (Honey Queen): 6 controllable amber honey-wax orbs in alternating weave + golden shockwave
-              const ringOffset = skillIdx % 2 === 0 ? aimAngle : aimAngle + Math.PI / 6;
-              this.fireBossProjectileRing(enemy, 6, 172, skillDmg, projColor, ringOffset);
-              callbacks.onShockwave?.({
-                x: enemy.x,
-                y: enemy.y,
-                radius: enemy.radius * 2.55,
-                color: '#fbbf24',
-                durationSec: 0.34,
-              });
-              callbacks.onParticles?.({
-                x: enemy.x,
-                y: enemy.y,
-                color: '#fbbf24',
-                count: 16,
-                speed: 175,
-                size: 5,
-                lifeSec: 0.42,
-                shape: 'circle',
-              });
-              callbacks.onPlaySfx('kill_splash', enemy.x);
-              // Gentle regal hover side-glide
-              const side = skillIdx % 2 === 0 ? 1 : -1;
-              enemy.chargeDirX = -Math.sin(aimAngle) * side;
-              enemy.chargeDirY = Math.cos(aimAngle) * side;
-              enemy.bossSkillTimerSec = 0.46;
-            } else if (pattern === 'star_cross_beam') {
-              // Biome 8 Boss (Starlight Maitre): 4-arm alternating + / × celestial cross slash (310px, 25 HP) + 4 trailing star orbs
-              const crossBaseAngle = skillIdx % 2 === 0 ? 0 : Math.PI / 4;
-              const beamLen = 310;
-              const beamHalfW = 26;
-              let hitByCross = false;
-              for (let k = 0; k < 4; k += 1) {
-                const a = crossBaseAngle + (k * Math.PI) / 2;
-                const ca = Math.cos(a);
-                const sa = Math.sin(a);
-                const along = toPlayerX * ca + toPlayerY * sa;
-                const perp = Math.abs(toPlayerX * -sa + toPlayerY * ca);
-                if (
-                  along >= -player.radius * 0.3 &&
-                  along <= beamLen + player.radius * 0.4 &&
-                  perp <= beamHalfW + player.radius * 0.4
-                ) {
-                  hitByCross = true;
-                }
-              }
-              if (hitByCross) {
-                if (this.damagePlayer(skillDmg, player, godMode, callbacks)) {
-                  defeated = true;
-                }
-              }
-              this.fireBossProjectileRing(enemy, 4, 165, skillDmg, projColor, crossBaseAngle);
-              callbacks.onShockwave?.({
-                x: enemy.x,
-                y: enemy.y,
-                radius: enemy.radius * 2.8,
-                color: '#c084fc',
-                durationSec: 0.38,
-              });
-              callbacks.onParticles?.({
-                x: enemy.x,
-                y: enemy.y,
-                color: '#fde047',
-                count: 22,
-                speed: 225,
-                size: 5,
-                lifeSec: 0.48,
-                shape: 'spark',
-              });
-              callbacks.onCameraShake(4.4, 0.16);
-              callbacks.onPlaySfx('crit', enemy.x);
-              enemy.bossSkillTimerSec = 0.48;
-            } else {
-              // Charge slam / frost charge / hybrid charge dash
-              callbacks.onPlaySfx('rolling_pin', enemy.x);
-              enemy.bossSkillTimerSec = 0.48;
-            }
-          }
-        } else {
-          // Executing phase
-          if (isChargeSkill) {
-            const dashSpeed = Math.max(260, enemy.moveSpeed * 4.4);
-            desiredVx = enemy.chargeDirX * dashSpeed;
-            desiredVy = enemy.chargeDirY * dashSpeed;
-            // Charge impact deals single 25-HP hit (1 Chef Hat) with i-frames
-            if (distToPlayer <= player.radius + enemy.radius + 4) {
-              if (this.damagePlayer(skillDmg, player, godMode, callbacks)) {
-                defeated = true;
-              }
-            }
-          } else if (pattern === 'ink_fan' || pattern === 'honey_barrage') {
-            desiredVx = enemy.chargeDirX * enemy.moveSpeed * 1.75;
-            desiredVy = enemy.chargeDirY * enemy.moveSpeed * 1.75;
-          }
-
-          if (timer <= 0) {
-            if (pattern === 'charge_slam') {
-              callbacks.onShockwave?.({
-                x: enemy.x,
-                y: enemy.y,
-                radius: enemy.radius * 2.6,
-                color: projColor,
-                durationSec: 0.32,
-              });
-              callbacks.onCameraShake(4.2, 0.14);
-            } else if (pattern === 'frost_charge') {
-              const a = Math.atan2(toPlayerY, toPlayerX);
-              this.fireBossProjectileRing(enemy, 6, 185, skillDmg, projColor, a);
-              callbacks.onShockwave?.({
-                x: enemy.x,
-                y: enemy.y,
-                radius: enemy.radius * 2.5,
-                color: projColor,
-                durationSec: 0.34,
-              });
-            }
-            enemy.bossSkillPhase = 'idle';
-            enemy.chargePhase = 'idle';
-            enemy.bossSkillTimerSec = bossDef?.cooldownSec ?? 2.5;
-          }
-        }
-      } else {
-        // Cozy biome micro-behavior 1: Clam Snapper cycles its shell shut briefly every 4.5s
-        if (enemy.defId === 'clam_snapper') {
-          const nextCycle = ((enemy.shellCycleSec ?? rng() * 4.5) + dtSec) % 4.5;
-          enemy.shellCycleSec = nextCycle;
-          enemy.shellClosed = nextCycle >= 3.1;
-        }
-
-        // Cozy biome micro-behaviors (zero contact damage, purely lively biome personality!)
-        if (enemy.defId === 'ink_squid') {
-          const nextT = (enemy.microBehaviorTimerSec ?? 2.2 + rng() * 2.2) - dtSec;
-          if (nextT <= 0 && (enemy.inkDashSec ?? 0) <= 0 && distToPlayer < 250 && distToPlayer > 1e-3) {
-            enemy.microBehaviorTimerSec = 4.2 + rng() * 1.2;
-            enemy.inkDashSec = 0.42;
-            const sideSign = rng() < 0.5 ? 1 : -1;
-            enemy.chargeDirX = (-toPlayerY / distToPlayer) * sideSign;
-            enemy.chargeDirY = (toPlayerX / distToPlayer) * sideSign;
-            callbacks.onParticles?.({
-              x: enemy.x,
-              y: enemy.y,
-              color: '#4338ca',
-              count: 7,
-              speed: 105,
-              size: 4.5,
-              lifeSec: 0.36,
-              shape: 'circle',
-            });
-          } else {
-            enemy.microBehaviorTimerSec = nextT;
-          }
-        } else if (enemy.defId === 'melon_boar') {
-          const nextT = (enemy.microBehaviorTimerSec ?? 2.0 + rng() * 2.0) - dtSec;
-          if (nextT <= 0 && (enemy.inkDashSec ?? 0) <= 0) {
-            enemy.microBehaviorTimerSec = 3.8 + rng() * 1.1;
-            enemy.inkDashSec = 0.45;
-            callbacks.onParticles?.({
-              x: enemy.x,
-              y: enemy.y + enemy.radius * 0.5,
-              color: '#4ade80',
-              count: 6,
-              speed: 95,
-              size: 4,
-              lifeSec: 0.32,
-              shape: 'circle',
-            });
-          } else {
-            enemy.microBehaviorTimerSec = nextT;
-          }
-        } else if (enemy.defId === 'pineapple_golem') {
-          const nextT = (enemy.microBehaviorTimerSec ?? 2.5 + rng() * 2.5) - dtSec;
-          if (nextT <= 0) {
-            enemy.microBehaviorTimerSec = 4.8 + rng() * 1.2;
-            callbacks.onParticles?.({
-              x: enemy.x,
-              y: enemy.y - enemy.radius * 0.4,
-              color: '#facc15',
-              count: 8,
-              speed: 110,
-              size: 4,
-              lifeSec: 0.42,
-              shape: 'spark',
-            });
-          } else {
-            enemy.microBehaviorTimerSec = nextT;
-          }
-        } else if (enemy.defId === 'pepperoni_slime') {
-          const nextT = (enemy.microBehaviorTimerSec ?? 0.5 + rng() * 0.6) - dtSec;
-          if (nextT <= 0) {
-            enemy.microBehaviorTimerSec = 0.85 + rng() * 0.45;
-            callbacks.onParticles?.({
-              x: enemy.x + (rng() - 0.5) * enemy.radius,
-              y: enemy.y - 4,
-              color: '#fb923c',
-              count: 3,
-              speed: 65,
-              size: 3.2,
-              lifeSec: 0.32,
-              shape: 'spark',
-            });
-          } else {
-            enemy.microBehaviorTimerSec = nextT;
-          }
-        }
-
-        // Cozy biome micro-behavior burst: Ink Squid side-zip / flee jet, Melon Boar playful trot
-        if ((enemy.inkDashSec ?? 0) > 0) {
-          enemy.inkDashSec = Math.max(0, (enemy.inkDashSec ?? 0) - dtSec);
-          const burstMult = enemy.defId === 'melon_boar' ? 2.0 : 2.3;
-          const dashSpeed = Math.max(85, enemy.moveSpeed) * burstMult;
-          desiredVx = enemy.chargeDirX * dashSpeed;
-          desiredVy = enemy.chargeDirY * dashSpeed;
-        } else if (def?.aiType === 'wander') {
-        // Cozy herding creature behavior: wanders gently and drifts into clusters around the chef
-        // across medium-long range (64..480px) so players spend time sweeping instead of chasing corners.
-        const changeSec = def.aiParams?.['changeDirSec'] ?? 2.0;
-        const herdPull = def.aiParams?.['herdPull'] ?? 0.36;
-        enemy.aiTimerSec -= dtSec;
-        const headingLen = Math.hypot(enemy.chargeDirX, enemy.chargeDirY);
-        if (enemy.aiTimerSec <= 0 || headingLen < 0.1) {
-          enemy.aiTimerSec = changeSec * (0.65 + rng() * 0.7);
-          const a = rng() * Math.PI * 2;
-          enemy.chargeDirX = Math.cos(a);
-          enemy.chargeDirY = Math.sin(a);
-        }
-
-        // Bounce wander heading gently away from arena walls
-        const pad = enemy.radius + 24;
-        const minWanderX = (layout.walkableMinX ?? layout.wallThickness) + pad;
-        const maxWanderX = (layout.walkableMaxX ?? layout.width - layout.wallThickness) - pad;
-        const minWanderY = (layout.walkableMinY ?? layout.wallThickness) + pad;
-        const maxWanderY = (layout.walkableMaxY ?? layout.height - layout.wallThickness) - pad;
-        if (enemy.x < minWanderX && enemy.chargeDirX < 0) {
-          enemy.chargeDirX = Math.abs(enemy.chargeDirX);
-        } else if (enemy.x > maxWanderX && enemy.chargeDirX > 0) {
-          enemy.chargeDirX = -Math.abs(enemy.chargeDirX);
-        }
-        if (enemy.y < minWanderY && enemy.chargeDirY < 0) {
-          enemy.chargeDirY = Math.abs(enemy.chargeDirY);
-        } else if (enemy.y > maxWanderY && enemy.chargeDirY > 0) {
-          enemy.chargeDirY = -Math.abs(enemy.chargeDirY);
-        }
-
-        let dirX = enemy.chargeDirX;
-        let dirY = enemy.chargeDirY;
-        if (distToPlayer > 64 && distToPlayer < 480) {
-          const pullBoost = distToPlayer > 280 ? herdPull * 1.45 : herdPull;
-          dirX += (toPlayerX / distToPlayer) * pullBoost;
-          dirY += (toPlayerY / distToPlayer) * pullBoost;
-        }
-        const norm = Math.hypot(dirX, dirY);
-        if (norm > 1e-3 && enemy.moveSpeed > 0) {
-          desiredVx = (dirX / norm) * enemy.moveSpeed;
-          desiredVy = (dirY / norm) * enemy.moveSpeed;
-        }
-      } else if (def?.aiType === 'snapper') {
-        // Biome 3 Carnivorous Plant: rooted in place, telegraphing an unmistakable vine-fang bite zone
-        // before snapping shut on players lingering inside close biting range.
-        const snapRange = def.aiParams?.['snapRange'] ?? 84;
-        const telegraphSec = def.aiParams?.['telegraphSec'] ?? 0.85;
-        const cooldownSec = def.aiParams?.['cooldownSec'] ?? 2.5;
-        const snapDamage = def.aiParams?.['snapDamage'] ?? 25;
-
-        enemy.aiTimerSec = Math.max(0, enemy.aiTimerSec - dtSec);
-        if (enemy.chargePhase === 'idle') {
-          if (enemy.aiTimerSec <= 0 && distToPlayer <= snapRange) {
-            enemy.chargePhase = 'telegraph';
-            enemy.aiTimerSec = telegraphSec;
-          }
-        } else if (enemy.chargePhase === 'telegraph') {
-          if (enemy.aiTimerSec <= 0) {
-            enemy.chargePhase = 'dashing';
-            enemy.aiTimerSec = 0.28;
-            callbacks.onPlaySfx('hit', enemy.x);
-            callbacks.onShockwave?.({
-              x: enemy.x,
-              y: enemy.y,
-              radius: snapRange,
-              color: '#f43f5e',
-              durationSec: 0.24,
-            });
-            callbacks.onParticles?.({
-              x: enemy.x,
-              y: enemy.y,
-              color: '#bef264',
-              count: 10,
-              speed: 145,
-              size: 4.5,
-              lifeSec: 0.28,
-              shape: 'spark',
-            });
-            callbacks.onParticles?.({
-              x: enemy.x,
-              y: enemy.y,
-              color: '#fb7185',
-              count: 8,
-              speed: 120,
-              size: 4,
-              lifeSec: 0.26,
-              shape: 'crumb',
-            });
-            if (distToPlayer <= snapRange + 6) {
-              if (this.damagePlayer(snapDamage, player, godMode, callbacks)) {
-                defeated = true;
-              }
-            }
-          }
-        } else if (enemy.chargePhase === 'dashing') {
-          if (enemy.aiTimerSec <= 0) {
-            enemy.chargePhase = 'idle';
-            enemy.aiTimerSec = cooldownSec;
-          }
-        }
-      } else if (def?.aiType === 'stationary_spawner') {
-        const maxChildren = def.aiParams?.['maxChildren'] ?? 3;
-        const interval = def.aiParams?.['spawnIntervalSec'] ?? 4.5;
-        enemy.aiTimerSec -= dtSec;
-        if (enemy.aiTimerSec <= 0 && enemy.spawnedChildrenCount < maxChildren) {
-          enemy.aiTimerSec = interval;
-          enemy.spawnedChildrenCount += 1;
-          callbacks.onSpawnerEmitChild(enemy);
-        }
-      } else if (def?.aiType === 'ranged_spitter') {
-        const fireCd = def.aiParams?.['fireCooldownSec'] ?? 2.4;
-        const projSpeed = def.aiParams?.['projectileSpeed'] ?? 205;
-        const projDmg = def.aiParams?.['projectileDamage'] ?? 14;
-        if (distToPlayer > 220 && enemy.moveSpeed > 0) {
-          desiredVx = (toPlayerX / distToPlayer) * enemy.moveSpeed;
-          desiredVy = (toPlayerY / distToPlayer) * enemy.moveSpeed;
-        }
-        enemy.aiTimerSec -= dtSec;
-        if (enemy.aiTimerSec <= 0 && distToPlayer > 1e-3 && distToPlayer < 480) {
-          enemy.aiTimerSec = fireCd;
-          this.entitySeq += 1;
-          this.enemyProjectiles.push({
-            id: `proj_${this.entitySeq}`,
-            x: enemy.x,
-            y: enemy.y,
-            vx: (toPlayerX / distToPlayer) * projSpeed,
-            vy: (toPlayerY / distToPlayer) * projSpeed,
-            radius: 7,
-            damage: projDmg,
-            color: def.visual.strokeColor,
-            remainingSec: 2.5,
-          });
-        }
-      } else if (def?.aiType === 'charger') {
-        const chargeCd = def.aiParams?.['chargeCooldownSec'] ?? 2.8;
-        const telegraphSec = def.aiParams?.['telegraphSec'] ?? 0.42;
-        const dashSec = def.aiParams?.['dashDurationSec'] ?? 0.38;
-        const dashMult = def.aiParams?.['chargeSpeedMult'] ?? 2.3;
-
-        enemy.aiTimerSec -= dtSec;
-        if (enemy.chargePhase === 'idle') {
-          if (distToPlayer > 1e-3) {
-            desiredVx = (toPlayerX / distToPlayer) * enemy.moveSpeed;
-            desiredVy = (toPlayerY / distToPlayer) * enemy.moveSpeed;
-          }
-          if (enemy.aiTimerSec <= 0 && distToPlayer > 60 && distToPlayer < 360) {
-            enemy.chargePhase = 'telegraph';
-            enemy.aiTimerSec = telegraphSec;
-            enemy.chargeDirX = toPlayerX / distToPlayer;
-            enemy.chargeDirY = toPlayerY / distToPlayer;
-          }
-        } else if (enemy.chargePhase === 'telegraph') {
-          if (enemy.aiTimerSec <= 0) {
-            enemy.chargePhase = 'dashing';
-            enemy.aiTimerSec = dashSec;
-          }
-        } else if (enemy.chargePhase === 'dashing') {
-          desiredVx = enemy.chargeDirX * enemy.moveSpeed * dashMult;
-          desiredVy = enemy.chargeDirY * enemy.moveSpeed * dashMult;
-          if (enemy.aiTimerSec <= 0) {
-            enemy.chargePhase = 'idle';
-            enemy.aiTimerSec = chargeCd;
-          }
-        }
-      } else if (distToPlayer > 1e-3 && enemy.moveSpeed > 0) {
-        desiredVx = (toPlayerX / distToPlayer) * enemy.moveSpeed;
-        desiredVy = (toPlayerY / distToPlayer) * enemy.moveSpeed;
-      }
-      }
-
-      let sepX = 0;
-      let sepY = 0;
-      if (enemy.moveSpeed > 0 && enemy.chargePhase !== 'dashing') {
-        const searchRadius = enemy.radius * 2 + 16;
-        this.enemyGrid.queryRadius(enemy.x, enemy.y, searchRadius, (j, other) => {
-          if (i === j) return;
-          const dx = enemy.x - other.x;
-          const dy = enemy.y - other.y;
-          const minSep = enemy.radius + other.radius + 6;
-          const distSq = dx * dx + dy * dy;
-          if (distSq > 1e-6 && distSq < minSep * minSep) {
-            const dist = Math.sqrt(distSq);
-            const strength = (minSep - dist) / minSep;
-            sepX += (dx / dist) * strength * ENEMY_SEPARATION_STRENGTH;
-            sepY += (dy / dist) * strength * ENEMY_SEPARATION_STRENGTH;
-          }
-        });
-      }
-
-      enemy.vx = desiredVx + sepX + enemy.knockbackVx;
-      enemy.vy = desiredVy + sepY + enemy.knockbackVy;
-      enemy.knockbackVx *= knockbackDecay;
-      enemy.knockbackVy *= knockbackDecay;
-
-      enemy.x += enemy.vx * dtSec;
-      enemy.y += enemy.vy * dtSec;
-      this.clampCircleInArena(enemy, enemy.radius, layout);
-
-      const contactDist = Math.hypot(player.x - enemy.x, player.y - enemy.y);
-      const minContact = player.radius + enemy.radius - 2;
-      if (contactDist < minContact) {
-        if (contactDist > 1e-4 && enemy.moveSpeed > 0) {
-          const push = minContact - contactDist;
-          enemy.x -= ((player.x - enemy.x) / contactDist) * push;
-          enemy.y -= ((player.y - enemy.y) / contactDist) * push;
-        }
-        if (
-          enemy.contactDamage > 0 &&
-          this.damagePlayer(enemy.contactDamage, player, godMode, callbacks)
-        ) {
-          defeated = true;
-        }
-      }
-    }
-
-    return defeated;
+    return updateEnemiesAI({
+      dtSec,
+      layout,
+      player,
+      enemies: this.enemies,
+      enemyProjectiles: this.enemyProjectiles,
+      enemyGrid: this.enemyGrid,
+      godMode,
+      callbacks,
+      rng,
+      nextEntityId: (prefix) => this.nextEntityId(prefix),
+      damagePlayer: (amount) => this.damagePlayer(amount, player, godMode, callbacks),
+      clampCircleInArena: (body, radius, l) => this.clampCircleInArena(body, radius, l),
+    });
   }
 
   private updateLootDrops(

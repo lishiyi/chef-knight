@@ -401,10 +401,7 @@ export const TROPHY_BY_SOURCE_ID: ReadonlyMap<string, TrophyDef> = new Map(
  * Elite: 4% base + 1% per miss, guaranteed on 25th defeat.
  * Boss: 12% base + 4% per miss, guaranteed on 10th defeat.
  */
-export function getTrophyDropChance(
-  sourceKind: TrophySourceKind,
-  missCount: number,
-): number {
+export function getTrophyDropChance(sourceKind: TrophySourceKind, missCount: number): number {
   const safeMiss = Math.max(0, Math.floor(missCount));
   if (sourceKind === 'boss') {
     if (safeMiss + 1 >= BOSS_TROPHY_PITY_GUARANTEE) return 1;
@@ -417,9 +414,7 @@ export function getTrophyDropChance(
 /**
  * Aggregates restrained pure-additive global bonuses from all collected trophies.
  */
-export function computeTrophyBonuses(
-  collectedIds: readonly string[],
-): TrophyBonusTotals {
+export function computeTrophyBonuses(collectedIds: readonly string[]): TrophyBonusTotals {
   const uniqueSet = new Set(collectedIds.filter((id) => TROPHIES_BY_ID.has(id)));
   let eliteCollectedCount = 0;
   let bossCollectedCount = 0;

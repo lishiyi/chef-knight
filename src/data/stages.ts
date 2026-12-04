@@ -738,4 +738,3 @@ export const BIOMES: readonly BiomeDef[] = [
     clearAchievementId: 'starlight_royal_kitchen_clear',
   },
 ];
-

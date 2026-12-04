@@ -1,19 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { SAVE_SCHEMA_VERSION } from '@/config/constants';
 import {
-  BIOMES,
   BIOME_BOSS_BY_BIOME,
+  BIOMES,
+  type BiomeId,
+  type CurrencyType,
   ENEMIES,
   INGREDIENTS_BY_ID,
+  NEUTRAL_BLESSING_MODIFIERS,
   RECIPES,
   SKILL_NODES_BY_ID,
   SKILL_TREE_NODES,
-  type BiomeId,
-  type CurrencyType,
   type SkillNodeDef,
+  WEAPONS,
 } from '@/data';
 import { GameEngine } from '@/game/core/GameEngine';
-import { SaveManager, type StorageBackend } from '@/game/core/SaveManager';
+import { SaveManager } from '@/game/core/SaveManager';
+import { createMemoryStorageWithStore } from '@/test/testHelpers';
+import { CombatSystem } from './CombatSystem';
+import { computeEffectivePlayerCombatStats, estimateCampaignDps } from './combatFormulas';
 import {
   areAllCelestialSkillsMaxed,
   areAllGrandSkillsMaxed,
@@ -28,27 +33,9 @@ import {
   getGrandMaxLevel,
   isSkillNodeVisible,
   ProgressionSystem,
-  type ComputedStats,
 } from './ProgressionSystem';
 
-function createMemoryStorage(): {
-  storage: StorageBackend;
-  store: Map<string, string>;
-} {
-  const store = new Map<string, string>();
-  return {
-    store,
-    storage: {
-      getItem: (key) => store.get(key) ?? null,
-      setItem: (key, value) => {
-        store.set(key, value);
-      },
-      removeItem: (key) => {
-        store.delete(key);
-      },
-    },
-  };
-}
+const createMemoryStorage = createMemoryStorageWithStore;
 
 describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration', () => {
   it('guarantees brisk Run 1 buyability (>= 2 Lv1 skills affordable from starter Mushroom Soup income)', () => {
@@ -58,9 +45,11 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
     const solidRun1Gold = mushroomSoup.sellPriceGold * 12;
     expect(conservativeRun1Gold).toBeGreaterThanOrEqual(40);
 
-    const spatulaLv1 = computeSkillNodeCost(SKILL_NODES_BY_ID.get('top_sharp_spatula')!, 0).gold ?? 0;
+    const spatulaLv1 =
+      computeSkillNodeCost(SKILL_NODES_BY_ID.get('top_sharp_spatula')!, 0).gold ?? 0;
     const heatLv1 = computeSkillNodeCost(SKILL_NODES_BY_ID.get('bottom_high_heat')!, 0).gold ?? 0;
-    const pricingLv1 = computeSkillNodeCost(SKILL_NODES_BY_ID.get('left_gourmet_pricing')!, 0).gold ?? 0;
+    const pricingLv1 =
+      computeSkillNodeCost(SKILL_NODES_BY_ID.get('left_gourmet_pricing')!, 0).gold ?? 0;
 
     // Even a conservative Run 1 (40 G) buys >= 2 Lv1 skills immediately; a solid Run 1 (60 G) buys 3!
     expect(spatulaLv1 + heatLv1).toBeLessThanOrEqual(conservativeRun1Gold);
@@ -127,9 +116,7 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
     // 2) Recipe sellPriceGold strictly increases across tiers T1..T24
     const sortedRecipes = [...RECIPES].sort((a, b) => a.tier - b.tier);
     for (let i = 1; i < sortedRecipes.length; i += 1) {
-      expect(sortedRecipes[i]!.sellPriceGold).toBeGreaterThan(
-        sortedRecipes[i - 1]!.sellPriceGold,
-      );
+      expect(sortedRecipes[i]!.sellPriceGold).toBeGreaterThan(sortedRecipes[i - 1]!.sellPriceGold);
     }
 
     // 3) 34-node Ch1 base vs 38-node Ch2 grand vs 42-node Ch3 celestial cap stats
@@ -312,18 +299,8 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
       cookedDishes: {},
       seasoningBags: 5,
       seasonedDishCount: 0,
-      unlockedBiomes: [
-        'fungal_foyer',
-        'seafood_sewers',
-        'juicy_jungle',
-        'candy_caverns',
-      ],
-      clearedBiomes: [
-        'fungal_foyer',
-        'seafood_sewers',
-        'juicy_jungle',
-        'candy_caverns',
-      ],
+      unlockedBiomes: ['fungal_foyer', 'seafood_sewers', 'juicy_jungle', 'candy_caverns'],
+      clearedBiomes: ['fungal_foyer', 'seafood_sewers', 'juicy_jungle', 'candy_caverns'],
       selectedBiomeId: 'candy_caverns',
       unlockedRecipes: ['mushroom_soup'],
       selectedRecipeId: 'mushroom_soup',
@@ -390,8 +367,12 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
       expect(computeSkillNodeCost(node, 1).greenGems ?? 0).toBeGreaterThan(0);
     }
     const ch2Refined = SKILL_NODES_BY_ID.get('top_sharp_spatula')!;
-    expect(computeSkillNodeCost(ch2Refined, ch2Refined.lateTier!.fromLevel + 1).greenGems ?? 0).toBeGreaterThan(0);
-    expect(computeSkillNodeCost(ch2Refined, ch2Refined.endgameTier!.fromLevel + 1).greenGems ?? 0).toBeGreaterThan(0);
+    expect(
+      computeSkillNodeCost(ch2Refined, ch2Refined.lateTier!.fromLevel + 1).greenGems ?? 0,
+    ).toBeGreaterThan(0);
+    expect(
+      computeSkillNodeCost(ch2Refined, ch2Refined.endgameTier!.fromLevel + 1).greenGems ?? 0,
+    ).toBeGreaterThan(0);
 
     // 2) Run deterministic 3-seed 1->8 Biome Main-Room-Only AI campaign simulation
     const mulberry32 = (seed: number): (() => number) => {
@@ -404,42 +385,7 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
       };
     };
 
-    const estimateDps = (stats: ComputedStats, layerIndex: number): number => {
-      const morale =
-        layerIndex === 1
-          ? 1.0
-          : layerIndex === 2
-            ? 1.25 + stats.goldenHourLevel * 0.05
-            : layerIndex === 3
-              ? 1.5 + stats.goldenHourLevel * 0.1
-              : 1.75 + stats.goldenHourLevel * 0.15;
-      const blessing = layerIndex === 1 ? 1.0 : layerIndex === 2 ? 1.09 : layerIndex === 3 ? 1.2 : 1.32;
-      const compactBonus = stats.attackArcDeg > 210 ? 1 + ((stats.attackArcDeg - 210) / 135) * 0.15 : 1;
-      const melee =
-        stats.damage * compactBonus * morale * blessing * (1 / Math.max(0.08, stats.attackCooldownSec));
-      const targets = Math.min(
-        3.6,
-        1.15 +
-          (Math.min(210, stats.attackArcDeg) / 70 - 1) * 0.65 +
-          (stats.attackRange / 86 - 1) * 0.8 +
-          (stats.spawnDensityMult - 1) * 0.3,
-      );
-      let sigDps = 0;
-      const sigBase = stats.damage * morale * blessing * stats.signaturePowerMult;
-      const cdMult = stats.signatureCooldownMult;
-      for (const sig of stats.unlockedSignatureSkills) {
-        if (sig === 'chain_lightning') {
-          sigDps += (sigBase * 0.55 * (1 + stats.lightningArcsLevel * 0.12) * Math.min(5 + stats.lightningArcsLevel * 2, 6)) / (2.2 * cdMult);
-        } else if (sig === 'rolling_pin') {
-          sigDps += (sigBase * 0.85 * 3.8) / (4.5 * cdMult * Math.max(0.6, 1 - stats.rollingTurboLevel * 0.12));
-        } else if (sig === 'schnitzel_hammer') {
-          sigDps += (sigBase * 1.05 * (1 + stats.hammerQuakeLevel * 0.12) * 3.2 * (stats.hammerQuakeLevel >= 3 ? 2 : 1)) / (5.5 * cdMult);
-        } else if (sig === 'spinning_spatulas') {
-          sigDps += sigBase * 0.35 * (2 + stats.spatulaStormLevel) * 1.35;
-        }
-      }
-      return melee * targets * 0.78 + sigDps;
-    };
+    const estimateDps = estimateCampaignDps;
 
     const scoreSkill = (
       node: SkillNodeDef,
@@ -449,7 +395,8 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
       const stat = node.effect.stat;
       let weight = 14;
       if (stat === 'attack_damage' || stat === 'attack_damage_mult') weight = 34;
-      else if (stat === 'attack_speed' || stat === 'attack_arc_deg' || stat === 'attack_range') weight = 28;
+      else if (stat === 'attack_speed' || stat === 'attack_arc_deg' || stat === 'attack_range')
+        weight = 28;
       else if (stat === 'run_duration_sec' || stat === 'golden_hour_bonus') weight = 30;
       else if (stat === 'unlock_signature_skill') weight = 40;
       else if (stat === 'signature_skill_power' || stat.startsWith('sig_')) weight = 26;
@@ -459,8 +406,17 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
       else if (stat === 'spawn_density_mult' || stat === 'portal_quota_reduction') weight = 24;
       else if (stat === 'chest_spawn_bonus' || stat === 'green_gem_mult') weight = 22;
       else if (stat === 'goblin_assistant_cook' || stat === 'goblin_assistant_serve') weight = 20;
-      if ((cost.greenGems ?? 0) > 0 && currencies.greenGems >= (cost.greenGems ?? 0) * 1.4) weight *= 1.18;
-      return weight * (0.7 + 0.3 * Math.min(3, Math.log10(Math.max(1.2, currencies.gold / Math.max(1, cost.gold ?? 1))) + 1));
+      if ((cost.greenGems ?? 0) > 0 && currencies.greenGems >= (cost.greenGems ?? 0) * 1.4)
+        weight *= 1.18;
+      return (
+        weight *
+        (0.7 +
+          0.3 *
+            Math.min(
+              3,
+              Math.log10(Math.max(1.2, currencies.gold / Math.max(1, cost.gold ?? 1))) + 1,
+            ))
+      );
     };
 
     const seeds = [101, 202, 303, 404, 505];
@@ -480,7 +436,9 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
       for (let bi = 0; bi < BIOMES.length; bi += 1) {
         const biome = BIOMES[bi]!;
         expect(unlockedBiomes.has(biome.id)).toBe(true);
-        const biomeRecipes = RECIPES.filter((r) => r.biomeId === biome.id).sort((a, b) => a.tier - b.tier);
+        const biomeRecipes = RECIPES.filter((r) => r.biomeId === biome.id).sort(
+          (a, b) => a.tier - b.tier,
+        );
         let cleared = false;
         let runsInBiome = 0;
 
@@ -520,9 +478,12 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
             }
 
             const chests = layer.chestCount + stats.chestSpawnBonus;
-            const openedChests = Math.round(chests * (fracCleared >= 1 ? 0.88 : fracCleared * 0.65));
+            const openedChests = Math.round(
+              chests * (fracCleared >= 1 ? 0.88 : fracCleared * 0.65),
+            );
             for (let c = 0; c < openedChests; c += 1) {
-              const raw = layer.greenGemRange[0] + rng() * (layer.greenGemRange[1] - layer.greenGemRange[0]);
+              const raw =
+                layer.greenGemRange[0] + rng() * (layer.greenGemRange[1] - layer.greenGemRange[0]);
               const gems = Math.max(1, Math.round(raw * stats.greenGemMult));
               currencies.greenGems += gems;
               perBiome[bi]!.greenEarned += gems;
@@ -530,7 +491,10 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
             }
 
             const nextLock = biomeRecipes.find(
-              (r) => !unlockedRecipes.has(r.id) && r.unlockRule.type === 'scroll' && r.unlockRule.minLayer <= layer.layerIndex,
+              (r) =>
+                !unlockedRecipes.has(r.id) &&
+                r.unlockRule.type === 'scroll' &&
+                r.unlockRule.minLayer <= layer.layerIndex,
             );
             const ownsAny = biomeRecipes.some((r) => unlockedRecipes.has(r.id));
             if (nextLock && (!ownsAny || (fracCleared > 0.5 && rng() < layer.scrollDropChance))) {
@@ -558,7 +522,9 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
           }
 
           currencies.redGems += 1 + (totalRuns % 3 === 0 ? 1 : 0);
-          const cookList = RECIPES.filter((r) => unlockedRecipes.has(r.id)).sort((a, b) => b.tier - a.tier);
+          const cookList = RECIPES.filter((r) => unlockedRecipes.has(r.id)).sort(
+            (a, b) => b.tier - a.tier,
+          );
           for (const recipe of cookList) {
             let maxB = Infinity;
             for (const req of recipe.ingredients) {
@@ -566,7 +532,8 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
             }
             if (maxB > 0 && Number.isFinite(maxB)) {
               for (const req of recipe.ingredients) {
-                inventory[req.ingredientId] = (inventory[req.ingredientId] ?? 0) - req.quantity * maxB;
+                inventory[req.ingredientId] =
+                  (inventory[req.ingredientId] ?? 0) - req.quantity * maxB;
               }
               const bonus = Math.round(maxB * stats.cauldronBonusDishChance);
               let gold = 0;
@@ -586,7 +553,11 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
           const endgameUnlocked = unlockedBiomes.has('amber_honey_cellar');
           let bought = 0;
           while (bought < 12) {
-            let best: { node: SkillNodeDef; cost: Partial<Record<CurrencyType, number>>; score: number } | null = null;
+            let best: {
+              node: SkillNodeDef;
+              cost: Partial<Record<CurrencyType, number>>;
+              score: number;
+            } | null = null;
             for (const node of SKILL_TREE_NODES) {
               const lv = skillLevels[node.id] ?? 0;
               if (lv >= getEffectiveMaxLevel(node, lateUnlocked, endgameUnlocked)) continue;
@@ -620,13 +591,51 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
       cumGreenSpent += perBiome[bi]!.greenSpent;
       const spendRate = cumGreenSpent / Math.max(1, cumGreenEarned);
 
-      expect(avgRuns, `${BIOMES[bi]!.id} avgRuns=${avgRuns.toFixed(2)}`).toBeGreaterThanOrEqual(6.5);
+      expect(avgRuns, `${BIOMES[bi]!.id} avgRuns=${avgRuns.toFixed(2)}`).toBeGreaterThanOrEqual(
+        6.5,
+      );
       expect(avgRuns, `${BIOMES[bi]!.id} avgRuns=${avgRuns.toFixed(2)}`).toBeLessThanOrEqual(10.5);
       expect(zeroRuns, `${BIOMES[bi]!.id} zero-buy runs`).toBe(0);
       expect(
         spendRate,
         `${BIOMES[bi]!.id} cumulative Green Gem spend rate=${(spendRate * 100).toFixed(1)}%`,
       ).toBeGreaterThanOrEqual(bi < 3 ? 0.75 : 0.6);
+    }
+  });
+
+  it('keeps shared combatFormulas in 100% lockstep with live CombatSystem across all 6 weapons, blessings, and compact cone', () => {
+    const maxedLevels: Record<string, number> = {};
+    for (const node of SKILL_TREE_NODES) {
+      maxedLevels[node.id] = node.maxLevel;
+    }
+    const stats = computeEffectiveStats(maxedLevels);
+    const blessings = {
+      ...NEUTRAL_BLESSING_MODIFIERS,
+      damageMult: 1.25,
+      attackSpeedMult: 1.15,
+      arcBonusDeg: 30,
+      rangeBonusPx: 14,
+    };
+    const combat = new CombatSystem();
+
+    for (const weapon of WEAPONS) {
+      combat.setEquippedWeapon(weapon.id);
+      for (const compactCone of [false, true]) {
+        const layerDamageMult = 1.45;
+        combat.syncPlayerStats(stats, 1, compactCone, layerDamageMult, blessings);
+        const formula = computeEffectivePlayerCombatStats({
+          stats,
+          weapon,
+          blessings,
+          layerDamageMult,
+          compactCone,
+          damageDebugMult: 1,
+        });
+        expect(combat.playerCombat.damage).toBe(formula.damage);
+        expect(combat.playerCombat.attackCooldownSec).toBeCloseTo(formula.attackCooldownSec, 6);
+        expect(combat.playerCombat.attackArcDeg).toBe(formula.attackArcDeg);
+        expect(combat.playerCombat.attackRange).toBe(formula.attackRange);
+      }
     }
   });
 });

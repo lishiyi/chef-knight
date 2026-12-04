@@ -1,0 +1,443 @@
+import { BIOME_BOSSES_BY_ID, type BossSkillPattern } from '@/data';
+import type { EnemyEntity, EnemyProjectileEntity } from '@/game/core/DungeonEntities';
+import type { CombatStepCallbacks } from './CombatSystem';
+import type { PlayerSpatialState } from './MovementSystem';
+
+export interface BossPatternContext {
+  readonly boss: EnemyEntity;
+  readonly player: Readonly<PlayerSpatialState>;
+  readonly toPlayerX: number;
+  readonly toPlayerY: number;
+  readonly distToPlayer: number;
+  readonly skillIdx: number;
+  readonly skillDmg: number;
+  readonly projColor: string;
+  readonly aimAngle: number;
+  readonly callbacks: CombatStepCallbacks;
+  readonly damagePlayer: (amount: number) => boolean;
+  readonly fireRing: (
+    boss: EnemyEntity,
+    count: number,
+    speed: number,
+    damage: number,
+    color: string,
+    startAngleRad: number,
+  ) => void;
+  readonly fireFan: (
+    boss: EnemyEntity,
+    centerAngleRad: number,
+    count: number,
+    spreadRad: number,
+    speed: number,
+    damage: number,
+    color: string,
+  ) => void;
+}
+
+export interface BossPatternHandler {
+  readonly isChargeSkill: (skillIdx: number) => boolean;
+  /** Invoked at the instant telegraph finishes and execution begins. Returns true if player defeated. */
+  readonly onExecuteStart: (ctx: BossPatternContext) => boolean;
+  /** Optional desired velocity override while executing (non-charge glide skills). */
+  readonly getExecuteVelocity?: (
+    boss: EnemyEntity,
+    isCharge: boolean,
+  ) => { vx: number; vy: number } | null;
+  /** Invoked when executing timer ends and boss returns to idle. */
+  readonly onExecuteEnd?: (ctx: BossPatternContext) => void;
+}
+
+/**
+ * Compile-time exhaustive registry mapping every BossSkillPattern to its behavior.
+ * Adding a new BossSkillPattern in src/data/bosses.ts triggers a TypeScript error here
+ * until its handler is implemented.
+ */
+export const BOSS_PATTERN_HANDLERS: Readonly<Record<BossSkillPattern, BossPatternHandler>> = {
+  spore_ring: {
+    isChargeSkill: () => false,
+    onExecuteStart(ctx) {
+      ctx.fireRing(ctx.boss, 6, 175, ctx.skillDmg, ctx.projColor, ctx.aimAngle);
+      ctx.callbacks.onShockwave?.({
+        x: ctx.boss.x,
+        y: ctx.boss.y,
+        radius: ctx.boss.radius * 2.5,
+        color: ctx.projColor,
+        durationSec: 0.34,
+      });
+      ctx.callbacks.onPlaySfx('kill_pop', ctx.boss.x);
+      ctx.boss.bossSkillTimerSec = 0.42;
+      return false;
+    },
+  },
+
+  ink_fan: {
+    isChargeSkill: () => false,
+    onExecuteStart(ctx) {
+      ctx.fireFan(ctx.boss, ctx.aimAngle, 3, 0.72, 195, ctx.skillDmg, ctx.projColor);
+      ctx.callbacks.onPlaySfx('kill_splash', ctx.boss.x);
+      ctx.boss.chargeDirX = -Math.sin(ctx.aimAngle);
+      ctx.boss.chargeDirY = Math.cos(ctx.aimAngle);
+      ctx.boss.bossSkillTimerSec = 0.44;
+      return false;
+    },
+    getExecuteVelocity(boss) {
+      return {
+        vx: boss.chargeDirX * boss.moveSpeed * 1.75,
+        vy: boss.chargeDirY * boss.moveSpeed * 1.75,
+      };
+    },
+  },
+
+  charge_slam: {
+    isChargeSkill: () => true,
+    onExecuteStart(ctx) {
+      ctx.callbacks.onPlaySfx('rolling_pin', ctx.boss.x);
+      ctx.boss.bossSkillTimerSec = 0.48;
+      return false;
+    },
+    onExecuteEnd(ctx) {
+      ctx.callbacks.onShockwave?.({
+        x: ctx.boss.x,
+        y: ctx.boss.y,
+        radius: ctx.boss.radius * 2.6,
+        color: ctx.projColor,
+        durationSec: 0.32,
+      });
+      ctx.callbacks.onCameraShake(4.2, 0.14);
+    },
+  },
+
+  hybrid_volley: {
+    isChargeSkill: (skillIdx) => skillIdx % 2 === 1,
+    onExecuteStart(ctx) {
+      if (ctx.skillIdx % 2 === 1) {
+        ctx.callbacks.onPlaySfx('rolling_pin', ctx.boss.x);
+        ctx.boss.bossSkillTimerSec = 0.48;
+      } else {
+        ctx.fireRing(ctx.boss, 5, 195, ctx.skillDmg, ctx.projColor, ctx.aimAngle);
+        ctx.callbacks.onPlaySfx('kill_pop', ctx.boss.x);
+        ctx.boss.bossSkillTimerSec = 0.42;
+      }
+      return false;
+    },
+  },
+
+  flame_breath: {
+    isChargeSkill: () => false,
+    onExecuteStart(ctx) {
+      ctx.fireFan(ctx.boss, ctx.aimAngle, 5, 1.05, 210, ctx.skillDmg, ctx.projColor);
+      ctx.callbacks.onShockwave?.({
+        x: ctx.boss.x,
+        y: ctx.boss.y,
+        radius: ctx.boss.radius * 2.3,
+        color: '#fb923c',
+        durationSec: 0.32,
+      });
+      ctx.callbacks.onPlaySfx('hammer', ctx.boss.x);
+      ctx.boss.bossSkillTimerSec = 0.45;
+      return false;
+    },
+  },
+
+  frost_charge: {
+    isChargeSkill: () => true,
+    onExecuteStart(ctx) {
+      ctx.callbacks.onPlaySfx('rolling_pin', ctx.boss.x);
+      ctx.boss.bossSkillTimerSec = 0.48;
+      return false;
+    },
+    onExecuteEnd(ctx) {
+      const a = Math.atan2(ctx.toPlayerY, ctx.toPlayerX);
+      ctx.fireRing(ctx.boss, 6, 185, ctx.skillDmg, ctx.projColor, a);
+      ctx.callbacks.onShockwave?.({
+        x: ctx.boss.x,
+        y: ctx.boss.y,
+        radius: ctx.boss.radius * 2.5,
+        color: ctx.projColor,
+        durationSec: 0.34,
+      });
+    },
+  },
+
+  honey_barrage: {
+    isChargeSkill: () => false,
+    onExecuteStart(ctx) {
+      const ringOffset = ctx.skillIdx % 2 === 0 ? ctx.aimAngle : ctx.aimAngle + Math.PI / 6;
+      ctx.fireRing(ctx.boss, 6, 172, ctx.skillDmg, ctx.projColor, ringOffset);
+      ctx.callbacks.onShockwave?.({
+        x: ctx.boss.x,
+        y: ctx.boss.y,
+        radius: ctx.boss.radius * 2.55,
+        color: '#fbbf24',
+        durationSec: 0.34,
+      });
+      ctx.callbacks.onParticles?.({
+        x: ctx.boss.x,
+        y: ctx.boss.y,
+        color: '#fbbf24',
+        count: 16,
+        speed: 175,
+        size: 5,
+        lifeSec: 0.42,
+        shape: 'circle',
+      });
+      ctx.callbacks.onPlaySfx('kill_splash', ctx.boss.x);
+      const side = ctx.skillIdx % 2 === 0 ? 1 : -1;
+      ctx.boss.chargeDirX = -Math.sin(ctx.aimAngle) * side;
+      ctx.boss.chargeDirY = Math.cos(ctx.aimAngle) * side;
+      ctx.boss.bossSkillTimerSec = 0.46;
+      return false;
+    },
+    getExecuteVelocity(boss) {
+      return {
+        vx: boss.chargeDirX * boss.moveSpeed * 1.75,
+        vy: boss.chargeDirY * boss.moveSpeed * 1.75,
+      };
+    },
+  },
+
+  star_cross_beam: {
+    isChargeSkill: () => false,
+    onExecuteStart(ctx) {
+      const crossBaseAngle = ctx.skillIdx % 2 === 0 ? 0 : Math.PI / 4;
+      const beamLen = 310;
+      const beamHalfW = 26;
+      let hitByCross = false;
+      for (let k = 0; k < 4; k += 1) {
+        const a = crossBaseAngle + (k * Math.PI) / 2;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        const along = ctx.toPlayerX * ca + ctx.toPlayerY * sa;
+        const perp = Math.abs(ctx.toPlayerX * -sa + ctx.toPlayerY * ca);
+        if (
+          along >= -ctx.player.radius * 0.3 &&
+          along <= beamLen + ctx.player.radius * 0.4 &&
+          perp <= beamHalfW + ctx.player.radius * 0.4
+        ) {
+          hitByCross = true;
+        }
+      }
+      let defeated = false;
+      if (hitByCross && ctx.damagePlayer(ctx.skillDmg)) {
+        defeated = true;
+      }
+      ctx.fireRing(ctx.boss, 4, 165, ctx.skillDmg, ctx.projColor, crossBaseAngle);
+      ctx.callbacks.onShockwave?.({
+        x: ctx.boss.x,
+        y: ctx.boss.y,
+        radius: ctx.boss.radius * 2.8,
+        color: '#c084fc',
+        durationSec: 0.38,
+      });
+      ctx.callbacks.onParticles?.({
+        x: ctx.boss.x,
+        y: ctx.boss.y,
+        color: '#fde047',
+        count: 22,
+        speed: 225,
+        size: 5,
+        lifeSec: 0.48,
+        shape: 'spark',
+      });
+      ctx.callbacks.onCameraShake(4.4, 0.16);
+      ctx.callbacks.onPlaySfx('crit', ctx.boss.x);
+      ctx.boss.bossSkillTimerSec = 0.48;
+      return defeated;
+    },
+  },
+};
+
+export function emitBossProjectileRing(
+  enemyProjectiles: EnemyProjectileEntity[],
+  nextId: () => string,
+  boss: EnemyEntity,
+  count: number,
+  speed: number,
+  damage: number,
+  color: string,
+  startAngleRad: number,
+): void {
+  for (let k = 0; k < count; k += 1) {
+    const a = startAngleRad + (k * Math.PI * 2) / count;
+    enemyProjectiles.push({
+      id: nextId(),
+      x: boss.x + Math.cos(a) * (boss.radius * 0.6),
+      y: boss.y + Math.sin(a) * (boss.radius * 0.6),
+      vx: Math.cos(a) * speed,
+      vy: Math.sin(a) * speed,
+      radius: 10,
+      damage,
+      color,
+      remainingSec: 3.1,
+    });
+  }
+}
+
+export function emitBossProjectileFan(
+  enemyProjectiles: EnemyProjectileEntity[],
+  nextId: () => string,
+  boss: EnemyEntity,
+  centerAngleRad: number,
+  count: number,
+  spreadRad: number,
+  speed: number,
+  damage: number,
+  color: string,
+): void {
+  const half = count > 1 ? spreadRad * 0.5 : 0;
+  for (let k = 0; k < count; k += 1) {
+    const t = count > 1 ? k / (count - 1) : 0.5;
+    const a = centerAngleRad - half + t * spreadRad;
+    enemyProjectiles.push({
+      id: nextId(),
+      x: boss.x + Math.cos(a) * (boss.radius * 0.65),
+      y: boss.y + Math.sin(a) * (boss.radius * 0.65),
+      vx: Math.cos(a) * speed,
+      vy: Math.sin(a) * speed,
+      radius: 10,
+      damage,
+      color,
+      remainingSec: 2.9,
+    });
+  }
+}
+
+/**
+ * Steps Layer-4 Biome Mini-Boss 3-phase skill AI (idle -> telegraph -> executing)
+ * using the exhaustive BOSS_PATTERN_HANDLERS registry.
+ */
+export function stepBossAI(options: {
+  readonly enemy: EnemyEntity;
+  readonly dtSec: number;
+  readonly player: Readonly<PlayerSpatialState>;
+  readonly toPlayerX: number;
+  readonly toPlayerY: number;
+  readonly distToPlayer: number;
+  readonly callbacks: CombatStepCallbacks;
+  readonly damagePlayer: (amount: number) => boolean;
+  readonly fireRing: BossPatternContext['fireRing'];
+  readonly fireFan: BossPatternContext['fireFan'];
+}): { desiredVx: number; desiredVy: number; playerDefeated: boolean } {
+  const {
+    enemy,
+    dtSec,
+    player,
+    toPlayerX,
+    toPlayerY,
+    distToPlayer,
+    callbacks,
+    damagePlayer,
+    fireRing,
+    fireFan,
+  } = options;
+
+  const bossDef = enemy.bossId ? BIOME_BOSSES_BY_ID.get(enemy.bossId) : undefined;
+  const phase = enemy.bossSkillPhase ?? 'idle';
+  const timer = (enemy.bossSkillTimerSec ?? 1.2) - dtSec;
+  enemy.bossSkillTimerSec = timer;
+  const pattern: BossSkillPattern = bossDef?.pattern ?? 'spore_ring';
+  const handler = BOSS_PATTERN_HANDLERS[pattern];
+  const skillDmg = bossDef?.skillDamage ?? 25;
+  const projColor = bossDef?.projectileColor ?? '#fde047';
+  const skillIdx = enemy.bossSkillCount ?? 0;
+  const isChargeSkill = handler.isChargeSkill(skillIdx);
+
+  let desiredVx = 0;
+  let desiredVy = 0;
+  let playerDefeated = false;
+
+  if (phase === 'idle') {
+    enemy.chargePhase = 'idle';
+    if (distToPlayer > 1e-3) {
+      if (distToPlayer > 175) {
+        desiredVx = (toPlayerX / distToPlayer) * enemy.moveSpeed;
+        desiredVy = (toPlayerY / distToPlayer) * enemy.moveSpeed;
+      } else if (distToPlayer < 105) {
+        desiredVx = (-toPlayerX / distToPlayer) * enemy.moveSpeed * 0.45;
+        desiredVy = (-toPlayerY / distToPlayer) * enemy.moveSpeed * 0.45;
+      } else {
+        const side = skillIdx % 2 === 0 ? 1 : -1;
+        desiredVx = (-toPlayerY / distToPlayer) * enemy.moveSpeed * 0.55 * side;
+        desiredVy = (toPlayerX / distToPlayer) * enemy.moveSpeed * 0.55 * side;
+      }
+    }
+
+    if (timer <= 0 && distToPlayer > 1e-3) {
+      enemy.bossSkillPhase = 'telegraph';
+      enemy.chargePhase = 'telegraph';
+      enemy.bossSkillTimerSec = bossDef?.telegraphSec ?? 0.8;
+      enemy.chargeDirX = toPlayerX / distToPlayer;
+      enemy.chargeDirY = toPlayerY / distToPlayer;
+      callbacks.onPlaySfx('timer_tick', enemy.x);
+    }
+  } else if (phase === 'telegraph') {
+    if (timer <= 0) {
+      enemy.bossSkillPhase = 'executing';
+      enemy.chargePhase = isChargeSkill ? 'dashing' : 'idle';
+      enemy.bossSkillCount = skillIdx + 1;
+      const aimAngle = Math.atan2(enemy.chargeDirY, enemy.chargeDirX);
+
+      if (
+        handler.onExecuteStart({
+          boss: enemy,
+          player,
+          toPlayerX,
+          toPlayerY,
+          distToPlayer,
+          skillIdx,
+          skillDmg,
+          projColor,
+          aimAngle,
+          callbacks,
+          damagePlayer,
+          fireRing,
+          fireFan,
+        })
+      ) {
+        playerDefeated = true;
+      }
+    }
+  } else {
+    // Note: on executing phase, skillIdx was already incremented when transitioning out of telegraph;
+    // preserve exact parity with pre-refactor CombatSystem check (uses current skillIdx).
+    if (isChargeSkill) {
+      const dashSpeed = Math.max(260, enemy.moveSpeed * 4.4);
+      desiredVx = enemy.chargeDirX * dashSpeed;
+      desiredVy = enemy.chargeDirY * dashSpeed;
+      if (distToPlayer <= player.radius + enemy.radius + 4) {
+        if (damagePlayer(skillDmg)) {
+          playerDefeated = true;
+        }
+      }
+    } else if (handler.getExecuteVelocity) {
+      const vel = handler.getExecuteVelocity(enemy, isChargeSkill);
+      if (vel) {
+        desiredVx = vel.vx;
+        desiredVy = vel.vy;
+      }
+    }
+
+    if (timer <= 0) {
+      handler.onExecuteEnd?.({
+        boss: enemy,
+        player,
+        toPlayerX,
+        toPlayerY,
+        distToPlayer,
+        skillIdx,
+        skillDmg,
+        projColor,
+        aimAngle: Math.atan2(enemy.chargeDirY, enemy.chargeDirX),
+        callbacks,
+        damagePlayer,
+        fireRing,
+        fireFan,
+      });
+      enemy.bossSkillPhase = 'idle';
+      enemy.chargePhase = 'idle';
+      enemy.bossSkillTimerSec = bossDef?.cooldownSec ?? 2.5;
+    }
+  }
+
+  return { desiredVx, desiredVy, playerDefeated };
+}

@@ -15,10 +15,8 @@ export interface DeviceViewportState {
 function detectInitialTouch(): boolean {
   if (typeof window === 'undefined') return false;
   const coarse =
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(pointer: coarse)').matches;
-  const hasTouchPoints =
-    typeof navigator !== 'undefined' && (navigator.maxTouchPoints ?? 0) > 0;
+    typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+  const hasTouchPoints = typeof navigator !== 'undefined' && (navigator.maxTouchPoints ?? 0) > 0;
   return coarse || hasTouchPoints || 'ontouchstart' in window;
 }
 
@@ -80,10 +78,7 @@ export function useDeviceViewport(): DeviceViewportState {
     });
     window.addEventListener('pointerdown', onPointerDown, { passive: true });
     document.addEventListener('fullscreenchange', onFullscreenChange);
-    document.addEventListener(
-      'webkitfullscreenchange',
-      onFullscreenChange as EventListener,
-    );
+    document.addEventListener('webkitfullscreenchange', onFullscreenChange as EventListener);
 
     return () => {
       window.removeEventListener('resize', updateSize);
@@ -91,10 +86,7 @@ export function useDeviceViewport(): DeviceViewportState {
       window.removeEventListener('touchstart', onTouchDetected);
       window.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('fullscreenchange', onFullscreenChange);
-      document.removeEventListener(
-        'webkitfullscreenchange',
-        onFullscreenChange as EventListener,
-      );
+      document.removeEventListener('webkitfullscreenchange', onFullscreenChange as EventListener);
     };
   }, []);
 

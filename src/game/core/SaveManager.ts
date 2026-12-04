@@ -8,19 +8,19 @@ import {
   SAVE_THROTTLE_INTERVAL_SEC,
 } from '@/config/constants';
 import {
-  BIOME_BOSS_BY_BIOME,
-  computeUnlockedWeaponIds,
-  DEFAULT_WEAPON_ID,
-  QUEST_TEMPLATES,
-  RECIPES,
-  WEAPONS_BY_ID,
   type AchievementId,
+  BIOME_BOSS_BY_BIOME,
   type BiomeId,
   type ControlMode,
   type CurrencyType,
+  computeUnlockedWeaponIds,
+  DEFAULT_WEAPON_ID,
   type GourmetCriticSaveState,
   type GraphicsQuality,
   type Locale,
+  QUEST_TEMPLATES,
+  RECIPES,
+  WEAPONS_BY_ID,
   type WeaponId,
 } from '@/data';
 
@@ -176,9 +176,7 @@ export function createDefaultSettings(): SaveSettings {
 }
 
 export function createDefaultSaveData(): SaveData {
-  const starterRecipes = RECIPES.filter((r) => r.unlockRule.type === 'starter').map(
-    (r) => r.id,
-  );
+  const starterRecipes = RECIPES.filter((r) => r.unlockRule.type === 'starter').map((r) => r.id);
   const defaultRecipeId = starterRecipes[0] ?? 'mushroom_soup';
 
   return {
@@ -282,8 +280,7 @@ const SAVE_MIGRATIONS: Readonly<Record<number, SaveMigrator>> = {
         ...prevSettings,
         keyBindings: {
           ...DEFAULT_KEY_BINDINGS,
-          ...(typeof prevSettings.keyBindings === 'object' &&
-          prevSettings.keyBindings !== null
+          ...(typeof prevSettings.keyBindings === 'object' && prevSettings.keyBindings !== null
             ? (prevSettings.keyBindings as Record<string, unknown>)
             : {}),
         },
@@ -302,7 +299,8 @@ const SAVE_MIGRATIONS: Readonly<Record<number, SaveMigrator>> = {
     endgameTierNoticeSeen:
       typeof raw.endgameTierNoticeSeen === 'boolean' ? raw.endgameTierNoticeSeen : false,
     equippedWeaponId:
-      typeof raw.equippedWeaponId === 'string' && WEAPONS_BY_ID.has(raw.equippedWeaponId as WeaponId)
+      typeof raw.equippedWeaponId === 'string' &&
+      WEAPONS_BY_ID.has(raw.equippedWeaponId as WeaponId)
         ? (raw.equippedWeaponId as WeaponId)
         : DEFAULT_WEAPON_ID,
     unlockedWeapons: Array.isArray(raw.unlockedWeapons) ? raw.unlockedWeapons : [DEFAULT_WEAPON_ID],
@@ -457,9 +455,7 @@ export class SaveManager {
     }
   }
 
-  private migrateAndNormalize(
-    value: unknown,
-  ): { data: SaveData | null; migrated: boolean } {
+  private migrateAndNormalize(value: unknown): { data: SaveData | null; migrated: boolean } {
     if (typeof value !== 'object' || value === null || Array.isArray(value)) {
       return { data: null, migrated: false };
     }
@@ -470,11 +466,7 @@ export class SaveManager {
         ? current.version
         : null;
 
-    if (
-      rawVersion === null ||
-      rawVersion < 1 ||
-      rawVersion > SAVE_SCHEMA_VERSION
-    ) {
+    if (rawVersion === null || rawVersion < 1 || rawVersion > SAVE_SCHEMA_VERSION) {
       return { data: null, migrated: false };
     }
 
@@ -500,8 +492,7 @@ export class SaveManager {
         ? (current.settings as Partial<SaveSettings>)
         : {};
     const rawKeys =
-      typeof rawSettings.keyBindings === 'object' &&
-      rawSettings.keyBindings !== null
+      typeof rawSettings.keyBindings === 'object' && rawSettings.keyBindings !== null
         ? (rawSettings.keyBindings as Partial<KeyBindings>)
         : {};
 
@@ -568,8 +559,7 @@ export class SaveManager {
     }
 
     const rawTotalRuns =
-      typeof current.totalRunsCompleted === 'number' &&
-      Number.isFinite(current.totalRunsCompleted)
+      typeof current.totalRunsCompleted === 'number' && Number.isFinite(current.totalRunsCompleted)
         ? Math.max(0, Math.floor(current.totalRunsCompleted))
         : 0;
     const businessDay =
@@ -608,8 +598,7 @@ export class SaveManager {
       const rawItems = Array.isArray(rawCritic.items) ? rawCritic.items : [];
       const sanitizedItems = rawItems
         .filter(
-          (entry): entry is Record<string, unknown> =>
-            typeof entry === 'object' && entry !== null,
+          (entry): entry is Record<string, unknown> => typeof entry === 'object' && entry !== null,
         )
         .map((entry) => ({
           recipeId: typeof entry.recipeId === 'string' ? entry.recipeId : '',
@@ -704,9 +693,7 @@ export class SaveManager {
       ? rawEquippedWeapon
       : DEFAULT_WEAPON_ID;
     const endgameTierNoticeSeen =
-      typeof current.endgameTierNoticeSeen === 'boolean'
-        ? current.endgameTierNoticeSeen
-        : false;
+      typeof current.endgameTierNoticeSeen === 'boolean' ? current.endgameTierNoticeSeen : false;
 
     const normalized: SaveData = {
       ...defaults,
@@ -734,10 +721,7 @@ export class SaveManager {
         ...defaults.settings,
         ...rawSettings,
         classicSharedTimer: true,
-        masterVolume: clampUnit(
-          rawSettings.masterVolume,
-          defaults.settings.masterVolume,
-        ),
+        masterVolume: clampUnit(rawSettings.masterVolume, defaults.settings.masterVolume),
         sfxVolume: clampUnit(rawSettings.sfxVolume, defaults.settings.sfxVolume),
         bgmVolume: clampUnit(rawSettings.bgmVolume, defaults.settings.bgmVolume),
         touchJoystickScale:

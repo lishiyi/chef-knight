@@ -12,35 +12,32 @@ import {
 } from './types';
 import {
   SIGNATURE_SKILLS,
-  SKILL_TREE_NODES,
   type SignatureSkillDef,
+  SKILL_TREE_NODES,
   type SkillNodeDef,
 } from './upgrades';
 
-export * from './types';
-export * from './ingredients';
-export * from './recipes';
-export * from './enemies';
-export * from './bosses';
+export * from './assets';
 export * from './blessings';
+export * from './bosses';
 export * from './collectibles';
 export * from './critic';
-export * from './stages';
-export * from './upgrades';
-export * from './weapons';
-export * from './quests';
-export * from './assets';
+export * from './enemies';
 export * from './format';
 export * from './i18n';
+export * from './ingredients';
+export * from './quests';
+export * from './recipes';
+export * from './stages';
+export * from './types';
+export * from './upgrades';
+export * from './weapons';
 
-function indexById<T extends { readonly id: string }>(
-  items: readonly T[],
-): ReadonlyMap<string, T> {
+function indexById<T extends { readonly id: string }>(items: readonly T[]): ReadonlyMap<string, T> {
   return new Map(items.map((item) => [item.id, item]));
 }
 
-export const INGREDIENTS_BY_ID: ReadonlyMap<string, IngredientDef> =
-  indexById(INGREDIENTS);
+export const INGREDIENTS_BY_ID: ReadonlyMap<string, IngredientDef> = indexById(INGREDIENTS);
 
 export const RECIPES_BY_ID: ReadonlyMap<string, RecipeDef> = indexById(RECIPES);
 
@@ -50,19 +47,18 @@ export const BIOMES_BY_ID: ReadonlyMap<BiomeId, BiomeDef> = new Map(
   BIOMES.map((biome) => [biome.id, biome]),
 );
 
-export const SKILL_NODES_BY_ID: ReadonlyMap<string, SkillNodeDef> =
-  indexById(SKILL_TREE_NODES);
+export const SKILL_NODES_BY_ID: ReadonlyMap<string, SkillNodeDef> = indexById(SKILL_TREE_NODES);
 
-export const SIGNATURE_SKILLS_BY_ID: ReadonlyMap<
-  SignatureSkillId,
-  SignatureSkillDef
-> = new Map(SIGNATURE_SKILLS.map((skill) => [skill.id, skill]));
+export const SIGNATURE_SKILLS_BY_ID: ReadonlyMap<SignatureSkillId, SignatureSkillDef> = new Map(
+  SIGNATURE_SKILLS.map((skill) => [skill.id, skill]),
+);
 
 export const QUEST_TEMPLATES_BY_ID: ReadonlyMap<string, QuestTemplateDef> =
   indexById(QUEST_TEMPLATES);
 
-export const ACHIEVEMENTS_BY_ID: ReadonlyMap<AchievementId, AchievementDef> =
-  new Map(ACHIEVEMENTS.map((ach) => [ach.id, ach]));
+export const ACHIEVEMENTS_BY_ID: ReadonlyMap<AchievementId, AchievementDef> = new Map(
+  ACHIEVEMENTS.map((ach) => [ach.id, ach]),
+);
 
 export interface DataValidationResult {
   readonly ok: boolean;
@@ -119,9 +115,7 @@ export function validateGameData(): DataValidationResult {
     }
     for (const req of recipe.ingredients) {
       if (!INGREDIENTS_BY_ID.has(req.ingredientId)) {
-        errors.push(
-          `Recipe "${recipe.id}" references unknown ingredient "${req.ingredientId}"`,
-        );
+        errors.push(`Recipe "${recipe.id}" references unknown ingredient "${req.ingredientId}"`);
       }
       if (req.quantity <= 0) {
         errors.push(`Recipe "${recipe.id}" has non-positive quantity for "${req.ingredientId}"`);
@@ -143,9 +137,7 @@ export function validateGameData(): DataValidationResult {
       );
     }
     if (enemy.spawnChildEnemyId && !ENEMIES_BY_ID.has(enemy.spawnChildEnemyId)) {
-      errors.push(
-        `Enemy "${enemy.id}" spawns unknown child enemy "${enemy.spawnChildEnemyId}"`,
-      );
+      errors.push(`Enemy "${enemy.id}" spawns unknown child enemy "${enemy.spawnChildEnemyId}"`);
     }
   }
 
@@ -182,10 +174,7 @@ export function validateGameData(): DataValidationResult {
         errors.push(`SkillNode "${node.id}" references unknown prerequisite "${prereq}"`);
       }
     }
-    if (
-      node.effect.signatureSkillId &&
-      !SIGNATURE_SKILLS_BY_ID.has(node.effect.signatureSkillId)
-    ) {
+    if (node.effect.signatureSkillId && !SIGNATURE_SKILLS_BY_ID.has(node.effect.signatureSkillId)) {
       errors.push(
         `SkillNode "${node.id}" references unknown signature skill "${node.effect.signatureSkillId}"`,
       );

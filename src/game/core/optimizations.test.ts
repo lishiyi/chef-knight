@@ -7,20 +7,10 @@ import {
 } from '@/config/constants';
 import { ENEMIES, SKILL_TREE_NODES } from '@/data';
 import { Camera } from '@/game/render/Camera';
-import {
-  CookingSystem,
-  getSeasoningMultiplier,
-} from '@/game/systems/CookingSystem';
-import {
-  computeEffectiveStats,
-  computeSkillNodeCost,
-} from '@/game/systems/ProgressionSystem';
+import { CookingSystem, getSeasoningMultiplier } from '@/game/systems/CookingSystem';
+import { computeEffectiveStats, computeSkillNodeCost } from '@/game/systems/ProgressionSystem';
 import { GameEngine } from './GameEngine';
-import {
-  createDefaultSaveData,
-  SaveManager,
-  type StorageBackend,
-} from './SaveManager';
+import { createDefaultSaveData, SaveManager, type StorageBackend } from './SaveManager';
 import { getDungeonLayout } from './SceneLayout';
 import { SpatialHash } from './SpatialHash';
 
@@ -560,9 +550,7 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
       engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
     }
     expect(engine.getSnapshot().scene).toBe('dungeon');
-    expect(engine.getSnapshot().run.remainingEnemies).toBeLessThanOrEqual(
-      enemyCountAfterBreak,
-    );
+    expect(engine.getSnapshot().run.remainingEnemies).toBeLessThanOrEqual(enemyCountAfterBreak);
 
     // Clear the remaining monsters -> brief victory savor (~0.85s) -> auto-settles as biome_cleared
     engine.clearScreenEnemies();

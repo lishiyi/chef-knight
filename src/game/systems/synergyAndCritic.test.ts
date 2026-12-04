@@ -2,34 +2,22 @@ import { describe, expect, it } from 'vitest';
 import {
   aggregateRunBlessings,
   BLESSING_SYNERGIES,
-  canGourmetCriticArrive,
-  computeActiveSynergies,
-  computeGourmetCriticReward,
+  type BlessingId,
   CRITIC_COOLDOWN_DAYS,
   CRITIC_REPUTATION_DISHES,
   CRITIC_REWARD_SPICE_BAGS,
   CRITIC_STAY_DAYS,
+  canGourmetCriticArrive,
+  computeActiveSynergies,
+  computeGourmetCriticReward,
   findSynergyMatchForCandidate,
   getCriticGreenGemSubsidy,
+  type OfferedBlessing,
   rollBlessingChoices,
   rollGourmetCriticOrder,
-  type BlessingId,
-  type OfferedBlessing,
 } from '@/data';
 import { GameEngine, SaveManager, type StorageBackend } from '@/game/core';
-
-function createMemoryStorage(): StorageBackend {
-  const map = new Map<string, string>();
-  return {
-    getItem: (key) => map.get(key) ?? null,
-    setItem: (key, value) => {
-      map.set(key, value);
-    },
-    removeItem: (key) => {
-      map.delete(key);
-    },
-  };
-}
+import { createMemoryStorage } from '@/test/testHelpers';
 
 function createTestEngine(storage: StorageBackend = createMemoryStorage()): GameEngine {
   return new GameEngine(new SaveManager('test_synergy_critic', storage));
@@ -49,9 +37,7 @@ describe('Phase 2D: 6 Blessing Synergies & Reworked 3-Day Gourmet Critic', () =>
 
       // Candidate preview helper flags partner before completion, and returns null once completed
       const halfActive: OfferedBlessing[] = [{ id: syn.pair[0], rarity: 'rare' }];
-      expect(findSynergyMatchForCandidate(syn.pair[1], halfActive)?.id).toBe(
-        syn.id,
-      );
+      expect(findSynergyMatchForCandidate(syn.pair[1], halfActive)?.id).toBe(syn.id);
       expect(findSynergyMatchForCandidate(syn.pair[0], halfActive)).toBeNull();
       expect(findSynergyMatchForCandidate(syn.pair[1], pairActive)).toBeNull();
     }
@@ -137,12 +123,8 @@ describe('Phase 2D: 6 Blessing Synergies & Reworked 3-Day Gourmet Critic', () =>
     expect(engine.openDebugSynergyOffer()).toBe(true);
     let snap = engine.getSnapshot();
     expect(snap.activeModal).toBe('blessing');
-    expect(snap.run.activeBlessings.some((b) => b.id === 'blessing_fierce_flame')).toBe(
-      true,
-    );
-    expect(
-      snap.run.pendingBlessingChoices.some((c) => c.id === 'blessing_swift_chop'),
-    ).toBe(true);
+    expect(snap.run.activeBlessings.some((b) => b.id === 'blessing_fierce_flame')).toBe(true);
+    expect(snap.run.pendingBlessingChoices.some((c) => c.id === 'blessing_swift_chop')).toBe(true);
 
     // Selecting partner activates synergy_blazing_whirlwind + toast
     expect(engine.selectBlessing('blessing_swift_chop')).toBe(true);
@@ -302,9 +284,7 @@ describe('Phase 2D: 6 Blessing Synergies & Reworked 3-Day Gourmet Critic', () =>
     expect(after.gourmetCritic.active).toBe(false);
     expect(after.gourmetCritic.celebrating).toBe(true);
     expect(after.gourmetCritic.reviewsCompleted).toBe(1);
-    expect(after.gourmetCritic.reputationDishesRemaining).toBe(
-      CRITIC_REPUTATION_DISHES,
-    );
+    expect(after.gourmetCritic.reputationDishesRemaining).toBe(CRITIC_REPUTATION_DISHES);
     // Strictly ZERO Red Gems added!
     expect(after.currencies.redGems).toBe(beforeRedGems);
     expect(after.currencies.greenGems).toBeGreaterThan(beforeGreenGems);

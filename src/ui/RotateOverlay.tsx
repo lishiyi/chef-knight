@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { t, type Locale } from '@/data';
+import { type Locale, t } from '@/data';
 
 interface RotateOverlayProps {
   readonly locale: Locale;
@@ -39,9 +39,7 @@ export const RotateOverlay = memo(function RotateOverlay({
           </svg>
         </div>
 
-        <h2 className="text-lg font-black text-[#2b1507]">
-          {t(locale, 'mobile_rotate_title')}
-        </h2>
+        <h2 className="text-lg font-black text-[#2b1507]">{t(locale, 'mobile_rotate_title')}</h2>
         <p className="mt-2 text-xs leading-relaxed font-bold text-[#6b4226]">
           {t(locale, 'mobile_rotate_desc')}
         </p>

@@ -52,9 +52,7 @@ export const TouchJoystick = memo(function TouchJoystick({
     x: 0,
     y: 0,
   });
-  const [aimOrigin, setAimOrigin] = useState<{ x: number; y: number } | null>(
-    null,
-  );
+  const [aimOrigin, setAimOrigin] = useState<{ x: number; y: number } | null>(null);
   const [aimDelta, setAimDelta] = useState<{ x: number; y: number }>({
     x: 0,
     y: 0,
@@ -68,10 +66,7 @@ export const TouchJoystick = memo(function TouchJoystick({
   const attackPointerId = useRef<number | null>(null);
 
   const active =
-    enabled &&
-    !gamepadConnected &&
-    !modalOpen &&
-    (scene === 'kitchen' || scene === 'dungeon');
+    enabled && !gamepadConnected && !modalOpen && (scene === 'kitchen' || scene === 'dungeon');
 
   useEffect(() => {
     if (!active) {

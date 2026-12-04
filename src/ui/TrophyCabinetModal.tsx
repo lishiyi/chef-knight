@@ -9,8 +9,8 @@ import {
   getTrophySpriteUrl,
   getWeaponSpriteUrl,
   TROPHIES,
-  WEAPONS,
   type TrophyDef,
+  WEAPONS,
   type WeaponId,
 } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
@@ -193,9 +193,7 @@ export function TrophyCabinetModal({
                     </div>
 
                     <div className="rounded-xl border border-[#7c4d21]/60 bg-[#1d1007]/85 px-2.5 py-1.5 text-[11px] leading-snug text-amber-100/90">
-                      <span className="font-black text-amber-300">
-                        【{weapon.passiveNameZh}】
-                      </span>{' '}
+                      <span className="font-black text-amber-300">【{weapon.passiveNameZh}】</span>{' '}
                       {weapon.passiveDescZh}
                     </div>
 
@@ -228,232 +226,230 @@ export function TrophyCabinetModal({
             </div>
           </div>
         ) : (
-        <>
-        {/* Active Global Micro-Bonuses Ribbon */}
-        <div
-          data-testid="trophy-cabinet-bonuses"
-          className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-[#8c5a26]/45 bg-[#361f0f]/85 px-3.5 py-1.5 text-[11px] font-bold sm:px-5 sm:py-1.5 sm:text-xs [@media(max-height:480px)]:px-3 [@media(max-height:480px)]:py-1 [@media(max-height:480px)]:text-[10px]"
-        >
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <span className="rounded-lg border border-amber-400/45 bg-amber-950/75 px-2 py-0.5 text-amber-200">
-              ⚔️ 全局伤害 +{damagePctText}%
-            </span>
-            <span className="rounded-lg border border-emerald-400/45 bg-emerald-950/70 px-2 py-0.5 text-emerald-200">
-              🪙 全菜售价 +{pricePctText}%
-            </span>
-            <span className="rounded-lg border border-sky-400/45 bg-sky-950/70 px-2 py-0.5 text-sky-200">
-              ⏱ 探险时长 +{trophyBonuses.runDurationBonusSec}s
-            </span>
-          </div>
-          <div className="font-mono text-[10.5px] text-amber-300/90 [@media(max-height:480px)]:text-[9.5px]">
-            已激活套装 {trophyBonuses.completedBiomeCount}/{trophyBonuses.totalBiomeCount} 区
-          </div>
-        </div>
+          <>
+            {/* Active Global Micro-Bonuses Ribbon */}
+            <div
+              data-testid="trophy-cabinet-bonuses"
+              className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-[#8c5a26]/45 bg-[#361f0f]/85 px-3.5 py-1.5 text-[11px] font-bold sm:px-5 sm:py-1.5 sm:text-xs [@media(max-height:480px)]:px-3 [@media(max-height:480px)]:py-1 [@media(max-height:480px)]:text-[10px]"
+            >
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <span className="rounded-lg border border-amber-400/45 bg-amber-950/75 px-2 py-0.5 text-amber-200">
+                  ⚔️ 全局伤害 +{damagePctText}%
+                </span>
+                <span className="rounded-lg border border-emerald-400/45 bg-emerald-950/70 px-2 py-0.5 text-emerald-200">
+                  🪙 全菜售价 +{pricePctText}%
+                </span>
+                <span className="rounded-lg border border-sky-400/45 bg-sky-950/70 px-2 py-0.5 text-sky-200">
+                  ⏱ 探险时长 +{trophyBonuses.runDurationBonusSec}s
+                </span>
+              </div>
+              <div className="font-mono text-[10.5px] text-amber-300/90 [@media(max-height:480px)]:text-[9.5px]">
+                已激活套装 {trophyBonuses.completedBiomeCount}/{trophyBonuses.totalBiomeCount} 区
+              </div>
+            </div>
 
-        {/* 8 Biome Museum Shelves Grid */}
-        <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2 sm:px-4 sm:py-2.5 [@media(max-height:480px)]:px-2.5 [@media(max-height:480px)]:py-2">
-          <div className="grid grid-cols-1 gap-2 md:grid-cols-2 sm:gap-2.5">
-            {BIOMES.map((biome) => {
-              const shelfTrophies = TROPHIES.filter((t) => t.biomeId === biome.id);
-              const ownedCount = shelfTrophies.filter(
-                (t) => (collectedTrophies[t.id] ?? 0) > 0,
-              ).length;
-              const isBiomeComplete = completedBiomeSet.has(biome.id);
+            {/* 8 Biome Museum Shelves Grid */}
+            <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2 sm:px-4 sm:py-2.5 [@media(max-height:480px)]:px-2.5 [@media(max-height:480px)]:py-2">
+              <div className="grid grid-cols-1 gap-2 md:grid-cols-2 sm:gap-2.5">
+                {BIOMES.map((biome) => {
+                  const shelfTrophies = TROPHIES.filter((t) => t.biomeId === biome.id);
+                  const ownedCount = shelfTrophies.filter(
+                    (t) => (collectedTrophies[t.id] ?? 0) > 0,
+                  ).length;
+                  const isBiomeComplete = completedBiomeSet.has(biome.id);
 
-              return (
-                <section
-                  key={biome.id}
-                  data-testid={`trophy-shelf-${biome.id}`}
-                  data-complete={isBiomeComplete ? 'true' : 'false'}
-                  className={`relative overflow-hidden rounded-2xl border-2 p-2 shadow-inner transition sm:p-2.5 ${
-                    isBiomeComplete
-                      ? 'border-amber-400 bg-gradient-to-b from-[#4c2e14] via-[#3a210d] to-[#2b1708] shadow-[0_0_20px_rgba(251,191,36,0.22)]'
-                      : 'border-[#6d4220]/75 bg-gradient-to-b from-[#341e0f] to-[#261409]'
-                  }`}
-                >
-                  {/* Shelf Title Row */}
-                  <div className="mb-1.5 flex items-center justify-between gap-2 border-b border-[#8c5a26]/40 pb-1">
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <span
-                        className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border border-[#1a0d06]"
-                        style={{ backgroundColor: biome.palette.accent }}
-                      />
-                      <h3 className="truncate text-xs font-black text-amber-100">
-                        {biome.nameZh}
-                      </h3>
-                      {isBiomeComplete && (
-                        <span className="shrink-0 rounded-full border border-amber-300/75 bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-black text-amber-200">
-                          ✨ 套装已激活
-                        </span>
-                      )}
-                    </div>
-                    <span className="shrink-0 font-mono text-[10px] font-black text-amber-300/90">
-                      {ownedCount}/{shelfTrophies.length}
-                    </span>
-                  </div>
-
-                  {/* 4 Velvet Pedestal Slots (3 Elites + 1 Boss) */}
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {shelfTrophies.map((trophy) => {
-                      const count = collectedTrophies[trophy.id] ?? 0;
-                      const collected = count > 0;
-                      const isBoss = trophy.sourceKind === 'boss';
-                      const isPicked = selectedTrophy?.id === trophy.id;
-                      const missCount = trophyPityCounts[trophy.id] ?? 0;
-                      const nextPct = (
-                        getTrophyDropChance(trophy.sourceKind, missCount) * 100
-                      )
-                        .toFixed(1)
-                        .replace(/\.0$/, '');
-
-                      return (
-                        <button
-                          key={trophy.id}
-                          type="button"
-                          data-testid={`trophy-slot-${trophy.id}`}
-                          data-collected={collected ? 'true' : 'false'}
-                          onClick={() => setSelectedTrophy(trophy)}
-                          title={
-                            collected
-                              ? `${trophy.nameZh}（${trophy.sourceNameZh}）`
-                              : `未收集 · 源自 ${trophy.sourceNameZh}（当前掉率 ${nextPct}%）`
-                          }
-                          className={`group relative flex flex-col items-center rounded-xl border p-1 text-center transition sm:p-1.5 ${
-                            isPicked
-                              ? 'border-amber-300 bg-[#563317] ring-2 ring-amber-400/70'
-                              : collected
-                                ? isBoss
-                                  ? 'border-amber-400/80 bg-gradient-to-b from-[#4f2e12] to-[#321b0a] hover:border-amber-300'
-                                  : 'border-[#9a6734]/80 bg-gradient-to-b from-[#432713] to-[#2c180a] hover:border-amber-400/75'
-                                : 'border-[#543219]/70 bg-[#1e1007]/85 hover:border-[#855529]'
-                          }`}
-                        >
-                          {isBoss && (
-                            <span className="absolute top-0.5 right-1 text-[9px] font-black text-amber-300">
-                              👑
+                  return (
+                    <section
+                      key={biome.id}
+                      data-testid={`trophy-shelf-${biome.id}`}
+                      data-complete={isBiomeComplete ? 'true' : 'false'}
+                      className={`relative overflow-hidden rounded-2xl border-2 p-2 shadow-inner transition sm:p-2.5 ${
+                        isBiomeComplete
+                          ? 'border-amber-400 bg-gradient-to-b from-[#4c2e14] via-[#3a210d] to-[#2b1708] shadow-[0_0_20px_rgba(251,191,36,0.22)]'
+                          : 'border-[#6d4220]/75 bg-gradient-to-b from-[#341e0f] to-[#261409]'
+                      }`}
+                    >
+                      {/* Shelf Title Row */}
+                      <div className="mb-1.5 flex items-center justify-between gap-2 border-b border-[#8c5a26]/40 pb-1">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <span
+                            className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border border-[#1a0d06]"
+                            style={{ backgroundColor: biome.palette.accent }}
+                          />
+                          <h3 className="truncate text-xs font-black text-amber-100">
+                            {biome.nameZh}
+                          </h3>
+                          {isBiomeComplete && (
+                            <span className="shrink-0 rounded-full border border-amber-300/75 bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-black text-amber-200">
+                              ✨ 套装已激活
                             </span>
                           )}
+                        </div>
+                        <span className="shrink-0 font-mono text-[10px] font-black text-amber-300/90">
+                          {ownedCount}/{shelfTrophies.length}
+                        </span>
+                      </div>
 
-                          <div
-                            className={`relative flex h-10 w-10 items-center justify-center rounded-lg sm:h-11 sm:w-11 ${
-                              collected
-                                ? isBoss
-                                  ? 'bg-[radial-gradient(circle,rgba(251,191,36,0.28)_0%,transparent_72%)]'
-                                  : 'bg-[radial-gradient(circle,rgba(253,230,138,0.18)_0%,transparent_72%)]'
-                                : ''
-                            }`}
-                          >
-                            <img
-                              src={getTrophySpriteUrl(trophy.id)}
-                              alt={collected ? trophy.nameZh : '未收集藏品'}
-                              className={`h-9 w-9 object-contain transition-transform duration-200 sm:h-10 sm:w-10 ${
+                      {/* 4 Velvet Pedestal Slots (3 Elites + 1 Boss) */}
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {shelfTrophies.map((trophy) => {
+                          const count = collectedTrophies[trophy.id] ?? 0;
+                          const collected = count > 0;
+                          const isBoss = trophy.sourceKind === 'boss';
+                          const isPicked = selectedTrophy?.id === trophy.id;
+                          const missCount = trophyPityCounts[trophy.id] ?? 0;
+                          const nextPct = (getTrophyDropChance(trophy.sourceKind, missCount) * 100)
+                            .toFixed(1)
+                            .replace(/\.0$/, '');
+
+                          return (
+                            <button
+                              key={trophy.id}
+                              type="button"
+                              data-testid={`trophy-slot-${trophy.id}`}
+                              data-collected={collected ? 'true' : 'false'}
+                              onClick={() => setSelectedTrophy(trophy)}
+                              title={
                                 collected
-                                  ? 'drop-shadow-[0_3px_6px_rgba(0,0,0,0.6)] group-hover:scale-110'
-                                  : 'opacity-30 brightness-0 invert-[0.15]'
+                                  ? `${trophy.nameZh}（${trophy.sourceNameZh}）`
+                                  : `未收集 · 源自 ${trophy.sourceNameZh}（当前掉率 ${nextPct}%）`
+                              }
+                              className={`group relative flex flex-col items-center rounded-xl border p-1 text-center transition sm:p-1.5 ${
+                                isPicked
+                                  ? 'border-amber-300 bg-[#563317] ring-2 ring-amber-400/70'
+                                  : collected
+                                    ? isBoss
+                                      ? 'border-amber-400/80 bg-gradient-to-b from-[#4f2e12] to-[#321b0a] hover:border-amber-300'
+                                      : 'border-[#9a6734]/80 bg-gradient-to-b from-[#432713] to-[#2c180a] hover:border-amber-400/75'
+                                    : 'border-[#543219]/70 bg-[#1e1007]/85 hover:border-[#855529]'
                               }`}
-                            />
-                          </div>
+                            >
+                              {isBoss && (
+                                <span className="absolute top-0.5 right-1 text-[9px] font-black text-amber-300">
+                                  👑
+                                </span>
+                              )}
 
-                          <div
-                            className={`mt-0.5 w-full truncate text-[9.5px] font-black leading-tight ${
-                              collected ? 'text-amber-100' : 'text-amber-200/45'
-                            }`}
-                          >
-                            {collected ? trophy.nameZh : '？？？'}
-                          </div>
-                          <div className="w-full truncate text-[8.5px] font-bold text-amber-300/65">
-                            {collected
-                              ? isBoss
-                                ? '首领珍藏'
-                                : '精英珍藏'
-                              : isBoss
-                                ? '首领掉落'
-                                : '精英掉落'}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
+                              <div
+                                className={`relative flex h-10 w-10 items-center justify-center rounded-lg sm:h-11 sm:w-11 ${
+                                  collected
+                                    ? isBoss
+                                      ? 'bg-[radial-gradient(circle,rgba(251,191,36,0.28)_0%,transparent_72%)]'
+                                      : 'bg-[radial-gradient(circle,rgba(253,230,138,0.18)_0%,transparent_72%)]'
+                                    : ''
+                                }`}
+                              >
+                                <img
+                                  src={getTrophySpriteUrl(trophy.id)}
+                                  alt={collected ? trophy.nameZh : '未收集藏品'}
+                                  className={`h-9 w-9 object-contain transition-transform duration-200 sm:h-10 sm:w-10 ${
+                                    collected
+                                      ? 'drop-shadow-[0_3px_6px_rgba(0,0,0,0.6)] group-hover:scale-110'
+                                      : 'opacity-30 brightness-0 invert-[0.15]'
+                                  }`}
+                                />
+                              </div>
 
-                  {/* Carved oak shelf ledge highlight */}
-                  <div
-                    aria-hidden="true"
-                    className="mt-1.5 h-1 w-full rounded-full bg-gradient-to-r from-[#5a3316] via-[#a36a35] to-[#5a3316] opacity-75"
-                  />
-                </section>
-              );
-            })}
-          </div>
-        </div>
+                              <div
+                                className={`mt-0.5 w-full truncate text-[9.5px] font-black leading-tight ${
+                                  collected ? 'text-amber-100' : 'text-amber-200/45'
+                                }`}
+                              >
+                                {collected ? trophy.nameZh : '？？？'}
+                              </div>
+                              <div className="w-full truncate text-[8.5px] font-bold text-amber-300/65">
+                                {collected
+                                  ? isBoss
+                                    ? '首领珍藏'
+                                    : '精英珍藏'
+                                  : isBoss
+                                    ? '首领掉落'
+                                    : '精英掉落'}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
 
-        {/* Bottom Museum Plaque Detail Bar */}
-        <div
-          data-testid="trophy-cabinet-detail"
-          className="flex shrink-0 items-center justify-between gap-3 border-t-2 border-[#8c5a26]/55 bg-[#29160a] px-4 py-2 text-xs sm:px-5 sm:py-2.5 [@media(max-height:480px)]:py-1.5"
-        >
-          {selectedTrophy ? (() => {
-            const owned = collectedTrophies[selectedTrophy.id] ?? 0;
-            const collected = owned > 0;
-            const missCount = trophyPityCounts[selectedTrophy.id] ?? 0;
-            const pityCap =
-              selectedTrophy.sourceKind === 'boss'
-                ? BOSS_TROPHY_PITY_GUARANTEE
-                : ELITE_TROPHY_PITY_GUARANTEE;
-            const dropPct = (
-              getTrophyDropChance(selectedTrophy.sourceKind, missCount) * 100
-            )
-              .toFixed(1)
-              .replace(/\.0$/, '');
-            const setActive = completedBiomeSet.has(selectedTrophy.biomeId);
-            return (
-              <>
-                <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                  <img
-                    src={getTrophySpriteUrl(selectedTrophy.id)}
-                    alt=""
-                    className={`h-10 w-10 shrink-0 object-contain ${
-                      collected ? 'drop-shadow' : 'opacity-35 brightness-0 invert-[0.15]'
-                    }`}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-black text-amber-200">
-                        {collected ? selectedTrophy.nameZh : '未收集奇珍'}
-                      </span>
-                      <span className="rounded border border-amber-400/35 bg-amber-950/70 px-1.5 py-0.5 text-[10px] font-bold text-amber-200/90">
-                        来源：{selectedTrophy.sourceNameZh}
-                      </span>
-                      <span
-                        className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${
-                          setActive
-                            ? 'border-emerald-400/45 bg-emerald-950/65 text-emerald-200'
-                            : 'border-amber-500/35 bg-[#3a2210] text-amber-200/80'
-                        }`}
-                      >
-                        {setActive
-                          ? '✨ 本区套装已激活（+1.5%伤害 · +1%菜价 · +1s）'
-                          : '集齐本区 4/4 件激活（+1.5%伤害 · +1%菜价 · +1s）'}
-                      </span>
-                    </div>
-                    <p className="mt-0.5 truncate text-[11px] text-amber-100/80">
-                      {collected
-                        ? selectedTrophy.flavorZh
-                        : `当前掉落概率 ${dropPct}%（保底进度 ${Math.min(missCount, pityCap - 1)}/${pityCap}）`}
-                    </p>
-                  </div>
-                </div>
-              </>
-            );
-          })() : (
-            <div className="flex w-full items-center justify-between gap-2 text-[11px] font-bold text-amber-200/80">
-              <span>点击任意陈列格查看藏品典故、掉落来源与保底进度</span>
-              <span className="shrink-0 text-amber-300/85">
-                每集齐 1 区（4/4）激活：+1.5% 伤害 · +1% 菜价 · +1s
-              </span>
+                      {/* Carved oak shelf ledge highlight */}
+                      <div
+                        aria-hidden="true"
+                        className="mt-1.5 h-1 w-full rounded-full bg-gradient-to-r from-[#5a3316] via-[#a36a35] to-[#5a3316] opacity-75"
+                      />
+                    </section>
+                  );
+                })}
+              </div>
             </div>
-          )}
-        </div>
-        </>
+
+            {/* Bottom Museum Plaque Detail Bar */}
+            <div
+              data-testid="trophy-cabinet-detail"
+              className="flex shrink-0 items-center justify-between gap-3 border-t-2 border-[#8c5a26]/55 bg-[#29160a] px-4 py-2 text-xs sm:px-5 sm:py-2.5 [@media(max-height:480px)]:py-1.5"
+            >
+              {selectedTrophy ? (
+                (() => {
+                  const owned = collectedTrophies[selectedTrophy.id] ?? 0;
+                  const collected = owned > 0;
+                  const missCount = trophyPityCounts[selectedTrophy.id] ?? 0;
+                  const pityCap =
+                    selectedTrophy.sourceKind === 'boss'
+                      ? BOSS_TROPHY_PITY_GUARANTEE
+                      : ELITE_TROPHY_PITY_GUARANTEE;
+                  const dropPct = (getTrophyDropChance(selectedTrophy.sourceKind, missCount) * 100)
+                    .toFixed(1)
+                    .replace(/\.0$/, '');
+                  const setActive = completedBiomeSet.has(selectedTrophy.biomeId);
+                  return (
+                    <>
+                      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                        <img
+                          src={getTrophySpriteUrl(selectedTrophy.id)}
+                          alt=""
+                          className={`h-10 w-10 shrink-0 object-contain ${
+                            collected ? 'drop-shadow' : 'opacity-35 brightness-0 invert-[0.15]'
+                          }`}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-black text-amber-200">
+                              {collected ? selectedTrophy.nameZh : '未收集奇珍'}
+                            </span>
+                            <span className="rounded border border-amber-400/35 bg-amber-950/70 px-1.5 py-0.5 text-[10px] font-bold text-amber-200/90">
+                              来源：{selectedTrophy.sourceNameZh}
+                            </span>
+                            <span
+                              className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${
+                                setActive
+                                  ? 'border-emerald-400/45 bg-emerald-950/65 text-emerald-200'
+                                  : 'border-amber-500/35 bg-[#3a2210] text-amber-200/80'
+                              }`}
+                            >
+                              {setActive
+                                ? '✨ 本区套装已激活（+1.5%伤害 · +1%菜价 · +1s）'
+                                : '集齐本区 4/4 件激活（+1.5%伤害 · +1%菜价 · +1s）'}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 truncate text-[11px] text-amber-100/80">
+                            {collected
+                              ? selectedTrophy.flavorZh
+                              : `当前掉落概率 ${dropPct}%（保底进度 ${Math.min(missCount, pityCap - 1)}/${pityCap}）`}
+                          </p>
+                        </div>
+                      </div>
+                    </>
+                  );
+                })()
+              ) : (
+                <div className="flex w-full items-center justify-between gap-2 text-[11px] font-bold text-amber-200/80">
+                  <span>点击任意陈列格查看藏品典故、掉落来源与保底进度</span>
+                  <span className="shrink-0 text-amber-300/85">
+                    每集齐 1 区（4/4）激活：+1.5% 伤害 · +1% 菜价 · +1s
+                  </span>
+                </div>
+              )}
+            </div>
+          </>
         )}
       </div>
     </div>

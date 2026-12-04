@@ -1,5 +1,5 @@
 import { memo, useState } from 'react';
-import { t, type Locale } from '@/data';
+import { type Locale, t } from '@/data';
 import type { InstallPlatform } from '@/ui/usePwaInstall';
 
 interface AddToHomeScreenModalProps {
@@ -24,9 +24,7 @@ export const AddToHomeScreenModal = memo(function AddToHomeScreenModal({
   onNativeInstall,
   onClose,
 }: AddToHomeScreenModalProps) {
-  const [tab, setTab] = useState<GuideTab>(() =>
-    platform === 'android' ? 'android' : 'ios',
-  );
+  const [tab, setTab] = useState<GuideTab>(() => (platform === 'android' ? 'android' : 'ios'));
 
   if (!open) {
     return null;
@@ -75,9 +73,7 @@ export const AddToHomeScreenModal = memo(function AddToHomeScreenModal({
             <div className="flex items-center justify-between gap-3 rounded-2xl border-2 border-[#d97706] bg-gradient-to-r from-[#fef3c7] to-[#fde68a] p-3 shadow-sm">
               <div className="min-w-0">
                 <div className="font-black text-[#78350f]">
-                  {isEn
-                    ? '⚡ One-Tap Install Ready!'
-                    : '⚡ 当前浏览器支持一键添加到主屏幕！'}
+                  {isEn ? '⚡ One-Tap Install Ready!' : '⚡ 当前浏览器支持一键添加到主屏幕！'}
                 </div>
                 <div className="mt-0.5 text-[11px] font-bold text-[#92400e]">
                   {isEn
@@ -144,9 +140,7 @@ export const AddToHomeScreenModal = memo(function AddToHomeScreenModal({
                 </span>
                 <div className="min-w-0 leading-relaxed">
                   <div className="flex flex-wrap items-center gap-1.5 font-black text-[#2b1507]">
-                    <span>
-                      {isEn ? 'Tap the Share button' : '点击浏览器工具栏的「分享」图标'}
-                    </span>
+                    <span>{isEn ? 'Tap the Share button' : '点击浏览器工具栏的「分享」图标'}</span>
                     <span className="inline-flex items-center gap-1 rounded-md border border-[#a87c4f] bg-[#fff8e7] px-1.5 py-0.5 text-[10px] text-[#0369a1]">
                       <svg
                         viewBox="0 0 20 20"

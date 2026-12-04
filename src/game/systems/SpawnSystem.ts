@@ -2,10 +2,10 @@ import { BIG_CHEST_BASE_HP, ELITE_ENEMY_CONFIG } from '@/config/constants';
 import {
   BIOME_BOSS_BY_BIOME,
   BIOMES_BY_ID,
-  ENEMIES_BY_ID,
-  RECIPES,
   type BiomeId,
+  ENEMIES_BY_ID,
   type LayerSpawnEntry,
+  RECIPES,
 } from '@/data';
 import type {
   ActiveTrapEntity,
@@ -153,7 +153,7 @@ export class SpawnSystem implements IGameSystem {
     const [minGems, maxGems] = layer.greenGemRange;
     const gemSpan = Math.max(0, maxGems - minGems);
     const totalChests = Math.max(1, layer.chestCount + Math.floor(chestSpawnBonus));
-    const chestHp = Math.round(24 * Math.pow(1.9, biome.order - 1));
+    const chestHp = Math.round(24 * 1.9 ** (biome.order - 1));
 
     for (let i = 0; i < totalChests; i += 1) {
       const pos = this.findValidPoint(
@@ -336,9 +336,7 @@ export class SpawnSystem implements IGameSystem {
 
       if (rng() <= effectiveChance) {
         // Favor lowest-tier missing recipe first when guaranteeing a biome's starter scroll
-        const sortedEligible = [...eligibleScrollRecipes].sort(
-          (a, b) => a.tier - b.tier,
-        );
+        const sortedEligible = [...eligibleScrollRecipes].sort((a, b) => a.tier - b.tier);
         const chosen = ownsAnyInBiome
           ? sortedEligible[Math.floor(rng() * sortedEligible.length)]!
           : sortedEligible[0]!;
@@ -421,17 +419,10 @@ export class SpawnSystem implements IGameSystem {
 
     const [minGems, maxGems] = layer.greenGemRange;
     const gemSpan = Math.max(0, maxGems - minGems);
-    const chestHp = Math.round(24 * Math.pow(1.9, biome.order - 1));
+    const chestHp = Math.round(24 * 1.9 ** (biome.order - 1));
 
     const spawnChestHere = () => {
-      const pos = this.findValidPoint(
-        layout,
-        24,
-        playerX,
-        playerY,
-        130,
-        rng,
-      );
+      const pos = this.findValidPoint(layout, 24, playerX, playerY, 130, rng);
       this.entitySeq += 1;
       const baseGems = minGems + Math.floor(rng() * (gemSpan + 1));
       chests.push({
@@ -460,21 +451,14 @@ export class SpawnSystem implements IGameSystem {
         const topPool = sortedPool.slice(0, Math.min(2, sortedPool.length));
         enemyId = isElite
           ? this.pickEliteCandidateEnemyId(topPool, rng)
-          : topPool[Math.floor(rng() * topPool.length)]?.enemyId ?? null;
+          : (topPool[Math.floor(rng() * topPool.length)]?.enemyId ?? null);
       } else {
         enemyId = isElite
           ? this.pickEliteCandidateEnemyId(layer.spawnPool, rng)
           : this.pickWeightedEnemyId(layer.spawnPool, rng);
       }
       if (!enemyId) return;
-      const pos = this.findValidPoint(
-        layout,
-        26,
-        playerX,
-        playerY,
-        150,
-        rng,
-      );
+      const pos = this.findValidPoint(layout, 26, playerX, playerY, 150, rng);
       const spawned = this.spawnSpecificEnemy({
         enemyId,
         layout,
@@ -546,29 +530,14 @@ export class SpawnSystem implements IGameSystem {
     overridePos?: { readonly x: number; readonly y: number };
     rng?: () => number;
   }): DungeonCurioEntity {
-    const {
-      layout,
-      playerX,
-      playerY,
-      curios,
-      kind,
-      overridePos,
-      rng = Math.random,
-    } = options;
+    const { layout, playerX, playerY, curios, kind, overridePos, rng = Math.random } = options;
     const chosenKind =
       kind ??
       DUNGEON_CURIO_KINDS[Math.floor(rng() * DUNGEON_CURIO_KINDS.length)] ??
       'ingredient_pot';
     const pos =
       overridePos ??
-      this.findValidPoint(
-        layout,
-        28,
-        playerX,
-        playerY,
-        SAFE_OBJECT_PLAYER_DIST_PX,
-        rng,
-      );
+      this.findValidPoint(layout, 28, playerX, playerY, SAFE_OBJECT_PLAYER_DIST_PX, rng);
     this.entitySeq += 1;
     const curio: DungeonCurioEntity = {
       id: `curio_${this.entitySeq}`,
@@ -595,15 +564,7 @@ export class SpawnSystem implements IGameSystem {
     overrideHp?: number;
     overridePos?: { readonly x: number; readonly y: number };
   }): DungeonChestEntity {
-    const {
-      biomeId,
-      layerIndex,
-      layout,
-      greenGemMult,
-      chests,
-      overrideHp,
-      overridePos,
-    } = options;
+    const { biomeId, layerIndex, layout, greenGemMult, chests, overrideHp, overridePos } = options;
     const biome = BIOMES_BY_ID.get(biomeId);
     const layer = biome?.layers[layerIndex - 1];
     const maxGems = layer ? layer.greenGemRange[1] : 4;
@@ -611,7 +572,7 @@ export class SpawnSystem implements IGameSystem {
     const bigHp =
       overrideHp !== undefined
         ? Math.max(1, Math.round(overrideHp))
-        : Math.round(BIG_CHEST_BASE_HP * Math.pow(2.2, biomeOrder - 1));
+        : Math.round(BIG_CHEST_BASE_HP * 2.2 ** (biomeOrder - 1));
     this.entitySeq += 1;
     const chest: DungeonChestEntity = {
       id: `big_chest_${this.entitySeq}`,
@@ -645,7 +606,8 @@ export class SpawnSystem implements IGameSystem {
     const minX = (layout.walkableMinX ?? layout.wallThickness) + bossDef.radius + 24;
     const maxX = (layout.walkableMaxX ?? layout.width - layout.wallThickness) - bossDef.radius - 24;
     const minY = (layout.walkableMinY ?? layout.wallThickness) + bossDef.radius + 24;
-    const maxY = (layout.walkableMaxY ?? layout.height - layout.wallThickness) - bossDef.radius - 24;
+    const maxY =
+      (layout.walkableMaxY ?? layout.height - layout.wallThickness) - bossDef.radius - 24;
     const cx = Math.max(minX, Math.min(maxX, overridePos?.x ?? layout.width / 2));
     const cy = Math.max(minY, Math.min(maxY, overridePos?.y ?? layout.height * 0.52));
 
@@ -686,10 +648,7 @@ export class SpawnSystem implements IGameSystem {
   }
 
   /** Creates a large center-arena portal leading to the next dungeon layer with anti-accidental entry grace & channel ring. */
-  createDescentPortal(options: {
-    layout: SceneLayout;
-    targetLayer: 2 | 3 | 4;
-  }): LayerPortalEntity {
+  createDescentPortal(options: { layout: SceneLayout; targetLayer: 2 | 3 | 4 }): LayerPortalEntity {
     const { layout, targetLayer } = options;
     const minX = layout.walkableMinX ?? layout.wallThickness;
     const maxX = layout.walkableMaxX ?? layout.width - layout.wallThickness;
@@ -747,10 +706,7 @@ export class SpawnSystem implements IGameSystem {
 
     if (!this.initialWaveSpawned) {
       this.initialWaveSpawned = true;
-      const count = Math.min(
-        Math.round(INITIAL_WAVE_COUNT * Math.min(2, density)),
-        maxConcurrent,
-      );
+      const count = Math.min(Math.round(INITIAL_WAVE_COUNT * Math.min(2, density)), maxConcurrent);
       for (let i = 0; i < count; i += 1) {
         const enemyId = this.pickWeightedEnemyId(layer.spawnPool, rng);
         if (enemyId) {
@@ -787,8 +743,7 @@ export class SpawnSystem implements IGameSystem {
     if (!hasActiveElite && this.elitesSpawnedThisLayer < maxElitesForLayer) {
       if (this.elitesSpawnedThisLayer === 0) {
         spawnAsElite =
-          this.regularSpawnsSinceLayerStart >=
-            ELITE_ENEMY_CONFIG.guaranteedAfterSpawns ||
+          this.regularSpawnsSinceLayerStart >= ELITE_ENEMY_CONFIG.guaranteedAfterSpawns ||
           rng() < ELITE_ENEMY_CONFIG.earlyRollChance;
       } else {
         const boostChance = extraElitesPerLayer > 0 ? 0.24 : ELITE_ENEMY_CONFIG.secondRollChance;
@@ -842,9 +797,7 @@ export class SpawnSystem implements IGameSystem {
       return null;
     }
 
-    const radius = isElite
-      ? Math.round(def.radius * ELITE_ENEMY_CONFIG.radiusMult)
-      : def.radius;
+    const radius = isElite ? Math.round(def.radius * ELITE_ENEMY_CONFIG.radiusMult) : def.radius;
     const maxHp = isElite
       ? Math.max(def.maxHp + 10, Math.round(def.maxHp * ELITE_ENEMY_CONFIG.hpMult))
       : def.maxHp;
@@ -854,14 +807,7 @@ export class SpawnSystem implements IGameSystem {
 
     const pos =
       overridePos ??
-      this.findValidPoint(
-        layout,
-        radius,
-        playerX,
-        playerY,
-        SAFE_PLAYER_SPAWN_DIST_PX,
-        rng,
-      );
+      this.findValidPoint(layout, radius, playerX, playerY, SAFE_PLAYER_SPAWN_DIST_PX, rng);
 
     this.entitySeq += 1;
     const wanderAngle = rng() * Math.PI * 2;
@@ -905,24 +851,15 @@ export class SpawnSystem implements IGameSystem {
   }
 
   /** Prefers mobile enemy archetypes when selecting an elite target (excludes stationary spawners unless no mobile foes exist). */
-  pickEliteCandidateEnemyId(
-    pool: readonly LayerSpawnEntry[],
-    rng: () => number,
-  ): string | null {
+  pickEliteCandidateEnemyId(pool: readonly LayerSpawnEntry[], rng: () => number): string | null {
     const mobilePool = pool.filter((entry) => {
       const def = ENEMIES_BY_ID.get(entry.enemyId);
       return def !== undefined && def.aiType !== 'stationary_spawner';
     });
-    return this.pickWeightedEnemyId(
-      mobilePool.length > 0 ? mobilePool : pool,
-      rng,
-    );
+    return this.pickWeightedEnemyId(mobilePool.length > 0 ? mobilePool : pool, rng);
   }
 
-  private pickWeightedEnemyId(
-    pool: readonly LayerSpawnEntry[],
-    rng: () => number,
-  ): string | null {
+  private pickWeightedEnemyId(pool: readonly LayerSpawnEntry[], rng: () => number): string | null {
     let totalWeight = 0;
     for (const entry of pool) {
       totalWeight += Math.max(0, entry.weight);
@@ -950,10 +887,7 @@ export class SpawnSystem implements IGameSystem {
     rng: () => number,
   ): { x: number; y: number } {
     const margin = layout.wallThickness + radius + 18;
-    const minX = Math.max(
-      margin,
-      (layout.walkableMinX ?? layout.wallThickness) + radius + 12,
-    );
+    const minX = Math.max(margin, (layout.walkableMinX ?? layout.wallThickness) + radius + 12);
     const maxX = Math.max(
       minX,
       Math.min(
@@ -961,10 +895,7 @@ export class SpawnSystem implements IGameSystem {
         (layout.walkableMaxX ?? layout.width - layout.wallThickness) - radius - 12,
       ),
     );
-    const minY = Math.max(
-      margin,
-      (layout.walkableMinY ?? layout.wallThickness) + radius + 12,
-    );
+    const minY = Math.max(margin, (layout.walkableMinY ?? layout.wallThickness) + radius + 12);
     const maxY = Math.max(
       minY,
       Math.min(

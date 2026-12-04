@@ -1,14 +1,14 @@
-import { useEffect, type ReactNode } from 'react';
+import { type ReactNode, useEffect } from 'react';
 import {
   BLESSING_CATEGORY_META,
   BLESSING_RARITY_META,
   BLESSING_SYNERGIES_BY_ID,
   BLESSINGS_BY_ID,
+  type BlessingId,
+  type BlessingRarity,
   findSynergyMatchForCandidate,
   formatBlessingTitle,
   getBlessingSpriteUrl,
-  type BlessingId,
-  type BlessingRarity,
 } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
 
@@ -42,8 +42,7 @@ const RARITY_STYLES: Readonly<
       'border-[#8b6b46] hover:border-[#b48a54] shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_6px_14px_rgba(15,8,4,0.45)]',
     cornerColor: 'border-[#8b6b46]/70',
     badge: 'bg-[#6b533b] text-amber-50 border-[#3f2c1b]',
-    haloBg:
-      'bg-[radial-gradient(circle,rgba(180,138,84,0.34)_0%,rgba(180,138,84,0)_70%)]',
+    haloBg: 'bg-[radial-gradient(circle,rgba(180,138,84,0.34)_0%,rgba(180,138,84,0)_70%)]',
     emblemGlow: 'drop-shadow-[0_5px_8px_rgba(59,35,20,0.42)]',
     titleColor: 'text-[#3b2314]',
     statHighlight: 'text-[#854d0e]',
@@ -56,8 +55,7 @@ const RARITY_STYLES: Readonly<
       'border-[#2563eb] ring-1 ring-sky-300/60 hover:border-[#3b82f6] shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_8px_18px_rgba(30,64,175,0.35)]',
     cornerColor: 'border-[#2563eb]/75',
     badge: 'bg-gradient-to-r from-[#2563eb] to-[#0284c7] text-white border-[#1e3a8a]',
-    haloBg:
-      'bg-[radial-gradient(circle,rgba(56,189,248,0.46)_0%,rgba(37,99,235,0)_72%)]',
+    haloBg: 'bg-[radial-gradient(circle,rgba(56,189,248,0.46)_0%,rgba(37,99,235,0)_72%)]',
     emblemGlow: 'drop-shadow-[0_6px_14px_rgba(37,99,235,0.52)]',
     titleColor: 'text-[#1e3a8a]',
     statHighlight: 'text-[#1d4ed8]',
@@ -70,8 +68,7 @@ const RARITY_STYLES: Readonly<
       'border-[#9333ea] ring-2 ring-purple-300/60 hover:border-[#a855f7] shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_8px_22px_rgba(126,34,206,0.42)]',
     cornerColor: 'border-[#9333ea]/80',
     badge: 'bg-gradient-to-r from-[#9333ea] to-[#7c3aed] text-white border-[#4c1d95]',
-    haloBg:
-      'bg-[radial-gradient(circle,rgba(192,132,252,0.52)_0%,rgba(147,51,234,0)_72%)]',
+    haloBg: 'bg-[radial-gradient(circle,rgba(192,132,252,0.52)_0%,rgba(147,51,234,0)_72%)]',
     emblemGlow: 'drop-shadow-[0_6px_16px_rgba(147,51,234,0.58)]',
     titleColor: 'text-[#581c87]',
     statHighlight: 'text-[#7e22ce]',
@@ -83,10 +80,8 @@ const RARITY_STYLES: Readonly<
     border:
       'border-[#ea580c] ring-2 ring-amber-300/90 hover:border-[#f97316] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_0_28px_rgba(249,115,22,0.55)]',
     cornerColor: 'border-[#c2410c]/90',
-    badge:
-      'bg-gradient-to-r from-[#ea580c] via-[#f59e0b] to-[#ea580c] text-white border-[#7c2d12]',
-    haloBg:
-      'bg-[radial-gradient(circle,rgba(251,191,36,0.68)_0%,rgba(234,88,12,0)_72%)]',
+    badge: 'bg-gradient-to-r from-[#ea580c] via-[#f59e0b] to-[#ea580c] text-white border-[#7c2d12]',
+    haloBg: 'bg-[radial-gradient(circle,rgba(251,191,36,0.68)_0%,rgba(234,88,12,0)_72%)]',
     emblemGlow: 'drop-shadow-[0_6px_18px_rgba(234,88,12,0.72)]',
     titleColor: 'text-[#9a3412]',
     statHighlight: 'text-[#c2410c]',
@@ -204,11 +199,7 @@ export function BlessingModal({
         </div>
 
         {/* 3 Hand-Painted Parchment Tarot Cards */}
-        <div
-          className={`grid grid-cols-3 ${
-            compact ? 'gap-2.5 p-3' : 'gap-4 p-5'
-          }`}
-        >
+        <div className={`grid grid-cols-3 ${compact ? 'gap-2.5 p-3' : 'gap-4 p-5'}`}>
           {choices.map((choice, idx) => {
             const def = BLESSINGS_BY_ID.get(choice.id);
             if (!def) return null;
@@ -217,10 +208,7 @@ export function BlessingModal({
             const catMeta = BLESSING_CATEGORY_META[def.category];
             const style = RARITY_STYLES[choice.rarity];
             const title = formatBlessingTitle(def, choice.rarity);
-            const synergyMatch = findSynergyMatchForCandidate(
-              choice.id,
-              activeBlessings,
-            );
+            const synergyMatch = findSynergyMatchForCandidate(choice.id, activeBlessings);
             const effectLines = tier.descZh
               .split('·')
               .map((line) => line.trim())
@@ -272,9 +260,7 @@ export function BlessingModal({
                       compact ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-0.5 text-[11px]'
                     }`}
                   >
-                    {choice.rarity === 'epic'
-                      ? `✦ ${rarityMeta.labelZh}`
-                      : rarityMeta.labelZh}
+                    {choice.rarity === 'epic' ? `✦ ${rarityMeta.labelZh}` : rarityMeta.labelZh}
                   </span>
                   <span
                     className={`rounded-full border border-[#8b6b46]/35 bg-[#3b2314]/10 font-bold text-[#5c361a] ${
@@ -293,7 +279,9 @@ export function BlessingModal({
                       compact ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-0.5 text-[11px]'
                     }`}
                   >
-                    <span>✨ 可触发共鸣：{synergyMatch.icon} {synergyMatch.nameZh}</span>
+                    <span>
+                      ✨ 可触发共鸣：{synergyMatch.icon} {synergyMatch.nameZh}
+                    </span>
                   </div>
                 )}
 
@@ -301,11 +289,7 @@ export function BlessingModal({
                 <div className="relative z-10 flex w-full flex-1 flex-col items-center justify-center gap-1.5 py-1.5">
                   <div
                     className={`relative flex items-center justify-center rounded-full ${style.haloBg} ${
-                      compact
-                        ? synergyMatch
-                          ? 'h-14 w-14'
-                          : 'h-18 w-18'
-                        : 'h-24 w-24'
+                      compact ? (synergyMatch ? 'h-14 w-14' : 'h-18 w-18') : 'h-24 w-24'
                     }`}
                   >
                     <img
@@ -313,13 +297,7 @@ export function BlessingModal({
                       alt={title}
                       className={`object-contain transition-transform duration-200 group-hover:scale-110 ${
                         style.emblemGlow
-                      } ${
-                        compact
-                          ? synergyMatch
-                            ? 'h-12 w-12'
-                            : 'h-16 w-16'
-                          : 'h-20 w-20'
-                      }`}
+                      } ${compact ? (synergyMatch ? 'h-12 w-12' : 'h-16 w-16') : 'h-20 w-20'}`}
                     />
                   </div>
                   <div
@@ -374,9 +352,7 @@ export function BlessingModal({
               compact ? 'px-3 py-1.5' : 'px-5 py-2.5'
             }`}
           >
-            <span className="text-[11px] font-bold text-amber-200/75">
-              本局已获赐福：
-            </span>
+            <span className="text-[11px] font-bold text-amber-200/75">本局已获赐福：</span>
             {activeBlessings.map((entry) => {
               const bDef = BLESSINGS_BY_ID.get(entry.id);
               if (!bDef) return null;
@@ -403,7 +379,9 @@ export function BlessingModal({
                   data-testid="blessing-modal-active-synergy"
                   className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-gradient-to-r from-amber-700 to-orange-700 px-2.5 py-0.5 text-[11px] font-black text-amber-50 shadow-sm"
                 >
-                  <span>✨ 羁绊：{syn.icon} {syn.nameZh}</span>
+                  <span>
+                    ✨ 羁绊：{syn.icon} {syn.nameZh}
+                  </span>
                 </span>
               );
             })}

@@ -1,15 +1,8 @@
-import {
-  MOUSE_FOLLOW_DEADZONE_PX,
-  PLAYER_BASE_STATS,
-} from '@/config/constants';
+import { MOUSE_FOLLOW_DEADZONE_PX, PLAYER_BASE_STATS } from '@/config/constants';
 import type { ControlMode } from '@/data';
 import type { EventBus } from '@/game/core/EventBus';
 import type { InputManager } from '@/game/core/InputManager';
-import type {
-  InteractableZone,
-  RectObstacle,
-  SceneLayout,
-} from '@/game/core/SceneLayout';
+import type { InteractableZone, RectObstacle, SceneLayout } from '@/game/core/SceneLayout';
 import type { Camera } from '@/game/render/Camera';
 import type { IGameSystem } from './types';
 
@@ -184,18 +177,9 @@ export class MovementSystem implements IGameSystem {
     moveSpeedMult: number;
     overrideMoveAxis?: { readonly x: number; readonly y: number } | null;
   }): void {
-    const {
-      dtSec,
-      layout,
-      input,
-      camera,
-      controlMode,
-      moveSpeedMult,
-      overrideMoveAxis,
-    } = options;
+    const { dtSec, layout, input, camera, controlMode, moveSpeedMult, overrideMoveAxis } = options;
     const safeDt = Number.isFinite(dtSec) && dtSec > 0 ? dtSec : 0;
-    const safeSpeedMult =
-      Number.isFinite(moveSpeedMult) && moveSpeedMult > 0 ? moveSpeedMult : 1;
+    const safeSpeedMult = Number.isFinite(moveSpeedMult) && moveSpeedMult > 0 ? moveSpeedMult : 1;
     const effectiveSpeed = PLAYER_BASE_STATS.moveSpeed * safeSpeedMult;
 
     const mouseCanvas = input.getMouseCanvasPos();
@@ -226,8 +210,7 @@ export class MovementSystem implements IGameSystem {
 
     this.player.vx = Number.isFinite(moveX) ? moveX : 0;
     this.player.vy = Number.isFinite(moveY) ? moveY : 0;
-    this.player.isMoving =
-      Math.abs(this.player.vx) > 0.5 || Math.abs(this.player.vy) > 0.5;
+    this.player.isMoving = Math.abs(this.player.vx) > 0.5 || Math.abs(this.player.vy) > 0.5;
 
     // Sub-stepped integration prevents wall/obstacle tunneling at extreme speeds or 4x timeScale.
     const totalDx = this.player.vx * safeDt;
@@ -259,10 +242,8 @@ export class MovementSystem implements IGameSystem {
     const hasGpAim = Math.hypot(gpAim.x, gpAim.y) > 0.25;
     if (hasGpAim) {
       this.player.aimAngleRad = Math.atan2(gpAim.y, gpAim.x);
-      this.player.mouseWorldX =
-        this.player.x + Math.cos(this.player.aimAngleRad) * 110;
-      this.player.mouseWorldY =
-        this.player.y + Math.sin(this.player.aimAngleRad) * 110;
+      this.player.mouseWorldX = this.player.x + Math.cos(this.player.aimAngleRad) * 110;
+      this.player.mouseWorldY = this.player.y + Math.sin(this.player.aimAngleRad) * 110;
     } else if (
       controlMode === 'keyboard_only' ||
       (input.isGamepadConnected() && !input.hasMouseMoved())
@@ -270,10 +251,8 @@ export class MovementSystem implements IGameSystem {
       if (this.player.isMoving) {
         this.player.aimAngleRad = Math.atan2(this.player.vy, this.player.vx);
       }
-      this.player.mouseWorldX =
-        this.player.x + Math.cos(this.player.aimAngleRad) * 110;
-      this.player.mouseWorldY =
-        this.player.y + Math.sin(this.player.aimAngleRad) * 110;
+      this.player.mouseWorldX = this.player.x + Math.cos(this.player.aimAngleRad) * 110;
+      this.player.mouseWorldY = this.player.y + Math.sin(this.player.aimAngleRad) * 110;
     } else {
       const aimDx = this.player.mouseWorldX - this.player.x;
       const aimDy = this.player.mouseWorldY - this.player.y;

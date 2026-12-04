@@ -1,5 +1,6 @@
 import {
   BIOMES,
+  type BiomeId,
   CORE_SPRITES,
   ENEMIES,
   getBiomeBannerUrl,
@@ -10,7 +11,6 @@ import {
   INGREDIENTS_BY_ID,
   RECIPES,
   WEAPONS,
-  type BiomeId,
   type WeaponId,
 } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
@@ -177,9 +177,7 @@ export function BiomeSelectModal({
                   <div className="flex flex-1 flex-col justify-between gap-2 p-2.5 sm:p-3 [@media(max-height:480px)]:gap-1.5 [@media(max-height:480px)]:p-2">
                     <div className="flex flex-wrap gap-1 [@media(max-height:480px)]:gap-1">
                       {biomeEnemies.map((enemy) => {
-                        const drop = INGREDIENTS_BY_ID.get(
-                          enemy.guaranteedDrop.ingredientId,
-                        );
+                        const drop = INGREDIENTS_BY_ID.get(enemy.guaranteedDrop.ingredientId);
                         return (
                           <span
                             key={enemy.id}
@@ -193,9 +191,7 @@ export function BiomeSelectModal({
                             <span>{enemy.nameZh}</span>
                             <span className="text-[#8c6b4a]">→</span>
                             <img
-                              src={getIngredientSpriteUrl(
-                                enemy.guaranteedDrop.ingredientId,
-                              )}
+                              src={getIngredientSpriteUrl(enemy.guaranteedDrop.ingredientId)}
                               alt={drop?.nameZh ?? ''}
                               className="h-3.5 w-3.5 object-contain"
                             />
@@ -206,7 +202,10 @@ export function BiomeSelectModal({
 
                     {(() => {
                       const rec = snapshot.biomeBestRecords[biome.id];
-                      if (!rec || (rec.bestRunKills <= 0 && rec.bestClearRemainingSec === undefined)) {
+                      if (
+                        !rec ||
+                        (rec.bestRunKills <= 0 && rec.bestClearRemainingSec === undefined)
+                      ) {
                         return null;
                       }
                       return (
@@ -217,9 +216,7 @@ export function BiomeSelectModal({
                           {rec.bestClearRemainingSec !== undefined && (
                             <span>⏱ 最佳余时 {rec.bestClearRemainingSec.toFixed(1)}s</span>
                           )}
-                          {rec.bestRunKills > 0 && (
-                            <span>⚔️ 最高 {rec.bestRunKills} 杀</span>
-                          )}
+                          {rec.bestRunKills > 0 && <span>⚔️ 最高 {rec.bestRunKills} 杀</span>}
                         </div>
                       );
                     })()}

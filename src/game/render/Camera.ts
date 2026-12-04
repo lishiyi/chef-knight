@@ -1,8 +1,4 @@
-import {
-  CAMERA_FOLLOW_LERP,
-  CANVAS_HEIGHT,
-  CANVAS_WIDTH,
-} from '@/config/constants';
+import { CAMERA_FOLLOW_LERP, CANVAS_HEIGHT, CANVAS_WIDTH } from '@/config/constants';
 
 export interface WorldPoint {
   readonly x: number;
@@ -102,12 +98,8 @@ export class Camera {
    * so players spot traps, portals, and chests earlier in dungeon rooms.
    */
   setLookAhead(offsetX: number, offsetY: number): void {
-    this.targetLookAheadX = Number.isFinite(offsetX)
-      ? Math.max(-42, Math.min(42, offsetX))
-      : 0;
-    this.targetLookAheadY = Number.isFinite(offsetY)
-      ? Math.max(-32, Math.min(32, offsetY))
-      : 0;
+    this.targetLookAheadX = Number.isFinite(offsetX) ? Math.max(-42, Math.min(42, offsetX)) : 0;
+    this.targetLookAheadY = Number.isFinite(offsetY) ? Math.max(-32, Math.min(32, offsetY)) : 0;
   }
 
   /** Triggers a brief celebratory zoom pulse (e.g. Big Chest explosion). */
@@ -141,10 +133,7 @@ export class Camera {
       this.shakeDurationSec = Math.max(0.06, durationSec);
       this.shakeTimerSec = this.shakeDurationSec;
     } else {
-      this.shakeTimerSec = Math.max(
-        this.shakeTimerSec,
-        Math.max(0.06, durationSec) * 0.75,
-      );
+      this.shakeTimerSec = Math.max(this.shakeTimerSec, Math.max(0.06, durationSec) * 0.75);
     }
   }
 
@@ -206,8 +195,7 @@ export class Camera {
     }
 
     this.shakeTimerSec = Math.max(0, this.shakeTimerSec - safeDt);
-    const decayRate =
-      this.shakeDurationSec > 0 ? Math.max(2.2, 1.35 / this.shakeDurationSec) : 3.5;
+    const decayRate = this.shakeDurationSec > 0 ? Math.max(2.2, 1.35 / this.shakeDurationSec) : 3.5;
     this.trauma = Math.max(0, this.trauma - decayRate * safeDt);
     if (this.shakeTimerSec <= 0 && this.trauma < 0.05) {
       this.trauma = 0;
@@ -220,14 +208,11 @@ export class Camera {
 
     // Multi-frequency layered harmonics produce smooth, weighty rumble instead of raw jitter
     const nx =
-      Math.sin(this.shakePhase * 41.3) * 0.62 +
-      Math.cos(this.shakePhase * 73.1 + 1.1) * 0.38;
+      Math.sin(this.shakePhase * 41.3) * 0.62 + Math.cos(this.shakePhase * 73.1 + 1.1) * 0.38;
     const ny =
-      Math.cos(this.shakePhase * 37.7 + 0.5) * 0.62 +
-      Math.sin(this.shakePhase * 67.9 + 2.3) * 0.38;
+      Math.cos(this.shakePhase * 37.7 + 0.5) * 0.62 + Math.sin(this.shakePhase * 67.9 + 2.3) * 0.38;
     const nr =
-      Math.sin(this.shakePhase * 29.1 + 0.9) * 0.7 +
-      Math.cos(this.shakePhase * 51.7) * 0.3;
+      Math.sin(this.shakePhase * 29.1 + 0.9) * 0.7 + Math.cos(this.shakePhase * 51.7) * 0.3;
 
     this.shakeOffsetX = nx * mag + this.kickX;
     this.shakeOffsetY = ny * mag + this.kickY;
@@ -249,22 +234,12 @@ export class Camera {
     return this.trauma;
   }
 
-  snapTo(
-    targetX: number,
-    targetY: number,
-    arenaWidth: number,
-    arenaHeight: number,
-  ): void {
+  snapTo(targetX: number, targetY: number, arenaWidth: number, arenaHeight: number): void {
     this.lookAheadX = 0;
     this.lookAheadY = 0;
     this.targetLookAheadX = 0;
     this.targetLookAheadY = 0;
-    const clamped = this.computeTargetOrigin(
-      targetX,
-      targetY,
-      arenaWidth,
-      arenaHeight,
-    );
+    const clamped = this.computeTargetOrigin(targetX, targetY, arenaWidth, arenaHeight);
     this.x = clamped.x;
     this.y = clamped.y;
   }

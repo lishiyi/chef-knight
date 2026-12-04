@@ -1,10 +1,6 @@
 import { memo, useEffect, useState } from 'react';
-import { t, type ControlMode, type Locale } from '@/data';
-import type {
-  KeyBindings,
-  ReadonlyGameSnapshot,
-  SaveSettings,
-} from '@/game/core';
+import { type ControlMode, type Locale, t } from '@/data';
+import type { KeyBindings, ReadonlyGameSnapshot, SaveSettings } from '@/game/core';
 import type { UpdateCheckStatus } from '@/ui/useAppUpdateCheck';
 
 interface SettingsModalProps {
@@ -65,15 +61,11 @@ export const SettingsModal = memo(function SettingsModal({
   onClearSave,
   onClose,
 }: SettingsModalProps) {
-  const [rebindingAction, setRebindingAction] = useState<keyof KeyBindings | null>(
-    null,
-  );
+  const [rebindingAction, setRebindingAction] = useState<keyof KeyBindings | null>(null);
   const [saveCode, setSaveCode] = useState('');
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
-  const [showKeyboardSection, setShowKeyboardSection] = useState<boolean>(
-    () => !isTouchDevice,
-  );
+  const [showKeyboardSection, setShowKeyboardSection] = useState<boolean>(() => !isTouchDevice);
 
   const locale: Locale = snapshot.locale;
   const s = snapshot.settings;
@@ -113,9 +105,7 @@ export const SettingsModal = memo(function SettingsModal({
 
   const handleImport = () => {
     const ok = onImportSave(saveCode);
-    setSaveFeedback(
-      ok ? t(locale, 'settings_import_ok') : t(locale, 'settings_import_fail'),
-    );
+    setSaveFeedback(ok ? t(locale, 'settings_import_ok') : t(locale, 'settings_import_fail'));
   };
 
   return (
@@ -125,9 +115,7 @@ export const SettingsModal = memo(function SettingsModal({
     >
       <div className="ck-parchment flex max-h-[92dvh] w-full max-w-2xl flex-col rounded-3xl p-4 sm:p-5">
         <div className="flex items-center justify-between gap-3 border-b-2 border-[#c8a878] pb-3">
-          <h2 className="text-lg font-black text-[#2b1507]">
-            ⚙️ {t(locale, 'settings_title')}
-          </h2>
+          <h2 className="text-lg font-black text-[#2b1507]">⚙️ {t(locale, 'settings_title')}</h2>
           <button
             type="button"
             data-testid="settings-close-btn"
@@ -142,9 +130,7 @@ export const SettingsModal = memo(function SettingsModal({
           {/* Language */}
           <section className="ck-parchment-card rounded-2xl p-3.5">
             <div className="flex items-center justify-between">
-              <span className="font-black text-[#2b1507]">
-                🌐 {t(locale, 'settings_language')}
-              </span>
+              <span className="font-black text-[#2b1507]">🌐 {t(locale, 'settings_language')}</span>
               <div className="flex gap-2">
                 {(['zh', 'en'] as const).map((lang) => (
                   <button
@@ -166,9 +152,7 @@ export const SettingsModal = memo(function SettingsModal({
           {/* Audio & Volume Sliders */}
           <section className="ck-parchment-card space-y-2.5 rounded-2xl p-3.5">
             <div className="flex items-center justify-between">
-              <span className="font-black text-[#2b1507]">
-                🔊 {t(locale, 'settings_audio')}
-              </span>
+              <span className="font-black text-[#2b1507]">🔊 {t(locale, 'settings_audio')}</span>
               <div className="flex gap-2">
                 <button
                   type="button"
@@ -221,9 +205,7 @@ export const SettingsModal = memo(function SettingsModal({
 
           {/* Camera Comfort & Accessibility */}
           <section className="ck-parchment-card space-y-2.5 rounded-2xl p-3.5">
-            <div className="font-black text-[#2b1507]">
-              👁️ {t(locale, 'settings_comfort')}
-            </div>
+            <div className="font-black text-[#2b1507]">👁️ {t(locale, 'settings_comfort')}</div>
 
             <div className="rounded-xl border border-[#c8a878] bg-[#fff8e7] px-3 py-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -242,13 +224,9 @@ export const SettingsModal = memo(function SettingsModal({
                       key={preset}
                       type="button"
                       data-testid={`settings-quality-${preset}`}
-                      onClick={() =>
-                        onUpdateSettings({ graphicsQuality: preset })
-                      }
+                      onClick={() => onUpdateSettings({ graphicsQuality: preset })}
                       className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
-                        s.graphicsQuality === preset
-                          ? 'ck-gold-btn'
-                          : 'ck-wood-btn opacity-80'
+                        s.graphicsQuality === preset ? 'ck-gold-btn' : 'ck-wood-btn opacity-80'
                       }`}
                     >
                       {label}
@@ -263,57 +241,41 @@ export const SettingsModal = memo(function SettingsModal({
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#c8a878] bg-[#fff8e7] px-3 py-2">
-                <span className="font-bold">
-                  {t(locale, 'settings_screen_shake')}
-                </span>
+                <span className="font-bold">{t(locale, 'settings_screen_shake')}</span>
                 <input
                   type="checkbox"
                   checked={s.screenShakeEnabled}
-                  onChange={(e) =>
-                    onUpdateSettings({ screenShakeEnabled: e.target.checked })
-                  }
+                  onChange={(e) => onUpdateSettings({ screenShakeEnabled: e.target.checked })}
                   className="h-4 w-4 accent-amber-600"
                 />
               </label>
 
               <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#c8a878] bg-[#fff8e7] px-3 py-2">
-                <span className="font-bold">
-                  {t(locale, 'settings_hit_flash')}
-                </span>
+                <span className="font-bold">{t(locale, 'settings_hit_flash')}</span>
                 <input
                   type="checkbox"
                   checked={s.hitFlashEnabled}
-                  onChange={(e) =>
-                    onUpdateSettings({ hitFlashEnabled: e.target.checked })
-                  }
+                  onChange={(e) => onUpdateSettings({ hitFlashEnabled: e.target.checked })}
                   className="h-4 w-4 accent-amber-600"
                 />
               </label>
 
               <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#c8a878] bg-[#fff8e7] px-3 py-2">
-                <span className="font-bold">
-                  {t(locale, 'settings_high_contrast')}
-                </span>
+                <span className="font-bold">{t(locale, 'settings_high_contrast')}</span>
                 <input
                   type="checkbox"
                   checked={s.highContrastOverlay}
-                  onChange={(e) =>
-                    onUpdateSettings({ highContrastOverlay: e.target.checked })
-                  }
+                  onChange={(e) => onUpdateSettings({ highContrastOverlay: e.target.checked })}
                   className="h-4 w-4 accent-amber-600"
                 />
               </label>
 
               <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#c8a878] bg-[#fff8e7] px-3 py-2">
-                <span className="font-bold">
-                  {t(locale, 'settings_compact_cone')}
-                </span>
+                <span className="font-bold">{t(locale, 'settings_compact_cone')}</span>
                 <input
                   type="checkbox"
                   checked={s.compactCone}
-                  onChange={(e) =>
-                    onUpdateSettings({ compactCone: e.target.checked })
-                  }
+                  onChange={(e) => onUpdateSettings({ compactCone: e.target.checked })}
                   className="h-4 w-4 accent-amber-600"
                 />
               </label>
@@ -332,45 +294,33 @@ export const SettingsModal = memo(function SettingsModal({
 
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#c8a878] bg-[#fff8e7] px-3 py-2">
-                  <span className="font-bold">
-                    {t(locale, 'settings_haptics')}
-                  </span>
+                  <span className="font-bold">{t(locale, 'settings_haptics')}</span>
                   <input
                     type="checkbox"
                     data-testid="settings-haptics-toggle"
                     checked={s.hapticsEnabled}
-                    onChange={(e) =>
-                      onUpdateSettings({ hapticsEnabled: e.target.checked })
-                    }
+                    onChange={(e) => onUpdateSettings({ hapticsEnabled: e.target.checked })}
                     className="h-4 w-4 accent-amber-600"
                   />
                 </label>
 
                 <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#c8a878] bg-[#fff8e7] px-3 py-2">
-                  <span className="font-bold">
-                    {t(locale, 'settings_left_handed')}
-                  </span>
+                  <span className="font-bold">{t(locale, 'settings_left_handed')}</span>
                   <input
                     type="checkbox"
                     data-testid="settings-lefthanded-toggle"
                     checked={s.touchLeftHanded}
-                    onChange={(e) =>
-                      onUpdateSettings({ touchLeftHanded: e.target.checked })
-                    }
+                    onChange={(e) => onUpdateSettings({ touchLeftHanded: e.target.checked })}
                     className="h-4 w-4 accent-amber-600"
                   />
                 </label>
 
                 <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#c8a878] bg-[#fff8e7] px-3 py-2 sm:col-span-2">
-                  <span className="font-bold">
-                    {t(locale, 'settings_idle_guide')}
-                  </span>
+                  <span className="font-bold">{t(locale, 'settings_idle_guide')}</span>
                   <input
                     type="checkbox"
                     checked={s.touchShowIdleGuide}
-                    onChange={(e) =>
-                      onUpdateSettings({ touchShowIdleGuide: e.target.checked })
-                    }
+                    onChange={(e) => onUpdateSettings({ touchShowIdleGuide: e.target.checked })}
                     className="h-4 w-4 accent-amber-600"
                   />
                 </label>
@@ -402,42 +352,30 @@ export const SettingsModal = memo(function SettingsModal({
 
           {/* Controls & Key Bindings */}
           <section className="ck-parchment-card space-y-2.5 rounded-2xl p-3.5">
-            <div className="font-black text-[#2b1507]">
-              🎮 {t(locale, 'settings_controls')}
-            </div>
+            <div className="font-black text-[#2b1507]">🎮 {t(locale, 'settings_controls')}</div>
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#c8a878] bg-[#fff8e7] px-3 py-2">
-                <span className="font-bold">
-                  {t(locale, 'settings_auto_attack')}
-                </span>
+                <span className="font-bold">{t(locale, 'settings_auto_attack')}</span>
                 <input
                   type="checkbox"
                   checked={s.autoAttack}
-                  onChange={(e) =>
-                    onUpdateSettings({ autoAttack: e.target.checked })
-                  }
+                  onChange={(e) => onUpdateSettings({ autoAttack: e.target.checked })}
                   className="h-4 w-4 accent-amber-600"
                 />
               </label>
 
               <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#c8a878] bg-[#fff8e7] px-3 py-2">
-                <span className="font-bold">
-                  {t(locale, 'settings_auto_aim')}
-                </span>
+                <span className="font-bold">{t(locale, 'settings_auto_aim')}</span>
                 <input
                   type="checkbox"
                   checked={s.autoAim}
-                  onChange={(e) =>
-                    onUpdateSettings({ autoAim: e.target.checked })
-                  }
+                  onChange={(e) => onUpdateSettings({ autoAim: e.target.checked })}
                   className="h-4 w-4 accent-amber-600"
                 />
               </label>
             </div>
-            <p className="text-[11px] text-[#6b4226]">
-              🎯 {t(locale, 'settings_auto_aim_desc')}
-            </p>
+            <p className="text-[11px] text-[#6b4226]">🎯 {t(locale, 'settings_auto_aim_desc')}</p>
 
             {isTouchDevice && (
               <button
@@ -463,13 +401,9 @@ export const SettingsModal = memo(function SettingsModal({
                       <button
                         key={item.mode}
                         type="button"
-                        onClick={() =>
-                          onUpdateSettings({ controlMode: item.mode })
-                        }
+                        onClick={() => onUpdateSettings({ controlMode: item.mode })}
                         className={`rounded-lg px-2.5 py-1 font-bold ${
-                          s.controlMode === item.mode
-                            ? 'ck-gold-btn'
-                            : 'ck-wood-btn'
+                          s.controlMode === item.mode ? 'ck-gold-btn' : 'ck-wood-btn'
                         }`}
                       >
                         {locale === 'en' ? item.labelEn : item.labelZh}
@@ -497,9 +431,7 @@ export const SettingsModal = memo(function SettingsModal({
                       <button
                         key={action}
                         type="button"
-                        onClick={() =>
-                          setRebindingAction(listening ? null : action)
-                        }
+                        onClick={() => setRebindingAction(listening ? null : action)}
                         className={`flex items-center justify-between rounded-xl border-2 px-2.5 py-1.5 text-[11px] font-bold ${
                           listening
                             ? 'border-amber-500 bg-amber-100 text-amber-900'
@@ -508,9 +440,7 @@ export const SettingsModal = memo(function SettingsModal({
                       >
                         <span>{locale === 'en' ? labelEn : labelZh}</span>
                         <kbd className="rounded bg-[#5c361a] px-1.5 py-0.5 font-mono text-[10px] text-amber-100">
-                          {listening
-                            ? t(locale, 'settings_press_key')
-                            : s.keyBindings[action]}
+                          {listening ? t(locale, 'settings_press_key') : s.keyBindings[action]}
                         </kbd>
                       </button>
                     );
@@ -522,9 +452,7 @@ export const SettingsModal = memo(function SettingsModal({
 
           {/* Save Export / Import */}
           <section className="ck-parchment-card space-y-2.5 rounded-2xl p-3.5">
-            <div className="font-black text-[#2b1507]">
-              💾 {t(locale, 'settings_save')}
-            </div>
+            <div className="font-black text-[#2b1507]">💾 {t(locale, 'settings_save')}</div>
             <textarea
               value={saveCode}
               onChange={(e) => setSaveCode(e.target.value)}

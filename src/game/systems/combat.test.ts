@@ -1,29 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  ELITE_ENEMY_CONFIG,
-  FIXED_TIMESTEP_SEC,
-  PLAYER_BASE_STATS,
-} from '@/config/constants';
+import { ELITE_ENEMY_CONFIG, FIXED_TIMESTEP_SEC, PLAYER_BASE_STATS } from '@/config/constants';
 import { ENEMIES_BY_ID } from '@/data';
 import type { EnemyEntity } from '@/game/core/DungeonEntities';
 import { GameEngine } from '@/game/core/GameEngine';
-import { SaveManager, type StorageBackend } from '@/game/core/SaveManager';
+import { SaveManager } from '@/game/core/SaveManager';
 import { getDungeonLayout } from '@/game/core/SceneLayout';
+import { createMemoryStorage } from '@/test/testHelpers';
 import { isCircleInCone } from './CombatSystem';
 import { SpawnSystem } from './SpawnSystem';
-
-function createMemoryStorage(): StorageBackend {
-  const store = new Map<string, string>();
-  return {
-    getItem: (key) => store.get(key) ?? null,
-    setItem: (key, value) => {
-      store.set(key, value);
-    },
-    removeItem: (key) => {
-      store.delete(key);
-    },
-  };
-}
 
 describe('M2 Combat, Enemy AI & Loot Drops', () => {
   it('checks sweeping-cone hit geometry accurately including angle wrap-around', () => {
@@ -98,10 +82,7 @@ describe('M2 Combat, Enemy AI & Loot Drops', () => {
       const py = startSnap.player.y;
 
       // Aim east (mouse to right of player in screen coordinates)
-      engine.input.setVirtualMouseCanvasPos(
-        px - startSnap.camera.x + 120,
-        py - startSnap.camera.y,
-      );
+      engine.input.setVirtualMouseCanvasPos(px - startSnap.camera.x + 120, py - startSnap.camera.y);
 
       // Spawn 1 Mushroom (HP 20) & 1 Tomato (HP 40) directly in the east attack cone
       expect(engine.spawnDebugEnemy('mushroom', { x: px + 42, y: py })).toBe(true);
@@ -133,9 +114,7 @@ describe('M2 Combat, Enemy AI & Loot Drops', () => {
   });
 
   it('keeps early & standard monsters peaceful (0 contact damage), applies telegraphed Carnivorous Plant snap damage with i-frames, and cleanly resets on resetRun()', () => {
-    const engine = new GameEngine(
-      new SaveManager('test_m2_iframes', createMemoryStorage()),
-    );
+    const engine = new GameEngine(new SaveManager('test_m2_iframes', createMemoryStorage()));
     engine.setAutoAttack(false);
     engine.goToScene('kitchen');
     engine.goToScene('dungeon');
@@ -229,9 +208,7 @@ describe('M2 Combat, Enemy AI & Loot Drops', () => {
 
   it('defeating a Golden Elite awards 2x kill quota, 3x burst ingredients, a Spice Bag pickup, bonus Green Gems, and updates run summary', () => {
     const rngSpy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
-    const engine = new GameEngine(
-      new SaveManager('test_elite_kill', createMemoryStorage()),
-    );
+    const engine = new GameEngine(new SaveManager('test_elite_kill', createMemoryStorage()));
     try {
       engine.setGodMode(true);
       engine.setAutoAttack(false);
@@ -248,22 +225,18 @@ describe('M2 Combat, Enemy AI & Loot Drops', () => {
       const mushBefore = before.inventory['mushroom'] ?? 0;
       const layerKillsBefore = before.run.layerKills;
 
-      expect(
-        engine.spawnDebugEnemy('mushroom', { x: px + 44, y: py }, { isElite: true }),
-      ).toBe(true);
+      expect(engine.spawnDebugEnemy('mushroom', { x: px + 44, y: py }, { isElite: true })).toBe(
+        true,
+      );
       expect(engine.getSnapshot().diagnostics.enemyCount).toBe(1);
 
       // Clear the elite & verify 3 ingredient drops + 1 spice bag + bonus gems + 2x quota
       engine.clearScreenEnemies();
       const afterKill = engine.getSnapshot();
       expect(afterKill.run.elitesDefeated).toBe(1);
-      expect(afterKill.run.layerKills - layerKillsBefore).toBe(
-        ELITE_ENEMY_CONFIG.killQuotaValue,
-      );
+      expect(afterKill.run.layerKills - layerKillsBefore).toBe(ELITE_ENEMY_CONFIG.killQuotaValue);
       expect(afterKill.currencies.greenGems - gemsBefore).toBe(1);
-      expect(afterKill.diagnostics.lootDropCount).toBe(
-        ELITE_ENEMY_CONFIG.ingredientBurstCount,
-      );
+      expect(afterKill.diagnostics.lootDropCount).toBe(ELITE_ENEMY_CONFIG.ingredientBurstCount);
 
       // Step simulation so all 3 drops + the bonus Spice Bag magnetize into inventory
       for (let i = 0; i < 90; i += 1) {
@@ -287,4 +260,3 @@ describe('M2 Combat, Enemy AI & Loot Drops', () => {
     }
   });
 });
-

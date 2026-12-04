@@ -1,6 +1,109 @@
 import { CORE_SPRITES } from '@/data';
 import type { ActiveTrapEntity } from '@/game/core/DungeonEntities';
 import type { AssetManager } from './AssetManager';
+import {
+  drawCachedEllipticalGradient,
+  drawCachedLinearBand,
+  drawCachedRadialGradient,
+  type GradientStop,
+} from './gradientCache';
+
+const SEWER_TELEGRAPH_LANE_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(45, 212, 191, 0)'],
+  [0.18, 'rgba(20, 184, 166, 0.85)'],
+  [0.5, 'rgba(94, 234, 212, 1)'],
+  [0.82, 'rgba(20, 184, 166, 0.85)'],
+  [1, 'rgba(45, 212, 191, 0)'],
+];
+const SEWER_MOUTH_SURGE_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(240, 253, 250, 0.95)'],
+  [0.5, 'rgba(45, 212, 191, 0.65)'],
+  [1, 'rgba(20, 184, 166, 0)'],
+];
+const SEWER_ACTIVE_LANE_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(13, 148, 136, 0.25)'],
+  [0.18, 'rgba(15, 118, 110, 0.78)'],
+  [0.5, 'rgba(45, 212, 191, 0.88)'],
+  [0.82, 'rgba(15, 118, 110, 0.78)'],
+  [1, 'rgba(13, 148, 136, 0.25)'],
+];
+const ROCK_WASH_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(225, 29, 72, 0.85)'],
+  [0.75, 'rgba(159, 18, 57, 0.9)'],
+  [1, 'rgba(159, 18, 57, 0.06)'],
+];
+const ROCK_CORE_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(254, 240, 138, 0.9)'],
+  [0.78, 'rgba(244, 63, 94, 0.92)'],
+  [1, 'rgba(244, 63, 94, 0)'],
+];
+const ROCK_BEAM_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(244, 63, 94, 0)'],
+  [0.55, 'rgba(244, 63, 94, 0.65)'],
+  [1, 'rgba(254, 240, 138, 1)'],
+];
+const LAVA_WASH_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(250, 204, 21, 0.9)'],
+  [0.65, 'rgba(234, 88, 12, 0.92)'],
+  [1, 'rgba(180, 42, 12, 0.06)'],
+];
+const LAVA_CORE_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(254, 249, 195, 1)'],
+  [0.7, 'rgba(249, 115, 22, 0.82)'],
+  [1, 'rgba(249, 115, 22, 0)'],
+];
+const LAVA_FALLBACK_STOPS: readonly GradientStop[] = [
+  [0, '#fef08a'],
+  [0.5, '#f97316'],
+  [1, '#dc2626'],
+];
+const ICE_WASH_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(224, 242, 254, 0.9)'],
+  [0.68, 'rgba(14, 116, 144, 0.92)'],
+  [1, 'rgba(14, 116, 144, 0.06)'],
+];
+const ICE_CORE_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(255, 255, 255, 1)'],
+  [0.75, 'rgba(56, 189, 248, 0.82)'],
+  [1, 'rgba(56, 189, 248, 0)'],
+];
+const WAX_WASH_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(254, 240, 138, 0.92)'],
+  [0.68, 'rgba(217, 119, 6, 0.92)'],
+  [1, 'rgba(180, 83, 9, 0.06)'],
+];
+const WAX_CORE_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(255, 251, 235, 1)'],
+  [0.75, 'rgba(245, 158, 11, 0.85)'],
+  [1, 'rgba(245, 158, 11, 0)'],
+];
+const WAX_PUDDLE_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(254, 240, 138, 0.88)'],
+  [0.55, 'rgba(245, 158, 11, 0.84)'],
+  [1, 'rgba(217, 119, 6, 0.76)'],
+];
+const STARFALL_WASH_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(254, 240, 138, 0.92)'],
+  [0.65, 'rgba(147, 51, 234, 0.92)'],
+  [1, 'rgba(88, 28, 135, 0.06)'],
+];
+const STARFALL_CORE_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(255, 255, 255, 1)'],
+  [0.7, 'rgba(192, 132, 252, 0.85)'],
+  [1, 'rgba(192, 132, 252, 0)'],
+];
+const STARFALL_RAY_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(192, 132, 252, 0)'],
+  [0.55, 'rgba(192, 132, 252, 0.65)'],
+  [1, 'rgba(254, 240, 138, 1)'],
+];
+const STARFALL_SKY_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(168, 85, 247, 0)'],
+  [0.25, 'rgba(192, 132, 252, 0.75)'],
+  [0.5, 'rgba(254, 249, 195, 0.95)'],
+  [0.75, 'rgba(192, 132, 252, 0.75)'],
+  [1, 'rgba(168, 85, 247, 0)'],
+];
 
 export interface TrapRenderHelpers {
   readonly assets: AssetManager;
@@ -78,22 +181,21 @@ function drawSewerStreamTrap(
   // 1) Diegetic jade-seafoam ripple telegraph (matching floor_seafood.webp mossy emerald water)
   if (trap.phase === 'telegraph') {
     const progress =
-      1 -
-      Math.max(
-        0,
-        Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)),
-      );
+      1 - Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)));
 
-    // Soft feathered translucent jade-aqua mist lane
-    const laneGrad = ctx.createLinearGradient(0, -halfW, 0, halfW);
+    // Soft feathered translucent jade-aqua mist lane (cached gradient band)
     const baseAlpha = 0.1 + progress * 0.16 + pulse * 0.04;
-    laneGrad.addColorStop(0, 'rgba(45, 212, 191, 0)');
-    laneGrad.addColorStop(0.18, `rgba(20, 184, 166, ${(baseAlpha * 0.85).toFixed(3)})`);
-    laneGrad.addColorStop(0.5, `rgba(94, 234, 212, ${(baseAlpha * 1.15).toFixed(3)})`);
-    laneGrad.addColorStop(0.82, `rgba(20, 184, 166, ${(baseAlpha * 0.85).toFixed(3)})`);
-    laneGrad.addColorStop(1, 'rgba(45, 212, 191, 0)');
-    ctx.fillStyle = laneGrad;
-    ctx.fillRect(10, -halfW, Math.max(0, len - 10), halfW * 2);
+    drawCachedLinearBand(
+      ctx,
+      10,
+      -halfW,
+      Math.max(0, len - 10),
+      halfW * 2,
+      'vertical',
+      'sewer_tel_lane',
+      SEWER_TELEGRAPH_LANE_STOPS,
+      baseAlpha * 1.15,
+    );
 
     // Faint hand-painted wave ghost preview fading in as pressure builds
     if (waveImg) {
@@ -128,24 +230,29 @@ function drawSewerStreamTrap(
 
     // Building seafoam pressure surge right at the cast-iron spout mouth
     const surgeLen = 28 + progress * 56;
-    const mouthGrad = ctx.createRadialGradient(22, 0, 4, 22 + surgeLen * 0.4, 0, surgeLen);
-    mouthGrad.addColorStop(0, `rgba(240, 253, 250, ${(0.68 + progress * 0.28).toFixed(2)})`);
-    mouthGrad.addColorStop(0.5, `rgba(45, 212, 191, ${(0.45 + progress * 0.25).toFixed(2)})`);
-    mouthGrad.addColorStop(1, 'rgba(20, 184, 166, 0)');
-    ctx.fillStyle = mouthGrad;
-    ctx.beginPath();
-    ctx.ellipse(22 + surgeLen * 0.35, 0, surgeLen * 0.72, halfW * (0.48 + progress * 0.42), 0, 0, Math.PI * 2);
-    ctx.fill();
+    drawCachedEllipticalGradient(
+      ctx,
+      22 + surgeLen * 0.35,
+      0,
+      surgeLen * 0.72,
+      halfW * (0.48 + progress * 0.42),
+      'sewer_mouth_surge',
+      SEWER_MOUTH_SURGE_STOPS,
+      0.72 + progress * 0.26,
+    );
   } else if (trap.phase === 'active') {
     // Active rushing sewer torrent: soft emerald bed + scrolling hand-painted trap_sewer_wave.webp!
-    const grad = ctx.createLinearGradient(0, -halfW, 0, halfW);
-    grad.addColorStop(0, 'rgba(13, 148, 136, 0.25)');
-    grad.addColorStop(0.18, 'rgba(15, 118, 110, 0.78)');
-    grad.addColorStop(0.5, 'rgba(45, 212, 191, 0.88)');
-    grad.addColorStop(0.82, 'rgba(15, 118, 110, 0.78)');
-    grad.addColorStop(1, 'rgba(13, 148, 136, 0.25)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(10, -halfW * 0.92, Math.max(0, len - 10), halfW * 1.84);
+    drawCachedLinearBand(
+      ctx,
+      10,
+      -halfW * 0.92,
+      Math.max(0, len - 10),
+      halfW * 1.84,
+      'vertical',
+      'sewer_active_lane',
+      SEWER_ACTIVE_LANE_STOPS,
+      1,
+    );
 
     if (waveImg) {
       ctx.save();
@@ -214,13 +321,7 @@ function drawSewerStreamTrap(
       }
     }
 
-    ctx.drawImage(
-      pipeImg,
-      -drawW * 0.68 + jitter,
-      -drawH * 0.54,
-      drawW,
-      drawH,
-    );
+    ctx.drawImage(pipeImg, -drawW * 0.68 + jitter, -drawH * 0.54, drawW, drawH);
     ctx.restore();
   } else {
     // Lightweight fallback while WebP finishes loading
@@ -250,33 +351,31 @@ function drawFallingRockTrap(
   ctx.save();
   if (trap.phase === 'telegraph') {
     const progress =
-      1 -
-      Math.max(
-        0,
-        Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)),
-      );
+      1 - Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)));
     const r = trap.radius;
 
-    // Soft feathered crimson danger wash (zero harsh solid vector borders!)
-    const fillGrad = ctx.createRadialGradient(trap.x, trap.y, r * 0.1, trap.x, trap.y, r);
-    fillGrad.addColorStop(0, `rgba(225, 29, 72, ${(0.16 + progress * 0.34).toFixed(3)})`);
-    fillGrad.addColorStop(0.75, `rgba(159, 18, 57, ${(0.22 + progress * 0.28 + pulse * 0.06).toFixed(3)})`);
-    fillGrad.addColorStop(1, 'rgba(159, 18, 57, 0.04)');
-    ctx.beginPath();
-    ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
-    ctx.fillStyle = fillGrad;
-    ctx.fill();
+    // Soft feathered crimson danger wash (cached radial sprite)
+    drawCachedRadialGradient(
+      ctx,
+      trap.x,
+      trap.y,
+      r,
+      'rock_wash',
+      ROCK_WASH_STOPS,
+      0.24 + progress * 0.36 + pulse * 0.06,
+    );
 
     // Expanding inner charge core fills toward the rune perimeter as impact nears
     const chargeR = Math.max(6, r * (0.16 + progress * 0.78));
-    const coreGrad = ctx.createRadialGradient(trap.x, trap.y, 2, trap.x, trap.y, chargeR);
-    coreGrad.addColorStop(0, `rgba(254, 240, 138, ${(0.16 + progress * 0.34).toFixed(3)})`);
-    coreGrad.addColorStop(0.78, `rgba(244, 63, 94, ${(0.22 + progress * 0.32).toFixed(3)})`);
-    coreGrad.addColorStop(1, 'rgba(244, 63, 94, 0)');
-    ctx.beginPath();
-    ctx.arc(trap.x, trap.y, chargeR, 0, Math.PI * 2);
-    ctx.fillStyle = coreGrad;
-    ctx.fill();
+    drawCachedRadialGradient(
+      ctx,
+      trap.x,
+      trap.y,
+      chargeR,
+      'rock_core',
+      ROCK_CORE_STOPS,
+      0.24 + progress * 0.36,
+    );
 
     const warnGlow = helpers.getGlowSprite('244,63,94');
     if (warnGlow) {
@@ -318,10 +417,7 @@ function drawFallingRockTrap(
     ctx.fillStyle = `rgba(14, 6, 14, ${(0.36 + progress * 0.44).toFixed(2)})`;
     ctx.fill();
   } else {
-    const fade = Math.max(
-      0,
-      Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)),
-    );
+    const fade = Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)));
     ctx.globalAlpha = fade * 0.72;
     ctx.beginPath();
     ctx.ellipse(trap.x, trap.y + 5, trap.radius * 0.92, trap.radius * 0.56, 0, 0, Math.PI * 2);
@@ -343,20 +439,21 @@ function drawFallingRockTrapOverhead(
 
   if (trap.phase === 'telegraph') {
     const progress =
-      1 -
-      Math.max(
-        0,
-        Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)),
-      );
+      1 - Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)));
 
     const beamH = 320;
     const beamW = r * (0.52 + progress * 0.34);
-    const beamGrad = ctx.createLinearGradient(trap.x, trap.y - beamH, trap.x, trap.y);
-    beamGrad.addColorStop(0, 'rgba(244, 63, 94, 0)');
-    beamGrad.addColorStop(0.55, `rgba(244, 63, 94, ${(0.12 + progress * 0.16).toFixed(3)})`);
-    beamGrad.addColorStop(1, `rgba(254, 240, 138, ${(0.22 + progress * 0.22).toFixed(3)})`);
-    ctx.fillStyle = beamGrad;
-    ctx.fillRect(trap.x - beamW, trap.y - beamH, beamW * 2, beamH);
+    drawCachedLinearBand(
+      ctx,
+      trap.x - beamW,
+      trap.y - beamH,
+      beamW * 2,
+      beamH,
+      'vertical',
+      'rock_beam',
+      ROCK_BEAM_STOPS,
+      0.22 + progress * 0.22,
+    );
 
     for (let k = 0; k < 5; k += 1) {
       const pt = (elapsedSec * 2.8 + k * 0.2) % 1;
@@ -436,10 +533,7 @@ function drawFallingRockTrapOverhead(
       );
     }
   } else {
-    const fade = Math.max(
-      0,
-      Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)),
-    );
+    const fade = Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)));
     const t = 1 - fade;
     const shockR = r * (0.72 + t * 0.68);
 
@@ -555,32 +649,30 @@ function drawLavaGeyserGround(
 
   if (trap.phase === 'telegraph') {
     const progress =
-      1 -
-      Math.max(
-        0,
-        Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)),
-      );
+      1 - Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)));
 
-    // Feathered molten ground heat wash
-    const heatGrad = ctx.createRadialGradient(trap.x, trap.y, r * 0.08, trap.x, trap.y, r);
-    heatGrad.addColorStop(0, `rgba(250, 204, 21, ${(0.2 + progress * 0.34).toFixed(3)})`);
-    heatGrad.addColorStop(0.65, `rgba(234, 88, 12, ${(0.24 + progress * 0.3 + pulse * 0.06).toFixed(3)})`);
-    heatGrad.addColorStop(1, 'rgba(180, 42, 12, 0.04)');
-    ctx.beginPath();
-    ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
-    ctx.fillStyle = heatGrad;
-    ctx.fill();
+    // Feathered molten ground heat wash (cached radial sprite)
+    drawCachedRadialGradient(
+      ctx,
+      trap.x,
+      trap.y,
+      r,
+      'lava_wash',
+      LAVA_WASH_STOPS,
+      0.25 + progress * 0.36 + pulse * 0.06,
+    );
 
     // Expanding bubbling magma core showing exact eruption timing
     const chargeR = Math.max(6, r * (0.18 + progress * 0.78));
-    const coreGrad = ctx.createRadialGradient(trap.x, trap.y, 2, trap.x, trap.y, chargeR);
-    coreGrad.addColorStop(0, `rgba(254, 249, 195, ${(0.28 + progress * 0.48).toFixed(3)})`);
-    coreGrad.addColorStop(0.7, `rgba(249, 115, 22, ${(0.24 + progress * 0.34).toFixed(3)})`);
-    coreGrad.addColorStop(1, 'rgba(249, 115, 22, 0)');
-    ctx.beginPath();
-    ctx.arc(trap.x, trap.y, chargeR, 0, Math.PI * 2);
-    ctx.fillStyle = coreGrad;
-    ctx.fill();
+    drawCachedRadialGradient(
+      ctx,
+      trap.x,
+      trap.y,
+      chargeR,
+      'lava_core',
+      LAVA_CORE_STOPS,
+      0.28 + progress * 0.48,
+    );
 
     const glow = helpers.getGlowSprite('250,204,21');
     if (glow) {
@@ -608,10 +700,7 @@ function drawLavaGeyserGround(
       ctx.stroke();
     }
   } else {
-    const fade = Math.max(
-      0,
-      Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)),
-    );
+    const fade = Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)));
     const glow = helpers.getGlowSprite('249,115,22');
     if (glow) {
       ctx.save();
@@ -641,11 +730,7 @@ function drawLavaGeyserOverhead(
 
   if (trap.phase === 'telegraph') {
     const progress =
-      1 -
-      Math.max(
-        0,
-        Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)),
-      );
+      1 - Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)));
     // Rising steam/ember wisps
     for (let k = 0; k < 4; k += 1) {
       const pt = (elapsedSec * 3.1 + k * 0.25) % 1;
@@ -674,10 +759,7 @@ function drawLavaGeyserOverhead(
     ctx.fillText('!', 0, 1);
     ctx.restore();
   } else {
-    const fade = Math.max(
-      0,
-      Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)),
-    );
+    const fade = Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)));
     const eruptAlpha = Math.min(1, fade * 2.2);
     const img = helpers.assets.getReady(CORE_SPRITES.trapLavaGeyser);
     const w = r * 2.15;
@@ -686,14 +768,17 @@ function drawLavaGeyserOverhead(
     if (img) {
       ctx.drawImage(img, trap.x - w / 2, trap.y - h * 0.78, w, h);
     } else {
-      const grad = ctx.createLinearGradient(trap.x, trap.y - h * 0.7, trap.x, trap.y + r * 0.3);
-      grad.addColorStop(0, '#fef08a');
-      grad.addColorStop(0.5, '#f97316');
-      grad.addColorStop(1, '#dc2626');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.ellipse(trap.x, trap.y - h * 0.25, r * 0.72, h * 0.48, 0, 0, Math.PI * 2);
-      ctx.fill();
+      drawCachedLinearBand(
+        ctx,
+        trap.x - r * 0.72,
+        trap.y - h * 0.73,
+        r * 1.44,
+        h * 0.96,
+        'vertical',
+        'lava_fallback',
+        LAVA_FALLBACK_STOPS,
+        1,
+      );
     }
   }
 
@@ -714,32 +799,30 @@ function drawIceSpikeGround(
 
   if (trap.phase === 'telegraph') {
     const progress =
-      1 -
-      Math.max(
-        0,
-        Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)),
-      );
+      1 - Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)));
 
-    // Feathered glacial frost mist wash
-    const frostGrad = ctx.createRadialGradient(trap.x, trap.y, r * 0.1, trap.x, trap.y, r);
-    frostGrad.addColorStop(0, `rgba(224, 242, 254, ${(0.2 + progress * 0.32).toFixed(3)})`);
-    frostGrad.addColorStop(0.68, `rgba(14, 116, 144, ${(0.24 + progress * 0.28 + pulse * 0.06).toFixed(3)})`);
-    frostGrad.addColorStop(1, 'rgba(14, 116, 144, 0.04)');
-    ctx.beginPath();
-    ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
-    ctx.fillStyle = frostGrad;
-    ctx.fill();
+    // Feathered glacial frost mist wash (cached radial sprite)
+    drawCachedRadialGradient(
+      ctx,
+      trap.x,
+      trap.y,
+      r,
+      'ice_wash',
+      ICE_WASH_STOPS,
+      0.25 + progress * 0.34 + pulse * 0.06,
+    );
 
     // Expanding crystalline frost core fills out toward the snowflake ring
     const chargeR = Math.max(6, r * (0.16 + progress * 0.78));
-    const coreGrad = ctx.createRadialGradient(trap.x, trap.y, 2, trap.x, trap.y, chargeR);
-    coreGrad.addColorStop(0, `rgba(255, 255, 255, ${(0.28 + progress * 0.46).toFixed(3)})`);
-    coreGrad.addColorStop(0.75, `rgba(56, 189, 248, ${(0.24 + progress * 0.32).toFixed(3)})`);
-    coreGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
-    ctx.beginPath();
-    ctx.arc(trap.x, trap.y, chargeR, 0, Math.PI * 2);
-    ctx.fillStyle = coreGrad;
-    ctx.fill();
+    drawCachedRadialGradient(
+      ctx,
+      trap.x,
+      trap.y,
+      chargeR,
+      'ice_core',
+      ICE_CORE_STOPS,
+      0.28 + progress * 0.46,
+    );
 
     const glow = helpers.getGlowSprite('186,230,253');
     if (glow) {
@@ -767,10 +850,7 @@ function drawIceSpikeGround(
       ctx.stroke();
     }
   } else {
-    const fade = Math.max(
-      0,
-      Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)),
-    );
+    const fade = Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)));
     ctx.globalAlpha = Math.min(1, fade * 1.5);
     ctx.beginPath();
     ctx.ellipse(trap.x, trap.y + 4, r * 0.94, r * 0.62, 0, 0, Math.PI * 2);
@@ -794,11 +874,7 @@ function drawIceSpikeOverhead(
 
   if (trap.phase === 'telegraph') {
     const progress =
-      1 -
-      Math.max(
-        0,
-        Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)),
-      );
+      1 - Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)));
     const badgeY = trap.y - 20 - pulse * 4;
     ctx.save();
     ctx.translate(trap.x, badgeY);
@@ -816,10 +892,7 @@ function drawIceSpikeOverhead(
     ctx.fillText('!', 0, 1);
     ctx.restore();
   } else {
-    const fade = Math.max(
-      0,
-      Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)),
-    );
+    const fade = Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)));
     const t = 1 - fade;
     const popScale = Math.min(1, 0.45 + t * 5.2);
     const alpha = Math.min(1, fade * 2.4);
@@ -876,32 +949,30 @@ function drawBoilingWaxGround(
 
   if (trap.phase === 'telegraph') {
     const progress =
-      1 -
-      Math.max(
-        0,
-        Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)),
-      );
+      1 - Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)));
 
-    // Warm golden-amber danger wash
-    const washGrad = ctx.createRadialGradient(trap.x, trap.y, r * 0.1, trap.x, trap.y, r);
-    washGrad.addColorStop(0, `rgba(254, 240, 138, ${(0.22 + progress * 0.34).toFixed(3)})`);
-    washGrad.addColorStop(0.68, `rgba(217, 119, 6, ${(0.24 + progress * 0.3 + pulse * 0.06).toFixed(3)})`);
-    washGrad.addColorStop(1, 'rgba(180, 83, 9, 0.04)');
-    ctx.beginPath();
-    ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
-    ctx.fillStyle = washGrad;
-    ctx.fill();
+    // Warm golden-amber danger wash (cached radial sprite)
+    drawCachedRadialGradient(
+      ctx,
+      trap.x,
+      trap.y,
+      r,
+      'wax_wash',
+      WAX_WASH_STOPS,
+      0.25 + progress * 0.36 + pulse * 0.06,
+    );
 
     // Expanding molten wax core filling toward outer hexagonal ring
     const chargeR = Math.max(6, r * (0.18 + progress * 0.78));
-    const coreGrad = ctx.createRadialGradient(trap.x, trap.y, 2, trap.x, trap.y, chargeR);
-    coreGrad.addColorStop(0, `rgba(255, 251, 235, ${(0.28 + progress * 0.48).toFixed(3)})`);
-    coreGrad.addColorStop(0.75, `rgba(245, 158, 11, ${(0.24 + progress * 0.36).toFixed(3)})`);
-    coreGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
-    ctx.beginPath();
-    ctx.arc(trap.x, trap.y, chargeR, 0, Math.PI * 2);
-    ctx.fillStyle = coreGrad;
-    ctx.fill();
+    drawCachedRadialGradient(
+      ctx,
+      trap.x,
+      trap.y,
+      chargeR,
+      'wax_core',
+      WAX_CORE_STOPS,
+      0.28 + progress * 0.48,
+    );
 
     const glow = helpers.getGlowSprite('251,191,36');
     if (glow) {
@@ -944,10 +1015,7 @@ function drawBoilingWaxGround(
     ctx.fill();
   } else {
     // Lingering golden sticky honey puddle (clearly safe/sticky amber gloss, fading smoothly over 1.8s)
-    const fade = Math.max(
-      0,
-      Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)),
-    );
+    const fade = Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)));
     const puddleAlpha = Math.min(0.86, fade * 1.65);
     ctx.globalAlpha = puddleAlpha;
 
@@ -957,22 +1025,17 @@ function drawBoilingWaxGround(
     ctx.fillStyle = 'rgba(180, 83, 9, 0.72)';
     ctx.fill();
 
-    // Glossy amber honey body
-    const honeyGrad = ctx.createRadialGradient(
-      trap.x - r * 0.22,
-      trap.y - r * 0.14,
-      r * 0.08,
+    // Glossy amber honey body (cached elliptical gradient)
+    drawCachedEllipticalGradient(
+      ctx,
       trap.x,
       trap.y + 2,
-      r * 0.96,
+      r * 0.94,
+      r * 0.65,
+      'wax_puddle',
+      WAX_PUDDLE_STOPS,
+      1,
     );
-    honeyGrad.addColorStop(0, 'rgba(254, 240, 138, 0.88)');
-    honeyGrad.addColorStop(0.55, 'rgba(245, 158, 11, 0.84)');
-    honeyGrad.addColorStop(1, 'rgba(217, 119, 6, 0.76)');
-    ctx.beginPath();
-    ctx.ellipse(trap.x, trap.y + 2, r * 0.94, r * 0.65, 0, 0, Math.PI * 2);
-    ctx.fillStyle = honeyGrad;
-    ctx.fill();
 
     // Specular honey sheen arc + gently popping sticky bubbles
     ctx.beginPath();
@@ -1009,11 +1072,7 @@ function drawBoilingWaxOverhead(
 
   if (trap.phase === 'telegraph') {
     const progress =
-      1 -
-      Math.max(
-        0,
-        Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)),
-      );
+      1 - Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)));
 
     if (progress < 0.84) {
       const badgeY = trap.y - 22 - pulse * 4;
@@ -1090,32 +1149,30 @@ function drawStarfallBeamGround(
 
   if (trap.phase === 'telegraph') {
     const progress =
-      1 -
-      Math.max(
-        0,
-        Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)),
-      );
+      1 - Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)));
 
-    // Feathered royal violet-gold astral wash
-    const washGrad = ctx.createRadialGradient(trap.x, trap.y, r * 0.08, trap.x, trap.y, r);
-    washGrad.addColorStop(0, `rgba(254, 240, 138, ${(0.2 + progress * 0.36).toFixed(3)})`);
-    washGrad.addColorStop(0.65, `rgba(147, 51, 234, ${(0.24 + progress * 0.3 + pulse * 0.06).toFixed(3)})`);
-    washGrad.addColorStop(1, 'rgba(88, 28, 135, 0.04)');
-    ctx.beginPath();
-    ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
-    ctx.fillStyle = washGrad;
-    ctx.fill();
+    // Feathered royal violet-gold astral wash (cached radial sprite)
+    drawCachedRadialGradient(
+      ctx,
+      trap.x,
+      trap.y,
+      r,
+      'starfall_wash',
+      STARFALL_WASH_STOPS,
+      0.25 + progress * 0.36 + pulse * 0.06,
+    );
 
     // Expanding golden starlight charge core
     const chargeR = Math.max(6, r * (0.16 + progress * 0.8));
-    const coreGrad = ctx.createRadialGradient(trap.x, trap.y, 2, trap.x, trap.y, chargeR);
-    coreGrad.addColorStop(0, `rgba(255, 255, 255, ${(0.3 + progress * 0.5).toFixed(3)})`);
-    coreGrad.addColorStop(0.7, `rgba(192, 132, 252, ${(0.26 + progress * 0.34).toFixed(3)})`);
-    coreGrad.addColorStop(1, 'rgba(192, 132, 252, 0)');
-    ctx.beginPath();
-    ctx.arc(trap.x, trap.y, chargeR, 0, Math.PI * 2);
-    ctx.fillStyle = coreGrad;
-    ctx.fill();
+    drawCachedRadialGradient(
+      ctx,
+      trap.x,
+      trap.y,
+      chargeR,
+      'starfall_core',
+      STARFALL_CORE_STOPS,
+      0.3 + progress * 0.5,
+    );
 
     const glow = helpers.getGlowSprite('192,132,252');
     if (glow) {
@@ -1144,10 +1201,7 @@ function drawStarfallBeamGround(
     ctx.strokeRect(-sq, -sq, sq * 2, sq * 2);
     ctx.restore();
   } else {
-    const fade = Math.max(
-      0,
-      Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)),
-    );
+    const fade = Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)));
     const glow = helpers.getGlowSprite('192,132,252');
     if (glow) {
       ctx.save();
@@ -1177,21 +1231,22 @@ function drawStarfallBeamOverhead(
 
   if (trap.phase === 'telegraph') {
     const progress =
-      1 -
-      Math.max(
-        0,
-        Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)),
-      );
+      1 - Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)));
 
     // Thin vertical celestial lock-on guide ray descending from sky
     const rayH = 340;
     const rayW = 4 + progress * 16;
-    const rayGrad = ctx.createLinearGradient(trap.x, trap.y - rayH, trap.x, trap.y);
-    rayGrad.addColorStop(0, 'rgba(192, 132, 252, 0)');
-    rayGrad.addColorStop(0.55, `rgba(192, 132, 252, ${(0.14 + progress * 0.24).toFixed(3)})`);
-    rayGrad.addColorStop(1, `rgba(254, 240, 138, ${(0.28 + progress * 0.36).toFixed(3)})`);
-    ctx.fillStyle = rayGrad;
-    ctx.fillRect(trap.x - rayW, trap.y - rayH, rayW * 2, rayH);
+    drawCachedLinearBand(
+      ctx,
+      trap.x - rayW,
+      trap.y - rayH,
+      rayW * 2,
+      rayH,
+      'vertical',
+      'starfall_ray',
+      STARFALL_RAY_STOPS,
+      0.28 + progress * 0.36,
+    );
 
     // Twinkling stardust motes spiraling down into target
     for (let k = 0; k < 4; k += 1) {
@@ -1221,27 +1276,24 @@ function drawStarfallBeamOverhead(
     ctx.fillText('!', 0, 1);
     ctx.restore();
   } else {
-    const fade = Math.max(
-      0,
-      Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)),
-    );
+    const fade = Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)));
     const beamAlpha = Math.min(1, fade * 2.2);
     const img = helpers.assets.getReady(CORE_SPRITES.trapStarfallBeam);
     const w = r * (2.15 + 0.08 * Math.sin(elapsedSec * 36));
     const h = r * 4.2;
 
     // Radiant sky-to-floor celestial beam halo behind sprite
-    ctx.save();
-    ctx.globalAlpha = beamAlpha * 0.72;
-    const skyGrad = ctx.createLinearGradient(trap.x - r * 0.8, trap.y, trap.x + r * 0.8, trap.y);
-    skyGrad.addColorStop(0, 'rgba(168, 85, 247, 0)');
-    skyGrad.addColorStop(0.25, 'rgba(192, 132, 252, 0.75)');
-    skyGrad.addColorStop(0.5, 'rgba(254, 249, 195, 0.95)');
-    skyGrad.addColorStop(0.75, 'rgba(192, 132, 252, 0.75)');
-    skyGrad.addColorStop(1, 'rgba(168, 85, 247, 0)');
-    ctx.fillStyle = skyGrad;
-    ctx.fillRect(trap.x - r * 0.8, trap.y - 360, r * 1.6, 372);
-    ctx.restore();
+    drawCachedLinearBand(
+      ctx,
+      trap.x - r * 0.8,
+      trap.y - 360,
+      r * 1.6,
+      372,
+      'horizontal',
+      'starfall_sky',
+      STARFALL_SKY_STOPS,
+      beamAlpha * 0.72,
+    );
 
     ctx.globalAlpha = beamAlpha;
     if (img) {
@@ -1267,4 +1319,3 @@ function drawStarfallBeamOverhead(
 
   ctx.restore();
 }
-

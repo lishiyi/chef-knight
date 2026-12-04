@@ -615,14 +615,13 @@ export const BLESSINGS_BY_ID: ReadonlyMap<BlessingId, BlessingDef> = new Map(
   BLESSINGS.map((b) => [b.id, b]),
 );
 
-const LAYER_RARITY_WEIGHTS: Readonly<
-  Record<2 | 3 | 4, readonly [number, number, number, number]>
-> = {
-  // [common, uncommon, rare, epic]
-  2: [0.6, 0.28, 0.1, 0.02],
-  3: [0.5, 0.3, 0.15, 0.05],
-  4: [0.4, 0.32, 0.19, 0.09],
-};
+const LAYER_RARITY_WEIGHTS: Readonly<Record<2 | 3 | 4, readonly [number, number, number, number]>> =
+  {
+    // [common, uncommon, rare, epic]
+    2: [0.6, 0.28, 0.1, 0.02],
+    3: [0.5, 0.3, 0.15, 0.05],
+    4: [0.4, 0.32, 0.19, 0.09],
+  };
 
 function rollRarity(
   nextLayer: 2 | 3 | 4,
@@ -725,15 +724,12 @@ export const BLESSING_SYNERGIES: readonly BlessingSynergyDef[] = [
   },
 ];
 
-export const BLESSING_SYNERGIES_BY_ID: ReadonlyMap<
-  BlessingSynergyId,
-  BlessingSynergyDef
-> = new Map(BLESSING_SYNERGIES.map((syn) => [syn.id, syn]));
+export const BLESSING_SYNERGIES_BY_ID: ReadonlyMap<BlessingSynergyId, BlessingSynergyDef> = new Map(
+  BLESSING_SYNERGIES.map((syn) => [syn.id, syn]),
+);
 
 /** Computes active synergy IDs from the player's current run blessings (capped at 1 per run). */
-export function computeActiveSynergies(
-  active: readonly OfferedBlessing[],
-): BlessingSynergyId[] {
+export function computeActiveSynergies(active: readonly OfferedBlessing[]): BlessingSynergyId[] {
   if (active.length < 2) return [];
   const held = new Set<BlessingId>(active.map((b) => b.id));
   const result: BlessingSynergyId[] = [];
@@ -761,10 +757,7 @@ export function findSynergyMatchForCandidate(
   if (held.has(candidateId)) return null;
   for (const syn of BLESSING_SYNERGIES) {
     const [a, b] = syn.pair;
-    if (
-      (candidateId === a && held.has(b)) ||
-      (candidateId === b && held.has(a))
-    ) {
+    if ((candidateId === a && held.has(b)) || (candidateId === b && held.has(a))) {
       return syn;
     }
   }
@@ -783,13 +776,7 @@ export function rollBlessingChoices(options: {
   readonly hpRatio: number;
   readonly rng?: () => number;
 }): OfferedBlessing[] {
-  const {
-    nextLayer,
-    offeredIdsThisRun,
-    activeBlessingIds,
-    hpRatio,
-    rng = Math.random,
-  } = options;
+  const { nextLayer, offeredIdsThisRun, activeBlessingIds, hpRatio, rng = Math.random } = options;
   const categories: readonly BlessingCategory[] = ['offense', 'harvest', 'tempo'];
   const picks: OfferedBlessing[] = [];
   const chosenIds = new Set<BlessingId>();
@@ -799,10 +786,7 @@ export function rollBlessingChoices(options: {
   if (activeBlessingIds && activeBlessingIds.size > 0) {
     let alreadyCompleted = false;
     for (const syn of BLESSING_SYNERGIES) {
-      if (
-        activeBlessingIds.has(syn.pair[0]) &&
-        activeBlessingIds.has(syn.pair[1])
-      ) {
+      if (activeBlessingIds.has(syn.pair[0]) && activeBlessingIds.has(syn.pair[1])) {
         alreadyCompleted = true;
         break;
       }
@@ -821,10 +805,7 @@ export function rollBlessingChoices(options: {
 
   for (const cat of categories) {
     const freshPool = BLESSINGS.filter(
-      (b) =>
-        b.category === cat &&
-        !offeredIdsThisRun.has(b.id) &&
-        !chosenIds.has(b.id),
+      (b) => b.category === cat && !offeredIdsThisRun.has(b.id) && !chosenIds.has(b.id),
     );
     const pool =
       freshPool.length > 0
@@ -835,10 +816,7 @@ export function rollBlessingChoices(options: {
     // Slight survival weighting when HP < 75%, plus gentle synergy partner weighting
     const weighted = pool.map((b) => {
       let w = 1;
-      if (
-        hpRatio < 0.75 &&
-        (b.id === 'blessing_warm_broth' || b.id === 'blessing_iron_apron')
-      ) {
+      if (hpRatio < 0.75 && (b.id === 'blessing_warm_broth' || b.id === 'blessing_iron_apron')) {
         w *= 2.0;
       }
       if (partnerBoostIds.has(b.id)) {
@@ -864,11 +842,7 @@ export function rollBlessingChoices(options: {
   }
 
   // Layer 4 pre-boss guarantee: at least 1 card is Uncommon (II) or better
-  if (
-    nextLayer === 4 &&
-    picks.length > 0 &&
-    picks.every((p) => p.rarity === 'common')
-  ) {
+  if (nextLayer === 4 && picks.length > 0 && picks.every((p) => p.rarity === 'common')) {
     const upgradeIdx = Math.floor(rng() * picks.length) % picks.length;
     const prev = picks[upgradeIdx]!;
     picks[upgradeIdx] = {
@@ -1005,10 +979,7 @@ export function aggregateRunBlessings(
     chestGemMultBonus += tier.chestGemBonus ?? 0;
     extraElitesPerLayer += tier.extraElitesPerLayer ?? 0;
     eliteDropBonus += tier.eliteDropBonus ?? 0;
-    doubleDropChance = Math.min(
-      0.75,
-      doubleDropChance + (tier.doubleDropChance ?? 0),
-    );
+    doubleDropChance = Math.min(0.75, doubleDropChance + (tier.doubleDropChance ?? 0));
     extraChestsPerLayer += tier.extraChestsPerLayer ?? 0;
     moveSpeedBonus += tier.moveSpeedBonus ?? 0;
     eliteBossDamageBonus += tier.eliteBossDamageBonus ?? 0;

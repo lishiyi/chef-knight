@@ -42,9 +42,7 @@ export function AchievementsModal({
   const discoveredBosses = BIOME_BOSSES.filter(
     (b) => (snapshot.bossKillCounts[b.id] ?? 0) > 0,
   ).length;
-  const discoveredEnemies = ENEMIES.filter(
-    (e) => (snapshot.enemyKillCounts[e.id] ?? 0) > 0,
-  ).length;
+  const discoveredEnemies = ENEMIES.filter((e) => (snapshot.enemyKillCounts[e.id] ?? 0) > 0).length;
   const totalBestiary = BIOME_BOSSES.length + ENEMIES.length;
   const discoveredTotal = discoveredBosses + discoveredEnemies;
   const bestiaryPct = Math.round((discoveredTotal / Math.max(1, totalBestiary)) * 100);
@@ -54,12 +52,7 @@ export function AchievementsModal({
     ? 100
     : Math.round((feast.readyCount / Math.max(1, feast.totalCount)) * 100);
 
-  const activePct =
-    tab === 'achievements'
-      ? achPct
-      : tab === 'bestiary'
-        ? bestiaryPct
-        : reunionPct;
+  const activePct = tab === 'achievements' ? achPct : tab === 'bestiary' ? bestiaryPct : reunionPct;
 
   return (
     <div
@@ -181,9 +174,7 @@ export function AchievementsModal({
                       </span>
                     </div>
                     <div>
-                      <div className="font-black text-[#3b200c]">
-                        {ach.nameZh}
-                      </div>
+                      <div className="font-black text-[#3b200c]">{ach.nameZh}</div>
                       <div className="mt-0.5 text-[11px] font-medium text-[#6b4226]">
                         {ach.conditionZh}
                       </div>
@@ -224,9 +215,7 @@ export function AchievementsModal({
                       key={boss.id}
                       data-testid={`bestiary-boss-${boss.id}`}
                       className={`ck-parchment-card flex flex-col items-center rounded-2xl p-2.5 text-center ${
-                        seen
-                          ? 'border-[#b45309] bg-[#fffbeb]'
-                          : 'bg-[#efe2c4]/80 opacity-80'
+                        seen ? 'border-[#b45309] bg-[#fffbeb]' : 'bg-[#efe2c4]/80 opacity-80'
                       }`}
                     >
                       <div className="flex h-14 w-14 items-center justify-center rounded-xl border border-[#c69f6b] bg-[#f7ebd1] p-1">
@@ -269,17 +258,13 @@ export function AchievementsModal({
                       {list.map((enemy) => {
                         const kills = snapshot.enemyKillCounts[enemy.id] ?? 0;
                         const seen = kills > 0;
-                        const drop = INGREDIENTS_BY_ID.get(
-                          enemy.guaranteedDrop.ingredientId,
-                        );
+                        const drop = INGREDIENTS_BY_ID.get(enemy.guaranteedDrop.ingredientId);
                         return (
                           <div
                             key={enemy.id}
                             data-testid={`bestiary-enemy-${enemy.id}`}
                             className={`ck-parchment-card flex flex-col items-center rounded-xl p-2 text-center ${
-                              seen
-                                ? 'bg-[#fffdf6]'
-                                : 'bg-[#efe2c4]/75 opacity-75'
+                              seen ? 'bg-[#fffdf6]' : 'bg-[#efe2c4]/75 opacity-75'
                             }`}
                           >
                             <img
@@ -294,16 +279,14 @@ export function AchievementsModal({
                             </div>
                             <div className="mt-0.5 flex items-center justify-center gap-1 text-[10px] font-bold text-[#6b4226]">
                               <img
-                                src={getIngredientSpriteUrl(
-                                  enemy.guaranteedDrop.ingredientId,
-                                )}
+                                src={getIngredientSpriteUrl(enemy.guaranteedDrop.ingredientId)}
                                 alt=""
                                 className={`h-3.5 w-3.5 object-contain ${
                                   seen ? '' : 'grayscale opacity-45'
                                 }`}
                               />
                               <span className="truncate">
-                                {seen ? drop?.nameZh ?? '' : '???'}
+                                {seen ? (drop?.nameZh ?? '') : '???'}
                               </span>
                             </div>
                             <div className="mt-1 font-mono text-[10px] font-bold text-[#7c5130]">
@@ -326,9 +309,7 @@ export function AchievementsModal({
             <div className="ck-parchment-card rounded-2xl border-2 border-[#b45309] bg-gradient-to-b from-[#fffbeb] to-[#f8e7c4] p-4 text-center">
               <div className="text-3xl">{feast.alreadyHosted ? '📖' : '🍕'}</div>
               <h3 className="mt-1.5 text-base font-black text-[#3b200c]">
-                {feast.alreadyHosted
-                  ? '全家团圆宴 · 已圆满开席'
-                  : '终极团圆宴 · 奇珍食材筹备'}
+                {feast.alreadyHosted ? '全家团圆宴 · 已圆满开席' : '终极团圆宴 · 奇珍食材筹备'}
               </h3>
               <p className="mt-1 text-xs font-medium text-[#6b4226]">
                 {feast.alreadyHosted
@@ -364,9 +345,7 @@ export function AchievementsModal({
                   <div
                     key={req.biomeId}
                     className={`ck-parchment-card flex items-center gap-2 rounded-xl p-2 text-xs ${
-                      enough
-                        ? 'border-[#15803d] bg-[#f0fdf4]'
-                        : 'bg-[#f6ebd2]/80 opacity-85'
+                      enough ? 'border-[#15803d] bg-[#f0fdf4]' : 'bg-[#f6ebd2]/80 opacity-85'
                     }`}
                   >
                     <img
@@ -386,9 +365,7 @@ export function AchievementsModal({
                           enough ? 'text-[#15803d]' : 'text-[#be123c]'
                         }`}
                       >
-                        {feast.alreadyHosted
-                          ? '✓ 已献宴'
-                          : `${req.owned}/${req.required}`}
+                        {feast.alreadyHosted ? '✓ 已献宴' : `${req.owned}/${req.required}`}
                       </div>
                     </div>
                   </div>
@@ -401,4 +378,3 @@ export function AchievementsModal({
     </div>
   );
 }
-

@@ -1,0 +1,395 @@
+import { type BiomeBossDef, CORE_SPRITES, type EnemyDef } from '@/data';
+import type { EnemyEntity } from '@/game/core/DungeonEntities';
+import { drawCachedLinearBand, drawCachedRadialGradient, type GradientStop } from './gradientCache';
+import type { CanvasRenderHelpers } from './RenderContext';
+
+const CHARGE_LANE_RED_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(239, 68, 68, 0)'],
+  [0.16, 'rgba(239, 68, 68, 0.85)'],
+  [0.5, 'rgba(251, 146, 60, 1)'],
+  [0.84, 'rgba(239, 68, 68, 0.85)'],
+  [1, 'rgba(239, 68, 68, 0)'],
+];
+const CHARGE_LANE_FROST_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(56, 189, 248, 0)'],
+  [0.16, 'rgba(56, 189, 248, 0.85)'],
+  [0.5, 'rgba(186, 230, 253, 1)'],
+  [0.84, 'rgba(56, 189, 248, 0.85)'],
+  [1, 'rgba(56, 189, 248, 0)'],
+];
+const CHARGE_PROG_RED_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(251, 146, 60, 0.12)'],
+  [0.82, 'rgba(239, 68, 68, 0.78)'],
+  [1, 'rgba(254, 240, 138, 1)'],
+];
+const CHARGE_PROG_FROST_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(186, 230, 253, 0.12)'],
+  [0.82, 'rgba(56, 189, 248, 0.78)'],
+  [1, 'rgba(254, 240, 138, 1)'],
+];
+const STAR_CROSS_ARM_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(168, 85, 247, 0)'],
+  [0.2, 'rgba(168, 85, 247, 0.72)'],
+  [0.5, 'rgba(254, 240, 138, 1)'],
+  [0.8, 'rgba(168, 85, 247, 0.72)'],
+  [1, 'rgba(168, 85, 247, 0)'],
+];
+const STAR_CROSS_SLASH_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(168, 85, 247, 0)'],
+  [0.22, 'rgba(192, 132, 252, 0.85)'],
+  [0.5, 'rgba(254, 249, 195, 0.98)'],
+  [0.78, 'rgba(192, 132, 252, 0.85)'],
+  [1, 'rgba(168, 85, 247, 0)'],
+];
+const HONEY_RING_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(251, 191, 36, 0.85)'],
+  [0.75, 'rgba(217, 119, 6, 0.9)'],
+  [1, 'rgba(217, 119, 6, 0)'],
+];
+const BOSS_WASH_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(239, 68, 68, 0.85)'],
+  [0.75, 'rgba(220, 38, 38, 0.9)'],
+  [1, 'rgba(220, 38, 38, 0.04)'],
+];
+const BOSS_CORE_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(254, 240, 138, 0.95)'],
+  [0.76, 'rgba(249, 115, 22, 0.9)'],
+  [1, 'rgba(249, 115, 22, 0)'],
+];
+const SNAPPER_WASH_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(225, 29, 72, 0.85)'],
+  [0.75, 'rgba(159, 18, 57, 0.9)'],
+  [1, 'rgba(159, 18, 57, 0.06)'],
+];
+const SNAPPER_CORE_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(254, 240, 138, 0.95)'],
+  [0.72, 'rgba(244, 63, 94, 0.92)'],
+  [1, 'rgba(244, 63, 94, 0)'],
+];
+
+/**
+ * Renders Boss skill telegraphs & executing celestial cross beams using cached gradient
+ * sprites (zero per-frame CanvasGradient allocations).
+ */
+export function drawBossSkillTelegraph(
+  ctx: CanvasRenderingContext2D,
+  enemy: EnemyEntity,
+  bossDef: BiomeBossDef,
+  elapsedSec: number,
+  helpers: CanvasRenderHelpers,
+): void {
+  const isBossTelegraph = enemy.bossSkillPhase === 'telegraph';
+
+  if (isBossTelegraph) {
+    const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 24);
+    const bossTelegraphDur = Math.max(0.15, bossDef.telegraphSec ?? 0.8);
+    const bossProg = Math.max(
+      0,
+      Math.min(1, 1 - (enemy.bossSkillTimerSec ?? 0) / bossTelegraphDur),
+    );
+    const isFrostBoss = bossDef.pattern === 'frost_charge';
+    const isChargeTelegraph =
+      bossDef.pattern === 'charge_slam' ||
+      bossDef.pattern === 'frost_charge' ||
+      (bossDef.pattern === 'hybrid_volley' && (enemy.bossSkillCount ?? 0) % 2 === 1);
+
+    if (isChargeTelegraph) {
+      const angle = Math.atan2(enemy.chargeDirY, enemy.chargeDirX);
+      const laneLen = 285;
+      const laneHalfW = enemy.radius * 0.84;
+      ctx.save();
+      ctx.translate(enemy.x, enemy.y);
+      ctx.rotate(angle);
+
+      const laneAlpha = 0.16 + bossProg * 0.25 + pulse * 0.05;
+      drawCachedLinearBand(
+        ctx,
+        0,
+        -laneHalfW,
+        laneLen,
+        laneHalfW * 2,
+        'vertical',
+        isFrostBoss ? 'boss_lane_frost' : 'boss_lane_red',
+        isFrostBoss ? CHARGE_LANE_FROST_STOPS : CHARGE_LANE_RED_STOPS,
+        laneAlpha,
+      );
+
+      const fillLen = Math.max(24, laneLen * (0.14 + bossProg * 0.86));
+      drawCachedLinearBand(
+        ctx,
+        0,
+        -laneHalfW * 0.78,
+        fillLen,
+        laneHalfW * 1.56,
+        'horizontal',
+        isFrostBoss ? 'boss_prog_frost' : 'boss_prog_red',
+        isFrostBoss ? CHARGE_PROG_FROST_STOPS : CHARGE_PROG_RED_STOPS,
+        0.34 + bossProg * 0.42,
+      );
+
+      const arrowImg = helpers.assets.getReady(CORE_SPRITES.telegraphChargeArrow);
+      const arrowSz = Math.min(laneHalfW * 1.65, 68);
+      const spacing = 78;
+      const scroll = (elapsedSec * (175 + bossProg * 140)) % spacing;
+      for (let ax = scroll + 14; ax < laneLen - 12; ax += spacing) {
+        const edgeFade = Math.min(1, ax / 52, (laneLen - ax) / 56);
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, (0.58 + bossProg * 0.42) * edgeFade));
+        if (arrowImg) {
+          ctx.drawImage(arrowImg, ax - arrowSz / 2, -arrowSz / 2, arrowSz, arrowSz);
+        } else {
+          ctx.fillStyle = '#fde047';
+          ctx.beginPath();
+          ctx.moveTo(ax + 14, 0);
+          ctx.lineTo(ax - 8, -14);
+          ctx.lineTo(ax - 2, 0);
+          ctx.lineTo(ax - 8, 14);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      if (arrowImg) {
+        const tipSz = arrowSz * (1.06 + pulse * 0.08);
+        ctx.globalAlpha = 0.86 + pulse * 0.14;
+        ctx.drawImage(arrowImg, laneLen - tipSz * 0.65, -tipSz / 2, tipSz, tipSz);
+      }
+      ctx.restore();
+    } else if (bossDef.pattern === 'star_cross_beam') {
+      const crossBaseAngle = (enemy.bossSkillCount ?? 0) % 2 === 0 ? 0 : Math.PI / 4;
+      const beamLen = 310;
+      const beamHalfW = 26;
+      const armAlpha = 0.18 + bossProg * 0.34 + pulse * 0.06;
+      ctx.save();
+      ctx.translate(enemy.x, enemy.y);
+      for (let k = 0; k < 4; k += 1) {
+        ctx.save();
+        ctx.rotate(crossBaseAngle + (k * Math.PI) / 2);
+        drawCachedLinearBand(
+          ctx,
+          10,
+          -beamHalfW,
+          beamLen - 10,
+          beamHalfW * 2,
+          'vertical',
+          'boss_star_cross_arm',
+          STAR_CROSS_ARM_STOPS,
+          armAlpha,
+        );
+
+        const progLen = Math.max(20, beamLen * (0.15 + bossProg * 0.85));
+        ctx.strokeStyle = `rgba(254, 240, 138, ${(0.45 + bossProg * 0.5).toFixed(2)})`;
+        ctx.lineWidth = 2.5 + bossProg * 2;
+        ctx.beginPath();
+        ctx.moveTo(12, 0);
+        ctx.lineTo(progLen, 0);
+        ctx.stroke();
+
+        const sp = 74;
+        const sc = (elapsedSec * (150 + bossProg * 120)) % sp;
+        ctx.strokeStyle = `rgba(233, 213, 255, ${(0.45 + bossProg * 0.45).toFixed(2)})`;
+        ctx.lineWidth = 2.2;
+        for (let ax = sc + 24; ax < beamLen - 14; ax += sp) {
+          ctx.beginPath();
+          ctx.moveTo(ax - 8, -10);
+          ctx.lineTo(ax + 6, 0);
+          ctx.lineTo(ax - 8, 10);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+    } else if (bossDef.pattern === 'honey_barrage') {
+      const warnR = enemy.radius * 2.2;
+      const aimAngle = Math.atan2(enemy.chargeDirY, enemy.chargeDirX);
+      const ringOffset = (enemy.bossSkillCount ?? 0) % 2 === 0 ? aimAngle : aimAngle + Math.PI / 6;
+      ctx.save();
+      ctx.translate(enemy.x, enemy.y);
+
+      drawCachedRadialGradient(
+        ctx,
+        0,
+        0,
+        warnR,
+        'boss_honey_ring',
+        HONEY_RING_STOPS,
+        0.22 + bossProg * 0.28 + pulse * 0.05,
+      );
+
+      ctx.save();
+      ctx.rotate(elapsedSec * 0.85);
+      ctx.beginPath();
+      for (let s = 0; s < 6; s += 1) {
+        const ha = (s * Math.PI) / 3;
+        const hx = Math.cos(ha) * warnR * 0.92;
+        const hy = Math.sin(ha) * warnR * 0.92;
+        if (s === 0) ctx.moveTo(hx, hy);
+        else ctx.lineTo(hx, hy);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = `rgba(253, 224, 71, ${(0.55 + bossProg * 0.4).toFixed(2)})`;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+
+      for (let k = 0; k < 6; k += 1) {
+        const a = ringOffset + (k * Math.PI) / 3;
+        const r0 = enemy.radius * 1.1;
+        const r1 = warnR * (1.1 + bossProg * 0.35);
+        ctx.strokeStyle = `rgba(254, 240, 138, ${(0.5 + bossProg * 0.45).toFixed(2)})`;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
+        ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
+        ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * r1, Math.sin(a) * r1, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    } else {
+      const warnR = enemy.radius * 2.15;
+      ctx.save();
+      drawCachedRadialGradient(
+        ctx,
+        enemy.x,
+        enemy.y,
+        warnR,
+        'boss_radial_wash',
+        BOSS_WASH_STOPS,
+        0.18 + bossProg * 0.28 + pulse * 0.05,
+      );
+
+      const chargeR = Math.max(enemy.radius * 0.4, warnR * (0.2 + bossProg * 0.78));
+      drawCachedRadialGradient(
+        ctx,
+        enemy.x,
+        enemy.y,
+        chargeR,
+        'boss_radial_core',
+        BOSS_CORE_STOPS,
+        0.2 + bossProg * 0.36,
+      );
+
+      const runeUrl = isFrostBoss
+        ? CORE_SPRITES.telegraphFrostRune
+        : CORE_SPRITES.telegraphDangerRune;
+      const runeImg = helpers.assets.getReady(runeUrl);
+      if (runeImg) {
+        const sz = warnR * (2.22 + pulse * 0.06);
+        ctx.save();
+        ctx.translate(enemy.x, enemy.y);
+        ctx.rotate(elapsedSec * (0.95 + bossProg * 1.4));
+        ctx.globalAlpha = Math.min(1, 0.74 + bossProg * 0.26);
+        ctx.drawImage(runeImg, -sz / 2, -sz / 2, sz, sz);
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+  } else if (enemy.bossSkillPhase === 'executing' && bossDef.pattern === 'star_cross_beam') {
+    const crossFade = Math.max(0, Math.min(1, (enemy.bossSkillTimerSec ?? 0) / 0.48));
+    const firedIdx = Math.max(0, (enemy.bossSkillCount ?? 1) - 1);
+    const crossBaseAngle = firedIdx % 2 === 0 ? 0 : Math.PI / 4;
+    const beamLen = 310;
+    const beamHalfW = 26 * (0.55 + crossFade * 0.55);
+    ctx.save();
+    ctx.translate(enemy.x, enemy.y);
+    for (let k = 0; k < 4; k += 1) {
+      ctx.save();
+      ctx.rotate(crossBaseAngle + (k * Math.PI) / 2);
+      drawCachedLinearBand(
+        ctx,
+        0,
+        -beamHalfW,
+        beamLen,
+        beamHalfW * 2,
+        'vertical',
+        'boss_star_cross_slash',
+        STAR_CROSS_SLASH_STOPS,
+        crossFade,
+      );
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+}
+
+/**
+ * Renders non-boss enemy attack telegraphs (Biome 3 Carnivorous Snapper bite zone
+ * and charger ground danger runes) using cached radial gradient sprites.
+ */
+export function drawEnemyChargeTelegraph(
+  ctx: CanvasRenderingContext2D,
+  enemy: EnemyEntity,
+  def: EnemyDef | undefined,
+  elapsedSec: number,
+  helpers: CanvasRenderHelpers,
+): void {
+  const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 24);
+  if (def?.aiType === 'snapper') {
+    const snapR = def.aiParams?.['snapRange'] ?? 84;
+    const telegraphDur = Math.max(0.15, def.aiParams?.['telegraphSec'] ?? 0.85);
+    const prog = Math.max(0, Math.min(1, 1 - enemy.aiTimerSec / telegraphDur));
+
+    drawCachedRadialGradient(
+      ctx,
+      enemy.x,
+      enemy.y,
+      snapR,
+      'snapper_bite_wash',
+      SNAPPER_WASH_STOPS,
+      0.24 + prog * 0.34 + pulse * 0.06,
+    );
+
+    const chargeR = Math.max(enemy.radius * 0.45, snapR * (0.2 + prog * 0.78));
+    drawCachedRadialGradient(
+      ctx,
+      enemy.x,
+      enemy.y,
+      chargeR,
+      'snapper_bite_core',
+      SNAPPER_CORE_STOPS,
+      0.26 + prog * 0.42,
+    );
+
+    const glow = helpers.getGlowSprite('244,63,94');
+    if (glow) {
+      ctx.save();
+      ctx.globalAlpha = 0.34 + prog * 0.36 + pulse * 0.1;
+      ctx.drawImage(glow, enemy.x - snapR * 1.15, enemy.y - snapR * 1.15, snapR * 2.3, snapR * 2.3);
+      ctx.restore();
+    }
+
+    const biteDecal = helpers.assets.getReady(CORE_SPRITES.telegraphSnapperBite);
+    if (biteDecal) {
+      const tighten = 1.06 - prog * 0.08 + pulse * 0.03;
+      const sz = snapR * 2.18 * tighten;
+      ctx.save();
+      ctx.translate(enemy.x, enemy.y);
+      ctx.rotate(elapsedSec * (0.75 + prog * 1.65));
+      ctx.globalAlpha = Math.min(1, 0.76 + prog * 0.24);
+      ctx.drawImage(biteDecal, -sz / 2, -sz / 2, sz, sz);
+      ctx.restore();
+    }
+  } else {
+    const runeImg = helpers.assets.getReady(CORE_SPRITES.telegraphDangerRune);
+    const warnR = enemy.radius + 14;
+    if (runeImg) {
+      const sz = warnR * (2.2 + pulse * 0.08);
+      ctx.save();
+      ctx.translate(enemy.x, enemy.y);
+      ctx.rotate(elapsedSec * 1.8);
+      ctx.globalAlpha = 0.8 + pulse * 0.2;
+      ctx.drawImage(runeImg, -sz / 2, -sz / 2, sz, sz);
+      ctx.restore();
+    } else {
+      ctx.beginPath();
+      ctx.arc(enemy.x, enemy.y, warnR, 0, Math.PI * 2);
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+  }
+}

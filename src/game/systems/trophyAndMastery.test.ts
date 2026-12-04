@@ -12,13 +12,8 @@ import {
   TROPHIES,
   TROPHY_BY_SOURCE_ID,
 } from '@/data';
-import {
-  createDefaultSaveData,
-  GameEngine,
-  getKitchenLayout,
-  SaveManager,
-} from '@/game/core';
-import { computeEffectiveStats, CookingSystem } from '@/game/systems';
+import { createDefaultSaveData, GameEngine, getKitchenLayout, SaveManager } from '@/game/core';
+import { CookingSystem, computeEffectiveStats } from '@/game/systems';
 
 function createMemoryStorage() {
   const map = new Map<string, string>();

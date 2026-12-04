@@ -584,10 +584,7 @@ export function getRecipeMastery(cookCount: number): RecipeMasteryInfo {
       ? 1
       : Math.max(
           0,
-          Math.min(
-            1,
-            (safeCount - prevThreshold) / Math.max(1, nextThreshold - prevThreshold),
-          ),
+          Math.min(1, (safeCount - prevThreshold) / Math.max(1, nextThreshold - prevThreshold)),
         );
 
   return {

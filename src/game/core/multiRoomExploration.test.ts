@@ -1,27 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { FIXED_TIMESTEP_SEC } from '@/config/constants';
+import { createMemoryStorage } from '@/test/testHelpers';
 import { GameEngine } from './GameEngine';
-import { SaveManager, type StorageBackend } from './SaveManager';
+import { SaveManager } from './SaveManager';
 import { OPPOSITE_EXIT_DIRECTION } from './SceneLayout';
-
-function createMemoryStorage(): StorageBackend {
-  const store = new Map<string, string>();
-  return {
-    getItem: (key) => store.get(key) ?? null,
-    setItem: (key, value) => {
-      store.set(key, value);
-    },
-    removeItem: (key) => {
-      store.delete(key);
-    },
-  };
-}
 
 describe('Phase 2A/2E: Multi-Room Dungeon Exploration (Random 0–2 Side Chambers, Reciprocal Exits & Minimap)', () => {
   it('randomly generates 0, 1, or 2 West/East side chambers per layer and supports full explore/clear/seal loop', () => {
-    const engine = new GameEngine(
-      new SaveManager('test_multiroom_core', createMemoryStorage()),
-    );
+    const engine = new GameEngine(new SaveManager('test_multiroom_core', createMemoryStorage()));
     engine.setGodMode(true);
     engine.goToScene('kitchen');
 
@@ -115,9 +101,7 @@ describe('Phase 2A/2E: Multi-Room Dungeon Exploration (Random 0–2 Side Chamber
     expect(engine.getSnapshot().run.roomMap.currentRoomId).toBe('hub');
 
     // Visit the Curio Shrine room -> spawns 2 distinct curios & grants second +4s
-    const curioDoor = engine
-      .getCurrentRoomExits()
-      .find((e) => e.targetKind === 'curio')!;
+    const curioDoor = engine.getCurrentRoomExits().find((e) => e.targetKind === 'curio')!;
     const timeBeforeCurio = engine.getSnapshot().run.timeRemainingSec;
     expect(engine.enterAdjacentRoom(curioDoor.direction)).toBe(true);
     const inCurio = engine.getSnapshot();

@@ -20,7 +20,10 @@ export function formatNumber(value: number): string {
     if (abs >= tier.threshold) {
       const scaled = abs / tier.threshold;
       const digits = scaled >= 100 ? 0 : scaled >= 10 ? 1 : 2;
-      return `${sign}${scaled.toFixed(digits).replace(/\.0+$/, '').replace(/(\.\d*[1-9])0+$/, '$1')}${tier.suffix}`;
+      return `${sign}${scaled
+        .toFixed(digits)
+        .replace(/\.0+$/, '')
+        .replace(/(\.\d*[1-9])0+$/, '$1')}${tier.suffix}`;
     }
   }
   return `${sign}${Math.floor(abs)}`;

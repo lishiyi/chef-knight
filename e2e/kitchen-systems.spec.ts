@@ -1,0 +1,649 @@
+import path from 'node:path';
+import { expect, test } from '@playwright/test';
+import { DEBUG_URL, SCREENSHOT_DIR } from './helpers';
+
+test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergies', () => {
+  test('renders VIP Royal Gourmet Goblin, Random Dungeon Curios, and Bestiary ledger cleanly', async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    const pageErrors: string[] = [];
+    const consoleErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    await page.goto(DEBUG_URL);
+    await page.getByTestId('title-enter-btn').click();
+    await page.getByTestId('intro-comic-start-btn').click();
+
+    // 1) Verify Business Day plaque starts at Day 1 in Top-Left above Gold, spawn VIP Royal Gourmet Goblin & screenshot
+    const businessDayPlaque = page.getByTestId('hud-business-day');
+    await expect(businessDayPlaque).toContainText('营业第 1 天');
+    const dayBox = await businessDayPlaque.boundingBox();
+    const goldBox = await page.getByTestId('hud-gold').boundingBox();
+    expect(dayBox).not.toBeNull();
+    expect(goldBox).not.toBeNull();
+    expect(dayBox!.x).toBeLessThan(120);
+    expect(dayBox!.y).toBeLessThan(goldBox!.y);
+
+    await page.keyboard.press('Backquote');
+    await page.getByTestId('debug-spawn-vip').click();
+    await page.keyboard.press('Backquote');
+    await page.waitForTimeout(450);
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_vip_customer.png') });
+    }
+
+    // 2) Enter dungeon, spawn Random Curio & screenshot, then trigger Blessing and assert ui-notice never overlaps top status strip
+    await page.keyboard.press('Backquote');
+    await page.getByTestId('debug-biome-fungal_foyer').click();
+    await page.getByTestId('debug-spawn-curio').click();
+    await page.keyboard.press('Backquote');
+    await page.waitForTimeout(350);
+    // Verify multi-room minimap (when 1–2 random side rooms spawn) shows 2–3 rooms and never overlaps status strip
+    const minimap = page.getByTestId('hud-dungeon-minimap');
+    const minimapVisible = await minimap.isVisible().catch(() => false);
+    if (minimapVisible) {
+      await expect(page.getByTestId('hud-current-room-label')).toContainText('主战厅');
+      const roomCount = await minimap.locator('[data-testid^="minimap-room-"]').count();
+      expect(roomCount).toBeGreaterThanOrEqual(2);
+      expect(roomCount).toBeLessThanOrEqual(3);
+      const minimapBox = await minimap.boundingBox();
+      const stripBoxBefore = await page.getByTestId('dungeon-status-strip').boundingBox();
+      expect(minimapBox).not.toBeNull();
+      expect(stripBoxBefore).not.toBeNull();
+      expect(minimapBox!.x).toBeGreaterThanOrEqual(stripBoxBefore!.x + stripBoxBefore!.width - 2);
+    }
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_dungeon_curio.png') });
+    }
+
+    // Trigger a blessing choice, pick the first card, and verify the "获得灶火祝福" notice clears dungeon-status-strip
+    await page.keyboard.press('Backquote');
+    await page.getByTestId('debug-open-blessing').click();
+    await page.keyboard.press('Backquote');
+    await expect(page.getByTestId('blessing-modal')).toBeVisible();
+    await page.getByTestId('blessing-modal').locator('button').first().click();
+    await expect(page.getByTestId('blessing-modal')).toBeHidden();
+    const dungeonNotice = page.getByTestId('ui-notice');
+    await expect(dungeonNotice).toBeVisible();
+    await expect(dungeonNotice).toContainText('获得灶火祝福');
+    const noticeBox = await dungeonNotice.boundingBox();
+    const statusStripBox = await page.getByTestId('dungeon-status-strip').boundingBox();
+    expect(noticeBox).not.toBeNull();
+    expect(statusStripBox).not.toBeNull();
+    expect(noticeBox!.y).toBeGreaterThan(statusStripBox!.y + statusStripBox!.height + 40);
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_dungeon_notice_clear.png') });
+    }
+
+    // Summon a Carnivorous Plant right next to Chef Knight & capture its fang-vine telegraph decal + ! crest
+    await page.keyboard.press('Backquote');
+    await page.getByRole('button', { name: /无敌锁血: 关/ }).click();
+    await page.getByRole('button', { name: /\+ 召唤食人花/ }).click();
+    await page.keyboard.press('Backquote');
+    await page.waitForTimeout(380);
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_carnivorous_telegraph.png') });
+    }
+
+    // Spawn & defeat boss + mobs, advance layers to complete a quest, then settle into ResultScreen
+    await page.keyboard.press('Backquote');
+    await page.getByRole('button', { name: /\+ 召唤蘑菇/ }).click();
+    await page.getByTestId('debug-spawn-boss').click();
+    await page.getByRole('button', { name: /一键清屏/ }).click();
+    await page.getByRole('button', { name: /\+200 🪙/ }).click();
+    await page.getByRole('button', { name: /跳下一层/ }).click();
+    await page.getByRole('button', { name: /跳下一层/ }).click();
+    await page.getByRole('button', { name: /跳下一层/ }).click();
+    await page.getByRole('button', { name: /立即超时结算/ }).click();
+    await page.keyboard.press('Backquote');
+
+    // Verify ResultScreen stays active when opening QuestPanel or SkillTreeModal, and only offers Return to Kitchen (no Retry/Continue Expedition)
+    const resultScreen = page.getByTestId('result-screen');
+    await expect(resultScreen).toBeVisible();
+    await expect(resultScreen.getByRole('button', { name: /出征|再来一局/ })).toHaveCount(0);
+    // Regression guard for IMG_9202.PNG: zero floating InventoryBar or mobile-kitchen-pill-row on Result screen!
+    await expect(page.getByTestId('inventory-toggle-btn')).toHaveCount(0);
+    await expect(page.getByTestId('mobile-kitchen-pill-row')).toHaveCount(0);
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_result_kitchen_only.png') });
+    }
+    const quickSkillsBtn = page.getByTestId('result-quick-skills');
+    await expect(quickSkillsBtn).toBeVisible();
+    await quickSkillsBtn.click();
+    await expect(page.getByTestId('skill-tree-modal')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('skill-tree-modal')).toBeHidden();
+    await expect(resultScreen).toBeVisible();
+
+    const quickQuestsBtn = page.getByTestId('result-quick-quests');
+    if (await quickQuestsBtn.isVisible()) {
+      await quickQuestsBtn.click();
+      await expect(page.getByTestId('quest-modal')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('quest-modal')).toBeHidden();
+      await expect(resultScreen).toBeVisible();
+    }
+
+    await resultScreen.getByRole('button', { name: /返回厨房煮菜/ }).click();
+    await expect(resultScreen).toBeHidden();
+    await expect(page.getByTestId('hud-business-day')).toContainText('营业第 2 天');
+
+    // Phase 3B.6: Clearing Biome 1 queues butcher_cleaver and celebrates with WeaponUnlockModal on Kitchen return!
+    const weaponUnlockModal = page.getByTestId('weapon-unlock-modal');
+    await expect(weaponUnlockModal).toBeVisible();
+    await expect(weaponUnlockModal).toContainText('秘银斩骨重刀');
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_weapon_unlock_modal.png') });
+    }
+    await page.getByTestId('weapon-unlock-equip-btn').click();
+    await expect(weaponUnlockModal).toBeHidden();
+    await expect(page.getByTestId('hud-weapon-plaque')).toContainText('秘银斩骨重刀');
+
+    // 3) Open Honor Ledger -> Bestiary tab and verify Boss + Monster entries render with loaded sprites
+    await page.getByTestId('hud-achievements-btn').click();
+    await expect(page.getByTestId('achievements-modal')).toBeVisible();
+    await page.getByTestId('honor-tab-bestiary').click();
+    const bestiaryPanel = page.getByTestId('bestiary-panel');
+    await expect(bestiaryPanel).toBeVisible();
+    await expect(page.getByTestId('bestiary-boss-boss_mushroom_king')).toContainText('巨伞菌菇王');
+    await expect
+      .poll(async () =>
+        bestiaryPanel.locator('img').evaluateAll(
+          (imgs) =>
+            imgs.length >= 24 &&
+            imgs.every((el) => {
+              const img = el as HTMLImageElement;
+              return img.complete && img.naturalWidth > 0;
+            }),
+        ),
+      )
+      .toBe(true);
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_bestiary.png') });
+    }
+    await page.getByTestId('achievements-close-btn').click();
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('unlocks Kitchen Reunion Feast plaque after clearing all 8 biomes, consumes rare T3 ingredients, and opens replayable EndingModal', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.addInitScript(() => {
+      const seeded = {
+        version: 4,
+        updatedAtIso: new Date().toISOString(),
+        currencies: { gold: 50000, greenGems: 20, redGems: 5 },
+        inventory: {
+          spider_egg: 1,
+          squid_ink: 1,
+          golden_pineapple: 1,
+          spicy_pepperoni: 1,
+          dragon_spice: 1,
+          arctic_salmon: 1,
+          amber_vintage: 1,
+          moonlight_egg: 1,
+        },
+        cookedDishes: {},
+        seasoningBags: 0,
+        seasonedDishCount: 0,
+        unlockedBiomes: [
+          'fungal_foyer',
+          'seafood_sewers',
+          'juicy_jungle',
+          'candy_caverns',
+          'sizzling_volcano',
+          'frostbite_freezer',
+          'amber_honey_cellar',
+          'starlight_royal_kitchen',
+        ],
+        clearedBiomes: [
+          'fungal_foyer',
+          'seafood_sewers',
+          'juicy_jungle',
+          'candy_caverns',
+          'sizzling_volcano',
+          'frostbite_freezer',
+          'amber_honey_cellar',
+          'starlight_royal_kitchen',
+        ],
+        selectedBiomeId: 'starlight_royal_kitchen',
+        unlockedRecipes: ['mushroom_soup', 'tomato_broth'],
+        selectedRecipeId: 'mushroom_soup',
+        skillLevels: { top_sharp_spatula: 1 },
+        activeQuests: [],
+        unlockedAchievements: [],
+        enemyKillCounts: {},
+        bossKillCounts: {},
+        biomeBestRecords: {},
+        totalRunsCompleted: 42,
+        businessDay: 43,
+        introSeen: true,
+        endingSeen: false,
+        lateTierNoticeSeen: true,
+        settings: { locale: 'zh', autoAttack: true, muted: true },
+      };
+      window.localStorage.setItem('chef_knight_save_v1', JSON.stringify(seeded));
+    });
+
+    await page.goto(DEBUG_URL);
+    await page.getByTestId('title-enter-btn').click();
+    await expect(page.getByTestId('hud-skill-tree-btn')).toBeVisible();
+
+    // Verify Kitchen Reunion Feast button appears ready to host
+    const feastBtn = page.getByTestId('hud-reunion-feast-btn');
+    await expect(feastBtn).toBeVisible();
+    await expect(feastBtn).toContainText('烹制终极团圆宴');
+
+    // Click to host -> opens EndingModal with biome-count-agnostic caption
+    await feastBtn.click();
+    const endingModal = page.getByTestId('ending-modal');
+    await expect(endingModal).toBeVisible();
+    await expect(endingModal).toContainText('1. 满载地牢奇珍食材');
+
+    // Continue endless -> closes modal, top-bar Reunion Feast button retires cleanly into Honor Ledger -> Reunion Ending tab
+    await endingModal.getByRole('button', { name: /继续无限游玩/ }).click();
+    await expect(endingModal).toBeHidden();
+    await expect(feastBtn).toBeHidden();
+
+    // Open Honor Ledger -> Reunion Ending tab -> Replay EndingModal for free!
+    await page.getByTestId('hud-achievements-btn').click();
+    await expect(page.getByTestId('achievements-modal')).toBeVisible();
+    await page.getByTestId('honor-tab-reunion').click();
+    await expect(page.getByTestId('reunion-ending-panel')).toBeVisible();
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, 'e2e_honor_reunion_tab.png'),
+      });
+    }
+    await page.getByTestId('honor-replay-ending-btn').click();
+    await expect(endingModal).toBeVisible();
+    await endingModal.getByRole('button', { name: /继续无限游玩/ }).click();
+    await expect(endingModal).toBeHidden();
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('displays Kitchen Trophy Cabinet with miniature WebPs, TrophyCabinetModal 24-slot museum, and 1-3 star Recipe Mastery frames', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    const consoleErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    await page.addInitScript(() => {
+      const seeded = {
+        version: 3,
+        updatedAtIso: new Date().toISOString(),
+        currencies: { gold: 8000, greenGems: 15, redGems: 4 },
+        inventory: { mushroom: 12, tomato: 10, spider_egg: 6 },
+        cookedDishes: {},
+        seasoningBags: 2,
+        seasonedDishCount: 0,
+        unlockedBiomes: ['fungal_foyer', 'seafood_sewers', 'juicy_jungle'],
+        clearedBiomes: ['fungal_foyer'],
+        selectedBiomeId: 'fungal_foyer',
+        unlockedRecipes: ['mushroom_soup', 'tomato_broth', 'fungal_skillet', 'arachnid_omelette'],
+        selectedRecipeId: 'arachnid_omelette',
+        skillLevels: { top_sharp_spatula: 2, left_seasoning_station: 1 },
+        activeQuests: [],
+        unlockedAchievements: [],
+        enemyKillCounts: {},
+        bossKillCounts: { boss_mushroom_king: 2 },
+        biomeBestRecords: {},
+        collectedTrophies: {
+          trophy_mushroom: 2,
+          trophy_tomato: 1,
+          trophy_spider_eggs: 1,
+          trophy_boss_mushroom_king: 1,
+          trophy_boss_kraken_chef: 1,
+          trophy_boss_ember_wyrm: 1,
+        },
+        trophyPityCounts: {
+          trophy_sewer_prawn: 8,
+        },
+        recipeCookCounts: {
+          mushroom_soup: 612,
+          tomato_broth: 215,
+          fungal_skillet: 58,
+          arachnid_omelette: 12,
+          tropical_feast_platter: 650,
+          chilled_melon_sorbet: 220,
+        },
+        totalRunsCompleted: 14,
+        businessDay: 15,
+        introSeen: true,
+        endingSeen: false,
+        lateTierNoticeSeen: false,
+        settings: { locale: 'zh', autoAttack: true, muted: true },
+      };
+      window.localStorage.setItem('chef_knight_save_v1', JSON.stringify(seeded));
+    });
+
+    await page.goto(DEBUG_URL);
+    await page.getByTestId('title-enter-btn').click();
+    await expect(page.getByTestId('hud-trophy-cabinet-btn')).toBeVisible();
+    // Trophy Cabinet button stays compact without trailing 6/24 numeric badge
+    await expect(page.getByTestId('hud-trophy-cabinet-btn')).toHaveText('展示柜');
+    // Verify spice bag count displays pure number without '×' prefix
+    await expect(page.getByTestId('hud-spice-bags')).toHaveText('2');
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(450);
+
+    // 1) Capture Kitchen with Trophy Cabinet centerpiece + compact currency bar + 6 miniature trophies
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, 'e2e_kitchen_trophy_cabinet.png'),
+      });
+    }
+
+    // 2) Open TrophyCabinetModal and verify all 24 WebP trophy sprites load & ONLY the 1 completed 4/4 biome activates set bonuses (+1.5% / +1% / +1s)
+    await page.getByTestId('hud-trophy-cabinet-btn').click();
+    const cabinetModal = page.getByTestId('trophy-cabinet-modal');
+    await expect(cabinetModal).toBeVisible();
+    await expect(page.getByTestId('trophy-shelf-fungal_foyer')).toHaveAttribute(
+      'data-complete',
+      'true',
+    );
+    await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText('+1.5%');
+    await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText('+1%');
+    await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText('+1s');
+    await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText('1/8');
+    await expect(page.getByTestId('trophy-shelf-seafood_sewers')).not.toContainText('集齐 4/4');
+
+    // Verify all 24 WebP trophy images decode cleanly
+    await expect
+      .poll(async () =>
+        cabinetModal.locator('[data-testid^="trophy-slot-"] img').evaluateAll(
+          (imgs) =>
+            imgs.length === 32 &&
+            imgs.every((el) => {
+              const img = el as HTMLImageElement;
+              return img.complete && img.naturalWidth > 0;
+            }),
+        ),
+      )
+      .toBe(true);
+
+    // Click an uncollected trophy to inspect raised pity progress (8/35), then click a collected boss trophy
+    await page.getByTestId('trophy-slot-trophy_sewer_prawn').click();
+    await expect(page.getByTestId('trophy-cabinet-detail')).toContainText('8/35');
+    await page.getByTestId('trophy-slot-trophy_boss_ember_wyrm').click();
+    await expect(page.getByTestId('trophy-cabinet-detail')).toContainText('赤焰龙王心晶');
+
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, 'e2e_trophy_cabinet_modal.png'),
+      });
+    }
+
+    // Switch to the integrated 6-Weapon Arsenal tab (⚔️ 兵器架), verify all 6 weapon sprites load & equip Butcher Cleaver
+    await page.getByTestId('cabinet-tab-weapons').click();
+    await expect(page.getByTestId('weapon-arsenal-panel')).toBeVisible();
+    await expect
+      .poll(async () =>
+        page
+          .getByTestId('weapon-arsenal-panel')
+          .locator('img')
+          .evaluateAll(
+            (imgs) =>
+              imgs.length === 6 &&
+              imgs.every((el) => {
+                const img = el as HTMLImageElement;
+                return img.complete && img.naturalWidth > 0;
+              }),
+          ),
+      )
+      .toBe(true);
+    await page.getByTestId('equip-weapon-btn-butcher_cleaver').click();
+    await expect(page.getByTestId('weapon-card-butcher_cleaver')).toContainText('已装备');
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, 'e2e_weapon_arsenal.png'),
+      });
+    }
+
+    await page.getByTestId('trophy-cabinet-close-btn').click();
+    await expect(cabinetModal).toBeHidden();
+
+    // 3) Open Cookbook and verify 3★ Gold (612), 2★ Silver (215), 1★ Bronze (58), and 0★ (12) mastery frames & badges
+    await page.getByTestId('hud-cooking-btn').click();
+    await expect(page.getByTestId('cooking-modal')).toBeVisible();
+    await expect(page.getByTestId('recipe-card-mushroom_soup')).toHaveAttribute(
+      'data-mastery-stars',
+      '3',
+    );
+    await expect(page.getByTestId('recipe-mastery-badge-mushroom_soup')).toContainText('★★★ +15%');
+    await expect(page.getByTestId('recipe-card-tomato_broth')).toHaveAttribute(
+      'data-mastery-stars',
+      '2',
+    );
+    await expect(page.getByTestId('recipe-mastery-badge-tomato_broth')).toContainText('★★ +10%');
+    await expect(page.getByTestId('recipe-card-fungal_skillet')).toHaveAttribute(
+      'data-mastery-stars',
+      '1',
+    );
+    await expect(page.getByTestId('recipe-mastery-badge-fungal_skillet')).toContainText('★ +5%');
+    await expect(page.getByTestId('recipe-card-arachnid_omelette')).toHaveAttribute(
+      'data-mastery-stars',
+      '0',
+    );
+
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, 'e2e_cooking_mastery.png'),
+      });
+    }
+
+    // 3b) Switch viewport to mobile landscape 844x390 and assert title/price rows NEVER wrap even with 3★ + featured ×1.5!
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.waitForTimeout(200);
+    const mobileCookbookMetrics = await page
+      .locator('[data-testid^="recipe-card-"]')
+      .evaluateAll((cards) =>
+        cards.map((card) => {
+          const r = card.getBoundingClientRect();
+          const titleRow = card.querySelector('[data-testid^="recipe-title-row-"]');
+          const priceRow = card.querySelector('[data-testid^="recipe-price-row-"]');
+          return {
+            height: r.height,
+            bottom: r.bottom,
+            titleH: titleRow ? titleRow.getBoundingClientRect().height : 0,
+            priceH: priceRow ? priceRow.getBoundingClientRect().height : 0,
+          };
+        }),
+      );
+    expect(mobileCookbookMetrics.length).toBe(4);
+    const mHeights = mobileCookbookMetrics.map((m) => m.height);
+    expect(Math.max(...mHeights) - Math.min(...mHeights)).toBeLessThanOrEqual(2);
+    for (const m of mobileCookbookMetrics) {
+      expect(m.titleH).toBeLessThanOrEqual(24);
+      expect(m.priceH).toBeLessThanOrEqual(24);
+      expect(m.bottom).toBeLessThanOrEqual(390);
+    }
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, 'e2e_mobile_cooking_mastery.png'),
+      });
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.getByTestId('cooking-modal-close-btn').click();
+
+    // 4) Enter Biome 2 Seafood Sewers to verify pure chef-hat HP (no numbers), WebP sewer trap, mirrored doors, and translucent Boss bar
+    await page.keyboard.press('Backquote');
+    await page.getByTestId('debug-biome-seafood_sewers').click();
+    await page.getByTestId('debug-spawn-boss').click();
+    await page.keyboard.press('Backquote');
+    await expect(page.getByTestId('hud-boss-bar')).toBeVisible();
+    // Dungeon HP bar displays pure chef hats with ZERO numeric text
+    await expect(page.getByTestId('hud-hp')).toHaveText('');
+    await page.waitForTimeout(1150);
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, 'e2e_sewer_trap.png'),
+      });
+    }
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('renders Phase 2D Blessing Synergy resonance & 3-day Kitchen Gourmet Critic across desktop and mobile', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    const consoleErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    await page.addInitScript(() => {
+      const save = {
+        version: 1,
+        updatedAtIso: new Date().toISOString(),
+        currencies: { gold: 1200, greenGems: 10, redGems: 2 },
+        inventory: { mushroom: 42, tomato: 35 },
+        cookedDishes: { mushroom_soup: 18, tomato_broth: 14 },
+        seasoningBags: 1,
+        seasonedDishCount: 0,
+        unlockedBiomes: ['fungal_foyer', 'seafood_sewers'],
+        clearedBiomes: ['fungal_foyer'],
+        selectedBiomeId: 'fungal_foyer',
+        unlockedRecipes: ['mushroom_soup', 'tomato_broth', 'fungal_skillet', 'garlic_shrimp_bowl'],
+        selectedRecipeId: 'mushroom_soup',
+        skillLevels: { left_seasoning_station: 1 },
+        activeQuests: [],
+        unlockedAchievements: [],
+        totalRunsCompleted: 3,
+        businessDay: 4,
+        introSeen: true,
+        endingSeen: false,
+        lateTierNoticeSeen: false,
+        enemyKillCounts: {},
+        bossKillCounts: {},
+        biomeBestRecords: {},
+        collectedTrophies: {},
+        trophyPityCounts: {},
+        recipeCookCounts: {},
+        gourmetCritic: null,
+        criticReputationDishesRemaining: 0,
+        criticReviewsCompleted: 0,
+      };
+      window.localStorage.setItem('chef_knight_save_v1', JSON.stringify(save));
+    });
+
+    await page.goto(DEBUG_URL);
+    await page.getByTestId('title-enter-btn').click();
+
+    // 1) Day 4 Kitchen: Gourmet Critic arrives automatically with 4-day stay & 0 Red Gems reward
+    const criticCard = page.getByTestId('gourmet-critic-card');
+    await expect(criticCard).toBeVisible();
+    await expect(page.getByTestId('gourmet-critic-days')).toContainText('候场剩余 4 天');
+    await expect(criticCard).toContainText('满星赏');
+    await expect(criticCard).not.toContainText('♦️');
+
+    // Left-column unobstructed Weapon Rack plaque opens the Weapons tab directly in 1 click!
+    const weaponPlaque = page.getByTestId('hud-weapon-plaque');
+    await expect(weaponPlaque).toBeVisible();
+    await weaponPlaque.click();
+    await expect(page.getByTestId('trophy-cabinet-modal')).toBeVisible();
+    await expect(page.getByTestId('weapon-card-iron_spatula')).toBeVisible();
+    await page.getByTestId('trophy-cabinet-close-btn').click();
+    await expect(page.getByTestId('trophy-cabinet-modal')).toBeHidden();
+
+    await page.waitForTimeout(350);
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, 'e2e_kitchen_critic.png'),
+      });
+    }
+
+    // 2) Mobile landscape 844x390: Kitchen top bar fits 100% without horizontal scrolling, and wide InventoryBar + Critic toggle NEVER overlap!
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.waitForTimeout(180);
+    const topBarOverflow = await page.getByTestId('kitchen-top-actions').evaluate((el) => ({
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+    }));
+    expect(topBarOverflow.scrollWidth).toBeLessThanOrEqual(topBarOverflow.clientWidth + 1);
+    await expect(page.getByTestId('hud-weapon-plaque')).toBeVisible();
+    const invToggle = page.getByTestId('inventory-toggle-btn');
+    const mobileToggle = page.getByTestId('gourmet-critic-mobile-toggle');
+    await expect(invToggle).toBeVisible();
+    await expect(mobileToggle).toBeVisible();
+    const invBox = await invToggle.boundingBox();
+    const toggleBox = await mobileToggle.boundingBox();
+    expect(invBox).not.toBeNull();
+    expect(toggleBox).not.toBeNull();
+    // P0 regression: wide cooked-dish InventoryBar pill NEVER overlaps Gourmet Critic pill (strict gap >= 4px)
+    expect(invBox!.x + invBox!.width).toBeLessThanOrEqual(toggleBox!.x - 4);
+    // Sits in top-center open wall zone, completely clear of right-side Dungeon Archway (x >= 680)
+    expect(toggleBox!.x + toggleBox!.width).toBeLessThan(665);
+    await mobileToggle.click();
+    await expect(criticCard).toBeVisible();
+    const mBox = await criticCard.boundingBox();
+    expect(mBox).not.toBeNull();
+    expect(mBox!.x + mBox!.width).toBeLessThanOrEqual(844);
+    expect(mBox!.y + mBox!.height).toBeLessThanOrEqual(390);
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, 'e2e_mobile_critic.png'),
+      });
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.waitForTimeout(150);
+
+    // 3) Enter Dungeon (Day 4 -> Day 5), open Synergy Blessing Offer, verify gleaming match badge
+    await page.keyboard.press('Backquote');
+    await page.getByTestId('debug-biome-fungal_foyer').click();
+    await page.getByTestId('debug-open-synergy').click();
+    await page.keyboard.press('Backquote');
+
+    await expect(page.getByTestId('blessing-modal')).toBeVisible();
+    const synBadge = page.getByTestId('blessing-synergy-match-badge');
+    await expect(synBadge).toBeVisible();
+    await expect(synBadge).toContainText('烈火连斩');
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, 'e2e_synergy_modal.png'),
+      });
+    }
+
+    // 4) Pick synergy partner -> triggers Synergy Awakening Toast + Active Synergy HUD pill
+    await page.getByTestId('blessing-card-0').click();
+    await expect(page.getByTestId('blessing-modal')).toBeHidden();
+    await expect(page.getByTestId('synergy-toast')).toBeVisible();
+    await expect(page.getByTestId('synergy-toast')).toContainText('烈火连斩');
+    await expect(page.getByTestId('hud-active-synergy')).toBeVisible();
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, 'e2e_synergy_active.png'),
+      });
+    }
+
+    // 5) Settle dungeon and return to Kitchen -> verify Gourmet Critic is STILL waiting (2 days left!)
+    await page.keyboard.press('Backquote');
+    await page.getByRole('button', { name: '⏹ 立即超时结算' }).click();
+    await page.keyboard.press('Backquote');
+    await expect(page.getByTestId('result-screen')).toBeVisible();
+    await page.getByRole('button', { name: /返回厨房/ }).click();
+
+    await expect(page.getByTestId('gourmet-critic-card')).toBeVisible();
+    await expect(page.getByTestId('gourmet-critic-days')).toContainText('候场剩余 3 天');
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
+});

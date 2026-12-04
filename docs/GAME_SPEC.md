@@ -1,8 +1,25 @@
-# 《地牢大厨（Chef Knight）》复刻与迭代开发规范（Antigravity Web 执行版）
+# 《地牢大厨（Chef Knight）》开发规范与现行架构总览
 
-## 0. Agent 执行总指令（致 Antigravity）
+> **文档状态（已同步至 Phase 3B.6 + 工程架构重构版）**
+> 本项目已完成最初的 4 生态 1:1 复刻基线，并迭代扩展至 **8 大生态区域、24 种普通怪物 + 8 位生态头领 Boss、32 道料理、6 把可切换兵器、42 节点四向炉灶技能树、多房间探索、32 件奇珍展示柜、美食评论家、增量离线 PWA**，同时完成了引擎/战斗/渲染/HUD 模块化拆分。下文「0. 现行版本总览」为最新事实来源；第 1 节起保留初始 Phase 0–4 里程碑规格作为历史参考。
 
-本文档为《地牢大厨（Chef Knight）》个人测试版 Web 原型的唯一开发规范与里程碑蓝图（SSOT）。你在接手本项目时，必须严格遵守以下六条工程铁律：
+## 0. 现行版本总览（Current SSOT）
+
+| 维度 | 当前已实现规格 |
+| :--- | :--- |
+| **生态与关卡** | **8 大生态区域 × 4 层**（菌菇前厅、海鲜下水道、多汁丛林、糖果洞窟、炙热熔炉、极寒冰窖、琥珀蜜酒窖、星辉御膳殿），每层支持随机 0–2 间侧房探索（宝库/奇物室/精英巢穴），第 4 层击败生态 Boss 后封印侧房并开启金宝箱。 |
+| **武器与战斗** | **6 把可切换厨具兵器**（铁铸锅铲、秘银斩骨重刀、炙焰铁串枪、双持疾风打蛋器、铸铁旋风大炒锅、星辉御膳天勺），前 5 把保持 AI 实战 `±8%` 均衡，星辉御膳天勺作为终极通关奖励；4 大招牌技能（连锁闪电、擀面杖、炸肉排重锤、旋转锅铲）+ 灶火祝福与 6 组双祝福羁绊。 |
+| **经营与收集** | **32 道料理（T1–T32 严格单调递增）**、香料 2× 调味、菜谱熟练度、哥布林帮厨/侍者自动化、VIP 皇家哥布林、4 日周期美食评论家、32 件唯一奇珍（集齐单区 4/4 激活套装加成）、16 项成就与厨房团圆宴终局仪式。 |
+| **成长与数值** | **42 节点四向炉灶技能树**（Ch1 34 节点基础 / Ch2 38 节点大师 / Ch3 42 节点星辉）；固定上限 8 顶厨师帽（200 HP）、单锅 1 份产出、全流程绿宝石消耗平衡、主房约 8 局通关一区。 |
+| **模块化架构** | **战斗系统**：`CombatSystem` + `TrapSystem`（`Record<TrapMechanic>` 穷尽注册表）+ `BossPatternSystem`（`Record<BossSkillPattern>` 穷尽注册表）+ `SignatureSkillSystem` + `EnemyAISystem` + `combatFormulas`。<br>**渲染管线**：`CanvasRenderer` + `KitchenRenderer` + `EntityRenderer` + `WeaponVfxRenderer` + `BossTelegraphRenderer` + `DungeonTrapsRenderer` + `gradientCache` 离屏渐变缓存 + `AssetManager` 分级按需预加载。<br>**内核与 UI**：`GameEngine` + `KitchenController` + `DungeonSessionController` + `SnapshotBuilder` + `GameEngineDebugAdapter`；`HUD` 拆分为 `KitchenHUD` / `DungeonHUD` / `BossHealthBar` / `PauseOverlay` / `AchievementToast` / `UtilityControls`；生产环境通过 `?debug=1` 隔离 `src/debug/` 分包。 |
+| **音频与 PWA** | 10 首无缝 8 小节原创 MP3（含厨房、8 生态及最后 10 秒冲刺专用 `bgm_urgent.mp3`）；3 层 Service Worker 缓存 + 5 并发限流增量 SHA-256 同步（`version.json`）。 |
+| **质量门禁** | Biome Lint/Format + TypeScript Strict + Vitest 单元测试与真实引擎交叉校验 + Playwright 多文件并行 E2E（桌面 + 移动端横屏 + PWA），同时门禁 `ci.yml` 与 `deploy-pages.yml`。 |
+
+---
+
+## 0.1 历史初始 Agent 执行总指令（保留归档）
+
+本文档最初为《地牢大厨（Chef Knight）》个人测试版 Web 原型的开发规范与里程碑蓝图，以下六条核心工程铁律持续有效：
 
 1. **原版玩法 1:1 严格锁定（最高优先级，免截图直启）**：本作的原版核心玩法、4 大生态区域、4 步增量循环、俯视角扇形清怪战斗、三货币与任务经济体系、厨房烹煮与哥布林卖菜经营、四向炉灶技能树与 4 大招牌技能已完整收录在「2. Phase 0：原版玩法参考设定与锁定表」中。**严禁自行更换玩法类型或偏离原版循环**。你无需再向用户索要原版截图；进入 Phase 1 前，仅需在 **Planning Mode** 中确认架构与 `src/data/` 接口设计，对公开资料未列全的细项（如其余 12 种怪物 / 16 道菜谱的细分命名与首版试玩数值）采用贴合对应生态区域主题的合理默认值，经用户一键确认即可开工。
 2. **先 1:1 复刻，后模块化魔改**：在 `v1.0-clone-baseline` 基线版本验收通过并打上 Git Tag 之前，严禁加入任何非原版的新系统或新规则。

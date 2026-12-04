@@ -1,0 +1,1152 @@
+import { ELITE_ENEMY_CONFIG, HP_PER_CHEF_HAT } from '@/config/constants';
+import {
+  aggregateRunBlessings,
+  BIOME_BOSS_BY_BIOME,
+  BIOME_BOSSES_BY_ID,
+  BIOMES,
+  BIOMES_BY_ID,
+  type BiomeId,
+  BLESSING_SYNERGIES_BY_ID,
+  BLESSINGS_BY_ID,
+  type BlessingId,
+  type BossId,
+  computeTrophyBonuses,
+  ENEMIES_BY_ID,
+  formatBlessingTitle,
+  getTrophyDropChance,
+  INGREDIENTS,
+  NEUTRAL_BLESSING_MODIFIERS,
+  rollBlessingChoices,
+  TROPHY_BY_SOURCE_ID,
+} from '@/data';
+import type { EnemyEntity } from './DungeonEntities';
+import {
+  type DungeonRoomRuntime,
+  type EngineControllerContext,
+  ROOM_FIRST_VISIT_BONUS_SEC,
+  ROOM_TRANSITION_COOLDOWN_SEC,
+  ROOM_TRANSITION_FREEZE_SEC,
+} from './EngineTypes';
+import type { RunEndReason } from './EventBus';
+import { triggerHaptic } from './Haptics';
+import {
+  getDungeonRoomLayout,
+  getRoomArrivalPoint,
+  OPPOSITE_EXIT_DIRECTION,
+  ROOM_KIND_META,
+  type RoomExitDirection,
+  type RoomExitDoor,
+} from './SceneLayout';
+
+/**
+ * Dungeon session controller: multi-room exploration, layer progression, Boss & Big Chest
+ * spawning, Blessing & Synergy resolution, Trophy drops, and atomic run settlement.
+ */
+export class DungeonSessionController {
+  constructor(private readonly ctx: EngineControllerContext) {}
+
+  /** Selects one of the 3 pending between-layer temporary stove blessings and resumes the run. */
+  selectBlessing(blessingId: BlessingId): boolean {
+    if (this.ctx.sceneMachine.state !== 'dungeon' || this.ctx.runState.settled) {
+      return false;
+    }
+    const offered = this.ctx.runState.pendingBlessingChoices.find(
+      (choice) => choice.id === blessingId,
+    );
+    if (!offered) {
+      return false;
+    }
+    const def = BLESSINGS_BY_ID.get(offered.id);
+    if (!def) {
+      return false;
+    }
+    const tier = def.tiers[offered.rarity];
+
+    this.ctx.runState.activeBlessings.push(offered);
+    this.ctx.runState.pendingBlessingChoices = [];
+    this.ctx.activeModal = 'none';
+
+    // Apply instant pickup effects immediately
+    if (tier.instantTimeSec && tier.instantTimeSec > 0) {
+      this.ctx.runState.timeRemainingSec += tier.instantTimeSec;
+      if (this.ctx.runState.timeRemainingSec > this.ctx.runState.durationSec) {
+        this.ctx.runState.durationSec = this.ctx.runState.timeRemainingSec;
+      }
+    }
+    if (tier.instantHealHats && tier.instantHealHats > 0) {
+      this.ctx.combatSystem.healPlayerAmount(tier.instantHealHats * HP_PER_CHEF_HAT);
+    }
+    if (tier.instantSpiceBags && tier.instantSpiceBags > 0) {
+      this.ctx.creditSpiceBags(tier.instantSpiceBags);
+    }
+    if (tier.instantGreenGems && tier.instantGreenGems > 0) {
+      this.ctx.creditGreenGems(tier.instantGreenGems);
+    }
+    if (tier.instantShieldCharges && tier.instantShieldCharges > 0) {
+      this.ctx.runState.shieldCharges += tier.instantShieldCharges;
+    }
+
+    const prevSynergies = new Set(this.ctx.cachedBlessingMods.activeSynergyIds);
+    this.ctx.cachedBlessingMods = aggregateRunBlessings(this.ctx.runState.activeBlessings);
+    this.ctx.combatSystem.syncPlayerStats(
+      this.ctx.effectiveStats,
+      this.ctx.damageDebugMult,
+      this.ctx.saveData.settings.compactCone,
+      this.ctx.getLayerDamageMult(),
+      this.ctx.cachedBlessingMods,
+    );
+    this.ctx.combatSystem.grantTransitionInvulnerability(0.6);
+
+    const title = formatBlessingTitle(def, offered.rarity);
+    const player = this.ctx.movementSystem.getPlayerState();
+    const newlyUnlockedSynId = this.ctx.cachedBlessingMods.activeSynergyIds.find(
+      (id) => !prevSynergies.has(id),
+    );
+    const newlyUnlockedSyn = newlyUnlockedSynId
+      ? BLESSING_SYNERGIES_BY_ID.get(newlyUnlockedSynId)
+      : undefined;
+
+    if (newlyUnlockedSyn) {
+      this.ctx.synergyToastSeq += 1;
+      this.ctx.synergyToast = {
+        id: this.ctx.synergyToastSeq,
+        synergyId: newlyUnlockedSyn.id,
+        nameZh: newlyUnlockedSyn.nameZh,
+        icon: newlyUnlockedSyn.icon,
+        pair: newlyUnlockedSyn.pair,
+        shortDescZh: newlyUnlockedSyn.shortDescZh,
+        accentColor: newlyUnlockedSyn.accentColor,
+      };
+      this.ctx.synergyToastTimerSec = 2.8;
+      this.ctx.sound.play('result_victory');
+      triggerHaptic([24, 24, 48], this.ctx.saveData.settings.hapticsEnabled);
+      this.ctx.renderer.effects.spawnShockwave({
+        x: player.x,
+        y: player.y,
+        radius: 96,
+        color: newlyUnlockedSyn.accentColor,
+        durationSec: 0.42,
+      });
+      this.ctx.renderer.effects.spawnShockwave({
+        x: player.x,
+        y: player.y,
+        radius: 158,
+        color: '#fde047',
+        durationSec: 0.56,
+      });
+      this.ctx.renderer.effects.spawnBurst({
+        x: player.x,
+        y: player.y,
+        color: newlyUnlockedSyn.accentColor,
+        count: 28,
+        speed: 190,
+        size: 5.5,
+        lifeSec: 0.68,
+        shape: 'spark',
+      });
+      this.ctx.renderer.effects.spawnFloatingText({
+        x: player.x,
+        y: player.y - player.radius - 34,
+        text: `✨ 羁绊觉醒：${newlyUnlockedSyn.icon} ${newlyUnlockedSyn.nameZh}！`,
+        color: '#fde047',
+        isCrit: true,
+        durationSec: 1.5,
+      });
+      this.ctx.showNotice(
+        `✨ 灶火羁绊觉醒「${newlyUnlockedSyn.icon} ${newlyUnlockedSyn.nameZh}」：${newlyUnlockedSyn.descZh}`,
+      );
+    } else {
+      this.ctx.sound.play('upgrade');
+      triggerHaptic(16, this.ctx.saveData.settings.hapticsEnabled);
+      this.ctx.renderer.effects.spawnBurst({
+        x: player.x,
+        y: player.y,
+        color:
+          offered.rarity === 'epic'
+            ? '#fb923c'
+            : offered.rarity === 'rare'
+              ? '#c084fc'
+              : offered.rarity === 'uncommon'
+                ? '#60a5fa'
+                : '#fde047',
+        count: offered.rarity === 'epic' ? 22 : 14,
+        speed: 145,
+        size: 5,
+        lifeSec: 0.55,
+        shape: 'spark',
+      });
+      this.ctx.renderer.effects.spawnFloatingText({
+        x: player.x,
+        y: player.y - player.radius - 26,
+        text: `${def.icon} ${title}`,
+        color:
+          offered.rarity === 'epic'
+            ? '#fb923c'
+            : offered.rarity === 'rare'
+              ? '#d8b4fe'
+              : offered.rarity === 'uncommon'
+                ? '#93c5fd'
+                : '#fef08a',
+        isCrit: offered.rarity === 'rare' || offered.rarity === 'epic',
+      });
+      this.ctx.showNotice(`${def.icon} 获得灶火祝福「${title}」：${tier.descZh}`);
+    }
+    this.ctx.markSnapshotDirty();
+    this.ctx.flushSnapshotNow();
+    return true;
+  }
+
+  /** Returns current room's 4-directional exit doors (empty in kitchen). */
+  getCurrentRoomExits(): readonly RoomExitDoor[] {
+    return this.ctx.activeLayout.roomExits ?? [];
+  }
+
+  /** Public helper to enter an adjacent dungeon room in the given cardinal direction. */
+  enterAdjacentRoom(direction: RoomExitDirection): boolean {
+    if (
+      this.ctx.sceneMachine.state !== 'dungeon' ||
+      this.ctx.runState.settled ||
+      this.areRoomDoorsLocked()
+    ) {
+      return false;
+    }
+    const door = this.ctx.activeLayout.roomExits?.find((d) => d.direction === direction);
+    if (!door) return false;
+    if (this.ctx.layerRooms.get(door.targetRoomId)?.sealed) {
+      return false;
+    }
+    this.transitionToRoom(door);
+    return true;
+  }
+
+  areRoomDoorsLocked(): boolean {
+    if (this.ctx.runState.bossSpawned) {
+      return true;
+    }
+    if (this.ctx.currentRoomId !== 'hub' && this.ctx.combatSystem.enemies.length > 0) {
+      return true;
+    }
+    return false;
+  }
+
+  getSealedRoomIds(): readonly string[] {
+    const sealed: string[] = [];
+    for (const room of this.ctx.layerRooms.values()) {
+      if (room.sealed) sealed.push(room.id);
+    }
+    return sealed;
+  }
+
+  initializeCurrentLayerRooms(biomeId: BiomeId, layerIndex: 1 | 2 | 3 | 4): void {
+    this.ctx.layerRooms.clear();
+    this.ctx.currentRoomId = 'hub';
+    this.ctx.roomTransitionCooldownSec = 0.45;
+    this.ctx.roomTransitionFreezeSec = 0;
+
+    // Randomly spawn 0, 1, or 2 side chambers per layer (0: 25%, 1: 45%, 2: 30%),
+    // strictly on the West and/or East walls so the thin bottom wall never gets doors.
+    const countRoll = Math.random();
+    const sideCount = countRoll < 0.25 ? 0 : countRoll < 0.7 ? 1 : 2;
+    const chosenDirs: RoomExitDirection[] =
+      sideCount === 0
+        ? []
+        : sideCount === 1
+          ? [Math.random() < 0.5 ? 'west' : 'east']
+          : Math.random() < 0.5
+            ? ['west', 'east']
+            : ['east', 'west'];
+
+    // Pick distinct side room themes (L1 favors Treasure/Curio; L2-L4 mix Treasure, Curio & Lair)
+    const sidePool: ('treasure' | 'curio' | 'lair')[] = (() => {
+      const all: ('treasure' | 'curio' | 'lair')[] =
+        layerIndex === 1 ? ['treasure', 'curio'] : ['treasure', 'curio', 'lair'];
+      for (let i = all.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = all[i]!;
+        all[i] = all[j]!;
+        all[j] = tmp;
+      }
+      return all.slice(0, sideCount);
+    })();
+
+    const dirToGrid: Record<RoomExitDirection, readonly [-1 | 0 | 1, -1 | 0 | 1]> = {
+      north: [0, -1],
+      south: [0, 1],
+      west: [-1, 0],
+      east: [1, 0],
+    };
+
+    const hubExitSpecs = chosenDirs.map((direction, idx) => ({
+      direction,
+      targetRoomId: direction,
+      targetKind: sidePool[idx]!,
+    }));
+    const hubLayout = getDungeonRoomLayout({
+      biomeId,
+      layerIndex,
+      roomKind: 'hub',
+      exitSpecs: hubExitSpecs,
+    });
+
+    this.ctx.layerRooms.set('hub', {
+      id: 'hub',
+      gx: 0,
+      gy: 0,
+      kind: 'hub',
+      layout: hubLayout,
+      visited: true,
+      bonusTimeClaimed: true,
+      populated: true,
+      sealed: false,
+      enemies: [],
+      chests: [],
+      curios: [],
+      scrolls: [],
+      seasoningBags: [],
+      lootDrops: [],
+      traps: [],
+      descentPortal: null,
+    });
+
+    for (let i = 0; i < chosenDirs.length; i += 1) {
+      const dir = chosenDirs[i]!;
+      const kind = sidePool[i]!;
+      const [gx, gy] = dirToGrid[dir];
+      const sideLayout = getDungeonRoomLayout({
+        biomeId,
+        layerIndex,
+        roomKind: kind,
+        exitSpecs: [
+          {
+            direction: OPPOSITE_EXIT_DIRECTION[dir],
+            targetRoomId: 'hub',
+            targetKind: 'hub',
+          },
+        ],
+      });
+      this.ctx.layerRooms.set(dir, {
+        id: dir,
+        gx,
+        gy,
+        kind,
+        layout: sideLayout,
+        visited: false,
+        bonusTimeClaimed: false,
+        populated: false,
+        sealed: false,
+        enemies: [],
+        chests: [],
+        curios: [],
+        scrolls: [],
+        seasoningBags: [],
+        lootDrops: [],
+        traps: [],
+        descentPortal: null,
+      });
+    }
+
+    this.ctx.loadSceneLayout(hubLayout);
+    this.populateCurrentLayerObjects();
+  }
+
+  saveCurrentRoomEntities(): void {
+    const room = this.ctx.layerRooms.get(this.ctx.currentRoomId);
+    if (!room) return;
+    room.enemies = [...this.ctx.combatSystem.enemies];
+    room.chests = [...this.ctx.combatSystem.chests];
+    room.curios = [...this.ctx.combatSystem.curios];
+    room.scrolls = [...this.ctx.combatSystem.scrolls];
+    room.seasoningBags = [...this.ctx.combatSystem.seasoningBags];
+    room.lootDrops = [...this.ctx.combatSystem.lootDrops];
+    room.traps = [...this.ctx.combatSystem.traps];
+    room.descentPortal = this.ctx.combatSystem.descentPortal;
+  }
+
+  restoreRoomEntities(room: DungeonRoomRuntime): void {
+    this.ctx.combatSystem.clearLayerEntities();
+    this.ctx.combatSystem.enemies.push(...room.enemies);
+    this.ctx.combatSystem.chests.push(...room.chests);
+    this.ctx.combatSystem.curios.push(...room.curios);
+    this.ctx.combatSystem.scrolls.push(...room.scrolls);
+    this.ctx.combatSystem.seasoningBags.push(...room.seasoningBags);
+    this.ctx.combatSystem.lootDrops.push(...room.lootDrops);
+    this.ctx.combatSystem.traps.push(...room.traps);
+    this.ctx.combatSystem.descentPortal = room.descentPortal;
+  }
+
+  transitionToRoom(door: RoomExitDoor): void {
+    const targetRoom = this.ctx.layerRooms.get(door.targetRoomId);
+    if (!targetRoom || targetRoom.sealed) return;
+
+    const prevRoom = this.ctx.layerRooms.get(this.ctx.currentRoomId);
+    this.saveCurrentRoomEntities();
+
+    // Returning from a cleared side room to the hub permanently seals that side room's door
+    let sealedPrevNameZh: string | null = null;
+    if (prevRoom && prevRoom.kind !== 'hub' && targetRoom.kind === 'hub') {
+      prevRoom.sealed = true;
+      sealedPrevNameZh = ROOM_KIND_META[prevRoom.kind].nameZh;
+    }
+
+    this.ctx.currentRoomId = targetRoom.id;
+    targetRoom.visited = true;
+
+    this.ctx.activeLayout = targetRoom.layout;
+    this.ctx.kitchenWalkTarget = null;
+    const arrival = getRoomArrivalPoint(targetRoom.layout, door.direction);
+    this.ctx.movementSystem.placeAtPoint(arrival.x, arrival.y, targetRoom.layout);
+    const player = this.ctx.movementSystem.getPlayerState();
+    this.ctx.renderer.camera.snapTo(
+      player.x,
+      player.y,
+      targetRoom.layout.width,
+      targetRoom.layout.height,
+    );
+
+    if (!targetRoom.populated && targetRoom.kind !== 'hub') {
+      targetRoom.populated = true;
+      this.ctx.combatSystem.clearLayerEntities();
+      this.ctx.spawnSystem.populateSideRoomObjects({
+        roomKind: targetRoom.kind,
+        biomeId: this.ctx.runState.biomeId,
+        layerIndex: this.ctx.runState.layerIndex,
+        layout: targetRoom.layout,
+        playerX: player.x,
+        playerY: player.y,
+        greenGemMult:
+          this.ctx.effectiveStats.greenGemMult + this.ctx.cachedBlessingMods.chestGemMultBonus,
+        enemies: this.ctx.combatSystem.enemies,
+        chests: this.ctx.combatSystem.chests,
+        curios: this.ctx.combatSystem.curios,
+        seasoningBags: this.ctx.combatSystem.seasoningBags,
+        onEliteSpawned: (elite) => {
+          this.handleEliteSpawnedEffect(elite);
+        },
+      });
+      this.saveCurrentRoomEntities();
+    } else {
+      this.restoreRoomEntities(targetRoom);
+    }
+
+    this.ctx.roomTransitionCooldownSec = ROOM_TRANSITION_COOLDOWN_SEC;
+    this.ctx.roomTransitionFreezeSec = ROOM_TRANSITION_FREEZE_SEC;
+    this.ctx.combatSystem.grantTransitionInvulnerability(0.55);
+    this.ctx.renderer.triggerIrisTransition(0.5, 0.5, 0.22);
+    this.ctx.sound.play('portal', { pitchScale: 1.25, volumeScale: 0.65 });
+
+    if (!targetRoom.bonusTimeClaimed && targetRoom.kind !== 'hub') {
+      targetRoom.bonusTimeClaimed = true;
+      this.ctx.runState.timeRemainingSec += ROOM_FIRST_VISIT_BONUS_SEC;
+      this.ctx.runState.durationSec = Math.max(
+        this.ctx.runState.durationSec,
+        this.ctx.runState.timeRemainingSec,
+      );
+      this.ctx.runState.roomsExplored += 1;
+      const meta = ROOM_KIND_META[targetRoom.kind];
+      this.ctx.renderer.effects.spawnFloatingText({
+        x: player.x,
+        y: player.y - 36,
+        text: `+${ROOM_FIRST_VISIT_BONUS_SEC}s 探索${meta.nameZh}！`,
+        color: '#fde047',
+        durationSec: 1.35,
+      });
+      this.ctx.showNotice(
+        `${meta.icon} 发现${meta.nameZh}！探索续时 +${ROOM_FIRST_VISIT_BONUS_SEC}s · 击败室内怪物开启返回门`,
+      );
+    } else if (sealedPrevNameZh) {
+      this.ctx.showNotice(`✓ 「${sealedPrevNameZh}」已探索封门，继续征战主厅！`);
+    }
+
+    // Returning to Hub on Layer 4 after completing kill quota spawns the Boss immediately
+    if (
+      targetRoom.kind === 'hub' &&
+      this.ctx.runState.layerIndex === 4 &&
+      this.ctx.runState.layerKills >= this.getLayerKillTarget() &&
+      !this.ctx.runState.bossSpawned &&
+      !this.ctx.runState.bigChestSpawned
+    ) {
+      this.spawnLayer4Boss();
+    }
+
+    this.ctx.markSnapshotDirty();
+    this.ctx.flushSnapshotNow();
+  }
+
+  collectAllRoomsRemainingLoot(): void {
+    this.ctx.combatSystem.collectAllRemainingLoot((id, qty) => this.ctx.creditIngredient(id, qty));
+    for (const [roomId, room] of this.ctx.layerRooms) {
+      if (roomId === this.ctx.currentRoomId) continue;
+      for (const drop of room.lootDrops) {
+        if (drop.quantity > 0) {
+          this.ctx.creditIngredient(drop.ingredientId, drop.quantity);
+        }
+      }
+      room.lootDrops.length = 0;
+    }
+  }
+
+  populateCurrentLayerObjects(): void {
+    const player = this.ctx.movementSystem.getPlayerState();
+    this.ctx.spawnSystem.populateLayerObjects({
+      biomeId: this.ctx.runState.biomeId,
+      layerIndex: this.ctx.runState.layerIndex,
+      layout: this.ctx.activeLayout,
+      playerX: player.x,
+      playerY: player.y,
+      unlockedRecipes: this.ctx.saveData.unlockedRecipes,
+      excludedScrollRecipeIds: this.ctx.runState.seenScrollRecipeIds,
+      scrollPityBonus: this.ctx.scrollMissStreak * 0.2,
+      onScrollSpawned: (recipeId) => {
+        this.ctx.runState.seenScrollRecipeIds.add(recipeId);
+      },
+      onScrollOutcome: (spawned) => {
+        this.ctx.scrollMissStreak = spawned ? 0 : this.ctx.scrollMissStreak + 1;
+      },
+      chestSpawnBonus:
+        this.ctx.effectiveStats.chestSpawnBonus + this.ctx.cachedBlessingMods.extraChestsPerLayer,
+      greenGemMult:
+        this.ctx.effectiveStats.greenGemMult + this.ctx.cachedBlessingMods.chestGemMultBonus,
+      chests: this.ctx.combatSystem.chests,
+      scrolls: this.ctx.combatSystem.scrolls,
+      traps: this.ctx.combatSystem.traps,
+      seasoningBags: this.ctx.combatSystem.seasoningBags,
+      curios: this.ctx.combatSystem.curios,
+    });
+
+    // Biome 3 (Juicy Jungle): Carnivorous Plants ARE the environmental hazard — seed 2–3 rooted plants immediately
+    const biome = BIOMES_BY_ID.get(this.ctx.runState.biomeId);
+    if (biome?.trap.mechanic === 'carnivorous_ambush') {
+      const ambushCount = this.ctx.runState.layerIndex >= 3 ? 3 : 2;
+      for (let i = 0; i < ambushCount; i += 1) {
+        this.ctx.spawnSystem.spawnSpecificEnemy({
+          enemyId: 'carnivorous_plant',
+          layout: this.ctx.activeLayout,
+          playerX: player.x,
+          playerY: player.y,
+          enemies: this.ctx.combatSystem.enemies,
+        });
+      }
+    }
+  }
+
+  getLayerKillTarget(): number {
+    const layer = BIOMES_BY_ID.get(this.ctx.runState.biomeId)?.layers[
+      this.ctx.runState.layerIndex - 1
+    ];
+    const base = layer?.clearKillTarget ?? 10;
+    return Math.max(
+      4,
+      Math.round(
+        base * this.ctx.effectiveStats.portalQuotaMult * this.ctx.cachedBlessingMods.quotaMult,
+      ),
+    );
+  }
+
+  checkLayerObjectiveProgress(): void {
+    const target = this.getLayerKillTarget();
+    if (this.ctx.runState.layerKills < target) {
+      return;
+    }
+
+    if (this.ctx.runState.layerIndex < 4) {
+      const nextLayer = (this.ctx.runState.layerIndex + 1) as 2 | 3 | 4;
+      if (this.ctx.currentRoomId === 'hub') {
+        if (!this.ctx.combatSystem.descentPortal) {
+          this.ctx.combatSystem.descentPortal = this.ctx.spawnSystem.createDescentPortal({
+            layout: this.ctx.activeLayout,
+            targetLayer: nextLayer,
+          });
+          this.ctx.sound.play('portal');
+          this.ctx.showNotice(`🌀 击杀达标！中央传送门已开启，站定 0.45s 进入第 ${nextLayer} 层`);
+        }
+      } else {
+        const hubRoom = this.ctx.layerRooms.get('hub');
+        if (hubRoom && !hubRoom.descentPortal) {
+          hubRoom.descentPortal = this.ctx.spawnSystem.createDescentPortal({
+            layout: hubRoom.layout,
+            targetLayer: nextLayer,
+          });
+          this.ctx.sound.play('portal');
+          this.ctx.showNotice(`🌀 击杀达标！主厅中央传送门已开启，返回主厅进入第 ${nextLayer} 层`);
+        }
+      }
+    } else if (!this.ctx.runState.bossSpawned && !this.ctx.runState.bigChestSpawned) {
+      if (this.ctx.currentRoomId === 'hub') {
+        this.spawnLayer4Boss();
+      } else {
+        this.ctx.showNotice('👑 击杀达标！生态头领已在主战厅现身，返回主厅迎战！');
+      }
+    }
+  }
+
+  spawnLayer4Boss(overridePos?: { readonly x: number; readonly y: number }): boolean {
+    if (this.ctx.combatSystem.enemies.some((e) => e.isBoss)) {
+      return false;
+    }
+    const boss = this.ctx.spawnSystem.spawnBiomeBoss({
+      biomeId: this.ctx.runState.biomeId,
+      layout: this.ctx.activeLayout,
+      enemies: this.ctx.combatSystem.enemies,
+      overridePos,
+    });
+    if (!boss) {
+      this.spawnLayer4BigChest();
+      return false;
+    }
+    this.ctx.runState.bossSpawned = true;
+    this.ctx.sound.play('hammer');
+    this.ctx.sound.play('portal');
+    this.ctx.renderer.camera.triggerShake(6.5, 0.28);
+    this.ctx.renderer.effects.spawnShockwave({
+      x: boss.x,
+      y: boss.y,
+      radius: Math.max(82, boss.radius * 2.3),
+      color: '#ef4444',
+      durationSec: 0.55,
+    });
+    this.ctx.renderer.effects.spawnBurst({
+      x: boss.x,
+      y: boss.y,
+      color: '#facc15',
+      count: 22,
+      speed: 185,
+      size: 5.5,
+      lifeSec: 0.62,
+      shape: 'spark',
+    });
+    const bossName = boss.bossNameZh ?? '生态头领';
+    this.ctx.showLayerBanner(`👑 ${bossName} 现身！`);
+    this.ctx.showNotice(`👑 ${bossName} 守护着黄金大宝箱！击败头领一刀开箱通关`);
+    this.ctx.markSnapshotDirty();
+    this.ctx.flushSnapshotNow();
+    return true;
+  }
+
+  spawnLayer4BigChest(
+    overrideHp?: number,
+    overridePos?: { readonly x: number; readonly y: number },
+  ): void {
+    this.ctx.runState.bigChestSpawned = true;
+    this.ctx.spawnSystem.spawnBigChest({
+      biomeId: this.ctx.runState.biomeId,
+      layerIndex: this.ctx.runState.layerIndex,
+      layout: this.ctx.activeLayout,
+      greenGemMult:
+        this.ctx.effectiveStats.greenGemMult + this.ctx.cachedBlessingMods.chestGemMultBonus,
+      chests: this.ctx.combatSystem.chests,
+      overrideHp,
+      overridePos,
+    });
+    this.ctx.sound.play('portal');
+    this.ctx.showNotice(
+      overrideHp === 1
+        ? '👑 头领已击败！一刀击破黄金大宝箱通关（时间到也会自动爆开）'
+        : '👑 第 4 层黄金大宝箱已出现！击破宝箱并清扫剩余怪物即可通关',
+    );
+  }
+
+  handleRunTimeout(): boolean {
+    // Anti-frustration: if Boss is already defeated and the 1-HP Big Chest is waiting on the floor,
+    // automatically burst it open, credit all gems/spice bags, and settle as biome_cleared!
+    if (
+      this.ctx.runState.bossDefeated &&
+      this.ctx.runState.bigChestSpawned &&
+      !this.ctx.runState.bigChestOpened
+    ) {
+      this.ctx.combatSystem.forceOpenUnopenedBigChest({
+        onChestOpened: (chest) => {
+          this.ctx.creditGreenGems(chest.greenGems);
+        },
+        onSpiceBagCollected: (qty) => {
+          this.ctx.creditSpiceBags(qty);
+        },
+        onPlaySfx: (kind, worldX) => {
+          this.ctx.sound.play(kind, { pan: this.ctx.computeStereoPan(worldX) });
+        },
+        onCameraShake: (intensity, sec) => {
+          this.ctx.renderer.camera.triggerShake(intensity, sec);
+        },
+        onParticles: (opts) => {
+          this.ctx.renderer.effects.spawnBurst(opts);
+        },
+        onFloatingText: (x, y, text, color, meta) => {
+          this.ctx.renderer.effects.spawnFloatingText({ x, y, text, color, ...meta });
+        },
+      });
+      this.ctx.runState.bigChestOpened = true;
+      return this.settleRun('biome_cleared');
+    }
+    return this.settleRun('timeout');
+  }
+
+  advanceToNextLayer(offerBlessing: boolean = false): void {
+    if (this.ctx.runState.layerIndex >= 4) return;
+    // Auto-collect any remaining floor loot drops across all rooms before clearing layer entities
+    this.collectAllRoomsRemainingLoot();
+
+    const nextLayer = (this.ctx.runState.layerIndex + 1) as 2 | 3 | 4;
+    this.ctx.runState.layerIndex = nextLayer;
+    this.ctx.runState.layerKills = 0;
+    this.ctx.runState.layerKillTimeRecoveredSec = 0;
+    this.ctx.runState.layerTreasureVaultSpiceClaimed = false;
+
+    // Tempest Breach synergy: restore +4s countdown & 1 chef hat on layer descent
+    if (this.ctx.cachedBlessingMods.tempestDescentTimeSec > 0) {
+      this.ctx.runState.timeRemainingSec += this.ctx.cachedBlessingMods.tempestDescentTimeSec;
+      if (this.ctx.runState.timeRemainingSec > this.ctx.runState.durationSec) {
+        this.ctx.runState.durationSec = this.ctx.runState.timeRemainingSec;
+      }
+    }
+    if (this.ctx.cachedBlessingMods.tempestDescentHealHats > 0) {
+      this.ctx.combatSystem.healPlayerAmount(
+        this.ctx.cachedBlessingMods.tempestDescentHealHats * HP_PER_CHEF_HAT,
+      );
+    }
+
+    // Canonical Steam Chef Knight rule: Layers 1–4 share one continuous countdown timer.
+    this.ctx.combatSystem.clearLayerEntities();
+    this.ctx.combatSystem.syncPlayerStats(
+      this.ctx.effectiveStats,
+      this.ctx.damageDebugMult,
+      this.ctx.saveData.settings.compactCone,
+      this.ctx.getLayerDamageMult(),
+      this.ctx.cachedBlessingMods,
+    );
+    this.ctx.combatSystem.grantTransitionInvulnerability();
+    this.ctx.spawnSystem.resetForNextLayer();
+    this.initializeCurrentLayerRooms(this.ctx.runState.biomeId, nextLayer);
+    this.ctx.renderer.triggerIrisTransition(0.5, 0.5, 0.32);
+    this.ctx.sound.play('portal');
+
+    if (
+      this.ctx.cachedBlessingMods.tempestDescentTimeSec > 0 ||
+      this.ctx.cachedBlessingMods.tempestDescentHealHats > 0
+    ) {
+      const p = this.ctx.movementSystem.getPlayerState();
+      this.ctx.renderer.effects.spawnFloatingText({
+        x: p.x,
+        y: p.y - p.radius - 28,
+        text: `⏱️ 疾风破阵 +${this.ctx.cachedBlessingMods.tempestDescentTimeSec}s · +${this.ctx.cachedBlessingMods.tempestDescentHealHats}帽`,
+        color: '#d8b4fe',
+        isCrit: true,
+      });
+    }
+
+    const biome = BIOMES_BY_ID.get(this.ctx.runState.biomeId);
+    const bonusPct = Math.round((this.ctx.getLayerDamageMult() - 1) * 100);
+    this.ctx.showLayerBanner(
+      `${biome?.nameZh ?? this.ctx.runState.biomeId} · 第 ${nextLayer}/4 层 · 过门增伤 +${bonusPct}%`,
+    );
+
+    this.ctx.eventBus.emit('layer:advanced', {
+      biomeId: this.ctx.runState.biomeId,
+      layerIndex: nextLayer,
+    });
+    this.ctx.showNotice(`⬇️ 已进入第 ${nextLayer}/4 层！总倒计时延续 · 过门增伤 +${bonusPct}%`);
+
+    if (offerBlessing) {
+      const hp = this.ctx.combatSystem.playerHealth;
+      const hpRatio = hp.max > 0 ? hp.current / hp.max : 1;
+      const choices = rollBlessingChoices({
+        nextLayer,
+        offeredIdsThisRun: this.ctx.runState.offeredBlessingIds,
+        activeBlessingIds: new Set(this.ctx.runState.activeBlessings.map((b) => b.id)),
+        hpRatio,
+      });
+      for (const c of choices) {
+        this.ctx.runState.offeredBlessingIds.add(c.id);
+      }
+      this.ctx.runState.pendingBlessingChoices = choices;
+      this.ctx.activeModal = 'blessing';
+      this.ctx.input.clearAll();
+      this.ctx.sound.play('ui_open');
+    }
+
+    this.ctx.markSnapshotDirty();
+    this.ctx.flushSnapshotNow();
+  }
+
+  settleRun(reason: RunEndReason): boolean {
+    if (this.ctx.runState.settled || this.ctx.sceneMachine.state !== 'dungeon') {
+      return false;
+    }
+    const finalReason: RunEndReason = this.ctx.runState.bigChestOpened ? 'biome_cleared' : reason;
+    this.ctx.runState.settled = true;
+    this.ctx.runState.active = false;
+    this.ctx.runState.pendingBlessingChoices = [];
+    this.ctx.runState.activeBlessings = [];
+    this.ctx.runState.offeredBlessingIds.clear();
+    this.ctx.runState.shieldCharges = 0;
+    this.ctx.cachedBlessingMods = NEUTRAL_BLESSING_MODIFIERS;
+    this.ctx.combatSystem.setActiveBlessings(NEUTRAL_BLESSING_MODIFIERS);
+
+    // Auto-collect all unpicked floor loot drops across all rooms before resetting the dungeon
+    this.collectAllRoomsRemainingLoot();
+    this.ctx.layerRooms.clear();
+    this.ctx.currentRoomId = 'hub';
+
+    const biome = BIOMES_BY_ID.get(this.ctx.runState.biomeId);
+    const triggeredEnding = false;
+    let newlyUnlockedBiomeId: BiomeId | null = null;
+
+    if (finalReason === 'biome_cleared' && biome) {
+      // Layer 4 clear counts toward clear_layers quests as well
+      this.ctx.progressionSystem.recordMetric(this.ctx.saveData.activeQuests, 'clear_layers', 1, {
+        biomeId: biome.id,
+      });
+
+      if (!this.ctx.saveData.clearedBiomes.includes(biome.id)) {
+        this.ctx.saveData.clearedBiomes.push(biome.id);
+      }
+      const nextBiome = BIOMES.find((b) => b.unlockByClearingBiome === biome.id);
+      if (nextBiome && !this.ctx.saveData.unlockedBiomes.includes(nextBiome.id)) {
+        this.ctx.saveData.unlockedBiomes.push(nextBiome.id);
+        this.ctx.saveData.selectedBiomeId = nextBiome.id;
+        newlyUnlockedBiomeId = nextBiome.id;
+      }
+      this.ctx.unlockAchievement(biome.clearAchievementId);
+      this.ctx.syncUnlockedWeapons(true);
+    }
+
+    // Per-run quest refresh: rotate incomplete quests while preserving completed claimable ones
+    this.ctx.progressionSystem.refreshQuestsForNewRun(
+      this.ctx.saveData.activeQuests,
+      this.ctx.saveData.unlockedBiomes.length,
+    );
+
+    // Personal Best Records per biome (best clear remaining time & best single-run kills)
+    const runBiomeId = this.ctx.runState.biomeId;
+    const prevRec = this.ctx.saveData.biomeBestRecords[runBiomeId];
+    const clearRemSec =
+      finalReason === 'biome_cleared'
+        ? Math.max(0, Math.round(this.ctx.runState.timeRemainingSec * 10) / 10)
+        : undefined;
+    const newKillsRecord =
+      this.ctx.runState.enemiesDefeated > 0 &&
+      this.ctx.runState.enemiesDefeated > (prevRec?.bestRunKills ?? 0);
+    const newClearTimeRecord =
+      clearRemSec !== undefined &&
+      (prevRec?.bestClearRemainingSec === undefined || clearRemSec > prevRec.bestClearRemainingSec);
+    if (this.ctx.runState.enemiesDefeated > 0 || clearRemSec !== undefined) {
+      const nextBestKills = Math.max(prevRec?.bestRunKills ?? 0, this.ctx.runState.enemiesDefeated);
+      const nextBestClear =
+        clearRemSec !== undefined
+          ? Math.max(prevRec?.bestClearRemainingSec ?? -1, clearRemSec)
+          : prevRec?.bestClearRemainingSec;
+      this.ctx.saveData.biomeBestRecords[runBiomeId] =
+        nextBestClear !== undefined
+          ? { bestRunKills: nextBestKills, bestClearRemainingSec: nextBestClear }
+          : { bestRunKills: nextBestKills };
+    }
+
+    this.ctx.saveData.totalRunsCompleted += 1;
+    this.ctx.saveManager.save(this.ctx.saveData);
+
+    this.ctx.lastRunSummary = {
+      biomeId: this.ctx.runState.biomeId,
+      reachedLayer: this.ctx.runState.layerIndex,
+      reason: finalReason,
+      enemiesDefeated: this.ctx.runState.enemiesDefeated,
+      elitesDefeated: this.ctx.runState.elitesDefeated,
+      greenGemsCollected: this.ctx.runState.greenGemsCollected,
+      spiceBagsCollected: this.ctx.runState.spiceBagsCollected,
+      collectedIngredients: { ...this.ctx.runState.collectedIngredients },
+      unlockedRecipeIds: [...this.ctx.runState.unlockedRecipeIds],
+      newlyUnlockedBiomeId,
+      triggeredEnding,
+      ...(clearRemSec !== undefined ? { clearRemainingSec: clearRemSec } : {}),
+      ...(newClearTimeRecord ? { newClearTimeRecord: true } : {}),
+      ...(newKillsRecord ? { newKillsRecord: true } : {}),
+    };
+
+    this.ctx.eventBus.emit('run:ended', {
+      biomeId: this.ctx.runState.biomeId,
+      reason: finalReason,
+      reachedLayer: this.ctx.runState.layerIndex,
+    });
+
+    this.ctx.combatSystem.resetRun();
+    this.ctx.spawnSystem.resetRun();
+    this.ctx.renderer.effects.clear();
+    this.ctx.eventBus.clearScope('run');
+
+    this.ctx.sceneMachine.transition('result', this);
+    this.ctx.sound.play(finalReason === 'biome_cleared' ? 'result_victory' : 'result_return');
+    if (triggeredEnding) {
+      this.ctx.activeModal = 'ending';
+    }
+    this.ctx.markSnapshotDirty();
+    this.ctx.flushSnapshotNow();
+    return true;
+  }
+
+  handleEliteSpawnedEffect(elite: EnemyEntity): void {
+    const pan = this.ctx.computeStereoPan(elite.x);
+    this.ctx.sound.play('crit', { pan, pitchScale: 1.25, volumeScale: 0.78 });
+    this.ctx.renderer.effects.spawnShockwave({
+      x: elite.x,
+      y: elite.y,
+      radius: Math.max(48, elite.radius * 2.2),
+      color: '#facc15',
+      durationSec: 0.42,
+    });
+    this.ctx.renderer.effects.spawnBurst({
+      x: elite.x,
+      y: elite.y,
+      color: '#fde047',
+      count: 14,
+      speed: 145,
+      size: 5,
+      lifeSec: 0.5,
+      shape: 'spark',
+    });
+    this.ctx.renderer.effects.spawnFloatingText({
+      x: elite.x,
+      y: elite.y - elite.radius - 26,
+      text: '👑 精英食材怪！',
+      color: '#fde047',
+      isCrit: true,
+    });
+  }
+
+  handleEnemyDefeatedMeta(
+    enemyDefId: string,
+    meta?: {
+      readonly isElite: boolean;
+      readonly isBoss?: boolean;
+      readonly bossId?: BossId;
+      readonly x: number;
+      readonly y: number;
+    },
+  ): void {
+    this.ctx.runState.enemiesDefeated += 1;
+
+    // Bestiary persistent kill counters
+    if (meta?.isBoss) {
+      const resolvedBossId = meta.bossId ?? BIOME_BOSS_BY_BIOME.get(this.ctx.runState.biomeId)?.id;
+      if (resolvedBossId) {
+        this.ctx.saveData.bossKillCounts[resolvedBossId] =
+          (this.ctx.saveData.bossKillCounts[resolvedBossId] ?? 0) + 1;
+        this.ctx.saveManager.markDirty();
+      }
+    } else if (enemyDefId && ENEMIES_BY_ID.has(enemyDefId)) {
+      this.ctx.saveData.enemyKillCounts[enemyDefId] =
+        (this.ctx.saveData.enemyKillCounts[enemyDefId] ?? 0) + 1;
+      this.ctx.saveManager.markDirty();
+    }
+
+    // Momentum Dash blessing: recover countdown time per kill up to per-layer cap
+    const killBonusSec = this.ctx.cachedBlessingMods.killTimeBonusSec;
+    const killCapSec = this.ctx.cachedBlessingMods.killTimeLayerCapSec;
+    if (
+      killBonusSec > 0 &&
+      killCapSec > 0 &&
+      this.ctx.runState.layerKillTimeRecoveredSec < killCapSec
+    ) {
+      const grant = Math.min(
+        killBonusSec,
+        killCapSec - this.ctx.runState.layerKillTimeRecoveredSec,
+      );
+      if (grant > 0) {
+        this.ctx.runState.layerKillTimeRecoveredSec += grant;
+        this.ctx.runState.timeRemainingSec += grant;
+        if (this.ctx.runState.timeRemainingSec > this.ctx.runState.durationSec) {
+          this.ctx.runState.durationSec = this.ctx.runState.timeRemainingSec;
+        }
+      }
+    }
+
+    if (meta?.isBoss) {
+      this.ctx.runState.bossDefeated = true;
+      for (const room of this.ctx.layerRooms.values()) {
+        if (room.id !== 'hub') {
+          room.sealed = true;
+        }
+      }
+      const bossDef = meta.bossId
+        ? BIOME_BOSSES_BY_ID.get(meta.bossId)
+        : BIOME_BOSS_BY_BIOME.get(this.ctx.runState.biomeId);
+      const bonusGems = bossDef?.bonusGreenGems ?? 2;
+      this.ctx.creditGreenGems(bonusGems);
+      this.ctx.renderer.effects.spawnFloatingText({
+        x: meta.x,
+        y: meta.y - 54,
+        text: `+${bonusGems} 💎`,
+        color: '#4ade80',
+        isCrit: true,
+      });
+      triggerHaptic([28, 24, 52], this.ctx.saveData.settings.hapticsEnabled);
+      if (!this.ctx.runState.bigChestSpawned) {
+        this.spawnLayer4BigChest(1, { x: meta.x, y: meta.y });
+      }
+      this.ctx.markSnapshotDirty();
+    } else if (meta?.isElite) {
+      this.ctx.runState.elitesDefeated += 1;
+      this.ctx.runState.layerKills += ELITE_ENEMY_CONFIG.killQuotaValue;
+      const biomeOrder = BIOMES_BY_ID.get(this.ctx.runState.biomeId)?.order ?? 1;
+      const bonusGems = biomeOrder >= 4 ? 2 : 1;
+      this.ctx.creditGreenGems(bonusGems);
+      this.ctx.renderer.effects.spawnFloatingText({
+        x: meta.x,
+        y: meta.y - 44,
+        text: `+${bonusGems} 💎`,
+        color: '#4ade80',
+      });
+      triggerHaptic([18, 22, 38], this.ctx.saveData.settings.hapticsEnabled);
+    } else {
+      this.ctx.runState.layerKills += 1;
+    }
+
+    // Golden Hunt synergy: Elites & Biome Bosses burst +2 extra ingredients & +1 Green Gem
+    if (
+      (meta?.isBoss || meta?.isElite) &&
+      (this.ctx.cachedBlessingMods.goldenHuntExtraIngredients > 0 ||
+        this.ctx.cachedBlessingMods.goldenHuntExtraGems > 0)
+    ) {
+      const enemyDef = ENEMIES_BY_ID.get(enemyDefId);
+      const biomeIngredients = INGREDIENTS.filter(
+        (ing) => ing.biomeId === this.ctx.runState.biomeId,
+      );
+      const bonusIngId =
+        enemyDef?.guaranteedDrop.ingredientId ??
+        biomeIngredients[biomeIngredients.length - 1]?.id ??
+        'mushroom';
+      if (this.ctx.cachedBlessingMods.goldenHuntExtraIngredients > 0) {
+        this.ctx.creditIngredient(
+          bonusIngId,
+          this.ctx.cachedBlessingMods.goldenHuntExtraIngredients,
+        );
+      }
+      if (this.ctx.cachedBlessingMods.goldenHuntExtraGems > 0) {
+        this.ctx.creditGreenGems(this.ctx.cachedBlessingMods.goldenHuntExtraGems);
+      }
+      this.ctx.renderer.effects.spawnBurst({
+        x: meta.x,
+        y: meta.y,
+        color: '#fbbf24',
+        count: 16,
+        speed: 170,
+        size: 4.5,
+        lifeSec: 0.48,
+        shape: 'confetti',
+      });
+      this.ctx.renderer.effects.spawnFloatingText({
+        x: meta.x,
+        y: meta.y - 68,
+        text: `👑 黄金猎宴 +${this.ctx.cachedBlessingMods.goldenHuntExtraIngredients}食材 +${this.ctx.cachedBlessingMods.goldenHuntExtraGems}💚`,
+        color: '#fde047',
+        isCrit: true,
+      });
+    }
+
+    // Rare Monster/Boss Trophy Drop with hidden bad-luck protection (35th elite / 14th boss guaranteed)
+    if (meta?.isBoss || meta?.isElite) {
+      const sourceId = meta.isBoss
+        ? (meta.bossId ?? BIOME_BOSS_BY_BIOME.get(this.ctx.runState.biomeId)?.id)
+        : enemyDefId;
+      const trophy = sourceId ? TROPHY_BY_SOURCE_ID.get(sourceId) : undefined;
+      if (trophy && (this.ctx.saveData.collectedTrophies[trophy.id] ?? 0) === 0) {
+        const currentMiss = this.ctx.saveData.trophyPityCounts[trophy.id] ?? 0;
+        const dropChance = getTrophyDropChance(trophy.sourceKind, currentMiss);
+        if (Math.random() < dropChance) {
+          const prevCompleted = new Set(
+            computeTrophyBonuses(Object.keys(this.ctx.saveData.collectedTrophies))
+              .completedBiomeIds,
+          );
+          const isNew = true;
+          this.ctx.saveData.collectedTrophies[trophy.id] = 1;
+          this.ctx.saveData.trophyPityCounts[trophy.id] = 0;
+          this.ctx.saveManager.markDirty();
+          const nextCompleted = computeTrophyBonuses(
+            Object.keys(this.ctx.saveData.collectedTrophies),
+          ).completedBiomeIds;
+          const newlyCompletedBiomeId = nextCompleted.find((b) => !prevCompleted.has(b));
+          const biomeSetCompletedNameZh = newlyCompletedBiomeId
+            ? BIOMES_BY_ID.get(newlyCompletedBiomeId)?.nameZh
+            : undefined;
+          if (newlyCompletedBiomeId) {
+            this.ctx.recomputeStats();
+          }
+          this.ctx.trophyToastSeq += 1;
+          this.ctx.trophyToast = {
+            id: this.ctx.trophyToastSeq,
+            trophyId: trophy.id,
+            nameZh: trophy.nameZh,
+            sourceNameZh: trophy.sourceNameZh,
+            isBoss: trophy.sourceKind === 'boss',
+            isNew,
+            ...(biomeSetCompletedNameZh ? { biomeSetCompletedNameZh } : {}),
+          };
+          this.ctx.trophyToastTimerSec = 4.6;
+          this.ctx.trophyFlashTimerSec = 0.9;
+          this.ctx.sound.play('result_victory');
+          this.ctx.sound.play('upgrade');
+          this.ctx.renderer.effects.spawnShockwave({
+            x: meta.x,
+            y: meta.y,
+            radius: 135,
+            color: '#fef08a',
+            durationSec: 0.45,
+          });
+          this.ctx.renderer.effects.spawnShockwave({
+            x: meta.x,
+            y: meta.y,
+            radius: 210,
+            color: '#f59e0b',
+            durationSec: 0.72,
+          });
+          this.ctx.renderer.effects.spawnBurst({
+            x: meta.x,
+            y: meta.y - 16,
+            color: '#fde047',
+            count: 36,
+            speed: 230,
+            size: 5.5,
+            lifeSec: 0.85,
+            shape: 'spark',
+          });
+          this.ctx.renderer.effects.spawnFloatingText({
+            x: meta.x,
+            y: meta.y - 76,
+            text: biomeSetCompletedNameZh
+              ? `👑 稀世奇珍「${trophy.nameZh}」· 全区套装激活！`
+              : `✨ 稀世奇珍「${trophy.nameZh}」！`,
+            color: '#fef08a',
+            isCrit: true,
+            durationSec: 1.85,
+          });
+          this.ctx.showNotice(
+            biomeSetCompletedNameZh
+              ? `👑 集齐「${biomeSetCompletedNameZh}」全 4 件奇珍！套装祝福已激活`
+              : isNew
+                ? `✨ 获得新奇珍「${trophy.nameZh}」！已陈列至厨房展示柜`
+                : `✨ 再次获得奇珍「${trophy.nameZh}」！`,
+          );
+          this.ctx.markSnapshotDirty();
+        } else {
+          this.ctx.saveData.trophyPityCounts[trophy.id] = currentMiss + 1;
+          this.ctx.saveManager.markDirty();
+        }
+      }
+    }
+
+    // Side-room clear check: unlock return door to Hub once all monsters in the side room are defeated
+    if (this.ctx.currentRoomId !== 'hub') {
+      const aliveInRoom = this.ctx.combatSystem.enemies.some((e) => e.hp > 0);
+      if (!aliveInRoom) {
+        this.ctx.sound.play('portal', { pitchScale: 1.35, volumeScale: 0.72 });
+        const player = this.ctx.movementSystem.getPlayerState();
+        this.ctx.renderer.effects.spawnFloatingText({
+          x: player.x,
+          y: player.y - 44,
+          text: '🔓 返回主厅之门已开启！',
+          color: '#fde047',
+          isCrit: true,
+          durationSec: 1.35,
+        });
+        this.ctx.showNotice('🔓 室内怪物已清剿！返回主厅之门已解锁');
+        this.ctx.markSnapshotDirty();
+      }
+    }
+  }
+}

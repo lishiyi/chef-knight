@@ -1,9 +1,4 @@
-import type {
-  AchievementId,
-  CurrencyCost,
-  SignatureSkillId,
-  SkillBranch,
-} from './types';
+import type { AchievementId, CurrencyCost, SignatureSkillId, SkillBranch } from './types';
 
 export type UpgradeEffectStat =
   // Top branch: Combat & Signature Skills
@@ -580,7 +575,8 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     branch: 'left',
     name: 'Seasoning Station',
     nameZh: '秘制调味台',
-    descriptionZh: '解锁厨房「秘制调味台」：消耗地牢收集的香料袋为成品撒料，使该碗料理售价直接 ×2！',
+    descriptionZh:
+      '解锁厨房「秘制调味台」：消耗地牢收集的香料袋为成品撒料，使该碗料理售价直接 ×2！',
     maxLevel: 1,
     prerequisites: ['left_gourmet_pricing'],
     stovePos: { x: -2, y: 0 },
@@ -730,7 +726,8 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     branch: 'bottom',
     name: 'Goblin Waiter',
     nameZh: '哥布林端菜员',
-    descriptionZh: '每级雇佣 1 名哥布林端菜员（最多 3 名），自动撒料并将出锅料理逐盘端上餐车递给顾客。',
+    descriptionZh:
+      '每级雇佣 1 名哥布林端菜员（最多 3 名），自动撒料并将出锅料理逐盘端上餐车递给顾客。',
     maxLevel: 3,
     prerequisites: ['bottom_high_heat'],
     stovePos: { x: 1, y: 2 },
