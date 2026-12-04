@@ -424,7 +424,7 @@ export const BIOMES: readonly BiomeDef[] = [
       telegraphSec: 1.35,
       activeSec: 1.1,
       damage: 25,
-      radius: 56,
+      radius: 68,
       color: '#facc15',
     },
     layers: [
@@ -507,7 +507,7 @@ export const BIOMES: readonly BiomeDef[] = [
       telegraphSec: 1.3,
       activeSec: 1.0,
       damage: 25,
-      radius: 54,
+      radius: 68,
       color: '#e0f2fe',
     },
     layers: [
@@ -591,7 +591,7 @@ export const BIOMES: readonly BiomeDef[] = [
       telegraphSec: 1.25,
       activeSec: 1.8,
       damage: 25,
-      radius: 56,
+      radius: 72,
       color: '#fbbf24',
     },
     layers: [
@@ -675,7 +675,7 @@ export const BIOMES: readonly BiomeDef[] = [
       telegraphSec: 1.2,
       activeSec: 1.05,
       damage: 25,
-      radius: 58,
+      radius: 76,
       color: '#e9d5ff',
     },
     layers: [

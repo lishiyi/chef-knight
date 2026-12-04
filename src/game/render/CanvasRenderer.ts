@@ -494,7 +494,7 @@ export class CanvasRenderer {
     }
 
     this.drawWorldLighting(ctx, payload);
-    this.effects.render(ctx);
+    this.effects.render(ctx, (url) => this.assets.getReady(url));
     ctx.restore();
 
     this.drawAtmosphericOverlay(ctx, payload);

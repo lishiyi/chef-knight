@@ -192,7 +192,8 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     branch: 'top',
     name: 'Wide Sweep',
     nameZh: '广角挥砍',
-    descriptionZh: '每级扩大攻击范围角度 +45°（穿串长签转化为加宽穿刺廊道）。',
+    descriptionZh:
+      '每级扩大攻击范围角度 +45°（穿串长签转化为加宽穿刺廊道；火山铸铁炒锅转化为全周震波伤害加成）。',
     maxLevel: 5,
     prerequisites: ['top_sharp_spatula'],
     stovePos: { x: -1, y: -2 },

@@ -20,8 +20,8 @@ export const BossHealthBar = memo(function BossHealthBar({
       data-testid="hud-boss-bar"
       className={`pointer-events-none fixed right-0 left-0 z-30 flex justify-center px-3 ${
         isCompactLandscape
-          ? 'top-[max(2.75rem,calc(env(safe-area-inset-top)+2.5rem))]'
-          : 'top-[3.75rem]'
+          ? 'top-[max(4.65rem,calc(env(safe-area-inset-top)+4.45rem))]'
+          : 'top-[max(6.05rem,calc(env(safe-area-inset-top)+5.75rem))]'
       }`}
     >
       <div

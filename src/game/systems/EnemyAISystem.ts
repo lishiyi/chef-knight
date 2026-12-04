@@ -106,6 +106,52 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
       enemy.hitFlashTimerSec = Math.max(0, enemy.hitFlashTimerSec - dtSec);
     }
 
+    // Smooth ease-out magnetic pull animation triggered by Magnet Brazier curio
+    if (
+      enemy.magnetPullTimerSec !== undefined &&
+      enemy.magnetPullTimerSec > 0 &&
+      enemy.magnetPullDurationSec &&
+      enemy.magnetPullStartX !== undefined &&
+      enemy.magnetPullStartY !== undefined &&
+      enemy.magnetPullTargetX !== undefined &&
+      enemy.magnetPullTargetY !== undefined
+    ) {
+      const prevTimer = enemy.magnetPullTimerSec;
+      enemy.magnetPullTimerSec = Math.max(0, prevTimer - dtSec);
+      const t = Math.min(1, 1 - enemy.magnetPullTimerSec / enemy.magnetPullDurationSec);
+      const eased = 1 - (1 - t) ** 3;
+      const nextX =
+        enemy.magnetPullStartX + (enemy.magnetPullTargetX - enemy.magnetPullStartX) * eased;
+      const nextY =
+        enemy.magnetPullStartY + (enemy.magnetPullTargetY - enemy.magnetPullStartY) * eased;
+      enemy.vx = dtSec > 1e-4 ? (nextX - enemy.x) / dtSec : 0;
+      enemy.vy = dtSec > 1e-4 ? (nextY - enemy.y) / dtSec : 0;
+      enemy.x = nextX;
+      enemy.y = nextY;
+      clampCircleInArena(enemy, enemy.radius, layout);
+      if (Math.floor(prevTimer * 20) !== Math.floor(enemy.magnetPullTimerSec * 20)) {
+        callbacks.onParticles?.({
+          x: enemy.x,
+          y: enemy.y,
+          color: '#5eead4',
+          count: 2,
+          speed: 45,
+          size: 2.8,
+          lifeSec: 0.22,
+          shape: 'spark',
+        });
+      }
+      if (enemy.magnetPullTimerSec <= 0) {
+        enemy.magnetPullTimerSec = undefined;
+        enemy.magnetPullDurationSec = undefined;
+        enemy.magnetPullStartX = undefined;
+        enemy.magnetPullStartY = undefined;
+        enemy.magnetPullTargetX = undefined;
+        enemy.magnetPullTargetY = undefined;
+      }
+      continue;
+    }
+
     const toPlayerX = player.x - enemy.x;
     const toPlayerY = player.y - enemy.y;
     const distToPlayer = Math.hypot(toPlayerX, toPlayerY);

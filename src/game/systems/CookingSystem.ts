@@ -513,23 +513,29 @@ export class CookingSystem implements IGameSystem {
   }
 
   /**
-   * Transfers all unclaimed ready dishes sitting at the cauldron (`cookedDishes`) onto the
+   * Transfers unclaimed ready dishes sitting at the cauldron (`cookedDishes`) onto the
    * chef's head (`carriedDishes`), supporting unlimited stacking while leaving dishes already
    * claimed by Goblin Waiters in transit untouched.
+   * When `reserveForFreeWaiters` is true (passive standing auto-pickup near cauldron), also
+   * leaves 1 dish per idle/en-route Goblin Waiter so hired waiters always get first pick.
    */
   pickupAllPotDishes(
     cookedDishes: Record<string, number>,
     carriedDishes: Record<string, number>,
+    reserveForFreeWaiters: boolean = false,
   ): { pickedCount: number; topRecipeId: string | null } {
     if (cookedDishes === carriedDishes) {
       return { pickedCount: 0, topRecipeId: null };
     }
     // Reserve dishes currently being carried by Goblin Waiters from cauldron to cart
     const reservedByRecipe: Record<string, number> = {};
+    let freeWaiterReserve = 0;
     for (const waiter of this.waiters) {
       if (waiter.carryingDishId) {
         reservedByRecipe[waiter.carryingDishId] =
           (reservedByRecipe[waiter.carryingDishId] ?? 0) + 1;
+      } else if (reserveForFreeWaiters) {
+        freeWaiterReserve += 1;
       }
     }
     let pickedCount = 0;
@@ -538,16 +544,22 @@ export class CookingSystem implements IGameSystem {
     for (const [rid, qty] of Object.entries(cookedDishes)) {
       if (qty <= 0) continue;
       const reserved = reservedByRecipe[rid] ?? 0;
-      const take = Math.max(0, qty - reserved);
-      if (take <= 0) continue;
-      const remain = qty - take;
+      let available = Math.max(0, qty - reserved);
+      if (available <= 0) continue;
+      if (freeWaiterReserve > 0) {
+        const keepForWaiters = Math.min(available, freeWaiterReserve);
+        available -= keepForWaiters;
+        freeWaiterReserve -= keepForWaiters;
+      }
+      if (available <= 0) continue;
+      const remain = qty - available;
       if (remain <= 0) {
         delete cookedDishes[rid];
       } else {
         cookedDishes[rid] = remain;
       }
-      carriedDishes[rid] = (carriedDishes[rid] ?? 0) + take;
-      pickedCount += take;
+      carriedDishes[rid] = (carriedDishes[rid] ?? 0) + available;
+      pickedCount += available;
       const def = RECIPES_BY_ID.get(rid);
       const tier = def?.tier ?? 0;
       if (topRecipeId === null || tier > topTier) {
@@ -948,33 +960,7 @@ export class CookingSystem implements IGameSystem {
       }
     }
 
-    // 5.5) Player picks up ready dishes from cauldron onto head (unlimited stack!)
-    if (separatedPools && allowAutoInteract && nearCauldron) {
-      const picked = this.pickupAllPotDishes(cookedDishes, carriedPool);
-      if (picked.pickedCount > 0 && picked.topRecipeId) {
-        callbacks.onDishesPickedUp?.(picked.pickedCount, picked.topRecipeId);
-        changed = true;
-      }
-    }
-
-    // 6) Auto-season dishes carried by player at Seasoning Station (waiters season their own tray on pickup)
-    const canSeasonAuto =
-      seasoningUnlocked &&
-      seasoningState !== undefined &&
-      ((allowAutoInteract && nearSeasoning) || (!separatedPools && goblinServerCount > 0));
-    if (canSeasonAuto && this.seasonCooldownSec <= 0 && seasoningState) {
-      const res = this.trySeasonOne({
-        seasoningUnlocked,
-        cookedDishes: carriedPool,
-        seasoningState,
-        onDishSeasoned: callbacks.onDishSeasoned,
-      });
-      if (res.seasoned) {
-        changed = true;
-      }
-    }
-
-    // 7) Advance Goblin Waiters along realistic Prep Table -> Ramen Cart hand-delivery trajectories
+    // 6) Advance Goblin Waiters FIRST so hired waiters always get priority picking up ready pot dishes
     // Each waiter carries 1 dish per trip from the cauldron and hands it directly across the counter.
     if (
       this.stepWaiters({
@@ -996,6 +982,33 @@ export class CookingSystem implements IGameSystem {
       })
     ) {
       changed = true;
+    }
+
+    // 7) Player picks up overflow ready dishes from cauldron onto head (unlimited stack!),
+    // reserving 1 dish per free Goblin Waiter so waiters always stay busy delivering to customers.
+    if (separatedPools && allowAutoInteract && nearCauldron) {
+      const picked = this.pickupAllPotDishes(cookedDishes, carriedPool, true);
+      if (picked.pickedCount > 0 && picked.topRecipeId) {
+        callbacks.onDishesPickedUp?.(picked.pickedCount, picked.topRecipeId);
+        changed = true;
+      }
+    }
+
+    // 7.5) Auto-season dishes carried by player at Seasoning Station (waiters season their own tray on pickup)
+    const canSeasonAuto =
+      seasoningUnlocked &&
+      seasoningState !== undefined &&
+      ((allowAutoInteract && nearSeasoning) || (!separatedPools && goblinServerCount > 0));
+    if (canSeasonAuto && this.seasonCooldownSec <= 0 && seasoningState) {
+      const res = this.trySeasonOne({
+        seasoningUnlocked,
+        cookedDishes: carriedPool,
+        seasoningState,
+        onDishSeasoned: callbacks.onDishSeasoned,
+      });
+      if (res.seasoned) {
+        changed = true;
+      }
     }
 
     // 8) Auto-serve at counter when the player personally stands near the Ramen Cart (from player's head stack!)

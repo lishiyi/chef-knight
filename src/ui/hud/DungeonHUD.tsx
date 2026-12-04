@@ -363,7 +363,7 @@ export const DungeonHUD = memo(function DungeonHUD({
             className="shrink-0 animate-pulse rounded border border-orange-400/90 bg-gradient-to-r from-orange-600/65 to-amber-500/50 px-1.5 py-px text-[10px] font-black text-amber-100 shadow-sm"
           >
             {isCompactLandscape
-              ? `🔥 狂热 ${snapshot.run.feverRemainingSec.toFixed(1)}s 攻速+10% 移速+6%`
+              ? `🔥 狂热 ${snapshot.run.feverRemainingSec.toFixed(1)}s`
               : `🔥 猛火狂热 ${snapshot.run.feverRemainingSec.toFixed(1)}s · 攻速+10% 移速+6%`}
           </span>
         ) : snapshot.run.comboCount >= 3 ? (
@@ -373,7 +373,7 @@ export const DungeonHUD = memo(function DungeonHUD({
             className="shrink-0 rounded border border-orange-500/70 bg-orange-600/30 px-1.5 py-px text-[10px] font-black tabular-nums text-orange-200"
           >
             {isCompactLandscape
-              ? `🔥 连击×${snapshot.run.comboCount}（蓄力狂热）`
+              ? `🔥 连击×${snapshot.run.comboCount}`
               : `🔥 连击 ×${snapshot.run.comboCount}（蓄力狂热：攻速+10% 移速+6%）`}
           </span>
         ) : null}

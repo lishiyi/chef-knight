@@ -25,6 +25,7 @@ export interface FloatingTextEffect {
   targetKey?: string;
   numericValue?: number;
   prefix?: string;
+  iconUrl?: string;
 }
 
 export interface ParticleEffect {
@@ -116,6 +117,7 @@ export class EffectsRenderer {
     targetKey?: string;
     numericValue?: number;
     prefix?: string;
+    iconUrl?: string;
   }): void {
     const durationSec = options.durationSec ?? (options.isCrit ? 0.82 : 0.65);
     const isCrit = Boolean(options.isCrit);
@@ -169,6 +171,7 @@ export class EffectsRenderer {
       slot.targetKey = options.targetKey;
       slot.numericValue = options.numericValue;
       slot.prefix = options.prefix;
+      slot.iconUrl = options.iconUrl;
       return;
     }
 
@@ -186,6 +189,7 @@ export class EffectsRenderer {
       targetKey: options.targetKey,
       numericValue: options.numericValue,
       prefix: options.prefix,
+      iconUrl: options.iconUrl,
     });
   }
 
@@ -520,7 +524,10 @@ export class EffectsRenderer {
     ctx.restore();
   }
 
-  render(ctx: CanvasRenderingContext2D): void {
+  render(
+    ctx: CanvasRenderingContext2D,
+    resolveSprite?: (url: string) => CanvasImageSource | null,
+  ): void {
     // 1) Weapon-matched sweeping slash trails (corridor streaks / 360° ember ring / colored cone crescent)
     if (this.slashTrails.length > 0) {
       const useAdditive = QUALITY_CAPS[this.quality].additive;
@@ -705,9 +712,23 @@ export class EffectsRenderer {
       ctx.lineWidth = item.isCrit ? 4.4 : 3.5;
       ctx.lineJoin = 'round';
       ctx.strokeStyle = item.isCrit ? 'rgba(69, 26, 3, 0.96)' : 'rgba(12, 10, 9, 0.9)';
-      ctx.strokeText(item.text, 0, 0);
-      ctx.fillStyle = item.color;
-      ctx.fillText(item.text, 0, 0);
+      const iconImg = item.iconUrl && resolveSprite ? resolveSprite(item.iconUrl) : null;
+      if (iconImg) {
+        const iconSize = item.isCrit ? 22 : 18;
+        const gap = 4;
+        const textW = ctx.measureText(item.text).width;
+        const totalW = iconSize + gap + textW;
+        const leftX = -totalW / 2;
+        ctx.drawImage(iconImg, leftX, -iconSize / 2, iconSize, iconSize);
+        ctx.textAlign = 'left';
+        ctx.strokeText(item.text, leftX + iconSize + gap, 0);
+        ctx.fillStyle = item.color;
+        ctx.fillText(item.text, leftX + iconSize + gap, 0);
+      } else {
+        ctx.strokeText(item.text, 0, 0);
+        ctx.fillStyle = item.color;
+        ctx.fillText(item.text, 0, 0);
+      }
       ctx.restore();
     }
 

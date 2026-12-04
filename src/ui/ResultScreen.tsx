@@ -13,6 +13,7 @@ import type { ReadonlyGameSnapshot, RunEndReason } from '@/game/core';
 
 interface ResultScreenProps {
   readonly snapshot: ReadonlyGameSnapshot;
+  readonly isTouchDevice?: boolean;
   readonly onReturnToKitchen: () => void;
   readonly onTallyTick?: () => void;
 }
@@ -53,7 +54,12 @@ const REASON_META: Record<
 };
 
 /** Hand-drawn warm parchment settlement ledger showing rolling loot tally, gems, scrolls, and newly unlocked biome art. */
-export function ResultScreen({ snapshot, onReturnToKitchen, onTallyTick }: ResultScreenProps) {
+export function ResultScreen({
+  snapshot,
+  isTouchDevice = false,
+  onReturnToKitchen,
+  onTallyTick,
+}: ResultScreenProps) {
   const summary = snapshot.lastRunSummary;
   const meta = REASON_META[summary?.reason ?? 'timeout'];
   const biome = summary ? BIOMES_BY_ID.get(summary.biomeId) : null;
@@ -321,9 +327,11 @@ export function ResultScreen({ snapshot, onReturnToKitchen, onTallyTick }: Resul
           >
             <img src={CORE_SPRITES.stationCauldron} alt="" className="h-5 w-5 object-contain" />
             <span>返回厨房煮菜</span>
-            <span className="hidden rounded border border-[#78350f]/35 bg-[#78350f]/15 px-1.5 py-0.5 font-mono text-[10px] font-black text-[#5c361a] sm:inline-block">
-              Space
-            </span>
+            {!isTouchDevice && (
+              <span className="rounded border border-[#78350f]/35 bg-[#78350f]/15 px-1.5 py-0.5 font-mono text-[10px] font-black text-[#5c361a]">
+                Space
+              </span>
+            )}
           </button>
         </div>
       </div>

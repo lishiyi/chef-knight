@@ -13,6 +13,7 @@ import {
   computeTrophyBonuses,
   ENEMIES_BY_ID,
   formatBlessingTitle,
+  getCurrencySpriteUrl,
   getTrophyDropChance,
   INGREDIENTS,
   NEUTRAL_BLESSING_MODIFIERS,
@@ -979,9 +980,10 @@ export class DungeonSessionController {
       this.ctx.renderer.effects.spawnFloatingText({
         x: meta.x,
         y: meta.y - 54,
-        text: `+${bonusGems} 💎`,
+        text: `+${bonusGems}`,
         color: '#4ade80',
         isCrit: true,
+        iconUrl: getCurrencySpriteUrl('greenGems'),
       });
       triggerHaptic([28, 24, 52], this.ctx.saveData.settings.hapticsEnabled);
       if (!this.ctx.runState.bigChestSpawned) {
@@ -997,8 +999,9 @@ export class DungeonSessionController {
       this.ctx.renderer.effects.spawnFloatingText({
         x: meta.x,
         y: meta.y - 44,
-        text: `+${bonusGems} 💎`,
+        text: `+${bonusGems}`,
         color: '#4ade80',
+        iconUrl: getCurrencySpriteUrl('greenGems'),
       });
       triggerHaptic([18, 22, 38], this.ctx.saveData.settings.hapticsEnabled);
     } else {
@@ -1041,9 +1044,10 @@ export class DungeonSessionController {
       this.ctx.renderer.effects.spawnFloatingText({
         x: meta.x,
         y: meta.y - 68,
-        text: `👑 黄金猎宴 +${this.ctx.cachedBlessingMods.goldenHuntExtraIngredients}食材 +${this.ctx.cachedBlessingMods.goldenHuntExtraGems}💎`,
+        text: `👑 黄金猎宴 +${this.ctx.cachedBlessingMods.goldenHuntExtraIngredients}食材 +${this.ctx.cachedBlessingMods.goldenHuntExtraGems}绿宝石`,
         color: '#fde047',
         isCrit: true,
+        iconUrl: getCurrencySpriteUrl('greenGems'),
       });
     }
 
@@ -1147,12 +1151,14 @@ export class DungeonSessionController {
         const currentRoom = this.ctx.layerRooms.get(this.ctx.currentRoomId);
         let bountyLabel = '';
         let bountyShort = '';
+        let bountyIconUrl: string | undefined;
         if (currentRoom && !currentRoom.clearBountyClaimed) {
           currentRoom.clearBountyClaimed = true;
           if (currentRoom.kind === 'treasure') {
             this.ctx.creditGreenGems(2);
-            bountyLabel = '+2 💎 绿宝石';
-            bountyShort = '🏆 +2 💎 绿宝石';
+            bountyLabel = '+2 绿宝石';
+            bountyShort = '🏆 +2 绿宝石';
+            bountyIconUrl = getCurrencySpriteUrl('greenGems');
           } else if (currentRoom.kind === 'curio') {
             this.ctx.saveData.seasoningBags += 1;
             this.ctx.runState.spiceBagsCollected += 1;
@@ -1190,6 +1196,7 @@ export class DungeonSessionController {
               color: '#fef08a',
               isCrit: true,
               durationSec: 1.75,
+              iconUrl: bountyIconUrl,
             });
           }
         }

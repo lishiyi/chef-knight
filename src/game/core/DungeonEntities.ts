@@ -45,6 +45,13 @@ export interface EnemyEntity {
   bossSkillTimerSec?: number;
   bossSkillCooldownSec?: number;
   bossSkillCount?: number;
+  /** Smooth animated pull state triggered by Magnet Brazier curio. */
+  magnetPullTimerSec?: number;
+  magnetPullDurationSec?: number;
+  magnetPullStartX?: number;
+  magnetPullStartY?: number;
+  magnetPullTargetX?: number;
+  magnetPullTargetY?: number;
 }
 
 export interface EnemyProjectileEntity {

@@ -163,9 +163,10 @@ export function computeEffectivePlayerCombatStats(options: {
     compactDmgMult = 1 + excessRatio * 0.15;
     compactRangeBonus = Math.round(excessRatio * 10);
   } else if (weapon.forceFullCircle) {
-    if (investedArc > COMPACT_CONE_MAX_DEG) {
-      const excessRatio = Math.min(1.2, (investedArc - COMPACT_CONE_MAX_DEG) / 135);
-      compactDmgMult = 1 + excessRatio * 0.12;
+    const extraArcDeg = Math.max(0, investedArc - PLAYER_BASE_STATS.attackArcDeg);
+    if (extraArcDeg > 0) {
+      const bonusPct = Math.min(0.135, (extraArcDeg / 45) * 0.022);
+      compactDmgMult = 1 + bonusPct;
     }
   }
 

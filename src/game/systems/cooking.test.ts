@@ -3,6 +3,7 @@ import { FIXED_TIMESTEP_SEC } from '@/config/constants';
 import { GameEngine } from '@/game/core/GameEngine';
 import { SaveManager } from '@/game/core/SaveManager';
 import { createMemoryStorage } from '@/test/testHelpers';
+import { CookingSystem } from './CookingSystem';
 
 describe('M3 Cooking & Goblin Serving Loop', () => {
   it('enforces atomic deduction & debounce against rapid repeated cook clicks', () => {
@@ -119,5 +120,57 @@ describe('M3 Cooking & Goblin Serving Loop', () => {
     expect(engine.triggerServeNow()).toBe(true);
     expect(engine.getSnapshot().currencies.gold).toBe(10);
     engine.destroy();
+  });
+
+  it('prioritizes hired Goblin Waiters over passive player auto-pickup at cauldron while letting player stack overflow', () => {
+    const cooking = new CookingSystem();
+    const cookedDishes: Record<string, number> = { mushroom_soup: 1 };
+    const carriedDishes: Record<string, number> = {};
+    const callbacks = {
+      onCookStarted: () => {},
+      onDishCooked: () => {},
+      onDishServed: () => {},
+    };
+
+    // With 1 hired Goblin Waiter and only 1 dish in pot, player standing near cauldron leaves it for the waiter
+    cooking.stepKitchen({
+      dtSec: 0.05,
+      nearCauldron: true,
+      nearCounter: false,
+      allowAutoInteract: true,
+      goblinCookCount: 0,
+      goblinServerCount: 1,
+      selectedRecipeId: 'mushroom_soup',
+      unlockedRecipes: ['mushroom_soup'],
+      inventory: {},
+      cookedDishes,
+      carriedDishes,
+      cookSpeedMult: 1,
+      dishPriceMult: 1,
+      callbacks,
+    });
+    expect(cookedDishes['mushroom_soup']).toBe(1);
+    expect(carriedDishes['mushroom_soup'] ?? 0).toBe(0);
+
+    // When dishes overflow beyond hired waiter count (3 dishes vs 1 waiter), player picks up the 2 overflow dishes
+    cookedDishes['mushroom_soup'] = 3;
+    cooking.stepKitchen({
+      dtSec: 0.05,
+      nearCauldron: true,
+      nearCounter: false,
+      allowAutoInteract: true,
+      goblinCookCount: 0,
+      goblinServerCount: 1,
+      selectedRecipeId: 'mushroom_soup',
+      unlockedRecipes: ['mushroom_soup'],
+      inventory: {},
+      cookedDishes,
+      carriedDishes,
+      cookSpeedMult: 1,
+      dishPriceMult: 1,
+      callbacks,
+    });
+    expect(cookedDishes['mushroom_soup']).toBe(1);
+    expect(carriedDishes['mushroom_soup']).toBe(2);
   });
 });

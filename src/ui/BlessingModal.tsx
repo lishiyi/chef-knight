@@ -16,6 +16,7 @@ interface BlessingModalProps {
   readonly open: boolean;
   readonly snapshot: ReadonlyGameSnapshot;
   readonly compact?: boolean;
+  readonly isTouchDevice?: boolean;
   readonly onSelectBlessing: (blessingId: BlessingId) => void;
 }
 
@@ -114,6 +115,7 @@ export function BlessingModal({
   open,
   snapshot,
   compact = false,
+  isTouchDevice = false,
   onSelectBlessing,
 }: BlessingModalProps) {
   const choices = snapshot.run.pendingBlessingChoices;
@@ -355,7 +357,7 @@ export function BlessingModal({
                   } ${compact ? 'py-1 text-xs' : 'py-2 text-sm'}`}
                 >
                   <span>{synergyMatch ? '觉醒连携' : '接受赐福'}</span>
-                  {!compact && (
+                  {!compact && !isTouchDevice && (
                     <span className="rounded border border-white/25 bg-black/30 px-1.5 py-px font-mono text-[10px]">
                       {idx + 1}
                     </span>

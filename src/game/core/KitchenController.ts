@@ -7,6 +7,7 @@ import {
   CRITIC_STAY_DAYS,
   canGourmetCriticArrive,
   computeGourmetCriticReward,
+  getCurrencySpriteUrl,
   getHighestUnlockedBiomeOrder,
   getRecipeMastery,
   hasIngredientsForRecipe,
@@ -637,10 +638,11 @@ export class KitchenController {
     this.ctx.renderer.effects.spawnFloatingText({
       x: fxX,
       y: fxY - 40,
-      text: `⭐⭐⭐ 满星评鉴！+${reward.gold}🪙 +${reward.spiceBags}🌶️ +${reward.greenGems}💎`,
+      text: `⭐⭐⭐ 满星评鉴！+${reward.gold}🪙 +${reward.spiceBags}🌶️ +${reward.greenGems}绿宝石`,
       color: '#fde047',
       isCrit: true,
       durationSec: 2.1,
+      iconUrl: getCurrencySpriteUrl('greenGems'),
     });
     this.ctx.showNotice(
       `🎩 美食评论家满星评鉴！获 +${reward.gold} 金币 · +${reward.spiceBags} 秘制香料 · +${reward.greenGems} 绿宝石 · 接下来 ${reward.reputationDishes} 碗享 +30% 三星口碑小费！`,

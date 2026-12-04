@@ -424,8 +424,11 @@ describe('VIP Royal Goblin, Wok Fever, 6 Dungeon Curios & Bestiary/Records', () 
     expect(combat.lootDrops).toHaveLength(0);
     expect(lootPickedCount).toBe(4);
     expect(spiceCollected).toBe(1);
-    expect(combat.enemies[0]!.x).toBeLessThan(680);
-    expect(combat.enemies[0]!.x).toBeGreaterThanOrEqual(300 + 92);
+    // Smooth animated pull: enemy does not teleport on frame 0, instead schedules a 0.36s pull of 240px toward player
+    const pulledEnemy = combat.enemies[0]!;
+    expect(pulledEnemy.x).toBe(680);
+    expect(pulledEnemy.magnetPullTimerSec).toBeCloseTo(0.36, 4);
+    expect(pulledEnemy.magnetPullTargetX).toBeCloseTo(440, 2);
     combat.enemies.length = 0;
 
     // 3) spice_barrel -> +2 spice bags (zero extra ingredients)

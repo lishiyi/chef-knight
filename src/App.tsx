@@ -447,6 +447,7 @@ export function App() {
           <Suspense fallback={null}>
             <ResultScreen
               snapshot={snapshot}
+              isTouchDevice={viewport.isTouchDevice}
               onReturnToKitchen={() => engine.goToScene('kitchen')}
               onTallyTick={() => engine.sound.play('coin', { volumeScale: 0.42 })}
             />
@@ -559,6 +560,7 @@ export function App() {
             open
             snapshot={snapshot}
             compact={viewport.isCompactLandscape}
+            isTouchDevice={viewport.isTouchDevice}
             onSelectBlessing={handleSelectBlessing}
           />
         )}

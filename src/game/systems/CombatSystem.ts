@@ -10,6 +10,7 @@ import {
   type BossId,
   DEFAULT_WEAPON_ID,
   ENEMIES_BY_ID,
+  getCurrencySpriteUrl,
   getWeaponDef,
   INGREDIENTS,
   INGREDIENTS_BY_ID,
@@ -184,6 +185,7 @@ export interface CombatStepCallbacks {
       targetKey?: string;
       numericValue?: number;
       prefix?: string;
+      iconUrl?: string;
     },
   ) => void;
 }
@@ -973,9 +975,9 @@ export class CombatSystem implements IGameSystem {
     callbacks.onFloatingText(
       chest.x,
       chest.y - chest.radius - 10,
-      chest.isBigChest ? `👑 大宝箱 +${chest.greenGems} 💎绿宝石` : `+${chest.greenGems} 💎绿宝石`,
+      chest.isBigChest ? `👑 大宝箱 +${chest.greenGems}` : `+${chest.greenGems}`,
       '#4ade80',
-      { isCrit: chest.isBigChest },
+      { isCrit: chest.isBigChest, iconUrl: getCurrencySpriteUrl('greenGems') },
     );
     if (chest.isBigChest) {
       callbacks.onSpiceBagCollected?.(2);
@@ -1160,7 +1162,8 @@ export class CombatSystem implements IGameSystem {
             callbacks.onSpiceBagCollected?.(bag.quantity);
           }
         }
-        // Gently herd all living enemies in the room toward the player (respecting a safe stop distance)
+        // Smoothly pull all living enemies in the room toward the player over 0.36s.
+        // Peaceful (0 contactDamage) monsters are pulled right onto/around the chef for satisfying cleaves.
         const targetX = playerPos?.x ?? curio.x;
         const targetY = playerPos?.y ?? curio.y;
         const playerRadius = playerPos?.radius ?? 20;
@@ -1172,35 +1175,46 @@ export class CombatSystem implements IGameSystem {
         const maxY = layout
           ? (layout.walkableMaxY ?? layout.height - layout.wallThickness)
           : Infinity;
+        const pullDurationSec = 0.36;
         let pulledCount = 0;
         for (const enemy of this.enemies) {
           if (enemy.hp <= 0) continue;
           const dx = targetX - enemy.x;
           const dy = targetY - enemy.y;
           const dist = Math.hypot(dx, dy);
-          const safeStopDist = Math.max(92, playerRadius + enemy.radius + 48);
-          if (dist <= safeStopDist) continue;
-          const maxPull = enemy.isBoss ? 60 : 120;
-          const pullDist = Math.min(maxPull, dist - safeStopDist);
+          const stopDist =
+            enemy.contactDamage > 0
+              ? Math.max(62, playerRadius + enemy.radius + 18)
+              : Math.max(22, playerRadius + enemy.radius * 0.35);
+          if (dist <= stopDist) continue;
+          const maxPull = enemy.isBoss ? 110 : 240;
+          const pullDist = Math.min(maxPull, dist - stopDist);
           if (pullDist <= 1) continue;
           const nx = dx / dist;
           const ny = dy / dist;
-          const nextX = enemy.x + nx * pullDist;
-          const nextY = enemy.y + ny * pullDist;
-          enemy.x = Math.max(minX + enemy.radius, Math.min(maxX - enemy.radius, nextX));
-          enemy.y = Math.max(minY + enemy.radius, Math.min(maxY - enemy.radius, nextY));
-          // Slight inward momentum impulse for smooth visual follow-through
-          enemy.knockbackVx += nx * 90;
-          enemy.knockbackVy += ny * 90;
+          const destX = Math.max(
+            minX + enemy.radius,
+            Math.min(maxX - enemy.radius, enemy.x + nx * pullDist),
+          );
+          const destY = Math.max(
+            minY + enemy.radius,
+            Math.min(maxY - enemy.radius, enemy.y + ny * pullDist),
+          );
+          enemy.magnetPullStartX = enemy.x;
+          enemy.magnetPullStartY = enemy.y;
+          enemy.magnetPullTargetX = destX;
+          enemy.magnetPullTargetY = destY;
+          enemy.magnetPullDurationSec = pullDurationSec;
+          enemy.magnetPullTimerSec = pullDurationSec;
           pulledCount += 1;
           callbacks.onParticles?.({
             x: enemy.x,
             y: enemy.y,
             color: '#5eead4',
-            count: 5,
-            speed: 90,
-            size: 3.5,
-            lifeSec: 0.32,
+            count: 6,
+            speed: 105,
+            size: 3.6,
+            lifeSec: 0.34,
             shape: 'spark',
           });
         }

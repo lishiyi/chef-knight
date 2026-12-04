@@ -1,6 +1,6 @@
 import { MOVE_SPEED_MULT_MAX, MOVE_SPEED_MULT_MIN, TIME_SCALE_OPTIONS } from '@/config/constants';
 import { FEATURE_FLAG_META } from '@/config/featureFlags';
-import { ACHIEVEMENTS, BIOMES, RECIPES } from '@/data';
+import { ACHIEVEMENTS, BIOMES, getCurrencySpriteUrl, RECIPES } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
 import type { DebugActions } from './debugActions';
 
@@ -335,9 +335,14 @@ export function DebugPanel({ open, onClose, snapshot, actions }: DebugPanelProps
             <button
               type="button"
               onClick={() => actions.grantCurrency('greenGems', 10)}
-              className="rounded border border-emerald-700/60 bg-emerald-950/40 px-1.5 py-1.5 text-[11px] text-emerald-200"
+              className="flex items-center justify-center gap-1 rounded border border-emerald-700/60 bg-emerald-950/40 px-1.5 py-1.5 text-[11px] text-emerald-200"
             >
-              +10 💎
+              <span>+10</span>
+              <img
+                src={getCurrencySpriteUrl('greenGems')}
+                alt="绿宝石"
+                className="h-3.5 w-3.5 object-contain"
+              />
             </button>
             <button
               type="button"

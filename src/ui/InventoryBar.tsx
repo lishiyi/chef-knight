@@ -76,7 +76,7 @@ export const InventoryBar = memo(
           data-testid="inventory-bar"
           className={`pointer-events-auto flex flex-col ${
             isDungeon
-              ? 'fixed top-[max(2.9rem,calc(env(safe-area-inset-top)+2.65rem))] right-[max(6.0rem,calc(env(safe-area-inset-right)+5.7rem))] z-30 items-end'
+              ? 'fixed top-[max(5.35rem,calc(env(safe-area-inset-top)+5.15rem))] right-[max(0.5rem,env(safe-area-inset-right))] z-30 items-end'
               : inlineKitchenPill
                 ? 'relative z-30 shrink-0 items-center'
                 : 'fixed top-[max(3.15rem,calc(env(safe-area-inset-top)+2.85rem))] left-1/2 z-30 -translate-x-1/2 items-center'
