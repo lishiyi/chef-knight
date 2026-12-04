@@ -144,6 +144,9 @@ export interface CombatStepCallbacks {
     aimAngleRad: number;
     arcRad: number;
     range: number;
+    color?: string;
+    shape?: 'cone' | 'corridor' | 'circle';
+    corridorHalfWidth?: number;
     isCrit?: boolean;
   }) => void;
   readonly onDecal?: (options: {
@@ -595,7 +598,7 @@ export class CombatSystem implements IGameSystem {
     for (let i = this.enemies.length - 1; i >= 0; i -= 1) {
       const enemy = this.enemies[i]!;
       this.enemies.splice(i, 1);
-      callbacks.onFloatingText(enemy.x, enemy.y - enemy.radius - 6, `-${enemy.hp}`, '#fef08a');
+      callbacks.onFloatingText(enemy.x, enemy.y - enemy.radius - 6, `${enemy.hp}`, '#fef08a');
       this.eventBus?.emit('enemy:killed', {
         enemyId: enemy.defId,
         biomeId,
@@ -909,9 +912,9 @@ export class CombatSystem implements IGameSystem {
     callbacks.onFloatingText(
       chest.x,
       chest.y - chest.radius - 12,
-      `-${applied}`,
+      `${applied}`,
       chest.isBigChest ? '#fde047' : '#86efac',
-      { targetKey: chest.id, numericValue: applied, prefix: '-' },
+      { targetKey: chest.id, numericValue: applied, prefix: '' },
     );
     callbacks.onParticles?.({
       x: chest.x,
@@ -1297,7 +1300,7 @@ export class CombatSystem implements IGameSystem {
       lifeSec: 0.35,
       shape: 'spark',
     });
-    callbacks.onFloatingText(player.x, player.y - player.radius - 10, `-${amount}`, '#fda4af');
+    callbacks.onFloatingText(player.x, player.y - player.radius - 10, `${amount}`, '#fda4af');
     return this.playerHealth.current <= 0;
   }
 
@@ -1510,13 +1513,13 @@ export class CombatSystem implements IGameSystem {
     callbacks.onFloatingText(
       enemy.x,
       enemy.y - enemy.radius - 6,
-      finalCrit ? `-${appliedDamage}!` : `-${appliedDamage}`,
+      finalCrit ? `${appliedDamage}!` : `${appliedDamage}`,
       displayColor,
       {
         isCrit: finalCrit,
         targetKey: enemy.id,
         numericValue: appliedDamage,
-        prefix: '-',
+        prefix: '',
       },
     );
 
@@ -1860,7 +1863,10 @@ export class CombatSystem implements IGameSystem {
       y: player.y,
       aimAngleRad: player.aimAngleRad,
       arcRad: (effectiveArcDeg * Math.PI) / 180,
-      range: effectiveRange,
+      range: effectiveGeometry.range,
+      color: isBlazingWhirlwind ? '#fb923c' : weapon.visual.primaryColor,
+      shape: effectiveGeometry.kind,
+      corridorHalfWidth: effectiveGeometry.corridorHalfWidth,
       isCrit: isMultiCleave || isBlazingWhirlwind,
     });
 

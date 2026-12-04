@@ -50,6 +50,8 @@ export interface SlashTrailEffect {
   arcRad: number;
   range: number;
   color: string;
+  shape: 'cone' | 'corridor' | 'circle';
+  corridorHalfWidth: number;
   isCrit: boolean;
   remainingSec: number;
   durationSec: number;
@@ -134,7 +136,7 @@ export class EffectsRenderer {
         ) {
           const mergedVal = existing.numericValue + options.numericValue;
           existing.numericValue = mergedVal;
-          const prefix = options.prefix ?? existing.prefix ?? '-';
+          const prefix = options.prefix ?? existing.prefix ?? '';
           existing.isCrit = existing.isCrit || isCrit;
           existing.text = existing.isCrit
             ? `${prefix}${Math.round(mergedVal)}!`
@@ -272,7 +274,7 @@ export class EffectsRenderer {
     );
   }
 
-  /** Spawns a glowing tapered cleaver slash arc trail that lingers smoothly after a swing. */
+  /** Spawns a glowing weapon-matched slash trail (cone arc, piercing corridor streaks, or 360° ring). */
   spawnSlashTrail(options: {
     x: number;
     y: number;
@@ -280,6 +282,8 @@ export class EffectsRenderer {
     arcRad: number;
     range: number;
     color?: string;
+    shape?: 'cone' | 'corridor' | 'circle';
+    corridorHalfWidth?: number;
     isCrit?: boolean;
     durationSec?: number;
   }): void {
@@ -294,6 +298,8 @@ export class EffectsRenderer {
       arcRad: options.arcRad,
       range: options.range,
       color: options.color ?? (options.isCrit ? '#fde047' : '#fff7ed'),
+      shape: options.shape ?? (options.arcRad >= Math.PI * 1.95 ? 'circle' : 'cone'),
+      corridorHalfWidth: options.corridorHalfWidth ?? 24,
       isCrit: Boolean(options.isCrit),
       remainingSec: durationSec,
       durationSec,
@@ -515,36 +521,80 @@ export class EffectsRenderer {
   }
 
   render(ctx: CanvasRenderingContext2D): void {
-    // 1) Sweeping tapered slash trails
+    // 1) Weapon-matched sweeping slash trails (corridor streaks / 360° ember ring / colored cone crescent)
     if (this.slashTrails.length > 0) {
       const useAdditive = QUALITY_CAPS[this.quality].additive;
       ctx.save();
       if (useAdditive) {
         ctx.globalCompositeOperation = 'lighter';
       }
+      ctx.lineCap = 'round';
       for (let i = 0; i < this.slashTrails.length; i += 1) {
         const t = this.slashTrails[i]!;
         const ratio = Math.max(0, Math.min(1, t.remainingSec / t.durationSec));
+        const outerR = t.range * (0.94 + (1 - ratio) * 0.08);
+
+        if (t.shape === 'corridor') {
+          // Piercing golden/weapon-tinted thrust streaks along corridor (never a white polar fan!)
+          const halfW = Math.max(16, t.corridorHalfWidth);
+          const leadX = outerR * (0.35 + (1 - ratio) * 0.65);
+          const tailX = Math.max(8, leadX - outerR * 0.68);
+          ctx.save();
+          ctx.translate(t.x, t.y);
+          ctx.rotate(t.aimAngleRad);
+
+          // Center glowing spear streak
+          ctx.globalAlpha = ratio * (t.isCrit ? 0.62 : 0.44);
+          ctx.strokeStyle = t.color;
+          ctx.lineWidth = (t.isCrit ? 8.5 : 6) * ratio;
+          ctx.beginPath();
+          ctx.moveTo(tailX, 0);
+          ctx.lineTo(outerR, 0);
+          ctx.stroke();
+
+          // Flanking velocity streaks along corridor edges
+          ctx.globalAlpha = ratio * 0.34;
+          ctx.lineWidth = (t.isCrit ? 3.4 : 2.2) * ratio;
+          ctx.beginPath();
+          ctx.moveTo(tailX + 10, -halfW * 0.56);
+          ctx.lineTo(outerR - 12, -halfW * 0.32);
+          ctx.moveTo(tailX + 10, halfW * 0.56);
+          ctx.lineTo(outerR - 12, halfW * 0.32);
+          ctx.stroke();
+
+          ctx.restore();
+          continue;
+        }
+
+        if (t.shape === 'circle') {
+          // 360° full ember ring shimmer in weapon color (never a partial white fan!)
+          ctx.globalAlpha = ratio * (t.isCrit ? 0.52 : 0.36);
+          ctx.strokeStyle = t.color;
+          ctx.lineWidth = (t.isCrit ? 12 : 8.5) * ratio;
+          ctx.beginPath();
+          ctx.arc(t.x, t.y, outerR - 3, 0, Math.PI * 2);
+          ctx.stroke();
+          continue;
+        }
+
+        // Cone weapons: subtle weapon-colored crescent glow (no blinding pure-white fan overriding weapon VFX)
         const halfArc = t.arcRad * 0.5;
         const startA = t.aimAngleRad - halfArc;
         const endA = t.aimAngleRad + halfArc;
-        const outerR = t.range * (0.94 + (1 - ratio) * 0.08);
 
-        // Outer soft colored arc
-        ctx.globalAlpha = ratio * (t.isCrit ? 0.58 : 0.42);
+        ctx.globalAlpha = ratio * (t.isCrit ? 0.48 : 0.32);
         ctx.strokeStyle = t.color;
-        ctx.lineCap = 'round';
-        ctx.lineWidth = (t.isCrit ? 18 : 13) * ratio;
+        ctx.lineWidth = (t.isCrit ? 13 : 9.5) * ratio;
         ctx.beginPath();
-        ctx.arc(t.x, t.y, outerR - 4, startA, endA);
+        ctx.arc(t.x, t.y, outerR - 3, startA, endA);
         ctx.stroke();
 
-        // Crisp hot white blade edge
-        ctx.globalAlpha = ratio * 0.78;
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = (t.isCrit ? 6 : 4) * ratio;
+        // Delicate inner sheen matching weapon color (only bright cream on starter spatula)
+        ctx.globalAlpha = ratio * 0.38;
+        ctx.strokeStyle = t.color;
+        ctx.lineWidth = (t.isCrit ? 4.2 : 2.8) * ratio;
         ctx.beginPath();
-        ctx.arc(t.x, t.y, outerR, startA + halfArc * 0.15, endA);
+        ctx.arc(t.x, t.y, outerR, startA + halfArc * 0.12, endA - halfArc * 0.12);
         ctx.stroke();
       }
       ctx.restore();

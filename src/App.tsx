@@ -448,7 +448,6 @@ export function App() {
             <ResultScreen
               snapshot={snapshot}
               onReturnToKitchen={() => engine.goToScene('kitchen')}
-              onOpenQuests={() => engine.openModal('quests')}
               onTallyTick={() => engine.sound.play('coin', { volumeScale: 0.42 })}
             />
           </Suspense>

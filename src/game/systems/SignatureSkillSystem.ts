@@ -208,6 +208,8 @@ export class SignatureSkillSystem {
       aimAngleRad: player.aimAngleRad,
       arcRad: (waveArcDeg * Math.PI) / 180,
       range: waveRange,
+      color: '#7dd3fc',
+      shape: 'cone',
       isCrit: true,
     });
     callbacks.onShockwave?.({

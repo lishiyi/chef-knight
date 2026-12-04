@@ -108,19 +108,11 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     // Regression guard for IMG_9202.PNG: zero floating InventoryBar or mobile-kitchen-pill-row on Result screen!
     await expect(page.getByTestId('inventory-toggle-btn')).toHaveCount(0);
     await expect(page.getByTestId('mobile-kitchen-pill-row')).toHaveCount(0);
-    // Phase 3B.7: Skill upgrades happen strictly in the Kitchen (no quick-skills button on Result screen)
+    // Phase 3B.7: Skill upgrades and quest claims happen strictly in the Kitchen (no quick buttons on Result screen)
     await expect(page.getByTestId('result-quick-skills')).toHaveCount(0);
+    await expect(page.getByTestId('result-quick-quests')).toHaveCount(0);
     if (SCREENSHOT_DIR) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_result_kitchen_only.png') });
-    }
-
-    const quickQuestsBtn = page.getByTestId('result-quick-quests');
-    if (await quickQuestsBtn.isVisible()) {
-      await quickQuestsBtn.click();
-      await expect(page.getByTestId('quest-modal')).toBeVisible();
-      await page.keyboard.press('Escape');
-      await expect(page.getByTestId('quest-modal')).toBeHidden();
-      await expect(resultScreen).toBeVisible();
     }
 
     await resultScreen.getByRole('button', { name: /返回厨房煮菜/ }).click();

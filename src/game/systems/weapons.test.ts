@@ -546,4 +546,104 @@ describe('Phase 3A: 6-Weapon Equippable Arsenal & AI Balance Parity', () => {
       }),
     ).toBe(true);
   });
+
+  it('emits weapon-accurate slash trail shapes/colors (no white fan) and plain damage numbers without minus sign', () => {
+    const stats = computeEffectiveStats({});
+    const layout = getDungeonLayout('fungal_foyer', 1);
+
+    const expectedCases: Array<{
+      weaponId: 'skewer_lance' | 'cast_iron_wok' | 'butcher_cleaver';
+      shape: 'corridor' | 'circle' | 'cone';
+    }> = [
+      { weaponId: 'skewer_lance', shape: 'corridor' },
+      { weaponId: 'cast_iron_wok', shape: 'circle' },
+      { weaponId: 'butcher_cleaver', shape: 'cone' },
+    ];
+
+    for (const testCase of expectedCases) {
+      const combat = new CombatSystem();
+      combat.resetRun();
+      combat.setEquippedWeapon(testCase.weaponId);
+      combat.syncPlayerStats(stats, 1, false, 1);
+      combat.enemies.push({
+        id: `dummy_${testCase.weaponId}`,
+        defId: 'puffshroom',
+        x: 460,
+        y: 360,
+        vx: 0,
+        vy: 0,
+        knockbackVx: 0,
+        knockbackVy: 0,
+        radius: 18,
+        hp: 999,
+        maxHp: 999,
+        contactDamage: 0,
+        moveSpeed: 0,
+        hitFlashTimerSec: 0,
+        aiTimerSec: 2,
+        spawnedChildrenCount: 0,
+        chargePhase: 'idle',
+        chargeDirX: 0,
+        chargeDirY: 1,
+        spawnAgeSec: 1,
+      });
+
+      const trails: Array<{ color?: string; shape?: string }> = [];
+      const dmgTexts: Array<{ text: string; prefix?: string }> = [];
+      combat.stepCombat({
+        dtSec: 0.05,
+        player: {
+          x: 400,
+          y: 360,
+          vx: 0,
+          vy: 0,
+          radius: 18,
+          aimAngleRad: 0,
+          isMoving: false,
+          mouseWorldX: 460,
+          mouseWorldY: 360,
+        },
+        layout,
+        biomeId: 'fungal_foyer',
+        stats,
+        attackRequested: true,
+        godMode: true,
+        oneHitKill: false,
+        dropRateMult: 1,
+        callbacks: {
+          onLootPicked: () => {},
+          onEnemyDefeated: () => {},
+          onSpawnerEmitChild: () => {},
+          onSignatureTriggered: () => {},
+          onHitStop: () => {},
+          onPlaySfx: () => {},
+          onCameraShake: () => {},
+          onChestOpened: () => {},
+          onScrollCollected: () => {},
+          onSpiceBagCollected: () => {},
+          onSlashTrail: (opts) => {
+            trails.push({ color: opts.color, shape: opts.shape });
+          },
+          onFloatingText: (_x, _y, text, _color, meta) => {
+            if (typeof meta?.numericValue === 'number') {
+              dmgTexts.push({ text, prefix: meta.prefix });
+            }
+          },
+        },
+        rng: () => 0.5,
+      });
+
+      expect(trails.length).toBeGreaterThan(0);
+      expect(trails[0]?.shape).toBe(testCase.shape);
+      expect(trails[0]?.color).toBe(getWeaponDef(testCase.weaponId).visual.primaryColor);
+      expect(trails[0]?.color).not.toBe('#ffffff');
+
+      expect(dmgTexts.length).toBeGreaterThan(0);
+      for (const entry of dmgTexts) {
+        expect(entry.text.startsWith('-')).toBe(false);
+        expect(entry.text).toMatch(/^\d+!?$/);
+        expect(entry.prefix).toBe('');
+      }
+    }
+  });
 });
