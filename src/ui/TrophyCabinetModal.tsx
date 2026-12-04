@@ -131,13 +131,9 @@ export function TrophyCabinetModal({
                       <h3 className="truncate text-xs font-black text-amber-100">
                         {biome.nameZh}
                       </h3>
-                      {isBiomeComplete ? (
+                      {isBiomeComplete && (
                         <span className="shrink-0 rounded-full border border-amber-300/75 bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-black text-amber-200">
                           ✨ 套装已激活
-                        </span>
-                      ) : (
-                        <span className="hidden truncate text-[9px] font-bold text-amber-200/50 sm:inline">
-                          集齐 4/4 激活套装
                         </span>
                       )}
                     </div>

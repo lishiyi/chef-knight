@@ -54,9 +54,9 @@ const BRANCH_META: Record<
     strokeHex: '#38bdf8',
   },
   left: {
-    title: '⬅️ 左方 · 调味台 (×3) 与美食帝国',
+    title: '⬅️ 左方 · 调味台 (×2) 与美食帝国',
     shortLabel: '⬅️ 调味 · 帝国',
-    subtitle: '解锁秘制调味台 (3×)、丰收掉率、星级与美食帝国高额溢价',
+    subtitle: '解锁秘制调味台 (2×)、丰收掉率、星级与美食帝国高额溢价',
     badge: 'bg-[#dcfce7] text-[#14532d] border-[#15803d]',
     strokeHex: '#34d399',
   },
@@ -587,12 +587,12 @@ export const SkillTreeModal = memo(function SkillTreeModal({
             <span>🌶️ 秘制调味台</span>
             <span className="text-right text-[#b45309]">
               {effectiveStats.seasoningUnlocked
-                ? `已解锁 (×${3 + effectiveStats.masterSpiceLevel * 0.5})`
+                ? `已解锁 (×${2 + effectiveStats.masterSpiceLevel * 0.25})`
                 : '未解锁'}
             </span>
-            <span>🍲 每锅产量</span>
+            <span>🍲 烹煮速率</span>
             <span className="text-right text-[#9a3412]">
-              ×{effectiveStats.cauldronBatchSize} 碗
+              {Math.round(effectiveStats.cookSpeedMult * 100)}%
             </span>
             <span>👺 哥布林帮手</span>
             <span className="text-right text-[#15803d]">

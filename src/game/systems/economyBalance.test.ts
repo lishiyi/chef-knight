@@ -162,9 +162,9 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
     expect(baseStats.dishPriceMult).toBeCloseTo(7.0, 5);
     expect(grandStats.dishPriceMult).toBeCloseTo(11.0, 5);
     expect(grandStats.dishPriceMult).toBeGreaterThan(baseStats.dishPriceMult);
-    expect(grandStats.cauldronBatchSize).toBe(2);
+    expect(grandStats.cauldronBatchSize).toBe(1);
     expect(grandStats.cauldronBonusDishChance).toBeCloseTo(0.4, 5);
-    expect(baseStats.cauldronBatchSize).toBe(2);
+    expect(baseStats.cauldronBatchSize).toBe(1);
 
     // Clean M-scale gold sink (10-biome compatible): Ch1 ~7.71M G, Ch2 ~112M G (zero B-scale in B1-B6)
     expect(baseGoldTotal).toBeGreaterThan(5_000_000);

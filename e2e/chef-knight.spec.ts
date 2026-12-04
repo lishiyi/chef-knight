@@ -475,18 +475,24 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     expect(mStripBox).not.toBeNull();
     expect(mNoticeBox!.y).toBeGreaterThan(mStripBox!.y + mStripBox!.height + 20);
 
-    // Assert mobile dungeon backpack button sits cleanly to the LEFT of the minimap with zero overlap!
+    // Assert mobile dungeon backpack button sits cleanly to the LEFT of the minimap (when 1–2 side rooms rolled) with zero overlap!
     const mBagBox = await page.getByTestId('inventory-toggle-btn').boundingBox();
-    const mMiniBox = await page.getByTestId('hud-dungeon-minimap').boundingBox();
     expect(mBagBox).not.toBeNull();
-    expect(mMiniBox).not.toBeNull();
-    const overlapsHoriz =
-      mBagBox!.x < mMiniBox!.x + mMiniBox!.width &&
-      mBagBox!.x + mBagBox!.width > mMiniBox!.x;
-    const overlapsVert =
-      mBagBox!.y < mMiniBox!.y + mMiniBox!.height &&
-      mBagBox!.y + mBagBox!.height > mMiniBox!.y;
-    expect(overlapsHoriz && overlapsVert).toBe(false);
+    const mMiniVisible = await page
+      .getByTestId('hud-dungeon-minimap')
+      .isVisible()
+      .catch(() => false);
+    if (mMiniVisible) {
+      const mMiniBox = await page.getByTestId('hud-dungeon-minimap').boundingBox();
+      expect(mMiniBox).not.toBeNull();
+      const overlapsHoriz =
+        mBagBox!.x < mMiniBox!.x + mMiniBox!.width &&
+        mBagBox!.x + mBagBox!.width > mMiniBox!.x;
+      const overlapsVert =
+        mBagBox!.y < mMiniBox!.y + mMiniBox!.height &&
+        mBagBox!.y + mBagBox!.height > mMiniBox!.y;
+      expect(overlapsHoriz && overlapsVert).toBe(false);
+    }
     if (SCREENSHOT_DIR) {
       await page.screenshot({
         path: path.join(SCREENSHOT_DIR, 'e2e_mobile_dungeon_minimap.png'),
@@ -554,16 +560,20 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     await page.getByTestId('debug-spawn-curio').click();
     await page.keyboard.press('Backquote');
     await page.waitForTimeout(350);
-    // Verify 3×3 multi-room parchment minimap is visible with Hub + 2 side rooms and never overlaps status strip
+    // Verify multi-room minimap (when 1–2 random side rooms spawn) shows 2–3 rooms and never overlaps status strip
     const minimap = page.getByTestId('hud-dungeon-minimap');
-    await expect(minimap).toBeVisible();
-    await expect(page.getByTestId('hud-current-room-label')).toContainText('主战厅');
-    await expect(minimap.locator('[data-testid^="minimap-room-"]')).toHaveCount(3);
-    const minimapBox = await minimap.boundingBox();
-    const stripBoxBefore = await page.getByTestId('dungeon-status-strip').boundingBox();
-    expect(minimapBox).not.toBeNull();
-    expect(stripBoxBefore).not.toBeNull();
-    expect(minimapBox!.x).toBeGreaterThanOrEqual(stripBoxBefore!.x + stripBoxBefore!.width - 2);
+    const minimapVisible = await minimap.isVisible().catch(() => false);
+    if (minimapVisible) {
+      await expect(page.getByTestId('hud-current-room-label')).toContainText('主战厅');
+      const roomCount = await minimap.locator('[data-testid^="minimap-room-"]').count();
+      expect(roomCount).toBeGreaterThanOrEqual(2);
+      expect(roomCount).toBeLessThanOrEqual(3);
+      const minimapBox = await minimap.boundingBox();
+      const stripBoxBefore = await page.getByTestId('dungeon-status-strip').boundingBox();
+      expect(minimapBox).not.toBeNull();
+      expect(stripBoxBefore).not.toBeNull();
+      expect(minimapBox!.x).toBeGreaterThanOrEqual(stripBoxBefore!.x + stripBoxBefore!.width - 2);
+    }
     if (SCREENSHOT_DIR) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_dungeon_curio.png') });
     }
@@ -899,6 +909,9 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText('+1%');
     await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText('+1s');
     await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText('1/6');
+    await expect(page.getByTestId('trophy-shelf-seafood_sewers')).not.toContainText(
+      '集齐 4/4',
+    );
 
     // Verify all 24 WebP trophy images decode cleanly
     await expect
@@ -1082,11 +1095,24 @@ test.describe('Chef Knight Headless Browser E2E', () => {
       });
     }
 
-    // 2) Mobile landscape 844x390: Critic collapses to compact pill and expands cleanly on click
+    // 2) Mobile landscape 844x390: Kitchen top bar fits 100% without horizontal scrolling, and Critic toggle sits top-center clear of Dungeon Archway
     await page.setViewportSize({ width: 844, height: 390 });
     await page.waitForTimeout(180);
+    const topBarOverflow = await page
+      .getByTestId('kitchen-top-actions')
+      .evaluate((el) => ({
+        scrollWidth: el.scrollWidth,
+        clientWidth: el.clientWidth,
+      }));
+    expect(topBarOverflow.scrollWidth).toBeLessThanOrEqual(
+      topBarOverflow.clientWidth + 1,
+    );
     const mobileToggle = page.getByTestId('gourmet-critic-mobile-toggle');
     await expect(mobileToggle).toBeVisible();
+    const toggleBox = await mobileToggle.boundingBox();
+    expect(toggleBox).not.toBeNull();
+    // Sits in top-center open wall zone, completely clear of right-side Dungeon Archway (x >= 680)
+    expect(toggleBox!.x + toggleBox!.width).toBeLessThan(665);
     await mobileToggle.click();
     await expect(criticCard).toBeVisible();
     const mBox = await criticCard.boundingBox();

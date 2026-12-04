@@ -17,14 +17,42 @@ function createMemoryStorage(): StorageBackend {
   };
 }
 
-describe('Phase 2A: Multi-Room Dungeon Exploration (4-Directional Exits, Side Chambers & Minimap)', () => {
-  it('generates 1 hub + 2 distinct cardinal side rooms per layer with reciprocal exits, +4s first-visit bonus, and persistent room state', () => {
+describe('Phase 2A/2E: Multi-Room Dungeon Exploration (Random 0–2 Side Chambers, Reciprocal Exits & Minimap)', () => {
+  it('randomly generates 0, 1, or 2 West/East side chambers per layer and supports full explore/clear/seal loop', () => {
     const engine = new GameEngine(
       new SaveManager('test_multiroom_core', createMemoryStorage()),
     );
     engine.setGodMode(true);
     engine.goToScene('kitchen');
-    engine.goToScene('dungeon');
+
+    // Verify random 0, 1, and 2 side-room counts all occur naturally across runs (and never > 2 or south doors)
+    const observedCounts = new Set<number>();
+    let foundTwoRoomRun = false;
+    for (let attempt = 0; attempt < 60; attempt += 1) {
+      engine.goToScene('dungeon');
+      const exits = engine.getCurrentRoomExits();
+      expect(exits.length).toBeGreaterThanOrEqual(0);
+      expect(exits.length).toBeLessThanOrEqual(2);
+      for (const ex of exits) {
+        expect(ex.direction === 'west' || ex.direction === 'east').toBe(true);
+      }
+      observedCounts.add(exits.length);
+      if (exits.length === 2 && observedCounts.size === 3) {
+        foundTwoRoomRun = true;
+        break;
+      }
+      engine.goToScene('kitchen');
+    }
+    expect(observedCounts.has(0)).toBe(true);
+    expect(observedCounts.has(1)).toBe(true);
+    expect(observedCounts.has(2)).toBe(true);
+    if (!foundTwoRoomRun) {
+      for (let i = 0; i < 40; i += 1) {
+        engine.goToScene('kitchen');
+        engine.goToScene('dungeon');
+        if (engine.getCurrentRoomExits().length === 2) break;
+      }
+    }
 
     const startSnap = engine.getSnapshot();
     expect(startSnap.run.roomMap.currentRoomId).toBe('hub');
@@ -40,7 +68,7 @@ describe('Phase 2A: Multi-Room Dungeon Exploration (4-Directional Exits, Side Ch
     expect(dirSet.has('east')).toBe(true);
     expect(dirSet.has('south')).toBe(false);
 
-    // Layer 1 always pairs 1 treasure + 1 curio side room
+    // Layer 1 2-room roll pairs 1 treasure + 1 curio side room
     const sideKinds = new Set(hubExits.map((e) => e.targetKind));
     expect(sideKinds.has('treasure')).toBe(true);
     expect(sideKinds.has('curio')).toBe(true);
@@ -107,7 +135,11 @@ describe('Phase 2A: Multi-Room Dungeon Exploration (4-Directional Exits, Side Ch
     );
     engine.setGodMode(true);
     engine.goToScene('kitchen');
-    engine.goToScene('dungeon');
+    for (let i = 0; i < 30; i += 1) {
+      engine.goToScene('dungeon');
+      if (engine.getCurrentRoomExits().length >= 1) break;
+      engine.goToScene('kitchen');
+    }
 
     const firstDoor = engine.getCurrentRoomExits()[0]!;
     expect(engine.enterAdjacentRoom(firstDoor.direction)).toBe(true);

@@ -444,13 +444,13 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     expect(engine.triggerServeNow()).toBe(true);
     const seasonedPayout =
       engine.getSnapshot().currencies.gold - goldBeforeSeasoned;
-    expect(seasonedPayout).toBe(unseasonedPayout * 3);
+    expect(seasonedPayout).toBe(unseasonedPayout * 2);
 
-    // 5) Maxed skills activate portalQuotaMult (capped >= 0.75), cauldronBatchSize, signaturePowerMult & additive culinary empire
+    // 5) Maxed skills activate portalQuotaMult (capped >= 0.75), non-doubling cauldronBatchSize=1, signaturePowerMult & additive culinary empire
     engine.maxAllSkills();
     const maxed = engine.getSnapshot().effectiveStats;
     expect(maxed.portalQuotaMult).toBeCloseTo(0.8, 5);
-    expect(maxed.cauldronBatchSize).toBe(2);
+    expect(maxed.cauldronBatchSize).toBe(1);
     expect(maxed.cauldronBonusDishChance).toBeCloseTo(0.4, 5);
     expect(maxed.signaturePowerMult).toBeGreaterThanOrEqual(1.5);
     expect(maxed.signaturePowerMult).toBeLessThan(2.0);

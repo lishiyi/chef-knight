@@ -2891,8 +2891,23 @@ export class GameEngine {
         dishPriceMult: this.effectiveStats.dishPriceMult,
         seasoningUnlocked: this.effectiveStats.seasoningUnlocked,
         seasoningState: this.saveData,
-        onAutoFallbackRecipe: () => {
+        onAutoFallbackRecipe: (fallbackId) => {
+          if (
+            fallbackId &&
+            this.saveData.selectedRecipeId !== fallbackId &&
+            this.saveData.unlockedRecipes.includes(fallbackId)
+          ) {
+            this.saveData.selectedRecipeId = fallbackId;
+            this.saveManager.markDirty();
+            const fallbackDef = RECIPES_BY_ID.get(fallbackId);
+            if (fallbackDef) {
+              this.showNotice(
+                `🍲 原菜食材已用尽，大锅已自动切至「${fallbackDef.nameZh}」`,
+              );
+            }
+          }
           this.kitchenCacheDirty = true;
+          this.markSnapshotDirty();
         },
         callbacks: {
           onCookStarted: (recipe) => this.handleCookStarted(recipe),
@@ -3212,30 +3227,33 @@ export class GameEngine {
     this.roomTransitionCooldownSec = 0.45;
     this.roomTransitionFreezeSec = 0;
 
-    // Always place the 2 side chambers symmetrically on the West & East walls so
-    // no doorway ever spawns on the thin angled bottom wall (in either Hub or Side Rooms)
-    // and painted top-wall sewer pipes/torches remain unobstructed.
+    // Randomly spawn 0, 1, or 2 side chambers per layer (0: 25%, 1: 45%, 2: 30%),
+    // strictly on the West and/or East walls so the thin bottom wall never gets doors.
+    const countRoll = Math.random();
+    const sideCount = countRoll < 0.25 ? 0 : countRoll < 0.7 ? 1 : 2;
     const chosenDirs: RoomExitDirection[] =
-      Math.random() < 0.5 ? ['west', 'east'] : ['east', 'west'];
+      sideCount === 0
+        ? []
+        : sideCount === 1
+          ? [Math.random() < 0.5 ? 'west' : 'east']
+          : Math.random() < 0.5
+            ? ['west', 'east']
+            : ['east', 'west'];
 
-    // Layer 1 always showcases 1 Treasure Room + 1 Curio Shrine; L2-L4 mix Treasure, Curio & Lair
-    const sidePool: ('treasure' | 'curio' | 'lair')[] =
-      layerIndex === 1
-        ? ['treasure', 'curio']
-        : (() => {
-            const all: ('treasure' | 'curio' | 'lair')[] = [
-              'treasure',
-              'curio',
-              'lair',
-            ];
-            for (let i = all.length - 1; i > 0; i -= 1) {
-              const j = Math.floor(Math.random() * (i + 1));
-              const tmp = all[i]!;
-              all[i] = all[j]!;
-              all[j] = tmp;
-            }
-            return [all[0]!, all[1]!];
-          })();
+    // Pick distinct side room themes (L1 favors Treasure/Curio; L2-L4 mix Treasure, Curio & Lair)
+    const sidePool: ('treasure' | 'curio' | 'lair')[] = (() => {
+      const all: ('treasure' | 'curio' | 'lair')[] =
+        layerIndex === 1
+          ? ['treasure', 'curio']
+          : ['treasure', 'curio', 'lair'];
+      for (let i = all.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = all[i]!;
+        all[i] = all[j]!;
+        all[j] = tmp;
+      }
+      return all.slice(0, sideCount);
+    })();
 
     const dirToGrid: Record<RoomExitDirection, readonly [-1 | 0 | 1, -1 | 0 | 1]> = {
       north: [0, -1],
@@ -4296,7 +4314,7 @@ export class GameEngine {
         x: cauldron.x + cauldron.width / 2,
         y: cauldron.y - 18,
         text: bonusProc
-          ? `🔥 冰火加锅 +${batchQty} ${recipe.visual.icon} ${recipe.nameZh}！`
+          ? `🔥 冰火加锅 +1（共 ${batchQty} 碗）${recipe.visual.icon}！`
           : `+${batchQty} ${recipe.visual.icon} ${recipe.nameZh}`,
         color: bonusProc ? '#fb923c' : '#fef08a',
         isCrit: bonusProc,

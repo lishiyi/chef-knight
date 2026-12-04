@@ -114,7 +114,7 @@ export interface KitchenStepCallbacks {
 const BASE_CUSTOMER_RESPAWN_INTERVAL_SEC = 2.4;
 const SERVE_DEBOUNCE_SEC = 0.35;
 const SEASON_DEBOUNCE_SEC = 0.28;
-const SEASONING_VALUE_MULTIPLIER = 3;
+const SEASONING_VALUE_MULTIPLIER = 2;
 export const FEATURED_RECIPE_MULTIPLIER = 1.5;
 export const VIP_CUSTOMER_SPAWN_CHANCE = 0.12;
 export const VIP_CUSTOMER_GOLD_MULTIPLIER = 2.0;
@@ -123,7 +123,7 @@ export const VIP_MAX_PER_DAY = 3;
 const GOBLIN_SLIDE_SPEED = 220;
 
 export function getSeasoningMultiplier(masterSpiceLevel: number = 0): number {
-  return SEASONING_VALUE_MULTIPLIER + Math.max(0, masterSpiceLevel) * 0.5;
+  return SEASONING_VALUE_MULTIPLIER + Math.max(0, masterSpiceLevel) * 0.25;
 }
 
 /** Queue slots positioned in the lower-left foreground in front of the lowered Red-Roof Food Cart (up to 10 goblins during peak rush). */

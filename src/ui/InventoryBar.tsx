@@ -111,7 +111,8 @@ export const InventoryBar = memo(
                         data-testid="dishes-seasoned-badge"
                         className="rounded border border-amber-400/70 bg-amber-300/20 px-1.5 py-0.5 font-mono text-[9px] text-amber-200"
                       >
-                        ✨ ×{snapshot.cooking.seasonedDishCount} (3×)
+                        ✨ ×{snapshot.cooking.seasonedDishCount} (
+                        {2 + snapshot.effectiveStats.masterSpiceLevel * 0.25}×)
                       </span>
                     )}
                   </div>
@@ -196,7 +197,8 @@ export const InventoryBar = memo(
                 className="shrink-0 rounded-lg border border-amber-400 bg-amber-300/20 px-1.5 py-0.5 font-mono text-[10px] font-black text-amber-200"
               >
                 ✨ {locale === 'en' ? 'Seasoned' : '已调味'} ×
-                {snapshot.cooking.seasonedDishCount} (3×)
+                {snapshot.cooking.seasonedDishCount} (
+                {2 + snapshot.effectiveStats.masterSpiceLevel * 0.25}×)
               </span>
             )}
             {dishEntries.map(([recipeId, qty]) => {

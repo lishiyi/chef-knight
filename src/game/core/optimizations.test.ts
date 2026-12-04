@@ -187,11 +187,11 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     }
     expect(engine.getSnapshot().scene).toBe('dungeon');
 
-    // Batch cook quest counting: with maxed cauldronBatchSize (2 bowls/pot), 1 craft increments cook_dishes by 2!
+    // Turbo Heat Pot keeps cauldronBatchSize at 1 (no free doubling) while boosting cook speed
     engine.goToScene('kitchen');
     engine.maxAllSkills();
     const batchSize = engine.getSnapshot().effectiveStats.cauldronBatchSize;
-    expect(batchSize).toBe(2);
+    expect(batchSize).toBe(1);
     const cookQuestBefore = engine
       .getSnapshot()
       .activeQuests.find((q) => q.templateId === 'quest_cook_any');
@@ -204,6 +204,15 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
         Math.min(cookQuestAfter.target, cookQuestBefore.progress + batchSize),
       );
     }
+
+    // Cauldron auto-fallback when ingredients run out MUST sync cooking.activeRecipeId
+    engine.unlockAllRecipes();
+    engine.selectRecipe('tomato_broth');
+    engine.grantDebugIngredient('mushroom', 4);
+    for (let i = 0; i < 20; i += 1) {
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    }
+    expect(engine.getSnapshot().cooking.activeRecipeId).toBe('mushroom_soup');
 
     engine.destroy();
   });
@@ -424,8 +433,8 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     expect(stats.goldenHourLevel).toBe(3);
     expect(stats.masterSpiceLevel).toBe(3);
     expect(stats.runDurationSec).toBe(INITIAL_RUN_DURATION_SEC + 15);
-    expect(getSeasoningMultiplier(0)).toBe(3);
-    expect(getSeasoningMultiplier(3)).toBe(4.5);
+    expect(getSeasoningMultiplier(0)).toBe(2);
+    expect(getSeasoningMultiplier(3)).toBe(2.75);
 
     // 2) Canonical Steam Shared Timer preserves countdown continuously across Layers 1 -> 2 -> 3
     const { storage } = createTrackedStorage();
