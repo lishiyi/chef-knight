@@ -18,7 +18,9 @@ export interface BiomeAtmosphereSpec {
     | 'jungle_fireflies'
     | 'candy_sparkles'
     | 'volcano_embers'
-    | 'freezer_snowflakes';
+    | 'freezer_snowflakes'
+    | 'honey_pollen'
+    | 'starlight_motes';
   /** Screen-space subtle color wash tint for Medium/High quality overlays. */
   readonly overlayTint: string;
   /** World-space additive torch/sluice/lava/aurora lighting points. */
@@ -33,7 +35,9 @@ export interface BiomeAtmosphereSpec {
       | 'jungle'
       | 'candy'
       | 'volcano'
-      | 'freezer';
+      | 'freezer'
+      | 'honey'
+      | 'starlight';
   };
 }
 
@@ -173,6 +177,50 @@ export const BIOME_ATMOSPHERE_SPECS: Readonly<Record<BiomeId, BiomeAtmosphereSpe
       motif: 'freezer',
     },
   },
+  amber_honey_cellar: {
+    particleKind: 'honey_pollen',
+    overlayTint: 'rgba(245, 158, 11, 0.045)',
+    lights: {
+      rgb: '251,191,36',
+      radius: 165,
+      baseAlpha: 0.26,
+      flickerSpeed: 5.6,
+      phaseStep: 1.8,
+      positions: [
+        [0.18, 0.16],
+        [0.5, 0.14],
+        [0.66, 0.14],
+        [0.82, 0.16],
+      ],
+    },
+    obstacleFallback: {
+      baseColor: '#6e4514',
+      topColor: '#b4761e',
+      motif: 'honey',
+    },
+  },
+  starlight_royal_kitchen: {
+    particleKind: 'starlight_motes',
+    overlayTint: 'rgba(139, 92, 246, 0.05)',
+    lights: {
+      rgb: '250,204,21',
+      radius: 155,
+      baseAlpha: 0.24,
+      flickerSpeed: 5.0,
+      phaseStep: 2.1,
+      positions: [
+        [0.15, 0.22],
+        [0.45, 0.18],
+        [0.69, 0.18],
+        [0.88, 0.22],
+      ],
+    },
+    obstacleFallback: {
+      baseColor: '#2e1f63',
+      topColor: '#4c3599',
+      motif: 'starlight',
+    },
+  },
 };
 
 export function drawBiomeAtmosphereParticle(
@@ -231,6 +279,32 @@ export function drawBiomeAtmosphereParticle(
     ctx.moveTo(px + s * 0.65, py - s * 0.65);
     ctx.lineTo(px - s * 0.65, py + s * 0.65);
     ctx.stroke();
+  } else if (kind === 'honey_pollen') {
+    ctx.fillStyle = `rgba(245, 158, 11, ${(0.36 * twinkle).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(px, py, r + 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = `rgba(254, 243, 199, ${(0.85 * twinkle).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(px, py, r * 0.72, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (kind === 'starlight_motes') {
+    ctx.fillStyle =
+      index % 2 === 0
+        ? `rgba(250, 204, 21, ${(0.76 * twinkle).toFixed(2)})`
+        : `rgba(192, 132, 252, ${(0.72 * twinkle).toFixed(2)})`;
+    const s = r + 2.0;
+    ctx.beginPath();
+    ctx.moveTo(px, py - s);
+    ctx.lineTo(px + s * 0.3, py - s * 0.3);
+    ctx.lineTo(px + s, py);
+    ctx.lineTo(px + s * 0.3, py + s * 0.3);
+    ctx.lineTo(px, py + s);
+    ctx.lineTo(px - s * 0.3, py + s * 0.3);
+    ctx.lineTo(px - s, py);
+    ctx.lineTo(px - s * 0.3, py - s * 0.3);
+    ctx.closePath();
+    ctx.fill();
   } else {
     // Candy Caverns: cute twinkling pastel pink & sugar-white 4-point sparkles
     ctx.fillStyle =

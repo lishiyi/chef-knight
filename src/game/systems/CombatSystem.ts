@@ -6,7 +6,9 @@ import {
 } from '@/config/constants';
 import {
   BIOME_BOSSES_BY_ID,
+  DEFAULT_WEAPON_ID,
   ENEMIES_BY_ID,
+  getWeaponDef,
   INGREDIENTS,
   INGREDIENTS_BY_ID,
   NEUTRAL_BLESSING_MODIFIERS,
@@ -16,6 +18,8 @@ import {
   type BiomeId,
   type BossId,
   type SignatureSkillId,
+  type WeaponDef,
+  type WeaponId,
 } from '@/data';
 import type { CombatComponent, HealthComponent } from '@/game/components';
 import type {
@@ -249,6 +253,7 @@ export class CombatSystem implements IGameSystem {
   private spatulaAngleRad = 0;
   private activeMasterSpiceLevel = 0;
   private activeBlessings: AggregatedBlessingModifiers = NEUTRAL_BLESSING_MODIFIERS;
+  private equippedWeapon: WeaponDef = getWeaponDef(DEFAULT_WEAPON_ID);
   private meleeSwingCount = 0;
   private readonly spatulaHitCooldowns = new Map<string, number>();
 
@@ -272,6 +277,28 @@ export class CombatSystem implements IGameSystem {
 
   setActiveBlessings(blessings: AggregatedBlessingModifiers): void {
     this.activeBlessings = blessings;
+  }
+
+  setEquippedWeapon(weaponId: WeaponId): void {
+    this.equippedWeapon = getWeaponDef(weaponId);
+    if (this.comboCount === 0) {
+      this.nextFeverThreshold = this.getFirstFeverThreshold();
+    }
+  }
+
+  getEquippedWeapon(): WeaponDef {
+    return this.equippedWeapon;
+  }
+
+  getFirstFeverThreshold(): number {
+    return Math.max(
+      5,
+      WOK_FEVER_FIRST_THRESHOLD - (this.equippedWeapon.feverThresholdReduction ?? 0),
+    );
+  }
+
+  getComboWindowSec(): number {
+    return WOK_FEVER_COMBO_WINDOW_SEC + (this.equippedWeapon.comboWindowBonusSec ?? 0);
   }
 
   getComboCount(): number {
@@ -330,7 +357,7 @@ export class CombatSystem implements IGameSystem {
     callbacks: CombatStepCallbacks,
   ): void {
     this.comboCount += Math.max(1, increment);
-    this.comboTimerSec = WOK_FEVER_COMBO_WINDOW_SEC;
+    this.comboTimerSec = this.getComboWindowSec();
     if (this.comboCount >= this.nextFeverThreshold) {
       while (this.comboCount >= this.nextFeverThreshold) {
         this.nextFeverThreshold += WOK_FEVER_STEP_THRESHOLD;
@@ -381,6 +408,7 @@ export class CombatSystem implements IGameSystem {
     blessings: AggregatedBlessingModifiers = this.activeBlessings,
   ): void {
     this.activeBlessings = blessings;
+    const weapon = this.equippedWeapon;
     const prevMax = this.playerHealth.max;
     this.playerHealth.max = stats.maxHp;
     if (stats.maxHp > prevMax) {
@@ -392,20 +420,32 @@ export class CombatSystem implements IGameSystem {
       this.playerHealth.current = stats.maxHp;
     }
 
-    let effectiveArc = Math.min(360, stats.attackArcDeg + blessings.arcBonusDeg);
+    let effectiveArc = weapon.forceFullCircle
+      ? 360
+      : Math.max(
+          46,
+          Math.min(360, stats.attackArcDeg + blessings.arcBonusDeg + weapon.arcDeltaDeg),
+        );
     let compactDmgMult = 1;
     let compactRangeBonus = 0;
-    if (compactCone && effectiveArc > COMPACT_CONE_MAX_DEG) {
+    if (compactCone && !weapon.forceFullCircle && effectiveArc > COMPACT_CONE_MAX_DEG) {
       const excessRatio = (effectiveArc - COMPACT_CONE_MAX_DEG) / 135;
       effectiveArc = COMPACT_CONE_MAX_DEG;
       compactDmgMult = 1 + excessRatio * 0.15;
       compactRangeBonus = Math.round(excessRatio * 10);
+    } else if (weapon.forceFullCircle) {
+      const investedArc = stats.attackArcDeg + blessings.arcBonusDeg;
+      if (investedArc > COMPACT_CONE_MAX_DEG) {
+        const excessRatio = Math.min(1.2, (investedArc - COMPACT_CONE_MAX_DEG) / 135);
+        compactDmgMult = 1 + excessRatio * 0.12;
+      }
     }
 
     this.playerCombat.damage = Math.max(
       1,
       Math.round(
         stats.damage *
+          weapon.damageMult *
           compactDmgMult *
           Math.max(1, layerDamageMult) *
           Math.max(0.5, blessings.damageMult) *
@@ -413,12 +453,15 @@ export class CombatSystem implements IGameSystem {
       ),
     );
     this.playerCombat.attackCooldownSec = Math.max(
-      0.16,
-      stats.attackCooldownSec / Math.max(0.5, blessings.attackSpeedMult),
+      0.08,
+      stats.attackCooldownSec /
+        (Math.max(0.5, blessings.attackSpeedMult) * Math.max(0.5, weapon.attackSpeedMult)),
     );
     this.playerCombat.attackArcDeg = effectiveArc;
-    this.playerCombat.attackRange =
-      stats.attackRange + compactRangeBonus + blessings.rangeBonusPx;
+    this.playerCombat.attackRange = Math.max(
+      52,
+      stats.attackRange + compactRangeBonus + blessings.rangeBonusPx + weapon.rangeDeltaPx,
+    );
   }
 
   /**
@@ -540,7 +583,7 @@ export class CombatSystem implements IGameSystem {
     this.comboCount = 0;
     this.comboTimerSec = 0;
     this.feverTimerSec = 0;
-    this.nextFeverThreshold = WOK_FEVER_FIRST_THRESHOLD;
+    this.nextFeverThreshold = this.getFirstFeverThreshold();
 
     this.playerHealth.current = this.playerHealth.max;
     this.playerHealth.invulnerableTimerSec = 0;
@@ -724,7 +767,7 @@ export class CombatSystem implements IGameSystem {
       this.comboTimerSec = Math.max(0, this.comboTimerSec - dtSec);
       if (this.comboTimerSec <= 0 && this.comboCount > 0) {
         this.comboCount = 0;
-        this.nextFeverThreshold = WOK_FEVER_FIRST_THRESHOLD;
+        this.nextFeverThreshold = this.getFirstFeverThreshold();
         changed = true;
       }
     }
@@ -1870,6 +1913,7 @@ export class CombatSystem implements IGameSystem {
     callbacks: CombatStepCallbacks,
     rng: () => number,
   ): boolean {
+    const weapon = this.equippedWeapon;
     this.playerCombat.cooldownRemainingSec = this.playerCombat.attackCooldownSec;
     this.meleeSwingCount += 1;
     const isBlazingWhirlwind =
@@ -1893,6 +1937,7 @@ export class CombatSystem implements IGameSystem {
       durationSec: isBlazingWhirlwind
         ? SLASH_EFFECT_DURATION_SEC * 1.4
         : SLASH_EFFECT_DURATION_SEC,
+      weaponId: weapon.id,
     });
 
     if (isBlazingWhirlwind) {
@@ -2028,32 +2073,130 @@ export class CombatSystem implements IGameSystem {
       });
     }
 
+    const baseKnockSpeed =
+      (isBlazingWhirlwind ? ENEMY_KNOCKBACK_SPEED * 1.25 : ENEMY_KNOCKBACK_SPEED) *
+      weapon.knockbackMult;
+
     // Process from highest index downward; guard against nested splash removals cleanly by ID
     const targetIds = hitIndices.map((idx) => this.enemies[idx]!.id);
     for (const targetId of targetIds) {
       const idx = this.enemies.findIndex((e) => e.id === targetId);
       if (idx === -1) continue;
       const enemy = this.enemies[idx]!;
-      const dmg = oneHitKill ? enemy.maxHp : sweepDmg;
+      let targetBonusPct = 0;
+      if (weapon.eliteBossBonusPct && (enemy.isElite || enemy.isBoss)) {
+        targetBonusPct += weapon.eliteBossBonusPct;
+      }
+      if (weapon.sweetSpotBonusPct) {
+        const distToEnemy = Math.hypot(enemy.x - player.x, enemy.y - player.y);
+        if (distToEnemy >= effectiveRange * 0.62) {
+          targetBonusPct += weapon.sweetSpotBonusPct;
+        }
+      }
+      const dmg = oneHitKill
+        ? enemy.maxHp
+        : Math.max(1, Math.round(sweepDmg * (1 + targetBonusPct)));
       this.damageEnemy({
         enemyIndex: idx,
         damage: dmg,
         sourceX: player.x,
         sourceY: player.y,
-        knockSpeed: isBlazingWhirlwind
-          ? ENEMY_KNOCKBACK_SPEED * 1.25
-          : ENEMY_KNOCKBACK_SPEED,
+        knockSpeed: baseKnockSpeed,
         biomeId,
         dropRateMult,
         textColor: isBlazingWhirlwind
           ? '#fb923c'
-          : isMultiCleave
+          : targetBonusPct > 0 || isMultiCleave
             ? '#fde047'
-            : '#fef08a',
-        isCrit: isMultiCleave || isBlazingWhirlwind,
+            : weapon.visual.primaryColor,
+        isCrit: isMultiCleave || isBlazingWhirlwind || targetBonusPct > 0,
         callbacks,
         rng,
       });
+    }
+
+    // Weapon every-Nth-swing special proc (Twin Whisks cyclone / Starlight Ladle piercing wave)
+    if (
+      weapon.procEveryNthSwing &&
+      this.meleeSwingCount % weapon.procEveryNthSwing.every === 0
+    ) {
+      const proc = weapon.procEveryNthSwing;
+      const procRange = Math.round(effectiveRange * proc.rangeMult);
+      const procArcDeg = proc.kind === 'whisk_cyclone' ? 360 : 115;
+      const procDmg = Math.max(1, Math.round(this.playerCombat.damage * proc.damageMult));
+
+      this.slashEffects.push({
+        x: player.x,
+        y: player.y,
+        aimAngleRad: player.aimAngleRad,
+        arcDeg: procArcDeg,
+        range: procRange,
+        elapsedSec: 0,
+        durationSec: SLASH_EFFECT_DURATION_SEC * 1.35,
+        weaponId: weapon.id,
+        isWeaponProc: true,
+      });
+
+      callbacks.onShockwave?.({
+        x: player.x,
+        y: player.y,
+        radius: procRange * (proc.kind === 'whisk_cyclone' ? 0.95 : 0.72),
+        color: weapon.visual.secondaryColor,
+        durationSec: 0.28,
+      });
+      callbacks.onParticles?.({
+        x:
+          proc.kind === 'starlight_wave'
+            ? player.x + Math.cos(player.aimAngleRad) * (procRange * 0.45)
+            : player.x,
+        y:
+          proc.kind === 'starlight_wave'
+            ? player.y + Math.sin(player.aimAngleRad) * (procRange * 0.45)
+            : player.y,
+        color: weapon.visual.primaryColor,
+        count: 10,
+        speed: 175,
+        size: 4.5,
+        lifeSec: 0.3,
+        shape: 'spark',
+      });
+
+      const procTargets: string[] = [];
+      for (let i = this.enemies.length - 1; i >= 0; i -= 1) {
+        const enemy = this.enemies[i]!;
+        if (
+          isCircleInCone({
+            targetX: enemy.x,
+            targetY: enemy.y,
+            targetRadius: enemy.radius,
+            originX: player.x,
+            originY: player.y,
+            aimAngleRad: player.aimAngleRad,
+            arcDeg: procArcDeg,
+            range: procRange,
+          })
+        ) {
+          procTargets.push(enemy.id);
+        }
+      }
+      for (const tid of procTargets) {
+        const idx = this.enemies.findIndex((e) => e.id === tid);
+        if (idx === -1) continue;
+        const enemy = this.enemies[idx]!;
+        this.damageEnemy({
+          enemyIndex: idx,
+          damage: oneHitKill ? enemy.maxHp : procDmg,
+          sourceX: player.x,
+          sourceY: player.y,
+          knockSpeed: ENEMY_KNOCKBACK_SPEED * 0.65,
+          biomeId,
+          dropRateMult,
+          textColor: weapon.visual.primaryColor,
+          isCrit: true,
+          callbacks,
+          rng,
+        });
+      }
     }
 
     return openedBigChest;

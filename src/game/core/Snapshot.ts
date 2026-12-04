@@ -13,6 +13,7 @@ import type {
   OfferedBlessing,
   SignatureSkillId,
   TrophyBonusTotals,
+  WeaponId,
 } from '@/data';
 import type { ComputedStats } from '@/game/systems/ProgressionSystem';
 import type { GameSceneState, RunEndReason } from './EventBus';
@@ -308,6 +309,9 @@ export interface ReadonlyGameSnapshot {
   readonly unlockedSignatureSkills: readonly SignatureSkillId[];
   readonly skillLevels: Readonly<Record<string, number>>;
   readonly lateTierUnlocked: boolean;
+  readonly endgameTierUnlocked: boolean;
+  readonly equippedWeaponId: WeaponId;
+  readonly unlockedWeapons: readonly WeaponId[];
   readonly affordableSkillCount: number;
   readonly activeQuests: readonly ActiveQuestState[];
   readonly claimableQuestCount: number;

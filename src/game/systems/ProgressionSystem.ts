@@ -67,25 +67,36 @@ export interface ComputedStats {
   readonly unlockedSignatureSkills: readonly SignatureSkillId[];
 }
 
-/** Returns the original pre-Biome-5 max level for a node (0 for new inner-ring late-only nodes). */
+/** Returns the original pre-Biome-5 max level for a node (0 for Ch2/Ch3 new nodes). */
 export function getBaseMaxLevel(node: SkillNodeDef): number {
-  return node.lateTier ? node.lateTier.fromLevel : node.maxLevel;
+  if (node.lateTier) return node.lateTier.fromLevel;
+  if (node.endgameTier) return node.endgameTier.fromLevel;
+  return node.maxLevel;
 }
 
-/** Returns the currently purchasable max level respecting whether late-tier Fire & Ice refinements are unlocked. */
+/** Returns the Chapter 2 (Fire & Ice, 38-node) max level for a node (0 for Ch3 new nodes). */
+export function getGrandMaxLevel(node: SkillNodeDef): number {
+  return node.endgameTier ? node.endgameTier.fromLevel : node.maxLevel;
+}
+
+/** Returns the currently purchasable max level respecting Chapter 2 (Biome 5) and Chapter 3 (Biome 7) gates. */
 export function getEffectiveMaxLevel(
   node: SkillNodeDef,
   lateUnlocked: boolean,
+  endgameUnlocked: boolean = false,
 ): number {
-  return lateUnlocked ? node.maxLevel : getBaseMaxLevel(node);
+  if (endgameUnlocked) return node.maxLevel;
+  if (lateUnlocked) return getGrandMaxLevel(node);
+  return getBaseMaxLevel(node);
 }
 
-/** Inner-ring late-only nodes stay hidden until Biome 4 is cleared (Biome 5 unlocked). */
+/** Chapter 2 & 3 nodes stay hidden until their respective biome chapters unlock. */
 export function isSkillNodeVisible(
   node: SkillNodeDef,
   lateUnlocked: boolean,
+  endgameUnlocked: boolean = false,
 ): boolean {
-  return getEffectiveMaxLevel(node, lateUnlocked) > 0;
+  return getEffectiveMaxLevel(node, lateUnlocked, endgameUnlocked) > 0;
 }
 
 /** Counts how many skill tree nodes the player can currently unlock or upgrade right now. */
@@ -93,10 +104,11 @@ export function countAffordableSkills(
   skillLevels: Readonly<Record<string, number>>,
   currencies: Readonly<Record<CurrencyType, number>>,
   lateUnlocked: boolean = false,
+  endgameUnlocked: boolean = false,
 ): number {
   let count = 0;
   for (const node of SKILL_TREE_NODES) {
-    const cap = getEffectiveMaxLevel(node, lateUnlocked);
+    const cap = getEffectiveMaxLevel(node, lateUnlocked, endgameUnlocked);
     const level = skillLevels[node.id] ?? 0;
     if (level >= cap) continue;
     if (!arePrerequisitesMet(node, skillLevels)) continue;
@@ -110,15 +122,31 @@ export function countAffordableSkills(
 
 /**
  * Computes currency costs for a skill node level.
- * - Levels below `lateTier.fromLevel` use the original baseCost × costGrowth curve (gentle gem curve).
- * - Levels at or above `lateTier.fromLevel` switch to the late-tier Fire & Ice gold curve, with
- *   optional one-time `unlockGems` on the very first late level (`level === fromLevel`).
+ * - Levels at or above `endgameTier.fromLevel` use the Chapter 3 gold/gem curve.
+ * - Levels at or above `lateTier.fromLevel` use the Chapter 2 Fire & Ice gold/gem curve.
+ * - Earlier levels use the original baseCost × costGrowth curve (gentle gem curve).
  */
 export function computeSkillNodeCost(
   node: SkillNodeDef,
   currentLevel: number,
 ): CurrencyCost {
   const lv = Math.max(0, currentLevel);
+  if (node.endgameTier && lv >= node.endgameTier.fromLevel) {
+    const step = lv - node.endgameTier.fromLevel;
+    const out: Partial<Record<CurrencyType, number>> = {
+      gold: Math.max(1, Math.round(node.endgameTier.baseGold * Math.pow(node.endgameTier.growth, step))),
+    };
+    if (step === 0 && node.endgameTier.unlockGems) {
+      if (node.endgameTier.unlockGems.greenGems && node.endgameTier.unlockGems.greenGems > 0) {
+        out.greenGems = node.endgameTier.unlockGems.greenGems;
+      }
+      if (node.endgameTier.unlockGems.redGems && node.endgameTier.unlockGems.redGems > 0) {
+        out.redGems = node.endgameTier.unlockGems.redGems;
+      }
+    }
+    return out;
+  }
+
   if (node.lateTier && lv >= node.lateTier.fromLevel) {
     const step = lv - node.lateTier.fromLevel;
     const out: Partial<Record<CurrencyType, number>> = {
@@ -200,8 +228,24 @@ export function areAllSkillsMaxed(
   return checked > 0;
 }
 
-/** Expansion `Grand Gastronomist` achievement: all 38 skill nodes maxed including late-tier refinements. */
+/** Expansion `Grand Gastronomist` achievement: all 38 Fire & Ice skill nodes reached Chapter 2 cap. */
 export function areAllGrandSkillsMaxed(
+  skillLevels: Readonly<Record<string, number>>,
+): boolean {
+  let checked = 0;
+  for (const node of SKILL_TREE_NODES) {
+    const grandCap = getGrandMaxLevel(node);
+    if (grandCap <= 0) continue;
+    checked += 1;
+    if ((skillLevels[node.id] ?? 0) < grandCap) {
+      return false;
+    }
+  }
+  return checked > 0;
+}
+
+/** Finale `Celestial Culinary God` achievement: all 42 skill nodes maxed including Chapter 3 endgame tiers. */
+export function areAllCelestialSkillsMaxed(
   skillLevels: Readonly<Record<string, number>>,
 ): boolean {
   for (const node of SKILL_TREE_NODES) {
@@ -361,6 +405,10 @@ export function computeEffectiveStats(
       case 'master_spice_craft':
         masterSpiceLevel += level;
         break;
+      case 'astral_wok_mastery':
+        cookSpeedBonus += level * 0.35;
+        serveSpeedBonus += level * 0.25;
+        break;
       default:
         break;
     }
@@ -376,8 +424,8 @@ export function computeEffectiveStats(
     attackRange,
     maxHp,
     moveSpeedMult: 1 + moveSpeedBonus,
-    runDurationSec: Math.min(145, runDurationSec),
-    spawnDensityMult: 1 + Math.min(1.6, spawnDensityBonus),
+    runDurationSec: Math.min(155, runDurationSec),
+    spawnDensityMult: 1 + Math.min(1.8, spawnDensityBonus),
     chestSpawnBonus,
     portalQuotaMult: Math.max(0.75, 1 - portalQuotaReduction),
     dishPriceMult: 1 + dishPriceBonus,
@@ -412,6 +460,7 @@ export interface PurchaseSkillResult {
   readonly costPaid?: CurrencyCost;
   readonly allMaxedNow?: boolean;
   readonly allGrandMaxedNow?: boolean;
+  readonly allCelestialMaxedNow?: boolean;
 }
 
 /**
@@ -440,7 +489,7 @@ export class ProgressionSystem implements IGameSystem {
   }
 
   /**
-   * Atomically validates prerequisites, max level (including Biome 5 late-tier gate),
+   * Atomically validates prerequisites, max level (including Chapter 2 & Chapter 3 gates),
    * and 3-currency balance, deducts cost, and increments skill level (anti-double-spend).
    */
   purchaseSkillNode(
@@ -448,6 +497,7 @@ export class ProgressionSystem implements IGameSystem {
     skillLevels: Record<string, number>,
     currencies: Record<CurrencyType, number>,
     lateUnlocked: boolean = false,
+    endgameUnlocked: boolean = false,
   ): PurchaseSkillResult {
     const node = SKILL_NODES_BY_ID.get(nodeId);
     if (!node) {
@@ -457,7 +507,7 @@ export class ProgressionSystem implements IGameSystem {
     if (currentLevel >= node.maxLevel) {
       return { ok: false, reason: 'maxed' };
     }
-    const effectiveMax = getEffectiveMaxLevel(node, lateUnlocked);
+    const effectiveMax = getEffectiveMaxLevel(node, lateUnlocked, endgameUnlocked);
     if (currentLevel >= effectiveMax) {
       return { ok: false, reason: 'late_locked' };
     }
@@ -489,6 +539,7 @@ export class ProgressionSystem implements IGameSystem {
       costPaid: cost,
       allMaxedNow: areAllSkillsMaxed(skillLevels),
       allGrandMaxedNow: areAllGrandSkillsMaxed(skillLevels),
+      allCelestialMaxedNow: areAllCelestialSkillsMaxed(skillLevels),
     };
   }
 

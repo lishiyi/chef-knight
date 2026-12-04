@@ -58,6 +58,22 @@ const EXPECTED_NEW_SPRITES = [
   'assets/sprites/trophy_boss_frost_yeti_king.webp',
   'assets/sprites/trap_sewer_pipe.webp',
   'assets/sprites/trap_sewer_wave.webp',
+  'assets/art/biome_honey.webp',
+  'assets/art/biome_starlight.webp',
+  'assets/art/floor_honey.webp',
+  'assets/art/floor_starlight.webp',
+  'assets/sprites/weapon_iron_spatula.webp',
+  'assets/sprites/weapon_butcher_cleaver.webp',
+  'assets/sprites/weapon_twin_whisks.webp',
+  'assets/sprites/weapon_skewer_lance.webp',
+  'assets/sprites/weapon_cast_iron_wok.webp',
+  'assets/sprites/weapon_starlight_ladle.webp',
+  'assets/sprites/boss_honey_queen.webp',
+  'assets/sprites/boss_honey_queen_action.webp',
+  'assets/sprites/boss_starlight_maitre.webp',
+  'assets/sprites/boss_starlight_maitre_action.webp',
+  'assets/sprites/trophy_boss_honey_queen.webp',
+  'assets/sprites/trophy_boss_starlight_maitre.webp',
 ];
 
 const EXPECTED_BGM_TRACKS = [
@@ -68,6 +84,8 @@ const EXPECTED_BGM_TRACKS = [
   'assets/audio/bgm_candy.mp3',
   'assets/audio/bgm_volcano.mp3',
   'assets/audio/bgm_freezer.mp3',
+  'assets/audio/bgm_honey.mp3',
+  'assets/audio/bgm_starlight.mp3',
 ];
 
 test.describe('Chef Knight Headless Browser E2E', () => {
@@ -241,17 +259,18 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     await page.getByTestId('title-enter-btn').click();
     await page.getByTestId('intro-comic-start-btn').click();
 
-    // Open Debug Panel via Backquote to unlock all 6 biomes & 24 recipes
+    // Open Debug Panel via Backquote to unlock all 8 biomes, 32 recipes, & 6 weapons
     await page.keyboard.press('Backquote');
     const debugPanel = page.getByTestId('debug-panel');
     await expect(debugPanel).toBeVisible();
-    await debugPanel.getByRole('button', { name: /解锁全 6 区/ }).click();
-    await debugPanel.getByRole('button', { name: /解锁全 24 菜/ }).click();
+    await debugPanel.getByRole('button', { name: /解锁全 8 区/ }).click();
+    await debugPanel.getByRole('button', { name: /解锁全 32 菜/ }).click();
+    await debugPanel.getByTestId('debug-unlock-weapons').click();
     await debugPanel.getByTestId('debug-grant-10b-gold').click();
     await page.keyboard.press('Backquote');
     await expect(debugPanel).toBeHidden();
 
-    // Verify 38-node Skill Tree renders all 4 inner-ring nodes when Biome 5 is unlocked
+    // Verify 42-node Skill Tree renders Ch2 inner-ring & Ch3 celestial nodes
     await page.getByTestId('hud-skill-tree-btn').click();
     await expect(page.getByTestId('skill-tree-modal')).toBeVisible();
     await page.getByTestId('skill-view-stove').click();
@@ -261,26 +280,30 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     await expect(page.getByTestId('skill-node-left_royal_tip_jar')).toBeVisible();
     await expect(page.getByTestId('skill-node-bottom_master_flame')).toBeVisible();
     if (SCREENSHOT_DIR) {
-      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_skill_tree_38.png') });
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_skill_tree_42.png') });
     }
     await page.getByTestId('skill-tree-close-btn').click();
 
-    // Verify 6-page Cookbook displays Fire & Ice recipes
+    // Verify 8-page Cookbook displays all biomes
     await page.getByTestId('hud-cooking-btn').click();
     await expect(page.getByTestId('cooking-modal')).toBeVisible();
     if (SCREENSHOT_DIR) {
-      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_cookbook_6biomes.png') });
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_cookbook_8biomes.png') });
     }
     await page.getByTestId('cooking-modal-close-btn').click();
 
-    // Verify 6-biome Select Modal & enter Biome 5 (Sizzling Volcano)
+    // Verify 8-biome Select Modal + top Weapon Quickbar, switch weapon, & enter Biome 5
     await page.getByTestId('hud-biomes-btn').click();
     const biomeModal = page.getByTestId('biome-select-modal');
     await expect(biomeModal).toBeVisible();
+    await expect(page.getByTestId('biome-weapon-quickbar')).toBeVisible();
+    await page.getByTestId('quick-weapon-cast_iron_wok').click();
     await expect(page.getByTestId('biome-card-sizzling_volcano')).toBeVisible();
     await expect(page.getByTestId('biome-card-frostbite_freezer')).toBeVisible();
+    await expect(page.getByTestId('biome-card-amber_honey_cellar')).toBeVisible();
+    await expect(page.getByTestId('biome-card-starlight_royal_kitchen')).toBeVisible();
     if (SCREENSHOT_DIR) {
-      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_biomes_6.png') });
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_biomes_8.png') });
     }
     await page.getByTestId('biome-card-sizzling_volcano').getByRole('button').click();
     await expect(page.getByTestId('hud-timer')).toBeVisible();
@@ -395,10 +418,10 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     }
     await page.getByTestId('settings-close-btn').click();
 
-    // Unlock all 6 biomes & 24 recipes so Cookbook & 38-node Skill Tree can be verified on mobile 844x390
+    // Unlock all 8 biomes & 32 recipes so Cookbook & 42-node Skill Tree can be verified on mobile 844x390
     await page.keyboard.press('Backquote');
-    await page.getByRole('button', { name: /解锁全 6 区/ }).click();
-    await page.getByRole('button', { name: /解锁全 24 菜/ }).click();
+    await page.getByRole('button', { name: /解锁全 8 区/ }).click();
+    await page.getByRole('button', { name: /解锁全 32 菜/ }).click();
     await page.keyboard.press('Backquote');
 
     // Mobile Cookbook: well-proportioned, locked dimensions across chapter switches, all 4 dishes aligned
@@ -697,11 +720,13 @@ test.describe('Chef Knight Headless Browser E2E', () => {
       );
     }
 
-    // Verify new volcano & freezer acoustic MP3s are served cleanly with real payload
+    // Verify acoustic MP3s (including volcano, freezer, honey, starlight) are served cleanly with real payload
     for (const trackPath of [
       './assets/audio/bgm_kitchen.mp3',
       './assets/audio/bgm_volcano.mp3',
       './assets/audio/bgm_freezer.mp3',
+      './assets/audio/bgm_honey.mp3',
+      './assets/audio/bgm_starlight.mp3',
     ]) {
       const bgmRes = await page.request.get(trackPath);
       expect(bgmRes.ok(), `Failed to fetch ${trackPath}`).toBe(true);
@@ -720,7 +745,7 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     expect(swText).toContain('PRUNE_STALE_CHUNKS');
   });
 
-  test('unlocks Kitchen Reunion Feast plaque after clearing all biomes, consumes rare T3 ingredients, and opens replayable EndingModal', async ({
+  test('unlocks Kitchen Reunion Feast plaque after clearing all 8 biomes, consumes rare T3 ingredients, and opens replayable EndingModal', async ({
     page,
   }) => {
     const pageErrors: string[] = [];
@@ -728,7 +753,7 @@ test.describe('Chef Knight Headless Browser E2E', () => {
 
     await page.addInitScript(() => {
       const seeded = {
-        version: 3,
+        version: 4,
         updatedAtIso: new Date().toISOString(),
         currencies: { gold: 50000, greenGems: 20, redGems: 5 },
         inventory: {
@@ -738,6 +763,8 @@ test.describe('Chef Knight Headless Browser E2E', () => {
           spicy_pepperoni: 1,
           dragon_spice: 1,
           arctic_salmon: 1,
+          amber_vintage: 1,
+          moonlight_egg: 1,
         },
         cookedDishes: {},
         seasoningBags: 0,
@@ -749,6 +776,8 @@ test.describe('Chef Knight Headless Browser E2E', () => {
           'candy_caverns',
           'sizzling_volcano',
           'frostbite_freezer',
+          'amber_honey_cellar',
+          'starlight_royal_kitchen',
         ],
         clearedBiomes: [
           'fungal_foyer',
@@ -757,8 +786,10 @@ test.describe('Chef Knight Headless Browser E2E', () => {
           'candy_caverns',
           'sizzling_volcano',
           'frostbite_freezer',
+          'amber_honey_cellar',
+          'starlight_royal_kitchen',
         ],
-        selectedBiomeId: 'frostbite_freezer',
+        selectedBiomeId: 'starlight_royal_kitchen',
         unlockedRecipes: ['mushroom_soup', 'tomato_broth'],
         selectedRecipeId: 'mushroom_soup',
         skillLevels: { top_sharp_spatula: 1 },
@@ -880,7 +911,6 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     });
 
     await page.goto('./');
-    await page.waitForLoadState('networkidle');
     await page.getByTestId('title-enter-btn').click();
     await expect(page.getByTestId('hud-trophy-cabinet-btn')).toBeVisible();
     // Trophy Cabinet button stays compact without trailing 6/24 numeric badge
@@ -908,7 +938,7 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText('+1.5%');
     await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText('+1%');
     await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText('+1s');
-    await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText('1/6');
+    await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText('1/8');
     await expect(page.getByTestId('trophy-shelf-seafood_sewers')).not.toContainText(
       '集齐 4/4',
     );
@@ -917,7 +947,7 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     await expect
       .poll(async () =>
         cabinetModal.locator('[data-testid^="trophy-slot-"] img').evaluateAll((imgs) =>
-          imgs.length === 24 &&
+          imgs.length === 32 &&
           imgs.every((el) => {
             const img = el as HTMLImageElement;
             return img.complete && img.naturalWidth > 0;
@@ -937,6 +967,32 @@ test.describe('Chef Knight Headless Browser E2E', () => {
         path: path.join(SCREENSHOT_DIR, 'e2e_trophy_cabinet_modal.png'),
       });
     }
+
+    // Switch to the integrated 6-Weapon Arsenal tab (⚔️ 兵器架), verify all 6 weapon sprites load & equip Butcher Cleaver
+    await page.getByTestId('cabinet-tab-weapons').click();
+    await expect(page.getByTestId('weapon-arsenal-panel')).toBeVisible();
+    await expect
+      .poll(async () =>
+        page
+          .getByTestId('weapon-arsenal-panel')
+          .locator('img')
+          .evaluateAll((imgs) =>
+            imgs.length === 6 &&
+            imgs.every((el) => {
+              const img = el as HTMLImageElement;
+              return img.complete && img.naturalWidth > 0;
+            }),
+          ),
+      )
+      .toBe(true);
+    await page.getByTestId('equip-weapon-btn-butcher_cleaver').click();
+    await expect(page.getByTestId('weapon-card-butcher_cleaver')).toContainText('已装备');
+    if (SCREENSHOT_DIR) {
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, 'e2e_weapon_arsenal.png'),
+      });
+    }
+
     await page.getByTestId('trophy-cabinet-close-btn').click();
     await expect(cabinetModal).toBeHidden();
 
@@ -1043,8 +1099,8 @@ test.describe('Chef Knight Headless Browser E2E', () => {
         version: 1,
         updatedAtIso: new Date().toISOString(),
         currencies: { gold: 1200, greenGems: 10, redGems: 2 },
-        inventory: { mushroom: 12, tomato: 10 },
-        cookedDishes: {},
+        inventory: { mushroom: 42, tomato: 35 },
+        cookedDishes: { mushroom_soup: 18, tomato_broth: 14 },
         seasoningBags: 1,
         seasonedDishCount: 0,
         unlockedBiomes: ['fungal_foyer', 'seafood_sewers'],
@@ -1079,7 +1135,6 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     });
 
     await page.goto('./');
-    await page.waitForLoadState('networkidle');
     await page.getByTestId('title-enter-btn').click();
 
     // 1) Day 3 Kitchen: Gourmet Critic arrives automatically with 3-day stay & 0 Red Gems reward
@@ -1095,7 +1150,7 @@ test.describe('Chef Knight Headless Browser E2E', () => {
       });
     }
 
-    // 2) Mobile landscape 844x390: Kitchen top bar fits 100% without horizontal scrolling, and Critic toggle sits top-center clear of Dungeon Archway
+    // 2) Mobile landscape 844x390: Kitchen top bar fits 100% without horizontal scrolling, and wide InventoryBar + Critic toggle NEVER overlap!
     await page.setViewportSize({ width: 844, height: 390 });
     await page.waitForTimeout(180);
     const topBarOverflow = await page
@@ -1107,10 +1162,16 @@ test.describe('Chef Knight Headless Browser E2E', () => {
     expect(topBarOverflow.scrollWidth).toBeLessThanOrEqual(
       topBarOverflow.clientWidth + 1,
     );
+    const invToggle = page.getByTestId('inventory-toggle-btn');
     const mobileToggle = page.getByTestId('gourmet-critic-mobile-toggle');
+    await expect(invToggle).toBeVisible();
     await expect(mobileToggle).toBeVisible();
+    const invBox = await invToggle.boundingBox();
     const toggleBox = await mobileToggle.boundingBox();
+    expect(invBox).not.toBeNull();
     expect(toggleBox).not.toBeNull();
+    // P0 regression: wide cooked-dish InventoryBar pill NEVER overlaps Gourmet Critic pill (strict gap >= 4px)
+    expect(invBox!.x + invBox!.width).toBeLessThanOrEqual(toggleBox!.x - 4);
     // Sits in top-center open wall zone, completely clear of right-side Dungeon Archway (x >= 680)
     expect(toggleBox!.x + toggleBox!.width).toBeLessThan(665);
     await mobileToggle.click();

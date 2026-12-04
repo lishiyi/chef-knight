@@ -9,8 +9,11 @@ import {
 } from '@/config/constants';
 import {
   BIOME_BOSS_BY_BIOME,
+  computeUnlockedWeaponIds,
+  DEFAULT_WEAPON_ID,
   QUEST_TEMPLATES,
   RECIPES,
+  WEAPONS_BY_ID,
   type AchievementId,
   type BiomeId,
   type ControlMode,
@@ -18,6 +21,7 @@ import {
   type GourmetCriticSaveState,
   type GraphicsQuality,
   type Locale,
+  type WeaponId,
 } from '@/data';
 
 export interface ActiveQuestState {
@@ -99,6 +103,11 @@ export interface SaveData {
   introSeen: boolean;
   endingSeen: boolean;
   lateTierNoticeSeen: boolean;
+  endgameTierNoticeSeen: boolean;
+  /** Currently equipped weapon ID from Chef Arsenal ("大厨兵器架"). */
+  equippedWeaponId: WeaponId;
+  /** All unlocked weapon IDs (auto-synced with clearedBiomes on load & clear). */
+  unlockedWeapons: WeaponId[];
   /** Lifetime kill counts for regular monsters (bestiary tracking). */
   enemyKillCounts: Record<string, number>;
   /** Lifetime defeat counts for Layer 4 Biome Mini-Bosses (bestiary tracking). */
@@ -195,6 +204,9 @@ export function createDefaultSaveData(): SaveData {
     introSeen: false,
     endingSeen: false,
     lateTierNoticeSeen: false,
+    endgameTierNoticeSeen: false,
+    equippedWeaponId: DEFAULT_WEAPON_ID,
+    unlockedWeapons: [DEFAULT_WEAPON_ID],
     enemyKillCounts: {},
     bossKillCounts: {},
     biomeBestRecords: {},
@@ -280,6 +292,17 @@ const SAVE_MIGRATIONS: Readonly<Record<number, SaveMigrator>> = {
     version: 3,
     lateTierNoticeSeen:
       typeof raw.lateTierNoticeSeen === 'boolean' ? raw.lateTierNoticeSeen : false,
+  }),
+  3: (raw) => ({
+    ...raw,
+    version: 4,
+    endgameTierNoticeSeen:
+      typeof raw.endgameTierNoticeSeen === 'boolean' ? raw.endgameTierNoticeSeen : false,
+    equippedWeaponId:
+      typeof raw.equippedWeaponId === 'string' && WEAPONS_BY_ID.has(raw.equippedWeaponId as WeaponId)
+        ? (raw.equippedWeaponId as WeaponId)
+        : DEFAULT_WEAPON_ID,
+    unlockedWeapons: Array.isArray(raw.unlockedWeapons) ? raw.unlockedWeapons : [DEFAULT_WEAPON_ID],
   }),
 };
 
@@ -647,11 +670,33 @@ export class SaveManager {
         ? Math.floor(current.criticReviewsCompleted)
         : 0;
 
+    const rawUnlockedWeapons = Array.isArray(current.unlockedWeapons)
+      ? (current.unlockedWeapons.filter(
+          (w): w is WeaponId => typeof w === 'string' && WEAPONS_BY_ID.has(w as WeaponId),
+        ) as WeaponId[])
+      : [];
+    const unlockedWeapons = computeUnlockedWeaponIds(clearedList, rawUnlockedWeapons);
+    const rawEquippedWeapon =
+      typeof current.equippedWeaponId === 'string' &&
+      WEAPONS_BY_ID.has(current.equippedWeaponId as WeaponId)
+        ? (current.equippedWeaponId as WeaponId)
+        : DEFAULT_WEAPON_ID;
+    const equippedWeaponId: WeaponId = unlockedWeapons.includes(rawEquippedWeapon)
+      ? rawEquippedWeapon
+      : DEFAULT_WEAPON_ID;
+    const endgameTierNoticeSeen =
+      typeof current.endgameTierNoticeSeen === 'boolean'
+        ? current.endgameTierNoticeSeen
+        : false;
+
     const normalized: SaveData = {
       ...defaults,
       ...(current as unknown as SaveData),
       version: SAVE_SCHEMA_VERSION,
       businessDay,
+      endgameTierNoticeSeen,
+      equippedWeaponId,
+      unlockedWeapons,
       currencies: {
         ...defaults.currencies,
         ...(current.currencies as Partial<Record<CurrencyType, number>>),

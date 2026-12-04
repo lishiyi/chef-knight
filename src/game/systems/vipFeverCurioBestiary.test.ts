@@ -20,7 +20,6 @@ import {
   VIP_CUSTOMER_SPAWN_CHANCE,
   VIP_CUSTOMER_SPICE_GIFT_CHANCE,
   VIP_MAX_PER_DAY,
-  WOK_FEVER_COMBO_WINDOW_SEC,
   WOK_FEVER_DURATION_SEC,
   WOK_FEVER_FIRST_THRESHOLD,
 } from '@/game/systems';
@@ -268,7 +267,7 @@ describe('VIP Royal Goblin, Wok Fever, 6 Dungeon Curios & Bestiary/Records', () 
 
     // Combo decays back to 0 after 3.2s without kills
     combat.stepCombat({
-      dtSec: WOK_FEVER_COMBO_WINDOW_SEC + 0.2,
+      dtSec: combat.getComboWindowSec() + 0.2,
       layout,
       player: {
         x: 620,

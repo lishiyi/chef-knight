@@ -34,9 +34,9 @@ function createMemoryStorage() {
 }
 
 describe('Collectible Trophies & Recipe Mastery (Phase 2B)', () => {
-  it('maps all 24 hand-painted trophies 1-to-1 to all 18 biome enemies and 6 biome bosses', () => {
-    expect(TROPHIES.length).toBe(24);
-    expect(TROPHY_BY_SOURCE_ID.size).toBe(24);
+  it('maps all 32 hand-painted trophies 1-to-1 to all 24 biome enemies and 8 biome bosses', () => {
+    expect(TROPHIES.length).toBe(32);
+    expect(TROPHY_BY_SOURCE_ID.size).toBe(32);
 
     // Every biome has exactly 3 elite trophies + 1 boss trophy
     for (const biome of BIOMES) {
@@ -98,16 +98,16 @@ describe('Collectible Trophies & Recipe Mastery (Phase 2B)', () => {
     expect(oneSetPlusStray.dishPriceBonusPct).toBeCloseTo(0.01, 6);
     expect(oneSetPlusStray.runDurationBonusSec).toBe(1);
 
-    // Full 24/24 collection (6 completed biome sets): +9% dmg, +6% price, +6s duration
+    // Full 32/32 collection (8 completed biome sets): +12% dmg, +8% price, +8s duration
     const allIds = TROPHIES.map((t) => t.id);
     const full = computeTrophyBonuses(allIds);
-    expect(full.collectedCount).toBe(24);
-    expect(full.completedBiomeCount).toBe(6);
-    expect(full.totalBiomeCount).toBe(6);
-    expect(full.damageBonusPct).toBeCloseTo(0.09, 6);
-    expect(full.dishPriceBonusPct).toBeCloseTo(0.06, 6);
-    expect(full.runDurationBonusSec).toBe(6);
-    expect(full.completedBiomeIds.length).toBe(6);
+    expect(full.collectedCount).toBe(32);
+    expect(full.completedBiomeCount).toBe(8);
+    expect(full.totalBiomeCount).toBe(8);
+    expect(full.damageBonusPct).toBeCloseTo(0.12, 6);
+    expect(full.dishPriceBonusPct).toBeCloseTo(0.08, 6);
+    expect(full.runDurationBonusSec).toBe(8);
+    expect(full.completedBiomeIds.length).toBe(8);
 
     const baseStats = computeEffectiveStats({});
     const withPartial = computeEffectiveStats({}, ['trophy_boss_mushroom_king']);
@@ -115,8 +115,8 @@ describe('Collectible Trophies & Recipe Mastery (Phase 2B)', () => {
     expect(withPartial.runDurationSec).toBe(baseStats.runDurationSec);
 
     const withTrophies = computeEffectiveStats({}, allIds);
-    expect(withTrophies.dishPriceMult).toBeCloseTo(baseStats.dishPriceMult + 0.06, 6);
-    expect(withTrophies.runDurationSec).toBe(baseStats.runDurationSec + 6);
+    expect(withTrophies.dishPriceMult).toBeCloseTo(baseStats.dishPriceMult + 0.08, 6);
+    expect(withTrophies.runDurationSec).toBe(baseStats.runDurationSec + 8);
     expect(withTrophies.damage).toBeGreaterThanOrEqual(baseStats.damage);
   });
 

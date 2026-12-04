@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SAVE_SCHEMA_VERSION } from '@/config/constants';
 import {
-  BIOMES,
   ENEMIES,
   INGREDIENTS_BY_ID,
   RECIPES,
@@ -12,6 +11,7 @@ import {
 import { GameEngine } from '@/game/core/GameEngine';
 import { SaveManager, type StorageBackend } from '@/game/core/SaveManager';
 import {
+  areAllCelestialSkillsMaxed,
   areAllGrandSkillsMaxed,
   areAllSkillsMaxed,
   computeEffectiveStats,
@@ -19,6 +19,7 @@ import {
   countAffordableSkills,
   getBaseMaxLevel,
   getEffectiveMaxLevel,
+  getGrandMaxLevel,
   isSkillNodeVisible,
   ProgressionSystem,
 } from './ProgressionSystem';
@@ -124,18 +125,21 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
       );
     }
 
-    // 3) 34-node base cap stats vs 38-node full cap stats
+    // 3) 34-node Ch1 base vs 38-node Ch2 grand vs 42-node Ch3 celestial cap stats
     const baseMaxLevels: Record<string, number> = {};
     const grandMaxLevels: Record<string, number> = {};
+    const celestialMaxLevels: Record<string, number> = {};
     let baseGoldTotal = 0;
     let grandGoldTotal = 0;
 
     for (const node of SKILL_TREE_NODES) {
       const baseCap = getBaseMaxLevel(node);
+      const grandCap = getGrandMaxLevel(node);
       if (baseCap > 0) baseMaxLevels[node.id] = baseCap;
-      grandMaxLevels[node.id] = node.maxLevel;
+      if (grandCap > 0) grandMaxLevels[node.id] = grandCap;
+      celestialMaxLevels[node.id] = node.maxLevel;
 
-      for (let lv = 0; lv < node.maxLevel; lv += 1) {
+      for (let lv = 0; lv < grandCap; lv += 1) {
         const g = computeSkillNodeCost(node, lv).gold ?? 0;
         grandGoldTotal += g;
         if (lv < baseCap) {
@@ -146,23 +150,30 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
 
     const baseStats = computeEffectiveStats(baseMaxLevels);
     const grandStats = computeEffectiveStats(grandMaxLevels);
+    const celestialStats = computeEffectiveStats(celestialMaxLevels);
 
-    // 8 Chef Hats HP invariant (HUD clamps at 8 hats -> maxHp MUST be 200)
+    // 8 Chef Hats HP invariant (HUD clamps at 8 hats -> maxHp MUST be 200 across all chapters)
     expect(SKILL_NODES_BY_ID.get('top_hearty_apron')!.maxLevel).toBe(4);
     expect(baseStats.maxHp).toBe(200);
     expect(grandStats.maxHp).toBe(200);
+    expect(celestialStats.maxHp).toBe(200);
 
-    // Run duration capped at 99s (base Ch1) and 114s (grand Ch2)
+    // Run duration capped at 99s (Ch1), 114s (Ch2), and 129s (Ch3)
     expect(baseStats.runDurationSec).toBe(99);
     expect(grandStats.runDurationSec).toBe(114);
+    expect(celestialStats.runDurationSec).toBe(129);
 
     // Pure additive damage & dishPriceMult pools (zero exponential explosion!)
     expect(baseStats.damage).toBe(79);
     expect(grandStats.damage).toBe(357);
+    expect(celestialStats.damage).toBe(970);
     expect(baseStats.dishPriceMult).toBeCloseTo(7.0, 5);
     expect(grandStats.dishPriceMult).toBeCloseTo(11.0, 5);
+    expect(celestialStats.dishPriceMult).toBeCloseTo(18.7, 5);
     expect(grandStats.dishPriceMult).toBeGreaterThan(baseStats.dishPriceMult);
+    expect(celestialStats.dishPriceMult).toBeGreaterThan(grandStats.dishPriceMult);
     expect(grandStats.cauldronBatchSize).toBe(1);
+    expect(celestialStats.cauldronBatchSize).toBe(1);
     expect(grandStats.cauldronBonusDishChance).toBeCloseTo(0.4, 5);
     expect(baseStats.cauldronBatchSize).toBe(1);
 
@@ -172,9 +183,11 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
     expect(grandGoldTotal).toBeGreaterThan(baseGoldTotal * 10);
     expect(grandGoldTotal).toBeLessThan(500_000_000);
 
-    // Combat pacing sanity: Biome 6 T3 (17,500 HP) takes a fair burst under L4 morale (1.75x) + signatures
+    // Combat pacing sanity: Biome 6 T3 (17,500 HP) & Biome 8 T3 (50,000 HP) take <= 30 swings under L4 morale (1.75x)
     const b6T3 = ENEMIES.find((e) => e.id === 'frost_salmon')!;
     expect(Math.ceil(b6T3.maxHp / (grandStats.damage * 1.75))).toBeLessThanOrEqual(30);
+    const b8T3 = ENEMIES.find((e) => e.id === 'celestial_phoenix_chick')!;
+    expect(Math.ceil(b8T3.maxHp / (celestialStats.damage * 1.75))).toBeLessThanOrEqual(30);
 
     // All 6 Fire & Ice monsters carry opt-in procedural anim config and peaceful wander AI
     const fireIceEnemies = ENEMIES.filter(
@@ -188,10 +201,10 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
     }
   });
 
-  it('strictly gates late-tier refinements & 4 inner-ring nodes behind sizzling_volcano unlock and splits Master Chef (34) vs Grand Gastronomist (38)', () => {
+  it('strictly gates Ch2 & Ch3 tiers behind sizzling_volcano / frostbite_freezer and splits Master (34) vs Grand (38) vs Celestial (42)', () => {
     const progression = new ProgressionSystem();
     const richCurrencies: Record<CurrencyType, number> = {
-      gold: 1_000_000_000_000,
+      gold: 1_000_000_000_000_000,
       greenGems: 100_000,
       redGems: 10_000,
     };
@@ -220,10 +233,11 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
     // Before Biome 5 unlock: inner-ring nodes are hidden and return late_locked
     for (const id of innerRingIds) {
       const node = SKILL_NODES_BY_ID.get(id)!;
-      expect(isSkillNodeVisible(node, false)).toBe(false);
-      expect(getEffectiveMaxLevel(node, false)).toBe(0);
-      expect(isSkillNodeVisible(node, true)).toBe(true);
-      expect(getEffectiveMaxLevel(node, true)).toBe(node.maxLevel);
+      expect(isSkillNodeVisible(node, false, false)).toBe(false);
+      expect(getEffectiveMaxLevel(node, false, false)).toBe(0);
+      expect(isSkillNodeVisible(node, true, false)).toBe(true);
+      expect(getEffectiveMaxLevel(node, true, false)).toBe(getGrandMaxLevel(node));
+      expect(getEffectiveMaxLevel(node, true, true)).toBe(node.maxLevel);
     }
 
     // Buy all 34 base nodes up to base cap while lateUnlocked = false
@@ -235,31 +249,44 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
       }
     }
 
-    // Master Chef is achieved at 34 base nodes, Grand Gastronomist is NOT yet achieved
+    // Master Chef is achieved at 34 base nodes, Grand Gastronomist & Celestial are NOT yet achieved
     expect(areAllSkillsMaxed(levels)).toBe(true);
     expect(areAllGrandSkillsMaxed(levels)).toBe(false);
+    expect(areAllCelestialSkillsMaxed(levels)).toBe(false);
 
-    // countAffordableSkills(levels, rich, false) MUST be 0 (no ghost badge for hidden/late-locked tiers!)
-    expect(countAffordableSkills(levels, richCurrencies, false)).toBe(0);
-    // Once lateUnlocked = true, all 16 late-tier targets (4 inner-ring + 12 expanded growth nodes) become affordable!
-    expect(countAffordableSkills(levels, richCurrencies, true)).toBe(16);
+    // countAffordableSkills(levels, rich, false, false) MUST be 0 (no ghost badge for hidden/late-locked tiers!)
+    expect(countAffordableSkills(levels, richCurrencies, false, false)).toBe(0);
+    // Once lateUnlocked = true (still Ch2), all 16 Ch2 targets (4 inner-ring + 12 expanded growth nodes) become affordable!
+    expect(countAffordableSkills(levels, richCurrencies, true, false)).toBe(16);
 
     // Attempting to buy any inner-ring node or old refinement while lateUnlocked = false returns 'late_locked'
     for (const id of [...innerRingIds, ...refinedOldIds]) {
-      const res = progression.purchaseSkillNode(id, levels, { ...richCurrencies }, false);
+      const res = progression.purchaseSkillNode(id, levels, { ...richCurrencies }, false, false);
       expect(res.ok).toBe(false);
       expect(res.reason).toBe('late_locked');
     }
 
-    // Unlocking lateUnlocked = true permits purchasing every remaining level up to Grand Gastronomist
+    // Unlocking lateUnlocked = true permits purchasing every Ch2 level up to Grand Gastronomist
     for (const node of SKILL_TREE_NODES) {
-      while ((levels[node.id] ?? 0) < node.maxLevel) {
-        const res = progression.purchaseSkillNode(node.id, levels, richCurrencies, true);
-        expect(res.ok, `Failed to purchase late tier of ${node.id}: ${res.reason}`).toBe(true);
+      const grandCap = getGrandMaxLevel(node);
+      while ((levels[node.id] ?? 0) < grandCap) {
+        const res = progression.purchaseSkillNode(node.id, levels, richCurrencies, true, false);
+        expect(res.ok, `Failed to purchase Ch2 tier of ${node.id}: ${res.reason}`).toBe(true);
       }
     }
     expect(areAllGrandSkillsMaxed(levels)).toBe(true);
-    expect(countAffordableSkills(levels, richCurrencies, true)).toBe(0);
+    expect(areAllCelestialSkillsMaxed(levels)).toBe(false);
+    expect(countAffordableSkills(levels, richCurrencies, true, false)).toBe(0);
+
+    // Unlocking endgameUnlocked = true permits purchasing every remaining Ch3 level up to Celestial Culinary God
+    for (const node of SKILL_TREE_NODES) {
+      while ((levels[node.id] ?? 0) < node.maxLevel) {
+        const res = progression.purchaseSkillNode(node.id, levels, richCurrencies, true, true);
+        expect(res.ok, `Failed to purchase Ch3 tier of ${node.id}: ${res.reason}`).toBe(true);
+      }
+    }
+    expect(areAllCelestialSkillsMaxed(levels)).toBe(true);
+    expect(countAffordableSkills(levels, richCurrencies, true, true)).toBe(0);
 
     // Express Food Cart Lv6 boosts late-game customer queue to 10 and serve speed > 3.5x
     const fullStats = computeEffectiveStats(levels);
@@ -267,8 +294,8 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
     expect(fullStats.serveSpeedMult).toBeGreaterThanOrEqual(3.5);
   });
 
-  it('migrates v2 saves cleanly to v3 and backfills Biome 5 / Biome 6 unlocks for veteran clears + fires one-time kitchen toast', () => {
-    // Case A: Veteran cleared Candy Caverns (Biome 4) on v2 -> migrates to v3 & unlocks sizzling_volcano
+  it('migrates v2 saves cleanly to v4 and backfills Biome 5 / Biome 6 unlocks for veteran clears + fires one-time kitchen toast', () => {
+    // Case A: Veteran cleared Candy Caverns (Biome 4) on v2 -> migrates to v4 & unlocks sizzling_volcano
     const { storage, store } = createMemoryStorage();
     const v2VeteranCandy = {
       version: 2,
@@ -336,7 +363,7 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
       }),
     );
     const engineB = new GameEngine(new SaveManager('test_v2_chain', storageB));
-    expect(engineB.getSnapshot().unlockedBiomes).toHaveLength(BIOMES.length);
+    expect(engineB.getSnapshot().unlockedBiomes).toHaveLength(6);
     expect(engineB.getSnapshot().unlockedBiomes).toContain('sizzling_volcano');
     expect(engineB.getSnapshot().unlockedBiomes).toContain('frostbite_freezer');
     engineB.destroy();

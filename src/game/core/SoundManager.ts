@@ -267,6 +267,54 @@ const BIOME_MUSIC_PROFILES: Record<BiomeId, BiomeMusicProfile> = {
     ],
     swingFactor: 0.02,
   },
+  // D Major warm cellar tavern waltz (fallback before bgm_honey.mp3 loads)
+  amber_honey_cellar: {
+    rootHz: 293.66,
+    baseStepSec: 0.254,
+    leadWave: 'triangle',
+    leadFilterHz: 2150,
+    leadOffsets: [
+      0, null, 4, 7, 12, null, 7, 4,
+      2, null, 6, 9, 7, null, 4, null,
+      0, 4, 7, 11, 12, null, 9, 7,
+      6, 4, 2, 0, 0, null, null, null,
+    ],
+    bassOffsets: [
+      -12, -12, -5, -5, -7, -7, -12, -12,
+      -10, -10, -5, -5, -7, -7, -12, -12,
+    ],
+    chords: [
+      [0, 4, 7],
+      [-5, -1, 2],
+      [-3, 0, 4],
+      [-5, -1, 2],
+    ],
+    swingFactor: 0.04,
+  },
+  // E Minor majestic starlight royal finale (fallback before bgm_starlight.mp3 loads)
+  starlight_royal_kitchen: {
+    rootHz: 329.63,
+    baseStepSec: 0.238,
+    leadWave: 'sine',
+    leadFilterHz: 2950,
+    leadOffsets: [
+      0, null, 3, 7, 10, null, 12, 10,
+      7, null, 5, 3, 7, null, 10, null,
+      12, 10, 7, 12, 15, null, 14, 12,
+      10, 7, 5, 3, 0, null, null, null,
+    ],
+    bassOffsets: [
+      -12, -12, -4, -4, -9, -9, -2, -2,
+      -7, -7, -12, -12, -4, -5, -12, -12,
+    ],
+    chords: [
+      [0, 3, 7],
+      [-4, 0, 3],
+      [-9, -5, -2],
+      [-5, -1, 2],
+    ],
+    swingFactor: 0.01,
+  },
 };
 
 const LOOKAHEAD_INTERVAL_MS = 25;
@@ -1384,6 +1432,12 @@ export class SoundManager {
           } else if (this.bgmBiome === 'frostbite_freezer') {
             const iHz = 1480 + (step % 4) * 220;
             this.tone(ctx, 'sine', iHz, iHz * 1.01, time + 0.04, 0.24, 0.007, 'bgm', 3400, ambPan);
+          } else if (this.bgmBiome === 'amber_honey_cellar') {
+            const hHz = 440 + (step % 3) * 110;
+            this.tone(ctx, 'triangle', hHz, hHz * 0.96, time + 0.05, 0.22, 0.0065, 'bgm', 1500, ambPan);
+          } else if (this.bgmBiome === 'starlight_royal_kitchen') {
+            const sHz = 1318.5 + (step % 4) * 263.7;
+            this.tone(ctx, 'sine', sHz, sHz * 1.006, time + 0.04, 0.3, 0.0075, 'bgm', 3800, ambPan);
           } else {
             const fHz = 587.33;
             this.tone(ctx, 'sine', fHz, fHz * 0.99, time + 0.05, 0.24, 0.006, 'bgm', 1400, ambPan);

@@ -12,6 +12,8 @@ interface InventoryBarProps {
   readonly snapshot: ReadonlyGameSnapshot;
   readonly isTouchDevice?: boolean;
   readonly isCompactLandscape?: boolean;
+  /** When true in mobile kitchen, renders as a relative flex item inside HUD's shared top-center bar. */
+  readonly inlineKitchenPill?: boolean;
 }
 
 function shallowRecordEqual(
@@ -38,6 +40,7 @@ export const InventoryBar = memo(
     snapshot,
     isTouchDevice = false,
     isCompactLandscape = false,
+    inlineKitchenPill = false,
   }: InventoryBarProps) {
     const [drawerOpen, setDrawerOpen] = useState(false);
 
@@ -73,17 +76,19 @@ export const InventoryBar = memo(
       return (
         <div
           data-testid="inventory-bar"
-          className={`pointer-events-auto fixed z-30 flex flex-col ${
+          className={`pointer-events-auto flex flex-col ${
             isDungeon
-              ? 'top-[max(2.9rem,calc(env(safe-area-inset-top)+2.65rem))] right-[max(5.55rem,calc(env(safe-area-inset-right)+5.25rem))] items-end'
-              : 'top-[max(3.15rem,calc(env(safe-area-inset-top)+2.85rem))] left-1/2 -translate-x-1/2 items-center'
+              ? 'fixed top-[max(2.9rem,calc(env(safe-area-inset-top)+2.65rem))] right-[max(5.55rem,calc(env(safe-area-inset-right)+5.25rem))] z-30 items-end'
+              : inlineKitchenPill
+                ? 'relative z-30 shrink-0 items-center'
+                : 'fixed top-[max(3.15rem,calc(env(safe-area-inset-top)+2.85rem))] left-1/2 z-30 -translate-x-1/2 items-center'
           }`}
         >
           <button
             type="button"
             data-testid="inventory-toggle-btn"
             onClick={() => setDrawerOpen((prev) => !prev)}
-            className="flex items-center gap-1.5 rounded-full border-2 border-[#3b2314] bg-[#1e1513]/78 px-2.5 py-1 font-mono text-[11px] font-black text-amber-100 shadow-md backdrop-blur-xs transition active:scale-95"
+            className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-2 border-[#3b2314] bg-[#1e1513]/78 px-2.5 py-1 font-mono text-[11px] font-black text-amber-100 shadow-md backdrop-blur-xs transition active:scale-95"
             aria-expanded={drawerOpen}
             title={locale === 'en' ? 'Toggle Pantry / Bag' : '点击展开或收起背包'}
           >
@@ -100,7 +105,9 @@ export const InventoryBar = memo(
           {drawerOpen && (
             <div
               data-testid="inventory-popover"
-              className="mt-1.5 flex max-h-[52dvh] max-w-[78vw] flex-col gap-1.5 overflow-y-auto rounded-2xl border-2 border-[#4a2d19] bg-[#1b120d]/92 p-2.5 text-xs shadow-2xl backdrop-blur-sm"
+              className={`${
+                inlineKitchenPill ? 'absolute top-full left-1/2 -translate-x-1/2' : ''
+              } mt-1.5 flex max-h-[52dvh] w-max max-w-[78vw] flex-col gap-1.5 overflow-y-auto rounded-2xl border-2 border-[#4a2d19] bg-[#1b120d]/92 p-2.5 text-xs shadow-2xl backdrop-blur-sm`}
             >
               {dishEntries.length > 0 && (
                 <div data-testid="dishes-bar" className="space-y-1">

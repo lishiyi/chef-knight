@@ -14,7 +14,10 @@ export class AssetManager {
   private readonly bitmapCache = new Map<string, ImageBitmap>();
   private readonly bitmapPending = new Set<string>();
   private readonly decodeQueue: Array<{ url: string; img: HTMLImageElement }> = [];
+  private readonly preloadQueue: string[] = [];
+  private activeLoads = 0;
   private activeDecodes = 0;
+  private static readonly MAX_CONCURRENT_LOADS = 12;
   private static readonly MAX_CONCURRENT_DECODES = 6;
   private readonly silhouetteCache = new Map<string, HTMLCanvasElement>();
   private preloaded = false;
@@ -25,7 +28,23 @@ export class AssetManager {
     }
     this.preloaded = true;
     for (const url of getAllCanvasAssetUrls()) {
-      this.load(url);
+      if (!this.cache.has(url)) {
+        this.preloadQueue.push(url);
+      }
+    }
+    this.pumpPreloadQueue();
+  }
+
+  private pumpPreloadQueue(): void {
+    while (
+      this.activeLoads < AssetManager.MAX_CONCURRENT_LOADS &&
+      this.preloadQueue.length > 0
+    ) {
+      const nextUrl = this.preloadQueue.shift()!;
+      if (this.cache.has(nextUrl)) {
+        continue;
+      }
+      this.load(nextUrl);
     }
   }
 
@@ -39,12 +58,25 @@ export class AssetManager {
     }
     const img = new Image();
     img.decoding = 'async';
+    let settled = false;
+    const onDone = () => {
+      if (settled) return;
+      settled = true;
+      this.activeLoads = Math.max(0, this.activeLoads - 1);
+      this.pumpPreloadQueue();
+    };
     img.onload = () => {
+      onDone();
       this.scheduleBitmapDecode(url, img);
     };
+    img.onerror = () => {
+      onDone();
+    };
+    this.activeLoads += 1;
     img.src = url;
     this.cache.set(url, img);
     if (img.complete && img.naturalWidth > 0) {
+      onDone();
       this.scheduleBitmapDecode(url, img);
     }
     return img;

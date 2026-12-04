@@ -411,6 +411,14 @@ export function DebugPanel({
             >
               🔥 满级技能树
             </button>
+            <button
+              type="button"
+              data-testid="debug-unlock-weapons"
+              onClick={() => actions.unlockAllWeapons()}
+              className="col-span-2 rounded border border-sky-600/70 bg-sky-950/60 px-2 py-1.5 text-[11px] font-semibold text-sky-200 transition hover:bg-sky-900/70"
+            >
+              ⚔️ 解锁全部 6 把兵器
+            </button>
           </div>
         </section>
 

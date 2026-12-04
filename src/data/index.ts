@@ -27,6 +27,7 @@ export * from './collectibles';
 export * from './critic';
 export * from './stages';
 export * from './upgrades';
+export * from './weapons';
 export * from './quests';
 export * from './assets';
 export * from './format';

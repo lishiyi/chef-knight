@@ -7,6 +7,7 @@ import {
   ART_ASSETS,
   BIOME_BOSSES_BY_ID,
   CORE_SPRITES,
+  DEFAULT_WEAPON_ID,
   ENEMIES_BY_ID,
   getBiomeFloorUrl,
   getBiomeObstacleSpriteUrl,
@@ -20,11 +21,14 @@ import {
   getSignatureSpriteUrl,
   getStationSpriteUrl,
   getTrophySpriteUrl,
+  getWeaponDef,
+  getWeaponSpriteUrl,
   INGREDIENTS_BY_ID,
   RECIPES_BY_ID,
   TROPHIES_BY_ID,
   type BiomeId,
   type GraphicsQuality,
+  type WeaponId,
 } from '@/data';
 import type {
   ActiveTrapEntity,
@@ -133,6 +137,7 @@ export interface SceneRenderPayload {
   readonly feverRemainingSec?: number;
   readonly attackCooldownRatio: number;
   readonly cleaverTier?: 0 | 1 | 2 | 3;
+  readonly equippedWeaponId?: WeaponId;
   readonly enemies: readonly EnemyEntity[];
   readonly enemyProjectiles: readonly EnemyProjectileEntity[];
   readonly traps: readonly ActiveTrapEntity[];
@@ -3092,6 +3097,26 @@ export class CanvasRenderer {
             squashX = 2 - squashY;
             break;
           }
+          case 'queen_hover': {
+            isFloater = true;
+            walkFreq = 7.4;
+            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+            hop = 11 + Math.sin(elapsedSec * 4.8 + phaseSeed) * 5.2;
+            tiltRad = walkWave * 0.08;
+            squashY = 0.95 + Math.abs(walkWave) * 0.09;
+            squashX = 2 - squashY;
+            break;
+          }
+          case 'astral_float': {
+            isFloater = true;
+            walkFreq = 4.6;
+            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+            hop = 12 + walkWave * 6.0;
+            tiltRad = Math.cos(elapsedSec * 3.8 + phaseSeed) * 0.07;
+            squashY = 0.96 + Math.cos(elapsedSec * walkFreq + phaseSeed) * 0.06;
+            squashX = 2 - squashY;
+            break;
+          }
         }
 
         if (isBossTelegraph) {
@@ -3178,6 +3203,66 @@ export class CanvasRenderer {
             hop = 4.2 + Math.sin(elapsedSec * 4.8 + phaseSeed) * 3.0;
             tiltRad = Math.sin(elapsedSec * 8.6 + phaseSeed) * 0.15;
             squashX = 0.95 + absW * 0.1;
+            squashY = 2 - squashX;
+            break;
+          }
+          case 'hover_buzz': {
+            isFloater = true;
+            walkFreq = 11.2;
+            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+            hop = 7.0 + Math.sin(elapsedSec * 6.4 + phaseSeed) * 4.2;
+            tiltRad = walkWave * 0.08;
+            squashY = 0.96 + Math.abs(walkWave) * 0.08;
+            squashX = 2 - squashY;
+            break;
+          }
+          case 'roll_wobble': {
+            walkFreq = 7.6;
+            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+            const absW = Math.abs(walkWave);
+            hop = absW * 3.6;
+            tiltRad = walkWave * 0.18;
+            squashY = 0.93 + absW * 0.12;
+            squashX = 2 - squashY;
+            break;
+          }
+          case 'barrel_hop': {
+            walkFreq = 6.6;
+            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+            const absW = Math.abs(walkWave);
+            hop = absW * 6.8;
+            tiltRad = walkWave * 0.11;
+            squashY = 0.90 + absW * 0.18;
+            squashX = 2 - squashY;
+            break;
+          }
+          case 'star_float': {
+            isFloater = true;
+            walkFreq = 5.2;
+            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+            hop = 8.0 + walkWave * 4.6;
+            tiltRad = Math.cos(elapsedSec * 4.2 + phaseSeed) * 0.1;
+            squashY = 0.95 + Math.abs(walkWave) * 0.09;
+            squashX = 2 - squashY;
+            break;
+          }
+          case 'orb_pulse': {
+            walkFreq = 6.0;
+            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+            const absW = Math.abs(walkWave);
+            hop = absW * 2.8;
+            tiltRad = walkWave * 0.07;
+            squashY = 0.92 + Math.sin(elapsedSec * 8.4 + phaseSeed) * 0.1;
+            squashX = 2 - squashY;
+            break;
+          }
+          case 'phoenix_glide': {
+            isFloater = true;
+            walkFreq = 6.4;
+            walkWave = Math.sin(elapsedSec * walkFreq + phaseSeed);
+            hop = 8.5 + walkWave * 5.2;
+            tiltRad = walkWave * 0.12;
+            squashX = 0.96 + Math.abs(walkWave) * 0.09;
             squashY = 2 - squashX;
             break;
           }
@@ -3845,10 +3930,12 @@ export class CanvasRenderer {
     ctx: CanvasRenderingContext2D,
     slashes: readonly SlashArcEffect[],
   ): void {
-    // Sleek, translucent steel-silver crescent slash swoosh (subtle motion cue without glaring white flash)
     for (const slash of slashes) {
       const t = Math.min(1, slash.elapsedSec / slash.durationSec);
       const alpha = (1 - t) * (1 - t * 0.35);
+      const weapon = getWeaponDef(slash.weaponId);
+      const style = weapon.visual.slashStyle;
+      const glow = weapon.visual.glowRgba;
       const halfArcRad = ((slash.arcDeg * Math.PI) / 180) / 2;
       const startAngle = slash.aimAngleRad - halfArcRad;
       const endAngle = slash.aimAngleRad + halfArcRad;
@@ -3856,36 +3943,77 @@ export class CanvasRenderer {
 
       ctx.save();
       ctx.globalAlpha = alpha;
+
+      if (style === 'lance_thrust' && !slash.isWeaponProc) {
+        // Piercing golden lance beam thrust along aimAngleRad
+        ctx.translate(slash.x, slash.y);
+        ctx.rotate(slash.aimAngleRad);
+        const reach = outerRadius;
+        const beamW = Math.max(8, (1 - t * 0.4) * 18);
+        const grad = ctx.createLinearGradient(16, 0, reach, 0);
+        grad.addColorStop(0, `rgba(${glow}, 0)`);
+        grad.addColorStop(0.55, `rgba(${glow}, 0.24)`);
+        grad.addColorStop(1, `rgba(255, 251, 235, 0.72)`);
+        ctx.beginPath();
+        ctx.moveTo(16, -beamW * 0.45);
+        ctx.lineTo(reach, 0);
+        ctx.lineTo(16, beamW * 0.45);
+        ctx.closePath();
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.strokeStyle = weapon.visual.primaryColor;
+        ctx.lineWidth = 3.0 * (1 - t * 0.45);
+        ctx.beginPath();
+        ctx.moveTo(22, 0);
+        ctx.lineTo(reach, 0);
+        ctx.stroke();
+        ctx.restore();
+        continue;
+      }
+
       const fillGrad = ctx.createRadialGradient(
         slash.x,
         slash.y,
-        outerRadius * 0.48,
+        outerRadius * (style === 'wok_ring' ? 0.35 : 0.48),
         slash.x,
         slash.y,
         outerRadius,
       );
-      fillGrad.addColorStop(0, 'rgba(241, 245, 249, 0)');
-      fillGrad.addColorStop(0.76, 'rgba(241, 245, 249, 0.045)');
-      fillGrad.addColorStop(1, 'rgba(248, 250, 252, 0.14)');
+      fillGrad.addColorStop(0, `rgba(${glow}, 0)`);
+      fillGrad.addColorStop(0.74, `rgba(${glow}, ${slash.isWeaponProc ? 0.11 : 0.065})`);
+      fillGrad.addColorStop(1, `rgba(${glow}, ${slash.isWeaponProc ? 0.26 : 0.19})`);
 
       ctx.beginPath();
-      ctx.moveTo(slash.x, slash.y);
-      ctx.arc(slash.x, slash.y, outerRadius, startAngle, endAngle);
-      ctx.closePath();
+      if (slash.arcDeg >= 355) {
+        ctx.arc(slash.x, slash.y, outerRadius, 0, Math.PI * 2);
+      } else {
+        ctx.moveTo(slash.x, slash.y);
+        ctx.arc(slash.x, slash.y, outerRadius, startAngle, endAngle);
+        ctx.closePath();
+      }
       ctx.fillStyle = fillGrad;
       ctx.fill();
 
       ctx.beginPath();
-      ctx.arc(slash.x, slash.y, outerRadius, startAngle, endAngle);
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
-      ctx.lineWidth = 3.8 * (1 - t * 0.5);
+      if (slash.arcDeg >= 355) {
+        ctx.arc(slash.x, slash.y, outerRadius, 0, Math.PI * 2);
+      } else {
+        ctx.arc(slash.x, slash.y, outerRadius, startAngle, endAngle);
+      }
+      ctx.strokeStyle = weapon.visual.primaryColor;
+      ctx.lineWidth = (style === 'heavy_cleave' ? 5.2 : 4.0) * (1 - t * 0.45);
       ctx.lineCap = 'round';
       ctx.stroke();
 
       ctx.beginPath();
-      ctx.arc(slash.x, slash.y, outerRadius - 5, startAngle, endAngle);
-      ctx.strokeStyle = 'rgba(226, 232, 240, 0.24)';
-      ctx.lineWidth = 1.6 * (1 - t * 0.5);
+      const innerR = outerRadius - (style === 'twin_flurry' ? 9 : 6);
+      if (slash.arcDeg >= 355) {
+        ctx.arc(slash.x, slash.y, innerR, 0, Math.PI * 2);
+      } else {
+        ctx.arc(slash.x, slash.y, innerR, startAngle, endAngle);
+      }
+      ctx.strokeStyle = weapon.visual.secondaryColor;
+      ctx.lineWidth = (style === 'twin_flurry' ? 2.6 : 1.9) * (1 - t * 0.5);
       ctx.stroke();
       ctx.restore();
     }
@@ -4031,6 +4159,7 @@ export class CanvasRenderer {
     cleaverTier: 0 | 1 | 2 | 3 = 0,
     shieldCharges: number = 0,
     feverRemainingSec: number = 0,
+    equippedWeaponId: WeaponId = DEFAULT_WEAPON_ID,
   ): void {
     const { x, y, radius, aimAngleRad, isMoving } = player;
     const isSlashing =
@@ -4151,17 +4280,56 @@ export class CanvasRenderer {
       ctx.stroke();
     }
 
-    // Animated held Butcher Cleaver with 4-tier visual evolution (Iron -> Damascus -> Sunforged Gold -> Celestial Astral)
+    // Animated held equipped weapon (hand-painted WebP sprite swinging smoothly along aim/slash arc)
     if (showWeapon) {
-      let weaponAngle = aimAngleRad + 0.52;
+      const weaponDef = getWeaponDef(equippedWeaponId);
+      const isLance = weaponDef.visual.slashStyle === 'lance_thrust';
+      let weaponAngle = aimAngleRad + (isLance ? 0.08 : 0.52);
+      let thrustForwardPx = 0;
       if (latestSlash) {
         const t = Math.min(1, latestSlash.elapsedSec / latestSlash.durationSec);
-        const halfSpan = Math.min(
-          Math.PI * 0.75,
-          ((latestSlash.arcDeg * Math.PI) / 180) * 0.55,
-        );
-        weaponAngle = latestSlash.aimAngleRad - halfSpan + halfSpan * 2 * t;
+        if (isLance) {
+          weaponAngle = latestSlash.aimAngleRad;
+          thrustForwardPx = Math.sin(t * Math.PI) * 26;
+        } else {
+          const halfSpan = Math.min(
+            Math.PI * 0.75,
+            ((latestSlash.arcDeg * Math.PI) / 180) * 0.55,
+          );
+          weaponAngle = latestSlash.aimAngleRad - halfSpan + halfSpan * 2 * t;
+        }
       }
+      const weaponImg = this.assets.getReady(getWeaponSpriteUrl(equippedWeaponId));
+      if (weaponImg) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(weaponAngle);
+        const weaponSize =
+          equippedWeaponId === 'skewer_lance'
+            ? 56
+            : equippedWeaponId === 'cast_iron_wok'
+              ? 48
+              : 46;
+        const holdDist = radius + 16 + thrustForwardPx;
+        if (cleaverTier >= 2 || equippedWeaponId === 'starlight_ladle') {
+          const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 9);
+          ctx.fillStyle = `rgba(${weaponDef.visual.glowRgba}, ${(0.22 + pulse * 0.14).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(holdDist, 0, weaponSize * 0.44, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.translate(holdDist, 0);
+        // Weapon WebPs are painted diagonally bottom-left -> top-right (-45°), so rotate +45° to point along +X
+        ctx.rotate(Math.PI * 0.25);
+        ctx.drawImage(
+          weaponImg,
+          -weaponSize * 0.5,
+          -weaponSize * 0.5,
+          weaponSize,
+          weaponSize,
+        );
+        ctx.restore();
+      } else {
       const bladeReach = 40 + cleaverTier * 3.5;
       const bladeHalfH = 10 + cleaverTier * 1.1;
       ctx.save();
@@ -4275,6 +4443,7 @@ export class CanvasRenderer {
         ctx.stroke();
       }
       ctx.restore();
+      }
     }
 
     if (chefImg) {
@@ -4766,6 +4935,7 @@ export class CanvasRenderer {
           payload.cleaverTier ?? 0,
           payload.playerShieldCharges ?? 0,
           payload.feverRemainingSec ?? 0,
+          payload.equippedWeaponId ?? DEFAULT_WEAPON_ID,
         );
       }
     }

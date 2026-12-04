@@ -21,7 +21,13 @@ export type EnemyAnimStyle =
   | 'hover_flap'
   | 'jelly_squash'
   | 'waddle_heavy'
-  | 'swim_glide';
+  | 'swim_glide'
+  | 'hover_buzz'
+  | 'roll_wobble'
+  | 'barrel_hop'
+  | 'star_float'
+  | 'orb_pulse'
+  | 'phoenix_glide';
 
 export interface EnemyDef {
   readonly id: string;
@@ -354,6 +360,106 @@ export const ENEMIES: readonly EnemyDef[] = [
     guaranteedDrop: { ingredientId: 'arctic_salmon', minQty: 1, maxQty: 2 },
     visual: { fillColor: '#0ea5e9', strokeColor: '#bae6fd', icon: '🐟' },
     anim: { style: 'swim_glide', facesLeft: true },
+  },
+
+  // === Biome 7: Amber Honey Cellar (22000–34500 HP · cozy wander + opt-in animations) ===
+  {
+    id: 'honey_bee_pup',
+    name: 'Honey Bee Pup',
+    nameZh: '蜜蜡蜂宝',
+    biomeId: 'amber_honey_cellar',
+    tierInBiome: 1,
+    maxHp: 22000,
+    moveSpeed: 58,
+    contactDamage: 0,
+    radius: 21,
+    aiType: 'wander',
+    aiParams: { herdPull: 0.4, changeDirSec: 1.5 },
+    guaranteedDrop: { ingredientId: 'golden_honey', minQty: 1, maxQty: 1 },
+    visual: { fillColor: '#f59e0b', strokeColor: '#fef08a', icon: '🐝' },
+    anim: { style: 'hover_buzz' },
+  },
+  {
+    id: 'aged_cheese_wheel',
+    name: 'Aged Truffle Cheese Wheel',
+    nameZh: '陈酿芝士怪',
+    biomeId: 'amber_honey_cellar',
+    tierInBiome: 2,
+    maxHp: 28000,
+    moveSpeed: 46,
+    contactDamage: 0,
+    radius: 24,
+    aiType: 'wander',
+    aiParams: { herdPull: 0.38, changeDirSec: 2.1 },
+    guaranteedDrop: { ingredientId: 'truffle_cheese', minQty: 1, maxQty: 1 },
+    visual: { fillColor: '#eab308', strokeColor: '#fde68a', icon: '🧀' },
+    anim: { style: 'roll_wobble' },
+  },
+  {
+    id: 'oak_barrel_mimic',
+    name: 'Oak Barrel Mimic',
+    nameZh: '橡木酒桶精',
+    biomeId: 'amber_honey_cellar',
+    tierInBiome: 3,
+    maxHp: 34500,
+    moveSpeed: 44,
+    contactDamage: 0,
+    radius: 25,
+    aiType: 'wander',
+    aiParams: { herdPull: 0.36, changeDirSec: 2.3 },
+    guaranteedDrop: { ingredientId: 'amber_vintage', minQty: 1, maxQty: 2 },
+    visual: { fillColor: '#b45309', strokeColor: '#fcd34d', icon: '🛢️' },
+    anim: { style: 'barrel_hop' },
+  },
+
+  // === Biome 8: Starlight Royal Kitchen (32000–50000 HP · cozy wander + opt-in animations) ===
+  {
+    id: 'star_puff_sprite',
+    name: 'Stardust Puff Sprite',
+    nameZh: '星尘泡芙灵',
+    biomeId: 'starlight_royal_kitchen',
+    tierInBiome: 1,
+    maxHp: 32000,
+    moveSpeed: 56,
+    contactDamage: 0,
+    radius: 21,
+    aiType: 'wander',
+    aiParams: { herdPull: 0.4, changeDirSec: 1.6 },
+    guaranteedDrop: { ingredientId: 'stardust_sugar', minQty: 1, maxQty: 1 },
+    visual: { fillColor: '#c084fc', strokeColor: '#fef08a', icon: '🌟' },
+    anim: { style: 'star_float' },
+  },
+  {
+    id: 'astral_caviar_shell',
+    name: 'Astral Caviar Shell',
+    nameZh: '银河鱼子蚌',
+    biomeId: 'starlight_royal_kitchen',
+    tierInBiome: 2,
+    maxHp: 40500,
+    moveSpeed: 42,
+    contactDamage: 0,
+    radius: 24,
+    aiType: 'wander',
+    aiParams: { herdPull: 0.35, changeDirSec: 2.2 },
+    guaranteedDrop: { ingredientId: 'astral_caviar', minQty: 1, maxQty: 1 },
+    visual: { fillColor: '#6366f1', strokeColor: '#c7d2fe', icon: '🦪' },
+    anim: { style: 'orb_pulse' },
+  },
+  {
+    id: 'celestial_phoenix_chick',
+    name: 'Celestial Phoenix Chick',
+    nameZh: '煌金琉璃凤雏',
+    biomeId: 'starlight_royal_kitchen',
+    tierInBiome: 3,
+    maxHp: 50000,
+    moveSpeed: 60,
+    contactDamage: 0,
+    radius: 24,
+    aiType: 'wander',
+    aiParams: { herdPull: 0.38, changeDirSec: 1.7 },
+    guaranteedDrop: { ingredientId: 'moonlight_egg', minQty: 1, maxQty: 2 },
+    visual: { fillColor: '#7c3aed', strokeColor: '#fde047', icon: '🦚' },
+    anim: { style: 'phoenix_glide' },
   },
 ];
 

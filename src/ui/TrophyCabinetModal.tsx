@@ -1,32 +1,39 @@
 import { useState } from 'react';
 import {
   BIOMES,
+  BIOMES_BY_ID,
   BOSS_TROPHY_PITY_GUARANTEE,
   CORE_SPRITES,
   ELITE_TROPHY_PITY_GUARANTEE,
   getTrophyDropChance,
   getTrophySpriteUrl,
+  getWeaponSpriteUrl,
   TROPHIES,
+  WEAPONS,
   type TrophyDef,
+  type WeaponId,
 } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
 
 interface TrophyCabinetModalProps {
   readonly open: boolean;
   readonly snapshot: ReadonlyGameSnapshot;
+  readonly onEquipWeapon?: (weaponId: WeaponId) => void;
   readonly onClose: () => void;
 }
 
 /**
- * Hand-painted dark-walnut & golden glass museum cabinet displaying all 24 rare
- * monster & boss trophies grouped by biome shelf, with active global micro-bonuses
- * and bad-luck protection progress for uncollected pieces.
+ * Hand-painted dark-walnut & golden glass museum cabinet displaying:
+ * - Tab 1: All 32 rare monster & boss trophies grouped by 8 biome shelves
+ * - Tab 2: Chef Arsenal ("大厨兵器架") for inspecting & equipping all 6 handcrafted weapons
  */
 export function TrophyCabinetModal({
   open,
   snapshot,
+  onEquipWeapon,
   onClose,
 }: TrophyCabinetModalProps) {
+  const [activeTab, setActiveTab] = useState<'trophies' | 'weapons'>('trophies');
   const [selectedTrophy, setSelectedTrophy] = useState<TrophyDef | null>(null);
 
   if (!open) {
@@ -47,24 +54,45 @@ export function TrophyCabinetModal({
         data-testid="trophy-cabinet-panel"
         className="flex h-[min(672px,94dvh)] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border-[3.5px] border-[#6b3c18] bg-gradient-to-b from-[#2b180c] via-[#221208] to-[#1a0d06] text-amber-50 shadow-[0_24px_70px_rgba(0,0,0,0.78)] sm:rounded-3xl [@media(max-height:480px)]:h-[94dvh]"
       >
-        {/* Ornate Carved Walnut Header */}
+        {/* Ornate Carved Walnut Header + Dual Tabs (Trophies | Weapons) */}
         <div className="ck-wood-header flex shrink-0 items-center justify-between gap-2 border-b-2 border-[#b47b33]/55 px-3.5 py-2 sm:px-5 sm:py-2 [@media(max-height:480px)]:px-3 [@media(max-height:480px)]:py-1.5">
-          <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
             <img
               src={CORE_SPRITES.stationTrophyCabinet}
               alt=""
-              className="h-8 w-8 shrink-0 object-contain drop-shadow sm:h-9 sm:w-9 [@media(max-height:480px)]:h-7 [@media(max-height:480px)]:w-7"
+              className="h-7 w-7 shrink-0 object-contain drop-shadow sm:h-9 sm:w-9 [@media(max-height:480px)]:h-6 [@media(max-height:480px)]:w-6"
             />
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-baseline gap-x-2.5">
-                <h2 className="truncate text-sm font-black tracking-wide text-amber-200 sm:text-base [@media(max-height:480px)]:text-xs">
-                  🏆 奇珍展示柜（{trophyBonuses.collectedCount}/{trophyBonuses.totalCount}）
-                </h2>
-                <span className="truncate text-[10.5px] font-bold text-amber-200/75 sm:text-xs [@media(max-height:480px)]:hidden">
-                  集齐单区全部 4 件奇珍可点亮金框并激活区域套装加成
-                </span>
-              </div>
+            <div className="flex items-center gap-1.5 rounded-xl border border-[#8c5a26]/65 bg-[#1b0e07]/75 p-0.5">
+              <button
+                type="button"
+                data-testid="cabinet-tab-trophies"
+                onClick={() => setActiveTab('trophies')}
+                className={`rounded-lg px-2.5 py-1 text-xs font-black transition sm:px-3 [@media(max-height:480px)]:px-2 [@media(max-height:480px)]:py-0.5 [@media(max-height:480px)]:text-[11px] ${
+                  activeTab === 'trophies'
+                    ? 'bg-amber-400 text-[#2b1507] shadow'
+                    : 'text-amber-200/80 hover:text-amber-100'
+                }`}
+              >
+                🏆 奇珍 ({trophyBonuses.collectedCount}/{trophyBonuses.totalCount})
+              </button>
+              <button
+                type="button"
+                data-testid="cabinet-tab-weapons"
+                onClick={() => setActiveTab('weapons')}
+                className={`rounded-lg px-2.5 py-1 text-xs font-black transition sm:px-3 [@media(max-height:480px)]:px-2 [@media(max-height:480px)]:py-0.5 [@media(max-height:480px)]:text-[11px] ${
+                  activeTab === 'weapons'
+                    ? 'bg-amber-400 text-[#2b1507] shadow'
+                    : 'text-amber-200/80 hover:text-amber-100'
+                }`}
+              >
+                ⚔️ 兵器架 ({snapshot.unlockedWeapons.length}/{WEAPONS.length})
+              </button>
             </div>
+            <span className="hidden truncate text-[11px] font-bold text-amber-200/75 lg:inline">
+              {activeTab === 'trophies'
+                ? '集齐单区全部 4 件奇珍可点亮金框并激活区域套装加成'
+                : '自由切换 6 把特色厨具兵器，体验不同挥砍手感与专属被动'}
+            </span>
           </div>
 
           <button
@@ -79,6 +107,120 @@ export function TrophyCabinetModal({
           </button>
         </div>
 
+        {activeTab === 'weapons' ? (
+          <div
+            data-testid="weapon-arsenal-panel"
+            className="min-h-0 flex-1 overflow-y-auto px-3 py-2.5 sm:px-5 sm:py-3.5"
+          >
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
+              {WEAPONS.map((weapon) => {
+                const unlocked = snapshot.unlockedWeapons.includes(weapon.id);
+                const equipped = snapshot.equippedWeaponId === weapon.id;
+                const unlockBiome = weapon.unlockByClearingBiome
+                  ? BIOMES_BY_ID.get(weapon.unlockByClearingBiome)
+                  : null;
+                const bars: readonly [string, number, string][] = [
+                  ['威力', weapon.ratings.power, 'bg-rose-400'],
+                  ['攻速', weapon.ratings.speed, 'bg-sky-400'],
+                  ['射程', weapon.ratings.range, 'bg-amber-400'],
+                  ['范围', weapon.ratings.area, 'bg-emerald-400'],
+                ];
+
+                return (
+                  <div
+                    key={weapon.id}
+                    data-testid={`weapon-card-${weapon.id}`}
+                    className={`flex flex-col justify-between gap-2.5 rounded-2xl border-2 p-3 ${
+                      equipped
+                        ? 'border-amber-400 bg-gradient-to-b from-[#4f2f14] via-[#3c220e] to-[#2c1709] shadow-[0_0_20px_rgba(251,191,36,0.25)]'
+                        : unlocked
+                          ? 'border-[#7a4b21] bg-[#2e1a0d]/95'
+                          : 'border-[#573619]/75 bg-[#1f1209]/85 opacity-75'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border-2 border-[#8c5a26]/70 bg-[#1a0d06]/85 p-1.5">
+                        <img
+                          src={getWeaponSpriteUrl(weapon.id)}
+                          alt={weapon.nameZh}
+                          className={`h-full w-full object-contain ${
+                            unlocked ? 'drop-shadow' : 'opacity-40 grayscale'
+                          }`}
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="truncate text-sm font-black text-amber-100">
+                            {weapon.icon} {weapon.nameZh}
+                          </span>
+                          {equipped && (
+                            <span className="shrink-0 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black text-[#2b1507]">
+                              ✓ 已装备
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 text-[11px] font-bold text-amber-200/75">
+                          {weapon.taglineZh}
+                        </p>
+                        <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1">
+                          {bars.map(([label, val, color]) => (
+                            <div key={label} className="flex items-center gap-1.5">
+                              <span className="w-7 text-[10px] font-bold text-amber-200/80">
+                                {label}
+                              </span>
+                              <div className="flex flex-1 gap-0.5">
+                                {[1, 2, 3, 4, 5].map((pip) => (
+                                  <span
+                                    key={pip}
+                                    className={`h-1.5 flex-1 rounded-full ${
+                                      pip <= val ? color : 'bg-amber-950/90'
+                                    }`}
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-[#7c4d21]/60 bg-[#1d1007]/85 px-2.5 py-1.5 text-[11px] leading-snug text-amber-100/90">
+                      <span className="font-black text-amber-300">
+                        【{weapon.passiveNameZh}】
+                      </span>{' '}
+                      {weapon.passiveDescZh}
+                    </div>
+
+                    {unlocked ? (
+                      equipped ? (
+                        <div
+                          data-testid={`equip-weapon-btn-${weapon.id}`}
+                          className="w-full rounded-xl border border-emerald-400/60 bg-emerald-950/65 py-1.5 text-center text-xs font-black text-emerald-200"
+                        >
+                          ✓ 当前正在使用
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          data-testid={`equip-weapon-btn-${weapon.id}`}
+                          onClick={() => onEquipWeapon?.(weapon.id)}
+                          className="ck-gold-btn w-full rounded-xl py-1.5 text-xs font-black transition active:scale-[0.99]"
+                        >
+                          ⚔️ 装备 {weapon.nameZh}
+                        </button>
+                      )
+                    ) : (
+                      <div className="rounded-xl border border-[#6e4621] bg-[#2a170b] py-1.5 text-center text-[11px] font-bold text-amber-200/70">
+                        🔒 通关「{unlockBiome?.nameZh ?? '指定区域'}」第 4 层解锁
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+        <>
         {/* Active Global Micro-Bonuses Ribbon */}
         <div
           data-testid="trophy-cabinet-bonuses"
@@ -100,7 +242,7 @@ export function TrophyCabinetModal({
           </div>
         </div>
 
-        {/* 6 Biome Museum Shelves Grid */}
+        {/* 8 Biome Museum Shelves Grid */}
         <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2 sm:px-4 sm:py-2.5 [@media(max-height:480px)]:px-2.5 [@media(max-height:480px)]:py-2">
           <div className="grid grid-cols-1 gap-2 md:grid-cols-2 sm:gap-2.5">
             {BIOMES.map((biome) => {
@@ -308,6 +450,8 @@ export function TrophyCabinetModal({
             </div>
           )}
         </div>
+        </>
+        )}
       </div>
     </div>
   );

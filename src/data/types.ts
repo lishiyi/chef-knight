@@ -9,7 +9,9 @@ export type BiomeId =
   | 'juicy_jungle'
   | 'candy_caverns'
   | 'sizzling_volcano'
-  | 'frostbite_freezer';
+  | 'frostbite_freezer'
+  | 'amber_honey_cellar'
+  | 'starlight_royal_kitchen';
 
 export type CurrencyType = 'gold' | 'greenGems' | 'redGems';
 
@@ -43,8 +45,12 @@ export type AchievementId =
   | 'its_pizza_time'
   | 'sizzling_volcano_clear'
   | 'frostbite_freezer_clear'
+  | 'amber_honey_cellar_clear'
+  | 'starlight_royal_kitchen_clear'
   | 'master_chef'
   | 'grand_gastronomist'
+  | 'celestial_culinary_god'
+  | 'arsenal_master'
   | 'bolt_of_lightning'
   | 'they_see_me_rollin'
   | 'hammer_down'
@@ -57,7 +63,7 @@ export interface AchievementDef {
   readonly conditionZh: string;
 }
 
-/** 9 original Steam achievements + 3 Fire & Ice expansion achievements (12 total). */
+/** 9 original Steam achievements + 3 Fire & Ice + 4 Finale Chapter 3 achievements (16 total). */
 export const ACHIEVEMENTS: readonly AchievementDef[] = [
   {
     id: 'fungal_foyer_clear',
@@ -96,6 +102,18 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     conditionZh: '打通霜雪冰窖第 4 层并击破黄金大宝箱。',
   },
   {
+    id: 'amber_honey_cellar_clear',
+    name: 'Amber Honey Cellar Clear',
+    nameZh: '琥珀酒窖征服者',
+    conditionZh: '打通琥珀蜂巢酒窖第 4 层并击破黄金大宝箱。',
+  },
+  {
+    id: 'starlight_royal_kitchen_clear',
+    name: 'Starlight Royal Kitchen Clear',
+    nameZh: '星辉御膳宗师',
+    conditionZh: '打通星辉御膳殿第 4 层并击破黄金大宝箱。',
+  },
+  {
     id: 'master_chef',
     name: 'Master Chef',
     nameZh: '地牢大厨大师',
@@ -105,7 +123,19 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     id: 'grand_gastronomist',
     name: 'Grand Gastronomist',
     nameZh: '冰火食神',
-    conditionZh: '点满炉灶技能树中的全部高阶节点。',
+    conditionZh: '点满炉灶技能树中的全部冰火高阶节点。',
+  },
+  {
+    id: 'celestial_culinary_god',
+    name: 'Celestial Culinary God',
+    nameZh: '传奇星辉食神',
+    conditionZh: '点满炉灶技能树中的全部 42 枚终章节点。',
+  },
+  {
+    id: 'arsenal_master',
+    name: 'Arsenal Master',
+    nameZh: '全能兵器宗师',
+    conditionZh: '解锁大厨兵器架中的全部 6 把特色厨具武器。',
   },
   {
     id: 'bolt_of_lightning',

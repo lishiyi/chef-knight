@@ -5,9 +5,13 @@ import {
   getBiomeBannerUrl,
   getEnemySpriteUrl,
   getIngredientSpriteUrl,
+  getWeaponDef,
+  getWeaponSpriteUrl,
   INGREDIENTS_BY_ID,
   RECIPES,
+  WEAPONS,
   type BiomeId,
+  type WeaponId,
 } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
 
@@ -15,22 +19,26 @@ interface BiomeSelectModalProps {
   readonly open: boolean;
   readonly snapshot: ReadonlyGameSnapshot;
   readonly onEnterBiome: (biomeId: BiomeId) => void;
+  readonly onEquipWeapon: (weaponId: WeaponId) => void;
   readonly onClose: () => void;
 }
 
 /**
- * Illustrated 4-Biome expedition map featuring hand-drawn biome banners,
- * native monsters/ingredients SVGs, and scroll collection progress.
+ * Illustrated 8-Biome expedition map featuring hand-drawn biome banners,
+ * top quick-equip weapon bar, native monsters/ingredients, and scroll collection progress.
  */
 export function BiomeSelectModal({
   open,
   snapshot,
   onEnterBiome,
+  onEquipWeapon,
   onClose,
 }: BiomeSelectModalProps) {
   if (!open) {
     return null;
   }
+
+  const equippedWeapon = getWeaponDef(snapshot.equippedWeaponId);
 
   return (
     <div
@@ -54,6 +62,53 @@ export function BiomeSelectModal({
           >
             ✕
           </button>
+        </div>
+
+        {/* Compact Quick-Equip Weapon Strip (zero extra mobile top-bar buttons!) */}
+        <div
+          data-testid="biome-weapon-quickbar"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b-2 border-[#b0895c]/60 bg-[#f6e8c8] px-3 py-1.5 sm:px-4 sm:py-2"
+        >
+          <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-black text-[#4a2b14]">
+            <span>⚔️ 出征兵器：</span>
+            <span className="truncate text-[#9a3412]">{equippedWeapon.nameZh}</span>
+            <span className="hidden text-[10px] font-bold text-[#7c5530] sm:inline">
+              · {equippedWeapon.passiveNameZh}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1">
+            {WEAPONS.map((w) => {
+              const unlocked = snapshot.unlockedWeapons.includes(w.id);
+              const equipped = snapshot.equippedWeaponId === w.id;
+              return (
+                <button
+                  key={w.id}
+                  type="button"
+                  data-testid={`quick-weapon-${w.id}`}
+                  disabled={!unlocked}
+                  onClick={() => unlocked && onEquipWeapon(w.id)}
+                  title={
+                    unlocked
+                      ? `${w.nameZh}：${w.passiveDescZh}`
+                      : `🔒 ${w.nameZh}（通关对应生态解锁）`
+                  }
+                  className={`flex h-8 w-8 items-center justify-center rounded-lg border-2 p-0.5 transition ${
+                    equipped
+                      ? 'border-[#d97706] bg-amber-200 ring-2 ring-amber-400/80'
+                      : unlocked
+                        ? 'border-[#8c6239] bg-[#fff9ec] hover:bg-amber-100'
+                        : 'cursor-not-allowed border-[#a89172] bg-[#e5d8bc] opacity-45 grayscale'
+                  }`}
+                >
+                  <img
+                    src={getWeaponSpriteUrl(w.id)}
+                    alt={w.nameZh}
+                    className="h-full w-full object-contain"
+                  />
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2.5 sm:p-4">

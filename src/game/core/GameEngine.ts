@@ -26,6 +26,7 @@ import {
   canGourmetCriticArrive,
   computeGourmetCriticReward,
   computeTrophyBonuses,
+  computeUnlockedWeaponIds,
   CRITIC_COOLDOWN_DAYS,
   CRITIC_REPUTATION_TIP_BONUS,
   ENEMIES_BY_ID,
@@ -33,6 +34,7 @@ import {
   getHighestUnlockedBiomeOrder,
   getRecipeMastery,
   getTrophyDropChance,
+  getWeaponDef,
   hasIngredientsForRecipe,
   INGREDIENTS,
   INGREDIENTS_BY_ID,
@@ -47,6 +49,7 @@ import {
   TROPHIES_BY_ID,
   TROPHY_BY_SOURCE_ID,
   validateGameData,
+  WEAPONS,
   type AchievementId,
   type AggregatedBlessingModifiers,
   type BiomeId,
@@ -59,6 +62,7 @@ import {
   type OfferedBlessing,
   type RecipeDef,
   type SignatureSkillId,
+  type WeaponId,
 } from '@/data';
 import { CanvasRenderer } from '@/game/render';
 import {
@@ -404,6 +408,15 @@ export class GameEngine {
             this.showNotice(
               '✨ 冰火双章与内环高阶精炼已解锁！打开炉灶技能树查看新节点',
             );
+          } else if (
+            this.isEndgameTierUnlocked() &&
+            !this.saveData.endgameTierNoticeSeen
+          ) {
+            this.saveData.endgameTierNoticeSeen = true;
+            this.saveManager.save(this.saveData);
+            this.showNotice(
+              '🌌 终章双图（酒窖 / 星殿）与 4 枚星辉终章技能已解锁！打开炉灶技能树查看',
+            );
           }
         },
       })
@@ -414,6 +427,7 @@ export class GameEngine {
           this.slowMoTimerSec = 0;
           this.input.clearAll();
           this.lastLowTimeTickInt = -1;
+          this.combatSystem.setEquippedWeapon(this.saveData.equippedWeaponId);
           this.combatSystem.syncPlayerStats(
             this.effectiveStats,
             this.damageDebugMult,
@@ -449,6 +463,7 @@ export class GameEngine {
       system.init(this.eventBus);
     }
 
+    this.combatSystem.setEquippedWeapon(this.saveData.equippedWeaponId);
     this.combatSystem.syncPlayerStats(
       this.effectiveStats,
       this.damageDebugMult,
@@ -814,6 +829,57 @@ export class GameEngine {
     return this.saveData.unlockedBiomes.includes('sizzling_volcano');
   }
 
+  private isEndgameTierUnlocked(): boolean {
+    return this.saveData.unlockedBiomes.includes('amber_honey_cellar');
+  }
+
+  /** Equips an unlocked weapon from the Chef Arsenal and refreshes combat stats immediately. */
+  equipWeapon(weaponId: WeaponId): boolean {
+    if (!this.saveData.unlockedWeapons.includes(weaponId)) {
+      return false;
+    }
+    const weapon = getWeaponDef(weaponId);
+    if (this.saveData.equippedWeaponId === weapon.id) {
+      return true;
+    }
+    this.saveData.equippedWeaponId = weapon.id;
+    this.combatSystem.setEquippedWeapon(weapon.id);
+    this.combatSystem.syncPlayerStats(
+      this.effectiveStats,
+      this.damageDebugMult,
+      this.saveData.settings.compactCone,
+      this.getLayerDamageMult(),
+    );
+    this.saveManager.save(this.saveData);
+    this.sound.play('upgrade');
+    triggerHaptic(12, this.saveData.settings.hapticsEnabled);
+    this.showNotice(`${weapon.icon} 已装备兵器「${weapon.nameZh}」！`);
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+    return true;
+  }
+
+  /** Syncs unlocked weapons from cleared biomes and grants Arsenal Master when all 6 are unlocked. */
+  private syncUnlockedWeapons(announceNew: boolean = false): WeaponId[] {
+    const prevSet = new Set<WeaponId>(this.saveData.unlockedWeapons);
+    const nextList = computeUnlockedWeaponIds(
+      this.saveData.clearedBiomes,
+      this.saveData.unlockedWeapons,
+    );
+    const newlyUnlocked = nextList.filter((id) => !prevSet.has(id));
+    if (newlyUnlocked.length > 0) {
+      this.saveData.unlockedWeapons = nextList;
+      if (announceNew) {
+        const names = newlyUnlocked.map((id) => getWeaponDef(id).nameZh).join('、');
+        this.showNotice(`⚔️ 解锁新兵器「${names}」！前往展示柜兵器架或出征图切换`);
+      }
+    }
+    if (this.saveData.unlockedWeapons.length >= WEAPONS.length) {
+      this.unlockAchievement('arsenal_master');
+    }
+    return newlyUnlocked;
+  }
+
   /** Atomic skill tree node purchase (Phase 5 #4 anti-double-spend). */
   purchaseSkill(nodeId: string): boolean {
     const res = this.progressionSystem.purchaseSkillNode(
@@ -821,6 +887,7 @@ export class GameEngine {
       this.saveData.skillLevels,
       this.saveData.currencies,
       this.isLateTierUnlocked(),
+      this.isEndgameTierUnlocked(),
     );
     if (!res.ok || res.newLevel === undefined) {
       return false;
@@ -843,6 +910,9 @@ export class GameEngine {
     }
     if (res.allGrandMaxedNow) {
       this.unlockAchievement('grand_gastronomist');
+    }
+    if (res.allCelestialMaxedNow) {
+      this.unlockAchievement('celestial_culinary_god');
     }
 
     this.markSnapshotDirty();
@@ -1719,6 +1789,15 @@ export class GameEngine {
     this.showNotice(`🗺️ 已解锁全部 ${BIOMES.length} 大生态区域！`);
   }
 
+  unlockAllWeapons(): void {
+    this.saveData.unlockedWeapons = WEAPONS.map((w) => w.id);
+    this.unlockAchievement('arsenal_master');
+    this.saveManager.save(this.saveData);
+    this.showNotice(`⚔️ 已解锁全部 ${WEAPONS.length} 把大厨兵器！`);
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+  }
+
   unlockAllRecipes(): void {
     for (const recipe of RECIPES) {
       this.unlockRecipe(recipe.id);
@@ -1746,7 +1825,8 @@ export class GameEngine {
     this.saveManager.save(this.saveData);
     this.unlockAchievement('master_chef');
     this.unlockAchievement('grand_gastronomist');
-    this.showNotice('🔥 四向炉灶技能树已全部点满！（Master Chef & 冰火食神 解锁）');
+    this.unlockAchievement('celestial_culinary_god');
+    this.showNotice('🔥 四向炉灶全部 42 枚技能已点满！（Master Chef / 冰火食神 / 传奇星辉食神 解锁）');
   }
 
   setControlMode(mode: ControlMode): void {
@@ -2006,6 +2086,9 @@ export class GameEngine {
       unlockedSignatureSkills: [...this.effectiveStats.unlockedSignatureSkills],
       skillLevels: { ...this.saveData.skillLevels },
       lateTierUnlocked: this.isLateTierUnlocked(),
+      endgameTierUnlocked: this.isEndgameTierUnlocked(),
+      equippedWeaponId: this.saveData.equippedWeaponId,
+      unlockedWeapons: [...this.saveData.unlockedWeapons],
       activeQuests: this.saveData.activeQuests.map((q) => ({ ...q })),
       claimableQuestCount: this.progressionSystem.countClaimable(
         this.saveData.activeQuests,
@@ -2014,6 +2097,7 @@ export class GameEngine {
         this.saveData.skillLevels,
         this.saveData.currencies,
         this.isLateTierUnlocked(),
+        this.isEndgameTierUnlocked(),
       ),
       hasExistingSaveProgress,
       totalRunsCompleted: this.saveData.totalRunsCompleted,
@@ -3876,6 +3960,7 @@ export class GameEngine {
         newlyUnlockedBiomeId = nextBiome.id;
       }
       this.unlockAchievement(biome.clearAchievementId);
+      this.syncUnlockedWeapons(true);
     }
 
     // Per-run quest refresh: rotate incomplete quests while preserving completed claimable ones
@@ -4966,6 +5051,7 @@ export class GameEngine {
       feverRemainingSec: this.combatSystem.getFeverRemainingSec(),
       attackCooldownRatio: cooldownRatio,
       cleaverTier,
+      equippedWeaponId: this.saveData.equippedWeaponId,
       enemies: this.combatSystem.enemies,
       enemyProjectiles: this.combatSystem.enemyProjectiles,
       traps: this.combatSystem.traps,

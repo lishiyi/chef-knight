@@ -501,11 +501,16 @@ export function App() {
         </div>
       )}
 
-      <InventoryBar
-        snapshot={snapshot}
-        isTouchDevice={viewport.isTouchDevice}
-        isCompactLandscape={viewport.isCompactLandscape}
-      />
+      {!(
+        snapshot.scene === 'kitchen' &&
+        (viewport.isTouchDevice || viewport.isCompactLandscape)
+      ) && (
+        <InventoryBar
+          snapshot={snapshot}
+          isTouchDevice={viewport.isTouchDevice}
+          isCompactLandscape={viewport.isCompactLandscape}
+        />
+      )}
 
       {/* Conditional lazy mounting: closed modals do zero work & stay code-split */}
       <Suspense fallback={null}>
@@ -543,6 +548,7 @@ export function App() {
             open
             snapshot={snapshot}
             onEnterBiome={handleEnterBiome}
+            onEquipWeapon={(weaponId) => engine.equipWeapon(weaponId)}
             onClose={handleCloseModal}
           />
         )}
@@ -558,6 +564,7 @@ export function App() {
           <TrophyCabinetModal
             open
             snapshot={snapshot}
+            onEquipWeapon={(weaponId) => engine.equipWeapon(weaponId)}
             onClose={handleCloseModal}
           />
         )}

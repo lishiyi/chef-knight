@@ -1,4 +1,4 @@
-import type { BossId, BossSkillPattern, TrapMechanic } from '@/data';
+import type { BossId, BossSkillPattern, TrapMechanic, WeaponId } from '@/data';
 
 /**
  * Pure TypeScript runtime entity definitions for active dungeon runs.
@@ -170,6 +170,8 @@ export interface SlashArcEffect {
   readonly range: number;
   elapsedSec: number;
   readonly durationSec: number;
+  readonly weaponId?: WeaponId;
+  readonly isWeaponProc?: boolean;
 }
 
 export interface RollingPinProjectile {

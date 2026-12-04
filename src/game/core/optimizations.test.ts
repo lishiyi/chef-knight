@@ -235,14 +235,14 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     expect(baseRedGems).toBeLessThan(70);
     expect(totalRedGems).toBeLessThanOrEqual(80);
 
-    // 2) Full 38-node maxed tree reaches rebalanced Fire & Ice endgame stats cleanly
+    // 2) Full 42-node maxed tree reaches rebalanced Chapter 3 endgame stats cleanly
     const maxedLevels: Record<string, number> = {};
     for (const node of SKILL_TREE_NODES) {
       maxedLevels[node.id] = node.maxLevel;
     }
     const maxedStats = computeEffectiveStats(maxedLevels);
-    expect(maxedStats.dishPriceMult).toBeCloseTo(11.0, 5);
-    expect(maxedStats.damage).toBe(357);
+    expect(maxedStats.dishPriceMult).toBeCloseTo(18.7, 5);
+    expect(maxedStats.damage).toBe(970);
     expect(maxedStats.attackRange).toBeGreaterThan(120);
     expect(maxedStats.attackRange).toBeLessThanOrEqual(145);
     expect(maxedStats.serveSpeedMult).toBeGreaterThan(2.0);

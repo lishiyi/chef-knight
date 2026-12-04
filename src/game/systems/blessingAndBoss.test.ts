@@ -127,14 +127,15 @@ describe('Between-Layer Temporary Stove Blessings & Layer 4 Biome Mini-Bosses', 
     engine.destroy();
   });
 
-  it('registers all 6 bespoke Layer 4 Biome Mini-Bosses with fair 25-HP skill damage', () => {
-    expect(BIOME_BOSSES).toHaveLength(6);
+  it('registers all 8 bespoke Layer 4 Biome Mini-Bosses with fair 25-HP skill damage', () => {
+    expect(BIOME_BOSSES).toHaveLength(8);
     for (const biome of BIOMES) {
       const boss = BIOME_BOSS_BY_BIOME.get(biome.id);
       expect(boss, `Missing Layer 4 Mini-Boss for biome ${biome.id}`).toBeDefined();
       expect(boss!.skillDamage).toBe(25);
-      expect(boss!.burstIngredientCount).toBe(5);
-      expect(boss!.bonusSpiceBags).toBe(2);
+      expect(boss!.burstIngredientCount).toBeGreaterThanOrEqual(5);
+      expect(boss!.bonusSpiceBags).toBeGreaterThanOrEqual(2);
+      expect(boss!.bonusSpiceBags).toBeLessThanOrEqual(3);
     }
   });
 

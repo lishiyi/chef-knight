@@ -173,6 +173,9 @@ export const SkillTreeModal = memo(function SkillTreeModal({
   const lateTierUnlocked = snapshot.lateTierUnlocked;
   const lateTierUnlockedRef = useRef(lateTierUnlocked);
   lateTierUnlockedRef.current = lateTierUnlocked;
+  const endgameTierUnlocked = snapshot.endgameTierUnlocked;
+  const endgameTierUnlockedRef = useRef(endgameTierUnlocked);
+  endgameTierUnlockedRef.current = endgameTierUnlocked;
 
   // Auto-center scroll on the central stove burner when entering Stove Map view
   useEffect(() => {
@@ -190,7 +193,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
 
   const moveSelection = useCallback((dx: number, dy: number) => {
     const visible = SKILL_TREE_NODES.filter((n) =>
-      isSkillNodeVisible(n, lateTierUnlockedRef.current),
+      isSkillNodeVisible(n, lateTierUnlockedRef.current, endgameTierUnlockedRef.current),
     );
     setSelectedId((prev) => findNearestNodeInDirection(prev, dx, dy, visible));
   }, []);
@@ -316,12 +319,12 @@ export const SkillTreeModal = memo(function SkillTreeModal({
   const locale = snapshot.locale;
   const { skillLevels, currencies, effectiveStats } = snapshot;
   const visibleNodes = SKILL_TREE_NODES.filter((node) =>
-    isSkillNodeVisible(node, lateTierUnlocked),
+    isSkillNodeVisible(node, lateTierUnlocked, endgameTierUnlocked),
   );
 
   const rawSelected = SKILL_NODES_BY_ID.get(selectedId);
   const selectedNode =
-    rawSelected && isSkillNodeVisible(rawSelected, lateTierUnlocked)
+    rawSelected && isSkillNodeVisible(rawSelected, lateTierUnlocked, endgameTierUnlocked)
       ? rawSelected
       : visibleNodes[0] ?? SKILL_TREE_NODES[0]!;
 
@@ -388,7 +391,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
 
   const renderListCard = (node: SkillNodeDef) => {
     const level = skillLevels[node.id] ?? 0;
-    const effectiveCap = getEffectiveMaxLevel(node, lateTierUnlocked);
+    const effectiveCap = getEffectiveMaxLevel(node, lateTierUnlocked, endgameTierUnlocked);
     const isMaxed = level >= effectiveCap;
     const isRefinementTier =
       lateTierUnlocked &&
@@ -464,7 +467,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
 
   const renderInspector = (node: SkillNodeDef) => {
     const level = skillLevels[node.id] ?? 0;
-    const effectiveCap = getEffectiveMaxLevel(node, lateTierUnlocked);
+    const effectiveCap = getEffectiveMaxLevel(node, lateTierUnlocked, endgameTierUnlocked);
     const isMaxed = level >= effectiveCap;
     const isRefinementTier =
       lateTierUnlocked &&
@@ -635,7 +638,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
     } else {
       for (const pid of node.prerequisites) {
         const parent = SKILL_NODES_BY_ID.get(pid);
-        if (!parent || !isSkillNodeVisible(parent, lateTierUnlocked)) continue;
+        if (!parent || !isSkillNodeVisible(parent, lateTierUnlocked, endgameTierUnlocked)) continue;
         const from = nodeCoords(parent);
         edges.push({
           key: `${pid}->${node.id}`,
@@ -1036,7 +1039,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                 {visibleNodes.map((node) => {
                   const pos = nodeCoords(node);
                   const level = skillLevels[node.id] ?? 0;
-                  const effectiveCap = getEffectiveMaxLevel(node, lateTierUnlocked);
+                  const effectiveCap = getEffectiveMaxLevel(node, lateTierUnlocked, endgameTierUnlocked);
                   const isMaxed = level >= effectiveCap;
                   const isRefinementTier =
                     lateTierUnlocked &&

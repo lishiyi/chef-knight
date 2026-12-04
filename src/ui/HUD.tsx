@@ -25,6 +25,7 @@ import {
   type SignatureSkillId,
 } from '@/data';
 import type { GameSceneState, ReadonlyGameSnapshot } from '@/game/core';
+import { InventoryBar } from './InventoryBar';
 
 interface HUDProps {
   readonly snapshot: ReadonlyGameSnapshot;
@@ -91,6 +92,8 @@ const COMPACT_BIOME_NAMES: Record<BiomeId, string> = {
   candy_caverns: '糖果',
   sizzling_volcano: '熔炉',
   frostbite_freezer: '冰窖',
+  amber_honey_cellar: '酒窖',
+  starlight_royal_kitchen: '星殿',
 };
 
 /**
@@ -758,14 +761,6 @@ export const HUD = memo(function HUD({
               {/* Visiting Gourmet Critic 3-Day Specialty Order Card */}
               {snapshot.gourmetCritic.active && (() => {
                 const critic = snapshot.gourmetCritic;
-                const totalDelivered = critic.items.reduce(
-                  (acc, i) => acc + i.deliveredCount,
-                  0,
-                );
-                const totalRequired = critic.items.reduce(
-                  (acc, i) => acc + i.requiredCount,
-                  0,
-                );
                 const renderCriticCardBody = (isMobilePopover: boolean) => (
                   <div
                     data-testid="gourmet-critic-card"
@@ -904,27 +899,54 @@ export const HUD = memo(function HUD({
                 );
 
                 if (isCompactLandscape) {
-                  return (
-                    <button
-                      type="button"
-                      data-testid="gourmet-critic-mobile-toggle"
-                      onClick={() => setCriticDrawerOpen((v) => !v)}
-                      className="pointer-events-auto fixed top-[max(3.15rem,calc(env(safe-area-inset-top)+2.85rem))] left-[calc(50%+3.35rem)] z-30 flex items-center gap-1.5 rounded-full border-2 border-[#d97706] bg-gradient-to-r from-[#7c2d12]/95 via-[#9a3412]/95 to-[#7c2d12]/95 px-2.5 py-1 text-left text-[10.5px] font-black text-amber-100 shadow-md backdrop-blur-xs"
-                    >
-                      <img
-                        src={CORE_SPRITES.npcGourmetCritic}
-                        alt=""
-                        className="h-3.5 w-3.5 shrink-0 object-contain"
-                      />
-                      <span>特单</span>
-                      <span className="rounded-full bg-amber-300/20 px-1.5 py-px font-mono text-[9.5px] text-amber-200">
-                        {totalDelivered}/{totalRequired}·{critic.daysRemaining}天
-                      </span>
-                    </button>
-                  );
+                  return null;
                 }
 
                 return renderCriticCardBody(false);
+              })()}
+            </div>
+          )}
+
+          {/* Shared Mobile Kitchen Top-Center Flex Row: Backpack Pill + Gourmet Critic Pill (Zero Overlap Guaranteed) */}
+          {(isTouchDevice || isCompactLandscape) && (
+            <div
+              data-testid="mobile-kitchen-pill-row"
+              className="pointer-events-none fixed top-[max(3.15rem,calc(env(safe-area-inset-top)+2.85rem))] left-1/2 z-30 flex -translate-x-1/2 items-start justify-center gap-2"
+            >
+              <InventoryBar
+                snapshot={snapshot}
+                isTouchDevice={isTouchDevice}
+                isCompactLandscape={isCompactLandscape}
+                inlineKitchenPill
+              />
+              {isCompactLandscape && snapshot.gourmetCritic.active && (() => {
+                const critic = snapshot.gourmetCritic;
+                const totalRequired = critic.items.reduce(
+                  (sum, it) => sum + it.requiredCount,
+                  0,
+                );
+                const totalDelivered = critic.items.reduce(
+                  (sum, it) => sum + it.deliveredCount,
+                  0,
+                );
+                return (
+                  <button
+                    type="button"
+                    data-testid="gourmet-critic-mobile-toggle"
+                    onClick={() => setCriticDrawerOpen((v) => !v)}
+                    className="pointer-events-auto flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-2 border-[#d97706] bg-gradient-to-r from-[#7c2d12]/95 via-[#9a3412]/95 to-[#7c2d12]/95 px-2.5 py-1 text-left text-[10.5px] font-black text-amber-100 shadow-md backdrop-blur-xs"
+                  >
+                    <img
+                      src={CORE_SPRITES.npcGourmetCritic}
+                      alt=""
+                      className="h-3.5 w-3.5 shrink-0 object-contain"
+                    />
+                    <span>特单</span>
+                    <span className="rounded-full bg-amber-300/20 px-1.5 py-px font-mono text-[9.5px] text-amber-200">
+                      {totalDelivered}/{totalRequired}·{critic.daysRemaining}天
+                    </span>
+                  </button>
+                );
               })()}
             </div>
           )}

@@ -1,0 +1,425 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BIOME_BOSS_BY_BIOME,
+  DEFAULT_WEAPON_ID,
+  ENEMIES,
+  ENEMIES_BY_ID,
+  SKILL_TREE_NODES,
+  WEAPONS,
+  computeUnlockedWeaponIds,
+  getWeaponDef,
+  type BiomeId,
+  type WeaponId,
+} from '@/data';
+import { GameEngine } from '@/game/core/GameEngine';
+import { SaveManager } from '@/game/core/SaveManager';
+import { getDungeonLayout } from '@/game/core/SceneLayout';
+import { CombatSystem, WOK_FEVER_COMBO_WINDOW_SEC, WOK_FEVER_FIRST_THRESHOLD } from './CombatSystem';
+import { computeEffectiveStats } from './ProgressionSystem';
+
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function createMemoryStorage(): Storage {
+  const store = new Map<string, string>();
+  return {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.get(key) ?? null;
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, value);
+    },
+  };
+}
+
+describe('Phase 3A: 6-Weapon Equippable Arsenal & AI Balance Parity', () => {
+  it('defines 6 distinct weapons with valid progression unlock rules', () => {
+    expect(WEAPONS).toHaveLength(6);
+    expect(WEAPONS[0]?.id).toBe(DEFAULT_WEAPON_ID);
+    expect(computeUnlockedWeaponIds([])).toEqual(['iron_spatula']);
+    expect(computeUnlockedWeaponIds(['fungal_foyer', 'seafood_sewers'])).toEqual([
+      'iron_spatula',
+      'butcher_cleaver',
+      'twin_whisks',
+    ]);
+    expect(
+      computeUnlockedWeaponIds([
+        'fungal_foyer',
+        'seafood_sewers',
+        'juicy_jungle',
+        'sizzling_volcano',
+        'starlight_royal_kitchen',
+      ]),
+    ).toHaveLength(6);
+  });
+
+  it('migrates v3 saves to v4 and backfills unlocked weapons from clearedBiomes', () => {
+    const storage = createMemoryStorage();
+    const saveManager = new SaveManager('test_v3_to_v4', storage);
+    storage.setItem(
+      'test_v3_to_v4',
+      JSON.stringify({
+        version: 3,
+        updatedAtIso: new Date().toISOString(),
+        currencies: { gold: 1000, greenGems: 5, redGems: 2 },
+        unlockedBiomes: ['fungal_foyer', 'seafood_sewers', 'juicy_jungle'],
+        clearedBiomes: ['fungal_foyer', 'seafood_sewers'],
+        unlockedRecipes: ['mushroom_soup'],
+        skillLevels: { top_sharp_spatula: 3 },
+        inventory: {},
+        cookedDishes: {},
+        dishMastery: {},
+        activeQuests: [],
+        unlockedAchievements: [],
+        discoveredEnemies: [],
+        unlockedTrophies: [],
+        defeatedBosses: [],
+        selectedRecipeId: 'mushroom_soup',
+        selectedBiomeId: 'fungal_foyer',
+        settings: {
+          controlMode: 'keyboard',
+          autoAttack: true,
+          bgmEnabled: true,
+          sfxEnabled: true,
+          compactCone: true,
+        },
+      }),
+    );
+
+    const loaded = saveManager.load();
+    expect(loaded.version).toBe(4);
+    expect(loaded.equippedWeaponId).toBe('iron_spatula');
+    expect(loaded.unlockedWeapons).toEqual(['iron_spatula', 'butcher_cleaver', 'twin_whisks']);
+    expect(loaded.endgameTierNoticeSeen).toBe(false);
+  });
+
+  it('supports equipping unlocked weapons, rejecting locked ones, and unlocking arsenal_master', () => {
+    const engine = new GameEngine(new SaveManager('test_weapons_equip', createMemoryStorage()));
+    engine.goToScene('kitchen');
+
+    expect(engine.getSnapshot().equippedWeaponId).toBe('iron_spatula');
+    expect(engine.getSnapshot().unlockedWeapons).toEqual(['iron_spatula']);
+    expect(engine.equipWeapon('butcher_cleaver')).toBe(false);
+
+    engine.unlockAllWeapons();
+    const afterUnlock = engine.getSnapshot();
+    expect(afterUnlock.unlockedWeapons).toHaveLength(6);
+    expect(afterUnlock.unlockedAchievements).toContain('arsenal_master');
+
+    expect(engine.equipWeapon('cast_iron_wok')).toBe(true);
+    expect(engine.getSnapshot().equippedWeaponId).toBe('cast_iron_wok');
+    expect(engine.equipWeapon('starlight_ladle')).toBe(true);
+    expect(engine.getSnapshot().equippedWeaponId).toBe('starlight_ladle');
+    engine.destroy();
+  });
+
+  it('applies distinct weapon passives in CombatSystem (360° wok, sweet-spot lance, fast whisks, fever threshold)', () => {
+    const stats = computeEffectiveStats({
+      top_sharp_spatula: 10,
+      top_swift_swings: 5,
+      top_wide_sweep: 6,
+      top_long_reach: 5,
+    });
+    const combat = new CombatSystem();
+
+    // 1. Spatula combo window bonus (+0.4s)
+    combat.setEquippedWeapon('iron_spatula');
+    combat.syncPlayerStats(stats, 1, false, 1);
+    const baseCooldown = combat.playerCombat.attackCooldownSec;
+    const baseRange = combat.playerCombat.attackRange;
+    expect(combat.getComboWindowSec()).toBeCloseTo(WOK_FEVER_COMBO_WINDOW_SEC + 0.4, 3);
+    expect(combat.getFirstFeverThreshold()).toBe(WOK_FEVER_FIRST_THRESHOLD);
+
+    // 2. Twin Whisks faster cooldown
+    combat.setEquippedWeapon('twin_whisks');
+    combat.syncPlayerStats(stats, 1, false, 1);
+    expect(combat.playerCombat.attackCooldownSec).toBeLessThan(baseCooldown * 0.78);
+
+    // 3. Skewer Lance extended reach (+38px) & narrower cone
+    combat.setEquippedWeapon('skewer_lance');
+    combat.syncPlayerStats(stats, 1, false, 1);
+    expect(combat.playerCombat.attackRange).toBe(baseRange + getWeaponDef('skewer_lance').rangeDeltaPx);
+
+    // 4. Cast-Iron Wok 360° full circle & lowered Wok Fever threshold (15 - 3 = 12)
+    combat.setEquippedWeapon('cast_iron_wok');
+    combat.syncPlayerStats(stats, 1, true, 1);
+    expect(combat.playerCombat.attackArcDeg).toBe(360);
+    expect(combat.getFirstFeverThreshold()).toBe(WOK_FEVER_FIRST_THRESHOLD - 3);
+  });
+
+  it('maintains tight AI combat parity across Weapons 1-5 (±8%) while Starlight Ladle is strictly stronger', () => {
+    const endLevels: Record<string, number> = {};
+    for (const node of SKILL_TREE_NODES) {
+      endLevels[node.id] = node.maxLevel;
+    }
+    const baseStats = computeEffectiveStats(endLevels);
+    const pureStats = { ...baseStats, unlockedSignatureSkills: [] as const };
+    const biomeId: BiomeId = 'starlight_royal_kitchen';
+    const enemyPool = ENEMIES.filter((e) => e.biomeId === biomeId).map((e) => e.id);
+    const layout = getDungeonLayout(biomeId, 4);
+
+    const evalWeapon = (
+      weaponId: WeaponId,
+      scenario: 'swarm' | 'scattered' | 'boss',
+      seed: number,
+    ) => {
+      const rng = mulberry32(seed);
+      const combat = new CombatSystem();
+      combat.resetRun();
+      combat.setEquippedWeapon(weaponId);
+      combat.syncPlayerStats(pureStats, 1, true, 1.75);
+
+      const player = {
+        x: layout.width * 0.5,
+        y: layout.height * 0.58,
+        vx: 0,
+        vy: 0,
+        radius: 18,
+        aimAngleRad: 0,
+        isMoving: true,
+        moveSpeed: 210 * pureStats.moveSpeedMult,
+        mouseWorldX: layout.width * 0.5 + 80,
+        mouseWorldY: layout.height * 0.58,
+      };
+      let totalDamage = 0;
+      const maxDurationSec = scenario === 'boss' ? 60 : 24;
+      let bossTtkSec = maxDurationSec;
+      let simTime = 0;
+      let bossSpawned = false;
+      let seq = 0;
+      const targetCount = scenario === 'swarm' ? 18 : scenario === 'scattered' ? 9 : 4;
+      const spawnOne = (isBoss = false) => {
+        seq += 1;
+        const ang = rng() * Math.PI * 2;
+        const dist = isBoss ? 175 : 105 + rng() * (scenario === 'scattered' ? 280 : 190);
+        const ex = Math.max(120, Math.min(layout.width - 120, player.x + Math.cos(ang) * dist));
+        const ey = Math.max(320, Math.min(layout.height - 120, player.y + Math.sin(ang) * dist));
+        if (isBoss) {
+          const bossDef = BIOME_BOSS_BY_BIOME.get(biomeId)!;
+          const bossHp = Math.round(bossDef.maxHp * 0.45);
+          combat.enemies.push({
+            id: `boss_${seq}`,
+            defId: bossDef.lootEnemyId,
+            x: ex,
+            y: ey,
+            vx: 0,
+            vy: 0,
+            knockbackVx: 0,
+            knockbackVy: 0,
+            radius: bossDef.radius,
+            hp: bossHp,
+            maxHp: bossHp,
+            contactDamage: 0,
+            moveSpeed: bossDef.moveSpeed,
+            hitFlashTimerSec: 0,
+            aiTimerSec: 1.1,
+            spawnedChildrenCount: 0,
+            chargePhase: 'idle',
+            chargeDirX: 0,
+            chargeDirY: 1,
+            spawnAgeSec: 1,
+            isBoss: true,
+            bossId: bossDef.id,
+            bossNameZh: bossDef.nameZh,
+            bossPattern: bossDef.pattern,
+            bossSkillPhase: 'idle',
+            bossSkillTimerSec: 1.2,
+            bossSkillCooldownSec: bossDef.cooldownSec,
+            bossSkillCount: 0,
+          });
+          bossSpawned = true;
+          return;
+        }
+        const def = ENEMIES_BY_ID.get(enemyPool[Math.floor(rng() * enemyPool.length)]!)!;
+        const isElite = rng() < 0.22;
+        const maxHp = Math.round(def.maxHp * (isElite ? 2.1 : 1));
+        combat.enemies.push({
+          id: `e_${seq}`,
+          defId: def.id,
+          x: ex,
+          y: ey,
+          vx: 0,
+          vy: 0,
+          knockbackVx: 0,
+          knockbackVy: 0,
+          radius: def.radius,
+          hp: maxHp,
+          maxHp,
+          contactDamage: 0,
+          moveSpeed: def.moveSpeed,
+          hitFlashTimerSec: 0,
+          aiTimerSec: 1.0,
+          spawnedChildrenCount: 0,
+          chargePhase: 'idle',
+          chargeDirX: 0,
+          chargeDirY: 1,
+          spawnAgeSec: 1,
+          isElite,
+        });
+      };
+
+      for (let i = 0; i < targetCount; i += 1) spawnOne(false);
+      if (scenario === 'boss') spawnOne(true);
+
+      const callbacks = {
+        onLootPicked: () => {},
+        onEnemyDefeated: (
+          _id: string,
+          meta?: { readonly isBoss?: boolean; readonly isElite: boolean; readonly x: number; readonly y: number },
+        ) => {
+          if (meta?.isBoss && bossTtkSec >= maxDurationSec) {
+            bossTtkSec = simTime;
+          }
+        },
+        onFloatingText: (
+          _x: number,
+          _y: number,
+          _text: string,
+          _color: string,
+          meta?: { numericValue?: number; prefix?: string },
+        ) => {
+          if (meta?.numericValue && meta.numericValue > 0 && meta.prefix !== '+') {
+            totalDamage += meta.numericValue;
+          }
+        },
+        onSpawnerEmitChild: () => {},
+        onSignatureTriggered: () => {},
+        onHitStop: () => {},
+        onPlaySfx: () => {},
+        onCameraShake: () => {},
+        onChestOpened: () => {},
+        onScrollCollected: () => {},
+        onSpiceBagCollected: () => {},
+      };
+
+      const dt = 1 / 60;
+      const steps = Math.round(maxDurationSec / dt);
+      const preferredDist =
+        weaponId === 'skewer_lance'
+          ? combat.playerCombat.attackRange * 0.78
+          : weaponId === 'cast_iron_wok'
+            ? 38
+            : combat.playerCombat.attackRange * 0.62;
+
+      for (let step = 0; step < steps; step += 1) {
+        simTime = step * dt;
+        if (combat.enemies.filter((e) => !e.isBoss).length < targetCount) {
+          spawnOne(false);
+        }
+        const target =
+          (scenario === 'boss' ? combat.enemies.find((e) => e.isBoss) : undefined) ??
+          combat.enemies.reduce<(typeof combat.enemies)[number] | undefined>((best, cur) => {
+            if (!best) return cur;
+            const db = Math.hypot(best.x - player.x, best.y - player.y);
+            const dc = Math.hypot(cur.x - player.x, cur.y - player.y);
+            return dc < db ? cur : best;
+          }, undefined);
+        if (target) {
+          const dx = target.x - player.x;
+          const dy = target.y - player.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          player.aimAngleRad = Math.atan2(dy, dx);
+          const moveDir = dist > preferredDist + 12 ? 1 : dist < preferredDist - 16 ? -0.55 : 0;
+          const strafe = Math.sin(simTime * 1.4) * 0.3;
+          const nx = dx / dist;
+          const ny = dy / dist;
+          player.x = Math.max(
+            110,
+            Math.min(layout.width - 110, player.x + (nx * moveDir - ny * strafe) * player.moveSpeed * dt),
+          );
+          player.y = Math.max(
+            300,
+            Math.min(layout.height - 110, player.y + (ny * moveDir + nx * strafe) * player.moveSpeed * dt),
+          );
+        }
+        combat.stepCombat({
+          dtSec: dt,
+          player,
+          layout,
+          biomeId,
+          stats: pureStats,
+          attackRequested: true,
+          godMode: true,
+          oneHitKill: false,
+          dropRateMult: 1,
+          callbacks,
+          rng,
+        });
+        if (scenario === 'boss' && bossSpawned && !combat.enemies.some((e) => e.isBoss)) {
+          break;
+        }
+      }
+      return scenario === 'boss' ? bossTtkSec : totalDamage / maxDurationSec;
+    };
+
+    const scores = new Map<WeaponId, number>();
+    const seeds = [101, 202, 303];
+    const baseSwarm =
+      seeds.reduce((sum, s) => sum + evalWeapon('iron_spatula', 'swarm', s), 0) / seeds.length;
+    const baseScat =
+      seeds.reduce((sum, s) => sum + evalWeapon('iron_spatula', 'scattered', s), 0) / seeds.length;
+    const baseBossTtk =
+      seeds.reduce((sum, s) => sum + evalWeapon('iron_spatula', 'boss', s), 0) / seeds.length;
+
+    for (const w of WEAPONS) {
+      const swarmDps =
+        seeds.reduce((sum, s) => sum + evalWeapon(w.id, 'swarm', s), 0) / seeds.length;
+      const scatDps =
+        seeds.reduce((sum, s) => sum + evalWeapon(w.id, 'scattered', s), 0) / seeds.length;
+      const bossTtk =
+        seeds.reduce((sum, s) => sum + evalWeapon(w.id, 'boss', s), 0) / seeds.length;
+      scores.set(
+        w.id,
+        (swarmDps / baseSwarm) * 0.45 +
+          (scatDps / baseScat) * 0.25 +
+          (baseBossTtk / Math.max(0.1, bossTtk)) * 0.3,
+      );
+    }
+
+    // Weapons 1–5 must stay within tight ±8% parity
+    for (const id of [
+      'iron_spatula',
+      'butcher_cleaver',
+      'twin_whisks',
+      'skewer_lance',
+      'cast_iron_wok',
+    ] as const) {
+      const s = scores.get(id)!;
+      expect(s, `${id} score=${s.toFixed(3)}`).toBeGreaterThanOrEqual(0.92);
+      expect(s, `${id} score=${s.toFixed(3)}`).toBeLessThanOrEqual(1.08);
+    }
+
+    // Finale Weapon 6 (starlight_ladle) must be noticeably stronger than all Weapons 1–5
+    const ladleScore = scores.get('starlight_ladle')!;
+    expect(ladleScore).toBeGreaterThanOrEqual(1.1);
+    expect(ladleScore).toBeLessThanOrEqual(1.3);
+    for (const id of [
+      'iron_spatula',
+      'butcher_cleaver',
+      'twin_whisks',
+      'skewer_lance',
+      'cast_iron_wok',
+    ] as const) {
+      expect(ladleScore).toBeGreaterThan(scores.get(id)! + 0.05);
+    }
+  });
+});

@@ -28,7 +28,7 @@ describe('Phase 1 Scaffold Integrity', () => {
     const result = validateGameData();
     expect(result.errors).toEqual([]);
     expect(result.ok).toBe(true);
-    expect(BIOMES).toHaveLength(6);
+    expect(BIOMES).toHaveLength(8);
     expect(SIGNATURE_SKILLS).toHaveLength(4);
     expect(RECIPES.some((r) => r.id === 'mushroom_soup')).toBe(true);
   });

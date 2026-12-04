@@ -37,16 +37,16 @@ function createMemoryStorage(): StorageBackend {
 }
 
 describe('Phase 3/4 Full Content Baseline Regression', () => {
-  it('contains complete 6-biome data volume (6 Biomes, 18 Monsters, 18 Ingredients, 24 Recipes, 4 Signatures, 12 Achievements)', () => {
+  it('contains complete 8-biome data volume (8 Biomes, 24 Monsters, 24 Ingredients, 32 Recipes, 4 Signatures, 16 Achievements)', () => {
     const res = validateGameData();
     expect(res.errors).toEqual([]);
     expect(res.ok).toBe(true);
-    expect(BIOMES).toHaveLength(6);
-    expect(ENEMIES).toHaveLength(18);
-    expect(INGREDIENTS).toHaveLength(18);
-    expect(RECIPES).toHaveLength(24);
+    expect(BIOMES).toHaveLength(8);
+    expect(ENEMIES).toHaveLength(24);
+    expect(INGREDIENTS).toHaveLength(24);
+    expect(RECIPES).toHaveLength(32);
     expect(SIGNATURE_SKILLS).toHaveLength(4);
-    expect(ACHIEVEMENTS).toHaveLength(12);
+    expect(ACHIEVEMENTS).toHaveLength(16);
   });
 
   it('enforces atomic anti-double-spend skill purchases and scales stats across all 4 stove branches', () => {
@@ -71,16 +71,17 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     engine.grantDebugCurrency('redGems', 10);
     expect(engine.purchaseSkill('top_sig_chain_lightning')).toBe(false);
 
-    // Max all skills -> 345° near-full-circle sweep, 114s run duration (Ch2 additive pacing), Master Chef + Grand Gastronomist
+    // Max all skills -> 345° near-full-circle sweep, 129s run duration (Ch3 additive pacing), Master Chef + Grand Gastronomist + Celestial Culinary God
     engine.maxAllSkills();
     const maxed = engine.getSnapshot();
     expect(maxed.effectiveStats.attackArcDeg).toBe(345);
-    expect(maxed.effectiveStats.runDurationSec).toBe(114);
+    expect(maxed.effectiveStats.runDurationSec).toBe(129);
     expect(maxed.effectiveStats.goblinCookCount).toBe(2);
     expect(maxed.effectiveStats.goblinServerCount).toBe(3);
     expect(maxed.unlockedSignatureSkills).toHaveLength(4);
     expect(maxed.unlockedAchievements).toContain('master_chef');
     expect(maxed.unlockedAchievements).toContain('grand_gastronomist');
+    expect(maxed.unlockedAchievements).toContain('celestial_culinary_god');
     engine.destroy();
   });
 
@@ -103,16 +104,16 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     engine.destroy();
   });
 
-  it('unlocks all 12 achievements via all 4 signature skills, all 6 biome clears, Master Chef & Grand Gastronomist + Kitchen Reunion Feast ending ritual', () => {
+  it('unlocks all 16 achievements via all 4 signature skills, all 8 biome clears, 6 weapons, Master Chef / Grand / Celestial + Kitchen Reunion Feast ending ritual', () => {
     const engine = new GameEngine(
-      new SaveManager('test_v1_12ach', createMemoryStorage()),
+      new SaveManager('test_v1_16ach', createMemoryStorage()),
     );
     engine.setGodMode(true);
     engine.setAutoAttack(true);
     engine.goToScene('kitchen');
-    engine.maxAllSkills(); // unlocks master_chef + grand_gastronomist + all 4 signature skills
+    engine.maxAllSkills(); // unlocks master_chef + grand_gastronomist + celestial_culinary_god + all 4 signature skills
 
-    // Clear all 6 biomes sequentially while triggering all 4 signature skills in combat
+    // Clear all 8 biomes sequentially while triggering all 4 signature skills in combat
     const biomeOrder: BiomeId[] = [
       'fungal_foyer',
       'seafood_sewers',
@@ -120,6 +121,8 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
       'candy_caverns',
       'sizzling_volcano',
       'frostbite_freezer',
+      'amber_honey_cellar',
+      'starlight_royal_kitchen',
     ];
 
     for (const biomeId of biomeOrder) {
@@ -175,7 +178,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
       // Ending never pops up abruptly on dungeon clear; it is hosted via the Kitchen Reunion Feast ritual!
       expect(post.endingSeen).toBe(false);
       expect(post.activeModal).not.toBe('ending');
-      if (biomeId === 'frostbite_freezer') {
+      if (biomeId === 'starlight_royal_kitchen') {
         expect(post.reunionFeast.unlocked).toBe(true);
         expect(post.reunionFeast.totalCount).toBe(BIOMES.length);
       }
@@ -183,8 +186,9 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     }
 
     const finalSnap = engine.getSnapshot();
-    expect(finalSnap.clearedBiomes).toHaveLength(6);
-    expect(finalSnap.unlockedAchievements).toHaveLength(12);
+    expect(finalSnap.clearedBiomes).toHaveLength(8);
+    expect(finalSnap.unlockedWeapons).toHaveLength(6);
+    expect(finalSnap.unlockedAchievements).toHaveLength(16);
     for (const ach of ACHIEVEMENTS) {
       expect(
         finalSnap.unlockedAchievements,
@@ -327,7 +331,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     engine.destroy();
   });
 
-  it('registers complete hand-drawn WebP art & sprite assets (209 URLs across 6 biomes incl. Trophy Cabinet, 24 Trophies, Sewer Trap & Gourmet Critic art) with every file present on disk', () => {
+  it('registers complete hand-drawn WebP art & sprite assets (259 URLs across 8 biomes incl. 6 Weapons, 32 Trophies, Biomes 7-8 & Gourmet Critic art) with every file present on disk', () => {
     const publicDir = resolve(process.cwd(), 'public');
     const allUrls = new Set<string>([
       ...Object.values(ART_ASSETS),
@@ -337,7 +341,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
       ...SKILL_TREE_NODES.map((n) => getSkillNodeSpriteUrl(n.id)),
     ]);
 
-    expect(allUrls.size).toBe(209);
+    expect(allUrls.size).toBe(259);
     for (const url of allUrls) {
       const assetsIdx = url.indexOf('assets/');
       const rel = assetsIdx >= 0 ? url.slice(assetsIdx) : url.replace(/^\//, '');
@@ -351,7 +355,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
   });
 
   it('aligns with original Chef Knight cozy rules: peaceful monsters, Tier-1-only Layer 1 spawns, default auto-attack, and smart kitchen recipe selection', () => {
-    // 1) All 18 monsters have 0 contact damage (only Carnivorous Plant uses telegraphed snapper bite)
+    // 1) All 24 monsters have 0 contact damage (only Carnivorous Plant uses telegraphed snapper bite)
     for (const enemy of ENEMIES) {
       expect(enemy.contactDamage, `${enemy.id} should not deal contact damage`).toBe(0);
     }
@@ -377,7 +381,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     engine.destroy();
   });
 
-  it('supports Phase 3.8/4: formatNumber K/M/B/T, 38 unique stove nodes, Seasoning Station 3x payout, Gamepad safety, and 4-step Onboarding Guide Ribbon', () => {
+  it('supports Phase 3.8/4/3A: formatNumber K/M/B/T, 42 unique stove nodes, Seasoning Station 2x payout, Gamepad safety, and 4-step Onboarding Guide Ribbon', () => {
     // 1) Large number formatting keeps exact digits < 10_000 and scales cleanly above
     expect(formatNumber(0)).toBe('0');
     expect(formatNumber(9999)).toBe('9999');
@@ -387,8 +391,8 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     expect(formatNumber(5_000_000_000_000)).toBe('5T');
     expect(formatNumber(6_220_000_000_000_000)).toBe('6.22Qa');
 
-    // 2) Expanded 38-node Four-Way Stove Skill Tree has zero overlapping grid coordinates
-    expect(SKILL_TREE_NODES).toHaveLength(38);
+    // 2) Expanded 42-node Four-Way Stove Skill Tree has zero overlapping grid coordinates
+    expect(SKILL_TREE_NODES).toHaveLength(42);
     const coordKeys = new Set(
       SKILL_TREE_NODES.map((n) => `${n.stovePos.x},${n.stovePos.y}`),
     );
@@ -455,7 +459,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     expect(maxed.signaturePowerMult).toBeGreaterThanOrEqual(1.5);
     expect(maxed.signaturePowerMult).toBeLessThan(2.0);
     expect(maxed.signatureCooldownMult).toBeLessThan(0.6);
-    expect(maxed.dishPriceMult).toBeCloseTo(11.0, 5);
+    expect(maxed.dishPriceMult).toBeCloseTo(18.7, 5);
 
     engine.destroy();
   });

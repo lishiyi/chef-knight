@@ -40,20 +40,22 @@ export type UpgradeEffectStat =
   | 'cauldron_bonus_dish_chance'
   | 'goblin_assistant_cook'
   | 'goblin_assistant_serve'
-  | 'master_spice_craft';
+  | 'master_spice_craft'
+  | 'astral_wok_mastery';
 
 /**
  * Optional late-game refinement / inner-ring pricing curve unlocked after clearing Biome 4
- * (unlocking Biome 5 Sizzling Volcano).
- * - For expanded original nodes: `fromLevel` equals the original maxLevel (e.g. 5).
- * - For new inner-ring nodes: `fromLevel` is 0 (hidden until Biome 5 unlocks), with optional
- *   one-time `unlockGems` on Lv1 to give Biome 5-6 chests a rewarding gem sink.
+ * (unlocking Biome 5 Sizzling Volcano), or Chapter 3 endgame curve unlocked after clearing Biome 6
+ * (unlocking Biome 7 Amber Honey Cellar).
+ * - For expanded original nodes: `fromLevel` equals the previous chapter's maxLevel.
+ * - For chapter-only new nodes: `fromLevel` is 0 (hidden until chapter unlocks), with optional
+ *   one-time `unlockGems` on Lv1 to give late-biome chests a rewarding gem sink.
  */
 export interface SkillLateTierConfig {
   readonly fromLevel: number;
   readonly baseGold: number;
   readonly growth: number;
-  /** Biome clear gate that unlocks this late-tier refinement (defaults to 'candy_caverns' for Chapter 2). */
+  /** Biome clear gate that unlocks this refinement tier. */
   readonly unlockAfterBiomeId?: import('./types').BiomeId;
   readonly unlockGems?: {
     readonly greenGems?: number;
@@ -75,6 +77,7 @@ export interface SkillNodeDef {
   /** Exponential per-level cost growth multiplier (Gold uses full curve; Gems scale gently). */
   readonly costGrowth: number;
   readonly lateTier?: SkillLateTierConfig;
+  readonly endgameTier?: SkillLateTierConfig;
   readonly effect: {
     readonly stat: UpgradeEffectStat;
     readonly valuePerLevel: number;
@@ -158,12 +161,13 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     name: 'Sharpened Spatula',
     nameZh: '开刃锅铲',
     descriptionZh: '每级提升基础挥砍伤害 +5。',
-    maxLevel: 12,
+    maxLevel: 18,
     prerequisites: [],
     stovePos: { x: 0, y: -1 },
     baseCost: { gold: 15 },
     costGrowth: 3.0,
     lateTier: { fromLevel: 5, baseGold: 220_000, growth: 1.66 },
+    endgameTier: { fromLevel: 12, baseGold: 9_500_000, growth: 1.72 },
     effect: { stat: 'attack_damage', valuePerLevel: 5, mode: 'add' },
   },
   {
@@ -172,7 +176,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     name: 'Obsidian Cleaver',
     nameZh: '黑曜石锻刃',
     descriptionZh: '每级提升总攻击伤害 +30%，大幅增强挥砍爆发力！',
-    maxLevel: 7,
+    maxLevel: 11,
     prerequisites: ['top_sharp_spatula'],
     stovePos: { x: -1, y: -1 },
     baseCost: { gold: 420_000 },
@@ -183,6 +187,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
       growth: 1.72,
       unlockGems: { greenGems: 15, redGems: 2 },
     },
+    endgameTier: { fromLevel: 7, baseGold: 14_000_000, growth: 1.78 },
     effect: { stat: 'attack_damage_mult', valuePerLevel: 0.3, mode: 'add' },
   },
   {
@@ -243,12 +248,13 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     name: 'Master Chef Fury',
     nameZh: '厨神爆发',
     descriptionZh: '每级提升总攻击伤害 +25%，轻松击溃深层强敌！',
-    maxLevel: 8,
+    maxLevel: 12,
     prerequisites: ['top_quick_chop'],
     stovePos: { x: 2, y: -2 },
     baseCost: { gold: 13_000, greenGems: 7, redGems: 1 },
     costGrowth: 2.75,
     lateTier: { fromLevel: 5, baseGold: 460_000, growth: 1.75 },
+    endgameTier: { fromLevel: 8, baseGold: 13_000_000, growth: 1.78 },
     effect: { stat: 'attack_damage_mult', valuePerLevel: 0.25, mode: 'add' },
   },
   {
@@ -265,6 +271,26 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     costGrowth: 3.05,
     lateTier: { fromLevel: 4, baseGold: 620_000, growth: 1.8 },
     effect: { stat: 'signature_skill_power', valuePerLevel: 0.15, mode: 'multiply' },
+  },
+  {
+    id: 'top_starlight_cleaver',
+    branch: 'top',
+    name: 'Starlight Imperial Cleaver',
+    nameZh: '星辉御厨圣刀',
+    descriptionZh: '终章神兵精炼！每级提升总攻击伤害 +40%，斩破酒窖与星殿强敌！',
+    maxLevel: 6,
+    prerequisites: ['top_signature_mastery'],
+    stovePos: { x: 0, y: -4 },
+    baseCost: { gold: 12_000_000 },
+    costGrowth: 1.78,
+    endgameTier: {
+      fromLevel: 0,
+      baseGold: 12_000_000,
+      growth: 1.78,
+      unlockAfterBiomeId: 'frostbite_freezer',
+      unlockGems: { greenGems: 30, redGems: 3 },
+    },
+    effect: { stat: 'attack_damage_mult', valuePerLevel: 0.4, mode: 'add' },
   },
   {
     id: 'top_sig_chain_lightning',
@@ -431,12 +457,13 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     name: 'Dinner Rush',
     nameZh: '怪潮密度提升',
     descriptionZh: '每级提升刷怪速率与同屏怪群上限 +20%。',
-    maxLevel: 6,
+    maxLevel: 8,
     prerequisites: ['right_extra_time'],
     stovePos: { x: 2, y: -1 },
     baseCost: { gold: 180, greenGems: 3 },
     costGrowth: 3.3,
     lateTier: { fromLevel: 4, baseGold: 340_000, growth: 1.78 },
+    endgameTier: { fromLevel: 6, baseGold: 12_000_000, growth: 1.85 },
     effect: { stat: 'spawn_density_mult', valuePerLevel: 0.2, mode: 'multiply' },
   },
   {
@@ -466,6 +493,26 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     effect: { stat: 'chest_spawn_bonus', valuePerLevel: 1, mode: 'add' },
   },
   {
+    id: 'right_endless_hourglass',
+    branch: 'right',
+    name: 'Eternal Starlight Watch',
+    nameZh: '永恒星辰怀表',
+    descriptionZh: '终章时计珍宝！每级额外延长单次出征总时长 +5 秒（满级最高 129 秒）！',
+    maxLevel: 3,
+    prerequisites: ['right_extra_chests'],
+    stovePos: { x: 3, y: 1 },
+    baseCost: { gold: 18_000_000 },
+    costGrowth: 2.05,
+    endgameTier: {
+      fromLevel: 0,
+      baseGold: 18_000_000,
+      growth: 2.05,
+      unlockAfterBiomeId: 'frostbite_freezer',
+      unlockGems: { greenGems: 25, redGems: 2 },
+    },
+    effect: { stat: 'run_duration_sec', valuePerLevel: 5, mode: 'add' },
+  },
+  {
     id: 'right_golden_hour',
     branch: 'right',
     name: 'Golden Rush Hour',
@@ -479,19 +526,20 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     effect: { stat: 'golden_hour_bonus', valuePerLevel: 1, mode: 'add' },
   },
 
-  // === LEFT: Dish Price (Additive Pool), Seasoning Station (3x), Harvest & Gem Drops ===
+  // === LEFT: Dish Price (Additive Pool), Seasoning Station (2x), Harvest & Gem Drops ===
   {
     id: 'left_gourmet_pricing',
     branch: 'left',
     name: 'Gourmet Pricing',
     nameZh: '招牌溢价',
     descriptionZh: '每级提升所有料理售卖金币 +20%。',
-    maxLevel: 10,
+    maxLevel: 14,
     prerequisites: [],
     stovePos: { x: -1, y: 0 },
     baseCost: { gold: 25 },
     costGrowth: 3.1,
     lateTier: { fromLevel: 5, baseGold: 360_000, growth: 1.68 },
+    endgameTier: { fromLevel: 10, baseGold: 11_000_000, growth: 1.78 },
     effect: { stat: 'dish_price_mult', valuePerLevel: 0.2, mode: 'add' },
   },
   {
@@ -555,6 +603,26 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     effect: { stat: 'ingredient_drop_bonus', valuePerLevel: 0.35, mode: 'add' },
   },
   {
+    id: 'left_royal_banquet_seal',
+    branch: 'left',
+    name: 'Imperial Banquet Seal',
+    nameZh: '御膳金印',
+    descriptionZh: '终章王室御用徽印！每级提升所有料理售价 +75%，尽享御膳红利！',
+    maxLevel: 6,
+    prerequisites: ['left_bountiful_harvest'],
+    stovePos: { x: -3, y: -1 },
+    baseCost: { gold: 14_000_000 },
+    costGrowth: 1.8,
+    endgameTier: {
+      fromLevel: 0,
+      baseGold: 14_000_000,
+      growth: 1.8,
+      unlockAfterBiomeId: 'frostbite_freezer',
+      unlockGems: { greenGems: 30, redGems: 3 },
+    },
+    effect: { stat: 'dish_price_exponential', valuePerLevel: 0.75, mode: 'add' },
+  },
+  {
     id: 'left_magnet_apron',
     branch: 'left',
     name: 'Magnet Pocket',
@@ -587,16 +655,17 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     name: 'Dungeon Food Empire',
     nameZh: '地牢美食帝国',
     descriptionZh: '每级提升所有料理售价 +60%，铸就美食帝国！',
-    maxLevel: 8,
+    maxLevel: 12,
     prerequisites: ['left_gourmet_multiplier'],
     stovePos: { x: -3, y: 1 },
     baseCost: { gold: 36_000, greenGems: 8 },
     costGrowth: 2.6,
     lateTier: { fromLevel: 5, baseGold: 680_000, growth: 1.78 },
+    endgameTier: { fromLevel: 8, baseGold: 16_000_000, growth: 1.8 },
     effect: { stat: 'dish_price_exponential', valuePerLevel: 0.6, mode: 'add' },
   },
 
-  // === BOTTOM: Cooking Efficiency, Express Counter, Batch Pot & Goblin Assistants ===
+  // === BOTTOM: Cooking Efficiency, Express Counter, Turbo Pot & Goblin Assistants ===
   {
     id: 'bottom_high_heat',
     branch: 'bottom',
@@ -695,6 +764,26 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     costGrowth: 3.1,
     lateTier: { fromLevel: 4, baseGold: 750_000, growth: 1.82 },
     effect: { stat: 'serve_speed_mult', valuePerLevel: 0.35, mode: 'multiply' },
+  },
+  {
+    id: 'bottom_astral_wok',
+    branch: 'bottom',
+    name: 'Astral Omni-Hearth',
+    nameZh: '星火万象炉',
+    descriptionZh: '终章星辉灶台！每级提升烹煮速度 +35%、上菜速度 +25%，出餐行云流水！',
+    maxLevel: 4,
+    prerequisites: ['bottom_express_counter'],
+    stovePos: { x: 1, y: 3 },
+    baseCost: { gold: 15_000_000 },
+    costGrowth: 1.88,
+    endgameTier: {
+      fromLevel: 0,
+      baseGold: 15_000_000,
+      growth: 1.88,
+      unlockAfterBiomeId: 'frostbite_freezer',
+      unlockGems: { greenGems: 28, redGems: 3 },
+    },
+    effect: { stat: 'astral_wok_mastery', valuePerLevel: 1, mode: 'add' },
   },
   {
     id: 'bottom_master_spice',

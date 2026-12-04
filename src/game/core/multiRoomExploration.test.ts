@@ -174,8 +174,8 @@ describe('Phase 2A/2E: Multi-Room Dungeon Exploration (Random 0–2 Side Chamber
     const bossSnap = engine.getSnapshot();
     expect(bossSnap.run.activeBoss).not.toBeNull();
     expect(bossSnap.run.roomMap.doorsLocked).toBe(true);
-    const l4Door = engine.getCurrentRoomExits()[0]!;
-    expect(engine.enterAdjacentRoom(l4Door.direction)).toBe(false);
+    expect(engine.enterAdjacentRoom('west')).toBe(false);
+    expect(engine.enterAdjacentRoom('east')).toBe(false);
 
     engine.destroy();
   });

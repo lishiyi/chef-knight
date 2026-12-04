@@ -33,6 +33,7 @@ export interface DebugActions {
   readonly unlockAllBiomes: () => void;
   readonly enterBiome: (biomeId: BiomeId) => boolean;
   readonly unlockAllRecipes: () => void;
+  readonly unlockAllWeapons: () => void;
   readonly maxAllSkills: () => void;
   readonly togglePause: (paused: boolean) => void;
   readonly resetRun: () => void;
@@ -78,6 +79,7 @@ export function createDebugActions(engine: GameEngine): DebugActions {
     unlockAllBiomes: () => engine.unlockAllBiomes(),
     enterBiome: (biomeId) => engine.enterBiomeDungeon(biomeId),
     unlockAllRecipes: () => engine.unlockAllRecipes(),
+    unlockAllWeapons: () => engine.unlockAllWeapons(),
     maxAllSkills: () => engine.maxAllSkills(),
     togglePause: (paused) => engine.setPaused(paused),
     resetRun: () => engine.resetRun(),

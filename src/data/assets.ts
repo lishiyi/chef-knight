@@ -6,6 +6,7 @@ import { INGREDIENTS } from './ingredients';
 import { RECIPES } from './recipes';
 import { BIOMES } from './stages';
 import type { BiomeId, CurrencyType, SignatureSkillId } from './types';
+import { WEAPONS, type WeaponId } from './weapons';
 
 function resolveBaseUrl(): string {
   const base =
@@ -35,6 +36,8 @@ const BIOME_ART_KEYS: Record<BiomeId, string> = {
   candy_caverns: 'candy',
   sizzling_volcano: 'volcano',
   frostbite_freezer: 'freezer',
+  amber_honey_cellar: 'honey',
+  starlight_royal_kitchen: 'starlight',
 };
 
 export function getBiomeBannerUrl(biomeId: BiomeId): string {
@@ -84,7 +87,11 @@ export const CORE_SPRITES = {
   trapCandyBoulder: assetUrl('sprites/trap_candy_boulder.webp'),
   trapLavaGeyser: assetUrl('sprites/trap_lava_geyser.webp'),
   trapIceSpike: assetUrl('sprites/trap_ice_spike.webp'),
+  trapWaxDrop: assetUrl('sprites/trap_wax_drop.webp'),
+  trapStarfallBeam: assetUrl('sprites/trap_starfall_beam.webp'),
   achGrandGastronomist: assetUrl('sprites/ach_grand_gastronomist.webp'),
+  achCelestialCulinaryGod: assetUrl('sprites/ach_celestial_culinary_god.webp'),
+  iconEndlessAbyss: assetUrl('sprites/icon_endless_abyss.webp'),
   carriedPlate: assetUrl('sprites/carried_plate.webp'),
   spiceBag: assetUrl('sprites/spice_bag.webp'),
   chestGreen: assetUrl('sprites/chest_green.webp'),
@@ -139,6 +146,10 @@ export function getSignatureSpriteUrl(skillId: SignatureSkillId): string {
   return assetUrl(`sprites/sig_${skillId}.webp`);
 }
 
+export function getWeaponSpriteUrl(weaponId: WeaponId): string {
+  return assetUrl(`sprites/weapon_${weaponId}.webp`);
+}
+
 export function getEnemySpriteUrl(enemyId: string): string {
   return assetUrl(`sprites/enemy_${enemyId}.webp`);
 }
@@ -150,6 +161,8 @@ export const ENEMY_ACTION_SPRITES: Readonly<Record<string, string>> = {
   gummy_knight: assetUrl('sprites/enemy_gummy_knight_action.webp'),
   chili_imp: assetUrl('sprites/enemy_chili_imp_action.webp'),
   snow_cone_yeti: assetUrl('sprites/enemy_snow_cone_yeti_action.webp'),
+  oak_barrel_mimic: assetUrl('sprites/enemy_oak_barrel_mimic_action.webp'),
+  celestial_phoenix_chick: assetUrl('sprites/enemy_celestial_phoenix_chick_action.webp'),
 };
 
 export function getEnemyActionSpriteUrl(enemyId: string): string | null {
@@ -172,7 +185,9 @@ export interface BgmTrackSpec {
     | 'jungle'
     | 'candy'
     | 'volcano'
-    | 'freezer';
+    | 'freezer'
+    | 'honey'
+    | 'starlight';
   readonly url: string;
   readonly loopDurationSec: number;
 }
@@ -214,6 +229,16 @@ export const BGM_TRACKS: Readonly<Record<BgmTrackSpec['key'], BgmTrackSpec>> = {
     url: assetUrl('audio/bgm_freezer.mp3'),
     loopDurationSec: 32 * (60 / 112),
   },
+  honey: {
+    key: 'honey',
+    url: assetUrl('audio/bgm_honey.mp3'),
+    loopDurationSec: 32 * (60 / 118),
+  },
+  starlight: {
+    key: 'starlight',
+    url: assetUrl('audio/bgm_starlight.mp3'),
+    loopDurationSec: 32 * (60 / 126),
+  },
 };
 
 const BIOME_BGM_TRACK_MAP: Readonly<Record<BiomeId, BgmTrackSpec>> = {
@@ -223,6 +248,8 @@ const BIOME_BGM_TRACK_MAP: Readonly<Record<BiomeId, BgmTrackSpec>> = {
   candy_caverns: BGM_TRACKS.candy,
   sizzling_volcano: BGM_TRACKS.volcano,
   frostbite_freezer: BGM_TRACKS.freezer,
+  amber_honey_cellar: BGM_TRACKS.honey,
+  starlight_royal_kitchen: BGM_TRACKS.starlight,
 };
 
 export function getBgmTrackSpec(
@@ -249,8 +276,12 @@ const ACHIEVEMENT_SPRITE_MAP: Readonly<Record<string, string>> = {
   its_pizza_time: getDishSpriteUrl('dungeon_feast_pizza'),
   sizzling_volcano_clear: getEnemySpriteUrl('ember_dragonet'),
   frostbite_freezer_clear: getEnemySpriteUrl('frost_salmon'),
+  amber_honey_cellar_clear: getEnemySpriteUrl('oak_barrel_mimic'),
+  starlight_royal_kitchen_clear: getEnemySpriteUrl('celestial_phoenix_chick'),
   master_chef: CORE_SPRITES.stationStoveTree,
   grand_gastronomist: CORE_SPRITES.achGrandGastronomist,
+  celestial_culinary_god: CORE_SPRITES.achCelestialCulinaryGod,
+  arsenal_master: getWeaponSpriteUrl('starlight_ladle'),
   bolt_of_lightning: getSignatureSpriteUrl('chain_lightning'),
   they_see_me_rollin: getSignatureSpriteUrl('rolling_pin'),
   hammer_down: getSignatureSpriteUrl('schnitzel_hammer'),
@@ -287,6 +318,7 @@ const SKILL_NODE_SPRITES: Readonly<Record<string, string>> = {
   top_cleaver_reach: getSignatureSpriteUrl('rolling_pin'),
   top_chef_fury: CORE_SPRITES.chefKnight,
   top_obsidian_cleaver: getEnemySpriteUrl('ember_dragonet'),
+  top_starlight_cleaver: getWeaponSpriteUrl('starlight_ladle'),
   top_signature_mastery: getSignatureSpriteUrl('chain_lightning'),
   top_sig_chain_lightning: getSignatureSpriteUrl('chain_lightning'),
   top_sig_rolling_pin: getSignatureSpriteUrl('rolling_pin'),
@@ -302,6 +334,7 @@ const SKILL_NODE_SPRITES: Readonly<Record<string, string>> = {
   right_extra_chests: CORE_SPRITES.chestGreen,
   right_golden_hour: CORE_SPRITES.portalDescent,
   right_portal_surge: CORE_SPRITES.portalDescent,
+  right_endless_hourglass: CORE_SPRITES.iconEndlessAbyss,
   left_gourmet_pricing: CURRENCY_SPRITE_MAP.gold,
   left_seasoning_station: CORE_SPRITES.stationSeasoning,
   left_gem_hunter: CURRENCY_SPRITE_MAP.greenGems,
@@ -310,6 +343,7 @@ const SKILL_NODE_SPRITES: Readonly<Record<string, string>> = {
   left_bountiful_harvest: getIngredientSpriteUrl('golden_pineapple'),
   left_culinary_empire: CURRENCY_SPRITE_MAP.gold,
   left_royal_tip_jar: getIngredientSpriteUrl('frozen_berry'),
+  left_royal_banquet_seal: getDishSpriteUrl('starlight_imperial_banquet'),
   bottom_high_heat: CORE_SPRITES.stationCauldron,
   bottom_goblin_cook: CORE_SPRITES.goblinCook,
   bottom_goblin_server: CORE_SPRITES.goblinWaiter,
@@ -318,6 +352,7 @@ const SKILL_NODE_SPRITES: Readonly<Record<string, string>> = {
   bottom_express_counter: CORE_SPRITES.stationRamenCart,
   bottom_master_spice: CORE_SPRITES.spiceBag,
   bottom_master_flame: getDishSpriteUrl('glacial_royal_banquet'),
+  bottom_astral_wok: getWeaponSpriteUrl('cast_iron_wok'),
 };
 
 export function getBlessingSpriteUrl(blessingId: BlessingId): string {
@@ -340,6 +375,7 @@ export function getAllCanvasAssetUrls(): readonly string[] {
     getSignatureSpriteUrl('rolling_pin'),
     getSignatureSpriteUrl('schnitzel_hammer'),
     getSignatureSpriteUrl('spinning_spatulas'),
+    ...WEAPONS.map((w) => getWeaponSpriteUrl(w.id)),
     ...ENEMIES.map((e) => getEnemySpriteUrl(e.id)),
     ...Object.values(ENEMY_ACTION_SPRITES),
     ...BIOME_BOSSES.map((b) => getBossSpriteUrl(b.id)),

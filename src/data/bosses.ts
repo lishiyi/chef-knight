@@ -10,7 +10,9 @@ export type BossId =
   | 'boss_pineapple_titan'
   | 'boss_pepperoni_duke'
   | 'boss_ember_wyrm'
-  | 'boss_frost_yeti_king';
+  | 'boss_frost_yeti_king'
+  | 'boss_honey_queen'
+  | 'boss_starlight_maitre';
 
 export type BossSkillPattern =
   | 'spore_ring'
@@ -18,7 +20,9 @@ export type BossSkillPattern =
   | 'charge_slam'
   | 'hybrid_volley'
   | 'flame_breath'
-  | 'frost_charge';
+  | 'frost_charge'
+  | 'honey_barrage'
+  | 'star_cross_beam';
 
 export type BossAnimStyle =
   | 'royal_bounce'
@@ -26,7 +30,9 @@ export type BossAnimStyle =
   | 'heavy_stomp'
   | 'ooze_surge'
   | 'dragon_hover'
-  | 'yeti_lumber';
+  | 'yeti_lumber'
+  | 'queen_hover'
+  | 'astral_float';
 
 export interface BiomeBossDef {
   readonly id: BossId;
@@ -176,6 +182,46 @@ export const BIOME_BOSSES: readonly BiomeBossDef[] = [
     burstIngredientCount: 5,
     bonusSpiceBags: 2,
     bonusGreenGems: 3,
+  },
+  {
+    id: 'boss_honey_queen',
+    biomeId: 'amber_honey_cellar',
+    lootEnemyId: 'oak_barrel_mimic',
+    nameZh: '蜂巢女皇蜂',
+    maxHp: 295000,
+    radius: 44,
+    moveSpeed: 58,
+    pattern: 'honey_barrage',
+    telegraphSec: 0.8,
+    cooldownSec: 2.5,
+    skillDamage: 25,
+    projectileColor: '#fbbf24',
+    auraColor: '#f59e0b',
+    auraRgb: '245,158,11',
+    animStyle: 'queen_hover',
+    burstIngredientCount: 5,
+    bonusSpiceBags: 3,
+    bonusGreenGems: 4,
+  },
+  {
+    id: 'boss_starlight_maitre',
+    biomeId: 'starlight_royal_kitchen',
+    lootEnemyId: 'celestial_phoenix_chick',
+    nameZh: '星辉大厨魔像',
+    maxHp: 430000,
+    radius: 46,
+    moveSpeed: 52,
+    pattern: 'star_cross_beam',
+    telegraphSec: 0.9,
+    cooldownSec: 2.55,
+    skillDamage: 25,
+    projectileColor: '#c084fc',
+    auraColor: '#a855f7',
+    auraRgb: '168,85,247',
+    animStyle: 'astral_float',
+    burstIngredientCount: 6,
+    bonusSpiceBags: 3,
+    bonusGreenGems: 5,
   },
 ];
 
