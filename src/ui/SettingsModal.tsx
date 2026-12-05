@@ -63,7 +63,11 @@ export const SettingsModal = memo(function SettingsModal({
 }: SettingsModalProps) {
   const [rebindingAction, setRebindingAction] = useState<keyof KeyBindings | null>(null);
   const [saveCode, setSaveCode] = useState('');
-  const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
+  const [saveFeedback, setSaveFeedback] = useState<{
+    readonly text: string;
+    readonly ok: boolean;
+  } | null>(null);
+  const [confirmImport, setConfirmImport] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [showKeyboardSection, setShowKeyboardSection] = useState<boolean>(() => !isTouchDevice);
 
@@ -73,6 +77,14 @@ export const SettingsModal = memo(function SettingsModal({
   useEffect(() => {
     setShowKeyboardSection(!isTouchDevice);
   }, [isTouchDevice]);
+
+  useEffect(() => {
+    if (!open) {
+      setConfirmImport(false);
+      setConfirmClear(false);
+      setSaveFeedback(null);
+    }
+  }, [open]);
 
   useEffect(() => {
     if (!open || !rebindingAction) return;
@@ -97,15 +109,31 @@ export const SettingsModal = memo(function SettingsModal({
   const handleExport = () => {
     const code = onExportSave();
     setSaveCode(code);
+    setConfirmImport(false);
+    setConfirmClear(false);
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
       void navigator.clipboard.writeText(code).catch(() => {});
     }
-    setSaveFeedback(t(locale, 'settings_copy_ok'));
+    setSaveFeedback({ text: t(locale, 'settings_copy_ok'), ok: true });
   };
 
   const handleImport = () => {
+    if (!saveCode.trim()) {
+      setConfirmImport(false);
+      setSaveFeedback({ text: t(locale, 'settings_import_fail'), ok: false });
+      return;
+    }
+    if (!confirmImport) {
+      setConfirmImport(true);
+      setConfirmClear(false);
+      return;
+    }
+    setConfirmImport(false);
     const ok = onImportSave(saveCode);
-    setSaveFeedback(ok ? t(locale, 'settings_import_ok') : t(locale, 'settings_import_fail'));
+    setSaveFeedback({
+      text: ok ? t(locale, 'settings_import_ok') : t(locale, 'settings_import_fail'),
+      ok,
+    });
   };
 
   return (
@@ -452,10 +480,19 @@ export const SettingsModal = memo(function SettingsModal({
 
           {/* Save Export / Import */}
           <section className="ck-parchment-card space-y-2.5 rounded-2xl p-3.5">
-            <div className="font-black text-[#2b1507]">💾 {t(locale, 'settings_save')}</div>
+            <div>
+              <div className="font-black text-[#2b1507]">💾 {t(locale, 'settings_save')}</div>
+              <div className="mt-0.5 text-[11px] font-medium text-[#6b4226]">
+                {t(locale, 'settings_backup_hint')}
+              </div>
+            </div>
             <textarea
+              data-testid="settings-save-textarea"
               value={saveCode}
-              onChange={(e) => setSaveCode(e.target.value)}
+              onChange={(e) => {
+                setSaveCode(e.target.value);
+                if (confirmImport) setConfirmImport(false);
+              }}
               placeholder={t(locale, 'settings_import_placeholder')}
               rows={2}
               className="w-full rounded-xl border-2 border-[#a87c4f] bg-[#fffdf5] p-2 font-mono text-[11px] text-[#2b1507]"
@@ -473,15 +510,20 @@ export const SettingsModal = memo(function SettingsModal({
                 type="button"
                 data-testid="settings-import-btn"
                 onClick={handleImport}
-                className="ck-wood-btn rounded-xl px-3 py-1.5 font-bold"
+                className={`rounded-xl px-3 py-1.5 font-bold ${
+                  confirmImport ? 'ck-gold-btn' : 'ck-wood-btn'
+                }`}
               >
-                {t(locale, 'settings_import')}
+                {confirmImport
+                  ? t(locale, 'settings_import_confirm')
+                  : t(locale, 'settings_import')}
               </button>
               <button
                 type="button"
                 onClick={() => {
                   if (!confirmClear) {
                     setConfirmClear(true);
+                    setConfirmImport(false);
                     return;
                   }
                   setConfirmClear(false);
@@ -496,8 +538,13 @@ export const SettingsModal = memo(function SettingsModal({
               </button>
             </div>
             {saveFeedback && (
-              <div className="rounded-lg bg-[#fef3c7] px-2.5 py-1 text-[11px] font-bold text-[#78350f]">
-                {saveFeedback}
+              <div
+                data-testid="settings-save-feedback"
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                  saveFeedback.ok ? 'bg-[#dcfce7] text-[#14532d]' : 'bg-[#fee2e2] text-[#991b1b]'
+                }`}
+              >
+                {saveFeedback.text}
               </div>
             )}
           </section>

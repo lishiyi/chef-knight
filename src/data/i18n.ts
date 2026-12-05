@@ -62,10 +62,12 @@ export type TranslationKey =
   | 'settings_save'
   | 'settings_export'
   | 'settings_import'
+  | 'settings_import_confirm'
   | 'settings_import_placeholder'
   | 'settings_copy_ok'
   | 'settings_import_ok'
   | 'settings_import_fail'
+  | 'settings_backup_hint'
   | 'settings_clear_save'
   | 'settings_clear_confirm'
   | 'close'
@@ -177,10 +179,12 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     settings_save: '存档管理',
     settings_export: '生成并复制存档码',
     settings_import: '导入存档码',
+    settings_import_confirm: '确认覆盖导入？',
     settings_import_placeholder: '粘贴存档码...',
     settings_copy_ok: '已复制存档码到剪贴板！',
     settings_import_ok: '存档导入成功！',
     settings_import_fail: '存档码无效或已损坏，请检查后重试。',
+    settings_backup_hint: '每次保存都会自动轮换保留上一份备份槽，导入前请先导出备份。',
     settings_clear_save: '清空存档重开',
     settings_clear_confirm: '确认清空？',
     close: '关闭',
@@ -292,10 +296,12 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     settings_save: 'Save Data',
     settings_export: 'Export & Copy Save Code',
     settings_import: 'Import Save Code',
+    settings_import_confirm: 'Confirm Overwrite?',
     settings_import_placeholder: 'Paste save code...',
     settings_copy_ok: 'Save code copied to clipboard!',
     settings_import_ok: 'Save imported successfully!',
     settings_import_fail: 'Invalid or corrupted save code.',
+    settings_backup_hint: 'Auto-rotates a rolling backup slot on every save.',
     settings_clear_save: 'Reset Save Data',
     settings_clear_confirm: 'Confirm Reset?',
     close: 'Close',

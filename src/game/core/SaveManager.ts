@@ -139,7 +139,12 @@ export interface StorageBackend {
   removeItem(key: string): void;
 }
 
-export type SaveLoadOutcome = 'fresh' | 'loaded' | 'migrated' | 'corrupted';
+export type SaveLoadOutcome = 'fresh' | 'loaded' | 'migrated' | 'recovered' | 'corrupted';
+
+export interface SaveImportResult {
+  readonly ok: boolean;
+  readonly error?: string;
+}
 
 function createStarterQuests(): ActiveQuestState[] {
   return QUEST_TEMPLATES.slice(0, MAX_ACTIVE_QUESTS).map((tpl, idx) => ({
@@ -264,6 +269,24 @@ function base64ToUtf8(encoded: string): string {
   return new TextDecoder().decode(bytes);
 }
 
+const SAVE_EXPORT_ENVELOPE_FORMAT = 'ck_save_v1';
+
+interface SaveExportEnvelope {
+  readonly format: typeof SAVE_EXPORT_ENVELOPE_FORMAT;
+  readonly schemaVersion: number;
+  readonly checksum: string;
+  readonly payload: string;
+}
+
+function fnv1aHex(input: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
 type SaveMigrator = (raw: Record<string, unknown>) => Record<string, unknown>;
 
 /**
@@ -316,6 +339,7 @@ const SAVE_MIGRATIONS: Readonly<Record<number, SaveMigrator>> = {
  */
 export class SaveManager {
   private readonly storageKey: string;
+  private readonly backupKey: string;
   private readonly storage: StorageBackend | null;
   private lastLoadOutcome: SaveLoadOutcome = 'fresh';
   private dirty = false;
@@ -326,7 +350,12 @@ export class SaveManager {
     storage: StorageBackend | null = resolveDefaultStorage(),
   ) {
     this.storageKey = storageKey;
+    this.backupKey = `${storageKey}:backup`;
     this.storage = storage;
+  }
+
+  getBackupKey(): string {
+    return this.backupKey;
   }
 
   getLastLoadOutcome(): SaveLoadOutcome {
@@ -370,29 +399,36 @@ export class SaveManager {
     let raw: string | null = null;
     try {
       raw = this.storage.getItem(this.storageKey);
-      if (!raw) {
-        this.lastLoadOutcome = 'fresh';
-        return createDefaultSaveData();
+    } catch {
+      raw = null;
+    }
+
+    if (!raw) {
+      const recovered = this.tryRecoverFromBackup();
+      if (recovered) {
+        return recovered;
       }
-      const parsed: unknown = JSON.parse(raw);
-      const { data, migrated } = this.migrateAndNormalize(parsed);
-      if (!data) {
-        this.backupCorruptRaw(raw);
-        this.lastLoadOutcome = 'corrupted';
-        return createDefaultSaveData();
-      }
+      this.lastLoadOutcome = 'fresh';
+      return createDefaultSaveData();
+    }
+
+    const { data, migrated } = this.parseRawSave(raw);
+    if (data) {
       this.lastLoadOutcome = migrated ? 'migrated' : 'loaded';
       if (migrated) {
         this.save(data);
       }
       return data;
-    } catch {
-      if (raw) {
-        this.backupCorruptRaw(raw);
-      }
-      this.lastLoadOutcome = 'corrupted';
-      return createDefaultSaveData();
     }
+
+    this.backupCorruptRaw(raw);
+    const recovered = this.tryRecoverFromBackup();
+    if (recovered) {
+      return recovered;
+    }
+
+    this.lastLoadOutcome = 'corrupted';
+    return createDefaultSaveData();
   }
 
   save(data: SaveData): boolean {
@@ -407,7 +443,9 @@ export class SaveManager {
         version: SAVE_SCHEMA_VERSION,
         updatedAtIso: new Date().toISOString(),
       };
-      this.storage.setItem(this.storageKey, JSON.stringify(payload));
+      const serialized = JSON.stringify(payload);
+      this.rotateValidPrimaryToBackup();
+      this.storage.setItem(this.storageKey, serialized);
       return true;
     } catch {
       return false;
@@ -419,6 +457,7 @@ export class SaveManager {
     this.dirtyTimerSec = 0;
     try {
       this.storage?.removeItem(this.storageKey);
+      this.storage?.removeItem(this.backupKey);
     } catch {
       // Ignore storage access errors in restricted browser modes.
     }
@@ -426,28 +465,177 @@ export class SaveManager {
     return createDefaultSaveData();
   }
 
-  /** Serializes SaveData into a portable Base64 string for cross-device backup. */
-  exportBase64(data: SaveData): string {
+  /**
+   * Purely exports a versioned Base64 JSON envelope with an FNV-1a checksum.
+   * When `data` is omitted, reads the current persisted save without mutating storage.
+   */
+  exportSaveString(data?: SaveData): string {
+    const source = data ?? this.readCurrentDataForExport();
     const payload: SaveData = {
-      ...data,
+      ...source,
       version: SAVE_SCHEMA_VERSION,
       updatedAtIso: new Date().toISOString(),
     };
-    return utf8ToBase64(JSON.stringify(payload));
+    const payloadJson = JSON.stringify(payload);
+    const envelope: SaveExportEnvelope = {
+      format: SAVE_EXPORT_ENVELOPE_FORMAT,
+      schemaVersion: SAVE_SCHEMA_VERSION,
+      checksum: fnv1aHex(payloadJson),
+      payload: payloadJson,
+    };
+    return utf8ToBase64(JSON.stringify(envelope));
+  }
+
+  /**
+   * Validates an exported save string (checksum + schema/migration) before persisting.
+   * Never mutates primary or backup slots on invalid input.
+   */
+  importSaveString(raw: string): SaveImportResult {
+    const parsed = this.parseExportedSave(raw);
+    if (!parsed.data) {
+      return { ok: false, error: parsed.error };
+    }
+    const saved = this.save(parsed.data);
+    if (!saved) {
+      return { ok: false, error: 'storage_write_failed' };
+    }
+    return { ok: true };
+  }
+
+  /** Serializes SaveData into a portable Base64 string for cross-device backup. */
+  exportBase64(data: SaveData): string {
+    return this.exportSaveString(data);
   }
 
   /** Validates, migrates, and normalizes an imported Base64 save string. */
   importBase64(encoded: string): SaveData | null {
-    const trimmed = encoded.trim();
-    if (!trimmed) return null;
+    return this.parseExportedSave(encoded).data;
+  }
+
+  private readCurrentDataForExport(): SaveData {
+    if (!this.storage) {
+      return createDefaultSaveData();
+    }
+    for (const key of [this.storageKey, this.backupKey]) {
+      try {
+        const raw = this.storage.getItem(key);
+        if (!raw) continue;
+        const { data } = this.parseRawSave(raw);
+        if (data) return data;
+      } catch {
+        // Ignore read errors and fall through.
+      }
+    }
+    return createDefaultSaveData();
+  }
+
+  private parseRawSave(raw: string): { data: SaveData | null; migrated: boolean } {
     try {
-      const json = base64ToUtf8(trimmed);
-      const parsed: unknown = JSON.parse(json);
-      const { data } = this.migrateAndNormalize(parsed);
-      return data;
+      const parsed: unknown = JSON.parse(raw);
+      return this.migrateAndNormalize(parsed);
+    } catch {
+      return { data: null, migrated: false };
+    }
+  }
+
+  private parseExportedSave(
+    raw: string,
+  ): { data: SaveData; error?: undefined } | { data: null; error: string } {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      return { data: null, error: 'empty' };
+    }
+
+    let outer: unknown;
+    try {
+      const decoded = base64ToUtf8(trimmed);
+      outer = JSON.parse(decoded);
+    } catch {
+      if (trimmed.startsWith('{')) {
+        try {
+          outer = JSON.parse(trimmed);
+        } catch {
+          return { data: null, error: 'invalid_json' };
+        }
+      } else {
+        return { data: null, error: 'invalid_encoding' };
+      }
+    }
+
+    if (typeof outer !== 'object' || outer === null || Array.isArray(outer)) {
+      return { data: null, error: 'invalid_schema' };
+    }
+
+    const record = outer as Record<string, unknown>;
+    if (record.format === SAVE_EXPORT_ENVELOPE_FORMAT) {
+      if (
+        typeof record.payload !== 'string' ||
+        typeof record.checksum !== 'string' ||
+        typeof record.schemaVersion !== 'number'
+      ) {
+        return { data: null, error: 'invalid_envelope' };
+      }
+      if (fnv1aHex(record.payload) !== record.checksum) {
+        return { data: null, error: 'checksum_mismatch' };
+      }
+      const { data } = this.parseRawSave(record.payload);
+      if (!data) {
+        return { data: null, error: 'invalid_schema' };
+      }
+      return { data };
+    }
+
+    // Legacy raw Base64 SaveData compatibility
+    const { data } = this.migrateAndNormalize(outer);
+    if (!data) {
+      return { data: null, error: 'invalid_schema' };
+    }
+    return { data };
+  }
+
+  private rotateValidPrimaryToBackup(): void {
+    if (!this.storage) return;
+    try {
+      const existingRaw = this.storage.getItem(this.storageKey);
+      if (!existingRaw) return;
+      const { data } = this.parseRawSave(existingRaw);
+      if (data) {
+        this.storage.setItem(this.backupKey, existingRaw);
+      }
+    } catch {
+      // Never let backup rotation errors prevent writing the primary save slot.
+    }
+  }
+
+  private tryRecoverFromBackup(): SaveData | null {
+    if (!this.storage) return null;
+    let backupRaw: string | null = null;
+    try {
+      backupRaw = this.storage.getItem(this.backupKey);
     } catch {
       return null;
     }
+    if (!backupRaw) return null;
+
+    const { data, migrated } = this.parseRawSave(backupRaw);
+    if (!data) {
+      return null;
+    }
+
+    try {
+      const restoredRaw = migrated
+        ? JSON.stringify({
+            ...data,
+            version: SAVE_SCHEMA_VERSION,
+            updatedAtIso: new Date().toISOString(),
+          })
+        : backupRaw;
+      this.storage.setItem(this.storageKey, restoredRaw);
+    } catch {
+      // Ignore storage write errors during recovery; still return recovered SaveData.
+    }
+    this.lastLoadOutcome = 'recovered';
+    return data;
   }
 
   private backupCorruptRaw(raw: string): void {
