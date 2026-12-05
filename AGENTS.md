@@ -30,3 +30,6 @@
 ## 4. Verification Ladder
 1. Always run locally: `npx tsc --noEmit` + `npx biome check <changed_files>` + matched Vitest file(s) with `--reporter=dot`.
 2. **Do NOT run full Playwright E2E locally** unless the task explicitly specifies a single `e2e/*.spec.ts`. Let GitHub Actions CI run the full suite.
+
+## 5. Self-Maintenance
+- Sync only the affected line(s) in `AGENTS.md` **ONLY** when splitting a listed large file or adding/renaming a test file (permitted even if `AGENTS.md` is not listed in a task's Scope Guard). Do not modify `AGENTS.md` for routine bug fixes, balance tweaks, or in-place feature changes; keep this file <= 100 lines.
