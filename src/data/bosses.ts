@@ -68,7 +68,7 @@ export const BIOME_BOSSES: readonly BiomeBossDef[] = [
     biomeId: 'fungal_foyer',
     lootEnemyId: 'spider_eggs',
     nameZh: '巨伞菌菇王',
-    maxHp: 340,
+    maxHp: 300,
     radius: 36,
     moveSpeed: 42,
     pattern: 'spore_ring',
