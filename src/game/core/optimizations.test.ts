@@ -108,12 +108,12 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     engine.clearScreenEnemies();
     expect(getWriteCount()).toBe(writesBefore);
 
-    // Advance 2.6 seconds -> throttle flushes once
+    // Advance 2.6 seconds -> throttle flushes once (rolling backup + primary = 2 writes)
     const ticks = Math.ceil(2.6 / FIXED_TIMESTEP_SEC);
     for (let t = 0; t < ticks; t += 1) {
       engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
     }
-    expect(getWriteCount()).toBe(writesBefore + 1);
+    expect(getWriteCount()).toBe(writesBefore + 2);
     engine.destroy();
   });
 
