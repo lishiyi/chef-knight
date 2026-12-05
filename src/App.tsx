@@ -1,16 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CANVAS_HEIGHT, CANVAS_WIDTH } from '@/config/constants';
-import type { BiomeId, BlessingId, ControlMode } from '@/data';
+import type { BiomeId, ControlMode } from '@/data';
 import { isDebugModeEnabled } from '@/debug/debugGate';
-import {
-  GameEngine,
-  type GameSceneState,
-  type KeyBindings,
-  type ReadonlyGameSnapshot,
-  type SaveSettings,
-} from '@/game/core';
+import { GameEngine, type GameSceneState, type ReadonlyGameSnapshot } from '@/game/core';
 import { HUD } from '@/ui/HUD';
 import { InventoryBar } from '@/ui/InventoryBar';
+import { ModalHost } from '@/ui/ModalHost';
 import { RotateOverlay } from '@/ui/RotateOverlay';
 import { TitleScreen } from '@/ui/TitleScreen';
 import { TouchJoystick } from '@/ui/TouchJoystick';
@@ -25,46 +20,6 @@ const ResultScreen = lazy(() =>
 );
 const LazyDebugPanel = lazy(() =>
   import('@/debug/LazyDebugPanel').then((m) => ({ default: m.LazyDebugPanel })),
-);
-const AchievementsModal = lazy(() =>
-  import('@/ui/AchievementsModal').then((m) => ({ default: m.AchievementsModal })),
-);
-const AddToHomeScreenModal = lazy(() =>
-  import('@/ui/AddToHomeScreenModal').then((m) => ({
-    default: m.AddToHomeScreenModal,
-  })),
-);
-const BiomeSelectModal = lazy(() =>
-  import('@/ui/BiomeSelectModal').then((m) => ({ default: m.BiomeSelectModal })),
-);
-const BlessingModal = lazy(() =>
-  import('@/ui/BlessingModal').then((m) => ({ default: m.BlessingModal })),
-);
-const CookingModal = lazy(() =>
-  import('@/ui/CookingModal').then((m) => ({ default: m.CookingModal })),
-);
-const EndingModal = lazy(() =>
-  import('@/ui/EndingModal').then((m) => ({ default: m.EndingModal })),
-);
-const IntroComicModal = lazy(() =>
-  import('@/ui/IntroComicModal').then((m) => ({ default: m.IntroComicModal })),
-);
-const QuestPanel = lazy(() => import('@/ui/QuestPanel').then((m) => ({ default: m.QuestPanel })));
-const SettingsModal = lazy(() =>
-  import('@/ui/SettingsModal').then((m) => ({ default: m.SettingsModal })),
-);
-const SkillTreeModal = lazy(() =>
-  import('@/ui/SkillTreeModal').then((m) => ({ default: m.SkillTreeModal })),
-);
-const TrophyCabinetModal = lazy(() =>
-  import('@/ui/TrophyCabinetModal').then((m) => ({
-    default: m.TrophyCabinetModal,
-  })),
-);
-const WeaponUnlockModal = lazy(() =>
-  import('@/ui/WeaponUnlockModal').then((m) => ({
-    default: m.WeaponUnlockModal,
-  })),
 );
 
 interface WakeLockSentinelLike {
@@ -273,12 +228,6 @@ export function App() {
     },
     [engine],
   );
-  const handleSelectBlessing = useCallback(
-    (blessingId: BlessingId) => {
-      engine.selectBlessing(blessingId);
-    },
-    [engine],
-  );
   const handleOpenQuests = useCallback(() => engine.openModal('quests'), [engine]);
   const handleOpenSkillTree = useCallback(() => engine.openModal('skill_tree'), [engine]);
   const handleOpenBiomes = useCallback(() => engine.openModal('biomes'), [engine]);
@@ -297,7 +246,6 @@ export function App() {
     (biomeId: BiomeId) => engine.selectBiomeFromCritic(biomeId),
     [engine],
   );
-  const handleCloseModal = useCallback(() => engine.openModal('none'), [engine]);
   const handlePauseDungeon = useCallback(() => engine.setPaused(true), [engine]);
   const handleResumePause = useCallback(() => engine.resumeFromPause(), [engine]);
   const handleSetControlMode = useCallback(
@@ -323,33 +271,6 @@ export function App() {
     engine.openModal('intro');
   }, [engine]);
   const handleResetSave = useCallback(() => engine.clearSave(), [engine]);
-  const handleSelectRecipe = useCallback(
-    (recipeId: string) => engine.selectRecipe(recipeId),
-    [engine],
-  );
-  const handleClaimQuest = useCallback((questId: string) => engine.claimQuest(questId), [engine]);
-  const handlePurchaseSkill = useCallback(
-    (nodeId: string) => engine.purchaseSkill(nodeId),
-    [engine],
-  );
-  const handleEnterBiome = useCallback(
-    (biomeId: BiomeId) => engine.enterBiomeDungeon(biomeId),
-    [engine],
-  );
-  const handleUpdateSettings = useCallback(
-    (patch: Partial<SaveSettings>) => engine.updateSettings(patch),
-    [engine],
-  );
-  const handleSetKeyBinding = useCallback(
-    (action: keyof KeyBindings, code: string) => engine.setKeyBinding(action, code),
-    [engine],
-  );
-  const handleResetKeyBindings = useCallback(() => engine.resetKeyBindings(), [engine]);
-  const handleExportSave = useCallback(() => engine.exportSaveBase64(), [engine]);
-  const handleImportSave = useCallback(
-    (encoded: string) => engine.importSaveBase64(encoded),
-    [engine],
-  );
   const handleTouchMove = useCallback(
     (x: number, y: number) => engine.input.setTouchMoveAxis(x, y),
     [engine],
@@ -467,133 +388,29 @@ export function App() {
           />
         )}
 
-      {/* Conditional lazy mounting: closed modals do zero work & stay code-split */}
-      <Suspense fallback={null}>
-        {activeModal === 'intro' && (
-          <IntroComicModal open onContinue={() => engine.dismissIntroComic()} />
-        )}
-        {activeModal === 'cooking' && (
-          <CookingModal
-            open
-            snapshot={snapshot}
-            onSelectRecipe={handleSelectRecipe}
-            onClose={handleCloseModal}
-          />
-        )}
-        {activeModal === 'quests' && (
-          <QuestPanel
-            open
-            snapshot={snapshot}
-            onClaimQuest={handleClaimQuest}
-            onClose={handleCloseModal}
-          />
-        )}
-        {activeModal === 'skill_tree' && (
-          <SkillTreeModal
-            open
-            snapshot={snapshot}
-            compactDefaultList={viewport.isCompactLandscape || viewport.isPortrait}
-            isTouchDevice={viewport.isTouchDevice}
-            onPurchaseSkill={handlePurchaseSkill}
-            onClose={handleCloseModal}
-          />
-        )}
-        {activeModal === 'biomes' && (
-          <BiomeSelectModal
-            open
-            snapshot={snapshot}
-            onEnterBiome={handleEnterBiome}
-            onEquipWeapon={(weaponId) => engine.equipWeapon(weaponId)}
-            onClose={handleCloseModal}
-          />
-        )}
-        {activeModal === 'achievements' && (
-          <AchievementsModal
-            open
-            snapshot={snapshot}
-            onHostReunionFeast={handleHostReunionFeast}
-            onClose={handleCloseModal}
-          />
-        )}
-        {(activeModal === 'trophy_cabinet' || activeModal === 'weapon_rack') && (
-          <TrophyCabinetModal
-            open
-            snapshot={snapshot}
-            initialTab={activeModal === 'weapon_rack' ? 'weapons' : 'trophies'}
-            onEquipWeapon={(weaponId) => engine.equipWeapon(weaponId)}
-            onClose={handleCloseModal}
-          />
-        )}
-        {activeModal === 'weapon_unlock' && snapshot.activeWeaponUnlockId && (
-          <WeaponUnlockModal
-            open
-            weaponId={snapshot.activeWeaponUnlockId}
-            onEquipNow={() => engine.dismissWeaponUnlockModal(true)}
-            onKeepCurrent={() => engine.dismissWeaponUnlockModal(false)}
-          />
-        )}
-        {activeModal === 'settings' && (
-          <SettingsModal
-            open
-            snapshot={snapshot}
-            isTouchDevice={viewport.isTouchDevice}
-            currentBuildId={appUpdate.currentBuildId}
-            updateAvailable={appUpdate.updateAvailable}
-            updateStatus={appUpdate.status}
-            onCheckUpdate={() => {
-              void appUpdate.checkForUpdate(true);
-            }}
-            onApplyUpdate={() => {
-              void appUpdate.applyUpdate(() => engine.flushSaveNow());
-            }}
-            onUpdateSettings={handleUpdateSettings}
-            onSetKeyBinding={handleSetKeyBinding}
-            onResetKeyBindings={handleResetKeyBindings}
-            onExportSave={handleExportSave}
-            onImportSave={handleImportSave}
-            onClearSave={handleResetSave}
-            onClose={handleCloseModal}
-          />
-        )}
-        {activeModal === 'blessing' && (
-          <BlessingModal
-            open
-            snapshot={snapshot}
-            compact={viewport.isCompactLandscape}
-            isTouchDevice={viewport.isTouchDevice}
-            onSelectBlessing={handleSelectBlessing}
-          />
-        )}
-        {activeModal === 'ending' && (
-          <EndingModal
-            open
-            onContinueEndless={() => {
-              engine.openModal('none');
-              engine.goToScene('kitchen');
-            }}
-          />
-        )}
+      <ModalHost
+        engine={engine}
+        snapshot={snapshot}
+        viewport={viewport}
+        appUpdate={appUpdate}
+        pwaInstall={pwaInstall}
+        installGuideOpen={installGuideOpen}
+        onCloseInstallGuide={handleCloseInstallGuide}
+        onNativeInstall={handleNativeInstall}
+        onHostReunionFeast={handleHostReunionFeast}
+        onResetSave={handleResetSave}
+      />
 
-        {installGuideOpen && (
-          <AddToHomeScreenModal
-            open
-            locale={snapshot.locale}
-            platform={pwaInstall.platform}
-            canNativeInstall={pwaInstall.canNativeInstall}
-            onNativeInstall={handleNativeInstall}
-            onClose={handleCloseInstallGuide}
-          />
-        )}
-
-        {debugEnabled && debugOpen && (
+      {debugEnabled && debugOpen && (
+        <Suspense fallback={null}>
           <LazyDebugPanel
             open
             onClose={() => setDebugOpen(false)}
             engine={engine}
             snapshot={snapshot}
           />
-        )}
-      </Suspense>
+        </Suspense>
+      )}
 
       <TouchJoystick
         enabled={viewport.isTouchDevice}
