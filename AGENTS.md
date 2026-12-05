@@ -4,7 +4,6 @@
 - **Never scan or read**: `public/assets/`, `public/icons/`, `package-lock.json`, `dist/`, `docs/playtest_log.md`.
 - **Large-file rule**: Never whole-file read these files unless explicitly scoped to split them. Use targeted search (`rg`/`grep`) + line ranges (±60 lines):
   - `src/game/core/GameEngine.ts` (104 KB)
-  - `src/game/render/EntityRenderer.ts` (84 KB)
   - `src/game/systems/CombatSystem.ts` (76 KB)
   - `src/game/core/SoundManager.ts` (73 KB)
   - `src/game/systems/CookingSystem.ts` (46 KB)
