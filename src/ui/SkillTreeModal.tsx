@@ -1,10 +1,9 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CORE_SPRITES,
   formatNumber,
   getCurrencySpriteUrl,
   getSkillNodeSpriteUrl,
-  pickLocaleText,
   SKILL_NODES_BY_ID,
   SKILL_TREE_NODES,
   type SkillBranch,
@@ -19,6 +18,21 @@ import {
   getEffectiveMaxLevel,
   isSkillNodeVisible,
 } from '@/game/systems';
+import { SkillCostPills, SkillDetailPanel } from './skillTree/SkillDetailPanel';
+import { SkillNodeButton } from './skillTree/SkillNodeButton';
+import {
+  BRANCH_HUB_IDS,
+  BRANCH_META,
+  BRANCH_ORDER,
+  buildSkillTreeEdges,
+  CENTER_X,
+  CENTER_Y,
+  findNearestNodeInDirection,
+  GRAPH_H,
+  GRAPH_W,
+  getMissingPrereqNames,
+  nodeCoords,
+} from './skillTree/skillTreeLayout';
 
 interface SkillTreeModalProps {
   readonly open: boolean;
@@ -29,47 +43,6 @@ interface SkillTreeModalProps {
   readonly onClose: () => void;
 }
 
-const BRANCH_META: Record<
-  SkillBranch,
-  {
-    readonly title: string;
-    readonly shortLabel: string;
-    readonly subtitle: string;
-    readonly badge: string;
-    readonly strokeHex: string;
-  }
-> = {
-  top: {
-    title: '⬆️ 上方 · 战斗、4 大招牌技与倍率',
-    shortLabel: '⬆️ 战斗 · 招牌技',
-    subtitle: '挥砍伤害、加长射程、爆发倍率、广角、攻速与 4 大招牌技',
-    badge: 'bg-[#fee2e2] text-[#991b1b] border-[#b91c1c]',
-    strokeHex: '#f87171',
-  },
-  right: {
-    title: '➡️ 右方 · 时长、怪潮与疾速开门',
-    shortLabel: '➡️ 时长 · 怪潮',
-    subtitle: '延长单次出征总时长、提高刷怪密度、缩减开门配额与增刷宝箱',
-    badge: 'bg-[#e0f2fe] text-[#075985] border-[#0369a1]',
-    strokeHex: '#38bdf8',
-  },
-  left: {
-    title: '⬅️ 左方 · 调味台 (×2) 与美食帝国',
-    shortLabel: '⬅️ 调味 · 帝国',
-    subtitle: '解锁秘制调味台 (2×)、丰收掉率、星级与美食帝国高额溢价',
-    badge: 'bg-[#dcfce7] text-[#14532d] border-[#15803d]',
-    strokeHex: '#34d399',
-  },
-  bottom: {
-    title: '⬇️ 下方 · 猛火连煮、极速餐车与帮手',
-    shortLabel: '⬇️ 烹饪 · 帮手',
-    subtitle: '猛火加速、极速餐车、巨型连煮锅与哥布林帮手全自动经营',
-    badge: 'bg-[#fef3c7] text-[#92400e] border-[#b45309]',
-    strokeHex: '#fbbf24',
-  },
-};
-
-const BRANCH_ORDER: readonly SkillBranch[] = ['top', 'left', 'right', 'bottom'];
 const SKILL_VIEW_MODE_KEY = 'chef_knight_skill_view_mode';
 
 function loadSavedSkillViewMode(fallback: 'stove' | 'list'): 'stove' | 'list' {
@@ -94,52 +67,6 @@ function saveSkillViewMode(mode: 'stove' | 'list'): void {
   } catch {
     // Ignore storage write errors
   }
-}
-
-const GRAPH_W = 756;
-const GRAPH_H = 768;
-const CENTER_X = 378;
-const CENTER_Y = 384;
-const STEP_X = 94;
-const STEP_Y = 72;
-
-function nodeCoords(node: SkillNodeDef): { x: number; y: number } {
-  return {
-    x: CENTER_X + node.stovePos.x * STEP_X,
-    y: CENTER_Y + node.stovePos.y * STEP_Y,
-  };
-}
-
-/** Finds the closest visible Stove Skill Tree node in the requested directional cone (dx, dy). */
-function findNearestNodeInDirection(
-  currentId: string,
-  dx: number,
-  dy: number,
-  visibleNodes: readonly SkillNodeDef[],
-): string {
-  const cur = SKILL_NODES_BY_ID.get(currentId);
-  if (!cur) return visibleNodes[0]?.id ?? currentId;
-
-  let bestId = currentId;
-  let bestScore = Infinity;
-
-  for (const cand of visibleNodes) {
-    if (cand.id === currentId) continue;
-    const vx = cand.stovePos.x - cur.stovePos.x;
-    const vy = cand.stovePos.y - cur.stovePos.y;
-    const dot = vx * dx + vy * dy;
-    if (dot <= 0.15) continue;
-    const dist = Math.hypot(vx, vy);
-    const cosAngle = dot / Math.max(0.001, dist);
-    if (cosAngle < 0.38) continue;
-    // Favor nodes directly along the navigation axis over off-axis neighbors
-    const score = dist + (1 - cosAngle) * 2.5;
-    if (score < bestScore) {
-      bestScore = score;
-      bestId = cand.id;
-    }
-  }
-  return bestId;
 }
 
 /**
@@ -200,13 +127,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
 
   const jumpToBranch = useCallback(
     (branch: SkillBranch) => {
-      const hubByBranch: Record<SkillBranch, string> = {
-        top: 'top_sharp_spatula',
-        right: 'right_extra_time',
-        left: 'left_gourmet_pricing',
-        bottom: 'bottom_high_heat',
-      };
-      const targetId = hubByBranch[branch];
+      const targetId = BRANCH_HUB_IDS[branch];
       setSelectedId(targetId);
       const node = SKILL_NODES_BY_ID.get(targetId);
       const container = stoveScrollRef.current;
@@ -312,15 +233,31 @@ export const SkillTreeModal = memo(function SkillTreeModal({
     return () => cancelAnimationFrame(rafId);
   }, [open, moveSelection, onPurchaseSkill, onClose]);
 
+  const visibleNodes = useMemo(
+    () =>
+      SKILL_TREE_NODES.filter((node) =>
+        isSkillNodeVisible(node, lateTierUnlocked, endgameTierUnlocked),
+      ),
+    [lateTierUnlocked, endgameTierUnlocked],
+  );
+
+  const edges = useMemo(
+    () =>
+      buildSkillTreeEdges(
+        visibleNodes,
+        snapshot.skillLevels,
+        lateTierUnlocked,
+        endgameTierUnlocked,
+      ),
+    [visibleNodes, snapshot.skillLevels, lateTierUnlocked, endgameTierUnlocked],
+  );
+
   if (!open) {
     return null;
   }
 
   const locale = snapshot.locale;
   const { skillLevels, currencies, effectiveStats } = snapshot;
-  const visibleNodes = SKILL_TREE_NODES.filter((node) =>
-    isSkillNodeVisible(node, lateTierUnlocked, endgameTierUnlocked),
-  );
 
   const rawSelected = SKILL_NODES_BY_ID.get(selectedId);
   const selectedNode =
@@ -328,66 +265,19 @@ export const SkillTreeModal = memo(function SkillTreeModal({
       ? rawSelected
       : (visibleNodes[0] ?? SKILL_TREE_NODES[0]!);
 
-  const getMissingPrereqNames = (node: SkillNodeDef): string[] =>
-    node.prerequisites
-      .filter((pid) => (skillLevels[pid] ?? 0) <= 0)
-      .map((pid) => SKILL_NODES_BY_ID.get(pid)?.nameZh ?? pid);
-
-  const renderCostPills = (node: SkillNodeDef, level: number) => {
-    const cost = computeSkillNodeCost(node, level);
-    return (
-      <div className="flex flex-wrap gap-2 font-mono text-xs font-bold">
-        {cost.gold !== undefined && (
-          <span
-            className={`flex items-center gap-1 rounded-lg border px-2 py-0.5 ${
-              currencies.gold >= cost.gold
-                ? 'border-[#b45309] bg-[#fef3c7] text-[#78350f]'
-                : 'border-[#b91c1c] bg-[#fee2e2] text-[#991b1b]'
-            }`}
-          >
-            <img
-              src={getCurrencySpriteUrl('gold')}
-              alt="Gold"
-              className="h-3.5 w-3.5 object-contain"
-            />
-            {formatNumber(cost.gold)}
-          </span>
-        )}
-        {cost.greenGems !== undefined && (
-          <span
-            className={`flex items-center gap-1 rounded-lg border px-2 py-0.5 ${
-              currencies.greenGems >= cost.greenGems
-                ? 'border-[#15803d] bg-[#dcfce7] text-[#14532d]'
-                : 'border-[#b91c1c] bg-[#fee2e2] text-[#991b1b]'
-            }`}
-          >
-            <img
-              src={getCurrencySpriteUrl('greenGems')}
-              alt="Green Gems"
-              className="h-3.5 w-3.5 object-contain"
-            />
-            {formatNumber(cost.greenGems)}
-          </span>
-        )}
-        {cost.redGems !== undefined && (
-          <span
-            className={`flex items-center gap-1 rounded-lg border px-2 py-0.5 ${
-              currencies.redGems >= cost.redGems
-                ? 'border-[#be123c] bg-[#ffe4e6] text-[#881337]'
-                : 'border-[#b91c1c] bg-[#fee2e2] text-[#991b1b]'
-            }`}
-          >
-            <img
-              src={getCurrencySpriteUrl('redGems')}
-              alt="Red Gems"
-              className="h-3.5 w-3.5 object-contain"
-            />
-            {formatNumber(cost.redGems)}
-          </span>
-        )}
-      </div>
-    );
-  };
+  const selectedLevel = skillLevels[selectedNode.id] ?? 0;
+  const selectedEffectiveCap = getEffectiveMaxLevel(
+    selectedNode,
+    lateTierUnlocked,
+    endgameTierUnlocked,
+  );
+  const selectedIsMaxed = selectedLevel >= selectedEffectiveCap;
+  const selectedIsRefinementTier =
+    lateTierUnlocked &&
+    Boolean(selectedNode.lateTier) &&
+    selectedLevel >= selectedNode.lateTier!.fromLevel;
+  const selectedPrereqOk = arePrerequisitesMet(selectedNode, skillLevels);
+  const selectedMissingPrereqText = getMissingPrereqNames(selectedNode, skillLevels).join('、');
 
   const renderListCard = (node: SkillNodeDef) => {
     const level = skillLevels[node.id] ?? 0;
@@ -396,7 +286,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
     const isRefinementTier =
       lateTierUnlocked && Boolean(node.lateTier) && level >= node.lateTier!.fromLevel;
     const prereqOk = arePrerequisitesMet(node, skillLevels);
-    const missingNames = getMissingPrereqNames(node);
+    const missingNames = getMissingPrereqNames(node, skillLevels);
     const cost = computeSkillNodeCost(node, level);
     const affordable = canAffordCost(cost, currencies);
     const canBuy = !isMaxed && prereqOk && affordable;
@@ -427,7 +317,11 @@ export const SkillTreeModal = memo(function SkillTreeModal({
             )}
           </div>
           <p className="mt-0.5 text-[11px] text-[#6b4226]">{node.descriptionZh}</p>
-          {!isMaxed && <div className="mt-1.5">{renderCostPills(node, level)}</div>}
+          {!isMaxed && (
+            <div className="mt-1.5">
+              <SkillCostPills node={node} level={level} currencies={currencies} />
+            </div>
+          )}
           {!prereqOk && missingNames.length > 0 && (
             <div className="mt-1 text-[10px] font-bold text-[#9f1239]">
               🔒 需先点亮：{missingNames.join('、')}
@@ -462,187 +356,6 @@ export const SkillTreeModal = memo(function SkillTreeModal({
       </div>
     );
   };
-
-  const renderInspector = (node: SkillNodeDef) => {
-    const level = skillLevels[node.id] ?? 0;
-    const effectiveCap = getEffectiveMaxLevel(node, lateTierUnlocked, endgameTierUnlocked);
-    const isMaxed = level >= effectiveCap;
-    const isRefinementTier =
-      lateTierUnlocked && Boolean(node.lateTier) && level >= node.lateTier!.fromLevel;
-    const prereqOk = arePrerequisitesMet(node, skillLevels);
-    const missingNames = getMissingPrereqNames(node);
-    const cost = computeSkillNodeCost(node, level);
-    const affordable = canAffordCost(cost, currencies);
-    const canBuy = !isMaxed && prereqOk && affordable;
-    const meta = BRANCH_META[node.branch];
-
-    return (
-      <aside
-        data-testid="skill-inspector"
-        className="flex max-h-[42%] w-full shrink-0 flex-col justify-between gap-2 overflow-y-auto border-t-[3px] border-[#3b2314] bg-gradient-to-b from-[#fcf4e1] to-[#eed9b0] p-2.5 text-[#362114] sm:max-h-none sm:w-56 sm:border-t-0 sm:border-l-[3px] md:w-64 md:p-3 lg:w-76 lg:gap-3 lg:p-4"
-      >
-        <div className="space-y-3">
-          <div className="flex items-start gap-2.5">
-            <div className="flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl border-[2.5px] border-[#3b2314] bg-[#fff9ec] p-1.5 shadow">
-              <img
-                src={getSkillNodeSpriteUrl(node.id)}
-                alt={node.nameZh}
-                className="h-full w-full object-contain"
-              />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-1">
-                <span
-                  className={`inline-block rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${meta.badge}`}
-                >
-                  {meta.shortLabel}
-                </span>
-                {isRefinementTier && (
-                  <span className="inline-block rounded-md border border-[#c2410c] bg-[#ffedd5] px-1.5 py-0.5 text-[10px] font-black text-[#9a3412]">
-                    🔥 高阶精炼
-                  </span>
-                )}
-              </div>
-              <h3 className="mt-1 text-sm font-black text-[#2b1507]">{node.nameZh}</h3>
-              <div className="font-mono text-[11px] font-bold text-[#9a3412]">
-                等级 {level} / {effectiveCap}
-                {isMaxed ? ' · 已满级' : ''}
-              </div>
-            </div>
-          </div>
-
-          <p className="ck-parchment-card rounded-xl p-2.5 text-xs leading-relaxed font-medium text-[#4a2b14]">
-            {node.descriptionZh}
-          </p>
-
-          {!isMaxed && (
-            <div className="ck-parchment-card space-y-1.5 rounded-xl p-2.5">
-              <div className="text-[11px] font-bold text-[#6b4226]">
-                {isRefinementTier ? '高阶精炼消耗' : '下一级消耗'}
-              </div>
-              {renderCostPills(node, level)}
-            </div>
-          )}
-
-          {!prereqOk && missingNames.length > 0 && (
-            <div className="rounded-xl border-2 border-[#be123c] bg-[#ffe4e6] p-2.5 text-xs font-bold text-[#881337]">
-              🔒 需先点亮前置节点：{missingNames.join('、')}
-            </div>
-          )}
-
-          <div className="pt-1">
-            {isMaxed ? (
-              <div className="rounded-xl border-2 border-[#b45309] bg-[#fef3c7] py-2 text-center text-xs font-black text-[#92400e]">
-                ✨ 该炉灶节点已满级
-              </div>
-            ) : (
-              <button
-                type="button"
-                data-testid="skill-inspector-upgrade-btn"
-                disabled={!canBuy}
-                onClick={() => onPurchaseSkill(node.id)}
-                className={`w-full rounded-xl py-2.5 text-xs font-black ${
-                  canBuy
-                    ? 'ck-gold-btn'
-                    : 'cursor-not-allowed border-2 border-[#a87c4f] bg-[#e7d6b4] text-[#8c6b4a]'
-                }`}
-              >
-                {!prereqOk
-                  ? '🔒 前置未解锁'
-                  : affordable
-                    ? `🔥 升级「${node.nameZh}」`
-                    : '货币不足'}
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Live aggregated stats ledger */}
-        <div className="ck-parchment-card rounded-xl p-3 text-[11px]">
-          <div className="mb-1.5 border-b border-[#d4b68c] pb-1 font-black text-[#78350f]">
-            大厨当前综合属性
-          </div>
-          <div className="grid grid-cols-2 gap-x-2 gap-y-1 font-mono font-bold text-[#4a2b14]">
-            <span>⚔️ 挥砍伤害</span>
-            <span className="text-right text-[#9a3412]">{effectiveStats.damage}</span>
-            <span>🌀 攻击扇形</span>
-            <span className="text-right text-[#9a3412]">{effectiveStats.attackArcDeg}°</span>
-            <span>⏱️ 探险时长</span>
-            <span className="text-right text-[#0369a1]">{effectiveStats.runDurationSec}s</span>
-            <span>🌀 开门配额</span>
-            <span className="text-right text-[#0369a1]">
-              {Math.round(effectiveStats.portalQuotaMult * 100)}%
-            </span>
-            <span>🪙 料理溢价</span>
-            <span className="text-right text-[#15803d]">
-              {Math.round(effectiveStats.dishPriceMult * 100)}%
-            </span>
-            <span>🌶️ 秘制调味台</span>
-            <span className="text-right text-[#b45309]">
-              {effectiveStats.seasoningUnlocked
-                ? `已解锁 (×${2 + effectiveStats.masterSpiceLevel * 0.25})`
-                : '未解锁'}
-            </span>
-            <span>🍲 烹煮速率</span>
-            <span className="text-right text-[#9a3412]">
-              {Math.round(effectiveStats.cookSpeedMult * 100)}%
-            </span>
-            <span>👺 哥布林帮手</span>
-            <span className="text-right text-[#15803d]">
-              厨{effectiveStats.goblinCookCount} / 端{effectiveStats.goblinServerCount}
-            </span>
-          </div>
-        </div>
-      </aside>
-    );
-  };
-
-  const edges: {
-    key: string;
-    x1: number;
-    y1: number;
-    x2: number;
-    y2: number;
-    lit: boolean;
-    available: boolean;
-    strokeHex: string;
-  }[] = [];
-
-  for (const node of visibleNodes) {
-    const to = nodeCoords(node);
-    const nodeLevel = skillLevels[node.id] ?? 0;
-    const prereqOk = arePrerequisitesMet(node, skillLevels);
-    const strokeHex = BRANCH_META[node.branch].strokeHex;
-
-    if (node.prerequisites.length === 0) {
-      edges.push({
-        key: `center->${node.id}`,
-        x1: CENTER_X,
-        y1: CENTER_Y,
-        x2: to.x,
-        y2: to.y,
-        lit: nodeLevel > 0,
-        available: prereqOk,
-        strokeHex,
-      });
-    } else {
-      for (const pid of node.prerequisites) {
-        const parent = SKILL_NODES_BY_ID.get(pid);
-        if (!parent || !isSkillNodeVisible(parent, lateTierUnlocked, endgameTierUnlocked)) continue;
-        const from = nodeCoords(parent);
-        edges.push({
-          key: `${pid}->${node.id}`,
-          x1: from.x,
-          y1: from.y,
-          x2: to.x,
-          y2: to.y,
-          lit: nodeLevel > 0 && (skillLevels[pid] ?? 0) > 0,
-          available: prereqOk,
-          strokeHex,
-        });
-      }
-    }
-  }
 
   return (
     <div
@@ -1019,66 +732,22 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                       const isSelected = selectedNode.id === node.id;
 
                       return (
-                        <button
+                        <SkillNodeButton
                           key={node.id}
-                          type="button"
-                          data-testid={`skill-node-${node.id}`}
-                          onClick={() => setSelectedId(node.id)}
-                          onDoubleClick={() => {
-                            if (canBuy) {
-                              onPurchaseSkill(node.id);
-                            }
-                          }}
-                          style={{ left: pos.x, top: pos.y }}
-                          className={`group absolute flex w-[100px] -translate-x-1/2 -translate-y-1/2 flex-col items-center transition ${
-                            isSelected ? 'z-20 scale-108' : 'z-10 hover:scale-105'
-                          }`}
-                        >
-                          <div
-                            className={`relative flex h-11 w-11 items-center justify-center rounded-full border-[3px] shadow-md transition ${
-                              isMaxed
-                                ? 'border-[#78350f] bg-gradient-to-b from-[#fde047] to-[#eab308]'
-                                : canBuy
-                                  ? 'border-[#14532d] bg-gradient-to-b from-[#bbf7d0] to-[#4ade80]'
-                                  : prereqOk
-                                    ? level > 0
-                                      ? 'border-[#9a3412] bg-gradient-to-b from-[#fef3c7] to-[#e9c88a]'
-                                      : 'border-[#5c361a] bg-gradient-to-b from-[#f8eed6] to-[#dec494]'
-                                    : 'border-[#57534e] bg-gradient-to-b from-[#b8b0a4] to-[#8c847a] opacity-85'
-                            } ${
-                              isSelected
-                                ? 'ring-[3.5px] ring-[#0ea5e9] ring-offset-2 ring-offset-[#f4e4c1] shadow-[0_0_16px_rgba(14,165,233,0.72)]'
-                                : ''
-                            }`}
-                          >
-                            <img
-                              src={getSkillNodeSpriteUrl(node.id)}
-                              alt=""
-                              className={`h-6 w-6 object-contain ${
-                                !prereqOk ? 'grayscale opacity-75' : ''
-                              }`}
-                            />
-                            <span
-                              className={`absolute -top-1 -right-2 rounded-full border border-[#1b1416] px-1 font-mono text-[9px] font-black ${
-                                isMaxed
-                                  ? 'bg-[#d97706] text-white'
-                                  : canBuy
-                                    ? 'bg-[#15803d] text-white'
-                                    : 'bg-[#3b2314] text-amber-100'
-                              }`}
-                            >
-                              {level}/{effectiveCap}
-                            </span>
-                            {isRefinementTier && !isMaxed && (
-                              <span className="absolute -bottom-1 -left-2 rounded-full border border-[#7c2d12] bg-[#fb923c] px-1 text-[8px] font-black text-white">
-                                精炼
-                              </span>
-                            )}
-                          </div>
-                          <span className="mt-0.5 line-clamp-1 rounded border border-[#7c5130]/50 bg-[#fcf4e1]/92 px-1.5 py-0.2 text-[9.5px] font-black text-[#2b1507] shadow-sm">
-                            {pickLocaleText(locale, node.nameZh.replace('招牌技：', ''), node.name)}
-                          </span>
-                        </button>
+                          node={node}
+                          x={pos.x}
+                          y={pos.y}
+                          level={level}
+                          effectiveCap={effectiveCap}
+                          isMaxed={isMaxed}
+                          isRefinementTier={isRefinementTier}
+                          prereqOk={prereqOk}
+                          canBuy={canBuy}
+                          isSelected={isSelected}
+                          locale={locale}
+                          onSelect={setSelectedId}
+                          onPurchase={onPurchaseSkill}
+                        />
                       );
                     })}
 
@@ -1095,7 +764,18 @@ export const SkillTreeModal = memo(function SkillTreeModal({
               </div>
             </div>
 
-            {renderInspector(selectedNode)}
+            <SkillDetailPanel
+              node={selectedNode}
+              level={selectedLevel}
+              effectiveCap={selectedEffectiveCap}
+              isMaxed={selectedIsMaxed}
+              isRefinementTier={selectedIsRefinementTier}
+              prereqOk={selectedPrereqOk}
+              missingPrereqText={selectedMissingPrereqText}
+              currencies={currencies}
+              effectiveStats={effectiveStats}
+              onPurchaseSkill={onPurchaseSkill}
+            />
           </div>
         ) : (
           <div className="grid flex-1 grid-cols-1 gap-3 overflow-y-auto bg-[#efe0bc] p-4 md:grid-cols-2">

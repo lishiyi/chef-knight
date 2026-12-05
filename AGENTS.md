@@ -7,7 +7,6 @@
   - `src/game/render/EntityRenderer.ts` (84 KB)
   - `src/game/systems/CombatSystem.ts` (76 KB)
   - `src/game/core/SoundManager.ts` (73 KB)
-  - `src/ui/SkillTreeModal.tsx` (48 KB)
   - `src/game/systems/CookingSystem.ts` (46 KB)
 - **Surgical edits only**: Touch only files in the task's Scope Guard. Do not reformat untouched lines, rename unrelated symbols, or refactor outside scope.
 - **Concise output**: Summarize changes in <= 8 bullets. Do not paste long test logs.
@@ -18,7 +17,7 @@
 - `src/game/core/` — `GameEngine`, `DungeonSessionController`, `KitchenController`, `SaveManager`, `SnapshotBuilder`, `SoundManager`, `InputManager`.
 - `src/game/systems/` — Combat, Cooking, Movement, Progression, Spawn, Trap, BossPattern, EnemyAI, SignatureSkill.
 - `src/game/render/` — `CanvasRenderer` + split renderers (`EntityRenderer`, `KitchenRenderer`, `DungeonTrapsRenderer`, `BossTelegraphRenderer`, `WeaponVfxRenderer`, `EffectsRenderer`, `AssetManager`).
-- `src/ui/` — Modals, `HUD.tsx`, and `src/ui/hud/*`. Reference `src/debug/LazyDebugPanel.tsx` for lazy-loading pattern.
+- `src/ui/` — Modals, `HUD.tsx`, `src/ui/hud/*`, and `src/ui/skillTree/*`. Reference `src/debug/LazyDebugPanel.tsx` for lazy-loading pattern.
 
 ## 3. Change-to-Test Map (Run ONLY matching tests locally)
 - `src/data/*` or economy/balance → `npx vitest run src/game/systems/economyBalance.test.ts --reporter=dot`
