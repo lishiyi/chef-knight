@@ -187,7 +187,8 @@ export interface BgmTrackSpec {
     | 'freezer'
     | 'honey'
     | 'starlight'
-    | 'urgent';
+    | 'urgent'
+    | 'boss';
   readonly url: string;
   readonly loopDurationSec: number;
 }
@@ -244,6 +245,11 @@ export const BGM_TRACKS: Readonly<Record<BgmTrackSpec['key'], BgmTrackSpec>> = {
     url: assetUrl('audio/bgm_urgent.mp3'),
     loopDurationSec: 32 * (60 / 152),
   },
+  boss: {
+    key: 'boss',
+    url: assetUrl('audio/bgm_boss.mp3'),
+    loopDurationSec: 32 * (60 / 140),
+  },
 };
 
 const BIOME_BGM_TRACK_MAP: Readonly<Record<BiomeId, BgmTrackSpec>> = {
@@ -261,9 +267,11 @@ export function getBgmTrackSpec(
   mode: 'none' | 'kitchen' | 'dungeon',
   biomeId: BiomeId = 'fungal_foyer',
   urgent: boolean = false,
+  bossActive: boolean = false,
 ): BgmTrackSpec | null {
   if (mode === 'none') return null;
   if (mode === 'kitchen') return BGM_TRACKS.kitchen;
+  if (bossActive) return BGM_TRACKS.boss;
   if (urgent) return BGM_TRACKS.urgent;
   return BIOME_BGM_TRACK_MAP[biomeId] ?? BGM_TRACKS.fungal;
 }

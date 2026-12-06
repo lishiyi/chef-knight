@@ -1917,6 +1917,9 @@ export class GameEngine {
           this.roomTransitionFreezeSec = Math.max(0, this.roomTransitionFreezeSec - dtSec);
         }
 
+        const hasActiveBoss = this.combatSystem.enemies.some((e) => e.isBoss && e.hp > 0);
+        this.sound.setBossActive(hasActiveBoss);
+
         let timedOut = false;
         if (!this.timerFrozen && !roomTransitionPaused) {
           this.runState.timeRemainingSec = Math.max(0, this.runState.timeRemainingSec - dtSec);

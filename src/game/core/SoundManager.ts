@@ -552,6 +552,7 @@ export class SoundManager {
   private bgmStep = 0;
   private nextNoteTimeSec = 0;
   private urgencyLevel = 0;
+  private bossActive = false;
   private lastSfxTime: Partial<Record<SfxKind, number>> = {};
   private decodedBgmBuffers = new Map<string, AudioBuffer>();
   private readonly recentBiomeBgmKeys: string[] = [];
@@ -653,6 +654,23 @@ export class SoundManager {
 
   getUrgency(): number {
     return this.urgencyLevel;
+  }
+
+  /**
+   * Controls dungeon Boss encounter BGM override (takes precedence over low-time urgency BGM).
+   * Crossfades smoothly between dungeon/urgent BGM and the dedicated `bgm_boss.mp3` track.
+   */
+  setBossActive(active: boolean): void {
+    const next = Boolean(active);
+    if (this.bossActive === next) return;
+    this.bossActive = next;
+    if (this.bgmMode === 'dungeon') {
+      this.syncBgmLoop();
+    }
+  }
+
+  isBossActive(): boolean {
+    return this.bossActive;
   }
 
   suspend(): void {
@@ -758,6 +776,7 @@ export class SoundManager {
     this.bgmBiome = biomeId;
     if (mode !== 'dungeon') {
       this.urgencyLevel = 0;
+      this.bossActive = false;
     } else {
       const biomeSpec = getBgmTrackSpec('dungeon', biomeId, false);
       if (biomeSpec) {
@@ -1499,6 +1518,7 @@ export class SoundManager {
     bgmMode: BgmSceneMode;
     bgmBiome: BiomeId;
     urgencyLevel: number;
+    bossActive: boolean;
     activeBgmSource: 'none' | 'sampled' | 'procedural';
   } {
     return {
@@ -1508,6 +1528,7 @@ export class SoundManager {
       bgmMode: this.bgmMode,
       bgmBiome: this.bgmBiome,
       urgencyLevel: this.urgencyLevel,
+      bossActive: this.bossActive,
       activeBgmSource: this.activeSampleSource ? 'sampled' : this.bgmTimer ? 'procedural' : 'none',
     };
   }
@@ -1517,14 +1538,14 @@ export class SoundManager {
     return Array.from(this.decodedBgmBuffers.keys());
   }
 
-  /** Returns number of resident decoded PCM BGM AudioBuffers (bounded to kitchen + urgent + 2 recent biomes). */
+  /** Returns number of resident decoded PCM BGM AudioBuffers (bounded to kitchen + urgent + boss + 2 recent biomes). */
   getDecodedBgmCount(): number {
     return this.decodedBgmBuffers.size;
   }
 
   /**
    * Stores a decoded BGM AudioBuffer and enforces the PCM memory LRU bound:
-   * permanently retains `kitchen` and `urgent`, plus at most `MAX_RESIDENT_BIOME_BGMS` (2) recent biomes.
+   * permanently retains `kitchen`, `urgent`, and `boss`, plus at most `MAX_RESIDENT_BIOME_BGMS` (2) recent biomes.
    */
   storeDecodedBgmBuffer(key: string, buffer: AudioBuffer): void {
     this.decodedBgmBuffers.set(key, buffer);
@@ -1532,7 +1553,7 @@ export class SoundManager {
   }
 
   private touchBgmTrackLru(key: string): void {
-    if (key !== 'kitchen' && key !== 'urgent') {
+    if (key !== 'kitchen' && key !== 'urgent' && key !== 'boss') {
       const idx = this.recentBiomeBgmKeys.indexOf(key);
       if (idx !== -1) {
         this.recentBiomeBgmKeys.splice(idx, 1);
@@ -1547,7 +1568,7 @@ export class SoundManager {
 
   private evictNonResidentBgmBuffers(): void {
     if (this.decodedBgmBuffers.size === 0) return;
-    const keepKeys = new Set<string>(['kitchen', 'urgent', ...this.recentBiomeBgmKeys]);
+    const keepKeys = new Set<string>(['kitchen', 'urgent', 'boss', ...this.recentBiomeBgmKeys]);
     if (this.activeSampleKey) {
       keepKeys.add(this.activeSampleKey);
     }
@@ -1653,6 +1674,7 @@ export class SoundManager {
       this.bgmMode,
       this.bgmBiome,
       this.bgmMode === 'dungeon' && this.urgencyLevel > 0,
+      this.bgmMode === 'dungeon' && this.bossActive,
     );
   }
 
@@ -1670,9 +1692,14 @@ export class SoundManager {
     const spec = this.getDesiredBgmSpec();
     const ctx = this.ctx;
     if (spec && ctx && ctx.state === 'running') {
-      // Pre-decode final-10s sprint track eagerly while in dungeon so crossfade is instant
-      if (this.bgmMode === 'dungeon' && spec.key !== 'urgent') {
-        this.loadSampledBgm(BGM_TRACKS.urgent);
+      // Pre-decode final-10s sprint & Boss encounter tracks eagerly while in dungeon so crossfades are instant
+      if (this.bgmMode === 'dungeon') {
+        if (spec.key !== 'urgent') {
+          this.loadSampledBgm(BGM_TRACKS.urgent);
+        }
+        if (spec.key !== 'boss') {
+          this.loadSampledBgm(BGM_TRACKS.boss);
+        }
       }
       const cached = this.decodedBgmBuffers.get(spec.key);
       if (cached) {
@@ -1832,6 +1859,41 @@ export class SoundManager {
     }
   }
 
+  /** Plays a dramatic 0.55s orchestral brass/timpani fifth swell bridging dungeon/urgent BGM into Boss BGM. */
+  private playBossTransitionStinger(ctx: AudioContext, startTimeSec: number): void {
+    try {
+      // Low timpani pulse + ascending D3 -> A3 -> D4 heroic brass fifth
+      this.tone(ctx, 'sine', 110, 73.42, startTimeSec, 0.32, 0.085, 'bgm', 320, 0);
+      const hornNotes = [146.83, 220.0, 293.66]; // D3 -> A3 -> D4
+      hornNotes.forEach((hz, idx) => {
+        const t = startTimeSec + idx * 0.14;
+        this.tone(ctx, 'sawtooth', hz, hz * 1.003, t, 0.28, 0.032, 'bgm', 1200 + idx * 420, -0.06);
+        this.tone(ctx, 'triangle', hz * 2, hz * 2.002, t, 0.22, 0.022, 'bgm', 2200, 0.08);
+      });
+      // Warm bronze cymbal swell bridging into the 140 BPM Boss downbeat
+      if (this.noiseBuffer && this.bgmBus) {
+        const noise = ctx.createBufferSource();
+        noise.buffer = this.noiseBuffer;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(1800, startTimeSec);
+        bp.frequency.exponentialRampToValueAtTime(4800, startTimeSec + 0.48);
+        bp.Q.setValueAtTime(1.1, startTimeSec);
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(0.0001, startTimeSec);
+        ng.gain.exponentialRampToValueAtTime(0.036, startTimeSec + 0.42);
+        ng.gain.exponentialRampToValueAtTime(0.0001, startTimeSec + 0.58);
+        noise.connect(bp);
+        bp.connect(ng);
+        ng.connect(this.bgmBus);
+        noise.start(startTimeSec);
+        noise.stop(startTimeSec + 0.6);
+      }
+    } catch {
+      // Ignore Web Audio edge cases
+    }
+  }
+
   private loadSampledBgm(spec: BgmTrackSpec): void {
     if (
       this.decodedBgmBuffers.has(spec.key) ||
@@ -1889,15 +1951,27 @@ export class SoundManager {
     if (typeof ctx.createBufferSource !== 'function') return;
 
     const prevKey = this.activeSampleKey;
-    const isEnteringUrgent = prevKey !== null && prevKey !== 'urgent' && spec.key === 'urgent';
-    const isLeavingUrgent = prevKey === 'urgent' && spec.key !== 'urgent';
-    const isUrgencyCrossfade = isEnteringUrgent || isLeavingUrgent;
-    const crossfadeSec = isEnteringUrgent ? 1.2 : isLeavingUrgent ? 1.4 : 0.22;
+    const isEnteringBoss = prevKey !== null && prevKey !== 'boss' && spec.key === 'boss';
+    const isLeavingBoss = prevKey === 'boss' && spec.key !== 'boss';
+    const isEnteringUrgent =
+      prevKey !== null && prevKey !== 'urgent' && prevKey !== 'boss' && spec.key === 'urgent';
+    const isLeavingUrgent = prevKey === 'urgent' && spec.key !== 'urgent' && spec.key !== 'boss';
+    const isSmoothCrossfade =
+      isEnteringBoss || isLeavingBoss || isEnteringUrgent || isLeavingUrgent;
+    const crossfadeSec = isEnteringBoss
+      ? 1.15
+      : isLeavingBoss
+        ? 1.5
+        : isEnteringUrgent
+          ? 1.2
+          : isLeavingUrgent
+            ? 1.4
+            : 0.22;
 
-    // Beat-align urgent transitions to the outgoing track's next half-beat (capped at <= 0.25s)
+    // Beat-align Boss & urgent transitions to the outgoing track's next half-beat (capped at <= 0.25s)
     const now = ctx.currentTime;
     let startOffsetDelaySec = 0.01;
-    if (isUrgencyCrossfade && this.activeSampleLoopDurSec > 1) {
+    if (isSmoothCrossfade && this.activeSampleLoopDurSec > 1) {
       const halfBeatSec = this.activeSampleLoopDurSec / 64; // 32 beats per 8-bar loop -> 64 half-beats
       if (halfBeatSec > 0.05 && halfBeatSec <= 0.4) {
         const elapsed = Math.max(0, now - this.activeSampleStartedAtSec);
@@ -1943,7 +2017,7 @@ export class SoundManager {
       const tStart = now + startOffsetDelaySec;
       const targetGain = 0.44;
       gain.gain.setValueAtTime(0.0001, now);
-      if (isUrgencyCrossfade && typeof gain.gain.setValueCurveAtTime === 'function') {
+      if (isSmoothCrossfade && typeof gain.gain.setValueCurveAtTime === 'function') {
         // Equal-power sine fade-in mirrors the outgoing track's cosine fade-out
         const steps = 16;
         const curve = new Float32Array(steps);
@@ -1958,8 +2032,9 @@ export class SoundManager {
 
       if (filter) {
         filter.type = 'lowpass';
-        if (isUrgencyCrossfade) {
-          filter.frequency.setValueAtTime(1800, tStart);
+        if (isSmoothCrossfade) {
+          const startCutoffHz = isEnteringBoss ? 1400 : isLeavingBoss ? 1600 : 1800;
+          filter.frequency.setValueAtTime(startCutoffHz, tStart);
           filter.frequency.exponentialRampToValueAtTime(16000, tStart + crossfadeSec * 0.8);
         } else {
           filter.frequency.setValueAtTime(16000, now);
@@ -1972,7 +2047,9 @@ export class SoundManager {
       gain.connect(this.bgmBus ?? ctx.destination);
       src.start(tStart, loopStart);
 
-      if (isEnteringUrgent) {
+      if (isEnteringBoss) {
+        this.playBossTransitionStinger(ctx, now);
+      } else if (isEnteringUrgent) {
         this.playUrgencyTransitionStinger(ctx, now);
       }
 
@@ -2089,6 +2166,112 @@ export class SoundManager {
             -0.25 + Math.random() * 0.2,
           );
         }
+        return stepSec;
+      }
+
+      if (this.bgmMode === 'dungeon' && this.bossActive) {
+        // Dedicated 140 BPM D-minor heroic Boss procedural fallback (prioritized over urgency)
+        const stepSec = 60 / 140 / 2; // 8th-note grid at 140 BPM
+        const rootHz = 293.66; // D4
+        const bossLead: readonly (number | null)[] = [
+          12,
+          7,
+          12,
+          null,
+          15,
+          14,
+          12,
+          null,
+          10,
+          null,
+          12,
+          15,
+          14,
+          null,
+          12,
+          null,
+          17,
+          15,
+          14,
+          12,
+          15,
+          null,
+          17,
+          19,
+          17,
+          15,
+          14,
+          12,
+          14,
+          11,
+          14,
+          16,
+        ];
+        const bossBass: readonly number[] = [
+          -12, -12, -16, -16, -19, -19, -17, -17, -12, -12, -9, -9, -19, -19, -17, -17,
+        ];
+        const leadSemi = bossLead[step % bossLead.length];
+        if (leadSemi !== null && leadSemi !== undefined) {
+          const leadHz = semitoneHz(rootHz, leadSemi);
+          this.tone(
+            ctx,
+            'sawtooth',
+            leadHz,
+            leadHz * 0.998,
+            time,
+            stepSec * 0.85,
+            0.024,
+            'bgm',
+            1900,
+            0.06,
+          );
+          this.tone(
+            ctx,
+            'triangle',
+            leadHz * 0.5,
+            leadHz * 0.5,
+            time,
+            stepSec * 0.9,
+            0.018,
+            'bgm',
+            1100,
+            -0.06,
+          );
+        }
+        const bassSemi = bossBass[Math.floor(step / 2) % bossBass.length]!;
+        const bassHz = semitoneHz(rootHz, bassSemi + (step % 2 === 1 ? 12 : 0));
+        this.tone(
+          ctx,
+          'triangle',
+          bassHz,
+          bassHz * 0.99,
+          time,
+          stepSec * 0.85,
+          0.036,
+          'bgm',
+          640,
+          -0.05,
+        );
+        const beatInBar = step % 8;
+        if (beatInBar === 0 || beatInBar === 3 || beatInBar === 4) {
+          this.tone(ctx, 'sine', 124, 46, time, 0.13, 0.062, 'bgm', 280, 0);
+        }
+        if (beatInBar === 2 || beatInBar === 6) {
+          this.noiseBurst(ctx, time, 0.058, 0.022, 'bandpass', 1950, 1100, 1.1, -0.08, 'bgm');
+          this.tone(ctx, 'triangle', 225, 120, time, 0.048, 0.018, 'bgm', 920, -0.08);
+        }
+        this.noiseBurst(
+          ctx,
+          time,
+          0.024,
+          beatInBar % 2 === 0 ? 0.013 : 0.008,
+          'bandpass',
+          4200,
+          3400,
+          1.0,
+          0.12,
+          'bgm',
+        );
         return stepSec;
       }
 

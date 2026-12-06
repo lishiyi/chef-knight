@@ -133,13 +133,22 @@ describe('Architecture & Performance Optimization Guards', () => {
       expect(trap.length).toBe(trap.dirX !== 0 ? innerW : innerH);
     }
 
-    // 5) SoundManager urgency transitions stay safe across rapid toggles
+    // 5) SoundManager urgency & Boss BGM transitions stay safe across rapid toggles and scene changes
     const sound = new SoundManager();
     sound.setSceneMusic('dungeon', 'fungal_foyer');
     sound.setUrgency(1);
     expect(sound.getUrgency()).toBe(1);
+    sound.setBossActive(true);
+    expect(sound.isBossActive()).toBe(true);
+    expect(sound.getDiagnostics().bossActive).toBe(true);
     sound.setUrgency(0);
     expect(sound.getUrgency()).toBe(0);
+    expect(sound.isBossActive()).toBe(true);
+    sound.setBossActive(false);
+    expect(sound.isBossActive()).toBe(false);
+    sound.setBossActive(true);
+    sound.setSceneMusic('kitchen');
+    expect(sound.isBossActive()).toBe(false);
     sound.dispose();
   });
 
@@ -283,6 +292,19 @@ describe('Architecture & Performance Optimization Guards', () => {
     expect(sound.getDecodedBgmKeys()).toContain('jungle');
     expect(sound.getDecodedBgmKeys()).toContain('volcano');
     expect(sound.getDecodedBgmKeys()).not.toContain('seafood');
+
+    // Boss track is also permanently retained alongside kitchen + urgent
+    sound.storeDecodedBgmBuffer('boss', mockBuf);
+    expect(sound.getDecodedBgmCount()).toBe(5);
+    expect(sound.getDecodedBgmKeys()).toContain('boss');
+    sound.storeDecodedBgmBuffer('freezer', mockBuf);
+    expect(sound.getDecodedBgmCount()).toBe(5);
+    expect(sound.getDecodedBgmKeys()).toContain('kitchen');
+    expect(sound.getDecodedBgmKeys()).toContain('urgent');
+    expect(sound.getDecodedBgmKeys()).toContain('boss');
+    expect(sound.getDecodedBgmKeys()).toContain('volcano');
+    expect(sound.getDecodedBgmKeys()).toContain('freezer');
+    expect(sound.getDecodedBgmKeys()).not.toContain('jungle');
 
     sound.dispose();
     expect(sound.getDecodedBgmCount()).toBe(0);

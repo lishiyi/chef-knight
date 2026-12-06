@@ -597,6 +597,7 @@ export class DungeonSessionController {
       return false;
     }
     this.ctx.runState.bossSpawned = true;
+    this.ctx.sound.setBossActive(true);
     this.ctx.sound.play('hammer');
     this.ctx.sound.play('portal');
     this.ctx.renderer.camera.triggerShake(6.5, 0.28);
@@ -967,6 +968,7 @@ export class DungeonSessionController {
 
     if (meta?.isBoss) {
       this.ctx.runState.bossDefeated = true;
+      this.ctx.sound.setBossActive(false);
       for (const room of this.ctx.layerRooms.values()) {
         if (room.id !== 'hub') {
           room.sealed = true;
