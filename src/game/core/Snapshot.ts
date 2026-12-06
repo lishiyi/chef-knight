@@ -155,6 +155,16 @@ export interface GourmetCriticSnapshot {
   readonly reviewsCompleted: number;
 }
 
+export type DamageSourceCategory = 'basic' | 'signature' | 'blessing' | 'other';
+
+export interface RunDamageBreakdown {
+  readonly basic: number;
+  readonly signature: number;
+  readonly blessing: number;
+  readonly other: number;
+  readonly total: number;
+}
+
 export interface RunSummarySnapshot {
   readonly biomeId: BiomeId;
   readonly reachedLayer: 1 | 2 | 3 | 4;
@@ -167,6 +177,7 @@ export interface RunSummarySnapshot {
   readonly unlockedRecipeIds: readonly string[];
   readonly newlyUnlockedBiomeId: BiomeId | null;
   readonly triggeredEnding: boolean;
+  readonly damageBreakdown: RunDamageBreakdown;
   readonly clearRemainingSec?: number;
   readonly newClearTimeRecord?: boolean;
   readonly newKillsRecord?: boolean;
@@ -193,6 +204,8 @@ export interface RunLiveSnapshot {
   readonly spiceBagsCollected: number;
   readonly collectedIngredients: Readonly<Record<string, number>>;
   readonly unlockedRecipeIds: readonly string[];
+  /** Live per-run damage totals split across basic, signature, blessing, and other sources. */
+  readonly damageBreakdown: RunDamageBreakdown;
   /** 0 = ready / passive, 0..1 = remaining cooldown ratio for signature skills. */
   readonly signatureCooldowns: Readonly<Record<SignatureSkillId, number>>;
   /** Remaining seconds of Rolling Pin Adrenaline Boost (move +25%, attack speed +15%). */

@@ -532,6 +532,7 @@ export class GameEngine {
           this.slowMoTimerSec = 0;
           this.input.clearAll();
           this.lastLowTimeTickInt = -1;
+          this.combatSystem.resetDamageBreakdown();
           this.combatSystem.setEquippedWeapon(this.saveData.equippedWeaponId);
           this.combatSystem.syncPlayerStats(
             this.effectiveStats,

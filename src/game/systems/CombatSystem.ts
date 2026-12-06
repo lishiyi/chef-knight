@@ -40,6 +40,7 @@ import type {
 } from '@/game/core/DungeonEntities';
 import type { EventBus } from '@/game/core/EventBus';
 import type { SceneLayout } from '@/game/core/SceneLayout';
+import type { DamageSourceCategory, RunDamageBreakdown } from '@/game/core/Snapshot';
 import { getEnemyDeathSfx, type SfxKind } from '@/game/core/SoundManager';
 import { SpatialHash } from '@/game/core/SpatialHash';
 import {
@@ -267,8 +268,37 @@ export class CombatSystem implements IGameSystem {
   /** Brief sticky-honey puddle slow timer (Biome 7 boiling_wax_drop: -22% move speed, 0 dmg). */
   private playerTrapSlowTimerSec = 0;
 
+  // Pre-allocated mutable per-run damage breakdown accumulator (zero per-hit heap allocations)
+  private readonly damageBreakdown = {
+    basic: 0,
+    signature: 0,
+    blessing: 0,
+    other: 0,
+  };
+
   init(eventBus: EventBus): void {
     this.eventBus = eventBus;
+  }
+
+  resetDamageBreakdown(): void {
+    this.damageBreakdown.basic = 0;
+    this.damageBreakdown.signature = 0;
+    this.damageBreakdown.blessing = 0;
+    this.damageBreakdown.other = 0;
+  }
+
+  getDamageBreakdown(): RunDamageBreakdown {
+    const basic = Math.max(0, Math.round(this.damageBreakdown.basic));
+    const signature = Math.max(0, Math.round(this.damageBreakdown.signature));
+    const blessing = Math.max(0, Math.round(this.damageBreakdown.blessing));
+    const other = Math.max(0, Math.round(this.damageBreakdown.other));
+    return {
+      basic,
+      signature,
+      blessing,
+      other,
+      total: basic + signature + blessing + other,
+    };
   }
 
   update(_dtSec: number): void {
@@ -578,6 +608,7 @@ export class CombatSystem implements IGameSystem {
     this.comboTimerSec = 0;
     this.feverTimerSec = 0;
     this.nextFeverThreshold = this.getFirstFeverThreshold();
+    this.resetDamageBreakdown();
 
     this.playerHealth.current = this.playerHealth.max;
     this.playerHealth.invulnerableTimerSec = 0;
@@ -1354,6 +1385,7 @@ export class CombatSystem implements IGameSystem {
               dropRateMult,
               textColor: '#fb923c',
               isCrit: true,
+              damageCategory: 'other',
               suppressChainSplash: true,
               callbacks,
               rng,
@@ -1443,6 +1475,7 @@ export class CombatSystem implements IGameSystem {
     textColor?: string;
     isSignature?: boolean;
     isCrit?: boolean;
+    damageCategory?: DamageSourceCategory;
     suppressChainSplash?: boolean;
     callbacks: CombatStepCallbacks;
     rng: () => number;
@@ -1458,6 +1491,7 @@ export class CombatSystem implements IGameSystem {
       textColor = '#fef08a',
       isSignature = false,
       isCrit = false,
+      damageCategory,
       suppressChainSplash = false,
       callbacks,
       rng,
@@ -1499,6 +1533,13 @@ export class CombatSystem implements IGameSystem {
         appliedDamage = Math.max(1, Math.round(appliedDamage * 0.65));
         displayColor = '#93c5fd';
       }
+    }
+
+    const dealtDamage = Math.min(Math.max(0, enemy.hp), Math.max(0, appliedDamage));
+    if (dealtDamage > 0) {
+      const resolvedCategory: DamageSourceCategory =
+        damageCategory ?? (isSignature ? 'signature' : 'other');
+      this.damageBreakdown[resolvedCategory] += dealtDamage;
     }
 
     enemy.hp -= appliedDamage;
@@ -1566,6 +1607,7 @@ export class CombatSystem implements IGameSystem {
             biomeId,
             dropRateMult,
             textColor: thunderOilProc ? '#fde047' : '#fdba74',
+            damageCategory: 'blessing',
             suppressChainSplash: true,
             callbacks,
             rng,
@@ -1593,6 +1635,7 @@ export class CombatSystem implements IGameSystem {
               biomeId,
               dropRateMult,
               textColor: '#86efac',
+              damageCategory: 'other',
               suppressChainSplash: true,
               callbacks,
               rng,
@@ -1817,6 +1860,7 @@ export class CombatSystem implements IGameSystem {
               biomeId,
               dropRateMult,
               textColor: '#fb923c',
+              damageCategory: 'other',
               suppressChainSplash: true,
               callbacks,
               rng,
@@ -2066,6 +2110,7 @@ export class CombatSystem implements IGameSystem {
             ? '#fde047'
             : weapon.visual.primaryColor,
         isCrit: isMultiCleave || isBlazingWhirlwind || targetBonusPct > 0,
+        damageCategory: 'basic',
         callbacks,
         rng,
       });
@@ -2146,6 +2191,7 @@ export class CombatSystem implements IGameSystem {
           dropRateMult,
           textColor: weapon.visual.primaryColor,
           isCrit: true,
+          damageCategory: 'basic',
           callbacks,
           rng,
         });

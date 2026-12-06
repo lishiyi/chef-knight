@@ -893,6 +893,7 @@ export class DungeonSessionController {
       unlockedRecipeIds: [...this.ctx.runState.unlockedRecipeIds],
       newlyUnlockedBiomeId,
       triggeredEnding,
+      damageBreakdown: this.ctx.combatSystem.getDamageBreakdown(),
       ...(clearRemSec !== undefined ? { clearRemainingSec: clearRemSec } : {}),
       ...(newClearTimeRecord ? { newClearTimeRecord: true } : {}),
       ...(newKillsRecord ? { newKillsRecord: true } : {}),

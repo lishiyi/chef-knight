@@ -15,6 +15,7 @@ import type {
   ThrownHammerProjectile,
 } from '@/game/core/DungeonEntities';
 import type { SceneLayout } from '@/game/core/SceneLayout';
+import type { DamageSourceCategory } from '@/game/core/Snapshot';
 import { type CombatStepCallbacks, isCircleInCone } from './CombatSystem';
 import { distancePointToRect, type PlayerSpatialState } from './MovementSystem';
 import type { ComputedStats } from './ProgressionSystem';
@@ -32,6 +33,7 @@ export type SignatureDamageEnemyFn = (options: {
   dropRateMult: number;
   textColor: string;
   isSignature?: boolean;
+  damageCategory?: DamageSourceCategory;
   suppressChainSplash?: boolean;
   callbacks: CombatStepCallbacks;
   rng: () => number;
@@ -254,6 +256,7 @@ export class SignatureSkillSystem {
         dropRateMult,
         textColor: '#7dd3fc',
         isSignature: true,
+        damageCategory: 'blessing',
         suppressChainSplash: true,
         callbacks,
         rng,
@@ -344,6 +347,7 @@ export class SignatureSkillSystem {
           dropRateMult,
           textColor: '#38bdf8',
           isSignature: true,
+          damageCategory: 'signature',
           callbacks,
           rng,
         });
@@ -583,6 +587,7 @@ export class SignatureSkillSystem {
             dropRateMult,
             textColor: '#fdba74',
             isSignature: true,
+            damageCategory: 'signature',
             callbacks,
             rng,
           });
@@ -733,6 +738,7 @@ export class SignatureSkillSystem {
             dropRateMult,
             textColor: '#fb923c',
             isSignature: true,
+            damageCategory: 'signature',
             callbacks,
             rng,
           });
@@ -826,6 +832,7 @@ export class SignatureSkillSystem {
               dropRateMult,
               textColor: '#a7f3d0',
               isSignature: true,
+              damageCategory: 'signature',
               callbacks,
               rng,
             });

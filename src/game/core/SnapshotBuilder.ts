@@ -507,6 +507,7 @@ export function buildGameSnapshot(ctx: SnapshotBuildContext): ReadonlyGameSnapsh
       spiceBagsCollected: runState.spiceBagsCollected,
       collectedIngredients: { ...runState.collectedIngredients },
       unlockedRecipeIds: [...runState.unlockedRecipeIds],
+      damageBreakdown: combatSystem.getDamageBreakdown(),
       signatureCooldowns: combatSystem.getSignatureCooldownRatios(
         effectiveStats.unlockedSignatureSkills,
         effectiveStats.signatureCooldownMult * cachedBlessingMods.sigCdMult,
