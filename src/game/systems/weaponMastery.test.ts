@@ -128,6 +128,7 @@ describe('Weapon Mastery (1-3★ — Scheme C)', () => {
       weaponMasteryDamageBonusPct: 0.135,
     });
     expect(maxMasteryOut.damage).toBe(Math.round(baseStats.damage * weapon.damageMult * 1.135));
+    expect(maxMasteryOut.signatureDamage).toBe(defaultOut.signatureDamage);
     expect(maxMasteryOut.attackRange).toBe(defaultOut.attackRange);
   });
 
@@ -210,6 +211,7 @@ describe('Weapon Mastery (1-3★ — Scheme C)', () => {
     expect(snapAfterTierUp.weaponMasteryBonuses.damageBonusPct).toBeCloseTo(0.0075, 5);
     expect(snapAfterTierUp.weaponMasteryBonuses.moveSpeedBonusPct).toBe(0);
     expect(snapAfterTierUp.effectiveStats.damage).toBeGreaterThan(baseDamage);
+    expect(snapAfterTierUp.effectiveStats.signatureBaseDamage).toBe(baseDamage);
     expect(snapAfterTierUp.effectiveStats.moveSpeedMult).toBe(baseMoveSpeed);
     expect(snapAfterTierUp.uiNotice?.text).toContain('兵器精通提升');
 

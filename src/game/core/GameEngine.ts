@@ -2448,6 +2448,7 @@ export class GameEngine {
         masteryBonuses.damageBonusPct > 0
           ? Math.max(1, Math.round(baseStats.damage * (1 + masteryBonuses.damageBonusPct)))
           : baseStats.damage,
+      signatureBaseDamage: baseStats.signatureBaseDamage,
       moveSpeedMult:
         masteryBonuses.moveSpeedBonusPct > 0
           ? Number((baseStats.moveSpeedMult * (1 + masteryBonuses.moveSpeedBonusPct)).toFixed(4))

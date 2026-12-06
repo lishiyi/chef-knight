@@ -345,7 +345,7 @@ export function TrophyCabinetModal({
             >
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <span className="rounded-lg border border-amber-400/45 bg-amber-950/75 px-2 py-0.5 text-amber-200">
-                  ⚔️ 全局伤害 +{damagePctText}%
+                  ⚔️ 普攻伤害 +{damagePctText}%
                 </span>
                 <span className="rounded-lg border border-emerald-400/45 bg-emerald-950/70 px-2 py-0.5 text-emerald-200">
                   🪙 全菜售价 +{pricePctText}%
@@ -541,8 +541,8 @@ export function TrophyCabinetModal({
                               }`}
                             >
                               {setActive
-                                ? '✨ 本区套装已激活（+1.5%伤害 · +1%菜价 · +1s · +2%烹煮）'
-                                : '集齐本区 4/4 件激活（+1.5%伤害 · +1%菜价 · +1s · +2%烹煮）'}
+                                ? '✨ 本区套装已激活（+2%普攻 · +1%菜价 · +1s · +2%烹煮）'
+                                : '集齐本区 4/4 件激活（+2%普攻 · +1%菜价 · +1s · +2%烹煮）'}
                             </span>
                           </div>
                           <p className="mt-0.5 truncate text-[11px] text-amber-100/80">
@@ -559,7 +559,7 @@ export function TrophyCabinetModal({
                 <div className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] font-bold text-amber-200/80">
                   <span>点击任意陈列格查看藏品典故、掉落来源与保底进度</span>
                   <span className="shrink-0 text-amber-300/90">
-                    每件奇珍：+1% 烹煮/上菜速度 ｜ 每集齐 1 区（4/4）：+1.5% 伤害 · +1% 菜价 · +1s ·
+                    每件奇珍：+1% 烹煮/上菜速度 ｜ 每集齐 1 区（4/4）：+2% 普攻 · +1% 菜价 · +1s ·
                     +2% 烹煮
                   </span>
                 </div>

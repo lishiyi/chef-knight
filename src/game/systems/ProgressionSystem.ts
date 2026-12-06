@@ -30,6 +30,8 @@ export interface ClaimQuestResult {
 
 export interface ComputedStats {
   readonly damage: number;
+  /** Pure skill-tree base damage for Signature Skills (excludes basic-attack-only Trophy & Weapon Mastery bonuses). */
+  readonly signatureBaseDamage: number;
   readonly attackCooldownSec: number;
   readonly attackArcDeg: number;
   readonly attackRange: number;
@@ -135,7 +137,7 @@ export function computeSkillNodeCost(node: SkillNodeDef, currentLevel: number): 
   const lv = Math.max(0, currentLevel);
   if (node.endgameTier && lv >= node.endgameTier.fromLevel) {
     const step = lv - node.endgameTier.fromLevel;
-    const baseGold = Math.round(node.endgameTier.baseGold * 1.38);
+    const baseGold = Math.round(node.endgameTier.baseGold * 0.82);
     const growth = Math.max(1.68, node.endgameTier.growth - 0.02);
     const out: Partial<Record<CurrencyType, number>> = {
       gold: Math.max(1, Math.round(baseGold * growth ** step)),
@@ -278,7 +280,7 @@ export function computeEffectiveStats(
 ): ComputedStats {
   const trophyBonuses = computeTrophyBonuses(collectedTrophyIds);
   let damageBase = PLAYER_BASE_STATS.baseDamage;
-  let damagePctBonus = trophyBonuses.damageBonusPct;
+  let skillDamagePctBonus = 0;
   let attackSpeedBonus = 0;
   let attackArcDeg = PLAYER_BASE_STATS.attackArcDeg;
   let attackRange = PLAYER_BASE_STATS.attackRange;
@@ -322,7 +324,7 @@ export function computeEffectiveStats(
         damageBase += totalVal;
         break;
       case 'attack_damage_mult':
-        damagePctBonus += totalVal;
+        skillDamagePctBonus += totalVal;
         break;
       case 'attack_speed':
         attackSpeedBonus += totalVal;
@@ -436,7 +438,11 @@ export function computeEffectiveStats(
   }
 
   return {
-    damage: Math.max(1, Math.round(damageBase * (1 + damagePctBonus))),
+    damage: Math.max(
+      1,
+      Math.round(damageBase * (1 + skillDamagePctBonus + trophyBonuses.damageBonusPct)),
+    ),
+    signatureBaseDamage: Math.max(1, Math.round(damageBase * (1 + skillDamagePctBonus))),
     attackCooldownSec: Math.max(0.16, PLAYER_BASE_STATS.attackCooldownSec / (1 + attackSpeedBonus)),
     attackArcDeg: Math.min(350, attackArcDeg),
     attackRange,

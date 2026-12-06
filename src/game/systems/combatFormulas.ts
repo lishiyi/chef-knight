@@ -27,6 +27,8 @@ export interface WeaponHitGeometry {
 
 export interface EffectiveCombatNumbers {
   readonly damage: number;
+  /** Base damage fed into SignatureSkillSystem (excludes weapon.damageMult, compactCone, Weapon Mastery, Trophy sets, and slash blessings). */
+  readonly signatureDamage: number;
   readonly attackCooldownSec: number;
   readonly attackArcDeg: number;
   readonly attackRange: number;
@@ -121,8 +123,8 @@ export function isCircleInWeaponGeometry(params: {
 }
 
 /**
- * Single source of truth for resolving effective player melee damage, cooldown,
- * arc, range, and WYSIWYG hit geometry from skill-tree stats, equipped weapon,
+ * Single source of truth for resolving effective player melee damage, signature skill base damage,
+ * cooldown, arc, range, and WYSIWYG hit geometry from skill-tree stats, equipped weapon,
  * active blessings, layer morale, compact-cone conversion, and debug multiplier.
  * Shared by CombatSystem.syncPlayerStats() and balance/DPS estimators to prevent drift.
  */
@@ -186,6 +188,15 @@ export function computeEffectivePlayerCombatStats(options: {
     ),
   );
 
+  // Signature skills scale purely from skill-tree base damage + layer morale + debug multiplier
+  // (Basic-attack-only bonuses: Weapon Mastery, Trophy sets, weapon.damageMult, compactCone, slash blessings are excluded).
+  const signatureDamage = Math.max(
+    1,
+    Math.round(
+      stats.signatureBaseDamage * Math.max(1, layerDamageMult) * Math.max(0.25, damageDebugMult),
+    ),
+  );
+
   const attackCooldownSec = Math.max(
     0.08,
     stats.attackCooldownSec /
@@ -206,6 +217,7 @@ export function computeEffectivePlayerCombatStats(options: {
 
   return {
     damage,
+    signatureDamage,
     attackCooldownSec,
     attackArcDeg: effectiveArc,
     attackRange,
@@ -235,11 +247,15 @@ export function estimateCampaignDps(
   stats: ComputedStats,
   layerIndex: number,
   weapon: WeaponDef = getWeaponDef(DEFAULT_WEAPON_ID),
+  weaponMasteryDamageBonusPct: number = 0,
 ): number {
   // Blended per-layer effective output (combines base 10% morale + Fever/crit uptime)
   const morale = computeLayerMoraleDamageMult(layerIndex, stats.goldenHourLevel, 0.25);
   const blessingMult =
     layerIndex === 1 ? 1.0 : layerIndex === 2 ? 1.09 : layerIndex === 3 ? 1.2 : 1.32;
+  // Signature skills only benefit from dedicated signature blessings (e.g. Signature Overclock), not melee slash blessings
+  const sigBlessingMult =
+    layerIndex === 1 ? 1.0 : layerIndex === 2 ? 1.02 : layerIndex === 3 ? 1.05 : 1.08;
 
   const combat = computeEffectivePlayerCombatStats({
     stats,
@@ -247,6 +263,7 @@ export function estimateCampaignDps(
     blessings: { ...NEUTRAL_BLESSING_MODIFIERS, damageMult: blessingMult },
     layerDamageMult: morale,
     compactCone: true,
+    weaponMasteryDamageBonusPct,
   });
 
   const meleeDps = combat.damage / combat.attackCooldownSec;
@@ -259,31 +276,33 @@ export function estimateCampaignDps(
   );
 
   let sigDps = 0;
-  const sigBase = stats.damage * morale * blessingMult * stats.signaturePowerMult;
+  const sigBase = combat.signatureDamage * sigBlessingMult * stats.signaturePowerMult;
   const cdMult = Math.max(0.45, stats.signatureCooldownMult);
 
   for (const sigId of stats.unlockedSignatureSkills) {
     const def = SIGNATURE_SKILLS_BY_ID.get(sigId);
     if (sigId === 'chain_lightning') {
       const baseCd = def?.baseCooldownSec ?? 2.2;
-      const mult = def?.damageMultiplier ?? 0.55;
-      const jumps = Math.min((def?.params['chainCount'] ?? 5) + stats.lightningArcsLevel * 2, 6);
+      const mult = def?.damageMultiplier ?? 0.46;
+      const jumps = Math.min((def?.params['chainCount'] ?? 5) + stats.lightningArcsLevel, 6);
       sigDps +=
-        (sigBase * mult * (1 + stats.lightningArcsLevel * 0.12) * jumps) / (baseCd * cdMult);
+        (sigBase * mult * (1 + stats.lightningArcsLevel * 0.08) * jumps) / (baseCd * cdMult);
     } else if (sigId === 'rolling_pin') {
       const baseCd = def?.baseCooldownSec ?? 4.5;
+      const mult = def?.damageMultiplier ?? 0.72;
       const turboCdMult = Math.max(0.6, 1 - stats.rollingTurboLevel * 0.12);
-      sigDps += (sigBase * 0.85 * 3.8) / (baseCd * cdMult * turboCdMult);
+      sigDps += (sigBase * mult * 3.8) / (baseCd * cdMult * turboCdMult);
     } else if (sigId === 'schnitzel_hammer') {
       const baseCd = def?.baseCooldownSec ?? 5.5;
-      const mult = def?.damageMultiplier ?? 1.05;
+      const mult = def?.damageMultiplier ?? 0.88;
       const throwCount = stats.hammerQuakeLevel >= 3 ? 2 : 1;
       sigDps +=
-        (sigBase * mult * (1 + stats.hammerQuakeLevel * 0.12) * 3.2 * throwCount) /
+        (sigBase * mult * (1 + stats.hammerQuakeLevel * 0.08) * 3.2 * throwCount) /
         (baseCd * cdMult);
     } else if (sigId === 'spinning_spatulas') {
       const baseCount = def?.params['spatulaCount'] ?? 2;
-      sigDps += sigBase * 0.35 * (baseCount + stats.spatulaStormLevel) * 1.35;
+      const mult = def?.damageMultiplier ?? 0.29;
+      sigDps += sigBase * mult * (baseCount + stats.spatulaStormLevel) * 1.35;
     }
   }
 

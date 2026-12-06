@@ -993,7 +993,7 @@ export class DungeonSessionController {
       this.ctx.recomputeStats();
       const starsText = '★'.repeat(nextMastery.stars);
       const bonusDetail =
-        nextMastery.stars === 3 ? '全局攻击 +0.75% · 移速 +1.5%' : '全局攻击 +0.75%';
+        nextMastery.stars === 3 ? '普攻伤害 +0.75% · 移速 +1.5%' : '普攻伤害 +0.75%';
       this.ctx.showNotice(
         `${equippedWeapon.icon} 兵器精通提升！「${equippedWeapon.nameZh}」达成 ${starsText}（${bonusDetail}）`,
       );

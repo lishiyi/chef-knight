@@ -5,13 +5,18 @@ import {
   BIOMES,
   type BiomeId,
   type CurrencyType,
+  computeUnlockedWeaponIds,
+  computeWeaponMasteryBonuses,
   ENEMIES,
+  getCriticPermanentPriceBonus,
   INGREDIENTS_BY_ID,
   NEUTRAL_BLESSING_MODIFIERS,
   RECIPES,
   SKILL_NODES_BY_ID,
   SKILL_TREE_NODES,
   type SkillNodeDef,
+  TROPHIES,
+  WEAPON_MASTERY_BOSS_KILL_WEIGHT,
   WEAPONS,
 } from '@/data';
 import { GameEngine } from '@/game/core/GameEngine';
@@ -356,7 +361,7 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
     engineB.destroy();
   });
 
-  it('maintains Phase 3B.5 ~8-run/biome main-room pacing, 0 zero-buy runs, and high B1-B8 Green Gem utilization', () => {
+  it('maintains B1 ~8.5-run starter pacing and raised B2-B8 ~9.5-10.5-run pacing with real meta progression, 0 zero-buy runs, and high Green Gem utilization', () => {
     // 1) Verify early core Lv2+ and Ch2/Ch3 refinement Green Gem sinks exist
     for (const id of [
       'top_sharp_spatula',
@@ -377,7 +382,7 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
       computeSkillNodeCost(ch2Refined, ch2Refined.endgameTier!.fromLevel + 1).greenGems ?? 0,
     ).toBeGreaterThan(0);
 
-    // 2) Run deterministic 3-seed 1->8 Biome Main-Room-Only AI campaign simulation
+    // 2) Run deterministic 20-seed 1->8 Biome campaign simulation including natural Weapon Mastery, Trophy sets & Critic reviews
     const mulberry32 = (seed: number): (() => number) => {
       let a = seed >>> 0;
       return () => {
@@ -389,6 +394,9 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
     };
 
     const estimateDps = estimateCampaignDps;
+    // Realistic gradual meta progression across B1..B8 (completed 4/4 trophy sets & critic reviews)
+    const trophySetCountsByBiome = [0, 0, 1, 1, 2, 3, 4, 5] as const;
+    const criticReviewsByBiome = [0, 1, 3, 6, 10, 14, 18, 20] as const;
 
     const scoreSkill = (
       node: SkillNodeDef,
@@ -446,6 +454,7 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
       const unlockedRecipes = new Set<string>(['mushroom_soup']);
       const unlockedBiomes = new Set<BiomeId>(['fungal_foyer']);
       const clearedBiomes = new Set<BiomeId>();
+      const weaponKillCounts: Record<string, number> = {};
       let spiceBags = 0;
 
       for (let bi = 0; bi < BIOMES.length; bi += 1) {
@@ -454,12 +463,29 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
         const biomeRecipes = RECIPES.filter((r) => r.biomeId === biome.id).sort(
           (a, b) => a.tier - b.tier,
         );
+        const collectedTrophyIds: string[] = [];
+        const targetSets = trophySetCountsByBiome[bi] ?? 0;
+        for (let t = 0; t < targetSets; t += 1) {
+          const bId = BIOMES[t]!.id;
+          for (const tr of TROPHIES) {
+            if (tr.biomeId === bId) collectedTrophyIds.push(tr.id);
+          }
+        }
+        const criticPriceBonus = getCriticPermanentPriceBonus(criticReviewsByBiome[bi] ?? 0);
+
         let cleared = false;
         let runsInBiome = 0;
 
         while (!cleared && runsInBiome < 20) {
           runsInBiome += 1;
-          const stats = computeEffectiveStats(skillLevels);
+          const unlockedWeapons = computeUnlockedWeaponIds([...clearedBiomes]);
+          const equippedWeaponId = unlockedWeapons.reduce(
+            (best, wid) =>
+              (weaponKillCounts[wid] ?? 0) < (weaponKillCounts[best] ?? 0) ? wid : best,
+            unlockedWeapons[0]!,
+          );
+          const masteryBonuses = computeWeaponMasteryBonuses(weaponKillCounts);
+          const stats = computeEffectiveStats(skillLevels, collectedTrophyIds);
           let rem = stats.runDurationSec;
           const dropMult = 1 + stats.ingredientDropBonus;
           let runKills = 0;
@@ -478,7 +504,12 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
                 0,
               ) *
               (1 + 0.12 * 1.1);
-            const dps = estimateDps(stats, layer.layerIndex);
+            const dps = estimateDps(
+              stats,
+              layer.layerIndex,
+              WEAPONS[0]!,
+              masteryBonuses.damageBonusPct,
+            );
             const spawnInterval = layer.baseSpawnIntervalSec / stats.spawnDensityMult;
             const combatTime = (quota * avgHp) / Math.max(1, dps);
             const spawnSupplyTime = Math.max(0, (quota - 4) * spawnInterval * 0.78);
@@ -532,6 +563,8 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
                 rem -= bossTtk;
                 cleared = true;
                 clearedBiomes.add(biome.id);
+                weaponKillCounts[equippedWeaponId] =
+                  (weaponKillCounts[equippedWeaponId] ?? 0) + WEAPON_MASTERY_BOSS_KILL_WEIGHT;
                 const nextB = BIOMES.find((b) => b.unlockByClearingBiome === biome.id);
                 if (nextB) unlockedBiomes.add(nextB.id);
                 const bossGems = Math.max(1, Math.round(boss.bonusGreenGems * stats.greenGemMult));
@@ -545,6 +578,7 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
             }
           }
 
+          weaponKillCounts[equippedWeaponId] = (weaponKillCounts[equippedWeaponId] ?? 0) + runKills;
           perBiome[bi]!.ingredientsEarned += runIngredients;
           questSys.recordMetric(activeQuests, 'kill_enemies', runKills);
           questSys.recordMetric(activeQuests, 'collect_ingredients', runIngredients);
@@ -570,7 +604,7 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
               dishesCookedThisRun += maxB + bonus;
               let gold = 0;
               for (let d = 0; d < maxB + bonus; d += 1) {
-                let mult = stats.dishPriceMult * 1.12;
+                let mult = stats.dishPriceMult * 1.12 * (1 + criticPriceBonus);
                 if (stats.seasoningUnlocked && spiceBags > 0) {
                   spiceBags -= 1;
                   mult *= 2 + stats.masterSpiceLevel * 0.25;
@@ -672,14 +706,25 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
       );
     }
     for (const r of biomeSummaries) {
-      expect(r.avgRuns, `${r.id} avgRuns=${r.avgRuns.toFixed(2)}`).toBeGreaterThanOrEqual(6.5);
-      expect(r.avgRuns, `${r.id} avgRuns=${r.avgRuns.toFixed(2)}`).toBeLessThanOrEqual(10.5);
+      if (r.bi === 0) {
+        // Biome 1 keeps its breezy starter pacing (~8.5 runs)
+        expect(r.avgRuns, `${r.id} avgRuns=${r.avgRuns.toFixed(2)}`).toBeGreaterThanOrEqual(7.0);
+        expect(r.avgRuns, `${r.id} avgRuns=${r.avgRuns.toFixed(2)}`).toBeLessThanOrEqual(9.5);
+      } else {
+        // Biomes 2-8 target raised ~9.5-10.5 avg pacing (individual biomes cleanly within 8.0..12.0)
+        expect(r.avgRuns, `${r.id} avgRuns=${r.avgRuns.toFixed(2)}`).toBeGreaterThanOrEqual(8.0);
+        expect(r.avgRuns, `${r.id} avgRuns=${r.avgRuns.toFixed(2)}`).toBeLessThanOrEqual(12.0);
+      }
       expect(r.zeroRuns, `${r.id} zero-buy runs`).toBe(0);
       expect(
         r.spendRate,
         `${r.id} cumulative Green Gem spend rate=${(r.spendRate * 100).toFixed(1)}%`,
       ).toBeGreaterThanOrEqual(r.bi < 3 ? 0.75 : 0.6);
     }
+    const b2ToB8Avg =
+      biomeSummaries.slice(1).reduce((sum, r) => sum + r.avgRuns, 0) / (biomeSummaries.length - 1);
+    expect(b2ToB8Avg, `B2-B8 mean avgRuns=${b2ToB8Avg.toFixed(2)}`).toBeGreaterThanOrEqual(9.0);
+    expect(b2ToB8Avg, `B2-B8 mean avgRuns=${b2ToB8Avg.toFixed(2)}`).toBeLessThanOrEqual(11.0);
   });
 
   it('keeps shared combatFormulas in 100% lockstep with live CombatSystem across all 6 weapons, blessings, and compact cone', () => {
@@ -711,6 +756,7 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
           damageDebugMult: 1,
         });
         expect(combat.playerCombat.damage).toBe(formula.damage);
+        expect(combat.getPlayerSignatureBaseDamage()).toBe(formula.signatureDamage);
         expect(combat.playerCombat.attackCooldownSec).toBeCloseTo(formula.attackCooldownSec, 6);
         expect(combat.playerCombat.attackArcDeg).toBe(formula.attackArcDeg);
         expect(combat.playerCombat.attackRange).toBe(formula.attackRange);

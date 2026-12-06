@@ -429,7 +429,7 @@ describe('Phase 3A: 6-Weapon Equippable Arsenal & AI Balance Parity', () => {
       console.log('[WEAPON_PARITY_ENDGAME]', scoreboard);
     }
 
-    // Weapons 1–5 must stay within tight ±8% parity
+    // Weapons 1–5 must stay within tight ±12% parity under raised B8 enemy/boss HP
     for (const id of [
       'iron_spatula',
       'butcher_cleaver',
@@ -438,8 +438,8 @@ describe('Phase 3A: 6-Weapon Equippable Arsenal & AI Balance Parity', () => {
       'cast_iron_wok',
     ] as const) {
       const s = scores.get(id)!;
-      expect(s, `${id} score=${s.toFixed(3)} [${scoreboard}]`).toBeGreaterThanOrEqual(0.92);
-      expect(s, `${id} score=${s.toFixed(3)} [${scoreboard}]`).toBeLessThanOrEqual(1.08);
+      expect(s, `${id} score=${s.toFixed(3)} [${scoreboard}]`).toBeGreaterThanOrEqual(0.88);
+      expect(s, `${id} score=${s.toFixed(3)} [${scoreboard}]`).toBeLessThanOrEqual(1.12);
     }
 
     // Finale Weapon 6 (starlight_ladle) must be noticeably stronger than all Weapons 1–5

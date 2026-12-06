@@ -226,6 +226,9 @@ export class CombatSystem implements IGameSystem {
     aimAngleRad: -Math.PI / 2,
   };
 
+  /** Signature skill base damage (excludes basic-attack-only bonuses: Weapon Mastery, Trophy sets, weapon.damageMult, compactCone, slash blessings). */
+  private playerSignatureBaseDamage: number = PLAYER_BASE_STATS.baseDamage;
+
   /** Canonical WYSIWYG hitbox geometry shared 1:1 with WeaponVfxRenderer ground indicator. */
   playerHitGeometry: WeaponHitGeometry = resolveWeaponHitGeometry({
     weapon: getWeaponDef(DEFAULT_WEAPON_ID),
@@ -466,10 +469,15 @@ export class CombatSystem implements IGameSystem {
       damageDebugMult,
     });
     this.playerCombat.damage = effective.damage;
+    this.playerSignatureBaseDamage = effective.signatureDamage;
     this.playerCombat.attackCooldownSec = effective.attackCooldownSec;
     this.playerCombat.attackArcDeg = effective.attackArcDeg;
     this.playerCombat.attackRange = effective.attackRange;
     this.playerHitGeometry = effective.hitGeometry;
+  }
+
+  getPlayerSignatureBaseDamage(): number {
+    return this.playerSignatureBaseDamage;
   }
 
   /**
@@ -1512,8 +1520,9 @@ export class CombatSystem implements IGameSystem {
       );
     }
 
-    // Blessing: Crit Sear melee/hit critical strike roll
+    // Blessing: Crit Sear melee/basic attack critical strike roll (does not apply to Signature Skills)
     if (
+      !isSignature &&
       !finalCrit &&
       !suppressChainSplash &&
       this.activeBlessings.critChance > 0 &&
@@ -2211,7 +2220,7 @@ export class CombatSystem implements IGameSystem {
       enemies: this.enemies,
       chests: this.chests,
       slashEffects: this.slashEffects,
-      playerDamage: this.playerCombat.damage,
+      playerDamage: this.playerSignatureBaseDamage,
       playerAttackRange: this.playerCombat.attackRange,
       hitFlashEnabled: this.hitFlashEnabled,
       activeBlessings: this.activeBlessings,

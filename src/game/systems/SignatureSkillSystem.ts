@@ -278,17 +278,19 @@ export class SignatureSkillSystem {
   ): { triggered: boolean; openedBigChest: boolean } {
     const sig = SIGNATURE_SKILLS_BY_ID.get('chain_lightning');
     const arcLv = Math.max(0, lightningArcsLevel);
-    const maxJumps =
-      (sig?.params['chainCount'] ?? 5) + Math.max(0, signatureMasteryLevel) + arcLv * 2;
+    const maxJumps = Math.min(
+      9,
+      (sig?.params['chainCount'] ?? 5) + Math.floor(Math.max(0, signatureMasteryLevel) / 2) + arcLv,
+    );
     const chainRange = (sig?.params['chainRange'] ?? 210) + arcLv * 18;
     const triggerRange = sig?.params['triggerRange'] ?? 240;
     const baseDmg = Math.max(
       1,
       Math.round(
         host.playerDamage *
-          (sig?.damageMultiplier ?? 0.55) *
+          (sig?.damageMultiplier ?? 0.46) *
           Math.max(1, signaturePowerMult) *
-          (1 + arcLv * 0.12),
+          (1 + arcLv * 0.08),
       ),
     );
 
@@ -460,7 +462,7 @@ export class SignatureSkillSystem {
         const maxDist = (sig?.params['travelDistance'] ?? 760) + mastery * 60 + rollingTurboLv * 90;
         const dmg = Math.max(
           1,
-          Math.round(host.playerDamage * (sig?.damageMultiplier ?? 1.6) * powerMult),
+          Math.round(host.playerDamage * (sig?.damageMultiplier ?? 0.72) * powerMult),
         );
 
         this.rollingPins.push({
@@ -546,6 +548,7 @@ export class SignatureSkillSystem {
       }
       if (bounced) {
         pin.angleRad = Math.atan2(pin.vy, pin.vx);
+        pin.damage = Math.max(1, Math.round(pin.damage * 0.65));
         pin.hitEnemyIds.clear();
         callbacks.onPlaySfx('hit');
         callbacks.onParticles?.({
@@ -573,8 +576,8 @@ export class SignatureSkillSystem {
       }
 
       for (let eIdx = host.enemies.length - 1; eIdx >= 0; eIdx -= 1) {
-        const enemy = host.enemies[eIdx]!;
-        if (pin.hitEnemyIds.has(enemy.id)) continue;
+        const enemy = host.enemies[eIdx];
+        if (!enemy || pin.hitEnemyIds.has(enemy.id)) continue;
         if (Math.hypot(enemy.x - pin.x, enemy.y - pin.y) <= pin.halfWidth + enemy.radius) {
           pin.hitEnemyIds.add(enemy.id);
           host.damageEnemy({
@@ -607,16 +610,16 @@ export class SignatureSkillSystem {
         const sig = SIGNATURE_SKILLS_BY_ID.get('schnitzel_hammer');
         this.hammerCooldownSec = (sig?.baseCooldownSec ?? 5.5) * cdMult;
         const radius = Math.round(
-          ((sig?.params['radius'] ?? 135) + mastery * 8) * (1 + hammerQuakeLv * 0.24),
+          ((sig?.params['radius'] ?? 135) + mastery * 6) * (1 + hammerQuakeLv * 0.14),
         );
         const knock = sig?.params['knockbackForce'] ?? 320;
         const dmg = Math.max(
           1,
           Math.round(
             host.playerDamage *
-              (sig?.damageMultiplier ?? 1.05) *
+              (sig?.damageMultiplier ?? 0.88) *
               powerMult *
-              (1 + hammerQuakeLv * 0.12),
+              (1 + hammerQuakeLv * 0.08),
           ),
         );
 
@@ -781,10 +784,10 @@ export class SignatureSkillSystem {
     if (unlocked.includes('spinning_spatulas')) {
       const sig = SIGNATURE_SKILLS_BY_ID.get('spinning_spatulas');
       const angSpeed = (sig?.params['angularSpeedRad'] ?? 3.8) * (1 + spatulaStormLv * 0.2);
-      const hitCd = sig?.params['hitCooldownSec'] ?? 0.35;
+      const hitCd = sig?.params['hitCooldownSec'] ?? 0.42;
       const dmg = Math.max(
         1,
-        Math.round(host.playerDamage * (sig?.damageMultiplier ?? 0.7) * powerMult),
+        Math.round(host.playerDamage * (sig?.damageMultiplier ?? 0.29) * powerMult),
       );
 
       this.spatulaAngleRad = (this.spatulaAngleRad + angSpeed * dtSec) % (Math.PI * 2);

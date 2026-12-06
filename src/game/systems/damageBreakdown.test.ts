@@ -506,4 +506,81 @@ describe('Session 2A: Per-Run Damage Breakdown Telemetry', () => {
       rngSpy.mockRestore();
     }
   });
+
+  it('keeps Weapon Mastery, Trophy sets, slash/crit blessings, compact cone, and weapon.damageMult basic-attack-only without inflating Signature Skill damage', () => {
+    const layout = getDungeonLayout('candy_caverns');
+    const skillLevels = {
+      top_sharp_spatula: 10,
+      top_wide_sweep: 5,
+      top_sig_chain_lightning: 1,
+    };
+    const baseStats = computeEffectiveStats(skillLevels);
+    const trophyIds = [
+      'trophy_mushroom',
+      'trophy_tomato',
+      'trophy_spider_eggs',
+      'trophy_boss_mushroom_king',
+    ];
+    const trophyStats = computeEffectiveStats(skillLevels, trophyIds);
+    // Simulate +13.5% Weapon Mastery applied onto basic damage only (matching GameEngine)
+    const masteredStats = {
+      ...trophyStats,
+      damage: Math.round(trophyStats.damage * 1.135),
+      signatureBaseDamage: trophyStats.signatureBaseDamage,
+    };
+    const slashAndCritBlessings: AggregatedBlessingModifiers = {
+      ...NEUTRAL_BLESSING_MODIFIERS,
+      damageMult: 1.28,
+      critChance: 1.0,
+      critMult: 1.85,
+    };
+
+    const runChainLightning = (
+      stats: ReturnType<typeof computeEffectiveStats>,
+      weaponId: 'iron_spatula' | 'twin_whisks' | 'skewer_lance',
+      compactCone: boolean,
+      blessings: AggregatedBlessingModifiers,
+    ) => {
+      const combat = new CombatSystem();
+      combat.resetRun();
+      combat.setEquippedWeapon(weaponId);
+      combat.syncPlayerStats(stats, 1, compactCone, 1.3, blessings);
+      combat.enemies.push(makeEnemy('target', 'gummy_knight', 390, 300, { hp: 5000, maxHp: 5000 }));
+      for (let i = 0; i < 65; i += 1) {
+        combat.stepCombat({
+          dtSec: FIXED_TIMESTEP_SEC,
+          layout,
+          player: makePlayer(300, 300, 0),
+          biomeId: 'candy_caverns',
+          stats,
+          attackRequested: false,
+          godMode: true,
+          oneHitKill: false,
+          dropRateMult: 1,
+          blessings,
+          callbacks: createNoopCallbacks(),
+          rng: () => 0.0, // forces crit roll if eligible
+        });
+        if (combat.getDamageBreakdown().signature > 0) break;
+      }
+      return {
+        basicDmgStat: combat.playerCombat.damage,
+        sigBaseStat: combat.getPlayerSignatureBaseDamage(),
+        sigDealt: combat.getDamageBreakdown().signature,
+      };
+    };
+
+    const plain = runChainLightning(baseStats, 'iron_spatula', false, NEUTRAL_BLESSING_MODIFIERS);
+    const boosted = runChainLightning(masteredStats, 'skewer_lance', true, slashAndCritBlessings);
+    const whisks = runChainLightning(baseStats, 'twin_whisks', true, NEUTRAL_BLESSING_MODIFIERS);
+
+    expect(plain.sigDealt).toBeGreaterThan(0);
+    // Basic attack damage rises substantially with mastery + trophy + lance + compactCone + fierce_flame
+    expect(boosted.basicDmgStat).toBeGreaterThan(plain.basicDmgStat * 1.4);
+    // Signature Skill base & dealt damage (including 100% critChance blessing) MUST be 100% identical!
+    expect(boosted.sigBaseStat).toBe(plain.sigBaseStat);
+    expect(boosted.sigDealt).toBe(plain.sigDealt);
+    expect(whisks.sigBaseStat).toBe(plain.sigBaseStat);
+    expect(whisks.sigDealt).toBe(plain.sigDealt);
+  });
 });

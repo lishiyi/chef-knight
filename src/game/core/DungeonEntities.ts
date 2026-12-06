@@ -193,7 +193,7 @@ export interface RollingPinProjectile {
   vy: number;
   angleRad: number;
   readonly halfWidth: number;
-  readonly damage: number;
+  damage: number;
   traveledDist: number;
   readonly maxDist: number;
   readonly hitEnemyIds: Set<string>;

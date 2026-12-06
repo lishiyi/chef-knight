@@ -316,7 +316,7 @@ export interface WeaponMasteryBonusTotals {
   readonly totalStars: number;
   readonly maxStars: number;
   readonly masteredWeaponCount: number;
-  /** Global additive attack damage bonus (+0.75% per ★ across all 6 weapons, max +13.5%). */
+  /** Additive basic-attack damage bonus (+0.75% per ★ across all 6 weapons, max +13.5%). */
   readonly damageBonusPct: number;
   /** Global additive movement speed bonus (+1.5% per 3★ mastered weapon, max +9%). */
   readonly moveSpeedBonusPct: number;
