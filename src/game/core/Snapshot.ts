@@ -14,6 +14,7 @@ import type {
   SignatureSkillId,
   TrophyBonusTotals,
   WeaponId,
+  WeaponMasteryBonusTotals,
 } from '@/data';
 import type { ComputedStats } from '@/game/systems/ProgressionSystem';
 import type { GameSceneState, RunEndReason } from './EventBus';
@@ -341,6 +342,8 @@ export interface ReadonlyGameSnapshot {
   readonly trophyPityCounts: Readonly<Record<string, number>>;
   readonly trophyBonuses: TrophyBonusTotals;
   readonly recipeCookCounts: Readonly<Record<string, number>>;
+  readonly weaponKillCounts: Readonly<Record<string, number>>;
+  readonly weaponMasteryBonuses: WeaponMasteryBonusTotals;
   readonly controlMode: ControlMode;
   readonly autoAttack: boolean;
   readonly lastInputKind: InputDeviceKind;

@@ -7,6 +7,7 @@ import {
   BIOMES_BY_ID,
   computeGourmetCriticReward,
   computeTrophyBonuses,
+  computeWeaponMasteryBonuses,
   type DataValidationResult,
   ENEMIES_BY_ID,
   getHighestUnlockedBiomeOrder,
@@ -15,6 +16,7 @@ import {
   RECIPES_BY_ID,
   type TrophyBonusTotals,
   type WeaponId,
+  type WeaponMasteryBonusTotals,
 } from '@/data';
 import type { CanvasRenderer } from '@/game/render';
 import {
@@ -85,6 +87,7 @@ export interface SnapshotBuildContext {
   readonly cachedTotalCookedDishes: number;
   readonly cachedAffordableSkillCount?: number;
   readonly cachedTrophyBonuses?: TrophyBonusTotals;
+  readonly cachedWeaponMasteryBonuses?: WeaponMasteryBonusTotals;
   readonly cachedReunionFeast?: ReunionFeastSnapshot;
   readonly cachedGourmetCritic?: GourmetCriticSnapshot;
   readonly lateTierUnlocked: boolean;
@@ -465,6 +468,9 @@ export function buildGameSnapshot(ctx: SnapshotBuildContext): ReadonlyGameSnapsh
     trophyBonuses:
       ctx.cachedTrophyBonuses ?? computeTrophyBonuses(Object.keys(saveData.collectedTrophies)),
     recipeCookCounts: { ...saveData.recipeCookCounts },
+    weaponKillCounts: { ...saveData.weaponKillCounts },
+    weaponMasteryBonuses:
+      ctx.cachedWeaponMasteryBonuses ?? computeWeaponMasteryBonuses(saveData.weaponKillCounts),
     controlMode: saveData.settings.controlMode,
     autoAttack: saveData.settings.autoAttack,
     lastInputKind: input.getLastInputKind(),

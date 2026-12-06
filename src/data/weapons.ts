@@ -281,3 +281,114 @@ export function computeUnlockedWeaponIds(
   }
   return WEAPONS.filter((w) => unlockedSet.has(w.id)).map((w) => w.id);
 }
+
+export const WEAPON_MASTERY_THRESHOLDS = [40, 150, 360] as const;
+export const WEAPON_MASTERY_MAX_STARS = 3;
+export const WEAPON_MASTERY_MAX_TOTAL_STARS = WEAPONS.length * WEAPON_MASTERY_MAX_STARS;
+export const WEAPON_MASTERY_DAMAGE_PER_STAR = 0.01;
+export const WEAPON_MASTERY_RANGE_PER_MAX_WEAPON = 0.015;
+
+export interface WeaponMasteryTierDef {
+  readonly stars: 1 | 2 | 3;
+  readonly threshold: number;
+  readonly labelZh: string;
+  readonly frameTone: 'bronze' | 'silver' | 'gold';
+}
+
+export const WEAPON_MASTERY_TIERS: readonly WeaponMasteryTierDef[] = [
+  { stars: 1, threshold: WEAPON_MASTERY_THRESHOLDS[0], labelZh: '1★ 熟手', frameTone: 'bronze' },
+  { stars: 2, threshold: WEAPON_MASTERY_THRESHOLDS[1], labelZh: '2★ 精练', frameTone: 'silver' },
+  { stars: 3, threshold: WEAPON_MASTERY_THRESHOLDS[2], labelZh: '3★ 宗师', frameTone: 'gold' },
+] as const;
+
+export interface WeaponMasteryInfo {
+  readonly kills: number;
+  readonly stars: 0 | 1 | 2 | 3;
+  readonly tierLabelZh: string;
+  readonly frameTone: 'none' | 'bronze' | 'silver' | 'gold';
+  readonly nextThreshold: number | null;
+  readonly prevThreshold: number;
+  readonly progressRatio: number;
+}
+
+export interface WeaponMasteryBonusTotals {
+  readonly totalStars: number;
+  readonly maxStars: number;
+  readonly masteredWeaponCount: number;
+  /** Global additive attack damage bonus (+1% per ★ across all 6 weapons, max +18%). */
+  readonly damageBonusPct: number;
+  /** Global additive attack range bonus (+1.5% per 3★ mastered weapon, max +9%). */
+  readonly rangeBonusPct: number;
+}
+
+/**
+ * Computes permanent 1–3★ Weapon Mastery tier & progress for a single weapon
+ * based on total enemies + bosses defeated while equipped (40 / 150 / 360 kills).
+ */
+export function getWeaponMastery(kills: number): WeaponMasteryInfo {
+  const safeKills = Math.max(0, Math.floor(Number.isFinite(kills) ? kills : 0));
+  let matched: WeaponMasteryTierDef | null = null;
+  let nextTier: WeaponMasteryTierDef | null = null;
+
+  for (const tier of WEAPON_MASTERY_TIERS) {
+    if (safeKills >= tier.threshold) {
+      matched = tier;
+    } else if (!nextTier) {
+      nextTier = tier;
+    }
+  }
+
+  const stars: 0 | 1 | 2 | 3 = matched ? matched.stars : 0;
+  const prevThreshold = matched ? matched.threshold : 0;
+  const nextThreshold = nextTier ? nextTier.threshold : null;
+  const progressRatio =
+    nextThreshold === null
+      ? 1
+      : Math.max(
+          0,
+          Math.min(1, (safeKills - prevThreshold) / Math.max(1, nextThreshold - prevThreshold)),
+        );
+
+  return {
+    kills: safeKills,
+    stars,
+    tierLabelZh: matched ? matched.labelZh : '初学',
+    frameTone: matched ? matched.frameTone : 'none',
+    nextThreshold,
+    prevThreshold,
+    progressRatio,
+  };
+}
+
+/**
+ * Aggregates global passive Weapon Mastery resonance across all 6 canonical weapons.
+ * Strictly returns 0 bonuses when `weaponKillCounts` is empty or below 1★.
+ */
+export function computeWeaponMasteryBonuses(
+  weaponKillCounts?: Readonly<Record<string, number>>,
+): WeaponMasteryBonusTotals {
+  let totalStars = 0;
+  let masteredWeaponCount = 0;
+
+  if (weaponKillCounts) {
+    for (const weapon of WEAPONS) {
+      const { stars } = getWeaponMastery(weaponKillCounts[weapon.id] ?? 0);
+      totalStars += stars;
+      if (stars >= WEAPON_MASTERY_MAX_STARS) {
+        masteredWeaponCount += 1;
+      }
+    }
+  }
+
+  return {
+    totalStars,
+    maxStars: WEAPON_MASTERY_MAX_TOTAL_STARS,
+    masteredWeaponCount,
+    damageBonusPct:
+      totalStars > 0 ? Number((totalStars * WEAPON_MASTERY_DAMAGE_PER_STAR).toFixed(4)) : 0,
+    rangeBonusPct:
+      masteredWeaponCount > 0
+        ? Number((masteredWeaponCount * WEAPON_MASTERY_RANGE_PER_MAX_WEAPON).toFixed(4))
+        : 0,
+  };
+}

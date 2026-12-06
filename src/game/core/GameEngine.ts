@@ -27,6 +27,7 @@ import {
   type CurrencyType,
   computeTrophyBonuses,
   computeUnlockedWeaponIds,
+  computeWeaponMasteryBonuses,
   type DataValidationResult,
   ENEMIES_BY_ID,
   getCriticPermanentPriceBonus,
@@ -43,6 +44,7 @@ import {
   validateGameData,
   WEAPONS,
   type WeaponId,
+  type WeaponMasteryBonusTotals,
 } from '@/data';
 import { CanvasRenderer } from '@/game/render';
 import {
@@ -201,6 +203,8 @@ export class GameEngine {
   private cachedAffordableSkillCount = 0;
   private trophyBonusesDirty = true;
   private cachedTrophyBonuses: TrophyBonusTotals | null = null;
+  private weaponMasteryBonusesDirty = true;
+  private cachedWeaponMasteryBonuses: WeaponMasteryBonusTotals | null = null;
   private reunionFeastDirty = true;
   private cachedReunionFeast: ReunionFeastSnapshot | null = null;
   private gourmetCriticDirty = true;
@@ -442,7 +446,7 @@ export class GameEngine {
     this.ensureValidSaveSelections();
     this.applySettingsToSubsystems();
 
-    this.effectiveStats = computeEffectiveStats(this.saveData.skillLevels);
+    this.effectiveStats = this.computeEffectiveStatsWithMastery();
     this.runState = createCleanRunState(
       this.saveData.selectedBiomeId,
       this.effectiveStats.runDurationSec,
@@ -775,17 +779,25 @@ export class GameEngine {
   invalidateDerivedCaches(
     scope:
       | 'all'
-      | { skills?: boolean; trophies?: boolean; feast?: boolean; critic?: boolean } = 'all',
+      | {
+          skills?: boolean;
+          trophies?: boolean;
+          feast?: boolean;
+          critic?: boolean;
+          weaponMastery?: boolean;
+        } = 'all',
   ): void {
     if (scope === 'all') {
       this.affordableSkillCountDirty = true;
       this.trophyBonusesDirty = true;
+      this.weaponMasteryBonusesDirty = true;
       this.reunionFeastDirty = true;
       this.gourmetCriticDirty = true;
       return;
     }
     if (scope.skills) this.affordableSkillCountDirty = true;
     if (scope.trophies) this.trophyBonusesDirty = true;
+    if (scope.weaponMastery) this.weaponMasteryBonusesDirty = true;
     if (scope.feast) this.reunionFeastDirty = true;
     if (scope.critic) this.gourmetCriticDirty = true;
   }
@@ -809,6 +821,14 @@ export class GameEngine {
       this.cachedTrophyBonuses = computeTrophyBonuses(Object.keys(this.saveData.collectedTrophies));
     }
     return this.cachedTrophyBonuses;
+  }
+
+  private getWeaponMasteryBonuses(): WeaponMasteryBonusTotals {
+    if (this.weaponMasteryBonusesDirty || !this.cachedWeaponMasteryBonuses) {
+      this.weaponMasteryBonusesDirty = false;
+      this.cachedWeaponMasteryBonuses = computeWeaponMasteryBonuses(this.saveData.weaponKillCounts);
+    }
+    return this.cachedWeaponMasteryBonuses;
   }
 
   getReunionFeastSnapshot(): ReunionFeastSnapshot {
@@ -1523,6 +1543,7 @@ export class GameEngine {
       cachedTotalCookedDishes: this.cachedTotalCookedDishes,
       cachedAffordableSkillCount: this.getAffordableSkillCount(),
       cachedTrophyBonuses: this.getTrophyBonuses(),
+      cachedWeaponMasteryBonuses: this.getWeaponMasteryBonuses(),
       cachedReunionFeast: this.getReunionFeastSnapshot(),
       cachedGourmetCritic: this.getGourmetCriticSnapshot(),
       lateTierUnlocked: this.isLateTierUnlocked(),
@@ -2410,12 +2431,33 @@ export class GameEngine {
     }
   }
 
-  private recomputeStats(): void {
-    this.effectiveStats = computeEffectiveStats(
+  private computeEffectiveStatsWithMastery(): ComputedStats {
+    const baseStats = computeEffectiveStats(
       this.saveData.skillLevels,
       Object.keys(this.saveData.collectedTrophies),
     );
-    this.invalidateDerivedCaches({ skills: true, trophies: true, critic: true });
+    const masteryBonuses = this.getWeaponMasteryBonuses();
+    if (masteryBonuses.damageBonusPct <= 0 && masteryBonuses.rangeBonusPct <= 0) {
+      return baseStats;
+    }
+    return {
+      ...baseStats,
+      damage: Math.max(1, Math.round(baseStats.damage * (1 + masteryBonuses.damageBonusPct))),
+      attackRange:
+        masteryBonuses.rangeBonusPct > 0
+          ? Math.round(baseStats.attackRange * (1 + masteryBonuses.rangeBonusPct))
+          : baseStats.attackRange,
+    };
+  }
+
+  private recomputeStats(): void {
+    this.invalidateDerivedCaches({
+      skills: true,
+      trophies: true,
+      critic: true,
+      weaponMastery: true,
+    });
+    this.effectiveStats = this.computeEffectiveStatsWithMastery();
     this.combatSystem.syncPlayerStats(
       this.effectiveStats,
       this.damageDebugMult,

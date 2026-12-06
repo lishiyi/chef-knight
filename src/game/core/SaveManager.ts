@@ -125,6 +125,8 @@ export interface SaveData {
   trophyPityCounts: Record<string, number>;
   /** Lifetime cooked bowl counts per recipeId for 3-star Recipe Mastery. */
   recipeCookCounts: Record<string, number>;
+  /** Lifetime kill counts per weaponId (enemies + bosses) for 3-star Weapon Mastery. */
+  weaponKillCounts: Record<string, number>;
   /** Persistent 3-business-day Gourmet Critic specialty order & cooldown state. */
   gourmetCritic: GourmetCriticSaveState | null;
   /** Remaining dishes boosted by +30% 3-star Gourmet Critic reputation tips (max 3). */
@@ -224,6 +226,7 @@ export function createDefaultSaveData(): SaveData {
     collectedTrophies: {},
     trophyPityCounts: {},
     recipeCookCounts: {},
+    weaponKillCounts: {},
     gourmetCritic: null,
     criticReputationDishesRemaining: 0,
     criticReviewsCompleted: 0,
@@ -780,6 +783,7 @@ export class SaveManager {
     }
     const trophyPityCounts = sanitizePositiveIntMap(current.trophyPityCounts);
     const recipeCookCounts = sanitizePositiveIntMap(current.recipeCookCounts);
+    const weaponKillCounts = sanitizePositiveIntMap(current.weaponKillCounts);
 
     let gourmetCritic: GourmetCriticSaveState | null = null;
     if (
@@ -921,6 +925,7 @@ export class SaveManager {
       collectedTrophies,
       trophyPityCounts,
       recipeCookCounts,
+      weaponKillCounts,
       gourmetCritic,
       criticReputationDishesRemaining,
       criticReviewsCompleted,

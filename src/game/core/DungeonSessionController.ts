@@ -16,6 +16,8 @@ import {
   formatBlessingTitle,
   getCurrencySpriteUrl,
   getTrophyDropChance,
+  getWeaponDef,
+  getWeaponMastery,
   INGREDIENTS,
   NEUTRAL_BLESSING_MODIFIERS,
   rollBlessingChoices,
@@ -972,6 +974,23 @@ export class DungeonSessionController {
       this.ctx.saveData.enemyKillCounts[enemyDefId] =
         (this.ctx.saveData.enemyKillCounts[enemyDefId] ?? 0) + 1;
       this.ctx.saveManager.markDirty();
+    }
+
+    // Weapon Mastery persistent kill counter (all enemy & boss defeats with equipped weapon)
+    const equippedWeapon = getWeaponDef(this.ctx.saveData.equippedWeaponId);
+    const prevWeaponKills = this.ctx.saveData.weaponKillCounts[equippedWeapon.id] ?? 0;
+    const nextWeaponKills = prevWeaponKills + 1;
+    this.ctx.saveData.weaponKillCounts[equippedWeapon.id] = nextWeaponKills;
+    this.ctx.saveManager.markDirty();
+    const prevMasteryStars = getWeaponMastery(prevWeaponKills).stars;
+    const nextMastery = getWeaponMastery(nextWeaponKills);
+    if (nextMastery.stars > prevMasteryStars) {
+      this.ctx.recomputeStats();
+      const starsText = '★'.repeat(nextMastery.stars);
+      const bonusDetail = nextMastery.stars === 3 ? '全局攻击 +1% · 射程 +1.5%' : '全局攻击 +1%';
+      this.ctx.showNotice(
+        `${equippedWeapon.icon} 兵器精通提升！「${equippedWeapon.nameZh}」达成 ${starsText}（${bonusDetail}）`,
+      );
     }
 
     // Momentum Dash blessing: recover countdown time per kill up to per-layer cap
