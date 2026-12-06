@@ -905,9 +905,24 @@ export class SaveManager {
       }
     }
 
+    const rawUnlockedAchievements = Array.isArray(current.unlockedAchievements)
+      ? (current.unlockedAchievements as unknown[])
+      : [];
+    const unlockedAchievements: AchievementId[] = [];
+    for (const rawAch of rawUnlockedAchievements) {
+      if (typeof rawAch !== 'string') continue;
+      const mapped = (
+        rawAch === 'its_pizza_time' ? 'candy_caverns_clear' : rawAch
+      ) as AchievementId;
+      if (!unlockedAchievements.includes(mapped)) {
+        unlockedAchievements.push(mapped);
+      }
+    }
+
     const normalized: SaveData = {
       ...defaults,
       ...(current as unknown as SaveData),
+      unlockedAchievements,
       carriedDishes,
       version: SAVE_SCHEMA_VERSION,
       businessDay,

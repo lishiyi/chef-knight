@@ -225,7 +225,7 @@ export const RECIPES: readonly RecipeDef[] = [
     isThemeSupplement: true,
   },
 
-  // === Biome 4: Candy Caverns (T13–T16 · 主题补全项，终极披萨呼应 It's Pizza Time) ===
+  // === Biome 4: Candy Caverns (T13–T16 · 糖果洞窟特色甜咸料理) ===
   {
     id: 'glazed_sugar_donut',
     name: 'Glazed Sugar Donut',
@@ -274,8 +274,8 @@ export const RECIPES: readonly RecipeDef[] = [
   },
   {
     id: 'dungeon_feast_pizza',
-    name: "Chef's Dungeon Feast Pizza",
-    nameZh: '地牢大厨团圆披萨',
+    name: 'Cavern Sizzling Pizza',
+    nameZh: '糖果洞窟炙烤披萨',
     tier: 16,
     biomeId: 'candy_caverns',
     ingredients: [

@@ -306,7 +306,7 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
       selectedRecipeId: 'mushroom_soup',
       skillLevels: { top_sharp_spatula: 5 },
       activeQuests: [],
-      unlockedAchievements: ['candy_caverns_clear'],
+      unlockedAchievements: ['its_pizza_time'],
       totalRunsCompleted: 28,
       introSeen: true,
       endingSeen: true,
@@ -319,11 +319,14 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
     expect(saveMgr.getLastLoadOutcome()).toBe('migrated');
     expect(loaded.version).toBe(SAVE_SCHEMA_VERSION);
     expect(loaded.lateTierNoticeSeen).toBe(false);
+    expect(loaded.unlockedAchievements).toContain('candy_caverns_clear');
+    expect(loaded.unlockedAchievements).not.toContain('its_pizza_time');
 
     const engine = new GameEngine(new SaveManager('test_v2_veteran', storage));
     const snap = engine.getSnapshot();
     expect(snap.unlockedBiomes).toContain('sizzling_volcano');
     expect(snap.unlockedBiomes).not.toContain('frostbite_freezer');
+    expect(snap.unlockedAchievements).not.toContain('grand_reunion_feast');
     expect(snap.lateTierUnlocked).toBe(true);
 
     // Entering kitchen shows one-time late-tier unlock toast & marks lateTierNoticeSeen persisted

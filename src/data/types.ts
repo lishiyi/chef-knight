@@ -42,11 +42,12 @@ export type AchievementId =
   | 'fungal_foyer_clear'
   | 'seafood_sewers_clear'
   | 'juicy_jungle_clear'
-  | 'its_pizza_time'
+  | 'candy_caverns_clear'
   | 'sizzling_volcano_clear'
   | 'frostbite_freezer_clear'
   | 'amber_honey_cellar_clear'
   | 'starlight_royal_kitchen_clear'
+  | 'grand_reunion_feast'
   | 'master_chef'
   | 'grand_gastronomist'
   | 'celestial_culinary_god'
@@ -67,7 +68,7 @@ export interface AchievementDef {
   readonly conditionZh: string;
 }
 
-/** 9 original Steam achievements + 3 Fire & Ice + 4 Finale Chapter 3 + 4 Milestone achievements (20 total). */
+/** 8 biome clears + 1 8-biome Reunion Ending + 3 Stove Tree tiers + 1 Arsenal + 4 Signature Skills + 4 Milestone achievements (21 total). */
 export const ACHIEVEMENTS: readonly AchievementDef[] = [
   {
     id: 'fungal_foyer_clear',
@@ -88,10 +89,10 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     conditionZh: '打通多汁丛林第 4 层并开启大宝箱。',
   },
   {
-    id: 'its_pizza_time',
-    name: "It's Pizza Time",
-    nameZh: '披萨狂欢时刻',
-    conditionZh: '打通糖果洞窟第 4 层并触发团圆结局。',
+    id: 'candy_caverns_clear',
+    name: 'Candy Caverns Clear',
+    nameZh: '糖果洞窟通关',
+    conditionZh: '打通糖果洞窟第 4 层并开启大宝箱。',
   },
   {
     id: 'sizzling_volcano_clear',
@@ -116,6 +117,12 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     name: 'Starlight Royal Kitchen Clear',
     nameZh: '星辉御膳宗师',
     conditionZh: '打通星辉御膳殿第 4 层并击破黄金大宝箱。',
+  },
+  {
+    id: 'grand_reunion_feast',
+    name: 'Grand Reunion Feast',
+    nameZh: '八境团圆盛宴',
+    conditionZh: '通关全部 8 大生态区，集齐各区奇珍食材并在厨房烹制终极团圆宴，解锁团圆结局。',
   },
   {
     id: 'master_chef',

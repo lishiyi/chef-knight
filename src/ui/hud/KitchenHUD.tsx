@@ -430,7 +430,7 @@ export const KitchenHUD = memo(function KitchenHUD({
                       isCompactLandscape ? 'px-1.5 py-1 text-[11px]' : 'px-2.5 py-1.5 text-xs'
                     } ${feast.canHost ? 'ck-gold-btn animate-pulse' : 'ck-wood-btn'}`}
                   >
-                    <span>🍕</span>
+                    <span>🍽️</span>
                     <span>
                       {isCompactLandscape
                         ? feast.canHost

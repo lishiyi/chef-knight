@@ -94,8 +94,8 @@ export function AchievementsModal({
                   : tab === 'bestiary'
                     ? `📖 怪物与头领图鉴 · ${discoveredTotal}/${totalBestiary}`
                     : feast.alreadyHosted
-                      ? '🍕 终极团圆结局 · 已达成'
-                      : `🍕 终极团圆宴 · ${feast.readyCount}/${feast.totalCount}`}
+                      ? '🍽️ 终极团圆结局 · 已达成'
+                      : `🍽️ 终极团圆宴 · ${feast.readyCount}/${feast.totalCount}`}
               </h2>
             </div>
           </div>
@@ -136,7 +136,7 @@ export function AchievementsModal({
                     : 'text-amber-100/80 hover:text-amber-100'
                 }`}
               >
-                🍕 团圆结局
+                🍽️ 团圆结局
               </button>
             )}
           </div>
@@ -327,7 +327,7 @@ export function AchievementsModal({
             className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-5"
           >
             <div className="ck-parchment-card rounded-2xl border-2 border-[#b45309] bg-gradient-to-b from-[#fffbeb] to-[#f8e7c4] p-4 text-center">
-              <div className="text-3xl">{feast.alreadyHosted ? '📖' : '🍕'}</div>
+              <div className="text-3xl">{feast.alreadyHosted ? '📖' : '🍽️'}</div>
               <h3 className="mt-1.5 text-base font-black text-[#3b200c]">
                 {feast.alreadyHosted ? '全家团圆宴 · 已圆满开席' : '终极团圆宴 · 奇珍食材筹备'}
               </h3>
@@ -352,7 +352,7 @@ export function AchievementsModal({
                   {feast.alreadyHosted
                     ? '📖 重温团圆结局漫画'
                     : feast.canHost
-                      ? '🍕 立即烹制终极团圆宴'
+                      ? '🍽️ 立即烹制终极团圆宴'
                       : `尚缺 ${feast.totalCount - feast.readyCount} 种奇珍食材`}
                 </button>
               )}

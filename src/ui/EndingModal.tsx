@@ -8,13 +8,13 @@ interface EndingModalProps {
 
 const ENDING_CAPTIONS = [
   '1. 满载地牢奇珍食材',
-  '2. 猛火抛面施展厨艺',
-  '3. 终极地牢披萨出炉',
+  '2. 八境奇珍齐聚一锅',
+  '3. 星辉团圆盛宴上桌',
   '4. 全家烛光欢聚一堂',
 ] as const;
 
 /**
- * Hand-drawn 4-panel Family Reunion Ending comic (ending_comic.jpg)
+ * Hand-drawn 4-panel Family Reunion Ending comic (ending_comic.webp)
  * triggered when the player hosts the Grand Family Reunion Feast in the Kitchen
  * after clearing all available biomes and gathering 1 rare T3 ingredient per biome.
  */
@@ -38,7 +38,7 @@ export function EndingModal({ open, onContinueEndless }: EndingModalProps) {
       <div className="ck-parchment flex max-h-[95dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl sm:max-h-[94dvh] sm:rounded-3xl [@media(max-height:500px)]:max-w-4xl">
         <div className="ck-wood-header flex w-full shrink-0 items-center justify-between gap-2 px-4 py-2 sm:px-6 sm:py-3 [@media(max-height:500px)]:py-1.5">
           <span className="truncate text-xs font-black tracking-wide text-amber-200 sm:text-sm">
-            🍕 团圆结局
+            👑 团圆结局
           </span>
           <span className="truncate text-[10px] text-amber-100/85 sm:text-xs">
             地牢大厨的丰盛团圆宴！

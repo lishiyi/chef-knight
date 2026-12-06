@@ -134,7 +134,7 @@ export const INGREDIENTS: readonly IngredientDef[] = [
     isThemeSupplement: true,
   },
 
-  // === Biome 4: Candy Caverns (主题补全项，呼应 It's Pizza Time) ===
+  // === Biome 4: Candy Caverns (糖果洞窟特色食材) ===
   {
     id: 'sugar_dough',
     name: 'Sugar Dough',

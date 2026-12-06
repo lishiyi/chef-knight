@@ -36,7 +36,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     expect(INGREDIENTS).toHaveLength(24);
     expect(RECIPES).toHaveLength(32);
     expect(SIGNATURE_SKILLS).toHaveLength(4);
-    expect(ACHIEVEMENTS).toHaveLength(20);
+    expect(ACHIEVEMENTS).toHaveLength(21);
   });
 
   it('enforces atomic anti-double-spend skill purchases and scales stats across all 4 stove branches', () => {
@@ -198,9 +198,8 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     expect(finalSnap.clearedBiomes).toHaveLength(8);
     expect(finalSnap.unlockedWeapons).toHaveLength(6);
     expect(finalSnap.unlockedAchievements).toHaveLength(20);
-    for (const ach of ACHIEVEMENTS) {
-      expect(finalSnap.unlockedAchievements, `Missing achievement ${ach.id}`).toContain(ach.id);
-    }
+    expect(finalSnap.unlockedAchievements).toContain('candy_caverns_clear');
+    expect(finalSnap.unlockedAchievements).not.toContain('grand_reunion_feast');
 
     // Kitchen Reunion Feast ritual: requires 1 rare T3 ingredient per biome (scales 6 -> 10 biomes)
     expect(finalSnap.reunionFeast.unlocked).toBe(true);
@@ -215,7 +214,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     expect(readySnap.reunionFeast.canHost).toBe(true);
     expect(readySnap.reunionFeast.readyCount).toBe(BIOMES.length);
 
-    // Hosting deducts 1 of each rare ingredient, marks endingSeen, and opens EndingModal
+    // Hosting deducts 1 of each rare ingredient, marks endingSeen, unlocks grand_reunion_feast, and opens EndingModal
     const ownedBefore = Object.fromEntries(
       readySnap.reunionFeast.requirements.map((r) => [r.ingredientId, r.owned]),
     );
@@ -224,6 +223,10 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     expect(hostedSnap.endingSeen).toBe(true);
     expect(hostedSnap.activeModal).toBe('ending');
     expect(hostedSnap.reunionFeast.alreadyHosted).toBe(true);
+    expect(hostedSnap.unlockedAchievements).toHaveLength(21);
+    for (const ach of ACHIEVEMENTS) {
+      expect(hostedSnap.unlockedAchievements, `Missing achievement ${ach.id}`).toContain(ach.id);
+    }
     for (const req of hostedSnap.reunionFeast.requirements) {
       expect(req.owned).toBe((ownedBefore[req.ingredientId] ?? 0) - 1);
     }

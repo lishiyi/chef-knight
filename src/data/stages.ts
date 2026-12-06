@@ -401,7 +401,7 @@ export const BIOMES: readonly BiomeDef[] = [
         hasBigChest: true,
       },
     ],
-    clearAchievementId: 'its_pizza_time',
+    clearAchievementId: 'candy_caverns_clear',
   },
   {
     id: 'sizzling_volcano',

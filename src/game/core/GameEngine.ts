@@ -764,8 +764,8 @@ export class GameEngine {
         if (feast.unlocked && !this.saveData.endingSeen) {
           this.showNotice(
             feast.canHost
-              ? '🍕 全区奇珍齐备！点击厨房右上角【烹制终极团圆宴】开启团圆结局！'
-              : `🍕 已征服全部 ${BIOMES.length} 大生态区！集齐各区奇珍食材 (${feast.readyCount}/${feast.totalCount}) 即可在厨房烹制【终极团圆宴】！`,
+              ? '🍽️ 全区奇珍齐备！点击厨房右上角【烹制终极团圆宴】开启团圆结局！'
+              : `🍽️ 已征服全部 ${BIOMES.length} 大生态区！集齐各区奇珍食材 (${feast.readyCount}/${feast.totalCount}) 即可在厨房烹制【终极团圆宴】！`,
           );
         }
         if (this.activeModal === 'none' && this.saveData.pendingWeaponUnlocks.length > 0) {
@@ -2832,6 +2832,10 @@ export class GameEngine {
       }
     }
     const milestoneChecks: readonly [AchievementId, boolean][] = [
+      [
+        'grand_reunion_feast',
+        this.saveData.endingSeen && BIOMES.every((b) => this.saveData.clearedBiomes.includes(b.id)),
+      ],
       [
         'curio_grand_curator',
         areAllTrophiesCollected(Object.keys(this.saveData.collectedTrophies)),

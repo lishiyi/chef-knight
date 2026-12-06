@@ -68,7 +68,7 @@ export const FEATURE_FLAG_META: readonly FeatureFlagMeta[] = [
     key: 'prestigeMode',
     labelZh: '转生（Prestige）循环',
     phase: 'Phase 4 · L3',
-    descriptionZh: '通关糖果洞窟后开放转生周目与永久加成。',
+    descriptionZh: '通关全部 8 大生态区后开放转生周目与永久加成。',
   },
   {
     key: 'endlessChefMode',

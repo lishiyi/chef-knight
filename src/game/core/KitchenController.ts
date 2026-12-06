@@ -51,7 +51,7 @@ export class KitchenController {
       const missing = feast.requirements
         .filter((r) => r.owned < r.required)
         .map((r) => r.ingredientNameZh);
-      this.ctx.showNotice(`🍕 筹备团圆宴还缺奇珍食材（各需 1 份）：${missing.join('、')}`);
+      this.ctx.showNotice(`🍽️ 筹备团圆宴还缺奇珍食材（各需 1 份）：${missing.join('、')}`);
       return false;
     }
     for (const req of feast.requirements) {
@@ -65,6 +65,7 @@ export class KitchenController {
     }
     this.ctx.kitchenCacheDirty = true;
     this.ctx.saveData.endingSeen = true;
+    this.ctx.unlockAchievement('grand_reunion_feast');
     this.ctx.invalidateDerivedCaches({ feast: true });
     this.ctx.activeModal = 'ending';
     this.ctx.sound.play('result_victory');
