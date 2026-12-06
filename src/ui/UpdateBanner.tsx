@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import { type Locale, t } from '@/data';
+import type { GameSceneState } from '@/game/core';
 
 interface UpdateBannerProps {
   readonly locale: Locale;
@@ -8,7 +9,16 @@ interface UpdateBannerProps {
 }
 
 /**
- * Non-intrusive golden parchment banner displayed on Title / Kitchen / Result / Pause
+ * Only allow update prompts on the Title screen and in the Kitchen.
+ * Suppresses prompts throughout Dungeon runs (even when paused) and Result screens
+ * so combat is never interrupted; pending updates are surfaced once back in the Kitchen.
+ */
+export function canShowUpdateBanner(scene: GameSceneState): boolean {
+  return scene === 'title' || scene === 'kitchen';
+}
+
+/**
+ * Non-intrusive golden parchment banner displayed on Title / Kitchen
  * whenever a newer GitHub Pages deployment is detected via `./version.json`.
  */
 export const UpdateBanner = memo(function UpdateBanner({

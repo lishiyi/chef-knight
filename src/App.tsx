@@ -9,7 +9,7 @@ import { ModalHost } from '@/ui/ModalHost';
 import { RotateOverlay } from '@/ui/RotateOverlay';
 import { TitleScreen } from '@/ui/TitleScreen';
 import { TouchJoystick } from '@/ui/TouchJoystick';
-import { UpdateBanner } from '@/ui/UpdateBanner';
+import { canShowUpdateBanner, UpdateBanner } from '@/ui/UpdateBanner';
 import { useAppUpdateCheck } from '@/ui/useAppUpdateCheck';
 import { useDeviceViewport } from '@/ui/useDeviceViewport';
 import { usePwaInstall } from '@/ui/usePwaInstall';
@@ -185,6 +185,20 @@ export function App() {
       engine.updateSettings({ autoAttack: true, autoAim: true });
     }
   }, [viewport.isTouchDevice, engine]);
+
+  // Promptly check for updates when returning to the kitchen after a dungeon run
+  const prevSceneRef = useRef<GameSceneState>(snapshot.scene);
+  useEffect(() => {
+    const prevScene = prevSceneRef.current;
+    prevSceneRef.current = snapshot.scene;
+    if (
+      snapshot.scene === 'kitchen' &&
+      (prevScene === 'dungeon' || prevScene === 'result') &&
+      !appUpdate.updateAvailable
+    ) {
+      void appUpdate.checkForUpdate(false);
+    }
+  }, [snapshot.scene, appUpdate.updateAvailable, appUpdate.checkForUpdate]);
 
   // Single authoritative keyboard shortcut listener (avoids Esc double-handling & F1 browser conflict)
   useEffect(() => {
@@ -434,7 +448,7 @@ export function App() {
 
       {appUpdate.updateAvailable &&
         !appUpdate.bannerDismissed &&
-        (snapshot.scene !== 'dungeon' || snapshot.diagnostics.paused) && (
+        canShowUpdateBanner(snapshot.scene) && (
           <UpdateBanner
             locale={snapshot.locale}
             onUpdateNow={() => {

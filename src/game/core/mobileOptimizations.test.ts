@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FIXED_TIMESTEP_SEC } from '@/config/constants';
 import { createMemoryStorage } from '@/test/testHelpers';
+import { canShowUpdateBanner } from '@/ui/UpdateBanner';
 import { GameEngine, SaveManager, triggerHaptic } from './index';
 
 describe('Mobile & Tablet Optimization Engine Invariants', () => {
@@ -100,5 +101,12 @@ describe('Mobile & Tablet Optimization Engine Invariants', () => {
     expect(triggerHaptic(25, true)).toBe(false);
     expect(triggerHaptic([20, 30, 40], true)).toBe(false);
     expect(triggerHaptic(25, false)).toBe(false);
+  });
+
+  it('shows update banner on title and kitchen, but suppresses it in dungeon and result', () => {
+    expect(canShowUpdateBanner('title')).toBe(true);
+    expect(canShowUpdateBanner('kitchen')).toBe(true);
+    expect(canShowUpdateBanner('dungeon')).toBe(false);
+    expect(canShowUpdateBanner('result')).toBe(false);
   });
 });
