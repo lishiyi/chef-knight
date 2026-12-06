@@ -1,5 +1,6 @@
-import { memo } from 'react';
+import { memo, useRef } from 'react';
 import { type Locale, t } from '@/data';
+import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 
 export interface PauseOverlayProps {
   readonly open: boolean;
@@ -13,10 +14,21 @@ export const PauseOverlay = memo(function PauseOverlay({
   locale,
   onResume,
 }: PauseOverlayProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useGamepadNavigation({
+    enabled: open,
+    containerRef,
+    onConfirm: onResume,
+    onCancel: onResume,
+    onStart: onResume,
+  });
+
   if (!open) return null;
 
   return (
     <div
+      ref={containerRef}
       data-testid="pause-overlay"
       className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/65 p-4 backdrop-blur-xs"
     >

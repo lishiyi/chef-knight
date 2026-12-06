@@ -103,6 +103,7 @@ export class MovementSystem implements IGameSystem {
   };
 
   private nearbyInteractable: InteractableZone | null = null;
+  private gpAimHoldTimerSec = 0;
 
   init(_eventBus: EventBus): void {
     // MovementSystem is ticked explicitly with active scene layout & camera.
@@ -117,6 +118,7 @@ export class MovementSystem implements IGameSystem {
     this.player.vy = 0;
     this.player.isMoving = false;
     this.nearbyInteractable = null;
+    this.gpAimHoldTimerSec = 0;
   }
 
   dispose(): void {
@@ -235,25 +237,31 @@ export class MovementSystem implements IGameSystem {
       this.clampAndResolve(layout);
     }
 
-    // Recompute aim cone angle: Gamepad Right Stick overrides smoothly when active,
-    // keyboard_only (or gamepad-only before mouse move) follows movement facing,
-    // and mouse modes track cursor position.
+    // Recompute aim cone angle: Gamepad Right Stick overrides smoothly when active
+    // (with a brief 0.35s hold window on release), gamepad/keyboard_only follows movement facing
+    // instead of snapping back to a stationary mouse cursor, and mouse modes track cursor position.
     const gpAim = input.getGamepadAimAxis();
-    const hasGpAim = Math.hypot(gpAim.x, gpAim.y) > 0.25;
+    const hasGpAim = Math.hypot(gpAim.x, gpAim.y) > 0.2;
     if (hasGpAim) {
+      this.gpAimHoldTimerSec = 0.35;
       this.player.aimAngleRad = Math.atan2(gpAim.y, gpAim.x);
       this.player.mouseWorldX = this.player.x + Math.cos(this.player.aimAngleRad) * 110;
       this.player.mouseWorldY = this.player.y + Math.sin(this.player.aimAngleRad) * 110;
     } else if (
       controlMode === 'keyboard_only' ||
+      input.getLastInputKind() === 'gamepad' ||
       (input.isGamepadConnected() && !input.hasMouseMoved())
     ) {
-      if (this.player.isMoving) {
+      if (this.gpAimHoldTimerSec > 0) {
+        this.gpAimHoldTimerSec = Math.max(0, this.gpAimHoldTimerSec - safeDt);
+      }
+      if (this.player.isMoving && this.gpAimHoldTimerSec <= 0) {
         this.player.aimAngleRad = Math.atan2(this.player.vy, this.player.vx);
       }
       this.player.mouseWorldX = this.player.x + Math.cos(this.player.aimAngleRad) * 110;
       this.player.mouseWorldY = this.player.y + Math.sin(this.player.aimAngleRad) * 110;
     } else {
+      this.gpAimHoldTimerSec = 0;
       const aimDx = this.player.mouseWorldX - this.player.x;
       const aimDy = this.player.mouseWorldY - this.player.y;
       if (Math.hypot(aimDx, aimDy) > 1e-3) {

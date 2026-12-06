@@ -27,6 +27,7 @@ export interface AchievementToastProps {
     readonly labelZh: string;
     readonly promptZh: string;
   } | null;
+  readonly gamepadConfirmGlyph?: string | null;
   readonly onInteract?: () => void;
 }
 
@@ -48,6 +49,7 @@ export const AchievementToast = memo(function AchievementToast({
   onboardingHint,
   uiNotice,
   nearbyInteractable,
+  gamepadConfirmGlyph = null,
   onInteract,
 }: AchievementToastProps) {
   const isPlayable = scene === 'kitchen' || scene === 'dungeon';
@@ -219,7 +221,10 @@ export const AchievementToast = memo(function AchievementToast({
               data-testid="interact-prompt"
               className="ck-wood-pill rounded-xl px-4 py-1 text-xs font-bold text-amber-100"
             >
-              {nearbyInteractable.icon} {nearbyInteractable.promptZh}
+              {nearbyInteractable.icon}{' '}
+              {gamepadConfirmGlyph
+                ? nearbyInteractable.promptZh.replace(/按\s*E/g, `按 [${gamepadConfirmGlyph}]`)
+                : nearbyInteractable.promptZh}
             </div>
           )}
           {nearbyInteractable && isTouchDevice && onInteract && (

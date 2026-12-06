@@ -322,6 +322,7 @@ export class CanvasRenderer {
       nearbyInteractable,
       elapsedSec,
       Boolean(payload.isTouchDevice),
+      payload.interactPromptLabel,
     );
 
     if (scene === 'kitchen') {

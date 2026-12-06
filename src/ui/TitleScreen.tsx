@@ -1,6 +1,7 @@
-import { memo } from 'react';
+import { memo, useRef } from 'react';
 import { ART_ASSETS, t } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
+import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 
 interface TitleScreenProps {
   readonly snapshot: ReadonlyGameSnapshot;
@@ -32,12 +33,21 @@ export const TitleScreen = memo(function TitleScreen({
   onOpenSettings,
   onResetSave,
 }: TitleScreenProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const { counts } = snapshot.diagnostics.dataValidation;
   const hasProgress = snapshot.hasExistingSaveProgress;
   const locale = snapshot.locale;
 
+  useGamepadNavigation({
+    enabled: snapshot.scene === 'title' && snapshot.activeModal === 'none',
+    containerRef,
+    autoFocusSelector: '[data-testid="title-play-btn"]',
+    onStart: onEnterKitchen,
+  });
+
   return (
     <div
+      ref={containerRef}
       className={`ck-safe-top ck-safe-bottom ck-safe-sides pointer-events-auto relative flex h-full w-full flex-col items-center justify-between overflow-hidden ${
         isCompactLandscape ? 'py-1.5' : 'py-5 sm:py-7'
       }`}

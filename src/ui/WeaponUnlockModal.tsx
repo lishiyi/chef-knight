@@ -1,4 +1,6 @@
+import { useRef } from 'react';
 import { getWeaponDef, getWeaponSpriteUrl, type WeaponId } from '@/data';
+import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 
 interface WeaponUnlockModalProps {
   readonly open: boolean;
@@ -27,6 +29,15 @@ export function WeaponUnlockModal({
   onEquipNow,
   onKeepCurrent,
 }: WeaponUnlockModalProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useGamepadNavigation({
+    enabled: open,
+    containerRef,
+    autoFocusSelector: '[data-testid="weapon-unlock-equip-btn"]',
+    onCancel: onKeepCurrent,
+  });
+
   if (!open) {
     return null;
   }
@@ -35,6 +46,7 @@ export function WeaponUnlockModal({
 
   return (
     <div
+      ref={containerRef}
       data-testid="weapon-unlock-modal"
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#120905]/82 p-2.5 backdrop-blur-sm sm:p-4"
     >

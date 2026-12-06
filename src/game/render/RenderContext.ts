@@ -118,6 +118,7 @@ export interface SceneRenderPayload {
   readonly walkTarget?: { readonly x: number; readonly y: number } | null;
   readonly showCursorReticle?: boolean;
   readonly isTouchDevice?: boolean;
+  readonly interactPromptLabel?: string;
   readonly highContrastOverlay: boolean;
   readonly elapsedSec: number;
 }

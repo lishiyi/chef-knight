@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import {
   BLESSING_CATEGORY_META,
   BLESSING_RARITY_META,
@@ -11,6 +11,7 @@ import {
   getBlessingSpriteUrl,
 } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
+import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 
 interface BlessingModalProps {
   readonly open: boolean;
@@ -120,6 +121,30 @@ export function BlessingModal({
 }: BlessingModalProps) {
   const choices = snapshot.run.pendingBlessingChoices;
   const activeBlessings = snapshot.run.activeBlessings;
+  const [focusedIdx, setFocusedIdx] = useState(0);
+  const showGpHighlight = snapshot.lastInputKind === 'gamepad' || snapshot.gamepadConnected;
+
+  useEffect(() => {
+    if (open) {
+      setFocusedIdx(0);
+    }
+  }, [open]);
+
+  useGamepadNavigation({
+    enabled: open && choices.length > 0,
+    onDirection: (dx, dy) => {
+      const delta = dx !== 0 ? Math.sign(dx) : Math.sign(dy);
+      if (delta !== 0 && choices.length > 0) {
+        setFocusedIdx((prev) => (prev + delta + choices.length) % choices.length);
+      }
+    },
+    onConfirm: () => {
+      const chosen = choices[focusedIdx] ?? choices[0];
+      if (chosen) {
+        onSelectBlessing(chosen.id);
+      }
+    },
+  });
 
   useEffect(() => {
     if (!open || choices.length === 0) return;
@@ -233,13 +258,16 @@ export function BlessingModal({
                 data-blessing-rarity={choice.rarity}
                 data-synergy-match={synergyMatch?.id ?? ''}
                 onClick={() => onSelectBlessing(choice.id)}
+                onMouseEnter={() => setFocusedIdx(idx)}
                 className={`group relative flex flex-col items-center justify-between overflow-hidden rounded-2xl border-[3px] text-center transition-all duration-150 hover:-translate-y-1.5 hover:brightness-[1.03] active:translate-y-0 ${
                   style.cardBg
                 } ${style.border} ${
                   synergyMatch
                     ? 'ring-2 ring-amber-300 shadow-[0_0_26px_rgba(251,191,36,0.62)]'
                     : ''
-                } ${compact ? 'min-h-[218px] p-2.5' : 'min-h-[318px] p-4'}`}
+                } ${showGpHighlight && focusedIdx === idx ? 'ck-gp-focus -translate-y-1.5' : ''} ${
+                  compact ? 'min-h-[218px] p-2.5' : 'min-h-[318px] p-4'
+                }`}
               >
                 {(style.shimmer || synergyMatch) && (
                   <span className="ck-trophy-shimmer" aria-hidden="true" />

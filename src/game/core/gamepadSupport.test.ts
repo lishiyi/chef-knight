@@ -1,0 +1,266 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  applyRadialDeadzone,
+  detectGamepadLayout,
+  formatGamepadName,
+  GameEngine,
+  getGamepadGlyphs,
+  InputManager,
+  selectActiveGamepad,
+  triggerGamepadRumble,
+  triggerHaptic,
+} from './index';
+
+interface MockButtonInit {
+  pressed?: boolean;
+  value?: number;
+}
+
+function makeMockGamepad(options?: {
+  index?: number;
+  id?: string;
+  connected?: boolean;
+  axes?: number[];
+  buttons?: Record<number, MockButtonInit>;
+  playEffect?: ReturnType<typeof vi.fn>;
+}): Gamepad {
+  const buttons: GamepadButton[] = Array.from({ length: 16 }, (_, idx) => {
+    const init = options?.buttons?.[idx];
+    const pressed = Boolean(init?.pressed);
+    const value = init?.value ?? (pressed ? 1 : 0);
+    return {
+      pressed,
+      touched: pressed || value > 0,
+      value,
+    };
+  });
+
+  const pad: Record<string, unknown> = {
+    index: options?.index ?? 0,
+    id: options?.id ?? 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)',
+    connected: options?.connected ?? true,
+    mapping: 'standard',
+    timestamp: Date.now(),
+    axes: options?.axes ?? [0, 0, 0, 0],
+    buttons,
+    hapticActuators: [],
+  };
+  if (options?.playEffect) {
+    pad.vibrationActuator = { playEffect: options.playEffect };
+  }
+  return pad as unknown as Gamepad;
+}
+
+function stubGetGamepads(getter: () => Array<Gamepad | null>): void {
+  Object.defineProperty(globalThis, 'navigator', {
+    value: {
+      getGamepads: getter,
+    },
+    configurable: true,
+    writable: true,
+  });
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  // Reset navigator stub safely
+  Object.defineProperty(globalThis, 'navigator', {
+    value: undefined,
+    configurable: true,
+    writable: true,
+  });
+});
+
+describe('GamepadProfile helpers', () => {
+  it('applies radial deadzone with smooth rescaling and unit-circle clamping', () => {
+    // Inside deadzone -> zero
+    expect(applyRadialDeadzone(0.1, 0.1, 0.18)).toEqual({ x: 0, y: 0, magnitude: 0 });
+
+    // Just outside deadzone -> smoothly starts near 0 (no 0 -> 0.18 jump)
+    const edge = applyRadialDeadzone(0.2, 0, 0.18);
+    expect(edge.magnitude).toBeGreaterThan(0);
+    expect(edge.magnitude).toBeLessThan(0.05);
+    expect(edge.x).toBeCloseTo(edge.magnitude, 5);
+
+    // Full diagonal -> clamped to unit magnitude
+    const diag = applyRadialDeadzone(1, 1, 0.18);
+    expect(diag.magnitude).toBeCloseTo(1, 5);
+    expect(Math.hypot(diag.x, diag.y)).toBeCloseTo(1, 5);
+  });
+
+  it('detects Xbox, PlayStation, Nintendo, and generic layouts with matching glyphs', () => {
+    expect(detectGamepadLayout('DualSense Wireless Controller (054c)')).toBe('playstation');
+    expect(getGamepadGlyphs('playstation').confirm).toBe('✕');
+    expect(getGamepadGlyphs('playstation').cancel).toBe('○');
+
+    expect(detectGamepadLayout('Nintendo Switch Pro Controller (057e)')).toBe('nintendo');
+    expect(getGamepadGlyphs('nintendo').badgeLabel).toBe('Switch');
+
+    expect(detectGamepadLayout('Xbox Series X Controller (045e)')).toBe('xbox');
+    expect(getGamepadGlyphs('xbox').confirm).toBe('A');
+
+    expect(detectGamepadLayout('Unknown USB HID')).toBe('generic');
+    expect(
+      formatGamepadName('Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)'),
+    ).toBe('Xbox Wireless Controller');
+  });
+
+  it('selects an active controller in slot 1 over an idle controller in slot 0', () => {
+    const idlePad0 = makeMockGamepad({ index: 0, id: 'Idle Virtual Pad' });
+    const activePad1 = makeMockGamepad({
+      index: 1,
+      id: 'DualSense Wireless Controller',
+      axes: [0.85, 0, 0, 0],
+    });
+    const chosen = selectActiveGamepad([idlePad0, activePad1], 0, 0.18);
+    expect(chosen?.index).toBe(1);
+    expect(chosen?.id).toContain('DualSense');
+  });
+});
+
+describe('InputManager gamepad polling & dual-rumble haptics', () => {
+  it('supports analog RT trigger threshold, rising-edge shortcuts, and action queue flushing', () => {
+    let pads: Array<Gamepad | null> = [
+      makeMockGamepad({
+        index: 0,
+        id: 'DualSense Wireless Controller',
+        buttons: {
+          7: { pressed: false, value: 0.6 }, // analog RT half-pull
+          3: { pressed: true }, // Y / Triangle
+          9: { pressed: true }, // Start / Options
+        },
+      }),
+    ];
+    stubGetGamepads(() => pads);
+
+    const input = new InputManager();
+    input.pollGamepad();
+
+    expect(input.isGamepadConnected()).toBe(true);
+    expect(input.getGamepadLayout()).toBe('playstation');
+    expect(input.getLastInputKind()).toBe('gamepad');
+    expect(input.consumePrimaryAttackActive()).toBe(true);
+    expect(input.consumeTertiaryPressed()).toBe(true);
+    expect(input.consumePausePressed()).toBe(true);
+
+    // Holding the same button on the next frame must not re-fire rising edges
+    input.pollGamepad();
+    expect(input.consumeTertiaryPressed()).toBe(false);
+    expect(input.consumePausePressed()).toBe(false);
+
+    // Release and press B, then flushActionQueues -> cleared cleanly
+    pads = [makeMockGamepad({ index: 0, buttons: { 1: { pressed: true } } })];
+    input.pollGamepad();
+    input.flushActionQueues();
+    expect(input.consumeCancelPressed()).toBe(false);
+  });
+
+  it('dispatches dual-rumble to active gamepad vibrationActuator via triggerHaptic', () => {
+    const playEffect = vi.fn().mockResolvedValue('complete');
+    stubGetGamepads(() => [makeMockGamepad({ index: 0, playEffect })]);
+
+    expect(triggerGamepadRumble(120, 0.7, 0.8, true)).toBe(true);
+    expect(playEffect).toHaveBeenCalledWith(
+      'dual-rumble',
+      expect.objectContaining({
+        duration: 120,
+        strongMagnitude: 0.7,
+        weakMagnitude: 0.8,
+      }),
+    );
+
+    playEffect.mockClear();
+    expect(triggerHaptic([24, 24, 48], true)).toBe(true);
+    expect(playEffect).toHaveBeenCalledTimes(1);
+
+    playEffect.mockClear();
+    expect(triggerHaptic(20, false)).toBe(false);
+    expect(playEffect).not.toHaveBeenCalled();
+  });
+});
+
+describe('GameEngine gamepad aiming, shortcuts, pause & disconnect handling', () => {
+  it('never snaps aim back to mouse cursor after gamepad takes over (aim snap-back regression)', () => {
+    let pads: Array<Gamepad | null> = [makeMockGamepad({ index: 0, axes: [0, 0, 0, 0] })];
+    stubGetGamepads(() => pads);
+
+    const engine = new GameEngine();
+    engine.goToScene('kitchen');
+    engine.openModal('none');
+    engine.goToScene('dungeon');
+    engine.updateSettings({ controlMode: 'wasd_mouse', autoAim: false, autoAttack: false });
+
+    // Simulate mouse moving to the far LEFT of the screen (sets hasMouseMoved = true)
+    engine.input.setVirtualMouseCanvasPos(10, 360);
+    engine.stepSimulationForTest(0.05);
+    const mouseAim = engine.getSnapshot().player.aimAngleRad;
+    expect(Math.cos(mouseAim)).toBeLessThan(-0.5);
+
+    // Now move RIGHT using the gamepad Left Stick -> lastInputKind becomes 'gamepad'
+    pads = [makeMockGamepad({ index: 0, axes: [1, 0, 0, 0] })];
+    engine.stepSimulationForTest(0.1);
+    const gpMoveAim = engine.getSnapshot().player.aimAngleRad;
+    expect(engine.getSnapshot().lastInputKind).toBe('gamepad');
+    expect(Math.cos(gpMoveAim)).toBeGreaterThan(0.8);
+
+    // Aim UP with Right Stick, then release Right Stick -> must NOT snap back to left mouse cursor
+    pads = [makeMockGamepad({ index: 0, axes: [0, 0, 0, -1] })];
+    engine.stepSimulationForTest(0.05);
+    expect(Math.sin(engine.getSnapshot().player.aimAngleRad)).toBeLessThan(-0.8);
+
+    pads = [makeMockGamepad({ index: 0, axes: [0, 0, 0, 0] })];
+    engine.stepSimulationForTest(0.1);
+    expect(Math.sin(engine.getSnapshot().player.aimAngleRad)).toBeLessThan(-0.8);
+  });
+
+  it('supports Kitchen shortcuts (Y/X/Select/Start) and Dungeon Start pause & disconnect auto-pause', () => {
+    let pads: Array<Gamepad | null> = [makeMockGamepad({ index: 0 })];
+    stubGetGamepads(() => pads);
+
+    const engine = new GameEngine();
+    engine.goToScene('kitchen');
+    engine.openModal('none');
+    engine.stepSimulationForTest(0.05);
+
+    // Kitchen Y -> Skill Tree
+    pads = [makeMockGamepad({ index: 0, buttons: { 3: { pressed: true } } })];
+    engine.stepSimulationForTest(0.05);
+    expect(engine.getSnapshot().activeModal).toBe('skill_tree');
+    engine.openModal('none');
+
+    // Release buttons, then Kitchen X -> Cooking
+    pads = [makeMockGamepad({ index: 0 })];
+    engine.stepSimulationForTest(0.05);
+    pads = [makeMockGamepad({ index: 0, buttons: { 2: { pressed: true } } })];
+    engine.stepSimulationForTest(0.05);
+    expect(engine.getSnapshot().activeModal).toBe('cooking');
+    engine.openModal('none');
+
+    // Release buttons, then Kitchen Select -> Quests
+    pads = [makeMockGamepad({ index: 0 })];
+    engine.stepSimulationForTest(0.05);
+    pads = [makeMockGamepad({ index: 0, buttons: { 8: { pressed: true } } })];
+    engine.stepSimulationForTest(0.05);
+    expect(engine.getSnapshot().activeModal).toBe('quests');
+    engine.openModal('none');
+
+    // Release buttons, then enter Dungeon and press Start -> Pause
+    pads = [makeMockGamepad({ index: 0 })];
+    engine.goToScene('dungeon');
+    engine.stepSimulationForTest(0.05);
+    pads = [makeMockGamepad({ index: 0, buttons: { 9: { pressed: true } } })];
+    engine.stepSimulationForTest(0.05);
+    expect(engine.getSnapshot().diagnostics.paused).toBe(true);
+
+    // Resume, use gamepad, then disconnect gamepad -> auto-pauses dungeon!
+    engine.resumeFromPause();
+    pads = [makeMockGamepad({ index: 0, axes: [0.8, 0, 0, 0] })];
+    engine.stepSimulationForTest(0.05);
+    expect(engine.getSnapshot().diagnostics.paused).toBe(false);
+
+    pads = [];
+    engine.stepSimulationForTest(0.05);
+    expect(engine.getSnapshot().diagnostics.paused).toBe(true);
+    expect(engine.getSnapshot().uiNotice?.text).toContain('手柄已断开');
+  });
+});

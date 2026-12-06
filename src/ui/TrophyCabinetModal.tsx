@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BIOMES,
   BIOMES_BY_ID,
@@ -14,6 +14,7 @@ import {
   type WeaponId,
 } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
+import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 
 interface TrophyCabinetModalProps {
   readonly open: boolean;
@@ -35,6 +36,7 @@ export function TrophyCabinetModal({
   onEquipWeapon,
   onClose,
 }: TrophyCabinetModalProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const [activeTab, setActiveTab] = useState<'trophies' | 'weapons'>(initialTab);
   const [selectedTrophy, setSelectedTrophy] = useState<TrophyDef | null>(null);
 
@@ -43,6 +45,20 @@ export function TrophyCabinetModal({
       setActiveTab(initialTab);
     }
   }, [open, initialTab]);
+
+  useGamepadNavigation({
+    enabled: open,
+    containerRef,
+    onPrevTab: () => setActiveTab((prev) => (prev === 'trophies' ? 'weapons' : 'trophies')),
+    onNextTab: () => setActiveTab((prev) => (prev === 'trophies' ? 'weapons' : 'trophies')),
+    onCancel: () => {
+      if (selectedTrophy) {
+        setSelectedTrophy(null);
+      } else {
+        onClose();
+      }
+    },
+  });
 
   if (!open) {
     return null;
@@ -55,6 +71,7 @@ export function TrophyCabinetModal({
 
   return (
     <div
+      ref={containerRef}
       data-testid="trophy-cabinet-modal"
       className="fixed inset-0 z-40 flex items-center justify-center bg-[#120905]/82 p-1.5 backdrop-blur-sm sm:p-3 [@media(max-height:480px)]:p-1"
     >

@@ -1,4 +1,15 @@
 import { CANVAS_HEIGHT, CANVAS_WIDTH } from '@/config/constants';
+import {
+  applyRadialDeadzone,
+  clampGamepadDeadzone,
+  DEFAULT_GAMEPAD_DEADZONE,
+  detectGamepadLayout,
+  formatGamepadName,
+  type GamepadLayout,
+  isGamepadButtonActive,
+  selectActiveGamepad,
+} from './GamepadProfile';
+import { setActiveHapticGamepadIndex } from './Haptics';
 import { DEFAULT_KEY_BINDINGS, type KeyBindings } from './SaveManager';
 
 export interface InputAxis {
@@ -16,7 +27,8 @@ const SECONDARY_MOVE_CODES = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'Arro
 /**
  * Pure TypeScript input manager handling customizable keyboard movement, mouse aiming
  * in logical canvas coordinates, primary attack click/hold, interact edges,
- * Standard Gamepad API, and mobile virtual-joystick / pointer events.
+ * Standard Gamepad API (with radial deadzone, analog triggers, layout detection,
+ * and multi-pad selection), and mobile virtual-joystick / pointer events.
  */
 export type InputDeviceKind = 'mouse' | 'touch' | 'keyboard' | 'gamepad';
 
@@ -35,10 +47,21 @@ export class InputManager {
   private primaryAttackQueued = false;
   private interactQueued = false;
   private cancelQueued = false;
+  private pauseQueued = false;
+  private selectQueued = false;
+  private secondaryQueued = false;
+  private tertiaryQueued = false;
+  private lbQueued = false;
+  private rbQueued = false;
+  private gamepadDisconnectedQueued = false;
   private clickQueued: CanvasPoint | null = null;
 
-  // Gamepad runtime state (Standard Mapping: Xbox / PlayStation / Steam Deck)
+  // Gamepad runtime state (Standard Mapping: Xbox / PlayStation / Nintendo / Steam Deck)
   private gamepadConnected = false;
+  private gamepadLayout: GamepadLayout = 'generic';
+  private gamepadName = '';
+  private activeGamepadIndex = -1;
+  private gamepadDeadzone = DEFAULT_GAMEPAD_DEADZONE;
   private gpMoveX = 0;
   private gpMoveY = 0;
   private gpAimX = 0;
@@ -46,6 +69,12 @@ export class InputManager {
   private gpAttackHeld = false;
   private gpPrevInteractBtn = false;
   private gpPrevCancelBtn = false;
+  private gpPrevSecondaryBtn = false;
+  private gpPrevTertiaryBtn = false;
+  private gpPrevLbBtn = false;
+  private gpPrevRbBtn = false;
+  private gpPrevPauseBtn = false;
+  private gpPrevSelectBtn = false;
 
   // Touch virtual joystick axis, right-half drag-to-aim & attack button
   private touchMoveX = 0;
@@ -137,6 +166,8 @@ export class InputManager {
       window.addEventListener('pointerup', this.handlePointerUp);
       window.addEventListener('pointercancel', this.handlePointerUp);
       window.addEventListener('blur', this.handleResetKeys);
+      window.addEventListener('gamepadconnected', this.handleGamepadConnected);
+      window.addEventListener('gamepaddisconnected', this.handleGamepadDisconnected);
     }
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', this.handleVisibilityChange);
@@ -153,6 +184,8 @@ export class InputManager {
       window.removeEventListener('pointerup', this.handlePointerUp);
       window.removeEventListener('pointercancel', this.handlePointerUp);
       window.removeEventListener('blur', this.handleResetKeys);
+      window.removeEventListener('gamepadconnected', this.handleGamepadConnected);
+      window.removeEventListener('gamepaddisconnected', this.handleGamepadDisconnected);
     }
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.handleVisibilityChange);
@@ -169,10 +202,7 @@ export class InputManager {
   clearAll(): void {
     this.pressedCodes.clear();
     this.primaryMouseHeld = false;
-    this.primaryAttackQueued = false;
-    this.interactQueued = false;
-    this.cancelQueued = false;
-    this.clickQueued = null;
+    this.flushActionQueues();
     this.gpMoveX = 0;
     this.gpMoveY = 0;
     this.gpAimX = 0;
@@ -184,26 +214,47 @@ export class InputManager {
     this.touchAimActive = false;
   }
 
-  /** Polls the first active Standard Gamepad cleanly (safe no-op in Node/Vitest). */
+  /** Clears edge-triggered action queues so button presses never bleed across modal/scene transitions. */
+  flushActionQueues(): void {
+    this.primaryAttackQueued = false;
+    this.interactQueued = false;
+    this.cancelQueued = false;
+    this.pauseQueued = false;
+    this.selectQueued = false;
+    this.secondaryQueued = false;
+    this.tertiaryQueued = false;
+    this.lbQueued = false;
+    this.rbQueued = false;
+    this.clickQueued = null;
+  }
+
+  setGamepadDeadzone(deadzone: number): void {
+    this.gamepadDeadzone = clampGamepadDeadzone(deadzone);
+  }
+
+  getGamepadDeadzone(): number {
+    return this.gamepadDeadzone;
+  }
+
+  /** Polls the most relevant active Standard Gamepad cleanly (safe no-op in Node/Vitest). */
   pollGamepad(): void {
     if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') {
       this.gamepadConnected = false;
+      this.activeGamepadIndex = -1;
+      setActiveHapticGamepadIndex(-1);
       return;
     }
 
     const pads = navigator.getGamepads();
-    let activePad: Gamepad | null = null;
-    if (pads) {
-      for (const p of pads) {
-        if (p && p.connected) {
-          activePad = p;
-          break;
-        }
-      }
-    }
+    const activePad = selectActiveGamepad(pads, this.activeGamepadIndex, this.gamepadDeadzone);
 
     if (!activePad) {
+      if (this.gamepadConnected && this.lastInputKind === 'gamepad') {
+        this.gamepadDisconnectedQueued = true;
+      }
       this.gamepadConnected = false;
+      this.activeGamepadIndex = -1;
+      setActiveHapticGamepadIndex(-1);
       this.gpMoveX = 0;
       this.gpMoveY = 0;
       this.gpAimX = 0;
@@ -211,21 +262,35 @@ export class InputManager {
       this.gpAttackHeld = false;
       this.gpPrevInteractBtn = false;
       this.gpPrevCancelBtn = false;
+      this.gpPrevSecondaryBtn = false;
+      this.gpPrevTertiaryBtn = false;
+      this.gpPrevLbBtn = false;
+      this.gpPrevRbBtn = false;
+      this.gpPrevPauseBtn = false;
+      this.gpPrevSelectBtn = false;
       return;
     }
 
     this.gamepadConnected = true;
-    const deadzone = 0.2;
-    const rawLx = activePad.axes[0] ?? 0;
-    const rawLy = activePad.axes[1] ?? 0;
-    let mx = Math.abs(rawLx) >= deadzone ? rawLx : 0;
-    let my = Math.abs(rawLy) >= deadzone ? rawLy : 0;
+    this.activeGamepadIndex = activePad.index;
+    setActiveHapticGamepadIndex(activePad.index);
+    this.gamepadLayout = detectGamepadLayout(activePad.id);
+    this.gamepadName = formatGamepadName(activePad.id);
+
+    // Left stick radial deadzone + smooth rescaling
+    const leftStick = applyRadialDeadzone(
+      activePad.axes[0] ?? 0,
+      activePad.axes[1] ?? 0,
+      this.gamepadDeadzone,
+    );
+    let mx = leftStick.x;
+    let my = leftStick.y;
 
     // D-pad buttons (12=Up, 13=Down, 14=Left, 15=Right)
-    if (activePad.buttons[14]?.pressed) mx -= 1;
-    if (activePad.buttons[15]?.pressed) mx += 1;
-    if (activePad.buttons[12]?.pressed) my -= 1;
-    if (activePad.buttons[13]?.pressed) my += 1;
+    if (isGamepadButtonActive(activePad, 14)) mx -= 1;
+    if (isGamepadButtonActive(activePad, 15)) mx += 1;
+    if (isGamepadButtonActive(activePad, 12)) my -= 1;
+    if (isGamepadButtonActive(activePad, 13)) my += 1;
 
     const mLen = Math.hypot(mx, my);
     if (mLen > 1) {
@@ -235,40 +300,95 @@ export class InputManager {
     this.gpMoveX = mx;
     this.gpMoveY = my;
 
-    const rawRx = activePad.axes[2] ?? 0;
-    const rawRy = activePad.axes[3] ?? 0;
-    const rLen = Math.hypot(rawRx, rawRy);
-    if (rLen >= 0.28) {
-      this.gpAimX = rawRx / rLen;
-      this.gpAimY = rawRy / rLen;
+    // Right stick radial deadzone (normalized direction for twin-stick aiming)
+    const aimDeadzone = Math.max(0.2, this.gamepadDeadzone);
+    const rightStick = applyRadialDeadzone(
+      activePad.axes[2] ?? 0,
+      activePad.axes[3] ?? 0,
+      aimDeadzone,
+    );
+    if (rightStick.magnitude > 0) {
+      this.gpAimX = rightStick.x / rightStick.magnitude;
+      this.gpAimY = rightStick.y / rightStick.magnitude;
     } else {
       this.gpAimX = 0;
       this.gpAimY = 0;
     }
 
-    // Standard buttons: A(0), B(1), X(2), RB(5), RT(7)
-    const btnA = Boolean(activePad.buttons[0]?.pressed);
-    const btnB = Boolean(activePad.buttons[1]?.pressed);
-    const btnX = Boolean(activePad.buttons[2]?.pressed);
-    const btnRB = Boolean(activePad.buttons[5]?.pressed);
-    const btnRT = Boolean(activePad.buttons[7]?.pressed);
+    // Standard buttons: A(0), B(1), X(2), Y(3), LB(4), RB(5), LT(6), RT(7), Select(8), Start(9)
+    const btnA = isGamepadButtonActive(activePad, 0);
+    const btnB = isGamepadButtonActive(activePad, 1);
+    const btnX = isGamepadButtonActive(activePad, 2);
+    const btnY = isGamepadButtonActive(activePad, 3);
+    const btnLB = isGamepadButtonActive(activePad, 4);
+    const btnRB = isGamepadButtonActive(activePad, 5);
+    const btnRT = isGamepadButtonActive(activePad, 7);
+    const btnSelect = isGamepadButtonActive(activePad, 8);
+    const btnStart = isGamepadButtonActive(activePad, 9);
 
     this.gpAttackHeld = btnA || btnX || btnRB || btnRT;
-    if (mLen > 0.2 || rLen >= 0.28 || this.gpAttackHeld || btnB) {
+    if (
+      mLen > 0.05 ||
+      rightStick.magnitude > 0 ||
+      this.gpAttackHeld ||
+      btnB ||
+      btnY ||
+      btnLB ||
+      btnStart ||
+      btnSelect
+    ) {
       this.lastInputKind = 'gamepad';
     }
+
     if (btnA && !this.gpPrevInteractBtn) {
       this.interactQueued = true;
     }
     if (btnB && !this.gpPrevCancelBtn) {
       this.cancelQueued = true;
     }
+    if (btnX && !this.gpPrevSecondaryBtn) {
+      this.secondaryQueued = true;
+    }
+    if (btnY && !this.gpPrevTertiaryBtn) {
+      this.tertiaryQueued = true;
+    }
+    if (btnLB && !this.gpPrevLbBtn) {
+      this.lbQueued = true;
+    }
+    if (btnRB && !this.gpPrevRbBtn) {
+      this.rbQueued = true;
+    }
+    if (btnStart && !this.gpPrevPauseBtn) {
+      this.pauseQueued = true;
+    }
+    if (btnSelect && !this.gpPrevSelectBtn) {
+      this.selectQueued = true;
+    }
+
     this.gpPrevInteractBtn = btnA;
     this.gpPrevCancelBtn = btnB;
+    this.gpPrevSecondaryBtn = btnX;
+    this.gpPrevTertiaryBtn = btnY;
+    this.gpPrevLbBtn = btnLB;
+    this.gpPrevRbBtn = btnRB;
+    this.gpPrevPauseBtn = btnStart;
+    this.gpPrevSelectBtn = btnSelect;
   }
 
   isGamepadConnected(): boolean {
     return this.gamepadConnected;
+  }
+
+  getGamepadLayout(): GamepadLayout {
+    return this.gamepadLayout;
+  }
+
+  getGamepadName(): string {
+    return this.gamepadName;
+  }
+
+  getActiveGamepadIndex(): number {
+    return this.activeGamepadIndex;
   }
 
   getGamepadAimAxis(): InputAxis {
@@ -329,6 +449,48 @@ export class InputManager {
   consumeCancelPressed(): boolean {
     const queued = this.cancelQueued;
     this.cancelQueued = false;
+    return queued;
+  }
+
+  consumePausePressed(): boolean {
+    const queued = this.pauseQueued;
+    this.pauseQueued = false;
+    return queued;
+  }
+
+  consumeSelectPressed(): boolean {
+    const queued = this.selectQueued;
+    this.selectQueued = false;
+    return queued;
+  }
+
+  consumeSecondaryPressed(): boolean {
+    const queued = this.secondaryQueued;
+    this.secondaryQueued = false;
+    return queued;
+  }
+
+  consumeTertiaryPressed(): boolean {
+    const queued = this.tertiaryQueued;
+    this.tertiaryQueued = false;
+    return queued;
+  }
+
+  consumeLbPressed(): boolean {
+    const queued = this.lbQueued;
+    this.lbQueued = false;
+    return queued;
+  }
+
+  consumeRbPressed(): boolean {
+    const queued = this.rbQueued;
+    this.rbQueued = false;
+    return queued;
+  }
+
+  consumeGamepadDisconnected(): boolean {
+    const queued = this.gamepadDisconnectedQueued;
+    this.gamepadDisconnectedQueued = false;
     return queued;
   }
 
@@ -398,12 +560,14 @@ export class InputManager {
     if (this.isMovementCode(event.code)) {
       event.preventDefault();
       this.pressedCodes.add(event.code);
+      this.lastInputKind = 'keyboard';
       return;
     }
 
     if (this.isAttackCode(event.code)) {
       event.preventDefault();
       this.pressedCodes.add(event.code);
+      this.lastInputKind = 'keyboard';
       if (!event.repeat) {
         this.primaryAttackQueued = true;
       }
@@ -412,12 +576,31 @@ export class InputManager {
 
     if (event.code === this.keyBindings.interact && !event.repeat) {
       event.preventDefault();
+      this.lastInputKind = 'keyboard';
       this.interactQueued = true;
     }
   };
 
   private readonly handleKeyUp = (event: KeyboardEvent): void => {
     this.pressedCodes.delete(event.code);
+  };
+
+  private readonly handleGamepadConnected = (event: GamepadEvent): void => {
+    const pad = event.gamepad;
+    if (!pad) return;
+    this.gamepadConnected = true;
+    this.activeGamepadIndex = pad.index;
+    setActiveHapticGamepadIndex(pad.index);
+    this.gamepadLayout = detectGamepadLayout(pad.id);
+    this.gamepadName = formatGamepadName(pad.id);
+  };
+
+  private readonly handleGamepadDisconnected = (event: GamepadEvent): void => {
+    const pad = event.gamepad;
+    if (pad && pad.index === this.activeGamepadIndex && this.lastInputKind === 'gamepad') {
+      this.gamepadDisconnectedQueued = true;
+    }
+    this.pollGamepad();
   };
 
   private readonly handleResetKeys = (): void => {

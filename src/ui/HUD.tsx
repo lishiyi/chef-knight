@@ -1,6 +1,6 @@
 import { memo, useMemo } from 'react';
 import type { BiomeId, ControlMode } from '@/data';
-import type { GameSceneState, ReadonlyGameSnapshot } from '@/game/core';
+import { type GameSceneState, getGamepadGlyphs, type ReadonlyGameSnapshot } from '@/game/core';
 import { AchievementToast } from './hud/AchievementToast';
 import { DungeonHUD } from './hud/DungeonHUD';
 import { KitchenHUD } from './hud/KitchenHUD';
@@ -177,6 +177,11 @@ export const HUD = memo(function HUD({
         onboardingHint={snapshot.onboardingHint}
         uiNotice={snapshot.uiNotice}
         nearbyInteractable={snapshot.nearbyInteractable}
+        gamepadConfirmGlyph={
+          snapshot.lastInputKind === 'gamepad'
+            ? getGamepadGlyphs(snapshot.gamepadLayout).confirm
+            : null
+        }
         onInteract={onInteract}
       />
 

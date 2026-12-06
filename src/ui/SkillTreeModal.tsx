@@ -33,6 +33,7 @@ import {
   getMissingPrereqNames,
   nodeCoords,
 } from './skillTree/skillTreeLayout';
+import { useGamepadNavigation } from './useGamepadNavigation';
 
 interface SkillTreeModalProps {
   readonly open: boolean;
@@ -179,59 +180,16 @@ export const SkillTreeModal = memo(function SkillTreeModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [open, moveSelection, onPurchaseSkill]);
 
-  // Gamepad spatial navigation (D-pad / Left Stick to move focus, A to buy, B to close)
-  useEffect(() => {
-    if (!open || typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') {
-      return;
-    }
-    let rafId = 0;
-    let lastNavMs = 0;
-    let prevA = false;
-    let prevB = false;
-
-    const poll = (nowMs: number) => {
-      const pads = navigator.getGamepads();
-      let pad: Gamepad | null = null;
-      if (pads) {
-        for (const p of pads) {
-          if (p && p.connected) {
-            pad = p;
-            break;
-          }
-        }
-      }
-      if (pad) {
-        const rawX = pad.axes[0] ?? 0;
-        const rawY = pad.axes[1] ?? 0;
-        let nx = Math.abs(rawX) > 0.55 ? Math.sign(rawX) : 0;
-        let ny = Math.abs(rawY) > 0.55 ? Math.sign(rawY) : 0;
-        if (pad.buttons[14]?.pressed) nx = -1;
-        if (pad.buttons[15]?.pressed) nx = 1;
-        if (pad.buttons[12]?.pressed) ny = -1;
-        if (pad.buttons[13]?.pressed) ny = 1;
-
-        if ((nx !== 0 || ny !== 0) && nowMs - lastNavMs > 180) {
-          lastNavMs = nowMs;
-          const len = Math.hypot(nx, ny);
-          moveSelection(nx / len, ny / len);
-        }
-
-        const btnA = Boolean(pad.buttons[0]?.pressed);
-        const btnB = Boolean(pad.buttons[1]?.pressed);
-        if (btnA && !prevA) {
-          onPurchaseSkill(selectedIdRef.current);
-        }
-        if (btnB && !prevB) {
-          onClose();
-        }
-        prevA = btnA;
-        prevB = btnB;
-      }
-      rafId = requestAnimationFrame(poll);
-    };
-    rafId = requestAnimationFrame(poll);
-    return () => cancelAnimationFrame(rafId);
-  }, [open, moveSelection, onPurchaseSkill, onClose]);
+  // Unified Gamepad spatial navigation with mount-latch safety (prevents A bleed on open)
+  useGamepadNavigation({
+    enabled: open,
+    onDirection: (dx, dy) => {
+      const len = Math.hypot(dx, dy) || 1;
+      moveSelection(dx / len, dy / len);
+    },
+    onConfirm: () => onPurchaseSkill(selectedIdRef.current),
+    onCancel: onClose,
+  });
 
   const visibleNodes = useMemo(
     () =>

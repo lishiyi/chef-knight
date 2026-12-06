@@ -4,6 +4,7 @@ export * from './EngineTypes';
 export * from './EventBus';
 export * from './GameEngine';
 export * from './GameEngineDebugAdapter';
+export * from './GamepadProfile';
 export * from './Haptics';
 export * from './InputManager';
 export * from './KitchenController';

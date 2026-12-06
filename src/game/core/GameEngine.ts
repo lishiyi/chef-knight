@@ -72,8 +72,9 @@ import {
 } from './EngineTypes';
 import { EventBus, type GameSceneState, type RunEndReason } from './EventBus';
 import { GameEngineDebugAdapter } from './GameEngineDebugAdapter';
+import { getGamepadGlyphs } from './GamepadProfile';
 import { triggerHaptic } from './Haptics';
-import { InputManager } from './InputManager';
+import { type InputDeviceKind, InputManager } from './InputManager';
 import { KitchenController } from './KitchenController';
 import {
   DEFAULT_KEY_BINDINGS,
@@ -171,6 +172,7 @@ export class GameEngine {
   private cauldronSteamTimerSec = 0;
   private lastLowTimeTickInt = -1;
   private lastGamepadConnected = false;
+  private lastInputKindSeen: InputDeviceKind = 'mouse';
   private featuredRecipeId: string | null = null;
   private scrollMissStreak = 0;
   private kitchenWalkTarget: {
@@ -878,6 +880,7 @@ export class GameEngine {
       this.input.clearAll();
       this.sound.play('ui_open');
     } else {
+      this.input.flushActionQueues();
       this.sound.play('ui_close');
     }
     this.markSnapshotDirty();
@@ -1585,15 +1588,75 @@ export class GameEngine {
     this.saveManager.tickThrottle(dtSec, this.saveData);
     this.input.pollGamepad();
     const gpNow = this.input.isGamepadConnected();
-    if (gpNow !== this.lastGamepadConnected) {
+    const inputKindNow = this.input.getLastInputKind();
+    if (gpNow !== this.lastGamepadConnected || inputKindNow !== this.lastInputKindSeen) {
       this.lastGamepadConnected = gpNow;
+      this.lastInputKindSeen = inputKindNow;
       this.markSnapshotDirty();
     }
-    if (this.input.consumeCancelPressed() && this.activeModal !== 'none') {
-      if (this.activeModal === 'intro') {
-        this.dismissIntroComic();
-      } else if (this.activeModal !== 'blessing') {
-        this.openModal('none');
+
+    // Auto-pause dungeon if the active gamepad disconnects mid-run
+    if (
+      this.input.consumeGamepadDisconnected() &&
+      this.sceneMachine.state === 'dungeon' &&
+      !this.paused &&
+      !this.runState.settled
+    ) {
+      this.setPaused(true);
+      this.showNotice('🎮 手柄已断开，地牢已自动暂停');
+      return;
+    }
+
+    if (this.activeModal !== 'none') {
+      // Modals handle gamepad navigation/cancel via useGamepadNavigation (with mount-latch safety).
+      // Flush world action queues so button presses never bleed into gameplay.
+      this.input.flushActionQueues();
+    } else {
+      const currentScene = this.sceneMachine.state;
+      if (this.input.consumePausePressed()) {
+        if (currentScene === 'dungeon' && !this.runState.settled) {
+          this.setPaused(true);
+          return;
+        }
+        if (currentScene === 'kitchen') {
+          this.openModal('settings');
+        }
+      } else if (currentScene === 'kitchen') {
+        if (this.input.consumeTertiaryPressed()) {
+          this.openModal('skill_tree');
+        } else if (this.input.consumeSecondaryPressed()) {
+          this.openModal('cooking');
+        } else if (this.input.consumeSelectPressed()) {
+          this.openModal('quests');
+        } else {
+          const lb = this.input.consumeLbPressed();
+          const rb = this.input.consumeRbPressed();
+          if (lb || rb) {
+            const unlocked = this.saveData.unlockedWeapons;
+            if (unlocked.length > 1) {
+              const idx = unlocked.indexOf(this.saveData.equippedWeaponId);
+              const nextIdx =
+                ((idx >= 0 ? idx : 0) + (rb ? 1 : -1) + unlocked.length) % unlocked.length;
+              const nextId = unlocked[nextIdx];
+              if (nextId) {
+                this.equipWeapon(nextId);
+              }
+            } else {
+              this.openModal('weapon_rack');
+            }
+          }
+        }
+      } else if (currentScene === 'dungeon' && !this.runState.settled) {
+        if (this.input.consumeTertiaryPressed()) {
+          const nextAuto = !this.saveData.settings.autoAttack;
+          this.setAutoAttack(nextAuto);
+          this.showNotice(nextAuto ? '⚔️ 自动攻击已开启' : '⚔️ 自动攻击已关闭');
+        }
+        // Drain unused kitchen-only queues in dungeon
+        this.input.consumeSelectPressed();
+        this.input.consumeSecondaryPressed();
+        this.input.consumeLbPressed();
+        this.input.consumeRbPressed();
       }
     }
 
@@ -1826,14 +1889,15 @@ export class GameEngine {
         // Touch right-side drag-to-aim takes priority while active; otherwise Smart Auto-Aim
         const touchAimAngle = this.input.getTouchAimAngle();
         const gpAim = this.input.getGamepadAimAxis();
-        const hasRightStick = Math.hypot(gpAim.x, gpAim.y) > 0.25;
+        const hasRightStick = Math.hypot(gpAim.x, gpAim.y) > 0.2;
         if (touchAimAngle !== null) {
           this.movementSystem.setAimAngleRad(touchAimAngle);
         } else if (
           this.saveData.settings.autoAim &&
           !hasRightStick &&
           (this.saveData.settings.autoAttack ||
-            this.saveData.settings.controlMode === 'keyboard_only')
+            this.saveData.settings.controlMode === 'keyboard_only' ||
+            this.input.getLastInputKind() === 'gamepad')
         ) {
           const nearestAngle = this.combatSystem.findNearestTargetAngle(
             currPlayer.x,
@@ -2362,6 +2426,7 @@ export class GameEngine {
     this.renderer.setGraphicsQuality(s.graphicsQuality);
     this.combatSystem.setHitFlashEnabled(s.hitFlashEnabled);
     this.input.setKeyBindings(s.keyBindings);
+    this.input.setGamepadDeadzone(s.gamepadDeadzone);
   }
 
   private readonly handleVisibilityChange = (): void => {
@@ -3009,6 +3074,10 @@ export class GameEngine {
         : null,
       showCursorReticle,
       isTouchDevice: this.input.isTouchDevice(),
+      interactPromptLabel:
+        this.input.getLastInputKind() === 'gamepad'
+          ? `[${getGamepadGlyphs(this.input.getGamepadLayout()).confirm}] 交互`
+          : undefined,
       highContrastOverlay:
         this.saveData.settings.highContrastOverlay || isFeatureEnabled('highContrastOverlay'),
       elapsedSec: this.elapsedSec,

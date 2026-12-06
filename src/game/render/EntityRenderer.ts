@@ -128,8 +128,16 @@ export class EntityRenderer {
     nearby: InteractableZone | null,
     elapsedSec: number,
     isTouchDevice: boolean = false,
+    interactPromptLabel?: string,
   ): void {
-    this.lootScrollRenderer.drawInteractables(ctx, zones, nearby, elapsedSec, isTouchDevice);
+    this.lootScrollRenderer.drawInteractables(
+      ctx,
+      zones,
+      nearby,
+      elapsedSec,
+      isTouchDevice,
+      interactPromptLabel,
+    );
   }
 
   drawLootDrops(

@@ -10,6 +10,7 @@ import {
   RECIPES_BY_ID,
 } from '@/data';
 import type { ReadonlyGameSnapshot, RunEndReason } from '@/game/core';
+import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 
 interface ResultScreenProps {
   readonly snapshot: ReadonlyGameSnapshot;
@@ -150,11 +151,22 @@ export function ResultScreen({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onReturnToKitchen]);
 
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useGamepadNavigation({
+    enabled: snapshot.scene === 'result' && snapshot.activeModal === 'none',
+    containerRef,
+    onConfirm: onReturnToKitchen,
+    onCancel: onReturnToKitchen,
+    onStart: onReturnToKitchen,
+  });
+
   const rollInt = (target: number): number =>
     tallyProgress >= 0.999 ? target : Math.round(target * tallyProgress);
 
   return (
     <div
+      ref={containerRef}
       data-testid="result-screen"
       className="ck-parchment pointer-events-auto flex max-h-[92dvh] w-full max-w-md flex-col overflow-y-auto rounded-3xl text-center"
     >

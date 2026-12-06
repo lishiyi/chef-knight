@@ -1,4 +1,5 @@
 import { ART_ASSETS } from '@/data';
+import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 
 interface IntroComicModalProps {
   readonly open: boolean;
@@ -17,6 +18,13 @@ const INTRO_CAPTIONS = [
  * framed on warm cream parchment paper.
  */
 export function IntroComicModal({ open, onContinue }: IntroComicModalProps) {
+  useGamepadNavigation({
+    enabled: open,
+    onConfirm: onContinue,
+    onCancel: onContinue,
+    onStart: onContinue,
+  });
+
   if (!open) {
     return null;
   }

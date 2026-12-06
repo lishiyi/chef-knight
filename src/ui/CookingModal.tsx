@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BIOMES,
   BIOMES_BY_ID,
@@ -14,6 +14,7 @@ import {
 } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
 import { getSeasoningMultiplier, MIN_COOK_DURATION_SEC } from '@/game/systems';
+import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 
 interface CookingModalProps {
   readonly open: boolean;
@@ -27,6 +28,7 @@ interface CookingModalProps {
  * displaying all plated dishes, 3-star Recipe Mastery badges & progress bars, and ingredient requirements.
  */
 export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: CookingModalProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const { cooking, inventory, unlockedRecipes, effectiveStats, recipeCookCounts } = snapshot;
 
   const resolveTargetPageIdx = () => {
@@ -44,6 +46,14 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
     setPageIdx(resolveTargetPageIdx());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, cooking.activeRecipeId, snapshot.selectedBiomeId]);
+
+  useGamepadNavigation({
+    enabled: open,
+    containerRef,
+    onPrevTab: () => setPageIdx((prev) => (prev - 1 + BIOMES.length) % BIOMES.length),
+    onNextTab: () => setPageIdx((prev) => (prev + 1) % BIOMES.length),
+    onCancel: onClose,
+  });
 
   if (!open) {
     return null;
@@ -305,6 +315,7 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
 
   return (
     <div
+      ref={containerRef}
       data-testid="cooking-modal"
       className="fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/78 p-1.5 backdrop-blur-sm sm:p-3 [@media(max-height:480px)]:p-1"
     >

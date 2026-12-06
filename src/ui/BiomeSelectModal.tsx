@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import {
   BIOMES,
   type BiomeId,
@@ -14,6 +15,7 @@ import {
   type WeaponId,
 } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
+import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 
 interface BiomeSelectModalProps {
   readonly open: boolean;
@@ -34,6 +36,14 @@ export function BiomeSelectModal({
   onEquipWeapon,
   onClose,
 }: BiomeSelectModalProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useGamepadNavigation({
+    enabled: open,
+    containerRef,
+    onCancel: onClose,
+  });
+
   if (!open) {
     return null;
   }
@@ -42,6 +52,7 @@ export function BiomeSelectModal({
 
   return (
     <div
+      ref={containerRef}
       data-testid="biome-select-modal"
       className="fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/78 p-2 backdrop-blur-sm sm:p-4"
     >

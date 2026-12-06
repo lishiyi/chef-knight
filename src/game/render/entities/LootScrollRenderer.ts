@@ -796,6 +796,7 @@ export class LootScrollRenderer {
     nearby: InteractableZone | null,
     elapsedSec: number,
     isTouchDevice: boolean = false,
+    interactPromptLabel?: string,
   ): void {
     const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 5);
 
@@ -919,8 +920,8 @@ export class LootScrollRenderer {
             : zone.kind === 'seasoning_station'
               ? zone.y - 44 - pulse * 2
               : zone.y - 22 - pulse * 2;
-        const badgeLabel = isTouchDevice ? '👆 点击交互' : '[E] 交互';
-        const badgeW = isTouchDevice ? 86 : 76;
+        const badgeLabel = interactPromptLabel ?? (isTouchDevice ? '👆 点击交互' : '[E] 交互');
+        const badgeW = isTouchDevice ? 86 : Math.max(76, badgeLabel.length * 10 + 18);
         ctx.fillStyle = '#f8eed6';
         this.h.fillRoundedRect(ctx, badgeX - badgeW / 2, badgeY - 11, badgeW, 22, 7);
         ctx.strokeStyle = '#1b1416';

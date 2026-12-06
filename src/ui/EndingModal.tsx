@@ -1,4 +1,5 @@
 import { ART_ASSETS } from '@/data';
+import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 
 interface EndingModalProps {
   readonly open: boolean;
@@ -18,6 +19,13 @@ const ENDING_CAPTIONS = [
  * after clearing all available biomes and gathering 1 rare T3 ingredient per biome.
  */
 export function EndingModal({ open, onContinueEndless }: EndingModalProps) {
+  useGamepadNavigation({
+    enabled: open,
+    onConfirm: onContinueEndless,
+    onCancel: onContinueEndless,
+    onStart: onContinueEndless,
+  });
+
   if (!open) {
     return null;
   }

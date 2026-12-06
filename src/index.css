@@ -243,3 +243,16 @@ body,
     animation: none;
   }
 }
+
+/* High-visibility golden focus ring when navigating UI with a gamepad */
+html[data-gamepad-active="true"] button:focus,
+html[data-gamepad-active="true"] input:focus,
+html[data-gamepad-active="true"] select:focus,
+html[data-gamepad-active="true"] [data-gp-focusable="true"]:focus,
+.ck-gp-focus {
+  outline: 3px solid #fbbf24 !important;
+  outline-offset: 2px;
+  box-shadow:
+    0 0 0 5px rgba(27, 20, 22, 0.85),
+    0 0 18px rgba(251, 191, 36, 0.72) !important;
+}

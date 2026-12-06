@@ -12,7 +12,7 @@ import {
   RECIPES_BY_ID,
   WEAPONS,
 } from '@/data';
-import type { ReadonlyGameSnapshot } from '@/game/core';
+import { getGamepadGlyphs, type ReadonlyGameSnapshot } from '@/game/core';
 import { InventoryBar } from '../InventoryBar';
 import { GourmetCriticCard } from './GourmetCriticCard';
 
@@ -300,9 +300,10 @@ export const KitchenHUD = memo(function KitchenHUD({
           {snapshot.gamepadConnected && (
             <span
               data-testid="hud-gamepad-badge"
+              title={snapshot.gamepadName || 'Gamepad'}
               className="ck-wood-pill self-start rounded-lg px-2 py-0.5 text-[10px] font-bold text-amber-200"
             >
-              🎮 手柄已连接
+              🎮 {getGamepadGlyphs(snapshot.gamepadLayout).badgeLabel} 手柄已连接
             </span>
           )}
         </div>
@@ -331,6 +332,11 @@ export const KitchenHUD = memo(function KitchenHUD({
                 }
               />
               <span>技能树</span>
+              {snapshot.lastInputKind === 'gamepad' && (
+                <kbd className="rounded bg-[#3b1f0d]/85 px-1 text-[9px] font-black text-amber-200">
+                  {getGamepadGlyphs(snapshot.gamepadLayout).tertiary}
+                </kbd>
+              )}
               {snapshot.affordableSkillCount > 0 && (
                 <span
                   data-testid="hud-skill-badge"
@@ -379,6 +385,11 @@ export const KitchenHUD = memo(function KitchenHUD({
                   ? '可切菜谱'
                   : '菜谱'}
               </span>
+              {snapshot.lastInputKind === 'gamepad' && (
+                <kbd className="rounded bg-[#3b1f0d]/85 px-1 text-[9px] font-black text-amber-200">
+                  {getGamepadGlyphs(snapshot.gamepadLayout).secondary}
+                </kbd>
+              )}
             </button>
             <button
               type="button"

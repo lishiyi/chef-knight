@@ -17,6 +17,8 @@ import type {
 } from '@/data';
 import type { ComputedStats } from '@/game/systems/ProgressionSystem';
 import type { GameSceneState, RunEndReason } from './EventBus';
+import type { GamepadLayout } from './GamepadProfile';
+import type { InputDeviceKind } from './InputManager';
 import type { ActiveQuestState, BiomeBestRecord, SaveSettings } from './SaveManager';
 import type { DungeonRoomKind, InteractableKind } from './SceneLayout';
 
@@ -340,7 +342,10 @@ export interface ReadonlyGameSnapshot {
   readonly recipeCookCounts: Readonly<Record<string, number>>;
   readonly controlMode: ControlMode;
   readonly autoAttack: boolean;
+  readonly lastInputKind: InputDeviceKind;
   readonly gamepadConnected: boolean;
+  readonly gamepadLayout: GamepadLayout;
+  readonly gamepadName: string;
   readonly muted: boolean;
   readonly bgmEnabled: boolean;
   readonly locale: Locale;

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ACHIEVEMENTS,
   BIOME_BOSSES,
@@ -13,6 +13,7 @@ import {
   INGREDIENTS_BY_ID,
 } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
+import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 
 interface AchievementsModalProps {
   readonly open: boolean;
@@ -22,6 +23,7 @@ interface AchievementsModalProps {
 }
 
 type HonorTab = 'achievements' | 'bestiary' | 'reunion';
+const HONOR_TABS: readonly HonorTab[] = ['achievements', 'bestiary', 'reunion'];
 
 /** Cozy parchment ledger displaying Achievements, Bestiary, and Reunion Feast / Ending Replay. */
 export function AchievementsModal({
@@ -30,7 +32,24 @@ export function AchievementsModal({
   onHostReunionFeast,
   onClose,
 }: AchievementsModalProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<HonorTab>('achievements');
+
+  useGamepadNavigation({
+    enabled: open,
+    containerRef,
+    onPrevTab: () =>
+      setTab((prev) => {
+        const idx = HONOR_TABS.indexOf(prev);
+        return HONOR_TABS[(idx - 1 + HONOR_TABS.length) % HONOR_TABS.length] ?? 'achievements';
+      }),
+    onNextTab: () =>
+      setTab((prev) => {
+        const idx = HONOR_TABS.indexOf(prev);
+        return HONOR_TABS[(idx + 1) % HONOR_TABS.length] ?? 'achievements';
+      }),
+    onCancel: onClose,
+  });
 
   if (!open) {
     return null;
@@ -56,6 +75,7 @@ export function AchievementsModal({
 
   return (
     <div
+      ref={containerRef}
       data-testid="achievements-modal"
       className="fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/78 p-2.5 backdrop-blur-sm sm:p-4"
     >

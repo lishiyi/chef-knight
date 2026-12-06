@@ -1,7 +1,14 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { type ControlMode, type Locale, t } from '@/data';
-import type { KeyBindings, ReadonlyGameSnapshot, SaveSettings } from '@/game/core';
+import {
+  getGamepadGlyphs,
+  type KeyBindings,
+  type ReadonlyGameSnapshot,
+  type SaveSettings,
+  triggerGamepadRumble,
+} from '@/game/core';
 import type { UpdateCheckStatus } from '@/ui/useAppUpdateCheck';
+import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 
 interface SettingsModalProps {
   readonly open: boolean;
@@ -61,6 +68,7 @@ export const SettingsModal = memo(function SettingsModal({
   onClearSave,
   onClose,
 }: SettingsModalProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const [rebindingAction, setRebindingAction] = useState<keyof KeyBindings | null>(null);
   const [saveCode, setSaveCode] = useState('');
   const [saveFeedback, setSaveFeedback] = useState<{
@@ -73,6 +81,19 @@ export const SettingsModal = memo(function SettingsModal({
 
   const locale: Locale = snapshot.locale;
   const s = snapshot.settings;
+
+  useGamepadNavigation({
+    enabled: open && !rebindingAction,
+    containerRef,
+    onCancel: () => {
+      if (rebindingAction) {
+        setRebindingAction(null);
+      } else {
+        onClose();
+      }
+    },
+    onStart: onClose,
+  });
 
   useEffect(() => {
     setShowKeyboardSection(!isTouchDevice);
@@ -138,6 +159,7 @@ export const SettingsModal = memo(function SettingsModal({
 
   return (
     <div
+      ref={containerRef}
       data-testid="settings-modal"
       className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/70 p-4 backdrop-blur-xs"
     >
@@ -476,6 +498,124 @@ export const SettingsModal = memo(function SettingsModal({
                 </div>
               </div>
             )}
+          </section>
+
+          {/* Gamepad Settings & Button Legend */}
+          <section
+            data-testid="settings-gamepad-section"
+            className="ck-parchment-card space-y-2.5 rounded-2xl p-3.5"
+          >
+            {(() => {
+              const glyphs = getGamepadGlyphs(snapshot.gamepadLayout);
+              return (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-black text-[#2b1507]">
+                      🎮 {locale === 'en' ? 'Gamepad & Controller' : '手柄与控制器'}
+                    </span>
+                    <span
+                      className={`rounded-lg px-2 py-0.5 text-[11px] font-bold ${
+                        snapshot.gamepadConnected
+                          ? 'bg-emerald-700/15 text-emerald-900'
+                          : 'bg-[#5c361a]/10 text-[#6b4226]'
+                      }`}
+                    >
+                      {snapshot.gamepadConnected
+                        ? `● ${snapshot.gamepadName || glyphs.badgeLabel}`
+                        : locale === 'en'
+                          ? '○ Not connected'
+                          : '○ 未检测到手柄'}
+                    </span>
+                  </div>
+
+                  <label className="flex items-center justify-between gap-3">
+                    <span className="font-bold text-[#5c361a]">
+                      {locale === 'en' ? 'Stick Deadzone' : '摇杆死区'} (
+                      {Math.round((s.gamepadDeadzone ?? 0.18) * 100)}%)
+                    </span>
+                    <input
+                      type="range"
+                      data-testid="settings-gamepad-deadzone"
+                      min={0.08}
+                      max={0.35}
+                      step={0.01}
+                      value={s.gamepadDeadzone ?? 0.18}
+                      onChange={(e) =>
+                        onUpdateSettings({ gamepadDeadzone: Number(e.target.value) })
+                      }
+                      className="w-36 accent-amber-600"
+                    />
+                  </label>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-[#6b4226]">
+                      {locale === 'en'
+                        ? 'Dual-rumble uses the Haptics setting above.'
+                        : '手柄双马达震动跟随上方「震动反馈」开关。'}
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="settings-test-rumble-btn"
+                      onClick={() => triggerGamepadRumble(180, 0.75, 0.9, true)}
+                      className="ck-wood-btn rounded-lg px-2.5 py-1 text-[11px] font-bold"
+                    >
+                      📳 {locale === 'en' ? 'Test Rumble' : '测试震动'}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-[#c8a878] bg-[#fff8e7]/80 p-2 text-[10.5px] font-bold text-[#4a2811] sm:grid-cols-3">
+                    <div>
+                      <kbd className="rounded bg-[#5c361a] px-1 text-amber-100">LS / D-Pad</kbd>{' '}
+                      {locale === 'en' ? 'Move / Nav' : '移动 / 选单'}
+                    </div>
+                    <div>
+                      <kbd className="rounded bg-[#5c361a] px-1 text-amber-100">RS</kbd>{' '}
+                      {locale === 'en' ? 'Aim / Scroll' : '瞄准 / 滚动'}
+                    </div>
+                    <div>
+                      <kbd className="rounded bg-[#5c361a] px-1 text-amber-100">
+                        {glyphs.confirm}
+                      </kbd>{' '}
+                      {locale === 'en' ? 'Interact / OK' : '交互 / 确认'}
+                    </div>
+                    <div>
+                      <kbd className="rounded bg-[#5c361a] px-1 text-amber-100">
+                        {glyphs.cancel}
+                      </kbd>{' '}
+                      {locale === 'en' ? 'Back / Close' : '返回 / 关闭'}
+                    </div>
+                    <div>
+                      <kbd className="rounded bg-[#5c361a] px-1 text-amber-100">
+                        {glyphs.secondary} / {glyphs.rt}
+                      </kbd>{' '}
+                      {locale === 'en' ? 'Attack / Recipes' : '攻击 / 菜谱'}
+                    </div>
+                    <div>
+                      <kbd className="rounded bg-[#5c361a] px-1 text-amber-100">
+                        {glyphs.tertiary}
+                      </kbd>{' '}
+                      {locale === 'en' ? 'Skills / Auto-Atk' : '技能树 / 自动攻击'}
+                    </div>
+                    <div>
+                      <kbd className="rounded bg-[#5c361a] px-1 text-amber-100">
+                        {glyphs.lb}/{glyphs.rb}
+                      </kbd>{' '}
+                      {locale === 'en' ? 'Weapon / Tabs' : '切兵器 / 切页签'}
+                    </div>
+                    <div>
+                      <kbd className="rounded bg-[#5c361a] px-1 text-amber-100">{glyphs.start}</kbd>{' '}
+                      {locale === 'en' ? 'Pause / Settings' : '暂停 / 设置'}
+                    </div>
+                    <div>
+                      <kbd className="rounded bg-[#5c361a] px-1 text-amber-100">
+                        {glyphs.select}
+                      </kbd>{' '}
+                      {locale === 'en' ? 'Quests' : '任务板'}
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
           </section>
 
           {/* Save Export / Import */}

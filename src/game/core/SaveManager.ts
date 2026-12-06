@@ -70,6 +70,7 @@ export interface SaveSettings {
   touchLeftHanded: boolean;
   touchShowIdleGuide: boolean;
   touchJoystickScale: number;
+  gamepadDeadzone: number;
   locale: Locale;
   keyBindings: KeyBindings;
 }
@@ -177,6 +178,7 @@ export function createDefaultSettings(): SaveSettings {
     touchLeftHanded: false,
     touchShowIdleGuide: true,
     touchJoystickScale: 1,
+    gamepadDeadzone: 0.18,
     locale: 'zh',
     keyBindings: { ...DEFAULT_KEY_BINDINGS },
   };
@@ -934,6 +936,11 @@ export class SaveManager {
           Number.isFinite(rawSettings.touchJoystickScale)
             ? Math.max(0.85, Math.min(1.25, rawSettings.touchJoystickScale))
             : defaults.settings.touchJoystickScale,
+        gamepadDeadzone:
+          typeof rawSettings.gamepadDeadzone === 'number' &&
+          Number.isFinite(rawSettings.gamepadDeadzone)
+            ? Math.max(0.08, Math.min(0.35, rawSettings.gamepadDeadzone))
+            : defaults.settings.gamepadDeadzone,
         graphicsQuality:
           rawSettings.graphicsQuality === 'low' ||
           rawSettings.graphicsQuality === 'medium' ||

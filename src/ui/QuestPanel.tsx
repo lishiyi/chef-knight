@@ -1,6 +1,7 @@
-import { memo } from 'react';
+import { memo, useRef } from 'react';
 import { CORE_SPRITES, getCurrencySpriteUrl, QUEST_TEMPLATES_BY_ID, t } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
+import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 
 interface QuestPanelProps {
   readonly open: boolean;
@@ -18,6 +19,14 @@ export const QuestPanel = memo(function QuestPanel({
   onClaimQuest,
   onClose,
 }: QuestPanelProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useGamepadNavigation({
+    enabled: open,
+    containerRef,
+    onCancel: onClose,
+  });
+
   if (!open) {
     return null;
   }
@@ -27,6 +36,7 @@ export const QuestPanel = memo(function QuestPanel({
 
   return (
     <div
+      ref={containerRef}
       data-testid="quest-modal"
       className="fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/78 p-4 backdrop-blur-sm"
     >
