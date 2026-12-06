@@ -1,99 +1,87 @@
 # GAMEPLAY_PLAN.md — chef-knight
 
-Execute **ONE Session per fresh AGY chat**. Commit after local verification and stop. Delete this file once all 4 sessions pass CI.
+Execute **ONE Session per fresh AGY chat**. Commit & push after local verification, then stop. Delete this file once all 4 sessions pass CI.
 
 ---
 
-## Session 1A: One-Time Mechanic Hints — Core State, Persistence & Triggers
-- **Goal**: Persist seen onboarding hints and queue non-intrusive first-time hints for 5 easily missed mechanics without touching UI or i18n yet.
+## Session 1A: 6-Weapon Mastery (1–3★) — Data, Save, Combat Bonus & Unit Tests
+- **Goal**: Add 1–3★ mastery progression for all 6 weapons (mirroring Recipe Mastery) with restrained global passive bonuses that encourage trying every weapon, while keeping default/0-kill balance 100% unchanged.
 - **Allowed Files (Scope Guard)**:
-  - `src/data/mechanicHints.ts` (new: registry of 5 hint IDs, scene tag, i18n title/body keys, display duration)
-  - `src/game/core/SaveManager.ts` (add `seenMechanicHints: string[]` with `[]` default in `createDefaultSaveData` & backward-compatible `migrateAndNormalize`)
-  - `src/game/core/Snapshot.ts` & `src/game/core/SnapshotBuilder.ts` (expose `activeMechanicHint: { id: MechanicHintId; remainingSec: number } | null`)
-  - `src/game/core/KitchenController.ts` & `src/game/core/DungeonSessionController.ts` (trigger hooks)
-  - `src/game/core/GameEngine.ts` (surgical glue ONLY via grep + ±60-line reads: tick timer, `dismissMechanicHint()`, wire triggers)
-  - `src/game/core/mechanicHints.test.ts` (new: unit tests)
-  - `AGENTS.md` (add `mechanicHints.test.ts` to Save/core test map line per Section 5)
-- **Target 5 Hint IDs & First-Time Triggers**:
-  1. `manual_pot_pickup` — First time a cooked dish sits ready in a pot in Kitchen.
-  2. `critic_cook_priority` — First time Gourmet Critic arrives while kitchen has queued/cookable dishes.
-  3. `side_room_bounty` — First time player enters a side chamber (treasure / curio / lair) in Dungeon.
-  4. `trophy_cook_resonance` — First time player unlocks their first trophy (or opens kitchen with >= 1 trophy).
-  5. `harvest_rush` — First time Harvest Rush / urgent sprint phase activates in a run.
-- **Requirements**:
-  - Queue at most 1 active hint at a time (FIFO queue for simultaneous triggers), auto-dismiss after 6.5s, and support manual `dismissMechanicHint()`.
-  - Mark hint ID as seen in `SaveData.seenMechanicHints` immediately on display (and mark save dirty) so it never repeats across reloads.
-  - Zero changes to existing save validity, `saveBackup.test.ts`, or gameplay balance.
+  - `src/data/weapons.ts` (add `WEAPON_MASTERY_THRESHOLDS`, `getWeaponMastery(kills)`, `computeWeaponMasteryBonuses(weaponKillCounts)`)
+  - `src/data/index.ts` (re-export new mastery types/helpers if barrel-exported)
+  - `src/game/core/SaveManager.ts` (add `weaponKillCounts: Record<string, number>` defaulting to `{}` in `createDefaultSaveData` & backward-compatible `migrateAndNormalize`)
+  - `src/game/core/Snapshot.ts` & `src/game/core/SnapshotBuilder.ts` (expose `weaponKillCounts` and cached `weaponMasteryBonuses` using the existing low-frequency reference-reuse pattern)
+  - `src/game/systems/combatFormulas.ts` (accept optional weapon mastery damage/range bonus with default `0` so all existing callers stay unchanged)
+  - `src/game/core/DungeonSessionController.ts` & `src/game/core/GameEngine.ts` (surgical grep + ±60-line reads ONLY: increment `saveData.weaponKillCounts[equippedWeaponId]` on enemy/boss kills, pass mastery bonuses into combat stats, emit brief notice when a weapon hits a new ★ tier)
+  - `src/game/systems/weaponMastery.test.ts` (new focused unit test)
+  - `AGENTS.md` (add `weaponMastery.test.ts` to Combat/weapons test map line per Section 5)
+- **Design & Balance Rules**:
+  - **Star thresholds** (per weapon, total enemies + bosses defeated while equipped): `1★ = 40`, `2★ = 150`, `3★ = 360`.
+  - **Global passive resonance** (all unlocked & earned stars stack globally across all 6 weapons, max 18★): `+1%` attack damage per ★ (max `+18%`) and `+1.5%` attack range per 3★ weapon mastered (max `+9%`).
+  - **Zero regression at 0 kills**: When `weaponKillCounts` is empty (`{}`), bonuses are strictly `0`, preserving all existing `economyBalance.test.ts`, `weapons.test.ts`, and `v1baseline.test.ts` assertions.
 - **Forbidden**: Do NOT touch `src/ui/*`, `src/data/i18n.ts`, `CombatSystem.ts`, `CookingSystem.ts`, or `SoundManager.ts`.
 - **Local Verification**:
   - `npx tsc --noEmit`
-  - `npx biome check src/data/mechanicHints.ts src/game/core/SaveManager.ts src/game/core/Snapshot.ts src/game/core/SnapshotBuilder.ts src/game/core/KitchenController.ts src/game/core/DungeonSessionController.ts src/game/core/GameEngine.ts src/game/core/mechanicHints.test.ts`
-  - `npx vitest run src/game/core/mechanicHints.test.ts src/game/core/saveBackup.test.ts src/game/core/architectureOptimizations.test.ts --reporter=dot`
+  - `npx biome check src/data/weapons.ts src/data/index.ts src/game/core/SaveManager.ts src/game/core/Snapshot.ts src/game/core/SnapshotBuilder.ts src/game/systems/combatFormulas.ts src/game/core/DungeonSessionController.ts src/game/core/GameEngine.ts src/game/systems/weaponMastery.test.ts`
+  - `npx vitest run src/game/systems/weaponMastery.test.ts src/game/systems/weapons.test.ts src/game/core/saveBackup.test.ts src/game/core/architectureOptimizations.test.ts --reporter=dot`
 
 ---
 
-## Session 1B: One-Time Mechanic Hints — Toast UI & Bilingual Copy
-- **Goal**: Render `snapshot.activeMechanicHint` as a compact, non-blocking, tap-to-dismiss bubble matching existing parchment/wood HUD style on desktop and mobile.
+## Session 1B: 6-Weapon Mastery (1–3★) — Weapon Rack & Quickbar UI
+- **Goal**: Display each weapon's 1–3★ mastery frame/badge, kill progress bar, and total global mastery bonus in the Weapon Rack (`TrophyCabinetModal`) and compact star indicators on the Biome Select weapon quickbar.
 - **Allowed Files (Scope Guard)**:
-  - `src/ui/hud/MechanicHintToast.tsx` (new, `React.memo`, modeled on `src/ui/hud/AchievementToast.tsx`)
-  - `src/ui/HUD.tsx` (mount `MechanicHintToast`, pass `onDismissMechanicHint`)
-  - `src/App.tsx` (only if wiring `onDismissMechanicHint={() => engine.dismissMechanicHint()}` to `<HUD />` is needed)
-  - `src/data/i18n.ts` (add concise `zh` and `en` title + 1-line tip keys for all 5 hint IDs)
-- **Requirements**:
-  - Must NOT block movement/joystick/action buttons (`pointer-events-none` container, `pointer-events-auto` only on the compact toast pill to tap-dismiss).
-  - Position cleanly so it never overlaps `BossHealthBar`, `GourmetCriticCard`, `TouchJoystick`, or `AchievementToast`.
-  - Add stable `data-testid="mechanic-hint-toast"` for future E2E checks.
-- **Forbidden**: Do NOT touch `src/game/*` or other modals.
+  - `src/ui/TrophyCabinetModal.tsx` (Weapons tab `⚔️ 兵器架` ONLY: add 1–3★ Bronze/Silver/Gold badge, kill progress `kills / nextThreshold`, and compact header summary of total stars `X/18 ★` + active global bonus; keep existing `data-testid` attributes and gamepad focus order intact)
+  - `src/ui/BiomeSelectModal.tsx` (optional tiny ★ overlay pill on `quick-weapon-*` buttons ONLY)
+  - `src/data/i18n.ts` (add minimal `zh`/`en` labels if needed)
+- **Layout & E2E Guardrails**:
+  - **Mobile 844x390 guard**: In `BiomeSelectModal`, `headerBox.height` MUST remain `<= 56px` (`e2e/mobile.spec.ts` asserts this strictly), and all 6 weapon images in `weapon-arsenal-panel` must remain intact (`imgs.length === 6` in `e2e/kitchen-systems.spec.ts`).
+  - Add `data-testid="weapon-mastery-summary"` and `data-testid="weapon-mastery-badge-${weaponId}"`.
+- **Forbidden**: Do NOT touch `src/game/*` or trophy tab layout.
 - **Local Verification**:
   - `npx tsc --noEmit`
-  - `npx biome check src/ui/hud/MechanicHintToast.tsx src/ui/HUD.tsx src/App.tsx src/data/i18n.ts`
+  - `npx biome check src/ui/TrophyCabinetModal.tsx src/ui/BiomeSelectModal.tsx src/data/i18n.ts`
   - `npx vitest run src/game/core/mobileOptimizations.test.ts --reporter=dot`
 
 ---
 
-## Session 2A: Post-B8 Daily Seeded Challenge — Core Engine, Save & Unit Tests
-- **Goal**: Add a deterministic post-game Daily Challenge mode unlocked after clearing Biome 8, reusing existing biomes, 6 balanced weapons, and run loop with zero changes to `CombatSystem.ts`.
+## Session 2A: Per-Run Damage Breakdown — Zero-Alloc Combat Telemetry & Snapshot
+- **Goal**: Track per-run damage dealt across 4 clean categories (`basic`, `signature`, `blessing`, `other`) with zero per-frame object allocations and expose the final breakdown in `Snapshot` / run result summary.
 - **Allowed Files (Scope Guard)**:
-  - `src/game/core/DailyChallenge.ts` (new pure module: UTC `YYYY-MM-DD` date key, deterministic FNV-1a + Mulberry32 PRNG, daily spec builder, score formula)
-  - `src/game/core/SaveManager.ts` (add optional backward-compatible `dailyChallenge` record: `lastCompletedDate`, `streak`, `totalClears`, `bestScores` capped to latest 14 dates)
-  - `src/game/core/Snapshot.ts` & `src/game/core/SnapshotBuilder.ts` (expose `dailyChallengeStatus` summary + `activeDailyChallenge` run metadata)
-  - `src/game/core/DungeonSessionController.ts` (support seeded daily run entry, modifier application via existing run/player/timer/reward multipliers, first-clear daily bounty, score calculation, and restoring previous equipped weapon on run exit)
-  - `src/game/core/GameEngine.ts` (surgical facade `enterDailyChallenge(dateKey?: string)` via grep + ±60-line reads)
-  - `src/game/core/dailyChallenge.test.ts` (new: unit tests)
-  - `AGENTS.md` (add `dailyChallenge.test.ts` to Save/core test map line per Section 5)
-- **Daily Spec Design (Pure & Deterministic)**:
-  - Same `YYYY-MM-DD` always yields the exact same `{ dateKey, seed, biomeId, weaponId, modifierId }` across devices.
-  - 3 lightweight run-level modifiers (implemented purely via existing timer/reward/stat scaling without modifying `CombatSystem.ts` internals):
-    1. `swift_service`: -15% run timer, +30% run score & gold.
-    2. `rich_harvest`: +20% enemy HP, +1 bonus Spice + extra ingredient drop weight.
-    3. `iron_palate`: -20% player max HP, +20% attack damage & +25% score.
-  - **Unlock Rule**: Unlocked once Biome 8 is cleared (check existing B8 clear / unlocked-all-biomes state in `SaveData`).
-  - **Loadout Safety**: Temporarily equip the daily `weaponId` for the run and always restore the player's previously equipped weapon when returning to Kitchen/Result (even on defeat or early exit).
-  - **Rewards**: First clear per `dateKey` grants a modest daily bonus (e.g., +3 Green Gems & +1 Spice) and increments `streak` (resets to 1 if previous `lastCompletedDate` is not yesterday); repeat clears on the same day update `bestScores[dateKey]` without re-granting currency.
-- **Forbidden**: Do NOT touch `src/ui/*`, `src/data/i18n.ts`, `CombatSystem.ts`, `CookingSystem.ts`, or `SoundManager.ts`.
+  - `src/game/core/Snapshot.ts` & `src/game/core/SnapshotBuilder.ts` (add `RunDamageBreakdown` type `{ basic: number; signature: number; blessing: number; other: number; total: number }` to run result / snapshot)
+  - `src/game/systems/CombatSystem.ts` (surgical grep + ±60-line reads ONLY: hold a pre-allocated mutable `damageBreakdown` accumulator, increment in central enemy/boss damage helper(s) by source category, expose `getDamageBreakdown()` and `resetDamageBreakdown()`)
+  - `src/game/systems/SignatureSkillSystem.ts` (surgical grep + ±60-line reads ONLY if signature skill hits apply damage directly rather than through `CombatSystem`)
+  - `src/game/core/DungeonSessionController.ts` & `src/game/core/GameEngine.ts` (surgical grep + ±60-line reads ONLY: reset breakdown on dungeon entry and freeze final numbers into the run settlement summary)
+  - `src/game/systems/damageBreakdown.test.ts` (new focused unit test)
+  - `AGENTS.md` (add `damageBreakdown.test.ts` to Combat test map line per Section 5)
+- **Requirements**:
+  - **4 buckets**:
+    1. `basic`: Primary weapon slashes/thrusts/whirlwinds & weapon passive hits.
+    2. `signature`: The 4 signature skills (Chain Lightning, Rolling Pin, Schnitzel Hammer, Spinning Spatulas).
+    3. `blessing`: Stove blessing & dual-blessing synergy proc damage (burn, lightning proc, nova, etc.).
+    4. `other`: Any remaining direct/misc damage source.
+  - Count actual post-mitigation positive damage dealt to enemies & bosses (clamped to enemy remaining HP or actual damage applied consistently, integers via `Math.round` on readout so `total === basic + signature + blessing + other`).
+  - Zero per-hit heap allocations and zero changes to damage formulas or combat balance.
+- **Forbidden**: Do NOT touch `src/ui/*`, `src/data/*`, `CookingSystem.ts`, or `SoundManager.ts`.
 - **Local Verification**:
   - `npx tsc --noEmit`
-  - `npx biome check src/game/core/DailyChallenge.ts src/game/core/SaveManager.ts src/game/core/Snapshot.ts src/game/core/SnapshotBuilder.ts src/game/core/DungeonSessionController.ts src/game/core/GameEngine.ts src/game/core/dailyChallenge.test.ts`
-  - `npx vitest run src/game/core/dailyChallenge.test.ts src/game/core/saveBackup.test.ts src/game/core/runloop.test.ts --reporter=dot`
+  - `npx biome check src/game/core/Snapshot.ts src/game/core/SnapshotBuilder.ts src/game/systems/CombatSystem.ts src/game/systems/SignatureSkillSystem.ts src/game/core/DungeonSessionController.ts src/game/core/GameEngine.ts src/game/systems/damageBreakdown.test.ts`
+  - `npx vitest run src/game/systems/damageBreakdown.test.ts src/game/systems/combat.test.ts src/game/systems/blessingAndBoss.test.ts --reporter=dot`
 
 ---
 
-## Session 2B: Post-B8 Daily Seeded Challenge — Entry UI, HUD Badge & Result Screen
-- **Goal**: Surface the Daily Challenge in the UI after Biome 8 clear, show active run badge in Dungeon HUD, and display score/streak/first-clear reward on ResultScreen.
+## Session 2B: Per-Run Damage Breakdown — Compact ResultScreen Recap Bar
+- **Goal**: Display a sleek, single-glance damage breakdown bar and MVP damage source tag on `ResultScreen.tsx` without crowding mobile viewports or breaking existing ResultScreen tests.
 - **Allowed Files (Scope Guard)**:
-  - `src/ui/ModalHost.tsx` (pass `onEnterDailyChallenge={() => engine.enterDailyChallenge()}` to `BiomeSelectModal` and `EndingModal`)
-  - `src/ui/BiomeSelectModal.tsx` (render compact "Daily Challenge" card at top when unlocked: date, seed tag, biome, assigned weapon, modifier, streak, completed/rewarded state, focusable Start button compatible with existing gamepad spatial nav)
-  - `src/ui/EndingModal.tsx` (add 1-line notice that Daily Challenge is now unlocked in the Biome Portal)
-  - `src/ui/hud/DungeonHUD.tsx` (render compact `DAILY` pill + modifier label when `snapshot.activeDailyChallenge` is non-null)
-  - `src/ui/ResultScreen.tsx` (show Daily Challenge score, best score, streak, and first-clear reward badge when the finished run was a Daily Challenge)
-  - `src/data/i18n.ts` (add bilingual `zh`/`en` strings for Daily Challenge title, 3 modifiers, streak, score, and unlocked notice)
+  - `src/ui/ResultScreen.tsx`
+  - `src/data/i18n.ts` (add concise `zh`/`en` labels for breakdown title, 4 buckets, and MVP tag)
 - **Requirements**:
-  - Keep `BiomeSelectModal` and `DungeonHUD` mobile-friendly (compact landscape + portrait safe, no overlap).
-  - Do not display the Daily Challenge entry card before Biome 8 is cleared (avoid spoiling late biomes/weapons for new players).
-  - Add `data-testid="daily-challenge-card"` and `data-testid="daily-challenge-start-btn"`.
-- **Forbidden**: Do NOT touch `src/game/*` or `src/data/*.ts` other than `src/data/i18n.ts`.
+  - Render only when `breakdown && breakdown.total > 0`.
+  - Keep it ultra-compact: 1 slim rounded multi-segment horizontal bar (distinct colors for Basic / Signature / Blessing / Other) + 1 compact wrapping legend row showing `icon + label + % + formatNumber(amount)` + MVP highlight on the top source.
+  - Must fit cleanly on both desktop (`1280x720`) and mobile landscape (`844x390`) without pushing the Return to Kitchen button off-screen or altering gamepad navigation / Spacebar settlement shortcut.
+  - Add `data-testid="result-damage-breakdown"`.
+- **Forbidden**: Do NOT touch `src/game/*`, `src/ui/ModalHost.tsx`, or other modals.
 - **Local Verification**:
   - `npx tsc --noEmit`
-  - `npx biome check src/ui/ModalHost.tsx src/ui/BiomeSelectModal.tsx src/ui/EndingModal.tsx src/ui/hud/DungeonHUD.tsx src/ui/ResultScreen.tsx src/data/i18n.ts`
+  - `npx biome check src/ui/ResultScreen.tsx src/data/i18n.ts`
   - `npm run build`
   - `npx playwright test e2e/boot.spec.ts --reporter=line`
