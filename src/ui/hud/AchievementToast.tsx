@@ -179,14 +179,18 @@ export const AchievementToast = memo(function AchievementToast({
           className={`pointer-events-none fixed right-0 left-0 z-30 flex flex-col items-center gap-1 px-4 ${
             scene === 'dungeon'
               ? isCompactLandscape
-                ? 'bottom-[max(1.75rem,calc(env(safe-area-inset-bottom)+1.5rem))]'
+                ? hasSignatureSkills
+                  ? 'bottom-[max(3.3rem,calc(env(safe-area-inset-bottom)+3.1rem))]'
+                  : 'bottom-[max(0.85rem,calc(env(safe-area-inset-bottom)+0.65rem))]'
                 : isTouchDevice
-                  ? 'bottom-[max(2.35rem,calc(env(safe-area-inset-bottom)+2.1rem))]'
+                  ? hasSignatureSkills
+                    ? 'bottom-[max(3.6rem,calc(env(safe-area-inset-bottom)+3.35rem))]'
+                    : 'bottom-[max(1.25rem,calc(env(safe-area-inset-bottom)+1rem))]'
                   : hasSignatureSkills
                     ? 'bottom-[4.75rem]'
                     : 'bottom-4'
               : isTouchDevice || isCompactLandscape
-                ? 'top-[max(5.2rem,calc(env(safe-area-inset-top)+4.9rem))]'
+                ? 'top-[max(5.5rem,calc(env(safe-area-inset-top)+5.2rem))]'
                 : 'bottom-11'
           }`}
         >
@@ -195,7 +199,7 @@ export const AchievementToast = memo(function AchievementToast({
               data-testid="onboarding-banner"
               className={`max-w-[min(90vw,34rem)] rounded-full px-3.5 py-0.5 text-center text-[11px] font-black shadow-md sm:px-4 sm:py-1 sm:text-xs ${
                 scene === 'dungeon'
-                  ? 'border border-amber-400/50 bg-[#1c1009]/58 text-amber-100 backdrop-blur-[2px]'
+                  ? 'border border-amber-400/50 bg-[#1c1009]/68 text-amber-100 backdrop-blur-[2px]'
                   : 'ck-parchment border-2 border-[#d97706] text-[#78350f]'
               }`}
             >
@@ -208,7 +212,7 @@ export const AchievementToast = memo(function AchievementToast({
               data-testid="ui-notice"
               className={`max-w-[min(90vw,34rem)] rounded-xl px-3.5 py-1 text-center text-[11px] font-bold shadow-md sm:px-4 sm:py-1.5 sm:text-xs ${
                 scene === 'dungeon'
-                  ? 'border border-amber-400/45 bg-[#1c1009]/58 text-amber-100 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] backdrop-blur-[2px]'
+                  ? 'border border-amber-400/45 bg-[#1c1009]/72 text-amber-100 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] backdrop-blur-[2px]'
                   : 'ck-parchment text-[#3b200c]'
               }`}
             >
@@ -227,7 +231,8 @@ export const AchievementToast = memo(function AchievementToast({
                 : nearbyInteractable.promptZh}
             </div>
           )}
-          {nearbyInteractable && isTouchDevice && onInteract && (
+          {/* On touch devices, TouchJoystick renders the dedicated thumb Interact medallion; keep interact-prompt only as a non-kitchen fallback */}
+          {nearbyInteractable && isTouchDevice && scene !== 'kitchen' && onInteract && (
             <button
               type="button"
               data-testid="interact-prompt"

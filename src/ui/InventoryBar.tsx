@@ -7,6 +7,7 @@ import {
   RECIPES_BY_ID,
 } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
+import { HudBackpackIcon } from './hud/HudIcons';
 
 interface InventoryBarProps {
   readonly snapshot: ReadonlyGameSnapshot;
@@ -14,6 +15,8 @@ interface InventoryBarProps {
   readonly isCompactLandscape?: boolean;
   /** When true in mobile kitchen, renders as a relative flex item inside HUD's shared top-center bar. */
   readonly inlineKitchenPill?: boolean;
+  /** When true in mobile dungeon, renders inside DungeonHUD's right-rail flex column below the minimap. */
+  readonly inlineDungeonPill?: boolean;
 }
 
 function shallowRecordEqual(
@@ -41,6 +44,7 @@ export const InventoryBar = memo(
     isTouchDevice = false,
     isCompactLandscape = false,
     inlineKitchenPill = false,
+    inlineDungeonPill = false,
   }: InventoryBarProps) {
     const [drawerOpen, setDrawerOpen] = useState(false);
 
@@ -75,24 +79,29 @@ export const InventoryBar = memo(
         <div
           data-testid="inventory-bar"
           className={`pointer-events-auto flex flex-col ${
-            isDungeon
-              ? 'fixed top-[max(5.35rem,calc(env(safe-area-inset-top)+5.15rem))] right-[max(0.5rem,env(safe-area-inset-right))] z-30 items-end'
-              : inlineKitchenPill
-                ? 'relative z-30 shrink-0 items-center'
-                : 'fixed top-[max(3.15rem,calc(env(safe-area-inset-top)+2.85rem))] left-1/2 z-30 -translate-x-1/2 items-center'
+            inlineDungeonPill
+              ? 'relative z-30 shrink-0 items-end'
+              : isDungeon
+                ? 'fixed top-[max(5.55rem,calc(env(safe-area-inset-top)+5.35rem))] right-[max(0.5rem,env(safe-area-inset-right))] z-30 items-end'
+                : inlineKitchenPill
+                  ? 'relative z-30 shrink-0 items-center'
+                  : 'fixed top-[max(3.35rem,calc(env(safe-area-inset-top)+3.05rem))] left-1/2 z-30 -translate-x-1/2 items-center'
           }`}
         >
           <button
             type="button"
             data-testid="inventory-toggle-btn"
             onClick={() => setDrawerOpen((prev) => !prev)}
-            className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-2 border-[#3b2314] bg-[#1e1513]/78 px-2.5 py-1 font-mono text-[11px] font-black text-amber-100 shadow-md backdrop-blur-xs transition active:scale-95"
+            className="flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-2 border-[#3b2314] bg-[#1e1513]/82 px-2.5 font-mono text-[11.5px] font-black text-amber-100 shadow-md backdrop-blur-xs transition active:scale-95"
             aria-expanded={drawerOpen}
             title={locale === 'en' ? 'Toggle Pantry / Bag' : '点击展开或收起背包'}
           >
-            <span>🎒 {totalIngredients}</span>
+            <span className="inline-flex items-center gap-1 tabular-nums">
+              <HudBackpackIcon className="h-3.5 w-3.5 shrink-0" />
+              <span>{totalIngredients}</span>
+            </span>
             {totalDishes > 0 && (
-              <span className="border-l border-amber-200/30 pl-1.5 text-amber-300">
+              <span className="border-l border-amber-200/30 pl-1.5 text-amber-300 tabular-nums">
                 🍲 {totalDishes}
                 {snapshot.cooking.seasonedDishCount > 0 ? '✨' : ''}
               </span>
@@ -104,7 +113,11 @@ export const InventoryBar = memo(
             <div
               data-testid="inventory-popover"
               className={`${
-                inlineKitchenPill ? 'absolute top-full left-1/2 -translate-x-1/2' : ''
+                inlineKitchenPill
+                  ? 'absolute top-full left-1/2 -translate-x-1/2'
+                  : inlineDungeonPill
+                    ? 'absolute top-full right-0'
+                    : ''
               } mt-1.5 flex max-h-[52dvh] w-max max-w-[78vw] flex-col gap-1.5 overflow-y-auto rounded-2xl border-2 border-[#4a2d19] bg-[#1b120d]/92 p-2.5 text-xs shadow-2xl backdrop-blur-sm`}
             >
               {dishEntries.length > 0 && (

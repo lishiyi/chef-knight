@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import { ACHIEVEMENTS, type ControlMode, type Locale, t } from '@/data';
+import { HudFullscreenIcon, HudSettingsIcon, HudTrophyIcon } from './HudIcons';
 
 const CONTROL_MODE_CYCLE: Record<
   ControlMode,
@@ -66,9 +67,14 @@ export const UtilityControls = memo(function UtilityControls({
   const isKitchenSize = size === 'kitchen';
   const btnPad = isKitchenSize
     ? isCompactLandscape
-      ? 'px-1.5 py-1 text-[11px]'
+      ? 'h-8 px-2 text-xs'
       : 'px-2.5 py-1.5 text-xs'
-    : 'px-2 py-1 text-xs';
+    : isCompactLandscape
+      ? 'h-8 px-2 text-xs'
+      : 'px-2 py-1 text-xs';
+  const iconSquareCls = isCompactLandscape
+    ? 'flex h-8 w-8 items-center justify-center p-0'
+    : `flex items-center justify-center ${btnPad}`;
   const modeInfo = CONTROL_MODE_CYCLE[controlMode];
 
   return (
@@ -78,10 +84,18 @@ export const UtilityControls = memo(function UtilityControls({
           type="button"
           data-testid="hud-achievements-btn"
           onClick={onOpenAchievements}
-          className={`ck-wood-btn shrink-0 whitespace-nowrap rounded-xl font-mono font-bold text-amber-200 ${btnPad}`}
+          className={`ck-wood-btn shrink-0 whitespace-nowrap rounded-xl font-mono font-bold text-amber-200 ${
+            isCompactLandscape ? iconSquareCls : `flex items-center gap-1 ${btnPad}`
+          }`}
           title={t(locale, 'hud_achievements')}
+          aria-label={t(locale, 'hud_achievements')}
         >
-          {isCompactLandscape ? '🏆' : `🏆 ${unlockedAchievementCount}/${ACHIEVEMENTS.length}`}
+          <HudTrophyIcon className="h-[17px] w-[17px] shrink-0" />
+          {!isCompactLandscape && (
+            <span>
+              {unlockedAchievementCount}/{ACHIEVEMENTS.length}
+            </span>
+          )}
         </button>
       )}
 
@@ -89,10 +103,11 @@ export const UtilityControls = memo(function UtilityControls({
         type="button"
         data-testid="hud-settings-btn"
         onClick={onOpenSettings}
-        className={`ck-wood-btn shrink-0 rounded-xl font-bold ${btnPad}`}
+        className={`ck-wood-btn shrink-0 rounded-xl font-bold ${iconSquareCls}`}
         title={t(locale, 'hud_settings')}
+        aria-label={t(locale, 'hud_settings')}
       >
-        ⚙️
+        <HudSettingsIcon className="h-[17px] w-[17px] shrink-0" />
       </button>
 
       {canFullscreen && onToggleFullscreen && (
@@ -100,11 +115,11 @@ export const UtilityControls = memo(function UtilityControls({
           type="button"
           data-testid="hud-fullscreen-btn"
           onClick={onToggleFullscreen}
-          className={`ck-wood-btn shrink-0 rounded-xl font-bold ${btnPad}`}
+          className={`ck-wood-btn shrink-0 rounded-xl font-bold ${iconSquareCls}`}
           title={isFullscreen ? t(locale, 'hud_exit_fullscreen') : t(locale, 'hud_fullscreen')}
           aria-label={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
         >
-          {isFullscreen ? '🗗' : '⛶'}
+          <HudFullscreenIcon isFullscreen={isFullscreen} className="h-4 w-4 shrink-0" />
         </button>
       )}
 
@@ -139,7 +154,7 @@ export const UtilityControls = memo(function UtilityControls({
         data-testid="hud-mute-btn"
         data-muted={muted ? 'true' : 'false'}
         onClick={onToggleMuted}
-        className={`flex shrink-0 items-center justify-center rounded-xl ${btnPad} ${
+        className={`shrink-0 rounded-xl ${iconSquareCls} ${
           muted ? 'ck-crimson-btn' : 'ck-wood-btn'
         }`}
         title={t(locale, 'settings_mute')}
@@ -148,7 +163,7 @@ export const UtilityControls = memo(function UtilityControls({
         {muted ? (
           <svg
             viewBox="0 0 20 20"
-            className="h-4 w-4"
+            className="h-[17px] w-[17px]"
             fill="none"
             stroke="currentColor"
             strokeWidth="2.1"
@@ -161,7 +176,7 @@ export const UtilityControls = memo(function UtilityControls({
         ) : (
           <svg
             viewBox="0 0 20 20"
-            className="h-4 w-4 text-amber-200"
+            className="h-[17px] w-[17px] text-amber-200"
             fill="none"
             stroke="currentColor"
             strokeWidth="2.1"

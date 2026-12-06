@@ -17,7 +17,9 @@ import {
   t,
 } from '@/data';
 import type { GameSceneState, ReadonlyGameSnapshot } from '@/game/core';
+import { InventoryBar } from '../InventoryBar';
 import { BossHealthBar } from './BossHealthBar';
+import { HudAutoBladeIcon, HudPauseIcon, HudReturnKitchenIcon, HudScrollIcon } from './HudIcons';
 
 const SIGNATURE_LABELS: Record<SignatureSkillId, string> = {
   chain_lightning: '连锁闪电',
@@ -64,12 +66,14 @@ export const DungeonHUD = memo(function DungeonHUD({
   const runIngredients = Object.entries(snapshot.run.collectedIngredients).filter(
     ([, qty]) => qty > 0,
   );
+  const showMinimap = snapshot.run.roomMap.rooms.length > 1;
+  const showInlineDungeonBag = isTouchDevice || isCompactLandscape;
 
   return (
     <>
       <header
         className={`ck-safe-top ck-safe-sides pointer-events-none fixed top-0 left-0 z-30 flex items-start justify-between gap-1.5 transition-[right] ${
-          isCompactLandscape ? 'py-1' : 'gap-2 px-3 py-2'
+          isCompactLandscape ? 'py-1.5' : 'gap-2 px-3 py-2'
         } ${debugOpen ? 'right-[21.5rem]' : 'right-0'}`}
       >
         {/* Top-Left: Square Wooden Chef Portrait + Chef-Hat HP Pips + Brass Stopwatch Timer */}
@@ -142,7 +146,7 @@ export const DungeonHUD = memo(function DungeonHUD({
                 />
               </div>
               <span
-                className={`w-10 font-mono font-black drop-shadow sm:w-11 ${
+                className={`w-10 font-mono font-black tabular-nums drop-shadow sm:w-11 ${
                   isCompactLandscape ? 'text-[11px]' : 'text-xs'
                 } ${lowTime ? 'text-rose-400' : 'text-amber-100'}`}
               >
@@ -152,18 +156,18 @@ export const DungeonHUD = memo(function DungeonHUD({
           </div>
         </div>
 
-        {/* Top-Right: Strictly Single-Row Floor Quota + Compact Controls (never wraps onto top-right Bag badge!) */}
+        {/* Top-Right: Strictly Single-Row Floor Quota + Unified 32px Hand-Inked Controls */}
         <div className="pointer-events-auto flex min-w-0 flex-col items-end">
           <div
             data-testid="dungeon-top-actions"
             className={`flex max-w-full flex-nowrap items-center justify-end overflow-x-auto ${
-              isCompactLandscape ? 'gap-1' : 'gap-2'
+              isCompactLandscape ? 'gap-1.5' : 'gap-2'
             }`}
           >
             <div
               data-testid="hud-kills"
               className={`flex shrink-0 items-center whitespace-nowrap rounded-xl border-2 border-[#2b180c] bg-[#1e1513]/90 ${
-                isCompactLandscape ? 'gap-1 px-1.5 py-0.5' : 'gap-2 px-2.5 py-1'
+                isCompactLandscape ? 'h-8 gap-1.5 px-2' : 'gap-2 px-2.5 py-1'
               }`}
             >
               {snapshot.run.bossDefeated ? (
@@ -210,7 +214,7 @@ export const DungeonHUD = memo(function DungeonHUD({
                       }}
                     />
                   </div>
-                  <span className="font-mono text-[10px] font-black text-lime-200 sm:text-[11px]">
+                  <span className="font-mono text-[11px] font-black text-lime-200 tabular-nums">
                     {snapshot.run.layerKills}/{snapshot.run.layerKillTarget}
                   </span>
                 </>
@@ -223,32 +227,37 @@ export const DungeonHUD = memo(function DungeonHUD({
             <button
               type="button"
               onClick={() => onSetAutoAttack(!snapshot.autoAttack)}
-              className={`shrink-0 whitespace-nowrap rounded-xl px-2 py-1 text-xs font-bold ${
-                snapshot.autoAttack ? 'ck-gold-btn' : 'ck-wood-btn'
-              }`}
+              className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl font-black ${
+                isCompactLandscape ? 'h-8 px-2 text-xs' : 'px-2 py-1 text-xs font-bold'
+              } ${snapshot.autoAttack ? 'ck-gold-btn' : 'ck-wood-btn opacity-80'}`}
               title="开启后将按攻速自动挥砍"
+              aria-pressed={snapshot.autoAttack}
             >
-              🔪{' '}
-              {isCompactLandscape
-                ? snapshot.autoAttack
-                  ? '开'
-                  : '关'
-                : `自动: ${snapshot.autoAttack ? '开' : '关'}`}
+              <HudAutoBladeIcon className="h-4 w-4 shrink-0" />
+              <span>
+                {isCompactLandscape ? '自动' : `自动: ${snapshot.autoAttack ? '开' : '关'}`}
+              </span>
             </button>
 
             <button
               type="button"
               data-testid="hud-quests-btn"
               onClick={onOpenQuests}
-              className={`relative shrink-0 whitespace-nowrap rounded-xl px-2 py-1 text-xs font-bold ${
-                snapshot.claimableQuestCount > 0 ? 'ck-crimson-btn' : 'ck-wood-btn'
-              }`}
+              className={`relative flex shrink-0 items-center justify-center whitespace-nowrap rounded-xl font-bold ${
+                isCompactLandscape
+                  ? snapshot.claimableQuestCount > 0
+                    ? 'h-8 gap-1 px-2 text-xs'
+                    : 'h-8 w-8 p-0 text-xs'
+                  : 'gap-1 px-2 py-1 text-xs'
+              } ${snapshot.claimableQuestCount > 0 ? 'ck-crimson-btn' : 'ck-wood-btn'}`}
+              title="委托任务"
+              aria-label="委托任务"
             >
-              📜
+              <HudScrollIcon className="h-[17px] w-[17px] shrink-0" />
               {snapshot.claimableQuestCount > 0 && (
                 <span
                   data-testid="hud-quests-badge"
-                  className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full border border-[#4c0519] bg-amber-300 px-1 font-mono text-[10px] font-black text-[#4c0519]"
+                  className="inline-flex h-4 min-w-4 items-center justify-center rounded-full border border-[#4c0519] bg-amber-300 px-1 font-mono text-[10px] font-black text-[#4c0519] tabular-nums"
                 >
                   {snapshot.claimableQuestCount}
                 </span>
@@ -259,11 +268,13 @@ export const DungeonHUD = memo(function DungeonHUD({
               type="button"
               data-testid="hud-pause-btn"
               onClick={onPauseDungeon}
-              className="ck-wood-btn shrink-0 rounded-xl px-2 py-1 text-xs font-bold"
+              className={`ck-wood-btn flex shrink-0 items-center justify-center rounded-xl font-bold ${
+                isCompactLandscape ? 'h-8 w-8 p-0' : 'px-2 py-1 text-xs'
+              }`}
               title={t(locale, 'hud_pause')}
               aria-label="Pause"
             >
-              ⏸️
+              <HudPauseIcon className="h-[17px] w-[17px] shrink-0" />
             </button>
 
             {utilityControls}
@@ -272,9 +283,14 @@ export const DungeonHUD = memo(function DungeonHUD({
               type="button"
               data-testid="hud-return-kitchen-btn"
               onClick={() => onGoToScene('kitchen')}
-              className="ck-wood-btn shrink-0 whitespace-nowrap rounded-xl px-2 py-1 text-xs font-bold"
+              aria-label="返回厨房"
+              title="返回厨房"
+              className={`ck-wood-btn flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl font-black ${
+                isCompactLandscape ? 'h-8 px-2 text-xs' : 'px-2 py-1 text-xs font-bold'
+              }`}
             >
-              🍲 {isCompactLandscape ? '' : '厨房'}
+              <HudReturnKitchenIcon className="h-4 w-4 shrink-0" />
+              <span>{isCompactLandscape ? '回厨' : '厨房'}</span>
             </button>
           </div>
         </div>
@@ -283,9 +299,9 @@ export const DungeonHUD = memo(function DungeonHUD({
       {/* Slim Horizontal Dungeon Status & Currency Strip tucked in the non-walkable top-wall band */}
       <aside
         data-testid="dungeon-status-strip"
-        className={`pointer-events-none fixed left-[max(0.5rem,env(safe-area-inset-left))] z-20 flex max-w-[calc(100vw-6.5rem)] flex-wrap items-center rounded-xl border border-[#3b2314]/85 bg-[#161113]/62 font-mono font-bold text-amber-100 backdrop-blur-[2px] ${
+        className={`pointer-events-none fixed left-[max(0.5rem,env(safe-area-inset-left))] z-20 flex max-w-[calc(100vw-6.5rem)] flex-wrap items-center rounded-xl border border-[#3b2314]/85 bg-[#161113]/65 font-mono font-bold text-amber-100 backdrop-blur-[2px] ${
           isCompactLandscape
-            ? 'top-[max(2.9rem,calc(env(safe-area-inset-top)+2.65rem))] gap-x-2 gap-y-0.5 px-2 py-0.5 text-[10px]'
+            ? 'top-[max(3.15rem,calc(env(safe-area-inset-top)+2.9rem))] gap-x-2 gap-y-0.5 px-2 py-0.5 text-[10.5px]'
             : 'top-[max(4.15rem,calc(env(safe-area-inset-top)+3.85rem))] gap-x-2.5 gap-y-1 px-2.5 py-1 text-[11px]'
         }`}
       >
@@ -447,107 +463,124 @@ export const DungeonHUD = memo(function DungeonHUD({
         )}
       </aside>
 
-      {/* Compact Adaptive Parchment Room Minimap (single-row 1×3 when only West/East side chambers exist) */}
-      {snapshot.run.roomMap.rooms.length > 1 &&
-        (() => {
-          const usedRows = ([-1, 0, 1] as const).filter((gy) =>
-            snapshot.run.roomMap.rooms.some((r) => r.gy === gy),
-          );
-          const rowsToRender = usedRows.length > 0 ? usedRows : ([0] as const);
-          const isSingleRow = rowsToRender.length === 1;
-          const cellSize = isCompactLandscape ? 'h-4 w-4 text-[9px]' : 'h-5 w-5 text-[11px]';
-          const renderRoomCell = (gx: -1 | 0 | 1, gy: -1 | 0 | 1) => {
-            const room = snapshot.run.roomMap.rooms.find((r) => r.gx === gx && r.gy === gy);
-            if (!room) {
-              return (
-                <div
-                  key={`${gx}_${gy}`}
-                  className={`${cellSize} rounded border border-amber-900/25 bg-[#1a100b]/35`}
-                  aria-hidden="true"
-                />
+      {/* Shared Top-Right Rail: Adaptive Minimap + Mobile Backpack Pill (flex-col guarantees zero overlap for 1–3 row minimaps) */}
+      {(showMinimap || showInlineDungeonBag) && (
+        <div
+          className={`pointer-events-none fixed z-25 flex flex-col items-end gap-1.5 ${
+            isCompactLandscape
+              ? 'top-[max(3.15rem,calc(env(safe-area-inset-top)+2.9rem))]'
+              : 'top-[max(4.15rem,calc(env(safe-area-inset-top)+3.85rem))]'
+          } ${debugOpen ? 'right-[22rem]' : 'right-[max(0.5rem,env(safe-area-inset-right))]'}`}
+        >
+          {showMinimap &&
+            (() => {
+              const usedRows = ([-1, 0, 1] as const).filter((gy) =>
+                snapshot.run.roomMap.rooms.some((r) => r.gy === gy),
               );
-            }
-            const icon = room.hasPortalOrBoss
-              ? snapshot.run.layerIndex === 4
-                ? '👑'
-                : '🌀'
-              : room.sealed
-                ? '✓'
-                : room.kind === 'hub'
-                  ? '⚔️'
-                  : room.kind === 'treasure'
-                    ? '🎁'
-                    : room.kind === 'curio'
-                      ? '✨'
-                      : '🥩';
-            return (
-              <div
-                key={room.id}
-                data-testid={`minimap-room-${room.id}`}
-                data-current={room.current ? 'true' : 'false'}
-                data-visited={room.visited ? 'true' : 'false'}
-                data-sealed={room.sealed ? 'true' : 'false'}
-                className={`flex items-center justify-center rounded border font-black leading-none ${cellSize} ${
-                  room.current
-                    ? 'border-amber-300 bg-amber-400/95 text-[#2b1507] shadow-[0_0_6px_rgba(251,191,36,0.9)]'
-                    : room.hasPortalOrBoss
-                      ? 'animate-pulse border-sky-300 bg-sky-500/45 text-sky-100'
-                      : room.sealed
-                        ? 'border-emerald-600/70 bg-emerald-950/80 text-emerald-300'
-                        : room.visited
-                          ? 'border-amber-600/80 bg-[#5c3d24]/90 text-amber-100'
-                          : 'border-amber-700/70 bg-[#2d1d14]/90 text-amber-200/85'
-                }`}
-              >
-                {icon}
-              </div>
-            );
-          };
+              const rowsToRender = usedRows.length > 0 ? usedRows : ([0] as const);
+              const isSingleRow = rowsToRender.length === 1;
+              const cellSize = isCompactLandscape ? 'h-4 w-4 text-[9px]' : 'h-5 w-5 text-[11px]';
+              const renderRoomCell = (gx: -1 | 0 | 1, gy: -1 | 0 | 1) => {
+                const room = snapshot.run.roomMap.rooms.find((r) => r.gx === gx && r.gy === gy);
+                if (!room) {
+                  return (
+                    <div
+                      key={`${gx}_${gy}`}
+                      className={`${cellSize} rounded border border-amber-900/25 bg-[#1a100b]/35`}
+                      aria-hidden="true"
+                    />
+                  );
+                }
+                const icon = room.hasPortalOrBoss
+                  ? snapshot.run.layerIndex === 4
+                    ? '👑'
+                    : '🌀'
+                  : room.sealed
+                    ? '✓'
+                    : room.kind === 'hub'
+                      ? '⚔️'
+                      : room.kind === 'treasure'
+                        ? '🎁'
+                        : room.kind === 'curio'
+                          ? '✨'
+                          : '🥩';
+                return (
+                  <div
+                    key={room.id}
+                    data-testid={`minimap-room-${room.id}`}
+                    data-current={room.current ? 'true' : 'false'}
+                    data-visited={room.visited ? 'true' : 'false'}
+                    data-sealed={room.sealed ? 'true' : 'false'}
+                    className={`flex items-center justify-center rounded border font-black leading-none ${cellSize} ${
+                      room.current
+                        ? 'border-amber-300 bg-amber-400/95 text-[#2b1507] shadow-[0_0_6px_rgba(251,191,36,0.9)]'
+                        : room.hasPortalOrBoss
+                          ? 'animate-pulse border-sky-300 bg-sky-500/45 text-sky-100'
+                          : room.sealed
+                            ? 'border-emerald-600/70 bg-emerald-950/80 text-emerald-300'
+                            : room.visited
+                              ? 'border-amber-600/80 bg-[#5c3d24]/90 text-amber-100'
+                              : 'border-amber-700/70 bg-[#2d1d14]/90 text-amber-200/85'
+                    }`}
+                  >
+                    {icon}
+                  </div>
+                );
+              };
 
-          const hasWest = snapshot.run.roomMap.rooms.some((r) => r.gx === -1 && r.gy === 0);
-          const hasEast = snapshot.run.roomMap.rooms.some((r) => r.gx === 1 && r.gy === 0);
+              const hasWest = snapshot.run.roomMap.rooms.some((r) => r.gx === -1 && r.gy === 0);
+              const hasEast = snapshot.run.roomMap.rooms.some((r) => r.gx === 1 && r.gy === 0);
 
-          return (
-            <aside
-              data-testid="hud-dungeon-minimap"
-              className={`pointer-events-none fixed z-20 flex flex-col items-center rounded-xl border-2 border-[#5c361a] bg-[#211510]/85 shadow-lg backdrop-blur-[2px] ${
-                isCompactLandscape
-                  ? 'top-[max(2.9rem,calc(env(safe-area-inset-top)+2.65rem))] gap-0.5 px-1 py-0.5'
-                  : 'top-[max(4.15rem,calc(env(safe-area-inset-top)+3.85rem))] gap-0.5 px-2 py-1'
-              } ${debugOpen ? 'right-[22rem]' : 'right-[max(0.5rem,env(safe-area-inset-right))]'}`}
-            >
-              {isSingleRow ? (
-                <div className={`flex items-center ${isCompactLandscape ? 'gap-px' : 'gap-0.5'}`}>
-                  {renderRoomCell(-1, 0)}
-                  <span
-                    className={`h-0.5 rounded-full ${isCompactLandscape ? 'w-1' : 'w-1.5'} ${hasWest ? 'bg-amber-400/75' : 'bg-transparent'}`}
-                    aria-hidden="true"
-                  />
-                  {renderRoomCell(0, 0)}
-                  <span
-                    className={`h-0.5 rounded-full ${isCompactLandscape ? 'w-1' : 'w-1.5'} ${hasEast ? 'bg-amber-400/75' : 'bg-transparent'}`}
-                    aria-hidden="true"
-                  />
-                  {renderRoomCell(1, 0)}
-                </div>
-              ) : (
-                <div className={`grid grid-cols-3 ${isCompactLandscape ? 'gap-0.5' : 'gap-1'}`}>
-                  {rowsToRender.flatMap((gy) =>
-                    ([-1, 0, 1] as const).map((gx) => renderRoomCell(gx, gy)),
+              return (
+                <aside
+                  data-testid="hud-dungeon-minimap"
+                  className={`pointer-events-none flex flex-col items-center rounded-xl border-2 border-[#5c361a] bg-[#211510]/85 shadow-lg backdrop-blur-[2px] ${
+                    isCompactLandscape ? 'gap-0.5 px-1.5 py-0.5' : 'gap-0.5 px-2 py-1'
+                  }`}
+                >
+                  {isSingleRow ? (
+                    <div
+                      className={`flex items-center ${isCompactLandscape ? 'gap-px' : 'gap-0.5'}`}
+                    >
+                      {renderRoomCell(-1, 0)}
+                      <span
+                        className={`h-0.5 rounded-full ${isCompactLandscape ? 'w-1' : 'w-1.5'} ${hasWest ? 'bg-amber-400/75' : 'bg-transparent'}`}
+                        aria-hidden="true"
+                      />
+                      {renderRoomCell(0, 0)}
+                      <span
+                        className={`h-0.5 rounded-full ${isCompactLandscape ? 'w-1' : 'w-1.5'} ${hasEast ? 'bg-amber-400/75' : 'bg-transparent'}`}
+                        aria-hidden="true"
+                      />
+                      {renderRoomCell(1, 0)}
+                    </div>
+                  ) : (
+                    <div className={`grid grid-cols-3 ${isCompactLandscape ? 'gap-0.5' : 'gap-1'}`}>
+                      {rowsToRender.flatMap((gy) =>
+                        ([-1, 0, 1] as const).map((gx) => renderRoomCell(gx, gy)),
+                      )}
+                    </div>
                   )}
-                </div>
-              )}
-              <div
-                data-testid="hud-current-room-label"
-                className={`max-w-[82px] truncate font-black leading-tight tracking-tight text-amber-200 ${
-                  isCompactLandscape ? 'text-[9px]' : 'text-[10px]'
-                }`}
-              >
-                {snapshot.run.roomMap.currentRoomNameZh}
-              </div>
-            </aside>
-          );
-        })()}
+                  <div
+                    data-testid="hud-current-room-label"
+                    className="max-w-[82px] truncate text-[10px] font-black leading-tight tracking-tight text-amber-200"
+                  >
+                    {snapshot.run.roomMap.currentRoomNameZh}
+                  </div>
+                </aside>
+              );
+            })()}
+
+          {showInlineDungeonBag && (
+            <InventoryBar
+              snapshot={snapshot}
+              isTouchDevice={isTouchDevice}
+              isCompactLandscape={isCompactLandscape}
+              inlineDungeonPill
+            />
+          )}
+        </div>
+      )}
 
       <BossHealthBar boss={snapshot.run.activeBoss} isCompactLandscape={isCompactLandscape} />
 
@@ -559,7 +592,7 @@ export const DungeonHUD = memo(function DungeonHUD({
           <div
             className={`pointer-events-none fixed right-0 left-0 z-30 flex justify-center ${
               isCompactLandscape
-                ? 'top-[max(5.5rem,calc(env(safe-area-inset-top)+5.2rem))]'
+                ? 'top-[max(5.7rem,calc(env(safe-area-inset-top)+5.4rem))]'
                 : 'top-[7.25rem]'
             }`}
           >
@@ -578,41 +611,57 @@ export const DungeonHUD = memo(function DungeonHUD({
           data-testid="hud-signatures"
           className={`pointer-events-none fixed right-0 left-0 z-30 flex justify-center ${
             isCompactLandscape
-              ? 'bottom-[max(0.25rem,env(safe-area-inset-bottom))]'
+              ? 'bottom-[max(0.45rem,env(safe-area-inset-bottom))]'
               : isTouchDevice
-                ? 'bottom-[max(0.5rem,env(safe-area-inset-bottom))]'
+                ? 'bottom-[max(0.6rem,env(safe-area-inset-bottom))]'
                 : 'bottom-11'
           }`}
         >
           <div
             className={`flex items-center rounded-xl ${
               isCompactLandscape
-                ? 'gap-1 border-2 border-[#2b180c] bg-[#1e1513]/72 px-1.5 py-1 backdrop-blur-xs'
+                ? 'gap-1.5 border-2 border-[#2b180c] bg-[#1e1513]/78 px-2 py-1 backdrop-blur-xs'
                 : 'ck-wood-pill gap-1.5 px-2.5 py-1 text-[11px]'
             }`}
           >
             {snapshot.unlockedSignatureSkills.map((sid) => {
               const cdRatio = snapshot.run.signatureCooldowns[sid] ?? 0;
               const readyPct = Math.round((1 - cdRatio) * 100);
+              const isReady = cdRatio <= 0.01;
               const compactSlot = isCompactLandscape;
               return (
                 <span
                   key={sid}
                   title={SIGNATURE_LABELS[sid]}
-                  className={`relative flex items-center justify-center overflow-hidden rounded-lg border-2 border-[#2b180c] bg-[#2a170c] font-bold text-amber-100 ${
+                  className={`relative flex items-center justify-center overflow-hidden rounded-lg border-2 bg-[#23140b] font-bold text-amber-100 transition-colors ${
                     compactSlot ? 'h-7 w-7 p-0.5' : 'gap-1 px-2 py-0.5'
+                  } ${
+                    isReady
+                      ? 'border-amber-300/85 shadow-[0_0_8px_rgba(251,191,36,0.3)]'
+                      : 'border-[#3b2314]'
                   }`}
                 >
-                  <span
-                    className="pointer-events-none absolute inset-y-0 left-0 bg-amber-500/38 transition-[width]"
-                    style={{ width: `${readyPct}%` }}
-                  />
+                  {compactSlot ? (
+                    <span
+                      className={`pointer-events-none absolute inset-x-0 bottom-0 transition-[height] ${
+                        isReady
+                          ? 'bg-gradient-to-t from-amber-500/45 to-amber-300/20'
+                          : 'bg-amber-500/35'
+                      }`}
+                      style={{ height: `${readyPct}%` }}
+                    />
+                  ) : (
+                    <span
+                      className="pointer-events-none absolute inset-y-0 left-0 bg-amber-500/38 transition-[width]"
+                      style={{ width: `${readyPct}%` }}
+                    />
+                  )}
                   <img
                     src={getSignatureSpriteUrl(sid)}
                     alt={SIGNATURE_LABELS[sid]}
-                    className={`relative z-10 object-contain ${
+                    className={`relative z-10 object-contain transition-opacity ${
                       compactSlot ? 'h-5 w-5' : 'h-4 w-4'
-                    }`}
+                    } ${isReady ? 'opacity-100' : 'opacity-65'}`}
                   />
                   {!compactSlot && <span className="relative z-10">{SIGNATURE_LABELS[sid]}</span>}
                 </span>

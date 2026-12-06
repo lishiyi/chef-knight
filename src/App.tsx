@@ -378,7 +378,7 @@ export function App() {
 
       {snapshot.scene !== 'result' &&
         !(
-          snapshot.scene === 'kitchen' &&
+          (snapshot.scene === 'kitchen' || snapshot.scene === 'dungeon') &&
           (viewport.isTouchDevice || viewport.isCompactLandscape)
         ) && (
           <InventoryBar
