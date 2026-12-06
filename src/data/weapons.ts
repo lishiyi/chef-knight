@@ -282,11 +282,12 @@ export function computeUnlockedWeaponIds(
   return WEAPONS.filter((w) => unlockedSet.has(w.id)).map((w) => w.id);
 }
 
-export const WEAPON_MASTERY_THRESHOLDS = [40, 150, 360] as const;
+export const WEAPON_MASTERY_THRESHOLDS = [60, 200, 500] as const;
+export const WEAPON_MASTERY_BOSS_KILL_WEIGHT = 10;
 export const WEAPON_MASTERY_MAX_STARS = 3;
 export const WEAPON_MASTERY_MAX_TOTAL_STARS = WEAPONS.length * WEAPON_MASTERY_MAX_STARS;
-export const WEAPON_MASTERY_DAMAGE_PER_STAR = 0.01;
-export const WEAPON_MASTERY_RANGE_PER_MAX_WEAPON = 0.015;
+export const WEAPON_MASTERY_DAMAGE_PER_STAR = 0.0075;
+export const WEAPON_MASTERY_MOVE_SPEED_PER_MAX_WEAPON = 0.015;
 
 export interface WeaponMasteryTierDef {
   readonly stars: 1 | 2 | 3;
@@ -315,15 +316,17 @@ export interface WeaponMasteryBonusTotals {
   readonly totalStars: number;
   readonly maxStars: number;
   readonly masteredWeaponCount: number;
-  /** Global additive attack damage bonus (+1% per ★ across all 6 weapons, max +18%). */
+  /** Global additive attack damage bonus (+0.75% per ★ across all 6 weapons, max +13.5%). */
   readonly damageBonusPct: number;
-  /** Global additive attack range bonus (+1.5% per 3★ mastered weapon, max +9%). */
+  /** Global additive movement speed bonus (+1.5% per 3★ mastered weapon, max +9%). */
+  readonly moveSpeedBonusPct: number;
+  /** @deprecated Scheme C moved 3★ resonance to moveSpeedBonusPct; kept at 0 until Session 1B UI sync. */
   readonly rangeBonusPct: number;
 }
 
 /**
  * Computes permanent 1–3★ Weapon Mastery tier & progress for a single weapon
- * based on total enemies + bosses defeated while equipped (40 / 150 / 360 kills).
+ * based on weighted kill count while equipped (enemy = +1, boss = +10; thresholds 60 / 200 / 500).
  */
 export function getWeaponMastery(kills: number): WeaponMasteryInfo {
   const safeKills = Math.max(0, Math.floor(Number.isFinite(kills) ? kills : 0));
@@ -386,9 +389,10 @@ export function computeWeaponMasteryBonuses(
     masteredWeaponCount,
     damageBonusPct:
       totalStars > 0 ? Number((totalStars * WEAPON_MASTERY_DAMAGE_PER_STAR).toFixed(4)) : 0,
-    rangeBonusPct:
+    moveSpeedBonusPct:
       masteredWeaponCount > 0
-        ? Number((masteredWeaponCount * WEAPON_MASTERY_RANGE_PER_MAX_WEAPON).toFixed(4))
+        ? Number((masteredWeaponCount * WEAPON_MASTERY_MOVE_SPEED_PER_MAX_WEAPON).toFixed(4))
         : 0,
+    rangeBonusPct: 0,
   };
 }

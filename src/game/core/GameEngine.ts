@@ -2438,16 +2438,19 @@ export class GameEngine {
       Object.keys(this.saveData.collectedTrophies),
     );
     const masteryBonuses = this.getWeaponMasteryBonuses();
-    if (masteryBonuses.damageBonusPct <= 0 && masteryBonuses.rangeBonusPct <= 0) {
+    if (masteryBonuses.damageBonusPct <= 0 && masteryBonuses.moveSpeedBonusPct <= 0) {
       return baseStats;
     }
     return {
       ...baseStats,
-      damage: Math.max(1, Math.round(baseStats.damage * (1 + masteryBonuses.damageBonusPct))),
-      attackRange:
-        masteryBonuses.rangeBonusPct > 0
-          ? Math.round(baseStats.attackRange * (1 + masteryBonuses.rangeBonusPct))
-          : baseStats.attackRange,
+      damage:
+        masteryBonuses.damageBonusPct > 0
+          ? Math.max(1, Math.round(baseStats.damage * (1 + masteryBonuses.damageBonusPct)))
+          : baseStats.damage,
+      moveSpeedMult:
+        masteryBonuses.moveSpeedBonusPct > 0
+          ? Number((baseStats.moveSpeedMult * (1 + masteryBonuses.moveSpeedBonusPct)).toFixed(4))
+          : baseStats.moveSpeedMult,
     };
   }
 

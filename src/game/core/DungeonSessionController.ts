@@ -22,6 +22,7 @@ import {
   NEUTRAL_BLESSING_MODIFIERS,
   rollBlessingChoices,
   TROPHY_BY_SOURCE_ID,
+  WEAPON_MASTERY_BOSS_KILL_WEIGHT,
 } from '@/data';
 import type { EnemyEntity } from './DungeonEntities';
 import {
@@ -977,10 +978,11 @@ export class DungeonSessionController {
       this.ctx.saveManager.markDirty();
     }
 
-    // Weapon Mastery persistent kill counter (all enemy & boss defeats with equipped weapon)
+    // Weapon Mastery persistent weighted kill counter (enemy = +1, boss = +10)
     const equippedWeapon = getWeaponDef(this.ctx.saveData.equippedWeaponId);
     const prevWeaponKills = this.ctx.saveData.weaponKillCounts[equippedWeapon.id] ?? 0;
-    const nextWeaponKills = prevWeaponKills + 1;
+    const weaponKillWeight = meta?.isBoss ? WEAPON_MASTERY_BOSS_KILL_WEIGHT : 1;
+    const nextWeaponKills = prevWeaponKills + weaponKillWeight;
     this.ctx.saveData.weaponKillCounts[equippedWeapon.id] = nextWeaponKills;
     this.ctx.saveManager.markDirty();
     const prevMasteryStars = getWeaponMastery(prevWeaponKills).stars;
@@ -988,7 +990,8 @@ export class DungeonSessionController {
     if (nextMastery.stars > prevMasteryStars) {
       this.ctx.recomputeStats();
       const starsText = '★'.repeat(nextMastery.stars);
-      const bonusDetail = nextMastery.stars === 3 ? '全局攻击 +1% · 射程 +1.5%' : '全局攻击 +1%';
+      const bonusDetail =
+        nextMastery.stars === 3 ? '全局攻击 +0.75% · 移速 +1.5%' : '全局攻击 +0.75%';
       this.ctx.showNotice(
         `${equippedWeapon.icon} 兵器精通提升！「${equippedWeapon.nameZh}」达成 ${starsText}（${bonusDetail}）`,
       );
