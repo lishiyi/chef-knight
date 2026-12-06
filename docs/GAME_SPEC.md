@@ -1,18 +1,19 @@
 # 《地牢大厨（Chef Knight）》开发规范与现行架构总览
 
-> **文档状态（已同步至 Phase 3B.7 + 工程架构重构版）**
-> 本项目已完成最初的 4 生态 1:1 复刻基线，并迭代扩展至 **8 大生态区域、24 种普通怪物 + 8 位生态头领 Boss、32 道料理、6 把可切换兵器、44 节点四向炉灶技能树、多房间探索、32 件奇珍展示柜、美食评论家、10 首无缝原创 BGM、增量离线 PWA**，同时完成了引擎/战斗/渲染/HUD 模块化拆分。下文「0. 现行版本总览」为最新事实来源；第 1 节起保留初始 Phase 0–4 里程碑规格作为历史参考。
+> **文档状态（已同步至 v2.0.0 正式版）**
+> 本项目已完成最初的 4 生态 1:1 复刻基线，并迭代扩展至 **8 大生态区域、24 种普通怪物 + 8 位生态头领 Boss、32 道料理、6 把可切换兵器、44 节点四向炉灶技能树、多房间探索、32 件奇珍展示柜、美食评论家、11 首无缝原创 BGM（含 Boss 专属曲目）、升级版手柄支持、双槽滚动存档与增量离线 PWA**，同时完成了引擎/战斗/渲染/HUD/弹窗/技能树模块化拆分。下文「0. 现行版本总览」为最新事实来源；第 1 节起保留初始 Phase 0–4 里程碑规格作为历史参考。
 
 ## 0. 现行版本总览（Current SSOT）
 
 | 维度 | 当前已实现规格 |
 | :--- | :--- |
 | **生态与关卡** | **8 大生态区域 × 4 层**（菌菇前厅、海鲜下水道、多汁丛林、糖果洞窟、炙热熔炉、极寒冰窖、琥珀蜜酒窖、星辉御膳殿），每层支持随机 0–2 间侧房探索（宝库/奇物室/精英巢穴），第 4 层击败生态 Boss 后封印侧房并开启金宝箱。 |
-| **武器与战斗** | **6 把可切换厨具兵器**（铁铸锅铲、秘银斩骨重刀、炙焰铁串枪、双持疾风打蛋器、铸铁旋风大炒锅、星辉御膳天勺），前 5 把保持 AI 实战 `±8%` 均衡，星辉御膳天勺作为终极通关奖励；4 大招牌技能（连锁闪电、擀面杖、炸肉排重锤、旋转锅铲）+ 灶火祝福与 6 组双祝福羁绊。 |
+| **武器与战斗** | **6 把可切换厨具兵器**（铁铸锅铲、秘银斩骨重刀、炙焰铁串枪、双持疾风打蛋器、铸铁旋风大炒锅、星辉御膳天勺），前 5 把保持 AI 实战 `±8%` 均衡，星辉御膳天勺作为终极通关奖励；4 大招牌技能（连锁闪电、擀面杖、炸肉排重锤、旋转锅铲）+ 灶火祝福与 6 组双祝福羁绊；投射物类 Boss 技能具备方向性弹道预警线。 |
 | **经营与收集** | **32 道料理（T1–T32 严格单调递增）**、香料 2× 调味、菜谱熟练度、哥布林帮厨/侍者自动化、VIP 皇家哥布林、4 日周期美食评论家、32 件唯一奇珍（集齐单区 4/4 激活套装加成）、16 项成就与厨房团圆宴终局仪式。 |
 | **成长与数值** | **44 节点四向炉灶技能树**（Ch1 34 节点基础 / Ch2 40 节点大师 / Ch3 44 节点星辉）；固定上限 8 顶厨师帽（200 HP）、单锅 1 份产出、全流程绿宝石消耗平衡、主房约 8 局通关一区。 |
-| **模块化架构** | **战斗系统**：`CombatSystem` + `TrapSystem`（`Record<TrapMechanic>` 穷尽注册表）+ `BossPatternSystem`（`Record<BossSkillPattern>` 穷尽注册表）+ `SignatureSkillSystem` + `EnemyAISystem` + `combatFormulas`。<br>**渲染管线**：`CanvasRenderer` + `KitchenRenderer` + `EntityRenderer` + `WeaponVfxRenderer` + `BossTelegraphRenderer` + `DungeonTrapsRenderer` + `gradientCache` 离屏渐变缓存 + `AssetManager` 分级按需预加载。<br>**内核与 UI**：`GameEngine` + `KitchenController` + `DungeonSessionController` + `SnapshotBuilder` + `GameEngineDebugAdapter`；`HUD` 拆分为 `KitchenHUD` / `DungeonHUD` / `BossHealthBar` / `PauseOverlay` / `AchievementToast` / `UtilityControls`；生产环境通过 `?debug=1` 隔离 `src/debug/` 分包。 |
-| **音频与 PWA** | 10 首无缝 8 小节原创 MP3（含厨房、8 生态及最后 10 秒冲刺专用 `bgm_urgent.mp3`）；3 层 Service Worker 缓存 + 5 并发限流增量 SHA-256 同步（`version.json`）。 |
+| **模块化架构** | **战斗系统**：`CombatSystem` + `TrapSystem`（`Record<TrapMechanic>` 穷尽注册表）+ `BossPatternSystem`（`Record<BossSkillPattern>` 穷尽注册表）+ `SignatureSkillSystem` + `EnemyAISystem` + `combatFormulas`。<br>**渲染管线**：`CanvasRenderer` + `KitchenRenderer` + `EntityRenderer`（`src/game/render/entities/*`）+ `WeaponVfxRenderer` + `BossTelegraphRenderer` + `DungeonTrapsRenderer` + `gradientCache` 离屏渐变缓存 + `AssetManager` 分级按需预加载。<br>**内核与 UI**：`GameEngine` + `KitchenController` + `DungeonSessionController` + `SnapshotBuilder` + `GameEngineDebugAdapter` + `GamepadProfile.ts`；`HUD` 拆分为 `KitchenHUD` / `DungeonHUD` / `BossHealthBar` / `PauseOverlay` / `AchievementToast` / `UtilityControls`，搭配 `ModalHost.tsx` 与 `src/ui/skillTree/*`；生产环境通过 `?debug=1` 隔离 `src/debug/` 分包。 |
+| **手柄与存档** | **游戏手柄**：基于 `GamepadProfile.ts` 支持双马达震动反馈、UI 空间焦点导航与动态按键提示。<br>**存档安全**：`SaveManager` 提供主/备双槽滚动备份防损坏，支持带校验和的存档导出与导入。 |
+| **音频与 PWA** | 11 首无缝 8 小节原创 MP3（含厨房、8 生态、Boss 专属 `bgm_boss.mp3`（优先级高于终盘冲刺曲目）及最后 10 秒冲刺专用 `bgm_urgent.mp3`，支持平滑交叉淡入淡出）；3 层 Service Worker 缓存 + 5 并发限流增量 SHA-256 同步（`version.json`）。 |
 | **质量门禁** | Biome Lint/Format + TypeScript Strict + Vitest 单元测试与真实引擎交叉校验 + Playwright 多文件并行 E2E（桌面 + 移动端横屏 + PWA），同时门禁 `ci.yml` 与 `deploy-pages.yml`。 |
 
 ---

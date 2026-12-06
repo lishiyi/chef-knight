@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { EXPECTED_BGM_TRACKS, EXPECTED_NEW_SPRITES } from './helpers';
 
 test.describe('Incremental PWA Manifest, Audio Assets & Service Worker', () => {
-  test('ships incremental PWA delta manifest (version.json with chunks), 7 acoustic BGM MP3s, and 2-phase 3-tier Service Worker (sw.js)', async ({
+  test('ships incremental PWA delta manifest (version.json with chunks), 11 acoustic BGM MP3s, and 2-phase 3-tier Service Worker (sw.js)', async ({
     page,
   }) => {
     const versionRes = await page.request.get('./version.json');
@@ -25,13 +25,14 @@ test.describe('Incremental PWA Manifest, Audio Assets & Service Worker', () => {
       );
     }
 
-    // Verify acoustic MP3s (including volcano, freezer, honey, starlight) are served cleanly with real payload
+    // Verify acoustic MP3s (including volcano, freezer, honey, starlight, boss, urgent) are served cleanly with real payload
     for (const trackPath of [
       './assets/audio/bgm_kitchen.mp3',
       './assets/audio/bgm_volcano.mp3',
       './assets/audio/bgm_freezer.mp3',
       './assets/audio/bgm_honey.mp3',
       './assets/audio/bgm_starlight.mp3',
+      './assets/audio/bgm_boss.mp3',
       './assets/audio/bgm_urgent.mp3',
     ]) {
       const bgmRes = await page.request.get(trackPath);

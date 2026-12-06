@@ -84,5 +84,6 @@ export const EXPECTED_BGM_TRACKS = [
   'assets/audio/bgm_freezer.mp3',
   'assets/audio/bgm_honey.mp3',
   'assets/audio/bgm_starlight.mp3',
+  'assets/audio/bgm_boss.mp3',
   'assets/audio/bgm_urgent.mp3',
 ];
