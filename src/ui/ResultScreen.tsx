@@ -2,12 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import {
   BIOMES_BY_ID,
   CORE_SPRITES,
+  formatNumber,
   getBiomeBannerUrl,
   getCurrencySpriteUrl,
   getDishSpriteUrl,
   getIngredientSpriteUrl,
   INGREDIENTS_BY_ID,
   RECIPES_BY_ID,
+  type TranslationKey,
+  t,
 } from '@/data';
 import type { ReadonlyGameSnapshot, RunEndReason } from '@/game/core';
 import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
@@ -54,6 +57,45 @@ const REASON_META: Record<
   },
 };
 
+type DamageBucketKey = 'basic' | 'signature' | 'blessing' | 'other';
+
+const DAMAGE_BUCKETS: ReadonlyArray<{
+  readonly key: DamageBucketKey;
+  readonly icon: string;
+  readonly labelKey: TranslationKey;
+  readonly barClass: string;
+  readonly dotClass: string;
+}> = [
+  {
+    key: 'basic',
+    icon: '⚔️',
+    labelKey: 'result_damage_basic',
+    barClass: 'bg-[#d97706]',
+    dotClass: 'bg-[#d97706]',
+  },
+  {
+    key: 'signature',
+    icon: '⚡',
+    labelKey: 'result_damage_signature',
+    barClass: 'bg-[#2563eb]',
+    dotClass: 'bg-[#2563eb]',
+  },
+  {
+    key: 'blessing',
+    icon: '🔥',
+    labelKey: 'result_damage_blessing',
+    barClass: 'bg-[#9333ea]',
+    dotClass: 'bg-[#9333ea]',
+  },
+  {
+    key: 'other',
+    icon: '💥',
+    labelKey: 'result_damage_other',
+    barClass: 'bg-[#64748b]',
+    dotClass: 'bg-[#64748b]',
+  },
+];
+
 /** Hand-drawn warm parchment settlement ledger showing rolling loot tally, gems, scrolls, and newly unlocked biome art. */
 export function ResultScreen({
   snapshot,
@@ -61,6 +103,7 @@ export function ResultScreen({
   onReturnToKitchen,
   onTallyTick,
 }: ResultScreenProps) {
+  const locale = snapshot.locale;
   const summary = snapshot.lastRunSummary;
   const meta = REASON_META[summary?.reason ?? 'timeout'];
   const biome = summary ? BIOMES_BY_ID.get(summary.biomeId) : null;
@@ -71,6 +114,19 @@ export function ResultScreen({
     ? Object.entries(summary.collectedIngredients).filter(([, qty]) => qty > 0)
     : [];
   const totalIngredients = collectedEntries.reduce((acc, [, q]) => acc + q, 0);
+  const breakdown = summary?.damageBreakdown;
+  const damageEntries =
+    breakdown && breakdown.total > 0
+      ? DAMAGE_BUCKETS.map((bucket) => {
+          const amount = breakdown[bucket.key];
+          const pct = Math.round((amount / breakdown.total) * 100);
+          return { ...bucket, amount, pct };
+        }).filter((entry) => entry.amount > 0)
+      : [];
+  const mvpEntry = damageEntries.reduce<(typeof damageEntries)[number] | null>(
+    (best, entry) => (!best || entry.amount > best.amount ? entry : best),
+    null,
+  );
 
   // Smooth ease-out count-up roll animation (0 -> 1 over ~720ms) with pentatonic audio ticks
   const [tallyProgress, setTallyProgress] = useState(1);
@@ -78,7 +134,7 @@ export function ResultScreen({
   onTallyTickRef.current = onTallyTick;
 
   const summaryKey = summary
-    ? `${summary.biomeId}:${summary.reachedLayer}:${summary.enemiesDefeated}:${summary.greenGemsCollected}:${summary.spiceBagsCollected}:${totalIngredients}`
+    ? `${summary.biomeId}:${summary.reachedLayer}:${summary.enemiesDefeated}:${summary.greenGemsCollected}:${summary.spiceBagsCollected}:${totalIngredients}:${breakdown?.total ?? 0}`
     : 'none';
 
   useEffect(() => {
@@ -90,7 +146,8 @@ export function ResultScreen({
       summary.enemiesDefeated > 0 ||
       summary.greenGemsCollected > 0 ||
       summary.spiceBagsCollected > 0 ||
-      totalIngredients > 0;
+      totalIngredients > 0 ||
+      summary.damageBreakdown.total > 0;
     const prefersReduced =
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
@@ -168,10 +225,10 @@ export function ResultScreen({
     <div
       ref={containerRef}
       data-testid="result-screen"
-      className="ck-parchment pointer-events-auto flex max-h-[92dvh] w-full max-w-md flex-col overflow-y-auto rounded-3xl text-center"
+      className="ck-parchment pointer-events-auto flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl text-center"
     >
       {/* Carved-wood ribbon header */}
-      <div className="ck-wood-header flex flex-col items-center px-5 py-4">
+      <div className="ck-wood-header flex shrink-0 flex-col items-center px-5 py-3">
         <div className="flex flex-wrap items-center justify-center gap-2">
           <img src={meta.headerIcon} alt="" className="h-7 w-7 object-contain" />
           <span
@@ -188,14 +245,14 @@ export function ResultScreen({
             </span>
           )}
         </div>
-        <h2 className="mt-2 text-base font-black text-amber-100">{meta.title}</h2>
+        <h2 className="mt-1.5 text-base font-black text-amber-100">{meta.title}</h2>
       </div>
 
-      <div className="flex flex-col items-center p-5">
+      <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-5 pt-3.5 pb-2">
         {newlyUnlockedBiome && (
           <div
             data-testid="result-biome-unlocked"
-            className="relative mb-3.5 w-full overflow-hidden rounded-2xl border-2 border-[#b45309] shadow-md"
+            className="relative mb-3 w-full shrink-0 overflow-hidden rounded-2xl border-2 border-[#b45309] shadow-md"
           >
             <img
               src={getBiomeBannerUrl(newlyUnlockedBiome.id)}
@@ -211,8 +268,8 @@ export function ResultScreen({
         )}
 
         {summary && (
-          <div className="w-full space-y-3 text-left">
-            <div className="ck-parchment-card grid grid-cols-3 gap-2 rounded-2xl p-3 text-center font-mono text-xs">
+          <div className="w-full space-y-2.5 text-left">
+            <div className="ck-parchment-card grid grid-cols-3 gap-2 rounded-2xl p-2.5 text-center font-mono text-xs">
               <div>
                 <div className="text-[10px] font-bold text-[#7c5130]">到达进度</div>
                 <div className="mt-1 font-black text-[#3b200c]">
@@ -252,7 +309,67 @@ export function ResultScreen({
               </div>
             </div>
 
-            <div className="ck-parchment-card rounded-2xl p-3">
+            {breakdown && breakdown.total > 0 && (
+              <div
+                data-testid="result-damage-breakdown"
+                className="ck-parchment-card rounded-2xl px-3 py-2"
+              >
+                <div className="flex items-center justify-between gap-2 text-[11px] font-black text-[#5c361a]">
+                  <span className="flex items-center gap-1">
+                    <span>📊 {t(locale, 'result_damage_title')}</span>
+                    <span className="font-mono text-[10px] font-bold tabular-nums text-[#8c6440]">
+                      ({formatNumber(rollInt(breakdown.total))})
+                    </span>
+                  </span>
+                  {mvpEntry && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[#b45309] bg-[#fef3c7] px-1.5 py-0.5 text-[10px] font-black text-[#92400e]">
+                      <span>🏆 {t(locale, 'result_damage_mvp')}</span>
+                      <span>
+                        {mvpEntry.icon} {t(locale, mvpEntry.labelKey)}
+                      </span>
+                    </span>
+                  )}
+                </div>
+
+                <div className="mt-1.5 flex h-2 w-full overflow-hidden rounded-full bg-[#e6d5b8] ring-1 ring-[#a6835c]/40">
+                  {damageEntries.map((entry) => (
+                    <div
+                      key={entry.key}
+                      className={`h-full ${entry.barClass} transition-[width] duration-300`}
+                      style={{ width: `${(entry.amount / breakdown.total) * 100}%` }}
+                      title={`${t(locale, entry.labelKey)} ${entry.pct}% (${formatNumber(entry.amount)})`}
+                    />
+                  ))}
+                </div>
+
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[10px] tabular-nums">
+                  {damageEntries.map((entry) => {
+                    const isMvp = mvpEntry?.key === entry.key;
+                    return (
+                      <span
+                        key={entry.key}
+                        className={`inline-flex items-center gap-1 ${
+                          isMvp
+                            ? 'rounded-md border border-[#d97706]/60 bg-[#fef3c7]/80 px-1.5 py-0.5 font-black text-[#78350f]'
+                            : 'font-bold text-[#5c361a]'
+                        }`}
+                      >
+                        <span className={`h-2 w-2 shrink-0 rounded-full ${entry.dotClass}`} />
+                        <span>
+                          {entry.icon} {t(locale, entry.labelKey)}
+                        </span>
+                        <span className="text-[#9a3412]">{entry.pct}%</span>
+                        <span className="text-[#7c5130]">
+                          {formatNumber(rollInt(entry.amount))}
+                        </span>
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="ck-parchment-card rounded-2xl p-2.5">
               <div className="flex items-center justify-between text-xs font-black text-[#5c361a]">
                 <span>
                   🧺 本轮收集食材
@@ -303,7 +420,7 @@ export function ResultScreen({
             </div>
 
             {summary.unlockedRecipeIds.length > 0 && (
-              <div className="rounded-2xl border-2 border-[#7e22ce]/55 bg-[#f3e8ff] p-3">
+              <div className="rounded-2xl border-2 border-[#7e22ce]/55 bg-[#f3e8ff] p-2.5">
                 <div className="flex items-center gap-1.5 text-xs font-black text-[#581c87]">
                   <img src={CORE_SPRITES.recipeScroll} alt="" className="h-4 w-4 object-contain" />
                   <span>新解锁菜谱卷轴</span>
@@ -330,22 +447,22 @@ export function ResultScreen({
             )}
           </div>
         )}
+      </div>
 
-        <div className="mt-4 flex w-full">
-          <button
-            type="button"
-            onClick={onReturnToKitchen}
-            className="ck-gold-btn flex flex-1 items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-black"
-          >
-            <img src={CORE_SPRITES.stationCauldron} alt="" className="h-5 w-5 object-contain" />
-            <span>返回厨房煮菜</span>
-            {!isTouchDevice && (
-              <span className="rounded border border-[#78350f]/35 bg-[#78350f]/15 px-1.5 py-0.5 font-mono text-[10px] font-black text-[#5c361a]">
-                Space
-              </span>
-            )}
-          </button>
-        </div>
+      <div className="flex w-full shrink-0 px-5 pt-2 pb-4">
+        <button
+          type="button"
+          onClick={onReturnToKitchen}
+          className="ck-gold-btn flex flex-1 items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-black"
+        >
+          <img src={CORE_SPRITES.stationCauldron} alt="" className="h-5 w-5 object-contain" />
+          <span>返回厨房煮菜</span>
+          {!isTouchDevice && (
+            <span className="rounded border border-[#78350f]/35 bg-[#78350f]/15 px-1.5 py-0.5 font-mono text-[10px] font-black text-[#5c361a]">
+              Space
+            </span>
+          )}
+        </button>
       </div>
     </div>
   );

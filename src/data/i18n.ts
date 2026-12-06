@@ -123,7 +123,13 @@ export type TranslationKey =
   | 'weapon_mastery_damage'
   | 'weapon_mastery_range'
   | 'weapon_mastery_kills'
-  | 'weapon_mastery_max';
+  | 'weapon_mastery_max'
+  | 'result_damage_title'
+  | 'result_damage_basic'
+  | 'result_damage_signature'
+  | 'result_damage_blessing'
+  | 'result_damage_other'
+  | 'result_damage_mvp';
 
 const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
   zh: {
@@ -247,6 +253,12 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     weapon_mastery_range: '攻击射程',
     weapon_mastery_kills: '击杀进度',
     weapon_mastery_max: '已满星宗师',
+    result_damage_title: '输出占比',
+    result_damage_basic: '普攻',
+    result_damage_signature: '绝技',
+    result_damage_blessing: '祝福',
+    result_damage_other: '其他',
+    result_damage_mvp: 'MVP',
   },
   en: {
     app_subtitle: 'DUNGEON CHEF',
@@ -370,6 +382,12 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     weapon_mastery_range: 'Attack Range',
     weapon_mastery_kills: 'Kills',
     weapon_mastery_max: 'MAX Mastery',
+    result_damage_title: 'Damage Breakdown',
+    result_damage_basic: 'Basic',
+    result_damage_signature: 'Skills',
+    result_damage_blessing: 'Blessings',
+    result_damage_other: 'Other',
+    result_damage_mvp: 'MVP',
   },
 };
 
