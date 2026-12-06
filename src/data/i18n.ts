@@ -121,7 +121,6 @@ export type TranslationKey =
   | 'a2hs_modal_subtitle'
   | 'weapon_mastery_title'
   | 'weapon_mastery_damage'
-  | 'weapon_mastery_range'
   | 'weapon_mastery_move_speed'
   | 'weapon_mastery_kills'
   | 'weapon_mastery_max'
@@ -251,7 +250,6 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     a2hs_modal_subtitle: '3 步变成全屏原生 App 体验，隐藏顶部地址栏且支持离线启动',
     weapon_mastery_title: '兵器精通共鸣',
     weapon_mastery_damage: '全局伤害',
-    weapon_mastery_range: '攻击射程',
     weapon_mastery_move_speed: '移动速度',
     weapon_mastery_kills: '击杀进度',
     weapon_mastery_max: '已满星宗师',
@@ -381,7 +379,6 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     a2hs_modal_subtitle: '3 quick steps for fullscreen app-like play & offline launch',
     weapon_mastery_title: 'Weapon Mastery',
     weapon_mastery_damage: 'Global DMG',
-    weapon_mastery_range: 'Attack Range',
     weapon_mastery_move_speed: 'Move Speed',
     weapon_mastery_kills: 'Kills',
     weapon_mastery_max: 'MAX Mastery',

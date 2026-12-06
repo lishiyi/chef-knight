@@ -320,8 +320,6 @@ export interface WeaponMasteryBonusTotals {
   readonly damageBonusPct: number;
   /** Global additive movement speed bonus (+1.5% per 3★ mastered weapon, max +9%). */
   readonly moveSpeedBonusPct: number;
-  /** @deprecated Scheme C moved 3★ resonance to moveSpeedBonusPct; kept at 0 until Session 1B UI sync. */
-  readonly rangeBonusPct: number;
 }
 
 /**
@@ -393,7 +391,6 @@ export function computeWeaponMasteryBonuses(
       masteredWeaponCount > 0
         ? Number((masteredWeaponCount * WEAPON_MASTERY_MOVE_SPEED_PER_MAX_WEAPON).toFixed(4))
         : 0,
-    rangeBonusPct: 0,
   };
 }
 

@@ -134,7 +134,6 @@ export function computeEffectivePlayerCombatStats(options: {
   readonly compactCone?: boolean;
   readonly damageDebugMult?: number;
   readonly weaponMasteryDamageBonusPct?: number;
-  readonly weaponMasteryRangeBonusPct?: number;
 }): EffectiveCombatNumbers {
   const {
     stats,
@@ -144,7 +143,6 @@ export function computeEffectivePlayerCombatStats(options: {
     compactCone = false,
     damageDebugMult = 1,
     weaponMasteryDamageBonusPct = 0,
-    weaponMasteryRangeBonusPct = 0,
   } = options;
 
   const isCorridorWeapon = weapon.visual.slashStyle === 'lance_thrust';
@@ -194,13 +192,9 @@ export function computeEffectivePlayerCombatStats(options: {
       (Math.max(0.5, blessings.attackSpeedMult) * Math.max(0.5, weapon.attackSpeedMult)),
   );
 
-  const baseAttackRange =
-    stats.attackRange + compactRangeBonus + blessings.rangeBonusPx + weapon.rangeDeltaPx;
   const attackRange = Math.max(
     52,
-    weaponMasteryRangeBonusPct > 0
-      ? Math.round(baseAttackRange * (1 + weaponMasteryRangeBonusPct))
-      : baseAttackRange,
+    stats.attackRange + compactRangeBonus + blessings.rangeBonusPx + weapon.rangeDeltaPx,
   );
 
   const hitGeometry = resolveWeaponHitGeometry({

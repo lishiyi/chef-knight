@@ -79,12 +79,10 @@ describe('Weapon Mastery (1-3★ — Scheme C)', () => {
     expect(empty.masteredWeaponCount).toBe(0);
     expect(empty.damageBonusPct).toBe(0);
     expect(empty.moveSpeedBonusPct).toBe(0);
-    expect(empty.rangeBonusPct).toBe(0);
 
     const undef = computeWeaponMasteryBonuses(undefined);
     expect(undef.damageBonusPct).toBe(0);
     expect(undef.moveSpeedBonusPct).toBe(0);
-    expect(undef.rangeBonusPct).toBe(0);
 
     // Unknown weapon IDs must never inflate global mastery totals
     const partial = computeWeaponMasteryBonuses({
@@ -98,7 +96,6 @@ describe('Weapon Mastery (1-3★ — Scheme C)', () => {
     expect(partial.masteredWeaponCount).toBe(1);
     expect(partial.damageBonusPct).toBeCloseTo(0.045, 5);
     expect(partial.moveSpeedBonusPct).toBeCloseTo(0.015, 5);
-    expect(partial.rangeBonusPct).toBe(0);
 
     const fullCounts: Record<string, number> = {};
     for (const weapon of WEAPONS) {
@@ -109,7 +106,6 @@ describe('Weapon Mastery (1-3★ — Scheme C)', () => {
     expect(full.masteredWeaponCount).toBe(6);
     expect(full.damageBonusPct).toBeCloseTo(0.135, 5);
     expect(full.moveSpeedBonusPct).toBeCloseTo(0.09, 5);
-    expect(full.rangeBonusPct).toBe(0);
   });
 
   it('keeps combatFormulas strictly unchanged at 0 bonus and applies mastery damage bonus when > 0', () => {
@@ -257,7 +253,6 @@ describe('Weapon Mastery (1-3★ — Scheme C)', () => {
     expect(snap.weaponMasteryBonuses.totalStars).toBe(0);
     expect(snap.weaponMasteryBonuses.damageBonusPct).toBe(0);
     expect(snap.weaponMasteryBonuses.moveSpeedBonusPct).toBe(0);
-    expect(snap.weaponMasteryBonuses.rangeBonusPct).toBe(0);
     expect(snap.effectiveStats.damage).toBe(pureStats.damage);
     expect(snap.effectiveStats.attackRange).toBe(pureStats.attackRange);
     expect(snap.effectiveStats.moveSpeedMult).toBe(pureStats.moveSpeedMult);
