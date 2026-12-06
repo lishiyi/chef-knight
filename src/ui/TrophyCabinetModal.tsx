@@ -77,10 +77,8 @@ export function TrophyCabinetModal({
   const completedBiomeSet = new Set(trophyBonuses.completedBiomeIds);
   const damagePctText = (trophyBonuses.damageBonusPct * 100).toFixed(1).replace(/\.0$/, '');
   const pricePctText = Math.round(trophyBonuses.dishPriceBonusPct * 100);
-  const masteryDamagePctText = Math.round(weaponMasteryBonuses.damageBonusPct * 100);
-  const masteryRangePctText = (weaponMasteryBonuses.rangeBonusPct * 100)
-    .toFixed(1)
-    .replace(/\.0$/, '');
+  const masteryDamagePctText = Number((weaponMasteryBonuses.damageBonusPct * 100).toFixed(2));
+  const masteryMoveSpeedPctText = Number((weaponMasteryBonuses.moveSpeedBonusPct * 100).toFixed(2));
 
   return (
     <div
@@ -161,7 +159,7 @@ export function TrophyCabinetModal({
                   ⚔️ {t(locale, 'weapon_mastery_damage')} +{masteryDamagePctText}%
                 </span>
                 <span className="rounded-lg border border-sky-400/45 bg-sky-950/65 px-2 py-0.5 text-sky-200">
-                  🎯 {t(locale, 'weapon_mastery_range')} +{masteryRangePctText}%
+                  👟 {t(locale, 'weapon_mastery_move_speed')} +{masteryMoveSpeedPctText}%
                 </span>
               </div>
               <div className="font-mono text-[10.5px] text-amber-300/90 [@media(max-height:480px)]:text-[9.5px]">

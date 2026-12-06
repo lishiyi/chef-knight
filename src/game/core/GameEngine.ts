@@ -17,6 +17,7 @@ import {
   type AggregatedBlessingModifiers,
   areAllRecipesMaxMastered,
   areAllTrophiesCollected,
+  areAllWeaponsMaxMastered,
   BIOMES,
   BIOMES_BY_ID,
   type BiomeId,
@@ -2837,6 +2838,7 @@ export class GameEngine {
       ],
       ['culinary_mastery_legend', areAllRecipesMaxMastered(this.saveData.recipeCookCounts)],
       ['critic_legend', this.saveData.criticReviewsCompleted >= CRITIC_LEGEND_REQUIRED_REVIEWS],
+      ['weapon_mastery_legend', areAllWeaponsMaxMastered(this.saveData.weaponKillCounts)],
     ];
     for (const [achId, earned] of milestoneChecks) {
       if (earned && !this.saveData.unlockedAchievements.includes(achId)) {

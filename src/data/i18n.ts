@@ -122,6 +122,7 @@ export type TranslationKey =
   | 'weapon_mastery_title'
   | 'weapon_mastery_damage'
   | 'weapon_mastery_range'
+  | 'weapon_mastery_move_speed'
   | 'weapon_mastery_kills'
   | 'weapon_mastery_max'
   | 'result_damage_title'
@@ -251,6 +252,7 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     weapon_mastery_title: '兵器精通共鸣',
     weapon_mastery_damage: '全局伤害',
     weapon_mastery_range: '攻击射程',
+    weapon_mastery_move_speed: '移动速度',
     weapon_mastery_kills: '击杀进度',
     weapon_mastery_max: '已满星宗师',
     result_damage_title: '输出占比',
@@ -380,6 +382,7 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     weapon_mastery_title: 'Weapon Mastery',
     weapon_mastery_damage: 'Global DMG',
     weapon_mastery_range: 'Attack Range',
+    weapon_mastery_move_speed: 'Move Speed',
     weapon_mastery_kills: 'Kills',
     weapon_mastery_max: 'MAX Mastery',
     result_damage_title: 'Damage Breakdown',

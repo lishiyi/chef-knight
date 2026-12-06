@@ -2,6 +2,7 @@ import { ELITE_ENEMY_CONFIG, HP_PER_CHEF_HAT } from '@/config/constants';
 import {
   aggregateRunBlessings,
   areAllTrophiesCollected,
+  areAllWeaponsMaxMastered,
   BIOME_BOSS_BY_BIOME,
   BIOME_BOSSES_BY_ID,
   BIOMES,
@@ -23,6 +24,7 @@ import {
   rollBlessingChoices,
   TROPHY_BY_SOURCE_ID,
   WEAPON_MASTERY_BOSS_KILL_WEIGHT,
+  WEAPON_MASTERY_MAX_STARS,
 } from '@/data';
 import type { EnemyEntity } from './DungeonEntities';
 import {
@@ -995,6 +997,12 @@ export class DungeonSessionController {
       this.ctx.showNotice(
         `${equippedWeapon.icon} 兵器精通提升！「${equippedWeapon.nameZh}」达成 ${starsText}（${bonusDetail}）`,
       );
+      if (
+        nextMastery.stars >= WEAPON_MASTERY_MAX_STARS &&
+        areAllWeaponsMaxMastered(this.ctx.saveData.weaponKillCounts)
+      ) {
+        this.ctx.unlockAchievement('weapon_mastery_legend');
+      }
     }
 
     // Momentum Dash blessing: recover countdown time per kill up to per-layer cap

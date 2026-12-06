@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  areAllWeaponsMaxMastered,
   computeWeaponMasteryBonuses,
   getWeaponDef,
   getWeaponMastery,
@@ -261,5 +262,50 @@ describe('Weapon Mastery (1-3★ — Scheme C)', () => {
     expect(snap.effectiveStats.attackRange).toBe(pureStats.attackRange);
     expect(snap.effectiveStats.moveSpeedMult).toBe(pureStats.moveSpeedMult);
     engine.destroy();
+  });
+
+  it('evaluates areAllWeaponsMaxMastered and unlocks weapon_mastery_legend both live and retroactively', () => {
+    expect(areAllWeaponsMaxMastered({})).toBe(false);
+
+    const almostCounts: Record<string, number> = {};
+    for (const weapon of WEAPONS) {
+      almostCounts[weapon.id] = 500;
+    }
+    almostCounts.iron_spatula = 499;
+    almostCounts.unknown_weapon = 9999;
+    expect(areAllWeaponsMaxMastered(almostCounts)).toBe(false);
+
+    const allMaxCounts: Record<string, number> = { ...almostCounts, iron_spatula: 500 };
+    expect(areAllWeaponsMaxMastered(allMaxCounts)).toBe(true);
+
+    // Live unlock when crossing 499 -> 500 on the final unmastered weapon
+    const liveSm = new SaveManager('wm_ach_live', createMemoryStorage());
+    const liveSeed = createDefaultSaveData();
+    liveSeed.equippedWeaponId = 'iron_spatula';
+    liveSeed.weaponKillCounts = { ...almostCounts };
+    liveSm.save(liveSeed);
+
+    const liveEngine = new GameEngine(liveSm);
+    expect(liveEngine.getSnapshot().unlockedAchievements).not.toContain('weapon_mastery_legend');
+    liveEngine.goToScene('kitchen');
+    liveEngine.enterBiomeDungeon('fungal_foyer');
+    liveEngine.stepSimulationForTest(2.0);
+    liveEngine.clearScreenEnemies();
+
+    const liveSnap = liveEngine.getSnapshot();
+    expect(liveSnap.weaponKillCounts.iron_spatula).toBeGreaterThanOrEqual(500);
+    expect(liveSnap.unlockedAchievements).toContain('weapon_mastery_legend');
+    liveEngine.destroy();
+
+    // Retroactive unlock on save load when all 6 weapons are already at 3★ (500+ kills)
+    const retroSm = new SaveManager('wm_ach_retro', createMemoryStorage());
+    const retroSeed = createDefaultSaveData();
+    retroSeed.weaponKillCounts = { ...allMaxCounts };
+    retroSeed.unlockedAchievements = [];
+    retroSm.save(retroSeed);
+
+    const retroEngine = new GameEngine(retroSm);
+    expect(retroEngine.getSnapshot().unlockedAchievements).toContain('weapon_mastery_legend');
+    retroEngine.destroy();
   });
 });

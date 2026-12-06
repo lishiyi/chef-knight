@@ -396,3 +396,15 @@ export function computeWeaponMasteryBonuses(
     rangeBonusPct: 0,
   };
 }
+
+export function areAllWeaponsMaxMastered(
+  weaponKillCounts: Readonly<Record<string, number>>,
+): boolean {
+  if (WEAPONS.length === 0) return false;
+  for (const weapon of WEAPONS) {
+    if (getWeaponMastery(weaponKillCounts[weapon.id] ?? 0).stars < WEAPON_MASTERY_MAX_STARS) {
+      return false;
+    }
+  }
+  return true;
+}

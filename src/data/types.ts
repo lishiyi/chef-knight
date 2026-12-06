@@ -57,7 +57,8 @@ export type AchievementId =
   | 'horizontally_spinning_chef'
   | 'curio_grand_curator'
   | 'culinary_mastery_legend'
-  | 'critic_legend';
+  | 'critic_legend'
+  | 'weapon_mastery_legend';
 
 export interface AchievementDef {
   readonly id: AchievementId;
@@ -66,7 +67,7 @@ export interface AchievementDef {
   readonly conditionZh: string;
 }
 
-/** 9 original Steam achievements + 3 Fire & Ice + 4 Finale Chapter 3 + 3 Milestone achievements (19 total). */
+/** 9 original Steam achievements + 3 Fire & Ice + 4 Finale Chapter 3 + 4 Milestone achievements (20 total). */
 export const ACHIEVEMENTS: readonly AchievementDef[] = [
   {
     id: 'fungal_foyer_clear',
@@ -181,5 +182,11 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     name: "Critic's Legend",
     nameZh: '食评家至臻星厨',
     conditionZh: '累计完成 20 次美食评论家的试菜任务。',
+  },
+  {
+    id: 'weapon_mastery_legend',
+    name: 'Weapon Mastery Legend',
+    nameZh: '六兵满星宗师',
+    conditionZh: '将兵器架中全部 6 把厨具兵器的精通均提升至满星（3★）。',
   },
 ];

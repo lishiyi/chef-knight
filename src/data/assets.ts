@@ -93,6 +93,7 @@ export const CORE_SPRITES = {
   achCurioGrandCurator: assetUrl('sprites/ach_curio_grand_curator.webp'),
   achCulinaryMasteryLegend: assetUrl('sprites/ach_culinary_mastery_legend.webp'),
   achCriticLegend: assetUrl('sprites/ach_critic_legend.webp'),
+  achWeaponMasteryLegend: assetUrl('sprites/ach_weapon_mastery_legend.webp'),
   iconEndlessAbyss: assetUrl('sprites/icon_endless_abyss.webp'),
   carriedPlate: assetUrl('sprites/carried_plate.webp'),
   spiceBag: assetUrl('sprites/spice_bag.webp'),
@@ -307,6 +308,7 @@ const ACHIEVEMENT_SPRITE_MAP: Readonly<Record<string, string>> = {
   curio_grand_curator: CORE_SPRITES.achCurioGrandCurator,
   culinary_mastery_legend: CORE_SPRITES.achCulinaryMasteryLegend,
   critic_legend: CORE_SPRITES.achCriticLegend,
+  weapon_mastery_legend: CORE_SPRITES.achWeaponMasteryLegend,
 };
 
 export function getAchievementSpriteUrl(achievementId: string): string {

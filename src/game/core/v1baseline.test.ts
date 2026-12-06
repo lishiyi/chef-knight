@@ -20,13 +20,14 @@ import {
   SKILL_TREE_NODES,
   TROPHIES,
   validateGameData,
+  WEAPONS,
 } from '@/data';
 import { createMemoryStorage } from '@/test/testHelpers';
 import { GameEngine } from './GameEngine';
 import { SaveManager } from './SaveManager';
 
 describe('Phase 3/4 Full Content Baseline Regression', () => {
-  it('contains complete 8-biome data volume (8 Biomes, 24 Monsters, 24 Ingredients, 32 Recipes, 4 Signatures, 19 Achievements)', () => {
+  it('contains complete 8-biome data volume (8 Biomes, 24 Monsters, 24 Ingredients, 32 Recipes, 4 Signatures, 20 Achievements)', () => {
     const res = validateGameData();
     expect(res.errors).toEqual([]);
     expect(res.ok).toBe(true);
@@ -35,7 +36,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     expect(INGREDIENTS).toHaveLength(24);
     expect(RECIPES).toHaveLength(32);
     expect(SIGNATURE_SKILLS).toHaveLength(4);
-    expect(ACHIEVEMENTS).toHaveLength(19);
+    expect(ACHIEVEMENTS).toHaveLength(20);
   });
 
   it('enforces atomic anti-double-spend skill purchases and scales stats across all 4 stove branches', () => {
@@ -89,8 +90,8 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     engine.destroy();
   });
 
-  it('unlocks all 19 achievements via all 4 signature skills, all 8 biome clears, 6 weapons, Master Chef / Grand / Celestial, 32 Trophies, 3★ Recipe Mastery, 20 Critic Reviews + Kitchen Reunion Feast ending ritual', () => {
-    const saveMgr = new SaveManager('test_v1_19ach', createMemoryStorage());
+  it('unlocks all 20 achievements via all 4 signature skills, all 8 biome clears, 6 weapons, Master Chef / Grand / Celestial, 32 Trophies, 3★ Recipe & Weapon Mastery, 20 Critic Reviews + Kitchen Reunion Feast ending ritual', () => {
+    const saveMgr = new SaveManager('test_v1_20ach', createMemoryStorage());
     const engine = new GameEngine(saveMgr);
     engine.setGodMode(true);
     engine.setAutoAttack(true);
@@ -171,7 +172,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
       expect(engine.goToScene('kitchen')).toBe(true);
     }
 
-    // Unlock the 3 milestone achievements: all 32 trophies, all 32 recipes at 3★ mastery, and 20 critic reviews
+    // Unlock the 4 milestone achievements: all 32 trophies, all 32 recipes at 3★ mastery, 20 critic reviews, and all 6 weapons at 3★ mastery
     for (const trophy of TROPHIES) {
       expect(engine.grantDebugTrophy(trophy.id)).toBe(true);
     }
@@ -182,18 +183,21 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     }
     expect(engine.getSnapshot().unlockedAchievements).toContain('culinary_mastery_legend');
 
-    // Verify retroactive sync on save import for 20 completed critic reviews
+    // Verify retroactive sync on save import for 20 completed critic reviews + all 6 weapons at 500 kills
     const exportedSave = saveMgr.importBase64(engine.exportSaveBase64());
     expect(exportedSave).not.toBeNull();
     if (exportedSave) {
       exportedSave.criticReviewsCompleted = 20;
+      for (const weapon of WEAPONS) {
+        exportedSave.weaponKillCounts[weapon.id] = 500;
+      }
       expect(engine.importSaveBase64(saveMgr.exportBase64(exportedSave))).toBe(true);
     }
 
     const finalSnap = engine.getSnapshot();
     expect(finalSnap.clearedBiomes).toHaveLength(8);
     expect(finalSnap.unlockedWeapons).toHaveLength(6);
-    expect(finalSnap.unlockedAchievements).toHaveLength(19);
+    expect(finalSnap.unlockedAchievements).toHaveLength(20);
     for (const ach of ACHIEVEMENTS) {
       expect(finalSnap.unlockedAchievements, `Missing achievement ${ach.id}`).toContain(ach.id);
     }
@@ -329,7 +333,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     engine.destroy();
   });
 
-  it('registers complete hand-drawn WebP art & sprite assets (262 URLs across 8 biomes incl. 6 Weapons, 32 Trophies, Biomes 7-8, Gourmet Critic & 3 Milestone Achievement icons) with every file present on disk', () => {
+  it('registers complete hand-drawn WebP art & sprite assets (263 URLs across 8 biomes incl. 6 Weapons, 32 Trophies, Biomes 7-8, Gourmet Critic & 4 Milestone Achievement icons) with every file present on disk', () => {
     const publicDir = resolve(process.cwd(), 'public');
     const allUrls = new Set<string>([
       ...Object.values(ART_ASSETS),
@@ -339,7 +343,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
       ...SKILL_TREE_NODES.map((n) => getSkillNodeSpriteUrl(n.id)),
     ]);
 
-    expect(allUrls.size).toBe(262);
+    expect(allUrls.size).toBe(263);
     for (const url of allUrls) {
       const assetsIdx = url.indexOf('assets/');
       const rel = assetsIdx >= 0 ? url.slice(assetsIdx) : url.replace(/^\//, '');
