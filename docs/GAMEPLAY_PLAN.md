@@ -4,33 +4,34 @@ Execute **ONE Session per fresh AGY chat**. Commit & push after local verificati
 
 ---
 
-## Session 1A: 6-Weapon Mastery (1–3★) — Data, Save, Combat Bonus & Unit Tests
+## Session 1A: 6-Weapon Mastery (1–3★) — Data, Save, Combat/Speed Bonus & Unit Tests
 - **Goal**: Add 1–3★ mastery progression for all 6 weapons (mirroring Recipe Mastery) with restrained global passive bonuses that encourage trying every weapon, while keeping default/0-kill balance 100% unchanged.
 - **Allowed Files (Scope Guard)**:
-  - `src/data/weapons.ts` (add `WEAPON_MASTERY_THRESHOLDS`, `getWeaponMastery(kills)`, `computeWeaponMasteryBonuses(weaponKillCounts)`)
+  - `src/data/weapons.ts` (add `WEAPON_MASTERY_THRESHOLDS`, `WEAPON_MASTERY_BOSS_KILL_WEIGHT = 10`, `getWeaponMastery(kills)`, `computeWeaponMasteryBonuses(weaponKillCounts)`)
   - `src/data/index.ts` (re-export new mastery types/helpers if barrel-exported)
   - `src/game/core/SaveManager.ts` (add `weaponKillCounts: Record<string, number>` defaulting to `{}` in `createDefaultSaveData` & backward-compatible `migrateAndNormalize`)
   - `src/game/core/Snapshot.ts` & `src/game/core/SnapshotBuilder.ts` (expose `weaponKillCounts` and cached `weaponMasteryBonuses` using the existing low-frequency reference-reuse pattern)
-  - `src/game/systems/combatFormulas.ts` (accept optional weapon mastery damage/range bonus with default `0` so all existing callers stay unchanged)
-  - `src/game/core/DungeonSessionController.ts` & `src/game/core/GameEngine.ts` (surgical grep + ±60-line reads ONLY: increment `saveData.weaponKillCounts[equippedWeaponId]` on enemy/boss kills, pass mastery bonuses into combat stats, emit brief notice when a weapon hits a new ★ tier)
+  - `src/game/systems/combatFormulas.ts` (accept optional weapon mastery damage bonus with default `0` so all existing callers stay unchanged)
+  - `src/game/core/DungeonSessionController.ts` & `src/game/core/GameEngine.ts` (surgical grep + ±60-line reads ONLY: increment `saveData.weaponKillCounts[equippedWeaponId]` by `1` on enemy kills and `10` on boss kills, apply mastery damage bonus into combat stats and mastery move-speed bonus into player movement speed, emit brief notice when a weapon hits a new ★ tier)
+  - `src/game/systems/MovementSystem.ts` (optional, ONLY if move-speed scaling requires a parameter there; keep default `0`/`1`)
   - `src/game/systems/weaponMastery.test.ts` (new focused unit test)
   - `AGENTS.md` (add `weaponMastery.test.ts` to Combat/weapons test map line per Section 5)
-- **Design & Balance Rules**:
-  - **Star thresholds** (per weapon, total enemies + bosses defeated while equipped): `1★ = 40`, `2★ = 150`, `3★ = 360`.
-  - **Global passive resonance** (all unlocked & earned stars stack globally across all 6 weapons, max 18★): `+1%` attack damage per ★ (max `+18%`) and `+1.5%` attack range per 3★ weapon mastered (max `+9%`).
-  - **Zero regression at 0 kills**: When `weaponKillCounts` is empty (`{}`), bonuses are strictly `0`, preserving all existing `economyBalance.test.ts`, `weapons.test.ts`, and `v1baseline.test.ts` assertions.
+- **Design & Balance Rules (Scheme C — Restrained Long-Term)**:
+  - **Star thresholds** (per weapon, weighted kill count while equipped: enemy = `+1`, boss = `+10`): `1★ = 60`, `2★ = 200`, `3★ = 500`.
+  - **Global passive resonance** (all earned stars stack globally across all 6 weapons, max 18★): `+0.75%` attack damage per ★ (max `+13.5%`) and `+1.5%` movement speed per 3★ weapon mastered (max `+9%`).
+  - **Zero regression at 0 kills**: When `weaponKillCounts` is empty (`{}`), bonuses are strictly `0`, preserving all existing `economyBalance.test.ts`, `weapons.test.ts`, `movement.test.ts`, and `v1baseline.test.ts` assertions.
 - **Forbidden**: Do NOT touch `src/ui/*`, `src/data/i18n.ts`, `CombatSystem.ts`, `CookingSystem.ts`, or `SoundManager.ts`.
 - **Local Verification**:
   - `npx tsc --noEmit`
-  - `npx biome check src/data/weapons.ts src/data/index.ts src/game/core/SaveManager.ts src/game/core/Snapshot.ts src/game/core/SnapshotBuilder.ts src/game/systems/combatFormulas.ts src/game/core/DungeonSessionController.ts src/game/core/GameEngine.ts src/game/systems/weaponMastery.test.ts`
-  - `npx vitest run src/game/systems/weaponMastery.test.ts src/game/systems/weapons.test.ts src/game/core/saveBackup.test.ts src/game/core/architectureOptimizations.test.ts --reporter=dot`
+  - `npx biome check src/data/weapons.ts src/data/index.ts src/game/core/SaveManager.ts src/game/core/Snapshot.ts src/game/core/SnapshotBuilder.ts src/game/systems/combatFormulas.ts src/game/core/DungeonSessionController.ts src/game/core/GameEngine.ts src/game/systems/weaponMastery.test.ts` (add `src/game/systems/MovementSystem.ts` if touched)
+  - `npx vitest run src/game/systems/weaponMastery.test.ts src/game/systems/weapons.test.ts src/game/systems/movement.test.ts src/game/core/saveBackup.test.ts src/game/core/architectureOptimizations.test.ts --reporter=dot`
 
 ---
 
 ## Session 1B: 6-Weapon Mastery (1–3★) — Weapon Rack & Quickbar UI
-- **Goal**: Display each weapon's 1–3★ mastery frame/badge, kill progress bar, and total global mastery bonus in the Weapon Rack (`TrophyCabinetModal`) and compact star indicators on the Biome Select weapon quickbar.
+- **Goal**: Display each weapon's 1–3★ mastery frame/badge, kill progress bar, and total global mastery bonus (`+damage%` & `+moveSpeed%`) in the Weapon Rack (`TrophyCabinetModal`) and compact star indicators on the Biome Select weapon quickbar.
 - **Allowed Files (Scope Guard)**:
-  - `src/ui/TrophyCabinetModal.tsx` (Weapons tab `⚔️ 兵器架` ONLY: add 1–3★ Bronze/Silver/Gold badge, kill progress `kills / nextThreshold`, and compact header summary of total stars `X/18 ★` + active global bonus; keep existing `data-testid` attributes and gamepad focus order intact)
+  - `src/ui/TrophyCabinetModal.tsx` (Weapons tab `⚔️ 兵器架` ONLY: add 1–3★ Bronze/Silver/Gold badge, kill progress `kills / nextThreshold`, and compact header summary of total stars `X/18 ★` + active global damage & move-speed bonus; keep existing `data-testid` attributes and gamepad focus order intact)
   - `src/ui/BiomeSelectModal.tsx` (optional tiny ★ overlay pill on `quick-weapon-*` buttons ONLY)
   - `src/data/i18n.ts` (add minimal `zh`/`en` labels if needed)
 - **Layout & E2E Guardrails**:
