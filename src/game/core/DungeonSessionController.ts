@@ -475,8 +475,17 @@ export class DungeonSessionController {
     this.ctx.flushSnapshotNow();
   }
 
-  collectAllRoomsRemainingLoot(): void {
+  collectAllRoomsRemainingLoot(options?: { readonly includeScrollsAndSpices?: boolean }): void {
+    const includeExtras = options?.includeScrollsAndSpices ?? false;
     this.ctx.combatSystem.collectAllRemainingLoot((id, qty) => this.ctx.creditIngredient(id, qty));
+    if (includeExtras) {
+      this.ctx.combatSystem.collectAllRemainingSpiceBags((qty) => this.ctx.creditSpiceBags(qty));
+      this.ctx.combatSystem.collectAllRemainingScrolls((recipeId) => {
+        if (this.ctx.unlockRecipe(recipeId)) {
+          this.ctx.runState.unlockedRecipeIds.push(recipeId);
+        }
+      });
+    }
     for (const [roomId, room] of this.ctx.layerRooms) {
       if (roomId === this.ctx.currentRoomId) continue;
       for (const drop of room.lootDrops) {
@@ -485,6 +494,24 @@ export class DungeonSessionController {
         }
       }
       room.lootDrops.length = 0;
+      if (includeExtras) {
+        for (const bag of room.seasoningBags) {
+          if (!bag.collected && bag.quantity > 0) {
+            bag.collected = true;
+            this.ctx.creditSpiceBags(bag.quantity);
+          }
+        }
+        room.seasoningBags.length = 0;
+        for (const scroll of room.scrolls) {
+          if (!scroll.collected) {
+            scroll.collected = true;
+            if (this.ctx.unlockRecipe(scroll.recipeId)) {
+              this.ctx.runState.unlockedRecipeIds.push(scroll.recipeId);
+            }
+          }
+        }
+        room.scrolls.length = 0;
+      }
     }
   }
 
@@ -620,7 +647,7 @@ export class DungeonSessionController {
     });
     const bossName = boss.bossNameZh ?? '生态头领';
     this.ctx.showLayerBanner(`👑 ${bossName} 现身！`);
-    this.ctx.showNotice(`👑 ${bossName} 守护着黄金大宝箱！击败头领一刀开箱通关`);
+    this.ctx.showNotice(`👑 ${bossName} 现身！击败头领即可自动拾取全场道具并凯旋通关`);
     this.ctx.markSnapshotDirty();
     this.ctx.flushSnapshotNow();
     return true;
@@ -650,34 +677,30 @@ export class DungeonSessionController {
   }
 
   handleRunTimeout(): boolean {
-    // Anti-frustration: if Boss is already defeated and the 1-HP Big Chest is waiting on the floor,
-    // automatically burst it open, credit all gems/spice bags, and settle as biome_cleared!
-    if (
-      this.ctx.runState.bossDefeated &&
-      this.ctx.runState.bigChestSpawned &&
-      !this.ctx.runState.bigChestOpened
-    ) {
-      this.ctx.combatSystem.forceOpenUnopenedBigChest({
-        onChestOpened: (chest) => {
-          this.ctx.creditGreenGems(chest.greenGems);
-        },
-        onSpiceBagCollected: (qty) => {
-          this.ctx.creditSpiceBags(qty);
-        },
-        onPlaySfx: (kind, worldX) => {
-          this.ctx.sound.play(kind, { pan: this.ctx.computeStereoPan(worldX) });
-        },
-        onCameraShake: (intensity, sec) => {
-          this.ctx.renderer.camera.triggerShake(intensity, sec);
-        },
-        onParticles: (opts) => {
-          this.ctx.renderer.effects.spawnBurst(opts);
-        },
-        onFloatingText: (x, y, text, color, meta) => {
-          this.ctx.renderer.effects.spawnFloatingText({ x, y, text, color, ...meta });
-        },
-      });
-      this.ctx.runState.bigChestOpened = true;
+    if (this.ctx.runState.bossDefeated) {
+      if (this.ctx.runState.bigChestSpawned && !this.ctx.runState.bigChestOpened) {
+        this.ctx.combatSystem.forceOpenUnopenedBigChest({
+          onChestOpened: (chest) => {
+            this.ctx.creditGreenGems(chest.greenGems);
+          },
+          onSpiceBagCollected: (qty) => {
+            this.ctx.creditSpiceBags(qty);
+          },
+          onPlaySfx: (kind, worldX) => {
+            this.ctx.sound.play(kind, { pan: this.ctx.computeStereoPan(worldX) });
+          },
+          onCameraShake: (intensity, sec) => {
+            this.ctx.renderer.camera.triggerShake(intensity, sec);
+          },
+          onParticles: (opts) => {
+            this.ctx.renderer.effects.spawnBurst(opts);
+          },
+          onFloatingText: (x, y, text, color, meta) => {
+            this.ctx.renderer.effects.spawnFloatingText({ x, y, text, color, ...meta });
+          },
+        });
+        this.ctx.runState.bigChestOpened = true;
+      }
       return this.settleRun('biome_cleared');
     }
     return this.settleRun('timeout');
@@ -774,7 +797,8 @@ export class DungeonSessionController {
     if (this.ctx.runState.settled || this.ctx.sceneMachine.state !== 'dungeon') {
       return false;
     }
-    const finalReason: RunEndReason = this.ctx.runState.bigChestOpened ? 'biome_cleared' : reason;
+    const finalReason: RunEndReason =
+      this.ctx.runState.bigChestOpened || this.ctx.runState.bossDefeated ? 'biome_cleared' : reason;
     this.ctx.runState.settled = true;
     this.ctx.runState.active = false;
     this.ctx.runState.pendingBlessingChoices = [];
@@ -785,7 +809,9 @@ export class DungeonSessionController {
     this.ctx.combatSystem.setActiveBlessings(NEUTRAL_BLESSING_MODIFIERS);
 
     // Auto-collect all unpicked floor loot drops across all rooms before resetting the dungeon
-    this.collectAllRoomsRemainingLoot();
+    this.collectAllRoomsRemainingLoot({
+      includeScrollsAndSpices: finalReason === 'biome_cleared',
+    });
     this.ctx.layerRooms.clear();
     this.ctx.currentRoomId = 'hub';
 
@@ -881,7 +907,9 @@ export class DungeonSessionController {
     this.ctx.eventBus.clearScope('run');
 
     this.ctx.sceneMachine.transition('result', this);
-    this.ctx.sound.play(finalReason === 'biome_cleared' ? 'result_victory' : 'result_return');
+    if (!(finalReason === 'biome_cleared' && this.ctx.runState.bossDefeated)) {
+      this.ctx.sound.play(finalReason === 'biome_cleared' ? 'result_victory' : 'result_return');
+    }
     if (triggeredEnding) {
       this.ctx.activeModal = 'ending';
     }
@@ -968,7 +996,9 @@ export class DungeonSessionController {
 
     if (meta?.isBoss) {
       this.ctx.runState.bossDefeated = true;
-      this.ctx.sound.setBossActive(false);
+      // Stop Boss BGM directly instead of switching back to normal dungeon BGM
+      this.ctx.sound.setSceneMusic('none');
+      this.ctx.sound.play('result_victory');
       for (const room of this.ctx.layerRooms.values()) {
         if (room.id !== 'hub') {
           room.sealed = true;
@@ -988,9 +1018,11 @@ export class DungeonSessionController {
         iconUrl: getCurrencySpriteUrl('greenGems'),
       });
       triggerHaptic([28, 24, 52], this.ctx.saveData.settings.hapticsEnabled);
-      if (!this.ctx.runState.bigChestSpawned) {
-        this.spawnLayer4BigChest(1, { x: meta.x, y: meta.y });
-      }
+      this.collectAllRoomsRemainingLoot({ includeScrollsAndSpices: true });
+      this.ctx.combatSystem.grantTransitionInvulnerability(1.5);
+      this.ctx.runState.victorySettleTimerSec = 0.85;
+      this.ctx.showLayerBanner('👑 头领击破 · 凯旋结算中！');
+      this.ctx.showNotice('🏆 头领已击败！已自动拾取全场道具，即将进入结算…');
       this.ctx.markSnapshotDirty();
     } else if (meta?.isElite) {
       this.ctx.runState.elitesDefeated += 1;

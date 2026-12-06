@@ -166,7 +166,11 @@ export const DungeonHUD = memo(function DungeonHUD({
                 isCompactLandscape ? 'gap-1 px-1.5 py-0.5' : 'gap-2 px-2.5 py-1'
               }`}
             >
-              {snapshot.run.bigChestOpened ? (
+              {snapshot.run.bossDefeated ? (
+                <span className="font-mono text-[11px] font-black text-emerald-300 sm:text-xs">
+                  🏆 凯旋结算中…
+                </span>
+              ) : snapshot.run.bigChestOpened ? (
                 <span className="font-mono text-[11px] font-black text-emerald-300 sm:text-xs">
                   {snapshot.run.remainingEnemies > 0
                     ? isCompactLandscape

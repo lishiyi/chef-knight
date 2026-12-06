@@ -709,7 +709,7 @@ export class GameEngine {
       this.resetRun(this.saveData.selectedBiomeId);
       this.runState.active = true;
     } else if (this.sceneMachine.state === 'dungeon' && target === 'kitchen') {
-      if (this.runState.bigChestOpened && !this.runState.settled) {
+      if ((this.runState.bigChestOpened || this.runState.bossDefeated) && !this.runState.settled) {
         return this.settleRun('biome_cleared');
       }
       this.collectAllRoomsRemainingLoot();
@@ -1917,11 +1917,13 @@ export class GameEngine {
           this.roomTransitionFreezeSec = Math.max(0, this.roomTransitionFreezeSec - dtSec);
         }
 
-        const hasActiveBoss = this.combatSystem.enemies.some((e) => e.isBoss && e.hp > 0);
-        this.sound.setBossActive(hasActiveBoss);
+        if (!this.runState.bossDefeated) {
+          const hasActiveBoss = this.combatSystem.enemies.some((e) => e.isBoss && e.hp > 0);
+          this.sound.setBossActive(hasActiveBoss);
+        }
 
         let timedOut = false;
-        if (!this.timerFrozen && !roomTransitionPaused) {
+        if (!this.timerFrozen && !roomTransitionPaused && !this.runState.bossDefeated) {
           this.runState.timeRemainingSec = Math.max(0, this.runState.timeRemainingSec - dtSec);
           const rem = this.runState.timeRemainingSec;
           this.sound.setUrgency(
@@ -2179,7 +2181,16 @@ export class GameEngine {
           this.markSnapshotDirty();
         }
 
-        if (this.runState.bigChestOpened) {
+        if (this.runState.bossDefeated) {
+          if (this.runState.victorySettleTimerSec <= 0) {
+            this.settleRun('biome_cleared');
+          } else {
+            this.runState.victorySettleTimerSec -= dtSec;
+            if (this.runState.victorySettleTimerSec <= 0) {
+              this.settleRun('biome_cleared');
+            }
+          }
+        } else if (this.runState.bigChestOpened) {
           if (this.combatSystem.enemies.length === 0) {
             if (this.runState.victorySettleTimerSec <= 0) {
               this.runState.victorySettleTimerSec = 0.85;

@@ -184,6 +184,7 @@ export interface RunLiveSnapshot {
   readonly layerKills: number;
   readonly layerKillTarget: number;
   readonly layerPortalOpen: boolean;
+  readonly bossDefeated: boolean;
   readonly bigChestSpawned: boolean;
   readonly bigChestOpened: boolean;
   readonly remainingEnemies: number;

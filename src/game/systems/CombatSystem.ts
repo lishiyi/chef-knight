@@ -457,6 +457,38 @@ export class CombatSystem implements IGameSystem {
   }
 
   /**
+   * Collects every unpicked Seasoning Bag currently on the floor.
+   */
+  collectAllRemainingSpiceBags(onSpiceBagCollected: (quantity: number) => void): number {
+    let collectedCount = 0;
+    for (let i = 0; i < this.seasoningBags.length; i += 1) {
+      const bag = this.seasoningBags[i]!;
+      if (bag.collected || bag.quantity <= 0) continue;
+      bag.collected = true;
+      onSpiceBagCollected(bag.quantity);
+      collectedCount += bag.quantity;
+    }
+    this.seasoningBags.length = 0;
+    return collectedCount;
+  }
+
+  /**
+   * Collects every unpicked Recipe Scroll currently on the floor.
+   */
+  collectAllRemainingScrolls(onScrollCollected: (recipeId: string) => void): number {
+    let collectedCount = 0;
+    for (let i = 0; i < this.scrolls.length; i += 1) {
+      const scroll = this.scrolls[i]!;
+      if (scroll.collected) continue;
+      scroll.collected = true;
+      onScrollCollected(scroll.recipeId);
+      collectedCount += 1;
+    }
+    this.scrolls.length = 0;
+    return collectedCount;
+  }
+
+  /**
    * Finds the aim angle toward the nearest active enemy (or unbroken destructible chest)
    * within `maxRange`, powering optional smart auto-aim.
    */
@@ -607,13 +639,6 @@ export class CombatSystem implements IGameSystem {
         x: enemy.x,
         y: enemy.y,
       });
-      callbacks.onEnemyDefeated(enemy.defId, {
-        isElite: Boolean(enemy.isElite),
-        isBoss: Boolean(enemy.isBoss),
-        bossId: enemy.bossId,
-        x: enemy.x,
-        y: enemy.y,
-      });
       if (enemy.isBoss) {
         this.spawnBossLootBurst(enemy, dropRateMult, rng);
       } else if (enemy.isElite) {
@@ -621,6 +646,13 @@ export class CombatSystem implements IGameSystem {
       } else {
         this.spawnGuaranteedDrop(enemy, dropRateMult, rng);
       }
+      callbacks.onEnemyDefeated(enemy.defId, {
+        isElite: Boolean(enemy.isElite),
+        isBoss: Boolean(enemy.isBoss),
+        bossId: enemy.bossId,
+        x: enemy.x,
+        y: enemy.y,
+      });
     }
     return defeatedCount;
   }
@@ -1606,6 +1638,9 @@ export class CombatSystem implements IGameSystem {
         x: deadX,
         y: deadY,
       });
+      if (wasBoss) {
+        this.spawnBossLootBurst(enemy, dropRateMult, rng);
+      }
       callbacks.onEnemyDefeated(deadDefId, {
         isElite: wasElite,
         isBoss: wasBoss,
@@ -1614,7 +1649,7 @@ export class CombatSystem implements IGameSystem {
         y: deadY,
       });
       callbacks.onPlaySfx(getEnemyDeathSfx(deadDefId), deadX);
-      if (wasBoss || wasElite) {
+      if (wasElite) {
         callbacks.onPlaySfx('chest', deadX);
       }
       if (this.hitFlashEnabled) {
@@ -1668,7 +1703,6 @@ export class CombatSystem implements IGameSystem {
         callbacks.onFloatingText(deadX, deadY - enemy.radius - 28, '👑 头领击破！', '#fde047', {
           isCrit: true,
         });
-        this.spawnBossLootBurst(enemy, dropRateMult, rng);
       } else if (wasElite) {
         callbacks.onParticles?.({
           x: deadX,

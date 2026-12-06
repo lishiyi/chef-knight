@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { FIXED_TIMESTEP_SEC } from '@/config/constants';
 import {
   aggregateRunBlessings,
   BIOME_BOSS_BY_BIOME,
@@ -8,6 +9,7 @@ import {
   BLESSINGS_BY_ID,
   type BlessingId,
   formatBlessingTitle,
+  RECIPES,
   rollBlessingChoices,
 } from '@/data';
 import { getBossBarrageTelegraphSpec } from '@/game/render/BossTelegraphRenderer';
@@ -122,7 +124,7 @@ describe('Between-Layer Temporary Stove Blessings & Layer 4 Biome Mini-Bosses', 
     }
   });
 
-  it('spawns Biome Mini-Boss on Layer 4 quota, drops 1-HP Big Chest on defeat, and auto-cracks it on timeout as biome_cleared', () => {
+  it('spawns Biome Mini-Boss on Layer 4 quota, plays victory SFX, stops Boss BGM without resuming normal BGM, picks up all floor items (ingredients/recipes/spices), and settles without clearing remaining monsters', () => {
     const engine = createTestEngine();
     engine.goToScene('kitchen');
     engine.goToScene('dungeon');
@@ -141,38 +143,113 @@ describe('Between-Layer Temporary Stove Blessings & Layer 4 Biome Mini-Bosses', 
     }
     engine.clearScreenEnemies();
 
-    // Boss MUST now be spawned and Big Chest MUST NOT be spawned yet
+    // Boss MUST now be spawned and Big Chest MUST NOT be spawned
     const bossSnap = engine.getSnapshot();
     expect(bossSnap.run.activeBoss).not.toBeNull();
     expect(bossSnap.run.activeBoss?.nameZh).toBe('巨伞菌菇王');
     expect(bossSnap.run.bigChestSpawned).toBe(false);
 
-    // Defeat the Boss -> drops 1-HP Golden Big Chest + credits Boss Green Gems + bursts ingredients & spice bags
+    // Seed unpicked floor items (ingredient, locked recipe scroll, spice bag) + an extra live monster
+    const combat = (
+      engine as unknown as {
+        combatSystem: import('./CombatSystem').CombatSystem;
+        sound: import('@/game/core/SoundManager').SoundManager;
+      }
+    ).combatSystem;
+    const sound = (
+      engine as unknown as {
+        sound: import('@/game/core/SoundManager').SoundManager;
+      }
+    ).sound;
+
+    const lockedRecipe = RECIPES.find((r) => !bossSnap.unlockedRecipes.includes(r.id))!;
+    expect(lockedRecipe).toBeDefined();
+
+    combat.lootDrops.push({
+      id: 'test_floor_ing',
+      ingredientId: 'mushroom_cap',
+      quantity: 3,
+      x: 1180,
+      y: 780,
+      vx: 0,
+      vy: 0,
+      ageSec: 0,
+      magnetized: false,
+    });
+    combat.scrolls.push({
+      id: 'test_floor_scroll',
+      recipeId: lockedRecipe.id,
+      x: 1200,
+      y: 800,
+      radius: 16,
+      collected: false,
+    });
+    combat.seasoningBags.push({
+      id: 'test_floor_spice',
+      x: 1220,
+      y: 820,
+      radius: 16,
+      quantity: 2,
+      ageSec: 0,
+      magnetized: false,
+      collected: false,
+    });
+
+    const playSpy = vi.spyOn(sound, 'play');
+    const setSceneMusicSpy = vi.spyOn(sound, 'setSceneMusic');
+    const setBossActiveSpy = vi.spyOn(sound, 'setBossActive');
+
     const gemsBeforeBossKill = bossSnap.currencies.greenGems;
+    const spiceBeforeBossKill = bossSnap.run.spiceBagsCollected;
+    const ingBeforeBossKill = bossSnap.run.collectedIngredients.mushroom_cap ?? 0;
+
+    // Defeat the Boss (via clearScreenEnemies), then spawn a straggler monster to verify
+    // settlement does NOT wait for remaining monsters to be cleared
     const cleared = engine.clearScreenEnemies();
     expect(cleared).toBeGreaterThanOrEqual(1);
+    engine.spawnDebugEnemy('mushroom', { x: 1280, y: 840 });
 
     const postBossSnap = engine.getSnapshot();
     expect(postBossSnap.run.activeBoss).toBeNull();
-    expect(postBossSnap.run.bigChestSpawned).toBe(true);
-    expect(postBossSnap.run.bigChestOpened).toBe(false);
+    expect(postBossSnap.run.bossDefeated).toBe(true);
+    expect(postBossSnap.run.bigChestSpawned).toBe(false);
+    expect(postBossSnap.run.remainingEnemies).toBeGreaterThanOrEqual(1);
     expect(postBossSnap.currencies.greenGems).toBeGreaterThanOrEqual(gemsBeforeBossKill + 2);
-    expect(postBossSnap.diagnostics.lootDropCount).toBeGreaterThanOrEqual(5);
 
-    // Verify the spawned Big Chest has exactly 1 HP (1-hit celebratory smash!)
-    const hazards = engine.getHazardStateForTest();
-    expect(hazards.chestHps).toContain(1);
+    // Victory SFX played immediately and Boss BGM stopped without switching back to normal dungeon BGM
+    expect(playSpy.mock.calls.filter(([kind]) => kind === 'result_victory')).toHaveLength(1);
+    expect(setSceneMusicSpy).toHaveBeenCalledWith('none');
+    expect(setBossActiveSpy).not.toHaveBeenCalledWith(false);
 
-    // Anti-frustration test: timer expires BEFORE player swings at the 1-HP Big Chest ->
-    // engine auto-cracks the Big Chest, credits its gems, and settles as biome_cleared!
-    const gemsBeforeTimeout = postBossSnap.currencies.greenGems;
-    expect(engine.forceTimeoutSettlement()).toBe(true);
+    // All floor items (ingredients + recipe scrolls + spice bags) were immediately picked up
+    expect(combat.lootDrops).toHaveLength(0);
+    expect(combat.scrolls).toHaveLength(0);
+    expect(combat.seasoningBags).toHaveLength(0);
+    expect(postBossSnap.run.collectedIngredients.mushroom_cap ?? 0).toBeGreaterThanOrEqual(
+      ingBeforeBossKill + 3,
+    );
+    expect(postBossSnap.unlockedRecipes).toContain(lockedRecipe.id);
+    expect(postBossSnap.run.unlockedRecipeIds).toContain(lockedRecipe.id);
+    // Floor spice bag (+2) + Boss burst spice bags (>= 2)
+    expect(postBossSnap.run.spiceBagsCollected).toBeGreaterThanOrEqual(spiceBeforeBossKill + 4);
+
+    // Step ~0.9s with the straggler monster STILL alive -> auto-settles into result screen as biome_cleared
+    for (let i = 0; i < 60; i += 1) {
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+      if (engine.getSnapshot().scene === 'result') break;
+    }
 
     const settledSnap = engine.getSnapshot();
     expect(settledSnap.scene).toBe('result');
     expect(settledSnap.lastRunSummary?.reason).toBe('biome_cleared');
-    expect(settledSnap.currencies.greenGems).toBeGreaterThan(gemsBeforeTimeout);
+    expect(settledSnap.lastRunSummary?.unlockedRecipeIds).toContain(lockedRecipe.id);
+    expect(settledSnap.lastRunSummary?.spiceBagsCollected).toBeGreaterThanOrEqual(
+      spiceBeforeBossKill + 4,
+    );
     expect(settledSnap.clearedBiomes).toContain('fungal_foyer');
+    // Victory SFX was NOT double-played when transitioning to result
+    expect(playSpy.mock.calls.filter(([kind]) => kind === 'result_victory')).toHaveLength(1);
+    expect(setBossActiveSpy).not.toHaveBeenCalledWith(false);
     engine.destroy();
   });
 

@@ -493,6 +493,7 @@ export function buildGameSnapshot(ctx: SnapshotBuildContext): ReadonlyGameSnapsh
       layerPortalOpen:
         combatSystem.descentPortal !== null ||
         (layerRooms.get('hub')?.descentPortal ?? null) !== null,
+      bossDefeated: runState.bossDefeated,
       bigChestSpawned: runState.bigChestSpawned,
       bigChestOpened: runState.bigChestOpened,
       remainingEnemies: combatSystem.enemies.length,
