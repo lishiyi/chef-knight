@@ -1018,11 +1018,12 @@ export class DungeonSessionController {
         iconUrl: getCurrencySpriteUrl('greenGems'),
       });
       triggerHaptic([28, 24, 52], this.ctx.saveData.settings.hapticsEnabled);
-      this.collectAllRoomsRemainingLoot({ includeScrollsAndSpices: true });
-      this.ctx.combatSystem.grantTransitionInvulnerability(1.5);
-      this.ctx.runState.victorySettleTimerSec = 0.85;
+      this.ctx.triggerSlowMo(0.75);
+      this.ctx.renderer.camera.triggerZoomPulse(1.08, 0.72);
+      this.ctx.combatSystem.grantTransitionInvulnerability(3.0);
+      this.ctx.runState.victorySettleTimerSec = 1.45;
       this.ctx.showLayerBanner('👑 头领击破 · 凯旋结算中！');
-      this.ctx.showNotice('🏆 头领已击败！已自动拾取全场道具，即将进入结算…');
+      this.ctx.showNotice('🏆 头领已击败！正在回收全场道具，即将进入结算…');
       this.ctx.markSnapshotDirty();
     } else if (meta?.isElite) {
       this.ctx.runState.elitesDefeated += 1;

@@ -221,20 +221,29 @@ describe('Between-Layer Temporary Stove Blessings & Layer 4 Biome Mini-Bosses', 
     expect(setSceneMusicSpy).toHaveBeenCalledWith('none');
     expect(setBossActiveSpy).not.toHaveBeenCalledWith(false);
 
-    // All floor items (ingredients + recipe scrolls + spice bags) were immediately picked up
-    expect(combat.lootDrops).toHaveLength(0);
-    expect(combat.scrolls).toHaveLength(0);
-    expect(combat.seasoningBags).toHaveLength(0);
-    expect(postBossSnap.run.collectedIngredients.mushroom_cap ?? 0).toBeGreaterThanOrEqual(
-      ingBeforeBossKill + 3,
-    );
-    expect(postBossSnap.unlockedRecipes).toContain(lockedRecipe.id);
-    expect(postBossSnap.run.unlockedRecipeIds).toContain(lockedRecipe.id);
-    // Floor spice bag (+2) + Boss burst spice bags (>= 2)
-    expect(postBossSnap.run.spiceBagsCollected).toBeGreaterThanOrEqual(spiceBeforeBossKill + 4);
+    // Slow-mo is triggered and floor items remain on the field briefly so player sees them fly in
+    expect((engine as unknown as { slowMoTimerSec: number }).slowMoTimerSec).toBeGreaterThan(0);
+    expect(combat.lootDrops.length).toBeGreaterThanOrEqual(6); // 1 floor + >= 5 boss burst
+    const testScroll = combat.scrolls.find((s) => s.id === 'test_floor_scroll');
+    expect(testScroll).toBeDefined();
+    expect(combat.seasoningBags.length).toBeGreaterThanOrEqual(3); // 1 floor + >= 2 boss burst
 
-    // Step ~0.9s with the straggler monster STILL alive -> auto-settles into result screen as biome_cleared
-    for (let i = 0; i < 60; i += 1) {
+    const scrollStartX = testScroll!.x;
+    const scrollStartY = testScroll!.y;
+
+    // Step ~0.25s sim time -> floor items visibly fly toward the player during victory vacuum
+    for (let i = 0; i < 15; i += 1) {
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    }
+    expect(engine.getSnapshot().scene).toBe('dungeon');
+    const movingScroll = combat.scrolls.find((s) => s.id === 'test_floor_scroll');
+    if (movingScroll) {
+      const movedDist = Math.hypot(movingScroll.x - scrollStartX, movingScroll.y - scrollStartY);
+      expect(movedDist).toBeGreaterThan(50);
+    }
+
+    // Step remaining ~1.3s sim time with straggler monster STILL alive -> all items collected & settles into result
+    for (let i = 0; i < 85; i += 1) {
       engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
       if (engine.getSnapshot().scene === 'result') break;
     }
@@ -242,7 +251,12 @@ describe('Between-Layer Temporary Stove Blessings & Layer 4 Biome Mini-Bosses', 
     const settledSnap = engine.getSnapshot();
     expect(settledSnap.scene).toBe('result');
     expect(settledSnap.lastRunSummary?.reason).toBe('biome_cleared');
+    expect(
+      settledSnap.lastRunSummary?.collectedIngredients.mushroom_cap ?? 0,
+    ).toBeGreaterThanOrEqual(ingBeforeBossKill + 3);
+    expect(settledSnap.unlockedRecipes).toContain(lockedRecipe.id);
     expect(settledSnap.lastRunSummary?.unlockedRecipeIds).toContain(lockedRecipe.id);
+    // Floor spice bag (+2) + Boss burst spice bags (>= 2)
     expect(settledSnap.lastRunSummary?.spiceBagsCollected).toBeGreaterThanOrEqual(
       spiceBeforeBossKill + 4,
     );

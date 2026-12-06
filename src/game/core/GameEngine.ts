@@ -418,6 +418,9 @@ export class GameEngine {
       loadSceneLayout: (l) => self.loadSceneLayout(l),
       showLayerBanner: (txt) => self.showLayerBanner(txt),
       showNotice: (txt) => self.showNotice(txt),
+      triggerSlowMo: (sec) => {
+        self.slowMoTimerSec = Math.max(self.slowMoTimerSec, Math.max(0, sec));
+      },
       markSnapshotDirty: () => self.markSnapshotDirty(),
       flushSnapshotNow: () => self.flushSnapshotNow(),
       handleDishCooked: (r, b, p) => self.kitchenController.handleDishCooked(r, b, p),
@@ -1993,6 +1996,7 @@ export class GameEngine {
           godMode: this.godMode,
           oneHitKill: this.oneHitKill,
           dropRateMult: this.dropRateDebugMult,
+          victoryLootVacuum: this.runState.bossDefeated,
           callbacks: {
             onEnemyDefeated: (enemyDefId, meta) => {
               this.handleEnemyDefeatedMeta(enemyDefId, meta);

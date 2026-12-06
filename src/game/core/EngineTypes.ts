@@ -199,6 +199,7 @@ export interface EngineControllerContext {
   loadSceneLayout(layout: SceneLayout): void;
   showLayerBanner(text: string): void;
   showNotice(text: string): void;
+  triggerSlowMo(durationSec: number): void;
   markSnapshotDirty(): void;
   flushSnapshotNow(): void;
   // Cross-controller delegates used by DebugAdapter

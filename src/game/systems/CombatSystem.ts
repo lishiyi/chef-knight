@@ -66,6 +66,7 @@ const PLAYER_IFRAMES_SEC = 0.95;
 const PLAYER_HIT_FLASH_SEC = 0.16;
 const LOOT_POP_SETTLE_SEC = 0.16;
 const LOOT_MAGNET_SPEED = 410;
+const VICTORY_LOOT_VACUUM_SPEED = 1150;
 
 export const WOK_FEVER_COMBO_WINDOW_SEC = 3.2;
 export const WOK_FEVER_FIRST_THRESHOLD = 15;
@@ -668,6 +669,7 @@ export class CombatSystem implements IGameSystem {
     oneHitKill: boolean;
     dropRateMult: number;
     blessings?: AggregatedBlessingModifiers;
+    victoryLootVacuum?: boolean;
     callbacks: CombatStepCallbacks;
     rng?: () => number;
   }): CombatStepResult {
@@ -682,6 +684,7 @@ export class CombatSystem implements IGameSystem {
       oneHitKill,
       dropRateMult,
       blessings = this.activeBlessings,
+      victoryLootVacuum = false,
       callbacks,
       rng = Math.random,
     } = options;
@@ -808,7 +811,16 @@ export class CombatSystem implements IGameSystem {
     }
 
     // 6) Magnetized loot drops
-    if (this.updateLootDrops(dtSec, layout, player, effectivePickupRadius, callbacks)) {
+    if (
+      this.updateLootDrops(
+        dtSec,
+        layout,
+        player,
+        effectivePickupRadius,
+        callbacks,
+        victoryLootVacuum,
+      )
+    ) {
       changed = true;
     }
 
@@ -830,15 +842,20 @@ export class CombatSystem implements IGameSystem {
       const dx = player.x - bag.x;
       const dy = player.y - bag.y;
       const dist = Math.hypot(dx, dy);
-      if (dist <= Math.max(effectivePickupRadius, 92)) {
+      if (
+        dist <= Math.max(effectivePickupRadius, 92) ||
+        (victoryLootVacuum && bag.ageSec >= LOOT_POP_SETTLE_SEC)
+      ) {
         bag.magnetized = true;
       }
       if (bag.magnetized && dist > 1e-3) {
-        const pull = Math.min(dist, LOOT_MAGNET_SPEED * dtSec);
+        const pullSpeed = victoryLootVacuum ? VICTORY_LOOT_VACUUM_SPEED : LOOT_MAGNET_SPEED;
+        const pull = Math.min(dist, pullSpeed * dtSec);
         bag.x += (dx / dist) * pull;
         bag.y += (dy / dist) * pull;
       }
-      if (dist <= player.radius + bag.radius + 8) {
+      const postDist = Math.hypot(player.x - bag.x, player.y - bag.y);
+      if (postDist <= player.radius + bag.radius + 8) {
         bag.collected = true;
         this.seasoningBags.splice(i, 1);
         changed = true;
@@ -867,6 +884,19 @@ export class CombatSystem implements IGameSystem {
     for (let i = this.scrolls.length - 1; i >= 0; i -= 1) {
       const scroll = this.scrolls[i]!;
       if (scroll.collected) continue;
+      if (victoryLootVacuum) {
+        scroll.magnetized = true;
+      }
+      if (scroll.magnetized) {
+        const dx = player.x - scroll.x;
+        const dy = player.y - scroll.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 1e-3) {
+          const pull = Math.min(dist, VICTORY_LOOT_VACUUM_SPEED * dtSec);
+          scroll.x += (dx / dist) * pull;
+          scroll.y += (dy / dist) * pull;
+        }
+      }
       const dist = Math.hypot(player.x - scroll.x, player.y - scroll.y);
       if (dist <= player.radius + scroll.radius + 10) {
         scroll.collected = true;
@@ -2365,6 +2395,7 @@ export class CombatSystem implements IGameSystem {
     player: Readonly<PlayerSpatialState>,
     pickupRadius: number,
     callbacks: CombatStepCallbacks,
+    victoryLootVacuum: boolean = false,
   ): boolean {
     let pickedAny = false;
     const popDecay = Math.exp(-8 * dtSec);
@@ -2377,13 +2408,14 @@ export class CombatSystem implements IGameSystem {
       const dy = player.y - drop.y;
       const dist = Math.hypot(dx, dy);
 
-      if (drop.ageSec >= LOOT_POP_SETTLE_SEC && dist <= pickupRadius) {
+      if (drop.ageSec >= LOOT_POP_SETTLE_SEC && (dist <= pickupRadius || victoryLootVacuum)) {
         drop.magnetized = true;
       }
 
       if (drop.magnetized && dist > 1e-3) {
-        drop.vx = (dx / dist) * LOOT_MAGNET_SPEED;
-        drop.vy = (dy / dist) * LOOT_MAGNET_SPEED;
+        const pullSpeed = victoryLootVacuum ? VICTORY_LOOT_VACUUM_SPEED : LOOT_MAGNET_SPEED;
+        drop.vx = (dx / dist) * pullSpeed;
+        drop.vy = (dy / dist) * pullSpeed;
       } else {
         drop.vx *= popDecay;
         drop.vy *= popDecay;

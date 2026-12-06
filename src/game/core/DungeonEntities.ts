@@ -119,9 +119,10 @@ export interface DungeonChestEntity {
 export interface RecipeScrollEntity {
   readonly id: string;
   readonly recipeId: string;
-  readonly x: number;
-  readonly y: number;
+  x: number;
+  y: number;
   readonly radius: number;
+  magnetized?: boolean;
   collected: boolean;
 }
 

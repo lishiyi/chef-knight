@@ -1294,17 +1294,19 @@ export class SoundManager {
           break;
         }
         case 'result_victory': {
-          // Triumphant heroic C-major brass & celesta settlement fanfare (~1.35s)
+          // Triumphant heroic C-major brass & celesta settlement fanfare (~3.4s)
+          // Covers Boss defeat slow-mo -> full-field loot vacuum -> settlement screen reveal.
           const v = volScale;
-          // Rising fanfare notes: G4 -> C5 -> E5 -> G5 -> E5 -> C6
-          this.tone(ctx, 'triangle', 392.0, 392.0, now, 0.12, 0.095 * v, 'sfx', 1800, -0.1, 0.22);
+          // Part 1 (0.00s - 0.80s): Boss kill slow-mo heroic rising fanfare (G4 -> C5 -> E5 -> G5) + warm C3 bass
+          this.tone(ctx, 'triangle', 130.81, 130.81, now, 0.72, 0.065 * v, 'sfx', 720, -0.18, 0.2);
+          this.tone(ctx, 'triangle', 392.0, 392.0, now, 0.16, 0.095 * v, 'sfx', 1800, -0.1, 0.22);
           this.tone(
             ctx,
             'triangle',
             523.25,
             523.25,
-            now + 0.11,
-            0.12,
+            now + 0.15,
+            0.16,
             0.1 * v,
             'sfx',
             2000,
@@ -1316,8 +1318,8 @@ export class SoundManager {
             'triangle',
             659.25,
             659.25,
-            now + 0.22,
-            0.12,
+            now + 0.3,
+            0.18,
             0.105 * v,
             'sfx',
             2200,
@@ -1329,93 +1331,173 @@ export class SoundManager {
             'triangle',
             783.99,
             783.99,
-            now + 0.33,
-            0.16,
-            0.11 * v,
+            now + 0.46,
+            0.3,
+            0.112 * v,
             'sfx',
-            2400,
+            2450,
             0.1,
-            0.25,
+            0.26,
           );
+          // Part 2 (0.80s - 1.88s): Soaring celebratory melody & sparkling celesta during loot vacuum
+          // Warm F-major -> G-major progression underneath (F3 -> G3)
           this.tone(
             ctx,
-            'sine',
-            659.25,
-            659.25,
-            now + 0.48,
-            0.11,
-            0.08 * v,
+            'triangle',
+            174.61,
+            174.61,
+            now + 0.78,
+            0.54,
+            0.065 * v,
             'sfx',
-            2200,
-            -0.05,
+            820,
+            -0.16,
             0.2,
           );
-          // Grand resolving C-major chord with sparkling bell overtone
+          this.tone(
+            ctx,
+            'triangle',
+            196.0,
+            196.0,
+            now + 1.32,
+            0.56,
+            0.07 * v,
+            'sfx',
+            900,
+            0.16,
+            0.22,
+          );
+          const part2Notes: ReadonlyArray<readonly [number, number, number, number]> = [
+            [880.0, 0.78, 0.22, -0.08], // A5
+            [783.99, 1.0, 0.18, 0.06], // G5
+            [659.25, 1.18, 0.16, -0.06], // E5
+            [698.46, 1.34, 0.16, 0.04], // F5
+            [783.99, 1.5, 0.18, -0.04], // G5
+            [880.0, 1.66, 0.14, 0.08], // A5
+            [987.77, 1.78, 0.14, 0.12], // B5
+          ];
+          for (const [freq, offset, dur, pan] of part2Notes) {
+            this.tone(
+              ctx,
+              'triangle',
+              freq,
+              freq,
+              now + offset,
+              dur,
+              0.095 * v,
+              'sfx',
+              2500,
+              pan,
+              0.24,
+            );
+            this.tone(
+              ctx,
+              'sine',
+              freq * 2,
+              freq * 2,
+              now + offset + 0.015,
+              dur * 0.8,
+              0.026 * v,
+              'sfx',
+              3600,
+              -pan,
+              0.26,
+            );
+          }
+          // Part 3 (1.92s - 3.40s): Grand resolving C-major settlement chord + celesta sparkle tail
+          this.tone(
+            ctx,
+            'triangle',
+            130.81,
+            130.81,
+            now + 1.92,
+            1.42,
+            0.075 * v,
+            'sfx',
+            780,
+            -0.2,
+            0.24,
+          );
           this.tone(
             ctx,
             'triangle',
             261.63,
             261.63,
-            now + 0.59,
-            0.68,
-            0.075 * v,
+            now + 1.92,
+            1.38,
+            0.078 * v,
             'sfx',
-            1100,
-            -0.22,
-            0.22,
+            1200,
+            -0.16,
+            0.24,
           );
           this.tone(
             ctx,
             'triangle',
             392.0,
             392.0,
-            now + 0.59,
-            0.66,
-            0.068 * v,
+            now + 1.92,
+            1.36,
+            0.072 * v,
             'sfx',
-            1500,
-            0.22,
-            0.22,
+            1600,
+            0.18,
+            0.24,
           );
           this.tone(
             ctx,
             'sine',
             659.25,
             659.25,
-            now + 0.6,
-            0.64,
-            0.072 * v,
+            now + 1.94,
+            1.32,
+            0.078 * v,
             'sfx',
-            2300,
-            -0.12,
-            0.25,
+            2400,
+            -0.1,
+            0.26,
           );
           this.tone(
             ctx,
             'triangle',
             1046.5,
             1046.5,
-            now + 0.6,
-            0.72,
-            0.105 * v,
+            now + 1.94,
+            1.4,
+            0.108 * v,
             'sfx',
-            2900,
+            3000,
             0.08,
             0.28,
           );
+          // Sparkling celesta arpeggio tail (E6 -> G6 -> C7) while settlement screen is shown
           this.tone(
             ctx,
             'sine',
-            2093.0,
-            2093.0,
-            now + 0.62,
-            0.36,
-            0.03 * v,
+            1318.51,
+            1318.51,
+            now + 2.28,
+            0.52,
+            0.036 * v,
             'sfx',
-            3600,
-            0.14,
+            3800,
+            -0.16,
             0.28,
           );
+          this.tone(
+            ctx,
+            'sine',
+            1567.98,
+            1567.98,
+            now + 2.48,
+            0.58,
+            0.038 * v,
+            'sfx',
+            4000,
+            0.16,
+            0.28,
+          );
+          this.tone(ctx, 'sine', 2093.0, 2093.0, now + 2.68, 0.72, 0.042 * v, 'sfx', 4200, 0, 0.3);
           break;
         }
         case 'result_return': {
