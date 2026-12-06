@@ -289,21 +289,23 @@ export const TouchJoystick = memo(function TouchJoystick({
           const interactLabel = getTouchInteractLabel(interactableKind, locale);
           const slashLabel = locale === 'en' ? 'Slash' : '挥砍';
 
-          // In Kitchen, shift the interact button further inward & upward into the natural thumb zone
-          // while capping bottom + button height (<= ~81px on 390px phones) strictly below the
-          // Dungeon Entrance archway threshold (y=564 -> bottom ~84.5px on 844x390, ~81.3px on 667x375).
+          // In Kitchen, shift the interact button an additional ~1 button diameter inward (52px compact / 62px standard)
+          // while capping bottom + button height strictly below the Skill Tree workbench nameplate pill
+          // ("技能树工作台" bottom y=584.5 -> ~70.6px from bottom on 667x375, ~73.4px on 844x390) so it never overlaps it.
+          const kitchenHorizontalInset = compact
+            ? 'max(clamp(7.75rem, 16.5vw, 10rem), calc(env(safe-area-inset-right) + 6.75rem))'
+            : 'max(clamp(8.5rem, 16.5vw, 10.75rem), calc(env(safe-area-inset-right) + 7.25rem))';
+          const kitchenLeftHandedInset = compact
+            ? 'max(clamp(7.75rem, 16.5vw, 10rem), calc(env(safe-area-inset-left) + 6.75rem))'
+            : 'max(clamp(8.5rem, 16.5vw, 10.75rem), calc(env(safe-area-inset-left) + 7.25rem))';
           const actionClusterStyle: CSSProperties = isKitchen
             ? {
                 ...(leftHanded
-                  ? {
-                      left: 'max(clamp(4.5rem, 10.5vw, 6.75rem), calc(env(safe-area-inset-left) + 3.5rem))',
-                    }
-                  : {
-                      right:
-                        'max(clamp(4.5rem, 10.5vw, 6.75rem), calc(env(safe-area-inset-right) + 3.5rem))',
-                    }),
-                bottom:
-                  'max(clamp(1.65rem, 7dvh, 2.75rem), calc(env(safe-area-inset-bottom) + 0.5rem))',
+                  ? { left: kitchenLeftHandedInset }
+                  : { right: kitchenHorizontalInset }),
+                bottom: compact
+                  ? 'max(clamp(0.75rem, 3.8dvh, 1.5rem), min(env(safe-area-inset-bottom), 0.875rem))'
+                  : 'max(clamp(1.5rem, 6dvh, 2.5rem), calc(env(safe-area-inset-bottom) + 0.5rem))',
               }
             : {
                 ...(leftHanded
