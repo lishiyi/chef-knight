@@ -10,6 +10,7 @@ import {
   formatBlessingTitle,
   rollBlessingChoices,
 } from '@/data';
+import { getBossBarrageTelegraphSpec } from '@/game/render/BossTelegraphRenderer';
 import { createNoopCombatCallbacks, createTestEngine } from '@/test/testHelpers';
 
 describe('Between-Layer Temporary Stove Blessings & Layer 4 Biome Mini-Bosses', () => {
@@ -376,5 +377,37 @@ describe('Between-Layer Temporary Stove Blessings & Layer 4 Biome Mini-Bosses', 
       callbacks: noopCallbacks,
     });
     expect(combat.playerHealth.current).toBe(hpDiagStart);
+  });
+
+  it('computes exact directional barrage telegraph lanes for all projectile bosses without bespoke lanes', () => {
+    const aim = 0.4;
+
+    const spore = getBossBarrageTelegraphSpec('spore_ring', aim, 0);
+    expect(spore?.angles).toHaveLength(6);
+    expect(spore?.angles[0]).toBeCloseTo(aim, 6);
+    expect(spore?.angles[3]).toBeCloseTo(aim + Math.PI, 6);
+
+    const ink = getBossBarrageTelegraphSpec('ink_fan', aim, 0);
+    expect(ink?.angles).toHaveLength(3);
+    expect(ink?.angles[0]).toBeCloseTo(aim - 0.36, 6);
+    expect(ink?.angles[1]).toBeCloseTo(aim, 6);
+    expect(ink?.angles[2]).toBeCloseTo(aim + 0.36, 6);
+
+    const hybridRing = getBossBarrageTelegraphSpec('hybrid_volley', aim, 0);
+    expect(hybridRing?.angles).toHaveLength(5);
+    expect(hybridRing?.angles[0]).toBeCloseTo(aim, 6);
+    expect(getBossBarrageTelegraphSpec('hybrid_volley', aim, 1)).toBeNull();
+
+    const flame = getBossBarrageTelegraphSpec('flame_breath', aim, 0);
+    expect(flame?.angles).toHaveLength(5);
+    expect(flame?.angles[0]).toBeCloseTo(aim - 0.525, 6);
+    expect(flame?.angles[2]).toBeCloseTo(aim, 6);
+    expect(flame?.angles[4]).toBeCloseTo(aim + 0.525, 6);
+
+    // Bosses with dedicated charge / honeycomb / cross-beam telegraphs return null
+    expect(getBossBarrageTelegraphSpec('charge_slam', aim, 0)).toBeNull();
+    expect(getBossBarrageTelegraphSpec('frost_charge', aim, 0)).toBeNull();
+    expect(getBossBarrageTelegraphSpec('honey_barrage', aim, 0)).toBeNull();
+    expect(getBossBarrageTelegraphSpec('star_cross_beam', aim, 0)).toBeNull();
   });
 });

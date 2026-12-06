@@ -1,4 +1,4 @@
-import { type BiomeBossDef, CORE_SPRITES, type EnemyDef } from '@/data';
+import { type BiomeBossDef, type BossSkillPattern, CORE_SPRITES, type EnemyDef } from '@/data';
 import type { EnemyEntity } from '@/game/core/DungeonEntities';
 import { drawCachedLinearBand, drawCachedRadialGradient, type GradientStop } from './gradientCache';
 import type { CanvasRenderHelpers } from './RenderContext';
@@ -34,6 +34,20 @@ const STAR_CROSS_ARM_STOPS: readonly GradientStop[] = [
   [0.84, 'rgba(244, 63, 94, 0.85)'],
   [1, 'rgba(244, 63, 94, 0)'],
 ];
+const BARRAGE_LANE_WARM_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(239, 68, 68, 0)'],
+  [0.18, 'rgba(249, 115, 22, 0.82)'],
+  [0.5, 'rgba(254, 240, 138, 0.98)'],
+  [0.82, 'rgba(249, 115, 22, 0.82)'],
+  [1, 'rgba(239, 68, 68, 0)'],
+];
+const BARRAGE_LANE_VIOLET_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(168, 85, 247, 0)'],
+  [0.18, 'rgba(192, 38, 211, 0.84)'],
+  [0.5, 'rgba(254, 240, 138, 0.98)'],
+  [0.82, 'rgba(192, 38, 211, 0.84)'],
+  [1, 'rgba(168, 85, 247, 0)'],
+];
 const STAR_CROSS_SLASH_STOPS: readonly GradientStop[] = [
   [0, 'rgba(168, 85, 247, 0)'],
   [0.22, 'rgba(192, 132, 252, 0.85)'],
@@ -67,6 +81,93 @@ const SNAPPER_CORE_STOPS: readonly GradientStop[] = [
   [0.72, 'rgba(244, 63, 94, 0.92)'],
   [1, 'rgba(244, 63, 94, 0)'],
 ];
+
+export interface BossBarrageTelegraphSpec {
+  readonly angles: readonly number[];
+  readonly laneLen: number;
+  readonly laneHalfW: number;
+  readonly paletteKey: 'boss_barrage_warm' | 'boss_barrage_violet';
+  readonly stops: readonly GradientStop[];
+  readonly chevronRgb: string;
+}
+
+/**
+ * Computes exact directional barrage telegraph lanes matching BossPatternSystem
+ * for projectile bosses that otherwise only showed a radial ground rune.
+ */
+export function getBossBarrageTelegraphSpec(
+  pattern: BossSkillPattern,
+  aimAngle: number,
+  skillCount: number,
+): BossBarrageTelegraphSpec | null {
+  switch (pattern) {
+    case 'spore_ring': {
+      const angles: number[] = [];
+      for (let k = 0; k < 6; k += 1) {
+        angles.push(aimAngle + (k * Math.PI * 2) / 6);
+      }
+      return {
+        angles,
+        laneLen: 230,
+        laneHalfW: 14,
+        paletteKey: 'boss_barrage_warm',
+        stops: BARRAGE_LANE_WARM_STOPS,
+        chevronRgb: '254, 240, 138',
+      };
+    }
+    case 'ink_fan': {
+      const count = 3;
+      const spread = 0.72;
+      const half = spread * 0.5;
+      const angles: number[] = [];
+      for (let k = 0; k < count; k += 1) {
+        angles.push(aimAngle - half + (k / (count - 1)) * spread);
+      }
+      return {
+        angles,
+        laneLen: 260,
+        laneHalfW: 15,
+        paletteKey: 'boss_barrage_violet',
+        stops: BARRAGE_LANE_VIOLET_STOPS,
+        chevronRgb: '233, 213, 255',
+      };
+    }
+    case 'hybrid_volley': {
+      if (skillCount % 2 === 1) return null;
+      const angles: number[] = [];
+      for (let k = 0; k < 5; k += 1) {
+        angles.push(aimAngle + (k * Math.PI * 2) / 5);
+      }
+      return {
+        angles,
+        laneLen: 235,
+        laneHalfW: 14,
+        paletteKey: 'boss_barrage_warm',
+        stops: BARRAGE_LANE_WARM_STOPS,
+        chevronRgb: '254, 240, 138',
+      };
+    }
+    case 'flame_breath': {
+      const count = 5;
+      const spread = 1.05;
+      const half = spread * 0.5;
+      const angles: number[] = [];
+      for (let k = 0; k < count; k += 1) {
+        angles.push(aimAngle - half + (k / (count - 1)) * spread);
+      }
+      return {
+        angles,
+        laneLen: 265,
+        laneHalfW: 15,
+        paletteKey: 'boss_barrage_warm',
+        stops: BARRAGE_LANE_WARM_STOPS,
+        chevronRgb: '254, 215, 170',
+      };
+    }
+    default:
+      return null;
+  }
+}
 
 /**
  * Renders Boss skill telegraphs & executing celestial cross beams using cached gradient
@@ -283,6 +384,58 @@ export function drawBossSkillTelegraph(
         BOSS_CORE_STOPS,
         0.2 + bossProg * 0.36,
       );
+
+      const aimAngle = Math.atan2(enemy.chargeDirY, enemy.chargeDirX);
+      const barrageSpec = getBossBarrageTelegraphSpec(
+        bossDef.pattern,
+        aimAngle,
+        enemy.bossSkillCount ?? 0,
+      );
+      if (barrageSpec) {
+        const startR = enemy.radius * 0.65;
+        const laneAlpha = 0.16 + bossProg * 0.32 + pulse * 0.06;
+        const progLen =
+          startR + Math.max(16, (barrageSpec.laneLen - startR) * (0.15 + bossProg * 0.85));
+        const sp = 66;
+        const sc = (elapsedSec * (145 + bossProg * 115)) % sp;
+
+        ctx.save();
+        ctx.translate(enemy.x, enemy.y);
+        for (const angle of barrageSpec.angles) {
+          ctx.save();
+          ctx.rotate(angle);
+          drawCachedLinearBand(
+            ctx,
+            startR,
+            -barrageSpec.laneHalfW,
+            barrageSpec.laneLen - startR,
+            barrageSpec.laneHalfW * 2,
+            'vertical',
+            barrageSpec.paletteKey,
+            barrageSpec.stops,
+            laneAlpha,
+          );
+
+          ctx.strokeStyle = `rgba(254, 240, 138, ${(0.45 + bossProg * 0.5).toFixed(2)})`;
+          ctx.lineWidth = 2 + bossProg * 1.6;
+          ctx.beginPath();
+          ctx.moveTo(startR, 0);
+          ctx.lineTo(progLen, 0);
+          ctx.stroke();
+
+          ctx.strokeStyle = `rgba(${barrageSpec.chevronRgb}, ${(0.45 + bossProg * 0.45).toFixed(2)})`;
+          ctx.lineWidth = 2;
+          for (let ax = startR + sc + 14; ax < barrageSpec.laneLen - 10; ax += sp) {
+            ctx.beginPath();
+            ctx.moveTo(ax - 6, -7);
+            ctx.lineTo(ax + 5, 0);
+            ctx.lineTo(ax - 6, 7);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+        ctx.restore();
+      }
 
       const runeUrl = isFrostBoss
         ? CORE_SPRITES.telegraphFrostRune
