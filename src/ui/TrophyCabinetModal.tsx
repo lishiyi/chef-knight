@@ -7,9 +7,11 @@ import {
   ELITE_TROPHY_PITY_GUARANTEE,
   getTrophyDropChance,
   getTrophySpriteUrl,
+  getWeaponMastery,
   getWeaponSpriteUrl,
   TROPHIES,
   type TrophyDef,
+  t,
   WEAPONS,
   type WeaponId,
 } from '@/data';
@@ -64,10 +66,21 @@ export function TrophyCabinetModal({
     return null;
   }
 
-  const { collectedTrophies, trophyPityCounts, trophyBonuses } = snapshot;
+  const {
+    collectedTrophies,
+    trophyPityCounts,
+    trophyBonuses,
+    weaponKillCounts,
+    weaponMasteryBonuses,
+    locale,
+  } = snapshot;
   const completedBiomeSet = new Set(trophyBonuses.completedBiomeIds);
   const damagePctText = (trophyBonuses.damageBonusPct * 100).toFixed(1).replace(/\.0$/, '');
   const pricePctText = Math.round(trophyBonuses.dishPriceBonusPct * 100);
+  const masteryDamagePctText = Math.round(weaponMasteryBonuses.damageBonusPct * 100);
+  const masteryRangePctText = (weaponMasteryBonuses.rangeBonusPct * 100)
+    .toFixed(1)
+    .replace(/\.0$/, '');
 
   return (
     <div
@@ -133,115 +146,198 @@ export function TrophyCabinetModal({
         </div>
 
         {activeTab === 'weapons' ? (
-          <div
-            data-testid="weapon-arsenal-panel"
-            className="min-h-0 flex-1 overflow-y-auto px-3 py-2.5 sm:px-5 sm:py-3.5"
-          >
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
-              {WEAPONS.map((weapon) => {
-                const unlocked = snapshot.unlockedWeapons.includes(weapon.id);
-                const equipped = snapshot.equippedWeaponId === weapon.id;
-                const unlockBiome = weapon.unlockByClearingBiome
-                  ? BIOMES_BY_ID.get(weapon.unlockByClearingBiome)
-                  : null;
-                const bars: readonly [string, number, string][] = [
-                  ['威力', weapon.ratings.power, 'bg-rose-400'],
-                  ['攻速', weapon.ratings.speed, 'bg-sky-400'],
-                  ['射程', weapon.ratings.range, 'bg-amber-400'],
-                  ['范围', weapon.ratings.area, 'bg-emerald-400'],
-                ];
-
-                return (
-                  <div
-                    key={weapon.id}
-                    data-testid={`weapon-card-${weapon.id}`}
-                    className={`flex flex-col justify-between gap-2.5 rounded-2xl border-2 p-3 ${
-                      equipped
-                        ? 'border-amber-400 bg-gradient-to-b from-[#4f2f14] via-[#3c220e] to-[#2c1709] shadow-[0_0_20px_rgba(251,191,36,0.25)]'
-                        : unlocked
-                          ? 'border-[#7a4b21] bg-[#2e1a0d]/95'
-                          : 'border-[#573619]/75 bg-[#1f1209]/85 opacity-75'
-                    }`}
-                  >
-                    <div className="flex items-start gap-3">
-                      <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border-2 border-[#8c5a26]/70 bg-[#1a0d06]/85 p-1.5">
-                        <img
-                          src={getWeaponSpriteUrl(weapon.id)}
-                          alt={weapon.nameZh}
-                          className={`h-full w-full object-contain ${
-                            unlocked ? 'drop-shadow' : 'opacity-40 grayscale'
-                          }`}
-                        />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span className="truncate text-sm font-black text-amber-100">
-                            {weapon.icon} {weapon.nameZh}
-                          </span>
-                          {equipped && (
-                            <span className="shrink-0 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black text-[#2b1507]">
-                              ✓ 已装备
-                            </span>
-                          )}
-                        </div>
-                        <p className="mt-0.5 text-[11px] font-bold text-amber-200/75">
-                          {weapon.taglineZh}
-                        </p>
-                        <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1">
-                          {bars.map(([label, val, color]) => (
-                            <div key={label} className="flex items-center gap-1.5">
-                              <span className="w-7 text-[10px] font-bold text-amber-200/80">
-                                {label}
-                              </span>
-                              <div className="flex flex-1 gap-0.5">
-                                {[1, 2, 3, 4, 5].map((pip) => (
-                                  <span
-                                    key={pip}
-                                    className={`h-1.5 flex-1 rounded-full ${
-                                      pip <= val ? color : 'bg-amber-950/90'
-                                    }`}
-                                  />
-                                ))}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="rounded-xl border border-[#7c4d21]/60 bg-[#1d1007]/85 px-2.5 py-1.5 text-[11px] leading-snug text-amber-100/90">
-                      <span className="font-black text-amber-300">【{weapon.passiveNameZh}】</span>{' '}
-                      {weapon.passiveDescZh}
-                    </div>
-
-                    {unlocked ? (
-                      equipped ? (
-                        <div
-                          data-testid={`equip-weapon-btn-${weapon.id}`}
-                          className="w-full rounded-xl border border-emerald-400/60 bg-emerald-950/65 py-1.5 text-center text-xs font-black text-emerald-200"
-                        >
-                          ✓ 当前正在使用
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          data-testid={`equip-weapon-btn-${weapon.id}`}
-                          onClick={() => onEquipWeapon?.(weapon.id)}
-                          className="ck-gold-btn w-full rounded-xl py-1.5 text-xs font-black transition active:scale-[0.99]"
-                        >
-                          ⚔️ 装备 {weapon.nameZh}
-                        </button>
-                      )
-                    ) : (
-                      <div className="rounded-xl border border-[#6e4621] bg-[#2a170b] py-1.5 text-center text-[11px] font-bold text-amber-200/70">
-                        🔒 通关「{unlockBiome?.nameZh ?? '指定区域'}」第 4 层解锁
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+          <>
+            {/* Compact Weapon Mastery Global Resonance Summary */}
+            <div
+              data-testid="weapon-mastery-summary"
+              className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-[#8c5a26]/45 bg-[#361f0f]/85 px-3.5 py-1.5 text-[11px] font-bold sm:px-5 sm:text-xs [@media(max-height:480px)]:px-3 [@media(max-height:480px)]:py-1 [@media(max-height:480px)]:text-[10px]"
+            >
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <span className="rounded-lg border border-amber-400/55 bg-amber-950/75 px-2 py-0.5 font-black text-amber-200">
+                  ★ {weaponMasteryBonuses.totalStars}/{weaponMasteryBonuses.maxStars}{' '}
+                  {t(locale, 'weapon_mastery_title')}
+                </span>
+                <span className="rounded-lg border border-rose-400/45 bg-rose-950/65 px-2 py-0.5 text-rose-200">
+                  ⚔️ {t(locale, 'weapon_mastery_damage')} +{masteryDamagePctText}%
+                </span>
+                <span className="rounded-lg border border-sky-400/45 bg-sky-950/65 px-2 py-0.5 text-sky-200">
+                  🎯 {t(locale, 'weapon_mastery_range')} +{masteryRangePctText}%
+                </span>
+              </div>
+              <div className="font-mono text-[10.5px] text-amber-300/90 [@media(max-height:480px)]:text-[9.5px]">
+                3★ {weaponMasteryBonuses.masteredWeaponCount}/{WEAPONS.length}
+              </div>
             </div>
-          </div>
+
+            <div
+              data-testid="weapon-arsenal-panel"
+              className="min-h-0 flex-1 overflow-y-auto px-3 py-2.5 sm:px-5 sm:py-3.5"
+            >
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
+                {WEAPONS.map((weapon) => {
+                  const unlocked = snapshot.unlockedWeapons.includes(weapon.id);
+                  const equipped = snapshot.equippedWeaponId === weapon.id;
+                  const mastery = getWeaponMastery(weaponKillCounts[weapon.id] ?? 0);
+                  const unlockBiome = weapon.unlockByClearingBiome
+                    ? BIOMES_BY_ID.get(weapon.unlockByClearingBiome)
+                    : null;
+                  const bars: readonly [string, number, string][] = [
+                    ['威力', weapon.ratings.power, 'bg-rose-400'],
+                    ['攻速', weapon.ratings.speed, 'bg-sky-400'],
+                    ['射程', weapon.ratings.range, 'bg-amber-400'],
+                    ['范围', weapon.ratings.area, 'bg-emerald-400'],
+                  ];
+                  const iconFrameStyle =
+                    mastery.frameTone === 'gold'
+                      ? 'border-amber-300 bg-gradient-to-b from-[#4c3310] to-[#261606] shadow-[0_0_12px_rgba(251,191,36,0.35)]'
+                      : mastery.frameTone === 'silver'
+                        ? 'border-slate-300 bg-gradient-to-b from-[#334155] to-[#1e293b] shadow-[0_0_10px_rgba(203,213,225,0.28)]'
+                        : mastery.frameTone === 'bronze'
+                          ? 'border-amber-600 bg-gradient-to-b from-[#452411] to-[#231107] shadow-[0_0_8px_rgba(217,119,6,0.25)]'
+                          : 'border-[#8c5a26]/70 bg-[#1a0d06]/85';
+                  const badgeStyle =
+                    mastery.frameTone === 'gold'
+                      ? 'border-amber-300 bg-gradient-to-r from-amber-300 to-yellow-200 text-[#5c2d06]'
+                      : mastery.frameTone === 'silver'
+                        ? 'border-slate-300 bg-gradient-to-r from-slate-200 to-slate-100 text-[#1e293b]'
+                        : mastery.frameTone === 'bronze'
+                          ? 'border-orange-400/80 bg-gradient-to-r from-amber-200 to-orange-200 text-[#7c2d12]'
+                          : 'border-[#6e4621]/80 bg-[#241309] text-amber-200/75';
+                  const progressBarFill =
+                    mastery.frameTone === 'gold'
+                      ? 'bg-gradient-to-r from-amber-400 to-yellow-300'
+                      : mastery.frameTone === 'silver'
+                        ? 'bg-gradient-to-r from-slate-300 to-slate-100'
+                        : mastery.frameTone === 'bronze'
+                          ? 'bg-gradient-to-r from-amber-500 to-orange-400'
+                          : 'bg-amber-500/85';
+                  const progressPct = Math.round(mastery.progressRatio * 100);
+
+                  return (
+                    <div
+                      key={weapon.id}
+                      data-testid={`weapon-card-${weapon.id}`}
+                      data-mastery-stars={String(mastery.stars)}
+                      className={`flex flex-col justify-between gap-2.5 rounded-2xl border-2 p-3 ${
+                        equipped
+                          ? 'border-amber-400 bg-gradient-to-b from-[#4f2f14] via-[#3c220e] to-[#2c1709] shadow-[0_0_20px_rgba(251,191,36,0.25)]'
+                          : unlocked
+                            ? 'border-[#7a4b21] bg-[#2e1a0d]/95'
+                            : 'border-[#573619]/75 bg-[#1f1209]/85 opacity-75'
+                      }`}
+                    >
+                      <div className="flex items-start gap-3">
+                        <div
+                          className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border-2 p-1.5 ${iconFrameStyle}`}
+                        >
+                          <img
+                            src={getWeaponSpriteUrl(weapon.id)}
+                            alt={weapon.nameZh}
+                            className={`h-full w-full object-contain ${
+                              unlocked ? 'drop-shadow' : 'opacity-40 grayscale'
+                            }`}
+                          />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center justify-between gap-1">
+                            <span className="truncate text-sm font-black text-amber-100">
+                              {weapon.icon} {weapon.nameZh}
+                            </span>
+                            <div className="flex shrink-0 items-center gap-1">
+                              <span
+                                data-testid={`weapon-mastery-badge-${weapon.id}`}
+                                className={`rounded-full border px-1.5 py-0.5 text-[10px] font-black leading-none ${badgeStyle}`}
+                              >
+                                {mastery.stars > 0
+                                  ? mastery.tierLabelZh
+                                  : `0★ ${mastery.tierLabelZh}`}
+                              </span>
+                              {equipped && (
+                                <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black text-[#2b1507]">
+                                  ✓ 已装备
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <p className="mt-0.5 text-[11px] font-bold text-amber-200/75">
+                            {weapon.taglineZh}
+                          </p>
+                          <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1">
+                            {bars.map(([label, val, color]) => (
+                              <div key={label} className="flex items-center gap-1.5">
+                                <span className="w-7 text-[10px] font-bold text-amber-200/80">
+                                  {label}
+                                </span>
+                                <div className="flex flex-1 gap-0.5">
+                                  {[1, 2, 3, 4, 5].map((pip) => (
+                                    <span
+                                      key={pip}
+                                      className={`h-1.5 flex-1 rounded-full ${
+                                        pip <= val ? color : 'bg-amber-950/90'
+                                      }`}
+                                    />
+                                  ))}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-[#7c4d21]/60 bg-[#1d1007]/85 px-2.5 py-1.5 text-[11px] leading-snug text-amber-100/90">
+                        <span className="font-black text-amber-300">
+                          【{weapon.passiveNameZh}】
+                        </span>{' '}
+                        {weapon.passiveDescZh}
+                      </div>
+
+                      {/* Weapon Mastery Kill Progress Bar */}
+                      <div className="flex flex-col gap-1 px-0.5">
+                        <div className="flex items-center justify-between text-[10px] font-bold text-amber-200/80">
+                          <span>{t(locale, 'weapon_mastery_kills')}</span>
+                          <span className="font-mono text-amber-200">
+                            {mastery.nextThreshold !== null
+                              ? `${mastery.kills} / ${mastery.nextThreshold}`
+                              : `${mastery.kills} · ${t(locale, 'weapon_mastery_max')}`}
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-amber-950/90">
+                          <div
+                            className={`h-full rounded-full transition-all ${progressBarFill}`}
+                            style={{ width: `${progressPct}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      {unlocked ? (
+                        equipped ? (
+                          <div
+                            data-testid={`equip-weapon-btn-${weapon.id}`}
+                            className="w-full rounded-xl border border-emerald-400/60 bg-emerald-950/65 py-1.5 text-center text-xs font-black text-emerald-200"
+                          >
+                            ✓ 当前正在使用
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            data-testid={`equip-weapon-btn-${weapon.id}`}
+                            onClick={() => onEquipWeapon?.(weapon.id)}
+                            className="ck-gold-btn w-full rounded-xl py-1.5 text-xs font-black transition active:scale-[0.99]"
+                          >
+                            ⚔️ 装备 {weapon.nameZh}
+                          </button>
+                        )
+                      ) : (
+                        <div className="rounded-xl border border-[#6e4621] bg-[#2a170b] py-1.5 text-center text-[11px] font-bold text-amber-200/70">
+                          🔒 通关「{unlockBiome?.nameZh ?? '指定区域'}」第 4 层解锁
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </>
         ) : (
           <>
             {/* Active Global Micro-Bonuses Ribbon */}

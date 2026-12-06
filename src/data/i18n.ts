@@ -118,7 +118,12 @@ export type TranslationKey =
   | 'a2hs_install_now'
   | 'a2hs_how_to'
   | 'a2hs_modal_title'
-  | 'a2hs_modal_subtitle';
+  | 'a2hs_modal_subtitle'
+  | 'weapon_mastery_title'
+  | 'weapon_mastery_damage'
+  | 'weapon_mastery_range'
+  | 'weapon_mastery_kills'
+  | 'weapon_mastery_max';
 
 const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
   zh: {
@@ -237,6 +242,11 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     a2hs_how_to: '添加教程',
     a2hs_modal_title: '如何添加到主屏幕？',
     a2hs_modal_subtitle: '3 步变成全屏原生 App 体验，隐藏顶部地址栏且支持离线启动',
+    weapon_mastery_title: '兵器精通共鸣',
+    weapon_mastery_damage: '全局伤害',
+    weapon_mastery_range: '攻击射程',
+    weapon_mastery_kills: '击杀进度',
+    weapon_mastery_max: '已满星宗师',
   },
   en: {
     app_subtitle: 'DUNGEON CHEF',
@@ -355,6 +365,11 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     a2hs_how_to: 'How to Add',
     a2hs_modal_title: 'Add Chef Knight to Home Screen',
     a2hs_modal_subtitle: '3 quick steps for fullscreen app-like play & offline launch',
+    weapon_mastery_title: 'Weapon Mastery',
+    weapon_mastery_damage: 'Global DMG',
+    weapon_mastery_range: 'Attack Range',
+    weapon_mastery_kills: 'Kills',
+    weapon_mastery_max: 'MAX Mastery',
   },
 };
 

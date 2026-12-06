@@ -8,6 +8,7 @@ import {
   getEnemySpriteUrl,
   getIngredientSpriteUrl,
   getWeaponDef,
+  getWeaponMastery,
   getWeaponSpriteUrl,
   INGREDIENTS_BY_ID,
   RECIPES,
@@ -77,6 +78,13 @@ export function BiomeSelectModal({
               {WEAPONS.map((w) => {
                 const unlocked = snapshot.unlockedWeapons.includes(w.id);
                 const equipped = snapshot.equippedWeaponId === w.id;
+                const mastery = getWeaponMastery(snapshot.weaponKillCounts[w.id] ?? 0);
+                const starPillStyle =
+                  mastery.frameTone === 'gold'
+                    ? 'border-amber-200 bg-amber-300 text-[#4a2104]'
+                    : mastery.frameTone === 'silver'
+                      ? 'border-slate-200 bg-slate-200 text-[#1e293b]'
+                      : 'border-orange-300 bg-amber-200 text-[#7c2d12]';
                 return (
                   <button
                     key={w.id}
@@ -86,10 +94,10 @@ export function BiomeSelectModal({
                     onClick={() => unlocked && onEquipWeapon(w.id)}
                     title={
                       unlocked
-                        ? `${w.nameZh}：${w.passiveDescZh}`
+                        ? `${w.nameZh}${mastery.stars > 0 ? ` (${mastery.tierLabelZh})` : ''}：${w.passiveDescZh}`
                         : `🔒 ${w.nameZh}（通关对应生态解锁）`
                     }
-                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 p-0.5 sm:h-8 sm:w-8 ${
+                    className={`relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 p-0.5 sm:h-8 sm:w-8 ${
                       equipped
                         ? 'border-amber-300 bg-amber-200 ring-2 ring-amber-400/90'
                         : unlocked
@@ -102,6 +110,13 @@ export function BiomeSelectModal({
                       alt={w.nameZh}
                       className="h-full w-full object-contain"
                     />
+                    {mastery.stars > 0 && (
+                      <span
+                        className={`pointer-events-none absolute -right-1 -bottom-1 rounded-full border px-1 text-[8px] leading-tight font-black shadow-sm ${starPillStyle}`}
+                      >
+                        {mastery.stars}★
+                      </span>
+                    )}
                   </button>
                 );
               })}
