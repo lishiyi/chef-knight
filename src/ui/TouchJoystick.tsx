@@ -1,5 +1,7 @@
-import { memo, useEffect, useRef, useState } from 'react';
-import type { GameSceneState } from '@/game/core';
+import { type CSSProperties, memo, useEffect, useRef, useState } from 'react';
+import type { Locale } from '@/data';
+import type { GameSceneState, InteractableKind } from '@/game/core';
+import { getTouchInteractLabel, TouchInteractIcon, TouchSlashIcon } from '@/ui/TouchActionIcons';
 
 interface TouchJoystickProps {
   readonly enabled: boolean;
@@ -7,6 +9,8 @@ interface TouchJoystickProps {
   readonly scene: GameSceneState;
   readonly modalOpen: boolean;
   readonly hasInteractable: boolean;
+  readonly interactableKind?: InteractableKind | null;
+  readonly locale?: Locale;
   readonly autoAttack: boolean;
   readonly compact: boolean;
   readonly leftHanded?: boolean;
@@ -28,7 +32,7 @@ const DEADZONE = 0.12;
  * - Floating dynamic movement joystick on the left (or right in Left-Handed mode).
  * - Transparent opposite-half Drag-to-Aim pad in dungeons for precision twin-stick aiming
  *   (seamlessly hands back to Smart Auto-Aim as soon as the thumb lifts).
- * - Large thumb Interact button near stations/portals + optional Manual Slash button.
+ * - Semi-transparent thumb Interact medallion near stations/portals + optional Manual Slash button.
  */
 export const TouchJoystick = memo(function TouchJoystick({
   enabled,
@@ -36,6 +40,8 @@ export const TouchJoystick = memo(function TouchJoystick({
   scene,
   modalOpen,
   hasInteractable,
+  interactableKind = null,
+  locale = 'zh',
   autoAttack,
   compact,
   leftHanded = false,
@@ -57,6 +63,7 @@ export const TouchJoystick = memo(function TouchJoystick({
     x: 0,
     y: 0,
   });
+  const [interactPressed, setInteractPressed] = useState(false);
   const [attackPressed, setAttackPressed] = useState(false);
 
   const activePointerId = useRef<number | null>(null);
@@ -79,12 +86,19 @@ export const TouchJoystick = memo(function TouchJoystick({
       setKnobOffset({ x: 0, y: 0 });
       setAimOrigin(null);
       setAimDelta({ x: 0, y: 0 });
+      setInteractPressed(false);
       setAttackPressed(false);
       onMoveAxis(0, 0);
       onAimClear();
       onAttackHeld(false);
     }
   }, [active, onMoveAxis, onAimClear, onAttackHeld]);
+
+  useEffect(() => {
+    if (!hasInteractable) {
+      setInteractPressed(false);
+    }
+  }, [hasInteractable]);
 
   if (!active) {
     return null;
@@ -269,65 +283,136 @@ export const TouchJoystick = memo(function TouchJoystick({
       )}
 
       {/* Thumb action cluster (Interact + optional Manual Slash) on opposite side of joystick */}
-      {(hasInteractable || showManualSlash) && (
-        <div
-          style={{
-            ...(leftHanded
-              ? { left: 'max(2.75rem, calc(env(safe-area-inset-left) + 2.25rem))' }
-              : { right: 'max(2.75rem, calc(env(safe-area-inset-right) + 2.25rem))' }),
-            bottom: 'max(1.25rem, env(safe-area-inset-bottom))',
-          }}
-          className="pointer-events-none fixed z-30 flex items-end gap-3"
-        >
-          {hasInteractable && (
-            <button
-              type="button"
-              data-testid="touch-interact-btn"
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                onInteract();
-              }}
-              className={`ck-gold-btn pointer-events-auto flex touch-none flex-col items-center justify-center rounded-full font-black shadow-xl active:scale-95 ${
-                compact ? 'h-14 w-14 text-sm' : 'h-16 w-16 text-base'
-              }`}
-            >
-              <span>👆</span>
-              <span className="text-[10px] leading-none">交互</span>
-            </button>
-          )}
+      {(hasInteractable || showManualSlash) &&
+        (() => {
+          const isKitchen = scene === 'kitchen';
+          const interactLabel = getTouchInteractLabel(interactableKind, locale);
+          const slashLabel = locale === 'en' ? 'Slash' : '挥砍';
 
-          {showManualSlash && (
-            <button
-              type="button"
-              data-testid="touch-attack-btn"
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                attackPointerId.current = e.pointerId;
-                e.currentTarget.setPointerCapture(e.pointerId);
-                setAttackPressed(true);
-                onAttackHeld(true);
-              }}
-              onPointerUp={(e) => {
-                if (attackPointerId.current !== e.pointerId) return;
-                attackPointerId.current = null;
-                setAttackPressed(false);
-                onAttackHeld(false);
-              }}
-              onPointerCancel={() => {
-                attackPointerId.current = null;
-                setAttackPressed(false);
-                onAttackHeld(false);
-              }}
-              className={`ck-crimson-btn pointer-events-auto flex touch-none flex-col items-center justify-center rounded-full font-black shadow-xl transition-transform ${
-                compact ? 'h-16 w-16 text-lg' : 'h-20 w-20 text-2xl'
-              } ${attackPressed ? 'scale-92 brightness-115' : ''}`}
+          // In Kitchen, shift the interact button further inward & upward into the natural thumb zone
+          // while capping bottom + button height (<= ~81px on 390px phones) strictly below the
+          // Dungeon Entrance archway threshold (y=564 -> bottom ~84.5px on 844x390, ~81.3px on 667x375).
+          const actionClusterStyle: CSSProperties = isKitchen
+            ? {
+                ...(leftHanded
+                  ? {
+                      left: 'max(clamp(4.5rem, 10.5vw, 6.75rem), calc(env(safe-area-inset-left) + 3.5rem))',
+                    }
+                  : {
+                      right:
+                        'max(clamp(4.5rem, 10.5vw, 6.75rem), calc(env(safe-area-inset-right) + 3.5rem))',
+                    }),
+                bottom:
+                  'max(clamp(1.65rem, 7dvh, 2.75rem), calc(env(safe-area-inset-bottom) + 0.5rem))',
+              }
+            : {
+                ...(leftHanded
+                  ? { left: 'max(2.75rem, calc(env(safe-area-inset-left) + 2.25rem))' }
+                  : { right: 'max(2.75rem, calc(env(safe-area-inset-right) + 2.25rem))' }),
+                bottom: 'max(1.25rem, env(safe-area-inset-bottom))',
+              };
+
+          return (
+            <div
+              style={actionClusterStyle}
+              className="pointer-events-none fixed z-30 flex items-end gap-3"
             >
-              <span>🔪</span>
-              <span className="text-[10px] leading-none">挥砍</span>
-            </button>
-          )}
-        </div>
-      )}
+              {hasInteractable && (
+                <button
+                  type="button"
+                  data-testid="touch-interact-btn"
+                  aria-label={interactLabel}
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    setInteractPressed(true);
+                    onInteract();
+                  }}
+                  onPointerUp={() => setInteractPressed(false)}
+                  onPointerCancel={() => setInteractPressed(false)}
+                  onPointerLeave={() => setInteractPressed(false)}
+                  className={`ck-touch-interact-btn pointer-events-auto relative flex touch-none flex-col items-center justify-center rounded-full font-black active:scale-92 ${
+                    compact ? 'h-[52px] w-[52px]' : 'h-[62px] w-[62px]'
+                  } ${interactPressed ? 'scale-92 brightness-115' : ''}`}
+                >
+                  {/* Soft breathing outer amber ring */}
+                  <span
+                    aria-hidden="true"
+                    className="ck-touch-ring-pulse pointer-events-none absolute -inset-1 rounded-full border border-amber-200/55"
+                  />
+                  {/* Inner engraved medallion hairline rim */}
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-[3px] rounded-full border border-amber-100/35"
+                  />
+                  {/* Top glass dome highlight */}
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-2.5 top-[3px] h-[34%] rounded-full bg-gradient-to-b from-white/30 to-transparent"
+                  />
+                  <TouchInteractIcon
+                    kind={interactableKind}
+                    className={
+                      compact
+                        ? 'relative z-10 h-6 w-6 drop-shadow-[0_1px_2px_rgba(24,10,3,0.65)]'
+                        : 'relative z-10 h-7 w-7 drop-shadow-[0_1px_2px_rgba(24,10,3,0.65)]'
+                    }
+                  />
+                  <span className="relative z-10 -mt-0.5 text-[10px] leading-none font-black tracking-wide text-amber-50 drop-shadow-[0_1px_2px_rgba(24,10,3,0.95)]">
+                    {interactLabel}
+                  </span>
+                </button>
+              )}
+
+              {showManualSlash && (
+                <button
+                  type="button"
+                  data-testid="touch-attack-btn"
+                  aria-label={slashLabel}
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    attackPointerId.current = e.pointerId;
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    setAttackPressed(true);
+                    onAttackHeld(true);
+                  }}
+                  onPointerUp={(e) => {
+                    if (attackPointerId.current !== e.pointerId) return;
+                    attackPointerId.current = null;
+                    setAttackPressed(false);
+                    onAttackHeld(false);
+                  }}
+                  onPointerCancel={() => {
+                    attackPointerId.current = null;
+                    setAttackPressed(false);
+                    onAttackHeld(false);
+                  }}
+                  className={`ck-touch-attack-btn pointer-events-auto relative flex touch-none flex-col items-center justify-center rounded-full font-black transition-transform ${
+                    compact ? 'h-16 w-16' : 'h-20 w-20'
+                  } ${attackPressed ? 'scale-92 brightness-115' : ''}`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-[3px] rounded-full border border-rose-100/30"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-3 top-[3px] h-[34%] rounded-full bg-gradient-to-b from-white/25 to-transparent"
+                  />
+                  <TouchSlashIcon
+                    className={
+                      compact
+                        ? 'relative z-10 h-7 w-7 drop-shadow-[0_1px_2px_rgba(36,4,12,0.7)]'
+                        : 'relative z-10 h-9 w-9 drop-shadow-[0_1px_2px_rgba(36,4,12,0.7)]'
+                    }
+                  />
+                  <span className="relative z-10 -mt-0.5 text-[10px] leading-none font-black tracking-wide text-rose-50 drop-shadow-[0_1px_2px_rgba(36,4,12,0.95)]">
+                    {slashLabel}
+                  </span>
+                </button>
+              )}
+            </div>
+          );
+        })()}
     </>
   );
 });

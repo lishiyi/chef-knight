@@ -418,6 +418,8 @@ export function App() {
         scene={snapshot.scene}
         modalOpen={activeModal !== 'none' || installGuideOpen}
         hasInteractable={snapshot.nearbyInteractable !== null}
+        interactableKind={snapshot.nearbyInteractable?.kind ?? null}
+        locale={snapshot.locale}
         autoAttack={snapshot.autoAttack}
         compact={viewport.isCompactLandscape}
         leftHanded={snapshot.settings.touchLeftHanded}
