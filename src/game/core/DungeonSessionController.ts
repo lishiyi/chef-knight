@@ -1,6 +1,7 @@
 import { ELITE_ENEMY_CONFIG, HP_PER_CHEF_HAT } from '@/config/constants';
 import {
   aggregateRunBlessings,
+  areAllTrophiesCollected,
   BIOME_BOSS_BY_BIOME,
   BIOME_BOSSES_BY_ID,
   BIOMES,
@@ -1113,6 +1114,9 @@ export class DungeonSessionController {
             : undefined;
           if (newlyCompletedBiomeId) {
             this.ctx.recomputeStats();
+          }
+          if (areAllTrophiesCollected(Object.keys(this.ctx.saveData.collectedTrophies))) {
+            this.ctx.unlockAchievement('curio_grand_curator');
           }
           this.ctx.trophyToastSeq += 1;
           this.ctx.trophyToast = {

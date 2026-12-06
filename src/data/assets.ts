@@ -90,6 +90,9 @@ export const CORE_SPRITES = {
   trapStarfallBeam: assetUrl('sprites/trap_starfall_beam.webp'),
   achGrandGastronomist: assetUrl('sprites/ach_grand_gastronomist.webp'),
   achCelestialCulinaryGod: assetUrl('sprites/ach_celestial_culinary_god.webp'),
+  achCurioGrandCurator: assetUrl('sprites/ach_curio_grand_curator.webp'),
+  achCulinaryMasteryLegend: assetUrl('sprites/ach_culinary_mastery_legend.webp'),
+  achCriticLegend: assetUrl('sprites/ach_critic_legend.webp'),
   iconEndlessAbyss: assetUrl('sprites/icon_endless_abyss.webp'),
   carriedPlate: assetUrl('sprites/carried_plate.webp'),
   spiceBag: assetUrl('sprites/spice_bag.webp'),
@@ -301,6 +304,9 @@ const ACHIEVEMENT_SPRITE_MAP: Readonly<Record<string, string>> = {
   they_see_me_rollin: getSignatureSpriteUrl('rolling_pin'),
   hammer_down: getSignatureSpriteUrl('schnitzel_hammer'),
   horizontally_spinning_chef: getSignatureSpriteUrl('spinning_spatulas'),
+  curio_grand_curator: CORE_SPRITES.achCurioGrandCurator,
+  culinary_mastery_legend: CORE_SPRITES.achCulinaryMasteryLegend,
+  critic_legend: CORE_SPRITES.achCriticLegend,
 };
 
 export function getAchievementSpriteUrl(achievementId: string): string {

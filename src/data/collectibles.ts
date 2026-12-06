@@ -466,3 +466,9 @@ export function computeTrophyBonuses(collectedIds: readonly string[]): TrophyBon
     completedBiomeIds,
   };
 }
+
+export function areAllTrophiesCollected(collectedIds: readonly string[]): boolean {
+  return (
+    TROPHIES.length > 0 && computeTrophyBonuses(collectedIds).collectedCount >= TROPHIES.length
+  );
+}

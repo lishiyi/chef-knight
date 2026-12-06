@@ -1,8 +1,10 @@
 import {
+  areAllRecipesMaxMastered,
   BIOMES,
   BIOMES_BY_ID,
   type BiomeId,
   CRITIC_COOLDOWN_DAYS,
+  CRITIC_LEGEND_REQUIRED_REVIEWS,
   CRITIC_REPUTATION_TIP_BONUS,
   CRITIC_STAY_DAYS,
   canGourmetCriticArrive,
@@ -12,6 +14,7 @@ import {
   getHighestUnlockedBiomeOrder,
   getRecipeMastery,
   hasIngredientsForRecipe,
+  RECIPE_MASTERY_MAX_STARS,
   RECIPES_BY_ID,
   type RecipeDef,
   rollGourmetCriticOrder,
@@ -383,6 +386,12 @@ export class KitchenController {
       this.ctx.showNotice(
         `⭐ 「${recipe.nameZh}」晋升 ${nextMastery.tierLabelZh}！基础售价永久 +${Math.round(nextMastery.bonusPct * 100)}%`,
       );
+      if (
+        nextMastery.stars >= RECIPE_MASTERY_MAX_STARS &&
+        areAllRecipesMaxMastered(this.ctx.saveData.recipeCookCounts)
+      ) {
+        this.ctx.unlockAchievement('culinary_mastery_legend');
+      }
     }
 
     this.ctx.sound.play('cook_complete');
@@ -595,6 +604,9 @@ export class KitchenController {
     this.ctx.saveData.seasoningBags += reward.spiceBags;
     this.ctx.saveData.criticReputationDishesRemaining = reward.reputationDishes;
     this.ctx.saveData.criticReviewsCompleted += 1;
+    if (this.ctx.saveData.criticReviewsCompleted >= CRITIC_LEGEND_REQUIRED_REVIEWS) {
+      this.ctx.unlockAchievement('critic_legend');
+    }
 
     const day = Math.max(1, this.ctx.saveData.businessDay);
     this.ctx.saveData.gourmetCritic = {

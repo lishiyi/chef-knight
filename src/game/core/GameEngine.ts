@@ -15,12 +15,15 @@ import {
   ACHIEVEMENTS_BY_ID,
   type AchievementId,
   type AggregatedBlessingModifiers,
+  areAllRecipesMaxMastered,
+  areAllTrophiesCollected,
   BIOMES,
   BIOMES_BY_ID,
   type BiomeId,
   type BlessingId,
   type BossId,
   type ControlMode,
+  CRITIC_LEGEND_REQUIRED_REVIEWS,
   type CurrencyType,
   computeTrophyBonuses,
   computeUnlockedWeaponIds,
@@ -2779,6 +2782,20 @@ export class GameEngine {
           unlocksChanged = true;
           progressed = true;
         }
+      }
+    }
+    const milestoneChecks: readonly [AchievementId, boolean][] = [
+      [
+        'curio_grand_curator',
+        areAllTrophiesCollected(Object.keys(this.saveData.collectedTrophies)),
+      ],
+      ['culinary_mastery_legend', areAllRecipesMaxMastered(this.saveData.recipeCookCounts)],
+      ['critic_legend', this.saveData.criticReviewsCompleted >= CRITIC_LEGEND_REQUIRED_REVIEWS],
+    ];
+    for (const [achId, earned] of milestoneChecks) {
+      if (earned && !this.saveData.unlockedAchievements.includes(achId)) {
+        this.saveData.unlockedAchievements.push(achId);
+        unlocksChanged = true;
       }
     }
     if (unlocksChanged) {

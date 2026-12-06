@@ -1,5 +1,7 @@
 import {
   aggregateRunBlessings,
+  areAllRecipesMaxMastered,
+  areAllTrophiesCollected,
   BIOMES,
   BIOMES_BY_ID,
   CRITIC_STAY_DAYS,
@@ -207,6 +209,9 @@ export class GameEngineDebugAdapter {
       ? BIOMES_BY_ID.get(newlyCompletedBiomeId)?.nameZh
       : undefined;
     this.ctx.recomputeStats();
+    if (areAllTrophiesCollected(Object.keys(this.ctx.saveData.collectedTrophies))) {
+      this.ctx.unlockAchievement('curio_grand_curator');
+    }
     this.ctx.trophyToastSeq += 1;
     this.ctx.trophyToast = {
       id: this.ctx.trophyToastSeq,
@@ -234,6 +239,9 @@ export class GameEngineDebugAdapter {
       delete this.ctx.saveData.recipeCookCounts[recipeId];
     } else {
       this.ctx.saveData.recipeCookCounts[recipeId] = safe;
+    }
+    if (areAllRecipesMaxMastered(this.ctx.saveData.recipeCookCounts)) {
+      this.ctx.unlockAchievement('culinary_mastery_legend');
     }
     this.ctx.invalidateDerivedCaches({ critic: true });
     this.ctx.saveManager.save(this.ctx.saveData);

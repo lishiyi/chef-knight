@@ -27,6 +27,7 @@ export const CRITIC_REPUTATION_DISHES = 15;
 export const CRITIC_REPUTATION_TIP_BONUS = 0.5;
 export const CRITIC_PERMANENT_BONUS_PER_REVIEW = 0.01;
 export const CRITIC_PERMANENT_BONUS_MAX = 0.2;
+export const CRITIC_LEGEND_REQUIRED_REVIEWS = 20;
 
 export interface GourmetCriticOrderItem {
   readonly recipeId: string;

@@ -54,7 +54,10 @@ export type AchievementId =
   | 'bolt_of_lightning'
   | 'they_see_me_rollin'
   | 'hammer_down'
-  | 'horizontally_spinning_chef';
+  | 'horizontally_spinning_chef'
+  | 'curio_grand_curator'
+  | 'culinary_mastery_legend'
+  | 'critic_legend';
 
 export interface AchievementDef {
   readonly id: AchievementId;
@@ -63,7 +66,7 @@ export interface AchievementDef {
   readonly conditionZh: string;
 }
 
-/** 9 original Steam achievements + 3 Fire & Ice + 4 Finale Chapter 3 achievements (16 total). */
+/** 9 original Steam achievements + 3 Fire & Ice + 4 Finale Chapter 3 + 3 Milestone achievements (19 total). */
 export const ACHIEVEMENTS: readonly AchievementDef[] = [
   {
     id: 'fungal_foyer_clear',
@@ -129,7 +132,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     id: 'celestial_culinary_god',
     name: 'Celestial Culinary God',
     nameZh: '传奇星辉食神',
-    conditionZh: '点满炉灶技能树中的全部 44 枚终章节点。',
+    conditionZh: '升级满炉灶技能树中的全部 44 项技能。',
   },
   {
     id: 'arsenal_master',
@@ -160,5 +163,23 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     name: 'Horizontally Spinning Chef',
     nameZh: '水平旋转大厨',
     conditionZh: '解锁并触发招牌技能：旋转锅铲。',
+  },
+  {
+    id: 'curio_grand_curator',
+    name: 'Grand Curio Curator',
+    nameZh: '稀世奇珍收藏家',
+    conditionZh: '收集并陈列奇珍展示柜中的全部 32 件稀有奇珍。',
+  },
+  {
+    id: 'culinary_mastery_legend',
+    name: 'Culinary Mastery Legend',
+    nameZh: '百味满星宗师',
+    conditionZh: '将食谱中全部料理的熟练度均提升至满星（3★）。',
+  },
+  {
+    id: 'critic_legend',
+    name: "Critic's Legend",
+    nameZh: '食评家至臻星厨',
+    conditionZh: '累计完成 20 次美食评论家的试菜任务。',
   },
 ];

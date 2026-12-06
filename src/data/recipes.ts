@@ -599,3 +599,17 @@ export function getRecipeMastery(cookCount: number): RecipeMasteryInfo {
     progressRatio,
   };
 }
+
+export const RECIPE_MASTERY_MAX_STARS = 3;
+
+export function areAllRecipesMaxMastered(
+  recipeCookCounts: Readonly<Record<string, number>>,
+): boolean {
+  if (RECIPES.length === 0) return false;
+  for (const recipe of RECIPES) {
+    if (getRecipeMastery(recipeCookCounts[recipe.id] ?? 0).stars < RECIPE_MASTERY_MAX_STARS) {
+      return false;
+    }
+  }
+  return true;
+}
