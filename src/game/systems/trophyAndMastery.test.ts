@@ -1,13 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import {
   BIOME_BOSSES,
+  BIOME_SET_DAMAGE_BONUS,
+  BIOME_SET_PRICE_BONUS,
+  BIOME_SET_TIME_BONUS_SEC,
   BIOMES,
+  BOSS_TROPHY_BASE_CHANCE,
   BOSS_TROPHY_PITY_GUARANTEE,
+  BOSS_TROPHY_PITY_STEP,
   computeTrophyBonuses,
+  ELITE_TROPHY_BASE_CHANCE,
   ELITE_TROPHY_PITY_GUARANTEE,
+  ELITE_TROPHY_PITY_STEP,
   ENEMIES,
   getRecipeMastery,
   getTrophyDropChance,
+  RECIPE_MASTERY_TIERS,
   RECIPES_BY_ID,
   TROPHIES,
   TROPHY_BY_SOURCE_ID,
@@ -18,8 +26,8 @@ import { createMemoryStorage } from '@/test/testHelpers';
 
 describe('Collectible Trophies & Recipe Mastery (Phase 2B)', () => {
   it('maps all 32 hand-painted trophies 1-to-1 to all 24 biome enemies and 8 biome bosses', () => {
-    expect(TROPHIES.length).toBe(32);
-    expect(TROPHY_BY_SOURCE_ID.size).toBe(32);
+    expect(TROPHIES.length).toBe(BIOMES.length * 4);
+    expect(TROPHY_BY_SOURCE_ID.size).toBe(TROPHIES.length);
 
     // Every biome has exactly 3 elite trophies + 1 boss trophy
     for (const biome of BIOMES) {
@@ -42,19 +50,25 @@ describe('Collectible Trophies & Recipe Mastery (Phase 2B)', () => {
     }
   });
 
-  it('enforces bad-luck protection guarantees (35th elite, 14th boss) with rarer base rates', () => {
-    expect(getTrophyDropChance('elite', 0)).toBeCloseTo(0.025, 6);
-    expect(getTrophyDropChance('elite', 10)).toBeCloseTo(0.1, 6);
+  it('enforces bad-luck protection guarantees with base rates and pity steps', () => {
+    expect(getTrophyDropChance('elite', 0)).toBeCloseTo(ELITE_TROPHY_BASE_CHANCE, 6);
+    expect(getTrophyDropChance('elite', 10)).toBeCloseTo(
+      Math.min(1, ELITE_TROPHY_BASE_CHANCE + 10 * ELITE_TROPHY_PITY_STEP),
+      6,
+    );
     expect(getTrophyDropChance('elite', ELITE_TROPHY_PITY_GUARANTEE - 1)).toBe(1);
     expect(getTrophyDropChance('elite', 99)).toBe(1);
 
-    expect(getTrophyDropChance('boss', 0)).toBeCloseTo(0.08, 6);
-    expect(getTrophyDropChance('boss', 5)).toBeCloseTo(0.23, 6);
+    expect(getTrophyDropChance('boss', 0)).toBeCloseTo(BOSS_TROPHY_BASE_CHANCE, 6);
+    expect(getTrophyDropChance('boss', 5)).toBeCloseTo(
+      Math.min(1, BOSS_TROPHY_BASE_CHANCE + 5 * BOSS_TROPHY_PITY_STEP),
+      6,
+    );
     expect(getTrophyDropChance('boss', BOSS_TROPHY_PITY_GUARANTEE - 1)).toBe(1);
     expect(getTrophyDropChance('boss', 50)).toBe(1);
   });
 
-  it('activates micro-bonuses ONLY when all 4 trophies of a biome are collected (0 bonus at 3/4, +5% basic DMG / +2% price / +1s per completed biome)', () => {
+  it('activates micro-bonuses ONLY when all 4 trophies of a biome are collected', () => {
     // 3 of 4 fungal_foyer trophies -> pure collection, ZERO global stat bonus yet!
     const partial = computeTrophyBonuses([
       'trophy_mushroom',
@@ -77,20 +91,20 @@ describe('Collectible Trophies & Recipe Mastery (Phase 2B)', () => {
     ]);
     expect(oneSetPlusStray.collectedCount).toBe(5);
     expect(oneSetPlusStray.completedBiomeCount).toBe(1);
-    expect(oneSetPlusStray.damageBonusPct).toBeCloseTo(0.05, 6);
-    expect(oneSetPlusStray.dishPriceBonusPct).toBeCloseTo(0.02, 6);
-    expect(oneSetPlusStray.runDurationBonusSec).toBe(1);
+    expect(oneSetPlusStray.damageBonusPct).toBeCloseTo(BIOME_SET_DAMAGE_BONUS, 6);
+    expect(oneSetPlusStray.dishPriceBonusPct).toBeCloseTo(BIOME_SET_PRICE_BONUS, 6);
+    expect(oneSetPlusStray.runDurationBonusSec).toBe(BIOME_SET_TIME_BONUS_SEC);
 
-    // Full 32/32 collection (8 completed biome sets): +40% basic dmg, +16% price, +8s duration
+    // Full collection (all biome sets completed)
     const allIds = TROPHIES.map((t) => t.id);
     const full = computeTrophyBonuses(allIds);
-    expect(full.collectedCount).toBe(32);
-    expect(full.completedBiomeCount).toBe(8);
-    expect(full.totalBiomeCount).toBe(8);
-    expect(full.damageBonusPct).toBeCloseTo(0.4, 6);
-    expect(full.dishPriceBonusPct).toBeCloseTo(0.16, 6);
-    expect(full.runDurationBonusSec).toBe(8);
-    expect(full.completedBiomeIds.length).toBe(8);
+    expect(full.collectedCount).toBe(TROPHIES.length);
+    expect(full.completedBiomeCount).toBe(BIOMES.length);
+    expect(full.totalBiomeCount).toBe(BIOMES.length);
+    expect(full.damageBonusPct).toBeCloseTo(BIOMES.length * BIOME_SET_DAMAGE_BONUS, 6);
+    expect(full.dishPriceBonusPct).toBeCloseTo(BIOMES.length * BIOME_SET_PRICE_BONUS, 6);
+    expect(full.runDurationBonusSec).toBe(BIOMES.length * BIOME_SET_TIME_BONUS_SEC);
+    expect(full.completedBiomeIds.length).toBe(BIOMES.length);
 
     const baseStats = computeEffectiveStats({ top_sharp_spatula: 5 });
     const withPartial = computeEffectiveStats({ top_sharp_spatula: 5 }, [
@@ -100,39 +114,47 @@ describe('Collectible Trophies & Recipe Mastery (Phase 2B)', () => {
     expect(withPartial.runDurationSec).toBe(baseStats.runDurationSec);
 
     const withTrophies = computeEffectiveStats({ top_sharp_spatula: 5 }, allIds);
-    expect(withTrophies.dishPriceMult).toBeCloseTo(baseStats.dishPriceMult + 0.16, 6);
-    expect(withTrophies.runDurationSec).toBe(baseStats.runDurationSec + 8);
+    expect(withTrophies.dishPriceMult).toBeCloseTo(
+      baseStats.dishPriceMult + BIOMES.length * BIOME_SET_PRICE_BONUS,
+      6,
+    );
+    expect(withTrophies.runDurationSec).toBe(
+      baseStats.runDurationSec + BIOMES.length * BIOME_SET_TIME_BONUS_SEC,
+    );
     expect(withTrophies.damage).toBeGreaterThan(baseStats.damage);
     // Trophy biome set damage applies ONLY to basic attacks, never Signature Skills
     expect(withTrophies.signatureBaseDamage).toBe(baseStats.signatureBaseDamage);
   });
 
-  it('computes raised 3-star Recipe Mastery tiers (+5% / +10% / +15% at 50 / 200 / 600 bowls)', () => {
+  it('computes 3-star Recipe Mastery tiers from RECIPE_MASTERY_TIERS', () => {
+    const [t1, t2, t3] = RECIPE_MASTERY_TIERS;
+    expect(t1 && t2 && t3).toBeTruthy();
+
     const m0 = getRecipeMastery(0);
     expect(m0.stars).toBe(0);
     expect(m0.priceMult).toBe(1);
-    expect(m0.nextThreshold).toBe(50);
+    expect(m0.nextThreshold).toBe(t1!.threshold);
 
-    expect(getRecipeMastery(49).stars).toBe(0);
+    expect(getRecipeMastery(t1!.threshold - 1).stars).toBe(0);
 
-    const m1 = getRecipeMastery(50);
+    const m1 = getRecipeMastery(t1!.threshold);
     expect(m1.stars).toBe(1);
-    expect(m1.bonusPct).toBeCloseTo(0.05, 6);
-    expect(m1.priceMult).toBeCloseTo(1.05, 6);
+    expect(m1.bonusPct).toBeCloseTo(t1!.bonusPct, 6);
+    expect(m1.priceMult).toBeCloseTo(1 + t1!.bonusPct, 6);
     expect(m1.frameTone).toBe('bronze');
-    expect(m1.nextThreshold).toBe(200);
+    expect(m1.nextThreshold).toBe(t2!.threshold);
 
-    const m2 = getRecipeMastery(200);
+    const m2 = getRecipeMastery(t2!.threshold);
     expect(m2.stars).toBe(2);
-    expect(m2.bonusPct).toBeCloseTo(0.1, 6);
-    expect(m2.priceMult).toBeCloseTo(1.1, 6);
+    expect(m2.bonusPct).toBeCloseTo(t2!.bonusPct, 6);
+    expect(m2.priceMult).toBeCloseTo(1 + t2!.bonusPct, 6);
     expect(m2.frameTone).toBe('silver');
-    expect(m2.nextThreshold).toBe(600);
+    expect(m2.nextThreshold).toBe(t3!.threshold);
 
-    const m3 = getRecipeMastery(600);
+    const m3 = getRecipeMastery(t3!.threshold);
     expect(m3.stars).toBe(3);
-    expect(m3.bonusPct).toBeCloseTo(0.15, 6);
-    expect(m3.priceMult).toBeCloseTo(1.15, 6);
+    expect(m3.bonusPct).toBeCloseTo(t3!.bonusPct, 6);
+    expect(m3.priceMult).toBeCloseTo(1 + t3!.bonusPct, 6);
     expect(m3.frameTone).toBe('gold');
     expect(m3.nextThreshold).toBeNull();
     expect(m3.progressRatio).toBe(1);

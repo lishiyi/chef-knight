@@ -1,5 +1,15 @@
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
+import {
+  BIOME_SET_DAMAGE_BONUS,
+  BIOME_SET_PRICE_BONUS,
+  BIOME_SET_TIME_BONUS_SEC,
+  ELITE_TROPHY_PITY_GUARANTEE,
+  TROPHIES,
+} from '../src/data/collectibles';
+import { CRITIC_STAY_DAYS } from '../src/data/critic';
+import { RECIPE_MASTERY_TIERS } from '../src/data/recipes';
+import { BIOMES } from '../src/data/stages';
 import { DEBUG_URL, SCREENSHOT_DIR } from './helpers';
 
 test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergies', () => {
@@ -345,29 +355,41 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
       'data-complete',
       'true',
     );
-    await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText('普攻伤害 +5%');
-    await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText('全菜售价 +2%');
-    await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText('+1s');
-    await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText('1/8');
+    const expectedDamagePctText = (BIOME_SET_DAMAGE_BONUS * 100).toFixed(1).replace(/\.0$/, '');
+    const expectedPricePctText = Math.round(BIOME_SET_PRICE_BONUS * 100);
+    await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText(
+      `普攻伤害 +${expectedDamagePctText}%`,
+    );
+    await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText(
+      `全菜售价 +${expectedPricePctText}%`,
+    );
+    await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText(
+      `+${BIOME_SET_TIME_BONUS_SEC}s`,
+    );
+    await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText(`1/${BIOMES.length}`);
     await expect(page.getByTestId('trophy-shelf-seafood_sewers')).not.toContainText('集齐 4/4');
 
-    // Verify all 24 WebP trophy images decode cleanly
+    // Verify all WebP trophy images decode cleanly
+    const expectedTrophyCount = TROPHIES.length;
     await expect
       .poll(async () =>
         cabinetModal.locator('[data-testid^="trophy-slot-"] img').evaluateAll(
-          (imgs) =>
-            imgs.length === 32 &&
+          (imgs, total) =>
+            imgs.length === total &&
             imgs.every((el) => {
               const img = el as HTMLImageElement;
               return img.complete && img.naturalWidth > 0;
             }),
+          expectedTrophyCount,
         ),
       )
       .toBe(true);
 
-    // Click an uncollected trophy to inspect raised pity progress (8/35), then click a collected boss trophy
+    // Click an uncollected trophy to inspect raised pity progress, then click a collected boss trophy
     await page.getByTestId('trophy-slot-trophy_sewer_prawn').click();
-    await expect(page.getByTestId('trophy-cabinet-detail')).toContainText('8/35');
+    await expect(page.getByTestId('trophy-cabinet-detail')).toContainText(
+      `8/${ELITE_TROPHY_PITY_GUARANTEE}`,
+    );
     await page.getByTestId('trophy-slot-trophy_boss_ember_wyrm').click();
     await expect(page.getByTestId('trophy-cabinet-detail')).toContainText('赤焰龙王心晶');
 
@@ -407,23 +429,30 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     await expect(cabinetModal).toBeHidden();
 
     // 3) Open Cookbook and verify 3★ Gold (612), 2★ Silver (215), 1★ Bronze (58), and 0★ (12) mastery frames & badges
+    const [mastery1, mastery2, mastery3] = RECIPE_MASTERY_TIERS;
     await page.getByTestId('hud-cooking-btn').click();
     await expect(page.getByTestId('cooking-modal')).toBeVisible();
     await expect(page.getByTestId('recipe-card-mushroom_soup')).toHaveAttribute(
       'data-mastery-stars',
       '3',
     );
-    await expect(page.getByTestId('recipe-mastery-badge-mushroom_soup')).toContainText('★★★ +15%');
+    await expect(page.getByTestId('recipe-mastery-badge-mushroom_soup')).toContainText(
+      `★★★ +${Math.round(mastery3!.bonusPct * 100)}%`,
+    );
     await expect(page.getByTestId('recipe-card-tomato_broth')).toHaveAttribute(
       'data-mastery-stars',
       '2',
     );
-    await expect(page.getByTestId('recipe-mastery-badge-tomato_broth')).toContainText('★★ +10%');
+    await expect(page.getByTestId('recipe-mastery-badge-tomato_broth')).toContainText(
+      `★★ +${Math.round(mastery2!.bonusPct * 100)}%`,
+    );
     await expect(page.getByTestId('recipe-card-fungal_skillet')).toHaveAttribute(
       'data-mastery-stars',
       '1',
     );
-    await expect(page.getByTestId('recipe-mastery-badge-fungal_skillet')).toContainText('★ +5%');
+    await expect(page.getByTestId('recipe-mastery-badge-fungal_skillet')).toContainText(
+      `★ +${Math.round(mastery1!.bonusPct * 100)}%`,
+    );
     await expect(page.getByTestId('recipe-card-arachnid_omelette')).toHaveAttribute(
       'data-mastery-stars',
       '0',
@@ -539,7 +568,9 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     // 1) Day 4 Kitchen: Gourmet Critic arrives automatically with 4-day stay & 0 Red Gems reward
     const criticCard = page.getByTestId('gourmet-critic-card');
     await expect(criticCard).toBeVisible();
-    await expect(page.getByTestId('gourmet-critic-days')).toContainText('候场剩余 4 天');
+    await expect(page.getByTestId('gourmet-critic-days')).toContainText(
+      `候场剩余 ${CRITIC_STAY_DAYS} 天`,
+    );
     await expect(criticCard).toContainText('满星赏');
     await expect(criticCard).not.toContainText('♦️');
 
@@ -630,7 +661,9 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     await page.getByRole('button', { name: /返回厨房/ }).click();
 
     await expect(page.getByTestId('gourmet-critic-card')).toBeVisible();
-    await expect(page.getByTestId('gourmet-critic-days')).toContainText('候场剩余 3 天');
+    await expect(page.getByTestId('gourmet-critic-days')).toContainText(
+      `候场剩余 ${CRITIC_STAY_DAYS - 1} 天`,
+    );
 
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);

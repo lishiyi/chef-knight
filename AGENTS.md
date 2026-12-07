@@ -18,17 +18,15 @@
 - `src/game/render/` — `CanvasRenderer` + split renderers (`EntityRenderer` + `src/game/render/entities/*`, `KitchenRenderer`, `DungeonTrapsRenderer`, `BossTelegraphRenderer`, `WeaponVfxRenderer`, `EffectsRenderer`, `AssetManager`).
 - `src/ui/` — `ModalHost.tsx` (lazy-loaded modals), `HUD.tsx`, `src/ui/hud/*`, and `src/ui/skillTree/*`. Reference `src/debug/LazyDebugPanel.tsx` for lazy-loading pattern.
 
-## 3. Change-to-Test Map (Run ONLY matching tests locally)
-- `src/data/*` or economy/balance → `npx vitest run src/game/systems/economyBalance.test.ts --reporter=dot`
-- Combat / weapons / traps / bosses → `npx vitest run src/game/systems/combat.test.ts src/game/systems/weapons.test.ts src/game/systems/weaponMastery.test.ts src/game/systems/blessingAndBoss.test.ts src/game/systems/damageBreakdown.test.ts --reporter=dot`
-- Cooking / critic / synergy → `npx vitest run src/game/systems/cooking.test.ts src/game/systems/synergyAndCritic.test.ts --reporter=dot`
-- Save / architecture / core → `npx vitest run src/game/core/saveBackup.test.ts src/game/core/architectureOptimizations.test.ts src/game/core/optimizations.test.ts src/game/core/gamepadSupport.test.ts src/game/core/crashReporter.test.ts --reporter=dot`
-- Mobile / UI layout → `npx vitest run src/game/core/mobileOptimizations.test.ts --reporter=dot`
+## 3. Test Hygiene & CI-Failure Prevention (Mandatory)
+- **Never hardcode tunable balance numbers** (bonuses, drop rates, pity caps, guard counts, stay days) in unit or E2E tests — import constants from `src/data/*` or `src/config/constants.ts`.
+- **Never write unseeded RNG-sensitive assertions**: mock `Math.random` with `vi.spyOn(Math, 'random')` when asserting probabilistic drops, room rolls, or SFX counts that can be affected by bonus drops.
+- **UI / modal / HUD flow changes**: whenever changing modal transitions, entry dialogs, or `data-testid`/HUD text in `src/ui/*`, inspect and update matching `e2e/*.spec.ts` assertions in the same commit.
 
 ## 4. Verification Ladder
-1. Always run locally: `npx tsc --noEmit` + `npx biome check <changed_files>` + matched Vitest file(s) with `--reporter=dot`.
-2. **Do NOT run full Playwright E2E locally** unless the task explicitly specifies a single `e2e/*.spec.ts`. Let GitHub Actions CI run the full suite.
+1. Always run locally before committing: `npx tsc --noEmit` + `npx biome check <changed_files>` + **full unit test suite** (`npm run test -- --reporter=dot`). Never skip the full unit suite — partial test runs miss cross-file regressions.
+2. When modifying `src/ui/*`, modal flows, or `e2e/*.spec.ts`, also run `npx biome check e2e` and (if Playwright Chromium is available locally) the matching `npx playwright test e2e/<spec>.spec.ts`.
 3. **Auto-commit & push**: After local verification passes, automatically commit and push changes to `origin/main` by default unless the user explicitly asks not to.
 
 ## 5. Self-Maintenance
-- Sync only the affected line(s) in `AGENTS.md` **ONLY** when splitting a listed large file or adding/renaming a test file (permitted even if `AGENTS.md` is not listed in a task's Scope Guard). Do not modify `AGENTS.md` for routine bug fixes, balance tweaks, or in-place feature changes; keep this file <= 100 lines.
+- Sync only the affected line(s) in `AGENTS.md` **ONLY** when splitting a listed large file or updating verification guardrails (permitted even if `AGENTS.md` is not listed in a task's Scope Guard). Do not modify `AGENTS.md` for routine bug fixes, balance tweaks, or in-place feature changes; keep this file <= 100 lines.

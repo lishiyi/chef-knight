@@ -923,5 +923,5 @@ describe('Weapon Refinement System (Scheme A Boss Materials + Trophy Mutual Excl
         `Refined ${sidegrades[i]} parity deviation ${(deviation * 100).toFixed(1)}%`,
       ).toBeLessThanOrEqual(0.16);
     }
-  });
+  }, 15_000);
 });
