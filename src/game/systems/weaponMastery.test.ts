@@ -17,6 +17,7 @@ import { CombatSystem } from '@/game/systems/CombatSystem';
 import { computeEffectivePlayerCombatStats } from '@/game/systems/combatFormulas';
 import { computeEffectiveStats } from '@/game/systems/ProgressionSystem';
 import { createMemoryStorage, createTestEngine } from '@/test/testHelpers';
+import { shouldPromptDailyFeaturedWeapon } from '@/ui/BiomeSelectModal';
 
 describe('Weapon Mastery (1-3★ — Thresholds [250, 750, 1800] + Per-Weapon Active Mastery + Daily Featured)', () => {
   it('resolves 0/1/2/3 star thresholds (250 / 750 / 1800) and progress ratios cleanly', () => {
@@ -379,5 +380,51 @@ describe('Weapon Mastery (1-3★ — Thresholds [250, 750, 1800] + Per-Weapon Ac
     const retroEngine = new GameEngine(retroSm);
     expect(retroEngine.getSnapshot().unlockedAchievements).toContain('weapon_mastery_legend');
     retroEngine.destroy();
+  });
+
+  it('prompts to switch to Daily Featured Weapon at most once per businessDay and resets on the next businessDay', () => {
+    const storage = createMemoryStorage();
+    const sm = new SaveManager('wm_featured_prompt_test', storage);
+    const seed = createDefaultSaveData();
+    seed.businessDay = 2;
+    seed.unlockedWeapons = ['iron_spatula', 'butcher_cleaver'];
+    seed.equippedWeaponId = 'iron_spatula';
+    sm.save(seed);
+
+    const engine = new GameEngine(sm);
+    const snapDay2 = engine.getSnapshot();
+    expect(snapDay2.dailyFeaturedWeaponId).toBe('butcher_cleaver');
+    expect(snapDay2.dailyFeaturedWeaponPrompted).toBe(false);
+    expect(shouldPromptDailyFeaturedWeapon(snapDay2)).toBe(true);
+
+    // Marking prompted suppresses further prompts on the same businessDay
+    engine.markDailyFeaturedWeaponPrompted();
+    const snapAfterMark = engine.getSnapshot();
+    expect(snapAfterMark.dailyFeaturedWeaponPrompted).toBe(true);
+    expect(shouldPromptDailyFeaturedWeapon(snapAfterMark)).toBe(false);
+
+    // Persists across reload on the same businessDay
+    engine.destroy();
+    const reloaded = new GameEngine(new SaveManager('wm_featured_prompt_test', storage));
+    expect(reloaded.getSnapshot().dailyFeaturedWeaponPrompted).toBe(true);
+    expect(shouldPromptDailyFeaturedWeapon(reloaded.getSnapshot())).toBe(false);
+
+    // Entering a dungeon advances businessDay (2 -> 3), rotating featured weapon to iron_spatula
+    reloaded.goToScene('kitchen');
+    reloaded.equipWeapon('butcher_cleaver');
+    reloaded.enterBiomeDungeon('fungal_foyer');
+    reloaded.forceTimeoutSettlement();
+    reloaded.goToScene('kitchen');
+
+    const snapDay3 = reloaded.getSnapshot();
+    expect(snapDay3.businessDay).toBe(3);
+    expect(snapDay3.dailyFeaturedWeaponId).toBe('iron_spatula');
+    expect(snapDay3.dailyFeaturedWeaponPrompted).toBe(false);
+    expect(shouldPromptDailyFeaturedWeapon(snapDay3)).toBe(true);
+
+    // Equipping today's featured weapon immediately suppresses the prompt
+    reloaded.equipWeapon('iron_spatula');
+    expect(shouldPromptDailyFeaturedWeapon(reloaded.getSnapshot())).toBe(false);
+    reloaded.destroy();
   });
 });

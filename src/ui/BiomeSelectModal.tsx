@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import {
   BIOMES,
   type BiomeId,
@@ -23,7 +23,27 @@ interface BiomeSelectModalProps {
   readonly snapshot: ReadonlyGameSnapshot;
   readonly onEnterBiome: (biomeId: BiomeId) => void;
   readonly onEquipWeapon: (weaponId: WeaponId) => void;
+  readonly onMarkFeaturedWeaponPrompted: () => void;
   readonly onClose: () => void;
+}
+
+/**
+ * Returns true when departing for a dungeon should prompt the player to switch
+ * to today's featured weapon (at most once per businessDay).
+ */
+export function shouldPromptDailyFeaturedWeapon(
+  snapshot: Pick<
+    ReadonlyGameSnapshot,
+    'dailyFeaturedWeaponId' | 'equippedWeaponId' | 'unlockedWeapons' | 'dailyFeaturedWeaponPrompted'
+  >,
+): boolean {
+  const featuredId = snapshot.dailyFeaturedWeaponId;
+  return (
+    featuredId !== null &&
+    featuredId !== snapshot.equippedWeaponId &&
+    snapshot.unlockedWeapons.includes(featuredId) &&
+    !snapshot.dailyFeaturedWeaponPrompted
+  );
 }
 
 /**
@@ -35,14 +55,29 @@ export function BiomeSelectModal({
   snapshot,
   onEnterBiome,
   onEquipWeapon,
+  onMarkFeaturedWeaponPrompted,
   onClose,
 }: BiomeSelectModalProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const confirmRef = useRef<HTMLDivElement>(null);
+  const [pendingBiomeId, setPendingBiomeId] = useState<BiomeId | null>(null);
+
+  const featuredWeapon = snapshot.dailyFeaturedWeaponId
+    ? getWeaponDef(snapshot.dailyFeaturedWeaponId)
+    : null;
+  const confirmOpen = open && pendingBiomeId !== null && featuredWeapon !== null;
 
   useGamepadNavigation({
-    enabled: open,
+    enabled: open && !confirmOpen,
     containerRef,
     onCancel: onClose,
+  });
+
+  useGamepadNavigation({
+    enabled: confirmOpen,
+    containerRef: confirmRef,
+    autoFocusSelector: '[data-testid="featured-weapon-confirm-switch-btn"]',
+    onCancel: () => setPendingBiomeId(null),
   });
 
   if (!open) {
@@ -50,6 +85,37 @@ export function BiomeSelectModal({
   }
 
   const equippedWeapon = getWeaponDef(snapshot.equippedWeaponId);
+  const featuredMastery = featuredWeapon
+    ? getWeaponMastery(snapshot.weaponKillCounts[featuredWeapon.id] ?? 0)
+    : null;
+
+  const handleEnterBiomeClick = (biomeId: BiomeId) => {
+    if (shouldPromptDailyFeaturedWeapon(snapshot)) {
+      onMarkFeaturedWeaponPrompted();
+      setPendingBiomeId(biomeId);
+      return;
+    }
+    onEnterBiome(biomeId);
+  };
+
+  const handleConfirmSwitchAndEnter = () => {
+    if (!pendingBiomeId || !featuredWeapon) {
+      return;
+    }
+    const targetBiome = pendingBiomeId;
+    setPendingBiomeId(null);
+    onEquipWeapon(featuredWeapon.id);
+    onEnterBiome(targetBiome);
+  };
+
+  const handleConfirmKeepAndEnter = () => {
+    if (!pendingBiomeId) {
+      return;
+    }
+    const targetBiome = pendingBiomeId;
+    setPendingBiomeId(null);
+    onEnterBiome(targetBiome);
+  };
 
   return (
     <div
@@ -265,7 +331,7 @@ export function BiomeSelectModal({
                     {isUnlocked ? (
                       <button
                         type="button"
-                        onClick={() => onEnterBiome(biome.id)}
+                        onClick={() => handleEnterBiomeClick(biome.id)}
                         className="ck-gold-btn w-full rounded-xl py-2 text-xs font-black [@media(max-height:480px)]:py-1.5"
                       >
                         ⚔️ 进入 {biome.nameZh} 探险
@@ -282,6 +348,104 @@ export function BiomeSelectModal({
           </div>
         </div>
       </div>
+
+      {confirmOpen && featuredWeapon && (
+        <div
+          ref={confirmRef}
+          data-testid="featured-weapon-confirm-dialog"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#120905]/76 p-3 backdrop-blur-xs"
+        >
+          <div className="ck-parchment flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl border-[3px] border-[#d97706] shadow-[0_24px_70px_rgba(0,0,0,0.8)]">
+            <div className="ck-wood-header flex shrink-0 items-center justify-between gap-2 px-3.5 py-2 [@media(max-height:480px)]:py-1.5">
+              <h3 className="text-sm font-black text-amber-200 sm:text-base">
+                🔥 今日趁手神兵提醒
+              </h3>
+              <button
+                type="button"
+                data-testid="featured-weapon-confirm-close-btn"
+                onClick={() => setPendingBiomeId(null)}
+                aria-label="关闭提醒"
+                title="关闭 (Esc)"
+                className="ck-wood-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-sm leading-none font-black text-amber-100"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto p-3.5 text-[#3b200c] sm:gap-3 sm:p-4 [@media(max-height:480px)]:gap-2 [@media(max-height:480px)]:p-2.5">
+              <div className="flex items-center justify-center gap-3 rounded-xl border border-[#c8a36c] bg-[#fff9ec] px-3 py-2.5 [@media(max-height:480px)]:py-1.5">
+                <div className="flex min-w-0 flex-1 flex-col items-center gap-1 text-center">
+                  <span className="text-[10px] font-bold text-[#8c6b4a]">当前装备</span>
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl border-2 border-[#b0895c] bg-[#f7ebd1] p-1 [@media(max-height:480px)]:h-9 [@media(max-height:480px)]:w-9">
+                    <img
+                      src={getWeaponSpriteUrl(equippedWeapon.id)}
+                      alt={equippedWeapon.nameZh}
+                      className="h-full w-full object-contain"
+                    />
+                  </div>
+                  <span className="max-w-full truncate text-xs font-black text-[#4a2b13]">
+                    {equippedWeapon.nameZh}
+                  </span>
+                </div>
+
+                <span className="shrink-0 text-lg font-black text-amber-600">→</span>
+
+                <div className="flex min-w-0 flex-1 flex-col items-center gap-1 text-center">
+                  <span className="rounded-full bg-orange-500 px-1.5 py-0.5 text-[10px] leading-none font-black text-white">
+                    🔥 今日趁手
+                  </span>
+                  <div className="relative flex h-11 w-11 items-center justify-center rounded-xl border-2 border-orange-400 bg-amber-100 p-1 shadow-[0_0_16px_rgba(249,115,22,0.28)] [@media(max-height:480px)]:h-9 [@media(max-height:480px)]:w-9">
+                    <img
+                      src={getWeaponSpriteUrl(featuredWeapon.id)}
+                      alt={featuredWeapon.nameZh}
+                      className="h-full w-full object-contain"
+                    />
+                    {featuredMastery && featuredMastery.stars > 0 && (
+                      <span className="pointer-events-none absolute -right-1 -bottom-1 rounded-full border border-orange-300 bg-amber-200 px-1 text-[8px] leading-tight font-black text-[#7c2d12]">
+                        {featuredMastery.stars}★
+                      </span>
+                    )}
+                  </div>
+                  <span className="max-w-full truncate text-xs font-black text-[#9a3412]">
+                    {featuredWeapon.nameZh}
+                  </span>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-orange-300/80 bg-orange-50/90 px-3 py-2 text-xs leading-relaxed font-bold text-[#7c2d12] [@media(max-height:480px)]:py-1.5">
+                携「{featuredWeapon.nameZh}」出征：本局精通获取{' '}
+                <span className="font-black text-orange-700">+35%</span>
+                {snapshot.dailyFeaturedWeaponClaimed
+                  ? '！'
+                  : '，首战满 10 杀或通关额外 +1 🌶️ 香料袋！'}
+              </div>
+
+              <p className="text-center text-[11px] font-bold text-[#6b4226]">
+                是否替换为今日趁手神兵再出征？（第 {snapshot.businessDay} 天仅提示一次）
+              </p>
+
+              <div className="flex items-center gap-2 pt-0.5">
+                <button
+                  type="button"
+                  data-testid="featured-weapon-confirm-keep-btn"
+                  onClick={handleConfirmKeepAndEnter}
+                  className="ck-wood-btn flex-1 rounded-xl px-3 py-2 text-xs font-black text-amber-100 [@media(max-height:480px)]:py-1.5"
+                >
+                  保持当前武器
+                </button>
+                <button
+                  type="button"
+                  data-testid="featured-weapon-confirm-switch-btn"
+                  onClick={handleConfirmSwitchAndEnter}
+                  className="ck-gold-btn flex-1 rounded-xl px-3 py-2 text-xs font-black [@media(max-height:480px)]:py-1.5"
+                >
+                  🔥 替换并出征
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

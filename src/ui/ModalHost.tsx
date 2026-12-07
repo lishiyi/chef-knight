@@ -92,6 +92,10 @@ export function ModalHost({
     (biomeId: BiomeId) => engine.enterBiomeDungeon(biomeId),
     [engine],
   );
+  const handleMarkFeaturedWeaponPrompted = useCallback(
+    () => engine.markDailyFeaturedWeaponPrompted(),
+    [engine],
+  );
   const handleEquipWeapon = useCallback(
     (weaponId: WeaponId) => engine.equipWeapon(weaponId),
     [engine],
@@ -174,6 +178,7 @@ export function ModalHost({
           snapshot={snapshot}
           onEnterBiome={handleEnterBiome}
           onEquipWeapon={handleEquipWeapon}
+          onMarkFeaturedWeaponPrompted={handleMarkFeaturedWeaponPrompted}
           onClose={handleCloseModal}
         />
       )}

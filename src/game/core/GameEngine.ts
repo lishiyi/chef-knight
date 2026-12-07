@@ -905,6 +905,18 @@ export class GameEngine {
     return this.goToScene('dungeon');
   }
 
+  /** Records that the daily featured weapon switch prompt has been shown on the current businessDay. */
+  markDailyFeaturedWeaponPrompted(): void {
+    const today = Math.max(1, this.saveData.businessDay);
+    if (this.saveData.dailyFeaturedWeaponPromptedDay === today) {
+      return;
+    }
+    this.saveData.dailyFeaturedWeaponPromptedDay = today;
+    this.saveManager.save(this.saveData);
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+  }
+
   openModal(modal: ActiveModalKind): void {
     if (this.activeModal === modal) {
       return;

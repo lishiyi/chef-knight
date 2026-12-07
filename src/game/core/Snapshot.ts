@@ -367,6 +367,7 @@ export interface ReadonlyGameSnapshot {
   readonly refinedWeapons: Readonly<Record<string, number>>;
   readonly dailyFeaturedWeaponId: WeaponId | null;
   readonly dailyFeaturedWeaponClaimed: boolean;
+  readonly dailyFeaturedWeaponPrompted: boolean;
   readonly controlMode: ControlMode;
   readonly autoAttack: boolean;
   readonly lastInputKind: InputDeviceKind;

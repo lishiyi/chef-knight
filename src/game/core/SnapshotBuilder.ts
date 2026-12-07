@@ -486,6 +486,8 @@ export function buildGameSnapshot(ctx: SnapshotBuildContext): ReadonlyGameSnapsh
     ),
     dailyFeaturedWeaponClaimed:
       saveData.dailyFeaturedWeaponClaimedDay === Math.max(1, saveData.businessDay),
+    dailyFeaturedWeaponPrompted:
+      saveData.dailyFeaturedWeaponPromptedDay === Math.max(1, saveData.businessDay),
     controlMode: saveData.settings.controlMode,
     autoAttack: saveData.settings.autoAttack,
     lastInputKind: input.getLastInputKind(),
