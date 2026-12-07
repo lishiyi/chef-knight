@@ -337,7 +337,7 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
       });
     }
 
-    // 2) Open TrophyCabinetModal and verify all 24 WebP trophy sprites load & ONLY the 1 completed 4/4 biome activates set bonuses (+2% basic DMG / +1% / +1s)
+    // 2) Open TrophyCabinetModal and verify all 24 WebP trophy sprites load & ONLY the 1 completed 4/4 biome activates set bonuses (+5% basic DMG / +2% / +1s)
     await page.getByTestId('hud-trophy-cabinet-btn').click();
     const cabinetModal = page.getByTestId('trophy-cabinet-modal');
     await expect(cabinetModal).toBeVisible();
@@ -345,8 +345,8 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
       'data-complete',
       'true',
     );
-    await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText('普攻伤害 +2%');
-    await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText('+1%');
+    await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText('普攻伤害 +5%');
+    await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText('全菜售价 +2%');
     await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText('+1s');
     await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText('1/8');
     await expect(page.getByTestId('trophy-shelf-seafood_sewers')).not.toContainText('集齐 4/4');
