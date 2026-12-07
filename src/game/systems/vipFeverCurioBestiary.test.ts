@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { FIXED_TIMESTEP_SEC, SAVE_SCHEMA_VERSION } from '@/config/constants';
-import { BIOME_BOSS_BY_BIOME, INGREDIENTS_BY_ID, RECIPES_BY_ID } from '@/data';
+import {
+  BIOME_BOSS_BY_BIOME,
+  INGREDIENTS_BY_ID,
+  RECIPES_BY_ID,
+  SKILL_MECHANIC_CONSTANTS,
+  SKILL_TREE_NODES,
+} from '@/data';
 import { GameEngine, getDungeonLayout, SaveManager, type StorageBackend } from '@/game/core';
 import type { DungeonCurioEntity } from '@/game/core/DungeonEntities';
 import {
@@ -560,18 +566,36 @@ describe('VIP Royal Goblin, Wok Fever, 6 Dungeon Curios & Bestiary/Records', () 
     engine.destroy();
   });
 
-  it('applies +25%/level Goblin Sous-Chef speed, 3-level Goblin Waiter cap, Lv9 High Flame Burner, nerfed Big Batch Pot, removed dungeon exit, and explicit Wok Fever notice', () => {
+  it('applies discrete 4-tier Goblin Sous-Chef & Waiter, 16-level High Flame Burner, removed dungeon exit, and explicit Wok Fever notice', () => {
     const lv0 = computeEffectiveStats({});
     const lv1Cook = computeEffectiveStats({ bottom_goblin_cook: 1 });
     const lv2Cook = computeEffectiveStats({ bottom_goblin_cook: 2 });
-    expect(lv1Cook.cookSpeedMult - lv0.cookSpeedMult).toBeCloseTo(0.25, 5);
-    expect(lv2Cook.cookSpeedMult - lv0.cookSpeedMult).toBeCloseTo(0.5, 5);
+    const lv3Cook = computeEffectiveStats({ bottom_goblin_cook: 3 });
+    const lv4Cook = computeEffectiveStats({ bottom_goblin_cook: 4 });
+    expect(lv1Cook.goblinCookCount).toBe(1);
+    expect(lv1Cook.cookSpeedMult - lv0.cookSpeedMult).toBeCloseTo(0, 5);
+    expect(lv2Cook.cookSpeedMult - lv0.cookSpeedMult).toBeCloseTo(
+      SKILL_MECHANIC_CONSTANTS.goblinCookSpeedStep,
+      5,
+    );
+    expect(lv3Cook.goblinCookCount).toBe(2);
+    expect(lv4Cook.cookSpeedMult - lv0.cookSpeedMult).toBeCloseTo(
+      SKILL_MECHANIC_CONSTANTS.goblinCookSpeedStep * 2,
+      5,
+    );
 
     const lv3Waiter = computeEffectiveStats({ bottom_goblin_server: 3 });
+    const lv4Waiter = computeEffectiveStats({ bottom_goblin_server: 4 });
     expect(lv3Waiter.goblinServerCount).toBe(3);
+    expect(lv4Waiter.goblinServerCount).toBe(3);
+    expect(lv4Waiter.serveSpeedMult).toBeCloseTo(
+      1 + SKILL_MECHANIC_CONSTANTS.goblinServerSpeedMaxBonus,
+      5,
+    );
 
+    const highHeatNode = SKILL_TREE_NODES.find((n) => n.id === 'bottom_high_heat')!;
     const lv9Heat = computeEffectiveStats({ bottom_high_heat: 9 });
-    expect(lv9Heat.cookSpeedMult).toBeCloseTo(1 + 9 * 0.15, 5);
+    expect(lv9Heat.cookSpeedMult).toBeCloseTo(1 + 9 * highHeatNode.effect.valuePerLevel, 5);
 
     // Dungeon layouts no longer render or expose the 撤离入口 interactable
     expect(getDungeonLayout('fungal_foyer', 1).interactables).toHaveLength(0);

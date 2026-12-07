@@ -535,6 +535,7 @@ export class DungeonSessionController {
         this.ctx.effectiveStats.chestSpawnBonus + this.ctx.cachedBlessingMods.extraChestsPerLayer,
       greenGemMult:
         this.ctx.effectiveStats.greenGemMult + this.ctx.cachedBlessingMods.chestGemMultBonus,
+      floorSpiceChanceBonus: this.ctx.effectiveStats.floorSpiceChanceBonus,
       chests: this.ctx.combatSystem.chests,
       scrolls: this.ctx.combatSystem.scrolls,
       traps: this.ctx.combatSystem.traps,
@@ -716,11 +717,24 @@ export class DungeonSessionController {
     this.ctx.runState.layerKillTimeRecoveredSec = 0;
     this.ctx.runState.layerTreasureVaultSpiceClaimed = false;
 
-    // Tempest Breach synergy: restore +4s countdown & 1 chef hat on layer descent
-    if (this.ctx.cachedBlessingMods.tempestDescentTimeSec > 0) {
-      this.ctx.runState.timeRemainingSec += this.ctx.cachedBlessingMods.tempestDescentTimeSec;
+    // Chrono Warp Gate skill + Tempest Breach synergy: restore countdown time & heal on layer descent
+    const portalRefundSec = this.ctx.effectiveStats.portalTimeRefundSec;
+    const totalDescentTimeBonus =
+      portalRefundSec + this.ctx.cachedBlessingMods.tempestDescentTimeSec;
+    if (totalDescentTimeBonus > 0) {
+      this.ctx.runState.timeRemainingSec += totalDescentTimeBonus;
       if (this.ctx.runState.timeRemainingSec > this.ctx.runState.durationSec) {
         this.ctx.runState.durationSec = this.ctx.runState.timeRemainingSec;
+      }
+      if (portalRefundSec > 0) {
+        const p = this.ctx.movementSystem.getPlayerState();
+        this.ctx.renderer.effects.spawnFloatingText({
+          x: p.x,
+          y: p.y - p.radius - 28,
+          text: `⏱️ 折跃回时 +${portalRefundSec}s`,
+          color: '#38bdf8',
+          isCrit: true,
+        });
       }
     }
     if (this.ctx.cachedBlessingMods.tempestDescentHealHats > 0) {

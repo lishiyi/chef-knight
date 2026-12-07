@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { FIXED_TIMESTEP_SEC } from '@/config/constants';
-import { BIOMES, INGREDIENTS_BY_ID, RECIPES, RECIPES_BY_ID } from '@/data';
+import { BIOMES, INGREDIENTS_BY_ID, RECIPES, RECIPES_BY_ID, SKILL_TREE_NODES } from '@/data';
 import {
   CombatSystem,
   CookingSystem,
   computeEffectiveStats,
+  computeLayerMoraleDamageMult,
   countAffordableSkills,
   distancePointToRect,
   FEATURED_RECIPE_MULTIPLIER,
@@ -23,11 +24,15 @@ describe('Original-Faithful 5 Gameplay Polish Optimizations', () => {
     expect(l1Snap.effectiveStats.signatureMasteryLevel).toBe(4);
     expect(l1Snap.run.layerDamageMult).toBeCloseTo(1.0, 5);
 
-    // Advance to Layer 2 and verify Over-the-Door layer damage multiplier (+10% base + 15% Golden Hour Lv3 = 1.25x)
+    // Advance to Layer 2 and verify Over-the-Door layer damage multiplier scales with maxed right_golden_hour
+    const goldenHourMax = SKILL_TREE_NODES.find((n) => n.id === 'right_golden_hour')!.maxLevel;
     expect(engine.skipToNextLayer()).toBe(true);
     const l2Snap = engine.getSnapshot();
     expect(l2Snap.run.layerIndex).toBe(2);
-    expect(l2Snap.run.layerDamageMult).toBeCloseTo(1.25, 5);
+    expect(l2Snap.run.layerDamageMult).toBeCloseTo(
+      computeLayerMoraleDamageMult(2, goldenHourMax),
+      5,
+    );
 
     // Verify Spinning Spatulas scales from 2 (lv0) -> 3 (lv2) -> 4 (lv4) -> 6 (with Spatula Storm Lv3)
     const combat = new CombatSystem();
@@ -36,10 +41,10 @@ describe('Original-Faithful 5 Gameplay Polish Optimizations', () => {
     expect(combat.getOrbitingSpatulas(0, 0, ['spinning_spatulas'], 4).length).toBe(4);
     expect(combat.getOrbitingSpatulas(0, 0, ['spinning_spatulas'], 4, 3).length).toBe(6);
 
-    // Trigger Rolling Pin in dungeon and verify 3.0s Adrenaline Boost activates
+    // Trigger Rolling Pin in dungeon and verify 3.0s Adrenaline Boost + Tier 3 Dual Hammer activates (Lv6 = Tier 3)
     const stats = computeEffectiveStats({
       top_sig_rolling_pin: 1,
-      top_signature_mastery: 3,
+      top_signature_mastery: 6,
       top_sig_schnitzel_hammer: 1,
     });
     const layout = getDungeonLayout('fungal_foyer', 1);

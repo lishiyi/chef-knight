@@ -8,8 +8,36 @@ import {
   type SkillNodeDef,
 } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
-import { canAffordCost, computeSkillNodeCost } from '@/game/systems';
+import { canAffordCost, computeSkillNodeCost, getSeasoningMultiplier } from '@/game/systems';
 import { BRANCH_META } from './skillTreeLayout';
+
+function getSkillTierBadge(maxLevel: SkillNodeDef['maxLevel']): {
+  readonly label: string;
+  readonly className: string;
+} {
+  switch (maxLevel) {
+    case 1:
+      return {
+        label: '解锁 · 1级',
+        className: 'border-[#7c3aed] bg-[#f3e8ff] text-[#6b21a8]',
+      };
+    case 4:
+      return {
+        label: '专精 · 4级',
+        className: 'border-[#0284c7] bg-[#e0f2fe] text-[#075985]',
+      };
+    case 8:
+      return {
+        label: '进阶 · 8级',
+        className: 'border-[#15803d] bg-[#dcfce7] text-[#14532d]',
+      };
+    case 16:
+      return {
+        label: '核心 · 16级',
+        className: 'border-[#c2410c] bg-[#ffedd5] text-[#9a3412]',
+      };
+  }
+}
 
 export interface SkillCostPillsProps {
   readonly node: SkillNodeDef;
@@ -82,7 +110,6 @@ export interface SkillDetailPanelProps {
   readonly level: number;
   readonly effectiveCap: number;
   readonly isMaxed: boolean;
-  readonly isRefinementTier: boolean;
   readonly prereqOk: boolean;
   readonly missingPrereqText: string;
   readonly currencies: ReadonlyGameSnapshot['currencies'];
@@ -96,7 +123,6 @@ export const SkillDetailPanel = memo(function SkillDetailPanel({
   level,
   effectiveCap,
   isMaxed,
-  isRefinementTier,
   prereqOk,
   missingPrereqText,
   currencies,
@@ -108,8 +134,15 @@ export const SkillDetailPanel = memo(function SkillDetailPanel({
   const affordable = canAffordCost(cost, currencies);
   const canBuy = !isMaxed && prereqOk && affordable;
   const meta = BRANCH_META[node.branch];
+  const tierBadge = getSkillTierBadge(node.maxLevel);
   const criticPermBonusPct = Math.round(getCriticPermanentPriceBonus(criticReviewsCompleted) * 100);
   const criticPermCapPct = Math.round(CRITIC_PERMANENT_BONUS_MAX * 100);
+  const seasoningMultDisplay = Number(
+    getSeasoningMultiplier(effectiveStats.masterSpiceLevel).toFixed(2),
+  );
+  const critChancePct = Math.round(effectiveStats.basicCritChance * 100);
+  const critMultDisplay = Number(effectiveStats.basicCritMult.toFixed(2));
+  const eliteBossBonusPct = Math.round((effectiveStats.eliteBossDamageMult - 1) * 100);
 
   return (
     <aside
@@ -132,11 +165,11 @@ export const SkillDetailPanel = memo(function SkillDetailPanel({
               >
                 {meta.shortLabel}
               </span>
-              {isRefinementTier && (
-                <span className="inline-block rounded-md border border-[#c2410c] bg-[#ffedd5] px-1.5 py-0.5 text-[10px] font-black text-[#9a3412]">
-                  🔥 高阶精炼
-                </span>
-              )}
+              <span
+                className={`inline-block rounded-md border px-1.5 py-0.5 text-[10px] font-black ${tierBadge.className}`}
+              >
+                {tierBadge.label}
+              </span>
             </div>
             <h3 className="mt-1 text-sm font-black text-[#2b1507]">{node.nameZh}</h3>
             <div className="font-mono text-[11px] font-bold text-[#9a3412]">
@@ -152,9 +185,7 @@ export const SkillDetailPanel = memo(function SkillDetailPanel({
 
         {!isMaxed && (
           <div className="ck-parchment-card space-y-1.5 rounded-xl p-2.5">
-            <div className="text-[11px] font-bold text-[#6b4226]">
-              {isRefinementTier ? '高阶精炼消耗' : '下一级消耗'}
-            </div>
+            <div className="text-[11px] font-bold text-[#6b4226]">下一级消耗</div>
             <SkillCostPills node={node} level={level} currencies={currencies} />
           </div>
         )}
@@ -196,12 +227,23 @@ export const SkillDetailPanel = memo(function SkillDetailPanel({
         <div className="grid grid-cols-2 gap-x-2 gap-y-1 font-mono font-bold text-[#4a2b14]">
           <span>⚔️ 普攻伤害</span>
           <span className="text-right text-[#9a3412]">{effectiveStats.damage}</span>
+          <span>💥 普攻暴击</span>
+          <span className="text-right text-[#c2410c]">
+            {critChancePct > 0 ? `${critChancePct}% (${critMultDisplay}×)` : '0%'}
+          </span>
+          <span>🗡️ 头领破甲</span>
+          <span className="text-right text-[#9a3412]">+{eliteBossBonusPct}%</span>
           <span>⚡ 招牌技基伤</span>
           <span className="text-right text-[#7c3aed]">{effectiveStats.signatureBaseDamage}</span>
           <span>🌀 攻击扇形</span>
           <span className="text-right text-[#9a3412]">{effectiveStats.attackArcDeg}°</span>
           <span>⏱️ 探险时长</span>
-          <span className="text-right text-[#0369a1]">{effectiveStats.runDurationSec}s</span>
+          <span className="text-right text-[#0369a1]">
+            {effectiveStats.runDurationSec}s
+            {effectiveStats.portalTimeRefundSec > 0
+              ? ` (+${effectiveStats.portalTimeRefundSec}s/层)`
+              : ''}
+          </span>
           <span>🌀 开门配额</span>
           <span className="text-right text-[#0369a1]">
             {Math.round(effectiveStats.portalQuotaMult * 100)}%
@@ -220,9 +262,7 @@ export const SkillDetailPanel = memo(function SkillDetailPanel({
           </span>
           <span>🌶️ 秘制调味台</span>
           <span className="text-right text-[#b45309]">
-            {effectiveStats.seasoningUnlocked
-              ? `已解锁 (×${2 + effectiveStats.masterSpiceLevel * 0.25})`
-              : '未解锁'}
+            {effectiveStats.seasoningUnlocked ? `已解锁 (×${seasoningMultDisplay})` : '未解锁'}
           </span>
           <span>🍲 烹煮速率</span>
           <span className="text-right text-[#9a3412]">

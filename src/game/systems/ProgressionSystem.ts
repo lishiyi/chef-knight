@@ -8,6 +8,8 @@ import {
   QUEST_TEMPLATES_BY_ID,
   type QuestMetric,
   type SignatureSkillId,
+  SKILL_ACHIEVEMENT_LEVEL_THRESHOLDS,
+  SKILL_MECHANIC_CONSTANTS,
   SKILL_NODES_BY_ID,
   SKILL_TREE_NODES,
   type SkillNodeDef,
@@ -30,14 +32,19 @@ export interface ClaimQuestResult {
 
 export interface ComputedStats {
   readonly damage: number;
-  /** Pure skill-tree base damage for Signature Skills (excludes basic-attack-only Trophy & Weapon Mastery bonuses). */
+  /** Pure skill-tree base damage for Signature Skills (excludes basic-attack-only Trophy, Crit & Weapon Mastery bonuses). */
   readonly signatureBaseDamage: number;
+  readonly basicCritChance: number;
+  readonly basicCritMult: number;
+  readonly eliteBossDamageMult: number;
   readonly attackCooldownSec: number;
   readonly attackArcDeg: number;
   readonly attackRange: number;
   readonly maxHp: number;
+  readonly hitIframesBonusSec: number;
   readonly moveSpeedMult: number;
   readonly runDurationSec: number;
+  readonly portalTimeRefundSec: number;
   readonly spawnDensityMult: number;
   readonly chestSpawnBonus: number;
   readonly portalQuotaMult: number;
@@ -46,6 +53,11 @@ export interface ComputedStats {
   readonly greenGemMult: number;
   readonly pickupRadius: number;
   readonly ingredientDropBonus: number;
+  readonly spiceDropChanceBonus: number;
+  readonly floorSpiceChanceBonus: number;
+  readonly vipSpawnChanceBonus: number;
+  readonly vipMaxPerDayBonus: number;
+  readonly vipGoldMultBonus: number;
   readonly cookSpeedMult: number;
   readonly serveSpeedMult: number;
   readonly maxCustomerQueue: number;
@@ -66,50 +78,45 @@ export interface ComputedStats {
   readonly unlockedSignatureSkills: readonly SignatureSkillId[];
 }
 
-/** Returns the original pre-Biome-5 max level for a node (0 for Ch2/Ch3 new nodes). */
-export function getBaseMaxLevel(node: SkillNodeDef): number {
-  if (node.lateTier) return node.lateTier.fromLevel;
-  if (node.endgameTier) return node.endgameTier.fromLevel;
+/** Returns the effective max level for a skill node (unified single-tree model; zero chapter hard-locks). */
+export function getEffectiveMaxLevel(
+  node: SkillNodeDef,
+  _lateUnlocked: boolean = true,
+  _endgameUnlocked: boolean = true,
+): number {
   return node.maxLevel;
 }
 
-/** Returns the Chapter 2 (Fire & Ice, 38-node) max level for a node (0 for Ch3 new nodes). */
-export function getGrandMaxLevel(node: SkillNodeDef): number {
-  return node.endgameTier ? node.endgameTier.fromLevel : node.maxLevel;
-}
-
-/** Returns the currently purchasable max level respecting Chapter 2 (Biome 5) and Chapter 3 (Biome 7) gates. */
-export function getEffectiveMaxLevel(
-  node: SkillNodeDef,
-  lateUnlocked: boolean,
-  endgameUnlocked: boolean = false,
-): number {
-  if (endgameUnlocked) return node.maxLevel;
-  if (lateUnlocked) return getGrandMaxLevel(node);
-  return getBaseMaxLevel(node);
-}
-
-/** Chapter 2 & 3 nodes stay hidden until their respective biome chapters unlock. */
+/** All 38 skill tree nodes are visible from the start (no hidden B4/B6 chapter walls). */
 export function isSkillNodeVisible(
   node: SkillNodeDef,
-  lateUnlocked: boolean,
-  endgameUnlocked: boolean = false,
+  _lateUnlocked: boolean = true,
+  _endgameUnlocked: boolean = true,
 ): boolean {
-  return getEffectiveMaxLevel(node, lateUnlocked, endgameUnlocked) > 0;
+  return node.maxLevel > 0;
+}
+
+/** Sums invested skill levels clamped to each node's maxLevel across the active 38-node tree. */
+export function countTotalSkillLevels(skillLevels: Readonly<Record<string, number>>): number {
+  let total = 0;
+  for (const node of SKILL_TREE_NODES) {
+    const lv = Math.max(0, Math.min(node.maxLevel, Math.floor(skillLevels[node.id] ?? 0)));
+    total += lv;
+  }
+  return total;
 }
 
 /** Counts how many skill tree nodes the player can currently unlock or upgrade right now. */
 export function countAffordableSkills(
   skillLevels: Readonly<Record<string, number>>,
   currencies: Readonly<Record<CurrencyType, number>>,
-  lateUnlocked: boolean = false,
-  endgameUnlocked: boolean = false,
+  _lateUnlocked: boolean = true,
+  _endgameUnlocked: boolean = true,
 ): number {
   let count = 0;
   for (const node of SKILL_TREE_NODES) {
-    const cap = getEffectiveMaxLevel(node, lateUnlocked, endgameUnlocked);
     const level = skillLevels[node.id] ?? 0;
-    if (level >= cap) continue;
+    if (level >= node.maxLevel) continue;
     if (!arePrerequisitesMet(node, skillLevels)) continue;
     const cost = computeSkillNodeCost(node, level);
     if (canAffordCost(cost, currencies)) {
@@ -119,91 +126,40 @@ export function countAffordableSkills(
   return count;
 }
 
-const EARLY_GREEN_GEM_SINK_NODE_IDS = new Set<string>([
-  'top_sharp_spatula',
-  'right_extra_time',
-  'left_gourmet_pricing',
-  'bottom_high_heat',
-  'top_hearty_apron',
-]);
-
 /**
- * Computes currency costs for a skill node level.
- * - Levels at or above `endgameTier.fromLevel` use the Chapter 3 gold/gem curve with continuous Green Gem sinks.
- * - Levels at or above `lateTier.fromLevel` use the Chapter 2 Fire & Ice gold/gem curve with continuous Green Gem sinks.
- * - Earlier levels use the smoothed baseCost × costGrowth curve with gentle Lv2+ Green Gem sinks on core roots.
+ * Computes currency costs for a skill node level using a single continuous curve:
+ * - Gold: `round(baseGold * goldGrowth ** lv)` (strictly monotonic, zero tier cliffs or inversions)
+ * - Green Gems: `round(baseGreenGems + lv * greenGemPerLevel)` starting at `greenGemStartLevel`
+ * - Red Gems: `unlockRedGems` on Lv1, plus optional periodic +1 Red Gem sink every `redGemEveryLevels`.
  */
 export function computeSkillNodeCost(node: SkillNodeDef, currentLevel: number): CurrencyCost {
-  const lv = Math.max(0, currentLevel);
-  if (node.endgameTier && lv >= node.endgameTier.fromLevel) {
-    const step = lv - node.endgameTier.fromLevel;
-    const baseGold = Math.round(node.endgameTier.baseGold * 0.92);
-    const growth = Math.max(1.2, node.endgameTier.growth - 0.01);
-    const out: Partial<Record<CurrencyType, number>> = {
-      gold: Math.max(1, Math.round(baseGold * growth ** step)),
-      greenGems:
-        step === 0 &&
-        node.endgameTier.unlockGems?.greenGems &&
-        node.endgameTier.unlockGems.greenGems > 0
-          ? Math.round(node.endgameTier.unlockGems.greenGems * 1.05)
-          : Math.round(8 + step * 2.0),
-    };
-    if (
-      step === 0 &&
-      node.endgameTier.unlockGems?.redGems &&
-      node.endgameTier.unlockGems.redGems > 0
-    ) {
-      out.redGems = node.endgameTier.unlockGems.redGems;
-    } else if (step > 0 && step % 4 === 2) {
-      out.redGems = 1;
-    }
-    return out;
-  }
+  const lv = Math.max(0, Math.floor(currentLevel));
+  const curve = node.costCurve;
+  const out: Partial<Record<CurrencyType, number>> = {
+    gold: Math.max(1, Math.round(curve.baseGold * curve.goldGrowth ** lv)),
+  };
 
-  if (node.lateTier && lv >= node.lateTier.fromLevel) {
-    const step = lv - node.lateTier.fromLevel;
-    const baseGold = Math.round(node.lateTier.baseGold * 0.66);
-    const growth = Math.max(1.2, node.lateTier.growth - 0.02);
-    const out: Partial<Record<CurrencyType, number>> = {
-      gold: Math.max(1, Math.round(baseGold * growth ** step)),
-      greenGems:
-        step === 0 && node.lateTier.unlockGems?.greenGems && node.lateTier.unlockGems.greenGems > 0
-          ? Math.round(node.lateTier.unlockGems.greenGems * 1.05)
-          : Math.round(5 + step * 1.8),
-    };
-    if (step === 0 && node.lateTier.unlockGems?.redGems && node.lateTier.unlockGems.redGems > 0) {
-      out.redGems = node.lateTier.unlockGems.redGems;
-    } else if (step > 0 && step % 3 === 1) {
-      out.redGems = 2;
-    }
-    return out;
-  }
-
-  const smoothGoldGrowth = 1 + (node.costGrowth - 1) * 0.9;
-  const goldFactor = smoothGoldGrowth ** lv;
-  const greenFactor = (1 + Math.min(0.68, (node.costGrowth - 1) * 0.34)) ** lv;
-  const redFactor = (1 + Math.min(0.32, (node.costGrowth - 1) * 0.1)) ** lv;
-
-  const out: Partial<Record<CurrencyType, number>> = {};
-  for (const [currency, baseVal] of Object.entries(node.baseCost) as [
-    CurrencyType,
-    number | undefined,
-  ][]) {
-    if (baseVal && baseVal > 0) {
-      if (currency === 'gold') {
-        out.gold = Math.max(1, Math.round(baseVal * goldFactor));
-      } else if (currency === 'greenGems') {
-        out.greenGems = Math.max(1, Math.round(baseVal * greenFactor));
-      } else {
-        out.redGems = Math.max(1, Math.round(baseVal * redFactor));
-      }
+  const greenStart = curve.greenGemStartLevel ?? 0;
+  const baseGreen = curve.baseGreenGems ?? 0;
+  const greenPerLv = curve.greenGemPerLevel ?? 0;
+  if (lv >= greenStart && (baseGreen > 0 || greenPerLv > 0)) {
+    const greenVal = Math.round(baseGreen + lv * greenPerLv);
+    if (greenVal > 0) {
+      out.greenGems = greenVal;
     }
   }
 
-  // Gentle Lv2+ Green Gem sink on early core roots so B1-B4 Green Gems are actively invested
-  if (!out.greenGems && lv >= 1 && EARLY_GREEN_GEM_SINK_NODE_IDS.has(node.id)) {
-    out.greenGems = Math.round(1 + lv * 1.6);
+  if (lv === 0 && curve.unlockRedGems && curve.unlockRedGems > 0) {
+    out.redGems = curve.unlockRedGems;
+  } else if (
+    curve.redGemEveryLevels &&
+    curve.redGemEveryLevels > 0 &&
+    lv > 0 &&
+    lv % curve.redGemEveryLevels === 0
+  ) {
+    out.redGems = 1;
   }
+
   return out;
 }
 
@@ -231,35 +187,17 @@ export function canAffordCost(
   return true;
 }
 
-/** Original `Master Chef` achievement: all 34 base skill nodes reached their original base cap. */
+/** `Master Chef` achievement milestone: total invested skill levels >= 100. */
 export function areAllSkillsMaxed(skillLevels: Readonly<Record<string, number>>): boolean {
-  let checked = 0;
-  for (const node of SKILL_TREE_NODES) {
-    const baseCap = getBaseMaxLevel(node);
-    if (baseCap <= 0) continue;
-    checked += 1;
-    if ((skillLevels[node.id] ?? 0) < baseCap) {
-      return false;
-    }
-  }
-  return checked > 0;
+  return countTotalSkillLevels(skillLevels) >= SKILL_ACHIEVEMENT_LEVEL_THRESHOLDS.masterChef;
 }
 
-/** Expansion `Grand Gastronomist` achievement: all 38 Fire & Ice skill nodes reached Chapter 2 cap. */
+/** `Grand Gastronomist` achievement milestone: total invested skill levels >= 200. */
 export function areAllGrandSkillsMaxed(skillLevels: Readonly<Record<string, number>>): boolean {
-  let checked = 0;
-  for (const node of SKILL_TREE_NODES) {
-    const grandCap = getGrandMaxLevel(node);
-    if (grandCap <= 0) continue;
-    checked += 1;
-    if ((skillLevels[node.id] ?? 0) < grandCap) {
-      return false;
-    }
-  }
-  return checked > 0;
+  return countTotalSkillLevels(skillLevels) >= SKILL_ACHIEVEMENT_LEVEL_THRESHOLDS.grandGastronomist;
 }
 
-/** Finale `Celestial Culinary God` achievement: all 42 skill nodes maxed including Chapter 3 endgame tiers. */
+/** `Celestial Culinary God` achievement: every single node in the 38-node skill tree maxed (285/285). */
 export function areAllCelestialSkillsMaxed(skillLevels: Readonly<Record<string, number>>): boolean {
   for (const node of SKILL_TREE_NODES) {
     if ((skillLevels[node.id] ?? 0) < node.maxLevel) {
@@ -279,26 +217,30 @@ export function computeEffectiveStats(
 ): ComputedStats {
   const trophyBonuses = computeTrophyBonuses(collectedTrophyIds);
   let damageBase = PLAYER_BASE_STATS.baseDamage;
-  let skillDamagePctBonus = 0;
-  let basicAttackDamagePctBonus = 0;
+  let allDamageCompoundMult = 1;
+  let basicCritLevel = 0;
+  let eliteBossDamageBonus = 0;
   let attackSpeedBonus = 0;
   let attackArcDeg = PLAYER_BASE_STATS.attackArcDeg;
   let attackRange = PLAYER_BASE_STATS.attackRange;
   let maxHp = PLAYER_BASE_STATS.maxHp;
+  let hitIframesBonusSec = 0;
   let moveSpeedBonus = 0;
   let runDurationSec = INITIAL_RUN_DURATION_SEC + trophyBonuses.runDurationBonusSec;
+  let portalTimeRefundSec = 0;
   let spawnDensityBonus = 0;
   let chestSpawnBonus = 0;
   let portalQuotaReduction = 0;
-  let dishPriceBonus = trophyBonuses.dishPriceBonusPct;
+  let dishPriceCompoundMult = 1;
   let seasoningUnlocked = false;
   let greenGemBonus = 0;
   let pickupRadius = PLAYER_BASE_STATS.pickupRadius;
   let ingredientDropBonus = 0;
+  let spiceHarvestLevel = 0;
+  let vipLoungeLevel = 0;
   let cookSpeedBonus = trophyBonuses.cookSpeedBonusPct;
   let serveSpeedBonus = trophyBonuses.serveSpeedBonusPct;
-  let extraCustomerSlots = 0;
-  let cauldronBatchSize = 1;
+  let expressCartLevel = 0;
   let cauldronBonusDishChance = 0;
   let signaturePowerBonus = 0;
   let signatureCooldownReduction = 0;
@@ -309,25 +251,36 @@ export function computeEffectiveStats(
   let spatulaStormLevel = 0;
   let goldenHourLevel = 0;
   let masterSpiceLevel = 0;
-  let goblinCookCount = 0;
-  let goblinServerCount = 0;
+  let goblinCookLevel = 0;
+  let goblinServerLevel = 0;
   let pressureLidLevel = 0;
   const unlockedSignatureSkills: SignatureSkillId[] = [];
 
   for (const node of SKILL_TREE_NODES) {
-    const level = Math.max(0, Math.min(node.maxLevel, skillLevels[node.id] ?? 0));
+    const level = Math.max(0, Math.min(node.maxLevel, Math.floor(skillLevels[node.id] ?? 0)));
     if (level <= 0) continue;
 
     const totalVal = node.effect.valuePerLevel * level;
     switch (node.effect.stat) {
       case 'attack_damage':
-        damageBase += totalVal;
+        if (node.effect.mode === 'compound') {
+          damageBase *= (1 + node.effect.valuePerLevel) ** level;
+        } else {
+          damageBase += totalVal;
+        }
         break;
       case 'attack_damage_mult':
-        skillDamagePctBonus += totalVal;
+        if (node.effect.mode === 'compound') {
+          allDamageCompoundMult *= (1 + node.effect.valuePerLevel) ** level;
+        } else {
+          allDamageCompoundMult += totalVal;
+        }
         break;
-      case 'basic_attack_damage_mult':
-        basicAttackDamagePctBonus += totalVal;
+      case 'basic_crit_mastery':
+        basicCritLevel += level;
+        break;
+      case 'elite_boss_damage_mult':
+        eliteBossDamageBonus += totalVal;
         break;
       case 'attack_speed':
         attackSpeedBonus += totalVal;
@@ -340,7 +293,7 @@ export function computeEffectiveStats(
         break;
       case 'max_hp':
         maxHp += totalVal;
-        moveSpeedBonus += level * 0.06;
+        hitIframesBonusSec += level * SKILL_MECHANIC_CONSTANTS.heartyApronIframesPerLevelSec;
         break;
       case 'move_speed':
         moveSpeedBonus += totalVal;
@@ -351,9 +304,12 @@ export function computeEffectiveStats(
         }
         break;
       case 'signature_skill_power':
-        signaturePowerBonus += totalVal;
-        signatureCooldownReduction += Math.min(0.55, level * 0.1);
-        signatureMasteryLevel += Math.min(4, level);
+        signaturePowerBonus += level * SKILL_MECHANIC_CONSTANTS.signatureMasteryPowerPerLevel;
+        signatureCooldownReduction += Math.min(
+          0.55,
+          level * SKILL_MECHANIC_CONSTANTS.signatureMasteryCooldownPerLevel,
+        );
+        signatureMasteryLevel += Math.min(4, Math.floor(level / 2));
         break;
       case 'sig_lightning_arcs':
         lightningArcsLevel += level;
@@ -370,9 +326,11 @@ export function computeEffectiveStats(
       case 'run_duration_sec':
         runDurationSec += totalVal;
         break;
+      case 'portal_time_refund':
+        portalTimeRefundSec += level * SKILL_MECHANIC_CONSTANTS.portalTimeRefundPerLevelSec;
+        break;
       case 'golden_hour_bonus':
         goldenHourLevel += level;
-        runDurationSec += level * 5;
         break;
       case 'spawn_density_mult':
         spawnDensityBonus += totalVal;
@@ -384,8 +342,11 @@ export function computeEffectiveStats(
         portalQuotaReduction += totalVal;
         break;
       case 'dish_price_mult':
-      case 'dish_price_exponential':
-        dishPriceBonus += totalVal;
+        if (node.effect.mode === 'compound') {
+          dishPriceCompoundMult *= (1 + node.effect.valuePerLevel) ** level;
+        } else {
+          dishPriceCompoundMult += totalVal;
+        }
         break;
       case 'unlock_seasoning_station':
         seasoningUnlocked = true;
@@ -399,73 +360,96 @@ export function computeEffectiveStats(
       case 'ingredient_drop_bonus':
         ingredientDropBonus += totalVal;
         break;
+      case 'spice_harvest_bonus':
+        spiceHarvestLevel += level;
+        break;
+      case 'vip_lounge_mastery':
+        vipLoungeLevel += level;
+        break;
       case 'cook_speed_mult':
         cookSpeedBonus += totalVal;
         break;
       case 'serve_speed_mult':
         serveSpeedBonus += totalVal;
-        extraCustomerSlots += level;
-        break;
-      case 'cauldron_batch_size':
-        cauldronBatchSize += totalVal;
+        expressCartLevel += level;
         break;
       case 'cauldron_bonus_dish_chance':
         cauldronBonusDishChance += totalVal;
-        cookSpeedBonus += level * 0.1;
         break;
       case 'goblin_assistant_cook':
-        goblinCookCount += totalVal;
+        goblinCookLevel += level;
         break;
       case 'goblin_assistant_serve':
-        goblinServerCount += totalVal;
+        goblinServerLevel += level;
         break;
       case 'master_spice_craft':
         masterSpiceLevel += level;
         break;
-      case 'astral_wok_mastery':
-        cookSpeedBonus += level * 0.25;
-        serveSpeedBonus += level * 0.2;
-        break;
       case 'pressure_lid_cook':
         pressureLidLevel += level;
-        cookSpeedBonus += level * 0.2;
-        break;
-      case 'auto_bellows_mastery':
-        cookSpeedBonus += level * 0.2;
-        serveSpeedBonus += level * 0.15;
         break;
       default:
         break;
     }
   }
 
+  // Discrete Goblin Assistant tiers:
+  // - Goblin Cook (4 levels): Lv1/Lv3 hire Cook #1/#2; Lv2/Lv4 each grant +25% cook speed.
+  // - Goblin Waiter (4 levels): Lv1/Lv2/Lv3 hire Waiters #1..#3; Lv4 grants +35% express serve speed.
+  const goblinCookCount = Math.min(2, Math.ceil(goblinCookLevel / 2));
+  const goblinCookSpeedBonus =
+    Math.floor(goblinCookLevel / 2) * SKILL_MECHANIC_CONSTANTS.goblinCookSpeedStep;
+  const goblinServerCount = Math.min(3, goblinServerLevel);
+  const goblinServerSpeedBonus =
+    goblinServerLevel >= 4 ? SKILL_MECHANIC_CONSTANTS.goblinServerSpeedMaxBonus : 0;
+
+  const basicCritChance = Math.min(
+    0.75,
+    basicCritLevel * SKILL_MECHANIC_CONSTANTS.basicCritChancePerLevel,
+  );
+  const basicCritMult =
+    basicCritLevel > 0
+      ? SKILL_MECHANIC_CONSTANTS.basicCritBaseMult +
+        basicCritLevel * SKILL_MECHANIC_CONSTANTS.basicCritMultPerLevel
+      : 1;
+
+  const signatureBaseDamage = Math.max(1, Math.round(damageBase * allDamageCompoundMult));
+  const damage = Math.max(
+    1,
+    Math.round(damageBase * allDamageCompoundMult * (1 + trophyBonuses.damageBonusPct)),
+  );
+
   return {
-    damage: Math.max(
-      1,
-      Math.round(
-        damageBase *
-          (1 + skillDamagePctBonus + basicAttackDamagePctBonus + trophyBonuses.damageBonusPct),
-      ),
-    ),
-    signatureBaseDamage: Math.max(1, Math.round(damageBase * (1 + skillDamagePctBonus))),
+    damage,
+    signatureBaseDamage,
+    basicCritChance,
+    basicCritMult,
+    eliteBossDamageMult: 1 + eliteBossDamageBonus,
     attackCooldownSec: Math.max(0.16, PLAYER_BASE_STATS.attackCooldownSec / (1 + attackSpeedBonus)),
     attackArcDeg: Math.min(350, attackArcDeg),
     attackRange,
     maxHp,
+    hitIframesBonusSec,
     moveSpeedMult: 1 + moveSpeedBonus,
     runDurationSec: Math.min(155, runDurationSec),
+    portalTimeRefundSec,
     spawnDensityMult: 1 + Math.min(1.8, spawnDensityBonus),
     chestSpawnBonus,
     portalQuotaMult: Math.max(0.75, 1 - portalQuotaReduction),
-    dishPriceMult: 1 + dishPriceBonus,
+    dishPriceMult: dishPriceCompoundMult * (1 + trophyBonuses.dishPriceBonusPct),
     seasoningUnlocked,
     greenGemMult: 1 + greenGemBonus,
     pickupRadius,
     ingredientDropBonus,
-    cookSpeedMult: 1 + cookSpeedBonus + goblinCookCount * 0.25,
-    serveSpeedMult: 1 + serveSpeedBonus + goblinServerCount * 0.25,
-    maxCustomerQueue: Math.min(10, 4 + extraCustomerSlots),
-    cauldronBatchSize,
+    spiceDropChanceBonus: spiceHarvestLevel * SKILL_MECHANIC_CONSTANTS.spiceKillDropBonusPerLevel,
+    floorSpiceChanceBonus: spiceHarvestLevel * SKILL_MECHANIC_CONSTANTS.spiceFloorBonusPerLevel,
+    vipSpawnChanceBonus: vipLoungeLevel * SKILL_MECHANIC_CONSTANTS.vipSpawnChanceBonusPerLevel,
+    vipMaxPerDayBonus: Math.floor(vipLoungeLevel / 2),
+    vipGoldMultBonus: vipLoungeLevel * SKILL_MECHANIC_CONSTANTS.vipGoldMultBonusPerLevel,
+    cookSpeedMult: 1 + cookSpeedBonus + goblinCookSpeedBonus,
+    serveSpeedMult: 1 + serveSpeedBonus + goblinServerSpeedBonus,
+    maxCustomerQueue: Math.min(10, 4 + Math.round(expressCartLevel * 0.75)),
+    cauldronBatchSize: 1,
     cauldronBonusDishChance: Math.min(0.6, cauldronBonusDishChance),
     signaturePowerMult: 1 + signaturePowerBonus,
     signatureCooldownMult: Math.max(0.45, 1 - signatureCooldownReduction),
@@ -485,7 +469,7 @@ export function computeEffectiveStats(
 
 export interface PurchaseSkillResult {
   readonly ok: boolean;
-  readonly reason?: 'unknown' | 'maxed' | 'locked' | 'late_locked' | 'insufficient_funds';
+  readonly reason?: 'unknown' | 'maxed' | 'locked' | 'insufficient_funds';
   readonly newLevel?: number;
   readonly costPaid?: CurrencyCost;
   readonly allMaxedNow?: boolean;
@@ -519,15 +503,15 @@ export class ProgressionSystem implements IGameSystem {
   }
 
   /**
-   * Atomically validates prerequisites, max level (including Chapter 2 & Chapter 3 gates),
-   * and 3-currency balance, deducts cost, and increments skill level (anti-double-spend).
+   * Atomically validates prerequisites, max level, and 3-currency balance,
+   * deducts cost, and increments skill level (anti-double-spend).
    */
   purchaseSkillNode(
     nodeId: string,
     skillLevels: Record<string, number>,
     currencies: Record<CurrencyType, number>,
-    lateUnlocked: boolean = false,
-    endgameUnlocked: boolean = false,
+    _lateUnlocked: boolean = true,
+    _endgameUnlocked: boolean = true,
   ): PurchaseSkillResult {
     const node = SKILL_NODES_BY_ID.get(nodeId);
     if (!node) {
@@ -536,10 +520,6 @@ export class ProgressionSystem implements IGameSystem {
     const currentLevel = skillLevels[node.id] ?? 0;
     if (currentLevel >= node.maxLevel) {
       return { ok: false, reason: 'maxed' };
-    }
-    const effectiveMax = getEffectiveMaxLevel(node, lateUnlocked, endgameUnlocked);
-    if (currentLevel >= effectiveMax) {
-      return { ok: false, reason: 'late_locked' };
     }
     if (!arePrerequisitesMet(node, skillLevels)) {
       return { ok: false, reason: 'locked' };

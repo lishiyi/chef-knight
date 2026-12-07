@@ -20,6 +20,7 @@ import {
   type Locale,
   QUEST_TEMPLATES,
   RECIPES,
+  SKILL_NODES_BY_ID,
   WEAPONS_BY_ID,
   type WeaponId,
 } from '@/data';
@@ -312,8 +313,162 @@ function fnv1aHex(input: string): string {
 
 type SaveMigrator = (raw: Record<string, unknown>) => Record<string, unknown>;
 
+/** Historical v4 maxLevel caps for kept skill nodes that changed cap in v5 (proportional remap). */
+const LEGACY_V4_KEPT_MAX_LEVELS: Readonly<Record<string, number>> = {
+  top_sharp_spatula: 28,
+  top_obsidian_cleaver: 24,
+  top_wide_sweep: 10,
+  top_quick_chop: 8,
+  top_hearty_apron: 4,
+  top_cleaver_reach: 5,
+  top_chef_fury: 22,
+  top_signature_mastery: 8,
+  top_starlight_cleaver: 15,
+  right_extra_time: 9,
+  right_portal_surge: 5,
+  right_mob_density: 10,
+  right_fast_portal: 5,
+  right_extra_chests: 2,
+  right_golden_hour: 3,
+  left_gourmet_pricing: 21,
+  left_royal_tip_jar: 8,
+  left_gem_hunter: 6,
+  left_bountiful_harvest: 8,
+  left_magnet_apron: 4,
+  left_culinary_empire: 22,
+  bottom_high_heat: 18,
+  bottom_master_flame: 4,
+  bottom_goblin_cook: 2,
+  bottom_swift_boots: 4,
+  bottom_goblin_server: 3,
+  bottom_express_counter: 8,
+  bottom_master_spice: 7,
+  bottom_pressure_lid: 4,
+};
+
+/** Historical v4 cost estimates for the 6 deleted duplicate nodes so veteran players receive full currency refunds. */
+const LEGACY_V4_REMOVED_NODE_REFUNDS: Readonly<
+  Record<
+    string,
+    {
+      readonly baseGold: number;
+      readonly growth: number;
+      readonly greenBase: number;
+      readonly greenStep: number;
+      readonly redUnlock?: number;
+    }
+  >
+> = {
+  right_endless_hourglass: {
+    baseGold: 10_120_000,
+    growth: 1.45,
+    greenBase: 19,
+    greenStep: 2,
+    redUnlock: 2,
+  },
+  left_gourmet_multiplier: {
+    baseGold: 4_000,
+    growth: 1.85,
+    greenBase: 6,
+    greenStep: 2,
+    redUnlock: 1,
+  },
+  left_royal_banquet_seal: {
+    baseGold: 8_740_000,
+    growth: 1.35,
+    greenBase: 21,
+    greenStep: 2,
+    redUnlock: 3,
+  },
+  bottom_batch_cauldron: {
+    baseGold: 16_000,
+    growth: 2.22,
+    greenBase: 7,
+    greenStep: 3,
+    redUnlock: 1,
+  },
+  bottom_auto_bellows: {
+    baseGold: 528_000,
+    growth: 1.48,
+    greenBase: 17,
+    greenStep: 2,
+  },
+  bottom_astral_wok: {
+    baseGold: 9_660_000,
+    growth: 1.43,
+    greenBase: 19,
+    greenStep: 2,
+    redUnlock: 3,
+  },
+};
+
+function migrateSkillLevelsV4ToV5(
+  rawLevels: unknown,
+  rawCurrencies: unknown,
+): {
+  skillLevels: Record<string, number>;
+  currencies: Record<CurrencyType, number>;
+} {
+  const prevLevels =
+    typeof rawLevels === 'object' && rawLevels !== null && !Array.isArray(rawLevels)
+      ? (rawLevels as Record<string, unknown>)
+      : {};
+  const prevCurrencies =
+    typeof rawCurrencies === 'object' && rawCurrencies !== null && !Array.isArray(rawCurrencies)
+      ? (rawCurrencies as Record<string, unknown>)
+      : {};
+
+  const currencies: Record<CurrencyType, number> = {
+    gold:
+      typeof prevCurrencies.gold === 'number' && Number.isFinite(prevCurrencies.gold)
+        ? Math.max(0, Math.floor(prevCurrencies.gold))
+        : 0,
+    greenGems:
+      typeof prevCurrencies.greenGems === 'number' && Number.isFinite(prevCurrencies.greenGems)
+        ? Math.max(0, Math.floor(prevCurrencies.greenGems))
+        : 0,
+    redGems:
+      typeof prevCurrencies.redGems === 'number' && Number.isFinite(prevCurrencies.redGems)
+        ? Math.max(0, Math.floor(prevCurrencies.redGems))
+        : 0,
+  };
+
+  const skillLevels: Record<string, number> = {};
+  for (const [nodeId, rawVal] of Object.entries(prevLevels)) {
+    if (typeof rawVal !== 'number' || !Number.isFinite(rawVal) || rawVal <= 0) continue;
+    const oldLv = Math.floor(rawVal);
+
+    const removedSpec = LEGACY_V4_REMOVED_NODE_REFUNDS[nodeId];
+    if (removedSpec) {
+      const cappedRefundLv = Math.min(24, oldLv);
+      for (let i = 0; i < cappedRefundLv; i += 1) {
+        currencies.gold += Math.round(removedSpec.baseGold * removedSpec.growth ** i);
+        currencies.greenGems += Math.round(removedSpec.greenBase + i * removedSpec.greenStep);
+        if (i === 0 && removedSpec.redUnlock) {
+          currencies.redGems += removedSpec.redUnlock;
+        }
+      }
+      continue;
+    }
+
+    const node = SKILL_NODES_BY_ID.get(nodeId);
+    if (!node) continue;
+
+    const oldMax = LEGACY_V4_KEPT_MAX_LEVELS[nodeId] ?? node.maxLevel;
+    if (oldMax === node.maxLevel) {
+      skillLevels[nodeId] = Math.min(node.maxLevel, oldLv);
+    } else {
+      const clampedOld = Math.min(oldMax, oldLv);
+      const mapped = Math.round((clampedOld * node.maxLevel) / oldMax);
+      skillLevels[nodeId] = Math.min(node.maxLevel, Math.max(1, mapped));
+    }
+  }
+
+  return { skillLevels, currencies };
+}
+
 /**
- * Forward schema migration chain: migrates v1 -> v2 -> v3 without losing any player progress.
+ * Forward schema migration chain: migrates v1 -> v2 -> v3 -> v4 -> v5 without losing any player progress.
  */
 const SAVE_MIGRATIONS: Readonly<Record<number, SaveMigrator>> = {
   1: (raw) => {
@@ -354,6 +509,15 @@ const SAVE_MIGRATIONS: Readonly<Record<number, SaveMigrator>> = {
         : DEFAULT_WEAPON_ID,
     unlockedWeapons: Array.isArray(raw.unlockedWeapons) ? raw.unlockedWeapons : [DEFAULT_WEAPON_ID],
   }),
+  4: (raw) => {
+    const migrated = migrateSkillLevelsV4ToV5(raw.skillLevels, raw.currencies);
+    return {
+      ...raw,
+      version: 5,
+      skillLevels: migrated.skillLevels,
+      currencies: migrated.currencies,
+    };
+  },
 };
 
 /**

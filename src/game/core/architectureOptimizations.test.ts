@@ -78,15 +78,15 @@ describe('Architecture & Performance Optimization Guards', () => {
       5,
     );
 
-    // 2) Two mid/late cooking skills match split Ch2 skill rates (+20%/lv)
+    // 2) Pressure Steam Lid grants conditional batch speed without duplicating passive cookSpeedMult; Express Cart scales serveSpeedMult
     const baseStats = computeEffectiveStats({});
     const newSkillStats = computeEffectiveStats({
       bottom_pressure_lid: 2,
-      bottom_auto_bellows: 2,
+      bottom_express_counter: 2,
     });
     expect(newSkillStats.pressureLidLevel).toBe(2);
-    expect(newSkillStats.cookSpeedMult).toBeCloseTo(baseStats.cookSpeedMult + 0.8, 5);
-    expect(newSkillStats.serveSpeedMult).toBeCloseTo(baseStats.serveSpeedMult + 0.3, 5);
+    expect(newSkillStats.cookSpeedMult).toBeCloseTo(baseStats.cookSpeedMult, 5);
+    expect(newSkillStats.serveSpeedMult).toBeCloseTo(baseStats.serveSpeedMult + 0.36, 5);
 
     // 3) 20s Harvest Rush triggers on returning to kitchen after Boss clear and decays cleanly
     const engine = createTestEngine();

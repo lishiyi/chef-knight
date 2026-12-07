@@ -280,6 +280,7 @@ export class KitchenController {
         (1 + getCriticPermanentPriceBonus(this.ctx.saveData.criticReviewsCompleted)),
       serveSpeedMult: kitchenSpeeds.serveSpeedMult,
       masterSpiceLevel: this.ctx.effectiveStats.masterSpiceLevel,
+      vipGoldMultBonus: this.ctx.effectiveStats.vipGoldMultBonus,
       featuredRecipeId: this.ctx.featuredRecipeId,
       priorityRecipeIds: this.getPriorityCriticServeRecipeIds(),
       seasoningState: this.ctx.saveData,

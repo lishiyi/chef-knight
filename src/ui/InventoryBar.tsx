@@ -7,6 +7,7 @@ import {
   RECIPES_BY_ID,
 } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
+import { getSeasoningMultiplier } from '@/game/systems';
 import { HudBackpackIcon } from './hud/HudIcons';
 
 interface InventoryBarProps {
@@ -130,7 +131,12 @@ export const InventoryBar = memo(
                         className="rounded border border-amber-400/70 bg-amber-300/20 px-1.5 py-0.5 font-mono text-[9px] text-amber-200"
                       >
                         ✨ ×{snapshot.cooking.seasonedDishCount} (
-                        {2 + snapshot.effectiveStats.masterSpiceLevel * 0.25}×)
+                        {Number(
+                          getSeasoningMultiplier(snapshot.effectiveStats.masterSpiceLevel).toFixed(
+                            2,
+                          ),
+                        )}
+                        ×)
                       </span>
                     )}
                   </div>
@@ -213,7 +219,10 @@ export const InventoryBar = memo(
                 className="shrink-0 rounded-lg border border-amber-400 bg-amber-300/20 px-1.5 py-0.5 font-mono text-[10px] font-black text-amber-200"
               >
                 ✨ {locale === 'en' ? 'Seasoned' : '已调味'} ×{snapshot.cooking.seasonedDishCount} (
-                {2 + snapshot.effectiveStats.masterSpiceLevel * 0.25}×)
+                {Number(
+                  getSeasoningMultiplier(snapshot.effectiveStats.masterSpiceLevel).toFixed(2),
+                )}
+                ×)
               </span>
             )}
             {dishEntries.map(([recipeId, qty]) => {

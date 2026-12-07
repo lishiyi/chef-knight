@@ -5,6 +5,7 @@ import {
   getWeaponDef,
   NEUTRAL_BLESSING_MODIFIERS,
   SIGNATURE_SKILLS_BY_ID,
+  SKILL_MECHANIC_CONSTANTS,
   type WeaponDef,
 } from '@/data';
 import type { ComputedStats } from './ProgressionSystem';
@@ -261,7 +262,12 @@ export function computeLayerMoraleDamageMult(
   basePerLayerStep: number = 0.1,
 ): number {
   const depth = Math.max(0, layerIndex - 1);
-  return 1 + depth * (basePerLayerStep + Math.max(0, goldenHourLevel) * 0.05);
+  return (
+    1 +
+    depth *
+      (basePerLayerStep +
+        Math.max(0, goldenHourLevel) * SKILL_MECHANIC_CONSTANTS.goldenHourMoralePerLevel)
+  );
 }
 
 /**
@@ -292,7 +298,11 @@ export function estimateCampaignDps(
     weaponMasteryDamageBonusPct,
   });
 
-  const meleeDps = combat.damage / combat.attackCooldownSec;
+  const basicCritEvMult =
+    stats.basicCritChance > 0 && stats.basicCritMult > 1
+      ? 1 + stats.basicCritChance * (stats.basicCritMult - 1)
+      : 1;
+  const meleeDps = (combat.damage * basicCritEvMult) / combat.attackCooldownSec;
   const targets = Math.min(
     4.5,
     (1.15 +

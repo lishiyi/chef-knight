@@ -584,7 +584,7 @@ describe('Session 2A: Per-Run Damage Breakdown Telemetry', () => {
     expect(whisks.sigDealt).toBe(plain.sigDealt);
   });
 
-  it('applies Obsidian Cleaver & Starlight Imperial Cleaver strictly to basic attacks while Master Chef Fury scales both', () => {
+  it('applies Critical Cleaver (basic-only crit) & Boss-Slayer Cleaver (elite/boss mult) without inflating signatureBaseDamage while Master Chef Fury scales both', () => {
     const base = computeEffectiveStats({
       top_sharp_spatula: 10,
       top_chef_fury: 4,
@@ -592,16 +592,18 @@ describe('Session 2A: Per-Run Damage Breakdown Telemetry', () => {
     const withCleavers = computeEffectiveStats({
       top_sharp_spatula: 10,
       top_chef_fury: 4,
-      top_obsidian_cleaver: 10,
-      top_starlight_cleaver: 6,
+      top_obsidian_cleaver: 8,
+      top_starlight_cleaver: 8,
     });
     const withMoreFury = computeEffectiveStats({
       top_sharp_spatula: 10,
       top_chef_fury: 10,
     });
 
-    // Basic-attack-only cleaver nodes substantially raise basic damage while leaving signatureBaseDamage untouched
-    expect(withCleavers.damage).toBeGreaterThan(base.damage * 2);
+    // Critical Cleaver & Boss-Slayer Cleaver grant basic-attack crit and elite/boss damage without altering signatureBaseDamage
+    expect(withCleavers.basicCritChance).toBeGreaterThan(base.basicCritChance);
+    expect(withCleavers.basicCritMult).toBeGreaterThan(base.basicCritMult);
+    expect(withCleavers.eliteBossDamageMult).toBeGreaterThan(base.eliteBossDamageMult);
     expect(withCleavers.signatureBaseDamage).toBe(base.signatureBaseDamage);
 
     // Master Chef Fury still scales both basic attack and signature skill base damage

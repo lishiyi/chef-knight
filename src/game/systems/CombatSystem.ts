@@ -263,6 +263,11 @@ export class CombatSystem implements IGameSystem {
   private readonly enemyGrid = new SpatialHash<EnemyEntity>(64);
 
   private activeBlessings: AggregatedBlessingModifiers = NEUTRAL_BLESSING_MODIFIERS;
+  private skillBasicCritChance = 0;
+  private skillBasicCritMult = 1;
+  private skillEliteBossDamageMult = 1;
+  private skillHitIframesBonusSec = 0;
+  private skillSpiceDropChanceBonus = 0;
   private equippedWeapon: WeaponDef = getWeaponDef(DEFAULT_WEAPON_ID);
   private meleeSwingCount = 0;
   private equippedWeaponKills = 0;
@@ -468,6 +473,11 @@ export class CombatSystem implements IGameSystem {
     blessings: AggregatedBlessingModifiers = this.activeBlessings,
   ): void {
     this.activeBlessings = blessings;
+    this.skillBasicCritChance = stats.basicCritChance;
+    this.skillBasicCritMult = stats.basicCritMult;
+    this.skillEliteBossDamageMult = stats.eliteBossDamageMult;
+    this.skillHitIframesBonusSec = stats.hitIframesBonusSec;
+    this.skillSpiceDropChanceBonus = stats.spiceDropChanceBonus;
     const prevMax = this.playerHealth.max;
     this.playerHealth.max = stats.maxHp;
     if (stats.maxHp > prevMax) {
@@ -1451,8 +1461,9 @@ export class CombatSystem implements IGameSystem {
     if (amount <= 0 || godMode || this.playerHealth.invulnerableTimerSec > 0) {
       return false;
     }
+    const hitIframes = PLAYER_IFRAMES_SEC + this.skillHitIframesBonusSec;
     if (callbacks.onTryConsumeShield?.()) {
-      this.playerHealth.invulnerableTimerSec = PLAYER_IFRAMES_SEC;
+      this.playerHealth.invulnerableTimerSec = hitIframes;
       callbacks.onPlaySfx('crit', player.x);
       callbacks.onShockwave?.({
         x: player.x,
@@ -1477,7 +1488,7 @@ export class CombatSystem implements IGameSystem {
       return false;
     }
     this.playerHealth.current = Math.max(0, this.playerHealth.current - amount);
-    this.playerHealth.invulnerableTimerSec = PLAYER_IFRAMES_SEC;
+    this.playerHealth.invulnerableTimerSec = hitIframes;
     if (this.hitFlashEnabled) {
       this.playerHealth.hitFlashTimerSec = PLAYER_HIT_FLASH_SEC;
     }
@@ -1537,24 +1548,32 @@ export class CombatSystem implements IGameSystem {
     let displayColor = textColor;
     let finalCrit = isCrit;
 
-    // Blessing: Hunter Instinct bonus damage vs Elites & Biome Bosses
-    if ((enemy.isElite || enemy.isBoss) && this.activeBlessings.eliteBossDamageMult > 1) {
-      appliedDamage = Math.max(
-        1,
-        Math.round(appliedDamage * this.activeBlessings.eliteBossDamageMult),
-      );
+    // Boss-Slayer Cleaver skill + Hunter Instinct blessing: bonus damage vs Elites & Biome Bosses
+    const totalEliteBossMult =
+      Math.max(1, this.activeBlessings.eliteBossDamageMult) *
+      Math.max(1, this.skillEliteBossDamageMult);
+    if ((enemy.isElite || enemy.isBoss) && totalEliteBossMult > 1) {
+      appliedDamage = Math.max(1, Math.round(appliedDamage * totalEliteBossMult));
     }
 
-    // Blessing: Crit Sear melee/basic attack critical strike roll (does not apply to Signature Skills)
+    // Critical Cleaver skill + Crit Sear blessing: melee/basic attack critical strike roll (never applies to Signature Skills)
+    const combinedCritChance = Math.min(
+      0.9,
+      Math.max(0, this.activeBlessings.critChance) + Math.max(0, this.skillBasicCritChance),
+    );
+    const combinedCritMult =
+      this.skillBasicCritMult > 1
+        ? this.skillBasicCritMult + Math.max(0, this.activeBlessings.critMult - 1)
+        : Math.max(1, this.activeBlessings.critMult);
     if (
       !isSignature &&
-      !finalCrit &&
       !suppressChainSplash &&
-      this.activeBlessings.critChance > 0 &&
-      rng() < this.activeBlessings.critChance
+      combinedCritChance > 0 &&
+      combinedCritMult > 1 &&
+      rng() < combinedCritChance
     ) {
       finalCrit = true;
-      appliedDamage = Math.max(1, Math.round(appliedDamage * this.activeBlessings.critMult));
+      appliedDamage = Math.max(1, Math.round(appliedDamage * combinedCritMult));
       displayColor = '#fb923c';
     }
 
@@ -1903,8 +1922,12 @@ export class CombatSystem implements IGameSystem {
         }
       }
 
-      // Base chance for defeated monsters to drop a dungeon Spice Bag
-      if (rng() < BASE_ENEMY_SPICE_DROP_CHANCE) {
+      // Base chance + Spice Extraction Jar skill bonus for defeated monsters to drop a dungeon Spice Bag
+      const spiceKillChance = Math.min(
+        0.5,
+        BASE_ENEMY_SPICE_DROP_CHANCE + Math.max(0, this.skillSpiceDropChanceBonus),
+      );
+      if (rng() < spiceKillChance) {
         callbacks.onSpiceBagCollected?.(1);
         callbacks.onFloatingText(deadX, deadY - enemy.radius - 24, '+1 🌶️ 香料袋', '#fbbf24');
       }

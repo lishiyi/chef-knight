@@ -44,6 +44,7 @@ import {
   type RecipeDef,
   SIGNATURE_SKILLS_BY_ID,
   type SignatureSkillId,
+  SKILL_MECHANIC_CONSTANTS,
   type TrophyBonusTotals,
   t,
   validateGameData,
@@ -521,13 +522,11 @@ export class GameEngine {
           if (this.isLateTierUnlocked() && !this.saveData.lateTierNoticeSeen) {
             this.saveData.lateTierNoticeSeen = true;
             this.saveManager.save(this.saveData);
-            this.showNotice('✨ 冰火双章与内环高阶精炼已解锁！打开炉灶技能树查看新节点');
+            this.showNotice('✨ 冰火双章生态区已解锁！前往关卡地图开启熔岩与极寒探险');
           } else if (this.isEndgameTierUnlocked() && !this.saveData.endgameTierNoticeSeen) {
             this.saveData.endgameTierNoticeSeen = true;
             this.saveManager.save(this.saveData);
-            this.showNotice(
-              '🌌 终章双图（酒窖 / 星殿）与 4 枚星辉终章技能已解锁！打开炉灶技能树查看',
-            );
+            this.showNotice('🌌 终章双图（酒窖 / 星殿）已解锁！前往关卡地图挑战星辉御膳殿');
           }
         },
       })
@@ -770,7 +769,7 @@ export class GameEngine {
         this.saveManager.markDirty();
       }
       if (target === 'kitchen' && (prevScene === 'dungeon' || prevScene === 'result')) {
-        this.cookingSystem.markReturnedFromDungeon();
+        this.cookingSystem.markReturnedFromDungeon(this.effectiveStats.vipMaxPerDayBonus);
         const summary = this.lastRunSummary;
         if (summary) {
           const totalLoot = Object.values(summary.collectedIngredients).reduce(
@@ -2475,6 +2474,8 @@ export class GameEngine {
         maxCustomerQueue: this.effectiveStats.maxCustomerQueue,
         serveSpeedMult: kitchenSpeeds.serveSpeedMult,
         masterSpiceLevel: this.effectiveStats.masterSpiceLevel,
+        vipSpawnChanceBonus: this.effectiveStats.vipSpawnChanceBonus,
+        vipGoldMultBonus: this.effectiveStats.vipGoldMultBonus,
         selectedRecipeId: this.saveData.selectedRecipeId,
         featuredRecipeId: this.featuredRecipeId,
         preferredBiomeId: this.lastRunSummary?.biomeId ?? this.saveData.selectedBiomeId,
@@ -3170,7 +3171,8 @@ export class GameEngine {
     let cookBonus = 0;
     let serveBonus = 0;
     if (this.isPressureLidActive(recipeId)) {
-      cookBonus += this.effectiveStats.pressureLidLevel * 0.15;
+      cookBonus +=
+        this.effectiveStats.pressureLidLevel * SKILL_MECHANIC_CONSTANTS.pressureLidBonusPerLevel;
     }
     if (this.harvestRushRemainingSec > 0) {
       cookBonus += 0.5;

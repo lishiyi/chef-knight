@@ -6,7 +6,7 @@ import {
   PLAYER_BASE_STATS,
   SAVE_SCHEMA_VERSION,
 } from '@/config/constants';
-import { ENEMIES, SKILL_TREE_NODES } from '@/data';
+import { ENEMIES, SKILL_MECHANIC_CONSTANTS, SKILL_TREE_NODES } from '@/data';
 import { Camera } from '@/game/render/Camera';
 import { CookingSystem, getSeasoningMultiplier } from '@/game/systems/CookingSystem';
 import { computeEffectiveStats, computeSkillNodeCost } from '@/game/systems/ProgressionSystem';
@@ -209,36 +209,41 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
   });
 
   it('keeps total Red Gem cost achievable for Master Chef & Grand Gastronomist, scales dish prices smoothly, and supports Compact Cone + SpatialHash + Camera Comfort', () => {
-    // 1) Base 34-node Red Gem total stays < 70, and full 42-node Ch1-Ch3 total stays balanced with Quest Board income (<= 165)
-    let baseRedGems = 0;
+    // 1) Unified 38-node Red Gem total stays balanced with Quest Board income (<= 120)
     let totalRedGems = 0;
     for (const node of SKILL_TREE_NODES) {
-      const baseCap = node.lateTier
-        ? node.lateTier.fromLevel
-        : node.endgameTier
-          ? node.endgameTier.fromLevel
-          : node.maxLevel;
       for (let lv = 0; lv < node.maxLevel; lv += 1) {
-        const rg = computeSkillNodeCost(node, lv).redGems ?? 0;
-        totalRedGems += rg;
-        if (lv < baseCap) {
-          baseRedGems += rg;
-        }
+        totalRedGems += computeSkillNodeCost(node, lv).redGems ?? 0;
       }
     }
-    expect(baseRedGems).toBeGreaterThan(35);
-    expect(baseRedGems).toBeLessThan(70);
-    expect(totalRedGems).toBeLessThanOrEqual(200);
+    expect(totalRedGems).toBeGreaterThan(35);
+    expect(totalRedGems).toBeLessThanOrEqual(120);
 
-    // 2) Full 42-node maxed tree reaches rebalanced Chapter 3 endgame stats cleanly
+    // 2) Full 38-node maxed tree reaches smooth compound endgame stats cleanly
     const maxedLevels: Record<string, number> = {};
     for (const node of SKILL_TREE_NODES) {
       maxedLevels[node.id] = node.maxLevel;
     }
     const maxedStats = computeEffectiveStats(maxedLevels);
-    expect(maxedStats.dishPriceMult).toBeCloseTo(13.05, 5);
-    expect(maxedStats.damage).toBe(1238);
-    expect(maxedStats.signatureBaseDamage).toBe(525);
+    const sharpNode = SKILL_TREE_NODES.find((n) => n.id === 'top_sharp_spatula')!;
+    const furyNode = SKILL_TREE_NODES.find((n) => n.id === 'top_chef_fury')!;
+    const pricingNode = SKILL_TREE_NODES.find((n) => n.id === 'left_gourmet_pricing')!;
+    const sharpBase =
+      sharpNode.effect.mode === 'compound'
+        ? PLAYER_BASE_STATS.baseDamage * (1 + sharpNode.effect.valuePerLevel) ** sharpNode.maxLevel
+        : PLAYER_BASE_STATS.baseDamage + sharpNode.maxLevel * sharpNode.effect.valuePerLevel;
+    const expectedBaseDmg = Math.round(
+      sharpBase * (1 + furyNode.effect.valuePerLevel) ** furyNode.maxLevel,
+    );
+    expect(maxedStats.dishPriceMult).toBeCloseTo(
+      (1 + pricingNode.effect.valuePerLevel) ** pricingNode.maxLevel,
+      5,
+    );
+    expect(maxedStats.damage).toBe(expectedBaseDmg);
+    expect(maxedStats.signatureBaseDamage).toBe(expectedBaseDmg);
+    expect(maxedStats.basicCritChance).toBeGreaterThan(0);
+    expect(maxedStats.basicCritMult).toBeGreaterThan(1.5);
+    expect(maxedStats.eliteBossDamageMult).toBeGreaterThan(1.5);
     expect(maxedStats.attackRange).toBeGreaterThan(120);
     expect(maxedStats.attackRange).toBeLessThanOrEqual(145);
     expect(maxedStats.serveSpeedMult).toBeGreaterThan(2.0);
@@ -436,8 +441,8 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     engine.destroy();
   });
 
-  it('supports 34-node signature sub-branches, Classic Shared Timer mode, Flying Ingredients into Cauldron, and Master Spice multiplier scaling', () => {
-    // 1) All 6 new signature & late-game skill nodes aggregate cleanly in computeEffectiveStats
+  it('supports 38-node signature sub-branches, Classic Shared Timer mode, Flying Ingredients into Cauldron, and Master Spice multiplier scaling', () => {
+    // 1) Signature sub-branches, Golden Rush Morale, and Master Spice aggregate cleanly in computeEffectiveStats
     const stats = computeEffectiveStats({
       top_sig_lightning_arcs: 3,
       top_sig_rolling_turbo: 3,
@@ -452,9 +457,13 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     expect(stats.spatulaStormLevel).toBe(3);
     expect(stats.goldenHourLevel).toBe(3);
     expect(stats.masterSpiceLevel).toBe(3);
-    expect(stats.runDurationSec).toBe(INITIAL_RUN_DURATION_SEC + 15);
+    // right_golden_hour now exclusively boosts per-layer morale damage (no duplicate timer bonus)
+    expect(stats.runDurationSec).toBe(INITIAL_RUN_DURATION_SEC);
     expect(getSeasoningMultiplier(0)).toBe(2);
-    expect(getSeasoningMultiplier(3)).toBe(2.75);
+    expect(getSeasoningMultiplier(3)).toBeCloseTo(
+      2 + 3 * SKILL_MECHANIC_CONSTANTS.masterSpiceBonusPerLevel,
+      5,
+    );
 
     // 2) Canonical Steam Shared Timer preserves countdown continuously across Layers 1 -> 2 -> 3
     const { storage } = createTrackedStorage();

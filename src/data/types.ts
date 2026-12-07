@@ -130,19 +130,19 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     id: 'master_chef',
     name: 'Master Chef',
     nameZh: '地牢大厨大师',
-    conditionZh: '点满炉灶技能树中的全部基础节点。',
+    conditionZh: '炉灶技能树累计升级达到 100 级。',
   },
   {
     id: 'grand_gastronomist',
     name: 'Grand Gastronomist',
     nameZh: '冰火食神',
-    conditionZh: '点满炉灶技能树中的全部冰火高阶节点。',
+    conditionZh: '炉灶技能树累计升级达到 200 级。',
   },
   {
     id: 'celestial_culinary_god',
     name: 'Celestial Culinary God',
     nameZh: '传奇星辉食神',
-    conditionZh: '升级满炉灶技能树中的全部 44 项技能。',
+    conditionZh: '升级满炉灶技能树中的全部 38 项技能。',
   },
   {
     id: 'arsenal_master',

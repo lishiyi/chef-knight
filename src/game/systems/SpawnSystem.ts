@@ -112,6 +112,7 @@ export class SpawnSystem implements IGameSystem {
     onScrollOutcome?: (spawned: boolean) => void;
     chestSpawnBonus: number;
     greenGemMult: number;
+    floorSpiceChanceBonus?: number;
     chests: DungeonChestEntity[];
     scrolls: RecipeScrollEntity[];
     traps: ActiveTrapEntity[];
@@ -132,6 +133,7 @@ export class SpawnSystem implements IGameSystem {
       onScrollOutcome,
       chestSpawnBonus,
       greenGemMult,
+      floorSpiceChanceBonus = 0,
       chests,
       scrolls,
       traps,
@@ -156,7 +158,10 @@ export class SpawnSystem implements IGameSystem {
 
     const [minGems, maxGems] = layer.greenGemRange;
     const gemSpan = Math.max(0, maxGems - minGems);
-    const totalChests = Math.max(1, layer.chestCount + Math.floor(chestSpawnBonus));
+    const wholeChestBonus = Math.floor(Math.max(0, chestSpawnBonus));
+    const fracChestBonus = Math.max(0, chestSpawnBonus) - wholeChestBonus;
+    const extraFractionalChest = fracChestBonus > 0 && rng() < fracChestBonus ? 1 : 0;
+    const totalChests = Math.max(1, layer.chestCount + wholeChestBonus + extraFractionalChest);
     const chestHp = Math.round(24 * 1.9 ** (biome.order - 1));
 
     for (let i = 0; i < totalChests; i += 1) {
@@ -184,9 +189,13 @@ export class SpawnSystem implements IGameSystem {
       });
     }
 
-    // Spawn occasional collectible Seasoning Bag on the dungeon floor (probabilistic to preserve spice rarity)
+    // Spawn occasional collectible Seasoning Bag on the dungeon floor (probabilistic + Spice Extraction Jar skill)
     if (seasoningBags) {
-      const bagCount = rng() < BASE_LAYER_FLOOR_SPICE_CHANCE ? 1 : 0;
+      const floorSpiceChance = Math.min(
+        0.95,
+        BASE_LAYER_FLOOR_SPICE_CHANCE + Math.max(0, floorSpiceChanceBonus),
+      );
+      const bagCount = rng() < floorSpiceChance ? 1 : 0;
       for (let i = 0; i < bagCount; i += 1) {
         const pos = this.findValidPoint(
           layout,

@@ -1,4 +1,11 @@
-import { type BiomeId, getRecipeMastery, RECIPES, RECIPES_BY_ID, type RecipeDef } from '@/data';
+import {
+  type BiomeId,
+  getRecipeMastery,
+  RECIPES,
+  RECIPES_BY_ID,
+  type RecipeDef,
+  SKILL_MECHANIC_CONSTANTS,
+} from '@/data';
 import type { EventBus } from '@/game/core/EventBus';
 import type { IGameSystem } from './types';
 
@@ -110,7 +117,10 @@ export const VIP_MAX_PER_DAY = 3;
 const GOBLIN_SLIDE_SPEED = 220;
 
 export function getSeasoningMultiplier(masterSpiceLevel: number = 0): number {
-  return SEASONING_VALUE_MULTIPLIER + Math.max(0, masterSpiceLevel) * 0.25;
+  return (
+    SEASONING_VALUE_MULTIPLIER +
+    Math.max(0, masterSpiceLevel) * SKILL_MECHANIC_CONSTANTS.masterSpiceBonusPerLevel
+  );
 }
 
 /** Queue slots positioned in the lower-left foreground in front of the lowered Red-Roof Food Cart (up to 10 goblins during peak rush). */
@@ -311,9 +321,9 @@ export class CookingSystem implements IGameSystem {
     this.seedInitialCustomers();
   }
 
-  /** Grants up to VIP_MAX_PER_DAY (3) VIP visits when returning to the kitchen after a dungeon run. */
-  markReturnedFromDungeon(): void {
-    this.vipRemainingThisVisit = VIP_MAX_PER_DAY;
+  /** Grants up to VIP_MAX_PER_DAY + skill bonus VIP visits when returning to the kitchen after a dungeon run. */
+  markReturnedFromDungeon(vipMaxPerDayBonus: number = 0): void {
+    this.vipRemainingThisVisit = VIP_MAX_PER_DAY + Math.max(0, Math.floor(vipMaxPerDayBonus));
   }
 
   isVipAvailableThisVisit(): boolean {
@@ -580,6 +590,7 @@ export class CookingSystem implements IGameSystem {
     dishPriceMult: number;
     serveSpeedMult?: number;
     masterSpiceLevel?: number;
+    vipGoldMultBonus?: number;
     featuredRecipeId?: string | null;
     preferredRecipeId?: string | null;
     priorityRecipeIds?: readonly string[];
@@ -655,7 +666,9 @@ export class CookingSystem implements IGameSystem {
         : 1;
     const masteryMult = getRecipeMastery(options.recipeCookCounts?.[recipe.id] ?? 0).priceMult;
     const featuredMult = featured ? FEATURED_RECIPE_MULTIPLIER : 1;
-    const vipMult = isVip ? VIP_CUSTOMER_GOLD_MULTIPLIER : 1;
+    const vipMult = isVip
+      ? VIP_CUSTOMER_GOLD_MULTIPLIER + Math.max(0, options.vipGoldMultBonus ?? 0)
+      : 1;
     const baseGold = Math.max(
       1,
       Math.round(recipe.sellPriceGold * mult * masteryMult * featuredMult * vipMult),
@@ -734,6 +747,8 @@ export class CookingSystem implements IGameSystem {
     maxCustomerQueue?: number;
     serveSpeedMult?: number;
     masterSpiceLevel?: number;
+    vipSpawnChanceBonus?: number;
+    vipGoldMultBonus?: number;
     selectedRecipeId: string;
     featuredRecipeId?: string | null;
     preferredBiomeId?: BiomeId;
@@ -772,6 +787,8 @@ export class CookingSystem implements IGameSystem {
       maxCustomerQueue = 4,
       serveSpeedMult = 1,
       masterSpiceLevel = 0,
+      vipSpawnChanceBonus = 0,
+      vipGoldMultBonus = 0,
       selectedRecipeId,
       featuredRecipeId = null,
       preferredBiomeId,
@@ -843,7 +860,7 @@ export class CookingSystem implements IGameSystem {
       this.customerSpawnTimerSec -= dtSec;
       if (this.customerSpawnTimerSec <= 0) {
         this.customerSpawnTimerSec = effectiveInterval;
-        this.spawnCustomerAtBack(rng);
+        this.spawnCustomerAtBack(rng, vipSpawnChanceBonus);
         changed = true;
       }
     }
@@ -973,6 +990,7 @@ export class CookingSystem implements IGameSystem {
         dishPriceMult,
         serveSpeedMult,
         masterSpiceLevel,
+        vipGoldMultBonus,
         featuredRecipeId,
         priorityServeRecipeIds,
         seasoningState,
@@ -1019,6 +1037,7 @@ export class CookingSystem implements IGameSystem {
         dishPriceMult,
         serveSpeedMult,
         masterSpiceLevel,
+        vipGoldMultBonus,
         featuredRecipeId,
         priorityRecipeIds: priorityServeRecipeIds,
         seasoningState,
@@ -1045,6 +1064,7 @@ export class CookingSystem implements IGameSystem {
     dishPriceMult: number;
     serveSpeedMult: number;
     masterSpiceLevel: number;
+    vipGoldMultBonus: number;
     featuredRecipeId: string | null;
     priorityServeRecipeIds?: readonly string[];
     seasoningState?: { seasoningBags: number; seasonedDishCount: number };
@@ -1062,6 +1082,7 @@ export class CookingSystem implements IGameSystem {
       dishPriceMult,
       serveSpeedMult,
       masterSpiceLevel,
+      vipGoldMultBonus,
       featuredRecipeId,
       priorityServeRecipeIds,
       seasoningState,
@@ -1115,6 +1136,7 @@ export class CookingSystem implements IGameSystem {
         dishPriceMult,
         serveSpeedMult,
         masterSpiceLevel,
+        vipGoldMultBonus,
         featuredRecipeId,
         preferredRecipeId: waiter.carryingDishId,
         priorityRecipeIds: priorityServeRecipeIds,
@@ -1321,12 +1343,19 @@ export class CookingSystem implements IGameSystem {
     }
   }
 
-  private spawnCustomerAtBack(rng: () => number = Math.random): void {
+  private spawnCustomerAtBack(
+    rng: () => number = Math.random,
+    vipSpawnChanceBonus: number = 0,
+  ): void {
     const slotIndex = Math.min(this.customers.length, CUSTOMER_QUEUE_SLOTS.length - 1);
     const slot = CUSTOMER_QUEUE_SLOTS[slotIndex]!;
     this.goblinSeq += 1;
+    const effectiveVipChance = Math.min(
+      0.65,
+      VIP_CUSTOMER_SPAWN_CHANCE + Math.max(0, vipSpawnChanceBonus),
+    );
     const shouldBeVip =
-      this.vipRemainingThisVisit > 0 && !this.hasVipCustomer() && rng() < VIP_CUSTOMER_SPAWN_CHANCE;
+      this.vipRemainingThisVisit > 0 && !this.hasVipCustomer() && rng() < effectiveVipChance;
     if (shouldBeVip) {
       this.vipRemainingThisVisit -= 1;
     }

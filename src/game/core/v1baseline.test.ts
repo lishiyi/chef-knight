@@ -1,7 +1,11 @@
 import { existsSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { FIXED_TIMESTEP_SEC, PLAYER_BASE_STATS } from '@/config/constants';
+import {
+  FIXED_TIMESTEP_SEC,
+  INITIAL_RUN_DURATION_SEC,
+  PLAYER_BASE_STATS,
+} from '@/config/constants';
 import {
   ACHIEVEMENTS,
   ART_ASSETS,
@@ -52,21 +56,27 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     expect(bought).toBe(1);
     expect(engine.getSnapshot().currencies.gold).toBe(0);
     expect(engine.getSnapshot().skillLevels['top_sharp_spatula']).toBe(1);
-    expect(engine.getSnapshot().effectiveStats.damage).toBe(14);
+    const sharpSpatula = SKILL_TREE_NODES.find((n) => n.id === 'top_sharp_spatula')!;
+    expect(engine.getSnapshot().effectiveStats.damage).toBe(
+      PLAYER_BASE_STATS.baseDamage + sharpSpatula.effect.valuePerLevel,
+    );
 
     // Prerequisite check: cannot buy top_sig_chain_lightning before top_wide_sweep
     engine.grantDebugCurrency('gold', 500);
     engine.grantDebugCurrency('redGems', 10);
     expect(engine.purchaseSkill('top_sig_chain_lightning')).toBe(false);
 
-    // Max all skills -> 345° near-full-circle sweep, 129s run duration (Ch3 additive pacing), Master Chef + Grand Gastronomist + Celestial Culinary God
+    // Max all skills -> maxed arc, maxed run duration, goblins, and level-milestone achievements
     engine.maxAllSkills();
     const maxed = engine.getSnapshot();
     const wideSweep = SKILL_TREE_NODES.find((n) => n.id === 'top_wide_sweep')!;
+    const extraTime = SKILL_TREE_NODES.find((n) => n.id === 'right_extra_time')!;
     expect(maxed.effectiveStats.attackArcDeg).toBe(
       PLAYER_BASE_STATS.attackArcDeg + wideSweep.maxLevel * wideSweep.effect.valuePerLevel,
     );
-    expect(maxed.effectiveStats.runDurationSec).toBe(129);
+    expect(maxed.effectiveStats.runDurationSec).toBe(
+      INITIAL_RUN_DURATION_SEC + extraTime.maxLevel * extraTime.effect.valuePerLevel,
+    );
     expect(maxed.effectiveStats.goblinCookCount).toBe(2);
     expect(maxed.effectiveStats.goblinServerCount).toBe(3);
     expect(maxed.unlockedSignatureSkills).toHaveLength(4);
@@ -397,8 +407,8 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     expect(formatNumber(5_000_000_000_000)).toBe('5T');
     expect(formatNumber(6_220_000_000_000_000)).toBe('6.22Qa');
 
-    // 2) Expanded 44-node Four-Way Stove Skill Tree has zero overlapping grid coordinates
-    expect(SKILL_TREE_NODES).toHaveLength(44);
+    // 2) Unified 38-node Four-Way Stove Skill Tree has zero overlapping grid coordinates
+    expect(SKILL_TREE_NODES).toHaveLength(38);
     const coordKeys = new Set(SKILL_TREE_NODES.map((n) => `${n.stovePos.x},${n.stovePos.y}`));
     expect(coordKeys.size).toBe(SKILL_TREE_NODES.length);
 
@@ -417,18 +427,19 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     engine.grantDebugIngredient('mushroom', 2);
     expect(engine.getSnapshot().onboardingHint).toContain('3/4');
 
+    const seasoningNode = SKILL_TREE_NODES.find((n) => n.id === 'left_seasoning_station')!;
     engine.grantDebugCurrency('gold', 1000);
-    engine.grantDebugCurrency('redGems', 2);
+    engine.grantDebugCurrency('redGems', seasoningNode.costCurve.unlockRedGems ?? 3);
     expect(engine.getSnapshot().onboardingHint).toContain('4/4');
 
-    // 4) Seasoning Station 3x sell payout & onboarding auto-hide after purchasing skills
+    // 4) Seasoning Station 2x sell payout & onboarding auto-hide after purchasing skills
     expect(engine.triggerSeasonNow()).toBe(false); // locked before skill unlock
     expect(engine.purchaseSkill('left_gourmet_pricing')).toBe(true);
     expect(engine.getSnapshot().onboardingHint).toBeNull(); // auto-hidden permanently!
     expect(engine.purchaseSkill('left_seasoning_station')).toBe(true);
     expect(engine.getSnapshot().cooking.seasoningUnlocked).toBe(true);
 
-    // Serve 1 unseasoned vs 1 seasoned Mushroom Soup and verify exact 3x payout
+    // Serve 1 unseasoned vs 1 seasoned Mushroom Soup and verify exact 2x payout
     engine.craftCurrentDishInstant();
     engine.craftCurrentDishInstant();
     const goldBeforeUnseasoned = engine.getSnapshot().currencies.gold;
@@ -436,7 +447,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     const unseasonedPayout = engine.getSnapshot().currencies.gold - goldBeforeUnseasoned;
     expect(unseasonedPayout).toBeGreaterThan(0);
 
-    // Advance past serve debounce, season 1 dish with 1 Spice Bag, and serve for 3x gold
+    // Advance past serve debounce, season 1 dish with 1 Spice Bag, and serve for 2x gold
     for (let i = 0; i < 30; i += 1) {
       engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
     }
@@ -450,16 +461,18 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     const seasonedPayout = engine.getSnapshot().currencies.gold - goldBeforeSeasoned;
     expect(seasonedPayout).toBe(unseasonedPayout * 2);
 
-    // 5) Maxed skills activate portalQuotaMult (capped >= 0.75), non-doubling cauldronBatchSize=1, signaturePowerMult & additive culinary empire
+    // 5) Maxed skills activate portalQuotaMult (capped >= 0.75), non-doubling cauldronBatchSize=1, signaturePowerMult & smooth compound pricing
     engine.maxAllSkills();
     const maxed = engine.getSnapshot().effectiveStats;
+    const pricingNode = SKILL_TREE_NODES.find((n) => n.id === 'left_gourmet_pricing')!;
+    const expectedDishPriceMult = (1 + pricingNode.effect.valuePerLevel) ** pricingNode.maxLevel;
     expect(maxed.portalQuotaMult).toBeCloseTo(0.8, 5);
     expect(maxed.cauldronBatchSize).toBe(1);
     expect(maxed.cauldronBonusDishChance).toBeCloseTo(0.4, 5);
     expect(maxed.signaturePowerMult).toBeGreaterThanOrEqual(1.5);
     expect(maxed.signaturePowerMult).toBeLessThan(2.0);
     expect(maxed.signatureCooldownMult).toBeLessThan(0.6);
-    expect(maxed.dishPriceMult).toBeCloseTo(13.05, 5);
+    expect(maxed.dishPriceMult).toBeCloseTo(expectedDishPriceMult, 5);
 
     engine.destroy();
   });

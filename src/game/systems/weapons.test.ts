@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SAVE_SCHEMA_VERSION } from '@/config/constants';
 import {
   BIOME_BOSS_BY_BIOME,
   type BiomeId,
@@ -53,11 +54,11 @@ describe('Phase 3A: 6-Weapon Equippable Arsenal & AI Balance Parity', () => {
     ).toHaveLength(6);
   });
 
-  it('migrates v3 saves to v4 and backfills unlocked weapons from clearedBiomes', () => {
+  it('migrates v3 saves to latest schema and backfills unlocked weapons from clearedBiomes', () => {
     const storage = createMemoryStorage();
-    const saveManager = new SaveManager('test_v3_to_v4', storage);
+    const saveManager = new SaveManager('test_v3_to_v5', storage);
     storage.setItem(
-      'test_v3_to_v4',
+      'test_v3_to_v5',
       JSON.stringify({
         version: 3,
         updatedAtIso: new Date().toISOString(),
@@ -87,7 +88,7 @@ describe('Phase 3A: 6-Weapon Equippable Arsenal & AI Balance Parity', () => {
     );
 
     const loaded = saveManager.load();
-    expect(loaded.version).toBe(4);
+    expect(loaded.version).toBe(SAVE_SCHEMA_VERSION);
     expect(loaded.equippedWeaponId).toBe('iron_spatula');
     expect(loaded.unlockedWeapons).toEqual(['iron_spatula', 'butcher_cleaver', 'twin_whisks']);
     expect(loaded.endgameTierNoticeSeen).toBe(false);
@@ -191,7 +192,14 @@ describe('Phase 3A: 6-Weapon Equippable Arsenal & AI Balance Parity', () => {
       endLevels[node.id] = node.maxLevel;
     }
     const baseStats = computeEffectiveStats(endLevels);
-    const pureStats = { ...baseStats, unlockedSignatureSkills: [] as const };
+    const critEvMult = 1 + baseStats.basicCritChance * Math.max(0, baseStats.basicCritMult - 1);
+    const pureStats = {
+      ...baseStats,
+      damage: Math.round(baseStats.damage * critEvMult),
+      basicCritChance: 0,
+      basicCritMult: 1,
+      unlockedSignatureSkills: [] as const,
+    };
     const biomeId: BiomeId = 'starlight_royal_kitchen';
     const enemyPool = ENEMIES.filter((e) => e.biomeId === biomeId).map((e) => e.id);
     const layout = getDungeonLayout(biomeId, 4);
@@ -403,7 +411,7 @@ describe('Phase 3A: 6-Weapon Equippable Arsenal & AI Balance Parity', () => {
     };
 
     const scores = new Map<WeaponId, number>();
-    const seeds = [101, 202, 303];
+    const seeds = [101, 202, 303, 404, 505];
     const baseSwarm =
       seeds.reduce((sum, s) => sum + evalWeapon('iron_spatula', 'swarm', s), 0) / seeds.length;
     const baseScat =
@@ -458,7 +466,7 @@ describe('Phase 3A: 6-Weapon Equippable Arsenal & AI Balance Parity', () => {
     ] as const) {
       expect(ladleScore, `[${scoreboard}]`).toBeGreaterThan(scores.get(id)! + 0.05);
     }
-  });
+  }, 15_000);
 
   it('enforces 1:1 WYSIWYG hit geometry for corridor (Skewer Lance), cone (Spatula), and 360° circle (Wok)', async () => {
     const { isCircleInWeaponGeometry } = await import('./combatFormulas');

@@ -24,7 +24,7 @@ export const MOVE_SPEED_MULT_MAX = 5;
 
 export const SAVE_STORAGE_KEY = 'chef_knight_save_v1';
 export const CRASH_REPORT_STORAGE_KEY = 'chef_knight_last_crash_v1';
-export const SAVE_SCHEMA_VERSION = 4;
+export const SAVE_SCHEMA_VERSION = 5;
 export const SAVE_THROTTLE_INTERVAL_SEC = 2.5;
 
 /** Phase 0 locked baseline: initial dungeon layer timer is 30 seconds (resets per layer). */

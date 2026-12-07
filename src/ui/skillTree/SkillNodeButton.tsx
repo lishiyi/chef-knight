@@ -8,7 +8,6 @@ export interface SkillNodeButtonProps {
   readonly level: number;
   readonly effectiveCap: number;
   readonly isMaxed: boolean;
-  readonly isRefinementTier: boolean;
   readonly prereqOk: boolean;
   readonly canBuy: boolean;
   readonly isSelected: boolean;
@@ -24,7 +23,6 @@ export const SkillNodeButton = memo(function SkillNodeButton({
   level,
   effectiveCap,
   isMaxed,
-  isRefinementTier,
   prereqOk,
   canBuy,
   isSelected,
@@ -80,11 +78,6 @@ export const SkillNodeButton = memo(function SkillNodeButton({
         >
           {level}/{effectiveCap}
         </span>
-        {isRefinementTier && !isMaxed && (
-          <span className="absolute -bottom-1 -left-2 rounded-full border border-[#7c2d12] bg-[#fb923c] px-1 text-[8px] font-black text-white">
-            精炼
-          </span>
-        )}
       </div>
       <span className="mt-0.5 line-clamp-1 rounded border border-[#7c5130]/50 bg-[#fcf4e1]/92 px-1.5 py-0.2 text-[9.5px] font-black text-[#2b1507] shadow-sm">
         {pickLocaleText(locale, node.nameZh.replace('招牌技：', ''), node.name)}
