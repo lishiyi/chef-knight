@@ -2,7 +2,12 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { CANVAS_HEIGHT, CANVAS_WIDTH } from '@/config/constants';
 import type { BiomeId, ControlMode } from '@/data';
 import { isDebugModeEnabled } from '@/debug/debugGate';
-import { GameEngine, type GameSceneState, type ReadonlyGameSnapshot } from '@/game/core';
+import {
+  crashReporter,
+  GameEngine,
+  type GameSceneState,
+  type ReadonlyGameSnapshot,
+} from '@/game/core';
 import { HUD } from '@/ui/HUD';
 import { InventoryBar } from '@/ui/InventoryBar';
 import { ModalHost } from '@/ui/ModalHost';
@@ -73,7 +78,48 @@ export function App() {
   );
 
   useEffect(() => {
-    const unsubscribe = engine.subscribeSnapshot(setSnapshot);
+    crashReporter.setSnapshotProvider(() => engine.getSnapshot());
+    let prevSnap = engine.getSnapshot();
+    crashReporter.addBreadcrumb('scene', `boot scene=${prevSnap.scene}`);
+
+    const unsubscribe = engine.subscribeSnapshot((nextSnap) => {
+      if (nextSnap.scene !== prevSnap.scene) {
+        crashReporter.addBreadcrumb('scene', `${prevSnap.scene} -> ${nextSnap.scene}`);
+      }
+      if (nextSnap.activeModal !== prevSnap.activeModal) {
+        crashReporter.addBreadcrumb('modal', `modal=${nextSnap.activeModal}`);
+      }
+      if (nextSnap.equippedWeaponId !== prevSnap.equippedWeaponId) {
+        crashReporter.addBreadcrumb('action', `weapon=${nextSnap.equippedWeaponId}`);
+      }
+      if (nextSnap.lastInputKind !== prevSnap.lastInputKind) {
+        crashReporter.addBreadcrumb('input', `input=${nextSnap.lastInputKind}`);
+      }
+      if (nextSnap.run.active) {
+        if (
+          !prevSnap.run.active ||
+          nextSnap.run.biomeId !== prevSnap.run.biomeId ||
+          nextSnap.run.layerIndex !== prevSnap.run.layerIndex
+        ) {
+          crashReporter.addBreadcrumb(
+            'dungeon',
+            `run ${nextSnap.run.biomeId} L${nextSnap.run.layerIndex}`,
+          );
+        } else if (nextSnap.run.roomMap.currentRoomId !== prevSnap.run.roomMap.currentRoomId) {
+          crashReporter.addBreadcrumb(
+            'dungeon',
+            `room ${nextSnap.run.roomMap.currentRoomId} (${nextSnap.run.roomMap.currentRoomKind})`,
+          );
+        }
+        const nextBoss = nextSnap.run.activeBoss?.nameZh ?? '';
+        const prevBoss = prevSnap.run.activeBoss?.nameZh ?? '';
+        if (nextBoss && nextBoss !== prevBoss) {
+          crashReporter.addBreadcrumb('dungeon', `boss=${nextBoss}`);
+        }
+      }
+      prevSnap = nextSnap;
+      setSnapshot(nextSnap);
+    });
     const canvas = canvasRef.current;
     if (canvas) {
       engine.attachCanvas(canvas);
@@ -113,6 +159,7 @@ export function App() {
     document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
+      crashReporter.setSnapshotProvider(null);
       window.removeEventListener('pointerdown', unlockAudio);
       window.removeEventListener('touchstart', unlockAudio);
       window.removeEventListener('pageshow', unlockAudio);

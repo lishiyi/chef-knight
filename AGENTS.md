@@ -22,7 +22,7 @@
 - `src/data/*` or economy/balance → `npx vitest run src/game/systems/economyBalance.test.ts --reporter=dot`
 - Combat / weapons / traps / bosses → `npx vitest run src/game/systems/combat.test.ts src/game/systems/weapons.test.ts src/game/systems/weaponMastery.test.ts src/game/systems/blessingAndBoss.test.ts src/game/systems/damageBreakdown.test.ts --reporter=dot`
 - Cooking / critic / synergy → `npx vitest run src/game/systems/cooking.test.ts src/game/systems/synergyAndCritic.test.ts --reporter=dot`
-- Save / architecture / core → `npx vitest run src/game/core/saveBackup.test.ts src/game/core/architectureOptimizations.test.ts src/game/core/optimizations.test.ts src/game/core/gamepadSupport.test.ts --reporter=dot`
+- Save / architecture / core → `npx vitest run src/game/core/saveBackup.test.ts src/game/core/architectureOptimizations.test.ts src/game/core/optimizations.test.ts src/game/core/gamepadSupport.test.ts src/game/core/crashReporter.test.ts --reporter=dot`
 - Mobile / UI layout → `npx vitest run src/game/core/mobileOptimizations.test.ts --reporter=dot`
 
 ## 4. Verification Ladder

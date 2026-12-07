@@ -71,6 +71,7 @@ import {
   SpawnSystem,
   WOK_FEVER_MOVE_SPEED_BONUS,
 } from '@/game/systems';
+import { crashReporter } from './CrashReporter';
 import type { DungeonCurioKind, EnemyEntity } from './DungeonEntities';
 import { DungeonSessionController } from './DungeonSessionController';
 import {
@@ -1654,44 +1655,49 @@ export class GameEngine {
       return;
     }
 
-    const rawDeltaMs = Math.max(0, timestampMs - this.lastTimestampMs);
-    this.lastTimestampMs = timestampMs;
-    if (rawDeltaMs > 0) {
-      this.renderer.recordFrameTimeMs(rawDeltaMs);
-    }
-
-    this.fpsFrameCount += 1;
-    this.fpsWindowMs += rawDeltaMs;
-    if (this.fpsWindowMs >= 500) {
-      this.fps = Math.round((this.fpsFrameCount * 1000) / this.fpsWindowMs);
-      this.fpsFrameCount = 0;
-      this.fpsWindowMs = 0;
-      this.markSnapshotDirty();
-    }
-
-    const clampedDeltaSec = Math.min(rawDeltaMs / 1000, MAX_FRAME_DELTA_SEC);
-    if (!this.paused) {
-      let slowMult = 1;
-      if (this.slowMoTimerSec > 0) {
-        this.slowMoTimerSec = Math.max(0, this.slowMoTimerSec - clampedDeltaSec);
-        slowMult = 0.38;
+    try {
+      const rawDeltaMs = Math.max(0, timestampMs - this.lastTimestampMs);
+      this.lastTimestampMs = timestampMs;
+      if (rawDeltaMs > 0) {
+        this.renderer.recordFrameTimeMs(rawDeltaMs);
       }
-      this.accumulatorSec += clampedDeltaSec * this.timeScale * slowMult;
-      while (this.accumulatorSec >= FIXED_TIMESTEP_SEC) {
-        this.fixedUpdate(FIXED_TIMESTEP_SEC);
-        this.accumulatorSec -= FIXED_TIMESTEP_SEC;
+
+      this.fpsFrameCount += 1;
+      this.fpsWindowMs += rawDeltaMs;
+      if (this.fpsWindowMs >= 500) {
+        this.fps = Math.round((this.fpsFrameCount * 1000) / this.fpsWindowMs);
+        this.fpsFrameCount = 0;
+        this.fpsWindowMs = 0;
+        this.markSnapshotDirty();
       }
+
+      const clampedDeltaSec = Math.min(rawDeltaMs / 1000, MAX_FRAME_DELTA_SEC);
+      if (!this.paused) {
+        let slowMult = 1;
+        if (this.slowMoTimerSec > 0) {
+          this.slowMoTimerSec = Math.max(0, this.slowMoTimerSec - clampedDeltaSec);
+          slowMult = 0.38;
+        }
+        this.accumulatorSec += clampedDeltaSec * this.timeScale * slowMult;
+        while (this.accumulatorSec >= FIXED_TIMESTEP_SEC) {
+          this.fixedUpdate(FIXED_TIMESTEP_SEC);
+          this.accumulatorSec -= FIXED_TIMESTEP_SEC;
+        }
+      }
+
+      this.renderFrame();
+
+      this.snapshotNotifyTimerSec += clampedDeltaSec;
+      if (this.snapshotDirty && this.snapshotNotifyTimerSec >= 0.05) {
+        this.flushSnapshotNow();
+        this.snapshotNotifyTimerSec = 0;
+      }
+
+      this.rafId = requestAnimationFrame(this.loop);
+    } catch (err) {
+      this.stop();
+      crashReporter.captureError(err, 'engine_loop');
     }
-
-    this.renderFrame();
-
-    this.snapshotNotifyTimerSec += clampedDeltaSec;
-    if (this.snapshotDirty && this.snapshotNotifyTimerSec >= 0.05) {
-      this.flushSnapshotNow();
-      this.snapshotNotifyTimerSec = 0;
-    }
-
-    this.rafId = requestAnimationFrame(this.loop);
   };
 
   private fixedUpdate(dtSec: number): void {

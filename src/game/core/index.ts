@@ -1,3 +1,4 @@
+export * from './CrashReporter';
 export * from './DungeonEntities';
 export * from './DungeonSessionController';
 export * from './EngineTypes';
