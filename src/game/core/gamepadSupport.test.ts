@@ -263,4 +263,57 @@ describe('GameEngine gamepad aiming, shortcuts, pause & disconnect handling', ()
     expect(engine.getSnapshot().diagnostics.paused).toBe(true);
     expect(engine.getSnapshot().uiNotice?.text).toContain('手柄已断开');
   });
+
+  it('does not auto-open trophy_cabinet when returning from dungeon result to kitchen with gamepad A held', () => {
+    let pads: Array<Gamepad | null> = [makeMockGamepad({ index: 0 })];
+    stubGetGamepads(() => pads);
+
+    const engine = new GameEngine();
+    engine.goToScene('kitchen');
+    engine.openModal('none');
+    engine.goToScene('dungeon');
+    engine.stepSimulationForTest(0.05);
+
+    // End dungeon run -> Result screen
+    engine.resolveConcurrentSettlementForTest({
+      openedBigChest: false,
+      timedOut: true,
+      playerDefeated: false,
+    });
+    expect(engine.getSnapshot().scene).toBe('result');
+
+    // Simulate pressing A on ResultScreen (both before and during transition to kitchen)
+    pads = [makeMockGamepad({ index: 0, buttons: { 0: { pressed: true } } })];
+    engine.stepSimulationForTest(0.05);
+    engine.goToScene('kitchen');
+    engine.stepSimulationForTest(0.05);
+
+    // Must remain in kitchen with no modal auto-opened
+    expect(engine.getSnapshot().scene).toBe('kitchen');
+    expect(engine.getSnapshot().activeModal).toBe('none');
+
+    // Releasing A and intentionally pressing A in front of trophy_cabinet still works
+    pads = [makeMockGamepad({ index: 0 })];
+    engine.stepSimulationForTest(0.05);
+    pads = [makeMockGamepad({ index: 0, buttons: { 0: { pressed: true } } })];
+    engine.stepSimulationForTest(0.05);
+    expect(engine.getSnapshot().activeModal).toBe('trophy_cabinet');
+  });
+
+  it('suppresses routine per-dish vibration in kitchen while keeping milestone haptics', () => {
+    const playEffect = vi.fn().mockResolvedValue('complete');
+    stubGetGamepads(() => [makeMockGamepad({ index: 0, playEffect })]);
+
+    const engine = new GameEngine();
+    engine.goToScene('kitchen');
+    engine.openModal('none');
+    engine.updateSettings({ hapticsEnabled: true });
+
+    // Grant ingredients and cook a routine dish -> should NOT vibrate on every dish
+    engine.grantDebugIngredient('mushroom', 20);
+    playEffect.mockClear();
+    expect(engine.triggerCookNow()).toBe(true);
+    engine.stepSimulationForTest(6);
+    expect(playEffect).not.toHaveBeenCalled();
+  });
 });

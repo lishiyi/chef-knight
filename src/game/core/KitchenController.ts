@@ -27,8 +27,21 @@ import { triggerHaptic } from './Haptics';
  * Kitchen-scene session controller: cooking, seasoning, goblin serving, VIP rewards,
  * Gourmet Critic orders, featured dish rotation, and the Family Reunion Feast.
  */
+const KITCHEN_ROUTINE_HAPTIC_COOLDOWN_MS = 3500;
+
 export class KitchenController {
+  private lastKitchenHapticMs = Number.NEGATIVE_INFINITY;
+
   constructor(private readonly ctx: EngineControllerContext) {}
+
+  private triggerThrottledKitchenHaptic(pattern: number | readonly number[]): void {
+    const nowMs = Date.now();
+    if (nowMs - this.lastKitchenHapticMs < KITCHEN_ROUTINE_HAPTIC_COOLDOWN_MS) {
+      return;
+    }
+    this.lastKitchenHapticMs = nowMs;
+    triggerHaptic(pattern, this.ctx.saveData.settings.hapticsEnabled);
+  }
 
   /**
    * Hosts the Kitchen "Grand Family Reunion Feast" to trigger the Family Reunion Ending.
@@ -122,7 +135,9 @@ export class KitchenController {
     this.ctx.kitchenCacheDirty = true;
     this.ctx.saveManager.markDirty();
     this.ctx.sound.play('ui_click', { pitchScale: 1.15 });
-    triggerHaptic(10, this.ctx.saveData.settings.hapticsEnabled);
+    if (pickedCount >= 2) {
+      this.triggerThrottledKitchenHaptic(10);
+    }
     const player = this.ctx.movementSystem.getPlayerState();
     const topRecipe = RECIPES_BY_ID.get(topRecipeId);
     const icon = topRecipe?.visual.icon ?? '🍲';
@@ -384,6 +399,7 @@ export class KitchenController {
     const nextMastery = getRecipeMastery(nextCount);
     if (nextMastery.stars > prevMastery.stars) {
       this.ctx.sound.play('upgrade');
+      triggerHaptic([16, 18, 28], this.ctx.saveData.settings.hapticsEnabled);
       this.ctx.showNotice(
         `⭐ 「${recipe.nameZh}」晋升 ${nextMastery.tierLabelZh}！基础售价永久 +${Math.round(nextMastery.bonusPct * 100)}%`,
       );
@@ -396,7 +412,9 @@ export class KitchenController {
     }
 
     this.ctx.sound.play('cook_complete');
-    triggerHaptic(12, this.ctx.saveData.settings.hapticsEnabled);
+    if (bonusProc) {
+      this.triggerThrottledKitchenHaptic(14);
+    }
     const cauldron = this.ctx.activeLayout.obstacles.find((o) => o.id === 'station_cauldron');
     if (cauldron) {
       this.ctx.renderer.effects.spawnBurst({

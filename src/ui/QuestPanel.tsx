@@ -1,4 +1,4 @@
-import { memo, useRef } from 'react';
+import { memo, useCallback, useEffect, useRef } from 'react';
 import { CORE_SPRITES, getCurrencySpriteUrl, QUEST_TEMPLATES_BY_ID, t } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
 import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
@@ -10,6 +10,8 @@ interface QuestPanelProps {
   readonly onClose: () => void;
 }
 
+const CLAIM_BTN_SELECTOR = '[data-quest-claim-btn="true"]';
+
 /**
  * Hand-drawn warm parchment Per-Run Refreshing Quests bounty board awarding Red Gems.
  */
@@ -20,12 +22,78 @@ export const QuestPanel = memo(function QuestPanel({
   onClose,
 }: QuestPanelProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const pendingClaimIndexRef = useRef<number | null>(null);
 
   useGamepadNavigation({
     enabled: open,
     containerRef,
+    autoFocusSelector: CLAIM_BTN_SELECTOR,
     onCancel: onClose,
   });
+
+  // Auto-focus first claimable button when opening the quest board via gamepad
+  useEffect(() => {
+    if (!open) {
+      pendingClaimIndexRef.current = null;
+      return;
+    }
+    if (snapshot.lastInputKind !== 'gamepad') {
+      return;
+    }
+    const container = containerRef.current;
+    if (!container) return;
+    const firstClaimBtn = container.querySelector<HTMLElement>(CLAIM_BTN_SELECTOR);
+    if (firstClaimBtn) {
+      firstClaimBtn.focus({ preventScroll: true });
+      firstClaimBtn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  }, [open, snapshot.lastInputKind]);
+
+  // After claiming a completed quest, automatically move focus to the next claimable button
+  useEffect(() => {
+    if (!open) return;
+    const claimedIdx = pendingClaimIndexRef.current;
+    if (claimedIdx === null) return;
+    pendingClaimIndexRef.current = null;
+
+    const container = containerRef.current;
+    if (!container) return;
+
+    const quests = snapshot.activeQuests;
+    let nextQuestId: string | null = null;
+    for (let offset = 0; offset < quests.length; offset += 1) {
+      const candidate = quests[(claimedIdx + offset) % quests.length];
+      if (candidate && candidate.progress >= candidate.target) {
+        nextQuestId = candidate.questId;
+        break;
+      }
+    }
+
+    const nextBtn =
+      (nextQuestId
+        ? container.querySelector<HTMLElement>(
+            `[data-quest-id="${CSS.escape(nextQuestId)}"][data-quest-claim-btn="true"]`,
+          )
+        : null) ?? container.querySelector<HTMLElement>(CLAIM_BTN_SELECTOR);
+
+    if (nextBtn) {
+      nextBtn.focus({ preventScroll: true });
+      nextBtn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    } else {
+      const closeBtn = container.querySelector<HTMLElement>(
+        '[data-testid="quest-modal-close-btn"]',
+      );
+      closeBtn?.focus({ preventScroll: true });
+    }
+  }, [open, snapshot.activeQuests]);
+
+  const handleClaimClick = useCallback(
+    (questId: string, questIndex: number) => {
+      pendingClaimIndexRef.current = questIndex;
+      onClaimQuest(questId);
+    },
+    [onClaimQuest],
+  );
 
   if (!open) {
     return null;
@@ -71,7 +139,7 @@ export const QuestPanel = memo(function QuestPanel({
         </div>
 
         <div className="flex-1 space-y-3 overflow-y-auto p-4">
-          {snapshot.activeQuests.map((quest) => {
+          {snapshot.activeQuests.map((quest, questIndex) => {
             const tpl = QUEST_TEMPLATES_BY_ID.get(quest.templateId);
             const rawTpl =
               locale === 'en'
@@ -121,7 +189,9 @@ export const QuestPanel = memo(function QuestPanel({
                     {ready ? (
                       <button
                         type="button"
-                        onClick={() => onClaimQuest(quest.questId)}
+                        data-quest-claim-btn="true"
+                        data-quest-id={quest.questId}
+                        onClick={() => handleClaimClick(quest.questId, questIndex)}
                         className="ck-crimson-btn flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-black shadow"
                       >
                         <span>

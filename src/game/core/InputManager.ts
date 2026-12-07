@@ -214,7 +214,31 @@ export class InputManager {
     this.touchAimActive = false;
   }
 
-  /** Clears edge-triggered action queues so button presses never bleed across modal/scene transitions. */
+  /**
+   * Latches the current physical gamepad button states as already-seen so buttons
+   * held across a modal close or scene transition never fire a spurious rising edge.
+   */
+  private latchGamepadButtons(): void {
+    if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') {
+      return;
+    }
+    const pads = navigator.getGamepads();
+    const activePad = selectActiveGamepad(pads, this.activeGamepadIndex, this.gamepadDeadzone);
+    if (!activePad) {
+      return;
+    }
+    this.activeGamepadIndex = activePad.index;
+    this.gpPrevInteractBtn = isGamepadButtonActive(activePad, 0);
+    this.gpPrevCancelBtn = isGamepadButtonActive(activePad, 1);
+    this.gpPrevSecondaryBtn = isGamepadButtonActive(activePad, 2);
+    this.gpPrevTertiaryBtn = isGamepadButtonActive(activePad, 3);
+    this.gpPrevLbBtn = isGamepadButtonActive(activePad, 4);
+    this.gpPrevRbBtn = isGamepadButtonActive(activePad, 5);
+    this.gpPrevSelectBtn = isGamepadButtonActive(activePad, 8);
+    this.gpPrevPauseBtn = isGamepadButtonActive(activePad, 9);
+  }
+
+  /** Clears edge-triggered action queues and latches held gamepad buttons so presses never bleed across modal/scene transitions. */
   flushActionQueues(): void {
     this.primaryAttackQueued = false;
     this.interactQueued = false;
@@ -226,6 +250,7 @@ export class InputManager {
     this.lbQueued = false;
     this.rbQueued = false;
     this.clickQueued = null;
+    this.latchGamepadButtons();
   }
 
   setGamepadDeadzone(deadzone: number): void {

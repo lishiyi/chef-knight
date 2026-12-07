@@ -745,6 +745,7 @@ export class GameEngine {
 
     const transitioned = this.sceneMachine.transition(target, this);
     if (transitioned) {
+      this.input.flushActionQueues();
       if (target === 'dungeon') {
         const entryDay = Math.max(1, this.saveData.businessDay);
         const featuredId = getDailyFeaturedWeaponId(entryDay, this.saveData.unlockedWeapons);
@@ -1717,9 +1718,14 @@ export class GameEngine {
       return;
     }
 
-    if (this.activeModal !== 'none') {
-      // Modals handle gamepad navigation/cancel via useGamepadNavigation (with mount-latch safety).
-      // Flush world action queues so button presses never bleed into gameplay.
+    if (
+      this.activeModal !== 'none' ||
+      this.sceneMachine.state === 'title' ||
+      this.sceneMachine.state === 'result'
+    ) {
+      // Modals and full-screen UI scenes (Title / Result) handle gamepad navigation/cancel via
+      // useGamepadNavigation (with mount-latch safety). Flush world action queues so button presses
+      // never bleed into gameplay.
       this.input.flushActionQueues();
     } else {
       const currentScene = this.sceneMachine.state;
