@@ -151,36 +151,37 @@ export const AchievementToast = memo(function AchievementToast({
       {synergyToast && (
         <div
           data-testid="synergy-toast"
-          className={`pointer-events-none fixed right-0 left-0 z-40 flex justify-center px-3 ${
+          className={`pointer-events-none fixed right-0 left-0 z-35 flex justify-center px-3 ${
             isCompactLandscape
-              ? 'top-[max(4.0rem,calc(env(safe-area-inset-top)+3.6rem))]'
-              : 'top-[6.2rem]'
+              ? 'top-[max(3.6rem,calc(env(safe-area-inset-top)+3.3rem))]'
+              : 'top-[5.3rem]'
           }`}
         >
-          <div className="ck-trophy-banner relative flex items-center gap-3 overflow-hidden rounded-2xl border-2 border-amber-400 px-4 py-2.5 shadow-[0_0_30px_rgba(251,146,60,0.7),0_12px_28px_rgba(0,0,0,0.55)]">
-            <span className="ck-trophy-shimmer" aria-hidden="true" />
-            <div className="relative z-10 flex shrink-0 items-center -space-x-2">
+          <div className="ck-synergy-pill flex max-w-[min(90vw,28rem)] items-center gap-2 rounded-full border border-amber-400/45 bg-[#1c110a]/82 px-3 py-1.5 shadow-[0_6px_18px_rgba(0,0,0,0.4)] backdrop-blur-xs">
+            <div className="flex shrink-0 items-center -space-x-1.5">
               {synergyToast.pair.map((bid) => (
                 <div
                   key={bid}
-                  className="flex h-10 w-10 items-center justify-center rounded-xl border-2 border-[#78350f] bg-gradient-to-b from-[#fef9c3] via-[#fde047] to-[#f59e0b] p-1 shadow"
+                  className="flex h-6 w-6 items-center justify-center rounded-md border border-amber-400/45 bg-[#2b180c]/90 p-0.5"
                 >
                   <img
                     src={getBlessingSpriteUrl(bid)}
                     alt=""
-                    className="h-full w-full object-contain drop-shadow"
+                    className="h-full w-full object-contain"
                   />
                 </div>
               ))}
             </div>
-            <div className="relative z-10 min-w-0">
-              <div className="text-[10.5px] font-black tracking-wider text-[#9a3412]">
-                ✨ 灶火羁绊觉醒！
+            <div className="min-w-0 leading-tight">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-200">
+                <span className="shrink-0 text-[10px] font-semibold text-amber-300/80">
+                  连携触发
+                </span>
+                <span className="truncate font-black text-amber-50">
+                  {synergyToast.icon} {synergyToast.nameZh}
+                </span>
               </div>
-              <div className="truncate text-sm font-black text-[#2b1507]">
-                {synergyToast.icon} {synergyToast.nameZh}
-              </div>
-              <div className="truncate text-[10.5px] font-bold text-[#78350f]">
+              <div className="truncate text-[10px] font-medium text-amber-100/75">
                 {synergyToast.shortDescZh}
               </div>
             </div>

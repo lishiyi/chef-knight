@@ -247,6 +247,21 @@ body,
   animation: ck-shimmer-sweep 1.8s ease-in-out infinite;
 }
 
+@keyframes ck-synergy-fade-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ck-synergy-pill {
+  animation: ck-synergy-fade-in 0.24s ease-out both;
+}
+
 @keyframes ck-touch-ring-pulse {
   0%,
   100% {
@@ -308,6 +323,7 @@ body,
 @media (prefers-reduced-motion: reduce) {
   .ck-trophy-banner,
   .ck-trophy-shimmer,
+  .ck-synergy-pill,
   .ck-touch-ring-pulse {
     animation: none;
   }

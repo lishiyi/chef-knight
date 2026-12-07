@@ -127,44 +127,34 @@ export class DungeonSessionController {
         shortDescZh: newlyUnlockedSyn.shortDescZh,
         accentColor: newlyUnlockedSyn.accentColor,
       };
-      this.ctx.synergyToastTimerSec = 2.8;
-      this.ctx.sound.play('result_victory');
-      triggerHaptic([24, 24, 48], this.ctx.saveData.settings.hapticsEnabled);
+      this.ctx.synergyToastTimerSec = 2.2;
+      this.ctx.sound.play('upgrade', { pitchScale: 1.12, volumeScale: 0.9 });
+      triggerHaptic([14, 20, 18], this.ctx.saveData.settings.hapticsEnabled);
       this.ctx.renderer.effects.spawnShockwave({
         x: player.x,
         y: player.y,
-        radius: 96,
+        radius: 82,
         color: newlyUnlockedSyn.accentColor,
-        durationSec: 0.42,
-      });
-      this.ctx.renderer.effects.spawnShockwave({
-        x: player.x,
-        y: player.y,
-        radius: 158,
-        color: '#fde047',
-        durationSec: 0.56,
+        durationSec: 0.34,
       });
       this.ctx.renderer.effects.spawnBurst({
         x: player.x,
         y: player.y,
         color: newlyUnlockedSyn.accentColor,
-        count: 28,
-        speed: 190,
-        size: 5.5,
-        lifeSec: 0.68,
+        count: 16,
+        speed: 145,
+        size: 4.5,
+        lifeSec: 0.52,
         shape: 'spark',
       });
       this.ctx.renderer.effects.spawnFloatingText({
         x: player.x,
-        y: player.y - player.radius - 34,
-        text: `✨ 羁绊觉醒：${newlyUnlockedSyn.icon} ${newlyUnlockedSyn.nameZh}！`,
-        color: '#fde047',
-        isCrit: true,
-        durationSec: 1.5,
+        y: player.y - player.radius - 28,
+        text: `连携：${newlyUnlockedSyn.icon} ${newlyUnlockedSyn.nameZh}`,
+        color: '#fde68a',
+        isCrit: false,
+        durationSec: 1.25,
       });
-      this.ctx.showNotice(
-        `✨ 灶火羁绊觉醒「${newlyUnlockedSyn.icon} ${newlyUnlockedSyn.nameZh}」：${newlyUnlockedSyn.descZh}`,
-      );
     } else {
       this.ctx.sound.play('upgrade');
       triggerHaptic(16, this.ctx.saveData.settings.hapticsEnabled);
