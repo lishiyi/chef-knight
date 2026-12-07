@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   areAllWeaponsMaxMastered,
   computeWeaponMasteryBonuses,
+  DAILY_FEATURED_WEAPON_MASTERY_MULT,
   getDailyFeaturedWeaponId,
   getWeaponActiveMasteryBonus,
   getWeaponDef,
@@ -425,6 +426,56 @@ describe('Weapon Mastery (1-3★ — Thresholds [250, 750, 1800] + Per-Weapon Ac
     // Equipping today's featured weapon immediately suppresses the prompt
     reloaded.equipWeapon('iron_spatula');
     expect(shouldPromptDailyFeaturedWeapon(reloaded.getSnapshot())).toBe(false);
+
+    // Permanently disabling the prompt suppresses it even on future businessDays and across reloads
+    reloaded.equipWeapon('butcher_cleaver');
+    expect(shouldPromptDailyFeaturedWeapon(reloaded.getSnapshot())).toBe(true);
+    reloaded.disableDailyFeaturedWeaponPrompt();
+    expect(reloaded.getSnapshot().dailyFeaturedWeaponPromptDisabled).toBe(true);
+    expect(shouldPromptDailyFeaturedWeapon(reloaded.getSnapshot())).toBe(false);
+
+    reloaded.enterBiomeDungeon('fungal_foyer');
+    reloaded.forceTimeoutSettlement();
+    reloaded.goToScene('kitchen');
     reloaded.destroy();
+
+    const afterDisableReload = new GameEngine(new SaveManager('wm_featured_prompt_test', storage));
+    const snapDay4 = afterDisableReload.getSnapshot();
+    expect(snapDay4.businessDay).toBe(4);
+    expect(snapDay4.dailyFeaturedWeaponPromptDisabled).toBe(true);
+    expect(shouldPromptDailyFeaturedWeapon(snapDay4)).toBe(false);
+    afterDisableReload.destroy();
+  });
+
+  it('activates featuredWeaponBonusActive and shows a dungeon-entry notice when entering with today’s featured weapon', () => {
+    const sm = new SaveManager('wm_featured_entry_notice', createMemoryStorage());
+    const seed = createDefaultSaveData();
+    seed.businessDay = 2;
+    seed.unlockedWeapons = ['iron_spatula', 'butcher_cleaver'];
+    seed.equippedWeaponId = 'butcher_cleaver';
+    sm.save(seed);
+
+    const engine = new GameEngine(sm);
+    const featuredDef = getWeaponDef('butcher_cleaver');
+    const masteryPct = Math.round((DAILY_FEATURED_WEAPON_MASTERY_MULT - 1) * 100);
+    expect(engine.getSnapshot().dailyFeaturedWeaponId).toBe('butcher_cleaver');
+
+    engine.goToScene('kitchen');
+    engine.enterBiomeDungeon('fungal_foyer');
+    const activeSnap = engine.getSnapshot();
+    expect(activeSnap.run.featuredWeaponBonusActive).toBe(true);
+    expect(activeSnap.uiNotice?.text).toContain('今日趁手');
+    expect(activeSnap.uiNotice?.text).toContain(featuredDef.nameZh);
+    expect(activeSnap.uiNotice?.text).toContain(`+${masteryPct}%`);
+
+    // Next day (businessDay = 3): iron_spatula is featured, butcher_cleaver is still equipped -> no bonus
+    engine.forceTimeoutSettlement();
+    engine.goToScene('kitchen');
+    expect(engine.getSnapshot().dailyFeaturedWeaponId).toBe('iron_spatula');
+    engine.enterBiomeDungeon('fungal_foyer');
+    const inactiveSnap = engine.getSnapshot();
+    expect(inactiveSnap.run.featuredWeaponBonusActive).toBe(false);
+    expect(inactiveSnap.uiNotice?.text ?? '').not.toContain('今日趁手');
+    engine.destroy();
   });
 });

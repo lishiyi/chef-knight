@@ -96,6 +96,10 @@ export function ModalHost({
     () => engine.markDailyFeaturedWeaponPrompted(),
     [engine],
   );
+  const handleDisableFeaturedWeaponPrompt = useCallback(
+    () => engine.disableDailyFeaturedWeaponPrompt(),
+    [engine],
+  );
   const handleEquipWeapon = useCallback(
     (weaponId: WeaponId) => engine.equipWeapon(weaponId),
     [engine],
@@ -179,6 +183,7 @@ export function ModalHost({
           onEnterBiome={handleEnterBiome}
           onEquipWeapon={handleEquipWeapon}
           onMarkFeaturedWeaponPrompted={handleMarkFeaturedWeaponPrompted}
+          onDisableFeaturedWeaponPrompt={handleDisableFeaturedWeaponPrompt}
           onClose={handleCloseModal}
         />
       )}

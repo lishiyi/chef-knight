@@ -24,17 +24,22 @@ interface BiomeSelectModalProps {
   readonly onEnterBiome: (biomeId: BiomeId) => void;
   readonly onEquipWeapon: (weaponId: WeaponId) => void;
   readonly onMarkFeaturedWeaponPrompted: () => void;
+  readonly onDisableFeaturedWeaponPrompt: () => void;
   readonly onClose: () => void;
 }
 
 /**
- * Returns true when departing for a dungeon should prompt the player to switch
- * to today's featured weapon (at most once per businessDay).
+ * Returns true when opening the expedition map should prompt the player to switch
+ * to today's featured weapon (unless already dismissed today or permanently disabled).
  */
 export function shouldPromptDailyFeaturedWeapon(
   snapshot: Pick<
     ReadonlyGameSnapshot,
-    'dailyFeaturedWeaponId' | 'equippedWeaponId' | 'unlockedWeapons' | 'dailyFeaturedWeaponPrompted'
+    | 'dailyFeaturedWeaponId'
+    | 'equippedWeaponId'
+    | 'unlockedWeapons'
+    | 'dailyFeaturedWeaponPrompted'
+    | 'dailyFeaturedWeaponPromptDisabled'
   >,
 ): boolean {
   const featuredId = snapshot.dailyFeaturedWeaponId;
@@ -42,7 +47,8 @@ export function shouldPromptDailyFeaturedWeapon(
     featuredId !== null &&
     featuredId !== snapshot.equippedWeaponId &&
     snapshot.unlockedWeapons.includes(featuredId) &&
-    !snapshot.dailyFeaturedWeaponPrompted
+    !snapshot.dailyFeaturedWeaponPrompted &&
+    !snapshot.dailyFeaturedWeaponPromptDisabled
   );
 }
 
@@ -56,16 +62,24 @@ export function BiomeSelectModal({
   onEnterBiome,
   onEquipWeapon,
   onMarkFeaturedWeaponPrompted,
+  onDisableFeaturedWeaponPrompt,
   onClose,
 }: BiomeSelectModalProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const confirmRef = useRef<HTMLDivElement>(null);
-  const [pendingBiomeId, setPendingBiomeId] = useState<BiomeId | null>(null);
+  const [promptOpen, setPromptOpen] = useState(
+    () => open && shouldPromptDailyFeaturedWeapon(snapshot),
+  );
 
   const featuredWeapon = snapshot.dailyFeaturedWeaponId
     ? getWeaponDef(snapshot.dailyFeaturedWeaponId)
     : null;
-  const confirmOpen = open && pendingBiomeId !== null && featuredWeapon !== null;
+  const confirmOpen = open && promptOpen && featuredWeapon !== null;
+
+  const handleDismissPrompt = () => {
+    setPromptOpen(false);
+    onMarkFeaturedWeaponPrompted();
+  };
 
   useGamepadNavigation({
     enabled: open && !confirmOpen,
@@ -77,7 +91,7 @@ export function BiomeSelectModal({
     enabled: confirmOpen,
     containerRef: confirmRef,
     autoFocusSelector: '[data-testid="featured-weapon-confirm-switch-btn"]',
-    onCancel: () => setPendingBiomeId(null),
+    onCancel: handleDismissPrompt,
   });
 
   if (!open) {
@@ -89,32 +103,18 @@ export function BiomeSelectModal({
     ? getWeaponMastery(snapshot.weaponKillCounts[featuredWeapon.id] ?? 0)
     : null;
 
-  const handleEnterBiomeClick = (biomeId: BiomeId) => {
-    if (shouldPromptDailyFeaturedWeapon(snapshot)) {
-      onMarkFeaturedWeaponPrompted();
-      setPendingBiomeId(biomeId);
+  const handleConfirmSwitchWeapon = () => {
+    if (!featuredWeapon) {
       return;
     }
-    onEnterBiome(biomeId);
-  };
-
-  const handleConfirmSwitchAndEnter = () => {
-    if (!pendingBiomeId || !featuredWeapon) {
-      return;
-    }
-    const targetBiome = pendingBiomeId;
-    setPendingBiomeId(null);
+    setPromptOpen(false);
+    onMarkFeaturedWeaponPrompted();
     onEquipWeapon(featuredWeapon.id);
-    onEnterBiome(targetBiome);
   };
 
-  const handleConfirmKeepAndEnter = () => {
-    if (!pendingBiomeId) {
-      return;
-    }
-    const targetBiome = pendingBiomeId;
-    setPendingBiomeId(null);
-    onEnterBiome(targetBiome);
+  const handleDisablePrompt = () => {
+    setPromptOpen(false);
+    onDisableFeaturedWeaponPrompt();
   };
 
   return (
@@ -331,7 +331,7 @@ export function BiomeSelectModal({
                     {isUnlocked ? (
                       <button
                         type="button"
-                        onClick={() => handleEnterBiomeClick(biome.id)}
+                        onClick={() => onEnterBiome(biome.id)}
                         className="ck-gold-btn w-full rounded-xl py-2 text-xs font-black [@media(max-height:480px)]:py-1.5"
                       >
                         ⚔️ 进入 {biome.nameZh} 探险
@@ -363,7 +363,7 @@ export function BiomeSelectModal({
               <button
                 type="button"
                 data-testid="featured-weapon-confirm-close-btn"
-                onClick={() => setPendingBiomeId(null)}
+                onClick={handleDismissPrompt}
                 aria-label="关闭提醒"
                 title="关闭 (Esc)"
                 className="ck-wood-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-sm leading-none font-black text-amber-100"
@@ -421,25 +421,25 @@ export function BiomeSelectModal({
               </div>
 
               <p className="text-center text-[11px] font-bold text-[#6b4226]">
-                是否替换为今日趁手神兵再出征？（第 {snapshot.businessDay} 天仅提示一次）
+                是否替换为今日趁手神兵？
               </p>
 
               <div className="flex items-center gap-2 pt-0.5">
                 <button
                   type="button"
-                  data-testid="featured-weapon-confirm-keep-btn"
-                  onClick={handleConfirmKeepAndEnter}
+                  data-testid="featured-weapon-confirm-disable-btn"
+                  onClick={handleDisablePrompt}
                   className="ck-wood-btn flex-1 rounded-xl px-3 py-2 text-xs font-black text-amber-100 [@media(max-height:480px)]:py-1.5"
                 >
-                  保持当前武器
+                  不再提醒
                 </button>
                 <button
                   type="button"
                   data-testid="featured-weapon-confirm-switch-btn"
-                  onClick={handleConfirmSwitchAndEnter}
+                  onClick={handleConfirmSwitchWeapon}
                   className="ck-gold-btn flex-1 rounded-xl px-3 py-2 text-xs font-black [@media(max-height:480px)]:py-1.5"
                 >
-                  🔥 替换并出征
+                  🔥 立即替换
                 </button>
               </div>
             </div>

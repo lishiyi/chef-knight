@@ -63,6 +63,11 @@ test.describe('Biomes 5–8, Skill Tree, Cookbook & Boss Encounters', () => {
     await page.getByTestId('hud-biomes-btn').click();
     const biomeModal = page.getByTestId('biome-select-modal');
     await expect(biomeModal).toBeVisible();
+    const featuredWeaponDialog = page.getByTestId('featured-weapon-confirm-dialog');
+    if (await featuredWeaponDialog.isVisible({ timeout: 1500 }).catch(() => false)) {
+      await page.getByTestId('featured-weapon-confirm-close-btn').click();
+      await expect(featuredWeaponDialog).toBeHidden();
+    }
     await expect(page.getByTestId('biome-weapon-quickbar')).toBeVisible();
     await page.getByTestId('quick-weapon-cast_iron_wok').click();
     await expect(page.getByTestId('biome-card-sizzling_volcano')).toBeVisible();
@@ -73,10 +78,6 @@ test.describe('Biomes 5–8, Skill Tree, Cookbook & Boss Encounters', () => {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_biomes_8.png') });
     }
     await page.getByTestId('biome-card-sizzling_volcano').getByRole('button').click();
-    const featuredWeaponDialog = page.getByTestId('featured-weapon-confirm-dialog');
-    if (await featuredWeaponDialog.isVisible({ timeout: 1500 }).catch(() => false)) {
-      await page.getByTestId('featured-weapon-confirm-keep-btn').click();
-    }
     await expect(page.getByTestId('hud-timer')).toBeVisible();
     // Spawn a Golden Elite Ingredient Monster via Debug Panel for visual verification
     await page.keyboard.press('Backquote');

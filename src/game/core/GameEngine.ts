@@ -30,6 +30,7 @@ import {
   computeTrophyBonuses,
   computeUnlockedWeaponIds,
   computeWeaponMasteryBonuses,
+  DAILY_FEATURED_WEAPON_MASTERY_MULT,
   type DataValidationResult,
   ENEMIES_BY_ID,
   getCriticPermanentPriceBonus,
@@ -754,6 +755,16 @@ export class GameEngine {
         this.runState.featuredWeaponBonusActive =
           featuredId !== null && featuredId === this.saveData.equippedWeaponId;
         this.runState.masteryCarryFrac = 0;
+        if (this.runState.featuredWeaponBonusActive && featuredId) {
+          const featuredDef = getWeaponDef(featuredId);
+          const masteryPct = Math.round((DAILY_FEATURED_WEAPON_MASTERY_MULT - 1) * 100);
+          const bountyClaimed = this.saveData.dailyFeaturedWeaponClaimedDay === entryDay;
+          this.showNotice(
+            bountyClaimed
+              ? `🔥 今日趁手「${featuredDef.nameZh}」加持：本局精通获取 +${masteryPct}%！`
+              : `🔥 今日趁手「${featuredDef.nameZh}」加持：精通获取 +${masteryPct}%，满 10 杀或通关 +1 🌶️ 香料袋！`,
+          );
+        }
         this.saveData.businessDay = entryDay + 1;
         this.invalidateDerivedCaches({ critic: true });
         this.saveManager.markDirty();
@@ -912,6 +923,17 @@ export class GameEngine {
       return;
     }
     this.saveData.dailyFeaturedWeaponPromptedDay = today;
+    this.saveManager.save(this.saveData);
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+  }
+
+  /** Permanently disables the expedition-map daily featured weapon switch reminder. */
+  disableDailyFeaturedWeaponPrompt(): void {
+    if (this.saveData.dailyFeaturedWeaponPromptDisabled) {
+      return;
+    }
+    this.saveData.dailyFeaturedWeaponPromptDisabled = true;
     this.saveManager.save(this.saveData);
     this.markSnapshotDirty();
     this.flushSnapshotNow();

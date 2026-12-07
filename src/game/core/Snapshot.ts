@@ -232,6 +232,8 @@ export interface RunLiveSnapshot {
   readonly activeBoss: ActiveBossSnapshot | null;
   /** Current layer's multi-room star-grid minimap state. */
   readonly roomMap: DungeonRoomMapSnapshot;
+  /** True when the current run was entered with today's featured weapon equipped. */
+  readonly featuredWeaponBonusActive: boolean;
 }
 
 export interface CookingStationSnapshot {
@@ -368,6 +370,7 @@ export interface ReadonlyGameSnapshot {
   readonly dailyFeaturedWeaponId: WeaponId | null;
   readonly dailyFeaturedWeaponClaimed: boolean;
   readonly dailyFeaturedWeaponPrompted: boolean;
+  readonly dailyFeaturedWeaponPromptDisabled: boolean;
   readonly controlMode: ControlMode;
   readonly autoAttack: boolean;
   readonly lastInputKind: InputDeviceKind;

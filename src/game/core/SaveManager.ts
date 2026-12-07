@@ -135,8 +135,10 @@ export interface SaveData {
   refinedWeapons: Record<string, number>;
   /** Last businessDay on which the player claimed the daily featured weapon bonus spice bag. */
   dailyFeaturedWeaponClaimedDay: number;
-  /** Last businessDay on which the dungeon departure featured-weapon switch prompt was shown. */
+  /** Last businessDay on which the expedition-map featured-weapon switch prompt was shown. */
   dailyFeaturedWeaponPromptedDay: number;
+  /** Permanently disables the expedition-map featured-weapon switch reminder when set. */
+  dailyFeaturedWeaponPromptDisabled: boolean;
   /** Persistent 3-business-day Gourmet Critic specialty order & cooldown state. */
   gourmetCritic: GourmetCriticSaveState | null;
   /** Remaining dishes boosted by +30% 3-star Gourmet Critic reputation tips (max 3). */
@@ -242,6 +244,7 @@ export function createDefaultSaveData(): SaveData {
     refinedWeapons: {},
     dailyFeaturedWeaponClaimedDay: 0,
     dailyFeaturedWeaponPromptedDay: 0,
+    dailyFeaturedWeaponPromptDisabled: false,
     gourmetCritic: null,
     criticReputationDishesRemaining: 0,
     criticReviewsCompleted: 0,
@@ -832,6 +835,7 @@ export class SaveManager {
       current.dailyFeaturedWeaponPromptedDay > 0
         ? Math.floor(current.dailyFeaturedWeaponPromptedDay)
         : 0;
+    const dailyFeaturedWeaponPromptDisabled = Boolean(current.dailyFeaturedWeaponPromptDisabled);
 
     let gourmetCritic: GourmetCriticSaveState | null = null;
     if (
@@ -994,6 +998,7 @@ export class SaveManager {
       refinedWeapons,
       dailyFeaturedWeaponClaimedDay,
       dailyFeaturedWeaponPromptedDay,
+      dailyFeaturedWeaponPromptDisabled,
       gourmetCritic,
       criticReputationDishesRemaining,
       criticReviewsCompleted,

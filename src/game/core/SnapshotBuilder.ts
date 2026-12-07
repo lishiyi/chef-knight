@@ -488,6 +488,7 @@ export function buildGameSnapshot(ctx: SnapshotBuildContext): ReadonlyGameSnapsh
       saveData.dailyFeaturedWeaponClaimedDay === Math.max(1, saveData.businessDay),
     dailyFeaturedWeaponPrompted:
       saveData.dailyFeaturedWeaponPromptedDay === Math.max(1, saveData.businessDay),
+    dailyFeaturedWeaponPromptDisabled: saveData.dailyFeaturedWeaponPromptDisabled,
     controlMode: saveData.settings.controlMode,
     autoAttack: saveData.settings.autoAttack,
     lastInputKind: input.getLastInputKind(),
@@ -547,6 +548,7 @@ export function buildGameSnapshot(ctx: SnapshotBuildContext): ReadonlyGameSnapsh
         layerKillTarget,
         doorsLocked: areRoomDoorsLocked,
       }),
+      featuredWeaponBonusActive: runState.featuredWeaponBonusActive,
     },
     lastRunSummary,
     cooking: {

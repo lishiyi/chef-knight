@@ -6,12 +6,14 @@ import {
   BLESSINGS_BY_ID,
   type BlessingRarity,
   CORE_SPRITES,
+  DAILY_FEATURED_WEAPON_MASTERY_MULT,
   formatBlessingTitle,
   formatNumber,
   getBlessingSpriteUrl,
   getCurrencySpriteUrl,
   getIngredientSpriteUrl,
   getSignatureSpriteUrl,
+  getWeaponDef,
   INGREDIENTS_BY_ID,
   type SignatureSkillId,
   t,
@@ -352,6 +354,17 @@ export const DungeonHUD = memo(function DungeonHUD({
           </span>
         )}
 
+        {snapshot.run.featuredWeaponBonusActive && (
+          <span
+            data-testid="hud-featured-weapon-badge"
+            title={`今日趁手「${getWeaponDef(snapshot.equippedWeaponId).nameZh}」加持：本局兵器精通获取 +${Math.round((DAILY_FEATURED_WEAPON_MASTERY_MULT - 1) * 100)}%`}
+            className="shrink-0 rounded border border-orange-400/80 bg-orange-500/25 px-1.5 py-px text-[10px] font-black text-orange-200"
+          >
+            {isCompactLandscape
+              ? `🔥 趁手 +${Math.round((DAILY_FEATURED_WEAPON_MASTERY_MULT - 1) * 100)}%`
+              : `🔥 今日趁手 · 精通+${Math.round((DAILY_FEATURED_WEAPON_MASTERY_MULT - 1) * 100)}%`}
+          </span>
+        )}
         {snapshot.run.layerDamageMult > 1.01 && (
           <span
             data-testid="hud-layer-dmg-badge"
