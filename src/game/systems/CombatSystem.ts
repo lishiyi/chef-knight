@@ -262,7 +262,6 @@ export class CombatSystem implements IGameSystem {
   private hitFlashEnabled = true;
   private readonly enemyGrid = new SpatialHash<EnemyEntity>(64);
 
-  private activeMasterSpiceLevel = 0;
   private activeBlessings: AggregatedBlessingModifiers = NEUTRAL_BLESSING_MODIFIERS;
   private equippedWeapon: WeaponDef = getWeaponDef(DEFAULT_WEAPON_ID);
   private meleeSwingCount = 0;
@@ -816,8 +815,6 @@ export class CombatSystem implements IGameSystem {
       fx.elapsedSec += dtSec;
       if (fx.elapsedSec >= fx.durationSec) this.slashEffects.splice(i, 1);
     }
-
-    this.activeMasterSpiceLevel = Math.max(0, stats.masterSpiceLevel);
 
     // 1) Player sweeping-cone attack (+ smash open chests + multi-kill sweep crit)
     let openedBigChest = false;
@@ -1906,10 +1903,8 @@ export class CombatSystem implements IGameSystem {
         }
       }
 
-      // Bonus chance for defeated monsters to drop a dungeon Spice Bag (scales +30%/lv with Master Spice)
-      const spiceDropChance =
-        BASE_ENEMY_SPICE_DROP_CHANCE * (1 + 0.3 * this.activeMasterSpiceLevel);
-      if (rng() < spiceDropChance) {
+      // Base chance for defeated monsters to drop a dungeon Spice Bag
+      if (rng() < BASE_ENEMY_SPICE_DROP_CHANCE) {
         callbacks.onSpiceBagCollected?.(1);
         callbacks.onFloatingText(deadX, deadY - enemy.radius - 24, '+1 🌶️ 香料袋', '#fbbf24');
       }

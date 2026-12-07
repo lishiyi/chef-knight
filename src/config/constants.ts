@@ -66,7 +66,7 @@ export const BASE_ENEMY_INGREDIENT_DROP_CHANCE = 0.42;
 /** Maximum normal monster single-orb drop probability from skills + blessings. */
 export const MAX_NORMAL_ENEMY_DROP_CHANCE = 0.72;
 
-/** Base probability for a regular defeated monster to drop a dungeon Spice Bag (scales +30%/lv with Master Spice). */
+/** Base probability for a regular defeated monster to drop a dungeon Spice Bag. */
 export const BASE_ENEMY_SPICE_DROP_CHANCE = 0.025;
 /** Per-layer probability to spawn 1 loose Seasoning Bag on the dungeon floor. */
 export const BASE_LAYER_FLOOR_SPICE_CHANCE = 0.35;

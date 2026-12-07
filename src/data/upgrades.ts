@@ -791,7 +791,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     branch: 'bottom',
     name: 'Master Spice Craft',
     nameZh: '大师秘料手艺',
-    descriptionZh: '每级使调味料理售价额外提升 +25%，并提升地牢香料袋额外掉落 +30%。',
+    descriptionZh: '每级使调味料理售价额外提升 +25%。',
     maxLevel: 7,
     prerequisites: ['bottom_express_counter'],
     stovePos: { x: 0, y: 4 },
