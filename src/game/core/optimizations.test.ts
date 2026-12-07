@@ -241,9 +241,13 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     );
     expect(maxedStats.damage).toBe(expectedBaseDmg);
     expect(maxedStats.signatureBaseDamage).toBe(expectedBaseDmg);
+    const cleaverNode = SKILL_TREE_NODES.find((n) => n.id === 'top_starlight_cleaver')!;
     expect(maxedStats.basicCritChance).toBeGreaterThan(0);
     expect(maxedStats.basicCritMult).toBeGreaterThan(1.5);
-    expect(maxedStats.eliteBossDamageMult).toBeGreaterThan(1.5);
+    expect(maxedStats.eliteBossDamageMult).toBeCloseTo(
+      1 + cleaverNode.maxLevel * cleaverNode.effect.valuePerLevel,
+      5,
+    );
     expect(maxedStats.attackRange).toBeGreaterThan(120);
     expect(maxedStats.attackRange).toBeLessThanOrEqual(145);
     expect(maxedStats.serveSpeedMult).toBeGreaterThan(2.0);

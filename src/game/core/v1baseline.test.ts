@@ -465,8 +465,13 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     engine.maxAllSkills();
     const maxed = engine.getSnapshot().effectiveStats;
     const pricingNode = SKILL_TREE_NODES.find((n) => n.id === 'left_gourmet_pricing')!;
+    const fastPortalNode = SKILL_TREE_NODES.find((n) => n.id === 'right_fast_portal')!;
     const expectedDishPriceMult = (1 + pricingNode.effect.valuePerLevel) ** pricingNode.maxLevel;
-    expect(maxed.portalQuotaMult).toBeCloseTo(0.8, 5);
+    const expectedPortalQuotaMult = Math.max(
+      0.75,
+      1 - fastPortalNode.maxLevel * fastPortalNode.effect.valuePerLevel,
+    );
+    expect(maxed.portalQuotaMult).toBeCloseTo(expectedPortalQuotaMult, 5);
     expect(maxed.cauldronBatchSize).toBe(1);
     expect(maxed.cauldronBonusDishChance).toBeCloseTo(0.4, 5);
     expect(maxed.signaturePowerMult).toBeGreaterThanOrEqual(1.5);
