@@ -1,6 +1,8 @@
 import { memo } from 'react';
 import {
+  CRITIC_PERMANENT_BONUS_MAX,
   formatNumber,
+  getCriticPermanentPriceBonus,
   getCurrencySpriteUrl,
   getSkillNodeSpriteUrl,
   type SkillNodeDef,
@@ -85,6 +87,7 @@ export interface SkillDetailPanelProps {
   readonly missingPrereqText: string;
   readonly currencies: ReadonlyGameSnapshot['currencies'];
   readonly effectiveStats: ReadonlyGameSnapshot['effectiveStats'];
+  readonly criticReviewsCompleted: number;
   readonly onPurchaseSkill: (nodeId: string) => void;
 }
 
@@ -98,12 +101,15 @@ export const SkillDetailPanel = memo(function SkillDetailPanel({
   missingPrereqText,
   currencies,
   effectiveStats,
+  criticReviewsCompleted,
   onPurchaseSkill,
 }: SkillDetailPanelProps) {
   const cost = computeSkillNodeCost(node, level);
   const affordable = canAffordCost(cost, currencies);
   const canBuy = !isMaxed && prereqOk && affordable;
   const meta = BRANCH_META[node.branch];
+  const criticPermBonusPct = Math.round(getCriticPermanentPriceBonus(criticReviewsCompleted) * 100);
+  const criticPermCapPct = Math.round(CRITIC_PERMANENT_BONUS_MAX * 100);
 
   return (
     <aside
@@ -203,6 +209,14 @@ export const SkillDetailPanel = memo(function SkillDetailPanel({
           <span>🪙 料理溢价</span>
           <span className="text-right text-[#15803d]">
             {Math.round(effectiveStats.dishPriceMult * 100)}%
+          </span>
+          <span>🏅 评鉴永久售价</span>
+          <span
+            data-testid="skill-ledger-critic-bonus"
+            className="text-right text-[#b45309]"
+            title={`已完成 ${criticReviewsCompleted} 次美食评论家满星评鉴`}
+          >
+            +{criticPermBonusPct}%/{criticPermCapPct}%
           </span>
           <span>🌶️ 秘制调味台</span>
           <span className="text-right text-[#b45309]">

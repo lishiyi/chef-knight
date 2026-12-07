@@ -732,6 +732,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
               missingPrereqText={selectedMissingPrereqText}
               currencies={currencies}
               effectiveStats={effectiveStats}
+              criticReviewsCompleted={snapshot.gourmetCritic.reviewsCompleted}
               onPurchaseSkill={onPurchaseSkill}
             />
           </div>

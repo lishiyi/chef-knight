@@ -4,6 +4,7 @@ import {
   BIOMES_BY_ID,
   CORE_SPRITES,
   formatNumber,
+  getCriticPermanentPriceBonus,
   getCurrencySpriteUrl,
   getDishSpriteUrl,
   getIngredientSpriteUrl,
@@ -68,6 +69,9 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
   const biomeUnlocked = biomeRecipes.filter((r) => unlockedRecipes.includes(r.id)).length;
 
   const spiceMult = getSeasoningMultiplier(effectiveStats.masterSpiceLevel);
+  const criticPermBonus = getCriticPermanentPriceBonus(snapshot.gourmetCritic.reviewsCompleted);
+  const criticPermBonusPct = Math.round(criticPermBonus * 100);
+  const totalDishPriceMult = effectiveStats.dishPriceMult * (1 + criticPermBonus);
   // Interleave left (T1/T2) & right (T3/T4) into 2x2 rows so every row & card aligns with uniform height
   const spreadRecipes = [biomeRecipes[0], biomeRecipes[2], biomeRecipes[1], biomeRecipes[3]].filter(
     (r): r is (typeof biomeRecipes)[number] => Boolean(r),
@@ -84,13 +88,10 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
     );
     const baseEffGold = Math.max(
       1,
-      Math.round(recipe.sellPriceGold * effectiveStats.dishPriceMult * mastery.priceMult),
+      Math.round(recipe.sellPriceGold * totalDishPriceMult * mastery.priceMult),
     );
     const effGold = isFeatured
-      ? Math.max(
-          1,
-          Math.round(recipe.sellPriceGold * effectiveStats.dishPriceMult * mastery.priceMult * 1.5),
-        )
+      ? Math.max(1, Math.round(recipe.sellPriceGold * totalDishPriceMult * mastery.priceMult * 1.5))
       : baseEffGold;
     const effTime = Math.max(
       MIN_COOK_DURATION_SEC,
@@ -338,6 +339,7 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
                 </h2>
                 <p className="truncate text-[10.5px] text-amber-100/80 sm:text-xs [@media(max-height:480px)]:text-[10px]">
                   含 {Math.round(effectiveStats.dishPriceMult * 100)}% 炉灶溢价
+                  {criticPermBonusPct > 0 ? ` · 🏅 评鉴 +${criticPermBonusPct}%` : ''}
                   {effectiveStats.cauldronBatchSize > 1
                     ? ` · 每锅 ${effectiveStats.cauldronBatchSize} 碗`
                     : ''}

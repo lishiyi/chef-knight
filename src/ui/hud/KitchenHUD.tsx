@@ -3,7 +3,9 @@ import {
   BIOMES_BY_ID,
   type BiomeId,
   CORE_SPRITES,
+  CRITIC_PERMANENT_BONUS_MAX,
   formatNumber,
+  getCriticPermanentPriceBonus,
   getCurrencySpriteUrl,
   getDishSpriteUrl,
   getWeaponDef,
@@ -693,6 +695,31 @@ export const KitchenHUD = memo(function KitchenHUD({
                 </span>
               </div>
             )}
+
+            {/* Gourmet Critic Permanent Price Bonus Pill (always visible once earned, even when critic is away) */}
+            {snapshot.gourmetCritic.reviewsCompleted > 0 &&
+              (() => {
+                const permBonusPct = Math.round(
+                  getCriticPermanentPriceBonus(snapshot.gourmetCritic.reviewsCompleted) * 100,
+                );
+                const permCapPct = Math.round(CRITIC_PERMANENT_BONUS_MAX * 100);
+                return (
+                  <div
+                    data-testid="hud-critic-permanent-pill"
+                    title={`美食评论家永久加成：已完成 ${snapshot.gourmetCritic.reviewsCompleted} 次满星评鉴，全菜售价永久 +${permBonusPct}%（上限 +${permCapPct}%）`}
+                    className={`relative z-10 flex items-center justify-between gap-1.5 rounded-xl border border-amber-500/75 bg-gradient-to-r from-[#451a03]/92 via-[#78350f]/92 to-[#451a03]/92 text-amber-100 shadow-md ${
+                      isCompactLandscape
+                        ? 'w-40 px-2 py-0.5 text-[10px]'
+                        : 'w-56 px-2.5 py-1.5 text-[11px]'
+                    }`}
+                  >
+                    <span className="truncate font-black">🏅 评鉴永久售价</span>
+                    <span className="shrink-0 rounded-full bg-amber-300/20 px-1.5 py-px font-mono text-[10px] font-black text-amber-200 tabular-nums">
+                      +{permBonusPct}%/{permCapPct}%
+                    </span>
+                  </div>
+                );
+              })()}
 
             {/* Visiting Gourmet Critic Specialty Order Card */}
             {snapshot.gourmetCritic.active && !isCompactLandscape && (
