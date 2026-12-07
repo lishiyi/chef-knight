@@ -54,7 +54,7 @@ describe('Collectible Trophies & Recipe Mastery (Phase 2B)', () => {
     expect(getTrophyDropChance('boss', 50)).toBe(1);
   });
 
-  it('activates micro-bonuses ONLY when all 4 trophies of a biome are collected (0 bonus at 3/4, +2% basic DMG / +1% price / +1s per completed biome)', () => {
+  it('activates micro-bonuses ONLY when all 4 trophies of a biome are collected (0 bonus at 3/4, +5% basic DMG / +2% price / +1s per completed biome)', () => {
     // 3 of 4 fungal_foyer trophies -> pure collection, ZERO global stat bonus yet!
     const partial = computeTrophyBonuses([
       'trophy_mushroom',
@@ -77,18 +77,18 @@ describe('Collectible Trophies & Recipe Mastery (Phase 2B)', () => {
     ]);
     expect(oneSetPlusStray.collectedCount).toBe(5);
     expect(oneSetPlusStray.completedBiomeCount).toBe(1);
-    expect(oneSetPlusStray.damageBonusPct).toBeCloseTo(0.02, 6);
-    expect(oneSetPlusStray.dishPriceBonusPct).toBeCloseTo(0.01, 6);
+    expect(oneSetPlusStray.damageBonusPct).toBeCloseTo(0.05, 6);
+    expect(oneSetPlusStray.dishPriceBonusPct).toBeCloseTo(0.02, 6);
     expect(oneSetPlusStray.runDurationBonusSec).toBe(1);
 
-    // Full 32/32 collection (8 completed biome sets): +16% basic dmg, +8% price, +8s duration
+    // Full 32/32 collection (8 completed biome sets): +40% basic dmg, +16% price, +8s duration
     const allIds = TROPHIES.map((t) => t.id);
     const full = computeTrophyBonuses(allIds);
     expect(full.collectedCount).toBe(32);
     expect(full.completedBiomeCount).toBe(8);
     expect(full.totalBiomeCount).toBe(8);
-    expect(full.damageBonusPct).toBeCloseTo(0.16, 6);
-    expect(full.dishPriceBonusPct).toBeCloseTo(0.08, 6);
+    expect(full.damageBonusPct).toBeCloseTo(0.4, 6);
+    expect(full.dishPriceBonusPct).toBeCloseTo(0.16, 6);
     expect(full.runDurationBonusSec).toBe(8);
     expect(full.completedBiomeIds.length).toBe(8);
 
@@ -100,7 +100,7 @@ describe('Collectible Trophies & Recipe Mastery (Phase 2B)', () => {
     expect(withPartial.runDurationSec).toBe(baseStats.runDurationSec);
 
     const withTrophies = computeEffectiveStats({ top_sharp_spatula: 5 }, allIds);
-    expect(withTrophies.dishPriceMult).toBeCloseTo(baseStats.dishPriceMult + 0.08, 6);
+    expect(withTrophies.dishPriceMult).toBeCloseTo(baseStats.dishPriceMult + 0.16, 6);
     expect(withTrophies.runDurationSec).toBe(baseStats.runDurationSec + 8);
     expect(withTrophies.damage).toBeGreaterThan(baseStats.damage);
     // Trophy biome set damage applies ONLY to basic attacks, never Signature Skills

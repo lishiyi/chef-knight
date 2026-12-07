@@ -23,13 +23,13 @@ export interface TrophyBonusTotals {
   /** Number of biomes where all 4 trophies (3 elites + 1 boss) are collected. */
   readonly completedBiomeCount: number;
   readonly totalBiomeCount: number;
-  /** Pure additive basic-attack damage bonus activated by completed 4/4 biome sets (+2% per biome). */
+  /** Pure additive basic-attack damage bonus activated by completed 4/4 biome sets (+5% per biome). */
   readonly damageBonusPct: number;
-  /** Pure additive global dish price bonus activated by completed 4/4 biome sets (+1% per biome). */
+  /** Pure additive global dish price bonus activated by completed 4/4 biome sets (+2% per biome). */
   readonly dishPriceBonusPct: number;
   /** Extra dungeon exploration seconds activated by completed 4/4 biome sets (+1s per biome). */
   readonly runDurationBonusSec: number;
-  /** Restrained cooking speed bonus from trophies (+1% per trophy + +2% per completed 4/4 biome set). */
+  /** Restrained cooking speed bonus from trophies (+1% per trophy + +5% per completed 4/4 biome set). */
   readonly cookSpeedBonusPct: number;
   /** Restrained serving speed bonus from trophies (+1% per trophy). */
   readonly serveSpeedBonusPct: number;
@@ -46,13 +46,13 @@ export const BOSS_TROPHY_PITY_STEP = 0.03;
 export const BOSS_TROPHY_PITY_GUARANTEE = 14;
 
 /** Global bonuses activate ONLY when all 4 trophies of a biome are collected (pure collection focus). */
-export const BIOME_SET_DAMAGE_BONUS = 0.02; // +2% basic attack damage per completed 4/4 biome
-export const BIOME_SET_PRICE_BONUS = 0.01; // +1% global dish price per completed 4/4 biome
+export const BIOME_SET_DAMAGE_BONUS = 0.05; // +5% basic attack damage per completed 4/4 biome
+export const BIOME_SET_PRICE_BONUS = 0.02; // +2% global dish price per completed 4/4 biome
 export const BIOME_SET_TIME_BONUS_SEC = 1; // +1s run duration per completed 4/4 biome
 /** Restrained kitchen culinary resonance from display cabinet collection. */
 export const TROPHY_COOK_SPEED_PER_ITEM = 0.01; // +1% cook speed per collected trophy
 export const TROPHY_SERVE_SPEED_PER_ITEM = 0.01; // +1% serve speed per collected trophy
-export const BIOME_SET_COOK_SPEED_BONUS = 0.02; // +2% extra cook speed per completed 4/4 biome set
+export const BIOME_SET_COOK_SPEED_BONUS = 0.05; // +5% extra cook speed per completed 4/4 biome set
 
 /**
  * 24 hand-painted WebP rare monster/boss trophies (6 biomes × 4 per biome).

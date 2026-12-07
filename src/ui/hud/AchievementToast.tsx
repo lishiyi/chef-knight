@@ -140,7 +140,7 @@ export const AchievementToast = memo(function AchievementToast({
                 {trophyToast.kind === 'refinement'
                   ? `源自 ${trophyToast.sourceNameZh} · 返回厨房兵器架即可精炼觉醒`
                   : trophyToast.biomeSetCompletedNameZh
-                    ? '套装祝福激活：全局伤害 +2% · 菜价 +1% · 时长 +1s · +2% 烹煮'
+                    ? '套装祝福激活：全局伤害 +5% · 菜价 +2% · 时长 +1s · +5% 烹煮'
                     : `源自 ${trophyToast.sourceNameZh} · 已陈列至厨房奇珍展示柜`}
               </div>
             </div>

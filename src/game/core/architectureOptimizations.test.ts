@@ -60,13 +60,13 @@ describe('Architecture & Performance Optimization Guards', () => {
   });
 
   it('applies Phase 3B.7 restrained trophy cooking bonuses, new cooking skills, 20s Harvest Rush, full-span shorter sewer stream, and BGM urgency transitions', () => {
-    // 1) Restrained trophy cooking bonus (+1% cook & +1% serve per item, +2% cook per completed 4/4 biome set)
+    // 1) Restrained trophy cooking bonus (+1% cook & +1% serve per item, +5% cook per completed 4/4 biome set)
     const b1Trophies = TROPHIES.filter((t) => t.biomeId === 'fungal_foyer').map((t) => t.id);
     const partialBonus = computeTrophyBonuses(b1Trophies.slice(0, 2));
     expect(partialBonus.cookSpeedBonusPct).toBeCloseTo(0.02, 5);
     expect(partialBonus.serveSpeedBonusPct).toBeCloseTo(0.02, 5);
     const fullB1Bonus = computeTrophyBonuses(b1Trophies);
-    expect(fullB1Bonus.cookSpeedBonusPct).toBeCloseTo(0.06, 5); // 4*1% + 2% set
+    expect(fullB1Bonus.cookSpeedBonusPct).toBeCloseTo(0.09, 5); // 4*1% + 5% set
     expect(fullB1Bonus.serveSpeedBonusPct).toBeCloseTo(0.04, 5);
 
     // 2) Two mid/late cooking skills match split Ch2 skill rates (+20%/lv)
