@@ -1,4 +1,8 @@
-import { BIG_CHEST_BASE_HP, ELITE_ENEMY_CONFIG } from '@/config/constants';
+import {
+  BASE_LAYER_FLOOR_SPICE_CHANCE,
+  BIG_CHEST_BASE_HP,
+  ELITE_ENEMY_CONFIG,
+} from '@/config/constants';
 import {
   BIOME_BOSS_BY_BIOME,
   BIOMES_BY_ID,
@@ -180,9 +184,9 @@ export class SpawnSystem implements IGameSystem {
       });
     }
 
-    // Spawn independent collectible Seasoning Bags on the dungeon floor (original Steam Chef Knight mechanic)
+    // Spawn occasional collectible Seasoning Bag on the dungeon floor (probabilistic to preserve spice rarity)
     if (seasoningBags) {
-      const bagCount = layerIndex >= 3 || biome.order >= 3 ? 2 : 1;
+      const bagCount = rng() < BASE_LAYER_FLOOR_SPICE_CHANCE ? 1 : 0;
       for (let i = 0; i < bagCount; i += 1) {
         const pos = this.findValidPoint(
           layout,
@@ -488,12 +492,12 @@ export class SpawnSystem implements IGameSystem {
         magnetized: false,
         collected: false,
       });
-      // 1 Elite + 10 Guards (11 total, biased toward mid/high-tier ingredients)
+      // 1 Elite + 6 Guards (7 total, biased toward mid/high-tier ingredients)
       spawnGuard(true, true);
-      for (let i = 0; i < 6; i += 1) {
+      for (let i = 0; i < 4; i += 1) {
         spawnGuard(true, false);
       }
-      for (let i = 0; i < 4; i += 1) {
+      for (let i = 0; i < 2; i += 1) {
         spawnGuard(false, false);
       }
     } else if (roomKind === 'curio') {
@@ -513,20 +517,19 @@ export class SpawnSystem implements IGameSystem {
           rng,
         });
       }
-      // 1 Elite + 9 Guards (10 total, half biased toward higher-tier ingredients)
+      // 1 Elite + 6 Guards (7 total, half biased toward higher-tier ingredients)
       spawnGuard(false, true);
-      for (let i = 0; i < 5; i += 1) {
+      for (let i = 0; i < 3; i += 1) {
         spawnGuard(true, false);
       }
-      for (let i = 0; i < 4; i += 1) {
+      for (let i = 0; i < 3; i += 1) {
         spawnGuard(false, false);
       }
     } else {
-      // 'lair': High-tier rare ingredient ambush room + 1 bonus chest (2 Elites + 12 High-Tier Guards = 14 total)
+      // 'lair': High-tier rare ingredient ambush room + 1 bonus chest (1 Elite + 9 High-Tier Guards = 10 total)
       spawnChestHere();
       spawnGuard(true, true);
-      spawnGuard(true, true);
-      for (let i = 0; i < 12; i += 1) {
+      for (let i = 0; i < 9; i += 1) {
         spawnGuard(true, false);
       }
     }
@@ -713,8 +716,9 @@ export class SpawnSystem implements IGameSystem {
     }
 
     const density = Math.max(0.5, spawnDensityMult);
-    const maxConcurrent = Math.round(layer.maxConcurrentEnemies * density);
-    const effectiveInterval = Math.max(0.18, layer.baseSpawnIntervalSec / density);
+    const concurrentMult = Math.min(1.6, 1 + Math.max(0, density - 1) * 0.5);
+    const maxConcurrent = Math.round(layer.maxConcurrentEnemies * concurrentMult);
+    const effectiveInterval = Math.max(0.26, layer.baseSpawnIntervalSec / density);
 
     if (!this.initialWaveSpawned) {
       this.initialWaveSpawned = true;

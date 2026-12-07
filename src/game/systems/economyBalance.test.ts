@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   BASE_ENEMY_INGREDIENT_DROP_CHANCE,
+  BASE_ENEMY_SPICE_DROP_CHANCE,
+  BASE_LAYER_FLOOR_SPICE_CHANCE,
   MAX_NORMAL_ENEMY_DROP_CHANCE,
   SAVE_SCHEMA_VERSION,
 } from '@/config/constants';
@@ -567,7 +569,17 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
               currencies.greenGems += gems;
               runGreenGems += gems;
               perBiome[bi]!.greenEarned += gems;
-              if (rng() < 0.38) spiceBags += 1 + Math.floor(stats.masterSpiceLevel * 0.3);
+            }
+
+            // Live spice bag sources: occasional floor bag + low per-kill drop (scales with Master Spice)
+            if (fracCleared >= 0.4 && rng() < BASE_LAYER_FLOOR_SPICE_CHANCE) {
+              spiceBags += 1;
+            }
+            const expectedKillSpice =
+              killsThisLayer * BASE_ENEMY_SPICE_DROP_CHANCE * (1 + 0.3 * stats.masterSpiceLevel);
+            spiceBags += Math.floor(expectedKillSpice);
+            if (rng() < expectedKillSpice - Math.floor(expectedKillSpice)) {
+              spiceBags += 1;
             }
 
             // Real-play Golden Elite + occasional side-room exploration (Treasure / Lair / Curio)
@@ -811,9 +823,9 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
         expect(r.avgRuns, `${r.id} avgRuns=${r.avgRuns.toFixed(2)}`).toBeGreaterThanOrEqual(6.0);
         expect(r.avgRuns, `${r.id} avgRuns=${r.avgRuns.toFixed(2)}`).toBeLessThanOrEqual(8.8);
       } else {
-        // Biomes 2-8 target ~10 runs (max <= 12)
-        expect(r.avgRuns, `${r.id} avgRuns=${r.avgRuns.toFixed(2)}`).toBeGreaterThanOrEqual(8.0);
-        expect(r.avgRuns, `${r.id} avgRuns=${r.avgRuns.toFixed(2)}`).toBeLessThanOrEqual(12.0);
+        // Biomes 2-8 target ~7.5-9 runs with snappier enemy HP & balanced 0.42 base drop rate
+        expect(r.avgRuns, `${r.id} avgRuns=${r.avgRuns.toFixed(2)}`).toBeGreaterThanOrEqual(6.5);
+        expect(r.avgRuns, `${r.id} avgRuns=${r.avgRuns.toFixed(2)}`).toBeLessThanOrEqual(11.0);
       }
       expect(r.zeroRuns, `${r.id} zero-buy runs`).toBe(0);
       expect(
@@ -823,8 +835,8 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
     }
     const b2ToB8Avg =
       biomeSummaries.slice(1).reduce((sum, r) => sum + r.avgRuns, 0) / (biomeSummaries.length - 1);
-    expect(b2ToB8Avg, `B2-B8 mean avgRuns=${b2ToB8Avg.toFixed(2)}`).toBeGreaterThanOrEqual(9.0);
-    expect(b2ToB8Avg, `B2-B8 mean avgRuns=${b2ToB8Avg.toFixed(2)}`).toBeLessThanOrEqual(11.0);
+    expect(b2ToB8Avg, `B2-B8 mean avgRuns=${b2ToB8Avg.toFixed(2)}`).toBeGreaterThanOrEqual(7.0);
+    expect(b2ToB8Avg, `B2-B8 mean avgRuns=${b2ToB8Avg.toFixed(2)}`).toBeLessThanOrEqual(9.5);
   });
 
   it('keeps shared combatFormulas in 100% lockstep with live CombatSystem across all 6 weapons, blessings, and compact cone', () => {

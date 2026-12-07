@@ -49,7 +49,7 @@ export const LAYER_TRANSITION_IFRAMES_SEC = 1.5;
 
 /** Golden Elite Ingredient Monster tuning (zero extra contact damage; burst ingredients + spice bag + bonus gems). */
 export const ELITE_ENEMY_CONFIG = {
-  hpMult: 2.6,
+  hpMult: 2.1,
   radiusMult: 1.32,
   speedMult: 1.08,
   knockbackResist: 0.5,
@@ -62,9 +62,14 @@ export const ELITE_ENEMY_CONFIG = {
 } as const;
 
 /** Normal dungeon monster base ingredient drop probability (Golden Elites & Bosses always guarantee burst drops). */
-export const BASE_ENEMY_INGREDIENT_DROP_CHANCE = 0.55;
+export const BASE_ENEMY_INGREDIENT_DROP_CHANCE = 0.42;
 /** Maximum normal monster single-orb drop probability from skills + blessings. */
-export const MAX_NORMAL_ENEMY_DROP_CHANCE = 0.85;
+export const MAX_NORMAL_ENEMY_DROP_CHANCE = 0.72;
+
+/** Base probability for a regular defeated monster to drop a dungeon Spice Bag (scales +30%/lv with Master Spice). */
+export const BASE_ENEMY_SPICE_DROP_CHANCE = 0.025;
+/** Per-layer probability to spawn 1 loose Seasoning Bag on the dungeon floor. */
+export const BASE_LAYER_FLOOR_SPICE_CHANCE = 0.35;
 
 /** Phase 0 locked baseline: starter player combat & survivability stats. */
 export const PLAYER_BASE_STATS = {

@@ -1,5 +1,6 @@
 import {
   BASE_ENEMY_INGREDIENT_DROP_CHANCE,
+  BASE_ENEMY_SPICE_DROP_CHANCE,
   ELITE_ENEMY_CONFIG,
   LAYER_TRANSITION_IFRAMES_SEC,
   MAX_NORMAL_ENEMY_DROP_CHANCE,
@@ -1108,8 +1109,8 @@ export class CombatSystem implements IGameSystem {
       { isCrit: chest.isBigChest, iconUrl: getCurrencySpriteUrl('greenGems') },
     );
     if (chest.isBigChest) {
-      callbacks.onSpiceBagCollected?.(2);
-      callbacks.onFloatingText(chest.x, chest.y - chest.radius - 30, '+2 🌶️ 香料袋', '#d8b4fe');
+      callbacks.onSpiceBagCollected?.(1);
+      callbacks.onFloatingText(chest.x, chest.y - chest.radius - 30, '+1 🌶️ 香料袋', '#d8b4fe');
     }
     return chest.isBigChest;
   }
@@ -1906,7 +1907,8 @@ export class CombatSystem implements IGameSystem {
       }
 
       // Bonus chance for defeated monsters to drop a dungeon Spice Bag (scales +30%/lv with Master Spice)
-      const spiceDropChance = 0.12 * (1 + 0.3 * this.activeMasterSpiceLevel);
+      const spiceDropChance =
+        BASE_ENEMY_SPICE_DROP_CHANCE * (1 + 0.3 * this.activeMasterSpiceLevel);
       if (rng() < spiceDropChance) {
         callbacks.onSpiceBagCollected?.(1);
         callbacks.onFloatingText(deadX, deadY - enemy.radius - 24, '+1 🌶️ 香料袋', '#fbbf24');

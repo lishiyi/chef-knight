@@ -69,7 +69,7 @@ describe('M2 Combat, Enemy AI & Loot Drops', () => {
   });
 
   it('kills Mushroom in 2 swings, Tomato in 4 swings, drops exclusive ingredients, and picks them up', () => {
-    const rngSpy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const rngSpy = vi.spyOn(Math, 'random').mockReturnValue(0.4);
     const storage = createMemoryStorage();
     const engine = new GameEngine(new SaveManager('test_m2_combat', storage));
     try {
