@@ -492,12 +492,12 @@ export class SpawnSystem implements IGameSystem {
         magnetized: false,
         collected: false,
       });
-      // 1 Elite + 6 Guards (7 total, biased toward mid/high-tier ingredients)
+      // 1 Elite + 8 Guards (9 total, biased toward mid/high-tier ingredients)
       spawnGuard(true, true);
-      for (let i = 0; i < 4; i += 1) {
+      for (let i = 0; i < 5; i += 1) {
         spawnGuard(true, false);
       }
-      for (let i = 0; i < 2; i += 1) {
+      for (let i = 0; i < 3; i += 1) {
         spawnGuard(false, false);
       }
     } else if (roomKind === 'curio') {
@@ -517,19 +517,19 @@ export class SpawnSystem implements IGameSystem {
           rng,
         });
       }
-      // 1 Elite + 6 Guards (7 total, half biased toward higher-tier ingredients)
+      // 1 Elite + 8 Guards (9 total, half biased toward higher-tier ingredients)
       spawnGuard(false, true);
-      for (let i = 0; i < 3; i += 1) {
+      for (let i = 0; i < 4; i += 1) {
         spawnGuard(true, false);
       }
-      for (let i = 0; i < 3; i += 1) {
+      for (let i = 0; i < 4; i += 1) {
         spawnGuard(false, false);
       }
     } else {
-      // 'lair': High-tier rare ingredient ambush room + 1 bonus chest (1 Elite + 9 High-Tier Guards = 10 total)
+      // 'lair': High-tier rare ingredient ambush room + 1 bonus chest (1 Elite + 11 High-Tier Guards = 12 total)
       spawnChestHere();
       spawnGuard(true, true);
-      for (let i = 0; i < 9; i += 1) {
+      for (let i = 0; i < 11; i += 1) {
         spawnGuard(true, false);
       }
     }
