@@ -468,7 +468,20 @@ function migrateSkillLevelsV4ToV5(
 }
 
 /**
- * Forward schema migration chain: migrates v1 -> v2 -> v3 -> v4 -> v5 without losing any player progress.
+ * Monotone purchasing-power compression for v5 -> v6 gold curve smoothing:
+ * - Preserves early-game gold (<= 500G) 1:1 so new players feel zero disruption.
+ * - Smoothly compresses inflated mid/late-game gold via `500 + (gold - 500) ** 0.56`
+ *   so veteran saves keep proportional purchasing power under the smoothed Plan A economy.
+ */
+export function migrateGoldV5ToV6(rawGold: number): number {
+  if (!Number.isFinite(rawGold) || rawGold <= 0) return 0;
+  const gold = Math.floor(rawGold);
+  if (gold <= 500) return gold;
+  return Math.round(500 + (gold - 500) ** 0.56);
+}
+
+/**
+ * Forward schema migration chain: migrates v1 -> v2 -> v3 -> v4 -> v5 -> v6 without losing any player progress.
  */
 const SAVE_MIGRATIONS: Readonly<Record<number, SaveMigrator>> = {
   1: (raw) => {
@@ -516,6 +529,26 @@ const SAVE_MIGRATIONS: Readonly<Record<number, SaveMigrator>> = {
       version: 5,
       skillLevels: migrated.skillLevels,
       currencies: migrated.currencies,
+    };
+  },
+  5: (raw) => {
+    const prevCurrencies =
+      typeof raw.currencies === 'object' &&
+      raw.currencies !== null &&
+      !Array.isArray(raw.currencies)
+        ? (raw.currencies as Record<string, unknown>)
+        : {};
+    const rawGold =
+      typeof prevCurrencies.gold === 'number' && Number.isFinite(prevCurrencies.gold)
+        ? prevCurrencies.gold
+        : 0;
+    return {
+      ...raw,
+      version: 6,
+      currencies: {
+        ...prevCurrencies,
+        gold: migrateGoldV5ToV6(rawGold),
+      },
     };
   },
 };

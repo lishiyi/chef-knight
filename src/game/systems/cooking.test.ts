@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FIXED_TIMESTEP_SEC } from '@/config/constants';
+import { RECIPES_BY_ID } from '@/data';
 import { GameEngine } from '@/game/core/GameEngine';
 import { SaveManager } from '@/game/core/SaveManager';
 import { createMemoryStorage } from '@/test/testHelpers';
@@ -116,9 +117,10 @@ describe('M3 Cooking & Goblin Serving Loop', () => {
     expect(engine.getSnapshot().cooking.potDishCount).toBe(0);
     expect(engine.getSnapshot().cooking.carriedDishCount).toBe(2);
 
-    // Best dish served first -> Tomato Broth (10 Gold) before Mushroom Soup (5 Gold)
+    // Best dish served first -> Tomato Broth before Mushroom Soup
+    const tomatoBrothPrice = RECIPES_BY_ID.get('tomato_broth')!.sellPriceGold;
     expect(engine.triggerServeNow()).toBe(true);
-    expect(engine.getSnapshot().currencies.gold).toBe(10);
+    expect(engine.getSnapshot().currencies.gold).toBe(tomatoBrothPrice);
     engine.destroy();
   });
 

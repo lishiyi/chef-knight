@@ -235,10 +235,11 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     const expectedBaseDmg = Math.round(
       sharpBase * (1 + furyNode.effect.valuePerLevel) ** furyNode.maxLevel,
     );
-    expect(maxedStats.dishPriceMult).toBeCloseTo(
-      (1 + pricingNode.effect.valuePerLevel) ** pricingNode.maxLevel,
-      5,
-    );
+    const expectedDishPriceMult =
+      pricingNode.effect.mode === 'compound'
+        ? (1 + pricingNode.effect.valuePerLevel) ** pricingNode.maxLevel
+        : 1 + pricingNode.maxLevel * pricingNode.effect.valuePerLevel;
+    expect(maxedStats.dishPriceMult).toBeCloseTo(expectedDishPriceMult, 5);
     expect(maxedStats.damage).toBe(expectedBaseDmg);
     expect(maxedStats.signatureBaseDamage).toBe(expectedBaseDmg);
     const cleaverNode = SKILL_TREE_NODES.find((n) => n.id === 'top_starlight_cleaver')!;

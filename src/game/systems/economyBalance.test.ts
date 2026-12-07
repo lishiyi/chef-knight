@@ -32,7 +32,7 @@ import {
   WEAPONS,
 } from '@/data';
 import { GameEngine } from '@/game/core/GameEngine';
-import { type ActiveQuestState, SaveManager } from '@/game/core/SaveManager';
+import { type ActiveQuestState, migrateGoldV5ToV6, SaveManager } from '@/game/core/SaveManager';
 import { createMemoryStorageWithStore } from '@/test/testHelpers';
 import { CombatSystem } from './CombatSystem';
 import {
@@ -100,15 +100,15 @@ describe('Unified Smooth 38-Node Skill Tree, 1–8 Campaign Economy & v5 Migrati
       const lv1Cost = computeSkillNodeCost(node, 0);
       expect(lv1Cost.gold ?? 0, `${node.id} must require Gold`).toBeGreaterThan(0);
 
-      const maxAllowedRatio = node.maxLevel === 16 ? 3.5 : node.maxLevel === 8 ? 4.5 : 9.5;
+      const maxAllowedRatio = node.maxLevel === 16 ? 2.0 : node.maxLevel === 8 ? 2.4 : 3.6;
       for (let lv = 1; lv < node.maxLevel; lv += 1) {
         const prevGold = computeSkillNodeCost(node, lv - 1).gold ?? 1;
         const nextGold = computeSkillNodeCost(node, lv).gold ?? 1;
         const ratio = nextGold / prevGold;
         expect(
           ratio,
-          `${node.id} Lv${lv}->${lv + 1} gold ratio=${ratio.toFixed(2)}x (must be >= 1.5x, no inversions)`,
-        ).toBeGreaterThanOrEqual(1.5);
+          `${node.id} Lv${lv}->${lv + 1} gold ratio=${ratio.toFixed(2)}x (must be >= 1.35x, no inversions)`,
+        ).toBeGreaterThanOrEqual(1.35);
         expect(
           ratio,
           `${node.id} Lv${lv}->${lv + 1} gold ratio=${ratio.toFixed(2)}x (must be <= ${maxAllowedRatio}x, no cliffs)`,
@@ -119,6 +119,19 @@ describe('Unified Smooth 38-Node Skill Tree, 1–8 Campaign Economy & v5 Migrati
       expect(isSkillNodeVisible(node, false, false)).toBe(true);
       expect(getEffectiveMaxLevel(node, false, false)).toBe(node.maxLevel);
     }
+
+    // Anti-inflation guardrails (Plan A smooth RPG bistro curve)
+    let totalTreeGold = 0;
+    let maxSingleLevelGold = 0;
+    for (const node of SKILL_TREE_NODES) {
+      for (let lv = 0; lv < node.maxLevel; lv += 1) {
+        const g = computeSkillNodeCost(node, lv).gold ?? 0;
+        totalTreeGold += g;
+        if (g > maxSingleLevelGold) maxSingleLevelGold = g;
+      }
+    }
+    expect(maxSingleLevelGold).toBeLessThanOrEqual(1_000_000);
+    expect(totalTreeGold).toBeLessThanOrEqual(10_000_000);
 
     // Ring-2 gem nodes prevent Run 2 free unlock bursts
     const ring2GemNodes = [
@@ -206,10 +219,12 @@ describe('Unified Smooth 38-Node Skill Tree, 1–8 Campaign Economy & v5 Migrati
     );
     expect(maxStats.damage).toBe(expectedBaseDmg);
     expect(maxStats.signatureBaseDamage).toBe(expectedBaseDmg);
-    expect(maxStats.dishPriceMult).toBeCloseTo(
-      (1 + pricingNode.effect.valuePerLevel) ** pricingNode.maxLevel,
-      5,
-    );
+    const expectedDishPriceMult =
+      pricingNode.effect.mode === 'compound'
+        ? (1 + pricingNode.effect.valuePerLevel) ** pricingNode.maxLevel
+        : 1 + pricingNode.maxLevel * pricingNode.effect.valuePerLevel;
+    expect(maxStats.dishPriceMult).toBeCloseTo(expectedDishPriceMult, 5);
+    expect(sortedRecipes[sortedRecipes.length - 1]!.sellPriceGold).toBeLessThanOrEqual(2500);
     expect(maxStats.cauldronBatchSize).toBe(1);
     expect(maxStats.cauldronBonusDishChance).toBeCloseTo(0.4, 5);
     expect(maxStats.maxCustomerQueue).toBe(10);
@@ -361,14 +376,44 @@ describe('Unified Smooth 38-Node Skill Tree, 1–8 Campaign Economy & v5 Migrati
     expect(loaded.lateTierNoticeSeen).toBe(false);
     expect(loaded.unlockedAchievements).toContain('candy_caverns_clear');
     expect(loaded.unlockedAchievements).not.toContain('its_pizza_time');
-    // Deleted duplicate nodes removed & refunded into currencies
+    // Deleted duplicate nodes removed & refunded into currencies (then compressed cleanly via v5->v6)
     expect(loaded.skillLevels['left_gourmet_multiplier']).toBeUndefined();
     expect(loaded.skillLevels['bottom_auto_bellows']).toBeUndefined();
-    expect(loaded.currencies.gold).toBeGreaterThan(9_999_999);
+    expect(loaded.currencies.gold).toBeGreaterThan(migrateGoldV5ToV6(9_999_999));
+    expect(loaded.currencies.gold).toBeLessThan(9_999_999);
     expect(loaded.currencies.greenGems).toBeGreaterThan(250);
     expect(loaded.currencies.redGems).toBeGreaterThan(40);
     // Kept node proportionally remapped (old 14/28 -> new 8/16)
     expect(loaded.skillLevels['top_sharp_spatula']).toBe(8);
+
+    // Case C: v5 -> v6 gold compression preserves early saves (<= 500G) 1:1 and compresses late saves monotonically
+    expect(migrateGoldV5ToV6(0)).toBe(0);
+    expect(migrateGoldV5ToV6(250)).toBe(250);
+    expect(migrateGoldV5ToV6(500)).toBe(500);
+    expect(migrateGoldV5ToV6(10_000)).toBeGreaterThan(500);
+    expect(migrateGoldV5ToV6(10_000)).toBeLessThan(10_000);
+    expect(migrateGoldV5ToV6(100_000_000)).toBeGreaterThan(migrateGoldV5ToV6(1_000_000));
+    expect(migrateGoldV5ToV6(100_000_000)).toBeLessThan(100_000);
+
+    const { storage: storageV5, store: storeV5 } = createMemoryStorage();
+    storeV5.set(
+      'test_v5_compress',
+      JSON.stringify({
+        ...loaded,
+        version: 5,
+        currencies: { gold: 50_000_000, greenGems: 123, redGems: 19 },
+        skillLevels: { top_sharp_spatula: 10, left_gourmet_pricing: 8 },
+      }),
+    );
+    const v5Mgr = new SaveManager('test_v5_compress', storageV5);
+    const v5Loaded = v5Mgr.load();
+    expect(v5Mgr.getLastLoadOutcome()).toBe('migrated');
+    expect(v5Loaded.version).toBe(SAVE_SCHEMA_VERSION);
+    expect(v5Loaded.currencies.gold).toBe(migrateGoldV5ToV6(50_000_000));
+    expect(v5Loaded.currencies.greenGems).toBe(123);
+    expect(v5Loaded.currencies.redGems).toBe(19);
+    expect(v5Loaded.skillLevels['top_sharp_spatula']).toBe(10);
+    expect(v5Loaded.skillLevels['left_gourmet_pricing']).toBe(8);
 
     const engine = new GameEngine(new SaveManager('test_v2_veteran', storage));
     const snap = engine.getSnapshot();

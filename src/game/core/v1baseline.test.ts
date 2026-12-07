@@ -466,7 +466,10 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     const maxed = engine.getSnapshot().effectiveStats;
     const pricingNode = SKILL_TREE_NODES.find((n) => n.id === 'left_gourmet_pricing')!;
     const fastPortalNode = SKILL_TREE_NODES.find((n) => n.id === 'right_fast_portal')!;
-    const expectedDishPriceMult = (1 + pricingNode.effect.valuePerLevel) ** pricingNode.maxLevel;
+    const expectedDishPriceMult =
+      pricingNode.effect.mode === 'compound'
+        ? (1 + pricingNode.effect.valuePerLevel) ** pricingNode.maxLevel
+        : 1 + pricingNode.maxLevel * pricingNode.effect.valuePerLevel;
     const expectedPortalQuotaMult = Math.max(
       0.75,
       1 - fastPortalNode.maxLevel * fastPortalNode.effect.valuePerLevel,
