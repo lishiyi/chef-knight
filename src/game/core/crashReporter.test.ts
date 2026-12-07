@@ -220,6 +220,18 @@ describe('CrashReporter', () => {
     });
     expect(failRes.ok).toBe(false);
     expect(failRes.status).toBe(502);
+
+    // Google Apps Script URLs use CORS-simple text/plain to avoid OPTIONS preflight
+    const gasFetch = vi.fn(async () => new Response('{"ok":true}', { status: 200 }));
+    const gasRes = await sendCrashReport(report, {
+      webhookUrl: 'https://script.google.com/macros/s/AKfycb_test/exec',
+      fetchImpl: gasFetch as unknown as typeof fetch,
+    });
+    expect(gasRes).toEqual({ ok: true, status: 200 });
+    const [, gasInit] = gasFetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect((gasInit.headers as Record<string, string>)['Content-Type']).toBe(
+      'text/plain;charset=utf-8',
+    );
   });
 
   it('builds a bounded GitHub Issue URL with title, diagnostics, and labels', () => {

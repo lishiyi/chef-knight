@@ -333,6 +333,15 @@ export function formatCrashReportJson(report: CrashReportPayload): string {
   return JSON.stringify(report, null, 2);
 }
 
+function isGoogleAppsScriptWebhook(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host === 'script.google.com' || host === 'script.googleusercontent.com';
+  } catch {
+    return false;
+  }
+}
+
 export async function sendCrashReport(
   report: CrashReportPayload,
   options: SendCrashReportOptions = {},
@@ -362,11 +371,18 @@ export async function sendCrashReport(
   const timer =
     controller && timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
 
+  // Google Apps Script Web Apps do not answer CORS preflight (OPTIONS).
+  // Sending text/plain keeps it a CORS-simple request while doPost(e) still parses JSON.
+  const contentType = isGoogleAppsScriptWebhook(webhookUrl)
+    ? 'text/plain;charset=utf-8'
+    : 'application/json';
+
   try {
     const res = await fetchFn(webhookUrl, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': contentType },
       body: JSON.stringify(payload),
+      redirect: 'follow',
       keepalive: true,
       ...(controller ? { signal: controller.signal } : {}),
     });
