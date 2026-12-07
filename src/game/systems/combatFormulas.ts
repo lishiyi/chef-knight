@@ -67,7 +67,7 @@ export function resolveWeaponHitGeometry(options: {
   if (weapon.visual.slashStyle === 'lance_thrust') {
     const extraArcDeg = Math.max(0, investedArcDeg - PLAYER_BASE_STATS.attackArcDeg);
     const refinedWidthBonus = isWeaponRefined ? 5 : 0;
-    const corridorHalfWidth = Math.round(26 + refinedWidthBonus + (extraArcDeg / 45) * 7);
+    const corridorHalfWidth = Math.round(26 + refinedWidthBonus + (extraArcDeg / 40) * 7.5);
     return {
       kind: 'corridor',
       range: effectiveRange,
@@ -189,7 +189,7 @@ export function computeEffectivePlayerCombatStats(options: {
   } else if (weapon.forceFullCircle) {
     const extraArcDeg = Math.max(0, investedArc - PLAYER_BASE_STATS.attackArcDeg);
     if (extraArcDeg > 0) {
-      const bonusPct = Math.min(0.135, (extraArcDeg / 45) * 0.022);
+      const bonusPct = Math.min(0.25, (extraArcDeg / 20) * 0.025);
       compactDmgMult = 1 + bonusPct;
     }
   }

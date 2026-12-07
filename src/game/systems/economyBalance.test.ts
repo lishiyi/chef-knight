@@ -227,6 +227,8 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
     ];
     const refinedOldIds = [
       'top_sharp_spatula',
+      'top_wide_sweep',
+      'top_quick_chop',
       'top_chef_fury',
       'top_signature_mastery',
       'right_mob_density',
@@ -266,8 +268,11 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
 
     // countAffordableSkills(levels, rich, false, false) MUST be 0 (no ghost badge for hidden/late-locked tiers!)
     expect(countAffordableSkills(levels, richCurrencies, false, false)).toBe(0);
-    // Once lateUnlocked = true (still Ch2), all 18 Ch2 targets (6 Ch2 nodes + 12 expanded growth nodes) become affordable!
-    expect(countAffordableSkills(levels, richCurrencies, true, false)).toBe(18);
+    // Once lateUnlocked = true (still Ch2), all Ch2 targets (6 Ch2 nodes + 14 expanded growth nodes) become affordable!
+    const expectedCh2Targets = SKILL_TREE_NODES.filter(
+      (n) => getGrandMaxLevel(n) > getBaseMaxLevel(n),
+    ).length;
+    expect(countAffordableSkills(levels, richCurrencies, true, false)).toBe(expectedCh2Targets);
 
     // Attempting to buy any inner-ring node or old refinement while lateUnlocked = false returns 'late_locked'
     for (const id of [...innerRingIds, ...refinedOldIds]) {
@@ -818,16 +823,12 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
     }
     for (const r of biomeSummaries) {
       if (r.bi === 0) {
-        // Biome 1 keeps its easier starter pacing (~7 runs)
+        // Biome 1 keeps its easier starter pacing (~8.4 runs)
         expect(r.avgRuns, `${r.id} avgRuns=${r.avgRuns.toFixed(2)}`).toBeGreaterThanOrEqual(6.0);
         expect(r.avgRuns, `${r.id} avgRuns=${r.avgRuns.toFixed(2)}`).toBeLessThanOrEqual(8.8);
-      } else if (r.bi === BIOMES.length - 1) {
-        // Final biome (Biome 8) takes slightly more runs without Master Spice extra spice drop scaling
-        expect(r.avgRuns, `${r.id} avgRuns=${r.avgRuns.toFixed(2)}`).toBeGreaterThanOrEqual(6.5);
-        expect(r.avgRuns, `${r.id} avgRuns=${r.avgRuns.toFixed(2)}`).toBeLessThanOrEqual(14.5);
       } else {
-        // Biomes 2-7 target ~7.5-9 runs with snappier enemy HP & balanced 0.42 base drop rate
-        expect(r.avgRuns, `${r.id} avgRuns=${r.avgRuns.toFixed(2)}`).toBeGreaterThanOrEqual(6.5);
+        // Biomes 2-8 target 9.0-11.0 avgRuns with uniform cross-biome enemy HP progression
+        expect(r.avgRuns, `${r.id} avgRuns=${r.avgRuns.toFixed(2)}`).toBeGreaterThanOrEqual(9.0);
         expect(r.avgRuns, `${r.id} avgRuns=${r.avgRuns.toFixed(2)}`).toBeLessThanOrEqual(11.0);
       }
       expect(r.zeroRuns, `${r.id} zero-buy runs`).toBe(0);
@@ -838,8 +839,8 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
     }
     const b2ToB8Avg =
       biomeSummaries.slice(1).reduce((sum, r) => sum + r.avgRuns, 0) / (biomeSummaries.length - 1);
-    expect(b2ToB8Avg, `B2-B8 mean avgRuns=${b2ToB8Avg.toFixed(2)}`).toBeGreaterThanOrEqual(7.0);
-    expect(b2ToB8Avg, `B2-B8 mean avgRuns=${b2ToB8Avg.toFixed(2)}`).toBeLessThanOrEqual(9.5);
+    expect(b2ToB8Avg, `B2-B8 mean avgRuns=${b2ToB8Avg.toFixed(2)}`).toBeGreaterThanOrEqual(9.0);
+    expect(b2ToB8Avg, `B2-B8 mean avgRuns=${b2ToB8Avg.toFixed(2)}`).toBeLessThanOrEqual(10.5);
   });
 
   it('keeps shared combatFormulas in 100% lockstep with live CombatSystem across all 6 weapons, blessings, and compact cone', () => {

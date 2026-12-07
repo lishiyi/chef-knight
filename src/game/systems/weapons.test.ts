@@ -470,7 +470,9 @@ describe('Phase 3A: 6-Weapon Equippable Arsenal & AI Balance Parity', () => {
     combat.syncPlayerStats(stats, 1, false, 1);
     const lanceGeom = combat.playerHitGeometry;
     expect(lanceGeom.kind).toBe('corridor');
-    expect(lanceGeom.corridorHalfWidth).toBe(37); // 26 + round(70 * 0.15) = 37px half-width
+    const wideSweepArc =
+      (SKILL_TREE_NODES.find((n) => n.id === 'top_wide_sweep')?.effect.valuePerLevel ?? 20) * 2;
+    expect(lanceGeom.corridorHalfWidth).toBe(Math.round(26 + (wideSweepArc / 40) * 7.5));
     // Target near the far tip inside the rectangular lane -> HIT
     expect(
       isCircleInWeaponGeometry({

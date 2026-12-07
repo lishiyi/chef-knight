@@ -395,7 +395,6 @@ export function computeEffectiveStats(
         break;
       case 'pickup_radius':
         pickupRadius += totalVal;
-        ingredientDropBonus += level * 0.03;
         break;
       case 'ingredient_drop_bonus':
         ingredientDropBonus += totalVal;

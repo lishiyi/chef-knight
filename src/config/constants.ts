@@ -64,7 +64,7 @@ export const ELITE_ENEMY_CONFIG = {
 /** Normal dungeon monster base ingredient drop probability (Golden Elites & Bosses always guarantee burst drops). */
 export const BASE_ENEMY_INGREDIENT_DROP_CHANCE = 0.42;
 /** Maximum normal monster single-orb drop probability from skills + blessings. */
-export const MAX_NORMAL_ENEMY_DROP_CHANCE = 0.72;
+export const MAX_NORMAL_ENEMY_DROP_CHANCE = 0.8;
 
 /** Base probability for a regular defeated monster to drop a dungeon Spice Bag. */
 export const BASE_ENEMY_SPICE_DROP_CHANCE = 0.025;

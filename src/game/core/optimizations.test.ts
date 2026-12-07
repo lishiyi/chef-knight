@@ -3,6 +3,7 @@ import {
   COMPACT_CONE_MAX_DEG,
   FIXED_TIMESTEP_SEC,
   INITIAL_RUN_DURATION_SEC,
+  PLAYER_BASE_STATS,
   SAVE_SCHEMA_VERSION,
 } from '@/config/constants';
 import { ENEMIES, SKILL_TREE_NODES } from '@/data';
@@ -249,7 +250,10 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     engine.maxAllSkills();
     engine.updateSettings({ compactCone: false });
     const rawStats = engine.getSnapshot().effectiveStats;
-    expect(rawStats.attackArcDeg).toBe(315);
+    const wideSweep = SKILL_TREE_NODES.find((n) => n.id === 'top_wide_sweep')!;
+    expect(rawStats.attackArcDeg).toBe(
+      PLAYER_BASE_STATS.attackArcDeg + wideSweep.maxLevel * wideSweep.effect.valuePerLevel,
+    );
     engine.updateSettings({ compactCone: true });
     expect(engine.getSnapshot().settings.compactCone).toBe(true);
     expect(COMPACT_CONE_MAX_DEG).toBe(210);

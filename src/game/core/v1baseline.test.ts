@@ -1,7 +1,7 @@
 import { existsSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { FIXED_TIMESTEP_SEC } from '@/config/constants';
+import { FIXED_TIMESTEP_SEC, PLAYER_BASE_STATS } from '@/config/constants';
 import {
   ACHIEVEMENTS,
   ART_ASSETS,
@@ -62,7 +62,10 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     // Max all skills -> 345° near-full-circle sweep, 129s run duration (Ch3 additive pacing), Master Chef + Grand Gastronomist + Celestial Culinary God
     engine.maxAllSkills();
     const maxed = engine.getSnapshot();
-    expect(maxed.effectiveStats.attackArcDeg).toBe(315);
+    const wideSweep = SKILL_TREE_NODES.find((n) => n.id === 'top_wide_sweep')!;
+    expect(maxed.effectiveStats.attackArcDeg).toBe(
+      PLAYER_BASE_STATS.attackArcDeg + wideSweep.maxLevel * wideSweep.effect.valuePerLevel,
+    );
     expect(maxed.effectiveStats.runDurationSec).toBe(129);
     expect(maxed.effectiveStats.goblinCookCount).toBe(2);
     expect(maxed.effectiveStats.goblinServerCount).toBe(3);
