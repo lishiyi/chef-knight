@@ -66,6 +66,7 @@ export class PlayerRenderer {
     shieldCharges: number = 0,
     feverRemainingSec: number = 0,
     equippedWeaponId: WeaponId = DEFAULT_WEAPON_ID,
+    equippedWeaponRefined: boolean = false,
   ): void {
     const { x, y, radius, aimAngleRad, isMoving } = player;
     const isSlashing =
@@ -206,7 +207,36 @@ export class PlayerRenderer {
         const weaponSize =
           equippedWeaponId === 'skewer_lance' ? 56 : equippedWeaponId === 'cast_iron_wok' ? 48 : 46;
         const holdDist = radius + 16 + thrustForwardPx;
-        if (cleaverTier >= 2 || equippedWeaponId === 'starlight_ladle') {
+        if (equippedWeaponRefined || feverRemainingSec > 0) {
+          const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * (feverRemainingSec > 0 ? 13 : 8));
+          const auraRgb =
+            feverRemainingSec > 0
+              ? weaponDef.visual.slashStyle === 'twin_flurry'
+                ? '56, 189, 248'
+                : weaponDef.visual.slashStyle === 'starlight_arc'
+                  ? '232, 121, 249'
+                  : '251, 146, 60'
+              : weaponDef.refinement.accentRgb;
+          ctx.fillStyle = `rgba(${auraRgb}, ${(0.28 + pulse * 0.16).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(holdDist, 0, weaponSize * (equippedWeaponRefined ? 0.52 : 0.46), 0, Math.PI * 2);
+          ctx.fill();
+          if (equippedWeaponRefined) {
+            ctx.strokeStyle = `rgba(${weaponDef.refinement.accentRgb}, ${(0.55 + pulse * 0.25).toFixed(2)})`;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.arc(holdDist, 0, weaponSize * 0.5, 0, Math.PI * 2);
+            ctx.stroke();
+            // Subtle orbiting 4-point refined sparkle around held weapon
+            const glintA = elapsedSec * 4.2;
+            const gx = holdDist + Math.cos(glintA) * (weaponSize * 0.48);
+            const gy = Math.sin(glintA) * (weaponSize * 0.48);
+            ctx.fillStyle = '#fef9c3';
+            ctx.beginPath();
+            ctx.arc(gx, gy, 2.4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (cleaverTier >= 2 || equippedWeaponId === 'starlight_ladle') {
           const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 9);
           ctx.fillStyle = `rgba(${weaponDef.visual.glowRgba}, ${(0.22 + pulse * 0.14).toFixed(2)})`;
           ctx.beginPath();

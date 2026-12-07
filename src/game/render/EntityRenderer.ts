@@ -175,6 +175,7 @@ export class EntityRenderer {
     shieldCharges: number = 0,
     feverRemainingSec: number = 0,
     equippedWeaponId: WeaponId = DEFAULT_WEAPON_ID,
+    equippedWeaponRefined: boolean = false,
   ): void {
     this.playerRenderer.drawPlayer(
       ctx,
@@ -191,6 +192,7 @@ export class EntityRenderer {
       shieldCharges,
       feverRemainingSec,
       equippedWeaponId,
+      equippedWeaponRefined,
     );
   }
 
@@ -263,6 +265,7 @@ export class EntityRenderer {
           payload.playerShieldCharges ?? 0,
           payload.feverRemainingSec ?? 0,
           payload.equippedWeaponId ?? DEFAULT_WEAPON_ID,
+          Boolean(payload.equippedWeaponRefined),
         );
       }
     }

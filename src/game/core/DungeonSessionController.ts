@@ -13,12 +13,15 @@ import {
   type BlessingId,
   type BossId,
   computeTrophyBonuses,
+  DAILY_FEATURED_WEAPON_MASTERY_MULT,
   ENEMIES_BY_ID,
   formatBlessingTitle,
   getCurrencySpriteUrl,
   getTrophyDropChance,
+  getWeaponByRefinementBossId,
   getWeaponDef,
   getWeaponMastery,
+  getWeaponRefinementDropChance,
   INGREDIENTS,
   NEUTRAL_BLESSING_MODIFIERS,
   rollBlessingChoices,
@@ -780,10 +783,12 @@ export class DungeonSessionController {
     if (offerBlessing) {
       const hp = this.ctx.combatSystem.playerHealth;
       const hpRatio = hp.max > 0 ? hp.current / hp.max : 1;
+      const equippedWeapon = getWeaponDef(this.ctx.saveData.equippedWeaponId);
       const choices = rollBlessingChoices({
         nextLayer,
         offeredIdsThisRun: this.ctx.runState.offeredBlessingIds,
         activeBlessingIds: new Set(this.ctx.runState.activeBlessings.map((b) => b.id)),
+        preferredBlessingIds: new Set(equippedWeapon.preferredBlessings),
         hpRatio,
       });
       for (const c of choices) {
@@ -879,6 +884,21 @@ export class DungeonSessionController {
         nextBestClear !== undefined
           ? { bestRunKills: nextBestKills, bestClearRemainingSec: nextBestClear }
           : { bestRunKills: nextBestKills };
+    }
+
+    // Daily Featured Weapon ("今日趁手神兵") first-run spice bounty once 10+ kills or biome cleared
+    if (
+      this.ctx.runState.featuredWeaponBonusActive &&
+      this.ctx.saveData.dailyFeaturedWeaponClaimedDay !== this.ctx.runState.featuredWeaponDay &&
+      (finalReason === 'biome_cleared' || this.ctx.runState.enemiesDefeated >= 10)
+    ) {
+      this.ctx.saveData.dailyFeaturedWeaponClaimedDay = this.ctx.runState.featuredWeaponDay;
+      this.ctx.saveData.seasoningBags += 1;
+      this.ctx.runState.spiceBagsCollected += 1;
+      const featuredDef = getWeaponDef(this.ctx.saveData.equippedWeaponId);
+      this.ctx.showNotice(
+        `🔥 今日趁手神兵「${featuredDef.nameZh}」首战赏金：额外获赠 +1 🌶️ 香料袋！`,
+      );
     }
 
     this.ctx.saveData.totalRunsCompleted += 1;
@@ -980,22 +1000,33 @@ export class DungeonSessionController {
       this.ctx.saveManager.markDirty();
     }
 
-    // Weapon Mastery persistent weighted kill counter (enemy = +1, boss = +10)
+    // Weapon Mastery persistent weighted kill counter (enemy = +1, boss = +10; +35% with Today's Featured Weapon)
     const equippedWeapon = getWeaponDef(this.ctx.saveData.equippedWeaponId);
     const prevWeaponKills = this.ctx.saveData.weaponKillCounts[equippedWeapon.id] ?? 0;
-    const weaponKillWeight = meta?.isBoss ? WEAPON_MASTERY_BOSS_KILL_WEIGHT : 1;
+    const baseKillWeight = meta?.isBoss ? WEAPON_MASTERY_BOSS_KILL_WEIGHT : 1;
+    let weaponKillWeight = baseKillWeight;
+    if (this.ctx.runState.featuredWeaponBonusActive) {
+      const rawGain =
+        baseKillWeight * DAILY_FEATURED_WEAPON_MASTERY_MULT + this.ctx.runState.masteryCarryFrac;
+      weaponKillWeight = Math.floor(rawGain);
+      this.ctx.runState.masteryCarryFrac = rawGain - weaponKillWeight;
+    }
     const nextWeaponKills = prevWeaponKills + weaponKillWeight;
     this.ctx.saveData.weaponKillCounts[equippedWeapon.id] = nextWeaponKills;
     this.ctx.saveManager.markDirty();
     const prevMasteryStars = getWeaponMastery(prevWeaponKills).stars;
     const nextMastery = getWeaponMastery(nextWeaponKills);
     if (nextMastery.stars > prevMasteryStars) {
+      this.ctx.combatSystem.setEquippedWeaponProgress(
+        nextWeaponKills,
+        (this.ctx.saveData.refinedWeapons[equippedWeapon.id] ?? 0) > 0,
+      );
       this.ctx.recomputeStats();
       const starsText = '★'.repeat(nextMastery.stars);
-      const bonusDetail =
-        nextMastery.stars === 3 ? '普攻伤害 +0.75% · 移速 +1.5%' : '普攻伤害 +0.75%';
+      const globalDetail =
+        nextMastery.stars === 3 ? '全局普攻 +0.75% · 移速 +1.5%' : '全局普攻 +0.75%';
       this.ctx.showNotice(
-        `${equippedWeapon.icon} 兵器精通提升！「${equippedWeapon.nameZh}」达成 ${starsText}（${bonusDetail}）`,
+        `${equippedWeapon.icon} 兵器精通提升！「${equippedWeapon.nameZh}」达成 ${starsText}（${globalDetail} · 专属 ${equippedWeapon.masteryPerStar.perStarDescZh}）`,
       );
       if (
         nextMastery.stars >= WEAPON_MASTERY_MAX_STARS &&
@@ -1118,8 +1149,86 @@ export class DungeonSessionController {
       });
     }
 
+    // Exclusive Boss Weapon Refinement Material Drop (4% base + 1% pity, guaranteed on 30th defeat).
+    // Mutually exclusive with Boss Trophy: when a refinement material drops, skip Boss Trophy roll this kill.
+    let bossDroppedRefinementMaterial = false;
+    if (meta?.isBoss) {
+      const bossId = meta.bossId ?? BIOME_BOSS_BY_BIOME.get(this.ctx.runState.biomeId)?.id;
+      const refinementWeapon = getWeaponByRefinementBossId(bossId);
+      if (
+        refinementWeapon &&
+        (this.ctx.saveData.weaponRefinementMaterials[refinementWeapon.id] ?? 0) === 0 &&
+        (this.ctx.saveData.refinedWeapons[refinementWeapon.id] ?? 0) === 0
+      ) {
+        const currentMiss = this.ctx.saveData.weaponRefinementPityCounts[refinementWeapon.id] ?? 0;
+        const dropChance = getWeaponRefinementDropChance(currentMiss);
+        if (Math.random() < dropChance) {
+          bossDroppedRefinementMaterial = true;
+          this.ctx.saveData.weaponRefinementMaterials[refinementWeapon.id] = 1;
+          this.ctx.saveData.weaponRefinementPityCounts[refinementWeapon.id] = 0;
+          this.ctx.saveManager.markDirty();
+          const sourceBoss = bossId ? BIOME_BOSSES_BY_ID.get(bossId) : undefined;
+          const refDef = refinementWeapon.refinement;
+          this.ctx.trophyToastSeq += 1;
+          this.ctx.trophyToast = {
+            id: this.ctx.trophyToastSeq,
+            trophyId: refDef.materialId,
+            nameZh: refDef.materialNameZh,
+            sourceNameZh: sourceBoss?.nameZh ?? '生态头领',
+            isBoss: true,
+            isNew: true,
+            kind: 'refinement',
+            weaponId: refinementWeapon.id,
+          };
+          this.ctx.trophyToastTimerSec = 4.6;
+          this.ctx.trophyFlashTimerSec = 0.9;
+          this.ctx.sound.play('result_victory');
+          this.ctx.sound.play('upgrade');
+          this.ctx.renderer.effects.spawnShockwave({
+            x: meta.x,
+            y: meta.y,
+            radius: 135,
+            color: '#fef08a',
+            durationSec: 0.45,
+          });
+          this.ctx.renderer.effects.spawnShockwave({
+            x: meta.x,
+            y: meta.y,
+            radius: 210,
+            color: '#f59e0b',
+            durationSec: 0.72,
+          });
+          this.ctx.renderer.effects.spawnBurst({
+            x: meta.x,
+            y: meta.y - 16,
+            color: '#fde047',
+            count: 36,
+            speed: 230,
+            size: 5.5,
+            lifeSec: 0.85,
+            shape: 'spark',
+          });
+          this.ctx.renderer.effects.spawnFloatingText({
+            x: meta.x,
+            y: meta.y - 76,
+            text: `✨ 精炼秘材「${refDef.materialNameZh}」！`,
+            color: '#fef08a',
+            isCrit: true,
+            durationSec: 1.85,
+          });
+          this.ctx.showNotice(
+            `✨ 获得精炼秘材「${refDef.materialNameZh}」！回厨房兵器架可精炼「${refinementWeapon.nameZh}」`,
+          );
+          this.ctx.markSnapshotDirty();
+        } else {
+          this.ctx.saveData.weaponRefinementPityCounts[refinementWeapon.id] = currentMiss + 1;
+          this.ctx.saveManager.markDirty();
+        }
+      }
+    }
+
     // Rare Monster/Boss Trophy Drop with hidden bad-luck protection (35th elite / 14th boss guaranteed)
-    if (meta?.isBoss || meta?.isElite) {
+    if (!bossDroppedRefinementMaterial && (meta?.isBoss || meta?.isElite)) {
       const sourceId = meta.isBoss
         ? (meta.bossId ?? BIOME_BOSS_BY_BIOME.get(this.ctx.runState.biomeId)?.id)
         : enemyDefId;

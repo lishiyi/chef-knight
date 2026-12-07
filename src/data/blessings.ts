@@ -777,10 +777,18 @@ export function rollBlessingChoices(options: {
   readonly nextLayer: 2 | 3 | 4;
   readonly offeredIdsThisRun: ReadonlySet<BlessingId>;
   readonly activeBlessingIds?: ReadonlySet<BlessingId>;
+  readonly preferredBlessingIds?: ReadonlySet<BlessingId>;
   readonly hpRatio: number;
   readonly rng?: () => number;
 }): OfferedBlessing[] {
-  const { nextLayer, offeredIdsThisRun, activeBlessingIds, hpRatio, rng = Math.random } = options;
+  const {
+    nextLayer,
+    offeredIdsThisRun,
+    activeBlessingIds,
+    preferredBlessingIds,
+    hpRatio,
+    rng = Math.random,
+  } = options;
   const categories: readonly BlessingCategory[] = ['offense', 'harvest', 'tempo'];
   const picks: OfferedBlessing[] = [];
   const chosenIds = new Set<BlessingId>();
@@ -817,11 +825,14 @@ export function rollBlessingChoices(options: {
         : BLESSINGS.filter((b) => b.category === cat && !chosenIds.has(b.id));
     if (pool.length === 0) continue;
 
-    // Slight survival weighting when HP < 75%, plus gentle synergy partner weighting
+    // Slight survival weighting when HP < 75%, gentle weapon affinity (1.45x), plus synergy partner weighting
     const weighted = pool.map((b) => {
       let w = 1;
       if (hpRatio < 0.75 && (b.id === 'blessing_warm_broth' || b.id === 'blessing_iron_apron')) {
         w *= 2.0;
+      }
+      if (preferredBlessingIds?.has(b.id)) {
+        w *= 1.45;
       }
       if (partnerBoostIds.has(b.id)) {
         w *= 2.8;

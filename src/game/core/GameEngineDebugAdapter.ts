@@ -2,11 +2,13 @@ import {
   aggregateRunBlessings,
   areAllRecipesMaxMastered,
   areAllTrophiesCollected,
+  BIOME_BOSSES_BY_ID,
   BIOMES,
   BIOMES_BY_ID,
   CRITIC_STAY_DAYS,
   type CurrencyType,
   computeTrophyBonuses,
+  getWeaponDef,
   INGREDIENTS_BY_ID,
   type OfferedBlessing,
   RECIPES,
@@ -16,6 +18,8 @@ import {
   SKILL_TREE_NODES,
   TROPHIES_BY_ID,
   WEAPONS,
+  WEAPONS_BY_ID,
+  type WeaponId,
 } from '@/data';
 import type { DungeonCurioKind } from './DungeonEntities';
 import type { EngineControllerContext } from './EngineTypes';
@@ -34,10 +38,12 @@ export class GameEngineDebugAdapter {
     const nextLayer = Math.min(4, Math.max(2, this.ctx.runState.layerIndex + 1)) as 2 | 3 | 4;
     const hp = this.ctx.combatSystem.playerHealth;
     const hpRatio = hp.max > 0 ? hp.current / hp.max : 1;
+    const equippedWeapon = getWeaponDef(this.ctx.saveData.equippedWeaponId);
     const choices = rollBlessingChoices({
       nextLayer,
       offeredIdsThisRun: this.ctx.runState.offeredBlessingIds,
       activeBlessingIds: new Set(this.ctx.runState.activeBlessings.map((b) => b.id)),
+      preferredBlessingIds: new Set(equippedWeapon.preferredBlessings),
       hpRatio,
     });
     for (const c of choices) {
@@ -221,6 +227,31 @@ export class GameEngineDebugAdapter {
       isBoss: trophy.sourceKind === 'boss',
       isNew,
       ...(biomeSetCompletedNameZh ? { biomeSetCompletedNameZh } : {}),
+    };
+    this.ctx.trophyToastTimerSec = 4.6;
+    this.ctx.trophyFlashTimerSec = 0.9;
+    this.ctx.saveManager.save(this.ctx.saveData);
+    this.ctx.markSnapshotDirty();
+    this.ctx.flushSnapshotNow();
+    return true;
+  }
+
+  grantDebugRefinementMaterial(weaponId: WeaponId): boolean {
+    const weapon = WEAPONS_BY_ID.get(weaponId);
+    if (!weapon) return false;
+    this.ctx.saveData.weaponRefinementMaterials[weapon.id] = 1;
+    this.ctx.saveData.weaponRefinementPityCounts[weapon.id] = 0;
+    const sourceBoss = BIOME_BOSSES_BY_ID.get(weapon.refinement.dropBossId);
+    this.ctx.trophyToastSeq += 1;
+    this.ctx.trophyToast = {
+      id: this.ctx.trophyToastSeq,
+      trophyId: weapon.refinement.materialId,
+      nameZh: weapon.refinement.materialNameZh,
+      sourceNameZh: sourceBoss?.nameZh ?? '生态头领',
+      isBoss: true,
+      isNew: true,
+      kind: 'refinement',
+      weaponId: weapon.id,
     };
     this.ctx.trophyToastTimerSec = 4.6;
     this.ctx.trophyFlashTimerSec = 0.9;

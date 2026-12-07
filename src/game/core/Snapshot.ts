@@ -13,6 +13,7 @@ import type {
   OfferedBlessing,
   SignatureSkillId,
   TrophyBonusTotals,
+  WeaponActiveMasteryBonus,
   WeaponId,
   WeaponMasteryBonusTotals,
 } from '@/data';
@@ -121,6 +122,9 @@ export interface TrophyToastSnapshot {
   readonly isBoss: boolean;
   readonly isNew: boolean;
   readonly biomeSetCompletedNameZh?: string;
+  /** 'refinement' reuses the exact golden trophy celebration banner/flash for Boss refinement materials. */
+  readonly kind?: 'trophy' | 'refinement';
+  readonly weaponId?: WeaponId;
 }
 
 export interface SynergyToastSnapshot {
@@ -357,6 +361,12 @@ export interface ReadonlyGameSnapshot {
   readonly recipeCookCounts: Readonly<Record<string, number>>;
   readonly weaponKillCounts: Readonly<Record<string, number>>;
   readonly weaponMasteryBonuses: WeaponMasteryBonusTotals;
+  readonly activeWeaponMasteryBonus: WeaponActiveMasteryBonus;
+  readonly weaponRefinementMaterials: Readonly<Record<string, number>>;
+  readonly weaponRefinementPityCounts: Readonly<Record<string, number>>;
+  readonly refinedWeapons: Readonly<Record<string, number>>;
+  readonly dailyFeaturedWeaponId: WeaponId | null;
+  readonly dailyFeaturedWeaponClaimed: boolean;
   readonly controlMode: ControlMode;
   readonly autoAttack: boolean;
   readonly lastInputKind: InputDeviceKind;

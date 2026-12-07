@@ -44,9 +44,16 @@ export function resolveWeaponHitGeometry(options: {
   readonly effectiveRange: number;
   readonly investedArcDeg: number;
   readonly forceFullCircleOverride?: boolean;
+  readonly isWeaponRefined?: boolean;
 }): WeaponHitGeometry {
-  const { weapon, effectiveArcDeg, effectiveRange, investedArcDeg, forceFullCircleOverride } =
-    options;
+  const {
+    weapon,
+    effectiveArcDeg,
+    effectiveRange,
+    investedArcDeg,
+    forceFullCircleOverride,
+    isWeaponRefined = false,
+  } = options;
 
   if (forceFullCircleOverride || weapon.forceFullCircle || effectiveArcDeg >= 355) {
     return {
@@ -59,7 +66,8 @@ export function resolveWeaponHitGeometry(options: {
 
   if (weapon.visual.slashStyle === 'lance_thrust') {
     const extraArcDeg = Math.max(0, investedArcDeg - PLAYER_BASE_STATS.attackArcDeg);
-    const corridorHalfWidth = Math.round(26 + (extraArcDeg / 45) * 7);
+    const refinedWidthBonus = isWeaponRefined ? 5 : 0;
+    const corridorHalfWidth = Math.round(26 + refinedWidthBonus + (extraArcDeg / 45) * 7);
     return {
       kind: 'corridor',
       range: effectiveRange,
@@ -136,6 +144,14 @@ export function computeEffectivePlayerCombatStats(options: {
   readonly compactCone?: boolean;
   readonly damageDebugMult?: number;
   readonly weaponMasteryDamageBonusPct?: number;
+  /** Equipped-weapon-specific mastery damage bonus % (basic-attack-only). */
+  readonly weaponActiveMasteryDamagePct?: number;
+  /** Equipped-weapon-specific mastery range bonus px (basic-attack-only). */
+  readonly weaponActiveMasteryRangePx?: number;
+  /** Equipped-weapon-specific mastery arc bonus deg (basic-attack-only). */
+  readonly weaponActiveMasteryArcDeg?: number;
+  /** Whether the equipped weapon has completed Boss-material Refinement awakening. */
+  readonly isWeaponRefined?: boolean;
 }): EffectiveCombatNumbers {
   const {
     stats,
@@ -145,10 +161,14 @@ export function computeEffectivePlayerCombatStats(options: {
     compactCone = false,
     damageDebugMult = 1,
     weaponMasteryDamageBonusPct = 0,
+    weaponActiveMasteryDamagePct = 0,
+    weaponActiveMasteryRangePx = 0,
+    weaponActiveMasteryArcDeg = 0,
+    isWeaponRefined = false,
   } = options;
 
   const isCorridorWeapon = weapon.visual.slashStyle === 'lance_thrust';
-  const investedArc = stats.attackArcDeg + blessings.arcBonusDeg;
+  const investedArc = stats.attackArcDeg + blessings.arcBonusDeg + weaponActiveMasteryArcDeg;
 
   let effectiveArc = weapon.forceFullCircle
     ? 360
@@ -174,7 +194,8 @@ export function computeEffectivePlayerCombatStats(options: {
     }
   }
 
-  const masteryDamageMult = 1 + Math.max(0, weaponMasteryDamageBonusPct);
+  const masteryDamageMult =
+    1 + Math.max(0, weaponMasteryDamageBonusPct) + Math.max(0, weaponActiveMasteryDamagePct);
   const damage = Math.max(
     1,
     Math.round(
@@ -205,7 +226,11 @@ export function computeEffectivePlayerCombatStats(options: {
 
   const attackRange = Math.max(
     52,
-    stats.attackRange + compactRangeBonus + blessings.rangeBonusPx + weapon.rangeDeltaPx,
+    stats.attackRange +
+      compactRangeBonus +
+      blessings.rangeBonusPx +
+      weapon.rangeDeltaPx +
+      weaponActiveMasteryRangePx,
   );
 
   const hitGeometry = resolveWeaponHitGeometry({
@@ -213,6 +238,7 @@ export function computeEffectivePlayerCombatStats(options: {
     effectiveArcDeg: effectiveArc,
     effectiveRange: attackRange,
     investedArcDeg: investedArc,
+    isWeaponRefined,
   });
 
   return {

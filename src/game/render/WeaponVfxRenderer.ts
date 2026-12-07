@@ -222,7 +222,10 @@ export class WeaponVfxRenderer {
       const alpha = (1 - t) * (1 - t * 0.35);
       const weapon = getWeaponDef(slash.weaponId);
       const style = weapon.visual.slashStyle;
-      const glow = weapon.visual.glowRgba;
+      const isRefined = Boolean(slash.isRefined);
+      const isFever = Boolean(slash.isFever);
+      const glow = isRefined ? weapon.refinement.accentRgb : weapon.visual.glowRgba;
+      const accentColor = weapon.refinement.accentColor;
       const halfArcRad = (slash.arcDeg * Math.PI) / 180 / 2;
       const startAngle = slash.aimAngleRad - halfArcRad;
       const endAngle = slash.aimAngleRad + halfArcRad;
@@ -234,7 +237,75 @@ export class WeaponVfxRenderer {
       ctx.save();
       ctx.globalAlpha = alpha;
 
-      // 1. Searing Skewer Lance: exact WYSIWYG rectangular piercing corridor + 3 sonic thrust rings + sweet-spot star
+      // 0a. Refined Skewer Lance sweet-spot 8-point blazing star burst at farthest target
+      if (slash.refinedProcKind === 'lance_spark_burst') {
+        const ix = slash.impactX ?? slash.x + Math.cos(slash.aimAngleRad) * 90;
+        const iy = slash.impactY ?? slash.y + Math.sin(slash.aimAngleRad) * 90;
+        const burstR = slash.range * (0.55 + 0.55 * t);
+        ctx.beginPath();
+        ctx.arc(ix, iy, burstR, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.24)';
+        ctx.fill();
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 3.2 * (1 - t * 0.45);
+        ctx.stroke();
+
+        // 8-point blazing sunburst star
+        ctx.beginPath();
+        for (let k = 0; k < 16; k += 1) {
+          const r = k % 2 === 0 ? burstR * 0.95 : burstR * 0.34;
+          const a = (k * Math.PI) / 8 + t * 0.5;
+          const sx = ix + Math.cos(a) * r;
+          const sy = iy + Math.sin(a) * r;
+          if (k === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(255, 251, 235, 0.85)';
+        ctx.fill();
+        ctx.restore();
+        continue;
+      }
+
+      // 0b. Refined Butcher Cleaver molten ground-cleave fissure along aim axis
+      if (slash.refinedProcKind === 'cleaver_fissure') {
+        const reach = slash.range * (0.78 + 0.25 * t);
+        const ux = Math.cos(slash.aimAngleRad);
+        const uy = Math.sin(slash.aimAngleRad);
+        const px = -uy;
+        const py = ux;
+        ctx.beginPath();
+        ctx.moveTo(slash.x + ux * 16, slash.y + uy * 16);
+        ctx.lineTo(slash.x + ux * (reach * 0.36) + px * 7, slash.y + uy * (reach * 0.36) + py * 7);
+        ctx.lineTo(slash.x + ux * (reach * 0.66) - px * 6, slash.y + uy * (reach * 0.66) - py * 6);
+        ctx.lineTo(slash.x + ux * reach, slash.y + uy * reach);
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 10 * (1 - t * 0.45);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 3.6 * (1 - t * 0.5);
+        ctx.stroke();
+
+        // Cross impact burst at fissure tip
+        const tipX = slash.x + ux * reach;
+        const tipY = slash.y + uy * reach;
+        const cr = (14 + t * 8) * (1 - t * 0.35);
+        ctx.strokeStyle = '#fff1f2';
+        ctx.lineWidth = 3.2 * (1 - t * 0.45);
+        ctx.beginPath();
+        ctx.moveTo(tipX - cr, tipY - cr * 0.7);
+        ctx.lineTo(tipX + cr, tipY + cr * 0.7);
+        ctx.moveTo(tipX + cr, tipY - cr * 0.7);
+        ctx.lineTo(tipX - cr, tipY + cr * 0.7);
+        ctx.stroke();
+        ctx.restore();
+        continue;
+      }
+
+      // 1. Searing Skewer Lance: exact WYSIWYG rectangular piercing corridor (Trident Blaze when Refined)
       if (isCorridor && !slash.isWeaponProc) {
         const halfW = Math.max(18, slash.corridorHalfWidth ?? 24);
         const reach = slash.range * (0.88 + 0.14 * t);
@@ -243,12 +314,12 @@ export class WeaponVfxRenderer {
 
         // Sleek rounded capsule corridor wake matching exact hitbox width
         const capR = Math.min(halfW, 18);
-        ctx.fillStyle = `rgba(${glow}, 0.14)`;
+        ctx.fillStyle = `rgba(${glow}, ${isRefined ? 0.19 : 0.14})`;
         this.h.fillRoundedRect(ctx, 2, -halfW, Math.max(12, reach - 2), halfW * 2, capR);
 
         // Sweet-spot (62%..100%) blazing gold zone highlight
         const sweetX = reach * 0.62;
-        ctx.fillStyle = 'rgba(254, 240, 138, 0.24)';
+        ctx.fillStyle = isRefined ? 'rgba(254, 240, 138, 0.32)' : 'rgba(254, 240, 138, 0.24)';
         this.h.fillRoundedRect(
           ctx,
           sweetX,
@@ -259,26 +330,39 @@ export class WeaponVfxRenderer {
         );
 
         // Sharp golden spear tip core tapering to tip
-        const coreH = halfW * (0.62 * (1 - t * 0.35));
+        const coreH = halfW * ((isRefined ? 0.72 : 0.62) * (1 - t * 0.35));
         ctx.beginPath();
         ctx.moveTo(6, -coreH);
         ctx.lineTo(reach, 0);
         ctx.lineTo(6, coreH);
         ctx.closePath();
-        ctx.fillStyle = 'rgba(255, 251, 235, 0.78)';
+        ctx.fillStyle = isFever ? 'rgba(254, 215, 170, 0.88)' : 'rgba(255, 251, 235, 0.78)';
         ctx.fill();
 
-        // Crisp center lance line
-        ctx.strokeStyle = weapon.visual.primaryColor;
-        ctx.lineWidth = 3.2 * (1 - t * 0.4);
+        // Crisp center lance line (+ dual flanking flame prongs when Refined!)
+        ctx.strokeStyle = isFever ? '#fb923c' : weapon.visual.primaryColor;
+        ctx.lineWidth = (isRefined ? 4.0 : 3.2) * (1 - t * 0.4);
         ctx.beginPath();
         ctx.moveTo(10, 0);
         ctx.lineTo(reach, 0);
         ctx.stroke();
 
+        if (isRefined) {
+          const prongY = halfW * 0.54;
+          const prongReach = reach * 0.9;
+          ctx.strokeStyle = isFever ? '#fde047' : '#fb923c';
+          ctx.lineWidth = 2.6 * (1 - t * 0.42);
+          ctx.beginPath();
+          ctx.moveTo(16, -prongY);
+          ctx.lineTo(prongReach, -prongY * 0.55);
+          ctx.moveTo(16, prongY);
+          ctx.lineTo(prongReach, prongY * 0.55);
+          ctx.stroke();
+        }
+
         // 3 expanding sonic thrust rings along the corridor axis
-        ctx.strokeStyle = weapon.visual.secondaryColor;
-        ctx.lineWidth = 2.0 * (1 - t * 0.45);
+        ctx.strokeStyle = isFever ? '#f97316' : weapon.visual.secondaryColor;
+        ctx.lineWidth = (isRefined ? 2.5 : 2.0) * (1 - t * 0.45);
         for (let rIdx = 0; rIdx < 3; rIdx += 1) {
           const rx = reach * (0.32 + rIdx * 0.25 + t * 0.08);
           if (rx > reach) continue;
@@ -288,59 +372,88 @@ export class WeaponVfxRenderer {
           ctx.stroke();
         }
 
-        // Sweet-spot 4-point flash star near the spearhead
+        // Sweet-spot 4-point (or 8-point when Refined) flash star near the spearhead
         const starX = reach * 0.88;
-        const sr = (11 + t * 5) * (1 - t * 0.3);
+        const sr = ((isRefined ? 14 : 11) + t * 5) * (1 - t * 0.3);
+        const spikes = isRefined ? 16 : 8;
         ctx.beginPath();
-        ctx.moveTo(starX, -sr);
-        ctx.lineTo(starX + sr * 0.32, -sr * 0.32);
-        ctx.lineTo(starX + sr, 0);
-        ctx.lineTo(starX + sr * 0.32, sr * 0.32);
-        ctx.lineTo(starX, sr);
-        ctx.lineTo(starX - sr * 0.32, sr * 0.32);
-        ctx.lineTo(starX - sr, 0);
-        ctx.lineTo(starX - sr * 0.32, -sr * 0.32);
+        for (let k = 0; k < spikes; k += 1) {
+          const r = k % 2 === 0 ? sr : sr * 0.34;
+          const a = (k * Math.PI * 2) / spikes;
+          const sx = starX + Math.cos(a) * r;
+          const sy = Math.sin(a) * r;
+          if (k === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
         ctx.closePath();
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = isFever ? '#fef08a' : '#ffffff';
         ctx.fill();
 
         ctx.restore();
         continue;
       }
 
-      // 2. Volcanic Cast-Iron Wok (or 360° Blazing Whirlwind / Whisk Cyclone): expanding multi-ring shockwave + embers
+      // 2. Volcanic Cast-Iron Wok (or 360° Blazing Whirlwind / Whisk Twin Cyclone / Wok Aftershock)
       if (slash.arcDeg >= 355 || style === 'wok_ring') {
         const ringR = outerRadius;
+        const isTwinCyclone = slash.refinedProcKind === 'whisk_twin_cyclone';
+        const isWokAftershock = slash.refinedProcKind === 'wok_aftershock';
         ctx.beginPath();
         ctx.arc(slash.x, slash.y, ringR, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(${glow}, ${slash.isWeaponProc ? 0.16 : 0.13})`;
+        ctx.fillStyle = `rgba(${glow}, ${slash.isWeaponProc ? 0.18 : isRefined ? 0.16 : 0.13})`;
         ctx.fill();
 
         ctx.beginPath();
         ctx.arc(slash.x, slash.y, ringR, 0, Math.PI * 2);
-        ctx.strokeStyle = weapon.visual.primaryColor;
-        ctx.lineWidth = 5.0 * (1 - t * 0.45);
+        ctx.strokeStyle = isFever
+          ? '#fde047'
+          : isRefined
+            ? accentColor
+            : weapon.visual.primaryColor;
+        ctx.lineWidth = (isRefined || isWokAftershock ? 6.2 : 5.0) * (1 - t * 0.45);
         ctx.stroke();
 
-        // Inner swirling shock ring
+        // Inner swirling shock ring (counter-rotating dual vortex when Refined!)
         const innerR = ringR * (0.64 + 0.16 * t);
         ctx.beginPath();
         ctx.arc(slash.x, slash.y, innerR, 0, Math.PI * 2);
-        ctx.strokeStyle = weapon.visual.secondaryColor;
-        ctx.lineWidth = 2.6 * (1 - t * 0.4);
-        ctx.setLineDash([12, 8]);
+        ctx.strokeStyle = isTwinCyclone ? '#e0f2fe' : weapon.visual.secondaryColor;
+        ctx.lineWidth = (isRefined ? 3.4 : 2.6) * (1 - t * 0.4);
+        ctx.setLineDash(isTwinCyclone ? [16, 6] : [12, 8]);
         ctx.stroke();
         ctx.setLineDash([]);
 
+        if (isRefined && (style === 'wok_ring' || isTwinCyclone)) {
+          // Refined Wok: white-hot inner flame core + 4 cardinal wok-flame tongues; Refined Whisk: double counter-cyclone ring
+          const coreR = ringR * (isTwinCyclone ? 0.82 : 0.44 + 0.14 * t);
+          ctx.beginPath();
+          ctx.arc(slash.x, slash.y, coreR, 0, Math.PI * 2);
+          ctx.strokeStyle = isTwinCyclone ? '#7dd3fc' : '#fffbeb';
+          ctx.lineWidth = 2.4 * (1 - t * 0.45);
+          ctx.stroke();
+
+          if (style === 'wok_ring') {
+            ctx.strokeStyle = isFever ? '#fef08a' : '#fdba74';
+            ctx.lineWidth = 3.6 * (1 - t * 0.45);
+            ctx.lineCap = 'round';
+            for (let q = 0; q < 4; q += 1) {
+              const qa = slash.aimAngleRad + (q * Math.PI) / 2 + t * 0.55;
+              ctx.beginPath();
+              ctx.arc(slash.x, slash.y, ringR + 4, qa - 0.22, qa + 0.22);
+              ctx.stroke();
+            }
+          }
+        }
+
         // Rotating ember / wind ticks around the perimeter
-        const tickCount = style === 'twin_flurry' ? 6 : 8;
-        const spin = t * 1.4 + slash.aimAngleRad;
-        ctx.strokeStyle = '#fffbeb';
-        ctx.lineWidth = 2.0 * (1 - t * 0.4);
+        const tickCount = isTwinCyclone ? 10 : style === 'twin_flurry' ? 6 : isRefined ? 12 : 8;
+        const spin = (isTwinCyclone ? -t * 2.4 : t * 1.4) + slash.aimAngleRad;
+        ctx.strokeStyle = isFever ? '#fef08a' : '#fffbeb';
+        ctx.lineWidth = (isRefined ? 2.5 : 2.0) * (1 - t * 0.4);
         for (let k = 0; k < tickCount; k += 1) {
           const a = spin + (k * Math.PI * 2) / tickCount;
           ctx.beginPath();
-          ctx.arc(slash.x, slash.y, ringR - 5, a, a + 0.24);
+          ctx.arc(slash.x, slash.y, ringR - 5, a, a + 0.26);
           ctx.stroke();
         }
         ctx.restore();
@@ -353,24 +466,32 @@ export class WeaponVfxRenderer {
       ctx.moveTo(slash.x, slash.y);
       ctx.arc(slash.x, slash.y, outerRadius, startAngle, endAngle);
       ctx.closePath();
-      ctx.fillStyle = `rgba(${glow}, ${slash.isWeaponProc ? 0.2 : 0.14})`;
+      ctx.fillStyle = `rgba(${glow}, ${slash.isWeaponProc ? 0.22 : isRefined ? 0.17 : 0.14})`;
       ctx.fill();
 
       if (style === 'heavy_cleave') {
-        // Mithril Butcher Cleaver: thick serrated crimson blade band + bold center ground-cleave crack & sparks
+        // Mithril Butcher Cleaver: thick serrated crimson blade band (crimson-gold dual edge when Refined)
         ctx.beginPath();
         ctx.arc(slash.x, slash.y, outerRadius, startAngle, endAngle);
-        ctx.strokeStyle = weapon.visual.secondaryColor;
-        ctx.lineWidth = 9.5 * (1 - t * 0.42);
+        ctx.strokeStyle = isFever ? '#fb923c' : weapon.visual.secondaryColor;
+        ctx.lineWidth = (isRefined ? 11.5 : 9.5) * (1 - t * 0.42);
         ctx.lineCap = 'butt';
         ctx.stroke();
 
         ctx.beginPath();
         ctx.arc(slash.x, slash.y, outerRadius - 3.5, startAngle, endAngle);
-        ctx.strokeStyle = '#fff1f2';
-        ctx.lineWidth = 3.2 * (1 - t * 0.45);
+        ctx.strokeStyle = isRefined ? '#fde047' : '#fff1f2';
+        ctx.lineWidth = (isRefined ? 4.2 : 3.2) * (1 - t * 0.45);
         ctx.lineCap = 'round';
         ctx.stroke();
+
+        if (isRefined) {
+          ctx.beginPath();
+          ctx.arc(slash.x, slash.y, outerRadius - 12, startAngle + 0.06, endAngle - 0.06);
+          ctx.strokeStyle = '#fff1f2';
+          ctx.lineWidth = 2.4 * (1 - t * 0.45);
+          ctx.stroke();
+        }
 
         // Forward heavy chop cleave fissure along aim axis
         const ux = Math.cos(slash.aimAngleRad);
@@ -388,30 +509,30 @@ export class WeaponVfxRenderer {
           slash.y + uy * (outerRadius * 0.82) - py * 4,
         );
         ctx.lineTo(slash.x + ux * (outerRadius + 4), slash.y + uy * (outerRadius + 4));
-        ctx.strokeStyle = '#fecaca';
-        ctx.lineWidth = 3.4 * (1 - t * 0.5);
+        ctx.strokeStyle = isRefined ? '#fef08a' : '#fecaca';
+        ctx.lineWidth = (isRefined ? 4.2 : 3.4) * (1 - t * 0.5);
         ctx.stroke();
 
         // Heavy impact spark wedges along the rim
-        ctx.fillStyle = '#fde047';
-        for (let s = -1; s <= 1; s += 1) {
-          const sa = slash.aimAngleRad + s * halfArcRad * 0.55;
+        ctx.fillStyle = isFever ? '#fffbeb' : '#fde047';
+        const sparkBound = isRefined ? 2 : 1;
+        for (let s = -sparkBound; s <= sparkBound; s += 1) {
+          const sa = slash.aimAngleRad + s * halfArcRad * (isRefined ? 0.36 : 0.55);
           const sx = slash.x + Math.cos(sa) * (outerRadius + 3 + t * 8);
           const sy = slash.y + Math.sin(sa) * (outerRadius + 3 + t * 8);
           ctx.beginPath();
-          ctx.arc(sx, sy, 2.8 * (1 - t * 0.4), 0, Math.PI * 2);
+          ctx.arc(sx, sy, (isRefined ? 3.4 : 2.8) * (1 - t * 0.4), 0, Math.PI * 2);
           ctx.fill();
         }
       } else if (style === 'twin_flurry') {
-        // Gale Twin Whisks: crisp alternating crossed twin-blade ribbons inside the cone
+        // Gale Twin Whisks: crisp alternating crossed twin-blade ribbons (triple storm arcs when Refined)
         const flip = slash.swingFlip ?? 1;
         const midAngle = slash.aimAngleRad + flip * halfArcRad * 0.14;
         const subSpan = halfArcRad * 0.88;
-        // Primary whip arc
         ctx.beginPath();
         ctx.arc(slash.x, slash.y, outerRadius, midAngle - subSpan, midAngle + subSpan);
-        ctx.strokeStyle = weapon.visual.primaryColor;
-        ctx.lineWidth = 4.2 * (1 - t * 0.45);
+        ctx.strokeStyle = isFever ? '#e0f2fe' : weapon.visual.primaryColor;
+        ctx.lineWidth = (isRefined ? 5.2 : 4.2) * (1 - t * 0.45);
         ctx.lineCap = 'round';
         ctx.stroke();
 
@@ -426,33 +547,58 @@ export class WeaponVfxRenderer {
           slash.aimAngleRad + flip * halfArcRad * 0.72,
           flip < 0,
         );
-        ctx.strokeStyle = '#e0f2fe';
-        ctx.lineWidth = 2.8 * (1 - t * 0.5);
+        ctx.strokeStyle = isFever ? '#fef08a' : '#e0f2fe';
+        ctx.lineWidth = (isRefined ? 3.5 : 2.8) * (1 - t * 0.5);
         ctx.stroke();
 
+        // Refined 3rd gale afterimage ribbon
+        if (isRefined) {
+          ctx.beginPath();
+          ctx.arc(
+            slash.x - Math.cos(slash.aimAngleRad) * 6,
+            slash.y - Math.sin(slash.aimAngleRad) * 6,
+            outerRadius * 0.9,
+            startAngle + 0.04,
+            endAngle - 0.04,
+          );
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 2.6 * (1 - t * 0.45);
+          ctx.stroke();
+        }
+
         // Wind speed streaks
-        ctx.strokeStyle = weapon.visual.secondaryColor;
+        ctx.strokeStyle = isFever ? '#fde047' : weapon.visual.secondaryColor;
         ctx.lineWidth = 1.6 * (1 - t * 0.45);
         ctx.beginPath();
         ctx.arc(slash.x, slash.y, outerRadius - 12, startAngle + 0.08, endAngle - 0.08);
         ctx.stroke();
       } else if (style === 'starlight_arc') {
-        // Starlight Imperial Ladle: luminous purple-gold nebula ribbon + twinkling 4-point star dust
+        // Starlight Imperial Ladle: luminous purple-gold nebula ribbon (dual galaxy cascade when Refined)
+        const isCascade = slash.refinedProcKind === 'starlight_cascade';
         ctx.beginPath();
         ctx.arc(slash.x, slash.y, outerRadius, startAngle, endAngle);
-        ctx.strokeStyle = weapon.visual.primaryColor;
-        ctx.lineWidth = (slash.isWeaponProc ? 6.5 : 5.0) * (1 - t * 0.4);
+        ctx.strokeStyle = isFever ? '#fef08a' : weapon.visual.primaryColor;
+        ctx.lineWidth =
+          (isCascade ? 8.2 : slash.isWeaponProc ? 6.5 : isRefined ? 6.2 : 5.0) * (1 - t * 0.4);
         ctx.lineCap = 'round';
         ctx.stroke();
 
         ctx.beginPath();
         ctx.arc(slash.x, slash.y, outerRadius - 7, startAngle, endAngle);
         ctx.strokeStyle = weapon.visual.secondaryColor;
-        ctx.lineWidth = 2.6 * (1 - t * 0.45);
+        ctx.lineWidth = (isRefined ? 3.4 : 2.6) * (1 - t * 0.45);
         ctx.stroke();
 
-        // 5 twinkling 4-point gold stars scattered along the arc
-        const starCount = slash.isWeaponProc ? 7 : 5;
+        if (isRefined) {
+          ctx.beginPath();
+          ctx.arc(slash.x, slash.y, outerRadius - 15, startAngle + 0.06, endAngle - 0.06);
+          ctx.strokeStyle = isCascade ? '#f0abfc' : '#c084fc';
+          ctx.lineWidth = 2.4 * (1 - t * 0.45);
+          ctx.stroke();
+        }
+
+        // Twinkling 4-point gold stars scattered along the arc
+        const starCount = isCascade ? 9 : slash.isWeaponProc ? 7 : isRefined ? 7 : 5;
         ctx.fillStyle = '#fef9c3';
         for (let i = 0; i < starCount; i += 1) {
           const frac = (i + 0.5) / starCount;
@@ -460,7 +606,7 @@ export class WeaponVfxRenderer {
           const r = outerRadius - (i % 2 === 0 ? 3 : 13);
           const sx = slash.x + Math.cos(a) * r;
           const sy = slash.y + Math.sin(a) * r;
-          const sr = (i % 2 === 0 ? 5.2 : 3.6) * (1 - t * 0.35);
+          const sr = (i % 2 === 0 ? (isRefined ? 6.4 : 5.2) : 3.8) * (1 - t * 0.35);
           ctx.beginPath();
           ctx.moveTo(sx, sy - sr);
           ctx.lineTo(sx + sr * 0.34, sy - sr * 0.34);
@@ -474,18 +620,38 @@ export class WeaponVfxRenderer {
           ctx.fill();
         }
       } else {
-        // Forged Iron Spatula ('crescent'): clean metallic silver-white crescent + inner flip highlight
+        // Forged Iron Spatula ('crescent'): clean metallic silver-white crescent (dual blazing golden-white crescent + heat wave when Refined)
+        const isHeatWave = slash.refinedProcKind === 'spatula_wave';
         ctx.beginPath();
         ctx.arc(slash.x, slash.y, outerRadius, startAngle, endAngle);
-        ctx.strokeStyle = weapon.visual.primaryColor;
-        ctx.lineWidth = 4.4 * (1 - t * 0.45);
+        ctx.strokeStyle = isHeatWave || isRefined ? '#fef08a' : weapon.visual.primaryColor;
+        ctx.lineWidth = (isHeatWave ? 6.8 : isRefined ? 5.6 : 4.4) * (1 - t * 0.45);
         ctx.lineCap = 'round';
         ctx.stroke();
 
         ctx.beginPath();
         ctx.arc(slash.x, slash.y, outerRadius - 6.5, startAngle + 0.05, endAngle - 0.05);
-        ctx.strokeStyle = weapon.visual.secondaryColor;
-        ctx.lineWidth = 2.0 * (1 - t * 0.5);
+        ctx.strokeStyle = isRefined ? '#f59e0b' : weapon.visual.secondaryColor;
+        ctx.lineWidth = (isRefined ? 3.0 : 2.0) * (1 - t * 0.5);
+        ctx.stroke();
+
+        if (isRefined) {
+          ctx.beginPath();
+          ctx.arc(slash.x, slash.y, outerRadius - 13, startAngle + 0.1, endAngle - 0.1);
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.8 * (1 - t * 0.5);
+          ctx.stroke();
+        }
+      }
+
+      // Weapon-specific Wok Fever golden-flame outer resonance arc across all sector weapons
+      if (isFever) {
+        ctx.beginPath();
+        ctx.arc(slash.x, slash.y, outerRadius + 4.5, startAngle + 0.03, endAngle - 0.03);
+        ctx.strokeStyle =
+          style === 'twin_flurry' ? '#7dd3fc' : style === 'starlight_arc' ? '#f0abfc' : '#fb923c';
+        ctx.lineWidth = 2.6 * (1 - t * 0.45);
+        ctx.lineCap = 'round';
         ctx.stroke();
       }
       ctx.restore();
@@ -500,6 +666,7 @@ export class WeaponVfxRenderer {
     highContrast: boolean,
     equippedWeaponId?: string,
     hitGeometry?: import('@/game/systems/combatFormulas').WeaponHitGeometry,
+    isRefined: boolean = false,
   ): void {
     const weapon = getWeaponDef(equippedWeaponId);
     const style = weapon.visual.slashStyle;
@@ -526,7 +693,11 @@ export class WeaponVfxRenderer {
       this.h.fillRoundedRect(ctx, 6, -halfW, Math.max(12, effRange - 6), halfW * 2, capR);
 
       // Far sweet-spot golden zone glow (62%..100% reach where bonus damage applies)
-      ctx.fillStyle = highContrast ? 'rgba(251, 191, 36, 0.34)' : 'rgba(250, 204, 21, 0.092)';
+      ctx.fillStyle = highContrast
+        ? 'rgba(251, 191, 36, 0.34)'
+        : isRefined
+          ? 'rgba(250, 204, 21, 0.13)'
+          : 'rgba(250, 204, 21, 0.092)';
       this.h.fillRoundedRect(
         ctx,
         sweetStart,
@@ -558,6 +729,17 @@ export class WeaponVfxRenderer {
         ctx.lineTo(x1, -halfW);
         ctx.moveTo(x0, halfW);
         ctx.lineTo(x1, halfW);
+        ctx.stroke();
+      }
+
+      if (isRefined) {
+        ctx.strokeStyle = 'rgba(251, 146, 60, 0.28)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(16, -halfW * 0.52);
+        ctx.lineTo(effRange * 0.88, -halfW * 0.42);
+        ctx.moveTo(16, halfW * 0.52);
+        ctx.lineTo(effRange * 0.88, halfW * 0.42);
         ctx.stroke();
       }
 
@@ -603,24 +785,29 @@ export class WeaponVfxRenderer {
       // Soft inner warmth halo ring
       ctx.beginPath();
       ctx.arc(player.x, player.y, effRange * 0.89, 0, Math.PI * 2);
-      ctx.strokeStyle = highContrast ? 'rgba(254, 240, 138, 0.45)' : 'rgba(251, 146, 60, 0.11)';
-      ctx.lineWidth = 1.0;
+      ctx.strokeStyle = highContrast
+        ? 'rgba(254, 240, 138, 0.45)'
+        : isRefined
+          ? 'rgba(254, 240, 138, 0.24)'
+          : 'rgba(251, 146, 60, 0.11)';
+      ctx.lineWidth = isRefined ? 1.35 : 1.0;
       ctx.stroke();
 
       // Smooth continuous outer ember rim matching exact 360° hit radius
       ctx.beginPath();
       ctx.arc(player.x, player.y, effRange, 0, Math.PI * 2);
       ctx.strokeStyle = highContrast ? '#fde047' : 'rgba(253, 186, 116, 0.30)';
-      ctx.lineWidth = highContrast ? 2.8 : 1.5;
+      ctx.lineWidth = highContrast ? 2.8 : isRefined ? 1.8 : 1.5;
       ctx.stroke();
 
-      // 4 subtle glowing ember diamonds around the perimeter
+      // 4 (or 8 when Refined) subtle glowing ember diamonds around the perimeter
+      const diamondCount = isRefined ? 8 : 4;
       ctx.fillStyle = highContrast ? '#fffbeb' : 'rgba(254, 215, 170, 0.48)';
-      for (let i = 0; i < 4; i += 1) {
-        const a = player.aimAngleRad + (i * Math.PI) / 2;
+      for (let i = 0; i < diamondCount; i += 1) {
+        const a = player.aimAngleRad + (i * Math.PI * 2) / diamondCount;
         const dx = player.x + Math.cos(a) * effRange;
         const dy = player.y + Math.sin(a) * effRange;
-        const r = i === 0 ? 4.2 : 2.8;
+        const r = i === 0 ? 4.2 : i % 2 === 0 ? 3.0 : 2.2;
         ctx.beginPath();
         ctx.moveTo(dx, dy - r);
         ctx.lineTo(dx + r, dy);
@@ -641,26 +828,28 @@ export class WeaponVfxRenderer {
 
     const tintRgb = highContrast
       ? '250, 204, 21'
-      : style === 'heavy_cleave'
-        ? '248, 113, 113'
-        : style === 'twin_flurry'
-          ? '56, 189, 248'
-          : style === 'starlight_arc'
-            ? '192, 132, 252'
-            : '254, 243, 199';
+      : isRefined
+        ? weapon.refinement.accentRgb
+        : style === 'heavy_cleave'
+          ? '248, 113, 113'
+          : style === 'twin_flurry'
+            ? '56, 189, 248'
+            : style === 'starlight_arc'
+              ? '192, 132, 252'
+              : '254, 243, 199';
 
     // Ultra-subtle tinted sector wash matching exact cone hitbox
     ctx.beginPath();
     ctx.moveTo(player.x, player.y);
     ctx.arc(player.x, player.y, effRange, startAngle, endAngle);
     ctx.closePath();
-    ctx.fillStyle = `rgba(${tintRgb}, ${highContrast ? 0.2 : 0.036})`;
+    ctx.fillStyle = `rgba(${tintRgb}, ${highContrast ? 0.2 : isRefined ? 0.05 : 0.036})`;
     ctx.fill();
 
     // Silky 16-segment alpha-tapered outer crescent rim (brightest at aim center, feathering cleanly at wingtips)
     const rimSegs = 16;
     const arcStep = (endAngle - startAngle) / rimSegs;
-    const baseMaxW = highContrast ? 3.0 : style === 'heavy_cleave' ? 2.4 : 1.75;
+    const baseMaxW = highContrast ? 3.0 : style === 'heavy_cleave' ? 2.4 : isRefined ? 2.0 : 1.75;
     ctx.lineCap = 'round';
     for (let i = 0; i < rimSegs; i += 1) {
       const u = (i + 0.5) / rimSegs;
@@ -671,8 +860,16 @@ export class WeaponVfxRenderer {
       ctx.arc(player.x, player.y, effRange, a0, a1);
       ctx.strokeStyle = highContrast
         ? '#fde047'
-        : `rgba(${tintRgb}, ${(0.34 * weight).toFixed(3)})`;
+        : `rgba(${tintRgb}, ${((isRefined ? 0.42 : 0.34) * weight).toFixed(3)})`;
       ctx.lineWidth = baseMaxW * (0.55 + 0.45 * weight);
+      ctx.stroke();
+    }
+
+    if (isRefined) {
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, effRange * 0.93, startAngle + 0.08, endAngle - 0.08);
+      ctx.strokeStyle = `rgba(${tintRgb}, 0.20)`;
+      ctx.lineWidth = 1.05;
       ctx.stroke();
     }
 

@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  BIOME_BOSSES_BY_ID,
   BIOMES,
   BIOMES_BY_ID,
   BOSS_TROPHY_PITY_GUARANTEE,
   CORE_SPRITES,
   ELITE_TROPHY_PITY_GUARANTEE,
+  getCurrencySpriteUrl,
   getTrophyDropChance,
   getTrophySpriteUrl,
+  getWeaponActiveMasteryBonus,
   getWeaponMastery,
   getWeaponSpriteUrl,
   TROPHIES,
@@ -16,6 +19,7 @@ import {
   type WeaponId,
 } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
+import { computeEffectivePlayerCombatStats } from '@/game/systems/combatFormulas';
 import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 
 interface TrophyCabinetModalProps {
@@ -23,19 +27,21 @@ interface TrophyCabinetModalProps {
   readonly snapshot: ReadonlyGameSnapshot;
   readonly initialTab?: 'trophies' | 'weapons';
   readonly onEquipWeapon?: (weaponId: WeaponId) => void;
+  readonly onRefineWeapon?: (weaponId: WeaponId) => void;
   readonly onClose: () => void;
 }
 
 /**
  * Hand-painted dark-walnut & golden glass museum cabinet displaying:
  * - Tab 1: All 32 rare monster & boss trophies grouped by 8 biome shelves
- * - Tab 2: Chef Arsenal ("大厨兵器架") for inspecting & equipping all 6 handcrafted weapons
+ * - Tab 2: Chef Arsenal ("大厨兵器架") for inspecting, equipping, & refining all 6 handcrafted weapons
  */
 export function TrophyCabinetModal({
   open,
   snapshot,
   initialTab = 'trophies',
   onEquipWeapon,
+  onRefineWeapon,
   onClose,
 }: TrophyCabinetModalProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -72,6 +78,13 @@ export function TrophyCabinetModal({
     trophyBonuses,
     weaponKillCounts,
     weaponMasteryBonuses,
+    weaponRefinementMaterials,
+    refinedWeapons,
+    dailyFeaturedWeaponId,
+    dailyFeaturedWeaponClaimed,
+    currencies,
+    effectiveStats,
+    settings,
     locale,
   } = snapshot;
   const completedBiomeSet = new Set(trophyBonuses.completedBiomeIds);
@@ -79,6 +92,7 @@ export function TrophyCabinetModal({
   const pricePctText = Math.round(trophyBonuses.dishPriceBonusPct * 100);
   const masteryDamagePctText = Number((weaponMasteryBonuses.damageBonusPct * 100).toFixed(2));
   const masteryMoveSpeedPctText = Number((weaponMasteryBonuses.moveSpeedBonusPct * 100).toFixed(2));
+  const refinedCount = WEAPONS.filter((w) => (refinedWeapons[w.id] ?? 0) > 0).length;
 
   return (
     <div
@@ -127,7 +141,7 @@ export function TrophyCabinetModal({
             <span className="hidden truncate text-[11px] font-bold text-amber-200/75 lg:inline">
               {activeTab === 'trophies'
                 ? '集齐单区全部 4 件奇珍可点亮金框并激活区域套装加成'
-                : '自由切换 6 把特色厨具兵器，体验不同挥砍手感与专属被动'}
+                : '自由切换 6 把特色厨具兵器 · 提升专属精通并精炼觉醒普攻样式'}
             </span>
           </div>
 
@@ -145,7 +159,7 @@ export function TrophyCabinetModal({
 
         {activeTab === 'weapons' ? (
           <>
-            {/* Compact Weapon Mastery Global Resonance Summary */}
+            {/* Compact Weapon Mastery Global Resonance & Refinement Summary */}
             <div
               data-testid="weapon-mastery-summary"
               className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-[#8c5a26]/45 bg-[#361f0f]/85 px-3.5 py-1.5 text-[11px] font-bold sm:px-5 sm:text-xs [@media(max-height:480px)]:px-3 [@media(max-height:480px)]:py-1 [@media(max-height:480px)]:text-[10px]"
@@ -162,8 +176,13 @@ export function TrophyCabinetModal({
                   👟 {t(locale, 'weapon_mastery_move_speed')} +{masteryMoveSpeedPctText}%
                 </span>
               </div>
-              <div className="font-mono text-[10.5px] text-amber-300/90 [@media(max-height:480px)]:text-[9.5px]">
-                3★ {weaponMasteryBonuses.masteredWeaponCount}/{WEAPONS.length}
+              <div className="flex items-center gap-2 font-mono text-[10.5px] text-amber-300/90 [@media(max-height:480px)]:text-[9.5px]">
+                <span>
+                  ✦ 精炼 {refinedCount}/{WEAPONS.length}
+                </span>
+                <span>
+                  3★ {weaponMasteryBonuses.masteredWeaponCount}/{WEAPONS.length}
+                </span>
               </div>
             </div>
 
@@ -175,18 +194,58 @@ export function TrophyCabinetModal({
                 {WEAPONS.map((weapon) => {
                   const unlocked = snapshot.unlockedWeapons.includes(weapon.id);
                   const equipped = snapshot.equippedWeaponId === weapon.id;
-                  const mastery = getWeaponMastery(weaponKillCounts[weapon.id] ?? 0);
+                  const kills = weaponKillCounts[weapon.id] ?? 0;
+                  const mastery = getWeaponMastery(kills);
+                  const activeMastery = getWeaponActiveMasteryBonus(weapon.id, kills);
+                  const isRefined = (refinedWeapons[weapon.id] ?? 0) > 0;
+                  const hasMaterial = (weaponRefinementMaterials[weapon.id] ?? 0) > 0;
+                  const isFeaturedToday = dailyFeaturedWeaponId === weapon.id;
+                  const refDef = weapon.refinement;
+                  const dropBoss = BIOME_BOSSES_BY_ID.get(refDef.dropBossId);
+                  const dropBiome = dropBoss ? BIOMES_BY_ID.get(dropBoss.biomeId) : null;
+                  const canAffordRefine =
+                    currencies.greenGems >= refDef.cost.greenGems &&
+                    currencies.redGems >= refDef.cost.redGems;
                   const unlockBiome = weapon.unlockByClearingBiome
                     ? BIOMES_BY_ID.get(weapon.unlockByClearingBiome)
                     : null;
-                  const bars: readonly [string, number, string][] = [
-                    ['威力', weapon.ratings.power, 'bg-rose-400'],
-                    ['攻速', weapon.ratings.speed, 'bg-sky-400'],
-                    ['射程', weapon.ratings.range, 'bg-amber-400'],
-                    ['范围', weapon.ratings.area, 'bg-emerald-400'],
-                  ];
-                  const iconFrameStyle =
-                    mastery.frameTone === 'gold'
+
+                  // Real-time live effective combat stats preview for this weapon (includes current skill tree + weapon mastery + refinement)
+                  const liveStats = computeEffectivePlayerCombatStats({
+                    stats: effectiveStats,
+                    weapon,
+                    compactCone: settings.compactCone,
+                    weaponActiveMasteryDamagePct: activeMastery.damageBonusPct,
+                    weaponActiveMasteryRangePx: activeMastery.rangeBonusPx,
+                    weaponActiveMasteryArcDeg: activeMastery.arcBonusDeg,
+                    isWeaponRefined: isRefined,
+                  });
+                  const attacksPerSec = (1 / Math.max(0.08, liveStats.attackCooldownSec)).toFixed(
+                    2,
+                  );
+                  const areaStatText =
+                    liveStats.hitGeometry.kind === 'circle'
+                      ? '360°'
+                      : liveStats.hitGeometry.kind === 'corridor'
+                        ? `宽 ${liveStats.hitGeometry.corridorHalfWidth * 2}px`
+                        : `${Math.round(liveStats.attackArcDeg)}°`;
+
+                  const activeBonusParts: string[] = [];
+                  if (activeMastery.damageBonusPct > 0) {
+                    activeBonusParts.push(
+                      `伤害 +${Number((activeMastery.damageBonusPct * 100).toFixed(1))}%`,
+                    );
+                  }
+                  if (activeMastery.rangeBonusPx > 0) {
+                    activeBonusParts.push(`射程 +${activeMastery.rangeBonusPx}px`);
+                  }
+                  if (activeMastery.arcBonusDeg > 0) {
+                    activeBonusParts.push(`扇角 +${activeMastery.arcBonusDeg}°`);
+                  }
+
+                  const iconFrameStyle = isRefined
+                    ? 'border-amber-300 bg-gradient-to-b from-[#5e3810] via-[#41240a] to-[#261406] shadow-[0_0_16px_rgba(251,191,36,0.52)]'
+                    : mastery.frameTone === 'gold'
                       ? 'border-amber-300 bg-gradient-to-b from-[#4c3310] to-[#261606] shadow-[0_0_12px_rgba(251,191,36,0.35)]'
                       : mastery.frameTone === 'silver'
                         ? 'border-slate-300 bg-gradient-to-b from-[#334155] to-[#1e293b] shadow-[0_0_10px_rgba(203,213,225,0.28)]'
@@ -216,17 +275,20 @@ export function TrophyCabinetModal({
                       key={weapon.id}
                       data-testid={`weapon-card-${weapon.id}`}
                       data-mastery-stars={String(mastery.stars)}
-                      className={`flex flex-col justify-between gap-2.5 rounded-2xl border-2 p-3 ${
+                      data-refined={isRefined ? 'true' : 'false'}
+                      className={`flex flex-col justify-between gap-2 rounded-2xl border-2 p-3 ${
                         equipped
                           ? 'border-amber-400 bg-gradient-to-b from-[#4f2f14] via-[#3c220e] to-[#2c1709] shadow-[0_0_20px_rgba(251,191,36,0.25)]'
-                          : unlocked
-                            ? 'border-[#7a4b21] bg-[#2e1a0d]/95'
-                            : 'border-[#573619]/75 bg-[#1f1209]/85 opacity-75'
+                          : isRefined
+                            ? 'border-amber-400/75 bg-gradient-to-b from-[#3d230e] to-[#261409] shadow-[0_0_14px_rgba(251,191,36,0.16)]'
+                            : unlocked
+                              ? 'border-[#7a4b21] bg-[#2e1a0d]/95'
+                              : 'border-[#573619]/75 bg-[#1f1209]/85 opacity-75'
                       }`}
                     >
                       <div className="flex items-start gap-3">
                         <div
-                          className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border-2 p-1.5 ${iconFrameStyle}`}
+                          className={`relative flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border-2 p-1.5 ${iconFrameStyle}`}
                         >
                           <img
                             src={getWeaponSpriteUrl(weapon.id)}
@@ -235,16 +297,42 @@ export function TrophyCabinetModal({
                               unlocked ? 'drop-shadow' : 'opacity-40 grayscale'
                             }`}
                           />
+                          {isRefined && (
+                            <span className="absolute -top-1.5 -left-1.5 flex h-5 w-5 items-center justify-center rounded-full border border-amber-200 bg-amber-400 text-[10px] font-black text-[#4a2104] shadow">
+                              ✦
+                            </span>
+                          )}
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center justify-between gap-1">
                             <span className="truncate text-sm font-black text-amber-100">
-                              {weapon.icon} {weapon.nameZh}
+                              {weapon.icon} {isRefined ? refDef.refinedTitleZh : weapon.nameZh}
                             </span>
-                            <div className="flex shrink-0 items-center gap-1">
+                            <div className="flex shrink-0 flex-wrap items-center gap-1">
+                              {isFeaturedToday && (
+                                <span
+                                  data-testid={`weapon-featured-badge-${weapon.id}`}
+                                  title={
+                                    dailyFeaturedWeaponClaimed
+                                      ? '今日趁手神兵：本局精通获取 +35%（今日首战香料袋已领）'
+                                      : '今日趁手神兵：携此兵器出征精通获取 +35%，首战满10杀或通关额外 +1 香料袋！'
+                                  }
+                                  className="rounded-full border border-orange-300/80 bg-gradient-to-r from-orange-500 to-amber-500 px-1.5 py-0.5 text-[9.5px] leading-none font-black text-white shadow-sm"
+                                >
+                                  🔥 {t(locale, 'weapon_featured_today')} +35%
+                                </span>
+                              )}
+                              {isRefined && (
+                                <span
+                                  data-testid={`weapon-refined-badge-${weapon.id}`}
+                                  className="rounded-full border border-amber-200 bg-gradient-to-r from-amber-300 to-yellow-200 px-1.5 py-0.5 text-[9.5px] leading-none font-black text-[#4a2104]"
+                                >
+                                  {t(locale, 'weapon_refined_badge')}
+                                </span>
+                              )}
                               <span
                                 data-testid={`weapon-mastery-badge-${weapon.id}`}
-                                className={`rounded-full border px-1.5 py-0.5 text-[10px] font-black leading-none ${badgeStyle}`}
+                                className={`rounded-full border px-1.5 py-0.5 text-[10px] leading-none font-black ${badgeStyle}`}
                               >
                                 {mastery.stars > 0
                                   ? mastery.tierLabelZh
@@ -260,24 +348,35 @@ export function TrophyCabinetModal({
                           <p className="mt-0.5 text-[11px] font-bold text-amber-200/75">
                             {weapon.taglineZh}
                           </p>
-                          <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1">
-                            {bars.map(([label, val, color]) => (
-                              <div key={label} className="flex items-center gap-1.5">
-                                <span className="w-7 text-[10px] font-bold text-amber-200/80">
-                                  {label}
-                                </span>
-                                <div className="flex flex-1 gap-0.5">
-                                  {[1, 2, 3, 4, 5].map((pip) => (
-                                    <span
-                                      key={pip}
-                                      className={`h-1.5 flex-1 rounded-full ${
-                                        pip <= val ? color : 'bg-amber-950/90'
-                                      }`}
-                                    />
-                                  ))}
-                                </div>
+                          {/* Live Effective Stats Comparison Strip */}
+                          <div
+                            data-testid={`weapon-live-stats-${weapon.id}`}
+                            className="mt-1.5 grid grid-cols-4 gap-1 rounded-lg border border-[#7c4d21]/55 bg-[#180c05]/80 px-1.5 py-1 text-center text-[10px] font-bold"
+                          >
+                            <div>
+                              <div className="text-[9px] text-amber-200/60">伤害</div>
+                              <div className="font-mono font-black text-rose-300">
+                                {liveStats.damage}
                               </div>
-                            ))}
+                            </div>
+                            <div>
+                              <div className="text-[9px] text-amber-200/60">攻速</div>
+                              <div className="font-mono font-black text-sky-300">
+                                {attacksPerSec}/s
+                              </div>
+                            </div>
+                            <div>
+                              <div className="text-[9px] text-amber-200/60">射程</div>
+                              <div className="font-mono font-black text-amber-300">
+                                {liveStats.attackRange}
+                              </div>
+                            </div>
+                            <div>
+                              <div className="text-[9px] text-amber-200/60">范围</div>
+                              <div className="font-mono font-black text-emerald-300">
+                                {areaStatText}
+                              </div>
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -289,7 +388,7 @@ export function TrophyCabinetModal({
                         {weapon.passiveDescZh}
                       </div>
 
-                      {/* Weapon Mastery Kill Progress Bar */}
+                      {/* Weapon Mastery Kill Progress Bar + Equipped-Only Mastery Bonus */}
                       <div className="flex flex-col gap-1 px-0.5">
                         <div className="flex items-center justify-between text-[10px] font-bold text-amber-200/80">
                           <span>{t(locale, 'weapon_mastery_kills')}</span>
@@ -305,6 +404,114 @@ export function TrophyCabinetModal({
                             style={{ width: `${progressPct}%` }}
                           />
                         </div>
+                        <div className="flex items-center justify-between text-[10px] font-bold">
+                          <span className="text-amber-200/70">
+                            {t(locale, 'weapon_active_mastery_label')}
+                          </span>
+                          <span
+                            className={
+                              activeBonusParts.length > 0 ? 'text-emerald-300' : 'text-amber-200/50'
+                            }
+                          >
+                            {activeBonusParts.length > 0
+                              ? activeBonusParts.join(' · ')
+                              : `每星：${weapon.masteryPerStar.perStarDescZh}`}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Weapon Refinement Section */}
+                      <div
+                        data-testid={`weapon-refinement-box-${weapon.id}`}
+                        className={`rounded-xl border px-2.5 py-1.5 text-[10.5px] leading-snug ${
+                          isRefined
+                            ? 'border-amber-400/65 bg-amber-950/45 text-amber-100'
+                            : hasMaterial
+                              ? 'border-yellow-400/70 bg-gradient-to-r from-amber-950/80 to-orange-950/75 text-amber-100'
+                              : 'border-[#6e4621]/55 bg-[#170b05]/80 text-amber-200/75'
+                        }`}
+                      >
+                        {isRefined ? (
+                          <div>
+                            <span className="font-black text-amber-300">
+                              ✦ 精炼觉醒【{refDef.refinedTitleZh}】：
+                            </span>
+                            {refDef.refinedDescZh}
+                          </div>
+                        ) : hasMaterial ? (
+                          <div className="flex flex-col gap-1.5">
+                            <div>
+                              <span className="font-black text-yellow-300">
+                                ✨ 已持秘材「{refDef.materialNameZh}」：
+                              </span>
+                              {refDef.refinedDescZh}
+                            </div>
+                            {unlocked ? (
+                              <button
+                                type="button"
+                                data-testid={`refine-weapon-btn-${weapon.id}`}
+                                disabled={!canAffordRefine}
+                                onClick={() => onRefineWeapon?.(weapon.id)}
+                                className={`flex w-full items-center justify-center gap-2 rounded-lg py-1.5 text-xs font-black transition ${
+                                  canAffordRefine
+                                    ? 'ck-gold-btn active:scale-[0.99]'
+                                    : 'cursor-not-allowed border border-[#6e4621] bg-[#2a170b] text-amber-200/55'
+                                }`}
+                              >
+                                <span>⚒️ {t(locale, 'weapon_refine_btn')}</span>
+                                <span className="inline-flex items-center gap-0.5 font-mono">
+                                  <img
+                                    src={getCurrencySpriteUrl('greenGems')}
+                                    alt=""
+                                    className="h-3.5 w-3.5 object-contain"
+                                  />
+                                  <span
+                                    className={
+                                      currencies.greenGems >= refDef.cost.greenGems
+                                        ? 'text-emerald-900'
+                                        : 'text-rose-400'
+                                    }
+                                  >
+                                    {refDef.cost.greenGems}
+                                  </span>
+                                </span>
+                                <span className="inline-flex items-center gap-0.5 font-mono">
+                                  <img
+                                    src={getCurrencySpriteUrl('redGems')}
+                                    alt=""
+                                    className="h-3.5 w-3.5 object-contain"
+                                  />
+                                  <span
+                                    className={
+                                      currencies.redGems >= refDef.cost.redGems
+                                        ? 'text-rose-900'
+                                        : 'text-rose-400'
+                                    }
+                                  >
+                                    {refDef.cost.redGems}
+                                  </span>
+                                </span>
+                              </button>
+                            ) : (
+                              <div className="text-[10px] font-bold text-amber-300/85">
+                                解锁该兵器后即可精炼觉醒
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div>
+                            <span className="font-black text-amber-300/90">
+                              ⚒️ 精炼秘材「{refDef.materialNameZh}」
+                            </span>
+                            <span className="text-amber-200/65">
+                              （击败「{dropBiome?.nameZh ?? ''} · {dropBoss?.nameZh ?? '指定头领'}
+                              」极低概率掉落）
+                            </span>
+                            <div className="mt-0.5 text-[10px] text-amber-200/60">
+                              觉醒效果：{refDef.refinedDescZh}
+                            </div>
+                          </div>
+                        )}
                       </div>
 
                       {unlocked ? (
@@ -322,7 +529,7 @@ export function TrophyCabinetModal({
                             onClick={() => onEquipWeapon?.(weapon.id)}
                             className="ck-gold-btn w-full rounded-xl py-1.5 text-xs font-black transition active:scale-[0.99]"
                           >
-                            ⚔️ 装备 {weapon.nameZh}
+                            ⚔️ 装备 {isRefined ? refDef.refinedTitleZh : weapon.nameZh}
                           </button>
                         )
                       ) : (

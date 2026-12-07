@@ -11,6 +11,7 @@ import {
   DEFAULT_WEAPON_ID,
   ENEMIES_BY_ID,
   getCurrencySpriteUrl,
+  getWeaponActiveMasteryBonus,
   getWeaponDef,
   INGREDIENTS,
   INGREDIENTS_BY_ID,
@@ -262,6 +263,8 @@ export class CombatSystem implements IGameSystem {
   private activeBlessings: AggregatedBlessingModifiers = NEUTRAL_BLESSING_MODIFIERS;
   private equippedWeapon: WeaponDef = getWeaponDef(DEFAULT_WEAPON_ID);
   private meleeSwingCount = 0;
+  private equippedWeaponKills = 0;
+  private equippedWeaponRefined = false;
 
   // Wok Fever combo & burst runtime state (persists across layer transitions; resets per run)
   private comboCount = 0;
@@ -316,11 +319,25 @@ export class CombatSystem implements IGameSystem {
     this.activeBlessings = blessings;
   }
 
-  setEquippedWeapon(weaponId: WeaponId): void {
+  setEquippedWeapon(
+    weaponId: WeaponId,
+    options?: { readonly kills?: number; readonly refined?: boolean },
+  ): void {
     this.equippedWeapon = getWeaponDef(weaponId);
+    this.equippedWeaponKills = Math.max(0, Math.floor(options?.kills ?? 0));
+    this.equippedWeaponRefined = Boolean(options?.refined);
     if (this.comboCount === 0) {
       this.nextFeverThreshold = this.getFirstFeverThreshold();
     }
+  }
+
+  setEquippedWeaponProgress(kills: number, refined: boolean): void {
+    this.equippedWeaponKills = Math.max(0, Math.floor(kills));
+    this.equippedWeaponRefined = refined;
+  }
+
+  isEquippedWeaponRefined(): boolean {
+    return this.equippedWeaponRefined;
   }
 
   getEquippedWeapon(): WeaponDef {
@@ -460,6 +477,10 @@ export class CombatSystem implements IGameSystem {
       this.playerHealth.current = stats.maxHp;
     }
 
+    const activeMastery = getWeaponActiveMasteryBonus(
+      this.equippedWeapon.id,
+      this.equippedWeaponKills,
+    );
     const effective = computeEffectivePlayerCombatStats({
       stats,
       weapon: this.equippedWeapon,
@@ -467,6 +488,10 @@ export class CombatSystem implements IGameSystem {
       layerDamageMult,
       compactCone,
       damageDebugMult,
+      weaponActiveMasteryDamagePct: activeMastery.damageBonusPct,
+      weaponActiveMasteryRangePx: activeMastery.rangeBonusPx,
+      weaponActiveMasteryArcDeg: activeMastery.arcBonusDeg,
+      isWeaponRefined: this.equippedWeaponRefined,
     });
     this.playerCombat.damage = effective.damage;
     this.playerSignatureBaseDamage = effective.signatureDamage;
@@ -1918,6 +1943,8 @@ export class CombatSystem implements IGameSystem {
     rng: () => number,
   ): boolean {
     const weapon = this.equippedWeapon;
+    const isRefined = this.equippedWeaponRefined;
+    const isFever = this.feverTimerSec > 0;
     this.playerCombat.cooldownRemainingSec = this.playerCombat.attackCooldownSec;
     this.meleeSwingCount += 1;
     const isBlazingWhirlwind =
@@ -1946,6 +1973,8 @@ export class CombatSystem implements IGameSystem {
       elapsedSec: 0,
       durationSec: isBlazingWhirlwind ? SLASH_EFFECT_DURATION_SEC * 1.4 : SLASH_EFFECT_DURATION_SEC,
       weaponId: weapon.id,
+      isRefined,
+      isFever,
       hitShape: effectiveGeometry.kind,
       corridorHalfWidth: effectiveGeometry.corridorHalfWidth,
       swingFlip: this.meleeSwingCount % 2 === 0 ? 1 : -1,
@@ -2048,10 +2077,14 @@ export class CombatSystem implements IGameSystem {
       aimAngleRad: player.aimAngleRad,
       arcRad: (effectiveArcDeg * Math.PI) / 180,
       range: effectiveGeometry.range,
-      color: isBlazingWhirlwind ? '#fb923c' : weapon.visual.primaryColor,
+      color: isBlazingWhirlwind
+        ? '#fb923c'
+        : isRefined
+          ? weapon.refinement.accentColor
+          : weapon.visual.primaryColor,
       shape: effectiveGeometry.kind,
       corridorHalfWidth: effectiveGeometry.corridorHalfWidth,
-      isCrit: isMultiCleave || isBlazingWhirlwind,
+      isCrit: isMultiCleave || isBlazingWhirlwind || isFever,
     });
 
     if (hitIndices.length > 0) {
@@ -2086,6 +2119,9 @@ export class CombatSystem implements IGameSystem {
       (isBlazingWhirlwind ? ENEMY_KNOCKBACK_SPEED * 1.25 : ENEMY_KNOCKBACK_SPEED) *
       weapon.knockbackMult;
 
+    // Track farthest sweet-spot hit for Refined Skewer Lance spark splash
+    let sweetSpotImpact: { x: number; y: number; dist: number } | null = null;
+
     // Process from highest index downward; guard against nested splash removals cleanly by ID
     const targetIds = hitIndices.map((idx) => this.enemies[idx]!.id);
     for (const targetId of targetIds) {
@@ -2100,6 +2136,9 @@ export class CombatSystem implements IGameSystem {
         const distToEnemy = Math.hypot(enemy.x - player.x, enemy.y - player.y);
         if (distToEnemy >= effectiveRange * 0.62) {
           targetBonusPct += weapon.sweetSpotBonusPct;
+          if (!sweetSpotImpact || distToEnemy > sweetSpotImpact.dist) {
+            sweetSpotImpact = { x: enemy.x, y: enemy.y, dist: distToEnemy };
+          }
         }
       }
       const dmg = oneHitKill
@@ -2128,9 +2167,17 @@ export class CombatSystem implements IGameSystem {
     // Weapon every-Nth-swing special proc (Twin Whisks cyclone / Starlight Ladle piercing wave)
     if (weapon.procEveryNthSwing && this.meleeSwingCount % weapon.procEveryNthSwing.every === 0) {
       const proc = weapon.procEveryNthSwing;
-      const procRange = Math.round(effectiveRange * proc.rangeMult);
-      const procArcDeg = proc.kind === 'whisk_cyclone' ? 360 : 115;
-      const procDmg = Math.max(1, Math.round(this.playerCombat.damage * proc.damageMult));
+      const isWhiskRefined = isRefined && proc.kind === 'whisk_cyclone';
+      const isStarlightRefined = isRefined && proc.kind === 'starlight_wave';
+      const procRangeMult = isWhiskRefined
+        ? proc.rangeMult * 1.06
+        : isStarlightRefined
+          ? proc.rangeMult * 1.12
+          : proc.rangeMult;
+      const procDmgMult = isWhiskRefined ? 0.47 : isStarlightRefined ? 0.54 : proc.damageMult;
+      const procRange = Math.round(effectiveRange * procRangeMult);
+      const procArcDeg = proc.kind === 'whisk_cyclone' ? 360 : isStarlightRefined ? 136 : 115;
+      const procDmg = Math.max(1, Math.round(this.playerCombat.damage * procDmgMult));
 
       this.slashEffects.push({
         x: player.x,
@@ -2139,17 +2186,24 @@ export class CombatSystem implements IGameSystem {
         arcDeg: procArcDeg,
         range: procRange,
         elapsedSec: 0,
-        durationSec: SLASH_EFFECT_DURATION_SEC * 1.35,
+        durationSec: SLASH_EFFECT_DURATION_SEC * (isRefined ? 1.55 : 1.35),
         weaponId: weapon.id,
         isWeaponProc: true,
+        isRefined,
+        isFever,
+        refinedProcKind: isWhiskRefined
+          ? 'whisk_twin_cyclone'
+          : isStarlightRefined
+            ? 'starlight_cascade'
+            : undefined,
       });
 
       callbacks.onShockwave?.({
         x: player.x,
         y: player.y,
         radius: procRange * (proc.kind === 'whisk_cyclone' ? 0.95 : 0.72),
-        color: weapon.visual.secondaryColor,
-        durationSec: 0.28,
+        color: isRefined ? weapon.refinement.accentColor : weapon.visual.secondaryColor,
+        durationSec: isRefined ? 0.34 : 0.28,
       });
       callbacks.onParticles?.({
         x:
@@ -2160,11 +2214,11 @@ export class CombatSystem implements IGameSystem {
           proc.kind === 'starlight_wave'
             ? player.y + Math.sin(player.aimAngleRad) * (procRange * 0.45)
             : player.y,
-        color: weapon.visual.primaryColor,
-        count: 10,
-        speed: 175,
+        color: isRefined ? weapon.refinement.accentColor : weapon.visual.primaryColor,
+        count: isRefined ? 14 : 10,
+        speed: isRefined ? 195 : 175,
         size: 4.5,
-        lifeSec: 0.3,
+        lifeSec: 0.34,
         shape: 'spark',
       });
 
@@ -2190,20 +2244,297 @@ export class CombatSystem implements IGameSystem {
         const idx = this.enemies.findIndex((e) => e.id === tid);
         if (idx === -1) continue;
         const enemy = this.enemies[idx]!;
+        // Refined Twin Whisks subtly nudges non-boss outer mobs slightly inward into the twin cyclone
+        if (isWhiskRefined && !enemy.isBoss) {
+          const dx = player.x - enemy.x;
+          const dy = player.y - enemy.y;
+          const dist = Math.hypot(dx, dy);
+          const minSafeDist = player.radius + enemy.radius + 10;
+          if (dist > minSafeDist + 6) {
+            const pull = Math.min(4, dist - minSafeDist);
+            enemy.x += (dx / dist) * pull;
+            enemy.y += (dy / dist) * pull;
+          }
+        }
         this.damageEnemy({
           enemyIndex: idx,
           damage: oneHitKill ? enemy.maxHp : procDmg,
           sourceX: player.x,
           sourceY: player.y,
-          knockSpeed: ENEMY_KNOCKBACK_SPEED * 0.65,
+          knockSpeed: isStarlightRefined
+            ? ENEMY_KNOCKBACK_SPEED * 0.45
+            : ENEMY_KNOCKBACK_SPEED * 0.65,
           biomeId,
           dropRateMult,
-          textColor: weapon.visual.primaryColor,
+          textColor: isRefined ? weapon.refinement.accentColor : weapon.visual.primaryColor,
           isCrit: true,
           damageCategory: 'basic',
           callbacks,
           rng,
         });
+      }
+    }
+
+    // Refined weapon exclusive basic-attack evolutions (spatula, cleaver, lance, wok)
+    if (isRefined) {
+      if (weapon.id === 'iron_spatula' && this.meleeSwingCount % 3 === 0) {
+        // Refined Spatula: every 3rd swing projects an extended blazing wok-heat wave (+28px, 0.26x dmg)
+        const waveRange = effectiveRange + 28;
+        const waveArc = 95;
+        const waveDmg = Math.max(1, Math.round(this.playerCombat.damage * 0.26));
+        this.slashEffects.push({
+          x: player.x,
+          y: player.y,
+          aimAngleRad: player.aimAngleRad,
+          arcDeg: waveArc,
+          range: waveRange,
+          elapsedSec: 0,
+          durationSec: SLASH_EFFECT_DURATION_SEC * 1.45,
+          weaponId: weapon.id,
+          isWeaponProc: true,
+          isRefined: true,
+          isFever,
+          refinedProcKind: 'spatula_wave',
+        });
+        callbacks.onParticles?.({
+          x: player.x + Math.cos(player.aimAngleRad) * (waveRange * 0.55),
+          y: player.y + Math.sin(player.aimAngleRad) * (waveRange * 0.55),
+          color: '#fbbf24',
+          count: 8,
+          speed: 165,
+          size: 4,
+          lifeSec: 0.28,
+          shape: 'spark',
+        });
+        const waveTargets: string[] = [];
+        for (let i = this.enemies.length - 1; i >= 0; i -= 1) {
+          const enemy = this.enemies[i]!;
+          if (
+            isCircleInCone({
+              targetX: enemy.x,
+              targetY: enemy.y,
+              targetRadius: enemy.radius,
+              originX: player.x,
+              originY: player.y,
+              aimAngleRad: player.aimAngleRad,
+              arcDeg: waveArc,
+              range: waveRange,
+            })
+          ) {
+            waveTargets.push(enemy.id);
+          }
+        }
+        for (const tid of waveTargets) {
+          const idx = this.enemies.findIndex((e) => e.id === tid);
+          if (idx === -1) continue;
+          const enemy = this.enemies[idx]!;
+          this.damageEnemy({
+            enemyIndex: idx,
+            damage: oneHitKill ? enemy.maxHp : waveDmg,
+            sourceX: player.x,
+            sourceY: player.y,
+            knockSpeed: ENEMY_KNOCKBACK_SPEED * 0.72,
+            biomeId,
+            dropRateMult,
+            textColor: '#fde047',
+            isCrit: false,
+            damageCategory: 'basic',
+            callbacks,
+            rng,
+          });
+        }
+      } else if (weapon.id === 'butcher_cleaver') {
+        // Refined Cleaver: every chop sends a narrow molten ground-cleave fissure (+34px reach, 0.14x tremor dmg)
+        const fissureRange = effectiveRange + 34;
+        const fissureGeom: WeaponHitGeometry = {
+          kind: 'corridor',
+          range: fissureRange,
+          arcDeg: 28,
+          corridorHalfWidth: 16,
+        };
+        const fissureDmg = Math.max(1, Math.round(this.playerCombat.damage * 0.14));
+        this.slashEffects.push({
+          x: player.x,
+          y: player.y,
+          aimAngleRad: player.aimAngleRad,
+          arcDeg: 28,
+          range: fissureRange,
+          elapsedSec: 0,
+          durationSec: SLASH_EFFECT_DURATION_SEC * 1.4,
+          weaponId: weapon.id,
+          isWeaponProc: true,
+          isRefined: true,
+          isFever,
+          refinedProcKind: 'cleaver_fissure',
+          hitShape: 'corridor',
+          corridorHalfWidth: 16,
+        });
+        const fissureTargets: string[] = [];
+        for (let i = this.enemies.length - 1; i >= 0; i -= 1) {
+          const enemy = this.enemies[i]!;
+          if (
+            isCircleInWeaponGeometry({
+              targetX: enemy.x,
+              targetY: enemy.y,
+              targetRadius: enemy.radius,
+              originX: player.x,
+              originY: player.y,
+              aimAngleRad: player.aimAngleRad,
+              geometry: fissureGeom,
+            })
+          ) {
+            fissureTargets.push(enemy.id);
+          }
+        }
+        for (const tid of fissureTargets) {
+          const idx = this.enemies.findIndex((e) => e.id === tid);
+          if (idx === -1) continue;
+          const enemy = this.enemies[idx]!;
+          this.damageEnemy({
+            enemyIndex: idx,
+            damage: oneHitKill ? enemy.maxHp : fissureDmg,
+            sourceX: player.x,
+            sourceY: player.y,
+            knockSpeed: ENEMY_KNOCKBACK_SPEED * 0.4,
+            biomeId,
+            dropRateMult,
+            textColor: '#fb7185',
+            isCrit: false,
+            damageCategory: 'basic',
+            callbacks,
+            rng,
+          });
+        }
+      } else if (weapon.id === 'skewer_lance' && sweetSpotImpact) {
+        // Refined Skewer Lance: sweet-spot hits trigger an 8-point blazing spark splash (radius 44px, 0.18x dmg)
+        const splashRadius = 44;
+        const splashDmg = Math.max(1, Math.round(this.playerCombat.damage * 0.18));
+        this.slashEffects.push({
+          x: player.x,
+          y: player.y,
+          aimAngleRad: player.aimAngleRad,
+          arcDeg: 360,
+          range: splashRadius,
+          elapsedSec: 0,
+          durationSec: SLASH_EFFECT_DURATION_SEC * 1.35,
+          weaponId: weapon.id,
+          isWeaponProc: true,
+          isRefined: true,
+          isFever,
+          refinedProcKind: 'lance_spark_burst',
+          impactX: sweetSpotImpact.x,
+          impactY: sweetSpotImpact.y,
+        });
+        callbacks.onShockwave?.({
+          x: sweetSpotImpact.x,
+          y: sweetSpotImpact.y,
+          radius: splashRadius,
+          color: '#facc15',
+          durationSec: 0.24,
+        });
+        callbacks.onParticles?.({
+          x: sweetSpotImpact.x,
+          y: sweetSpotImpact.y,
+          color: '#fef08a',
+          count: 8,
+          speed: 155,
+          size: 4,
+          lifeSec: 0.26,
+          shape: 'spark',
+        });
+        const splashTargets: string[] = [];
+        for (let i = this.enemies.length - 1; i >= 0; i -= 1) {
+          const enemy = this.enemies[i]!;
+          if (
+            Math.hypot(enemy.x - sweetSpotImpact.x, enemy.y - sweetSpotImpact.y) <=
+            splashRadius + enemy.radius
+          ) {
+            splashTargets.push(enemy.id);
+          }
+        }
+        for (const tid of splashTargets) {
+          const idx = this.enemies.findIndex((e) => e.id === tid);
+          if (idx === -1) continue;
+          const enemy = this.enemies[idx]!;
+          this.damageEnemy({
+            enemyIndex: idx,
+            damage: oneHitKill ? enemy.maxHp : splashDmg,
+            sourceX: sweetSpotImpact.x,
+            sourceY: sweetSpotImpact.y,
+            knockSpeed: ENEMY_KNOCKBACK_SPEED * 0.35,
+            biomeId,
+            dropRateMult,
+            textColor: '#fef08a',
+            isCrit: true,
+            damageCategory: 'basic',
+            callbacks,
+            rng,
+          });
+        }
+      } else if (weapon.id === 'cast_iron_wok' && this.meleeSwingCount % 3 === 0) {
+        // Refined Cast-Iron Wok: every 3rd slam triggers an outer molten aftershock ring (+22px, 0.24x dmg)
+        const aftershockRange = effectiveRange + 22;
+        const aftershockDmg = Math.max(1, Math.round(this.playerCombat.damage * 0.24));
+        this.slashEffects.push({
+          x: player.x,
+          y: player.y,
+          aimAngleRad: player.aimAngleRad,
+          arcDeg: 360,
+          range: aftershockRange,
+          elapsedSec: 0,
+          durationSec: SLASH_EFFECT_DURATION_SEC * 1.5,
+          weaponId: weapon.id,
+          isWeaponProc: true,
+          isRefined: true,
+          isFever,
+          refinedProcKind: 'wok_aftershock',
+        });
+        callbacks.onShockwave?.({
+          x: player.x,
+          y: player.y,
+          radius: aftershockRange,
+          color: '#fb923c',
+          durationSec: 0.32,
+        });
+        callbacks.onParticles?.({
+          x: player.x,
+          y: player.y,
+          color: '#fdba74',
+          count: 12,
+          speed: 185,
+          size: 4.5,
+          lifeSec: 0.32,
+          shape: 'spark',
+        });
+        const ringTargets: string[] = [];
+        for (let i = this.enemies.length - 1; i >= 0; i -= 1) {
+          const enemy = this.enemies[i]!;
+          if (
+            Math.hypot(enemy.x - player.x, enemy.y - player.y) <=
+            aftershockRange + enemy.radius
+          ) {
+            ringTargets.push(enemy.id);
+          }
+        }
+        for (const tid of ringTargets) {
+          const idx = this.enemies.findIndex((e) => e.id === tid);
+          if (idx === -1) continue;
+          const enemy = this.enemies[idx]!;
+          this.damageEnemy({
+            enemyIndex: idx,
+            damage: oneHitKill ? enemy.maxHp : aftershockDmg,
+            sourceX: player.x,
+            sourceY: player.y,
+            knockSpeed: ENEMY_KNOCKBACK_SPEED * 0.65,
+            biomeId,
+            dropRateMult,
+            textColor: '#fb923c',
+            isCrit: true,
+            damageCategory: 'basic',
+            callbacks,
+            rng,
+          });
+        }
       }
     }
 

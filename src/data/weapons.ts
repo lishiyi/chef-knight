@@ -8,6 +8,8 @@
  * - Weapon 6 (`starlight_ladle`, unlocked after clearing Biome 8) is a rewarding finale
  *   upgrade (~+14%–18% stronger overall) that shines in Endless Mode & trophy hunting.
  */
+import type { BlessingId } from './blessings';
+import type { BossId } from './bosses';
 import type { BiomeId } from './types';
 
 export type WeaponId =
@@ -25,6 +27,42 @@ export type WeaponSlashStyle =
   | 'lance_thrust'
   | 'wok_ring'
   | 'starlight_arc';
+
+export type WeaponRefinedProcKind =
+  | 'spatula_wave'
+  | 'cleaver_fissure'
+  | 'whisk_twin_cyclone'
+  | 'lance_spark_burst'
+  | 'wok_aftershock'
+  | 'starlight_cascade';
+
+export interface WeaponActiveMasteryPerStar {
+  /** Additive basic-attack damage bonus per mastery ★ while this weapon is equipped. */
+  readonly damageBonusPct?: number;
+  /** Flat additive basic-attack range bonus (px) per mastery ★ while equipped. */
+  readonly rangeBonusPx?: number;
+  /** Flat additive basic-attack arc bonus (deg) per mastery ★ while equipped. */
+  readonly arcBonusDeg?: number;
+  /** Concise per-star description for Arsenal UI. */
+  readonly perStarDescZh: string;
+}
+
+export interface WeaponRefinementCost {
+  readonly greenGems: number;
+  readonly redGems: number;
+}
+
+export interface WeaponRefinementDef {
+  readonly materialId: string;
+  readonly materialNameZh: string;
+  readonly materialDescZh: string;
+  readonly dropBossId: BossId;
+  readonly refinedTitleZh: string;
+  readonly refinedDescZh: string;
+  readonly accentColor: string;
+  readonly accentRgb: string;
+  readonly cost: WeaponRefinementCost;
+}
 
 export interface WeaponDef {
   readonly id: WeaponId;
@@ -64,6 +102,12 @@ export interface WeaponDef {
     readonly damageMult: number;
     readonly rangeMult: number;
   };
+  /** Equipped-only mastery scaling per star (distinct per weapon; basic-attack-only). */
+  readonly masteryPerStar: WeaponActiveMasteryPerStar;
+  /** Boss-dropped exclusive refinement material & awakened basic-attack identity. */
+  readonly refinement: WeaponRefinementDef;
+  /** Gently weighted between-layer blessings that complement this weapon's combat style. */
+  readonly preferredBlessings: readonly BlessingId[];
   /** Visual styling for slash trails & UI badges. */
   readonly visual: {
     readonly slashStyle: WeaponSlashStyle;
@@ -100,6 +144,28 @@ export const WEAPONS: readonly WeaponDef[] = [
     arcDeltaDeg: 0,
     knockbackMult: 1.0,
     comboWindowBonusSec: 0.4,
+    masteryPerStar: {
+      damageBonusPct: 0.02,
+      rangeBonusPx: 4,
+      perStarDescZh: '普攻伤害 +2% · 射程 +4px / ★',
+    },
+    refinement: {
+      materialId: 'refine_iron_spatula',
+      materialNameZh: '古菌锻铁芯',
+      materialDescZh: '菌菇王伞冠下淬炼百年的柔韧玄铁芯，可令大厨铲挥出炽焰翻炒气刃。',
+      dropBossId: 'boss_mushroom_king',
+      refinedTitleZh: '炽焰翻炒铲',
+      refinedDescZh:
+        '普攻进化为金白双层烈焰月牙；每第 3 下挥砍向前推射一道延伸热浪气刃（0.26× 伤害，射程 +28px）。',
+      accentColor: '#fbbf24',
+      accentRgb: '251, 191, 36',
+      cost: { greenGems: 18, redGems: 3 },
+    },
+    preferredBlessings: [
+      'blessing_fierce_flame',
+      'blessing_momentum_dash',
+      'blessing_bountiful_pot',
+    ],
     visual: {
       slashStyle: 'crescent',
       primaryColor: '#ffffff',
@@ -126,6 +192,28 @@ export const WEAPONS: readonly WeaponDef[] = [
     arcDeltaDeg: 10,
     knockbackMult: 1.45,
     eliteBossBonusPct: 0.14,
+    masteryPerStar: {
+      damageBonusPct: 0.03,
+      arcBonusDeg: 4,
+      perStarDescZh: '普攻伤害 +3% · 扇角 +4° / ★',
+    },
+    refinement: {
+      materialId: 'refine_butcher_cleaver',
+      materialNameZh: '霜晶秘银砥石',
+      materialDescZh: '极寒雪怪王珍藏的永冻磨刀晶石，开刃后重刀每斩皆可裂地迸火。',
+      dropBossId: 'boss_frost_yeti_king',
+      refinedTitleZh: '裂地赤刃刀',
+      refinedDescZh:
+        '普攻进化为赤金双层重锯刃，每次劈砍沿中轴线向前劈出延伸熔裂地痕（+34px，额外造成 0.14× 震荡伤害）。',
+      accentColor: '#fb7185',
+      accentRgb: '251, 113, 133',
+      cost: { greenGems: 36, redGems: 5 },
+    },
+    preferredBlessings: [
+      'blessing_fierce_flame',
+      'blessing_hunter_instinct',
+      'blessing_ember_splash',
+    ],
     visual: {
       slashStyle: 'heavy_cleave',
       primaryColor: '#fca5a5',
@@ -157,6 +245,24 @@ export const WEAPONS: readonly WeaponDef[] = [
       damageMult: 0.45,
       rangeMult: 1.15,
     },
+    masteryPerStar: {
+      damageBonusPct: 0.015,
+      rangeBonusPx: 6,
+      perStarDescZh: '普攻射程 +6px · 伤害 +1.5% / ★',
+    },
+    refinement: {
+      materialId: 'refine_twin_whisks',
+      materialNameZh: '蜂皇疾风晶簧',
+      materialDescZh: '蜂巢女皇高频振翅凝成的黄金风簧，令双打蛋器卷起双环龙卷气旋。',
+      dropBossId: 'boss_honey_queen',
+      refinedTitleZh: '双飓连舞器',
+      refinedDescZh:
+        '普攻升级为三道青白交叉风丝弧；第 4 击进化为内外双环龙卷气旋（范围 +6%、倍率 0.47×）并轻微旋拢外围小怪。',
+      accentColor: '#38bdf8',
+      accentRgb: '56, 189, 248',
+      cost: { greenGems: 42, redGems: 6 },
+    },
+    preferredBlessings: ['blessing_swift_chop', 'blessing_crit_sear', 'blessing_momentum_dash'],
     visual: {
       slashStyle: 'twin_flurry',
       primaryColor: '#7dd3fc',
@@ -184,6 +290,24 @@ export const WEAPONS: readonly WeaponDef[] = [
     arcDeltaDeg: -42,
     knockbackMult: 1.12,
     sweetSpotBonusPct: 0.24,
+    masteryPerStar: {
+      damageBonusPct: 0.015,
+      rangeBonusPx: 8,
+      perStarDescZh: '普攻射程 +8px · 伤害 +1.5% / ★',
+    },
+    refinement: {
+      materialId: 'refine_skewer_lance',
+      materialNameZh: '炙油炽签炎核',
+      materialDescZh: '炙油香肠王体内凝练的高温烧烤炎核，可令穿刺光枪化出三叉炙焰。',
+      dropBossId: 'boss_pepperoni_duke',
+      refinedTitleZh: '三叉炙焰签',
+      refinedDescZh:
+        '穿刺光束进化为三叉炽焰廊道（廊道半宽 +5px），命中远端甜点区时绽放八芒星火花溅射（0.18× 伤害）。',
+      accentColor: '#facc15',
+      accentRgb: '250, 204, 21',
+      cost: { greenGems: 24, redGems: 4 },
+    },
+    preferredBlessings: ['blessing_crit_sear', 'blessing_wide_cleave', 'blessing_hunter_instinct'],
     visual: {
       slashStyle: 'lance_thrust',
       primaryColor: '#fde047',
@@ -211,6 +335,24 @@ export const WEAPONS: readonly WeaponDef[] = [
     forceFullCircle: true,
     knockbackMult: 1.35,
     feverThresholdReduction: 3,
+    masteryPerStar: {
+      damageBonusPct: 0.015,
+      rangeBonusPx: 6,
+      perStarDescZh: '360° 半径 +6px · 伤害 +1.5% / ★',
+    },
+    refinement: {
+      materialId: 'refine_cast_iron_wok',
+      materialNameZh: '赤焰龙炉铁魄',
+      materialDescZh: '赤焰龙王龙息熔炼的火山玄铁心魄，赋予炒锅熔岩双环与四向锅气火舌。',
+      dropBossId: 'boss_ember_wyrm',
+      refinedTitleZh: '熔岩双环锅',
+      refinedDescZh:
+        '360° 震波升级为白热内环与旋转熔岩外环 + 四向火舌；每第 3 下爆炒额外释放一圈外扩余震环（+22px，0.24× 伤害）。',
+      accentColor: '#fb923c',
+      accentRgb: '251, 146, 60',
+      cost: { greenGems: 30, redGems: 5 },
+    },
+    preferredBlessings: ['blessing_wide_cleave', 'blessing_ember_splash', 'blessing_rush_quota'],
     visual: {
       slashStyle: 'wok_ring',
       primaryColor: '#fdba74',
@@ -244,6 +386,29 @@ export const WEAPONS: readonly WeaponDef[] = [
       damageMult: 0.38,
       rangeMult: 1.32,
     },
+    masteryPerStar: {
+      damageBonusPct: 0.02,
+      rangeBonusPx: 5,
+      arcBonusDeg: 3,
+      perStarDescZh: '普攻伤害 +2% · 射程 +5px · 扇角 +3° / ★',
+    },
+    refinement: {
+      materialId: 'refine_starlight_ladle',
+      materialNameZh: '星核鎏金辉晶',
+      materialDescZh: '星辉大厨魔像胸口蕴藏的银河星核，可唤醒金勺沉睡的星瀑双波。',
+      dropBossId: 'boss_starlight_maitre',
+      refinedTitleZh: '银河星瀑勺',
+      refinedDescZh:
+        '挥砍化作紫金双色银河星带与流光星屑；第 3 击进化为双层交错星瀑宽波（倍率 0.54×、波幅与射程 +12%）。',
+      accentColor: '#c084fc',
+      accentRgb: '192, 132, 252',
+      cost: { greenGems: 50, redGems: 7 },
+    },
+    preferredBlessings: [
+      'blessing_signature_overclock',
+      'blessing_wide_cleave',
+      'blessing_crit_sear',
+    ],
     visual: {
       slashStyle: 'starlight_arc',
       primaryColor: '#e9d5ff',
@@ -260,11 +425,22 @@ export const WEAPONS_BY_ID: ReadonlyMap<WeaponId, WeaponDef> = new Map(
   WEAPONS.map((w) => [w.id, w]),
 );
 
+export const WEAPON_BY_REFINEMENT_BOSS_ID: ReadonlyMap<BossId, WeaponDef> = new Map(
+  WEAPONS.map((w) => [w.refinement.dropBossId, w]),
+);
+
 export function getWeaponDef(id: string | undefined | null): WeaponDef {
   if (id && WEAPONS_BY_ID.has(id as WeaponId)) {
     return WEAPONS_BY_ID.get(id as WeaponId)!;
   }
   return WEAPONS[0]!;
+}
+
+export function getWeaponByRefinementBossId(
+  bossId: BossId | undefined | null,
+): WeaponDef | undefined {
+  if (!bossId) return undefined;
+  return WEAPON_BY_REFINEMENT_BOSS_ID.get(bossId);
 }
 
 /** Computes all weapons unlocked by starter + cleared biomes (plus any explicitly stored IDs). */
@@ -282,12 +458,18 @@ export function computeUnlockedWeaponIds(
   return WEAPONS.filter((w) => unlockedSet.has(w.id)).map((w) => w.id);
 }
 
-export const WEAPON_MASTERY_THRESHOLDS = [60, 200, 500] as const;
+export const WEAPON_MASTERY_THRESHOLDS = [250, 750, 1800] as const;
 export const WEAPON_MASTERY_BOSS_KILL_WEIGHT = 10;
 export const WEAPON_MASTERY_MAX_STARS = 3;
 export const WEAPON_MASTERY_MAX_TOTAL_STARS = WEAPONS.length * WEAPON_MASTERY_MAX_STARS;
 export const WEAPON_MASTERY_DAMAGE_PER_STAR = 0.0075;
 export const WEAPON_MASTERY_MOVE_SPEED_PER_MAX_WEAPON = 0.015;
+
+export const WEAPON_REFINEMENT_BASE_CHANCE = 0.04;
+export const WEAPON_REFINEMENT_PITY_STEP = 0.01;
+export const WEAPON_REFINEMENT_PITY_GUARANTEE = 30;
+
+export const DAILY_FEATURED_WEAPON_MASTERY_MULT = 1.35;
 
 export interface WeaponMasteryTierDef {
   readonly stars: 1 | 2 | 3;
@@ -312,6 +494,17 @@ export interface WeaponMasteryInfo {
   readonly progressRatio: number;
 }
 
+export interface WeaponActiveMasteryBonus {
+  readonly weaponId: WeaponId;
+  readonly stars: 0 | 1 | 2 | 3;
+  /** Additive basic-attack damage bonus applied only while this weapon is equipped. */
+  readonly damageBonusPct: number;
+  /** Additive basic-attack range bonus (px) applied only while this weapon is equipped. */
+  readonly rangeBonusPx: number;
+  /** Additive basic-attack arc bonus (deg) applied only while this weapon is equipped. */
+  readonly arcBonusDeg: number;
+}
+
 export interface WeaponMasteryBonusTotals {
   readonly totalStars: number;
   readonly maxStars: number;
@@ -323,8 +516,18 @@ export interface WeaponMasteryBonusTotals {
 }
 
 /**
+ * Computes effective drop chance for an exclusive Boss weapon refinement material
+ * with hidden bad-luck protection (4% base + 1% per miss, guaranteed on 30th defeat).
+ */
+export function getWeaponRefinementDropChance(missCount: number): number {
+  const safeMiss = Math.max(0, Math.floor(Number.isFinite(missCount) ? missCount : 0));
+  if (safeMiss + 1 >= WEAPON_REFINEMENT_PITY_GUARANTEE) return 1;
+  return Math.min(1, WEAPON_REFINEMENT_BASE_CHANCE + safeMiss * WEAPON_REFINEMENT_PITY_STEP);
+}
+
+/**
  * Computes permanent 1–3★ Weapon Mastery tier & progress for a single weapon
- * based on weighted kill count while equipped (enemy = +1, boss = +10; thresholds 60 / 200 / 500).
+ * based on weighted kill count while equipped (enemy = +1, boss = +10; thresholds 250 / 750 / 1800).
  */
 export function getWeaponMastery(kills: number): WeaponMasteryInfo {
   const safeKills = Math.max(0, Math.floor(Number.isFinite(kills) ? kills : 0));
@@ -358,6 +561,35 @@ export function getWeaponMastery(kills: number): WeaponMasteryInfo {
     nextThreshold,
     prevThreshold,
     progressRatio,
+  };
+}
+
+/**
+ * Computes weapon-specific basic-attack bonuses granted only while `weaponId` is equipped.
+ * Strictly returns 0 bonuses at 0★ so early-game / baseline behavior stays untouched.
+ */
+export function getWeaponActiveMasteryBonus(
+  weaponId: WeaponId,
+  kills: number,
+): WeaponActiveMasteryBonus {
+  const weapon = getWeaponDef(weaponId);
+  const { stars } = getWeaponMastery(kills);
+  if (stars <= 0) {
+    return {
+      weaponId: weapon.id,
+      stars: 0,
+      damageBonusPct: 0,
+      rangeBonusPx: 0,
+      arcBonusDeg: 0,
+    };
+  }
+  const per = weapon.masteryPerStar;
+  return {
+    weaponId: weapon.id,
+    stars,
+    damageBonusPct: per.damageBonusPct ? Number((per.damageBonusPct * stars).toFixed(4)) : 0,
+    rangeBonusPx: per.rangeBonusPx ? per.rangeBonusPx * stars : 0,
+    arcBonusDeg: per.arcBonusDeg ? per.arcBonusDeg * stars : 0,
   };
 }
 
@@ -404,4 +636,38 @@ export function areAllWeaponsMaxMastered(
     }
   }
   return true;
+}
+
+export function hasAnyRefinedWeapon(refinedWeapons: Readonly<Record<string, number>>): boolean {
+  for (const weapon of WEAPONS) {
+    if ((refinedWeapons[weapon.id] ?? 0) > 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function areAllWeaponsRefined(refinedWeapons: Readonly<Record<string, number>>): boolean {
+  if (WEAPONS.length === 0) return false;
+  for (const weapon of WEAPONS) {
+    if ((refinedWeapons[weapon.id] ?? 0) <= 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Deterministically rotates 1 unlocked weapon as the "Today's Featured Weapon" ("今日趁手神兵")
+ * based on `businessDay` once at least 2 weapons are unlocked, encouraging Arsenal rotation.
+ */
+export function getDailyFeaturedWeaponId(
+  businessDay: number,
+  unlockedWeapons: readonly WeaponId[],
+): WeaponId | null {
+  const validUnlocked = WEAPONS.filter((w) => unlockedWeapons.includes(w.id));
+  if (validUnlocked.length < 2) return null;
+  const safeDay = Math.max(1, Math.floor(Number.isFinite(businessDay) ? businessDay : 1));
+  const idx = (safeDay - 1) % validUnlocked.length;
+  return validUnlocked[idx]!.id;
 }

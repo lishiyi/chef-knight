@@ -91,6 +91,12 @@ export interface RunRuntimeState {
   shieldCharges: number;
   layerKillTimeRecoveredSec: number;
   layerTreasureVaultSpiceClaimed: boolean;
+  /** True when the player entered this run wielding Today's Featured Weapon (+35% mastery & bonus spice). */
+  featuredWeaponBonusActive: boolean;
+  /** Snapshot of businessDay captured before increment on dungeon entry for daily featured weapon claim. */
+  featuredWeaponDay: number;
+  /** Sub-integer mastery carry for exact +35% featured weapon mastery scaling. */
+  masteryCarryFrac: number;
   activeTimers: Map<string, number>;
   activeBuffs: Map<string, number>;
 }
@@ -123,6 +129,9 @@ export function createCleanRunState(biomeId: BiomeId, durationSec: number): RunR
     shieldCharges: 0,
     layerKillTimeRecoveredSec: 0,
     layerTreasureVaultSpiceClaimed: false,
+    featuredWeaponBonusActive: false,
+    featuredWeaponDay: 1,
+    masteryCarryFrac: 0,
     activeTimers: new Map(),
     activeBuffs: new Map(),
   };

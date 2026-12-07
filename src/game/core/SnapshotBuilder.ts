@@ -10,7 +10,9 @@ import {
   computeWeaponMasteryBonuses,
   type DataValidationResult,
   ENEMIES_BY_ID,
+  getDailyFeaturedWeaponId,
   getHighestUnlockedBiomeOrder,
+  getWeaponActiveMasteryBonus,
   hasIngredientsForRecipe,
   INGREDIENTS_BY_ID,
   RECIPES_BY_ID,
@@ -471,6 +473,19 @@ export function buildGameSnapshot(ctx: SnapshotBuildContext): ReadonlyGameSnapsh
     weaponKillCounts: { ...saveData.weaponKillCounts },
     weaponMasteryBonuses:
       ctx.cachedWeaponMasteryBonuses ?? computeWeaponMasteryBonuses(saveData.weaponKillCounts),
+    activeWeaponMasteryBonus: getWeaponActiveMasteryBonus(
+      saveData.equippedWeaponId,
+      saveData.weaponKillCounts[saveData.equippedWeaponId] ?? 0,
+    ),
+    weaponRefinementMaterials: { ...saveData.weaponRefinementMaterials },
+    weaponRefinementPityCounts: { ...saveData.weaponRefinementPityCounts },
+    refinedWeapons: { ...saveData.refinedWeapons },
+    dailyFeaturedWeaponId: getDailyFeaturedWeaponId(
+      Math.max(1, saveData.businessDay),
+      saveData.unlockedWeapons,
+    ),
+    dailyFeaturedWeaponClaimed:
+      saveData.dailyFeaturedWeaponClaimedDay === Math.max(1, saveData.businessDay),
     controlMode: saveData.settings.controlMode,
     autoAttack: saveData.settings.autoAttack,
     lastInputKind: input.getLastInputKind(),

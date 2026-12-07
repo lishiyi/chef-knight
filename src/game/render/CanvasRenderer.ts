@@ -406,6 +406,7 @@ export class CanvasRenderer {
         payload.highContrastOverlay,
         payload.equippedWeaponId,
         payload.weaponHitGeometry,
+        Boolean(payload.equippedWeaponRefined),
       );
       this.entityRenderer.drawScrolls(ctx, payload.scrolls, elapsedSec);
       if (payload.seasoningBags && payload.seasoningBags.length > 0) {

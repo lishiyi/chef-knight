@@ -1,5 +1,10 @@
 import { memo } from 'react';
-import { getAchievementSpriteUrl, getBlessingSpriteUrl, getTrophySpriteUrl } from '@/data';
+import {
+  getAchievementSpriteUrl,
+  getBlessingSpriteUrl,
+  getTrophySpriteUrl,
+  getWeaponSpriteUrl,
+} from '@/data';
 import type {
   AchievementToastSnapshot,
   ActiveModalKind,
@@ -32,7 +37,7 @@ export interface AchievementToastProps {
 }
 
 /**
- * Memoized celebration toasts (Achievement, Trophy Drop + Flash, Blessing Synergy)
+ * Memoized celebration toasts (Achievement, Trophy/Refinement Drop + Flash, Blessing Synergy)
  * and contextual onboarding/notice/interact ribbon.
  */
 export const AchievementToast = memo(function AchievementToast({
@@ -97,6 +102,7 @@ export const AchievementToast = memo(function AchievementToast({
       {trophyToast && (
         <div
           data-testid="trophy-toast"
+          data-toast-kind={trophyToast.kind ?? 'trophy'}
           className={`pointer-events-none fixed right-0 left-0 z-40 flex justify-center px-3 ${
             isCompactLandscape
               ? 'top-[max(3.2rem,calc(env(safe-area-inset-top)+2.95rem))]'
@@ -107,27 +113,35 @@ export const AchievementToast = memo(function AchievementToast({
             <span className="ck-trophy-shimmer" aria-hidden="true" />
             <div className="relative z-10 flex h-13 w-13 shrink-0 items-center justify-center rounded-xl border-2 border-[#78350f] bg-gradient-to-b from-[#fef9c3] via-[#fde047] to-[#f59e0b] p-1 shadow-[0_0_18px_rgba(250,204,21,0.85)]">
               <img
-                src={getTrophySpriteUrl(trophyToast.trophyId)}
+                src={
+                  trophyToast.kind === 'refinement' && trophyToast.weaponId
+                    ? getWeaponSpriteUrl(trophyToast.weaponId)
+                    : getTrophySpriteUrl(trophyToast.trophyId)
+                }
                 alt=""
                 className="h-full w-full object-contain drop-shadow"
               />
               <span className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full border border-[#78350f] bg-[#fffbeb] text-[10px] shadow">
-                {trophyToast.isBoss ? '👑' : '🏆'}
+                {trophyToast.kind === 'refinement' ? '⚒️' : trophyToast.isBoss ? '👑' : '🏆'}
               </span>
             </div>
             <div className="relative z-10 min-w-0">
               <div className="text-[10.5px] font-black tracking-wider text-[#9a3412]">
-                {trophyToast.biomeSetCompletedNameZh
-                  ? `👑 「${trophyToast.biomeSetCompletedNameZh}」4/4 全藏金框点亮！`
-                  : trophyToast.isNew
-                    ? '✨ 稀世奇珍入柜！'
-                    : '✨ 再获稀世奇珍！'}
+                {trophyToast.kind === 'refinement'
+                  ? '✨ 稀世精炼秘材入手！'
+                  : trophyToast.biomeSetCompletedNameZh
+                    ? `👑 「${trophyToast.biomeSetCompletedNameZh}」4/4 全藏金框点亮！`
+                    : trophyToast.isNew
+                      ? '✨ 稀世奇珍入柜！'
+                      : '✨ 再获稀世奇珍！'}
               </div>
               <div className="truncate text-sm font-black text-[#2b1507]">{trophyToast.nameZh}</div>
               <div className="text-[10.5px] font-bold text-[#78350f]">
-                {trophyToast.biomeSetCompletedNameZh
-                  ? '套装祝福激活：全局伤害 +1.5% · 菜价 +1% · 时长 +1s · +2% 烹煮'
-                  : `源自 ${trophyToast.sourceNameZh} · 已陈列至厨房奇珍展示柜`}
+                {trophyToast.kind === 'refinement'
+                  ? `源自 ${trophyToast.sourceNameZh} · 返回厨房兵器架即可精炼觉醒`
+                  : trophyToast.biomeSetCompletedNameZh
+                    ? '套装祝福激活：全局伤害 +2% · 菜价 +1% · 时长 +1s · +2% 烹煮'
+                    : `源自 ${trophyToast.sourceNameZh} · 已陈列至厨房奇珍展示柜`}
               </div>
             </div>
           </div>

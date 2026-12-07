@@ -12,7 +12,7 @@ import {
   type WeaponId,
 } from '@/data';
 import { GameEngine } from '@/game/core/GameEngine';
-import { SaveManager } from '@/game/core/SaveManager';
+import { createDefaultSaveData, SaveManager } from '@/game/core/SaveManager';
 import { getDungeonLayout } from '@/game/core/SceneLayout';
 import { createMemoryStorage } from '@/test/testHelpers';
 import {
@@ -621,6 +621,297 @@ describe('Phase 3A: 6-Weapon Equippable Arsenal & AI Balance Parity', () => {
         expect(entry.text).toMatch(/^\d+!?$/);
         expect(entry.prefix).toBe('');
       }
+    }
+  });
+});
+
+describe('Weapon Refinement System (Scheme A Boss Materials + Trophy Mutual Exclusion + Refined Parity)', () => {
+  it('maps 6 distinct refinement materials 1-to-1 to 6 distinct Bosses with 30-kill pity guarantee', async () => {
+    const {
+      getWeaponByRefinementBossId,
+      getWeaponRefinementDropChance,
+      WEAPON_REFINEMENT_BASE_CHANCE,
+      WEAPON_REFINEMENT_PITY_GUARANTEE,
+    } = await import('@/data');
+
+    const bossIds = new Set(WEAPONS.map((w) => w.refinement.dropBossId));
+    const materialIds = new Set(WEAPONS.map((w) => w.refinement.materialId));
+    expect(bossIds.size).toBe(6);
+    expect(materialIds.size).toBe(6);
+    expect(getWeaponByRefinementBossId('boss_mushroom_king')?.id).toBe('iron_spatula');
+    expect(getWeaponByRefinementBossId('boss_pepperoni_duke')?.id).toBe('skewer_lance');
+    expect(getWeaponByRefinementBossId('boss_ember_wyrm')?.id).toBe('cast_iron_wok');
+    expect(getWeaponByRefinementBossId('boss_frost_yeti_king')?.id).toBe('butcher_cleaver');
+    expect(getWeaponByRefinementBossId('boss_honey_queen')?.id).toBe('twin_whisks');
+    expect(getWeaponByRefinementBossId('boss_starlight_maitre')?.id).toBe('starlight_ladle');
+    expect(getWeaponByRefinementBossId('boss_kraken_chef')).toBeUndefined();
+    expect(getWeaponByRefinementBossId('boss_pineapple_titan')).toBeUndefined();
+
+    expect(WEAPON_REFINEMENT_BASE_CHANCE).toBeCloseTo(0.04, 5);
+    expect(WEAPON_REFINEMENT_PITY_GUARANTEE).toBe(30);
+    expect(getWeaponRefinementDropChance(0)).toBeCloseTo(0.04, 5);
+    expect(getWeaponRefinementDropChance(28)).toBeLessThan(1);
+    expect(getWeaponRefinementDropChance(29)).toBe(1);
+  });
+
+  it('drops Boss refinement material with trophy-identical celebration and strictly skips Boss trophy drop on that kill', () => {
+    const storage = createMemoryStorage();
+    const sm = new SaveManager('test_refine_boss_mutex', storage);
+    const seed = createDefaultSaveData();
+    // Arm 29th miss so 30th boss defeat guarantees refinement material drop
+    seed.weaponRefinementPityCounts = { iron_spatula: 29 };
+    // Also arm boss trophy pity so if mutual exclusion failed, trophy would ALSO drop!
+    seed.trophyPityCounts = { trophy_boss_mushroom_king: 13 };
+    sm.save(seed);
+
+    const engine = new GameEngine(sm);
+    engine.goToScene('kitchen');
+    engine.enterBiomeDungeon('fungal_foyer');
+    engine.skipToNextLayer();
+    engine.skipToNextLayer();
+    engine.skipToNextLayer();
+    engine.clearScreenEnemies();
+    engine.spawnDebugBoss();
+    engine.clearScreenEnemies();
+
+    const snap = engine.getSnapshot();
+    // Refinement material dropped with trophy-identical golden flash + shimmer toast
+    expect(snap.weaponRefinementMaterials.iron_spatula).toBe(1);
+    expect(snap.weaponRefinementPityCounts.iron_spatula ?? 0).toBe(0);
+    expect(snap.trophyFlashRatio).toBeGreaterThan(0.8);
+    expect(snap.trophyToast?.kind).toBe('refinement');
+    expect(snap.trophyToast?.weaponId).toBe('iron_spatula');
+    expect(snap.trophyToast?.nameZh).toBe(getWeaponDef('iron_spatula').refinement.materialNameZh);
+
+    // Strictly mutually exclusive: Boss Trophy must NOT drop and its pity stays untouched at 13
+    expect(snap.collectedTrophies.trophy_boss_mushroom_king).toBeUndefined();
+    expect(snap.trophyPityCounts.trophy_boss_mushroom_king).toBe(13);
+    engine.destroy();
+  });
+
+  it('requires exclusive material + Green & Red Gems to refine and unlocks refinement achievements', () => {
+    const engine = new GameEngine(new SaveManager('test_refine_craft', createMemoryStorage()));
+    engine.goToScene('kitchen');
+    engine.unlockAllWeapons();
+
+    // Cannot refine without material
+    expect(engine.refineWeapon('iron_spatula')).toBe(false);
+
+    // Grant material but insufficient gems
+    expect(engine.grantDebugRefinementMaterial('iron_spatula')).toBe(true);
+    expect(engine.refineWeapon('iron_spatula')).toBe(false);
+
+    // Grant exact Green + Red Gems for iron_spatula (18 green + 3 red)
+    const cost = getWeaponDef('iron_spatula').refinement.cost;
+    engine.grantDebugCurrency('greenGems', cost.greenGems);
+    engine.grantDebugCurrency('redGems', cost.redGems);
+    expect(engine.refineWeapon('iron_spatula')).toBe(true);
+
+    const afterFirst = engine.getSnapshot();
+    expect(afterFirst.refinedWeapons.iron_spatula).toBe(1);
+    expect(afterFirst.weaponRefinementMaterials.iron_spatula).toBeUndefined();
+    expect(afterFirst.currencies.greenGems).toBe(0);
+    expect(afterFirst.currencies.redGems).toBe(0);
+    expect(afterFirst.unlockedAchievements).toContain('weapon_refinement_first');
+    expect(afterFirst.unlockedAchievements).not.toContain('weapon_refinement_legend');
+
+    // Cannot refine the same weapon twice
+    expect(engine.refineWeapon('iron_spatula')).toBe(false);
+
+    // Refine remaining 5 weapons -> unlocks weapon_refinement_legend
+    for (const w of WEAPONS) {
+      if (w.id === 'iron_spatula') continue;
+      engine.grantDebugRefinementMaterial(w.id);
+      engine.grantDebugCurrency('greenGems', w.refinement.cost.greenGems);
+      engine.grantDebugCurrency('redGems', w.refinement.cost.redGems);
+      expect(engine.refineWeapon(w.id)).toBe(true);
+    }
+    expect(engine.getSnapshot().unlockedAchievements).toContain('weapon_refinement_legend');
+    engine.destroy();
+  });
+
+  it('gently boosts preferred weapon blessings without locking out other blessings', async () => {
+    const { rollBlessingChoices } = await import('@/data');
+    const rng = mulberry32(777);
+    const preferred = new Set(getWeaponDef('twin_whisks').preferredBlessings);
+    let preferredHitsWithAffinity = 0;
+    let preferredHitsNeutral = 0;
+    const trials = 400;
+    for (let i = 0; i < trials; i += 1) {
+      const a = rollBlessingChoices({
+        nextLayer: 2,
+        offeredIdsThisRun: new Set(),
+        preferredBlessingIds: preferred,
+        hpRatio: 1,
+        rng,
+      });
+      if (a.some((c) => preferred.has(c.id))) preferredHitsWithAffinity += 1;
+
+      const b = rollBlessingChoices({
+        nextLayer: 2,
+        offeredIdsThisRun: new Set(),
+        hpRatio: 1,
+        rng,
+      });
+      if (b.some((c) => preferred.has(c.id))) preferredHitsNeutral += 1;
+    }
+    expect(preferredHitsWithAffinity).toBeGreaterThan(preferredHitsNeutral);
+    expect(preferredHitsWithAffinity).toBeLessThan(trials);
+  });
+
+  it('keeps Refined Weapons 1-5 tightly balanced against each other with restrained DPS lift over unrefined', () => {
+    const endLevels: Record<string, number> = {};
+    for (const node of SKILL_TREE_NODES) {
+      endLevels[node.id] = node.maxLevel;
+    }
+    const pureStats = { ...computeEffectiveStats(endLevels), unlockedSignatureSkills: [] as const };
+    const biomeId: BiomeId = 'starlight_royal_kitchen';
+    const enemyPool = ENEMIES.filter((e) => e.biomeId === biomeId).map((e) => e.id);
+    const layout = getDungeonLayout(biomeId, 4);
+
+    const evalRefinedDps = (weaponId: WeaponId, refined: boolean, seed: number): number => {
+      const rng = mulberry32(seed);
+      const combat = new CombatSystem();
+      combat.resetRun();
+      combat.setEquippedWeapon(weaponId, { kills: 0, refined });
+      combat.syncPlayerStats(pureStats, 1, true, 1.75);
+
+      const player = {
+        x: layout.width * 0.5,
+        y: layout.height * 0.58,
+        vx: 0,
+        vy: 0,
+        radius: 18,
+        aimAngleRad: 0,
+        isMoving: true,
+        moveSpeed: 210 * pureStats.moveSpeedMult,
+        mouseWorldX: layout.width * 0.5 + 80,
+        mouseWorldY: layout.height * 0.58,
+      };
+      let totalDamage = 0;
+      let seq = 0;
+      const spawnOne = () => {
+        seq += 1;
+        const ang = rng() * Math.PI * 2;
+        const dist = 95 + rng() * 170;
+        const def = ENEMIES_BY_ID.get(enemyPool[Math.floor(rng() * enemyPool.length)]!)!;
+        combat.enemies.push({
+          id: `re_${seq}`,
+          defId: def.id,
+          x: Math.max(120, Math.min(layout.width - 120, player.x + Math.cos(ang) * dist)),
+          y: Math.max(320, Math.min(layout.height - 120, player.y + Math.sin(ang) * dist)),
+          vx: 0,
+          vy: 0,
+          knockbackVx: 0,
+          knockbackVy: 0,
+          radius: def.radius,
+          hp: def.maxHp,
+          maxHp: def.maxHp,
+          contactDamage: 0,
+          moveSpeed: def.moveSpeed,
+          hitFlashTimerSec: 0,
+          aiTimerSec: 1.0,
+          spawnedChildrenCount: 0,
+          chargePhase: 'idle',
+          chargeDirX: 0,
+          chargeDirY: 1,
+          spawnAgeSec: 1,
+          isElite: rng() < 0.2,
+        });
+      };
+      for (let i = 0; i < 14; i += 1) spawnOne();
+      const dt = 1 / 60;
+      const preferredDist =
+        weaponId === 'skewer_lance'
+          ? combat.playerCombat.attackRange * 0.78
+          : weaponId === 'cast_iron_wok'
+            ? 38
+            : combat.playerCombat.attackRange * 0.62;
+
+      for (let step = 0; step < 900; step += 1) {
+        if (combat.enemies.length < 14) spawnOne();
+        const target = combat.enemies.reduce<(typeof combat.enemies)[number] | undefined>(
+          (best, cur) => {
+            if (!best) return cur;
+            return Math.hypot(cur.x - player.x, cur.y - player.y) <
+              Math.hypot(best.x - player.x, best.y - player.y)
+              ? cur
+              : best;
+          },
+          undefined,
+        );
+        if (target) {
+          const dx = target.x - player.x;
+          const dy = target.y - player.y;
+          const dist = Math.hypot(dx, dy);
+          player.aimAngleRad = Math.atan2(dy, dx);
+          if (dist > preferredDist + 10) {
+            player.x += (dx / dist) * player.moveSpeed * dt;
+            player.y += (dy / dist) * player.moveSpeed * dt;
+          } else if (dist < preferredDist - 14 && dist > 1) {
+            player.x -= (dx / dist) * player.moveSpeed * 0.65 * dt;
+            player.y -= (dy / dist) * player.moveSpeed * 0.65 * dt;
+          }
+        }
+        combat.stepCombat({
+          dtSec: dt,
+          player,
+          layout,
+          biomeId,
+          stats: pureStats,
+          attackRequested: true,
+          godMode: true,
+          oneHitKill: false,
+          dropRateMult: 1,
+          callbacks: {
+            onLootPicked: () => {},
+            onEnemyDefeated: () => {},
+            onSpawnerEmitChild: () => {},
+            onSignatureTriggered: () => {},
+            onHitStop: () => {},
+            onPlaySfx: () => {},
+            onCameraShake: () => {},
+            onChestOpened: () => {},
+            onScrollCollected: () => {},
+            onSpiceBagCollected: () => {},
+            onFloatingText: (_x, _y, _text, _color, meta) => {
+              if (meta?.numericValue && meta.numericValue > 0 && meta.prefix !== '+') {
+                totalDamage += meta.numericValue;
+              }
+            },
+          },
+          rng,
+        });
+      }
+      return totalDamage / 15;
+    };
+
+    const sidegrades: readonly WeaponId[] = [
+      'iron_spatula',
+      'butcher_cleaver',
+      'twin_whisks',
+      'skewer_lance',
+      'cast_iron_wok',
+    ];
+    const refinedScores: number[] = [];
+    for (const wid of WEAPONS.map((w) => w.id)) {
+      const base = (evalRefinedDps(wid, false, 101) + evalRefinedDps(wid, false, 202)) / 2;
+      const ref = (evalRefinedDps(wid, true, 101) + evalRefinedDps(wid, true, 202)) / 2;
+      const liftRatio = ref / Math.max(1, base);
+      // Every refined weapon should feel stronger than unrefined without runaway power creep
+      expect(liftRatio, `${wid} refined lift ${liftRatio.toFixed(3)}`).toBeGreaterThanOrEqual(1.01);
+      expect(liftRatio, `${wid} refined lift ${liftRatio.toFixed(3)}`).toBeLessThanOrEqual(1.25);
+      if (sidegrades.includes(wid)) {
+        refinedScores.push(ref);
+      }
+    }
+    const avgSidegrade = refinedScores.reduce((a, b) => a + b, 0) / refinedScores.length;
+    for (let i = 0; i < sidegrades.length; i += 1) {
+      const deviation = Math.abs(refinedScores[i]! - avgSidegrade) / avgSidegrade;
+      expect(
+        deviation,
+        `Refined ${sidegrades[i]} parity deviation ${(deviation * 100).toFixed(1)}%`,
+      ).toBeLessThanOrEqual(0.16);
     }
   });
 });

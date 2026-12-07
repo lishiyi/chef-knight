@@ -310,6 +310,8 @@ const ACHIEVEMENT_SPRITE_MAP: Readonly<Record<string, string>> = {
   culinary_mastery_legend: CORE_SPRITES.achCulinaryMasteryLegend,
   critic_legend: CORE_SPRITES.achCriticLegend,
   weapon_mastery_legend: CORE_SPRITES.achWeaponMasteryLegend,
+  weapon_refinement_first: getWeaponSpriteUrl('cast_iron_wok'),
+  weapon_refinement_legend: getWeaponSpriteUrl('starlight_ladle'),
 };
 
 export function getAchievementSpriteUrl(achievementId: string): string {

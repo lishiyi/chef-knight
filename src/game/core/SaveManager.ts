@@ -127,6 +127,14 @@ export interface SaveData {
   recipeCookCounts: Record<string, number>;
   /** Lifetime kill counts per weaponId (enemies + bosses) for 3-star Weapon Mastery. */
   weaponKillCounts: Record<string, number>;
+  /** Collected Boss-dropped exclusive refinement materials keyed by WeaponId (1 = owned). */
+  weaponRefinementMaterials: Record<string, number>;
+  /** Hidden bad-luck protection miss counters for refinement materials keyed by WeaponId. */
+  weaponRefinementPityCounts: Record<string, number>;
+  /** Refined (awakened) weapons keyed by WeaponId (1 = refined). */
+  refinedWeapons: Record<string, number>;
+  /** Last businessDay on which the player claimed the daily featured weapon bonus spice bag. */
+  dailyFeaturedWeaponClaimedDay: number;
   /** Persistent 3-business-day Gourmet Critic specialty order & cooldown state. */
   gourmetCritic: GourmetCriticSaveState | null;
   /** Remaining dishes boosted by +30% 3-star Gourmet Critic reputation tips (max 3). */
@@ -227,6 +235,10 @@ export function createDefaultSaveData(): SaveData {
     trophyPityCounts: {},
     recipeCookCounts: {},
     weaponKillCounts: {},
+    weaponRefinementMaterials: {},
+    weaponRefinementPityCounts: {},
+    refinedWeapons: {},
+    dailyFeaturedWeaponClaimedDay: 0,
     gourmetCritic: null,
     criticReputationDishesRemaining: 0,
     criticReviewsCompleted: 0,
@@ -784,6 +796,33 @@ export class SaveManager {
     const trophyPityCounts = sanitizePositiveIntMap(current.trophyPityCounts);
     const recipeCookCounts = sanitizePositiveIntMap(current.recipeCookCounts);
     const weaponKillCounts = sanitizePositiveIntMap(current.weaponKillCounts);
+    const rawRefinementMaterials = sanitizePositiveIntMap(current.weaponRefinementMaterials);
+    const weaponRefinementMaterials: Record<string, number> = {};
+    for (const wid of Object.keys(rawRefinementMaterials)) {
+      if (WEAPONS_BY_ID.has(wid as WeaponId)) {
+        weaponRefinementMaterials[wid] = 1;
+      }
+    }
+    const rawRefinementPity = sanitizePositiveIntMap(current.weaponRefinementPityCounts);
+    const weaponRefinementPityCounts: Record<string, number> = {};
+    for (const [wid, count] of Object.entries(rawRefinementPity)) {
+      if (WEAPONS_BY_ID.has(wid as WeaponId)) {
+        weaponRefinementPityCounts[wid] = count;
+      }
+    }
+    const rawRefinedWeapons = sanitizePositiveIntMap(current.refinedWeapons);
+    const refinedWeapons: Record<string, number> = {};
+    for (const wid of Object.keys(rawRefinedWeapons)) {
+      if (WEAPONS_BY_ID.has(wid as WeaponId)) {
+        refinedWeapons[wid] = 1;
+      }
+    }
+    const dailyFeaturedWeaponClaimedDay =
+      typeof current.dailyFeaturedWeaponClaimedDay === 'number' &&
+      Number.isFinite(current.dailyFeaturedWeaponClaimedDay) &&
+      current.dailyFeaturedWeaponClaimedDay > 0
+        ? Math.floor(current.dailyFeaturedWeaponClaimedDay)
+        : 0;
 
     let gourmetCritic: GourmetCriticSaveState | null = null;
     if (
@@ -941,6 +980,10 @@ export class SaveManager {
       trophyPityCounts,
       recipeCookCounts,
       weaponKillCounts,
+      weaponRefinementMaterials,
+      weaponRefinementPityCounts,
+      refinedWeapons,
+      dailyFeaturedWeaponClaimedDay,
       gourmetCritic,
       criticReputationDishesRemaining,
       criticReviewsCompleted,

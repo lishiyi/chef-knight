@@ -27,7 +27,7 @@ import { GameEngine } from './GameEngine';
 import { SaveManager } from './SaveManager';
 
 describe('Phase 3/4 Full Content Baseline Regression', () => {
-  it('contains complete 8-biome data volume (8 Biomes, 24 Monsters, 24 Ingredients, 32 Recipes, 4 Signatures, 20 Achievements)', () => {
+  it('contains complete 8-biome data volume (8 Biomes, 24 Monsters, 24 Ingredients, 32 Recipes, 4 Signatures, 23 Achievements)', () => {
     const res = validateGameData();
     expect(res.errors).toEqual([]);
     expect(res.ok).toBe(true);
@@ -36,7 +36,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     expect(INGREDIENTS).toHaveLength(24);
     expect(RECIPES).toHaveLength(32);
     expect(SIGNATURE_SKILLS).toHaveLength(4);
-    expect(ACHIEVEMENTS).toHaveLength(21);
+    expect(ACHIEVEMENTS).toHaveLength(23);
   });
 
   it('enforces atomic anti-double-spend skill purchases and scales stats across all 4 stove branches', () => {
@@ -183,13 +183,14 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     }
     expect(engine.getSnapshot().unlockedAchievements).toContain('culinary_mastery_legend');
 
-    // Verify retroactive sync on save import for 20 completed critic reviews + all 6 weapons at 500 kills
+    // Verify retroactive sync on save import for 20 completed critic reviews + all 6 weapons at 1800 kills & refined
     const exportedSave = saveMgr.importBase64(engine.exportSaveBase64());
     expect(exportedSave).not.toBeNull();
     if (exportedSave) {
       exportedSave.criticReviewsCompleted = 20;
       for (const weapon of WEAPONS) {
-        exportedSave.weaponKillCounts[weapon.id] = 500;
+        exportedSave.weaponKillCounts[weapon.id] = 1800;
+        exportedSave.refinedWeapons[weapon.id] = 1;
       }
       expect(engine.importSaveBase64(saveMgr.exportBase64(exportedSave))).toBe(true);
     }
@@ -197,7 +198,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     const finalSnap = engine.getSnapshot();
     expect(finalSnap.clearedBiomes).toHaveLength(8);
     expect(finalSnap.unlockedWeapons).toHaveLength(6);
-    expect(finalSnap.unlockedAchievements).toHaveLength(20);
+    expect(finalSnap.unlockedAchievements).toHaveLength(22);
     expect(finalSnap.unlockedAchievements).toContain('candy_caverns_clear');
     expect(finalSnap.unlockedAchievements).not.toContain('grand_reunion_feast');
 
@@ -223,7 +224,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     expect(hostedSnap.endingSeen).toBe(true);
     expect(hostedSnap.activeModal).toBe('ending');
     expect(hostedSnap.reunionFeast.alreadyHosted).toBe(true);
-    expect(hostedSnap.unlockedAchievements).toHaveLength(21);
+    expect(hostedSnap.unlockedAchievements).toHaveLength(23);
     for (const ach of ACHIEVEMENTS) {
       expect(hostedSnap.unlockedAchievements, `Missing achievement ${ach.id}`).toContain(ach.id);
     }

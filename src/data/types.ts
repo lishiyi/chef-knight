@@ -59,7 +59,9 @@ export type AchievementId =
   | 'curio_grand_curator'
   | 'culinary_mastery_legend'
   | 'critic_legend'
-  | 'weapon_mastery_legend';
+  | 'weapon_mastery_legend'
+  | 'weapon_refinement_first'
+  | 'weapon_refinement_legend';
 
 export interface AchievementDef {
   readonly id: AchievementId;
@@ -68,7 +70,7 @@ export interface AchievementDef {
   readonly conditionZh: string;
 }
 
-/** 8 biome clears + 1 8-biome Reunion Ending + 3 Stove Tree tiers + 1 Arsenal + 4 Signature Skills + 4 Milestone achievements (21 total). */
+/** 8 biome clears + 1 8-biome Reunion Ending + 3 Stove Tree tiers + 1 Arsenal + 4 Signature Skills + 6 Milestone achievements (23 total). */
 export const ACHIEVEMENTS: readonly AchievementDef[] = [
   {
     id: 'fungal_foyer_clear',
@@ -195,5 +197,17 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     name: 'Weapon Mastery Legend',
     nameZh: '六兵满星宗师',
     conditionZh: '将兵器架中全部 6 把厨具兵器的精通均提升至满星（3★）。',
+  },
+  {
+    id: 'weapon_refinement_first',
+    name: 'Master Forger',
+    nameZh: '百炼神兵',
+    conditionZh: '在厨房兵器架完成任意 1 把大厨兵器的精炼觉醒。',
+  },
+  {
+    id: 'weapon_refinement_legend',
+    name: 'Grand Arsenal Alchemist',
+    nameZh: '六器圆满',
+    conditionZh: '将兵器架中全部 6 把大厨兵器均完成精炼觉醒。',
   },
 ];

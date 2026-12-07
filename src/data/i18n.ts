@@ -124,6 +124,10 @@ export type TranslationKey =
   | 'weapon_mastery_move_speed'
   | 'weapon_mastery_kills'
   | 'weapon_mastery_max'
+  | 'weapon_active_mastery_label'
+  | 'weapon_featured_today'
+  | 'weapon_refined_badge'
+  | 'weapon_refine_btn'
   | 'result_damage_title'
   | 'result_damage_basic'
   | 'result_damage_signature'
@@ -253,6 +257,10 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     weapon_mastery_move_speed: '移动速度',
     weapon_mastery_kills: '击杀进度',
     weapon_mastery_max: '已满星宗师',
+    weapon_active_mastery_label: '装备专属精通',
+    weapon_featured_today: '今日趁手',
+    weapon_refined_badge: '✦ 已精炼',
+    weapon_refine_btn: '精炼觉醒',
     result_damage_title: '输出占比',
     result_damage_basic: '普攻',
     result_damage_signature: '绝技',
@@ -382,6 +390,10 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     weapon_mastery_move_speed: 'Move Speed',
     weapon_mastery_kills: 'Kills',
     weapon_mastery_max: 'MAX Mastery',
+    weapon_active_mastery_label: 'Equipped Bonus',
+    weapon_featured_today: "Today's Pick",
+    weapon_refined_badge: '✦ Refined',
+    weapon_refine_btn: 'Refine',
     result_damage_title: 'Damage Breakdown',
     result_damage_basic: 'Basic',
     result_damage_signature: 'Skills',

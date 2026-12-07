@@ -95,6 +95,7 @@ export interface SceneRenderPayload {
   readonly attackCooldownRatio: number;
   readonly cleaverTier?: 0 | 1 | 2 | 3;
   readonly equippedWeaponId?: WeaponId;
+  readonly equippedWeaponRefined?: boolean;
   readonly enemies: readonly EnemyEntity[];
   readonly enemyProjectiles: readonly EnemyProjectileEntity[];
   readonly traps: readonly ActiveTrapEntity[];

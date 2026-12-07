@@ -96,6 +96,10 @@ export function ModalHost({
     (weaponId: WeaponId) => engine.equipWeapon(weaponId),
     [engine],
   );
+  const handleRefineWeapon = useCallback(
+    (weaponId: WeaponId) => engine.refineWeapon(weaponId),
+    [engine],
+  );
   const handleEquipUnlockedWeapon = useCallback(
     () => engine.dismissWeaponUnlockModal(true),
     [engine],
@@ -187,6 +191,7 @@ export function ModalHost({
           snapshot={snapshot}
           initialTab={activeModal === 'weapon_rack' ? 'weapons' : 'trophies'}
           onEquipWeapon={handleEquipWeapon}
+          onRefineWeapon={handleRefineWeapon}
           onClose={handleCloseModal}
         />
       )}

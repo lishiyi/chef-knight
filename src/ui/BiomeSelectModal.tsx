@@ -78,6 +78,8 @@ export function BiomeSelectModal({
               {WEAPONS.map((w) => {
                 const unlocked = snapshot.unlockedWeapons.includes(w.id);
                 const equipped = snapshot.equippedWeaponId === w.id;
+                const refined = (snapshot.refinedWeapons[w.id] ?? 0) > 0;
+                const isFeatured = snapshot.dailyFeaturedWeaponId === w.id;
                 const mastery = getWeaponMastery(snapshot.weaponKillCounts[w.id] ?? 0);
                 const starPillStyle =
                   mastery.frameTone === 'gold'
@@ -94,14 +96,16 @@ export function BiomeSelectModal({
                     onClick={() => unlocked && onEquipWeapon(w.id)}
                     title={
                       unlocked
-                        ? `${w.nameZh}${mastery.stars > 0 ? ` (${mastery.tierLabelZh})` : ''}：${w.passiveDescZh}`
+                        ? `${w.nameZh}${refined ? ` [${w.refinement.refinedTitleZh}]` : ''}${mastery.stars > 0 ? ` (${mastery.tierLabelZh})` : ''}${isFeatured ? ' 🔥今日趁手(精通+35%)' : ''}：${w.passiveDescZh}`
                         : `🔒 ${w.nameZh}（通关对应生态解锁）`
                     }
                     className={`relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 p-0.5 sm:h-8 sm:w-8 ${
                       equipped
                         ? 'border-amber-300 bg-amber-200 ring-2 ring-amber-400/90'
                         : unlocked
-                          ? 'border-[#b0895c] bg-[#fff9ec] hover:bg-amber-100'
+                          ? refined
+                            ? 'border-amber-400/85 bg-[#fff8dc] hover:bg-amber-100'
+                            : 'border-[#b0895c] bg-[#fff9ec] hover:bg-amber-100'
                           : 'cursor-not-allowed border-[#7c6244] bg-[#4a3220]/70 opacity-45 grayscale'
                     }`}
                   >
@@ -110,6 +114,17 @@ export function BiomeSelectModal({
                       alt={w.nameZh}
                       className="h-full w-full object-contain"
                     />
+                    {(refined || isFeatured) && (
+                      <span
+                        className={`pointer-events-none absolute -top-1 -left-1 rounded-full border px-0.5 text-[7.5px] leading-tight font-black shadow-sm ${
+                          isFeatured
+                            ? 'border-orange-300 bg-orange-500 text-white'
+                            : 'border-amber-200 bg-amber-400 text-[#4a2104]'
+                        }`}
+                      >
+                        {isFeatured ? '🔥' : '✦'}
+                      </span>
+                    )}
                     {mastery.stars > 0 && (
                       <span
                         className={`pointer-events-none absolute -right-1 -bottom-1 rounded-full border px-1 text-[8px] leading-tight font-black shadow-sm ${starPillStyle}`}

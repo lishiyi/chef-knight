@@ -18,6 +18,7 @@ import {
   areAllRecipesMaxMastered,
   areAllTrophiesCollected,
   areAllWeaponsMaxMastered,
+  areAllWeaponsRefined,
   BIOMES,
   BIOMES_BY_ID,
   type BiomeId,
@@ -32,7 +33,9 @@ import {
   type DataValidationResult,
   ENEMIES_BY_ID,
   getCriticPermanentPriceBonus,
+  getDailyFeaturedWeaponId,
   getWeaponDef,
+  hasAnyRefinedWeapon,
   INGREDIENTS_BY_ID,
   type Locale,
   NEUTRAL_BLESSING_MODIFIERS,
@@ -534,7 +537,7 @@ export class GameEngine {
           this.input.clearAll();
           this.lastLowTimeTickInt = -1;
           this.combatSystem.resetDamageBreakdown();
-          this.combatSystem.setEquippedWeapon(this.saveData.equippedWeaponId);
+          this.syncEquippedWeaponToCombat();
           this.combatSystem.syncPlayerStats(
             this.effectiveStats,
             this.damageDebugMult,
@@ -565,7 +568,7 @@ export class GameEngine {
       system.init(this.eventBus);
     }
 
-    this.combatSystem.setEquippedWeapon(this.saveData.equippedWeaponId);
+    this.syncEquippedWeaponToCombat();
     this.combatSystem.syncPlayerStats(
       this.effectiveStats,
       this.damageDebugMult,
@@ -743,7 +746,13 @@ export class GameEngine {
     const transitioned = this.sceneMachine.transition(target, this);
     if (transitioned) {
       if (target === 'dungeon') {
-        this.saveData.businessDay = Math.max(1, this.saveData.businessDay) + 1;
+        const entryDay = Math.max(1, this.saveData.businessDay);
+        const featuredId = getDailyFeaturedWeaponId(entryDay, this.saveData.unlockedWeapons);
+        this.runState.featuredWeaponDay = entryDay;
+        this.runState.featuredWeaponBonusActive =
+          featuredId !== null && featuredId === this.saveData.equippedWeaponId;
+        this.runState.masteryCarryFrac = 0;
+        this.saveData.businessDay = entryDay + 1;
         this.invalidateDerivedCaches({ critic: true });
         this.saveManager.markDirty();
       }
@@ -923,6 +932,14 @@ export class GameEngine {
     return this.saveData.unlockedBiomes.includes('amber_honey_cellar');
   }
 
+  private syncEquippedWeaponToCombat(): void {
+    const weaponId = this.saveData.equippedWeaponId;
+    this.combatSystem.setEquippedWeapon(weaponId, {
+      kills: this.saveData.weaponKillCounts[weaponId] ?? 0,
+      refined: (this.saveData.refinedWeapons[weaponId] ?? 0) > 0,
+    });
+  }
+
   /** Equips an unlocked weapon from the Chef Arsenal and refreshes combat stats immediately. */
   equipWeapon(weaponId: WeaponId): boolean {
     if (!this.saveData.unlockedWeapons.includes(weaponId)) {
@@ -933,7 +950,7 @@ export class GameEngine {
       return true;
     }
     this.saveData.equippedWeaponId = weapon.id;
-    this.combatSystem.setEquippedWeapon(weapon.id);
+    this.syncEquippedWeaponToCombat();
     this.combatSystem.syncPlayerStats(
       this.effectiveStats,
       this.damageDebugMult,
@@ -944,6 +961,66 @@ export class GameEngine {
     this.sound.play('upgrade');
     triggerHaptic(12, this.saveData.settings.hapticsEnabled);
     this.showNotice(`${weapon.icon} 已装备兵器「${weapon.nameZh}」！`);
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+    return true;
+  }
+
+  /** Refines an unlocked weapon using its exclusive Boss material plus Green & Red Gems. */
+  refineWeapon(weaponId: WeaponId): boolean {
+    if (!this.saveData.unlockedWeapons.includes(weaponId)) {
+      return false;
+    }
+    if ((this.saveData.refinedWeapons[weaponId] ?? 0) > 0) {
+      return false;
+    }
+    if ((this.saveData.weaponRefinementMaterials[weaponId] ?? 0) <= 0) {
+      return false;
+    }
+    const weapon = getWeaponDef(weaponId);
+    const { greenGems, redGems } = weapon.refinement.cost;
+    if (
+      this.saveData.currencies.greenGems < greenGems ||
+      this.saveData.currencies.redGems < redGems
+    ) {
+      this.sound.play('hit', { pitchScale: 0.72, volumeScale: 0.45 });
+      this.showNotice(
+        `💎 精炼「${weapon.nameZh}」需消耗 ${greenGems} 绿宝石 + ${redGems} 红宝石，当前宝石不足`,
+      );
+      return false;
+    }
+
+    this.saveData.currencies.greenGems -= greenGems;
+    this.saveData.currencies.redGems -= redGems;
+    delete this.saveData.weaponRefinementMaterials[weapon.id];
+    this.saveData.refinedWeapons[weapon.id] = 1;
+    this.invalidateDerivedCaches({ skills: true });
+
+    if (this.saveData.equippedWeaponId === weapon.id) {
+      this.syncEquippedWeaponToCombat();
+      this.combatSystem.syncPlayerStats(
+        this.effectiveStats,
+        this.damageDebugMult,
+        this.saveData.settings.compactCone,
+        this.getLayerDamageMult(),
+        this.cachedBlessingMods,
+      );
+    }
+
+    if (hasAnyRefinedWeapon(this.saveData.refinedWeapons)) {
+      this.unlockAchievement('weapon_refinement_first');
+    }
+    if (areAllWeaponsRefined(this.saveData.refinedWeapons)) {
+      this.unlockAchievement('weapon_refinement_legend');
+    }
+
+    this.saveManager.save(this.saveData);
+    this.sound.play('result_victory');
+    this.sound.play('upgrade');
+    triggerHaptic([20, 20, 42], this.saveData.settings.hapticsEnabled);
+    this.showNotice(
+      `⚒️ 精炼觉醒成功！「${weapon.nameZh}」蜕变为「${weapon.refinement.refinedTitleZh}」！`,
+    );
     this.markSnapshotDirty();
     this.flushSnapshotNow();
     return true;
@@ -1276,6 +1353,10 @@ export class GameEngine {
 
   grantDebugTrophy(trophyId: string): boolean {
     return this.debug.grantDebugTrophy(trophyId);
+  }
+
+  grantDebugRefinementMaterial(weaponId: WeaponId): boolean {
+    return this.debug.grantDebugRefinementMaterial(weaponId);
   }
 
   setDebugRecipeCookCount(recipeId: string, count: number): boolean {
@@ -2464,6 +2545,7 @@ export class GameEngine {
       weaponMastery: true,
     });
     this.effectiveStats = this.computeEffectiveStatsWithMastery();
+    this.syncEquippedWeaponToCombat();
     this.combatSystem.syncPlayerStats(
       this.effectiveStats,
       this.damageDebugMult,
@@ -2844,6 +2926,8 @@ export class GameEngine {
       ['culinary_mastery_legend', areAllRecipesMaxMastered(this.saveData.recipeCookCounts)],
       ['critic_legend', this.saveData.criticReviewsCompleted >= CRITIC_LEGEND_REQUIRED_REVIEWS],
       ['weapon_mastery_legend', areAllWeaponsMaxMastered(this.saveData.weaponKillCounts)],
+      ['weapon_refinement_first', hasAnyRefinedWeapon(this.saveData.refinedWeapons)],
+      ['weapon_refinement_legend', areAllWeaponsRefined(this.saveData.refinedWeapons)],
     ];
     for (const [achId, earned] of milestoneChecks) {
       if (earned && !this.saveData.unlockedAchievements.includes(achId)) {
@@ -3098,6 +3182,8 @@ export class GameEngine {
       attackCooldownRatio: cooldownRatio,
       cleaverTier,
       equippedWeaponId: this.saveData.equippedWeaponId,
+      equippedWeaponRefined:
+        (this.saveData.refinedWeapons[this.saveData.equippedWeaponId] ?? 0) > 0,
       enemies: this.combatSystem.enemies,
       enemyProjectiles: this.combatSystem.enemyProjectiles,
       traps: this.combatSystem.traps,

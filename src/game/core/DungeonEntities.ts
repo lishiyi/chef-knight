@@ -180,6 +180,11 @@ export interface SlashArcEffect {
   readonly durationSec: number;
   readonly weaponId?: WeaponId;
   readonly isWeaponProc?: boolean;
+  readonly isRefined?: boolean;
+  readonly isFever?: boolean;
+  readonly refinedProcKind?: import('@/data').WeaponRefinedProcKind;
+  readonly impactX?: number;
+  readonly impactY?: number;
   readonly hitShape?: 'cone' | 'corridor' | 'circle';
   readonly corridorHalfWidth?: number;
   readonly swingFlip?: 1 | -1;
