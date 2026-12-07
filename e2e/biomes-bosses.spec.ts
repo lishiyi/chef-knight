@@ -73,6 +73,8 @@ test.describe('Biomes 5–8, Skill Tree, Cookbook & Boss Encounters', () => {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_biomes_8.png') });
     }
     await page.getByTestId('biome-card-sizzling_volcano').getByRole('button').click();
+    await expect(page.getByTestId('featured-weapon-confirm-dialog')).toBeVisible();
+    await page.getByTestId('featured-weapon-confirm-keep-btn').click();
     await expect(page.getByTestId('hud-timer')).toBeVisible();
     // Spawn a Golden Elite Ingredient Monster via Debug Panel for visual verification
     await page.keyboard.press('Backquote');
