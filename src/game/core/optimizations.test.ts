@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   COMPACT_CONE_MAX_DEG,
   FIXED_TIMESTEP_SEC,
@@ -396,9 +396,14 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     engine.maxAllSkills();
     engine.setGodMode(true);
 
-    // 2) Entering Seafood Sewers spawns destructible regular chests (HP > 1) and >=1 independent floor Seasoning Bag
+    // 2) Entering Seafood Sewers spawns destructible regular chests (HP > 1) and (when RNG rolls under floor spice chance) >=1 independent floor Seasoning Bag
     engine.goToScene('kitchen');
-    expect(engine.enterBiomeDungeon('seafood_sewers')).toBe(true);
+    const floorRngSpy = vi.spyOn(Math, 'random').mockReturnValue(0.1);
+    try {
+      expect(engine.enterBiomeDungeon('seafood_sewers')).toBe(true);
+    } finally {
+      floorRngSpy.mockRestore();
+    }
     const initialState = engine.getHazardStateForTest();
     expect(initialState.chestHps.length).toBeGreaterThanOrEqual(1);
     expect(initialState.chestHps[0]!).toBeGreaterThan(20);

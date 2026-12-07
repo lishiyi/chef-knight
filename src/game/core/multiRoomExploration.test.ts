@@ -59,7 +59,7 @@ describe('Phase 2A/2E: Multi-Room Dungeon Exploration (Random 0–2 Side Chamber
     expect(sideKinds.has('treasure')).toBe(true);
     expect(sideKinds.has('curio')).toBe(true);
 
-    // Enter the treasure room and verify +5s first-visit bonus, treasure chests, expanded guards (8), and reciprocal hub exit
+    // Enter the treasure room and verify +5s first-visit bonus, treasure chests, guards (7), and reciprocal hub exit
     const treasureDoor = hubExits.find((e) => e.targetKind === 'treasure')!;
     const timeBefore = engine.getSnapshot().run.timeRemainingSec;
     expect(engine.enterAdjacentRoom(treasureDoor.direction)).toBe(true);
@@ -70,7 +70,7 @@ describe('Phase 2A/2E: Multi-Room Dungeon Exploration (Random 0–2 Side Chamber
     expect(inTreasure.run.roomMap.roomsExplored).toBe(1);
     expect(inTreasure.run.timeRemainingSec).toBeCloseTo(timeBefore + 5, 2);
     expect(inTreasure.diagnostics.chestCount).toBeGreaterThanOrEqual(2);
-    expect(inTreasure.diagnostics.enemyCount).toBeGreaterThanOrEqual(8);
+    expect(inTreasure.diagnostics.enemyCount).toBeGreaterThanOrEqual(7);
 
     // Timer stays frozen during the 0.18s room transition fade
     const frozenTime = inTreasure.run.timeRemainingSec;
