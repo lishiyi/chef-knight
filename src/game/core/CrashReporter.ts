@@ -486,6 +486,24 @@ function getDefaultStorage(): CrashStorageLike | null {
   return null;
 }
 
+const BENIGN_WINDOW_ERROR_PATTERNS: readonly RegExp[] = [
+  /^ResizeObserver loop completed with undelivered notifications\.?/i,
+  /^ResizeObserver loop limit exceeded\.?/i,
+];
+
+/**
+ * Returns true for non-fatal browser layout notifications (such as Chromium's
+ * ResizeObserver loop warning) that surface as window `error` events and should
+ * not interrupt gameplay or generate crash reports.
+ */
+export function isBenignBrowserError(message: string): boolean {
+  const trimmed = message.trim();
+  if (!trimmed) {
+    return false;
+  }
+  return BENIGN_WINDOW_ERROR_PATTERNS.some((pattern) => pattern.test(trimmed));
+}
+
 export class CrashReporter {
   private readonly maxBreadcrumbs: number;
   private readonly dedupeWindowMs: number;
@@ -553,6 +571,9 @@ export class CrashReporter {
   ): CrashReportPayload | null {
     const nowMs = this.now();
     const error = normalizeCrashError(rawError, options.componentStack);
+    if (source === 'window_error' && isBenignBrowserError(error.message)) {
+      return null;
+    }
     const fingerprint = computeErrorFingerprint(error);
 
     const prevTs = this.recentFingerprints.get(fingerprint);
@@ -654,6 +675,16 @@ export class CrashReporter {
     }
 
     const onError = (event: ErrorEvent): void => {
+      const rawMessage =
+        event.message ||
+        (event.error instanceof Error
+          ? event.error.message
+          : typeof event.error === 'string'
+            ? event.error
+            : '');
+      if (isBenignBrowserError(rawMessage)) {
+        return;
+      }
       const err =
         event.error ??
         new Error(

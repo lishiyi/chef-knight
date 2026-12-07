@@ -6,6 +6,7 @@ import {
   type CrashStorageLike,
   computeErrorFingerprint,
   extractGameStateSummary,
+  isBenignBrowserError,
   normalizeCrashError,
   sendCrashReport,
 } from '@/game/core/CrashReporter';
@@ -253,5 +254,36 @@ describe('CrashReporter', () => {
     expect(body).toContain('Boss was charging');
     expect(body).toContain('entered boss room');
     expect(body.length).toBeLessThanOrEqual(3_250);
+  });
+
+  it('ignores benign ResizeObserver loop window errors without notifying listeners or consuming quota', () => {
+    expect(
+      isBenignBrowserError(
+        'ResizeObserver loop completed with undelivered notifications. (https://lishiyi.github.io/chef-knight/:0:0)',
+      ),
+    ).toBe(true);
+    expect(isBenignBrowserError('ResizeObserver loop limit exceeded')).toBe(true);
+    expect(isBenignBrowserError('TypeError: Cannot read properties of null')).toBe(false);
+
+    const reporter = new CrashReporter({ maxSessionReports: 1, storage: null });
+    const listener = vi.fn();
+    reporter.subscribeCrash(listener);
+
+    expect(
+      reporter.captureError(
+        new Error(
+          'ResizeObserver loop completed with undelivered notifications. (https://lishiyi.github.io/chef-knight/:0:0)',
+        ),
+        'window_error',
+      ),
+    ).toBeNull();
+    expect(reporter.captureError('ResizeObserver loop limit exceeded', 'window_error')).toBeNull();
+    expect(listener).not.toHaveBeenCalled();
+    expect(reporter.getLatestReport()).toBeNull();
+
+    // Real errors are still captured because benign ones did not consume quota
+    const realReport = reporter.captureError(new Error('Real crash'), 'window_error');
+    expect(realReport).not.toBeNull();
+    expect(listener).toHaveBeenCalledTimes(1);
   });
 });

@@ -63,6 +63,7 @@ export class CanvasRenderer {
   private canvas: HTMLCanvasElement | null = null;
   private ctx: CanvasRenderingContext2D | null = null;
   private resizeObserver: ResizeObserver | null = null;
+  private resizeRafId: number | null = null;
   private graphicsQuality: GraphicsQuality = 'high';
   private dynamicResScale = 1.0;
   private emaFrameMs = 16.67;
@@ -101,9 +102,10 @@ export class CanvasRenderer {
     this.assets.preloadCoreAndBiome(initialBiomeId, unlockedBiomes);
 
     if (typeof ResizeObserver !== 'undefined') {
+      this.cancelScheduledResize();
       this.resizeObserver?.disconnect();
       this.resizeObserver = new ResizeObserver(() => {
-        this.applyCanvasBufferSize();
+        this.scheduleCanvasBufferResize();
       });
       this.resizeObserver.observe(canvas);
     }
@@ -245,7 +247,29 @@ export class CanvasRenderer {
     }
   }
 
+  private cancelScheduledResize(): void {
+    if (this.resizeRafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this.resizeRafId);
+    }
+    this.resizeRafId = null;
+  }
+
+  private scheduleCanvasBufferResize(): void {
+    if (typeof requestAnimationFrame !== 'function') {
+      this.applyCanvasBufferSize();
+      return;
+    }
+    if (this.resizeRafId !== null) {
+      return;
+    }
+    this.resizeRafId = requestAnimationFrame(() => {
+      this.resizeRafId = null;
+      this.applyCanvasBufferSize();
+    });
+  }
+
   detach(): void {
+    this.cancelScheduledResize();
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     this.canvas = null;
