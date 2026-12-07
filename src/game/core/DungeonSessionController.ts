@@ -1092,7 +1092,7 @@ export class DungeonSessionController {
       this.ctx.runState.elitesDefeated += 1;
       this.ctx.runState.layerKills += ELITE_ENEMY_CONFIG.killQuotaValue;
       const biomeOrder = BIOMES_BY_ID.get(this.ctx.runState.biomeId)?.order ?? 1;
-      const bonusGems = biomeOrder >= 4 ? 2 : 1;
+      const bonusGems = biomeOrder >= 6 ? 2 : 1;
       this.ctx.creditGreenGems(bonusGems);
       this.ctx.renderer.effects.spawnFloatingText({
         x: meta.x,
@@ -1350,9 +1350,9 @@ export class DungeonSessionController {
             );
             const highTier = biomeIngredients[biomeIngredients.length - 1] ?? biomeIngredients[0];
             if (highTier) {
-              this.ctx.creditIngredient(highTier.id, 3);
-              bountyLabel = `+3 ${highTier.visual.icon} ${highTier.nameZh}`;
-              bountyShort = `🏆 +3 ${highTier.visual.icon} ${highTier.nameZh}`;
+              this.ctx.creditIngredient(highTier.id, 4);
+              bountyLabel = `+4 ${highTier.visual.icon} ${highTier.nameZh}`;
+              bountyShort = `🏆 +4 ${highTier.visual.icon} ${highTier.nameZh}`;
             }
           }
           if (bountyLabel) {

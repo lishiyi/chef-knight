@@ -24,7 +24,7 @@ import type { IGameSystem } from './types';
 
 const SAFE_PLAYER_SPAWN_DIST_PX = 220;
 const SAFE_OBJECT_PLAYER_DIST_PX = 160;
-const INITIAL_WAVE_COUNT = 5;
+const INITIAL_WAVE_COUNT = 8;
 
 export const DUNGEON_CURIO_KINDS: readonly DungeonCurioKind[] = [
   'ingredient_pot',
@@ -430,7 +430,7 @@ export class SpawnSystem implements IGameSystem {
         x: pos.x,
         y: pos.y,
         radius: 22,
-        greenGems: Math.max(1, Math.round((baseGems + 1) * Math.max(1, greenGemMult))),
+        greenGems: Math.max(1, Math.round(baseGems * Math.max(1, greenGemMult))),
         isBigChest: false,
         hp: chestHp,
         maxHp: chestHp,
@@ -488,12 +488,12 @@ export class SpawnSystem implements IGameSystem {
         magnetized: false,
         collected: false,
       });
-      // 1 Elite + 7 Guards (8 total, biased toward mid/high-tier ingredients)
+      // 1 Elite + 10 Guards (11 total, biased toward mid/high-tier ingredients)
       spawnGuard(true, true);
-      for (let i = 0; i < 4; i += 1) {
+      for (let i = 0; i < 6; i += 1) {
         spawnGuard(true, false);
       }
-      for (let i = 0; i < 3; i += 1) {
+      for (let i = 0; i < 4; i += 1) {
         spawnGuard(false, false);
       }
     } else if (roomKind === 'curio') {
@@ -513,20 +513,20 @@ export class SpawnSystem implements IGameSystem {
           rng,
         });
       }
-      // 1 Elite + 6 Guards (7 total, half biased toward higher-tier ingredients)
+      // 1 Elite + 9 Guards (10 total, half biased toward higher-tier ingredients)
       spawnGuard(false, true);
-      for (let i = 0; i < 3; i += 1) {
+      for (let i = 0; i < 5; i += 1) {
         spawnGuard(true, false);
       }
-      for (let i = 0; i < 3; i += 1) {
+      for (let i = 0; i < 4; i += 1) {
         spawnGuard(false, false);
       }
     } else {
-      // 'lair': High-tier rare ingredient ambush room + 1 bonus chest (2 Elites + 8 High-Tier Guards = 10 total)
+      // 'lair': High-tier rare ingredient ambush room + 1 bonus chest (2 Elites + 12 High-Tier Guards = 14 total)
       spawnChestHere();
       spawnGuard(true, true);
       spawnGuard(true, true);
-      for (let i = 0; i < 8; i += 1) {
+      for (let i = 0; i < 12; i += 1) {
         spawnGuard(true, false);
       }
     }
@@ -591,7 +591,7 @@ export class SpawnSystem implements IGameSystem {
       x: overridePos?.x ?? layout.width / 2,
       y: overridePos?.y ?? layout.height / 2,
       radius: 32,
-      greenGems: Math.max(5, Math.round(maxGems * 2 * Math.max(1, greenGemMult))),
+      greenGems: Math.max(3, Math.round(maxGems * 1.4 * Math.max(1, greenGemMult))),
       isBigChest: true,
       hp: bigHp,
       maxHp: bigHp,
@@ -714,7 +714,7 @@ export class SpawnSystem implements IGameSystem {
 
     const density = Math.max(0.5, spawnDensityMult);
     const maxConcurrent = Math.round(layer.maxConcurrentEnemies * density);
-    const effectiveInterval = Math.max(0.25, layer.baseSpawnIntervalSec / density);
+    const effectiveInterval = Math.max(0.18, layer.baseSpawnIntervalSec / density);
 
     if (!this.initialWaveSpawned) {
       this.initialWaveSpawned = true;

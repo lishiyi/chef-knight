@@ -9,10 +9,12 @@ export type EnemyAiType =
   | 'charger';
 
 export interface EnemyDropConfig {
-  /** Locked rule: every monster reliably drops its exclusive ingredient. */
+  /** Exclusive ingredient dropped by this monster (probabilistic on regular kills, guaranteed on elite/boss bursts). */
   readonly ingredientId: string;
   readonly minQty: number;
   readonly maxQty: number;
+  /** Optional per-enemy base drop probability (defaults to BASE_ENEMY_INGREDIENT_DROP_CHANCE). */
+  readonly dropChance?: number;
 }
 
 export type EnemyAnimStyle =
@@ -108,7 +110,7 @@ export const ENEMIES: readonly EnemyDef[] = [
     radius: 22,
     aiType: 'wander',
     aiParams: { herdPull: 0.4, changeDirSec: 1.9 },
-    guaranteedDrop: { ingredientId: 'spider_egg', minQty: 1, maxQty: 2 },
+    guaranteedDrop: { ingredientId: 'spider_egg', minQty: 1, maxQty: 1 },
     visual: { fillColor: '#cbd5e1', strokeColor: '#475569', icon: '🕸️' },
   },
 
@@ -157,7 +159,7 @@ export const ENEMIES: readonly EnemyDef[] = [
     radius: 21,
     aiType: 'wander',
     aiParams: { herdPull: 0.34, changeDirSec: 1.4 },
-    guaranteedDrop: { ingredientId: 'squid_ink', minQty: 1, maxQty: 2 },
+    guaranteedDrop: { ingredientId: 'squid_ink', minQty: 1, maxQty: 1 },
     visual: { fillColor: '#4338ca', strokeColor: '#c7d2fe', icon: '🦑' },
     isThemeSupplement: true,
   },
@@ -206,7 +208,7 @@ export const ENEMIES: readonly EnemyDef[] = [
     radius: 25,
     aiType: 'wander',
     aiParams: { herdPull: 0.42, changeDirSec: 2.4 },
-    guaranteedDrop: { ingredientId: 'golden_pineapple', minQty: 1, maxQty: 2 },
+    guaranteedDrop: { ingredientId: 'golden_pineapple', minQty: 1, maxQty: 1 },
     visual: { fillColor: '#ca8a04', strokeColor: '#fef08a', icon: '🍍' },
     isThemeSupplement: true,
   },
@@ -256,7 +258,7 @@ export const ENEMIES: readonly EnemyDef[] = [
     radius: 24,
     aiType: 'wander',
     aiParams: { herdPull: 0.44, changeDirSec: 1.7 },
-    guaranteedDrop: { ingredientId: 'spicy_pepperoni', minQty: 1, maxQty: 2 },
+    guaranteedDrop: { ingredientId: 'spicy_pepperoni', minQty: 1, maxQty: 1 },
     visual: { fillColor: '#ea580c', strokeColor: '#fde047', icon: '🍕' },
     isThemeSupplement: true,
   },
@@ -306,7 +308,7 @@ export const ENEMIES: readonly EnemyDef[] = [
     radius: 23,
     aiType: 'wander',
     aiParams: { herdPull: 0.38, changeDirSec: 1.9 },
-    guaranteedDrop: { ingredientId: 'dragon_spice', minQty: 1, maxQty: 2 },
+    guaranteedDrop: { ingredientId: 'dragon_spice', minQty: 1, maxQty: 1 },
     visual: { fillColor: '#b45309', strokeColor: '#fde047', icon: '🐉' },
     anim: { style: 'hover_flap' },
   },
@@ -356,7 +358,7 @@ export const ENEMIES: readonly EnemyDef[] = [
     radius: 23,
     aiType: 'wander',
     aiParams: { herdPull: 0.36, changeDirSec: 1.7 },
-    guaranteedDrop: { ingredientId: 'arctic_salmon', minQty: 1, maxQty: 2 },
+    guaranteedDrop: { ingredientId: 'arctic_salmon', minQty: 1, maxQty: 1 },
     visual: { fillColor: '#0ea5e9', strokeColor: '#bae6fd', icon: '🐟' },
     anim: { style: 'swim_glide', facesLeft: true },
   },
@@ -406,7 +408,7 @@ export const ENEMIES: readonly EnemyDef[] = [
     radius: 25,
     aiType: 'wander',
     aiParams: { herdPull: 0.36, changeDirSec: 2.3 },
-    guaranteedDrop: { ingredientId: 'amber_vintage', minQty: 1, maxQty: 2 },
+    guaranteedDrop: { ingredientId: 'amber_vintage', minQty: 1, maxQty: 1 },
     visual: { fillColor: '#b45309', strokeColor: '#fcd34d', icon: '🛢️' },
     anim: { style: 'barrel_hop' },
   },
@@ -456,7 +458,7 @@ export const ENEMIES: readonly EnemyDef[] = [
     radius: 24,
     aiType: 'wander',
     aiParams: { herdPull: 0.38, changeDirSec: 1.7 },
-    guaranteedDrop: { ingredientId: 'moonlight_egg', minQty: 1, maxQty: 2 },
+    guaranteedDrop: { ingredientId: 'moonlight_egg', minQty: 1, maxQty: 1 },
     visual: { fillColor: '#7c3aed', strokeColor: '#fde047', icon: '🦚' },
     anim: { style: 'phoenix_glide' },
   },

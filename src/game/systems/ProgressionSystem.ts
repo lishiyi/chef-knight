@@ -137,16 +137,16 @@ export function computeSkillNodeCost(node: SkillNodeDef, currentLevel: number): 
   const lv = Math.max(0, currentLevel);
   if (node.endgameTier && lv >= node.endgameTier.fromLevel) {
     const step = lv - node.endgameTier.fromLevel;
-    const baseGold = Math.round(node.endgameTier.baseGold * 0.82);
-    const growth = Math.max(1.68, node.endgameTier.growth - 0.02);
+    const baseGold = Math.round(node.endgameTier.baseGold * 0.92);
+    const growth = Math.max(1.2, node.endgameTier.growth - 0.01);
     const out: Partial<Record<CurrencyType, number>> = {
       gold: Math.max(1, Math.round(baseGold * growth ** step)),
       greenGems:
         step === 0 &&
         node.endgameTier.unlockGems?.greenGems &&
         node.endgameTier.unlockGems.greenGems > 0
-          ? Math.round(node.endgameTier.unlockGems.greenGems * 1.8)
-          : 46 + step * 26,
+          ? Math.round(node.endgameTier.unlockGems.greenGems * 1.05)
+          : Math.round(8 + step * 2.0),
     };
     if (
       step === 0 &&
@@ -154,26 +154,26 @@ export function computeSkillNodeCost(node: SkillNodeDef, currentLevel: number): 
       node.endgameTier.unlockGems.redGems > 0
     ) {
       out.redGems = node.endgameTier.unlockGems.redGems;
-    } else if (step > 0 && step % 2 === 1) {
-      out.redGems = 3;
+    } else if (step > 0 && step % 4 === 2) {
+      out.redGems = 1;
     }
     return out;
   }
 
   if (node.lateTier && lv >= node.lateTier.fromLevel) {
     const step = lv - node.lateTier.fromLevel;
-    const baseGold = Math.round(node.lateTier.baseGold * 0.56);
-    const growth = Math.max(1.62, node.lateTier.growth - 0.04);
+    const baseGold = Math.round(node.lateTier.baseGold * 0.66);
+    const growth = Math.max(1.2, node.lateTier.growth - 0.02);
     const out: Partial<Record<CurrencyType, number>> = {
       gold: Math.max(1, Math.round(baseGold * growth ** step)),
       greenGems:
         step === 0 && node.lateTier.unlockGems?.greenGems && node.lateTier.unlockGems.greenGems > 0
-          ? Math.round(node.lateTier.unlockGems.greenGems * 1.5)
-          : 20 + step * 11,
+          ? Math.round(node.lateTier.unlockGems.greenGems * 1.05)
+          : Math.round(5 + step * 1.8),
     };
     if (step === 0 && node.lateTier.unlockGems?.redGems && node.lateTier.unlockGems.redGems > 0) {
       out.redGems = node.lateTier.unlockGems.redGems;
-    } else if (step > 0 && step % 2 === 1) {
+    } else if (step > 0 && step % 3 === 1) {
       out.redGems = 2;
     }
     return out;
@@ -181,8 +181,8 @@ export function computeSkillNodeCost(node: SkillNodeDef, currentLevel: number): 
 
   const smoothGoldGrowth = 1 + (node.costGrowth - 1) * 0.9;
   const goldFactor = smoothGoldGrowth ** lv;
-  const greenFactor = (1 + Math.min(0.85, (node.costGrowth - 1) * 0.34)) ** lv;
-  const redFactor = (1 + Math.min(0.38, (node.costGrowth - 1) * 0.11)) ** lv;
+  const greenFactor = (1 + Math.min(0.68, (node.costGrowth - 1) * 0.34)) ** lv;
+  const redFactor = (1 + Math.min(0.32, (node.costGrowth - 1) * 0.1)) ** lv;
 
   const out: Partial<Record<CurrencyType, number>> = {};
   for (const [currency, baseVal] of Object.entries(node.baseCost) as [
@@ -193,15 +193,14 @@ export function computeSkillNodeCost(node: SkillNodeDef, currentLevel: number): 
       if (currency === 'gold') {
         out.gold = Math.max(1, Math.round(baseVal * goldFactor));
       } else if (currency === 'greenGems') {
-        const boostedBase = baseVal <= 3 ? baseVal + 1 : Math.round(baseVal * 1.2);
-        out.greenGems = Math.max(1, Math.round(boostedBase * greenFactor));
+        out.greenGems = Math.max(1, Math.round(baseVal * greenFactor));
       } else {
         out.redGems = Math.max(1, Math.round(baseVal * redFactor));
       }
     }
   }
 
-  // Gentle Lv2+ Green Gem sink on early core roots so B1-B2 Green Gems are actively invested
+  // Gentle Lv2+ Green Gem sink on early core roots so B1-B4 Green Gems are actively invested
   if (!out.greenGems && lv >= 1 && EARLY_GREEN_GEM_SINK_NODE_IDS.has(node.id)) {
     out.greenGems = Math.round(1 + lv * 1.6);
   }
@@ -281,6 +280,7 @@ export function computeEffectiveStats(
   const trophyBonuses = computeTrophyBonuses(collectedTrophyIds);
   let damageBase = PLAYER_BASE_STATS.baseDamage;
   let skillDamagePctBonus = 0;
+  let basicAttackDamagePctBonus = 0;
   let attackSpeedBonus = 0;
   let attackArcDeg = PLAYER_BASE_STATS.attackArcDeg;
   let attackRange = PLAYER_BASE_STATS.attackRange;
@@ -326,6 +326,9 @@ export function computeEffectiveStats(
       case 'attack_damage_mult':
         skillDamagePctBonus += totalVal;
         break;
+      case 'basic_attack_damage_mult':
+        basicAttackDamagePctBonus += totalVal;
+        break;
       case 'attack_speed':
         attackSpeedBonus += totalVal;
         break;
@@ -349,7 +352,7 @@ export function computeEffectiveStats(
         break;
       case 'signature_skill_power':
         signaturePowerBonus += totalVal;
-        signatureCooldownReduction += Math.min(0.55, level * 0.12);
+        signatureCooldownReduction += Math.min(0.55, level * 0.1);
         signatureMasteryLevel += Math.min(4, level);
         break;
       case 'sig_lightning_arcs':
@@ -392,7 +395,7 @@ export function computeEffectiveStats(
         break;
       case 'pickup_radius':
         pickupRadius += totalVal;
-        ingredientDropBonus += level * 0.15;
+        ingredientDropBonus += level * 0.03;
         break;
       case 'ingredient_drop_bonus':
         ingredientDropBonus += totalVal;
@@ -409,7 +412,7 @@ export function computeEffectiveStats(
         break;
       case 'cauldron_bonus_dish_chance':
         cauldronBonusDishChance += totalVal;
-        cookSpeedBonus += level * 0.15;
+        cookSpeedBonus += level * 0.1;
         break;
       case 'goblin_assistant_cook':
         goblinCookCount += totalVal;
@@ -421,16 +424,16 @@ export function computeEffectiveStats(
         masterSpiceLevel += level;
         break;
       case 'astral_wok_mastery':
-        cookSpeedBonus += level * 0.35;
-        serveSpeedBonus += level * 0.25;
+        cookSpeedBonus += level * 0.25;
+        serveSpeedBonus += level * 0.2;
         break;
       case 'pressure_lid_cook':
         pressureLidLevel += level;
-        cookSpeedBonus += level * 0.25;
+        cookSpeedBonus += level * 0.2;
         break;
       case 'auto_bellows_mastery':
-        cookSpeedBonus += level * 0.25;
-        serveSpeedBonus += level * 0.2;
+        cookSpeedBonus += level * 0.2;
+        serveSpeedBonus += level * 0.15;
         break;
       default:
         break;
@@ -440,7 +443,10 @@ export function computeEffectiveStats(
   return {
     damage: Math.max(
       1,
-      Math.round(damageBase * (1 + skillDamagePctBonus + trophyBonuses.damageBonusPct)),
+      Math.round(
+        damageBase *
+          (1 + skillDamagePctBonus + basicAttackDamagePctBonus + trophyBonuses.damageBonusPct),
+      ),
     ),
     signatureBaseDamage: Math.max(1, Math.round(damageBase * (1 + skillDamagePctBonus))),
     attackCooldownSec: Math.max(0.16, PLAYER_BASE_STATS.attackCooldownSec / (1 + attackSpeedBonus)),

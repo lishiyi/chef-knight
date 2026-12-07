@@ -571,7 +571,7 @@ describe('VIP Royal Goblin, Wok Fever, 6 Dungeon Curios & Bestiary/Records', () 
     expect(lv3Waiter.goblinServerCount).toBe(3);
 
     const lv9Heat = computeEffectiveStats({ bottom_high_heat: 9 });
-    expect(lv9Heat.cookSpeedMult).toBeCloseTo(1 + 9 * 0.25, 5);
+    expect(lv9Heat.cookSpeedMult).toBeCloseTo(1 + 9 * 0.15, 5);
 
     // Dungeon layouts no longer render or expose the 撤离入口 interactable
     expect(getDungeonLayout('fungal_foyer', 1).interactables).toHaveLength(0);

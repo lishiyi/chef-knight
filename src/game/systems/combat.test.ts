@@ -259,4 +259,40 @@ describe('M2 Combat, Enemy AI & Loot Drops', () => {
       rngSpy.mockRestore();
     }
   });
+
+  it('uses probabilistic ingredient drops for regular monsters while keeping Golden Elite bursts guaranteed', () => {
+    // High RNG (0.9) exceeds base normal drop chance (0.55) -> regular monster drops 0 ingredients, elite still bursts 3
+    const rngSpy = vi.spyOn(Math, 'random').mockReturnValue(0.9);
+    const engine = new GameEngine(new SaveManager('test_prob_drops', createMemoryStorage()));
+    try {
+      engine.setGodMode(true);
+      engine.setAutoAttack(false);
+      engine.goToScene('kitchen');
+      engine.goToScene('dungeon');
+      engine.clearScreenEnemies();
+
+      const snap0 = engine.getSnapshot();
+      expect(
+        engine.spawnDebugEnemy('mushroom', { x: snap0.player.x + 40, y: snap0.player.y }),
+      ).toBe(true);
+      engine.clearScreenEnemies();
+      expect(engine.getSnapshot().diagnostics.lootDropCount).toBe(0);
+
+      // Elite burst stays 100% guaranteed even under high RNG
+      expect(
+        engine.spawnDebugEnemy(
+          'mushroom',
+          { x: snap0.player.x + 40, y: snap0.player.y },
+          { isElite: true },
+        ),
+      ).toBe(true);
+      engine.clearScreenEnemies();
+      expect(engine.getSnapshot().diagnostics.lootDropCount).toBe(
+        ELITE_ENEMY_CONFIG.ingredientBurstCount,
+      );
+    } finally {
+      engine.destroy();
+      rngSpy.mockRestore();
+    }
+  });
 });

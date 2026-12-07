@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { SAVE_SCHEMA_VERSION } from '@/config/constants';
+import {
+  BASE_ENEMY_INGREDIENT_DROP_CHANCE,
+  MAX_NORMAL_ENEMY_DROP_CHANCE,
+  SAVE_SCHEMA_VERSION,
+} from '@/config/constants';
 import {
   BIOME_BOSS_BY_BIOME,
   BIOMES,
@@ -8,6 +12,7 @@ import {
   computeUnlockedWeaponIds,
   computeWeaponMasteryBonuses,
   ENEMIES,
+  getCriticGreenGemSubsidy,
   getCriticPermanentPriceBonus,
   INGREDIENTS_BY_ID,
   NEUTRAL_BLESSING_MODIFIERS,
@@ -163,12 +168,16 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
     expect(celestialStats.runDurationSec).toBe(129);
 
     // Pure additive damage & dishPriceMult pools (zero exponential explosion!)
-    expect(baseStats.damage).toBe(79);
-    expect(grandStats.damage).toBe(333);
-    expect(celestialStats.damage).toBe(825);
-    expect(baseStats.dishPriceMult).toBeCloseTo(5.0, 5);
-    expect(grandStats.dishPriceMult).toBeCloseTo(7.8, 5);
-    expect(celestialStats.dishPriceMult).toBeCloseTo(12.1, 5);
+    // Basic-attack-only cleavers (Obsidian + Starlight) raise basic damage above signatureBaseDamage in Ch2/Ch3
+    expect(baseStats.damage).toBe(84);
+    expect(baseStats.signatureBaseDamage).toBe(84);
+    expect(grandStats.damage).toBe(439);
+    expect(grandStats.signatureBaseDamage).toBe(267);
+    expect(celestialStats.damage).toBe(1238);
+    expect(celestialStats.signatureBaseDamage).toBe(525);
+    expect(baseStats.dishPriceMult).toBeCloseTo(4.85, 5);
+    expect(grandStats.dishPriceMult).toBeCloseTo(8.2, 5);
+    expect(celestialStats.dishPriceMult).toBeCloseTo(13.05, 5);
     expect(grandStats.dishPriceMult).toBeGreaterThan(baseStats.dishPriceMult);
     expect(celestialStats.dishPriceMult).toBeGreaterThan(grandStats.dishPriceMult);
     expect(grandStats.cauldronBatchSize).toBe(1);
@@ -176,13 +185,13 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
     expect(grandStats.cauldronBonusDishChance).toBeCloseTo(0.4, 5);
     expect(baseStats.cauldronBatchSize).toBe(1);
 
-    // Clean M-scale gold sink (10-biome compatible): Ch1 ~4.5-6M G, Ch2 ~80-90M G (zero B-scale in B1-B6)
+    // Clean M-scale gold sink (10-biome compatible): Ch1 ~4-15M G, Ch2 ~80-500M G
     expect(baseGoldTotal).toBeGreaterThan(3_500_000);
     expect(baseGoldTotal).toBeLessThan(15_000_000);
     expect(grandGoldTotal).toBeGreaterThan(baseGoldTotal * 10);
     expect(grandGoldTotal).toBeLessThan(500_000_000);
 
-    // Combat pacing sanity: Biome 6 T3 (17,500 HP) & Biome 8 T3 (50,000 HP) take <= 30 swings under L4 morale (1.75x)
+    // Combat pacing sanity: Biome 6 T3 & Biome 8 T3 take <= 30 swings under L4 morale (1.75x)
     const b6T3 = ENEMIES.find((e) => e.id === 'frost_salmon')!;
     expect(Math.ceil(b6T3.maxHp / (grandStats.damage * 1.75))).toBeLessThanOrEqual(30);
     const b8T3 = ENEMIES.find((e) => e.id === 'celestial_phoenix_chick')!;
@@ -405,7 +414,12 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
     ): number => {
       const stat = node.effect.stat;
       let weight = 14;
-      if (stat === 'attack_damage' || stat === 'attack_damage_mult') weight = 34;
+      if (
+        stat === 'attack_damage' ||
+        stat === 'attack_damage_mult' ||
+        stat === 'basic_attack_damage_mult'
+      )
+        weight = 34;
       else if (stat === 'attack_speed' || stat === 'attack_arc_deg' || stat === 'attack_range')
         weight = 28;
       else if (stat === 'run_duration_sec' || stat === 'golden_hour_bonus') weight = 30;
@@ -456,6 +470,7 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
       const clearedBiomes = new Set<BiomeId>();
       const weaponKillCounts: Record<string, number> = {};
       let spiceBags = 0;
+      let totalDays = 0;
 
       for (let bi = 0; bi < BIOMES.length; bi += 1) {
         const biome = BIOMES[bi]!;
@@ -478,6 +493,7 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
 
         while (!cleared && runsInBiome < 20) {
           runsInBiome += 1;
+          totalDays += 1;
           const unlockedWeapons = computeUnlockedWeaponIds([...clearedBiomes]);
           const equippedWeaponId = unlockedWeapons.reduce(
             (best, wid) =>
@@ -487,7 +503,6 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
           const masteryBonuses = computeWeaponMasteryBonuses(weaponKillCounts);
           const stats = computeEffectiveStats(skillLevels, collectedTrophyIds);
           let rem = stats.runDurationSec;
-          const dropMult = 1 + stats.ingredientDropBonus;
           let runKills = 0;
           let runIngredients = 0;
           let runChests = 0;
@@ -512,7 +527,8 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
             );
             const spawnInterval = layer.baseSpawnIntervalSec / stats.spawnDensityMult;
             const combatTime = (quota * avgHp) / Math.max(1, dps);
-            const spawnSupplyTime = Math.max(0, (quota - 4) * spawnInterval * 0.78);
+            // INITIAL_WAVE_COUNT = 8 enemies spawn immediately on layer entry
+            const spawnSupplyTime = Math.max(0, (quota - 8) * spawnInterval * 0.78);
             const layerTimeNeeded = Math.max(combatTime, spawnSupplyTime) + 1.8;
 
             const actualLayerTime = Math.min(rem, layerTimeNeeded);
@@ -522,9 +538,18 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
             runKills += killsThisLayer;
             if (fracCleared >= 1) runLayersCleared += 1;
 
+            // Probabilistic single-orb ingredient drops for regular monsters
             for (const p of layer.spawnPool) {
               const eDef = ENEMIES.find((x) => x.id === p.enemyId)!;
-              const qty = Math.floor(killsThisLayer * (p.weight / totalW) * dropMult);
+              const eKills = killsThisLayer * (p.weight / totalW);
+              const effDropChance = Math.min(
+                MAX_NORMAL_ENEMY_DROP_CHANCE,
+                (eDef.guaranteedDrop.dropChance ?? BASE_ENEMY_INGREDIENT_DROP_CHANCE) +
+                  stats.ingredientDropBonus,
+              );
+              const expectedDrops = eKills * effDropChance;
+              let qty = Math.floor(expectedDrops);
+              if (rng() < expectedDrops - qty) qty += 1;
               inventory[eDef.guaranteedDrop.ingredientId] =
                 (inventory[eDef.guaranteedDrop.ingredientId] ?? 0) + qty;
               runIngredients += qty;
@@ -543,6 +568,69 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
               runGreenGems += gems;
               perBiome[bi]!.greenEarned += gems;
               if (rng() < 0.38) spiceBags += 1 + Math.floor(stats.masterSpiceLevel * 0.3);
+            }
+
+            // Real-play Golden Elite + occasional side-room exploration (Treasure / Lair / Curio)
+            const elitesKilled =
+              fracCleared >= 0.75 ? 1 : fracCleared >= 0.4 ? (rng() < 0.5 ? 1 : 0) : 0;
+            const eliteGemBonus = biome.order >= 6 ? 2 : 1;
+            if (elitesKilled > 0) {
+              const eliteGems = elitesKilled * eliteGemBonus;
+              currencies.greenGems += eliteGems;
+              runGreenGems += eliteGems;
+              perBiome[bi]!.greenEarned += eliteGems;
+              const highEnemy = ENEMIES.find(
+                (x) => x.id === layer.spawnPool[layer.spawnPool.length - 1]!.enemyId,
+              )!;
+              const eliteIng = 3 * elitesKilled;
+              inventory[highEnemy.guaranteedDrop.ingredientId] =
+                (inventory[highEnemy.guaranteedDrop.ingredientId] ?? 0) + eliteIng;
+              runIngredients += eliteIng;
+              spiceBags += elitesKilled;
+            }
+            if (fracCleared >= 0.9 && rng() < 0.25) {
+              const roomRoll = rng();
+              if (roomRoll < 0.33) {
+                // Treasure room: 2 chests + 1 elite + 2 gem clear bounty
+                const raw1 =
+                  layer.greenGemRange[0] +
+                  rng() * (layer.greenGemRange[1] - layer.greenGemRange[0]);
+                const raw2 =
+                  layer.greenGemRange[0] +
+                  rng() * (layer.greenGemRange[1] - layer.greenGemRange[0]);
+                const sideGems =
+                  2 +
+                  eliteGemBonus +
+                  Math.max(1, Math.round(raw1 * stats.greenGemMult)) +
+                  Math.max(1, Math.round(raw2 * stats.greenGemMult));
+                currencies.greenGems += sideGems;
+                runGreenGems += sideGems;
+                perBiome[bi]!.greenEarned += sideGems;
+                runChests += 2;
+              } else if (roomRoll < 0.66) {
+                // Lair room: 1 chest + 2 elites + 4 high-tier ingredient bounty
+                const raw =
+                  layer.greenGemRange[0] +
+                  rng() * (layer.greenGemRange[1] - layer.greenGemRange[0]);
+                const sideGems =
+                  Math.max(1, Math.round(raw * stats.greenGemMult)) + 2 * eliteGemBonus;
+                currencies.greenGems += sideGems;
+                runGreenGems += sideGems;
+                perBiome[bi]!.greenEarned += sideGems;
+                runChests += 1;
+                const highEnemy = ENEMIES.find(
+                  (x) => x.id === layer.spawnPool[layer.spawnPool.length - 1]!.enemyId,
+                )!;
+                inventory[highEnemy.guaranteedDrop.ingredientId] =
+                  (inventory[highEnemy.guaranteedDrop.ingredientId] ?? 0) + 4;
+                runIngredients += 4;
+              } else {
+                // Curio room: 1 elite + 1 spice bag clear bounty
+                currencies.greenGems += eliteGemBonus;
+                runGreenGems += eliteGemBonus;
+                perBiome[bi]!.greenEarned += eliteGemBonus;
+                spiceBags += 1;
+              }
             }
 
             const nextLock = biomeRecipes.find(
@@ -567,15 +655,27 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
                   (weaponKillCounts[equippedWeaponId] ?? 0) + WEAPON_MASTERY_BOSS_KILL_WEIGHT;
                 const nextB = BIOMES.find((b) => b.unlockByClearingBiome === biome.id);
                 if (nextB) unlockedBiomes.add(nextB.id);
-                const bossGems = Math.max(1, Math.round(boss.bonusGreenGems * stats.greenGemMult));
-                currencies.greenGems += bossGems;
-                runGreenGems += bossGems;
-                perBiome[bi]!.greenEarned += bossGems;
+                // Live DungeonSessionController awards flat boss.bonusGreenGems + Layer 4 Big Chest
+                const bossGems = boss.bonusGreenGems;
+                const bigChestGems = Math.max(
+                  3,
+                  Math.round(layer.greenGemRange[1] * 1.4 * stats.greenGemMult),
+                );
+                currencies.greenGems += bossGems + bigChestGems;
+                runGreenGems += bossGems + bigChestGems;
+                perBiome[bi]!.greenEarned += bossGems + bigChestGems;
                 spiceBags += boss.bonusSpiceBags;
                 const missed = biomeRecipes.find((r) => !unlockedRecipes.has(r.id));
                 if (missed) unlockedRecipes.add(missed.id);
               }
             }
+          }
+
+          // Gourmet Critic green gem subsidy (~every 6 kitchen days once >= 3 recipes unlocked)
+          if (totalDays >= 4 && totalDays % 6 === 0 && unlockedRecipes.size >= 3) {
+            const criticGems = getCriticGreenGemSubsidy(biome.order);
+            currencies.greenGems += criticGems;
+            perBiome[bi]!.greenEarned += criticGems;
           }
 
           weaponKillCounts[equippedWeaponId] = (weaponKillCounts[equippedWeaponId] ?? 0) + runKills;
@@ -707,11 +807,11 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
     }
     for (const r of biomeSummaries) {
       if (r.bi === 0) {
-        // Biome 1 keeps its breezy starter pacing (~8.5 runs)
-        expect(r.avgRuns, `${r.id} avgRuns=${r.avgRuns.toFixed(2)}`).toBeGreaterThanOrEqual(7.0);
-        expect(r.avgRuns, `${r.id} avgRuns=${r.avgRuns.toFixed(2)}`).toBeLessThanOrEqual(9.5);
+        // Biome 1 keeps its easier starter pacing (~7 runs)
+        expect(r.avgRuns, `${r.id} avgRuns=${r.avgRuns.toFixed(2)}`).toBeGreaterThanOrEqual(6.0);
+        expect(r.avgRuns, `${r.id} avgRuns=${r.avgRuns.toFixed(2)}`).toBeLessThanOrEqual(8.8);
       } else {
-        // Biomes 2-8 target raised ~9.5-10.5 avg pacing (individual biomes cleanly within 8.0..12.0)
+        // Biomes 2-8 target ~10 runs (max <= 12)
         expect(r.avgRuns, `${r.id} avgRuns=${r.avgRuns.toFixed(2)}`).toBeGreaterThanOrEqual(8.0);
         expect(r.avgRuns, `${r.id} avgRuns=${r.avgRuns.toFixed(2)}`).toBeLessThanOrEqual(12.0);
       }
@@ -719,7 +819,7 @@ describe('Phase 4 Global 1–6 Economy Balance, Late-Tier Gating & v3 Migration'
       expect(
         r.spendRate,
         `${r.id} cumulative Green Gem spend rate=${(r.spendRate * 100).toFixed(1)}%`,
-      ).toBeGreaterThanOrEqual(r.bi < 3 ? 0.75 : 0.6);
+      ).toBeGreaterThanOrEqual(0.75);
     }
     const b2ToB8Avg =
       biomeSummaries.slice(1).reduce((sum, r) => sum + r.avgRuns, 0) / (biomeSummaries.length - 1);

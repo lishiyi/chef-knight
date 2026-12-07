@@ -52,7 +52,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     expect(bought).toBe(1);
     expect(engine.getSnapshot().currencies.gold).toBe(0);
     expect(engine.getSnapshot().skillLevels['top_sharp_spatula']).toBe(1);
-    expect(engine.getSnapshot().effectiveStats.damage).toBe(15);
+    expect(engine.getSnapshot().effectiveStats.damage).toBe(14);
 
     // Prerequisite check: cannot buy top_sig_chain_lightning before top_wide_sweep
     engine.grantDebugCurrency('gold', 500);
@@ -62,7 +62,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     // Max all skills -> 345° near-full-circle sweep, 129s run duration (Ch3 additive pacing), Master Chef + Grand Gastronomist + Celestial Culinary God
     engine.maxAllSkills();
     const maxed = engine.getSnapshot();
-    expect(maxed.effectiveStats.attackArcDeg).toBe(295);
+    expect(maxed.effectiveStats.attackArcDeg).toBe(315);
     expect(maxed.effectiveStats.runDurationSec).toBe(129);
     expect(maxed.effectiveStats.goblinCookCount).toBe(2);
     expect(maxed.effectiveStats.goblinServerCount).toBe(3);
@@ -456,7 +456,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     expect(maxed.signaturePowerMult).toBeGreaterThanOrEqual(1.5);
     expect(maxed.signaturePowerMult).toBeLessThan(2.0);
     expect(maxed.signatureCooldownMult).toBeLessThan(0.6);
-    expect(maxed.dishPriceMult).toBeCloseTo(12.1, 5);
+    expect(maxed.dishPriceMult).toBeCloseTo(13.05, 5);
 
     engine.destroy();
   });

@@ -201,7 +201,8 @@ describe('Phase 3A: 6-Weapon Equippable Arsenal & AI Balance Parity', () => {
       scenario: 'swarm' | 'scattered' | 'boss',
       seed: number,
     ) => {
-      const rng = mulberry32(seed);
+      const spawnRng = mulberry32(seed);
+      const combatRng = mulberry32(seed ^ 0x9e3779b9);
       const combat = new CombatSystem();
       combat.resetRun();
       combat.setEquippedWeapon(weaponId);
@@ -228,8 +229,8 @@ describe('Phase 3A: 6-Weapon Equippable Arsenal & AI Balance Parity', () => {
       const targetCount = scenario === 'swarm' ? 18 : scenario === 'scattered' ? 9 : 4;
       const spawnOne = (isBoss = false) => {
         seq += 1;
-        const ang = rng() * Math.PI * 2;
-        const dist = isBoss ? 175 : 105 + rng() * (scenario === 'scattered' ? 280 : 190);
+        const ang = spawnRng() * Math.PI * 2;
+        const dist = isBoss ? 175 : 105 + spawnRng() * (scenario === 'scattered' ? 280 : 190);
         const ex = Math.max(120, Math.min(layout.width - 120, player.x + Math.cos(ang) * dist));
         const ey = Math.max(320, Math.min(layout.height - 120, player.y + Math.sin(ang) * dist));
         if (isBoss) {
@@ -268,8 +269,8 @@ describe('Phase 3A: 6-Weapon Equippable Arsenal & AI Balance Parity', () => {
           bossSpawned = true;
           return;
         }
-        const def = ENEMIES_BY_ID.get(enemyPool[Math.floor(rng() * enemyPool.length)]!)!;
-        const isElite = rng() < 0.22;
+        const def = ENEMIES_BY_ID.get(enemyPool[Math.floor(spawnRng() * enemyPool.length)]!)!;
+        const isElite = spawnRng() < 0.22;
         const maxHp = Math.round(def.maxHp * (isElite ? 2.1 : 1));
         combat.enemies.push({
           id: `e_${seq}`,
@@ -392,7 +393,7 @@ describe('Phase 3A: 6-Weapon Equippable Arsenal & AI Balance Parity', () => {
           oneHitKill: false,
           dropRateMult: 1,
           callbacks,
-          rng,
+          rng: combatRng,
         });
         if (scenario === 'boss' && bossSpawned && !combat.enemies.some((e) => e.isBoss)) {
           break;
@@ -469,7 +470,7 @@ describe('Phase 3A: 6-Weapon Equippable Arsenal & AI Balance Parity', () => {
     combat.syncPlayerStats(stats, 1, false, 1);
     const lanceGeom = combat.playerHitGeometry;
     expect(lanceGeom.kind).toBe('corridor');
-    expect(lanceGeom.corridorHalfWidth).toBe(26 + 2 * 7); // 40px half-width
+    expect(lanceGeom.corridorHalfWidth).toBe(37); // 26 + round(70 * 0.15) = 37px half-width
     // Target near the far tip inside the rectangular lane -> HIT
     expect(
       isCircleInWeaponGeometry({
@@ -770,7 +771,8 @@ describe('Weapon Refinement System (Scheme A Boss Materials + Trophy Mutual Excl
     const layout = getDungeonLayout(biomeId, 4);
 
     const evalRefinedDps = (weaponId: WeaponId, refined: boolean, seed: number): number => {
-      const rng = mulberry32(seed);
+      const spawnRng = mulberry32(seed);
+      const combatRng = mulberry32(seed ^ 0x9e3779b9);
       const combat = new CombatSystem();
       combat.resetRun();
       combat.setEquippedWeapon(weaponId, { kills: 0, refined });
@@ -792,9 +794,9 @@ describe('Weapon Refinement System (Scheme A Boss Materials + Trophy Mutual Excl
       let seq = 0;
       const spawnOne = () => {
         seq += 1;
-        const ang = rng() * Math.PI * 2;
-        const dist = 95 + rng() * 170;
-        const def = ENEMIES_BY_ID.get(enemyPool[Math.floor(rng() * enemyPool.length)]!)!;
+        const ang = spawnRng() * Math.PI * 2;
+        const dist = 95 + spawnRng() * 170;
+        const def = ENEMIES_BY_ID.get(enemyPool[Math.floor(spawnRng() * enemyPool.length)]!)!;
         combat.enemies.push({
           id: `re_${seq}`,
           defId: def.id,
@@ -816,7 +818,7 @@ describe('Weapon Refinement System (Scheme A Boss Materials + Trophy Mutual Excl
           chargeDirX: 0,
           chargeDirY: 1,
           spawnAgeSec: 1,
-          isElite: rng() < 0.2,
+          isElite: spawnRng() < 0.2,
         });
       };
       for (let i = 0; i < 14; i += 1) spawnOne();
@@ -828,7 +830,7 @@ describe('Weapon Refinement System (Scheme A Boss Materials + Trophy Mutual Excl
             ? 38
             : combat.playerCombat.attackRange * 0.62;
 
-      for (let step = 0; step < 900; step += 1) {
+      for (let step = 0; step < 1440; step += 1) {
         if (combat.enemies.length < 14) spawnOne();
         const target = combat.enemies.reduce<(typeof combat.enemies)[number] | undefined>(
           (best, cur) => {
@@ -880,10 +882,10 @@ describe('Weapon Refinement System (Scheme A Boss Materials + Trophy Mutual Excl
               }
             },
           },
-          rng,
+          rng: combatRng,
         });
       }
-      return totalDamage / 15;
+      return totalDamage / 24;
     };
 
     const sidegrades: readonly WeaponId[] = [
@@ -893,11 +895,19 @@ describe('Weapon Refinement System (Scheme A Boss Materials + Trophy Mutual Excl
       'skewer_lance',
       'cast_iron_wok',
     ];
+    const refinedSeeds = Array.from({ length: 8 }, (_, i) => 101 * (i + 1));
     const refinedScores: number[] = [];
     for (const wid of WEAPONS.map((w) => w.id)) {
-      const base = (evalRefinedDps(wid, false, 101) + evalRefinedDps(wid, false, 202)) / 2;
-      const ref = (evalRefinedDps(wid, true, 101) + evalRefinedDps(wid, true, 202)) / 2;
+      const baseSeeds = refinedSeeds.map((s) => evalRefinedDps(wid, false, s));
+      const refSeeds = refinedSeeds.map((s) => evalRefinedDps(wid, true, s));
+      const base = baseSeeds.reduce((sum, v) => sum + v, 0) / refinedSeeds.length;
+      const ref = refSeeds.reduce((sum, v) => sum + v, 0) / refinedSeeds.length;
       const liftRatio = ref / Math.max(1, base);
+      if (process.env['BALANCE_DIAG']) {
+        console.log(
+          `[REFINED_PARITY] ${wid}: base=${base.toFixed(0)} [${baseSeeds.map((v) => v.toFixed(0)).join(',')}], ref=${ref.toFixed(0)} [${refSeeds.map((v) => v.toFixed(0)).join(',')}], lift=${liftRatio.toFixed(3)}`,
+        );
+      }
       // Every refined weapon should feel stronger than unrefined without runaway power creep
       expect(liftRatio, `${wid} refined lift ${liftRatio.toFixed(3)}`).toBeGreaterThanOrEqual(1.01);
       expect(liftRatio, `${wid} refined lift ${liftRatio.toFixed(3)}`).toBeLessThanOrEqual(1.25);

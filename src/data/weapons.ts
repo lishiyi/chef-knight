@@ -159,7 +159,7 @@ export const WEAPONS: readonly WeaponDef[] = [
         '普攻进化为金白双层烈焰月牙；每第 3 下挥砍向前推射一道延伸热浪气刃（0.26× 伤害，射程 +28px）。',
       accentColor: '#fbbf24',
       accentRgb: '251, 191, 36',
-      cost: { greenGems: 18, redGems: 3 },
+      cost: { greenGems: 25, redGems: 3 },
     },
     preferredBlessings: [
       'blessing_fierce_flame',
@@ -207,7 +207,7 @@ export const WEAPONS: readonly WeaponDef[] = [
         '普攻进化为赤金双层重锯刃，每次劈砍沿中轴线向前劈出延伸熔裂地痕（+34px，额外造成 0.14× 震荡伤害）。',
       accentColor: '#fb7185',
       accentRgb: '251, 113, 133',
-      cost: { greenGems: 36, redGems: 5 },
+      cost: { greenGems: 55, redGems: 5 },
     },
     preferredBlessings: [
       'blessing_fierce_flame',
@@ -257,10 +257,10 @@ export const WEAPONS: readonly WeaponDef[] = [
       dropBossId: 'boss_honey_queen',
       refinedTitleZh: '双飓连舞器',
       refinedDescZh:
-        '普攻升级为三道青白交叉风丝弧；第 4 击进化为内外双环龙卷气旋（范围 +6%、倍率 0.47×）并轻微旋拢外围小怪。',
+        '普攻升级为三道青白交叉风丝弧；第 4 击进化为内外双环龙卷气旋（范围 +6%、倍率 0.56×）并轻微旋拢外围小怪。',
       accentColor: '#38bdf8',
       accentRgb: '56, 189, 248',
-      cost: { greenGems: 42, redGems: 6 },
+      cost: { greenGems: 65, redGems: 6 },
     },
     preferredBlessings: ['blessing_swift_chop', 'blessing_crit_sear', 'blessing_momentum_dash'],
     visual: {
@@ -302,10 +302,10 @@ export const WEAPONS: readonly WeaponDef[] = [
       dropBossId: 'boss_pepperoni_duke',
       refinedTitleZh: '三叉炙焰签',
       refinedDescZh:
-        '穿刺光束进化为三叉炽焰廊道（廊道半宽 +5px），命中远端甜点区时绽放八芒星火花溅射（0.18× 伤害）。',
+        '穿刺光束进化为三叉炽焰廊道（廊道半宽 +5px），命中远端甜点区时绽放八芒星火花溅射（0.24× 伤害）。',
       accentColor: '#facc15',
       accentRgb: '250, 204, 21',
-      cost: { greenGems: 24, redGems: 4 },
+      cost: { greenGems: 35, redGems: 4 },
     },
     preferredBlessings: ['blessing_crit_sear', 'blessing_wide_cleave', 'blessing_hunter_instinct'],
     visual: {
@@ -347,10 +347,10 @@ export const WEAPONS: readonly WeaponDef[] = [
       dropBossId: 'boss_ember_wyrm',
       refinedTitleZh: '熔岩双环锅',
       refinedDescZh:
-        '360° 震波升级为白热内环与旋转熔岩外环 + 四向火舌；每第 3 下爆炒额外释放一圈外扩余震环（+22px，0.24× 伤害）。',
+        '360° 震波升级为白热内环与旋转熔岩外环 + 四向火舌；每第 3 下爆炒额外释放一圈外扩余震环（+22px，0.40× 伤害）。',
       accentColor: '#fb923c',
       accentRgb: '251, 146, 60',
-      cost: { greenGems: 30, redGems: 5 },
+      cost: { greenGems: 45, redGems: 5 },
     },
     preferredBlessings: ['blessing_wide_cleave', 'blessing_ember_splash', 'blessing_rush_quota'],
     visual: {
@@ -402,7 +402,7 @@ export const WEAPONS: readonly WeaponDef[] = [
         '挥砍化作紫金双色银河星带与流光星屑；第 3 击进化为双层交错星瀑宽波（倍率 0.54×、波幅与射程 +12%）。',
       accentColor: '#c084fc',
       accentRgb: '192, 132, 252',
-      cost: { greenGems: 50, redGems: 7 },
+      cost: { greenGems: 80, redGems: 7 },
     },
     preferredBlessings: [
       'blessing_signature_overclock',

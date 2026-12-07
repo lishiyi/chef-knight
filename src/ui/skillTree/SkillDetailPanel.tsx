@@ -188,8 +188,10 @@ export const SkillDetailPanel = memo(function SkillDetailPanel({
           大厨当前综合属性
         </div>
         <div className="grid grid-cols-2 gap-x-2 gap-y-1 font-mono font-bold text-[#4a2b14]">
-          <span>⚔️ 挥砍伤害</span>
+          <span>⚔️ 普攻伤害</span>
           <span className="text-right text-[#9a3412]">{effectiveStats.damage}</span>
+          <span>⚡ 招牌技基伤</span>
+          <span className="text-right text-[#7c3aed]">{effectiveStats.signatureBaseDamage}</span>
           <span>🌀 攻击扇形</span>
           <span className="text-right text-[#9a3412]">{effectiveStats.attackArcDeg}°</span>
           <span>⏱️ 探险时长</span>

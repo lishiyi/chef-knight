@@ -1,6 +1,8 @@
 import {
+  BASE_ENEMY_INGREDIENT_DROP_CHANCE,
   ELITE_ENEMY_CONFIG,
   LAYER_TRANSITION_IFRAMES_SEC,
+  MAX_NORMAL_ENEMY_DROP_CHANCE,
   PLAYER_BASE_STATS,
 } from '@/config/constants';
 import {
@@ -1704,7 +1706,7 @@ export class CombatSystem implements IGameSystem {
       });
     }
 
-    if (dist > 1e-4) {
+    if (effectiveKnock > 0 && dist > 1e-4) {
       enemy.knockbackVx = (dx / dist) * effectiveKnock;
       enemy.knockbackVy = (dy / dist) * effectiveKnock;
     }
@@ -1832,7 +1834,7 @@ export class CombatSystem implements IGameSystem {
           this.activeBlessings.doubleDropChance > 0 &&
           rng() < this.activeBlessings.doubleDropChance
         ) {
-          this.spawnGuaranteedDrop(enemy, 1, rng);
+          this.spawnGuaranteedDrop(enemy, 1, rng, undefined, undefined, true);
         }
       }
 
@@ -1849,7 +1851,7 @@ export class CombatSystem implements IGameSystem {
           shape: 'spark',
         });
         if (rng() < 0.45) {
-          this.spawnGuaranteedDrop(enemy, 1, rng);
+          this.spawnGuaranteedDrop(enemy, 1, rng, undefined, undefined, true);
           callbacks.onFloatingText(deadX, deadY - enemy.radius - 26, '🍬 分裂加料！', '#f9a8d4');
         }
       }
@@ -2174,7 +2176,7 @@ export class CombatSystem implements IGameSystem {
         : isStarlightRefined
           ? proc.rangeMult * 1.12
           : proc.rangeMult;
-      const procDmgMult = isWhiskRefined ? 0.47 : isStarlightRefined ? 0.54 : proc.damageMult;
+      const procDmgMult = isWhiskRefined ? 0.56 : isStarlightRefined ? 0.54 : proc.damageMult;
       const procRange = Math.round(effectiveRange * procRangeMult);
       const procArcDeg = proc.kind === 'whisk_cyclone' ? 360 : isStarlightRefined ? 136 : 115;
       const procDmg = Math.max(1, Math.round(this.playerCombat.damage * procDmgMult));
@@ -2406,9 +2408,9 @@ export class CombatSystem implements IGameSystem {
           });
         }
       } else if (weapon.id === 'skewer_lance' && sweetSpotImpact) {
-        // Refined Skewer Lance: sweet-spot hits trigger an 8-point blazing spark splash (radius 44px, 0.18x dmg)
-        const splashRadius = 44;
-        const splashDmg = Math.max(1, Math.round(this.playerCombat.damage * 0.18));
+        // Refined Skewer Lance: sweet-spot hits trigger an 8-point blazing spark splash (radius 64px, 0.24x dmg)
+        const splashRadius = 64;
+        const splashDmg = Math.max(1, Math.round(this.playerCombat.damage * 0.24));
         this.slashEffects.push({
           x: player.x,
           y: player.y,
@@ -2472,9 +2474,9 @@ export class CombatSystem implements IGameSystem {
           });
         }
       } else if (weapon.id === 'cast_iron_wok' && this.meleeSwingCount % 3 === 0) {
-        // Refined Cast-Iron Wok: every 3rd slam triggers an outer molten aftershock ring (+22px, 0.24x dmg)
+        // Refined Cast-Iron Wok: every 3rd slam triggers an outer molten aftershock ring (+22px, 0.40x dmg)
         const aftershockRange = effectiveRange + 22;
-        const aftershockDmg = Math.max(1, Math.round(this.playerCombat.damage * 0.24));
+        const aftershockDmg = Math.max(1, Math.round(this.playerCombat.damage * 0.4));
         this.slashEffects.push({
           x: player.x,
           y: player.y,
@@ -2525,7 +2527,7 @@ export class CombatSystem implements IGameSystem {
             damage: oneHitKill ? enemy.maxHp : aftershockDmg,
             sourceX: player.x,
             sourceY: player.y,
-            knockSpeed: ENEMY_KNOCKBACK_SPEED * 0.65,
+            knockSpeed: 0,
             biomeId,
             dropRateMult,
             textColor: '#fb923c',
@@ -2669,16 +2671,30 @@ export class CombatSystem implements IGameSystem {
     rng: () => number,
     overrideAngle?: number,
     overridePopSpeed?: number,
+    forceGuaranteed: boolean = false,
   ): void {
     const def = ENEMIES_BY_ID.get(enemy.defId);
     if (!def) return;
 
-    const { ingredientId, minQty, maxQty } = def.guaranteedDrop;
-    const span = Math.max(0, maxQty - minQty);
-    const baseQty = minQty + Math.floor(rng() * (span + 1));
-    const bonusWhole = Math.floor(Math.max(0, dropRateMult - 1));
-    const bonusFrac = Math.max(0, dropRateMult - 1) - bonusWhole;
-    const quantity = baseQty + bonusWhole + (rng() < bonusFrac ? 1 : 0);
+    const { ingredientId, minQty, maxQty, dropChance } = def.guaranteedDrop;
+    let quantity: number;
+    if (forceGuaranteed) {
+      const span = Math.max(0, maxQty - minQty);
+      quantity = Math.max(1, minQty + Math.floor(rng() * (span + 1)));
+    } else {
+      const baseChance = dropChance ?? BASE_ENEMY_INGREDIENT_DROP_CHANCE;
+      const rawChance =
+        dropRateMult >= 1
+          ? baseChance + (dropRateMult - 1)
+          : baseChance * Math.max(0, dropRateMult);
+      const effectiveChance = Math.min(MAX_NORMAL_ENEMY_DROP_CHANCE, rawChance);
+      if (rng() >= effectiveChance) return;
+      const span = Math.max(0, maxQty - minQty);
+      const baseQty = minQty + Math.floor(rng() * (span + 1));
+      // Only debug multipliers pushing well past normal gameplay add stack qty onto the same orb
+      const debugExtra = dropRateMult >= 2.5 ? Math.floor(dropRateMult - 1.5) : 0;
+      quantity = baseQty + debugExtra;
+    }
     if (quantity <= 0) return;
 
     const angle = overrideAngle ?? rng() * Math.PI * 2;
@@ -2704,7 +2720,7 @@ export class CombatSystem implements IGameSystem {
     for (let i = 0; i < burstCount; i += 1) {
       const fanAngle = baseAngle + (i * Math.PI * 2) / burstCount + (rng() - 0.5) * 0.35;
       const popSpeed = 120 + rng() * 55;
-      this.spawnGuaranteedDrop(enemy, dropRateMult, rng, fanAngle, popSpeed);
+      this.spawnGuaranteedDrop(enemy, dropRateMult, rng, fanAngle, popSpeed, true);
     }
 
     if (ELITE_ENEMY_CONFIG.bonusSpiceBags > 0) {
@@ -2731,7 +2747,7 @@ export class CombatSystem implements IGameSystem {
     for (let i = 0; i < burstCount; i += 1) {
       const fanAngle = baseAngle + (i * Math.PI * 2) / burstCount + (rng() - 0.5) * 0.22;
       const popSpeed = 145 + rng() * 65;
-      this.spawnGuaranteedDrop(enemy, dropRateMult, rng, fanAngle, popSpeed);
+      this.spawnGuaranteedDrop(enemy, dropRateMult, rng, fanAngle, popSpeed, true);
     }
 
     const spiceCount = bossDef?.bonusSpiceBags ?? 2;

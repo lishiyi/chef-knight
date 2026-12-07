@@ -294,11 +294,12 @@ export function estimateCampaignDps(
 
   const meleeDps = combat.damage / combat.attackCooldownSec;
   const targets = Math.min(
-    3.6,
-    1.15 +
+    4.5,
+    (1.15 +
       (Math.min(COMPACT_CONE_MAX_DEG, stats.attackArcDeg) / 70 - 1) * 0.65 +
       (stats.attackRange / 86 - 1) * 0.8 +
-      (stats.spawnDensityMult - 1) * 0.3,
+      (stats.spawnDensityMult - 1) * 0.3) *
+      1.24,
   );
 
   let sigDps = 0;

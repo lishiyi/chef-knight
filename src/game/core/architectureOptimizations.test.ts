@@ -69,15 +69,15 @@ describe('Architecture & Performance Optimization Guards', () => {
     expect(fullB1Bonus.cookSpeedBonusPct).toBeCloseTo(0.06, 5); // 4*1% + 2% set
     expect(fullB1Bonus.serveSpeedBonusPct).toBeCloseTo(0.04, 5);
 
-    // 2) Two new mid/late cooking skills match existing skill rates (+25%/lv)
+    // 2) Two mid/late cooking skills match split Ch2 skill rates (+20%/lv)
     const baseStats = computeEffectiveStats({});
     const newSkillStats = computeEffectiveStats({
       bottom_pressure_lid: 2,
       bottom_auto_bellows: 2,
     });
     expect(newSkillStats.pressureLidLevel).toBe(2);
-    expect(newSkillStats.cookSpeedMult).toBeCloseTo(baseStats.cookSpeedMult + 1.0, 5);
-    expect(newSkillStats.serveSpeedMult).toBeCloseTo(baseStats.serveSpeedMult + 0.4, 5);
+    expect(newSkillStats.cookSpeedMult).toBeCloseTo(baseStats.cookSpeedMult + 0.8, 5);
+    expect(newSkillStats.serveSpeedMult).toBeCloseTo(baseStats.serveSpeedMult + 0.3, 5);
 
     // 3) 20s Harvest Rush triggers on returning to kitchen after Boss clear and decays cleanly
     const engine = createTestEngine();

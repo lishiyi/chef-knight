@@ -140,14 +140,14 @@ describe('Phase 2D: 6 Blessing Synergies & Reworked 3-Day Gourmet Critic', () =>
   });
 
   it('Gourmet Critic pure economy strictly grants 0 Red Gems and scales Green Gem subsidy gently', () => {
-    expect(getCriticGreenGemSubsidy(1)).toBe(3);
-    expect(getCriticGreenGemSubsidy(2)).toBe(3);
-    expect(getCriticGreenGemSubsidy(3)).toBe(8);
-    expect(getCriticGreenGemSubsidy(4)).toBe(8);
-    expect(getCriticGreenGemSubsidy(5)).toBe(18);
-    expect(getCriticGreenGemSubsidy(6)).toBe(18);
-    expect(getCriticGreenGemSubsidy(7)).toBe(32);
-    expect(getCriticGreenGemSubsidy(8)).toBe(32);
+    expect(getCriticGreenGemSubsidy(1)).toBe(2);
+    expect(getCriticGreenGemSubsidy(2)).toBe(2);
+    expect(getCriticGreenGemSubsidy(3)).toBe(5);
+    expect(getCriticGreenGemSubsidy(4)).toBe(5);
+    expect(getCriticGreenGemSubsidy(5)).toBe(10);
+    expect(getCriticGreenGemSubsidy(6)).toBe(10);
+    expect(getCriticGreenGemSubsidy(7)).toBe(16);
+    expect(getCriticGreenGemSubsidy(8)).toBe(16);
 
     expect(
       canGourmetCriticArrive({
@@ -202,7 +202,7 @@ describe('Phase 2D: 6 Blessing Synergies & Reworked 3-Day Gourmet Critic', () =>
     });
     expect(reward.redGems).toBe(0);
     expect(reward.spiceBags).toBe(CRITIC_REWARD_SPICE_BAGS);
-    expect(reward.greenGems).toBe(3);
+    expect(reward.greenGems).toBe(2);
     expect(reward.reputationDishes).toBe(CRITIC_REPUTATION_DISHES);
     expect(reward.reputationTipBonus).toBe(0.5);
     expect(reward.gold).toBeGreaterThan(40);
@@ -213,7 +213,7 @@ describe('Phase 2D: 6 Blessing Synergies & Reworked 3-Day Gourmet Critic', () =>
       recipeCookCounts: {},
       highestBiomeOrder: 8,
     });
-    expect(endgameReward.greenGems).toBe(32);
+    expect(endgameReward.greenGems).toBe(16);
     expect(endgameReward.spiceBags).toBe(8);
   });
 

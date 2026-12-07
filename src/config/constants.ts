@@ -61,6 +61,11 @@ export const ELITE_ENEMY_CONFIG = {
   guaranteedAfterSpawns: 3,
 } as const;
 
+/** Normal dungeon monster base ingredient drop probability (Golden Elites & Bosses always guarantee burst drops). */
+export const BASE_ENEMY_INGREDIENT_DROP_CHANCE = 0.55;
+/** Maximum normal monster single-orb drop probability from skills + blessings. */
+export const MAX_NORMAL_ENEMY_DROP_CHANCE = 0.85;
+
 /** Phase 0 locked baseline: starter player combat & survivability stats. */
 export const PLAYER_BASE_STATS = {
   maxHp: 100,

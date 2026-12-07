@@ -60,12 +60,12 @@ export interface GourmetCriticReward {
   readonly reputationTipBonus: number;
 }
 
-/** Tiered Green Gem subsidy scaling by highest unlocked biome order (B1-2: 3, B3-4: 8, B5-6: 18, B7-8: 32). */
+/** Tiered Green Gem subsidy scaling by highest unlocked biome order (B1-2: 2, B3-4: 5, B5-6: 10, B7-8: 16). */
 export function getCriticGreenGemSubsidy(highestBiomeOrder: number): number {
-  if (highestBiomeOrder >= 7) return 32;
-  if (highestBiomeOrder >= 5) return 18;
-  if (highestBiomeOrder >= 3) return 8;
-  return 3;
+  if (highestBiomeOrder >= 7) return 16;
+  if (highestBiomeOrder >= 5) return 10;
+  if (highestBiomeOrder >= 3) return 5;
+  return 2;
 }
 
 /** Tiered Spice Bag reward scaling by highest unlocked biome order (B1-2: 4, B3-4: 5, B5-6: 6, B7-8: 8). */
