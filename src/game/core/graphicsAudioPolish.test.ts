@@ -110,7 +110,7 @@ describe('Graphics & Audio Polish Suite', () => {
       expect(fs.existsSync(fullPath), `Missing BGM track: ${fullPath}`).toBe(true);
       const size = fs.statSync(fullPath).size;
       expect(size).toBeGreaterThan(50_000);
-      expect(size).toBeLessThan(350_000);
+      expect(size).toBeLessThan(1_200_000);
       expect(track.loopDurationSec).toBeGreaterThan(10);
     }
 

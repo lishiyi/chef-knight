@@ -203,14 +203,14 @@ export interface BgmTrackSpec {
   readonly entryBeats?: readonly number[];
 }
 
-/** Studio-rendered acoustic multi-instrument seamless loop tracks (exact 8-bar loop durations). */
+/** Studio-rendered acoustic multi-instrument seamless loop tracks (exact 8-bar and 32-bar loop durations). */
 export const BGM_TRACKS: Readonly<Record<BgmTrackSpec['key'], BgmTrackSpec>> = {
   kitchen: {
     key: 'kitchen',
     url: assetUrl('audio/bgm_kitchen.mp3'),
-    loopDurationSec: 32 * (60 / 108),
-    beats: 32,
-    entryBeats: [0, 16],
+    loopDurationSec: 128 * (60 / 108),
+    beats: 128,
+    entryBeats: [0, 32, 64, 96],
   },
   fungal: {
     key: 'fungal',
@@ -277,8 +277,8 @@ export const BGM_TRACKS: Readonly<Record<BgmTrackSpec['key'], BgmTrackSpec>> = {
   boss: {
     key: 'boss',
     url: assetUrl('audio/bgm_boss.mp3'),
-    loopDurationSec: 32 * (60 / 140),
-    beats: 32,
+    loopDurationSec: 128 * (60 / 140),
+    beats: 128,
   },
 };
 

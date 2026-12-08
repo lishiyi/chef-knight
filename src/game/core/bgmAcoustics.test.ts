@@ -154,8 +154,17 @@ describe('BGM Beat Config, Duration-Budget LRU, Room Acoustics & Kitchen Breathi
     const allTracks = Object.values(BGM_TRACKS);
     expect(allTracks.length).toBe(11);
     for (const track of allTracks) {
-      expect(track.beats).toBe(DEFAULT_BGM_TRACK_BEATS);
+      const beats = track.beats ?? 0;
+      expect(beats).toBeGreaterThanOrEqual(DEFAULT_BGM_TRACK_BEATS);
+      expect(beats % 4).toBe(0);
       expect(track.loopDurationSec).toBeGreaterThan(0);
+      if (track.entryBeats) {
+        for (const entryBeat of track.entryBeats) {
+          expect(entryBeat).toBeGreaterThanOrEqual(0);
+          expect(entryBeat).toBeLessThan(beats);
+          expect(entryBeat % 4).toBe(0);
+        }
+      }
     }
 
     // Kitchen + 8 biome tracks expose bar-aligned entryBeats for phrase alternation
@@ -184,16 +193,16 @@ describe('BGM Beat Config, Duration-Budget LRU, Room Acoustics & Kitchen Breathi
     const longLoopSec = longBeats * (60 / 120);
     expect(computeBgmHalfBeatSec(longLoopSec, longBeats)).toBeCloseTo(0.25, 6);
 
-    // Bar-aligned entry offset alternates cleanly between beat 0 and beat 16
+    // Bar-aligned entry offset alternates cleanly across all configured entryBeats
     const kitchenSpec = BGM_TRACKS.kitchen;
-    expect(computeBgmEntryOffsetSec(kitchenSpec, 0, kitchenSpec.loopDurationSec, 0)).toBeCloseTo(
-      0,
-      6,
-    );
-    expect(computeBgmEntryOffsetSec(kitchenSpec, 0, kitchenSpec.loopDurationSec, 1)).toBeCloseTo(
-      kitchenSpec.loopDurationSec / 2,
-      6,
-    );
+    const kitchenBeats = kitchenSpec.beats ?? DEFAULT_BGM_TRACK_BEATS;
+    const kitchenEntries = kitchenSpec.entryBeats ?? [0];
+    for (let cursor = 0; cursor < kitchenEntries.length; cursor += 1) {
+      const expectedSec = (kitchenEntries[cursor]! / kitchenBeats) * kitchenSpec.loopDurationSec;
+      expect(
+        computeBgmEntryOffsetSec(kitchenSpec, 0, kitchenSpec.loopDurationSec, cursor),
+      ).toBeCloseTo(expectedSec, 6);
+    }
   });
 
   it('evicts oldest non-active biome buffer when total biome duration exceeds MAX_RESIDENT_BIOME_DURATION_SEC while preserving 2-biome cache for short buffers', () => {
@@ -327,10 +336,12 @@ describe('BGM Beat Config, Duration-Budget LRU, Room Acoustics & Kitchen Breathi
     expect(vi.getTimerCount()).toBeGreaterThan(0);
     expect(player.isKitchenBreathingActive()).toBe(false);
 
+    const cyclesBeforePause =
+      BGM_TRACKS.kitchen.loopDurationSec >= KITCHEN_BREATHING_CONFIG.longLoopThresholdSec
+        ? KITCHEN_BREATHING_CONFIG.longLoopCyclesBeforePause
+        : KITCHEN_BREATHING_CONFIG.shortLoopCyclesBeforePause;
     const waitBeforeBreathMs = Math.round(
-      BGM_TRACKS.kitchen.loopDurationSec *
-        KITCHEN_BREATHING_CONFIG.shortLoopCyclesBeforePause *
-        1000,
+      BGM_TRACKS.kitchen.loopDurationSec * cyclesBeforePause * 1000,
     );
     vi.advanceTimersByTime(waitBeforeBreathMs + 50);
 
