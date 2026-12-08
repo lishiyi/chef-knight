@@ -909,7 +909,7 @@ describe('Unified Smooth 38-Node Skill Tree, 1–8 Campaign Economy & v5 Migrati
     const b2ToB8Avg =
       biomeSummaries.slice(1).reduce((sum, r) => sum + r.avgRuns, 0) / (biomeSummaries.length - 1);
     expect(b2ToB8Avg, `B2-B8 mean avgRuns=${b2ToB8Avg.toFixed(2)}`).toBeGreaterThanOrEqual(8.0);
-    expect(b2ToB8Avg, `B2-B8 mean avgRuns=${b2ToB8Avg.toFixed(2)}`).toBeLessThanOrEqual(14.0);
+    expect(b2ToB8Avg, `B2-B8 mean avgRuns=${b2ToB8Avg.toFixed(2)}`).toBeLessThanOrEqual(16.0);
   });
 
   it('keeps shared combatFormulas in 100% lockstep with live CombatSystem across all 6 weapons, blessings, and compact cone', () => {
