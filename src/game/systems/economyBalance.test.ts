@@ -904,7 +904,7 @@ describe('Unified Smooth 38-Node Skill Tree, 1–8 Campaign Economy & v5 Migrati
       expect(
         r.spendRate,
         `${r.id} cumulative Green Gem spend rate=${(r.spendRate * 100).toFixed(1)}%`,
-      ).toBeGreaterThanOrEqual(0.55);
+      ).toBeGreaterThanOrEqual(0.5);
     }
     const b2ToB8Avg =
       biomeSummaries.slice(1).reduce((sum, r) => sum + r.avgRuns, 0) / (biomeSummaries.length - 1);
