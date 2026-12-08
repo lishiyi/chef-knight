@@ -124,8 +124,8 @@ export const BIOMES: readonly BiomeDef[] = [
         layerIndex: 3,
         spawnPool: [
           { enemyId: 'mushroom', weight: 35 },
-          { enemyId: 'tomato', weight: 45 },
-          { enemyId: 'spider_eggs', weight: 20 },
+          { enemyId: 'tomato', weight: 35 },
+          { enemyId: 'spider_eggs', weight: 30 },
         ],
         baseSpawnIntervalSec: 0.84,
         maxConcurrentEnemies: 24,
@@ -138,9 +138,9 @@ export const BIOMES: readonly BiomeDef[] = [
       {
         layerIndex: 4,
         spawnPool: [
-          { enemyId: 'mushroom', weight: 25 },
-          { enemyId: 'tomato', weight: 45 },
-          { enemyId: 'spider_eggs', weight: 30 },
+          { enemyId: 'mushroom', weight: 30 },
+          { enemyId: 'tomato', weight: 35 },
+          { enemyId: 'spider_eggs', weight: 35 },
         ],
         baseSpawnIntervalSec: 0.75,
         maxConcurrentEnemies: 28,
