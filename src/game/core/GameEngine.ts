@@ -2113,9 +2113,6 @@ export class GameEngine {
         if (!this.runState.bossDefeated) {
           const activeBoss = this.combatSystem.enemies.find((e) => e.isBoss && e.hp > 0);
           this.sound.setBossActive(Boolean(activeBoss));
-          this.sound.setBossEnraged(
-            Boolean(activeBoss && activeBoss.maxHp > 0 && activeBoss.hp / activeBoss.maxHp <= 0.5),
-          );
         }
 
         let timedOut = false;

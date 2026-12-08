@@ -422,7 +422,7 @@ describe('Graphics & Audio Polish Suite', () => {
     expect(vfx.computeAimConeAlpha(false, 0.1, false)).toBe(1);
   });
 
-  it('supports title/result ambient BGM specs, pause/modal muffling, boss Phase-2 enrage state, biome preloading, and retry reset', () => {
+  it('supports title/result ambient BGM specs, pause/modal muffling, boss active state, biome preloading, and retry reset', () => {
     expect(getBgmTrackSpec('title')?.key).toBe('kitchen');
     expect(getBgmTrackSpec('result')?.key).toBe('kitchen');
     expect(getBgmTrackSpec('none')).toBeNull();
@@ -436,19 +436,16 @@ describe('Graphics & Audio Polish Suite', () => {
 
     sound.setSceneMusic('dungeon', 'sizzling_volcano');
     sound.setBossActive(true);
-    sound.setBossEnraged(true);
-    expect(sound.isBossEnraged()).toBe(true);
-    // Leaving boss fight automatically resets enrage state
+    expect(sound.isBossActive()).toBe(true);
+    // Leaving boss fight clears boss active state
     sound.setBossActive(false);
-    expect(sound.isBossEnraged()).toBe(false);
+    expect(sound.isBossActive()).toBe(false);
 
-    // Leaving dungeon resets boss + enrage + urgency cleanly
+    // Leaving dungeon resets boss + urgency cleanly
     sound.setBossActive(true);
-    sound.setBossEnraged(true);
     sound.setSceneMusic('result');
     expect(sound.getSceneMusicMode()).toBe('result');
     expect(sound.isBossActive()).toBe(false);
-    expect(sound.isBossEnraged()).toBe(false);
 
     // Preloading biome BGM and resetting failed loads stay safe in headless Node
     expect(() => {

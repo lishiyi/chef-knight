@@ -579,7 +579,6 @@ export class SoundManager {
   private nextNoteTimeSec = 0;
   private urgencyLevel = 0;
   private bossActive = false;
-  private bossEnraged = false;
   private bgmMuffled = false;
   private lastSfxTime: Partial<Record<SfxKind, number>> = {};
   private decodedBgmBuffers = new Map<string, AudioBuffer>();
@@ -695,9 +694,6 @@ export class SoundManager {
     const next = Boolean(active);
     if (this.bossActive === next) return;
     this.bossActive = next;
-    if (!next) {
-      this.bossEnraged = false;
-    }
     if (this.bgmMode === 'dungeon') {
       this.syncBgmLoop();
     }
@@ -705,20 +701,6 @@ export class SoundManager {
 
   isBossActive(): boolean {
     return this.bossActive;
-  }
-
-  /**
-   * Smoothly nudges Boss BGM playback rate (+4%) during Boss Phase 2 (<50% HP) for extra climax tension.
-   */
-  setBossEnraged(enraged: boolean): void {
-    const next = Boolean(enraged);
-    if (this.bossEnraged === next) return;
-    this.bossEnraged = next;
-    this.syncBossPlaybackRate();
-  }
-
-  isBossEnraged(): boolean {
-    return this.bossEnraged;
   }
 
   /**
@@ -865,7 +847,6 @@ export class SoundManager {
     if (mode !== 'dungeon') {
       this.urgencyLevel = 0;
       this.bossActive = false;
-      this.bossEnraged = false;
     } else {
       const biomeSpec = getBgmTrackSpec('dungeon', biomeId, false);
       if (biomeSpec) {
@@ -1948,19 +1929,6 @@ export class SoundManager {
     }
   }
 
-  /** Smoothly nudges Boss BGM playback rate during Boss Phase 2 enrage. */
-  private syncBossPlaybackRate(): void {
-    const ctx = this.ctx;
-    const src = this.activeSampleSource;
-    if (!ctx || !src || this.activeSampleKey !== 'boss') return;
-    const targetRate = this.bossEnraged ? 1.04 : 1.0;
-    try {
-      src.playbackRate.setTargetAtTime(targetRate, ctx.currentTime, 0.35);
-    } catch {
-      // Ignore mocked AudioParam errors.
-    }
-  }
-
   /** Keeps studio-rendered MP3s crisp (minimal reverb send) while procedural fallback stays warm. */
   private syncBgmReverbSend(isSampled: boolean): void {
     const ctx = this.ctx;
@@ -2456,8 +2424,7 @@ export class SoundManager {
       src.loop = true;
       src.loopStart = loopStart;
       src.loopEnd = loopEnd;
-      const initialRate = spec.key === 'boss' && this.bossEnraged ? 1.04 : 1;
-      src.playbackRate.setValueAtTime(initialRate, now);
+      src.playbackRate.setValueAtTime(1, now);
 
       const tStart = now + startOffsetDelaySec;
       const targetGain = 0.44;
