@@ -47,34 +47,9 @@ Add the following fields to `DungeonDifficultyConfig` (and `DUNGEON_DIFFICULTY_C
 
 ## 3. Atomic Sessions
 
-### Session 2A — Boss 50% HP Enraged Phase 2 (`spicy` only)
+### Session 2A — Boss 50% HP Enraged Phase 2 (`spicy` only) ✅ Completed (`b3f4345`)
 - **Recommended Model**: `Gemini 4 Neon` (`medium`)
-- **Scope Guard (Allowed Files)**:
-  - **Modify**: `src/data/difficulty.ts`, `src/data/i18n.ts`, `src/game/core/DungeonEntities.ts`, `src/game/core/Snapshot.ts`, `src/game/core/SnapshotBuilder.ts`, `src/game/systems/BossPatternSystem.ts`, `src/game/render/entities/EnemyBossRenderer.ts`, `src/ui/hud/BossHealthBar.tsx`, `src/game/systems/difficulty.test.ts`
-  - **Out of Scope**: Do NOT edit `EnemyAISystem.ts`, `CombatSystem.ts`, `TrapSystem.ts`, `SaveManager.ts`, `BiomeSelectModal.tsx`, `SpawnSystem.ts`, `upgrades.ts`, or `e2e/*` (preserve all existing `data-testid`s and `'relaxed'` behavior).
-- **Deliverables**:
-  1. **`src/data/difficulty.ts`**: Add the 6 `bossPhase2*` fields from Section 2 (leave `elite*` fields for Session 2B so Session 2A stays minimal and crisp).
-  2. **`src/game/core/DungeonEntities.ts`**: Add optional `bossEnraged?: boolean` on `EnemyEntity`.
-  3. **`src/game/systems/BossPatternSystem.ts`**:
-     - Export pure helper `shouldTriggerBossPhase2(boss, config): boolean` (`config.bossPhase2Enabled && !boss.bossEnraged && boss.hp > 0 && boss.hp <= boss.maxHp * config.bossPhase2HpThreshold`).
-     - Update `scaleBossCooldown(baseCooldownSec, config, enraged = false)` and `scaleBossProjectileCount(baseCount, config, enraged = false)` to incorporate `bossPhase2CooldownMult` (clamped by `bossCooldownMinSec`) and `bossPhase2ProjectileVolleyCap` while keeping `relaxed` exact identity.
-     - In `stepBossAI`:
-       - When `shouldTriggerBossPhase2(enemy, difficultyConfig)` is true, set `enemy.bossEnraged = true`, and emit non-blocking feedback using existing `CombatStepCallbacks` (floating text `'🔥 狂暴！'`, light screen shake / roar SFX via existing callback methods — no invulnerability lock or DPS stall).
-       - While `enemy.bossEnraged`, scale projectile speed by `bossPhase2ProjectileSpeedMult`, apply `enraged = true` to cooldown & volley cap, and alternate angular offset (`(enemy.bossSkillCount ?? 0) % 2 === 1 ? bossPhase2AngleOffsetRad : 0`) on `effectiveFireRing` (and small alternating offset on `effectiveFireFan` when volley count >= 3) to break static dead-angle camping.
-  4. **Snapshot & HUD (`Snapshot.ts`, `SnapshotBuilder.ts`, `BossHealthBar.tsx`, `i18n.ts`)**:
-     - Add `readonly enraged: boolean` to `ActiveBossSnapshot` and populate from `Boolean(activeBoss.bossEnraged)`.
-     - Add `boss_enraged_badge` (`zh: '🔥 狂暴'`, `en: '🔥 Enraged'`) to `src/data/i18n.ts`.
-     - In `BossHealthBar.tsx`, when `boss.enraged` is true, apply an enraged crimson-orange pulse border/bar accent and render a compact badge (`data-testid="boss-enraged-badge"`). Keep all existing `data-testid`s intact.
-  5. **Canvas Aura (`src/game/render/entities/EnemyBossRenderer.ts`)**:
-     - When `enemy.isBoss && enemy.bossEnraged`, draw a pulsing red-orange enraged aura beneath the Boss using cached sprites/primitives (`gradientCache` / `drawPrimitives`) with **zero per-frame gradient creation**.
-  6. **Unit Tests (`src/game/systems/difficulty.test.ts`)**:
-     - Assert `relaxed` never triggers `bossEnraged` even below 50% HP and keeps cooldown/speed/cap unchanged.
-     - Assert `spicy` triggers `bossEnraged` once at `<= 50%` HP (idempotent on subsequent ticks), stacks cooldown (`bossCooldownMult * bossPhase2CooldownMult` with `bossCooldownMinSec` floor), scales projectile speed by `bossPhase2ProjectileSpeedMult`, caps volleys at `bossPhase2ProjectileVolleyCap`, and alternates volley angle offset.
-     - Assert `ActiveBossSnapshot.enraged` reflects live Boss enraged state.
-- **Local Verification**:
-  - `npx tsc --noEmit`
-  - `npx biome check src/data/difficulty.ts src/data/i18n.ts src/game/core/DungeonEntities.ts src/game/core/Snapshot.ts src/game/core/SnapshotBuilder.ts src/game/systems/BossPatternSystem.ts src/game/render/entities/EnemyBossRenderer.ts src/ui/hud/BossHealthBar.tsx src/game/systems/difficulty.test.ts`
-  - `npm run test -- --reporter=dot`
+- **Status**: Delivered in `b3f4345` (`src/data/difficulty.ts`, `src/data/i18n.ts`, `DungeonEntities.ts`, `Snapshot.ts`, `SnapshotBuilder.ts`, `BossPatternSystem.ts`, `EnemyBossRenderer.ts`, `BossHealthBar.tsx`, `difficulty.test.ts`).
 
 ---
 
@@ -82,7 +57,7 @@ Add the following fields to `DungeonDifficultyConfig` (and `DUNGEON_DIFFICULTY_C
 - **Recommended Model**: `Gemini 4 Neon` (`medium`)
 - **Scope Guard (Allowed Files)**:
   - **Modify**: `src/data/difficulty.ts`, `src/game/core/DungeonEntities.ts`, `src/game/systems/EnemyAISystem.ts`, `src/game/systems/CombatSystem.ts` (grep + targeted line reads only), `src/game/render/BossTelegraphRenderer.ts`, `src/game/render/entities/EnemyBossRenderer.ts`, `src/game/systems/difficulty.test.ts`
-  - **Out of Scope**: Do NOT edit `BossPatternSystem.ts`, `TrapSystem.ts`, `SaveManager.ts`, `SpawnSystem.ts`, `src/ui/*`, `upgrades.ts`, or `e2e/*`. Regular mobs MUST remain 0 contact damage / 0 projectiles.
+  - **Out of Scope**: Do NOT edit `BossPatternSystem.ts`, `TrapSystem.ts`, `SaveManager.ts`, `SpawnSystem.ts`, `CanvasRenderer.ts`, `src/ui/*`, `upgrades.ts`, or `e2e/*`. Regular mobs MUST remain 0 contact damage / 0 projectiles.
 - **Deliverables**:
   1. **`src/data/difficulty.ts`**: Add the `elite*` config fields from Section 2 (`relaxed`: disabled / `0`; `spicy`: enabled with `eliteAttackDamage: 25`, grace delay `1.6s`, Biome 1–3 lunge, Biome 4–8 shot).
   2. **`src/game/core/DungeonEntities.ts`**: Add minimal optional scalar state fields on `EnemyEntity` for Elite attacks (`eliteAttackMode?: 'lunge' | 'shot'`, `eliteAttackCooldownSec?: number`, `eliteAttackTimerSec?: number`, `eliteAttackHitPlayer?: boolean`) while reusing existing `chargePhase` (`'idle' | 'telegraph' | 'charging'`), `chargeDirX`, `chargeDirY`.
@@ -94,8 +69,9 @@ Add the following fields to `DungeonDifficultyConfig` (and `DUNGEON_DIFFICULTY_C
        - **Biomes 4–8 (`biomeOrder > eliteLungeMaxBiomeOrder`)**: When cooldown <= 0 and player within `eliteShotRangePx`, enter `chargePhase = 'telegraph'` (`eliteAttackMode = 'shot'`, `eliteAttackTimerSec = eliteShotTelegraphSec`), locking aim vector toward player. On timer expire, emit `1` aimed projectile (Biomes 4–5) or `3` narrow-fan projectiles with `eliteShotSpreadRad` (Biomes 6–8) at `eliteShotSpeed` and `eliteAttackDamage` (`25` HP) via existing `enemyProjectiles` pipeline, then reset to `'idle'` with `eliteShotCooldownSec`.
      - Regular non-elite mobs (`!enemy.isElite && !enemy.isBoss`) are 100% untouched (0 damage, 0 projectiles).
   4. **Canvas Telegraphs (`BossTelegraphRenderer.ts` / `EnemyBossRenderer.ts`)**:
-     - When `enemy.isElite && !enemy.isBoss && enemy.chargePhase === 'telegraph'`, render a clear high-contrast red lunge lane (for `'lunge'`) or glowing aim line + warning ring (for `'shot'`) using existing `drawPrimitives` / `gradientCache` with zero per-frame gradient allocations.
+     - When `enemy.isElite && !enemy.isBoss && enemy.chargePhase === 'telegraph'`, render a clear high-contrast red lunge lane (for `'lunge'`) or glowing aim line + warning ring (for `'shot'`) using existing `drawPrimitives` / `gradientCache` with zero per-frame gradient allocations. (Check whether `BossTelegraphRenderer` runs unconditionally for all dungeon enemies; if it is Boss-gated by `CanvasRenderer`, render Elite telegraphs inside `EnemyBossRenderer.ts` instead so `CanvasRenderer.ts` stays untouched.)
   5. **Unit Tests (`src/game/systems/difficulty.test.ts`)**:
+     - Import all tunable constants from `src/data/difficulty.ts`.
      - Assert `relaxed` Elites never enter telegraph/charge or spawn projectiles.
      - Assert `spicy` regular mobs (`isElite: false`) still deal 0 damage and emit 0 projectiles.
      - Assert `spicy` Elite respects `eliteInitialAttackDelaySec` grace delay on first ticks.
