@@ -557,7 +557,7 @@ export class EnemyBossRenderer {
       ctx.lineTo(6, 11);
       ctx.lineTo(0, 19);
       ctx.closePath();
-      ctx.fillStyle = '#fde047';
+      ctx.fillStyle = '#e11d48';
       ctx.strokeStyle = '#1b1416';
       ctx.lineWidth = 2.4;
       ctx.fill();
@@ -568,7 +568,7 @@ export class EnemyBossRenderer {
       ctx.fillStyle = '#e11d48';
       ctx.fill();
       ctx.lineWidth = 2.8;
-      ctx.strokeStyle = '#fef08a';
+      ctx.strokeStyle = '#ffe4e6';
       ctx.stroke();
       ctx.fillStyle = '#ffffff';
       ctx.font = '900 17px system-ui, -apple-system, sans-serif';

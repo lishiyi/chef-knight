@@ -25,20 +25,36 @@ export class WeaponVfxRenderer {
     ctx: CanvasRenderingContext2D,
     projectiles: readonly EnemyProjectileEntity[],
   ): void {
+    const dangerGlow = this.h.getGlowSprite('239,68,68');
     for (const proj of projectiles) {
       ctx.save();
+      if (dangerGlow) {
+        const gr = proj.radius * 2.55;
+        ctx.globalAlpha = 0.62;
+        ctx.drawImage(dangerGlow, proj.x - gr, proj.y - gr, gr * 2, gr * 2);
+        ctx.globalAlpha = 1;
+      }
+
+      // High-contrast dark crimson outline ring
       ctx.beginPath();
-      ctx.arc(proj.x, proj.y, proj.radius + 2.5, 0, Math.PI * 2);
-      ctx.fillStyle = '#1b1416';
+      ctx.arc(proj.x, proj.y, proj.radius + 2.8, 0, Math.PI * 2);
+      ctx.fillStyle = '#2a0712';
       ctx.fill();
 
+      // Vivid danger-red outer ring + body
       ctx.beginPath();
       ctx.arc(proj.x, proj.y, proj.radius, 0, Math.PI * 2);
-      ctx.fillStyle = proj.color;
+      ctx.fillStyle = '#ef4444';
       ctx.fill();
-      ctx.strokeStyle = '#fffbeb';
-      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = '#ffe4e6';
+      ctx.lineWidth = 2;
       ctx.stroke();
+
+      // Crisp bright rose-white inner danger core for instant bullet-hell readability
+      ctx.beginPath();
+      ctx.arc(proj.x, proj.y, Math.max(2.5, proj.radius * 0.42), 0, Math.PI * 2);
+      ctx.fillStyle = '#fff1f2';
+      ctx.fill();
       ctx.restore();
     }
   }

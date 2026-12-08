@@ -10,11 +10,11 @@ import { drawCachedLinearBand, drawCachedRadialGradient, type GradientStop } fro
 import type { CanvasRenderHelpers } from './RenderContext';
 
 const CHARGE_LANE_RED_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(239, 68, 68, 0)'],
-  [0.16, 'rgba(239, 68, 68, 0.85)'],
-  [0.5, 'rgba(251, 146, 60, 1)'],
-  [0.84, 'rgba(239, 68, 68, 0.85)'],
-  [1, 'rgba(239, 68, 68, 0)'],
+  [0, 'rgba(220, 38, 38, 0)'],
+  [0.14, 'rgba(239, 68, 68, 0.9)'],
+  [0.5, 'rgba(255, 228, 230, 0.96)'],
+  [0.86, 'rgba(239, 68, 68, 0.9)'],
+  [1, 'rgba(220, 38, 38, 0)'],
 ];
 const CHARGE_LANE_FROST_STOPS: readonly GradientStop[] = [
   [0, 'rgba(225, 29, 72, 0)'],
@@ -24,42 +24,35 @@ const CHARGE_LANE_FROST_STOPS: readonly GradientStop[] = [
   [1, 'rgba(225, 29, 72, 0)'],
 ];
 const CHARGE_PROG_RED_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(251, 146, 60, 0.12)'],
-  [0.82, 'rgba(239, 68, 68, 0.78)'],
-  [1, 'rgba(254, 240, 138, 1)'],
+  [0, 'rgba(255, 228, 230, 0.16)'],
+  [0.8, 'rgba(225, 29, 72, 0.86)'],
+  [1, 'rgba(255, 241, 242, 1)'],
 ];
 const CHARGE_PROG_FROST_STOPS: readonly GradientStop[] = [
   [0, 'rgba(255, 228, 230, 0.16)'],
-  [0.8, 'rgba(225, 29, 72, 0.84)'],
-  [1, 'rgba(254, 240, 138, 1)'],
+  [0.8, 'rgba(225, 29, 72, 0.86)'],
+  [1, 'rgba(255, 241, 242, 1)'],
 ];
 const STAR_CROSS_ARM_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(244, 63, 94, 0)'],
-  [0.16, 'rgba(244, 63, 94, 0.85)'],
-  [0.5, 'rgba(254, 240, 138, 1)'],
-  [0.84, 'rgba(244, 63, 94, 0.85)'],
-  [1, 'rgba(244, 63, 94, 0)'],
+  [0, 'rgba(225, 29, 72, 0)'],
+  [0.16, 'rgba(244, 63, 94, 0.9)'],
+  [0.5, 'rgba(255, 228, 230, 0.98)'],
+  [0.84, 'rgba(244, 63, 94, 0.9)'],
+  [1, 'rgba(225, 29, 72, 0)'],
 ];
-const BARRAGE_LANE_WARM_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(239, 68, 68, 0)'],
-  [0.18, 'rgba(249, 115, 22, 0.82)'],
-  [0.5, 'rgba(254, 240, 138, 0.98)'],
-  [0.82, 'rgba(249, 115, 22, 0.82)'],
-  [1, 'rgba(239, 68, 68, 0)'],
-];
-const BARRAGE_LANE_VIOLET_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(168, 85, 247, 0)'],
-  [0.18, 'rgba(192, 38, 211, 0.84)'],
-  [0.5, 'rgba(254, 240, 138, 0.98)'],
-  [0.82, 'rgba(192, 38, 211, 0.84)'],
-  [1, 'rgba(168, 85, 247, 0)'],
+const BARRAGE_LANE_RED_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(220, 38, 38, 0)'],
+  [0.16, 'rgba(239, 68, 68, 0.9)'],
+  [0.5, 'rgba(255, 228, 230, 0.98)'],
+  [0.84, 'rgba(239, 68, 68, 0.9)'],
+  [1, 'rgba(220, 38, 38, 0)'],
 ];
 const STAR_CROSS_SLASH_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(168, 85, 247, 0)'],
-  [0.22, 'rgba(192, 132, 252, 0.85)'],
-  [0.5, 'rgba(254, 249, 195, 0.98)'],
-  [0.78, 'rgba(192, 132, 252, 0.85)'],
-  [1, 'rgba(168, 85, 247, 0)'],
+  [0, 'rgba(225, 29, 72, 0)'],
+  [0.2, 'rgba(244, 63, 94, 0.92)'],
+  [0.5, 'rgba(255, 241, 242, 0.98)'],
+  [0.8, 'rgba(244, 63, 94, 0.92)'],
+  [1, 'rgba(225, 29, 72, 0)'],
 ];
 const HONEY_RING_STOPS: readonly GradientStop[] = [
   [0, 'rgba(255, 228, 230, 0.92)'],
@@ -68,14 +61,14 @@ const HONEY_RING_STOPS: readonly GradientStop[] = [
   [1, 'rgba(136, 19, 55, 0)'],
 ];
 const BOSS_WASH_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(239, 68, 68, 0.85)'],
-  [0.75, 'rgba(220, 38, 38, 0.9)'],
-  [1, 'rgba(220, 38, 38, 0.04)'],
+  [0, 'rgba(239, 68, 68, 0.88)'],
+  [0.75, 'rgba(220, 38, 38, 0.92)'],
+  [1, 'rgba(159, 18, 57, 0.06)'],
 ];
 const BOSS_CORE_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(254, 240, 138, 0.95)'],
-  [0.76, 'rgba(249, 115, 22, 0.9)'],
-  [1, 'rgba(249, 115, 22, 0)'],
+  [0, 'rgba(255, 228, 230, 0.95)'],
+  [0.74, 'rgba(244, 63, 94, 0.92)'],
+  [1, 'rgba(225, 29, 72, 0)'],
 ];
 const SNAPPER_WASH_STOPS: readonly GradientStop[] = [
   [0, 'rgba(225, 29, 72, 0.85)'],
@@ -83,7 +76,7 @@ const SNAPPER_WASH_STOPS: readonly GradientStop[] = [
   [1, 'rgba(159, 18, 57, 0.06)'],
 ];
 const SNAPPER_CORE_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(254, 240, 138, 0.95)'],
+  [0, 'rgba(255, 228, 230, 0.95)'],
   [0.72, 'rgba(244, 63, 94, 0.92)'],
   [1, 'rgba(244, 63, 94, 0)'],
 ];
@@ -92,7 +85,7 @@ export interface BossBarrageTelegraphSpec {
   readonly angles: readonly number[];
   readonly laneLen: number;
   readonly laneHalfW: number;
-  readonly paletteKey: 'boss_barrage_warm' | 'boss_barrage_violet';
+  readonly paletteKey: 'boss_barrage_red';
   readonly stops: readonly GradientStop[];
   readonly chevronRgb: string;
 }
@@ -116,9 +109,9 @@ export function getBossBarrageTelegraphSpec(
         angles,
         laneLen: 230,
         laneHalfW: 14,
-        paletteKey: 'boss_barrage_warm',
-        stops: BARRAGE_LANE_WARM_STOPS,
-        chevronRgb: '254, 240, 138',
+        paletteKey: 'boss_barrage_red',
+        stops: BARRAGE_LANE_RED_STOPS,
+        chevronRgb: '255, 228, 230',
       };
     }
     case 'ink_fan': {
@@ -133,9 +126,9 @@ export function getBossBarrageTelegraphSpec(
         angles,
         laneLen: 260,
         laneHalfW: 15,
-        paletteKey: 'boss_barrage_violet',
-        stops: BARRAGE_LANE_VIOLET_STOPS,
-        chevronRgb: '233, 213, 255',
+        paletteKey: 'boss_barrage_red',
+        stops: BARRAGE_LANE_RED_STOPS,
+        chevronRgb: '255, 228, 230',
       };
     }
     case 'hybrid_volley': {
@@ -148,9 +141,9 @@ export function getBossBarrageTelegraphSpec(
         angles,
         laneLen: 235,
         laneHalfW: 14,
-        paletteKey: 'boss_barrage_warm',
-        stops: BARRAGE_LANE_WARM_STOPS,
-        chevronRgb: '254, 240, 138',
+        paletteKey: 'boss_barrage_red',
+        stops: BARRAGE_LANE_RED_STOPS,
+        chevronRgb: '255, 228, 230',
       };
     }
     case 'flame_breath': {
@@ -165,9 +158,9 @@ export function getBossBarrageTelegraphSpec(
         angles,
         laneLen: 265,
         laneHalfW: 15,
-        paletteKey: 'boss_barrage_warm',
-        stops: BARRAGE_LANE_WARM_STOPS,
-        chevronRgb: '254, 215, 170',
+        paletteKey: 'boss_barrage_red',
+        stops: BARRAGE_LANE_RED_STOPS,
+        chevronRgb: '255, 228, 230',
       };
     }
     default:
@@ -246,7 +239,7 @@ export function drawBossSkillTelegraph(
         if (arrowImg) {
           ctx.drawImage(arrowImg, ax - arrowSz / 2, -arrowSz / 2, arrowSz, arrowSz);
         } else {
-          ctx.fillStyle = '#fde047';
+          ctx.fillStyle = '#ffe4e6';
           ctx.beginPath();
           ctx.moveTo(ax + 14, 0);
           ctx.lineTo(ax - 8, -14);
@@ -287,7 +280,7 @@ export function drawBossSkillTelegraph(
         );
 
         const progLen = Math.max(20, beamLen * (0.15 + bossProg * 0.85));
-        ctx.strokeStyle = `rgba(254, 240, 138, ${(0.45 + bossProg * 0.5).toFixed(2)})`;
+        ctx.strokeStyle = `rgba(255, 228, 230, ${(0.5 + bossProg * 0.48).toFixed(2)})`;
         ctx.lineWidth = 2.5 + bossProg * 2;
         ctx.beginPath();
         ctx.moveTo(12, 0);
@@ -296,7 +289,7 @@ export function drawBossSkillTelegraph(
 
         const sp = 74;
         const sc = (elapsedSec * (150 + bossProg * 120)) % sp;
-        ctx.strokeStyle = `rgba(233, 213, 255, ${(0.45 + bossProg * 0.45).toFixed(2)})`;
+        ctx.strokeStyle = `rgba(254, 205, 211, ${(0.5 + bossProg * 0.45).toFixed(2)})`;
         ctx.lineWidth = 2.2;
         for (let ax = sc + 24; ax < beamLen - 14; ax += sp) {
           ctx.beginPath();
@@ -422,14 +415,14 @@ export function drawBossSkillTelegraph(
             laneAlpha,
           );
 
-          ctx.strokeStyle = `rgba(254, 240, 138, ${(0.45 + bossProg * 0.5).toFixed(2)})`;
+          ctx.strokeStyle = `rgba(255, 228, 230, ${(0.5 + bossProg * 0.48).toFixed(2)})`;
           ctx.lineWidth = 2 + bossProg * 1.6;
           ctx.beginPath();
           ctx.moveTo(startR, 0);
           ctx.lineTo(progLen, 0);
           ctx.stroke();
 
-          ctx.strokeStyle = `rgba(${barrageSpec.chevronRgb}, ${(0.45 + bossProg * 0.45).toFixed(2)})`;
+          ctx.strokeStyle = `rgba(${barrageSpec.chevronRgb}, ${(0.5 + bossProg * 0.45).toFixed(2)})`;
           ctx.lineWidth = 2;
           for (let ax = startR + sc + 14; ax < barrageSpec.laneLen - 10; ax += sp) {
             ctx.beginPath();
@@ -443,10 +436,7 @@ export function drawBossSkillTelegraph(
         ctx.restore();
       }
 
-      const runeUrl = isFrostBoss
-        ? CORE_SPRITES.telegraphFrostRune
-        : CORE_SPRITES.telegraphDangerRune;
-      const runeImg = helpers.assets.getReady(runeUrl);
+      const runeImg = helpers.assets.getReady(CORE_SPRITES.telegraphDangerRune);
       if (runeImg) {
         const sz = warnR * (2.22 + pulse * 0.06);
         ctx.save();
@@ -535,8 +525,8 @@ export function drawEnemyChargeTelegraph(
         0.38 + prog * 0.44,
       );
 
-      ctx.strokeStyle = `rgba(254, 240, 138, ${(0.55 + prog * 0.4).toFixed(2)})`;
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = `rgba(255, 228, 230, ${(0.62 + prog * 0.36).toFixed(2)})`;
+      ctx.lineWidth = 2.2;
       ctx.setLineDash([10, 6]);
       ctx.beginPath();
       ctx.moveTo(0, -laneHalfW);
@@ -557,7 +547,7 @@ export function drawEnemyChargeTelegraph(
         if (arrowImg) {
           ctx.drawImage(arrowImg, ax - arrowSz / 2, -arrowSz / 2, arrowSz, arrowSz);
         } else {
-          ctx.fillStyle = '#fde047';
+          ctx.fillStyle = '#ffe4e6';
           ctx.beginPath();
           ctx.moveTo(ax + 12, 0);
           ctx.lineTo(ax - 7, -11);
@@ -572,7 +562,7 @@ export function drawEnemyChargeTelegraph(
       return;
     }
 
-    // Golden Elite ranged shot telegraph: warning ring + glowing aim line
+    // Golden Elite ranged shot telegraph: warning ring + glowing red aim line
     const telegraphDur = Math.max(0.15, DUNGEON_DIFFICULTY_CONFIG.spicy.eliteShotTelegraphSec);
     const prog = Math.max(0, Math.min(1, 1 - (enemy.eliteAttackTimerSec ?? 0) / telegraphDur));
     const warnR = enemy.radius * 1.95;
@@ -587,7 +577,7 @@ export function drawEnemyChargeTelegraph(
       0.2 + prog * 0.3 + pulse * 0.05,
     );
 
-    const glow = helpers.getGlowSprite('249,115,22');
+    const glow = helpers.getGlowSprite('239,68,68');
     if (glow) {
       const gr = warnR * (1.1 + pulse * 0.08);
       ctx.save();
@@ -601,10 +591,10 @@ export function drawEnemyChargeTelegraph(
     ctx.save();
     ctx.beginPath();
     ctx.arc(enemy.x, enemy.y, ringR, 0, Math.PI * 2);
-    ctx.strokeStyle = `rgba(239, 68, 68, ${(0.72 + prog * 0.26).toFixed(2)})`;
-    ctx.lineWidth = 3.6;
+    ctx.strokeStyle = `rgba(239, 68, 68, ${(0.76 + prog * 0.24).toFixed(2)})`;
+    ctx.lineWidth = 3.8;
     ctx.stroke();
-    ctx.strokeStyle = `rgba(254, 240, 138, ${(0.62 + prog * 0.36).toFixed(2)})`;
+    ctx.strokeStyle = `rgba(255, 228, 230, ${(0.66 + prog * 0.34).toFixed(2)})`;
     ctx.lineWidth = 1.6;
     ctx.stroke();
     ctx.restore();
@@ -622,19 +612,23 @@ export function drawEnemyChargeTelegraph(
       aimLen - startR,
       20,
       'vertical',
-      'boss_barrage_warm',
-      BARRAGE_LANE_WARM_STOPS,
+      'boss_barrage_red',
+      BARRAGE_LANE_RED_STOPS,
       0.24 + prog * 0.38 + pulse * 0.06,
     );
-    ctx.strokeStyle = `rgba(254, 240, 138, ${(0.58 + prog * 0.42).toFixed(2)})`;
+    ctx.strokeStyle = `rgba(255, 228, 230, ${(0.62 + prog * 0.38).toFixed(2)})`;
     ctx.lineWidth = 2.2 + prog * 1.4;
     ctx.beginPath();
     ctx.moveTo(startR, 0);
     ctx.lineTo(progLen, 0);
     ctx.stroke();
-    ctx.fillStyle = '#fef08a';
+    ctx.fillStyle = '#ef4444';
     ctx.beginPath();
-    ctx.arc(progLen, 0, 4 + pulse * 1.5, 0, Math.PI * 2);
+    ctx.arc(progLen, 0, 5 + pulse * 1.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff1f2';
+    ctx.beginPath();
+    ctx.arc(progLen, 0, 2.4 + pulse * 0.7, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
     return;

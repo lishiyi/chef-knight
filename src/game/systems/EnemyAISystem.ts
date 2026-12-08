@@ -243,7 +243,7 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
               callbacks.onParticles?.({
                 x: enemy.x,
                 y: enemy.y,
-                color: '#facc15',
+                color: '#f43f5e',
                 count: 8,
                 speed: 120,
                 size: 4,
@@ -261,13 +261,13 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
                 spreadRad,
                 difficultyConfig.eliteShotSpeed,
                 difficultyConfig.eliteAttackDamage,
-                '#f59e0b',
+                '#ef4444',
               );
               callbacks.onPlaySfx('swing_light', enemy.x);
               callbacks.onParticles?.({
                 x: enemy.x,
                 y: enemy.y,
-                color: '#fb923c',
+                color: '#f43f5e',
                 count: 7,
                 speed: 110,
                 size: 3.8,
@@ -531,7 +531,7 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
               vy: (toPlayerY / distToPlayer) * projSpeed,
               radius: 7,
               damage: projDmg,
-              color: def.visual.strokeColor,
+              color: '#ef4444',
               remainingSec: 2.5,
             });
           }

@@ -9,16 +9,16 @@ import {
 } from './gradientCache';
 
 const SEWER_TELEGRAPH_LANE_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(45, 212, 191, 0)'],
-  [0.18, 'rgba(20, 184, 166, 0.85)'],
-  [0.5, 'rgba(94, 234, 212, 1)'],
-  [0.82, 'rgba(20, 184, 166, 0.85)'],
-  [1, 'rgba(45, 212, 191, 0)'],
+  [0, 'rgba(220, 38, 38, 0)'],
+  [0.16, 'rgba(239, 68, 68, 0.88)'],
+  [0.5, 'rgba(255, 228, 230, 0.95)'],
+  [0.84, 'rgba(239, 68, 68, 0.88)'],
+  [1, 'rgba(220, 38, 38, 0)'],
 ];
 const SEWER_MOUTH_SURGE_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(240, 253, 250, 0.95)'],
-  [0.5, 'rgba(45, 212, 191, 0.65)'],
-  [1, 'rgba(20, 184, 166, 0)'],
+  [0, 'rgba(255, 241, 242, 0.95)'],
+  [0.5, 'rgba(244, 63, 94, 0.72)'],
+  [1, 'rgba(225, 29, 72, 0)'],
 ];
 const SEWER_ACTIVE_LANE_STOPS: readonly GradientStop[] = [
   [0, 'rgba(13, 148, 136, 0.25)'],
@@ -33,24 +33,24 @@ const ROCK_WASH_STOPS: readonly GradientStop[] = [
   [1, 'rgba(159, 18, 57, 0.06)'],
 ];
 const ROCK_CORE_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(254, 240, 138, 0.9)'],
+  [0, 'rgba(255, 228, 230, 0.92)'],
   [0.78, 'rgba(244, 63, 94, 0.92)'],
   [1, 'rgba(244, 63, 94, 0)'],
 ];
 const ROCK_BEAM_STOPS: readonly GradientStop[] = [
   [0, 'rgba(244, 63, 94, 0)'],
   [0.55, 'rgba(244, 63, 94, 0.65)'],
-  [1, 'rgba(254, 240, 138, 1)'],
+  [1, 'rgba(255, 228, 230, 1)'],
 ];
 const LAVA_WASH_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(250, 204, 21, 0.9)'],
-  [0.65, 'rgba(234, 88, 12, 0.92)'],
-  [1, 'rgba(180, 42, 12, 0.06)'],
+  [0, 'rgba(225, 29, 72, 0.88)'],
+  [0.65, 'rgba(185, 28, 28, 0.92)'],
+  [1, 'rgba(136, 19, 55, 0.08)'],
 ];
 const LAVA_CORE_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(254, 249, 195, 1)'],
-  [0.7, 'rgba(249, 115, 22, 0.82)'],
-  [1, 'rgba(249, 115, 22, 0)'],
+  [0, 'rgba(255, 241, 242, 1)'],
+  [0.7, 'rgba(244, 63, 94, 0.88)'],
+  [1, 'rgba(225, 29, 72, 0)'],
 ];
 const LAVA_FALLBACK_STOPS: readonly GradientStop[] = [
   [0, '#fef08a'],
@@ -83,19 +83,19 @@ const WAX_PUDDLE_STOPS: readonly GradientStop[] = [
   [1, 'rgba(217, 119, 6, 0.76)'],
 ];
 const STARFALL_WASH_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(254, 240, 138, 0.92)'],
-  [0.65, 'rgba(147, 51, 234, 0.92)'],
-  [1, 'rgba(88, 28, 135, 0.06)'],
+  [0, 'rgba(255, 228, 230, 0.92)'],
+  [0.65, 'rgba(225, 29, 72, 0.92)'],
+  [1, 'rgba(136, 19, 55, 0.08)'],
 ];
 const STARFALL_CORE_STOPS: readonly GradientStop[] = [
   [0, 'rgba(255, 255, 255, 1)'],
-  [0.7, 'rgba(192, 132, 252, 0.85)'],
-  [1, 'rgba(192, 132, 252, 0)'],
+  [0.7, 'rgba(244, 63, 94, 0.88)'],
+  [1, 'rgba(225, 29, 72, 0)'],
 ];
 const STARFALL_RAY_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(192, 132, 252, 0)'],
-  [0.55, 'rgba(192, 132, 252, 0.65)'],
-  [1, 'rgba(254, 240, 138, 1)'],
+  [0, 'rgba(225, 29, 72, 0)'],
+  [0.55, 'rgba(244, 63, 94, 0.72)'],
+  [1, 'rgba(255, 241, 242, 1)'],
 ];
 const STARFALL_SKY_STOPS: readonly GradientStop[] = [
   [0, 'rgba(168, 85, 247, 0)'],
@@ -220,8 +220,8 @@ function drawSewerStreamTrap(
     ctx.lineJoin = 'round';
     for (let wx = scroll; wx < len - 18; wx += spacing) {
       const edgeFade = Math.min(1, wx / 70, (len - wx) / 90);
-      ctx.strokeStyle = `rgba(204, 251, 241, ${((0.3 + progress * 0.44) * edgeFade).toFixed(3)})`;
-      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = `rgba(255, 228, 230, ${((0.42 + progress * 0.48) * edgeFade).toFixed(3)})`;
+      ctx.lineWidth = 2.8;
       ctx.beginPath();
       ctx.moveTo(wx - 12, -halfW * 0.56);
       ctx.quadraticCurveTo(wx + 13, 0, wx - 12, halfW * 0.56);
@@ -674,7 +674,7 @@ function drawLavaGeyserGround(
       0.28 + progress * 0.48,
     );
 
-    const glow = helpers.getGlowSprite('250,204,21');
+    const glow = helpers.getGlowSprite('244,63,94');
     if (glow) {
       ctx.save();
       ctx.globalAlpha = 0.34 + progress * 0.4;
@@ -695,15 +695,15 @@ function drawLavaGeyserGround(
     } else {
       ctx.beginPath();
       ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
-      ctx.strokeStyle = '#facc15';
+      ctx.strokeStyle = '#ef4444';
       ctx.lineWidth = 3;
       ctx.stroke();
     }
 
-    // Crisp high-contrast bright rim so lava geyser stands out from volcanic floor fissures
+    // Crisp high-contrast bright crimson-white rim so lava geyser stands out from volcanic floor fissures
     ctx.beginPath();
     ctx.arc(trap.x, trap.y, r * (1.01 + pulse * 0.025), 0, Math.PI * 2);
-    ctx.strokeStyle = progress > 0.7 ? 'rgba(255, 255, 255, 0.95)' : 'rgba(254, 240, 138, 0.88)';
+    ctx.strokeStyle = progress > 0.7 ? 'rgba(255, 255, 255, 0.95)' : 'rgba(254, 205, 211, 0.92)';
     ctx.lineWidth = 2.6;
     ctx.stroke();
   } else {
@@ -738,12 +738,12 @@ function drawLavaGeyserOverhead(
   if (trap.phase === 'telegraph') {
     const progress =
       1 - Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)));
-    // Rising steam/ember wisps
+    // Rising danger ember wisps
     for (let k = 0; k < 4; k += 1) {
       const pt = (elapsedSec * 3.1 + k * 0.25) % 1;
       const px = trap.x + Math.sin(k * 2.1 + trap.x) * r * 0.48;
       const py = trap.y - pt * (45 + progress * 48);
-      ctx.fillStyle = `rgba(254, 240, 138, ${((1 - pt) * 0.85).toFixed(2)})`;
+      ctx.fillStyle = `rgba(254, 205, 211, ${((1 - pt) * 0.85).toFixed(2)})`;
       ctx.beginPath();
       ctx.arc(px, py, 3 + (1 - pt) * 2.5, 0, Math.PI * 2);
       ctx.fill();
@@ -754,7 +754,7 @@ function drawLavaGeyserOverhead(
     ctx.translate(trap.x, badgeY);
     ctx.beginPath();
     ctx.arc(0, 0, 13, 0, Math.PI * 2);
-    ctx.fillStyle = progress > 0.68 ? '#ea580c' : '#9a3412';
+    ctx.fillStyle = progress > 0.68 ? '#ef4444' : '#be123c';
     ctx.fill();
     ctx.lineWidth = 3;
     ctx.strokeStyle = '#ffffff';
@@ -1188,7 +1188,7 @@ function drawStarfallBeamGround(
       0.3 + progress * 0.5,
     );
 
-    const glow = helpers.getGlowSprite('192,132,252');
+    const glow = helpers.getGlowSprite('244,63,94');
     if (glow) {
       ctx.save();
       ctx.globalAlpha = 0.38 + progress * 0.4;
@@ -1196,25 +1196,25 @@ function drawStarfallBeamGround(
       ctx.restore();
     }
 
-    // Rotating 8-point celestial star-sigil with high-contrast rose-gold danger outer ring
+    // Rotating 8-point celestial star-sigil with high-contrast crimson danger outer ring
     ctx.save();
     ctx.translate(trap.x, trap.y);
-    ctx.strokeStyle = 'rgba(244, 63, 94, 0.9)';
+    ctx.strokeStyle = 'rgba(239, 68, 68, 0.94)';
     ctx.lineWidth = 4.6;
     ctx.beginPath();
     ctx.arc(0, 0, r * (0.98 + pulse * 0.03), 0, Math.PI * 2);
     ctx.stroke();
-    ctx.strokeStyle = progress > 0.72 ? '#fef08a' : '#ffe4e6';
+    ctx.strokeStyle = progress > 0.72 ? '#ffffff' : '#ffe4e6';
     ctx.lineWidth = 2.2;
     ctx.stroke();
 
     ctx.rotate(elapsedSec * (0.9 + progress * 1.4));
     const sq = r * 0.7;
-    ctx.strokeStyle = 'rgba(253, 224, 71, 0.9)';
+    ctx.strokeStyle = 'rgba(254, 205, 211, 0.92)';
     ctx.lineWidth = 2.2;
     ctx.strokeRect(-sq, -sq, sq * 2, sq * 2);
     ctx.rotate(Math.PI / 4);
-    ctx.strokeStyle = 'rgba(251, 113, 133, 0.9)';
+    ctx.strokeStyle = 'rgba(244, 63, 94, 0.92)';
     ctx.strokeRect(-sq, -sq, sq * 2, sq * 2);
     ctx.restore();
   } else {
@@ -1250,7 +1250,7 @@ function drawStarfallBeamOverhead(
     const progress =
       1 - Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)));
 
-    // Thin vertical celestial lock-on guide ray descending from sky
+    // Thin vertical crimson lock-on guide ray descending from sky
     const rayH = 340;
     const rayW = 4 + progress * 16;
     drawCachedLinearBand(
@@ -1265,12 +1265,12 @@ function drawStarfallBeamOverhead(
       0.28 + progress * 0.36,
     );
 
-    // Twinkling stardust motes spiraling down into target
+    // Spiraling crimson danger motes descending into target
     for (let k = 0; k < 4; k += 1) {
       const pt = (elapsedSec * 2.6 + k * 0.25) % 1;
       const px = trap.x + Math.sin(elapsedSec * 5 + k * 1.9) * r * 0.55 * (1 - pt * 0.5);
       const py = trap.y - (1 - pt) * 190;
-      ctx.fillStyle = k % 2 === 0 ? 'rgba(254, 240, 138, 0.9)' : 'rgba(233, 213, 255, 0.9)';
+      ctx.fillStyle = k % 2 === 0 ? 'rgba(255, 228, 230, 0.92)' : 'rgba(244, 63, 94, 0.92)';
       ctx.beginPath();
       ctx.arc(px, py, 2.8 + pt * 1.8, 0, Math.PI * 2);
       ctx.fill();
@@ -1281,10 +1281,10 @@ function drawStarfallBeamOverhead(
     ctx.translate(trap.x, badgeY);
     ctx.beginPath();
     ctx.arc(0, 0, 13, 0, Math.PI * 2);
-    ctx.fillStyle = progress > 0.68 ? '#9333ea' : '#581c87';
+    ctx.fillStyle = progress > 0.68 ? '#ef4444' : '#be123c';
     ctx.fill();
     ctx.lineWidth = 3;
-    ctx.strokeStyle = '#fef08a';
+    ctx.strokeStyle = '#ffe4e6';
     ctx.stroke();
     ctx.fillStyle = '#ffffff';
     ctx.font = '900 16px system-ui, -apple-system, sans-serif';

@@ -189,7 +189,7 @@ export const BOSS_PATTERN_HANDLERS: Readonly<Record<BossSkillPattern, BossPatter
         x: ctx.boss.x,
         y: ctx.boss.y,
         radius: ctx.boss.radius * 2.3,
-        color: '#fb923c',
+        color: '#ef4444',
         durationSec: 0.32,
       });
       ctx.callbacks.onPlaySfx('hammer', ctx.boss.x);
@@ -227,13 +227,13 @@ export const BOSS_PATTERN_HANDLERS: Readonly<Record<BossSkillPattern, BossPatter
         x: ctx.boss.x,
         y: ctx.boss.y,
         radius: ctx.boss.radius * 2.55,
-        color: '#fbbf24',
+        color: '#e11d48',
         durationSec: 0.34,
       });
       ctx.callbacks.onParticles?.({
         x: ctx.boss.x,
         y: ctx.boss.y,
-        color: '#fbbf24',
+        color: '#f43f5e',
         count: 16,
         speed: 175,
         size: 5,
@@ -285,13 +285,13 @@ export const BOSS_PATTERN_HANDLERS: Readonly<Record<BossSkillPattern, BossPatter
         x: ctx.boss.x,
         y: ctx.boss.y,
         radius: ctx.boss.radius * 2.8,
-        color: '#c084fc',
+        color: '#f43f5e',
         durationSec: 0.38,
       });
       ctx.callbacks.onParticles?.({
         x: ctx.boss.x,
         y: ctx.boss.y,
-        color: '#fde047',
+        color: '#f43f5e',
         count: 22,
         speed: 225,
         size: 5,
@@ -457,7 +457,7 @@ export function stepBossAI(options: {
   const pattern: BossSkillPattern = bossDef?.pattern ?? 'spore_ring';
   const handler = BOSS_PATTERN_HANDLERS[pattern];
   const skillDmg = bossDef?.skillDamage ?? 25;
-  const projColor = bossDef?.projectileColor ?? '#fde047';
+  const projColor = bossDef?.projectileColor ?? '#ef4444';
   const skillIdx = enemy.bossSkillCount ?? 0;
   const isChargeSkill = handler.isChargeSkill(skillIdx);
 

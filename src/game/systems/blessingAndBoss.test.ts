@@ -482,16 +482,19 @@ describe('Between-Layer Temporary Stove Blessings & Layer 4 Biome Mini-Bosses', 
     expect(spore?.angles).toHaveLength(6);
     expect(spore?.angles[0]).toBeCloseTo(aim, 6);
     expect(spore?.angles[3]).toBeCloseTo(aim + Math.PI, 6);
+    expect(spore?.paletteKey).toBe('boss_barrage_red');
 
     const ink = getBossBarrageTelegraphSpec('ink_fan', aim, 0);
     expect(ink?.angles).toHaveLength(3);
     expect(ink?.angles[0]).toBeCloseTo(aim - 0.36, 6);
     expect(ink?.angles[1]).toBeCloseTo(aim, 6);
     expect(ink?.angles[2]).toBeCloseTo(aim + 0.36, 6);
+    expect(ink?.paletteKey).toBe('boss_barrage_red');
 
     const hybridRing = getBossBarrageTelegraphSpec('hybrid_volley', aim, 0);
     expect(hybridRing?.angles).toHaveLength(5);
     expect(hybridRing?.angles[0]).toBeCloseTo(aim, 6);
+    expect(hybridRing?.paletteKey).toBe('boss_barrage_red');
     expect(getBossBarrageTelegraphSpec('hybrid_volley', aim, 1)).toBeNull();
 
     const flame = getBossBarrageTelegraphSpec('flame_breath', aim, 0);
@@ -499,6 +502,12 @@ describe('Between-Layer Temporary Stove Blessings & Layer 4 Biome Mini-Bosses', 
     expect(flame?.angles[0]).toBeCloseTo(aim - 0.525, 6);
     expect(flame?.angles[2]).toBeCloseTo(aim, 6);
     expect(flame?.angles[4]).toBeCloseTo(aim + 0.525, 6);
+    expect(flame?.paletteKey).toBe('boss_barrage_red');
+
+    // All biome bosses use prominent danger-red projectile hues to avoid confusion with player skills
+    for (const boss of BIOME_BOSSES) {
+      expect(['#ef4444', '#e11d48', '#f43f5e']).toContain(boss.projectileColor);
+    }
 
     // Bosses with dedicated charge / honeycomb / cross-beam telegraphs return null
     expect(getBossBarrageTelegraphSpec('charge_slam', aim, 0)).toBeNull();
