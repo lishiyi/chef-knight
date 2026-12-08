@@ -1,4 +1,4 @@
-import type { TrapMechanic } from '@/data';
+import type { DungeonDifficultyConfig, TrapMechanic } from '@/data';
 import type { ActiveTrapEntity } from '@/game/core/DungeonEntities';
 import type { SceneLayout } from '@/game/core/SceneLayout';
 import type { CombatStepCallbacks } from './CombatSystem';
@@ -11,6 +11,7 @@ export interface TrapStepContext {
   readonly layout: SceneLayout;
   readonly player: Readonly<PlayerSpatialState>;
   readonly godMode: boolean;
+  readonly difficultyConfig?: DungeonDifficultyConfig;
   readonly callbacks: CombatStepCallbacks;
   readonly rng: () => number;
   readonly damagePlayer: (amount: number) => boolean;
@@ -240,6 +241,66 @@ export const TRAP_MECHANIC_HANDLERS: Readonly<Record<TrapMechanic, TrapMechanicH
 };
 
 /**
+ * Scales a trap entity's stored geometry and telegraph duration once on spawn/init so
+ * hitbox checks and DungeonTrapsRenderer telegraphs stay 1:1 with zero per-frame allocations.
+ */
+export function scaleTrapForDifficulty(
+  trap: ActiveTrapEntity,
+  config: DungeonDifficultyConfig,
+): ActiveTrapEntity {
+  if (
+    config.trapRadiusMult === 1 &&
+    config.trapTelegraphMult === 1 &&
+    config.trapCooldownMult === 1
+  ) {
+    return trap;
+  }
+  const scaledRadius = trap.radius * config.trapRadiusMult;
+  const scaledHalfWidth = trap.halfWidth * config.trapRadiusMult;
+  const scaledTelegraphSec =
+    trap.telegraphSec > 0
+      ? Math.max(config.trapTelegraphMinSec, trap.telegraphSec * config.trapTelegraphMult)
+      : trap.telegraphSec;
+  const telegraphDelta = trap.telegraphSec - scaledTelegraphSec;
+  const scaledIntervalSec = Math.max(0, trap.intervalSec - telegraphDelta);
+  const scaledPhaseTimerSec =
+    trap.phase === 'cooldown'
+      ? Math.max(config.trapCooldownMinSec, trap.phaseTimerSec * config.trapCooldownMult)
+      : trap.phase === 'telegraph'
+        ? scaledTelegraphSec
+        : trap.phaseTimerSec;
+
+  return {
+    ...trap,
+    radius: scaledRadius,
+    halfWidth: scaledHalfWidth,
+    telegraphSec: scaledTelegraphSec,
+    intervalSec: scaledIntervalSec,
+    phaseTimerSec: scaledPhaseTimerSec,
+  };
+}
+
+/**
+ * Applies difficulty scaling in-place across a spawned layer's trap list.
+ * No-op when all trap multipliers are 1.0 (relaxed parity).
+ */
+export function applyDifficultyToTraps(
+  traps: ActiveTrapEntity[],
+  config: DungeonDifficultyConfig,
+): void {
+  if (
+    config.trapRadiusMult === 1 &&
+    config.trapTelegraphMult === 1 &&
+    config.trapCooldownMult === 1
+  ) {
+    return;
+  }
+  for (let i = 0; i < traps.length; i += 1) {
+    traps[i] = scaleTrapForDifficulty(traps[i]!, config);
+  }
+}
+
+/**
  * Steps all active dungeon environmental traps via the exhaustive TRAP_MECHANIC_HANDLERS registry.
  */
 export function updateActiveTraps(
@@ -247,7 +308,9 @@ export function updateActiveTraps(
   ctx: TrapStepContext,
 ): boolean {
   let defeated = false;
-  const { dtSec, layout, player, rng } = ctx;
+  const { dtSec, layout, player, rng, difficultyConfig } = ctx;
+  const cooldownMult = difficultyConfig?.trapCooldownMult ?? 1;
+  const cooldownMinSec = difficultyConfig?.trapCooldownMinSec ?? 0.5;
 
   for (const trap of traps) {
     if (trap.mechanic === 'none' || trap.mechanic === 'carnivorous_ambush') {
@@ -287,7 +350,9 @@ export function updateActiveTraps(
       trap.phaseTimerSec = trap.activeSec;
     } else if (trap.phase === 'active' && trap.phaseTimerSec <= 0) {
       trap.phase = 'cooldown';
-      trap.phaseTimerSec = Math.max(1.2, trap.intervalSec - trap.telegraphSec - trap.activeSec);
+      const baseCooldown = Math.max(1.2, trap.intervalSec - trap.telegraphSec - trap.activeSec);
+      trap.phaseTimerSec =
+        cooldownMult === 1 ? baseCooldown : Math.max(cooldownMinSec, baseCooldown * cooldownMult);
     }
 
     if (trap.phase !== 'active') {

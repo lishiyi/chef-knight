@@ -1,10 +1,12 @@
-import type {
-  AchievementId,
-  AggregatedBlessingModifiers,
-  BiomeId,
-  BlessingId,
-  OfferedBlessing,
-  RecipeDef,
+import {
+  type AchievementId,
+  type AggregatedBlessingModifiers,
+  type BiomeId,
+  type BlessingId,
+  DEFAULT_DUNGEON_DIFFICULTY,
+  type DungeonDifficulty,
+  type OfferedBlessing,
+  type RecipeDef,
 } from '@/data';
 import type { CanvasRenderer } from '@/game/render';
 import type {
@@ -68,6 +70,7 @@ export interface RunRuntimeState {
   active: boolean;
   settled: boolean;
   biomeId: BiomeId;
+  difficulty: DungeonDifficulty;
   layerIndex: 1 | 2 | 3 | 4;
   durationSec: number;
   timeRemainingSec: number;
@@ -95,17 +98,24 @@ export interface RunRuntimeState {
   featuredWeaponBonusActive: boolean;
   /** Snapshot of businessDay captured before increment on dungeon entry for daily featured weapon claim. */
   featuredWeaponDay: number;
-  /** Sub-integer mastery carry for exact +35% featured weapon mastery scaling. */
+  /** Sub-integer mastery carry for exact featured weapon + difficulty mastery scaling. */
   masteryCarryFrac: number;
+  /** Sub-integer currency carry for exact difficulty currency reward scaling. */
+  coinRewardCarryFrac: number;
   activeTimers: Map<string, number>;
   activeBuffs: Map<string, number>;
 }
 
-export function createCleanRunState(biomeId: BiomeId, durationSec: number): RunRuntimeState {
+export function createCleanRunState(
+  biomeId: BiomeId,
+  durationSec: number,
+  difficulty: DungeonDifficulty = DEFAULT_DUNGEON_DIFFICULTY,
+): RunRuntimeState {
   return {
     active: false,
     settled: false,
     biomeId,
+    difficulty,
     layerIndex: 1,
     durationSec,
     timeRemainingSec: durationSec,
@@ -132,6 +142,7 @@ export function createCleanRunState(biomeId: BiomeId, durationSec: number): RunR
     featuredWeaponBonusActive: false,
     featuredWeaponDay: 1,
     masteryCarryFrac: 0,
+    coinRewardCarryFrac: 0,
     activeTimers: new Map(),
     activeBuffs: new Map(),
   };

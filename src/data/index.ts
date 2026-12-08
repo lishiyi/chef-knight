@@ -22,6 +22,7 @@ export * from './blessings';
 export * from './bosses';
 export * from './collectibles';
 export * from './critic';
+export * from './difficulty';
 export * from './enemies';
 export * from './format';
 export * from './i18n';

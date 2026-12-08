@@ -14,9 +14,11 @@ import {
   type BossId,
   computeTrophyBonuses,
   DAILY_FEATURED_WEAPON_MASTERY_MULT,
+  DEFAULT_DUNGEON_DIFFICULTY,
   ENEMIES_BY_ID,
   formatBlessingTitle,
   getCurrencySpriteUrl,
+  getDifficultyConfig,
   getTrophyDropChance,
   getWeaponByRefinementBossId,
   getWeaponDef,
@@ -29,6 +31,7 @@ import {
   WEAPON_MASTERY_BOSS_KILL_WEIGHT,
   WEAPON_MASTERY_MAX_STARS,
 } from '@/data';
+import { applyDifficultyToTraps } from '@/game/systems/TrapSystem';
 import type { EnemyEntity } from './DungeonEntities';
 import {
   type DungeonRoomRuntime,
@@ -54,6 +57,26 @@ import {
  */
 export class DungeonSessionController {
   constructor(private readonly ctx: EngineControllerContext) {}
+
+  private getEffectiveChestGreenGemMult(): number {
+    const baseMult =
+      this.ctx.effectiveStats.greenGemMult + this.ctx.cachedBlessingMods.chestGemMultBonus;
+    const difficultyConfig = getDifficultyConfig(this.ctx.runState.difficulty);
+    return difficultyConfig.coinRewardMult === 1
+      ? baseMult
+      : baseMult * difficultyConfig.coinRewardMult;
+  }
+
+  private scaleRunCurrencyReward(baseAmount: number): number {
+    const mult = getDifficultyConfig(this.ctx.runState.difficulty).coinRewardMult;
+    if (mult === 1 || baseAmount <= 0) {
+      return baseAmount;
+    }
+    const raw = baseAmount * mult + this.ctx.runState.coinRewardCarryFrac;
+    const granted = Math.floor(raw + 1e-9);
+    this.ctx.runState.coinRewardCarryFrac = Math.max(0, raw - granted);
+    return granted;
+  }
 
   /** Selects one of the 3 pending between-layer temporary stove blessings and resumes the run. */
   selectBlessing(blessingId: BlessingId): boolean {
@@ -415,8 +438,7 @@ export class DungeonSessionController {
         layout: targetRoom.layout,
         playerX: player.x,
         playerY: player.y,
-        greenGemMult:
-          this.ctx.effectiveStats.greenGemMult + this.ctx.cachedBlessingMods.chestGemMultBonus,
+        greenGemMult: this.getEffectiveChestGreenGemMult(),
         enemies: this.ctx.combatSystem.enemies,
         chests: this.ctx.combatSystem.chests,
         curios: this.ctx.combatSystem.curios,
@@ -533,8 +555,7 @@ export class DungeonSessionController {
       },
       chestSpawnBonus:
         this.ctx.effectiveStats.chestSpawnBonus + this.ctx.cachedBlessingMods.extraChestsPerLayer,
-      greenGemMult:
-        this.ctx.effectiveStats.greenGemMult + this.ctx.cachedBlessingMods.chestGemMultBonus,
+      greenGemMult: this.getEffectiveChestGreenGemMult(),
       floorSpiceChanceBonus: this.ctx.effectiveStats.floorSpiceChanceBonus,
       chests: this.ctx.combatSystem.chests,
       scrolls: this.ctx.combatSystem.scrolls,
@@ -542,6 +563,11 @@ export class DungeonSessionController {
       seasoningBags: this.ctx.combatSystem.seasoningBags,
       curios: this.ctx.combatSystem.curios,
     });
+
+    applyDifficultyToTraps(
+      this.ctx.combatSystem.traps,
+      getDifficultyConfig(this.ctx.runState.difficulty),
+    );
 
     // Biome 3 (Juicy Jungle): Carnivorous Plants ARE the environmental hazard — seed 2–3 rooted plants immediately
     const biome = BIOMES_BY_ID.get(this.ctx.runState.biomeId);
@@ -662,8 +688,7 @@ export class DungeonSessionController {
       biomeId: this.ctx.runState.biomeId,
       layerIndex: this.ctx.runState.layerIndex,
       layout: this.ctx.activeLayout,
-      greenGemMult:
-        this.ctx.effectiveStats.greenGemMult + this.ctx.cachedBlessingMods.chestGemMultBonus,
+      greenGemMult: this.getEffectiveChestGreenGemMult(),
       chests: this.ctx.combatSystem.chests,
       overrideHp,
       overridePos,
@@ -932,6 +957,7 @@ export class DungeonSessionController {
       reachedLayer: this.ctx.runState.layerIndex,
     });
 
+    this.ctx.combatSystem.setDifficulty(DEFAULT_DUNGEON_DIFFICULTY);
     this.ctx.combatSystem.resetRun();
     this.ctx.spawnSystem.resetRun();
     this.ctx.renderer.effects.clear();
@@ -1004,16 +1030,20 @@ export class DungeonSessionController {
       this.ctx.saveManager.markDirty();
     }
 
-    // Weapon Mastery persistent weighted kill counter (enemy = +1, boss = +10; +35% with Today's Featured Weapon)
+    // Weapon Mastery persistent weighted kill counter (enemy = +1, boss = +10; composes featured weapon & difficulty)
     const equippedWeapon = getWeaponDef(this.ctx.saveData.equippedWeaponId);
     const prevWeaponKills = this.ctx.saveData.weaponKillCounts[equippedWeapon.id] ?? 0;
     const baseKillWeight = meta?.isBoss ? WEAPON_MASTERY_BOSS_KILL_WEIGHT : 1;
+    const difficultyConfig = getDifficultyConfig(this.ctx.runState.difficulty);
+    const featuredMult = this.ctx.runState.featuredWeaponBonusActive
+      ? DAILY_FEATURED_WEAPON_MASTERY_MULT
+      : 1;
+    const totalMasteryMult = featuredMult * difficultyConfig.weaponMasteryMult;
     let weaponKillWeight = baseKillWeight;
-    if (this.ctx.runState.featuredWeaponBonusActive) {
-      const rawGain =
-        baseKillWeight * DAILY_FEATURED_WEAPON_MASTERY_MULT + this.ctx.runState.masteryCarryFrac;
-      weaponKillWeight = Math.floor(rawGain);
-      this.ctx.runState.masteryCarryFrac = rawGain - weaponKillWeight;
+    if (totalMasteryMult !== 1) {
+      const rawGain = baseKillWeight * totalMasteryMult + this.ctx.runState.masteryCarryFrac;
+      weaponKillWeight = Math.floor(rawGain + 1e-9);
+      this.ctx.runState.masteryCarryFrac = Math.max(0, rawGain - weaponKillWeight);
     }
     const nextWeaponKills = prevWeaponKills + weaponKillWeight;
     this.ctx.saveData.weaponKillCounts[equippedWeapon.id] = nextWeaponKills;
@@ -1074,7 +1104,7 @@ export class DungeonSessionController {
       const bossDef = meta.bossId
         ? BIOME_BOSSES_BY_ID.get(meta.bossId)
         : BIOME_BOSS_BY_BIOME.get(this.ctx.runState.biomeId);
-      const bonusGems = bossDef?.bonusGreenGems ?? 2;
+      const bonusGems = this.scaleRunCurrencyReward(bossDef?.bonusGreenGems ?? 2);
       this.ctx.creditGreenGems(bonusGems);
       this.ctx.renderer.effects.spawnFloatingText({
         x: meta.x,
@@ -1096,7 +1126,7 @@ export class DungeonSessionController {
       this.ctx.runState.elitesDefeated += 1;
       this.ctx.runState.layerKills += ELITE_ENEMY_CONFIG.killQuotaValue;
       const biomeOrder = BIOMES_BY_ID.get(this.ctx.runState.biomeId)?.order ?? 1;
-      const bonusGems = biomeOrder >= 6 ? 2 : 1;
+      const bonusGems = this.scaleRunCurrencyReward(biomeOrder >= 6 ? 2 : 1);
       this.ctx.creditGreenGems(bonusGems);
       this.ctx.renderer.effects.spawnFloatingText({
         x: meta.x,
@@ -1338,9 +1368,10 @@ export class DungeonSessionController {
         if (currentRoom && !currentRoom.clearBountyClaimed) {
           currentRoom.clearBountyClaimed = true;
           if (currentRoom.kind === 'treasure') {
-            this.ctx.creditGreenGems(2);
-            bountyLabel = '+2 绿宝石';
-            bountyShort = '🏆 +2 绿宝石';
+            const treasureGems = this.scaleRunCurrencyReward(2);
+            this.ctx.creditGreenGems(treasureGems);
+            bountyLabel = `+${treasureGems} 绿宝石`;
+            bountyShort = `🏆 +${treasureGems} 绿宝石`;
             bountyIconUrl = getCurrencySpriteUrl('greenGems');
           } else if (currentRoom.kind === 'curio') {
             this.ctx.saveData.seasoningBags += 1;

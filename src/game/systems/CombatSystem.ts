@@ -11,9 +11,13 @@ import {
   BIOME_BOSSES_BY_ID,
   type BiomeId,
   type BossId,
+  DEFAULT_DUNGEON_DIFFICULTY,
   DEFAULT_WEAPON_ID,
+  type DungeonDifficulty,
+  type DungeonDifficultyConfig,
   ENEMIES_BY_ID,
   getCurrencySpriteUrl,
+  getDifficultyConfig,
   getWeaponActiveMasteryBonus,
   getWeaponDef,
   INGREDIENTS,
@@ -47,6 +51,7 @@ import type { SceneLayout } from '@/game/core/SceneLayout';
 import type { DamageSourceCategory, RunDamageBreakdown } from '@/game/core/Snapshot';
 import { getEnemyDeathSfx, getWeaponSwingSfx, type SfxKind } from '@/game/core/SoundManager';
 import { SpatialHash } from '@/game/core/SpatialHash';
+import { setActiveBossDifficulty } from './BossPatternSystem';
 import {
   computeEffectivePlayerCombatStats,
   isCircleInWeaponGeometry,
@@ -67,11 +72,27 @@ import type { IGameSystem } from './types';
 const SLASH_EFFECT_DURATION_SEC = 0.16;
 const ENEMY_HIT_FLASH_SEC = 0.1;
 const ENEMY_KNOCKBACK_SPEED = 260;
-const PLAYER_IFRAMES_SEC = 0.95;
+export const PLAYER_IFRAMES_SEC = 0.95;
 const PLAYER_HIT_FLASH_SEC = 0.16;
 const LOOT_POP_SETTLE_SEC = 0.16;
 const LOOT_MAGNET_SPEED = 410;
 const VICTORY_LOOT_VACUUM_SPEED = 1150;
+
+/**
+ * Computes post-hit player invulnerability duration after combining base + skill-tree i-frames
+ * and applying difficulty scaling with a safe minimum floor.
+ */
+export function computeEffectiveHitIframes(
+  baseIframesSec: number,
+  skillBonusSec: number,
+  config: DungeonDifficultyConfig,
+): number {
+  const totalBase = baseIframesSec + skillBonusSec;
+  if (config.playerIframesMult === 1) {
+    return totalBase;
+  }
+  return Math.max(config.playerIframesMinSec, totalBase * config.playerIframesMult);
+}
 
 export const WOK_FEVER_COMBO_WINDOW_SEC = 3.2;
 export const WOK_FEVER_FIRST_THRESHOLD = 15;
@@ -263,6 +284,11 @@ export class CombatSystem implements IGameSystem {
   private readonly enemyGrid = new SpatialHash<EnemyEntity>(64);
 
   private activeBlessings: AggregatedBlessingModifiers = NEUTRAL_BLESSING_MODIFIERS;
+  private difficulty: DungeonDifficulty = DEFAULT_DUNGEON_DIFFICULTY;
+  private difficultyConfig: DungeonDifficultyConfig = getDifficultyConfig(
+    DEFAULT_DUNGEON_DIFFICULTY,
+  );
+  private ingredientDropCarryFrac = 0;
   private skillBasicCritChance = 0;
   private skillBasicCritMult = 1;
   private skillEliteBossDamageMult = 1;
@@ -324,6 +350,16 @@ export class CombatSystem implements IGameSystem {
 
   setActiveBlessings(blessings: AggregatedBlessingModifiers): void {
     this.activeBlessings = blessings;
+  }
+
+  setDifficulty(difficulty: DungeonDifficulty): void {
+    this.difficulty = difficulty;
+    this.difficultyConfig = getDifficultyConfig(difficulty);
+    setActiveBossDifficulty(difficulty);
+  }
+
+  getDifficulty(): DungeonDifficulty {
+    return this.difficulty;
   }
 
   setEquippedWeapon(
@@ -646,6 +682,7 @@ export class CombatSystem implements IGameSystem {
   resetRun(): void {
     this.clearLayerEntities();
     this.activeBlessings = NEUTRAL_BLESSING_MODIFIERS;
+    this.ingredientDropCarryFrac = 0;
     this.meleeSwingCount = 0;
     this.entitySeq = 0;
     this.signatureSkills.resetRun();
@@ -744,6 +781,7 @@ export class CombatSystem implements IGameSystem {
     godMode: boolean;
     oneHitKill: boolean;
     dropRateMult: number;
+    difficulty?: DungeonDifficulty;
     blessings?: AggregatedBlessingModifiers;
     victoryLootVacuum?: boolean;
     callbacks: CombatStepCallbacks;
@@ -759,12 +797,16 @@ export class CombatSystem implements IGameSystem {
       godMode,
       oneHitKill,
       dropRateMult,
+      difficulty,
       blessings = this.activeBlessings,
       victoryLootVacuum = false,
       callbacks,
       rng = Math.random,
     } = options;
 
+    if (difficulty !== undefined && difficulty !== this.difficulty) {
+      this.setDifficulty(difficulty);
+    }
     this.activeBlessings = blessings;
     let changed = false;
     let playerDefeated = false;
@@ -1140,7 +1182,7 @@ export class CombatSystem implements IGameSystem {
       this.lootDrops.push({
         id: `curio_loot_${this.entitySeq}`,
         ingredientId: chosen.id,
-        quantity: 1,
+        quantity: this.scaleIngredientDropQuantity(1),
         x: originX,
         y: originY,
         vx: Math.cos(angle) * speed,
@@ -1461,7 +1503,11 @@ export class CombatSystem implements IGameSystem {
     if (amount <= 0 || godMode || this.playerHealth.invulnerableTimerSec > 0) {
       return false;
     }
-    const hitIframes = PLAYER_IFRAMES_SEC + this.skillHitIframesBonusSec;
+    const hitIframes = computeEffectiveHitIframes(
+      PLAYER_IFRAMES_SEC,
+      this.skillHitIframesBonusSec,
+      this.difficultyConfig,
+    );
     if (callbacks.onTryConsumeShield?.()) {
       this.playerHealth.invulnerableTimerSec = hitIframes;
       callbacks.onPlaySfx('crit', player.x);
@@ -2625,6 +2671,7 @@ export class CombatSystem implements IGameSystem {
       layout,
       player,
       godMode,
+      difficultyConfig: this.difficultyConfig,
       callbacks,
       rng,
       damagePlayer: (amount) => this.damagePlayer(amount, player, godMode, callbacks),
@@ -2685,6 +2732,17 @@ export class CombatSystem implements IGameSystem {
     return defeated;
   }
 
+  private scaleIngredientDropQuantity(baseQuantity: number): number {
+    const mult = this.difficultyConfig.ingredientDropMult;
+    if (mult === 1 || baseQuantity <= 0) {
+      return baseQuantity;
+    }
+    const raw = baseQuantity * mult + this.ingredientDropCarryFrac;
+    const granted = Math.floor(raw + 1e-9);
+    this.ingredientDropCarryFrac = Math.max(0, raw - granted);
+    return granted;
+  }
+
   private spawnGuaranteedDrop(
     enemy: EnemyEntity,
     dropRateMult: number,
@@ -2715,6 +2773,7 @@ export class CombatSystem implements IGameSystem {
       const debugExtra = dropRateMult >= 2.5 ? Math.floor(dropRateMult - 1.5) : 0;
       quantity = baseQty + debugExtra;
     }
+    quantity = this.scaleIngredientDropQuantity(quantity);
     if (quantity <= 0) return;
 
     const angle = overrideAngle ?? rng() * Math.PI * 2;

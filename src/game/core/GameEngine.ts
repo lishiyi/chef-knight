@@ -32,6 +32,8 @@ import {
   computeWeaponMasteryBonuses,
   DAILY_FEATURED_WEAPON_MASTERY_MULT,
   type DataValidationResult,
+  DEFAULT_DUNGEON_DIFFICULTY,
+  type DungeonDifficulty,
   ENEMIES_BY_ID,
   getCriticPermanentPriceBonus,
   getDailyFeaturedWeaponId,
@@ -678,7 +680,10 @@ export class GameEngine {
    * Thoroughly clears enemies, projectiles, traps, drops, chests, scrolls,
    * signature skill artifacts, hit-stop, camera shake, timers, buffs, and `run` listeners.
    */
-  resetRun(nextBiomeId: BiomeId = this.saveData.selectedBiomeId): void {
+  resetRun(
+    nextBiomeId: BiomeId = this.saveData.selectedBiomeId,
+    difficulty: DungeonDifficulty = DEFAULT_DUNGEON_DIFFICULTY,
+  ): void {
     this.runState.activeTimers.clear();
     this.runState.activeBuffs.clear();
     this.runState.seenScrollRecipeIds.clear();
@@ -698,9 +703,14 @@ export class GameEngine {
     for (const system of this.systems) {
       system.resetRun();
     }
+    this.combatSystem.setDifficulty(difficulty);
 
     const inDungeon = this.sceneMachine.state === 'dungeon';
-    this.runState = createCleanRunState(nextBiomeId, this.effectiveStats.runDurationSec);
+    this.runState = createCleanRunState(
+      nextBiomeId,
+      this.effectiveStats.runDurationSec,
+      difficulty,
+    );
     this.runState.active = inDungeon;
     this.activeModal = 'none';
     this.uiNotice = null;
@@ -725,10 +735,10 @@ export class GameEngine {
 
   // --- Scene, Biome & Progression Command API ---
 
-  goToScene(target: GameSceneState): boolean {
+  goToScene(target: GameSceneState, difficulty?: DungeonDifficulty): boolean {
     const prevScene = this.sceneMachine.state;
     if (target === 'dungeon') {
-      this.resetRun(this.saveData.selectedBiomeId);
+      this.resetRun(this.saveData.selectedBiomeId, difficulty ?? DEFAULT_DUNGEON_DIFFICULTY);
       this.runState.active = true;
     } else if (this.sceneMachine.state === 'dungeon' && target === 'kitchen') {
       if ((this.runState.bigChestOpened || this.runState.bossDefeated) && !this.runState.settled) {
@@ -745,6 +755,7 @@ export class GameEngine {
       this.runState.shieldCharges = 0;
       this.cachedBlessingMods = NEUTRAL_BLESSING_MODIFIERS;
       this.combatSystem.setActiveBlessings(NEUTRAL_BLESSING_MODIFIERS);
+      this.combatSystem.setDifficulty(DEFAULT_DUNGEON_DIFFICULTY);
       this.combatSystem.resetRun();
       this.spawnSystem.resetRun();
       this.renderer.effects.clear();
@@ -915,11 +926,11 @@ export class GameEngine {
     return true;
   }
 
-  enterBiomeDungeon(biomeId: BiomeId): boolean {
+  enterBiomeDungeon(biomeId: BiomeId, difficulty?: DungeonDifficulty): boolean {
     if (!this.selectBiome(biomeId)) {
       return false;
     }
-    return this.goToScene('dungeon');
+    return this.goToScene('dungeon', difficulty);
   }
 
   /** Records that the daily featured weapon switch prompt has been shown on the current businessDay. */
@@ -2164,6 +2175,7 @@ export class GameEngine {
           godMode: this.godMode,
           oneHitKill: this.oneHitKill,
           dropRateMult: this.dropRateDebugMult,
+          difficulty: this.runState.difficulty,
           victoryLootVacuum: this.runState.bossDefeated,
           callbacks: {
             onEnemyDefeated: (enemyDefId, meta) => {

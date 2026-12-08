@@ -1,7 +1,48 @@
-import { BIOME_BOSSES_BY_ID, type BossSkillPattern } from '@/data';
+import {
+  BIOME_BOSSES_BY_ID,
+  type BossSkillPattern,
+  DEFAULT_DUNGEON_DIFFICULTY,
+  type DungeonDifficulty,
+  type DungeonDifficultyConfig,
+  getDifficultyConfig,
+} from '@/data';
 import type { EnemyEntity, EnemyProjectileEntity } from '@/game/core/DungeonEntities';
 import type { CombatStepCallbacks } from './CombatSystem';
 import type { PlayerSpatialState } from './MovementSystem';
+
+let activeBossDifficultyConfig: DungeonDifficultyConfig = getDifficultyConfig(
+  DEFAULT_DUNGEON_DIFFICULTY,
+);
+
+/** Synchronizes the active dungeon difficulty for Boss AI steps routed via EnemyAISystem. */
+export function setActiveBossDifficulty(difficulty: DungeonDifficulty): void {
+  activeBossDifficultyConfig = getDifficultyConfig(difficulty);
+}
+
+/** Scales Boss post-skill cooldown with safe floor; exact identity when mult === 1.0. */
+export function scaleBossCooldown(
+  baseCooldownSec: number,
+  config: DungeonDifficultyConfig,
+): number {
+  if (config.bossCooldownMult === 1) {
+    return baseCooldownSec;
+  }
+  return Math.max(config.bossCooldownMinSec, baseCooldownSec * config.bossCooldownMult);
+}
+
+/** Scales Boss volley projectile count (ceil) with safe volley cap; exact identity when mult === 1.0. */
+export function scaleBossProjectileCount(
+  baseCount: number,
+  config: DungeonDifficultyConfig,
+): number {
+  if (config.bossProjectileCountMult === 1) {
+    return baseCount;
+  }
+  return Math.min(
+    config.bossProjectileVolleyCap,
+    Math.max(1, Math.ceil(baseCount * config.bossProjectileCountMult)),
+  );
+}
 
 export interface BossPatternContext {
   readonly boss: EnemyEntity;
@@ -313,6 +354,7 @@ export function stepBossAI(options: {
   readonly toPlayerX: number;
   readonly toPlayerY: number;
   readonly distToPlayer: number;
+  readonly difficultyConfig?: DungeonDifficultyConfig;
   readonly callbacks: CombatStepCallbacks;
   readonly damagePlayer: (amount: number) => boolean;
   readonly fireRing: BossPatternContext['fireRing'];
@@ -330,6 +372,32 @@ export function stepBossAI(options: {
     fireRing,
     fireFan,
   } = options;
+  const difficultyConfig = options.difficultyConfig ?? activeBossDifficultyConfig;
+  const effectiveFireRing: BossPatternContext['fireRing'] =
+    difficultyConfig.bossProjectileCountMult === 1
+      ? fireRing
+      : (boss, count, speed, damage, color, startAngleRad) =>
+          fireRing(
+            boss,
+            scaleBossProjectileCount(count, difficultyConfig),
+            speed,
+            damage,
+            color,
+            startAngleRad,
+          );
+  const effectiveFireFan: BossPatternContext['fireFan'] =
+    difficultyConfig.bossProjectileCountMult === 1
+      ? fireFan
+      : (boss, centerAngleRad, count, spreadRad, speed, damage, color) =>
+          fireFan(
+            boss,
+            centerAngleRad,
+            scaleBossProjectileCount(count, difficultyConfig),
+            spreadRad,
+            speed,
+            damage,
+            color,
+          );
 
   const bossDef = enemy.bossId ? BIOME_BOSSES_BY_ID.get(enemy.bossId) : undefined;
   const phase = enemy.bossSkillPhase ?? 'idle';
@@ -390,8 +458,8 @@ export function stepBossAI(options: {
           aimAngle,
           callbacks,
           damagePlayer,
-          fireRing,
-          fireFan,
+          fireRing: effectiveFireRing,
+          fireFan: effectiveFireFan,
         })
       ) {
         playerDefeated = true;
@@ -430,12 +498,12 @@ export function stepBossAI(options: {
         aimAngle: Math.atan2(enemy.chargeDirY, enemy.chargeDirX),
         callbacks,
         damagePlayer,
-        fireRing,
-        fireFan,
+        fireRing: effectiveFireRing,
+        fireFan: effectiveFireFan,
       });
       enemy.bossSkillPhase = 'idle';
       enemy.chargePhase = 'idle';
-      enemy.bossSkillTimerSec = bossDef?.cooldownSec ?? 2.5;
+      enemy.bossSkillTimerSec = scaleBossCooldown(bossDef?.cooldownSec ?? 2.5, difficultyConfig);
     }
   }
 
