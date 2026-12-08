@@ -1526,11 +1526,21 @@ export class CombatSystem implements IGameSystem {
     return true;
   }
 
-  private damagePlayer(
+  damagePlayer(
     amount: number,
     player: Readonly<PlayerSpatialState>,
     godMode: boolean,
-    callbacks: CombatStepCallbacks,
+    callbacks: Pick<
+      CombatStepCallbacks,
+      | 'onTryConsumeShield'
+      | 'onPlayerDamaged'
+      | 'onPlaySfx'
+      | 'onHitStop'
+      | 'onCameraShake'
+      | 'onShockwave'
+      | 'onParticles'
+      | 'onFloatingText'
+    >,
   ): boolean {
     if (amount <= 0 || godMode || this.playerHealth.invulnerableTimerSec > 0) {
       return false;

@@ -131,30 +131,36 @@ export const DungeonHUD = memo(function DungeonHUD({
 
   return (
     <>
-      {/* Screen-edge Low-HP Danger Vignette (smoothly fades out on heal or leaving dungeon) */}
       <div
-        data-testid="hud-low-hp-vignette"
+        data-testid="dungeon-damage-vignette"
+        data-hit-flash={damageVignetteAlpha > 0 ? 'true' : 'false'}
+        data-low-hp={isLowHp ? 'true' : 'false'}
         aria-hidden="true"
-        className={`pointer-events-none fixed inset-0 z-10 transition-opacity duration-300 ease-out ${
-          isLowHp ? 'opacity-100' : 'opacity-0'
-        }`}
+        className="pointer-events-none fixed inset-0 z-10"
       >
+        {/* Screen-edge Low-HP Danger Vignette (smoothly fades out on heal or leaving dungeon) */}
         <div
-          className={`ck-low-hp-vignette h-full w-full ${
-            isLowHp ? 'ck-low-hp-vignette-pulse' : ''
+          data-testid="hud-low-hp-vignette"
+          className={`pointer-events-none absolute inset-0 transition-opacity duration-300 ease-out ${
+            isLowHp ? 'opacity-100' : 'opacity-0'
           }`}
-        />
-      </div>
+        >
+          <div
+            className={`ck-low-hp-vignette h-full w-full ${
+              isLowHp ? 'ck-low-hp-vignette-pulse' : ''
+            }`}
+          />
+        </div>
 
-      {/* Screen-edge Transient Damage Vignette (~0.35s red inner glow, transparent center) */}
-      {damageVignetteAlpha > 0 && (
-        <div
-          data-testid="hud-damage-vignette"
-          aria-hidden="true"
-          className="ck-damage-vignette pointer-events-none fixed inset-0 z-10"
-          style={{ '--ck-dmg-alpha': damageVignetteAlpha.toFixed(3) } as CSSProperties}
-        />
-      )}
+        {/* Screen-edge Transient Damage Vignette (~0.35s red inner glow, transparent center) */}
+        {damageVignetteAlpha > 0 && (
+          <div
+            data-testid="hud-damage-vignette"
+            className="ck-damage-vignette pointer-events-none absolute inset-0"
+            style={{ '--ck-dmg-alpha': damageVignetteAlpha.toFixed(3) } as CSSProperties}
+          />
+        )}
+      </div>
 
       <header
         className={`ck-safe-top ck-safe-sides pointer-events-none fixed top-0 left-0 z-30 flex items-start justify-between gap-1.5 transition-[right] ${
@@ -166,7 +172,8 @@ export const DungeonHUD = memo(function DungeonHUD({
           className={`pointer-events-auto flex shrink-0 items-center ${isCompactLandscape ? 'gap-1.5' : 'gap-3'}`}
         >
           <div
-            data-testid="hud-chef-portrait"
+            data-testid="hud-player-portrait"
+            data-hurt={hurtActive ? 'true' : 'false'}
             className={`ck-currency-plaque flex shrink-0 items-center justify-center rounded-xl transition-[border-color,box-shadow] duration-150 ${
               isCompactLandscape ? 'h-9 w-9 p-1' : 'h-14 w-14 p-1.5'
             } ${hurtActive ? 'ck-hud-hurt-shake ck-portrait-hurt-glow' : ''}`}
@@ -182,6 +189,8 @@ export const DungeonHUD = memo(function DungeonHUD({
             {/* White Chef-Hat Health Pips */}
             <div
               data-testid="hud-hp"
+              data-lit-hats={String(litHats)}
+              data-low-hp={isLowHp ? 'true' : 'false'}
               role="img"
               aria-label={`生命值 ${snapshot.player.hp}/${snapshot.player.maxHp}`}
               title={`生命值 ${snapshot.player.hp}/${snapshot.player.maxHp}`}
@@ -193,9 +202,12 @@ export const DungeonHUD = memo(function DungeonHUD({
                 const isLit = i < litHats;
                 const isLastDangerHat = isLit && litHats === 1 && isLowHp && i === 0;
                 const isJustLost = !isLit && lostHatIndices.includes(i);
+                const hatState = isLit ? 'lit' : isJustLost ? 'losing' : 'empty';
                 return (
                   <span
                     key={i}
+                    data-testid={`hud-hp-hat-${i}`}
+                    data-state={hatState}
                     className={`relative inline-flex shrink-0 ${
                       isCompactLandscape ? 'h-3.5 w-4' : 'h-5.5 w-6.5'
                     }`}

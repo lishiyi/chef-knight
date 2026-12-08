@@ -224,6 +224,7 @@ export function DebugPanel({ open, onClose, snapshot, actions }: DebugPanelProps
             </button>
             <button
               type="button"
+              data-testid="debug-heal-player"
               onClick={() => actions.healPlayerFull()}
               className="rounded border border-rose-700/70 bg-rose-950/60 px-2 py-1.5 text-[11px] text-rose-200 transition hover:bg-rose-900/70"
             >
@@ -236,6 +237,24 @@ export function DebugPanel({ open, onClose, snapshot, actions }: DebugPanelProps
               className="rounded border border-orange-700/70 bg-orange-950/60 px-2 py-1.5 text-[11px] text-orange-200 transition hover:bg-orange-900/70 disabled:opacity-40"
             >
               💥 一键清屏
+            </button>
+            <button
+              type="button"
+              data-testid="debug-damage-player"
+              disabled={!inDungeon}
+              onClick={() => actions.damagePlayer()}
+              className="rounded border border-rose-500/70 bg-rose-950/70 px-2 py-1.5 text-[11px] font-semibold text-rose-200 transition hover:bg-rose-900/70 disabled:opacity-40"
+            >
+              💔 模拟受击 (-1帽)
+            </button>
+            <button
+              type="button"
+              data-testid="debug-grant-shield"
+              disabled={!inDungeon}
+              onClick={() => actions.grantShield(1)}
+              className="rounded border border-sky-500/70 bg-sky-950/70 px-2 py-1.5 text-[11px] font-semibold text-sky-200 transition hover:bg-sky-900/70 disabled:opacity-40"
+            >
+              🛡️ +1 铁围裙护盾
             </button>
             <button
               type="button"

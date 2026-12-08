@@ -206,6 +206,7 @@ export interface EngineControllerContext {
   } | null;
   kitchenCacheDirty: boolean;
   cachedTotalCookedDishes: number;
+  readonly godMode: boolean;
   damageDebugMult: number;
   dropRateDebugMult: number;
 
@@ -232,6 +233,9 @@ export interface EngineControllerContext {
   showLayerBanner(text: string): void;
   showNotice(text: string): void;
   triggerSlowMo(durationSec: number): void;
+  triggerHitStop(durationSec: number): void;
+  triggerPlayerDamagedFeedback(): void;
+  settlePlayerKo(): void;
   markSnapshotDirty(): void;
   flushSnapshotNow(): void;
   // Cross-controller delegates used by DebugAdapter

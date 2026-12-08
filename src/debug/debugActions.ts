@@ -18,6 +18,8 @@ export interface DebugActions {
   readonly skipToNextLayer: () => boolean;
   readonly clearScreenEnemies: () => number;
   readonly healPlayerFull: () => void;
+  readonly damagePlayer: (amount?: number) => boolean;
+  readonly grantShield: (charges?: number) => boolean;
   readonly spawnEnemy: (enemyId: string) => boolean;
   readonly spawnEliteEnemy: () => boolean;
   readonly spawnBoss: () => boolean;
@@ -62,6 +64,8 @@ export function createDebugActions(engine: GameEngine): DebugActions {
     skipToNextLayer: () => engine.skipToNextLayer(),
     clearScreenEnemies: () => engine.clearScreenEnemies(),
     healPlayerFull: () => engine.healPlayerFull(),
+    damagePlayer: (amount) => engine.damageDebugPlayer(amount),
+    grantShield: (charges) => engine.grantDebugShield(charges),
     spawnEnemy: (enemyId) => engine.spawnDebugEnemy(enemyId),
     spawnEliteEnemy: () => engine.spawnDebugEliteEnemy(),
     spawnBoss: () => engine.spawnDebugBoss(),

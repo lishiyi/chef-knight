@@ -1,3 +1,4 @@
+import { HP_PER_CHEF_HAT } from '@/config/constants';
 import {
   aggregateRunBlessings,
   areAllRecipesMaxMastered,
@@ -175,6 +176,69 @@ export class GameEngineDebugAdapter {
       this.ctx.flushSnapshotNow();
     }
     return count;
+  }
+
+  /**
+   * Debug helper: clears invulnerability frames and deals damage through the real
+   * CombatSystem.damagePlayer pipeline so hit flash, vignette, floating text,
+   * hitstop, and HUD linkage all execute identically to live combat.
+   */
+  damageDebugPlayer(amount = HP_PER_CHEF_HAT): boolean {
+    if (this.ctx.sceneMachine.state !== 'dungeon' || this.ctx.runState.settled || amount <= 0) {
+      return false;
+    }
+    this.ctx.combatSystem.playerHealth.invulnerableTimerSec = 0;
+    const player = this.ctx.movementSystem.getPlayerState();
+    let hitApplied = false;
+    const defeated = this.ctx.combatSystem.damagePlayer(amount, player, this.ctx.godMode, {
+      onTryConsumeShield: () => {
+        if (this.ctx.runState.shieldCharges > 0) {
+          this.ctx.runState.shieldCharges -= 1;
+          this.ctx.markSnapshotDirty();
+          return true;
+        }
+        return false;
+      },
+      onPlayerDamaged: () => {
+        hitApplied = true;
+        this.ctx.triggerPlayerDamagedFeedback();
+      },
+      onPlaySfx: (kind, worldX) => {
+        this.ctx.sound.play(kind, { pan: this.ctx.computeStereoPan(worldX) });
+      },
+      onHitStop: (sec) => {
+        this.ctx.triggerHitStop(sec);
+      },
+      onCameraShake: (intensity, sec) => {
+        this.ctx.renderer.camera.triggerShake(intensity, sec);
+      },
+      onShockwave: (opts) => {
+        this.ctx.renderer.effects.spawnShockwave(opts);
+      },
+      onParticles: (opts) => {
+        this.ctx.renderer.effects.spawnBurst(opts);
+      },
+      onFloatingText: (x, y, text, color, meta) => {
+        this.ctx.renderer.effects.spawnFloatingText({ x, y, text, color, ...meta });
+      },
+    });
+    if (defeated) {
+      this.ctx.settlePlayerKo();
+    }
+    this.ctx.markSnapshotDirty();
+    this.ctx.flushSnapshotNow();
+    return hitApplied;
+  }
+
+  /** Debug helper: grants Iron Apron shield charges in dungeon and refreshes HUD snapshot. */
+  grantDebugShield(charges = 1): boolean {
+    if (this.ctx.sceneMachine.state !== 'dungeon' || this.ctx.runState.settled || charges <= 0) {
+      return false;
+    }
+    this.ctx.runState.shieldCharges += Math.floor(charges);
+    this.ctx.markSnapshotDirty();
+    this.ctx.flushSnapshotNow();
+    return true;
   }
 
   grantDebugCurrency(currency: CurrencyType, amount: number): void {

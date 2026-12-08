@@ -409,6 +409,9 @@ export class GameEngine {
       set cachedTotalCookedDishes(v) {
         self.cachedTotalCookedDishes = v;
       },
+      get godMode() {
+        return self.godMode;
+      },
       get damageDebugMult() {
         return self.damageDebugMult;
       },
@@ -440,6 +443,21 @@ export class GameEngine {
       showNotice: (txt) => self.showNotice(txt),
       triggerSlowMo: (sec) => {
         self.slowMoTimerSec = Math.max(self.slowMoTimerSec, Math.max(0, sec));
+      },
+      triggerHitStop: (sec) => {
+        if (self.saveData.settings.hitFlashEnabled) {
+          self.hitStopTimerSec = Math.max(self.hitStopTimerSec, Math.max(0, sec));
+        }
+      },
+      triggerPlayerDamagedFeedback: () => {
+        self.playerHurtSeq += 1;
+        if (self.saveData.settings.hitFlashEnabled) {
+          self.playerDamageVignetteTimerSec = PLAYER_DAMAGE_VIGNETTE_SEC;
+        }
+        self.markSnapshotDirty();
+      },
+      settlePlayerKo: () => {
+        self.settleRun('player_ko');
       },
       markSnapshotDirty: () => self.markSnapshotDirty(),
       flushSnapshotNow: () => self.flushSnapshotNow(),
@@ -1447,6 +1465,14 @@ export class GameEngine {
     this.combatSystem.healPlayerFull();
     this.markSnapshotDirty();
     this.flushSnapshotNow();
+  }
+
+  damageDebugPlayer(amount?: number): boolean {
+    return this.debug.damageDebugPlayer(amount);
+  }
+
+  grantDebugShield(charges?: number): boolean {
+    return this.debug.grantDebugShield(charges);
   }
 
   spawnDebugVipCustomer(): boolean {
