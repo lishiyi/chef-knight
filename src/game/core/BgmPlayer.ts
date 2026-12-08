@@ -1,10 +1,128 @@
-import { BGM_TRACKS, type BgmTrackSpec, type BiomeId, getBgmTrackSpec } from '@/data';
+import {
+  BGM_TRACKS,
+  type BgmTrackSpec,
+  type BiomeId,
+  DEFAULT_BGM_TRACK_BEATS,
+  getBgmTrackSpec,
+} from '@/data';
 
 export type BgmSceneMode = 'none' | 'title' | 'kitchen' | 'dungeon' | 'result';
 
+export type DungeonRoomAcoustics =
+  | 'hub'
+  | 'sanctuary'
+  | 'sanctuary_cleared'
+  | 'treasure'
+  | 'curio'
+  | 'lair';
+
+export interface RoomAcousticsProfile {
+  readonly lowpassHz: number;
+  readonly highpassHz: number;
+  readonly reverbSend: number;
+  readonly roomGain: number;
+  readonly ambientBed: 'none' | 'sanctuary_warm' | 'sanctuary_light';
+}
+
+export const ROOM_ACOUSTICS_TIME_CONST_SEC = 0.18;
+
+export const ROOM_ACOUSTICS_PROFILES: Readonly<Record<DungeonRoomAcoustics, RoomAcousticsProfile>> =
+  {
+    hub: {
+      lowpassHz: 20000,
+      highpassHz: 20,
+      reverbSend: 0.03,
+      roomGain: 1.0,
+      ambientBed: 'none',
+    },
+    sanctuary: {
+      lowpassHz: 2400,
+      highpassHz: 20,
+      reverbSend: 0.08,
+      roomGain: 0.94,
+      ambientBed: 'sanctuary_warm',
+    },
+    sanctuary_cleared: {
+      lowpassHz: 9500,
+      highpassHz: 20,
+      reverbSend: 0.06,
+      roomGain: 0.98,
+      ambientBed: 'sanctuary_light',
+    },
+    treasure: {
+      lowpassHz: 14000,
+      highpassHz: 135,
+      reverbSend: 0.14,
+      roomGain: 0.98,
+      ambientBed: 'none',
+    },
+    curio: {
+      lowpassHz: 14000,
+      highpassHz: 135,
+      reverbSend: 0.14,
+      roomGain: 0.98,
+      ambientBed: 'none',
+    },
+    lair: {
+      lowpassHz: 20000,
+      highpassHz: 20,
+      reverbSend: 0.015,
+      roomGain: 1.05,
+      ambientBed: 'none',
+    },
+  };
+
+export const KITCHEN_BREATHING_CONFIG = {
+  shortLoopCyclesBeforePause: 2,
+  longLoopThresholdSec: 45,
+  longLoopCyclesBeforePause: 1,
+  dipTargetGain: 0.06,
+  fadeOutSec: 1.6,
+  holdSec: 3.5,
+  fadeInSec: 1.5,
+  ambientTickMs: 420,
+} as const;
+
+export const SANCTUARY_AMBIENT_TICK_MS = {
+  warm: 680,
+  light: 980,
+} as const;
+
+/** Computes half-beat duration for beat-aligned crossfades, decoupled from 32-beat loops. */
+export function computeBgmHalfBeatSec(
+  loopDurationSec: number,
+  beats: number = DEFAULT_BGM_TRACK_BEATS,
+): number {
+  const safeBeats = Number.isFinite(beats) && beats > 0 ? beats : DEFAULT_BGM_TRACK_BEATS;
+  return loopDurationSec / (safeBeats * 2);
+}
+
+/** Computes a bar-aligned starting offset within [loopStart, loopEnd) for tracks with alternate entryBeats. */
+export function computeBgmEntryOffsetSec(
+  spec: BgmTrackSpec,
+  loopStart: number,
+  loopEnd: number,
+  cursor: number,
+): number {
+  const entries = spec.entryBeats;
+  if (!entries || entries.length === 0) return loopStart;
+  const totalBeats =
+    spec.beats && Number.isFinite(spec.beats) && spec.beats > 0
+      ? spec.beats
+      : DEFAULT_BGM_TRACK_BEATS;
+  const idx = ((cursor % entries.length) + entries.length) % entries.length;
+  const beatOffset = entries[idx] ?? 0;
+  if (beatOffset <= 0 || beatOffset >= totalBeats) return loopStart;
+  const span = Math.max(0, loopEnd - loopStart);
+  if (span <= 0.2) return loopStart;
+  return Math.min(loopEnd - 0.1, loopStart + (beatOffset / totalBeats) * span);
+}
+
 export interface BgmInputNodes {
   readonly bgmBus: GainNode | null;
+  readonly bgmBreathGain?: GainNode | null;
   readonly bgmSceneGain: GainNode | null;
+  readonly bgmRoomHighpass?: BiquadFilterNode | null;
   readonly bgmFocusFilter: BiquadFilterNode | null;
   readonly bgmFocusGain: GainNode | null;
   readonly bgmDuckGain: GainNode | null;
@@ -480,6 +598,7 @@ function semitoneHz(rootHz: number, semis: number): number {
  */
 export class BgmPlayer {
   static readonly MAX_RESIDENT_BIOME_BGMS = 2;
+  static readonly MAX_RESIDENT_BIOME_DURATION_SEC = 90;
   static readonly MAX_BGM_LOAD_RETRIES = 3;
   static readonly BGM_RETRY_COOLDOWN_MS = 20_000;
 
@@ -487,6 +606,7 @@ export class BgmPlayer {
 
   private bgmMode: BgmSceneMode = 'none';
   private bgmBiome: BiomeId = 'fungal_foyer';
+  private roomAcoustics: DungeonRoomAcoustics = 'hub';
   private pendingSceneTimer: ReturnType<typeof setTimeout> | null = null;
   private bgmTimer: ReturnType<typeof setInterval> | null = null;
   private bgmStep = 0;
@@ -505,7 +625,14 @@ export class BgmPlayer {
   private activeSampleFilter: BiquadFilterNode | null = null;
   private activeSampleStartedAtSec = 0;
   private activeSampleLoopDurSec = 16;
+  private activeSampleBeats = DEFAULT_BGM_TRACK_BEATS;
+  private readonly trackEntryCursor = new Map<string, number>();
   private readonly fadingSampleSources = new Set<AudioBufferSourceNode>();
+  private kitchenBreathTimer: ReturnType<typeof setTimeout> | null = null;
+  private kitchenAmbientTimer: ReturnType<typeof setInterval> | null = null;
+  private kitchenBreathingActive = false;
+  private sanctuaryAmbientTimer: ReturnType<typeof setInterval> | null = null;
+  private sanctuaryAmbientMode: 'none' | 'sanctuary_warm' | 'sanctuary_light' = 'none';
 
   constructor(host: BgmPlayerHost) {
     this.host = host;
@@ -537,6 +664,9 @@ export class BgmPlayer {
     const next = Boolean(active);
     if (this.bossActive === next) return;
     this.bossActive = next;
+    this.syncFocus();
+    this.syncBgmReverbSend(this.activeSampleSource !== null);
+    this.syncSanctuaryAmbientBed();
     if (this.bgmMode === 'dungeon') {
       this.syncLoop();
     }
@@ -547,6 +677,34 @@ export class BgmPlayer {
   }
 
   /**
+   * Sets the active dungeon side-room acoustic profile (lowpass, highpass, reverb send, room gain, and sanctuary simmer).
+   * Composes cleanly with `bgmMuffled` (pause/modal takes precedence) and `bossActive` (overrides back to crisp `'hub'`).
+   */
+  setRoomAcoustics(profile: DungeonRoomAcoustics): void {
+    if (this.roomAcoustics === profile) return;
+    this.roomAcoustics = profile;
+    this.syncFocus();
+    this.syncBgmReverbSend(this.activeSampleSource !== null);
+    this.syncSanctuaryAmbientBed();
+  }
+
+  getRoomAcoustics(): DungeonRoomAcoustics {
+    return this.roomAcoustics;
+  }
+
+  /** Returns the effective acoustic profile after applying scene and Boss overrides. */
+  getEffectiveRoomAcoustics(): DungeonRoomAcoustics {
+    if (this.bgmMode !== 'dungeon' || this.bossActive) {
+      return 'hub';
+    }
+    return this.roomAcoustics;
+  }
+
+  isKitchenBreathingActive(): boolean {
+    return this.kitchenBreathingActive;
+  }
+
+  /**
    * Softly muffles BGM with a warm lowpass filter + gentle attenuation during pause or modal overlays.
    */
   setBgmMuffled(muffled: boolean): void {
@@ -554,6 +712,9 @@ export class BgmPlayer {
     if (this.bgmMuffled === next) return;
     this.bgmMuffled = next;
     this.syncFocus();
+    this.syncBgmReverbSend(this.activeSampleSource !== null);
+    this.syncKitchenBreathing();
+    this.syncSanctuaryAmbientBed();
   }
 
   isBgmMuffled(): boolean {
@@ -604,6 +765,7 @@ export class BgmPlayer {
     if (mode !== 'dungeon') {
       this.urgencyLevel = 0;
       this.bossActive = false;
+      this.roomAcoustics = 'hub';
     } else {
       const biomeSpec = getBgmTrackSpec('dungeon', biomeId, false);
       if (biomeSpec) {
@@ -613,6 +775,9 @@ export class BgmPlayer {
 
     // Update focus filter/gain profile immediately (e.g. Title -> Kitchen opens lowpass smoothly)
     this.syncFocus();
+    this.syncBgmReverbSend(this.activeSampleSource !== null);
+    this.syncKitchenBreathing();
+    this.syncSanctuaryAmbientBed();
 
     const ctx = this.host.getContext();
     const { bgmSceneGain: sceneGain } = this.host.getBgmInputNodes();
@@ -623,6 +788,8 @@ export class BgmPlayer {
       if (mode !== 'none') {
         this.fadeSceneGain(0.0001, 1, 0.42);
         this.syncLoop();
+        this.syncKitchenBreathing();
+        this.syncSanctuaryAmbientBed();
       }
       return;
     }
@@ -703,7 +870,8 @@ export class BgmPlayer {
 
   /**
    * Stores a decoded BGM AudioBuffer and enforces the PCM memory LRU bound:
-   * permanently retains `kitchen`, `urgent`, and `boss`, plus at most `MAX_RESIDENT_BIOME_BGMS` (2) recent biomes.
+   * permanently retains `kitchen`, `urgent`, and `boss`, plus at most `MAX_RESIDENT_BIOME_BGMS` (2) recent biomes
+   * within `MAX_RESIDENT_BIOME_DURATION_SEC` (90s) total biome duration.
    */
   storeDecodedBgmBuffer(key: string, buffer: AudioBuffer): void {
     this.decodedBgmBuffers.set(key, buffer);
@@ -714,11 +882,18 @@ export class BgmPlayer {
     return this.bgmTimer !== null || this.activeSampleSource !== null;
   }
 
+  onContextSuspended(): void {
+    this.stopKitchenBreathing(true);
+    this.stopSanctuaryAmbientBed();
+  }
+
   onContextResumed(ctxCurrentTime: number): void {
     this.nextNoteTimeSec = ctxCurrentTime + 0.04;
     if (this.host.isPlaybackEnabled() && this.bgmMode !== 'none' && !this.hasActiveBgm()) {
       this.syncLoop();
     }
+    this.syncKitchenBreathing();
+    this.syncSanctuaryAmbientBed();
   }
 
   ensureRunningOnInteraction(): void {
@@ -737,6 +912,8 @@ export class BgmPlayer {
 
   dispose(): void {
     this.stopLoop();
+    this.stopKitchenBreathing(false);
+    this.stopSanctuaryAmbientBed();
     if (this.pendingSceneTimer !== null) {
       clearTimeout(this.pendingSceneTimer);
       this.pendingSceneTimer = null;
@@ -749,16 +926,24 @@ export class BgmPlayer {
     this.recentBiomeBgmKeys.length = 0;
     this.loadingBgmTracks.clear();
     this.failedBgmAttempts.clear();
+    this.trackEntryCursor.clear();
   }
 
-  /** Smoothly applies lowpass + attenuation for pause/modals and title/result ambient modes. */
+  /** Smoothly applies lowpass, highpass, and gain for pause/modals, title/result modes, and dungeon room acoustics. */
   syncFocus(): void {
     const ctx = this.host.getContext();
-    const { bgmFocusFilter: filter, bgmFocusGain: gain } = this.host.getBgmInputNodes();
-    if (!ctx || (!filter && !gain)) return;
+    const {
+      bgmFocusFilter: filter,
+      bgmRoomHighpass: highpass,
+      bgmFocusGain: gain,
+    } = this.host.getBgmInputNodes();
+    if (!ctx || (!filter && !highpass && !gain)) return;
 
-    let targetFreq = 20000;
-    let targetGain = 1;
+    let targetFreq = ROOM_ACOUSTICS_PROFILES.hub.lowpassHz;
+    let targetHighpass = ROOM_ACOUSTICS_PROFILES.hub.highpassHz;
+    let targetGain = ROOM_ACOUSTICS_PROFILES.hub.roomGain;
+    let timeConst = 0.06;
+
     if (this.bgmMode === 'title') {
       targetFreq = this.bgmMuffled ? 1050 : 1750;
       targetGain = this.bgmMuffled ? 0.42 : 0.58;
@@ -766,14 +951,22 @@ export class BgmPlayer {
       targetFreq = this.bgmMuffled ? 950 : 1350;
       targetGain = this.bgmMuffled ? 0.35 : 0.44;
     } else if (this.bgmMuffled) {
+      // Pause/modal muffle always takes precedence over room acoustics
       targetFreq = 1100;
       targetGain = 0.55;
+    } else if (this.bgmMode === 'dungeon') {
+      const profile = ROOM_ACOUSTICS_PROFILES[this.getEffectiveRoomAcoustics()];
+      targetFreq = profile.lowpassHz;
+      targetHighpass = profile.highpassHz;
+      targetGain = profile.roomGain;
+      timeConst = ROOM_ACOUSTICS_TIME_CONST_SEC;
     }
 
     const now = ctx.currentTime;
     try {
-      filter?.frequency.setTargetAtTime(targetFreq, now, 0.06);
-      gain?.gain.setTargetAtTime(targetGain, now, 0.06);
+      filter?.frequency.setTargetAtTime(targetFreq, now, timeConst);
+      highpass?.frequency.setTargetAtTime(targetHighpass, now, timeConst);
+      gain?.gain.setTargetAtTime(targetGain, now, timeConst);
     } catch {
       // Ignore mocked AudioParam errors in headless environments.
     }
@@ -836,6 +1029,9 @@ export class BgmPlayer {
       return;
     }
 
+    this.syncKitchenBreathing();
+    this.syncSanctuaryAmbientBed();
+
     const spec = this.getDesiredBgmSpec();
     const ctx = this.host.getContext();
     if (spec && ctx && ctx.state === 'running') {
@@ -875,6 +1071,8 @@ export class BgmPlayer {
   stopLoop(): void {
     this.stopProceduralTimer();
     this.stopSampledBgm(0.12);
+    this.stopKitchenBreathing(true);
+    this.stopSanctuaryAmbientBed();
   }
 
   private touchBgmTrackLru(key: string): void {
@@ -893,6 +1091,34 @@ export class BgmPlayer {
 
   private evictNonResidentBgmBuffers(): void {
     if (this.decodedBgmBuffers.size === 0) return;
+
+    // Enforce duration-budget guard on resident biome buffers so future long MP3s stay mobile-memory safe
+    while (this.recentBiomeBgmKeys.length > 1) {
+      let totalBiomeDurationSec = 0;
+      for (const biomeKey of this.recentBiomeBgmKeys) {
+        const buf = this.decodedBgmBuffers.get(biomeKey);
+        if (buf && Number.isFinite(buf.duration)) {
+          totalBiomeDurationSec += Math.max(0, buf.duration);
+        }
+      }
+      if (totalBiomeDurationSec <= BgmPlayer.MAX_RESIDENT_BIOME_DURATION_SEC) {
+        break;
+      }
+      // Evict the oldest non-active biome track from the tail of the LRU list
+      let evictedIdx = -1;
+      for (let i = this.recentBiomeBgmKeys.length - 1; i >= 0; i -= 1) {
+        if (this.recentBiomeBgmKeys[i] !== this.activeSampleKey) {
+          evictedIdx = i;
+          break;
+        }
+      }
+      if (evictedIdx === -1) break;
+      const [evictedKey] = this.recentBiomeBgmKeys.splice(evictedIdx, 1);
+      if (evictedKey) {
+        this.decodedBgmBuffers.delete(evictedKey);
+      }
+    }
+
     const keepKeys = new Set<string>(['kitchen', 'urgent', 'boss', ...this.recentBiomeBgmKeys]);
     if (this.activeSampleKey) {
       keepKeys.add(this.activeSampleKey);
@@ -904,15 +1130,277 @@ export class BgmPlayer {
     }
   }
 
-  /** Keeps studio-rendered MP3s crisp (minimal reverb send) while procedural fallback stays warm. */
+  /** Keeps studio-rendered MP3s crisp (with side-room reverb modulation) while procedural fallback stays warm. */
   private syncBgmReverbSend(isSampled: boolean): void {
     const ctx = this.host.getContext();
     const { bgmReverbSendGain: send } = this.host.getBgmInputNodes();
     if (!ctx || !send) return;
+    const effective = this.getEffectiveRoomAcoustics();
+    const profile = ROOM_ACOUSTICS_PROFILES[effective];
+    const inActiveSideRoom = this.bgmMode === 'dungeon' && !this.bgmMuffled && effective !== 'hub';
+    const targetSend = inActiveSideRoom
+      ? profile.reverbSend
+      : isSampled
+        ? ROOM_ACOUSTICS_PROFILES.hub.reverbSend
+        : 0.12;
+    const timeConst = inActiveSideRoom ? ROOM_ACOUSTICS_TIME_CONST_SEC : 0.05;
     try {
-      send.gain.setTargetAtTime(isSampled ? 0.03 : 0.12, ctx.currentTime, 0.05);
+      send.gain.setTargetAtTime(targetSend, ctx.currentTime, timeConst);
     } catch {
       // Ignore mocked AudioParam errors.
+    }
+  }
+
+  private canRunKitchenBreathing(): boolean {
+    return (
+      this.bgmMode === 'kitchen' &&
+      !this.bgmMuffled &&
+      this.host.isPlaybackEnabled() &&
+      this.host.getContext() !== null
+    );
+  }
+
+  private syncKitchenBreathing(): void {
+    if (!this.canRunKitchenBreathing()) {
+      this.stopKitchenBreathing(true);
+      return;
+    }
+    if (this.kitchenBreathTimer === null && !this.kitchenBreathingActive) {
+      this.scheduleNextKitchenBreathing(0);
+    }
+  }
+
+  private scheduleNextKitchenBreathing(extraDelayMs: number): void {
+    if (!this.canRunKitchenBreathing()) return;
+    if (this.kitchenBreathTimer !== null) {
+      clearTimeout(this.kitchenBreathTimer);
+      this.kitchenBreathTimer = null;
+    }
+    const loopDurSec =
+      this.activeSampleKey === 'kitchen'
+        ? this.activeSampleLoopDurSec
+        : BGM_TRACKS.kitchen.loopDurationSec;
+    const cycles =
+      loopDurSec >= KITCHEN_BREATHING_CONFIG.longLoopThresholdSec
+        ? KITCHEN_BREATHING_CONFIG.longLoopCyclesBeforePause
+        : KITCHEN_BREATHING_CONFIG.shortLoopCyclesBeforePause;
+    const waitMs = Math.max(1000, Math.round(loopDurSec * cycles * 1000 + extraDelayMs));
+    this.kitchenBreathTimer = setTimeout(() => {
+      this.beginKitchenBreathingInterlude();
+    }, waitMs);
+  }
+
+  private beginKitchenBreathingInterlude(): void {
+    this.kitchenBreathTimer = null;
+    if (!this.canRunKitchenBreathing()) {
+      this.stopKitchenBreathing(true);
+      return;
+    }
+    this.kitchenBreathingActive = true;
+    this.rampBreathGain(
+      KITCHEN_BREATHING_CONFIG.dipTargetGain,
+      KITCHEN_BREATHING_CONFIG.fadeOutSec,
+    );
+    this.startKitchenAmbientBed();
+    const interludeMs = Math.round(
+      (KITCHEN_BREATHING_CONFIG.fadeOutSec + KITCHEN_BREATHING_CONFIG.holdSec) * 1000,
+    );
+    this.kitchenBreathTimer = setTimeout(() => {
+      this.endKitchenBreathingInterlude();
+    }, interludeMs);
+  }
+
+  private endKitchenBreathingInterlude(): void {
+    this.kitchenBreathTimer = null;
+    this.stopKitchenAmbientBed();
+    this.kitchenBreathingActive = false;
+    if (!this.canRunKitchenBreathing()) {
+      this.rampBreathGain(1, 0.25);
+      return;
+    }
+
+    // Optionally restart sampled Kitchen BGM on an alternating bar-aligned entry beat while dipped
+    const ctx = this.host.getContext();
+    const kitchenBuf = this.decodedBgmBuffers.get(BGM_TRACKS.kitchen.key);
+    if (
+      ctx &&
+      ctx.state === 'running' &&
+      kitchenBuf &&
+      this.activeSampleKey === BGM_TRACKS.kitchen.key &&
+      (BGM_TRACKS.kitchen.entryBeats?.length ?? 0) > 1
+    ) {
+      this.startSampledBgm(ctx, BGM_TRACKS.kitchen, kitchenBuf, true);
+    }
+
+    this.rampBreathGain(1, KITCHEN_BREATHING_CONFIG.fadeInSec);
+    this.scheduleNextKitchenBreathing(KITCHEN_BREATHING_CONFIG.fadeInSec * 1000);
+  }
+
+  private stopKitchenBreathing(restoreGain: boolean): void {
+    if (this.kitchenBreathTimer !== null) {
+      clearTimeout(this.kitchenBreathTimer);
+      this.kitchenBreathTimer = null;
+    }
+    this.stopKitchenAmbientBed();
+    this.kitchenBreathingActive = false;
+    if (restoreGain) {
+      this.rampBreathGain(1, 0.24);
+    }
+  }
+
+  private rampBreathGain(target: number, durationSec: number): void {
+    const ctx = this.host.getContext();
+    const { bgmBreathGain: breathGain } = this.host.getBgmInputNodes();
+    if (!ctx || !breathGain) return;
+    const now = ctx.currentTime;
+    try {
+      const param = breathGain.gain as AudioParam & {
+        cancelAndHoldAtTime?: (t: number) => AudioParam;
+      };
+      if (typeof param.cancelAndHoldAtTime === 'function') {
+        param.cancelAndHoldAtTime(now);
+      } else {
+        param.cancelScheduledValues(now);
+      }
+      const timeConst = Math.max(0.02, durationSec / 3);
+      param.setTargetAtTime(Math.max(0.0001, target), now, timeConst);
+    } catch {
+      // Ignore mocked AudioParam errors in headless environments.
+    }
+  }
+
+  private startKitchenAmbientBed(): void {
+    if (this.kitchenAmbientTimer !== null) return;
+    this.triggerKitchenAmbientTick();
+    this.kitchenAmbientTimer = setInterval(() => {
+      this.triggerKitchenAmbientTick();
+    }, KITCHEN_BREATHING_CONFIG.ambientTickMs);
+  }
+
+  private stopKitchenAmbientBed(): void {
+    if (this.kitchenAmbientTimer !== null) {
+      clearInterval(this.kitchenAmbientTimer);
+      this.kitchenAmbientTimer = null;
+    }
+  }
+
+  /** Subtle procedural hearth crackle + soft pot-simmer bubbles audible during Kitchen breathing interludes. */
+  private triggerKitchenAmbientTick(): void {
+    if (!this.canRunKitchenBreathing() || !this.host.isAudible()) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    const ctx = this.host.getContext();
+    if (ctx?.state !== 'running') return;
+    const now = ctx.currentTime + 0.02;
+    // Soft pot-simmer bubble droplet
+    const bubbleHz = 240 + Math.random() * 145;
+    this.host.playTone(
+      ctx,
+      'sine',
+      bubbleHz,
+      bubbleHz * 1.52,
+      now,
+      0.06,
+      0.011,
+      'bgm',
+      1100,
+      -0.28 + Math.random() * 0.28,
+    );
+    // Gentle hearth ember crackle
+    if (Math.random() < 0.65) {
+      this.host.playNoiseBurst(
+        ctx,
+        now + 0.08 + Math.random() * 0.12,
+        0.032,
+        0.0065,
+        'bandpass',
+        1900 + Math.random() * 900,
+        1300,
+        1.6,
+        0.18 + Math.random() * 0.22,
+        'bgm',
+      );
+    }
+  }
+
+  private syncSanctuaryAmbientBed(): void {
+    const ctx = this.host.getContext();
+    const effective = this.getEffectiveRoomAcoustics();
+    const desired =
+      this.bgmMode === 'dungeon' &&
+      !this.bgmMuffled &&
+      this.host.isPlaybackEnabled() &&
+      ctx !== null
+        ? ROOM_ACOUSTICS_PROFILES[effective].ambientBed
+        : 'none';
+
+    if (
+      desired === this.sanctuaryAmbientMode &&
+      (desired === 'none' || this.sanctuaryAmbientTimer !== null)
+    ) {
+      return;
+    }
+
+    this.stopSanctuaryAmbientBed();
+    if (desired === 'none') return;
+
+    this.sanctuaryAmbientMode = desired;
+    const intervalMs =
+      desired === 'sanctuary_warm'
+        ? SANCTUARY_AMBIENT_TICK_MS.warm
+        : SANCTUARY_AMBIENT_TICK_MS.light;
+    this.sanctuaryAmbientTimer = setInterval(() => {
+      this.triggerSanctuaryAmbientPulse();
+    }, intervalMs);
+  }
+
+  private stopSanctuaryAmbientBed(): void {
+    if (this.sanctuaryAmbientTimer !== null) {
+      clearInterval(this.sanctuaryAmbientTimer);
+      this.sanctuaryAmbientTimer = null;
+    }
+    this.sanctuaryAmbientMode = 'none';
+  }
+
+  private triggerSanctuaryAmbientPulse(): void {
+    if (
+      this.bgmMode !== 'dungeon' ||
+      this.bossActive ||
+      this.bgmMuffled ||
+      !this.host.isAudible()
+    ) {
+      return;
+    }
+    if (typeof document !== 'undefined' && document.hidden) return;
+    const ctx = this.host.getContext();
+    if (ctx?.state !== 'running') return;
+    const isWarm = this.sanctuaryAmbientMode === 'sanctuary_warm';
+    const now = ctx.currentTime + 0.02;
+    const simmerHz = 250 + Math.random() * 130;
+    this.host.playTone(
+      ctx,
+      'sine',
+      simmerHz,
+      simmerHz * 1.48,
+      now,
+      0.065,
+      isWarm ? 0.009 : 0.005,
+      'bgm',
+      1050,
+      (Math.random() - 0.5) * 0.4,
+    );
+    if (isWarm || Math.random() < 0.45) {
+      this.host.playNoiseBurst(
+        ctx,
+        now + 0.06,
+        0.04,
+        isWarm ? 0.005 : 0.003,
+        'bandpass',
+        1650,
+        1150,
+        1.4,
+        (Math.random() - 0.5) * 0.3,
+        'bgm',
+      );
     }
   }
 
@@ -1207,7 +1695,12 @@ export class BgmPlayer {
     return bestIdx / sampleRate;
   }
 
-  private startSampledBgm(ctx: AudioContext, spec: BgmTrackSpec, buffer: AudioBuffer): void {
+  private startSampledBgm(
+    ctx: AudioContext,
+    spec: BgmTrackSpec,
+    buffer: AudioBuffer,
+    useAlternateEntry: boolean = false,
+  ): void {
     if (typeof ctx.createBufferSource !== 'function') return;
 
     const prevKey = this.activeSampleKey;
@@ -1242,7 +1735,10 @@ export class BgmPlayer {
     const now = ctx.currentTime;
     let startOffsetDelaySec = 0.01;
     if (isBeatAlignedTransition && this.activeSampleLoopDurSec > 1) {
-      const halfBeatSec = this.activeSampleLoopDurSec / 64; // 32 beats per 8-bar loop -> 64 half-beats
+      const halfBeatSec = computeBgmHalfBeatSec(
+        this.activeSampleLoopDurSec,
+        this.activeSampleBeats,
+      );
       if (halfBeatSec > 0.05 && halfBeatSec <= 0.4) {
         const elapsed = Math.max(0, now - this.activeSampleStartedAtSec);
         const rem = halfBeatSec - (elapsed % halfBeatSec);
@@ -1292,6 +1788,31 @@ export class BgmPlayer {
         );
       }
 
+      // Optionally start at an alternating bar-aligned entry beat on fresh dungeon runs or Kitchen breathing returns
+      let startPosSec = loopStart;
+      const hasAltEntries = (spec.entryBeats?.length ?? 0) > 1;
+      const shouldAlternateEntry =
+        hasAltEntries &&
+        (useAlternateEntry ||
+          (this.bgmMode === 'dungeon' &&
+            prevKey !== spec.key &&
+            spec.key !== 'boss' &&
+            spec.key !== 'urgent'));
+      if (shouldAlternateEntry && spec.entryBeats) {
+        const defaultCursor = useAlternateEntry ? 1 : 0;
+        const cursor = this.trackEntryCursor.get(spec.key) ?? defaultCursor;
+        this.trackEntryCursor.set(spec.key, (cursor + 1) % spec.entryBeats.length);
+        startPosSec = computeBgmEntryOffsetSec(spec, loopStart, loopEnd, cursor);
+        if (ch0 && startPosSec > loopStart) {
+          startPosSec = Math.min(
+            loopEnd - 0.05,
+            Math.max(loopStart, this.findNearestZeroCrossing(ch0, buffer.sampleRate, startPosSec)),
+          );
+        }
+      } else if (hasAltEntries && spec.key === 'kitchen' && !this.trackEntryCursor.has('kitchen')) {
+        this.trackEntryCursor.set('kitchen', 1);
+      }
+
       src.loop = true;
       src.loopStart = loopStart;
       src.loopEnd = loopEnd;
@@ -1333,9 +1854,9 @@ export class BgmPlayer {
       } else {
         src.connect(gain);
       }
-      const { bgmBus } = this.host.getBgmInputNodes();
-      gain.connect(bgmBus ?? ctx.destination);
-      src.start(tStart, loopStart);
+      const { bgmBus, bgmBreathGain } = this.host.getBgmInputNodes();
+      gain.connect(bgmBreathGain ?? bgmBus ?? ctx.destination);
+      src.start(tStart, startPosSec);
 
       if (isEnteringBoss) {
         this.playBossTransitionStinger(ctx, now);
@@ -1349,6 +1870,7 @@ export class BgmPlayer {
       this.activeSampleFilter = filter;
       this.activeSampleStartedAtSec = tStart;
       this.activeSampleLoopDurSec = spec.loopDurationSec;
+      this.activeSampleBeats = spec.beats ?? DEFAULT_BGM_TRACK_BEATS;
       this.syncBgmReverbSend(true);
     } catch {
       this.activeSampleKey = null;
@@ -1402,6 +1924,9 @@ export class BgmPlayer {
     try {
       if (this.bgmMode === 'kitchen' || this.bgmMode === 'title' || this.bgmMode === 'result') {
         const stepSec = 0.285;
+        if (this.bgmMode === 'kitchen' && this.kitchenBreathingActive) {
+          return stepSec;
+        }
         const noteHz = KITCHEN_MELODY_HZ[step % KITCHEN_MELODY_HZ.length]!;
         if (noteHz > 0) {
           // Warm acoustic marimba/kalimba voice (fundamental + fast-decaying harmonic mallet)

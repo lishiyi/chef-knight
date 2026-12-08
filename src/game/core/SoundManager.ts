@@ -1,8 +1,8 @@
 import { DEFAULT_BGM_VOLUME, DEFAULT_MASTER_VOLUME, DEFAULT_SFX_VOLUME } from '@/config/constants';
 import type { BiomeId } from '@/data';
-import { BgmPlayer, type BgmSceneMode } from './BgmPlayer';
+import { BgmPlayer, type BgmSceneMode, type DungeonRoomAcoustics } from './BgmPlayer';
 
-export type { BgmSceneMode };
+export type { BgmSceneMode, DungeonRoomAcoustics };
 
 /**
  * Procedural studio-grade Web Audio API sound & dynamic music synthesizer.
@@ -125,6 +125,7 @@ function randRange(min: number, max: number): number {
 
 export class SoundManager {
   static readonly MAX_RESIDENT_BIOME_BGMS = BgmPlayer.MAX_RESIDENT_BIOME_BGMS;
+  static readonly MAX_RESIDENT_BIOME_DURATION_SEC = BgmPlayer.MAX_RESIDENT_BIOME_DURATION_SEC;
   static readonly MAX_BGM_LOAD_RETRIES = BgmPlayer.MAX_BGM_LOAD_RETRIES;
   static readonly BGM_RETRY_COOLDOWN_MS = BgmPlayer.BGM_RETRY_COOLDOWN_MS;
 
@@ -132,7 +133,9 @@ export class SoundManager {
   private masterBus: GainNode | null = null;
   private sfxBus: GainNode | null = null;
   private bgmBus: GainNode | null = null;
+  private bgmBreathGain: GainNode | null = null;
   private bgmSceneGain: GainNode | null = null;
+  private bgmRoomHighpass: BiquadFilterNode | null = null;
   private bgmFocusFilter: BiquadFilterNode | null = null;
   private bgmFocusGain: GainNode | null = null;
   private bgmDuckGain: GainNode | null = null;
@@ -158,7 +161,9 @@ export class SoundManager {
     getContext: () => this.ctx,
     getBgmInputNodes: () => ({
       bgmBus: this.bgmBus,
+      bgmBreathGain: this.bgmBreathGain,
       bgmSceneGain: this.bgmSceneGain,
+      bgmRoomHighpass: this.bgmRoomHighpass,
       bgmFocusFilter: this.bgmFocusFilter,
       bgmFocusGain: this.bgmFocusGain,
       bgmDuckGain: this.bgmDuckGain,
@@ -323,6 +328,17 @@ export class SoundManager {
   }
 
   /**
+   * Sets the active dungeon side-room acoustic profile (hub, sanctuary, treasure, curio, lair).
+   */
+  setRoomAcoustics(profile: DungeonRoomAcoustics): void {
+    this.bgm.setRoomAcoustics(profile);
+  }
+
+  getRoomAcoustics(): DungeonRoomAcoustics {
+    return this.bgm.getRoomAcoustics();
+  }
+
+  /**
    * Pre-fetches and decodes a biome's BGM in the background (e.g. while in Kitchen or selecting on Stage Map)
    * so entering the dungeon starts the acoustic MP3 immediately without procedural fallback flash.
    */
@@ -336,6 +352,7 @@ export class SoundManager {
   }
 
   suspend(): void {
+    this.bgm.onContextSuspended();
     if (this.ctx && this.ctx.state === 'running') {
       void this.ctx.suspend().catch(() => {});
     }
@@ -391,7 +408,9 @@ export class SoundManager {
     this.masterBus = null;
     this.sfxBus = null;
     this.bgmBus = null;
+    this.bgmBreathGain = null;
     this.bgmSceneGain = null;
+    this.bgmRoomHighpass = null;
     this.bgmFocusFilter = null;
     this.bgmFocusGain = null;
     this.bgmDuckGain = null;
@@ -1412,7 +1431,9 @@ export class SoundManager {
     this.masterBus = null;
     this.sfxBus = null;
     this.bgmBus = null;
+    this.bgmBreathGain = null;
     this.bgmSceneGain = null;
+    this.bgmRoomHighpass = null;
     this.bgmFocusFilter = null;
     this.bgmFocusGain = null;
     this.bgmDuckGain = null;
@@ -1475,7 +1496,10 @@ export class SoundManager {
     const master = ctx.createGain();
     const sfx = ctx.createGain();
     const bgm = ctx.createGain();
+    const bgmBreath = ctx.createGain();
     const bgmScene = ctx.createGain();
+    const bgmRoomHighpass =
+      typeof ctx.createBiquadFilter === 'function' ? ctx.createBiquadFilter() : null;
     const bgmFocusFilter =
       typeof ctx.createBiquadFilter === 'function' ? ctx.createBiquadFilter() : null;
     const bgmFocusGain = ctx.createGain();
@@ -1484,7 +1508,12 @@ export class SoundManager {
     master.gain.value = this.muted ? 0 : this.masterVolume;
     sfx.gain.value = this.sfxVolume;
     bgm.gain.value = this.bgmEnabled ? this.bgmVolume : 0;
+    bgmBreath.gain.value = 1;
     bgmScene.gain.value = 1;
+    if (bgmRoomHighpass) {
+      bgmRoomHighpass.type = 'highpass';
+      bgmRoomHighpass.frequency.value = 20;
+    }
     if (bgmFocusFilter) {
       bgmFocusFilter.type = 'lowpass';
       bgmFocusFilter.frequency.value = 20000;
@@ -1508,13 +1537,18 @@ export class SoundManager {
     }
 
     sfx.connect(master);
+    bgmBreath.connect(bgm);
     bgm.connect(bgmScene);
-    if (bgmFocusFilter) {
-      bgmScene.connect(bgmFocusFilter);
-      bgmFocusFilter.connect(bgmFocusGain);
-    } else {
-      bgmScene.connect(bgmFocusGain);
+    let bgmChainTail: AudioNode = bgmScene;
+    if (bgmRoomHighpass) {
+      bgmChainTail.connect(bgmRoomHighpass);
+      bgmChainTail = bgmRoomHighpass;
     }
+    if (bgmFocusFilter) {
+      bgmChainTail.connect(bgmFocusFilter);
+      bgmChainTail = bgmFocusFilter;
+    }
+    bgmChainTail.connect(bgmFocusGain);
     bgmFocusGain.connect(bgmDuck);
     bgmDuck.connect(master);
 
@@ -1586,7 +1620,9 @@ export class SoundManager {
     this.masterBus = master;
     this.sfxBus = sfx;
     this.bgmBus = bgm;
+    this.bgmBreathGain = bgmBreath;
     this.bgmSceneGain = bgmScene;
+    this.bgmRoomHighpass = bgmRoomHighpass;
     this.bgmFocusFilter = bgmFocusFilter;
     this.bgmFocusGain = bgmFocusGain;
     this.bgmDuckGain = bgmDuck;

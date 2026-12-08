@@ -286,6 +286,7 @@ export class DungeonSessionController {
   initializeCurrentLayerRooms(biomeId: BiomeId, layerIndex: 1 | 2 | 3 | 4): void {
     this.ctx.layerRooms.clear();
     this.ctx.currentRoomId = 'hub';
+    this.ctx.sound.setRoomAcoustics('hub');
     this.ctx.roomTransitionCooldownSec = 0.45;
     this.ctx.roomTransitionFreezeSec = 0;
 
@@ -533,6 +534,13 @@ export class DungeonSessionController {
     this.ctx.combatSystem.grantTransitionInvulnerability(0.55);
     this.ctx.renderer.triggerIrisTransition(0.5, 0.5, 0.22);
     this.ctx.sound.play('portal', { pitchScale: 1.25, volumeScale: 0.65 });
+    const targetAcoustics =
+      targetRoom.kind === 'sanctuary'
+        ? targetRoom.sanctuaryRewardClaimed || !this.ctx.combatSystem.enemies.some((e) => e.hp > 0)
+          ? 'sanctuary_cleared'
+          : 'sanctuary'
+        : targetRoom.kind;
+    this.ctx.sound.setRoomAcoustics(targetAcoustics);
 
     if (!targetRoom.bonusTimeClaimed && targetRoom.kind !== 'hub') {
       let claimedSideRoomsThisLayer = 0;
@@ -941,6 +949,7 @@ export class DungeonSessionController {
     });
     this.ctx.layerRooms.clear();
     this.ctx.currentRoomId = 'hub';
+    this.ctx.sound.setRoomAcoustics('hub');
 
     const biome = BIOMES_BY_ID.get(this.ctx.runState.biomeId);
     const triggeredEnding = false;
@@ -1460,6 +1469,7 @@ export class DungeonSessionController {
         const currentRoom = this.ctx.layerRooms.get(this.ctx.currentRoomId);
         if (currentRoom?.kind === 'sanctuary' && !currentRoom.sanctuaryRewardClaimed) {
           currentRoom.sanctuaryRewardClaimed = true;
+          this.ctx.sound.setRoomAcoustics('sanctuary_cleared');
           const healedHp = this.ctx.combatSystem.healPlayerAmount(SANCTUARY_HEAL_HP);
           const shieldBefore = this.ctx.runState.shieldCharges;
           const shieldAfter =

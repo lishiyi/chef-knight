@@ -512,6 +512,7 @@ export class GameEngine {
           this.activeModal = 'none';
           this.input.clearAll();
           this.sound.setBgmMuffled(false);
+          this.sound.setRoomAcoustics('hub');
           this.sound.setSceneMusic('title');
           this.loadSceneLayout(this.buildKitchenLayout());
         },
@@ -521,6 +522,7 @@ export class GameEngine {
           this.activeModal = 'none';
           this.autoPausedByTab = false;
           this.input.clearAll();
+          this.sound.setRoomAcoustics('hub');
           this.sound.setSceneMusic('kitchen');
           this.sound.preloadBiomeBgm(this.saveData.selectedBiomeId);
           this.syncBgmMuffleState();
@@ -596,6 +598,7 @@ export class GameEngine {
           this.input.clearAll();
           this.autoPausedByTab = false;
           this.sound.setBgmMuffled(false);
+          this.sound.setRoomAcoustics('hub');
           this.sound.setSceneMusic('result');
         },
       });

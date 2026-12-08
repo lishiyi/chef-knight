@@ -180,6 +180,8 @@ export function getBossActionSpriteUrl(bossId: BossId): string {
   return assetUrl(`sprites/${bossId}_action.webp`);
 }
 
+export const DEFAULT_BGM_TRACK_BEATS = 32;
+
 export interface BgmTrackSpec {
   readonly key:
     | 'kitchen'
@@ -195,6 +197,10 @@ export interface BgmTrackSpec {
     | 'boss';
   readonly url: string;
   readonly loopDurationSec: number;
+  /** Total musical beats in one seamless loop (defaults to DEFAULT_BGM_TRACK_BEATS = 32 for 8-bar loops). */
+  readonly beats?: number;
+  /** Optional bar-aligned entry beat offsets (e.g. [0, 16]) to alternate phrase starts on fresh runs / breathing returns. */
+  readonly entryBeats?: readonly number[];
 }
 
 /** Studio-rendered acoustic multi-instrument seamless loop tracks (exact 8-bar loop durations). */
@@ -203,56 +209,76 @@ export const BGM_TRACKS: Readonly<Record<BgmTrackSpec['key'], BgmTrackSpec>> = {
     key: 'kitchen',
     url: assetUrl('audio/bgm_kitchen.mp3'),
     loopDurationSec: 32 * (60 / 108),
+    beats: 32,
+    entryBeats: [0, 16],
   },
   fungal: {
     key: 'fungal',
     url: assetUrl('audio/bgm_fungal.mp3'),
     loopDurationSec: 32 * (60 / 116),
+    beats: 32,
+    entryBeats: [0, 16],
   },
   seafood: {
     key: 'seafood',
     url: assetUrl('audio/bgm_seafood.mp3'),
     loopDurationSec: 32 * (60 / 120),
+    beats: 32,
+    entryBeats: [0, 16],
   },
   jungle: {
     key: 'jungle',
     url: assetUrl('audio/bgm_jungle.mp3'),
     loopDurationSec: 32 * (60 / 124),
+    beats: 32,
+    entryBeats: [0, 16],
   },
   candy: {
     key: 'candy',
     url: assetUrl('audio/bgm_candy.mp3'),
     loopDurationSec: 32 * (60 / 128),
+    beats: 32,
+    entryBeats: [0, 16],
   },
   volcano: {
     key: 'volcano',
     url: assetUrl('audio/bgm_volcano.mp3'),
     loopDurationSec: 32 * (60 / 132),
+    beats: 32,
+    entryBeats: [0, 16],
   },
   freezer: {
     key: 'freezer',
     url: assetUrl('audio/bgm_freezer.mp3'),
     loopDurationSec: 32 * (60 / 112),
+    beats: 32,
+    entryBeats: [0, 16],
   },
   honey: {
     key: 'honey',
     url: assetUrl('audio/bgm_honey.mp3'),
     loopDurationSec: 32 * (60 / 118),
+    beats: 32,
+    entryBeats: [0, 16],
   },
   starlight: {
     key: 'starlight',
     url: assetUrl('audio/bgm_starlight.mp3'),
     loopDurationSec: 32 * (60 / 126),
+    beats: 32,
+    entryBeats: [0, 16],
   },
   urgent: {
     key: 'urgent',
     url: assetUrl('audio/bgm_urgent.mp3'),
     loopDurationSec: 32 * (60 / 152),
+    beats: 32,
   },
   boss: {
     key: 'boss',
     url: assetUrl('audio/bgm_boss.mp3'),
     loopDurationSec: 32 * (60 / 140),
+    beats: 32,
   },
 };
 
