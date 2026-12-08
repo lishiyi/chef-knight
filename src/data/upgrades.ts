@@ -488,7 +488,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     branch: 'right',
     name: 'Kitchen Timer+',
     nameZh: '探险加时',
-    descriptionZh: '每级延长单次出征基础总时长 +5 秒。',
+    descriptionZh: '每级延长单次出征基础总时长 +4 秒。',
     maxLevel: 16,
     prerequisites: [],
     stovePos: { x: 1, y: 0 },
@@ -500,7 +500,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
       greenGemStartLevel: 1,
       redGemEveryLevels: 4,
     },
-    effect: { stat: 'run_duration_sec', valuePerLevel: 5, mode: 'add' },
+    effect: { stat: 'run_duration_sec', valuePerLevel: 4, mode: 'add' },
   },
   {
     id: 'right_portal_surge',
