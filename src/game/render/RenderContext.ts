@@ -88,6 +88,8 @@ export interface SceneRenderPayload {
   readonly playerHpRatio: number;
   readonly timeRemainingSec: number;
   readonly playerInvulnerableSec: number;
+  /** Remaining post-damage i-frames (distinct from soft layer/room transition protection). */
+  readonly playerDamageInvulnerableSec?: number;
   readonly playerHitFlashSec: number;
   readonly playerShieldCharges?: number;
   readonly adrenalineRemainingSec?: number;

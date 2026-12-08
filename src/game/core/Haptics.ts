@@ -16,6 +16,11 @@ type GamepadWithRumble = Gamepad & {
   readonly vibrationActuator?: DualRumbleActuator | null;
 };
 
+/** Distinct heavy dual-pulse tactile pattern when Chef Knight loses HP. */
+export const PLAYER_HURT_HAPTIC_PATTERN = [35, 25, 55] as const;
+/** Crisp light deflect tactile pattern when Iron Apron shield blocks a hit. */
+export const SHIELD_BLOCK_HAPTIC_PATTERN = [14, 16, 20] as const;
+
 let preferredRumblePadIndex = -1;
 
 /** Updates which gamepad index receives dual-rumble feedback. */

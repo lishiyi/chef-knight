@@ -23,9 +23,11 @@ import {
   getWeaponDef,
   INGREDIENTS,
   INGREDIENTS_BY_ID,
+  type Locale,
   NEUTRAL_BLESSING_MODIFIERS,
   RECIPES_BY_ID,
   type SignatureSkillId,
+  t,
   type WeaponDef,
   type WeaponId,
 } from '@/data';
@@ -74,7 +76,11 @@ const SLASH_EFFECT_DURATION_SEC = 0.16;
 const ENEMY_HIT_FLASH_SEC = 0.1;
 const ENEMY_KNOCKBACK_SPEED = 260;
 export const PLAYER_IFRAMES_SEC = 0.95;
-const PLAYER_HIT_FLASH_SEC = 0.16;
+export const PLAYER_HIT_FLASH_SEC = 0.26;
+export const PLAYER_HIT_STOP_SEC = 0.05;
+export const PLAYER_HIT_SHAKE_INTENSITY = 9;
+export const PLAYER_HIT_SHAKE_DURATION_SEC = 0.24;
+export const PLAYER_DAMAGE_VIGNETTE_SEC = 0.35;
 const LOOT_POP_SETTLE_SEC = 0.16;
 const LOOT_MAGNET_SPEED = 410;
 const VICTORY_LOOT_VACUUM_SPEED = 1150;
@@ -156,6 +162,7 @@ export interface CombatStepCallbacks {
     },
   ) => void;
   readonly onTryConsumeShield?: () => boolean;
+  readonly onPlayerDamaged?: (amount: number, remainingHp: number) => void;
   readonly onChestOpened: (chest: DungeonChestEntity) => void;
   readonly onCurioOpened?: (curio: DungeonCurioEntity) => void;
   readonly onSpiceBagCollected?: (quantity: number) => void;
@@ -210,6 +217,9 @@ export interface CombatStepCallbacks {
     color: string,
     meta?: {
       isCrit?: boolean;
+      isPlayerDamage?: boolean;
+      durationSec?: number;
+      scale?: number;
       targetKey?: string;
       numericValue?: number;
       prefix?: string;
@@ -240,6 +250,7 @@ export class CombatSystem implements IGameSystem {
     current: PLAYER_BASE_STATS.maxHp,
     max: PLAYER_BASE_STATS.maxHp,
     invulnerableTimerSec: 0,
+    damageInvulnerableTimerSec: 0,
     hitFlashTimerSec: 0,
   };
 
@@ -282,6 +293,7 @@ export class CombatSystem implements IGameSystem {
   private eventBus: EventBus | null = null;
   private entitySeq = 0;
   private hitFlashEnabled = true;
+  private locale: Locale = 'zh';
   private readonly enemyGrid = new SpatialHash<EnemyEntity>(64);
 
   private activeBlessings: AggregatedBlessingModifiers = NEUTRAL_BLESSING_MODIFIERS;
@@ -347,6 +359,10 @@ export class CombatSystem implements IGameSystem {
 
   setHitFlashEnabled(enabled: boolean): void {
     this.hitFlashEnabled = enabled;
+  }
+
+  setLocale(locale: Locale): void {
+    this.locale = locale;
   }
 
   setActiveBlessings(blessings: AggregatedBlessingModifiers): void {
@@ -500,6 +516,8 @@ export class CombatSystem implements IGameSystem {
       this.playerHealth.invulnerableTimerSec,
       Math.max(0, durationSec),
     );
+    this.playerHealth.damageInvulnerableTimerSec = 0;
+    this.playerHealth.hitFlashTimerSec = 0;
   }
 
   syncPlayerStats(
@@ -695,6 +713,7 @@ export class CombatSystem implements IGameSystem {
 
     this.playerHealth.current = this.playerHealth.max;
     this.playerHealth.invulnerableTimerSec = 0;
+    this.playerHealth.damageInvulnerableTimerSec = 0;
     this.playerHealth.hitFlashTimerSec = 0;
     this.playerCombat.cooldownRemainingSec = 0;
   }
@@ -861,6 +880,12 @@ export class CombatSystem implements IGameSystem {
       this.playerHealth.invulnerableTimerSec = Math.max(
         0,
         this.playerHealth.invulnerableTimerSec - dtSec,
+      );
+    }
+    if (this.playerHealth.damageInvulnerableTimerSec > 0) {
+      this.playerHealth.damageInvulnerableTimerSec = Math.max(
+        0,
+        this.playerHealth.damageInvulnerableTimerSec - dtSec,
       );
     }
     if (this.playerHealth.hitFlashTimerSec > 0) {
@@ -1517,47 +1542,79 @@ export class CombatSystem implements IGameSystem {
     );
     if (callbacks.onTryConsumeShield?.()) {
       this.playerHealth.invulnerableTimerSec = hitIframes;
-      callbacks.onPlaySfx('crit', player.x);
+      this.playerHealth.damageInvulnerableTimerSec = 0;
+      callbacks.onPlaySfx('shield_block', player.x);
       callbacks.onShockwave?.({
         x: player.x,
         y: player.y,
-        radius: 44,
+        radius: 52,
         color: '#38bdf8',
-        durationSec: 0.28,
+        durationSec: 0.3,
       });
       callbacks.onParticles?.({
         x: player.x,
         y: player.y,
         color: '#7dd3fc',
-        count: 14,
-        speed: 170,
+        count: 16,
+        speed: 190,
         size: 5,
         lifeSec: 0.4,
         shape: 'spark',
       });
-      callbacks.onFloatingText(player.x, player.y - player.radius - 14, '🛡️ 护盾格挡！', '#7dd3fc', {
-        isCrit: true,
-      });
+      callbacks.onFloatingText(
+        player.x,
+        player.y - player.radius - 16,
+        t(this.locale, 'shield_block_floating'),
+        '#7dd3fc',
+        {
+          isCrit: true,
+          durationSec: 0.85,
+        },
+      );
       return false;
     }
     this.playerHealth.current = Math.max(0, this.playerHealth.current - amount);
     this.playerHealth.invulnerableTimerSec = hitIframes;
+    this.playerHealth.damageInvulnerableTimerSec = hitIframes;
     if (this.hitFlashEnabled) {
       this.playerHealth.hitFlashTimerSec = PLAYER_HIT_FLASH_SEC;
     }
     callbacks.onPlaySfx('hurt');
-    callbacks.onCameraShake(5, 0.16);
+    callbacks.onHitStop(PLAYER_HIT_STOP_SEC);
+    callbacks.onCameraShake(PLAYER_HIT_SHAKE_INTENSITY, PLAYER_HIT_SHAKE_DURATION_SEC);
+    callbacks.onShockwave?.({
+      x: player.x,
+      y: player.y,
+      radius: 54,
+      color: '#ff3b5c',
+      durationSec: 0.24,
+    });
     callbacks.onParticles?.({
       x: player.x,
       y: player.y,
-      color: '#fb7185',
-      count: 10,
-      speed: 145,
-      size: 4.5,
-      lifeSec: 0.35,
+      color: '#ff3b5c',
+      count: 14,
+      speed: 185,
+      size: 5.5,
+      lifeSec: 0.38,
       shape: 'spark',
     });
-    callbacks.onFloatingText(player.x, player.y - player.radius - 10, `${amount}`, '#fda4af');
+    callbacks.onParticles?.({
+      x: player.x,
+      y: player.y,
+      color: '#fff1f2',
+      count: 8,
+      speed: 135,
+      size: 4,
+      lifeSec: 0.26,
+      shape: 'spark',
+    });
+    callbacks.onFloatingText(player.x, player.y - player.radius - 16, `-${amount}`, '#ff3b5c', {
+      isPlayerDamage: true,
+      durationSec: 1.0,
+      scale: 1.38,
+    });
+    callbacks.onPlayerDamaged?.(amount, this.playerHealth.current);
     return this.playerHealth.current <= 0;
   }
 

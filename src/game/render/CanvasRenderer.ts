@@ -1068,17 +1068,16 @@ export class CanvasRenderer {
 
   private drawDungeonVignette(
     ctx: CanvasRenderingContext2D,
-    hpRatio: number,
+    _hpRatio: number,
     timeRemainingSec: number,
     elapsedSec: number,
   ): void {
-    const lowHp = hpRatio > 0 && hpRatio <= 0.3;
     const lowTime = timeRemainingSec > 0 && timeRemainingSec <= 5;
-    if (!lowHp && !lowTime) return;
+    if (!lowTime) return;
 
-    const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * (lowTime ? 10.5 : 6.2));
-    const rgb = lowHp ? '225, 29, 72' : '245, 158, 11';
-    const alphaScale = lowHp ? 0.56 + pulse * 0.44 : 0.38 + pulse * 0.38;
+    const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 10.5);
+    const rgb = '245, 158, 11';
+    const alphaScale = 0.38 + pulse * 0.38;
     const cacheKey = `${rgb}|${this.viewWidth}x${this.viewHeight}`;
 
     let cached = this.dangerVignetteCache.get(cacheKey);

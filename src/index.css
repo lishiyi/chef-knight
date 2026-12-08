@@ -320,12 +320,125 @@ body,
   animation: ck-touch-ring-pulse 2s ease-in-out infinite;
 }
 
+/* Player Damage & Low-HP Multimodal Feedback */
+@keyframes ck-hud-hurt-shake {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  18% {
+    transform: translate3d(-5px, 0, 0);
+  }
+  38% {
+    transform: translate3d(5px, 0, 0);
+  }
+  58% {
+    transform: translate3d(-3.5px, 0, 0);
+  }
+  78% {
+    transform: translate3d(2.5px, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ck-hat-lose {
+  0% {
+    opacity: 1;
+    transform: scale(1.06);
+    filter: drop-shadow(0 0 6px rgba(255, 59, 92, 0.95));
+  }
+  36% {
+    opacity: 0.96;
+    transform: scale(1.42);
+    filter: drop-shadow(0 0 10px rgba(255, 59, 92, 0.95));
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.62);
+    filter: drop-shadow(0 0 2px rgba(255, 59, 92, 0));
+  }
+}
+
+@keyframes ck-hat-danger-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 3px rgba(255, 59, 92, 0.65));
+  }
+  50% {
+    transform: scale(1.13);
+    filter: drop-shadow(0 0 8px rgba(255, 59, 92, 0.95));
+  }
+}
+
+@keyframes ck-low-hp-vignette-breathe {
+  0%,
+  100% {
+    opacity: 0.56;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.ck-hud-hurt-shake {
+  animation: ck-hud-hurt-shake 0.28s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.ck-currency-plaque.ck-portrait-hurt-glow {
+  border-color: #ff3b5c;
+  box-shadow:
+    inset 0 0 10px rgba(255, 59, 92, 0.55),
+    0 0 0 2px rgba(255, 59, 92, 0.72),
+    0 0 16px rgba(255, 59, 92, 0.85);
+}
+
+.ck-hat-lose-flash {
+  animation: ck-hat-lose 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ck-hat-danger-pulse {
+  animation: ck-hat-danger-pulse 1.35s ease-in-out infinite;
+}
+
+.ck-damage-vignette {
+  background: radial-gradient(
+    ellipse at center,
+    transparent 54%,
+    rgba(225, 29, 72, 0.26) 80%,
+    rgba(220, 38, 38, 0.96) 100%
+  );
+  opacity: var(--ck-dmg-alpha, 0);
+}
+
+.ck-low-hp-vignette {
+  background: radial-gradient(
+    ellipse at center,
+    transparent 58%,
+    rgba(225, 29, 72, 0.14) 82%,
+    rgba(190, 18, 60, 0.34) 100%
+  );
+}
+
+.ck-low-hp-vignette-pulse {
+  animation: ck-low-hp-vignette-breathe 2.2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ck-trophy-banner,
   .ck-trophy-shimmer,
   .ck-synergy-pill,
-  .ck-touch-ring-pulse {
+  .ck-touch-ring-pulse,
+  .ck-hud-hurt-shake,
+  .ck-hat-lose-flash,
+  .ck-hat-danger-pulse,
+  .ck-low-hp-vignette-pulse {
     animation: none;
+  }
+
+  .ck-damage-vignette {
+    opacity: calc(var(--ck-dmg-alpha, 0) * 0.35);
   }
 }
 

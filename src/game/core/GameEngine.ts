@@ -71,6 +71,7 @@ import {
   getTotalCookedCount,
   type IGameSystem,
   MovementSystem,
+  PLAYER_DAMAGE_VIGNETTE_SEC,
   ProgressionSystem,
   pickBestDishToServe,
   SpawnSystem,
@@ -88,7 +89,7 @@ import {
 import { EventBus, type GameSceneState, type RunEndReason } from './EventBus';
 import { GameEngineDebugAdapter } from './GameEngineDebugAdapter';
 import { getGamepadGlyphs } from './GamepadProfile';
-import { triggerHaptic } from './Haptics';
+import { PLAYER_HURT_HAPTIC_PATTERN, SHIELD_BLOCK_HAPTIC_PATTERN, triggerHaptic } from './Haptics';
 import { type InputDeviceKind, InputManager } from './InputManager';
 import { KitchenController } from './KitchenController';
 import {
@@ -175,6 +176,8 @@ export class GameEngine {
   private trophyToastTimerSec = 0;
   private trophyToastSeq = 0;
   private trophyFlashTimerSec = 0;
+  private playerHurtSeq = 0;
+  private playerDamageVignetteTimerSec = 0;
   private activeWeaponUnlockId: WeaponId | null = null;
   private synergyToast: SynergyToastSnapshot | null = null;
   private synergyToastTimerSec = 0;
@@ -699,6 +702,8 @@ export class GameEngine {
     this.renderer.effects.clear();
     this.renderer.camera.reset();
     this.hitStopTimerSec = 0;
+    this.playerHurtSeq = 0;
+    this.playerDamageVignetteTimerSec = 0;
 
     this.recomputeStats();
     for (const system of this.systems) {
@@ -756,6 +761,8 @@ export class GameEngine {
       this.runState.activeBlessings = [];
       this.runState.offeredBlessingIds.clear();
       this.runState.shieldCharges = 0;
+      this.playerHurtSeq = 0;
+      this.playerDamageVignetteTimerSec = 0;
       this.cachedBlessingMods = NEUTRAL_BLESSING_MODIFIERS;
       this.combatSystem.setActiveBlessings(NEUTRAL_BLESSING_MODIFIERS);
       this.combatSystem.setDifficulty(DEFAULT_DUNGEON_DIFFICULTY);
@@ -1595,6 +1602,8 @@ export class GameEngine {
     this.trophyToast = null;
     this.trophyToastTimerSec = 0;
     this.trophyFlashTimerSec = 0;
+    this.playerHurtSeq = 0;
+    this.playerDamageVignetteTimerSec = 0;
     this.synergyToast = null;
     this.synergyToastTimerSec = 0;
     this.criticCelebrateTimerSec = 0;
@@ -1633,6 +1642,8 @@ export class GameEngine {
     readonly traps: ReadonlyArray<{ readonly mechanic: string; readonly damage: number }>;
     readonly enemyDefIds: readonly string[];
     readonly invulnerableTimerSec: number;
+    readonly damageInvulnerableTimerSec: number;
+    readonly hitFlashTimerSec: number;
     readonly seasoningBagCount: number;
     readonly chestHps: readonly number[];
     readonly thrownHammerCount: number;
@@ -1644,6 +1655,8 @@ export class GameEngine {
       })),
       enemyDefIds: this.combatSystem.enemies.map((e) => e.defId),
       invulnerableTimerSec: this.combatSystem.playerHealth.invulnerableTimerSec,
+      damageInvulnerableTimerSec: this.combatSystem.playerHealth.damageInvulnerableTimerSec,
+      hitFlashTimerSec: this.combatSystem.playerHealth.hitFlashTimerSec,
       seasoningBagCount: this.combatSystem.seasoningBags.length,
       chestHps: this.combatSystem.chests.map((c) => c.hp),
       thrownHammerCount: this.combatSystem.thrownHammers.length,
@@ -1688,6 +1701,8 @@ export class GameEngine {
       trophyToast: this.trophyToast,
       synergyToast: this.synergyToast,
       trophyFlashTimerSec: this.trophyFlashTimerSec,
+      playerHurtSeq: this.playerHurtSeq,
+      playerDamageVignetteTimerSec: this.playerDamageVignetteTimerSec,
       activeWeaponUnlockId: this.activeWeaponUnlockId,
       criticCelebrateTimerSec: this.criticCelebrateTimerSec,
       harvestRushRemainingSec: this.harvestRushRemainingSec,
@@ -1886,6 +1901,11 @@ export class GameEngine {
 
     if (this.trophyFlashTimerSec > 0) {
       this.trophyFlashTimerSec = Math.max(0, this.trophyFlashTimerSec - dtSec);
+      this.markSnapshotDirty();
+    }
+
+    if (this.playerDamageVignetteTimerSec > 0) {
+      this.playerDamageVignetteTimerSec = Math.max(0, this.playerDamageVignetteTimerSec - dtSec);
       this.markSnapshotDirty();
     }
 
@@ -2201,6 +2221,13 @@ export class GameEngine {
               }
               return false;
             },
+            onPlayerDamaged: () => {
+              this.playerHurtSeq += 1;
+              if (this.saveData.settings.hitFlashEnabled) {
+                this.playerDamageVignetteTimerSec = PLAYER_DAMAGE_VIGNETTE_SEC;
+              }
+              this.markSnapshotDirty();
+            },
             onLootPicked: (ingredientId, quantity) => {
               this.creditIngredient(ingredientId, quantity);
             },
@@ -2298,7 +2325,9 @@ export class GameEngine {
               const pan = this.computeStereoPan(worldX);
               this.sound.play(kind, { pan });
               if (kind === 'hurt') {
-                triggerHaptic([32, 24, 48], this.saveData.settings.hapticsEnabled);
+                triggerHaptic(PLAYER_HURT_HAPTIC_PATTERN, this.saveData.settings.hapticsEnabled);
+              } else if (kind === 'shield_block') {
+                triggerHaptic(SHIELD_BLOCK_HAPTIC_PATTERN, this.saveData.settings.hapticsEnabled);
               } else if (kind === 'hammer') {
                 triggerHaptic(22, this.saveData.settings.hapticsEnabled);
               }
@@ -2662,6 +2691,10 @@ export class GameEngine {
     this.renderer.camera.setShakeEnabled(s.screenShakeEnabled);
     this.renderer.setGraphicsQuality(s.graphicsQuality);
     this.combatSystem.setHitFlashEnabled(s.hitFlashEnabled);
+    this.combatSystem.setLocale(s.locale);
+    if (!s.hitFlashEnabled) {
+      this.playerDamageVignetteTimerSec = 0;
+    }
     this.input.setKeyBindings(s.keyBindings);
     this.input.setGamepadDeadzone(s.gamepadDeadzone);
   }
@@ -3266,6 +3299,7 @@ export class GameEngine {
       playerHpRatio: hpRatio,
       timeRemainingSec: this.runState.timeRemainingSec,
       playerInvulnerableSec: hp.invulnerableTimerSec,
+      playerDamageInvulnerableSec: hp.damageInvulnerableTimerSec,
       playerHitFlashSec: hp.hitFlashTimerSec,
       playerShieldCharges: this.runState.shieldCharges,
       adrenalineRemainingSec: this.combatSystem.getAdrenalineRemainingSec(),

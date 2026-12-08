@@ -82,6 +82,10 @@ export interface PlayerSnapshot {
   readonly aimAngleDeg: number;
   readonly isMoving: boolean;
   readonly moveSpeedMult: number;
+  /** Monotonic counter incremented only on real player HP loss during dungeon runs (resets to 0 on run reset). */
+  readonly hurtSeq: number;
+  /** 0..1 screen-edge red damage vignette intensity decaying over ~0.35s on real player HP loss. */
+  readonly damageVignetteRatio: number;
 }
 
 export interface CameraSnapshot {

@@ -21,6 +21,7 @@ export interface FloatingTextEffect {
   durationSec: number;
   elapsedSec: number;
   isCrit: boolean;
+  isPlayerDamage: boolean;
   scale: number;
   targetKey?: string;
   numericValue?: number;
@@ -113,18 +114,21 @@ export class EffectsRenderer {
     color: string;
     durationSec?: number;
     isCrit?: boolean;
+    isPlayerDamage?: boolean;
     scale?: number;
     targetKey?: string;
     numericValue?: number;
     prefix?: string;
     iconUrl?: string;
   }): void {
-    const durationSec = options.durationSec ?? (options.isCrit ? 0.82 : 0.65);
+    const isPlayerDamage = Boolean(options.isPlayerDamage);
     const isCrit = Boolean(options.isCrit);
-    const scale = options.scale ?? (isCrit ? 1.28 : 1);
+    const durationSec = options.durationSec ?? (isPlayerDamage ? 1.0 : isCrit ? 0.82 : 0.65);
+    const scale = options.scale ?? (isPlayerDamage ? 1.38 : isCrit ? 1.28 : 1);
 
     // Merge rapid multi-hits on the same target within 0.28s for clean readability
     if (
+      !isPlayerDamage &&
       options.targetKey &&
       typeof options.numericValue === 'number' &&
       Number.isFinite(options.numericValue)
@@ -155,18 +159,21 @@ export class EffectsRenderer {
       }
     }
 
+    const initialVy = isPlayerDamage ? -58 : isCrit ? -54 : -42;
+
     if (this.floatingTexts.length >= MAX_FLOATING_TEXTS) {
       const slot = this.floatingTexts[this.textOverwriteCursor % MAX_FLOATING_TEXTS]!;
       this.textOverwriteCursor = (this.textOverwriteCursor + 1) % MAX_FLOATING_TEXTS;
       slot.x = options.x;
       slot.y = options.y;
-      slot.vy = isCrit ? -54 : -42;
+      slot.vy = initialVy;
       slot.text = options.text;
       slot.color = options.color;
       slot.remainingSec = durationSec;
       slot.durationSec = durationSec;
       slot.elapsedSec = 0;
       slot.isCrit = isCrit;
+      slot.isPlayerDamage = isPlayerDamage;
       slot.scale = scale;
       slot.targetKey = options.targetKey;
       slot.numericValue = options.numericValue;
@@ -178,13 +185,14 @@ export class EffectsRenderer {
     this.floatingTexts.push({
       x: options.x,
       y: options.y,
-      vy: isCrit ? -54 : -42,
+      vy: initialVy,
       text: options.text,
       color: options.color,
       remainingSec: durationSec,
       durationSec,
       elapsedSec: 0,
       isCrit,
+      isPlayerDamage,
       scale,
       targetKey: options.targetKey,
       numericValue: options.numericValue,
@@ -696,22 +704,29 @@ export class EffectsRenderer {
 
       // Elastic pop-in bounce during the first 150ms
       const popT = Math.min(1, item.elapsedSec / 0.15);
+      const popPeak = item.isPlayerDamage ? 0.92 : item.isCrit ? 0.82 : 0.52;
       const popScale =
         popT < 0.55
-          ? 0.72 + (popT / 0.55) * (item.isCrit ? 0.82 : 0.52)
-          : (item.isCrit ? 1.54 : 1.24) - ((popT - 0.55) / 0.45) * (item.isCrit ? 0.54 : 0.24);
+          ? 0.72 + (popT / 0.55) * popPeak
+          : 0.72 + popPeak - ((popT - 0.55) / 0.45) * (0.72 + popPeak - 1);
       const finalScale = item.scale * popScale;
 
       ctx.save();
       ctx.translate(item.x, item.y);
       ctx.scale(finalScale, finalScale);
       ctx.globalAlpha = alpha;
-      ctx.font = item.isCrit
-        ? '900 18px ui-monospace, SFMono-Regular, system-ui, sans-serif'
-        : '800 15px ui-monospace, SFMono-Regular, system-ui, sans-serif';
-      ctx.lineWidth = item.isCrit ? 4.4 : 3.5;
+      ctx.font = item.isPlayerDamage
+        ? '900 20px ui-monospace, SFMono-Regular, system-ui, sans-serif'
+        : item.isCrit
+          ? '900 18px ui-monospace, SFMono-Regular, system-ui, sans-serif'
+          : '800 15px ui-monospace, SFMono-Regular, system-ui, sans-serif';
+      ctx.lineWidth = item.isPlayerDamage ? 5.4 : item.isCrit ? 4.4 : 3.5;
       ctx.lineJoin = 'round';
-      ctx.strokeStyle = item.isCrit ? 'rgba(69, 26, 3, 0.96)' : 'rgba(12, 10, 9, 0.9)';
+      ctx.strokeStyle = item.isPlayerDamage
+        ? 'rgba(42, 4, 14, 0.98)'
+        : item.isCrit
+          ? 'rgba(69, 26, 3, 0.96)'
+          : 'rgba(12, 10, 9, 0.9)';
       const iconImg = item.iconUrl && resolveSprite ? resolveSprite(item.iconUrl) : null;
       if (iconImg) {
         const iconSize = item.isCrit ? 22 : 18;

@@ -312,6 +312,7 @@ describe('Graphics & Audio Polish Suite', () => {
       'coin',
       'upgrade',
       'hurt',
+      'shield_block',
       'lightning',
       'rolling_pin',
       'hammer',

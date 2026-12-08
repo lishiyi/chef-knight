@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from 'react';
+import { type CSSProperties, memo, type ReactNode, useEffect, useRef, useState } from 'react';
 import { HP_PER_CHEF_HAT } from '@/config/constants';
 import {
   BIOMES_BY_ID,
@@ -58,6 +58,64 @@ export const DungeonHUD = memo(function DungeonHUD({
   const activeBiome = BIOMES_BY_ID.get(snapshot.run.biomeId);
   const totalHats = Math.max(1, Math.min(8, Math.round(snapshot.player.maxHp / HP_PER_CHEF_HAT)));
   const litHats = Math.max(0, Math.min(totalHats, Math.ceil(snapshot.player.hp / HP_PER_CHEF_HAT)));
+  const isLowHp = snapshot.player.hp > 0 && snapshot.player.hp <= HP_PER_CHEF_HAT;
+  const damageVignetteRatio = snapshot.settings.hitFlashEnabled
+    ? snapshot.player.damageVignetteRatio
+    : 0;
+  const damageVignetteAlpha =
+    damageVignetteRatio > 0.005 ? Math.min(0.42, damageVignetteRatio ** 1.25 * 0.42) : 0;
+
+  const [hurtActive, setHurtActive] = useState(false);
+  const [hurtAnimSeq, setHurtAnimSeq] = useState(0);
+  const [lostHatIndices, setLostHatIndices] = useState<readonly number[]>([]);
+  const prevHurtRef = useRef({
+    hurtSeq: snapshot.player.hurtSeq,
+    litHats,
+  });
+  const hurtTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const prev = prevHurtRef.current;
+    prevHurtRef.current = { hurtSeq: snapshot.player.hurtSeq, litHats };
+
+    if (snapshot.player.hurtSeq === 0) {
+      if (hurtTimerRef.current !== null) {
+        clearTimeout(hurtTimerRef.current);
+        hurtTimerRef.current = null;
+      }
+      setHurtActive(false);
+      setLostHatIndices([]);
+      return;
+    }
+
+    if (snapshot.player.hurtSeq > prev.hurtSeq) {
+      const newlyLost: number[] = [];
+      for (let idx = litHats; idx < prev.litHats; idx += 1) {
+        newlyLost.push(idx);
+      }
+      setHurtActive(true);
+      setHurtAnimSeq(snapshot.player.hurtSeq);
+      setLostHatIndices(newlyLost);
+      if (hurtTimerRef.current !== null) {
+        clearTimeout(hurtTimerRef.current);
+      }
+      hurtTimerRef.current = setTimeout(() => {
+        hurtTimerRef.current = null;
+        setHurtActive(false);
+        setLostHatIndices([]);
+      }, 330);
+    }
+  }, [snapshot.player.hurtSeq, litHats]);
+
+  useEffect(
+    () => () => {
+      if (hurtTimerRef.current !== null) {
+        clearTimeout(hurtTimerRef.current);
+      }
+    },
+    [],
+  );
+
   const timerRatio =
     snapshot.run.durationSec > 0
       ? Math.max(0, Math.min(1, snapshot.run.timeRemainingSec / snapshot.run.durationSec))
@@ -73,6 +131,31 @@ export const DungeonHUD = memo(function DungeonHUD({
 
   return (
     <>
+      {/* Screen-edge Low-HP Danger Vignette (smoothly fades out on heal or leaving dungeon) */}
+      <div
+        data-testid="hud-low-hp-vignette"
+        aria-hidden="true"
+        className={`pointer-events-none fixed inset-0 z-10 transition-opacity duration-300 ease-out ${
+          isLowHp ? 'opacity-100' : 'opacity-0'
+        }`}
+      >
+        <div
+          className={`ck-low-hp-vignette h-full w-full ${
+            isLowHp ? 'ck-low-hp-vignette-pulse' : ''
+          }`}
+        />
+      </div>
+
+      {/* Screen-edge Transient Damage Vignette (~0.35s red inner glow, transparent center) */}
+      {damageVignetteAlpha > 0 && (
+        <div
+          data-testid="hud-damage-vignette"
+          aria-hidden="true"
+          className="ck-damage-vignette pointer-events-none fixed inset-0 z-10"
+          style={{ '--ck-dmg-alpha': damageVignetteAlpha.toFixed(3) } as CSSProperties}
+        />
+      )}
+
       <header
         className={`ck-safe-top ck-safe-sides pointer-events-none fixed top-0 left-0 z-30 flex items-start justify-between gap-1.5 transition-[right] ${
           isCompactLandscape ? 'py-1.5' : 'gap-3 px-3.5 py-2.5'
@@ -83,9 +166,10 @@ export const DungeonHUD = memo(function DungeonHUD({
           className={`pointer-events-auto flex shrink-0 items-center ${isCompactLandscape ? 'gap-1.5' : 'gap-3'}`}
         >
           <div
-            className={`ck-currency-plaque flex shrink-0 items-center justify-center rounded-xl ${
+            data-testid="hud-chef-portrait"
+            className={`ck-currency-plaque flex shrink-0 items-center justify-center rounded-xl transition-[border-color,box-shadow] duration-150 ${
               isCompactLandscape ? 'h-9 w-9 p-1' : 'h-14 w-14 p-1.5'
-            }`}
+            } ${hurtActive ? 'ck-hud-hurt-shake ck-portrait-hurt-glow' : ''}`}
           >
             <img
               src={CORE_SPRITES.chefKnight}
@@ -101,25 +185,53 @@ export const DungeonHUD = memo(function DungeonHUD({
               role="img"
               aria-label={`生命值 ${snapshot.player.hp}/${snapshot.player.maxHp}`}
               title={`生命值 ${snapshot.player.hp}/${snapshot.player.maxHp}`}
-              className={`flex items-center ${isCompactLandscape ? 'gap-0.5' : 'gap-1.5'}`}
+              className={`flex items-center ${isCompactLandscape ? 'gap-0.5' : 'gap-1.5'} ${
+                hurtActive ? 'ck-hud-hurt-shake' : ''
+              }`}
             >
-              {Array.from({ length: totalHats }, (_, i) => (
-                <svg
-                  key={i}
-                  viewBox="0 0 28 24"
-                  className={`transition ${
-                    isCompactLandscape ? 'h-3.5 w-4' : 'h-5.5 w-6.5'
-                  } ${i < litHats ? 'opacity-100' : 'opacity-25'}`}
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M5 17 C1 15 2 7 9 7 C11 2 17 2 19 7 C26 7 27 15 23 17 L21 21 L7 21 Z"
-                    fill={i < litHats ? '#f7f4ec' : '#3a3438'}
-                    stroke="#1b1416"
-                    strokeWidth="2.4"
-                  />
-                </svg>
-              ))}
+              {Array.from({ length: totalHats }, (_, i) => {
+                const isLit = i < litHats;
+                const isLastDangerHat = isLit && litHats === 1 && isLowHp && i === 0;
+                const isJustLost = !isLit && lostHatIndices.includes(i);
+                return (
+                  <span
+                    key={i}
+                    className={`relative inline-flex shrink-0 ${
+                      isCompactLandscape ? 'h-3.5 w-4' : 'h-5.5 w-6.5'
+                    }`}
+                  >
+                    <svg
+                      viewBox="0 0 28 24"
+                      className={`h-full w-full transition-opacity ${
+                        isLit ? 'opacity-100' : 'opacity-25'
+                      } ${isLastDangerHat ? 'ck-hat-danger-pulse' : ''}`}
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M5 17 C1 15 2 7 9 7 C11 2 17 2 19 7 C26 7 27 15 23 17 L21 21 L7 21 Z"
+                        fill={isLit ? (isLastDangerHat ? '#ffe4e6' : '#f7f4ec') : '#3a3438'}
+                        stroke={isLastDangerHat ? '#be123c' : '#1b1416'}
+                        strokeWidth="2.4"
+                      />
+                    </svg>
+                    {isJustLost && (
+                      <svg
+                        key={`lost-${hurtAnimSeq}-${i}`}
+                        viewBox="0 0 28 24"
+                        className="ck-hat-lose-flash pointer-events-none absolute inset-0 h-full w-full"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M5 17 C1 15 2 7 9 7 C11 2 17 2 19 7 C26 7 27 15 23 17 L21 21 L7 21 Z"
+                          fill="#ff3b5c"
+                          stroke="#fff1f2"
+                          strokeWidth="2.4"
+                        />
+                      </svg>
+                    )}
+                  </span>
+                );
+              })}
             </div>
 
             {/* Official Brass Kitchen Stopwatch Countdown Bar */}

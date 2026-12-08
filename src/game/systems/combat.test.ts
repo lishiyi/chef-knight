@@ -1,12 +1,27 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ELITE_ENEMY_CONFIG, FIXED_TIMESTEP_SEC, PLAYER_BASE_STATS } from '@/config/constants';
-import { ENEMIES_BY_ID } from '@/data';
+import {
+  ELITE_ENEMY_CONFIG,
+  FIXED_TIMESTEP_SEC,
+  HP_PER_CHEF_HAT,
+  LAYER_TRANSITION_IFRAMES_SEC,
+  PLAYER_BASE_STATS,
+} from '@/config/constants';
+import { ENEMIES_BY_ID, t } from '@/data';
 import type { EnemyEntity } from '@/game/core/DungeonEntities';
 import { GameEngine } from '@/game/core/GameEngine';
 import { SaveManager } from '@/game/core/SaveManager';
 import { getDungeonLayout } from '@/game/core/SceneLayout';
 import { createMemoryStorage } from '@/test/testHelpers';
-import { isCircleInCone } from './CombatSystem';
+import {
+  CombatSystem,
+  isCircleInCone,
+  PLAYER_DAMAGE_VIGNETTE_SEC,
+  PLAYER_HIT_FLASH_SEC,
+  PLAYER_HIT_SHAKE_DURATION_SEC,
+  PLAYER_HIT_SHAKE_INTENSITY,
+  PLAYER_HIT_STOP_SEC,
+} from './CombatSystem';
+import { computeEffectiveStats } from './ProgressionSystem';
 import { SpawnSystem } from './SpawnSystem';
 
 describe('M2 Combat, Enemy AI & Loot Drops', () => {
@@ -338,6 +353,281 @@ describe('M2 Combat, Enemy AI & Loot Drops', () => {
     } finally {
       engine.destroy();
       rngSpy.mockRestore();
+    }
+  });
+
+  it('triggers minus-prefixed player damage floating text, hitstop, heavy shake, shockwave, and damage i-frames on real HP loss', () => {
+    const combat = new CombatSystem();
+    const layout = getDungeonLayout('fungal_foyer');
+    const stats = computeEffectiveStats({});
+    combat.syncPlayerStats(stats);
+    combat.playerHealth.invulnerableTimerSec = 0;
+
+    const player = {
+      x: layout.width / 2,
+      y: layout.height / 2,
+      vx: 0,
+      vy: 0,
+      radius: PLAYER_BASE_STATS.radius,
+      aimAngleRad: 0,
+      isMoving: false,
+      mouseWorldX: layout.width / 2 + 100,
+      mouseWorldY: layout.height / 2,
+    };
+
+    combat.enemyProjectiles.push({
+      id: 'proj_hurt_test',
+      x: player.x,
+      y: player.y,
+      vx: 0,
+      vy: 0,
+      radius: 10,
+      damage: HP_PER_CHEF_HAT,
+      color: '#ef4444',
+      remainingSec: 1,
+    });
+
+    const floatingTexts: Array<{
+      text: string;
+      color: string;
+      meta?: {
+        isCrit?: boolean;
+        isPlayerDamage?: boolean;
+        durationSec?: number;
+        scale?: number;
+        numericValue?: number;
+      };
+    }> = [];
+    const sfxPlayed: string[] = [];
+    const hitStops: number[] = [];
+    const shakes: Array<{ intensity: number; sec: number }> = [];
+    const shockwaves: Array<{ color: string; radius: number }> = [];
+    const damagedEvents: Array<{ amount: number; remainingHp: number }> = [];
+
+    combat.stepCombat({
+      dtSec: FIXED_TIMESTEP_SEC,
+      layout,
+      player,
+      stats,
+      attackRequested: false,
+      biomeId: 'fungal_foyer',
+      godMode: false,
+      oneHitKill: false,
+      dropRateMult: 1,
+      callbacks: {
+        onLootPicked: () => {},
+        onEnemyDefeated: () => {},
+        onPlayerDamaged: (amount, remainingHp) => {
+          damagedEvents.push({ amount, remainingHp });
+        },
+        onChestOpened: () => {},
+        onScrollCollected: () => {},
+        onSpawnerEmitChild: () => {},
+        onSignatureTriggered: () => {},
+        onPlaySfx: (kind) => sfxPlayed.push(kind),
+        onHitStop: (sec) => hitStops.push(sec),
+        onCameraShake: (intensity, sec) => shakes.push({ intensity, sec }),
+        onShockwave: (opts) => shockwaves.push({ color: opts.color, radius: opts.radius }),
+        onFloatingText: (_x, _y, text, color, meta) => {
+          floatingTexts.push({ text, color, meta });
+        },
+      },
+      rng: () => 0.5,
+    });
+
+    expect(combat.playerHealth.current).toBe(PLAYER_BASE_STATS.maxHp - HP_PER_CHEF_HAT);
+    expect(combat.playerHealth.hitFlashTimerSec).toBeCloseTo(PLAYER_HIT_FLASH_SEC, 5);
+    expect(combat.playerHealth.damageInvulnerableTimerSec).toBeGreaterThan(0);
+    expect(combat.playerHealth.damageInvulnerableTimerSec).toBe(
+      combat.playerHealth.invulnerableTimerSec,
+    );
+    expect(damagedEvents).toEqual([
+      { amount: HP_PER_CHEF_HAT, remainingHp: PLAYER_BASE_STATS.maxHp - HP_PER_CHEF_HAT },
+    ]);
+    expect(sfxPlayed).toContain('hurt');
+    expect(hitStops).toContain(PLAYER_HIT_STOP_SEC);
+    expect(shakes).toContainEqual({
+      intensity: PLAYER_HIT_SHAKE_INTENSITY,
+      sec: PLAYER_HIT_SHAKE_DURATION_SEC,
+    });
+    expect(shockwaves.some((s) => s.color === '#ff3b5c')).toBe(true);
+
+    const dmgPop = floatingTexts.find((f) => f.meta?.isPlayerDamage);
+    expect(dmgPop).toBeDefined();
+    expect(dmgPop?.text).toBe(`-${HP_PER_CHEF_HAT}`);
+    expect(dmgPop?.color).toBe('#ff3b5c');
+    expect(dmgPop?.meta?.durationSec).toBeGreaterThanOrEqual(0.9);
+    expect(dmgPop?.meta?.numericValue).toBeUndefined();
+  });
+
+  it('keeps Iron Apron shield block distinct from HP loss with localized block text, sky shockwave, and zero hurt state', () => {
+    for (const locale of ['zh', 'en'] as const) {
+      const combat = new CombatSystem();
+      combat.setLocale(locale);
+      const layout = getDungeonLayout('fungal_foyer');
+      const stats = computeEffectiveStats({});
+      combat.syncPlayerStats(stats);
+      combat.playerHealth.invulnerableTimerSec = 0;
+
+      const player = {
+        x: layout.width / 2,
+        y: layout.height / 2,
+        vx: 0,
+        vy: 0,
+        radius: PLAYER_BASE_STATS.radius,
+        aimAngleRad: 0,
+        isMoving: false,
+        mouseWorldX: layout.width / 2 + 100,
+        mouseWorldY: layout.height / 2,
+      };
+
+      combat.enemyProjectiles.push({
+        id: `proj_shield_${locale}`,
+        x: player.x,
+        y: player.y,
+        vx: 0,
+        vy: 0,
+        radius: 10,
+        damage: HP_PER_CHEF_HAT,
+        color: '#ef4444',
+        remainingSec: 1,
+      });
+
+      const floatingTexts: Array<{ text: string; color: string; isPlayerDamage?: boolean }> = [];
+      const sfxPlayed: string[] = [];
+      const shockwaves: Array<{ color: string }> = [];
+      let damagedCount = 0;
+      let hitStopCount = 0;
+      let shakeCount = 0;
+
+      combat.stepCombat({
+        dtSec: FIXED_TIMESTEP_SEC,
+        layout,
+        player,
+        stats,
+        attackRequested: false,
+        biomeId: 'fungal_foyer',
+        godMode: false,
+        oneHitKill: false,
+        dropRateMult: 1,
+        callbacks: {
+          onTryConsumeShield: () => true,
+          onPlayerDamaged: () => {
+            damagedCount += 1;
+          },
+          onLootPicked: () => {},
+          onEnemyDefeated: () => {},
+          onChestOpened: () => {},
+          onScrollCollected: () => {},
+          onSpawnerEmitChild: () => {},
+          onSignatureTriggered: () => {},
+          onPlaySfx: (kind) => sfxPlayed.push(kind),
+          onHitStop: () => {
+            hitStopCount += 1;
+          },
+          onCameraShake: () => {
+            shakeCount += 1;
+          },
+          onShockwave: (opts) => shockwaves.push({ color: opts.color }),
+          onFloatingText: (_x, _y, text, color, meta) => {
+            floatingTexts.push({ text, color, isPlayerDamage: meta?.isPlayerDamage });
+          },
+        },
+        rng: () => 0.5,
+      });
+
+      expect(combat.playerHealth.current).toBe(PLAYER_BASE_STATS.maxHp);
+      expect(combat.playerHealth.invulnerableTimerSec).toBeGreaterThan(0);
+      expect(combat.playerHealth.damageInvulnerableTimerSec).toBe(0);
+      expect(combat.playerHealth.hitFlashTimerSec).toBe(0);
+      expect(damagedCount).toBe(0);
+      expect(hitStopCount).toBe(0);
+      expect(shakeCount).toBe(0);
+      expect(sfxPlayed).toContain('shield_block');
+      expect(sfxPlayed).not.toContain('hurt');
+      expect(shockwaves.some((s) => s.color === '#38bdf8')).toBe(true);
+      expect(floatingTexts).toContainEqual({
+        text: t(locale, 'shield_block_floating'),
+        color: '#7dd3fc',
+        isPlayerDamage: undefined,
+      });
+    }
+  });
+
+  it('isolates layer transition i-frames from player hurt feedback and drives snapshot hurtSeq/damageVignetteRatio on real hits', () => {
+    const engine = new GameEngine(
+      new SaveManager('test_hurt_feedback_engine', createMemoryStorage()),
+    );
+    try {
+      engine.setAutoAttack(false);
+      engine.goToScene('kitchen');
+      engine.goToScene('dungeon');
+      engine.clearScreenEnemies();
+
+      // Layer transition grants LAYER_TRANSITION_IFRAMES_SEC without triggering player hurt feedback
+      expect(engine.skipToNextLayer()).toBe(true);
+      engine.clearScreenEnemies();
+      const transitionHazard = engine.getHazardStateForTest();
+      const transitionSnap = engine.getSnapshot();
+      expect(transitionHazard.invulnerableTimerSec).toBeCloseTo(LAYER_TRANSITION_IFRAMES_SEC, 5);
+      expect(transitionHazard.damageInvulnerableTimerSec).toBe(0);
+      expect(transitionHazard.hitFlashTimerSec).toBe(0);
+      expect(transitionSnap.player.hurtSeq).toBe(0);
+      expect(transitionSnap.player.damageVignetteRatio).toBe(0);
+
+      // Step out transition i-frames, then take a real hit from a Carnivorous Plant snap
+      const transitionSteps = Math.ceil((LAYER_TRANSITION_IFRAMES_SEC + 0.1) / FIXED_TIMESTEP_SEC);
+      for (let i = 0; i < transitionSteps; i += 1) {
+        engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+      }
+      const p = engine.getSnapshot().player;
+      expect(engine.spawnDebugEnemy('carnivorous_plant', { x: p.x + 28, y: p.y })).toBe(true);
+
+      let tookHit = false;
+      for (let i = 0; i < 120; i += 1) {
+        engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+        if (engine.getSnapshot().player.hurtSeq > 0) {
+          tookHit = true;
+          break;
+        }
+      }
+      expect(tookHit).toBe(true);
+
+      const hurtSnap = engine.getSnapshot();
+      const hurtHazard = engine.getHazardStateForTest();
+      expect(hurtSnap.player.hp).toBeLessThan(PLAYER_BASE_STATS.maxHp);
+      expect(hurtSnap.player.hurtSeq).toBe(1);
+      expect(hurtSnap.player.damageVignetteRatio).toBeGreaterThan(0.5);
+      expect(hurtHazard.damageInvulnerableTimerSec).toBeGreaterThan(0);
+      expect(hurtHazard.hitFlashTimerSec).toBeGreaterThan(0);
+
+      // Advance past damage vignette duration -> vignette decays smoothly to 0
+      const decaySteps = Math.ceil((PLAYER_DAMAGE_VIGNETTE_SEC + 0.05) / FIXED_TIMESTEP_SEC);
+      for (let i = 0; i < decaySteps; i += 1) {
+        engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+      }
+      expect(engine.getSnapshot().player.damageVignetteRatio).toBe(0);
+
+      // Disable hitFlashEnabled -> subsequent real hit does not trigger red flash or sprite hitFlash
+      engine.updateSettings({ hitFlashEnabled: false });
+      for (let i = 0; i < 240; i += 1) {
+        engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+        if (engine.getSnapshot().player.hurtSeq >= 2) {
+          break;
+        }
+      }
+      const noFlashSnap = engine.getSnapshot();
+      expect(noFlashSnap.player.hurtSeq).toBeGreaterThanOrEqual(2);
+      expect(noFlashSnap.player.damageVignetteRatio).toBe(0);
+      expect(engine.getHazardStateForTest().hitFlashTimerSec).toBe(0);
+
+      // Returning to kitchen resets hurt state cleanly
+      expect(engine.goToScene('kitchen')).toBe(true);
+      const kitchenSnap = engine.getSnapshot();
+      expect(kitchenSnap.player.hurtSeq).toBe(0);
+      expect(kitchenSnap.player.damageVignetteRatio).toBe(0);
+    } finally {
+      engine.destroy();
     }
   });
 });

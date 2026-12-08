@@ -166,7 +166,8 @@ export class AssetManager {
         activeKeepSet.add(u);
       }
       for (const key of Array.from(this.silhouetteCache.keys())) {
-        if (!activeKeepSet.has(key)) {
+        const baseUrl = key.split('|')[0] ?? key;
+        if (!activeKeepSet.has(baseUrl)) {
           this.silhouetteCache.delete(key);
         }
       }
@@ -308,7 +309,16 @@ export class AssetManager {
    * matching the exact sprite contour for studio-grade hit-flash overlays.
    */
   getWhiteSilhouette(url: string): HTMLCanvasElement | null {
-    const cached = this.silhouetteCache.get(url);
+    return this.getTintedSilhouette(url, '#ffffff');
+  }
+
+  /**
+   * Lazily generates and caches a solid-color alpha-masked silhouette canvas
+   * matching the exact sprite contour (e.g. white impact flash or crimson damage tint).
+   */
+  getTintedSilhouette(url: string, color: string): HTMLCanvasElement | null {
+    const cacheKey = color === '#ffffff' ? url : `${url}|${color}`;
+    const cached = this.silhouetteCache.get(cacheKey);
     if (cached) {
       return cached;
     }
@@ -335,10 +345,10 @@ export class AssetManager {
       octx.clearRect(0, 0, w, h);
       octx.drawImage(src, 0, 0);
       octx.globalCompositeOperation = 'source-in';
-      octx.fillStyle = '#ffffff';
+      octx.fillStyle = color;
       octx.fillRect(0, 0, w, h);
       octx.globalCompositeOperation = 'source-over';
-      this.silhouetteCache.set(url, offscreen);
+      this.silhouetteCache.set(cacheKey, offscreen);
       return offscreen;
     } catch {
       return null;

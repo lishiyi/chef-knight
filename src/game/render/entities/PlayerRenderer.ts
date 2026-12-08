@@ -6,6 +6,7 @@ import {
   type WeaponId,
 } from '@/data';
 import type { SlashArcEffect } from '@/game/core/DungeonEntities';
+import { PLAYER_HIT_FLASH_SEC } from '@/game/systems/CombatSystem';
 import type { PlayerSpatialState } from '@/game/systems/MovementSystem';
 import {
   drawCachedLinearBand,
@@ -67,6 +68,7 @@ export class PlayerRenderer {
     feverRemainingSec: number = 0,
     equippedWeaponId: WeaponId = DEFAULT_WEAPON_ID,
     equippedWeaponRefined: boolean = false,
+    damageInvulnerableSec: number = 0,
   ): void {
     const { x, y, radius, aimAngleRad, isMoving } = player;
     const isSlashing =
@@ -74,11 +76,20 @@ export class PlayerRenderer {
     const walkWave = isMoving ? Math.sin(elapsedSec * 14) : 0;
     const walkBob = isMoving ? Math.abs(walkWave) * 3.2 : 0;
     const idleBreath = !isMoving && !isSlashing ? Math.sin(elapsedSec * 3.2) * 0.022 : 0;
-    const squashY = isSlashing
+    const hitFlashRatio =
+      showWeapon && hitFlashSec > 0
+        ? Math.max(0, Math.min(1, hitFlashSec / PLAYER_HIT_FLASH_SEC))
+        : 0;
+    // Elastic squash-and-stretch + brief damped horizontal recoil during real hurt flash
+    const hitSquashMult = hitFlashRatio > 0 ? 1 - Math.sin(hitFlashRatio * Math.PI) * 0.16 : 1;
+    const hitShakeX =
+      hitFlashRatio > 0 ? Math.sin(hitFlashRatio * Math.PI * 6) * 5.5 * hitFlashRatio : 0;
+    const baseSquashY = isSlashing
       ? 0.94
       : isMoving
         ? 0.97 + Math.abs(walkWave) * 0.055
         : 1 + idleBreath;
+    const squashY = baseSquashY * hitSquashMult;
     const squashX = 2 - squashY;
     const faceLeft = showWeapon ? Math.cos(aimAngleRad) < -0.18 : player.vx < -8;
 
@@ -98,8 +109,14 @@ export class PlayerRenderer {
       : CORE_SPRITES.chefKnight;
 
     ctx.save();
-    if (invulnerableSec > 0 && Math.floor(elapsedSec * 18) % 2 === 0) {
-      ctx.globalAlpha = 0.6;
+    if (damageInvulnerableSec > 0) {
+      // High-contrast post-damage blink (0.32 <-> 1.0); keep fully opaque during initial white flash peak
+      if (hitFlashRatio <= 0.5 && Math.floor(elapsedSec * 22) % 2 === 0) {
+        ctx.globalAlpha = 0.32;
+      }
+    } else if (invulnerableSec > 0) {
+      // Soft protective sheen during layer/room transitions or shield i-frames (no harsh hurt blink)
+      ctx.globalAlpha = 0.84 + 0.1 * Math.sin(elapsedSec * 7.5);
     }
 
     // Soft feathered grounded contact shadow planted directly under Chef Knight's boots
@@ -187,12 +204,27 @@ export class PlayerRenderer {
       ctx.restore();
     }
 
-    if (highContrast || (showWeapon && hitFlashSec > 0)) {
+    if (highContrast || (showWeapon && hitFlashRatio > 0)) {
       ctx.beginPath();
-      ctx.arc(x, y + 6, radius + 8, 0, Math.PI * 2);
-      ctx.strokeStyle = hitFlashSec > 0 ? '#fb7185' : '#22d3ee';
-      ctx.lineWidth = highContrast ? 2.8 : 2.2;
+      ctx.arc(x + hitShakeX, y + 6, radius + 8 + hitFlashRatio * 4, 0, Math.PI * 2);
+      ctx.strokeStyle = hitFlashRatio > 0.5 ? '#fff1f2' : hitFlashRatio > 0 ? '#ff3b5c' : '#22d3ee';
+      ctx.lineWidth = highContrast ? 2.8 : hitFlashRatio > 0 ? 2.8 : 2.2;
       ctx.stroke();
+    } else if (
+      showWeapon &&
+      invulnerableSec > 0 &&
+      damageInvulnerableSec <= 0 &&
+      shieldCharges <= 0
+    ) {
+      // Gentle translucent protective sheen during layer/room transition i-frames
+      const sp = 0.5 + 0.5 * Math.sin(elapsedSec * 7.5);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(x, y + 4, radius + 11 + sp * 2, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(186, 230, 253, ${(0.24 + sp * 0.16).toFixed(2)})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Animated held equipped weapon (hand-painted WebP sprite swinging with weight-matched ease-out curve)
@@ -234,7 +266,7 @@ export class PlayerRenderer {
       const weaponImg = this.h.assets.getReady(getWeaponSpriteUrl(equippedWeaponId));
       if (weaponImg) {
         ctx.save();
-        ctx.translate(x, y);
+        ctx.translate(x + hitShakeX, y);
         ctx.rotate(weaponAngle);
         const weaponSize =
           equippedWeaponId === 'skewer_lance' ? 56 : equippedWeaponId === 'cast_iron_wok' ? 48 : 46;
@@ -289,7 +321,7 @@ export class PlayerRenderer {
         const bladeReach = 40 + cleaverTier * 3.5;
         const bladeHalfH = 10 + cleaverTier * 1.1;
         ctx.save();
-        ctx.translate(x, y);
+        ctx.translate(x + hitShakeX, y);
         ctx.rotate(weaponAngle);
 
         // Subtle elemental aura glow for Tier 2 (Sunforged) and Tier 3 (Celestial Astral)
@@ -395,21 +427,30 @@ export class PlayerRenderer {
       const lungeX = lungePx > 0 ? Math.cos(latestSlash!.aimAngleRad) * lungePx : 0;
       const lungeY = lungePx > 0 ? Math.sin(latestSlash!.aimAngleRad) * (lungePx * 0.65) : 0;
       ctx.save();
-      ctx.translate(x + lungeX, footY - walkBob + lungeY);
+      ctx.translate(x + lungeX + hitShakeX, footY - walkBob + lungeY);
       ctx.scale((faceLeft ? -1 : 1) * squashX, squashY);
       ctx.drawImage(chefImg, -sz / 2, -sz * 0.957, sz, sz);
-      if (hitFlashSec > 0) {
-        const sil = this.h.assets.getWhiteSilhouette(activeChefUrl);
-        if (sil) {
-          ctx.globalAlpha = 0.78;
-          ctx.drawImage(sil, -sz / 2, -sz * 0.957, sz, sz);
+      if (hitFlashRatio > 0) {
+        // Two-stage player hit flash: intense pure-white first half -> crimson tint second half
+        if (hitFlashRatio > 0.5) {
+          const whiteSil = this.h.assets.getWhiteSilhouette(activeChefUrl);
+          if (whiteSil) {
+            ctx.globalAlpha = 0.9;
+            ctx.drawImage(whiteSil, -sz / 2, -sz * 0.957, sz, sz);
+          }
+        } else {
+          const crimsonSil = this.h.assets.getTintedSilhouette(activeChefUrl, '#e11d48');
+          if (crimsonSil) {
+            ctx.globalAlpha = 0.3 + (hitFlashRatio / 0.5) * 0.45;
+            ctx.drawImage(crimsonSil, -sz / 2, -sz * 0.957, sz, sz);
+          }
         }
       }
       ctx.restore();
     } else {
       ctx.beginPath();
-      ctx.arc(x, y, radius, 0, Math.PI * 2);
-      ctx.fillStyle = hitFlashSec > 0 ? '#ffffff' : '#f59e0b';
+      ctx.arc(x + hitShakeX, y, radius, 0, Math.PI * 2);
+      ctx.fillStyle = hitFlashRatio > 0.5 ? '#ffffff' : hitFlashRatio > 0 ? '#e11d48' : '#f59e0b';
       ctx.fill();
       ctx.strokeStyle = '#1b1416';
       ctx.lineWidth = 3;

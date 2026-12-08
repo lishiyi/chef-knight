@@ -149,7 +149,8 @@ export type TranslationKey =
   | 'result_defeated_switch_casual_btn'
   | 'result_defeated_switched_casual'
   | 'result_defeated_undo_standard_btn'
-  | 'boss_enraged_badge';
+  | 'boss_enraged_badge'
+  | 'shield_block_floating';
 
 const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
   zh: {
@@ -302,6 +303,7 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     result_defeated_switched_casual: '✓ 已切换至 🌿 休闲模式，下次进入地牢生效',
     result_defeated_undo_standard_btn: '切回标准',
     boss_enraged_badge: '🔥 狂暴',
+    shield_block_floating: '🛡️ 格挡',
   },
   en: {
     app_subtitle: 'DUNGEON CHEF',
@@ -456,6 +458,7 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     result_defeated_switched_casual: '✓ Switched to 🌿 Casual Mode — active on your next run',
     result_defeated_undo_standard_btn: 'Undo',
     boss_enraged_badge: '🔥 Enraged',
+    shield_block_floating: '🛡️ BLOCK',
   },
 };
 

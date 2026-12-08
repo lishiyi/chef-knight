@@ -28,6 +28,7 @@ import {
   type CookingSystem,
   countAffordableSkills,
   type MovementSystem,
+  PLAYER_DAMAGE_VIGNETTE_SEC,
   type ProgressionSystem,
 } from '@/game/systems';
 import type { EnemyEntity } from './DungeonEntities';
@@ -79,6 +80,8 @@ export interface SnapshotBuildContext {
   readonly trophyToast: TrophyToastSnapshot | null;
   readonly synergyToast: SynergyToastSnapshot | null;
   readonly trophyFlashTimerSec: number;
+  readonly playerHurtSeq: number;
+  readonly playerDamageVignetteTimerSec: number;
   readonly activeWeaponUnlockId: WeaponId | null;
   readonly criticCelebrateTimerSec: number;
   readonly harvestRushRemainingSec: number;
@@ -320,6 +323,8 @@ export function buildGameSnapshot(ctx: SnapshotBuildContext): ReadonlyGameSnapsh
     trophyToast,
     synergyToast,
     trophyFlashTimerSec,
+    playerHurtSeq,
+    playerDamageVignetteTimerSec,
     activeWeaponUnlockId,
     criticCelebrateTimerSec,
     layerBanner,
@@ -380,6 +385,11 @@ export function buildGameSnapshot(ctx: SnapshotBuildContext): ReadonlyGameSnapsh
     cachedTotalCookedDishes > 0 ||
     Object.values(saveData.skillLevels).some((lvl) => lvl > 0);
 
+  const damageVignetteRatio =
+    scene === 'dungeon' && saveData.settings.hitFlashEnabled && PLAYER_DAMAGE_VIGNETTE_SEC > 0
+      ? Math.max(0, Math.min(1, playerDamageVignetteTimerSec / PLAYER_DAMAGE_VIGNETTE_SEC))
+      : 0;
+
   return {
     scene,
     activeModal,
@@ -404,6 +414,8 @@ export function buildGameSnapshot(ctx: SnapshotBuildContext): ReadonlyGameSnapsh
       aimAngleDeg: aimDeg,
       isMoving: player.isMoving,
       moveSpeedMult,
+      hurtSeq: playerHurtSeq,
+      damageVignetteRatio,
     },
     camera: {
       x: Math.round(renderer.camera.x),

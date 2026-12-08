@@ -35,6 +35,7 @@ export type SfxKind =
   | 'coin'
   | 'upgrade'
   | 'hurt'
+  | 'shield_block'
   | 'lightning'
   | 'rolling_pin'
   | 'hammer'
@@ -942,7 +943,7 @@ export class SoundManager {
       kind === 'kill_pop' ||
       kind === 'pickup'
         ? 0.04
-        : kind === 'lightning' || kind === 'hammer' || kind === 'hurt'
+        : kind === 'lightning' || kind === 'hammer' || kind === 'hurt' || kind === 'shield_block'
           ? 0.075
           : kind === 'ingredient_plop'
             ? 0.11
@@ -1296,9 +1297,72 @@ export class SoundManager {
           break;
         }
         case 'hurt': {
-          const p = humanize(0.05);
-          this.tone(ctx, 'triangle', 170 * p, 68 * p, now, 0.14, 0.105 * volScale, 'sfx', 540, pan);
-          this.noiseBurst(ctx, now, 0.09, 0.09 * volScale, 'lowpass', 580, 220, 0.9, pan);
+          const p = humanize(0.04);
+          // 1) Heavy sub-bass body thump that cuts through dense weapon/lightning audio
+          this.tone(ctx, 'sine', 135 * p, 42 * p, now, 0.21, 0.24 * volScale, 'sfx', 480, pan);
+          // 2) Gritty mid-low impact crunch
+          this.tone(ctx, 'sawtooth', 240 * p, 82 * p, now, 0.15, 0.14 * volScale, 'sfx', 980, pan);
+          // 3) Distinct metallic pot-clang / two-step urgent warning resonance
+          this.tone(
+            ctx,
+            'triangle',
+            720 * p,
+            410 * p,
+            now,
+            0.11,
+            0.135 * volScale,
+            'sfx',
+            2600,
+            pan,
+            0.16,
+          );
+          this.tone(
+            ctx,
+            'sine',
+            560 * p,
+            310 * p,
+            now + 0.045,
+            0.13,
+            0.115 * volScale,
+            'sfx',
+            2200,
+            pan,
+            0.18,
+          );
+          // 4) Crisp percussive impact slap
+          this.noiseBurst(ctx, now, 0.11, 0.145 * volScale, 'bandpass', 950, 320, 1.1, pan);
+          break;
+        }
+        case 'shield_block': {
+          const p = humanize(0.04);
+          // Crisp crystalline / iron-apron parry ring + ascending chime shimmer
+          this.tone(
+            ctx,
+            'triangle',
+            1180 * p,
+            1640 * p,
+            now,
+            0.14,
+            0.135 * volScale,
+            'sfx',
+            4200,
+            pan,
+            0.28,
+          );
+          this.tone(
+            ctx,
+            'sine',
+            1760 * p,
+            2120 * p,
+            now + 0.02,
+            0.16,
+            0.095 * volScale,
+            'sfx',
+            4800,
+            pan,
+            0.32,
+          );
+          this.noiseBurst(ctx, now, 0.055, 0.095 * volScale, 'highpass', 2400, 1400, 1.4, pan);
           break;
         }
         case 'lightning': {
