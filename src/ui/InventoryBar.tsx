@@ -35,7 +35,8 @@ function shallowRecordEqual(
 }
 
 /**
- * Desktop: cozy bottom-left wooden pantry tray displaying cooked dishes (kitchen only) & ingredients.
+ * Desktop: cozy bottom-left collapsible wooden ingredient basket button (expands upward on click so
+ * large ingredient lists never obstruct combat or kitchen vision), plus cooked dishes tray in kitchen.
  * Mobile / Touch / Compact Landscape: collapses into a tiny translucent corner Backpack badge
  * anchored away from bottom-center so the chef's lower combat & walkway vision is 100% unobstructed.
  */
@@ -69,10 +70,10 @@ export const InventoryBar = memo(
     }
 
     const locale = snapshot.locale;
+    const totalIngredients = ingredientEntries.reduce((sum, [, q]) => sum + q, 0);
     const useCompactDrawer = isTouchDevice || isCompactLandscape;
 
     if (useCompactDrawer) {
-      const totalIngredients = ingredientEntries.reduce((sum, [, q]) => sum + q, 0);
       const totalDishes = dishEntries.reduce((sum, [, q]) => sum + q, 0);
       const isDungeon = snapshot.scene === 'dungeon';
 
@@ -203,7 +204,7 @@ export const InventoryBar = memo(
     return (
       <div
         data-testid="inventory-bar"
-        className="pointer-events-auto fixed bottom-3.5 left-3.5 z-30 flex max-w-xl flex-col gap-2"
+        className="pointer-events-auto fixed bottom-3.5 left-3.5 z-30 flex max-w-xl flex-col items-start gap-2"
       >
         {dishEntries.length > 0 && (
           <div
@@ -248,29 +249,76 @@ export const InventoryBar = memo(
         )}
 
         {ingredientEntries.length > 0 && (
-          <div className="ck-wood-pill flex flex-wrap items-center gap-2 rounded-xl px-3.5 py-2 text-[13px]">
-            <span className="shrink-0 font-bold text-amber-100/85">
-              {locale === 'en' ? 'Ingredients' : '食材篮'}
-            </span>
-            {ingredientEntries.map(([ingredientId, qty]) => {
-              const def = INGREDIENTS_BY_ID.get(ingredientId);
-              const label = def ? pickLocaleText(locale, def.nameZh, def.name) : ingredientId;
-              return (
-                <span
-                  key={ingredientId}
-                  data-testid={`inv-${ingredientId}`}
-                  className="flex shrink-0 items-center gap-1.5 rounded-lg border-2 border-[#3b2314] bg-[#fcf4e1] px-2.5 py-0.5 font-mono text-xs font-bold text-[#3b200c]"
-                >
-                  <img
-                    src={getIngredientSpriteUrl(ingredientId)}
-                    alt={label}
-                    className="h-5 w-5 object-contain"
-                  />
-                  <span>{label}</span>
-                  <span className="text-[#9a3412]">×{qty}</span>
-                </span>
-              );
-            })}
+          <div className="flex flex-col items-start gap-1.5">
+            {drawerOpen && (
+              <div
+                data-testid="inventory-popover"
+                className="ck-wood-pill flex max-h-[42vh] flex-col gap-2 overflow-y-auto rounded-xl px-3.5 py-2.5 text-[13px] shadow-2xl"
+              >
+                <div className="flex items-center justify-between gap-4 border-b border-amber-200/20 pb-1.5">
+                  <div className="flex items-center gap-2 font-bold text-amber-100">
+                    <HudBackpackIcon className="h-4 w-4 shrink-0" />
+                    <span>{locale === 'en' ? 'Ingredients Bag' : '食材篮'}</span>
+                    <span className="font-mono text-xs font-normal text-amber-200/80 tabular-nums">
+                      {locale === 'en'
+                        ? `${ingredientEntries.length} kinds · ${totalIngredients}`
+                        : `${ingredientEntries.length} 种 · 共 ${totalIngredients} 个`}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="inventory-close-btn"
+                    onClick={() => setDrawerOpen(false)}
+                    className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-md border border-amber-200/30 bg-[#2b180c]/70 text-xs font-black text-amber-100 transition hover:bg-[#2b180c]"
+                    aria-label={locale === 'en' ? 'Collapse Ingredients Bag' : '收起食材篮'}
+                    title={locale === 'en' ? 'Collapse' : '收起'}
+                  >
+                    ×
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {ingredientEntries.map(([ingredientId, qty]) => {
+                    const def = INGREDIENTS_BY_ID.get(ingredientId);
+                    const label = def ? pickLocaleText(locale, def.nameZh, def.name) : ingredientId;
+                    return (
+                      <span
+                        key={ingredientId}
+                        data-testid={`inv-${ingredientId}`}
+                        className="flex shrink-0 items-center gap-1.5 rounded-lg border-2 border-[#3b2314] bg-[#fcf4e1] px-2.5 py-0.5 font-mono text-xs font-bold text-[#3b200c]"
+                      >
+                        <img
+                          src={getIngredientSpriteUrl(ingredientId)}
+                          alt={label}
+                          className="h-5 w-5 object-contain"
+                        />
+                        <span>{label}</span>
+                        <span className="text-[#9a3412]">×{qty}</span>
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <button
+              type="button"
+              data-testid="inventory-toggle-btn"
+              onClick={() => setDrawerOpen((prev) => !prev)}
+              className="ck-wood-btn flex cursor-pointer items-center gap-2 rounded-xl px-3.5 py-2 text-[13px] font-bold shadow-lg"
+              aria-expanded={drawerOpen}
+              title={
+                locale === 'en'
+                  ? 'Click to expand or collapse Ingredients Bag'
+                  : '点击展开或收起食材篮'
+              }
+            >
+              <HudBackpackIcon className="h-4 w-4 shrink-0" />
+              <span>{locale === 'en' ? 'Ingredients' : '食材篮'}</span>
+              <span className="rounded-md bg-[#2b180c]/75 px-1.5 py-0.5 font-mono text-xs font-black text-amber-300 tabular-nums">
+                {totalIngredients}
+              </span>
+              <span className="text-[10px] opacity-80">{drawerOpen ? '▼' : '▲'}</span>
+            </button>
           </div>
         )}
       </div>

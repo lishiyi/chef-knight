@@ -583,6 +583,19 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     await page.getByTestId('trophy-cabinet-close-btn').click();
     await expect(page.getByTestId('trophy-cabinet-modal')).toBeHidden();
 
+    // Desktop bottom-left Ingredient Basket starts collapsed so it never blocks vision, expands on click
+    const desktopInvToggle = page.getByTestId('inventory-toggle-btn');
+    await expect(desktopInvToggle).toBeVisible();
+    await expect(desktopInvToggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByTestId('inventory-popover')).toHaveCount(0);
+    await desktopInvToggle.click();
+    await expect(desktopInvToggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByTestId('inventory-popover')).toBeVisible();
+    await expect(page.getByTestId('inv-mushroom')).toBeVisible();
+    await expect(page.getByTestId('inv-tomato')).toBeVisible();
+    await page.getByTestId('inventory-close-btn').click();
+    await expect(page.getByTestId('inventory-popover')).toHaveCount(0);
+
     if (SCREENSHOT_DIR) {
       await page.waitForTimeout(350);
       await page.screenshot({
