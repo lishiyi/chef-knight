@@ -24,6 +24,7 @@ import {
   SKILL_TREE_NODES,
   TROPHIES,
   validateGameData,
+  WEAPON_MASTERY_THRESHOLDS,
   WEAPONS,
 } from '@/data';
 import { createMemoryStorage } from '@/test/testHelpers';
@@ -196,13 +197,14 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     }
     expect(engine.getSnapshot().unlockedAchievements).toContain('culinary_mastery_legend');
 
-    // Verify retroactive sync on save import for 20 completed critic reviews + all 6 weapons at 1800 kills & refined
+    // Verify retroactive sync on save import for 20 completed critic reviews + all 6 weapons at 3★ max mastery & refined
     const exportedSave = saveMgr.importBase64(engine.exportSaveBase64());
     expect(exportedSave).not.toBeNull();
     if (exportedSave) {
       exportedSave.criticReviewsCompleted = 20;
+      const maxWeaponMasteryKills = WEAPON_MASTERY_THRESHOLDS[2];
       for (const weapon of WEAPONS) {
-        exportedSave.weaponKillCounts[weapon.id] = 1800;
+        exportedSave.weaponKillCounts[weapon.id] = maxWeaponMasteryKills;
         exportedSave.refinedWeapons[weapon.id] = 1;
       }
       expect(engine.importSaveBase64(saveMgr.exportBase64(exportedSave))).toBe(true);

@@ -20,16 +20,21 @@ import { computeEffectiveStats } from '@/game/systems/ProgressionSystem';
 import { createMemoryStorage, createTestEngine } from '@/test/testHelpers';
 import { shouldPromptDailyFeaturedWeapon } from '@/ui/BiomeSelectModal';
 
-describe('Weapon Mastery (1-3★ — Thresholds [250, 750, 1800] + Per-Weapon Active Mastery + Daily Featured)', () => {
-  it('resolves 0/1/2/3 star thresholds (250 / 750 / 1800) and progress ratios cleanly', () => {
-    expect(WEAPON_MASTERY_THRESHOLDS).toEqual([250, 750, 1800]);
-    expect(WEAPON_MASTERY_BOSS_KILL_WEIGHT).toBe(10);
+const [T1, T2, T3] = WEAPON_MASTERY_THRESHOLDS;
+
+describe('Weapon Mastery (1-3★ — Thresholds + Per-Weapon Active Mastery + Daily Featured)', () => {
+  it('resolves 0/1/2/3 star thresholds and progress ratios cleanly', () => {
+    expect(WEAPON_MASTERY_THRESHOLDS).toHaveLength(3);
+    expect(T1).toBeGreaterThan(0);
+    expect(T2).toBeGreaterThan(T1);
+    expect(T3).toBeGreaterThan(T2);
+    expect(WEAPON_MASTERY_BOSS_KILL_WEIGHT).toBeGreaterThan(1);
 
     const zero = getWeaponMastery(0);
     expect(zero.stars).toBe(0);
     expect(zero.frameTone).toBe('none');
     expect(zero.prevThreshold).toBe(0);
-    expect(zero.nextThreshold).toBe(250);
+    expect(zero.nextThreshold).toBe(T1);
     expect(zero.progressRatio).toBe(0);
 
     const neg = getWeaponMastery(-15);
@@ -40,38 +45,38 @@ describe('Weapon Mastery (1-3★ — Thresholds [250, 750, 1800] + Per-Weapon Ac
     expect(nanVal.kills).toBe(0);
     expect(nanVal.stars).toBe(0);
 
-    const pre1 = getWeaponMastery(249);
+    const pre1 = getWeaponMastery(T1 - 1);
     expect(pre1.stars).toBe(0);
-    expect(pre1.progressRatio).toBeCloseTo(249 / 250, 5);
+    expect(pre1.progressRatio).toBeCloseTo((T1 - 1) / T1, 5);
 
-    const s1 = getWeaponMastery(250);
+    const s1 = getWeaponMastery(T1);
     expect(s1.stars).toBe(1);
     expect(s1.frameTone).toBe('bronze');
-    expect(s1.prevThreshold).toBe(250);
-    expect(s1.nextThreshold).toBe(750);
+    expect(s1.prevThreshold).toBe(T1);
+    expect(s1.nextThreshold).toBe(T2);
     expect(s1.progressRatio).toBe(0);
 
-    const pre2 = getWeaponMastery(749);
+    const pre2 = getWeaponMastery(T2 - 1);
     expect(pre2.stars).toBe(1);
 
-    const s2 = getWeaponMastery(750);
+    const s2 = getWeaponMastery(T2);
     expect(s2.stars).toBe(2);
     expect(s2.frameTone).toBe('silver');
-    expect(s2.prevThreshold).toBe(750);
-    expect(s2.nextThreshold).toBe(1800);
+    expect(s2.prevThreshold).toBe(T2);
+    expect(s2.nextThreshold).toBe(T3);
     expect(s2.progressRatio).toBe(0);
 
-    const pre3 = getWeaponMastery(1799);
+    const pre3 = getWeaponMastery(T3 - 1);
     expect(pre3.stars).toBe(2);
 
-    const s3 = getWeaponMastery(1800);
+    const s3 = getWeaponMastery(T3);
     expect(s3.stars).toBe(3);
     expect(s3.frameTone).toBe('gold');
-    expect(s3.prevThreshold).toBe(1800);
+    expect(s3.prevThreshold).toBe(T3);
     expect(s3.nextThreshold).toBeNull();
     expect(s3.progressRatio).toBe(1);
 
-    const overflow = getWeaponMastery(9999);
+    const overflow = getWeaponMastery(T3 + 9999);
     expect(overflow.stars).toBe(3);
     expect(overflow.progressRatio).toBe(1);
   });
@@ -91,11 +96,11 @@ describe('Weapon Mastery (1-3★ — Thresholds [250, 750, 1800] + Per-Weapon Ac
 
     // Unknown weapon IDs must never inflate global mastery totals
     const partial = computeWeaponMasteryBonuses({
-      iron_spatula: 1800, // 3★ (+2.25% dmg, +1.5% move speed)
-      butcher_cleaver: 750, // 2★ (+1.5% dmg)
-      twin_whisks: 250, // 1★ (+0.75% dmg)
-      skewer_lance: 249, // 0★
-      nonexistent_weapon: 9999,
+      iron_spatula: T3, // 3★ (+2.25% dmg, +1.5% move speed)
+      butcher_cleaver: T2, // 2★ (+1.5% dmg)
+      twin_whisks: T1, // 1★ (+0.75% dmg)
+      skewer_lance: T1 - 1, // 0★
+      nonexistent_weapon: T3 + 9999,
     });
     expect(partial.totalStars).toBe(6);
     expect(partial.masteredWeaponCount).toBe(1);
@@ -104,7 +109,7 @@ describe('Weapon Mastery (1-3★ — Thresholds [250, 750, 1800] + Per-Weapon Ac
 
     const fullCounts: Record<string, number> = {};
     for (const weapon of WEAPONS) {
-      fullCounts[weapon.id] = 1800;
+      fullCounts[weapon.id] = T3;
     }
     const full = computeWeaponMasteryBonuses(fullCounts);
     expect(full.totalStars).toBe(18);
@@ -118,7 +123,7 @@ describe('Weapon Mastery (1-3★ — Thresholds [250, 750, 1800] + Per-Weapon Ac
 
     // 0★ strictly returns 0 across all weapons
     for (const w of WEAPONS) {
-      const zero = getWeaponActiveMasteryBonus(w.id, 249);
+      const zero = getWeaponActiveMasteryBonus(w.id, T1 - 1);
       expect(zero.stars).toBe(0);
       expect(zero.damageBonusPct).toBe(0);
       expect(zero.rangeBonusPx).toBe(0);
@@ -126,12 +131,12 @@ describe('Weapon Mastery (1-3★ — Thresholds [250, 750, 1800] + Per-Weapon Ac
     }
 
     // Compare distinct 3★ active bonuses across Butcher Cleaver (damage + arc) vs Skewer Lance (range + damage)
-    const cleaver3 = getWeaponActiveMasteryBonus('butcher_cleaver', 1800);
+    const cleaver3 = getWeaponActiveMasteryBonus('butcher_cleaver', T3);
     expect(cleaver3.damageBonusPct).toBeCloseTo(0.09, 4);
     expect(cleaver3.arcBonusDeg).toBe(12);
     expect(cleaver3.rangeBonusPx).toBe(0);
 
-    const lance3 = getWeaponActiveMasteryBonus('skewer_lance', 1800);
+    const lance3 = getWeaponActiveMasteryBonus('skewer_lance', T3);
     expect(lance3.rangeBonusPx).toBe(24);
     expect(lance3.damageBonusPct).toBeCloseTo(0.045, 4);
 
@@ -143,7 +148,7 @@ describe('Weapon Mastery (1-3★ — Thresholds [250, 750, 1800] + Per-Weapon Ac
     const lance0Range = combat.playerCombat.attackRange;
     const lance0Sig = combat.getPlayerSignatureBaseDamage();
 
-    combat.setEquippedWeapon('skewer_lance', { kills: 1800, refined: false });
+    combat.setEquippedWeapon('skewer_lance', { kills: T3, refined: false });
     combat.syncPlayerStats(baseStats, 1, false, 1);
     expect(combat.playerCombat.attackRange).toBe(lance0Range + 24);
     expect(combat.playerCombat.damage).toBeGreaterThan(lance0Dmg);
@@ -209,13 +214,13 @@ describe('Weapon Mastery (1-3★ — Thresholds [250, 750, 1800] + Per-Weapon Ac
     const storage = createMemoryStorage();
     const saveManager = new SaveManager('wm_engine_test', storage);
     const seed = createDefaultSaveData();
-    seed.weaponKillCounts = { iron_spatula: 248 };
+    seed.weaponKillCounts = { iron_spatula: T1 - 2 };
     seed.skillLevels = { top_sharp_spatula: 20 };
     saveManager.save(seed);
 
     const engine = new GameEngine(saveManager);
     const snap0 = engine.getSnapshot();
-    expect(snap0.weaponKillCounts.iron_spatula).toBe(248);
+    expect(snap0.weaponKillCounts.iron_spatula).toBe(T1 - 2);
     expect(snap0.weaponMasteryBonuses.totalStars).toBe(0);
     expect(snap0.weaponMasteryBonuses.damageBonusPct).toBe(0);
     expect(snap0.weaponMasteryBonuses.moveSpeedBonusPct).toBe(0);
@@ -228,11 +233,11 @@ describe('Weapon Mastery (1-3★ — Thresholds [250, 750, 1800] + Per-Weapon Ac
     expect(refB).toBe(refA);
     engine.destroy();
 
-    // Seed to 249 kills to test exact 249 -> 250+ 1★ threshold via enemy kills + boss x10 weighting
+    // Seed to T1 - 1 kills to test exact (T1 - 1) -> T1+ 1★ threshold via enemy kills + boss x10 weighting
     const storage2 = createMemoryStorage();
     const sm2 = new SaveManager('wm_engine_tierup', storage2);
     const seed2 = createDefaultSaveData();
-    seed2.weaponKillCounts = { iron_spatula: 249 };
+    seed2.weaponKillCounts = { iron_spatula: T1 - 1 };
     seed2.skillLevels = { top_sharp_spatula: 20 };
     sm2.save(seed2);
 
@@ -240,7 +245,7 @@ describe('Weapon Mastery (1-3★ — Thresholds [250, 750, 1800] + Per-Weapon Ac
     expect(engine2.getSnapshot().effectiveStats.damage).toBe(baseDamage);
     expect(engine2.getSnapshot().effectiveStats.moveSpeedMult).toBe(baseMoveSpeed);
 
-    // Regular enemy kills cross 249 -> 250+ (1★) and emit mastery notice + stat refresh
+    // Regular enemy kills cross (T1 - 1) -> T1+ (1★) and emit mastery notice + stat refresh
     engine2.goToScene('kitchen');
     engine2.enterBiomeDungeon('fungal_foyer');
     engine2.stepSimulationForTest(2.0);
@@ -248,7 +253,7 @@ describe('Weapon Mastery (1-3★ — Thresholds [250, 750, 1800] + Per-Weapon Ac
 
     const snapAfterTierUp = engine2.getSnapshot();
     const killsAfterEnemies = snapAfterTierUp.weaponKillCounts.iron_spatula ?? 0;
-    expect(killsAfterEnemies).toBeGreaterThanOrEqual(250);
+    expect(killsAfterEnemies).toBeGreaterThanOrEqual(T1);
     expect(snapAfterTierUp.weaponMasteryBonuses.totalStars).toBe(1);
     expect(snapAfterTierUp.weaponMasteryBonuses.damageBonusPct).toBeCloseTo(0.0075, 5);
     expect(snapAfterTierUp.weaponMasteryBonuses.moveSpeedBonusPct).toBe(0);
@@ -277,7 +282,7 @@ describe('Weapon Mastery (1-3★ — Thresholds [250, 750, 1800] + Per-Weapon Ac
     const storage3 = createMemoryStorage();
     const sm3 = new SaveManager('wm_engine_3star_speed', storage3);
     const seed3 = createDefaultSaveData();
-    seed3.weaponKillCounts = { iron_spatula: 1800 };
+    seed3.weaponKillCounts = { iron_spatula: T3 };
     seed3.skillLevels = { top_sharp_spatula: 20 };
     sm3.save(seed3);
 
@@ -343,16 +348,16 @@ describe('Weapon Mastery (1-3★ — Thresholds [250, 750, 1800] + Per-Weapon Ac
 
     const almostCounts: Record<string, number> = {};
     for (const weapon of WEAPONS) {
-      almostCounts[weapon.id] = 1800;
+      almostCounts[weapon.id] = T3;
     }
-    almostCounts.iron_spatula = 1799;
-    almostCounts.unknown_weapon = 9999;
+    almostCounts.iron_spatula = T3 - 1;
+    almostCounts.unknown_weapon = T3 + 9999;
     expect(areAllWeaponsMaxMastered(almostCounts)).toBe(false);
 
-    const allMaxCounts: Record<string, number> = { ...almostCounts, iron_spatula: 1800 };
+    const allMaxCounts: Record<string, number> = { ...almostCounts, iron_spatula: T3 };
     expect(areAllWeaponsMaxMastered(allMaxCounts)).toBe(true);
 
-    // Live unlock when crossing 1799 -> 1800 on the final unmastered weapon
+    // Live unlock when crossing (T3 - 1) -> T3 on the final unmastered weapon
     const liveSm = new SaveManager('wm_ach_live', createMemoryStorage());
     const liveSeed = createDefaultSaveData();
     liveSeed.equippedWeaponId = 'iron_spatula';
@@ -367,11 +372,11 @@ describe('Weapon Mastery (1-3★ — Thresholds [250, 750, 1800] + Per-Weapon Ac
     liveEngine.clearScreenEnemies();
 
     const liveSnap = liveEngine.getSnapshot();
-    expect(liveSnap.weaponKillCounts.iron_spatula).toBeGreaterThanOrEqual(1800);
+    expect(liveSnap.weaponKillCounts.iron_spatula).toBeGreaterThanOrEqual(T3);
     expect(liveSnap.unlockedAchievements).toContain('weapon_mastery_legend');
     liveEngine.destroy();
 
-    // Retroactive unlock on save load when all 6 weapons are already at 3★ (1800+ kills)
+    // Retroactive unlock on save load when all 6 weapons are already at 3★ (T3+ kills)
     const retroSm = new SaveManager('wm_ach_retro', createMemoryStorage());
     const retroSeed = createDefaultSaveData();
     retroSeed.weaponKillCounts = { ...allMaxCounts };

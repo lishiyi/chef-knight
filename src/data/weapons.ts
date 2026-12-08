@@ -458,7 +458,7 @@ export function computeUnlockedWeaponIds(
   return WEAPONS.filter((w) => unlockedSet.has(w.id)).map((w) => w.id);
 }
 
-export const WEAPON_MASTERY_THRESHOLDS = [250, 750, 1800] as const;
+export const WEAPON_MASTERY_THRESHOLDS = [1000, 3000, 7500] as const;
 export const WEAPON_MASTERY_BOSS_KILL_WEIGHT = 10;
 export const WEAPON_MASTERY_MAX_STARS = 3;
 export const WEAPON_MASTERY_MAX_TOTAL_STARS = WEAPONS.length * WEAPON_MASTERY_MAX_STARS;
@@ -527,7 +527,7 @@ export function getWeaponRefinementDropChance(missCount: number): number {
 
 /**
  * Computes permanent 1–3★ Weapon Mastery tier & progress for a single weapon
- * based on weighted kill count while equipped (enemy = +1, boss = +10; thresholds 250 / 750 / 1800).
+ * based on weighted kill count while equipped (enemy = +1, boss = +10; thresholds 1000 / 3000 / 7500).
  */
 export function getWeaponMastery(kills: number): WeaponMasteryInfo {
   const safeKills = Math.max(0, Math.floor(Number.isFinite(kills) ? kills : 0));
