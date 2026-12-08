@@ -236,6 +236,15 @@ export function ResultScreen({
           >
             {meta.badge}
           </span>
+          {summary?.difficulty === 'spicy' && (
+            <span
+              data-testid="result-difficulty-badge"
+              title={t(locale, 'difficulty_spicy_tooltip')}
+              className="rounded-full border-2 border-[#7c2d12] bg-gradient-to-r from-orange-500 to-rose-600 px-2.5 py-0.5 text-xs font-black text-white shadow-sm"
+            >
+              {t(locale, 'difficulty_spicy_badge')}
+            </span>
+          )}
           {(summary?.newClearTimeRecord || summary?.newKillsRecord) && (
             <span
               data-testid="result-new-record-badge"

@@ -44,6 +44,7 @@ import {
   NEUTRAL_BLESSING_MODIFIERS,
   RECIPES_BY_ID,
   type RecipeDef,
+  resolveDungeonDifficulty,
   SIGNATURE_SKILLS_BY_ID,
   type SignatureSkillId,
   SKILL_MECHANIC_CONSTANTS,
@@ -738,7 +739,9 @@ export class GameEngine {
   goToScene(target: GameSceneState, difficulty?: DungeonDifficulty): boolean {
     const prevScene = this.sceneMachine.state;
     if (target === 'dungeon') {
-      this.resetRun(this.saveData.selectedBiomeId, difficulty ?? DEFAULT_DUNGEON_DIFFICULTY);
+      const resolvedDifficulty =
+        difficulty ?? resolveDungeonDifficulty(this.saveData.preferredDifficulty);
+      this.resetRun(this.saveData.selectedBiomeId, resolvedDifficulty);
       this.runState.active = true;
     } else if (this.sceneMachine.state === 'dungeon' && target === 'kitchen') {
       if ((this.runState.bigChestOpened || this.runState.bossDefeated) && !this.runState.settled) {
@@ -931,6 +934,17 @@ export class GameEngine {
       return false;
     }
     return this.goToScene('dungeon', difficulty);
+  }
+
+  /** Persists the player's preferred dungeon difficulty and flushes snapshot immediately. */
+  setPreferredDifficulty(difficulty: DungeonDifficulty): void {
+    if (this.saveData.preferredDifficulty === difficulty) {
+      return;
+    }
+    this.saveData.preferredDifficulty = difficulty;
+    this.saveManager.save(this.saveData);
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
   }
 
   /** Records that the daily featured weapon switch prompt has been shown on the current businessDay. */

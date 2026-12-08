@@ -133,7 +133,13 @@ export type TranslationKey =
   | 'result_damage_signature'
   | 'result_damage_blessing'
   | 'result_damage_other'
-  | 'result_damage_mvp';
+  | 'result_damage_mvp'
+  | 'difficulty_relaxed_label'
+  | 'difficulty_spicy_label'
+  | 'difficulty_spicy_badge'
+  | 'difficulty_relaxed_tooltip'
+  | 'difficulty_spicy_tooltip'
+  | 'difficulty_spicy_cleared_title';
 
 const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
   zh: {
@@ -267,6 +273,13 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     result_damage_blessing: '祝福',
     result_damage_other: '其他',
     result_damage_mvp: 'MVP',
+    difficulty_relaxed_label: '标准',
+    difficulty_spicy_label: '🔥 猛火',
+    difficulty_spicy_badge: '🔥 猛火',
+    difficulty_relaxed_tooltip: '标准模式：轻松采材，机关与 Boss 保持经典节奏',
+    difficulty_spicy_tooltip:
+      '猛火模式：机关更频更广、Boss 弹幕增强、受击无敌缩短，奖励绿宝石 +35%、食材 +25%、兵器精通 +50%',
+    difficulty_spicy_cleared_title: '已在猛火模式通关',
   },
   en: {
     app_subtitle: 'DUNGEON CHEF',
@@ -400,6 +413,13 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     result_damage_blessing: 'Blessings',
     result_damage_other: 'Other',
     result_damage_mvp: 'MVP',
+    difficulty_relaxed_label: 'Standard',
+    difficulty_spicy_label: '🔥 Spicy',
+    difficulty_spicy_badge: '🔥 Spicy',
+    difficulty_relaxed_tooltip: 'Standard Mode: classic trap & Boss cadence for relaxed foraging',
+    difficulty_spicy_tooltip:
+      'Spicy Mode: faster/wider traps, denser Boss volleys, shorter i-frames; +35% Green Gems, +25% Ingredients, +50% Weapon Mastery',
+    difficulty_spicy_cleared_title: 'Cleared on Spicy Mode',
   },
 };
 

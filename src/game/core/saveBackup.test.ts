@@ -228,4 +228,33 @@ describe('SaveManager rolling backup & export/import', () => {
     expect(res).toEqual({ ok: true });
     expect(mgr.load().currencies.gold).toBe(888);
   });
+
+  it('preserves preferredDifficulty and spicyClearedBiomes across backup round-trip and sanitizes invalid values', () => {
+    const { storage } = createMemoryStorage();
+    const sourceMgr = new SaveManager('ck_diff_src', storage);
+    const save = createDefaultSaveData();
+    save.preferredDifficulty = 'spicy';
+    save.spicyClearedBiomes = ['fungal_foyer', 'seafood_sewers'];
+    sourceMgr.save(save);
+
+    const exported = sourceMgr.exportSaveString();
+    const target = createMemoryStorage();
+    const targetMgr = new SaveManager('ck_diff_dst', target.storage);
+    expect(targetMgr.importSaveString(exported)).toEqual({ ok: true });
+
+    const loaded = targetMgr.load();
+    expect(loaded.preferredDifficulty).toBe('spicy');
+    expect(loaded.spicyClearedBiomes).toEqual(['fungal_foyer', 'seafood_sewers']);
+
+    // Invalid preferredDifficulty falls back to null; unknown/duplicate biomes are filtered & deduplicated
+    const dirty = {
+      ...createDefaultSaveData(),
+      preferredDifficulty: 'nightmare',
+      spicyClearedBiomes: ['fungal_foyer', 'unknown_biome', 'fungal_foyer', 123],
+    };
+    target.store.set('ck_diff_dst', JSON.stringify(dirty));
+    const sanitized = targetMgr.load();
+    expect(sanitized.preferredDifficulty).toBeNull();
+    expect(sanitized.spicyClearedBiomes).toEqual(['fungal_foyer']);
+  });
 });

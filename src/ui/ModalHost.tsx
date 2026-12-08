@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback } from 'react';
-import type { BiomeId, BlessingId, WeaponId } from '@/data';
+import type { BiomeId, BlessingId, DungeonDifficulty, WeaponId } from '@/data';
 import type { GameEngine, KeyBindings, ReadonlyGameSnapshot, SaveSettings } from '@/game/core';
 import type { AppUpdateState } from '@/ui/useAppUpdateCheck';
 import type { DeviceViewportState } from '@/ui/useDeviceViewport';
@@ -92,6 +92,10 @@ export function ModalHost({
     (biomeId: BiomeId) => engine.enterBiomeDungeon(biomeId),
     [engine],
   );
+  const handleSelectDifficulty = useCallback(
+    (difficulty: DungeonDifficulty) => engine.setPreferredDifficulty(difficulty),
+    [engine],
+  );
   const handleMarkFeaturedWeaponPrompted = useCallback(
     () => engine.markDailyFeaturedWeaponPrompted(),
     [engine],
@@ -181,6 +185,7 @@ export function ModalHost({
           open
           snapshot={snapshot}
           onEnterBiome={handleEnterBiome}
+          onSelectDifficulty={handleSelectDifficulty}
           onEquipWeapon={handleEquipWeapon}
           onMarkFeaturedWeaponPrompted={handleMarkFeaturedWeaponPrompted}
           onDisableFeaturedWeaponPrompt={handleDisableFeaturedWeaponPrompt}

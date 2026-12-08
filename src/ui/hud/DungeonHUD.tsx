@@ -166,6 +166,17 @@ export const DungeonHUD = memo(function DungeonHUD({
               isCompactLandscape ? 'gap-1.5' : 'gap-2'
             }`}
           >
+            {snapshot.run.difficulty === 'spicy' && (
+              <span
+                data-testid="hud-difficulty-badge"
+                title={t(locale, 'difficulty_spicy_tooltip')}
+                className={`flex shrink-0 items-center whitespace-nowrap rounded-xl border-2 border-[#2b180c] bg-gradient-to-r from-orange-500 to-rose-600 font-black text-white shadow-sm ${
+                  isCompactLandscape ? 'h-8 px-2 text-[11px]' : 'px-2.5 py-1 text-xs'
+                }`}
+              >
+                {t(locale, 'difficulty_spicy_badge')}
+              </span>
+            )}
             <div
               data-testid="hud-kills"
               className={`flex shrink-0 items-center whitespace-nowrap rounded-xl border-2 border-[#2b180c] bg-[#1e1513]/90 ${

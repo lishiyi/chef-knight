@@ -8,6 +8,7 @@ import type {
   ControlMode,
   CurrencyType,
   DataValidationResult,
+  DungeonDifficulty,
   GourmetCriticReward,
   Locale,
   OfferedBlessing,
@@ -171,6 +172,7 @@ export interface RunDamageBreakdown {
 
 export interface RunSummarySnapshot {
   readonly biomeId: BiomeId;
+  readonly difficulty: DungeonDifficulty;
   readonly reachedLayer: 1 | 2 | 3 | 4;
   readonly reason: RunEndReason;
   readonly enemiesDefeated: number;
@@ -190,6 +192,7 @@ export interface RunSummarySnapshot {
 export interface RunLiveSnapshot {
   readonly active: boolean;
   readonly biomeId: BiomeId;
+  readonly difficulty: DungeonDifficulty;
   readonly layerIndex: 1 | 2 | 3 | 4;
   readonly timeRemainingSec: number;
   readonly durationSec: number;
@@ -338,6 +341,8 @@ export interface ReadonlyGameSnapshot {
   readonly cookedDishes: Readonly<Record<string, number>>;
   readonly unlockedBiomes: readonly BiomeId[];
   readonly clearedBiomes: readonly BiomeId[];
+  readonly preferredDifficulty: DungeonDifficulty;
+  readonly spicyClearedBiomes: readonly BiomeId[];
   readonly unlockedRecipes: readonly string[];
   readonly unlockedSignatureSkills: readonly SignatureSkillId[];
   readonly skillLevels: Readonly<Record<string, number>>;

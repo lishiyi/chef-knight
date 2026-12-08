@@ -10,11 +10,13 @@ import {
 import {
   type AchievementId,
   BIOME_BOSS_BY_BIOME,
+  BIOMES_BY_ID,
   type BiomeId,
   type ControlMode,
   type CurrencyType,
   computeUnlockedWeaponIds,
   DEFAULT_WEAPON_ID,
+  type DungeonDifficulty,
   type GourmetCriticSaveState,
   type GraphicsQuality,
   type Locale,
@@ -95,6 +97,10 @@ export interface SaveData {
   seasonedDishCount: number;
   unlockedBiomes: BiomeId[];
   clearedBiomes: BiomeId[];
+  /** Preferred dungeon difficulty; null follows DEFAULT_DUNGEON_DIFFICULTY. */
+  preferredDifficulty: DungeonDifficulty | null;
+  /** Biomes cleared (Layer 4 Boss victory) on 'spicy' difficulty. */
+  spicyClearedBiomes: BiomeId[];
   selectedBiomeId: BiomeId;
   unlockedRecipes: string[];
   selectedRecipeId: string;
@@ -218,6 +224,8 @@ export function createDefaultSaveData(): SaveData {
     seasonedDishCount: 0,
     unlockedBiomes: ['fungal_foyer'],
     clearedBiomes: [],
+    preferredDifficulty: null,
+    spicyClearedBiomes: [],
     selectedBiomeId: 'fungal_foyer',
     unlockedRecipes: starterRecipes.length > 0 ? starterRecipes : [defaultRecipeId],
     selectedRecipeId: defaultRecipeId,
@@ -1168,9 +1176,25 @@ export class SaveManager {
       }
     }
 
+    const preferredDifficulty: DungeonDifficulty | null =
+      current.preferredDifficulty === 'relaxed' || current.preferredDifficulty === 'spicy'
+        ? current.preferredDifficulty
+        : null;
+    const spicyClearedBiomes: BiomeId[] = Array.isArray(current.spicyClearedBiomes)
+      ? Array.from(
+          new Set(
+            current.spicyClearedBiomes.filter(
+              (id): id is BiomeId => typeof id === 'string' && BIOMES_BY_ID.has(id as BiomeId),
+            ),
+          ),
+        )
+      : [];
+
     const normalized: SaveData = {
       ...defaults,
       ...(current as unknown as SaveData),
+      preferredDifficulty,
+      spicyClearedBiomes,
       unlockedAchievements,
       carriedDishes,
       version: SAVE_SCHEMA_VERSION,

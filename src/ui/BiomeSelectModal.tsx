@@ -3,6 +3,7 @@ import {
   BIOMES,
   type BiomeId,
   CORE_SPRITES,
+  type DungeonDifficulty,
   ENEMIES,
   getBiomeBannerUrl,
   getEnemySpriteUrl,
@@ -12,6 +13,7 @@ import {
   getWeaponSpriteUrl,
   INGREDIENTS_BY_ID,
   RECIPES,
+  t,
   WEAPONS,
   type WeaponId,
 } from '@/data';
@@ -22,6 +24,7 @@ interface BiomeSelectModalProps {
   readonly open: boolean;
   readonly snapshot: ReadonlyGameSnapshot;
   readonly onEnterBiome: (biomeId: BiomeId) => void;
+  readonly onSelectDifficulty: (difficulty: DungeonDifficulty) => void;
   readonly onEquipWeapon: (weaponId: WeaponId) => void;
   readonly onMarkFeaturedWeaponPrompted: () => void;
   readonly onDisableFeaturedWeaponPrompt: () => void;
@@ -60,6 +63,7 @@ export function BiomeSelectModal({
   open,
   snapshot,
   onEnterBiome,
+  onSelectDifficulty,
   onEquipWeapon,
   onMarkFeaturedWeaponPrompted,
   onDisableFeaturedWeaponPrompt,
@@ -129,6 +133,39 @@ export function BiomeSelectModal({
             <h2 className="truncate text-sm font-black text-amber-200 sm:text-base">
               🗺️ 生态洞窟出征图
             </h2>
+            <fieldset
+              aria-label="地牢难度"
+              className="flex shrink-0 items-center rounded-lg border border-amber-300/40 bg-[#2a170c]/80 p-0.5 text-[11px] font-black"
+            >
+              <button
+                type="button"
+                data-testid="difficulty-toggle-relaxed"
+                aria-pressed={snapshot.preferredDifficulty === 'relaxed'}
+                title={t(snapshot.locale, 'difficulty_relaxed_tooltip')}
+                onClick={() => onSelectDifficulty('relaxed')}
+                className={`rounded-md px-2 py-0.5 transition ${
+                  snapshot.preferredDifficulty === 'relaxed'
+                    ? 'bg-amber-300 text-[#2b1507] shadow-sm'
+                    : 'text-amber-100/80 hover:text-amber-100'
+                }`}
+              >
+                {t(snapshot.locale, 'difficulty_relaxed_label')}
+              </button>
+              <button
+                type="button"
+                data-testid="difficulty-toggle-spicy"
+                aria-pressed={snapshot.preferredDifficulty === 'spicy'}
+                title={t(snapshot.locale, 'difficulty_spicy_tooltip')}
+                onClick={() => onSelectDifficulty('spicy')}
+                className={`rounded-md px-2 py-0.5 transition ${
+                  snapshot.preferredDifficulty === 'spicy'
+                    ? 'bg-gradient-to-r from-orange-500 to-rose-600 text-white shadow-sm'
+                    : 'text-amber-100/80 hover:text-amber-100'
+                }`}
+              >
+                {t(snapshot.locale, 'difficulty_spicy_label')}
+              </button>
+            </fieldset>
           </div>
 
           {/* Header-merged Quick-Equip Weapon Strip (reclaims vertical height on mobile landscape) */}
@@ -224,6 +261,7 @@ export function BiomeSelectModal({
             {BIOMES.map((biome) => {
               const isUnlocked = snapshot.unlockedBiomes.includes(biome.id);
               const isCleared = snapshot.clearedBiomes.includes(biome.id);
+              const isSpicyCleared = snapshot.spicyClearedBiomes.includes(biome.id);
               const isSelected = snapshot.selectedBiomeId === biome.id;
               const biomeEnemies = ENEMIES.filter((e) => e.biomeId === biome.id);
               const biomeRecipes = RECIPES.filter((r) => r.biomeId === biome.id);
@@ -254,6 +292,15 @@ export function BiomeSelectModal({
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-[#1f120a]/88 via-[#1f120a]/15 to-transparent" />
                     <div className="absolute top-1.5 right-2 flex items-center gap-1.5">
+                      {isSpicyCleared && (
+                        <span
+                          data-testid={`biome-spicy-badge-${biome.id}`}
+                          title={t(snapshot.locale, 'difficulty_spicy_cleared_title')}
+                          className="rounded-full border border-[#2b180c] bg-gradient-to-r from-orange-500 to-rose-600 px-1.5 py-0.5 text-[10px] font-black text-white shadow-sm"
+                        >
+                          🔥
+                        </span>
+                      )}
                       {isCleared && (
                         <span className="rounded-full border border-[#2b180c] bg-amber-400 px-2 py-0.5 text-[10px] font-black text-[#2b1507]">
                           👑 已通关

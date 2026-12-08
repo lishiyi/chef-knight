@@ -870,6 +870,12 @@ export class DungeonSessionController {
         this.ctx.saveData.clearedBiomes.push(biome.id);
         biomeProgressionChanged = true;
       }
+      if (
+        this.ctx.runState.difficulty === 'spicy' &&
+        !this.ctx.saveData.spicyClearedBiomes.includes(biome.id)
+      ) {
+        this.ctx.saveData.spicyClearedBiomes.push(biome.id);
+      }
       const nextBiome = BIOMES.find((b) => b.unlockByClearingBiome === biome.id);
       if (nextBiome && !this.ctx.saveData.unlockedBiomes.includes(nextBiome.id)) {
         this.ctx.saveData.unlockedBiomes.push(nextBiome.id);
@@ -935,6 +941,7 @@ export class DungeonSessionController {
 
     this.ctx.lastRunSummary = {
       biomeId: this.ctx.runState.biomeId,
+      difficulty: this.ctx.runState.difficulty,
       reachedLayer: this.ctx.runState.layerIndex,
       reason: finalReason,
       enemiesDefeated: this.ctx.runState.enemiesDefeated,
