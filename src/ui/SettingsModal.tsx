@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { type ControlMode, type Locale, t } from '@/data';
+import { type ControlMode, type DungeonDifficulty, type Locale, t } from '@/data';
 import {
   getGamepadGlyphs,
   type KeyBindings,
@@ -20,6 +20,7 @@ interface SettingsModalProps {
   readonly onCheckUpdate?: () => void;
   readonly onApplyUpdate?: () => void;
   readonly onUpdateSettings: (patch: Partial<SaveSettings>) => void;
+  readonly onSelectDifficulty: (difficulty: DungeonDifficulty) => void;
   readonly onSetKeyBinding: (action: keyof KeyBindings, code: string) => void;
   readonly onResetKeyBindings: () => void;
   readonly onExportSave: () => string;
@@ -61,6 +62,7 @@ export const SettingsModal = memo(function SettingsModal({
   onCheckUpdate,
   onApplyUpdate,
   onUpdateSettings,
+  onSelectDifficulty,
   onSetKeyBinding,
   onResetKeyBindings,
   onExportSave,
@@ -197,6 +199,62 @@ export const SettingsModal = memo(function SettingsModal({
                 ))}
               </div>
             </div>
+          </section>
+
+          {/* Dungeon Difficulty */}
+          <section
+            data-testid="settings-difficulty-section"
+            className="ck-parchment-card space-y-2 rounded-2xl p-3.5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-black text-[#2b1507]">
+                ⚔️ {t(locale, 'settings_difficulty')}
+              </span>
+              <fieldset
+                aria-label={t(locale, 'settings_difficulty')}
+                className="flex shrink-0 items-center rounded-xl border border-[#b0895c] bg-[#2a170c]/85 p-0.5 text-xs font-black"
+              >
+                <button
+                  type="button"
+                  data-testid="settings-difficulty-spicy"
+                  aria-pressed={snapshot.preferredDifficulty === 'spicy'}
+                  onClick={() => onSelectDifficulty('spicy')}
+                  className={`rounded-lg px-3 py-1 transition ${
+                    snapshot.preferredDifficulty === 'spicy'
+                      ? 'bg-amber-300 text-[#2b1507] shadow-sm'
+                      : 'text-amber-100/80 hover:text-amber-100'
+                  }`}
+                >
+                  {t(locale, 'difficulty_spicy_label')}
+                </button>
+                <button
+                  type="button"
+                  data-testid="settings-difficulty-relaxed"
+                  aria-pressed={snapshot.preferredDifficulty === 'relaxed'}
+                  onClick={() => onSelectDifficulty('relaxed')}
+                  className={`rounded-lg px-3 py-1 transition ${
+                    snapshot.preferredDifficulty === 'relaxed'
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'text-amber-100/80 hover:text-amber-100'
+                  }`}
+                >
+                  {t(locale, 'difficulty_relaxed_label')}
+                </button>
+              </fieldset>
+            </div>
+            <p className="text-[11px] font-medium text-[#6b4226]">
+              {snapshot.preferredDifficulty === 'relaxed'
+                ? t(locale, 'difficulty_relaxed_tooltip')
+                : t(locale, 'difficulty_spicy_tooltip')}
+            </p>
+            {snapshot.scene === 'dungeon' && (
+              <p
+                data-testid="settings-difficulty-next-run-hint"
+                className="rounded-lg border border-amber-400/70 bg-amber-100/80 px-2.5 py-1 text-[11px] font-bold text-amber-900"
+              >
+                ⏳ {t(locale, 'settings_difficulty_next_run_hint')}
+              </p>
+            )}
           </section>
 
           {/* Audio & Volume Sliders */}

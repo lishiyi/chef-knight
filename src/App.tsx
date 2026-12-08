@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CANVAS_HEIGHT, CANVAS_WIDTH } from '@/config/constants';
-import type { BiomeId, ControlMode } from '@/data';
+import type { BiomeId, ControlMode, DungeonDifficulty } from '@/data';
 import { isDebugModeEnabled } from '@/debug/debugGate';
 import {
   crashReporter,
@@ -317,6 +317,10 @@ export function App() {
     (enabled: boolean) => engine.setAutoAttack(enabled),
     [engine],
   );
+  const handleSelectDifficulty = useCallback(
+    (difficulty: DungeonDifficulty) => engine.setPreferredDifficulty(difficulty),
+    [engine],
+  );
   const handleToggleMuted = useCallback(
     () => engine.setMuted(!engine.getSnapshot().muted),
     [engine],
@@ -431,6 +435,7 @@ export function App() {
               snapshot={snapshot}
               isTouchDevice={viewport.isTouchDevice}
               onReturnToKitchen={() => engine.goToScene('kitchen')}
+              onSelectDifficulty={handleSelectDifficulty}
               onTallyTick={() => engine.sound.play('coin', { volumeScale: 0.42 })}
             />
           </Suspense>

@@ -393,6 +393,7 @@ describe('Between-Layer Temporary Stove Blessings & Layer 4 Biome Mini-Bosses', 
       godMode: false,
       oneHitKill: false,
       dropRateMult: 1,
+      difficulty: 'relaxed',
       callbacks: noopCallbacks,
     });
     expect(combat.enemyProjectiles).toHaveLength(6);

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   BIOMES_BY_ID,
   CORE_SPRITES,
+  type DungeonDifficulty,
   formatNumber,
   getBiomeBannerUrl,
   getCurrencySpriteUrl,
@@ -19,6 +20,7 @@ interface ResultScreenProps {
   readonly snapshot: ReadonlyGameSnapshot;
   readonly isTouchDevice?: boolean;
   readonly onReturnToKitchen: () => void;
+  readonly onSelectDifficulty?: (difficulty: DungeonDifficulty) => void;
   readonly onTallyTick?: () => void;
 }
 
@@ -101,6 +103,7 @@ export function ResultScreen({
   snapshot,
   isTouchDevice = false,
   onReturnToKitchen,
+  onSelectDifficulty,
   onTallyTick,
 }: ResultScreenProps) {
   const locale = snapshot.locale;
@@ -236,13 +239,13 @@ export function ResultScreen({
           >
             {meta.badge}
           </span>
-          {summary?.difficulty === 'spicy' && (
+          {summary?.difficulty === 'relaxed' && (
             <span
               data-testid="result-difficulty-badge"
-              title={t(locale, 'difficulty_spicy_tooltip')}
-              className="rounded-full border-2 border-[#7c2d12] bg-gradient-to-r from-orange-500 to-rose-600 px-2.5 py-0.5 text-xs font-black text-white shadow-sm"
+              title={t(locale, 'difficulty_relaxed_tooltip')}
+              className="rounded-full border-2 border-emerald-900 bg-emerald-600 px-2.5 py-0.5 text-xs font-black text-white shadow-sm"
             >
-              {t(locale, 'difficulty_spicy_badge')}
+              {t(locale, 'difficulty_relaxed_badge')}
             </span>
           )}
           {(summary?.newClearTimeRecord || summary?.newKillsRecord) && (
@@ -454,6 +457,48 @@ export function ResultScreen({
                 </div>
               </div>
             )}
+
+            {summary.reason === 'player_ko' &&
+              summary.difficulty === 'spicy' &&
+              onSelectDifficulty && (
+                <div
+                  data-testid="result-casual-guidance"
+                  className="rounded-2xl border border-emerald-600/45 bg-emerald-50/90 px-3 py-2 text-left text-[11px] text-emerald-950"
+                >
+                  {snapshot.preferredDifficulty !== 'relaxed' ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="min-w-0 flex-1 leading-snug font-bold">
+                        {t(locale, 'result_defeated_casual_hint')}
+                      </span>
+                      <button
+                        type="button"
+                        data-testid="result-switch-casual-btn"
+                        onClick={() => onSelectDifficulty('relaxed')}
+                        className="shrink-0 rounded-xl border border-emerald-800/70 bg-emerald-600 px-2.5 py-1 text-[11px] font-black text-white shadow-sm transition hover:bg-emerald-700"
+                      >
+                        {t(locale, 'result_defeated_switch_casual_btn')}
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span
+                        data-testid="result-switched-casual-state"
+                        className="min-w-0 flex-1 leading-snug font-black text-emerald-800"
+                      >
+                        {t(locale, 'result_defeated_switched_casual')}
+                      </span>
+                      <button
+                        type="button"
+                        data-testid="result-undo-standard-btn"
+                        onClick={() => onSelectDifficulty('spicy')}
+                        className="shrink-0 rounded-lg border border-emerald-700/40 bg-white/80 px-2 py-0.5 text-[10.5px] font-bold text-emerald-900 transition hover:bg-emerald-100"
+                      >
+                        {t(locale, 'result_defeated_undo_standard_btn')}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
           </div>
         )}
       </div>

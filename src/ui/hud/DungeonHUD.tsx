@@ -167,15 +167,15 @@ export const DungeonHUD = memo(function DungeonHUD({
             data-testid="dungeon-top-actions"
             className="flex max-w-full flex-nowrap items-center justify-end gap-1.5 overflow-x-auto"
           >
-            {snapshot.run.difficulty === 'spicy' && (
+            {snapshot.run.difficulty === 'relaxed' && (
               <span
                 data-testid="hud-difficulty-badge"
-                title={t(locale, 'difficulty_spicy_tooltip')}
-                className={`flex shrink-0 items-center whitespace-nowrap rounded-xl border-2 border-[#2b180c] bg-gradient-to-r from-orange-500 to-rose-600 font-black text-white shadow-sm ${
+                title={t(locale, 'difficulty_relaxed_tooltip')}
+                className={`flex shrink-0 items-center whitespace-nowrap rounded-xl border-2 border-[#2b180c] bg-emerald-700/90 font-black text-emerald-50 shadow-sm ${
                   isCompactLandscape ? 'h-8 px-2 text-[11px]' : 'h-9.5 px-3 text-[13px]'
                 }`}
               >
-                {t(locale, 'difficulty_spicy_badge')}
+                {t(locale, 'difficulty_relaxed_badge')}
               </span>
             )}
             <div

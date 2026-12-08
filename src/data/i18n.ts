@@ -137,9 +137,18 @@ export type TranslationKey =
   | 'difficulty_relaxed_label'
   | 'difficulty_spicy_label'
   | 'difficulty_spicy_badge'
+  | 'difficulty_relaxed_badge'
   | 'difficulty_relaxed_tooltip'
   | 'difficulty_spicy_tooltip'
   | 'difficulty_spicy_cleared_title'
+  | 'difficulty_relaxed_cleared_label'
+  | 'difficulty_relaxed_cleared_title'
+  | 'settings_difficulty'
+  | 'settings_difficulty_next_run_hint'
+  | 'result_defeated_casual_hint'
+  | 'result_defeated_switch_casual_btn'
+  | 'result_defeated_switched_casual'
+  | 'result_defeated_undo_standard_btn'
   | 'boss_enraged_badge';
 
 const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
@@ -274,13 +283,24 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     result_damage_blessing: '祝福',
     result_damage_other: '其他',
     result_damage_mvp: 'MVP',
-    difficulty_relaxed_label: '标准',
-    difficulty_spicy_label: '🔥 猛火',
-    difficulty_spicy_badge: '🔥 猛火',
-    difficulty_relaxed_tooltip: '标准模式：轻松采材，机关与 Boss 保持经典节奏',
+    difficulty_relaxed_label: '🌿 休闲',
+    difficulty_spicy_label: '标准',
+    difficulty_spicy_badge: '标准',
+    difficulty_relaxed_badge: '🌿 休闲',
+    difficulty_relaxed_tooltip:
+      '休闲模式：缓和机关与 Boss 节奏、精英不反击、受击无敌更长，轻松采材（全收益 100%）',
     difficulty_spicy_tooltip:
-      '猛火模式：机关更频更广、Boss 弹幕增强、受击无敌缩短，奖励绿宝石 +35%、食材 +25%、兵器精通 +50%',
-    difficulty_spicy_cleared_title: '已在猛火模式通关',
+      '标准模式：完整机关、黄金精英反击与 Boss 狂暴二阶段体验（全收益 100%）',
+    difficulty_spicy_cleared_title: '已在标准模式通关',
+    difficulty_relaxed_cleared_label: '🌿 休闲通关',
+    difficulty_relaxed_cleared_title: '已在休闲模式通关（在标准模式击败头领可升级为 👑 已通关）',
+    settings_difficulty: '地牢难度',
+    settings_difficulty_next_run_hint: '当前地牢进行中，切换难度将在下次进入地牢时生效。',
+    result_defeated_casual_hint:
+      '觉得战斗偏紧张？可切至 🌿 休闲模式（全收益 100%，随时可在设置切回）',
+    result_defeated_switch_casual_btn: '切换至 🌿 休闲',
+    result_defeated_switched_casual: '✓ 已切换至 🌿 休闲模式，下次进入地牢生效',
+    result_defeated_undo_standard_btn: '切回标准',
     boss_enraged_badge: '🔥 狂暴',
   },
   en: {
@@ -415,13 +435,26 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     result_damage_blessing: 'Blessings',
     result_damage_other: 'Other',
     result_damage_mvp: 'MVP',
-    difficulty_relaxed_label: 'Standard',
-    difficulty_spicy_label: '🔥 Spicy',
-    difficulty_spicy_badge: '🔥 Spicy',
-    difficulty_relaxed_tooltip: 'Standard Mode: classic trap & Boss cadence for relaxed foraging',
+    difficulty_relaxed_label: '🌿 Casual',
+    difficulty_spicy_label: 'Standard',
+    difficulty_spicy_badge: 'Standard',
+    difficulty_relaxed_badge: '🌿 Casual',
+    difficulty_relaxed_tooltip:
+      'Casual Mode: gentler traps & Boss pace, passive elites, longer i-frames for relaxed foraging (100% rewards)',
     difficulty_spicy_tooltip:
-      'Spicy Mode: faster/wider traps, denser Boss volleys, shorter i-frames; +35% Green Gems, +25% Ingredients, +50% Weapon Mastery',
-    difficulty_spicy_cleared_title: 'Cleared on Spicy Mode',
+      'Standard Mode: full trap cadence, Golden Elite counterattacks & Boss Enraged Phase 2 (100% rewards)',
+    difficulty_spicy_cleared_title: 'Cleared on Standard Mode',
+    difficulty_relaxed_cleared_label: '🌿 Casual Clear',
+    difficulty_relaxed_cleared_title:
+      'Cleared on Casual Mode (defeat Boss on Standard Mode to earn 👑 Cleared)',
+    settings_difficulty: 'Dungeon Difficulty',
+    settings_difficulty_next_run_hint:
+      'Run in progress — difficulty change takes effect on your next dungeon run.',
+    result_defeated_casual_hint:
+      'Combat feeling intense? Switch to 🌿 Casual Mode (100% rewards, reversible anytime in Settings).',
+    result_defeated_switch_casual_btn: 'Switch to 🌿 Casual',
+    result_defeated_switched_casual: '✓ Switched to 🌿 Casual Mode — active on your next run',
+    result_defeated_undo_standard_btn: 'Undo',
     boss_enraged_badge: '🔥 Enraged',
   },
 };

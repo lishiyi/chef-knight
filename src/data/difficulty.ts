@@ -10,7 +10,7 @@
 
 export type DungeonDifficulty = 'relaxed' | 'spicy';
 
-export const DEFAULT_DUNGEON_DIFFICULTY: DungeonDifficulty = 'relaxed';
+export const DEFAULT_DUNGEON_DIFFICULTY: DungeonDifficulty = 'spicy';
 
 export interface DungeonDifficultyConfig {
   readonly id: DungeonDifficulty;
@@ -123,9 +123,9 @@ export const DUNGEON_DIFFICULTY_CONFIG: Readonly<
     eliteShotCooldownSec: 2.1,
     playerIframesMult: 0.7,
     playerIframesMinSec: 0.4,
-    coinRewardMult: 1.35,
-    ingredientDropMult: 1.25,
-    weaponMasteryMult: 1.5,
+    coinRewardMult: 1.0,
+    ingredientDropMult: 1.0,
+    weaponMasteryMult: 1.0,
   },
 };
 

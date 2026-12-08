@@ -229,6 +229,7 @@ export function ModalHost({
           onCheckUpdate={handleCheckUpdate}
           onApplyUpdate={handleApplyUpdate}
           onUpdateSettings={handleUpdateSettings}
+          onSelectDifficulty={handleSelectDifficulty}
           onSetKeyBinding={handleSetKeyBinding}
           onResetKeyBindings={handleResetKeyBindings}
           onExportSave={handleExportSave}

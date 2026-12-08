@@ -137,9 +137,10 @@ afterEach(() => {
 });
 
 describe('Dungeon Difficulty Config & Mechanics (Session 1A)', () => {
-  it('resolves default difficulty and enforces 1.0 parity for relaxed', () => {
-    expect(resolveDungeonDifficulty(null)).toBe(DEFAULT_DUNGEON_DIFFICULTY);
-    expect(resolveDungeonDifficulty(undefined)).toBe(DEFAULT_DUNGEON_DIFFICULTY);
+  it('resolves default difficulty to spicy and enforces 1.0 reward parity across both modes', () => {
+    expect(DEFAULT_DUNGEON_DIFFICULTY).toBe('spicy');
+    expect(resolveDungeonDifficulty(null)).toBe('spicy');
+    expect(resolveDungeonDifficulty(undefined)).toBe('spicy');
     expect(resolveDungeonDifficulty('relaxed')).toBe('relaxed');
     expect(resolveDungeonDifficulty('spicy')).toBe('spicy');
 
@@ -162,9 +163,9 @@ describe('Dungeon Difficulty Config & Mechanics (Session 1A)', () => {
     expect(spicy.bossCooldownMult).toBeLessThan(1);
     expect(spicy.bossProjectileCountMult).toBeGreaterThan(1);
     expect(spicy.playerIframesMult).toBeLessThan(1);
-    expect(spicy.coinRewardMult).toBeGreaterThan(1);
-    expect(spicy.ingredientDropMult).toBeGreaterThan(1);
-    expect(spicy.weaponMasteryMult).toBeGreaterThan(1);
+    expect(spicy.coinRewardMult).toBe(1);
+    expect(spicy.ingredientDropMult).toBe(1);
+    expect(spicy.weaponMasteryMult).toBe(1);
   });
 
   it('scales trap radius, telegraph (with floor), and cooldown (with floor) in spicy while keeping relaxed 1:1', () => {
@@ -685,30 +686,37 @@ describe('Dungeon Difficulty Config & Mechanics (Session 1A)', () => {
 });
 
 describe('Dungeon Difficulty Persistence, Snapshots & Spicy Clears (Session 1B)', () => {
-  it('defaults preferredDifficulty to null, resolves to DEFAULT_DUNGEON_DIFFICULTY, and persists across reload', () => {
+  it('defaults preferredDifficulty to null (resolving to spicy), persists relaxed across reload, and restores spicy', () => {
     const storage = createMemoryStorage();
     const saveManager = new SaveManager('chef_knight_diff_persist', storage);
     const engine1 = new GameEngine(saveManager);
     engine1.goToScene('kitchen');
 
     expect(createDefaultSaveData().preferredDifficulty).toBeNull();
-    expect(engine1.getSnapshot().preferredDifficulty).toBe(DEFAULT_DUNGEON_DIFFICULTY);
+    expect(engine1.getSnapshot().preferredDifficulty).toBe('spicy');
     expect(engine1.getSnapshot().spicyClearedBiomes).toEqual([]);
 
     engine1.enterBiomeDungeon('fungal_foyer');
-    expect(engine1.getSnapshot().run.difficulty).toBe(DEFAULT_DUNGEON_DIFFICULTY);
+    expect(engine1.getSnapshot().run.difficulty).toBe('spicy');
 
     engine1.goToScene('kitchen');
-    engine1.setPreferredDifficulty('spicy');
-    expect(engine1.getSnapshot().preferredDifficulty).toBe('spicy');
+    engine1.setPreferredDifficulty('relaxed');
+    expect(engine1.getSnapshot().preferredDifficulty).toBe('relaxed');
 
     // Reload a fresh engine instance from the same storage
     const reloadedManager = new SaveManager('chef_knight_diff_persist', storage);
     const engine2 = new GameEngine(reloadedManager);
     engine2.goToScene('kitchen');
-    expect(engine2.getSnapshot().preferredDifficulty).toBe('spicy');
+    expect(engine2.getSnapshot().preferredDifficulty).toBe('relaxed');
 
     // Entering dungeon without explicit override uses persisted preferredDifficulty
+    engine2.enterBiomeDungeon('fungal_foyer');
+    expect(engine2.getSnapshot().run.difficulty).toBe('relaxed');
+
+    // Switching back to spicy restores Standard and applies on next run
+    engine2.goToScene('kitchen');
+    engine2.setPreferredDifficulty('spicy');
+    expect(engine2.getSnapshot().preferredDifficulty).toBe('spicy');
     engine2.enterBiomeDungeon('fungal_foyer');
     expect(engine2.getSnapshot().run.difficulty).toBe('spicy');
   });
