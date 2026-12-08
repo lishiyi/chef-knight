@@ -263,14 +263,14 @@ export const ENEMIES: readonly EnemyDef[] = [
     isThemeSupplement: true,
   },
 
-  // === Biome 5: Sizzling Volcano (1000–1520 HP · cozy wander + opt-in animations) ===
+  // === Biome 5: Sizzling Volcano (1060–1610 HP · cozy wander + opt-in animations) ===
   {
     id: 'chili_imp',
     name: 'Chili Imp',
     nameZh: '赤焰辣椒妖',
     biomeId: 'sizzling_volcano',
     tierInBiome: 1,
-    maxHp: 1000,
+    maxHp: 1060,
     moveSpeed: 64,
     contactDamage: 0,
     radius: 20,
@@ -286,7 +286,7 @@ export const ENEMIES: readonly EnemyDef[] = [
     nameZh: '熔岩炙烤牛排怪',
     biomeId: 'sizzling_volcano',
     tierInBiome: 2,
-    maxHp: 1250,
+    maxHp: 1330,
     moveSpeed: 44,
     contactDamage: 0,
     radius: 24,
@@ -302,7 +302,7 @@ export const ENEMIES: readonly EnemyDef[] = [
     nameZh: '余烬火龙仔',
     biomeId: 'sizzling_volcano',
     tierInBiome: 3,
-    maxHp: 1520,
+    maxHp: 1610,
     moveSpeed: 56,
     contactDamage: 0,
     radius: 23,
@@ -313,14 +313,14 @@ export const ENEMIES: readonly EnemyDef[] = [
     anim: { style: 'hover_flap' },
   },
 
-  // === Biome 6: Frostbite Freezer (2050–3100 HP · cozy wander + opt-in animations) ===
+  // === Biome 6: Frostbite Freezer (2180–3280 HP · cozy wander + opt-in animations) ===
   {
     id: 'ice_cube_slime',
     name: 'Ice Cube Slime',
     nameZh: '方冰块史莱姆',
     biomeId: 'frostbite_freezer',
     tierInBiome: 1,
-    maxHp: 2050,
+    maxHp: 2180,
     moveSpeed: 50,
     contactDamage: 0,
     radius: 21,
@@ -336,7 +336,7 @@ export const ENEMIES: readonly EnemyDef[] = [
     nameZh: '刨冰雪怪',
     biomeId: 'frostbite_freezer',
     tierInBiome: 2,
-    maxHp: 2550,
+    maxHp: 2700,
     moveSpeed: 40,
     contactDamage: 0,
     radius: 25,
@@ -352,7 +352,7 @@ export const ENEMIES: readonly EnemyDef[] = [
     nameZh: '极地冰鲑鱼',
     biomeId: 'frostbite_freezer',
     tierInBiome: 3,
-    maxHp: 3100,
+    maxHp: 3280,
     moveSpeed: 62,
     contactDamage: 0,
     radius: 23,
@@ -363,14 +363,14 @@ export const ENEMIES: readonly EnemyDef[] = [
     anim: { style: 'swim_glide', facesLeft: true },
   },
 
-  // === Biome 7: Amber Honey Cellar (3650–5400 HP · cozy wander + opt-in animations) ===
+  // === Biome 7: Amber Honey Cellar (3850–5700 HP · cozy wander + opt-in animations) ===
   {
     id: 'honey_bee_pup',
     name: 'Honey Bee Pup',
     nameZh: '蜜蜡蜂宝',
     biomeId: 'amber_honey_cellar',
     tierInBiome: 1,
-    maxHp: 3650,
+    maxHp: 3850,
     moveSpeed: 58,
     contactDamage: 0,
     radius: 21,
@@ -386,7 +386,7 @@ export const ENEMIES: readonly EnemyDef[] = [
     nameZh: '陈酿芝士怪',
     biomeId: 'amber_honey_cellar',
     tierInBiome: 2,
-    maxHp: 4500,
+    maxHp: 4750,
     moveSpeed: 46,
     contactDamage: 0,
     radius: 24,
@@ -402,7 +402,7 @@ export const ENEMIES: readonly EnemyDef[] = [
     nameZh: '橡木酒桶精',
     biomeId: 'amber_honey_cellar',
     tierInBiome: 3,
-    maxHp: 5400,
+    maxHp: 5700,
     moveSpeed: 44,
     contactDamage: 0,
     radius: 25,
