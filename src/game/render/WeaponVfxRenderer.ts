@@ -17,6 +17,8 @@ import type { CanvasRenderHelpers } from './RenderContext';
  * and enemy projectiles.
  */
 export class WeaponVfxRenderer {
+  private lastActiveSlashSec = -Infinity;
+
   constructor(private readonly h: CanvasRenderHelpers) {}
 
   drawEnemyProjectiles(
@@ -990,6 +992,38 @@ export class WeaponVfxRenderer {
     }
   }
 
+  /**
+   * Computes aim-indicator opacity so it fades completely out during active
+   * swings (preventing visual clutter/overlap with slash VFX) and stays hidden
+   * through brief cooldown gaps between rapid attacks before gently returning.
+   */
+  computeAimConeAlpha(hasActiveSlash: boolean, elapsedSec: number, highContrast: boolean): number {
+    if (elapsedSec < this.lastActiveSlashSec) {
+      this.lastActiveSlashSec = -Infinity;
+    }
+    if (hasActiveSlash) {
+      this.lastActiveSlashSec = elapsedSec;
+    }
+    const idleSec = elapsedSec - this.lastActiveSlashSec;
+    if (highContrast) {
+      const holdSec = 0.35;
+      const fadeInSec = 0.25;
+      if (idleSec < holdSec) return 0.38;
+      if (idleSec < holdSec + fadeInSec) {
+        return 0.38 + 0.62 * ((idleSec - holdSec) / fadeInSec);
+      }
+      return 1;
+    }
+    const holdSec = 0.55;
+    const fadeInSec = 0.35;
+    if (idleSec < holdSec) return 0;
+    if (idleSec < holdSec + fadeInSec) {
+      const t = (idleSec - holdSec) / fadeInSec;
+      return t * t * (3 - 2 * t);
+    }
+    return 1;
+  }
+
   drawAimCone(
     ctx: CanvasRenderingContext2D,
     player: Readonly<PlayerSpatialState>,
@@ -999,7 +1033,12 @@ export class WeaponVfxRenderer {
     equippedWeaponId?: string,
     hitGeometry?: import('@/game/systems/combatFormulas').WeaponHitGeometry,
     isRefined: boolean = false,
+    hasActiveSlash: boolean = false,
+    elapsedSec: number = 0,
   ): void {
+    const aimAlpha = this.computeAimConeAlpha(hasActiveSlash, elapsedSec, highContrast);
+    if (aimAlpha <= 0.005) return;
+
     const weapon = getWeaponDef(equippedWeaponId);
     const style = weapon.visual.slashStyle;
     const geomKind =
@@ -1009,6 +1048,7 @@ export class WeaponVfxRenderer {
     const effArcDeg = hitGeometry?.arcDeg ?? arcDeg;
 
     ctx.save();
+    ctx.globalAlpha *= aimAlpha;
 
     // 1. Sleek WYSIWYG Rounded Thrust Lane for Searing Skewer Lance (zero sharp strokeRect / harsh dashes)
     if (geomKind === 'corridor') {
@@ -1020,24 +1060,22 @@ export class WeaponVfxRenderer {
       ctx.translate(player.x, player.y);
       ctx.rotate(player.aimAngleRad);
 
-      // Soft translucent rounded-capsule thrust lane matching exact hitbox
-      ctx.fillStyle = highContrast ? 'rgba(250, 204, 21, 0.22)' : 'rgba(254, 240, 138, 0.048)';
-      this.h.fillRoundedRect(ctx, 6, -halfW, Math.max(12, effRange - 6), halfW * 2, capR);
+      if (highContrast) {
+        // Soft translucent rounded-capsule thrust lane matching exact hitbox
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.22)';
+        this.h.fillRoundedRect(ctx, 6, -halfW, Math.max(12, effRange - 6), halfW * 2, capR);
 
-      // Far sweet-spot golden zone glow (62%..100% reach where bonus damage applies)
-      ctx.fillStyle = highContrast
-        ? 'rgba(251, 191, 36, 0.34)'
-        : isRefined
-          ? 'rgba(250, 204, 21, 0.13)'
-          : 'rgba(250, 204, 21, 0.092)';
-      this.h.fillRoundedRect(
-        ctx,
-        sweetStart,
-        -halfW + 1,
-        Math.max(8, effRange - sweetStart),
-        (halfW - 1) * 2,
-        Math.min(halfW - 1, 16),
-      );
+        // Far sweet-spot golden zone glow (62%..100% reach where bonus damage applies)
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.34)';
+        this.h.fillRoundedRect(
+          ctx,
+          sweetStart,
+          -halfW + 1,
+          Math.max(8, effRange - sweetStart),
+          (halfW - 1) * 2,
+          Math.min(halfW - 1, 16),
+        );
+      }
 
       // Silky alpha-tapered upper & lower energy rails dissolving cleanly at both ends
       const railStart = 12;
@@ -1051,11 +1089,11 @@ export class WeaponVfxRenderer {
         const x0 = railStart + i * segLen;
         const x1 = x0 + segLen + 0.6;
         const inSweet = x0 >= sweetStart - 4;
-        const alpha = highContrast ? 0.92 : (inSweet ? 0.34 : 0.22) * fade;
+        const alpha = highContrast ? 0.92 : (inSweet ? 0.16 : 0.1) * fade;
         ctx.strokeStyle = highContrast
           ? '#fde047'
           : `rgba(${inSweet ? '253, 224, 71' : '254, 243, 199'}, ${alpha.toFixed(3)})`;
-        ctx.lineWidth = highContrast ? 2.4 : inSweet ? 1.55 : 1.15;
+        ctx.lineWidth = highContrast ? 2.4 : inSweet ? 1.15 : 0.95;
         ctx.beginPath();
         ctx.moveTo(x0, -halfW);
         ctx.lineTo(x1, -halfW);
@@ -1064,32 +1102,21 @@ export class WeaponVfxRenderer {
         ctx.stroke();
       }
 
-      if (isRefined) {
-        ctx.strokeStyle = 'rgba(251, 146, 60, 0.28)';
-        ctx.lineWidth = 1.1;
-        ctx.beginPath();
-        ctx.moveTo(16, -halfW * 0.52);
-        ctx.lineTo(effRange * 0.88, -halfW * 0.42);
-        ctx.moveTo(16, halfW * 0.52);
-        ctx.lineTo(effRange * 0.88, halfW * 0.42);
-        ctx.stroke();
-      }
-
       // Soft curved front tip arc instead of a boxy vertical corner
       ctx.beginPath();
       ctx.arc(effRange - capR, 0, capR, -Math.PI * 0.42, Math.PI * 0.42);
-      ctx.strokeStyle = highContrast ? '#fde047' : 'rgba(254, 240, 138, 0.36)';
-      ctx.lineWidth = highContrast ? 2.4 : 1.5;
+      ctx.strokeStyle = highContrast ? '#fde047' : 'rgba(254, 240, 138, 0.18)';
+      ctx.lineWidth = highContrast ? 2.4 : 1.15;
       ctx.stroke();
 
-      // Delicate forward chevron marking sweet-spot entry (replaces ugly dashed divider)
+      // Delicate forward chevron marking sweet-spot entry
       const chH = Math.min(halfW * 0.52, 12);
       ctx.beginPath();
       ctx.moveTo(sweetStart - 4, -chH);
       ctx.lineTo(sweetStart + 4, 0);
       ctx.lineTo(sweetStart - 4, chH);
-      ctx.strokeStyle = highContrast ? '#ffffff' : 'rgba(253, 224, 71, 0.30)';
-      ctx.lineWidth = highContrast ? 1.8 : 1.2;
+      ctx.strokeStyle = highContrast ? '#ffffff' : 'rgba(253, 224, 71, 0.16)';
+      ctx.lineWidth = highContrast ? 1.8 : 1.0;
       ctx.lineJoin = 'round';
       ctx.stroke();
 
@@ -1098,8 +1125,8 @@ export class WeaponVfxRenderer {
       ctx.moveTo(effRange - 7, -6);
       ctx.lineTo(effRange + 2.5, 0);
       ctx.lineTo(effRange - 7, 6);
-      ctx.strokeStyle = highContrast ? '#ffffff' : 'rgba(254, 240, 138, 0.50)';
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = highContrast ? '#ffffff' : 'rgba(254, 240, 138, 0.28)';
+      ctx.lineWidth = highContrast ? 1.6 : 1.2;
       ctx.lineJoin = 'round';
       ctx.stroke();
 
@@ -1107,39 +1134,50 @@ export class WeaponVfxRenderer {
       return;
     }
 
-    // 2. Smooth WYSIWYG 360° Ember Ring for Volcanic Cast-Iron Wok (no harsh dashed ring)
+    // 2. Smooth WYSIWYG 360° Ember Ring for Volcanic Cast-Iron Wok (whisper-thin in normal mode)
     if (geomKind === 'circle' || effArcDeg >= 355) {
-      ctx.beginPath();
-      ctx.arc(player.x, player.y, effRange, 0, Math.PI * 2);
-      ctx.fillStyle = highContrast ? 'rgba(250, 204, 21, 0.20)' : 'rgba(251, 146, 60, 0.045)';
-      ctx.fill();
+      if (highContrast) {
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, effRange, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.20)';
+        ctx.fill();
 
-      // Soft inner warmth halo ring
-      ctx.beginPath();
-      ctx.arc(player.x, player.y, effRange * 0.89, 0, Math.PI * 2);
-      ctx.strokeStyle = highContrast
-        ? 'rgba(254, 240, 138, 0.45)'
-        : isRefined
-          ? 'rgba(254, 240, 138, 0.24)'
-          : 'rgba(251, 146, 60, 0.11)';
-      ctx.lineWidth = isRefined ? 1.35 : 1.0;
-      ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, effRange * 0.89, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(254, 240, 138, 0.45)';
+        ctx.lineWidth = isRefined ? 1.35 : 1.0;
+        ctx.stroke();
+      }
 
       // Smooth continuous outer ember rim matching exact 360° hit radius
       ctx.beginPath();
       ctx.arc(player.x, player.y, effRange, 0, Math.PI * 2);
-      ctx.strokeStyle = highContrast ? '#fde047' : 'rgba(253, 186, 116, 0.30)';
-      ctx.lineWidth = highContrast ? 2.8 : isRefined ? 1.8 : 1.5;
+      ctx.strokeStyle = highContrast ? '#fde047' : 'rgba(253, 186, 116, 0.16)';
+      ctx.lineWidth = highContrast ? 2.8 : 1.15;
       ctx.stroke();
 
-      // 4 (or 8 when Refined) subtle glowing ember diamonds around the perimeter
-      const diamondCount = isRefined ? 8 : 4;
-      ctx.fillStyle = highContrast ? '#fffbeb' : 'rgba(254, 215, 170, 0.48)';
-      for (let i = 0; i < diamondCount; i += 1) {
-        const a = player.aimAngleRad + (i * Math.PI * 2) / diamondCount;
-        const dx = player.x + Math.cos(a) * effRange;
-        const dy = player.y + Math.sin(a) * effRange;
-        const r = i === 0 ? 4.2 : i % 2 === 0 ? 3.0 : 2.2;
+      if (highContrast) {
+        const diamondCount = isRefined ? 8 : 4;
+        ctx.fillStyle = '#fffbeb';
+        for (let i = 0; i < diamondCount; i += 1) {
+          const a = player.aimAngleRad + (i * Math.PI * 2) / diamondCount;
+          const dx = player.x + Math.cos(a) * effRange;
+          const dy = player.y + Math.sin(a) * effRange;
+          const r = i === 0 ? 4.2 : i % 2 === 0 ? 3.0 : 2.2;
+          ctx.beginPath();
+          ctx.moveTo(dx, dy - r);
+          ctx.lineTo(dx + r, dy);
+          ctx.lineTo(dx, dy + r);
+          ctx.lineTo(dx - r, dy);
+          ctx.closePath();
+          ctx.fill();
+        }
+      } else {
+        // Single subtle facing diamond on the outer rim
+        const dx = player.x + Math.cos(player.aimAngleRad) * effRange;
+        const dy = player.y + Math.sin(player.aimAngleRad) * effRange;
+        const r = 3.2;
+        ctx.fillStyle = 'rgba(254, 215, 170, 0.28)';
         ctx.beginPath();
         ctx.moveTo(dx, dy - r);
         ctx.lineTo(dx + r, dy);
@@ -1153,7 +1191,7 @@ export class WeaponVfxRenderer {
       return;
     }
 
-    // 3. Refined WYSIWYG Tapered Crescent ('cone') styled per equipped weapon (zero dashed spokes / zero per-frame gradients)
+    // 3. Minimal WYSIWYG Tapered Crescent ('cone') — whisper-faint outer rim + facing chevron in normal mode
     const halfArcRad = (effArcDeg * Math.PI) / 180 / 2;
     const startAngle = player.aimAngleRad - halfArcRad;
     const endAngle = player.aimAngleRad + halfArcRad;
@@ -1170,18 +1208,43 @@ export class WeaponVfxRenderer {
               ? '192, 132, 252'
               : '254, 243, 199';
 
-    // Ultra-subtle tinted sector wash matching exact cone hitbox
-    ctx.beginPath();
-    ctx.moveTo(player.x, player.y);
-    ctx.arc(player.x, player.y, effRange, startAngle, endAngle);
-    ctx.closePath();
-    ctx.fillStyle = `rgba(${tintRgb}, ${highContrast ? 0.2 : isRefined ? 0.05 : 0.036})`;
-    ctx.fill();
+    if (highContrast) {
+      // Sector wash & wing-tip spokes only in high-contrast accessibility mode
+      ctx.beginPath();
+      ctx.moveTo(player.x, player.y);
+      ctx.arc(player.x, player.y, effRange, startAngle, endAngle);
+      ctx.closePath();
+      ctx.fillStyle = `rgba(${tintRgb}, 0.2)`;
+      ctx.fill();
+
+      const edgeStartR = 16;
+      ctx.beginPath();
+      ctx.moveTo(
+        player.x + Math.cos(startAngle) * edgeStartR,
+        player.y + Math.sin(startAngle) * edgeStartR,
+      );
+      ctx.lineTo(
+        player.x + Math.cos(startAngle) * effRange,
+        player.y + Math.sin(startAngle) * effRange,
+      );
+      ctx.moveTo(
+        player.x + Math.cos(endAngle) * edgeStartR,
+        player.y + Math.sin(endAngle) * edgeStartR,
+      );
+      ctx.lineTo(
+        player.x + Math.cos(endAngle) * effRange,
+        player.y + Math.sin(endAngle) * effRange,
+      );
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
 
     // Silky 16-segment alpha-tapered outer crescent rim (brightest at aim center, feathering cleanly at wingtips)
     const rimSegs = 16;
     const arcStep = (endAngle - startAngle) / rimSegs;
-    const baseMaxW = highContrast ? 3.0 : style === 'heavy_cleave' ? 2.4 : isRefined ? 2.0 : 1.75;
+    const baseMaxW = highContrast ? 3.0 : style === 'heavy_cleave' ? 1.45 : 1.15;
+    const rimPeakAlpha = isRefined ? 0.2 : 0.16;
     ctx.lineCap = 'round';
     for (let i = 0; i < rimSegs; i += 1) {
       const u = (i + 0.5) / rimSegs;
@@ -1192,93 +1255,16 @@ export class WeaponVfxRenderer {
       ctx.arc(player.x, player.y, effRange, a0, a1);
       ctx.strokeStyle = highContrast
         ? '#fde047'
-        : `rgba(${tintRgb}, ${((isRefined ? 0.42 : 0.34) * weight).toFixed(3)})`;
+        : `rgba(${tintRgb}, ${(rimPeakAlpha * weight).toFixed(3)})`;
       ctx.lineWidth = baseMaxW * (0.55 + 0.45 * weight);
       ctx.stroke();
-    }
-
-    if (isRefined) {
-      ctx.beginPath();
-      ctx.arc(player.x, player.y, effRange * 0.93, startAngle + 0.08, endAngle - 0.08);
-      ctx.strokeStyle = `rgba(${tintRgb}, 0.20)`;
-      ctx.lineWidth = 1.05;
-      ctx.stroke();
-    }
-
-    // Feathered outer wing-tip edge hints (outer 42% only, solid low-alpha — no ugly dashed spokes from player feet)
-    const edgeStartR = highContrast ? 16 : effRange * 0.58;
-    ctx.beginPath();
-    ctx.moveTo(
-      player.x + Math.cos(startAngle) * edgeStartR,
-      player.y + Math.sin(startAngle) * edgeStartR,
-    );
-    ctx.lineTo(
-      player.x + Math.cos(startAngle) * effRange,
-      player.y + Math.sin(startAngle) * effRange,
-    );
-    ctx.moveTo(
-      player.x + Math.cos(endAngle) * edgeStartR,
-      player.y + Math.sin(endAngle) * edgeStartR,
-    );
-    ctx.lineTo(player.x + Math.cos(endAngle) * effRange, player.y + Math.sin(endAngle) * effRange);
-    ctx.strokeStyle = highContrast ? 'rgba(255, 255, 255, 0.75)' : `rgba(${tintRgb}, 0.14)`;
-    ctx.lineWidth = highContrast ? 1.5 : 1.05;
-    ctx.stroke();
-
-    // Weapon-specific delicate inner flourish
-    if (style === 'heavy_cleave') {
-      // Sleek forward crimson cleave spine
-      ctx.beginPath();
-      ctx.moveTo(
-        player.x + Math.cos(player.aimAngleRad) * (effRange * 0.36),
-        player.y + Math.sin(player.aimAngleRad) * (effRange * 0.36),
-      );
-      ctx.lineTo(
-        player.x + Math.cos(player.aimAngleRad) * (effRange * 0.94),
-        player.y + Math.sin(player.aimAngleRad) * (effRange * 0.94),
-      );
-      ctx.strokeStyle = highContrast ? '#ffffff' : 'rgba(252, 165, 165, 0.26)';
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-    } else if (style === 'twin_flurry') {
-      // Inner twin breeze arc
-      ctx.beginPath();
-      ctx.arc(player.x, player.y, effRange * 0.76, startAngle + 0.12, endAngle - 0.12);
-      ctx.strokeStyle = highContrast ? '#e0f2fe' : 'rgba(125, 211, 252, 0.18)';
-      ctx.lineWidth = 1.05;
-      ctx.stroke();
-    } else if (style === 'starlight_arc') {
-      // Inner golden starlight arc + 3 tiny 4-point star glints
-      ctx.beginPath();
-      ctx.arc(player.x, player.y, effRange * 0.87, startAngle + 0.08, endAngle - 0.08);
-      ctx.strokeStyle = highContrast ? '#fde047' : 'rgba(250, 204, 21, 0.22)';
-      ctx.lineWidth = 1.0;
-      ctx.stroke();
-      ctx.fillStyle = highContrast ? '#fef9c3' : 'rgba(254, 240, 138, 0.42)';
-      for (const frac of [0.25, 0.5, 0.75]) {
-        const sa = startAngle + (endAngle - startAngle) * frac;
-        const sx = player.x + Math.cos(sa) * (effRange * 0.87);
-        const sy = player.y + Math.sin(sa) * (effRange * 0.87);
-        const sr = frac === 0.5 ? 3.2 : 2.3;
-        ctx.beginPath();
-        ctx.moveTo(sx, sy - sr);
-        ctx.lineTo(sx + sr * 0.35, sy - sr * 0.35);
-        ctx.lineTo(sx + sr, sy);
-        ctx.lineTo(sx + sr * 0.35, sy + sr * 0.35);
-        ctx.lineTo(sx, sy + sr);
-        ctx.lineTo(sx - sr * 0.35, sy + sr * 0.35);
-        ctx.lineTo(sx - sr, sy);
-        ctx.lineTo(sx - sr * 0.35, sy - sr * 0.35);
-        ctx.closePath();
-        ctx.fill();
-      }
     }
 
     // Center facing chevron tick at exact outer rim
     const tipX = player.x + Math.cos(player.aimAngleRad) * (effRange + 3.5);
     const tipY = player.y + Math.sin(player.aimAngleRad) * (effRange + 3.5);
     const backAngle = player.aimAngleRad + Math.PI;
-    const wingDist = 5.0;
+    const wingDist = 4.6;
     const wingSpread = 0.58;
     ctx.beginPath();
     ctx.moveTo(
@@ -1290,8 +1276,8 @@ export class WeaponVfxRenderer {
       tipX + Math.cos(backAngle + wingSpread) * wingDist,
       tipY + Math.sin(backAngle + wingSpread) * wingDist,
     );
-    ctx.strokeStyle = highContrast ? '#fde047' : `rgba(${tintRgb}, 0.40)`;
-    ctx.lineWidth = 1.35;
+    ctx.strokeStyle = highContrast ? '#fde047' : `rgba(${tintRgb}, 0.24)`;
+    ctx.lineWidth = highContrast ? 1.5 : 1.1;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.stroke();

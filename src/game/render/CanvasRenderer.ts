@@ -431,6 +431,8 @@ export class CanvasRenderer {
         payload.equippedWeaponId,
         payload.weaponHitGeometry,
         Boolean(payload.equippedWeaponRefined),
+        payload.slashEffects.length > 0,
+        elapsedSec,
       );
       this.entityRenderer.drawScrolls(ctx, payload.scrolls, elapsedSec);
       if (payload.seasoningBags && payload.seasoningBags.length > 0) {

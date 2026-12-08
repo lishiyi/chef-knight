@@ -24,6 +24,7 @@ import {
 import { Camera } from '@/game/render/Camera';
 import { CanvasRenderer } from '@/game/render/CanvasRenderer';
 import { EffectsRenderer } from '@/game/render/EffectsRenderer';
+import { WeaponVfxRenderer } from '@/game/render/WeaponVfxRenderer';
 import { createMemoryStorage } from '@/test/testHelpers';
 
 describe('Graphics & Audio Polish Suite', () => {
@@ -392,5 +393,32 @@ describe('Graphics & Audio Polish Suite', () => {
     expect(servedCount).toBeGreaterThanOrEqual(3);
     expect(maxFlyingDishes).toBe(0);
     cooking.dispose();
+  });
+
+  it('suppresses aim range indicator during active slashes, avoids flicker between rapid swings, and preserves high-contrast mode', () => {
+    const vfx = new WeaponVfxRenderer({} as never);
+
+    // Idle before any swing: visible
+    expect(vfx.computeAimConeAlpha(false, 1.0, false)).toBe(1);
+
+    // Active slash in normal mode: completely hidden to avoid overlapping slash VFX
+    expect(vfx.computeAimConeAlpha(true, 2.0, false)).toBe(0);
+    // Brief cooldown gap between rapid swings: stays hidden (no flicker)
+    expect(vfx.computeAimConeAlpha(false, 2.4, false)).toBe(0);
+    // Smoothly fades back in once idle past hold window
+    const midFade = vfx.computeAimConeAlpha(false, 2.72, false);
+    expect(midFade).toBeGreaterThan(0);
+    expect(midFade).toBeLessThan(1);
+    expect(vfx.computeAimConeAlpha(false, 3.0, false)).toBe(1);
+
+    // High-contrast mode stays visible (dimmed) during active swings
+    const hcActive = vfx.computeAimConeAlpha(true, 4.0, true);
+    expect(hcActive).toBeGreaterThan(0.2);
+    expect(hcActive).toBeLessThan(0.6);
+    expect(vfx.computeAimConeAlpha(false, 5.0, true)).toBe(1);
+
+    // Run/timer reset restores visibility cleanly
+    expect(vfx.computeAimConeAlpha(true, 6.0, false)).toBe(0);
+    expect(vfx.computeAimConeAlpha(false, 0.1, false)).toBe(1);
   });
 });
