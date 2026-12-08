@@ -198,6 +198,7 @@ export function buildActiveBossSnapshot(
     hp: Math.max(0, Math.ceil(boss.hp)),
     maxHp: boss.maxHp,
     telegraphing: boss.bossSkillPhase === 'telegraph',
+    enraged: Boolean(boss.bossEnraged),
   };
 }
 

@@ -1,15 +1,18 @@
 import { memo } from 'react';
+import { type Locale, t } from '@/data';
 import type { ActiveBossSnapshot } from '@/game/core';
 
 export interface BossHealthBarProps {
   readonly boss: ActiveBossSnapshot | null;
   readonly isCompactLandscape: boolean;
+  readonly locale?: Locale;
 }
 
 /** Dedicated Top-Center Layer 4 Biome Mini-Boss HP Bar (memoized to avoid unrelated HUD re-renders). */
 export const BossHealthBar = memo(function BossHealthBar({
   boss,
   isCompactLandscape,
+  locale = 'zh',
 }: BossHealthBarProps) {
   if (!boss) return null;
 
@@ -26,7 +29,11 @@ export const BossHealthBar = memo(function BossHealthBar({
     >
       <div
         className={`flex w-full flex-col rounded-xl border bg-[#1a0d08]/55 shadow-md backdrop-blur-[2px] transition-colors ${
-          boss.telegraphing ? 'border-rose-400/90 ring-1 ring-rose-500/60' : 'border-amber-400/45'
+          boss.telegraphing
+            ? 'border-rose-400/90 ring-1 ring-rose-500/60'
+            : boss.enraged
+              ? 'border-orange-400/95 ring-1 ring-red-500/75 shadow-[0_0_12px_rgba(239,68,68,0.45)] animate-pulse'
+              : 'border-amber-400/45'
         } ${
           isCompactLandscape
             ? 'max-w-[240px] gap-0.5 px-2.5 py-0.5'
@@ -34,13 +41,25 @@ export const BossHealthBar = memo(function BossHealthBar({
         }`}
       >
         <div className="flex items-center justify-between gap-2">
-          <span
-            className={`truncate font-black text-amber-100 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] ${
-              isCompactLandscape ? 'text-[10px]' : 'text-[11px]'
-            }`}
-          >
-            👑 {boss.nameZh}
-          </span>
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span
+              className={`truncate font-black text-amber-100 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] ${
+                isCompactLandscape ? 'text-[10px]' : 'text-[11px]'
+              }`}
+            >
+              👑 {boss.nameZh}
+            </span>
+            {boss.enraged ? (
+              <span
+                data-testid="boss-enraged-badge"
+                className={`shrink-0 rounded-full border border-orange-300/80 bg-gradient-to-r from-red-700/95 to-orange-600/95 px-1.5 py-0.25 font-black text-amber-50 shadow-sm ${
+                  isCompactLandscape ? 'text-[8.5px]' : 'text-[9.5px]'
+                }`}
+              >
+                {t(locale, 'boss_enraged_badge')}
+              </span>
+            ) : null}
+          </div>
           <span
             className={`shrink-0 font-mono font-black text-rose-200 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] ${
               isCompactLandscape ? 'text-[9.5px]' : 'text-[10.5px]'
@@ -58,7 +77,9 @@ export const BossHealthBar = memo(function BossHealthBar({
             className={`h-full transition-[width] duration-100 ${
               boss.telegraphing
                 ? 'bg-gradient-to-r from-[#f97316] via-[#ef4444] to-[#fde047]'
-                : 'bg-gradient-to-r from-[#991b1b] via-[#dc2626] to-[#f59e0b]'
+                : boss.enraged
+                  ? 'bg-gradient-to-r from-[#b91c1c] via-[#ef4444] to-[#fb923c]'
+                  : 'bg-gradient-to-r from-[#991b1b] via-[#dc2626] to-[#f59e0b]'
             }`}
             style={{ width: `${pct}%` }}
           />

@@ -23,6 +23,12 @@ export interface DungeonDifficultyConfig {
   readonly bossCooldownMinSec: number;
   readonly bossProjectileCountMult: number;
   readonly bossProjectileVolleyCap: number;
+  readonly bossPhase2Enabled: boolean;
+  readonly bossPhase2HpThreshold: number;
+  readonly bossPhase2CooldownMult: number;
+  readonly bossPhase2ProjectileSpeedMult: number;
+  readonly bossPhase2ProjectileVolleyCap: number;
+  readonly bossPhase2AngleOffsetRad: number;
   readonly playerIframesMult: number;
   readonly playerIframesMinSec: number;
   readonly coinRewardMult: number;
@@ -44,6 +50,12 @@ export const DUNGEON_DIFFICULTY_CONFIG: Readonly<
     bossCooldownMinSec: 0.6,
     bossProjectileCountMult: 1.0,
     bossProjectileVolleyCap: 12,
+    bossPhase2Enabled: false,
+    bossPhase2HpThreshold: 0.5,
+    bossPhase2CooldownMult: 1.0,
+    bossPhase2ProjectileSpeedMult: 1.0,
+    bossPhase2ProjectileVolleyCap: 12,
+    bossPhase2AngleOffsetRad: 0,
     playerIframesMult: 1.0,
     playerIframesMinSec: 0.4,
     coinRewardMult: 1.0,
@@ -61,6 +73,12 @@ export const DUNGEON_DIFFICULTY_CONFIG: Readonly<
     bossCooldownMinSec: 0.6,
     bossProjectileCountMult: 1.5,
     bossProjectileVolleyCap: 12,
+    bossPhase2Enabled: true,
+    bossPhase2HpThreshold: 0.5,
+    bossPhase2CooldownMult: 0.85,
+    bossPhase2ProjectileSpeedMult: 1.12,
+    bossPhase2ProjectileVolleyCap: 14,
+    bossPhase2AngleOffsetRad: Math.PI / 12,
     playerIframesMult: 0.7,
     playerIframesMinSec: 0.4,
     coinRewardMult: 1.35,

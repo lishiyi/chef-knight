@@ -19,29 +19,47 @@ export function setActiveBossDifficulty(difficulty: DungeonDifficulty): void {
   activeBossDifficultyConfig = getDifficultyConfig(difficulty);
 }
 
-/** Scales Boss post-skill cooldown with safe floor; exact identity when mult === 1.0. */
+/** Returns true when a Boss should transition into Spicy Enraged Phase 2 for the first time. */
+export function shouldTriggerBossPhase2(
+  boss: Pick<EnemyEntity, 'hp' | 'maxHp' | 'bossEnraged'>,
+  config: DungeonDifficultyConfig,
+): boolean {
+  return (
+    config.bossPhase2Enabled &&
+    !boss.bossEnraged &&
+    boss.hp > 0 &&
+    boss.hp <= boss.maxHp * config.bossPhase2HpThreshold
+  );
+}
+
+/** Scales Boss post-skill cooldown with safe floor; exact identity when effective mult === 1.0. */
 export function scaleBossCooldown(
   baseCooldownSec: number,
   config: DungeonDifficultyConfig,
+  enraged = false,
 ): number {
-  if (config.bossCooldownMult === 1) {
+  const phaseMult = enraged && config.bossPhase2Enabled ? config.bossPhase2CooldownMult : 1;
+  const effectiveMult = config.bossCooldownMult * phaseMult;
+  if (effectiveMult === 1) {
     return baseCooldownSec;
   }
-  return Math.max(config.bossCooldownMinSec, baseCooldownSec * config.bossCooldownMult);
+  return Math.max(config.bossCooldownMinSec, baseCooldownSec * effectiveMult);
 }
 
 /** Scales Boss volley projectile count (ceil) with safe volley cap; exact identity when mult === 1.0. */
 export function scaleBossProjectileCount(
   baseCount: number,
   config: DungeonDifficultyConfig,
+  enraged = false,
 ): number {
   if (config.bossProjectileCountMult === 1) {
     return baseCount;
   }
-  return Math.min(
-    config.bossProjectileVolleyCap,
-    Math.max(1, Math.ceil(baseCount * config.bossProjectileCountMult)),
-  );
+  const volleyCap =
+    enraged && config.bossPhase2Enabled
+      ? config.bossPhase2ProjectileVolleyCap
+      : config.bossProjectileVolleyCap;
+  return Math.min(volleyCap, Math.max(1, Math.ceil(baseCount * config.bossProjectileCountMult)));
 }
 
 export interface BossPatternContext {
@@ -373,31 +391,64 @@ export function stepBossAI(options: {
     fireFan,
   } = options;
   const difficultyConfig = options.difficultyConfig ?? activeBossDifficultyConfig;
-  const effectiveFireRing: BossPatternContext['fireRing'] =
-    difficultyConfig.bossProjectileCountMult === 1
-      ? fireRing
-      : (boss, count, speed, damage, color, startAngleRad) =>
-          fireRing(
-            boss,
-            scaleBossProjectileCount(count, difficultyConfig),
-            speed,
-            damage,
-            color,
-            startAngleRad,
-          );
-  const effectiveFireFan: BossPatternContext['fireFan'] =
-    difficultyConfig.bossProjectileCountMult === 1
-      ? fireFan
-      : (boss, centerAngleRad, count, spreadRad, speed, damage, color) =>
-          fireFan(
-            boss,
-            centerAngleRad,
-            scaleBossProjectileCount(count, difficultyConfig),
-            spreadRad,
-            speed,
-            damage,
-            color,
-          );
+  if (shouldTriggerBossPhase2(enemy, difficultyConfig)) {
+    enemy.bossEnraged = true;
+    callbacks.onFloatingText(enemy.x, enemy.y - enemy.radius - 18, '🔥 狂暴！', '#fb923c', {
+      isCrit: true,
+    });
+    callbacks.onCameraShake(3.6, 0.16);
+    callbacks.onPlaySfx('crit', enemy.x);
+    callbacks.onShockwave?.({
+      x: enemy.x,
+      y: enemy.y,
+      radius: enemy.radius * 2.8,
+      color: '#ef4444',
+      durationSec: 0.36,
+    });
+  }
+
+  const isEnraged = Boolean(enemy.bossEnraged) && difficultyConfig.bossPhase2Enabled;
+  const speedMult = isEnraged ? difficultyConfig.bossPhase2ProjectileSpeedMult : 1;
+  const needsVolleyScaling =
+    difficultyConfig.bossProjectileCountMult !== 1 ||
+    (isEnraged &&
+      (difficultyConfig.bossPhase2ProjectileSpeedMult !== 1 ||
+        difficultyConfig.bossPhase2AngleOffsetRad !== 0));
+
+  const effectiveFireRing: BossPatternContext['fireRing'] = !needsVolleyScaling
+    ? fireRing
+    : (boss, count, speed, damage, color, startAngleRad) => {
+        const angleOffset =
+          isEnraged && (boss.bossSkillCount ?? 0) % 2 === 1
+            ? difficultyConfig.bossPhase2AngleOffsetRad
+            : 0;
+        fireRing(
+          boss,
+          scaleBossProjectileCount(count, difficultyConfig, isEnraged),
+          speed * speedMult,
+          damage,
+          color,
+          startAngleRad + angleOffset,
+        );
+      };
+  const effectiveFireFan: BossPatternContext['fireFan'] = !needsVolleyScaling
+    ? fireFan
+    : (boss, centerAngleRad, count, spreadRad, speed, damage, color) => {
+        const scaledCount = scaleBossProjectileCount(count, difficultyConfig, isEnraged);
+        const angleOffset =
+          isEnraged && scaledCount >= 3 && (boss.bossSkillCount ?? 0) % 2 === 1
+            ? difficultyConfig.bossPhase2AngleOffsetRad * 0.5
+            : 0;
+        fireFan(
+          boss,
+          centerAngleRad + angleOffset,
+          scaledCount,
+          spreadRad,
+          speed * speedMult,
+          damage,
+          color,
+        );
+      };
 
   const bossDef = enemy.bossId ? BIOME_BOSSES_BY_ID.get(enemy.bossId) : undefined;
   const phase = enemy.bossSkillPhase ?? 'idle';
@@ -503,7 +554,11 @@ export function stepBossAI(options: {
       });
       enemy.bossSkillPhase = 'idle';
       enemy.chargePhase = 'idle';
-      enemy.bossSkillTimerSec = scaleBossCooldown(bossDef?.cooldownSec ?? 2.5, difficultyConfig);
+      enemy.bossSkillTimerSec = scaleBossCooldown(
+        bossDef?.cooldownSec ?? 2.5,
+        difficultyConfig,
+        isEnraged,
+      );
     }
   }
 

@@ -398,6 +398,7 @@ export class EnemyBossRenderer {
     // Layer 4 Biome Boss: Double counter-rotating crimson & gold arcane boss ring + warm glow
     if (bossDef) {
       const bossPulse = 0.5 + 0.5 * Math.sin(elapsedSec * 5.8);
+      const isBossEnraged = Boolean(enemy.bossEnraged);
       const bossGlow = this.h.getGlowSprite(bossDef.auraRgb);
       if (bossGlow) {
         const gr = enemy.radius * (2.5 + bossPulse * 0.25) * emergeScale;
@@ -407,24 +408,49 @@ export class EnemyBossRenderer {
         ctx.drawImage(bossGlow, enemy.x - gr, enemy.y - gr, gr * 2, gr * 2);
         ctx.restore();
       }
+      if (isBossEnraged) {
+        const enragePulse = 0.5 + 0.5 * Math.sin(elapsedSec * 10.5);
+        const enrageGlow = this.h.getGlowSprite('249,115,22');
+        if (enrageGlow) {
+          const egr = enemy.radius * (2.85 + enragePulse * 0.35) * emergeScale;
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = 0.34 + enragePulse * 0.24;
+          ctx.drawImage(enrageGlow, enemy.x - egr, enemy.y - egr, egr * 2, egr * 2);
+          ctx.restore();
+        }
+        ctx.save();
+        ctx.translate(enemy.x, enemy.y + enemy.radius * 0.82);
+        ctx.scale(1, 0.45);
+        ctx.beginPath();
+        ctx.arc(0, 0, enemy.radius * (1.82 + enragePulse * 0.14) * emergeScale, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(249, 115, 22, ${(0.55 + enragePulse * 0.38).toFixed(2)})`;
+        ctx.lineWidth = 3.2 + enragePulse * 1.4;
+        ctx.stroke();
+        ctx.restore();
+      }
       // Outer crimson dashed ring (clockwise)
       ctx.save();
       ctx.translate(enemy.x, enemy.y + enemy.radius * 0.82);
       ctx.scale(1, 0.45);
-      ctx.rotate(elapsedSec * 0.85);
+      ctx.rotate(elapsedSec * (isBossEnraged ? 1.45 : 0.85));
       ctx.beginPath();
       ctx.arc(0, 0, enemy.radius * (1.58 + bossPulse * 0.08) * emergeScale, 0, Math.PI * 2);
       ctx.strokeStyle = isBossTelegraph
         ? 'rgba(248, 113, 113, 0.95)'
-        : `rgba(239, 68, 68, ${(0.68 + bossPulse * 0.22).toFixed(2)})`;
-      ctx.lineWidth = 4;
+        : isBossEnraged
+          ? `rgba(249, 115, 22, ${(0.78 + bossPulse * 0.2).toFixed(2)})`
+          : `rgba(239, 68, 68, ${(0.68 + bossPulse * 0.22).toFixed(2)})`;
+      ctx.lineWidth = isBossEnraged ? 4.6 : 4;
       ctx.setLineDash([14, 7]);
       ctx.stroke();
       // Inner royal gold ring (counter-clockwise)
-      ctx.rotate(-elapsedSec * 2.1);
+      ctx.rotate(-elapsedSec * (isBossEnraged ? 3.1 : 2.1));
       ctx.beginPath();
       ctx.arc(0, 0, enemy.radius * (1.26 + bossPulse * 0.05) * emergeScale, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(250, 204, 21, ${(0.78 + bossPulse * 0.2).toFixed(2)})`;
+      ctx.strokeStyle = isBossEnraged
+        ? `rgba(251, 146, 60, ${(0.82 + bossPulse * 0.18).toFixed(2)})`
+        : `rgba(250, 204, 21, ${(0.78 + bossPulse * 0.2).toFixed(2)})`;
       ctx.lineWidth = 2.8;
       ctx.setLineDash([8, 6]);
       ctx.stroke();

@@ -45,6 +45,7 @@ export interface ActiveBossSnapshot {
   readonly hp: number;
   readonly maxHp: number;
   readonly telegraphing: boolean;
+  readonly enraged: boolean;
 }
 
 export interface MinimapRoomSnapshot {

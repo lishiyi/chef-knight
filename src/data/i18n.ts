@@ -139,7 +139,8 @@ export type TranslationKey =
   | 'difficulty_spicy_badge'
   | 'difficulty_relaxed_tooltip'
   | 'difficulty_spicy_tooltip'
-  | 'difficulty_spicy_cleared_title';
+  | 'difficulty_spicy_cleared_title'
+  | 'boss_enraged_badge';
 
 const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
   zh: {
@@ -280,6 +281,7 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     difficulty_spicy_tooltip:
       '猛火模式：机关更频更广、Boss 弹幕增强、受击无敌缩短，奖励绿宝石 +35%、食材 +25%、兵器精通 +50%',
     difficulty_spicy_cleared_title: '已在猛火模式通关',
+    boss_enraged_badge: '🔥 狂暴',
   },
   en: {
     app_subtitle: 'DUNGEON CHEF',
@@ -420,6 +422,7 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     difficulty_spicy_tooltip:
       'Spicy Mode: faster/wider traps, denser Boss volleys, shorter i-frames; +35% Green Gems, +25% Ingredients, +50% Weapon Mastery',
     difficulty_spicy_cleared_title: 'Cleared on Spicy Mode',
+    boss_enraged_badge: '🔥 Enraged',
   },
 };
 

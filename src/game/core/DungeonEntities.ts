@@ -45,6 +45,8 @@ export interface EnemyEntity {
   bossSkillTimerSec?: number;
   bossSkillCooldownSec?: number;
   bossSkillCount?: number;
+  /** True once a Layer 4 Boss has entered Spicy Enraged Phase 2 (<= 50% HP). */
+  bossEnraged?: boolean;
   /** Smooth animated pull state triggered by Magnet Brazier curio. */
   magnetPullTimerSec?: number;
   magnetPullDurationSec?: number;
