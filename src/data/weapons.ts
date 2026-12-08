@@ -465,9 +465,9 @@ export const WEAPON_MASTERY_MAX_TOTAL_STARS = WEAPONS.length * WEAPON_MASTERY_MA
 export const WEAPON_MASTERY_DAMAGE_PER_STAR = 0.0075;
 export const WEAPON_MASTERY_MOVE_SPEED_PER_MAX_WEAPON = 0.015;
 
-export const WEAPON_REFINEMENT_BASE_CHANCE = 0.04;
-export const WEAPON_REFINEMENT_PITY_STEP = 0.01;
-export const WEAPON_REFINEMENT_PITY_GUARANTEE = 30;
+export const WEAPON_REFINEMENT_BASE_CHANCE = 0.03;
+export const WEAPON_REFINEMENT_PITY_STEP = 0.0075;
+export const WEAPON_REFINEMENT_PITY_GUARANTEE = 35;
 
 export const DAILY_FEATURED_WEAPON_MASTERY_MULT = 1.35;
 
@@ -517,7 +517,7 @@ export interface WeaponMasteryBonusTotals {
 
 /**
  * Computes effective drop chance for an exclusive Boss weapon refinement material
- * with hidden bad-luck protection (4% base + 1% per miss, guaranteed on 30th defeat).
+ * with hidden bad-luck protection (3% base + 0.75% per miss, guaranteed on 35th defeat).
  */
 export function getWeaponRefinementDropChance(missCount: number): number {
   const safeMiss = Math.max(0, Math.floor(Number.isFinite(missCount) ? missCount : 0));

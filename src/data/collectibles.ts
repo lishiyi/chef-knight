@@ -37,13 +37,13 @@ export interface TrophyBonusTotals {
   readonly completedBiomeIds: readonly BiomeId[];
 }
 
-export const ELITE_TROPHY_BASE_CHANCE = 0.025;
-export const ELITE_TROPHY_PITY_STEP = 0.0075;
-export const ELITE_TROPHY_PITY_GUARANTEE = 35;
+export const ELITE_TROPHY_BASE_CHANCE = 0.02;
+export const ELITE_TROPHY_PITY_STEP = 0.005;
+export const ELITE_TROPHY_PITY_GUARANTEE = 40;
 
-export const BOSS_TROPHY_BASE_CHANCE = 0.08;
-export const BOSS_TROPHY_PITY_STEP = 0.03;
-export const BOSS_TROPHY_PITY_GUARANTEE = 14;
+export const BOSS_TROPHY_BASE_CHANCE = 0.06;
+export const BOSS_TROPHY_PITY_STEP = 0.02;
+export const BOSS_TROPHY_PITY_GUARANTEE = 18;
 
 /** Global bonuses activate ONLY when all 4 trophies of a biome are collected (pure collection focus). */
 export const BIOME_SET_DAMAGE_BONUS = 0.05; // +5% basic attack damage per completed 4/4 biome
@@ -406,8 +406,8 @@ export const TROPHY_BY_SOURCE_ID: ReadonlyMap<string, TrophyDef> = new Map(
 
 /**
  * Computes effective drop probability including hidden bad-luck protection.
- * Elite: 4% base + 1% per miss, guaranteed on 25th defeat.
- * Boss: 12% base + 4% per miss, guaranteed on 10th defeat.
+ * Elite: 2% base + 0.5% per miss, guaranteed on 40th defeat.
+ * Boss: 6% base + 2% per miss, guaranteed on 18th defeat.
  */
 export function getTrophyDropChance(sourceKind: TrophySourceKind, missCount: number): number {
   const safeMiss = Math.max(0, Math.floor(missCount));

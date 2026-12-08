@@ -637,12 +637,13 @@ describe('Phase 3A: 6-Weapon Equippable Arsenal & AI Balance Parity', () => {
 });
 
 describe('Weapon Refinement System (Scheme A Boss Materials + Trophy Mutual Exclusion + Refined Parity)', () => {
-  it('maps 6 distinct refinement materials 1-to-1 to 6 distinct Bosses with 30-kill pity guarantee', async () => {
+  it('maps 6 distinct refinement materials 1-to-1 to 6 distinct Bosses with pity guarantee', async () => {
     const {
       getWeaponByRefinementBossId,
       getWeaponRefinementDropChance,
       WEAPON_REFINEMENT_BASE_CHANCE,
       WEAPON_REFINEMENT_PITY_GUARANTEE,
+      WEAPON_REFINEMENT_PITY_STEP,
     } = await import('@/data');
 
     const bossIds = new Set(WEAPONS.map((w) => w.refinement.dropBossId));
@@ -658,21 +659,25 @@ describe('Weapon Refinement System (Scheme A Boss Materials + Trophy Mutual Excl
     expect(getWeaponByRefinementBossId('boss_kraken_chef')).toBeUndefined();
     expect(getWeaponByRefinementBossId('boss_pineapple_titan')).toBeUndefined();
 
-    expect(WEAPON_REFINEMENT_BASE_CHANCE).toBeCloseTo(0.04, 5);
-    expect(WEAPON_REFINEMENT_PITY_GUARANTEE).toBe(30);
-    expect(getWeaponRefinementDropChance(0)).toBeCloseTo(0.04, 5);
-    expect(getWeaponRefinementDropChance(28)).toBeLessThan(1);
-    expect(getWeaponRefinementDropChance(29)).toBe(1);
+    expect(getWeaponRefinementDropChance(0)).toBeCloseTo(WEAPON_REFINEMENT_BASE_CHANCE, 5);
+    expect(getWeaponRefinementDropChance(5)).toBeCloseTo(
+      Math.min(1, WEAPON_REFINEMENT_BASE_CHANCE + 5 * WEAPON_REFINEMENT_PITY_STEP),
+      5,
+    );
+    expect(getWeaponRefinementDropChance(WEAPON_REFINEMENT_PITY_GUARANTEE - 2)).toBeLessThan(1);
+    expect(getWeaponRefinementDropChance(WEAPON_REFINEMENT_PITY_GUARANTEE - 1)).toBe(1);
   });
 
-  it('drops Boss refinement material with trophy-identical celebration and strictly skips Boss trophy drop on that kill', () => {
+  it('drops Boss refinement material with trophy-identical celebration and strictly skips Boss trophy drop on that kill', async () => {
+    const { BOSS_TROPHY_PITY_GUARANTEE, WEAPON_REFINEMENT_PITY_GUARANTEE } = await import('@/data');
     const storage = createMemoryStorage();
     const sm = new SaveManager('test_refine_boss_mutex', storage);
     const seed = createDefaultSaveData();
-    // Arm 29th miss so 30th boss defeat guarantees refinement material drop
-    seed.weaponRefinementPityCounts = { iron_spatula: 29 };
+    // Arm last miss before pity cap so next boss defeat guarantees refinement material drop
+    seed.weaponRefinementPityCounts = { iron_spatula: WEAPON_REFINEMENT_PITY_GUARANTEE - 1 };
     // Also arm boss trophy pity so if mutual exclusion failed, trophy would ALSO drop!
-    seed.trophyPityCounts = { trophy_boss_mushroom_king: 13 };
+    const armedBossTrophyPity = BOSS_TROPHY_PITY_GUARANTEE - 1;
+    seed.trophyPityCounts = { trophy_boss_mushroom_king: armedBossTrophyPity };
     sm.save(seed);
 
     const engine = new GameEngine(sm);
@@ -694,9 +699,9 @@ describe('Weapon Refinement System (Scheme A Boss Materials + Trophy Mutual Excl
     expect(snap.trophyToast?.weaponId).toBe('iron_spatula');
     expect(snap.trophyToast?.nameZh).toBe(getWeaponDef('iron_spatula').refinement.materialNameZh);
 
-    // Strictly mutually exclusive: Boss Trophy must NOT drop and its pity stays untouched at 13
+    // Strictly mutually exclusive: Boss Trophy must NOT drop and its pity stays untouched
     expect(snap.collectedTrophies.trophy_boss_mushroom_king).toBeUndefined();
-    expect(snap.trophyPityCounts.trophy_boss_mushroom_king).toBe(13);
+    expect(snap.trophyPityCounts.trophy_boss_mushroom_king).toBe(armedBossTrophyPity);
     engine.destroy();
   });
 
