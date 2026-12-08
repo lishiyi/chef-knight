@@ -5,7 +5,7 @@
 - **Large-file rule**: Never whole-file read these files unless explicitly scoped to split them. Use targeted search (`rg`/`grep`) + line ranges (±60 lines):
   - `src/game/core/GameEngine.ts` (104 KB)
   - `src/game/systems/CombatSystem.ts` (76 KB)
-  - `src/game/core/SoundManager.ts` (73 KB)
+  - `src/game/core/SoundManager.ts` (51 KB; BGM extracted to `BgmPlayer.ts`)
   - `src/game/systems/CookingSystem.ts` (46 KB)
 - **Surgical edits only**: Touch only files in the task's Scope Guard. Do not reformat untouched lines, rename unrelated symbols, or refactor outside scope.
 - **Concise output**: Summarize changes in <= 8 bullets. Do not paste long test logs.
@@ -13,7 +13,7 @@
 ## 2. Architecture Map
 - `src/data/*.ts` — Pure balance & content tables (biomes, enemies, bosses, recipes, upgrades, weapons, blessings, critic).
 - `src/config/constants.ts` & `featureFlags.ts` — Tunable constants and flags.
-- `src/game/core/` — `GameEngine`, `DungeonSessionController`, `KitchenController`, `SaveManager`, `SnapshotBuilder`, `SoundManager`, `InputManager`.
+- `src/game/core/` — `GameEngine`, `DungeonSessionController`, `KitchenController`, `SaveManager`, `SnapshotBuilder`, `SoundManager`, `BgmPlayer`, `InputManager`.
 - `src/game/systems/` — Combat, Cooking, Movement, Progression, Spawn, Trap, BossPattern, EnemyAI, SignatureSkill.
 - `src/game/render/` — `CanvasRenderer` + split renderers (`EntityRenderer` + `src/game/render/entities/*`, `KitchenRenderer`, `DungeonTrapsRenderer`, `BossTelegraphRenderer`, `WeaponVfxRenderer`, `EffectsRenderer`, `AssetManager`).
 - `src/ui/` — `ModalHost.tsx` (lazy-loaded modals), `HUD.tsx`, `src/ui/hud/*`, and `src/ui/skillTree/*`. Reference `src/debug/LazyDebugPanel.tsx` for lazy-loading pattern.
