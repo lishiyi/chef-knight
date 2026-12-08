@@ -53,7 +53,8 @@ export class EnemyBossRenderer {
     const isBossTelegraph = Boolean(bossDef) && enemy.bossSkillPhase === 'telegraph';
     const isBossExecuting = Boolean(bossDef) && enemy.bossSkillPhase === 'executing';
     const isChargingTelegraph = enemy.chargePhase === 'telegraph';
-    const isActivelyCharging = enemy.chargePhase === 'dashing';
+    const isActivelyCharging = enemy.chargePhase === 'dashing' || enemy.chargePhase === 'charging';
+    const isEliteTelegraph = Boolean(enemy.isElite) && !bossDef && isChargingTelegraph;
     const phaseSeed = enemy.x * 0.03 + enemy.y * 0.02;
 
     const anim = def?.anim;
@@ -491,12 +492,16 @@ export class EnemyBossRenderer {
     if (img) {
       const sz = bossDef ? enemy.radius * 3.15 : enemy.radius * 3.45;
       const shudderX =
-        isBossTelegraph || (isChargingTelegraph && def?.aiType === 'snapper')
+        isBossTelegraph || isEliteTelegraph || (isChargingTelegraph && def?.aiType === 'snapper')
           ? Math.sin(elapsedSec * 46) * 3.5
           : 0;
 
-      // Motion afterimage ghosts during Boss charge dash
-      if (bossDef && isBossExecuting && speedSq > 16000) {
+      // Motion afterimage ghosts during Boss charge dash or Spicy Elite lunge
+      if (
+        ((bossDef && isBossExecuting) ||
+          (enemy.isElite && !bossDef && enemy.chargePhase === 'charging')) &&
+        speedSq > 16000
+      ) {
         for (let g = 2; g >= 1; g -= 1) {
           ctx.save();
           ctx.globalAlpha = g === 1 ? 0.3 : 0.16;
@@ -538,8 +543,8 @@ export class EnemyBossRenderer {
       ctx.stroke();
     }
 
-    // Animated overhead crimson-gold "!" warning crest for Carnivorous Plant & Boss telegraph windups
-    if (isBossTelegraph || (isChargingTelegraph && def?.aiType === 'snapper')) {
+    // Animated overhead crimson-gold "!" warning crest for Carnivorous Plant, Golden Elite & Boss telegraph windups
+    if (isBossTelegraph || isEliteTelegraph || (isChargingTelegraph && def?.aiType === 'snapper')) {
       const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 24);
       const badgeY = enemy.y - (bossDef ? enemy.radius * 2.1 : enemy.radius * 2.25) - pulse * 6;
       const badgeScale = bossDef ? 1.18 + pulse * 0.14 : 1.02 + pulse * 0.14;

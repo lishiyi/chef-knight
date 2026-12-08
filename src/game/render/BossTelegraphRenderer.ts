@@ -1,4 +1,10 @@
-import { type BiomeBossDef, type BossSkillPattern, CORE_SPRITES, type EnemyDef } from '@/data';
+import {
+  type BiomeBossDef,
+  type BossSkillPattern,
+  CORE_SPRITES,
+  DUNGEON_DIFFICULTY_CONFIG,
+  type EnemyDef,
+} from '@/data';
 import type { EnemyEntity } from '@/game/core/DungeonEntities';
 import { drawCachedLinearBand, drawCachedRadialGradient, type GradientStop } from './gradientCache';
 import type { CanvasRenderHelpers } from './RenderContext';
@@ -492,6 +498,148 @@ export function drawEnemyChargeTelegraph(
   helpers: CanvasRenderHelpers,
 ): void {
   const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 24);
+  if (enemy.isElite && !enemy.isBoss && enemy.eliteAttackMode) {
+    const angle = Math.atan2(enemy.chargeDirY, enemy.chargeDirX);
+    if (enemy.eliteAttackMode === 'lunge') {
+      const telegraphDur = Math.max(0.15, DUNGEON_DIFFICULTY_CONFIG.spicy.eliteLungeTelegraphSec);
+      const prog = Math.max(0, Math.min(1, 1 - (enemy.eliteAttackTimerSec ?? 0) / telegraphDur));
+      const laneLen = 190;
+      const laneHalfW = enemy.radius * 0.92;
+
+      ctx.save();
+      ctx.translate(enemy.x, enemy.y);
+      ctx.rotate(angle);
+
+      drawCachedLinearBand(
+        ctx,
+        0,
+        -laneHalfW,
+        laneLen,
+        laneHalfW * 2,
+        'vertical',
+        'boss_lane_red',
+        CHARGE_LANE_RED_STOPS,
+        0.22 + prog * 0.32 + pulse * 0.06,
+      );
+
+      const fillLen = Math.max(20, laneLen * (0.14 + prog * 0.86));
+      drawCachedLinearBand(
+        ctx,
+        0,
+        -laneHalfW * 0.76,
+        fillLen,
+        laneHalfW * 1.52,
+        'horizontal',
+        'boss_prog_red',
+        CHARGE_PROG_RED_STOPS,
+        0.38 + prog * 0.44,
+      );
+
+      ctx.strokeStyle = `rgba(254, 240, 138, ${(0.55 + prog * 0.4).toFixed(2)})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([10, 6]);
+      ctx.beginPath();
+      ctx.moveTo(0, -laneHalfW);
+      ctx.lineTo(laneLen, -laneHalfW);
+      ctx.moveTo(0, laneHalfW);
+      ctx.lineTo(laneLen, laneHalfW);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const arrowImg = helpers.assets.getReady(CORE_SPRITES.telegraphChargeArrow);
+      const arrowSz = Math.min(laneHalfW * 1.5, 52);
+      const spacing = 64;
+      const scroll = (elapsedSec * (165 + prog * 130)) % spacing;
+      for (let ax = scroll + 12; ax < laneLen - 10; ax += spacing) {
+        const edgeFade = Math.min(1, ax / 40, (laneLen - ax) / 44);
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, (0.62 + prog * 0.38) * edgeFade));
+        if (arrowImg) {
+          ctx.drawImage(arrowImg, ax - arrowSz / 2, -arrowSz / 2, arrowSz, arrowSz);
+        } else {
+          ctx.fillStyle = '#fde047';
+          ctx.beginPath();
+          ctx.moveTo(ax + 12, 0);
+          ctx.lineTo(ax - 7, -11);
+          ctx.lineTo(ax - 2, 0);
+          ctx.lineTo(ax - 7, 11);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+      return;
+    }
+
+    // Golden Elite ranged shot telegraph: warning ring + glowing aim line
+    const telegraphDur = Math.max(0.15, DUNGEON_DIFFICULTY_CONFIG.spicy.eliteShotTelegraphSec);
+    const prog = Math.max(0, Math.min(1, 1 - (enemy.eliteAttackTimerSec ?? 0) / telegraphDur));
+    const warnR = enemy.radius * 1.95;
+
+    drawCachedRadialGradient(
+      ctx,
+      enemy.x,
+      enemy.y,
+      warnR,
+      'boss_radial_wash',
+      BOSS_WASH_STOPS,
+      0.2 + prog * 0.3 + pulse * 0.05,
+    );
+
+    const glow = helpers.getGlowSprite('249,115,22');
+    if (glow) {
+      const gr = warnR * (1.1 + pulse * 0.08);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.28 + prog * 0.34;
+      ctx.drawImage(glow, enemy.x - gr, enemy.y - gr, gr * 2, gr * 2);
+      ctx.restore();
+    }
+
+    const ringR = warnR * (1.08 - prog * 0.22);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(enemy.x, enemy.y, ringR, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(239, 68, 68, ${(0.72 + prog * 0.26).toFixed(2)})`;
+    ctx.lineWidth = 3.6;
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(254, 240, 138, ${(0.62 + prog * 0.36).toFixed(2)})`;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.restore();
+
+    const startR = enemy.radius * 0.6;
+    const aimLen = 220;
+    const progLen = startR + Math.max(16, (aimLen - startR) * (0.18 + prog * 0.82));
+    ctx.save();
+    ctx.translate(enemy.x, enemy.y);
+    ctx.rotate(angle);
+    drawCachedLinearBand(
+      ctx,
+      startR,
+      -10,
+      aimLen - startR,
+      20,
+      'vertical',
+      'boss_barrage_warm',
+      BARRAGE_LANE_WARM_STOPS,
+      0.24 + prog * 0.38 + pulse * 0.06,
+    );
+    ctx.strokeStyle = `rgba(254, 240, 138, ${(0.58 + prog * 0.42).toFixed(2)})`;
+    ctx.lineWidth = 2.2 + prog * 1.4;
+    ctx.beginPath();
+    ctx.moveTo(startR, 0);
+    ctx.lineTo(progLen, 0);
+    ctx.stroke();
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath();
+    ctx.arc(progLen, 0, 4 + pulse * 1.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+
   if (def?.aiType === 'snapper') {
     const snapR = def.aiParams?.['snapRange'] ?? 84;
     const telegraphDur = Math.max(0.15, def.aiParams?.['telegraphSec'] ?? 0.85);

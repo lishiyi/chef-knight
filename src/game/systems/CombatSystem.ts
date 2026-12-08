@@ -9,6 +9,7 @@ import {
 import {
   type AggregatedBlessingModifiers,
   BIOME_BOSSES_BY_ID,
+  BIOMES_BY_ID,
   type BiomeId,
   type BossId,
   DEFAULT_DUNGEON_DIFFICULTY,
@@ -51,7 +52,7 @@ import type { SceneLayout } from '@/game/core/SceneLayout';
 import type { DamageSourceCategory, RunDamageBreakdown } from '@/game/core/Snapshot';
 import { getEnemyDeathSfx, getWeaponSwingSfx, type SfxKind } from '@/game/core/SoundManager';
 import { SpatialHash } from '@/game/core/SpatialHash';
-import { setActiveBossDifficulty } from './BossPatternSystem';
+import { emitBossProjectileFan, setActiveBossDifficulty } from './BossPatternSystem';
 import {
   computeEffectivePlayerCombatStats,
   isCircleInWeaponGeometry,
@@ -915,7 +916,8 @@ export class CombatSystem implements IGameSystem {
     }
 
     // 4) Enemy AI (peaceful wander/herd, spawner, snapping plant, ranged, charger, Layer 4 Boss + biome quirks)
-    if (this.updateEnemies(dtSec, layout, player, godMode, callbacks, rng)) {
+    const biomeOrder = BIOMES_BY_ID.get(biomeId)?.order ?? 1;
+    if (this.updateEnemies(dtSec, layout, player, godMode, biomeOrder, callbacks, rng)) {
       playerDefeated = true;
       changed = true;
     }
@@ -2851,6 +2853,7 @@ export class CombatSystem implements IGameSystem {
     layout: SceneLayout,
     player: Readonly<PlayerSpatialState>,
     godMode: boolean,
+    biomeOrder: number,
     callbacks: CombatStepCallbacks,
     rng: () => number,
   ): boolean {
@@ -2862,6 +2865,21 @@ export class CombatSystem implements IGameSystem {
       enemyProjectiles: this.enemyProjectiles,
       enemyGrid: this.enemyGrid,
       godMode,
+      difficultyConfig: this.difficultyConfig,
+      biomeOrder,
+      fireProjectileFan: (source, centerAngleRad, count, spreadRad, speed, damage, color) => {
+        emitBossProjectileFan(
+          this.enemyProjectiles,
+          () => this.nextEntityId('elite_proj'),
+          source,
+          centerAngleRad,
+          count,
+          spreadRad,
+          speed,
+          damage,
+          color,
+        );
+      },
       callbacks,
       rng,
       nextEntityId: (prefix) => this.nextEntityId(prefix),

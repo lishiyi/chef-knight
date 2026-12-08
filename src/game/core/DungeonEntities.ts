@@ -22,7 +22,7 @@ export interface EnemyEntity {
   hitFlashTimerSec: number;
   aiTimerSec: number;
   spawnedChildrenCount: number;
-  chargePhase: 'idle' | 'telegraph' | 'dashing';
+  chargePhase: 'idle' | 'telegraph' | 'dashing' | 'charging';
   chargeDirX: number;
   chargeDirY: number;
   /** Biome 2 Clam Snapper periodic defensive shell state. */
@@ -36,6 +36,11 @@ export interface EnemyEntity {
   spawnAgeSec?: number;
   /** True for high-value Golden Elite Ingredient Monsters (larger, crowned, burst loot). */
   readonly isElite?: boolean;
+  /** Spicy Golden Elite telegraphed attack mode ('lunge' in Biomes 1-3, 'shot' in Biomes 4-8). */
+  eliteAttackMode?: 'lunge' | 'shot';
+  eliteAttackCooldownSec?: number;
+  eliteAttackTimerSec?: number;
+  eliteAttackHitPlayer?: boolean;
   /** True for Layer 4 Biome Mini-Boss guarding the Golden Big Chest. */
   readonly isBoss?: boolean;
   readonly bossId?: BossId;
