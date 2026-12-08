@@ -15,6 +15,11 @@ import { BGM_TRACKS, type BgmTrackSpec, type BiomeId, getBgmTrackSpec } from '@/
 
 export type SfxKind =
   | 'swing'
+  | 'swing_heavy'
+  | 'swing_light'
+  | 'swing_thrust'
+  | 'swing_wok'
+  | 'swing_starlight'
   | 'hit'
   | 'crit'
   | 'kill'
@@ -54,6 +59,24 @@ export interface PlaySfxOptions {
 }
 
 export type BgmSceneMode = 'none' | 'kitchen' | 'dungeon';
+
+/** Maps each equipped weapon to its tailored swing foley sound. */
+export function getWeaponSwingSfx(weaponId?: string): SfxKind {
+  switch (weaponId) {
+    case 'butcher_cleaver':
+      return 'swing_heavy';
+    case 'twin_whisks':
+      return 'swing_light';
+    case 'skewer_lance':
+      return 'swing_thrust';
+    case 'cast_iron_wok':
+      return 'swing_wok';
+    case 'starlight_ladle':
+      return 'swing_starlight';
+    default:
+      return 'swing';
+  }
+}
 
 /** Maps each enemy archetype to its tailored satisfying death foley sound. */
 export function getEnemyDeathSfx(enemyDefId: string): SfxKind {
@@ -896,6 +919,72 @@ export class SoundManager {
           this.noiseBurst(ctx, now, 0.085, 0.075 * g, 'bandpass', 1350 * p, 420 * p, 1.4, pan);
           break;
         }
+        case 'swing_heavy': {
+          const p = humanize(0.05);
+          const g = gainHuman();
+          // Weighty low cleaver air-cleave + subtle metallic blade ring
+          this.tone(ctx, 'triangle', 195 * p, 78 * p, now, 0.11, 0.085 * g, 'sfx', 640, pan);
+          this.noiseBurst(ctx, now, 0.125, 0.095 * g, 'bandpass', 780 * p, 240 * p, 1.2, pan);
+          this.tone(ctx, 'sine', 640 * p, 420 * p, now + 0.012, 0.06, 0.028 * g, 'sfx', 1800, pan);
+          break;
+        }
+        case 'swing_light': {
+          const p = humanize(0.08);
+          const g = gainHuman();
+          // Crisp high-velocity double-whip for Gale Twin Whisks
+          this.noiseBurst(ctx, now, 0.055, 0.065 * g, 'bandpass', 2250 * p, 920 * p, 1.8, pan);
+          this.tone(ctx, 'sine', 520 * p, 280 * p, now, 0.045, 0.038 * g, 'sfx', 1800, pan);
+          break;
+        }
+        case 'swing_thrust': {
+          const p = humanize(0.06);
+          const g = gainHuman();
+          // Piercing lance air-stab hiss + sharp metallic tip ping
+          this.noiseBurst(ctx, now, 0.075, 0.085 * g, 'bandpass', 2600 * p, 1150 * p, 2.2, pan);
+          this.tone(ctx, 'triangle', 460 * p, 840 * p, now, 0.055, 0.045 * g, 'sfx', 2400, pan);
+          break;
+        }
+        case 'swing_wok': {
+          const p = humanize(0.05);
+          const g = gainHuman();
+          // Resonant cast-iron 360° whoosh + wok flame sizzle
+          this.tone(ctx, 'triangle', 240 * p, 115 * p, now, 0.12, 0.075 * g, 'sfx', 720, pan);
+          this.noiseBurst(ctx, now, 0.13, 0.085 * g, 'bandpass', 1100 * p, 460 * p, 1.1, pan);
+          this.tone(
+            ctx,
+            'sine',
+            510 * p,
+            470 * p,
+            now + 0.01,
+            0.09,
+            0.032 * g,
+            'sfx',
+            1500,
+            pan,
+            0.18,
+          );
+          break;
+        }
+        case 'swing_starlight': {
+          const p = humanize(0.06);
+          const g = gainHuman();
+          // Airy ladle sweep + crystalline starlight chime overtone
+          this.noiseBurst(ctx, now, 0.085, 0.065 * g, 'bandpass', 1550 * p, 620 * p, 1.5, pan);
+          this.tone(
+            ctx,
+            'sine',
+            880 * p,
+            1180 * p,
+            now + 0.01,
+            0.09,
+            0.042 * g,
+            'sfx',
+            3200,
+            pan,
+            0.25,
+          );
+          break;
+        }
         case 'hit': {
           const p = humanize(0.07);
           const g = gainHuman();
@@ -1163,42 +1252,92 @@ export class SoundManager {
           this.tone(
             ctx,
             'sine',
-            1020 * p,
-            620 * p,
-            now + 0.02,
-            0.08,
-            0.045 * volScale,
+            1080 * p,
+            640 * p,
+            now + 0.018,
+            0.085,
+            0.048 * volScale,
             'sfx',
-            2200,
+            2400,
             pan,
             0.16,
           );
-          this.noiseBurst(ctx, now, 0.085, 0.085 * volScale, 'bandpass', 2600 * p, 1100, 1.4, pan);
+          // Secondary crisp electric snap crackle
+          this.noiseBurst(ctx, now, 0.09, 0.09 * volScale, 'bandpass', 2800 * p, 1200, 1.5, pan);
+          this.noiseBurst(
+            ctx,
+            now + 0.032,
+            0.045,
+            0.055 * volScale,
+            'bandpass',
+            3600 * p,
+            1800,
+            1.8,
+            pan,
+          );
           break;
         }
         case 'rolling_pin': {
           const p = humanize(0.05);
-          this.tone(ctx, 'triangle', 165 * p, 102 * p, now, 0.16, 0.1 * volScale, 'sfx', 640, pan);
-          this.noiseBurst(ctx, now, 0.15, 0.075 * volScale, 'lowpass', 460, 240, 1.0, pan);
+          // Wooden barrel thump + rolling rumble whoosh
+          this.tone(ctx, 'triangle', 175 * p, 96 * p, now, 0.17, 0.105 * volScale, 'sfx', 640, pan);
+          this.tone(
+            ctx,
+            'sine',
+            110 * p,
+            72 * p,
+            now + 0.02,
+            0.14,
+            0.065 * volScale,
+            'sfx',
+            420,
+            pan,
+          );
+          this.noiseBurst(ctx, now, 0.16, 0.085 * volScale, 'lowpass', 520, 240, 1.0, pan);
           break;
         }
         case 'hammer': {
           const p = humanize(0.05);
+          // Deep seismic thud + metallic mallet ring + ground crackle
           this.tone(
             ctx,
             'sine',
-            124 * p,
-            38 * p,
+            132 * p,
+            36 * p,
             now,
-            0.22,
-            0.135 * volScale,
+            0.24,
+            0.14 * volScale,
             'sfx',
             380,
             pan,
-            0.16,
+            0.18,
           );
-          this.tone(ctx, 'triangle', 205 * p, 64 * p, now, 0.13, 0.08 * volScale, 'sfx', 580, pan);
-          this.noiseBurst(ctx, now, 0.14, 0.115 * volScale, 'lowpass', 680, 180, 0.9, pan);
+          this.tone(
+            ctx,
+            'triangle',
+            215 * p,
+            62 * p,
+            now,
+            0.135,
+            0.085 * volScale,
+            'sfx',
+            580,
+            pan,
+          );
+          this.tone(
+            ctx,
+            'sine',
+            690 * p,
+            440 * p,
+            now + 0.008,
+            0.075,
+            0.042 * volScale,
+            'sfx',
+            1900,
+            pan,
+            0.2,
+          );
+          this.noiseBurst(ctx, now, 0.15, 0.12 * volScale, 'lowpass', 740, 180, 0.9, pan);
           break;
         }
         case 'achievement': {

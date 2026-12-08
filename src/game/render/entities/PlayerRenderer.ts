@@ -183,20 +183,40 @@ export class PlayerRenderer {
       ctx.stroke();
     }
 
-    // Animated held equipped weapon (hand-painted WebP sprite swinging smoothly along aim/slash arc)
+    // Animated held equipped weapon (hand-painted WebP sprite swinging with weight-matched ease-out curve)
     if (showWeapon) {
       const weaponDef = getWeaponDef(equippedWeaponId);
-      const isLance = weaponDef.visual.slashStyle === 'lance_thrust';
+      const style = weaponDef.visual.slashStyle;
+      const isLance = style === 'lance_thrust';
+      const isWok = style === 'wok_ring';
       let weaponAngle = aimAngleRad + (isLance ? 0.08 : 0.52);
       let thrustForwardPx = 0;
       if (latestSlash) {
         const t = Math.min(1, latestSlash.elapsedSec / latestSlash.durationSec);
+        const flip = latestSlash.swingFlip ?? 1;
         if (isLance) {
           weaponAngle = latestSlash.aimAngleRad;
-          thrustForwardPx = Math.sin(t * Math.PI) * 26;
+          // Brisk snap-out thrust peaking early at t~0.28, then smooth recoil
+          const lungeCurve =
+            t < 0.28 ? 1 - (1 - t / 0.28) ** 3 : Math.max(0, 1 - ((t - 0.28) / 0.72) ** 1.6);
+          thrustForwardPx = lungeCurve * 30;
+        } else if (isWok || latestSlash.arcDeg >= 355) {
+          // Smooth accelerated 360° wok whirl
+          const spinEase = 1 - (1 - t) ** 2.4;
+          weaponAngle = latestSlash.aimAngleRad + flip * spinEase * Math.PI * 2;
+          thrustForwardPx = Math.sin(t * Math.PI) * 8;
         } else {
-          const halfSpan = Math.min(Math.PI * 0.75, ((latestSlash.arcDeg * Math.PI) / 180) * 0.55);
-          weaponAngle = latestSlash.aimAngleRad - halfSpan + halfSpan * 2 * t;
+          // Heavy cleave has a tiny anticipation wind-up then explosive snap; lighter weapons snap immediately
+          const sweepEase =
+            style === 'heavy_cleave'
+              ? t < 0.16
+                ? -0.14 * Math.sin((t / 0.16) * Math.PI)
+                : 1 - (1 - (t - 0.16) / 0.84) ** 3.2
+              : 1 - (1 - t) ** 3;
+          const halfSpan = Math.min(Math.PI * 0.78, ((latestSlash.arcDeg * Math.PI) / 180) * 0.56);
+          weaponAngle = latestSlash.aimAngleRad + flip * (-halfSpan + halfSpan * 2 * sweepEase);
+          thrustForwardPx =
+            Math.sin(Math.min(1, t * 1.35) * Math.PI) * (style === 'heavy_cleave' ? 9 : 5);
         }
       }
       const weaponImg = this.h.assets.getReady(getWeaponSpriteUrl(equippedWeaponId));
@@ -351,8 +371,14 @@ export class PlayerRenderer {
 
     if (chefImg) {
       const sz = showWeapon ? radius * 4.15 : radius * 6.95;
+      const lungePx =
+        isSlashing && latestSlash
+          ? Math.sin(Math.min(1, latestSlash.elapsedSec / latestSlash.durationSec) * Math.PI) * 5.5
+          : 0;
+      const lungeX = lungePx > 0 ? Math.cos(latestSlash!.aimAngleRad) * lungePx : 0;
+      const lungeY = lungePx > 0 ? Math.sin(latestSlash!.aimAngleRad) * (lungePx * 0.65) : 0;
       ctx.save();
-      ctx.translate(x, footY - walkBob);
+      ctx.translate(x + lungeX, footY - walkBob + lungeY);
       ctx.scale((faceLeft ? -1 : 1) * squashX, squashY);
       ctx.drawImage(chefImg, -sz / 2, -sz * 0.957, sz, sz);
       if (hitFlashSec > 0) {

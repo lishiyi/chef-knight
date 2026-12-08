@@ -16,6 +16,7 @@ import {
 import {
   createDefaultSaveData,
   getEnemyDeathSfx,
+  getWeaponSwingSfx,
   SaveManager,
   type SfxKind,
   SoundManager,
@@ -258,12 +259,20 @@ describe('Graphics & Audio Polish Suite', () => {
     expect(sm.load().settings.graphicsQuality).toBe('high');
   });
 
-  it('maps enemy archetypes to tailored death SFX, climbs pentatonic combo pitch ladder, and runs full audio suite safely', () => {
+  it('maps enemy archetypes & equipped weapons to tailored SFX, climbs pentatonic combo pitch ladder, and runs full audio suite safely', () => {
     expect(getEnemyDeathSfx('tomato')).toBe('kill_squish');
     expect(getEnemyDeathSfx('clam_snapper')).toBe('kill_crunch');
     expect(getEnemyDeathSfx('ink_squid')).toBe('kill_splash');
     expect(getEnemyDeathSfx('marshmallow_puff')).toBe('kill_pop');
     expect(getEnemyDeathSfx('unknown_mob')).toBe('kill');
+
+    expect(getWeaponSwingSfx('iron_spatula')).toBe('swing');
+    expect(getWeaponSwingSfx('butcher_cleaver')).toBe('swing_heavy');
+    expect(getWeaponSwingSfx('twin_whisks')).toBe('swing_light');
+    expect(getWeaponSwingSfx('skewer_lance')).toBe('swing_thrust');
+    expect(getWeaponSwingSfx('cast_iron_wok')).toBe('swing_wok');
+    expect(getWeaponSwingSfx('starlight_ladle')).toBe('swing_starlight');
+    expect(getWeaponSwingSfx(undefined)).toBe('swing');
 
     const sound = new SoundManager();
     const p1 = sound.getComboPitchMultiplier('pickup', 1.0);
@@ -282,6 +291,11 @@ describe('Graphics & Audio Polish Suite', () => {
 
     const allSfx: SfxKind[] = [
       'swing',
+      'swing_heavy',
+      'swing_light',
+      'swing_thrust',
+      'swing_wok',
+      'swing_starlight',
       'hit',
       'crit',
       'kill',

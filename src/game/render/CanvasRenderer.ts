@@ -442,15 +442,15 @@ export class CanvasRenderer {
       // 2.5D Painter's Algorithm Y-depth sort across pillars, chests, monsters, and Chef Knight
       this.entityRenderer.drawDungeonDepthSorted(ctx, payload);
 
-      this.weaponVfxRenderer.drawEnemyProjectiles(ctx, payload.enemyProjectiles);
       this.weaponVfxRenderer.drawSlashEffects(ctx, payload.slashEffects);
-      this.weaponVfxRenderer.drawOrbitingSpatulas(ctx, payload.orbitingSpatulas);
+      this.weaponVfxRenderer.drawOrbitingSpatulas(ctx, payload.orbitingSpatulas, player);
       this.weaponVfxRenderer.drawRollingPins(ctx, payload.rollingPins);
       if (payload.thrownHammers && payload.thrownHammers.length > 0) {
         this.weaponVfxRenderer.drawThrownHammers(ctx, payload.thrownHammers);
       }
       this.weaponVfxRenderer.drawLightningBolts(ctx, payload.lightningBolts);
-      // Foreground overhead hazard pass so Candy Cavern falling rocks stay unmistakably clear over maxed-out skills
+      // Keep enemy projectiles & overhead hazards crisp above maxed-out player skill VFX
+      this.weaponVfxRenderer.drawEnemyProjectiles(ctx, payload.enemyProjectiles);
       this.drawOverheadTraps(ctx, payload.traps, elapsedSec);
     }
 

@@ -45,7 +45,7 @@ import type {
 import type { EventBus } from '@/game/core/EventBus';
 import type { SceneLayout } from '@/game/core/SceneLayout';
 import type { DamageSourceCategory, RunDamageBreakdown } from '@/game/core/Snapshot';
-import { getEnemyDeathSfx, type SfxKind } from '@/game/core/SoundManager';
+import { getEnemyDeathSfx, getWeaponSwingSfx, type SfxKind } from '@/game/core/SoundManager';
 import { SpatialHash } from '@/game/core/SpatialHash';
 import {
   computeEffectivePlayerCombatStats,
@@ -1984,7 +1984,7 @@ export class CombatSystem implements IGameSystem {
         }
       : this.playerHitGeometry;
     const effectiveArcDeg = effectiveGeometry.arcDeg;
-    callbacks.onPlaySfx(isBlazingWhirlwind ? 'crit' : 'swing', player.x);
+    callbacks.onPlaySfx(isBlazingWhirlwind ? 'crit' : getWeaponSwingSfx(weapon.id), player.x);
 
     this.slashEffects.push({
       x: player.x,
