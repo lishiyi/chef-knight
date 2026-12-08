@@ -42,10 +42,10 @@ export class WeaponVfxRenderer {
   }
 
   drawRollingPins(ctx: CanvasRenderingContext2D, pins: readonly RollingPinProjectile[]): void {
-    const crowdAlpha = pins.length > 3 ? Math.max(0.7, 1 - (pins.length - 3) * 0.08) : 1;
+    const pinAlpha = pins.length > 2 ? Math.max(0.38, 0.58 - (pins.length - 2) * 0.06) : 0.58;
     for (const pin of pins) {
       ctx.save();
-      ctx.globalAlpha = crowdAlpha;
+      ctx.globalAlpha = pinAlpha;
       ctx.translate(pin.x, pin.y);
       ctx.rotate(pin.angleRad + Math.PI / 2);
 
@@ -53,59 +53,57 @@ export class WeaponVfxRenderer {
       const h = 24;
       const rollPhase = (pin.traveledDist * 0.14) % 1;
 
-      // Trailing flour-dust wake & speed streaks behind the rolling pin (+Y is behind travel direction)
-      const wakeLen = Math.min(54, 18 + pin.traveledDist * 0.12);
-      ctx.fillStyle = 'rgba(254, 243, 199, 0.22)';
-      this.h.fillRoundedRect(ctx, -w * 0.46, h * 0.35, w * 0.92, wakeLen * 0.62, 7);
-      ctx.fillStyle = 'rgba(255, 251, 235, 0.14)';
-      this.h.fillRoundedRect(ctx, -w * 0.38, h * 0.55, w * 0.76, wakeLen, 8);
+      // Subtle trailing flour-dust wake behind the rolling pin (+Y is behind travel direction)
+      const wakeLen = Math.min(28, 10 + pin.traveledDist * 0.08);
+      ctx.fillStyle = 'rgba(214, 188, 152, 0.16)';
+      this.h.fillRoundedRect(ctx, -w * 0.42, h * 0.38, w * 0.84, wakeLen * 0.85, 7);
 
-      // Subtle motion streaks trailing edges
-      ctx.strokeStyle = 'rgba(254, 240, 138, 0.45)';
-      ctx.lineWidth = 2;
+      // Soft motion streaks trailing edges
+      ctx.strokeStyle = 'rgba(217, 179, 130, 0.24)';
+      ctx.lineWidth = 1.25;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(-w * 0.42, h * 0.4);
-      ctx.lineTo(-w * 0.42, h * 0.4 + wakeLen * 0.72);
+      ctx.moveTo(-w * 0.4, h * 0.42);
+      ctx.lineTo(-w * 0.4, h * 0.42 + wakeLen * 0.6);
       ctx.moveTo(0, h * 0.45);
-      ctx.lineTo(0, h * 0.45 + wakeLen * 0.92);
-      ctx.moveTo(w * 0.42, h * 0.4);
-      ctx.lineTo(w * 0.42, h * 0.4 + wakeLen * 0.72);
+      ctx.lineTo(0, h * 0.45 + wakeLen * 0.78);
+      ctx.moveTo(w * 0.4, h * 0.42);
+      ctx.lineTo(w * 0.4, h * 0.42 + wakeLen * 0.6);
       ctx.stroke();
 
-      // Grounded contact shadow beneath barrel
-      ctx.fillStyle = 'rgba(20, 12, 8, 0.34)';
-      this.h.fillRoundedRect(ctx, -w / 2 - 4, -h / 2 + 5, w + 8, h + 3, 10);
+      // Soft grounded contact shadow beneath barrel
+      ctx.fillStyle = 'rgba(20, 12, 8, 0.22)';
+      this.h.fillRoundedRect(ctx, -w / 2 - 3, -h / 2 + 4, w + 6, h + 2, 10);
 
-      // Wooden handles + metallic ferrules
-      ctx.fillStyle = '#8b4e24';
-      ctx.strokeStyle = '#1b1416';
-      ctx.lineWidth = 3.0;
+      // Wooden handles + muted metallic ferrules
+      ctx.fillStyle = '#7a4521';
+      ctx.strokeStyle = 'rgba(27, 20, 22, 0.72)';
+      ctx.lineWidth = 2.2;
       this.h.fillRoundedRect(ctx, -w / 2 - 14, -6, w + 28, 12, 5);
       this.h.strokeRoundedRect(ctx, -w / 2 - 14, -6, w + 28, 12, 5);
 
-      ctx.fillStyle = '#cbd5e1';
+      ctx.fillStyle = '#94a3b8';
       ctx.fillRect(-w / 2 - 5, -7, 5, 14);
       ctx.fillRect(w / 2, -7, 5, 14);
 
       // Main rolling barrel
-      ctx.fillStyle = '#df8d3b';
+      ctx.fillStyle = '#c47d3b';
       this.h.fillRoundedRect(ctx, -w / 2, -h / 2, w, h, 9);
 
-      // Animated rolling wood-grain / flour bands sliding across barrel
+      // Subtle animated rolling wood-grain / flour bands sliding across barrel
       const stripeY1 = -h / 2 + 3 + rollPhase * (h - 8);
       const stripeY2 = -h / 2 + 3 + ((rollPhase + 0.5) % 1) * (h - 8);
-      ctx.fillStyle = 'rgba(146, 64, 14, 0.34)';
-      ctx.fillRect(-w / 2 + 6, stripeY1, w - 12, 3.2);
-      ctx.fillStyle = 'rgba(254, 243, 199, 0.55)';
-      ctx.fillRect(-w / 2 + 8, stripeY2, w - 16, 4.0);
+      ctx.fillStyle = 'rgba(120, 53, 15, 0.26)';
+      ctx.fillRect(-w / 2 + 6, stripeY1, w - 12, 2.8);
+      ctx.fillStyle = 'rgba(254, 243, 199, 0.22)';
+      ctx.fillRect(-w / 2 + 8, stripeY2, w - 16, 2.6);
 
-      // Crisp dark ink outline + top specular highlight
-      ctx.strokeStyle = '#1b1416';
-      ctx.lineWidth = 3.4;
+      // Soft ink outline + subtle top specular highlight
+      ctx.strokeStyle = 'rgba(27, 20, 22, 0.72)';
+      ctx.lineWidth = 2.4;
       this.h.strokeRoundedRect(ctx, -w / 2, -h / 2, w, h, 9);
-      ctx.fillStyle = 'rgba(255, 251, 235, 0.48)';
-      this.h.fillRoundedRect(ctx, -w / 2 + 8, -h / 2 + 3, w - 16, 4.5, 2.5);
+      ctx.fillStyle = 'rgba(255, 251, 235, 0.2)';
+      this.h.fillRoundedRect(ctx, -w / 2 + 8, -h / 2 + 3, w - 16, 3.2, 2);
       ctx.restore();
     }
   }
