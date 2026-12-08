@@ -214,9 +214,11 @@ describe('Unified Smooth 38-Node Skill Tree, 1–8 Campaign Economy & v5 Migrati
       sharpNode.effect.mode === 'compound'
         ? PLAYER_BASE_STATS.baseDamage * (1 + sharpNode.effect.valuePerLevel) ** sharpNode.maxLevel
         : PLAYER_BASE_STATS.baseDamage + sharpNode.maxLevel * sharpNode.effect.valuePerLevel;
-    const expectedBaseDmg = Math.round(
-      sharpBase * (1 + furyNode.effect.valuePerLevel) ** furyNode.maxLevel,
-    );
+    const furyMult =
+      furyNode.effect.mode === 'compound'
+        ? (1 + furyNode.effect.valuePerLevel) ** furyNode.maxLevel
+        : 1 + furyNode.maxLevel * furyNode.effect.valuePerLevel;
+    const expectedBaseDmg = Math.round(sharpBase * furyMult);
     expect(maxStats.damage).toBe(expectedBaseDmg);
     expect(maxStats.signatureBaseDamage).toBe(expectedBaseDmg);
     const expectedDishPriceMult =
@@ -841,7 +843,7 @@ describe('Unified Smooth 38-Node Skill Tree, 1–8 Campaign Economy & v5 Migrati
             skillLevels[best.node.id] = (skillLevels[best.node.id] ?? 0) + 1;
             bought += 1;
           }
-          if (bought === 0) perBiome[bi]!.zeroBuy += 1;
+          if (bought === 0 && !areAllSkillsMaxed(skillLevels)) perBiome[bi]!.zeroBuy += 1;
           perBiome[bi]!.boughtTotal += bought;
           if (bought > perBiome[bi]!.maxBought) perBiome[bi]!.maxBought = bought;
         }

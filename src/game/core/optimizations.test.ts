@@ -232,9 +232,11 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
       sharpNode.effect.mode === 'compound'
         ? PLAYER_BASE_STATS.baseDamage * (1 + sharpNode.effect.valuePerLevel) ** sharpNode.maxLevel
         : PLAYER_BASE_STATS.baseDamage + sharpNode.maxLevel * sharpNode.effect.valuePerLevel;
-    const expectedBaseDmg = Math.round(
-      sharpBase * (1 + furyNode.effect.valuePerLevel) ** furyNode.maxLevel,
-    );
+    const furyMult =
+      furyNode.effect.mode === 'compound'
+        ? (1 + furyNode.effect.valuePerLevel) ** furyNode.maxLevel
+        : 1 + furyNode.maxLevel * furyNode.effect.valuePerLevel;
+    const expectedBaseDmg = Math.round(sharpBase * furyMult);
     const expectedDishPriceMult =
       pricingNode.effect.mode === 'compound'
         ? (1 + pricingNode.effect.valuePerLevel) ** pricingNode.maxLevel

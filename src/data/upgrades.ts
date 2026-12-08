@@ -291,7 +291,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     branch: 'top',
     name: 'Master Chef Fury',
     nameZh: '厨神爆发',
-    descriptionZh: '每级提升全伤害 ×1.195（普攻与招牌技同步受益），贯穿深层关卡！',
+    descriptionZh: '每级提升全伤害 +20%（普攻与招牌技同步受益），贯穿深层关卡！',
     maxLevel: 16,
     prerequisites: ['top_quick_chop'],
     stovePos: { x: 2, y: -2 },
@@ -303,7 +303,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
       unlockRedGems: 1,
       redGemEveryLevels: 4,
     },
-    effect: { stat: 'attack_damage_mult', valuePerLevel: 0.195, mode: 'compound' },
+    effect: { stat: 'attack_damage_mult', valuePerLevel: 0.2, mode: 'multiply' },
   },
   {
     id: 'top_signature_mastery',
