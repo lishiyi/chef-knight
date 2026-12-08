@@ -273,7 +273,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
 
   it('supports Phase 3.5 intro comic lifecycle, BGM transitions, and alternative cookable recipe hints', () => {
     const engine = new GameEngine(new SaveManager('test_v1_intro_bgm', createMemoryStorage()));
-    expect(engine.sound.getSceneMusicMode()).toBe('none');
+    expect(engine.sound.getSceneMusicMode()).toBe('title');
     expect(engine.getSnapshot().introSeen).toBe(false);
 
     // First adventure entry opens the 4-panel intro comic and starts Kitchen BGM
@@ -347,7 +347,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     const post = engine.getSnapshot();
     expect(post.lastRunSummary?.newlyUnlockedBiomeId).toBe('seafood_sewers');
     expect(post.achievementToast?.achievementId).toBe('fungal_foyer_clear');
-    expect(engine.sound.getSceneMusicMode()).toBe('none');
+    expect(engine.sound.getSceneMusicMode()).toBe('result');
 
     engine.destroy();
   });

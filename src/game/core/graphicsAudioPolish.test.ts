@@ -421,4 +421,40 @@ describe('Graphics & Audio Polish Suite', () => {
     expect(vfx.computeAimConeAlpha(true, 6.0, false)).toBe(0);
     expect(vfx.computeAimConeAlpha(false, 0.1, false)).toBe(1);
   });
+
+  it('supports title/result ambient BGM specs, pause/modal muffling, boss Phase-2 enrage state, biome preloading, and retry reset', () => {
+    expect(getBgmTrackSpec('title')?.key).toBe('kitchen');
+    expect(getBgmTrackSpec('result')?.key).toBe('kitchen');
+    expect(getBgmTrackSpec('none')).toBeNull();
+
+    const sound = new SoundManager();
+    expect(sound.isBgmMuffled()).toBe(false);
+    sound.setBgmMuffled(true);
+    expect(sound.isBgmMuffled()).toBe(true);
+    sound.setBgmMuffled(false);
+    expect(sound.isBgmMuffled()).toBe(false);
+
+    sound.setSceneMusic('dungeon', 'sizzling_volcano');
+    sound.setBossActive(true);
+    sound.setBossEnraged(true);
+    expect(sound.isBossEnraged()).toBe(true);
+    // Leaving boss fight automatically resets enrage state
+    sound.setBossActive(false);
+    expect(sound.isBossEnraged()).toBe(false);
+
+    // Leaving dungeon resets boss + enrage + urgency cleanly
+    sound.setBossActive(true);
+    sound.setBossEnraged(true);
+    sound.setSceneMusic('result');
+    expect(sound.getSceneMusicMode()).toBe('result');
+    expect(sound.isBossActive()).toBe(false);
+    expect(sound.isBossEnraged()).toBe(false);
+
+    // Preloading biome BGM and resetting failed loads stay safe in headless Node
+    expect(() => {
+      sound.preloadBiomeBgm('frostbite_freezer');
+      sound.resetFailedBgmLoads();
+      sound.dispose();
+    }).not.toThrow();
+  });
 });

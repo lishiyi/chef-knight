@@ -268,13 +268,13 @@ const BIOME_BGM_TRACK_MAP: Readonly<Record<BiomeId, BgmTrackSpec>> = {
 };
 
 export function getBgmTrackSpec(
-  mode: 'none' | 'kitchen' | 'dungeon',
+  mode: 'none' | 'title' | 'kitchen' | 'dungeon' | 'result',
   biomeId: BiomeId = 'fungal_foyer',
   urgent: boolean = false,
   bossActive: boolean = false,
 ): BgmTrackSpec | null {
   if (mode === 'none') return null;
-  if (mode === 'kitchen') return BGM_TRACKS.kitchen;
+  if (mode === 'kitchen' || mode === 'title' || mode === 'result') return BGM_TRACKS.kitchen;
   if (bossActive) return BGM_TRACKS.boss;
   if (urgent) return BGM_TRACKS.urgent;
   return BIOME_BGM_TRACK_MAP[biomeId] ?? BGM_TRACKS.fungal;

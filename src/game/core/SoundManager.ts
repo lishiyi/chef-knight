@@ -58,7 +58,7 @@ export interface PlaySfxOptions {
   readonly volumeScale?: number;
 }
 
-export type BgmSceneMode = 'none' | 'kitchen' | 'dungeon';
+export type BgmSceneMode = 'none' | 'title' | 'kitchen' | 'dungeon' | 'result';
 
 /** Maps each equipped weapon to its tailored swing foley sound. */
 export function getWeaponSwingSfx(weaponId?: string): SfxKind {
@@ -557,7 +557,10 @@ export class SoundManager {
   private sfxBus: GainNode | null = null;
   private bgmBus: GainNode | null = null;
   private bgmSceneGain: GainNode | null = null;
+  private bgmFocusFilter: BiquadFilterNode | null = null;
+  private bgmFocusGain: GainNode | null = null;
   private bgmDuckGain: GainNode | null = null;
+  private bgmReverbSendGain: GainNode | null = null;
   private reverbInput: GainNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
@@ -576,12 +579,17 @@ export class SoundManager {
   private nextNoteTimeSec = 0;
   private urgencyLevel = 0;
   private bossActive = false;
+  private bossEnraged = false;
+  private bgmMuffled = false;
   private lastSfxTime: Partial<Record<SfxKind, number>> = {};
   private decodedBgmBuffers = new Map<string, AudioBuffer>();
   private readonly recentBiomeBgmKeys: string[] = [];
   static readonly MAX_RESIDENT_BIOME_BGMS = 2;
+  static readonly MAX_BGM_LOAD_RETRIES = 3;
+  static readonly BGM_RETRY_COOLDOWN_MS = 20_000;
   private loadingBgmTracks = new Set<string>();
-  private failedBgmTracks = new Set<string>();
+  private failedBgmAttempts = new Map<string, { count: number; retryAfterMs: number }>();
+  private onlineRetryHandler: (() => void) | null = null;
   private activeSampleKey: string | null = null;
   private activeSampleSource: AudioBufferSourceNode | null = null;
   private activeSampleGain: GainNode | null = null;
@@ -687,6 +695,9 @@ export class SoundManager {
     const next = Boolean(active);
     if (this.bossActive === next) return;
     this.bossActive = next;
+    if (!next) {
+      this.bossEnraged = false;
+    }
     if (this.bgmMode === 'dungeon') {
       this.syncBgmLoop();
     }
@@ -694,6 +705,57 @@ export class SoundManager {
 
   isBossActive(): boolean {
     return this.bossActive;
+  }
+
+  /**
+   * Smoothly nudges Boss BGM playback rate (+4%) during Boss Phase 2 (<50% HP) for extra climax tension.
+   */
+  setBossEnraged(enraged: boolean): void {
+    const next = Boolean(enraged);
+    if (this.bossEnraged === next) return;
+    this.bossEnraged = next;
+    this.syncBossPlaybackRate();
+  }
+
+  isBossEnraged(): boolean {
+    return this.bossEnraged;
+  }
+
+  /**
+   * Softly muffles BGM with a warm lowpass filter + gentle attenuation during pause or modal overlays.
+   */
+  setBgmMuffled(muffled: boolean): void {
+    const next = Boolean(muffled);
+    if (this.bgmMuffled === next) return;
+    this.bgmMuffled = next;
+    this.syncBgmFocus();
+  }
+
+  isBgmMuffled(): boolean {
+    return this.bgmMuffled;
+  }
+
+  /**
+   * Pre-fetches and decodes a biome's BGM in the background (e.g. while in Kitchen or selecting on Stage Map)
+   * so entering the dungeon starts the acoustic MP3 immediately without procedural fallback flash.
+   */
+  preloadBiomeBgm(biomeId: BiomeId): void {
+    if (this.muted || !this.bgmEnabled) return;
+    const spec = getBgmTrackSpec('dungeon', biomeId, false, false);
+    if (!spec) return;
+    this.touchBgmTrackLru(spec.key);
+    if (this.ctx && this.ctx.state === 'running') {
+      this.loadSampledBgm(spec);
+    }
+  }
+
+  /** Clears transient BGM fetch/decode failure records so tracks can retry immediately (e.g. on network recovery). */
+  resetFailedBgmLoads(): void {
+    if (this.failedBgmAttempts.size === 0) return;
+    this.failedBgmAttempts.clear();
+    if (this.bgmEnabled && !this.muted && this.bgmMode !== 'none' && !this.activeSampleSource) {
+      this.syncBgmLoop();
+    }
   }
 
   suspend(): void {
@@ -763,7 +825,10 @@ export class SoundManager {
     this.sfxBus = null;
     this.bgmBus = null;
     this.bgmSceneGain = null;
+    this.bgmFocusFilter = null;
+    this.bgmFocusGain = null;
     this.bgmDuckGain = null;
+    this.bgmReverbSendGain = null;
     this.reverbInput = null;
     this.compressor = null;
     this.noiseBuffer = null;
@@ -781,7 +846,7 @@ export class SoundManager {
   }
 
   /**
-   * Smoothly crossfades/transitions BGM between Kitchen, Dungeon biomes, and silence.
+   * Smoothly crossfades/transitions BGM between Title, Kitchen, Dungeon biomes, Result, and silence.
    */
   setSceneMusic(mode: BgmSceneMode, biomeId: BiomeId = 'fungal_foyer'): void {
     const changed = this.bgmMode !== mode || this.bgmBiome !== biomeId;
@@ -800,12 +865,16 @@ export class SoundManager {
     if (mode !== 'dungeon') {
       this.urgencyLevel = 0;
       this.bossActive = false;
+      this.bossEnraged = false;
     } else {
       const biomeSpec = getBgmTrackSpec('dungeon', biomeId, false);
       if (biomeSpec) {
         this.touchBgmTrackLru(biomeSpec.key);
       }
     }
+
+    // Update focus filter/gain profile immediately (e.g. Title -> Kitchen opens lowpass smoothly)
+    this.syncBgmFocus();
 
     const ctx = this.ctx;
     const sceneGain = this.bgmSceneGain;
@@ -820,10 +889,9 @@ export class SoundManager {
       return;
     }
 
-    // Smooth fade-out of previous track, then crisp fade-in of new scene
-    const fadeOutSec = 0.22;
-    this.fadeSceneGain(null, 0.0001, fadeOutSec);
     if (mode === 'none') {
+      const fadeOutSec = 0.22;
+      this.fadeSceneGain(null, 0.0001, fadeOutSec);
       this.pendingSceneTimer = setTimeout(
         () => {
           this.pendingSceneTimer = null;
@@ -836,6 +904,24 @@ export class SoundManager {
       return;
     }
 
+    const nextSpec = this.getDesiredBgmSpec();
+    // Same underlying sampled track (e.g. Title -> Kitchen or Kitchen -> Result): keep playing seamlessly
+    if (nextSpec && this.activeSampleSource && this.activeSampleKey === nextSpec.key) {
+      this.fadeSceneGain(null, 1, 0.3);
+      return;
+    }
+
+    // True overlap equal-power crossfade when both outgoing & incoming sampled tracks are ready (no silent gap)
+    if (nextSpec && this.activeSampleSource && this.decodedBgmBuffers.has(nextSpec.key)) {
+      this.fadeSceneGain(null, 1, 0.25);
+      this.bgmStep = 0;
+      this.syncBgmLoop();
+      return;
+    }
+
+    // Fallback fade-out -> fade-in for procedural tracks or uncached MP3s
+    const fadeOutSec = 0.22;
+    this.fadeSceneGain(null, 0.0001, fadeOutSec);
     this.pendingSceneTimer = setTimeout(() => {
       this.pendingSceneTimer = null;
       this.bgmStep = 0;
@@ -1435,6 +1521,7 @@ export class SoundManager {
         case 'result_victory': {
           // Triumphant heroic C-major brass & celesta settlement fanfare (~3.4s)
           // Covers Boss defeat slow-mo -> full-field loot vacuum -> settlement screen reveal.
+          this.duckBgm(0.18, 2.8);
           const v = volScale;
           // Part 1 (0.00s - 0.80s): Boss kill slow-mo heroic rising fanfare (G4 -> C5 -> E5 -> G5) + warm C3 bass
           this.tone(ctx, 'triangle', 130.81, 130.81, now, 0.72, 0.065 * v, 'sfx', 720, -0.18, 0.2);
@@ -1641,6 +1728,7 @@ export class SoundManager {
         }
         case 'result_return': {
           // Warm cozy F-major tavern-return marimba & chime settlement cadence (~1.05s)
+          this.duckBgm(0.25, 0.9);
           const v = volScale;
           this.tone(ctx, 'sine', 523.25, 523.25, now, 0.13, 0.085 * v, 'sfx', 2000, -0.1, 0.2);
           this.tone(
@@ -1806,10 +1894,14 @@ export class SoundManager {
       clearTimeout(this.pendingSceneTimer);
       this.pendingSceneTimer = null;
     }
+    if (this.onlineRetryHandler && typeof window !== 'undefined') {
+      window.removeEventListener('online', this.onlineRetryHandler);
+      this.onlineRetryHandler = null;
+    }
     this.decodedBgmBuffers.clear();
     this.recentBiomeBgmKeys.length = 0;
     this.loadingBgmTracks.clear();
-    this.failedBgmTracks.clear();
+    this.failedBgmAttempts.clear();
     if (this.ctx) {
       void this.ctx.close().catch(() => {});
       this.ctx = null;
@@ -1818,10 +1910,67 @@ export class SoundManager {
     this.sfxBus = null;
     this.bgmBus = null;
     this.bgmSceneGain = null;
+    this.bgmFocusFilter = null;
+    this.bgmFocusGain = null;
     this.bgmDuckGain = null;
+    this.bgmReverbSendGain = null;
     this.reverbInput = null;
     this.compressor = null;
     this.noiseBuffer = null;
+  }
+
+  /** Smoothly applies lowpass + attenuation for pause/modals and title/result ambient modes. */
+  private syncBgmFocus(): void {
+    const ctx = this.ctx;
+    const filter = this.bgmFocusFilter;
+    const gain = this.bgmFocusGain;
+    if (!ctx || (!filter && !gain)) return;
+
+    let targetFreq = 20000;
+    let targetGain = 1;
+    if (this.bgmMode === 'title') {
+      targetFreq = this.bgmMuffled ? 1050 : 1750;
+      targetGain = this.bgmMuffled ? 0.42 : 0.58;
+    } else if (this.bgmMode === 'result') {
+      targetFreq = this.bgmMuffled ? 950 : 1350;
+      targetGain = this.bgmMuffled ? 0.35 : 0.44;
+    } else if (this.bgmMuffled) {
+      targetFreq = 1100;
+      targetGain = 0.55;
+    }
+
+    const now = ctx.currentTime;
+    try {
+      filter?.frequency.setTargetAtTime(targetFreq, now, 0.06);
+      gain?.gain.setTargetAtTime(targetGain, now, 0.06);
+    } catch {
+      // Ignore mocked AudioParam errors in headless environments.
+    }
+  }
+
+  /** Smoothly nudges Boss BGM playback rate during Boss Phase 2 enrage. */
+  private syncBossPlaybackRate(): void {
+    const ctx = this.ctx;
+    const src = this.activeSampleSource;
+    if (!ctx || !src || this.activeSampleKey !== 'boss') return;
+    const targetRate = this.bossEnraged ? 1.04 : 1.0;
+    try {
+      src.playbackRate.setTargetAtTime(targetRate, ctx.currentTime, 0.35);
+    } catch {
+      // Ignore mocked AudioParam errors.
+    }
+  }
+
+  /** Keeps studio-rendered MP3s crisp (minimal reverb send) while procedural fallback stays warm. */
+  private syncBgmReverbSend(isSampled: boolean): void {
+    const ctx = this.ctx;
+    const send = this.bgmReverbSendGain;
+    if (!ctx || !send) return;
+    try {
+      send.gain.setTargetAtTime(isSampled ? 0.03 : 0.12, ctx.currentTime, 0.05);
+    } catch {
+      // Ignore mocked AudioParam errors.
+    }
   }
 
   private syncBusGains(): void {
@@ -1937,6 +2086,7 @@ export class SoundManager {
     // Instant procedural fallback while the acoustic MP3 fetches/decodes (or offline/headless)
     if (this.bgmTimer || this.activeSampleSource) return;
 
+    this.syncBgmReverbSend(false);
     if (ctx) {
       this.nextNoteTimeSec = ctx.currentTime + 0.03;
     }
@@ -2115,11 +2265,23 @@ export class SoundManager {
     }
   }
 
+  private ensureOnlineRetryListener(): void {
+    if (this.onlineRetryHandler || typeof window === 'undefined') return;
+    this.onlineRetryHandler = () => {
+      this.resetFailedBgmLoads();
+    };
+    window.addEventListener('online', this.onlineRetryHandler);
+  }
+
   private loadSampledBgm(spec: BgmTrackSpec): void {
+    if (this.decodedBgmBuffers.has(spec.key) || this.loadingBgmTracks.has(spec.key)) {
+      return;
+    }
+    const prevFailure = this.failedBgmAttempts.get(spec.key);
     if (
-      this.decodedBgmBuffers.has(spec.key) ||
-      this.loadingBgmTracks.has(spec.key) ||
-      this.failedBgmTracks.has(spec.key)
+      prevFailure &&
+      (prevFailure.count >= SoundManager.MAX_BGM_LOAD_RETRIES ||
+        Date.now() < prevFailure.retryAfterMs)
     ) {
       return;
     }
@@ -2133,6 +2295,7 @@ export class SoundManager {
       return;
     }
 
+    this.ensureOnlineRetryListener();
     this.loadingBgmTracks.add(spec.key);
     void fetch(spec.url)
       .then((res) => {
@@ -2149,6 +2312,7 @@ export class SoundManager {
       .then((audioBuf) => {
         this.loadingBgmTracks.delete(spec.key);
         if (!audioBuf) return;
+        this.failedBgmAttempts.delete(spec.key);
         this.storeDecodedBgmBuffer(spec.key, audioBuf);
         const currentSpec = this.getDesiredBgmSpec();
         if (
@@ -2164,8 +2328,44 @@ export class SoundManager {
       })
       .catch(() => {
         this.loadingBgmTracks.delete(spec.key);
-        this.failedBgmTracks.add(spec.key);
+        const nextCount = (this.failedBgmAttempts.get(spec.key)?.count ?? 0) + 1;
+        this.failedBgmAttempts.set(spec.key, {
+          count: nextCount,
+          retryAfterMs: Date.now() + SoundManager.BGM_RETRY_COOLDOWN_MS,
+        });
       });
+  }
+
+  /** Snaps a loop boundary timestamp to the nearest zero-crossing within ±2ms to prevent seam clicks. */
+  private findNearestZeroCrossing(
+    channelData: Float32Array,
+    sampleRate: number,
+    targetSec: number,
+    windowSec: number = 0.002,
+  ): number {
+    if (channelData.length < 2 || sampleRate <= 0) return targetSec;
+    const center = Math.max(
+      1,
+      Math.min(channelData.length - 1, Math.round(targetSec * sampleRate)),
+    );
+    const radius = Math.max(1, Math.floor(windowSec * sampleRate));
+    const minIdx = Math.max(1, center - radius);
+    const maxIdx = Math.min(channelData.length - 1, center + radius);
+
+    let bestIdx = center;
+    let bestDist = radius + 1;
+    for (let i = minIdx; i <= maxIdx; i += 1) {
+      const prev = channelData[i - 1]!;
+      const curr = channelData[i]!;
+      if ((prev <= 0 && curr >= 0) || (prev >= 0 && curr <= 0)) {
+        const dist = Math.abs(i - center);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestIdx = i;
+        }
+      }
+    }
+    return bestIdx / sampleRate;
   }
 
   private startSampledBgm(ctx: AudioContext, spec: BgmTrackSpec, buffer: AudioBuffer): void {
@@ -2177,8 +2377,16 @@ export class SoundManager {
     const isEnteringUrgent =
       prevKey !== null && prevKey !== 'urgent' && prevKey !== 'boss' && spec.key === 'urgent';
     const isLeavingUrgent = prevKey === 'urgent' && spec.key !== 'urgent' && spec.key !== 'boss';
-    const isSmoothCrossfade =
+    const isSceneCrossfade =
+      prevKey !== null &&
+      prevKey !== spec.key &&
+      !isEnteringBoss &&
+      !isLeavingBoss &&
+      !isEnteringUrgent &&
+      !isLeavingUrgent;
+    const isBeatAlignedTransition =
       isEnteringBoss || isLeavingBoss || isEnteringUrgent || isLeavingUrgent;
+    const isSmoothCrossfade = isBeatAlignedTransition || isSceneCrossfade;
     const crossfadeSec = isEnteringBoss
       ? 1.15
       : isLeavingBoss
@@ -2187,12 +2395,14 @@ export class SoundManager {
           ? 1.2
           : isLeavingUrgent
             ? 1.4
-            : 0.22;
+            : isSceneCrossfade
+              ? 0.72
+              : 0.22;
 
     // Beat-align Boss & urgent transitions to the outgoing track's next half-beat (capped at <= 0.25s)
     const now = ctx.currentTime;
     let startOffsetDelaySec = 0.01;
-    if (isSmoothCrossfade && this.activeSampleLoopDurSec > 1) {
+    if (isBeatAlignedTransition && this.activeSampleLoopDurSec > 1) {
       const halfBeatSec = this.activeSampleLoopDurSec / 64; // 32 beats per 8-bar loop -> 64 half-beats
       if (halfBeatSec > 0.05 && halfBeatSec <= 0.4) {
         const elapsed = Math.max(0, now - this.activeSampleStartedAtSec);
@@ -2209,31 +2419,45 @@ export class SoundManager {
       const gain = ctx.createGain();
       src.buffer = buffer;
 
-      // Trim any MP3 encoder priming silence cleanly to match the exact 8-bar loop length
+      // Trim MP3 encoder priming silence across all stereo channels & snap to zero-crossings
       let loopStart = 0;
       const excess = buffer.duration - spec.loopDurationSec;
-      if (excess > 0.008 && buffer.numberOfChannels > 0) {
-        const ch0 = buffer.getChannelData(0);
+      const hasChannelData =
+        buffer.numberOfChannels > 0 && typeof buffer.getChannelData === 'function';
+      const ch0 = hasChannelData ? buffer.getChannelData(0) : null;
+      const ch1 = hasChannelData && buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : null;
+      if (excess > 0.008 && ch0) {
         const maxScan = Math.min(
           ch0.length,
           Math.floor(Math.min(0.048, excess) * buffer.sampleRate),
         );
         for (let i = 0; i < maxScan; i += 1) {
-          if (Math.abs(ch0[i]!) > 0.0008) {
+          const peak = ch1 ? Math.max(Math.abs(ch0[i]!), Math.abs(ch1[i]!)) : Math.abs(ch0[i]!);
+          if (peak > 0.0008) {
             loopStart = i / buffer.sampleRate;
             break;
           }
         }
       }
-      const loopEnd = Math.min(
+      if (ch0 && loopStart > 0) {
+        loopStart = this.findNearestZeroCrossing(ch0, buffer.sampleRate, loopStart);
+      }
+      let loopEnd = Math.min(
         buffer.duration,
         Math.max(loopStart + 1.0, loopStart + spec.loopDurationSec),
       );
+      if (ch0 && loopEnd < buffer.duration) {
+        loopEnd = Math.min(
+          buffer.duration,
+          Math.max(loopStart + 1.0, this.findNearestZeroCrossing(ch0, buffer.sampleRate, loopEnd)),
+        );
+      }
 
       src.loop = true;
       src.loopStart = loopStart;
       src.loopEnd = loopEnd;
-      src.playbackRate.setValueAtTime(1, now);
+      const initialRate = spec.key === 'boss' && this.bossEnraged ? 1.04 : 1;
+      src.playbackRate.setValueAtTime(initialRate, now);
 
       const tStart = now + startOffsetDelaySec;
       const targetGain = 0.44;
@@ -2254,7 +2478,13 @@ export class SoundManager {
       if (filter) {
         filter.type = 'lowpass';
         if (isSmoothCrossfade) {
-          const startCutoffHz = isEnteringBoss ? 1400 : isLeavingBoss ? 1600 : 1800;
+          const startCutoffHz = isEnteringBoss
+            ? 1400
+            : isLeavingBoss
+              ? 1600
+              : isSceneCrossfade
+                ? 2400
+                : 1800;
           filter.frequency.setValueAtTime(startCutoffHz, tStart);
           filter.frequency.exponentialRampToValueAtTime(16000, tStart + crossfadeSec * 0.8);
         } else {
@@ -2280,6 +2510,7 @@ export class SoundManager {
       this.activeSampleFilter = filter;
       this.activeSampleStartedAtSec = tStart;
       this.activeSampleLoopDurSec = spec.loopDurationSec;
+      this.syncBgmReverbSend(true);
     } catch {
       this.activeSampleKey = null;
       this.activeSampleSource = null;
@@ -2335,7 +2566,7 @@ export class SoundManager {
 
   private scheduleBgmStep(ctx: AudioContext, step: number, time: number): number {
     try {
-      if (this.bgmMode === 'kitchen') {
+      if (this.bgmMode === 'kitchen' || this.bgmMode === 'title' || this.bgmMode === 'result') {
         const stepSec = 0.285;
         const noteHz = KITCHEN_MELODY_HZ[step % KITCHEN_MELODY_HZ.length]!;
         if (noteHz > 0) {
@@ -2706,12 +2937,20 @@ export class SoundManager {
     const sfx = ctx.createGain();
     const bgm = ctx.createGain();
     const bgmScene = ctx.createGain();
+    const bgmFocusFilter =
+      typeof ctx.createBiquadFilter === 'function' ? ctx.createBiquadFilter() : null;
+    const bgmFocusGain = ctx.createGain();
     const bgmDuck = ctx.createGain();
 
     master.gain.value = this.muted ? 0 : this.masterVolume;
     sfx.gain.value = this.sfxVolume;
     bgm.gain.value = this.bgmEnabled ? this.bgmVolume : 0;
     bgmScene.gain.value = 1;
+    if (bgmFocusFilter) {
+      bgmFocusFilter.type = 'lowpass';
+      bgmFocusFilter.frequency.value = 20000;
+    }
+    bgmFocusGain.gain.value = 1;
     bgmDuck.gain.value = 1;
 
     // Master limiter / DynamicsCompressor prevents clipping during chaotic multi-hits
@@ -2731,7 +2970,13 @@ export class SoundManager {
 
     sfx.connect(master);
     bgm.connect(bgmScene);
-    bgmScene.connect(bgmDuck);
+    if (bgmFocusFilter) {
+      bgmScene.connect(bgmFocusFilter);
+      bgmFocusFilter.connect(bgmFocusGain);
+    } else {
+      bgmScene.connect(bgmFocusGain);
+    }
+    bgmFocusGain.connect(bgmDuck);
     bgmDuck.connect(master);
 
     // Subtle warm procedural room reverb send (connected post-bgmDuck so BGM volume/fades always govern reverb)
@@ -2739,27 +2984,40 @@ export class SoundManager {
       try {
         const reverbIn = ctx.createGain();
         reverbIn.gain.value = 0.16;
+        const reverbHighpass =
+          typeof ctx.createBiquadFilter === 'function' ? ctx.createBiquadFilter() : null;
         const convolver = ctx.createConvolver();
         convolver.buffer = this.createRoomImpulse(ctx, 0.42, 3.0);
         const reverbFilter =
           typeof ctx.createBiquadFilter === 'function' ? ctx.createBiquadFilter() : null;
+
+        // 250Hz highpass before convolver prevents low-end bass/kick muddiness
+        if (reverbHighpass) {
+          reverbHighpass.type = 'highpass';
+          reverbHighpass.frequency.value = 250;
+          reverbIn.connect(reverbHighpass);
+          reverbHighpass.connect(convolver);
+        } else {
+          reverbIn.connect(convolver);
+        }
+
         if (reverbFilter) {
           reverbFilter.type = 'lowpass';
           reverbFilter.frequency.value = 2100;
-          reverbIn.connect(convolver);
           convolver.connect(reverbFilter);
           reverbFilter.connect(master);
         } else {
-          reverbIn.connect(convolver);
           convolver.connect(master);
         }
-        // Gentle fixed BGM room ambiance send (post-fader, zero per-note reverb node churn)
+        // Dynamic BGM room ambiance send (0.03 for crisp studio MP3s, 0.12 for procedural fallback)
         const bgmReverbSend = ctx.createGain();
-        bgmReverbSend.gain.value = 0.12;
+        bgmReverbSend.gain.value = 0.03;
         bgmDuck.connect(bgmReverbSend);
         bgmReverbSend.connect(reverbIn);
+        this.bgmReverbSendGain = bgmReverbSend;
         this.reverbInput = reverbIn;
       } catch {
+        this.bgmReverbSendGain = null;
         this.reverbInput = null;
       }
     }
@@ -2790,7 +3048,10 @@ export class SoundManager {
     this.sfxBus = sfx;
     this.bgmBus = bgm;
     this.bgmSceneGain = bgmScene;
+    this.bgmFocusFilter = bgmFocusFilter;
+    this.bgmFocusGain = bgmFocusGain;
     this.bgmDuckGain = bgmDuck;
+    this.syncBgmFocus();
   }
 
   private createRoomImpulse(ctx: AudioContext, durationSec: number, decay: number): AudioBuffer {

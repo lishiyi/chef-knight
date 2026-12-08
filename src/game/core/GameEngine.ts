@@ -486,7 +486,8 @@ export class GameEngine {
         onEnter: () => {
           this.activeModal = 'none';
           this.input.clearAll();
-          this.sound.setSceneMusic('none');
+          this.sound.setBgmMuffled(false);
+          this.sound.setSceneMusic('title');
           this.loadSceneLayout(this.buildKitchenLayout());
         },
       })
@@ -496,6 +497,8 @@ export class GameEngine {
           this.autoPausedByTab = false;
           this.input.clearAll();
           this.sound.setSceneMusic('kitchen');
+          this.sound.preloadBiomeBgm(this.saveData.selectedBiomeId);
+          this.syncBgmMuffleState();
           this.rollFeaturedRecipe();
           this.syncGourmetCriticVisit();
           const preferredBiome = this.lastRunSummary?.biomeId ?? this.saveData.selectedBiomeId;
@@ -549,6 +552,7 @@ export class GameEngine {
           this.initializeCurrentLayerRooms(this.runState.biomeId, this.runState.layerIndex);
           this.renderer.triggerIrisTransition(0.5, 0.5, 0.36);
           this.sound.setSceneMusic('dungeon', this.runState.biomeId);
+          this.syncBgmMuffleState();
           const biome = BIOMES_BY_ID.get(this.runState.biomeId);
           this.showLayerBanner(`${biome?.nameZh ?? this.runState.biomeId} · 第 1/4 层`);
           this.eventBus.emit('run:started', {
@@ -561,7 +565,8 @@ export class GameEngine {
         onEnter: () => {
           this.input.clearAll();
           this.autoPausedByTab = false;
-          this.sound.setSceneMusic('none');
+          this.sound.setBgmMuffled(false);
+          this.sound.setSceneMusic('result');
         },
       });
 
@@ -578,6 +583,7 @@ export class GameEngine {
     );
     this.bindGlobalProgressionEvents();
     this.loadSceneLayout(this.buildKitchenLayout());
+    this.sound.setSceneMusic('title');
 
     const loadOutcome = this.saveManager.getLastLoadOutcome();
     if (loadOutcome === 'corrupted') {
@@ -899,6 +905,7 @@ export class GameEngine {
     }
     this.saveData.selectedBiomeId = biomeId;
     this.renderer.assets.prioritizeBiome(biomeId);
+    this.sound.preloadBiomeBgm(biomeId);
     this.saveManager.save(this.saveData);
     if (this.sceneMachine.state === 'kitchen') {
       this.activeLayout = this.buildKitchenLayout();
@@ -947,6 +954,7 @@ export class GameEngine {
       this.saveManager.save(this.saveData);
     }
     this.activeModal = modal;
+    this.syncBgmMuffleState();
     if (modal !== 'none') {
       this.kitchenWalkTarget = null;
       this.input.clearAll();
@@ -1286,8 +1294,13 @@ export class GameEngine {
     this.flushSnapshotNow();
   }
 
+  private syncBgmMuffleState(): void {
+    this.sound.setBgmMuffled(this.paused || this.activeModal !== 'none');
+  }
+
   setPaused(paused: boolean): void {
     this.paused = paused;
+    this.syncBgmMuffleState();
     if (!paused) {
       this.autoPausedByTab = false;
       this.sound.resume();
@@ -2073,8 +2086,11 @@ export class GameEngine {
         }
 
         if (!this.runState.bossDefeated) {
-          const hasActiveBoss = this.combatSystem.enemies.some((e) => e.isBoss && e.hp > 0);
-          this.sound.setBossActive(hasActiveBoss);
+          const activeBoss = this.combatSystem.enemies.find((e) => e.isBoss && e.hp > 0);
+          this.sound.setBossActive(Boolean(activeBoss));
+          this.sound.setBossEnraged(
+            Boolean(activeBoss && activeBoss.maxHp > 0 && activeBoss.hp / activeBoss.maxHp <= 0.5),
+          );
         }
 
         let timedOut = false;
