@@ -21,6 +21,7 @@ import type {
   RecipeScrollEntity,
   SeasoningBagPickupEntity,
 } from '@/game/core/DungeonEntities';
+import { TREASURE_ROOM_SPICE_CHANCE } from '@/game/core/EngineTypes';
 import type { EventBus } from '@/game/core/EventBus';
 import type { SceneLayout } from '@/game/core/SceneLayout';
 import { distancePointToRect } from './MovementSystem';
@@ -243,11 +244,29 @@ export class SpawnSystem implements IGameSystem {
         let dirY: number;
         let length: number;
         if (horizontal) {
-          const laneFrac = i === 1 ? 0.3 : 0.72;
+          const westDoors = (layout.roomExits ?? []).filter((d) => d.direction === 'west');
+          const hasDualWestDoors = westDoors.some(
+            (d) => d.wallSlot === 'top' || d.wallSlot === 'bottom',
+          );
+          const candidateFracs = hasDualWestDoors
+            ? [0.5, 0.38, 0.62]
+            : i === 1
+              ? [0.3, 0.72, 0.26, 0.76]
+              : [0.72, 0.3, 0.76, 0.26];
           x = floorMinX;
-          y = floorMinY + innerH * laneFrac;
-          if (Math.abs(y - playerY) < trapDef.radius + 55) {
-            y = floorMinY + innerH * (laneFrac < 0.5 ? 0.76 : 0.26);
+          y = floorMinY + innerH * candidateFracs[0]!;
+          for (const frac of candidateFracs) {
+            const candidateY = floorMinY + innerH * frac;
+            const clearOfPlayer = Math.abs(candidateY - playerY) >= trapDef.radius + 55;
+            const clearOfWestDoors = westDoors.every(
+              (door) =>
+                candidateY + trapDef.radius + 14 < door.y ||
+                candidateY - trapDef.radius - 14 > door.y + door.height,
+            );
+            if (clearOfPlayer && clearOfWestDoors) {
+              y = candidateY;
+              break;
+            }
           }
           dirX = 1;
           dirY = 0;
@@ -391,7 +410,7 @@ export class SpawnSystem implements IGameSystem {
 
   /**
    * Populates a dungeon side room ('treasure' | 'curio' | 'lair') on first visit:
-   * - treasure: 2 Green Gem chests + 1 Seasoning Bag + 1 Golden Elite + 10 guards
+   * - treasure: 2 Green Gem chests + probabilistic Seasoning Bag (TREASURE_ROOM_SPICE_CHANCE) + 1 Golden Elite + 10 guards
    * - curio: 2 distinct smashable Dungeon Curios + 1 Golden Elite + 10 guards
    * - lair: 1 Golden Elite + 13 high-tier biome guards + 1 Green Gem chest
    */
@@ -489,18 +508,20 @@ export class SpawnSystem implements IGameSystem {
     if (roomKind === 'treasure') {
       spawnChestHere();
       spawnChestHere();
-      const bagPos = this.findValidPoint(layout, 18, playerX, playerY, 130, rng);
-      this.entitySeq += 1;
-      seasoningBags.push({
-        id: `spice_${this.entitySeq}`,
-        x: bagPos.x,
-        y: bagPos.y,
-        radius: 16,
-        quantity: 1,
-        ageSec: 0,
-        magnetized: false,
-        collected: false,
-      });
+      if (rng() < TREASURE_ROOM_SPICE_CHANCE) {
+        const bagPos = this.findValidPoint(layout, 18, playerX, playerY, 130, rng);
+        this.entitySeq += 1;
+        seasoningBags.push({
+          id: `spice_${this.entitySeq}`,
+          x: bagPos.x,
+          y: bagPos.y,
+          radius: 16,
+          quantity: 1,
+          ageSec: 0,
+          magnetized: false,
+          collected: false,
+        });
+      }
       // 1 Elite + 10 Guards (11 total, biased toward mid/high-tier ingredients)
       spawnGuard(true, true);
       for (let i = 0; i < 6; i += 1) {
@@ -943,6 +964,14 @@ export class SpawnSystem implements IGameSystem {
         if (distancePointToRect(x, y, obs) < radius + 12) {
           blocked = true;
           break;
+        }
+      }
+      if (!blocked && layout.roomExits) {
+        for (const door of layout.roomExits) {
+          if (distancePointToRect(x, y, door) < radius + 44) {
+            blocked = true;
+            break;
+          }
         }
       }
       if (!blocked) {

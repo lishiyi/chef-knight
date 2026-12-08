@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
+import { MAX_SIDE_ROOMS_PER_LAYER, MIN_SIDE_ROOMS_PER_LAYER } from '../src/game/core/EngineTypes';
 import { DEBUG_URL, SCREENSHOT_DIR } from './helpers';
 
 test.describe('Mobile Landscape Viewport & Touch Controls', () => {
@@ -129,22 +130,21 @@ test.describe('Mobile Landscape Viewport & Touch Controls', () => {
     expect(mStripBox).not.toBeNull();
     expect(mNoticeBox!.y).toBeGreaterThan(mStripBox!.y + mStripBox!.height + 20);
 
-    // Assert mobile dungeon backpack button sits cleanly to the LEFT of the minimap (when 1–2 side rooms rolled) with zero overlap!
+    // Assert mobile dungeon minimap (1–4 side rooms) is always visible and never overlaps the backpack button!
     const mBagBox = await page.getByTestId('inventory-toggle-btn').boundingBox();
     expect(mBagBox).not.toBeNull();
-    const mMiniVisible = await page
-      .getByTestId('hud-dungeon-minimap')
-      .isVisible()
-      .catch(() => false);
-    if (mMiniVisible) {
-      const mMiniBox = await page.getByTestId('hud-dungeon-minimap').boundingBox();
-      expect(mMiniBox).not.toBeNull();
-      const overlapsHoriz =
-        mBagBox!.x < mMiniBox!.x + mMiniBox!.width && mBagBox!.x + mBagBox!.width > mMiniBox!.x;
-      const overlapsVert =
-        mBagBox!.y < mMiniBox!.y + mMiniBox!.height && mBagBox!.y + mBagBox!.height > mMiniBox!.y;
-      expect(overlapsHoriz && overlapsVert).toBe(false);
-    }
+    const mMinimap = page.getByTestId('hud-dungeon-minimap');
+    await expect(mMinimap).toBeVisible();
+    const mRoomCount = await mMinimap.locator('[data-testid^="minimap-room-"]').count();
+    expect(mRoomCount).toBeGreaterThanOrEqual(1 + MIN_SIDE_ROOMS_PER_LAYER);
+    expect(mRoomCount).toBeLessThanOrEqual(1 + MAX_SIDE_ROOMS_PER_LAYER);
+    const mMiniBox = await mMinimap.boundingBox();
+    expect(mMiniBox).not.toBeNull();
+    const overlapsHoriz =
+      mBagBox!.x < mMiniBox!.x + mMiniBox!.width && mBagBox!.x + mBagBox!.width > mMiniBox!.x;
+    const overlapsVert =
+      mBagBox!.y < mMiniBox!.y + mMiniBox!.height && mBagBox!.y + mBagBox!.height > mMiniBox!.y;
+    expect(overlapsHoriz && overlapsVert).toBe(false);
     if (SCREENSHOT_DIR) {
       await page.screenshot({
         path: path.join(SCREENSHOT_DIR, 'e2e_mobile_dungeon_minimap.png'),

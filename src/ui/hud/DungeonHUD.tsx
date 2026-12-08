@@ -577,19 +577,16 @@ export const DungeonHUD = memo(function DungeonHUD({
         >
           {showMinimap &&
             (() => {
-              const usedRows = ([-1, 0, 1] as const).filter((gy) =>
-                snapshot.run.roomMap.rooms.some((r) => r.gy === gy),
-              );
-              const rowsToRender = usedRows.length > 0 ? usedRows : ([0] as const);
-              const isSingleRow = rowsToRender.length === 1;
+              const rooms = snapshot.run.roomMap.rooms;
+              const isSingleRow = rooms.every((r) => r.gy === 0);
               const cellSize = isCompactLandscape ? 'h-4 w-4 text-[9px]' : 'h-6 w-6 text-xs';
-              const renderRoomCell = (gx: -1 | 0 | 1, gy: -1 | 0 | 1) => {
-                const room = snapshot.run.roomMap.rooms.find((r) => r.gx === gx && r.gy === gy);
+              const renderRoomCell = (gx: -1 | 0 | 1, gy: -1 | 0 | 1, extraClass: string = '') => {
+                const room = rooms.find((r) => r.gx === gx && r.gy === gy);
                 if (!room) {
                   return (
                     <div
                       key={`${gx}_${gy}`}
-                      className={`${cellSize} rounded border border-amber-900/25 bg-[#1a100b]/35`}
+                      className={`${cellSize} rounded border border-amber-900/25 bg-[#1a100b]/35 ${extraClass}`}
                       aria-hidden="true"
                     />
                   );
@@ -614,7 +611,7 @@ export const DungeonHUD = memo(function DungeonHUD({
                     data-current={room.current ? 'true' : 'false'}
                     data-visited={room.visited ? 'true' : 'false'}
                     data-sealed={room.sealed ? 'true' : 'false'}
-                    className={`flex items-center justify-center rounded border font-black leading-none ${cellSize} ${
+                    className={`flex items-center justify-center rounded border font-black leading-none ${cellSize} ${extraClass} ${
                       room.current
                         ? 'border-amber-300 bg-amber-400/95 text-[#2b1507] shadow-[0_0_6px_rgba(251,191,36,0.9)]'
                         : room.hasPortalOrBoss
@@ -631,8 +628,8 @@ export const DungeonHUD = memo(function DungeonHUD({
                 );
               };
 
-              const hasWest = snapshot.run.roomMap.rooms.some((r) => r.gx === -1 && r.gy === 0);
-              const hasEast = snapshot.run.roomMap.rooms.some((r) => r.gx === 1 && r.gy === 0);
+              const hasWestCenter = rooms.some((r) => r.gx === -1 && r.gy === 0);
+              const hasEastCenter = rooms.some((r) => r.gx === 1 && r.gy === 0);
 
               return (
                 <aside
@@ -647,20 +644,38 @@ export const DungeonHUD = memo(function DungeonHUD({
                     >
                       {renderRoomCell(-1, 0)}
                       <span
-                        className={`h-0.5 rounded-full ${isCompactLandscape ? 'w-1' : 'w-1.5'} ${hasWest ? 'bg-amber-400/75' : 'bg-transparent'}`}
+                        className={`h-0.5 rounded-full ${isCompactLandscape ? 'w-1' : 'w-1.5'} ${hasWestCenter ? 'bg-amber-400/75' : 'bg-transparent'}`}
                         aria-hidden="true"
                       />
                       {renderRoomCell(0, 0)}
                       <span
-                        className={`h-0.5 rounded-full ${isCompactLandscape ? 'w-1' : 'w-1.5'} ${hasEast ? 'bg-amber-400/75' : 'bg-transparent'}`}
+                        className={`h-0.5 rounded-full ${isCompactLandscape ? 'w-1' : 'w-1.5'} ${hasEastCenter ? 'bg-amber-400/75' : 'bg-transparent'}`}
                         aria-hidden="true"
                       />
                       {renderRoomCell(1, 0)}
                     </div>
                   ) : (
-                    <div className={`grid grid-cols-3 ${isCompactLandscape ? 'gap-0.5' : 'gap-1'}`}>
-                      {rowsToRender.flatMap((gy) =>
-                        ([-1, 0, 1] as const).map((gx) => renderRoomCell(gx, gy)),
+                    <div
+                      className={`grid grid-cols-3 grid-rows-2 items-center justify-items-center ${
+                        isCompactLandscape ? 'gap-0.5' : 'gap-1'
+                      }`}
+                    >
+                      {hasWestCenter ? (
+                        renderRoomCell(-1, 0, 'col-start-1 row-start-1 row-span-2 self-center')
+                      ) : (
+                        <>
+                          {renderRoomCell(-1, -1, 'col-start-1 row-start-1')}
+                          {renderRoomCell(-1, 1, 'col-start-1 row-start-2')}
+                        </>
+                      )}
+                      {renderRoomCell(0, 0, 'col-start-2 row-start-1 row-span-2 self-center')}
+                      {hasEastCenter ? (
+                        renderRoomCell(1, 0, 'col-start-3 row-start-1 row-span-2 self-center')
+                      ) : (
+                        <>
+                          {renderRoomCell(1, -1, 'col-start-3 row-start-1')}
+                          {renderRoomCell(1, 1, 'col-start-3 row-start-2')}
+                        </>
                       )}
                     </div>
                   )}

@@ -44,8 +44,11 @@ export type DungeonRoomKind = 'hub' | 'treasure' | 'curio' | 'lair';
 
 export type RoomExitDirection = 'north' | 'south' | 'east' | 'west';
 
+export type RoomWallSlot = 'center' | 'top' | 'bottom';
+
 export interface RoomExitDoor {
   readonly direction: RoomExitDirection;
+  readonly wallSlot?: RoomWallSlot;
   readonly targetRoomId: string;
   readonly targetKind: DungeonRoomKind;
   readonly x: number;
@@ -463,6 +466,7 @@ export function getDungeonLayout(biomeId: BiomeId, layerIndex: 1 | 2 | 3 | 4 = 1
 
 /**
  * Builds a doorway hitbox flush with one of the 4 cardinal walkable room walls.
+ * Supports vertical dual-door slots ('top' at 0.22 and 'bottom' at 0.78 of walkable height) on West/East walls.
  */
 export function buildRoomExitDoor(options: {
   readonly layout: Pick<
@@ -476,16 +480,24 @@ export function buildRoomExitDoor(options: {
     | 'walkableMaxY'
   >;
   readonly direction: RoomExitDirection;
+  readonly wallSlot?: RoomWallSlot;
   readonly targetRoomId: string;
   readonly targetKind: DungeonRoomKind;
 }): RoomExitDoor {
   const { layout, direction, targetRoomId, targetKind } = options;
+  const wallSlot: RoomWallSlot = options.wallSlot ?? 'center';
   const minX = layout.walkableMinX ?? layout.wallThickness;
   const maxX = layout.walkableMaxX ?? layout.width - layout.wallThickness;
   const minY = layout.walkableMinY ?? layout.wallThickness;
   const maxY = layout.walkableMaxY ?? layout.height - layout.wallThickness;
+  const floorHeight = maxY - minY;
   const cx = Math.round((minX + maxX) / 2);
-  const cy = Math.round((minY + maxY) / 2);
+  const cy =
+    wallSlot === 'top'
+      ? Math.round(minY + floorHeight * 0.22)
+      : wallSlot === 'bottom'
+        ? Math.round(minY + floorHeight * 0.78)
+        : Math.round((minY + maxY) / 2);
 
   const meta = ROOM_KIND_META[targetKind];
   const icon = targetKind === 'hub' ? '↩️' : meta.icon;
@@ -496,6 +508,7 @@ export function buildRoomExitDoor(options: {
   if (direction === 'north') {
     return {
       direction,
+      wallSlot,
       targetRoomId,
       targetKind,
       x: Math.round(cx - doorSpan / 2),
@@ -509,6 +522,7 @@ export function buildRoomExitDoor(options: {
   if (direction === 'south') {
     return {
       direction,
+      wallSlot,
       targetRoomId,
       targetKind,
       x: Math.round(cx - doorSpan / 2),
@@ -522,6 +536,7 @@ export function buildRoomExitDoor(options: {
   if (direction === 'west') {
     return {
       direction,
+      wallSlot,
       targetRoomId,
       targetKind,
       x: Math.round(minX - 12),
@@ -534,6 +549,7 @@ export function buildRoomExitDoor(options: {
   }
   return {
     direction,
+    wallSlot,
     targetRoomId,
     targetKind,
     x: Math.round(maxX - doorDepth + 12),
@@ -547,7 +563,7 @@ export function buildRoomExitDoor(options: {
 
 /**
  * Builds a dungeon room layout (either the main hub arena or a compact side chamber)
- * equipped with 4-directional exit doors.
+ * equipped with West/East exit doors (single centered or dual top/bottom slots).
  */
 export function getDungeonRoomLayout(options: {
   readonly biomeId: BiomeId;
@@ -555,6 +571,7 @@ export function getDungeonRoomLayout(options: {
   readonly roomKind: DungeonRoomKind;
   readonly exitSpecs: readonly {
     readonly direction: RoomExitDirection;
+    readonly wallSlot?: RoomWallSlot;
     readonly targetRoomId: string;
     readonly targetKind: DungeonRoomKind;
   }[];
@@ -671,12 +688,14 @@ export function getDungeonRoomLayout(options: {
 
 /**
  * Computes a safe interior arrival point inside `targetLayout` when entering
- * via an exit pointing in `travelDirection` (e.g., walking through a north exit
- * places the player just inside the south edge of the destination room).
+ * via an exit pointing in `travelDirection` (e.g., walking through an east exit
+ * places the player just inside the west edge of the destination room, aligned
+ * with the reciprocal door's vertical slot when `sourceRoomId` is provided).
  */
 export function getRoomArrivalPoint(
   targetLayout: SceneLayout,
   travelDirection: RoomExitDirection,
+  sourceRoomId?: string,
 ): { readonly x: number; readonly y: number } {
   const minX = targetLayout.walkableMinX ?? targetLayout.wallThickness;
   const maxX = targetLayout.walkableMaxX ?? targetLayout.width - targetLayout.wallThickness;
@@ -686,14 +705,30 @@ export function getRoomArrivalPoint(
   const cy = Math.round((minY + maxY) / 2);
   const inset = 64;
 
+  const reciprocalDoor = sourceRoomId
+    ? targetLayout.roomExits?.find((door) => door.targetRoomId === sourceRoomId)
+    : undefined;
+  const doorCx = reciprocalDoor
+    ? Math.max(
+        minX + 32,
+        Math.min(maxX - 32, Math.round(reciprocalDoor.x + reciprocalDoor.width / 2)),
+      )
+    : cx;
+  const doorCy = reciprocalDoor
+    ? Math.max(
+        minY + 32,
+        Math.min(maxY - 32, Math.round(reciprocalDoor.y + reciprocalDoor.height / 2)),
+      )
+    : cy;
+
   switch (travelDirection) {
     case 'north':
-      return { x: cx, y: Math.round(maxY - inset) };
+      return { x: doorCx, y: Math.round(maxY - inset) };
     case 'south':
-      return { x: cx, y: Math.round(minY + inset) };
+      return { x: doorCx, y: Math.round(minY + inset) };
     case 'west':
-      return { x: Math.round(maxX - inset), y: cy };
+      return { x: Math.round(maxX - inset), y: doorCy };
     case 'east':
-      return { x: Math.round(minX + inset), y: cy };
+      return { x: Math.round(minX + inset), y: doorCy };
   }
 }

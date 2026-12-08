@@ -36,9 +36,12 @@ import type { EnemyEntity } from './DungeonEntities';
 import {
   type DungeonRoomRuntime,
   type EngineControllerContext,
-  ROOM_FIRST_VISIT_BONUS_SEC,
+  MAX_SIDE_ROOMS_PER_LAYER,
+  MIN_SIDE_ROOMS_PER_LAYER,
+  ROOM_FIRST_VISIT_BONUS_TIERS_SEC,
   ROOM_TRANSITION_COOLDOWN_SEC,
   ROOM_TRANSITION_FREEZE_SEC,
+  SIDE_ROOM_COUNT_THRESHOLDS,
 } from './EngineTypes';
 import type { RunEndReason } from './EventBus';
 import { triggerHaptic } from './Haptics';
@@ -49,6 +52,7 @@ import {
   ROOM_KIND_META,
   type RoomExitDirection,
   type RoomExitDoor,
+  type RoomWallSlot,
 } from './SceneLayout';
 
 /**
@@ -224,7 +228,25 @@ export class DungeonSessionController {
     return this.ctx.activeLayout.roomExits ?? [];
   }
 
-  /** Public helper to enter an adjacent dungeon room in the given cardinal direction. */
+  /** Public helper to enter a specific connected dungeon room by its unique slot/room ID. */
+  enterRoomById(targetRoomId: string): boolean {
+    if (
+      this.ctx.sceneMachine.state !== 'dungeon' ||
+      this.ctx.runState.settled ||
+      this.areRoomDoorsLocked()
+    ) {
+      return false;
+    }
+    const door = this.ctx.activeLayout.roomExits?.find((d) => d.targetRoomId === targetRoomId);
+    if (!door) return false;
+    if (this.ctx.layerRooms.get(door.targetRoomId)?.sealed) {
+      return false;
+    }
+    this.transitionToRoom(door);
+    return true;
+  }
+
+  /** Public helper to enter an adjacent dungeon room in the given cardinal direction (first unsealed door on multi-door walls). */
   enterAdjacentRoom(direction: RoomExitDirection): boolean {
     if (
       this.ctx.sceneMachine.state !== 'dungeon' ||
@@ -233,11 +255,10 @@ export class DungeonSessionController {
     ) {
       return false;
     }
-    const door = this.ctx.activeLayout.roomExits?.find((d) => d.direction === direction);
+    const door = this.ctx.activeLayout.roomExits?.find(
+      (d) => d.direction === direction && !this.ctx.layerRooms.get(d.targetRoomId)?.sealed,
+    );
     if (!door) return false;
-    if (this.ctx.layerRooms.get(door.targetRoomId)?.sealed) {
-      return false;
-    }
     this.transitionToRoom(door);
     return true;
   }
@@ -266,42 +287,96 @@ export class DungeonSessionController {
     this.ctx.roomTransitionCooldownSec = 0.45;
     this.ctx.roomTransitionFreezeSec = 0;
 
-    // Randomly spawn 0, 1, or 2 side chambers per layer (0: 25%, 1: 45%, 2: 30%),
-    // strictly on the West and/or East walls so the thin bottom wall never gets doors.
+    // Randomly spawn 1–4 side chambers per layer (50% / 34% / 11% / 5%), strictly on West/East walls.
     const countRoll = Math.random();
-    const sideCount = countRoll < 0.25 ? 0 : countRoll < 0.7 ? 1 : 2;
-    const chosenDirs: RoomExitDirection[] =
-      sideCount === 0
-        ? []
-        : sideCount === 1
-          ? [Math.random() < 0.5 ? 'west' : 'east']
-          : Math.random() < 0.5
-            ? ['west', 'east']
-            : ['east', 'west'];
-
-    // Pick distinct side room themes (L1 favors Treasure/Curio; L2-L4 mix Treasure, Curio & Lair)
-    const sidePool: ('treasure' | 'curio' | 'lair')[] = (() => {
-      const all: ('treasure' | 'curio' | 'lair')[] =
-        layerIndex === 1 ? ['treasure', 'curio'] : ['treasure', 'curio', 'lair'];
-      for (let i = all.length - 1; i > 0; i -= 1) {
-        const j = Math.floor(Math.random() * (i + 1));
-        const tmp = all[i]!;
-        all[i] = all[j]!;
-        all[j] = tmp;
+    let sideCount = MAX_SIDE_ROOMS_PER_LAYER;
+    for (let i = 0; i < SIDE_ROOM_COUNT_THRESHOLDS.length; i += 1) {
+      if (countRoll < SIDE_ROOM_COUNT_THRESHOLDS[i]!) {
+        sideCount = MIN_SIDE_ROOMS_PER_LAYER + i;
+        break;
       }
-      return all.slice(0, sideCount);
-    })();
+    }
 
-    const dirToGrid: Record<RoomExitDirection, readonly [-1 | 0 | 1, -1 | 0 | 1]> = {
-      north: [0, -1],
-      south: [0, 1],
-      west: [-1, 0],
-      east: [1, 0],
-    };
+    interface SideRoomSlotSpec {
+      readonly id: 'west' | 'east' | 'west_top' | 'west_bottom' | 'east_top' | 'east_bottom';
+      readonly direction: 'west' | 'east';
+      readonly wallSlot: RoomWallSlot;
+      readonly gx: -1 | 1;
+      readonly gy: -1 | 0 | 1;
+    }
 
-    const hubExitSpecs = chosenDirs.map((direction, idx) => ({
-      direction,
-      targetRoomId: direction,
+    let chosenSlots: SideRoomSlotSpec[];
+    if (sideCount === 1) {
+      chosenSlots =
+        Math.random() < 0.5
+          ? [{ id: 'west', direction: 'west', wallSlot: 'center', gx: -1, gy: 0 }]
+          : [{ id: 'east', direction: 'east', wallSlot: 'center', gx: 1, gy: 0 }];
+    } else if (sideCount === 2) {
+      chosenSlots =
+        Math.random() < 0.5
+          ? [
+              { id: 'west', direction: 'west', wallSlot: 'center', gx: -1, gy: 0 },
+              { id: 'east', direction: 'east', wallSlot: 'center', gx: 1, gy: 0 },
+            ]
+          : [
+              { id: 'east', direction: 'east', wallSlot: 'center', gx: 1, gy: 0 },
+              { id: 'west', direction: 'west', wallSlot: 'center', gx: -1, gy: 0 },
+            ];
+    } else if (sideCount === 3) {
+      const doubleOnWest = Math.random() < 0.5;
+      chosenSlots = doubleOnWest
+        ? [
+            { id: 'west_top', direction: 'west', wallSlot: 'top', gx: -1, gy: -1 },
+            { id: 'west_bottom', direction: 'west', wallSlot: 'bottom', gx: -1, gy: 1 },
+            { id: 'east', direction: 'east', wallSlot: 'center', gx: 1, gy: 0 },
+          ]
+        : [
+            { id: 'west', direction: 'west', wallSlot: 'center', gx: -1, gy: 0 },
+            { id: 'east_top', direction: 'east', wallSlot: 'top', gx: 1, gy: -1 },
+            { id: 'east_bottom', direction: 'east', wallSlot: 'bottom', gx: 1, gy: 1 },
+          ];
+    } else {
+      chosenSlots = [
+        { id: 'west_top', direction: 'west', wallSlot: 'top', gx: -1, gy: -1 },
+        { id: 'west_bottom', direction: 'west', wallSlot: 'bottom', gx: -1, gy: 1 },
+        { id: 'east_top', direction: 'east', wallSlot: 'top', gx: 1, gy: -1 },
+        { id: 'east_bottom', direction: 'east', wallSlot: 'bottom', gx: 1, gy: 1 },
+      ];
+    }
+
+    // Prioritize distinct side room themes (L1 first two prioritize Treasure + Curio; 3rd covers Lair; 4th draws randomly)
+    const allKinds: readonly ('treasure' | 'curio' | 'lair')[] = ['treasure', 'curio', 'lair'];
+    const distinctPool: ('treasure' | 'curio' | 'lair')[] =
+      layerIndex === 1
+        ? [
+            ...(Math.random() < 0.5
+              ? (['treasure', 'curio'] as const)
+              : (['curio', 'treasure'] as const)),
+            'lair',
+          ]
+        : (() => {
+            const shuffled: ('treasure' | 'curio' | 'lair')[] = [...allKinds];
+            for (let i = shuffled.length - 1; i > 0; i -= 1) {
+              const j = Math.floor(Math.random() * (i + 1));
+              const tmp = shuffled[i]!;
+              shuffled[i] = shuffled[j]!;
+              shuffled[j] = tmp;
+            }
+            return shuffled;
+          })();
+    const sidePool: ('treasure' | 'curio' | 'lair')[] = [];
+    for (let i = 0; i < sideCount; i += 1) {
+      if (i < distinctPool.length) {
+        sidePool.push(distinctPool[i]!);
+      } else {
+        sidePool.push(allKinds[Math.floor(Math.random() * allKinds.length)]!);
+      }
+    }
+
+    const hubExitSpecs = chosenSlots.map((slot, idx) => ({
+      direction: slot.direction,
+      wallSlot: slot.wallSlot,
+      targetRoomId: slot.id,
       targetKind: sidePool[idx]!,
     }));
     const hubLayout = getDungeonRoomLayout({
@@ -319,7 +394,6 @@ export class DungeonSessionController {
       layout: hubLayout,
       visited: true,
       bonusTimeClaimed: true,
-      clearBountyClaimed: true,
       populated: true,
       sealed: false,
       enemies: [],
@@ -332,31 +406,30 @@ export class DungeonSessionController {
       descentPortal: null,
     });
 
-    for (let i = 0; i < chosenDirs.length; i += 1) {
-      const dir = chosenDirs[i]!;
+    for (let i = 0; i < chosenSlots.length; i += 1) {
+      const slot = chosenSlots[i]!;
       const kind = sidePool[i]!;
-      const [gx, gy] = dirToGrid[dir];
       const sideLayout = getDungeonRoomLayout({
         biomeId,
         layerIndex,
         roomKind: kind,
         exitSpecs: [
           {
-            direction: OPPOSITE_EXIT_DIRECTION[dir],
+            direction: OPPOSITE_EXIT_DIRECTION[slot.direction],
+            wallSlot: 'center',
             targetRoomId: 'hub',
             targetKind: 'hub',
           },
         ],
       });
-      this.ctx.layerRooms.set(dir, {
-        id: dir,
-        gx,
-        gy,
+      this.ctx.layerRooms.set(slot.id, {
+        id: slot.id,
+        gx: slot.gx,
+        gy: slot.gy,
         kind,
         layout: sideLayout,
         visited: false,
         bonusTimeClaimed: false,
-        clearBountyClaimed: false,
         populated: false,
         sealed: false,
         enemies: [],
@@ -403,7 +476,8 @@ export class DungeonSessionController {
     const targetRoom = this.ctx.layerRooms.get(door.targetRoomId);
     if (!targetRoom || targetRoom.sealed) return;
 
-    const prevRoom = this.ctx.layerRooms.get(this.ctx.currentRoomId);
+    const prevRoomId = this.ctx.currentRoomId;
+    const prevRoom = this.ctx.layerRooms.get(prevRoomId);
     this.saveCurrentRoomEntities();
 
     // Returning from a cleared side room to the hub permanently seals that side room's door
@@ -418,7 +492,7 @@ export class DungeonSessionController {
 
     this.ctx.activeLayout = targetRoom.layout;
     this.ctx.kitchenWalkTarget = null;
-    const arrival = getRoomArrivalPoint(targetRoom.layout, door.direction);
+    const arrival = getRoomArrivalPoint(targetRoom.layout, door.direction, prevRoomId);
     this.ctx.movementSystem.placeAtPoint(arrival.x, arrival.y, targetRoom.layout);
     const player = this.ctx.movementSystem.getPlayerState();
     this.ctx.renderer.camera.snapTo(
@@ -459,8 +533,19 @@ export class DungeonSessionController {
     this.ctx.sound.play('portal', { pitchScale: 1.25, volumeScale: 0.65 });
 
     if (!targetRoom.bonusTimeClaimed && targetRoom.kind !== 'hub') {
+      let claimedSideRoomsThisLayer = 0;
+      for (const room of this.ctx.layerRooms.values()) {
+        if (room.kind !== 'hub' && room.bonusTimeClaimed) {
+          claimedSideRoomsThisLayer += 1;
+        }
+      }
+      const tierIdx = Math.min(
+        claimedSideRoomsThisLayer,
+        ROOM_FIRST_VISIT_BONUS_TIERS_SEC.length - 1,
+      );
+      const bonusSec = ROOM_FIRST_VISIT_BONUS_TIERS_SEC[tierIdx]!;
       targetRoom.bonusTimeClaimed = true;
-      this.ctx.runState.timeRemainingSec += ROOM_FIRST_VISIT_BONUS_SEC;
+      this.ctx.runState.timeRemainingSec += bonusSec;
       this.ctx.runState.durationSec = Math.max(
         this.ctx.runState.durationSec,
         this.ctx.runState.timeRemainingSec,
@@ -470,12 +555,12 @@ export class DungeonSessionController {
       this.ctx.renderer.effects.spawnFloatingText({
         x: player.x,
         y: player.y - 36,
-        text: `+${ROOM_FIRST_VISIT_BONUS_SEC}s 探索${meta.nameZh}！`,
+        text: `+${bonusSec}s 探索${meta.nameZh}！`,
         color: '#fde047',
         durationSec: 1.35,
       });
       this.ctx.showNotice(
-        `${meta.icon} 发现${meta.nameZh}！探索续时 +${ROOM_FIRST_VISIT_BONUS_SEC}s · 击败室内怪物开启返回门`,
+        `${meta.icon} 发现${meta.nameZh}！探索续时 +${bonusSec}s · 击败室内怪物开启返回门`,
       );
     } else if (sealedPrevNameZh) {
       this.ctx.showNotice(`✓ 「${sealedPrevNameZh}」已探索封门，继续征战主厅！`);
@@ -1362,76 +1447,13 @@ export class DungeonSessionController {
       }
     }
 
-    // Side-room clear check: unlock return door to Hub & grant clear bounty once all monsters are defeated
+    // Side-room clear check: unlock return door to Hub once all guards are defeated
     if (this.ctx.currentRoomId !== 'hub') {
       const aliveInRoom = this.ctx.combatSystem.enemies.some((e) => e.hp > 0);
       if (!aliveInRoom) {
         this.ctx.sound.play('portal', { pitchScale: 1.35, volumeScale: 0.72 });
-        const player = this.ctx.movementSystem.getPlayerState();
-        const currentRoom = this.ctx.layerRooms.get(this.ctx.currentRoomId);
-        let bountyLabel = '';
-        let bountyShort = '';
-        let bountyIconUrl: string | undefined;
-        if (currentRoom && !currentRoom.clearBountyClaimed) {
-          currentRoom.clearBountyClaimed = true;
-          if (currentRoom.kind === 'treasure') {
-            const treasureGems = this.scaleRunCurrencyReward(2);
-            this.ctx.creditGreenGems(treasureGems);
-            bountyLabel = `+${treasureGems} 绿宝石`;
-            bountyShort = `🏆 +${treasureGems} 绿宝石`;
-            bountyIconUrl = getCurrencySpriteUrl('greenGems');
-          } else if (currentRoom.kind === 'curio') {
-            this.ctx.saveData.seasoningBags += 1;
-            this.ctx.runState.spiceBagsCollected += 1;
-            this.ctx.saveManager.markDirty();
-            bountyLabel = '+1 🌶️ 香料袋';
-            bountyShort = '🏆 +1 🌶️ 香料袋';
-          } else if (currentRoom.kind === 'lair') {
-            const biomeIngredients = INGREDIENTS.filter(
-              (ing) => ing.biomeId === this.ctx.runState.biomeId,
-            );
-            const highTier = biomeIngredients[biomeIngredients.length - 1] ?? biomeIngredients[0];
-            if (highTier) {
-              this.ctx.creditIngredient(highTier.id, 4);
-              bountyLabel = `+4 ${highTier.visual.icon} ${highTier.nameZh}`;
-              bountyShort = `🏆 +4 ${highTier.visual.icon} ${highTier.nameZh}`;
-            }
-          }
-          if (bountyLabel) {
-            this.ctx.sound.play('chest', { pitchScale: 1.12, volumeScale: 0.85 });
-            this.ctx.renderer.effects.spawnBurst({
-              x: player.x,
-              y: player.y - 12,
-              color: '#fde047',
-              count: 18,
-              speed: 175,
-              size: 4.5,
-              lifeSec: 0.5,
-              shape: 'confetti',
-            });
-            // Single elevated floating reward callout well clear of combat/loot text
-            this.ctx.renderer.effects.spawnFloatingText({
-              x: player.x,
-              y: player.y - 84,
-              text: bountyShort,
-              color: '#fef08a',
-              isCrit: true,
-              durationSec: 1.75,
-              iconUrl: bountyIconUrl,
-            });
-          }
-        }
-        // Dedicated centered banner so room-clear reward & door unlock never collide with loot/damage popups
-        this.ctx.showLayerBanner(
-          bountyLabel
-            ? `🏆 密室全清！奖励 ${bountyLabel} · 返回门已开`
-            : '🔓 密室清剿完成 · 返回主厅之门已开启',
-        );
-        this.ctx.showNotice(
-          bountyLabel
-            ? `🏆 密室全清奖励：${bountyLabel}（返回主厅之门已解锁）`
-            : '🔓 室内怪物已清剿！返回主厅之门已解锁',
-        );
+        this.ctx.showLayerBanner('🔓 密室清剿完成 · 返回主厅之门已开启');
+        this.ctx.showNotice('🔓 室内怪物已清剿！返回主厅之门已解锁');
         this.ctx.markSnapshotDirty();
       }
     }

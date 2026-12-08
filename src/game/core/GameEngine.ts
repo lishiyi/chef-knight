@@ -2840,6 +2840,10 @@ export class GameEngine {
     return this.dungeonController.getCurrentRoomExits();
   }
 
+  enterRoomById(targetRoomId: string): boolean {
+    return this.dungeonController.enterRoomById(targetRoomId);
+  }
+
   enterAdjacentRoom(direction: RoomExitDirection): boolean {
     return this.dungeonController.enterAdjacentRoom(direction);
   }

@@ -10,6 +10,7 @@ import {
 import { CRITIC_STAY_DAYS } from '../src/data/critic';
 import { RECIPE_MASTERY_TIERS } from '../src/data/recipes';
 import { BIOMES } from '../src/data/stages';
+import { MAX_SIDE_ROOMS_PER_LAYER, MIN_SIDE_ROOMS_PER_LAYER } from '../src/game/core/EngineTypes';
 import { DEBUG_URL, SCREENSHOT_DIR } from './helpers';
 
 test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergies', () => {
@@ -52,20 +53,18 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     await page.getByTestId('debug-spawn-curio').click();
     await page.keyboard.press('Backquote');
     await expect(page.getByTestId('dungeon-status-strip')).toBeVisible();
-    // Verify multi-room minimap (when 1–2 random side rooms spawn) shows 2–3 rooms and never overlaps status strip
+    // Verify multi-room minimap always shows hub + 1–4 side rooms and never overlaps status strip
     const minimap = page.getByTestId('hud-dungeon-minimap');
-    const minimapVisible = await minimap.isVisible().catch(() => false);
-    if (minimapVisible) {
-      await expect(page.getByTestId('hud-current-room-label')).toContainText('主战厅');
-      const roomCount = await minimap.locator('[data-testid^="minimap-room-"]').count();
-      expect(roomCount).toBeGreaterThanOrEqual(2);
-      expect(roomCount).toBeLessThanOrEqual(3);
-      const minimapBox = await minimap.boundingBox();
-      const stripBoxBefore = await page.getByTestId('dungeon-status-strip').boundingBox();
-      expect(minimapBox).not.toBeNull();
-      expect(stripBoxBefore).not.toBeNull();
-      expect(minimapBox!.x).toBeGreaterThanOrEqual(stripBoxBefore!.x + stripBoxBefore!.width - 2);
-    }
+    await expect(minimap).toBeVisible();
+    await expect(page.getByTestId('hud-current-room-label')).toContainText('主战厅');
+    const roomCount = await minimap.locator('[data-testid^="minimap-room-"]').count();
+    expect(roomCount).toBeGreaterThanOrEqual(1 + MIN_SIDE_ROOMS_PER_LAYER);
+    expect(roomCount).toBeLessThanOrEqual(1 + MAX_SIDE_ROOMS_PER_LAYER);
+    const minimapBox = await minimap.boundingBox();
+    const stripBoxBefore = await page.getByTestId('dungeon-status-strip').boundingBox();
+    expect(minimapBox).not.toBeNull();
+    expect(stripBoxBefore).not.toBeNull();
+    expect(minimapBox!.x).toBeGreaterThanOrEqual(stripBoxBefore!.x + stripBoxBefore!.width - 2);
     if (SCREENSHOT_DIR) {
       await page.waitForTimeout(350);
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_dungeon_curio.png') });
