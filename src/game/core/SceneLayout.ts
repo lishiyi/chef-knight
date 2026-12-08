@@ -40,7 +40,7 @@ export interface InteractableZone {
   readonly icon: string;
 }
 
-export type DungeonRoomKind = 'hub' | 'treasure' | 'curio' | 'lair';
+export type DungeonRoomKind = 'hub' | 'treasure' | 'curio' | 'lair' | 'sanctuary';
 
 export type RoomExitDirection = 'north' | 'south' | 'east' | 'west';
 
@@ -76,6 +76,7 @@ export const ROOM_KIND_META: Readonly<
   treasure: { icon: '🎁', nameZh: '宝藏密室', accentColor: '#facc15' },
   curio: { icon: '✨', nameZh: '奇遇秘境', accentColor: '#38bdf8' },
   lair: { icon: '🥩', nameZh: '奇珍巢穴', accentColor: '#fb7185' },
+  sanctuary: { icon: '🍲', nameZh: '暖汤驿站', accentColor: '#34d399' },
 };
 
 export interface SceneLayout {
@@ -608,52 +609,99 @@ export function getDungeonRoomLayout(options: {
   const ox = Math.round(floorWidth * 0.28);
   const oy = Math.round(floorHeight * 0.25);
 
+  const sanctuarySize = 56;
+  const sanctuaryOx = Math.round(floorWidth * 0.34);
+  const sanctuaryOy = Math.round(floorHeight * 0.3);
+
   const obstacles: RectObstacle[] =
-    roomKind === 'curio'
+    roomKind === 'sanctuary'
       ? [
           {
             id: 'side_pillar_nw',
-            x: Math.round(cx - ox - pSize / 2),
-            y: Math.round(cy - oy - pSize / 2),
-            width: pSize,
-            height: pSize,
+            x: Math.round(cx - sanctuaryOx - sanctuarySize / 2),
+            y: Math.round(cy - sanctuaryOy - sanctuarySize / 2),
+            width: sanctuarySize,
+            height: sanctuarySize,
             fillColor: palette.wall,
-            strokeColor: palette.accent,
+            strokeColor: '#34d399',
             solid: true,
           },
-          {
-            id: 'side_pillar_se',
-            x: Math.round(cx + ox - pSize / 2),
-            y: Math.round(cy + oy - pSize / 2),
-            width: pSize,
-            height: pSize,
-            fillColor: palette.wall,
-            strokeColor: palette.accent,
-            solid: true,
-          },
-        ]
-      : [
           {
             id: 'side_pillar_ne',
-            x: Math.round(cx + ox - pSize / 2),
-            y: Math.round(cy - oy - pSize / 2),
-            width: pSize,
-            height: pSize,
+            x: Math.round(cx + sanctuaryOx - sanctuarySize / 2),
+            y: Math.round(cy - sanctuaryOy - sanctuarySize / 2),
+            width: sanctuarySize,
+            height: sanctuarySize,
             fillColor: palette.wall,
-            strokeColor: palette.accent,
+            strokeColor: '#34d399',
             solid: true,
           },
           {
             id: 'side_pillar_sw',
-            x: Math.round(cx - ox - pSize / 2),
-            y: Math.round(cy + oy - pSize / 2),
-            width: pSize,
-            height: pSize,
+            x: Math.round(cx - sanctuaryOx - sanctuarySize / 2),
+            y: Math.round(cy + sanctuaryOy - sanctuarySize / 2),
+            width: sanctuarySize,
+            height: sanctuarySize,
             fillColor: palette.wall,
-            strokeColor: palette.accent,
+            strokeColor: '#34d399',
             solid: true,
           },
-        ];
+          {
+            id: 'side_pillar_se',
+            x: Math.round(cx + sanctuaryOx - sanctuarySize / 2),
+            y: Math.round(cy + sanctuaryOy - sanctuarySize / 2),
+            width: sanctuarySize,
+            height: sanctuarySize,
+            fillColor: palette.wall,
+            strokeColor: '#34d399',
+            solid: true,
+          },
+        ]
+      : roomKind === 'curio'
+        ? [
+            {
+              id: 'side_pillar_nw',
+              x: Math.round(cx - ox - pSize / 2),
+              y: Math.round(cy - oy - pSize / 2),
+              width: pSize,
+              height: pSize,
+              fillColor: palette.wall,
+              strokeColor: palette.accent,
+              solid: true,
+            },
+            {
+              id: 'side_pillar_se',
+              x: Math.round(cx + ox - pSize / 2),
+              y: Math.round(cy + oy - pSize / 2),
+              width: pSize,
+              height: pSize,
+              fillColor: palette.wall,
+              strokeColor: palette.accent,
+              solid: true,
+            },
+          ]
+        : [
+            {
+              id: 'side_pillar_ne',
+              x: Math.round(cx + ox - pSize / 2),
+              y: Math.round(cy - oy - pSize / 2),
+              width: pSize,
+              height: pSize,
+              fillColor: palette.wall,
+              strokeColor: palette.accent,
+              solid: true,
+            },
+            {
+              id: 'side_pillar_sw',
+              x: Math.round(cx - ox - pSize / 2),
+              y: Math.round(cy + oy - pSize / 2),
+              width: pSize,
+              height: pSize,
+              fillColor: palette.wall,
+              strokeColor: palette.accent,
+              solid: true,
+            },
+          ];
 
   const meta = ROOM_KIND_META[roomKind];
   const baseSide: SceneLayout = {

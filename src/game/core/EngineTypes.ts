@@ -46,10 +46,14 @@ export const MAX_SIDE_ROOMS_PER_LAYER = 4;
 /** Cumulative probability thresholds for spawning 1 / 2 / 3 / 4 side rooms per layer (50% / 34% / 11% / 5%). */
 export const SIDE_ROOM_COUNT_THRESHOLDS = [0.5, 0.84, 0.95, 1.0] as const;
 /** Diminishing per-layer first-visit time bonus (sec) for the 1st / 2nd / 3rd / 4th explored side room. */
-export const ROOM_FIRST_VISIT_BONUS_TIERS_SEC = [5, 3, 2, 1] as const;
+export const ROOM_FIRST_VISIT_BONUS_TIERS_SEC = [4, 3, 2, 1] as const;
 export const ROOM_FIRST_VISIT_BONUS_SEC = ROOM_FIRST_VISIT_BONUS_TIERS_SEC[0];
 /** Probability that a Treasure side chamber spawns a collectible floor Seasoning Bag. */
 export const TREASURE_ROOM_SPICE_CHANCE = 0.5;
+/** Instant HP restored upon clearing a Warm Soup Sanctuary (2 Chef Hats). */
+export const SANCTUARY_HEAL_HP = 50;
+/** Maximum run shield charges attainable from Warm Soup Sanctuary rewards. */
+export const SANCTUARY_SHIELD_CAP = 3;
 export const ROOM_TRANSITION_FREEZE_SEC = 0.18;
 export const ROOM_TRANSITION_COOLDOWN_SEC = 0.5;
 
@@ -61,6 +65,7 @@ export interface DungeonRoomRuntime {
   readonly layout: SceneLayout;
   visited: boolean;
   bonusTimeClaimed: boolean;
+  sanctuaryRewardClaimed: boolean;
   populated: boolean;
   sealed: boolean;
   enemies: EnemyEntity[];

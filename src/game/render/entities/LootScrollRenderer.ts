@@ -42,6 +42,10 @@ const DOOR_GLOW_STOPS: Readonly<Record<string, readonly GradientStop[]>> = {
     [0, 'rgba(251, 113, 133, 0.48)'],
     [1, 'rgba(0, 0, 0, 0)'],
   ],
+  sanctuary: [
+    [0, 'rgba(52, 211, 153, 0.48)'],
+    [1, 'rgba(0, 0, 0, 0)'],
+  ],
   hub: [
     [0, 'rgba(251, 191, 36, 0.44)'],
     [1, 'rgba(0, 0, 0, 0)'],
@@ -322,7 +326,9 @@ export class LootScrollRenderer {
             ? 'curio'
             : door.targetKind === 'lair'
               ? 'lair'
-              : 'hub';
+              : door.targetKind === 'sanctuary'
+                ? 'sanctuary'
+                : 'hub';
       const borderColor = isSealed
         ? '#a8a29e'
         : isLocked
@@ -333,7 +339,9 @@ export class LootScrollRenderer {
               ? '#7dd3fc'
               : door.targetKind === 'lair'
                 ? '#fda4af'
-                : '#fcd34d';
+                : door.targetKind === 'sanctuary'
+                  ? '#34d399'
+                  : '#fcd34d';
 
       ctx.save();
 

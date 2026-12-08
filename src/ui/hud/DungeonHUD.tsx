@@ -603,7 +603,9 @@ export const DungeonHUD = memo(function DungeonHUD({
                         ? '🎁'
                         : room.kind === 'curio'
                           ? '✨'
-                          : '🥩';
+                          : room.kind === 'sanctuary'
+                            ? '🍲'
+                            : '🥩';
                 return (
                   <div
                     key={room.id}

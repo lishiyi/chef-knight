@@ -708,6 +708,11 @@ export class CombatSystem implements IGameSystem {
     this.playerHealth.current = this.playerHealth.max;
   }
 
+  /** Resets all unlocked signature skill cooldown timers to 0 (used by Warm Soup Sanctuary). */
+  resetSignatureCooldowns(): void {
+    this.signatureSkills.resetCooldowns();
+  }
+
   getSignatureCooldownRatios(
     unlocked: readonly SignatureSkillId[],
     signatureCooldownMult: number = 1,
@@ -2785,7 +2790,7 @@ export class CombatSystem implements IGameSystem {
     });
   }
 
-  /** Bursts 3 radial ingredient drops + 1 guaranteed Seasoning Bag pickup when a Golden Elite falls. */
+  /** Bursts radial ingredient drops + probabilistic Seasoning Bag pickup when a Golden Elite falls. */
   private spawnEliteLootBurst(enemy: EnemyEntity, dropRateMult: number, rng: () => number): void {
     const burstCount = ELITE_ENEMY_CONFIG.ingredientBurstCount;
     const baseAngle = rng() * Math.PI * 2;
@@ -2795,7 +2800,7 @@ export class CombatSystem implements IGameSystem {
       this.spawnGuaranteedDrop(enemy, dropRateMult, rng, fanAngle, popSpeed, true);
     }
 
-    if (ELITE_ENEMY_CONFIG.bonusSpiceBags > 0) {
+    if (ELITE_ENEMY_CONFIG.bonusSpiceBags > 0 && rng() < ELITE_ENEMY_CONFIG.bonusSpiceChance) {
       this.entitySeq += 1;
       const spiceAngle = baseAngle + Math.PI / burstCount;
       this.seasoningBags.push({

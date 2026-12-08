@@ -93,6 +93,13 @@ export class SignatureSkillSystem {
     this.spatulaAngleRad = 0;
   }
 
+  /** Resets all active signature skill cooldown timers to 0 so they fire immediately on next combat frame. */
+  resetCooldowns(): void {
+    this.chainLightningCooldownSec = 0;
+    this.rollingPinCooldownSec = 0;
+    this.hammerCooldownSec = 0;
+  }
+
   getAdrenalineRemainingSec(): number {
     return this.adrenalineTimerSec;
   }

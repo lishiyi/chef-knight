@@ -409,13 +409,14 @@ export class SpawnSystem implements IGameSystem {
   }
 
   /**
-   * Populates a dungeon side room ('treasure' | 'curio' | 'lair') on first visit:
+   * Populates a dungeon side room ('treasure' | 'curio' | 'lair' | 'sanctuary') on first visit:
    * - treasure: 2 Green Gem chests + probabilistic Seasoning Bag (TREASURE_ROOM_SPICE_CHANCE) + 1 Golden Elite + 10 guards
    * - curio: 2 distinct smashable Dungeon Curios + 1 Golden Elite + 10 guards
    * - lair: 1 Golden Elite + 13 high-tier biome guards + 1 Green Gem chest
+   * - sanctuary: 0 chests, 0 floor spice bags, 0 curios; 1 Golden Elite + 10 guards (5 high-tier + 5 regular)
    */
   populateSideRoomObjects(options: {
-    roomKind: 'treasure' | 'curio' | 'lair';
+    roomKind: 'treasure' | 'curio' | 'lair' | 'sanctuary';
     biomeId: BiomeId;
     layerIndex: 1 | 2 | 3 | 4;
     layout: SceneLayout;
@@ -548,6 +549,15 @@ export class SpawnSystem implements IGameSystem {
         });
       }
       // 1 Elite + 10 Guards (11 total, half biased toward higher-tier ingredients)
+      spawnGuard(false, true);
+      for (let i = 0; i < 5; i += 1) {
+        spawnGuard(true, false);
+      }
+      for (let i = 0; i < 5; i += 1) {
+        spawnGuard(false, false);
+      }
+    } else if (roomKind === 'sanctuary') {
+      // 'sanctuary': 0 chests, 0 floor spice bags, 0 curios; 1 Elite + 10 Guards (5 high-tier + 5 regular = 11 total)
       spawnGuard(false, true);
       for (let i = 0; i < 5; i += 1) {
         spawnGuard(true, false);

@@ -37,9 +37,9 @@ export interface TrophyBonusTotals {
   readonly completedBiomeIds: readonly BiomeId[];
 }
 
-export const ELITE_TROPHY_BASE_CHANCE = 0.02;
-export const ELITE_TROPHY_PITY_STEP = 0.005;
-export const ELITE_TROPHY_PITY_GUARANTEE = 40;
+export const ELITE_TROPHY_BASE_CHANCE = 0.015;
+export const ELITE_TROPHY_PITY_STEP = 0.0035;
+export const ELITE_TROPHY_PITY_GUARANTEE = 50;
 
 export const BOSS_TROPHY_BASE_CHANCE = 0.06;
 export const BOSS_TROPHY_PITY_STEP = 0.02;
@@ -406,7 +406,7 @@ export const TROPHY_BY_SOURCE_ID: ReadonlyMap<string, TrophyDef> = new Map(
 
 /**
  * Computes effective drop probability including hidden bad-luck protection.
- * Elite: 2% base + 0.5% per miss, guaranteed on 40th defeat.
+ * Elite: 1.5% base + 0.35% per miss, guaranteed on 50th defeat.
  * Boss: 6% base + 2% per miss, guaranteed on 18th defeat.
  */
 export function getTrophyDropChance(sourceKind: TrophySourceKind, missCount: number): number {

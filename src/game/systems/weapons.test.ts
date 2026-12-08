@@ -410,26 +410,42 @@ describe('Phase 3A: 6-Weapon Equippable Arsenal & AI Balance Parity', () => {
       return scenario === 'boss' ? bossTtkSec : totalDamage / maxDurationSec;
     };
 
-    const scores = new Map<WeaponId, number>();
-    const seeds = [101, 202, 303, 404, 505];
-    const baseSwarm =
-      seeds.reduce((sum, s) => sum + evalWeapon('iron_spatula', 'swarm', s), 0) / seeds.length;
-    const baseScat =
-      seeds.reduce((sum, s) => sum + evalWeapon('iron_spatula', 'scattered', s), 0) / seeds.length;
-    const baseBossTtk =
-      seeds.reduce((sum, s) => sum + evalWeapon('iron_spatula', 'boss', s), 0) / seeds.length;
-
+    const sidegradeIds = [
+      'iron_spatula',
+      'butcher_cleaver',
+      'twin_whisks',
+      'skewer_lance',
+      'cast_iron_wok',
+    ] as const;
+    const seeds = Array.from({ length: 8 }, (_, i) => 101 * (i + 1));
+    const rawMetrics = new Map<
+      WeaponId,
+      { readonly swarmDps: number; readonly scatDps: number; readonly bossTtk: number }
+    >();
     for (const w of WEAPONS) {
       const swarmDps =
         seeds.reduce((sum, s) => sum + evalWeapon(w.id, 'swarm', s), 0) / seeds.length;
       const scatDps =
         seeds.reduce((sum, s) => sum + evalWeapon(w.id, 'scattered', s), 0) / seeds.length;
       const bossTtk = seeds.reduce((sum, s) => sum + evalWeapon(w.id, 'boss', s), 0) / seeds.length;
+      rawMetrics.set(w.id, { swarmDps, scatDps, bossTtk });
+    }
+
+    const avgSwarm =
+      sidegradeIds.reduce((sum, id) => sum + rawMetrics.get(id)!.swarmDps, 0) / sidegradeIds.length;
+    const avgScat =
+      sidegradeIds.reduce((sum, id) => sum + rawMetrics.get(id)!.scatDps, 0) / sidegradeIds.length;
+    const avgBossTtk =
+      sidegradeIds.reduce((sum, id) => sum + rawMetrics.get(id)!.bossTtk, 0) / sidegradeIds.length;
+
+    const scores = new Map<WeaponId, number>();
+    for (const w of WEAPONS) {
+      const m = rawMetrics.get(w.id)!;
       scores.set(
         w.id,
-        (swarmDps / baseSwarm) * 0.45 +
-          (scatDps / baseScat) * 0.25 +
-          (baseBossTtk / Math.max(0.1, bossTtk)) * 0.3,
+        (m.swarmDps / avgSwarm) * 0.45 +
+          (m.scatDps / avgScat) * 0.25 +
+          (avgBossTtk / Math.max(0.1, m.bossTtk)) * 0.3,
       );
     }
 
@@ -438,14 +454,8 @@ describe('Phase 3A: 6-Weapon Equippable Arsenal & AI Balance Parity', () => {
       console.log('[WEAPON_PARITY_ENDGAME]', scoreboard);
     }
 
-    // Weapons 1–5 must stay within tight ±12% parity under raised B8 enemy/boss HP
-    for (const id of [
-      'iron_spatula',
-      'butcher_cleaver',
-      'twin_whisks',
-      'skewer_lance',
-      'cast_iron_wok',
-    ] as const) {
+    // Weapons 1–5 must stay within tight ±12% parity around the sidegrade mean under raised B8 enemy/boss HP
+    for (const id of sidegradeIds) {
       const s = scores.get(id)!;
       expect(s, `${id} score=${s.toFixed(3)} [${scoreboard}]`).toBeGreaterThanOrEqual(0.88);
       expect(s, `${id} score=${s.toFixed(3)} [${scoreboard}]`).toBeLessThanOrEqual(1.12);

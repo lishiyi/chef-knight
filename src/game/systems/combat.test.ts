@@ -206,9 +206,13 @@ describe('M2 Combat, Enemy AI & Loot Drops', () => {
     expect(elite.contactDamage).toBe(baseDef.contactDamage);
   });
 
-  it('defeating a Golden Elite awards 2x kill quota, 3x burst ingredients, a Spice Bag pickup, bonus Green Gems, and updates run summary', () => {
-    const rngSpy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
-    const engine = new GameEngine(new SaveManager('test_elite_kill', createMemoryStorage()));
+  it('defeating a Golden Elite awards kill quota, burst ingredients, probabilistic Spice Bag (both hit & miss branches), bonus Green Gems, and updates run summary', () => {
+    const lowRoll = Math.max(0, ELITE_ENEMY_CONFIG.bonusSpiceChance - 0.15);
+    const highRoll = Math.min(0.99, ELITE_ENEMY_CONFIG.bonusSpiceChance + 0.15);
+
+    // Branch A: rng < bonusSpiceChance -> drops Spice Bag alongside ingredient burst & bonus Green Gems
+    const lowRngSpy = vi.spyOn(Math, 'random').mockReturnValue(lowRoll);
+    const engine = new GameEngine(new SaveManager('test_elite_kill_spice', createMemoryStorage()));
     try {
       engine.setGodMode(true);
       engine.setAutoAttack(false);
@@ -230,15 +234,16 @@ describe('M2 Combat, Enemy AI & Loot Drops', () => {
       );
       expect(engine.getSnapshot().diagnostics.enemyCount).toBe(1);
 
-      // Clear the elite & verify 3 ingredient drops + 1 spice bag + bonus gems + 2x quota
       engine.clearScreenEnemies();
       const afterKill = engine.getSnapshot();
       expect(afterKill.run.elitesDefeated).toBe(1);
       expect(afterKill.run.layerKills - layerKillsBefore).toBe(ELITE_ENEMY_CONFIG.killQuotaValue);
-      expect(afterKill.currencies.greenGems - gemsBefore).toBe(1);
+      expect(afterKill.currencies.greenGems - gemsBefore).toBe(
+        ELITE_ENEMY_CONFIG.bonusGreenGemsBase,
+      );
       expect(afterKill.diagnostics.lootDropCount).toBe(ELITE_ENEMY_CONFIG.ingredientBurstCount);
 
-      // Step simulation so all 3 drops + the bonus Spice Bag magnetize into inventory
+      // Step simulation so all ingredient drops + the bonus Spice Bag magnetize into inventory
       for (let i = 0; i < 90; i += 1) {
         engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
       }
@@ -256,7 +261,47 @@ describe('M2 Combat, Enemy AI & Loot Drops', () => {
       expect(summarySnap.lastRunSummary?.elitesDefeated).toBe(1);
     } finally {
       engine.destroy();
-      rngSpy.mockRestore();
+      lowRngSpy.mockRestore();
+    }
+
+    // Branch B: rng >= bonusSpiceChance -> still bursts ingredients & bonus Green Gems, drops 0 Spice Bags
+    const highRngSpy = vi.spyOn(Math, 'random').mockReturnValue(highRoll);
+    const engineNoSpice = new GameEngine(
+      new SaveManager('test_elite_kill_no_spice', createMemoryStorage()),
+    );
+    try {
+      engineNoSpice.setGodMode(true);
+      engineNoSpice.setAutoAttack(false);
+      engineNoSpice.goToScene('kitchen');
+      engineNoSpice.goToScene('dungeon');
+      engineNoSpice.clearScreenEnemies();
+
+      const before = engineNoSpice.getSnapshot();
+      const spiceBefore = before.cooking.seasoningBags;
+      const gemsBefore = before.currencies.greenGems;
+
+      expect(
+        engineNoSpice.spawnDebugEnemy(
+          'mushroom',
+          { x: before.player.x + 44, y: before.player.y },
+          { isElite: true },
+        ),
+      ).toBe(true);
+      engineNoSpice.clearScreenEnemies();
+
+      const afterKill = engineNoSpice.getSnapshot();
+      expect(afterKill.diagnostics.lootDropCount).toBe(ELITE_ENEMY_CONFIG.ingredientBurstCount);
+      expect(afterKill.currencies.greenGems - gemsBefore).toBe(
+        ELITE_ENEMY_CONFIG.bonusGreenGemsBase,
+      );
+
+      for (let i = 0; i < 90; i += 1) {
+        engineNoSpice.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+      }
+      expect(engineNoSpice.getSnapshot().cooking.seasoningBags).toBe(spiceBefore);
+    } finally {
+      engineNoSpice.destroy();
+      highRngSpy.mockRestore();
     }
   });
 

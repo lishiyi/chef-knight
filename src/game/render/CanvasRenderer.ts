@@ -419,6 +419,9 @@ export class CanvasRenderer {
           elapsedSec,
         );
       }
+      if (layout.roomKind === 'sanctuary') {
+        this.drawSanctuaryCauldron(ctx, layout, payload.enemies.length > 0, elapsedSec);
+      }
       if (payload.descentPortal) {
         this.entityRenderer.drawDescentPortal(ctx, payload.descentPortal, elapsedSec);
       }
@@ -1156,6 +1159,91 @@ export class CanvasRenderer {
     ctx.moveTo(wx, wy + 4);
     ctx.lineTo(wx, wy + 11);
     ctx.stroke();
+    ctx.restore();
+  }
+
+  /**
+   * Renders the Warm Soup Sanctuary centerpiece cauldron at room center using existing CORE_SPRITES.stationCauldron.
+   * Non-colliding visual prop: dark crimson seal ring while guards live; glowing emerald aura + rising steam once cleared.
+   */
+  private drawSanctuaryCauldron(
+    ctx: CanvasRenderingContext2D,
+    layout: SceneLayout,
+    hasActiveGuards: boolean,
+    elapsedSec: number,
+  ): void {
+    const minX = layout.walkableMinX ?? layout.wallThickness;
+    const maxX = layout.walkableMaxX ?? layout.width - layout.wallThickness;
+    const minY = layout.walkableMinY ?? layout.wallThickness;
+    const maxY = layout.walkableMaxY ?? layout.height - layout.wallThickness;
+    const cx = Math.round((minX + maxX) / 2);
+    const cy = Math.round((minY + maxY) / 2);
+    const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 4.2);
+
+    ctx.save();
+
+    // 1) Floor glow & aura ring
+    if (hasActiveGuards) {
+      this.drawGlowAt(ctx, '185,28,28', cx, cy + 8, 76, 0.24 + pulse * 0.08);
+      ctx.strokeStyle = `rgba(220, 38, 38, ${(0.55 + pulse * 0.2).toFixed(2)})`;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([10, 7]);
+      ctx.lineDashOffset = -elapsedSec * 24;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 12, 54, 34, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else {
+      this.drawGlowAt(ctx, '52,211,153', cx, cy + 6, 98, 0.42 + pulse * 0.14);
+      ctx.strokeStyle = `rgba(52, 211, 153, ${(0.68 + pulse * 0.24).toFixed(2)})`;
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 12, 58 + pulse * 4, 36 + pulse * 2.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = `rgba(167, 243, 208, ${(0.45 + pulse * 0.25).toFixed(2)})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 12, 44 + pulse * 2, 27 + pulse * 1.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 2) Soft contact shadow + existing kitchen cauldron WebP sprite
+    this.drawSoftContactShadow(ctx, cx, cy + 28, 36, 16, 0.42);
+    const cauldronImg = this.assets.getReady(CORE_SPRITES.stationCauldron);
+    const drawW = 88;
+    const drawH = 92;
+    if (cauldronImg) {
+      ctx.save();
+      ctx.globalAlpha = hasActiveGuards ? 0.78 : 1;
+      ctx.drawImage(cauldronImg, cx - drawW / 2, cy - drawH / 2 - 4, drawW, drawH);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = hasActiveGuards ? '#3f3f46' : '#065f46';
+      ctx.strokeStyle = hasActiveGuards ? '#dc2626' : '#34d399';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // 3) Rising warm steam wisps after clearing the sanctuary guards
+    if (!hasActiveGuards) {
+      for (let i = 0; i < 6; i += 1) {
+        const phase = (elapsedSec * 0.65 + i * 0.17) % 1;
+        const sway = Math.sin(elapsedSec * 2.6 + i * 1.4) * (6 + phase * 10);
+        const sx = cx + ((i % 3) - 1) * 14 + sway;
+        const sy = cy - 18 - phase * 48;
+        const radius = 5 + phase * 7;
+        const alpha = Math.sin(phase * Math.PI) * 0.52;
+        ctx.fillStyle = `rgba(167, 243, 208, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
     ctx.restore();
   }
 

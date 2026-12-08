@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { FIXED_TIMESTEP_SEC } from '@/config/constants';
+import {
+  ELITE_ENEMY_CONFIG,
+  FIXED_TIMESTEP_SEC,
+  HP_PER_CHEF_HAT,
+  PLAYER_BASE_STATS,
+} from '@/config/constants';
 import { SpawnSystem } from '@/game/systems/SpawnSystem';
 import { createMemoryStorage } from '@/test/testHelpers';
 import type {
@@ -13,7 +18,10 @@ import type {
 import {
   MAX_SIDE_ROOMS_PER_LAYER,
   MIN_SIDE_ROOMS_PER_LAYER,
+  ROOM_FIRST_VISIT_BONUS_SEC,
   ROOM_FIRST_VISIT_BONUS_TIERS_SEC,
+  SANCTUARY_HEAL_HP,
+  SANCTUARY_SHIELD_CAP,
   SIDE_ROOM_COUNT_THRESHOLDS,
   TREASURE_ROOM_SPICE_CHANCE,
 } from './EngineTypes';
@@ -22,10 +30,13 @@ import { SaveManager } from './SaveManager';
 import { getDungeonRoomLayout, getRoomArrivalPoint, OPPOSITE_EXIT_DIRECTION } from './SceneLayout';
 
 describe('Multi-Room Dungeon Exploration (1–4 West/East Side Rooms, Dual Slots & Diminishing Time Bonus)', () => {
-  it('deterministically generates 1, 2, 3, and 4 West/East side rooms (never 0 or north/south) with non-overlapping dual doors', () => {
+  it('deterministically generates 1, 2, 3, and 4 West/East side rooms (never 0 or north/south) with 4 distinct non-repeating room types and non-overlapping dual doors', () => {
     const engine = new GameEngine(new SaveManager('test_multiroom_counts', createMemoryStorage()));
     engine.setGodMode(true);
     engine.goToScene('kitchen');
+
+    expect(ROOM_FIRST_VISIT_BONUS_TIERS_SEC).toEqual([4, 3, 2, 1]);
+    expect(ROOM_FIRST_VISIT_BONUS_SEC).toBe(4);
 
     // Compute midpoint roll for each threshold bucket so we never hardcode tunable thresholds
     const bucketRolls = SIDE_ROOM_COUNT_THRESHOLDS.map((upper, idx) => {
@@ -49,8 +60,10 @@ describe('Multi-Room Dungeon Exploration (1–4 West/East Side Rooms, Dual Slots
       expect(exits.length).toBeLessThanOrEqual(MAX_SIDE_ROOMS_PER_LAYER);
       expect(snap.run.roomMap.rooms).toHaveLength(1 + expectedCount);
 
-      // Strictly West/East walls only; never north or south; unique slot IDs
+      // Strictly West/East walls only; never north or south; unique slot IDs; never duplicate room kinds
       const ids = new Set<string>();
+      const sideKinds = new Set(exits.map((d) => d.targetKind));
+      expect(sideKinds.size).toBe(expectedCount);
       for (const door of exits) {
         expect(door.direction === 'west' || door.direction === 'east').toBe(true);
         expect(door.direction).not.toBe('north');
@@ -63,18 +76,17 @@ describe('Multi-Room Dungeon Exploration (1–4 West/East Side Rooms, Dual Slots
         expect(exits[0]?.wallSlot).toBe('center');
       } else if (expectedCount === 2) {
         expect(exits.every((d) => d.wallSlot === 'center')).toBe(true);
-        const sideKinds = new Set(exits.map((d) => d.targetKind));
         expect(sideKinds.has('treasure')).toBe(true);
         expect(sideKinds.has('curio')).toBe(true);
       } else if (expectedCount === 3) {
-        const sideKinds = new Set(exits.map((d) => d.targetKind));
         expect(sideKinds.has('treasure')).toBe(true);
         expect(sideKinds.has('curio')).toBe(true);
-        expect(sideKinds.has('lair')).toBe(true);
+        expect(sideKinds.has('lair') || sideKinds.has('sanctuary')).toBe(true);
         const hasDualWall =
           exits.some((d) => d.wallSlot === 'top') && exits.some((d) => d.wallSlot === 'bottom');
         expect(hasDualWall).toBe(true);
       } else if (expectedCount === 4) {
+        expect(sideKinds).toEqual(new Set(['treasure', 'curio', 'lair', 'sanctuary']));
         const westDoors = exits.filter((d) => d.direction === 'west');
         const eastDoors = exits.filter((d) => d.direction === 'east');
         expect(westDoors).toHaveLength(2);
@@ -94,6 +106,19 @@ describe('Multi-Room Dungeon Exploration (1–4 West/East Side Rooms, Dual Slots
           const bottomCy = bottomDoor!.y + bottomDoor!.height / 2;
           expect(bottomCy - topCy).toBeGreaterThanOrEqual(280);
         }
+
+        // Layer 2–4 Fisher-Yates shuffle on a 4-room layer also yields all 4 distinct room types
+        const l2Spy = vi.spyOn(Math, 'random').mockReturnValue(bucketRolls[3]!);
+        try {
+          expect(engine.skipToNextLayer()).toBe(true);
+        } finally {
+          l2Spy.mockRestore();
+        }
+        const l2Exits = engine.getCurrentRoomExits();
+        expect(l2Exits).toHaveLength(4);
+        expect(new Set(l2Exits.map((d) => d.targetKind))).toEqual(
+          new Set(['treasure', 'curio', 'lair', 'sanctuary']),
+        );
       }
 
       engine.goToScene('kitchen');
@@ -111,7 +136,7 @@ describe('Multi-Room Dungeon Exploration (1–4 West/East Side Rooms, Dual Slots
     engine.destroy();
   });
 
-  it('enforces diminishing [5, 3, 2, 1]s first-visit bonus, removes clear bounties, independently seals dual-wall doors, and aligns return arrival Y', () => {
+  it('enforces diminishing [4, 3, 2, 1]s first-visit bonus, removes clear bounties, independently seals dual-wall doors, and aligns return arrival Y', () => {
     const engine = new GameEngine(
       new SaveManager('test_multiroom_4room_loop', createMemoryStorage()),
     );
@@ -129,6 +154,9 @@ describe('Multi-Room Dungeon Exploration (1–4 West/East Side Rooms, Dual Slots
 
     const hubExits = engine.getCurrentRoomExits();
     expect(hubExits).toHaveLength(MAX_SIDE_ROOMS_PER_LAYER);
+    expect(new Set(hubExits.map((d) => d.targetKind))).toEqual(
+      new Set(['treasure', 'curio', 'lair', 'sanctuary']),
+    );
 
     const doorById = new Map(hubExits.map((door) => [door.targetRoomId, door]));
     const visitOrder = ['west_top', 'west_bottom', 'east_top', 'east_bottom'] as const;
@@ -170,10 +198,16 @@ describe('Multi-Room Dungeon Exploration (1–4 West/East Side Rooms, Dual Slots
       const afterClear = engine.getSnapshot();
       expect(afterClear.diagnostics.enemyCount).toBe(0);
       expect(afterClear.run.roomMap.doorsLocked).toBe(false);
-      expect(afterClear.layerBanner?.text).toContain('返回主厅之门已开启');
+      if (door.targetKind === 'sanctuary') {
+        expect(afterClear.layerBanner?.text).toContain('暖汤补给');
+      } else {
+        expect(afterClear.layerBanner?.text).toContain('返回主厅之门已开启');
+      }
       expect(afterClear.layerBanner?.text).not.toContain('密室全清');
-      // Only the 1 Golden Elite inside each side room awards +1 green gem on Biome 1 (no +2 treasure bounty)
-      expect(afterClear.currencies.greenGems).toBe(beforeClear.currencies.greenGems + 1);
+      // Only the 1 Golden Elite inside each side room awards bonusGreenGemsBase on Biome 1 (no +2 treasure bounty)
+      expect(afterClear.currencies.greenGems).toBe(
+        beforeClear.currencies.greenGems + ELITE_ENEMY_CONFIG.bonusGreenGemsBase,
+      );
       // No +1 spice bag curio clear bounty
       expect(afterClear.cooking.seasoningBags).toBe(beforeClear.cooking.seasoningBags);
       // No +4 direct high-tier ingredient lair clear bounty
@@ -223,7 +257,7 @@ describe('Multi-Room Dungeon Exploration (1–4 West/East Side Rooms, Dual Slots
       }
     }
 
-    // Advancing to Layer 2 resets the per-layer diminishing bonus tier back to tier 0 (+5s)
+    // Advancing to Layer 2 resets the per-layer diminishing bonus tier back to tier 0 (+4s)
     expect(engine.skipToNextLayer()).toBe(true);
     const l2Exits = engine.getCurrentRoomExits();
     expect(l2Exits.length).toBeGreaterThanOrEqual(MIN_SIDE_ROOMS_PER_LAYER);
@@ -233,6 +267,153 @@ describe('Multi-Room Dungeon Exploration (1–4 West/East Side Rooms, Dual Slots
       l2TimeBefore + ROOM_FIRST_VISIT_BONUS_TIERS_SEC[0],
       2,
     );
+
+    engine.destroy();
+  });
+
+  it('populates Warm Soup Sanctuary with 0 loot props + 1 Elite & 10 Guards, and grants one-time +50 HP (capped), +1 shield (capped at 3), and signature cooldown reset on clear', () => {
+    // 1) Direct SpawnSystem verification for sanctuary room spec
+    const spawner = new SpawnSystem();
+    const sanctuaryLayout = getDungeonRoomLayout({
+      biomeId: 'fungal_foyer',
+      layerIndex: 2,
+      roomKind: 'sanctuary',
+      exitSpecs: [
+        { direction: 'east', wallSlot: 'center', targetRoomId: 'hub', targetKind: 'hub' },
+      ],
+    });
+    const enemies: EnemyEntity[] = [];
+    const chests: DungeonChestEntity[] = [];
+    const curios: DungeonCurioEntity[] = [];
+    const seasoningBags: SeasoningBagPickupEntity[] = [];
+    spawner.populateSideRoomObjects({
+      roomKind: 'sanctuary',
+      biomeId: 'fungal_foyer',
+      layerIndex: 2,
+      layout: sanctuaryLayout,
+      playerX: sanctuaryLayout.spawnX,
+      playerY: sanctuaryLayout.spawnY,
+      greenGemMult: 1,
+      enemies,
+      chests,
+      curios,
+      seasoningBags,
+      rng: () => 0.3,
+    });
+    expect(chests).toHaveLength(0);
+    expect(seasoningBags).toHaveLength(0);
+    expect(curios).toHaveLength(0);
+    expect(enemies).toHaveLength(11);
+    expect(enemies.filter((e) => e.isElite)).toHaveLength(1);
+    expect(enemies.filter((e) => !e.isElite)).toHaveLength(10);
+
+    // Verify sanctuary layout keeps central cauldron area clear of pillar obstacles
+    const centerMinX = sanctuaryLayout.walkableMinX ?? sanctuaryLayout.wallThickness;
+    const centerMaxX =
+      sanctuaryLayout.walkableMaxX ?? sanctuaryLayout.width - sanctuaryLayout.wallThickness;
+    const centerMinY = sanctuaryLayout.walkableMinY ?? sanctuaryLayout.wallThickness;
+    const centerMaxY =
+      sanctuaryLayout.walkableMaxY ?? sanctuaryLayout.height - sanctuaryLayout.wallThickness;
+    const roomCx = (centerMinX + centerMaxX) / 2;
+    const roomCy = (centerMinY + centerMaxY) / 2;
+    for (const obs of sanctuaryLayout.obstacles) {
+      const obsCx = obs.x + obs.width / 2;
+      const obsCy = obs.y + obs.height / 2;
+      expect(Math.hypot(obsCx - roomCx, obsCy - roomCy)).toBeGreaterThanOrEqual(200);
+    }
+
+    // 2) End-to-end GameEngine verification: heal +50 (clamped at maxHp), shield +1 (clamped at SANCTUARY_SHIELD_CAP), signature CD reset, one-time only
+    const engine = new GameEngine(new SaveManager('test_sanctuary_e2e', createMemoryStorage()));
+    engine.setAutoAttack(false);
+    engine.goToScene('kitchen');
+
+    const fourRoomRoll = (SIDE_ROOM_COUNT_THRESHOLDS[2]! + SIDE_ROOM_COUNT_THRESHOLDS[3]!) / 2;
+    const enterFourRoomLayer = (action: () => void) => {
+      const spy = vi.spyOn(Math, 'random').mockReturnValue(fourRoomRoll);
+      try {
+        action();
+      } finally {
+        spy.mockRestore();
+      }
+    };
+
+    enterFourRoomLayer(() => {
+      engine.goToScene('dungeon');
+    });
+
+    // Take 3 telegraphed Carnivorous Plant hits (-75 HP) with base skills before unlocking signature skills
+    engine.clearScreenEnemies();
+    const baseMaxHp = engine.getSnapshot().player.maxHp;
+    expect(baseMaxHp).toBe(PLAYER_BASE_STATS.maxHp);
+    for (let hit = 0; hit < 3; hit += 1) {
+      const p = engine.getSnapshot().player;
+      engine.spawnDebugEnemy('carnivorous_plant', { x: p.x + 42, y: p.y });
+      // Wait for plant snap + player invulnerability to expire between hits
+      for (let tick = 0; tick < 130; tick += 1) {
+        engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+      }
+      engine.clearScreenEnemies();
+    }
+    const damagedHp = engine.getSnapshot().player.hp;
+    expect(damagedHp).toBe(baseMaxHp - 3 * HP_PER_CHEF_HAT);
+
+    // Unlock all signature skills & 200 maxHp (preserves missing HP delta of 75 -> 125/200)
+    engine.maxAllSkills();
+    const maxHp = engine.getSnapshot().player.maxHp;
+    expect(maxHp).toBeGreaterThan(baseMaxHp);
+
+    const l1SanctuaryDoor = engine.getCurrentRoomExits().find((d) => d.targetKind === 'sanctuary');
+    expect(l1SanctuaryDoor).toBeDefined();
+    expect(engine.enterRoomById(l1SanctuaryDoor!.targetRoomId)).toBe(true);
+
+    // Step briefly inside sanctuary so unlocked signature skills fire and enter active cooldown > 0
+    for (let tick = 0; tick < 20; tick += 1) {
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    }
+    const beforeSanctuaryClear = engine.getSnapshot();
+    expect(beforeSanctuaryClear.player.hp).toBe(maxHp - 3 * HP_PER_CHEF_HAT);
+    expect(beforeSanctuaryClear.run.shieldCharges).toBe(0);
+    expect(
+      beforeSanctuaryClear.run.signatureCooldowns.chain_lightning +
+        beforeSanctuaryClear.run.signatureCooldowns.rolling_pin +
+        beforeSanctuaryClear.run.signatureCooldowns.schnitzel_hammer,
+    ).toBeGreaterThan(0);
+
+    // Clear sanctuary -> +SANCTUARY_HEAL_HP (+50), shield +1, signature cooldowns all 0
+    engine.clearScreenEnemies();
+    const afterSanctuaryClear = engine.getSnapshot();
+    const expectedAfterFirstHeal = beforeSanctuaryClear.player.hp + SANCTUARY_HEAL_HP;
+    expect(afterSanctuaryClear.player.hp).toBe(expectedAfterFirstHeal);
+    expect(afterSanctuaryClear.run.shieldCharges).toBe(1);
+    expect(afterSanctuaryClear.run.signatureCooldowns.chain_lightning).toBe(0);
+    expect(afterSanctuaryClear.run.signatureCooldowns.rolling_pin).toBe(0);
+    expect(afterSanctuaryClear.run.signatureCooldowns.schnitzel_hammer).toBe(0);
+    expect(afterSanctuaryClear.layerBanner?.text).toContain('暖汤补给');
+
+    // One-time guard: spawning and clearing another enemy inside the same sanctuary must NOT grant reward twice
+    engine.spawnDebugEnemy('mushroom', {
+      x: afterSanctuaryClear.player.x + 80,
+      y: afterSanctuaryClear.player.y,
+    });
+    engine.clearScreenEnemies();
+    const afterSecondClear = engine.getSnapshot();
+    expect(afterSecondClear.player.hp).toBe(expectedAfterFirstHeal);
+    expect(afterSecondClear.run.shieldCharges).toBe(1);
+    expect(afterSecondClear.layerBanner?.text).not.toContain('暖汤补给');
+
+    // Clear 3 more sanctuaries across Layers 2, 3, 4: HP clamps at maxHp & shield clamps at SANCTUARY_SHIELD_CAP (3)
+    for (let nextLayer = 2; nextLayer <= 4; nextLayer += 1) {
+      enterFourRoomLayer(() => {
+        expect(engine.skipToNextLayer()).toBe(true);
+      });
+      const door = engine.getCurrentRoomExits().find((d) => d.targetKind === 'sanctuary');
+      expect(door).toBeDefined();
+      expect(engine.enterRoomById(door!.targetRoomId)).toBe(true);
+      engine.clearScreenEnemies();
+    }
+    const afterFourSanctuaries = engine.getSnapshot();
+    expect(afterFourSanctuaries.player.hp).toBe(maxHp);
+    expect(afterFourSanctuaries.run.shieldCharges).toBe(SANCTUARY_SHIELD_CAP);
 
     engine.destroy();
   });

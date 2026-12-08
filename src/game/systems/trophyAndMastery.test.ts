@@ -277,7 +277,7 @@ describe('Collectible Trophies & Recipe Mastery (Phase 2B)', () => {
     engine.goToScene('kitchen');
     engine.enterBiomeDungeon('fungal_foyer');
     const prevToastId = engine.getSnapshot().trophyToast?.id ?? 0;
-    for (let i = 0; i < 40; i += 1) {
+    for (let i = 0; i < ELITE_TROPHY_PITY_GUARANTEE; i += 1) {
       engine.spawnDebugEnemy('mushroom', { x: 640, y: 420 }, { isElite: true });
     }
     engine.clearScreenEnemies();

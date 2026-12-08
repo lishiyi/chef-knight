@@ -3,6 +3,7 @@ import {
   BASE_ENEMY_INGREDIENT_DROP_CHANCE,
   BASE_ENEMY_SPICE_DROP_CHANCE,
   BASE_LAYER_FLOOR_SPICE_CHANCE,
+  ELITE_ENEMY_CONFIG,
   MAX_NORMAL_ENEMY_DROP_CHANCE,
   PLAYER_BASE_STATS,
   SAVE_SCHEMA_VERSION,
@@ -31,6 +32,7 @@ import {
   WEAPON_MASTERY_BOSS_KILL_WEIGHT,
   WEAPONS,
 } from '@/data';
+import { TREASURE_ROOM_SPICE_CHANCE } from '@/game/core/EngineTypes';
 import { GameEngine } from '@/game/core/GameEngine';
 import { type ActiveQuestState, migrateGoldV5ToV6, SaveManager } from '@/game/core/SaveManager';
 import { createMemoryStorageWithStore } from '@/test/testHelpers';
@@ -662,61 +664,68 @@ describe('Unified Smooth 38-Node Skill Tree, 1–8 Campaign Economy & v5 Migrati
 
             const elitesKilled =
               fracCleared >= 0.75 ? 1 : fracCleared >= 0.4 ? (rng() < 0.5 ? 1 : 0) : 0;
-            const eliteGemBonus = biome.order >= 6 ? 2 : 1;
-            if (elitesKilled > 0) {
-              const eliteGems = elitesKilled * eliteGemBonus;
+            const eliteGemBonus =
+              biome.order >= ELITE_ENEMY_CONFIG.bonusGreenGemsLateMinBiomeOrder
+                ? ELITE_ENEMY_CONFIG.bonusGreenGemsLate
+                : ELITE_ENEMY_CONFIG.bonusGreenGemsBase;
+            const awardEliteLoot = (count: number) => {
+              if (count <= 0) return;
+              const eliteGems = count * eliteGemBonus;
               currencies.greenGems += eliteGems;
               runGreenGems += eliteGems;
               perBiome[bi]!.greenEarned += eliteGems;
               const highEnemy = ENEMIES.find(
                 (x) => x.id === layer.spawnPool[layer.spawnPool.length - 1]!.enemyId,
               )!;
-              const eliteIng = 3 * elitesKilled;
+              const eliteIng = ELITE_ENEMY_CONFIG.ingredientBurstCount * count;
               inventory[highEnemy.guaranteedDrop.ingredientId] =
                 (inventory[highEnemy.guaranteedDrop.ingredientId] ?? 0) + eliteIng;
               runIngredients += eliteIng;
-              spiceBags += elitesKilled;
-            }
+              for (let e = 0; e < count; e += 1) {
+                if (
+                  ELITE_ENEMY_CONFIG.bonusSpiceBags > 0 &&
+                  rng() < ELITE_ENEMY_CONFIG.bonusSpiceChance
+                ) {
+                  spiceBags += ELITE_ENEMY_CONFIG.bonusSpiceBags;
+                }
+              }
+            };
+            awardEliteLoot(elitesKilled);
+
             if (fracCleared >= 0.9 && rng() < 0.25) {
+              // Side room visit (no legacy clear bounties; each room guards 1 Golden Elite)
               const roomRoll = rng();
-              if (roomRoll < 0.33) {
+              awardEliteLoot(1);
+              if (roomRoll < 0.25) {
+                // Treasure: 2 chests + probabilistic floor spice bag
                 const raw1 =
                   layer.greenGemRange[0] +
                   rng() * (layer.greenGemRange[1] - layer.greenGemRange[0]);
                 const raw2 =
                   layer.greenGemRange[0] +
                   rng() * (layer.greenGemRange[1] - layer.greenGemRange[0]);
-                const sideGems =
-                  2 +
-                  eliteGemBonus +
+                const chestGems =
                   Math.max(1, Math.round(raw1 * stats.greenGemMult)) +
                   Math.max(1, Math.round(raw2 * stats.greenGemMult));
-                currencies.greenGems += sideGems;
-                runGreenGems += sideGems;
-                perBiome[bi]!.greenEarned += sideGems;
+                currencies.greenGems += chestGems;
+                runGreenGems += chestGems;
+                perBiome[bi]!.greenEarned += chestGems;
                 runChests += 2;
-              } else if (roomRoll < 0.66) {
+                if (rng() < TREASURE_ROOM_SPICE_CHANCE) {
+                  spiceBags += 1;
+                }
+              } else if (roomRoll < 0.5) {
+                // Lair: 1 chest + 1 Elite (already awarded above)
                 const raw =
                   layer.greenGemRange[0] +
                   rng() * (layer.greenGemRange[1] - layer.greenGemRange[0]);
-                const sideGems =
-                  Math.max(1, Math.round(raw * stats.greenGemMult)) + 2 * eliteGemBonus;
-                currencies.greenGems += sideGems;
-                runGreenGems += sideGems;
-                perBiome[bi]!.greenEarned += sideGems;
+                const chestGems = Math.max(1, Math.round(raw * stats.greenGemMult));
+                currencies.greenGems += chestGems;
+                runGreenGems += chestGems;
+                perBiome[bi]!.greenEarned += chestGems;
                 runChests += 1;
-                const highEnemy = ENEMIES.find(
-                  (x) => x.id === layer.spawnPool[layer.spawnPool.length - 1]!.enemyId,
-                )!;
-                inventory[highEnemy.guaranteedDrop.ingredientId] =
-                  (inventory[highEnemy.guaranteedDrop.ingredientId] ?? 0) + 4;
-                runIngredients += 4;
-              } else {
-                currencies.greenGems += eliteGemBonus;
-                runGreenGems += eliteGemBonus;
-                perBiome[bi]!.greenEarned += eliteGemBonus;
-                spiceBags += 1;
               }
+              // Curio (0.50..0.75) & Sanctuary (0.75..1.0): 0 chests, 0 legacy clear bounties, 1 Elite (already awarded)
             }
 
             const nextLock = biomeRecipes.find(

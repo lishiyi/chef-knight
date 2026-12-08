@@ -41,6 +41,8 @@ import {
   ROOM_FIRST_VISIT_BONUS_TIERS_SEC,
   ROOM_TRANSITION_COOLDOWN_SEC,
   ROOM_TRANSITION_FREEZE_SEC,
+  SANCTUARY_HEAL_HP,
+  SANCTUARY_SHIELD_CAP,
   SIDE_ROOM_COUNT_THRESHOLDS,
 } from './EngineTypes';
 import type { RunEndReason } from './EventBus';
@@ -344,18 +346,23 @@ export class DungeonSessionController {
       ];
     }
 
-    // Prioritize distinct side room themes (L1 first two prioritize Treasure + Curio; 3rd covers Lair; 4th draws randomly)
-    const allKinds: readonly ('treasure' | 'curio' | 'lair')[] = ['treasure', 'curio', 'lair'];
-    const distinctPool: ('treasure' | 'curio' | 'lair')[] =
+    // Strictly distinct side room themes across all 4 types (never repeat within a layer):
+    // Layer 1: first 2 rooms prioritize treasure / curio in random order, 3rd-4th shuffle lair / sanctuary.
+    // Layer 2-4: Fisher-Yates shuffle all 4 types and slice to sideCount.
+    type SideRoomKind = 'treasure' | 'curio' | 'lair' | 'sanctuary';
+    const allKinds: readonly SideRoomKind[] = ['treasure', 'curio', 'lair', 'sanctuary'];
+    const distinctPool: SideRoomKind[] =
       layerIndex === 1
         ? [
             ...(Math.random() < 0.5
               ? (['treasure', 'curio'] as const)
               : (['curio', 'treasure'] as const)),
-            'lair',
+            ...(Math.random() < 0.5
+              ? (['lair', 'sanctuary'] as const)
+              : (['sanctuary', 'lair'] as const)),
           ]
         : (() => {
-            const shuffled: ('treasure' | 'curio' | 'lair')[] = [...allKinds];
+            const shuffled: SideRoomKind[] = [...allKinds];
             for (let i = shuffled.length - 1; i > 0; i -= 1) {
               const j = Math.floor(Math.random() * (i + 1));
               const tmp = shuffled[i]!;
@@ -364,14 +371,7 @@ export class DungeonSessionController {
             }
             return shuffled;
           })();
-    const sidePool: ('treasure' | 'curio' | 'lair')[] = [];
-    for (let i = 0; i < sideCount; i += 1) {
-      if (i < distinctPool.length) {
-        sidePool.push(distinctPool[i]!);
-      } else {
-        sidePool.push(allKinds[Math.floor(Math.random() * allKinds.length)]!);
-      }
-    }
+    const sidePool: SideRoomKind[] = distinctPool.slice(0, sideCount);
 
     const hubExitSpecs = chosenSlots.map((slot, idx) => ({
       direction: slot.direction,
@@ -394,6 +394,7 @@ export class DungeonSessionController {
       layout: hubLayout,
       visited: true,
       bonusTimeClaimed: true,
+      sanctuaryRewardClaimed: true,
       populated: true,
       sealed: false,
       enemies: [],
@@ -430,6 +431,7 @@ export class DungeonSessionController {
         layout: sideLayout,
         visited: false,
         bonusTimeClaimed: false,
+        sanctuaryRewardClaimed: false,
         populated: false,
         sealed: false,
         enemies: [],
@@ -1218,7 +1220,11 @@ export class DungeonSessionController {
       this.ctx.runState.elitesDefeated += 1;
       this.ctx.runState.layerKills += ELITE_ENEMY_CONFIG.killQuotaValue;
       const biomeOrder = BIOMES_BY_ID.get(this.ctx.runState.biomeId)?.order ?? 1;
-      const bonusGems = this.scaleRunCurrencyReward(biomeOrder >= 6 ? 2 : 1);
+      const baseEliteGems =
+        biomeOrder >= ELITE_ENEMY_CONFIG.bonusGreenGemsLateMinBiomeOrder
+          ? ELITE_ENEMY_CONFIG.bonusGreenGemsLate
+          : ELITE_ENEMY_CONFIG.bonusGreenGemsBase;
+      const bonusGems = this.scaleRunCurrencyReward(baseEliteGems);
       this.ctx.creditGreenGems(bonusGems);
       this.ctx.renderer.effects.spawnFloatingText({
         x: meta.x,
@@ -1451,9 +1457,61 @@ export class DungeonSessionController {
     if (this.ctx.currentRoomId !== 'hub') {
       const aliveInRoom = this.ctx.combatSystem.enemies.some((e) => e.hp > 0);
       if (!aliveInRoom) {
-        this.ctx.sound.play('portal', { pitchScale: 1.35, volumeScale: 0.72 });
-        this.ctx.showLayerBanner('🔓 密室清剿完成 · 返回主厅之门已开启');
-        this.ctx.showNotice('🔓 室内怪物已清剿！返回主厅之门已解锁');
+        const currentRoom = this.ctx.layerRooms.get(this.ctx.currentRoomId);
+        if (currentRoom?.kind === 'sanctuary' && !currentRoom.sanctuaryRewardClaimed) {
+          currentRoom.sanctuaryRewardClaimed = true;
+          const healedHp = this.ctx.combatSystem.healPlayerAmount(SANCTUARY_HEAL_HP);
+          const shieldBefore = this.ctx.runState.shieldCharges;
+          const shieldAfter =
+            shieldBefore < SANCTUARY_SHIELD_CAP
+              ? Math.min(SANCTUARY_SHIELD_CAP, shieldBefore + 1)
+              : shieldBefore;
+          const shieldGained = shieldAfter - shieldBefore;
+          this.ctx.runState.shieldCharges = shieldAfter;
+          this.ctx.combatSystem.resetSignatureCooldowns();
+
+          const player = this.ctx.movementSystem.getPlayerState();
+          this.ctx.sound.play('upgrade', { pitchScale: 1.1, volumeScale: 0.85 });
+          this.ctx.sound.play('portal', { pitchScale: 1.35, volumeScale: 0.68 });
+          triggerHaptic([14, 18, 22], this.ctx.saveData.settings.hapticsEnabled);
+          this.ctx.renderer.effects.spawnShockwave({
+            x: player.x,
+            y: player.y,
+            radius: 92,
+            color: '#34d399',
+            durationSec: 0.42,
+          });
+          this.ctx.renderer.effects.spawnBurst({
+            x: player.x,
+            y: player.y,
+            color: '#34d399',
+            count: 20,
+            speed: 145,
+            size: 4.5,
+            lifeSec: 0.58,
+            shape: 'spark',
+          });
+          const healText = healedHp > 0 ? `生命 +${healedHp}` : '生命已满';
+          const shieldText = shieldGained > 0 ? `护盾 +${shieldGained}` : '护盾已满';
+          this.ctx.renderer.effects.spawnFloatingText({
+            x: player.x,
+            y: player.y - player.radius - 28,
+            text: `🍲 暖汤补给！${healText} · ${shieldText} · 绝技就绪`,
+            color: '#6ee7b7',
+            isCrit: true,
+            durationSec: 1.65,
+          });
+          this.ctx.showLayerBanner(
+            `🍲 暖汤补给！生命 +${SANCTUARY_HEAL_HP} · 护盾 +1 · 绝技就绪 · 返回门已开`,
+          );
+          this.ctx.showNotice(
+            `🍲 暖汤驿站休整完成！${healText} · ${shieldText} · 绝技就绪 · 返回主厅之门已解锁`,
+          );
+        } else {
+          this.ctx.sound.play('portal', { pitchScale: 1.35, volumeScale: 0.72 });
+          this.ctx.showLayerBanner('🔓 密室清剿完成 · 返回主厅之门已开启');
+          this.ctx.showNotice('🔓 室内怪物已清剿！返回主厅之门已解锁');
+        }
         this.ctx.markSnapshotDirty();
       }
     }
