@@ -264,7 +264,7 @@ describe('GameEngine gamepad aiming, shortcuts, pause & disconnect handling', ()
     expect(engine.getSnapshot().uiNotice?.text).toContain('手柄已断开');
   });
 
-  it('does not auto-open trophy_cabinet when returning from dungeon result to kitchen with gamepad A held', () => {
+  it('does not auto-interact with dungeon_portal when returning from dungeon result to kitchen with gamepad A held', () => {
     let pads: Array<Gamepad | null> = [makeMockGamepad({ index: 0 })];
     stubGetGamepads(() => pads);
 
@@ -288,16 +288,17 @@ describe('GameEngine gamepad aiming, shortcuts, pause & disconnect handling', ()
     engine.goToScene('kitchen');
     engine.stepSimulationForTest(0.05);
 
-    // Must remain in kitchen with no modal auto-opened
+    // Must remain in kitchen in front of dungeon_portal with no modal auto-opened
     expect(engine.getSnapshot().scene).toBe('kitchen');
     expect(engine.getSnapshot().activeModal).toBe('none');
+    expect(engine.getSnapshot().nearbyInteractable?.kind).toBe('dungeon_portal');
 
-    // Releasing A and intentionally pressing A in front of trophy_cabinet still works
+    // Releasing A and intentionally pressing A in front of dungeon_portal still works
     pads = [makeMockGamepad({ index: 0 })];
     engine.stepSimulationForTest(0.05);
     pads = [makeMockGamepad({ index: 0, buttons: { 0: { pressed: true } } })];
     engine.stepSimulationForTest(0.05);
-    expect(engine.getSnapshot().activeModal).toBe('trophy_cabinet');
+    expect(engine.getSnapshot().scene).toBe('dungeon');
   });
 
   it('suppresses routine per-dish vibration in kitchen while keeping milestone haptics', () => {

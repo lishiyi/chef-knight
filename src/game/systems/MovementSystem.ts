@@ -138,15 +138,17 @@ export class MovementSystem implements IGameSystem {
     return this.nearbyInteractable;
   }
 
-  placeAtSpawn(layout: SceneLayout): void {
-    this.player.x = layout.spawnX;
-    this.player.y = layout.spawnY;
+  placeAtSpawn(layout: SceneLayout, override?: { readonly x: number; readonly y: number }): void {
+    const x = override?.x ?? layout.spawnX;
+    const y = override?.y ?? layout.spawnY;
+    this.player.x = x;
+    this.player.y = y;
     this.player.vx = 0;
     this.player.vy = 0;
     this.player.isMoving = false;
     this.player.aimAngleRad = -Math.PI / 2;
-    this.player.mouseWorldX = layout.spawnX;
-    this.player.mouseWorldY = layout.spawnY - 120;
+    this.player.mouseWorldX = x;
+    this.player.mouseWorldY = y - 120;
     this.clampAndResolve(layout);
     this.nearbyInteractable = this.findNearestInteractable(layout);
   }

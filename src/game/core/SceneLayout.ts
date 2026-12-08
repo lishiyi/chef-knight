@@ -322,6 +322,21 @@ export function getKitchenLayout(
 }
 
 /**
+ * Returns the kitchen arrival coordinate directly in front of the dungeon portal archway
+ * for when the chef returns from a dungeon run (either directly or via the result screen).
+ */
+export function getKitchenDungeonReturnSpawn(layout: SceneLayout): {
+  readonly x: number;
+  readonly y: number;
+} {
+  const portal = layout.interactables.find((z) => z.kind === 'dungeon_portal');
+  return {
+    x: portal ? Math.round(portal.x + portal.width / 2) : layout.spawnX,
+    y: layout.spawnY,
+  };
+}
+
+/**
  * Builds a data-driven dungeon arena layout from src/data/stages.ts.
  * Varies obstacle layout across layers 1–4 so each descent layer offers distinct navigation & kiting geometry.
  */

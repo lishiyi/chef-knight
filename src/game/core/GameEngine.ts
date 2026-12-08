@@ -100,6 +100,7 @@ import {
   type SaveSettings,
 } from './SaveManager';
 import {
+  getKitchenDungeonReturnSpawn,
   getKitchenLayout,
   type InteractableZone,
   type RoomExitDirection,
@@ -516,7 +517,7 @@ export class GameEngine {
         },
       })
       .register('kitchen', {
-        onEnter: () => {
+        onEnter: (_ctx, from) => {
           this.activeModal = 'none';
           this.autoPausedByTab = false;
           this.input.clearAll();
@@ -544,7 +545,12 @@ export class GameEngine {
           }
           this.kitchenCacheDirty = true;
           this.slowMoTimerSec = 0;
-          this.loadSceneLayout(this.buildKitchenLayout());
+          const kitchenLayout = this.buildKitchenLayout();
+          const returningFromDungeon = from === 'dungeon' || from === 'result';
+          this.loadSceneLayout(
+            kitchenLayout,
+            returningFromDungeon ? getKitchenDungeonReturnSpawn(kitchenLayout) : undefined,
+          );
           this.renderer.triggerIrisTransition(0.5, 0.5, 0.34);
           if (this.isLateTierUnlocked() && !this.saveData.lateTierNoticeSeen) {
             this.saveData.lateTierNoticeSeen = true;
@@ -3245,10 +3251,13 @@ export class GameEngine {
     this.flushSnapshotNow();
   }
 
-  private loadSceneLayout(layout: SceneLayout): void {
+  private loadSceneLayout(
+    layout: SceneLayout,
+    spawnOverride?: { readonly x: number; readonly y: number },
+  ): void {
     this.activeLayout = layout;
     this.kitchenWalkTarget = null;
-    this.movementSystem.placeAtSpawn(layout);
+    this.movementSystem.placeAtSpawn(layout, spawnOverride);
     const player = this.movementSystem.getPlayerState();
     this.renderer.camera.snapTo(player.x, player.y, layout.width, layout.height);
   }

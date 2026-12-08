@@ -3,7 +3,11 @@ import { CANVAS_HEIGHT, CANVAS_WIDTH, FIXED_TIMESTEP_SEC } from '@/config/consta
 import { GameEngine } from '@/game/core/GameEngine';
 import { InputManager } from '@/game/core/InputManager';
 import { SaveManager } from '@/game/core/SaveManager';
-import { getDungeonLayout, getKitchenLayout } from '@/game/core/SceneLayout';
+import {
+  getDungeonLayout,
+  getKitchenDungeonReturnSpawn,
+  getKitchenLayout,
+} from '@/game/core/SceneLayout';
 import { Camera } from '@/game/render/Camera';
 import { createMemoryStorage } from '@/test/testHelpers';
 import { MovementSystem, resolveCircleVsRect } from './MovementSystem';
@@ -141,6 +145,41 @@ describe('M1 Movement, Collision & Camera', () => {
     expect(resetSnap.player.x).toBeCloseTo(720, 0);
     expect(resetSnap.player.vx).toBe(0);
     expect(resetSnap.player.vy).toBe(0);
+    engine.destroy();
+  });
+
+  it('spawns player in front of kitchen dungeon portal when returning from dungeon or result', () => {
+    const engine = new GameEngine(new SaveManager('test_dungeon_return', createMemoryStorage()));
+    const kitchenLayout = getKitchenLayout();
+    const returnSpawn = getKitchenDungeonReturnSpawn(kitchenLayout);
+
+    // Initial entry from title uses default kitchen spawn
+    expect(engine.goToScene('kitchen')).toBe(true);
+    const initialSnap = engine.getSnapshot();
+    expect(initialSnap.player.x).toBeCloseTo(kitchenLayout.spawnX, 1);
+    expect(initialSnap.player.y).toBeCloseTo(kitchenLayout.spawnY, 1);
+
+    // Returning directly from dungeon -> kitchen places player in front of dungeon_portal
+    expect(engine.goToScene('dungeon')).toBe(true);
+    expect(engine.goToScene('kitchen')).toBe(true);
+    const fromDungeonSnap = engine.getSnapshot();
+    expect(fromDungeonSnap.player.x).toBeCloseTo(returnSpawn.x, 1);
+    expect(fromDungeonSnap.player.y).toBeCloseTo(returnSpawn.y, 1);
+    expect(fromDungeonSnap.nearbyInteractable?.kind).toBe('dungeon_portal');
+
+    // Returning via result screen -> kitchen also places player in front of dungeon_portal
+    expect(engine.goToScene('dungeon')).toBe(true);
+    engine.resolveConcurrentSettlementForTest({
+      openedBigChest: false,
+      timedOut: true,
+      playerDefeated: false,
+    });
+    expect(engine.getSnapshot().scene).toBe('result');
+    expect(engine.goToScene('kitchen')).toBe(true);
+    const fromResultSnap = engine.getSnapshot();
+    expect(fromResultSnap.player.x).toBeCloseTo(returnSpawn.x, 1);
+    expect(fromResultSnap.player.y).toBeCloseTo(returnSpawn.y, 1);
+    expect(fromResultSnap.nearbyInteractable?.kind).toBe('dungeon_portal');
     engine.destroy();
   });
 });
