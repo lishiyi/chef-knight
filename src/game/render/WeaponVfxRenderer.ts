@@ -253,16 +253,24 @@ export class WeaponVfxRenderer {
       ctx.fillStyle = 'rgba(20, 12, 8, 0.42)';
       ctx.fill();
 
-      const ringR = hammer.radius * (0.28 + 0.34 * t);
-      ctx.beginPath();
-      ctx.arc(hammer.targetX, hammer.targetY, ringR, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(251, 146, 60, ${(0.06 + 0.1 * t).toFixed(3)})`;
-      ctx.fill();
-      ctx.strokeStyle = `rgba(251, 146, 60, ${(0.45 + 0.35 * t).toFixed(3)})`;
-      ctx.lineWidth = 2.2;
-      ctx.setLineDash([7, 5]);
-      ctx.stroke();
-      ctx.setLineDash([]);
+      // Friendly inward-converging sky-white lock-on corner arcs (never an enemy danger circle)
+      const ringR = hammer.radius * (0.48 - 0.16 * t);
+      const arcSpan = 0.42;
+      ctx.strokeStyle = `rgba(186, 230, 253, ${(0.24 + 0.32 * t).toFixed(3)})`;
+      ctx.lineWidth = 1.9;
+      ctx.lineCap = 'round';
+      for (let q = 0; q < 4; q += 1) {
+        const baseA = (q * Math.PI) / 2 + Math.PI / 4;
+        ctx.beginPath();
+        ctx.arc(
+          hammer.targetX,
+          hammer.targetY,
+          ringR,
+          baseA - arcSpan * 0.5,
+          baseA + arcSpan * 0.5,
+        );
+        ctx.stroke();
+      }
 
       // Spinning airborne hammer lifted by parabolic arcHeight
       const drawY = hammer.y - hammer.arcHeight;
@@ -301,37 +309,42 @@ export class WeaponVfxRenderer {
     for (const slam of slams) {
       const t = Math.min(1, slam.elapsedSec / slam.durationSec);
       const easeOut = 1 - (1 - t) * (1 - t);
-      const outerR = slam.radius * (0.36 + 0.72 * easeOut);
-      const innerR = slam.radius * (0.2 + 0.62 * Math.min(1, t * 1.35));
-      const alpha = (1 - t) * (1 - t * 0.25);
+      const outerR = slam.radius * (0.34 + 0.64 * easeOut);
+      const innerR = slam.radius * (0.18 + 0.52 * Math.min(1, t * 1.35));
+      const alpha = (1 - t) * (1 - t * 0.3);
       ctx.save();
       ctx.globalAlpha = alpha;
 
-      // Ground impact scorch/shock fill + dual expanding shockwaves
-      ctx.beginPath();
-      ctx.arc(slam.x, slam.y, outerR, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(251, 146, 60, 0.28)';
-      ctx.fill();
-      ctx.strokeStyle = '#fb923c';
-      ctx.lineWidth = 7 * (1 - t * 0.55);
-      ctx.stroke();
+      // Friendly broken platinum/sky-white shockwave dust arcs (no closed orange/yellow threat ring)
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(224, 242, 254, 0.72)';
+      ctx.lineWidth = Math.max(1.2, 3.4 * (1 - t * 0.65));
+      for (let k = 0; k < 6; k += 1) {
+        const a0 = (k * Math.PI) / 3 + 0.14;
+        ctx.beginPath();
+        ctx.arc(slam.x, slam.y, outerR, a0, a0 + 0.52 * (1 - t * 0.35));
+        ctx.stroke();
+      }
 
-      ctx.beginPath();
-      ctx.arc(slam.x, slam.y, innerR, 0, Math.PI * 2);
-      ctx.strokeStyle = '#fef08a';
-      ctx.lineWidth = 4.2 * (1 - t * 0.6);
-      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 251, 235, 0.48)';
+      ctx.lineWidth = Math.max(1, 2.2 * (1 - t * 0.7));
+      for (let k = 0; k < 4; k += 1) {
+        const a0 = (k * Math.PI) / 2 + 0.42;
+        ctx.beginPath();
+        ctx.arc(slam.x, slam.y, innerR, a0, a0 + 0.48 * (1 - t * 0.35));
+        ctx.stroke();
+      }
 
-      // Radiating impact debris / ember wedges
-      ctx.fillStyle = '#fef08a';
+      // Radiating impact debris / light sparks
+      ctx.fillStyle = '#fef9c3';
       for (let k = 0; k < 8; k += 1) {
         const a = (k * Math.PI) / 4 + 0.2;
-        const dist = slam.radius * (0.28 + 0.66 * easeOut);
+        const dist = slam.radius * (0.28 + 0.64 * easeOut);
         const dx = slam.x + Math.cos(a) * dist;
         const dy = slam.y + Math.sin(a) * dist;
-        const sz = (5.2 - (k % 2)) * (1 - t * 0.55);
+        const sz = (4.2 - (k % 2)) * (1 - t * 0.55);
         ctx.beginPath();
-        ctx.arc(dx, dy, Math.max(1.2, sz), 0, Math.PI * 2);
+        ctx.arc(dx, dy, Math.max(1.1, sz), 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -399,11 +412,6 @@ export class WeaponVfxRenderer {
       ctx.rotate(sp.angleRad + Math.PI / 2);
 
       if (spatulaImg) {
-        // Subtle metallic aura rim behind hand-painted sprite
-        ctx.beginPath();
-        ctx.arc(0, 0, 15, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(226, 232, 240, 0.22)';
-        ctx.fill();
         ctx.rotate(Math.PI * 0.25);
         ctx.drawImage(spatulaImg, -17, -17, 34, 34);
       } else {
@@ -516,13 +524,7 @@ export class WeaponVfxRenderer {
         const ix = slash.impactX ?? slash.x + Math.cos(slash.aimAngleRad) * 90;
         const iy = slash.impactY ?? slash.y + Math.sin(slash.aimAngleRad) * 90;
         const burstR = slash.range * (0.55 + 0.55 * t);
-        ctx.beginPath();
-        ctx.arc(ix, iy, burstR, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(250, 204, 21, 0.24)';
-        ctx.fill();
-        ctx.strokeStyle = '#fef08a';
-        ctx.lineWidth = 3.2 * (1 - t * 0.45);
-        ctx.stroke();
+        this.h.drawGlowAt(ctx, '254,249,195', ix, iy, burstR * 1.05, 0.24 * (1 - t * 0.4));
 
         // 8-point blazing sunburst star
         ctx.beginPath();

@@ -749,13 +749,6 @@ export class SignatureSkillSystem {
 
         callbacks.onPlaySfx('hammer', sx);
         callbacks.onCameraShake(7.5, 0.22);
-        callbacks.onShockwave?.({
-          x: sx,
-          y: sy,
-          radius: hammer.radius * 1.1,
-          color: '#fb923c',
-          durationSec: 0.34,
-        });
         callbacks.onDecal?.({
           x: sx,
           y: sy + 4,

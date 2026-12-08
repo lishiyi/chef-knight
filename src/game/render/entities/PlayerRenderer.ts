@@ -15,8 +15,8 @@ import {
 import type { CanvasRenderHelpers } from '../RenderContext';
 
 const WOK_FEVER_AURA_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(251, 146, 60, 0.34)'],
-  [0.65, 'rgba(249, 115, 22, 0.16)'],
+  [0, 'rgba(251, 146, 60, 0.16)'],
+  [0.65, 'rgba(249, 115, 22, 0.07)'],
   [1, 'rgba(249, 115, 22, 0)'],
 ];
 
@@ -114,34 +114,27 @@ export class PlayerRenderer {
       0.46,
     );
 
-    // Wok Fever fiery stove aura + rising embers (cached offscreen radial sprite)
+    // Wok Fever fiery stove aura + rising embers (subtle radial glow, no dashed ring)
     if (showWeapon && feverRemainingSec > 0) {
-      const fp = 0.5 + 0.5 * Math.sin(elapsedSec * 15);
+      const fp = 0.5 + 0.5 * Math.sin(elapsedSec * 12);
       ctx.save();
       drawCachedRadialGradient(
         ctx,
         x,
-        y,
-        radius + 24 + fp * 5,
+        y + 4,
+        radius + 18 + fp * 3,
         'wok_fever_aura',
         WOK_FEVER_AURA_STOPS,
         1,
       );
-      ctx.strokeStyle = `rgba(251, 146, 60, ${(0.55 + fp * 0.35).toFixed(2)})`;
-      ctx.lineWidth = 2.4;
-      ctx.setLineDash([7, 5]);
-      ctx.beginPath();
-      ctx.arc(x, y + 2, radius + 12 + fp * 2.5, elapsedSec * 3.5, elapsedSec * 3.5 + Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      for (let e = 0; e < 4; e += 1) {
-        const cyc = (elapsedSec * 1.45 + e * 0.25) % 1;
-        const ex = x + Math.cos(elapsedSec * 4.2 + e * 1.7) * (radius + 6);
-        const ey = y + 10 - cyc * 46;
-        ctx.globalAlpha = Math.sin(cyc * Math.PI) * 0.9;
+      for (let e = 0; e < 5; e += 1) {
+        const cyc = (elapsedSec * 1.35 + e * 0.2) % 1;
+        const ex = x + Math.cos(elapsedSec * 3.6 + e * 1.55) * (radius + 4);
+        const ey = y + 10 - cyc * 42;
+        ctx.globalAlpha = Math.sin(cyc * Math.PI) * 0.62;
         ctx.fillStyle = e % 2 === 0 ? '#fde047' : '#fb923c';
         ctx.beginPath();
-        ctx.arc(ex, ey, 3.2 - cyc * 1.4, 0, Math.PI * 2);
+        ctx.arc(ex, ey, 2.3 - cyc * 1.0, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
@@ -161,18 +154,37 @@ export class PlayerRenderer {
       ctx.restore();
     }
 
-    // Rolling Pin Adrenaline Boost golden speed aura
+    // Rolling Pin Adrenaline Boost restrained slipstream speed streaks (no ground circle)
     if (showWeapon && adrenalineRemainingSec > 0) {
-      const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 18);
-      ctx.beginPath();
-      ctx.arc(x, y + 4, radius + 17 + pulse * 4, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(251, 191, 36, 0.22)';
-      ctx.fill();
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 2.6;
-      ctx.setLineDash([7, 5]);
-      ctx.stroke();
-      ctx.setLineDash([]);
+      const speedMag = Math.hypot(player.vx, player.vy);
+      const trailAngle = speedMag > 12 ? Math.atan2(-player.vy, -player.vx) : aimAngleRad + Math.PI;
+      const ux = Math.cos(trailAngle);
+      const uy = Math.sin(trailAngle);
+      const px = -uy;
+      const py = ux;
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (let s = 0; s < 3; s += 1) {
+        const phase = (elapsedSec * 3.2 + s * 0.33) % 1;
+        const side = s === 0 ? -1 : s === 1 ? 1 : 0;
+        const lateral = side * (radius * 0.58) + Math.sin(elapsedSec * 6 + s) * 2;
+        const startDist = radius * 0.45 + phase * 10;
+        const len = 10 + (1 - phase) * 8;
+        const alpha = Math.sin(phase * Math.PI) * (speedMag > 12 ? 0.42 : 0.24);
+        ctx.strokeStyle =
+          s === 2
+            ? `rgba(254, 249, 195, ${alpha.toFixed(3)})`
+            : `rgba(224, 242, 254, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = s === 2 ? 1.5 : 1.25;
+        ctx.beginPath();
+        ctx.moveTo(x + px * lateral + ux * startDist, footY - 4 + py * lateral + uy * startDist);
+        ctx.lineTo(
+          x + px * lateral + ux * (startDist + len),
+          footY - 4 + py * lateral + uy * (startDist + len),
+        );
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
     if (highContrast || (showWeapon && hitFlashSec > 0)) {
@@ -228,40 +240,45 @@ export class PlayerRenderer {
           equippedWeaponId === 'skewer_lance' ? 56 : equippedWeaponId === 'cast_iron_wok' ? 48 : 46;
         const holdDist = radius + 16 + thrustForwardPx;
         if (equippedWeaponRefined || feverRemainingSec > 0) {
-          const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * (feverRemainingSec > 0 ? 13 : 8));
+          const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * (feverRemainingSec > 0 ? 10 : 6));
           const auraRgb =
             feverRemainingSec > 0
               ? weaponDef.visual.slashStyle === 'twin_flurry'
-                ? '56, 189, 248'
+                ? '56,189,248'
                 : weaponDef.visual.slashStyle === 'starlight_arc'
-                  ? '232, 121, 249'
-                  : '251, 146, 60'
+                  ? '232,121,249'
+                  : '251,146,60'
               : weaponDef.refinement.accentRgb;
-          ctx.fillStyle = `rgba(${auraRgb}, ${(0.28 + pulse * 0.16).toFixed(2)})`;
-          ctx.beginPath();
-          ctx.arc(holdDist, 0, weaponSize * (equippedWeaponRefined ? 0.52 : 0.46), 0, Math.PI * 2);
-          ctx.fill();
+          this.h.drawGlowAt(ctx, auraRgb, holdDist, 0, weaponSize * 0.58, 0.13 + pulse * 0.06);
           if (equippedWeaponRefined) {
-            ctx.strokeStyle = `rgba(${weaponDef.refinement.accentRgb}, ${(0.55 + pulse * 0.25).toFixed(2)})`;
-            ctx.lineWidth = 1.6;
+            // Subtle twinkling 4-point star glint near the blade tip (zero geometric circle)
+            const twinkle = 0.45 + 0.55 * Math.sin(elapsedSec * 5.2);
+            const gx = holdDist + weaponSize * 0.24;
+            const gy = -weaponSize * 0.18;
+            const gr = 2.0 + twinkle * 2.2;
+            ctx.fillStyle = `rgba(254, 249, 195, ${(0.35 + twinkle * 0.4).toFixed(3)})`;
             ctx.beginPath();
-            ctx.arc(holdDist, 0, weaponSize * 0.5, 0, Math.PI * 2);
-            ctx.stroke();
-            // Subtle orbiting 4-point refined sparkle around held weapon
-            const glintA = elapsedSec * 4.2;
-            const gx = holdDist + Math.cos(glintA) * (weaponSize * 0.48);
-            const gy = Math.sin(glintA) * (weaponSize * 0.48);
-            ctx.fillStyle = '#fef9c3';
-            ctx.beginPath();
-            ctx.arc(gx, gy, 2.4, 0, Math.PI * 2);
+            ctx.moveTo(gx, gy - gr);
+            ctx.lineTo(gx + gr * 0.28, gy - gr * 0.28);
+            ctx.lineTo(gx + gr, gy);
+            ctx.lineTo(gx + gr * 0.28, gy + gr * 0.28);
+            ctx.lineTo(gx, gy + gr);
+            ctx.lineTo(gx - gr * 0.28, gy + gr * 0.28);
+            ctx.lineTo(gx - gr, gy);
+            ctx.lineTo(gx - gr * 0.28, gy - gr * 0.28);
+            ctx.closePath();
             ctx.fill();
           }
         } else if (cleaverTier >= 2 || equippedWeaponId === 'starlight_ladle') {
-          const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 9);
-          ctx.fillStyle = `rgba(${weaponDef.visual.glowRgba}, ${(0.22 + pulse * 0.14).toFixed(2)})`;
-          ctx.beginPath();
-          ctx.arc(holdDist, 0, weaponSize * 0.44, 0, Math.PI * 2);
-          ctx.fill();
+          const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 6.5);
+          this.h.drawGlowAt(
+            ctx,
+            weaponDef.visual.glowRgba,
+            holdDist,
+            0,
+            weaponSize * 0.52,
+            0.09 + pulse * 0.04,
+          );
         }
         ctx.translate(holdDist, 0);
         // Weapon WebPs are painted diagonally bottom-left -> top-right (-45°), so rotate +45° to point along +X

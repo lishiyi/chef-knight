@@ -1679,9 +1679,9 @@ export class CombatSystem implements IGameSystem {
         callbacks.onShockwave?.({
           x: enemy.x,
           y: enemy.y,
-          radius: splashRadius,
-          color: '#eab308',
-          durationSec: 0.26,
+          radius: Math.round(splashRadius * 0.85),
+          color: '#7dd3fc',
+          durationSec: 0.2,
         });
       }
       callbacks.onParticles?.({
@@ -1841,17 +1841,15 @@ export class CombatSystem implements IGameSystem {
         color: splatColor,
         kind: deadDefId === 'gummy_knight' || deadDefId === 'marshmallow_puff' ? 'sugar' : 'splat',
       });
-      callbacks.onShockwave?.({
-        x: deadX,
-        y: deadY,
-        radius: Math.max(26, enemy.radius * (wasBoss ? 3.2 : wasElite ? 2.4 : 1.9)),
-        color: wasBoss
-          ? '#fb923c'
-          : wasElite
-            ? '#facc15'
-            : (enemyDef?.visual.strokeColor ?? '#fef08a'),
-        durationSec: wasBoss ? 0.48 : wasElite ? 0.34 : 0.22,
-      });
+      if (wasBoss) {
+        callbacks.onShockwave?.({
+          x: deadX,
+          y: deadY,
+          radius: Math.max(26, enemy.radius * 3.2),
+          color: '#fb923c',
+          durationSec: 0.48,
+        });
+      }
       callbacks.onParticles?.({
         x: deadX,
         y: deadY,
@@ -2494,13 +2492,6 @@ export class CombatSystem implements IGameSystem {
           refinedProcKind: 'lance_spark_burst',
           impactX: sweetSpotImpact.x,
           impactY: sweetSpotImpact.y,
-        });
-        callbacks.onShockwave?.({
-          x: sweetSpotImpact.x,
-          y: sweetSpotImpact.y,
-          radius: splashRadius,
-          color: '#facc15',
-          durationSec: 0.24,
         });
         callbacks.onParticles?.({
           x: sweetSpotImpact.x,
