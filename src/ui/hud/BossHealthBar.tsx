@@ -24,7 +24,7 @@ export const BossHealthBar = memo(function BossHealthBar({
       className={`pointer-events-none fixed right-0 left-0 z-30 flex justify-center px-3 ${
         isCompactLandscape
           ? 'top-[max(4.9rem,calc(env(safe-area-inset-top)+4.7rem))]'
-          : 'top-[max(6.05rem,calc(env(safe-area-inset-top)+5.75rem))]'
+          : 'top-[max(7.15rem,calc(env(safe-area-inset-top)+6.85rem))]'
       }`}
     >
       <div
@@ -37,14 +37,14 @@ export const BossHealthBar = memo(function BossHealthBar({
         } ${
           isCompactLandscape
             ? 'max-w-[240px] gap-0.5 px-2.5 py-0.5'
-            : 'max-w-[340px] gap-0.5 px-3 py-1'
+            : 'max-w-[400px] gap-1 px-4 py-1.5'
         }`}
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1.5">
             <span
               className={`truncate font-black text-amber-100 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] ${
-                isCompactLandscape ? 'text-[10px]' : 'text-[11px]'
+                isCompactLandscape ? 'text-[10px]' : 'text-sm'
               }`}
             >
               👑 {boss.nameZh}
@@ -52,8 +52,8 @@ export const BossHealthBar = memo(function BossHealthBar({
             {boss.enraged ? (
               <span
                 data-testid="boss-enraged-badge"
-                className={`shrink-0 rounded-full border border-orange-300/80 bg-gradient-to-r from-red-700/95 to-orange-600/95 px-1.5 py-0.25 font-black text-amber-50 shadow-sm ${
-                  isCompactLandscape ? 'text-[8.5px]' : 'text-[9.5px]'
+                className={`shrink-0 rounded-full border border-orange-300/80 bg-gradient-to-r from-red-700/95 to-orange-600/95 font-black text-amber-50 shadow-sm ${
+                  isCompactLandscape ? 'px-1.5 py-0.25 text-[8.5px]' : 'px-2 py-0.5 text-[11px]'
                 }`}
               >
                 {t(locale, 'boss_enraged_badge')}
@@ -62,7 +62,7 @@ export const BossHealthBar = memo(function BossHealthBar({
           </div>
           <span
             className={`shrink-0 font-mono font-black text-rose-200 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] ${
-              isCompactLandscape ? 'text-[9.5px]' : 'text-[10.5px]'
+              isCompactLandscape ? 'text-[9.5px]' : 'text-xs'
             }`}
           >
             {boss.hp} / {boss.maxHp}
@@ -70,7 +70,7 @@ export const BossHealthBar = memo(function BossHealthBar({
         </div>
         <div
           className={`w-full overflow-hidden rounded-full border border-[#2b1507]/80 bg-[#140a06]/70 ${
-            isCompactLandscape ? 'h-1.5' : 'h-2'
+            isCompactLandscape ? 'h-1.5' : 'h-2.5'
           }`}
         >
           <div

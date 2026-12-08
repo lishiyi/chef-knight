@@ -68,13 +68,16 @@ export const UtilityControls = memo(function UtilityControls({
   const btnPad = isKitchenSize
     ? isCompactLandscape
       ? 'h-8 px-2 text-xs'
-      : 'px-2.5 py-1.5 text-xs'
+      : 'h-10 px-3 text-sm'
     : isCompactLandscape
       ? 'h-8 px-2 text-xs'
-      : 'px-2 py-1 text-xs';
+      : 'h-9.5 px-2.5 text-[13px]';
   const iconSquareCls = isCompactLandscape
     ? 'flex h-8 w-8 items-center justify-center p-0'
-    : `flex items-center justify-center ${btnPad}`;
+    : isKitchenSize
+      ? 'flex h-10 w-10 items-center justify-center p-0'
+      : 'flex h-9.5 w-9.5 items-center justify-center p-0';
+  const iconSizeCls = isCompactLandscape ? 'h-[17px] w-[17px] shrink-0' : 'h-5 w-5 shrink-0';
   const modeInfo = CONTROL_MODE_CYCLE[controlMode];
 
   return (
@@ -85,12 +88,12 @@ export const UtilityControls = memo(function UtilityControls({
           data-testid="hud-achievements-btn"
           onClick={onOpenAchievements}
           className={`ck-wood-btn shrink-0 whitespace-nowrap rounded-xl font-mono font-bold text-amber-200 ${
-            isCompactLandscape ? iconSquareCls : `flex items-center gap-1 ${btnPad}`
+            isCompactLandscape ? iconSquareCls : `flex items-center gap-1.5 ${btnPad}`
           }`}
           title={t(locale, 'hud_achievements')}
           aria-label={t(locale, 'hud_achievements')}
         >
-          <HudTrophyIcon className="h-[17px] w-[17px] shrink-0" />
+          <HudTrophyIcon className={iconSizeCls} />
           {!isCompactLandscape && (
             <span>
               {unlockedAchievementCount}/{ACHIEVEMENTS.length}
@@ -107,7 +110,7 @@ export const UtilityControls = memo(function UtilityControls({
         title={t(locale, 'hud_settings')}
         aria-label={t(locale, 'hud_settings')}
       >
-        <HudSettingsIcon className="h-[17px] w-[17px] shrink-0" />
+        <HudSettingsIcon className={iconSizeCls} />
       </button>
 
       {canFullscreen && onToggleFullscreen && (
@@ -119,7 +122,10 @@ export const UtilityControls = memo(function UtilityControls({
           title={isFullscreen ? t(locale, 'hud_exit_fullscreen') : t(locale, 'hud_fullscreen')}
           aria-label={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
         >
-          <HudFullscreenIcon isFullscreen={isFullscreen} className="h-4 w-4 shrink-0" />
+          <HudFullscreenIcon
+            isFullscreen={isFullscreen}
+            className={isCompactLandscape ? 'h-4 w-4 shrink-0' : 'h-5 w-5 shrink-0'}
+          />
         </button>
       )}
 
@@ -163,7 +169,7 @@ export const UtilityControls = memo(function UtilityControls({
         {muted ? (
           <svg
             viewBox="0 0 20 20"
-            className="h-[17px] w-[17px]"
+            className={iconSizeCls}
             fill="none"
             stroke="currentColor"
             strokeWidth="2.1"
@@ -176,7 +182,7 @@ export const UtilityControls = memo(function UtilityControls({
         ) : (
           <svg
             viewBox="0 0 20 20"
-            className="h-[17px] w-[17px] text-amber-200"
+            className={`${iconSizeCls} text-amber-200`}
             fill="none"
             stroke="currentColor"
             strokeWidth="2.1"

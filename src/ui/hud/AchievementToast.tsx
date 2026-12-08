@@ -106,7 +106,7 @@ export const AchievementToast = memo(function AchievementToast({
           className={`pointer-events-none fixed right-0 left-0 z-40 flex justify-center px-3 ${
             isCompactLandscape
               ? 'top-[max(3.2rem,calc(env(safe-area-inset-top)+2.95rem))]'
-              : 'top-[4.4rem]'
+              : 'top-[4.9rem]'
           }`}
         >
           <div className="ck-trophy-banner relative flex items-center gap-3 overflow-hidden rounded-2xl border-2 border-amber-300 px-4 py-2.5 shadow-[0_0_32px_rgba(251,191,36,0.72),0_12px_30px_rgba(0,0,0,0.55)]">
@@ -154,7 +154,7 @@ export const AchievementToast = memo(function AchievementToast({
           className={`pointer-events-none fixed right-0 left-0 z-35 flex justify-center px-3 ${
             isCompactLandscape
               ? 'top-[max(3.6rem,calc(env(safe-area-inset-top)+3.3rem))]'
-              : 'top-[5.3rem]'
+              : 'top-[5.85rem]'
           }`}
         >
           <div className="ck-synergy-pill flex max-w-[min(90vw,28rem)] items-center gap-2 rounded-full border border-amber-400/45 bg-[#1c110a]/82 px-3 py-1.5 shadow-[0_6px_18px_rgba(0,0,0,0.4)] backdrop-blur-xs">

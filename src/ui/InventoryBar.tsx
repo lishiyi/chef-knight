@@ -203,12 +203,12 @@ export const InventoryBar = memo(
     return (
       <div
         data-testid="inventory-bar"
-        className="pointer-events-auto fixed bottom-3 left-3 z-30 flex max-w-lg flex-col gap-1.5"
+        className="pointer-events-auto fixed bottom-3.5 left-3.5 z-30 flex max-w-xl flex-col gap-2"
       >
         {dishEntries.length > 0 && (
           <div
             data-testid="dishes-bar"
-            className="ck-wood-pill flex flex-wrap items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs"
+            className="ck-wood-pill flex flex-wrap items-center gap-2 rounded-xl px-3.5 py-2 text-[13px]"
           >
             <span className="shrink-0 font-bold text-amber-200">
               {locale === 'en' ? 'Dishes' : '待售料理'}
@@ -216,7 +216,7 @@ export const InventoryBar = memo(
             {snapshot.cooking.seasonedDishCount > 0 && (
               <span
                 data-testid="dishes-seasoned-badge"
-                className="shrink-0 rounded-lg border border-amber-400 bg-amber-300/20 px-1.5 py-0.5 font-mono text-[10px] font-black text-amber-200"
+                className="shrink-0 rounded-lg border border-amber-400 bg-amber-300/20 px-2 py-0.5 font-mono text-xs font-black text-amber-200"
               >
                 ✨ {locale === 'en' ? 'Seasoned' : '已调味'} ×{snapshot.cooking.seasonedDishCount} (
                 {Number(
@@ -232,12 +232,12 @@ export const InventoryBar = memo(
                 <span
                   key={recipeId}
                   data-testid={`dish-${recipeId}`}
-                  className="flex shrink-0 items-center gap-1 rounded-lg border-2 border-[#3b2314] bg-[#fcf4e1] px-2 py-0.5 font-mono text-[11px] font-bold text-[#3b200c]"
+                  className="flex shrink-0 items-center gap-1.5 rounded-lg border-2 border-[#3b2314] bg-[#fcf4e1] px-2.5 py-0.5 font-mono text-xs font-bold text-[#3b200c]"
                 >
                   <img
                     src={getDishSpriteUrl(recipeId)}
                     alt={label}
-                    className="h-4 w-4 object-contain"
+                    className="h-5 w-5 object-contain"
                   />
                   <span>{label}</span>
                   <span className="text-[#b45309]">×{qty}</span>
@@ -248,7 +248,7 @@ export const InventoryBar = memo(
         )}
 
         {ingredientEntries.length > 0 && (
-          <div className="ck-wood-pill flex flex-wrap items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs">
+          <div className="ck-wood-pill flex flex-wrap items-center gap-2 rounded-xl px-3.5 py-2 text-[13px]">
             <span className="shrink-0 font-bold text-amber-100/85">
               {locale === 'en' ? 'Ingredients' : '食材篮'}
             </span>
@@ -259,12 +259,12 @@ export const InventoryBar = memo(
                 <span
                   key={ingredientId}
                   data-testid={`inv-${ingredientId}`}
-                  className="flex shrink-0 items-center gap-1 rounded-lg border-2 border-[#3b2314] bg-[#fcf4e1] px-2 py-0.5 font-mono text-[11px] font-bold text-[#3b200c]"
+                  className="flex shrink-0 items-center gap-1.5 rounded-lg border-2 border-[#3b2314] bg-[#fcf4e1] px-2.5 py-0.5 font-mono text-xs font-bold text-[#3b200c]"
                 >
                   <img
                     src={getIngredientSpriteUrl(ingredientId)}
                     alt={label}
-                    className="h-4 w-4 object-contain"
+                    className="h-5 w-5 object-contain"
                   />
                   <span>{label}</span>
                   <span className="text-[#9a3412]">×{qty}</span>

@@ -89,37 +89,43 @@ export const KitchenHUD = memo(function KitchenHUD({
     <>
       <header
         className={`ck-safe-top ck-safe-sides pointer-events-none fixed top-0 left-0 z-30 flex items-start justify-between transition-[right] ${
-          isCompactLandscape ? 'gap-1 py-1.5' : 'gap-2 p-3'
+          isCompactLandscape ? 'gap-1 py-1.5' : 'gap-3 p-3.5'
         } ${debugOpen ? 'right-[21.5rem]' : 'right-0'}`}
       >
         {/* Top-Left: Business Day Plaque + Currency Plaques (fixed-width 2x2 compact grid on mobile landscape) */}
         <div
           className={`pointer-events-auto flex shrink-0 flex-col items-start ${
-            isCompactLandscape ? 'w-[148px] gap-1' : 'gap-1.5'
+            isCompactLandscape ? 'w-[148px] gap-1' : 'gap-2'
           }`}
         >
           {snapshot.scene === 'kitchen' && (
             <div
               data-testid="hud-business-day"
               className={`ck-hud-quest-board relative flex shrink-0 items-center justify-center overflow-hidden rounded-lg whitespace-nowrap ${
-                isCompactLandscape ? 'w-full px-3 py-0.5' : 'w-fit px-5 py-1'
+                isCompactLandscape ? 'w-full px-3 py-0.5' : 'w-fit rounded-xl px-6 py-1.5'
               }`}
               title="每进入一次地牢探险，营业天数 +1"
             >
               <span
                 aria-hidden="true"
-                className="absolute left-1.5 h-1.5 w-1.5 rounded-full border border-[#1b1416] bg-gradient-to-br from-[#fef08a] via-[#d97706] to-[#78350f] shadow-[0_1px_1px_rgba(0,0,0,0.45)]"
+                className={`absolute rounded-full border border-[#1b1416] bg-gradient-to-br from-[#fef08a] via-[#d97706] to-[#78350f] shadow-[0_1px_1px_rgba(0,0,0,0.45)] ${
+                  isCompactLandscape ? 'left-1.5 h-1.5 w-1.5' : 'left-2 h-2 w-2'
+                }`}
               />
               <span
                 aria-hidden="true"
-                className="absolute right-1.5 h-1.5 w-1.5 rounded-full border border-[#1b1416] bg-gradient-to-br from-[#fef08a] via-[#d97706] to-[#78350f] shadow-[0_1px_1px_rgba(0,0,0,0.45)]"
+                className={`absolute rounded-full border border-[#1b1416] bg-gradient-to-br from-[#fef08a] via-[#d97706] to-[#78350f] shadow-[0_1px_1px_rgba(0,0,0,0.45)] ${
+                  isCompactLandscape ? 'right-1.5 h-1.5 w-1.5' : 'right-2 h-2 w-2'
+                }`}
               />
               <span
-                className={`inline-flex items-center gap-1 font-serif font-black tracking-wide text-[#4a260e] ${
-                  isCompactLandscape ? 'text-[11px]' : 'text-xs'
+                className={`inline-flex items-center font-serif font-black tracking-wide text-[#4a260e] ${
+                  isCompactLandscape ? 'gap-1 text-[11px]' : 'gap-1.5 text-sm'
                 }`}
               >
-                <HudLanternIcon className="h-3.5 w-3.5 shrink-0" />
+                <HudLanternIcon
+                  className={isCompactLandscape ? 'h-3.5 w-3.5 shrink-0' : 'h-4.5 w-4.5 shrink-0'}
+                />
                 <span>
                   营业第{' '}
                   <span className="font-mono text-[#b45309] tabular-nums">
@@ -136,24 +142,24 @@ export const KitchenHUD = memo(function KitchenHUD({
             className={
               isCompactLandscape
                 ? 'grid w-full grid-cols-2 gap-1'
-                : 'flex flex-col items-start gap-1.5'
+                : 'flex flex-col items-start gap-2'
             }
           >
             <div
               data-testid="hud-gold"
-              className={`ck-currency-plaque flex min-w-0 items-center rounded-lg ${
-                isCompactLandscape ? 'gap-0.5 p-0.5' : 'w-fit gap-1.5 p-1'
+              className={`ck-currency-plaque flex min-w-0 items-center ${
+                isCompactLandscape ? 'gap-0.5 rounded-lg p-0.5' : 'w-fit gap-2 rounded-xl p-1.5'
               }`}
               title={`金币：${snapshot.currencies.gold}`}
             >
               <div
-                className={`flex shrink-0 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-[18px] w-[18px]' : 'h-6 w-6'}`}
+                className={`flex shrink-0 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-[18px] w-[18px]' : 'h-8 w-8 rounded-md'}`}
               >
                 <img
                   src={getCurrencySpriteUrl('gold')}
                   alt="Gold"
                   className={
-                    isCompactLandscape ? 'h-3.5 w-3.5 object-contain' : 'h-4 w-4 object-contain'
+                    isCompactLandscape ? 'h-3.5 w-3.5 object-contain' : 'h-6 w-6 object-contain'
                   }
                 />
               </div>
@@ -161,7 +167,7 @@ export const KitchenHUD = memo(function KitchenHUD({
                 className={`ck-currency-value rounded text-right font-mono font-black tabular-nums ${
                   isCompactLandscape
                     ? 'min-w-0 flex-1 truncate px-0.5 py-px text-[10.5px] tracking-tight'
-                    : 'min-w-[46px] px-2 py-0.5 text-xs'
+                    : 'min-w-[68px] px-2.5 py-1 text-sm'
                 }`}
               >
                 {formatNumber(snapshot.currencies.gold)}
@@ -170,19 +176,19 @@ export const KitchenHUD = memo(function KitchenHUD({
 
             <div
               data-testid="hud-green-gems"
-              className={`ck-currency-plaque flex min-w-0 items-center rounded-lg ${
-                isCompactLandscape ? 'gap-0.5 p-0.5' : 'w-fit gap-1.5 p-1'
+              className={`ck-currency-plaque flex min-w-0 items-center ${
+                isCompactLandscape ? 'gap-0.5 rounded-lg p-0.5' : 'w-fit gap-2 rounded-xl p-1.5'
               }`}
               title={`绿宝石：${snapshot.currencies.greenGems}`}
             >
               <div
-                className={`flex shrink-0 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-[18px] w-[18px]' : 'h-6 w-6'}`}
+                className={`flex shrink-0 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-[18px] w-[18px]' : 'h-8 w-8 rounded-md'}`}
               >
                 <img
                   src={getCurrencySpriteUrl('greenGems')}
                   alt="Green Gems"
                   className={
-                    isCompactLandscape ? 'h-3.5 w-3.5 object-contain' : 'h-4 w-4 object-contain'
+                    isCompactLandscape ? 'h-3.5 w-3.5 object-contain' : 'h-6 w-6 object-contain'
                   }
                 />
               </div>
@@ -190,7 +196,7 @@ export const KitchenHUD = memo(function KitchenHUD({
                 className={`ck-currency-value rounded text-right font-mono font-black tabular-nums ${
                   isCompactLandscape
                     ? 'min-w-0 flex-1 truncate px-0.5 py-px text-[10.5px] tracking-tight'
-                    : 'min-w-[46px] px-2 py-0.5 text-xs'
+                    : 'min-w-[68px] px-2.5 py-1 text-sm'
                 }`}
               >
                 {formatNumber(snapshot.currencies.greenGems)}
@@ -199,19 +205,19 @@ export const KitchenHUD = memo(function KitchenHUD({
 
             <div
               data-testid="hud-red-gems"
-              className={`ck-currency-plaque flex min-w-0 items-center rounded-lg ${
-                isCompactLandscape ? 'gap-0.5 p-0.5' : 'w-fit gap-1.5 p-1'
+              className={`ck-currency-plaque flex min-w-0 items-center ${
+                isCompactLandscape ? 'gap-0.5 rounded-lg p-0.5' : 'w-fit gap-2 rounded-xl p-1.5'
               }`}
               title={`红宝石：${snapshot.currencies.redGems}`}
             >
               <div
-                className={`flex shrink-0 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-[18px] w-[18px]' : 'h-6 w-6'}`}
+                className={`flex shrink-0 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-[18px] w-[18px]' : 'h-8 w-8 rounded-md'}`}
               >
                 <img
                   src={getCurrencySpriteUrl('redGems')}
                   alt="Red Gems"
                   className={
-                    isCompactLandscape ? 'h-3.5 w-3.5 object-contain' : 'h-4 w-4 object-contain'
+                    isCompactLandscape ? 'h-3.5 w-3.5 object-contain' : 'h-6 w-6 object-contain'
                   }
                 />
               </div>
@@ -219,7 +225,7 @@ export const KitchenHUD = memo(function KitchenHUD({
                 className={`ck-currency-value rounded text-right font-mono font-black tabular-nums ${
                   isCompactLandscape
                     ? 'min-w-0 flex-1 truncate px-0.5 py-px text-[10.5px] tracking-tight'
-                    : 'min-w-[46px] px-2 py-0.5 text-xs'
+                    : 'min-w-[68px] px-2.5 py-1 text-sm'
                 }`}
               >
                 {formatNumber(snapshot.currencies.redGems)}
@@ -229,19 +235,19 @@ export const KitchenHUD = memo(function KitchenHUD({
             {showSpicePill && (
               <div
                 data-testid="hud-spice-bags"
-                className={`ck-currency-plaque flex min-w-0 items-center rounded-lg ${
-                  isCompactLandscape ? 'gap-0.5 p-0.5' : 'w-fit gap-1.5 p-1'
+                className={`ck-currency-plaque flex min-w-0 items-center ${
+                  isCompactLandscape ? 'gap-0.5 rounded-lg p-0.5' : 'w-fit gap-2 rounded-xl p-1.5'
                 }`}
                 title={`紫色香料袋：${snapshot.cooking.seasoningBags}（在秘制调味台撒料使料理售价 ×2）`}
               >
                 <div
-                  className={`flex shrink-0 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-[18px] w-[18px]' : 'h-6 w-6'}`}
+                  className={`flex shrink-0 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-[18px] w-[18px]' : 'h-8 w-8 rounded-md'}`}
                 >
                   <img
                     src={CORE_SPRITES.spiceBag}
                     alt="Spice Bags"
                     className={
-                      isCompactLandscape ? 'h-3.5 w-3.5 object-contain' : 'h-4 w-4 object-contain'
+                      isCompactLandscape ? 'h-3.5 w-3.5 object-contain' : 'h-6 w-6 object-contain'
                     }
                   />
                 </div>
@@ -249,7 +255,7 @@ export const KitchenHUD = memo(function KitchenHUD({
                   className={`ck-currency-value rounded text-right font-mono font-black text-[#6d28d9] tabular-nums ${
                     isCompactLandscape
                       ? 'min-w-0 flex-1 truncate px-0.5 py-px text-[10.5px] tracking-tight'
-                      : 'min-w-[46px] px-2 py-0.5 text-xs'
+                      : 'min-w-[68px] px-2.5 py-1 text-sm'
                   }`}
                 >
                   {formatNumber(snapshot.cooking.seasoningBags)}
@@ -267,20 +273,22 @@ export const KitchenHUD = memo(function KitchenHUD({
                   data-testid="hud-weapon-plaque"
                   onClick={onOpenWeaponRack}
                   title={`大厨兵器架：当前装备「${equippedWeapon.nameZh}」（已解锁 ${snapshot.unlockedWeapons.length}/${WEAPONS.length}）— 点击切换兵器`}
-                  className={`ck-currency-plaque group flex items-center rounded-lg border-amber-400/70 transition hover:brightness-110 active:translate-y-px ${
-                    isCompactLandscape ? 'h-7 w-full gap-1 px-1 py-0.5' : 'w-fit gap-1.5 p-1'
+                  className={`ck-currency-plaque group flex items-center border-amber-400/70 transition hover:brightness-110 active:translate-y-px ${
+                    isCompactLandscape
+                      ? 'h-7 w-full gap-1 rounded-lg px-1 py-0.5'
+                      : 'w-fit gap-2 rounded-xl p-1.5'
                   }`}
                 >
                   <div
                     className={`flex shrink-0 items-center justify-center rounded border border-[#78350f] bg-amber-200/95 ${
-                      isCompactLandscape ? 'h-5 w-5' : 'h-6 w-6'
+                      isCompactLandscape ? 'h-5 w-5' : 'h-8 w-8 rounded-md'
                     }`}
                   >
                     <img
                       src={getWeaponSpriteUrl(equippedWeapon.id)}
                       alt={equippedWeapon.nameZh}
                       className={
-                        isCompactLandscape ? 'h-4 w-4 object-contain' : 'h-5 w-5 object-contain'
+                        isCompactLandscape ? 'h-4 w-4 object-contain' : 'h-6 w-6 object-contain'
                       }
                     />
                   </div>
@@ -288,7 +296,7 @@ export const KitchenHUD = memo(function KitchenHUD({
                     className={`ck-currency-value truncate rounded font-black text-[#7c2d12] tabular-nums ${
                       isCompactLandscape
                         ? 'flex-1 px-1.5 py-px text-center text-[11px]'
-                        : 'px-2 py-0.5 text-[11px]'
+                        : 'px-2.5 py-1 text-sm'
                     }`}
                   >
                     {isCompactLandscape
@@ -303,8 +311,8 @@ export const KitchenHUD = memo(function KitchenHUD({
             <span
               data-testid="hud-harvest-rush-badge"
               title="凯旋旺火时刻：大锅烹煮 +50%，出餐与来客 +35%"
-              className={`self-start rounded-lg border border-orange-400/90 bg-gradient-to-r from-orange-700/90 to-amber-600/85 font-mono font-black text-amber-50 shadow-sm ${
-                isCompactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-0.5 text-[10.5px]'
+              className={`self-start rounded-xl border border-orange-400/90 bg-gradient-to-r from-orange-700/90 to-amber-600/85 font-mono font-black text-amber-50 shadow-sm ${
+                isCompactLandscape ? 'rounded-lg px-1.5 py-0.5 text-[10px]' : 'px-3 py-1 text-sm'
               }`}
             >
               🔥 旺火 {Math.ceil(snapshot.cooking.harvestRushRemainingSec)}s
@@ -315,8 +323,8 @@ export const KitchenHUD = memo(function KitchenHUD({
             <span
               data-testid="hud-pressure-lid-badge"
               title="高压焖煮盖蓄热生效中：库存充裕（≥5份）时额外加速大锅烹煮"
-              className={`self-start rounded-lg border border-sky-400/75 bg-sky-900/85 font-bold text-sky-100 shadow-sm ${
-                isCompactLandscape ? 'px-1.5 py-0.5 text-[9.5px]' : 'px-2 py-0.5 text-[10px]'
+              className={`self-start rounded-xl border border-sky-400/75 bg-sky-900/85 font-bold text-sky-100 shadow-sm ${
+                isCompactLandscape ? 'rounded-lg px-1.5 py-0.5 text-[9.5px]' : 'px-3 py-1 text-sm'
               }`}
             >
               💨 高压蓄热
@@ -327,14 +335,18 @@ export const KitchenHUD = memo(function KitchenHUD({
             <span
               data-testid="hud-gamepad-badge"
               title={snapshot.gamepadName || 'Gamepad'}
-              className="ck-wood-pill self-start rounded-lg px-2 py-0.5 text-[10px] font-bold text-amber-200"
+              className={`ck-wood-pill self-start font-bold text-amber-200 ${
+                isCompactLandscape
+                  ? 'rounded-lg px-2 py-0.5 text-[10px]'
+                  : 'rounded-xl px-3 py-1 text-xs'
+              }`}
             >
               🎮 {getGamepadGlyphs(snapshot.gamepadLayout).badgeLabel} 手柄已连接
             </span>
           )}
         </div>
 
-        {/* Top-Center: Unified 32px Tavern Quick-Action Strip (zero horizontal scroll on 844x390) */}
+        {/* Top-Center: Unified Tavern Quick-Action Strip (zero horizontal scroll on 844x390) */}
         {snapshot.scene === 'kitchen' && (
           <div
             data-testid="kitchen-top-actions"
@@ -342,21 +354,23 @@ export const KitchenHUD = memo(function KitchenHUD({
           >
             <div
               className={`mx-auto flex w-max flex-nowrap items-center ${
-                isCompactLandscape ? 'gap-1' : 'gap-1.5'
+                isCompactLandscape ? 'gap-1' : 'gap-2'
               }`}
             >
               <button
                 type="button"
                 data-testid="hud-skill-tree-btn"
                 onClick={onOpenSkillTree}
-                className={`ck-gold-btn relative flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl font-black shadow-md ${
-                  isCompactLandscape ? compactTopBtnPad : 'px-3 py-1.5 text-xs'
+                className={`ck-gold-btn relative flex shrink-0 items-center whitespace-nowrap rounded-xl font-black shadow-md ${
+                  isCompactLandscape ? `gap-1 ${compactTopBtnPad}` : 'h-10 gap-1.5 px-3.5 text-sm'
                 }`}
               >
                 <img
                   src={CORE_SPRITES.stationStoveTree}
                   alt=""
-                  className="h-4 w-4 shrink-0 object-contain drop-shadow-[0_1px_1px_rgba(0,0,0,0.45)]"
+                  className={`shrink-0 object-contain drop-shadow-[0_1px_1px_rgba(0,0,0,0.45)] ${
+                    isCompactLandscape ? 'h-4 w-4' : 'h-5 w-5'
+                  }`}
                 />
                 <span>技能树</span>
                 {snapshot.lastInputKind === 'gamepad' && (
@@ -367,7 +381,9 @@ export const KitchenHUD = memo(function KitchenHUD({
                 {snapshot.affordableSkillCount > 0 && (
                   <span
                     data-testid="hud-skill-badge"
-                    className="inline-flex h-4 min-w-4 animate-pulse items-center justify-center rounded-full border border-[#4c0519] bg-rose-600 px-1 font-mono text-[10px] font-black text-white"
+                    className={`inline-flex animate-pulse items-center justify-center rounded-full border border-[#4c0519] bg-rose-600 px-1 font-mono font-black text-white ${
+                      isCompactLandscape ? 'h-4 min-w-4 text-[10px]' : 'h-5 min-w-5 text-xs'
+                    }`}
                     title={`当前有 ${snapshot.affordableSkillCount} 项技能可升级`}
                   >
                     {snapshot.affordableSkillCount}
@@ -379,11 +395,13 @@ export const KitchenHUD = memo(function KitchenHUD({
                 data-testid="hud-biomes-btn"
                 onClick={onOpenBiomes}
                 title={activeBiome?.nameZh ?? '下地牢'}
-                className={`ck-emerald-btn flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl font-black shadow-md ${
-                  isCompactLandscape ? compactTopBtnPad : 'px-3 py-1.5 text-xs'
+                className={`ck-emerald-btn flex shrink-0 items-center whitespace-nowrap rounded-xl font-black shadow-md ${
+                  isCompactLandscape ? `gap-1 ${compactTopBtnPad}` : 'h-10 gap-1.5 px-3.5 text-sm'
                 }`}
               >
-                <HudSwordsIcon className="h-4 w-4 shrink-0" />
+                <HudSwordsIcon
+                  className={isCompactLandscape ? 'h-4 w-4 shrink-0' : 'h-5 w-5 shrink-0'}
+                />
                 <span>
                   {isCompactLandscape
                     ? (COMPACT_BIOME_NAMES[snapshot.selectedBiomeId] ?? '地牢')
@@ -394,8 +412,8 @@ export const KitchenHUD = memo(function KitchenHUD({
                 type="button"
                 data-testid="hud-cooking-btn"
                 onClick={onOpenCooking}
-                className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl font-black shadow-md ${
-                  isCompactLandscape ? compactTopBtnPad : 'px-3 py-1.5 text-xs'
+                className={`flex shrink-0 items-center whitespace-nowrap rounded-xl font-black shadow-md ${
+                  isCompactLandscape ? `gap-1 ${compactTopBtnPad}` : 'h-10 gap-1.5 px-3.5 text-sm'
                 } ${
                   snapshot.cooking.hasAlternativeCookableRecipe
                     ? 'ck-gold-btn animate-pulse'
@@ -404,7 +422,7 @@ export const KitchenHUD = memo(function KitchenHUD({
               >
                 <span
                   className={`flex shrink-0 items-center justify-center ${
-                    isCompactLandscape ? 'h-4 w-4' : 'h-5 w-5'
+                    isCompactLandscape ? 'h-4 w-4' : 'h-6 w-6'
                   } ${snapshot.cooking.hasAlternativeCookableRecipe ? '' : 'ck-hud-icon-well'}`}
                 >
                   <img
@@ -413,7 +431,7 @@ export const KitchenHUD = memo(function KitchenHUD({
                     className={
                       isCompactLandscape
                         ? 'h-3.5 w-3.5 object-contain brightness-110 drop-shadow-[0_1px_1.5px_rgba(0,0,0,0.65)]'
-                        : 'h-4 w-4 object-contain brightness-110 drop-shadow-[0_1px_1.5px_rgba(0,0,0,0.65)]'
+                        : 'h-5 w-5 object-contain brightness-110 drop-shadow-[0_1px_1.5px_rgba(0,0,0,0.65)]'
                     }
                   />
                 </span>
@@ -433,13 +451,13 @@ export const KitchenHUD = memo(function KitchenHUD({
                 data-testid="hud-trophy-cabinet-btn"
                 onClick={onOpenTrophyCabinet}
                 title={`奇珍展示柜（已收集 ${snapshot.trophyBonuses.collectedCount}/${snapshot.trophyBonuses.totalCount}）`}
-                className={`ck-wood-btn flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl font-black shadow-md ${
-                  isCompactLandscape ? compactTopBtnPad : 'px-2.5 py-1.5 text-xs'
+                className={`ck-wood-btn flex shrink-0 items-center whitespace-nowrap rounded-xl font-black shadow-md ${
+                  isCompactLandscape ? `gap-1 ${compactTopBtnPad}` : 'h-10 gap-1.5 px-3 text-sm'
                 }`}
               >
                 <span
                   className={`ck-hud-icon-well flex shrink-0 items-center justify-center ${
-                    isCompactLandscape ? 'h-4 w-4' : 'h-5 w-5'
+                    isCompactLandscape ? 'h-4 w-4' : 'h-6 w-6'
                   }`}
                 >
                   <img
@@ -448,7 +466,7 @@ export const KitchenHUD = memo(function KitchenHUD({
                     className={
                       isCompactLandscape
                         ? 'h-3.5 w-3.5 object-contain brightness-115 drop-shadow-[0_1px_1.5px_rgba(0,0,0,0.65)]'
-                        : 'h-4 w-4 object-contain brightness-115 drop-shadow-[0_1px_1.5px_rgba(0,0,0,0.65)]'
+                        : 'h-5 w-5 object-contain brightness-115 drop-shadow-[0_1px_1.5px_rgba(0,0,0,0.65)]'
                     }
                   />
                 </span>
@@ -470,8 +488,10 @@ export const KitchenHUD = memo(function KitchenHUD({
                       data-testid="hud-reunion-feast-btn"
                       onClick={onHostReunionFeast}
                       title={titleText}
-                      className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl font-black shadow-md ${
-                        isCompactLandscape ? compactTopBtnPad : 'px-2.5 py-1.5 text-xs'
+                      className={`flex shrink-0 items-center whitespace-nowrap rounded-xl font-black shadow-md ${
+                        isCompactLandscape
+                          ? `gap-1 ${compactTopBtnPad}`
+                          : 'h-10 gap-1.5 px-3 text-sm'
                       } ${feast.canHost ? 'ck-gold-btn animate-pulse' : 'ck-wood-btn'}`}
                     >
                       <span>🍽️</span>
@@ -497,7 +517,7 @@ export const KitchenHUD = memo(function KitchenHUD({
             <button
               type="button"
               onClick={onToggleDebug}
-              className="ck-wood-btn rounded-xl px-2.5 py-1 font-mono text-xs font-bold"
+              className="ck-wood-btn rounded-xl px-3 py-1.5 font-mono text-sm font-bold"
             >
               F1
             </button>
@@ -516,7 +536,7 @@ export const KitchenHUD = memo(function KitchenHUD({
               data-testid="hud-quests-btn"
               onClick={onOpenQuests}
               className={`ck-hud-quest-board relative shrink-0 overflow-hidden rounded-2xl text-left transition hover:brightness-105 active:translate-y-0.5 ${
-                isCompactLandscape ? 'w-40' : 'w-56'
+                isCompactLandscape ? 'w-40' : 'w-68'
               }`}
               title="点击查看并领取全部委托任务"
             >
@@ -525,25 +545,25 @@ export const KitchenHUD = memo(function KitchenHUD({
                 className={`relative flex items-center border-b-2 border-[#2b180c] bg-gradient-to-b from-[#7f4a26] via-[#66381a] to-[#4e2912] shadow-[inset_0_1.5px_0_rgba(254,240,180,0.3)] ${
                   isCompactLandscape
                     ? 'justify-between gap-1 px-4 py-0.5'
-                    : 'justify-center gap-1.5 px-3 py-1.5'
+                    : 'justify-center gap-2 px-4 py-2'
                 }`}
               >
                 <span
                   aria-hidden="true"
                   className={`absolute rounded-full border border-[#1b1416] bg-gradient-to-br from-[#fef08a] via-[#d97706] to-[#78350f] shadow-[0_1px_1px_rgba(0,0,0,0.5)] ${
-                    isCompactLandscape ? 'left-1.5 h-1.5 w-1.5' : 'left-2 h-2 w-2'
+                    isCompactLandscape ? 'left-1.5 h-1.5 w-1.5' : 'left-2.5 h-2.5 w-2.5'
                   }`}
                 />
                 <span
                   aria-hidden="true"
                   className={`absolute rounded-full border border-[#1b1416] bg-gradient-to-br from-[#fef08a] via-[#d97706] to-[#78350f] shadow-[0_1px_1px_rgba(0,0,0,0.5)] ${
-                    isCompactLandscape ? 'right-1.5 h-1.5 w-1.5' : 'right-2 h-2 w-2'
+                    isCompactLandscape ? 'right-1.5 h-1.5 w-1.5' : 'right-2.5 h-2.5 w-2.5'
                   }`}
                 />
-                <span className="flex min-w-0 items-center gap-1">
+                <span className="flex min-w-0 items-center gap-1.5">
                   <span
                     className={`font-serif font-black tracking-wider text-amber-100 drop-shadow-[0_1px_0_#1b1416] ${
-                      isCompactLandscape ? 'text-[10.5px]' : 'text-xs tracking-widest'
+                      isCompactLandscape ? 'text-[10.5px]' : 'text-sm tracking-widest'
                     }`}
                   >
                     {isCompactLandscape ? '委托' : '委托任务'}
@@ -551,7 +571,11 @@ export const KitchenHUD = memo(function KitchenHUD({
                   {snapshot.claimableQuestCount > 0 && (
                     <span
                       data-testid="hud-quests-badge"
-                      className="inline-flex h-4 min-w-4 animate-bounce items-center justify-center rounded-full border border-[#4c0519] bg-rose-600 px-1 font-mono text-[10px] font-black text-white shadow-sm"
+                      className={`inline-flex animate-bounce items-center justify-center rounded-full border border-[#4c0519] bg-rose-600 font-mono font-black text-white shadow-sm ${
+                        isCompactLandscape
+                          ? 'h-4 min-w-4 px-1 text-[10px]'
+                          : 'h-5 min-w-5 px-1.5 text-xs'
+                      }`}
                     >
                       {snapshot.claimableQuestCount}
                     </span>
@@ -570,7 +594,7 @@ export const KitchenHUD = memo(function KitchenHUD({
               </div>
 
               {/* Recessed Parchment Body (compact 2-row layout on mobile landscape) */}
-              <div className={isCompactLandscape ? 'px-2 py-1' : 'px-3.5 py-2'}>
+              <div className={isCompactLandscape ? 'px-2 py-1' : 'px-4 py-2.5'}>
                 {featuredQuest && featuredTpl ? (
                   isCompactLandscape ? (
                     <div className="space-y-1">
@@ -597,27 +621,27 @@ export const KitchenHUD = memo(function KitchenHUD({
                       </div>
                     </div>
                   ) : (
-                    <div className="space-y-1">
-                      <div className="line-clamp-1 text-[11px] font-bold text-[#3b200c]">
+                    <div className="space-y-1.5">
+                      <div className="line-clamp-1 text-[13px] font-bold text-[#3b200c]">
                         {featuredTpl.titleTemplateZh.replace(
                           '{target}',
                           String(featuredQuest.target),
                         )}
                       </div>
-                      <div className="flex items-center justify-between font-mono text-[10px] font-black text-[#6b4226]">
+                      <div className="flex items-center justify-between font-mono text-xs font-black text-[#6b4226]">
                         <span>
                           {featuredQuest.progress}/{featuredQuest.target}
                         </span>
-                        <span className="flex items-center gap-0.5 text-rose-700">
+                        <span className="flex items-center gap-1 text-rose-700">
                           +{featuredQuest.rewardRedGems}
                           <img
                             src={getCurrencySpriteUrl('redGems')}
                             alt=""
-                            className="h-3 w-3 object-contain"
+                            className="h-4 w-4 object-contain"
                           />
                         </span>
                       </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full border border-[#3b2314] bg-[#cbb286] shadow-inner">
+                      <div className="h-2.5 w-full overflow-hidden rounded-full border border-[#3b2314] bg-[#cbb286] shadow-inner">
                         <div
                           className={`h-full transition-[width] ${
                             featuredQuest.progress >= featuredQuest.target
@@ -630,7 +654,11 @@ export const KitchenHUD = memo(function KitchenHUD({
                     </div>
                   )
                 ) : (
-                  <div className="text-center text-[11px] font-bold text-[#6b4226]">
+                  <div
+                    className={`text-center font-bold text-[#6b4226] ${
+                      isCompactLandscape ? 'text-[11px]' : 'text-xs'
+                    }`}
+                  >
                     点击打开委托板
                   </div>
                 )}
@@ -648,13 +676,13 @@ export const KitchenHUD = memo(function KitchenHUD({
                   data-testid="hud-featured-dish"
                   onClick={onOpenCooking}
                   className={`ck-hud-featured-plaque relative z-10 flex items-center rounded-xl text-left transition hover:brightness-105 active:translate-y-0.5 ${
-                    isCompactLandscape ? 'w-40 gap-1.5 px-1.5 py-1' : 'w-56 gap-2 px-2.5 py-1.5'
+                    isCompactLandscape ? 'w-40 gap-1.5 px-1.5 py-1' : 'w-68 gap-2.5 px-3 py-2'
                   }`}
                   title={`今日热门料理：售卖「${featDef.nameZh}」立享 ×1.5 金币`}
                 >
                   <div
-                    className={`flex shrink-0 items-center justify-center rounded-lg border border-[#c2410c]/70 bg-[#fffaf0] p-0.5 shadow-inner ${
-                      isCompactLandscape ? 'h-6 w-6' : 'h-8 w-8'
+                    className={`flex shrink-0 items-center justify-center rounded-lg border border-[#c2410c]/70 bg-[#fffaf0] shadow-inner ${
+                      isCompactLandscape ? 'h-6 w-6 p-0.5' : 'h-10 w-10 p-1'
                     }`}
                   >
                     <img
@@ -666,12 +694,16 @@ export const KitchenHUD = memo(function KitchenHUD({
                   <div className="min-w-0 flex-1">
                     <div
                       className={`truncate leading-tight font-black text-[#c2410c] ${
-                        isCompactLandscape ? 'text-[9.5px]' : 'text-[10px]'
+                        isCompactLandscape ? 'text-[9.5px]' : 'text-xs'
                       }`}
                     >
                       👑 今日热门 ×1.5
                     </div>
-                    <div className="truncate leading-tight text-[11px] font-black text-[#2b1507]">
+                    <div
+                      className={`truncate leading-tight font-black text-[#2b1507] ${
+                        isCompactLandscape ? 'text-[11px]' : 'text-sm'
+                      }`}
+                    >
                       {featDef.nameZh}
                     </div>
                   </div>
@@ -684,13 +716,15 @@ export const KitchenHUD = memo(function KitchenHUD({
               <div
                 data-testid="hud-critic-reputation-pill"
                 className={`relative z-10 flex items-center justify-between gap-1.5 rounded-xl border border-amber-400/85 bg-gradient-to-r from-[#78350f]/95 via-[#92400e]/95 to-[#78350f]/95 text-amber-100 shadow-md ${
-                  isCompactLandscape
-                    ? 'w-40 px-2 py-0.5 text-[10px]'
-                    : 'w-56 px-2.5 py-1.5 text-[11px]'
+                  isCompactLandscape ? 'w-40 px-2 py-0.5 text-[10px]' : 'w-68 px-3 py-2 text-[13px]'
                 }`}
               >
                 <span className="truncate font-black">⭐ 三星口碑 +30%</span>
-                <span className="shrink-0 rounded-full bg-amber-300/20 px-1.5 py-px font-mono text-[10px] font-black text-amber-200">
+                <span
+                  className={`shrink-0 rounded-full bg-amber-300/20 font-mono font-black text-amber-200 ${
+                    isCompactLandscape ? 'px-1.5 py-px text-[10px]' : 'px-2 py-0.5 text-xs'
+                  }`}
+                >
                   余 {snapshot.gourmetCritic.reputationDishesRemaining} 碗
                 </span>
               </div>
@@ -710,11 +744,15 @@ export const KitchenHUD = memo(function KitchenHUD({
                     className={`relative z-10 flex items-center justify-between gap-1.5 rounded-xl border border-amber-500/75 bg-gradient-to-r from-[#451a03]/92 via-[#78350f]/92 to-[#451a03]/92 text-amber-100 shadow-md ${
                       isCompactLandscape
                         ? 'w-40 px-2 py-0.5 text-[10px]'
-                        : 'w-56 px-2.5 py-1.5 text-[11px]'
+                        : 'w-68 px-3 py-2 text-[13px]'
                     }`}
                   >
                     <span className="truncate font-black">🏅 评鉴永久售价</span>
-                    <span className="shrink-0 rounded-full bg-amber-300/20 px-1.5 py-px font-mono text-[10px] font-black text-amber-200 tabular-nums">
+                    <span
+                      className={`shrink-0 rounded-full bg-amber-300/20 font-mono font-black text-amber-200 tabular-nums ${
+                        isCompactLandscape ? 'px-1.5 py-px text-[10px]' : 'px-2 py-0.5 text-xs'
+                      }`}
+                    >
                       +{permBonusPct}%/{permCapPct}%
                     </span>
                   </div>
