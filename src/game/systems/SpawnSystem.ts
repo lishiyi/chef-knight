@@ -391,9 +391,9 @@ export class SpawnSystem implements IGameSystem {
 
   /**
    * Populates a dungeon side room ('treasure' | 'curio' | 'lair') on first visit:
-   * - treasure: 2 Green Gem chests + 1 Seasoning Bag + 1 Golden Elite + 2 guards
-   * - curio: 2 distinct smashable Dungeon Curios + 2 guards
-   * - lair: 5 high-tier biome monsters (1 Golden Elite) + 1 Green Gem chest
+   * - treasure: 2 Green Gem chests + 1 Seasoning Bag + 1 Golden Elite + 10 guards
+   * - curio: 2 distinct smashable Dungeon Curios + 1 Golden Elite + 10 guards
+   * - lair: 1 Golden Elite + 13 high-tier biome guards + 1 Green Gem chest
    */
   populateSideRoomObjects(options: {
     roomKind: 'treasure' | 'curio' | 'lair';
@@ -501,12 +501,12 @@ export class SpawnSystem implements IGameSystem {
         magnetized: false,
         collected: false,
       });
-      // 1 Elite + 8 Guards (9 total, biased toward mid/high-tier ingredients)
+      // 1 Elite + 10 Guards (11 total, biased toward mid/high-tier ingredients)
       spawnGuard(true, true);
-      for (let i = 0; i < 5; i += 1) {
+      for (let i = 0; i < 6; i += 1) {
         spawnGuard(true, false);
       }
-      for (let i = 0; i < 3; i += 1) {
+      for (let i = 0; i < 4; i += 1) {
         spawnGuard(false, false);
       }
     } else if (roomKind === 'curio') {
@@ -526,19 +526,19 @@ export class SpawnSystem implements IGameSystem {
           rng,
         });
       }
-      // 1 Elite + 8 Guards (9 total, half biased toward higher-tier ingredients)
+      // 1 Elite + 10 Guards (11 total, half biased toward higher-tier ingredients)
       spawnGuard(false, true);
-      for (let i = 0; i < 4; i += 1) {
+      for (let i = 0; i < 5; i += 1) {
         spawnGuard(true, false);
       }
-      for (let i = 0; i < 4; i += 1) {
+      for (let i = 0; i < 5; i += 1) {
         spawnGuard(false, false);
       }
     } else {
-      // 'lair': High-tier rare ingredient ambush room + 1 bonus chest (1 Elite + 11 High-Tier Guards = 12 total)
+      // 'lair': High-tier rare ingredient ambush room + 1 bonus chest (1 Elite + 13 High-Tier Guards = 14 total)
       spawnChestHere();
       spawnGuard(true, true);
-      for (let i = 0; i < 11; i += 1) {
+      for (let i = 0; i < 13; i += 1) {
         spawnGuard(true, false);
       }
     }

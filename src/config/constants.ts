@@ -49,7 +49,7 @@ export const LAYER_TRANSITION_IFRAMES_SEC = 1.5;
 
 /** Golden Elite Ingredient Monster tuning (zero extra contact damage; burst ingredients + spice bag + bonus gems). */
 export const ELITE_ENEMY_CONFIG = {
-  hpMult: 2.1,
+  hpMult: 2.5,
   radiusMult: 1.32,
   speedMult: 1.08,
   knockbackResist: 0.5,
