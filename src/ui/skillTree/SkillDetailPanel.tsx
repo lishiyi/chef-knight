@@ -268,6 +268,12 @@ export const SkillDetailPanel = memo(function SkillDetailPanel({
           <span className="text-right text-[#9a3412]">
             {Math.round(effectiveStats.cookSpeedMult * 100)}%
           </span>
+          <span>🔥 旺火时长</span>
+          <span className="text-right text-[#c2410c]">
+            {effectiveStats.harvestRushDurationSec > 0
+              ? `${effectiveStats.harvestRushDurationSec}s`
+              : '未解锁'}
+          </span>
           <span>👺 哥布林帮手</span>
           <span className="text-right text-[#15803d]">
             厨{effectiveStats.goblinCookCount} / 端{effectiveStats.goblinServerCount}

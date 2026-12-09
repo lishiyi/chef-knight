@@ -14,6 +14,8 @@ import {
   getBossSpriteUrl,
   getCoreCanvasAssetUrls,
   RECIPES_BY_ID,
+  SKILL_MECHANIC_CONSTANTS,
+  SKILL_NODES_BY_ID,
   TROPHIES,
   TROPHY_COOK_SPEED_PER_ITEM,
   TROPHY_SERVE_SPEED_PER_ITEM,
@@ -21,7 +23,9 @@ import {
 import { AssetManager } from '@/game/render/AssetManager';
 import {
   BOSS_PATTERN_HANDLERS,
+  CookingSystem,
   computeEffectiveStats,
+  computeHarvestRushDurationSec,
   getSeasoningMultiplier,
   MIN_COOK_DURATION_SEC,
   SpawnSystem,
@@ -88,23 +92,63 @@ describe('Architecture & Performance Optimization Guards', () => {
     expect(newSkillStats.cookSpeedMult).toBeCloseTo(baseStats.cookSpeedMult, 5);
     expect(newSkillStats.serveSpeedMult).toBeCloseTo(baseStats.serveSpeedMult + 0.36, 5);
 
-    // 3) 20s Harvest Rush triggers on returning to kitchen after Boss clear and decays cleanly
+    // 3) Harvest Rush skill gates post-dungeon arming, scales duration per level, and activates cleanly via manual button
+    const harvestRushNode = SKILL_NODES_BY_ID.get('bottom_harvest_rush')!;
+    expect(harvestRushNode.stovePos).toEqual({ x: -1, y: 1 });
+    expect(harvestRushNode.prerequisites).toEqual(['bottom_high_heat']);
+    expect(computeEffectiveStats({}).harvestRushDurationSec).toBe(0);
+    expect(computeEffectiveStats({ bottom_harvest_rush: 1 }).harvestRushDurationSec).toBe(
+      computeHarvestRushDurationSec(1),
+    );
+    expect(
+      computeEffectiveStats({ bottom_harvest_rush: harvestRushNode.maxLevel })
+        .harvestRushDurationSec,
+    ).toBe(computeHarvestRushDurationSec(harvestRushNode.maxLevel));
+
     const engine = createTestEngine();
     engine.goToScene('kitchen');
+
+    // Without unlocking bottom_harvest_rush, returning from dungeon neither arms nor activates Harvest Rush
     engine.enterBiomeDungeon('fungal_foyer');
-    engine.skipToNextLayer();
-    engine.skipToNextLayer();
-    engine.skipToNextLayer();
-    engine.spawnDebugBoss();
-    engine.clearScreenEnemies();
     engine.forceTimeoutSettlement();
     expect(engine.getSnapshot().scene).toBe('result');
-
     engine.goToScene('kitchen');
+    expect(engine.getSnapshot().cooking.harvestRushReady).toBe(false);
+    expect(engine.getSnapshot().cooking.harvestRushRemainingSec).toBe(0);
+    expect(engine.activateHarvestRush()).toBe(false);
+
+    // Unlock bottom_high_heat + bottom_harvest_rush Lv3 -> returning from dungeon arms (not auto-starts!) Harvest Rush
+    engine.grantDebugCurrency('gold', 50_000);
+    engine.grantDebugCurrency('greenGems', 200);
+    expect(engine.purchaseSkill('bottom_high_heat')).toBe(true);
+    expect(engine.purchaseSkill('bottom_harvest_rush')).toBe(true);
+    expect(engine.purchaseSkill('bottom_harvest_rush')).toBe(true);
+    expect(engine.purchaseSkill('bottom_harvest_rush')).toBe(true);
+    const expectedLv3Duration = computeHarvestRushDurationSec(3);
+    expect(engine.getSnapshot().effectiveStats.harvestRushDurationSec).toBe(expectedLv3Duration);
+
+    engine.enterBiomeDungeon('fungal_foyer');
+    engine.forceTimeoutSettlement();
+    engine.goToScene('kitchen');
+    const armedSnap = engine.getSnapshot();
+    expect(armedSnap.cooking.harvestRushReady).toBe(true);
+    expect(armedSnap.cooking.harvestRushRemainingSec).toBe(0);
+
+    // Manual button activation ignites Harvest Rush for Lv3 duration, decays cleanly, and cannot double-trigger
+    expect(engine.activateHarvestRush()).toBe(true);
+    expect(engine.activateHarvestRush()).toBe(false);
     const rushSnap = engine.getSnapshot();
-    expect(rushSnap.cooking.harvestRushRemainingSec).toBeCloseTo(20, 1);
+    expect(rushSnap.cooking.harvestRushReady).toBe(false);
+    expect(rushSnap.cooking.harvestRushRemainingSec).toBeCloseTo(expectedLv3Duration, 1);
     engine.stepSimulationForTest(FIXED_TIMESTEP_SEC * 60);
-    expect(engine.getSnapshot().cooking.harvestRushRemainingSec).toBeLessThan(19.5);
+    expect(engine.getSnapshot().cooking.harvestRushRemainingSec).toBeLessThan(
+      expectedLv3Duration - 0.5,
+    );
+
+    // Leaving kitchen clears active/armed Harvest Rush state
+    engine.enterBiomeDungeon('fungal_foyer');
+    expect(engine.getSnapshot().cooking.harvestRushReady).toBe(false);
+    expect(engine.getSnapshot().cooking.harvestRushRemainingSec).toBe(0);
     engine.destroy();
 
     // 4) Biome 2 sewer_stream spans the full room wall-to-wall with shortened 1.05s activeSec
@@ -161,13 +205,21 @@ describe('Architecture & Performance Optimization Guards', () => {
     sound.dispose();
   });
 
-  it('applies Phase 3B.7 acceleration (Harvest Rush + Pressure Lid + 3-Star Reputation) to manual triggerCookNow and triggerServeNow', () => {
+  it('auto-ignites armed Harvest Rush on player first dish (cook-only +50% boost, zero serve boost) and protects charge from Goblin Sous-Chef', () => {
     const engine = createTestEngine();
     engine.goToScene('kitchen');
 
+    // Unlock bottom_high_heat Lv1 + bottom_harvest_rush Lv1
+    engine.grantDebugCurrency('gold', 10_000);
+    engine.grantDebugCurrency('greenGems', 50);
+    expect(engine.purchaseSkill('bottom_high_heat')).toBe(true);
+    expect(engine.purchaseSkill('bottom_harvest_rush')).toBe(true);
+    const baseCookSpeed = engine.getSnapshot().effectiveStats.cookSpeedMult;
+    const expectedLv1Duration = computeHarvestRushDurationSec(1);
+
     // Baseline manual cook duration without Harvest Rush
     const mushroomSoup = RECIPES_BY_ID.get('mushroom_soup')!;
-    engine.grantDebugIngredient('mushroom', 20);
+    engine.grantDebugIngredient('mushroom', 2);
     let baselineDuration = 0;
     const unsub1 = engine.eventBus.on('cooking:started', (e) => {
       baselineDuration = e.durationSec;
@@ -175,45 +227,130 @@ describe('Architecture & Performance Optimization Guards', () => {
     expect(engine.triggerCookNow()).toBe(true);
     unsub1();
     expect(baselineDuration).toBeCloseTo(
-      Math.max(MIN_COOK_DURATION_SEC, mushroomSoup.cookTimeSec / 1),
+      Math.max(MIN_COOK_DURATION_SEC, mushroomSoup.cookTimeSec / baseCookSpeed),
       4,
     );
 
-    // Finish baseline cook
+    // Finish baseline cook (inventory now 0 mushroom)
     engine.stepSimulationForTest(baselineDuration + 0.1);
 
-    // Trigger 20s Harvest Rush via dungeon Boss clear + return to Kitchen
+    // Return from dungeon -> Harvest Rush is armed, NOT active yet
     engine.enterBiomeDungeon('fungal_foyer');
-    engine.skipToNextLayer();
-    engine.skipToNextLayer();
-    engine.skipToNextLayer();
-    engine.spawnDebugBoss();
-    engine.clearScreenEnemies();
     engine.forceTimeoutSettlement();
     engine.goToScene('kitchen');
-    expect(engine.getSnapshot().cooking.harvestRushRemainingSec).toBeGreaterThan(19);
+    expect(engine.getSnapshot().cooking.harvestRushReady).toBe(true);
+    expect(engine.getSnapshot().cooking.harvestRushRemainingSec).toBe(0);
 
-    // Manual triggerCookNow now receives +0.5 cookSpeedMult from Harvest Rush (1.5x total)
+    // Attempting triggerCookNow with missing ingredients must NOT waste the armed Harvest Rush charge
+    expect(engine.triggerCookNow()).toBe(false);
+    expect(engine.getSnapshot().cooking.harvestRushReady).toBe(true);
+    expect(engine.getSnapshot().cooking.harvestRushRemainingSec).toBe(0);
+
+    // Grant ingredients -> player's first dish auto-ignites Harvest Rush and immediately gets +50% cook speed
+    engine.grantDebugIngredient('mushroom', 2);
     let rushDuration = 0;
     const unsub2 = engine.eventBus.on('cooking:started', (e) => {
       rushDuration = e.durationSec;
     });
     expect(engine.triggerCookNow()).toBe(true);
     unsub2();
+    expect(engine.getSnapshot().cooking.harvestRushReady).toBe(false);
+    expect(engine.getSnapshot().cooking.harvestRushRemainingSec).toBeCloseTo(
+      expectedLv1Duration,
+      1,
+    );
     expect(rushDuration).toBeLessThan(baselineDuration);
     expect(rushDuration).toBeCloseTo(
-      Math.max(MIN_COOK_DURATION_SEC, mushroomSoup.cookTimeSec / 1.5),
+      Math.max(
+        MIN_COOK_DURATION_SEC,
+        mushroomSoup.cookTimeSec /
+          (baseCookSpeed + SKILL_MECHANIC_CONSTANTS.harvestRushCookSpeedBonus),
+      ),
       4,
     );
 
-    // Manual triggerServeNow receives +0.35 serveSpeedMult from Harvest Rush:
-    // cooldown = 0.35 / 1.35 ≈ 0.259s (strictly shorter than baseline 0.35s)
+    // Serve speed is NOT boosted by Harvest Rush (baseline 0.35s debounce still applies)
     engine.craftCurrentDishInstant();
     engine.craftCurrentDishInstant();
     expect(engine.triggerServeNow()).toBe(true);
-    // Advance 0.28s (> 0.259s with Harvest Rush, < 0.35s without Harvest Rush)
     engine.stepSimulationForTest(0.28);
+    expect(engine.triggerServeNow()).toBe(false);
+    engine.stepSimulationForTest(0.1);
     expect(engine.triggerServeNow()).toBe(true);
+
+    // Goblin Sous-Chef auto-cooking while player is away from cauldron does NOT invoke onBeforePlayerCookStart;
+    // player standing near cauldron DOES invoke it and applies returned cookSpeedMult immediately.
+    const cooking = new CookingSystem();
+    const inv: Record<string, number> = { mushroom: 6 };
+    const pot: Record<string, number> = {};
+    const onBeforePlayerCook = vi.fn(() => 1 + SKILL_MECHANIC_CONSTANTS.harvestRushCookSpeedBonus);
+    const noopCallbacks = {
+      onCookStarted: () => {},
+      onDishCooked: () => {},
+      onDishServed: () => {},
+    };
+    cooking.stepKitchen({
+      dtSec: 0.05,
+      nearCauldron: false,
+      nearCounter: false,
+      allowAutoInteract: true,
+      goblinCookCount: 1,
+      goblinServerCount: 0,
+      selectedRecipeId: 'mushroom_soup',
+      unlockedRecipes: ['mushroom_soup'],
+      inventory: inv,
+      cookedDishes: pot,
+      cookSpeedMult: 1,
+      dishPriceMult: 1,
+      onBeforePlayerCookStart: onBeforePlayerCook,
+      callbacks: noopCallbacks,
+    });
+    expect(cooking.getActiveCook()).not.toBeNull();
+    expect(onBeforePlayerCook).not.toHaveBeenCalled();
+
+    // Finish Goblin Sous-Chef's dish, then player stands near cauldron -> triggers player auto-cook hook
+    cooking.stepKitchen({
+      dtSec: mushroomSoup.cookTimeSec + 0.1,
+      nearCauldron: false,
+      nearCounter: false,
+      allowAutoInteract: true,
+      goblinCookCount: 0,
+      goblinServerCount: 0,
+      selectedRecipeId: 'mushroom_soup',
+      unlockedRecipes: ['mushroom_soup'],
+      inventory: inv,
+      cookedDishes: pot,
+      cookSpeedMult: 1,
+      dishPriceMult: 1,
+      onBeforePlayerCookStart: onBeforePlayerCook,
+      callbacks: noopCallbacks,
+    });
+    expect(cooking.getActiveCook()).toBeNull();
+
+    cooking.stepKitchen({
+      dtSec: 0.05,
+      nearCauldron: true,
+      nearCounter: false,
+      allowAutoInteract: true,
+      goblinCookCount: 1,
+      goblinServerCount: 0,
+      selectedRecipeId: 'mushroom_soup',
+      unlockedRecipes: ['mushroom_soup'],
+      inventory: inv,
+      cookedDishes: pot,
+      cookSpeedMult: 1,
+      dishPriceMult: 1,
+      onBeforePlayerCookStart: onBeforePlayerCook,
+      callbacks: noopCallbacks,
+    });
+    expect(onBeforePlayerCook).toHaveBeenCalledTimes(1);
+    expect(cooking.getActiveCook()?.durationSec).toBeCloseTo(
+      Math.max(
+        MIN_COOK_DURATION_SEC,
+        mushroomSoup.cookTimeSec / (1 + SKILL_MECHANIC_CONSTANTS.harvestRushCookSpeedBonus),
+      ),
+      4,
+    );
 
     expect(getSeasoningMultiplier(0)).toBe(2);
     expect(MIN_COOK_DURATION_SEC).toBe(0.14);

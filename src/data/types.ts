@@ -142,7 +142,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     id: 'celestial_culinary_god',
     name: 'Celestial Culinary God',
     nameZh: '传奇星辉食神',
-    conditionZh: '升级满炉灶技能树中的全部 38 项技能。',
+    conditionZh: '升级满炉灶技能树中的全部 39 项技能。',
   },
   {
     id: 'arsenal_master',

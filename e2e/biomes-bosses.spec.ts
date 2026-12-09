@@ -35,7 +35,7 @@ test.describe('Biomes 5–8, Skill Tree, Cookbook & Boss Encounters', () => {
     await page.keyboard.press('Backquote');
     await expect(debugPanel).toBeHidden();
 
-    // Verify unified 38-node Skill Tree renders all 4 branches cleanly without chapter locks
+    // Verify unified 39-node Skill Tree renders all 4 branches cleanly without chapter locks
     await page.getByTestId('hud-skill-tree-btn').click();
     await expect(page.getByTestId('skill-tree-modal')).toBeVisible();
     await page.getByTestId('skill-view-stove').click();
@@ -44,6 +44,7 @@ test.describe('Biomes 5–8, Skill Tree, Cookbook & Boss Encounters', () => {
     await expect(page.getByTestId('skill-node-top_starlight_cleaver')).toBeVisible();
     await expect(page.getByTestId('skill-node-right_portal_surge')).toBeVisible();
     await expect(page.getByTestId('skill-node-left_royal_tip_jar')).toBeVisible();
+    await expect(page.getByTestId('skill-node-bottom_harvest_rush')).toBeVisible();
     await expect(page.getByTestId('skill-node-bottom_master_flame')).toBeVisible();
     await expect(page.getByTestId('skill-node-bottom_pressure_lid')).toBeVisible();
     if (SCREENSHOT_DIR) {

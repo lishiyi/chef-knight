@@ -39,14 +39,15 @@ export type UpgradeEffectStat =
   | 'goblin_assistant_cook'
   | 'goblin_assistant_serve'
   | 'master_spice_craft'
-  | 'pressure_lid_cook';
+  | 'pressure_lid_cook'
+  | 'harvest_rush_duration';
 
-/** Strict 4-tier power-of-2 max level caps across the entire 38-node skill tree. */
+/** Strict 4-tier power-of-2 max level caps across the entire 39-node skill tree. */
 export type SkillMaxLevelTier = 1 | 4 | 8 | 16;
 
 export const SKILL_MAX_LEVEL_TIERS: readonly SkillMaxLevelTier[] = [1, 4, 8, 16] as const;
 
-/** Smooth total-level achievement milestones across the 38-node (285-level) tree. */
+/** Smooth total-level achievement milestones across the 39-node (293-level) tree. */
 export const SKILL_ACHIEVEMENT_LEVEL_THRESHOLDS = {
   masterChef: 100,
   grandGastronomist: 200,
@@ -66,6 +67,9 @@ export const SKILL_MECHANIC_CONSTANTS = {
   vipSpawnChanceBonusPerLevel: 0.03,
   vipGoldMultBonusPerLevel: 0.25,
   pressureLidBonusPerLevel: 0.15,
+  harvestRushBaseDurationSec: 10,
+  harvestRushDurationPerLevelSec: 5,
+  harvestRushCookSpeedBonus: 0.5,
   masterSpiceBonusPerLevel: 0.2,
   goblinCookSpeedStep: 0.25,
   goblinServerSpeedMaxBonus: 0.35,
@@ -171,9 +175,9 @@ export const SIGNATURE_SKILLS: readonly SignatureSkillDef[] = [
 ];
 
 /**
- * Unified 38-node Four-Way Stove Burner Skill Tree (285 total levels):
- * - Zero chapter hard-locks (all 38 nodes visible from start; gated smoothly by prerequisites & unified cost curve)
- * - Strict power-of-2 cap tiers: 1 (Unlock ×5) | 4 (Discrete ×8) | 8 (Continuous/Mechanics ×19) | 16 (Core ×6)
+ * Unified 39-node Four-Way Stove Burner Skill Tree (293 total levels):
+ * - Zero chapter hard-locks (all 39 nodes visible from start; gated smoothly by prerequisites & unified cost curve)
+ * - Strict power-of-2 cap tiers: 1 (Unlock ×5) | 4 (Discrete ×8) | 8 (Continuous/Mechanics ×20) | 16 (Core ×6)
  * - Zero duplicate stat clones: every single node owns a distinct gameplay stat or independent mechanic.
  */
 export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
@@ -717,7 +721,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     effect: { stat: 'vip_lounge_mastery', valuePerLevel: 1, mode: 'add' },
   },
 
-  // === BOTTOM: Cooking Efficiency, Express Counter, Bonus Pot, Pressure Lid, Spice Craft & Goblins (8 nodes) ===
+  // === BOTTOM: Cooking Efficiency, Harvest Rush, Express Counter, Bonus Pot, Pressure Lid, Spice Craft & Goblins (9 nodes) ===
   {
     id: 'bottom_high_heat',
     branch: 'bottom',
@@ -736,6 +740,24 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
       redGemEveryLevels: 5,
     },
     effect: { stat: 'cook_speed_mult', valuePerLevel: 0.2, mode: 'multiply' },
+  },
+  {
+    id: 'bottom_harvest_rush',
+    branch: 'bottom',
+    name: 'Triumphant Wok Flame',
+    nameZh: '凯旋旺火',
+    descriptionZh:
+      '从地牢返回厨房时获得 1 次旺火蓄能：亲自烹煮首道菜或点击大锅下方按钮可点燃旺火（大锅烹煮速度 +50%）。Lv1 持续 10 秒，每升 1 级 +5 秒。',
+    maxLevel: 8,
+    prerequisites: ['bottom_high_heat'],
+    stovePos: { x: -1, y: 1 },
+    costCurve: {
+      baseGold: 160,
+      goldGrowth: 1.95,
+      baseGreenGems: 2,
+      greenGemPerLevel: 1.8,
+    },
+    effect: { stat: 'harvest_rush_duration', valuePerLevel: 1, mode: 'add' },
   },
   {
     id: 'bottom_master_flame',

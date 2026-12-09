@@ -61,7 +61,7 @@ import {
 
 const createMemoryStorage = createMemoryStorageWithStore;
 
-describe('Unified Smooth 38-Node Skill Tree, 1–8 Campaign Economy & v5 Migration', () => {
+describe('Unified Smooth 39-Node Skill Tree, 1–8 Campaign Economy & v5 Migration', () => {
   it('guarantees brisk Run 1 buyability (>= 2 Lv1 skills affordable from starter Mushroom Soup income)', () => {
     const mushroomSoup = RECIPES.find((r) => r.id === 'mushroom_soup')!;
     const conservativeRun1Gold = mushroomSoup.sellPriceGold * 8;
@@ -835,6 +835,8 @@ describe('Unified Smooth 38-Node Skill Tree, 1–8 Campaign Economy & v5 Migrati
               score: number;
             } | null = null;
             for (const node of SKILL_TREE_NODES) {
+              // Pure kitchen cooking-pace QoL (unmodeled in combat/gold pacing sim)
+              if (node.effect.stat === 'harvest_rush_duration') continue;
               const lv = skillLevels[node.id] ?? 0;
               if (lv >= node.maxLevel) continue;
               if (!arePrerequisitesMet(node, skillLevels)) continue;

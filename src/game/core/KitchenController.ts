@@ -178,6 +178,15 @@ export class KitchenController {
     }
 
     const player = this.ctx.movementSystem.getPlayerState();
+    const targetDef = RECIPES_BY_ID.get(targetRecipeId);
+    const canStartTarget =
+      this.ctx.cookingSystem.getActiveCook() === null &&
+      !!targetDef &&
+      this.ctx.saveData.unlockedRecipes.includes(targetRecipeId) &&
+      hasIngredientsForRecipe(targetDef, this.ctx.saveData.inventory);
+    if (canStartTarget && this.ctx.isHarvestRushReady()) {
+      this.ctx.activateHarvestRush();
+    }
     const kitchenSpeeds = this.ctx.getEffectiveKitchenSpeeds(targetRecipeId);
     const result = this.ctx.cookingSystem.tryStartCooking({
       recipeId: targetRecipeId,

@@ -73,7 +73,7 @@ function saveSkillViewMode(mode: 'stove' | 'list'): void {
 }
 
 /**
- * Cast-Iron Four-Way Stove Burner Radial Skill Tree (38 unified nodes across 4 branches,
+ * Cast-Iron Four-Way Stove Burner Radial Skill Tree (39 unified nodes across 4 branches,
  * strict 1/4/8/16 caps, zero chapter hard-locks) paired with a warm parchment Recipe-Card Inspector,
  * remembered Stove/List view mode, and full Keyboard + Gamepad spatial node navigation.
  */

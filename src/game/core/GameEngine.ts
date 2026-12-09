@@ -184,6 +184,7 @@ export class GameEngine {
   private synergyToastTimerSec = 0;
   private synergyToastSeq = 0;
   private criticCelebrateTimerSec = 0;
+  private harvestRushReady = false;
   private harvestRushRemainingSec = 0;
   private layerBanner: UiNoticeSnapshot | null = null;
   private layerBannerTimerSec = 0;
@@ -436,6 +437,8 @@ export class GameEngine {
       creditIngredient: (id, qty) => self.creditIngredient(id, qty),
       getLayerDamageMult: () => self.getLayerDamageMult(),
       getEffectiveKitchenSpeeds: (recipeId) => self.getEffectiveKitchenSpeeds(recipeId),
+      isHarvestRushReady: () => self.harvestRushReady,
+      activateHarvestRush: () => self.activateHarvestRush(),
       invalidateDerivedCaches: (scope) => self.invalidateDerivedCaches(scope),
       getReunionFeastSnapshot: () => self.getReunionFeastSnapshot(),
       buildKitchenLayout: () => self.buildKitchenLayout(),
@@ -750,6 +753,8 @@ export class GameEngine {
     this.uiNoticeTimerSec = 0;
     this.layerBanner = null;
     this.layerBannerTimerSec = 0;
+    this.harvestRushReady = false;
+    this.harvestRushRemainingSec = 0;
     this.cauldronSteamTimerSec = 0;
     this.lastLowTimeTickInt = -1;
     this.accumulatorSec = 0;
@@ -822,18 +827,21 @@ export class GameEngine {
         this.invalidateDerivedCaches({ critic: true });
         this.saveManager.markDirty();
       }
+      if (target === 'title') {
+        this.harvestRushReady = false;
+        this.harvestRushRemainingSec = 0;
+      }
       if (target === 'kitchen' && (prevScene === 'dungeon' || prevScene === 'result')) {
         this.cookingSystem.markReturnedFromDungeon(this.effectiveStats.vipMaxPerDayBonus);
-        const summary = this.lastRunSummary;
-        if (summary) {
-          const totalLoot = Object.values(summary.collectedIngredients).reduce(
-            (sum, q) => sum + Math.max(0, q),
-            0,
+        this.harvestRushRemainingSec = 0;
+        const rushDurationSec = this.effectiveStats.harvestRushDurationSec;
+        if (rushDurationSec > 0) {
+          this.harvestRushReady = true;
+          this.showNotice(
+            `🔥 凯旋旺火已蓄能 (${rushDurationSec}s)！亲自烹煮首道菜或点击大锅下方按钮点燃`,
           );
-          if (totalLoot >= 15 || summary.reason === 'biome_cleared') {
-            this.harvestRushRemainingSec = 20;
-            this.showNotice('🔥 凯旋旺火时刻 (20s)！大锅烹煮 +50% · 出餐 +35%');
-          }
+        } else {
+          this.harvestRushReady = false;
         }
         const feast = this.getReunionFeastSnapshot();
         if (feast.unlocked && !this.saveData.endingSeen) {
@@ -1294,6 +1302,56 @@ export class GameEngine {
     return this.kitchenController.triggerCookNow();
   }
 
+  /**
+   * Consumes the armed post-dungeon Harvest Rush charge to ignite the cauldron
+   * (+50% cook speed for `effectiveStats.harvestRushDurationSec` seconds).
+   */
+  activateHarvestRush(): boolean {
+    if (this.sceneMachine.state !== 'kitchen') {
+      return false;
+    }
+    if (!this.harvestRushReady || this.harvestRushRemainingSec > 0) {
+      return false;
+    }
+    const durationSec = this.effectiveStats.harvestRushDurationSec;
+    if (durationSec <= 0) {
+      this.harvestRushReady = false;
+      return false;
+    }
+
+    this.harvestRushReady = false;
+    this.harvestRushRemainingSec = durationSec;
+    this.sound.play('upgrade');
+    const cookPct = Math.round(SKILL_MECHANIC_CONSTANTS.harvestRushCookSpeedBonus * 100);
+    this.showNotice(`🔥 旺火模式开启 (${durationSec}s)！大锅烹煮 +${cookPct}%`);
+
+    const cauldron = this.activeLayout.obstacles.find((o) => o.id === 'station_cauldron');
+    if (cauldron) {
+      const cx = cauldron.x + cauldron.width / 2;
+      this.renderer.effects.spawnBurst({
+        x: cx,
+        y: cauldron.y + cauldron.height - 26,
+        color: '#fb923c',
+        count: 14,
+        speed: 110,
+        size: 4.2,
+        lifeSec: 0.45,
+        shape: 'spark',
+      });
+      this.renderer.effects.spawnFloatingText({
+        x: cx,
+        y: cauldron.y - 16,
+        text: `🔥 旺火开启 (${durationSec}s)`,
+        color: '#fed7aa',
+        durationSec: 1.0,
+      });
+    }
+
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+    return true;
+  }
+
   pickupPotDishes(): number {
     return this.kitchenController.pickupPotDishes();
   }
@@ -1740,6 +1798,7 @@ export class GameEngine {
       playerDamageVignetteTimerSec: this.playerDamageVignetteTimerSec,
       activeWeaponUnlockId: this.activeWeaponUnlockId,
       criticCelebrateTimerSec: this.criticCelebrateTimerSec,
+      harvestRushReady: this.harvestRushReady,
       harvestRushRemainingSec: this.harvestRushRemainingSec,
       pressureLidActive: this.isPressureLidActive(),
       layerBanner: this.layerBanner,
@@ -2617,6 +2676,12 @@ export class GameEngine {
           this.kitchenCacheDirty = true;
           this.markSnapshotDirty();
         },
+        onBeforePlayerCookStart: (recipeId) => {
+          if (this.harvestRushReady) {
+            this.activateHarvestRush();
+          }
+          return this.getEffectiveKitchenSpeeds(recipeId).cookSpeedMult;
+        },
         callbacks: {
           onCookStarted: (recipe) => this.handleCookStarted(recipe),
           onIngredientPlop: (x, y) => {
@@ -3289,8 +3354,7 @@ export class GameEngine {
         this.effectiveStats.pressureLidLevel * SKILL_MECHANIC_CONSTANTS.pressureLidBonusPerLevel;
     }
     if (this.harvestRushRemainingSec > 0) {
-      cookBonus += 0.5;
-      serveBonus += 0.35;
+      cookBonus += SKILL_MECHANIC_CONSTANTS.harvestRushCookSpeedBonus;
     }
     if (this.saveData.criticReputationDishesRemaining > 0) {
       cookBonus += 0.3;
@@ -3404,6 +3468,7 @@ export class GameEngine {
         flyingDishes: this.cookingSystem.getFlyingDishes(),
         flyingIngredients: this.cookingSystem.getFlyingIngredients(),
         waiters: this.cookingSystem.getWaiters(),
+        harvestRushActive: this.harvestRushRemainingSec > 0,
       },
       nearbyInteractable: this.movementSystem.getNearbyInteractable(),
       walkTarget: this.kitchenWalkTarget

@@ -564,6 +564,42 @@ export class KitchenRenderer {
 
     ctx.save();
 
+    // 0) Subtle pulsing warm hearth glow at cauldron base while Harvest Rush is active
+    if (kitchen.harvestRushActive) {
+      const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 6.5);
+      const fireGlow = this.h.getGlowSprite('251,146,60');
+      if (fireGlow) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.22 + pulse * 0.1;
+        const glowW = cauldron.width * (1.16 + pulse * 0.06);
+        const glowH = 74 + pulse * 10;
+        ctx.drawImage(
+          fireGlow,
+          cx - glowW / 2,
+          cauldron.y + cauldron.height - glowH * 0.62,
+          glowW,
+          glowH,
+        );
+        ctx.restore();
+      }
+      ctx.save();
+      ctx.strokeStyle = `rgba(253, 186, 116, ${(0.32 + pulse * 0.18).toFixed(2)})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(
+        cx,
+        cauldron.y + cauldron.height - 6,
+        cauldron.width * 0.38 + pulse * 3,
+        10 + pulse * 1.5,
+        0,
+        0,
+        Math.PI * 2,
+      );
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // 1) Render active dish emblem inside the cauldron's front iron plaque (matches steam_kitchen.jpg!)
     if (dishImg) {
       ctx.drawImage(dishImg, cx - 18, cauldron.y + 78, 36, 36);
@@ -1164,7 +1200,7 @@ export class KitchenRenderer {
       }
     }
 
-    // 2) Rising aromatic steam wisps above the Campfire Cauldron
+    // 2) Rising aromatic steam wisps above the Campfire Cauldron (+ subtle rising embers during Harvest Rush)
     const cauldron = layout.obstacles.find((o) => o.id === 'station_cauldron');
     if (cauldron) {
       const cx = cauldron.x + cauldron.width * 0.5;
@@ -1176,10 +1212,24 @@ export class KitchenRenderer {
         const wy = cy - cycle * 56;
         const wr = 5 + cycle * 9;
         ctx.globalAlpha = Math.sin(cycle * Math.PI) * (kitchen.isCooking ? 0.24 : 0.14);
-        ctx.fillStyle = '#fef3c7';
+        ctx.fillStyle = kitchen.harvestRushActive ? '#fed7aa' : '#fef3c7';
         ctx.beginPath();
         ctx.arc(wx, wy, wr, 0, Math.PI * 2);
         ctx.fill();
+      }
+      if (kitchen.harvestRushActive) {
+        const hearthY = cauldron.y + cauldron.height - 14;
+        for (let k = 0; k < 5; k += 1) {
+          const cycle = (elapsedSec * 0.78 + k * 0.2) % 1;
+          const spread = (k - 2) * 26;
+          const ex = cx + spread + Math.sin(elapsedSec * 3.8 + k * 2.1) * 9;
+          const ey = hearthY - cycle * (cauldron.height * 0.85);
+          ctx.globalAlpha = Math.sin(cycle * Math.PI) * 0.72;
+          ctx.fillStyle = k % 2 === 0 ? '#fde047' : '#fb923c';
+          ctx.beginPath();
+          ctx.arc(ex, ey, 2.3 - cycle * 1.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     }
 

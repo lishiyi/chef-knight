@@ -310,7 +310,7 @@ export const KitchenHUD = memo(function KitchenHUD({
           {snapshot.scene === 'kitchen' && snapshot.cooking.harvestRushRemainingSec > 0 && (
             <span
               data-testid="hud-harvest-rush-badge"
-              title="凯旋旺火时刻：大锅烹煮 +50%，出餐与来客 +35%"
+              title="凯旋旺火时刻：大锅烹煮 +50%"
               className={`self-start rounded-xl border border-orange-400/90 bg-gradient-to-r from-orange-700/90 to-amber-600/85 font-mono font-black text-amber-50 shadow-sm ${
                 isCompactLandscape ? 'rounded-lg px-1.5 py-0.5 text-[10px]' : 'px-3 py-1 text-sm'
               }`}

@@ -265,7 +265,9 @@ export interface CookingStationSnapshot {
   readonly goblinServerCount: number;
   readonly queuedCustomers: number;
   readonly hasVipCustomer: boolean;
-  /** Remaining seconds of the 20s Harvest Rush kitchen speed buff (+50% cook, +35% serve). */
+  /** True when the player has 1 armed Harvest Rush charge ready to ignite via cauldron button or first dish. */
+  readonly harvestRushReady: boolean;
+  /** Remaining seconds of active Harvest Rush cauldron boost (+50% cook speed). */
   readonly harvestRushRemainingSec: number;
   /** True when Pressure Steam Lid is actively accelerating bulk cooking (>= 5 servings in stock). */
   readonly pressureLidActive: boolean;

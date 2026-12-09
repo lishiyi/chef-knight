@@ -768,6 +768,7 @@ export class CookingSystem implements IGameSystem {
     seasoningUnlocked?: boolean;
     seasoningState?: { seasoningBags: number; seasonedDishCount: number };
     onAutoFallbackRecipe?: (recipeId: string, reason?: 'critic' | 'fallback') => void;
+    onBeforePlayerCookStart?: (recipeId: string) => number | undefined;
     rng?: () => number;
     callbacks: KitchenStepCallbacks;
   }): boolean {
@@ -806,6 +807,7 @@ export class CookingSystem implements IGameSystem {
       seasoningUnlocked = false,
       seasoningState,
       onAutoFallbackRecipe,
+      onBeforePlayerCookStart,
       rng = Math.random,
       callbacks,
     } = options;
@@ -920,7 +922,8 @@ export class CookingSystem implements IGameSystem {
     }
 
     // 5) Auto-deposit at cauldron when player stands nearby OR Goblin Sous-Chef is hired
-    const canCookAuto = (allowAutoInteract && nearCauldron) || goblinCookCount > 0;
+    const playerAutoCook = allowAutoInteract && nearCauldron;
+    const canCookAuto = playerAutoCook || goblinCookCount > 0;
     if (canCookAuto && this.activeCook === null) {
       const srcX = nearCauldron ? cookSourceX : 608;
       const srcY = nearCauldron ? cookSourceY : 552;
@@ -937,11 +940,23 @@ export class CookingSystem implements IGameSystem {
         }
       }
       const primaryRecipeId = priorityTargetId ?? selectedRecipeId;
+      const primaryDef = RECIPES_BY_ID.get(primaryRecipeId);
+      const canCookPrimary =
+        !!primaryDef &&
+        unlockedRecipes.includes(primaryRecipeId) &&
+        canAffordRecipe(primaryDef, inventory);
+      let effectiveCookSpeed = cookSpeedMult;
+      if (playerAutoCook && canCookPrimary && onBeforePlayerCookStart) {
+        const updatedSpeed = onBeforePlayerCookStart(primaryRecipeId);
+        if (typeof updatedSpeed === 'number' && Number.isFinite(updatedSpeed) && updatedSpeed > 0) {
+          effectiveCookSpeed = updatedSpeed;
+        }
+      }
       let res = this.tryStartCooking({
         recipeId: primaryRecipeId,
         unlockedRecipes,
         inventory,
-        cookSpeedMult,
+        cookSpeedMult: effectiveCookSpeed,
         sourceX: srcX,
         sourceY: srcY,
         onCookStarted: callbacks.onCookStarted,
@@ -958,11 +973,21 @@ export class CookingSystem implements IGameSystem {
           priorityCookRecipeIds,
         );
         if (fallbackId && fallbackId !== selectedRecipeId) {
+          if (playerAutoCook && onBeforePlayerCookStart) {
+            const updatedSpeed = onBeforePlayerCookStart(fallbackId);
+            if (
+              typeof updatedSpeed === 'number' &&
+              Number.isFinite(updatedSpeed) &&
+              updatedSpeed > 0
+            ) {
+              effectiveCookSpeed = updatedSpeed;
+            }
+          }
           res = this.tryStartCooking({
             recipeId: fallbackId,
             unlockedRecipes,
             inventory,
-            cookSpeedMult,
+            cookSpeedMult: effectiveCookSpeed,
             sourceX: srcX,
             sourceY: srcY,
             onCookStarted: callbacks.onCookStarted,

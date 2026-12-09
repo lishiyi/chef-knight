@@ -84,6 +84,7 @@ export interface SnapshotBuildContext {
   readonly playerDamageVignetteTimerSec: number;
   readonly activeWeaponUnlockId: WeaponId | null;
   readonly criticCelebrateTimerSec: number;
+  readonly harvestRushReady: boolean;
   readonly harvestRushRemainingSec: number;
   readonly pressureLidActive: boolean;
   readonly layerBanner: UiNoticeSnapshot | null;
@@ -586,6 +587,7 @@ export function buildGameSnapshot(ctx: SnapshotBuildContext): ReadonlyGameSnapsh
       goblinServerCount: effectiveStats.goblinServerCount,
       queuedCustomers: cookingSystem.getCustomers().length,
       hasVipCustomer: cookingSystem.hasVipCustomer(),
+      harvestRushReady: ctx.harvestRushReady,
       harvestRushRemainingSec: Math.max(0, Number(ctx.harvestRushRemainingSec.toFixed(1))),
       pressureLidActive: ctx.pressureLidActive,
     },

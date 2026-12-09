@@ -183,6 +183,14 @@ const KITCHEN_OBSTACLES: readonly RectObstacle[] = [
   },
 ];
 
+const CAULDRON_STATION = KITCHEN_OBSTACLES.find((o) => o.id === 'station_cauldron');
+
+/** World-space anchor at the bottom-center of the kitchen cauldron for UI overlays (e.g. Harvest Rush button). */
+export const KITCHEN_CAULDRON_ANCHOR = {
+  x: CAULDRON_STATION ? CAULDRON_STATION.x + CAULDRON_STATION.width / 2 : 706,
+  bottomY: CAULDRON_STATION ? CAULDRON_STATION.y + CAULDRON_STATION.height : 562,
+} as const;
+
 export function getKitchenLayout(
   selectedBiomeId: BiomeId = 'fungal_foyer',
   unlockedBiomeCount: number = 1,

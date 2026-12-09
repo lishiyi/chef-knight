@@ -75,7 +75,19 @@ export interface ComputedStats {
   readonly goblinCookCount: number;
   readonly goblinServerCount: number;
   readonly pressureLidLevel: number;
+  readonly harvestRushLevel: number;
+  readonly harvestRushDurationSec: number;
   readonly unlockedSignatureSkills: readonly SignatureSkillId[];
+}
+
+/** Computes Harvest Rush duration in seconds for the given `bottom_harvest_rush` skill level (0 when locked). */
+export function computeHarvestRushDurationSec(level: number): number {
+  const lv = Math.max(0, Math.floor(level));
+  if (lv <= 0) return 0;
+  return (
+    SKILL_MECHANIC_CONSTANTS.harvestRushBaseDurationSec +
+    (lv - 1) * SKILL_MECHANIC_CONSTANTS.harvestRushDurationPerLevelSec
+  );
 }
 
 /** Returns the effective max level for a skill node (unified single-tree model; zero chapter hard-locks). */
@@ -87,7 +99,7 @@ export function getEffectiveMaxLevel(
   return node.maxLevel;
 }
 
-/** All 38 skill tree nodes are visible from the start (no hidden B4/B6 chapter walls). */
+/** All 39 skill tree nodes are visible from the start (no hidden B4/B6 chapter walls). */
 export function isSkillNodeVisible(
   node: SkillNodeDef,
   _lateUnlocked: boolean = true,
@@ -96,7 +108,7 @@ export function isSkillNodeVisible(
   return node.maxLevel > 0;
 }
 
-/** Sums invested skill levels clamped to each node's maxLevel across the active 38-node tree. */
+/** Sums invested skill levels clamped to each node's maxLevel across the active 39-node tree. */
 export function countTotalSkillLevels(skillLevels: Readonly<Record<string, number>>): number {
   let total = 0;
   for (const node of SKILL_TREE_NODES) {
@@ -197,7 +209,7 @@ export function areAllGrandSkillsMaxed(skillLevels: Readonly<Record<string, numb
   return countTotalSkillLevels(skillLevels) >= SKILL_ACHIEVEMENT_LEVEL_THRESHOLDS.grandGastronomist;
 }
 
-/** `Celestial Culinary God` achievement: every single node in the 38-node skill tree maxed (285/285). */
+/** `Celestial Culinary God` achievement: every single node in the 39-node skill tree maxed (293/293). */
 export function areAllCelestialSkillsMaxed(skillLevels: Readonly<Record<string, number>>): boolean {
   for (const node of SKILL_TREE_NODES) {
     if ((skillLevels[node.id] ?? 0) < node.maxLevel) {
@@ -254,6 +266,7 @@ export function computeEffectiveStats(
   let goblinCookLevel = 0;
   let goblinServerLevel = 0;
   let pressureLidLevel = 0;
+  let harvestRushLevel = 0;
   const unlockedSignatureSkills: SignatureSkillId[] = [];
 
   for (const node of SKILL_TREE_NODES) {
@@ -388,6 +401,9 @@ export function computeEffectiveStats(
       case 'pressure_lid_cook':
         pressureLidLevel += level;
         break;
+      case 'harvest_rush_duration':
+        harvestRushLevel += level;
+        break;
       default:
         break;
     }
@@ -463,6 +479,8 @@ export function computeEffectiveStats(
     goblinCookCount,
     goblinServerCount,
     pressureLidLevel,
+    harvestRushLevel,
+    harvestRushDurationSec: computeHarvestRushDurationSec(harvestRushLevel),
     unlockedSignatureSkills,
   };
 }

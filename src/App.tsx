@@ -1,11 +1,17 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CANVAS_HEIGHT, CANVAS_WIDTH } from '@/config/constants';
-import type { BiomeId, ControlMode, DungeonDifficulty } from '@/data';
+import { CANVAS_HEIGHT, CANVAS_WIDTH, KITCHEN_ARENA_SIZE } from '@/config/constants';
+import {
+  type BiomeId,
+  type ControlMode,
+  type DungeonDifficulty,
+  SKILL_MECHANIC_CONSTANTS,
+} from '@/data';
 import { isDebugModeEnabled } from '@/debug/debugGate';
 import {
   crashReporter,
   GameEngine,
   type GameSceneState,
+  KITCHEN_CAULDRON_ANCHOR,
   type ReadonlyGameSnapshot,
 } from '@/game/core';
 import { HUD } from '@/ui/HUD';
@@ -357,25 +363,71 @@ export function App() {
     void pwaInstall.triggerNativeInstall();
   }, [pwaInstall]);
 
+  const handleActivateHarvestRush = useCallback(() => {
+    engine.activateHarvestRush();
+  }, [engine]);
+
   const activeModal = snapshot.activeModal;
   const showInstallPrompt = !pwaInstall.isStandalone && !pwaInstall.dismissed;
   const backdropBg = snapshot.scene === 'kitchen' ? 'bg-[#1c1410]' : 'bg-[#141013]';
+  const showCauldronHarvestRushBtn =
+    snapshot.scene === 'kitchen' &&
+    activeModal === 'none' &&
+    snapshot.cooking.harvestRushReady &&
+    snapshot.cooking.harvestRushRemainingSec <= 0 &&
+    snapshot.effectiveStats.harvestRushDurationSec > 0;
+  const cauldronScreenX =
+    KITCHEN_CAULDRON_ANCHOR.x - (KITCHEN_ARENA_SIZE.width - logicalViewport.width) / 2;
+  const cauldronScreenY =
+    KITCHEN_CAULDRON_ANCHOR.bottomY + 10 - (KITCHEN_ARENA_SIZE.height - logicalViewport.height) / 2;
+  const cauldronBtnLeftPct = (cauldronScreenX / logicalViewport.width) * 100;
+  const cauldronBtnTopPct = (cauldronScreenY / logicalViewport.height) * 100;
+  const harvestRushCookBonusPct = Math.round(
+    SKILL_MECHANIC_CONSTANTS.harvestRushCookSpeedBonus * 100,
+  );
 
   return (
     <main
       className={`relative flex h-[100dvh] w-screen touch-none items-center justify-center overflow-hidden select-none ${backdropBg}`}
     >
-      <canvas
-        ref={canvasRef}
-        width={logicalViewport.width}
-        height={logicalViewport.height}
-        className={`max-h-full max-w-full cursor-crosshair touch-none ${
-          viewport.isTouchDevice ? '' : 'rounded-lg shadow-2xl'
-        }`}
-        style={{
-          aspectRatio: `${logicalViewport.width} / ${logicalViewport.height}`,
-        }}
-      />
+      <div className="relative flex max-h-full max-w-full items-center justify-center">
+        <canvas
+          ref={canvasRef}
+          width={logicalViewport.width}
+          height={logicalViewport.height}
+          className={`block max-h-[100dvh] max-w-[100vw] cursor-crosshair touch-none ${
+            viewport.isTouchDevice ? '' : 'rounded-lg shadow-2xl'
+          }`}
+          style={{
+            aspectRatio: `${logicalViewport.width} / ${logicalViewport.height}`,
+          }}
+        />
+        {showCauldronHarvestRushBtn && (
+          <button
+            type="button"
+            data-testid="cauldron-harvest-rush-btn"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              handleActivateHarvestRush();
+            }}
+            style={{
+              left: `${cauldronBtnLeftPct}%`,
+              top: `${cauldronBtnTopPct}%`,
+            }}
+            title={`点击立即开启凯旋旺火模式（大锅烹煮 +${harvestRushCookBonusPct}%）；亲自下锅烹煮首道菜也会自动触发`}
+            className={`pointer-events-auto absolute z-20 -translate-x-1/2 whitespace-nowrap rounded-full border-2 border-amber-300 bg-gradient-to-b from-orange-500 via-orange-600 to-amber-700 font-black text-amber-50 shadow-[0_0_16px_rgba(251,146,60,0.75),0_4px_10px_rgba(0,0,0,0.45)] transition hover:brightness-110 active:scale-95 ${
+              viewport.isCompactLandscape
+                ? 'px-2.5 py-0.5 text-[11px]'
+                : 'px-3.5 py-1 text-xs sm:text-sm'
+            }`}
+          >
+            {viewport.isCompactLandscape
+              ? `🔥 旺火 ${snapshot.effectiveStats.harvestRushDurationSec}s`
+              : `🔥 启用旺火 (${snapshot.effectiveStats.harvestRushDurationSec}s)`}
+          </button>
+        )}
+      </div>
 
       <HUD
         snapshot={snapshot}

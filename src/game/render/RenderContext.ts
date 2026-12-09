@@ -76,6 +76,7 @@ export interface KitchenRenderState {
   readonly flyingDishes?: readonly FlyingDishArc[];
   readonly flyingIngredients?: readonly FlyingIngredientArc[];
   readonly waiters?: readonly GoblinWaiterActor[];
+  readonly harvestRushActive?: boolean;
 }
 
 export interface SceneRenderPayload {

@@ -680,4 +680,63 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });
+
+  test('unlocks Triumphant Wok Flame skill, shows cauldron button after dungeon return, and activates Harvest Rush on click', async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    const pageErrors: string[] = [];
+    const consoleErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    await page.goto(DEBUG_URL);
+    await page.getByTestId('title-enter-btn').click();
+    await page.getByTestId('intro-comic-start-btn').click();
+
+    // Grant currencies via debug panel and purchase bottom_high_heat + bottom_harvest_rush Lv1
+    await page.keyboard.press('Backquote');
+    await expect(page.getByTestId('debug-panel')).toBeVisible();
+    await page.getByTestId('debug-grant-10b-gold').click();
+    await page.getByRole('button', { name: /\+200 🟢/ }).click();
+    await page.keyboard.press('Backquote');
+
+    await page.getByTestId('hud-skill-tree-btn').click();
+    await expect(page.getByTestId('skill-tree-modal')).toBeVisible();
+    await page.getByTestId('skill-view-stove').click();
+    await page.getByTestId('skill-fit-all').click();
+
+    await page.getByTestId('skill-node-bottom_high_heat').click();
+    await page.getByTestId('skill-inspector-upgrade-btn').click();
+    await page.getByTestId('skill-node-bottom_harvest_rush').click();
+    await page.getByTestId('skill-inspector-upgrade-btn').click();
+    await page.getByTestId('skill-tree-close-btn').click();
+
+    // Not armed before returning from a dungeon run
+    await expect(page.getByTestId('cauldron-harvest-rush-btn')).toHaveCount(0);
+    await expect(page.getByTestId('hud-harvest-rush-badge')).toHaveCount(0);
+
+    // Enter dungeon and return to kitchen -> Harvest Rush is armed (button below cauldron), NOT auto-started
+    await page.keyboard.press('Backquote');
+    await page.getByTestId('debug-biome-fungal_foyer').click();
+    await page.getByRole('button', { name: '⏹ 立即超时结算' }).click();
+    await page.keyboard.press('Backquote');
+    await expect(page.getByTestId('result-screen')).toBeVisible();
+    await page.getByRole('button', { name: /返回厨房/ }).click();
+
+    const cauldronBtn = page.getByTestId('cauldron-harvest-rush-btn');
+    await expect(cauldronBtn).toBeVisible();
+    await expect(page.getByTestId('hud-harvest-rush-badge')).toHaveCount(0);
+
+    // Click cauldron button -> button hides and HUD Harvest Rush countdown badge appears
+    await cauldronBtn.click();
+    await expect(cauldronBtn).toHaveCount(0);
+    await expect(page.getByTestId('hud-harvest-rush-badge')).toBeVisible();
+    await expect(page.getByTestId('hud-harvest-rush-badge')).toContainText('🔥 旺火');
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
 });
