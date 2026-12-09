@@ -311,7 +311,7 @@ export const KitchenHUD = memo(function KitchenHUD({
             <span
               data-testid="hud-harvest-rush-badge"
               title="凯旋旺火时刻：大锅烹煮 +50%"
-              className={`self-start rounded-xl border border-orange-400/90 bg-gradient-to-r from-orange-700/90 to-amber-600/85 font-mono font-black text-amber-50 shadow-sm ${
+              className={`animate-pulse self-start rounded-xl border border-amber-300 bg-gradient-to-r from-red-600/95 via-orange-600/95 to-amber-500/95 font-mono font-black text-amber-50 shadow-[0_0_16px_rgba(249,115,22,0.85)] ${
                 isCompactLandscape ? 'rounded-lg px-1.5 py-0.5 text-[10px]' : 'px-3 py-1 text-sm'
               }`}
             >

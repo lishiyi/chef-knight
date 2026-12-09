@@ -77,6 +77,8 @@ export interface KitchenRenderState {
   readonly flyingIngredients?: readonly FlyingIngredientArc[];
   readonly waiters?: readonly GoblinWaiterActor[];
   readonly harvestRushActive?: boolean;
+  /** Decaying 0..1 flare-up surge right after Harvest Rush ignites. */
+  readonly harvestRushSurge?: number;
 }
 
 export interface SceneRenderPayload {

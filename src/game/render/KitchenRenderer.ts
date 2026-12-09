@@ -564,40 +564,138 @@ export class KitchenRenderer {
 
     ctx.save();
 
-    // 0) Subtle pulsing warm hearth glow at cauldron base while Harvest Rush is active
+    // 0) Roaring multi-layered hearth blaze wrapping the cauldron while Harvest Rush is active
     if (kitchen.harvestRushActive) {
-      const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 6.5);
+      const surge = Math.max(0, Math.min(1, kitchen.harvestRushSurge ?? 0));
+      const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 9.5);
+      const fastFlicker = 0.5 + 0.5 * Math.sin(elapsedSec * 17.3);
+      const hearthY = cauldron.y + cauldron.height - 6;
+      const heightBoost = 1 + surge * 0.58;
+
+      // 0a) Wide additive firelight bloom + hot golden core pool at the cauldron hearth
       const fireGlow = this.h.getGlowSprite('251,146,60');
       if (fireGlow) {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = 0.22 + pulse * 0.1;
-        const glowW = cauldron.width * (1.16 + pulse * 0.06);
-        const glowH = 74 + pulse * 10;
+        ctx.globalAlpha = Math.min(0.88, 0.44 + pulse * 0.16 + surge * 0.28);
+        const glowW = cauldron.width * (1.65 + pulse * 0.14 + surge * 0.45);
+        const glowH = 112 + pulse * 18 + surge * 38;
         ctx.drawImage(
           fireGlow,
           cx - glowW / 2,
-          cauldron.y + cauldron.height - glowH * 0.62,
+          cauldron.y + cauldron.height - glowH * 0.68,
           glowW,
           glowH,
         );
         ctx.restore();
       }
+      const coreGlow = this.h.getGlowSprite('254,240,138');
+      if (coreGlow) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = Math.min(0.75, 0.32 + fastFlicker * 0.14 + surge * 0.25);
+        const coreW = cauldron.width * (1.02 + fastFlicker * 0.08 + surge * 0.26);
+        const coreH = 66 + fastFlicker * 10 + surge * 22;
+        ctx.drawImage(coreGlow, cx - coreW / 2, hearthY - coreH * 0.62, coreW, coreH);
+        ctx.restore();
+      }
+
+      // 0b) Double pulsing fiery heat ring on the stone floor beneath the hearth
       ctx.save();
-      ctx.strokeStyle = `rgba(253, 186, 116, ${(0.32 + pulse * 0.18).toFixed(2)})`;
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = `rgba(249, 115, 22, ${(0.52 + pulse * 0.24 + surge * 0.2).toFixed(2)})`;
+      ctx.lineWidth = 3.2 + surge * 1.6;
       ctx.beginPath();
       ctx.ellipse(
         cx,
-        cauldron.y + cauldron.height - 6,
-        cauldron.width * 0.38 + pulse * 3,
-        10 + pulse * 1.5,
+        hearthY + 1,
+        cauldron.width * (0.46 + surge * 0.08) + pulse * 5,
+        13 + pulse * 2.5 + surge * 3,
+        0,
+        0,
+        Math.PI * 2,
+      );
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(254, 240, 138, ${(0.42 + fastFlicker * 0.24).toFixed(2)})`;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.ellipse(
+        cx,
+        hearthY,
+        cauldron.width * 0.34 + fastFlicker * 3,
+        8.5 + fastFlicker * 1.5,
         0,
         0,
         Math.PI * 2,
       );
       ctx.stroke();
       ctx.restore();
+
+      // 0c) Layered roaring flame tongues licking up the cauldron flanks and hearth bed
+      // Side tongues reach high along the iron pot sides; center tongues stay below the dish plaque.
+      const flameSpecs: readonly {
+        offsetX: number;
+        baseOffsetY: number;
+        w: number;
+        h: number;
+        freq: number;
+        phase: number;
+        outwardLean: number;
+      }[] = [
+        { offsetX: -0.45, baseOffsetY: -6, w: 28, h: 66, freq: 11.2, phase: 0.4, outwardLean: -10 },
+        { offsetX: -0.34, baseOffsetY: -2, w: 30, h: 56, freq: 13.4, phase: 1.7, outwardLean: -6 },
+        { offsetX: -0.19, baseOffsetY: 1, w: 26, h: 38, freq: 14.8, phase: 2.9, outwardLean: -3 },
+        { offsetX: 0, baseOffsetY: 2, w: 30, h: 34, freq: 12.6, phase: 4.1, outwardLean: 0 },
+        { offsetX: 0.19, baseOffsetY: 1, w: 26, h: 38, freq: 15.1, phase: 5.2, outwardLean: 3 },
+        { offsetX: 0.34, baseOffsetY: -2, w: 30, h: 56, freq: 13.0, phase: 0.9, outwardLean: 6 },
+        { offsetX: 0.45, baseOffsetY: -6, w: 28, h: 66, freq: 11.6, phase: 3.3, outwardLean: 10 },
+      ];
+
+      ctx.save();
+      // Pass 1: Outer deep orange-red flames
+      for (const spec of flameSpecs) {
+        const wave = Math.sin(elapsedSec * spec.freq + spec.phase);
+        const wave2 = Math.cos(elapsedSec * (spec.freq * 0.63) + spec.phase * 1.4);
+        const fx = cx + spec.offsetX * cauldron.width;
+        const fy = hearthY + spec.baseOffsetY;
+        const fh = spec.h * (0.86 + 0.24 * (0.5 + 0.5 * wave)) * heightBoost;
+        const fw = spec.w * (0.92 + 0.14 * (0.5 + 0.5 * wave2)) * (1 + surge * 0.18);
+        const lean = spec.outwardLean + wave2 * 6.5;
+        this.drawFlameTongue(ctx, fx, fy, fw, fh, lean, 'rgba(234, 88, 12, 0.88)');
+      }
+      // Pass 2: Mid vivid amber-orange licking flames
+      ctx.globalCompositeOperation = 'lighter';
+      for (const spec of flameSpecs) {
+        const wave = Math.sin(elapsedSec * (spec.freq * 1.18) + spec.phase + 0.8);
+        const wave2 = Math.sin(elapsedSec * (spec.freq * 0.77) + spec.phase * 1.9);
+        const fx = cx + spec.offsetX * cauldron.width * 0.96;
+        const fy = hearthY + spec.baseOffsetY + 1;
+        const fh = spec.h * 0.72 * (0.82 + 0.28 * (0.5 + 0.5 * wave)) * heightBoost;
+        const fw = spec.w * 0.72 * (0.9 + 0.16 * (0.5 + 0.5 * wave2));
+        const lean = spec.outwardLean * 0.7 + wave2 * 5;
+        this.drawFlameTongue(ctx, fx, fy, fw, fh, lean, 'rgba(251, 146, 60, 0.76)');
+      }
+      // Pass 3: Bright yellow-white incandescent hearth core
+      for (const spec of flameSpecs) {
+        const wave = Math.sin(elapsedSec * (spec.freq * 1.35) + spec.phase + 1.6);
+        const fx = cx + spec.offsetX * cauldron.width * 0.88;
+        const fy = hearthY + spec.baseOffsetY + 2;
+        const fh = spec.h * 0.42 * (0.8 + 0.3 * (0.5 + 0.5 * wave)) * (1 + surge * 0.4);
+        const fw = spec.w * 0.44;
+        const lean = spec.outwardLean * 0.4 + wave * 3;
+        this.drawFlameTongue(ctx, fx, fy, fw, fh, lean, 'rgba(254, 240, 138, 0.85)');
+      }
+      ctx.restore();
+
+      // 0d) Rolling-boil golden heat shimmer at the cauldron mouth rim
+      if (coreGlow) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.22 + pulse * 0.1 + surge * 0.18;
+        const rimW = cauldron.width * (0.78 + pulse * 0.06);
+        const rimH = 26 + pulse * 6;
+        ctx.drawImage(coreGlow, cx - rimW / 2, cauldron.y + 12, rimW, rimH);
+        ctx.restore();
+      }
     }
 
     // 1) Render active dish emblem inside the cauldron's front iron plaque (matches steam_kitchen.jpg!)
@@ -613,15 +711,13 @@ export class KitchenRenderer {
       const by = cauldron.y + cauldron.height - 20;
       ctx.fillStyle = '#1b1416';
       this.h.fillRoundedRect(ctx, bx, by, barW, barH, 5);
-      ctx.fillStyle = '#f59e0b';
-      this.h.fillRoundedRect(
-        ctx,
-        bx + 2,
-        by + 2,
-        Math.max(4, (barW - 4) * kitchen.progressRatio),
-        barH - 4,
-        3,
-      );
+      const fillW = Math.max(4, (barW - 4) * kitchen.progressRatio);
+      ctx.fillStyle = kitchen.harvestRushActive ? '#fbbf24' : '#f59e0b';
+      this.h.fillRoundedRect(ctx, bx + 2, by + 2, fillW, barH - 4, 3);
+      if (kitchen.harvestRushActive) {
+        ctx.fillStyle = 'rgba(254, 249, 195, 0.72)';
+        this.h.fillRoundedRect(ctx, bx + 2, by + 2, fillW, Math.max(2, (barH - 4) * 0.42), 2);
+      }
     }
 
     // 3) Official crisp white floating Speech-Bubble Ingredient Indicator above the boiling water!
@@ -1178,58 +1274,74 @@ export class KitchenRenderer {
     const h = layout.height;
     ctx.save();
 
-    // 1) Gentle rising embers above the 3 painted wall torches
+    // 1) Rising embers above the 3 painted wall torches (flare taller during Harvest Rush)
+    const rushActive = Boolean(kitchen.harvestRushActive);
+    const rushSurge = Math.max(0, Math.min(1, kitchen.harvestRushSurge ?? 0));
     const torches: readonly [number, number][] = [
       [0.05, 0.37],
       [0.405, 0.37],
       [0.88, 0.37],
     ];
+    const torchEmberCount = rushActive ? 5 : 3;
     for (let t = 0; t < torches.length; t += 1) {
       const [nx, ny] = torches[t]!;
       const tx = w * nx;
       const ty = h * ny;
-      for (let k = 0; k < 3; k += 1) {
-        const cycle = (elapsedSec * 0.52 + t * 0.31 + k * 0.33) % 1;
-        const ex = tx + Math.sin(elapsedSec * 2.8 + t * 3 + k * 2) * 8;
-        const ey = ty - cycle * 42;
-        ctx.globalAlpha = Math.sin(cycle * Math.PI) * 0.72;
-        ctx.fillStyle = k === 0 ? '#fef08a' : '#fb923c';
+      for (let k = 0; k < torchEmberCount; k += 1) {
+        const cycle =
+          (elapsedSec * (rushActive ? 0.72 : 0.52) + t * 0.31 + k / torchEmberCount) % 1;
+        const ex = tx + Math.sin(elapsedSec * 2.8 + t * 3 + k * 2) * (rushActive ? 11 : 8);
+        const ey = ty - cycle * (rushActive ? 58 : 42);
+        ctx.globalAlpha = Math.sin(cycle * Math.PI) * (rushActive ? 0.85 : 0.72);
+        ctx.fillStyle = k % 2 === 0 ? '#fef08a' : '#fb923c';
         ctx.beginPath();
-        ctx.arc(ex, ey, 1.8 - cycle * 0.9, 0, Math.PI * 2);
+        ctx.arc(ex, ey, (rushActive ? 2.2 : 1.8) - cycle * 0.9, 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
-    // 2) Rising aromatic steam wisps above the Campfire Cauldron (+ subtle rising embers during Harvest Rush)
+    // 2) Rising aromatic steam wisps above the Campfire Cauldron (+ roaring ember shower during Harvest Rush)
     const cauldron = layout.obstacles.find((o) => o.id === 'station_cauldron');
     if (cauldron) {
       const cx = cauldron.x + cauldron.width * 0.5;
       const cy = cauldron.y + 18;
-      const wispCount = kitchen.isCooking ? 5 : 3;
+      const wispCount = rushActive ? 8 : kitchen.isCooking ? 5 : 3;
+      const wispSpeed = rushActive ? 0.88 : kitchen.isCooking ? 0.58 : 0.34;
       for (let i = 0; i < wispCount; i += 1) {
-        const cycle = (elapsedSec * (kitchen.isCooking ? 0.58 : 0.34) + i / wispCount) % 1;
-        const wx = cx + Math.sin(elapsedSec * 2.1 + i * 1.9) * 14;
-        const wy = cy - cycle * 56;
-        const wr = 5 + cycle * 9;
-        ctx.globalAlpha = Math.sin(cycle * Math.PI) * (kitchen.isCooking ? 0.24 : 0.14);
-        ctx.fillStyle = kitchen.harvestRushActive ? '#fed7aa' : '#fef3c7';
+        const cycle = (elapsedSec * wispSpeed + i / wispCount) % 1;
+        const wx =
+          cx + Math.sin(elapsedSec * (rushActive ? 3.2 : 2.1) + i * 1.9) * (rushActive ? 22 : 14);
+        const wy = cy - cycle * (rushActive ? 82 : 56);
+        const wr = (rushActive ? 6.5 : 5) + cycle * (rushActive ? 12 : 9);
+        ctx.globalAlpha =
+          Math.sin(cycle * Math.PI) * (rushActive ? 0.3 : kitchen.isCooking ? 0.24 : 0.14);
+        ctx.fillStyle = rushActive ? (i % 2 === 0 ? '#fde68a' : '#fed7aa') : '#fef3c7';
         ctx.beginPath();
         ctx.arc(wx, wy, wr, 0, Math.PI * 2);
         ctx.fill();
       }
-      if (kitchen.harvestRushActive) {
-        const hearthY = cauldron.y + cauldron.height - 14;
-        for (let k = 0; k < 5; k += 1) {
-          const cycle = (elapsedSec * 0.78 + k * 0.2) % 1;
-          const spread = (k - 2) * 26;
-          const ex = cx + spread + Math.sin(elapsedSec * 3.8 + k * 2.1) * 9;
-          const ey = hearthY - cycle * (cauldron.height * 0.85);
-          ctx.globalAlpha = Math.sin(cycle * Math.PI) * 0.72;
-          ctx.fillStyle = k % 2 === 0 ? '#fde047' : '#fb923c';
+      if (rushActive) {
+        const hearthY = cauldron.y + cauldron.height - 12;
+        const emberCount = 18;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (let k = 0; k < emberCount; k += 1) {
+          const speed = 0.85 + (k % 4) * 0.22 + rushSurge * 0.35;
+          const cycle = (elapsedSec * speed + k / emberCount) % 1;
+          const normSpread = ((k * 0.6180339) % 1) * 2 - 1; // deterministic golden-ratio spread [-1, 1]
+          const spread = normSpread * (cauldron.width * 0.52);
+          const sway = Math.sin(elapsedSec * (4.4 + (k % 3) * 1.3) + k * 2.1) * (10 + cycle * 10);
+          const ex = cx + spread + sway;
+          const riseDist = cauldron.height * (1.28 + (k % 3) * 0.18 + rushSurge * 0.35);
+          const ey = hearthY - cycle * riseDist;
+          const r = (3.4 - (k % 3) * 0.55) * (1 - cycle * 0.55);
+          ctx.globalAlpha = Math.sin(cycle * Math.PI) * (0.85 + rushSurge * 0.15);
+          ctx.fillStyle = k % 3 === 0 ? '#fef08a' : k % 3 === 1 ? '#fb923c' : '#f97316';
           ctx.beginPath();
-          ctx.arc(ex, ey, 2.3 - cycle * 1.1, 0, Math.PI * 2);
+          ctx.arc(ex, ey, Math.max(0.8, r), 0, Math.PI * 2);
           ctx.fill();
         }
+        ctx.restore();
       }
     }
 
@@ -1251,5 +1363,42 @@ export class KitchenRenderer {
     }
 
     ctx.restore();
+  }
+
+  /** Renders a smooth organic hand-painted licking flame tongue anchored at (x, baseY). */
+  private drawFlameTongue(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    baseY: number,
+    width: number,
+    height: number,
+    lean: number,
+    color: string,
+  ): void {
+    const halfW = width * 0.5;
+    const tipX = x + lean;
+    const tipY = baseY - height;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x - halfW, baseY);
+    ctx.bezierCurveTo(
+      x - halfW * 1.08,
+      baseY - height * 0.42,
+      tipX - halfW * 0.48,
+      baseY - height * 0.72,
+      tipX,
+      tipY,
+    );
+    ctx.bezierCurveTo(
+      tipX + halfW * 0.48,
+      baseY - height * 0.72,
+      x + halfW * 1.08,
+      baseY - height * 0.42,
+      x + halfW,
+      baseY,
+    );
+    ctx.quadraticCurveTo(x, baseY + width * 0.22, x - halfW, baseY);
+    ctx.closePath();
+    ctx.fill();
   }
 }

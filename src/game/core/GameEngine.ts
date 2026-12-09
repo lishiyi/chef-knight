@@ -186,6 +186,8 @@ export class GameEngine {
   private criticCelebrateTimerSec = 0;
   private harvestRushReady = false;
   private harvestRushRemainingSec = 0;
+  private harvestRushSurgeSec = 0;
+  private harvestRushEmberTimerSec = 0;
   private layerBanner: UiNoticeSnapshot | null = null;
   private layerBannerTimerSec = 0;
   private layerBannerSeq = 0;
@@ -755,6 +757,8 @@ export class GameEngine {
     this.layerBannerTimerSec = 0;
     this.harvestRushReady = false;
     this.harvestRushRemainingSec = 0;
+    this.harvestRushSurgeSec = 0;
+    this.harvestRushEmberTimerSec = 0;
     this.cauldronSteamTimerSec = 0;
     this.lastLowTimeTickInt = -1;
     this.accumulatorSec = 0;
@@ -830,10 +834,14 @@ export class GameEngine {
       if (target === 'title') {
         this.harvestRushReady = false;
         this.harvestRushRemainingSec = 0;
+        this.harvestRushSurgeSec = 0;
+        this.harvestRushEmberTimerSec = 0;
       }
       if (target === 'kitchen' && (prevScene === 'dungeon' || prevScene === 'result')) {
         this.cookingSystem.markReturnedFromDungeon(this.effectiveStats.vipMaxPerDayBonus);
         this.harvestRushRemainingSec = 0;
+        this.harvestRushSurgeSec = 0;
+        this.harvestRushEmberTimerSec = 0;
         const rushDurationSec = this.effectiveStats.harvestRushDurationSec;
         if (rushDurationSec > 0) {
           this.harvestRushReady = true;
@@ -1321,29 +1329,80 @@ export class GameEngine {
 
     this.harvestRushReady = false;
     this.harvestRushRemainingSec = durationSec;
+    this.harvestRushSurgeSec = 0.75;
+    this.harvestRushEmberTimerSec = 0.08;
     this.sound.play('upgrade');
+    this.renderer.camera.triggerShake(4.2, 0.22);
     const cookPct = Math.round(SKILL_MECHANIC_CONSTANTS.harvestRushCookSpeedBonus * 100);
     this.showNotice(`🔥 旺火模式开启 (${durationSec}s)！大锅烹煮 +${cookPct}%`);
 
     const cauldron = this.activeLayout.obstacles.find((o) => o.id === 'station_cauldron');
     if (cauldron) {
       const cx = cauldron.x + cauldron.width / 2;
+      const hearthY = cauldron.y + cauldron.height - 20;
+      // Expanding fiery shockwave rings on ignition
       this.renderer.effects.spawnBurst({
         x: cx,
-        y: cauldron.y + cauldron.height - 26,
-        color: '#fb923c',
-        count: 14,
-        speed: 110,
-        size: 4.2,
-        lifeSec: 0.45,
+        y: hearthY,
+        color: '#f97316',
+        size: 76,
+        lifeSec: 0.38,
+        shape: 'ring',
+        additive: true,
+      });
+      this.renderer.effects.spawnBurst({
+        x: cx,
+        y: hearthY - 4,
+        color: '#fef08a',
+        size: 46,
+        lifeSec: 0.26,
+        shape: 'ring',
+        additive: true,
+      });
+      // Upward-surging blaze sparks & hot golden core embers
+      this.renderer.effects.spawnBurst({
+        x: cx,
+        y: hearthY,
+        color: '#f97316',
+        count: 22,
+        speed: 165,
+        size: 5.2,
+        lifeSec: 0.62,
+        gravity: -220,
         shape: 'spark',
+        additive: true,
+      });
+      this.renderer.effects.spawnBurst({
+        x: cx,
+        y: hearthY - 6,
+        color: '#fef08a',
+        count: 14,
+        speed: 125,
+        size: 3.6,
+        lifeSec: 0.48,
+        gravity: -260,
+        shape: 'spark',
+        additive: true,
+      });
+      // Warm billowing fire puffs rising around the cauldron
+      this.renderer.effects.spawnBurst({
+        x: cx,
+        y: hearthY - 10,
+        color: '#fb923c',
+        count: 10,
+        speed: 78,
+        size: 9,
+        lifeSec: 0.52,
+        gravity: -180,
+        shape: 'steam',
+        additive: true,
       });
       this.renderer.effects.spawnFloatingText({
         x: cx,
         y: cauldron.y - 16,
         text: `🔥 旺火开启 (${durationSec}s)`,
-        color: '#fed7aa',
-        durationSec: 1.0,
+        color: '#fde047',
+        durationSec: 1.15,
       });
     }
 
@@ -2611,11 +2670,34 @@ export class GameEngine {
         : counterZone
           ? counterZone.y + counterZone.height * 0.68
           : 488;
+      if (this.harvestRushSurgeSec > 0) {
+        this.harvestRushSurgeSec = Math.max(0, this.harvestRushSurgeSec - dtSec);
+      }
       if (this.harvestRushRemainingSec > 0) {
         const prevWhole = Math.ceil(this.harvestRushRemainingSec);
         this.harvestRushRemainingSec = Math.max(0, this.harvestRushRemainingSec - dtSec);
         if (Math.ceil(this.harvestRushRemainingSec) !== prevWhole) {
           this.markSnapshotDirty();
+        }
+        this.harvestRushEmberTimerSec -= dtSec;
+        if (this.harvestRushEmberTimerSec <= 0) {
+          this.harvestRushEmberTimerSec = 0.16;
+          const cauldron = this.activeLayout.obstacles.find((o) => o.id === 'station_cauldron');
+          if (cauldron) {
+            const spreadX = (Math.random() - 0.5) * cauldron.width * 0.78;
+            this.renderer.effects.spawnBurst({
+              x: cauldron.x + cauldron.width * 0.5 + spreadX,
+              y: cauldron.y + cauldron.height - 18,
+              color: Math.random() < 0.45 ? '#fef08a' : '#f97316',
+              count: 2,
+              speed: 55,
+              size: 3.2,
+              lifeSec: 0.52,
+              gravity: -195,
+              shape: 'spark',
+              additive: true,
+            });
+          }
         }
       }
 
@@ -3469,6 +3551,8 @@ export class GameEngine {
         flyingIngredients: this.cookingSystem.getFlyingIngredients(),
         waiters: this.cookingSystem.getWaiters(),
         harvestRushActive: this.harvestRushRemainingSec > 0,
+        harvestRushSurge:
+          this.harvestRushSurgeSec > 0 ? Math.min(1, this.harvestRushSurgeSec / 0.75) : 0,
       },
       nearbyInteractable: this.movementSystem.getNearbyInteractable(),
       walkTarget: this.kitchenWalkTarget

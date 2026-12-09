@@ -933,6 +933,9 @@ export class CanvasRenderer {
     ctx.globalCompositeOperation = 'lighter';
 
     if (scene === 'kitchen') {
+      const rushActive = Boolean(payload.kitchenState.harvestRushActive);
+      const rushSurge = Math.max(0, Math.min(1, payload.kitchenState.harvestRushSurge ?? 0));
+
       // Three painted wall torches in kitchen_bg.webp
       const kitchenTorches: readonly [number, number][] = [
         [0.05, 0.39],
@@ -944,13 +947,15 @@ export class CanvasRenderer {
         const flicker =
           Math.sin(elapsedSec * 7.3 + i * 2.1) * 0.06 +
           Math.sin(elapsedSec * 16.7 + i * 1.3) * 0.03;
+        const torchRadius = (isHigh ? 145 : 115) * (rushActive ? 1.18 + rushSurge * 0.14 : 1);
+        const torchAlpha = 0.26 + flicker + (rushActive ? 0.08 + rushSurge * 0.08 : 0);
         this.drawGlowAt(
           ctx,
           '255,168,76',
           w * nx,
           h * ny,
-          (isHigh ? 145 : 115) * (1 + flicker * 0.5),
-          0.26 + flicker,
+          torchRadius * (1 + flicker * 0.5),
+          torchAlpha,
         );
       }
 
@@ -958,15 +963,31 @@ export class CanvasRenderer {
       const cauldron = layout.obstacles.find((o) => o.id === 'station_cauldron');
       if (cauldron) {
         const cookingBoost = payload.kitchenState.isCooking ? 0.14 : 0;
-        const f = Math.sin(elapsedSec * 9.1) * 0.05;
-        this.drawGlowAt(
-          ctx,
-          '251,146,60',
-          cauldron.x + cauldron.width * 0.5,
-          cauldron.y + cauldron.height * 0.65,
-          155,
-          0.24 + cookingBoost + f,
-        );
+        const cx = cauldron.x + cauldron.width * 0.5;
+        const cy = cauldron.y + cauldron.height * 0.65;
+        if (rushActive) {
+          const roarFlicker =
+            Math.sin(elapsedSec * 11.5) * 0.06 + Math.sin(elapsedSec * 21.3) * 0.04;
+          this.drawGlowAt(
+            ctx,
+            '249,115,22',
+            cx,
+            cy + 8,
+            (isHigh ? 290 : 235) + rushSurge * 75 + roarFlicker * 90,
+            Math.min(0.82, 0.46 + cookingBoost * 0.5 + roarFlicker + rushSurge * 0.24),
+          );
+          this.drawGlowAt(
+            ctx,
+            '254,215,102',
+            cx,
+            cauldron.y + cauldron.height * 0.78,
+            150 + rushSurge * 40 + roarFlicker * 45,
+            Math.min(0.68, 0.3 + roarFlicker * 0.8 + rushSurge * 0.22),
+          );
+        } else {
+          const f = Math.sin(elapsedSec * 9.1) * 0.05;
+          this.drawGlowAt(ctx, '251,146,60', cx, cy, 155, 0.24 + cookingBoost + f);
+        }
       }
       const arch = layout.interactables.find((z) => z.kind === 'dungeon_portal');
       if (arch) {
@@ -1063,6 +1084,16 @@ export class CanvasRenderer {
 
     if (overlay) {
       ctx.drawImage(overlay, 0, 0, this.viewWidth, this.viewHeight);
+    }
+
+    if (scene === 'kitchen' && payload.kitchenState.harvestRushActive) {
+      const surge = Math.max(0, Math.min(1, payload.kitchenState.harvestRushSurge ?? 0));
+      const pulse = 0.5 + 0.5 * Math.sin(payload.elapsedSec * 7.5);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = `rgba(251, 146, 60, ${(0.045 + pulse * 0.025 + surge * 0.1).toFixed(3)})`;
+      ctx.fillRect(0, 0, this.viewWidth, this.viewHeight);
+      ctx.restore();
     }
   }
 
