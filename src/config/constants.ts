@@ -56,7 +56,7 @@ export const ELITE_ENEMY_CONFIG = {
   ingredientBurstCount: 2,
   killQuotaValue: 2,
   bonusSpiceBags: 1,
-  bonusSpiceChance: 0.7,
+  bonusSpiceChance: 0.65,
   bonusGreenGemsBase: 1,
   bonusGreenGemsLate: 2,
   bonusGreenGemsLateMinBiomeOrder: 7,
@@ -73,7 +73,7 @@ export const MAX_NORMAL_ENEMY_DROP_CHANCE = 0.8;
 /** Base probability for a regular defeated monster to drop a dungeon Spice Bag (disabled). */
 export const BASE_ENEMY_SPICE_DROP_CHANCE = 0;
 /** Per-layer probability to spawn 1 loose Seasoning Bag on the dungeon floor. */
-export const BASE_LAYER_FLOOR_SPICE_CHANCE = 0.35;
+export const BASE_LAYER_FLOOR_SPICE_CHANCE = 0.33;
 
 /** Ember Charcoal & Kitchen Rush fuel tuning (single source of truth). */
 export const EMBER_CHARCOAL_CONFIG = {

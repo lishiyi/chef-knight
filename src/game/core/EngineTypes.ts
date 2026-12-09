@@ -50,7 +50,7 @@ export const SIDE_ROOM_COUNT_THRESHOLDS = [0.5, 0.84, 0.95, 1.0] as const;
 export const ROOM_FIRST_VISIT_BONUS_TIERS_SEC = [4, 3, 2, 1] as const;
 export const ROOM_FIRST_VISIT_BONUS_SEC = ROOM_FIRST_VISIT_BONUS_TIERS_SEC[0];
 /** Probability that a Treasure side chamber spawns a collectible floor Seasoning Bag. */
-export const TREASURE_ROOM_SPICE_CHANCE = 0.5;
+export const TREASURE_ROOM_SPICE_CHANCE = 0.45;
 /** Instant HP restored upon clearing a Warm Soup Sanctuary (2 Chef Hats). */
 export const SANCTUARY_HEAL_HP = 50;
 /** Maximum run shield charges attainable from Warm Soup Sanctuary rewards. */
