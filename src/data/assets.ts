@@ -208,9 +208,9 @@ export const BGM_TRACKS: Readonly<Record<BgmTrackSpec['key'], BgmTrackSpec>> = {
   kitchen: {
     key: 'kitchen',
     url: assetUrl('audio/bgm_kitchen.mp3'),
-    loopDurationSec: 128 * (60 / 108),
-    beats: 128,
-    entryBeats: [0, 32, 64, 96],
+    loopDurationSec: 96.3797,
+    beats: 164,
+    entryBeats: [0, 16, 112, 136],
   },
   fungal: {
     key: 'fungal',
