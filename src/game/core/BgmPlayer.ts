@@ -36,18 +36,18 @@ export const ROOM_ACOUSTICS_PROFILES: Readonly<Record<DungeonRoomAcoustics, Room
       ambientBed: 'none',
     },
     sanctuary: {
-      lowpassHz: 2400,
+      lowpassHz: 20000,
       highpassHz: 20,
-      reverbSend: 0.08,
-      roomGain: 0.94,
-      ambientBed: 'sanctuary_warm',
+      reverbSend: 0.03,
+      roomGain: 1.0,
+      ambientBed: 'none',
     },
     sanctuary_cleared: {
-      lowpassHz: 9500,
+      lowpassHz: 20000,
       highpassHz: 20,
-      reverbSend: 0.06,
-      roomGain: 0.98,
-      ambientBed: 'sanctuary_light',
+      reverbSend: 0.03,
+      roomGain: 1.0,
+      ambientBed: 'none',
     },
     treasure: {
       lowpassHz: 14000,
@@ -71,6 +71,17 @@ export const ROOM_ACOUSTICS_PROFILES: Readonly<Record<DungeonRoomAcoustics, Room
       ambientBed: 'none',
     },
   };
+
+export const MENU_BGM_FOCUS_PROFILE = {
+  lowpassHz: 20000,
+  highpassHz: 20,
+  gain: 0.55,
+  titleLowpassHz: 1750,
+  titleGain: 0.42,
+  resultLowpassHz: 1350,
+  resultGain: 0.35,
+  timeConstSec: 0.08,
+} as const;
 
 export const KITCHEN_BREATHING_CONFIG = {
   shortLoopCyclesBeforePause: 2,
@@ -945,15 +956,19 @@ export class BgmPlayer {
     let timeConst = 0.06;
 
     if (this.bgmMode === 'title') {
-      targetFreq = this.bgmMuffled ? 1050 : 1750;
-      targetGain = this.bgmMuffled ? 0.42 : 0.58;
+      targetFreq = this.bgmMuffled ? MENU_BGM_FOCUS_PROFILE.titleLowpassHz : 1750;
+      targetGain = this.bgmMuffled ? MENU_BGM_FOCUS_PROFILE.titleGain : 0.58;
+      if (this.bgmMuffled) timeConst = MENU_BGM_FOCUS_PROFILE.timeConstSec;
     } else if (this.bgmMode === 'result') {
-      targetFreq = this.bgmMuffled ? 950 : 1350;
-      targetGain = this.bgmMuffled ? 0.35 : 0.44;
+      targetFreq = this.bgmMuffled ? MENU_BGM_FOCUS_PROFILE.resultLowpassHz : 1350;
+      targetGain = this.bgmMuffled ? MENU_BGM_FOCUS_PROFILE.resultGain : 0.44;
+      if (this.bgmMuffled) timeConst = MENU_BGM_FOCUS_PROFILE.timeConstSec;
     } else if (this.bgmMuffled) {
-      // Pause/modal muffle always takes precedence over room acoustics
-      targetFreq = 1100;
-      targetGain = 0.55;
+      // Pause/modal attenuation lowers volume cleanly without muffling highs
+      targetFreq = MENU_BGM_FOCUS_PROFILE.lowpassHz;
+      targetHighpass = MENU_BGM_FOCUS_PROFILE.highpassHz;
+      targetGain = MENU_BGM_FOCUS_PROFILE.gain;
+      timeConst = MENU_BGM_FOCUS_PROFILE.timeConstSec;
     } else if (this.bgmMode === 'dungeon') {
       const profile = ROOM_ACOUSTICS_PROFILES[this.getEffectiveRoomAcoustics()];
       targetFreq = profile.lowpassHz;

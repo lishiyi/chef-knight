@@ -8,9 +8,9 @@ import {
   computeBgmHalfBeatSec,
   type DungeonRoomAcoustics,
   KITCHEN_BREATHING_CONFIG,
+  MENU_BGM_FOCUS_PROFILE,
   ROOM_ACOUSTICS_PROFILES,
   ROOM_ACOUSTICS_TIME_CONST_SEC,
-  SANCTUARY_AMBIENT_TICK_MS,
 } from './BgmPlayer';
 import { SoundManager } from './SoundManager';
 
@@ -288,17 +288,20 @@ describe('BGM Beat Config, Duration-Budget LRU, Room Acoustics & Kitchen Breathi
       }
     }
 
-    // Pause/modal muffle takes precedence over room acoustics, and unmuffling restores the active room
-    player.setRoomAcoustics('sanctuary');
+    // Sanctuary keeps hub BGM completely unchanged (no lowpass muffle, gain drop, reverb shift, or ambient bed)
+    expect(ROOM_ACOUSTICS_PROFILES.sanctuary).toEqual(ROOM_ACOUSTICS_PROFILES.hub);
+    expect(ROOM_ACOUSTICS_PROFILES.sanctuary_cleared).toEqual(ROOM_ACOUSTICS_PROFILES.hub);
+
+    // Pause/modal attenuation lowers gain cleanly without lowpass muffling, and restores active room on close
+    player.setRoomAcoustics('treasure');
     player.setBgmMuffled(true);
-    expect(mockNodes.bgmFocusFilter.frequency.value).toBeLessThan(
-      ROOM_ACOUSTICS_PROFILES.sanctuary.lowpassHz,
-    );
+    expect(mockNodes.bgmFocusFilter.frequency.value).toBe(MENU_BGM_FOCUS_PROFILE.lowpassHz);
+    expect(mockNodes.bgmFocusGain.gain.value).toBe(MENU_BGM_FOCUS_PROFILE.gain);
     player.setBgmMuffled(false);
     expect(mockNodes.bgmFocusFilter.frequency.value).toBe(
-      ROOM_ACOUSTICS_PROFILES.sanctuary.lowpassHz,
+      ROOM_ACOUSTICS_PROFILES.treasure.lowpassHz,
     );
-    expect(mockNodes.bgmFocusGain.gain.value).toBe(ROOM_ACOUSTICS_PROFILES.sanctuary.roomGain);
+    expect(mockNodes.bgmFocusGain.gain.value).toBe(ROOM_ACOUSTICS_PROFILES.treasure.roomGain);
 
     // Boss encounter overrides room acoustics back to crisp 'hub', and leaving Boss restores it
     player.setRoomAcoustics('treasure');
@@ -379,10 +382,9 @@ describe('BGM Beat Config, Duration-Budget LRU, Room Acoustics & Kitchen Breathi
     expect(player.isKitchenBreathingActive()).toBe(false);
     expect(vi.getTimerCount()).toBe(0);
 
-    // Sanctuary ambient bed starts in sanctuary and cleans up completely on dispose()
+    // Sanctuary keeps BGM unchanged with no ambient bed timers
     player.setRoomAcoustics('sanctuary');
-    expect(vi.getTimerCount()).toBe(1);
-    vi.advanceTimersByTime(SANCTUARY_AMBIENT_TICK_MS.warm + 20);
+    expect(vi.getTimerCount()).toBe(0);
     player.dispose();
     expect(vi.getTimerCount()).toBe(0);
   });
