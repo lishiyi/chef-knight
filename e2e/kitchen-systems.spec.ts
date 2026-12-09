@@ -129,7 +129,9 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     await resultScreen.getByRole('button', { name: /返回厨房煮菜/ }).click();
     await expect(resultScreen).toBeHidden();
     await expect(page.getByTestId('hud-business-day')).toContainText('营业第 2 天');
-    await expect(page.getByTestId('hud-harvest-rush-badge')).toBeVisible();
+    // Harvest Rush is now skill-gated (bottom_harvest_rush) and never auto-starts before unlocking
+    await expect(page.getByTestId('hud-harvest-rush-badge')).toHaveCount(0);
+    await expect(page.getByTestId('cauldron-harvest-rush-btn')).toHaveCount(0);
 
     // Phase 3B.6: Clearing Biome 1 queues butcher_cleaver and celebrates with WeaponUnlockModal on Kitchen return!
     const weaponUnlockModal = page.getByTestId('weapon-unlock-modal');
