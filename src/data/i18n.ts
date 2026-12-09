@@ -317,7 +317,7 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     shield_block_floating: '🛡️ 格挡',
     skill_rush_hearth_unlock_name: '烈焰旺火灶',
     skill_rush_hearth_unlock_desc:
-      '解锁厨房「旺火模式」，消耗地牢获得的「炽焰炭晶」开启并添炭续火，期间厨房烹饪速度 ×2',
+      '解锁厨房「旺火模式」：在大锅处交互（靠近按 E/手柄确认键，或直接点击大锅 / 按 R）消耗「炽焰炭晶」开启并添炭续火，期间厨房烹饪速度 ×2',
     skill_ember_efficiency_name: '精燃炭艺',
     skill_ember_efficiency_desc:
       '每级使单块「炽焰炭晶」提供的旺火持续时间 +25%，满级单块可持续 3 秒',
@@ -485,7 +485,7 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     shield_block_floating: '🛡️ BLOCK',
     skill_rush_hearth_unlock_name: 'Blazing Rush Hearth',
     skill_rush_hearth_unlock_desc:
-      'Unlock Kitchen Rush mode: spend Ember Charcoal to ignite and stoke a 2× cooking speed burst',
+      'Unlock Kitchen Rush mode: interact at the Cauldron (E / Gamepad Confirm / Click, or press R) to spend Ember Charcoal to ignite & stoke a 2× cooking speed burst',
     skill_ember_efficiency_name: 'Ember Efficiency',
     skill_ember_efficiency_desc:
       '+25% Ember Charcoal rush duration per level, up to 3s per charcoal at max level',

@@ -432,13 +432,38 @@ export function buildGameSnapshot(ctx: SnapshotBuildContext): ReadonlyGameSnapsh
       titleZh: activeLayout.titleZh,
     },
     nearbyInteractable: nearby
-      ? {
-          id: nearby.id,
-          kind: nearby.kind,
-          labelZh: nearby.labelZh,
-          promptZh: nearby.promptZh,
-          icon: nearby.icon,
-        }
+      ? (() => {
+          if (nearby.kind === 'cauldron') {
+            const rushUnlocked = isKitchenRushUnlocked(saveData.skillLevels);
+            if (rushUnlocked) {
+              const fmtCharcoalSec = Number(
+                getCharcoalRushDurationSec(effectiveStats.harvestRushLevel).toFixed(2),
+              );
+              const isRushActive = ctx.harvestRushRemainingSec > 0;
+              const hasCharcoal = saveData.emberCharcoal > 0;
+              const labelZh = isRushActive ? '添炭' : '开启旺火';
+              const promptZh = !hasCharcoal
+                ? '炽焰炭晶不足：前往地牢击败精英或开启炭晶宝箱获取炭晶，即可开启旺火'
+                : isRushActive
+                  ? `旺火燃烧中！按 E 或点击大锅添炭续时（+${fmtCharcoalSec}s，无冷却）`
+                  : `按 E 或点击大锅消耗 1 块炽焰炭晶开启旺火（+${fmtCharcoalSec}s，烹煮速度 ×2）`;
+              return {
+                id: nearby.id,
+                kind: nearby.kind,
+                labelZh,
+                promptZh,
+                icon: '🔥',
+              };
+            }
+          }
+          return {
+            id: nearby.id,
+            kind: nearby.kind,
+            labelZh: nearby.labelZh,
+            promptZh: nearby.promptZh,
+            icon: nearby.icon,
+          };
+        })()
       : null,
     uiNotice: uiNotice ? { ...uiNotice } : null,
     achievementToast: achievementToast ? { ...achievementToast } : null,

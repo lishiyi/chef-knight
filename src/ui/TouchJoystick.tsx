@@ -10,6 +10,7 @@ interface TouchJoystickProps {
   readonly modalOpen: boolean;
   readonly hasInteractable: boolean;
   readonly interactableKind?: InteractableKind | null;
+  readonly rushActive?: boolean;
   readonly locale?: Locale;
   readonly autoAttack: boolean;
   readonly compact: boolean;
@@ -41,6 +42,7 @@ export const TouchJoystick = memo(function TouchJoystick({
   modalOpen,
   hasInteractable,
   interactableKind = null,
+  rushActive = false,
   locale = 'zh',
   autoAttack,
   compact,
@@ -286,7 +288,7 @@ export const TouchJoystick = memo(function TouchJoystick({
       {(hasInteractable || showManualSlash) &&
         (() => {
           const isKitchen = scene === 'kitchen';
-          const interactLabel = getTouchInteractLabel(interactableKind, locale);
+          const interactLabel = getTouchInteractLabel(interactableKind, locale, rushActive);
           const slashLabel = locale === 'en' ? 'Slash' : '挥砍';
 
           // In Kitchen, shift the interact button an additional ~1 button diameter inward (52px compact / 62px standard)

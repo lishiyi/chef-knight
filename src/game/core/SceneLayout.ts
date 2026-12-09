@@ -38,6 +38,8 @@ export interface InteractableZone {
   readonly interactRadius: number;
   readonly accentColor: string;
   readonly icon: string;
+  /** When false, zone remains in layout for proximity checks (e.g. auto-cook) without claiming interact focus. */
+  readonly interactive?: boolean;
 }
 
 export type DungeonRoomKind = 'hub' | 'treasure' | 'curio' | 'lair' | 'sanctuary';
@@ -195,6 +197,7 @@ export function getKitchenLayout(
   selectedBiomeId: BiomeId = 'fungal_foyer',
   unlockedBiomeCount: number = 1,
   seasoningUnlocked: boolean = false,
+  rushUnlocked: boolean = false,
 ): SceneLayout {
   const biome = BIOMES_BY_ID.get(selectedBiomeId);
   const biomeLabel = biome ? `${biome.nameZh}（${biome.name}）` : '菌菇前厅（Fungal Foyer）';
@@ -263,15 +266,16 @@ export function getKitchenLayout(
       {
         id: 'zone_cauldron',
         kind: 'cauldron',
-        labelZh: '烹饪大锅',
-        promptZh: '靠近大锅自动投料烹煮（按 E 或点击手动开煮）',
+        labelZh: '旺火大锅',
+        promptZh: '按 E 或点击大锅开启旺火或添炭（路过自动烹煮）',
         x: 622,
         y: 386,
         width: 168,
         height: 184,
         interactRadius: 94,
         accentColor: '#fb923c',
-        icon: '🍲',
+        icon: '🔥',
+        interactive: rushUnlocked,
       },
       {
         id: 'zone_recipe_book',

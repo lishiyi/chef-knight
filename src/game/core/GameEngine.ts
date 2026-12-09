@@ -47,6 +47,7 @@ import {
   NEUTRAL_BLESSING_MODIFIERS,
   RECIPES_BY_ID,
   type RecipeDef,
+  RUSH_HEARTH_UNLOCK_SKILL_ID,
   resolveDungeonDifficulty,
   SIGNATURE_SKILLS_BY_ID,
   type SignatureSkillId,
@@ -192,6 +193,7 @@ export class GameEngine {
   private harvestRushStokeNonce = 0;
   private harvestRushSurgeSec = 0;
   private harvestRushEmberTimerSec = 0;
+  private pendingRushUnlockHint = false;
   private layerBanner: UiNoticeSnapshot | null = null;
   private layerBannerTimerSec = 0;
   private layerBannerSeq = 0;
@@ -1034,9 +1036,29 @@ export class GameEngine {
     } else {
       this.input.flushActionQueues();
       this.sound.play('ui_close');
+      if (this.pendingRushUnlockHint && this.sceneMachine.state === 'kitchen') {
+        this.pendingRushUnlockHint = false;
+        this.showRushUnlockGuidanceNotice();
+        return;
+      }
     }
     this.markSnapshotDirty();
     this.flushSnapshotNow();
+  }
+
+  private showRushUnlockGuidanceNotice(): void {
+    const inputKind = this.input.getLastInputKind();
+    let msg: string;
+    if (inputKind === 'gamepad') {
+      const confirmGlyph = getGamepadGlyphs(this.input.getGamepadLayout()).confirm;
+      msg = `🔥 「旺火模式」已解锁！靠近大锅按 [${confirmGlyph}] 消耗炽焰炭晶开启旺火与添炭！`;
+    } else if (this.input.isTouchDevice() || inputKind === 'touch') {
+      msg = '🔥 「旺火模式」已解锁！靠近大锅点交互键或直接点击大锅，消耗炽焰炭晶开启旺火与添炭！';
+    } else {
+      msg =
+        '🔥 「旺火模式」已解锁！靠近大锅按 [E]（或直接点击大锅 / 按 [R]）消耗炽焰炭晶开启旺火与添炭！';
+    }
+    this.showNotice(msg, 5.5);
   }
 
   private isLateTierUnlocked(): boolean {
@@ -1238,6 +1260,14 @@ export class GameEngine {
     }
     if (res.allCelestialMaxedNow) {
       this.unlockAchievement('celestial_culinary_god');
+    }
+
+    if (nodeId === RUSH_HEARTH_UNLOCK_SKILL_ID) {
+      if (this.sceneMachine.state === 'kitchen' && this.activeModal === 'none') {
+        this.showRushUnlockGuidanceNotice();
+      } else {
+        this.pendingRushUnlockHint = true;
+      }
     }
 
     this.markSnapshotDirty();
@@ -3408,8 +3438,14 @@ export class GameEngine {
         this.openModal('quests');
         break;
       case 'cauldron':
-        this.pickupPotDishes();
-        this.triggerCookNow();
+        if (!isKitchenRushUnlocked(this.saveData.skillLevels)) {
+          this.showNotice('🔒 在技能树下方解锁「烈焰旺火灶」后，即可在大锅处开启旺火与添炭！');
+          break;
+        }
+        if (!this.activateHarvestRush()) {
+          this.sound.play('ui_click', { pitchScale: 0.85 });
+          this.showNotice('🔥 炽焰炭晶不足！前往地牢击败精英或开启炭晶宝箱获取');
+        }
         break;
       case 'seasoning_station':
         this.triggerSeasonNow();
@@ -3431,6 +3467,7 @@ export class GameEngine {
       this.saveData.selectedBiomeId,
       this.saveData.unlockedBiomes.length,
       this.effectiveStats.seasoningUnlocked,
+      isKitchenRushUnlocked(this.saveData.skillLevels),
     );
   }
 
@@ -3441,10 +3478,10 @@ export class GameEngine {
     this.markSnapshotDirty();
   }
 
-  private showNotice(text: string): void {
+  private showNotice(text: string, durationSec: number = 2.8): void {
     this.uiNoticeSeq += 1;
     this.uiNotice = { id: this.uiNoticeSeq, text };
-    this.uiNoticeTimerSec = 2.8;
+    this.uiNoticeTimerSec = durationSec;
     this.markSnapshotDirty();
     this.flushSnapshotNow();
   }
@@ -3604,6 +3641,8 @@ export class GameEngine {
         harvestRushActive: this.harvestRushRemainingSec > 0,
         harvestRushSurge:
           this.harvestRushSurgeSec > 0 ? Math.min(1, this.harvestRushSurgeSec / 0.75) : 0,
+        rushUnlocked: isKitchenRushUnlocked(this.saveData.skillLevels),
+        emberCharcoal: this.saveData.emberCharcoal,
       },
       nearbyInteractable: this.movementSystem.getNearbyInteractable(),
       walkTarget: this.kitchenWalkTarget
@@ -3611,10 +3650,29 @@ export class GameEngine {
         : null,
       showCursorReticle,
       isTouchDevice: this.input.isTouchDevice(),
-      interactPromptLabel:
-        this.input.getLastInputKind() === 'gamepad'
+      interactPromptLabel: (() => {
+        const nearby = this.movementSystem.getNearbyInteractable();
+        const isGamepad = this.input.getLastInputKind() === 'gamepad';
+        const isTouch = this.input.isTouchDevice();
+        if (nearby?.kind === 'cauldron' && isKitchenRushUnlocked(this.saveData.skillLevels)) {
+          const actionText =
+            this.saveData.emberCharcoal <= 0
+              ? '需炭晶'
+              : this.harvestRushRemainingSec > 0
+                ? '添炭'
+                : '开启旺火';
+          if (isGamepad) {
+            return `[${getGamepadGlyphs(this.input.getGamepadLayout()).confirm}] ${actionText}`;
+          }
+          if (isTouch) {
+            return this.saveData.emberCharcoal <= 0 ? '🔥 需炭晶' : `👆 点击${actionText}`;
+          }
+          return `[E] ${actionText}`;
+        }
+        return isGamepad
           ? `[${getGamepadGlyphs(this.input.getGamepadLayout()).confirm}] 交互`
-          : undefined,
+          : undefined;
+      })(),
       highContrastOverlay:
         this.saveData.settings.highContrastOverlay || isFeatureEnabled('highContrastOverlay'),
       hitFlashEnabled: this.saveData.settings.hitFlashEnabled,

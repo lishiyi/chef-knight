@@ -565,4 +565,74 @@ describe('Ember Charcoal & Kitchen Rush Refactor (Session 1)', () => {
 
     engine.destroy();
   });
+
+  it('keeps cauldron non-interactive before rush_hearth_unlock, then repurposes cauldron interact to Ignite/Stoke Rush with unlock guidance', () => {
+    const engine = createTestEngine();
+    engine.goToScene('kitchen');
+
+    // Walk chef right in front of the cauldron (x=706, y=580)
+    const movement = (
+      engine as unknown as {
+        movementSystem: {
+          setPositionForTest?: (x: number, y: number) => void;
+          getPlayerState: () => { x: number; y: number };
+        };
+      }
+    ).movementSystem;
+    const player = movement.getPlayerState();
+    player.x = 706;
+    player.y = 580;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+
+    // Before unlocking rush_hearth_unlock: cauldron is not claimed as nearbyInteractable
+    expect(engine.getSnapshot().nearbyInteractable?.kind).not.toBe('cauldron');
+
+    // Unlock rush_hearth_unlock while skill_tree modal is open -> guidance defers until returning to kitchen
+    engine.grantDebugCurrency('gold', 5_000);
+    engine.grantDebugCurrency('redGems', 10);
+    engine.openModal('skill_tree');
+    expect(engine.purchaseSkill('bottom_high_heat')).toBe(true);
+    expect(engine.purchaseSkill(RUSH_HEARTH_UNLOCK_SKILL_ID)).toBe(true);
+    engine.openModal('none');
+
+    const afterUnlockSnap = engine.getSnapshot();
+    expect(afterUnlockSnap.uiNotice?.text).toContain('旺火模式');
+    expect(afterUnlockSnap.uiNotice?.text).toContain('大锅');
+
+    // Step simulation near cauldron -> now nearbyInteractable is cauldron with 0-charcoal hint
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    const nearNoFuel = engine.getSnapshot().nearbyInteractable;
+    expect(nearNoFuel?.kind).toBe('cauldron');
+    expect(nearNoFuel?.labelZh).toBe('开启旺火');
+    expect(nearNoFuel?.promptZh).toContain('炽焰炭晶不足');
+
+    // Interacting with 0 charcoal shows out-of-charcoal notice and does not activate Rush
+    engine.input.queueVirtualInteract();
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(engine.getSnapshot().cooking.harvestRushRemainingSec).toBe(0);
+    expect(engine.getSnapshot().uiNotice?.text).toContain('炽焰炭晶不足');
+
+    // Grant 2 Ember Charcoal -> interact ignites Rush, 2nd interact stokes Rush
+    engine.grantDebugEmberCharcoal(2);
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(engine.getSnapshot().nearbyInteractable?.promptZh).toContain('开启旺火');
+
+    engine.input.queueVirtualInteract();
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    const ignitedSnap = engine.getSnapshot();
+    expect(ignitedSnap.cooking.emberCharcoal).toBe(1);
+    expect(ignitedSnap.cooking.harvestRushRemainingSec).toBeGreaterThan(0);
+    expect(ignitedSnap.nearbyInteractable?.labelZh).toBe('添炭');
+    expect(ignitedSnap.nearbyInteractable?.promptZh).toContain('添炭');
+
+    const remBeforeStoke = ignitedSnap.cooking.harvestRushRemainingSec;
+    engine.input.queueVirtualInteract();
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    const stokedSnap = engine.getSnapshot();
+    expect(stokedSnap.cooking.emberCharcoal).toBe(0);
+    expect(stokedSnap.cooking.harvestRushRemainingSec).toBeGreaterThan(remBeforeStoke);
+    expect(stokedSnap.nearbyInteractable?.promptZh).toContain('炽焰炭晶不足');
+
+    engine.destroy();
+  });
 });

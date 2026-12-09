@@ -398,13 +398,14 @@ export function TouchSlashIcon({ className = 'h-7 w-7' }: IconProps) {
 export function getTouchInteractLabel(
   kind: InteractableKind | null,
   locale: Locale = 'zh',
+  rushActive: boolean = false,
 ): string {
   if (locale === 'en') {
     switch (kind) {
       case 'dungeon_portal':
         return 'Enter';
       case 'cauldron':
-        return 'Cook';
+        return rushActive ? 'Stoke' : 'Ignite';
       case 'serving_counter':
         return 'Serve';
       case 'recipe_book':
@@ -430,7 +431,7 @@ export function getTouchInteractLabel(
     case 'dungeon_portal':
       return '出征';
     case 'cauldron':
-      return '烹饪';
+      return rushActive ? '添炭' : '旺火';
     case 'serving_counter':
       return '上菜';
     case 'recipe_book':

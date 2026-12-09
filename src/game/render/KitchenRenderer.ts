@@ -803,6 +803,59 @@ export class KitchenRenderer {
       ctx.fillText(label, stackX, badgeY);
     }
 
+    // 5) In-world Rush hearth plaque at cauldron base (drawn BEFORE goblins & Chef Knight so player is never occluded)
+    if (kitchen.rushUnlocked) {
+      const hasCharcoal = (kitchen.emberCharcoal ?? 0) > 0;
+      const rushActive = Boolean(kitchen.harvestRushActive);
+      const pillText = !hasCharcoal ? '🔥 需炭晶' : rushActive ? '🔥 添炭' : '🔥 开启旺火';
+      const pillY = cauldron.y + cauldron.height + 2;
+      const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 5.2);
+      ctx.save();
+      ctx.font = '900 11.5px system-ui, -apple-system, sans-serif';
+      const pillW = Math.max(76, ctx.measureText(pillText).width + 20);
+      const pillH = 22;
+      const pillX = cx - pillW / 2;
+
+      if (hasCharcoal) {
+        const glow = this.h.getGlowSprite('251,146,60');
+        if (glow) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = rushActive ? 0.36 + pulse * 0.18 : 0.24 + pulse * 0.12;
+          ctx.drawImage(glow, cx - pillW * 0.72, pillY - pillH * 0.9, pillW * 1.44, pillH * 1.8);
+          ctx.restore();
+        }
+        const grad = ctx.createLinearGradient(0, pillY - pillH / 2, 0, pillY + pillH / 2);
+        if (rushActive) {
+          grad.addColorStop(0, '#fbbf24');
+          grad.addColorStop(0.5, '#f97316');
+          grad.addColorStop(1, '#dc2626');
+        } else {
+          grad.addColorStop(0, '#f97316');
+          grad.addColorStop(1, '#b45309');
+        }
+        ctx.fillStyle = grad;
+        this.h.fillRoundedRect(ctx, pillX, pillY - pillH / 2, pillW, pillH, 11);
+        ctx.strokeStyle = rushActive ? '#fef08a' : '#fcd34d';
+        ctx.lineWidth = 1.8;
+        this.h.strokeRoundedRect(ctx, pillX, pillY - pillH / 2, pillW, pillH, 11);
+        ctx.fillStyle = '#fffbeb';
+      } else {
+        ctx.globalAlpha = 0.84;
+        ctx.fillStyle = 'rgba(41, 37, 36, 0.9)';
+        this.h.fillRoundedRect(ctx, pillX, pillY - pillH / 2, pillW, pillH, 11);
+        ctx.strokeStyle = 'rgba(120, 113, 108, 0.8)';
+        ctx.lineWidth = 1.6;
+        this.h.strokeRoundedRect(ctx, pillX, pillY - pillH / 2, pillW, pillH, 11);
+        ctx.fillStyle = '#d6d3d1';
+      }
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(pillText, cx, pillY + 0.5);
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 

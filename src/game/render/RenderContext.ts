@@ -80,6 +80,8 @@ export interface KitchenRenderState {
   readonly harvestRushActive?: boolean;
   /** Decaying 0..1 flare-up surge right after Harvest Rush ignites. */
   readonly harvestRushSurge?: number;
+  readonly rushUnlocked?: boolean;
+  readonly emberCharcoal?: number;
 }
 
 export interface SceneRenderPayload {

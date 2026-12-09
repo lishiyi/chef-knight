@@ -729,13 +729,18 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     await page.getByTestId('skill-inspector-upgrade-btn').click();
     await page.getByTestId('skill-tree-close-btn').click();
 
-    // With 0 Ember Charcoal after unlocking Blazing Rush Hearth, cauldron button is visible & disabled
-    const cauldronBtn = page.getByTestId('cauldron-harvest-rush-btn');
-    await expect(cauldronBtn).toBeVisible();
-    await expect(cauldronBtn).toBeDisabled();
-    await expect(cauldronBtn).toHaveAttribute('data-rush-state', 'ignite');
+    // No floating DOM cauldron button should occlude the kitchen walkway
+    await expect(page.getByTestId('cauldron-harvest-rush-btn')).toHaveCount(0);
     await expect(page.getByTestId('hud-ember-charcoal')).toBeVisible();
     await expect(page.getByTestId('hud-harvest-rush-badge')).toHaveCount(0);
+
+    // Walk right from spawn (x=540) to stand in front of the cauldron (x=706)
+    await page.keyboard.down('KeyD');
+    await page.waitForTimeout(700);
+    await page.keyboard.up('KeyD');
+    const interactPrompt = page.getByTestId('interact-prompt');
+    await expect(interactPrompt).toBeVisible();
+    await expect(interactPrompt).toContainText('炽焰炭晶不足');
 
     await page.keyboard.press('Backquote');
     await page.getByTestId('debug-biome-fungal_foyer').click();
@@ -743,10 +748,9 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     await page.keyboard.press('Backquote');
     await expect(page.getByTestId('result-screen')).toBeVisible();
     await page.getByRole('button', { name: /返回厨房/ }).click();
-    await expect(cauldronBtn).toBeVisible();
-    await expect(cauldronBtn).toBeDisabled();
+    await expect(page.getByTestId('cauldron-harvest-rush-btn')).toHaveCount(0);
 
-    // Grant 2 Ember Charcoal in save and reload -> cauldron button enables, click ignites then stokes Rush
+    // Grant 2 Ember Charcoal in save and reload -> walk to cauldron, press E to ignite then stoke Rush
     await page.evaluate(() => {
       const raw = window.localStorage.getItem('chef_knight_save_v1');
       if (!raw) return;
@@ -757,26 +761,26 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     await page.reload();
     await page.getByTestId('title-enter-btn').click();
 
-    await expect(cauldronBtn).toBeVisible();
-    await expect(cauldronBtn).toBeEnabled();
-    await expect(cauldronBtn).toHaveAttribute('data-rush-state', 'ignite');
-    await expect(cauldronBtn).toHaveText('开启旺火');
+    await expect(page.getByTestId('cauldron-harvest-rush-btn')).toHaveCount(0);
     await expect(page.getByTestId('hud-harvest-rush-badge')).toHaveCount(0);
 
-    // 1st click -> ignites Rush, switches in-place to Stoke state with 1 charcoal left
-    await cauldronBtn.click();
+    // Walk right to cauldron -> interact prompt shows Ignite Rush
+    await page.keyboard.down('KeyD');
+    await page.waitForTimeout(700);
+    await page.keyboard.up('KeyD');
+    await expect(interactPrompt).toBeVisible();
+    await expect(interactPrompt).toContainText('开启旺火');
+
+    // 1st E press -> ignites Rush, switches prompt to Stoke with 1 charcoal left
+    await page.keyboard.press('KeyE');
     await expect(page.getByTestId('hud-harvest-rush-badge')).toBeVisible();
     await expect(page.getByTestId('hud-harvest-rush-badge')).toContainText('🔥 旺火');
     await expect(page.getByTestId('hud-harvest-rush-bar')).toBeVisible();
-    await expect(cauldronBtn).toBeVisible();
-    await expect(cauldronBtn).toBeEnabled();
-    await expect(cauldronBtn).toHaveAttribute('data-rush-state', 'stoke');
-    await expect(cauldronBtn).toHaveText('添炭');
+    await expect(interactPrompt).toContainText('添炭');
 
-    // 2nd click -> stokes active Rush, consumes last charcoal, button disables while Rush continues
-    await cauldronBtn.click();
-    await expect(cauldronBtn).toBeDisabled();
-    await expect(cauldronBtn).toHaveText('添炭');
+    // 2nd E press -> stokes active Rush, consumes last charcoal, prompt switches to need charcoal
+    await page.keyboard.press('KeyE');
+    await expect(interactPrompt).toContainText('炽焰炭晶不足');
     await expect(page.getByTestId('hud-harvest-rush-badge')).toBeVisible();
 
     expect(pageErrors).toEqual([]);

@@ -747,7 +747,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     name: 'Blazing Rush Hearth',
     nameZh: '烈焰旺火灶',
     descriptionZh:
-      '解锁厨房「旺火模式」，消耗地牢获得的「炽焰炭晶」开启并添炭续火，期间厨房烹饪速度 ×2。',
+      '解锁厨房「旺火模式」：在大锅处交互（靠近按 E/手柄确认键，或直接点击大锅 / 按 R）消耗「炽焰炭晶」开启并添炭续火，期间厨房烹饪速度 ×2。',
     maxLevel: 1,
     prerequisites: ['bottom_high_heat'],
     stovePos: { x: -1, y: 1 },

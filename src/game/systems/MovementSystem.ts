@@ -281,6 +281,7 @@ export class MovementSystem implements IGameSystem {
     layout: SceneLayout,
   ): InteractableZone | null {
     for (const zone of layout.interactables) {
+      if (zone.interactive === false) continue;
       if (distancePointToRect(worldX, worldY, zone) <= 18) {
         return zone;
       }
@@ -339,6 +340,7 @@ export class MovementSystem implements IGameSystem {
     let bestDist = Infinity;
 
     for (const zone of layout.interactables) {
+      if (zone.interactive === false) continue;
       const dist = distancePointToRect(this.player.x, this.player.y, zone);
       if (dist <= zone.interactRadius && dist < bestDist) {
         best = zone;
