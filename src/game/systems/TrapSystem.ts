@@ -61,6 +61,10 @@ export interface TrapBurstProjectileSpec {
   readonly remainingSec: number;
 }
 
+export interface TrapBurstRoomState {
+  trapBurstCooldownSec: number;
+}
+
 export interface TrapStepContext {
   readonly dtSec: number;
   readonly layout: SceneLayout;
@@ -72,6 +76,7 @@ export interface TrapStepContext {
   readonly hasActiveBoss?: boolean;
   readonly currentEnemyProjectileCount?: number;
   readonly getEnemyProjectileCount?: () => number;
+  readonly trapBurstState?: TrapBurstRoomState;
   readonly emitTrapProjectile?: (spec: TrapBurstProjectileSpec) => void;
   readonly callbacks: CombatStepCallbacks;
   readonly rng: () => number;
@@ -464,6 +469,38 @@ function resolveBiomeOrder(ctx: TrapStepContext): number {
   return 1;
 }
 
+function clearPendingBurst(trap: ActiveTrapEntity): void {
+  trap.pendingBurst = false;
+  if (trap.pendingBurstAngles) {
+    trap.pendingBurstAngles.length = 0;
+  }
+}
+
+function getCurrentEnemyProjectileCount(ctx: TrapStepContext, spawnedInStep: number): number {
+  return ctx.getEnemyProjectileCount
+    ? ctx.getEnemyProjectileCount()
+    : (ctx.currentEnemyProjectileCount ?? 0) + spawnedInStep;
+}
+
+function canScheduleTrapBurst(
+  ctx: TrapStepContext,
+  burstState: TrapBurstRoomState,
+  spawnedInStep: number,
+): boolean {
+  const config = ctx.difficultyConfig;
+  if (
+    !config?.trapBurstProjectilesEnabled ||
+    !ctx.isHubRoom ||
+    ctx.hasActiveBoss ||
+    burstState.trapBurstCooldownSec > 0 ||
+    config.trapBurstDamage <= 0 ||
+    config.trapBurstMaxRoomProjectiles <= 0
+  ) {
+    return false;
+  }
+  return getCurrentEnemyProjectileCount(ctx, spawnedInStep) < config.trapBurstMaxRoomProjectiles;
+}
+
 function computeTrapBurstRemainingQuota(ctx: TrapStepContext, spawnedInStep: number): number {
   const config = ctx.difficultyConfig;
   if (
@@ -476,10 +513,77 @@ function computeTrapBurstRemainingQuota(ctx: TrapStepContext, spawnedInStep: num
   ) {
     return 0;
   }
-  const currentCount = ctx.getEnemyProjectileCount
-    ? ctx.getEnemyProjectileCount()
-    : (ctx.currentEnemyProjectileCount ?? 0) + spawnedInStep;
+  const currentCount = getCurrentEnemyProjectileCount(ctx, spawnedInStep);
   return Math.max(0, config.trapBurstMaxRoomProjectiles - currentCount);
+}
+
+function scheduleFixedTrapBurst(
+  trap: ActiveTrapEntity,
+  ctx: TrapStepContext,
+  burstState: TrapBurstRoomState,
+  spawnedInStep: number,
+): void {
+  const config = ctx.difficultyConfig;
+  if (!config || !canScheduleTrapBurst(ctx, burstState, spawnedInStep)) {
+    clearPendingBurst(trap);
+    return;
+  }
+
+  const biomeOrder = resolveBiomeOrder(ctx);
+  const isLate = biomeOrder >= config.trapBurstLateMinBiomeOrder;
+  const desiredCount = isLate ? config.trapBurstCountLate : config.trapBurstCountEarly;
+  const speed = isLate ? config.trapBurstSpeedLate : config.trapBurstSpeedEarly;
+  if (desiredCount <= 0 || speed <= 0) {
+    clearPendingBurst(trap);
+    return;
+  }
+
+  const cycleIndex = trap.burstCycleCount ?? 0;
+  const isOddCycle = cycleIndex % 2 === 1;
+  const startAngle = isOddCycle ? Math.PI / desiredCount : 0;
+  const angles = trap.pendingBurstAngles ?? [];
+  angles.length = desiredCount;
+  for (let k = 0; k < desiredCount; k += 1) {
+    angles[k] = startAngle + (k * Math.PI * 2) / desiredCount;
+  }
+  trap.pendingBurstAngles = angles;
+  trap.pendingBurst = true;
+  burstState.trapBurstCooldownSec = config.trapBurstGlobalCooldownSec;
+}
+
+function scheduleSewerMidpointBurst(
+  trap: ActiveTrapEntity,
+  ctx: TrapStepContext,
+  burstState: TrapBurstRoomState,
+  spawnedInStep: number,
+): void {
+  const config = ctx.difficultyConfig;
+  if (!config || !canScheduleTrapBurst(ctx, burstState, spawnedInStep)) {
+    clearPendingBurst(trap);
+    return;
+  }
+
+  const desiredCount = config.trapBurstSewerCount;
+  const speed = config.trapBurstSewerSpeed;
+  if (desiredCount <= 0 || speed <= 0) {
+    clearPendingBurst(trap);
+    return;
+  }
+
+  const flowAngle = Math.atan2(trap.dirY, trap.dirX);
+  const angles = trap.pendingBurstAngles ?? [];
+  angles.length = desiredCount;
+  for (let k = 0; k < desiredCount; k += 1) {
+    const offset =
+      desiredCount === 1
+        ? 0
+        : -SEWER_BURST_ANGLE_OFFSET_RAD +
+          (2 * SEWER_BURST_ANGLE_OFFSET_RAD * k) / (desiredCount - 1);
+    angles[k] = flowAngle + offset;
+  }
+  trap.pendingBurstAngles = angles;
+  trap.pendingBurst = true;
+  burstState.trapBurstCooldownSec = config.trapBurstGlobalCooldownSec;
 }
 
 function emitFixedTrapBurst(
@@ -487,6 +591,7 @@ function emitFixedTrapBurst(
   ctx: TrapStepContext,
   spawnedRef: { count: number },
 ): void {
+  if (trap.pendingBurst !== true || !trap.pendingBurstAngles?.length) return;
   const config = ctx.difficultyConfig;
   const emit = ctx.emitTrapProjectile;
   if (!config || !emit) return;
@@ -495,19 +600,15 @@ function emitFixedTrapBurst(
 
   const biomeOrder = resolveBiomeOrder(ctx);
   const isLate = biomeOrder >= config.trapBurstLateMinBiomeOrder;
-  const desiredCount = isLate ? config.trapBurstCountLate : config.trapBurstCountEarly;
   const speed = isLate ? config.trapBurstSpeedLate : config.trapBurstSpeedEarly;
-  if (desiredCount <= 0 || speed <= 0) return;
+  if (speed <= 0) return;
 
-  const cycleIndex = trap.burstCycleCount ?? 0;
-  trap.burstCycleCount = cycleIndex + 1;
-  const isOddCycle = cycleIndex % 2 === 1;
-  const startAngle = isOddCycle ? (isLate ? Math.PI / 4 : Math.PI / 3) : 0;
+  const angles = trap.pendingBurstAngles;
   const color = getTrapBurstProjectileColor(biomeOrder, trap.color);
-  const emitCount = Math.min(desiredCount, remainingQuota);
+  const emitCount = Math.min(angles.length, remainingQuota);
 
   for (let k = 0; k < emitCount; k += 1) {
-    const angle = startAngle + (k * Math.PI * 2) / desiredCount;
+    const angle = angles[k]!;
     emit({
       x: trap.x,
       y: trap.y,
@@ -520,6 +621,9 @@ function emitFixedTrapBurst(
     });
     spawnedRef.count += 1;
   }
+  if (emitCount > 0) {
+    trap.burstCycleCount = (trap.burstCycleCount ?? 0) + 1;
+  }
 }
 
 function emitSewerMidpointBurst(
@@ -528,31 +632,26 @@ function emitSewerMidpointBurst(
   ctx: TrapStepContext,
   spawnedRef: { count: number },
 ): void {
+  if (trap.pendingBurst !== true || !trap.pendingBurstAngles?.length) return;
   const config = ctx.difficultyConfig;
   const emit = ctx.emitTrapProjectile;
   if (!config || !emit) return;
   const remainingQuota = computeTrapBurstRemainingQuota(ctx, spawnedRef.count);
   if (remainingQuota <= 0) return;
 
-  const desiredCount = config.trapBurstSewerCount;
   const speed = config.trapBurstSewerSpeed;
-  if (desiredCount <= 0 || speed <= 0) return;
+  if (speed <= 0) return;
 
   const biomeOrder = resolveBiomeOrder(ctx);
   const color = getTrapBurstProjectileColor(biomeOrder, trap.color);
   const emitDist = Math.max(0, Math.min(trap.length, waveCenterDist));
   const originX = trap.x + trap.dirX * emitDist;
   const originY = trap.y + trap.dirY * emitDist;
-  const flowAngle = Math.atan2(trap.dirY, trap.dirX);
-  const emitCount = Math.min(desiredCount, remainingQuota);
+  const angles = trap.pendingBurstAngles;
+  const emitCount = Math.min(angles.length, remainingQuota);
 
   for (let k = 0; k < emitCount; k += 1) {
-    const offset =
-      desiredCount === 1
-        ? 0
-        : -SEWER_BURST_ANGLE_OFFSET_RAD +
-          (2 * SEWER_BURST_ANGLE_OFFSET_RAD * k) / (desiredCount - 1);
-    const angle = flowAngle + offset;
+    const angle = angles[k]!;
     emit({
       x: originX,
       y: originY,
@@ -579,6 +678,10 @@ export function updateActiveTraps(
   const cooldownMult = difficultyConfig?.trapCooldownMult ?? 1;
   const cooldownMinSec = difficultyConfig?.trapCooldownMinSec ?? 0.5;
   const spawnedInStep = { count: 0 };
+  const burstState: TrapBurstRoomState = ctx.trapBurstState ?? { trapBurstCooldownSec: 0 };
+  if (burstState.trapBurstCooldownSec > 0) {
+    burstState.trapBurstCooldownSec = Math.max(0, burstState.trapBurstCooldownSec - dtSec);
+  }
 
   for (const trap of traps) {
     if (trap.mechanic === 'none' || trap.mechanic === 'carnivorous_ambush') {
@@ -647,6 +750,12 @@ export function updateActiveTraps(
         trap.x = chosenX ?? fallbackX;
         trap.y = chosenY ?? fallbackY;
       }
+
+      if (trap.mechanic === 'sewer_stream') {
+        clearPendingBurst(trap);
+      } else {
+        scheduleFixedTrapBurst(trap, ctx, burstState, spawnedInStep.count);
+      }
     } else if (trap.phase === 'telegraph' && trap.phaseTimerSec <= 0) {
       trap.phase = 'active';
       if (trap.mechanic === 'sewer_stream') {
@@ -663,12 +772,15 @@ export function updateActiveTraps(
         trap.waveHeadDist = 0;
         trap.waveBurstFired = false;
         trap.phaseTimerSec = (trap.length + waveLen) / Math.max(1, waveSpd);
+        scheduleSewerMidpointBurst(trap, ctx, burstState, spawnedInStep.count);
       } else {
         trap.phaseTimerSec = trap.activeSec;
         emitFixedTrapBurst(trap, ctx, spawnedInStep);
+        clearPendingBurst(trap);
       }
     } else if (trap.phase === 'active' && !isActiveSewerWave && trap.phaseTimerSec <= 0) {
       trap.phase = 'cooldown';
+      clearPendingBurst(trap);
       const baseCooldown = Math.max(1.2, trap.intervalSec - trap.telegraphSec - trap.activeSec);
       trap.phaseTimerSec =
         cooldownMult === 1 ? baseCooldown : Math.max(cooldownMinSec, baseCooldown * cooldownMult);
@@ -689,14 +801,21 @@ export function updateActiveTraps(
         DUNGEON_DIFFICULTY_CONFIG.relaxed.sewerWaveLengthPx;
       const totalTravel = trap.length + waveLen;
       const headDist = trap.waveHeadDist ?? 0;
-      if (!trap.waveBurstFired && totalTravel > 0 && headDist >= totalTravel * 0.5) {
+      if (
+        trap.pendingBurst === true &&
+        !trap.waveBurstFired &&
+        totalTravel > 0 &&
+        headDist >= totalTravel * 0.5
+      ) {
         trap.waveBurstFired = true;
         emitSewerMidpointBurst(trap, headDist - waveLen * 0.5, ctx, spawnedInStep);
+        clearPendingBurst(trap);
       }
       if (headDist >= totalTravel - 1e-6) {
         trap.phase = 'cooldown';
         trap.waveHeadDist = 0;
         trap.waveBurstFired = false;
+        clearPendingBurst(trap);
         const baseCooldown = Math.max(1.2, trap.intervalSec - trap.telegraphSec - trap.activeSec);
         trap.phaseTimerSec =
           cooldownMult === 1 ? baseCooldown : Math.max(cooldownMinSec, baseCooldown * cooldownMult);

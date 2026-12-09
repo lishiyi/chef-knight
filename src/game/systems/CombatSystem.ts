@@ -71,7 +71,7 @@ import {
 } from './MovementSystem';
 import type { ComputedStats } from './ProgressionSystem';
 import { SignatureSkillSystem, type SignatureStepHost } from './SignatureSkillSystem';
-import { updateActiveTraps } from './TrapSystem';
+import { type TrapBurstRoomState, updateActiveTraps } from './TrapSystem';
 import type { IGameSystem } from './types';
 
 const SLASH_EFFECT_DURATION_SEC = 0.16;
@@ -324,6 +324,8 @@ export class CombatSystem implements IGameSystem {
   private nextFeverThreshold = WOK_FEVER_FIRST_THRESHOLD;
   /** Brief sticky-honey puddle slow timer (Biome 7 boiling_wax_drop: -22% move speed, 0 dmg). */
   private playerTrapSlowTimerSec = 0;
+  /** Room-level shared cooldown throttling hub trap burst scheduling (reset on room/layer change). */
+  private readonly trapBurstState: TrapBurstRoomState = { trapBurstCooldownSec: 0 };
 
   // Pre-allocated mutable per-run damage breakdown accumulator (zero per-hit heap allocations)
   private readonly damageBreakdown = {
@@ -718,6 +720,7 @@ export class CombatSystem implements IGameSystem {
     this.enemyGrid.clear();
     this.descentPortal = null;
     this.playerTrapSlowTimerSec = 0;
+    this.trapBurstState.trapBurstCooldownSec = 0;
   }
 
   resetRun(): void {
@@ -2990,6 +2993,7 @@ export class CombatSystem implements IGameSystem {
       hasActiveBoss,
       currentEnemyProjectileCount: this.enemyProjectiles.length,
       getEnemyProjectileCount: () => this.enemyProjectiles.length,
+      trapBurstState: this.trapBurstState,
       emitTrapProjectile: (spec) => {
         this.enemyProjectiles.push({
           id: this.nextEntityId('trap_proj'),

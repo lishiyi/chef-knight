@@ -106,6 +106,10 @@ export interface ActiveTrapEntity {
   burstCycleCount?: number;
   /** Deduplication guard ensuring a single `sewer_stream` wave fires its midpoint bubble burst at most once. */
   waveBurstFired?: boolean;
+  /** True when this trap is scheduled to emit burst projectiles on its current telegraph/wave pass (WYSIWYG). */
+  pendingBurst?: boolean;
+  /** Pre-locked world-space emission angles (rad) matching the upcoming burst volley. */
+  pendingBurstAngles?: number[];
 }
 
 export interface LootDropEntity {

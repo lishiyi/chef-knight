@@ -34,6 +34,7 @@ export interface DungeonDifficultyConfig {
   readonly trapBurstSpeedLate: number;
   readonly trapBurstSewerSpeed: number;
   readonly trapBurstMaxRoomProjectiles: number;
+  readonly trapBurstGlobalCooldownSec: number;
   readonly bossMoveSpeedMult: number;
   readonly bossPhase1ProjectileSpeedMult: number;
   readonly bossCooldownMult: number;
@@ -92,6 +93,7 @@ export const DUNGEON_DIFFICULTY_CONFIG: Readonly<
     trapBurstSpeedLate: 0,
     trapBurstSewerSpeed: 0,
     trapBurstMaxRoomProjectiles: 0,
+    trapBurstGlobalCooldownSec: 0,
     bossMoveSpeedMult: 1.0,
     bossPhase1ProjectileSpeedMult: 1.0,
     bossCooldownMult: 1.0,
@@ -139,13 +141,14 @@ export const DUNGEON_DIFFICULTY_CONFIG: Readonly<
     trapBurstProjectilesEnabled: true,
     trapBurstDamage: 25,
     trapBurstCountEarly: 3,
-    trapBurstCountLate: 4,
+    trapBurstCountLate: 3,
     trapBurstLateMinBiomeOrder: 5,
     trapBurstSewerCount: 2,
     trapBurstSpeedEarly: 175,
-    trapBurstSpeedLate: 195,
+    trapBurstSpeedLate: 180,
     trapBurstSewerSpeed: 170,
-    trapBurstMaxRoomProjectiles: 14,
+    trapBurstMaxRoomProjectiles: 9,
+    trapBurstGlobalCooldownSec: 1.3,
     bossMoveSpeedMult: 1.1,
     bossPhase1ProjectileSpeedMult: 1.08,
     bossCooldownMult: 0.62,

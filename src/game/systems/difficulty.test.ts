@@ -50,6 +50,7 @@ import {
   scaleTrapForDifficulty,
   TRAP_ENTRY_SAFE_BUFFER_SEC,
   type TrapBurstProjectileSpec,
+  type TrapBurstRoomState,
   updateActiveTraps,
 } from '@/game/systems/TrapSystem';
 import { createMemoryStorage, createNoopCombatCallbacks } from '@/test/testHelpers';
@@ -1872,16 +1873,19 @@ describe('B2 Wave Length & Spicy Hub Trap Burst Projectiles', () => {
     expect(relaxed.trapBurstSpeedLate).toBe(0);
     expect(relaxed.trapBurstSewerSpeed).toBe(0);
     expect(relaxed.trapBurstMaxRoomProjectiles).toBe(0);
+    expect(relaxed.trapBurstGlobalCooldownSec).toBe(0);
 
     expect(spicy.trapBurstProjectilesEnabled).toBe(true);
     expect(spicy.trapBurstDamage).toBeGreaterThan(0);
     expect(spicy.trapBurstCountEarly).toBeGreaterThan(0);
-    expect(spicy.trapBurstCountLate).toBeGreaterThan(spicy.trapBurstCountEarly);
+    expect(spicy.trapBurstCountLate).toBe(3);
+    expect(spicy.trapBurstCountLate).toBe(spicy.trapBurstCountEarly);
     expect(spicy.trapBurstSewerCount).toBeGreaterThan(0);
     expect(spicy.trapBurstSpeedEarly).toBeGreaterThan(0);
     expect(spicy.trapBurstSpeedLate).toBeGreaterThan(spicy.trapBurstSpeedEarly);
     expect(spicy.trapBurstSewerSpeed).toBeGreaterThan(0);
-    expect(spicy.trapBurstMaxRoomProjectiles).toBeGreaterThan(0);
+    expect(spicy.trapBurstMaxRoomProjectiles).toBe(9);
+    expect(spicy.trapBurstGlobalCooldownSec).toBeGreaterThan(0);
 
     const relaxedSewer = scaleTrapForDifficulty(
       createSampleTrap({
@@ -1908,7 +1912,7 @@ describe('B2 Wave Length & Spicy Hub Trap Burst Projectiles', () => {
     expect(relaxedSewer.waveLength).toBe(relaxed.sewerWaveLengthPx);
     expect(spicySewer.waveLength).toBe(spicy.sewerWaveLengthPx);
 
-    // Relaxed hub traps (fixed venom_bulb + B2 sewer_stream) must produce 0 burst projectiles
+    // Relaxed hub traps (fixed venom_bulb + B2 sewer_stream) must never set pendingBurst and produce 0 burst projectiles
     const hubLayout = getDungeonRoomLayout({
       biomeId: 'juicy_jungle',
       layerIndex: 1,
@@ -1921,8 +1925,9 @@ describe('B2 Wave Length & Spicy Hub Trap Burst Projectiles', () => {
 
     const relaxedBulb = createSampleTrap({
       mechanic: 'venom_bulb',
-      phase: 'telegraph',
+      phase: 'cooldown',
       phaseTimerSec: 0.05,
+      telegraphSec: 0.5,
     });
     updateActiveTraps([relaxedBulb], {
       dtSec: 0.1,
@@ -1940,18 +1945,59 @@ describe('B2 Wave Length & Spicy Hub Trap Burst Projectiles', () => {
       damagePlayer: () => false,
       applyPlayerTrapSlow: () => {},
     });
+    expect(relaxedBulb.phase).toBe('telegraph');
+    expect(relaxedBulb.pendingBurst).not.toBe(true);
 
-    relaxedSewer.phase = 'active';
-    relaxedSewer.waveHeadDist = 0;
+    updateActiveTraps([relaxedBulb], {
+      dtSec: 0.6,
+      layout: hubLayout,
+      player,
+      godMode: false,
+      difficultyConfig: relaxed,
+      biomeOrder: BIOMES_BY_ID.get('juicy_jungle')!.order,
+      isHubRoom: true,
+      hasActiveBoss: false,
+      currentEnemyProjectileCount: 0,
+      emitTrapProjectile: (spec) => relaxedEmitted.push(spec),
+      callbacks,
+      rng: () => 0.5,
+      damagePlayer: () => false,
+      applyPlayerTrapSlow: () => {},
+    });
+    expect(relaxedBulb.phase).toBe('active');
+    expect(relaxedBulb.pendingBurst).not.toBe(true);
+
+    relaxedSewer.phase = 'telegraph';
+    relaxedSewer.phaseTimerSec = 0.05;
+    const sewerRelaxedLayout = getDungeonRoomLayout({
+      biomeId: 'seafood_sewers',
+      layerIndex: 1,
+      roomKind: 'hub',
+      exitSpecs: [],
+    });
     const totalRelaxedTravel = relaxedSewer.length + relaxed.sewerWaveLengthPx;
     updateActiveTraps([relaxedSewer], {
-      dtSec: (totalRelaxedTravel * 0.6) / relaxed.sewerWaveSpeedPxPerSec,
-      layout: getDungeonRoomLayout({
-        biomeId: 'seafood_sewers',
-        layerIndex: 1,
-        roomKind: 'hub',
-        exitSpecs: [],
-      }),
+      dtSec: (totalRelaxedTravel * 0.3) / relaxed.sewerWaveSpeedPxPerSec,
+      layout: sewerRelaxedLayout,
+      player,
+      godMode: false,
+      difficultyConfig: relaxed,
+      biomeOrder: BIOMES_BY_ID.get('seafood_sewers')!.order,
+      isHubRoom: true,
+      hasActiveBoss: false,
+      currentEnemyProjectileCount: 0,
+      emitTrapProjectile: (spec) => relaxedEmitted.push(spec),
+      callbacks,
+      rng: () => 0.5,
+      damagePlayer: () => false,
+      applyPlayerTrapSlow: () => {},
+    });
+    expect(relaxedSewer.phase).toBe('active');
+    expect(relaxedSewer.pendingBurst).not.toBe(true);
+
+    updateActiveTraps([relaxedSewer], {
+      dtSec: (totalRelaxedTravel * 0.35) / relaxed.sewerWaveSpeedPxPerSec,
+      layout: sewerRelaxedLayout,
       player,
       godMode: false,
       difficultyConfig: relaxed,
@@ -1969,7 +2015,7 @@ describe('B2 Wave Length & Spicy Hub Trap Burst Projectiles', () => {
     expect(relaxedEmitted).toHaveLength(0);
   });
 
-  it('emits alternating early (B1/B3/B4) & late (B5-B8) burst rings on telegraph->active and single midpoint volley for B2 sewer_stream in spicy hubs', () => {
+  it('pre-determines & locks pendingBurstAngles on telegraph and emits exact WYSIWYG alternating volleys for early/late fixed traps and B2 sewer_stream', () => {
     const spicy = getDifficultyConfig('spicy');
     const callbacks = createNoopCombatCallbacks();
     const farPlayer = createSamplePlayer({ x: 1100, y: 900 });
@@ -1986,11 +2032,13 @@ describe('B2 Wave Length & Spicy Hub Trap Burst Projectiles', () => {
       });
       const trap = createSampleTrap({
         mechanic: biomeOrder === 4 ? 'falling_rock' : 'venom_bulb',
-        phase: 'telegraph',
+        phase: 'cooldown',
         phaseTimerSec: 0.05,
+        telegraphSec: 0.5,
         activeSec: 0.8,
       });
 
+      // Step cooldown -> telegraph: must lock pendingBurst & exact angles
       const round0: TrapBurstProjectileSpec[] = [];
       updateActiveTraps([trap], {
         dtSec: 0.1,
@@ -2008,7 +2056,31 @@ describe('B2 Wave Length & Spicy Hub Trap Burst Projectiles', () => {
         damagePlayer: () => false,
         applyPlayerTrapSlow: () => {},
       });
+      expect(trap.phase).toBe('telegraph');
+      expect(trap.pendingBurst).toBe(true);
+      expect(trap.pendingBurstAngles).toHaveLength(spicy.trapBurstCountEarly);
+      const lockedAngles0 = [...(trap.pendingBurstAngles ?? [])];
+      expect(round0).toHaveLength(0);
+
+      // Step telegraph -> active: must emit along exact locked angles and clear pendingBurst
+      updateActiveTraps([trap], {
+        dtSec: 0.6,
+        layout,
+        player: farPlayer,
+        godMode: false,
+        difficultyConfig: spicy,
+        biomeOrder,
+        isHubRoom: true,
+        hasActiveBoss: false,
+        currentEnemyProjectileCount: 0,
+        emitTrapProjectile: (spec) => round0.push(spec),
+        callbacks,
+        rng: () => 0.5,
+        damagePlayer: () => false,
+        applyPlayerTrapSlow: () => {},
+      });
       expect(trap.phase).toBe('active');
+      expect(trap.pendingBurst).toBe(false);
       expect(round0).toHaveLength(spicy.trapBurstCountEarly);
 
       // Additional active ticks within the same burst must NOT emit again
@@ -2038,11 +2110,15 @@ describe('B2 Wave Length & Spicy Hub Trap Burst Projectiles', () => {
         expect(p.damage).toBe(spicy.trapBurstDamage);
         expect(p.color).toBe(BIOME_TRAP_BURST_COLORS[biomeOrder]);
         expect(Math.hypot(p.vx, p.vy)).toBeCloseTo(spicy.trapBurstSpeedEarly, 5);
-        expect(normalizeAngle0To2Pi(Math.atan2(p.vy, p.vx))).toBeCloseTo(expectedAngles0[k]!, 5);
+        expect(normalizeAngle0To2Pi(lockedAngles0[k]!)).toBeCloseTo(expectedAngles0[k]!, 5);
+        expect(normalizeAngle0To2Pi(Math.atan2(p.vy, p.vx))).toBeCloseTo(
+          normalizeAngle0To2Pi(lockedAngles0[k]!),
+          5,
+        );
       }
 
-      // Cycle to odd round (cycleIndex = 1 -> +Math.PI / 3 offset)
-      trap.phase = 'telegraph';
+      // Cycle to odd round (cycleIndex = 1 -> +Math.PI / count offset)
+      trap.phase = 'cooldown';
       trap.phaseTimerSec = 0.05;
       trap.hasFiredBurst = false;
       const round1: TrapBurstProjectileSpec[] = [];
@@ -2062,17 +2138,43 @@ describe('B2 Wave Length & Spicy Hub Trap Burst Projectiles', () => {
         damagePlayer: () => false,
         applyPlayerTrapSlow: () => {},
       });
+      expect(trap.phase).toBe('telegraph');
+      expect(trap.pendingBurst).toBe(true);
+      const lockedAngles1 = [...(trap.pendingBurstAngles ?? [])];
+
+      updateActiveTraps([trap], {
+        dtSec: 0.6,
+        layout,
+        player: farPlayer,
+        godMode: false,
+        difficultyConfig: spicy,
+        biomeOrder,
+        isHubRoom: true,
+        hasActiveBoss: false,
+        currentEnemyProjectileCount: 0,
+        emitTrapProjectile: (spec) => round1.push(spec),
+        callbacks,
+        rng: () => 0.5,
+        damagePlayer: () => false,
+        applyPlayerTrapSlow: () => {},
+      });
       expect(round1).toHaveLength(spicy.trapBurstCountEarly);
       const expectedAngles1 = Array.from({ length: spicy.trapBurstCountEarly }, (_, k) =>
-        normalizeAngle0To2Pi(Math.PI / 3 + (k * Math.PI * 2) / spicy.trapBurstCountEarly),
+        normalizeAngle0To2Pi(
+          Math.PI / spicy.trapBurstCountEarly + (k * Math.PI * 2) / spicy.trapBurstCountEarly,
+        ),
       );
       for (let k = 0; k < round1.length; k += 1) {
         const p = round1[k]!;
-        expect(normalizeAngle0To2Pi(Math.atan2(p.vy, p.vx))).toBeCloseTo(expectedAngles1[k]!, 5);
+        expect(normalizeAngle0To2Pi(lockedAngles1[k]!)).toBeCloseTo(expectedAngles1[k]!, 5);
+        expect(normalizeAngle0To2Pi(Math.atan2(p.vy, p.vx))).toBeCloseTo(
+          normalizeAngle0To2Pi(lockedAngles1[k]!),
+          5,
+        );
       }
     }
 
-    // 2) Late biomes (B5-B8 -> biomeOrder >= trapBurstLateMinBiomeOrder)
+    // 2) Late biomes (B5-B8 -> biomeOrder >= trapBurstLateMinBiomeOrder, unified 3-way with Math.PI / 3 stagger)
     const lateBiomes = [
       { biomeId: 'sizzling_volcano' as const, mechanic: 'lava_geyser' as const },
       { biomeId: 'frostbite_freezer' as const, mechanic: 'ice_spike_zone' as const },
@@ -2090,8 +2192,9 @@ describe('B2 Wave Length & Spicy Hub Trap Burst Projectiles', () => {
       });
       const trap = createSampleTrap({
         mechanic,
-        phase: 'telegraph',
+        phase: 'cooldown',
         phaseTimerSec: 0.05,
+        telegraphSec: 0.5,
       });
 
       const evenBurst: TrapBurstProjectileSpec[] = [];
@@ -2111,20 +2214,46 @@ describe('B2 Wave Length & Spicy Hub Trap Burst Projectiles', () => {
         damagePlayer: () => false,
         applyPlayerTrapSlow: () => {},
       });
+      expect(trap.phase).toBe('telegraph');
+      expect(trap.pendingBurst).toBe(true);
+      const lockedEvenAngles = [...(trap.pendingBurstAngles ?? [])];
+      expect(lockedEvenAngles).toHaveLength(spicy.trapBurstCountLate);
+
+      updateActiveTraps([trap], {
+        dtSec: 0.6,
+        layout,
+        player: farPlayer,
+        godMode: false,
+        difficultyConfig: spicy,
+        biomeOrder,
+        isHubRoom: true,
+        hasActiveBoss: false,
+        currentEnemyProjectileCount: 0,
+        emitTrapProjectile: (spec) => evenBurst.push(spec),
+        callbacks,
+        rng: () => 0.5,
+        damagePlayer: () => false,
+        applyPlayerTrapSlow: () => {},
+      });
       expect(evenBurst).toHaveLength(spicy.trapBurstCountLate);
+      expect(trap.pendingBurst).toBe(false);
       for (let k = 0; k < evenBurst.length; k += 1) {
         const p = evenBurst[k]!;
         expect(p.damage).toBe(spicy.trapBurstDamage);
         expect(p.color).toBe(BIOME_TRAP_BURST_COLORS[biomeOrder]);
         expect(Math.hypot(p.vx, p.vy)).toBeCloseTo(spicy.trapBurstSpeedLate, 5);
         expect(normalizeAngle0To2Pi(Math.atan2(p.vy, p.vx))).toBeCloseTo(
+          normalizeAngle0To2Pi(lockedEvenAngles[k]!),
+          5,
+        );
+        expect(normalizeAngle0To2Pi(lockedEvenAngles[k]!)).toBeCloseTo(
           normalizeAngle0To2Pi((k * Math.PI * 2) / spicy.trapBurstCountLate),
           5,
         );
       }
 
-      // Odd round -> +Math.PI / 4 diagonal cross
-      trap.phase = 'telegraph';
+      // Odd round -> +Math.PI / trapBurstCountLate (+Math.PI / 3) alternating stagger
+      trap.phase = 'cooldown';
       trap.phaseTimerSec = 0.05;
       trap.hasFiredBurst = false;
       const oddBurst: TrapBurstProjectileSpec[] = [];
@@ -2144,17 +2273,43 @@ describe('B2 Wave Length & Spicy Hub Trap Burst Projectiles', () => {
         damagePlayer: () => false,
         applyPlayerTrapSlow: () => {},
       });
+      expect(trap.phase).toBe('telegraph');
+      expect(trap.pendingBurst).toBe(true);
+      const lockedOddAngles = [...(trap.pendingBurstAngles ?? [])];
+
+      updateActiveTraps([trap], {
+        dtSec: 0.6,
+        layout,
+        player: farPlayer,
+        godMode: false,
+        difficultyConfig: spicy,
+        biomeOrder,
+        isHubRoom: true,
+        hasActiveBoss: false,
+        currentEnemyProjectileCount: 0,
+        emitTrapProjectile: (spec) => oddBurst.push(spec),
+        callbacks,
+        rng: () => 0.5,
+        damagePlayer: () => false,
+        applyPlayerTrapSlow: () => {},
+      });
       expect(oddBurst).toHaveLength(spicy.trapBurstCountLate);
       for (let k = 0; k < oddBurst.length; k += 1) {
         const p = oddBurst[k]!;
         expect(normalizeAngle0To2Pi(Math.atan2(p.vy, p.vx))).toBeCloseTo(
-          normalizeAngle0To2Pi(Math.PI / 4 + (k * Math.PI * 2) / spicy.trapBurstCountLate),
+          normalizeAngle0To2Pi(lockedOddAngles[k]!),
+          5,
+        );
+        expect(normalizeAngle0To2Pi(lockedOddAngles[k]!)).toBeCloseTo(
+          normalizeAngle0To2Pi(
+            Math.PI / spicy.trapBurstCountLate + (k * Math.PI * 2) / spicy.trapBurstCountLate,
+          ),
           5,
         );
       }
     }
 
-    // 3) B2 sewer_stream: single midpoint volley (2 forward-diagonal ±60° bubbles) per active wave pass
+    // 3) B2 sewer_stream: locks pendingBurst & ±60° angles on telegraph->active, fires once past 50%, clears pendingBurst
     const sewerLayout = getDungeonRoomLayout({
       biomeId: 'seafood_sewers',
       layerIndex: 1,
@@ -2179,7 +2334,7 @@ describe('B2 Wave Length & Spicy Hub Trap Burst Projectiles', () => {
     const sewerEmitted: TrapBurstProjectileSpec[] = [];
     const totalTravel = sewerTrap.length + spicy.sewerWaveLengthPx;
 
-    // Advance to 30% progress -> 0 projectiles
+    // Advance telegraph->active to 30% progress -> locks pendingBurst & ±60° angles, 0 projectiles yet
     updateActiveTraps([sewerTrap], {
       dtSec: (totalTravel * 0.3) / spicy.sewerWaveSpeedPxPerSec,
       layout: sewerLayout,
@@ -2197,9 +2352,14 @@ describe('B2 Wave Length & Spicy Hub Trap Burst Projectiles', () => {
       applyPlayerTrapSlow: () => {},
     });
     expect(sewerTrap.phase).toBe('active');
+    expect(sewerTrap.pendingBurst).toBe(true);
+    expect(sewerTrap.pendingBurstAngles).toHaveLength(spicy.trapBurstSewerCount);
+    const lockedSewerAngles = [...(sewerTrap.pendingBurstAngles ?? [])].sort((a, b) => a - b);
+    expect(lockedSewerAngles[0]).toBeCloseTo(-Math.PI / 3, 5);
+    expect(lockedSewerAngles[1]).toBeCloseTo(Math.PI / 3, 5);
     expect(sewerEmitted).toHaveLength(0);
 
-    // Cross 50% progress -> emits exactly trapBurstSewerCount (2) projectiles at ±60°
+    // Cross 50% progress -> emits exactly trapBurstSewerCount (2) projectiles along locked angles and clears pendingBurst
     updateActiveTraps([sewerTrap], {
       dtSec: (totalTravel * 0.25) / spicy.sewerWaveSpeedPxPerSec,
       layout: sewerLayout,
@@ -2218,9 +2378,10 @@ describe('B2 Wave Length & Spicy Hub Trap Burst Projectiles', () => {
     });
     expect(sewerEmitted).toHaveLength(spicy.trapBurstSewerCount);
     expect(sewerTrap.waveBurstFired).toBe(true);
+    expect(sewerTrap.pendingBurst).toBe(false);
     const sewerAngles = sewerEmitted.map((p) => Math.atan2(p.vy, p.vx)).sort((a, b) => a - b);
-    expect(sewerAngles[0]).toBeCloseTo(-Math.PI / 3, 5);
-    expect(sewerAngles[1]).toBeCloseTo(Math.PI / 3, 5);
+    expect(sewerAngles[0]).toBeCloseTo(lockedSewerAngles[0]!, 5);
+    expect(sewerAngles[1]).toBeCloseTo(lockedSewerAngles[1]!, 5);
     for (const p of sewerEmitted) {
       expect(p.damage).toBe(spicy.trapBurstDamage);
       expect(p.color).toBe(BIOME_TRAP_BURST_COLORS[sewerOrder]);
@@ -2264,7 +2425,140 @@ describe('B2 Wave Length & Spicy Hub Trap Burst Projectiles', () => {
     });
     expect(sewerTrap.phase).toBe('cooldown');
     expect(sewerTrap.waveBurstFired).toBe(false);
+    expect(sewerTrap.pendingBurst).toBe(false);
     expect(sewerEmitted).toHaveLength(spicy.trapBurstSewerCount);
+  });
+
+  it('enforces room-level trapBurstGlobalCooldownSec across hub traps and resumes emission after cooldown expires', () => {
+    const spicy = getDifficultyConfig('spicy');
+    const callbacks = createNoopCombatCallbacks();
+    const farPlayer = createSamplePlayer({ x: 1100, y: 900 });
+    const volcanoOrder = BIOMES_BY_ID.get('sizzling_volcano')!.order;
+    const hubLayout = getDungeonRoomLayout({
+      biomeId: 'sizzling_volcano',
+      layerIndex: 1,
+      roomKind: 'hub',
+      exitSpecs: [],
+    });
+
+    const trapA = createSampleTrap({
+      id: 'trap_cd_a',
+      mechanic: 'lava_geyser',
+      x: 320,
+      y: 260,
+      phase: 'cooldown',
+      phaseTimerSec: 0.05,
+      telegraphSec: 0.5,
+    });
+    const trapB = createSampleTrap({
+      id: 'trap_cd_b',
+      mechanic: 'lava_geyser',
+      x: 620,
+      y: 360,
+      phase: 'cooldown',
+      phaseTimerSec: 0.05,
+      telegraphSec: 0.5,
+    });
+    const trapC = createSampleTrap({
+      id: 'trap_cd_c',
+      mechanic: 'lava_geyser',
+      x: 480,
+      y: 520,
+      phase: 'cooldown',
+      phaseTimerSec: spicy.trapBurstGlobalCooldownSec + 0.3,
+      telegraphSec: 0.5,
+    });
+    const burstState: TrapBurstRoomState = { trapBurstCooldownSec: 0 };
+    const emitted: TrapBurstProjectileSpec[] = [];
+
+    // Both trapA & trapB enter telegraph simultaneously -> only trapA gets pendingBurst, trapB is throttled
+    updateActiveTraps([trapA, trapB, trapC], {
+      dtSec: 0.1,
+      layout: hubLayout,
+      player: farPlayer,
+      godMode: false,
+      difficultyConfig: spicy,
+      biomeOrder: volcanoOrder,
+      isHubRoom: true,
+      hasActiveBoss: false,
+      currentEnemyProjectileCount: 0,
+      trapBurstState: burstState,
+      emitTrapProjectile: (spec) => emitted.push(spec),
+      callbacks,
+      rng: () => 0.5,
+      damagePlayer: () => false,
+      applyPlayerTrapSlow: () => {},
+    });
+    expect(trapA.phase).toBe('telegraph');
+    expect(trapB.phase).toBe('telegraph');
+    expect(trapA.pendingBurst).toBe(true);
+    expect(trapB.pendingBurst).toBe(false);
+    expect(burstState.trapBurstCooldownSec).toBeCloseTo(spicy.trapBurstGlobalCooldownSec, 5);
+
+    // Both enter active -> only trapA emits (exact trapBurstCountLate), trapB emits 0
+    updateActiveTraps([trapA, trapB, trapC], {
+      dtSec: 0.55,
+      layout: hubLayout,
+      player: farPlayer,
+      godMode: false,
+      difficultyConfig: spicy,
+      biomeOrder: volcanoOrder,
+      isHubRoom: true,
+      hasActiveBoss: false,
+      currentEnemyProjectileCount: 0,
+      trapBurstState: burstState,
+      emitTrapProjectile: (spec) => emitted.push(spec),
+      callbacks,
+      rng: () => 0.5,
+      damagePlayer: () => false,
+      applyPlayerTrapSlow: () => {},
+    });
+    expect(trapA.phase).toBe('active');
+    expect(trapB.phase).toBe('active');
+    expect(emitted).toHaveLength(spicy.trapBurstCountLate);
+
+    // Advance past remaining global cooldown so trapC enters telegraph after cooldown hits 0
+    const remainingForC = trapC.phaseTimerSec + 0.05;
+    updateActiveTraps([trapA, trapB, trapC], {
+      dtSec: remainingForC,
+      layout: hubLayout,
+      player: farPlayer,
+      godMode: false,
+      difficultyConfig: spicy,
+      biomeOrder: volcanoOrder,
+      isHubRoom: true,
+      hasActiveBoss: false,
+      currentEnemyProjectileCount: 0,
+      trapBurstState: burstState,
+      emitTrapProjectile: (spec) => emitted.push(spec),
+      callbacks,
+      rng: () => 0.5,
+      damagePlayer: () => false,
+      applyPlayerTrapSlow: () => {},
+    });
+    expect(trapC.phase).toBe('telegraph');
+    expect(trapC.pendingBurst).toBe(true);
+
+    // trapC enters active -> resumes emitting projectiles
+    const beforeC = emitted.length;
+    updateActiveTraps([trapA, trapB, trapC], {
+      dtSec: 0.55,
+      layout: hubLayout,
+      player: farPlayer,
+      godMode: false,
+      difficultyConfig: spicy,
+      biomeOrder: volcanoOrder,
+      isHubRoom: true,
+      hasActiveBoss: false,
+      currentEnemyProjectileCount: 0,
+      trapBurstState: burstState,
+      emitTrapProjectile: (spec) => emitted.push(spec),
+      callbacks,
+      rng: () => 0.5,
+      damagePlayer: () => false,
+      applyPlayerTrapSlow: () => {},
+    });
+    expect(emitted.length - beforeC).toBe(spicy.trapBurstCountLate);
   });
 
   it('suppresses trap burst projectiles in side rooms, during active Boss fights, and strictly honors trapBurstMaxRoomProjectiles cap', () => {
@@ -2279,120 +2573,187 @@ describe('B2 Wave Length & Spicy Hub Trap Burst Projectiles', () => {
       exitSpecs: [],
     });
 
-    // 1) Side room (isHubRoom === false) -> 0 emitted
+    // 1) Side room (isHubRoom === false) -> pendingBurst false & 0 emitted
+    const sideTrap = createSampleTrap({
+      mechanic: 'lava_geyser',
+      phase: 'cooldown',
+      phaseTimerSec: 0.05,
+      telegraphSec: 0.5,
+    });
     const sideEmitted: TrapBurstProjectileSpec[] = [];
-    updateActiveTraps(
-      [createSampleTrap({ mechanic: 'lava_geyser', phase: 'telegraph', phaseTimerSec: 0.05 })],
-      {
-        dtSec: 0.1,
-        layout: getDungeonRoomLayout({
-          biomeId: 'sizzling_volcano',
-          layerIndex: 1,
-          roomKind: 'treasure',
-          exitSpecs: [],
-        }),
-        player: farPlayer,
-        godMode: false,
-        difficultyConfig: spicy,
-        biomeOrder: volcanoOrder,
-        isHubRoom: false,
-        hasActiveBoss: false,
-        currentEnemyProjectileCount: 0,
-        emitTrapProjectile: (spec) => sideEmitted.push(spec),
-        callbacks,
-        rng: () => 0.5,
-        damagePlayer: () => false,
-        applyPlayerTrapSlow: () => {},
-      },
-    );
+    const sideLayout = getDungeonRoomLayout({
+      biomeId: 'sizzling_volcano',
+      layerIndex: 1,
+      roomKind: 'treasure',
+      exitSpecs: [],
+    });
+    updateActiveTraps([sideTrap], {
+      dtSec: 0.1,
+      layout: sideLayout,
+      player: farPlayer,
+      godMode: false,
+      difficultyConfig: spicy,
+      biomeOrder: volcanoOrder,
+      isHubRoom: false,
+      hasActiveBoss: false,
+      currentEnemyProjectileCount: 0,
+      emitTrapProjectile: (spec) => sideEmitted.push(spec),
+      callbacks,
+      rng: () => 0.5,
+      damagePlayer: () => false,
+      applyPlayerTrapSlow: () => {},
+    });
+    expect(sideTrap.pendingBurst).toBe(false);
+    updateActiveTraps([sideTrap], {
+      dtSec: 0.6,
+      layout: sideLayout,
+      player: farPlayer,
+      godMode: false,
+      difficultyConfig: spicy,
+      biomeOrder: volcanoOrder,
+      isHubRoom: false,
+      hasActiveBoss: false,
+      currentEnemyProjectileCount: 0,
+      emitTrapProjectile: (spec) => sideEmitted.push(spec),
+      callbacks,
+      rng: () => 0.5,
+      damagePlayer: () => false,
+      applyPlayerTrapSlow: () => {},
+    });
     expect(sideEmitted).toHaveLength(0);
 
-    // 2) Active Boss alive (hasActiveBoss === true) -> 0 emitted
+    // 2) Active Boss alive (hasActiveBoss === true) -> pendingBurst false & 0 emitted
+    const bossTrap = createSampleTrap({
+      mechanic: 'lava_geyser',
+      phase: 'cooldown',
+      phaseTimerSec: 0.05,
+      telegraphSec: 0.5,
+    });
     const bossEmitted: TrapBurstProjectileSpec[] = [];
-    updateActiveTraps(
-      [createSampleTrap({ mechanic: 'lava_geyser', phase: 'telegraph', phaseTimerSec: 0.05 })],
-      {
-        dtSec: 0.1,
-        layout: hubLayout,
-        player: farPlayer,
-        godMode: false,
-        difficultyConfig: spicy,
-        biomeOrder: volcanoOrder,
-        isHubRoom: true,
-        hasActiveBoss: true,
-        currentEnemyProjectileCount: 0,
-        emitTrapProjectile: (spec) => bossEmitted.push(spec),
-        callbacks,
-        rng: () => 0.5,
-        damagePlayer: () => false,
-        applyPlayerTrapSlow: () => {},
-      },
-    );
+    updateActiveTraps([bossTrap], {
+      dtSec: 0.1,
+      layout: hubLayout,
+      player: farPlayer,
+      godMode: false,
+      difficultyConfig: spicy,
+      biomeOrder: volcanoOrder,
+      isHubRoom: true,
+      hasActiveBoss: true,
+      currentEnemyProjectileCount: 0,
+      emitTrapProjectile: (spec) => bossEmitted.push(spec),
+      callbacks,
+      rng: () => 0.5,
+      damagePlayer: () => false,
+      applyPlayerTrapSlow: () => {},
+    });
+    expect(bossTrap.pendingBurst).toBe(false);
+    updateActiveTraps([bossTrap], {
+      dtSec: 0.6,
+      layout: hubLayout,
+      player: farPlayer,
+      godMode: false,
+      difficultyConfig: spicy,
+      biomeOrder: volcanoOrder,
+      isHubRoom: true,
+      hasActiveBoss: true,
+      currentEnemyProjectileCount: 0,
+      emitTrapProjectile: (spec) => bossEmitted.push(spec),
+      callbacks,
+      rng: () => 0.5,
+      damagePlayer: () => false,
+      applyPlayerTrapSlow: () => {},
+    });
     expect(bossEmitted).toHaveLength(0);
 
-    // 3) Soft cap at exact limit -> 0 emitted
+    // 3) Soft cap at exact limit -> pendingBurst false & 0 emitted
+    const capTrap = createSampleTrap({
+      mechanic: 'lava_geyser',
+      phase: 'cooldown',
+      phaseTimerSec: 0.05,
+      telegraphSec: 0.5,
+    });
     const fullCapEmitted: TrapBurstProjectileSpec[] = [];
-    updateActiveTraps(
-      [createSampleTrap({ mechanic: 'lava_geyser', phase: 'telegraph', phaseTimerSec: 0.05 })],
-      {
-        dtSec: 0.1,
-        layout: hubLayout,
-        player: farPlayer,
-        godMode: false,
-        difficultyConfig: spicy,
-        biomeOrder: volcanoOrder,
-        isHubRoom: true,
-        hasActiveBoss: false,
-        currentEnemyProjectileCount: spicy.trapBurstMaxRoomProjectiles,
-        emitTrapProjectile: (spec) => fullCapEmitted.push(spec),
-        callbacks,
-        rng: () => 0.5,
-        damagePlayer: () => false,
-        applyPlayerTrapSlow: () => {},
-      },
-    );
+    updateActiveTraps([capTrap], {
+      dtSec: 0.1,
+      layout: hubLayout,
+      player: farPlayer,
+      godMode: false,
+      difficultyConfig: spicy,
+      biomeOrder: volcanoOrder,
+      isHubRoom: true,
+      hasActiveBoss: false,
+      currentEnemyProjectileCount: spicy.trapBurstMaxRoomProjectiles,
+      emitTrapProjectile: (spec) => fullCapEmitted.push(spec),
+      callbacks,
+      rng: () => 0.5,
+      damagePlayer: () => false,
+      applyPlayerTrapSlow: () => {},
+    });
+    expect(capTrap.pendingBurst).toBe(false);
+    updateActiveTraps([capTrap], {
+      dtSec: 0.6,
+      layout: hubLayout,
+      player: farPlayer,
+      godMode: false,
+      difficultyConfig: spicy,
+      biomeOrder: volcanoOrder,
+      isHubRoom: true,
+      hasActiveBoss: false,
+      currentEnemyProjectileCount: spicy.trapBurstMaxRoomProjectiles,
+      emitTrapProjectile: (spec) => fullCapEmitted.push(spec),
+      callbacks,
+      rng: () => 0.5,
+      damagePlayer: () => false,
+      applyPlayerTrapSlow: () => {},
+    });
     expect(fullCapEmitted).toHaveLength(0);
 
-    // 4) Soft cap partial quota (2 slots left across two simultaneous late traps) -> emits strictly 2 total
+    // 4) Soft cap partial quota (2 slots left) -> emits strictly 2 total
     const partialQuota = 2;
     const partialEmitted: TrapBurstProjectileSpec[] = [];
-    updateActiveTraps(
-      [
-        createSampleTrap({
-          id: 'trap_cap_1',
-          mechanic: 'lava_geyser',
-          phase: 'telegraph',
-          phaseTimerSec: 0.05,
-        }),
-        createSampleTrap({
-          id: 'trap_cap_2',
-          mechanic: 'lava_geyser',
-          x: 620,
-          y: 360,
-          phase: 'telegraph',
-          phaseTimerSec: 0.05,
-        }),
-      ],
-      {
-        dtSec: 0.1,
-        layout: hubLayout,
-        player: farPlayer,
-        godMode: false,
-        difficultyConfig: spicy,
-        biomeOrder: volcanoOrder,
-        isHubRoom: true,
-        hasActiveBoss: false,
-        currentEnemyProjectileCount: spicy.trapBurstMaxRoomProjectiles - partialQuota,
-        emitTrapProjectile: (spec) => partialEmitted.push(spec),
-        callbacks,
-        rng: () => 0.5,
-        damagePlayer: () => false,
-        applyPlayerTrapSlow: () => {},
-      },
-    );
+    const partialTrap = createSampleTrap({
+      id: 'trap_cap_1',
+      mechanic: 'lava_geyser',
+      phase: 'cooldown',
+      phaseTimerSec: 0.05,
+      telegraphSec: 0.5,
+    });
+    updateActiveTraps([partialTrap], {
+      dtSec: 0.1,
+      layout: hubLayout,
+      player: farPlayer,
+      godMode: false,
+      difficultyConfig: spicy,
+      biomeOrder: volcanoOrder,
+      isHubRoom: true,
+      hasActiveBoss: false,
+      currentEnemyProjectileCount: spicy.trapBurstMaxRoomProjectiles - partialQuota,
+      emitTrapProjectile: (spec) => partialEmitted.push(spec),
+      callbacks,
+      rng: () => 0.5,
+      damagePlayer: () => false,
+      applyPlayerTrapSlow: () => {},
+    });
+    expect(partialTrap.pendingBurst).toBe(true);
+    updateActiveTraps([partialTrap], {
+      dtSec: 0.6,
+      layout: hubLayout,
+      player: farPlayer,
+      godMode: false,
+      difficultyConfig: spicy,
+      biomeOrder: volcanoOrder,
+      isHubRoom: true,
+      hasActiveBoss: false,
+      currentEnemyProjectileCount: spicy.trapBurstMaxRoomProjectiles - partialQuota,
+      emitTrapProjectile: (spec) => partialEmitted.push(spec),
+      callbacks,
+      rng: () => 0.5,
+      damagePlayer: () => false,
+      applyPlayerTrapSlow: () => {},
+    });
     expect(partialEmitted).toHaveLength(partialQuota);
 
-    // 5) Live CombatSystem.stepCombat integration: hub emits, side room & living Boss suppress
+    // 5) Live CombatSystem.stepCombat integration: hub emits via cooldown->telegraph->active, living Boss suppresses
     const stats = computeEffectiveStats({});
     const jungleHub = getDungeonRoomLayout({
       biomeId: 'juicy_jungle',
@@ -2403,17 +2764,34 @@ describe('B2 Wave Length & Spicy Hub Trap Burst Projectiles', () => {
     const combatHub = new CombatSystem();
     combatHub.setDifficulty('spicy');
     combatHub.syncPlayerStats(stats);
-    combatHub.traps.push(
-      createSampleTrap({
-        mechanic: 'venom_bulb',
-        x: 500,
-        y: 500,
-        phase: 'telegraph',
-        phaseTimerSec: 0.01,
-      }),
-    );
+    const hubBulb = createSampleTrap({
+      mechanic: 'venom_bulb',
+      x: 500,
+      y: 500,
+      phase: 'cooldown',
+      phaseTimerSec: 0.01,
+      telegraphSec: 0.02,
+    });
+    combatHub.traps.push(hubBulb);
     combatHub.stepCombat({
       dtSec: 0.016,
+      layout: jungleHub,
+      player: farPlayer,
+      stats,
+      attackRequested: false,
+      biomeId: 'juicy_jungle',
+      godMode: false,
+      oneHitKill: false,
+      dropRateMult: 1,
+      difficulty: 'spicy',
+      callbacks,
+      rng: () => 0.5,
+    });
+    expect(hubBulb.phase).toBe('telegraph');
+    expect(hubBulb.pendingBurst).toBe(true);
+
+    combatHub.stepCombat({
+      dtSec: 0.03,
       layout: jungleHub,
       player: farPlayer,
       stats,
@@ -2437,17 +2815,32 @@ describe('B2 Wave Length & Spicy Hub Trap Burst Projectiles', () => {
     livingBoss.bossSkillPhase = 'idle';
     livingBoss.bossSkillTimerSec = 10;
     combatBoss.enemies.push(livingBoss);
-    combatBoss.traps.push(
-      createSampleTrap({
-        mechanic: 'venom_bulb',
-        x: 500,
-        y: 500,
-        phase: 'telegraph',
-        phaseTimerSec: 0.01,
-      }),
-    );
+    const bossBulb = createSampleTrap({
+      mechanic: 'venom_bulb',
+      x: 500,
+      y: 500,
+      phase: 'cooldown',
+      phaseTimerSec: 0.01,
+      telegraphSec: 0.02,
+    });
+    combatBoss.traps.push(bossBulb);
     combatBoss.stepCombat({
       dtSec: 0.016,
+      layout: jungleHub,
+      player: farPlayer,
+      stats,
+      attackRequested: false,
+      biomeId: 'juicy_jungle',
+      godMode: false,
+      oneHitKill: false,
+      dropRateMult: 1,
+      difficulty: 'spicy',
+      callbacks,
+      rng: () => 0.5,
+    });
+    expect(bossBulb.pendingBurst).toBe(false);
+    combatBoss.stepCombat({
+      dtSec: 0.03,
       layout: jungleHub,
       player: farPlayer,
       stats,
