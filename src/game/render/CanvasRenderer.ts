@@ -968,8 +968,8 @@ export class CanvasRenderer {
         const flicker =
           Math.sin(elapsedSec * 7.3 + i * 2.1) * 0.06 +
           Math.sin(elapsedSec * 16.7 + i * 1.3) * 0.03;
-        const torchRadius = (isHigh ? 145 : 115) * (rushActive ? 1.18 + rushSurge * 0.1 : 1);
-        const torchAlpha = 0.26 + flicker + (rushActive ? 0.12 + rushSurge * 0.08 : 0);
+        const torchRadius = (isHigh ? 145 : 115) * (rushActive ? 1.14 + rushSurge * 0.08 : 1);
+        const torchAlpha = 0.26 + flicker + (rushActive ? 0.07 + rushSurge * 0.05 : 0);
         this.drawGlowAt(
           ctx,
           '255,168,76',
@@ -1075,11 +1075,11 @@ export class CanvasRenderer {
           const cy = this.viewHeight * 0.5;
           const outerR = Math.hypot(cx, cy);
           if (isKitchenRush) {
-            // Warm whole-kitchen brightening wash + fiery amber edge glow cached once (zero extra draw cost)
+            // Subtle warm whole-kitchen brightening wash + fiery amber edge glow cached once (zero extra draw cost)
             const rushGrad = vctx.createRadialGradient(cx, cy, outerR * 0.38, cx, cy, outerR);
-            rushGrad.addColorStop(0, 'rgba(255, 240, 200, 0.14)');
-            rushGrad.addColorStop(0.68, 'rgba(255, 214, 140, 0.16)');
-            rushGrad.addColorStop(1, 'rgba(249, 115, 22, 0.22)');
+            rushGrad.addColorStop(0, 'rgba(255, 240, 200, 0.05)');
+            rushGrad.addColorStop(0.68, 'rgba(255, 214, 140, 0.07)');
+            rushGrad.addColorStop(1, 'rgba(249, 115, 22, 0.14)');
             vctx.fillStyle = rushGrad;
             vctx.fillRect(0, 0, this.viewWidth, this.viewHeight);
           } else {
