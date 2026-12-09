@@ -27,6 +27,7 @@
 1. Always run locally before committing: `npx tsc --noEmit` + `npx biome check <changed_files>` + **full unit test suite** (`npm run test -- --reporter=dot`). Never skip the full unit suite — partial test runs miss cross-file regressions.
 2. When modifying `src/ui/*`, modal flows, or `e2e/*.spec.ts`, also run `npx biome check e2e` and (if Playwright Chromium is available locally) the matching `npx playwright test e2e/<spec>.spec.ts`.
 3. **Auto-commit & push**: After local verification passes, automatically commit and push changes to `origin/main` by default unless the user explicitly asks not to.
+4. **Post-push CI & deployment confirmation (Mandatory)**: After pushing to `origin/main`, always monitor the triggered GitHub Actions workflow (`gh run list` / `gh run watch`) until deployment completes with `success`. If CI or deployment fails, inspect `--log-failed`, fix the root cause, re-run local checks, push again, and repeat until deployment succeeds before concluding.
 
 ## 5. Self-Maintenance
 - Sync only the affected line(s) in `AGENTS.md` **ONLY** when splitting a listed large file or updating verification guardrails (permitted even if `AGENTS.md` is not listed in a task's Scope Guard). Do not modify `AGENTS.md` for routine bug fixes, balance tweaks, or in-place feature changes; keep this file <= 100 lines.

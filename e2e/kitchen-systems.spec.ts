@@ -47,9 +47,10 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_vip_customer.png') });
     }
 
-    // 2) Enter dungeon, spawn Random Curio & screenshot, then trigger Blessing and assert ui-notice never overlaps top status strip
+    // 2) Enter dungeon, freeze timer for CI screenshot stability, spawn Random Curio & screenshot, then trigger Blessing and assert ui-notice never overlaps top status strip
     await page.keyboard.press('Backquote');
     await page.getByTestId('debug-biome-fungal_foyer').click();
+    await page.getByRole('button', { name: /冻结倒计时: 关/ }).click();
     await page.getByTestId('debug-spawn-curio').click();
     await page.keyboard.press('Backquote');
     await expect(page.getByTestId('dungeon-status-strip')).toBeVisible();
@@ -700,7 +701,7 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     await page.keyboard.press('Backquote');
     await expect(page.getByTestId('debug-panel')).toBeVisible();
     await page.getByTestId('debug-grant-10b-gold').click();
-    await page.getByRole('button', { name: /\+200 🟢/ }).click();
+    await page.getByRole('button', { name: /\+10 绿宝石/ }).click();
     await page.keyboard.press('Backquote');
 
     await page.getByTestId('hud-skill-tree-btn').click();
