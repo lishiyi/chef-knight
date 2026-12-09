@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIXED_TIMESTEP_SEC, SAVE_SCHEMA_VERSION } from '@/config/constants';
+import { EMBER_CHARCOAL_CONFIG, FIXED_TIMESTEP_SEC, SAVE_SCHEMA_VERSION } from '@/config/constants';
 import {
   BIOME_BOSS_BY_BIOME,
   INGREDIENTS_BY_ID,
@@ -297,8 +297,8 @@ describe('VIP Royal Goblin, Wok Fever, 6 Dungeon Curios & Bestiary/Records', () 
     expect(combat.getFeverRemainingSec()).toBe(0);
   });
 
-  it('spawns progressive per-layer curios (15%/20%/25%/30%) and resolves all 6 curio effects in one slash', () => {
-    expect(DUNGEON_CURIO_KINDS).toHaveLength(6);
+  it('spawns progressive per-layer curios (15%/20%/25%/30%) and resolves all 7 curio effects in one slash', () => {
+    expect(DUNGEON_CURIO_KINDS).toHaveLength(7);
     expect(getLayerCurioSpawnChance(1)).toBe(0.15);
     expect(getLayerCurioSpawnChance(2)).toBe(0.2);
     expect(getLayerCurioSpawnChance(3)).toBe(0.25);
@@ -323,7 +323,6 @@ describe('VIP Royal Goblin, Wok Fever, 6 Dungeon Curios & Bestiary/Records', () 
       rng: () => 0.14,
     });
     expect(curios).toHaveLength(1);
-
     const curiosMiss: DungeonCurioEntity[] = [];
     spawner.populateLayerObjects({
       biomeId: 'fungal_foyer',
@@ -342,12 +341,13 @@ describe('VIP Royal Goblin, Wok Fever, 6 Dungeon Curios & Bestiary/Records', () 
     });
     expect(curiosMiss).toHaveLength(0);
 
-    // Verify all 6 curio rewards
+    // Verify all 7 curio rewards
     const combat = new CombatSystem();
     const stats = computeEffectiveStats({});
     combat.syncPlayerStats(stats);
 
     let spiceCollected = 0;
+    let charcoalCollected = 0;
     let lootPickedCount = 0;
     const openedKinds: string[] = [];
     const callbacks = {
@@ -361,6 +361,9 @@ describe('VIP Royal Goblin, Wok Fever, 6 Dungeon Curios & Bestiary/Records', () 
       },
       onSpiceBagCollected: (qty: number) => {
         spiceCollected += qty;
+      },
+      onEmberCharcoalCollected: (qty: number) => {
+        charcoalCollected += qty;
       },
       onScrollCollected: () => {},
       onSpawnerEmitChild: () => {},
@@ -442,6 +445,11 @@ describe('VIP Royal Goblin, Wok Fever, 6 Dungeon Curios & Bestiary/Records', () 
     expect(spiceCollected).toBe(3);
     expect(combat.lootDrops).toHaveLength(0);
 
+    // 3b) charcoal_kiln -> +EMBER_CHARCOAL_CONFIG.curioDrop ember charcoal (zero extra ingredients)
+    combat.smashCurio(makeCurio('charcoal_kiln'), 'fungal_foyer', 1, callbacks, () => 0.5);
+    expect(charcoalCollected).toBe(EMBER_CHARCOAL_CONFIG.curioDrop);
+    expect(combat.lootDrops).toHaveLength(0);
+
     // 4) healing_soup_pot -> heals +25 HP when injured, or drops +3 biome ingredients at full HP
     combat.playerHealth.current = combat.playerHealth.max - 25;
     combat.smashCurio(makeCurio('healing_soup_pot'), 'fungal_foyer', 1, callbacks, () => 0.5);
@@ -497,6 +505,7 @@ describe('VIP Royal Goblin, Wok Fever, 6 Dungeon Curios & Bestiary/Records', () 
       'ingredient_pot',
       'magnet_brazier',
       'spice_barrel',
+      'charcoal_kiln',
       'healing_soup_pot',
       'healing_soup_pot',
       'chili_jar',

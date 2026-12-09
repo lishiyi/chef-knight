@@ -168,6 +168,13 @@ const CURIO_PALETTE: Readonly<
     badgeBg: '#7c2d12',
     label: '🔥 辣椒罐',
   },
+  charcoal_kiln: {
+    glow: 'rgba(234, 88, 12, 0.42)',
+    ring: 'rgba(251, 146, 60, 0.88)',
+    spark: '#fdba74',
+    badgeBg: '#7c2d12',
+    label: '🔥 炽焰炭炉',
+  },
 };
 
 /**

@@ -164,7 +164,8 @@ export type DungeonCurioKind =
   | 'spice_barrel'
   | 'healing_soup_pot'
   | 'magnet_brazier'
-  | 'chili_jar';
+  | 'chili_jar'
+  | 'charcoal_kiln';
 
 export interface DungeonCurioEntity {
   readonly id: string;

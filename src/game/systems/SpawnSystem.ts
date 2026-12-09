@@ -39,6 +39,7 @@ export const DUNGEON_CURIO_KINDS: readonly DungeonCurioKind[] = [
   'healing_soup_pot',
   'magnet_brazier',
   'chili_jar',
+  'charcoal_kiln',
 ];
 
 /** Progressive per-layer curio spawn chance: L1 15%, L2 20%, L3 25%, L4 30% (max 1 per layer). */

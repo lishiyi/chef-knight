@@ -80,12 +80,13 @@ export const EMBER_CHARCOAL_CONFIG = {
   rushCookingSpeedMult: 2.0,
   baseDurationPerCharcoalSec: 1.0,
   durationBonusPerSkillLevel: 0.25,
-  eliteFallbackChance: 0.4,
-  hubChestFallbackChance: 0.45,
+  eliteFallbackChance: 0.8,
+  hubChestFallbackChance: 0.7,
   hubChestMinDrop: 1,
-  hubChestMaxDrop: 2,
-  treasureChestFallbackChance: 0.5,
-  treasureChestDrop: 1,
+  hubChestMaxDrop: 3,
+  treasureChestFallbackChance: 0.75,
+  treasureChestDrop: 2,
+  curioDrop: 2,
 } as const;
 
 /** Phase 0 locked baseline: starter player combat & survivability stats. */

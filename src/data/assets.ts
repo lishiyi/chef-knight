@@ -112,6 +112,7 @@ export const CORE_SPRITES = {
   curioHealingSoupPot: assetUrl('sprites/curio_healing_soup_pot.webp'),
   curioMagnetBrazier: assetUrl('sprites/curio_magnet_brazier.webp'),
   curioChiliJar: assetUrl('sprites/curio_chili_jar.webp'),
+  curioCharcoalKiln: assetUrl('sprites/curio_charcoal_kiln.webp'),
   telegraphSnapperBite: assetUrl('sprites/telegraph_snapper_bite.webp'),
   telegraphDangerRune: assetUrl('sprites/telegraph_danger_rune.webp'),
   telegraphFrostRune: assetUrl('sprites/telegraph_frost_rune.webp'),
@@ -131,6 +132,7 @@ const CURIO_SPRITE_MAP: Readonly<Record<string, string>> = {
   healing_soup_pot: CORE_SPRITES.curioHealingSoupPot,
   magnet_brazier: CORE_SPRITES.curioMagnetBrazier,
   chili_jar: CORE_SPRITES.curioChiliJar,
+  charcoal_kiln: CORE_SPRITES.curioCharcoalKiln,
 };
 
 export function getCurioSpriteUrl(kind: string): string {

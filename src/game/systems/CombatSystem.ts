@@ -1445,6 +1445,36 @@ export class CombatSystem implements IGameSystem {
         });
         break;
       }
+      case 'charcoal_kiln': {
+        const dropCount = EMBER_CHARCOAL_CONFIG.curioDrop;
+        callbacks.onEmberCharcoalCollected?.(dropCount);
+        callbacks.onPlaySfx('chest', curio.x);
+        callbacks.onShockwave?.({
+          x: curio.x,
+          y: curio.y,
+          radius: 78,
+          color: '#f97316',
+          durationSec: 0.3,
+        });
+        callbacks.onParticles?.({
+          x: curio.x,
+          y: curio.y,
+          color: '#fb923c',
+          count: 20,
+          speed: 175,
+          size: 5.2,
+          lifeSec: 0.5,
+          shape: 'spark',
+        });
+        callbacks.onFloatingText(
+          curio.x,
+          curio.y - curio.radius - 14,
+          `🔥 +${dropCount} 炽焰炭晶！`,
+          '#fdba74',
+          { isCrit: true },
+        );
+        break;
+      }
       case 'healing_soup_pot': {
         const healed = this.healPlayerAmount(25);
         callbacks.onPlaySfx('chest', curio.x);
