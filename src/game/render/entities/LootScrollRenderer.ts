@@ -64,17 +64,61 @@ const INTERACT_FLOOR_HALO_STOPS: readonly GradientStop[] = [
   [1, 'rgba(251, 191, 36, 0)'],
 ];
 
-const LOOT_BEAM_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(254, 240, 138, 0)'],
-  [0.45, 'rgba(251, 191, 36, 0.55)'],
-  [1, 'rgba(254, 240, 138, 1)'],
-];
-
 const LOOT_MEDALLION_STOPS: readonly GradientStop[] = [
   [0, '#fffef7'],
   [0.7, '#fef3c7'],
-  [1, '#fcd34d'],
+  [1, '#f3d9a4'],
 ];
+
+const SPICE_BEAM_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(216, 180, 254, 0)'],
+  [0.45, 'rgba(192, 132, 252, 0.52)'],
+  [1, 'rgba(243, 232, 255, 0.96)'],
+];
+
+const SPICE_MEDALLION_STOPS: readonly GradientStop[] = [
+  [0, '#faf5ff'],
+  [0.65, '#e9d5ff'],
+  [1, '#c084fc'],
+];
+
+const EMBER_BEAM_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(253, 186, 116, 0)'],
+  [0.45, 'rgba(249, 115, 22, 0.55)'],
+  [1, 'rgba(254, 240, 138, 0.96)'],
+];
+
+const EMBER_MEDALLION_STOPS: readonly GradientStop[] = [
+  [0, '#fff7ed'],
+  [0.62, '#fed7aa'],
+  [1, '#f97316'],
+];
+
+const SCROLL_BEAM_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(254, 249, 195, 0)'],
+  [0.35, 'rgba(253, 224, 71, 0.48)'],
+  [0.75, 'rgba(251, 191, 36, 0.78)'],
+  [1, 'rgba(255, 251, 235, 1)'],
+];
+
+const SCROLL_MEDALLION_STOPS: readonly GradientStop[] = [
+  [0, '#ffffff'],
+  [0.58, '#fef9c3'],
+  [1, '#f59e0b'],
+];
+
+/** Unified Tier 2 (Rare) floor pickup visual metrics shared by Seasoning Bags & Ember Charcoal. */
+const TIER2_PICKUP = {
+  medallionRadius: 20,
+  iconSize: 44,
+  beamWidth: 20,
+  beamHeight: 52,
+  beamAlpha: 0.4,
+  glowBaseRadius: 40,
+  glowPulseRadius: 6,
+  glowBaseAlpha: 0.48,
+  glowPulseAlpha: 0.16,
+} as const;
 
 const CURIO_PALETTE: Readonly<
   Record<
@@ -689,45 +733,76 @@ export class LootScrollRenderer {
     elapsedSec: number,
   ): void {
     const img = this.h.assets.getReady(CORE_SPRITES.recipeScroll);
+    const glowSprite = this.h.getGlowSprite('250,204,21');
     for (const scroll of scrolls) {
       if (scroll.collected) continue;
-      const bob = Math.sin(elapsedSec * 4.5 + scroll.x * 0.04) * 4.5;
+      if (!this.h.isInView(scroll.x, scroll.y, 110)) continue;
+      const bob = Math.sin(elapsedSec * 4.5 + scroll.x * 0.04) * 5;
       const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 5.2 + scroll.x * 0.03);
       const y = scroll.y + bob;
       ctx.save();
+      ctx.globalAlpha = 1;
 
-      // Ground contact shadow beneath floating scroll
-      this.h.drawSoftContactShadow(ctx, scroll.x, scroll.y + 20, 20, 7, 0.34);
+      // Ground contact shadow beneath floating epic scroll
+      this.h.drawSoftContactShadow(ctx, scroll.x, scroll.y + 22, 23, 8, 0.42);
 
-      // Warm cached golden radial halo (zero per-frame gradient allocation)
-      this.h.drawGlowAt(ctx, '250, 204, 21', scroll.x, y, 48 + pulse * 6, 0.42 + pulse * 0.14);
+      // Permanent towering holy-gold pillar beam (Tier 3 Epic signature)
+      drawCachedLinearBand(
+        ctx,
+        scroll.x - 14,
+        y - 96,
+        28,
+        104,
+        'vertical',
+        'scroll_epic_beam',
+        SCROLL_BEAM_STOPS,
+        0.52 + pulse * 0.16,
+      );
 
-      // Pulsing outer solid golden aura ring
-      const ringR = scroll.radius + 12 + pulse * 4;
+      // Additive radiant golden aura halo
+      if (glowSprite) {
+        const glowRadius = 58 + pulse * 10;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.55 + pulse * 0.17;
+        ctx.drawImage(
+          glowSprite,
+          scroll.x - glowRadius,
+          y - glowRadius,
+          glowRadius * 2,
+          glowRadius * 2,
+        );
+        ctx.restore();
+      } else {
+        this.h.drawGlowAt(ctx, '250, 204, 21', scroll.x, y, 58 + pulse * 10, 0.55 + pulse * 0.17);
+      }
+
+      // Inner counter-rotating solid gold aura ring
+      const ringR = Math.max(30, scroll.radius + 14) + pulse * 4;
       ctx.beginPath();
       ctx.arc(scroll.x, y, ringR, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(253, 224, 71, ${(0.55 + pulse * 0.35).toFixed(2)})`;
-      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = `rgba(253, 224, 71, ${(0.65 + pulse * 0.3).toFixed(2)})`;
+      ctx.lineWidth = 3;
       ctx.stroke();
 
-      // Slowly rotating golden dashed starlight halo ring
+      // Outer rotating dashed starlight halo ring + 6 orbiting 4-point stars
       ctx.save();
       ctx.translate(scroll.x, y);
-      ctx.rotate(elapsedSec * 0.85);
+      ctx.rotate(elapsedSec * 0.9);
+      const orbitR = Math.max(36, scroll.radius + 20);
       ctx.beginPath();
-      ctx.arc(0, 0, scroll.radius + 17, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(254, 240, 138, 0.72)';
-      ctx.lineWidth = 1.8;
-      ctx.setLineDash([7, 7]);
+      ctx.arc(0, 0, orbitR, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 6]);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // 4 orbiting golden 4-point sparkles
-      for (let i = 0; i < 4; i += 1) {
-        const a = (i * Math.PI) / 2;
-        const sx = Math.cos(a) * (scroll.radius + 17);
-        const sy = Math.sin(a) * (scroll.radius + 17);
-        const sr = i % 2 === 0 ? 5.2 : 3.8;
+      for (let i = 0; i < 6; i += 1) {
+        const a = (i * Math.PI) / 3;
+        const sx = Math.cos(a) * orbitR;
+        const sy = Math.sin(a) * orbitR;
+        const sr = i % 2 === 0 ? 5.8 : 4.2;
         ctx.beginPath();
         ctx.moveTo(sx, sy - sr);
         ctx.lineTo(sx + sr * 0.36, sy - sr * 0.36);
@@ -738,21 +813,54 @@ export class LootScrollRenderer {
         ctx.lineTo(sx - sr, sy);
         ctx.lineTo(sx - sr * 0.36, sy - sr * 0.36);
         ctx.closePath();
-        ctx.fillStyle = '#fef9c3';
+        ctx.fillStyle = i % 2 === 0 ? '#ffffff' : '#fef08a';
         ctx.fill();
       }
       ctx.restore();
 
-      // Enlarged recipe scroll sprite (~56px) at full 100% opacity with crisp warm medallion backing
+      // 3 gently rising golden motes along the pillar beam
+      for (let m = 0; m < 3; m += 1) {
+        const cyc = (elapsedSec * 0.72 + m * 0.33 + scroll.x * 0.01) % 1;
+        const mx = scroll.x + Math.sin(elapsedSec * 3.1 + m * 2.2) * 14;
+        const my = y - 10 - cyc * 72;
+        ctx.save();
+        ctx.globalAlpha = Math.sin(cyc * Math.PI) * 0.9;
+        ctx.fillStyle = m === 0 ? '#ffffff' : '#fde047';
+        ctx.beginPath();
+        ctx.arc(mx, my, 2.8 - cyc * 1.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Enlarged epic recipe scroll sprite (~58-64px) at full 100% opacity on radiant medallion
       const scale = 1 + (pulse - 0.5) * 0.1;
-      const sz = Math.max(54, scroll.radius * 2.55) * scale;
+      const sz = Math.max(58, scroll.radius * 2.8) * scale;
+      const medR = Math.max(27, sz * 0.46);
       ctx.globalAlpha = 1;
       ctx.beginPath();
-      ctx.arc(scroll.x, y, sz * 0.45, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255, 251, 235, 0.88)';
+      ctx.arc(scroll.x, y, medR, 0, Math.PI * 2);
+      ctx.fillStyle = '#fffbeb';
       ctx.fill();
+      ctx.save();
+      ctx.clip();
+      drawCachedRadialGradient(
+        ctx,
+        scroll.x - 4,
+        y - 5,
+        medR * 1.25,
+        'scroll_epic_medallion',
+        SCROLL_MEDALLION_STOPS,
+        1,
+      );
+      ctx.restore();
+      ctx.strokeStyle = '#2b180c';
+      ctx.lineWidth = 3.2;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(scroll.x, y, medR - 3, 0, Math.PI * 2);
       ctx.strokeStyle = '#d97706';
-      ctx.lineWidth = 2.4;
+      ctx.lineWidth = 2;
       ctx.stroke();
 
       if (img) {
@@ -760,118 +868,359 @@ export class LootScrollRenderer {
       } else {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = '32px system-ui, sans-serif';
+        ctx.font = '34px system-ui, sans-serif';
         ctx.fillText('📜', scroll.x, y + 1);
       }
 
-      // High-contrast floating callout badge above the scroll
+      // High-contrast dark-brown / gold-rimmed pill callout above the epic scroll
+      const pillW = 74;
+      const pillH = 20;
+      const pillX = scroll.x - pillW / 2;
+      const pillY = y - medR - 26;
+      ctx.fillStyle = 'rgba(43, 24, 12, 0.94)';
+      this.h.fillRoundedRect(ctx, pillX, pillY, pillW, pillH, 8);
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2;
+      this.h.strokeRoundedRect(ctx, pillX, pillY, pillW, pillH, 8);
       ctx.font = '900 11px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.textBaseline = 'bottom';
-      ctx.lineWidth = 3.5;
-      ctx.strokeStyle = 'rgba(43, 24, 12, 0.92)';
-      ctx.strokeText('📜 新菜谱', scroll.x, y - sz * 0.52);
+      ctx.textBaseline = 'middle';
       ctx.fillStyle = '#fef08a';
-      ctx.fillText('📜 新菜谱', scroll.x, y - sz * 0.52);
+      ctx.fillText('📜 新菜谱', scroll.x, pillY + pillH / 2 + 0.5);
 
       ctx.restore();
     }
   }
 
-  /** Renders independent collectible purple Seasoning Bags scattered on the dungeon floor. */
+  /** Renders Tier 2 (Rare) collectible violet Seasoning Bags with unified rare prominence. */
   drawSeasoningBags(
     ctx: CanvasRenderingContext2D,
     bags: readonly SeasoningBagPickupEntity[],
     elapsedSec: number,
   ): void {
     const img = this.h.assets.getReady(CORE_SPRITES.spiceBag);
+    const glowSprite = this.h.getGlowSprite('192,132,252');
     for (const bag of bags) {
       if (bag.collected) continue;
-      if (!this.h.isInView(bag.x, bag.y, 48)) continue;
-      const bob = Math.sin(elapsedSec * 5.5 + bag.x * 0.05) * 3.5;
+      if (!this.h.isInView(bag.x, bag.y, 76)) continue;
+      const phase = bag.x * 0.05 + bag.y * 0.03;
+      const bob = Math.sin(elapsedSec * 5.4 + phase) * 4;
       const y = bag.y + bob;
-      const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 7 + bag.y * 0.03);
+      const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 6.5 + phase);
+      const spawnScale =
+        bag.ageSec < 0.28 ? 0.55 + 0.58 * Math.sin((bag.ageSec / 0.28) * Math.PI * 0.65) : 1;
       ctx.save();
+      ctx.globalAlpha = 1;
 
       // Ground contact shadow
-      ctx.beginPath();
-      ctx.ellipse(bag.x, bag.y + 11, 13, 5, 0, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(15, 10, 18, 0.45)';
-      ctx.fill();
+      this.h.drawSoftContactShadow(ctx, bag.x, bag.y + 16, 16, 6, 0.44);
 
-      // Soft pulsing violet spice aura
+      // Permanent Tier 2 violet vertical light beam
+      drawCachedLinearBand(
+        ctx,
+        bag.x - TIER2_PICKUP.beamWidth / 2,
+        y - TIER2_PICKUP.beamHeight,
+        TIER2_PICKUP.beamWidth,
+        TIER2_PICKUP.beamHeight + 8,
+        'vertical',
+        'spice_rare_beam',
+        SPICE_BEAM_STOPS,
+        TIER2_PICKUP.beamAlpha + pulse * 0.12,
+      );
+
+      // Additive violet aura halo
+      if (glowSprite) {
+        const glowRadius =
+          TIER2_PICKUP.glowBaseRadius +
+          pulse * TIER2_PICKUP.glowPulseRadius +
+          (bag.magnetized ? 6 : 0);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = bag.magnetized
+          ? 0.68
+          : TIER2_PICKUP.glowBaseAlpha + pulse * TIER2_PICKUP.glowPulseAlpha;
+        ctx.drawImage(
+          glowSprite,
+          bag.x - glowRadius,
+          y - glowRadius,
+          glowRadius * 2,
+          glowRadius * 2,
+        );
+        ctx.restore();
+      } else {
+        this.h.drawGlowAt(
+          ctx,
+          '192, 132, 252',
+          bag.x,
+          y,
+          TIER2_PICKUP.glowBaseRadius + pulse * TIER2_PICKUP.glowPulseRadius,
+          TIER2_PICKUP.glowBaseAlpha + pulse * TIER2_PICKUP.glowPulseAlpha,
+        );
+      }
+
+      // Medallion + sprite group with spawn bounce scale
+      ctx.save();
+      ctx.translate(bag.x, y);
+      ctx.scale(spawnScale, spawnScale);
+
+      // Pulsing outer violet highlight ring
       ctx.beginPath();
-      ctx.arc(bag.x, y, bag.radius + 6 + pulse * 3, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(192, 132, 252, 0.28)';
+      ctx.arc(0, 0, TIER2_PICKUP.medallionRadius + 4 + pulse * 2.5, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(216, 180, 254, ${(0.55 + pulse * 0.35).toFixed(2)})`;
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      // High-contrast violet-crystal medallion backing
+      ctx.beginPath();
+      ctx.arc(0, 0, TIER2_PICKUP.medallionRadius, 0, Math.PI * 2);
+      ctx.fillStyle = '#f3e8ff';
       ctx.fill();
-      ctx.strokeStyle = 'rgba(216, 180, 254, 0.72)';
-      ctx.lineWidth = 1.8;
+      ctx.save();
+      ctx.clip();
+      drawCachedRadialGradient(
+        ctx,
+        -3,
+        -4,
+        TIER2_PICKUP.medallionRadius * 1.25,
+        'spice_rare_medallion',
+        SPICE_MEDALLION_STOPS,
+        1,
+      );
+      ctx.restore();
+      ctx.strokeStyle = '#2e1065';
+      ctx.lineWidth = 2.8;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, TIER2_PICKUP.medallionRadius - 2.6, 0, Math.PI * 2);
+      ctx.strokeStyle = '#a855f7';
+      ctx.lineWidth = 1.6;
       ctx.stroke();
 
       if (img) {
-        const sz = bag.radius * 2.35;
-        ctx.drawImage(img, bag.x - sz / 2, y - sz / 2, sz, sz);
+        const sz = TIER2_PICKUP.iconSize;
+        ctx.drawImage(img, -sz / 2, -sz / 2, sz, sz);
       } else {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = '18px system-ui, sans-serif';
-        ctx.fillText('🌶️', bag.x, y + 1);
+        ctx.font = '22px system-ui, sans-serif';
+        ctx.fillText('🌶️', 0, 1);
       }
+
+      // 2 orbiting violet-white 4-point sparkles
+      for (let s = 0; s < 2; s += 1) {
+        const sparkAngle = elapsedSec * 2.6 + phase + s * Math.PI;
+        const sx = Math.cos(sparkAngle) * (TIER2_PICKUP.medallionRadius + 3);
+        const sy = Math.sin(sparkAngle) * (TIER2_PICKUP.medallionRadius + 3);
+        const sr = 3.2 + pulse * 1.4;
+        ctx.fillStyle = s === 0 ? '#ffffff' : '#e9d5ff';
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - sr * 1.5);
+        ctx.lineTo(sx + sr * 0.5, sy - sr * 0.5);
+        ctx.lineTo(sx + sr * 1.5, sy);
+        ctx.lineTo(sx + sr * 0.5, sy + sr * 0.5);
+        ctx.lineTo(sx, sy + sr * 1.5);
+        ctx.lineTo(sx - sr * 0.5, sy + sr * 0.5);
+        ctx.lineTo(sx - sr * 1.5, sy);
+        ctx.lineTo(sx - sr * 0.5, sy - sr * 0.5);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      if (bag.quantity > 1) {
+        const badgeText = `×${bag.quantity}`;
+        ctx.font = '900 10.5px ui-monospace, SFMono-Regular, system-ui, sans-serif';
+        const tw = ctx.measureText(badgeText).width;
+        const bw = Math.max(18, tw + 7);
+        const bh = 14;
+        const bx = 14 - bw * 0.5;
+        const by = 12 - bh * 0.5;
+        ctx.fillStyle = '#f3e8ff';
+        this.h.fillRoundedRect(ctx, bx, by, bw, bh, 5);
+        ctx.strokeStyle = '#2e1065';
+        ctx.lineWidth = 2;
+        this.h.strokeRoundedRect(ctx, bx, by, bw, bh, 5);
+        ctx.fillStyle = '#3b0764';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(badgeText, bx + bw * 0.5, by + bh * 0.5 + 0.5);
+      }
+      ctx.restore();
+
+      // High-contrast floating callout label above Seasoning Bag
+      ctx.font = '900 10.5px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.lineWidth = 3.2;
+      ctx.strokeStyle = 'rgba(30, 11, 56, 0.92)';
+      ctx.strokeText('🌶️ 香料', bag.x, y - TIER2_PICKUP.medallionRadius - 7);
+      ctx.fillStyle = '#f3e8ff';
+      ctx.fillText('🌶️ 香料', bag.x, y - TIER2_PICKUP.medallionRadius - 7);
+
       ctx.restore();
     }
   }
 
-  /** Renders collectible Ember Charcoal crystals on the dungeon floor with warm ember glow & sparks. */
+  /** Renders Tier 2 (Rare) collectible Ember Charcoal crystals with unified rare prominence. */
   drawEmberCharcoalDrops(
     ctx: CanvasRenderingContext2D,
     drops: readonly EmberCharcoalPickupEntity[],
     elapsedSec: number,
   ): void {
     const img = this.h.assets.getReady(CORE_SPRITES.emberCharcoal);
+    const glowSprite = this.h.getGlowSprite('249,115,22');
     for (let i = 0; i < drops.length; i += 1) {
       const drop = drops[i]!;
       if (drop.collected) continue;
-      if (!this.h.isInView(drop.x, drop.y, 48)) continue;
-      const bob = Math.sin(elapsedSec * 5.8 + drop.x * 0.05) * 3.5;
+      if (!this.h.isInView(drop.x, drop.y, 76)) continue;
+      const phase = drop.x * 0.05 + drop.y * 0.03;
+      const bob = Math.sin(elapsedSec * 5.4 + phase) * 4;
       const y = drop.y + bob;
-      const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 7.5 + drop.y * 0.03);
+      const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 6.5 + phase);
+      const spawnScale =
+        drop.ageSec < 0.28 ? 0.55 + 0.58 * Math.sin((drop.ageSec / 0.28) * Math.PI * 0.65) : 1;
       ctx.save();
+      ctx.globalAlpha = 1;
 
       // Ground contact shadow
-      ctx.beginPath();
-      ctx.ellipse(drop.x, drop.y + 11, 13, 5, 0, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(15, 10, 18, 0.45)';
-      ctx.fill();
+      this.h.drawSoftContactShadow(ctx, drop.x, drop.y + 16, 16, 6, 0.44);
 
-      // Soft pulsing warm ember aura (zero per-frame gradient allocation)
+      // Permanent Tier 2 ember-orange vertical light beam (matching Seasoning Bag)
+      drawCachedLinearBand(
+        ctx,
+        drop.x - TIER2_PICKUP.beamWidth / 2,
+        y - TIER2_PICKUP.beamHeight,
+        TIER2_PICKUP.beamWidth,
+        TIER2_PICKUP.beamHeight + 8,
+        'vertical',
+        'ember_rare_beam',
+        EMBER_BEAM_STOPS,
+        TIER2_PICKUP.beamAlpha + pulse * 0.12,
+      );
+
+      // Additive ember-orange aura halo (matching Seasoning Bag)
+      if (glowSprite) {
+        const glowRadius =
+          TIER2_PICKUP.glowBaseRadius +
+          pulse * TIER2_PICKUP.glowPulseRadius +
+          (drop.magnetized ? 6 : 0);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = drop.magnetized
+          ? 0.68
+          : TIER2_PICKUP.glowBaseAlpha + pulse * TIER2_PICKUP.glowPulseAlpha;
+        ctx.drawImage(
+          glowSprite,
+          drop.x - glowRadius,
+          y - glowRadius,
+          glowRadius * 2,
+          glowRadius * 2,
+        );
+        ctx.restore();
+      } else {
+        this.h.drawGlowAt(
+          ctx,
+          '249, 115, 22',
+          drop.x,
+          y,
+          TIER2_PICKUP.glowBaseRadius + pulse * TIER2_PICKUP.glowPulseRadius,
+          TIER2_PICKUP.glowBaseAlpha + pulse * TIER2_PICKUP.glowPulseAlpha,
+        );
+      }
+
+      // Medallion + sprite group with spawn bounce scale
+      ctx.save();
+      ctx.translate(drop.x, y);
+      ctx.scale(spawnScale, spawnScale);
+
+      // Pulsing outer ember highlight ring
       ctx.beginPath();
-      ctx.arc(drop.x, y, drop.radius + 6 + pulse * 3, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(249, 115, 22, 0.30)';
+      ctx.arc(0, 0, TIER2_PICKUP.medallionRadius + 4 + pulse * 2.5, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(253, 186, 116, ${(0.55 + pulse * 0.35).toFixed(2)})`;
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      // High-contrast molten-ember medallion backing
+      ctx.beginPath();
+      ctx.arc(0, 0, TIER2_PICKUP.medallionRadius, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff7ed';
       ctx.fill();
-      ctx.strokeStyle = 'rgba(253, 186, 116, 0.80)';
-      ctx.lineWidth = 1.8;
+      ctx.save();
+      ctx.clip();
+      drawCachedRadialGradient(
+        ctx,
+        -3,
+        -4,
+        TIER2_PICKUP.medallionRadius * 1.25,
+        'ember_rare_medallion',
+        EMBER_MEDALLION_STOPS,
+        1,
+      );
+      ctx.restore();
+      ctx.strokeStyle = '#431407';
+      ctx.lineWidth = 2.8;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, TIER2_PICKUP.medallionRadius - 2.6, 0, Math.PI * 2);
+      ctx.strokeStyle = '#ea580c';
+      ctx.lineWidth = 1.6;
       ctx.stroke();
 
       if (img) {
-        const sz = drop.radius * 2.4;
-        ctx.drawImage(img, drop.x - sz / 2, y - sz / 2, sz, sz);
+        const sz = TIER2_PICKUP.iconSize;
+        ctx.drawImage(img, -sz / 2, -sz / 2, sz, sz);
       } else {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = '18px system-ui, sans-serif';
-        ctx.fillText('🔥', drop.x, y + 1);
+        ctx.font = '22px system-ui, sans-serif';
+        ctx.fillText('🔥', 0, 1);
       }
 
-      // Two deterministic rising ember sparks above the charcoal crystal
-      for (let s = 0; s < 2; s += 1) {
-        const cycle = (elapsedSec * 0.9 + s * 0.5 + drop.x * 0.02) % 1;
-        const sx = drop.x + Math.sin(elapsedSec * 4.2 + s * 2.7 + drop.y * 0.03) * 8;
-        const sy = y - 6 - cycle * 18;
-        ctx.beginPath();
-        ctx.arc(sx, sy, 2.0 - cycle * 1.0, 0, Math.PI * 2);
-        ctx.fillStyle = s === 0 ? 'rgba(254, 240, 138, 0.9)' : 'rgba(251, 146, 60, 0.85)';
-        ctx.fill();
+      if (drop.quantity > 1) {
+        const badgeText = `×${drop.quantity}`;
+        ctx.font = '900 10.5px ui-monospace, SFMono-Regular, system-ui, sans-serif';
+        const tw = ctx.measureText(badgeText).width;
+        const bw = Math.max(18, tw + 7);
+        const bh = 14;
+        const bx = 14 - bw * 0.5;
+        const by = 12 - bh * 0.5;
+        ctx.fillStyle = '#ffedd5';
+        this.h.fillRoundedRect(ctx, bx, by, bw, bh, 5);
+        ctx.strokeStyle = '#431407';
+        ctx.lineWidth = 2;
+        this.h.strokeRoundedRect(ctx, bx, by, bw, bh, 5);
+        ctx.fillStyle = '#7c2d12';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(badgeText, bx + bw * 0.5, by + bh * 0.5 + 0.5);
       }
+      ctx.restore();
+
+      // 2 bright deterministic rising ember sparks matching Tier 2 energy
+      for (let s = 0; s < 2; s += 1) {
+        const cycle = (elapsedSec * 0.85 + s * 0.5 + drop.x * 0.02) % 1;
+        const sx = drop.x + Math.sin(elapsedSec * 4.2 + s * 2.7 + drop.y * 0.03) * 11;
+        const sy = y - 8 - cycle * 30;
+        ctx.save();
+        ctx.globalAlpha = Math.sin(cycle * Math.PI) * 0.95;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 2.8 - cycle * 1.1, 0, Math.PI * 2);
+        ctx.fillStyle = s === 0 ? '#fef08a' : '#fb923c';
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // High-contrast floating callout label above Ember Charcoal
+      ctx.font = '900 10.5px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.lineWidth = 3.2;
+      ctx.strokeStyle = 'rgba(67, 20, 7, 0.92)';
+      ctx.strokeText('🔥 炽焰炭晶', drop.x, y - TIER2_PICKUP.medallionRadius - 7);
+      ctx.fillStyle = '#ffedd5';
+      ctx.fillText('🔥 炽焰炭晶', drop.x, y - TIER2_PICKUP.medallionRadius - 7);
+
       ctx.restore();
     }
   }
@@ -1024,6 +1373,7 @@ export class LootScrollRenderer {
     }
   }
 
+  /** Renders Tier 1 (Common) ingredient floor drops with restrained size, opacity, and glow. */
   drawLootDrops(
     ctx: CanvasRenderingContext2D,
     drops: readonly LootDropEntity[],
@@ -1031,31 +1381,31 @@ export class LootScrollRenderer {
   ): void {
     const glowSprite = this.h.getGlowSprite('250,204,21');
     for (const drop of drops) {
-      if (!this.h.isInView(drop.x, drop.y, 44)) continue;
+      if (!this.h.isInView(drop.x, drop.y, 32)) continue;
       const ing = INGREDIENTS_BY_ID.get(drop.ingredientId);
       const ingImg = this.h.assets.getReady(getIngredientSpriteUrl(drop.ingredientId));
       const phase = drop.x * 0.05 + drop.y * 0.03;
-      const bob = Math.sin(elapsedSec * 5.8 + phase) * 3.5;
-      const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 5.2 + phase);
+      const bob = Math.sin(elapsedSec * 5.2 + phase) * 2.4;
       // Bouncy spawn pop-in during the first 0.28s
       const spawnScale =
         drop.ageSec < 0.28 ? 0.55 + 0.58 * Math.sin((drop.ageSec / 0.28) * Math.PI * 0.65) : 1;
       const y = drop.y + bob;
+      const baseAlpha = drop.magnetized ? 0.9 : 0.72;
 
       ctx.save();
+      ctx.globalAlpha = baseAlpha;
 
-      // Ground contact shadow
+      // Soft compact ground contact shadow
       ctx.beginPath();
-      ctx.ellipse(drop.x, drop.y + 15, 14, 6, 0, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(20, 12, 8, 0.52)';
+      ctx.ellipse(drop.x, drop.y + 11, 9.5, 4, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(20, 12, 8, 0.36)';
       ctx.fill();
 
-      // Warm golden aura halo so drops stand out clearly on dark floors
+      // Subtle non-additive warm floor halo so common ingredients stay legible without competing with rare drops
       if (glowSprite) {
-        const glowRadius = 31 + pulse * 5 + (drop.magnetized ? 6 : 0);
+        const glowRadius = drop.magnetized ? 21 : 17;
         ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = drop.magnetized ? 0.62 : 0.42 + pulse * 0.16;
+        ctx.globalAlpha = baseAlpha * 0.2;
         ctx.drawImage(
           glowSprite,
           drop.x - glowRadius,
@@ -1066,97 +1416,46 @@ export class LootScrollRenderer {
         ctx.restore();
       }
 
-      // Fresh-drop rising golden light beam shimmer (cached vertical linear band)
-      if (drop.ageSec < 1.1) {
-        const beamAlpha = (1 - drop.ageSec / 1.1) * 0.55;
-        const beamH = 44 + (1 - drop.ageSec / 1.1) * 18;
-        drawCachedLinearBand(
-          ctx,
-          drop.x - 9,
-          y - beamH,
-          18,
-          beamH + 6,
-          'vertical',
-          'loot_fresh_beam',
-          LOOT_BEAM_STOPS,
-          beamAlpha,
-        );
-      }
-
-      // Medallion + sprite group with spawn bounce scale
+      // Compact medallion + sprite group with spawn bounce scale
       ctx.translate(drop.x, y);
       ctx.scale(spawnScale, spawnScale);
 
-      // Pulsing outer golden highlight ring
       ctx.beginPath();
-      ctx.arc(0, 0, 21 + pulse * 2, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(253, 224, 71, ${(0.45 + pulse * 0.35).toFixed(3)})`;
-      ctx.lineWidth = 2;
-      ctx.stroke();
-
-      // Crisp high-contrast warm cream medallion with dark ink outline + golden inner rim (cached radial sprite)
-      ctx.beginPath();
-      ctx.arc(0, 0, 19, 0, Math.PI * 2);
+      ctx.arc(0, 0, 13, 0, Math.PI * 2);
       ctx.fillStyle = '#fef3c7';
       ctx.fill();
       ctx.save();
       ctx.clip();
-      drawCachedRadialGradient(ctx, -3, -4, 23, 'loot_medallion', LOOT_MEDALLION_STOPS, 1);
+      drawCachedRadialGradient(ctx, -2, -3, 16, 'loot_medallion_sm', LOOT_MEDALLION_STOPS, 1);
       ctx.restore();
-      ctx.strokeStyle = '#1b1416';
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#3b2618';
+      ctx.lineWidth = 1.8;
       ctx.stroke();
 
-      ctx.beginPath();
-      ctx.arc(0, 0, 16.2, 0, Math.PI * 2);
-      ctx.strokeStyle = '#d97706';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      // Larger, crisp ingredient sprite
+      // Compact ingredient sprite (22px)
       if (ingImg) {
-        ctx.drawImage(ingImg, -15.5, -15.5, 31, 31);
+        ctx.drawImage(ingImg, -11, -11, 22, 22);
       } else {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = '18px system-ui, sans-serif';
+        ctx.font = '14px system-ui, sans-serif';
         ctx.fillText(ing?.visual.icon ?? '🧺', 0, 1);
       }
 
-      // Subtle orbiting 4-point golden twinkle sparkle
-      const sparkAngle = elapsedSec * 2.8 + phase;
-      const sx = Math.cos(sparkAngle) * 18;
-      const sy = Math.sin(sparkAngle) * 18;
-      const sr = 2.6 + pulse * 1.4;
-      ctx.fillStyle = '#fffbeb';
-      ctx.beginPath();
-      ctx.moveTo(sx, sy - sr * 1.6);
-      ctx.lineTo(sx + sr * 0.55, sy - sr * 0.55);
-      ctx.lineTo(sx + sr * 1.6, sy);
-      ctx.lineTo(sx + sr * 0.55, sy + sr * 0.55);
-      ctx.lineTo(sx, sy + sr * 1.6);
-      ctx.lineTo(sx - sr * 0.55, sy + sr * 0.55);
-      ctx.lineTo(sx - sr * 1.6, sy);
-      ctx.lineTo(sx - sr * 0.55, sy - sr * 0.55);
-      ctx.closePath();
-      ctx.fill();
-
-      // Crisp ×N badge when multiple ingredients drop together
+      // Compact ×N badge when multiple ingredients drop together
       if (drop.quantity > 1) {
         const badgeText = `×${drop.quantity}`;
-        ctx.font = '900 10.5px ui-monospace, SFMono-Regular, system-ui, sans-serif';
+        ctx.font = '800 9.5px ui-monospace, SFMono-Regular, system-ui, sans-serif';
         const tw = ctx.measureText(badgeText).width;
-        const bw = Math.max(18, tw + 7);
-        const bh = 14;
-        const bx = 13 - bw * 0.5;
-        const by = 11 - bh * 0.5;
-        ctx.beginPath();
-        ctx.roundRect(bx, by, bw, bh, 5);
+        const bw = Math.max(15, tw + 5);
+        const bh = 12;
+        const bx = 9 - bw * 0.5;
+        const by = 8 - bh * 0.5;
         ctx.fillStyle = '#fef08a';
-        ctx.fill();
-        ctx.strokeStyle = '#1b1416';
-        ctx.lineWidth = 2;
-        ctx.stroke();
+        this.h.fillRoundedRect(ctx, bx, by, bw, bh, 4);
+        ctx.strokeStyle = '#3b2618';
+        ctx.lineWidth = 1.5;
+        this.h.strokeRoundedRect(ctx, bx, by, bw, bh, 4);
         ctx.fillStyle = '#2b1507';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';

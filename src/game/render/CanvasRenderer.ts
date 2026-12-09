@@ -437,14 +437,15 @@ export class CanvasRenderer {
         payload.slashEffects.length > 0,
         elapsedSec,
       );
-      this.entityRenderer.drawScrolls(ctx, payload.scrolls, elapsedSec);
+      // Draw floor pickups from lowest to highest rarity so rare drops are never occluded by ingredients
+      this.entityRenderer.drawLootDrops(ctx, payload.lootDrops, elapsedSec);
       if (payload.seasoningBags && payload.seasoningBags.length > 0) {
         this.entityRenderer.drawSeasoningBags(ctx, payload.seasoningBags, elapsedSec);
       }
       if (payload.emberCharcoalDrops && payload.emberCharcoalDrops.length > 0) {
         this.entityRenderer.drawEmberCharcoalDrops(ctx, payload.emberCharcoalDrops, elapsedSec);
       }
-      this.entityRenderer.drawLootDrops(ctx, payload.lootDrops, elapsedSec);
+      this.entityRenderer.drawScrolls(ctx, payload.scrolls, elapsedSec);
       this.weaponVfxRenderer.drawHammerSlams(ctx, payload.hammerSlams);
 
       // 2.5D Painter's Algorithm Y-depth sort across pillars, chests, monsters, and Chef Knight
@@ -749,8 +750,8 @@ export class CanvasRenderer {
         x: scroll.x,
         y: scroll.y,
         spriteUrl: CORE_SPRITES.recipeScroll,
-        color: '#c4b5fd',
-        priority: 2,
+        color: '#fde047',
+        priority: 1.5,
       });
     }
     if (payload.seasoningBags) {
@@ -761,7 +762,7 @@ export class CanvasRenderer {
           y: bag.y,
           spriteUrl: CORE_SPRITES.spiceBag,
           color: '#c084fc',
-          priority: 2.5,
+          priority: 2.4,
         });
       }
     }
@@ -773,7 +774,7 @@ export class CanvasRenderer {
           y: drop.y,
           spriteUrl: CORE_SPRITES.emberCharcoal,
           color: '#f97316',
-          priority: 2.45,
+          priority: 2.4,
         });
       }
     }
