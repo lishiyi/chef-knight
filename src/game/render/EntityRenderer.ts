@@ -2,6 +2,7 @@ import { type BiomeId, DEFAULT_WEAPON_ID, type WeaponId } from '@/data';
 import type {
   DungeonChestEntity,
   DungeonCurioEntity,
+  EmberCharcoalPickupEntity,
   EnemyEntity,
   LayerPortalEntity,
   LootDropEntity,
@@ -120,6 +121,15 @@ export class EntityRenderer {
     elapsedSec: number,
   ): void {
     this.lootScrollRenderer.drawSeasoningBags(ctx, bags, elapsedSec);
+  }
+
+  /** Renders collectible Ember Charcoal crystals scattered on the dungeon floor. */
+  drawEmberCharcoalDrops(
+    ctx: CanvasRenderingContext2D,
+    drops: readonly EmberCharcoalPickupEntity[],
+    elapsedSec: number,
+  ): void {
+    this.lootScrollRenderer.drawEmberCharcoalDrops(ctx, drops, elapsedSec);
   }
 
   drawInteractables(

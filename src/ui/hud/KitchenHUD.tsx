@@ -12,6 +12,7 @@ import {
   getWeaponSpriteUrl,
   QUEST_TEMPLATES_BY_ID,
   RECIPES_BY_ID,
+  t,
   WEAPONS,
 } from '@/data';
 import { getGamepadGlyphs, type ReadonlyGameSnapshot } from '@/game/core';
@@ -71,8 +72,11 @@ export const KitchenHUD = memo(function KitchenHUD({
   onSelectBiomeFromCritic,
 }: KitchenHUDProps) {
   const [criticDrawerOpen, setCriticDrawerOpen] = useState(false);
+  const locale = snapshot.settings.locale;
   const activeBiome = BIOMES_BY_ID.get(snapshot.selectedBiomeId);
   const showSpicePill = snapshot.cooking.seasoningUnlocked || snapshot.cooking.seasoningBags > 0;
+  const showEmberCharcoalPill = snapshot.cooking.rushUnlocked || snapshot.cooking.emberCharcoal > 0;
+  const fmtCharcoalSec = Number(snapshot.cooking.charcoalRushDurationSec.toFixed(2));
   const showReunionFeastBtn =
     snapshot.reunionFeast.unlocked && !snapshot.reunionFeast.alreadyHosted;
   const featuredQuest =
@@ -262,6 +266,41 @@ export const KitchenHUD = memo(function KitchenHUD({
                 </span>
               </div>
             )}
+
+            {showEmberCharcoalPill && (
+              <div
+                data-testid="hud-ember-charcoal"
+                className={`ck-currency-plaque flex min-w-0 items-center ${
+                  isCompactLandscape ? 'gap-0.5 rounded-lg p-0.5' : 'w-fit gap-2 rounded-xl p-1.5'
+                }`}
+                title={
+                  snapshot.cooking.rushUnlocked
+                    ? `${t(locale, 'ember_charcoal_name')}：${snapshot.cooking.emberCharcoal}（${t(locale, 'rush_ignite_btn')}/${t(locale, 'rush_stoke_btn')} +${fmtCharcoalSec}s）`
+                    : `${t(locale, 'ember_charcoal_name')}：${snapshot.cooking.emberCharcoal}（${t(locale, 'rush_locked_hint')}）`
+                }
+              >
+                <div
+                  className={`flex shrink-0 items-center justify-center rounded border border-[#7c2d12] bg-[#ffedd5] ${isCompactLandscape ? 'h-[18px] w-[18px]' : 'h-8 w-8 rounded-md'}`}
+                >
+                  <img
+                    src={CORE_SPRITES.emberCharcoal}
+                    alt={t(locale, 'ember_charcoal_name')}
+                    className={
+                      isCompactLandscape ? 'h-3.5 w-3.5 object-contain' : 'h-6 w-6 object-contain'
+                    }
+                  />
+                </div>
+                <span
+                  className={`ck-currency-value rounded text-right font-mono font-black text-[#c2410c] tabular-nums ${
+                    isCompactLandscape
+                      ? 'min-w-0 flex-1 truncate px-0.5 py-px text-[10.5px] tracking-tight'
+                      : 'min-w-[68px] px-2.5 py-1 text-sm'
+                  }`}
+                >
+                  {formatNumber(snapshot.cooking.emberCharcoal)}
+                </span>
+              </div>
+            )}
           </div>
 
           {snapshot.scene === 'kitchen' &&
@@ -307,17 +346,42 @@ export const KitchenHUD = memo(function KitchenHUD({
               );
             })()}
 
-          {snapshot.scene === 'kitchen' && snapshot.cooking.harvestRushRemainingSec > 0 && (
-            <span
-              data-testid="hud-harvest-rush-badge"
-              title="凯旋旺火时刻：大锅烹煮 +50%"
-              className={`animate-pulse self-start rounded-xl border border-amber-300 bg-gradient-to-r from-red-600/95 via-orange-600/95 to-amber-500/95 font-mono font-black text-amber-50 shadow-[0_0_16px_rgba(249,115,22,0.85)] ${
-                isCompactLandscape ? 'rounded-lg px-1.5 py-0.5 text-[10px]' : 'px-3 py-1 text-sm'
-              }`}
-            >
-              🔥 旺火 {Math.ceil(snapshot.cooking.harvestRushRemainingSec)}s
-            </span>
-          )}
+          {snapshot.scene === 'kitchen' &&
+            snapshot.cooking.harvestRushRemainingSec > 0 &&
+            (() => {
+              const rushPct = Math.min(
+                100,
+                Math.max(
+                  0,
+                  (snapshot.cooking.harvestRushRemainingSec /
+                    Math.max(snapshot.cooking.rushDisplayMaxSec, 0.001)) *
+                    100,
+                ),
+              );
+              return (
+                <div
+                  data-testid="hud-harvest-rush-badge"
+                  title={t(locale, 'rush_active_tooltip')}
+                  className={`self-start rounded-xl border border-amber-300 bg-gradient-to-r from-red-600/95 via-orange-600/95 to-amber-500/95 font-mono font-black text-amber-50 shadow-[0_0_16px_rgba(249,115,22,0.85)] ${
+                    isCompactLandscape
+                      ? 'w-full rounded-lg px-1.5 py-0.5 text-[10px]'
+                      : 'min-w-[132px] px-3 py-1 text-sm'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span>🔥 旺火 {Math.ceil(snapshot.cooking.harvestRushRemainingSec)}s</span>
+                    <span className="text-[10px] text-amber-100/90">×2</span>
+                  </div>
+                  <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-black/35">
+                    <div
+                      data-testid="hud-harvest-rush-bar"
+                      className="h-full rounded-full bg-gradient-to-r from-amber-200 via-yellow-300 to-orange-200 transition-[width] duration-100"
+                      style={{ width: `${rushPct.toFixed(1)}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })()}
 
           {snapshot.scene === 'kitchen' && snapshot.cooking.pressureLidActive && (
             <span

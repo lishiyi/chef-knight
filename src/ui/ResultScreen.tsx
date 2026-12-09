@@ -137,7 +137,7 @@ export function ResultScreen({
   onTallyTickRef.current = onTallyTick;
 
   const summaryKey = summary
-    ? `${summary.biomeId}:${summary.reachedLayer}:${summary.enemiesDefeated}:${summary.greenGemsCollected}:${summary.spiceBagsCollected}:${totalIngredients}:${breakdown?.total ?? 0}`
+    ? `${summary.biomeId}:${summary.reachedLayer}:${summary.enemiesDefeated}:${summary.greenGemsCollected}:${summary.spiceBagsCollected}:${summary.emberCharcoalGained}:${totalIngredients}:${breakdown?.total ?? 0}`
     : 'none';
 
   useEffect(() => {
@@ -149,6 +149,7 @@ export function ResultScreen({
       summary.enemiesDefeated > 0 ||
       summary.greenGemsCollected > 0 ||
       summary.spiceBagsCollected > 0 ||
+      summary.emberCharcoalGained > 0 ||
       totalIngredients > 0 ||
       summary.damageBreakdown.total > 0;
     const prefersReduced =
@@ -391,18 +392,35 @@ export function ResultScreen({
                     </span>
                   )}
                 </span>
-                {summary.spiceBagsCollected > 0 && (
-                  <span
-                    data-testid="result-spice-bags"
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#d97706] bg-[#fef3c7] px-2 py-0.5 font-mono text-[11px] font-black tabular-nums text-[#92400e]"
-                  >
-                    <img
-                      src={CORE_SPRITES.spiceBag}
-                      alt=""
-                      className="h-3.5 w-3.5 object-contain"
-                    />
-                    +{rollInt(summary.spiceBagsCollected)} 香料袋
-                  </span>
+                {(summary.spiceBagsCollected > 0 || summary.emberCharcoalGained > 0) && (
+                  <div className="flex flex-wrap items-center justify-end gap-1.5">
+                    {summary.emberCharcoalGained > 0 && (
+                      <span
+                        data-testid="result-ember-charcoal"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#ea580c] bg-[#ffedd5] px-2 py-0.5 font-mono text-[11px] font-black tabular-nums text-[#9a3412]"
+                      >
+                        <img
+                          src={CORE_SPRITES.emberCharcoal}
+                          alt=""
+                          className="h-3.5 w-3.5 object-contain"
+                        />
+                        +{rollInt(summary.emberCharcoalGained)} {t(locale, 'ember_charcoal_name')}
+                      </span>
+                    )}
+                    {summary.spiceBagsCollected > 0 && (
+                      <span
+                        data-testid="result-spice-bags"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#d97706] bg-[#fef3c7] px-2 py-0.5 font-mono text-[11px] font-black tabular-nums text-[#92400e]"
+                      >
+                        <img
+                          src={CORE_SPRITES.spiceBag}
+                          alt=""
+                          className="h-3.5 w-3.5 object-contain"
+                        />
+                        +{rollInt(summary.spiceBagsCollected)} 香料袋
+                      </span>
+                    )}
+                  </div>
                 )}
               </div>
               {collectedEntries.length > 0 ? (

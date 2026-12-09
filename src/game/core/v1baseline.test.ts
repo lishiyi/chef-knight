@@ -352,7 +352,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     engine.destroy();
   });
 
-  it('registers complete hand-drawn WebP art & sprite assets (272 URLs across 8 biomes incl. 6 Weapons, 32 Trophies, Biomes 7-8, Gourmet Critic, 4 Milestone Achievement icons & 9 dedicated Skill Tree icons) with every file present on disk', () => {
+  it('registers complete hand-drawn WebP art & sprite assets (274 URLs across 8 biomes incl. 6 Weapons, 32 Trophies, Biomes 7-8, Gourmet Critic, 4 Milestone Achievement icons, 9 dedicated Skill Tree icons & 2 Ember Charcoal sprites) with every file present on disk', () => {
     const publicDir = resolve(process.cwd(), 'public');
     const allUrls = new Set<string>([
       ...Object.values(ART_ASSETS),
@@ -362,7 +362,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
       ...SKILL_TREE_NODES.map((n) => getSkillNodeSpriteUrl(n.id)),
     ]);
 
-    expect(allUrls.size).toBe(272);
+    expect(allUrls.size).toBe(274);
     for (const url of allUrls) {
       const assetsIdx = url.indexOf('assets/');
       const rel = assetsIdx >= 0 ? url.slice(assetsIdx) : url.replace(/^\//, '');

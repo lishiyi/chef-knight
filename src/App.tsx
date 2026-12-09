@@ -1,11 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CANVAS_HEIGHT, CANVAS_WIDTH, KITCHEN_ARENA_SIZE } from '@/config/constants';
-import {
-  type BiomeId,
-  type ControlMode,
-  type DungeonDifficulty,
-  SKILL_MECHANIC_CONSTANTS,
-} from '@/data';
+import { type BiomeId, CORE_SPRITES, type ControlMode, type DungeonDifficulty, t } from '@/data';
 import { isDebugModeEnabled } from '@/debug/debugGate';
 import {
   crashReporter,
@@ -282,6 +277,19 @@ export function App() {
         } else if (snap.scene === 'dungeon') {
           engine.setPaused(true);
         }
+      } else if (event.code === 'KeyR' && !event.repeat && !installGuideOpen) {
+        const target = event.target as HTMLElement | null;
+        const tag = target?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        const snap = engine.getSnapshot();
+        if (snap.scene === 'kitchen' && snap.activeModal === 'none' && snap.cooking.rushUnlocked) {
+          event.preventDefault();
+          if (snap.cooking.harvestRushRemainingSec > 0) {
+            engine.stokeKitchenRush();
+          } else {
+            engine.activateHarvestRush();
+          }
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -363,28 +371,55 @@ export function App() {
     void pwaInstall.triggerNativeInstall();
   }, [pwaInstall]);
 
-  const handleActivateHarvestRush = useCallback(() => {
-    engine.activateHarvestRush();
+  const handleCauldronRushClick = useCallback(() => {
+    const snap = engine.getSnapshot();
+    if (!snap.cooking.rushUnlocked || snap.cooking.emberCharcoal <= 0) return;
+    if (snap.cooking.harvestRushRemainingSec > 0) {
+      engine.stokeKitchenRush();
+    } else {
+      engine.activateHarvestRush();
+    }
   }, [engine]);
 
+  // Brief micro-burst edge pulse + floating +Xs spark when stoking active Rush
+  const prevStokeNonceRef = useRef(snapshot.cooking.rushStokeNonce);
+  const [stokeEdgePulse, setStokeEdgePulse] = useState(false);
+  const [stokeFloatVisible, setStokeFloatVisible] = useState(false);
+  useEffect(() => {
+    const prev = prevStokeNonceRef.current;
+    const next = snapshot.cooking.rushStokeNonce;
+    prevStokeNonceRef.current = next;
+    if (next <= prev || snapshot.scene !== 'kitchen') return;
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const allowPulse = snapshot.settings.hitFlashEnabled && !prefersReduced;
+    setStokeFloatVisible(true);
+    if (allowPulse) setStokeEdgePulse(true);
+    const pulseTimer = allowPulse ? window.setTimeout(() => setStokeEdgePulse(false), 300) : null;
+    const floatTimer = window.setTimeout(() => setStokeFloatVisible(false), 620);
+    return () => {
+      if (pulseTimer !== null) window.clearTimeout(pulseTimer);
+      window.clearTimeout(floatTimer);
+    };
+  }, [snapshot.cooking.rushStokeNonce, snapshot.scene, snapshot.settings.hitFlashEnabled]);
+
   const activeModal = snapshot.activeModal;
+  const locale = snapshot.settings.locale;
   const showInstallPrompt = !pwaInstall.isStandalone && !pwaInstall.dismissed;
   const backdropBg = snapshot.scene === 'kitchen' ? 'bg-[#1c1410]' : 'bg-[#141013]';
   const showCauldronHarvestRushBtn =
-    snapshot.scene === 'kitchen' &&
-    activeModal === 'none' &&
-    snapshot.cooking.harvestRushReady &&
-    snapshot.cooking.harvestRushRemainingSec <= 0 &&
-    snapshot.effectiveStats.harvestRushDurationSec > 0;
+    snapshot.scene === 'kitchen' && activeModal === 'none' && snapshot.cooking.rushUnlocked;
+  const isRushActive = snapshot.cooking.harvestRushRemainingSec > 0;
+  const hasEmberCharcoal = snapshot.cooking.emberCharcoal > 0;
+  const fmtCharcoalSec = Number(snapshot.cooking.charcoalRushDurationSec.toFixed(2));
   const cauldronScreenX =
     KITCHEN_CAULDRON_ANCHOR.x - (KITCHEN_ARENA_SIZE.width - logicalViewport.width) / 2;
   const cauldronScreenY =
     KITCHEN_CAULDRON_ANCHOR.bottomY + 10 - (KITCHEN_ARENA_SIZE.height - logicalViewport.height) / 2;
   const cauldronBtnLeftPct = (cauldronScreenX / logicalViewport.width) * 100;
   const cauldronBtnTopPct = (cauldronScreenY / logicalViewport.height) * 100;
-  const harvestRushCookBonusPct = Math.round(
-    SKILL_MECHANIC_CONSTANTS.harvestRushCookSpeedBonus * 100,
-  );
 
   return (
     <main
@@ -402,30 +437,83 @@ export function App() {
             aspectRatio: `${logicalViewport.width} / ${logicalViewport.height}`,
           }}
         />
+        {stokeEdgePulse && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-10 rounded-lg shadow-[inset_0_0_68px_rgba(251,146,60,0.52)] transition-opacity duration-300"
+          />
+        )}
         {showCauldronHarvestRushBtn && (
-          <button
-            type="button"
-            data-testid="cauldron-harvest-rush-btn"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              handleActivateHarvestRush();
-            }}
+          <div
             style={{
               left: `${cauldronBtnLeftPct}%`,
               top: `${cauldronBtnTopPct}%`,
             }}
-            title={`点击立即开启凯旋旺火模式（大锅烹煮 +${harvestRushCookBonusPct}%）；亲自下锅烹煮首道菜也会自动触发`}
-            className={`pointer-events-auto absolute z-20 -translate-x-1/2 whitespace-nowrap rounded-full border-2 border-amber-300 bg-gradient-to-b from-orange-500 via-orange-600 to-amber-700 font-black text-amber-50 shadow-[0_0_16px_rgba(251,146,60,0.75),0_4px_10px_rgba(0,0,0,0.45)] transition hover:brightness-110 active:scale-95 ${
-              viewport.isCompactLandscape
-                ? 'px-2.5 py-0.5 text-[11px]'
-                : 'px-3.5 py-1 text-xs sm:text-sm'
-            }`}
+            className="pointer-events-none absolute z-20 -translate-x-1/2"
           >
-            {viewport.isCompactLandscape
-              ? `🔥 旺火 ${snapshot.effectiveStats.harvestRushDurationSec}s`
-              : `🔥 启用旺火 (${snapshot.effectiveStats.harvestRushDurationSec}s)`}
-          </button>
+            {stokeFloatVisible && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-6 left-1/2 -translate-x-1/2 animate-bounce whitespace-nowrap rounded-full bg-amber-950/90 px-2 py-0.5 font-mono text-[11px] font-black text-amber-300 shadow"
+              >
+                🔥 +{fmtCharcoalSec}s
+              </div>
+            )}
+            <button
+              type="button"
+              data-testid="cauldron-harvest-rush-btn"
+              data-rush-state={isRushActive ? 'stoke' : 'ignite'}
+              disabled={!hasEmberCharcoal}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleCauldronRushClick();
+              }}
+              title={
+                !hasEmberCharcoal
+                  ? t(locale, 'rush_need_charcoal_hint')
+                  : isRushActive
+                    ? `${t(locale, 'rush_stoke_btn')} +${fmtCharcoalSec}s (${t(locale, 'rush_active_tooltip')})`
+                    : `${t(locale, 'rush_ignite_btn')} +${fmtCharcoalSec}s (${t(locale, 'rush_active_tooltip')})`
+              }
+              className={`pointer-events-auto flex items-center gap-1 whitespace-nowrap rounded-full border-2 font-black transition ${
+                viewport.isCompactLandscape
+                  ? 'px-2 py-0.5 text-[11px]'
+                  : 'px-3 py-1 text-xs sm:text-sm'
+              } ${
+                !hasEmberCharcoal
+                  ? 'cursor-not-allowed border-stone-500/75 bg-stone-800/85 text-stone-300 opacity-75 grayscale'
+                  : isRushActive
+                    ? 'border-yellow-200 bg-gradient-to-b from-amber-400 via-orange-500 to-red-600 text-amber-50 shadow-[0_0_20px_rgba(251,146,60,0.9),0_4px_10px_rgba(0,0,0,0.45)] hover:brightness-110 active:scale-95'
+                    : 'border-amber-300 bg-gradient-to-b from-orange-500 via-orange-600 to-amber-700 text-amber-50 shadow-[0_0_16px_rgba(251,146,60,0.75),0_4px_10px_rgba(0,0,0,0.45)] hover:brightness-110 active:scale-95'
+              }`}
+            >
+              <img
+                src={CORE_SPRITES.emberCharcoal}
+                alt=""
+                className={
+                  viewport.isCompactLandscape
+                    ? 'h-3.5 w-3.5 shrink-0 object-contain'
+                    : 'h-4 w-4 shrink-0 object-contain'
+                }
+              />
+              <span>
+                {isRushActive
+                  ? `🔥 ${t(locale, 'rush_stoke_btn')} +${fmtCharcoalSec}s`
+                  : viewport.isCompactLandscape
+                    ? `🔥 +${fmtCharcoalSec}s`
+                    : `🔥 ${t(locale, 'rush_ignite_btn')} +${fmtCharcoalSec}s`}
+              </span>
+              <span
+                data-testid="cauldron-charcoal-count"
+                className={`rounded-full px-1.5 py-px font-mono text-[10px] tabular-nums ${
+                  hasEmberCharcoal ? 'bg-black/35 text-amber-200' : 'bg-black/40 text-stone-400'
+                }`}
+              >
+                ×{snapshot.cooking.emberCharcoal}
+              </span>
+            </button>
+          </div>
         )}
       </div>
 

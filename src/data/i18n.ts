@@ -150,7 +150,18 @@ export type TranslationKey =
   | 'result_defeated_switched_casual'
   | 'result_defeated_undo_standard_btn'
   | 'boss_enraged_badge'
-  | 'shield_block_floating';
+  | 'shield_block_floating'
+  | 'skill_rush_hearth_unlock_name'
+  | 'skill_rush_hearth_unlock_desc'
+  | 'skill_ember_efficiency_name'
+  | 'skill_ember_efficiency_desc'
+  | 'ember_charcoal_name'
+  | 'ember_charcoal_chest_name'
+  | 'rush_ignite_btn'
+  | 'rush_stoke_btn'
+  | 'rush_need_charcoal_hint'
+  | 'rush_locked_hint'
+  | 'rush_active_tooltip';
 
 const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
   zh: {
@@ -304,6 +315,19 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     result_defeated_undo_standard_btn: '切回标准',
     boss_enraged_badge: '🔥 狂暴',
     shield_block_floating: '🛡️ 格挡',
+    skill_rush_hearth_unlock_name: '烈焰旺火灶',
+    skill_rush_hearth_unlock_desc:
+      '解锁厨房「旺火模式」，消耗地牢获得的「炽焰炭晶」开启并添炭续火，期间厨房烹饪速度 ×2',
+    skill_ember_efficiency_name: '精燃炭艺',
+    skill_ember_efficiency_desc:
+      '每级使单块「炽焰炭晶」提供的旺火持续时间 +25%，满级单块可持续 3 秒',
+    ember_charcoal_name: '炽焰炭晶',
+    ember_charcoal_chest_name: '炽焰炭箱',
+    rush_ignite_btn: '开启旺火',
+    rush_stoke_btn: '添炭',
+    rush_need_charcoal_hint: '地牢获取炽焰炭晶',
+    rush_locked_hint: '在炉灶技能树解锁【烈焰旺火灶】',
+    rush_active_tooltip: '旺火模式：大锅烹煮速度 ×2',
   },
   en: {
     app_subtitle: 'DUNGEON CHEF',
@@ -459,6 +483,19 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     result_defeated_undo_standard_btn: 'Undo',
     boss_enraged_badge: '🔥 Enraged',
     shield_block_floating: '🛡️ BLOCK',
+    skill_rush_hearth_unlock_name: 'Blazing Rush Hearth',
+    skill_rush_hearth_unlock_desc:
+      'Unlock Kitchen Rush mode: spend Ember Charcoal to ignite and stoke a 2× cooking speed burst',
+    skill_ember_efficiency_name: 'Ember Efficiency',
+    skill_ember_efficiency_desc:
+      '+25% Ember Charcoal rush duration per level, up to 3s per charcoal at max level',
+    ember_charcoal_name: 'Ember Charcoal',
+    ember_charcoal_chest_name: 'Ember Charcoal Chest',
+    rush_ignite_btn: 'Ignite Rush',
+    rush_stoke_btn: 'Stoke',
+    rush_need_charcoal_hint: 'Collect Ember Charcoal in Dungeon',
+    rush_locked_hint: 'Unlock Blazing Rush Hearth in Stove Skill Tree',
+    rush_active_tooltip: 'Kitchen Rush: 2× Cauldron cooking speed',
   },
 };
 

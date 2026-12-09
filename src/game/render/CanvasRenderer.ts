@@ -441,6 +441,9 @@ export class CanvasRenderer {
       if (payload.seasoningBags && payload.seasoningBags.length > 0) {
         this.entityRenderer.drawSeasoningBags(ctx, payload.seasoningBags, elapsedSec);
       }
+      if (payload.emberCharcoalDrops && payload.emberCharcoalDrops.length > 0) {
+        this.entityRenderer.drawEmberCharcoalDrops(ctx, payload.emberCharcoalDrops, elapsedSec);
+      }
       this.entityRenderer.drawLootDrops(ctx, payload.lootDrops, elapsedSec);
       this.weaponVfxRenderer.drawHammerSlams(ctx, payload.hammerSlams);
 
@@ -727,12 +730,17 @@ export class CanvasRenderer {
     }
     for (const chest of payload.chests) {
       if (chest.opened) continue;
+      const isCharcoalChest = !chest.isBigChest && (chest.emberCharcoalDrop ?? 0) > 0;
       targets.push({
         x: chest.x,
         y: chest.y,
-        spriteUrl: chest.isBigChest ? CORE_SPRITES.chestBig : CORE_SPRITES.chestGreen,
-        color: chest.isBigChest ? '#fde047' : '#4ade80',
-        priority: chest.isBigChest ? 0 : 3,
+        spriteUrl: chest.isBigChest
+          ? CORE_SPRITES.chestBig
+          : isCharcoalChest
+            ? CORE_SPRITES.chestEmberCharcoal
+            : CORE_SPRITES.chestGreen,
+        color: chest.isBigChest ? '#fde047' : isCharcoalChest ? '#fb923c' : '#4ade80',
+        priority: chest.isBigChest ? 0 : isCharcoalChest ? 2.4 : 3,
       });
     }
     for (const scroll of payload.scrolls) {
@@ -754,6 +762,18 @@ export class CanvasRenderer {
           spriteUrl: CORE_SPRITES.spiceBag,
           color: '#c084fc',
           priority: 2.5,
+        });
+      }
+    }
+    if (payload.emberCharcoalDrops) {
+      for (const drop of payload.emberCharcoalDrops) {
+        if (drop.collected) continue;
+        targets.push({
+          x: drop.x,
+          y: drop.y,
+          spriteUrl: CORE_SPRITES.emberCharcoal,
+          color: '#f97316',
+          priority: 2.45,
         });
       }
     }
@@ -1087,7 +1107,10 @@ export class CanvasRenderer {
     }
 
     if (scene === 'kitchen' && payload.kitchenState.harvestRushActive) {
-      const surge = Math.max(0, Math.min(1, payload.kitchenState.harvestRushSurge ?? 0));
+      const allowFlash = payload.hitFlashEnabled !== false;
+      const surge = allowFlash
+        ? Math.max(0, Math.min(1, payload.kitchenState.harvestRushSurge ?? 0))
+        : 0;
       const pulse = 0.5 + 0.5 * Math.sin(payload.elapsedSec * 7.5);
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';

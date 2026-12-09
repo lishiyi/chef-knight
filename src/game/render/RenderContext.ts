@@ -3,6 +3,7 @@ import type {
   ActiveTrapEntity,
   DungeonChestEntity,
   DungeonCurioEntity,
+  EmberCharcoalPickupEntity,
   EnemyEntity,
   EnemyProjectileEntity,
   HammerSlamVisual,
@@ -109,6 +110,7 @@ export interface SceneRenderPayload {
   readonly curios?: readonly DungeonCurioEntity[];
   readonly scrolls: readonly RecipeScrollEntity[];
   readonly seasoningBags?: readonly SeasoningBagPickupEntity[];
+  readonly emberCharcoalDrops?: readonly EmberCharcoalPickupEntity[];
   readonly descentPortal: LayerPortalEntity | null;
   readonly doorsLocked?: boolean;
   readonly sealedRoomIds?: readonly string[];
@@ -126,6 +128,7 @@ export interface SceneRenderPayload {
   readonly isTouchDevice?: boolean;
   readonly interactPromptLabel?: string;
   readonly highContrastOverlay: boolean;
+  readonly hitFlashEnabled?: boolean;
   readonly elapsedSec: number;
 }
 

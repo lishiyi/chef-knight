@@ -35,6 +35,7 @@ export type SfxKind =
   | 'chest'
   | 'cook_complete'
   | 'season'
+  | 'ember_stoke'
   | 'coin'
   | 'upgrade'
   | 'hurt'
@@ -751,6 +752,59 @@ export class SoundManager {
             1300,
             pan,
             0.06,
+          );
+          break;
+        }
+        case 'ember_stoke': {
+          // Crisp charcoal bellows flare-up: rising bandpass fire whoosh + ember crackle pop + warm hearth swell
+          const p = humanize(0.035) * (options?.pitchScale ?? 1);
+          this.noiseBurst(
+            ctx,
+            now,
+            0.16,
+            0.085 * volScale,
+            'bandpass',
+            520 * p,
+            1650 * p,
+            1.4,
+            pan,
+          );
+          this.noiseBurst(
+            ctx,
+            now + 0.024,
+            0.045,
+            0.055 * volScale,
+            'highpass',
+            2200 * p,
+            1350 * p,
+            1.1,
+            pan,
+          );
+          this.tone(
+            ctx,
+            'triangle',
+            260 * p,
+            440 * p,
+            now,
+            0.13,
+            0.072 * volScale,
+            'sfx',
+            1500,
+            pan,
+            0.12,
+          );
+          this.tone(
+            ctx,
+            'sine',
+            660 * p,
+            880 * p,
+            now + 0.055,
+            0.09,
+            0.058 * volScale,
+            'sfx',
+            2000,
+            pan,
+            0.14,
           );
           break;
         }

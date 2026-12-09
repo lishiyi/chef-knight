@@ -445,6 +445,7 @@ export class GameEngine {
       getLayerDamageMult: () => self.getLayerDamageMult(),
       getEffectiveKitchenSpeeds: (recipeId) => self.getEffectiveKitchenSpeeds(recipeId),
       activateHarvestRush: () => self.activateHarvestRush(),
+      stokeKitchenRush: () => self.stokeKitchenRush(),
       invalidateDerivedCaches: (scope) => self.invalidateDerivedCaches(scope),
       getReunionFeastSnapshot: () => self.getReunionFeastSnapshot(),
       buildKitchenLayout: () => self.buildKitchenLayout(),
@@ -1307,6 +1308,13 @@ export class GameEngine {
   }
 
   /**
+   * Stokes an active Kitchen Rush (or ignites it if inactive) by consuming 1 Ember Charcoal.
+   */
+  stokeKitchenRush(): boolean {
+    return this.activateHarvestRush();
+  }
+
+  /**
    * Consumes 1 Ember Charcoal to ignite Kitchen Rush (2x cook speed) when inactive,
    * or stokes active Rush with zero cooldown by adding `getCharcoalRushDurationSec(skillLevel)`.
    */
@@ -1322,6 +1330,7 @@ export class GameEngine {
     }
 
     const addDurationSec = getCharcoalRushDurationSec(this.effectiveStats.harvestRushLevel);
+    const fmtAddSec = Number(addDurationSec.toFixed(2));
     this.saveData.emberCharcoal -= 1;
     const wasActive = this.harvestRushRemainingSec > 0;
     if (wasActive) {
@@ -1335,14 +1344,19 @@ export class GameEngine {
       this.harvestRushRemainingSec = addDurationSec;
       this.harvestRushDisplayMaxSec = this.harvestRushRemainingSec;
     }
-    this.harvestRushSurgeSec = 0.75;
+    this.harvestRushSurgeSec = wasActive ? 0.52 : 0.75;
     this.harvestRushEmberTimerSec = 0.08;
-    this.sound.play('upgrade');
+    if (wasActive) {
+      this.sound.play('ember_stoke');
+    } else {
+      this.sound.play('upgrade');
+      this.sound.play('ember_stoke', { pitchScale: 0.92 });
+    }
     this.renderer.camera.triggerShake(wasActive ? 3.2 : 4.2, 0.22);
     this.showNotice(
       wasActive
-        ? `🔥 添炭成功！旺火延长 +${addDurationSec}s（剩余 ${this.harvestRushRemainingSec.toFixed(1)}s）`
-        : `🔥 旺火模式开启 (${addDurationSec}s)！大锅烹煮 ×${EMBER_CHARCOAL_CONFIG.rushCookingSpeedMult}`,
+        ? `🔥 添炭成功！旺火延长 +${fmtAddSec}s（剩余 ${this.harvestRushRemainingSec.toFixed(1)}s）`
+        : `🔥 旺火模式开启 (+${fmtAddSec}s)！大锅烹煮 ×${EMBER_CHARCOAL_CONFIG.rushCookingSpeedMult}`,
     );
 
     const cauldron = this.activeLayout.obstacles.find((o) => o.id === 'station_cauldron');
@@ -3529,6 +3543,7 @@ export class GameEngine {
       curios: this.combatSystem.curios,
       scrolls: this.combatSystem.scrolls,
       seasoningBags: this.combatSystem.seasoningBags,
+      emberCharcoalDrops: this.combatSystem.emberCharcoalDrops,
       descentPortal: this.combatSystem.descentPortal,
       doorsLocked: this.areRoomDoorsLocked(),
       sealedRoomIds: this.getSealedRoomIds(),
@@ -3594,6 +3609,7 @@ export class GameEngine {
           : undefined,
       highContrastOverlay:
         this.saveData.settings.highContrastOverlay || isFeatureEnabled('highContrastOverlay'),
+      hitFlashEnabled: this.saveData.settings.hitFlashEnabled,
       elapsedSec: this.elapsedSec,
     });
   }

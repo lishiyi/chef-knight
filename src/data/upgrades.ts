@@ -747,7 +747,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     name: 'Blazing Rush Hearth',
     nameZh: '烈焰旺火灶',
     descriptionZh:
-      '解锁厨房「旺火模式」：消耗地牢收集的炽焰炭晶点燃旺火，旺火期间大锅烹煮速度直接 ×2。',
+      '解锁厨房「旺火模式」，消耗地牢获得的「炽焰炭晶」开启并添炭续火，期间厨房烹饪速度 ×2。',
     maxLevel: 1,
     prerequisites: ['bottom_high_heat'],
     stovePos: { x: -1, y: 1 },
@@ -757,10 +757,9 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
   {
     id: 'bottom_harvest_rush',
     branch: 'bottom',
-    name: 'Ember Charcoal Mastery',
+    name: 'Ember Efficiency',
     nameZh: '精燃炭艺',
-    descriptionZh:
-      '每级提升每块炽焰炭晶提供的旺火持续时间 +0.25 秒（基础 1.0 秒，满级 8 级为 3.0 秒）。',
+    descriptionZh: '每级使单块「炽焰炭晶」提供的旺火持续时间 +25%，满级单块可持续 3 秒。',
     maxLevel: 8,
     prerequisites: ['rush_hearth_unlock'],
     stovePos: { x: -2, y: 2 },

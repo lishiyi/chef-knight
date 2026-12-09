@@ -230,6 +230,7 @@ export interface EngineControllerContext {
     readonly serveSpeedMult: number;
   };
   activateHarvestRush(): boolean;
+  stokeKitchenRush(): boolean;
   invalidateDerivedCaches(
     scope?: 'all' | { skills?: boolean; trophies?: boolean; feast?: boolean; critic?: boolean },
   ): void;

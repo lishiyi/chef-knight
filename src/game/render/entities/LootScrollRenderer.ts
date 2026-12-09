@@ -10,6 +10,7 @@ import {
 import type {
   DungeonChestEntity,
   DungeonCurioEntity,
+  EmberCharcoalPickupEntity,
   LayerPortalEntity,
   LootDropEntity,
   RecipeScrollEntity,
@@ -567,13 +568,16 @@ export class LootScrollRenderer {
     if (!this.h.isInView(chest.x, chest.y, r + 60)) return;
     const isCrackedBig =
       !chest.opened && chest.isBigChest && chest.maxHp > 0 && chest.hp <= chest.maxHp * 0.55;
+    const isCharcoalChest = !chest.isBigChest && (chest.emberCharcoalDrop ?? 0) > 0;
     const spriteUrl = chest.opened
       ? CORE_SPRITES.chestGreenOpen
       : isCrackedBig
         ? CORE_SPRITES.chestBigCracked
         : chest.isBigChest
           ? CORE_SPRITES.chestBig
-          : CORE_SPRITES.chestGreen;
+          : isCharcoalChest
+            ? CORE_SPRITES.chestEmberCharcoal
+            : CORE_SPRITES.chestGreen;
     const img =
       this.h.assets.getReady(spriteUrl) ??
       (isCrackedBig ? this.h.assets.getReady(CORE_SPRITES.chestBig) : null);
@@ -589,6 +593,25 @@ export class LootScrollRenderer {
       ctx.strokeStyle = '#fde047';
       ctx.lineWidth = isCrackedBig ? 3.2 : 2.5;
       ctx.stroke();
+    } else if (isCharcoalChest) {
+      // Soft warm ember-orange halo + deterministic rising ember sparks (zero per-frame allocations)
+      ctx.beginPath();
+      ctx.arc(chest.x, chest.y, r + 9 + pulse * 4, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(249, 115, 22, 0.24)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(251, 146, 60, 0.72)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      for (let s = 0; s < 3; s += 1) {
+        const cycle = (elapsedSec * 0.75 + s * 0.33 + chest.x * 0.01) % 1;
+        const sx = chest.x + Math.sin(elapsedSec * 3.1 + s * 2.1 + chest.y * 0.02) * (r * 0.62);
+        const sy = chest.y - r * 0.35 - cycle * 26;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 2.3 - cycle * 1.1, 0, Math.PI * 2);
+        ctx.fillStyle = s % 2 === 0 ? 'rgba(253, 224, 71, 0.85)' : 'rgba(251, 146, 60, 0.8)';
+        ctx.fill();
+      }
     }
 
     if (img) {
@@ -793,6 +816,61 @@ export class LootScrollRenderer {
         ctx.textBaseline = 'middle';
         ctx.font = '18px system-ui, sans-serif';
         ctx.fillText('🌶️', bag.x, y + 1);
+      }
+      ctx.restore();
+    }
+  }
+
+  /** Renders collectible Ember Charcoal crystals on the dungeon floor with warm ember glow & sparks. */
+  drawEmberCharcoalDrops(
+    ctx: CanvasRenderingContext2D,
+    drops: readonly EmberCharcoalPickupEntity[],
+    elapsedSec: number,
+  ): void {
+    const img = this.h.assets.getReady(CORE_SPRITES.emberCharcoal);
+    for (let i = 0; i < drops.length; i += 1) {
+      const drop = drops[i]!;
+      if (drop.collected) continue;
+      if (!this.h.isInView(drop.x, drop.y, 48)) continue;
+      const bob = Math.sin(elapsedSec * 5.8 + drop.x * 0.05) * 3.5;
+      const y = drop.y + bob;
+      const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 7.5 + drop.y * 0.03);
+      ctx.save();
+
+      // Ground contact shadow
+      ctx.beginPath();
+      ctx.ellipse(drop.x, drop.y + 11, 13, 5, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(15, 10, 18, 0.45)';
+      ctx.fill();
+
+      // Soft pulsing warm ember aura (zero per-frame gradient allocation)
+      ctx.beginPath();
+      ctx.arc(drop.x, y, drop.radius + 6 + pulse * 3, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(249, 115, 22, 0.30)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(253, 186, 116, 0.80)';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      if (img) {
+        const sz = drop.radius * 2.4;
+        ctx.drawImage(img, drop.x - sz / 2, y - sz / 2, sz, sz);
+      } else {
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '18px system-ui, sans-serif';
+        ctx.fillText('🔥', drop.x, y + 1);
+      }
+
+      // Two deterministic rising ember sparks above the charcoal crystal
+      for (let s = 0; s < 2; s += 1) {
+        const cycle = (elapsedSec * 0.9 + s * 0.5 + drop.x * 0.02) % 1;
+        const sx = drop.x + Math.sin(elapsedSec * 4.2 + s * 2.7 + drop.y * 0.03) * 8;
+        const sy = y - 6 - cycle * 18;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 2.0 - cycle * 1.0, 0, Math.PI * 2);
+        ctx.fillStyle = s === 0 ? 'rgba(254, 240, 138, 0.9)' : 'rgba(251, 146, 60, 0.85)';
+        ctx.fill();
       }
       ctx.restore();
     }
