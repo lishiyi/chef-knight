@@ -107,6 +107,19 @@ const SCROLL_MEDALLION_STOPS: readonly GradientStop[] = [
   [1, '#f59e0b'],
 ];
 
+/** Tier 1 (Common) ingredient floor drop visual metrics — readable on the floor while staying below Tier 2. */
+export const TIER1_INGREDIENT_PICKUP = {
+  medallionRadius: 16,
+  iconSize: 30,
+  emojiFontPx: 18,
+  glowRadius: 21,
+  glowMagnetizedRadius: 25,
+  shadowOffsetY: 13.5,
+  shadowRx: 12,
+  shadowRy: 4.8,
+  cullMargin: 38,
+} as const;
+
 /** Unified Tier 2 (Rare) floor pickup visual metrics shared by Seasoning Bags & Ember Charcoal. */
 const TIER2_PICKUP = {
   medallionRadius: 20,
@@ -1388,7 +1401,7 @@ export class LootScrollRenderer {
   ): void {
     const glowSprite = this.h.getGlowSprite('250,204,21');
     for (const drop of drops) {
-      if (!this.h.isInView(drop.x, drop.y, 32)) continue;
+      if (!this.h.isInView(drop.x, drop.y, TIER1_INGREDIENT_PICKUP.cullMargin)) continue;
       const ing = INGREDIENTS_BY_ID.get(drop.ingredientId);
       const ingImg = this.h.assets.getReady(getIngredientSpriteUrl(drop.ingredientId));
       const phase = drop.x * 0.05 + drop.y * 0.03;
@@ -1402,15 +1415,25 @@ export class LootScrollRenderer {
       ctx.save();
       ctx.globalAlpha = baseAlpha;
 
-      // Soft compact ground contact shadow
+      // Soft ground contact shadow
       ctx.beginPath();
-      ctx.ellipse(drop.x, drop.y + 11, 9.5, 4, 0, 0, Math.PI * 2);
+      ctx.ellipse(
+        drop.x,
+        drop.y + TIER1_INGREDIENT_PICKUP.shadowOffsetY,
+        TIER1_INGREDIENT_PICKUP.shadowRx,
+        TIER1_INGREDIENT_PICKUP.shadowRy,
+        0,
+        0,
+        Math.PI * 2,
+      );
       ctx.fillStyle = 'rgba(20, 12, 8, 0.36)';
       ctx.fill();
 
       // Subtle non-additive warm floor halo so common ingredients stay legible without competing with rare drops
       if (glowSprite) {
-        const glowRadius = drop.magnetized ? 21 : 17;
+        const glowRadius = drop.magnetized
+          ? TIER1_INGREDIENT_PICKUP.glowMagnetizedRadius
+          : TIER1_INGREDIENT_PICKUP.glowRadius;
         ctx.save();
         ctx.globalAlpha = baseAlpha * 0.2;
         ctx.drawImage(
@@ -1423,29 +1446,39 @@ export class LootScrollRenderer {
         ctx.restore();
       }
 
-      // Compact medallion + sprite group with spawn bounce scale
+      // Medallion + sprite group with spawn bounce scale
       ctx.translate(drop.x, y);
       ctx.scale(spawnScale, spawnScale);
 
+      const medR = TIER1_INGREDIENT_PICKUP.medallionRadius;
       ctx.beginPath();
-      ctx.arc(0, 0, 13, 0, Math.PI * 2);
+      ctx.arc(0, 0, medR, 0, Math.PI * 2);
       ctx.fillStyle = '#fef3c7';
       ctx.fill();
       ctx.save();
       ctx.clip();
-      drawCachedRadialGradient(ctx, -2, -3, 16, 'loot_medallion_sm', LOOT_MEDALLION_STOPS, 1);
+      drawCachedRadialGradient(
+        ctx,
+        -2,
+        -3,
+        medR * 1.25,
+        'loot_medallion_sm',
+        LOOT_MEDALLION_STOPS,
+        1,
+      );
       ctx.restore();
       ctx.strokeStyle = '#3b2618';
       ctx.lineWidth = 1.8;
       ctx.stroke();
 
-      // Compact ingredient sprite (22px)
+      // Ingredient sprite
+      const iconSize = TIER1_INGREDIENT_PICKUP.iconSize;
       if (ingImg) {
-        ctx.drawImage(ingImg, -11, -11, 22, 22);
+        ctx.drawImage(ingImg, -iconSize / 2, -iconSize / 2, iconSize, iconSize);
       } else {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = '14px system-ui, sans-serif';
+        ctx.font = `${TIER1_INGREDIENT_PICKUP.emojiFontPx}px system-ui, sans-serif`;
         ctx.fillText(ing?.visual.icon ?? '🧺', 0, 1);
       }
 
@@ -1456,8 +1489,8 @@ export class LootScrollRenderer {
         const tw = ctx.measureText(badgeText).width;
         const bw = Math.max(15, tw + 5);
         const bh = 12;
-        const bx = 9 - bw * 0.5;
-        const by = 8 - bh * 0.5;
+        const bx = 11.5 - bw * 0.5;
+        const by = 10.5 - bh * 0.5;
         ctx.fillStyle = '#fef08a';
         this.h.fillRoundedRect(ctx, bx, by, bw, bh, 4);
         ctx.strokeStyle = '#3b2618';

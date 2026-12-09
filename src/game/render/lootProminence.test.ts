@@ -5,7 +5,7 @@ import type {
   RecipeScrollEntity,
   SeasoningBagPickupEntity,
 } from '@/game/core/DungeonEntities';
-import { LootScrollRenderer } from './entities/LootScrollRenderer';
+import { LootScrollRenderer, TIER1_INGREDIENT_PICKUP } from './entities/LootScrollRenderer';
 import type { CanvasRenderHelpers } from './RenderContext';
 
 interface RecordedArc {
@@ -137,8 +137,14 @@ describe('Dungeon Loot Visual Prominence Hierarchy', () => {
     renderer.drawLootDrops(stationaryRec.ctx, [stationaryDrop], 1.2);
     expect(stationaryRec.alphaHistory[0]).toBeLessThan(0.8);
     expect(stationaryRec.composites).not.toContain('lighter');
-    expect(stationaryRec.arcs.some((a) => a.r === 13)).toBe(true);
-    expect(stationaryRec.drawImages.some((d) => d.w === 22 && d.h === 22)).toBe(true);
+    expect(stationaryRec.arcs.some((a) => a.r === TIER1_INGREDIENT_PICKUP.medallionRadius)).toBe(
+      true,
+    );
+    expect(
+      stationaryRec.drawImages.some(
+        (d) => d.w === TIER1_INGREDIENT_PICKUP.iconSize && d.h === TIER1_INGREDIENT_PICKUP.iconSize,
+      ),
+    ).toBe(true);
 
     const magnetizedRec = createMockCtx();
     renderer.drawLootDrops(magnetizedRec.ctx, [magnetizedDrop], 1.2);
