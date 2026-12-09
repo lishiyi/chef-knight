@@ -145,9 +145,12 @@ export interface SeasoningBagPickupEntity {
   readonly id: string;
   x: number;
   y: number;
+  vx?: number;
+  vy?: number;
   readonly radius: number;
   readonly quantity: number;
   ageSec: number;
+  pickupDelaySec?: number;
   magnetized: boolean;
   collected: boolean;
 }
@@ -157,9 +160,12 @@ export interface EmberCharcoalPickupEntity {
   readonly kind: 'ember_charcoal';
   x: number;
   y: number;
+  vx?: number;
+  vy?: number;
   readonly radius: number;
   readonly quantity: number;
   ageSec: number;
+  pickupDelaySec?: number;
   magnetized: boolean;
   collected: boolean;
 }

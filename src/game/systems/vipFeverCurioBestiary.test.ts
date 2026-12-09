@@ -440,14 +440,27 @@ describe('VIP Royal Goblin, Wok Fever, 6 Dungeon Curios & Bestiary/Records', () 
     expect(pulledEnemy.magnetPullTargetX).toBeCloseTo(440, 2);
     combat.enemies.length = 0;
 
-    // 3) spice_barrel -> +2 spice bags (zero extra ingredients)
+    // 3) spice_barrel -> scatters 2 spice bags onto the floor (zero immediate credit, zero extra ingredients)
+    const spiceBagsBeforeBarrel = combat.seasoningBags.filter((b) => !b.collected).length;
     combat.smashCurio(makeCurio('spice_barrel'), 'fungal_foyer', 1, callbacks, () => 0.5);
-    expect(spiceCollected).toBe(3);
+    expect(spiceCollected).toBe(1);
+    const activeSpiceBags = combat.seasoningBags.filter((b) => !b.collected);
+    expect(activeSpiceBags).toHaveLength(spiceBagsBeforeBarrel + 2);
+    for (const bag of activeSpiceBags) {
+      expect(Math.hypot(bag.vx ?? 0, bag.vy ?? 0)).toBeGreaterThan(0);
+      expect(bag.pickupDelaySec ?? 0).toBeGreaterThan(0);
+    }
     expect(combat.lootDrops).toHaveLength(0);
 
-    // 3b) charcoal_kiln -> +EMBER_CHARCOAL_CONFIG.curioDrop ember charcoal (zero extra ingredients)
+    // 3b) charcoal_kiln -> scatters EMBER_CHARCOAL_CONFIG.curioDrop ember charcoal onto the floor (zero immediate credit)
     combat.smashCurio(makeCurio('charcoal_kiln'), 'fungal_foyer', 1, callbacks, () => 0.5);
-    expect(charcoalCollected).toBe(EMBER_CHARCOAL_CONFIG.curioDrop);
+    expect(charcoalCollected).toBe(0);
+    const activeCharcoalDrops = combat.emberCharcoalDrops.filter((d) => !d.collected);
+    expect(activeCharcoalDrops).toHaveLength(EMBER_CHARCOAL_CONFIG.curioDrop);
+    for (const drop of activeCharcoalDrops) {
+      expect(Math.hypot(drop.vx ?? 0, drop.vy ?? 0)).toBeGreaterThan(0);
+      expect(drop.pickupDelaySec ?? 0).toBeGreaterThan(0);
+    }
     expect(combat.lootDrops).toHaveLength(0);
 
     // 4) healing_soup_pot -> heals +25 HP when injured, or drops +3 biome ingredients at full HP

@@ -84,6 +84,7 @@ export const PLAYER_HIT_SHAKE_INTENSITY = 9;
 export const PLAYER_HIT_SHAKE_DURATION_SEC = 0.24;
 export const PLAYER_DAMAGE_VIGNETTE_SEC = 0.35;
 const LOOT_POP_SETTLE_SEC = 0.16;
+const PICKUP_SCATTER_DELAY_SEC = 0.36;
 const LOOT_MAGNET_SPEED = 410;
 const VICTORY_LOOT_VACUUM_SPEED = 1150;
 
@@ -1001,6 +1002,7 @@ export class CombatSystem implements IGameSystem {
     }
 
     // 7b) Independent collectible purple Seasoning Bags on the dungeon floor
+    const pickupPopDecay = Math.exp(-6.5 * dtSec);
     for (let i = this.seasoningBags.length - 1; i >= 0; i -= 1) {
       const bag = this.seasoningBags[i]!;
       if (bag.collected) {
@@ -1008,12 +1010,25 @@ export class CombatSystem implements IGameSystem {
         continue;
       }
       bag.ageSec += dtSec;
+      const canPickUp = bag.ageSec >= (bag.pickupDelaySec ?? 0);
+      if (!bag.magnetized && (bag.vx || bag.vy)) {
+        bag.x += (bag.vx ?? 0) * dtSec;
+        bag.y += (bag.vy ?? 0) * dtSec;
+        bag.vx = (bag.vx ?? 0) * pickupPopDecay;
+        bag.vy = (bag.vy ?? 0) * pickupPopDecay;
+        if (Math.hypot(bag.vx, bag.vy) < 4) {
+          bag.vx = 0;
+          bag.vy = 0;
+        }
+        this.clampCircleInArena(bag, bag.radius, layout);
+      }
       const dx = player.x - bag.x;
       const dy = player.y - bag.y;
       const dist = Math.hypot(dx, dy);
       if (
-        dist <= Math.max(effectivePickupRadius, 92) ||
-        (victoryLootVacuum && bag.ageSec >= LOOT_POP_SETTLE_SEC)
+        canPickUp &&
+        (dist <= Math.max(effectivePickupRadius, 92) ||
+          (victoryLootVacuum && bag.ageSec >= LOOT_POP_SETTLE_SEC))
       ) {
         bag.magnetized = true;
       }
@@ -1024,7 +1039,7 @@ export class CombatSystem implements IGameSystem {
         bag.y += (dy / dist) * pull;
       }
       const postDist = Math.hypot(player.x - bag.x, player.y - bag.y);
-      if (postDist <= player.radius + bag.radius + 8) {
+      if (canPickUp && postDist <= player.radius + bag.radius + 8) {
         bag.collected = true;
         this.seasoningBags.splice(i, 1);
         changed = true;
@@ -1057,12 +1072,25 @@ export class CombatSystem implements IGameSystem {
         continue;
       }
       drop.ageSec += dtSec;
+      const canPickUp = drop.ageSec >= (drop.pickupDelaySec ?? 0);
+      if (!drop.magnetized && (drop.vx || drop.vy)) {
+        drop.x += (drop.vx ?? 0) * dtSec;
+        drop.y += (drop.vy ?? 0) * dtSec;
+        drop.vx = (drop.vx ?? 0) * pickupPopDecay;
+        drop.vy = (drop.vy ?? 0) * pickupPopDecay;
+        if (Math.hypot(drop.vx, drop.vy) < 4) {
+          drop.vx = 0;
+          drop.vy = 0;
+        }
+        this.clampCircleInArena(drop, drop.radius, layout);
+      }
       const dx = player.x - drop.x;
       const dy = player.y - drop.y;
       const dist = Math.hypot(dx, dy);
       if (
-        dist <= Math.max(effectivePickupRadius, 92) ||
-        (victoryLootVacuum && drop.ageSec >= LOOT_POP_SETTLE_SEC)
+        canPickUp &&
+        (dist <= Math.max(effectivePickupRadius, 92) ||
+          (victoryLootVacuum && drop.ageSec >= LOOT_POP_SETTLE_SEC))
       ) {
         drop.magnetized = true;
       }
@@ -1073,7 +1101,7 @@ export class CombatSystem implements IGameSystem {
         drop.y += (dy / dist) * pull;
       }
       const postDist = Math.hypot(player.x - drop.x, player.y - drop.y);
-      if (postDist <= player.radius + drop.radius + 8) {
+      if (canPickUp && postDist <= player.radius + drop.radius + 8) {
         drop.collected = true;
         this.emberCharcoalDrops.splice(i, 1);
         changed = true;
@@ -1218,28 +1246,78 @@ export class CombatSystem implements IGameSystem {
     return false;
   }
 
-  private openChest(chest: DungeonChestEntity, callbacks: CombatStepCallbacks): boolean {
+  /** Spawns scattered purple Seasoning Bags onto the floor with outward pop velocity and brief settle delay. */
+  spawnScatteredSpiceBags(
+    originX: number,
+    originY: number,
+    count: number,
+    rng: () => number = Math.random,
+  ): void {
+    const total = Math.max(0, Math.floor(count));
+    if (total <= 0) return;
+    const baseAngle = rng() * Math.PI * 2;
+    for (let i = 0; i < total; i += 1) {
+      this.entitySeq += 1;
+      const angle = baseAngle + (Math.PI * 2 * i) / Math.max(1, total) + (rng() - 0.5) * 0.45;
+      const speed = 240 + rng() * 95;
+      this.seasoningBags.push({
+        id: `spice_drop_${this.entitySeq}`,
+        x: originX + Math.cos(angle) * 8,
+        y: originY + Math.sin(angle) * 8,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        radius: 16,
+        quantity: 1,
+        ageSec: 0,
+        pickupDelaySec: PICKUP_SCATTER_DELAY_SEC,
+        magnetized: false,
+        collected: false,
+      });
+    }
+  }
+
+  /** Spawns scattered Ember Charcoal crystals onto the floor with outward pop velocity and brief settle delay. */
+  spawnScatteredEmberCharcoal(
+    originX: number,
+    originY: number,
+    count: number,
+    rng: () => number = Math.random,
+  ): void {
+    const total = Math.max(0, Math.floor(count));
+    if (total <= 0) return;
+    const baseAngle = rng() * Math.PI * 2;
+    for (let i = 0; i < total; i += 1) {
+      this.entitySeq += 1;
+      const angle = baseAngle + (Math.PI * 2 * i) / Math.max(1, total) + (rng() - 0.5) * 0.45;
+      const speed = 240 + rng() * 95;
+      this.emberCharcoalDrops.push({
+        id: `charcoal_${this.entitySeq}`,
+        kind: 'ember_charcoal',
+        x: originX + Math.cos(angle) * 8,
+        y: originY + Math.sin(angle) * 8,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        radius: 16,
+        quantity: 1,
+        ageSec: 0,
+        pickupDelaySec: PICKUP_SCATTER_DELAY_SEC,
+        magnetized: false,
+        collected: false,
+      });
+    }
+  }
+
+  private openChest(
+    chest: DungeonChestEntity,
+    callbacks: CombatStepCallbacks,
+    rng: () => number = Math.random,
+  ): boolean {
     if (chest.opened) return false;
     chest.opened = true;
     chest.hp = 0;
     if (chest.chestKind === 'ember_charcoal_chest') {
       const dropCount = Math.max(1, Math.floor(chest.emberCharcoalDrop ?? 1));
-      for (let i = 0; i < dropCount; i += 1) {
-        this.entitySeq += 1;
-        const angle = (i * Math.PI * 2) / Math.max(1, dropCount);
-        const offset = dropCount > 1 ? 16 : 0;
-        this.emberCharcoalDrops.push({
-          id: `charcoal_${this.entitySeq}`,
-          kind: 'ember_charcoal',
-          x: chest.x + Math.cos(angle) * offset,
-          y: chest.y + Math.sin(angle) * offset,
-          radius: 16,
-          quantity: 1,
-          ageSec: 0,
-          magnetized: false,
-          collected: false,
-        });
-      }
+      this.spawnScatteredEmberCharcoal(chest.x, chest.y, dropCount, rng);
       callbacks.onChestOpened(chest);
       callbacks.onPlaySfx('chest', chest.x);
       callbacks.onShockwave?.({
@@ -1269,7 +1347,7 @@ export class CombatSystem implements IGameSystem {
       callbacks.onFloatingText(
         chest.x,
         chest.y - chest.radius - 12,
-        `🔥 +${dropCount} 炽焰炭晶`,
+        `🔥 掉落 ×${dropCount} 炽焰炭晶`,
         '#fdba74',
         { isCrit: true },
       );
@@ -1313,8 +1391,8 @@ export class CombatSystem implements IGameSystem {
       { isCrit: chest.isBigChest, iconUrl: getCurrencySpriteUrl('greenGems') },
     );
     if (chest.isBigChest) {
-      callbacks.onSpiceBagCollected?.(1);
-      callbacks.onFloatingText(chest.x, chest.y - chest.radius - 30, '+1 🌶️ 香料袋', '#d8b4fe');
+      this.spawnScatteredSpiceBags(chest.x, chest.y, 1, rng);
+      callbacks.onFloatingText(chest.x, chest.y - chest.radius - 30, '🌶️ 掉落香料袋', '#d8b4fe');
     }
     return chest.isBigChest;
   }
@@ -1421,7 +1499,7 @@ export class CombatSystem implements IGameSystem {
         break;
       }
       case 'spice_barrel': {
-        callbacks.onSpiceBagCollected?.(2);
+        this.spawnScatteredSpiceBags(curio.x, curio.y, 2, rng);
         callbacks.onPlaySfx('chest', curio.x);
         callbacks.onShockwave?.({
           x: curio.x,
@@ -1440,14 +1518,20 @@ export class CombatSystem implements IGameSystem {
           lifeSec: 0.48,
           shape: 'spark',
         });
-        callbacks.onFloatingText(curio.x, curio.y - curio.radius - 14, '🌶️ +2 香料袋！', '#d8b4fe', {
-          isCrit: true,
-        });
+        callbacks.onFloatingText(
+          curio.x,
+          curio.y - curio.radius - 14,
+          '🌶️ 掉落 ×2 香料袋！',
+          '#d8b4fe',
+          {
+            isCrit: true,
+          },
+        );
         break;
       }
       case 'charcoal_kiln': {
         const dropCount = EMBER_CHARCOAL_CONFIG.curioDrop;
-        callbacks.onEmberCharcoalCollected?.(dropCount);
+        this.spawnScatteredEmberCharcoal(curio.x, curio.y, dropCount, rng);
         callbacks.onPlaySfx('chest', curio.x);
         callbacks.onShockwave?.({
           x: curio.x,
@@ -1469,7 +1553,7 @@ export class CombatSystem implements IGameSystem {
         callbacks.onFloatingText(
           curio.x,
           curio.y - curio.radius - 14,
-          `🔥 +${dropCount} 炽焰炭晶！`,
+          `🔥 掉落 ×${dropCount} 炽焰炭晶！`,
           '#fdba74',
           { isCrit: true },
         );

@@ -2438,11 +2438,15 @@ export class GameEngine {
                 !this.runState.layerTreasureVaultSpiceClaimed
               ) {
                 this.runState.layerTreasureVaultSpiceClaimed = true;
-                this.creditSpiceBags(this.cachedBlessingMods.treasureVaultFirstChestSpice);
+                this.combatSystem.spawnScatteredSpiceBags(
+                  chest.x,
+                  chest.y,
+                  this.cachedBlessingMods.treasureVaultFirstChestSpice,
+                );
                 this.renderer.effects.spawnFloatingText({
                   x: chest.x,
                   y: chest.y - chest.radius - 48,
-                  text: `🧰 首箱赠 +${this.cachedBlessingMods.treasureVaultFirstChestSpice} 🌶️ 香料`,
+                  text: `🧰 首箱掉落 ×${this.cachedBlessingMods.treasureVaultFirstChestSpice} 🌶️ 香料`,
                   color: '#d8b4fe',
                   isCrit: true,
                 });

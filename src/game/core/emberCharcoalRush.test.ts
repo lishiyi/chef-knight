@@ -483,4 +483,86 @@ describe('Ember Charcoal & Kitchen Rush Refactor (Session 1)', () => {
 
     engine.destroy();
   });
+
+  it('scatters Ember Charcoal and Spice Bags from chests and curios onto the floor before player pickup', () => {
+    const engine = createTestEngine();
+    engine.goToScene('kitchen');
+    engine.enterBiomeDungeon('fungal_foyer');
+    const combat = (engine as unknown as { combatSystem: CombatSystem }).combatSystem;
+    const player = engine.getSnapshot().player;
+
+    // Clear existing floor objects so assertions are isolated
+    combat.chests.length = 0;
+    combat.curios.length = 0;
+    combat.seasoningBags.length = 0;
+    combat.emberCharcoalDrops.length = 0;
+
+    // 1) Ember Charcoal Chest: breaking it scatters drops onto the ground instead of immediate pickup
+    combat.chests.push({
+      id: 'test_charcoal_chest',
+      x: player.x + 28,
+      y: player.y,
+      radius: 24,
+      greenGems: 0,
+      isBigChest: false,
+      chestKind: 'ember_charcoal_chest',
+      emberCharcoalDrop: EMBER_CHARCOAL_CONFIG.hubChestMaxDrop,
+      hp: 1,
+      maxHp: 1,
+      hitFlashTimerSec: 0,
+      opened: false,
+    });
+    // 2) Spice Barrel & Charcoal Kiln curios right beside player
+    combat.curios.push(
+      {
+        id: 'test_spice_barrel',
+        kind: 'spice_barrel',
+        x: player.x + 28,
+        y: player.y + 8,
+        radius: 24,
+        hp: 1,
+        maxHp: 1,
+        hitFlashTimerSec: 0,
+        opened: false,
+      },
+      {
+        id: 'test_charcoal_kiln',
+        kind: 'charcoal_kiln',
+        x: player.x + 28,
+        y: player.y - 8,
+        radius: 24,
+        hp: 1,
+        maxHp: 1,
+        hitFlashTimerSec: 0,
+        opened: false,
+      },
+    );
+
+    const expectedCharcoal =
+      EMBER_CHARCOAL_CONFIG.hubChestMaxDrop + EMBER_CHARCOAL_CONFIG.curioDrop;
+    const expectedSpice = 2;
+
+    // Step briefly so auto-attack smashes chest + curios, but still within pickupDelaySec (~0.36s)
+    for (let i = 0; i < 6; i += 1) {
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    }
+    expect(combat.chests.every((c) => c.opened)).toBe(true);
+    expect(combat.curios.every((c) => c.opened)).toBe(true);
+    // Drops must still be scattering on the ground, NOT immediately credited to inventory
+    expect(combat.emberCharcoalDrops).toHaveLength(expectedCharcoal);
+    expect(combat.seasoningBags).toHaveLength(expectedSpice);
+    expect(engine.getSnapshot().cooking.emberCharcoal).toBe(0);
+    expect(engine.getSnapshot().cooking.seasoningBags).toBe(0);
+
+    // After settle delay + magnet pull (~1.2s total), player picks up all scattered drops
+    for (let i = 0; i < 72; i += 1) {
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    }
+    expect(combat.emberCharcoalDrops).toHaveLength(0);
+    expect(combat.seasoningBags).toHaveLength(0);
+    expect(engine.getSnapshot().cooking.emberCharcoal).toBe(expectedCharcoal);
+    expect(engine.getSnapshot().cooking.seasoningBags).toBe(expectedSpice);
+
+    engine.destroy();
+  });
 });
