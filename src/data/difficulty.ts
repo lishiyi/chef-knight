@@ -24,6 +24,16 @@ export interface DungeonDifficultyConfig {
   readonly trapStaggeredPhase: boolean;
   readonly sewerWaveLengthPx: number;
   readonly sewerWaveSpeedPxPerSec: number;
+  readonly trapBurstProjectilesEnabled: boolean;
+  readonly trapBurstDamage: number;
+  readonly trapBurstCountEarly: number;
+  readonly trapBurstCountLate: number;
+  readonly trapBurstLateMinBiomeOrder: number;
+  readonly trapBurstSewerCount: number;
+  readonly trapBurstSpeedEarly: number;
+  readonly trapBurstSpeedLate: number;
+  readonly trapBurstSewerSpeed: number;
+  readonly trapBurstMaxRoomProjectiles: number;
   readonly bossMoveSpeedMult: number;
   readonly bossPhase1ProjectileSpeedMult: number;
   readonly bossCooldownMult: number;
@@ -70,8 +80,18 @@ export const DUNGEON_DIFFICULTY_CONFIG: Readonly<
     hubExtraTrapsEarly: 0,
     hubExtraTrapsLate: 0,
     trapStaggeredPhase: false,
-    sewerWaveLengthPx: 190,
+    sewerWaveLengthPx: 250,
     sewerWaveSpeedPxPerSec: 210,
+    trapBurstProjectilesEnabled: false,
+    trapBurstDamage: 0,
+    trapBurstCountEarly: 0,
+    trapBurstCountLate: 0,
+    trapBurstLateMinBiomeOrder: 5,
+    trapBurstSewerCount: 0,
+    trapBurstSpeedEarly: 0,
+    trapBurstSpeedLate: 0,
+    trapBurstSewerSpeed: 0,
+    trapBurstMaxRoomProjectiles: 0,
     bossMoveSpeedMult: 1.0,
     bossPhase1ProjectileSpeedMult: 1.0,
     bossCooldownMult: 1.0,
@@ -114,8 +134,18 @@ export const DUNGEON_DIFFICULTY_CONFIG: Readonly<
     hubExtraTrapsEarly: 1,
     hubExtraTrapsLate: 2,
     trapStaggeredPhase: true,
-    sewerWaveLengthPx: 210,
+    sewerWaveLengthPx: 290,
     sewerWaveSpeedPxPerSec: 260,
+    trapBurstProjectilesEnabled: true,
+    trapBurstDamage: 25,
+    trapBurstCountEarly: 3,
+    trapBurstCountLate: 4,
+    trapBurstLateMinBiomeOrder: 5,
+    trapBurstSewerCount: 2,
+    trapBurstSpeedEarly: 175,
+    trapBurstSpeedLate: 195,
+    trapBurstSewerSpeed: 170,
+    trapBurstMaxRoomProjectiles: 14,
     bossMoveSpeedMult: 1.1,
     bossPhase1ProjectileSpeedMult: 1.08,
     bossCooldownMult: 0.62,

@@ -1,10 +1,34 @@
-import { DUNGEON_DIFFICULTY_CONFIG, type DungeonDifficultyConfig, type TrapMechanic } from '@/data';
+import {
+  BIOMES_BY_ID,
+  DUNGEON_DIFFICULTY_CONFIG,
+  type DungeonDifficultyConfig,
+  type TrapMechanic,
+} from '@/data';
 import type { ActiveTrapEntity } from '@/game/core/DungeonEntities';
 import type { SceneLayout } from '@/game/core/SceneLayout';
 import type { CombatStepCallbacks } from './CombatSystem';
 import { distancePointToRect, type PlayerSpatialState } from './MovementSystem';
 
 const SEWER_STREAM_PUSH_SPEED = 145;
+const TRAP_BURST_PROJECTILE_RADIUS = 8;
+const TRAP_BURST_PROJECTILE_LIFETIME_SEC = 3.2;
+const SEWER_BURST_ANGLE_OFFSET_RAD = Math.PI / 3;
+
+/** High-contrast biome-themed colors for spicy hub trap burst projectiles (indexed by BiomeDef.order 1–8). */
+export const BIOME_TRAP_BURST_COLORS: Readonly<Record<number, string>> = {
+  1: '#c084fc', // B1 菌菇紫
+  2: '#22d3ee', // B2 海鲜青蓝
+  3: '#a3e635', // B3 丛林毒绿
+  4: '#f472b6', // B4 糖果粉
+  5: '#fb923c', // B5 熔炉炽橙
+  6: '#38bdf8', // B6 冰窖冰蓝
+  7: '#facc15', // B7 蜜酒金黄
+  8: '#a855f7', // B8 星辉星紫
+};
+
+export function getTrapBurstProjectileColor(biomeOrder: number, fallbackColor: string): string {
+  return BIOME_TRAP_BURST_COLORS[biomeOrder] ?? fallbackColor;
+}
 
 /** Safe entry buffer before the first staggered hub trap begins telegraphing. */
 export const TRAP_ENTRY_SAFE_BUFFER_SEC = 1.1;
@@ -26,12 +50,29 @@ export function getSewerWaveSegment(
   return { segStart, segEnd, waveHeadDist, waveLength };
 }
 
+export interface TrapBurstProjectileSpec {
+  readonly x: number;
+  readonly y: number;
+  readonly vx: number;
+  readonly vy: number;
+  readonly radius: number;
+  readonly damage: number;
+  readonly color: string;
+  readonly remainingSec: number;
+}
+
 export interface TrapStepContext {
   readonly dtSec: number;
   readonly layout: SceneLayout;
   readonly player: Readonly<PlayerSpatialState>;
   readonly godMode: boolean;
   readonly difficultyConfig?: DungeonDifficultyConfig;
+  readonly biomeOrder?: number;
+  readonly isHubRoom?: boolean;
+  readonly hasActiveBoss?: boolean;
+  readonly currentEnemyProjectileCount?: number;
+  readonly getEnemyProjectileCount?: () => number;
+  readonly emitTrapProjectile?: (spec: TrapBurstProjectileSpec) => void;
   readonly callbacks: CombatStepCallbacks;
   readonly rng: () => number;
   readonly damagePlayer: (amount: number) => boolean;
@@ -413,6 +454,119 @@ export function applyDifficultyToTraps(
   }
 }
 
+function resolveBiomeOrder(ctx: TrapStepContext): number {
+  if (ctx.biomeOrder !== undefined) {
+    return ctx.biomeOrder;
+  }
+  if (ctx.layout.biomeId) {
+    return BIOMES_BY_ID.get(ctx.layout.biomeId)?.order ?? 1;
+  }
+  return 1;
+}
+
+function computeTrapBurstRemainingQuota(ctx: TrapStepContext, spawnedInStep: number): number {
+  const config = ctx.difficultyConfig;
+  if (
+    !config?.trapBurstProjectilesEnabled ||
+    !ctx.isHubRoom ||
+    ctx.hasActiveBoss ||
+    !ctx.emitTrapProjectile ||
+    config.trapBurstDamage <= 0 ||
+    config.trapBurstMaxRoomProjectiles <= 0
+  ) {
+    return 0;
+  }
+  const currentCount = ctx.getEnemyProjectileCount
+    ? ctx.getEnemyProjectileCount()
+    : (ctx.currentEnemyProjectileCount ?? 0) + spawnedInStep;
+  return Math.max(0, config.trapBurstMaxRoomProjectiles - currentCount);
+}
+
+function emitFixedTrapBurst(
+  trap: ActiveTrapEntity,
+  ctx: TrapStepContext,
+  spawnedRef: { count: number },
+): void {
+  const config = ctx.difficultyConfig;
+  const emit = ctx.emitTrapProjectile;
+  if (!config || !emit) return;
+  const remainingQuota = computeTrapBurstRemainingQuota(ctx, spawnedRef.count);
+  if (remainingQuota <= 0) return;
+
+  const biomeOrder = resolveBiomeOrder(ctx);
+  const isLate = biomeOrder >= config.trapBurstLateMinBiomeOrder;
+  const desiredCount = isLate ? config.trapBurstCountLate : config.trapBurstCountEarly;
+  const speed = isLate ? config.trapBurstSpeedLate : config.trapBurstSpeedEarly;
+  if (desiredCount <= 0 || speed <= 0) return;
+
+  const cycleIndex = trap.burstCycleCount ?? 0;
+  trap.burstCycleCount = cycleIndex + 1;
+  const isOddCycle = cycleIndex % 2 === 1;
+  const startAngle = isOddCycle ? (isLate ? Math.PI / 4 : Math.PI / 3) : 0;
+  const color = getTrapBurstProjectileColor(biomeOrder, trap.color);
+  const emitCount = Math.min(desiredCount, remainingQuota);
+
+  for (let k = 0; k < emitCount; k += 1) {
+    const angle = startAngle + (k * Math.PI * 2) / desiredCount;
+    emit({
+      x: trap.x,
+      y: trap.y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      radius: TRAP_BURST_PROJECTILE_RADIUS,
+      damage: config.trapBurstDamage,
+      color,
+      remainingSec: TRAP_BURST_PROJECTILE_LIFETIME_SEC,
+    });
+    spawnedRef.count += 1;
+  }
+}
+
+function emitSewerMidpointBurst(
+  trap: ActiveTrapEntity,
+  waveCenterDist: number,
+  ctx: TrapStepContext,
+  spawnedRef: { count: number },
+): void {
+  const config = ctx.difficultyConfig;
+  const emit = ctx.emitTrapProjectile;
+  if (!config || !emit) return;
+  const remainingQuota = computeTrapBurstRemainingQuota(ctx, spawnedRef.count);
+  if (remainingQuota <= 0) return;
+
+  const desiredCount = config.trapBurstSewerCount;
+  const speed = config.trapBurstSewerSpeed;
+  if (desiredCount <= 0 || speed <= 0) return;
+
+  const biomeOrder = resolveBiomeOrder(ctx);
+  const color = getTrapBurstProjectileColor(biomeOrder, trap.color);
+  const emitDist = Math.max(0, Math.min(trap.length, waveCenterDist));
+  const originX = trap.x + trap.dirX * emitDist;
+  const originY = trap.y + trap.dirY * emitDist;
+  const flowAngle = Math.atan2(trap.dirY, trap.dirX);
+  const emitCount = Math.min(desiredCount, remainingQuota);
+
+  for (let k = 0; k < emitCount; k += 1) {
+    const offset =
+      desiredCount === 1
+        ? 0
+        : -SEWER_BURST_ANGLE_OFFSET_RAD +
+          (2 * SEWER_BURST_ANGLE_OFFSET_RAD * k) / (desiredCount - 1);
+    const angle = flowAngle + offset;
+    emit({
+      x: originX,
+      y: originY,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      radius: TRAP_BURST_PROJECTILE_RADIUS,
+      damage: config.trapBurstDamage,
+      color,
+      remainingSec: TRAP_BURST_PROJECTILE_LIFETIME_SEC,
+    });
+    spawnedRef.count += 1;
+  }
+}
+
 /**
  * Steps all active dungeon environmental traps via the exhaustive TRAP_MECHANIC_HANDLERS registry.
  */
@@ -424,6 +578,7 @@ export function updateActiveTraps(
   const { dtSec, layout, player, rng, difficultyConfig } = ctx;
   const cooldownMult = difficultyConfig?.trapCooldownMult ?? 1;
   const cooldownMinSec = difficultyConfig?.trapCooldownMinSec ?? 0.5;
+  const spawnedInStep = { count: 0 };
 
   for (const trap of traps) {
     if (trap.mechanic === 'none' || trap.mechanic === 'carnivorous_ambush') {
@@ -506,9 +661,11 @@ export function updateActiveTraps(
         trap.waveLength = waveLen;
         trap.waveSpeed = waveSpd;
         trap.waveHeadDist = 0;
+        trap.waveBurstFired = false;
         trap.phaseTimerSec = (trap.length + waveLen) / Math.max(1, waveSpd);
       } else {
         trap.phaseTimerSec = trap.activeSec;
+        emitFixedTrapBurst(trap, ctx, spawnedInStep);
       }
     } else if (trap.phase === 'active' && !isActiveSewerWave && trap.phaseTimerSec <= 0) {
       trap.phase = 'cooldown';
@@ -530,9 +687,16 @@ export function updateActiveTraps(
         trap.waveLength ??
         difficultyConfig?.sewerWaveLengthPx ??
         DUNGEON_DIFFICULTY_CONFIG.relaxed.sewerWaveLengthPx;
-      if ((trap.waveHeadDist ?? 0) >= trap.length + waveLen - 1e-6) {
+      const totalTravel = trap.length + waveLen;
+      const headDist = trap.waveHeadDist ?? 0;
+      if (!trap.waveBurstFired && totalTravel > 0 && headDist >= totalTravel * 0.5) {
+        trap.waveBurstFired = true;
+        emitSewerMidpointBurst(trap, headDist - waveLen * 0.5, ctx, spawnedInStep);
+      }
+      if (headDist >= totalTravel - 1e-6) {
         trap.phase = 'cooldown';
         trap.waveHeadDist = 0;
+        trap.waveBurstFired = false;
         const baseCooldown = Math.max(1.2, trap.intervalSec - trap.telegraphSec - trap.activeSec);
         trap.phaseTimerSec =
           cooldownMult === 1 ? baseCooldown : Math.max(cooldownMinSec, baseCooldown * cooldownMult);

@@ -102,6 +102,10 @@ export interface ActiveTrapEntity {
   phase: 'cooldown' | 'telegraph' | 'active';
   phaseTimerSec: number;
   hasFiredBurst: boolean;
+  /** Counts completed trap burst volleys for alternating odd/even angular offsets. */
+  burstCycleCount?: number;
+  /** Deduplication guard ensuring a single `sewer_stream` wave fires its midpoint bubble burst at most once. */
+  waveBurstFired?: boolean;
 }
 
 export interface LootDropEntity {

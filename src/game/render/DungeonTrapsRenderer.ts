@@ -417,7 +417,7 @@ function drawSewerStreamTrap(
   ctx.restore();
 }
 
-/** Biome 3 Ground Pass: planted jungle venom bulb (idle), crimson charge ring (telegraph), and emerald/magenta burst (active). */
+/** Biome 3 Ground Pass: hand-drawn jungle venom bulb (idle), crimson charge ring + swelling bulb (telegraph), and emerald/magenta split-recoil burst (active). */
 function drawVenomBulbGround(
   ctx: CanvasRenderingContext2D,
   trap: ActiveTrapEntity,
@@ -426,63 +426,85 @@ function drawVenomBulbGround(
   helpers: TrapRenderHelpers,
 ): void {
   const r = trap.radius;
+  const bulbImg = helpers.assets.getReady(CORE_SPRITES.trapVenomBulb);
+  const spriteSize = Math.min(84, Math.max(60, r * 1.18));
   ctx.save();
 
   if (trap.phase === 'cooldown') {
-    // Dormant jungle venom bulb on mossy root pad
-    const breathe = 1 + Math.sin(elapsedSec * 3.2 + trap.x * 0.05) * 0.06;
+    // Dormant jungle venom bulb with gentle ±4% breathing scale
+    const breathe = 1 + Math.sin(elapsedSec * 3.0 + trap.x * 0.05) * 0.04;
     const idleGlow = helpers.getGlowSprite('132,204,22');
     if (idleGlow) {
       ctx.save();
-      ctx.globalAlpha = 0.24 + 0.08 * Math.sin(elapsedSec * 3.2 + trap.y * 0.04);
+      ctx.globalAlpha = 0.24 + 0.08 * Math.sin(elapsedSec * 3.0 + trap.y * 0.04);
       ctx.drawImage(idleGlow, trap.x - r * 0.65, trap.y - r * 0.65, r * 1.3, r * 1.3);
       ctx.restore();
     }
 
-    // Dark mossy sepal ring
-    ctx.beginPath();
-    ctx.ellipse(trap.x, trap.y + 5, 22 * breathe, 14 * breathe, 0, 0, Math.PI * 2);
-    ctx.fillStyle = '#14532d';
-    ctx.strokeStyle = '#1b1416';
-    ctx.lineWidth = 2.4;
-    ctx.fill();
-    ctx.stroke();
-
-    // 4 leaf petals around the bulb
-    ctx.fillStyle = '#3f6212';
-    for (let k = 0; k < 4; k += 1) {
-      const a = (k * Math.PI) / 2 + Math.PI / 4;
+    if (bulbImg) {
+      // Soft grounded shadow beneath the rosette leaves
       ctx.beginPath();
       ctx.ellipse(
-        trap.x + Math.cos(a) * 14,
-        trap.y + 2 + Math.sin(a) * 9,
-        8,
-        4.5,
-        a,
+        trap.x,
+        trap.y + spriteSize * 0.22,
+        spriteSize * 0.42 * breathe,
+        spriteSize * 0.2 * breathe,
+        0,
         0,
         Math.PI * 2,
       );
+      ctx.fillStyle = 'rgba(10, 22, 12, 0.44)';
+      ctx.fill();
+
+      ctx.save();
+      ctx.translate(trap.x, trap.y - 4);
+      ctx.scale(breathe, breathe);
+      ctx.drawImage(bulbImg, -spriteSize / 2, -spriteSize / 2, spriteSize, spriteSize);
+      ctx.restore();
+    } else {
+      // Fallback vector bulb while WebP finishes loading
+      ctx.beginPath();
+      ctx.ellipse(trap.x, trap.y + 5, 22 * breathe, 14 * breathe, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#14532d';
+      ctx.strokeStyle = '#1b1416';
+      ctx.lineWidth = 2.4;
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#3f6212';
+      for (let k = 0; k < 4; k += 1) {
+        const a = (k * Math.PI) / 2 + Math.PI / 4;
+        ctx.beginPath();
+        ctx.ellipse(
+          trap.x + Math.cos(a) * 14,
+          trap.y + 2 + Math.sin(a) * 9,
+          8,
+          4.5,
+          a,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+      }
+
+      ctx.beginPath();
+      ctx.arc(trap.x, trap.y - 2, 13 * breathe, 0, Math.PI * 2);
+      ctx.fillStyle = '#65a30d';
+      ctx.strokeStyle = '#1b1416';
+      ctx.lineWidth = 2.4;
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(trap.x - 3, trap.y - 5, 4.2 * breathe, 0, Math.PI * 2);
+      ctx.fillStyle = '#d946ef';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(trap.x + 4, trap.y - 2, 2.6 * breathe, 0, Math.PI * 2);
+      ctx.fillStyle = '#bef264';
       ctx.fill();
     }
-
-    // Plump emerald venom bulb dome + magenta spot
-    ctx.beginPath();
-    ctx.arc(trap.x, trap.y - 2, 13 * breathe, 0, Math.PI * 2);
-    ctx.fillStyle = '#65a30d';
-    ctx.strokeStyle = '#1b1416';
-    ctx.lineWidth = 2.4;
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.arc(trap.x - 3, trap.y - 5, 4.2 * breathe, 0, Math.PI * 2);
-    ctx.fillStyle = '#d946ef';
-    ctx.fill();
-
-    ctx.beginPath();
-    ctx.arc(trap.x + 4, trap.y - 2, 2.6 * breathe, 0, Math.PI * 2);
-    ctx.fillStyle = '#bef264';
-    ctx.fill();
   } else if (trap.phase === 'telegraph') {
     const progress =
       1 - Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)));
@@ -536,23 +558,74 @@ function drawVenomBulbGround(
     ctx.lineWidth = 3;
     ctx.stroke();
 
-    // Swelling trembling venom bulb in the center
-    const swell = 1 + progress * 0.55 + Math.sin(elapsedSec * 36) * 0.08;
-    const jitterX = Math.sin(elapsedSec * 48) * (1.2 + progress * 2.5);
-    ctx.beginPath();
-    ctx.arc(trap.x + jitterX, trap.y - 2, 14 * swell, 0, Math.PI * 2);
-    ctx.fillStyle = progress > 0.65 ? '#d946ef' : '#84cc16';
-    ctx.strokeStyle = '#1b1416';
-    ctx.lineWidth = 2.6;
-    ctx.fill();
-    ctx.stroke();
+    // Swelling, high-frequency trembling venom bulb in the center
+    const jitterX = Math.sin(elapsedSec * 52 + trap.y) * (1.1 + progress * 2.6);
+    const jitterY = Math.cos(elapsedSec * 46 + trap.x) * (0.7 + progress * 1.5);
+    if (bulbImg) {
+      const swell = 1 + progress * 0.32 + Math.sin(elapsedSec * 38) * 0.04;
+      const squash = Math.sin(elapsedSec * 44) * 0.035;
 
-    ctx.beginPath();
-    ctx.arc(trap.x + jitterX - 3, trap.y - 5, 5 * swell, 0, Math.PI * 2);
-    ctx.fillStyle = '#fef08a';
-    ctx.fill();
+      // Bright magenta-rose cached warning halo around the swelling bulb
+      const magentaGlow = helpers.getGlowSprite('232,121,249');
+      if (magentaGlow) {
+        const glowR = spriteSize * (0.68 + progress * 0.35);
+        ctx.save();
+        ctx.globalAlpha = 0.34 + progress * 0.44 + pulse * 0.1;
+        ctx.drawImage(
+          magentaGlow,
+          trap.x + jitterX - glowR,
+          trap.y + jitterY - 4 - glowR,
+          glowR * 2,
+          glowR * 2,
+        );
+        ctx.restore();
+      }
+
+      // Soft ground shadow beneath the swelling bulb
+      ctx.beginPath();
+      ctx.ellipse(
+        trap.x + jitterX,
+        trap.y + spriteSize * 0.22,
+        spriteSize * 0.44 * swell,
+        spriteSize * 0.21 * swell,
+        0,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fillStyle = 'rgba(20, 8, 22, 0.48)';
+      ctx.fill();
+
+      // Bright magenta-pink warning stroke ring hugging the pressurized bulb
+      ctx.beginPath();
+      ctx.arc(trap.x + jitterX, trap.y + jitterY - 4, spriteSize * 0.38 * swell, 0, Math.PI * 2);
+      ctx.strokeStyle = progress > 0.72 ? '#fef08a' : '#e879f9';
+      ctx.lineWidth = 2.6 + progress * 1.6;
+      ctx.globalAlpha = 0.68 + pulse * 0.28;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+
+      ctx.save();
+      ctx.translate(trap.x + jitterX, trap.y + jitterY - 4);
+      ctx.scale(swell * (1 + squash), swell * (1 - squash));
+      ctx.drawImage(bulbImg, -spriteSize / 2, -spriteSize / 2, spriteSize, spriteSize);
+      ctx.restore();
+    } else {
+      const swell = 1 + progress * 0.55 + Math.sin(elapsedSec * 36) * 0.08;
+      ctx.beginPath();
+      ctx.arc(trap.x + jitterX, trap.y - 2, 14 * swell, 0, Math.PI * 2);
+      ctx.fillStyle = progress > 0.65 ? '#d946ef' : '#84cc16';
+      ctx.strokeStyle = '#1b1416';
+      ctx.lineWidth = 2.6;
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(trap.x + jitterX - 3, trap.y - 5, 5 * swell, 0, Math.PI * 2);
+      ctx.fillStyle = '#fef08a';
+      ctx.fill();
+    }
   } else {
-    // Active emerald + magenta juice burst puddle
+    // Active emerald + magenta juice burst puddle & split-recoil bulb
     const fade = Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)));
     const t = 1 - fade;
 
@@ -588,6 +661,57 @@ function drawVenomBulbGround(
     ctx.globalAlpha = fade * 0.88;
     ctx.lineWidth = 3.5 * fade + 1;
     ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    if (bulbImg) {
+      // Snappy open-split pop & elastic recoil deformation
+      const burstImpulse = Math.sin(Math.min(1, t * 3.0) * Math.PI);
+      const recoilX = 1 + burstImpulse * 0.32 - t * 0.08;
+      const recoilY = 1 - burstImpulse * 0.22 + t * 0.04;
+
+      ctx.beginPath();
+      ctx.ellipse(
+        trap.x,
+        trap.y + spriteSize * 0.22,
+        spriteSize * 0.45 * recoilX,
+        spriteSize * 0.2 * recoilY,
+        0,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fillStyle = 'rgba(12, 24, 14, 0.46)';
+      ctx.fill();
+
+      ctx.save();
+      ctx.translate(trap.x, trap.y - 4);
+      ctx.scale(recoilX, recoilY);
+      ctx.drawImage(bulbImg, -spriteSize / 2, -spriteSize / 2, spriteSize, spriteSize);
+      ctx.restore();
+
+      // Brief fluorescent venom crown flash ring right as the bulb pops open
+      if (fade > 0.25) {
+        ctx.beginPath();
+        ctx.arc(trap.x, trap.y - 6, spriteSize * (0.28 + t * 0.35), 0, Math.PI * 2);
+        ctx.strokeStyle = '#d9f99d';
+        ctx.globalAlpha = fade * 0.82;
+        ctx.lineWidth = 3.2 * fade;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    // Ground splatter venom droplets & spore dots radiating from the burst
+    for (let i = 0; i < 6; i += 1) {
+      const ang = (i * Math.PI) / 3 + 0.3 + (trap.y % 1);
+      const dist = r * (0.34 + t * 0.72);
+      const sx = trap.x + Math.cos(ang) * dist;
+      const sy = trap.y + Math.sin(ang) * dist * 0.82;
+      ctx.globalAlpha = fade * 0.88;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 2.4 + fade * 2.6, 0, Math.PI * 2);
+      ctx.fillStyle = i % 2 === 0 ? '#bef264' : '#f0abfc';
+      ctx.fill();
+    }
   }
 
   ctx.restore();
@@ -621,7 +745,7 @@ function drawVenomBulbOverhead(
       ctx.fill();
     }
 
-    const badgeY = trap.y - 24 - pulse * 4;
+    const badgeY = trap.y - 34 - pulse * 4;
     ctx.save();
     ctx.translate(trap.x, badgeY);
     ctx.beginPath();

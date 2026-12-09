@@ -961,14 +961,15 @@ export class CombatSystem implements IGameSystem {
       openedBigChest = true;
     }
 
-    // 3) Biome-specific environmental hazards (sewer_stream, falling_rock)
-    if (this.updateTraps(dtSec, layout, player, godMode, callbacks, rng)) {
+    const biomeOrder = BIOMES_BY_ID.get(biomeId)?.order ?? 1;
+
+    // 3) Biome-specific environmental hazards (sewer_stream, venom_bulb, falling_rock, etc.)
+    if (this.updateTraps(dtSec, layout, player, godMode, biomeOrder, callbacks, rng)) {
       playerDefeated = true;
       changed = true;
     }
 
     // 4) Enemy AI (peaceful wander/herd, spawner, snapping plant, ranged, charger, Layer 4 Boss + biome quirks)
-    const biomeOrder = BIOMES_BY_ID.get(biomeId)?.order ?? 1;
     if (this.updateEnemies(dtSec, layout, player, godMode, biomeOrder, callbacks, rng)) {
       playerDefeated = true;
       changed = true;
@@ -2969,18 +2970,39 @@ export class CombatSystem implements IGameSystem {
     layout: SceneLayout,
     player: Readonly<PlayerSpatialState>,
     godMode: boolean,
+    biomeOrder: number,
     callbacks: CombatStepCallbacks,
     rng: () => number,
   ): boolean {
     if (this.playerTrapSlowTimerSec > 0) {
       this.playerTrapSlowTimerSec = Math.max(0, this.playerTrapSlowTimerSec - dtSec);
     }
+    const isHubRoom = layout.roomKind === 'hub';
+    const hasActiveBoss = this.enemies.some((e) => e.isBoss && e.hp > 0);
     return updateActiveTraps(this.traps, {
       dtSec,
       layout,
       player,
       godMode,
       difficultyConfig: this.difficultyConfig,
+      biomeOrder,
+      isHubRoom,
+      hasActiveBoss,
+      currentEnemyProjectileCount: this.enemyProjectiles.length,
+      getEnemyProjectileCount: () => this.enemyProjectiles.length,
+      emitTrapProjectile: (spec) => {
+        this.enemyProjectiles.push({
+          id: this.nextEntityId('trap_proj'),
+          x: spec.x,
+          y: spec.y,
+          vx: spec.vx,
+          vy: spec.vy,
+          radius: spec.radius,
+          damage: spec.damage,
+          color: spec.color,
+          remainingSec: spec.remainingSec,
+        });
+      },
       callbacks,
       rng,
       damagePlayer: (amount) => this.damagePlayer(amount, player, godMode, callbacks),

@@ -83,6 +83,7 @@ export const CORE_SPRITES = {
   stationDungeonArch: assetUrl('sprites/station_dungeon_arch.webp'),
   trapSewerPipe: assetUrl('sprites/trap_sewer_pipe.webp'),
   trapSewerWave: assetUrl('sprites/trap_sewer_wave.webp'),
+  trapVenomBulb: assetUrl('sprites/trap_venom_bulb.webp'),
   trapCandyBoulder: assetUrl('sprites/trap_candy_boulder.webp'),
   trapLavaGeyser: assetUrl('sprites/trap_lava_geyser.webp'),
   trapIceSpike: assetUrl('sprites/trap_ice_spike.webp'),
