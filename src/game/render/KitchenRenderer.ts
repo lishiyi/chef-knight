@@ -432,7 +432,7 @@ export class KitchenRenderer {
         kitchen.seasoningBags > 0 &&
         carriedCount > kitchen.seasonedDishCount;
       const sy = seasoning.y - 14 - (canSeasonNow ? pulse * 3 : 0);
-      const spiceMult = kitchen.seasoningMult ?? getSeasoningMultiplier(0);
+      const spiceMult = Number((kitchen.seasoningMult ?? getSeasoningMultiplier(0)).toFixed(2));
       const label = kitchen.seasoningUnlocked
         ? `🌶️ ×${kitchen.seasoningBags} · ${spiceMult}×售价`
         : '🔒 炉灶左侧解锁';
@@ -1332,7 +1332,9 @@ export class KitchenRenderer {
     }
 
     // Compact wooden count pill hovering cleanly above the curved tower
-    const label = clampedSeasoned > 0 ? `✨×${totalCount} (${seasoningMult}×)` : `×${totalCount}`;
+    const formattedSeasoningMult = Number(seasoningMult.toFixed(2));
+    const label =
+      clampedSeasoned > 0 ? `✨×${totalCount} (${formattedSeasoningMult}×)` : `×${totalCount}`;
     ctx.font = '800 12px ui-monospace, SFMono-Regular, system-ui, sans-serif';
     const w = Math.max(40, ctx.measureText(label).width + 16);
     const pillY = topY - 29;

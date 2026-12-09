@@ -470,6 +470,14 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
       2 + 3 * SKILL_MECHANIC_CONSTANTS.masterSpiceBonusPerLevel,
       5,
     );
+    for (let lvl = 0; lvl <= 10; lvl += 1) {
+      const mult = getSeasoningMultiplier(lvl);
+      const expected = Number(
+        (2 + lvl * SKILL_MECHANIC_CONSTANTS.masterSpiceBonusPerLevel).toFixed(2),
+      );
+      expect(mult).toBe(expected);
+      expect(String(mult)).toBe(String(expected));
+    }
 
     // 2) Canonical Steam Shared Timer preserves countdown continuously across Layers 1 -> 2 -> 3
     const { storage } = createTrackedStorage();

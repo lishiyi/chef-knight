@@ -117,10 +117,10 @@ export const VIP_MAX_PER_DAY = 3;
 const GOBLIN_SLIDE_SPEED = 220;
 
 export function getSeasoningMultiplier(masterSpiceLevel: number = 0): number {
-  return (
+  const raw =
     SEASONING_VALUE_MULTIPLIER +
-    Math.max(0, masterSpiceLevel) * SKILL_MECHANIC_CONSTANTS.masterSpiceBonusPerLevel
-  );
+    Math.max(0, masterSpiceLevel) * SKILL_MECHANIC_CONSTANTS.masterSpiceBonusPerLevel;
+  return Math.round(raw * 100) / 100;
 }
 
 /** Queue slots positioned in the lower-left foreground in front of the lowered Red-Roof Food Cart (up to 10 goblins during peak rush). */
