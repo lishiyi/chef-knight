@@ -135,8 +135,8 @@ const TRAP_BURST_WASH_STOPS: readonly GradientStop[] = [
   [1, 'rgba(159, 18, 57, 0.06)'],
 ];
 
-const BURST_TELEGRAPH_RAY_LENGTH_PX = 220;
-const SEWER_BURST_TELEGRAPH_RAY_LENGTH_PX = 200;
+const BURST_TELEGRAPH_RAY_LENGTH_PX = 135;
+const SEWER_BURST_TELEGRAPH_RAY_LENGTH_PX = 125;
 
 export interface TrapRenderHelpers {
   readonly assets: AssetManager;
