@@ -777,8 +777,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     branch: 'bottom',
     name: 'Ember Prospecting',
     nameZh: '炭晶寻踪',
-    descriptionZh:
-      '每级使精英、第 4 层头领与每层大厅额外产出「炽焰炭晶」的概率 +8%（满级 +64%，单局期望约 10~12 块）。',
+    descriptionZh: '每级使精英、第 4 层头领与每层大厅额外产出「炽焰炭晶」的概率 +8%。',
     maxLevel: 8,
     prerequisites: ['bottom_harvest_rush'],
     stovePos: { x: -2, y: 3 },
