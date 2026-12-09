@@ -314,7 +314,7 @@ export const KitchenHUD = memo(function KitchenHUD({
                 <div
                   data-testid="hud-harvest-rush-badge"
                   title={t(locale, 'rush_active_tooltip')}
-                  className={`self-start rounded-xl border border-amber-300 bg-gradient-to-r from-red-600/95 via-orange-600/95 to-amber-500/95 font-mono font-black text-amber-50 shadow-[0_0_16px_rgba(249,115,22,0.85)] ${
+                  className={`self-start rounded-xl border border-amber-300 bg-gradient-to-r from-red-600/95 via-orange-600/95 to-amber-500/95 font-mono font-black text-amber-50 shadow-sm ${
                     isCompactLandscape
                       ? 'w-full rounded-lg px-1.5 py-0.5 text-[10px]'
                       : 'min-w-[132px] px-3 py-1 text-sm'

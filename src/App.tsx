@@ -413,7 +413,7 @@ export function App() {
         {stokeEdgePulse && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-10 rounded-lg shadow-[inset_0_0_68px_rgba(251,146,60,0.52)] transition-opacity duration-300"
+            className="pointer-events-none absolute inset-0 z-10 rounded-lg ring-2 ring-inset ring-amber-400/55 transition-opacity duration-200"
           />
         )}
       </div>

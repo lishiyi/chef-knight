@@ -1374,15 +1374,20 @@ export class GameEngine {
       this.harvestRushRemainingSec = addDurationSec;
       this.harvestRushDisplayMaxSec = this.harvestRushRemainingSec;
     }
-    this.harvestRushSurgeSec = wasActive ? 0.52 : 0.75;
-    this.harvestRushEmberTimerSec = 0.08;
+    const prevSurgeSec = this.harvestRushSurgeSec;
+    this.harvestRushSurgeSec = wasActive ? 0.42 : 0.6;
+    this.harvestRushEmberTimerSec = 0.25;
     if (wasActive) {
       this.sound.play('ember_stoke');
     } else {
       this.sound.play('upgrade');
       this.sound.play('ember_stoke', { pitchScale: 0.92 });
     }
-    this.renderer.camera.triggerShake(wasActive ? 3.2 : 4.2, 0.22);
+    // Skip redundant camera shake & burst particles when rapidly stoking within ~0.22s
+    const spawnBurstVfx = !wasActive || prevSurgeSec <= 0.2;
+    if (spawnBurstVfx) {
+      this.renderer.camera.triggerShake(wasActive ? 2.0 : 3.2, 0.18);
+    }
     this.showNotice(
       wasActive
         ? `🔥 添炭成功！旺火延长 +${fmtAddSec}s（剩余 ${this.harvestRushRemainingSec.toFixed(1)}s）`
@@ -1393,69 +1398,35 @@ export class GameEngine {
     if (cauldron) {
       const cx = cauldron.x + cauldron.width / 2;
       const hearthY = cauldron.y + cauldron.height - 20;
-      // Expanding fiery shockwave rings on ignition
-      this.renderer.effects.spawnBurst({
-        x: cx,
-        y: hearthY,
-        color: '#f97316',
-        size: 76,
-        lifeSec: 0.38,
-        shape: 'ring',
-        additive: true,
-      });
-      this.renderer.effects.spawnBurst({
-        x: cx,
-        y: hearthY - 4,
-        color: '#fef08a',
-        size: 46,
-        lifeSec: 0.26,
-        shape: 'ring',
-        additive: true,
-      });
-      // Upward-surging blaze sparks & hot golden core embers
-      this.renderer.effects.spawnBurst({
-        x: cx,
-        y: hearthY,
-        color: '#f97316',
-        count: 22,
-        speed: 165,
-        size: 5.2,
-        lifeSec: 0.62,
-        gravity: -220,
-        shape: 'spark',
-        additive: true,
-      });
-      this.renderer.effects.spawnBurst({
-        x: cx,
-        y: hearthY - 6,
-        color: '#fef08a',
-        count: 14,
-        speed: 125,
-        size: 3.6,
-        lifeSec: 0.48,
-        gravity: -260,
-        shape: 'spark',
-        additive: true,
-      });
-      // Warm billowing fire puffs rising around the cauldron
-      this.renderer.effects.spawnBurst({
-        x: cx,
-        y: hearthY - 10,
-        color: '#fb923c',
-        count: 10,
-        speed: 78,
-        size: 9,
-        lifeSec: 0.52,
-        gravity: -180,
-        shape: 'steam',
-        additive: true,
-      });
+      if (spawnBurstVfx) {
+        this.renderer.effects.spawnBurst({
+          x: cx,
+          y: hearthY,
+          color: '#f97316',
+          size: wasActive ? 46 : 62,
+          lifeSec: wasActive ? 0.24 : 0.3,
+          shape: 'ring',
+          additive: true,
+        });
+        this.renderer.effects.spawnBurst({
+          x: cx,
+          y: hearthY,
+          color: '#f97316',
+          count: wasActive ? 5 : 10,
+          speed: wasActive ? 125 : 150,
+          size: 4.4,
+          lifeSec: 0.48,
+          gravity: -210,
+          shape: 'spark',
+          additive: true,
+        });
+      }
       this.renderer.effects.spawnFloatingText({
         x: cx,
         y: cauldron.y - 16,
         text: wasActive ? `🔥 添炭 +${addDurationSec}s` : `🔥 旺火开启 (${addDurationSec}s)`,
         color: '#fde047',
-        durationSec: 1.15,
+        durationSec: 1.05,
       });
     }
 
@@ -2754,21 +2725,21 @@ export class GameEngine {
         }
         this.harvestRushEmberTimerSec -= dtSec;
         if (this.harvestRushEmberTimerSec <= 0) {
-          this.harvestRushEmberTimerSec = 0.16;
+          this.harvestRushEmberTimerSec = 0.38;
           const cauldron = this.activeLayout.obstacles.find((o) => o.id === 'station_cauldron');
           if (cauldron) {
-            const spreadX = (Math.random() - 0.5) * cauldron.width * 0.78;
+            const spreadX = (Math.random() - 0.5) * cauldron.width * 0.72;
             this.renderer.effects.spawnBurst({
               x: cauldron.x + cauldron.width * 0.5 + spreadX,
               y: cauldron.y + cauldron.height - 18,
               color: Math.random() < 0.45 ? '#fef08a' : '#f97316',
-              count: 2,
-              speed: 55,
-              size: 3.2,
-              lifeSec: 0.52,
-              gravity: -195,
+              count: 1,
+              speed: 52,
+              size: 3.0,
+              lifeSec: 0.46,
+              gravity: -185,
               shape: 'spark',
-              additive: true,
+              additive: false,
             });
           }
         }
