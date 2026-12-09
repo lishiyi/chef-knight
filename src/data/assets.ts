@@ -401,6 +401,7 @@ const SKILL_NODE_SPRITES: Readonly<Record<string, string>> = {
   bottom_high_heat: CORE_SPRITES.stationCauldron,
   rush_hearth_unlock: getBlessingSpriteUrl('blessing_crit_sear'),
   bottom_harvest_rush: getBlessingSpriteUrl('blessing_crit_sear'),
+  bottom_ember_prospecting: CORE_SPRITES.emberCharcoal,
   bottom_goblin_cook: CORE_SPRITES.goblinCook,
   bottom_goblin_server: CORE_SPRITES.goblinWaiter,
   bottom_swift_boots: assetUrl('sprites/skill_swift_boots.webp'),

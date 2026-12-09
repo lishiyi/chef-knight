@@ -274,6 +274,10 @@ export const SkillDetailPanel = memo(function SkillDetailPanel({
               ? `${effectiveStats.harvestRushDurationSec}s`
               : '未解锁'}
           </span>
+          <span>🔥 炭晶爆率</span>
+          <span className="text-right text-[#c2410c]">
+            +{Math.round(effectiveStats.emberCharcoalDropBonusChance * 100)}%
+          </span>
           <span>👺 哥布林帮手</span>
           <span className="text-right text-[#15803d]">
             厨{effectiveStats.goblinCookCount} / 端{effectiveStats.goblinServerCount}

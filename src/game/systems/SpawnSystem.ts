@@ -118,6 +118,7 @@ export class SpawnSystem implements IGameSystem {
     chestSpawnBonus: number;
     greenGemMult: number;
     floorSpiceChanceBonus?: number;
+    emberCharcoalDropBonusChance?: number;
     difficultyConfig?: DungeonDifficultyConfig;
     chests: DungeonChestEntity[];
     scrolls: RecipeScrollEntity[];
@@ -140,6 +141,7 @@ export class SpawnSystem implements IGameSystem {
       chestSpawnBonus,
       greenGemMult,
       floorSpiceChanceBonus = 0,
+      emberCharcoalDropBonusChance = 0,
       difficultyConfig,
       chests,
       scrolls,
@@ -199,6 +201,7 @@ export class SpawnSystem implements IGameSystem {
     // Spawn occasional collectible Seasoning Bag on the dungeon floor (probabilistic + Spice Extraction Jar skill).
     // Strictly mutually exclusive: only when no floor spice bag spawns, roll fallback Ember Charcoal Chest (1–2 drop).
     if (seasoningBags) {
+      let spawnedCharcoalChest = false;
       const floorSpiceChance = Math.min(
         0.95,
         BASE_LAYER_FLOOR_SPICE_CHANCE + Math.max(0, floorSpiceChanceBonus),
@@ -224,6 +227,7 @@ export class SpawnSystem implements IGameSystem {
           collected: false,
         });
       } else if (rng() < EMBER_CHARCOAL_CONFIG.hubChestFallbackChance) {
+        spawnedCharcoalChest = true;
         const pos = this.findValidPoint(
           layout,
           24,
@@ -248,6 +252,37 @@ export class SpawnSystem implements IGameSystem {
           isBigChest: false,
           chestKind: 'ember_charcoal_chest',
           emberCharcoalDrop,
+          hp: chestHp,
+          maxHp: chestHp,
+          hitFlashTimerSec: 0,
+          opened: false,
+        });
+      }
+
+      // Ember Prospecting skill: independent rescue roll when no fallback charcoal chest spawned
+      if (
+        !spawnedCharcoalChest &&
+        emberCharcoalDropBonusChance > 0 &&
+        rng() < emberCharcoalDropBonusChance
+      ) {
+        const pos = this.findValidPoint(
+          layout,
+          24,
+          playerX,
+          playerY,
+          SAFE_OBJECT_PLAYER_DIST_PX,
+          rng,
+        );
+        this.entitySeq += 1;
+        chests.push({
+          id: `charcoal_chest_${this.entitySeq}`,
+          x: pos.x,
+          y: pos.y,
+          radius: 22,
+          greenGems: 0,
+          isBigChest: false,
+          chestKind: 'ember_charcoal_chest',
+          emberCharcoalDrop: EMBER_CHARCOAL_CONFIG.hubBonusChestDrop,
           hp: chestHp,
           maxHp: chestHp,
           hitFlashTimerSec: 0,

@@ -662,6 +662,7 @@ export class DungeonSessionController {
         this.ctx.effectiveStats.chestSpawnBonus + this.ctx.cachedBlessingMods.extraChestsPerLayer,
       greenGemMult: this.getEffectiveChestGreenGemMult(),
       floorSpiceChanceBonus: this.ctx.effectiveStats.floorSpiceChanceBonus,
+      emberCharcoalDropBonusChance: this.ctx.effectiveStats.emberCharcoalDropBonusChance,
       difficultyConfig,
       chests: this.ctx.combatSystem.chests,
       scrolls: this.ctx.combatSystem.scrolls,

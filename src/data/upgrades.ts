@@ -42,7 +42,8 @@ export type UpgradeEffectStat =
   | 'master_spice_craft'
   | 'pressure_lid_cook'
   | 'unlock_kitchen_rush'
-  | 'harvest_rush_duration';
+  | 'harvest_rush_duration'
+  | 'ember_charcoal_drop_bonus';
 
 /** Strict 4-tier power-of-2 max level caps across the entire skill tree. */
 export type SkillMaxLevelTier = 1 | 4 | 8 | 16;
@@ -772,6 +773,24 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     effect: { stat: 'harvest_rush_duration', valuePerLevel: 1, mode: 'add' },
   },
   {
+    id: 'bottom_ember_prospecting',
+    branch: 'bottom',
+    name: 'Ember Prospecting',
+    nameZh: '炭晶寻踪',
+    descriptionZh:
+      '每级使精英、第 4 层头领与每层大厅额外产出「炽焰炭晶」的概率 +8%（满级 +64%，单局期望约 10~12 块）。',
+    maxLevel: 8,
+    prerequisites: ['bottom_harvest_rush'],
+    stovePos: { x: -2, y: 3 },
+    costCurve: {
+      baseGold: 320,
+      goldGrowth: 1.94,
+      baseGreenGems: 3,
+      greenGemPerLevel: 2.0,
+    },
+    effect: { stat: 'ember_charcoal_drop_bonus', valuePerLevel: 1, mode: 'add' },
+  },
+  {
     id: 'bottom_master_flame',
     branch: 'bottom',
     name: 'Twin Frost-Fire Pot',
@@ -909,7 +928,9 @@ export const SKILL_TREE_TOTAL_MAX_LEVELS: number = SKILL_TREE_NODES.reduce(
 
 export const RUSH_HEARTH_UNLOCK_SKILL_ID = 'rush_hearth_unlock' as const;
 export const CHARCOAL_EFFICIENCY_SKILL_ID = 'bottom_harvest_rush' as const;
+export const CHARCOAL_PROSPECTING_SKILL_ID = 'bottom_ember_prospecting' as const;
 const CHARCOAL_EFFICIENCY_MAX_LEVEL = 8;
+const CHARCOAL_PROSPECTING_MAX_LEVEL = 8;
 
 /** Returns true when the 1-level Blazing Rush Hearth unlock skill has been purchased. */
 export function isKitchenRushUnlocked(upgrades: Readonly<Record<string, number>>): boolean {
@@ -929,4 +950,14 @@ export function getCharcoalRushDurationSec(skillLevel: number): number {
       (1 + clampedLevel * EMBER_CHARCOAL_CONFIG.durationBonusPerSkillLevel)
     ).toFixed(4),
   );
+}
+
+/**
+ * Returns independent bonus Ember Charcoal drop probability for the given `bottom_ember_prospecting` level:
+ * Lv0 -> 0, +8% per level, Lv8 (max) -> 64%.
+ */
+export function getEmberCharcoalDropBonusChance(skillLevel: number): number {
+  const safeLevel = Number.isFinite(skillLevel) ? Math.floor(skillLevel) : 0;
+  const clampedLevel = Math.max(0, Math.min(CHARCOAL_PROSPECTING_MAX_LEVEL, safeLevel));
+  return Number((clampedLevel * EMBER_CHARCOAL_CONFIG.dropBonusChancePerSkillLevel).toFixed(4));
 }

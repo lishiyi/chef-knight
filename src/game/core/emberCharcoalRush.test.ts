@@ -8,14 +8,18 @@ import {
 } from '@/config/constants';
 import {
   CHARCOAL_EFFICIENCY_SKILL_ID,
+  CHARCOAL_PROSPECTING_SKILL_ID,
   getCharcoalRushDurationSec,
+  getEmberCharcoalDropBonusChance,
   isKitchenRushUnlocked,
   RECIPES_BY_ID,
   RUSH_HEARTH_UNLOCK_SKILL_ID,
+  SKILL_MECHANIC_CONSTANTS,
   SKILL_NODES_BY_ID,
 } from '@/data';
 import {
   CombatSystem,
+  computeEffectiveStats,
   computeSkillNodeCost,
   MIN_COOK_DURATION_SEC,
   SpawnSystem,
@@ -634,5 +638,170 @@ describe('Ember Charcoal & Kitchen Rush Refactor (Session 1)', () => {
     expect(stokedSnap.nearbyInteractable?.promptZh).toContain('炽焰炭晶不足');
 
     engine.destroy();
+  });
+
+  it('configures 8-level bottom_ember_prospecting directly below bottom_harvest_rush and scales drop bonus smoothly', () => {
+    const efficiencyNode = SKILL_NODES_BY_ID.get(CHARCOAL_EFFICIENCY_SKILL_ID)!;
+    const prospectingNode = SKILL_NODES_BY_ID.get(CHARCOAL_PROSPECTING_SKILL_ID)!;
+    expect(prospectingNode).toBeDefined();
+    expect(prospectingNode.branch).toBe('bottom');
+    expect(prospectingNode.maxLevel).toBe(8);
+    expect(prospectingNode.prerequisites).toEqual([CHARCOAL_EFFICIENCY_SKILL_ID]);
+    expect(prospectingNode.stovePos).toEqual({
+      x: efficiencyNode.stovePos.x,
+      y: efficiencyNode.stovePos.y + 1,
+    });
+
+    // Gold + Green Gems only (no Red Gems), matching peer Tier-3 8-level skills
+    for (let lv = 0; lv < prospectingNode.maxLevel; lv += 1) {
+      const cost = computeSkillNodeCost(prospectingNode, lv);
+      expect(cost.gold).toBeGreaterThan(0);
+      expect(cost.greenGems).toBeGreaterThan(0);
+      expect(cost.redGems ?? 0).toBe(0);
+    }
+
+    // Bonus drop chance scales linearly from Lv0 -> Lv8 and clamps out-of-range inputs
+    expect(getEmberCharcoalDropBonusChance(0)).toBe(0);
+    expect(getEmberCharcoalDropBonusChance(-2)).toBe(0);
+    expect(getEmberCharcoalDropBonusChance(1)).toBeCloseTo(
+      EMBER_CHARCOAL_CONFIG.dropBonusChancePerSkillLevel,
+      4,
+    );
+    expect(getEmberCharcoalDropBonusChance(prospectingNode.maxLevel)).toBeCloseTo(
+      prospectingNode.maxLevel * EMBER_CHARCOAL_CONFIG.dropBonusChancePerSkillLevel,
+      4,
+    );
+    expect(getEmberCharcoalDropBonusChance(99)).toBeCloseTo(
+      prospectingNode.maxLevel * EMBER_CHARCOAL_CONFIG.dropBonusChancePerSkillLevel,
+      4,
+    );
+
+    const maxedStats = computeEffectiveStats({
+      [CHARCOAL_PROSPECTING_SKILL_ID]: prospectingNode.maxLevel,
+    });
+    expect(maxedStats.emberCharcoalDropBonusChance).toBeCloseTo(
+      prospectingNode.maxLevel * EMBER_CHARCOAL_CONFIG.dropBonusChancePerSkillLevel,
+      4,
+    );
+  });
+
+  it('applies independent Ember Prospecting bonus rolls to Elites, Layer 4 Bosses, and Hub layers without disturbing Lv0', () => {
+    const prospectingNode = SKILL_NODES_BY_ID.get(CHARCOAL_PROSPECTING_SKILL_ID)!;
+    const maxBonus = getEmberCharcoalDropBonusChance(prospectingNode.maxLevel);
+    const combat = new CombatSystem();
+    const spawnSys = new SpawnSystem();
+    const hubLayout = getDungeonLayout('fungal_foyer', 1);
+
+    combat.syncPlayerStats(
+      computeEffectiveStats({ [CHARCOAL_PROSPECTING_SKILL_ID]: prospectingNode.maxLevel }),
+    );
+
+    // 1) Golden Elite: even when spice bag drops, independent bonus roll can still drop +1 Ember Charcoal
+    const makeElite = (): EnemyEntity => {
+      const list: EnemyEntity[] = [];
+      return spawnSys.spawnSpecificEnemy({
+        enemyId: 'mushroom',
+        layout: hubLayout,
+        playerX: 100,
+        playerY: 100,
+        enemies: list,
+        overridePos: { x: 400, y: 300 },
+        isElite: true,
+      })!;
+    };
+    const prefix7 = [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5];
+    combat.clearLayerEntities();
+    (
+      combat as unknown as {
+        spawnEliteLootBurst: (e: EnemyEntity, mult: number, r: () => number) => void;
+      }
+    ).spawnEliteLootBurst(
+      makeElite(),
+      1,
+      makeRngQueue([
+        ...prefix7,
+        ELITE_ENEMY_CONFIG.bonusSpiceChance - 0.05, // spice succeeds
+        Math.max(0.01, maxBonus - 0.05), // independent bonus charcoal succeeds
+      ]),
+    );
+    expect(combat.seasoningBags).toHaveLength(ELITE_ENEMY_CONFIG.bonusSpiceBags);
+    expect(combat.emberCharcoalDrops).toHaveLength(1);
+    expect(combat.emberCharcoalDrops[0]!.quantity).toBe(1);
+
+    // 2) Layer 4 Boss: independent bossBonusDropRolls rolls scatter bonus Ember Charcoal
+    const bossEntity: EnemyEntity = {
+      ...makeElite(),
+      isElite: false,
+      isBoss: true,
+      bossId: 'boss_mushroom_king',
+    };
+    combat.clearLayerEntities();
+    // All rng values 0.01 -> every bonus roll < maxBonus succeeds
+    (
+      combat as unknown as {
+        spawnBossLootBurst: (e: EnemyEntity, mult: number, r: () => number) => void;
+      }
+    ).spawnBossLootBurst(bossEntity, 1, () => 0.01);
+    expect(combat.emberCharcoalDrops).toHaveLength(EMBER_CHARCOAL_CONFIG.bossBonusDropRolls);
+
+    // 3) Hub floor: even when floor spice bag spawns, independent rescue roll spawns a hubBonusChestDrop charcoal chest
+    const hubChests: DungeonChestEntity[] = [];
+    const hubBags: SeasoningBagPickupEntity[] = [];
+    spawnSys.populateLayerObjects({
+      biomeId: 'fungal_foyer',
+      layerIndex: 1,
+      layout: hubLayout,
+      playerX: 100,
+      playerY: 100,
+      unlockedRecipes: [],
+      chestSpawnBonus: 0,
+      greenGemMult: 1,
+      emberCharcoalDropBonusChance: maxBonus,
+      chests: hubChests,
+      scrolls: [] as RecipeScrollEntity[],
+      traps: [] as ActiveTrapEntity[],
+      seasoningBags: hubBags,
+      rng: () => 0.01, // < BASE_LAYER_FLOOR_SPICE_CHANCE and < maxBonus
+    });
+    expect(hubBags).toHaveLength(1);
+    const rescueChests = hubChests.filter((c) => c.chestKind === 'ember_charcoal_chest');
+    expect(rescueChests).toHaveLength(1);
+    expect(rescueChests[0]!.emberCharcoalDrop).toBe(EMBER_CHARCOAL_CONFIG.hubBonusChestDrop);
+
+    // 4) Analytical 4-layer run expectation at Lv8 stays in the target 10..12 window across mid/late Spice levels
+    const avgFallbackHubDrop =
+      (EMBER_CHARCOAL_CONFIG.hubChestMinDrop + EMBER_CHARCOAL_CONFIG.hubChestMaxDrop) / 2;
+    const expectedRunCharcoal = (spiceSkillLv: number): number => {
+      const floorSpiceChance = Math.min(
+        0.95,
+        BASE_LAYER_FLOOR_SPICE_CHANCE +
+          spiceSkillLv * SKILL_MECHANIC_CONSTANTS.spiceFloorBonusPerLevel,
+      );
+      const fallbackHubChance =
+        (1 - floorSpiceChance) * EMBER_CHARCOAL_CONFIG.hubChestFallbackChance;
+      const hubExpected =
+        4 *
+        (fallbackHubChance * avgFallbackHubDrop +
+          (1 - fallbackHubChance) * maxBonus * EMBER_CHARCOAL_CONFIG.hubBonusChestDrop);
+      const elitesPerRun = 5.8;
+      const eliteBaseChance =
+        (1 - ELITE_ENEMY_CONFIG.bonusSpiceChance) * EMBER_CHARCOAL_CONFIG.eliteFallbackChance;
+      const eliteExpected = elitesPerRun * (eliteBaseChance + maxBonus);
+      const bossExpected = EMBER_CHARCOAL_CONFIG.bossBonusDropRolls * maxBonus;
+      const treasureAndCurioExpected =
+        0.35 *
+          (1 - TREASURE_ROOM_SPICE_CHANCE) *
+          EMBER_CHARCOAL_CONFIG.treasureChestFallbackChance *
+          EMBER_CHARCOAL_CONFIG.treasureChestDrop +
+        (0.9 / 7 + 0.3 * (2 / 7)) * EMBER_CHARCOAL_CONFIG.curioDrop;
+      return hubExpected + eliteExpected + bossExpected + treasureAndCurioExpected;
+    };
+
+    const lateGameExpected = expectedRunCharcoal(8);
+    const midGameExpected = expectedRunCharcoal(4);
+    expect(lateGameExpected).toBeGreaterThanOrEqual(10);
+    expect(lateGameExpected).toBeLessThanOrEqual(12);
+    expect(midGameExpected).toBeGreaterThanOrEqual(10);
+    expect(midGameExpected).toBeLessThanOrEqual(12);
   });
 });

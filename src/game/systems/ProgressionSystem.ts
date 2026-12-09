@@ -5,6 +5,7 @@ import {
   type CurrencyType,
   computeTrophyBonuses,
   getCharcoalRushDurationSec,
+  getEmberCharcoalDropBonusChance,
   QUEST_TEMPLATES,
   QUEST_TEMPLATES_BY_ID,
   type QuestMetric,
@@ -79,6 +80,7 @@ export interface ComputedStats {
   readonly rushUnlocked: boolean;
   readonly harvestRushLevel: number;
   readonly harvestRushDurationSec: number;
+  readonly emberCharcoalDropBonusChance: number;
   readonly unlockedSignatureSkills: readonly SignatureSkillId[];
 }
 
@@ -265,6 +267,7 @@ export function computeEffectiveStats(
   let pressureLidLevel = 0;
   let rushUnlocked = false;
   let harvestRushLevel = 0;
+  let emberProspectingLevel = 0;
   const unlockedSignatureSkills: SignatureSkillId[] = [];
 
   for (const node of SKILL_TREE_NODES) {
@@ -405,6 +408,9 @@ export function computeEffectiveStats(
       case 'harvest_rush_duration':
         harvestRushLevel += level;
         break;
+      case 'ember_charcoal_drop_bonus':
+        emberProspectingLevel += level;
+        break;
       default:
         break;
     }
@@ -483,6 +489,7 @@ export function computeEffectiveStats(
     rushUnlocked,
     harvestRushLevel,
     harvestRushDurationSec: rushUnlocked ? getCharcoalRushDurationSec(harvestRushLevel) : 0,
+    emberCharcoalDropBonusChance: getEmberCharcoalDropBonusChance(emberProspectingLevel),
     unlockedSignatureSkills,
   };
 }

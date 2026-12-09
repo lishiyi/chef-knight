@@ -790,7 +790,11 @@ describe('Weapon Refinement System (Scheme A Boss Materials + Trophy Mutual Excl
     for (const node of SKILL_TREE_NODES) {
       endLevels[node.id] = node.maxLevel;
     }
-    const pureStats = { ...computeEffectiveStats(endLevels), unlockedSignatureSkills: [] as const };
+    const pureStats = {
+      ...computeEffectiveStats(endLevels),
+      unlockedSignatureSkills: [] as const,
+      emberCharcoalDropBonusChance: 0,
+    };
     const biomeId: BiomeId = 'starlight_royal_kitchen';
     const enemyPool = ENEMIES.filter((e) => e.biomeId === biomeId).map((e) => e.id);
     const layout = getDungeonLayout(biomeId, 4);

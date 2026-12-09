@@ -312,6 +312,7 @@ export class CombatSystem implements IGameSystem {
   private skillEliteBossDamageMult = 1;
   private skillHitIframesBonusSec = 0;
   private skillSpiceDropChanceBonus = 0;
+  private skillEmberCharcoalDropBonus = 0;
   private equippedWeapon: WeaponDef = getWeaponDef(DEFAULT_WEAPON_ID);
   private meleeSwingCount = 0;
   private equippedWeaponKills = 0;
@@ -540,6 +541,7 @@ export class CombatSystem implements IGameSystem {
     this.skillEliteBossDamageMult = stats.eliteBossDamageMult;
     this.skillHitIframesBonusSec = stats.hitIframesBonusSec;
     this.skillSpiceDropChanceBonus = stats.spiceDropChanceBonus;
+    this.skillEmberCharcoalDropBonus = stats.emberCharcoalDropBonusChance;
     const prevMax = this.playerHealth.max;
     this.playerHealth.max = stats.maxHp;
     if (stats.maxHp > prevMax) {
@@ -3165,6 +3167,22 @@ export class CombatSystem implements IGameSystem {
         collected: false,
       });
     }
+
+    if (this.skillEmberCharcoalDropBonus > 0 && rng() < this.skillEmberCharcoalDropBonus) {
+      this.entitySeq += 1;
+      const bonusAngle = baseAngle - Math.PI / burstCount;
+      this.emberCharcoalDrops.push({
+        id: `elite_charcoal_bonus_${this.entitySeq}`,
+        kind: 'ember_charcoal',
+        x: enemy.x + Math.cos(bonusAngle) * 22,
+        y: enemy.y + Math.sin(bonusAngle) * 22,
+        radius: 16,
+        quantity: 1,
+        ageSec: 0,
+        magnetized: false,
+        collected: false,
+      });
+    }
   }
 
   /** Bursts 5 radial high-tier ingredients + 2 guaranteed Seasoning Bags when a Layer 4 Biome Boss falls. */
@@ -3192,6 +3210,18 @@ export class CombatSystem implements IGameSystem {
         magnetized: false,
         collected: false,
       });
+    }
+
+    if (this.skillEmberCharcoalDropBonus > 0) {
+      let bossBonusCharcoal = 0;
+      for (let r = 0; r < EMBER_CHARCOAL_CONFIG.bossBonusDropRolls; r += 1) {
+        if (rng() < this.skillEmberCharcoalDropBonus) {
+          bossBonusCharcoal += 1;
+        }
+      }
+      if (bossBonusCharcoal > 0) {
+        this.spawnScatteredEmberCharcoal(enemy.x, enemy.y, bossBonusCharcoal, rng);
+      }
     }
   }
 

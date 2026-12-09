@@ -155,6 +155,8 @@ export type TranslationKey =
   | 'skill_rush_hearth_unlock_desc'
   | 'skill_ember_efficiency_name'
   | 'skill_ember_efficiency_desc'
+  | 'skill_ember_prospecting_name'
+  | 'skill_ember_prospecting_desc'
   | 'ember_charcoal_name'
   | 'ember_charcoal_chest_name'
   | 'rush_ignite_btn'
@@ -321,6 +323,9 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     skill_ember_efficiency_name: '精燃炭艺',
     skill_ember_efficiency_desc:
       '每级使单块「炽焰炭晶」提供的旺火持续时间 +25%，满级单块可持续 3 秒',
+    skill_ember_prospecting_name: '炭晶寻踪',
+    skill_ember_prospecting_desc:
+      '每级使精英、第 4 层头领与每层大厅额外产出「炽焰炭晶」的概率 +8%（满级 +64%，单局期望约 10~12 块）',
     ember_charcoal_name: '炽焰炭晶',
     ember_charcoal_chest_name: '炽焰炭箱',
     rush_ignite_btn: '开启旺火',
@@ -489,6 +494,9 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     skill_ember_efficiency_name: 'Ember Efficiency',
     skill_ember_efficiency_desc:
       '+25% Ember Charcoal rush duration per level, up to 3s per charcoal at max level',
+    skill_ember_prospecting_name: 'Ember Prospecting',
+    skill_ember_prospecting_desc:
+      '+8% bonus Ember Charcoal drop chance per level from Elites, Layer 4 Bosses, and Layer Hubs (up to +64%)',
     ember_charcoal_name: 'Ember Charcoal',
     ember_charcoal_chest_name: 'Ember Charcoal Chest',
     rush_ignite_btn: 'Ignite Rush',
