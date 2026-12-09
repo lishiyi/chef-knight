@@ -344,14 +344,13 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     expect(engine.skipToNextLayer()).toBe(true);
     expect(engine.getHazardStateForTest().invulnerableTimerSec).toBeGreaterThanOrEqual(1.0);
 
-    // 4) Biome 3 Juicy Jungle uses Carnivorous Plant ambush (0 fake projectile turrets, >=2 plants seeded)
+    // 4) Biome 3 Juicy Jungle spawns telegraphed Venom Bulb ground traps dealing 25 HP (1 Chef Hat)
     engine.goToScene('kitchen');
     expect(engine.enterBiomeDungeon('juicy_jungle')).toBe(true);
-    expect(engine.getSnapshot().diagnostics.trapCount).toBe(0);
-    const seededPlants = engine
-      .getHazardStateForTest()
-      .enemyDefIds.filter((id) => id === 'carnivorous_plant');
-    expect(seededPlants.length).toBeGreaterThanOrEqual(2);
+    expect(engine.getSnapshot().diagnostics.trapCount).toBeGreaterThanOrEqual(2);
+    const jungleState = engine.getHazardStateForTest();
+    expect(jungleState.traps[0]?.mechanic).toBe('venom_bulb');
+    expect(jungleState.traps[0]?.damage).toBe(25);
 
     // 5) Biome 4 Candy Caverns spawns telegraphed Falling Cavern Rocks dealing 25 HP (1 Chef Hat)
     engine.goToScene('kitchen');

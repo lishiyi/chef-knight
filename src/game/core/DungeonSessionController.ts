@@ -642,6 +642,7 @@ export class DungeonSessionController {
 
   populateCurrentLayerObjects(): void {
     const player = this.ctx.movementSystem.getPlayerState();
+    const difficultyConfig = getDifficultyConfig(this.ctx.runState.difficulty);
     this.ctx.spawnSystem.populateLayerObjects({
       biomeId: this.ctx.runState.biomeId,
       layerIndex: this.ctx.runState.layerIndex,
@@ -661,6 +662,7 @@ export class DungeonSessionController {
         this.ctx.effectiveStats.chestSpawnBonus + this.ctx.cachedBlessingMods.extraChestsPerLayer,
       greenGemMult: this.getEffectiveChestGreenGemMult(),
       floorSpiceChanceBonus: this.ctx.effectiveStats.floorSpiceChanceBonus,
+      difficultyConfig,
       chests: this.ctx.combatSystem.chests,
       scrolls: this.ctx.combatSystem.scrolls,
       traps: this.ctx.combatSystem.traps,
@@ -668,25 +670,7 @@ export class DungeonSessionController {
       curios: this.ctx.combatSystem.curios,
     });
 
-    applyDifficultyToTraps(
-      this.ctx.combatSystem.traps,
-      getDifficultyConfig(this.ctx.runState.difficulty),
-    );
-
-    // Biome 3 (Juicy Jungle): Carnivorous Plants ARE the environmental hazard — seed 2–3 rooted plants immediately
-    const biome = BIOMES_BY_ID.get(this.ctx.runState.biomeId);
-    if (biome?.trap.mechanic === 'carnivorous_ambush') {
-      const ambushCount = this.ctx.runState.layerIndex >= 3 ? 3 : 2;
-      for (let i = 0; i < ambushCount; i += 1) {
-        this.ctx.spawnSystem.spawnSpecificEnemy({
-          enemyId: 'carnivorous_plant',
-          layout: this.ctx.activeLayout,
-          playerX: player.x,
-          playerY: player.y,
-          enemies: this.ctx.combatSystem.enemies,
-        });
-      }
-    }
+    applyDifficultyToTraps(this.ctx.combatSystem.traps, difficultyConfig);
   }
 
   getLayerKillTarget(): number {

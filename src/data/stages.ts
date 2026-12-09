@@ -4,6 +4,7 @@ export type TrapMechanic =
   | 'none'
   | 'sewer_stream'
   | 'carnivorous_ambush'
+  | 'venom_bulb'
   | 'falling_rock'
   | 'lava_geyser'
   | 'ice_spike_zone'
@@ -251,15 +252,15 @@ export const BIOMES: readonly BiomeDef[] = [
       accent: '#84cc16',
     },
     trap: {
-      id: 'carnivorous_ambush',
-      nameZh: '食人花伏击',
-      mechanic: 'carnivorous_ambush',
-      intervalSec: 0,
-      telegraphSec: 0.72,
-      activeSec: 0.25,
+      id: 'venom_bulb',
+      nameZh: '丛林毒汁花苞',
+      mechanic: 'venom_bulb',
+      intervalSec: 5.2,
+      telegraphSec: 1.15,
+      activeSec: 0.75,
       damage: 25,
-      radius: 0,
-      color: '#84cc16',
+      radius: 56,
+      color: '#a3e635',
     },
     layers: [
       {

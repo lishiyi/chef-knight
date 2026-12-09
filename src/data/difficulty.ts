@@ -19,6 +19,13 @@ export interface DungeonDifficultyConfig {
   readonly trapRadiusMult: number;
   readonly trapTelegraphMult: number;
   readonly trapTelegraphMinSec: number;
+  readonly hubExtraTrapsEarly: number;
+  readonly hubExtraTrapsLate: number;
+  readonly trapStaggeredPhase: boolean;
+  readonly sewerWaveLengthPx: number;
+  readonly sewerWaveSpeedPxPerSec: number;
+  readonly bossMoveSpeedMult: number;
+  readonly bossPhase1ProjectileSpeedMult: number;
   readonly bossCooldownMult: number;
   readonly bossCooldownMinSec: number;
   readonly bossProjectileCountMult: number;
@@ -60,6 +67,13 @@ export const DUNGEON_DIFFICULTY_CONFIG: Readonly<
     trapRadiusMult: 1.0,
     trapTelegraphMult: 1.0,
     trapTelegraphMinSec: 0.35,
+    hubExtraTrapsEarly: 0,
+    hubExtraTrapsLate: 0,
+    trapStaggeredPhase: false,
+    sewerWaveLengthPx: 190,
+    sewerWaveSpeedPxPerSec: 210,
+    bossMoveSpeedMult: 1.0,
+    bossPhase1ProjectileSpeedMult: 1.0,
     bossCooldownMult: 1.0,
     bossCooldownMinSec: 0.6,
     bossProjectileCountMult: 1.0,
@@ -97,6 +111,13 @@ export const DUNGEON_DIFFICULTY_CONFIG: Readonly<
     trapRadiusMult: 1.25,
     trapTelegraphMult: 0.78,
     trapTelegraphMinSec: 0.35,
+    hubExtraTrapsEarly: 1,
+    hubExtraTrapsLate: 2,
+    trapStaggeredPhase: true,
+    sewerWaveLengthPx: 210,
+    sewerWaveSpeedPxPerSec: 260,
+    bossMoveSpeedMult: 1.1,
+    bossPhase1ProjectileSpeedMult: 1.08,
     bossCooldownMult: 0.62,
     bossCooldownMinSec: 0.45,
     bossProjectileCountMult: 1.5,

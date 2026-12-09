@@ -408,12 +408,13 @@ export function stepBossAI(options: {
   }
 
   const isEnraged = Boolean(enemy.bossEnraged) && difficultyConfig.bossPhase2Enabled;
-  const speedMult = isEnraged ? difficultyConfig.bossPhase2ProjectileSpeedMult : 1;
+  const speedMult = isEnraged
+    ? difficultyConfig.bossPhase2ProjectileSpeedMult
+    : difficultyConfig.bossPhase1ProjectileSpeedMult;
   const needsVolleyScaling =
     difficultyConfig.bossProjectileCountMult !== 1 ||
-    (isEnraged &&
-      (difficultyConfig.bossPhase2ProjectileSpeedMult !== 1 ||
-        difficultyConfig.bossPhase2AngleOffsetRad !== 0));
+    speedMult !== 1 ||
+    (isEnraged && difficultyConfig.bossPhase2AngleOffsetRad !== 0);
 
   const effectiveFireRing: BossPatternContext['fireRing'] = !needsVolleyScaling
     ? fireRing
@@ -460,6 +461,7 @@ export function stepBossAI(options: {
   const projColor = bossDef?.projectileColor ?? '#ef4444';
   const skillIdx = enemy.bossSkillCount ?? 0;
   const isChargeSkill = handler.isChargeSkill(skillIdx);
+  const effectiveMoveSpeed = enemy.moveSpeed * difficultyConfig.bossMoveSpeedMult;
 
   let desiredVx = 0;
   let desiredVy = 0;
@@ -469,15 +471,15 @@ export function stepBossAI(options: {
     enemy.chargePhase = 'idle';
     if (distToPlayer > 1e-3) {
       if (distToPlayer > 175) {
-        desiredVx = (toPlayerX / distToPlayer) * enemy.moveSpeed;
-        desiredVy = (toPlayerY / distToPlayer) * enemy.moveSpeed;
+        desiredVx = (toPlayerX / distToPlayer) * effectiveMoveSpeed;
+        desiredVy = (toPlayerY / distToPlayer) * effectiveMoveSpeed;
       } else if (distToPlayer < 105) {
-        desiredVx = (-toPlayerX / distToPlayer) * enemy.moveSpeed * 0.45;
-        desiredVy = (-toPlayerY / distToPlayer) * enemy.moveSpeed * 0.45;
+        desiredVx = (-toPlayerX / distToPlayer) * effectiveMoveSpeed * 0.45;
+        desiredVy = (-toPlayerY / distToPlayer) * effectiveMoveSpeed * 0.45;
       } else {
         const side = skillIdx % 2 === 0 ? 1 : -1;
-        desiredVx = (-toPlayerY / distToPlayer) * enemy.moveSpeed * 0.55 * side;
-        desiredVy = (toPlayerX / distToPlayer) * enemy.moveSpeed * 0.55 * side;
+        desiredVx = (-toPlayerY / distToPlayer) * effectiveMoveSpeed * 0.55 * side;
+        desiredVy = (toPlayerX / distToPlayer) * effectiveMoveSpeed * 0.55 * side;
       }
     }
 

@@ -164,7 +164,7 @@ export const ENEMIES: readonly EnemyDef[] = [
     isThemeSupplement: true,
   },
 
-  // === Biome 3: Juicy Jungle (locked snapping Carnivorous Plant + peaceful fruit creatures) ===
+  // === Biome 3: Juicy Jungle (peaceful jungle creatures; Venom Bulbs are the terrain hazard) ===
   {
     id: 'carnivorous_plant',
     name: 'Carnivorous Plant',
@@ -172,11 +172,11 @@ export const ENEMIES: readonly EnemyDef[] = [
     biomeId: 'juicy_jungle',
     tierInBiome: 1,
     maxHp: 220,
-    moveSpeed: 0,
+    moveSpeed: 36,
     contactDamage: 0,
     radius: 22,
-    aiType: 'snapper',
-    aiParams: { snapRange: 84, telegraphSec: 0.85, cooldownSec: 2.5, snapDamage: 25 },
+    aiType: 'wander',
+    aiParams: { herdPull: 0.36, changeDirSec: 2.2 },
     guaranteedDrop: { ingredientId: 'venus_nectar', minQty: 1, maxQty: 1 },
     visual: { fillColor: '#16a34a', strokeColor: '#bef264', icon: '🪴' },
   },

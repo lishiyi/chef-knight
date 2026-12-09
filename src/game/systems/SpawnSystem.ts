@@ -8,6 +8,8 @@ import {
   BIOME_BOSS_BY_BIOME,
   BIOMES_BY_ID,
   type BiomeId,
+  DUNGEON_DIFFICULTY_CONFIG,
+  type DungeonDifficultyConfig,
   ENEMIES_BY_ID,
   type LayerSpawnEntry,
   RECIPES,
@@ -116,6 +118,7 @@ export class SpawnSystem implements IGameSystem {
     chestSpawnBonus: number;
     greenGemMult: number;
     floorSpiceChanceBonus?: number;
+    difficultyConfig?: DungeonDifficultyConfig;
     chests: DungeonChestEntity[];
     scrolls: RecipeScrollEntity[];
     traps: ActiveTrapEntity[];
@@ -137,6 +140,7 @@ export class SpawnSystem implements IGameSystem {
       chestSpawnBonus,
       greenGemMult,
       floorSpiceChanceBonus = 0,
+      difficultyConfig,
       chests,
       scrolls,
       traps,
@@ -252,61 +256,129 @@ export class SpawnSystem implements IGameSystem {
       }
     }
 
-    // Spawn biome-specific environmental hazards (100% aligned with original Chef Knight):
-    // - Biome 1 (none): zero floor traps (pure peaceful starter zone)
-    // - Biome 2 (sewer_stream): wall-mounted sewer pipes projecting directional water streams
-    // - Biome 3 (carnivorous_ambush): no fake floor turrets (Carnivorous Plants are the hazard)
-    // - Biome 4 (falling_rock): telegraphed ceiling rockfall impact zones
+    // Spawn biome-specific hub environmental hazards (side rooms always keep 0 traps):
+    // - Biome 1 (none): zero floor traps (peaceful starter zone)
+    // - Biome 2 (sewer_stream): wall-mounted pipes emitting rolling surge waves
+    // - Biome 3 (venom_bulb): planted circular venom bulbs with telegraphed burst
+    // - Biome 4-8: telegraphed circular ground hazards
     const trapDef = biome.trap;
+    const extraHubTraps = difficultyConfig
+      ? biome.order <= 3
+        ? difficultyConfig.hubExtraTrapsEarly
+        : difficultyConfig.hubExtraTrapsLate
+      : 0;
+    const effectiveTrapRadius = trapDef.radius * (difficultyConfig?.trapRadiusMult ?? 1);
+
     if (trapDef.mechanic === 'sewer_stream') {
-      const streamCount = 2;
+      const streamCount = 2 + extraHubTraps;
+      const waveLength =
+        difficultyConfig?.sewerWaveLengthPx ?? DUNGEON_DIFFICULTY_CONFIG.relaxed.sewerWaveLengthPx;
+      const waveSpeed =
+        difficultyConfig?.sewerWaveSpeedPxPerSec ??
+        DUNGEON_DIFFICULTY_CONFIG.relaxed.sewerWaveSpeedPxPerSec;
       const floorMinX = layout.walkableMinX ?? layout.wallThickness;
       const floorMaxX = layout.walkableMaxX ?? layout.width - layout.wallThickness;
       const floorMinY = layout.walkableMinY ?? layout.wallThickness;
       const floorMaxY = layout.walkableMaxY ?? layout.height - layout.wallThickness;
       const innerW = Math.max(200, floorMaxX - floorMinX);
       const innerH = Math.max(180, floorMaxY - floorMinY);
+      const usedHorizontalYs: number[] = [];
+      let horizIndex = 0;
+
       for (let i = 0; i < streamCount; i += 1) {
         this.entitySeq += 1;
-        // Alternate vertical top-wall pipe and horizontal left-wall pipe, avoiding center player spawn
-        const horizontal = i % 2 === 1;
+        // Track 0: top-wall vertical pipe; Track 1+: horizontal pipes alternating left/right spray
+        const horizontal = i >= 1;
         let x: number;
         let y: number;
         let dirX: number;
         let dirY: number;
         let length: number;
         if (horizontal) {
-          const westDoors = (layout.roomExits ?? []).filter((d) => d.direction === 'west');
-          const hasDualWestDoors = westDoors.some(
+          const spraysRight = horizIndex % 2 === 0;
+          const mountDir = spraysRight ? 'west' : 'east';
+          const allSideDoors = (layout.roomExits ?? []).filter(
+            (d) => d.direction === 'west' || d.direction === 'east',
+          );
+          const mountDoors = allSideDoors.filter((d) => d.direction === mountDir);
+          const hasDualMountDoors = mountDoors.some(
             (d) => d.wallSlot === 'top' || d.wallSlot === 'bottom',
           );
-          const candidateFracs = hasDualWestDoors
-            ? [0.5, 0.38, 0.62]
-            : i === 1
-              ? [0.3, 0.72, 0.26, 0.76]
-              : [0.72, 0.3, 0.76, 0.26];
-          x = floorMinX;
+          const hasCenterMountDoor = mountDoors.some((d) => d.wallSlot === 'center');
+          const candidateFracs = hasDualMountDoors
+            ? horizIndex === 0
+              ? [0.5, 0.38, 0.62, 0.36, 0.64]
+              : [0.5, 0.62, 0.38, 0.64, 0.36]
+            : hasCenterMountDoor
+              ? horizIndex === 0
+                ? [0.28, 0.74, 0.24, 0.78]
+                : [0.74, 0.28, 0.78, 0.24]
+              : horizIndex === 0
+                ? [0.3, 0.5, 0.72, 0.38, 0.62]
+                : [0.5, 0.72, 0.3, 0.62, 0.38];
+
+          const minTrackSpacing = effectiveTrapRadius * 2 + 6;
+          const clearsDoors = (candY: number, doors: typeof allSideDoors, margin: number) =>
+            doors.every(
+              (door) =>
+                candY + effectiveTrapRadius + margin < door.y ||
+                candY - effectiveTrapRadius - margin > door.y + door.height,
+            );
+          const clearsTracks = (candY: number) =>
+            usedHorizontalYs.every((prevY) => Math.abs(candY - prevY) >= minTrackSpacing);
+
+          x = spraysRight ? floorMinX : floorMaxX;
           y = floorMinY + innerH * candidateFracs[0]!;
+          let found = false;
+
+          // Pass 1: clear player spawn, ALL west/east doors, and existing horizontal tracks
           for (const frac of candidateFracs) {
             const candidateY = floorMinY + innerH * frac;
-            const clearOfPlayer = Math.abs(candidateY - playerY) >= trapDef.radius + 55;
-            const clearOfWestDoors = westDoors.every(
-              (door) =>
-                candidateY + trapDef.radius + 14 < door.y ||
-                candidateY - trapDef.radius - 14 > door.y + door.height,
-            );
-            if (clearOfPlayer && clearOfWestDoors) {
+            if (
+              Math.abs(candidateY - playerY) >= effectiveTrapRadius + 55 &&
+              clearsDoors(candidateY, allSideDoors, 6) &&
+              clearsTracks(candidateY)
+            ) {
               y = candidateY;
+              found = true;
               break;
             }
           }
-          dirX = 1;
+          // Pass 2: clear player spawn, mount-wall doors, and existing horizontal tracks
+          if (!found) {
+            for (const frac of candidateFracs) {
+              const candidateY = floorMinY + innerH * frac;
+              if (
+                Math.abs(candidateY - playerY) >= effectiveTrapRadius + 55 &&
+                clearsDoors(candidateY, mountDoors, 6) &&
+                clearsTracks(candidateY)
+              ) {
+                y = candidateY;
+                found = true;
+                break;
+              }
+            }
+          }
+          // Pass 3: clear mount-wall doors and existing horizontal tracks
+          if (!found) {
+            for (const frac of candidateFracs) {
+              const candidateY = floorMinY + innerH * frac;
+              if (clearsDoors(candidateY, mountDoors, 4) && clearsTracks(candidateY)) {
+                y = candidateY;
+                break;
+              }
+            }
+          }
+
+          usedHorizontalYs.push(y);
+          horizIndex += 1;
+          dirX = spraysRight ? 1 : -1;
           dirY = 0;
           length = Math.round(innerW);
         } else {
           const laneFrac = i === 0 ? 0.28 : 0.72;
           x = floorMinX + innerW * laneFrac;
-          if (Math.abs(x - playerX) < trapDef.radius + 55) {
+          if (Math.abs(x - playerX) < effectiveTrapRadius + 55) {
             x = floorMinX + innerW * (laneFrac < 0.5 ? 0.74 : 0.26);
           }
           y = floorMinY;
@@ -325,6 +397,9 @@ export class SpawnSystem implements IGameSystem {
           dirY,
           length,
           halfWidth: trapDef.radius,
+          waveHeadDist: 0,
+          waveLength,
+          waveSpeed,
           radius: trapDef.radius,
           damage: trapDef.damage,
           color: trapDef.color,
@@ -337,20 +412,25 @@ export class SpawnSystem implements IGameSystem {
         });
       }
     } else if (
+      trapDef.mechanic === 'venom_bulb' ||
       trapDef.mechanic === 'falling_rock' ||
       trapDef.mechanic === 'lava_geyser' ||
       trapDef.mechanic === 'ice_spike_zone' ||
       trapDef.mechanic === 'boiling_wax_drop' ||
       trapDef.mechanic === 'starfall_beam'
     ) {
-      const zoneCount = layerIndex >= 3 ? 3 : 2;
+      const zoneCount = (layerIndex >= 3 ? 3 : 2) + extraHubTraps;
+      const minPlayerDist = Math.max(SAFE_OBJECT_PLAYER_DIST_PX + 24, effectiveTrapRadius + 130);
+      const minTrapSpacing = effectiveTrapRadius * 2 + 48;
       for (let i = 0; i < zoneCount; i += 1) {
-        const pos = this.findValidPoint(
+        const pos = this.findValidTrapPoint(
           layout,
-          trapDef.radius * 0.75,
+          effectiveTrapRadius,
           playerX,
           playerY,
-          SAFE_OBJECT_PLAYER_DIST_PX + 24,
+          minPlayerDist,
+          traps,
+          minTrapSpacing,
           rng,
         );
         this.entitySeq += 1;
@@ -917,15 +997,13 @@ export class SpawnSystem implements IGameSystem {
     this.entitySeq += 1;
     const wanderAngle = rng() * Math.PI * 2;
     const initialAiTimer =
-      def.aiType === 'snapper'
-        ? 0.15
-        : def.aiType === 'wander'
-          ? (def.aiParams?.['changeDirSec'] ?? 2.0) * (0.4 + rng() * 0.6)
-          : def.aiType === 'ranged_spitter'
-            ? (def.aiParams?.['fireCooldownSec'] ?? 2.4) * (0.6 + rng() * 0.4)
-            : def.aiType === 'charger'
-              ? (def.aiParams?.['chargeCooldownSec'] ?? 2.8) * (0.6 + rng() * 0.4)
-              : (def.aiParams?.['spawnIntervalSec'] ?? 4.5) * (0.6 + rng() * 0.4);
+      def.aiType === 'wander'
+        ? (def.aiParams?.['changeDirSec'] ?? 2.0) * (0.4 + rng() * 0.6)
+        : def.aiType === 'ranged_spitter'
+          ? (def.aiParams?.['fireCooldownSec'] ?? 2.4) * (0.6 + rng() * 0.4)
+          : def.aiType === 'charger'
+            ? (def.aiParams?.['chargeCooldownSec'] ?? 2.8) * (0.6 + rng() * 0.4)
+            : (def.aiParams?.['spawnIntervalSec'] ?? 4.5) * (0.6 + rng() * 0.4);
 
     const entity: EnemyEntity = {
       id: `enemy_${this.entitySeq}`,
@@ -981,6 +1059,112 @@ export class SpawnSystem implements IGameSystem {
       }
     }
     return pool[pool.length - 1]?.enemyId ?? null;
+  }
+
+  private findValidTrapPoint(
+    layout: SceneLayout,
+    effectiveRadius: number,
+    playerX: number,
+    playerY: number,
+    minPlayerDist: number,
+    existingTraps: readonly ActiveTrapEntity[],
+    minTrapSpacing: number,
+    rng: () => number,
+  ): { x: number; y: number } {
+    const margin = layout.wallThickness + effectiveRadius + 18;
+    const minX = Math.max(
+      margin,
+      (layout.walkableMinX ?? layout.wallThickness) + effectiveRadius + 12,
+    );
+    const maxX = Math.max(
+      minX,
+      Math.min(
+        layout.width - margin,
+        (layout.walkableMaxX ?? layout.width - layout.wallThickness) - effectiveRadius - 12,
+      ),
+    );
+    const minY = Math.max(
+      margin,
+      (layout.walkableMinY ?? layout.wallThickness) + effectiveRadius + 12,
+    );
+    const maxY = Math.max(
+      minY,
+      Math.min(
+        layout.height - margin,
+        (layout.walkableMaxY ?? layout.height - layout.wallThickness) - effectiveRadius - 12,
+      ),
+    );
+
+    const doorClearance = effectiveRadius + 56;
+    const obstacleClearance = effectiveRadius + 16;
+
+    const isValid = (x: number, y: number): boolean => {
+      if (Math.hypot(x - playerX, y - playerY) < minPlayerDist) {
+        return false;
+      }
+      for (const obs of layout.obstacles) {
+        if (!obs.solid) continue;
+        if (distancePointToRect(x, y, obs) < obstacleClearance) {
+          return false;
+        }
+      }
+      if (layout.roomExits) {
+        for (const door of layout.roomExits) {
+          if (distancePointToRect(x, y, door) < doorClearance) {
+            return false;
+          }
+        }
+      }
+      for (const other of existingTraps) {
+        if (Math.hypot(x - other.x, y - other.y) < minTrapSpacing) {
+          return false;
+        }
+      }
+      return true;
+    };
+
+    for (let attempt = 0; attempt < 48; attempt += 1) {
+      const x = minX + rng() * (maxX - minX);
+      const y = minY + rng() * (maxY - minY);
+      if (isValid(x, y)) {
+        return { x, y };
+      }
+    }
+
+    // Deterministic grid scan fallback (also guards constant-RNG tests)
+    let bestPoint: { x: number; y: number } | null = null;
+    let bestScore = -Infinity;
+    const cols = 6;
+    const rows = 5;
+    for (let r = 0; r < rows; r += 1) {
+      const fy = rows > 1 ? r / (rows - 1) : 0.5;
+      const y = minY + fy * (maxY - minY);
+      for (let c = 0; c < cols; c += 1) {
+        const fx = cols > 1 ? c / (cols - 1) : 0.5;
+        const x = minX + fx * (maxX - minX);
+        if (isValid(x, y)) {
+          return { x, y };
+        }
+        let minClear = Math.hypot(x - playerX, y - playerY) - minPlayerDist;
+        for (const door of layout.roomExits ?? []) {
+          minClear = Math.min(minClear, distancePointToRect(x, y, door) - doorClearance);
+        }
+        for (const other of existingTraps) {
+          minClear = Math.min(minClear, Math.hypot(x - other.x, y - other.y) - minTrapSpacing);
+        }
+        if (minClear > bestScore) {
+          bestScore = minClear;
+          bestPoint = { x, y };
+        }
+      }
+    }
+
+    return (
+      bestPoint ?? {
+        x: playerX < layout.width / 2 ? maxX - 44 : minX + 44,
+        y: playerY < layout.height / 2 ? maxY - 44 : minY + 44,
+      }
+    );
   }
 
   private findValidPoint(

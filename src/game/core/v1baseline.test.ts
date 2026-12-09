@@ -130,6 +130,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
       expect(s0.run.biomeId).toBe(biomeId);
       if (
         biomeId === 'seafood_sewers' ||
+        biomeId === 'juicy_jungle' ||
         biomeId === 'candy_caverns' ||
         biomeId === 'sizzling_volcano' ||
         biomeId === 'frostbite_freezer' ||
@@ -373,12 +374,13 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
   });
 
   it('aligns with original Chef Knight cozy rules: peaceful monsters, Tier-1-only Layer 1 spawns, default auto-attack, and smart kitchen recipe selection', () => {
-    // 1) All 24 monsters have 0 contact damage (only Carnivorous Plant uses telegraphed snapper bite)
+    // 1) All 24 monsters have 0 contact damage & regular wander AI (Biome 3 hazard is Venom Bulb trap)
     for (const enemy of ENEMIES) {
       expect(enemy.contactDamage, `${enemy.id} should not deal contact damage`).toBe(0);
     }
     const plant = ENEMIES.find((e) => e.id === 'carnivorous_plant');
-    expect(plant?.aiType).toBe('snapper');
+    expect(plant?.aiType).toBe('wander');
+    expect(BIOMES[2]?.trap.mechanic).toBe('venom_bulb');
 
     // 2) Every biome's Layer 1 introduces only Tier-1 enemy; Biome 1 spore trap deals 0 damage
     for (const biome of BIOMES) {

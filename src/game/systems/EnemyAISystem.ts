@@ -449,60 +449,6 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
             desiredVx = (dirX / norm) * enemy.moveSpeed;
             desiredVy = (dirY / norm) * enemy.moveSpeed;
           }
-        } else if (def?.aiType === 'snapper') {
-          const snapRange = def.aiParams?.['snapRange'] ?? 84;
-          const telegraphSec = def.aiParams?.['telegraphSec'] ?? 0.85;
-          const cooldownSec = def.aiParams?.['cooldownSec'] ?? 2.5;
-          const snapDamage = def.aiParams?.['snapDamage'] ?? 25;
-
-          enemy.aiTimerSec = Math.max(0, enemy.aiTimerSec - dtSec);
-          if (enemy.chargePhase === 'idle') {
-            if (enemy.aiTimerSec <= 0 && distToPlayer <= snapRange) {
-              enemy.chargePhase = 'telegraph';
-              enemy.aiTimerSec = telegraphSec;
-            }
-          } else if (enemy.chargePhase === 'telegraph') {
-            if (enemy.aiTimerSec <= 0) {
-              enemy.chargePhase = 'dashing';
-              enemy.aiTimerSec = 0.28;
-              callbacks.onPlaySfx('hit', enemy.x);
-              callbacks.onShockwave?.({
-                x: enemy.x,
-                y: enemy.y,
-                radius: snapRange,
-                color: '#f43f5e',
-                durationSec: 0.24,
-              });
-              callbacks.onParticles?.({
-                x: enemy.x,
-                y: enemy.y,
-                color: '#bef264',
-                count: 10,
-                speed: 145,
-                size: 4.5,
-                lifeSec: 0.28,
-                shape: 'spark',
-              });
-              callbacks.onParticles?.({
-                x: enemy.x,
-                y: enemy.y,
-                color: '#fb7185',
-                count: 8,
-                speed: 120,
-                size: 4,
-                lifeSec: 0.26,
-                shape: 'crumb',
-              });
-              if (distToPlayer <= snapRange + 6 && damagePlayer(snapDamage)) {
-                defeated = true;
-              }
-            }
-          } else if (enemy.chargePhase === 'dashing') {
-            if (enemy.aiTimerSec <= 0) {
-              enemy.chargePhase = 'idle';
-              enemy.aiTimerSec = cooldownSec;
-            }
-          }
         } else if (def?.aiType === 'stationary_spawner') {
           const maxChildren = def.aiParams?.['maxChildren'] ?? 3;
           const interval = def.aiParams?.['spawnIntervalSec'] ?? 4.5;

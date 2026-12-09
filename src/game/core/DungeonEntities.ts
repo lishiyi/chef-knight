@@ -87,6 +87,12 @@ export interface ActiveTrapEntity {
   length: number;
   /** Channel half-width for `sewer_stream`. */
   halfWidth: number;
+  /** Current advancing wave head distance along the `sewer_stream` channel (px from spout). */
+  waveHeadDist?: number;
+  /** Segment length (px) of the rolling `sewer_stream` surge wave. */
+  waveLength?: number;
+  /** Advancement speed (px/s) of the rolling `sewer_stream` surge wave. */
+  waveSpeed?: number;
   readonly radius: number;
   readonly damage: number;
   readonly color: string;

@@ -137,20 +137,69 @@ describe('M2 Combat, Enemy AI & Loot Drops', () => {
     const s0 = engine.getSnapshot();
     expect(s0.player.hp).toBe(PLAYER_BASE_STATS.maxHp);
 
-    // Original Chef Knight rule: overlapping Mushroom & Tomato in Fungal Foyer deal 0 damage!
+    // Original Chef Knight rule: overlapping Mushroom, Tomato & Carnivorous Plant deal 0 damage!
     engine.spawnDebugEnemy('mushroom', { x: s0.player.x + 6, y: s0.player.y });
     engine.spawnDebugEnemy('tomato', { x: s0.player.x - 6, y: s0.player.y });
-    for (let i = 0; i < 30; i += 1) {
+    engine.spawnDebugEnemy('carnivorous_plant', {
+      x: s0.player.x + 36,
+      y: s0.player.y,
+    });
+    for (let i = 0; i < 65; i += 1) {
       engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
     }
     expect(engine.getSnapshot().player.hp).toBe(PLAYER_BASE_STATS.maxHp);
 
-    // Biome 3 Carnivorous Plant snaps after its 0.72s telegraph dealing 25 HP (1 Chef Hat)
-    engine.spawnDebugEnemy('carnivorous_plant', {
-      x: s0.player.x + 48,
-      y: s0.player.y,
+    // Biome 3 standard Venom Bulb trap bursts after telegraph dealing 25 HP (1 Chef Hat)
+    const pNow = engine.getSnapshot().player;
+    const combatSys = (
+      engine as unknown as {
+        combatSystem: {
+          traps: Array<{
+            id: string;
+            mechanic: 'venom_bulb';
+            x: number;
+            y: number;
+            vx: number;
+            vy: number;
+            dirX: number;
+            dirY: number;
+            length: number;
+            halfWidth: number;
+            radius: number;
+            damage: number;
+            color: string;
+            telegraphSec: number;
+            activeSec: number;
+            intervalSec: number;
+            phase: 'cooldown' | 'telegraph' | 'active';
+            phaseTimerSec: number;
+            hasFiredBurst: boolean;
+          }>;
+        };
+      }
+    ).combatSystem;
+    combatSys.traps.push({
+      id: 'test_venom_bulb',
+      mechanic: 'venom_bulb',
+      x: pNow.x + 24,
+      y: pNow.y,
+      vx: 0,
+      vy: 0,
+      dirX: 0,
+      dirY: 1,
+      length: 0,
+      halfWidth: 56,
+      radius: 56,
+      damage: 25,
+      color: '#a3e635',
+      telegraphSec: 0.4,
+      activeSec: 0.5,
+      intervalSec: 2.5,
+      phase: 'telegraph',
+      phaseTimerSec: 0.1,
+      hasFiredBurst: false,
     });
-    for (let i = 0; i < 65; i += 1) {
+    for (let i = 0; i < 20; i += 1) {
       engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
     }
     expect(engine.getSnapshot().player.hp).toBe(PLAYER_BASE_STATS.maxHp - 25);
@@ -575,13 +624,60 @@ describe('M2 Combat, Enemy AI & Loot Drops', () => {
       expect(transitionSnap.player.hurtSeq).toBe(0);
       expect(transitionSnap.player.damageVignetteRatio).toBe(0);
 
-      // Step out transition i-frames, then take a real hit from a Carnivorous Plant snap
+      // Step out transition i-frames, then take a real hit from a Venom Bulb burst trap
       const transitionSteps = Math.ceil((LAYER_TRANSITION_IFRAMES_SEC + 0.1) / FIXED_TIMESTEP_SEC);
       for (let i = 0; i < transitionSteps; i += 1) {
         engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
       }
       const p = engine.getSnapshot().player;
-      expect(engine.spawnDebugEnemy('carnivorous_plant', { x: p.x + 28, y: p.y })).toBe(true);
+      const hurtCombat = (
+        engine as unknown as {
+          combatSystem: {
+            traps: Array<{
+              id: string;
+              mechanic: 'venom_bulb';
+              x: number;
+              y: number;
+              vx: number;
+              vy: number;
+              dirX: number;
+              dirY: number;
+              length: number;
+              halfWidth: number;
+              radius: number;
+              damage: number;
+              color: string;
+              telegraphSec: number;
+              activeSec: number;
+              intervalSec: number;
+              phase: 'cooldown' | 'telegraph' | 'active';
+              phaseTimerSec: number;
+              hasFiredBurst: boolean;
+            }>;
+          };
+        }
+      ).combatSystem;
+      hurtCombat.traps.push({
+        id: 'test_hurt_bulb',
+        mechanic: 'venom_bulb',
+        x: p.x + 20,
+        y: p.y,
+        vx: 0,
+        vy: 0,
+        dirX: 0,
+        dirY: 1,
+        length: 0,
+        halfWidth: 56,
+        radius: 56,
+        damage: 25,
+        color: '#a3e635',
+        telegraphSec: 0.35,
+        activeSec: 0.4,
+        intervalSec: 2.0,
+        phase: 'telegraph',
+        phaseTimerSec: 0.1,
+        hasFiredBurst: false,
+      });
 
       let tookHit = false;
       for (let i = 0; i < 120; i += 1) {

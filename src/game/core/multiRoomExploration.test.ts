@@ -341,18 +341,45 @@ describe('Multi-Room Dungeon Exploration (1–4 West/East Side Rooms, Dual Slots
       engine.goToScene('dungeon');
     });
 
-    // Take 3 telegraphed Carnivorous Plant hits (-75 HP) with base skills before unlocking signature skills
+    // Take 3 hazard hits (-75 HP) with base skills before unlocking signature skills
     engine.clearScreenEnemies();
     const baseMaxHp = engine.getSnapshot().player.maxHp;
     expect(baseMaxHp).toBe(PLAYER_BASE_STATS.maxHp);
+    const combatForHits = (
+      engine as unknown as {
+        combatSystem: {
+          enemyProjectiles: Array<{
+            id: string;
+            x: number;
+            y: number;
+            vx: number;
+            vy: number;
+            radius: number;
+            damage: number;
+            color: string;
+            remainingSec: number;
+          }>;
+        };
+      }
+    ).combatSystem;
     for (let hit = 0; hit < 3; hit += 1) {
-      const p = engine.getSnapshot().player;
-      engine.spawnDebugEnemy('carnivorous_plant', { x: p.x + 42, y: p.y });
-      // Wait for plant snap + player invulnerability to expire between hits
-      for (let tick = 0; tick < 130; tick += 1) {
+      // Wait for transition / post-hit invulnerability to expire before applying next hit
+      for (let tick = 0; tick < 90; tick += 1) {
         engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
       }
-      engine.clearScreenEnemies();
+      const p = engine.getSnapshot().player;
+      combatForHits.enemyProjectiles.push({
+        id: `test_hit_${hit}`,
+        x: p.x,
+        y: p.y,
+        vx: 0,
+        vy: 0,
+        radius: 14,
+        damage: HP_PER_CHEF_HAT,
+        color: '#ef4444',
+        remainingSec: 0.5,
+      });
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
     }
     const damagedHp = engine.getSnapshot().player.hp;
     expect(damagedHp).toBe(baseMaxHp - 3 * HP_PER_CHEF_HAT);

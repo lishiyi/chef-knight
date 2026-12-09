@@ -1,5 +1,6 @@
 import { CORE_SPRITES } from '@/data';
 import type { ActiveTrapEntity } from '@/game/core/DungeonEntities';
+import { getSewerWaveSegment } from '@/game/systems/TrapSystem';
 import type { AssetManager } from './AssetManager';
 import {
   drawCachedEllipticalGradient,
@@ -26,6 +27,22 @@ const SEWER_ACTIVE_LANE_STOPS: readonly GradientStop[] = [
   [0.5, 'rgba(45, 212, 191, 0.88)'],
   [0.82, 'rgba(15, 118, 110, 0.78)'],
   [1, 'rgba(13, 148, 136, 0.25)'],
+];
+const VENOM_WASH_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(225, 29, 72, 0.84)'],
+  [0.72, 'rgba(190, 18, 60, 0.9)'],
+  [1, 'rgba(136, 19, 55, 0.06)'],
+];
+const VENOM_CORE_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(255, 228, 230, 0.95)'],
+  [0.68, 'rgba(244, 63, 94, 0.9)'],
+  [1, 'rgba(225, 29, 72, 0)'],
+];
+const VENOM_BURST_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(217, 249, 157, 0.95)'],
+  [0.45, 'rgba(132, 204, 22, 0.88)'],
+  [0.8, 'rgba(192, 38, 211, 0.76)'],
+  [1, 'rgba(134, 25, 143, 0)'],
 ];
 const ROCK_WASH_STOPS: readonly GradientStop[] = [
   [0, 'rgba(225, 29, 72, 0.85)'],
@@ -121,6 +138,8 @@ export function drawDungeonTraps(
   for (const trap of traps) {
     if (trap.mechanic === 'sewer_stream') {
       drawSewerStreamTrap(ctx, trap, elapsedSec, pulse, helpers);
+    } else if (trap.mechanic === 'venom_bulb') {
+      drawVenomBulbGround(ctx, trap, elapsedSec, pulse, helpers);
     } else if (trap.mechanic === 'falling_rock') {
       drawFallingRockTrap(ctx, trap, elapsedSec, pulse, helpers);
     } else if (trap.mechanic === 'lava_geyser') {
@@ -146,7 +165,9 @@ export function drawDungeonOverheadTraps(
   const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 16);
   for (const trap of traps) {
     if (trap.phase === 'cooldown') continue;
-    if (trap.mechanic === 'falling_rock') {
+    if (trap.mechanic === 'venom_bulb') {
+      drawVenomBulbOverhead(ctx, trap, elapsedSec, pulse);
+    } else if (trap.mechanic === 'falling_rock') {
       drawFallingRockTrapOverhead(ctx, trap, elapsedSec, pulse, helpers);
     } else if (trap.mechanic === 'lava_geyser') {
       drawLavaGeyserOverhead(ctx, trap, elapsedSec, pulse, helpers);
@@ -241,61 +262,119 @@ function drawSewerStreamTrap(
       0.72 + progress * 0.26,
     );
   } else if (trap.phase === 'active') {
-    // Active rushing sewer torrent: soft emerald bed + scrolling hand-painted trap_sewer_wave.webp!
+    const { segStart, segEnd, waveHeadDist } = getSewerWaveSegment(trap);
+    const segLen = Math.max(0, segEnd - segStart);
+
+    // Subtle channel trajectory guide along the full pipe track
     drawCachedLinearBand(
       ctx,
       10,
-      -halfW * 0.92,
+      -halfW * 0.72,
       Math.max(0, len - 10),
-      halfW * 1.84,
+      halfW * 1.44,
       'vertical',
       'sewer_active_lane',
       SEWER_ACTIVE_LANE_STOPS,
-      1,
+      0.14,
     );
+    ctx.save();
+    ctx.strokeStyle = 'rgba(153, 246, 228, 0.24)';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([12, 12]);
+    ctx.beginPath();
+    ctx.moveTo(12, -halfW * 0.84);
+    ctx.lineTo(len - 6, -halfW * 0.84);
+    ctx.moveTo(12, halfW * 0.84);
+    ctx.lineTo(len - 6, halfW * 0.84);
+    ctx.stroke();
+    ctx.restore();
 
-    if (waveImg) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(12, -halfW * 1.12, Math.max(0, len - 12), halfW * 2.24);
-      ctx.clip();
-      const tileH = halfW * 2.18;
-      const tileW = Math.round(tileH * (512 / 195));
-      const scroll = (elapsedSec * 460) % tileW;
-      ctx.globalAlpha = 0.96;
-      for (let tx = -tileW + scroll; tx < len + tileW; tx += tileW) {
-        ctx.drawImage(waveImg, tx, -tileH / 2, tileW, tileH);
-      }
-      ctx.restore();
-    } else {
-      // Fallback seafoam streaks while WebP finishes loading
-      ctx.strokeStyle = 'rgba(240, 253, 250, 0.85)';
-      ctx.lineCap = 'round';
-      for (let lane = -2; lane <= 2; lane += 1) {
-        const ly = (lane / 2.6) * (halfW - 8);
-        const offset = ((elapsedSec * 420 + (lane + 3) * 95) % 140) - 70;
-        ctx.lineWidth = lane === 0 ? 4 : 2.5;
-        for (let sx = offset; sx < len; sx += 140) {
-          const x0 = Math.max(12, sx);
-          const x1 = Math.min(len - 4, sx + 52);
-          if (x1 <= x0) continue;
-          ctx.beginPath();
-          ctx.moveTo(x0, ly + Math.sin(elapsedSec * 9 + sx * 0.04) * 3);
-          ctx.lineTo(x1, ly + Math.cos(elapsedSec * 9 + sx * 0.04) * 3);
-          ctx.stroke();
+    // Rolling surge wave segment [segStart, segEnd]
+    if (segLen > 1) {
+      drawCachedLinearBand(
+        ctx,
+        segStart,
+        -halfW * 0.94,
+        segLen,
+        halfW * 1.88,
+        'vertical',
+        'sewer_active_lane',
+        SEWER_ACTIVE_LANE_STOPS,
+        0.96,
+      );
+
+      const capR = Math.min(halfW * 0.82, segLen * 0.45);
+      if (waveImg) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(segStart, -halfW * 1.06, segLen, halfW * 2.12, capR);
+        ctx.clip();
+        const tileH = halfW * 2.12;
+        const tileW = Math.round(tileH * (512 / 195));
+        const scroll = (elapsedSec * 420) % tileW;
+        ctx.globalAlpha = 0.96;
+        for (let tx = segStart - tileW + scroll; tx < segEnd + tileW; tx += tileW) {
+          ctx.drawImage(waveImg, tx, -tileH / 2, tileW, tileH);
+        }
+        ctx.restore();
+      } else {
+        // Fallback seafoam streaks clipped strictly within [segStart, segEnd]
+        ctx.strokeStyle = 'rgba(240, 253, 250, 0.88)';
+        ctx.lineCap = 'round';
+        for (let lane = -2; lane <= 2; lane += 1) {
+          const ly = (lane / 2.6) * (halfW - 8);
+          ctx.lineWidth = lane === 0 ? 4 : 2.4;
+          const x0 = segStart + 8;
+          const x1 = segEnd - 8;
+          if (x1 > x0) {
+            ctx.beginPath();
+            ctx.moveTo(x0, ly + Math.sin(elapsedSec * 10 + lane) * 2.5);
+            ctx.lineTo(x1, ly + Math.cos(elapsedSec * 10 + lane) * 2.5);
+            ctx.stroke();
+          }
         }
       }
-    }
 
-    // Energetic foam burst right at the pipe spout & far splash droplets
-    ctx.fillStyle = 'rgba(240, 253, 250, 0.86)';
-    for (let d = 0; d < 6; d += 1) {
-      const dt = (elapsedSec * 4.8 + d * 0.17) % 1;
-      const dx = 18 + dt * 52;
-      const dy = Math.sin(d * 2.1 + elapsedSec * 12) * halfW * 0.68;
+      // Crisp aqua-white wave body rim outline
+      ctx.save();
       ctx.beginPath();
-      ctx.arc(dx, dy, 2.6 + (1 - dt) * 3.6, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.roundRect(segStart, -halfW * 0.92, segLen, halfW * 1.84, capR);
+      ctx.strokeStyle = 'rgba(204, 251, 241, 0.92)';
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+      ctx.restore();
+
+      // Prominent white foam crest & spray droplets on the advancing wave head
+      if (waveHeadDist <= len + 10) {
+        const crestX = segEnd;
+        const crestGlow = helpers.getGlowSprite('153,246,228');
+        if (crestGlow) {
+          ctx.save();
+          ctx.globalAlpha = 0.55;
+          ctx.drawImage(crestGlow, crestX - halfW * 0.85, -halfW * 1.15, halfW * 1.7, halfW * 2.3);
+          ctx.restore();
+        }
+
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.96)';
+        ctx.lineWidth = 4.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(crestX - Math.min(18, segLen * 0.35), -halfW * 0.86);
+        ctx.quadraticCurveTo(crestX + 10, 0, crestX - Math.min(18, segLen * 0.35), halfW * 0.86);
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(240, 253, 250, 0.94)';
+        for (let d = 0; d < 6; d += 1) {
+          const dt = (elapsedSec * 5.2 + d * 0.17) % 1;
+          const dx = crestX - 4 + Math.sin(dt * Math.PI) * 14 - dt * 10;
+          const dy = ((d - 2.5) / 2.6) * halfW * 0.88 + Math.sin(elapsedSec * 14 + d * 2.1) * 3;
+          ctx.beginPath();
+          ctx.arc(dx, dy, 2.6 + (1 - dt) * 3.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
     }
   }
 
@@ -333,6 +412,250 @@ function drawSewerStreamTrap(
     ctx.roundRect(-22, -halfW * 0.78, 30, halfW * 1.56, 7);
     ctx.fill();
     ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+/** Biome 3 Ground Pass: planted jungle venom bulb (idle), crimson charge ring (telegraph), and emerald/magenta burst (active). */
+function drawVenomBulbGround(
+  ctx: CanvasRenderingContext2D,
+  trap: ActiveTrapEntity,
+  elapsedSec: number,
+  pulse: number,
+  helpers: TrapRenderHelpers,
+): void {
+  const r = trap.radius;
+  ctx.save();
+
+  if (trap.phase === 'cooldown') {
+    // Dormant jungle venom bulb on mossy root pad
+    const breathe = 1 + Math.sin(elapsedSec * 3.2 + trap.x * 0.05) * 0.06;
+    const idleGlow = helpers.getGlowSprite('132,204,22');
+    if (idleGlow) {
+      ctx.save();
+      ctx.globalAlpha = 0.24 + 0.08 * Math.sin(elapsedSec * 3.2 + trap.y * 0.04);
+      ctx.drawImage(idleGlow, trap.x - r * 0.65, trap.y - r * 0.65, r * 1.3, r * 1.3);
+      ctx.restore();
+    }
+
+    // Dark mossy sepal ring
+    ctx.beginPath();
+    ctx.ellipse(trap.x, trap.y + 5, 22 * breathe, 14 * breathe, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#14532d';
+    ctx.strokeStyle = '#1b1416';
+    ctx.lineWidth = 2.4;
+    ctx.fill();
+    ctx.stroke();
+
+    // 4 leaf petals around the bulb
+    ctx.fillStyle = '#3f6212';
+    for (let k = 0; k < 4; k += 1) {
+      const a = (k * Math.PI) / 2 + Math.PI / 4;
+      ctx.beginPath();
+      ctx.ellipse(
+        trap.x + Math.cos(a) * 14,
+        trap.y + 2 + Math.sin(a) * 9,
+        8,
+        4.5,
+        a,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+    }
+
+    // Plump emerald venom bulb dome + magenta spot
+    ctx.beginPath();
+    ctx.arc(trap.x, trap.y - 2, 13 * breathe, 0, Math.PI * 2);
+    ctx.fillStyle = '#65a30d';
+    ctx.strokeStyle = '#1b1416';
+    ctx.lineWidth = 2.4;
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(trap.x - 3, trap.y - 5, 4.2 * breathe, 0, Math.PI * 2);
+    ctx.fillStyle = '#d946ef';
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(trap.x + 4, trap.y - 2, 2.6 * breathe, 0, Math.PI * 2);
+    ctx.fillStyle = '#bef264';
+    ctx.fill();
+  } else if (trap.phase === 'telegraph') {
+    const progress =
+      1 - Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)));
+
+    // Crimson ground danger wash matching exact trap.radius
+    drawCachedRadialGradient(
+      ctx,
+      trap.x,
+      trap.y,
+      r,
+      'venom_wash',
+      VENOM_WASH_STOPS,
+      0.24 + progress * 0.36 + pulse * 0.06,
+    );
+
+    // Expanding inner charge core filling toward exact perimeter
+    const chargeR = Math.max(8, r * (0.18 + progress * 0.8));
+    drawCachedRadialGradient(
+      ctx,
+      trap.x,
+      trap.y,
+      chargeR,
+      'venom_core',
+      VENOM_CORE_STOPS,
+      0.26 + progress * 0.44,
+    );
+
+    const warnGlow = helpers.getGlowSprite('244,63,94');
+    if (warnGlow) {
+      ctx.save();
+      ctx.globalAlpha = 0.34 + progress * 0.38;
+      ctx.drawImage(warnGlow, trap.x - r * 1.18, trap.y - r * 1.18, r * 2.36, r * 2.36);
+      ctx.restore();
+    }
+
+    const runeImg = helpers.assets.getReady(CORE_SPRITES.telegraphDangerRune);
+    if (runeImg) {
+      const sz = r * (2.16 + pulse * 0.05);
+      ctx.save();
+      ctx.translate(trap.x, trap.y);
+      ctx.rotate(elapsedSec * (0.85 + progress * 1.5));
+      ctx.globalAlpha = Math.min(1, 0.72 + progress * 0.28);
+      ctx.drawImage(runeImg, -sz / 2, -sz / 2, sz, sz);
+      ctx.restore();
+    }
+
+    // Crisp exact-radius crimson perimeter ring (1:1 hitbox boundary)
+    ctx.beginPath();
+    ctx.arc(trap.x, trap.y, r, 0, Math.PI * 2);
+    ctx.strokeStyle = progress > 0.72 ? '#fef08a' : '#fb7185';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Swelling trembling venom bulb in the center
+    const swell = 1 + progress * 0.55 + Math.sin(elapsedSec * 36) * 0.08;
+    const jitterX = Math.sin(elapsedSec * 48) * (1.2 + progress * 2.5);
+    ctx.beginPath();
+    ctx.arc(trap.x + jitterX, trap.y - 2, 14 * swell, 0, Math.PI * 2);
+    ctx.fillStyle = progress > 0.65 ? '#d946ef' : '#84cc16';
+    ctx.strokeStyle = '#1b1416';
+    ctx.lineWidth = 2.6;
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(trap.x + jitterX - 3, trap.y - 5, 5 * swell, 0, Math.PI * 2);
+    ctx.fillStyle = '#fef08a';
+    ctx.fill();
+  } else {
+    // Active emerald + magenta juice burst puddle
+    const fade = Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)));
+    const t = 1 - fade;
+
+    drawCachedRadialGradient(
+      ctx,
+      trap.x,
+      trap.y,
+      r * (0.94 + t * 0.14),
+      'venom_burst',
+      VENOM_BURST_STOPS,
+      Math.min(1, fade * 1.35),
+    );
+
+    const burstGlow = helpers.getGlowSprite('163,230,53');
+    if (burstGlow) {
+      ctx.save();
+      ctx.globalAlpha = 0.62 * Math.min(1, fade * 1.4);
+      ctx.drawImage(burstGlow, trap.x - r * 1.35, trap.y - r * 1.35, r * 2.7, r * 2.7);
+      ctx.restore();
+    }
+
+    // Dual emerald & magenta expanding shockwave rings
+    ctx.beginPath();
+    ctx.arc(trap.x, trap.y, r * (0.76 + t * 0.36), 0, Math.PI * 2);
+    ctx.strokeStyle = '#a3e635';
+    ctx.globalAlpha = fade * 0.94;
+    ctx.lineWidth = 5.5 * fade + 1.5;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(trap.x, trap.y, r * (0.58 + t * 0.44), 0, Math.PI * 2);
+    ctx.strokeStyle = '#e879f9';
+    ctx.globalAlpha = fade * 0.88;
+    ctx.lineWidth = 3.5 * fade + 1;
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+/** Biome 3 Overhead Pass: warning "!" crest on telegraph & flying emerald/magenta juice droplets on burst. */
+function drawVenomBulbOverhead(
+  ctx: CanvasRenderingContext2D,
+  trap: ActiveTrapEntity,
+  elapsedSec: number,
+  pulse: number,
+): void {
+  const r = trap.radius;
+  ctx.save();
+
+  if (trap.phase === 'telegraph') {
+    const progress =
+      1 - Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)));
+
+    // Rising magenta & lime pressurized spore bubbles
+    for (let k = 0; k < 4; k += 1) {
+      const pt = (elapsedSec * 3.0 + k * 0.25) % 1;
+      const px = trap.x + Math.sin(k * 2.4 + trap.x) * r * 0.36;
+      const py = trap.y - 6 - pt * (36 + progress * 34);
+      ctx.fillStyle =
+        k % 2 === 0
+          ? `rgba(190, 242, 100, ${((1 - pt) * 0.88).toFixed(2)})`
+          : `rgba(232, 121, 249, ${((1 - pt) * 0.88).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(px, py, 2.8 + (1 - pt) * 2.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const badgeY = trap.y - 24 - pulse * 4;
+    ctx.save();
+    ctx.translate(trap.x, badgeY);
+    ctx.beginPath();
+    ctx.arc(0, 0, 13, 0, Math.PI * 2);
+    ctx.fillStyle = progress > 0.68 ? '#e11d48' : '#be123c';
+    ctx.fill();
+    ctx.lineWidth = 2.8;
+    ctx.strokeStyle = '#fef08a';
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 16px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('!', 0, 1);
+    ctx.restore();
+  } else {
+    const fade = Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.activeSec)));
+    const t = 1 - fade;
+
+    // Splattering emerald & magenta juice droplets arcing outward
+    for (let i = 0; i < 8; i += 1) {
+      const ang = (i * Math.PI) / 4 + (trap.x % 1);
+      const dist = r * (0.24 + t * 0.96);
+      const dx = trap.x + Math.cos(ang) * dist;
+      const dy = trap.y + Math.sin(ang) * dist * 0.78 - Math.sin(t * Math.PI) * 30;
+      ctx.globalAlpha = fade * 0.94;
+      ctx.beginPath();
+      ctx.arc(dx, dy, 3.2 + fade * 3.2, 0, Math.PI * 2);
+      ctx.fillStyle = i % 2 === 0 ? '#a3e635' : '#e879f9';
+      ctx.strokeStyle = '#1b1416';
+      ctx.lineWidth = 1.6;
+      ctx.fill();
+      ctx.stroke();
+    }
   }
 
   ctx.restore();
