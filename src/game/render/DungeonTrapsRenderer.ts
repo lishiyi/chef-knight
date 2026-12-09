@@ -122,11 +122,21 @@ const STARFALL_SKY_STOPS: readonly GradientStop[] = [
   [1, 'rgba(168, 85, 247, 0)'],
 ];
 
-const BURST_TELEGRAPH_RAY_LENGTH_PX = 115;
-const SEWER_BURST_TELEGRAPH_RAY_LENGTH_PX = 100;
-const BURST_TELEGRAPH_DASH: number[] = [9, 6];
-const SEWER_BURST_TELEGRAPH_DASH: number[] = [8, 5];
-const EMPTY_LINE_DASH: number[] = [];
+const TRAP_BURST_LANE_RED_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(220, 38, 38, 0)'],
+  [0.16, 'rgba(239, 68, 68, 0.9)'],
+  [0.5, 'rgba(255, 228, 230, 0.98)'],
+  [0.84, 'rgba(239, 68, 68, 0.9)'],
+  [1, 'rgba(220, 38, 38, 0)'],
+];
+const TRAP_BURST_WASH_STOPS: readonly GradientStop[] = [
+  [0, 'rgba(239, 68, 68, 0.88)'],
+  [0.75, 'rgba(220, 38, 38, 0.92)'],
+  [1, 'rgba(159, 18, 57, 0.06)'],
+];
+
+const BURST_TELEGRAPH_RAY_LENGTH_PX = 220;
+const SEWER_BURST_TELEGRAPH_RAY_LENGTH_PX = 200;
 
 export interface TrapRenderHelpers {
   readonly assets: AssetManager;
@@ -145,149 +155,170 @@ export function drawDungeonTraps(
     if (trap.mechanic === 'sewer_stream') {
       drawSewerStreamTrap(ctx, trap, elapsedSec, pulse, helpers);
       if (trap.phase === 'active' && trap.pendingBurst && !trap.waveBurstFired) {
-        drawSewerBurstMidpointTelegraph(ctx, trap, elapsedSec);
+        drawSewerBurstMidpointTelegraph(ctx, trap, elapsedSec, helpers);
       }
     } else if (trap.mechanic === 'venom_bulb') {
       drawVenomBulbGround(ctx, trap, elapsedSec, pulse, helpers);
       if (trap.phase === 'telegraph' && trap.pendingBurst) {
-        drawFixedTrapBurstTelegraph(ctx, trap, elapsedSec);
+        drawFixedTrapBurstTelegraph(ctx, trap, elapsedSec, helpers);
       }
     } else if (trap.mechanic === 'falling_rock') {
       drawFallingRockTrap(ctx, trap, elapsedSec, pulse, helpers);
       if (trap.phase === 'telegraph' && trap.pendingBurst) {
-        drawFixedTrapBurstTelegraph(ctx, trap, elapsedSec);
+        drawFixedTrapBurstTelegraph(ctx, trap, elapsedSec, helpers);
       }
     } else if (trap.mechanic === 'lava_geyser') {
       drawLavaGeyserGround(ctx, trap, elapsedSec, pulse, helpers);
       if (trap.phase === 'telegraph' && trap.pendingBurst) {
-        drawFixedTrapBurstTelegraph(ctx, trap, elapsedSec);
+        drawFixedTrapBurstTelegraph(ctx, trap, elapsedSec, helpers);
       }
     } else if (trap.mechanic === 'ice_spike_zone') {
       drawIceSpikeGround(ctx, trap, elapsedSec, pulse, helpers);
       if (trap.phase === 'telegraph' && trap.pendingBurst) {
-        drawFixedTrapBurstTelegraph(ctx, trap, elapsedSec);
+        drawFixedTrapBurstTelegraph(ctx, trap, elapsedSec, helpers);
       }
     } else if (trap.mechanic === 'boiling_wax_drop') {
       drawBoilingWaxGround(ctx, trap, elapsedSec, pulse, helpers);
       if (trap.phase === 'telegraph' && trap.pendingBurst) {
-        drawFixedTrapBurstTelegraph(ctx, trap, elapsedSec);
+        drawFixedTrapBurstTelegraph(ctx, trap, elapsedSec, helpers);
       }
     } else if (trap.mechanic === 'starfall_beam') {
       drawStarfallBeamGround(ctx, trap, elapsedSec, pulse, helpers);
       if (trap.phase === 'telegraph' && trap.pendingBurst) {
-        drawFixedTrapBurstTelegraph(ctx, trap, elapsedSec);
+        drawFixedTrapBurstTelegraph(ctx, trap, elapsedSec, helpers);
       }
     }
   }
 }
 
-/** Draws a dashed ray with dark floor-contrast underlay and tip arrowhead along `angle`. */
-function drawBurstTelegraphRay(
+/**
+ * Renders Golden-Elite-style projectile telegraph: radial crimson wash, additive glow,
+ * contracting crimson/rose double ring, glowing red aim lanes, advancing core lasers,
+ * and pulsing crimson/white tip orbs along every locked burst angle.
+ */
+function drawEliteStyleBurstTelegraph(
   ctx: CanvasRenderingContext2D,
   originX: number,
   originY: number,
-  angle: number,
-  rayLength: number,
-  dashPattern: number[],
-  strokeColor: string,
-  underlayAlpha: number,
-  strokeAlpha: number,
-  lineWidth: number,
+  angles: readonly number[],
+  prog: number,
+  elapsedSec: number,
+  helpers: TrapRenderHelpers,
+  warnR: number,
+  startR: number,
+  aimLen: number,
 ): void {
-  const cosA = Math.cos(angle);
-  const sinA = Math.sin(angle);
-  const endX = originX + cosA * rayLength;
-  const endY = originY + sinA * rayLength;
+  const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 16);
 
-  // Dark subtle underlay for floor readability
-  ctx.setLineDash(dashPattern);
-  ctx.lineCap = 'round';
-  ctx.globalAlpha = underlayAlpha;
-  ctx.strokeStyle = '#0f172a';
-  ctx.lineWidth = lineWidth + 2.4;
+  drawCachedRadialGradient(
+    ctx,
+    originX,
+    originY,
+    warnR,
+    'trap_burst_radial_wash',
+    TRAP_BURST_WASH_STOPS,
+    0.2 + prog * 0.3 + pulse * 0.05,
+  );
+
+  const glow = helpers.getGlowSprite('239,68,68');
+  if (glow) {
+    const gr = warnR * (1.1 + pulse * 0.08);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.28 + prog * 0.34;
+    ctx.drawImage(glow, originX - gr, originY - gr, gr * 2, gr * 2);
+    ctx.restore();
+  }
+
+  const ringR = warnR * (1.08 - prog * 0.22);
+  ctx.save();
   ctx.beginPath();
-  ctx.moveTo(originX, originY);
-  ctx.lineTo(endX, endY);
+  ctx.arc(originX, originY, ringR, 0, Math.PI * 2);
+  ctx.strokeStyle = `rgba(239, 68, 68, ${(0.76 + prog * 0.24).toFixed(2)})`;
+  ctx.lineWidth = 3.8;
   ctx.stroke();
-
-  // High-contrast foreground dashed trajectory line
-  ctx.globalAlpha = strokeAlpha;
-  ctx.strokeStyle = strokeColor;
-  ctx.lineWidth = lineWidth;
-  ctx.beginPath();
-  ctx.moveTo(originX, originY);
-  ctx.lineTo(endX, endY);
+  ctx.strokeStyle = `rgba(255, 228, 230, ${(0.66 + prog * 0.34).toFixed(2)})`;
+  ctx.lineWidth = 1.6;
   ctx.stroke();
+  ctx.restore();
 
-  // Crisp tip arrowhead (solid stroke/fill)
-  ctx.setLineDash(EMPTY_LINE_DASH);
-  const headLen = 10.5;
-  const headHalfW = 5.2;
-  const baseX = endX - cosA * headLen;
-  const baseY = endY - sinA * headLen;
-  const perpX = -sinA * headHalfW;
-  const perpY = cosA * headHalfW;
+  const progLen = startR + Math.max(16, (aimLen - startR) * (0.18 + prog * 0.82));
+  const laneAlpha = 0.24 + prog * 0.38 + pulse * 0.06;
+  const coreAlpha = (0.62 + prog * 0.38).toFixed(2);
+  const coreWidth = 2.2 + prog * 1.4;
+  const outerOrbR = 5 + pulse * 1.5;
+  const innerOrbR = 2.4 + pulse * 0.7;
 
-  ctx.beginPath();
-  ctx.moveTo(endX + cosA * 2, endY + sinA * 2);
-  ctx.lineTo(baseX + perpX, baseY + perpY);
-  ctx.lineTo(baseX - perpX, baseY - perpY);
-  ctx.closePath();
-
-  ctx.globalAlpha = underlayAlpha;
-  ctx.strokeStyle = '#0f172a';
-  ctx.lineWidth = 2.4;
-  ctx.lineJoin = 'round';
-  ctx.stroke();
-
-  ctx.globalAlpha = Math.min(1, strokeAlpha + 0.08);
-  ctx.fillStyle = strokeColor;
-  ctx.fill();
+  ctx.save();
+  ctx.translate(originX, originY);
+  for (let i = 0; i < angles.length; i += 1) {
+    ctx.save();
+    ctx.rotate(angles[i]!);
+    drawCachedLinearBand(
+      ctx,
+      startR,
+      -10,
+      aimLen - startR,
+      20,
+      'vertical',
+      'trap_burst_lane_red',
+      TRAP_BURST_LANE_RED_STOPS,
+      laneAlpha,
+    );
+    ctx.strokeStyle = `rgba(255, 228, 230, ${coreAlpha})`;
+    ctx.lineWidth = coreWidth;
+    ctx.beginPath();
+    ctx.moveTo(startR, 0);
+    ctx.lineTo(progLen, 0);
+    ctx.stroke();
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.arc(progLen, 0, outerOrbR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff1f2';
+    ctx.beginPath();
+    ctx.arc(progLen, 0, innerOrbR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
 }
 
-/** WYSIWYG directional burst telegraph rays for fixed hub traps (only drawn when pendingBurst === true). */
+/** WYSIWYG directional burst telegraph lanes for fixed hub traps (only drawn when pendingBurst === true). */
 function drawFixedTrapBurstTelegraph(
   ctx: CanvasRenderingContext2D,
   trap: ActiveTrapEntity,
   elapsedSec: number,
+  helpers: TrapRenderHelpers,
 ): void {
   const angles = trap.pendingBurstAngles;
   if (!trap.pendingBurst || !angles || angles.length === 0) return;
 
   const progress =
     1 - Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)));
-  const nearFire = trap.phaseTimerSec <= 0.15;
-  const flash = nearFire ? 0.5 + 0.5 * Math.sin(elapsedSec * 48) : 0;
+  const warnR = Math.max(38, trap.radius * 0.92);
+  const startR = Math.max(12, Math.min(20, trap.radius * 0.28));
 
-  const lineWidth = 2.2 + progress * 1.4 + flash * 0.8;
-  const strokeAlpha = Math.min(1, 0.42 + progress * 0.48 + flash * 0.14);
-  const underlayAlpha = Math.min(0.75, 0.28 + progress * 0.36);
-  const strokeColor = nearFire && flash > 0.45 ? '#fef08a' : '#ff6b35';
-
-  ctx.save();
-  for (let i = 0; i < angles.length; i += 1) {
-    drawBurstTelegraphRay(
-      ctx,
-      trap.x,
-      trap.y,
-      angles[i]!,
-      BURST_TELEGRAPH_RAY_LENGTH_PX,
-      BURST_TELEGRAPH_DASH,
-      strokeColor,
-      underlayAlpha,
-      strokeAlpha,
-      lineWidth,
-    );
-  }
-  ctx.setLineDash(EMPTY_LINE_DASH);
-  ctx.restore();
+  drawEliteStyleBurstTelegraph(
+    ctx,
+    trap.x,
+    trap.y,
+    angles,
+    progress,
+    elapsedSec,
+    helpers,
+    warnR,
+    startR,
+    BURST_TELEGRAPH_RAY_LENGTH_PX,
+  );
 }
 
-/** WYSIWYG midpoint bubble charge ring + diagonal trajectory rays for B2 sewer_stream in wave progress [0.24, 0.50). */
+/** WYSIWYG midpoint crimson charge ring + elite-style diagonal aim lanes for B2 sewer_stream in wave progress [0.24, 0.50). */
 function drawSewerBurstMidpointTelegraph(
   ctx: CanvasRenderingContext2D,
   trap: ActiveTrapEntity,
   elapsedSec: number,
+  helpers: TrapRenderHelpers,
 ): void {
   const angles = trap.pendingBurstAngles;
   if (!trap.pendingBurst || trap.waveBurstFired || !angles || angles.length === 0) return;
@@ -299,66 +330,80 @@ function drawSewerBurstMidpointTelegraph(
   if (waveProgress < 0.24 || waveProgress >= 0.5) return;
 
   const chargeT = Math.max(0, Math.min(1, (waveProgress - 0.24) / (0.5 - 0.24)));
-  const nearFire = chargeT >= 0.75;
-  const flash = nearFire ? 0.5 + 0.5 * Math.sin(elapsedSec * 48) : 0;
-
   const midDist = trap.length * 0.5;
   const midX = trap.x + trap.dirX * midDist;
   const midY = trap.y + trap.dirY * midDist;
 
-  const lineWidth = 2.1 + chargeT * 1.4 + flash * 0.7;
-  const strokeAlpha = Math.min(1, 0.4 + chargeT * 0.52 + flash * 0.12);
-  const underlayAlpha = Math.min(0.72, 0.26 + chargeT * 0.38);
-  const strokeColor = nearFire && flash > 0.45 ? '#fef08a' : '#22d3ee';
+  drawEliteStyleBurstTelegraph(
+    ctx,
+    midX,
+    midY,
+    angles,
+    chargeT,
+    elapsedSec,
+    helpers,
+    38,
+    14,
+    SEWER_BURST_TELEGRAPH_RAY_LENGTH_PX,
+  );
+}
 
-  ctx.save();
-  // Diagonal dashed trajectory rays + arrowheads from midpoint
-  for (let i = 0; i < angles.length; i += 1) {
-    drawBurstTelegraphRay(
-      ctx,
-      midX,
-      midY,
-      angles[i]!,
-      SEWER_BURST_TELEGRAPH_RAY_LENGTH_PX,
-      SEWER_BURST_TELEGRAPH_DASH,
-      strokeColor,
-      underlayAlpha,
-      strokeAlpha,
-      lineWidth,
-    );
+/** Overhead crimson "!" alert crest at B2 sewer_stream midpoint while charging a diagonal burst. */
+function drawSewerBurstMidpointOverhead(
+  ctx: CanvasRenderingContext2D,
+  trap: ActiveTrapEntity,
+  pulse: number,
+): void {
+  const angles = trap.pendingBurstAngles;
+  if (
+    trap.phase !== 'active' ||
+    !trap.pendingBurst ||
+    trap.waveBurstFired ||
+    !angles ||
+    angles.length === 0
+  ) {
+    return;
   }
 
-  // Converging & brightening bubble charge ring at track midpoint
-  const outerR = 26 - chargeT * 14;
-  const innerR = 7 + chargeT * 4;
-  ctx.setLineDash(EMPTY_LINE_DASH);
+  const { waveHeadDist, waveLength } = getSewerWaveSegment(trap);
+  const totalTravel = trap.length + waveLength;
+  if (totalTravel <= 0) return;
+  const waveProgress = waveHeadDist / totalTravel;
+  if (waveProgress < 0.24 || waveProgress >= 0.5) return;
 
-  ctx.globalAlpha = underlayAlpha;
-  ctx.strokeStyle = '#0f172a';
-  ctx.lineWidth = 4.6;
-  ctx.beginPath();
-  ctx.arc(midX, midY, outerR, 0, Math.PI * 2);
-  ctx.stroke();
+  const midDist = trap.length * 0.5;
+  const midX = trap.x + trap.dirX * midDist;
+  const midY = trap.y + trap.dirY * midDist;
+  const badgeY = midY - 26 - pulse * 5;
+  const badgeScale = 0.98 + pulse * 0.14;
 
-  ctx.globalAlpha = strokeAlpha;
-  ctx.strokeStyle = strokeColor;
-  ctx.lineWidth = 2.6 + chargeT * 1.0;
+  ctx.save();
+  ctx.translate(midX, badgeY);
+  ctx.scale(badgeScale, badgeScale);
   ctx.beginPath();
-  ctx.arc(midX, midY, outerR, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.globalAlpha = 0.28 + chargeT * 0.42;
-  ctx.fillStyle = '#67e8f9';
-  ctx.beginPath();
-  ctx.arc(midX, midY, innerR, 0, Math.PI * 2);
+  ctx.moveTo(-6, 10);
+  ctx.lineTo(6, 10);
+  ctx.lineTo(0, 18);
+  ctx.closePath();
+  ctx.fillStyle = '#e11d48';
+  ctx.strokeStyle = '#1b1416';
+  ctx.lineWidth = 2.4;
   ctx.fill();
-
-  ctx.globalAlpha = Math.min(1, 0.65 + chargeT * 0.35);
-  ctx.strokeStyle = '#fef08a';
-  ctx.lineWidth = 1.8;
   ctx.stroke();
 
-  ctx.setLineDash(EMPTY_LINE_DASH);
+  ctx.beginPath();
+  ctx.arc(0, 0, 12, 0, Math.PI * 2);
+  ctx.fillStyle = '#e11d48';
+  ctx.fill();
+  ctx.lineWidth = 2.6;
+  ctx.strokeStyle = '#ffe4e6';
+  ctx.stroke();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 16px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('!', 0, 1);
   ctx.restore();
 }
 
@@ -373,7 +418,9 @@ export function drawDungeonOverheadTraps(
   const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 16);
   for (const trap of traps) {
     if (trap.phase === 'cooldown') continue;
-    if (trap.mechanic === 'venom_bulb') {
+    if (trap.mechanic === 'sewer_stream') {
+      drawSewerBurstMidpointOverhead(ctx, trap, pulse);
+    } else if (trap.mechanic === 'venom_bulb') {
       drawVenomBulbOverhead(ctx, trap, elapsedSec, pulse);
     } else if (trap.mechanic === 'falling_rock') {
       drawFallingRockTrapOverhead(ctx, trap, elapsedSec, pulse, helpers);
