@@ -285,6 +285,16 @@ export class MovementSystem implements IGameSystem {
       if (distancePointToRect(worldX, worldY, zone) <= 18) {
         return zone;
       }
+      // Also allow clicking the in-canvas Rush hearth pill rendered below the cauldron nameplate
+      if (
+        zone.kind === 'cauldron' &&
+        worldX >= zone.x - 10 &&
+        worldX <= zone.x + zone.width + 10 &&
+        worldY >= zone.y + zone.height &&
+        worldY <= zone.y + zone.height + 46
+      ) {
+        return zone;
+      }
     }
     return null;
   }

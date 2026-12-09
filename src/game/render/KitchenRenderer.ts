@@ -808,7 +808,7 @@ export class KitchenRenderer {
       const hasCharcoal = (kitchen.emberCharcoal ?? 0) > 0;
       const rushActive = Boolean(kitchen.harvestRushActive);
       const pillText = !hasCharcoal ? '🔥 需炭晶' : rushActive ? '🔥 添炭' : '🔥 开启旺火';
-      const pillY = cauldron.y + cauldron.height + 2;
+      const pillY = cauldron.y + cauldron.height + 36;
       const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 5.2);
       ctx.save();
       ctx.font = '900 11.5px system-ui, -apple-system, sans-serif';
