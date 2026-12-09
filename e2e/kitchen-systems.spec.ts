@@ -100,19 +100,18 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_carnivorous_telegraph.png') });
     }
 
-    // Spawn & defeat boss + mobs, advance layers to complete a quest, then settle into ResultScreen
+    // Advance to Layer 4 first, then spawn & defeat mobs + Boss so the 1.45s victorySettleTimerSec settles cleanly without racing debug clicks
     await page.keyboard.press('Backquote');
-    await page.getByRole('button', { name: /\+ 召唤蘑菇/ }).click();
-    await page.getByTestId('debug-spawn-boss').click();
-    await page.getByRole('button', { name: /一键清屏/ }).click();
     await page.getByRole('button', { name: /\+200 🪙/ }).click();
     await page.getByRole('button', { name: /跳下一层/ }).click();
     await page.getByRole('button', { name: /跳下一层/ }).click();
     await page.getByRole('button', { name: /跳下一层/ }).click();
-    await page.getByRole('button', { name: /立即超时结算/ }).click();
+    await page.getByRole('button', { name: /\+ 召唤蘑菇/ }).click();
+    await page.getByTestId('debug-spawn-boss').click();
+    await page.getByRole('button', { name: /一键清屏/ }).click();
     await page.keyboard.press('Backquote');
 
-    // Verify ResultScreen stays active when opening QuestPanel or SkillTreeModal, and only offers Return to Kitchen (no Retry/Continue Expedition)
+    // Verify ResultScreen settles automatically after Boss defeat and only offers Return to Kitchen (no Retry/Continue Expedition)
     const resultScreen = page.getByTestId('result-screen');
     await expect(resultScreen).toBeVisible();
     await expect(resultScreen.getByRole('button', { name: /出征|再来一局/ })).toHaveCount(0);
