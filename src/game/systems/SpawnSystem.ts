@@ -2,6 +2,7 @@ import {
   BASE_LAYER_FLOOR_SPICE_CHANCE,
   BIG_CHEST_BASE_HP,
   ELITE_ENEMY_CONFIG,
+  EMBER_CHARCOAL_CONFIG,
 } from '@/config/constants';
 import {
   BIOME_BOSS_BY_BIOME,
@@ -190,14 +191,14 @@ export class SpawnSystem implements IGameSystem {
       });
     }
 
-    // Spawn occasional collectible Seasoning Bag on the dungeon floor (probabilistic + Spice Extraction Jar skill)
+    // Spawn occasional collectible Seasoning Bag on the dungeon floor (probabilistic + Spice Extraction Jar skill).
+    // Strictly mutually exclusive: only when no floor spice bag spawns, roll fallback Ember Charcoal Chest (1–2 drop).
     if (seasoningBags) {
       const floorSpiceChance = Math.min(
         0.95,
         BASE_LAYER_FLOOR_SPICE_CHANCE + Math.max(0, floorSpiceChanceBonus),
       );
-      const bagCount = rng() < floorSpiceChance ? 1 : 0;
-      for (let i = 0; i < bagCount; i += 1) {
+      if (rng() < floorSpiceChance) {
         const pos = this.findValidPoint(
           layout,
           18,
@@ -216,6 +217,36 @@ export class SpawnSystem implements IGameSystem {
           ageSec: 0,
           magnetized: false,
           collected: false,
+        });
+      } else if (rng() < EMBER_CHARCOAL_CONFIG.hubChestFallbackChance) {
+        const pos = this.findValidPoint(
+          layout,
+          24,
+          playerX,
+          playerY,
+          SAFE_OBJECT_PLAYER_DIST_PX,
+          rng,
+        );
+        this.entitySeq += 1;
+        const dropSpan = Math.max(
+          0,
+          EMBER_CHARCOAL_CONFIG.hubChestMaxDrop - EMBER_CHARCOAL_CONFIG.hubChestMinDrop,
+        );
+        const emberCharcoalDrop =
+          EMBER_CHARCOAL_CONFIG.hubChestMinDrop + Math.floor(rng() * (dropSpan + 1));
+        chests.push({
+          id: `charcoal_chest_${this.entitySeq}`,
+          x: pos.x,
+          y: pos.y,
+          radius: 22,
+          greenGems: 0,
+          isBigChest: false,
+          chestKind: 'ember_charcoal_chest',
+          emberCharcoalDrop,
+          hp: chestHp,
+          maxHp: chestHp,
+          hitFlashTimerSec: 0,
+          opened: false,
         });
       }
     }
@@ -521,6 +552,23 @@ export class SpawnSystem implements IGameSystem {
           ageSec: 0,
           magnetized: false,
           collected: false,
+        });
+      } else if (rng() < EMBER_CHARCOAL_CONFIG.treasureChestFallbackChance) {
+        const chestPos = this.findValidPoint(layout, 24, playerX, playerY, 130, rng);
+        this.entitySeq += 1;
+        chests.push({
+          id: `charcoal_chest_${this.entitySeq}`,
+          x: chestPos.x,
+          y: chestPos.y,
+          radius: 22,
+          greenGems: 0,
+          isBigChest: false,
+          chestKind: 'ember_charcoal_chest',
+          emberCharcoalDrop: EMBER_CHARCOAL_CONFIG.treasureChestDrop,
+          hp: chestHp,
+          maxHp: chestHp,
+          hitFlashTimerSec: 0,
+          opened: false,
         });
       }
       // 1 Elite + 10 Guards (11 total, biased toward mid/high-tier ingredients)

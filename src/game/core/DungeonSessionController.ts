@@ -403,6 +403,7 @@ export class DungeonSessionController {
       curios: [],
       scrolls: [],
       seasoningBags: [],
+      emberCharcoalDrops: [],
       lootDrops: [],
       traps: [],
       descentPortal: null,
@@ -440,6 +441,7 @@ export class DungeonSessionController {
         curios: [],
         scrolls: [],
         seasoningBags: [],
+        emberCharcoalDrops: [],
         lootDrops: [],
         traps: [],
         descentPortal: null,
@@ -458,6 +460,7 @@ export class DungeonSessionController {
     room.curios = [...this.ctx.combatSystem.curios];
     room.scrolls = [...this.ctx.combatSystem.scrolls];
     room.seasoningBags = [...this.ctx.combatSystem.seasoningBags];
+    room.emberCharcoalDrops = [...this.ctx.combatSystem.emberCharcoalDrops];
     room.lootDrops = [...this.ctx.combatSystem.lootDrops];
     room.traps = [...this.ctx.combatSystem.traps];
     room.descentPortal = this.ctx.combatSystem.descentPortal;
@@ -470,6 +473,7 @@ export class DungeonSessionController {
     this.ctx.combatSystem.curios.push(...room.curios);
     this.ctx.combatSystem.scrolls.push(...room.scrolls);
     this.ctx.combatSystem.seasoningBags.push(...room.seasoningBags);
+    this.ctx.combatSystem.emberCharcoalDrops.push(...room.emberCharcoalDrops);
     this.ctx.combatSystem.lootDrops.push(...room.lootDrops);
     this.ctx.combatSystem.traps.push(...room.traps);
     this.ctx.combatSystem.descentPortal = room.descentPortal;
@@ -591,6 +595,9 @@ export class DungeonSessionController {
     this.ctx.combatSystem.collectAllRemainingLoot((id, qty) => this.ctx.creditIngredient(id, qty));
     if (includeExtras) {
       this.ctx.combatSystem.collectAllRemainingSpiceBags((qty) => this.ctx.creditSpiceBags(qty));
+      this.ctx.combatSystem.collectAllRemainingEmberCharcoal((qty) =>
+        this.ctx.creditEmberCharcoal(qty),
+      );
       this.ctx.combatSystem.collectAllRemainingScrolls((recipeId) => {
         if (this.ctx.unlockRecipe(recipeId)) {
           this.ctx.runState.unlockedRecipeIds.push(recipeId);
@@ -613,6 +620,13 @@ export class DungeonSessionController {
           }
         }
         room.seasoningBags.length = 0;
+        for (const drop of room.emberCharcoalDrops) {
+          if (!drop.collected && drop.quantity > 0) {
+            drop.collected = true;
+            this.ctx.creditEmberCharcoal(drop.quantity);
+          }
+        }
+        room.emberCharcoalDrops.length = 0;
         for (const scroll of room.scrolls) {
           if (!scroll.collected) {
             scroll.collected = true;
@@ -1039,6 +1053,7 @@ export class DungeonSessionController {
       elitesDefeated: this.ctx.runState.elitesDefeated,
       greenGemsCollected: this.ctx.runState.greenGemsCollected,
       spiceBagsCollected: this.ctx.runState.spiceBagsCollected,
+      emberCharcoalGained: this.ctx.runState.emberCharcoalGained,
       collectedIngredients: { ...this.ctx.runState.collectedIngredients },
       unlockedRecipeIds: [...this.ctx.runState.unlockedRecipeIds],
       newlyUnlockedBiomeId,

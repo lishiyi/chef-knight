@@ -12,6 +12,7 @@ import {
   BIOME_BOSS_BY_BIOME,
   BIOMES_BY_ID,
   type BiomeId,
+  CHARCOAL_EFFICIENCY_SKILL_ID,
   type ControlMode,
   type CurrencyType,
   computeUnlockedWeaponIds,
@@ -22,6 +23,7 @@ import {
   type Locale,
   QUEST_TEMPLATES,
   RECIPES,
+  RUSH_HEARTH_UNLOCK_SKILL_ID,
   SKILL_NODES_BY_ID,
   WEAPONS_BY_ID,
   type WeaponId,
@@ -95,6 +97,8 @@ export interface SaveData {
   seasoningBags: number;
   /** Number of currently carried dishes already enhanced with 3x seasoning. */
   seasonedDishCount: number;
+  /** Ember Charcoal fuel crystals collected in dungeons to ignite and stoke Kitchen Rush. */
+  emberCharcoal: number;
   unlockedBiomes: BiomeId[];
   clearedBiomes: BiomeId[];
   /** Preferred dungeon difficulty; null follows DEFAULT_DUNGEON_DIFFICULTY. */
@@ -222,6 +226,7 @@ export function createDefaultSaveData(): SaveData {
     carriedDishes: {},
     seasoningBags: 0,
     seasonedDishCount: 0,
+    emberCharcoal: 0,
     unlockedBiomes: ['fungal_foyer'],
     clearedBiomes: [],
     preferredDifficulty: null,
@@ -1190,9 +1195,37 @@ export class SaveManager {
         )
       : [];
 
+    const emberCharcoal =
+      typeof current.emberCharcoal === 'number' &&
+      Number.isFinite(current.emberCharcoal) &&
+      current.emberCharcoal > 0
+        ? Math.floor(current.emberCharcoal)
+        : 0;
+
+    const rawSkillLevels =
+      typeof current.skillLevels === 'object' &&
+      current.skillLevels !== null &&
+      !Array.isArray(current.skillLevels)
+        ? (current.skillLevels as Record<string, unknown>)
+        : {};
+    const skillLevels: Record<string, number> = {};
+    for (const [k, v] of Object.entries(rawSkillLevels)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        skillLevels[k] = Math.floor(v);
+      }
+    }
+    if (
+      (skillLevels[CHARCOAL_EFFICIENCY_SKILL_ID] ?? 0) >= 1 &&
+      (skillLevels[RUSH_HEARTH_UNLOCK_SKILL_ID] ?? 0) < 1
+    ) {
+      skillLevels[RUSH_HEARTH_UNLOCK_SKILL_ID] = 1;
+    }
+
     const normalized: SaveData = {
       ...defaults,
       ...(current as unknown as SaveData),
+      emberCharcoal,
+      skillLevels,
       preferredDifficulty,
       spicyClearedBiomes,
       unlockedAchievements,

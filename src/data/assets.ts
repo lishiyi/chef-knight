@@ -394,6 +394,7 @@ const SKILL_NODE_SPRITES: Readonly<Record<string, string>> = {
   left_culinary_empire: CORE_SPRITES.goblinVip,
   left_royal_tip_jar: assetUrl('sprites/skill_spice_jar.webp'),
   bottom_high_heat: CORE_SPRITES.stationCauldron,
+  rush_hearth_unlock: getBlessingSpriteUrl('blessing_crit_sear'),
   bottom_harvest_rush: getBlessingSpriteUrl('blessing_crit_sear'),
   bottom_goblin_cook: CORE_SPRITES.goblinCook,
   bottom_goblin_server: CORE_SPRITES.goblinWaiter,

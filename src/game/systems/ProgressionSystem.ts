@@ -4,6 +4,7 @@ import {
   type CurrencyCost,
   type CurrencyType,
   computeTrophyBonuses,
+  getCharcoalRushDurationSec,
   QUEST_TEMPLATES,
   QUEST_TEMPLATES_BY_ID,
   type QuestMetric,
@@ -75,19 +76,15 @@ export interface ComputedStats {
   readonly goblinCookCount: number;
   readonly goblinServerCount: number;
   readonly pressureLidLevel: number;
+  readonly rushUnlocked: boolean;
   readonly harvestRushLevel: number;
   readonly harvestRushDurationSec: number;
   readonly unlockedSignatureSkills: readonly SignatureSkillId[];
 }
 
-/** Computes Harvest Rush duration in seconds for the given `bottom_harvest_rush` skill level (0 when locked). */
+/** Computes Rush duration per Ember Charcoal for the given `bottom_harvest_rush` skill level. */
 export function computeHarvestRushDurationSec(level: number): number {
-  const lv = Math.max(0, Math.floor(level));
-  if (lv <= 0) return 0;
-  return (
-    SKILL_MECHANIC_CONSTANTS.harvestRushBaseDurationSec +
-    (lv - 1) * SKILL_MECHANIC_CONSTANTS.harvestRushDurationPerLevelSec
-  );
+  return getCharcoalRushDurationSec(level);
 }
 
 /** Returns the effective max level for a skill node (unified single-tree model; zero chapter hard-locks). */
@@ -266,6 +263,7 @@ export function computeEffectiveStats(
   let goblinCookLevel = 0;
   let goblinServerLevel = 0;
   let pressureLidLevel = 0;
+  let rushUnlocked = false;
   let harvestRushLevel = 0;
   const unlockedSignatureSkills: SignatureSkillId[] = [];
 
@@ -401,6 +399,9 @@ export function computeEffectiveStats(
       case 'pressure_lid_cook':
         pressureLidLevel += level;
         break;
+      case 'unlock_kitchen_rush':
+        rushUnlocked = true;
+        break;
       case 'harvest_rush_duration':
         harvestRushLevel += level;
         break;
@@ -479,8 +480,9 @@ export function computeEffectiveStats(
     goblinCookCount,
     goblinServerCount,
     pressureLidLevel,
+    rushUnlocked,
     harvestRushLevel,
-    harvestRushDurationSec: computeHarvestRushDurationSec(harvestRushLevel),
+    harvestRushDurationSec: rushUnlocked ? getCharcoalRushDurationSec(harvestRushLevel) : 0,
     unlockedSignatureSkills,
   };
 }

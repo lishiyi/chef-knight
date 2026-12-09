@@ -184,6 +184,7 @@ export interface RunSummarySnapshot {
   readonly elitesDefeated: number;
   readonly greenGemsCollected: number;
   readonly spiceBagsCollected: number;
+  readonly emberCharcoalGained: number;
   readonly collectedIngredients: Readonly<Record<string, number>>;
   readonly unlockedRecipeIds: readonly string[];
   readonly newlyUnlockedBiomeId: BiomeId | null;
@@ -214,6 +215,7 @@ export interface RunLiveSnapshot {
   readonly remainingEnemies: number;
   readonly greenGemsCollected: number;
   readonly spiceBagsCollected: number;
+  readonly emberCharcoalGained: number;
   readonly collectedIngredients: Readonly<Record<string, number>>;
   readonly unlockedRecipeIds: readonly string[];
   /** Live per-run damage totals split across basic, signature, blessing, and other sources. */
@@ -265,9 +267,19 @@ export interface CookingStationSnapshot {
   readonly goblinServerCount: number;
   readonly queuedCustomers: number;
   readonly hasVipCustomer: boolean;
-  /** True when the player has 1 armed Harvest Rush charge ready to ignite via cauldron button or first dish. */
+  /** True when Kitchen Rush is unlocked via the 1-level Blazing Rush Hearth skill. */
+  readonly rushUnlocked: boolean;
+  /** Current Ember Charcoal fuel stock in saveData. */
+  readonly emberCharcoal: number;
+  /** Rush duration seconds granted per Ember Charcoal at current Ember Charcoal Mastery level. */
+  readonly charcoalRushDurationSec: number;
+  /** Peak/initial remaining duration of the current Rush burn for progress bar display. */
+  readonly rushDisplayMaxSec: number;
+  /** Monotonic counter incremented on each stoke while Rush is active (for VFX/SFX). */
+  readonly rushStokeNonce: number;
+  /** True when Rush is unlocked and at least 1 Ember Charcoal is available to ignite or stoke. */
   readonly harvestRushReady: boolean;
-  /** Remaining seconds of active Harvest Rush cauldron boost (+50% cook speed). */
+  /** Remaining seconds of active Rush cauldron boost (2x cook speed). */
   readonly harvestRushRemainingSec: number;
   /** True when Pressure Steam Lid is actively accelerating bulk cooking (>= 5 servings in stock). */
   readonly pressureLidActive: boolean;

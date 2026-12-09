@@ -75,6 +75,19 @@ export const BASE_ENEMY_SPICE_DROP_CHANCE = 0;
 /** Per-layer probability to spawn 1 loose Seasoning Bag on the dungeon floor. */
 export const BASE_LAYER_FLOOR_SPICE_CHANCE = 0.35;
 
+/** Ember Charcoal & Kitchen Rush fuel tuning (single source of truth). */
+export const EMBER_CHARCOAL_CONFIG = {
+  rushCookingSpeedMult: 2.0,
+  baseDurationPerCharcoalSec: 1.0,
+  durationBonusPerSkillLevel: 0.25,
+  eliteFallbackChance: 0.4,
+  hubChestFallbackChance: 0.45,
+  hubChestMinDrop: 1,
+  hubChestMaxDrop: 2,
+  treasureChestFallbackChance: 0.5,
+  treasureChestDrop: 1,
+} as const;
+
 /** Phase 0 locked baseline: starter player combat & survivability stats. */
 export const PLAYER_BASE_STATS = {
   maxHp: 100,

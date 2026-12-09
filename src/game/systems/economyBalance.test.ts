@@ -836,7 +836,12 @@ describe('Unified Smooth 39-Node Skill Tree, 1–8 Campaign Economy & v5 Migrati
             } | null = null;
             for (const node of SKILL_TREE_NODES) {
               // Pure kitchen cooking-pace QoL (unmodeled in combat/gold pacing sim)
-              if (node.effect.stat === 'harvest_rush_duration') continue;
+              if (
+                node.effect.stat === 'harvest_rush_duration' ||
+                node.effect.stat === 'unlock_kitchen_rush'
+              ) {
+                continue;
+              }
               const lv = skillLevels[node.id] ?? 0;
               if (lv >= node.maxLevel) continue;
               if (!arePrerequisitesMet(node, skillLevels)) continue;

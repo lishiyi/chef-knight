@@ -92,62 +92,74 @@ describe('Architecture & Performance Optimization Guards', () => {
     expect(newSkillStats.cookSpeedMult).toBeCloseTo(baseStats.cookSpeedMult, 5);
     expect(newSkillStats.serveSpeedMult).toBeCloseTo(baseStats.serveSpeedMult + 0.36, 5);
 
-    // 3) Harvest Rush skill gates post-dungeon arming, scales duration per level, and activates cleanly via manual button
+    // 3) Blazing Rush Hearth (1-level unlock) + Ember Charcoal Mastery (bottom-left child) + pure-fuel Rush
+    const rushUnlockNode = SKILL_NODES_BY_ID.get('rush_hearth_unlock')!;
     const harvestRushNode = SKILL_NODES_BY_ID.get('bottom_harvest_rush')!;
-    expect(harvestRushNode.stovePos).toEqual({ x: -1, y: 1 });
-    expect(harvestRushNode.prerequisites).toEqual(['bottom_high_heat']);
+    expect(rushUnlockNode.maxLevel).toBe(1);
+    expect(rushUnlockNode.stovePos).toEqual({ x: -1, y: 1 });
+    expect(rushUnlockNode.prerequisites).toEqual(['bottom_high_heat']);
+    expect(harvestRushNode.stovePos).toEqual({ x: -2, y: 2 });
+    expect(harvestRushNode.prerequisites).toEqual(['rush_hearth_unlock']);
     expect(computeEffectiveStats({}).harvestRushDurationSec).toBe(0);
-    expect(computeEffectiveStats({ bottom_harvest_rush: 1 }).harvestRushDurationSec).toBe(
-      computeHarvestRushDurationSec(1),
-    );
     expect(
-      computeEffectiveStats({ bottom_harvest_rush: harvestRushNode.maxLevel })
+      computeEffectiveStats({ rush_hearth_unlock: 1, bottom_harvest_rush: 1 })
         .harvestRushDurationSec,
+    ).toBe(computeHarvestRushDurationSec(1));
+    expect(
+      computeEffectiveStats({
+        rush_hearth_unlock: 1,
+        bottom_harvest_rush: harvestRushNode.maxLevel,
+      }).harvestRushDurationSec,
     ).toBe(computeHarvestRushDurationSec(harvestRushNode.maxLevel));
 
     const engine = createTestEngine();
     engine.goToScene('kitchen');
 
-    // Without unlocking bottom_harvest_rush, returning from dungeon neither arms nor activates Harvest Rush
+    // Without unlocking rush_hearth_unlock, returning from dungeon neither arms nor activates Rush
     engine.enterBiomeDungeon('fungal_foyer');
     engine.forceTimeoutSettlement();
     expect(engine.getSnapshot().scene).toBe('result');
     engine.goToScene('kitchen');
+    expect(engine.getSnapshot().cooking.rushUnlocked).toBe(false);
     expect(engine.getSnapshot().cooking.harvestRushReady).toBe(false);
     expect(engine.getSnapshot().cooking.harvestRushRemainingSec).toBe(0);
     expect(engine.activateHarvestRush()).toBe(false);
 
-    // Unlock bottom_high_heat + bottom_harvest_rush Lv3 -> returning from dungeon arms (not auto-starts!) Harvest Rush
+    // Unlock bottom_high_heat + rush_hearth_unlock + bottom_harvest_rush Lv3 -> still requires charcoal fuel
     engine.grantDebugCurrency('gold', 50_000);
     engine.grantDebugCurrency('greenGems', 200);
+    engine.grantDebugCurrency('redGems', 20);
     expect(engine.purchaseSkill('bottom_high_heat')).toBe(true);
+    expect(engine.purchaseSkill('rush_hearth_unlock')).toBe(true);
     expect(engine.purchaseSkill('bottom_harvest_rush')).toBe(true);
     expect(engine.purchaseSkill('bottom_harvest_rush')).toBe(true);
     expect(engine.purchaseSkill('bottom_harvest_rush')).toBe(true);
     const expectedLv3Duration = computeHarvestRushDurationSec(3);
     expect(engine.getSnapshot().effectiveStats.harvestRushDurationSec).toBe(expectedLv3Duration);
 
+    // Returning from dungeon no longer grants a free Rush charge
     engine.enterBiomeDungeon('fungal_foyer');
     engine.forceTimeoutSettlement();
     engine.goToScene('kitchen');
-    const armedSnap = engine.getSnapshot();
-    expect(armedSnap.cooking.harvestRushReady).toBe(true);
-    expect(armedSnap.cooking.harvestRushRemainingSec).toBe(0);
-
-    // Manual button activation ignites Harvest Rush for Lv3 duration, decays cleanly, and cannot double-trigger
-    expect(engine.activateHarvestRush()).toBe(true);
+    expect(engine.getSnapshot().cooking.emberCharcoal).toBe(0);
+    expect(engine.getSnapshot().cooking.harvestRushReady).toBe(false);
     expect(engine.activateHarvestRush()).toBe(false);
+
+    // Grant 1 Ember Charcoal -> manual activation ignites Rush for Lv3 duration and decays cleanly
+    (engine as unknown as { saveData: { emberCharcoal: number } }).saveData.emberCharcoal = 1;
+    expect(engine.activateHarvestRush()).toBe(true);
+    expect(engine.activateHarvestRush()).toBe(false); // 0 charcoal left
     const rushSnap = engine.getSnapshot();
+    expect(rushSnap.cooking.emberCharcoal).toBe(0);
     expect(rushSnap.cooking.harvestRushReady).toBe(false);
-    expect(rushSnap.cooking.harvestRushRemainingSec).toBeCloseTo(expectedLv3Duration, 1);
+    expect(rushSnap.cooking.harvestRushRemainingSec).toBeCloseTo(expectedLv3Duration, 2);
     engine.stepSimulationForTest(FIXED_TIMESTEP_SEC * 60);
     expect(engine.getSnapshot().cooking.harvestRushRemainingSec).toBeLessThan(
       expectedLv3Duration - 0.5,
     );
 
-    // Leaving kitchen clears active/armed Harvest Rush state
+    // Leaving kitchen clears active Rush state
     engine.enterBiomeDungeon('fungal_foyer');
-    expect(engine.getSnapshot().cooking.harvestRushReady).toBe(false);
     expect(engine.getSnapshot().cooking.harvestRushRemainingSec).toBe(0);
     engine.destroy();
 
@@ -205,71 +217,61 @@ describe('Architecture & Performance Optimization Guards', () => {
     sound.dispose();
   });
 
-  it('auto-ignites armed Harvest Rush on player first dish (cook-only +50% boost, zero serve boost) and protects charge from Goblin Sous-Chef', () => {
+  it('requires manual Ember Charcoal activation (no auto-ignite on cook) and applies strict 2.0x cook speed with zero serve boost', () => {
     const engine = createTestEngine();
     engine.goToScene('kitchen');
 
-    // Unlock bottom_high_heat Lv1 + bottom_harvest_rush Lv1
+    // Unlock bottom_high_heat Lv1 + rush_hearth_unlock Lv1 + bottom_harvest_rush Lv1
     engine.grantDebugCurrency('gold', 10_000);
     engine.grantDebugCurrency('greenGems', 50);
+    engine.grantDebugCurrency('redGems', 10);
     expect(engine.purchaseSkill('bottom_high_heat')).toBe(true);
+    expect(engine.purchaseSkill('rush_hearth_unlock')).toBe(true);
     expect(engine.purchaseSkill('bottom_harvest_rush')).toBe(true);
     const baseCookSpeed = engine.getSnapshot().effectiveStats.cookSpeedMult;
     const expectedLv1Duration = computeHarvestRushDurationSec(1);
 
-    // Baseline manual cook duration without Harvest Rush
+    // Grant Ember Charcoal + ingredients -> cooking alone MUST NOT auto-ignite Rush
+    (engine as unknown as { saveData: { emberCharcoal: number } }).saveData.emberCharcoal = 2;
     const mushroomSoup = RECIPES_BY_ID.get('mushroom_soup')!;
-    engine.grantDebugIngredient('mushroom', 2);
+    engine.grantDebugIngredient('mushroom', 4);
     let baselineDuration = 0;
     const unsub1 = engine.eventBus.on('cooking:started', (e) => {
       baselineDuration = e.durationSec;
     });
     expect(engine.triggerCookNow()).toBe(true);
     unsub1();
+    expect(engine.getSnapshot().cooking.harvestRushRemainingSec).toBe(0);
+    expect(engine.getSnapshot().cooking.emberCharcoal).toBe(2);
     expect(baselineDuration).toBeCloseTo(
       Math.max(MIN_COOK_DURATION_SEC, mushroomSoup.cookTimeSec / baseCookSpeed),
       4,
     );
 
-    // Finish baseline cook (inventory now 0 mushroom)
+    // Finish baseline cook
     engine.stepSimulationForTest(baselineDuration + 0.1);
 
-    // Return from dungeon -> Harvest Rush is armed, NOT active yet
-    engine.enterBiomeDungeon('fungal_foyer');
-    engine.forceTimeoutSettlement();
-    engine.goToScene('kitchen');
-    expect(engine.getSnapshot().cooking.harvestRushReady).toBe(true);
-    expect(engine.getSnapshot().cooking.harvestRushRemainingSec).toBe(0);
+    // Manual charcoal ignition activates Rush for Lv1 duration and applies strict 2.0x cook speed
+    expect(engine.activateHarvestRush()).toBe(true);
+    expect(engine.getSnapshot().cooking.emberCharcoal).toBe(1);
+    expect(engine.getSnapshot().cooking.harvestRushRemainingSec).toBeCloseTo(
+      expectedLv1Duration,
+      2,
+    );
 
-    // Attempting triggerCookNow with missing ingredients must NOT waste the armed Harvest Rush charge
-    expect(engine.triggerCookNow()).toBe(false);
-    expect(engine.getSnapshot().cooking.harvestRushReady).toBe(true);
-    expect(engine.getSnapshot().cooking.harvestRushRemainingSec).toBe(0);
-
-    // Grant ingredients -> player's first dish auto-ignites Harvest Rush and immediately gets +50% cook speed
-    engine.grantDebugIngredient('mushroom', 2);
     let rushDuration = 0;
     const unsub2 = engine.eventBus.on('cooking:started', (e) => {
       rushDuration = e.durationSec;
     });
     expect(engine.triggerCookNow()).toBe(true);
     unsub2();
-    expect(engine.getSnapshot().cooking.harvestRushReady).toBe(false);
-    expect(engine.getSnapshot().cooking.harvestRushRemainingSec).toBeCloseTo(
-      expectedLv1Duration,
-      1,
-    );
     expect(rushDuration).toBeLessThan(baselineDuration);
     expect(rushDuration).toBeCloseTo(
-      Math.max(
-        MIN_COOK_DURATION_SEC,
-        mushroomSoup.cookTimeSec /
-          (baseCookSpeed + SKILL_MECHANIC_CONSTANTS.harvestRushCookSpeedBonus),
-      ),
+      Math.max(MIN_COOK_DURATION_SEC, mushroomSoup.cookTimeSec / (baseCookSpeed * 2)),
       4,
     );
 
-    // Serve speed is NOT boosted by Harvest Rush (baseline 0.35s debounce still applies)
+    // Serve speed is NOT boosted by Rush (baseline 0.35s debounce still applies)
     engine.craftCurrentDishInstant();
     engine.craftCurrentDishInstant();
     expect(engine.triggerServeNow()).toBe(true);

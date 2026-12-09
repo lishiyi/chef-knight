@@ -117,6 +117,8 @@ export interface DungeonChestEntity {
   readonly radius: number;
   readonly greenGems: number;
   readonly isBigChest: boolean;
+  readonly chestKind?: 'gem' | 'ember_charcoal_chest';
+  readonly emberCharcoalDrop?: number;
   hp: number;
   readonly maxHp: number;
   hitFlashTimerSec: number;
@@ -135,6 +137,18 @@ export interface RecipeScrollEntity {
 
 export interface SeasoningBagPickupEntity {
   readonly id: string;
+  x: number;
+  y: number;
+  readonly radius: number;
+  readonly quantity: number;
+  ageSec: number;
+  magnetized: boolean;
+  collected: boolean;
+}
+
+export interface EmberCharcoalPickupEntity {
+  readonly id: string;
+  readonly kind: 'ember_charcoal';
   x: number;
   y: number;
   readonly radius: number;

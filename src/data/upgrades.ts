@@ -1,3 +1,4 @@
+import { EMBER_CHARCOAL_CONFIG } from '@/config/constants';
 import type { AchievementId, SignatureSkillId, SkillBranch } from './types';
 
 export type UpgradeEffectStat =
@@ -40,14 +41,15 @@ export type UpgradeEffectStat =
   | 'goblin_assistant_serve'
   | 'master_spice_craft'
   | 'pressure_lid_cook'
+  | 'unlock_kitchen_rush'
   | 'harvest_rush_duration';
 
-/** Strict 4-tier power-of-2 max level caps across the entire 39-node skill tree. */
+/** Strict 4-tier power-of-2 max level caps across the entire skill tree. */
 export type SkillMaxLevelTier = 1 | 4 | 8 | 16;
 
 export const SKILL_MAX_LEVEL_TIERS: readonly SkillMaxLevelTier[] = [1, 4, 8, 16] as const;
 
-/** Smooth total-level achievement milestones across the 39-node (293-level) tree. */
+/** Smooth total-level achievement milestones across the skill tree. */
 export const SKILL_ACHIEVEMENT_LEVEL_THRESHOLDS = {
   masterChef: 100,
   grandGastronomist: 200,
@@ -67,9 +69,7 @@ export const SKILL_MECHANIC_CONSTANTS = {
   vipSpawnChanceBonusPerLevel: 0.03,
   vipGoldMultBonusPerLevel: 0.25,
   pressureLidBonusPerLevel: 0.15,
-  harvestRushBaseDurationSec: 10,
-  harvestRushDurationPerLevelSec: 5,
-  harvestRushCookSpeedBonus: 0.5,
+  harvestRushCookSpeedBonus: EMBER_CHARCOAL_CONFIG.rushCookingSpeedMult - 1,
   masterSpiceBonusPerLevel: 0.2,
   goblinCookSpeedStep: 0.25,
   goblinServerSpeedMaxBonus: 0.35,
@@ -742,15 +742,28 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     effect: { stat: 'cook_speed_mult', valuePerLevel: 0.2, mode: 'multiply' },
   },
   {
-    id: 'bottom_harvest_rush',
+    id: 'rush_hearth_unlock',
     branch: 'bottom',
-    name: 'Triumphant Wok Flame',
-    nameZh: '凯旋旺火',
+    name: 'Blazing Rush Hearth',
+    nameZh: '烈焰旺火灶',
     descriptionZh:
-      '从地牢返回厨房时获得 1 次旺火蓄能：亲自烹煮首道菜或点击大锅下方按钮可点燃旺火（大锅烹煮速度 +50%）。Lv1 持续 10 秒，每升 1 级 +5 秒。',
-    maxLevel: 8,
+      '解锁厨房「旺火模式」：消耗地牢收集的炽焰炭晶点燃旺火，旺火期间大锅烹煮速度直接 ×2。',
+    maxLevel: 1,
     prerequisites: ['bottom_high_heat'],
     stovePos: { x: -1, y: 1 },
+    costCurve: { baseGold: 240, goldGrowth: 1, unlockRedGems: 3 },
+    effect: { stat: 'unlock_kitchen_rush', valuePerLevel: 1, mode: 'unlock' },
+  },
+  {
+    id: 'bottom_harvest_rush',
+    branch: 'bottom',
+    name: 'Ember Charcoal Mastery',
+    nameZh: '精燃炭艺',
+    descriptionZh:
+      '每级提升每块炽焰炭晶提供的旺火持续时间 +0.25 秒（基础 1.0 秒，满级 8 级为 3.0 秒）。',
+    maxLevel: 8,
+    prerequisites: ['rush_hearth_unlock'],
+    stovePos: { x: -2, y: 2 },
     costCurve: {
       baseGold: 160,
       goldGrowth: 1.95,
@@ -894,3 +907,27 @@ export const SKILL_TREE_TOTAL_MAX_LEVELS: number = SKILL_TREE_NODES.reduce(
   (sum, node) => sum + node.maxLevel,
   0,
 );
+
+export const RUSH_HEARTH_UNLOCK_SKILL_ID = 'rush_hearth_unlock' as const;
+export const CHARCOAL_EFFICIENCY_SKILL_ID = 'bottom_harvest_rush' as const;
+const CHARCOAL_EFFICIENCY_MAX_LEVEL = 8;
+
+/** Returns true when the 1-level Blazing Rush Hearth unlock skill has been purchased. */
+export function isKitchenRushUnlocked(upgrades: Readonly<Record<string, number>>): boolean {
+  return (upgrades[RUSH_HEARTH_UNLOCK_SKILL_ID] ?? 0) >= 1;
+}
+
+/**
+ * Returns Rush duration granted per Ember Charcoal for the given `bottom_harvest_rush` level:
+ * Lv0 -> 1.0s, +0.25s per level, Lv8 (max) -> 3.0s.
+ */
+export function getCharcoalRushDurationSec(skillLevel: number): number {
+  const safeLevel = Number.isFinite(skillLevel) ? Math.floor(skillLevel) : 0;
+  const clampedLevel = Math.max(0, Math.min(CHARCOAL_EFFICIENCY_MAX_LEVEL, safeLevel));
+  return Number(
+    (
+      EMBER_CHARCOAL_CONFIG.baseDurationPerCharcoalSec *
+      (1 + clampedLevel * EMBER_CHARCOAL_CONFIG.durationBonusPerSkillLevel)
+    ).toFixed(4),
+  );
+}

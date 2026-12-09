@@ -2,6 +2,7 @@ import {
   BASE_ENEMY_INGREDIENT_DROP_CHANCE,
   BASE_ENEMY_SPICE_DROP_CHANCE,
   ELITE_ENEMY_CONFIG,
+  EMBER_CHARCOAL_CONFIG,
   LAYER_TRANSITION_IFRAMES_SEC,
   MAX_NORMAL_ENEMY_DROP_CHANCE,
   PLAYER_BASE_STATS,
@@ -36,6 +37,7 @@ import type {
   ActiveTrapEntity,
   DungeonChestEntity,
   DungeonCurioEntity,
+  EmberCharcoalPickupEntity,
   EnemyEntity,
   EnemyProjectileEntity,
   HammerSlamVisual,
@@ -166,6 +168,7 @@ export interface CombatStepCallbacks {
   readonly onChestOpened: (chest: DungeonChestEntity) => void;
   readonly onCurioOpened?: (curio: DungeonCurioEntity) => void;
   readonly onSpiceBagCollected?: (quantity: number) => void;
+  readonly onEmberCharcoalCollected?: (quantity: number) => void;
   readonly onScrollCollected: (recipeId: string) => void;
   readonly onSpawnerEmitChild: (parent: EnemyEntity) => void;
   readonly onSignatureTriggered: (skillId: SignatureSkillId) => void;
@@ -283,6 +286,7 @@ export class CombatSystem implements IGameSystem {
   readonly curios: DungeonCurioEntity[] = [];
   readonly scrolls: RecipeScrollEntity[] = [];
   readonly seasoningBags: SeasoningBagPickupEntity[] = [];
+  readonly emberCharcoalDrops: EmberCharcoalPickupEntity[] = [];
   private readonly signatureSkills = new SignatureSkillSystem();
   readonly rollingPins: RollingPinProjectile[] = this.signatureSkills.rollingPins;
   readonly lightningBolts: LightningBoltVisual[] = this.signatureSkills.lightningBolts;
@@ -604,6 +608,22 @@ export class CombatSystem implements IGameSystem {
   }
 
   /**
+   * Collects every unpicked Ember Charcoal pickup currently on the floor.
+   */
+  collectAllRemainingEmberCharcoal(onEmberCharcoalCollected: (quantity: number) => void): number {
+    let collectedCount = 0;
+    for (let i = 0; i < this.emberCharcoalDrops.length; i += 1) {
+      const drop = this.emberCharcoalDrops[i]!;
+      if (drop.collected || drop.quantity <= 0) continue;
+      drop.collected = true;
+      onEmberCharcoalCollected(drop.quantity);
+      collectedCount += drop.quantity;
+    }
+    this.emberCharcoalDrops.length = 0;
+    return collectedCount;
+  }
+
+  /**
    * Collects every unpicked Recipe Scroll currently on the floor.
    */
   collectAllRemainingScrolls(onScrollCollected: (recipeId: string) => void): number {
@@ -692,6 +712,7 @@ export class CombatSystem implements IGameSystem {
     this.curios.length = 0;
     this.scrolls.length = 0;
     this.seasoningBags.length = 0;
+    this.emberCharcoalDrops.length = 0;
     this.signatureSkills.clearLayerEntities();
     this.enemyGrid.clear();
     this.descentPortal = null;
@@ -1028,6 +1049,55 @@ export class CombatSystem implements IGameSystem {
       }
     }
 
+    // 7c) Independent collectible Ember Charcoal pickups on the dungeon floor
+    for (let i = this.emberCharcoalDrops.length - 1; i >= 0; i -= 1) {
+      const drop = this.emberCharcoalDrops[i]!;
+      if (drop.collected) {
+        this.emberCharcoalDrops.splice(i, 1);
+        continue;
+      }
+      drop.ageSec += dtSec;
+      const dx = player.x - drop.x;
+      const dy = player.y - drop.y;
+      const dist = Math.hypot(dx, dy);
+      if (
+        dist <= Math.max(effectivePickupRadius, 92) ||
+        (victoryLootVacuum && drop.ageSec >= LOOT_POP_SETTLE_SEC)
+      ) {
+        drop.magnetized = true;
+      }
+      if (drop.magnetized && dist > 1e-3) {
+        const pullSpeed = victoryLootVacuum ? VICTORY_LOOT_VACUUM_SPEED : LOOT_MAGNET_SPEED;
+        const pull = Math.min(dist, pullSpeed * dtSec);
+        drop.x += (dx / dist) * pull;
+        drop.y += (dy / dist) * pull;
+      }
+      const postDist = Math.hypot(player.x - drop.x, player.y - drop.y);
+      if (postDist <= player.radius + drop.radius + 8) {
+        drop.collected = true;
+        this.emberCharcoalDrops.splice(i, 1);
+        changed = true;
+        callbacks.onEmberCharcoalCollected?.(drop.quantity);
+        callbacks.onPlaySfx('pickup');
+        callbacks.onParticles?.({
+          x: drop.x,
+          y: drop.y,
+          color: '#fb923c',
+          count: 14,
+          speed: 150,
+          size: 4.5,
+          lifeSec: 0.42,
+          shape: 'spark',
+        });
+        callbacks.onFloatingText(
+          player.x,
+          player.y - player.radius - 18,
+          `+${drop.quantity} 🔥 炽焰炭晶`,
+          '#fdba74',
+        );
+      }
+    }
+
     // 8) Recipe Scrolls
     for (let i = this.scrolls.length - 1; i >= 0; i -= 1) {
       const scroll = this.scrolls[i]!;
@@ -1152,6 +1222,59 @@ export class CombatSystem implements IGameSystem {
     if (chest.opened) return false;
     chest.opened = true;
     chest.hp = 0;
+    if (chest.chestKind === 'ember_charcoal_chest') {
+      const dropCount = Math.max(1, Math.floor(chest.emberCharcoalDrop ?? 1));
+      for (let i = 0; i < dropCount; i += 1) {
+        this.entitySeq += 1;
+        const angle = (i * Math.PI * 2) / Math.max(1, dropCount);
+        const offset = dropCount > 1 ? 16 : 0;
+        this.emberCharcoalDrops.push({
+          id: `charcoal_${this.entitySeq}`,
+          kind: 'ember_charcoal',
+          x: chest.x + Math.cos(angle) * offset,
+          y: chest.y + Math.sin(angle) * offset,
+          radius: 16,
+          quantity: 1,
+          ageSec: 0,
+          magnetized: false,
+          collected: false,
+        });
+      }
+      callbacks.onChestOpened(chest);
+      callbacks.onPlaySfx('chest', chest.x);
+      callbacks.onShockwave?.({
+        x: chest.x,
+        y: chest.y,
+        radius: 64,
+        color: '#f97316',
+        durationSec: 0.28,
+      });
+      callbacks.onDecal?.({
+        x: chest.x,
+        y: chest.y + chest.radius * 0.45,
+        radius: 22,
+        color: '#ea580c',
+        kind: 'crack',
+      });
+      callbacks.onParticles?.({
+        x: chest.x,
+        y: chest.y,
+        color: '#fb923c',
+        count: 16,
+        speed: 155,
+        size: 4.8,
+        lifeSec: 0.5,
+        shape: 'spark',
+      });
+      callbacks.onFloatingText(
+        chest.x,
+        chest.y - chest.radius - 12,
+        `🔥 +${dropCount} 炽焰炭晶`,
+        '#fdba74',
+        { isCrit: true },
+      );
+      return false;
+    }
     callbacks.onChestOpened(chest);
     callbacks.onPlaySfx('chest', chest.x);
     callbacks.onShockwave?.({
@@ -1370,6 +1493,13 @@ export class CombatSystem implements IGameSystem {
             bag.collected = true;
             spicePicked += bag.quantity;
             callbacks.onSpiceBagCollected?.(bag.quantity);
+          }
+        }
+        for (const drop of this.emberCharcoalDrops) {
+          if (!drop.collected) {
+            drop.collected = true;
+            spicePicked += drop.quantity;
+            callbacks.onEmberCharcoalCollected?.(drop.quantity);
           }
         }
         // Smoothly pull all living enemies in the room toward the player over 0.36s.
@@ -2876,6 +3006,20 @@ export class CombatSystem implements IGameSystem {
         y: enemy.y + Math.sin(spiceAngle) * 18,
         radius: 16,
         quantity: ELITE_ENEMY_CONFIG.bonusSpiceBags,
+        ageSec: 0,
+        magnetized: false,
+        collected: false,
+      });
+    } else if (rng() < EMBER_CHARCOAL_CONFIG.eliteFallbackChance) {
+      this.entitySeq += 1;
+      const charcoalAngle = baseAngle + Math.PI / burstCount;
+      this.emberCharcoalDrops.push({
+        id: `elite_charcoal_${this.entitySeq}`,
+        kind: 'ember_charcoal',
+        x: enemy.x + Math.cos(charcoalAngle) * 18,
+        y: enemy.y + Math.sin(charcoalAngle) * 18,
+        radius: 16,
+        quantity: 1,
         ageSec: 0,
         magnetized: false,
         collected: false,

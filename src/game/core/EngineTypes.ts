@@ -21,6 +21,7 @@ import type {
   ActiveTrapEntity,
   DungeonChestEntity,
   DungeonCurioEntity,
+  EmberCharcoalPickupEntity,
   EnemyEntity,
   LayerPortalEntity,
   LootDropEntity,
@@ -73,6 +74,7 @@ export interface DungeonRoomRuntime {
   curios: DungeonCurioEntity[];
   scrolls: RecipeScrollEntity[];
   seasoningBags: SeasoningBagPickupEntity[];
+  emberCharcoalDrops: EmberCharcoalPickupEntity[];
   lootDrops: LootDropEntity[];
   traps: ActiveTrapEntity[];
   descentPortal: LayerPortalEntity | null;
@@ -97,6 +99,7 @@ export interface RunRuntimeState {
   victorySettleTimerSec: number;
   greenGemsCollected: number;
   spiceBagsCollected: number;
+  emberCharcoalGained: number;
   collectedIngredients: Record<string, number>;
   unlockedRecipeIds: string[];
   seenScrollRecipeIds: Set<string>;
@@ -142,6 +145,7 @@ export function createCleanRunState(
     victorySettleTimerSec: 0,
     greenGemsCollected: 0,
     spiceBagsCollected: 0,
+    emberCharcoalGained: 0,
     collectedIngredients: {},
     unlockedRecipeIds: [],
     seenScrollRecipeIds: new Set(),
@@ -218,13 +222,13 @@ export interface EngineControllerContext {
   syncUnlockedWeapons(silent?: boolean): void;
   creditGreenGems(amount: number): void;
   creditSpiceBags(amount: number): void;
+  creditEmberCharcoal(amount: number): void;
   creditIngredient(ingredientId: string, quantity: number): void;
   getLayerDamageMult(): number;
   getEffectiveKitchenSpeeds(recipeId?: string): {
     readonly cookSpeedMult: number;
     readonly serveSpeedMult: number;
   };
-  isHarvestRushReady(): boolean;
   activateHarvestRush(): boolean;
   invalidateDerivedCaches(
     scope?: 'all' | { skills?: boolean; trophies?: boolean; feast?: boolean; critic?: boolean },

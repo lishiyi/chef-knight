@@ -10,11 +10,13 @@ import {
   computeWeaponMasteryBonuses,
   type DataValidationResult,
   ENEMIES_BY_ID,
+  getCharcoalRushDurationSec,
   getDailyFeaturedWeaponId,
   getHighestUnlockedBiomeOrder,
   getWeaponActiveMasteryBonus,
   hasIngredientsForRecipe,
   INGREDIENTS_BY_ID,
+  isKitchenRushUnlocked,
   RECIPES_BY_ID,
   resolveDungeonDifficulty,
   type TrophyBonusTotals,
@@ -84,8 +86,9 @@ export interface SnapshotBuildContext {
   readonly playerDamageVignetteTimerSec: number;
   readonly activeWeaponUnlockId: WeaponId | null;
   readonly criticCelebrateTimerSec: number;
-  readonly harvestRushReady: boolean;
   readonly harvestRushRemainingSec: number;
+  readonly rushDisplayMaxSec: number;
+  readonly rushStokeNonce: number;
   readonly pressureLidActive: boolean;
   readonly layerBanner: UiNoticeSnapshot | null;
   readonly featuredRecipeId: string | null;
@@ -541,6 +544,7 @@ export function buildGameSnapshot(ctx: SnapshotBuildContext): ReadonlyGameSnapsh
       remainingEnemies: combatSystem.enemies.length,
       greenGemsCollected: runState.greenGemsCollected,
       spiceBagsCollected: runState.spiceBagsCollected,
+      emberCharcoalGained: runState.emberCharcoalGained,
       collectedIngredients: { ...runState.collectedIngredients },
       unlockedRecipeIds: [...runState.unlockedRecipeIds],
       damageBreakdown: combatSystem.getDamageBreakdown(),
@@ -587,8 +591,13 @@ export function buildGameSnapshot(ctx: SnapshotBuildContext): ReadonlyGameSnapsh
       goblinServerCount: effectiveStats.goblinServerCount,
       queuedCustomers: cookingSystem.getCustomers().length,
       hasVipCustomer: cookingSystem.hasVipCustomer(),
-      harvestRushReady: ctx.harvestRushReady,
-      harvestRushRemainingSec: Math.max(0, Number(ctx.harvestRushRemainingSec.toFixed(1))),
+      rushUnlocked: isKitchenRushUnlocked(saveData.skillLevels),
+      emberCharcoal: saveData.emberCharcoal,
+      charcoalRushDurationSec: getCharcoalRushDurationSec(effectiveStats.harvestRushLevel),
+      rushDisplayMaxSec: Math.max(0, Number(ctx.rushDisplayMaxSec.toFixed(2))),
+      rushStokeNonce: ctx.rushStokeNonce,
+      harvestRushReady: isKitchenRushUnlocked(saveData.skillLevels) && saveData.emberCharcoal >= 1,
+      harvestRushRemainingSec: Math.max(0, Number(ctx.harvestRushRemainingSec.toFixed(2))),
       pressureLidActive: ctx.pressureLidActive,
     },
     featureFlags: getFeatureFlags(),

@@ -1,4 +1,5 @@
 import {
+  EMBER_CHARCOAL_CONFIG,
   FIXED_TIMESTEP_SEC,
   MAX_FRAME_DELTA_SEC,
   MOVE_SPEED_MULT_MAX,
@@ -35,11 +36,13 @@ import {
   DEFAULT_DUNGEON_DIFFICULTY,
   type DungeonDifficulty,
   ENEMIES_BY_ID,
+  getCharcoalRushDurationSec,
   getCriticPermanentPriceBonus,
   getDailyFeaturedWeaponId,
   getWeaponDef,
   hasAnyRefinedWeapon,
   INGREDIENTS_BY_ID,
+  isKitchenRushUnlocked,
   type Locale,
   NEUTRAL_BLESSING_MODIFIERS,
   RECIPES_BY_ID,
@@ -184,8 +187,9 @@ export class GameEngine {
   private synergyToastTimerSec = 0;
   private synergyToastSeq = 0;
   private criticCelebrateTimerSec = 0;
-  private harvestRushReady = false;
   private harvestRushRemainingSec = 0;
+  private harvestRushDisplayMaxSec = 0;
+  private harvestRushStokeNonce = 0;
   private harvestRushSurgeSec = 0;
   private harvestRushEmberTimerSec = 0;
   private layerBanner: UiNoticeSnapshot | null = null;
@@ -436,10 +440,10 @@ export class GameEngine {
       syncUnlockedWeapons: (silent) => self.syncUnlockedWeapons(silent),
       creditGreenGems: (amt) => self.creditGreenGems(amt),
       creditSpiceBags: (amt) => self.creditSpiceBags(amt),
+      creditEmberCharcoal: (amt) => self.creditEmberCharcoal(amt),
       creditIngredient: (id, qty) => self.creditIngredient(id, qty),
       getLayerDamageMult: () => self.getLayerDamageMult(),
       getEffectiveKitchenSpeeds: (recipeId) => self.getEffectiveKitchenSpeeds(recipeId),
-      isHarvestRushReady: () => self.harvestRushReady,
       activateHarvestRush: () => self.activateHarvestRush(),
       invalidateDerivedCaches: (scope) => self.invalidateDerivedCaches(scope),
       getReunionFeastSnapshot: () => self.getReunionFeastSnapshot(),
@@ -755,8 +759,8 @@ export class GameEngine {
     this.uiNoticeTimerSec = 0;
     this.layerBanner = null;
     this.layerBannerTimerSec = 0;
-    this.harvestRushReady = false;
     this.harvestRushRemainingSec = 0;
+    this.harvestRushDisplayMaxSec = 0;
     this.harvestRushSurgeSec = 0;
     this.harvestRushEmberTimerSec = 0;
     this.cauldronSteamTimerSec = 0;
@@ -832,25 +836,17 @@ export class GameEngine {
         this.saveManager.markDirty();
       }
       if (target === 'title') {
-        this.harvestRushReady = false;
         this.harvestRushRemainingSec = 0;
+        this.harvestRushDisplayMaxSec = 0;
         this.harvestRushSurgeSec = 0;
         this.harvestRushEmberTimerSec = 0;
       }
       if (target === 'kitchen' && (prevScene === 'dungeon' || prevScene === 'result')) {
         this.cookingSystem.markReturnedFromDungeon(this.effectiveStats.vipMaxPerDayBonus);
         this.harvestRushRemainingSec = 0;
+        this.harvestRushDisplayMaxSec = 0;
         this.harvestRushSurgeSec = 0;
         this.harvestRushEmberTimerSec = 0;
-        const rushDurationSec = this.effectiveStats.harvestRushDurationSec;
-        if (rushDurationSec > 0) {
-          this.harvestRushReady = true;
-          this.showNotice(
-            `🔥 凯旋旺火已蓄能 (${rushDurationSec}s)！亲自烹煮首道菜或点击大锅下方按钮点燃`,
-          );
-        } else {
-          this.harvestRushReady = false;
-        }
         const feast = this.getReunionFeastSnapshot();
         if (feast.unlocked && !this.saveData.endingSeen) {
           this.showNotice(
@@ -1311,30 +1307,43 @@ export class GameEngine {
   }
 
   /**
-   * Consumes the armed post-dungeon Harvest Rush charge to ignite the cauldron
-   * (+50% cook speed for `effectiveStats.harvestRushDurationSec` seconds).
+   * Consumes 1 Ember Charcoal to ignite Kitchen Rush (2x cook speed) when inactive,
+   * or stokes active Rush with zero cooldown by adding `getCharcoalRushDurationSec(skillLevel)`.
    */
   activateHarvestRush(): boolean {
     if (this.sceneMachine.state !== 'kitchen') {
       return false;
     }
-    if (!this.harvestRushReady || this.harvestRushRemainingSec > 0) {
+    if (!isKitchenRushUnlocked(this.saveData.skillLevels)) {
       return false;
     }
-    const durationSec = this.effectiveStats.harvestRushDurationSec;
-    if (durationSec <= 0) {
-      this.harvestRushReady = false;
+    if (this.saveData.emberCharcoal < 1) {
       return false;
     }
 
-    this.harvestRushReady = false;
-    this.harvestRushRemainingSec = durationSec;
+    const addDurationSec = getCharcoalRushDurationSec(this.effectiveStats.harvestRushLevel);
+    this.saveData.emberCharcoal -= 1;
+    const wasActive = this.harvestRushRemainingSec > 0;
+    if (wasActive) {
+      this.harvestRushRemainingSec += addDurationSec;
+      this.harvestRushDisplayMaxSec = Math.max(
+        this.harvestRushDisplayMaxSec,
+        this.harvestRushRemainingSec,
+      );
+      this.harvestRushStokeNonce += 1;
+    } else {
+      this.harvestRushRemainingSec = addDurationSec;
+      this.harvestRushDisplayMaxSec = this.harvestRushRemainingSec;
+    }
     this.harvestRushSurgeSec = 0.75;
     this.harvestRushEmberTimerSec = 0.08;
     this.sound.play('upgrade');
-    this.renderer.camera.triggerShake(4.2, 0.22);
-    const cookPct = Math.round(SKILL_MECHANIC_CONSTANTS.harvestRushCookSpeedBonus * 100);
-    this.showNotice(`🔥 旺火模式开启 (${durationSec}s)！大锅烹煮 +${cookPct}%`);
+    this.renderer.camera.triggerShake(wasActive ? 3.2 : 4.2, 0.22);
+    this.showNotice(
+      wasActive
+        ? `🔥 添炭成功！旺火延长 +${addDurationSec}s（剩余 ${this.harvestRushRemainingSec.toFixed(1)}s）`
+        : `🔥 旺火模式开启 (${addDurationSec}s)！大锅烹煮 ×${EMBER_CHARCOAL_CONFIG.rushCookingSpeedMult}`,
+    );
 
     const cauldron = this.activeLayout.obstacles.find((o) => o.id === 'station_cauldron');
     if (cauldron) {
@@ -1400,12 +1409,13 @@ export class GameEngine {
       this.renderer.effects.spawnFloatingText({
         x: cx,
         y: cauldron.y - 16,
-        text: `🔥 旺火开启 (${durationSec}s)`,
+        text: wasActive ? `🔥 添炭 +${addDurationSec}s` : `🔥 旺火开启 (${addDurationSec}s)`,
         color: '#fde047',
         durationSec: 1.15,
       });
     }
 
+    this.saveManager.markDirty();
     this.markSnapshotDirty();
     this.flushSnapshotNow();
     return true;
@@ -1857,8 +1867,9 @@ export class GameEngine {
       playerDamageVignetteTimerSec: this.playerDamageVignetteTimerSec,
       activeWeaponUnlockId: this.activeWeaponUnlockId,
       criticCelebrateTimerSec: this.criticCelebrateTimerSec,
-      harvestRushReady: this.harvestRushReady,
       harvestRushRemainingSec: this.harvestRushRemainingSec,
+      rushDisplayMaxSec: this.harvestRushDisplayMaxSec,
+      rushStokeNonce: this.harvestRushStokeNonce,
       pressureLidActive: this.isPressureLidActive(),
       layerBanner: this.layerBanner,
       featuredRecipeId: this.featuredRecipeId,
@@ -2385,6 +2396,10 @@ export class GameEngine {
               this.creditIngredient(ingredientId, quantity);
             },
             onChestOpened: (chest) => {
+              if (chest.chestKind === 'ember_charcoal_chest') {
+                triggerHaptic(26, this.saveData.settings.hapticsEnabled);
+                return;
+              }
               this.creditGreenGems(chest.greenGems);
               if (this.cachedBlessingMods.treasureVaultChestTimeSec > 0) {
                 const addSec = this.cachedBlessingMods.treasureVaultChestTimeSec;
@@ -2431,6 +2446,9 @@ export class GameEngine {
             },
             onSpiceBagCollected: (qty) => {
               this.creditSpiceBags(qty);
+            },
+            onEmberCharcoalCollected: (qty) => {
+              this.creditEmberCharcoal(qty);
             },
             onScrollCollected: (recipeId) => {
               if (this.unlockRecipe(recipeId)) {
@@ -2676,7 +2694,10 @@ export class GameEngine {
       if (this.harvestRushRemainingSec > 0) {
         const prevWhole = Math.ceil(this.harvestRushRemainingSec);
         this.harvestRushRemainingSec = Math.max(0, this.harvestRushRemainingSec - dtSec);
-        if (Math.ceil(this.harvestRushRemainingSec) !== prevWhole) {
+        if (this.harvestRushRemainingSec <= 0) {
+          this.harvestRushDisplayMaxSec = 0;
+          this.markSnapshotDirty();
+        } else if (Math.ceil(this.harvestRushRemainingSec) !== prevWhole) {
           this.markSnapshotDirty();
         }
         this.harvestRushEmberTimerSec -= dtSec;
@@ -2759,9 +2780,6 @@ export class GameEngine {
           this.markSnapshotDirty();
         },
         onBeforePlayerCookStart: (recipeId) => {
-          if (this.harvestRushReady) {
-            this.activateHarvestRush();
-          }
           return this.getEffectiveKitchenSpeeds(recipeId).cookSpeedMult;
         },
         callbacks: {
@@ -3138,6 +3156,14 @@ export class GameEngine {
     this.markSnapshotDirty();
   }
 
+  private creditEmberCharcoal(amount: number): void {
+    if (amount <= 0) return;
+    this.saveData.emberCharcoal += amount;
+    this.runState.emberCharcoalGained += amount;
+    this.saveManager.markDirty();
+    this.markSnapshotDirty();
+  }
+
   private handleCookStarted(recipe: RecipeDef): void {
     this.kitchenController.handleCookStarted(recipe);
   }
@@ -3435,15 +3461,17 @@ export class GameEngine {
       cookBonus +=
         this.effectiveStats.pressureLidLevel * SKILL_MECHANIC_CONSTANTS.pressureLidBonusPerLevel;
     }
-    if (this.harvestRushRemainingSec > 0) {
-      cookBonus += SKILL_MECHANIC_CONSTANTS.harvestRushCookSpeedBonus;
-    }
     if (this.saveData.criticReputationDishesRemaining > 0) {
       cookBonus += 0.3;
       serveBonus += 0.3;
     }
+    const baseCookSpeedMult = this.effectiveStats.cookSpeedMult + cookBonus;
+    const cookSpeedMult =
+      this.harvestRushRemainingSec > 0
+        ? baseCookSpeedMult * EMBER_CHARCOAL_CONFIG.rushCookingSpeedMult
+        : baseCookSpeedMult;
     return {
-      cookSpeedMult: this.effectiveStats.cookSpeedMult + cookBonus,
+      cookSpeedMult,
       serveSpeedMult: this.effectiveStats.serveSpeedMult + serveBonus,
     };
   }
