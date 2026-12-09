@@ -754,7 +754,7 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     await expect(cauldronBtn).toBeVisible();
     await expect(cauldronBtn).toBeEnabled();
     await expect(cauldronBtn).toHaveAttribute('data-rush-state', 'ignite');
-    await expect(page.getByTestId('cauldron-charcoal-count')).toContainText('×2');
+    await expect(cauldronBtn).toHaveText('开启旺火');
     await expect(page.getByTestId('hud-harvest-rush-badge')).toHaveCount(0);
 
     // 1st click -> ignites Rush, switches in-place to Stoke state with 1 charcoal left
@@ -765,13 +765,12 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     await expect(cauldronBtn).toBeVisible();
     await expect(cauldronBtn).toBeEnabled();
     await expect(cauldronBtn).toHaveAttribute('data-rush-state', 'stoke');
-    await expect(cauldronBtn).toContainText('添炭');
-    await expect(page.getByTestId('cauldron-charcoal-count')).toContainText('×1');
+    await expect(cauldronBtn).toHaveText('添炭');
 
     // 2nd click -> stokes active Rush, consumes last charcoal, button disables while Rush continues
     await cauldronBtn.click();
     await expect(cauldronBtn).toBeDisabled();
-    await expect(page.getByTestId('cauldron-charcoal-count')).toContainText('×0');
+    await expect(cauldronBtn).toHaveText('添炭');
     await expect(page.getByTestId('hud-harvest-rush-badge')).toBeVisible();
 
     expect(pageErrors).toEqual([]);

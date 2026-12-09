@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CANVAS_HEIGHT, CANVAS_WIDTH, KITCHEN_ARENA_SIZE } from '@/config/constants';
-import { type BiomeId, CORE_SPRITES, type ControlMode, type DungeonDifficulty, t } from '@/data';
+import { type BiomeId, type ControlMode, type DungeonDifficulty, t } from '@/data';
 import { isDebugModeEnabled } from '@/debug/debugGate';
 import {
   crashReporter,
@@ -417,7 +417,7 @@ export function App() {
   const cauldronScreenX =
     KITCHEN_CAULDRON_ANCHOR.x - (KITCHEN_ARENA_SIZE.width - logicalViewport.width) / 2;
   const cauldronScreenY =
-    KITCHEN_CAULDRON_ANCHOR.bottomY + 10 - (KITCHEN_ARENA_SIZE.height - logicalViewport.height) / 2;
+    KITCHEN_CAULDRON_ANCHOR.bottomY + 30 - (KITCHEN_ARENA_SIZE.height - logicalViewport.height) / 2;
   const cauldronBtnLeftPct = (cauldronScreenX / logicalViewport.width) * 100;
   const cauldronBtnTopPct = (cauldronScreenY / logicalViewport.height) * 100;
 
@@ -476,10 +476,10 @@ export function App() {
                     ? `${t(locale, 'rush_stoke_btn')} +${fmtCharcoalSec}s (${t(locale, 'rush_active_tooltip')})`
                     : `${t(locale, 'rush_ignite_btn')} +${fmtCharcoalSec}s (${t(locale, 'rush_active_tooltip')})`
               }
-              className={`pointer-events-auto flex items-center gap-1 whitespace-nowrap rounded-full border-2 font-black transition ${
+              className={`pointer-events-auto flex items-center justify-center whitespace-nowrap rounded-full border-2 font-black transition ${
                 viewport.isCompactLandscape
-                  ? 'px-2 py-0.5 text-[11px]'
-                  : 'px-3 py-1 text-xs sm:text-sm'
+                  ? 'px-2.5 py-0.5 text-[11px]'
+                  : 'px-3.5 py-1 text-xs sm:text-sm'
               } ${
                 !hasEmberCharcoal
                   ? 'cursor-not-allowed border-stone-500/75 bg-stone-800/85 text-stone-300 opacity-75 grayscale'
@@ -488,30 +488,7 @@ export function App() {
                     : 'border-amber-300 bg-gradient-to-b from-orange-500 via-orange-600 to-amber-700 text-amber-50 shadow-[0_0_16px_rgba(251,146,60,0.75),0_4px_10px_rgba(0,0,0,0.45)] hover:brightness-110 active:scale-95'
               }`}
             >
-              <img
-                src={CORE_SPRITES.emberCharcoal}
-                alt=""
-                className={
-                  viewport.isCompactLandscape
-                    ? 'h-3.5 w-3.5 shrink-0 object-contain'
-                    : 'h-4 w-4 shrink-0 object-contain'
-                }
-              />
-              <span>
-                {isRushActive
-                  ? `🔥 ${t(locale, 'rush_stoke_btn')} +${fmtCharcoalSec}s`
-                  : viewport.isCompactLandscape
-                    ? `🔥 +${fmtCharcoalSec}s`
-                    : `🔥 ${t(locale, 'rush_ignite_btn')} +${fmtCharcoalSec}s`}
-              </span>
-              <span
-                data-testid="cauldron-charcoal-count"
-                className={`rounded-full px-1.5 py-px font-mono text-[10px] tabular-nums ${
-                  hasEmberCharcoal ? 'bg-black/35 text-amber-200' : 'bg-black/40 text-stone-400'
-                }`}
-              >
-                ×{snapshot.cooking.emberCharcoal}
-              </span>
+              {isRushActive ? t(locale, 'rush_stoke_btn') : t(locale, 'rush_ignite_btn')}
             </button>
           </div>
         )}
