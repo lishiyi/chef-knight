@@ -323,20 +323,19 @@ describe('BGM Beat Config, Duration-Budget LRU, Room Acoustics & Kitchen Breathi
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('runs Kitchen breathing cycle with ambient bed only in kitchen mode and cleans up timers on scene change, muffle, suspend, and dispose', () => {
+  it('keeps Kitchen BGM looping seamlessly without breathing volume dip or ambient bed interruption', () => {
     vi.useFakeTimers();
     vi.spyOn(Math, 'random').mockReturnValue(0.2);
     const { player, mockNodes, playTone, playNoiseBurst } = createMockBgmHarness();
 
-    // Title & Result must NOT start Kitchen breathing timers
+    // Title, Result & Kitchen modes must NOT schedule breathing dip timers
     player.setSceneMusic('title');
     expect(vi.getTimerCount()).toBe(0);
     player.setSceneMusic('result');
     expect(vi.getTimerCount()).toBe(0);
 
-    // Kitchen mode schedules breathing cycle
     player.setSceneMusic('kitchen');
-    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    expect(vi.getTimerCount()).toBe(0);
     expect(player.isKitchenBreathingActive()).toBe(false);
 
     const cyclesBeforePause =
@@ -346,38 +345,25 @@ describe('BGM Beat Config, Duration-Budget LRU, Room Acoustics & Kitchen Breathi
     const waitBeforeBreathMs = Math.round(
       BGM_TRACKS.kitchen.loopDurationSec * cyclesBeforePause * 1000,
     );
-    vi.advanceTimersByTime(waitBeforeBreathMs + 50);
+    vi.advanceTimersByTime(waitBeforeBreathMs + 5000);
 
-    // Now inside breathing interlude: bgmBreathGain dips and ambient bed ticks fire
-    expect(player.isKitchenBreathingActive()).toBe(true);
-    expect(mockNodes.bgmBreathGain.gain.value).toBeCloseTo(
-      KITCHEN_BREATHING_CONFIG.dipTargetGain,
-      4,
-    );
-    expect(playTone).toHaveBeenCalled();
-    expect(playNoiseBurst).toHaveBeenCalled();
-
-    // Advance through fadeOut + hold -> breathing ends and gain restores to 1.0
-    const interludeMs = Math.round(
-      (KITCHEN_BREATHING_CONFIG.fadeOutSec + KITCHEN_BREATHING_CONFIG.holdSec) * 1000,
-    );
-    vi.advanceTimersByTime(interludeMs + 50);
+    // Kitchen BGM stays at full volume (1.0) across loop boundaries with no dip or ambient bed
     expect(player.isKitchenBreathingActive()).toBe(false);
     expect(mockNodes.bgmBreathGain.gain.value).toBeCloseTo(1, 4);
+    expect(playTone).not.toHaveBeenCalled();
+    expect(playNoiseBurst).not.toHaveBeenCalled();
 
-    // Muffling pauses breathing timers cleanly
+    // Muffle, suspend/resume, and scene switches leave zero leaked breathing timers
     player.setBgmMuffled(true);
     expect(vi.getTimerCount()).toBe(0);
     player.setBgmMuffled(false);
-    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    expect(vi.getTimerCount()).toBe(0);
 
-    // Suspending context cancels breathing timers cleanly
     player.onContextSuspended();
     expect(vi.getTimerCount()).toBe(0);
     player.onContextResumed(12);
-    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    expect(vi.getTimerCount()).toBe(0);
 
-    // Switching to dungeon cancels Kitchen breathing timers cleanly
     player.setSceneMusic('dungeon', 'fungal_foyer');
     expect(player.isKitchenBreathingActive()).toBe(false);
     expect(vi.getTimerCount()).toBe(0);

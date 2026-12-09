@@ -84,6 +84,7 @@ export const MENU_BGM_FOCUS_PROFILE = {
 } as const;
 
 export const KITCHEN_BREATHING_CONFIG = {
+  enabled: false,
   shortLoopCyclesBeforePause: 2,
   longLoopThresholdSec: 45,
   longLoopCyclesBeforePause: 1,
@@ -1168,6 +1169,7 @@ export class BgmPlayer {
 
   private canRunKitchenBreathing(): boolean {
     return (
+      KITCHEN_BREATHING_CONFIG.enabled &&
       this.bgmMode === 'kitchen' &&
       !this.bgmMuffled &&
       this.host.isPlaybackEnabled() &&
