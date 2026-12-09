@@ -683,7 +683,7 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     expect(consoleErrors).toEqual([]);
   });
 
-  test('unlocks Triumphant Wok Flame skill, shows cauldron button after dungeon return, and activates Harvest Rush on click', async ({
+  test('unlocks Blazing Rush Hearth + Ember Charcoal Mastery, gates cauldron button on charcoal fuel, and activates Rush on click', async ({
     page,
   }) => {
     test.setTimeout(60_000);
@@ -698,12 +698,17 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     await page.getByTestId('title-enter-btn').click();
     await page.getByTestId('intro-comic-start-btn').click();
 
-    // Grant currencies via debug panel and purchase bottom_high_heat + bottom_harvest_rush Lv1
-    await page.keyboard.press('Backquote');
-    await expect(page.getByTestId('debug-panel')).toBeVisible();
-    await page.getByTestId('debug-grant-10b-gold').click();
-    await page.getByRole('button', { name: /\+10 绿宝石/ }).click();
-    await page.keyboard.press('Backquote');
+    // Seed currencies via localStorage save (0 emberCharcoal) and reload into Kitchen
+    await page.evaluate(() => {
+      const raw = window.localStorage.getItem('chef_knight_save_v1');
+      if (!raw) return;
+      const save = JSON.parse(raw) as Record<string, unknown>;
+      save.currencies = { gold: 50_000, greenGems: 50, redGems: 10 };
+      save.emberCharcoal = 0;
+      window.localStorage.setItem('chef_knight_save_v1', JSON.stringify(save));
+    });
+    await page.reload();
+    await page.getByTestId('title-enter-btn').click();
 
     await page.getByTestId('hud-skill-tree-btn').click();
     await expect(page.getByTestId('skill-tree-modal')).toBeVisible();
@@ -712,27 +717,40 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
 
     await page.getByTestId('skill-node-bottom_high_heat').click();
     await page.getByTestId('skill-inspector-upgrade-btn').click();
+    await page.getByTestId('skill-node-rush_hearth_unlock').click();
+    await page.getByTestId('skill-inspector-upgrade-btn').click();
     await page.getByTestId('skill-node-bottom_harvest_rush').click();
     await page.getByTestId('skill-inspector-upgrade-btn').click();
     await page.getByTestId('skill-tree-close-btn').click();
 
-    // Not armed before returning from a dungeon run
+    // With 0 Ember Charcoal, cauldron Rush button is hidden (even after returning from a dungeon run)
     await expect(page.getByTestId('cauldron-harvest-rush-btn')).toHaveCount(0);
     await expect(page.getByTestId('hud-harvest-rush-badge')).toHaveCount(0);
 
-    // Enter dungeon and return to kitchen -> Harvest Rush is armed (button below cauldron), NOT auto-started
     await page.keyboard.press('Backquote');
     await page.getByTestId('debug-biome-fungal_foyer').click();
     await page.getByRole('button', { name: '⏹ 立即超时结算' }).click();
     await page.keyboard.press('Backquote');
     await expect(page.getByTestId('result-screen')).toBeVisible();
     await page.getByRole('button', { name: /返回厨房/ }).click();
+    await expect(page.getByTestId('cauldron-harvest-rush-btn')).toHaveCount(0);
+
+    // Grant 1 Ember Charcoal in save and reload -> cauldron button appears, click ignites Rush
+    await page.evaluate(() => {
+      const raw = window.localStorage.getItem('chef_knight_save_v1');
+      if (!raw) return;
+      const save = JSON.parse(raw) as Record<string, unknown>;
+      save.emberCharcoal = 1;
+      window.localStorage.setItem('chef_knight_save_v1', JSON.stringify(save));
+    });
+    await page.reload();
+    await page.getByTestId('title-enter-btn').click();
 
     const cauldronBtn = page.getByTestId('cauldron-harvest-rush-btn');
     await expect(cauldronBtn).toBeVisible();
     await expect(page.getByTestId('hud-harvest-rush-badge')).toHaveCount(0);
 
-    // Click cauldron button -> button hides and HUD Harvest Rush countdown badge appears
+    // Click cauldron button -> consumes 1 charcoal, button hides, and HUD Rush countdown badge appears
     await cauldronBtn.click();
     await expect(cauldronBtn).toHaveCount(0);
     await expect(page.getByTestId('hud-harvest-rush-badge')).toBeVisible();
