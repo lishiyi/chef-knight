@@ -569,48 +569,64 @@ export class KitchenRenderer {
       const quality = this.h.getGraphicsQuality();
       const isLow = quality === 'low';
       const surge = Math.max(0, Math.min(1, kitchen.harvestRushSurge ?? 0));
-      const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 9.0);
+      const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 9.2);
+      const fastFlicker = 0.5 + 0.5 * Math.sin(elapsedSec * 16.5);
       const hearthY = cauldron.y + cauldron.height - 6;
-      const heightBoost = 1 + surge * 0.35;
+      const heightBoost = 1 + surge * 0.46;
 
-      // 0a) Single compact hearth glow pool
+      // 0a) Vibrant compact hearth glow pool
       const fireGlow = this.h.getGlowSprite('251,146,60');
       if (fireGlow) {
         ctx.save();
         if (!isLow) {
           ctx.globalCompositeOperation = 'lighter';
         }
-        ctx.globalAlpha = Math.min(0.65, 0.36 + pulse * 0.1 + surge * 0.18);
-        const glowW = cauldron.width * (1.35 + pulse * 0.08 + surge * 0.2);
-        const glowH = 82 + pulse * 10 + surge * 18;
+        ctx.globalAlpha = Math.min(0.76, 0.42 + pulse * 0.14 + surge * 0.22);
+        const glowW = cauldron.width * (1.52 + pulse * 0.1 + surge * 0.28);
+        const glowH = 98 + pulse * 14 + surge * 26;
         ctx.drawImage(
           fireGlow,
           cx - glowW / 2,
-          cauldron.y + cauldron.height - glowH * 0.65,
+          cauldron.y + cauldron.height - glowH * 0.66,
           glowW,
           glowH,
         );
         ctx.restore();
       }
 
-      // 0b) Single pulsing fiery heat ring on the stone floor beneath the hearth
+      // 0b) Crisp double pulsing fiery heat ring on the stone floor beneath the hearth
       ctx.save();
-      ctx.strokeStyle = `rgba(249, 115, 22, ${(0.48 + pulse * 0.2 + surge * 0.16).toFixed(2)})`;
-      ctx.lineWidth = 2.6 + surge * 1.1;
+      ctx.strokeStyle = `rgba(249, 115, 22, ${(0.56 + pulse * 0.22 + surge * 0.18).toFixed(2)})`;
+      ctx.lineWidth = 3.0 + surge * 1.3;
       ctx.beginPath();
       ctx.ellipse(
         cx,
         hearthY + 1,
-        cauldron.width * (0.44 + surge * 0.05) + pulse * 3.5,
-        12 + pulse * 2 + surge * 2,
+        cauldron.width * (0.46 + surge * 0.06) + pulse * 4.2,
+        13 + pulse * 2.2 + surge * 2.5,
         0,
         0,
         Math.PI * 2,
       );
       ctx.stroke();
+      if (!isLow) {
+        ctx.strokeStyle = `rgba(254, 240, 138, ${(0.46 + fastFlicker * 0.24).toFixed(2)})`;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.ellipse(
+          cx,
+          hearthY,
+          cauldron.width * 0.34 + fastFlicker * 2.8,
+          8.5 + fastFlicker * 1.4,
+          0,
+          0,
+          Math.PI * 2,
+        );
+        ctx.stroke();
+      }
       ctx.restore();
 
-      // 0c) Compact licking flame tongues in normal source-over blending (5x2 on medium/high, 3x1 on low)
+      // 0c) Vibrant licking flame tongues in fast source-over quadratic curves (5x2 + 3 bright core on medium/high, 3x1 on low)
       const flameSpecs: readonly {
         offsetX: number;
         baseOffsetY: number;
@@ -624,76 +640,110 @@ export class KitchenRenderer {
             {
               offsetX: -0.36,
               baseOffsetY: -3,
-              w: 28,
-              h: 52,
+              w: 30,
+              h: 58,
               freq: 11.2,
               phase: 0.4,
-              outwardLean: -7,
+              outwardLean: -8,
             },
-            { offsetX: 0, baseOffsetY: 2, w: 30, h: 34, freq: 12.6, phase: 4.1, outwardLean: 0 },
+            { offsetX: 0, baseOffsetY: 2, w: 32, h: 38, freq: 12.6, phase: 4.1, outwardLean: 0 },
             {
               offsetX: 0.36,
               baseOffsetY: -3,
-              w: 28,
-              h: 52,
+              w: 30,
+              h: 58,
               freq: 11.6,
               phase: 3.3,
-              outwardLean: 7,
+              outwardLean: 8,
             },
           ]
         : [
             {
-              offsetX: -0.43,
-              baseOffsetY: -5,
-              w: 27,
-              h: 60,
+              offsetX: -0.44,
+              baseOffsetY: -6,
+              w: 30,
+              h: 68,
               freq: 11.2,
               phase: 0.4,
-              outwardLean: -9,
+              outwardLean: -10,
             },
             {
-              offsetX: -0.24,
-              baseOffsetY: 0,
-              w: 27,
-              h: 42,
+              offsetX: -0.25,
+              baseOffsetY: -1,
+              w: 30,
+              h: 48,
               freq: 13.8,
               phase: 2.1,
-              outwardLean: -4,
+              outwardLean: -5,
             },
-            { offsetX: 0, baseOffsetY: 2, w: 29, h: 34, freq: 12.6, phase: 4.1, outwardLean: 0 },
-            { offsetX: 0.24, baseOffsetY: 0, w: 27, h: 42, freq: 14.2, phase: 5.0, outwardLean: 4 },
+            { offsetX: 0, baseOffsetY: 2, w: 32, h: 38, freq: 12.6, phase: 4.1, outwardLean: 0 },
             {
-              offsetX: 0.43,
-              baseOffsetY: -5,
-              w: 27,
-              h: 60,
+              offsetX: 0.25,
+              baseOffsetY: -1,
+              w: 30,
+              h: 48,
+              freq: 14.2,
+              phase: 5.0,
+              outwardLean: 5,
+            },
+            {
+              offsetX: 0.44,
+              baseOffsetY: -6,
+              w: 30,
+              h: 68,
               freq: 11.6,
               phase: 3.3,
-              outwardLean: 9,
+              outwardLean: 10,
             },
           ];
 
-      // Pass 1: Outer orange-red flames
+      // Pass 1: Outer vivid orange-red flames
       for (const spec of flameSpecs) {
         const wave = Math.sin(elapsedSec * spec.freq + spec.phase);
         const wave2 = Math.cos(elapsedSec * (spec.freq * 0.63) + spec.phase * 1.4);
         const fx = cx + spec.offsetX * cauldron.width;
         const fy = hearthY + spec.baseOffsetY;
-        const fh = spec.h * (0.86 + 0.22 * (0.5 + 0.5 * wave)) * heightBoost;
-        const fw = spec.w * (0.92 + 0.12 * (0.5 + 0.5 * wave2)) * (1 + surge * 0.14);
-        const lean = spec.outwardLean + wave2 * 5.5;
-        this.drawFlameTongue(ctx, fx, fy, fw, fh, lean, 'rgba(234, 88, 12, 0.88)');
+        const fh = spec.h * (0.86 + 0.24 * (0.5 + 0.5 * wave)) * heightBoost;
+        const fw = spec.w * (0.92 + 0.14 * (0.5 + 0.5 * wave2)) * (1 + surge * 0.16);
+        const lean = spec.outwardLean + wave2 * 6;
+        this.drawFlameTongue(ctx, fx, fy, fw, fh, lean, 'rgba(234, 88, 12, 0.92)');
       }
-      // Pass 2: Inner bright golden-amber core (skipped on low quality)
+      // Pass 2: Inner bright golden-amber flames + hot white-yellow hearth core (skipped on low)
       if (!isLow) {
         for (const spec of flameSpecs) {
-          const wave = Math.sin(elapsedSec * (spec.freq * 1.25) + spec.phase + 1.2);
-          const fx = cx + spec.offsetX * cauldron.width * 0.92;
+          const wave = Math.sin(elapsedSec * (spec.freq * 1.24) + spec.phase + 1.1);
+          const fx = cx + spec.offsetX * cauldron.width * 0.94;
           const fy = hearthY + spec.baseOffsetY + 2;
-          const fh = spec.h * 0.52 * (0.82 + 0.26 * (0.5 + 0.5 * wave)) * (1 + surge * 0.28);
-          const fw = spec.w * 0.54;
-          const lean = spec.outwardLean * 0.5 + wave * 3.5;
-          this.drawFlameTongue(ctx, fx, fy, fw, fh, lean, 'rgba(254, 240, 138, 0.86)');
+          const fh = spec.h * 0.62 * (0.82 + 0.26 * (0.5 + 0.5 * wave)) * (1 + surge * 0.34);
+          const fw = spec.w * 0.62;
+          const lean = spec.outwardLean * 0.55 + wave * 4;
+          this.drawFlameTongue(ctx, fx, fy, fw, fh, lean, 'rgba(251, 191, 36, 0.90)');
+        }
+        // 3 compact incandescent white-yellow core tongues
+        for (let i = 1; i <= 3; i += 1) {
+          const spec = flameSpecs[i]!;
+          const wave = Math.sin(elapsedSec * (spec.freq * 1.4) + spec.phase + 2.0);
+          const fx = cx + spec.offsetX * cauldron.width * 0.86;
+          const fy = hearthY + spec.baseOffsetY + 3;
+          const fh = spec.h * 0.36 * (0.84 + 0.26 * (0.5 + 0.5 * wave)) * (1 + surge * 0.3);
+          this.drawFlameTongue(
+            ctx,
+            fx,
+            fy,
+            spec.w * 0.36,
+            fh,
+            wave * 2.5,
+            'rgba(254, 249, 195, 0.92)',
+          );
+        }
+        // Subtle rolling-boil shimmer at the cauldron mouth rim
+        if (fireGlow) {
+          ctx.save();
+          ctx.globalAlpha = 0.26 + pulse * 0.1 + surge * 0.14;
+          const rimW = cauldron.width * (0.76 + pulse * 0.05);
+          const rimH = 24 + pulse * 5;
+          ctx.drawImage(fireGlow, cx - rimW / 2, cauldron.y + 12, rimW, rimH);
+          ctx.restore();
         }
       }
     }
@@ -1317,20 +1367,20 @@ export class KitchenRenderer {
       [0.405, 0.37],
       [0.88, 0.37],
     ];
-    const torchEmberCount = 3;
+    const torchEmberCount = rushActive ? 4 : 3;
     for (let t = 0; t < torches.length; t += 1) {
       const [nx, ny] = torches[t]!;
       const tx = w * nx;
       const ty = h * ny;
       for (let k = 0; k < torchEmberCount; k += 1) {
         const cycle =
-          (elapsedSec * (rushActive ? 0.68 : 0.52) + t * 0.31 + k / torchEmberCount) % 1;
-        const ex = tx + Math.sin(elapsedSec * 2.8 + t * 3 + k * 2) * (rushActive ? 10 : 8);
-        const ey = ty - cycle * (rushActive ? 52 : 42);
-        ctx.globalAlpha = Math.sin(cycle * Math.PI) * (rushActive ? 0.82 : 0.72);
+          (elapsedSec * (rushActive ? 0.72 : 0.52) + t * 0.31 + k / torchEmberCount) % 1;
+        const ex = tx + Math.sin(elapsedSec * 2.8 + t * 3 + k * 2) * (rushActive ? 11 : 8);
+        const ey = ty - cycle * (rushActive ? 56 : 42);
+        ctx.globalAlpha = Math.sin(cycle * Math.PI) * (rushActive ? 0.88 : 0.72);
         ctx.fillStyle = k % 2 === 0 ? '#fef08a' : '#fb923c';
         ctx.beginPath();
-        ctx.arc(ex, ey, (rushActive ? 2.1 : 1.8) - cycle * 0.9, 0, Math.PI * 2);
+        ctx.arc(ex, ey, (rushActive ? 2.2 : 1.8) - cycle * 0.9, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -1340,16 +1390,16 @@ export class KitchenRenderer {
     if (cauldron) {
       const cx = cauldron.x + cauldron.width * 0.5;
       const cy = cauldron.y + 18;
-      const wispCount = rushActive || kitchen.isCooking ? 5 : 3;
-      const wispSpeed = rushActive ? 0.82 : kitchen.isCooking ? 0.58 : 0.34;
+      const wispCount = rushActive ? 6 : kitchen.isCooking ? 5 : 3;
+      const wispSpeed = rushActive ? 0.86 : kitchen.isCooking ? 0.58 : 0.34;
       for (let i = 0; i < wispCount; i += 1) {
         const cycle = (elapsedSec * wispSpeed + i / wispCount) % 1;
         const wx =
-          cx + Math.sin(elapsedSec * (rushActive ? 3.0 : 2.1) + i * 1.9) * (rushActive ? 20 : 14);
-        const wy = cy - cycle * (rushActive ? 74 : 56);
-        const wr = (rushActive ? 6 : 5) + cycle * (rushActive ? 10 : 9);
+          cx + Math.sin(elapsedSec * (rushActive ? 3.1 : 2.1) + i * 1.9) * (rushActive ? 22 : 14);
+        const wy = cy - cycle * (rushActive ? 78 : 56);
+        const wr = (rushActive ? 6.4 : 5) + cycle * (rushActive ? 11 : 9);
         ctx.globalAlpha =
-          Math.sin(cycle * Math.PI) * (rushActive ? 0.28 : kitchen.isCooking ? 0.24 : 0.14);
+          Math.sin(cycle * Math.PI) * (rushActive ? 0.34 : kitchen.isCooking ? 0.24 : 0.14);
         ctx.fillStyle = rushActive ? (i % 2 === 0 ? '#fde68a' : '#fed7aa') : '#fef3c7';
         ctx.beginPath();
         ctx.arc(wx, wy, wr, 0, Math.PI * 2);
@@ -1357,21 +1407,21 @@ export class KitchenRenderer {
       }
       if (rushActive) {
         const hearthY = cauldron.y + cauldron.height - 12;
-        const emberCount = this.h.getGraphicsQuality() === 'high' ? 8 : 5;
+        const emberCount = this.h.getGraphicsQuality() === 'high' ? 12 : 8;
         for (let k = 0; k < emberCount; k += 1) {
-          const speed = 0.85 + (k % 3) * 0.22 + rushSurge * 0.25;
+          const speed = 0.88 + (k % 3) * 0.22 + rushSurge * 0.3;
           const cycle = (elapsedSec * speed + k / emberCount) % 1;
           const normSpread = ((k * 0.6180339) % 1) * 2 - 1;
-          const spread = normSpread * (cauldron.width * 0.5);
-          const sway = Math.sin(elapsedSec * (4.2 + (k % 3) * 1.2) + k * 2.1) * (8 + cycle * 8);
+          const spread = normSpread * (cauldron.width * 0.52);
+          const sway = Math.sin(elapsedSec * (4.3 + (k % 3) * 1.2) + k * 2.1) * (9 + cycle * 9);
           const ex = cx + spread + sway;
-          const riseDist = cauldron.height * (1.2 + (k % 3) * 0.16 + rushSurge * 0.25);
+          const riseDist = cauldron.height * (1.26 + (k % 3) * 0.18 + rushSurge * 0.3);
           const ey = hearthY - cycle * riseDist;
-          const r = (3.1 - (k % 3) * 0.5) * (1 - cycle * 0.55);
-          ctx.globalAlpha = Math.sin(cycle * Math.PI) * (0.82 + rushSurge * 0.14);
-          ctx.fillStyle = k % 3 === 0 ? '#fef08a' : k % 3 === 1 ? '#fb923c' : '#f97316';
+          const r = (3.4 - (k % 3) * 0.5) * (1 - cycle * 0.52);
+          ctx.globalAlpha = Math.sin(cycle * Math.PI) * (0.88 + rushSurge * 0.12);
+          ctx.fillStyle = k % 3 === 0 ? '#fef9c3' : k % 3 === 1 ? '#fb923c' : '#f97316';
           ctx.beginPath();
-          ctx.arc(ex, ey, Math.max(0.8, r), 0, Math.PI * 2);
+          ctx.arc(ex, ey, Math.max(0.9, r), 0, Math.PI * 2);
           ctx.fill();
         }
       }

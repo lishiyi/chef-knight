@@ -1375,18 +1375,18 @@ export class GameEngine {
       this.harvestRushDisplayMaxSec = this.harvestRushRemainingSec;
     }
     const prevSurgeSec = this.harvestRushSurgeSec;
-    this.harvestRushSurgeSec = wasActive ? 0.42 : 0.6;
-    this.harvestRushEmberTimerSec = 0.25;
+    this.harvestRushSurgeSec = wasActive ? 0.48 : 0.68;
+    this.harvestRushEmberTimerSec = 0.2;
     if (wasActive) {
       this.sound.play('ember_stoke');
     } else {
       this.sound.play('upgrade');
       this.sound.play('ember_stoke', { pitchScale: 0.92 });
     }
-    // Skip redundant camera shake & burst particles when rapidly stoking within ~0.22s
-    const spawnBurstVfx = !wasActive || prevSurgeSec <= 0.2;
+    // Skip redundant camera shake & burst particles when rapidly stoking within ~0.24s
+    const spawnBurstVfx = !wasActive || prevSurgeSec <= 0.24;
     if (spawnBurstVfx) {
-      this.renderer.camera.triggerShake(wasActive ? 2.0 : 3.2, 0.18);
+      this.renderer.camera.triggerShake(wasActive ? 2.6 : 3.6, 0.2);
     }
     this.showNotice(
       wasActive
@@ -1403,8 +1403,8 @@ export class GameEngine {
           x: cx,
           y: hearthY,
           color: '#f97316',
-          size: wasActive ? 46 : 62,
-          lifeSec: wasActive ? 0.24 : 0.3,
+          size: wasActive ? 54 : 72,
+          lifeSec: wasActive ? 0.26 : 0.34,
           shape: 'ring',
           additive: true,
         });
@@ -1412,11 +1412,23 @@ export class GameEngine {
           x: cx,
           y: hearthY,
           color: '#f97316',
-          count: wasActive ? 5 : 10,
-          speed: wasActive ? 125 : 150,
-          size: 4.4,
-          lifeSec: 0.48,
-          gravity: -210,
+          count: wasActive ? 8 : 14,
+          speed: wasActive ? 135 : 160,
+          size: 4.8,
+          lifeSec: 0.54,
+          gravity: -215,
+          shape: 'spark',
+          additive: true,
+        });
+        this.renderer.effects.spawnBurst({
+          x: cx,
+          y: hearthY - 4,
+          color: '#fef08a',
+          count: wasActive ? 4 : 6,
+          speed: wasActive ? 105 : 125,
+          size: 3.4,
+          lifeSec: 0.44,
+          gravity: -245,
           shape: 'spark',
           additive: true,
         });
@@ -2725,7 +2737,7 @@ export class GameEngine {
         }
         this.harvestRushEmberTimerSec -= dtSec;
         if (this.harvestRushEmberTimerSec <= 0) {
-          this.harvestRushEmberTimerSec = 0.38;
+          this.harvestRushEmberTimerSec = 0.26;
           const cauldron = this.activeLayout.obstacles.find((o) => o.id === 'station_cauldron');
           if (cauldron) {
             const spreadX = (Math.random() - 0.5) * cauldron.width * 0.72;
