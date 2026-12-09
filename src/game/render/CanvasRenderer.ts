@@ -875,19 +875,13 @@ export class CanvasRenderer {
       bctx.scale(scaleBucket, scaleBucket);
       bctx.drawImage(bgImg, 0, 0, width, height);
 
-      // Bake kitchen warm brightness lift & horizon ambient occlusion shadow once (zero per-frame cost)
+      // Bake kitchen horizon ambient occlusion shadow once instead of allocating a gradient every frame
       if (sceneId === 'kitchen') {
-        bctx.save();
-        bctx.globalCompositeOperation = 'screen';
-        bctx.fillStyle = 'rgba(255, 228, 190, 0.14)';
-        bctx.fillRect(0, 0, width, height);
-        bctx.restore();
-
         const wallSeamY = Math.round(height * 0.65);
         const aoGrad = bctx.createLinearGradient(0, wallSeamY - 12, 0, wallSeamY + 34);
         aoGrad.addColorStop(0, 'rgba(10, 7, 12, 0)');
-        aoGrad.addColorStop(0.32, 'rgba(10, 7, 12, 0.36)');
-        aoGrad.addColorStop(0.62, 'rgba(10, 7, 12, 0.16)');
+        aoGrad.addColorStop(0.32, 'rgba(10, 7, 12, 0.56)');
+        aoGrad.addColorStop(0.62, 'rgba(10, 7, 12, 0.28)');
         aoGrad.addColorStop(1, 'rgba(10, 7, 12, 0)');
         bctx.fillStyle = aoGrad;
         bctx.fillRect(0, wallSeamY - 12, width, 46);
@@ -974,8 +968,8 @@ export class CanvasRenderer {
         const flicker =
           Math.sin(elapsedSec * 7.3 + i * 2.1) * 0.06 +
           Math.sin(elapsedSec * 16.7 + i * 1.3) * 0.03;
-        const torchRadius = (isHigh ? 155 : 122) * (rushActive ? 1.14 + rushSurge * 0.1 : 1);
-        const torchAlpha = 0.32 + flicker + (rushActive ? 0.08 + rushSurge * 0.07 : 0);
+        const torchRadius = (isHigh ? 145 : 115) * (rushActive ? 1.18 + rushSurge * 0.1 : 1);
+        const torchAlpha = 0.26 + flicker + (rushActive ? 0.12 + rushSurge * 0.08 : 0);
         this.drawGlowAt(
           ctx,
           '255,168,76',
@@ -1004,7 +998,7 @@ export class CanvasRenderer {
           );
         } else {
           const f = Math.sin(elapsedSec * 9.1) * 0.05;
-          this.drawGlowAt(ctx, '251,146,60', cx, cy, 165, 0.28 + cookingBoost + f);
+          this.drawGlowAt(ctx, '251,146,60', cx, cy, 155, 0.24 + cookingBoost + f);
         }
       }
       const arch = layout.interactables.find((z) => z.kind === 'dungeon_portal');
@@ -1081,25 +1075,19 @@ export class CanvasRenderer {
           const cy = this.viewHeight * 0.5;
           const outerR = Math.hypot(cx, cy);
           if (isKitchenRush) {
-            // Warm fiery edge glow cached once (replaces dark vignette at zero extra per-frame cost)
-            const rushGrad = vctx.createRadialGradient(cx, cy, outerR * 0.44, cx, cy, outerR);
-            rushGrad.addColorStop(0, 'rgba(255, 224, 160, 0.04)');
-            rushGrad.addColorStop(0.72, 'rgba(251, 146, 60, 0.08)');
-            rushGrad.addColorStop(1, 'rgba(234, 88, 12, 0.20)');
+            // Warm whole-kitchen brightening wash + fiery amber edge glow cached once (zero extra draw cost)
+            const rushGrad = vctx.createRadialGradient(cx, cy, outerR * 0.38, cx, cy, outerR);
+            rushGrad.addColorStop(0, 'rgba(255, 240, 200, 0.14)');
+            rushGrad.addColorStop(0.68, 'rgba(255, 214, 140, 0.16)');
+            rushGrad.addColorStop(1, 'rgba(249, 115, 22, 0.22)');
             vctx.fillStyle = rushGrad;
             vctx.fillRect(0, 0, this.viewWidth, this.viewHeight);
           } else {
             const edgeAlpha =
-              this.graphicsQuality === 'low'
-                ? scene === 'kitchen'
-                  ? 0.12
-                  : 0.22
-                : scene === 'kitchen'
-                  ? 0.18
-                  : 0.4;
-            const vGrad = vctx.createRadialGradient(cx, cy, outerR * 0.5, cx, cy, outerR);
+              this.graphicsQuality === 'low' ? 0.22 : scene === 'kitchen' ? 0.34 : 0.4;
+            const vGrad = vctx.createRadialGradient(cx, cy, outerR * 0.48, cx, cy, outerR);
             vGrad.addColorStop(0, 'rgba(8, 5, 12, 0)');
-            vGrad.addColorStop(0.7, `rgba(10, 6, 14, ${(edgeAlpha * 0.34).toFixed(3)})`);
+            vGrad.addColorStop(0.7, `rgba(10, 6, 14, ${(edgeAlpha * 0.36).toFixed(3)})`);
             vGrad.addColorStop(1, `rgba(6, 4, 10, ${edgeAlpha.toFixed(3)})`);
             vctx.fillStyle = vGrad;
             vctx.fillRect(0, 0, this.viewWidth, this.viewHeight);
@@ -1108,7 +1096,7 @@ export class CanvasRenderer {
             if (this.graphicsQuality !== 'low') {
               const tint =
                 modeKey === 'kitchen'
-                  ? 'rgba(255, 214, 150, 0.065)'
+                  ? 'rgba(255, 196, 120, 0.035)'
                   : BIOME_ATMOSPHERE_SPECS[modeKey as keyof typeof BIOME_ATMOSPHERE_SPECS]
                       .overlayTint;
               vctx.fillStyle = tint;
