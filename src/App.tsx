@@ -308,7 +308,6 @@ export function App() {
   const handleOpenBiomes = useCallback(() => engine.openModal('biomes'), [engine]);
   const handleOpenCooking = useCallback(() => engine.openModal('cooking'), [engine]);
   const handleOpenTrophyCabinet = useCallback(() => engine.openModal('trophy_cabinet'), [engine]);
-  const handleOpenWeaponRack = useCallback(() => engine.openModal('weapon_rack'), [engine]);
   const handleOpenAchievements = useCallback(() => engine.openModal('achievements'), [engine]);
   const handleOpenSettings = useCallback(() => engine.openModal('settings'), [engine]);
   const handleHostReunionFeast = useCallback(() => engine.hostReunionFeast(), [engine]);
@@ -508,7 +507,6 @@ export function App() {
         onOpenBiomes={handleOpenBiomes}
         onOpenCooking={handleOpenCooking}
         onOpenTrophyCabinet={handleOpenTrophyCabinet}
-        onOpenWeaponRack={handleOpenWeaponRack}
         onOpenAchievements={handleOpenAchievements}
         onOpenSettings={handleOpenSettings}
         onHostReunionFeast={handleHostReunionFeast}

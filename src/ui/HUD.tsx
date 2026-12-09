@@ -21,7 +21,6 @@ export interface HUDProps {
   readonly onOpenBiomes: () => void;
   readonly onOpenCooking: () => void;
   readonly onOpenTrophyCabinet: () => void;
-  readonly onOpenWeaponRack: () => void;
   readonly onOpenAchievements: () => void;
   readonly onOpenSettings: () => void;
   readonly onHostReunionFeast: () => void;
@@ -57,7 +56,6 @@ export const HUD = memo(function HUD({
   onOpenBiomes,
   onOpenCooking,
   onOpenTrophyCabinet,
-  onOpenWeaponRack,
   onOpenAchievements,
   onOpenSettings,
   onHostReunionFeast,
@@ -142,7 +140,6 @@ export const HUD = memo(function HUD({
           onOpenBiomes={onOpenBiomes}
           onOpenCooking={onOpenCooking}
           onOpenTrophyCabinet={onOpenTrophyCabinet}
-          onOpenWeaponRack={onOpenWeaponRack}
           onHostReunionFeast={onHostReunionFeast}
           onToggleDebug={onToggleDebug}
           onDismissCritic={onDismissCritic}

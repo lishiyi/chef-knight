@@ -8,12 +8,9 @@ import {
   getCriticPermanentPriceBonus,
   getCurrencySpriteUrl,
   getDishSpriteUrl,
-  getWeaponDef,
-  getWeaponSpriteUrl,
   QUEST_TEMPLATES_BY_ID,
   RECIPES_BY_ID,
   t,
-  WEAPONS,
 } from '@/data';
 import { getGamepadGlyphs, type ReadonlyGameSnapshot } from '@/game/core';
 import { InventoryBar } from '../InventoryBar';
@@ -43,7 +40,6 @@ export interface KitchenHUDProps {
   readonly onOpenBiomes: () => void;
   readonly onOpenCooking: () => void;
   readonly onOpenTrophyCabinet: () => void;
-  readonly onOpenWeaponRack: () => void;
   readonly onHostReunionFeast: () => void;
   readonly onToggleDebug: () => void;
   readonly onDismissCritic?: () => void;
@@ -51,7 +47,7 @@ export interface KitchenHUDProps {
   readonly onSelectBiomeFromCritic?: (biomeId: BiomeId) => void;
 }
 
-/** Kitchen & Result scene HUD (currency & weapon plaques, top action bar, quest board, Gourmet Critic). */
+/** Kitchen & Result scene HUD (currency plaques, top action bar, quest board, Gourmet Critic). */
 export const KitchenHUD = memo(function KitchenHUD({
   snapshot,
   debugOpen,
@@ -64,7 +60,6 @@ export const KitchenHUD = memo(function KitchenHUD({
   onOpenBiomes,
   onOpenCooking,
   onOpenTrophyCabinet,
-  onOpenWeaponRack,
   onHostReunionFeast,
   onToggleDebug,
   onDismissCritic,
@@ -302,49 +297,6 @@ export const KitchenHUD = memo(function KitchenHUD({
               </div>
             )}
           </div>
-
-          {snapshot.scene === 'kitchen' &&
-            (() => {
-              const equippedWeapon = getWeaponDef(snapshot.equippedWeaponId);
-              return (
-                <button
-                  type="button"
-                  data-testid="hud-weapon-plaque"
-                  onClick={onOpenWeaponRack}
-                  title={`大厨兵器架：当前装备「${equippedWeapon.nameZh}」（已解锁 ${snapshot.unlockedWeapons.length}/${WEAPONS.length}）— 点击切换兵器`}
-                  className={`ck-currency-plaque group flex items-center border-amber-400/70 transition hover:brightness-110 active:translate-y-px ${
-                    isCompactLandscape
-                      ? 'h-7 w-full gap-1 rounded-lg px-1 py-0.5'
-                      : 'w-fit gap-2 rounded-xl p-1.5'
-                  }`}
-                >
-                  <div
-                    className={`flex shrink-0 items-center justify-center rounded border border-[#78350f] bg-amber-200/95 ${
-                      isCompactLandscape ? 'h-5 w-5' : 'h-8 w-8 rounded-md'
-                    }`}
-                  >
-                    <img
-                      src={getWeaponSpriteUrl(equippedWeapon.id)}
-                      alt={equippedWeapon.nameZh}
-                      className={
-                        isCompactLandscape ? 'h-4 w-4 object-contain' : 'h-6 w-6 object-contain'
-                      }
-                    />
-                  </div>
-                  <span
-                    className={`ck-currency-value truncate rounded font-black text-[#7c2d12] tabular-nums ${
-                      isCompactLandscape
-                        ? 'flex-1 px-1.5 py-px text-center text-[11px]'
-                        : 'px-2.5 py-1 text-sm'
-                    }`}
-                  >
-                    {isCompactLandscape
-                      ? `兵器 ${snapshot.unlockedWeapons.length}/${WEAPONS.length}`
-                      : equippedWeapon.nameZh}
-                  </span>
-                </button>
-              );
-            })()}
 
           {snapshot.scene === 'kitchen' &&
             snapshot.cooking.harvestRushRemainingSec > 0 &&

@@ -141,7 +141,13 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     }
     await page.getByTestId('weapon-unlock-equip-btn').click();
     await expect(weaponUnlockModal).toBeHidden();
-    await expect(page.getByTestId('hud-weapon-plaque')).toContainText('秘银斩骨重刀');
+    await expect(page.getByTestId('hud-weapon-plaque')).toHaveCount(0);
+    await page.getByTestId('hud-trophy-cabinet-btn').click();
+    await page.getByTestId('cabinet-tab-weapons').click();
+    await expect(page.getByTestId('equip-weapon-btn-butcher_cleaver')).toContainText(
+      '当前正在使用',
+    );
+    await page.getByTestId('trophy-cabinet-close-btn').click();
 
     // 3) Open Honor Ledger -> Bestiary tab and verify Boss + Monster entries render with loaded sprites
     await page.getByTestId('hud-achievements-btn').click();
@@ -575,11 +581,11 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     await expect(criticCard).toContainText('满星赏');
     await expect(criticCard).not.toContainText('♦️');
 
-    // Left-column unobstructed Weapon Rack plaque opens the Weapons tab directly in 1 click!
-    const weaponPlaque = page.getByTestId('hud-weapon-plaque');
-    await expect(weaponPlaque).toBeVisible();
-    await weaponPlaque.click();
+    // Top-left weapon plaque removed (weapons accessible via Kitchen Weapon Rack station & Trophy Cabinet tab)
+    await expect(page.getByTestId('hud-weapon-plaque')).toHaveCount(0);
+    await page.getByTestId('hud-trophy-cabinet-btn').click();
     await expect(page.getByTestId('trophy-cabinet-modal')).toBeVisible();
+    await page.getByTestId('cabinet-tab-weapons').click();
     await expect(page.getByTestId('weapon-card-iron_spatula')).toBeVisible();
     await page.getByTestId('trophy-cabinet-close-btn').click();
     await expect(page.getByTestId('trophy-cabinet-modal')).toBeHidden();
@@ -612,7 +618,7 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
       clientWidth: el.clientWidth,
     }));
     expect(topBarOverflow.scrollWidth).toBeLessThanOrEqual(topBarOverflow.clientWidth + 1);
-    await expect(page.getByTestId('hud-weapon-plaque')).toBeVisible();
+    await expect(page.getByTestId('hud-weapon-plaque')).toHaveCount(0);
     const invToggle = page.getByTestId('inventory-toggle-btn');
     const mobileToggle = page.getByTestId('gourmet-critic-mobile-toggle');
     await expect(invToggle).toBeVisible();
