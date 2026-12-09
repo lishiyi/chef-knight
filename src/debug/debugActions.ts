@@ -31,6 +31,7 @@ export interface DebugActions {
   readonly grantIngredient: (ingredientId: string, quantity: number) => boolean;
   readonly grantCurrency: (currency: CurrencyType, amount: number) => void;
   readonly grantSpiceBags: (amount: number) => void;
+  readonly grantEmberCharcoal: (amount: number) => void;
   readonly craftCurrentDishInstant: () => boolean;
   readonly unlockAllBiomes: () => void;
   readonly enterBiome: (biomeId: BiomeId) => boolean;
@@ -78,6 +79,7 @@ export function createDebugActions(engine: GameEngine): DebugActions {
       engine.grantDebugIngredient(ingredientId, quantity),
     grantCurrency: (currency, amount) => engine.grantDebugCurrency(currency, amount),
     grantSpiceBags: (amount) => engine.grantDebugSpiceBags(amount),
+    grantEmberCharcoal: (amount) => engine.grantDebugEmberCharcoal(amount),
     craftCurrentDishInstant: () => engine.craftCurrentDishInstant(),
     unlockAllBiomes: () => engine.unlockAllBiomes(),
     enterBiome: (biomeId) => engine.enterBiomeDungeon(biomeId),

@@ -394,6 +394,14 @@ export function DebugPanel({ open, onClose, snapshot, actions }: DebugPanelProps
             </button>
             <button
               type="button"
+              data-testid="debug-grant-ember-charcoal"
+              onClick={() => actions.grantEmberCharcoal(10)}
+              className="col-span-3 rounded border border-orange-500/70 bg-orange-950/60 px-1.5 py-1 text-[11px] font-medium text-orange-200 transition hover:bg-orange-900/70"
+            >
+              +10 🔥 炽焰炭晶
+            </button>
+            <button
+              type="button"
               onClick={() => actions.grantIngredient('mushroom', 5)}
               className="col-span-3 rounded border border-stone-700 bg-stone-900 px-1.5 py-1 text-[11px] text-stone-200"
             >

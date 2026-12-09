@@ -464,4 +464,23 @@ describe('Ember Charcoal & Kitchen Rush Refactor (Session 1)', () => {
     expect(migrated.skillLevels[RUSH_HEARTH_UNLOCK_SKILL_ID]).toBe(1);
     expect(isKitchenRushUnlocked(migrated.skillLevels)).toBe(true);
   });
+
+  it('grants emberCharcoal via grantDebugEmberCharcoal and ignores invalid amounts', () => {
+    const engine = createTestEngine();
+    expect(engine.getSnapshot().cooking.emberCharcoal).toBe(0);
+
+    engine.grantDebugEmberCharcoal(10);
+    expect(engine.getSnapshot().cooking.emberCharcoal).toBe(10);
+
+    engine.grantDebugEmberCharcoal(2.9);
+    expect(engine.getSnapshot().cooking.emberCharcoal).toBe(12);
+
+    engine.grantDebugEmberCharcoal(0);
+    engine.grantDebugEmberCharcoal(-5);
+    engine.grantDebugEmberCharcoal(Number.NaN);
+    engine.grantDebugEmberCharcoal(Number.POSITIVE_INFINITY);
+    expect(engine.getSnapshot().cooking.emberCharcoal).toBe(12);
+
+    engine.destroy();
+  });
 });

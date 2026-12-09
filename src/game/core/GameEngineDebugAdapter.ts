@@ -262,6 +262,14 @@ export class GameEngineDebugAdapter {
     this.ctx.flushSnapshotNow();
   }
 
+  grantDebugEmberCharcoal(amount: number): void {
+    if (amount <= 0 || !Number.isFinite(amount)) return;
+    this.ctx.saveData.emberCharcoal += Math.floor(amount);
+    this.ctx.saveManager.save(this.ctx.saveData);
+    this.ctx.markSnapshotDirty();
+    this.ctx.flushSnapshotNow();
+  }
+
   grantDebugTrophy(trophyId: string): boolean {
     const trophy = TROPHIES_BY_ID.get(trophyId);
     if (!trophy) return false;

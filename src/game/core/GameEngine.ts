@@ -1599,6 +1599,10 @@ export class GameEngine {
     this.debug.grantDebugSpiceBags(amount);
   }
 
+  grantDebugEmberCharcoal(amount: number): void {
+    this.debug.grantDebugEmberCharcoal(amount);
+  }
+
   grantDebugTrophy(trophyId: string): boolean {
     return this.debug.grantDebugTrophy(trophyId);
   }
