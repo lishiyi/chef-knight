@@ -1,6 +1,7 @@
 import {
   type AggregatedBlessingModifiers,
   type BiomeId,
+  SIGNATURE_SKILL_TUNING,
   SIGNATURE_SKILLS_BY_ID,
   type SignatureSkillId,
 } from '@/data';
@@ -17,6 +18,7 @@ import type {
 import type { SceneLayout } from '@/game/core/SceneLayout';
 import type { DamageSourceCategory } from '@/game/core/Snapshot';
 import { type CombatStepCallbacks, isCircleInCone } from './CombatSystem';
+import { resolveEffectiveSignatureCooldown } from './combatFormulas';
 import { distancePointToRect, type PlayerSpatialState } from './MovementSystem';
 import type { ComputedStats } from './ProgressionSystem';
 
@@ -73,6 +75,7 @@ export class SignatureSkillSystem {
   private chainLightningCooldownSec = 0.8;
   private rollingPinCooldownSec = 1.2;
   private hammerCooldownSec = 1.6;
+  private castStaggerTimerSec = 0;
   private adrenalineTimerSec = 0;
   private spatulaAngleRad = 0;
 
@@ -82,6 +85,7 @@ export class SignatureSkillSystem {
     this.thrownHammers.length = 0;
     this.hammerSlams.length = 0;
     this.spatulaHitCooldowns.clear();
+    this.castStaggerTimerSec = 0;
   }
 
   resetRun(): void {
@@ -89,6 +93,7 @@ export class SignatureSkillSystem {
     this.chainLightningCooldownSec = 0.8;
     this.rollingPinCooldownSec = 1.2;
     this.hammerCooldownSec = 1.6;
+    this.castStaggerTimerSec = 0;
     this.adrenalineTimerSec = 0;
     this.spatulaAngleRad = 0;
   }
@@ -98,6 +103,7 @@ export class SignatureSkillSystem {
     this.chainLightningCooldownSec = 0;
     this.rollingPinCooldownSec = 0;
     this.hammerCooldownSec = 0;
+    this.castStaggerTimerSec = 0;
   }
 
   getAdrenalineRemainingSec(): number {
@@ -131,14 +137,21 @@ export class SignatureSkillSystem {
     signatureCooldownMult: number = 1,
     rollingTurboLevel: number = 0,
   ): Readonly<Record<SignatureSkillId, number>> {
-    const cdMult = Math.max(0.45, signatureCooldownMult);
     const pinTurboCdMult = Math.max(0.55, 1 - Math.max(0, rollingTurboLevel) * 0.12);
-    const lightningMax =
-      (SIGNATURE_SKILLS_BY_ID.get('chain_lightning')?.baseCooldownSec ?? 2.2) * cdMult;
-    const pinMax =
-      (SIGNATURE_SKILLS_BY_ID.get('rolling_pin')?.baseCooldownSec ?? 4.5) * cdMult * pinTurboCdMult;
-    const hammerMax =
-      (SIGNATURE_SKILLS_BY_ID.get('schnitzel_hammer')?.baseCooldownSec ?? 5.5) * cdMult;
+    const lightningMax = resolveEffectiveSignatureCooldown({
+      baseCooldownSec: SIGNATURE_SKILLS_BY_ID.get('chain_lightning')?.baseCooldownSec ?? 3.0,
+      rawTotalCooldownMult: signatureCooldownMult,
+    }).cooldownSec;
+    const pinMax = resolveEffectiveSignatureCooldown({
+      baseCooldownSec: SIGNATURE_SKILLS_BY_ID.get('rolling_pin')?.baseCooldownSec ?? 6.5,
+      rawTotalCooldownMult: signatureCooldownMult,
+      extraSkillCooldownMult: pinTurboCdMult,
+      minCooldownSec: SIGNATURE_SKILL_TUNING.rollingPinMinCooldownSec,
+    }).cooldownSec;
+    const hammerMax = resolveEffectiveSignatureCooldown({
+      baseCooldownSec: SIGNATURE_SKILLS_BY_ID.get('schnitzel_hammer')?.baseCooldownSec ?? 7.5,
+      rawTotalCooldownMult: signatureCooldownMult,
+    }).cooldownSec;
     return {
       chain_lightning: unlocked.includes('chain_lightning')
         ? Math.max(0, Math.min(1, this.chainLightningCooldownSec / lightningMax))
@@ -276,13 +289,14 @@ export class SignatureSkillSystem {
     player: Readonly<PlayerSpatialState>,
     biomeId: BiomeId,
     signaturePowerMult: number,
+    rawTotalCooldownMult: number,
     signatureMasteryLevel: number,
     lightningArcsLevel: number,
     oneHitKill: boolean,
     dropRateMult: number,
     callbacks: CombatStepCallbacks,
     rng: () => number,
-  ): { triggered: boolean; openedBigChest: boolean } {
+  ): 0 | 1 | 2 {
     const sig = SIGNATURE_SKILLS_BY_ID.get('chain_lightning');
     const arcLv = Math.max(0, lightningArcsLevel);
     const maxJumps = Math.min(
@@ -291,15 +305,6 @@ export class SignatureSkillSystem {
     );
     const chainRange = (sig?.params['chainRange'] ?? 210) + arcLv * 18;
     const triggerRange = sig?.params['triggerRange'] ?? 240;
-    const baseDmg = Math.max(
-      1,
-      Math.round(
-        host.playerDamage *
-          (sig?.damageMultiplier ?? 0.46) *
-          Math.max(1, signaturePowerMult) *
-          (1 + arcLv * 0.08),
-      ),
-    );
 
     let firstIdx = -1;
     let firstDist = triggerRange;
@@ -313,13 +318,33 @@ export class SignatureSkillSystem {
     }
 
     let openedBigChest = false;
-    const chestTarget = host.chests.find(
-      (c) => !c.opened && Math.hypot(c.x - player.x, c.y - player.y) <= triggerRange,
-    );
+    let chestTarget: DungeonChestEntity | undefined;
+    for (let i = 0; i < host.chests.length; i += 1) {
+      const c = host.chests[i]!;
+      if (!c.opened && Math.hypot(c.x - player.x, c.y - player.y) <= triggerRange) {
+        chestTarget = c;
+        break;
+      }
+    }
 
     if (firstIdx === -1 && !chestTarget) {
-      return { triggered: false, openedBigChest: false };
+      return 0;
     }
+
+    const resolved = resolveEffectiveSignatureCooldown({
+      baseCooldownSec: sig?.baseCooldownSec ?? 3.0,
+      rawTotalCooldownMult,
+    });
+    const baseDmg = Math.max(
+      1,
+      Math.round(
+        host.playerDamage *
+          (sig?.damageMultiplier ?? 0.627) *
+          Math.max(1, signaturePowerMult) *
+          resolved.overflowPowerMult *
+          (1 + arcLv * 0.08),
+      ),
+    );
 
     const points: { x: number; y: number }[] = [{ x: player.x, y: player.y }];
     let curX = player.x;
@@ -371,9 +396,11 @@ export class SignatureSkillSystem {
     }
 
     if (points.length <= 1) {
-      return { triggered: false, openedBigChest: false };
+      return 0;
     }
 
+    this.chainLightningCooldownSec = resolved.cooldownSec;
+    this.castStaggerTimerSec = SIGNATURE_SKILL_TUNING.castStaggerSec;
     this.lightningBolts.push({
       points,
       remainingSec: 0.24,
@@ -381,7 +408,7 @@ export class SignatureSkillSystem {
     });
     callbacks.onPlaySfx('lightning');
     callbacks.onSignatureTriggered('chain_lightning');
-    return { triggered: true, openedBigChest };
+    return openedBigChest ? 2 : 1;
   }
 
   update(options: {
@@ -409,11 +436,13 @@ export class SignatureSkillSystem {
       rng,
     } = options;
 
+    this.castStaggerTimerSec = Math.max(0, this.castStaggerTimerSec - dtSec);
+
     let changed = false;
     let openedBigChest = false;
     const unlocked = stats.unlockedSignatureSkills;
     const powerMult = Math.max(1, stats.signaturePowerMult);
-    const cdMult = Math.max(0.45, stats.signatureCooldownMult);
+    const rawCdMult = stats.signatureCooldownMult;
     const mastery = Math.max(0, stats.signatureMasteryLevel);
     const lightningArcsLv = Math.max(0, stats.lightningArcsLevel);
     const rollingTurboLv = Math.max(0, stats.rollingTurboLevel);
@@ -423,12 +452,13 @@ export class SignatureSkillSystem {
     // Signature Skill #1: Chain Lightning
     if (unlocked.includes('chain_lightning')) {
       this.chainLightningCooldownSec = Math.max(0, this.chainLightningCooldownSec - dtSec);
-      if (this.chainLightningCooldownSec <= 0) {
+      if (this.chainLightningCooldownSec <= 0 && this.castStaggerTimerSec <= 0) {
         const res = this.triggerPassiveChainLightning(
           host,
           player,
           biomeId,
           powerMult,
+          rawCdMult,
           mastery,
           lightningArcsLv,
           oneHitKill,
@@ -436,9 +466,7 @@ export class SignatureSkillSystem {
           callbacks,
           rng,
         );
-        if (res.triggered) {
-          const sig = SIGNATURE_SKILLS_BY_ID.get('chain_lightning');
-          this.chainLightningCooldownSec = (sig?.baseCooldownSec ?? 2.2) * cdMult;
+        if (res > 0) {
           this.fireGrandBladeWave(
             host,
             player,
@@ -450,7 +478,7 @@ export class SignatureSkillSystem {
             rng,
           );
           changed = true;
-          if (res.openedBigChest) {
+          if (res === 2) {
             openedBigChest = true;
           }
         }
@@ -459,17 +487,29 @@ export class SignatureSkillSystem {
 
     // Signature Skill #2: Rolling Pin
     if (unlocked.includes('rolling_pin')) {
-      this.rollingPinCooldownSec -= dtSec;
-      if (this.rollingPinCooldownSec <= 0) {
+      this.rollingPinCooldownSec = Math.max(0, this.rollingPinCooldownSec - dtSec);
+      if (this.rollingPinCooldownSec <= 0 && this.castStaggerTimerSec <= 0) {
         const sig = SIGNATURE_SKILLS_BY_ID.get('rolling_pin');
         const turboCdMult = Math.max(0.55, 1 - rollingTurboLv * 0.12);
-        this.rollingPinCooldownSec = (sig?.baseCooldownSec ?? 4.5) * cdMult * turboCdMult;
+        const resolved = resolveEffectiveSignatureCooldown({
+          baseCooldownSec: sig?.baseCooldownSec ?? 6.5,
+          rawTotalCooldownMult: rawCdMult,
+          extraSkillCooldownMult: turboCdMult,
+          minCooldownSec: SIGNATURE_SKILL_TUNING.rollingPinMinCooldownSec,
+        });
+        this.rollingPinCooldownSec = resolved.cooldownSec;
+        this.castStaggerTimerSec = SIGNATURE_SKILL_TUNING.castStaggerSec;
         const speed = (sig?.params['speed'] ?? 360) * (1 + rollingTurboLv * 0.08);
         const width = ((sig?.params['width'] ?? 88) + mastery * 12) * (1 + rollingTurboLv * 0.22);
         const maxDist = (sig?.params['travelDistance'] ?? 760) + mastery * 60 + rollingTurboLv * 90;
         const dmg = Math.max(
           1,
-          Math.round(host.playerDamage * (sig?.damageMultiplier ?? 0.72) * powerMult),
+          Math.round(
+            host.playerDamage *
+              (sig?.damageMultiplier ?? 1.04) *
+              powerMult *
+              resolved.overflowPowerMult,
+          ),
         );
 
         this.rollingPins.push({
@@ -612,10 +652,15 @@ export class SignatureSkillSystem {
 
     // Signature Skill #3: Schnitzel Hammer
     if (unlocked.includes('schnitzel_hammer')) {
-      this.hammerCooldownSec -= dtSec;
-      if (this.hammerCooldownSec <= 0) {
+      this.hammerCooldownSec = Math.max(0, this.hammerCooldownSec - dtSec);
+      if (this.hammerCooldownSec <= 0 && this.castStaggerTimerSec <= 0) {
         const sig = SIGNATURE_SKILLS_BY_ID.get('schnitzel_hammer');
-        this.hammerCooldownSec = (sig?.baseCooldownSec ?? 5.5) * cdMult;
+        const resolved = resolveEffectiveSignatureCooldown({
+          baseCooldownSec: sig?.baseCooldownSec ?? 7.5,
+          rawTotalCooldownMult: rawCdMult,
+        });
+        this.hammerCooldownSec = resolved.cooldownSec;
+        this.castStaggerTimerSec = SIGNATURE_SKILL_TUNING.castStaggerSec;
         const radius = Math.round(
           ((sig?.params['radius'] ?? 135) + mastery * 6) * (1 + hammerQuakeLv * 0.14),
         );
@@ -624,8 +669,9 @@ export class SignatureSkillSystem {
           1,
           Math.round(
             host.playerDamage *
-              (sig?.damageMultiplier ?? 0.88) *
+              (sig?.damageMultiplier ?? 1.2) *
               powerMult *
+              resolved.overflowPowerMult *
               (1 + hammerQuakeLv * 0.08),
           ),
         );

@@ -5,6 +5,9 @@ import {
   type BiomeId,
   ENEMIES_BY_ID,
   NEUTRAL_BLESSING_MODIFIERS,
+  SIGNATURE_SKILL_TUNING,
+  SIGNATURE_SKILLS_BY_ID,
+  type SignatureSkillId,
 } from '@/data';
 import type { EnemyEntity } from '@/game/core/DungeonEntities';
 import { GameEngine } from '@/game/core/GameEngine';
@@ -12,6 +15,7 @@ import { SaveManager } from '@/game/core/SaveManager';
 import { getDungeonLayout } from '@/game/core/SceneLayout';
 import { createMemoryStorage } from '@/test/testHelpers';
 import { type CombatStepCallbacks, CombatSystem } from './CombatSystem';
+import { resolveEffectiveSignatureCooldown } from './combatFormulas';
 import { computeEffectiveStats } from './ProgressionSystem';
 
 function createNoopCallbacks(): CombatStepCallbacks {
@@ -609,5 +613,346 @@ describe('Session 2A: Per-Run Damage Breakdown Telemetry', () => {
     // Master Chef Fury still scales both basic attack and signature skill base damage
     expect(withMoreFury.damage).toBeGreaterThan(base.damage);
     expect(withMoreFury.signatureBaseDamage).toBeGreaterThan(base.signatureBaseDamage);
+  });
+
+  it('clamps combined signature CDR at minTotalCooldownMult and converts excess CDR proportionally into power', () => {
+    const lightningDef = SIGNATURE_SKILLS_BY_ID.get('chain_lightning')!;
+    const baseCd = lightningDef.baseCooldownSec!;
+    const dmgMult = lightningDef.damageMultiplier;
+    const stats = computeEffectiveStats({
+      top_sharp_spatula: 10,
+      top_signature_mastery: 8,
+      top_sig_chain_lightning: 1,
+    });
+    // Max mastery + epic signature CDR blessing + synergy pushes combined CDR below minTotalCooldownMult
+    const overflowBlessings: AggregatedBlessingModifiers = {
+      ...NEUTRAL_BLESSING_MODIFIERS,
+      sigCdMult: 0.65 * 0.85,
+    };
+    const rawTotalCdMult = stats.signatureCooldownMult * overflowBlessings.sigCdMult;
+    expect(rawTotalCdMult).toBeLessThan(SIGNATURE_SKILL_TUNING.minTotalCooldownMult);
+
+    const resolved = resolveEffectiveSignatureCooldown({
+      baseCooldownSec: baseCd,
+      rawTotalCooldownMult: rawTotalCdMult,
+    });
+    const expectedFloorCd = baseCd * SIGNATURE_SKILL_TUNING.minTotalCooldownMult;
+    const expectedOverflow = SIGNATURE_SKILL_TUNING.minTotalCooldownMult / rawTotalCdMult;
+    expect(resolved.cooldownSec).toBeCloseTo(expectedFloorCd, 6);
+    expect(resolved.overflowPowerMult).toBeCloseTo(expectedOverflow, 6);
+    expect(resolved.overflowPowerMult).toBeGreaterThan(1);
+
+    const layout = getDungeonLayout('fungal_foyer');
+    const castOnce = (blessings: AggregatedBlessingModifiers) => {
+      const combat = new CombatSystem();
+      combat.resetRun();
+      combat.setActiveBlessings(blessings);
+      combat.syncPlayerStats(stats, 1, false, 1, blessings);
+      combat.resetSignatureCooldowns();
+      combat.enemies.push(makeEnemy('dummy', 'gummy_knight', 360, 300, { hp: 5000, maxHp: 5000 }));
+      let castCount = 0;
+      const callbacks: CombatStepCallbacks = {
+        ...createNoopCallbacks(),
+        onSignatureTriggered: (id) => {
+          if (id === 'chain_lightning') castCount += 1;
+        },
+      };
+      combat.stepCombat({
+        dtSec: FIXED_TIMESTEP_SEC,
+        layout,
+        player: makePlayer(300, 300, 0),
+        biomeId: 'fungal_foyer',
+        stats,
+        attackRequested: false,
+        godMode: true,
+        oneHitKill: false,
+        dropRateMult: 1,
+        blessings,
+        callbacks,
+        rng: () => 0.5,
+      });
+      return { combat, callbacks, castCount, dealt: combat.getDamageBreakdown().signature };
+    };
+
+    const plain = castOnce(NEUTRAL_BLESSING_MODIFIERS);
+    const boosted = castOnce(overflowBlessings);
+    const expectedBoostedDmg = Math.max(
+      1,
+      Math.round(
+        boosted.combat.getPlayerSignatureBaseDamage() *
+          dmgMult *
+          stats.signaturePowerMult *
+          resolved.overflowPowerMult,
+      ),
+    );
+    expect(boosted.castCount).toBe(1);
+    expect(boosted.dealt).toBe(expectedBoostedDmg);
+    expect(boosted.dealt).toBeGreaterThan(plain.dealt);
+
+    // Cooldown ratio right after cast equals 1.0 (denominator matches resolved.cooldownSec)
+    const immediateRatios = boosted.combat.getSignatureCooldownRatios(
+      stats.unlockedSignatureSkills,
+      rawTotalCdMult,
+      stats.rollingTurboLevel,
+    );
+    expect(immediateRatios.chain_lightning).toBeCloseTo(1, 5);
+
+    // Stepping just short of resolved.cooldownSec must NOT trigger a 2nd cast; stepping past it MUST
+    let secondCasts = 0;
+    const stepCallbacks: CombatStepCallbacks = {
+      ...createNoopCallbacks(),
+      onSignatureTriggered: (id) => {
+        if (id === 'chain_lightning') secondCasts += 1;
+      },
+    };
+    const framesBeforeReady = Math.floor(resolved.cooldownSec / FIXED_TIMESTEP_SEC) - 1;
+    for (let i = 0; i < framesBeforeReady; i += 1) {
+      boosted.combat.stepCombat({
+        dtSec: FIXED_TIMESTEP_SEC,
+        layout,
+        player: makePlayer(300, 300, 0),
+        biomeId: 'fungal_foyer',
+        stats,
+        attackRequested: false,
+        godMode: true,
+        oneHitKill: false,
+        dropRateMult: 1,
+        blessings: overflowBlessings,
+        callbacks: stepCallbacks,
+        rng: () => 0.5,
+      });
+    }
+    expect(secondCasts).toBe(0);
+
+    for (let i = 0; i < 4; i += 1) {
+      boosted.combat.stepCombat({
+        dtSec: FIXED_TIMESTEP_SEC,
+        layout,
+        player: makePlayer(300, 300, 0),
+        biomeId: 'fungal_foyer',
+        stats,
+        attackRequested: false,
+        godMode: true,
+        oneHitKill: false,
+        dropRateMult: 1,
+        blessings: overflowBlessings,
+        callbacks: stepCallbacks,
+        rng: () => 0.5,
+      });
+    }
+    expect(secondCasts).toBe(1);
+  });
+
+  it('enforces rollingPinMinCooldownSec floor with Lv4 Turbo + CDR blessings and converts overflow into Rolling Pin damage', () => {
+    const pinDef = SIGNATURE_SKILLS_BY_ID.get('rolling_pin')!;
+    const pinBaseCd = pinDef.baseCooldownSec!;
+    const pinDmgMult = pinDef.damageMultiplier;
+    const stats = computeEffectiveStats({
+      top_sharp_spatula: 10,
+      top_signature_mastery: 8,
+      top_sig_rolling_pin: 1,
+      top_sig_rolling_turbo: 4,
+    });
+    const cdBlessings: AggregatedBlessingModifiers = {
+      ...NEUTRAL_BLESSING_MODIFIERS,
+      sigCdMult: 0.72,
+    };
+    const turboCdMult = Math.max(0.55, 1 - stats.rollingTurboLevel * 0.12);
+    const rawTotalCdMult = stats.signatureCooldownMult * cdBlessings.sigCdMult;
+
+    const resolved = resolveEffectiveSignatureCooldown({
+      baseCooldownSec: pinBaseCd,
+      rawTotalCooldownMult: rawTotalCdMult,
+      extraSkillCooldownMult: turboCdMult,
+      minCooldownSec: SIGNATURE_SKILL_TUNING.rollingPinMinCooldownSec,
+    });
+    expect(resolved.cooldownSec).toBe(SIGNATURE_SKILL_TUNING.rollingPinMinCooldownSec);
+    expect(resolved.overflowPowerMult).toBeGreaterThan(1);
+
+    const layout = getDungeonLayout('fungal_foyer');
+    const launchPin = (blessings: AggregatedBlessingModifiers) => {
+      const combat = new CombatSystem();
+      combat.resetRun();
+      combat.setActiveBlessings(blessings);
+      combat.syncPlayerStats(stats, 1, false, 1, blessings);
+      combat.resetSignatureCooldowns();
+      combat.stepCombat({
+        dtSec: FIXED_TIMESTEP_SEC,
+        layout,
+        player: makePlayer(300, 300, 0),
+        biomeId: 'fungal_foyer',
+        stats,
+        attackRequested: false,
+        godMode: true,
+        oneHitKill: false,
+        dropRateMult: 1,
+        blessings,
+        callbacks: createNoopCallbacks(),
+        rng: () => 0.5,
+      });
+      return { combat, pinDamage: combat.rollingPins[0]!.damage };
+    };
+
+    const plain = launchPin(NEUTRAL_BLESSING_MODIFIERS);
+    const boosted = launchPin(cdBlessings);
+    const expectedPinDmg = Math.max(
+      1,
+      Math.round(
+        boosted.combat.getPlayerSignatureBaseDamage() *
+          pinDmgMult *
+          stats.signaturePowerMult *
+          resolved.overflowPowerMult,
+      ),
+    );
+    expect(boosted.pinDamage).toBe(expectedPinDmg);
+    expect(boosted.pinDamage).toBeGreaterThan(plain.pinDamage);
+
+    // Must stay on cooldown until rollingPinMinCooldownSec has elapsed
+    let pinCasts = 0;
+    const callbacks: CombatStepCallbacks = {
+      ...createNoopCallbacks(),
+      onSignatureTriggered: (id) => {
+        if (id === 'rolling_pin') pinCasts += 1;
+      },
+    };
+    const framesBeforeFloor =
+      Math.floor(SIGNATURE_SKILL_TUNING.rollingPinMinCooldownSec / FIXED_TIMESTEP_SEC) - 1;
+    for (let i = 0; i < framesBeforeFloor; i += 1) {
+      boosted.combat.stepCombat({
+        dtSec: FIXED_TIMESTEP_SEC,
+        layout,
+        player: makePlayer(300, 300, 0),
+        biomeId: 'fungal_foyer',
+        stats,
+        attackRequested: false,
+        godMode: true,
+        oneHitKill: false,
+        dropRateMult: 1,
+        blessings: cdBlessings,
+        callbacks,
+        rng: () => 0.5,
+      });
+    }
+    expect(pinCasts).toBe(0);
+
+    for (let i = 0; i < 4; i += 1) {
+      boosted.combat.stepCombat({
+        dtSec: FIXED_TIMESTEP_SEC,
+        layout,
+        player: makePlayer(300, 300, 0),
+        biomeId: 'fungal_foyer',
+        stats,
+        attackRequested: false,
+        godMode: true,
+        oneHitKill: false,
+        dropRateMult: 1,
+        blessings: cdBlessings,
+        callbacks,
+        rng: () => 0.5,
+      });
+    }
+    expect(pinCasts).toBe(1);
+  });
+
+  it('staggers ready active signature skills by castStaggerSec without false-locking when Chain Lightning has no targets', () => {
+    const layout = getDungeonLayout('fungal_foyer');
+    const stats = computeEffectiveStats({
+      top_sharp_spatula: 6,
+      top_sig_chain_lightning: 1,
+      top_sig_rolling_pin: 1,
+      top_sig_schnitzel_hammer: 1,
+    });
+
+    // Part A: All 3 active skills ready with an enemy in range -> fire strictly 1 per castStaggerSec window
+    const combat = new CombatSystem();
+    combat.resetRun();
+    combat.syncPlayerStats(stats);
+    combat.resetSignatureCooldowns();
+    combat.enemies.push(
+      makeEnemy('stagger_target', 'gummy_knight', 380, 300, { hp: 5000, maxHp: 5000 }),
+    );
+
+    const castLog: { id: SignatureSkillId; frame: number }[] = [];
+    let currentFrame = 0;
+    const callbacks: CombatStepCallbacks = {
+      ...createNoopCallbacks(),
+      onSignatureTriggered: (id) => {
+        castLog.push({ id, frame: currentFrame });
+      },
+    };
+
+    const totalFrames = Math.ceil(
+      (SIGNATURE_SKILL_TUNING.castStaggerSec * 2.5) / FIXED_TIMESTEP_SEC,
+    );
+    for (let frame = 0; frame < totalFrames; frame += 1) {
+      currentFrame = frame;
+      combat.stepCombat({
+        dtSec: FIXED_TIMESTEP_SEC,
+        layout,
+        player: makePlayer(300, 300, 0),
+        biomeId: 'fungal_foyer',
+        stats,
+        attackRequested: false,
+        godMode: true,
+        oneHitKill: false,
+        dropRateMult: 1,
+        callbacks,
+        rng: () => 0.5,
+      });
+
+      if (frame === 0) {
+        // Only 1 active skill fires on frame 0; the other 2 remain ready (ratio 0) waiting on stagger
+        expect(castLog).toHaveLength(1);
+        expect(castLog[0]!.id).toBe('chain_lightning');
+        const ratios = combat.getSignatureCooldownRatios(
+          stats.unlockedSignatureSkills,
+          stats.signatureCooldownMult,
+          stats.rollingTurboLevel,
+        );
+        expect(ratios.chain_lightning).toBeGreaterThan(0);
+        expect(ratios.rolling_pin).toBe(0);
+        expect(ratios.schnitzel_hammer).toBe(0);
+      }
+    }
+
+    expect(castLog.map((c) => c.id)).toEqual([
+      'chain_lightning',
+      'rolling_pin',
+      'schnitzel_hammer',
+    ]);
+    // Every consecutive pair must be separated by at least castStaggerSec (never same-frame)
+    for (let i = 1; i < castLog.length; i += 1) {
+      const deltaSec = (castLog[i]!.frame - castLog[i - 1]!.frame) * FIXED_TIMESTEP_SEC;
+      expect(deltaSec).toBeGreaterThanOrEqual(
+        SIGNATURE_SKILL_TUNING.castStaggerSec - FIXED_TIMESTEP_SEC * 0.5,
+      );
+    }
+
+    // Part B: With NO targets in range, Chain Lightning must NOT trigger stagger and block Rolling Pin
+    const emptyCombat = new CombatSystem();
+    emptyCombat.resetRun();
+    emptyCombat.syncPlayerStats(stats);
+    emptyCombat.resetSignatureCooldowns();
+
+    const frame0Casts: SignatureSkillId[] = [];
+    emptyCombat.stepCombat({
+      dtSec: FIXED_TIMESTEP_SEC,
+      layout,
+      player: makePlayer(300, 300, 0),
+      biomeId: 'fungal_foyer',
+      stats,
+      attackRequested: false,
+      godMode: true,
+      oneHitKill: false,
+      dropRateMult: 1,
+      callbacks: {
+        ...createNoopCallbacks(),
+        onSignatureTriggered: (id) => {
+          frame0Casts.push(id);
+        },
+      },
+      rng: () => 0.5,
+    });
+    expect(frame0Casts).toEqual(['rolling_pin']);
   });
 });

@@ -127,6 +127,16 @@ export interface SignatureSkillDef {
   readonly achievementId: AchievementId;
 }
 
+/** Centralized tuning constants for signature skill CDR floor, overflow conversion, and cast stagger. */
+export const SIGNATURE_SKILL_TUNING = {
+  /** Minimum combined (skill tree × blessing) cooldown multiplier (-60% CDR cap; excess converts to power). */
+  minTotalCooldownMult: 0.4,
+  /** Minimum per-skill cooldown floor in seconds for Rolling Pin (excess converts to power). */
+  rollingPinMinCooldownSec: 2.0,
+  /** Minimum interval in seconds between consecutive active signature skill casts to prevent same-frame bursts. */
+  castStaggerSec: 0.35,
+} as const;
+
 /** Four locked signature unlockable skills from Phase 0 specification. */
 export const SIGNATURE_SKILLS: readonly SignatureSkillDef[] = [
   {
@@ -135,8 +145,8 @@ export const SIGNATURE_SKILLS: readonly SignatureSkillDef[] = [
     nameZh: '连锁闪电',
     descriptionZh: '被动周期性自动向周围怪群释放连锁电击，在密集敌人间连续弹射清群。',
     trigger: 'cooldown_auto',
-    baseCooldownSec: 2.2,
-    damageMultiplier: 0.46,
+    baseCooldownSec: 3.0,
+    damageMultiplier: 0.627,
     params: { chainCount: 5, chainRange: 210, triggerRange: 240 },
     achievementId: 'bolt_of_lightning',
   },
@@ -146,8 +156,8 @@ export const SIGNATURE_SKILLS: readonly SignatureSkillDef[] = [
     nameZh: '擀面杖滚压',
     descriptionZh: '定期向瞄准方向滚出巨型擀面杖，沿途碾压并撞墙反弹横扫怪群。',
     trigger: 'cooldown_auto',
-    baseCooldownSec: 4.5,
-    damageMultiplier: 0.72,
+    baseCooldownSec: 6.5,
+    damageMultiplier: 1.04,
     params: { width: 88, speed: 360, travelDistance: 760 },
     achievementId: 'they_see_me_rollin',
   },
@@ -157,8 +167,8 @@ export const SIGNATURE_SKILLS: readonly SignatureSkillDef[] = [
     nameZh: '炸肉排重锤',
     descriptionZh: '周期性向随机附近目标抛射旋转飞锤，落地造成高额范围伤害与击退震屏效果。',
     trigger: 'cooldown_auto',
-    baseCooldownSec: 5.5,
-    damageMultiplier: 0.88,
+    baseCooldownSec: 7.5,
+    damageMultiplier: 1.2,
     params: { radius: 135, knockbackForce: 320, forwardOffset: 85 },
     achievementId: 'hammer_down',
   },

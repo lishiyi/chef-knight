@@ -4,6 +4,7 @@ import {
   DEFAULT_WEAPON_ID,
   getWeaponDef,
   NEUTRAL_BLESSING_MODIFIERS,
+  SIGNATURE_SKILL_TUNING,
   SIGNATURE_SKILLS_BY_ID,
   SKILL_MECHANIC_CONSTANTS,
   type WeaponDef,
@@ -282,6 +283,41 @@ export function computeLayerMoraleDamageMult(
   );
 }
 
+export interface ResolvedSignatureCooldown {
+  readonly cooldownSec: number;
+  readonly overflowPowerMult: number;
+}
+
+/**
+ * Resolves effective signature skill cooldown with a global CDR floor and optional per-skill
+ * cooldown floor, converting any excess CDR past the floor proportionally into power so DPS
+ * remains strictly conserved without excessive visual spam.
+ */
+export function resolveEffectiveSignatureCooldown(options: {
+  readonly baseCooldownSec: number;
+  readonly rawTotalCooldownMult: number;
+  readonly extraSkillCooldownMult?: number;
+  readonly minCooldownSec?: number;
+}): ResolvedSignatureCooldown {
+  const {
+    baseCooldownSec,
+    rawTotalCooldownMult,
+    extraSkillCooldownMult = 1,
+    minCooldownSec = 0,
+  } = options;
+  const safeRawMult = Math.max(0.05, rawTotalCooldownMult);
+  const clampedGlobalMult = Math.max(SIGNATURE_SKILL_TUNING.minTotalCooldownMult, safeRawMult);
+  const globalOverflowMult = safeRawMult < clampedGlobalMult ? clampedGlobalMult / safeRawMult : 1;
+  const safeExtraMult = Math.max(0.1, extraSkillCooldownMult);
+  const rawSkillCdSec = baseCooldownSec * clampedGlobalMult * safeExtraMult;
+  const cooldownSec = minCooldownSec > 0 ? Math.max(minCooldownSec, rawSkillCdSec) : rawSkillCdSec;
+  const skillFloorOverflowMult = rawSkillCdSec < cooldownSec ? cooldownSec / rawSkillCdSec : 1;
+  return {
+    cooldownSec,
+    overflowPowerMult: globalOverflowMult * skillFloorOverflowMult,
+  };
+}
+
 /**
  * Shared analytical DPS estimator derived directly from live CombatSystem
  * weapon/compact-cone/signature-skill formulas so balance tests cannot silently
@@ -326,28 +362,52 @@ export function estimateCampaignDps(
 
   let sigDps = 0;
   const sigBase = combat.signatureDamage * sigBlessingMult * stats.signaturePowerMult;
-  const cdMult = Math.max(0.45, stats.signatureCooldownMult);
+  const rawCdMult = stats.signatureCooldownMult;
 
   for (const sigId of stats.unlockedSignatureSkills) {
     const def = SIGNATURE_SKILLS_BY_ID.get(sigId);
     if (sigId === 'chain_lightning') {
-      const baseCd = def?.baseCooldownSec ?? 2.2;
-      const mult = def?.damageMultiplier ?? 0.46;
+      const baseCd = def?.baseCooldownSec ?? 3.0;
+      const mult = def?.damageMultiplier ?? 0.627;
+      const resolved = resolveEffectiveSignatureCooldown({
+        baseCooldownSec: baseCd,
+        rawTotalCooldownMult: rawCdMult,
+      });
       const jumps = Math.min((def?.params['chainCount'] ?? 5) + stats.lightningArcsLevel, 6);
       sigDps +=
-        (sigBase * mult * (1 + stats.lightningArcsLevel * 0.08) * jumps) / (baseCd * cdMult);
+        (sigBase *
+          mult *
+          resolved.overflowPowerMult *
+          (1 + stats.lightningArcsLevel * 0.08) *
+          jumps) /
+        resolved.cooldownSec;
     } else if (sigId === 'rolling_pin') {
-      const baseCd = def?.baseCooldownSec ?? 4.5;
-      const mult = def?.damageMultiplier ?? 0.72;
+      const baseCd = def?.baseCooldownSec ?? 6.5;
+      const mult = def?.damageMultiplier ?? 1.04;
       const turboCdMult = Math.max(0.6, 1 - stats.rollingTurboLevel * 0.12);
-      sigDps += (sigBase * mult * 3.8) / (baseCd * cdMult * turboCdMult);
+      const resolved = resolveEffectiveSignatureCooldown({
+        baseCooldownSec: baseCd,
+        rawTotalCooldownMult: rawCdMult,
+        extraSkillCooldownMult: turboCdMult,
+        minCooldownSec: SIGNATURE_SKILL_TUNING.rollingPinMinCooldownSec,
+      });
+      sigDps += (sigBase * mult * resolved.overflowPowerMult * 3.8) / resolved.cooldownSec;
     } else if (sigId === 'schnitzel_hammer') {
-      const baseCd = def?.baseCooldownSec ?? 5.5;
-      const mult = def?.damageMultiplier ?? 0.88;
+      const baseCd = def?.baseCooldownSec ?? 7.5;
+      const mult = def?.damageMultiplier ?? 1.2;
+      const resolved = resolveEffectiveSignatureCooldown({
+        baseCooldownSec: baseCd,
+        rawTotalCooldownMult: rawCdMult,
+      });
       const throwCount = stats.hammerQuakeLevel >= 3 ? 2 : 1;
       sigDps +=
-        (sigBase * mult * (1 + stats.hammerQuakeLevel * 0.08) * 3.2 * throwCount) /
-        (baseCd * cdMult);
+        (sigBase *
+          mult *
+          resolved.overflowPowerMult *
+          (1 + stats.hammerQuakeLevel * 0.08) *
+          3.2 *
+          throwCount) /
+        resolved.cooldownSec;
     } else if (sigId === 'spinning_spatulas') {
       const baseCount = def?.params['spatulaCount'] ?? 2;
       const mult = def?.damageMultiplier ?? 0.29;

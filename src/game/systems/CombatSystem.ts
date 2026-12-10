@@ -877,7 +877,7 @@ export class CombatSystem implements IGameSystem {
         ? {
             ...stats,
             signatureCooldownMult: Math.max(
-              0.35,
+              0.05,
               stats.signatureCooldownMult * blessings.sigCdMult,
             ),
             signaturePowerMult: stats.signaturePowerMult * blessings.sigPowerMult,
