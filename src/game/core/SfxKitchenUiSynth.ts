@@ -1035,7 +1035,7 @@ export class SfxKitchenUiSynth {
             0.26,
           );
         }
-        // Part 3 (1.92s - 3.40s): Grand resolving C-major settlement chord + celesta sparkle tail
+        // Part 3 (1.92s - 3.34s): Grand resolving C-major settlement chord
         this.host.playTone(
           ctx,
           'triangle',
@@ -1100,46 +1100,6 @@ export class SfxKitchenUiSynth {
           3000,
           0.08,
           0.28,
-        );
-        // Sparkling celesta arpeggio tail (E6 -> G6 -> C7) while settlement screen is shown
-        this.host.playTone(
-          ctx,
-          'sine',
-          1318.51,
-          1318.51,
-          now + 2.28,
-          0.52,
-          0.036 * v,
-          'sfx',
-          3800,
-          -0.16,
-          0.28,
-        );
-        this.host.playTone(
-          ctx,
-          'sine',
-          1567.98,
-          1567.98,
-          now + 2.48,
-          0.58,
-          0.038 * v,
-          'sfx',
-          4000,
-          0.16,
-          0.28,
-        );
-        this.host.playTone(
-          ctx,
-          'sine',
-          2093.0,
-          2093.0,
-          now + 2.68,
-          0.72,
-          0.042 * v,
-          'sfx',
-          4200,
-          0,
-          0.3,
         );
         break;
       }

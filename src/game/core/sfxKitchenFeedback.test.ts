@@ -379,4 +379,31 @@ describe('Phase 2B: Kitchen ASMR, VIP/Critic Cues & Progression Celebration SFX'
       sound.dispose();
     }).not.toThrow();
   });
+
+  it('ends result_victory cleanly on the resolving C-major chord without a trailing 3-note ascending arpeggio', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const env = createMockAudioEnvironment();
+    const sound = new SoundManager();
+
+    try {
+      const startTime = 1.0;
+      env.mockCtx.currentTime = startTime;
+      sound.unlock();
+      const oscBefore = env.oscillators.length;
+
+      sound.play('result_victory');
+
+      const victoryOscs = env.oscillators.slice(oscBefore);
+      expect(victoryOscs.length).toBeGreaterThan(0);
+
+      const startTimes = victoryOscs.map((osc) => osc.start.mock.calls[0]?.[0] as number);
+      // Resolving C-major chord begins at +1.92s/+1.94s
+      expect(startTimes.some((t) => t >= startTime + 1.9 && t <= startTime + 2.0)).toBe(true);
+      // No extra trailing notes (previously E6/G6/C7 at +2.28s/+2.48s/+2.68s) after the resolving chord
+      expect(startTimes.every((t) => t <= startTime + 2.0)).toBe(true);
+    } finally {
+      sound.dispose();
+      env.restoreWindow();
+    }
+  });
 });
