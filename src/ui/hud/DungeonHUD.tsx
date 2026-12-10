@@ -7,8 +7,10 @@ import {
   type BlessingRarity,
   CORE_SPRITES,
   DAILY_FEATURED_WEAPON_MASTERY_MULT,
+  formatBlessingDescZh,
   formatBlessingTitle,
   formatNumber,
+  formatSynergyDescZh,
   getBlessingSpriteUrl,
   getCurrencySpriteUrl,
   getIngredientSpriteUrl,
@@ -753,7 +755,7 @@ export const DungeonHUD = memo(function DungeonHUD({
               return (
                 <span
                   key={entry.id}
-                  title={`${formatBlessingTitle(bDef, entry.rarity)}：${bDef.tiers[entry.rarity].descZh}`}
+                  title={`${formatBlessingTitle(bDef, entry.rarity)}：${formatBlessingDescZh(bDef, entry.rarity, snapshot.run.biomeId)}`}
                   className={`inline-flex items-center rounded border font-black ${
                     isCompactLandscape
                       ? 'gap-0.5 px-1 py-px text-[10px]'
@@ -776,11 +778,12 @@ export const DungeonHUD = memo(function DungeonHUD({
             {snapshot.run.activeSynergyIds.map((synId) => {
               const syn = BLESSING_SYNERGIES_BY_ID.get(synId);
               if (!syn) return null;
+              const synCopy = formatSynergyDescZh(syn, snapshot.run.biomeId);
               return (
                 <span
                   key={syn.id}
                   data-testid="hud-active-synergy"
-                  title={`✨ 羁绊共鸣·${syn.nameZh}：${syn.descZh}`}
+                  title={`✨ 羁绊共鸣·${syn.nameZh}：${synCopy.descZh}`}
                   className={`inline-flex items-center rounded border border-amber-300 bg-gradient-to-r from-amber-700/90 to-orange-600/90 font-black text-amber-50 shadow-sm ${
                     isCompactLandscape
                       ? 'gap-0.5 px-1.5 py-px text-[10px]'

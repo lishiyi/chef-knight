@@ -966,7 +966,7 @@ export class SpawnSystem implements IGameSystem {
           this.regularSpawnsSinceLayerStart >= ELITE_ENEMY_CONFIG.guaranteedAfterSpawns ||
           rng() < ELITE_ENEMY_CONFIG.earlyRollChance;
       } else {
-        const boostChance = extraElitesPerLayer > 0 ? 0.24 : ELITE_ENEMY_CONFIG.secondRollChance;
+        const boostChance = extraElitesPerLayer > 0 ? 0.35 : ELITE_ENEMY_CONFIG.secondRollChance;
         spawnAsElite = rng() < boostChance;
       }
     }

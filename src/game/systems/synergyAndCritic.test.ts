@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { HP_PER_CHEF_HAT } from '@/config/constants';
 import {
   aggregateRunBlessings,
   BLESSING_SYNERGIES,
+  BLESSINGS_BY_ID,
   type BlessingId,
   CRITIC_COOLDOWN_DAYS,
   CRITIC_REPUTATION_DISHES,
@@ -51,20 +53,24 @@ describe('Phase 2D: 6 Blessing Synergies & Reworked 3-Day Gourmet Critic', () =>
     expect(bw.blazingWhirlwindEvery).toBe(5);
     expect(bw.blazingWhirlwindDmgBonus).toBeCloseTo(0.35, 5);
 
+    const emberCommonRatio =
+      BLESSINGS_BY_ID.get('blessing_ember_splash')!.tiers.common.splashRatio!;
     const to = aggregateRunBlessings([
       { id: 'blessing_crit_sear', rarity: 'common' },
       { id: 'blessing_ember_splash', rarity: 'common' },
     ]);
     expect(to.critGuaranteedSplash).toBe(true);
     expect(to.splashRadiusMult).toBeCloseTo(1.25, 5);
-    expect(to.splashRatio).toBeCloseTo(0.35, 5);
+    expect(to.splashRatio).toBeCloseTo(emberCommonRatio + 0.1, 5);
 
+    const sigOverclockCommonCd = BLESSINGS_BY_ID.get('blessing_signature_overclock')!.tiers.common
+      .sigCdReduction!;
     const gb = aggregateRunBlessings([
       { id: 'blessing_wide_cleave', rarity: 'common' },
       { id: 'blessing_signature_overclock', rarity: 'common' },
     ]);
     expect(gb.grandBladeWavePowerRatio).toBeCloseTo(0.45, 5);
-    expect(gb.sigCdMult).toBeCloseTo(0.82, 5); // 1 - (0.10 + 0.08)
+    expect(gb.sigCdMult).toBeCloseTo(1 - (sigOverclockCommonCd + 0.08), 5);
 
     const gh = aggregateRunBlessings([
       { id: 'blessing_elite_magnet', rarity: 'common' },
@@ -114,6 +120,81 @@ describe('Phase 2D: 6 Blessing Synergies & Reworked 3-Day Gourmet Critic', () =>
     }
     // Unweighted chance among 5 remaining offense blessings is 20%; 2.8x weight gives ~41%
     expect(partnerHits / trials).toBeGreaterThan(0.32);
+  });
+
+  it('adjusts Layer 4 pre-boss weights (downweights chest_feast & elite_magnet, upweights hunter_instinct) and triggers immediate Tempest Breach time + heal on awakening', () => {
+    let seed = 4242;
+    const rng = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    const trials = 1200;
+    let chestFeastL2 = 0;
+    let chestFeastL4 = 0;
+    let eliteMagnetL2 = 0;
+    let eliteMagnetL4 = 0;
+    let hunterL2 = 0;
+    let hunterL4 = 0;
+
+    for (let i = 0; i < trials; i += 1) {
+      const l2 = rollBlessingChoices({
+        nextLayer: 2,
+        offeredIdsThisRun: new Set(),
+        hpRatio: 1,
+        rng,
+      });
+      const l4 = rollBlessingChoices({
+        nextLayer: 4,
+        offeredIdsThisRun: new Set(),
+        hpRatio: 1,
+        rng,
+      });
+      if (l2.some((p) => p.id === 'blessing_chest_feast')) chestFeastL2 += 1;
+      if (l4.some((p) => p.id === 'blessing_chest_feast')) chestFeastL4 += 1;
+      if (l2.some((p) => p.id === 'blessing_elite_magnet')) eliteMagnetL2 += 1;
+      if (l4.some((p) => p.id === 'blessing_elite_magnet')) eliteMagnetL4 += 1;
+      if (l2.some((p) => p.id === 'blessing_hunter_instinct')) hunterL2 += 1;
+      if (l4.some((p) => p.id === 'blessing_hunter_instinct')) hunterL4 += 1;
+    }
+
+    expect(chestFeastL4).toBeLessThan(chestFeastL2 * 0.7);
+    expect(eliteMagnetL4).toBeLessThan(eliteMagnetL2 * 0.7);
+    expect(hunterL4).toBeGreaterThan(hunterL2 * 1.2);
+
+    // Awakening synergy_tempest_breach at Layer 4 immediately grants +4s countdown and +1 hat heal
+    const engine = createTestEngine();
+    engine.goToScene('kitchen');
+    engine.enterBiomeDungeon('fungal_foyer');
+    engine.skipToNextLayer();
+    engine.skipToNextLayer();
+    engine.skipToNextLayer();
+    expect(engine.getSnapshot().run.layerIndex).toBe(4);
+
+    const internal = engine as unknown as {
+      runState: {
+        activeBlessings: OfferedBlessing[];
+        pendingBlessingChoices: OfferedBlessing[];
+        timeRemainingSec: number;
+      };
+      activeModal: string;
+      combatSystem: import('./CombatSystem').CombatSystem;
+    };
+    internal.runState.activeBlessings = [{ id: 'blessing_momentum_dash', rarity: 'common' }];
+    internal.runState.pendingBlessingChoices = [{ id: 'blessing_rush_quota', rarity: 'common' }];
+    internal.activeModal = 'blessing';
+    internal.combatSystem.playerHealth.current = Math.max(
+      10,
+      internal.combatSystem.playerHealth.max - HP_PER_CHEF_HAT,
+    );
+    const hpBefore = internal.combatSystem.playerHealth.current;
+    const timeBefore = internal.runState.timeRemainingSec;
+
+    expect(engine.selectBlessing('blessing_rush_quota')).toBe(true);
+    const after = engine.getSnapshot();
+    expect(after.run.activeSynergyIds).toEqual(['synergy_tempest_breach']);
+    expect(after.run.timeRemainingSec).toBeCloseTo(timeBefore + 4, 3);
+    expect(after.player.hp).toBe(Math.min(after.player.maxHp, hpBefore + HP_PER_CHEF_HAT));
+    engine.destroy();
   });
 
   it('activates Blazing Whirlwind synergy toast in GameEngine and resets cleanly after run', () => {

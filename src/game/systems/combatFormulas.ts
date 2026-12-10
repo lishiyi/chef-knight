@@ -195,6 +195,17 @@ export function computeEffectivePlayerCombatStats(options: {
     }
   }
 
+  const minCooldown = 0.08;
+  const baseCooldownWithoutBlessing =
+    stats.attackCooldownSec / Math.max(0.5, weapon.attackSpeedMult);
+  const unblessedCooldown = Math.max(minCooldown, baseCooldownWithoutBlessing);
+  const rawBlessedCooldown = baseCooldownWithoutBlessing / Math.max(0.5, blessings.attackSpeedMult);
+  const attackCooldownSec = Math.max(minCooldown, rawBlessedCooldown);
+  const speedOverflowDamageMult =
+    blessings.attackSpeedMult > 1 && rawBlessedCooldown < minCooldown
+      ? unblessedCooldown / rawBlessedCooldown
+      : 1;
+
   const masteryDamageMult =
     1 + Math.max(0, weaponMasteryDamageBonusPct) + Math.max(0, weaponActiveMasteryDamagePct);
   const damage = Math.max(
@@ -206,6 +217,7 @@ export function computeEffectivePlayerCombatStats(options: {
         masteryDamageMult *
         Math.max(1, layerDamageMult) *
         Math.max(0.5, blessings.damageMult) *
+        speedOverflowDamageMult *
         Math.max(0.25, damageDebugMult),
     ),
   );
@@ -219,17 +231,17 @@ export function computeEffectivePlayerCombatStats(options: {
     ),
   );
 
-  const attackCooldownSec = Math.max(
-    0.08,
-    stats.attackCooldownSec /
-      (Math.max(0.5, blessings.attackSpeedMult) * Math.max(0.5, weapon.attackSpeedMult)),
-  );
+  const fullCircleArcRangeBonus =
+    weapon.forceFullCircle && blessings.arcBonusDeg > 0
+      ? Math.round(blessings.arcBonusDeg * 0.25)
+      : 0;
 
   const attackRange = Math.max(
     52,
     stats.attackRange +
       compactRangeBonus +
       blessings.rangeBonusPx +
+      fullCircleArcRangeBonus +
       weapon.rangeDeltaPx +
       weaponActiveMasteryRangePx,
   );

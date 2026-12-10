@@ -1794,7 +1794,7 @@ export class CombatSystem implements IGameSystem {
       return false;
     }
     const hitIframes = computeEffectiveHitIframes(
-      BASE_PLAYER_HIT_IFRAMES_SEC,
+      BASE_PLAYER_HIT_IFRAMES_SEC + Math.max(0, this.activeBlessings.hitIframesBonusSec),
       this.difficultyConfig,
     );
     if (callbacks.onTryConsumeShield?.()) {
@@ -1916,9 +1916,11 @@ export class CombatSystem implements IGameSystem {
     let finalCrit = isCrit;
 
     // Boss-Slayer Cleaver skill + Hunter Instinct blessing: bonus damage vs Elites & Biome Bosses
+    // Elite Magnet blessing: bonus damage specifically vs Golden Elites (non-Boss)
     const totalEliteBossMult =
       Math.max(1, this.activeBlessings.eliteBossDamageMult) *
-      Math.max(1, this.skillEliteBossDamageMult);
+      Math.max(1, this.skillEliteBossDamageMult) *
+      (enemy.isElite && !enemy.isBoss ? Math.max(1, this.activeBlessings.eliteDamageMult) : 1);
     if ((enemy.isElite || enemy.isBoss) && totalEliteBossMult > 1) {
       appliedDamage = Math.max(1, Math.round(appliedDamage * totalEliteBossMult));
     }
@@ -1983,7 +1985,9 @@ export class CombatSystem implements IGameSystem {
     }
 
     // Blessing: Ember Splash hot-oil AoE burst on hit (+ Thunder Oil synergy: 100% on crit, +25% radius)
+    // If 0 secondary targets are within splashRadius, converts into a direct burn on the primary target (when alive).
     const thunderOilProc = finalCrit && this.activeBlessings.critGuaranteedSplash;
+    let pendingSoloBurnDmg = 0;
     if (
       !suppressChainSplash &&
       (thunderOilProc ||
@@ -2013,11 +2017,13 @@ export class CombatSystem implements IGameSystem {
         lifeSec: 0.32,
         shape: 'spark',
       });
+      let secondaryHitCount = 0;
       for (let otherIdx = this.enemies.length - 1; otherIdx >= 0; otherIdx -= 1) {
         if (otherIdx === enemyIndex) continue;
         const other = this.enemies[otherIdx];
         if (!other) continue;
         if (Math.hypot(other.x - enemy.x, other.y - enemy.y) <= splashRadius + other.radius) {
+          secondaryHitCount += 1;
           this.damageEnemy({
             enemyIndex: otherIdx,
             damage: splashDmg,
@@ -2033,6 +2039,9 @@ export class CombatSystem implements IGameSystem {
             rng,
           });
         }
+      }
+      if (secondaryHitCount === 0 && enemy.hp > 0) {
+        pendingSoloBurnDmg = splashDmg;
       }
     }
 
@@ -2209,6 +2218,21 @@ export class CombatSystem implements IGameSystem {
           isCrit: true,
         });
         this.spawnEliteLootBurst(enemy, dropRateMult + this.activeBlessings.eliteDropBonus, rng);
+        // Blessing: Elite Magnet guaranteed bonus biome ingredients on elite defeat
+        const extraEliteIngredients = Math.max(
+          0,
+          Math.floor(this.activeBlessings.eliteBonusIngredients),
+        );
+        for (let i = 0; i < extraEliteIngredients; i += 1) {
+          this.spawnGuaranteedDrop(enemy, 1, rng, undefined, undefined, true);
+        }
+        // Blessing: Golden Garnish also rolls for +1 bonus ingredient drop on elite kills
+        if (
+          this.activeBlessings.doubleDropChance > 0 &&
+          rng() < this.activeBlessings.doubleDropChance
+        ) {
+          this.spawnGuaranteedDrop(enemy, 1, rng, undefined, undefined, true);
+        }
       } else {
         this.spawnGuaranteedDrop(enemy, dropRateMult, rng);
         // Blessing: Golden Garnish chance for bonus double ingredient drop
@@ -2304,17 +2328,55 @@ export class CombatSystem implements IGameSystem {
       return { killed: true, enemy };
     }
 
-    callbacks.onPlaySfx(isCrit ? 'crit' : 'hit', enemy.x);
+    callbacks.onPlaySfx(finalCrit ? 'crit' : 'hit', enemy.x);
     callbacks.onParticles?.({
       x: enemy.x,
       y: enemy.y,
-      color: isCrit ? '#fde047' : displayColor,
-      count: isCrit ? 9 : 5,
-      speed: isCrit ? 170 : 115,
-      size: isCrit ? 4.5 : 3.5,
+      color: finalCrit ? '#fde047' : displayColor,
+      count: finalCrit ? 9 : 5,
+      speed: finalCrit ? 170 : 115,
+      size: finalCrit ? 4.5 : 3.5,
       lifeSec: 0.24,
       shape: 'spark',
     });
+
+    if (pendingSoloBurnDmg > 0 && enemy.hp > 0) {
+      const currentPrimaryIdx = this.enemies.indexOf(enemy);
+      if (currentPrimaryIdx !== -1) {
+        callbacks.onParticles?.({
+          x: enemy.x,
+          y: enemy.y,
+          color: thunderOilProc ? '#fde047' : '#fb923c',
+          count: thunderOilProc ? 10 : 7,
+          speed: 135,
+          size: 4,
+          lifeSec: 0.3,
+          shape: 'spark',
+        });
+        callbacks.onFloatingText(
+          enemy.x,
+          enemy.y - enemy.radius - 26,
+          `🔥 ${pendingSoloBurnDmg}`,
+          thunderOilProc ? '#fde047' : '#fb923c',
+        );
+        const burnResult = this.damageEnemy({
+          enemyIndex: currentPrimaryIdx,
+          damage: pendingSoloBurnDmg,
+          sourceX: enemy.x,
+          sourceY: enemy.y,
+          knockSpeed: 0,
+          biomeId,
+          dropRateMult,
+          textColor: thunderOilProc ? '#fde047' : '#fdba74',
+          damageCategory: 'blessing',
+          suppressChainSplash: true,
+          callbacks,
+          rng,
+        });
+        return { killed: burnResult.killed, enemy };
+      }
+    }
+
     return { killed: false, enemy };
   }
 

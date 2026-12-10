@@ -7,7 +7,9 @@ import {
   type BlessingId,
   type BlessingRarity,
   findSynergyMatchForCandidate,
+  formatBlessingDescZh,
   formatBlessingTitle,
+  formatSynergyDescZh,
   getBlessingSpriteUrl,
 } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
@@ -230,12 +232,14 @@ export function BlessingModal({
           {choices.map((choice, idx) => {
             const def = BLESSINGS_BY_ID.get(choice.id);
             if (!def) return null;
-            const tier = def.tiers[choice.rarity];
             const rarityMeta = BLESSING_RARITY_META[choice.rarity];
             const catMeta = BLESSING_CATEGORY_META[def.category];
             const style = RARITY_STYLES[choice.rarity];
             const title = formatBlessingTitle(def, choice.rarity);
             const synergyMatch = findSynergyMatchForCandidate(choice.id, activeBlessings);
+            const synergyMatchCopy = synergyMatch
+              ? formatSynergyDescZh(synergyMatch, snapshot.run.biomeId)
+              : null;
             const synergyPartnerId = synergyMatch
               ? synergyMatch.pair[0] === choice.id
                 ? synergyMatch.pair[1]
@@ -244,7 +248,7 @@ export function BlessingModal({
             const synergyPartnerDef = synergyPartnerId
               ? BLESSINGS_BY_ID.get(synergyPartnerId)
               : null;
-            const effectLines = tier.descZh
+            const effectLines = formatBlessingDescZh(def, choice.rarity, snapshot.run.biomeId)
               .split('·')
               .map((line) => line.trim())
               .filter(Boolean);
@@ -356,7 +360,7 @@ export function BlessingModal({
                         {renderHighlightedEffect(line, style.statHighlight)}
                       </div>
                     ))}
-                    {synergyMatch && (
+                    {synergyMatch && synergyMatchCopy && (
                       <div
                         data-testid="blessing-synergy-effect"
                         className={`rounded-lg border border-amber-500/70 bg-amber-100/92 font-black leading-snug text-[#92400e] shadow-xs ${
@@ -370,8 +374,8 @@ export function BlessingModal({
                         )}
                         <div>
                           {compact
-                            ? `✨ ${synergyMatch.shortDescZh}`
-                            : renderHighlightedEffect(synergyMatch.descZh, 'text-[#c2410c]')}
+                            ? `✨ ${synergyMatchCopy.shortDescZh}`
+                            : renderHighlightedEffect(synergyMatchCopy.descZh, 'text-[#c2410c]')}
                         </div>
                       </div>
                     )}
@@ -425,17 +429,20 @@ export function BlessingModal({
             {snapshot.run.activeSynergyIds.map((synId) => {
               const syn = BLESSING_SYNERGIES_BY_ID.get(synId);
               if (!syn) return null;
+              const synCopy = formatSynergyDescZh(syn, snapshot.run.biomeId);
               return (
                 <span
                   key={syn.id}
                   data-testid="blessing-modal-active-synergy"
-                  title={`✨ 连携效果·${syn.nameZh}：${syn.descZh}`}
+                  title={`✨ 连携效果·${syn.nameZh}：${synCopy.descZh}`}
                   className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-gradient-to-r from-amber-700 to-orange-700 px-2.5 py-0.5 text-[11px] font-black text-amber-50 shadow-sm"
                 >
                   <span>
                     ✨ 连携：{syn.icon} {syn.nameZh}
                     {!compact && (
-                      <span className="ml-1 font-bold text-amber-200">（{syn.shortDescZh}）</span>
+                      <span className="ml-1 font-bold text-amber-200">
+                        （{synCopy.shortDescZh}）
+                      </span>
                     )}
                   </span>
                 </span>

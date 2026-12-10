@@ -1,19 +1,34 @@
 import { describe, expect, it, vi } from 'vitest';
-import { FIXED_TIMESTEP_SEC, HP_PER_CHEF_HAT } from '@/config/constants';
+import {
+  BASE_PLAYER_HIT_IFRAMES_SEC,
+  FIXED_TIMESTEP_SEC,
+  HP_PER_CHEF_HAT,
+} from '@/config/constants';
 import {
   aggregateRunBlessings,
   BIOME_BOSS_BY_BIOME,
   BIOME_BOSSES,
   BIOMES,
+  BLESSING_SYNERGIES_BY_ID,
   BLESSINGS,
   BLESSINGS_BY_ID,
   type BlessingId,
+  formatBlessingDescZh,
   formatBlessingTitle,
+  formatSynergyDescZh,
+  getBiomeRefChestGems,
+  getGoldenHuntBonusGems,
+  getWeaponDef,
+  NEUTRAL_BLESSING_MODIFIERS,
   RECIPES,
+  resolveBlessingInstantGreenGems,
   rollBlessingChoices,
 } from '@/data';
+import { SANCTUARY_SHIELD_CAP } from '@/game/core/EngineTypes';
 import { getBossBarrageTelegraphSpec } from '@/game/render/BossTelegraphRenderer';
 import { createNoopCombatCallbacks, createTestEngine } from '@/test/testHelpers';
+import { computeEffectivePlayerCombatStats } from './combatFormulas';
+import { computeEffectiveStats } from './ProgressionSystem';
 
 describe('Between-Layer Temporary Stove Blessings & Layer 4 Biome Mini-Bosses', () => {
   it('defines 18 balanced blessings across 3 categories × 4 rarity tiers with Roman suffixes', () => {
@@ -38,8 +53,10 @@ describe('Between-Layer Temporary Stove Blessings & Layer 4 Biome Mini-Bosses', 
       { id: 'blessing_fierce_flame', rarity: 'rare' },
       { id: 'blessing_rush_quota', rarity: 'epic' },
     ]);
-    expect(agg.damageMult).toBeCloseTo(1.2, 4);
-    expect(agg.quotaMult).toBeCloseTo(0.87, 4);
+    const rushEpicReduction =
+      BLESSINGS_BY_ID.get('blessing_rush_quota')!.tiers.epic.quotaReduction!;
+    expect(agg.damageMult).toBeCloseTo(1 + flame.tiers.rare.damageBonus!, 4);
+    expect(agg.quotaMult).toBeCloseTo(1 - rushEpicReduction, 4);
   });
 
   it('draws 9 zero-duplicate blessings across L2/L3/L4 and guarantees >= uncommon on Layer 4', () => {
@@ -515,5 +532,290 @@ describe('Between-Layer Temporary Stove Blessings & Layer 4 Biome Mini-Bosses', 
     expect(getBossBarrageTelegraphSpec('frost_charge', aim, 0)).toBeNull();
     expect(getBossBarrageTelegraphSpec('honey_barrage', aim, 0)).toBeNull();
     expect(getBossBarrageTelegraphSpec('star_cross_beam', aim, 0)).toBeNull();
+  });
+
+  it('scales resolveBlessingInstantGreenGems, getGoldenHuntBonusGems, and dynamic copy across biomes', () => {
+    const gemRadar = BLESSINGS_BY_ID.get('blessing_gem_radar')!;
+    const b1Epic = resolveBlessingInstantGreenGems(gemRadar.tiers.epic, 'fungal_foyer');
+    const b6Epic = resolveBlessingInstantGreenGems(gemRadar.tiers.epic, 'frostbite_freezer');
+    const b8Epic = resolveBlessingInstantGreenGems(gemRadar.tiers.epic, 'starlight_royal_kitchen');
+
+    expect(b1Epic).toBeLessThanOrEqual(3);
+    expect(b6Epic).toBe(
+      Math.max(
+        1,
+        Math.round(
+          getBiomeRefChestGems('frostbite_freezer') * gemRadar.tiers.epic.instantGreenGemChestMult!,
+        ),
+      ),
+    );
+    expect(b6Epic).toBeGreaterThan(b1Epic);
+    expect(b8Epic).toBeGreaterThanOrEqual(b6Epic);
+
+    expect(getGoldenHuntBonusGems('fungal_foyer')).toBe(1);
+    expect(getGoldenHuntBonusGems('seafood_sewers')).toBe(1);
+    expect(getGoldenHuntBonusGems('juicy_jungle')).toBe(2);
+    expect(getGoldenHuntBonusGems('candy_caverns')).toBe(2);
+    expect(getGoldenHuntBonusGems('sizzling_volcano')).toBe(3);
+    expect(getGoldenHuntBonusGems('frostbite_freezer')).toBe(3);
+    expect(getGoldenHuntBonusGems('amber_honey_cellar')).toBe(4);
+    expect(getGoldenHuntBonusGems('starlight_royal_kitchen')).toBe(4);
+
+    expect(formatBlessingDescZh(gemRadar, 'epic', 'starlight_royal_kitchen')).toContain(
+      `+${b8Epic} 绿宝石`,
+    );
+    const goldenHuntSyn = BLESSING_SYNERGIES_BY_ID.get('synergy_golden_hunt')!;
+    expect(formatSynergyDescZh(goldenHuntSyn, 'starlight_royal_kitchen').descZh).toContain(
+      '+4 颗绿宝石',
+    );
+  });
+
+  it('applies Warm Broth half-hat healing (1.5 hats = 30 HP) and overflow-to-shield respecting SANCTUARY_SHIELD_CAP', () => {
+    const engine = createTestEngine();
+    engine.goToScene('kitchen');
+    engine.goToScene('dungeon');
+
+    const internal = engine as unknown as {
+      runState: {
+        pendingBlessingChoices: {
+          id: BlessingId;
+          rarity: 'common' | 'uncommon' | 'rare' | 'epic';
+        }[];
+        shieldCharges: number;
+      };
+      activeModal: string;
+      combatSystem: import('./CombatSystem').CombatSystem;
+    };
+
+    // 1) Uncommon Warm Broth heals 1.5 hats = 30 HP when missing 35 HP (excess 0 -> no overflow shield)
+    const maxHp = internal.combatSystem.playerHealth.max;
+    internal.combatSystem.playerHealth.current = Math.max(10, maxHp - 35);
+    const hpBefore = internal.combatSystem.playerHealth.current;
+    internal.runState.shieldCharges = 0;
+    internal.runState.pendingBlessingChoices = [{ id: 'blessing_warm_broth', rarity: 'uncommon' }];
+    internal.activeModal = 'blessing';
+    expect(engine.selectBlessing('blessing_warm_broth')).toBe(true);
+    expect(internal.combatSystem.playerHealth.current).toBe(
+      Math.min(maxHp, hpBefore + Math.round(1.5 * HP_PER_CHEF_HAT)),
+    );
+    expect(engine.getSnapshot().run.shieldCharges).toBe(0);
+
+    // 2) Full HP Warm Broth converts excess heal into +1 shield charge
+    internal.combatSystem.playerHealth.current = maxHp;
+    internal.runState.pendingBlessingChoices = [{ id: 'blessing_warm_broth', rarity: 'common' }];
+    internal.activeModal = 'blessing';
+    expect(engine.selectBlessing('blessing_warm_broth')).toBe(true);
+    expect(engine.getSnapshot().run.shieldCharges).toBe(1);
+
+    // 3) At SANCTUARY_SHIELD_CAP, overflow shield does NOT exceed cap
+    internal.runState.shieldCharges = SANCTUARY_SHIELD_CAP;
+    internal.runState.pendingBlessingChoices = [{ id: 'blessing_warm_broth', rarity: 'epic' }];
+    internal.activeModal = 'blessing';
+    expect(engine.selectBlessing('blessing_warm_broth')).toBe(true);
+    expect(engine.getSnapshot().run.shieldCharges).toBe(SANCTUARY_SHIELD_CAP);
+    engine.destroy();
+  });
+
+  it('adds hitIframesBonusSec from Iron Apron without damageBonus while keeping neutral baseline fixed', async () => {
+    const { CombatSystem } = await import('./CombatSystem');
+    const ironApron = BLESSINGS_BY_ID.get('blessing_iron_apron')!;
+    for (const rarity of ['common', 'uncommon', 'rare', 'epic'] as const) {
+      expect(ironApron.tiers[rarity].damageBonus).toBeUndefined();
+      expect(ironApron.tiers[rarity].hitIframesBonusSec).toBeGreaterThan(0);
+    }
+
+    const stats = computeEffectiveStats({});
+    const noopCallbacks = createNoopCombatCallbacks();
+    const player = {
+      x: 500,
+      y: 500,
+      vx: 0,
+      vy: 0,
+      radius: 18,
+      aimAngleRad: 0,
+      isMoving: false,
+      mouseWorldX: 540,
+      mouseWorldY: 500,
+    };
+
+    // Neutral blessings -> exact BASE_PLAYER_HIT_IFRAMES_SEC (on relaxed 1.0x difficulty)
+    const combatNeutral = new CombatSystem();
+    combatNeutral.resetRun();
+    combatNeutral.setDifficulty('relaxed');
+    combatNeutral.syncPlayerStats(stats, 1, false, 1, NEUTRAL_BLESSING_MODIFIERS);
+    combatNeutral.damagePlayer(10, player, false, noopCallbacks);
+    expect(combatNeutral.playerHealth.invulnerableTimerSec).toBeCloseTo(
+      BASE_PLAYER_HIT_IFRAMES_SEC,
+      5,
+    );
+
+    // Iron Apron epic -> BASE_PLAYER_HIT_IFRAMES_SEC + hitIframesBonusSec
+    const ironMods = aggregateRunBlessings([{ id: 'blessing_iron_apron', rarity: 'epic' }]);
+    expect(ironMods.damageMult).toBe(1);
+    const combatIron = new CombatSystem();
+    combatIron.resetRun();
+    combatIron.setDifficulty('relaxed');
+    combatIron.syncPlayerStats(stats, 1, false, 1, ironMods);
+    combatIron.damagePlayer(10, player, false, noopCallbacks);
+    expect(combatIron.playerHealth.invulnerableTimerSec).toBeCloseTo(
+      BASE_PLAYER_HIT_IFRAMES_SEC + ironApron.tiers.epic.hitIframesBonusSec!,
+      5,
+    );
+  });
+
+  it('converts Swift Chop cooldown-cap overflow to basic-attack damage only when active and converts Wide Cleave arc to range on cast_iron_wok', () => {
+    const fastStats = { ...computeEffectiveStats({}), damage: 100, attackCooldownSec: 0.08 };
+    const neutral = computeEffectivePlayerCombatStats({
+      stats: fastStats,
+      blessings: NEUTRAL_BLESSING_MODIFIERS,
+    });
+    const swiftEpic = computeEffectivePlayerCombatStats({
+      stats: fastStats,
+      blessings: aggregateRunBlessings([{ id: 'blessing_swift_chop', rarity: 'epic' }]),
+    });
+
+    expect(neutral.attackCooldownSec).toBeCloseTo(0.08, 5);
+    expect(swiftEpic.attackCooldownSec).toBeCloseTo(0.08, 5);
+    expect(swiftEpic.damage).toBeGreaterThan(neutral.damage);
+    expect(swiftEpic.signatureDamage).toBe(neutral.signatureDamage);
+
+    // Wide Cleave adds range + round(arcBonusDeg * 0.25) on 360° cast_iron_wok
+    const wok = getWeaponDef('cast_iron_wok');
+    const baseStats = computeEffectiveStats({});
+    const wokNeutral = computeEffectivePlayerCombatStats({
+      stats: baseStats,
+      weapon: wok,
+      blessings: NEUTRAL_BLESSING_MODIFIERS,
+    });
+    const wideMods = aggregateRunBlessings([{ id: 'blessing_wide_cleave', rarity: 'epic' }]);
+    const wokWide = computeEffectivePlayerCombatStats({
+      stats: baseStats,
+      weapon: wok,
+      blessings: wideMods,
+    });
+    expect(wokWide.attackRange).toBe(
+      wokNeutral.attackRange + wideMods.rangeBonusPx + Math.round(wideMods.arcBonusDeg * 0.25),
+    );
+  });
+
+  it('rolls Crit Sear on multi-cleave swings and deals Ember Splash solo-target burn when no secondary enemies are nearby', async () => {
+    const { CombatSystem } = await import('./CombatSystem');
+    const { getDungeonLayout } = await import('@/game/core/SceneLayout');
+
+    const stats = computeEffectiveStats({});
+    const layout = getDungeonLayout('fungal_foyer', 1);
+    const noopCallbacks = createNoopCombatCallbacks();
+    const player = {
+      x: 500,
+      y: 500,
+      vx: 0,
+      vy: 0,
+      radius: 18,
+      aimAngleRad: 0,
+      isMoving: false,
+      mouseWorldX: 560,
+      mouseWorldY: 500,
+    };
+
+    const makeDummy = (id: string, x: number, y: number, hp: number) => ({
+      id,
+      defId: 'mushroom',
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      knockbackVx: 0,
+      knockbackVy: 0,
+      radius: 18,
+      hp,
+      maxHp: hp,
+      contactDamage: 10,
+      moveSpeed: 0,
+      hitFlashTimerSec: 0,
+      aiTimerSec: 5,
+      spawnedChildrenCount: 0,
+      chargePhase: 'idle' as const,
+      chargeDirX: 0,
+      chargeDirY: 0,
+      spawnAgeSec: 1,
+    });
+
+    // 1) Crit Sear on 3-enemy multi-cleave swing
+    const critCombat = new CombatSystem();
+    critCombat.resetRun();
+    const critMods = aggregateRunBlessings([{ id: 'blessing_crit_sear', rarity: 'epic' }]);
+    critCombat.syncPlayerStats(stats, 1, false, 1, critMods);
+    critCombat.enemies.push(
+      makeDummy('c1', 540, 495, 500),
+      makeDummy('c2', 545, 500, 500),
+      makeDummy('c3', 540, 505, 500),
+    );
+
+    const neutralCombat = new CombatSystem();
+    neutralCombat.resetRun();
+    neutralCombat.syncPlayerStats(stats, 1, false, 1, NEUTRAL_BLESSING_MODIFIERS);
+    neutralCombat.enemies.push(
+      makeDummy('n1', 540, 495, 500),
+      makeDummy('n2', 545, 500, 500),
+      makeDummy('n3', 540, 505, 500),
+    );
+
+    critCombat.stepCombat({
+      dtSec: 0.05,
+      player,
+      layout,
+      biomeId: 'fungal_foyer',
+      stats,
+      attackRequested: true,
+      godMode: false,
+      oneHitKill: false,
+      dropRateMult: 1,
+      blessings: critMods,
+      callbacks: noopCallbacks,
+      rng: () => 0.01,
+    });
+    neutralCombat.stepCombat({
+      dtSec: 0.05,
+      player,
+      layout,
+      biomeId: 'fungal_foyer',
+      stats,
+      attackRequested: true,
+      godMode: false,
+      oneHitKill: false,
+      dropRateMult: 1,
+      blessings: NEUTRAL_BLESSING_MODIFIERS,
+      callbacks: noopCallbacks,
+      rng: () => 0.01,
+    });
+    const critDealt = 500 - critCombat.enemies[0]!.hp;
+    const neutralDealt = 500 - neutralCombat.enemies[0]!.hp;
+    expect(critDealt).toBeGreaterThan(neutralDealt);
+
+    // 2) Ember Splash solo-target burn when no secondary enemies are within splashRadius
+    const splashCombat = new CombatSystem();
+    splashCombat.resetRun();
+    const splashMods = aggregateRunBlessings([{ id: 'blessing_ember_splash', rarity: 'epic' }]);
+    splashCombat.syncPlayerStats(stats, 1, false, 1, splashMods);
+    const solo = makeDummy('solo_boss', 540, 500, 500);
+    splashCombat.enemies.push(solo);
+    splashCombat.stepCombat({
+      dtSec: 0.05,
+      player,
+      layout,
+      biomeId: 'fungal_foyer',
+      stats,
+      attackRequested: true,
+      godMode: false,
+      oneHitKill: false,
+      dropRateMult: 1,
+      blessings: splashMods,
+      callbacks: noopCallbacks,
+      rng: () => 0.01,
+    });
+    const bd = splashCombat.getDamageBreakdown();
+    expect(bd.basic).toBeGreaterThan(0);
+    expect(bd.blessing).toBeGreaterThan(0);
+    expect(500 - solo.hp).toBe(bd.basic + bd.blessing);
   });
 });

@@ -9,6 +9,13 @@
  * - epic     (史诗 · blazing orange, " IV")
  */
 
+import { BIOMES, type BiomeDef } from './stages';
+import type { BiomeId } from './types';
+
+const BIOMES_BY_ID_LOCAL: ReadonlyMap<BiomeId, BiomeDef> = new Map(
+  BIOMES.map((biome) => [biome.id, biome]),
+);
+
 export type BlessingCategory = 'offense' | 'harvest' | 'tempo';
 
 export type BlessingRarity = 'common' | 'uncommon' | 'rare' | 'epic';
@@ -39,7 +46,7 @@ export type BlessingId =
 export interface BlessingTierValues {
   /** Additive melee/total damage bonus (e.g. 0.08 = +8%). */
   readonly damageBonus?: number;
-  /** Additive attack speed multiplier bonus (e.g. 0.06 = +6%). */
+  /** Additive attack speed multiplier bonus (e.g. 0.08 = +8%). */
   readonly attackSpeedBonus?: number;
   /** Flat attack range bonus in px. */
   readonly rangeBonusPx?: number;
@@ -47,46 +54,58 @@ export interface BlessingTierValues {
   readonly arcBonusDeg?: number;
   /** Critical strike chance (0..1). */
   readonly critChance?: number;
-  /** Critical strike multiplier when critting (e.g. 1.5 = 150%). */
+  /** Critical strike multiplier when critting (e.g. 1.6 = 160%). */
   readonly critMult?: number;
-  /** Signature skill cooldown reduction (e.g. 0.10 = -10% CD). */
+  /** Signature skill cooldown reduction (e.g. 0.08 = -8% CD). */
   readonly sigCdReduction?: number;
   /** Signature skill damage bonus (e.g. 0.08 = +8%). */
   readonly sigPowerBonus?: number;
   /** Splash chance on melee hit (0..1). */
   readonly splashChance?: number;
-  /** Splash damage ratio of hit damage (e.g. 0.25 = 25%). */
+  /** Splash damage ratio of hit damage (e.g. 0.30 = 30%). */
   readonly splashRatio?: number;
-  /** Additive ingredient drop bonus (e.g. 0.12 = +12%). */
+  /** Additive ingredient drop bonus (e.g. 0.15 = +15%). */
   readonly dropBonus?: number;
   /** Instant seasoning bags granted on pick. */
   readonly instantSpiceBags?: number;
   /** Flat pickup radius bonus in px. */
   readonly pickupRadiusBonusPx?: number;
-  /** Instant green gems granted on pick. */
+  /** Instant green gems granted on pick (static fallback). */
   readonly instantGreenGems?: number;
-  /** Additive chest green gem multiplier bonus (e.g. 0.12 = +12%). */
+  /** Biome-scaled instant green gems expressed as a multiple of L2/L3 reference chest gems. */
+  readonly instantGreenGemChestMult?: number;
+  /** Additive chest green gem multiplier bonus (e.g. 0.15 = +15%). */
   readonly chestGemBonus?: number;
   /** Extra Golden Elites allowed per remaining layer. */
   readonly extraElitesPerLayer?: number;
   /** Extra ingredient drop bonus specifically on elite kills. */
   readonly eliteDropBonus?: number;
-  /** Chance on monster kill to pop an extra bonus ingredient drop. */
+  /** Guaranteed extra biome ingredients dropped on elite defeat. */
+  readonly eliteBonusIngredients?: number;
+  /** Bonus damage multiplier specifically against Golden Elites (non-Boss). */
+  readonly eliteDamageBonus?: number;
+  /** Chance on monster/elite kill to pop an extra bonus ingredient drop. */
   readonly doubleDropChance?: number;
   /** Extra Green Gem chests spawned on remaining layers. */
   readonly extraChestsPerLayer?: number;
   /** Instant extra run countdown seconds granted on pick. */
   readonly instantTimeSec?: number;
-  /** Additive move speed bonus (e.g. 0.04 = +4%). */
+  /** Resets all unlocked signature skill cooldowns immediately on pick. */
+  readonly resetSignatureCooldowns?: boolean;
+  /** Additive move speed bonus (e.g. 0.06 = +6%). */
   readonly moveSpeedBonus?: number;
-  /** Instant Chef Hats healed on pick (1 hat = 20 HP). */
+  /** Instant Chef Hats healed on pick (1 hat = 20 HP, 0.5 hat = 10 HP). */
   readonly instantHealHats?: number;
-  /** Bonus damage multiplier against Elites & Biome Bosses (e.g. 0.12 = +12%). */
+  /** Converts >= half-hat excess healing on pick into +1 shield charge (up to SANCTUARY_SHIELD_CAP). */
+  readonly overflowShieldOnExcess?: boolean;
+  /** Bonus damage multiplier against Elites & Biome Bosses (e.g. 0.18 = +18%). */
   readonly eliteBossDamageBonus?: number;
-  /** Portal/Boss kill quota reduction (e.g. 0.07 = -7%). */
+  /** Portal/Boss kill quota reduction (e.g. 0.05 = -5%). */
   readonly quotaReduction?: number;
   /** Instant Iron Apron shield charges granted on pick (absorbs 1 hit each). */
   readonly instantShieldCharges?: number;
+  /** Extra post-hit invulnerability seconds added to BASE_PLAYER_HIT_IFRAMES_SEC. */
+  readonly hitIframesBonusSec?: number;
   /** Countdown seconds recovered per kill. */
   readonly killTimeBonusSec?: number;
   /** Max seconds recoverable via kill-time per layer. */
@@ -146,6 +165,49 @@ export function formatBlessingTitle(
   return `${def.nameZh}${BLESSING_RARITY_META[rarity].suffix}`;
 }
 
+/** Average of Layer 2 & Layer 3 greenGemRange midpoints for a biome (fallback 1.5). */
+export function getBiomeRefChestGems(biomeId?: BiomeId): number {
+  const biome = biomeId ? BIOMES_BY_ID_LOCAL.get(biomeId) : undefined;
+  const l2 = biome?.layers[1];
+  const l3 = biome?.layers[2];
+  if (!l2 || !l3) return 1.5;
+  const mid2 = (l2.greenGemRange[0] + l2.greenGemRange[1]) / 2;
+  const mid3 = (l3.greenGemRange[0] + l3.greenGemRange[1]) / 2;
+  return (mid2 + mid3) / 2;
+}
+
+/** Resolves instant green gems granted on blessing pick (biome-scaled when instantGreenGemChestMult is set). */
+export function resolveBlessingInstantGreenGems(
+  tier: BlessingTierValues,
+  biomeId?: BiomeId,
+): number {
+  if (tier.instantGreenGemChestMult !== undefined) {
+    return Math.max(1, Math.round(getBiomeRefChestGems(biomeId) * tier.instantGreenGemChestMult));
+  }
+  return tier.instantGreenGems ?? 0;
+}
+
+/** Biome-scaled bonus green gems for Golden Hunt synergy (B1-2: +1, B3-4: +2, B5-6: +3, B7-8: +4). */
+export function getGoldenHuntBonusGems(biomeId?: BiomeId): number {
+  const order = biomeId ? (BIOMES_BY_ID_LOCAL.get(biomeId)?.order ?? 1) : 1;
+  return Math.max(1, Math.ceil(order / 2));
+}
+
+/** Formats player-facing blessing effect copy with dynamic biome-scaled green gem counts. */
+export function formatBlessingDescZh(
+  def: BlessingDef,
+  rarity: BlessingRarity,
+  biomeId?: BiomeId,
+): string {
+  const tier = def.tiers[rarity];
+  if (def.id === 'blessing_gem_radar' && tier.instantGreenGemChestMult !== undefined) {
+    const gems = resolveBlessingInstantGreenGems(tier, biomeId);
+    const pct = Math.round((tier.chestGemBonus ?? 0) * 100);
+    return `立即 +${gems} 绿宝石 · 宝箱绿宝石 +${pct}%`;
+  }
+  return tier.descZh;
+}
+
 export const BLESSINGS: readonly BlessingDef[] = [
   // ===================== OFFENSE (6) =====================
   {
@@ -166,10 +228,10 @@ export const BLESSINGS: readonly BlessingDef[] = [
     nameZh: '疾风切配',
     icon: '⚡',
     tiers: {
-      common: { attackSpeedBonus: 0.06, descZh: '本局挥砍攻速 +6%' },
-      uncommon: { attackSpeedBonus: 0.11, descZh: '本局挥砍攻速 +11%' },
-      rare: { attackSpeedBonus: 0.16, descZh: '本局挥砍攻速 +16%' },
-      epic: { attackSpeedBonus: 0.22, descZh: '本局挥砍攻速 +22%' },
+      common: { attackSpeedBonus: 0.08, descZh: '本局挥砍攻速 +8% · 溢速转普攻伤害' },
+      uncommon: { attackSpeedBonus: 0.14, descZh: '本局挥砍攻速 +14% · 溢速转普攻伤害' },
+      rare: { attackSpeedBonus: 0.2, descZh: '本局挥砍攻速 +20% · 溢速转普攻伤害' },
+      epic: { attackSpeedBonus: 0.26, descZh: '本局挥砍攻速 +26% · 溢速转普攻伤害' },
     },
   },
   {
@@ -179,24 +241,28 @@ export const BLESSINGS: readonly BlessingDef[] = [
     icon: '🌀',
     tiers: {
       common: {
-        rangeBonusPx: 8,
+        rangeBonusPx: 10,
         arcBonusDeg: 12,
-        descZh: '挥砍射程 +8px · 扇形 +12°',
+        damageBonus: 0.04,
+        descZh: '挥砍射程 +10px · 扇形 +12°（圆刃转射程）· 伤害 +4%',
       },
       uncommon: {
-        rangeBonusPx: 13,
+        rangeBonusPx: 16,
         arcBonusDeg: 20,
-        descZh: '挥砍射程 +13px · 扇形 +20°',
+        damageBonus: 0.07,
+        descZh: '挥砍射程 +16px · 扇形 +20°（圆刃转射程）· 伤害 +7%',
       },
       rare: {
-        rangeBonusPx: 18,
+        rangeBonusPx: 22,
         arcBonusDeg: 28,
-        descZh: '挥砍射程 +18px · 扇形 +28°',
+        damageBonus: 0.1,
+        descZh: '挥砍射程 +22px · 扇形 +28°（圆刃转射程）· 伤害 +10%',
       },
       epic: {
-        rangeBonusPx: 24,
+        rangeBonusPx: 30,
         arcBonusDeg: 38,
-        descZh: '挥砍射程 +24px · 扇形 +38°',
+        damageBonus: 0.14,
+        descZh: '挥砍射程 +30px · 扇形 +38°（圆刃转射程）· 伤害 +14%',
       },
     },
   },
@@ -207,24 +273,24 @@ export const BLESSINGS: readonly BlessingDef[] = [
     icon: '💥',
     tiers: {
       common: {
-        critChance: 0.07,
-        critMult: 1.5,
-        descZh: '挥砍获得 +7% 暴击率（×1.5 伤害）',
-      },
-      uncommon: {
         critChance: 0.12,
         critMult: 1.6,
         descZh: '挥砍获得 +12% 暴击率（×1.6 伤害）',
       },
-      rare: {
-        critChance: 0.17,
+      uncommon: {
+        critChance: 0.18,
         critMult: 1.7,
-        descZh: '挥砍获得 +17% 暴击率（×1.7 伤害）',
+        descZh: '挥砍获得 +18% 暴击率（×1.7 伤害）',
+      },
+      rare: {
+        critChance: 0.25,
+        critMult: 1.8,
+        descZh: '挥砍获得 +25% 暴击率（×1.8 伤害）',
       },
       epic: {
-        critChance: 0.24,
-        critMult: 1.85,
-        descZh: '挥砍获得 +24% 暴击率（×1.85 伤害）',
+        critChance: 0.32,
+        critMult: 1.9,
+        descZh: '挥砍获得 +32% 暴击率（×1.9 伤害）',
       },
     },
   },
@@ -235,28 +301,28 @@ export const BLESSINGS: readonly BlessingDef[] = [
     icon: '✨',
     tiers: {
       common: {
-        sigCdReduction: 0.1,
+        sigCdReduction: 0.08,
         sigPowerBonus: 0.08,
-        damageBonus: 0.05,
-        descZh: '招牌技冷却 -10% · 威力 +8% · 伤害 +5%',
+        damageBonus: 0.03,
+        descZh: '招牌技冷却 -8% · 威力 +8% · 伤害 +3%',
       },
       uncommon: {
-        sigCdReduction: 0.16,
+        sigCdReduction: 0.13,
         sigPowerBonus: 0.14,
-        damageBonus: 0.08,
-        descZh: '招牌技冷却 -16% · 威力 +14% · 伤害 +8%',
+        damageBonus: 0.05,
+        descZh: '招牌技冷却 -13% · 威力 +14% · 伤害 +5%',
       },
       rare: {
-        sigCdReduction: 0.22,
+        sigCdReduction: 0.18,
         sigPowerBonus: 0.2,
-        damageBonus: 0.12,
-        descZh: '招牌技冷却 -22% · 威力 +20% · 伤害 +12%',
+        damageBonus: 0.07,
+        descZh: '招牌技冷却 -18% · 威力 +20% · 伤害 +7%',
       },
       epic: {
-        sigCdReduction: 0.3,
-        sigPowerBonus: 0.28,
-        damageBonus: 0.16,
-        descZh: '招牌技冷却 -30% · 威力 +28% · 伤害 +16%',
+        sigCdReduction: 0.24,
+        sigPowerBonus: 0.26,
+        damageBonus: 0.1,
+        descZh: '招牌技冷却 -24% · 威力 +26% · 伤害 +10%',
       },
     },
   },
@@ -267,24 +333,24 @@ export const BLESSINGS: readonly BlessingDef[] = [
     icon: '🍳',
     tiers: {
       common: {
-        splashChance: 0.15,
-        splashRatio: 0.25,
-        descZh: '命中 15% 几率溅射周围 25% 范围伤害',
+        splashChance: 0.2,
+        splashRatio: 0.3,
+        descZh: '命中 20% 几率溅射周围 30% 伤害 · 单体转直伤灼烧',
       },
       uncommon: {
-        splashChance: 0.22,
-        splashRatio: 0.32,
-        descZh: '命中 22% 几率溅射周围 32% 范围伤害',
+        splashChance: 0.28,
+        splashRatio: 0.38,
+        descZh: '命中 28% 几率溅射周围 38% 伤害 · 单体转直伤灼烧',
       },
       rare: {
-        splashChance: 0.3,
-        splashRatio: 0.4,
-        descZh: '命中 30% 几率溅射周围 40% 范围伤害',
+        splashChance: 0.36,
+        splashRatio: 0.46,
+        descZh: '命中 36% 几率溅射周围 46% 伤害 · 单体转直伤灼烧',
       },
       epic: {
-        splashChance: 0.4,
-        splashRatio: 0.5,
-        descZh: '命中 40% 几率溅射周围 50% 范围伤害',
+        splashChance: 0.45,
+        splashRatio: 0.55,
+        descZh: '命中 45% 几率溅射周围 55% 伤害 · 单体转直伤灼烧',
       },
     },
   },
@@ -310,23 +376,27 @@ export const BLESSINGS: readonly BlessingDef[] = [
     tiers: {
       common: {
         instantSpiceBags: 1,
-        pickupRadiusBonusPx: 20,
-        descZh: '立即获得 +1 袋香料 · 拾取半径 +20px',
+        pickupRadiusBonusPx: 24,
+        moveSpeedBonus: 0.04,
+        descZh: '立即获得 +1 袋香料 · 拾取半径 +24px · 移速 +4%',
       },
       uncommon: {
         instantSpiceBags: 1,
-        pickupRadiusBonusPx: 32,
-        descZh: '立即获得 +1 袋香料 · 拾取半径 +32px',
+        pickupRadiusBonusPx: 38,
+        moveSpeedBonus: 0.08,
+        descZh: '立即获得 +1 袋香料 · 拾取半径 +38px · 移速 +8%',
       },
       rare: {
         instantSpiceBags: 2,
-        pickupRadiusBonusPx: 44,
-        descZh: '立即获得 +2 袋香料 · 拾取半径 +44px',
+        pickupRadiusBonusPx: 52,
+        moveSpeedBonus: 0.11,
+        descZh: '立即获得 +2 袋香料 · 拾取半径 +52px · 移速 +11%',
       },
       epic: {
-        instantSpiceBags: 3,
-        pickupRadiusBonusPx: 60,
-        descZh: '立即获得 +3 袋香料 · 拾取半径 +60px',
+        instantSpiceBags: 2,
+        pickupRadiusBonusPx: 70,
+        moveSpeedBonus: 0.14,
+        descZh: '立即获得 +2 袋香料 · 拾取半径 +70px · 移速 +14%',
       },
     },
   },
@@ -337,24 +407,24 @@ export const BLESSINGS: readonly BlessingDef[] = [
     icon: '💎',
     tiers: {
       common: {
-        instantGreenGems: 1,
+        instantGreenGemChestMult: 0.55,
         chestGemBonus: 0.15,
-        descZh: '立即 +1 绿宝石 · 宝箱绿宝石 +15%',
+        descZh: '立即获得区域绿宝石 · 宝箱绿宝石 +15%',
       },
       uncommon: {
-        instantGreenGems: 2,
-        chestGemBonus: 0.28,
-        descZh: '立即 +2 绿宝石 · 宝箱绿宝石 +28%',
+        instantGreenGemChestMult: 0.9,
+        chestGemBonus: 0.25,
+        descZh: '立即获得区域绿宝石 · 宝箱绿宝石 +25%',
       },
       rare: {
-        instantGreenGems: 3,
-        chestGemBonus: 0.42,
-        descZh: '立即 +3 绿宝石 · 宝箱绿宝石 +42%',
+        instantGreenGemChestMult: 1.25,
+        chestGemBonus: 0.36,
+        descZh: '立即获得区域绿宝石 · 宝箱绿宝石 +36%',
       },
       epic: {
-        instantGreenGems: 4,
-        chestGemBonus: 0.6,
-        descZh: '立即 +4 绿宝石 · 宝箱绿宝石 +60%',
+        instantGreenGemChestMult: 1.75,
+        chestGemBonus: 0.5,
+        descZh: '立即获得区域绿宝石 · 宝箱绿宝石 +50%',
       },
     },
   },
@@ -366,23 +436,31 @@ export const BLESSINGS: readonly BlessingDef[] = [
     tiers: {
       common: {
         extraElitesPerLayer: 1,
-        eliteDropBonus: 0.1,
-        descZh: '后续每层 +1 只精英怪 · 精英掉率 +10%',
+        eliteDropBonus: 0.15,
+        eliteBonusIngredients: 1,
+        eliteDamageBonus: 0.08,
+        descZh: '后续每层 +1 精英怪 · 精英掉率 +15% · 击杀额外 +1 食材 · 对精英增伤 +8%',
       },
       uncommon: {
         extraElitesPerLayer: 1,
-        eliteDropBonus: 0.2,
-        descZh: '后续每层 +1 只精英怪 · 精英掉率 +20%',
+        eliteDropBonus: 0.25,
+        eliteBonusIngredients: 1,
+        eliteDamageBonus: 0.14,
+        descZh: '后续每层 +1 精英怪 · 精英掉率 +25% · 击杀额外 +1 食材 · 对精英增伤 +14%',
       },
       rare: {
         extraElitesPerLayer: 1,
-        eliteDropBonus: 0.32,
-        descZh: '后续每层 +1 只精英怪 · 精英掉率 +32%',
+        eliteDropBonus: 0.38,
+        eliteBonusIngredients: 2,
+        eliteDamageBonus: 0.2,
+        descZh: '后续每层 +1 精英怪 · 精英掉率 +38% · 击杀额外 +2 食材 · 对精英增伤 +20%',
       },
       epic: {
         extraElitesPerLayer: 2,
-        eliteDropBonus: 0.45,
-        descZh: '后续每层 +2 只精英怪 · 精英掉率 +45%',
+        eliteDropBonus: 0.5,
+        eliteBonusIngredients: 2,
+        eliteDamageBonus: 0.28,
+        descZh: '后续每层 +2 精英怪 · 精英掉率 +50% · 击杀额外 +2 食材 · 对精英增伤 +28%',
       },
     },
   },
@@ -393,20 +471,24 @@ export const BLESSINGS: readonly BlessingDef[] = [
     icon: '🍽️',
     tiers: {
       common: {
-        doubleDropChance: 0.08,
-        descZh: '击杀怪物 8% 几率额外爆出双倍食材',
+        doubleDropChance: 0.12,
+        damageBonus: 0.05,
+        descZh: '击杀 12% 几率额外爆双倍食材（含精英）· 伤害 +5%',
       },
       uncommon: {
-        doubleDropChance: 0.14,
-        descZh: '击杀怪物 14% 几率额外爆出双倍食材',
+        doubleDropChance: 0.2,
+        damageBonus: 0.08,
+        descZh: '击杀 20% 几率额外爆双倍食材（含精英）· 伤害 +8%',
       },
       rare: {
-        doubleDropChance: 0.21,
-        descZh: '击杀怪物 21% 几率额外爆出双倍食材',
+        doubleDropChance: 0.3,
+        damageBonus: 0.12,
+        descZh: '击杀 30% 几率额外爆双倍食材（含精英）· 伤害 +12%',
       },
       epic: {
-        doubleDropChance: 0.3,
-        descZh: '击杀怪物 30% 几率额外爆出双倍食材',
+        doubleDropChance: 0.42,
+        damageBonus: 0.16,
+        descZh: '击杀 42% 几率额外爆双倍食材（含精英）· 伤害 +16%',
       },
     },
   },
@@ -426,9 +508,10 @@ export const BLESSINGS: readonly BlessingDef[] = [
         descZh: '后续每层 +1 宝箱 · 立即获得 +1 袋香料',
       },
       rare: {
-        extraChestsPerLayer: 2,
+        extraChestsPerLayer: 1,
+        chestGemBonus: 0.2,
         instantSpiceBags: 1,
-        descZh: '后续每层 +2 宝箱 · 立即获得 +1 袋香料',
+        descZh: '后续每层 +1 宝箱 · 宝箱绿宝石 +20% · 立即获得 +1 袋香料',
       },
       epic: {
         extraChestsPerLayer: 2,
@@ -446,24 +529,28 @@ export const BLESSINGS: readonly BlessingDef[] = [
     icon: '⏱️',
     tiers: {
       common: {
-        instantTimeSec: 3,
-        moveSpeedBonus: 0.04,
-        descZh: '倒计时立即 +3 秒 · 移动速度 +4%',
+        instantTimeSec: 5,
+        moveSpeedBonus: 0.06,
+        resetSignatureCooldowns: true,
+        descZh: '倒计时立即 +5 秒 · 移速 +6% · 重置招牌技冷却',
       },
       uncommon: {
-        instantTimeSec: 5,
-        moveSpeedBonus: 0.07,
-        descZh: '倒计时立即 +5 秒 · 移动速度 +7%',
-      },
-      rare: {
         instantTimeSec: 8,
         moveSpeedBonus: 0.1,
-        descZh: '倒计时立即 +8 秒 · 移动速度 +10%',
+        resetSignatureCooldowns: true,
+        descZh: '倒计时立即 +8 秒 · 移速 +10% · 重置招牌技冷却',
+      },
+      rare: {
+        instantTimeSec: 12,
+        moveSpeedBonus: 0.14,
+        resetSignatureCooldowns: true,
+        descZh: '倒计时立即 +12 秒 · 移速 +14% · 重置招牌技冷却',
       },
       epic: {
-        instantTimeSec: 11,
-        moveSpeedBonus: 0.14,
-        descZh: '倒计时立即 +11 秒 · 移动速度 +14%',
+        instantTimeSec: 16,
+        moveSpeedBonus: 0.18,
+        resetSignatureCooldowns: true,
+        descZh: '倒计时立即 +16 秒 · 移速 +18% · 重置招牌技冷却',
       },
     },
   },
@@ -475,23 +562,27 @@ export const BLESSINGS: readonly BlessingDef[] = [
     tiers: {
       common: {
         instantHealHats: 1,
-        damageBonus: 0.05,
-        descZh: '立即回复 1 顶厨师帽 · 本局伤害 +5%',
+        overflowShieldOnExcess: true,
+        damageBonus: 0.06,
+        descZh: '立即回复 1 顶厨师帽（满血转 +1 护盾）· 本局伤害 +6%',
       },
       uncommon: {
-        instantHealHats: 1,
+        instantHealHats: 1.5,
+        overflowShieldOnExcess: true,
         damageBonus: 0.1,
-        descZh: '立即回复 1 顶厨师帽 · 本局伤害 +10%',
+        descZh: '立即回复 1.5 顶厨师帽（满血转 +1 护盾）· 本局伤害 +10%',
       },
       rare: {
         instantHealHats: 2,
+        overflowShieldOnExcess: true,
         damageBonus: 0.15,
-        descZh: '立即回复 2 顶厨师帽 · 本局伤害 +15%',
+        descZh: '立即回复 2 顶厨师帽（满血转 +1 护盾）· 本局伤害 +15%',
       },
       epic: {
         instantHealHats: 3,
-        damageBonus: 0.22,
-        descZh: '立即回复 3 顶厨师帽 · 本局伤害 +22%',
+        overflowShieldOnExcess: true,
+        damageBonus: 0.2,
+        descZh: '立即回复 3 顶厨师帽（满血转 +1 护盾）· 本局伤害 +20%',
       },
     },
   },
@@ -502,23 +593,24 @@ export const BLESSINGS: readonly BlessingDef[] = [
     icon: '🎯',
     tiers: {
       common: {
-        eliteBossDamageBonus: 0.12,
-        descZh: '对精英怪与头领伤害 +12%',
+        eliteBossDamageBonus: 0.18,
+        quotaReduction: 0.04,
+        descZh: '对精英与头领伤害 +18% · 开门配额 -4%',
       },
       uncommon: {
-        eliteBossDamageBonus: 0.2,
-        quotaReduction: 0.04,
-        descZh: '对精英与头领伤害 +20% · 开门配额 -4%',
+        eliteBossDamageBonus: 0.28,
+        quotaReduction: 0.06,
+        descZh: '对精英与头领伤害 +28% · 开门配额 -6%',
       },
       rare: {
-        eliteBossDamageBonus: 0.3,
-        quotaReduction: 0.06,
-        descZh: '对精英与头领伤害 +30% · 开门配额 -6%',
+        eliteBossDamageBonus: 0.4,
+        quotaReduction: 0.09,
+        descZh: '对精英与头领伤害 +40% · 开门配额 -9%',
       },
       epic: {
-        eliteBossDamageBonus: 0.42,
-        quotaReduction: 0.09,
-        descZh: '对精英与头领伤害 +42% · 开门配额 -9%',
+        eliteBossDamageBonus: 0.55,
+        quotaReduction: 0.12,
+        descZh: '对精英与头领伤害 +55% · 开门配额 -12%',
       },
     },
   },
@@ -530,26 +622,27 @@ export const BLESSINGS: readonly BlessingDef[] = [
     tiers: {
       common: {
         instantShieldCharges: 1,
-        moveSpeedBonus: 0.04,
-        descZh: '获得 1 层免伤护盾 · 移动速度 +4%',
+        moveSpeedBonus: 0.05,
+        hitIframesBonusSec: 0.1,
+        descZh: '获得 1 层免伤护盾 · 移速 +5% · 受击无敌 +0.1s',
       },
       uncommon: {
         instantShieldCharges: 1,
-        moveSpeedBonus: 0.07,
-        damageBonus: 0.06,
-        descZh: '获得 1 层护盾 · 移速 +7% · 伤害 +6%',
+        moveSpeedBonus: 0.08,
+        hitIframesBonusSec: 0.18,
+        descZh: '获得 1 层免伤护盾 · 移速 +8% · 受击无敌 +0.18s',
       },
       rare: {
         instantShieldCharges: 2,
-        moveSpeedBonus: 0.1,
-        damageBonus: 0.1,
-        descZh: '获得 2 层护盾 · 移速 +10% · 伤害 +10%',
+        moveSpeedBonus: 0.11,
+        hitIframesBonusSec: 0.26,
+        descZh: '获得 2 层免伤护盾 · 移速 +11% · 受击无敌 +0.26s',
       },
       epic: {
         instantShieldCharges: 2,
-        moveSpeedBonus: 0.13,
-        damageBonus: 0.16,
-        descZh: '获得 2 层护盾 · 移速 +13% · 伤害 +16%',
+        moveSpeedBonus: 0.15,
+        hitIframesBonusSec: 0.35,
+        descZh: '获得 2 层免伤护盾 · 移速 +15% · 受击无敌 +0.35s',
       },
     },
   },
@@ -560,28 +653,28 @@ export const BLESSINGS: readonly BlessingDef[] = [
     icon: '🔥',
     tiers: {
       common: {
-        killTimeBonusSec: 0.3,
-        killTimeLayerCapSec: 5,
-        attackSpeedBonus: 0.05,
-        descZh: '每次击杀回复 +0.3s（每层上限 +5s）· 挥砍攻速 +5%',
+        killTimeBonusSec: 0.25,
+        killTimeLayerCapSec: 3.5,
+        attackSpeedBonus: 0.04,
+        descZh: '每次击杀回复 +0.25s（每层上限 +3.5s）· 挥砍攻速 +4%',
       },
       uncommon: {
-        killTimeBonusSec: 0.45,
-        killTimeLayerCapSec: 7.5,
-        attackSpeedBonus: 0.09,
-        descZh: '每次击杀回复 +0.45s（每层上限 +7.5s）· 挥砍攻速 +9%',
+        killTimeBonusSec: 0.38,
+        killTimeLayerCapSec: 5.5,
+        attackSpeedBonus: 0.07,
+        descZh: '每次击杀回复 +0.38s（每层上限 +5.5s）· 挥砍攻速 +7%',
       },
       rare: {
-        killTimeBonusSec: 0.6,
-        killTimeLayerCapSec: 10,
-        attackSpeedBonus: 0.13,
-        descZh: '每次击杀回复 +0.6s（每层上限 +10s）· 挥砍攻速 +13%',
+        killTimeBonusSec: 0.52,
+        killTimeLayerCapSec: 7.5,
+        attackSpeedBonus: 0.1,
+        descZh: '每次击杀回复 +0.52s（每层上限 +7.5s）· 挥砍攻速 +10%',
       },
       epic: {
-        killTimeBonusSec: 0.85,
-        killTimeLayerCapSec: 14,
-        attackSpeedBonus: 0.18,
-        descZh: '每次击杀回复 +0.85s（每层上限 +14s）· 挥砍攻速 +18%',
+        killTimeBonusSec: 0.7,
+        killTimeLayerCapSec: 10,
+        attackSpeedBonus: 0.13,
+        descZh: '每次击杀回复 +0.7s（每层上限 +10s）· 挥砍攻速 +13%',
       },
     },
   },
@@ -592,24 +685,24 @@ export const BLESSINGS: readonly BlessingDef[] = [
     icon: '⚔️',
     tiers: {
       common: {
-        quotaReduction: 0.04,
-        attackSpeedBonus: 0.04,
-        descZh: '开门配额 -4% · 挥砍攻速 +4%',
+        quotaReduction: 0.05,
+        attackSpeedBonus: 0.05,
+        descZh: '开门配额 -5% · 挥砍攻速 +5%',
       },
       uncommon: {
-        quotaReduction: 0.07,
-        attackSpeedBonus: 0.08,
-        descZh: '开门配额 -7% · 挥砍攻速 +8%',
+        quotaReduction: 0.08,
+        attackSpeedBonus: 0.09,
+        descZh: '开门配额 -8% · 挥砍攻速 +9%',
       },
       rare: {
-        quotaReduction: 0.1,
-        attackSpeedBonus: 0.12,
-        descZh: '开门配额 -10% · 挥砍攻速 +12%',
+        quotaReduction: 0.11,
+        attackSpeedBonus: 0.13,
+        descZh: '开门配额 -11% · 挥砍攻速 +13%',
       },
       epic: {
-        quotaReduction: 0.13,
-        attackSpeedBonus: 0.16,
-        descZh: '开门配额 -13% · 挥砍攻速 +16%',
+        quotaReduction: 0.15,
+        attackSpeedBonus: 0.17,
+        descZh: '开门配额 -15% · 挥砍攻速 +17%',
       },
     },
   },
@@ -732,6 +825,24 @@ export const BLESSING_SYNERGIES_BY_ID: ReadonlyMap<BlessingSynergyId, BlessingSy
   BLESSING_SYNERGIES.map((syn) => [syn.id, syn]),
 );
 
+/** Formats synergy copy with biome-scaled green gems for Golden Hunt. */
+export function formatSynergyDescZh(
+  syn: BlessingSynergyDef,
+  biomeId?: BiomeId,
+): { shortDescZh: string; descZh: string } {
+  if (syn.id === 'synergy_golden_hunt') {
+    const gems = getGoldenHuntBonusGems(biomeId);
+    return {
+      shortDescZh: `精英与首领加爆 +2 食材与 +${gems} 绿宝石`,
+      descZh: `击败黄金精英或区域首领时，额外喷涌 +2 份食材与 +${gems} 颗绿宝石`,
+    };
+  }
+  return {
+    shortDescZh: syn.shortDescZh,
+    descZh: syn.descZh,
+  };
+}
+
 /** Computes active synergy IDs from the player's current run blessings (capped at 1 per run). */
 export function computeActiveSynergies(active: readonly OfferedBlessing[]): BlessingSynergyId[] {
   if (active.length < 2) return [];
@@ -825,7 +936,7 @@ export function rollBlessingChoices(options: {
         : BLESSINGS.filter((b) => b.category === cat && !chosenIds.has(b.id));
     if (pool.length === 0) continue;
 
-    // Slight survival weighting when HP < 75%, gentle weapon affinity (1.45x), plus synergy partner weighting
+    // Slight survival weighting when HP < 75%, gentle weapon affinity (1.45x), synergy partner (2.8x), plus L4 pre-boss weights
     const weighted = pool.map((b) => {
       let w = 1;
       if (hpRatio < 0.75 && (b.id === 'blessing_warm_broth' || b.id === 'blessing_iron_apron')) {
@@ -836,6 +947,13 @@ export function rollBlessingChoices(options: {
       }
       if (partnerBoostIds.has(b.id)) {
         w *= 2.8;
+      }
+      if (nextLayer >= 4) {
+        if (b.id === 'blessing_chest_feast' || b.id === 'blessing_elite_magnet') {
+          w *= 0.4;
+        } else if (b.id === 'blessing_hunter_instinct') {
+          w *= 1.6;
+        }
       }
       return { item: b, weight: w };
     });
@@ -887,11 +1005,14 @@ export interface AggregatedBlessingModifiers {
   readonly chestGemMultBonus: number;
   readonly extraElitesPerLayer: number;
   readonly eliteDropBonus: number;
+  readonly eliteBonusIngredients: number;
+  readonly eliteDamageMult: number;
   readonly doubleDropChance: number;
   readonly extraChestsPerLayer: number;
   readonly moveSpeedMult: number;
   readonly eliteBossDamageMult: number;
   readonly quotaMult: number;
+  readonly hitIframesBonusSec: number;
   readonly killTimeBonusSec: number;
   readonly killTimeLayerCapSec: number;
   readonly activeSynergyIds: readonly BlessingSynergyId[];
@@ -924,11 +1045,14 @@ export const NEUTRAL_BLESSING_MODIFIERS: AggregatedBlessingModifiers = {
   chestGemMultBonus: 0,
   extraElitesPerLayer: 0,
   eliteDropBonus: 0,
+  eliteBonusIngredients: 0,
+  eliteDamageMult: 1,
   doubleDropChance: 0,
   extraChestsPerLayer: 0,
   moveSpeedMult: 1,
   eliteBossDamageMult: 1,
   quotaMult: 1,
+  hitIframesBonusSec: 0,
   killTimeBonusSec: 0,
   killTimeLayerCapSec: 0,
   activeSynergyIds: [],
@@ -963,11 +1087,14 @@ export function aggregateRunBlessings(
   let chestGemMultBonus = 0;
   let extraElitesPerLayer = 0;
   let eliteDropBonus = 0;
+  let eliteBonusIngredients = 0;
+  let eliteDamageBonus = 0;
   let doubleDropChance = 0;
   let extraChestsPerLayer = 0;
   let moveSpeedBonus = 0;
   let eliteBossDamageBonus = 0;
   let quotaReduction = 0;
+  let hitIframesBonusSec = 0;
   let killTimeBonusSec = 0;
   let killTimeLayerCapSec = 0;
 
@@ -994,11 +1121,14 @@ export function aggregateRunBlessings(
     chestGemMultBonus += tier.chestGemBonus ?? 0;
     extraElitesPerLayer += tier.extraElitesPerLayer ?? 0;
     eliteDropBonus += tier.eliteDropBonus ?? 0;
+    eliteBonusIngredients += tier.eliteBonusIngredients ?? 0;
+    eliteDamageBonus += tier.eliteDamageBonus ?? 0;
     doubleDropChance = Math.min(0.75, doubleDropChance + (tier.doubleDropChance ?? 0));
     extraChestsPerLayer += tier.extraChestsPerLayer ?? 0;
     moveSpeedBonus += tier.moveSpeedBonus ?? 0;
     eliteBossDamageBonus += tier.eliteBossDamageBonus ?? 0;
     quotaReduction += tier.quotaReduction ?? 0;
+    hitIframesBonusSec += tier.hitIframesBonusSec ?? 0;
     killTimeBonusSec += tier.killTimeBonusSec ?? 0;
     killTimeLayerCapSec += tier.killTimeLayerCapSec ?? 0;
   }
@@ -1064,11 +1194,14 @@ export function aggregateRunBlessings(
     chestGemMultBonus,
     extraElitesPerLayer,
     eliteDropBonus,
+    eliteBonusIngredients,
+    eliteDamageMult: 1 + eliteDamageBonus,
     doubleDropChance,
     extraChestsPerLayer,
     moveSpeedMult: 1 + moveSpeedBonus,
     eliteBossDamageMult: 1 + eliteBossDamageBonus,
     quotaMult: Math.max(0.8, 1 - quotaReduction),
+    hitIframesBonusSec,
     killTimeBonusSec,
     killTimeLayerCapSec,
     activeSynergyIds,

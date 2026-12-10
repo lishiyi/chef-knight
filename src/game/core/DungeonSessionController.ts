@@ -1,4 +1,4 @@
-import { ELITE_ENEMY_CONFIG, HP_PER_CHEF_HAT } from '@/config/constants';
+import { ELITE_ENEMY_CONFIG, HP_PER_CHEF_HAT, HP_PER_HALF_CHEF_HAT } from '@/config/constants';
 import {
   aggregateRunBlessings,
   areAllTrophiesCollected,
@@ -16,9 +16,12 @@ import {
   DAILY_FEATURED_WEAPON_MASTERY_MULT,
   DEFAULT_DUNGEON_DIFFICULTY,
   ENEMIES_BY_ID,
+  formatBlessingDescZh,
   formatBlessingTitle,
+  formatSynergyDescZh,
   getCurrencySpriteUrl,
   getDifficultyConfig,
+  getGoldenHuntBonusGems,
   getTrophyDropChance,
   getWeaponByRefinementBossId,
   getWeaponDef,
@@ -26,6 +29,7 @@ import {
   getWeaponRefinementDropChance,
   INGREDIENTS,
   NEUTRAL_BLESSING_MODIFIERS,
+  resolveBlessingInstantGreenGems,
   rollBlessingChoices,
   TROPHY_BY_SOURCE_ID,
   WEAPON_MASTERY_BOSS_KILL_WEIGHT,
@@ -105,6 +109,8 @@ export class DungeonSessionController {
     this.ctx.runState.pendingBlessingChoices = [];
     this.ctx.activeModal = 'none';
 
+    const player = this.ctx.movementSystem.getPlayerState();
+
     // Apply instant pickup effects immediately
     if (tier.instantTimeSec && tier.instantTimeSec > 0) {
       this.ctx.runState.timeRemainingSec += tier.instantTimeSec;
@@ -113,16 +119,36 @@ export class DungeonSessionController {
       }
     }
     if (tier.instantHealHats && tier.instantHealHats > 0) {
-      this.ctx.combatSystem.healPlayerAmount(tier.instantHealHats * HP_PER_CHEF_HAT);
+      const healTarget = Math.round(tier.instantHealHats * HP_PER_CHEF_HAT);
+      const actualHealed = this.ctx.combatSystem.healPlayerAmount(healTarget);
+      if (
+        tier.overflowShieldOnExcess &&
+        healTarget - actualHealed >= HP_PER_HALF_CHEF_HAT &&
+        this.ctx.runState.shieldCharges < SANCTUARY_SHIELD_CAP
+      ) {
+        this.ctx.runState.shieldCharges += 1;
+        this.ctx.renderer.effects.spawnFloatingText({
+          x: player.x,
+          y: player.y - player.radius - 44,
+          text: '🛡️ 满血转盾！',
+          color: '#7dd3fc',
+          isCrit: true,
+          durationSec: 1.2,
+        });
+      }
     }
     if (tier.instantSpiceBags && tier.instantSpiceBags > 0) {
       this.ctx.creditSpiceBags(tier.instantSpiceBags);
     }
-    if (tier.instantGreenGems && tier.instantGreenGems > 0) {
-      this.ctx.creditGreenGems(tier.instantGreenGems);
+    const instantGems = resolveBlessingInstantGreenGems(tier, this.ctx.runState.biomeId);
+    if (instantGems > 0) {
+      this.ctx.creditGreenGems(instantGems);
     }
     if (tier.instantShieldCharges && tier.instantShieldCharges > 0) {
       this.ctx.runState.shieldCharges += tier.instantShieldCharges;
+    }
+    if (tier.resetSignatureCooldowns) {
+      this.ctx.combatSystem.resetSignatureCooldowns();
     }
 
     const prevSynergies = new Set(this.ctx.cachedBlessingMods.activeSynergyIds);
@@ -137,7 +163,6 @@ export class DungeonSessionController {
     this.ctx.combatSystem.grantTransitionInvulnerability(0.6);
 
     const title = formatBlessingTitle(def, offered.rarity);
-    const player = this.ctx.movementSystem.getPlayerState();
     const newlyUnlockedSynId = this.ctx.cachedBlessingMods.activeSynergyIds.find(
       (id) => !prevSynergies.has(id),
     );
@@ -146,6 +171,22 @@ export class DungeonSessionController {
       : undefined;
 
     if (newlyUnlockedSyn) {
+      // Tempest Breach immediately grants its descent time + heal bonus on awakening so picking it at L4 is never dead
+      if (newlyUnlockedSyn.id === 'synergy_tempest_breach') {
+        if (this.ctx.cachedBlessingMods.tempestDescentTimeSec > 0) {
+          this.ctx.runState.timeRemainingSec += this.ctx.cachedBlessingMods.tempestDescentTimeSec;
+          if (this.ctx.runState.timeRemainingSec > this.ctx.runState.durationSec) {
+            this.ctx.runState.durationSec = this.ctx.runState.timeRemainingSec;
+          }
+        }
+        if (this.ctx.cachedBlessingMods.tempestDescentHealHats > 0) {
+          this.ctx.combatSystem.healPlayerAmount(
+            this.ctx.cachedBlessingMods.tempestDescentHealHats * HP_PER_CHEF_HAT,
+          );
+        }
+      }
+
+      const synCopy = formatSynergyDescZh(newlyUnlockedSyn, this.ctx.runState.biomeId);
       this.ctx.synergyToastSeq += 1;
       this.ctx.synergyToast = {
         id: this.ctx.synergyToastSeq,
@@ -153,7 +194,7 @@ export class DungeonSessionController {
         nameZh: newlyUnlockedSyn.nameZh,
         icon: newlyUnlockedSyn.icon,
         pair: newlyUnlockedSyn.pair,
-        shortDescZh: newlyUnlockedSyn.shortDescZh,
+        shortDescZh: synCopy.shortDescZh,
         accentColor: newlyUnlockedSyn.accentColor,
       };
       this.ctx.synergyToastTimerSec = 2.2;
@@ -218,7 +259,8 @@ export class DungeonSessionController {
                 : '#fef08a',
         isCrit: offered.rarity === 'rare' || offered.rarity === 'epic',
       });
-      this.ctx.showNotice(`${def.icon} 获得灶火祝福「${title}」：${tier.descZh}`);
+      const descZh = formatBlessingDescZh(def, offered.rarity, this.ctx.runState.biomeId);
+      this.ctx.showNotice(`${def.icon} 获得灶火祝福「${title}」：${descZh}`);
     }
     this.ctx.markSnapshotDirty();
     this.ctx.flushSnapshotNow();
@@ -1242,7 +1284,7 @@ export class DungeonSessionController {
       this.ctx.runState.layerKills += 1;
     }
 
-    // Golden Hunt synergy: Elites & Biome Bosses burst +2 extra ingredients & +1 Green Gem
+    // Golden Hunt synergy: Elites & Biome Bosses burst +2 extra ingredients & biome-scaled Green Gems
     if (
       (meta?.isBoss || meta?.isElite) &&
       (this.ctx.cachedBlessingMods.goldenHuntExtraIngredients > 0 ||
@@ -1262,8 +1304,12 @@ export class DungeonSessionController {
           this.ctx.cachedBlessingMods.goldenHuntExtraIngredients,
         );
       }
-      if (this.ctx.cachedBlessingMods.goldenHuntExtraGems > 0) {
-        this.ctx.creditGreenGems(this.ctx.cachedBlessingMods.goldenHuntExtraGems);
+      const goldenHuntGems =
+        this.ctx.cachedBlessingMods.goldenHuntExtraGems > 0
+          ? getGoldenHuntBonusGems(this.ctx.runState.biomeId)
+          : 0;
+      if (goldenHuntGems > 0) {
+        this.ctx.creditGreenGems(goldenHuntGems);
       }
       this.ctx.renderer.effects.spawnBurst({
         x: meta.x,
@@ -1278,7 +1324,7 @@ export class DungeonSessionController {
       this.ctx.renderer.effects.spawnFloatingText({
         x: meta.x,
         y: meta.y - 68,
-        text: `👑 黄金猎宴 +${this.ctx.cachedBlessingMods.goldenHuntExtraIngredients}食材 +${this.ctx.cachedBlessingMods.goldenHuntExtraGems}绿宝石`,
+        text: `👑 黄金猎宴 +${this.ctx.cachedBlessingMods.goldenHuntExtraIngredients}食材 +${goldenHuntGems}绿宝石`,
         color: '#fde047',
         isCrit: true,
         iconUrl: getCurrencySpriteUrl('greenGems'),
