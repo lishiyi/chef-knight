@@ -38,26 +38,27 @@ body,
 .ck-parchment {
   background: linear-gradient(180deg, #fcf4e1 0%, #f3e2be 100%);
   color: #362114;
-  border: 3px solid #3b2314;
+  border: 3px solid #2b1b12;
   box-shadow:
-    inset 0 2px 0 rgba(255, 252, 240, 0.85),
-    inset 0 -3px 0 rgba(168, 124, 72, 0.35),
+    inset 0 2px 0 rgba(255, 252, 240, 0.88),
+    inset 0 -3px 0 rgba(168, 124, 72, 0.38),
+    0 3px 0 #2b1b12,
     0 12px 32px rgba(18, 9, 4, 0.65);
 }
 
 .ck-parchment-card {
   background: linear-gradient(180deg, #fffaf0 0%, #f7e9cb 100%);
   color: #362114;
-  border: 2.5px solid #4a2d19;
+  border: 2px solid #2b1b12;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.8),
-    0 2px 0 rgba(59, 35, 20, 0.25);
+    inset 0 1px 0 rgba(255, 255, 255, 0.84),
+    0 3px 0 rgba(43, 27, 18, 0.42);
 }
 
 .ck-wood-header {
   background: linear-gradient(180deg, #7c4724 0%, #583016 100%);
   color: #fef3c7;
-  border-bottom: 3px solid #2b180c;
+  border-bottom: 3px solid #2b1b12;
   box-shadow: inset 0 2px 0 rgba(253, 224, 155, 0.28);
 }
 
@@ -65,95 +66,129 @@ body,
 .ck-hud-quest-board {
   background: linear-gradient(180deg, #fffaf0 0%, #f5e5c2 75%, #ead2a0 100%);
   color: #362114;
-  border: 2.5px solid #2b180c;
-  border-bottom-width: 4px;
+  border: 2px solid #2b1b12;
   box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
     inset 0 -2px 0 rgba(168, 124, 72, 0.42),
-    0 3px 6px rgba(18, 9, 4, 0.36);
+    0 3px 0 #2b1b12,
+    0 5px 8px rgba(18, 9, 4, 0.34);
 }
 
 .ck-hud-featured-plaque {
   background: linear-gradient(180deg, #fffdf2 0%, #fef0c7 55%, #fde08d 100%);
   color: #2b1507;
-  border: 2.5px solid #9a3412;
-  border-bottom-width: 4px;
+  border: 2px solid #7c2d12;
   box-shadow:
     inset 0 1.5px 0 rgba(255, 255, 255, 0.85),
     inset 0 -2px 0 rgba(194, 65, 12, 0.25),
-    0 3px 6px rgba(18, 9, 4, 0.34);
+    0 3px 0 #431407,
+    0 5px 8px rgba(18, 9, 4, 0.32);
 }
 
 .ck-wood-pill {
   background: linear-gradient(180deg, #683b1d 0%, #482712 100%);
   color: #fef3c7;
-  border: 2.5px solid #2b180c;
+  border: 2px solid #2b1b12;
   box-shadow:
-    inset 0 1.5px 0 rgba(254, 240, 180, 0.22),
-    0 3px 0 rgba(25, 12, 5, 0.6);
+    inset 0 1.5px 0 rgba(254, 240, 180, 0.24),
+    0 3px 0 #2b1b12;
 }
 
 .ck-wood-btn {
   background: linear-gradient(180deg, #7c4926 0%, #573016 100%);
   color: #fef3c7;
-  border: 2px solid #2b180c;
-  border-bottom-width: 3.5px;
-  box-shadow: inset 0 1px 0 rgba(254, 243, 199, 0.25);
+  border: 2px solid #2b1b12;
+  box-shadow:
+    inset 0 1.5px 0 rgba(254, 243, 199, 0.28),
+    0 3px 0 #2b1b12;
   transition:
     transform 0.08s ease,
+    box-shadow 0.08s ease,
     filter 0.12s ease;
 }
 
 .ck-wood-btn:hover:not(:disabled) {
-  filter: brightness(1.12);
+  filter: brightness(1.1);
 }
 
 .ck-wood-btn:active:not(:disabled) {
-  transform: translateY(1.5px);
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 243, 199, 0.18),
+    0 1px 0 #2b1b12;
 }
 
 .ck-gold-btn {
   background: linear-gradient(180deg, #fbbf24 0%, #d97706 100%);
   color: #2b1507;
-  border: 2.5px solid #3b200c;
-  border-bottom-width: 4px;
+  border: 2px solid #2b1b12;
   box-shadow:
-    inset 0 2px 0 rgba(255, 251, 220, 0.65),
-    0 4px 10px rgba(38, 18, 6, 0.45);
+    inset 0 2px 0 rgba(255, 251, 220, 0.72),
+    0 3px 0 #2b1b12,
+    0 5px 10px rgba(38, 18, 6, 0.38);
   transition:
     transform 0.08s ease,
+    box-shadow 0.08s ease,
     filter 0.12s ease;
 }
 
 .ck-gold-btn:hover:not(:disabled) {
-  filter: brightness(1.08);
+  filter: brightness(1.07);
 }
 
 .ck-gold-btn:active:not(:disabled) {
   transform: translateY(2px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 251, 220, 0.48),
+    0 1px 0 #2b1b12;
 }
 
 .ck-emerald-btn {
   background: linear-gradient(180deg, #34d399 0%, #059669 100%);
   color: #052e16;
-  border: 2px solid #143625;
-  border-bottom-width: 3.5px;
-  box-shadow: inset 0 1.5px 0 rgba(236, 253, 245, 0.55);
+  border: 2px solid #2b1b12;
+  box-shadow:
+    inset 0 1.5px 0 rgba(236, 253, 245, 0.58),
+    0 3px 0 #143625;
+  transition:
+    transform 0.08s ease,
+    box-shadow 0.08s ease,
+    filter 0.12s ease;
 }
 
 .ck-emerald-btn:hover:not(:disabled) {
-  filter: brightness(1.08);
+  filter: brightness(1.07);
+}
+
+.ck-emerald-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 1px 0 rgba(236, 253, 245, 0.38),
+    0 1px 0 #143625;
 }
 
 .ck-crimson-btn {
   background: linear-gradient(180deg, #fb7185 0%, #be123c 100%);
   color: #fff1f2;
-  border: 2px solid #4c0519;
-  border-bottom-width: 3.5px;
-  box-shadow: inset 0 1.5px 0 rgba(255, 228, 230, 0.35);
+  border: 2px solid #2b1b12;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 228, 230, 0.38),
+    0 3px 0 #4c0519;
+  transition:
+    transform 0.08s ease,
+    box-shadow 0.08s ease,
+    filter 0.12s ease;
 }
 
 .ck-crimson-btn:hover:not(:disabled) {
-  filter: brightness(1.1);
+  filter: brightness(1.09);
+}
+
+.ck-crimson-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 228, 230, 0.25),
+    0 1px 0 #4c0519;
 }
 
 .ck-hud-icon-well {
@@ -291,8 +326,13 @@ body,
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
   transition:
-    transform 0.08s ease,
+    transform 0.12s cubic-bezier(0.22, 1, 0.36, 1),
     filter 0.12s ease;
+}
+
+.ck-touch-interact-btn:active:not(:disabled) {
+  transform: scale(0.91) translateY(1.5px);
+  filter: brightness(1.12);
 }
 
 .ck-touch-attack-btn {
@@ -312,8 +352,13 @@ body,
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
   transition:
-    transform 0.08s ease,
+    transform 0.12s cubic-bezier(0.22, 1, 0.36, 1),
     filter 0.12s ease;
+}
+
+.ck-touch-attack-btn:active:not(:disabled) {
+  transform: scale(0.91) translateY(1.5px);
+  filter: brightness(1.14);
 }
 
 .ck-touch-ring-pulse {
@@ -433,24 +478,78 @@ body,
   animation: ck-low-hp-vignette-breathe 2.2s ease-in-out infinite;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .ck-trophy-banner,
-  .ck-trophy-shimmer,
-  .ck-synergy-pill,
-  .ck-touch-ring-pulse,
-  .ck-hud-hurt-shake,
-  .ck-hat-lose-flash,
-  .ck-hat-danger-pulse,
-  .ck-low-hp-vignette-pulse {
-    animation: none;
+/* Signature Skill Ready Pulse (0.45s gold-white halo expansion + elastic bounce) */
+@keyframes ck-sig-ready-pop {
+  0% {
+    transform: scale(1);
+    border-color: #fef3c7;
+    box-shadow: 0 0 0 0 rgba(254, 243, 199, 0.85);
   }
-
-  .ck-damage-vignette {
-    opacity: calc(var(--ck-dmg-alpha, 0) * 0.35);
+  38% {
+    transform: scale(1.13);
+    border-color: #ffffff;
+    box-shadow:
+      0 0 0 2px rgba(254, 243, 199, 0.9),
+      0 0 16px rgba(251, 191, 36, 0.85);
+  }
+  72% {
+    transform: scale(0.97);
+    border-color: #fde68a;
+  }
+  100% {
+    transform: scale(1);
+    border-color: rgba(252, 211, 77, 0.85);
+    box-shadow: 0 0 8px rgba(251, 191, 36, 0.3);
   }
 }
 
-/* High-visibility golden focus ring when navigating UI with a gamepad */
+@keyframes ck-sig-ready-halo {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.92);
+    border: 2px solid #fffbeb;
+    box-shadow: 0 0 12px rgba(251, 191, 36, 0.85);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.48);
+    border: 2px solid #fde047;
+    box-shadow: 0 0 18px rgba(251, 191, 36, 0);
+  }
+}
+
+.ck-sig-ready-pulse {
+  animation: ck-sig-ready-pop 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ck-sig-ready-halo {
+  animation: ck-sig-ready-halo 0.45s ease-out forwards;
+}
+
+/* Hand-drawn warm-gold double-layer breathing focus ring for keyboard & gamepad navigation */
+@keyframes ck-focus-breathe {
+  0%,
+  100% {
+    outline-color: #fbbf24;
+    box-shadow:
+      0 0 0 2px #2b1b12,
+      0 0 0 5px rgba(254, 243, 199, 0.82),
+      0 0 16px rgba(251, 191, 36, 0.72);
+  }
+  50% {
+    outline-color: #fef08a;
+    box-shadow:
+      0 0 0 2px #2b1b12,
+      0 0 0 6px rgba(255, 251, 235, 0.95),
+      0 0 24px rgba(251, 191, 36, 0.95);
+  }
+}
+
+button:focus-visible,
+[role="button"]:focus-visible,
+input:focus-visible,
+select:focus-visible,
+[data-gp-focusable="true"]:focus-visible,
 html[data-gamepad-active="true"] button:focus,
 html[data-gamepad-active="true"] input:focus,
 html[data-gamepad-active="true"] select:focus,
@@ -459,6 +558,48 @@ html[data-gamepad-active="true"] [data-gp-focusable="true"]:focus,
   outline: 3px solid #fbbf24 !important;
   outline-offset: 2px;
   box-shadow:
-    0 0 0 5px rgba(27, 20, 22, 0.85),
-    0 0 18px rgba(251, 191, 36, 0.72) !important;
+    0 0 0 2px #2b1b12,
+    0 0 0 5px rgba(254, 243, 199, 0.85),
+    0 0 18px rgba(251, 191, 36, 0.78) !important;
+  animation: ck-focus-breathe 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ck-trophy-banner,
+  .ck-trophy-shimmer,
+  .ck-synergy-pill,
+  .ck-touch-ring-pulse,
+  .ck-hud-hurt-shake,
+  .ck-hat-lose-flash,
+  .ck-hat-danger-pulse,
+  .ck-low-hp-vignette-pulse,
+  .ck-sig-ready-pulse,
+  .ck-sig-ready-halo,
+  button:focus-visible,
+  [role="button"]:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  [data-gp-focusable="true"]:focus-visible,
+  html[data-gamepad-active="true"] button:focus,
+  html[data-gamepad-active="true"] input:focus,
+  html[data-gamepad-active="true"] select:focus,
+  html[data-gamepad-active="true"] [data-gp-focusable="true"]:focus,
+  .ck-gp-focus {
+    animation: none;
+  }
+
+  .ck-sig-ready-pulse {
+    border-color: #fef3c7;
+    box-shadow:
+      0 0 0 2px rgba(254, 243, 199, 0.72),
+      0 0 10px rgba(251, 191, 36, 0.55);
+  }
+
+  .ck-sig-ready-halo {
+    display: none;
+  }
+
+  .ck-damage-vignette {
+    opacity: calc(var(--ck-dmg-alpha, 0) * 0.35);
+  }
 }

@@ -13,6 +13,13 @@ import {
   getBlessingSpriteUrl,
 } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
+import {
+  BlessingCategoryIcon,
+  LinkChainIcon,
+  SynergyEmblemIcon,
+  SynergyStarIcon,
+  TempoHourglassIcon,
+} from '@/ui/components/HandDrawnIcons';
 import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 
 interface BlessingModalProps {
@@ -200,6 +207,7 @@ export function BlessingModal({
               <img
                 src={getBlessingSpriteUrl('blessing_fierce_flame')}
                 alt=""
+                draggable={false}
                 className="h-full w-full object-contain"
               />
             </div>
@@ -212,8 +220,9 @@ export function BlessingModal({
                 灶火赐福
               </h2>
               {!compact && (
-                <p className="text-[11px] font-bold text-amber-200/80">
-                  ⏱️ 倒计时已暂停 · 择一灶火之力助战深层地牢
+                <p className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-200/80">
+                  <TempoHourglassIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>倒计时已暂停 · 择一灶火之力助战深层地牢</span>
                 </p>
               )}
             </div>
@@ -298,18 +307,27 @@ export function BlessingModal({
                 {/* Top Rarity & Category Row */}
                 <div className="relative z-10 flex w-full items-center justify-between gap-1">
                   <span
-                    className={`rounded-full border font-black shadow-xs ${style.badge} ${
+                    className={`inline-flex items-center gap-0.5 rounded-full border font-black shadow-xs ${style.badge} ${
                       compact ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-0.5 text-[11px]'
                     }`}
                   >
-                    {choice.rarity === 'epic' ? `✦ ${rarityMeta.labelZh}` : rarityMeta.labelZh}
+                    {choice.rarity === 'epic' && (
+                      <SynergyStarIcon
+                        className={compact ? 'h-2.5 w-2.5 shrink-0' : 'h-3 w-3 shrink-0'}
+                      />
+                    )}
+                    <span>{rarityMeta.labelZh}</span>
                   </span>
                   <span
-                    className={`rounded-full border border-[#8b6b46]/35 bg-[#3b2314]/10 font-bold text-[#5c361a] ${
+                    className={`inline-flex items-center gap-1 rounded-full border border-[#8b6b46]/40 bg-[#3b2314]/10 font-bold text-[#5c361a] ${
                       compact ? 'px-1.5 py-px text-[9px]' : 'px-2 py-0.5 text-[11px]'
                     }`}
                   >
-                    {catMeta.labelZh}
+                    <BlessingCategoryIcon
+                      category={def.category}
+                      className={compact ? 'h-3 w-3 shrink-0' : 'h-3.5 w-3.5 shrink-0'}
+                    />
+                    <span>{catMeta.labelZh}</span>
                   </span>
                 </div>
 
@@ -321,9 +339,15 @@ export function BlessingModal({
                       compact ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-0.5 text-[11px]'
                     }`}
                   >
-                    <span>
-                      ✨ 可触发连携：{synergyMatch.icon} {synergyMatch.nameZh}
-                    </span>
+                    <SynergyStarIcon
+                      className={compact ? 'h-3 w-3 shrink-0' : 'h-3.5 w-3.5 shrink-0'}
+                    />
+                    <span>可触发连携：</span>
+                    <SynergyEmblemIcon
+                      synergyId={synergyMatch.id}
+                      className={compact ? 'h-3 w-3 shrink-0' : 'h-3.5 w-3.5 shrink-0'}
+                    />
+                    <span>{synergyMatch.nameZh}</span>
                   </div>
                 )}
 
@@ -337,6 +361,7 @@ export function BlessingModal({
                     <img
                       src={getBlessingSpriteUrl(choice.id)}
                       alt={title}
+                      draggable={false}
                       className={`object-contain transition-transform duration-200 group-hover:scale-110 ${
                         style.emblemGlow
                       } ${compact ? (synergyMatch ? 'h-10 w-10' : 'h-16 w-16') : 'h-20 w-20'}`}
@@ -368,14 +393,20 @@ export function BlessingModal({
                         }`}
                       >
                         {!compact && synergyPartnerDef && (
-                          <div className="mb-0.5 text-[10px] font-bold text-[#b45309]">
-                            🔗 与「{synergyPartnerDef.nameZh}」连携效果：
+                          <div className="mb-0.5 inline-flex items-center justify-center gap-1 text-[10px] font-bold text-[#b45309]">
+                            <LinkChainIcon className="h-3 w-3 shrink-0" />
+                            <span>与「{synergyPartnerDef.nameZh}」连携效果：</span>
                           </div>
                         )}
                         <div>
-                          {compact
-                            ? `✨ ${synergyMatchCopy.shortDescZh}`
-                            : renderHighlightedEffect(synergyMatchCopy.descZh, 'text-[#c2410c]')}
+                          {compact ? (
+                            <span className="inline-flex items-center justify-center gap-0.5">
+                              <SynergyStarIcon className="h-3 w-3 shrink-0" />
+                              <span>{synergyMatchCopy.shortDescZh}</span>
+                            </span>
+                          ) : (
+                            renderHighlightedEffect(synergyMatchCopy.descZh, 'text-[#c2410c]')
+                          )}
                         </div>
                       </div>
                     )}
@@ -420,6 +451,7 @@ export function BlessingModal({
                   <img
                     src={getBlessingSpriteUrl(entry.id)}
                     alt=""
+                    draggable={false}
                     className="h-3.5 w-3.5 object-contain"
                   />
                   <span>{formatBlessingTitle(bDef, entry.rarity)}</span>
@@ -434,11 +466,14 @@ export function BlessingModal({
                 <span
                   key={syn.id}
                   data-testid="blessing-modal-active-synergy"
-                  title={`✨ 连携效果·${syn.nameZh}：${synCopy.descZh}`}
+                  title={`连携效果·${syn.nameZh}：${synCopy.descZh}`}
                   className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-gradient-to-r from-amber-700 to-orange-700 px-2.5 py-0.5 text-[11px] font-black text-amber-50 shadow-sm"
                 >
+                  <SynergyStarIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>连携：</span>
+                  <SynergyEmblemIcon synergyId={syn.id} className="h-3.5 w-3.5 shrink-0" />
                   <span>
-                    ✨ 连携：{syn.icon} {syn.nameZh}
+                    {syn.nameZh}
                     {!compact && (
                       <span className="ml-1 font-bold text-amber-200">
                         （{synCopy.shortDescZh}）
