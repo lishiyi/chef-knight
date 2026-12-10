@@ -395,7 +395,15 @@ body,
 }
 
 .ck-hat-lose-flash {
-  animation: ck-hat-lose 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: ck-hat-lose 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ck-hat-clip-left {
+  clip-path: inset(0 50% 0 0);
+}
+
+.ck-hat-clip-right {
+  clip-path: inset(0 0 0 50%);
 }
 
 .ck-hat-danger-pulse {

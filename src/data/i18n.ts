@@ -151,6 +151,8 @@ export type TranslationKey =
   | 'result_defeated_undo_standard_btn'
   | 'boss_enraged_badge'
   | 'shield_block_floating'
+  | 'skill_iron_apron_name'
+  | 'skill_iron_apron_desc'
   | 'skill_rush_hearth_unlock_name'
   | 'skill_rush_hearth_unlock_desc'
   | 'skill_ember_efficiency_name'
@@ -317,6 +319,8 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     result_defeated_undo_standard_btn: '切回标准',
     boss_enraged_badge: '🔥 狂暴',
     shield_block_floating: '🛡️ 格挡',
+    skill_iron_apron_name: '铁板围裙',
+    skill_iron_apron_desc: '每级提升最大生命值 +10（+0.5 顶厨师帽），最高 8 级',
     skill_rush_hearth_unlock_name: '烈焰旺火灶',
     skill_rush_hearth_unlock_desc:
       '解锁厨房「旺火模式」：在大锅处交互（靠近按 E/手柄确认键，或直接点击大锅 / 按 R）消耗「炽焰炭晶」开启并添炭续火，期间厨房烹饪速度 ×2',
@@ -487,6 +491,8 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     result_defeated_undo_standard_btn: 'Undo',
     boss_enraged_badge: '🔥 Enraged',
     shield_block_floating: '🛡️ BLOCK',
+    skill_iron_apron_name: 'Iron Apron',
+    skill_iron_apron_desc: '+10 Max HP (+0.5 Chef Hat) per level, up to Lv 8',
     skill_rush_hearth_unlock_name: 'Blazing Rush Hearth',
     skill_rush_hearth_unlock_desc:
       'Unlock Kitchen Rush mode: interact at the Cauldron (E / Gamepad Confirm / Click, or press R) to spend Ember Charcoal to ignite & stoke a 2× cooking speed burst',

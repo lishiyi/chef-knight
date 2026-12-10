@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { FIXED_TIMESTEP_SEC } from '@/config/constants';
+import {
+  FIXED_TIMESTEP_SEC,
+  HP_PER_CHEF_HAT,
+  HP_PER_HALF_CHEF_HAT,
+  PLAYER_BASE_STATS,
+} from '@/config/constants';
+import { t } from '@/data';
 import { createMemoryStorage } from '@/test/testHelpers';
+import { computeChefHatHudModel, computeLostHatRegions } from '@/ui/hud/DungeonHUD';
 import { canShowUpdateBanner } from '@/ui/UpdateBanner';
 import { GameEngine, SaveManager, triggerHaptic } from './index';
 
@@ -108,5 +115,78 @@ describe('Mobile & Tablet Optimization Engine Invariants', () => {
     expect(canShowUpdateBanner('kitchen')).toBe(true);
     expect(canShowUpdateBanner('dungeon')).toBe(false);
     expect(canShowUpdateBanner('result')).toBe(false);
+  });
+
+  it('computes Half Chef-Hat HUD slots, half-cap tail slots, DOM attributes, and crisp half-drop transitions', () => {
+    const baseMaxHp = PLAYER_BASE_STATS.maxHp; // 4 full hats (80 HP)
+    const lv1MaxHp = baseMaxHp + HP_PER_HALF_CHEF_HAT; // 4.5 hats (90 HP)
+    const lv8MaxHp = baseMaxHp + 8 * HP_PER_HALF_CHEF_HAT; // 8 full hats (160 HP)
+
+    // 1) Base full HP (80/80): 4 full lit slots
+    const baseFull = computeChefHatHudModel(baseMaxHp, baseMaxHp);
+    expect(baseFull.totalSlots).toBe(Math.ceil(baseMaxHp / HP_PER_CHEF_HAT));
+    expect(baseFull.litHatsAttr).toBe(String(baseMaxHp / HP_PER_CHEF_HAT));
+    expect(baseFull.litHalfHats).toBe(baseMaxHp / HP_PER_HALF_CHEF_HAT);
+    expect(baseFull.maxHalfHats).toBe(baseMaxHp / HP_PER_HALF_CHEF_HAT);
+    expect(baseFull.isLowHp).toBe(false);
+    expect(baseFull.slots.every((s) => s.cap === 'full' && s.state === 'lit')).toBe(true);
+
+    // 2) Odd-half tail slot at full HP (90/90): 4 full lit + 1 half-cap tail slot
+    const lv1Full = computeChefHatHudModel(lv1MaxHp, lv1MaxHp);
+    expect(lv1Full.totalSlots).toBe(Math.ceil(lv1MaxHp / HP_PER_CHEF_HAT));
+    expect(lv1Full.litHatsAttr).toBe(String(lv1MaxHp / HP_PER_CHEF_HAT));
+    expect(lv1Full.litHalfHats).toBe(lv1MaxHp / HP_PER_HALF_CHEF_HAT);
+    expect(lv1Full.maxHalfHats).toBe(lv1MaxHp / HP_PER_HALF_CHEF_HAT);
+    expect(lv1Full.slots.slice(0, -1).every((s) => s.cap === 'full' && s.state === 'lit')).toBe(
+      true,
+    );
+    const tailSlot = lv1Full.slots[lv1Full.slots.length - 1];
+    expect(tailSlot?.cap).toBe('half');
+    expect(tailSlot?.slotCap).toBe(HP_PER_HALF_CHEF_HAT);
+    expect(tailSlot?.state).toBe('half');
+
+    // 3) Taking 1 full-hat hit from 90 -> 70 breaks tail left-half (losing) & slot 3 right-half (half)
+    const afterFirstHitHp = lv1MaxHp - HP_PER_CHEF_HAT;
+    const lostOnFirstHit = computeLostHatRegions(lv1MaxHp, afterFirstHitHp, lv1MaxHp);
+    expect(lostOnFirstHit).toEqual({
+      [lv1Full.totalSlots - 1]: 'left',
+      [lv1Full.totalSlots - 2]: 'right',
+    });
+    const lv1AfterHit = computeChefHatHudModel(afterFirstHitHp, lv1MaxHp, lostOnFirstHit);
+    expect(lv1AfterHit.litHatsAttr).toBe(String(afterFirstHitHp / HP_PER_CHEF_HAT));
+    expect(lv1AfterHit.litHalfHats).toBe(afterFirstHitHp / HP_PER_HALF_CHEF_HAT);
+    expect(lv1AfterHit.slots[lv1Full.totalSlots - 1]?.state).toBe('losing');
+    expect(lv1AfterHit.slots[lv1Full.totalSlots - 1]?.lostRegion).toBe('left');
+    expect(lv1AfterHit.slots[lv1Full.totalSlots - 2]?.state).toBe('half');
+    expect(lv1AfterHit.slots[lv1Full.totalSlots - 2]?.lostRegion).toBe('right');
+
+    // 4) Low-HP danger pulse stays active at both 20 HP (1 full hat) and 10 HP (0.5 hat)
+    const lowFull = computeChefHatHudModel(HP_PER_CHEF_HAT, lv1MaxHp);
+    expect(lowFull.isLowHp).toBe(true);
+    expect(lowFull.slots[0]?.state).toBe('lit');
+    expect(lowFull.slots[0]?.isDangerPulse).toBe(true);
+
+    const lowHalf = computeChefHatHudModel(HP_PER_HALF_CHEF_HAT, lv1MaxHp);
+    expect(lowHalf.isLowHp).toBe(true);
+    expect(lowHalf.litHatsAttr).toBe('0.5');
+    expect(lowHalf.litHalfHats).toBe(1);
+    expect(lowHalf.slots[0]?.state).toBe('half');
+    expect(lowHalf.slots[0]?.isDangerPulse).toBe(true);
+
+    // 5) Max Iron Apron Lv 8 renders 8 full slots cleanly
+    const lv8Full = computeChefHatHudModel(lv8MaxHp, lv8MaxHp);
+    expect(lv8Full.totalSlots).toBe(8);
+    expect(lv8Full.maxHalfHats).toBe(16);
+    expect(lv8Full.slots.every((s) => s.cap === 'full' && s.state === 'lit')).toBe(true);
+
+    // 6) Bilingual Iron Apron copy reflects +10 Max HP (+0.5 Chef Hat) without i-frame scaling
+    const zhDesc = t('zh', 'skill_iron_apron_desc');
+    const enDesc = t('en', 'skill_iron_apron_desc');
+    expect(zhDesc).toContain(`+${HP_PER_HALF_CHEF_HAT}`);
+    expect(zhDesc).toContain('0.5');
+    expect(zhDesc).not.toContain('无敌');
+    expect(enDesc).toContain(`+${HP_PER_HALF_CHEF_HAT}`);
+    expect(enDesc).toContain('0.5');
+    expect(enDesc.toLowerCase()).not.toContain('invulnerab');
   });
 });

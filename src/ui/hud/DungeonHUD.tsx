@@ -1,5 +1,5 @@
 import { type CSSProperties, memo, type ReactNode, useEffect, useRef, useState } from 'react';
-import { HP_PER_CHEF_HAT } from '@/config/constants';
+import { HP_PER_CHEF_HAT, HP_PER_HALF_CHEF_HAT } from '@/config/constants';
 import {
   BIOMES_BY_ID,
   BLESSING_SYNERGIES_BY_ID,
@@ -30,6 +30,113 @@ const SIGNATURE_LABELS: Record<SignatureSkillId, string> = {
   spinning_spatulas: '旋铲',
 };
 
+const CHEF_HAT_PATH = 'M5 17 C1 15 2 7 9 7 C11 2 17 2 19 7 C26 7 27 15 23 17 L21 21 L7 21 Z';
+
+export type ChefHatSlotCap = 'full' | 'half';
+export type ChefHatSlotState = 'lit' | 'half' | 'losing' | 'empty';
+export type ChefHatLostRegion = 'full' | 'left' | 'right';
+
+export interface ChefHatSlotView {
+  readonly index: number;
+  readonly cap: ChefHatSlotCap;
+  readonly slotCap: number;
+  readonly slotHp: number;
+  readonly state: ChefHatSlotState;
+  readonly lostRegion: ChefHatLostRegion | null;
+  readonly isDangerPulse: boolean;
+}
+
+export interface ChefHatHudModel {
+  readonly totalSlots: number;
+  readonly maxHalfHats: number;
+  readonly litHalfHats: number;
+  readonly litHatsAttr: string;
+  readonly isLowHp: boolean;
+  readonly slots: readonly ChefHatSlotView[];
+}
+
+/** Computes which hat slots lost HP on a hit and which half (left/right/full) broke off. */
+export function computeLostHatRegions(
+  prevHp: number,
+  currHp: number,
+  maxHp: number,
+): Record<number, ChefHatLostRegion> {
+  const regions: Record<number, ChefHatLostRegion> = {};
+  if (currHp >= prevHp) return regions;
+
+  const safeMaxHp = Math.max(HP_PER_HALF_CHEF_HAT, maxHp);
+  const totalSlots = Math.max(1, Math.min(8, Math.ceil(safeMaxHp / HP_PER_CHEF_HAT)));
+
+  for (let i = 0; i < totalSlots; i += 1) {
+    const slotCap = Math.min(HP_PER_CHEF_HAT, safeMaxHp - i * HP_PER_CHEF_HAT);
+    const prevSlotHp = Math.max(0, Math.min(slotCap, prevHp - i * HP_PER_CHEF_HAT));
+    const currSlotHp = Math.max(0, Math.min(slotCap, currHp - i * HP_PER_CHEF_HAT));
+    if (currSlotHp < prevSlotHp) {
+      if (prevSlotHp >= HP_PER_CHEF_HAT && currSlotHp === 0) {
+        regions[i] = 'full';
+      } else if (prevSlotHp >= HP_PER_CHEF_HAT && currSlotHp > 0) {
+        regions[i] = 'right';
+      } else {
+        regions[i] = 'left';
+      }
+    }
+  }
+  return regions;
+}
+
+/** Builds the discrete 20/10 HP Chef-Hat slot view model and DOM attributes. */
+export function computeChefHatHudModel(
+  hp: number,
+  maxHp: number,
+  lostRegions: Readonly<Record<number, ChefHatLostRegion>> = {},
+): ChefHatHudModel {
+  const safeMaxHp = Math.max(HP_PER_HALF_CHEF_HAT, maxHp);
+  const safeHp = Math.max(0, Math.min(safeMaxHp, hp));
+  const totalSlots = Math.max(1, Math.min(8, Math.ceil(safeMaxHp / HP_PER_CHEF_HAT)));
+  const maxHalfHats = Math.max(1, Math.ceil(safeMaxHp / HP_PER_HALF_CHEF_HAT));
+  const litHalfHats = Math.max(0, Math.min(maxHalfHats, Math.ceil(safeHp / HP_PER_HALF_CHEF_HAT)));
+  const isLowHp = safeHp > 0 && safeHp <= HP_PER_CHEF_HAT;
+
+  const slots: ChefHatSlotView[] = [];
+  for (let i = 0; i < totalSlots; i += 1) {
+    const slotCap = Math.min(HP_PER_CHEF_HAT, safeMaxHp - i * HP_PER_CHEF_HAT);
+    const cap: ChefHatSlotCap = slotCap === HP_PER_CHEF_HAT ? 'full' : 'half';
+    const slotHp = Math.max(0, Math.min(slotCap, safeHp - i * HP_PER_CHEF_HAT));
+    const rawLostRegion = lostRegions[i] ?? null;
+    const lostRegion = slotHp >= HP_PER_CHEF_HAT ? null : rawLostRegion;
+
+    let state: ChefHatSlotState;
+    if (slotHp >= HP_PER_CHEF_HAT) {
+      state = 'lit';
+    } else if (slotHp > 0) {
+      state = 'half';
+    } else if (lostRegion !== null) {
+      state = 'losing';
+    } else {
+      state = 'empty';
+    }
+
+    slots.push({
+      index: i,
+      cap,
+      slotCap,
+      slotHp,
+      state,
+      lostRegion,
+      isDangerPulse: isLowHp && i === 0 && slotHp > 0,
+    });
+  }
+
+  return {
+    totalSlots,
+    maxHalfHats,
+    litHalfHats,
+    litHatsAttr: String(litHalfHats / 2),
+    isLowHp,
+    slots,
+  };
+}
+
 export interface DungeonHUDProps {
   readonly snapshot: ReadonlyGameSnapshot;
   readonly debugOpen: boolean;
@@ -56,9 +163,6 @@ export const DungeonHUD = memo(function DungeonHUD({
 }: DungeonHUDProps) {
   const locale = snapshot.locale;
   const activeBiome = BIOMES_BY_ID.get(snapshot.run.biomeId);
-  const totalHats = Math.max(1, Math.min(8, Math.round(snapshot.player.maxHp / HP_PER_CHEF_HAT)));
-  const litHats = Math.max(0, Math.min(totalHats, Math.ceil(snapshot.player.hp / HP_PER_CHEF_HAT)));
-  const isLowHp = snapshot.player.hp > 0 && snapshot.player.hp <= HP_PER_CHEF_HAT;
   const damageVignetteRatio = snapshot.settings.hitFlashEnabled
     ? snapshot.player.damageVignetteRatio
     : 0;
@@ -67,16 +171,18 @@ export const DungeonHUD = memo(function DungeonHUD({
 
   const [hurtActive, setHurtActive] = useState(false);
   const [hurtAnimSeq, setHurtAnimSeq] = useState(0);
-  const [lostHatIndices, setLostHatIndices] = useState<readonly number[]>([]);
+  const [lostHatRegions, setLostHatRegions] = useState<Readonly<Record<number, ChefHatLostRegion>>>(
+    {},
+  );
   const prevHurtRef = useRef({
     hurtSeq: snapshot.player.hurtSeq,
-    litHats,
+    hp: snapshot.player.hp,
   });
   const hurtTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const prev = prevHurtRef.current;
-    prevHurtRef.current = { hurtSeq: snapshot.player.hurtSeq, litHats };
+    prevHurtRef.current = { hurtSeq: snapshot.player.hurtSeq, hp: snapshot.player.hp };
 
     if (snapshot.player.hurtSeq === 0) {
       if (hurtTimerRef.current !== null) {
@@ -84,28 +190,25 @@ export const DungeonHUD = memo(function DungeonHUD({
         hurtTimerRef.current = null;
       }
       setHurtActive(false);
-      setLostHatIndices([]);
+      setLostHatRegions({});
       return;
     }
 
     if (snapshot.player.hurtSeq > prev.hurtSeq) {
-      const newlyLost: number[] = [];
-      for (let idx = litHats; idx < prev.litHats; idx += 1) {
-        newlyLost.push(idx);
-      }
+      const newlyLost = computeLostHatRegions(prev.hp, snapshot.player.hp, snapshot.player.maxHp);
       setHurtActive(true);
       setHurtAnimSeq(snapshot.player.hurtSeq);
-      setLostHatIndices(newlyLost);
+      setLostHatRegions(newlyLost);
       if (hurtTimerRef.current !== null) {
         clearTimeout(hurtTimerRef.current);
       }
       hurtTimerRef.current = setTimeout(() => {
         hurtTimerRef.current = null;
         setHurtActive(false);
-        setLostHatIndices([]);
-      }, 330);
+        setLostHatRegions({});
+      }, 290);
     }
-  }, [snapshot.player.hurtSeq, litHats]);
+  }, [snapshot.player.hurtSeq, snapshot.player.hp, snapshot.player.maxHp]);
 
   useEffect(
     () => () => {
@@ -115,6 +218,9 @@ export const DungeonHUD = memo(function DungeonHUD({
     },
     [],
   );
+
+  const hatHud = computeChefHatHudModel(snapshot.player.hp, snapshot.player.maxHp, lostHatRegions);
+  const isLowHp = hatHud.isLowHp;
 
   const timerRatio =
     snapshot.run.durationSec > 0
@@ -186,10 +292,12 @@ export const DungeonHUD = memo(function DungeonHUD({
           </div>
 
           <div className={isCompactLandscape ? 'flex flex-col gap-0.5' : 'flex flex-col gap-1.5'}>
-            {/* White Chef-Hat Health Pips */}
+            {/* White Chef-Hat Health Pips (20 HP per full hat, 10 HP per half hat) */}
             <div
               data-testid="hud-hp"
-              data-lit-hats={String(litHats)}
+              data-lit-hats={hatHud.litHatsAttr}
+              data-lit-half-hats={String(hatHud.litHalfHats)}
+              data-max-half-hats={String(hatHud.maxHalfHats)}
               data-low-hp={isLowHp ? 'true' : 'false'}
               role="img"
               aria-label={`生命值 ${snapshot.player.hp}/${snapshot.player.maxHp}`}
@@ -198,16 +306,22 @@ export const DungeonHUD = memo(function DungeonHUD({
                 hurtActive ? 'ck-hud-hurt-shake' : ''
               }`}
             >
-              {Array.from({ length: totalHats }, (_, i) => {
-                const isLit = i < litHats;
-                const isLastDangerHat = isLit && litHats === 1 && isLowHp && i === 0;
-                const isJustLost = !isLit && lostHatIndices.includes(i);
-                const hatState = isLit ? 'lit' : isJustLost ? 'losing' : 'empty';
+              {hatHud.slots.map((slot) => {
+                const isHalfCap = slot.cap === 'half';
+                const isFullLit = !isHalfCap && slot.state === 'lit';
+                const hasLitOverlay = slot.state === 'half';
+                const loseClipClass =
+                  slot.lostRegion === 'right'
+                    ? 'ck-hat-clip-right'
+                    : slot.lostRegion === 'left'
+                      ? 'ck-hat-clip-left'
+                      : '';
                 return (
                   <span
-                    key={i}
-                    data-testid={`hud-hp-hat-${i}`}
-                    data-state={hatState}
+                    key={slot.index}
+                    data-testid={`hud-hp-hat-${slot.index}`}
+                    data-state={slot.state}
+                    data-cap={slot.cap}
                     className={`relative inline-flex shrink-0 ${
                       isCompactLandscape ? 'h-3.5 w-4' : 'h-5.5 w-6.5'
                     }`}
@@ -215,30 +329,43 @@ export const DungeonHUD = memo(function DungeonHUD({
                     <svg
                       viewBox="0 0 28 24"
                       className={`h-full w-full transition-opacity ${
-                        isLit ? 'opacity-100' : 'opacity-25'
-                      } ${isLastDangerHat ? 'ck-hat-danger-pulse' : ''}`}
+                        isFullLit ? 'opacity-100' : 'opacity-25'
+                      } ${isHalfCap ? 'ck-hat-clip-left' : ''} ${
+                        isFullLit && slot.isDangerPulse ? 'ck-hat-danger-pulse' : ''
+                      }`}
                       aria-hidden="true"
                     >
                       <path
-                        d="M5 17 C1 15 2 7 9 7 C11 2 17 2 19 7 C26 7 27 15 23 17 L21 21 L7 21 Z"
-                        fill={isLit ? (isLastDangerHat ? '#ffe4e6' : '#f7f4ec') : '#3a3438'}
-                        stroke={isLastDangerHat ? '#be123c' : '#1b1416'}
+                        d={CHEF_HAT_PATH}
+                        fill={isFullLit ? (slot.isDangerPulse ? '#ffe4e6' : '#f7f4ec') : '#3a3438'}
+                        stroke={isFullLit && slot.isDangerPulse ? '#be123c' : '#1b1416'}
                         strokeWidth="2.4"
                       />
                     </svg>
-                    {isJustLost && (
+                    {hasLitOverlay && (
                       <svg
-                        key={`lost-${hurtAnimSeq}-${i}`}
                         viewBox="0 0 28 24"
-                        className="ck-hat-lose-flash pointer-events-none absolute inset-0 h-full w-full"
+                        className={`ck-hat-clip-left pointer-events-none absolute inset-0 h-full w-full opacity-100 transition-opacity ${
+                          slot.isDangerPulse ? 'ck-hat-danger-pulse' : ''
+                        }`}
                         aria-hidden="true"
                       >
                         <path
-                          d="M5 17 C1 15 2 7 9 7 C11 2 17 2 19 7 C26 7 27 15 23 17 L21 21 L7 21 Z"
-                          fill="#ff3b5c"
-                          stroke="#fff1f2"
+                          d={CHEF_HAT_PATH}
+                          fill={slot.isDangerPulse ? '#ffe4e6' : '#f7f4ec'}
+                          stroke={slot.isDangerPulse ? '#be123c' : '#1b1416'}
                           strokeWidth="2.4"
                         />
+                      </svg>
+                    )}
+                    {slot.lostRegion !== null && (
+                      <svg
+                        key={`lost-${hurtAnimSeq}-${slot.index}`}
+                        viewBox="0 0 28 24"
+                        className={`ck-hat-lose-flash pointer-events-none absolute inset-0 h-full w-full ${loseClipClass}`}
+                        aria-hidden="true"
+                      >
+                        <path d={CHEF_HAT_PATH} fill="#ff3b5c" stroke="#fff1f2" strokeWidth="2.4" />
                       </svg>
                     )}
                   </span>
