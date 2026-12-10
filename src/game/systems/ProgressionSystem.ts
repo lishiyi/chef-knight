@@ -6,6 +6,7 @@ import {
   computeTrophyBonuses,
   getCharcoalRushDurationSec,
   getEmberCharcoalDropBonusChance,
+  getGoblinWaiterSpeedMult,
   QUEST_TEMPLATES,
   QUEST_TEMPLATES_BY_ID,
   type QuestMetric,
@@ -75,6 +76,8 @@ export interface ComputedStats {
   readonly masterSpiceLevel: number;
   readonly goblinCookCount: number;
   readonly goblinServerCount: number;
+  readonly goblinServerSpeedMult: number;
+  readonly goblinServerVipPriority: boolean;
   readonly pressureLidLevel: number;
   readonly rushUnlocked: boolean;
   readonly harvestRushLevel: number;
@@ -262,6 +265,7 @@ export function computeEffectiveStats(
   let masterSpiceLevel = 0;
   let goblinCookLevel = 0;
   let goblinServerLevel = 0;
+  let goblinWaiterSpeedLevel = 0;
   let pressureLidLevel = 0;
   let rushUnlocked = false;
   let harvestRushLevel = 0;
@@ -393,6 +397,9 @@ export function computeEffectiveStats(
       case 'goblin_assistant_serve':
         goblinServerLevel += level;
         break;
+      case 'goblin_waiter_speed':
+        goblinWaiterSpeedLevel += level;
+        break;
       case 'master_spice_craft':
         masterSpiceLevel += level;
         break;
@@ -415,13 +422,13 @@ export function computeEffectiveStats(
 
   // Discrete Goblin Assistant tiers:
   // - Goblin Cook (4 levels): Lv1/Lv3 hire Cook #1/#2; Lv2/Lv4 each grant +25% cook speed.
-  // - Goblin Waiter (4 levels): Lv1/Lv2/Lv3 hire Waiters #1..#3; Lv4 grants +35% express serve speed.
+  // - Goblin Waiter (4 levels): Lv1/Lv2/Lv3 hire Waiters #1..#3; Lv4 unlocks VIP priority serving.
   const goblinCookCount = Math.min(2, Math.ceil(goblinCookLevel / 2));
   const goblinCookSpeedBonus =
     Math.floor(goblinCookLevel / 2) * SKILL_MECHANIC_CONSTANTS.goblinCookSpeedStep;
   const goblinServerCount = Math.min(3, goblinServerLevel);
-  const goblinServerSpeedBonus =
-    goblinServerLevel >= 4 ? SKILL_MECHANIC_CONSTANTS.goblinServerSpeedMaxBonus : 0;
+  const goblinServerVipPriority = goblinServerLevel >= 4;
+  const goblinServerSpeedMult = getGoblinWaiterSpeedMult(goblinWaiterSpeedLevel);
 
   const basicCritChance = Math.min(
     0.75,
@@ -466,7 +473,7 @@ export function computeEffectiveStats(
     vipMaxPerDayBonus: Math.floor(vipLoungeLevel / 2),
     vipGoldMultBonus: vipLoungeLevel * SKILL_MECHANIC_CONSTANTS.vipGoldMultBonusPerLevel,
     cookSpeedMult: 1 + cookSpeedBonus + goblinCookSpeedBonus,
-    serveSpeedMult: 1 + serveSpeedBonus + goblinServerSpeedBonus,
+    serveSpeedMult: 1 + serveSpeedBonus,
     maxCustomerQueue: Math.min(10, 4 + Math.round(expressCartLevel * 0.75)),
     cauldronBatchSize: 1,
     cauldronBonusDishChance: Math.min(0.6, cauldronBonusDishChance),
@@ -481,6 +488,8 @@ export function computeEffectiveStats(
     masterSpiceLevel,
     goblinCookCount,
     goblinServerCount,
+    goblinServerSpeedMult,
+    goblinServerVipPriority,
     pressureLidLevel,
     rushUnlocked,
     harvestRushLevel,

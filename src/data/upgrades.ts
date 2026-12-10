@@ -1,4 +1,8 @@
-import { EMBER_CHARCOAL_CONFIG, HP_PER_HALF_CHEF_HAT } from '@/config/constants';
+import {
+  EMBER_CHARCOAL_CONFIG,
+  GOBLIN_WAITER_CONFIG,
+  HP_PER_HALF_CHEF_HAT,
+} from '@/config/constants';
 import type { AchievementId, SignatureSkillId, SkillBranch } from './types';
 
 export type UpgradeEffectStat =
@@ -39,6 +43,7 @@ export type UpgradeEffectStat =
   | 'cauldron_bonus_dish_chance'
   | 'goblin_assistant_cook'
   | 'goblin_assistant_serve'
+  | 'goblin_waiter_speed'
   | 'master_spice_craft'
   | 'pressure_lid_cook'
   | 'unlock_kitchen_rush'
@@ -72,7 +77,7 @@ export const SKILL_MECHANIC_CONSTANTS = {
   harvestRushCookSpeedBonus: EMBER_CHARCOAL_CONFIG.rushCookingSpeedMult - 1,
   masterSpiceBonusPerLevel: 0.2,
   goblinCookSpeedStep: 0.25,
-  goblinServerSpeedMaxBonus: 0.35,
+  swiftServingSpeedBonusPerLevel: GOBLIN_WAITER_CONFIG.swiftServingSpeedBonusPerLevel,
   signatureMasteryPowerPerLevel: 0.08,
   signatureMasteryCooldownPerLevel: 0.06,
 } as const;
@@ -311,7 +316,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     stovePos: { x: 2, y: -2 },
     costCurve: {
       baseGold: 3600,
-      goldGrowth: 1.43,
+      goldGrowth: 1.427,
       baseGreenGems: 4,
       greenGemPerLevel: 1.5,
       unlockRedGems: 1,
@@ -859,8 +864,7 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     branch: 'bottom',
     name: 'Goblin Waiter',
     nameZh: '哥布林端菜员',
-    descriptionZh:
-      'Lv1–3 各雇佣 1 名哥布林端菜员（最多 3 名）自动撒料并端菜，Lv4 全体传菜速度额外 +35%。',
+    descriptionZh: 'Lv1–3 各雇佣 1 名哥布林端菜员自动撒料并端菜，Lv4 解锁 VIP 优先传菜。',
     maxLevel: 4,
     prerequisites: ['bottom_high_heat'],
     stovePos: { x: 1, y: 2 },
@@ -873,6 +877,27 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
       redGemEveryLevels: 2,
     },
     effect: { stat: 'goblin_assistant_serve', valuePerLevel: 1, mode: 'add' },
+  },
+  {
+    id: 'bottom_swift_serving',
+    branch: 'bottom',
+    name: 'Swift Serving',
+    nameZh: '疾风传菜',
+    descriptionZh: '每级提升哥布林端菜员移动与传菜速度 +10%。',
+    maxLevel: 8,
+    prerequisites: ['bottom_goblin_server'],
+    stovePos: { x: 1, y: 3 },
+    costCurve: {
+      baseGold: 320,
+      goldGrowth: 1.94,
+      baseGreenGems: 3,
+      greenGemPerLevel: 2.0,
+    },
+    effect: {
+      stat: 'goblin_waiter_speed',
+      valuePerLevel: GOBLIN_WAITER_CONFIG.swiftServingSpeedBonusPerLevel,
+      mode: 'add',
+    },
   },
   {
     id: 'bottom_pressure_lid',
@@ -937,8 +962,10 @@ export const SKILL_TREE_TOTAL_MAX_LEVELS: number = SKILL_TREE_NODES.reduce(
 export const RUSH_HEARTH_UNLOCK_SKILL_ID = 'rush_hearth_unlock' as const;
 export const CHARCOAL_EFFICIENCY_SKILL_ID = 'bottom_harvest_rush' as const;
 export const CHARCOAL_PROSPECTING_SKILL_ID = 'bottom_ember_prospecting' as const;
+export const SWIFT_SERVING_SKILL_ID = 'bottom_swift_serving' as const;
 const CHARCOAL_EFFICIENCY_MAX_LEVEL = 8;
 const CHARCOAL_PROSPECTING_MAX_LEVEL = 8;
+const SWIFT_SERVING_MAX_LEVEL = 8;
 
 /** Returns true when the 1-level Blazing Rush Hearth unlock skill has been purchased. */
 export function isKitchenRushUnlocked(upgrades: Readonly<Record<string, number>>): boolean {
@@ -968,4 +995,16 @@ export function getEmberCharcoalDropBonusChance(skillLevel: number): number {
   const safeLevel = Number.isFinite(skillLevel) ? Math.floor(skillLevel) : 0;
   const clampedLevel = Math.max(0, Math.min(CHARCOAL_PROSPECTING_MAX_LEVEL, safeLevel));
   return Number((clampedLevel * EMBER_CHARCOAL_CONFIG.dropBonusChancePerSkillLevel).toFixed(4));
+}
+
+/**
+ * Returns Goblin Waiter movement & serving speed multiplier for the given `bottom_swift_serving` level:
+ * Lv0 -> 1.0, +10% per level, Lv8 (max) -> 1.8.
+ */
+export function getGoblinWaiterSpeedMult(skillLevel: number): number {
+  const safeLevel = Number.isFinite(skillLevel) ? Math.floor(skillLevel) : 0;
+  const clampedLevel = Math.max(0, Math.min(SWIFT_SERVING_MAX_LEVEL, safeLevel));
+  return Number(
+    (1 + clampedLevel * GOBLIN_WAITER_CONFIG.swiftServingSpeedBonusPerLevel).toFixed(4),
+  );
 }

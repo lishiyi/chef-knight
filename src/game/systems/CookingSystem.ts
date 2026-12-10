@@ -1,3 +1,4 @@
+import { GOBLIN_WAITER_CONFIG } from '@/config/constants';
 import {
   type BiomeId,
   getRecipeMastery,
@@ -8,6 +9,24 @@ import {
 } from '@/data';
 import type { EventBus } from '@/game/core/EventBus';
 import type { IGameSystem } from './types';
+
+/**
+ * Computes Goblin Waiter movement speed (px/s) from `bottom_swift_serving` (`goblinServerSpeedMult`)
+ * and cart/critic `serveSpeedMult`, using the 0.75× base walk speed rebalance.
+ */
+export function computeGoblinWaiterWalkSpeed(
+  goblinServerSpeedMult: number = 1,
+  serveSpeedMult: number = 1,
+): number {
+  const safeWaiterMult =
+    Number.isFinite(goblinServerSpeedMult) && goblinServerSpeedMult > 0 ? goblinServerSpeedMult : 1;
+  const safeServeMult =
+    Number.isFinite(serveSpeedMult) && serveSpeedMult > 0 ? Math.max(0.85, serveSpeedMult) : 1;
+  return Math.min(
+    GOBLIN_WAITER_CONFIG.maxWalkSpeedPxPerSec,
+    GOBLIN_WAITER_CONFIG.baseWalkSpeedPxPerSec * safeServeMult * safeWaiterMult,
+  );
+}
 
 export interface ActiveCookJob {
   readonly recipeId: string;
@@ -596,6 +615,8 @@ export class CookingSystem implements IGameSystem {
     featuredRecipeId?: string | null;
     preferredRecipeId?: string | null;
     priorityRecipeIds?: readonly string[];
+    /** When true (Goblin Waiter Lv4), serves VIP Royal Goblin customers ahead of regular customers. */
+    prioritizeVipCustomer?: boolean;
     skipFlyingArc?: boolean;
     bypassCooldown?: boolean;
     /** When true, marks this served dish as seasoned without consuming player's seasonedDishCount (used by Goblin Waiters). */
@@ -656,8 +677,17 @@ export class CookingSystem implements IGameSystem {
       }
     }
 
-    // Pop front goblin into cheerful bowl-catch hop then walk-off state
-    const servedGoblin = this.customers.shift()!;
+    // Pop target goblin into cheerful bowl-catch hop then walk-off state.
+    // When Lv4 VIP priority is active, serve VIP Royal Goblins ahead of regular customers.
+    let targetIdx = 0;
+    if (options.prioritizeVipCustomer) {
+      const vipIdx = this.customers.findIndex((c) => Boolean(c.isVip));
+      if (vipIdx >= 0) {
+        targetIdx = vipIdx;
+      }
+    }
+    const servedGoblin =
+      targetIdx === 0 ? this.customers.shift()! : this.customers.splice(targetIdx, 1)[0]!;
     const isVip = Boolean(servedGoblin.isVip);
     const rng = options.rng ?? Math.random;
 
@@ -745,6 +775,8 @@ export class CookingSystem implements IGameSystem {
     serveSourceY?: number;
     goblinCookCount: number;
     goblinServerCount: number;
+    goblinServerSpeedMult?: number;
+    goblinServerVipPriority?: boolean;
     unlockedBiomeCount?: number;
     maxCustomerQueue?: number;
     serveSpeedMult?: number;
@@ -786,6 +818,8 @@ export class CookingSystem implements IGameSystem {
       serveSourceY,
       goblinCookCount,
       goblinServerCount,
+      goblinServerSpeedMult = 1,
+      goblinServerVipPriority = false,
       unlockedBiomeCount = 1,
       maxCustomerQueue = 4,
       serveSpeedMult = 1,
@@ -1010,6 +1044,8 @@ export class CookingSystem implements IGameSystem {
       this.stepWaiters({
         dtSec,
         goblinServerCount,
+        goblinServerSpeedMult,
+        goblinServerVipPriority,
         cookedDishes,
         separatedPools,
         seasoningUnlocked,
@@ -1067,6 +1103,7 @@ export class CookingSystem implements IGameSystem {
         vipGoldMultBonus,
         featuredRecipeId,
         priorityRecipeIds: priorityServeRecipeIds,
+        prioritizeVipCustomer: goblinServerVipPriority,
         seasoningState,
         sourceX: serveSourceX,
         sourceY: serveSourceY,
@@ -1084,6 +1121,8 @@ export class CookingSystem implements IGameSystem {
   private stepWaiters(options: {
     dtSec: number;
     goblinServerCount: number;
+    goblinServerSpeedMult: number;
+    goblinServerVipPriority: boolean;
     cookedDishes: Record<string, number>;
     separatedPools: boolean;
     seasoningUnlocked: boolean;
@@ -1102,6 +1141,8 @@ export class CookingSystem implements IGameSystem {
     const {
       dtSec,
       goblinServerCount,
+      goblinServerSpeedMult,
+      goblinServerVipPriority,
       cookedDishes,
       separatedPools,
       seasoningUnlocked,
@@ -1141,7 +1182,15 @@ export class CookingSystem implements IGameSystem {
     if (this.waiters.length === 0) return false;
 
     let servedAny = false;
-    const walkSpeed = Math.min(360, 180 * Math.max(0.85, serveSpeedMult));
+    const safeWaiterSpeedMult =
+      Number.isFinite(goblinServerSpeedMult) && goblinServerSpeedMult > 0
+        ? goblinServerSpeedMult
+        : 1;
+    const walkSpeed = computeGoblinWaiterWalkSpeed(safeWaiterSpeedMult, serveSpeedMult);
+    const pickupDelaySec = GOBLIN_WAITER_CONFIG.basePickupDelaySec / safeWaiterSpeedMult;
+    const waitCookDelaySec = GOBLIN_WAITER_CONFIG.baseWaitCookDelaySec / safeWaiterSpeedMult;
+    const deliverDelaySec = GOBLIN_WAITER_CONFIG.baseDeliverDelaySec / safeWaiterSpeedMult;
+    const holdAtCartDelaySec = GOBLIN_WAITER_CONFIG.baseHoldAtCartDelaySec / safeWaiterSpeedMult;
 
     const countOtherCarriers = (excludeIndex: number): number => {
       let count = 0;
@@ -1167,6 +1216,7 @@ export class CookingSystem implements IGameSystem {
         featuredRecipeId,
         preferredRecipeId: waiter.carryingDishId,
         priorityRecipeIds: priorityServeRecipeIds,
+        prioritizeVipCustomer: goblinServerVipPriority,
         skipFlyingArc: true,
         bypassCooldown: true,
         forceSeasoned: separatedPools ? waiter.carryingSeasoned : undefined,
@@ -1260,7 +1310,7 @@ export class CookingSystem implements IGameSystem {
           // Outbound to Prep Table/Cauldron walks slightly back toward the stations
           if (moveToward(pickupX, pickupY, 8)) {
             waiter.phase = 'picking_up';
-            waiter.phaseTimerSec = 0.22;
+            waiter.phaseTimerSec = pickupDelaySec;
             waiter.facing = 1;
             waiter.isMoving = false;
           }
@@ -1287,7 +1337,7 @@ export class CookingSystem implements IGameSystem {
               waiter.facing = -1;
             } else if (this.activeCook !== null) {
               // Wait briefly by the cauldron for the batch currently cooking
-              waiter.phaseTimerSec = 0.14;
+              waiter.phaseTimerSec = waitCookDelaySec;
             } else {
               waiter.phase = 'idle';
             }
@@ -1313,10 +1363,10 @@ export class CookingSystem implements IGameSystem {
             waiter.facing = -1;
             waiter.isMoving = false;
             if (tryHandDeliverDish(waiter)) {
-              waiter.phaseTimerSec = 0.24;
+              waiter.phaseTimerSec = deliverDelaySec;
             } else {
               // Hold the plate briefly at the window until a customer steps up
-              waiter.phaseTimerSec = 0.16;
+              waiter.phaseTimerSec = holdAtCartDelaySec;
             }
           }
           break;
@@ -1331,7 +1381,7 @@ export class CookingSystem implements IGameSystem {
               break;
             }
             if (tryHandDeliverDish(waiter)) {
-              waiter.phaseTimerSec = 0.24;
+              waiter.phaseTimerSec = deliverDelaySec;
             }
             break;
           }

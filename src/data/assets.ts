@@ -404,6 +404,7 @@ const SKILL_NODE_SPRITES: Readonly<Record<string, string>> = {
   bottom_ember_prospecting: CORE_SPRITES.emberCharcoal,
   bottom_goblin_cook: CORE_SPRITES.goblinCook,
   bottom_goblin_server: CORE_SPRITES.goblinWaiter,
+  bottom_swift_serving: assetUrl('sprites/skill_swift_boots.webp'),
   bottom_swift_boots: assetUrl('sprites/skill_swift_boots.webp'),
   bottom_express_counter: CORE_SPRITES.stationRamenCart,
   bottom_master_spice: CORE_SPRITES.spiceBag,

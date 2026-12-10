@@ -174,6 +174,10 @@ export type TranslationKey =
   | 'skill_ember_efficiency_desc'
   | 'skill_ember_prospecting_name'
   | 'skill_ember_prospecting_desc'
+  | 'skill_goblin_server_name'
+  | 'skill_goblin_server_desc'
+  | 'skill_swift_serving_name'
+  | 'skill_swift_serving_desc'
   | 'ember_charcoal_name'
   | 'ember_charcoal_chest_name'
   | 'rush_ignite_btn'
@@ -552,6 +556,7 @@ export type TranslationKey =
   | 'skill_tree_stat_charcoal_drop'
   | 'skill_tree_stat_goblins'
   | 'skill_tree_stat_goblins_val'
+  | 'skill_tree_stat_waiter_speed'
   | 'skill_tree_dir_north_title'
   | 'skill_tree_dir_north_short'
   | 'skill_tree_dir_north_sub'
@@ -777,6 +782,10 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
       '每级使单块「炽焰炭晶」提供的旺火持续时间 +25%，满级单块可持续 3 秒',
     skill_ember_prospecting_name: '炭晶寻踪',
     skill_ember_prospecting_desc: '每级使精英、第 4 层头领与每层大厅额外产出「炽焰炭晶」的概率 +8%',
+    skill_goblin_server_name: '哥布林端菜员',
+    skill_goblin_server_desc: 'Lv1–3 各雇佣 1 名哥布林端菜员自动撒料并端菜，Lv4 解锁 VIP 优先传菜',
+    skill_swift_serving_name: '疾风传菜',
+    skill_swift_serving_desc: '每级提升哥布林端菜员移动与传菜速度 +10%',
     ember_charcoal_name: '炽焰炭晶',
     ember_charcoal_chest_name: '炽焰炭箱',
     rush_ignite_btn: '开启旺火',
@@ -1160,6 +1169,7 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     skill_tree_stat_charcoal_drop: '🔥 炭晶爆率',
     skill_tree_stat_goblins: '👺 哥布林帮手',
     skill_tree_stat_goblins_val: '厨{cook} / 端{serve}',
+    skill_tree_stat_waiter_speed: '💨 端菜速度',
     skill_tree_dir_north_title: '⬆️ 上方 · 战斗、4 大招牌技与倍率',
     skill_tree_dir_north_short: '⬆️ 战斗 · 招牌技',
     skill_tree_dir_north_sub: '挥砍伤害、加长射程、爆发倍率、广角、攻速与 4 大招牌技',
@@ -1396,6 +1406,11 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     skill_ember_prospecting_name: 'Ember Prospecting',
     skill_ember_prospecting_desc:
       '+8% bonus Ember Charcoal drop chance per level from Elites, Layer 4 Bosses, and Layer Hubs',
+    skill_goblin_server_name: 'Goblin Waiter',
+    skill_goblin_server_desc:
+      'Lv1–3 each hire 1 Goblin Waiter to auto-season and serve dishes; Lv4 prioritizes VIP customers',
+    skill_swift_serving_name: 'Swift Serving',
+    skill_swift_serving_desc: '+10% Goblin Waiter movement and serving speed per level',
     ember_charcoal_name: 'Ember Charcoal',
     ember_charcoal_chest_name: 'Ember Charcoal Chest',
     rush_ignite_btn: 'Ignite Rush',
@@ -1794,6 +1809,7 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     skill_tree_stat_charcoal_drop: '🔥 Charcoal Drop',
     skill_tree_stat_goblins: '👺 Goblin Helpers',
     skill_tree_stat_goblins_val: 'Cook {cook} / Serve {serve}',
+    skill_tree_stat_waiter_speed: '💨 Waiter Speed',
     skill_tree_dir_north_title: '⬆️ North · Combat, 4 Signature Skills & Scaling',
     skill_tree_dir_north_short: '⬆️ Combat · Skills',
     skill_tree_dir_north_sub:

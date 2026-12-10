@@ -283,6 +283,7 @@ export class KitchenController {
       vipGoldMultBonus: this.ctx.effectiveStats.vipGoldMultBonus,
       featuredRecipeId: this.ctx.featuredRecipeId,
       priorityRecipeIds: this.getPriorityCriticServeRecipeIds(),
+      prioritizeVipCustomer: this.ctx.effectiveStats.goblinServerVipPriority,
       seasoningState: this.ctx.saveData,
       sourceX,
       sourceY,

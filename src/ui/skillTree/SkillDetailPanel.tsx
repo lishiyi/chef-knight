@@ -304,6 +304,10 @@ export const SkillDetailPanel = memo(function SkillDetailPanel({
               serve: effectiveStats.goblinServerCount,
             })}
           </span>
+          <span>{t(locale, 'skill_tree_stat_waiter_speed')}</span>
+          <span className="text-right text-[#15803d]">
+            {Math.round(effectiveStats.goblinServerSpeedMult * 100)}%
+          </span>
         </div>
       </div>
     </aside>

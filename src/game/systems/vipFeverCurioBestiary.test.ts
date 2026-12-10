@@ -605,10 +605,10 @@ describe('VIP Royal Goblin, Wok Fever, Dungeon Curios & Bestiary/Records', () =>
     const lv4Waiter = computeEffectiveStats({ bottom_goblin_server: 4 });
     expect(lv3Waiter.goblinServerCount).toBe(3);
     expect(lv4Waiter.goblinServerCount).toBe(3);
-    expect(lv4Waiter.serveSpeedMult).toBeCloseTo(
-      1 + SKILL_MECHANIC_CONSTANTS.goblinServerSpeedMaxBonus,
-      5,
-    );
+    expect(lv3Waiter.goblinServerVipPriority).toBe(false);
+    expect(lv4Waiter.goblinServerVipPriority).toBe(true);
+    expect(lv4Waiter.serveSpeedMult).toBeCloseTo(1, 5);
+    expect(lv4Waiter.goblinServerSpeedMult).toBeCloseTo(1, 5);
 
     const highHeatNode = SKILL_TREE_NODES.find((n) => n.id === 'bottom_high_heat')!;
     const lv9Heat = computeEffectiveStats({ bottom_high_heat: 9 });

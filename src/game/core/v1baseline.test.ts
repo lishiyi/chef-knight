@@ -412,7 +412,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     expect(formatNumber(6_220_000_000_000_000)).toBe('6.22Qa');
 
     // 2) Unified 41-node Four-Way Stove Skill Tree has zero overlapping grid coordinates
-    expect(SKILL_TREE_NODES).toHaveLength(41);
+    expect(SKILL_TREE_NODES).toHaveLength(42);
     const coordKeys = new Set(SKILL_TREE_NODES.map((n) => `${n.stovePos.x},${n.stovePos.y}`));
     expect(coordKeys.size).toBe(SKILL_TREE_NODES.length);
 

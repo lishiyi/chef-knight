@@ -104,6 +104,28 @@ export const EMBER_CHARCOAL_CONFIG = {
   curioDrop: 2,
 } as const;
 
+/** Goblin Waiter movement & service action timing tuning (single source of truth). */
+export const GOBLIN_WAITER_CONFIG = {
+  /** Legacy base movement speed (px/s) before the 0.75× baseline rebalance. */
+  legacyBaseWalkSpeedPxPerSec: 180,
+  /** Base speed scale applied at Swift Serving Lv 0 (25% slower than legacy). */
+  baseWalkSpeedScale: 0.75,
+  /** Effective base movement speed (px/s) at Swift Serving Lv 0 (180 * 0.75 = 135). */
+  baseWalkSpeedPxPerSec: 135,
+  /** Maximum clamped waiter movement speed (px/s). */
+  maxWalkSpeedPxPerSec: 420,
+  /** Additional waiter movement & serving speed bonus per level of `bottom_swift_serving` (+10%/lv). */
+  swiftServingSpeedBonusPerLevel: 0.1,
+  /** Base pickup pause at cauldron (seconds) before dividing by `goblinServerSpeedMult`. */
+  basePickupDelaySec: 0.22,
+  /** Base standby wait at cauldron when active cook is in progress (seconds). */
+  baseWaitCookDelaySec: 0.14,
+  /** Base post-delivery pause at counter (seconds) before dividing by `goblinServerSpeedMult`. */
+  baseDeliverDelaySec: 0.24,
+  /** Base hold pause at counter while waiting for a customer (seconds). */
+  baseHoldAtCartDelaySec: 0.16,
+} as const;
+
 /** Phase 0 locked baseline: starter player combat & survivability stats. */
 export const PLAYER_BASE_STATS = {
   maxHp: 4 * HP_PER_CHEF_HAT,
