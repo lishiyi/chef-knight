@@ -56,7 +56,12 @@ import type {
 import type { EventBus } from '@/game/core/EventBus';
 import type { SceneLayout } from '@/game/core/SceneLayout';
 import type { DamageSourceCategory, RunDamageBreakdown } from '@/game/core/Snapshot';
-import { getEnemyDeathSfx, getWeaponSwingSfx, type SfxKind } from '@/game/core/SoundManager';
+import {
+  getEnemyDeathSfx,
+  getWeaponSwingSfx,
+  type PlaySfxOptions,
+  type SfxKind,
+} from '@/game/core/SoundManager';
 import { SpatialHash } from '@/game/core/SpatialHash';
 import { emitBossProjectileFan, setActiveBossDifficulty } from './BossPatternSystem';
 import {
@@ -174,7 +179,7 @@ export interface CombatStepCallbacks {
   readonly onSpawnerEmitChild: (parent: EnemyEntity) => void;
   readonly onSignatureTriggered: (skillId: SignatureSkillId) => void;
   readonly onWokFeverTriggered?: (durationSec: number) => void;
-  readonly onPlaySfx: (kind: SfxKind, worldX?: number) => void;
+  readonly onPlaySfx: (kind: SfxKind, worldX?: number, options?: PlaySfxOptions) => void;
   readonly onHitStop: (durationSec: number) => void;
   readonly onCameraShake: (intensity: number, durationSec: number) => void;
   readonly onDirectionalKick?: (dx: number, dy: number, magnitudePx: number) => void;
@@ -2150,9 +2155,15 @@ export class CombatSystem implements IGameSystem {
         x: deadX,
         y: deadY,
       });
-      callbacks.onPlaySfx(getEnemyDeathSfx(deadDefId), deadX);
+      callbacks.onPlaySfx(getEnemyDeathSfx(deadDefId), deadX, {
+        weaponId: this.equippedWeapon.id,
+        hitTier: wasElite ? 'elite_kill' : 'normal_kill',
+      });
       if (wasElite) {
-        callbacks.onPlaySfx('chest', deadX);
+        callbacks.onPlaySfx('kill_elite', deadX, {
+          weaponId: this.equippedWeapon.id,
+          hitTier: 'elite_kill',
+        });
       }
       if (this.hitFlashEnabled) {
         callbacks.onHitStop(wasBoss ? 0.085 : wasElite ? 0.055 : 0.032);
@@ -2328,7 +2339,10 @@ export class CombatSystem implements IGameSystem {
       return { killed: true, enemy };
     }
 
-    callbacks.onPlaySfx(finalCrit ? 'crit' : 'hit', enemy.x);
+    callbacks.onPlaySfx(finalCrit ? 'crit' : 'hit', enemy.x, {
+      weaponId: this.equippedWeapon.id,
+      hitTier: finalCrit ? 'crit_hit' : 'normal_hit',
+    });
     callbacks.onParticles?.({
       x: enemy.x,
       y: enemy.y,
@@ -2411,7 +2425,9 @@ export class CombatSystem implements IGameSystem {
         }
       : this.playerHitGeometry;
     const effectiveArcDeg = effectiveGeometry.arcDeg;
-    callbacks.onPlaySfx(isBlazingWhirlwind ? 'crit' : getWeaponSwingSfx(weapon.id), player.x);
+    callbacks.onPlaySfx(isBlazingWhirlwind ? 'crit' : getWeaponSwingSfx(weapon.id), player.x, {
+      weaponId: weapon.id,
+    });
 
     this.slashEffects.push({
       x: player.x,

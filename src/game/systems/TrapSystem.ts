@@ -6,6 +6,7 @@ import {
 } from '@/data';
 import type { ActiveTrapEntity } from '@/game/core/DungeonEntities';
 import type { SceneLayout } from '@/game/core/SceneLayout';
+import { getTrapSfxKind, resolveTrapSfxMaterial } from '@/game/core/SoundManager';
 import type { CombatStepCallbacks } from './CombatSystem';
 import { distancePointToRect, type PlayerSpatialState } from './MovementSystem';
 
@@ -158,7 +159,9 @@ export const TRAP_MECHANIC_HANDLERS: Readonly<Record<TrapMechanic, TrapMechanicH
       const { player, callbacks, damagePlayer } = ctx;
       if (!trap.hasFiredBurst) {
         trap.hasFiredBurst = true;
-        callbacks.onPlaySfx('kill_splash', trap.x);
+        callbacks.onPlaySfx(getTrapSfxKind(trap.mechanic), trap.x, {
+          trapMaterial: resolveTrapSfxMaterial(trap.mechanic),
+        });
         callbacks.onCameraShake(4.0, 0.16);
         callbacks.onShockwave?.({
           x: trap.x,
@@ -206,7 +209,9 @@ export const TRAP_MECHANIC_HANDLERS: Readonly<Record<TrapMechanic, TrapMechanicH
       const { player, callbacks, damagePlayer } = ctx;
       if (!trap.hasFiredBurst) {
         trap.hasFiredBurst = true;
-        callbacks.onPlaySfx('hammer');
+        callbacks.onPlaySfx(getTrapSfxKind(trap.mechanic), trap.x, {
+          trapMaterial: resolveTrapSfxMaterial(trap.mechanic),
+        });
         callbacks.onCameraShake(5.4, 0.22);
         callbacks.onParticles?.({
           x: trap.x,
@@ -237,7 +242,9 @@ export const TRAP_MECHANIC_HANDLERS: Readonly<Record<TrapMechanic, TrapMechanicH
       const { player, callbacks, damagePlayer } = ctx;
       if (!trap.hasFiredBurst) {
         trap.hasFiredBurst = true;
-        callbacks.onPlaySfx('hammer', trap.x);
+        callbacks.onPlaySfx(getTrapSfxKind(trap.mechanic), trap.x, {
+          trapMaterial: resolveTrapSfxMaterial(trap.mechanic),
+        });
         callbacks.onCameraShake(4.4, 0.18);
         callbacks.onParticles?.({
           x: trap.x,
@@ -268,7 +275,9 @@ export const TRAP_MECHANIC_HANDLERS: Readonly<Record<TrapMechanic, TrapMechanicH
       const { player, callbacks, damagePlayer } = ctx;
       if (!trap.hasFiredBurst) {
         trap.hasFiredBurst = true;
-        callbacks.onPlaySfx('crit', trap.x);
+        callbacks.onPlaySfx(getTrapSfxKind(trap.mechanic), trap.x, {
+          trapMaterial: resolveTrapSfxMaterial(trap.mechanic),
+        });
         callbacks.onCameraShake(3.8, 0.16);
         callbacks.onParticles?.({
           x: trap.x,
@@ -301,7 +310,9 @@ export const TRAP_MECHANIC_HANDLERS: Readonly<Record<TrapMechanic, TrapMechanicH
       const dist = Math.hypot(player.x - trap.x, player.y - trap.y);
       if (!trap.hasFiredBurst) {
         trap.hasFiredBurst = true;
-        callbacks.onPlaySfx('kill_splash', trap.x);
+        callbacks.onPlaySfx(getTrapSfxKind(trap.mechanic), trap.x, {
+          trapMaterial: resolveTrapSfxMaterial(trap.mechanic),
+        });
         callbacks.onCameraShake(3.6, 0.16);
         callbacks.onShockwave?.({
           x: trap.x,
@@ -341,7 +352,9 @@ export const TRAP_MECHANIC_HANDLERS: Readonly<Record<TrapMechanic, TrapMechanicH
       const { player, callbacks, damagePlayer } = ctx;
       if (!trap.hasFiredBurst) {
         trap.hasFiredBurst = true;
-        callbacks.onPlaySfx('crit', trap.x);
+        callbacks.onPlaySfx(getTrapSfxKind(trap.mechanic), trap.x, {
+          trapMaterial: resolveTrapSfxMaterial(trap.mechanic),
+        });
         callbacks.onCameraShake(4.2, 0.18);
         callbacks.onShockwave?.({
           x: trap.x,
@@ -772,6 +785,9 @@ export function updateActiveTraps(
         trap.waveHeadDist = 0;
         trap.waveBurstFired = false;
         trap.phaseTimerSec = (trap.length + waveLen) / Math.max(1, waveSpd);
+        ctx.callbacks.onPlaySfx(getTrapSfxKind(trap.mechanic), trap.x, {
+          trapMaterial: resolveTrapSfxMaterial(trap.mechanic),
+        });
         scheduleSewerMidpointBurst(trap, ctx, burstState, spawnedInStep.count);
       } else {
         trap.phaseTimerSec = trap.activeSec;

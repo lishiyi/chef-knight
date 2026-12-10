@@ -373,6 +373,7 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
                 difficultyConfig.eliteLungeSpeed * difficultyConfig.eliteLungeDurationSec,
                 layout,
               );
+              callbacks.onPlaySfx('threat_melee', enemy.x);
             } else {
               enemy.telegraphKind = 'fan';
               enemy.telegraphRangePx = undefined;
@@ -383,6 +384,7 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
                 const halfSpread = difficultyConfig.eliteShotSpreadRad * 0.5;
                 angles.push(aimAngle - halfSpread, aimAngle, aimAngle + halfSpread);
               }
+              callbacks.onPlaySfx('threat_ranged', enemy.x);
             }
           }
         }
@@ -543,6 +545,7 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
           enemy.aiTimerSec -= dtSec;
           if (enemy.aiTimerSec <= 0 && distToPlayer > 1e-3 && distToPlayer < 480) {
             enemy.aiTimerSec = fireCd;
+            callbacks.onPlaySfx('threat_ranged', enemy.x);
             enemyProjectiles.push({
               id: nextEntityId('proj'),
               x: enemy.x,
@@ -572,6 +575,7 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
               enemy.aiTimerSec = telegraphSec;
               enemy.chargeDirX = toPlayerX / distToPlayer;
               enemy.chargeDirY = toPlayerY / distToPlayer;
+              callbacks.onPlaySfx('threat_melee', enemy.x);
             }
           } else if (enemy.chargePhase === 'telegraph') {
             if (enemy.aiTimerSec <= 0) {

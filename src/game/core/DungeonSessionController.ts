@@ -842,8 +842,8 @@ export class DungeonSessionController {
           onSpiceBagCollected: (qty) => {
             this.ctx.creditSpiceBags(qty);
           },
-          onPlaySfx: (kind, worldX) => {
-            this.ctx.sound.play(kind, { pan: this.ctx.computeStereoPan(worldX) });
+          onPlaySfx: (kind, worldX, options) => {
+            this.ctx.sound.play(kind, { ...options, pan: this.ctx.computeStereoPan(worldX) });
           },
           onCameraShake: (intensity, sec) => {
             this.ctx.renderer.camera.triggerShake(intensity, sec);
@@ -1235,6 +1235,7 @@ export class DungeonSessionController {
       this.ctx.runState.bossDefeated = true;
       // Stop Boss BGM directly instead of switching back to normal dungeon BGM
       this.ctx.sound.setSceneMusic('none');
+      this.ctx.sound.triggerBossDefeatSweep({ pan: this.ctx.computeStereoPan(meta.x) });
       this.ctx.sound.play('result_victory');
       for (const room of this.ctx.layerRooms.values()) {
         if (room.id !== 'hub') {

@@ -1,16 +1,50 @@
 import { DEFAULT_BGM_VOLUME, DEFAULT_MASTER_VOLUME, DEFAULT_SFX_VOLUME } from '@/config/constants';
-import type { BiomeId } from '@/data';
+import type { BiomeId, TrapMechanic, WeaponId } from '@/data';
 import { BgmPlayer, type BgmSceneMode, type DungeonRoomAcoustics } from './BgmPlayer';
 import {
+  BIOME_TRAP_MATERIAL_MAP,
+  BOSS_DEFEAT_SWEEP_CONFIG,
   type CombatSfxKind,
   getEnemyDeathSfx,
+  getTrapSfxKind,
   getWeaponSwingSfx,
+  type HitKillSfxTier,
+  resolveTrapSfxMaterial,
+  resolveWeaponSfxProfile,
   SfxCombatSynth,
+  THREAT_ALERT_SFX_CONFIG,
+  TRAP_MECHANIC_MATERIAL_MAP,
+  TRAP_SFX_PROFILES,
+  type TrapSfxMaterial,
+  type TrapSfxProfile,
+  WEAPON_SFX_PROFILES,
+  type WeaponSfxProfile,
 } from './SfxCombatSynth';
 import { type KitchenUiSfxKind, SfxKitchenUiSynth } from './SfxKitchenUiSynth';
 
-export type { BgmSceneMode, CombatSfxKind, DungeonRoomAcoustics, KitchenUiSfxKind };
-export { getEnemyDeathSfx, getWeaponSwingSfx };
+export type {
+  BgmSceneMode,
+  CombatSfxKind,
+  DungeonRoomAcoustics,
+  HitKillSfxTier,
+  KitchenUiSfxKind,
+  TrapSfxMaterial,
+  TrapSfxProfile,
+  WeaponSfxProfile,
+};
+export {
+  BIOME_TRAP_MATERIAL_MAP,
+  BOSS_DEFEAT_SWEEP_CONFIG,
+  getEnemyDeathSfx,
+  getTrapSfxKind,
+  getWeaponSwingSfx,
+  resolveTrapSfxMaterial,
+  resolveWeaponSfxProfile,
+  THREAT_ALERT_SFX_CONFIG,
+  TRAP_MECHANIC_MATERIAL_MAP,
+  TRAP_SFX_PROFILES,
+  WEAPON_SFX_PROFILES,
+};
 
 /**
  * Procedural studio-grade Web Audio API sound & dynamic music synthesizer.
@@ -79,6 +113,8 @@ export const SFX_MIXING_CONFIG = {
   criticalSfxKinds: [
     'hurt',
     'shield_block',
+    'kill_elite',
+    'boss_defeat',
     'result_victory',
     'result_return',
     'upgrade',
@@ -106,6 +142,23 @@ export const SFX_MIXING_CONFIG = {
     kill_crunch: { cooldownMs: 42, activeWindowMs: 200, maxVoices: 3 },
     kill_splash: { cooldownMs: 42, activeWindowMs: 200, maxVoices: 3 },
     kill_pop: { cooldownMs: 42, activeWindowMs: 200, maxVoices: 3 },
+    threat_melee: {
+      cooldownMs: THREAT_ALERT_SFX_CONFIG.cooldownMs,
+      activeWindowMs: THREAT_ALERT_SFX_CONFIG.activeWindowMs,
+      maxVoices: THREAT_ALERT_SFX_CONFIG.maxVoices,
+    },
+    threat_ranged: {
+      cooldownMs: THREAT_ALERT_SFX_CONFIG.cooldownMs,
+      activeWindowMs: THREAT_ALERT_SFX_CONFIG.activeWindowMs,
+      maxVoices: THREAT_ALERT_SFX_CONFIG.maxVoices,
+    },
+    trap_trigger: { cooldownMs: 90, activeWindowMs: 260, maxVoices: 2 },
+    trap_fire: { cooldownMs: 90, activeWindowMs: 260, maxVoices: 2 },
+    trap_ice: { cooldownMs: 90, activeWindowMs: 260, maxVoices: 2 },
+    trap_slime: { cooldownMs: 90, activeWindowMs: 260, maxVoices: 2 },
+    trap_water: { cooldownMs: 120, activeWindowMs: 320, maxVoices: 2 },
+    trap_spike: { cooldownMs: 90, activeWindowMs: 260, maxVoices: 2 },
+    trap_arcane: { cooldownMs: 90, activeWindowMs: 260, maxVoices: 2 },
     lightning: { cooldownMs: 55, activeWindowMs: 220, maxVoices: 3 },
     rolling_pin: { cooldownMs: 55, activeWindowMs: 220, maxVoices: 3 },
     hammer: { cooldownMs: 55, activeWindowMs: 220, maxVoices: 3 },
@@ -130,11 +183,15 @@ const THREAT_ALERT_SFX_SET: ReadonlySet<SfxKind> = new Set<SfxKind>([
   'shield_block',
   'heartbeat',
   'timer_tick',
+  'threat_melee',
+  'threat_ranged',
+  'boss_defeat',
 ]);
 
 const LOOT_UI_SFX_SET: ReadonlySet<SfxKind> = new Set<SfxKind>([
   'pickup',
   'chest',
+  'kill_elite',
   'portal',
   'ingredient_plop',
   'cook_complete',
@@ -171,6 +228,12 @@ export interface PlaySfxOptions {
   readonly pitchScale?: number;
   /** Optional gain multiplier (0..1.5). */
   readonly volumeScale?: number;
+  /** Optional weapon ID for weapon-colored swings and hit/crit acoustics. */
+  readonly weaponId?: WeaponId | string;
+  /** Optional trap material, TrapMechanic, or BiomeId for ecological trap timbre. */
+  readonly trapMaterial?: TrapSfxMaterial | TrapMechanic | BiomeId | string;
+  /** Optional semantic hit/kill tier context. */
+  readonly hitTier?: HitKillSfxTier;
 }
 
 export interface SfxPlayParams {
@@ -180,6 +243,9 @@ export interface SfxPlayParams {
   readonly basePitch: number;
   readonly volScale: number;
   readonly rawPitchScale: number | undefined;
+  readonly weaponId?: WeaponId | string;
+  readonly trapMaterial?: TrapSfxMaterial | TrapMechanic | BiomeId | string;
+  readonly hitTier?: HitKillSfxTier;
   readonly humanize: (range?: number) => number;
   readonly gainHuman: () => number;
   readonly filterHuman: (range?: number) => number;
@@ -269,6 +335,8 @@ export class SoundManager {
   private softCombatSfx = false;
   private combatDucked = false;
   private combatDuckTimer: ReturnType<typeof setTimeout> | null = null;
+  private bossDefeatSweepActive = false;
+  private bossDefeatSweepTimer: ReturnType<typeof setTimeout> | null = null;
   private masterVolume = DEFAULT_MASTER_VOLUME;
   private sfxVolume = DEFAULT_SFX_VOLUME;
   private bgmVolume = DEFAULT_BGM_VOLUME;
@@ -546,6 +614,81 @@ export class SoundManager {
     this.restoreCombatDuck();
   }
 
+  /**
+   * Triggers the Boss slow-motion defeat acoustic sweep:
+   * smoothly sweeps `combatPlayer` lowpass down to `BOSS_DEFEAT_SWEEP_CONFIG.sweepLowpassHz` (~650Hz)
+   * for `holdMs` (~400ms), plays the `boss_defeat` sub-drop + victory bell on `threatAlert`,
+   * and smoothly restores the filter to the active `softCombatSfx` cutoff.
+   * Safe zero-timer no-op in headless Node environments.
+   */
+  triggerBossDefeatSweep(options?: PlaySfxOptions): void {
+    const ctx = this.ensureContext();
+    if (!ctx) {
+      return;
+    }
+
+    if (this.bossDefeatSweepTimer !== null) {
+      clearTimeout(this.bossDefeatSweepTimer);
+      this.bossDefeatSweepTimer = null;
+    }
+    this.bossDefeatSweepActive = true;
+
+    if (this.combatSoftFilter) {
+      try {
+        const now = ctx.currentTime;
+        this.combatSoftFilter.frequency.cancelScheduledValues?.(now);
+        this.combatSoftFilter.frequency.setTargetAtTime(
+          BOSS_DEFEAT_SWEEP_CONFIG.sweepLowpassHz,
+          now,
+          BOSS_DEFEAT_SWEEP_CONFIG.attackTimeConstSec,
+        );
+      } catch {
+        // Ignore mocked AudioParam errors in headless environments.
+      }
+    }
+
+    this.play('boss_defeat', options);
+
+    this.bossDefeatSweepTimer = setTimeout(() => {
+      this.bossDefeatSweepTimer = null;
+      this.restoreBossDefeatSweep();
+    }, BOSS_DEFEAT_SWEEP_CONFIG.holdMs);
+  }
+
+  isBossDefeatSweepActive(): boolean {
+    return this.bossDefeatSweepActive;
+  }
+
+  private restoreBossDefeatSweep(): void {
+    this.bossDefeatSweepActive = false;
+    const ctx = this.ctx;
+    if (ctx && this.combatSoftFilter) {
+      const cfg = SFX_MIXING_CONFIG.softCombat;
+      const targetHz = this.softCombatSfx ? cfg.softLowpassHz : cfg.normalLowpassHz;
+      try {
+        const now = ctx.currentTime;
+        this.combatSoftFilter.frequency.cancelScheduledValues?.(now);
+        this.combatSoftFilter.frequency.setTargetAtTime(
+          targetHz,
+          now,
+          BOSS_DEFEAT_SWEEP_CONFIG.releaseTimeConstSec,
+        );
+      } catch {
+        // Ignore mocked AudioParam errors in headless environments.
+      }
+    }
+  }
+
+  private clearBossDefeatSweep(): void {
+    if (this.bossDefeatSweepTimer !== null) {
+      clearTimeout(this.bossDefeatSweepTimer);
+      this.bossDefeatSweepTimer = null;
+    }
+    if (this.bossDefeatSweepActive) {
+      this.restoreBossDefeatSweep();
+    }
+  }
+
   setVolumes(volumes: { master?: number; sfx?: number; bgm?: number }): void {
     if (volumes.master !== undefined) {
       this.masterVolume = clampVol(volumes.master);
@@ -632,6 +775,7 @@ export class SoundManager {
 
   suspend(): void {
     this.clearCombatDuck();
+    this.clearBossDefeatSweep();
     this.bgm.onContextSuspended();
     if (this.ctx && this.ctx.state === 'running') {
       void this.ctx.suspend().catch(() => {});
@@ -684,6 +828,7 @@ export class SoundManager {
 
   private resetContextNodes(): void {
     this.clearCombatDuck();
+    this.clearBossDefeatSweep();
     this.voiceStates.clear();
     this.bgm.onContextReset();
     this.ctx = null;
@@ -726,6 +871,7 @@ export class SoundManager {
   setSceneMusic(mode: BgmSceneMode, biomeId: BiomeId = 'fungal_foyer'): void {
     if (mode !== this.bgm.getSceneMusicMode()) {
       this.resetComboStreaks();
+      this.clearBossDefeatSweep();
     }
     this.bgm.setSceneMusic(mode, biomeId);
   }
@@ -775,6 +921,9 @@ export class SoundManager {
       basePitch,
       volScale,
       rawPitchScale: options?.pitchScale,
+      weaponId: options?.weaponId,
+      trapMaterial: options?.trapMaterial,
+      hitTier: options?.hitTier,
       humanize,
       gainHuman,
       filterHuman,
@@ -844,6 +993,7 @@ export class SoundManager {
 
   dispose(): void {
     this.clearCombatDuck();
+    this.clearBossDefeatSweep();
     this.voiceStates.clear();
     this.resetComboStreaks();
     this.bgm.dispose();
@@ -912,7 +1062,7 @@ export class SoundManager {
     const targetGain = this.softCombatSfx ? cfg.softGain : cfg.normalGain;
 
     try {
-      if (this.combatSoftFilter) {
+      if (this.combatSoftFilter && !this.bossDefeatSweepActive) {
         this.combatSoftFilter.frequency.setTargetAtTime(targetHz, now, cfg.transitionTimeConstSec);
       }
       if (this.combatPlayerBus) {
