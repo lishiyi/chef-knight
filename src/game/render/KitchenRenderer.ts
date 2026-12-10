@@ -1,3 +1,4 @@
+import { MAX_CARRIED_DISH_STACK_DISPLAY } from '@/config/constants';
 import {
   CORE_SPRITES,
   getDishSpriteUrl,
@@ -1268,7 +1269,10 @@ export class KitchenRenderer {
     isMoving: boolean,
     elapsedSec: number,
   ): void {
-    const visibleCount = Math.min(15, Math.max(1, dishStack.length || totalCount));
+    const visibleCount = Math.min(
+      MAX_CARRIED_DISH_STACK_DISPLAY,
+      Math.max(1, dishStack.length || totalCount),
+    );
     const stepY = visibleCount > 10 ? 12.8 : 14.5;
     const clampedSeasoned = Math.max(0, Math.min(totalCount, seasonedCount));
     const leanDir = Math.abs(playerVx) > 8 ? -Math.sign(playerVx) * 2.1 : 0.75;

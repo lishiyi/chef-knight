@@ -1,6 +1,7 @@
 import {
   EMBER_CHARCOAL_CONFIG,
   FIXED_TIMESTEP_SEC,
+  MAX_CARRIED_DISH_STACK_DISPLAY,
   MAX_FRAME_DELTA_SEC,
   MOVE_SPEED_MULT_MAX,
   MOVE_SPEED_MULT_MIN,
@@ -3362,11 +3363,11 @@ export class GameEngine {
     this.cachedBestCarriedIcon = bestCarried?.visual.icon ?? null;
     const stack: string[] = [];
     for (const [rid, qty] of Object.entries(this.saveData.carriedDishes)) {
-      const n = Math.min(15 - stack.length, Math.max(0, qty));
+      const n = Math.min(MAX_CARRIED_DISH_STACK_DISPLAY - stack.length, Math.max(0, qty));
       for (let i = 0; i < n; i += 1) {
         stack.push(rid);
       }
-      if (stack.length >= 15) break;
+      if (stack.length >= MAX_CARRIED_DISH_STACK_DISPLAY) break;
     }
     this.cachedCarriedDishStack = stack;
   }

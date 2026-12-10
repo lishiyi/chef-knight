@@ -17,6 +17,9 @@ export const KITCHEN_ARENA_SIZE = {
   height: CANVAS_HEIGHT,
 } as const;
 
+/** Max number of carried dishes visually stacked above the chef's head in the kitchen. */
+export const MAX_CARRIED_DISH_STACK_DISPLAY = 10;
+
 export const CAMERA_FOLLOW_LERP = 10;
 export const MOUSE_FOLLOW_DEADZONE_PX = 14;
 export const MOVE_SPEED_MULT_MIN = 0.5;
