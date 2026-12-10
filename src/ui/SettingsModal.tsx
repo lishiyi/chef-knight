@@ -740,6 +740,14 @@ export const SettingsModal = memo(function SettingsModal({
               <div className="mt-0.5 text-[11px] font-medium text-[#6b4226]">
                 {t(locale, 'settings_backup_hint')}
               </div>
+              {snapshot.saveStatus.readOnlyFutureVersion && (
+                <div
+                  data-testid="settings-future-readonly-hint"
+                  className="mt-1.5 rounded-lg border border-[#b91c1c]/40 bg-[#fee2e2] px-2.5 py-1 text-[11px] font-bold text-[#991b1b]"
+                >
+                  🔒 {t(locale, 'settings_future_readonly_hint')}
+                </div>
+              )}
             </div>
             <textarea
               data-testid="settings-save-textarea"
@@ -764,8 +772,9 @@ export const SettingsModal = memo(function SettingsModal({
               <button
                 type="button"
                 data-testid="settings-import-btn"
+                disabled={snapshot.saveStatus.readOnlyFutureVersion}
                 onClick={handleImport}
-                className={`rounded-xl px-3 py-1.5 font-bold ${
+                className={`rounded-xl px-3 py-1.5 font-bold disabled:cursor-not-allowed disabled:opacity-50 ${
                   confirmImport ? 'ck-gold-btn' : 'ck-wood-btn'
                 }`}
               >
@@ -775,6 +784,7 @@ export const SettingsModal = memo(function SettingsModal({
               </button>
               <button
                 type="button"
+                disabled={snapshot.saveStatus.readOnlyFutureVersion}
                 onClick={() => {
                   if (!confirmClear) {
                     setConfirmClear(true);
@@ -785,7 +795,7 @@ export const SettingsModal = memo(function SettingsModal({
                   onClearSave();
                   onClose();
                 }}
-                className="ck-crimson-btn ml-auto rounded-xl px-3 py-1.5 font-bold"
+                className="ck-crimson-btn ml-auto rounded-xl px-3 py-1.5 font-bold disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {confirmClear
                   ? t(locale, 'settings_clear_confirm')

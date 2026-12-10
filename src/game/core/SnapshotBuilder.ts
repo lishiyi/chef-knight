@@ -37,7 +37,7 @@ import type { EnemyEntity } from './DungeonEntities';
 import type { DungeonRoomRuntime, RunRuntimeState } from './EngineTypes';
 import type { EventBus, GameSceneState } from './EventBus';
 import type { InputManager } from './InputManager';
-import type { SaveData } from './SaveManager';
+import type { SaveData, SavePersistenceStatus } from './SaveManager';
 import { type DungeonRoomKind, ROOM_KIND_META, type SceneLayout } from './SceneLayout';
 import type {
   AchievementToastSnapshot,
@@ -60,6 +60,7 @@ export interface SnapshotBuildContext {
   readonly scene: GameSceneState;
   readonly activeModal: ActiveModalKind;
   readonly saveData: SaveData;
+  readonly saveStatus: SavePersistenceStatus;
   readonly effectiveStats: ComputedStats;
   readonly cachedBlessingMods: AggregatedBlessingModifiers;
   readonly runState: RunRuntimeState;
@@ -550,6 +551,7 @@ export function buildGameSnapshot(ctx: SnapshotBuildContext): ReadonlyGameSnapsh
       ...saveData.settings,
       keyBindings: { ...saveData.settings.keyBindings },
     },
+    saveStatus: { ...ctx.saveStatus },
     run: {
       active: runState.active,
       biomeId: runState.biomeId,

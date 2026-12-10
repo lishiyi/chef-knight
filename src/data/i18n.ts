@@ -96,6 +96,15 @@ export type TranslationKey =
   | 'result_retry_dungeon'
   | 'save_corrupt_notice'
   | 'save_migrated_notice'
+  | 'save_future_version_notice'
+  | 'save_future_version_title'
+  | 'save_future_version_desc'
+  | 'save_future_version_refresh'
+  | 'save_write_failed_title'
+  | 'save_write_failed_exhausted'
+  | 'save_write_retry_btn'
+  | 'save_write_dismiss_btn'
+  | 'settings_future_readonly_hint'
   | 'mobile_rotate_title'
   | 'mobile_rotate_desc'
   | 'mobile_rotate_continue'
@@ -268,6 +277,18 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     result_retry_dungeon: '再次下地牢',
     save_corrupt_notice: '检测到旧存档损坏，已自动备份原数据并启用新存档。',
     save_migrated_notice: '旧版存档已自动升级至最新格式，进度完整保留！',
+    save_future_version_notice:
+      '检测到更新版本的存档，已进入只读保护模式（原存档未改动），请刷新或升级客户端后再游玩。',
+    save_future_version_title: '存档来自更新版本 · 只读保护已开启',
+    save_future_version_desc:
+      '本地存档版本高于当前客户端，已阻止所有写入以保护原始数据，建议刷新或升级客户端。',
+    save_future_version_refresh: '立即刷新',
+    save_write_failed_title: '存档保存失败（存储空间可能已满），将自动重试',
+    save_write_failed_exhausted: '多次自动保存失败（存储空间不足），请清理空间或导出存档码备份',
+    save_write_retry_btn: '重试保存',
+    save_write_dismiss_btn: '知道了',
+    settings_future_readonly_hint:
+      '当前处于高版本存档只读保护模式，导入与清空写入已锁定，以防覆盖本地原存档。',
     mobile_rotate_title: '建议横屏游玩',
     mobile_rotate_desc:
       '《地牢大厨》采用 16:9 横版厨房与地牢视野，将手机横置可获得更舒适的摇杆操作与完整技能树体验。',
@@ -449,6 +470,20 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     save_corrupt_notice: 'Corrupted save backed up automatically; started a clean save.',
     save_migrated_notice:
       'Save automatically migrated to the latest format with all progress preserved!',
+    save_future_version_notice:
+      'Save data is from a newer client version. Read-only protection is active (original save untouched) — please refresh or update.',
+    save_future_version_title: 'Newer-Version Save · Read-Only Protection',
+    save_future_version_desc:
+      'Local save version is newer than this client. All writes are blocked to keep your data safe — please refresh or update.',
+    save_future_version_refresh: 'Refresh Now',
+    save_write_failed_title:
+      'Failed to save progress (storage may be full) — retrying automatically',
+    save_write_failed_exhausted:
+      'Auto-save failed repeatedly (storage full). Free up space or export your save code as a backup.',
+    save_write_retry_btn: 'Retry Save',
+    save_write_dismiss_btn: 'Dismiss',
+    settings_future_readonly_hint:
+      'Read-only protection is active for a newer-version save. Import and reset writes are locked to protect local data.',
     mobile_rotate_title: 'Rotate to Landscape',
     mobile_rotate_desc:
       'Chef Knight plays best in 16:9 landscape for comfortable thumb controls and full stove skill tree view.',

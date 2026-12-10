@@ -636,12 +636,31 @@ export class GameEngine {
     this.loadSceneLayout(this.buildKitchenLayout());
     this.sound.setSceneMusic('title');
 
+    this.eventBus.setErrorHandler((event, err) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      crashReporter.addBreadcrumb('system', `EventBus[${event}] error: ${msg}`);
+    });
+
     const loadOutcome = this.saveManager.getLastLoadOutcome();
-    if (loadOutcome === 'corrupted') {
+    if (loadOutcome === 'future_version') {
+      this.showNotice(t(this.saveData.settings.locale, 'save_future_version_notice'), 8.0);
+    } else if (loadOutcome === 'corrupted') {
       this.showNotice(t(this.saveData.settings.locale, 'save_corrupt_notice'));
     } else if (loadOutcome === 'migrated') {
       this.showNotice(t(this.saveData.settings.locale, 'save_migrated_notice'));
     }
+
+    this.saveManager.setStatusChangeListener((status) => {
+      if (status.writeFailureCount > 0) {
+        const noticeKey = status.retryExhausted
+          ? 'save_write_failed_exhausted'
+          : 'save_write_failed_title';
+        this.showNotice(t(this.saveData.settings.locale, noticeKey), 5.0);
+        return;
+      }
+      this.markSnapshotDirty();
+      this.flushSnapshotNow();
+    });
   }
 
   attachCanvas(canvas: HTMLCanvasElement): void {
@@ -713,12 +732,14 @@ export class GameEngine {
   destroy(): void {
     this.stop();
     this.saveManager.flushNow(this.saveData);
+    this.saveManager.setStatusChangeListener(null);
     this.resetRun();
     for (const system of this.systems) {
       system.dispose();
     }
     this.sound.dispose();
     this.input.detach();
+    this.eventBus.setErrorHandler(null);
     this.eventBus.clearAll();
     this.snapshotListeners.clear();
     this.renderer.detach();
@@ -1471,6 +1492,14 @@ export class GameEngine {
     this.saveManager.flushNow(this.saveData);
   }
 
+  /** Manually retries saving the current saveData (e.g., after a storage quota failure). */
+  retrySave(): boolean {
+    const ok = this.saveManager.save(this.saveData);
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+    return ok;
+  }
+
   // --- Full Phase 3 Debug & Test Commands ---
 
   setTimeScale(scale: TimeScaleOption): void {
@@ -1813,6 +1842,10 @@ export class GameEngine {
   }
 
   importSaveBase64(encoded: string): boolean {
+    if (this.saveManager.isReadOnlyFutureVersion()) {
+      this.showNotice(t(this.saveData.settings.locale, 'save_future_version_notice'), 6.0);
+      return false;
+    }
     const imported = this.saveManager.importBase64(encoded);
     if (!imported) {
       return false;
@@ -1841,6 +1874,10 @@ export class GameEngine {
   }
 
   clearSave(): void {
+    if (this.saveManager.isReadOnlyFutureVersion()) {
+      this.showNotice(t(this.saveData.settings.locale, 'save_future_version_notice'), 6.0);
+      return;
+    }
     this.cookingSystem.resetAllForSaveClear();
     this.saveData = this.saveManager.clear();
     this.ensureValidSaveSelections();
@@ -1932,6 +1969,7 @@ export class GameEngine {
       scene: this.sceneMachine.state,
       activeModal: this.activeModal,
       saveData: this.saveData,
+      saveStatus: this.saveManager.getPersistenceStatus(),
       effectiveStats: this.effectiveStats,
       cachedBlessingMods: this.cachedBlessingMods,
       runState: this.runState,

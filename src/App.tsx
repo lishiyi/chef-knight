@@ -12,6 +12,7 @@ import { HUD } from '@/ui/HUD';
 import { InventoryBar } from '@/ui/InventoryBar';
 import { ModalHost } from '@/ui/ModalHost';
 import { RotateOverlay } from '@/ui/RotateOverlay';
+import { SaveStatusBanner } from '@/ui/SaveStatusBanner';
 import { TitleScreen } from '@/ui/TitleScreen';
 import { TouchJoystick } from '@/ui/TouchJoystick';
 import { canShowUpdateBanner, UpdateBanner } from '@/ui/UpdateBanner';
@@ -539,7 +540,23 @@ export function App() {
         onAttackHeld={handleTouchAttack}
       />
 
-      {appUpdate.updateAvailable &&
+      <SaveStatusBanner
+        locale={snapshot.locale}
+        saveStatus={snapshot.saveStatus}
+        onRefreshClient={() => {
+          if (appUpdate.updateAvailable) {
+            void appUpdate.applyUpdate(() => engine.flushSaveNow());
+          } else {
+            window.location.reload();
+          }
+        }}
+        onRetrySave={() => {
+          engine.retrySave();
+        }}
+      />
+
+      {!snapshot.saveStatus.readOnlyFutureVersion &&
+        appUpdate.updateAvailable &&
         !appUpdate.bannerDismissed &&
         canShowUpdateBanner(snapshot.scene) && (
           <UpdateBanner

@@ -22,7 +22,12 @@ import type { ComputedStats } from '@/game/systems/ProgressionSystem';
 import type { GameSceneState, RunEndReason } from './EventBus';
 import type { GamepadLayout } from './GamepadProfile';
 import type { InputDeviceKind } from './InputManager';
-import type { ActiveQuestState, BiomeBestRecord, SaveSettings } from './SaveManager';
+import type {
+  ActiveQuestState,
+  BiomeBestRecord,
+  SavePersistenceStatus,
+  SaveSettings,
+} from './SaveManager';
 import type { DungeonRoomKind, InteractableKind } from './SceneLayout';
 
 export type ActiveModalKind =
@@ -408,6 +413,7 @@ export interface ReadonlyGameSnapshot {
   readonly softCombatSfx: boolean;
   readonly locale: Locale;
   readonly settings: Readonly<SaveSettings>;
+  readonly saveStatus: SavePersistenceStatus;
   readonly run: RunLiveSnapshot;
   readonly lastRunSummary: RunSummarySnapshot | null;
   readonly cooking: CookingStationSnapshot;

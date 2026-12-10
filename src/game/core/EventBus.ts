@@ -40,8 +40,19 @@ interface Subscription<K extends GameEventName> {
   scope: ListenerScope;
 }
 
+export type EventBusErrorHandler = (event: GameEventName, error: unknown) => void;
+
 export class EventBus {
   private readonly channels = new Map<GameEventName, Set<Subscription<GameEventName>>>();
+  private errorHandler: EventBusErrorHandler | null;
+
+  constructor(errorHandler: EventBusErrorHandler | null = null) {
+    this.errorHandler = errorHandler;
+  }
+
+  setErrorHandler(handler: EventBusErrorHandler | null): void {
+    this.errorHandler = handler;
+  }
 
   on<K extends GameEventName>(
     event: K,
@@ -88,7 +99,22 @@ export class EventBus {
       if (sub.once) {
         set.delete(sub);
       }
-      sub.handler(payload);
+      try {
+        sub.handler(payload);
+      } catch (err) {
+        try {
+          console.error(`[EventBus] Listener failed for event "${event}":`, err);
+        } catch {
+          // Ignore console access errors in restricted runtimes.
+        }
+        if (this.errorHandler) {
+          try {
+            this.errorHandler(event, err);
+          } catch {
+            // Never allow error-reporting callbacks to re-throw into the main loop.
+          }
+        }
+      }
     }
   }
 

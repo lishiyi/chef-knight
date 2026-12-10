@@ -3,13 +3,19 @@ import {
   DEFAULT_MASTER_VOLUME,
   DEFAULT_SFX_VOLUME,
   MAX_ACTIVE_QUESTS,
+  MAX_CORRUPT_SAVE_BACKUPS,
+  SAVE_MAX_RETRY_ATTEMPTS,
+  SAVE_RETRY_BASE_DELAY_SEC,
+  SAVE_RETRY_MAX_DELAY_SEC,
   SAVE_SCHEMA_VERSION,
   SAVE_STORAGE_KEY,
   SAVE_THROTTLE_INTERVAL_SEC,
 } from '@/config/constants';
 import {
+  ACHIEVEMENTS_BY_ID,
   type AchievementId,
   BIOME_BOSS_BY_BIOME,
+  BIOME_BOSSES_BY_ID,
   BIOMES_BY_ID,
   type BiomeId,
   CHARCOAL_EFFICIENCY_SKILL_ID,
@@ -18,13 +24,18 @@ import {
   computeUnlockedWeaponIds,
   DEFAULT_WEAPON_ID,
   type DungeonDifficulty,
+  ENEMIES_BY_ID,
   type GourmetCriticSaveState,
   type GraphicsQuality,
+  INGREDIENTS_BY_ID,
   type Locale,
   QUEST_TEMPLATES,
+  QUEST_TEMPLATES_BY_ID,
   RECIPES,
+  RECIPES_BY_ID,
   RUSH_HEARTH_UNLOCK_SKILL_ID,
   SKILL_NODES_BY_ID,
+  TROPHIES_BY_ID,
   WEAPONS_BY_ID,
   type WeaponId,
 } from '@/data';
@@ -166,9 +177,27 @@ export interface StorageBackend {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
+  readonly length?: number;
+  key?(index: number): string | null;
 }
 
-export type SaveLoadOutcome = 'fresh' | 'loaded' | 'migrated' | 'recovered' | 'corrupted';
+export type SaveLoadOutcome =
+  | 'fresh'
+  | 'loaded'
+  | 'migrated'
+  | 'recovered'
+  | 'corrupted'
+  | 'future_version';
+
+export interface SavePersistenceStatus {
+  readonly loadOutcome: SaveLoadOutcome;
+  readonly readOnlyFutureVersion: boolean;
+  readonly detectedFutureVersion: number | null;
+  readonly writeFailureCount: number;
+  readonly retryExhausted: boolean;
+  readonly lastWriteError: string | null;
+  readonly writeFailureNoticeSeq: number;
+}
 
 export interface SaveImportResult {
   readonly ok: boolean;
@@ -286,6 +315,47 @@ function resolveDefaultStorage(): StorageBackend | null {
 function clampUnit(value: unknown, fallback: number): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
   return Math.max(0, Math.min(1, value));
+}
+
+function sanitizeNonNegativeInt(value: unknown, fallback: number = 0): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return fallback;
+  return Math.floor(value);
+}
+
+function sanitizePositiveInt(value: unknown, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 1) return fallback;
+  return Math.floor(value);
+}
+
+function sanitizeBoolean(value: unknown, fallback: boolean): boolean {
+  return typeof value === 'boolean' ? value : fallback;
+}
+
+function sanitizeKeyBinding(value: unknown, fallback: string): string {
+  if (typeof value !== 'string') return fallback;
+  const trimmed = value.trim();
+  return trimmed.length > 0 && trimmed.length <= 32 ? trimmed : fallback;
+}
+
+function sanitizePositiveIntMap(
+  rawMap: unknown,
+  allowedKeys?: ReadonlyMap<string, unknown> | ReadonlySet<string>,
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (typeof rawMap !== 'object' || rawMap === null || Array.isArray(rawMap)) {
+    return out;
+  }
+  for (const [k, v] of Object.entries(rawMap as Record<string, unknown>)) {
+    if (allowedKeys && !allowedKeys.has(k)) continue;
+    if (typeof v === 'number' && Number.isFinite(v) && v >= 1) {
+      out[k] = Math.floor(v);
+    }
+  }
+  return out;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function utf8ToBase64(text: string): string {
@@ -583,6 +653,17 @@ export class SaveManager {
   private lastLoadOutcome: SaveLoadOutcome = 'fresh';
   private dirty = false;
   private dirtyTimerSec = 0;
+  private readOnlyFutureVersion = false;
+  private detectedFutureVersion: number | null = null;
+  private consecutiveWriteFailures = 0;
+  private retryDelaySec = 0;
+  private retryExhausted = false;
+  private lastWriteError: string | null = null;
+  private writeFailureNoticeSeq = 0;
+  private lastVerifiedPrimaryRaw: string | null = null;
+  private lastCorruptBackupTs = 0;
+  private readonly trackedCorruptKeys: string[] = [];
+  private statusChangeListener: ((status: SavePersistenceStatus) => void) | null = null;
 
   constructor(
     storageKey: string = SAVE_STORAGE_KEY,
@@ -601,36 +682,79 @@ export class SaveManager {
     return this.lastLoadOutcome;
   }
 
+  isReadOnlyFutureVersion(): boolean {
+    return this.readOnlyFutureVersion;
+  }
+
+  getDetectedFutureVersion(): number | null {
+    return this.detectedFutureVersion;
+  }
+
+  getConsecutiveWriteFailures(): number {
+    return this.consecutiveWriteFailures;
+  }
+
+  getLastWriteError(): string | null {
+    return this.lastWriteError;
+  }
+
+  isRetryExhausted(): boolean {
+    return this.retryExhausted;
+  }
+
+  getPersistenceStatus(): SavePersistenceStatus {
+    return {
+      loadOutcome: this.lastLoadOutcome,
+      readOnlyFutureVersion: this.readOnlyFutureVersion,
+      detectedFutureVersion: this.detectedFutureVersion,
+      writeFailureCount: this.consecutiveWriteFailures,
+      retryExhausted: this.retryExhausted,
+      lastWriteError: this.lastWriteError,
+      writeFailureNoticeSeq: this.writeFailureNoticeSeq,
+    };
+  }
+
+  setStatusChangeListener(listener: ((status: SavePersistenceStatus) => void) | null): void {
+    this.statusChangeListener = listener;
+  }
+
   isDirty(): boolean {
     return this.dirty;
   }
 
   markDirty(): void {
+    if (this.readOnlyFutureVersion) {
+      return;
+    }
     this.dirty = true;
   }
 
-  /** Flushes dirty save data on a 2.5s throttle to avoid per-kill localStorage stalls. */
+  /** Flushes dirty save data on a 2.5s throttle (or exponential backoff after write failures). */
   tickThrottle(dtSec: number, data: SaveData): boolean {
-    if (!this.dirty) {
+    if (this.readOnlyFutureVersion || !this.dirty || this.retryExhausted) {
       return false;
     }
     this.dirtyTimerSec += dtSec;
-    if (this.dirtyTimerSec >= SAVE_THROTTLE_INTERVAL_SEC) {
+    const intervalSec =
+      this.consecutiveWriteFailures > 0 ? this.retryDelaySec : SAVE_THROTTLE_INTERVAL_SEC;
+    if (this.dirtyTimerSec >= intervalSec) {
       return this.flushNow(data);
     }
     return false;
   }
 
   flushNow(data: SaveData): boolean {
-    if (!this.dirty) {
+    if (this.readOnlyFutureVersion || !this.dirty) {
       return false;
     }
-    this.dirty = false;
-    this.dirtyTimerSec = 0;
     return this.save(data);
   }
 
   load(): SaveData {
+    this.readOnlyFutureVersion = false;
+    this.detectedFutureVersion = null;
+    this.lastVerifiedPrimaryRaw = null;
+
     if (!this.storage) {
       this.lastLoadOutcome = 'fresh';
       return createDefaultSaveData();
@@ -643,27 +767,38 @@ export class SaveManager {
     }
 
     if (!raw) {
-      const recovered = this.tryRecoverFromBackup();
-      if (recovered) {
-        return recovered;
+      const backupRes = this.tryRecoverFromBackup();
+      if (backupRes.futureVersion !== undefined) {
+        return this.enterFutureVersionReadOnly(backupRes.futureVersion);
+      }
+      if (backupRes.data) {
+        return backupRes.data;
       }
       this.lastLoadOutcome = 'fresh';
       return createDefaultSaveData();
     }
 
-    const { data, migrated } = this.parseRawSave(raw);
-    if (data) {
-      this.lastLoadOutcome = migrated ? 'migrated' : 'loaded';
-      if (migrated) {
-        this.save(data);
+    const parsed = this.parseRawSave(raw);
+    if (parsed.futureVersion !== undefined) {
+      return this.enterFutureVersionReadOnly(parsed.futureVersion);
+    }
+    if (parsed.data) {
+      this.lastLoadOutcome = parsed.migrated ? 'migrated' : 'loaded';
+      if (parsed.migrated) {
+        this.save(parsed.data);
+      } else {
+        this.lastVerifiedPrimaryRaw = raw;
       }
-      return data;
+      return parsed.data;
     }
 
     this.backupCorruptRaw(raw);
-    const recovered = this.tryRecoverFromBackup();
-    if (recovered) {
-      return recovered;
+    const backupRes = this.tryRecoverFromBackup();
+    if (backupRes.futureVersion !== undefined) {
+      return this.enterFutureVersionReadOnly(backupRes.futureVersion);
+    }
+    if (backupRes.data) {
+      return backupRes.data;
     }
 
     this.lastLoadOutcome = 'corrupted';
@@ -671,9 +806,14 @@ export class SaveManager {
   }
 
   save(data: SaveData): boolean {
-    this.dirty = false;
-    this.dirtyTimerSec = 0;
+    if (this.readOnlyFutureVersion) {
+      this.dirty = false;
+      this.dirtyTimerSec = 0;
+      return false;
+    }
     if (!this.storage) {
+      this.dirty = false;
+      this.dirtyTimerSec = 0;
       return false;
     }
     try {
@@ -685,15 +825,58 @@ export class SaveManager {
       const serialized = JSON.stringify(payload);
       this.rotateValidPrimaryToBackup();
       this.storage.setItem(this.storageKey, serialized);
+      this.dirty = false;
+      this.dirtyTimerSec = 0;
+      this.lastVerifiedPrimaryRaw = serialized;
+      if (
+        this.consecutiveWriteFailures > 0 ||
+        this.retryExhausted ||
+        this.lastWriteError !== null
+      ) {
+        this.consecutiveWriteFailures = 0;
+        this.retryDelaySec = 0;
+        this.retryExhausted = false;
+        this.lastWriteError = null;
+        this.notifyStatusChange();
+      }
       return true;
-    } catch {
+    } catch (err) {
+      // Preserve dirty flag so unsaved progress is never silently lost on quota/write errors.
+      this.dirty = true;
+      this.dirtyTimerSec = 0;
+      this.consecutiveWriteFailures += 1;
+      this.writeFailureNoticeSeq += 1;
+      this.lastWriteError =
+        err instanceof Error ? err.name || err.message || 'StorageWriteError' : String(err);
+      if (this.consecutiveWriteFailures <= SAVE_MAX_RETRY_ATTEMPTS) {
+        this.retryDelaySec = Math.min(
+          SAVE_RETRY_MAX_DELAY_SEC,
+          SAVE_RETRY_BASE_DELAY_SEC * 2 ** (this.consecutiveWriteFailures - 1),
+        );
+        this.retryExhausted = false;
+      } else {
+        this.retryExhausted = true;
+      }
+      this.notifyStatusChange();
       return false;
     }
   }
 
   clear(): SaveData {
+    if (this.readOnlyFutureVersion) {
+      this.dirty = false;
+      this.dirtyTimerSec = 0;
+      return createDefaultSaveData();
+    }
     this.dirty = false;
     this.dirtyTimerSec = 0;
+    this.lastVerifiedPrimaryRaw = null;
+    const hadError =
+      this.consecutiveWriteFailures > 0 || this.retryExhausted || this.lastWriteError !== null;
+    this.consecutiveWriteFailures = 0;
+    this.retryDelaySec = 0;
+    this.retryExhausted = false;
+    this.lastWriteError = null;
     try {
       this.storage?.removeItem(this.storageKey);
       this.storage?.removeItem(this.backupKey);
@@ -701,6 +884,9 @@ export class SaveManager {
       // Ignore storage access errors in restricted browser modes.
     }
     this.lastLoadOutcome = 'fresh';
+    if (hadError) {
+      this.notifyStatusChange();
+    }
     return createDefaultSaveData();
   }
 
@@ -727,9 +913,12 @@ export class SaveManager {
 
   /**
    * Validates an exported save string (checksum + schema/migration) before persisting.
-   * Never mutates primary or backup slots on invalid input.
+   * Never mutates primary or backup slots on invalid input or in future-version read-only mode.
    */
   importSaveString(raw: string): SaveImportResult {
+    if (this.readOnlyFutureVersion) {
+      return { ok: false, error: 'read_only_future_version' };
+    }
     const parsed = this.parseExportedSave(raw);
     if (!parsed.data) {
       return { ok: false, error: parsed.error };
@@ -751,6 +940,26 @@ export class SaveManager {
     return this.parseExportedSave(encoded).data;
   }
 
+  private enterFutureVersionReadOnly(version: number): SaveData {
+    this.readOnlyFutureVersion = true;
+    this.detectedFutureVersion = version;
+    this.lastLoadOutcome = 'future_version';
+    this.dirty = false;
+    this.dirtyTimerSec = 0;
+    this.lastVerifiedPrimaryRaw = null;
+    this.notifyStatusChange();
+    return createDefaultSaveData();
+  }
+
+  private notifyStatusChange(): void {
+    if (!this.statusChangeListener) return;
+    try {
+      this.statusChangeListener(this.getPersistenceStatus());
+    } catch {
+      // Never allow UI status callbacks to disrupt save persistence.
+    }
+  }
+
   private readCurrentDataForExport(): SaveData {
     if (!this.storage) {
       return createDefaultSaveData();
@@ -768,7 +977,11 @@ export class SaveManager {
     return createDefaultSaveData();
   }
 
-  private parseRawSave(raw: string): { data: SaveData | null; migrated: boolean } {
+  private parseRawSave(raw: string): {
+    data: SaveData | null;
+    migrated: boolean;
+    futureVersion?: number;
+  } {
     try {
       const parsed: unknown = JSON.parse(raw);
       return this.migrateAndNormalize(parsed);
@@ -801,11 +1014,11 @@ export class SaveManager {
       }
     }
 
-    if (typeof outer !== 'object' || outer === null || Array.isArray(outer)) {
+    if (!isPlainRecord(outer)) {
       return { data: null, error: 'invalid_schema' };
     }
 
-    const record = outer as Record<string, unknown>;
+    const record = outer;
     if (record.format === SAVE_EXPORT_ENVELOPE_FORMAT) {
       if (
         typeof record.payload !== 'string' ||
@@ -817,19 +1030,28 @@ export class SaveManager {
       if (fnv1aHex(record.payload) !== record.checksum) {
         return { data: null, error: 'checksum_mismatch' };
       }
-      const { data } = this.parseRawSave(record.payload);
-      if (!data) {
+      if (Number.isInteger(record.schemaVersion) && record.schemaVersion > SAVE_SCHEMA_VERSION) {
+        return { data: null, error: 'future_version' };
+      }
+      const parsed = this.parseRawSave(record.payload);
+      if (parsed.futureVersion !== undefined) {
+        return { data: null, error: 'future_version' };
+      }
+      if (!parsed.data) {
         return { data: null, error: 'invalid_schema' };
       }
-      return { data };
+      return { data: parsed.data };
     }
 
     // Legacy raw Base64 SaveData compatibility
-    const { data } = this.migrateAndNormalize(outer);
-    if (!data) {
+    const parsed = this.migrateAndNormalize(outer);
+    if (parsed.futureVersion !== undefined) {
+      return { data: null, error: 'future_version' };
+    }
+    if (!parsed.data) {
       return { data: null, error: 'invalid_schema' };
     }
-    return { data };
+    return { data: parsed.data };
   }
 
   private rotateValidPrimaryToBackup(): void {
@@ -837,6 +1059,12 @@ export class SaveManager {
     try {
       const existingRaw = this.storage.getItem(this.storageKey);
       if (!existingRaw) return;
+      // Fast path: skip full JSON.parse + migrate/normalize when primary matches the exact
+      // payload already verified by this SaveManager instance.
+      if (this.lastVerifiedPrimaryRaw !== null && existingRaw === this.lastVerifiedPrimaryRaw) {
+        this.storage.setItem(this.backupKey, existingRaw);
+        return;
+      }
       const { data } = this.parseRawSave(existingRaw);
       if (data) {
         this.storage.setItem(this.backupKey, existingRaw);
@@ -846,19 +1074,22 @@ export class SaveManager {
     }
   }
 
-  private tryRecoverFromBackup(): SaveData | null {
-    if (!this.storage) return null;
+  private tryRecoverFromBackup(): { data: SaveData | null; futureVersion?: number } {
+    if (!this.storage) return { data: null };
     let backupRaw: string | null = null;
     try {
       backupRaw = this.storage.getItem(this.backupKey);
     } catch {
-      return null;
+      return { data: null };
     }
-    if (!backupRaw) return null;
+    if (!backupRaw) return { data: null };
 
-    const { data, migrated } = this.parseRawSave(backupRaw);
+    const { data, migrated, futureVersion } = this.parseRawSave(backupRaw);
+    if (futureVersion !== undefined) {
+      return { data: null, futureVersion };
+    }
     if (!data) {
-      return null;
+      return { data: null };
     }
 
     try {
@@ -870,34 +1101,105 @@ export class SaveManager {
           })
         : backupRaw;
       this.storage.setItem(this.storageKey, restoredRaw);
+      this.lastVerifiedPrimaryRaw = restoredRaw;
     } catch {
       // Ignore storage write errors during recovery; still return recovered SaveData.
     }
     this.lastLoadOutcome = 'recovered';
-    return data;
+    return { data };
+  }
+
+  private listCorruptBackupKeys(): string[] {
+    const prefix = `${this.storageKey}_corrupt_`;
+    const keys = new Set<string>();
+    if (
+      this.storage &&
+      typeof this.storage.length === 'number' &&
+      typeof this.storage.key === 'function'
+    ) {
+      try {
+        for (let i = 0; i < this.storage.length; i += 1) {
+          const k = this.storage.key(i);
+          if (typeof k === 'string' && k.startsWith(prefix)) {
+            keys.add(k);
+          }
+        }
+      } catch {
+        // Fall through to tracked keys if storage enumeration is unavailable.
+      }
+    }
+    for (const k of this.trackedCorruptKeys) {
+      if (!k.startsWith(prefix)) continue;
+      try {
+        if (this.storage?.getItem(k) !== null) {
+          keys.add(k);
+        }
+      } catch {
+        // Ignore read errors while checking tracked keys.
+      }
+    }
+    const parseTimestamp = (key: string): number => {
+      const parsed = Number(key.slice(prefix.length));
+      return Number.isFinite(parsed) ? parsed : 0;
+    };
+    return Array.from(keys).sort((a, b) => {
+      const diff = parseTimestamp(a) - parseTimestamp(b);
+      return diff !== 0 ? diff : a.localeCompare(b);
+    });
   }
 
   private backupCorruptRaw(raw: string): void {
+    if (!this.storage) return;
+    const prefix = `${this.storageKey}_corrupt_`;
     try {
-      this.storage?.setItem(`${this.storageKey}_corrupt_${Date.now()}`, raw);
+      const existing = this.listCorruptBackupKeys();
+      const maxExistingBeforeWrite = Math.max(0, MAX_CORRUPT_SAVE_BACKUPS - 1);
+      const overflow = existing.length - maxExistingBeforeWrite;
+      if (overflow > 0) {
+        for (let i = 0; i < overflow; i += 1) {
+          const oldKey = existing[i]!;
+          try {
+            this.storage.removeItem(oldKey);
+          } catch {
+            // Ignore removal errors while pruning oldest corrupt backups.
+          }
+          const idx = this.trackedCorruptKeys.indexOf(oldKey);
+          if (idx !== -1) {
+            this.trackedCorruptKeys.splice(idx, 1);
+          }
+        }
+      }
+      const now = Date.now();
+      const ts = now > this.lastCorruptBackupTs ? now : this.lastCorruptBackupTs + 1;
+      this.lastCorruptBackupTs = ts;
+      const key = `${prefix}${ts}`;
+      this.storage.setItem(key, raw);
+      this.trackedCorruptKeys.push(key);
     } catch {
       // Ignore quota errors while backing up corrupt save.
     }
   }
 
-  private migrateAndNormalize(value: unknown): { data: SaveData | null; migrated: boolean } {
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+  private migrateAndNormalize(value: unknown): {
+    data: SaveData | null;
+    migrated: boolean;
+    futureVersion?: number;
+  } {
+    if (!isPlainRecord(value)) {
       return { data: null, migrated: false };
     }
 
-    let current = value as Record<string, unknown>;
+    let current = value;
     const rawVersion =
       typeof current.version === 'number' && Number.isInteger(current.version)
         ? current.version
         : null;
 
-    if (rawVersion === null || rawVersion < 1 || rawVersion > SAVE_SCHEMA_VERSION) {
+    if (rawVersion === null || rawVersion < 1) {
       return { data: null, migrated: false };
+    }
+    if (rawVersion > SAVE_SCHEMA_VERSION) {
+      return { data: null, migrated: false, futureVersion: rawVersion };
     }
 
     let migrated = false;
@@ -917,200 +1219,255 @@ export class SaveManager {
     }
 
     const defaults = createDefaultSaveData();
-    const rawSettings =
-      typeof current.settings === 'object' && current.settings !== null
-        ? (current.settings as Partial<SaveSettings>)
-        : {};
-    const rawKeys =
-      typeof rawSettings.keyBindings === 'object' && rawSettings.keyBindings !== null
-        ? (rawSettings.keyBindings as Partial<KeyBindings>)
-        : {};
+    const rawCurrencies = isPlainRecord(current.currencies) ? current.currencies : {};
+    const currencies: Record<CurrencyType, number> = {
+      gold: sanitizeNonNegativeInt(rawCurrencies.gold, defaults.currencies.gold),
+      greenGems: sanitizeNonNegativeInt(rawCurrencies.greenGems, defaults.currencies.greenGems),
+      redGems: sanitizeNonNegativeInt(rawCurrencies.redGems, defaults.currencies.redGems),
+    };
 
-    const rawEnemyKills =
-      typeof current.enemyKillCounts === 'object' &&
-      current.enemyKillCounts !== null &&
-      !Array.isArray(current.enemyKillCounts)
-        ? (current.enemyKillCounts as Record<string, unknown>)
-        : {};
-    const enemyKillCounts: Record<string, number> = {};
-    for (const [k, v] of Object.entries(rawEnemyKills)) {
-      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
-        enemyKillCounts[k] = Math.floor(v);
-      }
+    const inventory = sanitizePositiveIntMap(current.inventory, INGREDIENTS_BY_ID);
+    const cookedDishes = sanitizePositiveIntMap(current.cookedDishes, RECIPES_BY_ID);
+    const carriedDishes = sanitizePositiveIntMap(current.carriedDishes, RECIPES_BY_ID);
+    let totalCarriedDishes = 0;
+    for (const qty of Object.values(carriedDishes)) {
+      totalCarriedDishes += qty;
     }
 
-    const rawBossKills =
-      typeof current.bossKillCounts === 'object' &&
-      current.bossKillCounts !== null &&
-      !Array.isArray(current.bossKillCounts)
-        ? (current.bossKillCounts as Record<string, unknown>)
-        : {};
-    const bossKillCounts: Record<string, number> = {};
-    for (const [k, v] of Object.entries(rawBossKills)) {
-      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
-        bossKillCounts[k] = Math.floor(v);
+    const seasoningBags = sanitizeNonNegativeInt(current.seasoningBags, 0);
+    const seasonedDishCount = Math.min(
+      totalCarriedDishes,
+      sanitizeNonNegativeInt(current.seasonedDishCount, 0),
+    );
+    const emberCharcoal = sanitizeNonNegativeInt(current.emberCharcoal, 0);
+
+    const unlockedBiomesSet = new Set<BiomeId>(['fungal_foyer']);
+    if (Array.isArray(current.unlockedBiomes)) {
+      for (const entry of current.unlockedBiomes) {
+        if (typeof entry === 'string' && BIOMES_BY_ID.has(entry as BiomeId)) {
+          unlockedBiomesSet.add(entry as BiomeId);
+        }
       }
     }
-    const clearedList = Array.isArray(current.clearedBiomes)
-      ? (current.clearedBiomes as BiomeId[])
+    const unlockedBiomes = Array.from(unlockedBiomesSet);
+
+    const clearedBiomesSet = new Set<BiomeId>();
+    if (Array.isArray(current.clearedBiomes)) {
+      for (const entry of current.clearedBiomes) {
+        if (typeof entry === 'string' && BIOMES_BY_ID.has(entry as BiomeId)) {
+          clearedBiomesSet.add(entry as BiomeId);
+        }
+      }
+    }
+    const clearedBiomes = Array.from(clearedBiomesSet);
+
+    const preferredDifficulty: DungeonDifficulty | null =
+      current.preferredDifficulty === 'relaxed' || current.preferredDifficulty === 'spicy'
+        ? current.preferredDifficulty
+        : null;
+
+    const spicyClearedBiomes: BiomeId[] = Array.isArray(current.spicyClearedBiomes)
+      ? Array.from(
+          new Set(
+            current.spicyClearedBiomes.filter(
+              (id): id is BiomeId => typeof id === 'string' && BIOMES_BY_ID.has(id as BiomeId),
+            ),
+          ),
+        )
       : [];
-    for (const clearedBiomeId of clearedList) {
+
+    const selectedBiomeId: BiomeId =
+      typeof current.selectedBiomeId === 'string' &&
+      unlockedBiomesSet.has(current.selectedBiomeId as BiomeId)
+        ? (current.selectedBiomeId as BiomeId)
+        : (unlockedBiomes[0] ?? 'fungal_foyer');
+
+    const unlockedRecipesSet = new Set<string>();
+    if (Array.isArray(current.unlockedRecipes)) {
+      for (const entry of current.unlockedRecipes) {
+        if (typeof entry === 'string' && RECIPES_BY_ID.has(entry)) {
+          unlockedRecipesSet.add(entry);
+        }
+      }
+    }
+    const unlockedRecipes =
+      unlockedRecipesSet.size > 0 ? Array.from(unlockedRecipesSet) : [...defaults.unlockedRecipes];
+    const selectedRecipeId =
+      typeof current.selectedRecipeId === 'string' &&
+      unlockedRecipes.includes(current.selectedRecipeId)
+        ? current.selectedRecipeId
+        : (unlockedRecipes[0] ?? defaults.selectedRecipeId);
+
+    const rawSkillLevels = isPlainRecord(current.skillLevels) ? current.skillLevels : {};
+    const skillLevels: Record<string, number> = {};
+    for (const [k, v] of Object.entries(rawSkillLevels)) {
+      const node = SKILL_NODES_BY_ID.get(k);
+      if (!node) continue;
+      if (typeof v === 'number' && Number.isFinite(v) && v >= 1) {
+        skillLevels[k] = Math.min(node.maxLevel, Math.floor(v));
+      }
+    }
+    if (
+      (skillLevels[CHARCOAL_EFFICIENCY_SKILL_ID] ?? 0) >= 1 &&
+      (skillLevels[RUSH_HEARTH_UNLOCK_SKILL_ID] ?? 0) < 1
+    ) {
+      skillLevels[RUSH_HEARTH_UNLOCK_SKILL_ID] = 1;
+    }
+
+    let activeQuests: ActiveQuestState[];
+    if (Array.isArray(current.activeQuests)) {
+      activeQuests = [];
+      for (let idx = 0; idx < current.activeQuests.length; idx += 1) {
+        if (activeQuests.length >= MAX_ACTIVE_QUESTS) break;
+        const entry = current.activeQuests[idx];
+        if (!isPlainRecord(entry) || typeof entry.templateId !== 'string') continue;
+        const tpl = QUEST_TEMPLATES_BY_ID.get(entry.templateId);
+        if (!tpl) continue;
+        const refreshTier = sanitizeNonNegativeInt(entry.refreshTier, 0);
+        const target = sanitizePositiveInt(entry.target, tpl.baseTarget);
+        const progress = sanitizeNonNegativeInt(entry.progress, 0);
+        const rewardRedGems = sanitizePositiveInt(entry.rewardRedGems, tpl.rewardRedGems);
+        const questId =
+          typeof entry.questId === 'string' && entry.questId.trim().length > 0
+            ? entry.questId.trim()
+            : `${tpl.id}_${refreshTier}_${idx}`;
+        activeQuests.push({
+          questId,
+          templateId: tpl.id,
+          target,
+          progress,
+          refreshTier,
+          rewardRedGems,
+        });
+      }
+    } else {
+      activeQuests = defaults.activeQuests;
+    }
+
+    const rawUnlockedAchievements = Array.isArray(current.unlockedAchievements)
+      ? current.unlockedAchievements
+      : [];
+    const unlockedAchievements: AchievementId[] = [];
+    for (const rawAch of rawUnlockedAchievements) {
+      if (typeof rawAch !== 'string') continue;
+      const mapped = (
+        rawAch === 'its_pizza_time' ? 'candy_caverns_clear' : rawAch
+      ) as AchievementId;
+      if (!ACHIEVEMENTS_BY_ID.has(mapped)) continue;
+      if (!unlockedAchievements.includes(mapped)) {
+        unlockedAchievements.push(mapped);
+      }
+    }
+
+    const totalRunsCompleted = sanitizeNonNegativeInt(current.totalRunsCompleted, 0);
+    const businessDay = sanitizePositiveInt(
+      current.businessDay,
+      Math.max(1, totalRunsCompleted + 1),
+    );
+
+    const enemyKillCounts = sanitizePositiveIntMap(current.enemyKillCounts, ENEMIES_BY_ID);
+    const bossKillCounts = sanitizePositiveIntMap(current.bossKillCounts, BIOME_BOSSES_BY_ID);
+    for (const clearedBiomeId of clearedBiomes) {
       const boss = BIOME_BOSS_BY_BIOME.get(clearedBiomeId);
       if (boss && !bossKillCounts[boss.id]) {
         bossKillCounts[boss.id] = 1;
       }
     }
 
-    const rawBestRecords =
-      typeof current.biomeBestRecords === 'object' &&
-      current.biomeBestRecords !== null &&
-      !Array.isArray(current.biomeBestRecords)
-        ? (current.biomeBestRecords as Record<string, unknown>)
-        : {};
+    const rawBestRecords = isPlainRecord(current.biomeBestRecords) ? current.biomeBestRecords : {};
     const biomeBestRecords: Partial<Record<BiomeId, BiomeBestRecord>> = {};
     for (const [biomeKey, recRaw] of Object.entries(rawBestRecords)) {
-      if (typeof recRaw === 'object' && recRaw !== null) {
-        const recObj = recRaw as Record<string, unknown>;
-        const bestRunKills =
-          typeof recObj.bestRunKills === 'number' && Number.isFinite(recObj.bestRunKills)
-            ? Math.max(0, Math.floor(recObj.bestRunKills))
-            : 0;
-        const bestClearRemainingSec =
-          typeof recObj.bestClearRemainingSec === 'number' &&
-          Number.isFinite(recObj.bestClearRemainingSec) &&
-          recObj.bestClearRemainingSec >= 0
-            ? recObj.bestClearRemainingSec
-            : undefined;
-        biomeBestRecords[biomeKey as BiomeId] =
-          bestClearRemainingSec !== undefined
-            ? { bestRunKills, bestClearRemainingSec }
-            : { bestRunKills };
-      }
+      if (!BIOMES_BY_ID.has(biomeKey as BiomeId)) continue;
+      if (!isPlainRecord(recRaw)) continue;
+      const bestRunKills = sanitizeNonNegativeInt(recRaw.bestRunKills, 0);
+      const bestClearRemainingSec =
+        typeof recRaw.bestClearRemainingSec === 'number' &&
+        Number.isFinite(recRaw.bestClearRemainingSec) &&
+        recRaw.bestClearRemainingSec >= 0
+          ? recRaw.bestClearRemainingSec
+          : undefined;
+      biomeBestRecords[biomeKey as BiomeId] =
+        bestClearRemainingSec !== undefined
+          ? { bestRunKills, bestClearRemainingSec }
+          : { bestRunKills };
     }
 
-    const rawTotalRuns =
-      typeof current.totalRunsCompleted === 'number' && Number.isFinite(current.totalRunsCompleted)
-        ? Math.max(0, Math.floor(current.totalRunsCompleted))
-        : 0;
-    const businessDay =
-      typeof current.businessDay === 'number' &&
-      Number.isFinite(current.businessDay) &&
-      current.businessDay >= 1
-        ? Math.floor(current.businessDay)
-        : Math.max(1, rawTotalRuns + 1);
-
-    const sanitizePositiveIntMap = (rawMap: unknown): Record<string, number> => {
-      const out: Record<string, number> = {};
-      if (typeof rawMap === 'object' && rawMap !== null && !Array.isArray(rawMap)) {
-        for (const [k, v] of Object.entries(rawMap as Record<string, unknown>)) {
-          if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
-            out[k] = Math.floor(v);
-          }
-        }
-      }
-      return out;
-    };
-    const rawCollectedTrophies = sanitizePositiveIntMap(current.collectedTrophies);
+    const rawCollectedTrophies = sanitizePositiveIntMap(current.collectedTrophies, TROPHIES_BY_ID);
     const collectedTrophies: Record<string, number> = {};
     for (const trophyId of Object.keys(rawCollectedTrophies)) {
       collectedTrophies[trophyId] = 1;
     }
-    const trophyPityCounts = sanitizePositiveIntMap(current.trophyPityCounts);
-    const recipeCookCounts = sanitizePositiveIntMap(current.recipeCookCounts);
-    const weaponKillCounts = sanitizePositiveIntMap(current.weaponKillCounts);
-    const rawRefinementMaterials = sanitizePositiveIntMap(current.weaponRefinementMaterials);
+    const trophyPityCounts = sanitizePositiveIntMap(current.trophyPityCounts, TROPHIES_BY_ID);
+    const recipeCookCounts = sanitizePositiveIntMap(current.recipeCookCounts, RECIPES_BY_ID);
+    const weaponKillCounts = sanitizePositiveIntMap(current.weaponKillCounts, WEAPONS_BY_ID);
+
+    const rawRefinementMaterials = sanitizePositiveIntMap(
+      current.weaponRefinementMaterials,
+      WEAPONS_BY_ID,
+    );
     const weaponRefinementMaterials: Record<string, number> = {};
     for (const wid of Object.keys(rawRefinementMaterials)) {
-      if (WEAPONS_BY_ID.has(wid as WeaponId)) {
-        weaponRefinementMaterials[wid] = 1;
-      }
+      weaponRefinementMaterials[wid] = 1;
     }
-    const rawRefinementPity = sanitizePositiveIntMap(current.weaponRefinementPityCounts);
-    const weaponRefinementPityCounts: Record<string, number> = {};
-    for (const [wid, count] of Object.entries(rawRefinementPity)) {
-      if (WEAPONS_BY_ID.has(wid as WeaponId)) {
-        weaponRefinementPityCounts[wid] = count;
-      }
-    }
-    const rawRefinedWeapons = sanitizePositiveIntMap(current.refinedWeapons);
+    const weaponRefinementPityCounts = sanitizePositiveIntMap(
+      current.weaponRefinementPityCounts,
+      WEAPONS_BY_ID,
+    );
+    const rawRefinedWeapons = sanitizePositiveIntMap(current.refinedWeapons, WEAPONS_BY_ID);
     const refinedWeapons: Record<string, number> = {};
     for (const wid of Object.keys(rawRefinedWeapons)) {
-      if (WEAPONS_BY_ID.has(wid as WeaponId)) {
-        refinedWeapons[wid] = 1;
-      }
+      refinedWeapons[wid] = 1;
     }
-    const dailyFeaturedWeaponClaimedDay =
-      typeof current.dailyFeaturedWeaponClaimedDay === 'number' &&
-      Number.isFinite(current.dailyFeaturedWeaponClaimedDay) &&
-      current.dailyFeaturedWeaponClaimedDay > 0
-        ? Math.floor(current.dailyFeaturedWeaponClaimedDay)
-        : 0;
-    const dailyFeaturedWeaponPromptedDay =
-      typeof current.dailyFeaturedWeaponPromptedDay === 'number' &&
-      Number.isFinite(current.dailyFeaturedWeaponPromptedDay) &&
-      current.dailyFeaturedWeaponPromptedDay > 0
-        ? Math.floor(current.dailyFeaturedWeaponPromptedDay)
-        : 0;
-    const dailyFeaturedWeaponPromptDisabled = Boolean(current.dailyFeaturedWeaponPromptDisabled);
+
+    const dailyFeaturedWeaponClaimedDay = sanitizeNonNegativeInt(
+      current.dailyFeaturedWeaponClaimedDay,
+      0,
+    );
+    const dailyFeaturedWeaponPromptedDay = sanitizeNonNegativeInt(
+      current.dailyFeaturedWeaponPromptedDay,
+      0,
+    );
+    const dailyFeaturedWeaponPromptDisabled = sanitizeBoolean(
+      current.dailyFeaturedWeaponPromptDisabled,
+      false,
+    );
 
     let gourmetCritic: GourmetCriticSaveState | null = null;
-    if (
-      typeof current.gourmetCritic === 'object' &&
-      current.gourmetCritic !== null &&
-      !Array.isArray(current.gourmetCritic)
-    ) {
-      const rawCritic = current.gourmetCritic as Record<string, unknown>;
+    if (isPlainRecord(current.gourmetCritic)) {
+      const rawCritic = current.gourmetCritic;
       const rawItems = Array.isArray(rawCritic.items) ? rawCritic.items : [];
       const sanitizedItems = rawItems
-        .filter(
-          (entry): entry is Record<string, unknown> => typeof entry === 'object' && entry !== null,
-        )
-        .map((entry) => ({
-          recipeId: typeof entry.recipeId === 'string' ? entry.recipeId : '',
-          sourceBiomeId: (typeof entry.sourceBiomeId === 'string'
-            ? entry.sourceBiomeId
-            : 'fungal_foyer') as BiomeId,
-          requiredCount:
-            typeof entry.requiredCount === 'number' &&
-            Number.isFinite(entry.requiredCount) &&
-            entry.requiredCount > 0
-              ? Math.floor(entry.requiredCount)
-              : 2,
-          deliveredCount:
-            typeof entry.deliveredCount === 'number' &&
-            Number.isFinite(entry.deliveredCount) &&
-            entry.deliveredCount >= 0
-              ? Math.floor(entry.deliveredCount)
-              : 0,
-        }))
-        .filter((item) => item.recipeId.length > 0);
-      const visitSeq =
-        typeof rawCritic.visitSeq === 'number' &&
-        Number.isFinite(rawCritic.visitSeq) &&
-        rawCritic.visitSeq >= 0
-          ? Math.floor(rawCritic.visitSeq)
-          : 0;
-      const arrivedDay =
-        typeof rawCritic.arrivedDay === 'number' &&
-        Number.isFinite(rawCritic.arrivedDay) &&
-        rawCritic.arrivedDay >= 0
-          ? Math.floor(rawCritic.arrivedDay)
-          : 0;
-      const expiresAfterDay =
-        typeof rawCritic.expiresAfterDay === 'number' &&
-        Number.isFinite(rawCritic.expiresAfterDay) &&
-        rawCritic.expiresAfterDay >= 0
-          ? Math.floor(rawCritic.expiresAfterDay)
-          : 0;
-      const nextEligibleDay =
-        typeof rawCritic.nextEligibleDay === 'number' &&
-        Number.isFinite(rawCritic.nextEligibleDay) &&
-        rawCritic.nextEligibleDay >= 0
-          ? Math.floor(rawCritic.nextEligibleDay)
-          : 0;
+        .filter((entry): entry is Record<string, unknown> => isPlainRecord(entry))
+        .flatMap((entry) => {
+          if (typeof entry.recipeId !== 'string') return [];
+          const recipe = RECIPES_BY_ID.get(entry.recipeId);
+          if (!recipe) return [];
+          const sourceBiomeId: BiomeId =
+            typeof entry.sourceBiomeId === 'string' &&
+            BIOMES_BY_ID.has(entry.sourceBiomeId as BiomeId)
+              ? (entry.sourceBiomeId as BiomeId)
+              : recipe.biomeId;
+          const requiredCount = sanitizePositiveInt(entry.requiredCount, 2);
+          const deliveredCount = Math.min(
+            requiredCount,
+            sanitizeNonNegativeInt(entry.deliveredCount, 0),
+          );
+          return [
+            {
+              recipeId: recipe.id,
+              sourceBiomeId,
+              requiredCount,
+              deliveredCount,
+            },
+          ];
+        });
+      const visitSeq = sanitizeNonNegativeInt(rawCritic.visitSeq, 0);
+      const arrivedDay = sanitizeNonNegativeInt(rawCritic.arrivedDay, 0);
+      const expiresAfterDay = sanitizeNonNegativeInt(rawCritic.expiresAfterDay, 0);
+      const nextEligibleDay = sanitizeNonNegativeInt(rawCritic.nextEligibleDay, 0);
       gourmetCritic = {
         visitSeq,
-        active: Boolean(rawCritic.active) && sanitizedItems.length > 0,
+        active: sanitizeBoolean(rawCritic.active, false) && sanitizedItems.length > 0,
         arrivedDay,
         expiresAfterDay,
         nextEligibleDay,
@@ -1118,25 +1475,18 @@ export class SaveManager {
       };
     }
 
-    const criticReputationDishesRemaining =
-      typeof current.criticReputationDishesRemaining === 'number' &&
-      Number.isFinite(current.criticReputationDishesRemaining) &&
-      current.criticReputationDishesRemaining > 0
-        ? Math.min(10, Math.floor(current.criticReputationDishesRemaining))
-        : 0;
-    const criticReviewsCompleted =
-      typeof current.criticReviewsCompleted === 'number' &&
-      Number.isFinite(current.criticReviewsCompleted) &&
-      current.criticReviewsCompleted > 0
-        ? Math.floor(current.criticReviewsCompleted)
-        : 0;
+    const criticReputationDishesRemaining = Math.min(
+      10,
+      sanitizeNonNegativeInt(current.criticReputationDishesRemaining, 0),
+    );
+    const criticReviewsCompleted = sanitizeNonNegativeInt(current.criticReviewsCompleted, 0);
 
     const rawUnlockedWeapons = Array.isArray(current.unlockedWeapons)
       ? (current.unlockedWeapons.filter(
           (w): w is WeaponId => typeof w === 'string' && WEAPONS_BY_ID.has(w as WeaponId),
         ) as WeaponId[])
       : [];
-    const unlockedWeapons = computeUnlockedWeaponIds(clearedList, rawUnlockedWeapons);
+    const unlockedWeapons = computeUnlockedWeaponIds(clearedBiomes, rawUnlockedWeapons);
     const pendingWeaponUnlocks = Array.isArray(current.pendingWeaponUnlocks)
       ? Array.from(
           new Set(
@@ -1157,97 +1507,124 @@ export class SaveManager {
     const equippedWeaponId: WeaponId = unlockedWeapons.includes(rawEquippedWeapon)
       ? rawEquippedWeapon
       : DEFAULT_WEAPON_ID;
-    const endgameTierNoticeSeen =
-      typeof current.endgameTierNoticeSeen === 'boolean' ? current.endgameTierNoticeSeen : false;
 
-    const rawCarriedDishes =
-      typeof current.carriedDishes === 'object' &&
-      current.carriedDishes !== null &&
-      !Array.isArray(current.carriedDishes)
-        ? (current.carriedDishes as Record<string, unknown>)
-        : {};
-    const carriedDishes: Record<string, number> = {};
-    for (const [k, v] of Object.entries(rawCarriedDishes)) {
-      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
-        carriedDishes[k] = Math.floor(v);
-      }
-    }
+    const rawSettings = isPlainRecord(current.settings) ? current.settings : {};
+    const rawKeys = isPlainRecord(rawSettings.keyBindings) ? rawSettings.keyBindings : {};
+    const controlMode: ControlMode =
+      rawSettings.controlMode === 'wasd_mouse' ||
+      rawSettings.controlMode === 'mouse_only' ||
+      rawSettings.controlMode === 'keyboard_only'
+        ? rawSettings.controlMode
+        : defaults.settings.controlMode;
 
-    const rawUnlockedAchievements = Array.isArray(current.unlockedAchievements)
-      ? (current.unlockedAchievements as unknown[])
-      : [];
-    const unlockedAchievements: AchievementId[] = [];
-    for (const rawAch of rawUnlockedAchievements) {
-      if (typeof rawAch !== 'string') continue;
-      const mapped = (
-        rawAch === 'its_pizza_time' ? 'candy_caverns_clear' : rawAch
-      ) as AchievementId;
-      if (!unlockedAchievements.includes(mapped)) {
-        unlockedAchievements.push(mapped);
-      }
-    }
+    const settings: SaveSettings = {
+      controlMode,
+      autoAttack: sanitizeBoolean(rawSettings.autoAttack, defaults.settings.autoAttack),
+      autoAim: sanitizeBoolean(rawSettings.autoAim, defaults.settings.autoAim),
+      compactCone: sanitizeBoolean(rawSettings.compactCone, defaults.settings.compactCone),
+      classicSharedTimer: true,
+      muted: sanitizeBoolean(rawSettings.muted, defaults.settings.muted),
+      bgmEnabled: sanitizeBoolean(rawSettings.bgmEnabled, defaults.settings.bgmEnabled),
+      masterVolume: clampUnit(rawSettings.masterVolume, defaults.settings.masterVolume),
+      sfxVolume: clampUnit(rawSettings.sfxVolume, defaults.settings.sfxVolume),
+      bgmVolume: clampUnit(rawSettings.bgmVolume, defaults.settings.bgmVolume),
+      softCombatSfx: sanitizeBoolean(rawSettings.softCombatSfx, defaults.settings.softCombatSfx),
+      screenShakeEnabled: sanitizeBoolean(
+        rawSettings.screenShakeEnabled,
+        defaults.settings.screenShakeEnabled,
+      ),
+      hitFlashEnabled: sanitizeBoolean(
+        rawSettings.hitFlashEnabled,
+        defaults.settings.hitFlashEnabled,
+      ),
+      highContrastOverlay: sanitizeBoolean(
+        rawSettings.highContrastOverlay,
+        defaults.settings.highContrastOverlay,
+      ),
+      reducedPlayerVfx: sanitizeBoolean(
+        rawSettings.reducedPlayerVfx,
+        defaults.settings.reducedPlayerVfx,
+      ),
+      compactDamageNumbers: sanitizeBoolean(
+        rawSettings.compactDamageNumbers,
+        defaults.settings.compactDamageNumbers,
+      ),
+      graphicsQuality:
+        rawSettings.graphicsQuality === 'low' ||
+        rawSettings.graphicsQuality === 'medium' ||
+        rawSettings.graphicsQuality === 'high'
+          ? rawSettings.graphicsQuality
+          : defaults.settings.graphicsQuality,
+      hapticsEnabled: sanitizeBoolean(rawSettings.hapticsEnabled, defaults.settings.hapticsEnabled),
+      touchLeftHanded: sanitizeBoolean(
+        rawSettings.touchLeftHanded,
+        defaults.settings.touchLeftHanded,
+      ),
+      touchShowIdleGuide: sanitizeBoolean(
+        rawSettings.touchShowIdleGuide,
+        defaults.settings.touchShowIdleGuide,
+      ),
+      touchJoystickScale:
+        typeof rawSettings.touchJoystickScale === 'number' &&
+        Number.isFinite(rawSettings.touchJoystickScale)
+          ? Math.max(0.85, Math.min(1.25, rawSettings.touchJoystickScale))
+          : defaults.settings.touchJoystickScale,
+      gamepadDeadzone:
+        typeof rawSettings.gamepadDeadzone === 'number' &&
+        Number.isFinite(rawSettings.gamepadDeadzone)
+          ? Math.max(0.08, Math.min(0.35, rawSettings.gamepadDeadzone))
+          : defaults.settings.gamepadDeadzone,
+      locale: rawSettings.locale === 'en' ? 'en' : 'zh',
+      keyBindings: {
+        moveUp: sanitizeKeyBinding(rawKeys.moveUp, DEFAULT_KEY_BINDINGS.moveUp),
+        moveDown: sanitizeKeyBinding(rawKeys.moveDown, DEFAULT_KEY_BINDINGS.moveDown),
+        moveLeft: sanitizeKeyBinding(rawKeys.moveLeft, DEFAULT_KEY_BINDINGS.moveLeft),
+        moveRight: sanitizeKeyBinding(rawKeys.moveRight, DEFAULT_KEY_BINDINGS.moveRight),
+        attack: sanitizeKeyBinding(rawKeys.attack, DEFAULT_KEY_BINDINGS.attack),
+        interact: sanitizeKeyBinding(rawKeys.interact, DEFAULT_KEY_BINDINGS.interact),
+      },
+    };
 
-    const preferredDifficulty: DungeonDifficulty | null =
-      current.preferredDifficulty === 'relaxed' || current.preferredDifficulty === 'spicy'
-        ? current.preferredDifficulty
-        : null;
-    const spicyClearedBiomes: BiomeId[] = Array.isArray(current.spicyClearedBiomes)
-      ? Array.from(
-          new Set(
-            current.spicyClearedBiomes.filter(
-              (id): id is BiomeId => typeof id === 'string' && BIOMES_BY_ID.has(id as BiomeId),
-            ),
-          ),
-        )
-      : [];
+    const updatedAtIso =
+      typeof current.updatedAtIso === 'string' &&
+      current.updatedAtIso.length > 0 &&
+      current.updatedAtIso.length <= 64
+        ? current.updatedAtIso
+        : defaults.updatedAtIso;
 
-    const emberCharcoal =
-      typeof current.emberCharcoal === 'number' &&
-      Number.isFinite(current.emberCharcoal) &&
-      current.emberCharcoal > 0
-        ? Math.floor(current.emberCharcoal)
-        : 0;
-
-    const rawSkillLevels =
-      typeof current.skillLevels === 'object' &&
-      current.skillLevels !== null &&
-      !Array.isArray(current.skillLevels)
-        ? (current.skillLevels as Record<string, unknown>)
-        : {};
-    const skillLevels: Record<string, number> = {};
-    for (const [k, v] of Object.entries(rawSkillLevels)) {
-      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
-        const node = SKILL_NODES_BY_ID.get(k);
-        const floored = Math.floor(v);
-        skillLevels[k] = node ? Math.min(node.maxLevel, floored) : floored;
-      }
-    }
-    if (
-      (skillLevels[CHARCOAL_EFFICIENCY_SKILL_ID] ?? 0) >= 1 &&
-      (skillLevels[RUSH_HEARTH_UNLOCK_SKILL_ID] ?? 0) < 1
-    ) {
-      skillLevels[RUSH_HEARTH_UNLOCK_SKILL_ID] = 1;
-    }
-
+    // Construct SaveData strictly from validated fields — never spread untrusted input.
     const normalized: SaveData = {
-      ...defaults,
-      ...(current as unknown as SaveData),
+      version: SAVE_SCHEMA_VERSION,
+      updatedAtIso,
+      currencies,
+      inventory,
+      cookedDishes,
+      carriedDishes,
+      seasoningBags,
+      seasonedDishCount,
       emberCharcoal,
-      skillLevels,
+      unlockedBiomes,
+      clearedBiomes,
       preferredDifficulty,
       spicyClearedBiomes,
+      selectedBiomeId,
+      unlockedRecipes,
+      selectedRecipeId,
+      skillLevels,
+      activeQuests,
       unlockedAchievements,
-      carriedDishes,
-      version: SAVE_SCHEMA_VERSION,
+      totalRunsCompleted,
       businessDay,
-      endgameTierNoticeSeen,
+      introSeen: sanitizeBoolean(current.introSeen, defaults.introSeen),
+      endingSeen: sanitizeBoolean(current.endingSeen, defaults.endingSeen),
+      lateTierNoticeSeen: sanitizeBoolean(current.lateTierNoticeSeen, defaults.lateTierNoticeSeen),
+      endgameTierNoticeSeen: sanitizeBoolean(
+        current.endgameTierNoticeSeen,
+        defaults.endgameTierNoticeSeen,
+      ),
       equippedWeaponId,
       unlockedWeapons,
       pendingWeaponUnlocks,
-      currencies: {
-        ...defaults.currencies,
-        ...(current.currencies as Partial<Record<CurrencyType, number>>),
-      },
       enemyKillCounts,
       bossKillCounts,
       biomeBestRecords,
@@ -1264,47 +1641,7 @@ export class SaveManager {
       gourmetCritic,
       criticReputationDishesRemaining,
       criticReviewsCompleted,
-      settings: {
-        ...defaults.settings,
-        ...rawSettings,
-        classicSharedTimer: true,
-        reducedPlayerVfx:
-          typeof rawSettings.reducedPlayerVfx === 'boolean'
-            ? rawSettings.reducedPlayerVfx
-            : defaults.settings.reducedPlayerVfx,
-        compactDamageNumbers:
-          typeof rawSettings.compactDamageNumbers === 'boolean'
-            ? rawSettings.compactDamageNumbers
-            : defaults.settings.compactDamageNumbers,
-        masterVolume: clampUnit(rawSettings.masterVolume, defaults.settings.masterVolume),
-        sfxVolume: clampUnit(rawSettings.sfxVolume, defaults.settings.sfxVolume),
-        bgmVolume: clampUnit(rawSettings.bgmVolume, defaults.settings.bgmVolume),
-        softCombatSfx:
-          typeof rawSettings.softCombatSfx === 'boolean'
-            ? rawSettings.softCombatSfx
-            : defaults.settings.softCombatSfx,
-        touchJoystickScale:
-          typeof rawSettings.touchJoystickScale === 'number' &&
-          Number.isFinite(rawSettings.touchJoystickScale)
-            ? Math.max(0.85, Math.min(1.25, rawSettings.touchJoystickScale))
-            : defaults.settings.touchJoystickScale,
-        gamepadDeadzone:
-          typeof rawSettings.gamepadDeadzone === 'number' &&
-          Number.isFinite(rawSettings.gamepadDeadzone)
-            ? Math.max(0.08, Math.min(0.35, rawSettings.gamepadDeadzone))
-            : defaults.settings.gamepadDeadzone,
-        graphicsQuality:
-          rawSettings.graphicsQuality === 'low' ||
-          rawSettings.graphicsQuality === 'medium' ||
-          rawSettings.graphicsQuality === 'high'
-            ? rawSettings.graphicsQuality
-            : defaults.settings.graphicsQuality,
-        locale: rawSettings.locale === 'en' ? 'en' : 'zh',
-        keyBindings: {
-          ...DEFAULT_KEY_BINDINGS,
-          ...rawKeys,
-        },
-      },
+      settings,
     };
 
     return { data: normalized, migrated };
@@ -1313,8 +1650,7 @@ export class SaveManager {
   private isValidSaveShape(value: Record<string, unknown>): boolean {
     return (
       value.version === SAVE_SCHEMA_VERSION &&
-      typeof value.currencies === 'object' &&
-      value.currencies !== null &&
+      isPlainRecord(value.currencies) &&
       Array.isArray(value.unlockedBiomes) &&
       Array.isArray(value.unlockedRecipes)
     );
