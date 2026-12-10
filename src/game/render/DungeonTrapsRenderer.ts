@@ -122,21 +122,19 @@ const STARFALL_SKY_STOPS: readonly GradientStop[] = [
   [1, 'rgba(168, 85, 247, 0)'],
 ];
 
-const TRAP_BURST_LANE_RED_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(220, 38, 38, 0)'],
-  [0.16, 'rgba(239, 68, 68, 0.9)'],
-  [0.5, 'rgba(255, 228, 230, 0.98)'],
-  [0.84, 'rgba(239, 68, 68, 0.9)'],
-  [1, 'rgba(220, 38, 38, 0)'],
-];
-const TRAP_BURST_WASH_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(239, 68, 68, 0.88)'],
-  [0.75, 'rgba(220, 38, 38, 0.92)'],
-  [1, 'rgba(159, 18, 57, 0.06)'],
-];
+const SPIKE_INK_STROKE = '#1b1416';
+const SPIKE_FILL_BASE = '#f43f5e';
+const SPIKE_FILL_HOT = '#fb7185';
+const SPIKE_FILL_PEAK = '#fde047';
+const SPIKE_CORE_WARM = '#fef08a';
+const SPIKE_CORE_WHITE = '#ffffff';
 
-const BURST_TELEGRAPH_RAY_LENGTH_PX = 135;
-const SEWER_BURST_TELEGRAPH_RAY_LENGTH_PX = 125;
+const WAVE_FIN_INK_STROKE = '#0f4c5c';
+const WAVE_FIN_FILL_BASE = '#2dd4bf';
+const WAVE_FIN_FILL_BRIGHT = '#5eead4';
+const WAVE_FIN_FOAM = '#f0fdfa';
+const WAVE_FIN_BUBBLE_CYAN = '#99f6e4';
+const WAVE_FIN_BUBBLE_WHITE = '#ffffff';
 
 export interface TrapRenderHelpers {
   readonly assets: AssetManager;
@@ -155,255 +153,231 @@ export function drawDungeonTraps(
     if (trap.mechanic === 'sewer_stream') {
       drawSewerStreamTrap(ctx, trap, elapsedSec, pulse, helpers);
       if (trap.phase === 'active' && trap.pendingBurst && !trap.waveBurstFired) {
-        drawSewerBurstMidpointTelegraph(ctx, trap, elapsedSec, helpers);
+        drawSewerWaveFlankTelegraph(ctx, trap);
       }
     } else if (trap.mechanic === 'venom_bulb') {
       drawVenomBulbGround(ctx, trap, elapsedSec, pulse, helpers);
       if (trap.phase === 'telegraph' && trap.pendingBurst) {
-        drawFixedTrapBurstTelegraph(ctx, trap, elapsedSec, helpers);
+        drawFixedTrapBurstTelegraph(ctx, trap);
       }
     } else if (trap.mechanic === 'falling_rock') {
       drawFallingRockTrap(ctx, trap, elapsedSec, pulse, helpers);
       if (trap.phase === 'telegraph' && trap.pendingBurst) {
-        drawFixedTrapBurstTelegraph(ctx, trap, elapsedSec, helpers);
+        drawFixedTrapBurstTelegraph(ctx, trap);
       }
     } else if (trap.mechanic === 'lava_geyser') {
       drawLavaGeyserGround(ctx, trap, elapsedSec, pulse, helpers);
       if (trap.phase === 'telegraph' && trap.pendingBurst) {
-        drawFixedTrapBurstTelegraph(ctx, trap, elapsedSec, helpers);
+        drawFixedTrapBurstTelegraph(ctx, trap);
       }
     } else if (trap.mechanic === 'ice_spike_zone') {
       drawIceSpikeGround(ctx, trap, elapsedSec, pulse, helpers);
       if (trap.phase === 'telegraph' && trap.pendingBurst) {
-        drawFixedTrapBurstTelegraph(ctx, trap, elapsedSec, helpers);
+        drawFixedTrapBurstTelegraph(ctx, trap);
       }
     } else if (trap.mechanic === 'boiling_wax_drop') {
       drawBoilingWaxGround(ctx, trap, elapsedSec, pulse, helpers);
       if (trap.phase === 'telegraph' && trap.pendingBurst) {
-        drawFixedTrapBurstTelegraph(ctx, trap, elapsedSec, helpers);
+        drawFixedTrapBurstTelegraph(ctx, trap);
       }
     } else if (trap.mechanic === 'starfall_beam') {
       drawStarfallBeamGround(ctx, trap, elapsedSec, pulse, helpers);
       if (trap.phase === 'telegraph' && trap.pendingBurst) {
-        drawFixedTrapBurstTelegraph(ctx, trap, elapsedSec, helpers);
+        drawFixedTrapBurstTelegraph(ctx, trap);
       }
     }
   }
 }
 
 /**
- * Renders Golden-Elite-style projectile telegraph: radial crimson wash, additive glow,
- * contracting crimson/rose double ring, glowing red aim lanes, advancing core lasers,
- * and pulsing crimson/white tip orbs along every locked burst angle.
+ * WYSIWYG cel-shaded rim nozzles & short concave energy spikes welded to the outer edge
+ * (r = trap.radius) of fixed hub traps. Zero per-frame allocations (pure Canvas 2D paths).
  */
-function drawEliteStyleBurstTelegraph(
-  ctx: CanvasRenderingContext2D,
-  originX: number,
-  originY: number,
-  angles: readonly number[],
-  prog: number,
-  elapsedSec: number,
-  helpers: TrapRenderHelpers,
-  warnR: number,
-  startR: number,
-  aimLen: number,
-): void {
-  const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 16);
+function drawFixedTrapBurstTelegraph(ctx: CanvasRenderingContext2D, trap: ActiveTrapEntity): void {
+  const angles = trap.pendingBurstAngles;
+  if (trap.pendingBurst !== true || !angles || angles.length === 0) return;
 
-  drawCachedRadialGradient(
-    ctx,
-    originX,
-    originY,
-    warnR,
-    'trap_burst_radial_wash',
-    TRAP_BURST_WASH_STOPS,
-    0.2 + prog * 0.3 + pulse * 0.05,
-  );
+  const r = Math.max(12, trap.radius);
+  const p = 1 - Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)));
+  const tightenT = trap.phaseTimerSec <= 0.15 ? 1 - Math.max(0, trap.phaseTimerSec) / 0.15 : 0;
 
-  const glow = helpers.getGlowSprite('239,68,68');
-  if (glow) {
-    const gr = warnR * (1.1 + pulse * 0.08);
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = 0.28 + prog * 0.34;
-    ctx.drawImage(glow, originX - gr, originY - gr, gr * 2, gr * 2);
-    ctx.restore();
-  }
+  // Stage 1 (p: 0 -> 0.55): soft nozzle nub swelling on the outer ring rim.
+  // Stage 2 (p: 0.55 -> 1.0): smoothly stretches into a concave 48–52px flame/energy tooth.
+  const isStage2 = p > 0.55;
+  const t1 = Math.min(1, p / 0.55);
+  const ease1 = 1 - (1 - t1) * (1 - t1);
+  const t2 = isStage2 ? Math.min(1, (p - 0.55) / 0.45) : 0;
+  const ease2 = t2 * t2 * (3 - 2 * t2);
 
-  const ringR = warnR * (1.08 - prog * 0.22);
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(originX, originY, ringR, 0, Math.PI * 2);
-  ctx.strokeStyle = `rgba(239, 68, 68, ${(0.76 + prog * 0.24).toFixed(2)})`;
-  ctx.lineWidth = 3.8;
-  ctx.stroke();
-  ctx.strokeStyle = `rgba(255, 228, 230, ${(0.66 + prog * 0.34).toFixed(2)})`;
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
-  ctx.restore();
+  const spikeLen = isStage2 ? 12 + ease2 * 38 + tightenT * 2 : 3 + ease1 * 9;
+  const rawHalfBaseW = isStage2 ? (12 + ease2 * 3.5) * (1 - tightenT * 0.16) : 7 + ease1 * 5;
+  const halfArc = Math.min(0.42, rawHalfBaseW / r);
+  const bx = r * Math.cos(halfArc);
+  const by = r * Math.sin(halfArc);
 
-  const progLen = startR + Math.max(16, (aimLen - startR) * (0.18 + prog * 0.82));
-  const laneAlpha = 0.24 + prog * 0.38 + pulse * 0.06;
-  const coreAlpha = (0.62 + prog * 0.38).toFixed(2);
-  const coreWidth = 2.2 + prog * 1.4;
-  const outerOrbR = 5 + pulse * 1.5;
-  const innerOrbR = 2.4 + pulse * 0.7;
+  const bodyAlpha = isStage2 ? 0.94 + tightenT * 0.06 : 0.28 + ease1 * 0.66;
+  const bodyFill = tightenT > 0.55 ? SPIKE_FILL_PEAK : p > 0.72 ? SPIKE_FILL_HOT : SPIKE_FILL_BASE;
+  const coreFill = tightenT > 0.3 ? SPIKE_CORE_WHITE : SPIKE_CORE_WARM;
+  const waistRatio = isStage2 ? 0.44 - tightenT * 0.13 : 0.78;
+  const ctrlX = r + spikeLen * (isStage2 ? 0.34 : 0.58);
+  const ctrlY = by * waistRatio;
+  const tipX = r + spikeLen;
+
+  const coreHalfArc = halfArc * (isStage2 ? 0.52 - tightenT * 0.08 : 0.5);
+  const coreBx = (r + 1.5) * Math.cos(coreHalfArc);
+  const coreBy = (r + 1.5) * Math.sin(coreHalfArc);
+  const coreTipX = r + Math.max(2, spikeLen * (isStage2 ? 0.74 + tightenT * 0.14 : 0.62));
+  const coreCtrlX = r + spikeLen * (isStage2 ? 0.28 : 0.45);
+  const coreCtrlY = coreBy * (isStage2 ? 0.38 - tightenT * 0.1 : 0.68);
 
   ctx.save();
-  ctx.translate(originX, originY);
+  ctx.translate(trap.x, trap.y);
+  ctx.setLineDash([]);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
   for (let i = 0; i < angles.length; i += 1) {
+    const ang = angles[i]!;
     ctx.save();
-    ctx.rotate(angles[i]!);
-    drawCachedLinearBand(
-      ctx,
-      startR,
-      -10,
-      aimLen - startR,
-      20,
-      'vertical',
-      'trap_burst_lane_red',
-      TRAP_BURST_LANE_RED_STOPS,
-      laneAlpha,
-    );
-    ctx.strokeStyle = `rgba(255, 228, 230, ${coreAlpha})`;
-    ctx.lineWidth = coreWidth;
+    ctx.rotate(ang);
+
+    // Outer cel-shaded nozzle/spike welded flush along arc r = trap.radius
+    ctx.globalAlpha = bodyAlpha;
     ctx.beginPath();
-    ctx.moveTo(startR, 0);
-    ctx.lineTo(progLen, 0);
+    ctx.moveTo(bx, -by);
+    ctx.quadraticCurveTo(ctrlX, -ctrlY, tipX, 0);
+    ctx.quadraticCurveTo(ctrlX, ctrlY, bx, by);
+    ctx.arc(0, 0, r, halfArc, -halfArc, true);
+    ctx.closePath();
+    ctx.fillStyle = bodyFill;
+    ctx.fill();
+    ctx.strokeStyle = SPIKE_INK_STROKE;
+    ctx.lineWidth = 2.0;
     ctx.stroke();
-    ctx.fillStyle = '#ef4444';
+
+    // Inner bright warm-yellow / white energy core
+    ctx.globalAlpha = isStage2 ? 0.85 + tightenT * 0.15 : 0.38 + ease1 * 0.44;
     ctx.beginPath();
-    ctx.arc(progLen, 0, outerOrbR, 0, Math.PI * 2);
+    ctx.moveTo(coreBx, -coreBy);
+    ctx.quadraticCurveTo(coreCtrlX, -coreCtrlY, coreTipX, 0);
+    ctx.quadraticCurveTo(coreCtrlX, coreCtrlY, coreBx, coreBy);
+    ctx.closePath();
+    ctx.fillStyle = coreFill;
     ctx.fill();
-    ctx.fillStyle = '#fff1f2';
-    ctx.beginPath();
-    ctx.arc(progLen, 0, innerOrbR, 0, Math.PI * 2);
-    ctx.fill();
+
+    // Subtle crisp core spine highlight during stage 2 extension
+    if (isStage2) {
+      ctx.globalAlpha = 0.72 + tightenT * 0.28;
+      ctx.strokeStyle = SPIKE_CORE_WHITE;
+      ctx.lineWidth = 1.3 + tightenT * 0.6;
+      ctx.beginPath();
+      ctx.moveTo(r + 3, 0);
+      ctx.lineTo(r + spikeLen * (0.64 + tightenT * 0.18), 0);
+      ctx.stroke();
+    }
+
     ctx.restore();
   }
+
   ctx.restore();
 }
 
-/** WYSIWYG directional burst telegraph lanes for fixed hub traps (only drawn when pendingBurst === true). */
-function drawFixedTrapBurstTelegraph(
-  ctx: CanvasRenderingContext2D,
-  trap: ActiveTrapEntity,
-  elapsedSec: number,
-  helpers: TrapRenderHelpers,
-): void {
+/**
+ * WYSIWYG hand-drawn water splash fins & base foam bubbles growing on the moving flanks
+ * of B2 sewer_stream during waveProgress in [0.24, 0.50). Zero per-frame allocations.
+ */
+function drawSewerWaveFlankTelegraph(ctx: CanvasRenderingContext2D, trap: ActiveTrapEntity): void {
   const angles = trap.pendingBurstAngles;
-  if (!trap.pendingBurst || !angles || angles.length === 0) return;
+  if (trap.pendingBurst !== true || trap.waveBurstFired || !angles || angles.length === 0) return;
 
-  const progress =
-    1 - Math.max(0, Math.min(1, trap.phaseTimerSec / Math.max(0.1, trap.telegraphSec)));
-  const warnR = Math.max(38, trap.radius * 0.92);
-  const startR = Math.max(12, Math.min(20, trap.radius * 0.28));
-
-  drawEliteStyleBurstTelegraph(
-    ctx,
-    trap.x,
-    trap.y,
-    angles,
-    progress,
-    elapsedSec,
-    helpers,
-    warnR,
-    startR,
-    BURST_TELEGRAPH_RAY_LENGTH_PX,
-  );
-}
-
-/** WYSIWYG midpoint crimson charge ring + elite-style diagonal aim lanes for B2 sewer_stream in wave progress [0.24, 0.50). */
-function drawSewerBurstMidpointTelegraph(
-  ctx: CanvasRenderingContext2D,
-  trap: ActiveTrapEntity,
-  elapsedSec: number,
-  helpers: TrapRenderHelpers,
-): void {
-  const angles = trap.pendingBurstAngles;
-  if (!trap.pendingBurst || trap.waveBurstFired || !angles || angles.length === 0) return;
-
-  const { waveHeadDist, waveLength } = getSewerWaveSegment(trap);
+  const { segStart, segEnd, waveHeadDist, waveLength } = getSewerWaveSegment(trap);
   const totalTravel = trap.length + waveLength;
   if (totalTravel <= 0) return;
   const waveProgress = waveHeadDist / totalTravel;
   if (waveProgress < 0.24 || waveProgress >= 0.5) return;
 
-  const chargeT = Math.max(0, Math.min(1, (waveProgress - 0.24) / (0.5 - 0.24)));
-  const midDist = trap.length * 0.5;
-  const midX = trap.x + trap.dirX * midDist;
-  const midY = trap.y + trap.dirY * midDist;
+  const segLen = Math.max(0, segEnd - segStart);
+  if (segLen <= 1) return;
 
-  drawEliteStyleBurstTelegraph(
-    ctx,
-    midX,
-    midY,
-    angles,
-    chargeT,
-    elapsedSec,
-    helpers,
-    38,
-    14,
-    SEWER_BURST_TELEGRAPH_RAY_LENGTH_PX,
-  );
-}
+  const t = Math.max(0, Math.min(1, (waveProgress - 0.24) / 0.26));
+  const easeT = t * t * (3 - 2 * t);
+  const flowAngle = Math.atan2(trap.dirY, trap.dirX);
+  const halfW = trap.halfWidth;
+  const anchorX = segEnd - Math.min(16, segLen * 0.26);
 
-/** Overhead crimson "!" alert crest at B2 sewer_stream midpoint while charging a diagonal burst. */
-function drawSewerBurstMidpointOverhead(
-  ctx: CanvasRenderingContext2D,
-  trap: ActiveTrapEntity,
-  pulse: number,
-): void {
-  const angles = trap.pendingBurstAngles;
-  if (
-    trap.phase !== 'active' ||
-    !trap.pendingBurst ||
-    trap.waveBurstFired ||
-    !angles ||
-    angles.length === 0
-  ) {
-    return;
-  }
-
-  const { waveHeadDist, waveLength } = getSewerWaveSegment(trap);
-  const totalTravel = trap.length + waveLength;
-  if (totalTravel <= 0) return;
-  const waveProgress = waveHeadDist / totalTravel;
-  if (waveProgress < 0.24 || waveProgress >= 0.5) return;
-
-  const midDist = trap.length * 0.5;
-  const midX = trap.x + trap.dirX * midDist;
-  const midY = trap.y + trap.dirY * midDist;
-  const badgeY = midY - 26 - pulse * 5;
-  const badgeScale = 0.98 + pulse * 0.14;
+  const finLen = 16 + easeT * 30;
+  const finHalfW = 7.5 + easeT * 5.5;
+  const finFill = t > 0.68 ? WAVE_FIN_FILL_BRIGHT : WAVE_FIN_FILL_BASE;
+  const finAlpha = 0.72 + easeT * 0.26;
+  const bubbleR1 = 2.2 + easeT * 2.2;
+  const bubbleR2 = 1.6 + easeT * 1.8;
 
   ctx.save();
-  ctx.translate(midX, badgeY);
-  ctx.scale(badgeScale, badgeScale);
-  ctx.beginPath();
-  ctx.moveTo(-6, 10);
-  ctx.lineTo(6, 10);
-  ctx.lineTo(0, 18);
-  ctx.closePath();
-  ctx.fillStyle = '#e11d48';
-  ctx.strokeStyle = '#1b1416';
-  ctx.lineWidth = 2.4;
-  ctx.fill();
-  ctx.stroke();
+  ctx.translate(trap.x, trap.y);
+  ctx.rotate(flowAngle);
+  ctx.setLineDash([]);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
 
-  ctx.beginPath();
-  ctx.arc(0, 0, 12, 0, Math.PI * 2);
-  ctx.fillStyle = '#e11d48';
-  ctx.fill();
-  ctx.lineWidth = 2.6;
-  ctx.strokeStyle = '#ffe4e6';
-  ctx.stroke();
+  for (let i = 0; i < angles.length; i += 1) {
+    const rawDiff = angles[i]! - flowAngle;
+    const relAngle = Math.atan2(Math.sin(rawDiff), Math.cos(rawDiff));
+    const side = relAngle < -0.01 ? -1 : relAngle > 0.01 ? 1 : 0;
+    const anchorY = side * halfW * 0.86;
+    const curl = -side * (2.4 + easeT * 3.4);
 
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 16px system-ui, -apple-system, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('!', 0, 1);
+    ctx.save();
+    ctx.translate(anchorX, anchorY);
+    ctx.rotate(relAngle);
+
+    // Hand-drawn curved water-fin / splash horn pointing strictly along pendingBurstAngles[i]
+    ctx.globalAlpha = finAlpha;
+    ctx.beginPath();
+    ctx.moveTo(0, -finHalfW);
+    ctx.quadraticCurveTo(finLen * 0.42, -finHalfW * 0.56 + curl, finLen, 0);
+    ctx.quadraticCurveTo(finLen * 0.44, finHalfW * 0.42 + curl * 0.55, 0, finHalfW);
+    ctx.quadraticCurveTo(-3.5, 0, 0, -finHalfW);
+    ctx.closePath();
+    ctx.fillStyle = finFill;
+    ctx.fill();
+    ctx.strokeStyle = WAVE_FIN_INK_STROKE;
+    ctx.lineWidth = 2.1;
+    ctx.stroke();
+
+    // Bright white seafoam core highlight along the fin center
+    const coreLen = finLen * (0.68 + easeT * 0.16);
+    const coreHalfW = finHalfW * 0.44;
+    ctx.globalAlpha = 0.76 + easeT * 0.24;
+    ctx.beginPath();
+    ctx.moveTo(2.5, -coreHalfW);
+    ctx.quadraticCurveTo(coreLen * 0.46, -coreHalfW * 0.35 + curl * 0.65, coreLen, 0);
+    ctx.quadraticCurveTo(coreLen * 0.46, coreHalfW * 0.35 + curl * 0.4, 2.5, coreHalfW);
+    ctx.closePath();
+    ctx.fillStyle = WAVE_FIN_FOAM;
+    ctx.fill();
+
+    // 2 small bright cyan / pure white foam bubbles swelling near the fin root
+    const b1x = 4 + easeT * 5;
+    const b1y = -side * (finHalfW * 0.78 + 2.4);
+    ctx.globalAlpha = 0.84 + easeT * 0.16;
+    ctx.beginPath();
+    ctx.arc(b1x, b1y, bubbleR1, 0, Math.PI * 2);
+    ctx.fillStyle = WAVE_FIN_BUBBLE_CYAN;
+    ctx.fill();
+    ctx.strokeStyle = WAVE_FIN_INK_STROKE;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    const b2x = 10 + easeT * 8;
+    const b2y = side * (finHalfW * 0.42 + 1.6);
+    ctx.beginPath();
+    ctx.arc(b2x, b2y, bubbleR2, 0, Math.PI * 2);
+    ctx.fillStyle = WAVE_FIN_BUBBLE_WHITE;
+    ctx.fill();
+
+    ctx.restore();
+  }
+
   ctx.restore();
 }
 
@@ -418,9 +392,7 @@ export function drawDungeonOverheadTraps(
   const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 16);
   for (const trap of traps) {
     if (trap.phase === 'cooldown') continue;
-    if (trap.mechanic === 'sewer_stream') {
-      drawSewerBurstMidpointOverhead(ctx, trap, pulse);
-    } else if (trap.mechanic === 'venom_bulb') {
+    if (trap.mechanic === 'venom_bulb') {
       drawVenomBulbOverhead(ctx, trap, elapsedSec, pulse);
     } else if (trap.mechanic === 'falling_rock') {
       drawFallingRockTrapOverhead(ctx, trap, elapsedSec, pulse, helpers);
