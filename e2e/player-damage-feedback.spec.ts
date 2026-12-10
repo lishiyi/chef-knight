@@ -237,11 +237,16 @@ test.describe('Player Damage Feedback (Red Vignette, Hat Loss & Low-HP Pulse)', 
 
     await expect(vignette).toHaveAttribute('data-hit-flash', 'false');
 
-    // Disable hitFlashEnabled in Settings -> subsequent hit deducts HP normally with zero red flash
+    // Under prefers-reduced-motion: reduce, fresh saves default hitFlashEnabled & screenShakeEnabled to false,
+    // while still allowing the player to toggle them in Settings.
     await page.getByTestId('hud-settings-btn').click();
     const settingsModal = page.getByTestId('settings-modal');
     await expect(settingsModal).toBeVisible();
+    const screenShakeCheckbox = settingsModal.getByLabel('屏幕震动');
     const hitFlashCheckbox = settingsModal.getByLabel('受击闪白与顿帧');
+    await expect(screenShakeCheckbox).not.toBeChecked();
+    await expect(hitFlashCheckbox).not.toBeChecked();
+    await hitFlashCheckbox.check();
     await expect(hitFlashCheckbox).toBeChecked();
     await hitFlashCheckbox.uncheck();
     await expect(hitFlashCheckbox).not.toBeChecked();
