@@ -1,3 +1,5 @@
 @import "tailwindcss/theme" reference;
-@import "tailwindcss/utilities" source(none);
+@layer debug-utilities {
+  @import "tailwindcss/utilities" source(none);
+}
 @source "./DebugPanel.tsx";
