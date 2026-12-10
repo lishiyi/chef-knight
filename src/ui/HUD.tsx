@@ -1,6 +1,17 @@
 import { memo, useMemo } from 'react';
 import type { BiomeId, ControlMode } from '@/data';
-import { type GameSceneState, getGamepadGlyphs, type ReadonlyGameSnapshot } from '@/game/core';
+import {
+  type ColdGameSnapshot,
+  type GameEngine,
+  type GameSceneState,
+  getGamepadGlyphs,
+  type ReadonlyGameSnapshot,
+} from '@/game/core';
+import {
+  useEngineColdShallowSlice,
+  useEngineColdSlice,
+  useEngineShallowSlice,
+} from '@/ui/useEngineStore';
 import { AchievementToast } from './hud/AchievementToast';
 import { DungeonHUD } from './hud/DungeonHUD';
 import { KitchenHUD } from './hud/KitchenHUD';
@@ -8,7 +19,7 @@ import { PauseOverlay } from './hud/PauseOverlay';
 import { UtilityControls } from './hud/UtilityControls';
 
 export interface HUDProps {
-  readonly snapshot: ReadonlyGameSnapshot;
+  readonly engine: GameEngine;
   readonly debugOpen: boolean;
   readonly debugEnabled?: boolean;
   readonly isTouchDevice?: boolean;
@@ -38,12 +49,146 @@ export interface HUDProps {
   readonly onToggleDebug: () => void;
 }
 
+const selectScene = (cold: ColdGameSnapshot) => cold.scene;
+
+const selectUtilityControlsState = (cold: ColdGameSnapshot) => ({
+  locale: cold.locale,
+  unlockedAchievementCount: cold.unlockedAchievements.length,
+  controlMode: cold.controlMode,
+  bgmEnabled: cold.bgmEnabled,
+  muted: cold.muted,
+});
+
+const selectToastState = (s: ReadonlyGameSnapshot) => ({
+  scene: s.scene,
+  activeModal: s.activeModal,
+  hasSignatureSkills: s.unlockedSignatureSkills.length > 0,
+  achievementToast: s.achievementToast,
+  trophyFlashRatio: s.trophyFlashRatio,
+  trophyToast: s.trophyToast,
+  synergyToast: s.synergyToast,
+  onboardingHint: s.onboardingHint,
+  uiNotice: s.uiNotice,
+  nearbyInteractable: s.nearbyInteractable,
+  gamepadConfirmGlyph:
+    s.lastInputKind === 'gamepad' ? getGamepadGlyphs(s.gamepadLayout).confirm : null,
+});
+
+const selectPauseState = (s: ReadonlyGameSnapshot) => ({
+  open: s.scene === 'dungeon' && s.diagnostics.paused,
+  locale: s.locale,
+});
+
+const UtilityControlsBridge = memo(function UtilityControlsBridge({
+  engine,
+  size,
+  debugEnabled,
+  isTouchDevice,
+  isCompactLandscape,
+  canFullscreen,
+  isFullscreen,
+  onOpenAchievements,
+  onOpenSettings,
+  onToggleFullscreen,
+  onSetControlMode,
+  onToggleBgm,
+  onToggleMuted,
+  onToggleDebug,
+}: {
+  readonly engine: GameEngine;
+  readonly size: 'kitchen' | 'dungeon';
+  readonly debugEnabled: boolean;
+  readonly isTouchDevice: boolean;
+  readonly isCompactLandscape: boolean;
+  readonly canFullscreen: boolean;
+  readonly isFullscreen: boolean;
+  readonly onOpenAchievements: () => void;
+  readonly onOpenSettings: () => void;
+  readonly onToggleFullscreen?: () => void;
+  readonly onSetControlMode: (mode: ControlMode) => void;
+  readonly onToggleBgm: () => void;
+  readonly onToggleMuted: () => void;
+  readonly onToggleDebug: () => void;
+}) {
+  const { locale, unlockedAchievementCount, controlMode, bgmEnabled, muted } =
+    useEngineColdShallowSlice(engine, selectUtilityControlsState);
+
+  return (
+    <UtilityControls
+      size={size}
+      locale={locale}
+      unlockedAchievementCount={unlockedAchievementCount}
+      controlMode={controlMode}
+      bgmEnabled={bgmEnabled}
+      muted={muted}
+      debugEnabled={debugEnabled}
+      isTouchDevice={isTouchDevice}
+      isCompactLandscape={isCompactLandscape}
+      canFullscreen={canFullscreen}
+      isFullscreen={isFullscreen}
+      onOpenAchievements={onOpenAchievements}
+      onOpenSettings={onOpenSettings}
+      onToggleFullscreen={onToggleFullscreen}
+      onSetControlMode={onSetControlMode}
+      onToggleBgm={onToggleBgm}
+      onToggleMuted={onToggleMuted}
+      onToggleDebug={onToggleDebug}
+    />
+  );
+});
+
+const AchievementToastBridge = memo(function AchievementToastBridge({
+  engine,
+  debugOpen,
+  isTouchDevice,
+  isCompactLandscape,
+  onInteract,
+}: {
+  readonly engine: GameEngine;
+  readonly debugOpen: boolean;
+  readonly isTouchDevice: boolean;
+  readonly isCompactLandscape: boolean;
+  readonly onInteract?: () => void;
+}) {
+  const state = useEngineShallowSlice(engine, selectToastState, 'any');
+  return (
+    <AchievementToast
+      scene={state.scene}
+      activeModal={state.activeModal}
+      debugOpen={debugOpen}
+      isTouchDevice={isTouchDevice}
+      isCompactLandscape={isCompactLandscape}
+      hasSignatureSkills={state.hasSignatureSkills}
+      achievementToast={state.achievementToast}
+      trophyFlashRatio={state.trophyFlashRatio}
+      trophyToast={state.trophyToast}
+      synergyToast={state.synergyToast}
+      onboardingHint={state.onboardingHint}
+      uiNotice={state.uiNotice}
+      nearbyInteractable={state.nearbyInteractable}
+      gamepadConfirmGlyph={state.gamepadConfirmGlyph}
+      onInteract={onInteract}
+    />
+  );
+});
+
+const PauseOverlayBridge = memo(function PauseOverlayBridge({
+  engine,
+  onResume,
+}: {
+  readonly engine: GameEngine;
+  readonly onResume: () => void;
+}) {
+  const { open, locale } = useEngineShallowSlice(engine, selectPauseState, 'any');
+  return <PauseOverlay open={open} locale={locale} onResume={onResume} />;
+});
+
 /**
- * Lightweight HUD router composing memoized KitchenHUD, DungeonHUD,
+ * Lightweight HUD router composing granularly subscribed KitchenHUD, DungeonHUD,
  * PauseOverlay, UtilityControls, and AchievementToast sub-components.
  */
 export const HUD = memo(function HUD({
-  snapshot,
+  engine,
   debugOpen,
   debugEnabled = false,
   isTouchDevice = false,
@@ -72,19 +217,15 @@ export const HUD = memo(function HUD({
   onToggleBgm,
   onToggleDebug,
 }: HUDProps) {
-  const isKitchenOrResult = snapshot.scene === 'kitchen' || snapshot.scene === 'result';
+  const scene = useEngineColdSlice(engine, selectScene);
+  const isKitchenOrResult = scene === 'kitchen' || scene === 'result';
   const utilitySize = isKitchenOrResult ? 'kitchen' : 'dungeon';
-  const unlockedAchievementCount = snapshot.unlockedAchievements.length;
 
   const utilityControls = useMemo(
     () => (
-      <UtilityControls
+      <UtilityControlsBridge
+        engine={engine}
         size={utilitySize}
-        locale={snapshot.locale}
-        unlockedAchievementCount={unlockedAchievementCount}
-        controlMode={snapshot.controlMode}
-        bgmEnabled={snapshot.bgmEnabled}
-        muted={snapshot.muted}
         debugEnabled={debugEnabled}
         isTouchDevice={isTouchDevice}
         isCompactLandscape={isCompactLandscape}
@@ -100,12 +241,8 @@ export const HUD = memo(function HUD({
       />
     ),
     [
+      engine,
       utilitySize,
-      snapshot.locale,
-      unlockedAchievementCount,
-      snapshot.controlMode,
-      snapshot.bgmEnabled,
-      snapshot.muted,
       debugEnabled,
       isTouchDevice,
       isCompactLandscape,
@@ -121,7 +258,7 @@ export const HUD = memo(function HUD({
     ],
   );
 
-  if (snapshot.scene === 'title') {
+  if (scene === 'title') {
     return null;
   }
 
@@ -129,7 +266,7 @@ export const HUD = memo(function HUD({
     <>
       {isKitchenOrResult ? (
         <KitchenHUD
-          snapshot={snapshot}
+          engine={engine}
           debugOpen={debugOpen}
           debugEnabled={debugEnabled}
           isTouchDevice={isTouchDevice}
@@ -148,7 +285,7 @@ export const HUD = memo(function HUD({
         />
       ) : (
         <DungeonHUD
-          snapshot={snapshot}
+          engine={engine}
           debugOpen={debugOpen}
           isTouchDevice={isTouchDevice}
           isCompactLandscape={isCompactLandscape}
@@ -160,33 +297,15 @@ export const HUD = memo(function HUD({
         />
       )}
 
-      <AchievementToast
-        scene={snapshot.scene}
-        activeModal={snapshot.activeModal}
+      <AchievementToastBridge
+        engine={engine}
         debugOpen={debugOpen}
         isTouchDevice={isTouchDevice}
         isCompactLandscape={isCompactLandscape}
-        hasSignatureSkills={snapshot.unlockedSignatureSkills.length > 0}
-        achievementToast={snapshot.achievementToast}
-        trophyFlashRatio={snapshot.trophyFlashRatio}
-        trophyToast={snapshot.trophyToast}
-        synergyToast={snapshot.synergyToast}
-        onboardingHint={snapshot.onboardingHint}
-        uiNotice={snapshot.uiNotice}
-        nearbyInteractable={snapshot.nearbyInteractable}
-        gamepadConfirmGlyph={
-          snapshot.lastInputKind === 'gamepad'
-            ? getGamepadGlyphs(snapshot.gamepadLayout).confirm
-            : null
-        }
         onInteract={onInteract}
       />
 
-      <PauseOverlay
-        open={snapshot.scene === 'dungeon' && snapshot.diagnostics.paused}
-        locale={snapshot.locale}
-        onResume={onResumePause}
-      />
+      <PauseOverlayBridge engine={engine} onResume={onResumePause} />
     </>
   );
 });

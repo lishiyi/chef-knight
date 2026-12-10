@@ -1,10 +1,14 @@
 import type { TimeScaleOption } from '@/config/constants';
-import { getFeatureFlags } from '@/config/featureFlags';
+import { type FeatureFlags, getFeatureFlags } from '@/config/featureFlags';
 import {
+  type AchievementId,
   type AggregatedBlessingModifiers,
   BIOME_BOSS_BY_BIOME,
   BIOMES,
   BIOMES_BY_ID,
+  type BiomeId,
+  type BlessingSynergyId,
+  type CurrencyType,
   computeGourmetCriticReward,
   computeTrophyBonuses,
   computeWeaponMasteryBonuses,
@@ -17,9 +21,12 @@ import {
   hasIngredientsForRecipe,
   INGREDIENTS_BY_ID,
   isKitchenRushUnlocked,
+  type OfferedBlessing,
   RECIPES_BY_ID,
   resolveDungeonDifficulty,
+  type SignatureSkillId,
   type TrophyBonusTotals,
+  type WeaponActiveMasteryBonus,
   type WeaponId,
   type WeaponMasteryBonusTotals,
 } from '@/data';
@@ -37,19 +44,36 @@ import type { EnemyEntity } from './DungeonEntities';
 import type { DungeonRoomRuntime, RunRuntimeState } from './EngineTypes';
 import type { EventBus, GameSceneState } from './EventBus';
 import type { InputManager } from './InputManager';
-import type { SaveData, SavePersistenceStatus } from './SaveManager';
+import type {
+  ActiveQuestState,
+  BiomeBestRecord,
+  SaveData,
+  SavePersistenceStatus,
+  SaveSettings,
+} from './SaveManager';
 import { type DungeonRoomKind, ROOM_KIND_META, type SceneLayout } from './SceneLayout';
 import type {
   AchievementToastSnapshot,
   ActiveBossSnapshot,
   ActiveModalKind,
+  ArenaSnapshot,
+  CameraSnapshot,
+  ColdGameSnapshot,
+  CookingStationSnapshot,
   DungeonRoomMapSnapshot,
+  EngineDiagnosticsSnapshot,
   GourmetCriticOrderItemSnapshot,
   GourmetCriticSnapshot,
+  HotGameSnapshot,
+  LayeredGameSnapshot,
   MinimapRoomSnapshot,
+  NearbyInteractableSnapshot,
+  PlayerSnapshot,
   ReadonlyGameSnapshot,
   ReunionFeastIngredientStatus,
   ReunionFeastSnapshot,
+  RunDamageBreakdown,
+  RunLiveSnapshot,
   RunSummarySnapshot,
   SynergyToastSnapshot,
   TrophyToastSnapshot,
@@ -116,6 +140,8 @@ export interface SnapshotBuildContext {
   readonly runResetCount: number;
   readonly dataValidation: DataValidationResult;
 }
+
+const EMPTY_NUMBER_RECORD: Readonly<Record<string, number>> = Object.freeze({});
 
 export function buildReunionFeastSnapshot(saveData: SaveData): ReunionFeastSnapshot {
   const unlocked = BIOMES.every((b) => saveData.clearedBiomes.includes(b.id));
@@ -226,12 +252,16 @@ export function buildDungeonRoomMapSnapshot(options: {
   for (const room of layerRooms.values()) {
     const isCurrent = room.id === currentRoomId;
     const enemiesLeft = isCurrent ? combatSystem.enemies.length : room.enemies.length;
-    const chestsLeft = isCurrent
-      ? combatSystem.chests.filter((c) => !c.opened).length
-      : room.chests.filter((c) => !c.opened).length;
-    const curiosLeft = isCurrent
-      ? combatSystem.curios.filter((c) => !c.opened).length
-      : room.curios.filter((c) => !c.opened).length;
+    let chestsLeft = 0;
+    const chests = isCurrent ? combatSystem.chests : room.chests;
+    for (let i = 0; i < chests.length; i += 1) {
+      if (!chests[i]!.opened) chestsLeft += 1;
+    }
+    let curiosLeft = 0;
+    const curios = isCurrent ? combatSystem.curios : room.curios;
+    for (let i = 0; i < curios.length; i += 1) {
+      if (!curios[i]!.opened) curiosLeft += 1;
+    }
     const hasPortalOrBoss =
       room.kind === 'hub' &&
       (isCurrent
@@ -273,7 +303,13 @@ export function computeOnboardingHint(options: {
   readonly cachedTotalCookedDishes: number;
 }): string | null {
   const { saveData, scene, isTouchDevice, cachedTotalCookedDishes } = options;
-  const anySkillPurchased = Object.values(saveData.skillLevels).some((lvl) => lvl > 0);
+  let anySkillPurchased = false;
+  for (const key in saveData.skillLevels) {
+    if ((saveData.skillLevels[key] ?? 0) > 0) {
+      anySkillPurchased = true;
+      break;
+    }
+  }
   if (anySkillPurchased || saveData.clearedBiomes.length > 0) {
     return null;
   }
@@ -290,7 +326,13 @@ export function computeOnboardingHint(options: {
   if (saveData.currencies.gold >= 15) {
     return '🧭 新手引导 4/4：赚够启动资金啦！点击右侧【技能树工作台】或顶部按钮展开羊皮卷购买首个升级';
   }
-  const hasIngredients = Object.values(saveData.inventory).some((q) => q > 0);
+  let hasIngredients = false;
+  for (const key in saveData.inventory) {
+    if ((saveData.inventory[key] ?? 0) > 0) {
+      hasIngredients = true;
+      break;
+    }
+  }
   const hasDishes = cachedTotalCookedDishes > 0;
   if (hasIngredients || hasDishes) {
     return '🧭 新手引导 3/4：靠近中央【烹饪大锅】煮出料理，再端到左侧【哥布林售卖餐车】赚取金币';
@@ -300,338 +342,614 @@ export function computeOnboardingHint(options: {
     : '🧭 新手引导 1/4：走向右侧【地牢石门】按 E 或点击进入「菌菇前厅」狩猎首批食材';
 }
 
-/** Pure builder assembling the immutable ReadonlyGameSnapshot consumed by React UI. */
-export function buildGameSnapshot(ctx: SnapshotBuildContext): ReadonlyGameSnapshot {
-  const {
-    scene,
-    activeModal,
-    saveData,
-    effectiveStats,
-    cachedBlessingMods,
-    runState,
-    activeLayout,
-    layerRooms,
-    currentRoomId,
-    areRoomDoorsLocked,
-    layerKillTarget,
-    layerDamageMult,
-    lastRunSummary,
-    movementSystem,
-    combatSystem,
-    cookingSystem,
-    progressionSystem,
-    renderer,
-    input,
-    eventBus,
-    uiNotice,
-    achievementToast,
-    trophyToast,
-    synergyToast,
-    trophyFlashTimerSec,
-    playerHurtSeq,
-    playerDamageVignetteTimerSec,
-    activeWeaponUnlockId,
-    criticCelebrateTimerSec,
-    layerBanner,
-    featuredRecipeId,
-    cachedCanAffordActive,
-    cachedHasAlternativeCookable,
-    cachedTotalCookedDishes,
-    lateTierUnlocked,
-    endgameTierUnlocked,
-    moveSpeedMult,
-    fps,
-    timeScale,
-    paused,
-    autoPausedByTab,
-    godMode,
-    oneHitKill,
-    timerFrozen,
-    damageDebugMult,
-    dropRateDebugMult,
-    runResetCount,
-    dataValidation,
-  } = ctx;
+// --- Zero-allocation structural reuse helpers ---
 
-  const player = movementSystem.getPlayerState();
-  const nearby = movementSystem.getNearbyInteractable();
-  const hp = combatSystem.playerHealth;
-  const combat = combatSystem.playerCombat;
-  const activeCook = cookingSystem.getActiveCook();
-
-  const aimDeg = Math.round(((player.aimAngleRad * 180) / Math.PI + 360) % 360);
-  const cooldownRatio =
-    combat.attackCooldownSec > 0
-      ? Math.max(0, Math.min(1, combat.cooldownRemainingSec / combat.attackCooldownSec))
-      : 0;
-
-  const totalPotDishes = Object.values(saveData.cookedDishes).reduce(
-    (sum, q) => sum + (q > 0 ? q : 0),
-    0,
-  );
-  const totalCarriedDishes = Object.values(saveData.carriedDishes ?? {}).reduce(
-    (sum, q) => sum + (q > 0 ? q : 0),
-    0,
-  );
-  const mergedCookedDishes: Record<string, number> = { ...saveData.cookedDishes };
-  for (const [rid, qty] of Object.entries(saveData.carriedDishes ?? {})) {
-    if (qty > 0) {
-      mergedCookedDishes[rid] = (mergedCookedDishes[rid] ?? 0) + qty;
+function reuseNumberRecord<K extends string>(
+  prev: Readonly<Record<K, number>> | null,
+  src: Readonly<Record<K, number>>,
+): Readonly<Record<K, number>> {
+  if (prev !== null) {
+    let equal = true;
+    let prevCount = 0;
+    for (const key in prev) {
+      prevCount += 1;
+      if (prev[key] !== src[key]) {
+        equal = false;
+        break;
+      }
+    }
+    if (equal) {
+      let srcCount = 0;
+      for (const _key in src) {
+        srcCount += 1;
+      }
+      if (srcCount === prevCount) {
+        return prev;
+      }
     }
   }
-  const clampedSeasoned = Math.min(totalCarriedDishes, Math.max(0, saveData.seasonedDishCount));
+  return { ...src };
+}
 
-  const hasExistingSaveProgress =
-    saveData.totalRunsCompleted > 0 ||
-    saveData.currencies.gold > 0 ||
-    saveData.currencies.greenGems > 0 ||
-    saveData.currencies.redGems > 0 ||
-    Object.values(saveData.inventory).some((q) => q > 0) ||
-    cachedTotalCookedDishes > 0 ||
-    Object.values(saveData.skillLevels).some((lvl) => lvl > 0);
+function reuseStringArray<T extends string>(
+  prev: readonly T[] | null,
+  src: readonly T[],
+): readonly T[] {
+  if (prev !== null && prev.length === src.length) {
+    let equal = true;
+    for (let i = 0; i < src.length; i += 1) {
+      if (prev[i] !== src[i]) {
+        equal = false;
+        break;
+      }
+    }
+    if (equal) {
+      return prev;
+    }
+  }
+  return [...src];
+}
 
-  const damageVignetteRatio =
-    scene === 'dungeon' && saveData.settings.hitFlashEnabled && PLAYER_DAMAGE_VIGNETTE_SEC > 0
-      ? Math.max(0, Math.min(1, playerDamageVignetteTimerSec / PLAYER_DAMAGE_VIGNETTE_SEC))
-      : 0;
+function reuseMergedCookedDishes(
+  prev: Readonly<Record<string, number>> | null,
+  cooked: Readonly<Record<string, number>>,
+  carried: Readonly<Record<string, number>> | undefined,
+): Readonly<Record<string, number>> {
+  const safeCarried = carried ?? EMPTY_NUMBER_RECORD;
+  if (prev !== null) {
+    let equal = true;
+    for (const key in prev) {
+      const c = cooked[key];
+      const h = safeCarried[key];
+      const inCooked = c !== undefined;
+      const hasCarried = h !== undefined && h > 0;
+      if (!inCooked && !hasCarried) {
+        equal = false;
+        break;
+      }
+      const expected = (c ?? 0) + (hasCarried ? h : 0);
+      if (prev[key] !== expected) {
+        equal = false;
+        break;
+      }
+    }
+    if (equal) {
+      for (const key in cooked) {
+        if (prev[key] === undefined) {
+          equal = false;
+          break;
+        }
+      }
+    }
+    if (equal) {
+      for (const key in safeCarried) {
+        const qty = safeCarried[key];
+        if (qty !== undefined && qty > 0 && prev[key] === undefined) {
+          equal = false;
+          break;
+        }
+      }
+    }
+    if (equal) {
+      return prev;
+    }
+  }
+  const merged: Record<string, number> = { ...cooked };
+  for (const key in safeCarried) {
+    const qty = safeCarried[key];
+    if (qty !== undefined && qty > 0) {
+      merged[key] = (merged[key] ?? 0) + qty;
+    }
+  }
+  return merged;
+}
 
+function reuseActiveQuests(
+  prev: readonly ActiveQuestState[] | null,
+  src: readonly ActiveQuestState[],
+): readonly ActiveQuestState[] {
+  if (prev !== null && prev.length === src.length) {
+    let equal = true;
+    for (let i = 0; i < src.length; i += 1) {
+      const a = prev[i]!;
+      const b = src[i]!;
+      if (
+        a.questId !== b.questId ||
+        a.templateId !== b.templateId ||
+        a.target !== b.target ||
+        a.progress !== b.progress ||
+        a.refreshTier !== b.refreshTier ||
+        a.rewardRedGems !== b.rewardRedGems
+      ) {
+        equal = false;
+        break;
+      }
+    }
+    if (equal) {
+      return prev;
+    }
+  }
+  return src.map((q) => ({ ...q }));
+}
+
+function reuseBiomeBestRecords(
+  prev: Readonly<Partial<Record<BiomeId, BiomeBestRecord>>> | null,
+  src: Readonly<Partial<Record<BiomeId, BiomeBestRecord>>>,
+): Readonly<Partial<Record<BiomeId, BiomeBestRecord>>> {
+  if (prev !== null) {
+    let equal = true;
+    let prevCount = 0;
+    for (const key in prev) {
+      prevCount += 1;
+      const k = key as BiomeId;
+      const a = prev[k];
+      const b = src[k];
+      if (!a || !b) {
+        if (a !== b) {
+          equal = false;
+          break;
+        }
+      } else if (
+        a.bestRunKills !== b.bestRunKills ||
+        a.bestClearRemainingSec !== b.bestClearRemainingSec
+      ) {
+        equal = false;
+        break;
+      }
+    }
+    if (equal) {
+      let srcCount = 0;
+      for (const _key in src) {
+        srcCount += 1;
+      }
+      if (srcCount === prevCount) {
+        return prev;
+      }
+    }
+  }
+  const next: Partial<Record<BiomeId, BiomeBestRecord>> = {};
+  for (const key in src) {
+    const k = key as BiomeId;
+    const rec = src[k];
+    if (rec) {
+      next[k] = { ...rec };
+    }
+  }
+  return next;
+}
+
+function reuseSettings(
+  prev: Readonly<SaveSettings> | null,
+  src: Readonly<SaveSettings>,
+): Readonly<SaveSettings> {
+  if (
+    prev !== null &&
+    prev.controlMode === src.controlMode &&
+    prev.autoAttack === src.autoAttack &&
+    prev.autoAim === src.autoAim &&
+    prev.compactCone === src.compactCone &&
+    prev.classicSharedTimer === src.classicSharedTimer &&
+    prev.muted === src.muted &&
+    prev.bgmEnabled === src.bgmEnabled &&
+    prev.masterVolume === src.masterVolume &&
+    prev.sfxVolume === src.sfxVolume &&
+    prev.bgmVolume === src.bgmVolume &&
+    prev.softCombatSfx === src.softCombatSfx &&
+    prev.screenShakeEnabled === src.screenShakeEnabled &&
+    prev.hitFlashEnabled === src.hitFlashEnabled &&
+    prev.highContrastOverlay === src.highContrastOverlay &&
+    prev.reducedPlayerVfx === src.reducedPlayerVfx &&
+    prev.compactDamageNumbers === src.compactDamageNumbers &&
+    prev.graphicsQuality === src.graphicsQuality &&
+    prev.hapticsEnabled === src.hapticsEnabled &&
+    prev.touchLeftHanded === src.touchLeftHanded &&
+    prev.touchShowIdleGuide === src.touchShowIdleGuide &&
+    prev.touchJoystickScale === src.touchJoystickScale &&
+    prev.gamepadDeadzone === src.gamepadDeadzone &&
+    prev.locale === src.locale &&
+    prev.keyBindings.moveUp === src.keyBindings.moveUp &&
+    prev.keyBindings.moveDown === src.keyBindings.moveDown &&
+    prev.keyBindings.moveLeft === src.keyBindings.moveLeft &&
+    prev.keyBindings.moveRight === src.keyBindings.moveRight &&
+    prev.keyBindings.attack === src.keyBindings.attack &&
+    prev.keyBindings.interact === src.keyBindings.interact
+  ) {
+    return prev;
+  }
   return {
-    scene,
-    activeModal,
-    selectedBiomeId: saveData.selectedBiomeId,
-    introSeen: saveData.introSeen,
-    endingSeen: saveData.endingSeen,
-    reunionFeast: ctx.cachedReunionFeast ?? buildReunionFeastSnapshot(saveData),
-    gourmetCritic:
-      ctx.cachedGourmetCritic ??
-      buildGourmetCriticSnapshot(saveData, effectiveStats.dishPriceMult, criticCelebrateTimerSec),
-    effectiveStats,
-    player: {
-      x: Math.round(player.x * 10) / 10,
-      y: Math.round(player.y * 10) / 10,
-      vx: Math.round(player.vx),
-      vy: Math.round(player.vy),
-      radius: player.radius,
-      hp: Math.ceil(hp.current),
-      maxHp: hp.max,
-      attackCooldownRatio: cooldownRatio,
-      aimAngleRad: player.aimAngleRad,
-      aimAngleDeg: aimDeg,
-      isMoving: player.isMoving,
-      moveSpeedMult,
-      hurtSeq: playerHurtSeq,
-      damageVignetteRatio,
-    },
-    camera: {
-      x: Math.round(renderer.camera.x),
-      y: Math.round(renderer.camera.y),
-    },
-    arena: {
-      width: activeLayout.width,
-      height: activeLayout.height,
-      wallThickness: activeLayout.wallThickness,
-      titleZh: activeLayout.titleZh,
-    },
-    nearbyInteractable: nearby
-      ? (() => {
-          if (nearby.kind === 'cauldron') {
-            const rushUnlocked = isKitchenRushUnlocked(saveData.skillLevels);
-            if (rushUnlocked) {
-              const fmtCharcoalSec = Number(
-                getCharcoalRushDurationSec(effectiveStats.harvestRushLevel).toFixed(2),
-              );
-              const isRushActive = ctx.harvestRushRemainingSec > 0;
-              const hasCharcoal = saveData.emberCharcoal > 0;
-              const labelZh = isRushActive ? '添炭' : '开启旺火';
-              const promptZh = !hasCharcoal
-                ? '炽焰炭晶不足：前往地牢击败精英或开启炭晶宝箱获取炭晶，即可开启旺火'
-                : isRushActive
-                  ? `旺火燃烧中！按 E 或点击大锅添炭续时（+${fmtCharcoalSec}s，无冷却）`
-                  : `按 E 或点击大锅消耗 1 块炽焰炭晶开启旺火（+${fmtCharcoalSec}s，烹煮速度 ×2）`;
-              return {
-                id: nearby.id,
-                kind: nearby.kind,
-                labelZh,
-                promptZh,
-                icon: '🔥',
-              };
-            }
-          }
-          return {
-            id: nearby.id,
-            kind: nearby.kind,
-            labelZh: nearby.labelZh,
-            promptZh: nearby.promptZh,
-            icon: nearby.icon,
-          };
-        })()
-      : null,
-    uiNotice: uiNotice ? { ...uiNotice } : null,
-    achievementToast: achievementToast ? { ...achievementToast } : null,
-    trophyToast: trophyToast ? { ...trophyToast } : null,
-    synergyToast: synergyToast ? { ...synergyToast } : null,
-    trophyFlashRatio: Math.max(0, Math.min(1, trophyFlashTimerSec / 0.9)),
-    layerBanner: layerBanner ? { ...layerBanner } : null,
-    onboardingHint: computeOnboardingHint({
-      saveData,
+    ...src,
+    keyBindings: { ...src.keyBindings },
+  };
+}
+
+function reuseSaveStatus(
+  prev: SavePersistenceStatus | null,
+  src: SavePersistenceStatus,
+): SavePersistenceStatus {
+  if (
+    prev !== null &&
+    prev.loadOutcome === src.loadOutcome &&
+    prev.readOnlyFutureVersion === src.readOnlyFutureVersion &&
+    prev.detectedFutureVersion === src.detectedFutureVersion &&
+    prev.writeFailureCount === src.writeFailureCount &&
+    prev.retryExhausted === src.retryExhausted &&
+    prev.lastWriteError === src.lastWriteError &&
+    prev.writeFailureNoticeSeq === src.writeFailureNoticeSeq
+  ) {
+    return prev;
+  }
+  return { ...src };
+}
+
+function reuseFeatureFlags(
+  prev: Readonly<FeatureFlags> | null,
+  src: Readonly<FeatureFlags>,
+): Readonly<FeatureFlags> {
+  if (prev !== null) {
+    let equal = true;
+    for (const key in src) {
+      const k = key as keyof FeatureFlags;
+      if (prev[k] !== src[k]) {
+        equal = false;
+        break;
+      }
+    }
+    if (equal) {
+      return prev;
+    }
+  }
+  return src;
+}
+
+function reuseBlessingList(
+  prev: readonly OfferedBlessing[] | null,
+  src: readonly OfferedBlessing[],
+): readonly OfferedBlessing[] {
+  if (prev !== null && prev.length === src.length) {
+    let equal = true;
+    for (let i = 0; i < src.length; i += 1) {
+      if (prev[i]!.id !== src[i]!.id || prev[i]!.rarity !== src[i]!.rarity) {
+        equal = false;
+        break;
+      }
+    }
+    if (equal) {
+      return prev;
+    }
+  }
+  return [...src];
+}
+
+function reuseActiveBossSnapshot(
+  prev: ActiveBossSnapshot | null,
+  enemies: readonly EnemyEntity[],
+): ActiveBossSnapshot | null {
+  let boss: EnemyEntity | undefined;
+  for (let i = 0; i < enemies.length; i += 1) {
+    if (enemies[i]!.isBoss) {
+      boss = enemies[i];
+      break;
+    }
+  }
+  if (!boss) return null;
+  const nameZh = boss.bossNameZh ?? '生态头领';
+  const hp = Math.max(0, Math.ceil(boss.hp));
+  const maxHp = boss.maxHp;
+  const telegraphing = boss.bossSkillPhase === 'telegraph';
+  const enraged = Boolean(boss.bossEnraged);
+  if (
+    prev !== null &&
+    prev.nameZh === nameZh &&
+    prev.hp === hp &&
+    prev.maxHp === maxHp &&
+    prev.telegraphing === telegraphing &&
+    prev.enraged === enraged
+  ) {
+    return prev;
+  }
+  return { nameZh, hp, maxHp, telegraphing, enraged };
+}
+
+function reuseDungeonRoomMapSnapshot(
+  prev: DungeonRoomMapSnapshot | null,
+  options: {
+    readonly layerRooms: ReadonlyMap<string, DungeonRoomRuntime>;
+    readonly currentRoomId: string;
+    readonly combatSystem: CombatSystem;
+    readonly runState: RunRuntimeState;
+    readonly layerKillTarget: number;
+    readonly doorsLocked: boolean;
+  },
+): DungeonRoomMapSnapshot {
+  const { layerRooms, currentRoomId, combatSystem, runState, layerKillTarget, doorsLocked } =
+    options;
+  if (
+    prev !== null &&
+    prev.currentRoomId === currentRoomId &&
+    prev.roomsExplored === runState.roomsExplored &&
+    prev.doorsLocked === doorsLocked &&
+    prev.rooms.length === layerRooms.size
+  ) {
+    let idx = 0;
+    let equal = true;
+    for (const room of layerRooms.values()) {
+      const prevRoom = prev.rooms[idx];
+      idx += 1;
+      if (!prevRoom) {
+        equal = false;
+        break;
+      }
+      const isCurrent = room.id === currentRoomId;
+      const enemiesLeft = isCurrent ? combatSystem.enemies.length : room.enemies.length;
+      let chestsLeft = 0;
+      const chests = isCurrent ? combatSystem.chests : room.chests;
+      for (let i = 0; i < chests.length; i += 1) {
+        if (!chests[i]!.opened) chestsLeft += 1;
+      }
+      let curiosLeft = 0;
+      const curios = isCurrent ? combatSystem.curios : room.curios;
+      for (let i = 0; i < curios.length; i += 1) {
+        if (!curios[i]!.opened) curiosLeft += 1;
+      }
+      const hasPortalOrBoss =
+        room.kind === 'hub' &&
+        (isCurrent
+          ? combatSystem.descentPortal !== null || runState.bossSpawned || runState.bigChestSpawned
+          : room.descentPortal !== null ||
+            (runState.layerIndex === 4 && runState.layerKills >= layerKillTarget));
+      const cleared =
+        room.sealed ||
+        (room.visited &&
+          room.kind !== 'hub' &&
+          enemiesLeft === 0 &&
+          chestsLeft === 0 &&
+          curiosLeft === 0);
+      if (
+        prevRoom.id !== room.id ||
+        prevRoom.gx !== room.gx ||
+        prevRoom.gy !== room.gy ||
+        prevRoom.kind !== room.kind ||
+        prevRoom.visited !== room.visited ||
+        prevRoom.current !== isCurrent ||
+        prevRoom.cleared !== cleared ||
+        prevRoom.sealed !== room.sealed ||
+        prevRoom.hasPortalOrBoss !== hasPortalOrBoss
+      ) {
+        equal = false;
+        break;
+      }
+    }
+    if (equal) {
+      return prev;
+    }
+  }
+  return buildDungeonRoomMapSnapshot(options);
+}
+
+function reuseUiNotice(
+  prev: UiNoticeSnapshot | null,
+  src: UiNoticeSnapshot | null,
+): UiNoticeSnapshot | null {
+  if (!src) return null;
+  if (prev !== null && prev.id === src.id && prev.text === src.text) {
+    return prev;
+  }
+  return { ...src };
+}
+
+function reuseAchievementToast(
+  prev: AchievementToastSnapshot | null,
+  src: AchievementToastSnapshot | null,
+): AchievementToastSnapshot | null {
+  if (!src) return null;
+  if (
+    prev !== null &&
+    prev.id === src.id &&
+    prev.achievementId === src.achievementId &&
+    prev.name === src.name &&
+    prev.nameZh === src.nameZh
+  ) {
+    return prev;
+  }
+  return { ...src };
+}
+
+function reuseTrophyToast(
+  prev: TrophyToastSnapshot | null,
+  src: TrophyToastSnapshot | null,
+): TrophyToastSnapshot | null {
+  if (!src) return null;
+  if (
+    prev !== null &&
+    prev.id === src.id &&
+    prev.trophyId === src.trophyId &&
+    prev.nameZh === src.nameZh &&
+    prev.sourceNameZh === src.sourceNameZh &&
+    prev.isBoss === src.isBoss &&
+    prev.isNew === src.isNew &&
+    prev.biomeSetCompletedNameZh === src.biomeSetCompletedNameZh &&
+    prev.kind === src.kind &&
+    prev.weaponId === src.weaponId
+  ) {
+    return prev;
+  }
+  return { ...src };
+}
+
+function reuseSynergyToast(
+  prev: SynergyToastSnapshot | null,
+  src: SynergyToastSnapshot | null,
+): SynergyToastSnapshot | null {
+  if (!src) return null;
+  if (
+    prev !== null &&
+    prev.id === src.id &&
+    prev.synergyId === src.synergyId &&
+    prev.nameZh === src.nameZh &&
+    prev.icon === src.icon &&
+    prev.pair[0] === src.pair[0] &&
+    prev.pair[1] === src.pair[1] &&
+    prev.shortDescZh === src.shortDescZh &&
+    prev.accentColor === src.accentColor
+  ) {
+    return prev;
+  }
+  return { ...src };
+}
+
+function reuseActiveWeaponMasteryBonus(
+  prev: WeaponActiveMasteryBonus | null,
+  next: WeaponActiveMasteryBonus,
+): WeaponActiveMasteryBonus {
+  if (
+    prev !== null &&
+    prev.weaponId === next.weaponId &&
+    prev.stars === next.stars &&
+    prev.damageBonusPct === next.damageBonusPct &&
+    prev.rangeBonusPx === next.rangeBonusPx &&
+    prev.arcBonusDeg === next.arcBonusDeg
+  ) {
+    return prev;
+  }
+  return next;
+}
+
+function reuseDamageBreakdown(
+  prev: RunDamageBreakdown | null,
+  next: RunDamageBreakdown,
+): RunDamageBreakdown {
+  if (
+    prev !== null &&
+    prev.basic === next.basic &&
+    prev.signature === next.signature &&
+    prev.blessing === next.blessing &&
+    prev.other === next.other &&
+    prev.total === next.total
+  ) {
+    return prev;
+  }
+  return next;
+}
+
+function reuseSignatureCooldowns(
+  prev: Readonly<Record<SignatureSkillId, number>> | null,
+  next: Readonly<Record<SignatureSkillId, number>>,
+): Readonly<Record<SignatureSkillId, number>> {
+  if (
+    prev !== null &&
+    prev.chain_lightning === next.chain_lightning &&
+    prev.rolling_pin === next.rolling_pin &&
+    prev.schnitzel_hammer === next.schnitzel_hammer &&
+    prev.spinning_spatulas === next.spinning_spatulas
+  ) {
+    return prev;
+  }
+  return next;
+}
+
+/**
+ * Stateful structural-sharing assembler for hot/cold layered snapshots.
+ * Guarantees zero redundant collection clones on 20Hz dungeon ticks and preserves
+ * stable object references for React 19 `useSyncExternalStore` selectors.
+ */
+export class SnapshotCache {
+  // Cold collection & object caches
+  private prevArena: ArenaSnapshot | null = null;
+  private prevUiNotice: UiNoticeSnapshot | null = null;
+  private prevAchievementToast: AchievementToastSnapshot | null = null;
+  private prevTrophyToast: TrophyToastSnapshot | null = null;
+  private prevSynergyToast: SynergyToastSnapshot | null = null;
+  private prevLayerBanner: UiNoticeSnapshot | null = null;
+  private prevCurrencies: Readonly<Record<CurrencyType, number>> | null = null;
+  private prevInventory: Readonly<Record<string, number>> | null = null;
+  private prevCookedDishes: Readonly<Record<string, number>> | null = null;
+  private prevUnlockedBiomes: readonly BiomeId[] | null = null;
+  private prevClearedBiomes: readonly BiomeId[] | null = null;
+  private prevSpicyClearedBiomes: readonly BiomeId[] | null = null;
+  private prevUnlockedRecipes: readonly string[] | null = null;
+  private prevUnlockedSignatureSkills: readonly SignatureSkillId[] | null = null;
+  private prevSkillLevels: Readonly<Record<string, number>> | null = null;
+  private prevUnlockedWeapons: readonly WeaponId[] | null = null;
+  private prevPendingWeaponUnlocks: readonly WeaponId[] | null = null;
+  private prevActiveQuests: readonly ActiveQuestState[] | null = null;
+  private prevUnlockedAchievements: readonly AchievementId[] | null = null;
+  private prevEnemyKillCounts: Readonly<Record<string, number>> | null = null;
+  private prevBossKillCounts: Readonly<Record<string, number>> | null = null;
+  private prevBiomeBestRecords: Readonly<Partial<Record<BiomeId, BiomeBestRecord>>> | null = null;
+  private prevCollectedTrophies: Readonly<Record<string, number>> | null = null;
+  private prevTrophyPityCounts: Readonly<Record<string, number>> | null = null;
+  private prevRecipeCookCounts: Readonly<Record<string, number>> | null = null;
+  private prevWeaponKillCounts: Readonly<Record<string, number>> | null = null;
+  private prevActiveWeaponMasteryBonus: WeaponActiveMasteryBonus | null = null;
+  private prevWeaponRefinementMaterials: Readonly<Record<string, number>> | null = null;
+  private prevWeaponRefinementPityCounts: Readonly<Record<string, number>> | null = null;
+  private prevRefinedWeapons: Readonly<Record<string, number>> | null = null;
+  private prevSettings: Readonly<SaveSettings> | null = null;
+  private prevSaveStatus: SavePersistenceStatus | null = null;
+  private prevFeatureFlags: Readonly<FeatureFlags> | null = null;
+
+  // Hot sub-slice caches
+  private prevPlayer: PlayerSnapshot | null = null;
+  private prevCamera: CameraSnapshot | null = null;
+  private prevNearbyInteractable: NearbyInteractableSnapshot | null = null;
+  private prevRunCollectedIngredients: Readonly<Record<string, number>> | null = null;
+  private prevRunUnlockedRecipeIds: readonly string[] | null = null;
+  private prevRunDamageBreakdown: RunDamageBreakdown | null = null;
+  private prevRunSignatureCooldowns: Readonly<Record<SignatureSkillId, number>> | null = null;
+  private prevRunPendingBlessingChoices: readonly OfferedBlessing[] | null = null;
+  private prevRunActiveBlessings: readonly OfferedBlessing[] | null = null;
+  private prevRunActiveSynergyIds: readonly BlessingSynergyId[] | null = null;
+  private prevRunActiveBoss: ActiveBossSnapshot | null = null;
+  private prevRunRoomMap: DungeonRoomMapSnapshot | null = null;
+  private prevRun: RunLiveSnapshot | null = null;
+  private prevCooking: CookingStationSnapshot | null = null;
+  private prevDiagnostics: EngineDiagnosticsSnapshot | null = null;
+
+  // Layered root caches
+  private prevCold: ColdGameSnapshot | null = null;
+  private prevHot: HotGameSnapshot | null = null;
+  private prevFull: ReadonlyGameSnapshot | null = null;
+  private prevLayered: LayeredGameSnapshot | null = null;
+
+  build(ctx: SnapshotBuildContext): LayeredGameSnapshot {
+    const {
       scene,
-      isTouchDevice: input.isTouchDevice(),
-      cachedTotalCookedDishes,
-    }),
-    currencies: { ...saveData.currencies },
-    inventory: { ...saveData.inventory },
-    cookedDishes: mergedCookedDishes,
-    unlockedBiomes: [...saveData.unlockedBiomes],
-    clearedBiomes: [...saveData.clearedBiomes],
-    preferredDifficulty: resolveDungeonDifficulty(saveData.preferredDifficulty),
-    spicyClearedBiomes: [...saveData.spicyClearedBiomes],
-    unlockedRecipes: [...saveData.unlockedRecipes],
-    unlockedSignatureSkills: [...effectiveStats.unlockedSignatureSkills],
-    skillLevels: { ...saveData.skillLevels },
-    lateTierUnlocked,
-    endgameTierUnlocked,
-    equippedWeaponId: saveData.equippedWeaponId,
-    unlockedWeapons: [...saveData.unlockedWeapons],
-    pendingWeaponUnlocks: [...saveData.pendingWeaponUnlocks],
-    activeWeaponUnlockId,
-    activeQuests: saveData.activeQuests.map((q) => ({ ...q })),
-    claimableQuestCount: progressionSystem.countClaimable(saveData.activeQuests),
-    affordableSkillCount:
-      ctx.cachedAffordableSkillCount ??
-      countAffordableSkills(
-        saveData.skillLevels,
-        saveData.currencies,
-        lateTierUnlocked,
-        endgameTierUnlocked,
-      ),
-    hasExistingSaveProgress,
-    totalRunsCompleted: saveData.totalRunsCompleted,
-    businessDay: Math.max(1, saveData.businessDay),
-    unlockedAchievements: [...saveData.unlockedAchievements],
-    enemyKillCounts: { ...saveData.enemyKillCounts },
-    bossKillCounts: { ...saveData.bossKillCounts },
-    biomeBestRecords: { ...saveData.biomeBestRecords },
-    collectedTrophies: { ...saveData.collectedTrophies },
-    trophyPityCounts: { ...saveData.trophyPityCounts },
-    trophyBonuses:
-      ctx.cachedTrophyBonuses ?? computeTrophyBonuses(Object.keys(saveData.collectedTrophies)),
-    recipeCookCounts: { ...saveData.recipeCookCounts },
-    weaponKillCounts: { ...saveData.weaponKillCounts },
-    weaponMasteryBonuses:
-      ctx.cachedWeaponMasteryBonuses ?? computeWeaponMasteryBonuses(saveData.weaponKillCounts),
-    activeWeaponMasteryBonus: getWeaponActiveMasteryBonus(
-      saveData.equippedWeaponId,
-      saveData.weaponKillCounts[saveData.equippedWeaponId] ?? 0,
-    ),
-    weaponRefinementMaterials: { ...saveData.weaponRefinementMaterials },
-    weaponRefinementPityCounts: { ...saveData.weaponRefinementPityCounts },
-    refinedWeapons: { ...saveData.refinedWeapons },
-    dailyFeaturedWeaponId: getDailyFeaturedWeaponId(
-      Math.max(1, saveData.businessDay),
-      saveData.unlockedWeapons,
-    ),
-    dailyFeaturedWeaponClaimed:
-      saveData.dailyFeaturedWeaponClaimedDay === Math.max(1, saveData.businessDay),
-    dailyFeaturedWeaponPrompted:
-      saveData.dailyFeaturedWeaponPromptedDay === Math.max(1, saveData.businessDay),
-    dailyFeaturedWeaponPromptDisabled: saveData.dailyFeaturedWeaponPromptDisabled,
-    controlMode: saveData.settings.controlMode,
-    autoAttack: saveData.settings.autoAttack,
-    lastInputKind: input.getLastInputKind(),
-    gamepadConnected: input.isGamepadConnected(),
-    gamepadLayout: input.getGamepadLayout(),
-    gamepadName: input.getGamepadName(),
-    muted: saveData.settings.muted,
-    bgmEnabled: saveData.settings.bgmEnabled,
-    bgmVolume: saveData.settings.bgmVolume,
-    sfxVolume: saveData.settings.sfxVolume,
-    softCombatSfx: saveData.settings.softCombatSfx,
-    locale: saveData.settings.locale,
-    settings: {
-      ...saveData.settings,
-      keyBindings: { ...saveData.settings.keyBindings },
-    },
-    saveStatus: { ...ctx.saveStatus },
-    run: {
-      active: runState.active,
-      biomeId: runState.biomeId,
-      difficulty: runState.difficulty,
-      layerIndex: runState.layerIndex,
-      timeRemainingSec: Math.max(0, runState.timeRemainingSec),
-      durationSec: runState.durationSec,
-      playerHp: Math.ceil(hp.current),
-      playerMaxHp: hp.max,
-      enemiesDefeated: runState.enemiesDefeated,
-      elitesDefeated: runState.elitesDefeated,
-      layerKills: runState.layerKills,
+      activeModal,
+      saveData,
+      effectiveStats,
+      cachedBlessingMods,
+      runState,
+      activeLayout,
+      layerRooms,
+      currentRoomId,
+      areRoomDoorsLocked,
       layerKillTarget,
-      layerPortalOpen:
-        combatSystem.descentPortal !== null ||
-        (layerRooms.get('hub')?.descentPortal ?? null) !== null,
-      bossDefeated: runState.bossDefeated,
-      bigChestSpawned: runState.bigChestSpawned,
-      bigChestOpened: runState.bigChestOpened,
-      remainingEnemies: combatSystem.enemies.length,
-      greenGemsCollected: runState.greenGemsCollected,
-      spiceBagsCollected: runState.spiceBagsCollected,
-      emberCharcoalGained: runState.emberCharcoalGained,
-      collectedIngredients: { ...runState.collectedIngredients },
-      unlockedRecipeIds: [...runState.unlockedRecipeIds],
-      damageBreakdown: combatSystem.getDamageBreakdown(),
-      signatureCooldowns: combatSystem.getSignatureCooldownRatios(
-        effectiveStats.unlockedSignatureSkills,
-        effectiveStats.signatureCooldownMult * cachedBlessingMods.sigCdMult,
-        effectiveStats.rollingTurboLevel,
-      ),
-      adrenalineRemainingSec: combatSystem.getAdrenalineRemainingSec(),
-      comboCount: combatSystem.getComboCount(),
-      feverRemainingSec: combatSystem.getFeverRemainingSec(),
       layerDamageMult,
-      pendingBlessingChoices: [...runState.pendingBlessingChoices],
-      activeBlessings: [...runState.activeBlessings],
-      activeSynergyIds: [...cachedBlessingMods.activeSynergyIds],
-      shieldCharges: runState.shieldCharges,
-      activeBoss: buildActiveBossSnapshot(combatSystem.enemies),
-      roomMap: buildDungeonRoomMapSnapshot({
-        layerRooms,
-        currentRoomId,
-        combatSystem,
-        runState,
-        layerKillTarget,
-        doorsLocked: areRoomDoorsLocked,
-      }),
-      featuredWeaponBonusActive: runState.featuredWeaponBonusActive,
-    },
-    lastRunSummary,
-    cooking: {
-      activeRecipeId: saveData.selectedRecipeId,
+      lastRunSummary,
+      movementSystem,
+      combatSystem,
+      cookingSystem,
+      progressionSystem,
+      renderer,
+      input,
+      eventBus,
+      uiNotice,
+      achievementToast,
+      trophyToast,
+      synergyToast,
+      trophyFlashTimerSec,
+      playerHurtSeq,
+      playerDamageVignetteTimerSec,
+      activeWeaponUnlockId,
+      criticCelebrateTimerSec,
+      layerBanner,
       featuredRecipeId,
-      cookingRecipeId: activeCook?.recipeId ?? null,
-      isCooking: activeCook !== null,
-      progressRatio: cookingSystem.getProgressRatio(),
-      canAffordActiveRecipe: cachedCanAffordActive,
-      hasAlternativeCookableRecipe: cachedHasAlternativeCookable,
-      totalCookedDishes: cachedTotalCookedDishes,
-      potDishCount: totalPotDishes,
-      carriedDishCount: totalCarriedDishes,
-      seasoningBags: saveData.seasoningBags,
-      seasonedDishCount: clampedSeasoned,
-      seasoningUnlocked: effectiveStats.seasoningUnlocked,
-      goblinCookCount: effectiveStats.goblinCookCount,
-      goblinServerCount: effectiveStats.goblinServerCount,
-      queuedCustomers: cookingSystem.getCustomers().length,
-      hasVipCustomer: cookingSystem.hasVipCustomer(),
-      rushUnlocked: isKitchenRushUnlocked(saveData.skillLevels),
-      emberCharcoal: saveData.emberCharcoal,
-      charcoalRushDurationSec: getCharcoalRushDurationSec(effectiveStats.harvestRushLevel),
-      rushDisplayMaxSec: Math.max(0, Number(ctx.rushDisplayMaxSec.toFixed(2))),
-      rushStokeNonce: ctx.rushStokeNonce,
-      harvestRushReady: isKitchenRushUnlocked(saveData.skillLevels) && saveData.emberCharcoal >= 1,
-      harvestRushRemainingSec: Math.max(0, Number(ctx.harvestRushRemainingSec.toFixed(2))),
-      pressureLidActive: ctx.pressureLidActive,
-    },
-    featureFlags: getFeatureFlags(),
-    diagnostics: {
+      cachedCanAffordActive,
+      cachedHasAlternativeCookable,
+      cachedTotalCookedDishes,
+      lateTierUnlocked,
+      endgameTierUnlocked,
+      moveSpeedMult,
       fps,
       timeScale,
       paused,
@@ -639,27 +957,789 @@ export function buildGameSnapshot(ctx: SnapshotBuildContext): ReadonlyGameSnapsh
       godMode,
       oneHitKill,
       timerFrozen,
-      damageMult: damageDebugMult,
-      dropRateMult: dropRateDebugMult,
-      entityCount:
-        1 +
-        combatSystem.enemies.length +
-        combatSystem.lootDrops.length +
-        combatSystem.chests.length +
-        combatSystem.scrolls.length +
-        combatSystem.traps.length +
-        combatSystem.enemyProjectiles.length +
-        (scene === 'kitchen' ? cookingSystem.getCustomers().length : 0),
-      enemyCount: combatSystem.enemies.length,
-      lootDropCount: combatSystem.lootDrops.length,
-      chestCount: combatSystem.chests.filter((c) => !c.opened).length,
-      scrollCount: combatSystem.scrolls.length,
-      trapCount: combatSystem.traps.length,
-      projectileCount: combatSystem.enemyProjectiles.length,
-      particleCount: renderer.effects.activeParticleCount,
-      runListenerCount: eventBus.listenerCount(undefined, 'run'),
+      damageDebugMult,
+      dropRateDebugMult,
       runResetCount,
       dataValidation,
-    },
-  };
+    } = ctx;
+
+    // --- 1. Assemble COLD slice with zero-allocation structural reuse ---
+    const arena: ArenaSnapshot =
+      this.prevArena !== null &&
+      this.prevArena.width === activeLayout.width &&
+      this.prevArena.height === activeLayout.height &&
+      this.prevArena.wallThickness === activeLayout.wallThickness &&
+      this.prevArena.titleZh === activeLayout.titleZh
+        ? this.prevArena
+        : {
+            width: activeLayout.width,
+            height: activeLayout.height,
+            wallThickness: activeLayout.wallThickness,
+            titleZh: activeLayout.titleZh,
+          };
+    this.prevArena = arena;
+
+    const nextUiNotice = reuseUiNotice(this.prevUiNotice, uiNotice);
+    this.prevUiNotice = nextUiNotice;
+    const nextAchievementToast = reuseAchievementToast(this.prevAchievementToast, achievementToast);
+    this.prevAchievementToast = nextAchievementToast;
+    const nextTrophyToast = reuseTrophyToast(this.prevTrophyToast, trophyToast);
+    this.prevTrophyToast = nextTrophyToast;
+    const nextSynergyToast = reuseSynergyToast(this.prevSynergyToast, synergyToast);
+    this.prevSynergyToast = nextSynergyToast;
+    const nextLayerBanner = reuseUiNotice(this.prevLayerBanner, layerBanner);
+    this.prevLayerBanner = nextLayerBanner;
+
+    const currencies = reuseNumberRecord(this.prevCurrencies, saveData.currencies);
+    this.prevCurrencies = currencies;
+    const inventory = reuseNumberRecord(this.prevInventory, saveData.inventory);
+    this.prevInventory = inventory;
+    const cookedDishes = reuseMergedCookedDishes(
+      this.prevCookedDishes,
+      saveData.cookedDishes,
+      saveData.carriedDishes,
+    );
+    this.prevCookedDishes = cookedDishes;
+
+    const unlockedBiomes = reuseStringArray(this.prevUnlockedBiomes, saveData.unlockedBiomes);
+    this.prevUnlockedBiomes = unlockedBiomes;
+    const clearedBiomes = reuseStringArray(this.prevClearedBiomes, saveData.clearedBiomes);
+    this.prevClearedBiomes = clearedBiomes;
+    const preferredDifficulty = resolveDungeonDifficulty(saveData.preferredDifficulty);
+    const spicyClearedBiomes = reuseStringArray(
+      this.prevSpicyClearedBiomes,
+      saveData.spicyClearedBiomes,
+    );
+    this.prevSpicyClearedBiomes = spicyClearedBiomes;
+    const unlockedRecipes = reuseStringArray(this.prevUnlockedRecipes, saveData.unlockedRecipes);
+    this.prevUnlockedRecipes = unlockedRecipes;
+    const unlockedSignatureSkills = reuseStringArray(
+      this.prevUnlockedSignatureSkills,
+      effectiveStats.unlockedSignatureSkills,
+    );
+    this.prevUnlockedSignatureSkills = unlockedSignatureSkills;
+    const skillLevels = reuseNumberRecord(this.prevSkillLevels, saveData.skillLevels);
+    this.prevSkillLevels = skillLevels;
+
+    const unlockedWeapons = reuseStringArray(this.prevUnlockedWeapons, saveData.unlockedWeapons);
+    this.prevUnlockedWeapons = unlockedWeapons;
+    const pendingWeaponUnlocks = reuseStringArray(
+      this.prevPendingWeaponUnlocks,
+      saveData.pendingWeaponUnlocks,
+    );
+    this.prevPendingWeaponUnlocks = pendingWeaponUnlocks;
+
+    const activeQuests = reuseActiveQuests(this.prevActiveQuests, saveData.activeQuests);
+    this.prevActiveQuests = activeQuests;
+    const claimableQuestCount = progressionSystem.countClaimable(saveData.activeQuests);
+    const affordableSkillCount =
+      ctx.cachedAffordableSkillCount ??
+      countAffordableSkills(
+        saveData.skillLevels,
+        saveData.currencies,
+        lateTierUnlocked,
+        endgameTierUnlocked,
+      );
+
+    let hasPositiveInv = false;
+    for (const key in saveData.inventory) {
+      if ((saveData.inventory[key] ?? 0) > 0) {
+        hasPositiveInv = true;
+        break;
+      }
+    }
+    let hasPurchasedSkill = false;
+    for (const key in saveData.skillLevels) {
+      if ((saveData.skillLevels[key] ?? 0) > 0) {
+        hasPurchasedSkill = true;
+        break;
+      }
+    }
+    const hasExistingSaveProgress =
+      saveData.totalRunsCompleted > 0 ||
+      saveData.currencies.gold > 0 ||
+      saveData.currencies.greenGems > 0 ||
+      saveData.currencies.redGems > 0 ||
+      hasPositiveInv ||
+      cachedTotalCookedDishes > 0 ||
+      hasPurchasedSkill;
+
+    const businessDay = Math.max(1, saveData.businessDay);
+    const unlockedAchievements = reuseStringArray(
+      this.prevUnlockedAchievements,
+      saveData.unlockedAchievements,
+    );
+    this.prevUnlockedAchievements = unlockedAchievements;
+    const enemyKillCounts = reuseNumberRecord(this.prevEnemyKillCounts, saveData.enemyKillCounts);
+    this.prevEnemyKillCounts = enemyKillCounts;
+    const bossKillCounts = reuseNumberRecord(this.prevBossKillCounts, saveData.bossKillCounts);
+    this.prevBossKillCounts = bossKillCounts;
+    const biomeBestRecords = reuseBiomeBestRecords(
+      this.prevBiomeBestRecords,
+      saveData.biomeBestRecords,
+    );
+    this.prevBiomeBestRecords = biomeBestRecords;
+    const collectedTrophies = reuseNumberRecord(
+      this.prevCollectedTrophies,
+      saveData.collectedTrophies,
+    );
+    this.prevCollectedTrophies = collectedTrophies;
+    const trophyPityCounts = reuseNumberRecord(
+      this.prevTrophyPityCounts,
+      saveData.trophyPityCounts,
+    );
+    this.prevTrophyPityCounts = trophyPityCounts;
+    const trophyBonuses =
+      ctx.cachedTrophyBonuses ?? computeTrophyBonuses(Object.keys(saveData.collectedTrophies));
+    const recipeCookCounts = reuseNumberRecord(
+      this.prevRecipeCookCounts,
+      saveData.recipeCookCounts,
+    );
+    this.prevRecipeCookCounts = recipeCookCounts;
+    const weaponKillCounts = reuseNumberRecord(
+      this.prevWeaponKillCounts,
+      saveData.weaponKillCounts,
+    );
+    this.prevWeaponKillCounts = weaponKillCounts;
+    const weaponMasteryBonuses =
+      ctx.cachedWeaponMasteryBonuses ?? computeWeaponMasteryBonuses(saveData.weaponKillCounts);
+    const activeWeaponMasteryBonus = reuseActiveWeaponMasteryBonus(
+      this.prevActiveWeaponMasteryBonus,
+      getWeaponActiveMasteryBonus(
+        saveData.equippedWeaponId,
+        saveData.weaponKillCounts[saveData.equippedWeaponId] ?? 0,
+      ),
+    );
+    this.prevActiveWeaponMasteryBonus = activeWeaponMasteryBonus;
+
+    const weaponRefinementMaterials = reuseNumberRecord(
+      this.prevWeaponRefinementMaterials,
+      saveData.weaponRefinementMaterials,
+    );
+    this.prevWeaponRefinementMaterials = weaponRefinementMaterials;
+    const weaponRefinementPityCounts = reuseNumberRecord(
+      this.prevWeaponRefinementPityCounts,
+      saveData.weaponRefinementPityCounts,
+    );
+    this.prevWeaponRefinementPityCounts = weaponRefinementPityCounts;
+    const refinedWeapons = reuseNumberRecord(this.prevRefinedWeapons, saveData.refinedWeapons);
+    this.prevRefinedWeapons = refinedWeapons;
+
+    const dailyFeaturedWeaponId = getDailyFeaturedWeaponId(businessDay, saveData.unlockedWeapons);
+    const dailyFeaturedWeaponClaimed = saveData.dailyFeaturedWeaponClaimedDay === businessDay;
+    const dailyFeaturedWeaponPrompted = saveData.dailyFeaturedWeaponPromptedDay === businessDay;
+    const dailyFeaturedWeaponPromptDisabled = saveData.dailyFeaturedWeaponPromptDisabled;
+
+    const lastInputKind = input.getLastInputKind();
+    const gamepadConnected = input.isGamepadConnected();
+    const gamepadLayout = input.getGamepadLayout();
+    const gamepadName = input.getGamepadName();
+
+    const settings = reuseSettings(this.prevSettings, saveData.settings);
+    this.prevSettings = settings;
+    const saveStatus = reuseSaveStatus(this.prevSaveStatus, ctx.saveStatus);
+    this.prevSaveStatus = saveStatus;
+    const featureFlags = reuseFeatureFlags(this.prevFeatureFlags, getFeatureFlags());
+    this.prevFeatureFlags = featureFlags;
+
+    const reunionFeast = ctx.cachedReunionFeast ?? buildReunionFeastSnapshot(saveData);
+    const gourmetCritic =
+      ctx.cachedGourmetCritic ??
+      buildGourmetCriticSnapshot(saveData, effectiveStats.dishPriceMult, criticCelebrateTimerSec);
+    const onboardingHint = computeOnboardingHint({
+      saveData,
+      scene,
+      isTouchDevice: input.isTouchDevice(),
+      cachedTotalCookedDishes,
+    });
+
+    const prevC = this.prevCold;
+    const cold: ColdGameSnapshot =
+      prevC !== null &&
+      prevC.scene === scene &&
+      prevC.activeModal === activeModal &&
+      prevC.selectedBiomeId === saveData.selectedBiomeId &&
+      prevC.introSeen === saveData.introSeen &&
+      prevC.endingSeen === saveData.endingSeen &&
+      prevC.reunionFeast === reunionFeast &&
+      prevC.gourmetCritic === gourmetCritic &&
+      prevC.effectiveStats === effectiveStats &&
+      prevC.arena === arena &&
+      prevC.uiNotice === nextUiNotice &&
+      prevC.achievementToast === nextAchievementToast &&
+      prevC.trophyToast === nextTrophyToast &&
+      prevC.synergyToast === nextSynergyToast &&
+      prevC.layerBanner === nextLayerBanner &&
+      prevC.onboardingHint === onboardingHint &&
+      prevC.currencies === currencies &&
+      prevC.inventory === inventory &&
+      prevC.cookedDishes === cookedDishes &&
+      prevC.unlockedBiomes === unlockedBiomes &&
+      prevC.clearedBiomes === clearedBiomes &&
+      prevC.preferredDifficulty === preferredDifficulty &&
+      prevC.spicyClearedBiomes === spicyClearedBiomes &&
+      prevC.unlockedRecipes === unlockedRecipes &&
+      prevC.unlockedSignatureSkills === unlockedSignatureSkills &&
+      prevC.skillLevels === skillLevels &&
+      prevC.lateTierUnlocked === lateTierUnlocked &&
+      prevC.endgameTierUnlocked === endgameTierUnlocked &&
+      prevC.equippedWeaponId === saveData.equippedWeaponId &&
+      prevC.unlockedWeapons === unlockedWeapons &&
+      prevC.pendingWeaponUnlocks === pendingWeaponUnlocks &&
+      prevC.activeWeaponUnlockId === activeWeaponUnlockId &&
+      prevC.affordableSkillCount === affordableSkillCount &&
+      prevC.activeQuests === activeQuests &&
+      prevC.claimableQuestCount === claimableQuestCount &&
+      prevC.hasExistingSaveProgress === hasExistingSaveProgress &&
+      prevC.totalRunsCompleted === saveData.totalRunsCompleted &&
+      prevC.businessDay === businessDay &&
+      prevC.unlockedAchievements === unlockedAchievements &&
+      prevC.enemyKillCounts === enemyKillCounts &&
+      prevC.bossKillCounts === bossKillCounts &&
+      prevC.biomeBestRecords === biomeBestRecords &&
+      prevC.collectedTrophies === collectedTrophies &&
+      prevC.trophyPityCounts === trophyPityCounts &&
+      prevC.trophyBonuses === trophyBonuses &&
+      prevC.recipeCookCounts === recipeCookCounts &&
+      prevC.weaponKillCounts === weaponKillCounts &&
+      prevC.weaponMasteryBonuses === weaponMasteryBonuses &&
+      prevC.activeWeaponMasteryBonus === activeWeaponMasteryBonus &&
+      prevC.weaponRefinementMaterials === weaponRefinementMaterials &&
+      prevC.weaponRefinementPityCounts === weaponRefinementPityCounts &&
+      prevC.refinedWeapons === refinedWeapons &&
+      prevC.dailyFeaturedWeaponId === dailyFeaturedWeaponId &&
+      prevC.dailyFeaturedWeaponClaimed === dailyFeaturedWeaponClaimed &&
+      prevC.dailyFeaturedWeaponPrompted === dailyFeaturedWeaponPrompted &&
+      prevC.dailyFeaturedWeaponPromptDisabled === dailyFeaturedWeaponPromptDisabled &&
+      prevC.controlMode === saveData.settings.controlMode &&
+      prevC.autoAttack === saveData.settings.autoAttack &&
+      prevC.lastInputKind === lastInputKind &&
+      prevC.gamepadConnected === gamepadConnected &&
+      prevC.gamepadLayout === gamepadLayout &&
+      prevC.gamepadName === gamepadName &&
+      prevC.muted === saveData.settings.muted &&
+      prevC.bgmEnabled === saveData.settings.bgmEnabled &&
+      prevC.bgmVolume === saveData.settings.bgmVolume &&
+      prevC.sfxVolume === saveData.settings.sfxVolume &&
+      prevC.softCombatSfx === saveData.settings.softCombatSfx &&
+      prevC.locale === saveData.settings.locale &&
+      prevC.settings === settings &&
+      prevC.saveStatus === saveStatus &&
+      prevC.lastRunSummary === lastRunSummary &&
+      prevC.featureFlags === featureFlags
+        ? prevC
+        : {
+            scene,
+            activeModal,
+            selectedBiomeId: saveData.selectedBiomeId,
+            introSeen: saveData.introSeen,
+            endingSeen: saveData.endingSeen,
+            reunionFeast,
+            gourmetCritic,
+            effectiveStats,
+            arena,
+            uiNotice: nextUiNotice,
+            achievementToast: nextAchievementToast,
+            trophyToast: nextTrophyToast,
+            synergyToast: nextSynergyToast,
+            layerBanner: nextLayerBanner,
+            onboardingHint,
+            currencies,
+            inventory,
+            cookedDishes,
+            unlockedBiomes,
+            clearedBiomes,
+            preferredDifficulty,
+            spicyClearedBiomes,
+            unlockedRecipes,
+            unlockedSignatureSkills,
+            skillLevels,
+            lateTierUnlocked,
+            endgameTierUnlocked,
+            equippedWeaponId: saveData.equippedWeaponId,
+            unlockedWeapons,
+            pendingWeaponUnlocks,
+            activeWeaponUnlockId,
+            affordableSkillCount,
+            activeQuests,
+            claimableQuestCount,
+            hasExistingSaveProgress,
+            totalRunsCompleted: saveData.totalRunsCompleted,
+            businessDay,
+            unlockedAchievements,
+            enemyKillCounts,
+            bossKillCounts,
+            biomeBestRecords,
+            collectedTrophies,
+            trophyPityCounts,
+            trophyBonuses,
+            recipeCookCounts,
+            weaponKillCounts,
+            weaponMasteryBonuses,
+            activeWeaponMasteryBonus,
+            weaponRefinementMaterials,
+            weaponRefinementPityCounts,
+            refinedWeapons,
+            dailyFeaturedWeaponId,
+            dailyFeaturedWeaponClaimed,
+            dailyFeaturedWeaponPrompted,
+            dailyFeaturedWeaponPromptDisabled,
+            controlMode: saveData.settings.controlMode,
+            autoAttack: saveData.settings.autoAttack,
+            lastInputKind,
+            gamepadConnected,
+            gamepadLayout,
+            gamepadName,
+            muted: saveData.settings.muted,
+            bgmEnabled: saveData.settings.bgmEnabled,
+            bgmVolume: saveData.settings.bgmVolume,
+            sfxVolume: saveData.settings.sfxVolume,
+            softCombatSfx: saveData.settings.softCombatSfx,
+            locale: saveData.settings.locale,
+            settings,
+            saveStatus,
+            lastRunSummary,
+            featureFlags,
+          };
+    this.prevCold = cold;
+
+    // --- 2. Assemble HOT slice with granular sub-slice structural reuse ---
+    const rawPlayer = movementSystem.getPlayerState();
+    const nearby = movementSystem.getNearbyInteractable();
+    const hp = combatSystem.playerHealth;
+    const combat = combatSystem.playerCombat;
+    const activeCook = cookingSystem.getActiveCook();
+
+    const px = Math.round(rawPlayer.x * 10) / 10;
+    const py = Math.round(rawPlayer.y * 10) / 10;
+    const pvx = Math.round(rawPlayer.vx);
+    const pvy = Math.round(rawPlayer.vy);
+    const php = Math.ceil(hp.current);
+    const aimDeg = Math.round(((rawPlayer.aimAngleRad * 180) / Math.PI + 360) % 360);
+    const cooldownRatio =
+      combat.attackCooldownSec > 0
+        ? Math.max(0, Math.min(1, combat.cooldownRemainingSec / combat.attackCooldownSec))
+        : 0;
+    const damageVignetteRatio =
+      scene === 'dungeon' && saveData.settings.hitFlashEnabled && PLAYER_DAMAGE_VIGNETTE_SEC > 0
+        ? Math.max(0, Math.min(1, playerDamageVignetteTimerSec / PLAYER_DAMAGE_VIGNETTE_SEC))
+        : 0;
+
+    const prevP = this.prevPlayer;
+    const player: PlayerSnapshot =
+      prevP !== null &&
+      prevP.x === px &&
+      prevP.y === py &&
+      prevP.vx === pvx &&
+      prevP.vy === pvy &&
+      prevP.radius === rawPlayer.radius &&
+      prevP.hp === php &&
+      prevP.maxHp === hp.max &&
+      prevP.attackCooldownRatio === cooldownRatio &&
+      prevP.aimAngleRad === rawPlayer.aimAngleRad &&
+      prevP.aimAngleDeg === aimDeg &&
+      prevP.isMoving === rawPlayer.isMoving &&
+      prevP.moveSpeedMult === moveSpeedMult &&
+      prevP.hurtSeq === playerHurtSeq &&
+      prevP.damageVignetteRatio === damageVignetteRatio
+        ? prevP
+        : {
+            x: px,
+            y: py,
+            vx: pvx,
+            vy: pvy,
+            radius: rawPlayer.radius,
+            hp: php,
+            maxHp: hp.max,
+            attackCooldownRatio: cooldownRatio,
+            aimAngleRad: rawPlayer.aimAngleRad,
+            aimAngleDeg: aimDeg,
+            isMoving: rawPlayer.isMoving,
+            moveSpeedMult,
+            hurtSeq: playerHurtSeq,
+            damageVignetteRatio,
+          };
+    this.prevPlayer = player;
+
+    const camX = Math.round(renderer.camera.x);
+    const camY = Math.round(renderer.camera.y);
+    const camera: CameraSnapshot =
+      this.prevCamera !== null && this.prevCamera.x === camX && this.prevCamera.y === camY
+        ? this.prevCamera
+        : { x: camX, y: camY };
+    this.prevCamera = camera;
+
+    let nearbyInteractable: NearbyInteractableSnapshot | null = null;
+    if (nearby) {
+      let labelZh = nearby.labelZh;
+      let promptZh = nearby.promptZh;
+      let icon = nearby.icon;
+      if (nearby.kind === 'cauldron') {
+        const rushUnlocked = isKitchenRushUnlocked(saveData.skillLevels);
+        if (rushUnlocked) {
+          const fmtCharcoalSec = Number(
+            getCharcoalRushDurationSec(effectiveStats.harvestRushLevel).toFixed(2),
+          );
+          const isRushActive = ctx.harvestRushRemainingSec > 0;
+          const hasCharcoal = saveData.emberCharcoal > 0;
+          labelZh = isRushActive ? '添炭' : '开启旺火';
+          promptZh = !hasCharcoal
+            ? '炽焰炭晶不足：前往地牢击败精英或开启炭晶宝箱获取炭晶，即可开启旺火'
+            : isRushActive
+              ? `旺火燃烧中！按 E 或点击大锅添炭续时（+${fmtCharcoalSec}s，无冷却）`
+              : `按 E 或点击大锅消耗 1 块炽焰炭晶开启旺火（+${fmtCharcoalSec}s，烹煮速度 ×2）`;
+          icon = '🔥';
+        }
+      }
+      const prevN = this.prevNearbyInteractable;
+      nearbyInteractable =
+        prevN !== null &&
+        prevN.id === nearby.id &&
+        prevN.kind === nearby.kind &&
+        prevN.labelZh === labelZh &&
+        prevN.promptZh === promptZh &&
+        prevN.icon === icon
+          ? prevN
+          : {
+              id: nearby.id,
+              kind: nearby.kind,
+              labelZh,
+              promptZh,
+              icon,
+            };
+    }
+    this.prevNearbyInteractable = nearbyInteractable;
+
+    const trophyFlashRatio = Math.max(0, Math.min(1, trophyFlashTimerSec / 0.9));
+
+    // Hot: Run sub-slice
+    const runTimeRemainingSec = Math.max(0, runState.timeRemainingSec);
+    const layerPortalOpen =
+      combatSystem.descentPortal !== null ||
+      (layerRooms.get('hub')?.descentPortal ?? null) !== null;
+    const remainingEnemies = combatSystem.enemies.length;
+    const runCollectedIngredients = reuseNumberRecord(
+      this.prevRunCollectedIngredients,
+      runState.collectedIngredients,
+    );
+    this.prevRunCollectedIngredients = runCollectedIngredients;
+    const runUnlockedRecipeIds = reuseStringArray(
+      this.prevRunUnlockedRecipeIds,
+      runState.unlockedRecipeIds,
+    );
+    this.prevRunUnlockedRecipeIds = runUnlockedRecipeIds;
+    const runDamageBreakdown = reuseDamageBreakdown(
+      this.prevRunDamageBreakdown,
+      combatSystem.getDamageBreakdown(),
+    );
+    this.prevRunDamageBreakdown = runDamageBreakdown;
+    const runSignatureCooldowns = reuseSignatureCooldowns(
+      this.prevRunSignatureCooldowns,
+      combatSystem.getSignatureCooldownRatios(
+        effectiveStats.unlockedSignatureSkills,
+        effectiveStats.signatureCooldownMult * cachedBlessingMods.sigCdMult,
+        effectiveStats.rollingTurboLevel,
+      ),
+    );
+    this.prevRunSignatureCooldowns = runSignatureCooldowns;
+    const adrenalineRemainingSec = combatSystem.getAdrenalineRemainingSec();
+    const comboCount = combatSystem.getComboCount();
+    const feverRemainingSec = combatSystem.getFeverRemainingSec();
+    const pendingBlessingChoices = reuseBlessingList(
+      this.prevRunPendingBlessingChoices,
+      runState.pendingBlessingChoices,
+    );
+    this.prevRunPendingBlessingChoices = pendingBlessingChoices;
+    const activeBlessings = reuseBlessingList(
+      this.prevRunActiveBlessings,
+      runState.activeBlessings,
+    );
+    this.prevRunActiveBlessings = activeBlessings;
+    const activeSynergyIds = reuseStringArray(
+      this.prevRunActiveSynergyIds,
+      cachedBlessingMods.activeSynergyIds,
+    );
+    this.prevRunActiveSynergyIds = activeSynergyIds;
+    const activeBoss = reuseActiveBossSnapshot(this.prevRunActiveBoss, combatSystem.enemies);
+    this.prevRunActiveBoss = activeBoss;
+    const roomMap = reuseDungeonRoomMapSnapshot(this.prevRunRoomMap, {
+      layerRooms,
+      currentRoomId,
+      combatSystem,
+      runState,
+      layerKillTarget,
+      doorsLocked: areRoomDoorsLocked,
+    });
+    this.prevRunRoomMap = roomMap;
+
+    const prevR = this.prevRun;
+    const run: RunLiveSnapshot =
+      prevR !== null &&
+      prevR.active === runState.active &&
+      prevR.biomeId === runState.biomeId &&
+      prevR.difficulty === runState.difficulty &&
+      prevR.layerIndex === runState.layerIndex &&
+      prevR.timeRemainingSec === runTimeRemainingSec &&
+      prevR.durationSec === runState.durationSec &&
+      prevR.playerHp === php &&
+      prevR.playerMaxHp === hp.max &&
+      prevR.enemiesDefeated === runState.enemiesDefeated &&
+      prevR.elitesDefeated === runState.elitesDefeated &&
+      prevR.layerKills === runState.layerKills &&
+      prevR.layerKillTarget === layerKillTarget &&
+      prevR.layerPortalOpen === layerPortalOpen &&
+      prevR.bossDefeated === runState.bossDefeated &&
+      prevR.bigChestSpawned === runState.bigChestSpawned &&
+      prevR.bigChestOpened === runState.bigChestOpened &&
+      prevR.remainingEnemies === remainingEnemies &&
+      prevR.greenGemsCollected === runState.greenGemsCollected &&
+      prevR.spiceBagsCollected === runState.spiceBagsCollected &&
+      prevR.emberCharcoalGained === runState.emberCharcoalGained &&
+      prevR.collectedIngredients === runCollectedIngredients &&
+      prevR.unlockedRecipeIds === runUnlockedRecipeIds &&
+      prevR.damageBreakdown === runDamageBreakdown &&
+      prevR.signatureCooldowns === runSignatureCooldowns &&
+      prevR.adrenalineRemainingSec === adrenalineRemainingSec &&
+      prevR.comboCount === comboCount &&
+      prevR.feverRemainingSec === feverRemainingSec &&
+      prevR.layerDamageMult === layerDamageMult &&
+      prevR.pendingBlessingChoices === pendingBlessingChoices &&
+      prevR.activeBlessings === activeBlessings &&
+      prevR.activeSynergyIds === activeSynergyIds &&
+      prevR.shieldCharges === runState.shieldCharges &&
+      prevR.activeBoss === activeBoss &&
+      prevR.roomMap === roomMap &&
+      prevR.featuredWeaponBonusActive === runState.featuredWeaponBonusActive
+        ? prevR
+        : {
+            active: runState.active,
+            biomeId: runState.biomeId,
+            difficulty: runState.difficulty,
+            layerIndex: runState.layerIndex,
+            timeRemainingSec: runTimeRemainingSec,
+            durationSec: runState.durationSec,
+            playerHp: php,
+            playerMaxHp: hp.max,
+            enemiesDefeated: runState.enemiesDefeated,
+            elitesDefeated: runState.elitesDefeated,
+            layerKills: runState.layerKills,
+            layerKillTarget,
+            layerPortalOpen,
+            bossDefeated: runState.bossDefeated,
+            bigChestSpawned: runState.bigChestSpawned,
+            bigChestOpened: runState.bigChestOpened,
+            remainingEnemies,
+            greenGemsCollected: runState.greenGemsCollected,
+            spiceBagsCollected: runState.spiceBagsCollected,
+            emberCharcoalGained: runState.emberCharcoalGained,
+            collectedIngredients: runCollectedIngredients,
+            unlockedRecipeIds: runUnlockedRecipeIds,
+            damageBreakdown: runDamageBreakdown,
+            signatureCooldowns: runSignatureCooldowns,
+            adrenalineRemainingSec,
+            comboCount,
+            feverRemainingSec,
+            layerDamageMult,
+            pendingBlessingChoices,
+            activeBlessings,
+            activeSynergyIds,
+            shieldCharges: runState.shieldCharges,
+            activeBoss,
+            roomMap,
+            featuredWeaponBonusActive: runState.featuredWeaponBonusActive,
+          };
+    this.prevRun = run;
+
+    // Hot: Cooking sub-slice
+    let totalPotDishes = 0;
+    for (const key in saveData.cookedDishes) {
+      const q = saveData.cookedDishes[key] ?? 0;
+      if (q > 0) totalPotDishes += q;
+    }
+    let totalCarriedDishes = 0;
+    const carriedMap = saveData.carriedDishes;
+    if (carriedMap) {
+      for (const key in carriedMap) {
+        const q = carriedMap[key] ?? 0;
+        if (q > 0) totalCarriedDishes += q;
+      }
+    }
+    const clampedSeasoned = Math.min(totalCarriedDishes, Math.max(0, saveData.seasonedDishCount));
+    const cookingRecipeId = activeCook?.recipeId ?? null;
+    const isCooking = activeCook !== null;
+    const progressRatio = cookingSystem.getProgressRatio();
+    const queuedCustomers = cookingSystem.getCustomers().length;
+    const hasVipCustomer = cookingSystem.hasVipCustomer();
+    const rushUnlocked = isKitchenRushUnlocked(saveData.skillLevels);
+    const charcoalRushDurationSec = getCharcoalRushDurationSec(effectiveStats.harvestRushLevel);
+    const rushDisplayMaxSec = Math.max(0, Number(ctx.rushDisplayMaxSec.toFixed(2)));
+    const harvestRushReady = rushUnlocked && saveData.emberCharcoal >= 1;
+    const harvestRushRemainingSec = Math.max(0, Number(ctx.harvestRushRemainingSec.toFixed(2)));
+
+    const prevCk = this.prevCooking;
+    const cooking: CookingStationSnapshot =
+      prevCk !== null &&
+      prevCk.activeRecipeId === saveData.selectedRecipeId &&
+      prevCk.featuredRecipeId === featuredRecipeId &&
+      prevCk.cookingRecipeId === cookingRecipeId &&
+      prevCk.isCooking === isCooking &&
+      prevCk.progressRatio === progressRatio &&
+      prevCk.canAffordActiveRecipe === cachedCanAffordActive &&
+      prevCk.hasAlternativeCookableRecipe === cachedHasAlternativeCookable &&
+      prevCk.totalCookedDishes === cachedTotalCookedDishes &&
+      prevCk.potDishCount === totalPotDishes &&
+      prevCk.carriedDishCount === totalCarriedDishes &&
+      prevCk.seasoningBags === saveData.seasoningBags &&
+      prevCk.seasonedDishCount === clampedSeasoned &&
+      prevCk.seasoningUnlocked === effectiveStats.seasoningUnlocked &&
+      prevCk.goblinCookCount === effectiveStats.goblinCookCount &&
+      prevCk.goblinServerCount === effectiveStats.goblinServerCount &&
+      prevCk.queuedCustomers === queuedCustomers &&
+      prevCk.hasVipCustomer === hasVipCustomer &&
+      prevCk.rushUnlocked === rushUnlocked &&
+      prevCk.emberCharcoal === saveData.emberCharcoal &&
+      prevCk.charcoalRushDurationSec === charcoalRushDurationSec &&
+      prevCk.rushDisplayMaxSec === rushDisplayMaxSec &&
+      prevCk.rushStokeNonce === ctx.rushStokeNonce &&
+      prevCk.harvestRushReady === harvestRushReady &&
+      prevCk.harvestRushRemainingSec === harvestRushRemainingSec &&
+      prevCk.pressureLidActive === ctx.pressureLidActive
+        ? prevCk
+        : {
+            activeRecipeId: saveData.selectedRecipeId,
+            featuredRecipeId,
+            cookingRecipeId,
+            isCooking,
+            progressRatio,
+            canAffordActiveRecipe: cachedCanAffordActive,
+            hasAlternativeCookableRecipe: cachedHasAlternativeCookable,
+            totalCookedDishes: cachedTotalCookedDishes,
+            potDishCount: totalPotDishes,
+            carriedDishCount: totalCarriedDishes,
+            seasoningBags: saveData.seasoningBags,
+            seasonedDishCount: clampedSeasoned,
+            seasoningUnlocked: effectiveStats.seasoningUnlocked,
+            goblinCookCount: effectiveStats.goblinCookCount,
+            goblinServerCount: effectiveStats.goblinServerCount,
+            queuedCustomers,
+            hasVipCustomer,
+            rushUnlocked,
+            emberCharcoal: saveData.emberCharcoal,
+            charcoalRushDurationSec,
+            rushDisplayMaxSec,
+            rushStokeNonce: ctx.rushStokeNonce,
+            harvestRushReady,
+            harvestRushRemainingSec,
+            pressureLidActive: ctx.pressureLidActive,
+          };
+    this.prevCooking = cooking;
+
+    // Hot: Diagnostics sub-slice
+    let unopenedChests = 0;
+    for (let i = 0; i < combatSystem.chests.length; i += 1) {
+      if (!combatSystem.chests[i]!.opened) unopenedChests += 1;
+    }
+    const entityCount =
+      1 +
+      combatSystem.enemies.length +
+      combatSystem.lootDrops.length +
+      combatSystem.chests.length +
+      combatSystem.scrolls.length +
+      combatSystem.traps.length +
+      combatSystem.enemyProjectiles.length +
+      (scene === 'kitchen' ? queuedCustomers : 0);
+    const particleCount = renderer.effects.activeParticleCount;
+    const runListenerCount = eventBus.listenerCount(undefined, 'run');
+
+    const prevD = this.prevDiagnostics;
+    const diagnostics: EngineDiagnosticsSnapshot =
+      prevD !== null &&
+      prevD.fps === fps &&
+      prevD.timeScale === timeScale &&
+      prevD.paused === paused &&
+      prevD.autoPausedByTab === autoPausedByTab &&
+      prevD.godMode === godMode &&
+      prevD.oneHitKill === oneHitKill &&
+      prevD.timerFrozen === timerFrozen &&
+      prevD.damageMult === damageDebugMult &&
+      prevD.dropRateMult === dropRateDebugMult &&
+      prevD.entityCount === entityCount &&
+      prevD.enemyCount === combatSystem.enemies.length &&
+      prevD.lootDropCount === combatSystem.lootDrops.length &&
+      prevD.chestCount === unopenedChests &&
+      prevD.scrollCount === combatSystem.scrolls.length &&
+      prevD.trapCount === combatSystem.traps.length &&
+      prevD.projectileCount === combatSystem.enemyProjectiles.length &&
+      prevD.particleCount === particleCount &&
+      prevD.runListenerCount === runListenerCount &&
+      prevD.runResetCount === runResetCount &&
+      prevD.dataValidation === dataValidation
+        ? prevD
+        : {
+            fps,
+            timeScale,
+            paused,
+            autoPausedByTab,
+            godMode,
+            oneHitKill,
+            timerFrozen,
+            damageMult: damageDebugMult,
+            dropRateMult: dropRateDebugMult,
+            entityCount,
+            enemyCount: combatSystem.enemies.length,
+            lootDropCount: combatSystem.lootDrops.length,
+            chestCount: unopenedChests,
+            scrollCount: combatSystem.scrolls.length,
+            trapCount: combatSystem.traps.length,
+            projectileCount: combatSystem.enemyProjectiles.length,
+            particleCount,
+            runListenerCount,
+            runResetCount,
+            dataValidation,
+          };
+    this.prevDiagnostics = diagnostics;
+
+    const prevH = this.prevHot;
+    const hot: HotGameSnapshot =
+      prevH !== null &&
+      prevH.player === player &&
+      prevH.camera === camera &&
+      prevH.nearbyInteractable === nearbyInteractable &&
+      prevH.trophyFlashRatio === trophyFlashRatio &&
+      prevH.run === run &&
+      prevH.cooking === cooking &&
+      prevH.diagnostics === diagnostics
+        ? prevH
+        : {
+            player,
+            camera,
+            nearbyInteractable,
+            trophyFlashRatio,
+            run,
+            cooking,
+            diagnostics,
+          };
+    this.prevHot = hot;
+
+    if (this.prevLayered !== null && this.prevFull !== null && hot === prevH && cold === prevC) {
+      return this.prevLayered;
+    }
+
+    const full: ReadonlyGameSnapshot = {
+      ...cold,
+      ...hot,
+    };
+    const layered: LayeredGameSnapshot = { full, hot, cold };
+    this.prevFull = full;
+    this.prevLayered = layered;
+    return layered;
+  }
+}
+
+/** Pure builder assembling the immutable ReadonlyGameSnapshot consumed by React UI. */
+export function buildGameSnapshot(
+  ctx: SnapshotBuildContext,
+  cache?: SnapshotCache,
+): ReadonlyGameSnapshot {
+  return (cache ?? new SnapshotCache()).build(ctx).full;
 }

@@ -1,8 +1,9 @@
-import { lazy, Suspense, useCallback } from 'react';
+import { lazy, memo, Suspense, useCallback } from 'react';
 import type { BiomeId, BlessingId, DungeonDifficulty, WeaponId } from '@/data';
-import type { GameEngine, KeyBindings, ReadonlyGameSnapshot, SaveSettings } from '@/game/core';
+import type { ColdGameSnapshot, GameEngine, KeyBindings, SaveSettings } from '@/game/core';
 import type { AppUpdateState } from '@/ui/useAppUpdateCheck';
 import type { DeviceViewportState } from '@/ui/useDeviceViewport';
+import { useEngineColdShallowSlice, useEngineFullSnapshot } from '@/ui/useEngineStore';
 import type { PwaInstallState } from '@/ui/usePwaInstall';
 
 // Lazy-loaded modal chunks shrink initial JS parse & stay independently cached across deploys
@@ -49,7 +50,6 @@ const WeaponUnlockModal = lazy(() =>
 
 export interface ModalHostProps {
   readonly engine: GameEngine;
-  readonly snapshot: ReadonlyGameSnapshot;
   readonly viewport: DeviceViewportState;
   readonly appUpdate: AppUpdateState;
   readonly pwaInstall: PwaInstallState;
@@ -60,23 +60,26 @@ export interface ModalHostProps {
   readonly onResetSave: () => void;
 }
 
-/**
- * Central host for all non-first-paint modals.
- * Each modal is code-split via React.lazy and conditionally mounted only when open
- * so closed modals do zero work and their chunks are fetched on demand.
- */
-export function ModalHost({
+const selectModalHostShell = (cold: ColdGameSnapshot) => ({
+  activeModal: cold.activeModal,
+  locale: cold.locale,
+});
+
+const ActiveModalContent = memo(function ActiveModalContent({
   engine,
-  snapshot,
   viewport,
   appUpdate,
-  pwaInstall,
-  installGuideOpen,
-  onCloseInstallGuide,
-  onNativeInstall,
   onHostReunionFeast,
   onResetSave,
-}: ModalHostProps) {
+}: {
+  readonly engine: GameEngine;
+  readonly viewport: DeviceViewportState;
+  readonly appUpdate: AppUpdateState;
+  readonly onHostReunionFeast: () => void;
+  readonly onResetSave: () => void;
+}) {
+  const snapshot = useEngineFullSnapshot(engine, 'any');
+
   const handleCloseModal = useCallback(() => engine.openModal('none'), [engine]);
   const handleDismissIntroComic = useCallback(() => engine.dismissIntroComic(), [engine]);
   const handleSelectRecipe = useCallback(
@@ -152,7 +155,7 @@ export function ModalHost({
   const activeModal = snapshot.activeModal;
 
   return (
-    <Suspense fallback={null}>
+    <>
       {activeModal === 'intro' && <IntroComicModal open onContinue={handleDismissIntroComic} />}
       {activeModal === 'cooking' && (
         <CookingModal
@@ -248,10 +251,47 @@ export function ModalHost({
         />
       )}
       {activeModal === 'ending' && <EndingModal open onContinueEndless={handleContinueEndless} />}
+    </>
+  );
+});
+
+/**
+ * Central host for all non-first-paint modals.
+ * Subscribes only to the cold `activeModal` / `locale` slice while closed so 20Hz dungeon
+ * ticks never trigger ModalHost re-renders.
+ */
+export const ModalHost = memo(function ModalHost({
+  engine,
+  viewport,
+  appUpdate,
+  pwaInstall,
+  installGuideOpen,
+  onCloseInstallGuide,
+  onNativeInstall,
+  onHostReunionFeast,
+  onResetSave,
+}: ModalHostProps) {
+  const { activeModal, locale } = useEngineColdShallowSlice(engine, selectModalHostShell);
+
+  if (activeModal === 'none' && !installGuideOpen) {
+    return null;
+  }
+
+  return (
+    <Suspense fallback={null}>
+      {activeModal !== 'none' && (
+        <ActiveModalContent
+          engine={engine}
+          viewport={viewport}
+          appUpdate={appUpdate}
+          onHostReunionFeast={onHostReunionFeast}
+          onResetSave={onResetSave}
+        />
+      )}
       {installGuideOpen && (
         <AddToHomeScreenModal
           open
-          locale={snapshot.locale}
+          locale={locale}
           platform={pwaInstall.platform}
           canNativeInstall={pwaInstall.canNativeInstall}
           onNativeInstall={onNativeInstall}
@@ -260,4 +300,4 @@ export function ModalHost({
       )}
     </Suspense>
   );
-}
+});

@@ -1,8 +1,9 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CANVAS_HEIGHT, CANVAS_WIDTH } from '@/config/constants';
 import type { BiomeId, ControlMode, DungeonDifficulty } from '@/data';
 import { isDebugModeEnabled } from '@/debug/debugGate';
 import {
+  type ColdGameSnapshot,
   crashReporter,
   GameEngine,
   type GameSceneState,
@@ -18,6 +19,11 @@ import { TouchJoystick } from '@/ui/TouchJoystick';
 import { canShowUpdateBanner, UpdateBanner } from '@/ui/UpdateBanner';
 import { useAppUpdateCheck } from '@/ui/useAppUpdateCheck';
 import { useDeviceViewport } from '@/ui/useDeviceViewport';
+import {
+  useEngineColdShallowSlice,
+  useEngineFullSnapshot,
+  useEngineShallowSlice,
+} from '@/ui/useEngineStore';
 import { usePwaInstall } from '@/ui/usePwaInstall';
 
 // Lazy-loaded UI chunks shrink initial JS parse & stay independently cached across deploys
@@ -59,15 +65,223 @@ function computeLogicalViewport(
   return { width: CANVAS_WIDTH, height: CANVAS_HEIGHT };
 }
 
-export function App() {
+const selectAppShellCold = (cold: ColdGameSnapshot) => ({
+  scene: cold.scene,
+  activeModal: cold.activeModal,
+  locale: cold.locale,
+  saveStatus: cold.saveStatus,
+});
+
+const selectStokePulseState = (s: ReadonlyGameSnapshot) => ({
+  rushStokeNonce: s.cooking.rushStokeNonce,
+  scene: s.scene,
+  hitFlashEnabled: s.settings.hitFlashEnabled,
+});
+
+const selectTouchJoystickState = (s: ReadonlyGameSnapshot) => ({
+  gamepadConnected: s.gamepadConnected,
+  scene: s.scene,
+  activeModal: s.activeModal,
+  hasInteractable: s.nearbyInteractable !== null,
+  interactableKind: s.nearbyInteractable?.kind ?? null,
+  rushActive: s.cooking.harvestRushRemainingSec > 0,
+  locale: s.locale,
+  autoAttack: s.autoAttack,
+  leftHanded: s.settings.touchLeftHanded,
+  showIdleGuide: s.settings.touchShowIdleGuide,
+  joystickScale: s.settings.touchJoystickScale,
+});
+
+const StokeEdgePulseOverlay = memo(function StokeEdgePulseOverlay({
+  engine,
+}: {
+  readonly engine: GameEngine;
+}) {
+  const { rushStokeNonce, scene, hitFlashEnabled } = useEngineShallowSlice(
+    engine,
+    selectStokePulseState,
+    'any',
+  );
+  const prevStokeNonceRef = useRef(rushStokeNonce);
+  const [stokeEdgePulse, setStokeEdgePulse] = useState(false);
+
+  useEffect(() => {
+    const prev = prevStokeNonceRef.current;
+    prevStokeNonceRef.current = rushStokeNonce;
+    if (rushStokeNonce <= prev || scene !== 'kitchen') return;
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const allowPulse = hitFlashEnabled && !prefersReduced;
+    if (!allowPulse) return;
+    setStokeEdgePulse(true);
+    const pulseTimer = window.setTimeout(() => setStokeEdgePulse(false), 300);
+    return () => {
+      window.clearTimeout(pulseTimer);
+    };
+  }, [rushStokeNonce, scene, hitFlashEnabled]);
+
+  if (!stokeEdgePulse) return null;
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 z-10 rounded-lg ring-4 ring-inset ring-amber-400/70 transition-opacity duration-200"
+    />
+  );
+});
+
+const TitleScreenSlot = memo(function TitleScreenSlot({
+  engine,
+  isTouchDevice,
+  isCompactLandscape,
+  showInstallPrompt,
+  canNativeInstall,
+  onNativeInstall,
+  onOpenInstallGuide,
+  onDismissInstallPrompt,
+  onEnterKitchen,
+  onReplayIntro,
+  onOpenSettings,
+  onResetSave,
+}: {
+  readonly engine: GameEngine;
+  readonly isTouchDevice: boolean;
+  readonly isCompactLandscape: boolean;
+  readonly showInstallPrompt: boolean;
+  readonly canNativeInstall: boolean;
+  readonly onNativeInstall: () => void;
+  readonly onOpenInstallGuide: () => void;
+  readonly onDismissInstallPrompt: () => void;
+  readonly onEnterKitchen: () => void;
+  readonly onReplayIntro: () => void;
+  readonly onOpenSettings: () => void;
+  readonly onResetSave: () => void;
+}) {
+  const snapshot = useEngineFullSnapshot(engine, 'cold');
+  return (
+    <div className="pointer-events-none fixed inset-0 z-20">
+      <TitleScreen
+        snapshot={snapshot}
+        isTouchDevice={isTouchDevice}
+        isCompactLandscape={isCompactLandscape}
+        showInstallPrompt={showInstallPrompt}
+        canNativeInstall={canNativeInstall}
+        onNativeInstall={onNativeInstall}
+        onOpenInstallGuide={onOpenInstallGuide}
+        onDismissInstallPrompt={onDismissInstallPrompt}
+        onEnterKitchen={onEnterKitchen}
+        onReplayIntro={onReplayIntro}
+        onOpenSettings={onOpenSettings}
+        onResetSave={onResetSave}
+      />
+    </div>
+  );
+});
+
+const ResultScreenSlot = memo(function ResultScreenSlot({
+  engine,
+  isTouchDevice,
+  onSelectDifficulty,
+}: {
+  readonly engine: GameEngine;
+  readonly isTouchDevice: boolean;
+  readonly onSelectDifficulty: (difficulty: DungeonDifficulty) => void;
+}) {
+  const snapshot = useEngineFullSnapshot(engine, 'cold');
+  const handleReturnToKitchen = useCallback(() => engine.goToScene('kitchen'), [engine]);
+  const handleTallyTick = useCallback(
+    () => engine.sound.play('coin', { volumeScale: 0.42 }),
+    [engine],
+  );
+  return (
+    <div className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center bg-[#140b06]/60 p-4 backdrop-blur-xs">
+      <Suspense fallback={null}>
+        <ResultScreen
+          snapshot={snapshot}
+          isTouchDevice={isTouchDevice}
+          onReturnToKitchen={handleReturnToKitchen}
+          onSelectDifficulty={onSelectDifficulty}
+          onTallyTick={handleTallyTick}
+        />
+      </Suspense>
+    </div>
+  );
+});
+
+const DebugPanelSlot = memo(function DebugPanelSlot({
+  engine,
+  onClose,
+}: {
+  readonly engine: GameEngine;
+  readonly onClose: () => void;
+}) {
+  const snapshot = useEngineFullSnapshot(engine, 'any');
+  return (
+    <Suspense fallback={null}>
+      <LazyDebugPanel open onClose={onClose} engine={engine} snapshot={snapshot} />
+    </Suspense>
+  );
+});
+
+const TouchJoystickBridge = memo(function TouchJoystickBridge({
+  engine,
+  enabled,
+  compact,
+  installGuideOpen,
+  onMoveAxis,
+  onAimVector,
+  onAimClear,
+  onInteract,
+  onAttackHeld,
+}: {
+  readonly engine: GameEngine;
+  readonly enabled: boolean;
+  readonly compact: boolean;
+  readonly installGuideOpen: boolean;
+  readonly onMoveAxis: (x: number, y: number) => void;
+  readonly onAimVector: (dx: number, dy: number) => void;
+  readonly onAimClear: () => void;
+  readonly onInteract: () => void;
+  readonly onAttackHeld: (held: boolean) => void;
+}) {
+  const state = useEngineShallowSlice(engine, selectTouchJoystickState, 'any');
+  return (
+    <TouchJoystick
+      enabled={enabled}
+      gamepadConnected={state.gamepadConnected}
+      scene={state.scene}
+      modalOpen={state.activeModal !== 'none' || installGuideOpen}
+      hasInteractable={state.hasInteractable}
+      interactableKind={state.interactableKind}
+      rushActive={state.rushActive}
+      locale={state.locale}
+      autoAttack={state.autoAttack}
+      compact={compact}
+      leftHanded={state.leftHanded}
+      showIdleGuide={state.showIdleGuide}
+      joystickScale={state.joystickScale}
+      onMoveAxis={onMoveAxis}
+      onAimVector={onAimVector}
+      onAimClear={onAimClear}
+      onInteract={onInteract}
+      onAttackHeld={onAttackHeld}
+    />
+  );
+});
+
+function AppRuntime({ engine }: { readonly engine: GameEngine }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const engine = useMemo(() => new GameEngine(), []);
   const debugEnabled = useMemo(() => isDebugModeEnabled(), []);
   const viewport = useDeviceViewport();
   const appUpdate = useAppUpdateCheck();
   const pwaInstall = usePwaInstall();
 
-  const [snapshot, setSnapshot] = useState<ReadonlyGameSnapshot>(() => engine.getSnapshot());
+  // App shell subscribes ONLY to low-frequency cold fields (never re-renders on 20Hz dungeon ticks)
+  const { scene, activeModal, locale, saveStatus } = useEngineColdShallowSlice(
+    engine,
+    selectAppShellCold,
+  );
   const [debugOpen, setDebugOpen] = useState(false);
   const [portraitDismissed, setPortraitDismissed] = useState(false);
   const [installGuideOpen, setInstallGuideOpen] = useState(false);
@@ -119,7 +333,6 @@ export function App() {
         }
       }
       prevSnap = nextSnap;
-      setSnapshot(nextSnap);
     });
     const canvas = canvasRef.current;
     if (canvas) {
@@ -181,7 +394,7 @@ export function App() {
   // Screen Wake Lock during active touch gameplay so the screen never dims mid-dungeon
   useEffect(() => {
     if (!viewport.isTouchDevice) return;
-    const isPlaying = snapshot.scene === 'kitchen' || snapshot.scene === 'dungeon';
+    const isPlaying = scene === 'kitchen' || scene === 'dungeon';
     if (!isPlaying) return;
 
     const nav = navigator as Navigator & {
@@ -222,7 +435,7 @@ export function App() {
         sentinel = null;
       }
     };
-  }, [viewport.isTouchDevice, snapshot.scene]);
+  }, [viewport.isTouchDevice, scene]);
 
   // Apply thumb-friendly Auto-Aim + Auto-Attack defaults once when touch play is detected
   useEffect(() => {
@@ -235,18 +448,18 @@ export function App() {
   }, [viewport.isTouchDevice, engine]);
 
   // Promptly check for updates when returning to the kitchen after a dungeon run
-  const prevSceneRef = useRef<GameSceneState>(snapshot.scene);
+  const prevSceneRef = useRef<GameSceneState>(scene);
   useEffect(() => {
     const prevScene = prevSceneRef.current;
-    prevSceneRef.current = snapshot.scene;
+    prevSceneRef.current = scene;
     if (
-      snapshot.scene === 'kitchen' &&
+      scene === 'kitchen' &&
       (prevScene === 'dungeon' || prevScene === 'result') &&
       !appUpdate.updateAvailable
     ) {
       void appUpdate.checkForUpdate(false);
     }
-  }, [snapshot.scene, appUpdate.updateAvailable, appUpdate.checkForUpdate]);
+  }, [scene, appUpdate.updateAvailable, appUpdate.checkForUpdate]);
 
   // Single authoritative keyboard shortcut listener (avoids Esc double-handling & F1 browser conflict)
   useEffect(() => {
@@ -298,8 +511,8 @@ export function App() {
 
   // Stable callbacks prevent memoized HUD & modal components from redundant work
   const handleGoToScene = useCallback(
-    (scene: GameSceneState) => {
-      engine.goToScene(scene);
+    (nextScene: GameSceneState) => {
+      engine.goToScene(nextScene);
     },
     [engine],
   );
@@ -343,6 +556,7 @@ export function App() {
     [engine],
   );
   const handleToggleDebug = useCallback(() => setDebugOpen((prev) => !prev), []);
+  const handleCloseDebug = useCallback(() => setDebugOpen(false), []);
   const handleEnterKitchen = useCallback(() => engine.startAdventureFromTitle(), [engine]);
   const handleReplayIntro = useCallback(() => {
     engine.goToScene('kitchen');
@@ -370,30 +584,8 @@ export function App() {
     void pwaInstall.triggerNativeInstall();
   }, [pwaInstall]);
 
-  // Brief micro-burst edge pulse when stoking active Rush
-  const prevStokeNonceRef = useRef(snapshot.cooking.rushStokeNonce);
-  const [stokeEdgePulse, setStokeEdgePulse] = useState(false);
-  useEffect(() => {
-    const prev = prevStokeNonceRef.current;
-    const next = snapshot.cooking.rushStokeNonce;
-    prevStokeNonceRef.current = next;
-    if (next <= prev || snapshot.scene !== 'kitchen') return;
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const allowPulse = snapshot.settings.hitFlashEnabled && !prefersReduced;
-    if (!allowPulse) return;
-    setStokeEdgePulse(true);
-    const pulseTimer = window.setTimeout(() => setStokeEdgePulse(false), 300);
-    return () => {
-      window.clearTimeout(pulseTimer);
-    };
-  }, [snapshot.cooking.rushStokeNonce, snapshot.scene, snapshot.settings.hitFlashEnabled]);
-
-  const activeModal = snapshot.activeModal;
   const showInstallPrompt = !pwaInstall.isStandalone && !pwaInstall.dismissed;
-  const backdropBg = snapshot.scene === 'kitchen' ? 'bg-[#1c1410]' : 'bg-[#141013]';
+  const backdropBg = scene === 'kitchen' ? 'bg-[#1c1410]' : 'bg-[#141013]';
 
   return (
     <main
@@ -411,16 +603,11 @@ export function App() {
             aspectRatio: `${logicalViewport.width} / ${logicalViewport.height}`,
           }}
         />
-        {stokeEdgePulse && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-10 rounded-lg ring-4 ring-inset ring-amber-400/70 transition-opacity duration-200"
-          />
-        )}
+        <StokeEdgePulseOverlay engine={engine} />
       </div>
 
       <HUD
-        snapshot={snapshot}
+        engine={engine}
         debugOpen={debugEnabled && debugOpen}
         debugEnabled={debugEnabled}
         isTouchDevice={viewport.isTouchDevice}
@@ -450,46 +637,38 @@ export function App() {
         onToggleDebug={handleToggleDebug}
       />
 
-      {snapshot.scene === 'title' && (
-        <div className="pointer-events-none fixed inset-0 z-20">
-          <TitleScreen
-            snapshot={snapshot}
-            isTouchDevice={viewport.isTouchDevice}
-            isCompactLandscape={viewport.isCompactLandscape}
-            showInstallPrompt={showInstallPrompt}
-            canNativeInstall={pwaInstall.canNativeInstall}
-            onNativeInstall={handleNativeInstall}
-            onOpenInstallGuide={handleOpenInstallGuide}
-            onDismissInstallPrompt={pwaInstall.dismiss}
-            onEnterKitchen={handleEnterKitchen}
-            onReplayIntro={handleReplayIntro}
-            onOpenSettings={handleOpenSettings}
-            onResetSave={handleResetSave}
-          />
-        </div>
+      {scene === 'title' && (
+        <TitleScreenSlot
+          engine={engine}
+          isTouchDevice={viewport.isTouchDevice}
+          isCompactLandscape={viewport.isCompactLandscape}
+          showInstallPrompt={showInstallPrompt}
+          canNativeInstall={pwaInstall.canNativeInstall}
+          onNativeInstall={handleNativeInstall}
+          onOpenInstallGuide={handleOpenInstallGuide}
+          onDismissInstallPrompt={pwaInstall.dismiss}
+          onEnterKitchen={handleEnterKitchen}
+          onReplayIntro={handleReplayIntro}
+          onOpenSettings={handleOpenSettings}
+          onResetSave={handleResetSave}
+        />
       )}
 
-      {snapshot.scene === 'result' && activeModal !== 'ending' && (
-        <div className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center bg-[#140b06]/60 p-4 backdrop-blur-xs">
-          <Suspense fallback={null}>
-            <ResultScreen
-              snapshot={snapshot}
-              isTouchDevice={viewport.isTouchDevice}
-              onReturnToKitchen={() => engine.goToScene('kitchen')}
-              onSelectDifficulty={handleSelectDifficulty}
-              onTallyTick={() => engine.sound.play('coin', { volumeScale: 0.42 })}
-            />
-          </Suspense>
-        </div>
+      {scene === 'result' && activeModal !== 'ending' && (
+        <ResultScreenSlot
+          engine={engine}
+          isTouchDevice={viewport.isTouchDevice}
+          onSelectDifficulty={handleSelectDifficulty}
+        />
       )}
 
-      {snapshot.scene !== 'result' &&
+      {scene !== 'result' &&
         !(
-          (snapshot.scene === 'kitchen' || snapshot.scene === 'dungeon') &&
+          (scene === 'kitchen' || scene === 'dungeon') &&
           (viewport.isTouchDevice || viewport.isCompactLandscape)
         ) && (
           <InventoryBar
-            snapshot={snapshot}
+            engine={engine}
             isTouchDevice={viewport.isTouchDevice}
             isCompactLandscape={viewport.isCompactLandscape}
           />
@@ -497,7 +676,6 @@ export function App() {
 
       <ModalHost
         engine={engine}
-        snapshot={snapshot}
         viewport={viewport}
         appUpdate={appUpdate}
         pwaInstall={pwaInstall}
@@ -508,31 +686,13 @@ export function App() {
         onResetSave={handleResetSave}
       />
 
-      {debugEnabled && debugOpen && (
-        <Suspense fallback={null}>
-          <LazyDebugPanel
-            open
-            onClose={() => setDebugOpen(false)}
-            engine={engine}
-            snapshot={snapshot}
-          />
-        </Suspense>
-      )}
+      {debugEnabled && debugOpen && <DebugPanelSlot engine={engine} onClose={handleCloseDebug} />}
 
-      <TouchJoystick
+      <TouchJoystickBridge
+        engine={engine}
         enabled={viewport.isTouchDevice}
-        gamepadConnected={snapshot.gamepadConnected}
-        scene={snapshot.scene}
-        modalOpen={activeModal !== 'none' || installGuideOpen}
-        hasInteractable={snapshot.nearbyInteractable !== null}
-        interactableKind={snapshot.nearbyInteractable?.kind ?? null}
-        rushActive={snapshot.cooking.harvestRushRemainingSec > 0}
-        locale={snapshot.locale}
-        autoAttack={snapshot.autoAttack}
         compact={viewport.isCompactLandscape}
-        leftHanded={snapshot.settings.touchLeftHanded}
-        showIdleGuide={snapshot.settings.touchShowIdleGuide}
-        joystickScale={snapshot.settings.touchJoystickScale}
+        installGuideOpen={installGuideOpen}
         onMoveAxis={handleTouchMove}
         onAimVector={handleTouchAimVector}
         onAimClear={handleTouchAimClear}
@@ -541,8 +701,8 @@ export function App() {
       />
 
       <SaveStatusBanner
-        locale={snapshot.locale}
-        saveStatus={snapshot.saveStatus}
+        locale={locale}
+        saveStatus={saveStatus}
         onRefreshClient={() => {
           if (appUpdate.updateAvailable) {
             void appUpdate.applyUpdate(() => engine.flushSaveNow());
@@ -555,12 +715,12 @@ export function App() {
         }}
       />
 
-      {!snapshot.saveStatus.readOnlyFutureVersion &&
+      {!saveStatus.readOnlyFutureVersion &&
         appUpdate.updateAvailable &&
         !appUpdate.bannerDismissed &&
-        canShowUpdateBanner(snapshot.scene) && (
+        canShowUpdateBanner(scene) && (
           <UpdateBanner
-            locale={snapshot.locale}
+            locale={locale}
             onUpdateNow={() => {
               void appUpdate.applyUpdate(() => engine.flushSaveNow());
             }}
@@ -569,8 +729,33 @@ export function App() {
         )}
 
       {viewport.isTouchDevice && viewport.isPortrait && !portraitDismissed && (
-        <RotateOverlay locale={snapshot.locale} onDismiss={handleDismissPortrait} />
+        <RotateOverlay locale={locale} onDismiss={handleDismissPortrait} />
       )}
     </main>
   );
+}
+
+/**
+ * Root shell owning the GameEngine lifecycle cleanly across React 19 StrictMode and Vite HMR.
+ * Creates the engine inside an effect and pairs every instance 1-to-1 with `engine.destroy()`
+ * so WebAudio AudioContext, timers, systems, and listeners never leak.
+ */
+export function App() {
+  const [engine, setEngine] = useState<GameEngine | null>(null);
+
+  useEffect(() => {
+    const instance = new GameEngine();
+    setEngine(instance);
+    return () => {
+      instance.destroy();
+    };
+  }, []);
+
+  if (!engine) {
+    return (
+      <main className="relative flex h-[100dvh] w-screen touch-none items-center justify-center overflow-hidden bg-[#141013] select-none" />
+    );
+  }
+
+  return <AppRuntime engine={engine} />;
 }

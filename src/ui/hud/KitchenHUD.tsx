@@ -12,7 +12,13 @@ import {
   RECIPES_BY_ID,
   t,
 } from '@/data';
-import { getGamepadGlyphs, type ReadonlyGameSnapshot } from '@/game/core';
+import {
+  type GameEngine,
+  getGamepadGlyphs,
+  type HotGameSnapshot,
+  type ReadonlyGameSnapshot,
+} from '@/game/core';
+import { useEngineHotShallowSlice, useEngineShallowSlice } from '@/ui/useEngineStore';
 import { InventoryBar } from '../InventoryBar';
 import { GourmetCriticCard } from './GourmetCriticCard';
 import { HudLanternIcon, HudSwordsIcon } from './HudIcons';
@@ -29,7 +35,7 @@ const COMPACT_BIOME_NAMES: Record<BiomeId, string> = {
 };
 
 export interface KitchenHUDProps {
-  readonly snapshot: ReadonlyGameSnapshot;
+  readonly engine: GameEngine;
   readonly debugOpen: boolean;
   readonly debugEnabled: boolean;
   readonly isTouchDevice: boolean;
@@ -47,9 +53,88 @@ export interface KitchenHUDProps {
   readonly onSelectBiomeFromCritic?: (biomeId: BiomeId) => void;
 }
 
+const selectKitchenRushBadge = (hot: HotGameSnapshot) => {
+  const rem = hot.cooking.harvestRushRemainingSec;
+  const maxSec = Math.max(hot.cooking.rushDisplayMaxSec, 0.001);
+  const pct = rem > 0 ? Math.min(100, Math.max(0, (rem / maxSec) * 100)) : 0;
+  return {
+    active: rem > 0,
+    remainingCeilSec: Math.ceil(rem),
+    pctText: pct.toFixed(1),
+  };
+};
+
+const selectKitchenHudState = (s: ReadonlyGameSnapshot) => ({
+  scene: s.scene,
+  locale: s.settings.locale,
+  selectedBiomeId: s.selectedBiomeId,
+  businessDay: s.businessDay,
+  gold: s.currencies.gold,
+  greenGems: s.currencies.greenGems,
+  redGems: s.currencies.redGems,
+  seasoningUnlocked: s.cooking.seasoningUnlocked,
+  seasoningBags: s.cooking.seasoningBags,
+  rushUnlocked: s.cooking.rushUnlocked,
+  emberCharcoal: s.cooking.emberCharcoal,
+  charcoalRushDurationSec: s.cooking.charcoalRushDurationSec,
+  pressureLidActive: s.cooking.pressureLidActive,
+  hasAlternativeCookableRecipe: s.cooking.hasAlternativeCookableRecipe,
+  featuredRecipeId: s.cooking.featuredRecipeId,
+  reunionFeast: s.reunionFeast,
+  activeQuests: s.activeQuests,
+  claimableQuestCount: s.claimableQuestCount,
+  affordableSkillCount: s.affordableSkillCount,
+  trophyBonuses: s.trophyBonuses,
+  gourmetCritic: s.gourmetCritic,
+  lastInputKind: s.lastInputKind,
+  gamepadConnected: s.gamepadConnected,
+  gamepadLayout: s.gamepadLayout,
+  gamepadName: s.gamepadName,
+});
+
+const KitchenRushBadge = memo(function KitchenRushBadge({
+  engine,
+  locale,
+  isCompactLandscape,
+}: {
+  readonly engine: GameEngine;
+  readonly locale: 'zh' | 'en';
+  readonly isCompactLandscape: boolean;
+}) {
+  const { active, remainingCeilSec, pctText } = useEngineHotShallowSlice(
+    engine,
+    selectKitchenRushBadge,
+  );
+  if (!active) return null;
+
+  return (
+    <div
+      data-testid="hud-harvest-rush-badge"
+      title={t(locale, 'rush_active_tooltip')}
+      className={`self-start rounded-xl border border-amber-300 bg-gradient-to-r from-red-600/95 via-orange-600/95 to-amber-500/95 font-mono font-black text-amber-50 shadow-sm ${
+        isCompactLandscape
+          ? 'w-full rounded-lg px-1.5 py-0.5 text-[10px]'
+          : 'min-w-[132px] px-3 py-1 text-sm'
+      }`}
+    >
+      <div className="flex items-center justify-between gap-1.5">
+        <span>🔥 旺火 {remainingCeilSec}s</span>
+        <span className="text-[10px] text-amber-100/90">×2</span>
+      </div>
+      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-black/35">
+        <div
+          data-testid="hud-harvest-rush-bar"
+          className="h-full rounded-full bg-gradient-to-r from-amber-200 via-yellow-300 to-orange-200 transition-[width] duration-100"
+          style={{ width: `${pctText}%` }}
+        />
+      </div>
+    </div>
+  );
+});
+
 /** Kitchen & Result scene HUD (currency plaques, top action bar, quest board, Gourmet Critic). */
 export const KitchenHUD = memo(function KitchenHUD({
-  snapshot,
+  engine,
   debugOpen,
   debugEnabled,
   isTouchDevice,
@@ -67,15 +152,40 @@ export const KitchenHUD = memo(function KitchenHUD({
   onSelectBiomeFromCritic,
 }: KitchenHUDProps) {
   const [criticDrawerOpen, setCriticDrawerOpen] = useState(false);
-  const locale = snapshot.settings.locale;
-  const activeBiome = BIOMES_BY_ID.get(snapshot.selectedBiomeId);
-  const showSpicePill = snapshot.cooking.seasoningUnlocked || snapshot.cooking.seasoningBags > 0;
-  const showEmberCharcoalPill = snapshot.cooking.rushUnlocked || snapshot.cooking.emberCharcoal > 0;
-  const fmtCharcoalSec = Number(snapshot.cooking.charcoalRushDurationSec.toFixed(2));
-  const showReunionFeastBtn =
-    snapshot.reunionFeast.unlocked && !snapshot.reunionFeast.alreadyHosted;
-  const featuredQuest =
-    snapshot.activeQuests.find((q) => q.progress >= q.target) ?? snapshot.activeQuests[0] ?? null;
+  const {
+    scene,
+    locale,
+    selectedBiomeId,
+    businessDay,
+    gold,
+    greenGems,
+    redGems,
+    seasoningUnlocked,
+    seasoningBags,
+    rushUnlocked,
+    emberCharcoal,
+    charcoalRushDurationSec,
+    pressureLidActive,
+    hasAlternativeCookableRecipe,
+    featuredRecipeId,
+    reunionFeast,
+    activeQuests,
+    claimableQuestCount,
+    affordableSkillCount,
+    trophyBonuses,
+    gourmetCritic,
+    lastInputKind,
+    gamepadConnected,
+    gamepadLayout,
+    gamepadName,
+  } = useEngineShallowSlice(engine, selectKitchenHudState, 'any');
+
+  const activeBiome = BIOMES_BY_ID.get(selectedBiomeId);
+  const showSpicePill = seasoningUnlocked || seasoningBags > 0;
+  const showEmberCharcoalPill = rushUnlocked || emberCharcoal > 0;
+  const fmtCharcoalSec = Number(charcoalRushDurationSec.toFixed(2));
+  const showReunionFeastBtn = reunionFeast.unlocked && !reunionFeast.alreadyHosted;
+  const featuredQuest = activeQuests.find((q) => q.progress >= q.target) ?? activeQuests[0] ?? null;
   const featuredTpl = featuredQuest ? QUEST_TEMPLATES_BY_ID.get(featuredQuest.templateId) : null;
   const featuredPct = featuredQuest
     ? Math.min(100, Math.round((featuredQuest.progress / Math.max(1, featuredQuest.target)) * 100))
@@ -97,7 +207,7 @@ export const KitchenHUD = memo(function KitchenHUD({
             isCompactLandscape ? 'w-[148px] gap-1' : 'gap-2'
           }`}
         >
-          {snapshot.scene === 'kitchen' && (
+          {scene === 'kitchen' && (
             <div
               data-testid="hud-business-day"
               className={`ck-hud-quest-board relative flex shrink-0 items-center justify-center overflow-hidden rounded-lg whitespace-nowrap ${
@@ -127,10 +237,7 @@ export const KitchenHUD = memo(function KitchenHUD({
                 />
                 <span>
                   营业第{' '}
-                  <span className="font-mono text-[#b45309] tabular-nums">
-                    {snapshot.businessDay}
-                  </span>{' '}
-                  天
+                  <span className="font-mono text-[#b45309] tabular-nums">{businessDay}</span> 天
                 </span>
               </span>
             </div>
@@ -149,7 +256,7 @@ export const KitchenHUD = memo(function KitchenHUD({
               className={`ck-currency-plaque flex min-w-0 items-center ${
                 isCompactLandscape ? 'gap-0.5 rounded-lg p-0.5' : 'w-fit gap-2 rounded-xl p-1.5'
               }`}
-              title={`金币：${snapshot.currencies.gold}`}
+              title={`金币：${gold}`}
             >
               <div
                 className={`flex shrink-0 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-[18px] w-[18px]' : 'h-8 w-8 rounded-md'}`}
@@ -169,7 +276,7 @@ export const KitchenHUD = memo(function KitchenHUD({
                     : 'min-w-[68px] px-2.5 py-1 text-sm'
                 }`}
               >
-                {formatNumber(snapshot.currencies.gold)}
+                {formatNumber(gold)}
               </span>
             </div>
 
@@ -178,7 +285,7 @@ export const KitchenHUD = memo(function KitchenHUD({
               className={`ck-currency-plaque flex min-w-0 items-center ${
                 isCompactLandscape ? 'gap-0.5 rounded-lg p-0.5' : 'w-fit gap-2 rounded-xl p-1.5'
               }`}
-              title={`绿宝石：${snapshot.currencies.greenGems}`}
+              title={`绿宝石：${greenGems}`}
             >
               <div
                 className={`flex shrink-0 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-[18px] w-[18px]' : 'h-8 w-8 rounded-md'}`}
@@ -198,7 +305,7 @@ export const KitchenHUD = memo(function KitchenHUD({
                     : 'min-w-[68px] px-2.5 py-1 text-sm'
                 }`}
               >
-                {formatNumber(snapshot.currencies.greenGems)}
+                {formatNumber(greenGems)}
               </span>
             </div>
 
@@ -207,7 +314,7 @@ export const KitchenHUD = memo(function KitchenHUD({
               className={`ck-currency-plaque flex min-w-0 items-center ${
                 isCompactLandscape ? 'gap-0.5 rounded-lg p-0.5' : 'w-fit gap-2 rounded-xl p-1.5'
               }`}
-              title={`红宝石：${snapshot.currencies.redGems}`}
+              title={`红宝石：${redGems}`}
             >
               <div
                 className={`flex shrink-0 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-[18px] w-[18px]' : 'h-8 w-8 rounded-md'}`}
@@ -227,7 +334,7 @@ export const KitchenHUD = memo(function KitchenHUD({
                     : 'min-w-[68px] px-2.5 py-1 text-sm'
                 }`}
               >
-                {formatNumber(snapshot.currencies.redGems)}
+                {formatNumber(redGems)}
               </span>
             </div>
 
@@ -237,7 +344,7 @@ export const KitchenHUD = memo(function KitchenHUD({
                 className={`ck-currency-plaque flex min-w-0 items-center ${
                   isCompactLandscape ? 'gap-0.5 rounded-lg p-0.5' : 'w-fit gap-2 rounded-xl p-1.5'
                 }`}
-                title={`紫色香料袋：${snapshot.cooking.seasoningBags}（在秘制调味台撒料使料理售价 ×2）`}
+                title={`紫色香料袋：${seasoningBags}（在秘制调味台撒料使料理售价 ×2）`}
               >
                 <div
                   className={`flex shrink-0 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-[18px] w-[18px]' : 'h-8 w-8 rounded-md'}`}
@@ -257,7 +364,7 @@ export const KitchenHUD = memo(function KitchenHUD({
                       : 'min-w-[68px] px-2.5 py-1 text-sm'
                   }`}
                 >
-                  {formatNumber(snapshot.cooking.seasoningBags)}
+                  {formatNumber(seasoningBags)}
                 </span>
               </div>
             )}
@@ -269,9 +376,9 @@ export const KitchenHUD = memo(function KitchenHUD({
                   isCompactLandscape ? 'gap-0.5 rounded-lg p-0.5' : 'w-fit gap-2 rounded-xl p-1.5'
                 }`}
                 title={
-                  snapshot.cooking.rushUnlocked
-                    ? `${t(locale, 'ember_charcoal_name')}：${snapshot.cooking.emberCharcoal}（${t(locale, 'rush_ignite_btn')}/${t(locale, 'rush_stoke_btn')} +${fmtCharcoalSec}s）`
-                    : `${t(locale, 'ember_charcoal_name')}：${snapshot.cooking.emberCharcoal}（${t(locale, 'rush_locked_hint')}）`
+                  rushUnlocked
+                    ? `${t(locale, 'ember_charcoal_name')}：${emberCharcoal}（${t(locale, 'rush_ignite_btn')}/${t(locale, 'rush_stoke_btn')} +${fmtCharcoalSec}s）`
+                    : `${t(locale, 'ember_charcoal_name')}：${emberCharcoal}（${t(locale, 'rush_locked_hint')}）`
                 }
               >
                 <div
@@ -292,50 +399,21 @@ export const KitchenHUD = memo(function KitchenHUD({
                       : 'min-w-[68px] px-2.5 py-1 text-sm'
                   }`}
                 >
-                  {formatNumber(snapshot.cooking.emberCharcoal)}
+                  {formatNumber(emberCharcoal)}
                 </span>
               </div>
             )}
           </div>
 
-          {snapshot.scene === 'kitchen' &&
-            snapshot.cooking.harvestRushRemainingSec > 0 &&
-            (() => {
-              const rushPct = Math.min(
-                100,
-                Math.max(
-                  0,
-                  (snapshot.cooking.harvestRushRemainingSec /
-                    Math.max(snapshot.cooking.rushDisplayMaxSec, 0.001)) *
-                    100,
-                ),
-              );
-              return (
-                <div
-                  data-testid="hud-harvest-rush-badge"
-                  title={t(locale, 'rush_active_tooltip')}
-                  className={`self-start rounded-xl border border-amber-300 bg-gradient-to-r from-red-600/95 via-orange-600/95 to-amber-500/95 font-mono font-black text-amber-50 shadow-sm ${
-                    isCompactLandscape
-                      ? 'w-full rounded-lg px-1.5 py-0.5 text-[10px]'
-                      : 'min-w-[132px] px-3 py-1 text-sm'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-1.5">
-                    <span>🔥 旺火 {Math.ceil(snapshot.cooking.harvestRushRemainingSec)}s</span>
-                    <span className="text-[10px] text-amber-100/90">×2</span>
-                  </div>
-                  <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-black/35">
-                    <div
-                      data-testid="hud-harvest-rush-bar"
-                      className="h-full rounded-full bg-gradient-to-r from-amber-200 via-yellow-300 to-orange-200 transition-[width] duration-100"
-                      style={{ width: `${rushPct.toFixed(1)}%` }}
-                    />
-                  </div>
-                </div>
-              );
-            })()}
+          {scene === 'kitchen' && (
+            <KitchenRushBadge
+              engine={engine}
+              locale={locale}
+              isCompactLandscape={isCompactLandscape}
+            />
+          )}
 
-          {snapshot.scene === 'kitchen' && snapshot.cooking.pressureLidActive && (
+          {scene === 'kitchen' && pressureLidActive && (
             <span
               data-testid="hud-pressure-lid-badge"
               title="高压焖煮盖蓄热生效中：库存充裕（≥5份）时额外加速大锅烹煮"
@@ -347,23 +425,23 @@ export const KitchenHUD = memo(function KitchenHUD({
             </span>
           )}
 
-          {snapshot.gamepadConnected && (
+          {gamepadConnected && (
             <span
               data-testid="hud-gamepad-badge"
-              title={snapshot.gamepadName || 'Gamepad'}
+              title={gamepadName || 'Gamepad'}
               className={`ck-wood-pill self-start font-bold text-amber-200 ${
                 isCompactLandscape
                   ? 'rounded-lg px-2 py-0.5 text-[10px]'
                   : 'rounded-xl px-3 py-1 text-xs'
               }`}
             >
-              🎮 {getGamepadGlyphs(snapshot.gamepadLayout).badgeLabel} 手柄已连接
+              🎮 {getGamepadGlyphs(gamepadLayout).badgeLabel} 手柄已连接
             </span>
           )}
         </div>
 
         {/* Top-Center: Unified Tavern Quick-Action Strip (zero horizontal scroll on 844x390) */}
-        {snapshot.scene === 'kitchen' && (
+        {scene === 'kitchen' && (
           <div
             data-testid="kitchen-top-actions"
             className="pointer-events-auto flex min-w-0 overflow-x-auto pt-0.5"
@@ -389,20 +467,20 @@ export const KitchenHUD = memo(function KitchenHUD({
                   }`}
                 />
                 <span>技能树</span>
-                {snapshot.lastInputKind === 'gamepad' && (
+                {lastInputKind === 'gamepad' && (
                   <kbd className="rounded bg-[#3b1f0d]/85 px-1 text-[9px] font-black text-amber-200">
-                    {getGamepadGlyphs(snapshot.gamepadLayout).tertiary}
+                    {getGamepadGlyphs(gamepadLayout).tertiary}
                   </kbd>
                 )}
-                {snapshot.affordableSkillCount > 0 && (
+                {affordableSkillCount > 0 && (
                   <span
                     data-testid="hud-skill-badge"
                     className={`inline-flex animate-pulse items-center justify-center rounded-full border border-[#4c0519] bg-rose-600 px-1 font-mono font-black text-white ${
                       isCompactLandscape ? 'h-4 min-w-4 text-[10px]' : 'h-5 min-w-5 text-xs'
                     }`}
-                    title={`当前有 ${snapshot.affordableSkillCount} 项技能可升级`}
+                    title={`当前有 ${affordableSkillCount} 项技能可升级`}
                   >
-                    {snapshot.affordableSkillCount}
+                    {affordableSkillCount}
                   </span>
                 )}
               </button>
@@ -420,7 +498,7 @@ export const KitchenHUD = memo(function KitchenHUD({
                 />
                 <span>
                   {isCompactLandscape
-                    ? (COMPACT_BIOME_NAMES[snapshot.selectedBiomeId] ?? '地牢')
+                    ? (COMPACT_BIOME_NAMES[selectedBiomeId] ?? '地牢')
                     : (activeBiome?.nameZh ?? '下地牢')}
                 </span>
               </button>
@@ -430,16 +508,12 @@ export const KitchenHUD = memo(function KitchenHUD({
                 onClick={onOpenCooking}
                 className={`flex shrink-0 items-center whitespace-nowrap rounded-xl font-black shadow-md ${
                   isCompactLandscape ? `gap-1 ${compactTopBtnPad}` : 'h-10 gap-1.5 px-3.5 text-sm'
-                } ${
-                  snapshot.cooking.hasAlternativeCookableRecipe
-                    ? 'ck-gold-btn animate-pulse'
-                    : 'ck-wood-btn'
-                }`}
+                } ${hasAlternativeCookableRecipe ? 'ck-gold-btn animate-pulse' : 'ck-wood-btn'}`}
               >
                 <span
                   className={`flex shrink-0 items-center justify-center ${
                     isCompactLandscape ? 'h-4 w-4' : 'h-6 w-6'
-                  } ${snapshot.cooking.hasAlternativeCookableRecipe ? '' : 'ck-hud-icon-well'}`}
+                  } ${hasAlternativeCookableRecipe ? '' : 'ck-hud-icon-well'}`}
                 >
                   <img
                     src={CORE_SPRITES.stationRecipeBook}
@@ -452,13 +526,11 @@ export const KitchenHUD = memo(function KitchenHUD({
                   />
                 </span>
                 <span>
-                  {!isCompactLandscape && snapshot.cooking.hasAlternativeCookableRecipe
-                    ? '可切菜谱'
-                    : '菜谱'}
+                  {!isCompactLandscape && hasAlternativeCookableRecipe ? '可切菜谱' : '菜谱'}
                 </span>
-                {snapshot.lastInputKind === 'gamepad' && (
+                {lastInputKind === 'gamepad' && (
                   <kbd className="rounded bg-[#3b1f0d]/85 px-1 text-[9px] font-black text-amber-200">
-                    {getGamepadGlyphs(snapshot.gamepadLayout).secondary}
+                    {getGamepadGlyphs(gamepadLayout).secondary}
                   </kbd>
                 )}
               </button>
@@ -466,7 +538,7 @@ export const KitchenHUD = memo(function KitchenHUD({
                 type="button"
                 data-testid="hud-trophy-cabinet-btn"
                 onClick={onOpenTrophyCabinet}
-                title={`奇珍展示柜（已收集 ${snapshot.trophyBonuses.collectedCount}/${snapshot.trophyBonuses.totalCount}）`}
+                title={`奇珍展示柜（已收集 ${trophyBonuses.collectedCount}/${trophyBonuses.totalCount}）`}
                 className={`ck-wood-btn flex shrink-0 items-center whitespace-nowrap rounded-xl font-black shadow-md ${
                   isCompactLandscape ? `gap-1 ${compactTopBtnPad}` : 'h-10 gap-1.5 px-3 text-sm'
                 }`}
@@ -490,7 +562,7 @@ export const KitchenHUD = memo(function KitchenHUD({
               </button>
               {showReunionFeastBtn &&
                 (() => {
-                  const feast = snapshot.reunionFeast;
+                  const feast = reunionFeast;
                   const missingList = feast.requirements
                     .filter((r) => r.owned < r.required)
                     .map((r) => r.ingredientNameZh)
@@ -528,7 +600,7 @@ export const KitchenHUD = memo(function KitchenHUD({
           </div>
         )}
 
-        {snapshot.scene === 'result' && debugEnabled && (
+        {scene === 'result' && debugEnabled && (
           <div className="pointer-events-auto flex items-center gap-1.5">
             <button
               type="button"
@@ -541,7 +613,7 @@ export const KitchenHUD = memo(function KitchenHUD({
         )}
 
         {/* Top-Right: Slim Carved Wood Quest Board + Featured Dish Plaque */}
-        {snapshot.scene === 'kitchen' && (
+        {scene === 'kitchen' && (
           <div
             className={`pointer-events-auto flex shrink-0 flex-col items-end ${
               isCompactLandscape ? 'gap-1.5' : 'gap-2.5'
@@ -584,7 +656,7 @@ export const KitchenHUD = memo(function KitchenHUD({
                   >
                     {isCompactLandscape ? '委托' : '委托任务'}
                   </span>
-                  {snapshot.claimableQuestCount > 0 && (
+                  {claimableQuestCount > 0 && (
                     <span
                       data-testid="hud-quests-badge"
                       className={`inline-flex animate-bounce items-center justify-center rounded-full border border-[#4c0519] bg-rose-600 font-mono font-black text-white shadow-sm ${
@@ -593,7 +665,7 @@ export const KitchenHUD = memo(function KitchenHUD({
                           : 'h-5 min-w-5 px-1.5 text-xs'
                       }`}
                     >
-                      {snapshot.claimableQuestCount}
+                      {claimableQuestCount}
                     </span>
                   )}
                 </span>
@@ -682,9 +754,7 @@ export const KitchenHUD = memo(function KitchenHUD({
             </button>
 
             {(() => {
-              const featDef = snapshot.cooking.featuredRecipeId
-                ? RECIPES_BY_ID.get(snapshot.cooking.featuredRecipeId)
-                : null;
+              const featDef = featuredRecipeId ? RECIPES_BY_ID.get(featuredRecipeId) : null;
               if (!featDef) return null;
               return (
                 <button
@@ -728,7 +798,7 @@ export const KitchenHUD = memo(function KitchenHUD({
             })()}
 
             {/* 3-Star Gourmet Critic Reputation Tip Pill (next 3 dishes +30% gold) */}
-            {snapshot.gourmetCritic.reputationDishesRemaining > 0 && (
+            {gourmetCritic.reputationDishesRemaining > 0 && (
               <div
                 data-testid="hud-critic-reputation-pill"
                 className={`relative z-10 flex items-center justify-between gap-1.5 rounded-xl border border-amber-400/85 bg-gradient-to-r from-[#78350f]/95 via-[#92400e]/95 to-[#78350f]/95 text-amber-100 shadow-md ${
@@ -741,22 +811,22 @@ export const KitchenHUD = memo(function KitchenHUD({
                     isCompactLandscape ? 'px-1.5 py-px text-[10px]' : 'px-2 py-0.5 text-xs'
                   }`}
                 >
-                  余 {snapshot.gourmetCritic.reputationDishesRemaining} 碗
+                  余 {gourmetCritic.reputationDishesRemaining} 碗
                 </span>
               </div>
             )}
 
             {/* Gourmet Critic Permanent Price Bonus Pill (always visible once earned, even when critic is away) */}
-            {snapshot.gourmetCritic.reviewsCompleted > 0 &&
+            {gourmetCritic.reviewsCompleted > 0 &&
               (() => {
                 const permBonusPct = Math.round(
-                  getCriticPermanentPriceBonus(snapshot.gourmetCritic.reviewsCompleted) * 100,
+                  getCriticPermanentPriceBonus(gourmetCritic.reviewsCompleted) * 100,
                 );
                 const permCapPct = Math.round(CRITIC_PERMANENT_BONUS_MAX * 100);
                 return (
                   <div
                     data-testid="hud-critic-permanent-pill"
-                    title={`美食评论家永久加成：已完成 ${snapshot.gourmetCritic.reviewsCompleted} 次满星评鉴，全菜售价永久 +${permBonusPct}%（上限 +${permCapPct}%）`}
+                    title={`美食评论家永久加成：已完成 ${gourmetCritic.reviewsCompleted} 次满星评鉴，全菜售价永久 +${permBonusPct}%（上限 +${permCapPct}%）`}
                     className={`relative z-10 flex items-center justify-between gap-1.5 rounded-xl border border-amber-500/75 bg-gradient-to-r from-[#451a03]/92 via-[#78350f]/92 to-[#451a03]/92 text-amber-100 shadow-md ${
                       isCompactLandscape
                         ? 'w-40 px-2 py-0.5 text-[10px]'
@@ -776,9 +846,9 @@ export const KitchenHUD = memo(function KitchenHUD({
               })()}
 
             {/* Visiting Gourmet Critic Specialty Order Card */}
-            {snapshot.gourmetCritic.active && !isCompactLandscape && (
+            {gourmetCritic.active && !isCompactLandscape && (
               <GourmetCriticCard
-                critic={snapshot.gourmetCritic}
+                critic={gourmetCritic}
                 variant="desktop"
                 onDismiss={onDismissCritic}
                 onSelectRecipe={onSelectRecipeFromCritic}
@@ -789,21 +859,21 @@ export const KitchenHUD = memo(function KitchenHUD({
         )}
 
         {/* Shared Mobile Kitchen Top-Center Flex Row: Backpack Pill + Gourmet Critic Pill (hidden on Result screen!) */}
-        {snapshot.scene === 'kitchen' && (isTouchDevice || isCompactLandscape) && (
+        {scene === 'kitchen' && (isTouchDevice || isCompactLandscape) && (
           <div
             data-testid="mobile-kitchen-pill-row"
             className="pointer-events-none fixed top-[max(3.35rem,calc(env(safe-area-inset-top)+3.05rem))] left-1/2 z-30 flex -translate-x-1/2 items-start justify-center gap-2"
           >
             <InventoryBar
-              snapshot={snapshot}
+              engine={engine}
               isTouchDevice={isTouchDevice}
               isCompactLandscape={isCompactLandscape}
               inlineKitchenPill
             />
             {isCompactLandscape &&
-              snapshot.gourmetCritic.active &&
+              gourmetCritic.active &&
               (() => {
-                const critic = snapshot.gourmetCritic;
+                const critic = gourmetCritic;
                 const totalRequired = critic.items.reduce((sum, it) => sum + it.requiredCount, 0);
                 const totalDelivered = critic.items.reduce((sum, it) => sum + it.deliveredCount, 0);
                 return (
@@ -830,24 +900,21 @@ export const KitchenHUD = memo(function KitchenHUD({
       </header>
 
       {/* Mobile Compact Landscape Expanded Gourmet Critic Order Overlay (root z-50 above all prompts) */}
-      {snapshot.scene === 'kitchen' &&
-        isCompactLandscape &&
-        criticDrawerOpen &&
-        snapshot.gourmetCritic.active && (
-          <div
-            className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#0f0704]/55 p-3 backdrop-blur-[2px]"
-            onClick={() => setCriticDrawerOpen(false)}
-          >
-            <GourmetCriticCard
-              critic={snapshot.gourmetCritic}
-              variant="mobile"
-              onClose={() => setCriticDrawerOpen(false)}
-              onDismiss={onDismissCritic}
-              onSelectRecipe={onSelectRecipeFromCritic}
-              onSelectBiome={onSelectBiomeFromCritic}
-            />
-          </div>
-        )}
+      {scene === 'kitchen' && isCompactLandscape && criticDrawerOpen && gourmetCritic.active && (
+        <div
+          className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#0f0704]/55 p-3 backdrop-blur-[2px]"
+          onClick={() => setCriticDrawerOpen(false)}
+        >
+          <GourmetCriticCard
+            critic={gourmetCritic}
+            variant="mobile"
+            onClose={() => setCriticDrawerOpen(false)}
+            onDismiss={onDismissCritic}
+            onSelectRecipe={onSelectRecipeFromCritic}
+            onSelectBiome={onSelectBiomeFromCritic}
+          />
+        </div>
+      )}
     </>
   );
 });

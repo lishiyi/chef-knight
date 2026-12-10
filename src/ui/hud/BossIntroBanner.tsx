@@ -1,24 +1,11 @@
 import { type CSSProperties, memo, useEffect, useRef, useState } from 'react';
-import {
-  BIOME_BOSS_BY_BIOME,
-  BIOME_BOSSES,
-  type BiomeId,
-  type BossId,
-  getBossSpriteUrl,
-  type Locale,
-  t,
-} from '@/data';
-import type { ActiveBossSnapshot, GameSceneState } from '@/game/core';
+import { BIOME_BOSS_BY_BIOME, BIOME_BOSSES, type BossId, getBossSpriteUrl, t } from '@/data';
+import type { GameEngine, ReadonlyGameSnapshot } from '@/game/core';
+import { useEngineShallowSlice } from '@/ui/useEngineStore';
 
 export interface BossIntroBannerProps {
-  readonly boss: ActiveBossSnapshot | null;
-  readonly biomeId: BiomeId;
-  readonly layerIndex: 1 | 2 | 3 | 4;
-  readonly runActive: boolean;
-  readonly scene: GameSceneState;
-  readonly enemiesDefeated: number;
+  readonly engine: GameEngine;
   readonly isCompactLandscape: boolean;
-  readonly locale?: Locale;
 }
 
 interface ActiveBannerState {
@@ -31,20 +18,28 @@ interface ActiveBannerState {
 const FULL_DURATION_MS = 950;
 const REDUCED_MOTION_DURATION_MS = 550;
 
+const selectBossIntroState = (s: ReadonlyGameSnapshot) => ({
+  bossNameZh: s.run.activeBoss?.nameZh ?? null,
+  isBossAlive: s.run.activeBoss !== null && s.run.activeBoss.hp > 0,
+  biomeId: s.run.biomeId,
+  layerIndex: s.run.layerIndex,
+  runActive: s.run.active,
+  scene: s.scene,
+  runResetCount: s.diagnostics.runResetCount,
+  locale: s.locale,
+});
+
 /**
  * Non-blocking storybook diagonal pennant banner triggered once per Boss encounter
  * when transitioning from no alive Boss to an alive Boss in the current run/layer.
  */
 export const BossIntroBanner = memo(function BossIntroBanner({
-  boss,
-  biomeId,
-  layerIndex,
-  runActive,
-  scene,
-  enemiesDefeated,
+  engine,
   isCompactLandscape,
-  locale = 'zh',
 }: BossIntroBannerProps) {
+  const { bossNameZh, isBossAlive, biomeId, layerIndex, runActive, scene, runResetCount, locale } =
+    useEngineShallowSlice(engine, selectBossIntroState, 'any');
+
   const [banner, setBanner] = useState<ActiveBannerState | null>(null);
   const shownKeysRef = useRef<Set<string>>(new Set());
   const prevAliveRef = useRef(false);
@@ -55,7 +50,7 @@ export const BossIntroBanner = memo(function BossIntroBanner({
     runActive,
     biomeId,
     layerIndex,
-    enemiesDefeated,
+    runResetCount,
   });
 
   useEffect(() => {
@@ -67,14 +62,14 @@ export const BossIntroBanner = memo(function BossIntroBanner({
       !prev.runActive ||
       prev.biomeId !== biomeId ||
       layerIndex < prev.layerIndex ||
-      enemiesDefeated < prev.enemiesDefeated;
+      runResetCount !== prev.runResetCount;
 
     prevRunRef.current = {
       scene,
       runActive,
       biomeId,
       layerIndex,
-      enemiesDefeated,
+      runResetCount,
     };
 
     if (isRunReset) {
@@ -90,16 +85,15 @@ export const BossIntroBanner = memo(function BossIntroBanner({
       }
     }
 
-    const isBossAlive = boss !== null && boss.hp > 0;
     const wasAlive = prevAliveRef.current;
     prevAliveRef.current = isBossAlive;
 
-    if (!wasAlive && isBossAlive && boss) {
+    if (!wasAlive && isBossAlive && bossNameZh) {
       const bossDef =
-        BIOME_BOSSES.find((b) => b.nameZh === boss.nameZh) ??
+        BIOME_BOSSES.find((b) => b.nameZh === bossNameZh) ??
         BIOME_BOSS_BY_BIOME.get(biomeId) ??
         null;
-      const encounterKey = `${biomeId}:${layerIndex}:${bossDef?.id ?? boss.nameZh}`;
+      const encounterKey = `${biomeId}:${layerIndex}:${bossDef?.id ?? bossNameZh}`;
       if (shownKeysRef.current.has(encounterKey)) {
         return;
       }
@@ -115,7 +109,7 @@ export const BossIntroBanner = memo(function BossIntroBanner({
       setBanner({
         seq: seqRef.current,
         bossId: bossDef?.id ?? null,
-        bossName: boss.nameZh,
+        bossName: bossNameZh,
         auraRgb: bossDef?.auraRgb ?? '245,158,11',
       });
 
@@ -127,7 +121,7 @@ export const BossIntroBanner = memo(function BossIntroBanner({
         setBanner(null);
       }, durationMs);
     }
-  }, [boss, biomeId, layerIndex, runActive, scene, enemiesDefeated]);
+  }, [bossNameZh, isBossAlive, biomeId, layerIndex, runActive, scene, runResetCount]);
 
   useEffect(
     () => () => {

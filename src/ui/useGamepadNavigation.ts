@@ -46,19 +46,40 @@ function setGamepadFocusVisualActive(active: boolean): void {
   }
 }
 
-let pointerListenerBound = false;
-function ensurePointerResetListener(): void {
-  if (pointerListenerBound || typeof window === 'undefined') return;
-  pointerListenerBound = true;
-  window.addEventListener(
-    'pointerdown',
-    (e) => {
-      if (e.pointerType === 'mouse' || e.pointerType === 'touch') {
-        setGamepadFocusVisualActive(false);
-      }
-    },
-    { passive: true },
-  );
+let activePointerResetSubscribers = 0;
+
+function handlePointerDownReset(e: PointerEvent): void {
+  if (e.pointerType === 'mouse' || e.pointerType === 'touch') {
+    setGamepadFocusVisualActive(false);
+  }
+}
+
+/**
+ * Reference-counted window `pointerdown` listener that clears gamepad focus visuals
+ * on mouse/touch interaction and removes itself once the last active hook unmounts.
+ */
+export function acquirePointerResetListener(): () => void {
+  if (typeof window === 'undefined') {
+    return () => {};
+  }
+  if (activePointerResetSubscribers === 0) {
+    window.addEventListener('pointerdown', handlePointerDownReset, { passive: true });
+  }
+  activePointerResetSubscribers += 1;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    activePointerResetSubscribers = Math.max(0, activePointerResetSubscribers - 1);
+    if (activePointerResetSubscribers === 0) {
+      window.removeEventListener('pointerdown', handlePointerDownReset);
+    }
+  };
+}
+
+/** Exposed for unit tests verifying zero leaked global pointerdown listeners. */
+export function getActivePointerResetSubscriberCountForTest(): number {
+  return activePointerResetSubscribers;
 }
 
 function getVisibleFocusables(container: HTMLElement): HTMLElement[] {
@@ -209,14 +230,16 @@ function moveSpatialFocus(
  */
 export function useGamepadNavigation(options: GamepadNavigationOptions): void {
   const optionsRef = useRef(options);
-  optionsRef.current = options;
+  useEffect(() => {
+    optionsRef.current = options;
+  });
 
   useEffect(() => {
     if (!options.enabled) return;
     if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') {
       return;
     }
-    ensurePointerResetListener();
+    const releasePointerReset = acquirePointerResetListener();
 
     let rafId = 0;
     let preferredPadIndex = -1;
@@ -378,6 +401,9 @@ export function useGamepadNavigation(options: GamepadNavigationOptions): void {
     };
 
     rafId = requestAnimationFrame(poll);
-    return () => cancelAnimationFrame(rafId);
+    return () => {
+      cancelAnimationFrame(rafId);
+      releasePointerReset();
+    };
   }, [options.enabled]);
 }

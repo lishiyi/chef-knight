@@ -334,11 +334,29 @@ export interface EngineDiagnosticsSnapshot {
   readonly dataValidation: DataValidationResult;
 }
 
+export type SnapshotChannel = 'any' | 'hot' | 'cold';
+
 /**
- * Immutable UI-facing state snapshot pushed from GameEngine to React UI/Debug layers.
- * Guarantees one-way read-only state flow (Engineering Iron Law #4).
+ * High-frequency runtime combat/kitchen telemetry slice that may update at up to 20Hz.
+ * Sub-objects (player, run, cooking, activeBoss, roomMap, diagnostics) are structurally
+ * reused by SnapshotCache so unchanged sub-slices keep stable references.
  */
-export interface ReadonlyGameSnapshot {
+export interface HotGameSnapshot {
+  readonly player: PlayerSnapshot;
+  readonly camera: CameraSnapshot;
+  readonly nearbyInteractable: NearbyInteractableSnapshot | null;
+  /** 0..1 golden radiance flash intensity triggered when a rare trophy drops. */
+  readonly trophyFlashRatio: number;
+  readonly run: RunLiveSnapshot;
+  readonly cooking: CookingStationSnapshot;
+  readonly diagnostics: EngineDiagnosticsSnapshot;
+}
+
+/**
+ * Low-frequency meta-progression, inventory, modal, settings, and statistics slice.
+ * Its reference stays identical across 20Hz dungeon ticks unless a cold field actually changes.
+ */
+export interface ColdGameSnapshot {
   readonly scene: GameSceneState;
   readonly activeModal: ActiveModalKind;
   readonly selectedBiomeId: BiomeId;
@@ -347,16 +365,11 @@ export interface ReadonlyGameSnapshot {
   readonly reunionFeast: ReunionFeastSnapshot;
   readonly gourmetCritic: GourmetCriticSnapshot;
   readonly effectiveStats: ComputedStats;
-  readonly player: PlayerSnapshot;
-  readonly camera: CameraSnapshot;
   readonly arena: ArenaSnapshot;
-  readonly nearbyInteractable: NearbyInteractableSnapshot | null;
   readonly uiNotice: UiNoticeSnapshot | null;
   readonly achievementToast: AchievementToastSnapshot | null;
   readonly trophyToast: TrophyToastSnapshot | null;
   readonly synergyToast: SynergyToastSnapshot | null;
-  /** 0..1 golden radiance flash intensity triggered when a rare trophy drops. */
-  readonly trophyFlashRatio: number;
   readonly layerBanner: UiNoticeSnapshot | null;
   /** Contextual first-run onboarding guide banner (auto-hides once player buys first skill). */
   readonly onboardingHint: string | null;
@@ -414,9 +427,18 @@ export interface ReadonlyGameSnapshot {
   readonly locale: Locale;
   readonly settings: Readonly<SaveSettings>;
   readonly saveStatus: SavePersistenceStatus;
-  readonly run: RunLiveSnapshot;
   readonly lastRunSummary: RunSummarySnapshot | null;
-  readonly cooking: CookingStationSnapshot;
   readonly featureFlags: Readonly<FeatureFlags>;
-  readonly diagnostics: EngineDiagnosticsSnapshot;
+}
+
+/**
+ * Immutable UI-facing state snapshot pushed from GameEngine to React UI/Debug layers.
+ * Guarantees one-way read-only state flow (Engineering Iron Law #4).
+ */
+export interface ReadonlyGameSnapshot extends ColdGameSnapshot, HotGameSnapshot {}
+
+export interface LayeredGameSnapshot {
+  readonly full: ReadonlyGameSnapshot;
+  readonly hot: HotGameSnapshot;
+  readonly cold: ColdGameSnapshot;
 }

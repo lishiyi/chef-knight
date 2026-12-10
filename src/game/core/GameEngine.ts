@@ -115,23 +115,29 @@ import {
 import type {
   AchievementToastSnapshot,
   ActiveModalKind,
+  ColdGameSnapshot,
   GourmetCriticSnapshot,
+  HotGameSnapshot,
+  LayeredGameSnapshot,
   ReadonlyGameSnapshot,
   ReunionFeastSnapshot,
   RunSummarySnapshot,
+  SnapshotChannel,
   SynergyToastSnapshot,
   TrophyToastSnapshot,
   UiNoticeSnapshot,
 } from './Snapshot';
 import {
-  buildGameSnapshot,
   buildGourmetCriticSnapshot,
   buildReunionFeastSnapshot,
+  type SnapshotBuildContext,
+  SnapshotCache,
 } from './SnapshotBuilder';
 import { SoundManager } from './SoundManager';
 import { StateMachine } from './StateMachine';
 
 type SnapshotListener = (snapshot: ReadonlyGameSnapshot) => void;
+type StoreChangeListener = () => void;
 
 /**
  * Pure TypeScript simulation kernel (zero React dependencies).
@@ -159,6 +165,13 @@ export class GameEngine {
   private readonly dungeonController: DungeonSessionController;
   readonly debug: GameEngineDebugAdapter;
   private readonly snapshotListeners = new Set<SnapshotListener>();
+  private readonly storeListeners: Record<SnapshotChannel, Set<StoreChangeListener>> = {
+    any: new Set(),
+    hot: new Set(),
+    cold: new Set(),
+  };
+  private readonly snapshotCache = new SnapshotCache();
+  private publishedLayeredSnapshot: LayeredGameSnapshot | null = null;
   private readonly dataValidation: DataValidationResult;
 
   private saveData: SaveData;
@@ -742,6 +755,9 @@ export class GameEngine {
     this.eventBus.setErrorHandler(null);
     this.eventBus.clearAll();
     this.snapshotListeners.clear();
+    this.storeListeners.any.clear();
+    this.storeListeners.hot.clear();
+    this.storeListeners.cold.clear();
     this.renderer.detach();
   }
 
@@ -1957,15 +1973,65 @@ export class GameEngine {
 
   subscribeSnapshot(listener: SnapshotListener): () => void {
     this.snapshotListeners.add(listener);
-    listener(this.getSnapshot());
+    const layered = this.getLayeredSnapshot();
+    this.publishedLayeredSnapshot = layered;
+    listener(layered.full);
     return () => {
       this.snapshotListeners.delete(listener);
     };
   }
 
+  /**
+   * Channel-aware external store subscription for React 19 `useSyncExternalStore`.
+   * - `'cold'` listeners fire ONLY when the low-frequency ColdGameSnapshot reference changes.
+   * - `'hot'` listeners fire ONLY when the high-frequency HotGameSnapshot reference changes.
+   * - `'any'` listeners fire when either hot or cold changes.
+   */
+  subscribeStore(channel: SnapshotChannel, listener: StoreChangeListener): () => void {
+    if (this.publishedLayeredSnapshot === null) {
+      this.publishedLayeredSnapshot = this.getLayeredSnapshot();
+    }
+    const bucket = this.storeListeners[channel];
+    bucket.add(listener);
+    return () => {
+      bucket.delete(listener);
+    };
+  }
+
+  /**
+   * Returns the latest published layered snapshot with guaranteed reference stability
+   * between store notifications (safe for React 19 `useSyncExternalStore` tearing checks).
+   */
+  getPublishedLayeredSnapshot(): LayeredGameSnapshot {
+    if (this.publishedLayeredSnapshot === null) {
+      this.publishedLayeredSnapshot = this.getLayeredSnapshot();
+    }
+    return this.publishedLayeredSnapshot;
+  }
+
+  getPublishedSnapshot(): ReadonlyGameSnapshot {
+    return this.getPublishedLayeredSnapshot().full;
+  }
+
+  getHotSnapshot(): HotGameSnapshot {
+    return this.getPublishedLayeredSnapshot().hot;
+  }
+
+  getColdSnapshot(): ColdGameSnapshot {
+    return this.getPublishedLayeredSnapshot().cold;
+  }
+
+  getLayeredSnapshot(): LayeredGameSnapshot {
+    return this.snapshotCache.build(this.createSnapshotBuildContext());
+  }
+
   getSnapshot(): ReadonlyGameSnapshot {
+    return this.getLayeredSnapshot().full;
+  }
+
+  private createSnapshotBuildContext(): SnapshotBuildContext {
     this.refreshKitchenCacheIfDirty();
-    return buildGameSnapshot({
+    return {
       scene: this.sceneMachine.state,
       activeModal: this.activeModal,
       saveData: this.saveData,
@@ -2024,7 +2090,7 @@ export class GameEngine {
       dropRateDebugMult: this.dropRateDebugMult,
       runResetCount: this.runResetCount,
       dataValidation: this.dataValidation,
-    });
+    };
   }
 
   // --- Fixed-Timestep Simulation Loop ---
@@ -3777,14 +3843,48 @@ export class GameEngine {
     this.snapshotDirty = true;
   }
 
+  /** Flushes dirty snapshot state synchronously for unit tests asserting store notifications. */
+  flushSnapshotForTest(): void {
+    this.flushSnapshotNow();
+  }
+
   private flushSnapshotNow(): void {
     this.snapshotDirty = false;
-    if (this.snapshotListeners.size === 0) {
+    const hasSubscribers =
+      this.snapshotListeners.size > 0 ||
+      this.storeListeners.any.size > 0 ||
+      this.storeListeners.hot.size > 0 ||
+      this.storeListeners.cold.size > 0;
+    if (!hasSubscribers) {
+      this.publishedLayeredSnapshot = null;
       return;
     }
-    const snapshot = this.getSnapshot();
+
+    const prev = this.publishedLayeredSnapshot;
+    const next = this.getLayeredSnapshot();
+    this.publishedLayeredSnapshot = next;
+
+    const hotChanged = prev === null || next.hot !== prev.hot;
+    const coldChanged = prev === null || next.cold !== prev.cold;
+    if (!hotChanged && !coldChanged) {
+      return;
+    }
+
+    if (hotChanged) {
+      for (const listener of this.storeListeners.hot) {
+        listener();
+      }
+    }
+    if (coldChanged) {
+      for (const listener of this.storeListeners.cold) {
+        listener();
+      }
+    }
+    for (const listener of this.storeListeners.any) {
+      listener();
+    }
     for (const listener of this.snapshotListeners) {
-      listener(snapshot);
+      listener(next.full);
     }
   }
 }

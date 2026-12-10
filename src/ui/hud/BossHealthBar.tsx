@@ -1,19 +1,23 @@
 import { memo } from 'react';
-import { type Locale, t } from '@/data';
-import type { ActiveBossSnapshot } from '@/game/core';
+import { t } from '@/data';
+import type { ColdGameSnapshot, GameEngine, HotGameSnapshot } from '@/game/core';
+import { useEngineColdSlice, useEngineHotSlice } from '@/ui/useEngineStore';
 
 export interface BossHealthBarProps {
-  readonly boss: ActiveBossSnapshot | null;
+  readonly engine: GameEngine;
   readonly isCompactLandscape: boolean;
-  readonly locale?: Locale;
 }
 
-/** Dedicated Top-Center Layer 4 Biome Mini-Boss HP Bar (memoized to avoid unrelated HUD re-renders). */
+const selectActiveBoss = (hot: HotGameSnapshot) => hot.run.activeBoss;
+const selectLocale = (cold: ColdGameSnapshot) => cold.locale;
+
+/** Dedicated Top-Center Layer 4 Biome Mini-Boss HP Bar subscribing only to activeBoss & locale. */
 export const BossHealthBar = memo(function BossHealthBar({
-  boss,
+  engine,
   isCompactLandscape,
-  locale = 'zh',
 }: BossHealthBarProps) {
+  const boss = useEngineHotSlice(engine, selectActiveBoss);
+  const locale = useEngineColdSlice(engine, selectLocale);
   if (!boss) return null;
 
   const pct = Math.max(0, Math.min(100, Math.round((boss.hp / Math.max(1, boss.maxHp)) * 100)));
