@@ -1322,21 +1322,6 @@ export class BgmPlayer {
       1100,
       -0.28 + Math.random() * 0.28,
     );
-    // Gentle hearth ember crackle
-    if (Math.random() < 0.65) {
-      this.host.playNoiseBurst(
-        ctx,
-        now + 0.08 + Math.random() * 0.12,
-        0.032,
-        0.0065,
-        'bandpass',
-        1900 + Math.random() * 900,
-        1300,
-        1.6,
-        0.18 + Math.random() * 0.22,
-        'bgm',
-      );
-    }
   }
 
   private syncSanctuaryAmbientBed(): void {
@@ -1405,20 +1390,6 @@ export class BgmPlayer {
       1050,
       (Math.random() - 0.5) * 0.4,
     );
-    if (isWarm || Math.random() < 0.45) {
-      this.host.playNoiseBurst(
-        ctx,
-        now + 0.06,
-        0.04,
-        isWarm ? 0.005 : 0.003,
-        'bandpass',
-        1650,
-        1150,
-        1.4,
-        (Math.random() - 0.5) * 0.3,
-        'bgm',
-      );
-    }
   }
 
   private getDesiredBgmSpec(): BgmTrackSpec | null {
@@ -1536,27 +1507,6 @@ export class BgmPlayer {
         this.host.playTone(ctx, 'triangle', hz, hz * 1.004, t, 0.18, 0.048, 'bgm', 2600, 0.12);
         this.host.playTone(ctx, 'sine', hz * 2, hz * 2, t, 0.11, 0.018, 'bgm', 3800, 0.08);
       });
-      // Soft cymbal/shimmer swell leading right into the 152 BPM downbeat
-      const noiseBuffer = this.host.getNoiseBuffer();
-      const { bgmBus } = this.host.getBgmInputNodes();
-      if (noiseBuffer && bgmBus) {
-        const noise = ctx.createBufferSource();
-        noise.buffer = noiseBuffer;
-        const hp = ctx.createBiquadFilter();
-        hp.type = 'bandpass';
-        hp.frequency.setValueAtTime(3400, startTimeSec);
-        hp.frequency.exponentialRampToValueAtTime(6200, startTimeSec + 0.42);
-        hp.Q.setValueAtTime(1.4, startTimeSec);
-        const ng = ctx.createGain();
-        ng.gain.setValueAtTime(0.0001, startTimeSec);
-        ng.gain.exponentialRampToValueAtTime(0.032, startTimeSec + 0.36);
-        ng.gain.exponentialRampToValueAtTime(0.0001, startTimeSec + 0.48);
-        noise.connect(hp);
-        hp.connect(ng);
-        ng.connect(bgmBus);
-        noise.start(startTimeSec);
-        noise.stop(startTimeSec + 0.5);
-      }
     } catch {
       // Ignore Web Audio edge cases
     }
@@ -1584,27 +1534,6 @@ export class BgmPlayer {
         );
         this.host.playTone(ctx, 'triangle', hz * 2, hz * 2.002, t, 0.22, 0.022, 'bgm', 2200, 0.08);
       });
-      // Warm bronze cymbal swell bridging into the 140 BPM Boss downbeat
-      const noiseBuffer = this.host.getNoiseBuffer();
-      const { bgmBus } = this.host.getBgmInputNodes();
-      if (noiseBuffer && bgmBus) {
-        const noise = ctx.createBufferSource();
-        noise.buffer = noiseBuffer;
-        const bp = ctx.createBiquadFilter();
-        bp.type = 'bandpass';
-        bp.frequency.setValueAtTime(1800, startTimeSec);
-        bp.frequency.exponentialRampToValueAtTime(4800, startTimeSec + 0.48);
-        bp.Q.setValueAtTime(1.1, startTimeSec);
-        const ng = ctx.createGain();
-        ng.gain.setValueAtTime(0.0001, startTimeSec);
-        ng.gain.exponentialRampToValueAtTime(0.036, startTimeSec + 0.42);
-        ng.gain.exponentialRampToValueAtTime(0.0001, startTimeSec + 0.58);
-        noise.connect(bp);
-        bp.connect(ng);
-        ng.connect(bgmBus);
-        noise.start(startTimeSec);
-        noise.stop(startTimeSec + 0.6);
-      }
     } catch {
       // Ignore Web Audio edge cases
     }
@@ -2132,18 +2061,6 @@ export class BgmPlayer {
           );
           this.host.playTone(ctx, 'triangle', 225, 120, time, 0.048, 0.018, 'bgm', 920, -0.08);
         }
-        this.host.playNoiseBurst(
-          ctx,
-          time,
-          0.024,
-          beatInBar % 2 === 0 ? 0.013 : 0.008,
-          'bandpass',
-          4200,
-          3400,
-          1.0,
-          0.12,
-          'bgm',
-        );
         return stepSec;
       }
 
@@ -2249,22 +2166,6 @@ export class BgmPlayer {
           );
           this.host.playTone(ctx, 'triangle', 210, 115, time, 0.045, 0.016, 'bgm', 850, -0.1);
         }
-        // Soft bandpass hi-hat (adds double-time urgency pulse in last 5 seconds)
-        if (beatInBar % 2 === 1 || this.urgencyLevel > 0.25) {
-          const hatGain = beatInBar % 2 === 1 ? 0.011 : 0.007 + this.urgencyLevel * 0.008;
-          this.host.playNoiseBurst(
-            ctx,
-            time,
-            0.026,
-            hatGain,
-            'bandpass',
-            3800,
-            3200,
-            1.0,
-            0.12,
-            'bgm',
-          );
-        }
 
         // 5) Biome environmental ambience accents (water drips / jungle warbles / candy chimes / embers / ice bells)
         if (step % 11 === 5) {
@@ -2312,18 +2213,6 @@ export class BgmPlayer {
               ambPan,
             );
           } else if (this.bgmBiome === 'sizzling_volcano') {
-            this.host.playNoiseBurst(
-              ctx,
-              time + 0.04,
-              0.055,
-              0.009,
-              'bandpass',
-              2400,
-              1400,
-              1.4,
-              ambPan,
-              'bgm',
-            );
             const vHz = 195 + Math.random() * 45;
             this.host.playTone(
               ctx,

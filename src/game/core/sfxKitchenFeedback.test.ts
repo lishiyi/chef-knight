@@ -309,21 +309,27 @@ describe('Phase 2B: Kitchen ASMR, VIP/Critic Cues & Progression Celebration SFX'
         expect(resolveSfxBus(kind)).toBe('lootUi');
       }
 
-      // Pot sizzle and dish ready bell are intentionally muted as safe no-ops
+      // Pot sizzle, dish ready bell, and spice sprinkle are intentionally muted as safe no-ops
       env.mockCtx.currentTime = 1.0;
       sound.unlock();
       const oscBeforeMuted = env.oscillators.length;
       const filtersBeforeMuted = env.filters.length;
+      const bufSourcesBeforeMuted = env.mockCtx.createBufferSource.mock.calls.length;
       sound.playCookSizzle();
       env.mockCtx.currentTime += 1.0;
       sound.playDishReadyBell();
+      env.mockCtx.currentTime += 1.0;
+      sound.playSpiceSprinkle();
+      env.mockCtx.currentTime += 1.0;
+      sound.play('season');
       expect(env.oscillators.length).toBe(oscBeforeMuted);
       expect(env.filters.length).toBe(filtersBeforeMuted);
+      expect(env.mockCtx.createBufferSource.mock.calls.length).toBe(bufSourcesBeforeMuted);
 
-      // Spice sprinkle, serve dish, VIP, critic, and 3 star-up cues all emit audio nodes
+      // Serve dish, ember stoke, VIP, critic, and 3 star-up cues all emit clean tone nodes without white-noise bursts
       const cues: Array<() => void> = [
-        () => sound.playSpiceSprinkle(),
         () => sound.playServeDish(),
+        () => sound.play('ember_stoke'),
         () => sound.playVipArrive(),
         () => sound.playCriticArrive(),
         () => sound.playCriticPraise(),
@@ -334,9 +340,14 @@ describe('Phase 2B: Kitchen ASMR, VIP/Critic Cues & Progression Celebration SFX'
       for (const trigger of cues) {
         env.mockCtx.currentTime += 1.0;
         const oscBefore = env.oscillators.length;
+        const bufBefore = env.mockCtx.createBufferSource.mock.calls.length;
         trigger();
         expect(env.oscillators.length).toBeGreaterThan(oscBefore);
+        expect(env.mockCtx.createBufferSource.mock.calls.length).toBe(bufBefore);
       }
+      // SfxKitchenUiSynth never emits any highpass white-noise bursts across kitchen/UI cues
+      const sfxFiltersAfterUnlock = env.filters.slice(filtersBeforeMuted);
+      expect(sfxFiltersAfterUnlock.some((f) => f.type === 'highpass')).toBe(false);
     } finally {
       sound.dispose();
       env.restoreWindow();

@@ -325,8 +325,7 @@ export class SfxKitchenUiSynth {
   }
 
   play(kind: KitchenUiSfxKind, params: SfxPlayParams): void {
-    const { ctx, now, pan, basePitch, volScale, rawPitchScale, humanize, gainHuman, filterHuman } =
-      params;
+    const { ctx, now, pan, basePitch, volScale, rawPitchScale, humanize, gainHuman } = params;
     switch (kind) {
       case 'ingredient_plop': {
         const p = humanize(0.08);
@@ -359,62 +358,15 @@ export class SfxKitchenUiSynth {
         break;
       }
       case 'cook_sizzle':
-      case 'cook_complete': {
+      case 'cook_complete':
+      case 'season': {
         return;
       }
-      case 'season': {
-        // Delicate highpass spice-shaker double pulse + warm bright ascending 2-note chord
-        const cfg = KITCHEN_SFX_CONFIG.spiceSprinkle;
-        const p = humanize(cfg.pitchJitterRange);
-        const f = filterHuman(0.05);
-        for (const offset of cfg.pulseOffsetsSec) {
-          this.host.playNoiseBurst(
-            ctx,
-            now + offset,
-            cfg.pulseDurationSec,
-            cfg.pulseGain * volScale,
-            'highpass',
-            cfg.highpassStartHz * f,
-            cfg.highpassEndHz * f,
-            cfg.highpassQ,
-            pan,
-          );
-        }
-        for (let i = 0; i < cfg.chordNotesHz.length; i += 1) {
-          const noteHz = cfg.chordNotesHz[i]! * p;
-          this.host.playTone(
-            ctx,
-            'triangle',
-            noteHz,
-            noteHz,
-            now + cfg.chordStartOffsetSec + i * cfg.chordStepSec,
-            cfg.chordDurationSec,
-            cfg.chordGain * volScale,
-            'sfx',
-            cfg.chordLowpassHz,
-            pan,
-            cfg.reverbSend,
-          );
-        }
-        break;
-      }
       case 'serve_dish': {
-        // Gentle ceramic plate placement transient + light coin pocket clink with subtle randomization
+        // Gentle ceramic plate tap + light coin pocket clink with subtle randomization (no white-noise scrape)
         const cfg = KITCHEN_SFX_CONFIG.serveDish;
         const p = humanize(cfg.pitchJitterRange);
-        const f = filterHuman(0.05);
         const g = gainHuman();
-        this.host.playNoiseBurst(
-          ctx,
-          now,
-          cfg.plateNoiseDurationSec,
-          cfg.plateNoiseGain * g,
-          'bandpass',
-          cfg.plateNoiseStartHz * f,
-          cfg.plateNoiseEndHz * f,
-          cfg.plateNoiseQ,
-          pan,
-        );
         this.host.playTone(
           ctx,
           'sine',
@@ -447,30 +399,8 @@ export class SfxKitchenUiSynth {
         break;
       }
       case 'ember_stoke': {
-        // Crisp charcoal bellows flare-up: rising bandpass fire whoosh + ember crackle pop + warm hearth swell
+        // Warm hearth swell tones (white-noise bellows/crackle removed)
         const p = humanize(0.035) * (rawPitchScale ?? 1);
-        this.host.playNoiseBurst(
-          ctx,
-          now,
-          0.16,
-          0.085 * volScale,
-          'bandpass',
-          520 * p,
-          1650 * p,
-          1.4,
-          pan,
-        );
-        this.host.playNoiseBurst(
-          ctx,
-          now + 0.024,
-          0.045,
-          0.055 * volScale,
-          'highpass',
-          2200 * p,
-          1350 * p,
-          1.1,
-          pan,
-        );
         this.host.playTone(
           ctx,
           'triangle',
@@ -708,17 +638,6 @@ export class SfxKitchenUiSynth {
         // Forged metallic harmonic ping + heroic ascending 3-note motif
         const cfg = KITCHEN_SFX_CONFIG.weaponStarUp;
         this.host.duckBgm(cfg.duckRatio, cfg.duckHoldSec);
-        this.host.playNoiseBurst(
-          ctx,
-          now,
-          cfg.sparkNoiseDurationSec,
-          cfg.sparkNoiseGain * volScale,
-          'highpass',
-          cfg.sparkNoiseStartHz,
-          cfg.sparkNoiseEndHz,
-          cfg.sparkNoiseQ,
-          pan,
-        );
         this.host.playTone(
           ctx,
           'sine',
