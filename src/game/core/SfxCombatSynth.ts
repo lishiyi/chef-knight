@@ -117,10 +117,11 @@ export class SfxCombatSynth {
   }
 
   play(kind: CombatSfxKind, params: SfxPlayParams): void {
-    const { ctx, now, pan, basePitch, volScale, humanize, gainHuman } = params;
+    const { ctx, now, pan, basePitch, volScale, humanize, gainHuman, filterHuman } = params;
     switch (kind) {
       case 'swing': {
-        const p = humanize(0.07);
+        const p = humanize();
+        const f = filterHuman();
         const g = gainHuman();
         this.host.playTone(
           ctx,
@@ -131,8 +132,10 @@ export class SfxCombatSynth {
           0.07,
           0.055 * g,
           'sfx',
-          980,
+          980 * f,
           pan,
+          0,
+          'combatPlayer',
         );
         this.host.playNoiseBurst(
           ctx,
@@ -140,28 +143,46 @@ export class SfxCombatSynth {
           0.085,
           0.075 * g,
           'bandpass',
-          1350 * p,
-          420 * p,
+          1350 * p * f,
+          420 * p * f,
           1.4,
           pan,
+          'sfx',
+          'combatPlayer',
         );
         break;
       }
       case 'swing_heavy': {
-        const p = humanize(0.05);
+        const p = humanize();
+        const f = filterHuman();
         const g = gainHuman();
         // Weighty low cleaver air-cleave + subtle metallic blade ring
-        this.host.playTone(ctx, 'triangle', 195 * p, 78 * p, now, 0.11, 0.085 * g, 'sfx', 640, pan);
+        this.host.playTone(
+          ctx,
+          'triangle',
+          195 * p,
+          78 * p,
+          now,
+          0.11,
+          0.085 * g,
+          'sfx',
+          640 * f,
+          pan,
+          0,
+          'combatPlayer',
+        );
         this.host.playNoiseBurst(
           ctx,
           now,
           0.125,
           0.095 * g,
           'bandpass',
-          780 * p,
-          240 * p,
+          780 * p * f,
+          240 * p * f,
           1.2,
           pan,
+          'sfx',
+          'combatPlayer',
         );
         this.host.playTone(
           ctx,
@@ -172,13 +193,16 @@ export class SfxCombatSynth {
           0.06,
           0.028 * g,
           'sfx',
-          1800,
+          1800 * f,
           pan,
+          0,
+          'combatPlayer',
         );
         break;
       }
       case 'swing_light': {
-        const p = humanize(0.08);
+        const p = humanize();
+        const f = filterHuman();
         const g = gainHuman();
         // Crisp high-velocity double-whip for Gale Twin Whisks
         this.host.playNoiseBurst(
@@ -187,16 +211,32 @@ export class SfxCombatSynth {
           0.055,
           0.065 * g,
           'bandpass',
-          2250 * p,
-          920 * p,
+          2250 * p * f,
+          920 * p * f,
           1.8,
           pan,
+          'sfx',
+          'combatPlayer',
         );
-        this.host.playTone(ctx, 'sine', 520 * p, 280 * p, now, 0.045, 0.038 * g, 'sfx', 1800, pan);
+        this.host.playTone(
+          ctx,
+          'sine',
+          520 * p,
+          280 * p,
+          now,
+          0.045,
+          0.038 * g,
+          'sfx',
+          1800 * f,
+          pan,
+          0,
+          'combatPlayer',
+        );
         break;
       }
       case 'swing_thrust': {
-        const p = humanize(0.06);
+        const p = humanize();
+        const f = filterHuman();
         const g = gainHuman();
         // Piercing lance air-stab hiss + sharp metallic tip ping
         this.host.playNoiseBurst(
@@ -205,10 +245,12 @@ export class SfxCombatSynth {
           0.075,
           0.085 * g,
           'bandpass',
-          2600 * p,
-          1150 * p,
+          2600 * p * f,
+          1150 * p * f,
           2.2,
           pan,
+          'sfx',
+          'combatPlayer',
         );
         this.host.playTone(
           ctx,
@@ -219,13 +261,16 @@ export class SfxCombatSynth {
           0.055,
           0.045 * g,
           'sfx',
-          2400,
+          2400 * f,
           pan,
+          0,
+          'combatPlayer',
         );
         break;
       }
       case 'swing_wok': {
-        const p = humanize(0.05);
+        const p = humanize();
+        const f = filterHuman();
         const g = gainHuman();
         // Resonant cast-iron 360° whoosh + wok flame sizzle
         this.host.playTone(
@@ -237,8 +282,10 @@ export class SfxCombatSynth {
           0.12,
           0.075 * g,
           'sfx',
-          720,
+          720 * f,
           pan,
+          0,
+          'combatPlayer',
         );
         this.host.playNoiseBurst(
           ctx,
@@ -246,10 +293,12 @@ export class SfxCombatSynth {
           0.13,
           0.085 * g,
           'bandpass',
-          1100 * p,
-          460 * p,
+          1100 * p * f,
+          460 * p * f,
           1.1,
           pan,
+          'sfx',
+          'combatPlayer',
         );
         this.host.playTone(
           ctx,
@@ -260,14 +309,16 @@ export class SfxCombatSynth {
           0.09,
           0.032 * g,
           'sfx',
-          1500,
+          1500 * f,
           pan,
           0.18,
+          'combatPlayer',
         );
         break;
       }
       case 'swing_starlight': {
-        const p = humanize(0.06);
+        const p = humanize();
+        const f = filterHuman();
         const g = gainHuman();
         // Airy ladle sweep + crystalline starlight chime overtone
         this.host.playNoiseBurst(
@@ -276,10 +327,12 @@ export class SfxCombatSynth {
           0.085,
           0.065 * g,
           'bandpass',
-          1550 * p,
-          620 * p,
+          1550 * p * f,
+          620 * p * f,
           1.5,
           pan,
+          'sfx',
+          'combatPlayer',
         );
         this.host.playTone(
           ctx,
@@ -290,14 +343,16 @@ export class SfxCombatSynth {
           0.09,
           0.042 * g,
           'sfx',
-          3200,
+          3200 * f,
           pan,
           0.25,
+          'combatPlayer',
         );
         break;
       }
       case 'hit': {
-        const p = humanize(0.07);
+        const p = humanize();
+        const f = filterHuman();
         const g = gainHuman();
         this.host.playTone(
           ctx,
@@ -308,11 +363,38 @@ export class SfxCombatSynth {
           0.065,
           0.085 * g,
           'sfx',
-          720,
+          720 * f,
           pan,
+          0,
+          'combatPlayer',
         );
-        this.host.playTone(ctx, 'sine', 140 * p, 62 * p, now, 0.06, 0.075 * g, 'sfx', 480, pan);
-        this.host.playNoiseBurst(ctx, now, 0.045, 0.08 * g, 'bandpass', 1500 * p, 750, 0.9, pan);
+        this.host.playTone(
+          ctx,
+          'sine',
+          140 * p,
+          62 * p,
+          now,
+          0.06,
+          0.075 * g,
+          'sfx',
+          480 * f,
+          pan,
+          0,
+          'combatPlayer',
+        );
+        this.host.playNoiseBurst(
+          ctx,
+          now,
+          0.045,
+          0.08 * g,
+          'bandpass',
+          1500 * p * f,
+          750 * f,
+          0.9,
+          pan,
+          'sfx',
+          'combatPlayer',
+        );
         break;
       }
       case 'crit': {
@@ -465,12 +547,25 @@ export class SfxCombatSynth {
           2600,
           pan,
           0.2,
+          'lootUi',
         );
         break;
       }
       case 'chest': {
         this.host.duckBgm(0.45, 0.38);
-        this.host.playNoiseBurst(ctx, now, 0.06, 0.075 * volScale, 'bandpass', 1400, 620, 1.1, pan);
+        this.host.playNoiseBurst(
+          ctx,
+          now,
+          0.06,
+          0.075 * volScale,
+          'bandpass',
+          1400,
+          620,
+          1.1,
+          pan,
+          'sfx',
+          'lootUi',
+        );
         this.host.playTone(
           ctx,
           'triangle',
@@ -483,6 +578,7 @@ export class SfxCombatSynth {
           2000,
           pan,
           0.2,
+          'lootUi',
         );
         this.host.playTone(
           ctx,
@@ -496,10 +592,12 @@ export class SfxCombatSynth {
           2400,
           pan,
           0.24,
+          'lootUi',
         );
         break;
       }
       case 'hurt': {
+        this.host.duckCombatSfx();
         const p = humanize(0.04);
         // 1) Heavy sub-bass body thump that cuts through dense weapon/lightning audio
         this.host.playTone(
@@ -513,6 +611,8 @@ export class SfxCombatSynth {
           'sfx',
           480,
           pan,
+          0,
+          'threatAlert',
         );
         // 2) Gritty mid-low impact crunch
         this.host.playTone(
@@ -526,6 +626,8 @@ export class SfxCombatSynth {
           'sfx',
           980,
           pan,
+          0,
+          'threatAlert',
         );
         // 3) Distinct metallic pot-clang / two-step urgent warning resonance
         this.host.playTone(
@@ -540,6 +642,7 @@ export class SfxCombatSynth {
           2600,
           pan,
           0.16,
+          'threatAlert',
         );
         this.host.playTone(
           ctx,
@@ -553,12 +656,26 @@ export class SfxCombatSynth {
           2200,
           pan,
           0.18,
+          'threatAlert',
         );
         // 4) Crisp percussive impact slap
-        this.host.playNoiseBurst(ctx, now, 0.11, 0.145 * volScale, 'bandpass', 950, 320, 1.1, pan);
+        this.host.playNoiseBurst(
+          ctx,
+          now,
+          0.11,
+          0.145 * volScale,
+          'bandpass',
+          950,
+          320,
+          1.1,
+          pan,
+          'sfx',
+          'threatAlert',
+        );
         break;
       }
       case 'shield_block': {
+        this.host.duckCombatSfx();
         const p = humanize(0.04);
         // Crisp crystalline / iron-apron parry ring + ascending chime shimmer
         this.host.playTone(
@@ -573,6 +690,7 @@ export class SfxCombatSynth {
           4200,
           pan,
           0.28,
+          'threatAlert',
         );
         this.host.playTone(
           ctx,
@@ -586,6 +704,7 @@ export class SfxCombatSynth {
           4800,
           pan,
           0.32,
+          'threatAlert',
         );
         this.host.playNoiseBurst(
           ctx,
@@ -597,6 +716,8 @@ export class SfxCombatSynth {
           1400,
           1.4,
           pan,
+          'sfx',
+          'threatAlert',
         );
         break;
       }
@@ -741,6 +862,7 @@ export class SfxCombatSynth {
           1900,
           pan,
           0.26,
+          'lootUi',
         );
         this.host.playTone(
           ctx,
@@ -754,8 +876,21 @@ export class SfxCombatSynth {
           2200,
           pan,
           0.28,
+          'lootUi',
         );
-        this.host.playNoiseBurst(ctx, now, 0.2, 0.045 * volScale, 'bandpass', 550, 1600, 1.3, pan);
+        this.host.playNoiseBurst(
+          ctx,
+          now,
+          0.2,
+          0.045 * volScale,
+          'bandpass',
+          550,
+          1600,
+          1.3,
+          pan,
+          'sfx',
+          'lootUi',
+        );
         break;
       }
       case 'timer_tick': {
@@ -771,6 +906,8 @@ export class SfxCombatSynth {
           'sfx',
           2000,
           0,
+          0,
+          'threatAlert',
         );
         break;
       }
@@ -783,8 +920,34 @@ export class SfxCombatSynth {
       }
       case 'heartbeat': {
         // Soft rhythmic low-HP double pulse ("lub-dub")
-        this.host.playTone(ctx, 'sine', 68, 42, now, 0.11, 0.13 * volScale, 'sfx', 180, 0);
-        this.host.playTone(ctx, 'sine', 62, 38, now + 0.16, 0.12, 0.105 * volScale, 'sfx', 160, 0);
+        this.host.playTone(
+          ctx,
+          'sine',
+          68,
+          42,
+          now,
+          0.11,
+          0.13 * volScale,
+          'sfx',
+          180,
+          0,
+          0,
+          'threatAlert',
+        );
+        this.host.playTone(
+          ctx,
+          'sine',
+          62,
+          38,
+          now + 0.16,
+          0.12,
+          0.105 * volScale,
+          'sfx',
+          160,
+          0,
+          0,
+          'threatAlert',
+        );
         break;
       }
     }

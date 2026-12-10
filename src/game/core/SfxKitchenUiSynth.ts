@@ -22,7 +22,63 @@ export class SfxKitchenUiSynth {
   private readonly host: SfxSynthHost;
 
   constructor(host: SfxSynthHost) {
-    this.host = host;
+    this.host = {
+      ...host,
+      playTone: (
+        ctx,
+        type,
+        startFreq,
+        endFreq,
+        startTime,
+        durationSec,
+        peakGain,
+        channel = 'sfx',
+        lowpassHz,
+        pan,
+        reverbSend,
+        sfxBus = 'lootUi',
+      ) =>
+        host.playTone(
+          ctx,
+          type,
+          startFreq,
+          endFreq,
+          startTime,
+          durationSec,
+          peakGain,
+          channel,
+          lowpassHz,
+          pan,
+          reverbSend,
+          sfxBus,
+        ),
+      playNoiseBurst: (
+        ctx,
+        startTime,
+        durationSec,
+        peakGain,
+        filterType,
+        startHz,
+        endHz,
+        q,
+        pan,
+        channel = 'sfx',
+        sfxBus = 'lootUi',
+      ) =>
+        host.playNoiseBurst(
+          ctx,
+          startTime,
+          durationSec,
+          peakGain,
+          filterType,
+          startHz,
+          endHz,
+          q,
+          pan,
+          channel,
+          sfxBus,
+        ),
+    };
   }
 
   play(kind: KitchenUiSfxKind, params: SfxPlayParams): void {

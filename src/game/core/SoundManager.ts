@@ -26,6 +26,144 @@ export { getEnemyDeathSfx, getWeaponSwingSfx };
 
 export type SfxKind = CombatSfxKind | KitchenUiSfxKind;
 
+export type SfxBusChannel = 'combatPlayer' | 'threatAlert' | 'lootUi';
+
+export interface SfxVoiceLimitRule {
+  readonly cooldownMs: number;
+  readonly activeWindowMs: number;
+  readonly maxVoices: number;
+}
+
+/**
+ * Centralized readonly audio mixing & throttling configuration (zero magic numbers).
+ */
+export const SFX_MIXING_CONFIG = {
+  sfxLimiter: {
+    thresholdDb: -12,
+    kneeDb: 12,
+    ratio: 6,
+    attackSec: 0.003,
+    releaseSec: 0.12,
+  },
+  masterLimiter: {
+    thresholdDb: -12,
+    kneeDb: 12,
+    ratio: 8,
+    attackSec: 0.004,
+    releaseSec: 0.16,
+  },
+  softCombat: {
+    normalLowpassHz: 20000,
+    softLowpassHz: 3400,
+    normalGain: 1.0,
+    softGain: 0.82,
+    transitionTimeConstSec: 0.03,
+  },
+  combatDuck: {
+    duckGain: 0.55,
+    holdMs: 140,
+    attackTimeConstSec: 0.012,
+    releaseTimeConstSec: 0.06,
+  },
+  humanize: {
+    pitchJitterRange: 0.05,
+    filterJitterRange: 0.06,
+    gainJitterMin: 0.92,
+    gainJitterMax: 1.08,
+  },
+  lootPentatonic: {
+    windowSec: 0.85,
+    multipliers: [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3, 2, 9 / 4, 5 / 2] as const,
+  },
+  killComboSemitones: [0, 2, 4, 7, 9, 12] as const,
+  criticalSfxKinds: [
+    'hurt',
+    'shield_block',
+    'result_victory',
+    'result_return',
+    'upgrade',
+    'achievement',
+    'chest',
+    'portal',
+    'heartbeat',
+  ] as const satisfies readonly SfxKind[],
+  defaultVoiceLimit: {
+    cooldownMs: 35,
+    activeWindowMs: 180,
+    maxVoices: 3,
+  } satisfies SfxVoiceLimitRule,
+  voiceLimits: {
+    hit: { cooldownMs: 45, activeWindowMs: 180, maxVoices: 3 },
+    crit: { cooldownMs: 45, activeWindowMs: 200, maxVoices: 3 },
+    swing: { cooldownMs: 40, activeWindowMs: 180, maxVoices: 3 },
+    swing_heavy: { cooldownMs: 40, activeWindowMs: 180, maxVoices: 3 },
+    swing_light: { cooldownMs: 40, activeWindowMs: 180, maxVoices: 3 },
+    swing_thrust: { cooldownMs: 40, activeWindowMs: 180, maxVoices: 3 },
+    swing_wok: { cooldownMs: 40, activeWindowMs: 180, maxVoices: 3 },
+    swing_starlight: { cooldownMs: 40, activeWindowMs: 180, maxVoices: 3 },
+    kill: { cooldownMs: 42, activeWindowMs: 200, maxVoices: 3 },
+    kill_squish: { cooldownMs: 42, activeWindowMs: 200, maxVoices: 3 },
+    kill_crunch: { cooldownMs: 42, activeWindowMs: 200, maxVoices: 3 },
+    kill_splash: { cooldownMs: 42, activeWindowMs: 200, maxVoices: 3 },
+    kill_pop: { cooldownMs: 42, activeWindowMs: 200, maxVoices: 3 },
+    lightning: { cooldownMs: 55, activeWindowMs: 220, maxVoices: 3 },
+    rolling_pin: { cooldownMs: 55, activeWindowMs: 220, maxVoices: 3 },
+    hammer: { cooldownMs: 55, activeWindowMs: 220, maxVoices: 3 },
+    pickup: { cooldownMs: 38, activeWindowMs: 180, maxVoices: 4 },
+    coin: { cooldownMs: 45, activeWindowMs: 200, maxVoices: 4 },
+    ingredient_plop: { cooldownMs: 55, activeWindowMs: 200, maxVoices: 3 },
+    footstep: { cooldownMs: 140, activeWindowMs: 220, maxVoices: 2 },
+    season: { cooldownMs: 120, activeWindowMs: 220, maxVoices: 2 },
+    cook_complete: { cooldownMs: 160, activeWindowMs: 260, maxVoices: 2 },
+    ember_stoke: { cooldownMs: 80, activeWindowMs: 220, maxVoices: 2 },
+    ui_click: { cooldownMs: 40, activeWindowMs: 160, maxVoices: 3 },
+    ui_open: { cooldownMs: 35, activeWindowMs: 160, maxVoices: 3 },
+    ui_close: { cooldownMs: 35, activeWindowMs: 160, maxVoices: 3 },
+    timer_tick: { cooldownMs: 35, activeWindowMs: 160, maxVoices: 3 },
+  } as const satisfies Partial<Record<SfxKind, SfxVoiceLimitRule>>,
+} as const;
+
+const CRITICAL_SFX_SET: ReadonlySet<SfxKind> = new Set(SFX_MIXING_CONFIG.criticalSfxKinds);
+
+const THREAT_ALERT_SFX_SET: ReadonlySet<SfxKind> = new Set<SfxKind>([
+  'hurt',
+  'shield_block',
+  'heartbeat',
+  'timer_tick',
+]);
+
+const LOOT_UI_SFX_SET: ReadonlySet<SfxKind> = new Set<SfxKind>([
+  'pickup',
+  'chest',
+  'portal',
+  'ingredient_plop',
+  'cook_complete',
+  'season',
+  'ember_stoke',
+  'coin',
+  'upgrade',
+  'achievement',
+  'ui_click',
+  'ui_open',
+  'ui_close',
+  'result_victory',
+  'result_return',
+]);
+
+/** Resolves the semantic SFX sub-bus for any SfxKind. */
+export function resolveSfxBus(kind: SfxKind): SfxBusChannel {
+  if (THREAT_ALERT_SFX_SET.has(kind)) return 'threatAlert';
+  if (LOOT_UI_SFX_SET.has(kind)) return 'lootUi';
+  return 'combatPlayer';
+}
+
+interface VoiceThrottleState {
+  lastPlayedMs: number;
+  /** Fixed-length ring buffer of recent acquisition timestamps (allocated once per key). */
+  readonly ring: Float64Array;
+  cursor: number;
+}
+
 export interface PlaySfxOptions {
   /** Stereo pan from -1 (left) to +1 (right), clamped to [-0.82, 0.82]. */
   readonly pan?: number;
@@ -44,13 +182,16 @@ export interface SfxPlayParams {
   readonly rawPitchScale: number | undefined;
   readonly humanize: (range?: number) => number;
   readonly gainHuman: () => number;
+  readonly filterHuman: (range?: number) => number;
 }
 
 export interface SfxSynthHost {
   getContext(): AudioContext | null;
-  getSfxDestination(): AudioNode | null;
+  getSfxDestination(bus?: SfxBusChannel): AudioNode | null;
   getNoiseBuffer(): AudioBuffer | null;
   isAudible(): boolean;
+  tryAcquireSfxVoice(key: SfxKind, nowMs?: number): boolean;
+  duckCombatSfx(duckGain?: number, holdMs?: number): void;
   playTone(
     ctx: AudioContext,
     type: OscillatorType,
@@ -63,6 +204,7 @@ export interface SfxSynthHost {
     lowpassHz?: number,
     pan?: number,
     reverbSend?: number,
+    sfxBus?: SfxBusChannel,
   ): void;
   playNoiseBurst(
     ctx: AudioContext,
@@ -75,6 +217,7 @@ export interface SfxSynthHost {
     q: number,
     pan?: number,
     channel?: 'sfx' | 'bgm',
+    sfxBus?: SfxBusChannel,
   ): void;
   duckBgm(duckRatio: number, holdSec: number): void;
   getComboPitchMultiplier(group: 'pickup' | 'coin' | 'kill', nowSec: number): number;
@@ -102,6 +245,13 @@ export class SoundManager {
   private ctx: AudioContext | null = null;
   private masterBus: GainNode | null = null;
   private sfxBus: GainNode | null = null;
+  private sfxUserVolumeGain: GainNode | null = null;
+  private sfxLimiter: DynamicsCompressorNode | null = null;
+  private combatPlayerBus: GainNode | null = null;
+  private combatSoftFilter: BiquadFilterNode | null = null;
+  private combatDuckGain: GainNode | null = null;
+  private threatAlertBus: GainNode | null = null;
+  private lootUiBus: GainNode | null = null;
   private bgmBus: GainNode | null = null;
   private bgmBreathGain: GainNode | null = null;
   private bgmSceneGain: GainNode | null = null;
@@ -116,11 +266,14 @@ export class SoundManager {
 
   private muted = false;
   private bgmEnabled = true;
+  private softCombatSfx = false;
+  private combatDucked = false;
+  private combatDuckTimer: ReturnType<typeof setTimeout> | null = null;
   private masterVolume = DEFAULT_MASTER_VOLUME;
   private sfxVolume = DEFAULT_SFX_VOLUME;
   private bgmVolume = DEFAULT_BGM_VOLUME;
 
-  private lastSfxTime: Partial<Record<SfxKind, number>> = {};
+  private readonly voiceStates = new Map<SfxKind, VoiceThrottleState>();
   private comboStreaks: Record<'pickup' | 'coin' | 'kill', { count: number; lastAtSec: number }> = {
     pickup: { count: 0, lastAtSec: -10 },
     coin: { count: 0, lastAtSec: -10 },
@@ -148,9 +301,12 @@ export class SoundManager {
 
   private readonly sfxHost: SfxSynthHost = {
     getContext: () => this.ctx,
-    getSfxDestination: () => this.sfxBus ?? this.ctx?.destination ?? null,
+    getSfxDestination: (bus = 'combatPlayer') =>
+      this.getSfxSubBusNode(bus) ?? this.sfxUserVolumeGain ?? this.ctx?.destination ?? null,
     getNoiseBuffer: () => this.noiseBuffer,
     isAudible: () => !this.muted && this.masterVolume * this.sfxVolume > 0.001,
+    tryAcquireSfxVoice: (key, nowMs) => this.tryAcquireSfxVoice(key, nowMs),
+    duckCombatSfx: (duckGain, holdMs) => this.duckCombatSfx(duckGain, holdMs),
     playTone: (...args) => this.tone(...args),
     playNoiseBurst: (...args) => this.noiseBurst(...args),
     duckBgm: (duckRatio, holdSec) => this.duckBgm(duckRatio, holdSec),
@@ -161,20 +317,104 @@ export class SoundManager {
   private readonly kitchenUiSfx = new SfxKitchenUiSynth(this.sfxHost);
 
   /**
-   * Advances a gentle pentatonic combo pitch ladder over a 0.85s window so rapid
-   * pickups, stacked dish payouts, and cleave multi-kills feel musical without turning shrill.
+   * Per-key micro-cooldown and concurrent voice cap gate (zero per-frame allocations).
+   * Critical threat/celebration cues bypass strict dropping so feedback is never lost.
+   */
+  tryAcquireSfxVoice(key: SfxKind, nowMs?: number): boolean {
+    if (CRITICAL_SFX_SET.has(key)) {
+      return true;
+    }
+    const rule =
+      (SFX_MIXING_CONFIG.voiceLimits as Partial<Record<SfxKind, SfxVoiceLimitRule>>)[key] ??
+      SFX_MIXING_CONFIG.defaultVoiceLimit;
+    const now =
+      typeof nowMs === 'number' && Number.isFinite(nowMs)
+        ? nowMs
+        : this.ctx
+          ? this.ctx.currentTime * 1000
+          : Date.now();
+
+    let state = this.voiceStates.get(key);
+    if (!state) {
+      const ring = new Float64Array(rule.maxVoices);
+      ring.fill(-1);
+      state = { lastPlayedMs: -1, ring, cursor: 0 };
+      this.voiceStates.set(key, state);
+    }
+
+    // If clock moved backwards (e.g. context rebuild), reset history cleanly
+    if (state.lastPlayedMs >= 0 && now < state.lastPlayedMs) {
+      state.lastPlayedMs = -1;
+      state.ring.fill(-1);
+      state.cursor = 0;
+    }
+
+    // 1) Micro-cooldown window check
+    if (state.lastPlayedMs >= 0 && now - state.lastPlayedMs < rule.cooldownMs) {
+      return false;
+    }
+
+    // 2) Active concurrent voice cap check (fixed-size ring scan, zero allocations)
+    let activeCount = 0;
+    for (let i = 0; i < state.ring.length; i += 1) {
+      const ts = state.ring[i]!;
+      if (ts >= 0 && now - ts < rule.activeWindowMs) {
+        activeCount += 1;
+      }
+    }
+    if (activeCount >= rule.maxVoices) {
+      return false;
+    }
+
+    state.lastPlayedMs = now;
+    state.ring[state.cursor] = now;
+    state.cursor = (state.cursor + 1) % state.ring.length;
+    return true;
+  }
+
+  /**
+   * Advances a major pentatonic combo pitch ladder over the configured window so rapid
+   * loot pickups, coins, and multi-kills feel musical and cap cleanly without turning shrill.
    */
   getComboPitchMultiplier(group: 'pickup' | 'coin' | 'kill', nowSec: number): number {
-    const scaleSemis =
-      group === 'coin' ? ([0, 1, 2, 4, 5] as const) : ([0, 2, 4, 7, 9, 12] as const);
     const entry = this.comboStreaks[group];
-    if (nowSec - entry.lastAtSec <= 0.85) {
-      entry.count = Math.min(scaleSemis.length - 1, entry.count + 1);
+    const windowSec = SFX_MIXING_CONFIG.lootPentatonic.windowSec;
+    if (group === 'kill') {
+      const scaleSemis = SFX_MIXING_CONFIG.killComboSemitones;
+      if (
+        entry.lastAtSec >= 0 &&
+        nowSec >= entry.lastAtSec &&
+        nowSec - entry.lastAtSec <= windowSec
+      ) {
+        entry.count = Math.min(scaleSemis.length - 1, entry.count + 1);
+      } else {
+        entry.count = 0;
+      }
+      entry.lastAtSec = nowSec;
+      return 2 ** (scaleSemis[entry.count]! / 12);
+    }
+
+    const multipliers = SFX_MIXING_CONFIG.lootPentatonic.multipliers;
+    if (
+      entry.lastAtSec >= 0 &&
+      nowSec >= entry.lastAtSec &&
+      nowSec - entry.lastAtSec <= windowSec
+    ) {
+      entry.count = Math.min(multipliers.length - 1, entry.count + 1);
     } else {
       entry.count = 0;
     }
     entry.lastAtSec = nowSec;
-    return 2 ** (scaleSemis[entry.count]! / 12);
+    return multipliers[entry.count]!;
+  }
+
+  private resetComboStreaks(): void {
+    this.comboStreaks.pickup.count = 0;
+    this.comboStreaks.pickup.lastAtSec = -10;
+    this.comboStreaks.coin.count = 0;
+    this.comboStreaks.coin.lastAtSec = -10;
+    this.comboStreaks.kill.count = 0;
+    this.comboStreaks.kill.lastAtSec = -10;
   }
 
   setMuted(muted: boolean): void {
@@ -203,6 +443,107 @@ export class SoundManager {
 
   isBgmEnabled(): boolean {
     return this.bgmEnabled;
+  }
+
+  setBgmVolume(volume: number): void {
+    this.bgmVolume = clampVol(volume);
+    this.syncBusGains();
+  }
+
+  getBgmVolume(): number {
+    return this.bgmVolume;
+  }
+
+  setSfxVolume(volume: number): void {
+    this.sfxVolume = clampVol(volume);
+    this.syncBusGains();
+  }
+
+  getSfxVolume(): number {
+    return this.sfxVolume;
+  }
+
+  /**
+   * Toggles high-frequency soft combat SFX mode: smoothly low-passes and gently attenuates
+   * the `combatPlayer` sub-bus while keeping `threatAlert` and `lootUi` 100% transparent.
+   */
+  setSoftCombatSfx(enabled: boolean): void {
+    this.softCombatSfx = Boolean(enabled);
+    this.syncSoftCombatFilter();
+  }
+
+  isSoftCombatSfxEnabled(): boolean {
+    return this.softCombatSfx;
+  }
+
+  /**
+   * Briefly ducks the `combatPlayer` sub-bus when high-priority threat cues fire (e.g. player hurt,
+   * shield shatter, boss entrance) so danger signals cut cleanly through dense combat audio.
+   */
+  duckCombatSfx(
+    duckGain: number = SFX_MIXING_CONFIG.combatDuck.duckGain,
+    holdMs: number = SFX_MIXING_CONFIG.combatDuck.holdMs,
+  ): void {
+    const clampedGain = clampVol(duckGain);
+    const clampedHoldMs = Number.isFinite(holdMs)
+      ? Math.max(0, holdMs)
+      : SFX_MIXING_CONFIG.combatDuck.holdMs;
+
+    if (this.combatDuckTimer !== null) {
+      clearTimeout(this.combatDuckTimer);
+      this.combatDuckTimer = null;
+    }
+    this.combatDucked = true;
+
+    const ctx = this.ctx;
+    if (ctx && this.combatDuckGain) {
+      try {
+        const now = ctx.currentTime;
+        this.combatDuckGain.gain.cancelScheduledValues?.(now);
+        this.combatDuckGain.gain.setTargetAtTime(
+          clampedGain,
+          now,
+          SFX_MIXING_CONFIG.combatDuck.attackTimeConstSec,
+        );
+      } catch {
+        // Ignore mocked AudioParam errors in headless environments.
+      }
+    }
+
+    this.combatDuckTimer = setTimeout(() => {
+      this.combatDuckTimer = null;
+      this.restoreCombatDuck();
+    }, clampedHoldMs);
+  }
+
+  isCombatSfxDucked(): boolean {
+    return this.combatDucked;
+  }
+
+  private restoreCombatDuck(): void {
+    this.combatDucked = false;
+    const ctx = this.ctx;
+    if (ctx && this.combatDuckGain) {
+      try {
+        const now = ctx.currentTime;
+        this.combatDuckGain.gain.cancelScheduledValues?.(now);
+        this.combatDuckGain.gain.setTargetAtTime(
+          1.0,
+          now,
+          SFX_MIXING_CONFIG.combatDuck.releaseTimeConstSec,
+        );
+      } catch {
+        // Ignore mocked AudioParam errors in headless environments.
+      }
+    }
+  }
+
+  private clearCombatDuck(): void {
+    if (this.combatDuckTimer !== null) {
+      clearTimeout(this.combatDuckTimer);
+      this.combatDuckTimer = null;
+    }
+    this.restoreCombatDuck();
   }
 
   setVolumes(volumes: { master?: number; sfx?: number; bgm?: number }): void {
@@ -243,7 +584,11 @@ export class SoundManager {
    * Crossfades smoothly between dungeon/urgent BGM and the dedicated `bgm_boss.mp3` track.
    */
   setBossActive(active: boolean): void {
+    const wasActive = this.bgm.isBossActive();
     this.bgm.setBossActive(active);
+    if (active && !wasActive && this.ctx) {
+      this.duckCombatSfx();
+    }
   }
 
   isBossActive(): boolean {
@@ -286,6 +631,7 @@ export class SoundManager {
   }
 
   suspend(): void {
+    this.clearCombatDuck();
     this.bgm.onContextSuspended();
     if (this.ctx && this.ctx.state === 'running') {
       void this.ctx.suspend().catch(() => {});
@@ -337,10 +683,19 @@ export class SoundManager {
   }
 
   private resetContextNodes(): void {
+    this.clearCombatDuck();
+    this.voiceStates.clear();
     this.bgm.onContextReset();
     this.ctx = null;
     this.masterBus = null;
     this.sfxBus = null;
+    this.sfxUserVolumeGain = null;
+    this.sfxLimiter = null;
+    this.combatPlayerBus = null;
+    this.combatSoftFilter = null;
+    this.combatDuckGain = null;
+    this.threatAlertBus = null;
+    this.lootUiBus = null;
     this.bgmBus = null;
     this.bgmBreathGain = null;
     this.bgmSceneGain = null;
@@ -369,6 +724,9 @@ export class SoundManager {
    * Smoothly crossfades/transitions BGM between Title, Kitchen, Dungeon biomes, Result, and silence.
    */
   setSceneMusic(mode: BgmSceneMode, biomeId: BiomeId = 'fungal_foyer'): void {
+    if (mode !== this.bgm.getSceneMusicMode()) {
+      this.resetComboStreaks();
+    }
     this.bgm.setSceneMusic(mode, biomeId);
   }
 
@@ -386,37 +744,10 @@ export class SoundManager {
     this.bgm.ensureRunningOnInteraction();
 
     const now = ctx.currentTime;
-    // Prevent overlapping multi-hit spikes from stacking oscillators excessively
-    const minGapSec =
-      kind === 'hit' ||
-      kind === 'crit' ||
-      kind === 'kill' ||
-      kind === 'kill_squish' ||
-      kind === 'kill_crunch' ||
-      kind === 'kill_splash' ||
-      kind === 'kill_pop' ||
-      kind === 'pickup'
-        ? 0.04
-        : kind === 'lightning' || kind === 'hammer' || kind === 'hurt' || kind === 'shield_block'
-          ? 0.075
-          : kind === 'ingredient_plop'
-            ? 0.11
-            : kind === 'coin'
-              ? 0.14
-              : kind === 'footstep'
-                ? 0.16
-                : kind === 'season'
-                  ? 0.18
-                  : kind === 'cook_complete'
-                    ? 0.22
-                    : kind === 'ui_click'
-                      ? 0.04
-                      : 0.025;
-    const prevTime = this.lastSfxTime[kind] ?? -1;
-    if (prevTime >= 0 && now - prevTime < minGapSec) {
+    // Per-key micro-cooldown & concurrent voice cap protection (critical cues bypass dropping)
+    if (!this.tryAcquireSfxVoice(kind, now * 1000)) {
       return;
     }
-    this.lastSfxTime[kind] = now;
 
     const pan = clampPan(options?.pan);
     const basePitch =
@@ -428,9 +759,14 @@ export class SoundManager {
         ? Math.max(0.1, Math.min(1.5, options.volumeScale))
         : 1;
 
-    // Humanize repetitive combat/foley sounds with ±5–7% pitch & ±8% gain jitter
-    const humanize = (range = 0.06) => basePitch * randRange(1 - range, 1 + range);
-    const gainHuman = () => volScale * randRange(0.92, 1.08);
+    // Humanize repetitive combat/foley sounds with ±5% pitch, ±6% filter & ±8% gain jitter
+    const humanize = (range: number = SFX_MIXING_CONFIG.humanize.pitchJitterRange) =>
+      basePitch * randRange(1 - range, 1 + range);
+    const gainHuman = () =>
+      volScale *
+      randRange(SFX_MIXING_CONFIG.humanize.gainJitterMin, SFX_MIXING_CONFIG.humanize.gainJitterMax);
+    const filterHuman = (range: number = SFX_MIXING_CONFIG.humanize.filterJitterRange) =>
+      randRange(1 - range, 1 + range);
 
     const params: SfxPlayParams = {
       ctx,
@@ -441,6 +777,7 @@ export class SoundManager {
       rawPitchScale: options?.pitchScale,
       humanize,
       gainHuman,
+      filterHuman,
     };
 
     try {
@@ -459,6 +796,12 @@ export class SoundManager {
     hasContext: boolean;
     hasBuses: boolean;
     hasCompressor: boolean;
+    hasSfxSubBuses: boolean;
+    hasSfxLimiter: boolean;
+    bgmVolume: number;
+    sfxVolume: number;
+    softCombatSfx: boolean;
+    combatDucked: boolean;
     bgmMode: BgmSceneMode;
     bgmBiome: BiomeId;
     urgencyLevel: number;
@@ -470,6 +813,13 @@ export class SoundManager {
       hasContext: this.ctx !== null,
       hasBuses: this.masterBus !== null && this.sfxBus !== null && this.bgmBus !== null,
       hasCompressor: this.compressor !== null,
+      hasSfxSubBuses:
+        this.combatPlayerBus !== null && this.threatAlertBus !== null && this.lootUiBus !== null,
+      hasSfxLimiter: this.sfxLimiter !== null,
+      bgmVolume: this.bgmVolume,
+      sfxVolume: this.sfxVolume,
+      softCombatSfx: this.softCombatSfx,
+      combatDucked: this.combatDucked,
       ...bgmDiag,
     };
   }
@@ -493,6 +843,9 @@ export class SoundManager {
   }
 
   dispose(): void {
+    this.clearCombatDuck();
+    this.voiceStates.clear();
+    this.resetComboStreaks();
     this.bgm.dispose();
     if (this.ctx) {
       void this.ctx.close().catch(() => {});
@@ -500,6 +853,13 @@ export class SoundManager {
     }
     this.masterBus = null;
     this.sfxBus = null;
+    this.sfxUserVolumeGain = null;
+    this.sfxLimiter = null;
+    this.combatPlayerBus = null;
+    this.combatSoftFilter = null;
+    this.combatDuckGain = null;
+    this.threatAlertBus = null;
+    this.lootUiBus = null;
     this.bgmBus = null;
     this.bgmBreathGain = null;
     this.bgmSceneGain = null;
@@ -513,9 +873,20 @@ export class SoundManager {
     this.noiseBuffer = null;
   }
 
+  private getSfxSubBusNode(bus: SfxBusChannel): AudioNode | null {
+    switch (bus) {
+      case 'threatAlert':
+        return this.threatAlertBus;
+      case 'lootUi':
+        return this.lootUiBus;
+      default:
+        return this.combatPlayerBus;
+    }
+  }
+
   private syncBusGains(): void {
     const ctx = this.ctx;
-    if (!ctx || !this.masterBus || !this.sfxBus || !this.bgmBus) {
+    if (!ctx || !this.masterBus || !this.sfxUserVolumeGain || !this.bgmBus) {
       return;
     }
     const now = ctx.currentTime;
@@ -525,8 +896,28 @@ export class SoundManager {
 
     try {
       this.masterBus.gain.setTargetAtTime(masterTarget, now, 0.025);
-      this.sfxBus.gain.setTargetAtTime(sfxTarget, now, 0.025);
+      this.sfxUserVolumeGain.gain.setTargetAtTime(sfxTarget, now, 0.025);
       this.bgmBus.gain.setTargetAtTime(bgmTarget, now, 0.03);
+    } catch {
+      // Ignore mocked AudioParam errors in headless environments.
+    }
+  }
+
+  private syncSoftCombatFilter(): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const cfg = SFX_MIXING_CONFIG.softCombat;
+    const targetHz = this.softCombatSfx ? cfg.softLowpassHz : cfg.normalLowpassHz;
+    const targetGain = this.softCombatSfx ? cfg.softGain : cfg.normalGain;
+
+    try {
+      if (this.combatSoftFilter) {
+        this.combatSoftFilter.frequency.setTargetAtTime(targetHz, now, cfg.transitionTimeConstSec);
+      }
+      if (this.combatPlayerBus) {
+        this.combatPlayerBus.gain.setTargetAtTime(targetGain, now, cfg.transitionTimeConstSec);
+      }
     } catch {
       // Ignore mocked AudioParam errors in headless environments.
     }
@@ -564,7 +955,14 @@ export class SoundManager {
 
   private initAudioGraph(ctx: AudioContext): void {
     const master = ctx.createGain();
-    const sfx = ctx.createGain();
+    const sfxUserVolume = ctx.createGain();
+    const combatPlayer = ctx.createGain();
+    const combatSoftFilter =
+      typeof ctx.createBiquadFilter === 'function' ? ctx.createBiquadFilter() : null;
+    const combatDuck = ctx.createGain();
+    const threatAlert = ctx.createGain();
+    const lootUi = ctx.createGain();
+
     const bgm = ctx.createGain();
     const bgmBreath = ctx.createGain();
     const bgmScene = ctx.createGain();
@@ -576,7 +974,20 @@ export class SoundManager {
     const bgmDuck = ctx.createGain();
 
     master.gain.value = this.muted ? 0 : this.masterVolume;
-    sfx.gain.value = this.sfxVolume;
+    sfxUserVolume.gain.value = this.sfxVolume;
+    combatPlayer.gain.value = this.softCombatSfx
+      ? SFX_MIXING_CONFIG.softCombat.softGain
+      : SFX_MIXING_CONFIG.softCombat.normalGain;
+    if (combatSoftFilter) {
+      combatSoftFilter.type = 'lowpass';
+      combatSoftFilter.frequency.value = this.softCombatSfx
+        ? SFX_MIXING_CONFIG.softCombat.softLowpassHz
+        : SFX_MIXING_CONFIG.softCombat.normalLowpassHz;
+    }
+    combatDuck.gain.value = this.combatDucked ? SFX_MIXING_CONFIG.combatDuck.duckGain : 1;
+    threatAlert.gain.value = 1;
+    lootUi.gain.value = 1;
+
     bgm.gain.value = this.bgmEnabled ? this.bgmVolume : 0;
     bgmBreath.gain.value = 1;
     bgmScene.gain.value = 1;
@@ -594,11 +1005,11 @@ export class SoundManager {
     // Master limiter / DynamicsCompressor prevents clipping during chaotic multi-hits
     if (typeof ctx.createDynamicsCompressor === 'function') {
       const comp = ctx.createDynamicsCompressor();
-      comp.threshold.value = -12;
-      comp.knee.value = 12;
-      comp.ratio.value = 8;
-      comp.attack.value = 0.004;
-      comp.release.value = 0.16;
+      comp.threshold.value = SFX_MIXING_CONFIG.masterLimiter.thresholdDb;
+      comp.knee.value = SFX_MIXING_CONFIG.masterLimiter.kneeDb;
+      comp.ratio.value = SFX_MIXING_CONFIG.masterLimiter.ratio;
+      comp.attack.value = SFX_MIXING_CONFIG.masterLimiter.attackSec;
+      comp.release.value = SFX_MIXING_CONFIG.masterLimiter.releaseSec;
       master.connect(comp);
       comp.connect(ctx.destination);
       this.compressor = comp;
@@ -606,7 +1017,32 @@ export class SoundManager {
       master.connect(ctx.destination);
     }
 
-    sfx.connect(master);
+    // 3 semantic SFX sub-buses -> sfxUserVolumeGain -> soft SFX limiter -> master
+    if (combatSoftFilter) {
+      combatPlayer.connect(combatSoftFilter);
+      combatSoftFilter.connect(combatDuck);
+    } else {
+      combatPlayer.connect(combatDuck);
+    }
+    combatDuck.connect(sfxUserVolume);
+    threatAlert.connect(sfxUserVolume);
+    lootUi.connect(sfxUserVolume);
+
+    if (typeof ctx.createDynamicsCompressor === 'function') {
+      const sfxLim = ctx.createDynamicsCompressor();
+      sfxLim.threshold.value = SFX_MIXING_CONFIG.sfxLimiter.thresholdDb;
+      sfxLim.knee.value = SFX_MIXING_CONFIG.sfxLimiter.kneeDb;
+      sfxLim.ratio.value = SFX_MIXING_CONFIG.sfxLimiter.ratio;
+      sfxLim.attack.value = SFX_MIXING_CONFIG.sfxLimiter.attackSec;
+      sfxLim.release.value = SFX_MIXING_CONFIG.sfxLimiter.releaseSec;
+      sfxUserVolume.connect(sfxLim);
+      sfxLim.connect(master);
+      this.sfxLimiter = sfxLim;
+    } else {
+      sfxUserVolume.connect(master);
+      this.sfxLimiter = null;
+    }
+
     bgmBreath.connect(bgm);
     bgm.connect(bgmScene);
     let bgmChainTail: AudioNode = bgmScene;
@@ -688,7 +1124,13 @@ export class SoundManager {
     }
 
     this.masterBus = master;
-    this.sfxBus = sfx;
+    this.sfxBus = sfxUserVolume;
+    this.sfxUserVolumeGain = sfxUserVolume;
+    this.combatPlayerBus = combatPlayer;
+    this.combatSoftFilter = combatSoftFilter;
+    this.combatDuckGain = combatDuck;
+    this.threatAlertBus = threatAlert;
+    this.lootUiBus = lootUi;
     this.bgmBus = bgm;
     this.bgmBreathGain = bgmBreath;
     this.bgmSceneGain = bgmScene;
@@ -725,10 +1167,13 @@ export class SoundManager {
     channel: 'sfx' | 'bgm',
     pan: number,
     reverbSendAmount: number,
+    sfxBus: SfxBusChannel = 'combatPlayer',
   ): AudioNode[] {
     const createdNodes: AudioNode[] = [];
     const targetBus =
-      channel === 'bgm' ? (this.bgmBus ?? ctx.destination) : (this.sfxBus ?? ctx.destination);
+      channel === 'bgm'
+        ? (this.bgmBus ?? ctx.destination)
+        : (this.getSfxSubBusNode(sfxBus) ?? this.sfxUserVolumeGain ?? ctx.destination);
 
     let lastNode: AudioNode = sourceOutput;
     if (Math.abs(pan) > 0.01 && typeof ctx.createStereoPanner === 'function') {
@@ -764,6 +1209,7 @@ export class SoundManager {
     lowpassHz?: number,
     pan = 0,
     reverbSend = 0,
+    sfxBus: SfxBusChannel = 'combatPlayer',
   ): void {
     if (peakGain <= 0.0002) return;
 
@@ -799,7 +1245,7 @@ export class SoundManager {
       osc.connect(gain);
     }
 
-    nodesToCleanup.push(...this.routeToChannel(ctx, gain, channel, pan, reverbSend));
+    nodesToCleanup.push(...this.routeToChannel(ctx, gain, channel, pan, reverbSend, sfxBus));
     osc.onended = () => {
       for (const n of nodesToCleanup) {
         try {
@@ -824,6 +1270,7 @@ export class SoundManager {
     q: number,
     pan = 0,
     channel: 'sfx' | 'bgm' = 'sfx',
+    sfxBus: SfxBusChannel = 'combatPlayer',
   ): void {
     if (!this.noiseBuffer || peakGain <= 0.0002 || typeof ctx.createBufferSource !== 'function') {
       return;
@@ -858,7 +1305,7 @@ export class SoundManager {
       src.connect(gain);
     }
 
-    nodesToCleanup.push(...this.routeToChannel(ctx, gain, channel, pan, 0));
+    nodesToCleanup.push(...this.routeToChannel(ctx, gain, channel, pan, 0, sfxBus));
     src.onended = () => {
       for (const n of nodesToCleanup) {
         try {
