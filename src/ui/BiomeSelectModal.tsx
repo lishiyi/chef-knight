@@ -12,6 +12,7 @@ import {
   getWeaponMastery,
   getWeaponSpriteUrl,
   INGREDIENTS_BY_ID,
+  pickLocaleText,
   RECIPES,
   t,
   WEAPONS,
@@ -28,6 +29,7 @@ import {
   stripLeadingEmojiPrefix,
   TempoHourglassIcon,
 } from '@/ui/components/HandDrawnIcons';
+import { useDialogA11y } from '@/ui/useDialogA11y';
 import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 
 interface BiomeSelectModalProps {
@@ -95,6 +97,9 @@ export function BiomeSelectModal({
     onMarkFeaturedWeaponPrompted();
   };
 
+  useDialogA11y({ open: open && !confirmOpen, containerRef, onClose });
+  useDialogA11y({ open: confirmOpen, containerRef: confirmRef, onClose: handleDismissPrompt });
+
   useGamepadNavigation({
     enabled: open && !confirmOpen,
     containerRef,
@@ -112,7 +117,12 @@ export function BiomeSelectModal({
     return null;
   }
 
+  const locale = snapshot.locale;
   const equippedWeapon = getWeaponDef(snapshot.equippedWeaponId);
+  const equippedWeaponName = pickLocaleText(locale, equippedWeapon.nameZh, equippedWeapon.name);
+  const featuredWeaponName = featuredWeapon
+    ? pickLocaleText(locale, featuredWeapon.nameZh, featuredWeapon.name)
+    : '';
   const featuredMastery = featuredWeapon
     ? getWeaponMastery(snapshot.weaponKillCounts[featuredWeapon.id] ?? 0)
     : null;
@@ -134,25 +144,32 @@ export function BiomeSelectModal({
   return (
     <div
       ref={containerRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="biome-select-modal-title"
+      tabIndex={-1}
       data-testid="biome-select-modal"
       className="fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/78 p-2 backdrop-blur-sm sm:p-4"
     >
       <div className="ck-parchment flex max-h-[96dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl sm:max-h-[92dvh] sm:rounded-3xl">
         <div className="ck-wood-header flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-3 py-1.5 sm:flex-nowrap sm:px-4 sm:py-2 [@media(max-height:480px)]:py-1.5">
           <div className="flex min-w-0 shrink-0 items-center gap-2">
-            <h2 className="inline-flex min-w-0 items-center gap-1.5 truncate text-sm font-black text-amber-200 sm:text-base">
+            <h2
+              id="biome-select-modal-title"
+              className="inline-flex min-w-0 items-center gap-1.5 truncate text-sm font-black text-amber-200 sm:text-base"
+            >
               <MapScrollIcon className="h-4.5 w-4.5 shrink-0 sm:h-5 sm:w-5" />
-              <span className="truncate">生态洞窟出征图</span>
+              <span className="truncate">{t(locale, 'biome_select_title')}</span>
             </h2>
             <fieldset
-              aria-label="地牢难度"
+              aria-label={t(locale, 'settings_difficulty')}
               className="flex shrink-0 items-center rounded-lg border border-amber-300/40 bg-[#2a170c]/80 p-0.5 text-[11px] font-black"
             >
               <button
                 type="button"
                 data-testid="difficulty-toggle-spicy"
                 aria-pressed={snapshot.preferredDifficulty === 'spicy'}
-                title={t(snapshot.locale, 'difficulty_spicy_tooltip')}
+                title={t(locale, 'difficulty_spicy_tooltip')}
                 onClick={() => onSelectDifficulty('spicy')}
                 className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 transition ${
                   snapshot.preferredDifficulty === 'spicy'
@@ -161,13 +178,13 @@ export function BiomeSelectModal({
                 }`}
               >
                 <HearthFlameIcon className="h-3.5 w-3.5 shrink-0" />
-                <span>{t(snapshot.locale, 'difficulty_spicy_label')}</span>
+                <span>{t(locale, 'difficulty_spicy_label')}</span>
               </button>
               <button
                 type="button"
                 data-testid="difficulty-toggle-relaxed"
                 aria-pressed={snapshot.preferredDifficulty === 'relaxed'}
-                title={t(snapshot.locale, 'difficulty_relaxed_tooltip')}
+                title={t(locale, 'difficulty_relaxed_tooltip')}
                 onClick={() => onSelectDifficulty('relaxed')}
                 className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 transition ${
                   snapshot.preferredDifficulty === 'relaxed'
@@ -176,9 +193,7 @@ export function BiomeSelectModal({
                 }`}
               >
                 <CasualLeafIcon className="h-3.5 w-3.5 shrink-0" />
-                <span>
-                  {stripLeadingEmojiPrefix(t(snapshot.locale, 'difficulty_relaxed_label'))}
-                </span>
+                <span>{stripLeadingEmojiPrefix(t(locale, 'difficulty_relaxed_label'))}</span>
               </button>
             </fieldset>
           </div>
@@ -190,7 +205,7 @@ export function BiomeSelectModal({
           >
             <div className="hidden min-w-0 items-center gap-1 rounded-lg border border-amber-300/35 bg-[#2a170c]/65 px-2 py-0.5 text-[11px] font-black text-amber-100 sm:flex">
               <CrossedBladesIcon className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate text-amber-200">{equippedWeapon.nameZh}</span>
+              <span className="truncate text-amber-200">{equippedWeaponName}</span>
             </div>
             <div className="flex flex-nowrap items-center gap-1">
               {WEAPONS.map((w) => {
@@ -199,6 +214,7 @@ export function BiomeSelectModal({
                 const refined = (snapshot.refinedWeapons[w.id] ?? 0) > 0;
                 const isFeatured = snapshot.dailyFeaturedWeaponId === w.id;
                 const mastery = getWeaponMastery(snapshot.weaponKillCounts[w.id] ?? 0);
+                const wName = pickLocaleText(locale, w.nameZh, w.name);
                 const starPillStyle =
                   mastery.frameTone === 'gold'
                     ? 'border-amber-200 bg-amber-300 text-[#4a2104]'
@@ -209,13 +225,14 @@ export function BiomeSelectModal({
                   <button
                     key={w.id}
                     type="button"
+                    aria-pressed={equipped}
                     data-testid={`quick-weapon-${w.id}`}
                     disabled={!unlocked}
                     onClick={() => unlocked && onEquipWeapon(w.id)}
                     title={
                       unlocked
-                        ? `${w.nameZh}${refined ? ` [${w.refinement.refinedTitleZh}]` : ''}${mastery.stars > 0 ? ` (${mastery.tierLabelZh})` : ''}${isFeatured ? ' 今日趁手(精通+35%)' : ''}：${w.passiveDescZh}`
-                        : `${w.nameZh}（通关对应生态解锁）`
+                        ? `${wName}${refined ? ` [${w.refinement.refinedTitleZh}]` : ''}${mastery.stars > 0 ? ` (${mastery.tierLabelZh})` : ''}${isFeatured ? ` ${t(locale, 'weapon_featured_today')} (+35%)` : ''}: ${w.passiveDescZh}`
+                        : t(locale, 'biome_select_weapon_locked', { weapon: wName })
                     }
                     className={`relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 p-0.5 sm:h-8 sm:w-8 ${
                       equipped
@@ -229,7 +246,7 @@ export function BiomeSelectModal({
                   >
                     <img
                       src={getWeaponSpriteUrl(w.id)}
-                      alt={w.nameZh}
+                      alt={wName}
                       draggable={false}
                       className="h-full w-full object-contain"
                     />
@@ -261,8 +278,8 @@ export function BiomeSelectModal({
             type="button"
             data-testid="biome-select-close-btn"
             onClick={onClose}
-            aria-label="关闭出征选择"
-            title="关闭 (Esc)"
+            aria-label={t(locale, 'biome_select_close_aria')}
+            title={t(locale, 'close_esc_title')}
             className="ck-wood-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-base leading-none font-black text-amber-100 sm:h-9 sm:w-9 sm:text-lg"
           >
             ✕
@@ -284,6 +301,7 @@ export function BiomeSelectModal({
               const biomeRecipesUnlocked = biomeRecipes.filter((r) =>
                 snapshot.unlockedRecipes.includes(r.id),
               ).length;
+              const biomeName = pickLocaleText(locale, biome.nameZh, biome.name);
 
               return (
                 <div
@@ -301,7 +319,7 @@ export function BiomeSelectModal({
                   <div className="relative aspect-[16/9] w-full shrink-0 overflow-hidden border-b-2 border-[#3b2314] bg-[#2a1c15] [@media(max-height:480px)]:aspect-[2.75/1]">
                     <img
                       src={getBiomeBannerUrl(biome.id)}
-                      alt={biome.nameZh}
+                      alt={biomeName}
                       draggable={false}
                       className={`h-full w-full object-cover object-center ${
                         !isUnlocked ? 'grayscale brightness-50' : ''
@@ -312,23 +330,21 @@ export function BiomeSelectModal({
                       {isSpicyCleared ? (
                         <span
                           data-testid={`biome-spicy-badge-${biome.id}`}
-                          title={t(snapshot.locale, 'difficulty_spicy_cleared_title')}
+                          title={t(locale, 'difficulty_spicy_cleared_title')}
                           className="inline-flex items-center gap-1 rounded-full border border-[#2b1b12] bg-amber-400 px-2 py-0.5 text-[10px] font-black text-[#2b1507]"
                         >
                           <CrownEliteIcon className="h-3 w-3 shrink-0" />
-                          <span>已通关</span>
+                          <span>{t(locale, 'biome_select_cleared')}</span>
                         </span>
                       ) : isCleared ? (
                         <span
                           data-testid={`biome-relaxed-badge-${biome.id}`}
-                          title={t(snapshot.locale, 'difficulty_relaxed_cleared_title')}
+                          title={t(locale, 'difficulty_relaxed_cleared_title')}
                           className="inline-flex items-center gap-1 rounded-full border border-[#2b1b12] bg-emerald-600/90 px-2 py-0.5 text-[10px] font-black text-white shadow-sm"
                         >
                           <CasualLeafIcon className="h-3 w-3 shrink-0" />
                           <span>
-                            {stripLeadingEmojiPrefix(
-                              t(snapshot.locale, 'difficulty_relaxed_cleared_label'),
-                            )}
+                            {stripLeadingEmojiPrefix(t(locale, 'difficulty_relaxed_cleared_label'))}
                           </span>
                         </span>
                       ) : null}
@@ -345,10 +361,10 @@ export function BiomeSelectModal({
                     <div className="absolute right-3 bottom-1.5 left-3 flex items-end justify-between">
                       <div className="min-w-0">
                         <div className="truncate text-sm font-black text-amber-100 drop-shadow">
-                          {biome.nameZh}
+                          {biomeName}
                         </div>
                         <div className="truncate text-[10px] font-bold text-amber-200/90 drop-shadow">
-                          机关：{biome.trap.nameZh}
+                          {t(locale, 'biome_select_trap_label', { trap: biome.trap.nameZh })}
                         </div>
                       </div>
                     </div>
@@ -374,7 +390,7 @@ export function BiomeSelectModal({
                             <span className="text-[#8c6b4a]">→</span>
                             <img
                               src={getIngredientSpriteUrl(enemy.guaranteedDrop.ingredientId)}
-                              alt={drop?.nameZh ?? ''}
+                              alt={drop ? pickLocaleText(locale, drop.nameZh, drop.name) : ''}
                               draggable={false}
                               className="h-3.5 w-3.5 object-contain"
                             />
@@ -399,13 +415,19 @@ export function BiomeSelectModal({
                           {rec.bestClearRemainingSec !== undefined && (
                             <span className="inline-flex items-center gap-1">
                               <TempoHourglassIcon className="h-3 w-3 shrink-0" />
-                              <span>最佳余时 {rec.bestClearRemainingSec.toFixed(1)}s</span>
+                              <span>
+                                {t(locale, 'biome_select_best_time', {
+                                  sec: rec.bestClearRemainingSec.toFixed(1),
+                                })}
+                              </span>
                             </span>
                           )}
                           {rec.bestRunKills > 0 && (
                             <span className="inline-flex items-center gap-1">
                               <CrossedBladesIcon className="h-3 w-3 shrink-0" />
-                              <span>最高 {rec.bestRunKills} 杀</span>
+                              <span>
+                                {t(locale, 'biome_select_best_kills', { kills: rec.bestRunKills })}
+                              </span>
                             </span>
                           )}
                         </div>
@@ -419,12 +441,12 @@ export function BiomeSelectModal({
                         className="ck-gold-btn inline-flex w-full items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-black [@media(max-height:480px)]:py-1.5"
                       >
                         <CrossedBladesIcon className="h-3.5 w-3.5 shrink-0" />
-                        <span>进入 {biome.nameZh} 探险</span>
+                        <span>{t(locale, 'biome_select_enter_btn', { biome: biomeName })}</span>
                       </button>
                     ) : (
                       <div className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#a87c4f] bg-[#e7d6b4] py-2 text-center text-xs font-bold text-[#6b4226] [@media(max-height:480px)]:py-1.5">
                         <PadlockIcon className="h-3.5 w-3.5 shrink-0" />
-                        <span>通关上一区域第 4 层大宝箱解锁</span>
+                        <span>{t(locale, 'biome_select_unlock_hint')}</span>
                       </div>
                     )}
                   </div>
@@ -438,21 +460,28 @@ export function BiomeSelectModal({
       {confirmOpen && featuredWeapon && (
         <div
           ref={confirmRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="featured-weapon-confirm-title"
+          tabIndex={-1}
           data-testid="featured-weapon-confirm-dialog"
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#120905]/76 p-3 backdrop-blur-xs"
         >
           <div className="ck-parchment flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl border-[3px] border-[#d97706] shadow-[0_24px_70px_rgba(0,0,0,0.8)]">
             <div className="ck-wood-header flex shrink-0 items-center justify-between gap-2 px-3.5 py-2 [@media(max-height:480px)]:py-1.5">
-              <h3 className="inline-flex items-center gap-1.5 text-sm font-black text-amber-200 sm:text-base">
+              <h3
+                id="featured-weapon-confirm-title"
+                className="inline-flex items-center gap-1.5 text-sm font-black text-amber-200 sm:text-base"
+              >
                 <HearthFlameIcon className="h-4.5 w-4.5 shrink-0" />
-                <span>今日趁手神兵提醒</span>
+                <span>{t(locale, 'biome_select_featured_title')}</span>
               </h3>
               <button
                 type="button"
                 data-testid="featured-weapon-confirm-close-btn"
                 onClick={handleDismissPrompt}
-                aria-label="关闭提醒"
-                title="关闭 (Esc)"
+                aria-label={t(locale, 'biome_select_featured_close_aria')}
+                title={t(locale, 'close_esc_title')}
                 className="ck-wood-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-sm leading-none font-black text-amber-100"
               >
                 ✕
@@ -462,17 +491,19 @@ export function BiomeSelectModal({
             <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto p-3.5 text-[#3b200c] sm:gap-3 sm:p-4 [@media(max-height:480px)]:gap-2 [@media(max-height:480px)]:p-2.5">
               <div className="flex items-center justify-center gap-3 rounded-xl border border-[#c8a36c] bg-[#fff9ec] px-3 py-2.5 [@media(max-height:480px)]:py-1.5">
                 <div className="flex min-w-0 flex-1 flex-col items-center gap-1 text-center">
-                  <span className="text-[10px] font-bold text-[#8c6b4a]">当前装备</span>
+                  <span className="text-[10px] font-bold text-[#8c6b4a]">
+                    {t(locale, 'biome_select_current_weapon')}
+                  </span>
                   <div className="flex h-11 w-11 items-center justify-center rounded-xl border-2 border-[#b0895c] bg-[#f7ebd1] p-1 [@media(max-height:480px)]:h-9 [@media(max-height:480px)]:w-9">
                     <img
                       src={getWeaponSpriteUrl(equippedWeapon.id)}
-                      alt={equippedWeapon.nameZh}
+                      alt={equippedWeaponName}
                       draggable={false}
                       className="h-full w-full object-contain"
                     />
                   </div>
                   <span className="max-w-full truncate text-xs font-black text-[#4a2b13]">
-                    {equippedWeapon.nameZh}
+                    {equippedWeaponName}
                   </span>
                 </div>
 
@@ -481,12 +512,12 @@ export function BiomeSelectModal({
                 <div className="flex min-w-0 flex-1 flex-col items-center gap-1 text-center">
                   <span className="inline-flex items-center gap-0.5 rounded-full bg-orange-500 px-1.5 py-0.5 text-[10px] leading-none font-black text-white">
                     <HearthFlameIcon className="h-3 w-3 shrink-0" />
-                    <span>今日趁手</span>
+                    <span>{t(locale, 'weapon_featured_today')}</span>
                   </span>
                   <div className="relative flex h-11 w-11 items-center justify-center rounded-xl border-2 border-orange-400 bg-amber-100 p-1 shadow-[0_0_16px_rgba(249,115,22,0.28)] [@media(max-height:480px)]:h-9 [@media(max-height:480px)]:w-9">
                     <img
                       src={getWeaponSpriteUrl(featuredWeapon.id)}
-                      alt={featuredWeapon.nameZh}
+                      alt={featuredWeaponName}
                       draggable={false}
                       className="h-full w-full object-contain"
                     />
@@ -497,32 +528,32 @@ export function BiomeSelectModal({
                     )}
                   </div>
                   <span className="max-w-full truncate text-xs font-black text-[#9a3412]">
-                    {featuredWeapon.nameZh}
+                    {featuredWeaponName}
                   </span>
                 </div>
               </div>
 
               <div className="rounded-xl border border-orange-300/80 bg-orange-50/90 px-3 py-2 text-xs leading-relaxed font-bold text-[#7c2d12] [@media(max-height:480px)]:py-1.5">
-                携「{featuredWeapon.nameZh}」出征：本局精通获取{' '}
+                {t(locale, 'biome_select_featured_desc_pre', { weapon: featuredWeaponName })}
                 <span className="font-black text-orange-700">+35%</span>
                 {snapshot.dailyFeaturedWeaponClaimed ? (
-                  '！'
+                  '!'
                 ) : (
                   <>
-                    ，首战满 10 杀或通关额外 +1{' '}
+                    {t(locale, 'biome_select_featured_desc_mid')}
                     <img
                       src={CORE_SPRITES.spiceBag}
                       alt=""
                       draggable={false}
                       className="inline-block h-4 w-4 align-text-bottom object-contain"
                     />{' '}
-                    香料袋！
+                    {t(locale, 'biome_select_featured_desc_post')}
                   </>
                 )}
               </div>
 
               <p className="text-center text-[11px] font-bold text-[#6b4226]">
-                是否替换为今日趁手神兵？
+                {t(locale, 'biome_select_featured_confirm')}
               </p>
 
               <div className="flex items-center gap-2 pt-0.5">
@@ -532,7 +563,7 @@ export function BiomeSelectModal({
                   onClick={handleDisablePrompt}
                   className="ck-wood-btn flex-1 rounded-xl px-3 py-2 text-xs font-black text-amber-100 [@media(max-height:480px)]:py-1.5"
                 >
-                  不再提醒
+                  {t(locale, 'biome_select_featured_dont_ask')}
                 </button>
                 <button
                   type="button"
@@ -541,7 +572,7 @@ export function BiomeSelectModal({
                   className="ck-gold-btn inline-flex flex-1 items-center justify-center gap-1 rounded-xl px-3 py-2 text-xs font-black [@media(max-height:480px)]:py-1.5"
                 >
                   <HearthFlameIcon className="h-3.5 w-3.5 shrink-0" />
-                  <span>立即替换</span>
+                  <span>{t(locale, 'biome_select_featured_equip_btn')}</span>
                 </button>
               </div>
             </div>

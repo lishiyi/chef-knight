@@ -273,9 +273,7 @@ export const TitleScreen = memo(function TitleScreen({
           >
             {isTouchDevice
               ? `${t(locale, 'touch_joystick_hint')} · ${t(locale, 'touch_interact_hint')}`
-              : locale === 'en'
-                ? 'WASD / Gamepad Move · Auto-Aim or Mouse · E Interact'
-                : 'WASD / 手柄移动 · 鼠标或自动瞄准 · E 键交互'}
+              : t(locale, 'title_controls_hint')}
           </p>
         </div>
       </div>

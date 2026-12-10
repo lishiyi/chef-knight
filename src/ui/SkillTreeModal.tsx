@@ -4,6 +4,7 @@ import {
   formatNumber,
   getCurrencySpriteUrl,
   getSkillNodeSpriteUrl,
+  pickLocaleText,
   SKILL_NODES_BY_ID,
   SKILL_TREE_NODES,
   SKILL_TREE_TOTAL_MAX_LEVELS,
@@ -35,6 +36,7 @@ import {
   getMissingPrereqNames,
   nodeCoords,
 } from './skillTree/skillTreeLayout';
+import { useDialogA11y } from './useDialogA11y';
 import { useGamepadNavigation } from './useGamepadNavigation';
 
 interface SkillTreeModalProps {
@@ -98,9 +100,12 @@ export const SkillTreeModal = memo(function SkillTreeModal({
   selectedIdRef.current = selectedId;
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
+  const modalRef = useRef<HTMLDivElement>(null);
   const stoveScrollRef = useRef<HTMLDivElement | null>(null);
   const pinchStartRef = useRef<{ dist: number; zoom: number } | null>(null);
   const lateTierUnlocked = snapshot.lateTierUnlocked;
+
+  useDialogA11y({ open, containerRef: modalRef, onClose });
   const lateTierUnlockedRef = useRef(lateTierUnlocked);
   lateTierUnlockedRef.current = lateTierUnlocked;
   const endgameTierUnlocked = snapshot.endgameTierUnlocked;
@@ -256,12 +261,14 @@ export const SkillTreeModal = memo(function SkillTreeModal({
       >
         <img
           src={getSkillNodeSpriteUrl(node.id)}
-          alt={node.nameZh}
+          alt={pickLocaleText(locale, node.nameZh, node.name)}
           className="h-9 w-9 shrink-0 rounded-lg border-2 border-[#4a2d19] bg-[#f3e1bc] p-1 object-contain"
         />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-black text-[#2b1507]">{node.nameZh}</span>
+            <span className="font-black text-[#2b1507]">
+              {pickLocaleText(locale, node.nameZh, node.name)}
+            </span>
             <span className="rounded bg-[#5c361a] px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-200">
               {level}/{effectiveCap}
             </span>
@@ -274,7 +281,9 @@ export const SkillTreeModal = memo(function SkillTreeModal({
           )}
           {!prereqOk && missingNames.length > 0 && (
             <div className="mt-1 text-[10px] font-bold text-[#9f1239]">
-              🔒 需先点亮：{missingNames.join('、')}
+              {t(locale, 'skill_tree_prereq_missing', {
+                names: missingNames.join(locale === 'en' ? ', ' : '、'),
+              })}
             </div>
           )}
         </div>
@@ -282,11 +291,11 @@ export const SkillTreeModal = memo(function SkillTreeModal({
         <div className="shrink-0">
           {isMaxed ? (
             <span className="inline-block rounded-lg border-2 border-[#b45309] bg-[#fef3c7] px-2.5 py-1 font-black text-[#92400e]">
-              MAX
+              {t(locale, 'skill_tree_max')}
             </span>
           ) : !prereqOk ? (
             <span className="inline-block rounded-lg border border-[#a87c4f] bg-[#e7d6b4] px-2 py-1 text-[10px] font-bold text-[#6b4226]">
-              🔒 未解锁
+              🔒 {t(locale, 'skill_tree_locked')}
             </span>
           ) : (
             <button
@@ -299,7 +308,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                   : 'cursor-not-allowed border-2 border-[#a87c4f] bg-[#e7d6b4] text-[#8c6b4a]'
               }`}
             >
-              升级
+              {t(locale, 'skill_tree_upgrade')}
             </button>
           )}
         </div>
@@ -309,6 +318,11 @@ export const SkillTreeModal = memo(function SkillTreeModal({
 
   return (
     <div
+      ref={modalRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="skill-tree-modal-title"
+      tabIndex={-1}
       data-testid="skill-tree-modal"
       className="fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/80 p-2 backdrop-blur-sm sm:p-4"
     >
@@ -326,9 +340,12 @@ export const SkillTreeModal = memo(function SkillTreeModal({
             />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <h2 className="truncate text-xs font-black text-amber-200 sm:text-base">
-                  <span className="lg:hidden">炉灶技能树</span>
-                  <span className="hidden lg:inline">四向铸铁炉灶技能树</span>
+                <h2
+                  id="skill-tree-modal-title"
+                  className="truncate text-xs font-black text-amber-200 sm:text-base"
+                >
+                  <span className="lg:hidden">{t(locale, 'skill_tree_title_short')}</span>
+                  <span className="hidden lg:inline">{t(locale, 'skill_tree_title_full')}</span>
                 </h2>
                 <span
                   data-testid="skill-tree-total-progress"
@@ -344,9 +361,15 @@ export const SkillTreeModal = memo(function SkillTreeModal({
             data-testid="skill-tree-header-actions"
             className="flex shrink-0 flex-nowrap items-center gap-1 font-mono text-[11px] sm:gap-2 sm:text-xs"
           >
-            <div className="flex shrink-0 overflow-hidden rounded-xl border-2 border-[#2b180c] bg-[#3b2212]">
+            <div
+              role="tablist"
+              aria-label={t(locale, 'skill_tree_title_short')}
+              className="flex shrink-0 overflow-hidden rounded-xl border-2 border-[#2b180c] bg-[#3b2212]"
+            >
               <button
                 type="button"
+                role="tab"
+                aria-selected={viewMode === 'stove'}
                 data-testid="skill-view-stove"
                 onClick={() => setViewMode('stove')}
                 className={`whitespace-nowrap px-2 py-1 font-sans text-[11px] font-black transition sm:px-2.5 ${
@@ -355,10 +378,12 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                     : 'text-amber-100 hover:bg-[#523018]'
                 }`}
               >
-                🔥 <span className="hidden sm:inline">炉灶</span>图谱
+                🔥 {t(locale, 'skill_tree_stove_view')}
               </button>
               <button
                 type="button"
+                role="tab"
+                aria-selected={viewMode === 'list'}
                 data-testid="skill-view-list"
                 onClick={() => setViewMode('list')}
                 className={`whitespace-nowrap px-2 py-1 font-sans text-[11px] font-black transition sm:px-2.5 ${
@@ -367,7 +392,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                     : 'text-amber-100 hover:bg-[#523018]'
                 }`}
               >
-                📋 <span className="hidden sm:inline">列表</span>视图
+                📋 {t(locale, 'skill_tree_list_view')}
               </button>
             </div>
 
@@ -399,8 +424,8 @@ export const SkillTreeModal = memo(function SkillTreeModal({
               type="button"
               data-testid="skill-tree-close-btn"
               onClick={onClose}
-              aria-label="关闭技能树"
-              title="关闭 (Esc)"
+              aria-label={t(locale, 'skill_tree_close_aria')}
+              title={t(locale, 'close_esc_title')}
               className="ck-wood-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-lg leading-none font-black text-amber-100 sm:h-10 sm:w-10 sm:text-xl"
             >
               ✕
@@ -425,6 +450,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                       <button
                         key={branch}
                         type="button"
+                        aria-pressed={isActiveBranch}
                         data-testid={`skill-jump-${branch}`}
                         onClick={() => jumpToBranch(branch)}
                         className={`shrink-0 whitespace-nowrap rounded-lg border px-2 py-0.5 text-[11px] font-black transition ${
@@ -433,7 +459,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                             : 'border-[#5c361a] bg-[#3d2618] text-amber-100 hover:bg-[#52321e]'
                         }`}
                       >
-                        {meta.shortLabel}
+                        {t(locale, meta.shortLabelKey)}
                       </button>
                     );
                   })}
@@ -472,9 +498,9 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                     data-testid="skill-fit-all"
                     onClick={fitAllZoom}
                     className="whitespace-nowrap px-2 py-0.5 font-sans text-amber-300 hover:bg-[#523018]"
-                    title={`缩放以完整查看全部 ${visibleNodes.length} 个技能节点`}
+                    title={t(locale, 'skill_tree_fit_all_title', { count: visibleNodes.length })}
                   >
-                    全览
+                    {t(locale, 'skill_tree_fit_all_btn')}
                   </button>
                 </div>
               </div>
@@ -538,27 +564,27 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                       data-testid="skill-branch-label-top"
                       className="pointer-events-none absolute top-1 left-1/2 z-20 -translate-x-1/2 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-3 py-0.5 text-[10px] font-black text-[#881337] shadow-sm"
                     >
-                      ⬆️ 战斗 · 招牌技与精通
+                      {t(locale, 'skill_tree_branch_north')}
                     </span>
                     <span
                       data-testid="skill-branch-label-bottom"
                       className="pointer-events-none absolute bottom-1 left-1/2 z-20 -translate-x-1/2 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-3 py-0.5 text-[10px] font-black text-[#78350f] shadow-sm"
                     >
-                      ⬇️ 猛火连煮与哥布林帮手
+                      {t(locale, 'skill_tree_branch_south')}
                     </span>
                     <span
                       data-testid="skill-branch-label-left"
                       className="pointer-events-none absolute z-20 -translate-y-1/2 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-2.5 py-0.5 text-[10px] font-black whitespace-nowrap text-[#14532d] shadow-sm"
                       style={{ left: 22, top: CENTER_Y - 118 }}
                     >
-                      ⬅️ 调味 · 溢价
+                      {t(locale, 'skill_tree_branch_west')}
                     </span>
                     <span
                       data-testid="skill-branch-label-right"
                       className="pointer-events-none absolute z-20 -translate-y-1/2 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-2.5 py-0.5 text-[10px] font-black whitespace-nowrap text-[#075985] shadow-sm"
                       style={{ right: 22, top: CENTER_Y - 118 }}
                     >
-                      ➡️ 时长 · 怪潮
+                      {t(locale, 'skill_tree_branch_east')}
                     </span>
 
                     {/* Hand-sketched cast-iron four-way stove burner blueprint + prerequisite lines */}
@@ -707,9 +733,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                     {/* Gamepad / Keyboard / Touch Navigation Hint */}
                     <div className="pointer-events-none absolute right-2 bottom-2 rounded-lg border border-[#8c5a32] bg-[#fcf4e1]/90 px-2.5 py-1 text-[10px] font-bold text-[#5c361a] shadow-sm">
                       {isTouchDevice
-                        ? locale === 'en'
-                          ? '👆 Tap node to inspect · Tap Upgrade'
-                          : '👆 点击节点查看详情 · 点击升级'
+                        ? t(locale, 'skill_tree_tap_hint')
                         : `🎮 ${t(locale, 'skill_tree_gamepad_hint')}`}
                     </div>
                   </div>
@@ -718,6 +742,7 @@ export const SkillTreeModal = memo(function SkillTreeModal({
             </div>
 
             <SkillDetailPanel
+              locale={locale}
               node={selectedNode}
               level={selectedLevel}
               effectiveCap={selectedEffectiveCap}
@@ -742,13 +767,15 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                 >
                   <div className="flex items-center justify-between gap-2 border-b border-[#d4b68c] pb-1.5">
                     <div>
-                      <h3 className="text-xs font-black text-[#2b1507]">{meta.title}</h3>
-                      <p className="text-[11px] text-[#6b4226]">{meta.subtitle}</p>
+                      <h3 className="text-xs font-black text-[#2b1507]">
+                        {t(locale, meta.titleKey)}
+                      </h3>
+                      <p className="text-[11px] text-[#6b4226]">{t(locale, meta.subtitleKey)}</p>
                     </div>
                     <span
                       className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold ${meta.badge}`}
                     >
-                      {nodes.length} {locale === 'en' ? 'nodes' : '节点'}
+                      {nodes.length} {t(locale, 'skill_tree_nodes_unit')}
                     </span>
                   </div>
                   <div className="space-y-2">{nodes.map(renderListCard)}</div>

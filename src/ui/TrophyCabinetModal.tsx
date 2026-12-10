@@ -12,6 +12,7 @@ import {
   getWeaponActiveMasteryBonus,
   getWeaponMastery,
   getWeaponSpriteUrl,
+  pickLocaleText,
   TROPHIES,
   type TrophyDef,
   t,
@@ -20,6 +21,7 @@ import {
 } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
 import { computeEffectivePlayerCombatStats } from '@/game/systems/combatFormulas';
+import { useDialogA11y } from '@/ui/useDialogA11y';
 import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 import './TrophyCabinetModal.css';
 
@@ -35,7 +37,7 @@ interface TrophyCabinetModalProps {
 /**
  * Hand-painted dark-walnut & golden glass museum cabinet displaying:
  * - Tab 1: All 32 rare monster & boss trophies grouped by 8 biome shelves
- * - Tab 2: Chef Arsenal ("大厨兵器架") for inspecting, equipping, & refining all 6 handcrafted weapons
+ * - Tab 2: Chef Arsenal for inspecting, equipping, & refining all 6 handcrafted weapons
  */
 export function TrophyCabinetModal({
   open,
@@ -54,6 +56,8 @@ export function TrophyCabinetModal({
       setActiveTab(initialTab);
     }
   }, [open, initialTab]);
+
+  useDialogA11y({ open, containerRef, onClose });
 
   useGamepadNavigation({
     enabled: open,
@@ -98,6 +102,10 @@ export function TrophyCabinetModal({
   return (
     <div
       ref={containerRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label={t(locale, 'kitchen_cabinet_short')}
+      tabIndex={-1}
       data-testid="trophy-cabinet-modal"
       className="fixed inset-0 z-40 flex items-center justify-center bg-[#120905]/82 p-1.5 backdrop-blur-sm sm:p-3 [@media(max-height:480px)]:p-1"
     >
@@ -113,9 +121,15 @@ export function TrophyCabinetModal({
               alt=""
               className="h-7 w-7 shrink-0 object-contain drop-shadow sm:h-9 sm:w-9 [@media(max-height:480px)]:h-6 [@media(max-height:480px)]:w-6"
             />
-            <div className="flex items-center gap-1.5 rounded-xl border border-[#8c5a26]/65 bg-[#1b0e07]/75 p-0.5">
+            <div
+              role="tablist"
+              aria-label={t(locale, 'kitchen_cabinet_short')}
+              className="flex items-center gap-1.5 rounded-xl border border-[#8c5a26]/65 bg-[#1b0e07]/75 p-0.5"
+            >
               <button
                 type="button"
+                role="tab"
+                aria-selected={activeTab === 'trophies'}
                 data-testid="cabinet-tab-trophies"
                 onClick={() => setActiveTab('trophies')}
                 className={`rounded-lg px-2.5 py-1 text-xs font-black transition sm:px-3 [@media(max-height:480px)]:px-2 [@media(max-height:480px)]:py-0.5 [@media(max-height:480px)]:text-[11px] ${
@@ -124,10 +138,15 @@ export function TrophyCabinetModal({
                     : 'text-amber-200/80 hover:text-amber-100'
                 }`}
               >
-                🏆 奇珍 ({trophyBonuses.collectedCount}/{trophyBonuses.totalCount})
+                {t(locale, 'cabinet_tab_trophies', {
+                  collected: trophyBonuses.collectedCount,
+                  total: trophyBonuses.totalCount,
+                })}
               </button>
               <button
                 type="button"
+                role="tab"
+                aria-selected={activeTab === 'weapons'}
                 data-testid="cabinet-tab-weapons"
                 onClick={() => setActiveTab('weapons')}
                 className={`rounded-lg px-2.5 py-1 text-xs font-black transition sm:px-3 [@media(max-height:480px)]:px-2 [@media(max-height:480px)]:py-0.5 [@media(max-height:480px)]:text-[11px] ${
@@ -136,13 +155,16 @@ export function TrophyCabinetModal({
                     : 'text-amber-200/80 hover:text-amber-100'
                 }`}
               >
-                ⚔️ 兵器架 ({snapshot.unlockedWeapons.length}/{WEAPONS.length})
+                {t(locale, 'cabinet_tab_weapons', {
+                  unlocked: snapshot.unlockedWeapons.length,
+                  total: WEAPONS.length,
+                })}
               </button>
             </div>
             <span className="hidden truncate text-[11px] font-bold text-amber-200/75 lg:inline">
               {activeTab === 'trophies'
-                ? '集齐单区全部 4 件奇珍可点亮金框并激活区域套装加成'
-                : '自由切换 6 把特色厨具兵器 · 提升专属精通并精炼觉醒普攻样式'}
+                ? t(locale, 'cabinet_hint_trophies')
+                : t(locale, 'cabinet_hint_weapons')}
             </span>
           </div>
 
@@ -150,8 +172,8 @@ export function TrophyCabinetModal({
             type="button"
             data-testid="trophy-cabinet-close-btn"
             onClick={onClose}
-            aria-label="关闭奇珍展示柜"
-            title="关闭 (Esc)"
+            aria-label={t(locale, 'cabinet_close_aria')}
+            title={t(locale, 'close_esc_title')}
             className="ck-wood-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-base leading-none font-black text-amber-100 sm:h-9 sm:w-9 sm:text-lg [@media(max-height:480px)]:h-8 [@media(max-height:480px)]:w-8"
           >
             ✕
@@ -179,7 +201,10 @@ export function TrophyCabinetModal({
               </div>
               <div className="flex items-center gap-2 font-mono text-[10.5px] text-amber-300/90 [@media(max-height:480px)]:text-[9.5px]">
                 <span>
-                  ✦ 精炼 {refinedCount}/{WEAPONS.length}
+                  {t(locale, 'cabinet_refined_progress', {
+                    count: refinedCount,
+                    total: WEAPONS.length,
+                  })}
                 </span>
                 <span>
                   3★ {weaponMasteryBonuses.masteredWeaponCount}/{WEAPONS.length}
@@ -228,21 +253,34 @@ export function TrophyCabinetModal({
                     liveStats.hitGeometry.kind === 'circle'
                       ? '360°'
                       : liveStats.hitGeometry.kind === 'corridor'
-                        ? `宽 ${liveStats.hitGeometry.corridorHalfWidth * 2}px`
+                        ? t(locale, 'cabinet_width_px', {
+                            width: liveStats.hitGeometry.corridorHalfWidth * 2,
+                          })
                         : `${Math.round(liveStats.attackArcDeg)}°`;
 
                   const activeBonusParts: string[] = [];
                   if (activeMastery.damageBonusPct > 0) {
                     activeBonusParts.push(
-                      `伤害 +${Number((activeMastery.damageBonusPct * 100).toFixed(1))}%`,
+                      t(locale, 'cabinet_bonus_damage', {
+                        pct: Number((activeMastery.damageBonusPct * 100).toFixed(1)),
+                      }),
                     );
                   }
                   if (activeMastery.rangeBonusPx > 0) {
-                    activeBonusParts.push(`射程 +${activeMastery.rangeBonusPx}px`);
+                    activeBonusParts.push(
+                      t(locale, 'cabinet_bonus_range', { px: activeMastery.rangeBonusPx }),
+                    );
                   }
                   if (activeMastery.arcBonusDeg > 0) {
-                    activeBonusParts.push(`扇角 +${activeMastery.arcBonusDeg}°`);
+                    activeBonusParts.push(
+                      t(locale, 'cabinet_bonus_arc', { deg: activeMastery.arcBonusDeg }),
+                    );
                   }
+                  const weaponDisplayName = isRefined
+                    ? refDef.refinedTitleZh
+                    : pickLocaleText(locale, weapon.nameZh, weapon.name);
+                  const materialName = refDef.materialNameZh;
+                  const refinedDesc = refDef.refinedDescZh;
 
                   const iconFrameStyle = isRefined
                     ? 'ck-tc-frame-refined'
@@ -293,7 +331,7 @@ export function TrophyCabinetModal({
                         >
                           <img
                             src={getWeaponSpriteUrl(weapon.id)}
-                            alt={weapon.nameZh}
+                            alt={pickLocaleText(locale, weapon.nameZh, weapon.name)}
                             className={`h-full w-full object-contain ${
                               unlocked ? 'drop-shadow' : 'opacity-40 grayscale'
                             }`}
@@ -307,7 +345,7 @@ export function TrophyCabinetModal({
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center justify-between gap-1">
                             <span className="truncate text-sm font-black text-amber-100">
-                              {weapon.icon} {isRefined ? refDef.refinedTitleZh : weapon.nameZh}
+                              {weapon.icon} {weaponDisplayName}
                             </span>
                             <div className="flex shrink-0 flex-wrap items-center gap-1">
                               {isFeaturedToday && (
@@ -315,8 +353,8 @@ export function TrophyCabinetModal({
                                   data-testid={`weapon-featured-badge-${weapon.id}`}
                                   title={
                                     dailyFeaturedWeaponClaimed
-                                      ? '今日趁手神兵：本局精通获取 +35%（今日首战香料袋已领）'
-                                      : '今日趁手神兵：携此兵器出征精通获取 +35%，首战满10杀或通关额外 +1 香料袋！'
+                                      ? t(locale, 'cabinet_featured_claimed_title')
+                                      : t(locale, 'cabinet_featured_unclaimed_title')
                                   }
                                   className="rounded-full border border-orange-300/80 bg-gradient-to-r from-orange-500 to-amber-500 px-1.5 py-0.5 text-[9.5px] leading-none font-black text-white shadow-sm"
                                 >
@@ -341,7 +379,7 @@ export function TrophyCabinetModal({
                               </span>
                               {equipped && (
                                 <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black text-[#2b1507]">
-                                  ✓ 已装备
+                                  {t(locale, 'cabinet_equipped_badge')}
                                 </span>
                               )}
                             </div>
@@ -355,25 +393,33 @@ export function TrophyCabinetModal({
                             className="mt-1.5 grid grid-cols-4 gap-1 rounded-lg border border-[#7c4d21]/55 bg-[#180c05]/80 px-1.5 py-1 text-center text-[10px] font-bold"
                           >
                             <div>
-                              <div className="text-[9px] text-amber-200/60">伤害</div>
+                              <div className="text-[9px] text-amber-200/60">
+                                {t(locale, 'cabinet_stat_damage')}
+                              </div>
                               <div className="font-mono font-black text-rose-300">
                                 {liveStats.damage}
                               </div>
                             </div>
                             <div>
-                              <div className="text-[9px] text-amber-200/60">攻速</div>
+                              <div className="text-[9px] text-amber-200/60">
+                                {t(locale, 'cabinet_stat_speed')}
+                              </div>
                               <div className="font-mono font-black text-sky-300">
                                 {attacksPerSec}/s
                               </div>
                             </div>
                             <div>
-                              <div className="text-[9px] text-amber-200/60">射程</div>
+                              <div className="text-[9px] text-amber-200/60">
+                                {t(locale, 'cabinet_stat_range')}
+                              </div>
                               <div className="font-mono font-black text-amber-300">
                                 {liveStats.attackRange}
                               </div>
                             </div>
                             <div>
-                              <div className="text-[9px] text-amber-200/60">范围</div>
+                              <div className="text-[9px] text-amber-200/60">
+                                {t(locale, 'cabinet_stat_area')}
+                              </div>
                               <div className="font-mono font-black text-emerald-300">
                                 {areaStatText}
                               </div>
@@ -416,7 +462,9 @@ export function TrophyCabinetModal({
                           >
                             {activeBonusParts.length > 0
                               ? activeBonusParts.join(' · ')
-                              : `每星：${weapon.masteryPerStar.perStarDescZh}`}
+                              : t(locale, 'cabinet_per_star', {
+                                  desc: weapon.masteryPerStar.perStarDescZh,
+                                })}
                           </span>
                         </div>
                       </div>
@@ -435,17 +483,21 @@ export function TrophyCabinetModal({
                         {isRefined ? (
                           <div>
                             <span className="font-black text-amber-300">
-                              ✦ 精炼觉醒【{refDef.refinedTitleZh}】：
+                              {t(locale, 'cabinet_refined_awake_prefix', {
+                                title: refDef.refinedTitleZh,
+                              })}
                             </span>
-                            {refDef.refinedDescZh}
+                            {refinedDesc}
                           </div>
                         ) : hasMaterial ? (
                           <div className="flex flex-col gap-1.5">
                             <div>
                               <span className="font-black text-yellow-300">
-                                ✨ 已持秘材「{refDef.materialNameZh}」：
+                                {t(locale, 'cabinet_material_owned_prefix', {
+                                  material: materialName,
+                                })}
                               </span>
-                              {refDef.refinedDescZh}
+                              {refinedDesc}
                             </div>
                             {unlocked ? (
                               <button
@@ -495,21 +547,27 @@ export function TrophyCabinetModal({
                               </button>
                             ) : (
                               <div className="text-[10px] font-bold text-amber-300/85">
-                                解锁该兵器后即可精炼觉醒
+                                {t(locale, 'cabinet_unlock_to_refine')}
                               </div>
                             )}
                           </div>
                         ) : (
                           <div>
                             <span className="font-black text-amber-300/90">
-                              ⚒️ 精炼秘材「{refDef.materialNameZh}」
+                              {t(locale, 'cabinet_material_label', { material: materialName })}
                             </span>
                             <span className="text-amber-200/65">
-                              （击败「{dropBiome?.nameZh ?? ''} · {dropBoss?.nameZh ?? '指定头领'}
-                              」极低概率掉落）
+                              {t(locale, 'cabinet_material_drop_hint', {
+                                biome: dropBiome
+                                  ? pickLocaleText(locale, dropBiome.nameZh, dropBiome.name)
+                                  : '',
+                                boss: dropBoss
+                                  ? dropBoss.nameZh
+                                  : t(locale, 'cabinet_default_boss'),
+                              })}
                             </span>
                             <div className="mt-0.5 text-[10px] text-amber-200/60">
-                              觉醒效果：{refDef.refinedDescZh}
+                              {t(locale, 'cabinet_awake_effect', { desc: refinedDesc })}
                             </div>
                           </div>
                         )}
@@ -521,7 +579,7 @@ export function TrophyCabinetModal({
                             data-testid={`equip-weapon-btn-${weapon.id}`}
                             className="w-full rounded-xl border border-emerald-400/60 bg-emerald-950/65 py-1.5 text-center text-xs font-black text-emerald-200"
                           >
-                            ✓ 当前正在使用
+                            {t(locale, 'cabinet_currently_equipped')}
                           </div>
                         ) : (
                           <button
@@ -530,12 +588,16 @@ export function TrophyCabinetModal({
                             onClick={() => onEquipWeapon?.(weapon.id)}
                             className="ck-gold-btn w-full rounded-xl py-1.5 text-xs font-black transition active:scale-[0.99]"
                           >
-                            ⚔️ 装备 {isRefined ? refDef.refinedTitleZh : weapon.nameZh}
+                            {t(locale, 'cabinet_equip_weapon', { name: weaponDisplayName })}
                           </button>
                         )
                       ) : (
                         <div className="rounded-xl border border-[#6e4621] bg-[#2a170b] py-1.5 text-center text-[11px] font-bold text-amber-200/70">
-                          🔒 通关「{unlockBiome?.nameZh ?? '指定区域'}」第 4 层解锁
+                          {t(locale, 'cabinet_unlock_biome_hint', {
+                            biome: unlockBiome
+                              ? pickLocaleText(locale, unlockBiome.nameZh, unlockBiome.name)
+                              : t(locale, 'cabinet_default_biome'),
+                          })}
                         </div>
                       )}
                     </div>
@@ -553,21 +615,28 @@ export function TrophyCabinetModal({
             >
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <span className="rounded-lg border border-amber-400/45 bg-amber-950/75 px-2 py-0.5 text-amber-200">
-                  ⚔️ 普攻伤害 +{damagePctText}%
+                  {t(locale, 'cabinet_trophy_damage_bonus', { pct: damagePctText })}
                 </span>
                 <span className="rounded-lg border border-emerald-400/45 bg-emerald-950/70 px-2 py-0.5 text-emerald-200">
-                  🪙 全菜售价 +{pricePctText}%
+                  {t(locale, 'cabinet_trophy_price_bonus', { pct: pricePctText })}
                 </span>
                 <span className="rounded-lg border border-sky-400/45 bg-sky-950/70 px-2 py-0.5 text-sky-200">
-                  ⏱ 探险时长 +{trophyBonuses.runDurationBonusSec}s
+                  {t(locale, 'cabinet_trophy_duration_bonus', {
+                    sec: trophyBonuses.runDurationBonusSec,
+                  })}
                 </span>
                 <span className="rounded-lg border border-orange-400/45 bg-orange-950/70 px-2 py-0.5 text-orange-200">
-                  🔥 烹煮 +{Math.round(trophyBonuses.cookSpeedBonusPct * 100)}% · 上菜 +
-                  {Math.round(trophyBonuses.serveSpeedBonusPct * 100)}%
+                  {t(locale, 'cabinet_trophy_kitchen_bonus', {
+                    cookPct: Math.round(trophyBonuses.cookSpeedBonusPct * 100),
+                    servePct: Math.round(trophyBonuses.serveSpeedBonusPct * 100),
+                  })}
                 </span>
               </div>
               <div className="font-mono text-[10.5px] text-amber-300/90 [@media(max-height:480px)]:text-[9.5px]">
-                已激活套装 {trophyBonuses.completedBiomeCount}/{trophyBonuses.totalBiomeCount} 区
+                {t(locale, 'cabinet_active_sets', {
+                  completed: trophyBonuses.completedBiomeCount,
+                  total: trophyBonuses.totalBiomeCount,
+                })}
               </div>
             </div>
 
@@ -575,9 +644,9 @@ export function TrophyCabinetModal({
             <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2 sm:px-4 sm:py-2.5 [@media(max-height:480px)]:px-2.5 [@media(max-height:480px)]:py-2">
               <div className="grid grid-cols-1 gap-2 md:grid-cols-2 sm:gap-2.5">
                 {BIOMES.map((biome) => {
-                  const shelfTrophies = TROPHIES.filter((t) => t.biomeId === biome.id);
+                  const shelfTrophies = TROPHIES.filter((tr) => tr.biomeId === biome.id);
                   const ownedCount = shelfTrophies.filter(
-                    (t) => (collectedTrophies[t.id] ?? 0) > 0,
+                    (tr) => (collectedTrophies[tr.id] ?? 0) > 0,
                   ).length;
                   const isBiomeComplete = completedBiomeSet.has(biome.id);
 
@@ -598,11 +667,11 @@ export function TrophyCabinetModal({
                             style={{ backgroundColor: biome.palette.accent }}
                           />
                           <h3 className="truncate text-xs font-black text-amber-100">
-                            {biome.nameZh}
+                            {pickLocaleText(locale, biome.nameZh, biome.name)}
                           </h3>
                           {isBiomeComplete && (
                             <span className="shrink-0 rounded-full border border-amber-300/75 bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-black text-amber-200">
-                              ✨ 套装已激活
+                              {t(locale, 'cabinet_set_active_badge')}
                             </span>
                           )}
                         </div>
@@ -622,18 +691,24 @@ export function TrophyCabinetModal({
                           const nextPct = (getTrophyDropChance(trophy.sourceKind, missCount) * 100)
                             .toFixed(1)
                             .replace(/\.0$/, '');
+                          const trophyName = trophy.nameZh;
+                          const trophySource = trophy.sourceNameZh;
 
                           return (
                             <button
                               key={trophy.id}
                               type="button"
+                              aria-pressed={isPicked}
                               data-testid={`trophy-slot-${trophy.id}`}
                               data-collected={collected ? 'true' : 'false'}
                               onClick={() => setSelectedTrophy(trophy)}
                               title={
                                 collected
-                                  ? `${trophy.nameZh}（${trophy.sourceNameZh}）`
-                                  : `未收集 · 源自 ${trophy.sourceNameZh}（当前掉率 ${nextPct}%）`
+                                  ? `${trophyName} (${trophySource})`
+                                  : t(locale, 'cabinet_trophy_uncollected_title', {
+                                      source: trophySource,
+                                      pct: nextPct,
+                                    })
                               }
                               className={`group relative flex flex-col items-center rounded-xl border p-1 text-center transition sm:p-1.5 ${
                                 isPicked
@@ -658,7 +733,11 @@ export function TrophyCabinetModal({
                               >
                                 <img
                                   src={getTrophySpriteUrl(trophy.id)}
-                                  alt={collected ? trophy.nameZh : '未收集藏品'}
+                                  alt={
+                                    collected
+                                      ? trophyName
+                                      : t(locale, 'cabinet_trophy_uncollected_alt')
+                                  }
                                   className={`h-9 w-9 object-contain transition-transform duration-200 sm:h-10 sm:w-10 ${
                                     collected
                                       ? 'drop-shadow-[0_3px_6px_rgba(0,0,0,0.6)] group-hover:scale-110'
@@ -672,16 +751,16 @@ export function TrophyCabinetModal({
                                   collected ? 'text-amber-100' : 'text-amber-200/45'
                                 }`}
                               >
-                                {collected ? trophy.nameZh : '？？？'}
+                                {collected ? trophyName : '???'}
                               </div>
                               <div className="w-full truncate text-[8.5px] font-bold text-amber-300/65">
                                 {collected
                                   ? isBoss
-                                    ? '首领珍藏'
-                                    : '精英珍藏'
+                                    ? t(locale, 'cabinet_trophy_boss_owned')
+                                    : t(locale, 'cabinet_trophy_elite_owned')
                                   : isBoss
-                                    ? '首领掉落'
-                                    : '精英掉落'}
+                                    ? t(locale, 'cabinet_trophy_boss_drop')
+                                    : t(locale, 'cabinet_trophy_elite_drop')}
                               </div>
                             </button>
                           );
@@ -730,10 +809,14 @@ export function TrophyCabinetModal({
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-black text-amber-200">
-                              {collected ? selectedTrophy.nameZh : '未收集奇珍'}
+                              {collected
+                                ? selectedTrophy.nameZh
+                                : t(locale, 'cabinet_detail_uncollected')}
                             </span>
                             <span className="rounded border border-amber-400/35 bg-amber-950/70 px-1.5 py-0.5 text-[10px] font-bold text-amber-200/90">
-                              来源：{selectedTrophy.sourceNameZh}
+                              {t(locale, 'cabinet_detail_source', {
+                                source: selectedTrophy.sourceNameZh,
+                              })}
                             </span>
                             <span
                               className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${
@@ -743,14 +826,18 @@ export function TrophyCabinetModal({
                               }`}
                             >
                               {setActive
-                                ? '✨ 本区套装已激活（+5%普攻 · +2%菜价 · +1s · +5%烹煮）'
-                                : '集齐本区 4/4 件激活（+5%普攻 · +2%菜价 · +1s · +5%烹煮）'}
+                                ? t(locale, 'cabinet_detail_set_done')
+                                : t(locale, 'cabinet_detail_set_pending')}
                             </span>
                           </div>
                           <p className="mt-0.5 truncate text-[11px] text-amber-100/80">
                             {collected
-                              ? `${selectedTrophy.flavorZh}（每件奇珍 +1% 烹煮/上菜速度）`
-                              : `当前掉落概率 ${dropPct}%（保底进度 ${Math.min(missCount, pityCap - 1)}/${pityCap} · 收集即享 +1% 烹煮速度）`}
+                              ? `${selectedTrophy.flavorZh} (${t(locale, 'cabinet_detail_owned_count', { count: owned })})`
+                              : t(locale, 'cabinet_detail_drop_pity', {
+                                  pct: dropPct,
+                                  miss: Math.min(missCount, pityCap - 1),
+                                  cap: pityCap,
+                                })}
                           </p>
                         </div>
                       </div>
@@ -759,11 +846,7 @@ export function TrophyCabinetModal({
                 })()
               ) : (
                 <div className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] font-bold text-amber-200/80">
-                  <span>点击任意陈列格查看藏品典故、掉落来源与保底进度</span>
-                  <span className="shrink-0 text-amber-300/90">
-                    每件奇珍：+1% 烹煮/上菜速度 ｜ 每集齐 1 区（4/4）：+5% 普攻 · +2% 菜价 · +1s ·
-                    +5% 烹煮
-                  </span>
+                  <span>{t(locale, 'cabinet_detail_empty_hint')}</span>
                 </div>
               )}
             </div>

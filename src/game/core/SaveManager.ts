@@ -224,12 +224,22 @@ export function isTouchMobileEnvironment(): boolean {
   return coarse || hasTouchPoints || 'ontouchstart' in window;
 }
 
+/** Returns true when the OS/browser prefers reduced motion, or false in headless Node. */
+export function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
 /** Returns 'medium' for fresh launches on touch/mobile devices and 'high' on desktop/headless environments. */
 export function getDefaultGraphicsQuality(): GraphicsQuality {
   return isTouchMobileEnvironment() ? 'medium' : 'high';
 }
 
 export function createDefaultSettings(): SaveSettings {
+  const reducedMotion = prefersReducedMotion();
   return {
     controlMode: 'wasd_mouse',
     autoAttack: true,
@@ -242,8 +252,8 @@ export function createDefaultSettings(): SaveSettings {
     sfxVolume: DEFAULT_SFX_VOLUME,
     bgmVolume: DEFAULT_BGM_VOLUME,
     softCombatSfx: false,
-    screenShakeEnabled: true,
-    hitFlashEnabled: true,
+    screenShakeEnabled: !reducedMotion,
+    hitFlashEnabled: !reducedMotion,
     highContrastOverlay: false,
     reducedPlayerVfx: false,
     compactDamageNumbers: false,

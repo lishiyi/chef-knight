@@ -11,8 +11,11 @@ import {
   getEnemySpriteUrl,
   getIngredientSpriteUrl,
   INGREDIENTS_BY_ID,
+  pickLocaleText,
+  t,
 } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
+import { useDialogA11y } from '@/ui/useDialogA11y';
 import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 
 interface AchievementsModalProps {
@@ -35,6 +38,8 @@ export function AchievementsModal({
   const containerRef = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<HonorTab>('achievements');
 
+  useDialogA11y({ open, containerRef, onClose });
+
   useGamepadNavigation({
     enabled: open,
     containerRef,
@@ -55,6 +60,7 @@ export function AchievementsModal({
     return null;
   }
 
+  const locale = snapshot.locale;
   const unlockedCount = snapshot.unlockedAchievements.length;
   const achPct = Math.round((unlockedCount / Math.max(1, ACHIEVEMENTS.length)) * 100);
 
@@ -76,6 +82,10 @@ export function AchievementsModal({
   return (
     <div
       ref={containerRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="achievements-modal-title"
+      tabIndex={-1}
       data-testid="achievements-modal"
       className="fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/78 p-2.5 backdrop-blur-sm sm:p-4"
     >
@@ -88,21 +98,33 @@ export function AchievementsModal({
               className="h-7 w-7 shrink-0 object-contain sm:h-9 sm:w-9"
             />
             <div className="min-w-0 flex-1">
-              <h2 className="truncate text-sm font-black text-amber-200 sm:text-base">
+              <h2
+                id="achievements-modal-title"
+                className="truncate text-sm font-black text-amber-200 sm:text-base"
+              >
                 {tab === 'achievements'
-                  ? `🏆 大厨荣誉册 · ${unlockedCount}/${ACHIEVEMENTS.length}`
+                  ? `🏆 ${t(locale, 'awards_title')} · ${unlockedCount}/${ACHIEVEMENTS.length}`
                   : tab === 'bestiary'
-                    ? `📖 怪物与头领图鉴 · ${discoveredTotal}/${totalBestiary}`
+                    ? `${t(locale, 'awards_tab_bestiary')} · ${discoveredTotal}/${totalBestiary}`
                     : feast.alreadyHosted
-                      ? '🍽️ 终极团圆结局 · 已达成'
-                      : `🍽️ 终极团圆宴 · ${feast.readyCount}/${feast.totalCount}`}
+                      ? t(locale, 'awards_feast_done')
+                      : t(locale, 'awards_feast_progress', {
+                          ready: feast.readyCount,
+                          total: feast.totalCount,
+                        })}
               </h2>
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1 rounded-xl border border-[#7c4d25] bg-[#2a170c]/85 p-0.5">
+          <div
+            role="tablist"
+            aria-label={t(locale, 'awards_title')}
+            className="flex shrink-0 items-center gap-1 rounded-xl border border-[#7c4d25] bg-[#2a170c]/85 p-0.5"
+          >
             <button
               type="button"
+              role="tab"
+              aria-selected={tab === 'achievements'}
               data-testid="honor-tab-achievements"
               onClick={() => setTab('achievements')}
               className={`rounded-lg px-2 py-1 text-xs font-black transition sm:px-2.5 ${
@@ -111,10 +133,12 @@ export function AchievementsModal({
                   : 'text-amber-100/80 hover:text-amber-100'
               }`}
             >
-              🏆 成就
+              {t(locale, 'awards_tab_achievements')}
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={tab === 'bestiary'}
               data-testid="honor-tab-bestiary"
               onClick={() => setTab('bestiary')}
               className={`rounded-lg px-2 py-1 text-xs font-black transition sm:px-2.5 ${
@@ -123,11 +147,13 @@ export function AchievementsModal({
                   : 'text-amber-100/80 hover:text-amber-100'
               }`}
             >
-              📖 图鉴
+              {t(locale, 'awards_tab_bestiary')}
             </button>
             {feast.unlocked && (
               <button
                 type="button"
+                role="tab"
+                aria-selected={tab === 'reunion'}
                 data-testid="honor-tab-reunion"
                 onClick={() => setTab('reunion')}
                 className={`rounded-lg px-2 py-1 text-xs font-black transition sm:px-2.5 ${
@@ -136,7 +162,7 @@ export function AchievementsModal({
                     : 'text-amber-100/80 hover:text-amber-100'
                 }`}
               >
-                🍽️ 团圆结局
+                {t(locale, 'awards_tab_feast')}
               </button>
             )}
           </div>
@@ -145,8 +171,8 @@ export function AchievementsModal({
             type="button"
             data-testid="achievements-close-btn"
             onClick={onClose}
-            aria-label="关闭荣誉册"
-            title="关闭 (Esc)"
+            aria-label={t(locale, 'awards_close_aria')}
+            title={t(locale, 'close_esc_title')}
             className="ck-wood-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-base leading-none font-black text-amber-100 sm:h-10 sm:w-10 sm:text-xl"
           >
             ✕
@@ -207,7 +233,7 @@ export function AchievementsModal({
                         : 'border-[#a6835c] bg-[#efe0bf] text-[#7c5130]'
                     }`}
                   >
-                    {done ? '已解锁' : '未达成'}
+                    {done ? t(locale, 'awards_unlocked') : t(locale, 'awards_locked')}
                   </span>
                 </div>
               );
@@ -218,11 +244,14 @@ export function AchievementsModal({
             data-testid="bestiary-panel"
             className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-3 sm:p-4"
           >
-            {/* Section 1: 6 Layer 4 Bespoke Biome Bosses */}
+            {/* Section 1: Layer 4 Bespoke Biome Bosses */}
             <section>
               <div className="mb-2 flex items-center justify-between">
                 <h3 className="text-xs font-black text-[#7c2d12]">
-                  👑 生态头领（{discoveredBosses}/{BIOME_BOSSES.length}）
+                  {t(locale, 'awards_bosses_heading', {
+                    discovered: discoveredBosses,
+                    total: BIOME_BOSSES.length,
+                  })}
                 </h3>
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -251,10 +280,12 @@ export function AchievementsModal({
                         {seen ? boss.nameZh : '???'}
                       </div>
                       <div className="w-full truncate text-[10px] font-bold text-[#7c5130]">
-                        {biome?.nameZh ?? boss.biomeId}
+                        {biome ? pickLocaleText(locale, biome.nameZh, biome.name) : boss.biomeId}
                       </div>
                       <div className="mt-1 rounded-full border border-[#c8a36c] bg-[#f8eed6] px-2 py-0.5 font-mono text-[10px] font-bold text-[#92400e]">
-                        {seen ? `击败 ×${kills}` : '未击败'}
+                        {seen
+                          ? t(locale, 'awards_defeated_count', { kills })
+                          : t(locale, 'awards_boss_unbeaten')}
                       </div>
                     </div>
                   );
@@ -262,17 +293,20 @@ export function AchievementsModal({
               </div>
             </section>
 
-            {/* Section 2: 18 Monsters grouped by 6 Biomes */}
+            {/* Section 2: Monsters grouped by Biomes */}
             <section className="space-y-3">
               <h3 className="text-xs font-black text-[#5c361a]">
-                🍖 生态食材怪（{discoveredEnemies}/{ENEMIES.length}）
+                {t(locale, 'awards_enemies_heading', {
+                  discovered: discoveredEnemies,
+                  total: ENEMIES.length,
+                })}
               </h3>
               {BIOMES.map((biome) => {
                 const list = ENEMIES.filter((e) => e.biomeId === biome.id);
                 return (
                   <div key={biome.id} className="space-y-1.5">
                     <div className="text-[11px] font-black text-[#7c5130]">
-                      {biome.order}. {biome.nameZh}
+                      {biome.order}. {pickLocaleText(locale, biome.nameZh, biome.name)}
                     </div>
                     <div className="grid grid-cols-3 gap-2">
                       {list.map((enemy) => {
@@ -306,11 +340,17 @@ export function AchievementsModal({
                                 }`}
                               />
                               <span className="truncate">
-                                {seen ? (drop?.nameZh ?? '') : '???'}
+                                {seen
+                                  ? drop
+                                    ? pickLocaleText(locale, drop.nameZh, drop.name)
+                                    : ''
+                                  : '???'}
                               </span>
                             </div>
                             <div className="mt-1 font-mono text-[10px] font-bold text-[#7c5130]">
-                              {seen ? `击败 ×${kills}` : '未遭遇'}
+                              {seen
+                                ? t(locale, 'awards_defeated_count', { kills })
+                                : t(locale, 'awards_enemy_unseen')}
                             </div>
                           </div>
                         );
@@ -329,12 +369,14 @@ export function AchievementsModal({
             <div className="ck-parchment-card rounded-2xl border-2 border-[#b45309] bg-gradient-to-b from-[#fffbeb] to-[#f8e7c4] p-4 text-center">
               <div className="text-3xl">{feast.alreadyHosted ? '📖' : '🍽️'}</div>
               <h3 className="mt-1.5 text-base font-black text-[#3b200c]">
-                {feast.alreadyHosted ? '全家团圆宴 · 已圆满开席' : '终极团圆宴 · 奇珍食材筹备'}
+                {feast.alreadyHosted
+                  ? t(locale, 'awards_feast_heading_done')
+                  : t(locale, 'awards_feast_heading_prep')}
               </h3>
               <p className="mt-1 text-xs font-medium text-[#6b4226]">
                 {feast.alreadyHosted
-                  ? '你已集齐各地牢稀世奇珍，亲手烹制出温暖全家的终极团圆宴！随时可在此免费重温团圆结局漫画。'
-                  : '集齐各个生态区的珍稀食材各 1 份，即可在厨房烹制终极团圆宴并解锁团圆结局漫画。'}
+                  ? t(locale, 'awards_feast_desc_done')
+                  : t(locale, 'awards_feast_desc_prep')}
               </p>
 
               {onHostReunionFeast && (
@@ -350,10 +392,12 @@ export function AchievementsModal({
                   }`}
                 >
                   {feast.alreadyHosted
-                    ? '📖 重温团圆结局漫画'
+                    ? t(locale, 'awards_feast_replay_btn')
                     : feast.canHost
-                      ? '🍽️ 立即烹制终极团圆宴'
-                      : `尚缺 ${feast.totalCount - feast.readyCount} 种奇珍食材`}
+                      ? t(locale, 'awards_feast_host_btn')
+                      : t(locale, 'awards_feast_missing_btn', {
+                          count: feast.totalCount - feast.readyCount,
+                        })}
                 </button>
               )}
             </div>
@@ -385,7 +429,9 @@ export function AchievementsModal({
                           enough ? 'text-[#15803d]' : 'text-[#be123c]'
                         }`}
                       >
-                        {feast.alreadyHosted ? '✓ 已献宴' : `${req.owned}/${req.required}`}
+                        {feast.alreadyHosted
+                          ? t(locale, 'awards_feast_served')
+                          : `${req.owned}/${req.required}`}
                       </div>
                     </div>
                   </div>

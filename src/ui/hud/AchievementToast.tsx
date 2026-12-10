@@ -4,6 +4,8 @@ import {
   getBlessingSpriteUrl,
   getTrophySpriteUrl,
   getWeaponSpriteUrl,
+  type Locale,
+  t,
 } from '@/data';
 import type {
   AchievementToastSnapshot,
@@ -15,6 +17,7 @@ import type {
 } from '@/game/core';
 
 export interface AchievementToastProps {
+  readonly locale?: Locale;
   readonly scene: GameSceneState;
   readonly activeModal: ActiveModalKind;
   readonly debugOpen: boolean;
@@ -41,6 +44,7 @@ export interface AchievementToastProps {
  * and contextual onboarding/notice/interact ribbon.
  */
 export const AchievementToast = memo(function AchievementToast({
+  locale = 'zh',
   scene,
   activeModal,
   debugOpen,
@@ -80,7 +84,9 @@ export const AchievementToast = memo(function AchievementToast({
             </span>
           </div>
           <div className="relative z-10">
-            <div className="text-[10px] font-black tracking-wider text-[#9a3412]">✨ 成就解锁</div>
+            <div className="text-[10px] font-black tracking-wider text-[#9a3412]">
+              {t(locale, 'toast_achievement_unlocked')}
+            </div>
             <div className="text-xs font-black text-[#2b1507]">{achievementToast.nameZh}</div>
           </div>
         </div>
@@ -128,20 +134,22 @@ export const AchievementToast = memo(function AchievementToast({
             <div className="relative z-10 min-w-0">
               <div className="text-[10.5px] font-black tracking-wider text-[#9a3412]">
                 {trophyToast.kind === 'refinement'
-                  ? '✨ 稀世精炼秘材入手！'
+                  ? t(locale, 'toast_refinement_material')
                   : trophyToast.biomeSetCompletedNameZh
-                    ? `👑 「${trophyToast.biomeSetCompletedNameZh}」4/4 全藏金框点亮！`
+                    ? t(locale, 'toast_trophy_set_complete', {
+                        biome: trophyToast.biomeSetCompletedNameZh,
+                      })
                     : trophyToast.isNew
-                      ? '✨ 稀世奇珍入柜！'
-                      : '✨ 再获稀世奇珍！'}
+                      ? t(locale, 'toast_trophy_new')
+                      : t(locale, 'toast_trophy_duplicate')}
               </div>
               <div className="truncate text-sm font-black text-[#2b1507]">{trophyToast.nameZh}</div>
               <div className="text-[10.5px] font-bold text-[#78350f]">
                 {trophyToast.kind === 'refinement'
-                  ? `源自 ${trophyToast.sourceNameZh} · 返回厨房兵器架即可精炼觉醒`
+                  ? t(locale, 'toast_refinement_hint', { source: trophyToast.sourceNameZh })
                   : trophyToast.biomeSetCompletedNameZh
-                    ? '套装祝福激活：全局伤害 +5% · 菜价 +2% · 时长 +1s · +5% 烹煮'
-                    : `源自 ${trophyToast.sourceNameZh} · 已陈列至厨房奇珍展示柜`}
+                    ? t(locale, 'toast_trophy_set_bonus')
+                    : t(locale, 'toast_trophy_source', { source: trophyToast.sourceNameZh })}
               </div>
             </div>
           </div>
@@ -175,7 +183,7 @@ export const AchievementToast = memo(function AchievementToast({
             <div className="min-w-0 leading-tight">
               <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-200">
                 <span className="shrink-0 text-[10px] font-semibold text-amber-300/80">
-                  连携触发
+                  {t(locale, 'toast_synergy_triggered')}
                 </span>
                 <span className="truncate font-black text-amber-50">
                   {synergyToast.icon} {synergyToast.nameZh}

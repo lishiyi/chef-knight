@@ -21,6 +21,7 @@ import {
   SynergyStarIcon,
   TempoHourglassIcon,
 } from '@/ui/components/HandDrawnIcons';
+import { useDialogA11y } from '@/ui/useDialogA11y';
 import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 import './BlessingModal.css';
 
@@ -138,6 +139,10 @@ export function BlessingModal({
   const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const showGpHighlight = snapshot.lastInputKind === 'gamepad' || snapshot.gamepadConnected;
 
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useDialogA11y({ open: open && choices.length > 0, containerRef, closeOnEscape: false });
+
   useEffect(() => {
     if (open) {
       setFocusedIdx(0);
@@ -231,6 +236,11 @@ export function BlessingModal({
 
   return (
     <div
+      ref={containerRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="blessing-modal-title"
+      tabIndex={-1}
       data-testid="blessing-modal"
       className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#0f0704]/82 p-2.5 backdrop-blur-sm sm:p-5"
     >
@@ -265,16 +275,17 @@ export function BlessingModal({
             </div>
             <div>
               <h2
+                id="blessing-modal-title"
                 className={`font-black tracking-wide text-amber-100 drop-shadow ${
                   compact ? 'text-sm' : 'text-xl'
                 }`}
               >
-                灶火赐福
+                {t(locale, 'blessing_title')}
               </h2>
               {!compact && (
                 <p className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-200/80">
                   <TempoHourglassIcon className="h-3.5 w-3.5 shrink-0" />
-                  <span>倒计时已暂停 · 择一灶火之力助战深层地牢</span>
+                  <span>{t(locale, 'blessing_subtitle')}</span>
                 </p>
               )}
             </div>
@@ -284,7 +295,7 @@ export function BlessingModal({
               compact ? 'px-2.5 py-0.5 text-[11px]' : 'px-3.5 py-1 text-xs'
             }`}
           >
-            第 {snapshot.run.layerIndex}/4 层
+            {t(locale, 'blessing_layer_badge', { layer: snapshot.run.layerIndex })}
           </span>
         </div>
 
@@ -460,7 +471,7 @@ export function BlessingModal({
                             }`}
                           >
                             <LinkChainIcon className="h-3 w-3 shrink-0" />
-                            <span>搭档</span>
+                            <span>{t(locale, 'blessing_partner_label')}</span>
                             <span className="rounded bg-amber-300/90 px-1.5 py-px font-black text-[#451a03] ring-1 ring-[#92400e]/35">
                               {synergyPartnerDef.nameZh}
                             </span>
@@ -487,7 +498,11 @@ export function BlessingModal({
                     style.cta
                   } ${compact ? 'py-1 text-xs' : 'py-2 text-sm'}`}
                 >
-                  <span>{synergyMatch ? '觉醒连携' : '接受赐福'}</span>
+                  <span>
+                    {synergyMatch
+                      ? t(locale, 'blessing_accept_synergy')
+                      : t(locale, 'blessing_accept')}
+                  </span>
                   {!compact && !isTouchDevice && (
                     <span className="rounded border border-white/25 bg-black/30 px-1.5 py-px font-mono text-[10px]">
                       {idx + 1}
@@ -507,7 +522,9 @@ export function BlessingModal({
               compact ? 'px-3 py-1.5' : 'px-5 py-2.5'
             }`}
           >
-            <span className="text-[11px] font-bold text-amber-200/75">本局已获赐福：</span>
+            <span className="text-[11px] font-bold text-amber-200/75">
+              {t(locale, 'blessing_owned_label')}
+            </span>
             {activeBlessings.map((entry) => {
               const bDef = BLESSINGS_BY_ID.get(entry.id);
               if (!bDef) return null;
@@ -542,13 +559,16 @@ export function BlessingModal({
                   key={syn.id}
                   data-testid="blessing-modal-active-synergy"
                   data-synergy-flash={isFlashing ? 'true' : 'false'}
-                  title={`连携效果·${syn.nameZh}：${synCopy.descZh}`}
+                  title={t(locale, 'blessing_synergy_tooltip', {
+                    name: syn.nameZh,
+                    desc: synCopy.descZh,
+                  })}
                   className={`inline-flex items-center gap-1 rounded-full border border-amber-300 bg-gradient-to-r from-amber-700 to-orange-700 px-2.5 py-0.5 text-[11px] font-black text-amber-50 shadow-sm ${
                     isFlashing ? 'ck-synergy-badge-flash' : ''
                   }`}
                 >
                   <SynergyStarIcon className="h-3.5 w-3.5 shrink-0" />
-                  <span>连携：</span>
+                  <span>{t(locale, 'blessing_synergy_label')}</span>
                   <SynergyEmblemIcon synergyId={syn.id} className="h-3.5 w-3.5 shrink-0" />
                   <span>
                     {syn.nameZh}

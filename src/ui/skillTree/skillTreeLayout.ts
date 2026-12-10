@@ -1,40 +1,45 @@
-import { SKILL_NODES_BY_ID, type SkillBranch, type SkillNodeDef } from '@/data';
+import {
+  SKILL_NODES_BY_ID,
+  type SkillBranch,
+  type SkillNodeDef,
+  type TranslationKey,
+} from '@/data';
 import { arePrerequisitesMet, isSkillNodeVisible } from '@/game/systems';
 
 export interface BranchMeta {
-  readonly title: string;
-  readonly shortLabel: string;
-  readonly subtitle: string;
+  readonly titleKey: TranslationKey;
+  readonly shortLabelKey: TranslationKey;
+  readonly subtitleKey: TranslationKey;
   readonly badge: string;
   readonly strokeHex: string;
 }
 
 export const BRANCH_META: Record<SkillBranch, BranchMeta> = {
   top: {
-    title: '⬆️ 上方 · 战斗、4 大招牌技与倍率',
-    shortLabel: '⬆️ 战斗 · 招牌技',
-    subtitle: '挥砍伤害、加长射程、爆发倍率、广角、攻速与 4 大招牌技',
+    titleKey: 'skill_tree_dir_north_title',
+    shortLabelKey: 'skill_tree_dir_north_short',
+    subtitleKey: 'skill_tree_dir_north_sub',
     badge: 'bg-[#fee2e2] text-[#991b1b] border-[#b91c1c]',
     strokeHex: '#f87171',
   },
   right: {
-    title: '➡️ 右方 · 时长、怪潮与疾速开门',
-    shortLabel: '➡️ 时长 · 怪潮',
-    subtitle: '延长单次出征总时长、提高刷怪密度、缩减开门配额与增刷宝箱',
+    titleKey: 'skill_tree_dir_east_title',
+    shortLabelKey: 'skill_tree_dir_east_short',
+    subtitleKey: 'skill_tree_dir_east_sub',
     badge: 'bg-[#e0f2fe] text-[#075985] border-[#0369a1]',
     strokeHex: '#38bdf8',
   },
   left: {
-    title: '⬅️ 左方 · 调味台 (×2) 与美食帝国',
-    shortLabel: '⬅️ 调味 · 帝国',
-    subtitle: '解锁秘制调味台 (2×)、丰收掉率、星级与美食帝国高额溢价',
+    titleKey: 'skill_tree_dir_west_title',
+    shortLabelKey: 'skill_tree_dir_west_short',
+    subtitleKey: 'skill_tree_dir_west_sub',
     badge: 'bg-[#dcfce7] text-[#14532d] border-[#15803d]',
     strokeHex: '#34d399',
   },
   bottom: {
-    title: '⬇️ 下方 · 猛火连煮、极速餐车与帮手',
-    shortLabel: '⬇️ 烹饪 · 帮手',
-    subtitle: '猛火加速、极速餐车、巨型连煮锅与哥布林帮手全自动经营',
+    titleKey: 'skill_tree_dir_south_title',
+    shortLabelKey: 'skill_tree_dir_south_short',
+    subtitleKey: 'skill_tree_dir_south_sub',
     badge: 'bg-[#fef3c7] text-[#92400e] border-[#b45309]',
     strokeHex: '#fbbf24',
   },

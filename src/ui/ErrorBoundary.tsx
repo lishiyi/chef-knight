@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { SAVE_STORAGE_KEY } from '@/config/constants';
+import { type Locale, type TranslationKey, t } from '@/data';
 import {
   buildFinalCrashPayload,
   buildGitHubIssueUrl,
@@ -32,13 +33,33 @@ interface ErrorBoundaryState {
   readonly fallbackBase64: string | null;
 }
 
-const SOURCE_LABELS: Readonly<Record<CrashSource, string>> = {
-  react: '界面渲染异常',
-  engine_loop: '引擎主循环异常',
-  window_error: '运行时脚本异常',
-  unhandled_rejection: '未捕获异步异常',
-  manual: '手动诊断报告',
+const SOURCE_LABEL_KEYS: Readonly<Record<CrashSource, TranslationKey>> = {
+  react: 'crash_source_react',
+  engine_loop: 'crash_source_engine_loop',
+  window_error: 'crash_source_window_error',
+  unhandled_rejection: 'crash_source_unhandled_rejection',
+  manual: 'crash_source_manual',
 };
+
+function resolveCrashLocale(): Locale {
+  try {
+    if (typeof window !== 'undefined' && 'localStorage' in window) {
+      const raw = window.localStorage.getItem(SAVE_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { settings?: { locale?: unknown } };
+        if (parsed?.settings?.locale === 'en' || parsed?.settings?.locale === 'zh') {
+          return parsed.settings.locale;
+        }
+      }
+    }
+  } catch {
+    // Ignore corrupt localStorage while rendering crash UI
+  }
+  if (typeof navigator !== 'undefined' && typeof navigator.language === 'string') {
+    return navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  }
+  return 'zh';
+}
 
 function encodeUtf8ToBase64(text: string): string {
   const bytes = new TextEncoder().encode(text);
@@ -180,21 +201,23 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       saveBase64,
       userNote,
     });
+    const locale = resolveCrashLocale();
     if (result.ok) {
       this.setState({
         sendStatus: 'sent',
-        sendMessage: `✓ 崩溃日志已发送（编号 ${report.reportId}），感谢协助排查！`,
+        sendMessage: t(locale, 'crash_send_ok', { id: report.reportId }),
       });
     } else if (result.notConfigured) {
       this.setState({
         sendStatus: 'unconfigured',
-        sendMessage:
-          '当前环境未配置 Webhook 地址（VITE_CRASH_WEBHOOK_URL），请使用下方「提交 GitHub Issue」或「下载 .json」发送给开发者。',
+        sendMessage: t(locale, 'crash_send_unconfigured'),
       });
     } else {
       this.setState({
         sendStatus: 'failed',
-        sendMessage: `发送失败（${result.error ?? '网络异常'}），可使用下方「复制日志」或「下载 .json」兜底。`,
+        sendMessage: t(locale, 'crash_send_failed', {
+          error: result.error ?? t(locale, 'crash_network_error'),
+        }),
       });
     }
   };
@@ -268,8 +291,11 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       return this.props.children;
     }
 
+    const locale = resolveCrashLocale();
     const webhookConfigured = Boolean(getConfiguredCrashWebhookUrl());
-    const sourceLabel = report ? SOURCE_LABELS[report.source] : '运行时异常';
+    const sourceLabel = report
+      ? t(locale, SOURCE_LABEL_KEYS[report.source])
+      : t(locale, 'crash_source_default');
     const displayMessage = report?.error.message || error?.message || 'Unknown runtime error';
     const diagnosticPreview = report
       ? formatCrashReportJson(
@@ -293,10 +319,8 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                 🍳
               </span>
               <div>
-                <h1 className="text-base font-black text-[#7c2d12]">厨房灶火意外熄灭了</h1>
-                <p className="text-xs font-bold text-[#6b4226]">
-                  游戏遇到异常并已保护本地存档，你可以将诊断日志发给开发者排查。
-                </p>
+                <h1 className="text-base font-black text-[#7c2d12]">{t(locale, 'crash_title')}</h1>
+                <p className="text-xs font-bold text-[#6b4226]">{t(locale, 'crash_subtitle')}</p>
               </div>
             </div>
             <span className="shrink-0 rounded-full border border-[#b45309] bg-[#fef3c7] px-2 py-0.5 text-[10px] font-black text-[#92400e]">
@@ -305,8 +329,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-[#6b4226]">
-            {report && <span>报告编号：{report.reportId}</span>}
-            {report && <span>构建版本：{report.build.id}</span>}
+            {report && <span>{t(locale, 'crash_report_id', { id: report.reportId })}</span>}
+            {report && (
+              <span>{t(locale, 'crash_build_version', { version: report.build.id })}</span>
+            )}
           </div>
 
           <pre className="max-h-24 overflow-auto rounded-xl border border-[#c29760] bg-[#fff8e6] p-2.5 font-mono text-[11px] whitespace-pre-wrap text-[#9a3412]">
@@ -317,14 +343,14 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             <div className="space-y-2 rounded-xl border border-[#d6b382] bg-[#fffaf0] p-3">
               <label className="block space-y-1">
                 <span className="text-[11px] font-black text-[#5c3317]">
-                  崩溃前你在做什么？（选填，有助于快速复现）
+                  {t(locale, 'crash_note_label')}
                 </span>
                 <input
                   type="text"
                   value={userNote}
                   maxLength={300}
                   onChange={(e) => this.setState({ userNote: e.target.value })}
-                  placeholder="例如：刚打完第2层 Boss，点开烹饪弹窗时卡住"
+                  placeholder={t(locale, 'crash_note_placeholder')}
                   className="w-full rounded-lg border border-[#c29760] bg-white px-2.5 py-1.5 text-xs text-[#2b1507] outline-none focus:border-[#b45309]"
                 />
               </label>
@@ -336,12 +362,12 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                   onChange={(e) => this.setState({ includeSave: e.target.checked })}
                   className="h-3.5 w-3.5 accent-[#b45309]"
                 />
-                <span>附带当前 Base64 存档（便于复现问题，默认不勾选）</span>
+                <span>{t(locale, 'crash_include_save')}</span>
               </label>
 
               <details className="text-[11px] text-[#6b4226]">
                 <summary className="cursor-pointer font-black text-[#7c2d12]">
-                  查看诊断日志详情（状态快照 + 最近 {report.breadcrumbs.length} 条操作轨迹）
+                  {t(locale, 'crash_details_summary', { count: report.breadcrumbs.length })}
                 </summary>
                 <pre className="mt-1.5 max-h-36 overflow-auto rounded-lg border border-[#d6b382] bg-[#fff8e6] p-2 font-mono text-[10px] whitespace-pre-wrap text-[#4b2812]">
                   {diagnosticPreview}
@@ -360,10 +386,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                     className="ck-emerald-btn rounded-xl px-3 py-1.5 text-xs font-black disabled:opacity-60"
                   >
                     {sendStatus === 'sending'
-                      ? '⏳ 发送中...'
+                      ? t(locale, 'crash_sending')
                       : sendStatus === 'sent'
-                        ? '✓ 已发送'
-                        : '📤 发送崩溃日志'}
+                        ? t(locale, 'crash_sent_btn')
+                        : t(locale, 'crash_send_btn')}
                   </button>
                 )}
                 <button
@@ -372,7 +398,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                   onClick={this.handleOpenGitHubIssue}
                   className="ck-gold-btn rounded-xl px-3 py-1.5 text-xs font-black"
                 >
-                  🐛 提交 GitHub Issue
+                  {t(locale, 'crash_github_issue_btn')}
                 </button>
                 <button
                   type="button"
@@ -382,7 +408,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                   }}
                   className="rounded-xl border-2 border-[#8b5a2b] bg-[#fef3c7] px-3 py-1.5 text-xs font-black text-[#4b2812] hover:bg-[#fde68a]"
                 >
-                  📄 复制日志 JSON
+                  {t(locale, 'crash_copy_json_btn')}
                 </button>
                 <button
                   type="button"
@@ -390,7 +416,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                   onClick={this.handleDownloadLogJson}
                   className="rounded-xl border-2 border-[#8b5a2b] bg-[#fef3c7] px-3 py-1.5 text-xs font-black text-[#4b2812] hover:bg-[#fde68a]"
                 >
-                  💾 下载 .json
+                  {t(locale, 'crash_download_json_btn')}
                 </button>
               </div>
 
@@ -404,13 +430,11 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                 </p>
               )}
               {logCopyStatus === 'copied' && (
-                <p className="text-xs font-bold text-[#15803d]">
-                  ✓ 已复制完整崩溃诊断 JSON，可直接粘贴发送给开发者。
-                </p>
+                <p className="text-xs font-bold text-[#15803d]">{t(locale, 'crash_log_copied')}</p>
               )}
               {logCopyStatus === 'failed' && (
                 <p className="text-xs font-bold text-[#9a3412]">
-                  剪贴板受限，请点击「💾 下载 .json」保存日志文件。
+                  {t(locale, 'crash_log_copy_failed')}
                 </p>
               )}
             </div>
@@ -423,7 +447,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               onClick={this.handleRetry}
               className="ck-emerald-btn flex-1 rounded-xl px-4 py-2 text-xs font-black"
             >
-              🔄 重试
+              {t(locale, 'crash_retry_btn')}
             </button>
             <button
               type="button"
@@ -433,24 +457,20 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               }}
               className="ck-gold-btn flex-1 rounded-xl px-4 py-2 text-xs font-black"
             >
-              📋 复制当前 Base64 存档
+              {t(locale, 'crash_copy_save_btn')}
             </button>
           </div>
 
           {copyStatus === 'copied' && (
-            <p className="text-xs font-bold text-[#15803d]">
-              ✓ 已复制当前 localStorage Base64 存档，可在设置中随时导入恢复。
-            </p>
+            <p className="text-xs font-bold text-[#15803d]">{t(locale, 'crash_save_copied')}</p>
           )}
           {copyStatus === 'empty' && (
-            <p className="text-xs font-bold text-[#92400e]">
-              当前浏览器尚未写入本地存档（localStorage 为空）。
-            </p>
+            <p className="text-xs font-bold text-[#92400e]">{t(locale, 'crash_save_empty')}</p>
           )}
           {copyStatus === 'failed' && fallbackBase64 && (
             <div className="space-y-1">
               <p className="text-[11px] font-bold text-[#9a3412]">
-                剪贴板权限受限，请手动全选下方 Base64 存档文本复制：
+                {t(locale, 'crash_save_copy_failed')}
               </p>
               <textarea
                 readOnly

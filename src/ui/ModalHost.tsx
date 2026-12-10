@@ -1,5 +1,12 @@
 import { lazy, memo, Suspense, useCallback } from 'react';
-import type { BiomeId, BlessingId, DungeonDifficulty, WeaponId } from '@/data';
+import {
+  type BiomeId,
+  type BlessingId,
+  type DungeonDifficulty,
+  type Locale,
+  t,
+  type WeaponId,
+} from '@/data';
 import type { ColdGameSnapshot, GameEngine, KeyBindings, SaveSettings } from '@/game/core';
 import type { AppUpdateState } from '@/ui/useAppUpdateCheck';
 import type { DeviceViewportState } from '@/ui/useDeviceViewport';
@@ -156,7 +163,9 @@ const ActiveModalContent = memo(function ActiveModalContent({
 
   return (
     <>
-      {activeModal === 'intro' && <IntroComicModal open onContinue={handleDismissIntroComic} />}
+      {activeModal === 'intro' && (
+        <IntroComicModal open locale={snapshot.locale} onContinue={handleDismissIntroComic} />
+      )}
       {activeModal === 'cooking' && (
         <CookingModal
           open
@@ -216,6 +225,7 @@ const ActiveModalContent = memo(function ActiveModalContent({
       {activeModal === 'weapon_unlock' && snapshot.activeWeaponUnlockId && (
         <WeaponUnlockModal
           open
+          locale={snapshot.locale}
           weaponId={snapshot.activeWeaponUnlockId}
           onEquipNow={handleEquipUnlockedWeapon}
           onKeepCurrent={handleKeepCurrentWeapon}
@@ -250,10 +260,30 @@ const ActiveModalContent = memo(function ActiveModalContent({
           onSelectBlessing={handleSelectBlessing}
         />
       )}
-      {activeModal === 'ending' && <EndingModal open onContinueEndless={handleContinueEndless} />}
+      {activeModal === 'ending' && (
+        <EndingModal open locale={snapshot.locale} onContinueEndless={handleContinueEndless} />
+      )}
     </>
   );
 });
+
+function ModalLoadingFallback({ locale }: { readonly locale: Locale }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/35 backdrop-blur-[1px]"
+    >
+      <div className="flex items-center gap-2 rounded-full border-2 border-[#b47b33]/80 bg-[#2b180c]/95 px-4 py-2 text-xs font-black text-amber-100 shadow-lg">
+        <span
+          aria-hidden="true"
+          className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-amber-200/35 border-t-amber-300"
+        />
+        <span>{t(locale, 'modal_loading')}</span>
+      </div>
+    </div>
+  );
+}
 
 /**
  * Central host for all non-first-paint modals.
@@ -278,7 +308,7 @@ export const ModalHost = memo(function ModalHost({
   }
 
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<ModalLoadingFallback locale={locale} />}>
       {activeModal !== 'none' && (
         <ActiveModalContent
           engine={engine}

@@ -182,7 +182,420 @@ export type TranslationKey =
   | 'rush_locked_hint'
   | 'rush_active_tooltip'
   | 'boss_intro_subtitle'
-  | 'blessing_synergy_ready_badge';
+  | 'blessing_synergy_ready_badge'
+  // Common UI & A11y
+  | 'modal_loading'
+  | 'close_esc_title'
+  // ErrorBoundary / Crash overlay
+  | 'crash_source_react'
+  | 'crash_source_engine_loop'
+  | 'crash_source_window_error'
+  | 'crash_source_unhandled_rejection'
+  | 'crash_source_manual'
+  | 'crash_source_default'
+  | 'crash_title'
+  | 'crash_subtitle'
+  | 'crash_report_id'
+  | 'crash_build_version'
+  | 'crash_note_label'
+  | 'crash_note_placeholder'
+  | 'crash_include_save'
+  | 'crash_details_summary'
+  | 'crash_sending'
+  | 'crash_sent_btn'
+  | 'crash_send_btn'
+  | 'crash_send_ok'
+  | 'crash_send_unconfigured'
+  | 'crash_send_failed'
+  | 'crash_network_error'
+  | 'crash_github_issue_btn'
+  | 'crash_copy_json_btn'
+  | 'crash_download_json_btn'
+  | 'crash_log_copied'
+  | 'crash_log_copy_failed'
+  | 'crash_retry_btn'
+  | 'crash_copy_save_btn'
+  | 'crash_save_copied'
+  | 'crash_save_empty'
+  | 'crash_save_copy_failed'
+  // CookingModal (Cookbook)
+  | 'cookbook_title'
+  | 'cookbook_stove_bonus'
+  | 'cookbook_critic_bonus'
+  | 'cookbook_batch_size'
+  | 'cookbook_seasoning_mult'
+  | 'cookbook_close_aria'
+  | 'cookbook_tab_featured_title'
+  | 'cookbook_tab_cookable_title'
+  | 'cookbook_boiling_banner'
+  | 'cookbook_chapter_heading'
+  | 'cookbook_chapter_collected'
+  | 'cookbook_prev_page'
+  | 'cookbook_next_page'
+  | 'cookbook_footer_chapter'
+  | 'cookbook_mastery_title'
+  | 'cookbook_mastery_progress'
+  | 'cookbook_mastery_max'
+  | 'cookbook_locked_short'
+  | 'cookbook_selected_short'
+  | 'cookbook_switch_cookable_short'
+  | 'cookbook_switch_short'
+  | 'cookbook_ingredient_source_title'
+  | 'cookbook_locked_layer_scroll'
+  | 'cookbook_locked_scroll'
+  | 'cookbook_selected_full'
+  | 'cookbook_switch_cookable_full'
+  | 'cookbook_switch_full'
+  // TrophyCabinetModal & Weapons
+  | 'cabinet_tab_trophies'
+  | 'cabinet_tab_weapons'
+  | 'cabinet_hint_trophies'
+  | 'cabinet_hint_weapons'
+  | 'cabinet_close_aria'
+  | 'cabinet_refined_progress'
+  | 'cabinet_width_px'
+  | 'cabinet_bonus_damage'
+  | 'cabinet_bonus_range'
+  | 'cabinet_bonus_arc'
+  | 'cabinet_featured_claimed_title'
+  | 'cabinet_featured_unclaimed_title'
+  | 'cabinet_equipped_badge'
+  | 'cabinet_stat_damage'
+  | 'cabinet_stat_speed'
+  | 'cabinet_stat_range'
+  | 'cabinet_stat_area'
+  | 'cabinet_per_star'
+  | 'cabinet_refined_awake_prefix'
+  | 'cabinet_material_owned_prefix'
+  | 'cabinet_unlock_to_refine'
+  | 'cabinet_material_label'
+  | 'cabinet_material_drop_hint'
+  | 'cabinet_default_boss'
+  | 'cabinet_awake_effect'
+  | 'cabinet_currently_equipped'
+  | 'cabinet_equip_weapon'
+  | 'cabinet_unlock_biome_hint'
+  | 'cabinet_default_biome'
+  | 'cabinet_trophy_damage_bonus'
+  | 'cabinet_trophy_price_bonus'
+  | 'cabinet_trophy_duration_bonus'
+  | 'cabinet_trophy_kitchen_bonus'
+  | 'cabinet_active_sets'
+  | 'cabinet_set_active_badge'
+  | 'cabinet_trophy_uncollected_title'
+  | 'cabinet_trophy_uncollected_alt'
+  | 'cabinet_trophy_boss_owned'
+  | 'cabinet_trophy_elite_owned'
+  | 'cabinet_trophy_boss_drop'
+  | 'cabinet_trophy_elite_drop'
+  | 'cabinet_detail_uncollected'
+  | 'cabinet_detail_owned_count'
+  | 'cabinet_detail_source'
+  | 'cabinet_detail_drop_pity'
+  | 'cabinet_detail_set_done'
+  | 'cabinet_detail_set_pending'
+  | 'cabinet_detail_empty_hint'
+  // KitchenHUD
+  | 'kitchen_rush_badge'
+  | 'kitchen_business_day_title'
+  | 'kitchen_business_day_label'
+  | 'kitchen_gold_title'
+  | 'kitchen_green_gems_title'
+  | 'kitchen_red_gems_title'
+  | 'kitchen_seasoning_title'
+  | 'kitchen_pressure_lid_title'
+  | 'kitchen_pressure_lid_badge'
+  | 'kitchen_gamepad_connected'
+  | 'kitchen_affordable_skills_title'
+  | 'kitchen_dungeon_default'
+  | 'kitchen_dungeon_short'
+  | 'kitchen_recipes_alt_ready'
+  | 'kitchen_recipes_short'
+  | 'kitchen_cabinet_title'
+  | 'kitchen_cabinet_short'
+  | 'kitchen_feast_ready_title'
+  | 'kitchen_feast_missing_title'
+  | 'kitchen_feast_short'
+  | 'kitchen_feast_host_btn'
+  | 'kitchen_feast_progress_btn'
+  | 'kitchen_quests_board_title'
+  | 'kitchen_quests_short'
+  | 'kitchen_quests_click_hint'
+  | 'kitchen_featured_dish_title'
+  | 'kitchen_featured_dish_badge'
+  | 'kitchen_reputation_badge'
+  | 'kitchen_reputation_remaining'
+  | 'kitchen_critic_perm_title'
+  | 'kitchen_critic_perm_badge'
+  | 'kitchen_critic_compact_label'
+  | 'kitchen_critic_compact_days'
+  | 'biome_short_fungal_foyer'
+  | 'biome_short_seafood_sewers'
+  | 'biome_short_juicy_jungle'
+  | 'biome_short_candy_caverns'
+  | 'biome_short_sizzling_volcano'
+  | 'biome_short_frostbite_freezer'
+  | 'biome_short_amber_honey_cellar'
+  | 'biome_short_starlight_royal_kitchen'
+  // DungeonHUD
+  | 'dungeon_sig_chain_lightning'
+  | 'dungeon_sig_rolling_pin'
+  | 'dungeon_sig_schnitzel_hammer'
+  | 'dungeon_sig_spinning_spatulas'
+  | 'dungeon_hp_aria'
+  | 'dungeon_victory_settling'
+  | 'dungeon_enemies_left'
+  | 'dungeon_chest_broken_enemies_left'
+  | 'dungeon_big_chest_short'
+  | 'dungeon_big_chest_full'
+  | 'dungeon_boss_short'
+  | 'dungeon_boss_full'
+  | 'dungeon_portal_short'
+  | 'dungeon_auto_attack_title'
+  | 'dungeon_auto_short'
+  | 'dungeon_auto_state'
+  | 'dungeon_on'
+  | 'dungeon_off'
+  | 'dungeon_kitchen_short'
+  | 'dungeon_kitchen_medium'
+  | 'dungeon_featured_weapon_title'
+  | 'dungeon_featured_weapon_short'
+  | 'dungeon_featured_weapon_full'
+  | 'dungeon_fever_active_title'
+  | 'dungeon_fever_short'
+  | 'dungeon_fever_full'
+  | 'dungeon_combo_title'
+  | 'dungeon_combo_short'
+  | 'dungeon_combo_full'
+  | 'dungeon_synergy_title'
+  | 'dungeon_room_hub'
+  | 'dungeon_room_treasure'
+  | 'dungeon_room_event'
+  | 'dungeon_room_rest'
+  | 'dungeon_room_combat'
+  // GourmetCriticCard
+  | 'critic_title'
+  | 'critic_last_day'
+  | 'critic_days_left'
+  | 'critic_dismiss_title'
+  | 'critic_dismiss_btn'
+  | 'critic_collapse_aria'
+  | 'critic_done'
+  | 'critic_go_cook'
+  | 'critic_go_forage'
+  | 'critic_reward_label'
+  | 'critic_green_gem_alt'
+  | 'critic_reputation_reward'
+  | 'critic_perm_reward'
+  // AchievementToast
+  | 'toast_achievement_unlocked'
+  | 'toast_refinement_material'
+  | 'toast_trophy_set_complete'
+  | 'toast_trophy_new'
+  | 'toast_trophy_duplicate'
+  | 'toast_refinement_hint'
+  | 'toast_trophy_set_bonus'
+  | 'toast_trophy_source'
+  | 'toast_synergy_triggered'
+  // UtilityControls
+  | 'utility_ctrl_kb_mouse_label'
+  | 'utility_ctrl_kb_mouse_title'
+  | 'utility_ctrl_mouse_only_label'
+  | 'utility_ctrl_mouse_only_title'
+  | 'utility_ctrl_kb_only_label'
+  | 'utility_ctrl_kb_only_title'
+  | 'utility_bgm_title'
+  | 'utility_bgm_label'
+  | 'utility_debug_title'
+  // AchievementsModal
+  | 'awards_title'
+  | 'awards_feast_done'
+  | 'awards_feast_progress'
+  | 'awards_tab_achievements'
+  | 'awards_tab_bestiary'
+  | 'awards_tab_feast'
+  | 'awards_close_aria'
+  | 'awards_unlocked'
+  | 'awards_locked'
+  | 'awards_bosses_heading'
+  | 'awards_enemies_heading'
+  | 'awards_defeated_count'
+  | 'awards_boss_unbeaten'
+  | 'awards_enemy_unseen'
+  | 'awards_feast_heading_done'
+  | 'awards_feast_heading_prep'
+  | 'awards_feast_desc_done'
+  | 'awards_feast_desc_prep'
+  | 'awards_feast_replay_btn'
+  | 'awards_feast_host_btn'
+  | 'awards_feast_missing_btn'
+  | 'awards_feast_served'
+  // BiomeSelectModal
+  | 'biome_select_title'
+  | 'biome_select_weapon_locked'
+  | 'biome_select_close_aria'
+  | 'biome_select_cleared'
+  | 'biome_select_trap_label'
+  | 'biome_select_best_time'
+  | 'biome_select_best_kills'
+  | 'biome_select_enter_btn'
+  | 'biome_select_unlock_hint'
+  | 'biome_select_featured_title'
+  | 'biome_select_featured_close_aria'
+  | 'biome_select_current_weapon'
+  | 'biome_select_featured_desc_pre'
+  | 'biome_select_featured_desc_mid'
+  | 'biome_select_featured_desc_post'
+  | 'biome_select_featured_confirm'
+  | 'biome_select_featured_dont_ask'
+  | 'biome_select_featured_equip_btn'
+  | 'biome_select_featured_keep_btn'
+  // BlessingModal
+  | 'blessing_title'
+  | 'blessing_subtitle'
+  | 'blessing_layer_badge'
+  | 'blessing_partner_label'
+  | 'blessing_accept_synergy'
+  | 'blessing_accept'
+  | 'blessing_owned_label'
+  | 'blessing_synergy_tooltip'
+  | 'blessing_synergy_label'
+  // EndingModal
+  | 'ending_panel_1'
+  | 'ending_panel_2'
+  | 'ending_panel_3'
+  | 'ending_panel_4'
+  | 'ending_badge'
+  | 'ending_title'
+  | 'ending_continue_btn'
+  // IntroComicModal
+  | 'intro_panel_1'
+  | 'intro_panel_2'
+  | 'intro_panel_3'
+  | 'intro_panel_4'
+  | 'intro_badge'
+  | 'intro_title'
+  | 'intro_start_btn'
+  // WeaponUnlockModal
+  | 'weapon_unlock_stat_power'
+  | 'weapon_unlock_stat_speed'
+  | 'weapon_unlock_stat_range'
+  | 'weapon_unlock_stat_area'
+  | 'weapon_unlock_title'
+  | 'weapon_unlock_passive_prefix'
+  | 'weapon_unlock_keep_btn'
+  | 'weapon_unlock_equip_btn'
+  // QuestPanel
+  | 'quests_close_aria'
+  | 'quests_fallback_title'
+  // ResultScreen
+  | 'result_badge_cleared'
+  | 'result_title_cleared'
+  | 'result_badge_timeout'
+  | 'result_title_timeout'
+  | 'result_badge_ko'
+  | 'result_title_ko'
+  | 'result_badge_manual'
+  | 'result_title_manual'
+  | 'result_new_record'
+  | 'result_biome_unlocked'
+  | 'result_stat_progress'
+  | 'result_stat_kills'
+  | 'result_stat_green_gems'
+  | 'result_ingredients_title'
+  | 'result_ingredients_total'
+  | 'result_spice_bags'
+  | 'result_no_ingredients'
+  | 'result_new_scrolls'
+  | 'result_return_kitchen_short'
+  // SkillTreeModal & SkillDetailPanel & skillTreeLayout
+  | 'skill_tree_prereq_missing'
+  | 'skill_tree_title_short'
+  | 'skill_tree_title_full'
+  | 'skill_tree_close_aria'
+  | 'skill_tree_fit_all_title'
+  | 'skill_tree_fit_all_btn'
+  | 'skill_tree_branch_north'
+  | 'skill_tree_branch_south'
+  | 'skill_tree_branch_west'
+  | 'skill_tree_branch_east'
+  | 'skill_tree_tap_hint'
+  | 'skill_tree_nodes_unit'
+  | 'skill_tree_tier_unlock'
+  | 'skill_tree_tier_mastery'
+  | 'skill_tree_tier_advanced'
+  | 'skill_tree_tier_core'
+  | 'skill_tree_level_display'
+  | 'skill_tree_maxed_suffix'
+  | 'skill_tree_next_cost'
+  | 'skill_tree_prereq_need'
+  | 'skill_tree_node_maxed'
+  | 'skill_tree_prereq_locked'
+  | 'skill_tree_upgrade_node'
+  | 'skill_tree_insufficient_currency'
+  | 'skill_tree_stats_heading'
+  | 'skill_tree_stat_damage'
+  | 'skill_tree_stat_crit'
+  | 'skill_tree_stat_boss_armor'
+  | 'skill_tree_stat_sig_damage'
+  | 'skill_tree_stat_arc'
+  | 'skill_tree_stat_duration'
+  | 'skill_tree_stat_portal_refund'
+  | 'skill_tree_stat_portal_quota'
+  | 'skill_tree_stat_dish_price'
+  | 'skill_tree_stat_critic_perm'
+  | 'skill_tree_stat_critic_perm_title'
+  | 'skill_tree_stat_seasoning'
+  | 'skill_tree_stat_unlocked_mult'
+  | 'skill_tree_stat_cook_speed'
+  | 'skill_tree_stat_rush_duration'
+  | 'skill_tree_stat_charcoal_drop'
+  | 'skill_tree_stat_goblins'
+  | 'skill_tree_stat_goblins_val'
+  | 'skill_tree_dir_north_title'
+  | 'skill_tree_dir_north_short'
+  | 'skill_tree_dir_north_sub'
+  | 'skill_tree_dir_east_title'
+  | 'skill_tree_dir_east_short'
+  | 'skill_tree_dir_east_sub'
+  | 'skill_tree_dir_west_title'
+  | 'skill_tree_dir_west_short'
+  | 'skill_tree_dir_west_sub'
+  | 'skill_tree_dir_south_title'
+  | 'skill_tree_dir_south_short'
+  | 'skill_tree_dir_south_sub'
+  // InventoryBar
+  | 'inventory_summary'
+  | 'inventory_toggle_title'
+  // TouchActionIcons
+  | 'touch_action_dungeon'
+  | 'touch_action_stoke'
+  | 'touch_action_rush'
+  | 'touch_action_serve'
+  | 'touch_action_recipes'
+  | 'touch_action_skills'
+  | 'touch_action_weapons'
+  | 'touch_action_trophies'
+  | 'touch_action_season'
+  | 'touch_action_kitchen'
+  | 'touch_action_quests'
+  | 'touch_action_interact'
+  // AddToHomeScreenModal
+  | 'a2hs_native_ready_title'
+  | 'a2hs_native_ready_desc'
+  | 'a2hs_ios_step1_title'
+  | 'a2hs_ios_step1_desc'
+  | 'a2hs_ios_step2_title'
+  | 'a2hs_ios_share_label'
+  | 'a2hs_ios_step2_desc'
+  | 'a2hs_ios_step3_title'
+  | 'a2hs_ios_step3_desc'
+  | 'a2hs_android_step1_title'
+  | 'a2hs_android_step1_desc'
+  | 'a2hs_android_step2_title'
+  | 'a2hs_android_step2_desc'
+  | 'a2hs_android_step3_title'
+  | 'a2hs_android_step3_desc';
 
 const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
   zh: {
@@ -373,6 +786,427 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rush_active_tooltip: '旺火模式：大锅烹煮速度 ×2',
     boss_intro_subtitle: '头领现身',
     blessing_synergy_ready_badge: '连携觉醒',
+    // Common UI & A11y
+    modal_loading: '正在加载界面...',
+    close_esc_title: '关闭 (Esc)',
+    // ErrorBoundary / Crash overlay
+    crash_source_react: '界面渲染异常',
+    crash_source_engine_loop: '引擎主循环异常',
+    crash_source_window_error: '运行时脚本异常',
+    crash_source_unhandled_rejection: '未捕获异步异常',
+    crash_source_manual: '手动诊断报告',
+    crash_source_default: '运行时异常',
+    crash_title: '厨房灶火意外熄灭了',
+    crash_subtitle: '游戏遇到异常并已保护本地存档，你可以将诊断日志发给开发者排查。',
+    crash_report_id: '报告编号：{id}',
+    crash_build_version: '构建版本：{version}',
+    crash_note_label: '崩溃前你在做什么？（选填，有助于快速复现）',
+    crash_note_placeholder: '例如：刚打完第2层 Boss，点开烹饪弹窗时卡住',
+    crash_include_save: '附带当前 Base64 存档（便于复现问题，默认不勾选）',
+    crash_details_summary: '查看诊断日志详情（状态快照 + 最近 {count} 条操作轨迹）',
+    crash_sending: '⏳ 发送中...',
+    crash_sent_btn: '✓ 已发送',
+    crash_send_btn: '📤 发送崩溃日志',
+    crash_send_ok: '✓ 崩溃日志已发送（编号 {id}），感谢协助排查！',
+    crash_send_unconfigured:
+      '当前环境未配置 Webhook 地址（VITE_CRASH_WEBHOOK_URL），请使用下方「提交 GitHub Issue」或「下载 .json」发送给开发者。',
+    crash_send_failed: '发送失败（{error}），可使用下方「复制日志」或「下载 .json」兜底。',
+    crash_network_error: '网络异常',
+    crash_github_issue_btn: '🐛 提交 GitHub Issue',
+    crash_copy_json_btn: '📄 复制日志 JSON',
+    crash_download_json_btn: '💾 下载 .json',
+    crash_log_copied: '✓ 已复制完整崩溃诊断 JSON，可直接粘贴发送给开发者。',
+    crash_log_copy_failed: '剪贴板受限，请点击「💾 下载 .json」保存日志文件。',
+    crash_retry_btn: '🔄 重试',
+    crash_copy_save_btn: '📋 复制当前 Base64 存档',
+    crash_save_copied: '✓ 已复制当前 localStorage Base64 存档，可在设置中随时导入恢复。',
+    crash_save_empty: '当前浏览器尚未写入本地存档（localStorage 为空）。',
+    crash_save_copy_failed: '剪贴板权限受限，请手动全选下方 Base64 存档文本复制：',
+    // CookingModal (Cookbook)
+    cookbook_title: '📖 大厨菜谱书（{unlocked}/{total}）',
+    cookbook_stove_bonus: '含 {pct}% 炉灶溢价',
+    cookbook_critic_bonus: ' · 🏅 评鉴 +{pct}%',
+    cookbook_batch_size: ' · 每锅 {count} 碗',
+    cookbook_seasoning_mult: ' · ✨ 撒料 ×{mult}',
+    cookbook_close_aria: '关闭菜谱书',
+    cookbook_tab_featured_title: '本页含今日热门料理 ×1.5 售价',
+    cookbook_tab_cookable_title: '本页有可立即烹煮的料理',
+    cookbook_boiling_banner: '大锅正在烹煮「{dish}」（{pct}%），切换配方将在本锅完成后生效。',
+    cookbook_chapter_heading: '第 {order} 章 · {biome}',
+    cookbook_chapter_collected: '本章已收录 {unlocked}/{total}',
+    cookbook_prev_page: '◀ 上一页',
+    cookbook_next_page: '下一页 ▶',
+    cookbook_footer_chapter: '第 {page} / {total} 章 · {biome}',
+    cookbook_mastery_title: '已烹煮 {count} 碗 · 熟练度加成 +{pct}%',
+    cookbook_mastery_progress: '{count}/{next}碗',
+    cookbook_mastery_max: '{count}碗 满星',
+    cookbook_locked_short: '🔒 卷轴',
+    cookbook_selected_short: '✓ 选用中',
+    cookbook_switch_cookable_short: '切换可煮',
+    cookbook_switch_short: '切换',
+    cookbook_ingredient_source_title: '产出区域：{biome}',
+    cookbook_locked_layer_scroll: '第{layer}层卷轴',
+    cookbook_locked_scroll: '卷轴解锁',
+    cookbook_selected_full: '✓ 当前选用',
+    cookbook_switch_cookable_full: '切换并可煮',
+    cookbook_switch_full: '切换此菜',
+    // TrophyCabinetModal & Weapons
+    cabinet_tab_trophies: '🏆 奇珍 ({collected}/{total})',
+    cabinet_tab_weapons: '⚔️ 兵器架 ({unlocked}/{total})',
+    cabinet_hint_trophies: '集齐单区全部 4 件奇珍可点亮金框并激活区域套装加成',
+    cabinet_hint_weapons: '自由切换 6 把特色厨具兵器 · 提升专属精通并精炼觉醒普攻样式',
+    cabinet_close_aria: '关闭奇珍展示柜',
+    cabinet_refined_progress: '✦ 精炼 {count}/{total}',
+    cabinet_width_px: '宽 {width}px',
+    cabinet_bonus_damage: '伤害 +{pct}%',
+    cabinet_bonus_range: '射程 +{px}px',
+    cabinet_bonus_arc: '扇角 +{deg}°',
+    cabinet_featured_claimed_title: '今日趁手神兵：本局精通获取 +35%（今日首战香料袋已领）',
+    cabinet_featured_unclaimed_title:
+      '今日趁手神兵：携此兵器出征精通获取 +35%，首战满10杀或通关额外 +1 香料袋！',
+    cabinet_equipped_badge: '✓ 已装备',
+    cabinet_stat_damage: '伤害',
+    cabinet_stat_speed: '攻速',
+    cabinet_stat_range: '射程',
+    cabinet_stat_area: '范围',
+    cabinet_per_star: '每星：{desc}',
+    cabinet_refined_awake_prefix: '✦ 精炼觉醒【{title}】：',
+    cabinet_material_owned_prefix: '✨ 已持秘材「{material}」：',
+    cabinet_unlock_to_refine: '解锁该兵器后即可精炼觉醒',
+    cabinet_material_label: '⚒️ 精炼秘材「{material}」',
+    cabinet_material_drop_hint: '（击败「{biome} · {boss}」极低概率掉落）',
+    cabinet_default_boss: '指定头领',
+    cabinet_awake_effect: '觉醒效果：{desc}',
+    cabinet_currently_equipped: '✓ 当前正在使用',
+    cabinet_equip_weapon: '⚔️ 装备 {name}',
+    cabinet_unlock_biome_hint: '🔒 通关「{biome}」第 4 层解锁',
+    cabinet_default_biome: '指定区域',
+    cabinet_trophy_damage_bonus: '⚔️ 普攻伤害 +{pct}%',
+    cabinet_trophy_price_bonus: '🪙 全菜售价 +{pct}%',
+    cabinet_trophy_duration_bonus: '⏱ 探险时长 +{sec}s',
+    cabinet_trophy_kitchen_bonus: '🔥 烹煮 +{cookPct}% · 上菜 +{servePct}%',
+    cabinet_active_sets: '已激活套装 {completed}/{total} 区',
+    cabinet_set_active_badge: '✨ 套装已激活',
+    cabinet_trophy_uncollected_title: '未收集 · 源自 {source}（当前掉率 {pct}%）',
+    cabinet_trophy_uncollected_alt: '未收集藏品',
+    cabinet_trophy_boss_owned: '首领珍藏',
+    cabinet_trophy_elite_owned: '精英珍藏',
+    cabinet_trophy_boss_drop: '首领掉落',
+    cabinet_trophy_elite_drop: '精英掉落',
+    cabinet_detail_uncollected: '未收集奇珍',
+    cabinet_detail_owned_count: '已收藏 ×{count}',
+    cabinet_detail_source: '源自：{source}',
+    cabinet_detail_drop_pity: '当前掉率 {pct}%（保底进度 {miss}/{cap}）',
+    cabinet_detail_set_done: '✨ 所属生态 4/4 套装已激活',
+    cabinet_detail_set_pending: '集齐所属生态 4/4 可激活区域套装加成',
+    cabinet_detail_empty_hint: '点击任意奇珍槽位查看掉率、保底进度与套装加成',
+    // KitchenHUD
+    kitchen_rush_badge: '🔥 旺火 {sec}s',
+    kitchen_business_day_title: '每进入一次地牢探险，营业天数 +1',
+    kitchen_business_day_label: '营业第 {day} 天',
+    kitchen_gold_title: '金币：{amount}',
+    kitchen_green_gems_title: '绿宝石：{amount}',
+    kitchen_red_gems_title: '红宝石：{amount}',
+    kitchen_seasoning_title: '紫色香料袋：{amount}（在秘制调味台撒料使料理售价 ×2）',
+    kitchen_pressure_lid_title: '高压焖煮盖蓄热生效中：库存充裕（≥5份）时额外加速大锅烹煮',
+    kitchen_pressure_lid_badge: '💨 高压蓄热',
+    kitchen_gamepad_connected: '🎮 {badge} 手柄已连接',
+    kitchen_affordable_skills_title: '当前有 {count} 项技能可升级',
+    kitchen_dungeon_default: '下地牢',
+    kitchen_dungeon_short: '地牢',
+    kitchen_recipes_alt_ready: '可切菜谱',
+    kitchen_recipes_short: '菜谱',
+    kitchen_cabinet_title: '奇珍展示柜（已收集 {collected}/{total}）',
+    kitchen_cabinet_short: '展示柜',
+    kitchen_feast_ready_title: '全区奇珍食材齐备！点击消耗各区奇珍食材各 1 份，烹制终极团圆宴',
+    kitchen_feast_missing_title: '集齐各区奇珍食材各 1 份即可烹制终极团圆宴（还缺：{missing}）',
+    kitchen_feast_short: '团圆',
+    kitchen_feast_host_btn: '烹制终极团圆宴',
+    kitchen_feast_progress_btn: '团圆宴 {ready}/{total}',
+    kitchen_quests_board_title: '点击查看并领取全部委托任务',
+    kitchen_quests_short: '委托',
+    kitchen_quests_click_hint: '点击打开委托板',
+    kitchen_featured_dish_title: '今日热门料理：售卖「{dish}」立享 ×1.5 金币',
+    kitchen_featured_dish_badge: '👑 今日热门 ×1.5',
+    kitchen_reputation_badge: '⭐ 三星口碑 +30%',
+    kitchen_reputation_remaining: '余 {count} 碗',
+    kitchen_critic_perm_title:
+      '美食评论家永久加成：已完成 {count} 次满星评鉴，全菜售价永久 +{pct}%（上限 +{cap}%）',
+    kitchen_critic_perm_badge: '🏅 评鉴永久售价',
+    kitchen_critic_compact_label: '特单',
+    kitchen_critic_compact_days: '{delivered}/{required}·{days}天',
+    biome_short_fungal_foyer: '菌菇',
+    biome_short_seafood_sewers: '下水道',
+    biome_short_juicy_jungle: '丛林',
+    biome_short_candy_caverns: '糖果',
+    biome_short_sizzling_volcano: '熔炉',
+    biome_short_frostbite_freezer: '冰窖',
+    biome_short_amber_honey_cellar: '酒窖',
+    biome_short_starlight_royal_kitchen: '星殿',
+    // DungeonHUD
+    dungeon_sig_chain_lightning: '连锁闪电',
+    dungeon_sig_rolling_pin: '擀面杖',
+    dungeon_sig_schnitzel_hammer: '重锤',
+    dungeon_sig_spinning_spatulas: '旋铲',
+    dungeon_hp_aria: '生命值 {hp}/{maxHp}',
+    dungeon_victory_settling: '凯旋结算中…',
+    dungeon_enemies_left: '余 {count} 怪',
+    dungeon_chest_broken_enemies_left: '宝箱已破 · 余 {count} 怪',
+    dungeon_big_chest_short: '大宝箱',
+    dungeon_big_chest_full: '一刀开箱',
+    dungeon_boss_short: '头领战',
+    dungeon_boss_full: '生态头领',
+    dungeon_portal_short: '传送门',
+    dungeon_auto_attack_title: '开启后将按攻速自动挥砍',
+    dungeon_auto_short: '自动',
+    dungeon_auto_state: '自动: {state}',
+    dungeon_on: '开',
+    dungeon_off: '关',
+    dungeon_kitchen_short: '回厨',
+    dungeon_kitchen_medium: '厨房',
+    dungeon_featured_weapon_title: '今日趁手「{weapon}」加持：本局兵器精通获取 +{pct}%',
+    dungeon_featured_weapon_short: '趁手 +{pct}%',
+    dungeon_featured_weapon_full: '今日趁手 · 精通+{pct}%',
+    dungeon_fever_active_title: '猛火狂热生效中：挥砍攻速 +10%，移动速度 +6%',
+    dungeon_fever_short: '狂热 {sec}s',
+    dungeon_fever_full: '猛火狂热 {sec}s · 攻速+10% 移速+6%',
+    dungeon_combo_title: '连续击杀积攒猛火狂热，点燃后 5 秒内挥砍攻速 +10%、移动速度 +6%',
+    dungeon_combo_short: '连击×{count}',
+    dungeon_combo_full: '连击 ×{count}（蓄力狂热：攻速+10% 移速+6%）',
+    dungeon_synergy_title: '羁绊共鸣·{name}：{desc}',
+    dungeon_room_hub: '主厅',
+    dungeon_room_treasure: '宝藏房',
+    dungeon_room_event: '奇遇房',
+    dungeon_room_rest: '暖汤驿站',
+    dungeon_room_combat: '怪物巢穴',
+    // GourmetCriticCard
+    critic_title: '🎩 美食评论家',
+    critic_last_day: '今日最后 1 天',
+    critic_days_left: '候场剩余 {days} 天',
+    critic_dismiss_title: '礼貌暂辞（无惩罚，{days} 个营业日后再来）',
+    critic_dismiss_btn: '暂辞',
+    critic_collapse_aria: '收起特单',
+    critic_done: '✓ 完成',
+    critic_go_cook: '去烹饪',
+    critic_go_forage: '去寻材',
+    critic_reward_label: '满星赏',
+    critic_green_gem_alt: '绿宝石',
+    critic_reputation_reward: '⭐ {count}碗 +',
+    critic_perm_reward: '🏅 永久+{pct}%/{cap}%',
+    // AchievementToast
+    toast_achievement_unlocked: '✨ 成就解锁',
+    toast_refinement_material: '✨ 稀世精炼秘材入手！',
+    toast_trophy_set_complete: '👑 「{biome}」4/4 全藏金框点亮！',
+    toast_trophy_new: '✨ 稀世奇珍入柜！',
+    toast_trophy_duplicate: '✨ 再获稀世奇珍！',
+    toast_refinement_hint: '源自 {source} · 返回厨房兵器架即可精炼觉醒',
+    toast_trophy_set_bonus: '套装祝福激活：全局伤害 +5% · 菜价 +2% · 时长 +1s · +5% 烹煮',
+    toast_trophy_source: '源自 {source} · 已陈列至厨房奇珍展示柜',
+    toast_synergy_triggered: '连携触发',
+    // UtilityControls
+    utility_ctrl_kb_mouse_label: '键鼠',
+    utility_ctrl_kb_mouse_title: '当前：WASD 移动 + 鼠标瞄准（点击切换纯鼠标）',
+    utility_ctrl_mouse_only_label: '纯鼠',
+    utility_ctrl_mouse_only_title: '当前：纯鼠标跟随移动（点击切换纯键盘）',
+    utility_ctrl_kb_only_label: '纯键',
+    utility_ctrl_kb_only_title: '当前：纯键盘移动与自动转向 + Space/J 攻击（点击切换键鼠）',
+    utility_bgm_title: '背景音乐',
+    utility_bgm_label: '音乐',
+    utility_debug_title: '调试面板 (` / F2)',
+    // AchievementsModal
+    awards_title: '大厨荣誉册',
+    awards_feast_done: '🍽️ 终极团圆结局 · 已达成',
+    awards_feast_progress: '🍽️ 终极团圆宴 · {ready}/{total}',
+    awards_tab_achievements: '🏆 成就',
+    awards_tab_bestiary: '📖 图鉴',
+    awards_tab_feast: '🍽️ 团圆结局',
+    awards_close_aria: '关闭荣誉册',
+    awards_unlocked: '已解锁',
+    awards_locked: '未达成',
+    awards_bosses_heading: '👑 生态头领（{discovered}/{total}）',
+    awards_enemies_heading: '🍖 生态食材怪（{discovered}/{total}）',
+    awards_defeated_count: '击败 ×{kills}',
+    awards_boss_unbeaten: '未击败',
+    awards_enemy_unseen: '未遭遇',
+    awards_feast_heading_done: '全家团圆宴 · 已圆满开席',
+    awards_feast_heading_prep: '终极团圆宴 · 奇珍食材筹备',
+    awards_feast_desc_done:
+      '你已集齐各地牢稀世奇珍，亲手烹制出温暖全家的终极团圆宴！随时可在此免费重温团圆结局漫画。',
+    awards_feast_desc_prep:
+      '集齐各个生态区的珍稀食材各 1 份，即可在厨房烹制终极团圆宴并解锁团圆结局漫画。',
+    awards_feast_replay_btn: '📖 重温团圆结局漫画',
+    awards_feast_host_btn: '🍽️ 立即烹制终极团圆宴',
+    awards_feast_missing_btn: '尚缺 {count} 种奇珍食材',
+    awards_feast_served: '✓ 已献宴',
+    // BiomeSelectModal
+    biome_select_title: '生态洞窟出征图',
+    biome_select_weapon_locked: '{weapon}（通关对应生态解锁）',
+    biome_select_close_aria: '关闭出征选择',
+    biome_select_cleared: '已通关',
+    biome_select_trap_label: '机关：{trap}',
+    biome_select_best_time: '最佳余时 {sec}s',
+    biome_select_best_kills: '最高 {kills} 杀',
+    biome_select_enter_btn: '进入 {biome} 探险',
+    biome_select_unlock_hint: '通关上一区域第 4 层大宝箱解锁',
+    biome_select_featured_title: '今日趁手神兵提醒',
+    biome_select_featured_close_aria: '关闭提醒',
+    biome_select_current_weapon: '当前装备',
+    biome_select_featured_desc_pre: '携「{weapon}」出征：本局精通获取 ',
+    biome_select_featured_desc_mid: '，首战满 10 杀或通关额外 +1 ',
+    biome_select_featured_desc_post: '香料袋！',
+    biome_select_featured_confirm: '是否替换为今日趁手神兵？',
+    biome_select_featured_dont_ask: '不再提醒',
+    biome_select_featured_equip_btn: '立即替换',
+    biome_select_featured_keep_btn: '保持当前出征',
+    // BlessingModal
+    blessing_title: '灶火赐福',
+    blessing_subtitle: '倒计时已暂停 · 择一灶火之力助战深层地牢',
+    blessing_layer_badge: '第 {layer}/4 层',
+    blessing_partner_label: '搭档',
+    blessing_accept_synergy: '觉醒连携',
+    blessing_accept: '接受赐福',
+    blessing_owned_label: '本局已获赐福：',
+    blessing_synergy_tooltip: '连携效果·{name}：{desc}',
+    blessing_synergy_label: '连携：',
+    // EndingModal
+    ending_panel_1: '1. 满载地牢奇珍食材',
+    ending_panel_2: '2. 八境奇珍齐聚一锅',
+    ending_panel_3: '3. 星辉团圆盛宴上桌',
+    ending_panel_4: '4. 全家烛光欢聚一堂',
+    ending_badge: '👑 团圆结局',
+    ending_title: '地牢大厨的丰盛团圆宴！',
+    ending_continue_btn: '🎉 继续无限游玩',
+    // IntroComicModal
+    intro_panel_1: '1. 家中开饭缺食材',
+    intro_panel_2: '2. 背上锅铲闯地牢',
+    intro_panel_3: '3. 哥布林小馆卖料理',
+    intro_panel_4: '4. 目标：八境团圆宴',
+    intro_badge: '📖 冒险序章',
+    intro_title: '为了家人的丰盛晚餐！',
+    intro_start_btn: '🍳 拿起锅铲，开始营业！',
+    // WeaponUnlockModal
+    weapon_unlock_stat_power: '威力',
+    weapon_unlock_stat_speed: '攻速',
+    weapon_unlock_stat_range: '射程',
+    weapon_unlock_stat_area: '范围',
+    weapon_unlock_title: '锻造解锁新兵器！',
+    weapon_unlock_passive_prefix: '★ 专属被动 · {name}',
+    weapon_unlock_keep_btn: '稍后在兵器架切换',
+    weapon_unlock_equip_btn: '⚔️ 立即装备',
+    // QuestPanel
+    quests_close_aria: '关闭委托',
+    quests_fallback_title: '完成目标 {target}',
+    // ResultScreen
+    result_badge_cleared: '👑 区域通关',
+    result_title_cleared: '满载而归！成功开启第 4 层大宝箱',
+    result_badge_timeout: '⏱ 时间耗尽',
+    result_title_timeout: '探险倒计时结束，战利品已全额带回',
+    result_badge_ko: '❤️ 体力耗尽',
+    result_title_ko: '紧急撤回厨房，本轮战利品全额保留',
+    result_badge_manual: '🚪 主动撤离',
+    result_title_manual: '提前返回厨房准备烹饪',
+    result_new_record: '🏅 新纪录',
+    result_biome_unlocked: '🎉 已解锁新生态区域：{order}. {biome}（{trap}）',
+    result_stat_progress: '到达进度',
+    result_stat_kills: '击败怪物',
+    result_stat_green_gems: '获得绿宝石',
+    result_ingredients_title: '🧺 本轮收集食材',
+    result_ingredients_total: '(共 {count} 份)',
+    result_spice_bags: '+{count} 香料袋',
+    result_no_ingredients: '本轮未拾取到食材',
+    result_new_scrolls: '新解锁菜谱卷轴',
+    result_return_kitchen_short: '返回厨房煮菜',
+    // SkillTreeModal & SkillDetailPanel & skillTreeLayout
+    skill_tree_prereq_missing: '🔒 需先点亮：{names}',
+    skill_tree_title_short: '炉灶技能树',
+    skill_tree_title_full: '四向铸铁炉灶技能树',
+    skill_tree_close_aria: '关闭技能树',
+    skill_tree_fit_all_title: '缩放以完整查看全部 {count} 个技能节点',
+    skill_tree_fit_all_btn: '全览',
+    skill_tree_branch_north: '⬆️ 战斗 · 招牌技与精通',
+    skill_tree_branch_south: '⬇️ 猛火连煮与哥布林帮手',
+    skill_tree_branch_west: '⬅️ 调味 · 溢价',
+    skill_tree_branch_east: '➡️ 时长 · 怪潮',
+    skill_tree_tap_hint: '👆 点击节点查看详情 · 点击升级',
+    skill_tree_nodes_unit: '节点',
+    skill_tree_tier_unlock: '解锁 · 1级',
+    skill_tree_tier_mastery: '专精 · 4级',
+    skill_tree_tier_advanced: '进阶 · 8级',
+    skill_tree_tier_core: '核心 · 16级',
+    skill_tree_level_display: '等级 {level} / {cap}',
+    skill_tree_maxed_suffix: ' · 已满级',
+    skill_tree_next_cost: '下一级消耗',
+    skill_tree_prereq_need: '🔒 需先点亮前置节点：{names}',
+    skill_tree_node_maxed: '✨ 该炉灶节点已满级',
+    skill_tree_prereq_locked: '🔒 前置未解锁',
+    skill_tree_upgrade_node: '🔥 升级「{name}」',
+    skill_tree_insufficient_currency: '货币不足',
+    skill_tree_stats_heading: '大厨当前综合属性',
+    skill_tree_stat_damage: '⚔️ 普攻伤害',
+    skill_tree_stat_crit: '💥 普攻暴击',
+    skill_tree_stat_boss_armor: '🗡️ 头领破甲',
+    skill_tree_stat_sig_damage: '⚡ 招牌技基伤',
+    skill_tree_stat_arc: '🌀 攻击扇形',
+    skill_tree_stat_duration: '⏱️ 探险时长',
+    skill_tree_stat_portal_refund: ' (+{sec}s/层)',
+    skill_tree_stat_portal_quota: '🌀 开门配额',
+    skill_tree_stat_dish_price: '🪙 料理溢价',
+    skill_tree_stat_critic_perm: '🏅 评鉴永久售价',
+    skill_tree_stat_critic_perm_title: '已完成 {count} 次美食评论家满星评鉴',
+    skill_tree_stat_seasoning: '🌶️ 秘制调味台',
+    skill_tree_stat_unlocked_mult: '已解锁 (×{mult})',
+    skill_tree_stat_cook_speed: '🍲 烹煮速率',
+    skill_tree_stat_rush_duration: '🔥 旺火时长',
+    skill_tree_stat_charcoal_drop: '🔥 炭晶爆率',
+    skill_tree_stat_goblins: '👺 哥布林帮手',
+    skill_tree_stat_goblins_val: '厨{cook} / 端{serve}',
+    skill_tree_dir_north_title: '⬆️ 上方 · 战斗、4 大招牌技与倍率',
+    skill_tree_dir_north_short: '⬆️ 战斗 · 招牌技',
+    skill_tree_dir_north_sub: '挥砍伤害、加长射程、爆发倍率、广角、攻速与 4 大招牌技',
+    skill_tree_dir_east_title: '➡️ 右方 · 时长、怪潮与疾速开门',
+    skill_tree_dir_east_short: '➡️ 时长 · 怪潮',
+    skill_tree_dir_east_sub: '延长单次出征总时长、提高刷怪密度、缩减开门配额与增刷宝箱',
+    skill_tree_dir_west_title: '⬅️ 左方 · 调味台 (×2) 与美食帝国',
+    skill_tree_dir_west_short: '⬅️ 调味 · 帝国',
+    skill_tree_dir_west_sub: '解锁秘制调味台 (2×)、丰收掉率、星级与美食帝国高额溢价',
+    skill_tree_dir_south_title: '⬇️ 下方 · 猛火连煮、极速餐车与帮手',
+    skill_tree_dir_south_short: '⬇️ 烹饪 · 帮手',
+    skill_tree_dir_south_sub: '猛火加速、极速餐车、巨型连煮锅与哥布林帮手全自动经营',
+    // InventoryBar
+    inventory_summary: '{types} 种 · 共 {total} 个',
+    inventory_toggle_title: '点击展开或收起食材篮',
+    // TouchActionIcons
+    touch_action_dungeon: '出征',
+    touch_action_stoke: '添炭',
+    touch_action_rush: '旺火',
+    touch_action_serve: '上菜',
+    touch_action_recipes: '菜谱',
+    touch_action_skills: '技能',
+    touch_action_weapons: '兵器',
+    touch_action_trophies: '奇珍',
+    touch_action_season: '调味',
+    touch_action_kitchen: '回厨',
+    touch_action_quests: '委托',
+    touch_action_interact: '交互',
+    // AddToHomeScreenModal
+    a2hs_native_ready_title: '⚡ 当前浏览器支持一键添加到主屏幕！',
+    a2hs_native_ready_desc: '点击右侧按钮即可直接安装为全屏桌面图标，无需手动步骤。',
+    a2hs_ios_step1_title: '使用 Safari 浏览器打开本页面',
+    a2hs_ios_step1_desc:
+      '若在微信等 App 内置浏览器打开，请先点击右上角「…」，选择「在默认浏览器 / Safari 中打开」。',
+    a2hs_ios_step2_title: '点击浏览器工具栏的「分享」图标',
+    a2hs_ios_share_label: '分享',
+    a2hs_ios_step2_desc: 'iPhone 在屏幕正下方工具栏中间，iPad 在右上角地址栏旁边。',
+    a2hs_ios_step3_title: '向上滑动菜单，点击「添加到主屏幕」→「添加」',
+    a2hs_ios_step3_desc:
+      '之后直接从手机/iPad 桌面图标启动《地牢大厨》，即可隐藏地址栏、满屏横版畅玩并支持离线打开！',
+    a2hs_android_step1_title: '在 Chrome / Edge 浏览器中点击右上角「⋮」菜单',
+    a2hs_android_step1_desc:
+      '如果地址栏已出现安装图标或上方出现“一键添加”按钮，也可以直接点击安装。',
+    a2hs_android_step2_title: '选择「添加到主屏幕」或「安装应用」',
+    a2hs_android_step2_desc: '在弹出的确认框中点击「安装 / 添加」。',
+    a2hs_android_step3_title: '从桌面图标启动，自动全屏 + 离线可玩！',
+    a2hs_android_step3_desc: '存档保留在本地，有新版本发布时依然会自动检测并提示一键升级。',
   },
   en: {
     app_subtitle: 'DUNGEON CHEF',
@@ -571,11 +1405,465 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rush_active_tooltip: 'Kitchen Rush: 2× Cauldron cooking speed',
     boss_intro_subtitle: 'BOSS APPROACHES',
     blessing_synergy_ready_badge: 'SYNERGY READY',
+    // Common UI & A11y
+    modal_loading: 'Loading...',
+    close_esc_title: 'Close (Esc)',
+    // ErrorBoundary / Crash overlay
+    crash_source_react: 'UI Render Error',
+    crash_source_engine_loop: 'Engine Loop Error',
+    crash_source_window_error: 'Runtime Script Error',
+    crash_source_unhandled_rejection: 'Unhandled Async Error',
+    crash_source_manual: 'Manual Diagnostic Report',
+    crash_source_default: 'Runtime Error',
+    crash_title: 'The Kitchen Hearth Went Out',
+    crash_subtitle:
+      'An unexpected error occurred and your local save is safe. You can send the diagnostic log to the developer.',
+    crash_report_id: 'Report ID: {id}',
+    crash_build_version: 'Build: {version}',
+    crash_note_label: 'What were you doing before the crash? (optional, helps reproduce)',
+    crash_note_placeholder: 'e.g. Just beat Layer 2 Boss, froze when opening Cookbook',
+    crash_include_save: 'Attach current Base64 save (helps reproduce, unchecked by default)',
+    crash_details_summary:
+      'View diagnostic log details (state snapshot + last {count} breadcrumbs)',
+    crash_sending: '⏳ Sending...',
+    crash_sent_btn: '✓ Sent',
+    crash_send_btn: '📤 Send Crash Log',
+    crash_send_ok: '✓ Crash log sent (ID {id}). Thank you for helping debug!',
+    crash_send_unconfigured:
+      'No webhook URL configured (VITE_CRASH_WEBHOOK_URL). Please use "Submit GitHub Issue" or "Download .json" below.',
+    crash_send_failed:
+      'Failed to send ({error}). You can use "Copy Log JSON" or "Download .json" below instead.',
+    crash_network_error: 'Network error',
+    crash_github_issue_btn: '🐛 Submit GitHub Issue',
+    crash_copy_json_btn: '📄 Copy Log JSON',
+    crash_download_json_btn: '💾 Download .json',
+    crash_log_copied: '✓ Full crash diagnostic JSON copied. Paste it to share with the developer.',
+    crash_log_copy_failed: 'Clipboard blocked. Please click "💾 Download .json" to save the log.',
+    crash_retry_btn: '🔄 Retry',
+    crash_copy_save_btn: '📋 Copy Current Base64 Save',
+    crash_save_copied:
+      '✓ Current localStorage Base64 save copied. You can import it anytime in Settings.',
+    crash_save_empty: 'No local save data found in this browser (localStorage is empty).',
+    crash_save_copy_failed:
+      'Clipboard access blocked. Please select and copy the Base64 save below:',
+    // CookingModal (Cookbook)
+    cookbook_title: '📖 Chef Cookbook ({unlocked}/{total})',
+    cookbook_stove_bonus: 'Includes {pct}% stove price mult',
+    cookbook_critic_bonus: ' · 🏅 Critic +{pct}%',
+    cookbook_batch_size: ' · {count} bowls/pot',
+    cookbook_seasoning_mult: ' · ✨ Spice ×{mult}',
+    cookbook_close_aria: 'Close Cookbook',
+    cookbook_tab_featured_title: "Includes today's featured dish ×1.5 price",
+    cookbook_tab_cookable_title: 'Has dishes ready to cook now',
+    cookbook_boiling_banner:
+      'Cauldron is cooking "{dish}" ({pct}%). Switching takes effect after this pot finishes.',
+    cookbook_chapter_heading: 'Chapter {order} · {biome}',
+    cookbook_chapter_collected: 'Chapter unlocked {unlocked}/{total}',
+    cookbook_prev_page: '◀ Prev',
+    cookbook_next_page: 'Next ▶',
+    cookbook_footer_chapter: 'Ch. {page} / {total} · {biome}',
+    cookbook_mastery_title: 'Cooked {count} bowls · Mastery bonus +{pct}%',
+    cookbook_mastery_progress: '{count}/{next}',
+    cookbook_mastery_max: '{count} MAX',
+    cookbook_locked_short: '🔒 Scroll',
+    cookbook_selected_short: '✓ Active',
+    cookbook_switch_cookable_short: 'Cook',
+    cookbook_switch_short: 'Select',
+    cookbook_ingredient_source_title: 'Source biome: {biome}',
+    cookbook_locked_layer_scroll: 'Layer {layer} Scroll',
+    cookbook_locked_scroll: 'Scroll Unlock',
+    cookbook_selected_full: '✓ Selected',
+    cookbook_switch_cookable_full: 'Select & Cook',
+    cookbook_switch_full: 'Select Dish',
+    // TrophyCabinetModal & Weapons
+    cabinet_tab_trophies: '🏆 Trophies ({collected}/{total})',
+    cabinet_tab_weapons: '⚔️ Weapons ({unlocked}/{total})',
+    cabinet_hint_trophies:
+      'Collect all 4 trophies in a biome to light up its gold frame and activate the set bonus',
+    cabinet_hint_weapons:
+      'Switch between 6 culinary weapons · level mastery and refine awakened attack styles',
+    cabinet_close_aria: 'Close Trophy Cabinet',
+    cabinet_refined_progress: '✦ Refined {count}/{total}',
+    cabinet_width_px: 'Width {width}px',
+    cabinet_bonus_damage: 'DMG +{pct}%',
+    cabinet_bonus_range: 'Range +{px}px',
+    cabinet_bonus_arc: 'Arc +{deg}°',
+    cabinet_featured_claimed_title:
+      "Today's Featured Weapon: +35% mastery gain this run (first-run Spice Bag already claimed)",
+    cabinet_featured_unclaimed_title:
+      "Today's Featured Weapon: +35% mastery gain; reach 10 kills or clear for +1 bonus Spice Bag!",
+    cabinet_equipped_badge: '✓ Equipped',
+    cabinet_stat_damage: 'DMG',
+    cabinet_stat_speed: 'SPD',
+    cabinet_stat_range: 'RNG',
+    cabinet_stat_area: 'AOE',
+    cabinet_per_star: 'Per star: {desc}',
+    cabinet_refined_awake_prefix: '✦ Awakened [{title}]: ',
+    cabinet_material_owned_prefix: '✨ Material Owned [{material}]: ',
+    cabinet_unlock_to_refine: 'Unlock this weapon to refine & awaken it',
+    cabinet_material_label: '⚒️ Refinement Material "{material}"',
+    cabinet_material_drop_hint: ' (rare drop from "{biome} · {boss}")',
+    cabinet_default_boss: 'Biome Boss',
+    cabinet_awake_effect: 'Awakening: {desc}',
+    cabinet_currently_equipped: '✓ Currently Equipped',
+    cabinet_equip_weapon: '⚔️ Equip {name}',
+    cabinet_unlock_biome_hint: '🔒 Clear "{biome}" Layer 4 to unlock',
+    cabinet_default_biome: 'Target Biome',
+    cabinet_trophy_damage_bonus: '⚔️ Basic DMG +{pct}%',
+    cabinet_trophy_price_bonus: '🪙 Dish Price +{pct}%',
+    cabinet_trophy_duration_bonus: '⏱ Run Time +{sec}s',
+    cabinet_trophy_kitchen_bonus: '🔥 Cook +{cookPct}% · Serve +{servePct}%',
+    cabinet_active_sets: 'Active Sets {completed}/{total}',
+    cabinet_set_active_badge: '✨ Set Active',
+    cabinet_trophy_uncollected_title: 'Uncollected · From {source} (drop chance {pct}%)',
+    cabinet_trophy_uncollected_alt: 'Uncollected trophy',
+    cabinet_trophy_boss_owned: 'Boss Trophy',
+    cabinet_trophy_elite_owned: 'Elite Trophy',
+    cabinet_trophy_boss_drop: 'Boss Drop',
+    cabinet_trophy_elite_drop: 'Elite Drop',
+    cabinet_detail_uncollected: 'Uncollected Trophy',
+    cabinet_detail_owned_count: 'Collected ×{count}',
+    cabinet_detail_source: 'Source: {source}',
+    cabinet_detail_drop_pity: 'Drop chance {pct}% (pity {miss}/{cap})',
+    cabinet_detail_set_done: '✨ Biome 4/4 Set Bonus Active',
+    cabinet_detail_set_pending: 'Collect all 4 trophies in this biome to activate the set bonus',
+    cabinet_detail_empty_hint: 'Select any trophy slot to inspect drop rate, pity, and set bonus',
+    // KitchenHUD
+    kitchen_rush_badge: '🔥 Rush {sec}s',
+    kitchen_business_day_title: 'Business Day +1 each time you enter a dungeon',
+    kitchen_business_day_label: 'Day {day}',
+    kitchen_gold_title: 'Gold: {amount}',
+    kitchen_green_gems_title: 'Green Gems: {amount}',
+    kitchen_red_gems_title: 'Red Gems: {amount}',
+    kitchen_seasoning_title:
+      'Spice Bags: {amount} (season dishes at the Spice Station for ×2 price)',
+    kitchen_pressure_lid_title:
+      'Pressure Lid heat active: extra cauldron speed when ingredients are plentiful (≥5)',
+    kitchen_pressure_lid_badge: '💨 Pressure',
+    kitchen_gamepad_connected: '🎮 {badge} Connected',
+    kitchen_affordable_skills_title: '{count} skills ready to upgrade',
+    kitchen_dungeon_default: 'Dungeon',
+    kitchen_dungeon_short: 'Dive',
+    kitchen_recipes_alt_ready: 'Cookable!',
+    kitchen_recipes_short: 'Recipes',
+    kitchen_cabinet_title: 'Trophy Cabinet ({collected}/{total} collected)',
+    kitchen_cabinet_short: 'Cabinet',
+    kitchen_feast_ready_title:
+      'All rare biome ingredients ready! Click to spend 1 of each and host the Reunion Feast',
+    kitchen_feast_missing_title:
+      'Collect 1 rare ingredient from each biome to host the Reunion Feast (missing: {missing})',
+    kitchen_feast_short: 'Feast',
+    kitchen_feast_host_btn: 'Host Reunion Feast',
+    kitchen_feast_progress_btn: 'Feast {ready}/{total}',
+    kitchen_quests_board_title: 'Click to view and claim all quests',
+    kitchen_quests_short: 'Tasks',
+    kitchen_quests_click_hint: 'Click to open Quest Board',
+    kitchen_featured_dish_title: 'Today\'s Featured Dish: sell "{dish}" for ×1.5 Gold',
+    kitchen_featured_dish_badge: '👑 Featured ×1.5',
+    kitchen_reputation_badge: '⭐ 3-Star Rep +30%',
+    kitchen_reputation_remaining: '{count} left',
+    kitchen_critic_perm_title:
+      'Gourmet Critic Permanent Bonus: {count} 3-star reviews completed, permanent dish price +{pct}% (cap +{cap}%)',
+    kitchen_critic_perm_badge: '🏅 Critic Perm Price',
+    kitchen_critic_compact_label: 'Critic',
+    kitchen_critic_compact_days: '{delivered}/{required}·{days}d',
+    biome_short_fungal_foyer: 'Fungal',
+    biome_short_seafood_sewers: 'Sewers',
+    biome_short_juicy_jungle: 'Jungle',
+    biome_short_candy_caverns: 'Candy',
+    biome_short_sizzling_volcano: 'Volcano',
+    biome_short_frostbite_freezer: 'Freezer',
+    biome_short_amber_honey_cellar: 'Cellar',
+    biome_short_starlight_royal_kitchen: 'Royal',
+    // DungeonHUD
+    dungeon_sig_chain_lightning: 'Lightning',
+    dungeon_sig_rolling_pin: 'Rolling Pin',
+    dungeon_sig_schnitzel_hammer: 'Hammer',
+    dungeon_sig_spinning_spatulas: 'Spatulas',
+    dungeon_hp_aria: 'HP {hp}/{maxHp}',
+    dungeon_victory_settling: 'Victory...',
+    dungeon_enemies_left: '{count} left',
+    dungeon_chest_broken_enemies_left: 'Chest broken · {count} left',
+    dungeon_big_chest_short: 'Chest',
+    dungeon_big_chest_full: 'Smash Chest',
+    dungeon_boss_short: 'Boss',
+    dungeon_boss_full: 'Biome Boss',
+    dungeon_portal_short: 'Portal',
+    dungeon_auto_attack_title: 'Automatically slash at your attack speed',
+    dungeon_auto_short: 'Auto',
+    dungeon_auto_state: 'Auto: {state}',
+    dungeon_on: 'ON',
+    dungeon_off: 'OFF',
+    dungeon_kitchen_short: 'Home',
+    dungeon_kitchen_medium: 'Kitchen',
+    dungeon_featured_weapon_title:
+      'Today\'s Featured "{weapon}": +{pct}% weapon mastery gain this run',
+    dungeon_featured_weapon_short: 'Pick +{pct}%',
+    dungeon_featured_weapon_full: 'Featured · Mastery +{pct}%',
+    dungeon_fever_active_title: 'Kitchen Fever active: Attack Speed +10%, Move Speed +6%',
+    dungeon_fever_short: 'Fever {sec}s',
+    dungeon_fever_full: 'Kitchen Fever {sec}s · SPD+10% MOV+6%',
+    dungeon_combo_title:
+      'Chain kills to ignite Kitchen Fever (+10% Attack Speed & +6% Move Speed for 5s)',
+    dungeon_combo_short: 'Combo×{count}',
+    dungeon_combo_full: 'Combo ×{count} (Fever charge: SPD+10% MOV+6%)',
+    dungeon_synergy_title: 'Synergy · {name}: {desc}',
+    dungeon_room_hub: 'Main Hall',
+    dungeon_room_treasure: 'Treasure',
+    dungeon_room_event: 'Event',
+    dungeon_room_rest: 'Soup Rest',
+    dungeon_room_combat: 'Monster Lair',
+    // GourmetCriticCard
+    critic_title: '🎩 Gourmet Critic',
+    critic_last_day: 'Last day today',
+    critic_days_left: '{days} days left',
+    critic_dismiss_title: 'Politely decline (no penalty, returns in {days} business days)',
+    critic_dismiss_btn: 'Decline',
+    critic_collapse_aria: 'Collapse Critic Order',
+    critic_done: '✓ Done',
+    critic_go_cook: 'Cook',
+    critic_go_forage: 'Forage',
+    critic_reward_label: '3★ Reward',
+    critic_green_gem_alt: 'Green Gems',
+    critic_reputation_reward: '⭐ {count} dishes +',
+    critic_perm_reward: '🏅 Perm +{pct}%/{cap}%',
+    // AchievementToast
+    toast_achievement_unlocked: '✨ Achievement Unlocked',
+    toast_refinement_material: '✨ Rare Refinement Material!',
+    toast_trophy_set_complete: '👑 "{biome}" 4/4 Gold Set Complete!',
+    toast_trophy_new: '✨ New Trophy Collected!',
+    toast_trophy_duplicate: '✨ Duplicate Trophy Found!',
+    toast_refinement_hint: 'From {source} · Visit the Weapon Rack in Kitchen to refine',
+    toast_trophy_set_bonus: 'Set Bonus Active: +5% DMG · +2% Price · +1s Time · +5% Cook',
+    toast_trophy_source: 'From {source} · Displayed in Kitchen Trophy Cabinet',
+    toast_synergy_triggered: 'Synergy Triggered',
+    // UtilityControls
+    utility_ctrl_kb_mouse_label: 'KB+M',
+    utility_ctrl_kb_mouse_title: 'Current: WASD + Mouse Aim (click for Mouse Only)',
+    utility_ctrl_mouse_only_label: 'Mouse',
+    utility_ctrl_mouse_only_title: 'Current: Mouse Follow Move (click for Keyboard Only)',
+    utility_ctrl_kb_only_label: 'Keys',
+    utility_ctrl_kb_only_title: 'Current: Keyboard Move + Space/J Attack (click for KB + Mouse)',
+    utility_bgm_title: 'Background Music',
+    utility_bgm_label: 'BGM',
+    utility_debug_title: 'Debug Panel (` / F2)',
+    // AchievementsModal
+    awards_title: "Chef's Hall of Honor",
+    awards_feast_done: '🍽️ Reunion Ending · Completed',
+    awards_feast_progress: '🍽️ Reunion Feast · {ready}/{total}',
+    awards_tab_achievements: '🏆 Awards',
+    awards_tab_bestiary: '📖 Bestiary',
+    awards_tab_feast: '🍽️ Reunion',
+    awards_close_aria: 'Close Hall of Honor',
+    awards_unlocked: 'Unlocked',
+    awards_locked: 'Locked',
+    awards_bosses_heading: '👑 Biome Bosses ({discovered}/{total})',
+    awards_enemies_heading: '🍖 Ingredient Monsters ({discovered}/{total})',
+    awards_defeated_count: 'Defeated ×{kills}',
+    awards_boss_unbeaten: 'Undefeated',
+    awards_enemy_unseen: 'Not Encountered',
+    awards_feast_heading_done: 'Family Reunion Feast · Hosted!',
+    awards_feast_heading_prep: 'Ultimate Reunion Feast · Prep',
+    awards_feast_desc_done:
+      'You gathered rare delicacies from every dungeon and cooked the ultimate Reunion Feast! Replay the ending comic anytime.',
+    awards_feast_desc_prep:
+      'Gather 1 rare ingredient from each biome to cook the Ultimate Reunion Feast and unlock the ending comic.',
+    awards_feast_replay_btn: '📖 Replay Reunion Ending Comic',
+    awards_feast_host_btn: '🍽️ Host Ultimate Reunion Feast',
+    awards_feast_missing_btn: 'Missing {count} rare ingredients',
+    awards_feast_served: '✓ Served',
+    // BiomeSelectModal
+    biome_select_title: 'Dungeon Expedition Map',
+    biome_select_weapon_locked: '{weapon} (Clear its biome to unlock)',
+    biome_select_close_aria: 'Close Expedition Map',
+    biome_select_cleared: 'Cleared',
+    biome_select_trap_label: 'Trap: {trap}',
+    biome_select_best_time: 'Best time left {sec}s',
+    biome_select_best_kills: 'Best {kills} kills',
+    biome_select_enter_btn: 'Enter {biome}',
+    biome_select_unlock_hint: 'Clear previous biome Layer 4 Big Chest to unlock',
+    biome_select_featured_title: "Today's Featured Weapon",
+    biome_select_featured_close_aria: 'Close prompt',
+    biome_select_current_weapon: 'Equipped',
+    biome_select_featured_desc_pre: 'Bring "{weapon}" to gain ',
+    biome_select_featured_desc_mid: ' mastery this run, plus +1 ',
+    biome_select_featured_desc_post: 'Spice Bag on 10 kills or clear!',
+    biome_select_featured_confirm: "Switch to today's featured weapon?",
+    biome_select_featured_dont_ask: "Don't ask again",
+    biome_select_featured_equip_btn: 'Equip & Dive',
+    biome_select_featured_keep_btn: 'Keep Current',
+    // BlessingModal
+    blessing_title: 'Hearth Blessings',
+    blessing_subtitle: 'Timer paused · Pick one hearth power for deeper layers',
+    blessing_layer_badge: 'Layer {layer}/4',
+    blessing_partner_label: 'Partner',
+    blessing_accept_synergy: 'Awaken Synergy',
+    blessing_accept: 'Accept Blessing',
+    blessing_owned_label: 'Active Blessings:',
+    blessing_synergy_tooltip: 'Synergy · {name}: {desc}',
+    blessing_synergy_label: 'Synergy:',
+    // EndingModal
+    ending_panel_1: '1. Rare Dungeon Delicacies',
+    ending_panel_2: '2. Eight Biomes in One Pot',
+    ending_panel_3: '3. Starlight Reunion Feast',
+    ending_panel_4: '4. Candlelit Family Dinner',
+    ending_badge: '👑 Reunion Ending',
+    ending_title: "The Dungeon Chef's Grand Reunion Feast!",
+    ending_continue_btn: '🎉 Continue Endless Play',
+    // IntroComicModal
+    intro_panel_1: '1. Empty Pantry at Home',
+    intro_panel_2: '2. Grab Spatula, Dive In',
+    intro_panel_3: '3. Cook at Goblin Tavern',
+    intro_panel_4: '4. Goal: Reunion Feast',
+    intro_badge: '📖 Prologue',
+    intro_title: 'For a Grand Family Dinner!',
+    intro_start_btn: '🍳 Grab Spatula & Open Kitchen!',
+    // WeaponUnlockModal
+    weapon_unlock_stat_power: 'Power',
+    weapon_unlock_stat_speed: 'Speed',
+    weapon_unlock_stat_range: 'Range',
+    weapon_unlock_stat_area: 'Area',
+    weapon_unlock_title: 'New Weapon Forged!',
+    weapon_unlock_passive_prefix: '★ Passive · {name}',
+    weapon_unlock_keep_btn: 'Equip Later at Rack',
+    weapon_unlock_equip_btn: '⚔️ Equip Now',
+    // QuestPanel
+    quests_close_aria: 'Close Quests',
+    quests_fallback_title: 'Complete target {target}',
+    // ResultScreen
+    result_badge_cleared: '👑 Biome Cleared',
+    result_title_cleared: 'Bountiful Return! Layer 4 Big Chest Smashed',
+    result_badge_timeout: '⏱ Time Up',
+    result_title_timeout: 'Expedition timer ended — all loot kept',
+    result_badge_ko: '❤️ Knocked Out',
+    result_title_ko: 'Emergency return to kitchen — all loot kept',
+    result_badge_manual: '🚪 Retreated',
+    result_title_manual: 'Returned to kitchen early to cook',
+    result_new_record: '🏅 New Record',
+    result_biome_unlocked: '🎉 New Biome Unlocked: {order}. {biome} ({trap})',
+    result_stat_progress: 'Progress',
+    result_stat_kills: 'Defeated',
+    result_stat_green_gems: 'Green Gems',
+    result_ingredients_title: '🧺 Ingredients Gathered',
+    result_ingredients_total: '({count} total)',
+    result_spice_bags: '+{count} Spice Bags',
+    result_no_ingredients: 'No ingredients collected this run',
+    result_new_scrolls: 'New Recipe Scrolls Unlocked',
+    result_return_kitchen_short: 'Back to Kitchen',
+    // SkillTreeModal & SkillDetailPanel & skillTreeLayout
+    skill_tree_prereq_missing: '🔒 Requires: {names}',
+    skill_tree_title_short: 'Skill Tree',
+    skill_tree_title_full: 'Four-Way Cast-Iron Stove Skill Tree',
+    skill_tree_close_aria: 'Close Skill Tree',
+    skill_tree_fit_all_title: 'Zoom to fit all {count} skill nodes',
+    skill_tree_fit_all_btn: 'Fit All',
+    skill_tree_branch_north: '⬆️ Combat · Signatures & Mastery',
+    skill_tree_branch_south: '⬇️ Fast Cook & Goblin Helpers',
+    skill_tree_branch_west: '⬅️ Spice · Profit',
+    skill_tree_branch_east: '➡️ Time · Hordes',
+    skill_tree_tap_hint: '👆 Tap node for details · Tap to upgrade',
+    skill_tree_nodes_unit: 'nodes',
+    skill_tree_tier_unlock: 'Unlock · Lv 1',
+    skill_tree_tier_mastery: 'Mastery · Lv 4',
+    skill_tree_tier_advanced: 'Advanced · Lv 8',
+    skill_tree_tier_core: 'Core · Lv 16',
+    skill_tree_level_display: 'Lv {level} / {cap}',
+    skill_tree_maxed_suffix: ' · MAX',
+    skill_tree_next_cost: 'Next Level Cost',
+    skill_tree_prereq_need: '🔒 Requires prerequisite: {names}',
+    skill_tree_node_maxed: '✨ Stove node maxed out',
+    skill_tree_prereq_locked: '🔒 Prerequisite Locked',
+    skill_tree_upgrade_node: '🔥 Upgrade "{name}"',
+    skill_tree_insufficient_currency: 'Not Enough Currency',
+    skill_tree_stats_heading: 'Current Chef Stats',
+    skill_tree_stat_damage: '⚔️ Basic DMG',
+    skill_tree_stat_crit: '💥 Basic Crit',
+    skill_tree_stat_boss_armor: '🗡️ Boss Shred',
+    skill_tree_stat_sig_damage: '⚡ Skill Base DMG',
+    skill_tree_stat_arc: '🌀 Slash Arc',
+    skill_tree_stat_duration: '⏱️ Run Duration',
+    skill_tree_stat_portal_refund: ' (+{sec}s/floor)',
+    skill_tree_stat_portal_quota: '🌀 Portal Quota',
+    skill_tree_stat_dish_price: '🪙 Dish Price',
+    skill_tree_stat_critic_perm: '🏅 Critic Perm Price',
+    skill_tree_stat_critic_perm_title: '{count} 3-star Gourmet Critic reviews completed',
+    skill_tree_stat_seasoning: '🌶️ Spice Station',
+    skill_tree_stat_unlocked_mult: 'Unlocked (×{mult})',
+    skill_tree_stat_cook_speed: '🍲 Cook Speed',
+    skill_tree_stat_rush_duration: '🔥 Rush Duration',
+    skill_tree_stat_charcoal_drop: '🔥 Charcoal Drop',
+    skill_tree_stat_goblins: '👺 Goblin Helpers',
+    skill_tree_stat_goblins_val: 'Cook {cook} / Serve {serve}',
+    skill_tree_dir_north_title: '⬆️ North · Combat, 4 Signature Skills & Scaling',
+    skill_tree_dir_north_short: '⬆️ Combat · Skills',
+    skill_tree_dir_north_sub:
+      'Slash damage, reach, burst crit, wider arc, attack speed & 4 signature skills',
+    skill_tree_dir_east_title: '➡️ East · Run Time, Monster Hordes & Fast Portals',
+    skill_tree_dir_east_short: '➡️ Time · Hordes',
+    skill_tree_dir_east_sub:
+      'Longer runs, denser monster waves, lower portal quotas & bonus chests',
+    skill_tree_dir_west_title: '⬅️ West · Spice Station (×2) & Culinary Empire',
+    skill_tree_dir_west_short: '⬅️ Spice · Empire',
+    skill_tree_dir_west_sub:
+      'Unlock Spice Station (2×), bountiful drops, stars & culinary empire premiums',
+    skill_tree_dir_south_title: '⬇️ South · Fast Cook, Turbo Cart & Goblin Helpers',
+    skill_tree_dir_south_short: '⬇️ Cook · Helpers',
+    skill_tree_dir_south_sub:
+      'Faster cooking, turbo serving, batch pots & automated goblin kitchen helpers',
+    // InventoryBar
+    inventory_summary: '{types} types · {total} total',
+    inventory_toggle_title: 'Click to expand or collapse ingredient basket',
+    // TouchActionIcons
+    touch_action_dungeon: 'Dive',
+    touch_action_stoke: 'Stoke',
+    touch_action_rush: 'Rush',
+    touch_action_serve: 'Serve',
+    touch_action_recipes: 'Recipes',
+    touch_action_skills: 'Skills',
+    touch_action_weapons: 'Weapons',
+    touch_action_trophies: 'Cabinet',
+    touch_action_season: 'Spice',
+    touch_action_kitchen: 'Kitchen',
+    touch_action_quests: 'Tasks',
+    touch_action_interact: 'Use',
+    // AddToHomeScreenModal
+    a2hs_native_ready_title: '⚡ One-Tap Install Ready!',
+    a2hs_native_ready_desc:
+      'Tap the button on the right to install as a fullscreen home screen icon — no manual steps needed.',
+    a2hs_ios_step1_title: 'Open in Safari Browser',
+    a2hs_ios_step1_desc:
+      'If opened inside an in-app browser, tap "…" at the top right and choose "Open in Safari".',
+    a2hs_ios_step2_title: 'Tap the Share button',
+    a2hs_ios_share_label: 'Share',
+    a2hs_ios_step2_desc:
+      'On iPhone it is at the bottom toolbar center; on iPad it is next to the top-right address bar.',
+    a2hs_ios_step3_title: 'Scroll down and tap "Add to Home Screen" → "Add"',
+    a2hs_ios_step3_desc:
+      'Launch Chef Knight from your Home Screen icon for fullscreen landscape play and offline support!',
+    a2hs_android_step1_title: 'Tap the "⋮" menu at the top right in Chrome / Edge',
+    a2hs_android_step1_desc:
+      'If an install icon appears in the address bar or the Install button is shown above, tap it directly.',
+    a2hs_android_step2_title: 'Select "Add to Home screen" or "Install app"',
+    a2hs_android_step2_desc: 'Confirm by tapping "Install / Add" in the popup.',
+    a2hs_android_step3_title: 'Launch from Home Screen — fullscreen & offline ready!',
+    a2hs_android_step3_desc:
+      'Your save stays local and future updates will still be detected automatically.',
   },
 };
 
-export function t(locale: Locale, key: TranslationKey): string {
-  return MESSAGES[locale]?.[key] ?? MESSAGES.zh[key];
+export const I18N_MESSAGES: Readonly<Record<Locale, Readonly<Record<TranslationKey, string>>>> =
+  MESSAGES;
+
+export function t(
+  locale: Locale,
+  key: TranslationKey,
+  params?: Readonly<Record<string, string | number>>,
+): string {
+  const template = MESSAGES[locale]?.[key] ?? MESSAGES.zh[key];
+  if (!params) return template;
+  return template.replace(/\{([a-zA-Z0-9_]+)\}/g, (match, token: string) =>
+    token in params ? String(params[token]) : match,
+  );
 }
 
 export function pickLocaleText(locale: Locale, zh: string, en: string): string {

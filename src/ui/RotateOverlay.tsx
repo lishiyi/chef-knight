@@ -1,5 +1,6 @@
-import { memo } from 'react';
+import { memo, useRef } from 'react';
 import { type Locale, t } from '@/data';
+import { useDialogA11y } from '@/ui/useDialogA11y';
 
 interface RotateOverlayProps {
   readonly locale: Locale;
@@ -14,8 +15,17 @@ export const RotateOverlay = memo(function RotateOverlay({
   locale,
   onDismiss,
 }: RotateOverlayProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useDialogA11y({ open: true, containerRef, onClose: onDismiss });
+
   return (
     <div
+      ref={containerRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="rotate-overlay-title"
+      tabIndex={-1}
       data-testid="rotate-overlay"
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#140b06]/92 p-6 backdrop-blur-sm"
     >
@@ -39,7 +49,9 @@ export const RotateOverlay = memo(function RotateOverlay({
           </svg>
         </div>
 
-        <h2 className="text-lg font-black text-[#2b1507]">{t(locale, 'mobile_rotate_title')}</h2>
+        <h2 id="rotate-overlay-title" className="text-lg font-black text-[#2b1507]">
+          {t(locale, 'mobile_rotate_title')}
+        </h2>
         <p className="mt-2 text-xs leading-relaxed font-bold text-[#6b4226]">
           {t(locale, 'mobile_rotate_desc')}
         </p>

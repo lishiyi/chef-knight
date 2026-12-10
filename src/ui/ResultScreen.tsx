@@ -9,6 +9,7 @@ import {
   getDishSpriteUrl,
   getIngredientSpriteUrl,
   INGREDIENTS_BY_ID,
+  pickLocaleText,
   RECIPES_BY_ID,
   type TranslationKey,
   t,
@@ -27,33 +28,33 @@ interface ResultScreenProps {
 const REASON_META: Record<
   RunEndReason,
   {
-    readonly badge: string;
-    readonly title: string;
+    readonly badgeKey: TranslationKey;
+    readonly titleKey: TranslationKey;
     readonly badgeClass: string;
     readonly headerIcon: string;
   }
 > = {
   biome_cleared: {
-    badge: '👑 区域通关',
-    title: '满载而归！成功开启第 4 层大宝箱',
+    badgeKey: 'result_badge_cleared',
+    titleKey: 'result_title_cleared',
     badgeClass: 'border-[#b45309] bg-[#fef3c7] text-[#78350f]',
     headerIcon: CORE_SPRITES.chestBig,
   },
   timeout: {
-    badge: '⏱ 时间耗尽',
-    title: '探险倒计时结束，战利品已全额带回',
+    badgeKey: 'result_badge_timeout',
+    titleKey: 'result_title_timeout',
     badgeClass: 'border-[#0369a1] bg-[#e0f2fe] text-[#0c4a6e]',
     headerIcon: CORE_SPRITES.portalDescent,
   },
   player_ko: {
-    badge: '❤️ 体力耗尽',
-    title: '紧急撤回厨房，本轮战利品全额保留',
+    badgeKey: 'result_badge_ko',
+    titleKey: 'result_title_ko',
     badgeClass: 'border-[#be123c] bg-[#ffe4e6] text-[#881337]',
     headerIcon: CORE_SPRITES.heart,
   },
   manual_exit: {
-    badge: '🚪 主动撤离',
-    title: '提前返回厨房准备烹饪',
+    badgeKey: 'result_badge_manual',
+    titleKey: 'result_title_manual',
     badgeClass: 'border-[#6b4226] bg-[#f3e1bc] text-[#3b200c]',
     headerIcon: CORE_SPRITES.stationCauldron,
   },
@@ -136,10 +137,6 @@ export function ResultScreen({
   const onTallyTickRef = useRef(onTallyTick);
   onTallyTickRef.current = onTallyTick;
 
-  const summaryKey = summary
-    ? `${summary.biomeId}:${summary.reachedLayer}:${summary.enemiesDefeated}:${summary.elitesDefeated}:${summary.greenGemsCollected}:${summary.spiceBagsCollected}:${summary.emberCharcoalGained}:${totalIngredients}:${breakdown?.total ?? 0}`
-    : 'none';
-
   useEffect(() => {
     if (!summary) {
       setTallyProgress(1);
@@ -194,7 +191,7 @@ export function ResultScreen({
       cancelled = true;
       cancelAnimationFrame(rafId);
     };
-  }, [summaryKey, summary, totalIngredients]);
+  }, [summary, totalIngredients]);
 
   // Desktop keyboard shortcut: press Space to return to kitchen
   useEffect(() => {
@@ -236,6 +233,10 @@ export function ResultScreen({
   return (
     <div
       ref={containerRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="result-screen-title"
+      tabIndex={-1}
       data-testid="result-screen"
       className="ck-parchment pointer-events-auto flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl text-center"
     >
@@ -246,7 +247,7 @@ export function ResultScreen({
           <span
             className={`rounded-full border-2 px-3 py-0.5 text-xs font-black shadow-sm ${meta.badgeClass}`}
           >
-            {meta.badge}
+            {t(locale, meta.badgeKey)}
           </span>
           {summary?.difficulty === 'relaxed' && (
             <span
@@ -262,11 +263,13 @@ export function ResultScreen({
               data-testid="result-new-record-badge"
               className="rounded-full border-2 border-[#b45309] bg-gradient-to-r from-amber-300 to-yellow-200 px-2.5 py-0.5 text-xs font-black text-[#78350f] shadow-sm"
             >
-              🏅 新纪录
+              {t(locale, 'result_new_record')}
             </span>
           )}
         </div>
-        <h2 className="mt-1.5 text-base font-black text-amber-100">{meta.title}</h2>
+        <h2 id="result-screen-title" className="mt-1.5 text-base font-black text-amber-100">
+          {t(locale, meta.titleKey)}
+        </h2>
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-5 pt-3.5 pb-2">
@@ -277,13 +280,16 @@ export function ResultScreen({
           >
             <img
               src={getBiomeBannerUrl(newlyUnlockedBiome.id)}
-              alt={newlyUnlockedBiome.nameZh}
+              alt={pickLocaleText(locale, newlyUnlockedBiome.nameZh, newlyUnlockedBiome.name)}
               className="h-20 w-full object-cover"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-[#1e1108]/92 via-[#1e1108]/40 to-transparent" />
             <div className="absolute inset-x-0 bottom-0 px-3 py-2 text-left text-xs font-black text-amber-200 drop-shadow">
-              🎉 已解锁新生态区域：{newlyUnlockedBiome.order}. {newlyUnlockedBiome.nameZh}（
-              {newlyUnlockedBiome.name}）！
+              {t(locale, 'result_biome_unlocked', {
+                order: newlyUnlockedBiome.order,
+                biome: pickLocaleText(locale, newlyUnlockedBiome.nameZh, newlyUnlockedBiome.name),
+                trap: newlyUnlockedBiome.name,
+              })}
             </div>
           </div>
         )}
@@ -292,13 +298,18 @@ export function ResultScreen({
           <div className="w-full space-y-2.5 text-left">
             <div className="ck-parchment-card grid grid-cols-3 gap-2 rounded-2xl p-2.5 text-center font-mono text-xs">
               <div>
-                <div className="text-[10px] font-bold text-[#7c5130]">到达进度</div>
+                <div className="text-[10px] font-bold text-[#7c5130]">
+                  {t(locale, 'result_stat_progress')}
+                </div>
                 <div className="mt-1 font-black text-[#3b200c]">
-                  {biome?.nameZh ?? summary.biomeId} {summary.reachedLayer}/4
+                  {biome ? pickLocaleText(locale, biome.nameZh, biome.name) : summary.biomeId}{' '}
+                  {summary.reachedLayer}/4
                 </div>
               </div>
               <div>
-                <div className="text-[10px] font-bold text-[#7c5130]">击败怪物</div>
+                <div className="text-[10px] font-bold text-[#7c5130]">
+                  {t(locale, 'result_stat_kills')}
+                </div>
                 <div
                   data-testid="result-enemies-defeated"
                   className="mt-1 flex items-center justify-center gap-1 font-black tabular-nums text-[#3b200c]"
@@ -315,7 +326,9 @@ export function ResultScreen({
                 </div>
               </div>
               <div>
-                <div className="text-[10px] font-bold text-[#7c5130]">获得绿宝石</div>
+                <div className="text-[10px] font-bold text-[#7c5130]">
+                  {t(locale, 'result_stat_green_gems')}
+                </div>
                 <div
                   data-testid="result-green-gems"
                   className="mt-1 flex items-center justify-center gap-1 font-black tabular-nums text-[#15803d]"
@@ -393,10 +406,12 @@ export function ResultScreen({
             <div className="ck-parchment-card rounded-2xl p-2.5">
               <div className="flex items-center justify-between text-xs font-black text-[#5c361a]">
                 <span>
-                  🧺 本轮收集食材
+                  {t(locale, 'result_ingredients_title')}
                   {totalIngredients > 0 && (
                     <span className="ml-1 font-mono text-[11px] tabular-nums text-[#9a3412]">
-                      (共 {rollInt(totalIngredients)} 份)
+                      {t(locale, 'result_ingredients_total', {
+                        count: rollInt(totalIngredients),
+                      })}
                     </span>
                   )}
                 </span>
@@ -425,7 +440,9 @@ export function ResultScreen({
                           alt=""
                           className="h-3.5 w-3.5 object-contain"
                         />
-                        +{rollInt(summary.spiceBagsCollected)} 香料袋
+                        {t(locale, 'result_spice_bags', {
+                          count: rollInt(summary.spiceBagsCollected),
+                        })}
                       </span>
                     )}
                   </div>
@@ -446,14 +463,17 @@ export function ResultScreen({
                           className="h-4 w-4 object-contain"
                         />
                         <span>
-                          {def?.nameZh ?? id} ×{Math.max(1, rollInt(qty))}
+                          {def ? pickLocaleText(locale, def.nameZh, def.name) : id} ×
+                          {Math.max(1, rollInt(qty))}
                         </span>
                       </span>
                     );
                   })}
                 </div>
               ) : (
-                <div className="mt-1.5 text-xs font-medium text-[#8c6440]">本轮未拾取到食材</div>
+                <div className="mt-1.5 text-xs font-medium text-[#8c6440]">
+                  {t(locale, 'result_no_ingredients')}
+                </div>
               )}
             </div>
 
@@ -461,7 +481,7 @@ export function ResultScreen({
               <div className="rounded-2xl border-2 border-[#7e22ce]/55 bg-[#f3e8ff] p-2.5">
                 <div className="flex items-center gap-1.5 text-xs font-black text-[#581c87]">
                   <img src={CORE_SPRITES.recipeScroll} alt="" className="h-4 w-4 object-contain" />
-                  <span>新解锁菜谱卷轴</span>
+                  <span>{t(locale, 'result_new_scrolls')}</span>
                 </div>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {summary.unlockedRecipeIds.map((rid) => {
@@ -476,7 +496,7 @@ export function ResultScreen({
                           alt=""
                           className="h-4 w-4 object-contain"
                         />
-                        <span>{rec?.nameZh ?? rid}</span>
+                        <span>{rec ? pickLocaleText(locale, rec.nameZh, rec.name) : rid}</span>
                       </span>
                     );
                   })}
@@ -536,7 +556,7 @@ export function ResultScreen({
           className="ck-gold-btn flex flex-1 items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-black"
         >
           <img src={CORE_SPRITES.stationCauldron} alt="" className="h-5 w-5 object-contain" />
-          <span>返回厨房煮菜</span>
+          <span>{t(locale, 'result_return_kitchen_short')}</span>
           {!isTouchDevice && (
             <span className="rounded border border-[#78350f]/35 bg-[#78350f]/15 px-1.5 py-0.5 font-mono text-[10px] font-black text-[#5c361a]">
               Space

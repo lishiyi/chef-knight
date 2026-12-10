@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useRef } from 'react';
 import { CORE_SPRITES, getCurrencySpriteUrl, QUEST_TEMPLATES_BY_ID, t } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
+import { useDialogA11y } from '@/ui/useDialogA11y';
 import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 
 interface QuestPanelProps {
@@ -23,6 +24,8 @@ export const QuestPanel = memo(function QuestPanel({
 }: QuestPanelProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const pendingClaimIndexRef = useRef<number | null>(null);
+
+  useDialogA11y({ open, containerRef, onClose });
 
   useGamepadNavigation({
     enabled: open,
@@ -105,6 +108,10 @@ export const QuestPanel = memo(function QuestPanel({
   return (
     <div
       ref={containerRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="quest-modal-title"
+      tabIndex={-1}
       data-testid="quest-modal"
       className="fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/78 p-4 backdrop-blur-sm"
     >
@@ -117,7 +124,10 @@ export const QuestPanel = memo(function QuestPanel({
               className="h-8 w-8 shrink-0 object-contain sm:h-9 sm:w-9"
             />
             <div className="min-w-0 flex-1">
-              <h2 className="truncate text-sm font-black text-amber-200 sm:text-base">
+              <h2
+                id="quest-modal-title"
+                className="truncate text-sm font-black text-amber-200 sm:text-base"
+              >
                 📌 {t(locale, 'quests_title')}
               </h2>
               <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-amber-100/80 sm:text-xs">
@@ -130,8 +140,8 @@ export const QuestPanel = memo(function QuestPanel({
             type="button"
             data-testid="quest-modal-close-btn"
             onClick={onClose}
-            aria-label="关闭委托"
-            title="关闭 (Esc)"
+            aria-label={t(locale, 'quests_close_aria')}
+            title={t(locale, 'close_esc_title')}
             className="ck-wood-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-lg leading-none font-black text-amber-100 sm:h-10 sm:w-10 sm:text-xl"
           >
             ✕
@@ -143,8 +153,8 @@ export const QuestPanel = memo(function QuestPanel({
             const tpl = QUEST_TEMPLATES_BY_ID.get(quest.templateId);
             const rawTpl =
               locale === 'en'
-                ? (tpl?.titleTemplateEn ?? 'Complete {target}')
-                : (tpl?.titleTemplateZh ?? '完成目标 {target}');
+                ? (tpl?.titleTemplateEn ?? t(locale, 'quests_fallback_title'))
+                : (tpl?.titleTemplateZh ?? t(locale, 'quests_fallback_title'));
             const title = rawTpl.replace('{target}', String(quest.target));
             const ratio = Math.max(
               0,

@@ -1,5 +1,6 @@
-import { memo, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import { type Locale, t } from '@/data';
+import { useDialogA11y } from '@/ui/useDialogA11y';
 import type { InstallPlatform } from '@/ui/usePwaInstall';
 
 interface AddToHomeScreenModalProps {
@@ -24,16 +25,22 @@ export const AddToHomeScreenModal = memo(function AddToHomeScreenModal({
   onNativeInstall,
   onClose,
 }: AddToHomeScreenModalProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<GuideTab>(() => (platform === 'android' ? 'android' : 'ios'));
+
+  useDialogA11y({ open, containerRef, onClose });
 
   if (!open) {
     return null;
   }
 
-  const isEn = locale === 'en';
-
   return (
     <div
+      ref={containerRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="a2hs-modal-title"
+      tabIndex={-1}
       data-testid="a2hs-modal"
       className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#140b06]/78 p-3 backdrop-blur-sm sm:p-4"
     >
@@ -48,7 +55,10 @@ export const AddToHomeScreenModal = memo(function AddToHomeScreenModal({
               className="h-12 w-12 shrink-0 rounded-[22%] border-2 border-[#3b2314] object-cover shadow-md"
             />
             <div className="min-w-0">
-              <h2 className="truncate text-base font-black text-[#2b1507] sm:text-lg">
+              <h2
+                id="a2hs-modal-title"
+                className="truncate text-base font-black text-[#2b1507] sm:text-lg"
+              >
                 {t(locale, 'a2hs_modal_title')}
               </h2>
               <p className="mt-0.5 text-[11px] font-bold text-[#6b4226]">
@@ -73,12 +83,10 @@ export const AddToHomeScreenModal = memo(function AddToHomeScreenModal({
             <div className="flex items-center justify-between gap-3 rounded-2xl border-2 border-[#d97706] bg-gradient-to-r from-[#fef3c7] to-[#fde68a] p-3 shadow-sm">
               <div className="min-w-0">
                 <div className="font-black text-[#78350f]">
-                  {isEn ? '⚡ One-Tap Install Ready!' : '⚡ 当前浏览器支持一键添加到主屏幕！'}
+                  {t(locale, 'a2hs_native_ready_title')}
                 </div>
                 <div className="mt-0.5 text-[11px] font-bold text-[#92400e]">
-                  {isEn
-                    ? 'Tap the button to install Chef Knight as a fullscreen app.'
-                    : '点击右侧按钮即可直接安装为全屏桌面图标，无需手动步骤。'}
+                  {t(locale, 'a2hs_native_ready_desc')}
                 </div>
               </div>
               <button
@@ -93,9 +101,11 @@ export const AddToHomeScreenModal = memo(function AddToHomeScreenModal({
           )}
 
           {/* Platform tabs */}
-          <div className="grid grid-cols-2 gap-2">
+          <div role="tablist" className="grid grid-cols-2 gap-2">
             <button
               type="button"
+              role="tab"
+              aria-selected={tab === 'ios'}
               data-testid="a2hs-tab-ios"
               onClick={() => setTab('ios')}
               className={`rounded-xl px-3 py-2 text-xs font-black transition ${
@@ -106,6 +116,8 @@ export const AddToHomeScreenModal = memo(function AddToHomeScreenModal({
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={tab === 'android'}
               data-testid="a2hs-tab-android"
               onClick={() => setTab('android')}
               className={`rounded-xl px-3 py-2 text-xs font-black transition ${
@@ -124,12 +136,10 @@ export const AddToHomeScreenModal = memo(function AddToHomeScreenModal({
                 </span>
                 <div className="min-w-0 leading-relaxed">
                   <div className="font-black text-[#2b1507]">
-                    {isEn ? 'Open in Safari Browser' : '使用 Safari 浏览器打开本页面'}
+                    {t(locale, 'a2hs_ios_step1_title')}
                   </div>
                   <p className="mt-0.5 text-[11px] text-[#6b4226]">
-                    {isEn
-                      ? 'If you opened this inside WeChat or another in-app browser, tap "Open in Safari" first.'
-                      : '若在微信等 App 内置浏览器打开，请先点击右上角「…」，选择「在默认浏览器 / Safari 中打开」。'}
+                    {t(locale, 'a2hs_ios_step1_desc')}
                   </p>
                 </div>
               </li>
@@ -140,7 +150,7 @@ export const AddToHomeScreenModal = memo(function AddToHomeScreenModal({
                 </span>
                 <div className="min-w-0 leading-relaxed">
                   <div className="flex flex-wrap items-center gap-1.5 font-black text-[#2b1507]">
-                    <span>{isEn ? 'Tap the Share button' : '点击浏览器工具栏的「分享」图标'}</span>
+                    <span>{t(locale, 'a2hs_ios_step2_title')}</span>
                     <span className="inline-flex items-center gap-1 rounded-md border border-[#a87c4f] bg-[#fff8e7] px-1.5 py-0.5 text-[10px] text-[#0369a1]">
                       <svg
                         viewBox="0 0 20 20"
@@ -155,13 +165,11 @@ export const AddToHomeScreenModal = memo(function AddToHomeScreenModal({
                         <path d="M6.5 6.5L10 3l3.5 3.5" />
                         <path d="M4.5 10v6a1.5 1.5 0 0 0 1.5 1.5h8A1.5 1.5 0 0 0 15.5 16v-6" />
                       </svg>
-                      {isEn ? 'Share' : '分享'}
+                      {t(locale, 'a2hs_ios_share_label')}
                     </span>
                   </div>
                   <p className="mt-0.5 text-[11px] text-[#6b4226]">
-                    {isEn
-                      ? 'Located at the bottom bar on iPhone, or top-right toolbar on iPad.'
-                      : 'iPhone 在屏幕正下方工具栏中间，iPad 在右上角地址栏旁边。'}
+                    {t(locale, 'a2hs_ios_step2_desc')}
                   </p>
                 </div>
               </li>
@@ -172,14 +180,10 @@ export const AddToHomeScreenModal = memo(function AddToHomeScreenModal({
                 </span>
                 <div className="min-w-0 leading-relaxed">
                   <div className="font-black text-[#2b1507]">
-                    {isEn
-                      ? 'Tap "Add to Home Screen" → "Add"'
-                      : '向上滑动菜单，点击「添加到主屏幕」→「添加」'}
+                    {t(locale, 'a2hs_ios_step3_title')}
                   </div>
                   <p className="mt-0.5 text-[11px] text-[#6b4226]">
-                    {isEn
-                      ? 'Launch Chef Knight from the new home screen icon to enjoy fullscreen play without Safari bars!'
-                      : '之后直接从手机/iPad 桌面图标启动《地牢大厨》，即可隐藏地址栏、满屏横版畅玩并支持离线打开！'}
+                    {t(locale, 'a2hs_ios_step3_desc')}
                   </p>
                 </div>
               </li>
@@ -192,14 +196,10 @@ export const AddToHomeScreenModal = memo(function AddToHomeScreenModal({
                 </span>
                 <div className="min-w-0 leading-relaxed">
                   <div className="font-black text-[#2b1507]">
-                    {isEn
-                      ? 'Open the browser menu (⋮) in Chrome or Edge'
-                      : '在 Chrome / Edge 浏览器中点击右上角「⋮」菜单'}
+                    {t(locale, 'a2hs_android_step1_title')}
                   </div>
                   <p className="mt-0.5 text-[11px] text-[#6b4226]">
-                    {isEn
-                      ? 'If you see an Install icon in the address bar, you can tap it directly.'
-                      : '如果地址栏已出现安装图标或上方出现“一键添加”按钮，也可以直接点击安装。'}
+                    {t(locale, 'a2hs_android_step1_desc')}
                   </p>
                 </div>
               </li>
@@ -210,14 +210,10 @@ export const AddToHomeScreenModal = memo(function AddToHomeScreenModal({
                 </span>
                 <div className="min-w-0 leading-relaxed">
                   <div className="font-black text-[#2b1507]">
-                    {isEn
-                      ? 'Select "Add to Home screen" or "Install app"'
-                      : '选择「添加到主屏幕」或「安装应用」'}
+                    {t(locale, 'a2hs_android_step2_title')}
                   </div>
                   <p className="mt-0.5 text-[11px] text-[#6b4226]">
-                    {isEn
-                      ? 'Confirm "Install" in the popup dialog.'
-                      : '在弹出的确认框中点击「安装 / 添加」。'}
+                    {t(locale, 'a2hs_android_step2_desc')}
                   </p>
                 </div>
               </li>
@@ -228,14 +224,10 @@ export const AddToHomeScreenModal = memo(function AddToHomeScreenModal({
                 </span>
                 <div className="min-w-0 leading-relaxed">
                   <div className="font-black text-[#2b1507]">
-                    {isEn
-                      ? 'Launch from your Home Screen icon!'
-                      : '从桌面图标启动，自动全屏 + 离线可玩！'}
+                    {t(locale, 'a2hs_android_step3_title')}
                   </div>
                   <p className="mt-0.5 text-[11px] text-[#6b4226]">
-                    {isEn
-                      ? 'Your save progress stays safely stored and updates automatically whenever a new version ships.'
-                      : '存档保留在本地，有新版本发布时依然会自动检测并提示一键升级。'}
+                    {t(locale, 'a2hs_android_step3_desc')}
                   </p>
                 </div>
               </li>

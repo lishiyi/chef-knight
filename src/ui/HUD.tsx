@@ -60,6 +60,7 @@ const selectUtilityControlsState = (cold: ColdGameSnapshot) => ({
 });
 
 const selectToastState = (s: ReadonlyGameSnapshot) => ({
+  locale: s.locale,
   scene: s.scene,
   activeModal: s.activeModal,
   hasSignatureSkills: s.unlockedSignatureSkills.length > 0,
@@ -153,6 +154,7 @@ const AchievementToastBridge = memo(function AchievementToastBridge({
   const state = useEngineShallowSlice(engine, selectToastState, 'any');
   return (
     <AchievementToast
+      locale={state.locale}
       scene={state.scene}
       activeModal={state.activeModal}
       debugOpen={debugOpen}

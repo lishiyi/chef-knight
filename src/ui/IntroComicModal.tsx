@@ -1,23 +1,30 @@
-import { ART_ASSETS } from '@/data';
+import { useRef } from 'react';
+import { ART_ASSETS, type Locale, type TranslationKey, t } from '@/data';
+import { useDialogA11y } from '@/ui/useDialogA11y';
 import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 
 interface IntroComicModalProps {
   readonly open: boolean;
+  readonly locale?: Locale;
   readonly onContinue: () => void;
 }
 
-const INTRO_CAPTIONS = [
-  '1. 家中开饭缺食材',
-  '2. 背上锅铲闯地牢',
-  '3. 哥布林小馆卖料理',
-  '4. 目标：八境团圆宴',
-] as const;
+const INTRO_CAPTION_KEYS: readonly TranslationKey[] = [
+  'intro_panel_1',
+  'intro_panel_2',
+  'intro_panel_3',
+  'intro_panel_4',
+];
 
 /**
  * Hand-drawn 4-panel wordless opening storybook comic (intro_comic.jpg)
  * framed on warm cream parchment paper.
  */
-export function IntroComicModal({ open, onContinue }: IntroComicModalProps) {
+export function IntroComicModal({ open, locale = 'zh', onContinue }: IntroComicModalProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useDialogA11y({ open, containerRef, onClose: onContinue });
+
   useGamepadNavigation({
     enabled: open,
     onConfirm: onContinue,
@@ -31,16 +38,24 @@ export function IntroComicModal({ open, onContinue }: IntroComicModalProps) {
 
   return (
     <div
+      ref={containerRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="intro-comic-modal-title"
+      tabIndex={-1}
       data-testid="intro-comic-modal"
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#140b06]/82 p-2 backdrop-blur-sm sm:p-4"
     >
       <div className="ck-parchment flex max-h-[95dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl sm:max-h-[94dvh] sm:rounded-3xl [@media(max-height:500px)]:max-w-4xl">
         <div className="ck-wood-header flex w-full shrink-0 items-center justify-between gap-2 px-4 py-2 sm:px-6 sm:py-3 [@media(max-height:500px)]:py-1.5">
-          <span className="truncate text-xs font-black tracking-wide text-amber-200 sm:text-sm">
-            📖 冒险序章
+          <span
+            id="intro-comic-modal-title"
+            className="truncate text-xs font-black tracking-wide text-amber-200 sm:text-sm"
+          >
+            {t(locale, 'intro_badge')}
           </span>
           <span className="truncate text-[10px] text-amber-100/80 sm:text-xs">
-            为了家人的丰盛晚餐！
+            {t(locale, 'intro_title')}
           </span>
         </div>
 
@@ -56,12 +71,12 @@ export function IntroComicModal({ open, onContinue }: IntroComicModalProps) {
 
           <div className="flex flex-col gap-2.5 [@media(max-height:500px)]:w-48 [@media(max-height:500px)]:shrink-0 [@media(max-height:500px)]:justify-between">
             <div className="grid w-full grid-cols-4 gap-1.5 sm:gap-2 [@media(max-height:500px)]:grid-cols-1 [@media(max-height:500px)]:gap-1.5">
-              {INTRO_CAPTIONS.map((cap) => (
+              {INTRO_CAPTION_KEYS.map((key) => (
                 <div
-                  key={cap}
+                  key={key}
                   className="rounded-lg border border-[#a87c4f]/60 bg-[#fff9ec] px-1.5 py-1 text-center text-[10px] leading-tight font-bold text-[#4a2b14] sm:px-2 sm:text-[11px] [@media(max-height:500px)]:px-2.5 [@media(max-height:500px)]:py-1.5 [@media(max-height:500px)]:text-left"
                 >
-                  {cap}
+                  {t(locale, key)}
                 </div>
               ))}
             </div>
@@ -73,7 +88,7 @@ export function IntroComicModal({ open, onContinue }: IntroComicModalProps) {
                 onClick={onContinue}
                 className="ck-gold-btn rounded-xl px-6 py-2 text-xs font-black sm:px-7 sm:py-2.5 sm:text-sm [@media(max-height:500px)]:w-full [@media(max-height:500px)]:px-3 [@media(max-height:500px)]:py-2"
               >
-                🍳 拿起锅铲，开始营业！
+                {t(locale, 'intro_start_btn')}
               </button>
             </div>
           </div>

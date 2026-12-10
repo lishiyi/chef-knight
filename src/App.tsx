@@ -1,6 +1,6 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CANVAS_HEIGHT, CANVAS_WIDTH } from '@/config/constants';
-import type { BiomeId, ControlMode, DungeonDifficulty } from '@/data';
+import { type BiomeId, type ControlMode, type DungeonDifficulty, t } from '@/data';
 import { isDebugModeEnabled } from '@/debug/debugGate';
 import {
   type ColdGameSnapshot,
@@ -196,7 +196,21 @@ const ResultScreenSlot = memo(function ResultScreenSlot({
   );
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center bg-[#140b06]/60 p-4 backdrop-blur-xs">
-      <Suspense fallback={null}>
+      <Suspense
+        fallback={
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex items-center gap-2 rounded-full border-2 border-[#b47b33]/80 bg-[#2b180c]/95 px-4 py-2 text-xs font-black text-amber-100 shadow-lg"
+          >
+            <span
+              aria-hidden="true"
+              className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-amber-200/35 border-t-amber-300"
+            />
+            <span>{t(snapshot.locale, 'modal_loading')}</span>
+          </div>
+        }
+      >
         <ResultScreen
           snapshot={snapshot}
           isTouchDevice={isTouchDevice}

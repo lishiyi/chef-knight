@@ -8,11 +8,14 @@ import {
   getCriticPermanentPriceBonus,
   getCurrencySpriteUrl,
   getDishSpriteUrl,
+  type Locale,
+  t,
 } from '@/data';
 import type { GourmetCriticSnapshot } from '@/game/core';
 
 export interface GourmetCriticCardProps {
   readonly critic: GourmetCriticSnapshot;
+  readonly locale: Locale;
   readonly variant: 'desktop' | 'mobile';
   readonly onDismiss?: () => void;
   readonly onClose?: () => void;
@@ -26,6 +29,7 @@ export interface GourmetCriticCardProps {
  */
 export const GourmetCriticCard = memo(function GourmetCriticCard({
   critic,
+  locale,
   variant,
   onDismiss,
   onClose,
@@ -55,7 +59,7 @@ export const GourmetCriticCard = memo(function GourmetCriticCard({
           >
             <img
               src={CORE_SPRITES.npcGourmetCritic}
-              alt="美食评论家"
+              alt={t(locale, 'critic_title')}
               className="h-full w-full object-contain"
             />
           </div>
@@ -65,13 +69,15 @@ export const GourmetCriticCard = memo(function GourmetCriticCard({
                 isMobile ? 'text-[11px]' : 'text-[13px]'
               }`}
             >
-              🎩 美食评论家
+              {t(locale, 'critic_title')}
             </div>
             <div
               data-testid="gourmet-critic-days"
               className={`font-bold text-[#9a3412] ${isMobile ? 'text-[9.5px]' : 'text-[11px]'}`}
             >
-              {critic.daysRemaining <= 1 ? '今日最后 1 天' : `候场剩余 ${critic.daysRemaining} 天`}
+              {critic.daysRemaining <= 1
+                ? t(locale, 'critic_last_day')
+                : t(locale, 'critic_days_left', { days: critic.daysRemaining })}
             </div>
           </div>
         </div>
@@ -84,12 +90,12 @@ export const GourmetCriticCard = memo(function GourmetCriticCard({
                 onClose?.();
                 onDismiss();
               }}
-              title={`礼貌暂辞（无惩罚，${CRITIC_COOLDOWN_DAYS} 个营业日后再来）`}
+              title={t(locale, 'critic_dismiss_title', { days: CRITIC_COOLDOWN_DAYS })}
               className={`rounded-md border border-[#92400e]/35 bg-[#78350f]/10 font-bold text-[#78350f] hover:bg-[#78350f]/20 ${
                 isMobile ? 'px-1.5 py-0.5 text-[9.5px]' : 'px-2 py-0.5 text-[11px]'
               }`}
             >
-              暂辞
+              {t(locale, 'critic_dismiss_btn')}
             </button>
           )}
           {isMobile && onClose && (
@@ -97,7 +103,7 @@ export const GourmetCriticCard = memo(function GourmetCriticCard({
               type="button"
               onClick={onClose}
               className="flex h-5 w-5 items-center justify-center rounded-md border border-[#92400e]/40 bg-[#451a03]/85 text-[11px] font-black text-amber-100"
-              aria-label="收起特单"
+              aria-label={t(locale, 'critic_collapse_aria')}
             >
               ×
             </button>
@@ -152,7 +158,7 @@ export const GourmetCriticCard = memo(function GourmetCriticCard({
                   isMobile ? 'px-1.5 py-0.5 text-[9.5px]' : 'px-2 py-1 text-[11px]'
                 }`}
               >
-                ✓ 完成
+                {t(locale, 'critic_done')}
               </span>
             ) : item.canCookNow ? (
               <button
@@ -166,7 +172,7 @@ export const GourmetCriticCard = memo(function GourmetCriticCard({
                   isMobile ? 'px-1.5 py-0.5 text-[9.5px]' : 'px-2 py-1 text-[11px]'
                 }`}
               >
-                去烹饪
+                {t(locale, 'critic_go_cook')}
               </button>
             ) : (
               <button
@@ -180,7 +186,7 @@ export const GourmetCriticCard = memo(function GourmetCriticCard({
                   isMobile ? 'px-1.5 py-0.5 text-[9.5px]' : 'px-2 py-1 text-[11px]'
                 }`}
               >
-                去寻材
+                {t(locale, 'critic_go_forage')}
               </button>
             )}
           </div>
@@ -194,14 +200,14 @@ export const GourmetCriticCard = memo(function GourmetCriticCard({
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-1">
-            <span>满星赏</span>
+            <span>{t(locale, 'critic_reward_label')}</span>
             <span className="inline-flex items-center gap-0.5 font-mono text-[#9a3412]">
               <span>
                 🪙+{formatNumber(critic.rewardPreview.gold)} · 🌶️+{critic.rewardPreview.spiceBags} ·
               </span>
               <img
                 src={getCurrencySpriteUrl('greenGems')}
-                alt="绿宝石"
+                alt={t(locale, 'critic_green_gem_alt')}
                 className={isMobile ? 'h-3 w-3 object-contain' : 'h-3.5 w-3.5 object-contain'}
               />
               <span>+{critic.rewardPreview.greenGems}</span>
@@ -213,12 +219,12 @@ export const GourmetCriticCard = memo(function GourmetCriticCard({
             }`}
           >
             <span>
-              ⭐ {critic.rewardPreview.reputationDishes}碗 +
+              {t(locale, 'critic_reputation_reward', {
+                count: critic.rewardPreview.reputationDishes,
+              })}
               {Math.round(critic.rewardPreview.reputationTipBonus * 100)}%
             </span>
-            <span>
-              🏅 永久+{permBonusPct}%/{permCapPct}%
-            </span>
+            <span>{t(locale, 'critic_perm_reward', { pct: permBonusPct, cap: permCapPct })}</span>
           </div>
         </div>
       )}

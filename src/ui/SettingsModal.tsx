@@ -8,6 +8,7 @@ import {
   triggerGamepadRumble,
 } from '@/game/core';
 import type { UpdateCheckStatus } from '@/ui/useAppUpdateCheck';
+import { useDialogA11y } from '@/ui/useDialogA11y';
 import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 
 interface SettingsModalProps {
@@ -83,6 +84,13 @@ export const SettingsModal = memo(function SettingsModal({
 
   const locale: Locale = snapshot.locale;
   const s = snapshot.settings;
+
+  useDialogA11y({
+    open,
+    containerRef,
+    onClose,
+    escapeDisabled: rebindingAction !== null,
+  });
 
   useGamepadNavigation({
     enabled: open && !rebindingAction,
@@ -162,12 +170,18 @@ export const SettingsModal = memo(function SettingsModal({
   return (
     <div
       ref={containerRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="settings-modal-title"
+      tabIndex={-1}
       data-testid="settings-modal"
       className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/70 p-4 backdrop-blur-xs"
     >
       <div className="ck-parchment flex max-h-[92dvh] w-full max-w-2xl flex-col rounded-3xl p-4 sm:p-5">
         <div className="flex items-center justify-between gap-3 border-b-2 border-[#c8a878] pb-3">
-          <h2 className="text-lg font-black text-[#2b1507]">⚙️ {t(locale, 'settings_title')}</h2>
+          <h2 id="settings-modal-title" className="text-lg font-black text-[#2b1507]">
+            ⚙️ {t(locale, 'settings_title')}
+          </h2>
           <button
             type="button"
             data-testid="settings-close-btn"
@@ -188,6 +202,7 @@ export const SettingsModal = memo(function SettingsModal({
                   <button
                     key={lang}
                     type="button"
+                    aria-pressed={locale === lang}
                     data-testid={`settings-lang-${lang}`}
                     onClick={() => onUpdateSettings({ locale: lang })}
                     className={`rounded-xl px-3 py-1 font-bold ${
@@ -352,6 +367,7 @@ export const SettingsModal = memo(function SettingsModal({
                     <button
                       key={preset}
                       type="button"
+                      aria-pressed={s.graphicsQuality === preset}
                       data-testid={`settings-quality-${preset}`}
                       onClick={() => onUpdateSettings({ graphicsQuality: preset })}
                       className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
@@ -545,6 +561,7 @@ export const SettingsModal = memo(function SettingsModal({
             {isTouchDevice && (
               <button
                 type="button"
+                aria-expanded={showKeyboardSection}
                 data-testid="settings-toggle-kb-btn"
                 onClick={() => setShowKeyboardSection((prev) => !prev)}
                 className="ck-wood-btn w-full rounded-xl px-3 py-1.5 text-[11px] font-bold"
@@ -566,6 +583,7 @@ export const SettingsModal = memo(function SettingsModal({
                       <button
                         key={item.mode}
                         type="button"
+                        aria-pressed={s.controlMode === item.mode}
                         onClick={() => onUpdateSettings({ controlMode: item.mode })}
                         className={`rounded-lg px-2.5 py-1 font-bold ${
                           s.controlMode === item.mode ? 'ck-gold-btn' : 'ck-wood-btn'

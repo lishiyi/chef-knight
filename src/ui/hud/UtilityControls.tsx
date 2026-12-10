@@ -1,25 +1,29 @@
 import { memo } from 'react';
-import { ACHIEVEMENTS, type ControlMode, type Locale, t } from '@/data';
+import { ACHIEVEMENTS, type ControlMode, type Locale, type TranslationKey, t } from '@/data';
 import { HudFullscreenIcon, HudSettingsIcon, HudTrophyIcon } from './HudIcons';
 
 const CONTROL_MODE_CYCLE: Record<
   ControlMode,
-  { readonly label: string; readonly next: ControlMode; readonly title: string }
+  {
+    readonly labelKey: TranslationKey;
+    readonly next: ControlMode;
+    readonly titleKey: TranslationKey;
+  }
 > = {
   wasd_mouse: {
-    label: '键鼠',
+    labelKey: 'utility_ctrl_kb_mouse_label',
     next: 'mouse_only',
-    title: '当前：WASD 移动 + 鼠标瞄准（点击切换纯鼠标）',
+    titleKey: 'utility_ctrl_kb_mouse_title',
   },
   mouse_only: {
-    label: '纯鼠',
+    labelKey: 'utility_ctrl_mouse_only_label',
     next: 'keyboard_only',
-    title: '当前：纯鼠标跟随移动（点击切换纯键盘）',
+    titleKey: 'utility_ctrl_mouse_only_title',
   },
   keyboard_only: {
-    label: '纯键',
+    labelKey: 'utility_ctrl_kb_only_label',
     next: 'wasd_mouse',
-    title: '当前：纯键盘移动与自动转向 + Space/J 攻击（点击切换键鼠）',
+    titleKey: 'utility_ctrl_kb_only_title',
   },
 };
 
@@ -116,11 +120,12 @@ export const UtilityControls = memo(function UtilityControls({
       {canFullscreen && onToggleFullscreen && (
         <button
           type="button"
+          aria-pressed={isFullscreen}
           data-testid="hud-fullscreen-btn"
           onClick={onToggleFullscreen}
           className={`ck-wood-btn shrink-0 rounded-xl font-bold ${iconSquareCls}`}
           title={isFullscreen ? t(locale, 'hud_exit_fullscreen') : t(locale, 'hud_fullscreen')}
-          aria-label={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+          aria-label={isFullscreen ? t(locale, 'hud_exit_fullscreen') : t(locale, 'hud_fullscreen')}
         >
           <HudFullscreenIcon
             isFullscreen={isFullscreen}
@@ -135,28 +140,30 @@ export const UtilityControls = memo(function UtilityControls({
           data-testid="hud-control-mode-btn"
           onClick={() => onSetControlMode(modeInfo.next)}
           className={`ck-wood-btn shrink-0 whitespace-nowrap rounded-xl font-bold ${btnPad}`}
-          title={modeInfo.title}
+          title={t(locale, modeInfo.titleKey)}
         >
-          {modeInfo.label}
+          {t(locale, modeInfo.labelKey)}
         </button>
       )}
 
       {!isCompactLandscape && (
         <button
           type="button"
+          aria-pressed={bgmEnabled && !muted}
           data-testid="hud-bgm-btn"
           onClick={onToggleBgm}
           className={`shrink-0 whitespace-nowrap rounded-xl font-black ${btnPad} ${
             bgmEnabled && !muted ? 'ck-gold-btn' : 'ck-wood-btn opacity-65 line-through'
           }`}
-          title="背景音乐"
+          title={t(locale, 'utility_bgm_title')}
         >
-          音乐
+          {t(locale, 'utility_bgm_label')}
         </button>
       )}
 
       <button
         type="button"
+        aria-pressed={muted}
         data-testid="hud-mute-btn"
         data-muted={muted ? 'true' : 'false'}
         onClick={onToggleMuted}
@@ -164,7 +171,7 @@ export const UtilityControls = memo(function UtilityControls({
           muted ? 'ck-crimson-btn' : 'ck-wood-btn'
         }`}
         title={t(locale, 'settings_mute')}
-        aria-label={muted ? 'Unmute' : 'Mute'}
+        aria-label={t(locale, 'settings_mute')}
       >
         {muted ? (
           <svg
@@ -202,7 +209,7 @@ export const UtilityControls = memo(function UtilityControls({
           data-testid="hud-debug-btn"
           onClick={onToggleDebug}
           className={`ck-wood-btn shrink-0 rounded-xl font-mono font-bold ${btnPad}`}
-          title="调试面板 (` / F2)"
+          title={t(locale, 'utility_debug_title')}
         >
           F2
         </button>

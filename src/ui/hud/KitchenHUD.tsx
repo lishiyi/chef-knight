@@ -8,8 +8,10 @@ import {
   getCriticPermanentPriceBonus,
   getCurrencySpriteUrl,
   getDishSpriteUrl,
+  pickLocaleText,
   QUEST_TEMPLATES_BY_ID,
   RECIPES_BY_ID,
+  type TranslationKey,
   t,
 } from '@/data';
 import {
@@ -23,15 +25,15 @@ import { InventoryBar } from '../InventoryBar';
 import { GourmetCriticCard } from './GourmetCriticCard';
 import { HudLanternIcon, HudSwordsIcon } from './HudIcons';
 
-const COMPACT_BIOME_NAMES: Record<BiomeId, string> = {
-  fungal_foyer: '菌菇',
-  seafood_sewers: '下水道',
-  juicy_jungle: '丛林',
-  candy_caverns: '糖果',
-  sizzling_volcano: '熔炉',
-  frostbite_freezer: '冰窖',
-  amber_honey_cellar: '酒窖',
-  starlight_royal_kitchen: '星殿',
+const COMPACT_BIOME_NAME_KEYS: Record<BiomeId, TranslationKey> = {
+  fungal_foyer: 'biome_short_fungal_foyer',
+  seafood_sewers: 'biome_short_seafood_sewers',
+  juicy_jungle: 'biome_short_juicy_jungle',
+  candy_caverns: 'biome_short_candy_caverns',
+  sizzling_volcano: 'biome_short_sizzling_volcano',
+  frostbite_freezer: 'biome_short_frostbite_freezer',
+  amber_honey_cellar: 'biome_short_amber_honey_cellar',
+  starlight_royal_kitchen: 'biome_short_starlight_royal_kitchen',
 };
 
 export interface KitchenHUDProps {
@@ -118,7 +120,7 @@ const KitchenRushBadge = memo(function KitchenRushBadge({
       }`}
     >
       <div className="flex items-center justify-between gap-1.5">
-        <span>🔥 旺火 {remainingCeilSec}s</span>
+        <span>{t(locale, 'kitchen_rush_badge', { sec: remainingCeilSec })}</span>
         <span className="text-[10px] text-amber-100/90">×2</span>
       </div>
       <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-black/35">
@@ -213,7 +215,7 @@ export const KitchenHUD = memo(function KitchenHUD({
               className={`ck-hud-quest-board relative flex shrink-0 items-center justify-center overflow-hidden rounded-lg whitespace-nowrap ${
                 isCompactLandscape ? 'w-full px-3 py-0.5' : 'w-fit rounded-xl px-6 py-1.5'
               }`}
-              title="每进入一次地牢探险，营业天数 +1"
+              title={t(locale, 'kitchen_business_day_title')}
             >
               <span
                 aria-hidden="true"
@@ -235,10 +237,7 @@ export const KitchenHUD = memo(function KitchenHUD({
                 <HudLanternIcon
                   className={isCompactLandscape ? 'h-3.5 w-3.5 shrink-0' : 'h-4.5 w-4.5 shrink-0'}
                 />
-                <span>
-                  营业第{' '}
-                  <span className="font-mono text-[#b45309] tabular-nums">{businessDay}</span> 天
-                </span>
+                <span>{t(locale, 'kitchen_business_day_label', { day: businessDay })}</span>
               </span>
             </div>
           )}
@@ -256,7 +255,7 @@ export const KitchenHUD = memo(function KitchenHUD({
               className={`ck-currency-plaque flex min-w-0 items-center ${
                 isCompactLandscape ? 'gap-0.5 rounded-lg p-0.5' : 'w-fit gap-2 rounded-xl p-1.5'
               }`}
-              title={`金币：${gold}`}
+              title={t(locale, 'kitchen_gold_title', { amount: gold })}
             >
               <div
                 className={`flex shrink-0 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-[18px] w-[18px]' : 'h-8 w-8 rounded-md'}`}
@@ -285,7 +284,7 @@ export const KitchenHUD = memo(function KitchenHUD({
               className={`ck-currency-plaque flex min-w-0 items-center ${
                 isCompactLandscape ? 'gap-0.5 rounded-lg p-0.5' : 'w-fit gap-2 rounded-xl p-1.5'
               }`}
-              title={`绿宝石：${greenGems}`}
+              title={t(locale, 'kitchen_green_gems_title', { amount: greenGems })}
             >
               <div
                 className={`flex shrink-0 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-[18px] w-[18px]' : 'h-8 w-8 rounded-md'}`}
@@ -314,7 +313,7 @@ export const KitchenHUD = memo(function KitchenHUD({
               className={`ck-currency-plaque flex min-w-0 items-center ${
                 isCompactLandscape ? 'gap-0.5 rounded-lg p-0.5' : 'w-fit gap-2 rounded-xl p-1.5'
               }`}
-              title={`红宝石：${redGems}`}
+              title={t(locale, 'kitchen_red_gems_title', { amount: redGems })}
             >
               <div
                 className={`flex shrink-0 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-[18px] w-[18px]' : 'h-8 w-8 rounded-md'}`}
@@ -344,7 +343,7 @@ export const KitchenHUD = memo(function KitchenHUD({
                 className={`ck-currency-plaque flex min-w-0 items-center ${
                   isCompactLandscape ? 'gap-0.5 rounded-lg p-0.5' : 'w-fit gap-2 rounded-xl p-1.5'
                 }`}
-                title={`紫色香料袋：${seasoningBags}（在秘制调味台撒料使料理售价 ×2）`}
+                title={t(locale, 'kitchen_seasoning_title', { amount: seasoningBags })}
               >
                 <div
                   className={`flex shrink-0 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-[18px] w-[18px]' : 'h-8 w-8 rounded-md'}`}
@@ -377,8 +376,8 @@ export const KitchenHUD = memo(function KitchenHUD({
                 }`}
                 title={
                   rushUnlocked
-                    ? `${t(locale, 'ember_charcoal_name')}：${emberCharcoal}（${t(locale, 'rush_ignite_btn')}/${t(locale, 'rush_stoke_btn')} +${fmtCharcoalSec}s）`
-                    : `${t(locale, 'ember_charcoal_name')}：${emberCharcoal}（${t(locale, 'rush_locked_hint')}）`
+                    ? `${t(locale, 'ember_charcoal_name')}: ${emberCharcoal} (${t(locale, 'rush_ignite_btn')}/${t(locale, 'rush_stoke_btn')} +${fmtCharcoalSec}s)`
+                    : `${t(locale, 'ember_charcoal_name')}: ${emberCharcoal} (${t(locale, 'rush_locked_hint')})`
                 }
               >
                 <div
@@ -416,12 +415,12 @@ export const KitchenHUD = memo(function KitchenHUD({
           {scene === 'kitchen' && pressureLidActive && (
             <span
               data-testid="hud-pressure-lid-badge"
-              title="高压焖煮盖蓄热生效中：库存充裕（≥5份）时额外加速大锅烹煮"
+              title={t(locale, 'kitchen_pressure_lid_title')}
               className={`self-start rounded-xl border border-sky-400/75 bg-sky-900/85 font-bold text-sky-100 shadow-sm ${
                 isCompactLandscape ? 'rounded-lg px-1.5 py-0.5 text-[9.5px]' : 'px-3 py-1 text-sm'
               }`}
             >
-              💨 高压蓄热
+              {t(locale, 'kitchen_pressure_lid_badge')}
             </span>
           )}
 
@@ -435,7 +434,9 @@ export const KitchenHUD = memo(function KitchenHUD({
                   : 'rounded-xl px-3 py-1 text-xs'
               }`}
             >
-              🎮 {getGamepadGlyphs(gamepadLayout).badgeLabel} 手柄已连接
+              {t(locale, 'kitchen_gamepad_connected', {
+                badge: getGamepadGlyphs(gamepadLayout).badgeLabel,
+              })}
             </span>
           )}
         </div>
@@ -466,7 +467,7 @@ export const KitchenHUD = memo(function KitchenHUD({
                     isCompactLandscape ? 'h-4 w-4' : 'h-5 w-5'
                   }`}
                 />
-                <span>技能树</span>
+                <span>{t(locale, 'hud_skill_tree')}</span>
                 {lastInputKind === 'gamepad' && (
                   <kbd className="rounded bg-[#3b1f0d]/85 px-1 text-[9px] font-black text-amber-200">
                     {getGamepadGlyphs(gamepadLayout).tertiary}
@@ -478,7 +479,9 @@ export const KitchenHUD = memo(function KitchenHUD({
                     className={`inline-flex animate-pulse items-center justify-center rounded-full border border-[#4c0519] bg-rose-600 px-1 font-mono font-black text-white ${
                       isCompactLandscape ? 'h-4 min-w-4 text-[10px]' : 'h-5 min-w-5 text-xs'
                     }`}
-                    title={`当前有 ${affordableSkillCount} 项技能可升级`}
+                    title={t(locale, 'kitchen_affordable_skills_title', {
+                      count: affordableSkillCount,
+                    })}
                   >
                     {affordableSkillCount}
                   </span>
@@ -488,7 +491,11 @@ export const KitchenHUD = memo(function KitchenHUD({
                 type="button"
                 data-testid="hud-biomes-btn"
                 onClick={onOpenBiomes}
-                title={activeBiome?.nameZh ?? '下地牢'}
+                title={
+                  activeBiome
+                    ? pickLocaleText(locale, activeBiome.nameZh, activeBiome.name)
+                    : t(locale, 'kitchen_dungeon_default')
+                }
                 className={`ck-emerald-btn flex shrink-0 items-center whitespace-nowrap rounded-xl font-black shadow-md ${
                   isCompactLandscape ? `gap-1 ${compactTopBtnPad}` : 'h-10 gap-1.5 px-3.5 text-sm'
                 }`}
@@ -498,8 +505,12 @@ export const KitchenHUD = memo(function KitchenHUD({
                 />
                 <span>
                   {isCompactLandscape
-                    ? (COMPACT_BIOME_NAMES[selectedBiomeId] ?? '地牢')
-                    : (activeBiome?.nameZh ?? '下地牢')}
+                    ? COMPACT_BIOME_NAME_KEYS[selectedBiomeId]
+                      ? t(locale, COMPACT_BIOME_NAME_KEYS[selectedBiomeId])
+                      : t(locale, 'kitchen_dungeon_short')
+                    : activeBiome
+                      ? pickLocaleText(locale, activeBiome.nameZh, activeBiome.name)
+                      : t(locale, 'kitchen_dungeon_default')}
                 </span>
               </button>
               <button
@@ -526,7 +537,9 @@ export const KitchenHUD = memo(function KitchenHUD({
                   />
                 </span>
                 <span>
-                  {!isCompactLandscape && hasAlternativeCookableRecipe ? '可切菜谱' : '菜谱'}
+                  {!isCompactLandscape && hasAlternativeCookableRecipe
+                    ? t(locale, 'kitchen_recipes_alt_ready')
+                    : t(locale, 'kitchen_recipes_short')}
                 </span>
                 {lastInputKind === 'gamepad' && (
                   <kbd className="rounded bg-[#3b1f0d]/85 px-1 text-[9px] font-black text-amber-200">
@@ -538,7 +551,10 @@ export const KitchenHUD = memo(function KitchenHUD({
                 type="button"
                 data-testid="hud-trophy-cabinet-btn"
                 onClick={onOpenTrophyCabinet}
-                title={`奇珍展示柜（已收集 ${trophyBonuses.collectedCount}/${trophyBonuses.totalCount}）`}
+                title={t(locale, 'kitchen_cabinet_title', {
+                  collected: trophyBonuses.collectedCount,
+                  total: trophyBonuses.totalCount,
+                })}
                 className={`ck-wood-btn flex shrink-0 items-center whitespace-nowrap rounded-xl font-black shadow-md ${
                   isCompactLandscape ? `gap-1 ${compactTopBtnPad}` : 'h-10 gap-1.5 px-3 text-sm'
                 }`}
@@ -558,7 +574,7 @@ export const KitchenHUD = memo(function KitchenHUD({
                     }
                   />
                 </span>
-                <span>展示柜</span>
+                <span>{t(locale, 'kitchen_cabinet_short')}</span>
               </button>
               {showReunionFeastBtn &&
                 (() => {
@@ -566,10 +582,10 @@ export const KitchenHUD = memo(function KitchenHUD({
                   const missingList = feast.requirements
                     .filter((r) => r.owned < r.required)
                     .map((r) => r.ingredientNameZh)
-                    .join('、');
+                    .join(locale === 'en' ? ', ' : '、');
                   const titleText = feast.canHost
-                    ? '全区奇珍食材齐备！点击消耗各区奇珍食材各 1 份，烹制终极团圆宴'
-                    : `集齐各区奇珍食材各 1 份即可烹制终极团圆宴（还缺：${missingList}）`;
+                    ? t(locale, 'kitchen_feast_ready_title')
+                    : t(locale, 'kitchen_feast_missing_title', { missing: missingList });
                   return (
                     <button
                       type="button"
@@ -586,11 +602,14 @@ export const KitchenHUD = memo(function KitchenHUD({
                       <span>
                         {isCompactLandscape
                           ? feast.canHost
-                            ? '团圆'
+                            ? t(locale, 'kitchen_feast_short')
                             : `${feast.readyCount}/${feast.totalCount}`
                           : feast.canHost
-                            ? '烹制终极团圆宴'
-                            : `团圆宴 ${feast.readyCount}/${feast.totalCount}`}
+                            ? t(locale, 'kitchen_feast_host_btn')
+                            : t(locale, 'kitchen_feast_progress_btn', {
+                                ready: feast.readyCount,
+                                total: feast.totalCount,
+                              })}
                       </span>
                     </button>
                   );
@@ -626,7 +645,7 @@ export const KitchenHUD = memo(function KitchenHUD({
               className={`ck-hud-quest-board relative shrink-0 overflow-hidden rounded-2xl text-left transition hover:brightness-105 active:translate-y-0.5 ${
                 isCompactLandscape ? 'w-40' : 'w-68'
               }`}
-              title="点击查看并领取全部委托任务"
+              title={t(locale, 'kitchen_quests_board_title')}
             >
               {/* Carved Wooden Header Strip with 3D Brass Rivets */}
               <div
@@ -654,7 +673,9 @@ export const KitchenHUD = memo(function KitchenHUD({
                       isCompactLandscape ? 'text-[10.5px]' : 'text-sm tracking-widest'
                     }`}
                   >
-                    {isCompactLandscape ? '委托' : '委托任务'}
+                    {isCompactLandscape
+                      ? t(locale, 'kitchen_quests_short')
+                      : t(locale, 'hud_quests')}
                   </span>
                   {claimableQuestCount > 0 && (
                     <span
@@ -687,10 +708,11 @@ export const KitchenHUD = memo(function KitchenHUD({
                   isCompactLandscape ? (
                     <div className="space-y-1">
                       <div className="line-clamp-1 text-[11px] leading-tight font-bold text-[#3b200c]">
-                        {featuredTpl.titleTemplateZh.replace(
-                          '{target}',
-                          String(featuredQuest.target),
-                        )}
+                        {pickLocaleText(
+                          locale,
+                          featuredTpl.titleTemplateZh,
+                          featuredTpl.titleTemplateEn,
+                        ).replace('{target}', String(featuredQuest.target))}
                       </div>
                       <div className="flex items-center gap-1.5">
                         <div className="h-2 flex-1 overflow-hidden rounded-full border border-[#3b2314] bg-[#cbb286] shadow-inner">
@@ -711,10 +733,11 @@ export const KitchenHUD = memo(function KitchenHUD({
                   ) : (
                     <div className="space-y-1.5">
                       <div className="line-clamp-1 text-[13px] font-bold text-[#3b200c]">
-                        {featuredTpl.titleTemplateZh.replace(
-                          '{target}',
-                          String(featuredQuest.target),
-                        )}
+                        {pickLocaleText(
+                          locale,
+                          featuredTpl.titleTemplateZh,
+                          featuredTpl.titleTemplateEn,
+                        ).replace('{target}', String(featuredQuest.target))}
                       </div>
                       <div className="flex items-center justify-between font-mono text-xs font-black text-[#6b4226]">
                         <span>
@@ -747,7 +770,7 @@ export const KitchenHUD = memo(function KitchenHUD({
                       isCompactLandscape ? 'text-[11px]' : 'text-xs'
                     }`}
                   >
-                    点击打开委托板
+                    {t(locale, 'kitchen_quests_click_hint')}
                   </div>
                 )}
               </div>
@@ -756,6 +779,7 @@ export const KitchenHUD = memo(function KitchenHUD({
             {(() => {
               const featDef = featuredRecipeId ? RECIPES_BY_ID.get(featuredRecipeId) : null;
               if (!featDef) return null;
+              const featName = pickLocaleText(locale, featDef.nameZh, featDef.name);
               return (
                 <button
                   type="button"
@@ -764,7 +788,7 @@ export const KitchenHUD = memo(function KitchenHUD({
                   className={`ck-hud-featured-plaque relative z-10 flex items-center rounded-xl text-left transition hover:brightness-105 active:translate-y-0.5 ${
                     isCompactLandscape ? 'w-40 gap-1.5 px-1.5 py-1' : 'w-68 gap-2.5 px-3 py-2'
                   }`}
-                  title={`今日热门料理：售卖「${featDef.nameZh}」立享 ×1.5 金币`}
+                  title={t(locale, 'kitchen_featured_dish_title', { dish: featName })}
                 >
                   <div
                     className={`flex shrink-0 items-center justify-center rounded-lg border border-[#c2410c]/70 bg-[#fffaf0] shadow-inner ${
@@ -773,7 +797,7 @@ export const KitchenHUD = memo(function KitchenHUD({
                   >
                     <img
                       src={getDishSpriteUrl(featDef.id)}
-                      alt={featDef.nameZh}
+                      alt={featName}
                       className="h-full w-full object-contain"
                     />
                   </div>
@@ -783,14 +807,14 @@ export const KitchenHUD = memo(function KitchenHUD({
                         isCompactLandscape ? 'text-[9.5px]' : 'text-xs'
                       }`}
                     >
-                      👑 今日热门 ×1.5
+                      {t(locale, 'kitchen_featured_dish_badge')}
                     </div>
                     <div
                       className={`truncate leading-tight font-black text-[#2b1507] ${
                         isCompactLandscape ? 'text-[11px]' : 'text-sm'
                       }`}
                     >
-                      {featDef.nameZh}
+                      {featName}
                     </div>
                   </div>
                 </button>
@@ -805,13 +829,15 @@ export const KitchenHUD = memo(function KitchenHUD({
                   isCompactLandscape ? 'w-40 px-2 py-0.5 text-[10px]' : 'w-68 px-3 py-2 text-[13px]'
                 }`}
               >
-                <span className="truncate font-black">⭐ 三星口碑 +30%</span>
+                <span className="truncate font-black">{t(locale, 'kitchen_reputation_badge')}</span>
                 <span
                   className={`shrink-0 rounded-full bg-amber-300/20 font-mono font-black text-amber-200 ${
                     isCompactLandscape ? 'px-1.5 py-px text-[10px]' : 'px-2 py-0.5 text-xs'
                   }`}
                 >
-                  余 {gourmetCritic.reputationDishesRemaining} 碗
+                  {t(locale, 'kitchen_reputation_remaining', {
+                    count: gourmetCritic.reputationDishesRemaining,
+                  })}
                 </span>
               </div>
             )}
@@ -826,14 +852,20 @@ export const KitchenHUD = memo(function KitchenHUD({
                 return (
                   <div
                     data-testid="hud-critic-permanent-pill"
-                    title={`美食评论家永久加成：已完成 ${gourmetCritic.reviewsCompleted} 次满星评鉴，全菜售价永久 +${permBonusPct}%（上限 +${permCapPct}%）`}
+                    title={t(locale, 'kitchen_critic_perm_title', {
+                      count: gourmetCritic.reviewsCompleted,
+                      pct: permBonusPct,
+                      cap: permCapPct,
+                    })}
                     className={`relative z-10 flex items-center justify-between gap-1.5 rounded-xl border border-amber-500/75 bg-gradient-to-r from-[#451a03]/92 via-[#78350f]/92 to-[#451a03]/92 text-amber-100 shadow-md ${
                       isCompactLandscape
                         ? 'w-40 px-2 py-0.5 text-[10px]'
                         : 'w-68 px-3 py-2 text-[13px]'
                     }`}
                   >
-                    <span className="truncate font-black">🏅 评鉴永久售价</span>
+                    <span className="truncate font-black">
+                      {t(locale, 'kitchen_critic_perm_badge')}
+                    </span>
                     <span
                       className={`shrink-0 rounded-full bg-amber-300/20 font-mono font-black text-amber-200 tabular-nums ${
                         isCompactLandscape ? 'px-1.5 py-px text-[10px]' : 'px-2 py-0.5 text-xs'
@@ -849,6 +881,7 @@ export const KitchenHUD = memo(function KitchenHUD({
             {gourmetCritic.active && !isCompactLandscape && (
               <GourmetCriticCard
                 critic={gourmetCritic}
+                locale={locale}
                 variant="desktop"
                 onDismiss={onDismissCritic}
                 onSelectRecipe={onSelectRecipeFromCritic}
@@ -879,6 +912,7 @@ export const KitchenHUD = memo(function KitchenHUD({
                 return (
                   <button
                     type="button"
+                    aria-pressed={criticDrawerOpen}
                     data-testid="gourmet-critic-mobile-toggle"
                     onClick={() => setCriticDrawerOpen((v) => !v)}
                     className="pointer-events-auto flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-2 border-[#d97706] bg-gradient-to-r from-[#7c2d12]/95 via-[#9a3412]/95 to-[#7c2d12]/95 px-2.5 text-left text-[11px] font-black text-amber-100 shadow-md backdrop-blur-xs"
@@ -888,9 +922,13 @@ export const KitchenHUD = memo(function KitchenHUD({
                       alt=""
                       className="h-3.5 w-3.5 shrink-0 object-contain"
                     />
-                    <span>特单</span>
+                    <span>{t(locale, 'kitchen_critic_compact_label')}</span>
                     <span className="rounded-full bg-amber-300/20 px-1.5 py-px font-mono text-[10px] text-amber-200 tabular-nums">
-                      {totalDelivered}/{totalRequired}·{critic.daysRemaining}天
+                      {t(locale, 'kitchen_critic_compact_days', {
+                        delivered: totalDelivered,
+                        required: totalRequired,
+                        days: critic.daysRemaining,
+                      })}
                     </span>
                   </button>
                 );
@@ -907,6 +945,7 @@ export const KitchenHUD = memo(function KitchenHUD({
         >
           <GourmetCriticCard
             critic={gourmetCritic}
+            locale={locale}
             variant="mobile"
             onClose={() => setCriticDrawerOpen(false)}
             onDismiss={onDismissCritic}

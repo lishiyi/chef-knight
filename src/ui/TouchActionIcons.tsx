@@ -1,4 +1,4 @@
-import type { Locale } from '@/data';
+import { type Locale, t } from '@/data';
 import type { InteractableKind } from '@/game/core';
 
 interface IconProps {
@@ -400,55 +400,28 @@ export function getTouchInteractLabel(
   locale: Locale = 'zh',
   rushActive: boolean = false,
 ): string {
-  if (locale === 'en') {
-    switch (kind) {
-      case 'dungeon_portal':
-        return 'Enter';
-      case 'cauldron':
-        return rushActive ? 'Stoke' : 'Ignite';
-      case 'serving_counter':
-        return 'Serve';
-      case 'recipe_book':
-        return 'Book';
-      case 'skill_tree':
-        return 'Skill';
-      case 'weapon_rack':
-        return 'Gear';
-      case 'trophy_cabinet':
-        return 'Relic';
-      case 'seasoning_station':
-        return 'Spice';
-      case 'kitchen_exit':
-        return 'Exit';
-      case 'quest_board':
-        return 'Quest';
-      default:
-        return 'Use';
-    }
-  }
-
   switch (kind) {
     case 'dungeon_portal':
-      return '出征';
+      return t(locale, 'touch_action_dungeon');
     case 'cauldron':
-      return rushActive ? '添炭' : '旺火';
+      return t(locale, rushActive ? 'touch_action_stoke' : 'touch_action_rush');
     case 'serving_counter':
-      return '上菜';
+      return t(locale, 'touch_action_serve');
     case 'recipe_book':
-      return '菜谱';
+      return t(locale, 'touch_action_recipes');
     case 'skill_tree':
-      return '技能';
+      return t(locale, 'touch_action_skills');
     case 'weapon_rack':
-      return '兵器';
+      return t(locale, 'touch_action_weapons');
     case 'trophy_cabinet':
-      return '奇珍';
+      return t(locale, 'touch_action_trophies');
     case 'seasoning_station':
-      return '调味';
+      return t(locale, 'touch_action_season');
     case 'kitchen_exit':
-      return '回厨';
+      return t(locale, 'touch_action_kitchen');
     case 'quest_board':
-      return '委托';
+      return t(locale, 'touch_action_quests');
     default:
-      return '交互';
+      return t(locale, 'touch_action_interact');
   }
 }

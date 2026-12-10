@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   BIOMES,
   BIOMES_BY_ID,
+  type BiomeId,
   CORE_SPRITES,
   formatNumber,
   getCriticPermanentPriceBonus,
@@ -10,11 +11,14 @@ import {
   getIngredientSpriteUrl,
   getRecipeMastery,
   INGREDIENTS_BY_ID,
+  pickLocaleText,
   RECIPES,
   RECIPES_BY_ID,
+  t,
 } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
 import { getSeasoningMultiplier, MIN_COOK_DURATION_SEC } from '@/game/systems';
+import { useDialogA11y } from '@/ui/useDialogA11y';
 import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 
 interface CookingModalProps {
@@ -24,29 +28,33 @@ interface CookingModalProps {
   readonly onClose: () => void;
 }
 
+function resolveTargetPageIdx(activeRecipeId: string, selectedBiomeId: BiomeId): number {
+  const activeDef = RECIPES_BY_ID.get(activeRecipeId);
+  const targetBiomeId = activeDef?.biomeId ?? selectedBiomeId;
+  const idx = BIOMES.findIndex((b) => b.id === targetBiomeId);
+  return Math.max(idx, 0);
+}
+
 /**
  * Illustrated Leather-Bound Parchment Cookbook modal (1 chapter per Biome),
  * displaying all plated dishes, 3-star Recipe Mastery badges & progress bars, and ingredient requirements.
  */
 export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: CookingModalProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const { cooking, inventory, unlockedRecipes, effectiveStats, recipeCookCounts } = snapshot;
+  const { cooking, inventory, unlockedRecipes, effectiveStats, recipeCookCounts, locale } =
+    snapshot;
 
-  const resolveTargetPageIdx = () => {
-    const activeDef = RECIPES_BY_ID.get(cooking.activeRecipeId);
-    const targetBiomeId = activeDef?.biomeId ?? snapshot.selectedBiomeId;
-    const idx = BIOMES.findIndex((b) => b.id === targetBiomeId);
-    return idx >= 0 ? idx : 0;
-  };
-
-  const [pageIdx, setPageIdx] = useState<number>(resolveTargetPageIdx);
+  const [pageIdx, setPageIdx] = useState<number>(() =>
+    resolveTargetPageIdx(cooking.activeRecipeId, snapshot.selectedBiomeId),
+  );
 
   // Sync page to the currently active recipe's biome whenever the cookbook opens
   useEffect(() => {
     if (!open) return;
-    setPageIdx(resolveTargetPageIdx());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setPageIdx(resolveTargetPageIdx(cooking.activeRecipeId, snapshot.selectedBiomeId));
   }, [open, cooking.activeRecipeId, snapshot.selectedBiomeId]);
+
+  useDialogA11y({ open, containerRef, onClose });
 
   useGamepadNavigation({
     enabled: open,
@@ -123,6 +131,8 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
             ? 'border-[#b45309] bg-gradient-to-b from-[#ffedd5] to-[#fed7aa]'
             : 'border-[#4a2d19] bg-[#f3e1bc]';
 
+    const recipeName = pickLocaleText(locale, recipe.nameZh, recipe.name);
+
     return (
       <div
         key={recipe.id}
@@ -145,7 +155,7 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
           >
             <img
               src={getDishSpriteUrl(recipe.id)}
-              alt={recipe.nameZh}
+              alt={recipeName}
               className={`h-full w-full object-contain ${
                 !isUnlocked ? 'grayscale brightness-75' : ''
               }`}
@@ -158,13 +168,16 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
               className="flex flex-nowrap items-center gap-1"
             >
               <span className="min-w-0 truncate text-xs font-black text-[#2b1507] sm:text-sm [@media(max-height:480px)]:text-[11.5px]">
-                {recipe.nameZh}
+                {recipeName}
               </span>
               {isUnlocked && mastery.stars > 0 && (
                 <span
                   data-testid={`recipe-mastery-badge-${recipe.id}`}
                   className={`shrink-0 whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[9.5px] font-black leading-none [@media(max-height:480px)]:px-1 [@media(max-height:480px)]:text-[8.5px] ${masteryBadgeStyle}`}
-                  title={`已烹煮 ${mastery.cookCount} 碗 · 熟练度加成 +${Math.round(mastery.bonusPct * 100)}%`}
+                  title={t(locale, 'cookbook_mastery_title', {
+                    count: mastery.cookCount,
+                    pct: Math.round(mastery.bonusPct * 100),
+                  })}
                 >
                   {'★'.repeat(mastery.stars)} +{Math.round(mastery.bonusPct * 100)}%
                 </span>
@@ -223,8 +236,11 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
                 </div>
                 <span className="shrink-0 font-mono text-[9.5px] font-bold text-[#6b4226]">
                   {mastery.nextThreshold !== null
-                    ? `${mastery.cookCount}/${mastery.nextThreshold}碗`
-                    : `${mastery.cookCount}碗 满星`}
+                    ? t(locale, 'cookbook_mastery_progress', {
+                        count: mastery.cookCount,
+                        next: mastery.nextThreshold,
+                      })
+                    : t(locale, 'cookbook_mastery_max', { count: mastery.cookCount })}
                 </span>
               </div>
             )}
@@ -234,11 +250,11 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
           <div className="hidden shrink-0 [@media(max-height:480px)]:block">
             {!isUnlocked ? (
               <span className="inline-block rounded-lg border border-[#a87c4f] bg-[#e7d6b4] px-1.5 py-0.5 text-[10px] font-bold text-[#6b4226]">
-                🔒 卷轴
+                {t(locale, 'cookbook_locked_short')}
               </span>
             ) : isSelected ? (
               <span className="inline-block rounded-lg border-2 border-[#b45309] bg-[#fef3c7] px-2 py-0.5 text-[10px] font-black text-[#92400e]">
-                ✓ 选用中
+                {t(locale, 'cookbook_selected_short')}
               </span>
             ) : (
               <button
@@ -248,7 +264,9 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
                   affordable ? 'ck-emerald-btn' : 'ck-wood-btn'
                 }`}
               >
-                {affordable ? '切换可煮' : '切换'}
+                {affordable
+                  ? t(locale, 'cookbook_switch_cookable_short')
+                  : t(locale, 'cookbook_switch_short')}
               </button>
             )}
           </div>
@@ -264,7 +282,13 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
               return (
                 <span
                   key={req.ingredientId}
-                  title={ingBiome ? `产出区域：${ingBiome.nameZh}` : undefined}
+                  title={
+                    ingBiome
+                      ? t(locale, 'cookbook_ingredient_source_title', {
+                          biome: pickLocaleText(locale, ingBiome.nameZh, ingBiome.name),
+                        })
+                      : undefined
+                  }
                   className={`flex shrink-0 items-center gap-0.5 rounded-lg border px-1.5 py-0.5 font-mono font-bold whitespace-nowrap [@media(max-height:480px)]:px-1 [@media(max-height:480px)]:py-0 [@media(max-height:480px)]:text-[9.5px] ${
                     enough
                       ? 'border-[#15803d] bg-[#dcfce7] text-[#14532d]'
@@ -276,7 +300,9 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
                     alt=""
                     className="h-3.5 w-3.5 object-contain [@media(max-height:480px)]:h-3 [@media(max-height:480px)]:w-3"
                   />
-                  <span>{ing?.nameZh ?? req.ingredientId}</span>
+                  <span>
+                    {ing ? pickLocaleText(locale, ing.nameZh, ing.name) : req.ingredientId}
+                  </span>
                   <span>
                     {owned}/{req.quantity}
                   </span>
@@ -290,12 +316,14 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
               <span className="inline-block rounded-xl border border-[#a87c4f] bg-[#e7d6b4] px-2 py-1 text-[10.5px] font-bold text-[#6b4226]">
                 🔒{' '}
                 {recipe.unlockRule.type === 'scroll'
-                  ? `第${recipe.unlockRule.minLayer}层卷轴`
-                  : '卷轴解锁'}
+                  ? t(locale, 'cookbook_locked_layer_scroll', {
+                      layer: recipe.unlockRule.minLayer,
+                    })
+                  : t(locale, 'cookbook_locked_scroll')}
               </span>
             ) : isSelected ? (
               <span className="inline-block rounded-xl border-2 border-[#b45309] bg-[#fef3c7] px-2.5 py-1 text-[11px] font-black text-[#92400e]">
-                ✓ 当前选用
+                {t(locale, 'cookbook_selected_full')}
               </span>
             ) : (
               <button
@@ -305,7 +333,9 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
                   affordable ? 'ck-emerald-btn' : 'ck-wood-btn'
                 }`}
               >
-                {affordable ? '切换并可煮' : '切换此菜'}
+                {affordable
+                  ? t(locale, 'cookbook_switch_cookable_full')
+                  : t(locale, 'cookbook_switch_full')}
               </button>
             )}
           </div>
@@ -314,9 +344,15 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
     );
   };
 
+  const currentBiomeName = pickLocaleText(locale, currentBiome.nameZh, currentBiome.name);
+
   return (
     <div
       ref={containerRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="cooking-modal-title"
+      tabIndex={-1}
       data-testid="cooking-modal"
       className="fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/78 p-1.5 backdrop-blur-sm sm:p-3 [@media(max-height:480px)]:p-1"
     >
@@ -334,16 +370,30 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
             />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-baseline gap-x-2.5">
-                <h2 className="truncate text-sm font-black text-amber-200 sm:text-base [@media(max-height:480px)]:text-xs">
-                  📖 大厨菜谱书（{unlockedRecipes.length}/{RECIPES.length}）
+                <h2
+                  id="cooking-modal-title"
+                  className="truncate text-sm font-black text-amber-200 sm:text-base [@media(max-height:480px)]:text-xs"
+                >
+                  {t(locale, 'cookbook_title', {
+                    unlocked: unlockedRecipes.length,
+                    total: RECIPES.length,
+                  })}
                 </h2>
                 <p className="truncate text-[10.5px] text-amber-100/80 sm:text-xs [@media(max-height:480px)]:text-[10px]">
-                  含 {Math.round(effectiveStats.dishPriceMult * 100)}% 炉灶溢价
-                  {criticPermBonusPct > 0 ? ` · 🏅 评鉴 +${criticPermBonusPct}%` : ''}
-                  {effectiveStats.cauldronBatchSize > 1
-                    ? ` · 每锅 ${effectiveStats.cauldronBatchSize} 碗`
+                  {t(locale, 'cookbook_stove_bonus', {
+                    pct: Math.round(effectiveStats.dishPriceMult * 100),
+                  })}
+                  {criticPermBonusPct > 0
+                    ? t(locale, 'cookbook_critic_bonus', { pct: criticPermBonusPct })
                     : ''}
-                  {effectiveStats.seasoningUnlocked ? ` · ✨ 撒料 ×${spiceMult}` : ''}
+                  {effectiveStats.cauldronBatchSize > 1
+                    ? t(locale, 'cookbook_batch_size', {
+                        count: effectiveStats.cauldronBatchSize,
+                      })
+                    : ''}
+                  {effectiveStats.seasoningUnlocked
+                    ? t(locale, 'cookbook_seasoning_mult', { mult: spiceMult })
+                    : ''}
                 </p>
               </div>
             </div>
@@ -352,16 +402,20 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
             type="button"
             data-testid="cooking-modal-close-btn"
             onClick={onClose}
-            aria-label="关闭菜谱书"
-            title="关闭 (Esc)"
+            aria-label={t(locale, 'cookbook_close_aria')}
+            title={t(locale, 'close_esc_title')}
             className="ck-wood-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-lg leading-none font-black text-amber-100 sm:h-10 sm:w-10 sm:text-xl [@media(max-height:480px)]:h-8 [@media(max-height:480px)]:w-8 [@media(max-height:480px)]:text-base"
           >
             ✕
           </button>
         </div>
 
-        {/* 6-Chapter Bookmark Tabs (clean Chinese biome names without number prefixes) */}
-        <div className="grid shrink-0 grid-cols-3 gap-1 border-b-2 border-[#c29760] bg-[#e9d4aa] px-2.5 py-1.5 sm:grid-cols-6 sm:gap-1.5 sm:px-3.5 sm:py-2 [@media(max-height:480px)]:gap-1 [@media(max-height:480px)]:px-2 [@media(max-height:480px)]:py-1">
+        {/* Chapter Bookmark Tabs */}
+        <div
+          role="tablist"
+          aria-label={t(locale, 'hud_recipes')}
+          className="grid shrink-0 grid-cols-3 gap-1 border-b-2 border-[#c29760] bg-[#e9d4aa] px-2.5 py-1.5 sm:grid-cols-6 sm:gap-1.5 sm:px-3.5 sm:py-2 [@media(max-height:480px)]:gap-1 [@media(max-height:480px)]:px-2 [@media(max-height:480px)]:py-1"
+        >
           {BIOMES.map((biome, idx) => {
             const pageRecipes = RECIPES.filter((r) => r.biomeId === biome.id);
             const unlockedCount = pageRecipes.filter((r) => unlockedRecipes.includes(r.id)).length;
@@ -376,6 +430,8 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
               <button
                 key={biome.id}
                 type="button"
+                role="tab"
+                aria-selected={active}
                 data-testid={`cookbook-tab-${biome.id}`}
                 onClick={() => setPageIdx(idx)}
                 className={`relative flex min-w-0 items-center justify-center gap-1 rounded-xl border-2 px-1.5 py-1 text-[10.5px] font-black transition sm:py-1.5 sm:text-[11px] [@media(max-height:480px)]:gap-0.5 [@media(max-height:480px)]:rounded-lg [@media(max-height:480px)]:px-1 [@media(max-height:480px)]:py-0.5 [@media(max-height:480px)]:text-[9.5px] ${
@@ -388,14 +444,14 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
                   className="inline-block h-2 w-2 shrink-0 rounded-full border border-[#2b180c] [@media(max-height:480px)]:h-1.5 [@media(max-height:480px)]:w-1.5"
                   style={{ backgroundColor: biome.palette.accent }}
                 />
-                <span className="truncate">{biome.nameZh}</span>
+                <span className="truncate">{pickLocaleText(locale, biome.nameZh, biome.name)}</span>
                 <span className="shrink-0 font-mono text-[9.5px] opacity-75 [@media(max-height:480px)]:text-[8.5px]">
                   {unlockedCount}/{pageRecipes.length}
                 </span>
                 {hasFeatured && (
                   <span
                     className="shrink-0 text-[10px] [@media(max-height:480px)]:text-[9px]"
-                    title="本页含今日热门料理 ×1.5 售价"
+                    title={t(locale, 'cookbook_tab_featured_title')}
                   >
                     👑
                   </span>
@@ -403,7 +459,7 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
                 {hasCookable && (
                   <span
                     className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500 ring-1 ring-emerald-200"
-                    title="本页有可立即烹煮的料理"
+                    title={t(locale, 'cookbook_tab_cookable_title')}
                   />
                 )}
               </button>
@@ -419,8 +475,10 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
               className="h-4 w-4 object-contain sm:h-5 sm:w-5"
             />
             <span className="truncate">
-              大锅正在烹煮「{boilingRecipe.nameZh}」（
-              {Math.round(cooking.progressRatio * 100)}%），切换配方将在本锅完成后生效。
+              {t(locale, 'cookbook_boiling_banner', {
+                dish: pickLocaleText(locale, boilingRecipe.nameZh, boilingRecipe.name),
+                pct: Math.round(cooking.progressRatio * 100),
+              })}
             </span>
           </div>
         )}
@@ -443,11 +501,17 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
                 style={{ backgroundColor: currentBiome.palette.accent }}
               />
               <span>
-                第 {currentBiome.order} 章 · {currentBiome.nameZh}
+                {t(locale, 'cookbook_chapter_heading', {
+                  order: currentBiome.order,
+                  biome: currentBiomeName,
+                })}
               </span>
             </div>
             <span className="rounded bg-[#5c361a] px-2 py-0.5 font-mono text-[10px] font-bold text-amber-200">
-              本章已收录 {biomeUnlocked}/{biomeRecipes.length}
+              {t(locale, 'cookbook_chapter_collected', {
+                unlocked: biomeUnlocked,
+                total: biomeRecipes.length,
+              })}
             </span>
           </div>
 
@@ -475,10 +539,14 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
                 : 'ck-wood-btn'
             }`}
           >
-            ◀ 上一页
+            {t(locale, 'cookbook_prev_page')}
           </button>
           <div className="font-mono text-xs font-black text-[#5c361a] [@media(max-height:480px)]:text-[11px]">
-            第 {pageIdx + 1} / {BIOMES.length} 章 · {currentBiome.nameZh}
+            {t(locale, 'cookbook_footer_chapter', {
+              page: pageIdx + 1,
+              total: BIOMES.length,
+              biome: currentBiomeName,
+            })}
           </div>
           <button
             type="button"
@@ -491,7 +559,7 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
                 : 'ck-wood-btn'
             }`}
           >
-            下一页 ▶
+            {t(locale, 'cookbook_next_page')}
           </button>
         </div>
       </div>

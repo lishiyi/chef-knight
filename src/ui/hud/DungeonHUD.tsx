@@ -17,7 +17,10 @@ import {
   getSignatureSpriteUrl,
   getWeaponDef,
   INGREDIENTS_BY_ID,
+  type Locale,
+  pickLocaleText,
   type SignatureSkillId,
+  type TranslationKey,
   t,
 } from '@/data';
 import type {
@@ -53,11 +56,11 @@ import { BossHealthBar } from './BossHealthBar';
 import { BossIntroBanner } from './BossIntroBanner';
 import { HudAutoBladeIcon, HudPauseIcon, HudReturnKitchenIcon, HudScrollIcon } from './HudIcons';
 
-const SIGNATURE_LABELS: Record<SignatureSkillId, string> = {
-  chain_lightning: '连锁闪电',
-  rolling_pin: '擀面杖',
-  schnitzel_hammer: '重锤',
-  spinning_spatulas: '旋铲',
+const SIGNATURE_LABEL_KEYS: Record<SignatureSkillId, TranslationKey> = {
+  chain_lightning: 'dungeon_sig_chain_lightning',
+  rolling_pin: 'dungeon_sig_rolling_pin',
+  schnitzel_hammer: 'dungeon_sig_schnitzel_hammer',
+  spinning_spatulas: 'dungeon_sig_spinning_spatulas',
 };
 
 const CHEF_HAT_PATH = 'M5 17 C1 15 2 7 9 7 C11 2 17 2 19 7 C26 7 27 15 23 17 L21 21 L7 21 Z';
@@ -178,6 +181,10 @@ export interface DungeonHUDProps {
   readonly onPauseDungeon: () => void;
   readonly onSetAutoAttack: (enabled: boolean) => void;
 }
+
+const selectDungeonLocale = (s: ReadonlyGameSnapshot) => ({
+  locale: s.locale,
+});
 
 const selectDamageVignette = (s: ReadonlyGameSnapshot) => ({
   hp: s.player.hp,
@@ -361,10 +368,12 @@ const DungeonTimerBar = memo(function DungeonTimerBar({
 
 const DungeonPortraitAndHats = memo(function DungeonPortraitAndHats({
   engine,
+  locale,
   isCompactLandscape,
   timerSlot,
 }: {
   readonly engine: GameEngine;
+  readonly locale: Locale;
   readonly isCompactLandscape: boolean;
   readonly timerSlot: ReactNode;
 }) {
@@ -418,6 +427,7 @@ const DungeonPortraitAndHats = memo(function DungeonPortraitAndHats({
   );
 
   const hatHud = computeChefHatHudModel(hp, maxHp, lostHatRegions);
+  const hpLabel = t(locale, 'dungeon_hp_aria', { hp, maxHp });
 
   return (
     <div
@@ -447,8 +457,8 @@ const DungeonPortraitAndHats = memo(function DungeonPortraitAndHats({
           data-max-half-hats={String(hatHud.maxHalfHats)}
           data-low-hp={hatHud.isLowHp ? 'true' : 'false'}
           role="img"
-          aria-label={`生命值 ${hp}/${maxHp}`}
-          title={`生命值 ${hp}/${maxHp}`}
+          aria-label={hpLabel}
+          title={hpLabel}
           className={`flex items-center ${isCompactLandscape ? 'gap-0.5' : 'gap-1.5'} ${
             hurtActive ? 'ck-hud-hurt-shake' : ''
           }`}
@@ -595,7 +605,7 @@ const DungeonTopActions = memo(function DungeonTopActions({
               <TrophyCupIcon
                 className={isCompactLandscape ? 'h-3.5 w-3.5 shrink-0' : 'h-4 w-4 shrink-0'}
               />
-              <span>凯旋结算中…</span>
+              <span>{t(locale, 'dungeon_victory_settling')}</span>
             </span>
           ) : bigChestOpened ? (
             <span
@@ -610,8 +620,8 @@ const DungeonTopActions = memo(function DungeonTopActions({
                   />
                   <span>
                     {isCompactLandscape
-                      ? `余 ${remainingEnemies} 怪`
-                      : `宝箱已破 · 余 ${remainingEnemies} 怪`}
+                      ? t(locale, 'dungeon_enemies_left', { count: remainingEnemies })
+                      : t(locale, 'dungeon_chest_broken_enemies_left', { count: remainingEnemies })}
                   </span>
                 </>
               ) : (
@@ -619,7 +629,7 @@ const DungeonTopActions = memo(function DungeonTopActions({
                   <TrophyCupIcon
                     className={isCompactLandscape ? 'h-3.5 w-3.5 shrink-0' : 'h-4 w-4 shrink-0'}
                   />
-                  <span>凯旋结算中…</span>
+                  <span>{t(locale, 'dungeon_victory_settling')}</span>
                 </>
               )}
             </span>
@@ -639,7 +649,11 @@ const DungeonTopActions = memo(function DungeonTopActions({
                     : 'h-4.5 w-4.5 shrink-0 object-contain'
                 }
               />
-              <span>{isCompactLandscape ? '大宝箱' : '一刀开箱'}</span>
+              <span>
+                {isCompactLandscape
+                  ? t(locale, 'dungeon_big_chest_short')
+                  : t(locale, 'dungeon_big_chest_full')}
+              </span>
             </span>
           ) : hasActiveBoss ? (
             <span
@@ -650,7 +664,11 @@ const DungeonTopActions = memo(function DungeonTopActions({
               <BossHornIcon
                 className={isCompactLandscape ? 'h-3.5 w-3.5 shrink-0' : 'h-4 w-4 shrink-0'}
               />
-              <span>{isCompactLandscape ? '头领战' : '生态头领'}</span>
+              <span>
+                {isCompactLandscape
+                  ? t(locale, 'dungeon_boss_short')
+                  : t(locale, 'dungeon_boss_full')}
+              </span>
             </span>
           ) : layerPortalOpen ? (
             <span
@@ -668,7 +686,11 @@ const DungeonTopActions = memo(function DungeonTopActions({
                     : 'h-4.5 w-4.5 shrink-0 object-contain'
                 }
               />
-              <span>{isCompactLandscape ? '传送门' : '传送门已开'}</span>
+              <span>
+                {isCompactLandscape
+                  ? t(locale, 'dungeon_portal_short')
+                  : t(locale, 'hud_portal_open')}
+              </span>
             </span>
           ) : (
             <>
@@ -711,13 +733,19 @@ const DungeonTopActions = memo(function DungeonTopActions({
           className={`flex shrink-0 items-center whitespace-nowrap rounded-xl font-black ${
             isCompactLandscape ? 'h-8 gap-1 px-2 text-xs' : 'h-9.5 gap-1.5 px-3 text-[13px]'
           } ${autoAttack ? 'ck-gold-btn' : 'ck-wood-btn opacity-80'}`}
-          title="开启后将按攻速自动挥砍"
+          title={t(locale, 'dungeon_auto_attack_title')}
           aria-pressed={autoAttack}
         >
           <HudAutoBladeIcon
             className={isCompactLandscape ? 'h-4 w-4 shrink-0' : 'h-5 w-5 shrink-0'}
           />
-          <span>{isCompactLandscape ? '自动' : `自动: ${autoAttack ? '开' : '关'}`}</span>
+          <span>
+            {isCompactLandscape
+              ? t(locale, 'dungeon_auto_short')
+              : t(locale, 'dungeon_auto_state', {
+                  state: t(locale, autoAttack ? 'dungeon_on' : 'dungeon_off'),
+                })}
+          </span>
         </button>
 
         <button
@@ -733,8 +761,8 @@ const DungeonTopActions = memo(function DungeonTopActions({
                 ? 'h-9.5 gap-1.5 px-2.5 text-[13px]'
                 : 'h-9.5 w-9.5 p-0 text-[13px]'
           } ${claimableQuestCount > 0 ? 'ck-crimson-btn' : 'ck-wood-btn'}`}
-          title="委托任务"
-          aria-label="委托任务"
+          title={t(locale, 'hud_quests')}
+          aria-label={t(locale, 'hud_quests')}
         >
           <HudScrollIcon
             className={isCompactLandscape ? 'h-[17px] w-[17px] shrink-0' : 'h-5 w-5 shrink-0'}
@@ -759,7 +787,7 @@ const DungeonTopActions = memo(function DungeonTopActions({
             isCompactLandscape ? 'h-8 w-8 p-0' : 'h-9.5 w-9.5 p-0'
           }`}
           title={t(locale, 'hud_pause')}
-          aria-label="Pause"
+          aria-label={t(locale, 'hud_pause')}
         >
           <HudPauseIcon
             className={isCompactLandscape ? 'h-[17px] w-[17px] shrink-0' : 'h-5 w-5 shrink-0'}
@@ -772,8 +800,8 @@ const DungeonTopActions = memo(function DungeonTopActions({
           type="button"
           data-testid="hud-return-kitchen-btn"
           onClick={() => onGoToScene('kitchen')}
-          aria-label="返回厨房"
-          title="返回厨房"
+          aria-label={t(locale, 'result_return_kitchen')}
+          title={t(locale, 'result_return_kitchen')}
           className={`ck-wood-btn flex shrink-0 items-center whitespace-nowrap rounded-xl font-black ${
             isCompactLandscape ? 'h-8 gap-1 px-2 text-xs' : 'h-9.5 gap-1.5 px-3 text-[13px]'
           }`}
@@ -781,7 +809,11 @@ const DungeonTopActions = memo(function DungeonTopActions({
           <HudReturnKitchenIcon
             className={isCompactLandscape ? 'h-4 w-4 shrink-0' : 'h-5 w-5 shrink-0'}
           />
-          <span>{isCompactLandscape ? '回厨' : '厨房'}</span>
+          <span>
+            {isCompactLandscape
+              ? t(locale, 'dungeon_kitchen_short')
+              : t(locale, 'dungeon_kitchen_medium')}
+          </span>
         </button>
       </div>
     </div>
@@ -790,10 +822,12 @@ const DungeonTopActions = memo(function DungeonTopActions({
 
 const DungeonStatusStrip = memo(function DungeonStatusStrip({
   engine,
+  locale,
   isTouchDevice,
   isCompactLandscape,
 }: {
   readonly engine: GameEngine;
+  readonly locale: Locale;
   readonly isTouchDevice: boolean;
   readonly isCompactLandscape: boolean;
 }) {
@@ -819,6 +853,8 @@ const DungeonStatusStrip = memo(function DungeonStatusStrip({
 
   const activeBiome = BIOMES_BY_ID.get(biomeId);
   const runIngredients = Object.entries(collectedIngredients).filter(([, qty]) => qty > 0);
+  const featuredPct = Math.round((DAILY_FEATURED_WEAPON_MASTERY_MULT - 1) * 100);
+  const equippedWeapon = getWeaponDef(equippedWeaponId);
 
   return (
     <aside
@@ -830,7 +866,8 @@ const DungeonStatusStrip = memo(function DungeonStatusStrip({
       }`}
     >
       <span className="shrink-0 font-black text-amber-300/95">
-        {activeBiome?.nameZh} {layerIndex}/4
+        {activeBiome ? pickLocaleText(locale, activeBiome.nameZh, activeBiome.name) : ''}{' '}
+        {layerIndex}/4
       </span>
 
       <span
@@ -894,7 +931,10 @@ const DungeonStatusStrip = memo(function DungeonStatusStrip({
       {featuredWeaponBonusActive && (
         <span
           data-testid="hud-featured-weapon-badge"
-          title={`今日趁手「${getWeaponDef(equippedWeaponId).nameZh}」加持：本局兵器精通获取 +${Math.round((DAILY_FEATURED_WEAPON_MASTERY_MULT - 1) * 100)}%`}
+          title={t(locale, 'dungeon_featured_weapon_title', {
+            weapon: pickLocaleText(locale, equippedWeapon.nameZh, equippedWeapon.name),
+            pct: featuredPct,
+          })}
           className={`inline-flex shrink-0 items-center gap-1 rounded border border-orange-400/80 bg-orange-500/25 font-black text-orange-200 ${
             isCompactLandscape ? 'px-1.5 py-px text-[10px]' : 'px-2 py-0.5 text-xs'
           }`}
@@ -904,8 +944,8 @@ const DungeonStatusStrip = memo(function DungeonStatusStrip({
           />
           <span>
             {isCompactLandscape
-              ? `趁手 +${Math.round((DAILY_FEATURED_WEAPON_MASTERY_MULT - 1) * 100)}%`
-              : `今日趁手 · 精通+${Math.round((DAILY_FEATURED_WEAPON_MASTERY_MULT - 1) * 100)}%`}
+              ? t(locale, 'dungeon_featured_weapon_short', { pct: featuredPct })
+              : t(locale, 'dungeon_featured_weapon_full', { pct: featuredPct })}
           </span>
         </span>
       )}
@@ -951,7 +991,7 @@ const DungeonStatusStrip = memo(function DungeonStatusStrip({
       {feverText !== null ? (
         <span
           data-testid="hud-fever-badge"
-          title="猛火狂热生效中：挥砍攻速 +10%，移动速度 +6%"
+          title={t(locale, 'dungeon_fever_active_title')}
           className={`inline-flex shrink-0 animate-pulse items-center gap-1 rounded border border-orange-400/90 bg-gradient-to-r from-orange-600/65 to-amber-500/50 font-black text-amber-100 shadow-sm ${
             isCompactLandscape ? 'px-1.5 py-px text-[10px]' : 'px-2 py-0.5 text-xs'
           }`}
@@ -961,14 +1001,14 @@ const DungeonStatusStrip = memo(function DungeonStatusStrip({
           />
           <span>
             {isCompactLandscape
-              ? `狂热 ${feverText}s`
-              : `猛火狂热 ${feverText}s · 攻速+10% 移速+6%`}
+              ? t(locale, 'dungeon_fever_short', { sec: feverText })
+              : t(locale, 'dungeon_fever_full', { sec: feverText })}
           </span>
         </span>
       ) : comboCount >= 3 ? (
         <span
           data-testid="hud-combo-badge"
-          title="连续击杀积攒猛火狂热，点燃后 5 秒内挥砍攻速 +10%、移动速度 +6%"
+          title={t(locale, 'dungeon_combo_title')}
           className={`inline-flex shrink-0 items-center gap-1 rounded border border-orange-500/70 bg-orange-600/30 font-black tabular-nums text-orange-200 ${
             isCompactLandscape ? 'px-1.5 py-px text-[10px]' : 'px-2 py-0.5 text-xs'
           }`}
@@ -978,8 +1018,8 @@ const DungeonStatusStrip = memo(function DungeonStatusStrip({
           />
           <span>
             {isCompactLandscape
-              ? `连击×${comboCount}`
-              : `连击 ×${comboCount}（蓄力狂热：攻速+10% 移速+6%）`}
+              ? t(locale, 'dungeon_combo_short', { count: comboCount })
+              : t(locale, 'dungeon_combo_full', { count: comboCount })}
           </span>
         </span>
       ) : null}
@@ -1029,7 +1069,10 @@ const DungeonStatusStrip = memo(function DungeonStatusStrip({
               <span
                 key={syn.id}
                 data-testid="hud-active-synergy"
-                title={`羁绊共鸣·${syn.nameZh}：${synCopy.descZh}`}
+                title={t(locale, 'dungeon_synergy_title', {
+                  name: syn.nameZh,
+                  desc: synCopy.descZh,
+                })}
                 className={`inline-flex items-center rounded border border-amber-300 bg-gradient-to-r from-amber-700/90 to-orange-600/90 font-black text-amber-50 shadow-sm ${
                   isCompactLandscape
                     ? 'gap-0.5 px-1.5 py-px text-[10px]'
@@ -1060,7 +1103,7 @@ const DungeonStatusStrip = memo(function DungeonStatusStrip({
                 <span key={ingId} className="flex items-center gap-1 text-amber-50">
                   <img
                     src={getIngredientSpriteUrl(ingId)}
-                    alt={def?.nameZh ?? ingId}
+                    alt={def ? pickLocaleText(locale, def.nameZh, def.name) : ingId}
                     draggable={false}
                     className="h-4.5 w-4.5 object-contain"
                   />
@@ -1077,11 +1120,13 @@ const DungeonStatusStrip = memo(function DungeonStatusStrip({
 
 const DungeonMinimapRail = memo(function DungeonMinimapRail({
   engine,
+  locale,
   debugOpen,
   isTouchDevice,
   isCompactLandscape,
 }: {
   readonly engine: GameEngine;
+  readonly locale: Locale;
   readonly debugOpen: boolean;
   readonly isTouchDevice: boolean;
   readonly isCompactLandscape: boolean;
@@ -1140,14 +1185,14 @@ const DungeonMinimapRail = memo(function DungeonMinimapRail({
             );
             const roomKindLabel =
               room.kind === 'hub'
-                ? '主厅'
+                ? t(locale, 'dungeon_room_hub')
                 : room.kind === 'treasure'
-                  ? '宝藏房'
+                  ? t(locale, 'dungeon_room_treasure')
                   : room.kind === 'curio'
-                    ? '奇遇房'
+                    ? t(locale, 'dungeon_room_event')
                     : room.kind === 'sanctuary'
-                      ? '暖汤驿站'
-                      : '怪物巢穴';
+                      ? t(locale, 'dungeon_room_rest')
+                      : t(locale, 'dungeon_room_combat');
             return (
               <div
                 key={room.id}
@@ -1289,10 +1334,12 @@ const DungeonLayerBanner = memo(function DungeonLayerBanner({
 
 const DungeonSignatureBar = memo(function DungeonSignatureBar({
   engine,
+  locale,
   isTouchDevice,
   isCompactLandscape,
 }: {
   readonly engine: GameEngine;
+  readonly locale: Locale;
   readonly isTouchDevice: boolean;
   readonly isCompactLandscape: boolean;
 }) {
@@ -1436,13 +1483,14 @@ const DungeonSignatureBar = memo(function DungeonSignatureBar({
           const pulseSeq = sigReadyPulseSeq[sid];
           const isPulsing = pulseSeq !== undefined;
           const compactSlot = isCompactLandscape;
+          const sigLabel = t(locale, SIGNATURE_LABEL_KEYS[sid]);
           return (
             <span
               key={sid}
               data-testid={`hud-signature-${sid}`}
               data-ready={isReady ? 'true' : 'false'}
               data-ready-pulse={isPulsing ? 'true' : 'false'}
-              title={SIGNATURE_LABELS[sid]}
+              title={sigLabel}
               className={`relative flex items-center justify-center rounded-lg border-2 bg-[#23140b] font-bold text-amber-100 transition-colors ${
                 compactSlot ? 'h-7 w-7 p-0.5' : 'gap-1.5 px-2.5 py-1'
               } ${
@@ -1480,12 +1528,12 @@ const DungeonSignatureBar = memo(function DungeonSignatureBar({
               </span>
               <img
                 src={getSignatureSpriteUrl(sid)}
-                alt={SIGNATURE_LABELS[sid]}
+                alt={sigLabel}
                 draggable={false}
                 className="relative z-10 h-5 w-5 object-contain transition-opacity"
                 style={{ opacity: isReady ? 1 : 0.65 }}
               />
-              {!compactSlot && <span className="relative z-10">{SIGNATURE_LABELS[sid]}</span>}
+              {!compactSlot && <span className="relative z-10">{sigLabel}</span>}
             </span>
           );
         })}
@@ -1506,6 +1554,8 @@ export const DungeonHUD = memo(function DungeonHUD({
   onPauseDungeon,
   onSetAutoAttack,
 }: DungeonHUDProps) {
+  const { locale } = useEngineShallowSlice(engine, selectDungeonLocale, 'any');
+
   return (
     <>
       <DungeonDamageVignette engine={engine} />
@@ -1517,6 +1567,7 @@ export const DungeonHUD = memo(function DungeonHUD({
       >
         <DungeonPortraitAndHats
           engine={engine}
+          locale={locale}
           isCompactLandscape={isCompactLandscape}
           timerSlot={<DungeonTimerBar engine={engine} isCompactLandscape={isCompactLandscape} />}
         />
@@ -1534,12 +1585,14 @@ export const DungeonHUD = memo(function DungeonHUD({
 
       <DungeonStatusStrip
         engine={engine}
+        locale={locale}
         isTouchDevice={isTouchDevice}
         isCompactLandscape={isCompactLandscape}
       />
 
       <DungeonMinimapRail
         engine={engine}
+        locale={locale}
         debugOpen={debugOpen}
         isTouchDevice={isTouchDevice}
         isCompactLandscape={isCompactLandscape}
@@ -1550,6 +1603,7 @@ export const DungeonHUD = memo(function DungeonHUD({
       <DungeonLayerBanner engine={engine} isCompactLandscape={isCompactLandscape} />
       <DungeonSignatureBar
         engine={engine}
+        locale={locale}
         isTouchDevice={isTouchDevice}
         isCompactLandscape={isCompactLandscape}
       />

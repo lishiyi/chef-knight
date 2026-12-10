@@ -5,6 +5,7 @@ import {
   INGREDIENTS_BY_ID,
   pickLocaleText,
   RECIPES_BY_ID,
+  t,
 } from '@/data';
 import type { GameEngine, ReadonlyGameSnapshot } from '@/game/core';
 import { getSeasoningMultiplier } from '@/game/systems';
@@ -256,9 +257,10 @@ export const InventoryBar = memo(function InventoryBar({
                   <HudBackpackIcon className="h-4 w-4 shrink-0" />
                   <span>{locale === 'en' ? 'Ingredients Bag' : '食材篮'}</span>
                   <span className="font-mono text-xs font-normal text-amber-200/80 tabular-nums">
-                    {locale === 'en'
-                      ? `${ingredientEntries.length} kinds · ${totalIngredients}`
-                      : `${ingredientEntries.length} 种 · 共 ${totalIngredients} 个`}
+                    {t(locale, 'inventory_summary', {
+                      types: ingredientEntries.length,
+                      total: totalIngredients,
+                    })}
                   </span>
                 </div>
                 <button
@@ -302,11 +304,7 @@ export const InventoryBar = memo(function InventoryBar({
             onClick={() => setDrawerOpen((prev) => !prev)}
             className="ck-wood-btn flex cursor-pointer items-center gap-2 rounded-xl px-3.5 py-2 text-[13px] font-bold shadow-lg"
             aria-expanded={drawerOpen}
-            title={
-              locale === 'en'
-                ? 'Click to expand or collapse Ingredients Bag'
-                : '点击展开或收起食材篮'
-            }
+            title={t(locale, 'inventory_toggle_title')}
           >
             <HudBackpackIcon className="h-4 w-4 shrink-0" />
             <span>{locale === 'en' ? 'Ingredients' : '食材篮'}</span>
