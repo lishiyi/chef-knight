@@ -12,6 +12,7 @@ import {
   drawCachedLinearBand,
   drawCachedRadialGradient,
   type GradientStop,
+  prefersReducedMotion,
 } from '../gradientCache';
 import type { CanvasRenderHelpers } from '../RenderContext';
 
@@ -50,6 +51,12 @@ const CLEAVER_BLADE_STOPS: Readonly<Record<0 | 1 | 2 | 3, readonly GradientStop[
  * and equipped weapon / evolved cleaver visuals.
  */
 export class PlayerRenderer {
+  private prevSpeed = 0;
+  private dashStretch = 0;
+  private dashAxisX = 1;
+  private dashAxisY = 0;
+  private lastElapsedSec = -1;
+
   constructor(private readonly h: CanvasRenderHelpers) {}
 
   drawPlayer(
@@ -71,26 +78,65 @@ export class PlayerRenderer {
     damageInvulnerableSec: number = 0,
   ): void {
     const { x, y, radius, aimAngleRad, isMoving } = player;
+    const reducedMotion = prefersReducedMotion();
+    const dt =
+      this.lastElapsedSec >= 0 && elapsedSec >= this.lastElapsedSec
+        ? Math.min(0.1, elapsedSec - this.lastElapsedSec)
+        : 0;
+    this.lastElapsedSec = elapsedSec;
+
+    const speed = Math.hypot(player.vx, player.vy);
+    if (reducedMotion) {
+      this.dashStretch = 0;
+    } else {
+      // Detect dash / sudden burst launch or crisp stop for elastic axial stretch (~10%) & rebound
+      const accel = speed - this.prevSpeed;
+      if ((accel > 85 && speed > 180) || speed > 315) {
+        const inv = speed > 1 ? 1 / speed : 1;
+        this.dashAxisX = player.vx * inv;
+        this.dashAxisY = player.vy * inv;
+        this.dashStretch = Math.min(0.1, Math.max(this.dashStretch, speed > 315 ? 0.1 : 0.085));
+      } else if (this.prevSpeed > 180 && !isMoving && this.dashStretch <= 0.01) {
+        this.dashStretch = -0.04;
+      }
+      if (dt > 0 && Math.abs(this.dashStretch) > 0.0005) {
+        this.dashStretch *= Math.exp(-dt * 12);
+        if (Math.abs(this.dashStretch) < 0.002) {
+          this.dashStretch = 0;
+        }
+      }
+    }
+    this.prevSpeed = speed;
+
     const isSlashing =
       showWeapon && latestSlash !== null && latestSlash.elapsedSec < latestSlash.durationSec * 0.78;
-    const walkWave = isMoving ? Math.sin(elapsedSec * 14) : 0;
-    const walkBob = isMoving ? Math.abs(walkWave) * 3.2 : 0;
-    const idleBreath = !isMoving && !isSlashing ? Math.sin(elapsedSec * 3.2) * 0.022 : 0;
+    const walkWave = !reducedMotion && isMoving ? Math.sin(elapsedSec * 14) : 0;
+    const walkBob = !reducedMotion && isMoving ? Math.abs(walkWave) * 3.0 : 0;
+    const idleBreath =
+      !reducedMotion && !isMoving && !isSlashing ? Math.sin(elapsedSec * 3.2) * 0.022 : 0;
     const hitFlashRatio =
       showWeapon && hitFlashSec > 0
         ? Math.max(0, Math.min(1, hitFlashSec / PLAYER_HIT_FLASH_SEC))
         : 0;
     // Elastic squash-and-stretch + brief damped horizontal recoil during real hurt flash
-    const hitSquashMult = hitFlashRatio > 0 ? 1 - Math.sin(hitFlashRatio * Math.PI) * 0.16 : 1;
+    const hitSquashMult =
+      !reducedMotion && hitFlashRatio > 0 ? 1 - Math.sin(hitFlashRatio * Math.PI) * 0.16 : 1;
     const hitShakeX =
-      hitFlashRatio > 0 ? Math.sin(hitFlashRatio * Math.PI * 6) * 5.5 * hitFlashRatio : 0;
-    const baseSquashY = isSlashing
-      ? 0.94
-      : isMoving
-        ? 0.97 + Math.abs(walkWave) * 0.055
-        : 1 + idleBreath;
-    const squashY = baseSquashY * hitSquashMult;
-    const squashX = 2 - squashY;
+      !reducedMotion && hitFlashRatio > 0
+        ? Math.sin(hitFlashRatio * Math.PI * 6) * 5.5 * hitFlashRatio
+        : 0;
+    // Gentle gait squash/stretch (±4%) + axial dash stretch (~10%) layered cleanly with hurt squash
+    const dashScaleX = 1 + this.dashStretch * (Math.abs(this.dashAxisX) - Math.abs(this.dashAxisY));
+    const dashScaleY = 1 + this.dashStretch * (Math.abs(this.dashAxisY) - Math.abs(this.dashAxisX));
+    const baseSquashY = reducedMotion
+      ? 1
+      : isSlashing
+        ? 0.94
+        : isMoving
+          ? 0.98 + Math.abs(walkWave) * 0.04
+          : 1 + idleBreath;
+    const squashY = baseSquashY * hitSquashMult * dashScaleY;
+    const squashX = (2 - baseSquashY * hitSquashMult) * dashScaleX;
     const faceLeft = showWeapon ? Math.cos(aimAngleRad) < -0.18 : player.vx < -8;
 
     // 4-frame animation state machine: attack lunge -> 4-step march cycle -> idle
@@ -119,16 +165,17 @@ export class PlayerRenderer {
       ctx.globalAlpha = 0.84 + 0.1 * Math.sin(elapsedSec * 7.5);
     }
 
-    // Soft feathered grounded contact shadow planted directly under Chef Knight's boots
+    // Soft feathered grounded contact shadow planted directly under Chef Knight's boots (height-synced)
     const shadowScale = showWeapon ? 1.32 : 1.66;
     const footY = y + radius * (showWeapon ? 0.92 : 1.05);
+    const liftShrink = Math.max(0.84, 1 - walkBob * 0.035);
     this.h.drawSoftContactShadow(
       ctx,
       x,
       footY - 1,
-      radius * (shadowScale - walkBob * 0.03),
-      radius * (showWeapon ? 0.44 : 0.5),
-      0.46,
+      radius * shadowScale * liftShrink,
+      radius * (showWeapon ? 0.42 : 0.48) * liftShrink,
+      0.32 * liftShrink,
     );
 
     // Wok Fever fiery stove aura + rising embers (subtle radial glow, no dashed ring)

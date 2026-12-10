@@ -11,11 +11,12 @@ import {
 import type { ActiveTrapEntity } from '@/game/core/DungeonEntities';
 import type { SceneLayout } from '@/game/core/SceneLayout';
 import { AssetManager, type ReadyCanvasImage } from './AssetManager';
-import { BIOME_ATMOSPHERE_SPECS, drawBiomeAtmosphereParticle } from './biomeAtmosphere';
+import { BIOME_ATMOSPHERE_SPECS } from './biomeAtmosphere';
 import { Camera } from './Camera';
 import { drawDungeonOverheadTraps, drawDungeonTraps } from './DungeonTrapsRenderer';
 import { EffectsRenderer } from './EffectsRenderer';
 import { EntityRenderer } from './EntityRenderer';
+import { drawCachedVignette, type GradientStop, prefersReducedMotion } from './gradientCache';
 import { KitchenRenderer } from './KitchenRenderer';
 import type { CanvasRenderHelpers, KitchenRenderState, SceneRenderPayload } from './RenderContext';
 import { WeaponVfxRenderer } from './WeaponVfxRenderer';
@@ -26,6 +27,71 @@ const QUALITY_DPR_CAP: Record<GraphicsQuality, number> = {
   high: 2.0,
   medium: 1.5,
   low: 1.0,
+};
+
+const AMBIENT_MOTE_COUNT = 16;
+
+interface AmbientMote {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  phase: number;
+  twinkleSpeed: number;
+  variant: 0 | 1;
+}
+
+/** Subtle offscreen-cached biome-tinted room-edge vignettes (center transparent, edge peak <= 0.13). */
+const BIOME_EDGE_VIGNETTE_STOPS: Readonly<Record<BiomeId, readonly GradientStop[]>> = {
+  fungal_foyer: [
+    [0, 'rgba(48, 25, 76, 0)'],
+    [0.56, 'rgba(48, 25, 76, 0)'],
+    [0.84, 'rgba(48, 25, 76, 0.055)'],
+    [1, 'rgba(48, 25, 76, 0.13)'],
+  ],
+  seafood_sewers: [
+    [0, 'rgba(14, 58, 72, 0)'],
+    [0.56, 'rgba(14, 58, 72, 0)'],
+    [0.84, 'rgba(14, 58, 72, 0.055)'],
+    [1, 'rgba(14, 58, 72, 0.13)'],
+  ],
+  juicy_jungle: [
+    [0, 'rgba(20, 56, 30, 0)'],
+    [0.56, 'rgba(20, 56, 30, 0)'],
+    [0.84, 'rgba(20, 56, 30, 0.055)'],
+    [1, 'rgba(20, 56, 30, 0.125)'],
+  ],
+  candy_caverns: [
+    [0, 'rgba(88, 28, 68, 0)'],
+    [0.56, 'rgba(88, 28, 68, 0)'],
+    [0.84, 'rgba(88, 28, 68, 0.055)'],
+    [1, 'rgba(88, 28, 68, 0.125)'],
+  ],
+  sizzling_volcano: [
+    [0, 'rgba(82, 24, 14, 0)'],
+    [0.56, 'rgba(82, 24, 14, 0)'],
+    [0.84, 'rgba(82, 24, 14, 0.06)'],
+    [1, 'rgba(82, 24, 14, 0.135)'],
+  ],
+  frostbite_freezer: [
+    [0, 'rgba(16, 48, 86, 0)'],
+    [0.56, 'rgba(16, 48, 86, 0)'],
+    [0.84, 'rgba(16, 48, 86, 0.055)'],
+    [1, 'rgba(16, 48, 86, 0.13)'],
+  ],
+  amber_honey_cellar: [
+    [0, 'rgba(78, 44, 10, 0)'],
+    [0.56, 'rgba(78, 44, 10, 0)'],
+    [0.84, 'rgba(78, 44, 10, 0.055)'],
+    [1, 'rgba(78, 44, 10, 0.13)'],
+  ],
+  starlight_royal_kitchen: [
+    [0, 'rgba(38, 22, 84, 0)'],
+    [0.56, 'rgba(38, 22, 84, 0)'],
+    [0.84, 'rgba(38, 22, 84, 0.06)'],
+    [1, 'rgba(38, 22, 84, 0.135)'],
+  ],
 };
 
 /**
@@ -84,6 +150,22 @@ export class CanvasRenderer {
   private dangerVignetteCache = new Map<string, HTMLCanvasElement>();
   private glowSpriteCache = new Map<string, HTMLCanvasElement>();
   private softShadowSprite: HTMLCanvasElement | null = null;
+
+  // Pre-allocated fixed-length biome ambient mote pool (Zero-GC per frame)
+  private readonly ambientMotes: AmbientMote[] = Array.from({ length: AMBIENT_MOTE_COUNT }, () => ({
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    size: 2.6,
+    phase: 0,
+    twinkleSpeed: 1.6,
+    variant: 0,
+  }));
+  private ambientMoteBiome: BiomeId | null = null;
+  private ambientMoteLastElapsedSec = -1;
+  private ambientMoteSpanW = 0;
+  private ambientMoteSpanH = 0;
 
   // Radial Iris Wipe scene/layer transition state
   private irisElapsedSec = 0;
@@ -467,6 +549,11 @@ export class CanvasRenderer {
       this.weaponVfxRenderer.drawLightningBolts(ctx, payload.lightningBolts, reducedPlayerVfx);
       this.effects.renderTrailsAndParticles(ctx, reducedPlayerVfx);
 
+      // Subtle foreground biome ambient motes stay strictly beneath enemy projectiles & overhead hazards
+      if (layout.biomeId && this.graphicsQuality !== 'low') {
+        this.drawBiomeAtmosphere(ctx, layout, layout.biomeId, elapsedSec);
+      }
+
       // Keep enemy projectiles & overhead hazards crisp above maxed-out player skill VFX & sparks
       this.weaponVfxRenderer.drawEnemyProjectiles(ctx, payload.enemyProjectiles);
       this.drawOverheadTraps(ctx, payload.traps, elapsedSec);
@@ -533,11 +620,19 @@ export class CanvasRenderer {
       this.drawCursorReticle(ctx, player.mouseWorldX, player.mouseWorldY);
     }
 
-    if (scene === 'dungeon' && layout.biomeId && this.graphicsQuality !== 'low') {
-      this.drawBiomeAtmosphere(ctx, layout, layout.biomeId, elapsedSec);
-    }
-
     this.drawWorldLighting(ctx, payload);
+    if (scene === 'dungeon' && layout.biomeId) {
+      drawCachedVignette(
+        ctx,
+        0,
+        0,
+        layout.width,
+        layout.height,
+        `biome_edge_vig_${layout.biomeId}`,
+        BIOME_EDGE_VIGNETTE_STOPS[layout.biomeId],
+        1,
+      );
+    }
     if (scene !== 'dungeon') {
       this.effects.renderTrailsAndParticles(ctx, false);
     }
@@ -635,14 +730,14 @@ export class CanvasRenderer {
     });
   }
 
-  /** Soft feathered elliptical contact shadow rendered via cached offscreen radial sprite. */
+  /** Soft feathered elliptical contact shadow rendered via cached offscreen radial sprite (warm brown-ink). */
   private drawSoftContactShadow(
     ctx: CanvasRenderingContext2D,
     cx: number,
     cy: number,
     rx: number,
     ry: number,
-    peakAlpha: number = 0.44,
+    peakAlpha: number = 0.32,
   ): void {
     if (rx <= 0.5 || ry <= 0.5 || peakAlpha <= 0) return;
     const sprite = this.getSoftShadowSprite();
@@ -654,9 +749,10 @@ export class CanvasRenderer {
       return;
     }
     ctx.save();
+    ctx.globalAlpha = peakAlpha * 0.9;
     ctx.beginPath();
     ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(10, 6, 10, ${(peakAlpha * 0.85).toFixed(3)})`;
+    ctx.fillStyle = '#1c120e';
     ctx.fill();
     ctx.restore();
   }
@@ -671,9 +767,9 @@ export class CanvasRenderer {
       const gctx = c.getContext('2d');
       if (!gctx) return null;
       const grad = gctx.createRadialGradient(32, 32, 3, 32, 32, 31);
-      grad.addColorStop(0, 'rgba(10, 6, 10, 1)');
-      grad.addColorStop(0.55, 'rgba(10, 6, 10, 0.48)');
-      grad.addColorStop(1, 'rgba(10, 6, 10, 0)');
+      grad.addColorStop(0, 'rgba(28, 18, 14, 1)');
+      grad.addColorStop(0.55, 'rgba(28, 18, 14, 0.52)');
+      grad.addColorStop(1, 'rgba(28, 18, 14, 0)');
       gctx.fillStyle = grad;
       gctx.fillRect(0, 0, 64, 64);
       this.softShadowSprite = c;
@@ -683,40 +779,246 @@ export class CanvasRenderer {
     }
   }
 
-  /** Zero-allocation deterministic ambient biome particles (spores / bubbles / fireflies / sugar sparkles / embers / snow). */
+  /** Re-seeds the pre-allocated 16-mote pool in-place whenever biome or room bounds change. */
+  private seedAmbientMotesInPlace(
+    biomeId: BiomeId,
+    minX: number,
+    minY: number,
+    spanX: number,
+    spanY: number,
+  ): void {
+    for (let i = 0; i < AMBIENT_MOTE_COUNT; i += 1) {
+      const mote = this.ambientMotes[i]!;
+      const seed = (i + 1) * 137.508;
+      const u = Math.sin(seed) * 0.5 + 0.5;
+      const v = Math.cos(seed * 1.37) * 0.5 + 0.5;
+      mote.x = minX + u * spanX;
+      mote.y = minY + v * spanY;
+      mote.phase = seed * 0.73;
+      mote.twinkleSpeed = 1.4 + (i % 5) * 0.35;
+      mote.variant = i % 2 === 0 ? 0 : 1;
+      mote.size = 2.0 + (i % 4) * 0.72; // 2.0..4.16px
+
+      switch (biomeId) {
+        case 'fungal_foyer':
+          mote.vx = 0;
+          mote.vy = -(7 + (i % 3) * 3.5);
+          break;
+        case 'seafood_sewers':
+          mote.vx = (i % 2 === 0 ? 1 : -1) * (3 + (i % 3) * 1.5);
+          mote.vy = -(10 + (i % 4) * 3.2);
+          break;
+        case 'juicy_jungle':
+          mote.vx = 9 + (i % 3) * 4;
+          mote.vy = 5 + (i % 3) * 2.5;
+          break;
+        case 'candy_caverns':
+          mote.vx = (i % 2 === 0 ? 1 : -1) * (4 + (i % 3) * 2);
+          mote.vy = -(4 + (i % 3) * 2);
+          break;
+        case 'sizzling_volcano':
+          mote.vx = 8 + (i % 4) * 3;
+          mote.vy = -(13 + (i % 3) * 4.5);
+          break;
+        case 'frostbite_freezer':
+          mote.vx = -(8 + (i % 3) * 3.5);
+          mote.vy = 11 + (i % 4) * 3.2;
+          break;
+        case 'amber_honey_cellar':
+          mote.vx = (i % 2 === 0 ? 1 : -1) * (4.5 + (i % 3) * 2);
+          mote.vy = -(3.5 + (i % 3) * 1.8);
+          break;
+        case 'starlight_royal_kitchen':
+          mote.vx = (i % 2 === 0 ? 1 : -1) * (3 + (i % 3) * 1.6);
+          mote.vy = -(2.5 + (i % 3) * 1.4);
+          break;
+      }
+    }
+    this.ambientMoteBiome = biomeId;
+    this.ambientMoteSpanW = spanX;
+    this.ambientMoteSpanH = spanY;
+  }
+
+  /**
+   * Zero-GC pre-allocated 16-mote foreground biome atmosphere pass.
+   * Drawn above the floor/entities and strictly below enemy projectiles & UI, with low alpha (0.18-0.38)
+   * and small size (2-4.5px) so motes never compete with combat telegraphs or bullets.
+   */
   private drawBiomeAtmosphere(
     ctx: CanvasRenderingContext2D,
     layout: SceneLayout,
     biomeId: BiomeId,
     elapsedSec: number,
   ): void {
-    const spec = BIOME_ATMOSPHERE_SPECS[biomeId];
-    const count = 18;
+    const minX = layout.wallThickness;
     const minY = layout.walkableMinY ?? layout.wallThickness;
     const maxY = layout.walkableMaxY ?? layout.height - layout.wallThickness;
     const spanX = Math.max(200, layout.width - layout.wallThickness * 2);
     const spanY = Math.max(160, maxY - minY);
+    const maxX = minX + spanX;
+
+    if (
+      this.ambientMoteBiome !== biomeId ||
+      Math.abs(this.ambientMoteSpanW - spanX) > 4 ||
+      Math.abs(this.ambientMoteSpanH - spanY) > 4
+    ) {
+      this.seedAmbientMotesInPlace(biomeId, minX, minY, spanX, spanY);
+      this.ambientMoteLastElapsedSec = elapsedSec;
+    }
+
+    const rawDt =
+      this.ambientMoteLastElapsedSec >= 0 && elapsedSec >= this.ambientMoteLastElapsedSec
+        ? Math.min(0.1, elapsedSec - this.ambientMoteLastElapsedSec)
+        : 0;
+    this.ambientMoteLastElapsedSec = elapsedSec;
+
+    const reducedMotion = prefersReducedMotion();
+    const dt = reducedMotion ? rawDt * 0.12 : rawDt;
 
     ctx.save();
-    for (let i = 0; i < count; i += 1) {
-      const seed = (i + 1) * 137.508;
-      const baseX = layout.wallThickness + (Math.sin(seed) * 0.5 + 0.5) * spanX;
-      const baseY = minY + (Math.cos(seed * 1.31) * 0.5 + 0.5) * spanY;
-      const driftX = Math.sin(elapsedSec * (0.45 + (i % 4) * 0.14) + seed) * 28;
-      const driftY =
-        spec.particleKind === 'sewer_bubbles' || spec.particleKind === 'freezer_snowflakes'
-          ? ((elapsedSec * (18 + (i % 3) * 8) + seed * 10) % spanY) - (baseY - minY)
-          : spec.particleKind === 'volcano_embers'
-            ? spanY - ((elapsedSec * (24 + (i % 3) * 9) + seed * 10) % spanY) - (baseY - minY)
-            : Math.cos(elapsedSec * (0.6 + (i % 3) * 0.18) + seed * 0.7) * 22;
-      const px = baseX + driftX;
-      const py = baseY + driftY;
-      if (!this.isInView(px, py, 20)) continue;
+    for (let i = 0; i < AMBIENT_MOTE_COUNT; i += 1) {
+      const m = this.ambientMotes[i]!;
+      const swayX =
+        biomeId === 'fungal_foyer' ||
+        biomeId === 'seafood_sewers' ||
+        biomeId === 'amber_honey_cellar'
+          ? Math.sin(elapsedSec * 1.3 + m.phase) * 9
+          : biomeId === 'frostbite_freezer' || biomeId === 'juicy_jungle'
+            ? Math.sin(elapsedSec * 1.1 + m.phase) * 6
+            : 0;
 
-      const twinkle =
-        0.35 + 0.65 * (0.5 + 0.5 * Math.sin(elapsedSec * (2.2 + (i % 5) * 0.5) + seed));
-      const r = 2 + (i % 3) * 1.1;
-      drawBiomeAtmosphereParticle(ctx, spec.particleKind, px, py, r, twinkle, i);
+      m.x += (m.vx + swayX) * dt;
+      m.y += m.vy * dt;
+
+      if (m.x < minX) m.x += spanX;
+      else if (m.x > maxX) m.x -= spanX;
+      if (m.y < minY) m.y += spanY;
+      else if (m.y > maxY) m.y -= spanY;
+
+      if (!this.isInView(m.x, m.y, 16)) continue;
+
+      const pulse = reducedMotion
+        ? 0.45
+        : 0.5 + 0.5 * Math.sin(elapsedSec * m.twinkleSpeed + m.phase);
+      // Restrained low opacity strictly within 0.18..0.38 so combat readability stays spotless
+      const alpha = 0.18 + pulse * 0.2;
+      const r = m.size;
+      const px = m.x;
+      const py = m.y;
+
+      ctx.globalAlpha = alpha;
+      switch (biomeId) {
+        case 'fungal_foyer': {
+          // Slow-rising fluorescent purple & cyan spore dots
+          ctx.fillStyle = m.variant === 0 ? '#c084fc' : '#67e8f9';
+          ctx.beginPath();
+          ctx.arc(px, py, r, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+        }
+        case 'seafood_sewers': {
+          // Rising translucent small bubble rings & pale cyan mist dots
+          if (m.variant === 0) {
+            ctx.strokeStyle = '#67e8f9';
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.arc(px, py, r + 0.3, 0, Math.PI * 2);
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = '#a5f3fc';
+            ctx.beginPath();
+            ctx.arc(px, py, r * 0.85, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          break;
+        }
+        case 'juicy_jungle': {
+          // Diagonally drifting warm yellow pollen motes & tiny pale green leaf silhouettes
+          if (m.variant === 0) {
+            ctx.fillStyle = '#fde047';
+            ctx.beginPath();
+            ctx.arc(px, py, r * 0.85, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = '#86efac';
+            ctx.beginPath();
+            ctx.ellipse(px, py, r * 1.1, r * 0.52, m.phase + elapsedSec * 0.6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          break;
+        }
+        case 'candy_caverns': {
+          // Twinkling pastel pink & mint diamond frosting sparkles
+          ctx.fillStyle = m.variant === 0 ? '#f9a8d4' : '#6ee7b7';
+          ctx.beginPath();
+          ctx.moveTo(px, py - r);
+          ctx.lineTo(px + r * 0.38, py - r * 0.38);
+          ctx.lineTo(px + r, py);
+          ctx.lineTo(px + r * 0.38, py + r * 0.38);
+          ctx.lineTo(px, py + r);
+          ctx.lineTo(px - r * 0.38, py + r * 0.38);
+          ctx.lineTo(px - r, py);
+          ctx.lineTo(px - r * 0.38, py - r * 0.38);
+          ctx.closePath();
+          ctx.fill();
+          break;
+        }
+        case 'sizzling_volcano': {
+          // Slowly diagonally rising fiery orange & deep ember crimson sparks
+          ctx.fillStyle = m.variant === 0 ? '#fb923c' : '#dc2626';
+          ctx.beginPath();
+          ctx.arc(px, py, r * 0.9, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+        }
+        case 'frostbite_freezer': {
+          // Lightly diagonally falling ice-white snow dots & pale blue ice crystals
+          if (m.variant === 0) {
+            ctx.fillStyle = '#f0f9ff';
+            ctx.beginPath();
+            ctx.arc(px, py, r * 0.85, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.strokeStyle = '#7dd3fc';
+            ctx.lineWidth = 1.05;
+            ctx.beginPath();
+            ctx.moveTo(px - r, py);
+            ctx.lineTo(px + r, py);
+            ctx.moveTo(px, py - r);
+            ctx.lineTo(px, py + r);
+            ctx.moveTo(px - r * 0.65, py - r * 0.65);
+            ctx.lineTo(px + r * 0.65, py + r * 0.65);
+            ctx.moveTo(px + r * 0.65, py - r * 0.65);
+            ctx.lineTo(px - r * 0.65, py + r * 0.65);
+            ctx.stroke();
+          }
+          break;
+        }
+        case 'amber_honey_cellar': {
+          // Warmly floating amber-gold honey light dust
+          ctx.fillStyle = m.variant === 0 ? '#fbbf24' : '#fef08a';
+          ctx.beginPath();
+          ctx.arc(px, py, r * 0.92, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+        }
+        case 'starlight_royal_kitchen': {
+          // Softly pulsing star-gold & violet-silver 4-point star motes
+          ctx.fillStyle = m.variant === 0 ? '#fde047' : '#d8b4fe';
+          ctx.beginPath();
+          ctx.moveTo(px, py - r);
+          ctx.lineTo(px + r * 0.32, py - r * 0.32);
+          ctx.lineTo(px + r, py);
+          ctx.lineTo(px + r * 0.32, py + r * 0.32);
+          ctx.lineTo(px, py + r);
+          ctx.lineTo(px - r * 0.32, py + r * 0.32);
+          ctx.lineTo(px - r, py);
+          ctx.lineTo(px - r * 0.32, py - r * 0.32);
+          ctx.closePath();
+          ctx.fill();
+          break;
+        }
+      }
     }
     ctx.restore();
   }

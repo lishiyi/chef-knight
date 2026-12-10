@@ -9,7 +9,7 @@ import {
 } from '@/data';
 import type { EnemyEntity } from '@/game/core/DungeonEntities';
 import { drawBossSkillTelegraph, drawEnemyChargeTelegraph } from '../BossTelegraphRenderer';
-import { drawCachedLinearBand, type GradientStop } from '../gradientCache';
+import { drawCachedLinearBand, type GradientStop, prefersReducedMotion } from '../gradientCache';
 import type { CanvasRenderHelpers } from '../RenderContext';
 
 const ELITE_CROWN_STOPS: readonly GradientStop[] = [
@@ -358,6 +358,24 @@ export class EnemyBossRenderer {
       flipX = enemy.vx < -8 ? -1 : 1;
     }
 
+    const reducedMotion = prefersReducedMotion();
+    if (reducedMotion) {
+      squashX = 1;
+      squashY = 1;
+      tiltRad = 0;
+      hop = isFloater ? 5 : 0;
+    } else if (!bossDef && def?.aiType !== 'snapper') {
+      // Subtle anticipation compression (±5–6%) on charge windup and brief lunge stretch on dash
+      if (isChargingTelegraph) {
+        const coil = 0.055 + Math.sin(elapsedSec * 24 + phaseSeed) * 0.015;
+        squashX *= 1 + coil;
+        squashY *= 1 - coil;
+      } else if (isActivelyCharging) {
+        squashX *= 0.95;
+        squashY *= 1.05;
+      }
+    }
+
     const speedSq = enemy.vx * enemy.vx + enemy.vy * enemy.vy;
     // Show expressive 2nd action frame on telegraph/charge/skill execution or brisk stride peak
     const wantActionFrame =
@@ -390,14 +408,15 @@ export class EnemyBossRenderer {
       ctx.stroke();
       ctx.restore();
     }
-    // Soft grounded elliptical contact shadow via cached sprite (shrinks slightly at hop peak)
+    // Soft grounded elliptical contact shadow via cached warm-ink sprite (shrinks smoothly with hop/hover height)
+    const hopShrink = Math.max(0.74, 1 - hop * 0.022);
     this.h.drawSoftContactShadow(
       ctx,
       enemy.x,
-      enemy.y + enemy.radius * 0.96,
-      enemy.radius * (1.24 - hop * 0.024) * emergeScale,
-      enemy.radius * 0.45 * emergeScale,
-      isFloater ? 0.34 : 0.48,
+      enemy.y + enemy.radius * 0.94,
+      enemy.radius * 1.24 * hopShrink * emergeScale,
+      enemy.radius * 0.44 * hopShrink * emergeScale,
+      (isFloater ? 0.26 : 0.33) * (0.85 + 0.15 * hopShrink),
     );
 
     // Layer 4 Biome Boss: Double counter-rotating crimson & gold arcane boss ring + warm glow

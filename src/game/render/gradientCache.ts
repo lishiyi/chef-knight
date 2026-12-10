@@ -10,9 +10,33 @@ export type GradientStop = readonly [offset: number, color: string];
 const RADIAL_SIZE = 128;
 const BAND_W = 128;
 const BAND_H = 64;
+const VIGNETTE_W = 256;
+const VIGNETTE_H = 144;
 
 const radialCache = new Map<string, HTMLCanvasElement>();
 const linearCache = new Map<string, HTMLCanvasElement>();
+const vignetteCache = new Map<string, HTMLCanvasElement>();
+
+let reducedMotionMql: MediaQueryList | null | undefined;
+
+/**
+ * Zero-GC check for the user's `prefers-reduced-motion: reduce` preference.
+ * Caches the live `MediaQueryList` once after first call.
+ */
+export function prefersReducedMotion(): boolean {
+  if (reducedMotionMql === undefined) {
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      try {
+        reducedMotionMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+      } catch {
+        reducedMotionMql = null;
+      }
+    } else {
+      reducedMotionMql = null;
+    }
+  }
+  return Boolean(reducedMotionMql?.matches);
+}
 
 function getRadialSprite(key: string, stops: readonly GradientStop[]): HTMLCanvasElement | null {
   const existing = radialCache.get(key);
@@ -140,8 +164,60 @@ export function drawCachedLinearBand(
   ctx.globalAlpha = prevAlpha;
 }
 
+function getVignetteSprite(key: string, stops: readonly GradientStop[]): HTMLCanvasElement | null {
+  const existing = vignetteCache.get(key);
+  if (existing) {
+    return existing;
+  }
+  if (typeof document === 'undefined') {
+    return null;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = VIGNETTE_W;
+  canvas.height = VIGNETTE_H;
+  const gctx = canvas.getContext('2d');
+  if (!gctx) {
+    return null;
+  }
+  const cx = VIGNETTE_W * 0.5;
+  const cy = VIGNETTE_H * 0.5;
+  const outerR = Math.hypot(cx, cy);
+  const grad = gctx.createRadialGradient(cx, cy, outerR * 0.36, cx, cy, outerR);
+  for (const [offset, color] of stops) {
+    grad.addColorStop(offset, color);
+  }
+  gctx.fillStyle = grad;
+  gctx.fillRect(0, 0, VIGNETTE_W, VIGNETTE_H);
+  vignetteCache.set(key, canvas);
+  return canvas;
+}
+
+/**
+ * Stamps a cached offscreen radial edge vignette into (x, y, width, height) with opacity `alpha`.
+ * Zero per-frame CanvasGradient allocations after first draw for each palette key.
+ */
+export function drawCachedVignette(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  key: string,
+  stops: readonly GradientStop[],
+  alpha: number = 1,
+): void {
+  if (width <= 0.5 || height <= 0.5 || alpha <= 0.005) return;
+  const sprite = getVignetteSprite(key, stops);
+  if (!sprite) return;
+  const prevAlpha = ctx.globalAlpha;
+  ctx.globalAlpha = prevAlpha * Math.max(0, Math.min(1, alpha));
+  ctx.drawImage(sprite, x, y, width, height);
+  ctx.globalAlpha = prevAlpha;
+}
+
 /** Clears cached offscreen gradient canvases (useful for tests or teardown). */
 export function clearGradientSpriteCache(): void {
   radialCache.clear();
   linearCache.clear();
+  vignetteCache.clear();
 }

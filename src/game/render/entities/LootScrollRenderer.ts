@@ -23,6 +23,7 @@ import {
   drawCachedLinearBand,
   drawCachedRadialGradient,
   type GradientStop,
+  prefersReducedMotion,
 } from '../gradientCache';
 import { type CanvasRenderHelpers, getImageNaturalSize } from '../RenderContext';
 
@@ -36,7 +37,7 @@ const DOOR_GLOW_STOPS: Readonly<Record<string, readonly GradientStop[]>> = {
     [1, 'rgba(0, 0, 0, 0)'],
   ],
   curio: [
-    [0, 'rgba(56, 189, 248, 0.48)'],
+    [0, 'rgba(192, 132, 252, 0.48)'],
     [1, 'rgba(0, 0, 0, 0)'],
   ],
   lair: [
@@ -48,8 +49,66 @@ const DOOR_GLOW_STOPS: Readonly<Record<string, readonly GradientStop[]>> = {
     [1, 'rgba(0, 0, 0, 0)'],
   ],
   hub: [
-    [0, 'rgba(251, 191, 36, 0.44)'],
+    [0, 'rgba(254, 243, 199, 0.46)'],
     [1, 'rgba(0, 0, 0, 0)'],
+  ],
+};
+
+/** Cached horizontal floor-spill light strips for open west-wall doors (bright at left/doorway -> 0 inward). */
+const DOOR_SPILL_WEST_STOPS: Readonly<Record<string, readonly GradientStop[]>> = {
+  treasure: [
+    [0, 'rgba(253, 224, 71, 1)'],
+    [0.55, 'rgba(250, 204, 21, 0.42)'],
+    [1, 'rgba(250, 204, 21, 0)'],
+  ],
+  curio: [
+    [0, 'rgba(192, 132, 252, 1)'],
+    [0.55, 'rgba(168, 85, 247, 0.42)'],
+    [1, 'rgba(168, 85, 247, 0)'],
+  ],
+  lair: [
+    [0, 'rgba(251, 113, 133, 1)'],
+    [0.55, 'rgba(244, 63, 94, 0.42)'],
+    [1, 'rgba(244, 63, 94, 0)'],
+  ],
+  sanctuary: [
+    [0, 'rgba(52, 211, 153, 1)'],
+    [0.55, 'rgba(52, 211, 153, 0.42)'],
+    [1, 'rgba(52, 211, 153, 0)'],
+  ],
+  hub: [
+    [0, 'rgba(254, 243, 199, 1)'],
+    [0.55, 'rgba(253, 230, 138, 0.42)'],
+    [1, 'rgba(253, 230, 138, 0)'],
+  ],
+};
+
+/** Cached horizontal floor-spill light strips for open east-wall doors (0 inward -> bright at right/doorway). */
+const DOOR_SPILL_EAST_STOPS: Readonly<Record<string, readonly GradientStop[]>> = {
+  treasure: [
+    [0, 'rgba(250, 204, 21, 0)'],
+    [0.45, 'rgba(250, 204, 21, 0.42)'],
+    [1, 'rgba(253, 224, 71, 1)'],
+  ],
+  curio: [
+    [0, 'rgba(168, 85, 247, 0)'],
+    [0.45, 'rgba(168, 85, 247, 0.42)'],
+    [1, 'rgba(192, 132, 252, 1)'],
+  ],
+  lair: [
+    [0, 'rgba(244, 63, 94, 0)'],
+    [0.45, 'rgba(244, 63, 94, 0.42)'],
+    [1, 'rgba(251, 113, 133, 1)'],
+  ],
+  sanctuary: [
+    [0, 'rgba(52, 211, 153, 0)'],
+    [0.45, 'rgba(52, 211, 153, 0.42)'],
+    [1, 'rgba(52, 211, 153, 1)'],
+  ],
+  hub: [
+    [0, 'rgba(253, 230, 138, 0)'],
+    [0.45, 'rgba(253, 230, 138, 0.42)'],
+    [1, 'rgba(254, 243, 199, 1)'],
   ],
 };
 
@@ -360,8 +419,9 @@ export class LootScrollRenderer {
     roomLockRemainingEnemies: number,
     elapsedSec: number,
   ): void {
-    const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 4.8);
-    const bounce = Math.sin(elapsedSec * 6.0) * 4.5;
+    const reducedMotion = prefersReducedMotion();
+    const pulse = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(elapsedSec * 4.8);
+    const bounce = reducedMotion ? 0 : Math.sin(elapsedSec * 6.0) * 4.5;
 
     for (const door of exits) {
       const cx = door.x + door.width / 2;
@@ -401,27 +461,77 @@ export class LootScrollRenderer {
           : door.targetKind === 'treasure'
             ? '#fde047'
             : door.targetKind === 'curio'
-              ? '#7dd3fc'
+              ? '#c084fc'
               : door.targetKind === 'lair'
                 ? '#fda4af'
                 : door.targetKind === 'sanctuary'
                   ? '#34d399'
-                  : '#fcd34d';
+                  : '#fef3c7';
 
       ctx.save();
 
-      // 1) Beckoning light spill onto dungeon cobblestones (cached offscreen radial sprite)
-      if (!isSealed) {
-        drawCachedEllipticalGradient(
-          ctx,
-          cx,
-          cy,
-          isHorizontal ? door.width * 0.78 + pulse * 8 : door.width * 1.25 + pulse * 6,
-          isHorizontal ? door.height * 1.25 + pulse * 6 : door.height * 0.78 + pulse * 8,
-          `door_glow_${glowKey}`,
-          DOOR_GLOW_STOPS[glowKey]!,
-          1,
-        );
+      // 1) Grounded floor light spill for open doorways (locked/sealed doors stay dark at the threshold)
+      if (!isSealed && !isLocked) {
+        if (!isHorizontal) {
+          // Open West/East side doors: soft trapezoid + elliptical floor spill (narrow at frame, wider inward)
+          const isWest = door.direction === 'west';
+          const thresholdX = isWest ? door.x + door.width - 10 : door.x + 10;
+          const spillLen = 80 + pulse * 6;
+          const farX = isWest ? thresholdX + spillLen : thresholdX - spillLen;
+          const floorY = cy + 20;
+          const nearHalfH = Math.max(16, door.height * 0.22);
+          const farHalfH = Math.max(30, door.height * 0.42);
+          const spillAlpha = 0.2 + pulse * 0.06; // 0.20..0.26 within 0.18..0.28
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(thresholdX, floorY - nearHalfH);
+          ctx.lineTo(farX, floorY - farHalfH);
+          ctx.lineTo(farX, floorY + farHalfH);
+          ctx.lineTo(thresholdX, floorY + nearHalfH);
+          ctx.closePath();
+          ctx.clip();
+
+          const bandX = isWest ? thresholdX : farX;
+          const bandStops = isWest
+            ? (DOOR_SPILL_WEST_STOPS[glowKey] ?? DOOR_SPILL_WEST_STOPS.hub!)
+            : (DOOR_SPILL_EAST_STOPS[glowKey] ?? DOOR_SPILL_EAST_STOPS.hub!);
+          drawCachedLinearBand(
+            ctx,
+            bandX,
+            floorY - farHalfH,
+            spillLen,
+            farHalfH * 2,
+            'horizontal',
+            `door_spill_${isWest ? 'w' : 'e'}_${glowKey}`,
+            bandStops,
+            spillAlpha,
+          );
+          ctx.restore();
+
+          // Soft elliptical doorstep light pool blending the threshold into the floor tiles
+          drawCachedEllipticalGradient(
+            ctx,
+            isWest ? thresholdX + 18 : thresholdX - 18,
+            floorY + 2,
+            34 + pulse * 4,
+            nearHalfH * 1.15,
+            `door_glow_${glowKey}`,
+            DOOR_GLOW_STOPS[glowKey]!,
+            0.42 + pulse * 0.08,
+          );
+        } else {
+          drawCachedEllipticalGradient(
+            ctx,
+            cx,
+            cy,
+            door.width * 0.78 + pulse * 8,
+            door.height * 1.25 + pulse * 6,
+            `door_glow_${glowKey}`,
+            DOOR_GLOW_STOPS[glowKey]!,
+            1,
+          );
+        }
       }
 
       // 2) Render bespoke hand-painted cel-shaded WebP archway sprite anchored on the wall
@@ -646,10 +756,23 @@ export class LootScrollRenderer {
       this.h.assets.getReady(spriteUrl) ??
       (isCrackedBig ? this.h.assets.getReady(CORE_SPRITES.chestBig) : null);
 
+    const reducedMotion = prefersReducedMotion();
     ctx.save();
     if (chest.opened) {
       ctx.globalAlpha = 0.65;
-    } else if (chest.isBigChest) {
+    }
+
+    // Grounded warm-ink elliptical contact shadow anchored flush beneath the chest base
+    this.h.drawSoftContactShadow(
+      ctx,
+      chest.x,
+      chest.y + r * 0.72,
+      r * (chest.isBigChest ? 1.18 : 1.04),
+      r * 0.38,
+      chest.opened ? 0.24 : 0.32,
+    );
+
+    if (!chest.opened && chest.isBigChest) {
       ctx.beginPath();
       ctx.arc(chest.x, chest.y, r + 14 + pulse * (isCrackedBig ? 9 : 6), 0, Math.PI * 2);
       ctx.fillStyle = isCrackedBig ? 'rgba(253, 224, 71, 0.42)' : 'rgba(250, 204, 21, 0.32)';
@@ -657,7 +780,7 @@ export class LootScrollRenderer {
       ctx.strokeStyle = '#fde047';
       ctx.lineWidth = isCrackedBig ? 3.2 : 2.5;
       ctx.stroke();
-    } else if (isCharcoalChest) {
+    } else if (!chest.opened && isCharcoalChest) {
       // Soft warm ember-orange halo + deterministic rising ember sparks (zero per-frame allocations)
       ctx.beginPath();
       ctx.arc(chest.x, chest.y, r + 9 + pulse * 4, 0, Math.PI * 2);
@@ -681,11 +804,17 @@ export class LootScrollRenderer {
     if (img) {
       const sz = chest.isBigChest ? r * 2.8 : r * 2.5;
       const isHit = chest.hitFlashTimerSec > 0;
-      const trembleX = isCrackedBig ? Math.sin(elapsedSec * 42) * 1.4 : 0;
+      const trembleX = !reducedMotion && isCrackedBig ? Math.sin(elapsedSec * 42) * 1.4 : 0;
+      const chestBreath =
+        !reducedMotion && !chest.opened && !isHit
+          ? Math.sin(elapsedSec * 3.8 + chest.x * 0.04) * 0.024
+          : 0;
       ctx.save();
       ctx.translate(chest.x + trembleX, chest.y);
-      if (isHit) {
+      if (isHit && !reducedMotion) {
         ctx.scale(1.09, 0.91);
+      } else if (chestBreath !== 0) {
+        ctx.scale(1 - chestBreath, 1 + chestBreath);
       }
       ctx.drawImage(img, -sz / 2, -sz / 2, sz, sz);
       if (isHit) {
@@ -754,17 +883,27 @@ export class LootScrollRenderer {
   ): void {
     const img = this.h.assets.getReady(CORE_SPRITES.recipeScroll);
     const glowSprite = this.h.getGlowSprite('250,204,21');
+    const reducedMotion = prefersReducedMotion();
     for (const scroll of scrolls) {
       if (scroll.collected) continue;
       if (!this.h.isInView(scroll.x, scroll.y, 110)) continue;
-      const bob = Math.sin(elapsedSec * 4.5 + scroll.x * 0.04) * 5;
-      const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 5.2 + scroll.x * 0.03);
+      const bob = reducedMotion ? 0 : Math.sin(elapsedSec * 4.5 + scroll.x * 0.04) * 5;
+      const pulse = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(elapsedSec * 5.2 + scroll.x * 0.03);
       const y = scroll.y + bob;
+      const hoverNorm = (5 - bob) / 10;
+      const shadowShrink = 1 - hoverNorm * 0.16;
       ctx.save();
       ctx.globalAlpha = 1;
 
-      // Ground contact shadow beneath floating epic scroll
-      this.h.drawSoftContactShadow(ctx, scroll.x, scroll.y + 22, 23, 8, 0.42);
+      // Ground contact shadow beneath floating epic scroll (scales smoothly with hover height)
+      this.h.drawSoftContactShadow(
+        ctx,
+        scroll.x,
+        scroll.y + 22,
+        23 * shadowShrink,
+        8 * shadowShrink,
+        0.31 * shadowShrink,
+      );
 
       // Permanent towering holy-gold pillar beam (Tier 3 Epic signature)
       drawCachedLinearBand(
@@ -920,20 +1059,31 @@ export class LootScrollRenderer {
   ): void {
     const img = this.h.assets.getReady(CORE_SPRITES.spiceBag);
     const glowSprite = this.h.getGlowSprite('192,132,252');
+    const reducedMotion = prefersReducedMotion();
     for (const bag of bags) {
       if (bag.collected) continue;
       if (!this.h.isInView(bag.x, bag.y, 76)) continue;
       const phase = bag.x * 0.05 + bag.y * 0.03;
-      const bob = Math.sin(elapsedSec * 5.4 + phase) * 4;
+      const bob = reducedMotion ? 0 : Math.sin(elapsedSec * 5.4 + phase) * 4;
       const y = bag.y + bob;
-      const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 6.5 + phase);
+      const pulse = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(elapsedSec * 6.5 + phase);
       const spawnScale =
         bag.ageSec < 0.28 ? 0.55 + 0.58 * Math.sin((bag.ageSec / 0.28) * Math.PI * 0.65) : 1;
+      const breath = reducedMotion ? 0 : Math.sin(elapsedSec * 5.4 + phase + 0.85) * 0.036;
+      const hoverNorm = (4 - bob) / 8;
+      const shadowShrink = 1 - hoverNorm * 0.16;
       ctx.save();
       ctx.globalAlpha = 1;
 
-      // Ground contact shadow
-      this.h.drawSoftContactShadow(ctx, bag.x, bag.y + 16, 16, 6, 0.44);
+      // Ground contact shadow synced with hover height
+      this.h.drawSoftContactShadow(
+        ctx,
+        bag.x,
+        bag.y + 16,
+        16 * shadowShrink * spawnScale,
+        6 * shadowShrink * spawnScale,
+        0.31 * shadowShrink,
+      );
 
       // Permanent Tier 2 violet vertical light beam
       drawCachedLinearBand(
@@ -978,10 +1128,10 @@ export class LootScrollRenderer {
         );
       }
 
-      // Medallion + sprite group with spawn bounce scale
+      // Medallion + sprite group with spawn bounce & lively hover breathing scale
       ctx.save();
       ctx.translate(bag.x, y);
-      ctx.scale(spawnScale, spawnScale);
+      ctx.scale(spawnScale * (1 - breath), spawnScale * (1 + breath));
 
       // Pulsing outer violet highlight ring
       ctx.beginPath();
@@ -1089,21 +1239,32 @@ export class LootScrollRenderer {
   ): void {
     const img = this.h.assets.getReady(CORE_SPRITES.emberCharcoal);
     const glowSprite = this.h.getGlowSprite('249,115,22');
+    const reducedMotion = prefersReducedMotion();
     for (let i = 0; i < drops.length; i += 1) {
       const drop = drops[i]!;
       if (drop.collected) continue;
       if (!this.h.isInView(drop.x, drop.y, 76)) continue;
       const phase = drop.x * 0.05 + drop.y * 0.03;
-      const bob = Math.sin(elapsedSec * 5.4 + phase) * 4;
+      const bob = reducedMotion ? 0 : Math.sin(elapsedSec * 5.4 + phase) * 4;
       const y = drop.y + bob;
-      const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 6.5 + phase);
+      const pulse = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(elapsedSec * 6.5 + phase);
       const spawnScale =
         drop.ageSec < 0.28 ? 0.55 + 0.58 * Math.sin((drop.ageSec / 0.28) * Math.PI * 0.65) : 1;
+      const breath = reducedMotion ? 0 : Math.sin(elapsedSec * 5.4 + phase + 0.85) * 0.036;
+      const hoverNorm = (4 - bob) / 8;
+      const shadowShrink = 1 - hoverNorm * 0.16;
       ctx.save();
       ctx.globalAlpha = 1;
 
-      // Ground contact shadow
-      this.h.drawSoftContactShadow(ctx, drop.x, drop.y + 16, 16, 6, 0.44);
+      // Ground contact shadow synced with hover height
+      this.h.drawSoftContactShadow(
+        ctx,
+        drop.x,
+        drop.y + 16,
+        16 * shadowShrink * spawnScale,
+        6 * shadowShrink * spawnScale,
+        0.31 * shadowShrink,
+      );
 
       // Permanent Tier 2 ember-orange vertical light beam (matching Seasoning Bag)
       drawCachedLinearBand(
@@ -1148,10 +1309,10 @@ export class LootScrollRenderer {
         );
       }
 
-      // Medallion + sprite group with spawn bounce scale
+      // Medallion + sprite group with spawn bounce & lively hover breathing scale
       ctx.save();
       ctx.translate(drop.x, y);
-      ctx.scale(spawnScale, spawnScale);
+      ctx.scale(spawnScale * (1 - breath), spawnScale * (1 + breath));
 
       // Pulsing outer ember highlight ring
       ctx.beginPath();
@@ -1400,34 +1561,34 @@ export class LootScrollRenderer {
     elapsedSec: number,
   ): void {
     const glowSprite = this.h.getGlowSprite('250,204,21');
+    const reducedMotion = prefersReducedMotion();
     for (const drop of drops) {
       if (!this.h.isInView(drop.x, drop.y, TIER1_INGREDIENT_PICKUP.cullMargin)) continue;
       const ing = INGREDIENTS_BY_ID.get(drop.ingredientId);
       const ingImg = this.h.assets.getReady(getIngredientSpriteUrl(drop.ingredientId));
       const phase = drop.x * 0.05 + drop.y * 0.03;
-      const bob = Math.sin(elapsedSec * 5.2 + phase) * 2.4;
+      const bob = reducedMotion ? 0 : Math.sin(elapsedSec * 5.2 + phase) * 2.4;
       // Bouncy spawn pop-in during the first 0.28s
       const spawnScale =
         drop.ageSec < 0.28 ? 0.55 + 0.58 * Math.sin((drop.ageSec / 0.28) * Math.PI * 0.65) : 1;
+      const breath = reducedMotion ? 0 : Math.sin(elapsedSec * 5.2 + phase + 0.85) * 0.034;
+      const hoverNorm = (2.4 - bob) / 4.8;
+      const shadowShrink = 1 - hoverNorm * 0.14;
       const y = drop.y + bob;
       const baseAlpha = drop.magnetized ? 0.9 : 0.72;
 
       ctx.save();
       ctx.globalAlpha = baseAlpha;
 
-      // Soft ground contact shadow
-      ctx.beginPath();
-      ctx.ellipse(
+      // Soft warm-ink ground contact shadow synced with hover height
+      this.h.drawSoftContactShadow(
+        ctx,
         drop.x,
         drop.y + TIER1_INGREDIENT_PICKUP.shadowOffsetY,
-        TIER1_INGREDIENT_PICKUP.shadowRx,
-        TIER1_INGREDIENT_PICKUP.shadowRy,
-        0,
-        0,
-        Math.PI * 2,
+        TIER1_INGREDIENT_PICKUP.shadowRx * shadowShrink * spawnScale,
+        TIER1_INGREDIENT_PICKUP.shadowRy * shadowShrink * spawnScale,
+        0.3 * shadowShrink,
       );
-      ctx.fillStyle = 'rgba(20, 12, 8, 0.36)';
-      ctx.fill();
 
       // Subtle non-additive warm floor halo so common ingredients stay legible without competing with rare drops
       if (glowSprite) {
@@ -1446,9 +1607,9 @@ export class LootScrollRenderer {
         ctx.restore();
       }
 
-      // Medallion + sprite group with spawn bounce scale
+      // Medallion + sprite group with spawn bounce & gentle hover breathing scale
       ctx.translate(drop.x, y);
-      ctx.scale(spawnScale, spawnScale);
+      ctx.scale(spawnScale * (1 - breath), spawnScale * (1 + breath));
 
       const medR = TIER1_INGREDIENT_PICKUP.medallionRadius;
       ctx.beginPath();
@@ -1510,18 +1671,28 @@ export class LootScrollRenderer {
   drawCurio(ctx: CanvasRenderingContext2D, curio: DungeonCurioEntity, elapsedSec: number): void {
     if (curio.opened) return;
     const { x, y, kind } = curio;
-    const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 5.0);
-    const bobY = Math.sin(elapsedSec * 3.8) * 3.2;
-    const breath = 1 + Math.sin(elapsedSec * 4.4) * 0.032;
+    const reducedMotion = prefersReducedMotion();
+    const pulse = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(elapsedSec * 5.0);
+    const bobY = reducedMotion ? 0 : Math.sin(elapsedSec * 3.8) * 3.2;
+    const breath = reducedMotion ? 1 : 1 + Math.sin(elapsedSec * 4.4) * 0.032;
 
     const meta = CURIO_PALETTE[kind];
     const sprite = this.h.assets.getReady(getCurioSpriteUrl(kind));
     const footY = y + 20;
     const drawSize = 72;
+    const hoverNorm = (3.2 - bobY) / 6.4;
+    const shadowShrink = 1 - hoverNorm * 0.14;
 
     ctx.save();
-    // Ground contact shadow & radiant aura ring
-    this.h.drawSoftContactShadow(ctx, x, footY, 26, 8.5, 0.48);
+    // Ground contact shadow synced with hover height & radiant aura ring
+    this.h.drawSoftContactShadow(
+      ctx,
+      x,
+      footY,
+      26 * shadowShrink,
+      8.5 * shadowShrink,
+      0.33 * shadowShrink,
+    );
     ctx.beginPath();
     ctx.ellipse(x, footY - 1, 31 + pulse * 4, 10.5 + pulse * 1.5, 0, 0, Math.PI * 2);
     ctx.fillStyle = meta.glow;
