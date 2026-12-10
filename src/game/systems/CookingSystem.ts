@@ -102,6 +102,7 @@ export interface KitchenStepCallbacks {
     isVip?: boolean,
     vipSpiceGift?: number,
   ) => void;
+  readonly onVipArrived?: () => void;
 }
 
 const BASE_CUSTOMER_RESPAWN_INTERVAL_SEC = 2.4;
@@ -339,7 +340,7 @@ export class CookingSystem implements IGameSystem {
   }
 
   /** Debug helper: brings a VIP Royal Gourmet Goblin straight to the front of the queue (max 1 in queue). */
-  spawnVipCustomerNow(): boolean {
+  spawnVipCustomerNow(onVipArrived?: () => void): boolean {
     if (this.hasVipCustomer()) {
       return false;
     }
@@ -361,6 +362,7 @@ export class CookingSystem implements IGameSystem {
     }
     this.vipRemainingThisVisit = Math.max(0, this.vipRemainingThisVisit - 1);
     this.reassignQueueTargets();
+    onVipArrived?.();
     return true;
   }
 
@@ -862,7 +864,7 @@ export class CookingSystem implements IGameSystem {
       this.customerSpawnTimerSec -= dtSec;
       if (this.customerSpawnTimerSec <= 0) {
         this.customerSpawnTimerSec = effectiveInterval;
-        this.spawnCustomerAtBack(rng, vipSpawnChanceBonus);
+        this.spawnCustomerAtBack(rng, vipSpawnChanceBonus, callbacks.onVipArrived);
         changed = true;
       }
     }
@@ -1371,6 +1373,7 @@ export class CookingSystem implements IGameSystem {
   private spawnCustomerAtBack(
     rng: () => number = Math.random,
     vipSpawnChanceBonus: number = 0,
+    onVipArrived?: () => void,
   ): void {
     const slotIndex = Math.min(this.customers.length, CUSTOMER_QUEUE_SLOTS.length - 1);
     const slot = CUSTOMER_QUEUE_SLOTS[slotIndex]!;
@@ -1405,6 +1408,9 @@ export class CookingSystem implements IGameSystem {
       ...(shouldBeVip ? { isVip: true } : { variant }),
     });
     this.reassignQueueTargets();
+    if (shouldBeVip) {
+      onVipArrived?.();
+    }
   }
 
   private reassignQueueTargets(): void {

@@ -229,6 +229,7 @@ export class GameEngine {
   private cachedTrophyBonuses: TrophyBonusTotals | null = null;
   private weaponMasteryBonusesDirty = true;
   private cachedWeaponMasteryBonuses: WeaponMasteryBonusTotals | null = null;
+  private lastKnownWeaponMasteryStars = -1;
   private reunionFeastDirty = true;
   private cachedReunionFeast: ReunionFeastSnapshot | null = null;
   private gourmetCriticDirty = true;
@@ -348,6 +349,9 @@ export class GameEngine {
       },
       set trophyToast(v) {
         self.trophyToast = v;
+        if (v !== null && v.kind !== 'refinement') {
+          self.sound.playCurioUnlock();
+        }
       },
       get trophyToastTimerSec() {
         return self.trophyToastTimerSec;
@@ -1155,7 +1159,7 @@ export class GameEngine {
 
     this.saveManager.save(this.saveData);
     this.sound.play('result_victory');
-    this.sound.play('upgrade');
+    this.sound.playWeaponMasteryStarUp();
     triggerHaptic([20, 20, 42], this.saveData.settings.hapticsEnabled);
     this.showNotice(
       `⚒️ 精炼觉醒成功！「${weapon.nameZh}」蜕变为「${weapon.refinement.refinedTitleZh}」！`,
@@ -1247,7 +1251,7 @@ export class GameEngine {
       this.activeLayout = this.buildKitchenLayout();
     }
     this.saveManager.save(this.saveData);
-    this.sound.play('upgrade');
+    this.sound.playSkillUpgrade();
     triggerHaptic(15, this.saveData.settings.hapticsEnabled);
     this.eventBus.emit('upgrade:purchased', {
       nodeId,
@@ -1818,6 +1822,7 @@ export class GameEngine {
     this.ensureValidSaveSelections();
     this.applySettingsToSubsystems();
     this.kitchenCacheDirty = true;
+    this.lastKnownWeaponMasteryStars = -1;
     this.recomputeStats();
     this.saveManager.save(this.saveData);
     if (this.sceneMachine.state === 'dungeon') {
@@ -1841,6 +1846,7 @@ export class GameEngine {
     this.ensureValidSaveSelections();
     this.applySettingsToSubsystems();
     this.kitchenCacheDirty = true;
+    this.lastKnownWeaponMasteryStars = -1;
     this.recomputeStats();
     this.resetRun('fungal_foyer');
     this.lastRunSummary = null;
@@ -2894,6 +2900,7 @@ export class GameEngine {
             this.handleDishSeasoned(seasonedCount, remainingBags),
           onDishServed: (recipe, gold, seasoned, featured, isVip, vipSpiceGift) =>
             this.handleDishServed(recipe, gold, seasoned, featured, isVip, vipSpiceGift),
+          onVipArrived: () => this.sound.playVipArrive(),
         },
       });
       if (kitchenChanged) {
@@ -2949,6 +2956,14 @@ export class GameEngine {
       weaponMastery: true,
     });
     this.effectiveStats = this.computeEffectiveStatsWithMastery();
+    const currentWeaponStars = this.getWeaponMasteryBonuses().totalStars;
+    if (
+      this.lastKnownWeaponMasteryStars >= 0 &&
+      currentWeaponStars > this.lastKnownWeaponMasteryStars
+    ) {
+      this.sound.playWeaponMasteryStarUp();
+    }
+    this.lastKnownWeaponMasteryStars = currentWeaponStars;
     this.syncEquippedWeaponToCombat();
     this.combatSystem.syncPlayerStats(
       this.effectiveStats,

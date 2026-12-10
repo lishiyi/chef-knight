@@ -20,7 +20,7 @@ import {
   WEAPON_SFX_PROFILES,
   type WeaponSfxProfile,
 } from './SfxCombatSynth';
-import { type KitchenUiSfxKind, SfxKitchenUiSynth } from './SfxKitchenUiSynth';
+import { KITCHEN_SFX_CONFIG, type KitchenUiSfxKind, SfxKitchenUiSynth } from './SfxKitchenUiSynth';
 
 export type {
   BgmSceneMode,
@@ -38,6 +38,7 @@ export {
   getEnemyDeathSfx,
   getTrapSfxKind,
   getWeaponSwingSfx,
+  KITCHEN_SFX_CONFIG,
   resolveTrapSfxMaterial,
   resolveWeaponSfxProfile,
   THREAT_ALERT_SFX_CONFIG,
@@ -118,6 +119,11 @@ export const SFX_MIXING_CONFIG = {
     'result_victory',
     'result_return',
     'upgrade',
+    'skill_upgrade',
+    'recipe_star_up',
+    'weapon_star_up',
+    'curio_unlock',
+    'critic_praise',
     'achievement',
     'chest',
     'portal',
@@ -165,9 +171,37 @@ export const SFX_MIXING_CONFIG = {
     pickup: { cooldownMs: 38, activeWindowMs: 180, maxVoices: 4 },
     coin: { cooldownMs: 45, activeWindowMs: 200, maxVoices: 4 },
     ingredient_plop: { cooldownMs: 55, activeWindowMs: 200, maxVoices: 3 },
+    cook_sizzle: {
+      cooldownMs: KITCHEN_SFX_CONFIG.throttling.cookSizzleCooldownMs,
+      activeWindowMs: KITCHEN_SFX_CONFIG.throttling.cookSizzleActiveWindowMs,
+      maxVoices: KITCHEN_SFX_CONFIG.throttling.cookSizzleMaxVoices,
+    },
     footstep: { cooldownMs: 140, activeWindowMs: 220, maxVoices: 2 },
-    season: { cooldownMs: 120, activeWindowMs: 220, maxVoices: 2 },
-    cook_complete: { cooldownMs: 160, activeWindowMs: 260, maxVoices: 2 },
+    season: {
+      cooldownMs: KITCHEN_SFX_CONFIG.throttling.spiceSprinkleCooldownMs,
+      activeWindowMs: KITCHEN_SFX_CONFIG.throttling.spiceSprinkleActiveWindowMs,
+      maxVoices: KITCHEN_SFX_CONFIG.throttling.spiceSprinkleMaxVoices,
+    },
+    cook_complete: {
+      cooldownMs: KITCHEN_SFX_CONFIG.throttling.dishReadyCooldownMs,
+      activeWindowMs: KITCHEN_SFX_CONFIG.throttling.dishReadyActiveWindowMs,
+      maxVoices: KITCHEN_SFX_CONFIG.throttling.dishReadyMaxVoices,
+    },
+    serve_dish: {
+      cooldownMs: KITCHEN_SFX_CONFIG.throttling.serveDishCooldownMs,
+      activeWindowMs: KITCHEN_SFX_CONFIG.throttling.serveDishActiveWindowMs,
+      maxVoices: KITCHEN_SFX_CONFIG.throttling.serveDishMaxVoices,
+    },
+    vip_arrive: {
+      cooldownMs: KITCHEN_SFX_CONFIG.throttling.vipArriveCooldownMs,
+      activeWindowMs: KITCHEN_SFX_CONFIG.throttling.vipArriveActiveWindowMs,
+      maxVoices: KITCHEN_SFX_CONFIG.throttling.vipArriveMaxVoices,
+    },
+    critic_arrive: {
+      cooldownMs: KITCHEN_SFX_CONFIG.throttling.criticArriveCooldownMs,
+      activeWindowMs: KITCHEN_SFX_CONFIG.throttling.criticArriveActiveWindowMs,
+      maxVoices: KITCHEN_SFX_CONFIG.throttling.criticArriveMaxVoices,
+    },
     ember_stoke: { cooldownMs: 80, activeWindowMs: 220, maxVoices: 2 },
     ui_click: { cooldownMs: 40, activeWindowMs: 160, maxVoices: 3 },
     ui_open: { cooldownMs: 35, activeWindowMs: 160, maxVoices: 3 },
@@ -194,9 +228,18 @@ const LOOT_UI_SFX_SET: ReadonlySet<SfxKind> = new Set<SfxKind>([
   'kill_elite',
   'portal',
   'ingredient_plop',
+  'cook_sizzle',
   'cook_complete',
   'season',
+  'serve_dish',
   'ember_stoke',
+  'vip_arrive',
+  'critic_arrive',
+  'critic_praise',
+  'skill_upgrade',
+  'recipe_star_up',
+  'weapon_star_up',
+  'curio_unlock',
   'coin',
   'upgrade',
   'achievement',
@@ -476,6 +519,22 @@ export class SoundManager {
     return multipliers[entry.count]!;
   }
 
+  /** Advances the skill-tree pentatonic streak multiplier (resets after idle window, scene change, or dispose). */
+  getSkillUpgradePitchMultiplier(nowSec?: number): number {
+    const t =
+      typeof nowSec === 'number' && Number.isFinite(nowSec)
+        ? nowSec
+        : this.ctx
+          ? this.ctx.currentTime
+          : Date.now() / 1000;
+    return this.kitchenUiSfx.advanceSkillUpgradePitch(t);
+  }
+
+  /** Resets the skill-tree upgrade pitch streak back to step 0. */
+  resetSkillUpgradeStreak(): void {
+    this.kitchenUiSfx.resetSkillUpgradeStreak();
+  }
+
   private resetComboStreaks(): void {
     this.comboStreaks.pickup.count = 0;
     this.comboStreaks.pickup.lastAtSec = -10;
@@ -483,6 +542,7 @@ export class SoundManager {
     this.comboStreaks.coin.lastAtSec = -10;
     this.comboStreaks.kill.count = 0;
     this.comboStreaks.kill.lastAtSec = -10;
+    this.kitchenUiSfx.resetSkillUpgradeStreak();
   }
 
   setMuted(muted: boolean): void {
@@ -938,6 +998,51 @@ export class SoundManager {
     } catch {
       // Ignore audio autoplay or decode failures cleanly.
     }
+  }
+
+  /** Thin forwarding helpers for kitchen ASMR, VIP/Critic cues, and progression milestones. */
+  playCookSizzle(options?: PlaySfxOptions): void {
+    this.play('cook_sizzle', options);
+  }
+
+  playDishReadyBell(options?: PlaySfxOptions): void {
+    this.play('cook_complete', options);
+  }
+
+  playSpiceSprinkle(options?: PlaySfxOptions): void {
+    this.play('season', options);
+  }
+
+  playServeDish(options?: PlaySfxOptions): void {
+    this.play('serve_dish', options);
+  }
+
+  playVipArrive(options?: PlaySfxOptions): void {
+    this.play('vip_arrive', options);
+  }
+
+  playCriticArrive(options?: PlaySfxOptions): void {
+    this.play('critic_arrive', options);
+  }
+
+  playCriticPraise(options?: PlaySfxOptions): void {
+    this.play('critic_praise', options);
+  }
+
+  playSkillUpgrade(options?: PlaySfxOptions): void {
+    this.play('skill_upgrade', options);
+  }
+
+  playRecipeStarUp(options?: PlaySfxOptions): void {
+    this.play('recipe_star_up', options);
+  }
+
+  playWeaponMasteryStarUp(options?: PlaySfxOptions): void {
+    this.play('weapon_star_up', options);
+  }
+
+  playCurioUnlock(options?: PlaySfxOptions): void {
+    this.play('curio_unlock', options);
   }
 
   /** Exposes audio graph diagnostics for tests and debugging. */

@@ -375,6 +375,7 @@ export class KitchenController {
   handleCookStarted(recipe: RecipeDef): void {
     this.ctx.kitchenCacheDirty = true;
     this.ctx.saveManager.markDirty();
+    this.ctx.sound.playCookSizzle();
     const cauldron = this.ctx.activeLayout.obstacles.find((o) => o.id === 'station_cauldron');
     if (cauldron) {
       this.ctx.renderer.effects.spawnFloatingText({
@@ -399,7 +400,7 @@ export class KitchenController {
     this.ctx.saveData.recipeCookCounts[recipe.id] = nextCount;
     const nextMastery = getRecipeMastery(nextCount);
     if (nextMastery.stars > prevMastery.stars) {
-      this.ctx.sound.play('upgrade');
+      this.ctx.sound.playRecipeStarUp();
       triggerHaptic([16, 18, 28], this.ctx.saveData.settings.hapticsEnabled);
       this.ctx.showNotice(
         `⭐ 「${recipe.nameZh}」晋升 ${nextMastery.tierLabelZh}！基础售价永久 +${Math.round(nextMastery.bonusPct * 100)}%`,
@@ -412,7 +413,7 @@ export class KitchenController {
       }
     }
 
-    this.ctx.sound.play('cook_complete');
+    this.ctx.sound.playDishReadyBell();
     if (bonusProc) {
       this.triggerThrottledKitchenHaptic(14);
     }
@@ -445,7 +446,7 @@ export class KitchenController {
   handleDishSeasoned(_seasonedCount: number, _remainingBags: number): void {
     this.ctx.kitchenCacheDirty = true;
     this.ctx.saveManager.markDirty();
-    this.ctx.sound.play('season');
+    this.ctx.sound.playSpiceSprinkle();
     const station = this.ctx.activeLayout.obstacles.find((o) => o.id === 'station_seasoning');
     if (station) {
       this.ctx.renderer.effects.spawnBurst({
@@ -484,7 +485,7 @@ export class KitchenController {
     }
     this.ctx.kitchenCacheDirty = true;
     this.ctx.saveManager.markDirty();
-    this.ctx.sound.play('coin', isVip ? { pitchScale: 1.24 } : undefined);
+    this.ctx.sound.playServeDish(isVip ? { pitchScale: 1.12 } : undefined);
     if (isVip) {
       this.ctx.sound.play('chest', { pitchScale: 1.18, volumeScale: 0.7 });
     }
@@ -651,7 +652,7 @@ export class KitchenController {
       total: this.ctx.saveData.currencies.greenGems,
     });
 
-    this.ctx.sound.play('result_victory');
+    this.ctx.sound.playCriticPraise();
     triggerHaptic([24, 24, 52], this.ctx.saveData.settings.hapticsEnabled);
     this.ctx.renderer.effects.spawnShockwave({
       x: fxX,
@@ -727,6 +728,7 @@ export class KitchenController {
         this.ctx.saveData.gourmetCritic = rolled;
         this.ctx.invalidateDerivedCaches({ critic: true });
         this.ctx.saveManager.markDirty();
+        this.ctx.sound.playCriticArrive();
         this.ctx.showNotice(
           `🎩 美食评论家到访厨房！本次停留 ${CRITIC_STAY_DAYS} 个营业日，完成双菜品鉴可获丰厚赏金与三星口碑`,
         );
