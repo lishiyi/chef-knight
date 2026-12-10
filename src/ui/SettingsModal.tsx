@@ -258,8 +258,11 @@ export const SettingsModal = memo(function SettingsModal({
           </section>
 
           {/* Audio & Volume Sliders */}
-          <section className="ck-parchment-card space-y-2.5 rounded-2xl p-3.5">
-            <div className="flex items-center justify-between">
+          <section
+            data-testid="settings-audio-section"
+            className="ck-parchment-card space-y-2.5 rounded-2xl p-3.5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-black text-[#2b1507]">🔊 {t(locale, 'settings_audio')}</span>
               <div className="flex gap-2">
                 <button
@@ -285,30 +288,48 @@ export const SettingsModal = memo(function SettingsModal({
 
             {(
               [
-                ['masterVolume', t(locale, 'settings_master_vol')],
-                ['sfxVolume', t(locale, 'settings_sfx_vol')],
-                ['bgmVolume', t(locale, 'settings_bgm_vol')],
+                ['masterVolume', t(locale, 'settings_master_vol'), 'settings-master-volume-slider'],
+                ['bgmVolume', t(locale, 'settings_bgm_vol'), 'settings-bgm-volume-slider'],
+                ['sfxVolume', t(locale, 'settings_sfx_vol'), 'settings-sfx-volume-slider'],
               ] as const
-            ).map(([field, label]) => (
-              <label key={field} className="flex items-center gap-3">
-                <span className="w-32 font-bold text-[#5c361a]">{label}</span>
+            ).map(([field, label, testId]) => (
+              <label key={field} className="flex items-center gap-2 sm:gap-3">
+                <span className="w-24 shrink-0 font-bold text-[#5c361a] sm:w-32">{label}</span>
                 <input
                   type="range"
+                  data-testid={testId}
                   min={0}
                   max={100}
+                  step={5}
                   value={Math.round(s[field] * 100)}
                   onChange={(e) =>
                     onUpdateSettings({
                       [field]: Number(e.target.value) / 100,
                     })
                   }
-                  className="flex-1 accent-amber-600"
+                  className="min-w-0 flex-1 accent-amber-600"
                 />
-                <span className="w-10 text-right font-mono font-black">
+                <span className="w-10 shrink-0 text-right font-mono font-black">
                   {Math.round(s[field] * 100)}%
                 </span>
               </label>
             ))}
+
+            <label className="flex cursor-pointer items-start justify-between gap-2.5 rounded-xl border border-[#c8a878] bg-[#fff8e7] px-3 py-2">
+              <span className="min-w-0">
+                <span className="block font-bold">{t(locale, 'settings_soft_combat_sfx')}</span>
+                <span className="mt-0.5 block text-[10.5px] leading-snug font-medium text-[#6b4226]">
+                  {t(locale, 'settings_soft_combat_sfx_desc')}
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                data-testid="settings-soft-combat-sfx-toggle"
+                checked={s.softCombatSfx}
+                onChange={(e) => onUpdateSettings({ softCombatSfx: e.target.checked })}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-amber-600"
+              />
+            </label>
           </section>
 
           {/* Camera Comfort & Accessibility */}

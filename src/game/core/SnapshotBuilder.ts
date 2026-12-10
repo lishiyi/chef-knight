@@ -542,6 +542,9 @@ export function buildGameSnapshot(ctx: SnapshotBuildContext): ReadonlyGameSnapsh
     gamepadName: input.getGamepadName(),
     muted: saveData.settings.muted,
     bgmEnabled: saveData.settings.bgmEnabled,
+    bgmVolume: saveData.settings.bgmVolume,
+    sfxVolume: saveData.settings.sfxVolume,
+    softCombatSfx: saveData.settings.softCombatSfx,
     locale: saveData.settings.locale,
     settings: {
       ...saveData.settings,

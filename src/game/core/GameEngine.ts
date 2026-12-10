@@ -258,6 +258,7 @@ export class GameEngine {
   private snapshotNotifyTimerSec = 0;
   private footstepTimerSec = 0;
   private heartbeatTimerSec = 0;
+  private lastSfxPreviewAtMs = 0;
 
   private unsubscribeFlags: (() => void) | null = null;
 
@@ -1710,19 +1711,71 @@ export class GameEngine {
     this.updateSettings({ bgmEnabled: enabled });
   }
 
+  setBgmVolume(volume: number): void {
+    const clamped = Number.isFinite(volume)
+      ? Math.max(0, Math.min(1, volume))
+      : this.saveData.settings.bgmVolume;
+    this.updateSettings({ bgmVolume: clamped });
+  }
+
+  setSfxVolume(volume: number): void {
+    const clamped = Number.isFinite(volume)
+      ? Math.max(0, Math.min(1, volume))
+      : this.saveData.settings.sfxVolume;
+    this.updateSettings({ sfxVolume: clamped });
+  }
+
+  setSoftCombatSfx(enabled: boolean): void {
+    this.updateSettings({ softCombatSfx: Boolean(enabled) });
+  }
+
   setLocale(locale: Locale): void {
     this.updateSettings({ locale });
   }
 
   updateSettings(patch: Partial<SaveSettings>): void {
+    const prevSfxVolume = this.saveData.settings.sfxVolume;
+    const clampUnitPatch = (value: number | undefined, fallback: number): number =>
+      typeof value === 'number' && Number.isFinite(value)
+        ? Math.max(0, Math.min(1, value))
+        : fallback;
+
+    const normalizedPatch: Partial<SaveSettings> = { ...patch };
+    if (patch.masterVolume !== undefined) {
+      normalizedPatch.masterVolume = clampUnitPatch(
+        patch.masterVolume,
+        this.saveData.settings.masterVolume,
+      );
+    }
+    if (patch.bgmVolume !== undefined) {
+      normalizedPatch.bgmVolume = clampUnitPatch(patch.bgmVolume, this.saveData.settings.bgmVolume);
+    }
+    if (patch.sfxVolume !== undefined) {
+      normalizedPatch.sfxVolume = clampUnitPatch(patch.sfxVolume, this.saveData.settings.sfxVolume);
+    }
+    if (patch.softCombatSfx !== undefined) {
+      normalizedPatch.softCombatSfx = Boolean(patch.softCombatSfx);
+    }
+
     this.saveData.settings = {
       ...this.saveData.settings,
-      ...patch,
+      ...normalizedPatch,
       keyBindings: patch.keyBindings
         ? { ...this.saveData.settings.keyBindings, ...patch.keyBindings }
         : this.saveData.settings.keyBindings,
     };
     this.applySettingsToSubsystems();
+    if (
+      normalizedPatch.sfxVolume !== undefined &&
+      normalizedPatch.sfxVolume > 0 &&
+      Math.abs(normalizedPatch.sfxVolume - prevSfxVolume) > 0.0001
+    ) {
+      const nowMs = Date.now();
+      if (nowMs - this.lastSfxPreviewAtMs >= 150) {
+        this.lastSfxPreviewAtMs = nowMs;
+        this.sound.play('ui_click', { volumeScale: 0.72 });
+      }
+    }
     this.combatSystem.syncPlayerStats(
       this.effectiveStats,
       this.damageDebugMult,
@@ -2921,9 +2974,10 @@ export class GameEngine {
     this.sound.setBgmEnabled(s.bgmEnabled);
     this.sound.setVolumes({
       master: s.masterVolume,
-      sfx: s.sfxVolume,
-      bgm: s.bgmVolume,
     });
+    this.sound.setBgmVolume(s.bgmVolume);
+    this.sound.setSfxVolume(s.sfxVolume);
+    this.sound.setSoftCombatSfx(s.softCombatSfx);
     this.renderer.camera.setShakeEnabled(s.screenShakeEnabled);
     this.renderer.setGraphicsQuality(s.graphicsQuality);
     this.combatSystem.setHitFlashEnabled(s.hitFlashEnabled);

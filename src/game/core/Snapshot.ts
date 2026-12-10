@@ -403,6 +403,9 @@ export interface ReadonlyGameSnapshot {
   readonly gamepadName: string;
   readonly muted: boolean;
   readonly bgmEnabled: boolean;
+  readonly bgmVolume: number;
+  readonly sfxVolume: number;
+  readonly softCombatSfx: boolean;
   readonly locale: Locale;
   readonly settings: Readonly<SaveSettings>;
   readonly run: RunLiveSnapshot;

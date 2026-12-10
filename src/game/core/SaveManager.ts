@@ -67,6 +67,7 @@ export interface SaveSettings {
   masterVolume: number;
   sfxVolume: number;
   bgmVolume: number;
+  softCombatSfx: boolean;
   screenShakeEnabled: boolean;
   hitFlashEnabled: boolean;
   highContrastOverlay: boolean;
@@ -197,6 +198,7 @@ export function createDefaultSettings(): SaveSettings {
     masterVolume: DEFAULT_MASTER_VOLUME,
     sfxVolume: DEFAULT_SFX_VOLUME,
     bgmVolume: DEFAULT_BGM_VOLUME,
+    softCombatSfx: false,
     screenShakeEnabled: true,
     hitFlashEnabled: true,
     highContrastOverlay: false,
@@ -1277,6 +1279,10 @@ export class SaveManager {
         masterVolume: clampUnit(rawSettings.masterVolume, defaults.settings.masterVolume),
         sfxVolume: clampUnit(rawSettings.sfxVolume, defaults.settings.sfxVolume),
         bgmVolume: clampUnit(rawSettings.bgmVolume, defaults.settings.bgmVolume),
+        softCombatSfx:
+          typeof rawSettings.softCombatSfx === 'boolean'
+            ? rawSettings.softCombatSfx
+            : defaults.settings.softCombatSfx,
         touchJoystickScale:
           typeof rawSettings.touchJoystickScale === 'number' &&
           Number.isFinite(rawSettings.touchJoystickScale)

@@ -737,4 +737,66 @@ describe('Graphics & Audio Polish Suite', () => {
     });
     engine.destroy();
   });
+
+  it('syncs bgmVolume, sfxVolume, and softCombatSfx across GameEngine, SoundManager, Snapshot, save reload, and import', () => {
+    const storage = createMemoryStorage();
+    const saveMgr = new SaveManager('test_audio_settings_wiring', storage);
+    const engine = new GameEngine(saveMgr);
+    const engineInternal = engine as unknown as { sound: SoundManager };
+
+    const playedSfx: { kind: SfxKind; volumeScale?: number }[] = [];
+    const origPlay = engineInternal.sound.play.bind(engineInternal.sound);
+    engineInternal.sound.play = (kind, options) => {
+      playedSfx.push({ kind, volumeScale: options?.volumeScale });
+      origPlay(kind, options);
+    };
+
+    expect(engine.getSnapshot().softCombatSfx).toBe(false);
+    expect(engine.getSnapshot().settings.softCombatSfx).toBe(false);
+    expect(engineInternal.sound.isSoftCombatSfxEnabled()).toBe(false);
+
+    // Update via dedicated setters -> updates SoundManager, Snapshot, and persists
+    engine.setBgmVolume(0.35);
+    engine.setSfxVolume(0.6);
+    engine.setSoftCombatSfx(true);
+
+    const snap = engine.getSnapshot();
+    expect(snap.bgmVolume).toBeCloseTo(0.35, 5);
+    expect(snap.sfxVolume).toBeCloseTo(0.6, 5);
+    expect(snap.softCombatSfx).toBe(true);
+    expect(snap.settings.bgmVolume).toBeCloseTo(0.35, 5);
+    expect(snap.settings.sfxVolume).toBeCloseTo(0.6, 5);
+    expect(snap.settings.softCombatSfx).toBe(true);
+    expect(engineInternal.sound.getBgmVolume()).toBeCloseTo(0.35, 5);
+    expect(engineInternal.sound.getSfxVolume()).toBeCloseTo(0.6, 5);
+    expect(engineInternal.sound.isSoftCombatSfxEnabled()).toBe(true);
+    expect(playedSfx.some((p) => p.kind === 'ui_click')).toBe(true);
+
+    // Export save before destroying and verify reload + import both re-apply to SoundManager
+    const exported = engine.exportSaveBase64();
+    engine.destroy();
+
+    const reloadedEngine = new GameEngine(new SaveManager('test_audio_settings_wiring', storage));
+    const reloadedInternal = reloadedEngine as unknown as { sound: SoundManager };
+    expect(reloadedEngine.getSnapshot().bgmVolume).toBeCloseTo(0.35, 5);
+    expect(reloadedEngine.getSnapshot().sfxVolume).toBeCloseTo(0.6, 5);
+    expect(reloadedEngine.getSnapshot().softCombatSfx).toBe(true);
+    expect(reloadedInternal.sound.getBgmVolume()).toBeCloseTo(0.35, 5);
+    expect(reloadedInternal.sound.getSfxVolume()).toBeCloseTo(0.6, 5);
+    expect(reloadedInternal.sound.isSoftCombatSfxEnabled()).toBe(true);
+    reloadedEngine.destroy();
+
+    const importedEngine = new GameEngine(
+      new SaveManager('test_audio_settings_import', createMemoryStorage()),
+    );
+    const importedInternal = importedEngine as unknown as { sound: SoundManager };
+    expect(importedEngine.importSaveBase64(exported)).toBe(true);
+    expect(importedEngine.getSnapshot().bgmVolume).toBeCloseTo(0.35, 5);
+    expect(importedEngine.getSnapshot().sfxVolume).toBeCloseTo(0.6, 5);
+    expect(importedEngine.getSnapshot().softCombatSfx).toBe(true);
+    expect(importedInternal.sound.getBgmVolume()).toBeCloseTo(0.35, 5);
+    expect(importedInternal.sound.getSfxVolume()).toBeCloseTo(0.6, 5);
+    expect(importedInternal.sound.isSoftCombatSfxEnabled()).toBe(true);
+    importedEngine.destroy();
+  });
 });

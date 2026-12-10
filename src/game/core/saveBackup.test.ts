@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_BGM_VOLUME, DEFAULT_SFX_VOLUME } from '@/config/constants';
 import { createDefaultSaveData, SaveManager, type StorageBackend } from '@/game/core/SaveManager';
 
 function createMemoryStorage(): {
@@ -313,5 +314,85 @@ describe('SaveManager rolling backup & export/import', () => {
     const sanitized = targetMgr.load();
     expect(sanitized.settings.reducedPlayerVfx).toBe(false);
     expect(sanitized.settings.compactDamageNumbers).toBe(false);
+  });
+
+  it('migrates legacy saves missing bgmVolume, sfxVolume, and softCombatSfx, clamps out-of-range values, and persists updates', () => {
+    const { store, storage } = createMemoryStorage();
+    const mgr = new SaveManager('ck_audio_settings', storage);
+
+    // 1. Legacy save missing bgmVolume, sfxVolume, and softCombatSfx
+    const legacy = createDefaultSaveData();
+    const {
+      bgmVolume: _omitBgm,
+      sfxVolume: _omitSfx,
+      softCombatSfx: _omitSoft,
+      ...legacySettings
+    } = legacy.settings;
+    store.set(
+      'ck_audio_settings',
+      JSON.stringify({
+        ...legacy,
+        settings: legacySettings,
+      }),
+    );
+
+    const migrated = mgr.load();
+    expect(migrated.settings.bgmVolume).toBe(DEFAULT_BGM_VOLUME);
+    expect(migrated.settings.sfxVolume).toBe(DEFAULT_SFX_VOLUME);
+    expect(migrated.settings.softCombatSfx).toBe(false);
+
+    // 2. Out-of-range values (-0.5, 2.5) clamp to [0, 1]; NaN / invalid types fall back safely
+    store.set(
+      'ck_audio_settings',
+      JSON.stringify({
+        ...legacy,
+        settings: {
+          ...legacy.settings,
+          bgmVolume: -0.5,
+          sfxVolume: 2.5,
+          softCombatSfx: 'invalid',
+        },
+      }),
+    );
+    const clamped = mgr.load();
+    expect(clamped.settings.bgmVolume).toBe(0);
+    expect(clamped.settings.sfxVolume).toBe(1);
+    expect(clamped.settings.softCombatSfx).toBe(false);
+
+    // NaN serializes to null in JSON; also verify migrateAndNormalize via direct invalid value
+    store.set(
+      'ck_audio_settings',
+      JSON.stringify({
+        ...legacy,
+        settings: {
+          ...legacy.settings,
+          bgmVolume: Number.NaN,
+          sfxVolume: Number.POSITIVE_INFINITY,
+        },
+      }),
+    );
+    const nanFallback = mgr.load();
+    expect(nanFallback.settings.bgmVolume).toBe(DEFAULT_BGM_VOLUME);
+    expect(nanFallback.settings.sfxVolume).toBe(DEFAULT_SFX_VOLUME);
+
+    // 3. Persist modified values and verify reload & export/import round-trip
+    nanFallback.settings.bgmVolume = 0.45;
+    nanFallback.settings.sfxVolume = 0.85;
+    nanFallback.settings.softCombatSfx = true;
+    expect(mgr.save(nanFallback)).toBe(true);
+
+    const reloaded = mgr.load();
+    expect(reloaded.settings.bgmVolume).toBeCloseTo(0.45, 5);
+    expect(reloaded.settings.sfxVolume).toBeCloseTo(0.85, 5);
+    expect(reloaded.settings.softCombatSfx).toBe(true);
+
+    const exported = mgr.exportSaveString();
+    const target = createMemoryStorage();
+    const targetMgr = new SaveManager('ck_audio_target', target.storage);
+    expect(targetMgr.importSaveString(exported)).toEqual({ ok: true });
+    const imported = targetMgr.load();
+    expect(imported.settings.bgmVolume).toBeCloseTo(0.45, 5);
+    expect(imported.settings.sfxVolume).toBeCloseTo(0.85, 5);
+    expect(imported.settings.softCombatSfx).toBe(true);
   });
 });

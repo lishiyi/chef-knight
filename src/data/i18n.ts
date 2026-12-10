@@ -37,6 +37,8 @@ export type TranslationKey =
   | 'settings_master_vol'
   | 'settings_sfx_vol'
   | 'settings_bgm_vol'
+  | 'settings_soft_combat_sfx'
+  | 'settings_soft_combat_sfx_desc'
   | 'settings_mute'
   | 'settings_bgm'
   | 'settings_comfort'
@@ -205,8 +207,10 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     settings_title: '设置',
     settings_audio: '音频与音量',
     settings_master_vol: '主音量',
-    settings_sfx_vol: '音效音量 (SFX)',
-    settings_bgm_vol: '背景音乐 (BGM)',
+    settings_sfx_vol: '音效音量',
+    settings_bgm_vol: '音乐音量',
+    settings_soft_combat_sfx: '高频战斗音柔和',
+    settings_soft_combat_sfx_desc: '柔和连续挥砍与技能高频音，保留受击与危险提示清晰度',
     settings_mute: '静音',
     settings_bgm: '开启 BGM',
     settings_comfort: '画面与视觉辅助',
@@ -381,7 +385,10 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     settings_audio: 'Audio & Volume',
     settings_master_vol: 'Master Volume',
     settings_sfx_vol: 'SFX Volume',
-    settings_bgm_vol: 'Music Volume (BGM)',
+    settings_bgm_vol: 'BGM Volume',
+    settings_soft_combat_sfx: 'Soft Combat SFX',
+    settings_soft_combat_sfx_desc:
+      'Soften rapid attack and skill highs while keeping hurt and danger alerts crisp',
     settings_mute: 'Mute All',
     settings_bgm: 'Enable BGM',
     settings_comfort: 'Visuals & Accessibility',
