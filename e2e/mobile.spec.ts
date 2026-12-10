@@ -1,10 +1,11 @@
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
+import { RECIPES } from '../src/data/recipes';
 import { MAX_SIDE_ROOMS_PER_LAYER, MIN_SIDE_ROOMS_PER_LAYER } from '../src/game/core/EngineTypes';
 import { DEBUG_URL, SCREENSHOT_DIR } from './helpers';
 
 test.describe('Mobile Landscape Viewport & Touch Controls', () => {
-  test('fits mobile landscape viewport (844x390 touch) with TouchJoystick, 38-node Skill Tree, and zero horizontal overflow', async ({
+  test('fits mobile landscape viewport (844x390 touch) with TouchJoystick, Skill Tree, and zero horizontal overflow', async ({
     browser,
     baseURL,
   }) => {
@@ -50,13 +51,13 @@ test.describe('Mobile Landscape Viewport & Touch Controls', () => {
     }
     await page.getByTestId('settings-close-btn').click();
 
-    // Unlock all 8 biomes & 32 recipes so Cookbook & 42-node Skill Tree can be verified on mobile 844x390
+    // Unlock all biomes & recipes so Cookbook & Skill Tree can be verified on mobile 844x390
     await page.keyboard.press('Backquote');
-    await page.getByRole('button', { name: /解锁全 8 区/ }).click();
-    await page.getByRole('button', { name: /解锁全 32 菜/ }).click();
+    await page.getByTestId('debug-unlock-all-biomes').click();
+    await page.getByTestId('debug-unlock-all-recipes').click();
     await page.keyboard.press('Backquote');
 
-    // Mobile Cookbook: well-proportioned, locked dimensions across chapter switches, all 4 dishes aligned
+    // Mobile Cookbook: well-proportioned, locked dimensions across chapter switches, all chapter dishes aligned
     await page.getByTestId('hud-cooking-btn').click();
     const cookModal = page.getByTestId('cooking-modal');
     await expect(cookModal).toBeVisible();
@@ -77,8 +78,9 @@ test.describe('Mobile Landscape Viewport & Touch Controls', () => {
     expect(Math.abs(boxCh1!.width - boxCh6!.width)).toBeLessThanOrEqual(1);
     expect(Math.abs(boxCh1!.height - boxCh6!.height)).toBeLessThanOrEqual(1);
 
+    const fungalRecipeCount = RECIPES.filter((r) => r.biomeId === 'fungal_foyer').length;
     const mobileRecipeCards = cookModal.locator('[data-testid^="recipe-card-"]');
-    await expect(mobileRecipeCards).toHaveCount(4);
+    await expect(mobileRecipeCards).toHaveCount(fungalRecipeCount);
     const cardBoxes = await mobileRecipeCards.evaluateAll((els) =>
       els.map((el) => {
         const r = el.getBoundingClientRect();

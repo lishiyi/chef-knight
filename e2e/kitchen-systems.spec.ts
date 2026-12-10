@@ -8,10 +8,10 @@ import {
   TROPHIES,
 } from '../src/data/collectibles';
 import { CRITIC_STAY_DAYS } from '../src/data/critic';
-import { RECIPE_MASTERY_TIERS } from '../src/data/recipes';
+import { RECIPE_MASTERY_TIERS, RECIPES } from '../src/data/recipes';
 import { BIOMES } from '../src/data/stages';
 import { MAX_SIDE_ROOMS_PER_LAYER, MIN_SIDE_ROOMS_PER_LAYER } from '../src/game/core/EngineTypes';
-import { DEBUG_URL, SCREENSHOT_DIR } from './helpers';
+import { DEBUG_URL, SCREENSHOT_DIR, setViewportAndWait, walkUntilInteractPrompt } from './helpers';
 
 test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergies', () => {
   test('renders VIP Royal Gourmet Goblin, Random Dungeon Curios, and Bestiary ledger cleanly', async ({
@@ -374,7 +374,10 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
       `+${BIOME_SET_TIME_BONUS_SEC}s`,
     );
     await expect(page.getByTestId('trophy-cabinet-bonuses')).toContainText(`1/${BIOMES.length}`);
-    await expect(page.getByTestId('trophy-shelf-seafood_sewers')).not.toContainText('集齐 4/4');
+    const seafoodTrophyCount = TROPHIES.filter((t) => t.biomeId === 'seafood_sewers').length;
+    await expect(page.getByTestId('trophy-shelf-seafood_sewers')).not.toContainText(
+      `集齐 ${seafoodTrophyCount}/${seafoodTrophyCount}`,
+    );
 
     // Verify all WebP trophy images decode cleanly
     const expectedTrophyCount = TROPHIES.length;
@@ -472,8 +475,8 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     }
 
     // 3b) Switch viewport to mobile landscape 844x390 and assert title/price rows NEVER wrap even with 3★ + featured ×1.5!
-    await page.setViewportSize({ width: 844, height: 390 });
-    await page.waitForTimeout(200);
+    await setViewportAndWait(page, 844, 390);
+    const fungalRecipeCount = RECIPES.filter((r) => r.biomeId === 'fungal_foyer').length;
     const mobileCookbookMetrics = await page
       .locator('[data-testid^="recipe-card-"]')
       .evaluateAll((cards) =>
@@ -489,7 +492,7 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
           };
         }),
       );
-    expect(mobileCookbookMetrics.length).toBe(4);
+    expect(mobileCookbookMetrics.length).toBe(fungalRecipeCount);
     const mHeights = mobileCookbookMetrics.map((m) => m.height);
     expect(Math.max(...mHeights) - Math.min(...mHeights)).toBeLessThanOrEqual(2);
     for (const m of mobileCookbookMetrics) {
@@ -611,8 +614,7 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     }
 
     // 2) Mobile landscape 844x390: Kitchen top bar fits 100% without horizontal scrolling, and wide InventoryBar + Critic toggle NEVER overlap!
-    await page.setViewportSize({ width: 844, height: 390 });
-    await page.waitForTimeout(180);
+    await setViewportAndWait(page, 844, 390);
     const topBarOverflow = await page.getByTestId('kitchen-top-actions').evaluate((el) => ({
       scrollWidth: el.scrollWidth,
       clientWidth: el.clientWidth,
@@ -642,8 +644,7 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
         path: path.join(SCREENSHOT_DIR, 'e2e_mobile_critic.png'),
       });
     }
-    await page.setViewportSize({ width: 1280, height: 720 });
-    await page.waitForTimeout(150);
+    await setViewportAndWait(page, 1280, 720);
 
     // 3) Enter Dungeon (Day 4 -> Day 5), open Synergy Blessing Offer, verify gleaming match badge
     await page.keyboard.press('Backquote');
@@ -675,7 +676,7 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
 
     // 5) Settle dungeon and return to Kitchen -> verify Gourmet Critic is STILL waiting (2 days left!)
     await page.keyboard.press('Backquote');
-    await page.getByRole('button', { name: '⏹ 立即超时结算' }).click();
+    await page.getByTestId('debug-force-timeout').click();
     await page.keyboard.press('Backquote');
     await expect(page.getByTestId('result-screen')).toBeVisible();
     await page.getByRole('button', { name: /返回厨房/ }).click();
@@ -734,17 +735,13 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     await expect(page.getByTestId('hud-ember-charcoal')).toBeVisible();
     await expect(page.getByTestId('hud-harvest-rush-badge')).toHaveCount(0);
 
-    // Walk right from spawn (x=540) to stand in front of the cauldron (x=706)
-    await page.keyboard.down('KeyD');
-    await page.waitForTimeout(700);
-    await page.keyboard.up('KeyD');
+    // Walk right from spawn (x=540) until standing in front of the cauldron (x=706)
     const interactPrompt = page.getByTestId('interact-prompt');
-    await expect(interactPrompt).toBeVisible();
-    await expect(interactPrompt).toContainText('炽焰炭晶不足');
+    await walkUntilInteractPrompt(page, 'KeyD', '炽焰炭晶不足');
 
     await page.keyboard.press('Backquote');
     await page.getByTestId('debug-biome-fungal_foyer').click();
-    await page.getByRole('button', { name: '⏹ 立即超时结算' }).click();
+    await page.getByTestId('debug-force-timeout').click();
     await page.keyboard.press('Backquote');
     await expect(page.getByTestId('result-screen')).toBeVisible();
     await page.getByRole('button', { name: /返回厨房/ }).click();
@@ -764,12 +761,8 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     await expect(page.getByTestId('cauldron-harvest-rush-btn')).toHaveCount(0);
     await expect(page.getByTestId('hud-harvest-rush-badge')).toHaveCount(0);
 
-    // Walk right to cauldron -> interact prompt shows Ignite Rush
-    await page.keyboard.down('KeyD');
-    await page.waitForTimeout(700);
-    await page.keyboard.up('KeyD');
-    await expect(interactPrompt).toBeVisible();
-    await expect(interactPrompt).toContainText('开启旺火');
+    // Walk right until cauldron interact prompt shows Ignite Rush
+    await walkUntilInteractPrompt(page, 'KeyD', '开启旺火');
 
     // 1st E press -> ignites Rush, switches prompt to Stoke with 1 charcoal left
     await page.keyboard.press('KeyE');

@@ -136,6 +136,7 @@ export function DebugPanel({ open, onClose, snapshot, actions }: DebugPanelProps
             </h3>
             <button
               type="button"
+              data-testid="debug-unlock-all-biomes"
               onClick={() => actions.unlockAllBiomes()}
               className="text-[11px] text-sky-400 hover:underline"
             >
@@ -188,6 +189,7 @@ export function DebugPanel({ open, onClose, snapshot, actions }: DebugPanelProps
             </button>
             <button
               type="button"
+              data-testid="debug-force-timeout"
               disabled={!inDungeon}
               onClick={() => actions.forceTimeout()}
               className="rounded border border-amber-700/70 bg-amber-950/60 px-2 py-1.5 text-[11px] text-amber-200 transition hover:bg-amber-900/70 disabled:opacity-40"
@@ -412,6 +414,7 @@ export function DebugPanel({ open, onClose, snapshot, actions }: DebugPanelProps
           <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
+              data-testid="debug-unlock-all-recipes"
               onClick={() => actions.unlockAllRecipes()}
               className="rounded border border-violet-700/70 bg-violet-950/60 px-2 py-1.5 text-[11px] text-violet-200 transition hover:bg-violet-900/70"
             >

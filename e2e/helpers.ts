@@ -1,5 +1,44 @@
+import { expect, type Page } from '@playwright/test';
+
 export const SCREENSHOT_DIR = process.env.CK_SCREENSHOT_DIR || '';
 export const DEBUG_URL = './?debug=1';
+
+/**
+ * Holds a directional movement key until the interact-prompt reflects the
+ * target station state, eliminating brittle fixed-duration `waitForTimeout`
+ * movement races across fast/slow CI runners.
+ */
+export async function walkUntilInteractPrompt(
+  page: Page,
+  key: string,
+  expectedText: string | RegExp,
+): Promise<void> {
+  const interactPrompt = page.getByTestId('interact-prompt');
+  await page.keyboard.down(key);
+  try {
+    await expect(interactPrompt).toBeVisible();
+    await expect(interactPrompt).toContainText(expectedText);
+  } finally {
+    await page.keyboard.up(key);
+  }
+}
+
+/**
+ * Resizes the viewport and waits deterministically for layout & React effects
+ * to reflect the new dimensions rather than sleeping for an arbitrary timeout.
+ */
+export async function setViewportAndWait(page: Page, width: number, height: number): Promise<void> {
+  await page.setViewportSize({ width, height });
+  await expect
+    .poll(() => page.evaluate(() => ({ w: window.innerWidth, h: window.innerHeight })))
+    .toEqual({ w: width, h: height });
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+}
 
 export const EXPECTED_NEW_SPRITES = [
   'assets/sprites/enemy_mushroom_action.webp',
