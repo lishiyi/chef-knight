@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   BLESSING_CATEGORY_META,
   BLESSING_RARITY_META,
@@ -11,6 +11,7 @@ import {
   formatBlessingTitle,
   formatSynergyDescZh,
   getBlessingSpriteUrl,
+  t,
 } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
 import {
@@ -128,9 +129,16 @@ export function BlessingModal({
   isTouchDevice = false,
   onSelectBlessing,
 }: BlessingModalProps) {
+  const locale = snapshot.locale;
   const choices = snapshot.run.pendingBlessingChoices;
   const activeBlessings = snapshot.run.activeBlessings;
+  const activeSynergyIds = snapshot.run.activeSynergyIds;
   const [focusedIdx, setFocusedIdx] = useState(0);
+  const [flashingSynergyIds, setFlashingSynergyIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const seenSynergyIdsRef = useRef<Set<string>>(new Set());
+  const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const showGpHighlight = snapshot.lastInputKind === 'gamepad' || snapshot.gamepadConnected;
 
   useEffect(() => {
@@ -138,6 +146,45 @@ export function BlessingModal({
       setFocusedIdx(0);
     }
   }, [open]);
+
+  useEffect(() => {
+    if (activeSynergyIds.length === 0) {
+      seenSynergyIdsRef.current.clear();
+      if (flashTimerRef.current !== null) {
+        clearTimeout(flashTimerRef.current);
+        flashTimerRef.current = null;
+      }
+      setFlashingSynergyIds(new Set());
+      return;
+    }
+
+    if (!open) return;
+
+    const newlyAdded = activeSynergyIds.filter((id) => !seenSynergyIdsRef.current.has(id));
+    if (newlyAdded.length === 0) return;
+
+    for (const id of newlyAdded) {
+      seenSynergyIdsRef.current.add(id);
+    }
+    setFlashingSynergyIds(new Set(newlyAdded));
+    if (flashTimerRef.current !== null) {
+      clearTimeout(flashTimerRef.current);
+    }
+    flashTimerRef.current = setTimeout(() => {
+      flashTimerRef.current = null;
+      setFlashingSynergyIds(new Set());
+    }, 650);
+  }, [open, activeSynergyIds]);
+
+  useEffect(
+    () => () => {
+      if (flashTimerRef.current !== null) {
+        clearTimeout(flashTimerRef.current);
+        flashTimerRef.current = null;
+      }
+    },
+    [],
+  );
 
   useGamepadNavigation({
     enabled: open && choices.length > 0,
@@ -175,6 +222,14 @@ export function BlessingModal({
 
   if (!open || choices.length === 0) {
     return null;
+  }
+
+  const highlightedPartnerIds = new Set<BlessingId>();
+  for (const choice of choices) {
+    const match = findSynergyMatchForCandidate(choice.id, activeBlessings);
+    if (match) {
+      highlightedPartnerIds.add(match.pair[0] === choice.id ? match.pair[1] : match.pair[0]);
+    }
   }
 
   return (
@@ -272,16 +327,24 @@ export function BlessingModal({
                 data-synergy-match={synergyMatch?.id ?? ''}
                 onClick={() => onSelectBlessing(choice.id)}
                 onMouseEnter={() => setFocusedIdx(idx)}
-                className={`group relative flex flex-col items-center justify-between overflow-hidden rounded-2xl border-[3px] text-center transition-all duration-150 hover:-translate-y-1.5 hover:brightness-[1.03] active:translate-y-0 ${
+                style={{ animationDelay: `${idx * 55}ms` }}
+                className={`ck-blessing-card-enter group relative flex flex-col items-center justify-between overflow-hidden rounded-2xl border-[3px] text-center transition-all duration-150 hover:-translate-y-1.5 hover:brightness-[1.03] active:translate-y-0 ${
                   style.cardBg
                 } ${style.border} ${
                   synergyMatch
-                    ? 'ring-2 ring-amber-300 shadow-[0_0_26px_rgba(251,191,36,0.62)]'
+                    ? 'border-[#d97706] ring-2 ring-amber-300 shadow-[0_0_28px_rgba(251,191,36,0.72)]'
                     : ''
                 } ${showGpHighlight && focusedIdx === idx ? 'ck-gp-focus -translate-y-1.5' : ''} ${
                   compact ? 'min-h-[218px] p-2.5' : 'min-h-[318px] p-4'
                 }`}
               >
+                {synergyMatch && (
+                  <span
+                    data-testid="blessing-synergy-gold-frame"
+                    className="ck-synergy-gold-frame z-20"
+                    aria-hidden="true"
+                  />
+                )}
                 {(style.shimmer || synergyMatch) && (
                   <span className="ck-trophy-shimmer" aria-hidden="true" />
                 )}
@@ -331,18 +394,19 @@ export function BlessingModal({
                   </span>
                 </div>
 
-                {/* Gleaming Synergy Resonance Preview Tag */}
+                {/* Hand-Drawn Gold Synergy Ready Badge */}
                 {synergyMatch && (
                   <div
                     data-testid="blessing-synergy-match-badge"
-                    className={`relative z-10 mt-1 flex w-full items-center justify-center gap-1 rounded-full border border-amber-400 bg-gradient-to-r from-[#78350f] via-[#b45309] to-[#78350f] font-black whitespace-nowrap text-amber-100 shadow-sm ${
+                    className={`relative z-10 mt-1 flex w-full items-center justify-center gap-1 rounded-full border-2 border-[#3b200c] bg-gradient-to-r from-[#fef08a] via-[#fbbf24] to-[#f59e0b] font-black whitespace-nowrap text-[#3b1b06] shadow-[0_2px_0_#3b200c,0_0_12px_rgba(251,191,36,0.65)] ${
                       compact ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-0.5 text-[11px]'
                     }`}
                   >
                     <SynergyStarIcon
                       className={compact ? 'h-3 w-3 shrink-0' : 'h-3.5 w-3.5 shrink-0'}
                     />
-                    <span>可触发连携：</span>
+                    <span>{t(locale, 'blessing_synergy_ready_badge')}</span>
+                    <span className="opacity-65">·</span>
                     <SynergyEmblemIcon
                       synergyId={synergyMatch.id}
                       className={compact ? 'h-3 w-3 shrink-0' : 'h-3.5 w-3.5 shrink-0'}
@@ -388,14 +452,21 @@ export function BlessingModal({
                     {synergyMatch && synergyMatchCopy && (
                       <div
                         data-testid="blessing-synergy-effect"
-                        className={`rounded-lg border border-amber-500/70 bg-amber-100/92 font-black leading-snug text-[#92400e] shadow-xs ${
+                        className={`rounded-lg border border-amber-500/80 bg-amber-100/95 font-black leading-snug text-[#92400e] shadow-xs ${
                           compact ? 'px-1.5 py-0.5 text-[9.5px]' : 'px-2 py-1 text-[11px]'
                         }`}
                       >
-                        {!compact && synergyPartnerDef && (
-                          <div className="mb-0.5 inline-flex items-center justify-center gap-1 text-[10px] font-bold text-[#b45309]">
+                        {synergyPartnerDef && (
+                          <div
+                            className={`mb-0.5 inline-flex flex-wrap items-center justify-center gap-1 font-bold text-[#9a3412] ${
+                              compact ? 'text-[9px]' : 'text-[10px]'
+                            }`}
+                          >
                             <LinkChainIcon className="h-3 w-3 shrink-0" />
-                            <span>与「{synergyPartnerDef.nameZh}」连携效果：</span>
+                            <span>搭档</span>
+                            <span className="rounded bg-amber-300/90 px-1.5 py-px font-black text-[#451a03] ring-1 ring-[#92400e]/35">
+                              {synergyPartnerDef.nameZh}
+                            </span>
                           </div>
                         )}
                         <div>
@@ -443,10 +514,16 @@ export function BlessingModal({
             {activeBlessings.map((entry) => {
               const bDef = BLESSINGS_BY_ID.get(entry.id);
               if (!bDef) return null;
+              const isPartnerHighlight = highlightedPartnerIds.has(entry.id);
               return (
                 <span
                   key={entry.id}
-                  className="inline-flex items-center gap-1 rounded-full border border-amber-500/45 bg-[#3b2112]/90 px-2 py-0.5 text-[11px] font-bold text-amber-100"
+                  data-synergy-partner={isPartnerHighlight ? 'true' : 'false'}
+                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold transition-colors ${
+                    isPartnerHighlight
+                      ? 'border-amber-300 bg-amber-900/80 text-amber-50 ring-1 ring-amber-300/75 shadow-[0_0_10px_rgba(251,191,36,0.45)]'
+                      : 'border-amber-500/45 bg-[#3b2112]/90 text-amber-100'
+                  }`}
                 >
                   <img
                     src={getBlessingSpriteUrl(entry.id)}
@@ -458,16 +535,20 @@ export function BlessingModal({
                 </span>
               );
             })}
-            {snapshot.run.activeSynergyIds.map((synId) => {
+            {activeSynergyIds.map((synId) => {
               const syn = BLESSING_SYNERGIES_BY_ID.get(synId);
               if (!syn) return null;
               const synCopy = formatSynergyDescZh(syn, snapshot.run.biomeId);
+              const isFlashing = flashingSynergyIds.has(syn.id);
               return (
                 <span
                   key={syn.id}
                   data-testid="blessing-modal-active-synergy"
+                  data-synergy-flash={isFlashing ? 'true' : 'false'}
                   title={`连携效果·${syn.nameZh}：${synCopy.descZh}`}
-                  className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-gradient-to-r from-amber-700 to-orange-700 px-2.5 py-0.5 text-[11px] font-black text-amber-50 shadow-sm"
+                  className={`inline-flex items-center gap-1 rounded-full border border-amber-300 bg-gradient-to-r from-amber-700 to-orange-700 px-2.5 py-0.5 text-[11px] font-black text-amber-50 shadow-sm ${
+                    isFlashing ? 'ck-synergy-badge-flash' : ''
+                  }`}
                 >
                   <SynergyStarIcon className="h-3.5 w-3.5 shrink-0" />
                   <span>连携：</span>

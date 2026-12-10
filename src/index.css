@@ -564,6 +564,211 @@ html[data-gamepad-active="true"] [data-gp-focusable="true"]:focus,
   animation: ck-focus-breathe 1.6s ease-in-out infinite;
 }
 
+/* Storybook Diagonal Boss Intro Banner (0.95s full / 0.55s reduced-motion) */
+@keyframes ck-boss-intro-ribbon {
+  0% {
+    opacity: 0;
+    transform: rotate(-2deg) scaleX(0.84) translateY(8px);
+  }
+  14% {
+    opacity: 1;
+    transform: rotate(-2deg) scaleX(1.03) translateY(-1px);
+  }
+  17% {
+    opacity: 1;
+    transform: rotate(-2deg) scaleX(1) translateY(0);
+  }
+  76% {
+    opacity: 1;
+    transform: rotate(-2deg) scaleX(1) translateY(-2px);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(-2deg) scaleX(0.98) translateY(-16px);
+  }
+}
+
+@keyframes ck-boss-intro-left {
+  0% {
+    opacity: 0;
+    transform: translateX(-34px) scale(0.92);
+  }
+  14% {
+    opacity: 1;
+    transform: translateX(4px) scale(1.02);
+  }
+  17% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  76% {
+    opacity: 1;
+    transform: translateX(4px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(8px) scale(0.98);
+  }
+}
+
+@keyframes ck-boss-intro-right {
+  0% {
+    opacity: 0;
+    transform: translateX(34px);
+  }
+  14% {
+    opacity: 1;
+    transform: translateX(-4px);
+  }
+  17% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  76% {
+    opacity: 1;
+    transform: translateX(-4px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+}
+
+@keyframes ck-boss-intro-fade {
+  0% {
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  76% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.ck-boss-intro-ribbon {
+  animation: ck-boss-intro-ribbon 0.95s ease-out forwards;
+}
+
+.ck-boss-intro-left {
+  animation: ck-boss-intro-left 0.95s ease-out forwards;
+}
+
+.ck-boss-intro-right {
+  animation: ck-boss-intro-right 0.95s ease-out forwards;
+}
+
+.ck-boss-intro-band {
+  background: linear-gradient(
+    100deg,
+    rgba(36, 15, 12, 0.92) 0%,
+    rgba(110, 18, 34, 0.94) 32%,
+    rgba(var(--ck-boss-aura-rgb, 245, 158, 11), 0.52) 68%,
+    rgba(92, 16, 28, 0.94) 86%,
+    rgba(36, 15, 12, 0.92) 100%
+  );
+  border-top: 3px solid #2b1b12;
+  border-bottom: 3px solid #2b1b12;
+  box-shadow:
+    inset 0 2px 0 rgba(251, 191, 36, 0.72),
+    inset 0 -2px 0 rgba(251, 191, 36, 0.72),
+    0 4px 0 rgba(43, 27, 18, 0.85),
+    0 12px 28px rgba(12, 5, 4, 0.65);
+}
+
+.ck-boss-intro-title-stroke {
+  text-shadow:
+    -2px -2px 0 #2b1b12,
+    2px -2px 0 #2b1b12,
+    -2px 2px 0 #2b1b12,
+    2px 2px 0 #2b1b12,
+    0 3px 0 #2b1b12,
+    0 6px 14px rgba(0, 0, 0, 0.75);
+}
+
+/* Blessing 3-Choice Card Staggered Spring Entrance (< 0.28s total across 0/55/110ms) */
+@keyframes ck-blessing-card-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.ck-blessing-card-enter {
+  animation: ck-blessing-card-enter 0.16s cubic-bezier(0.22, 1.25, 0.36, 1) backwards;
+}
+
+/* Synergy-Ready Card Flowing Warm-Gold Border & Newly-Activated Badge Flash */
+@keyframes ck-synergy-gold-flow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.ck-synergy-gold-frame {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 3px;
+  pointer-events: none;
+  background: linear-gradient(
+    120deg,
+    #b45309 0%,
+    #fbbf24 22%,
+    #fef9c3 45%,
+    #f59e0b 68%,
+    #fffbeb 85%,
+    #d97706 100%
+  );
+  background-size: 260% 260%;
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  animation: ck-synergy-gold-flow 2.4s linear infinite;
+}
+
+@keyframes ck-synergy-badge-flash {
+  0% {
+    transform: scale(0.94);
+    filter: brightness(1.05);
+    box-shadow: 0 0 0 0 rgba(254, 240, 138, 0.9);
+  }
+  35% {
+    transform: scale(1.08);
+    filter: brightness(1.32);
+    box-shadow:
+      0 0 0 3px rgba(254, 240, 138, 0.92),
+      0 0 18px rgba(251, 191, 36, 0.9);
+  }
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+    box-shadow: 0 0 8px rgba(251, 191, 36, 0.35);
+  }
+}
+
+.ck-synergy-badge-flash {
+  animation: ck-synergy-badge-flash 0.62s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ck-trophy-banner,
   .ck-trophy-shimmer,
@@ -575,6 +780,11 @@ html[data-gamepad-active="true"] [data-gp-focusable="true"]:focus,
   .ck-low-hp-vignette-pulse,
   .ck-sig-ready-pulse,
   .ck-sig-ready-halo,
+  .ck-boss-intro-left,
+  .ck-boss-intro-right,
+  .ck-blessing-card-enter,
+  .ck-synergy-gold-frame,
+  .ck-synergy-badge-flash,
   button:focus-visible,
   [role="button"]:focus-visible,
   input:focus-visible,
@@ -586,6 +796,11 @@ html[data-gamepad-active="true"] [data-gp-focusable="true"]:focus,
   html[data-gamepad-active="true"] [data-gp-focusable="true"]:focus,
   .ck-gp-focus {
     animation: none;
+  }
+
+  .ck-boss-intro-ribbon {
+    transform: rotate(-2deg);
+    animation: ck-boss-intro-fade 0.55s ease-out forwards;
   }
 
   .ck-sig-ready-pulse {

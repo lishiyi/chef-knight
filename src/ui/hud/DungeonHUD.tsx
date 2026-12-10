@@ -44,6 +44,7 @@ import {
 } from '../components/HandDrawnIcons';
 import { InventoryBar } from '../InventoryBar';
 import { BossHealthBar } from './BossHealthBar';
+import { BossIntroBanner } from './BossIntroBanner';
 import { HudAutoBladeIcon, HudPauseIcon, HudReturnKitchenIcon, HudScrollIcon } from './HudIcons';
 
 const SIGNATURE_LABELS: Record<SignatureSkillId, string> = {
@@ -1183,6 +1184,16 @@ export const DungeonHUD = memo(function DungeonHUD({
       )}
 
       <BossHealthBar boss={snapshot.run.activeBoss} isCompactLandscape={isCompactLandscape} />
+      <BossIntroBanner
+        boss={snapshot.run.activeBoss}
+        biomeId={snapshot.run.biomeId}
+        layerIndex={snapshot.run.layerIndex}
+        runActive={snapshot.run.active}
+        scene={snapshot.scene}
+        enemiesDefeated={snapshot.run.enemiesDefeated}
+        isCompactLandscape={isCompactLandscape}
+        locale={locale}
+      />
 
       {/* Center-Top Layer Transition Banner (positioned cleanly below the status strip) */}
       {snapshot.layerBanner &&

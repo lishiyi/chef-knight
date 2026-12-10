@@ -131,13 +131,13 @@ export function ResultScreen({
     null,
   );
 
-  // Smooth ease-out count-up roll animation (0 -> 1 over ~720ms) with pentatonic audio ticks
+  // Smooth ease-out count-up roll animation (0 -> 1 over 0.48s) with pentatonic audio ticks
   const [tallyProgress, setTallyProgress] = useState(1);
   const onTallyTickRef = useRef(onTallyTick);
   onTallyTickRef.current = onTallyTick;
 
   const summaryKey = summary
-    ? `${summary.biomeId}:${summary.reachedLayer}:${summary.enemiesDefeated}:${summary.greenGemsCollected}:${summary.spiceBagsCollected}:${summary.emberCharcoalGained}:${totalIngredients}:${breakdown?.total ?? 0}`
+    ? `${summary.biomeId}:${summary.reachedLayer}:${summary.enemiesDefeated}:${summary.elitesDefeated}:${summary.greenGemsCollected}:${summary.spiceBagsCollected}:${summary.emberCharcoalGained}:${totalIngredients}:${breakdown?.total ?? 0}`
     : 'none';
 
   useEffect(() => {
@@ -147,6 +147,7 @@ export function ResultScreen({
     }
     const hasNumbers =
       summary.enemiesDefeated > 0 ||
+      summary.elitesDefeated > 0 ||
       summary.greenGemsCollected > 0 ||
       summary.spiceBagsCollected > 0 ||
       summary.emberCharcoalGained > 0 ||
@@ -162,18 +163,20 @@ export function ResultScreen({
     }
 
     setTallyProgress(0);
-    const durationMs = 720;
+    const durationMs = 480;
     const startMs = performance.now();
     let lastTickMs = -1000;
     let tickCount = 0;
     let rafId = 0;
+    let cancelled = false;
 
     const step = (now: number) => {
+      if (cancelled) return;
       const raw = Math.min(1, Math.max(0, (now - startMs) / durationMs));
       const eased = 1 - (1 - raw) ** 3;
       setTallyProgress(eased);
 
-      if (raw < 0.96 && tickCount < 5 && now - lastTickMs >= 120) {
+      if (raw < 0.95 && tickCount < 4 && now - lastTickMs >= 95) {
         lastTickMs = now;
         tickCount += 1;
         onTallyTickRef.current?.();
@@ -187,7 +190,10 @@ export function ResultScreen({
     };
 
     rafId = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(rafId);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafId);
+    };
   }, [summaryKey, summary, totalIngredients]);
 
   // Desktop keyboard shortcut: press Space to return to kitchen
@@ -222,8 +228,10 @@ export function ResultScreen({
     onStart: onReturnToKitchen,
   });
 
-  const rollInt = (target: number): number =>
-    tallyProgress >= 0.999 ? target : Math.round(target * tallyProgress);
+  const rollInt = (target: number): number => {
+    if (target <= 0 || tallyProgress >= 0.999) return target;
+    return Math.round(target * tallyProgress);
+  };
 
   return (
     <div

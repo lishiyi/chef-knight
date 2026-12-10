@@ -169,7 +169,9 @@ export type TranslationKey =
   | 'rush_stoke_btn'
   | 'rush_need_charcoal_hint'
   | 'rush_locked_hint'
-  | 'rush_active_tooltip';
+  | 'rush_active_tooltip'
+  | 'boss_intro_subtitle'
+  | 'blessing_synergy_ready_badge';
 
 const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
   zh: {
@@ -344,6 +346,8 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rush_need_charcoal_hint: '地牢获取炽焰炭晶',
     rush_locked_hint: '在炉灶技能树解锁【烈焰旺火灶】',
     rush_active_tooltip: '旺火模式：大锅烹煮速度 ×2',
+    boss_intro_subtitle: '头领现身',
+    blessing_synergy_ready_badge: '连携觉醒',
   },
   en: {
     app_subtitle: 'DUNGEON CHEF',
@@ -523,6 +527,8 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rush_need_charcoal_hint: 'Collect Ember Charcoal in Dungeon',
     rush_locked_hint: 'Unlock Blazing Rush Hearth in Stove Skill Tree',
     rush_active_tooltip: 'Kitchen Rush: 2× Cauldron cooking speed',
+    boss_intro_subtitle: 'BOSS APPROACHES',
+    blessing_synergy_ready_badge: 'SYNERGY READY',
   },
 };
 
