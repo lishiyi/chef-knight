@@ -611,6 +611,7 @@ function semitoneHz(rootHz: number, semis: number): number {
 export class BgmPlayer {
   static readonly MAX_RESIDENT_BIOME_BGMS = 2;
   static readonly MAX_RESIDENT_BIOME_DURATION_SEC = 90;
+  static readonly MAX_RESIDENT_TOTAL_DURATION_SEC = 185;
   static readonly MAX_BGM_LOAD_RETRIES = 3;
   static readonly BGM_RETRY_COOLDOWN_MS = 20_000;
 
@@ -625,6 +626,7 @@ export class BgmPlayer {
   private nextNoteTimeSec = 0;
   private urgencyLevel = 0;
   private bossActive = false;
+  private bossBgmPreloadedForRun = false;
   private bgmMuffled = false;
   private decodedBgmBuffers = new Map<string, AudioBuffer>();
   private readonly recentBiomeBgmKeys: string[] = [];
@@ -748,6 +750,19 @@ export class BgmPlayer {
     }
   }
 
+  /**
+   * Pre-fetches and decodes the Boss BGM on demand when entering Layer 4,
+   * avoiding ~24MB PCM residency during Kitchen and Dungeon Layers 1–3.
+   */
+  preloadBossBgm(): void {
+    this.bossBgmPreloadedForRun = true;
+    if (!this.host.isPlaybackEnabled()) return;
+    const ctx = this.host.getContext();
+    if (ctx && ctx.state === 'running') {
+      this.loadSampledBgm(BGM_TRACKS.boss);
+    }
+  }
+
   /** Clears transient BGM fetch/decode failure records so tracks can retry immediately (e.g. on network recovery). */
   resetFailedBgmLoads(): void {
     if (this.failedBgmAttempts.size === 0) return;
@@ -777,11 +792,15 @@ export class BgmPlayer {
     if (mode !== 'dungeon') {
       this.urgencyLevel = 0;
       this.bossActive = false;
+      this.bossBgmPreloadedForRun = false;
       this.roomAcoustics = 'hub';
+      this.evictNonResidentBgmBuffers();
     } else {
       const biomeSpec = getBgmTrackSpec('dungeon', biomeId, false);
       if (biomeSpec) {
         this.touchBgmTrackLru(biomeSpec.key);
+      } else {
+        this.evictNonResidentBgmBuffers();
       }
     }
 
@@ -836,6 +855,11 @@ export class BgmPlayer {
       return;
     }
 
+    // Kick off on-demand decode during the 220ms fade-out so cached MP3s finish decoding before fade-in begins
+    if (nextSpec && ctx.state === 'running' && this.host.isPlaybackEnabled()) {
+      this.loadSampledBgm(nextSpec);
+    }
+
     // Fallback fade-out -> fade-in for procedural tracks or uncached MP3s
     const fadeOutSec = 0.22;
     this.fadeSceneGain(null, 0.0001, fadeOutSec);
@@ -875,9 +899,20 @@ export class BgmPlayer {
     return Array.from(this.decodedBgmBuffers.keys());
   }
 
-  /** Returns number of resident decoded PCM BGM AudioBuffers (bounded to kitchen + urgent + boss + 2 recent biomes). */
+  /** Returns number of resident decoded PCM BGM AudioBuffers. */
   getDecodedBgmCount(): number {
     return this.decodedBgmBuffers.size;
+  }
+
+  /** Returns total decoded PCM duration in seconds currently resident in memory (for telemetry/tests). */
+  getDecodedBgmTotalDurationSec(): number {
+    let total = 0;
+    for (const buf of this.decodedBgmBuffers.values()) {
+      if (buf && Number.isFinite(buf.duration)) {
+        total += Math.max(0, buf.duration);
+      }
+    }
+    return total;
   }
 
   /**
@@ -1051,14 +1086,9 @@ export class BgmPlayer {
     const spec = this.getDesiredBgmSpec();
     const ctx = this.host.getContext();
     if (spec && ctx && ctx.state === 'running') {
-      // Pre-decode final-10s sprint & Boss encounter tracks eagerly while in dungeon so crossfades are instant
-      if (this.bgmMode === 'dungeon') {
-        if (spec.key !== 'urgent') {
-          this.loadSampledBgm(BGM_TRACKS.urgent);
-        }
-        if (spec.key !== 'boss') {
-          this.loadSampledBgm(BGM_TRACKS.boss);
-        }
+      // Pre-decode lightweight final-10s sprint track (~12.8s) while in dungeon; Boss BGM (~61.7s) loads on demand at Layer 4
+      if (this.bgmMode === 'dungeon' && spec.key !== 'urgent') {
+        this.loadSampledBgm(BGM_TRACKS.urgent);
       }
       const cached = this.decodedBgmBuffers.get(spec.key);
       if (cached) {
@@ -1108,7 +1138,7 @@ export class BgmPlayer {
   private evictNonResidentBgmBuffers(): void {
     if (this.decodedBgmBuffers.size === 0) return;
 
-    // Enforce duration-budget guard on resident biome buffers so future long MP3s stay mobile-memory safe
+    // Enforce duration-budget guard on resident biome buffers so long MP3s stay mobile-memory safe
     while (this.recentBiomeBgmKeys.length > 1) {
       let totalBiomeDurationSec = 0;
       for (const biomeKey of this.recentBiomeBgmKeys) {
@@ -1135,13 +1165,64 @@ export class BgmPlayer {
       }
     }
 
-    const keepKeys = new Set<string>(['kitchen', 'urgent', 'boss', ...this.recentBiomeBgmKeys]);
+    const keepKeys = new Set<string>();
+    const desiredKey = this.getDesiredBgmSpec()?.key ?? null;
     if (this.activeSampleKey) {
       keepKeys.add(this.activeSampleKey);
     }
+    if (desiredKey) {
+      keepKeys.add(desiredKey);
+    }
+
+    if (this.bgmMode === 'none') {
+      // Standalone/headless LRU mode retains kitchen/urgent/boss + recent biomes within biome duration budget
+      keepKeys.add('kitchen');
+      keepKeys.add('urgent');
+      keepKeys.add('boss');
+      for (const key of this.recentBiomeBgmKeys) {
+        keepKeys.add(key);
+      }
+    } else if (this.bgmMode === 'dungeon') {
+      // Dungeon mode keeps ONLY active biome + lightweight urgent (~12.8s) + Layer-4/active boss (evicting ~37MB kitchen PCM)
+      const activeBiomeKey =
+        getBgmTrackSpec('dungeon', this.bgmBiome, false, false)?.key ?? this.recentBiomeBgmKeys[0];
+      if (activeBiomeKey) {
+        keepKeys.add(activeBiomeKey);
+      }
+      keepKeys.add('urgent');
+      if (this.bossActive || this.bossBgmPreloadedForRun) {
+        keepKeys.add('boss');
+      }
+    } else {
+      // Title / Kitchen / Result keeps kitchen + at most 1 pre-warmed next biome (evicting boss & urgent)
+      keepKeys.add('kitchen');
+      if (this.bgmMode !== 'title' && this.recentBiomeBgmKeys.length > 0) {
+        keepKeys.add(this.recentBiomeBgmKeys[0]!);
+      }
+    }
+
     for (const key of Array.from(this.decodedBgmBuffers.keys())) {
       if (!keepKeys.has(key)) {
         this.decodedBgmBuffers.delete(key);
+      }
+    }
+
+    // Hard total PCM duration ceiling across non-active buffers in active scenes
+    if (this.bgmMode !== 'none') {
+      let totalDurationSec = this.getDecodedBgmTotalDurationSec();
+      if (totalDurationSec > BgmPlayer.MAX_RESIDENT_TOTAL_DURATION_SEC) {
+        const protectedKeys = new Set<string>();
+        if (this.activeSampleKey) protectedKeys.add(this.activeSampleKey);
+        if (desiredKey) protectedKeys.add(desiredKey);
+        for (const key of Array.from(this.decodedBgmBuffers.keys())) {
+          if (totalDurationSec <= BgmPlayer.MAX_RESIDENT_TOTAL_DURATION_SEC) break;
+          if (protectedKeys.has(key)) continue;
+          const buf = this.decodedBgmBuffers.get(key);
+          this.decodedBgmBuffers.delete(key);
+          if (buf && Number.isFinite(buf.duration)) {
+            totalDurationSec -= Math.max(0, buf.duration);
+          }
+        }
       }
     }
   }
@@ -1479,6 +1560,7 @@ export class BgmPlayer {
           } catch {
             // Already disconnected
           }
+          this.evictNonResidentBgmBuffers();
         };
         src.stop(now + fadeOutSec + 0.06);
       } else {
@@ -1818,6 +1900,7 @@ export class BgmPlayer {
       this.activeSampleLoopDurSec = spec.loopDurationSec;
       this.activeSampleBeats = spec.beats ?? DEFAULT_BGM_TRACK_BEATS;
       this.syncBgmReverbSend(true);
+      this.evictNonResidentBgmBuffers();
     } catch {
       this.activeSampleKey = null;
       this.activeSampleSource = null;

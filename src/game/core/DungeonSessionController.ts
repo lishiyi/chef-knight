@@ -913,6 +913,9 @@ export class DungeonSessionController {
     this.initializeCurrentLayerRooms(this.ctx.runState.biomeId, nextLayer);
     this.ctx.renderer.triggerIrisTransition(0.5, 0.5, 0.32);
     this.ctx.sound.play('portal');
+    if (nextLayer === 4) {
+      this.ctx.sound.preloadBossBgm();
+    }
 
     if (
       this.ctx.cachedBlessingMods.tempestDescentTimeSec > 0 ||

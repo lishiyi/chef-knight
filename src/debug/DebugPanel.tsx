@@ -3,6 +3,7 @@ import { FEATURE_FLAG_META } from '@/config/featureFlags';
 import { ACHIEVEMENTS, BIOMES, getCurrencySpriteUrl, RECIPES } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
 import type { DebugActions } from './debugActions';
+import './debug.css';
 
 interface DebugPanelProps {
   readonly open: boolean;

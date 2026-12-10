@@ -10,7 +10,7 @@ import {
 } from '@/data';
 import type { ActiveTrapEntity } from '@/game/core/DungeonEntities';
 import type { SceneLayout } from '@/game/core/SceneLayout';
-import { AssetManager, type ReadyCanvasImage } from './AssetManager';
+import { AssetManager } from './AssetManager';
 import { BIOME_ATMOSPHERE_SPECS } from './biomeAtmosphere';
 import { Camera } from './Camera';
 import { drawDungeonOverheadTraps, drawDungeonTraps } from './DungeonTrapsRenderer';
@@ -126,6 +126,12 @@ export class CanvasRenderer {
     this.entityRenderer = new EntityRenderer(this.renderHelpers);
   }
 
+  static readonly RES_CHANGE_COOLDOWN_SEC = 5.0;
+  private static readonly STEADY_30HZ_FRAMES_REQUIRED = 24;
+  private static readonly FAST_60HZ_FRAMES_REQUIRED = 6;
+  private static readonly DOWNSCALE_BUDGET_RATIO = 1.38;
+  private static readonly UPSCALE_BUDGET_RATIO = 1.06;
+
   private canvas: HTMLCanvasElement | null = null;
   private ctx: CanvasRenderingContext2D | null = null;
   private resizeObserver: ResizeObserver | null = null;
@@ -133,8 +139,14 @@ export class CanvasRenderer {
   private graphicsQuality: GraphicsQuality = 'high';
   private dynamicResScale = 1.0;
   private emaFrameMs = 16.67;
+  private prevRecordedFrameMs = 0;
+  private detectedRefreshHz = 60;
+  private targetFrameMs = 1000 / 60;
+  private steady30HzStreak = 0;
+  private fast60HzStreak = 0;
   private lowFpsHoldSec = 0;
   private highFpsHoldSec = 0;
+  private resChangeCooldownSec = 0;
   private dpr = 1;
   private viewWidth = CANVAS_WIDTH;
   private viewHeight = CANVAS_HEIGHT;
@@ -144,8 +156,7 @@ export class CanvasRenderer {
   private viewMaxY = CANVAS_HEIGHT;
 
   // Offscreen static caches (zero per-frame gradient allocations on hot paths)
-  private staticBackdropCanvas: HTMLCanvasElement | null = null;
-  private staticBackdropKey = '';
+  private kitchenHorizonAoCanvas: HTMLCanvasElement | null = null;
   private vignetteCache = new Map<string, HTMLCanvasElement>();
   private dangerVignetteCache = new Map<string, HTMLCanvasElement>();
   private glowSpriteCache = new Map<string, HTMLCanvasElement>();
@@ -226,6 +237,7 @@ export class CanvasRenderer {
     this.dynamicResScale = 1.0;
     this.lowFpsHoldSec = 0;
     this.highFpsHoldSec = 0;
+    this.resChangeCooldownSec = 0;
     this.effects.setQuality(quality);
     this.vignetteCache.clear();
     this.applyCanvasBufferSize();
@@ -243,35 +255,94 @@ export class CanvasRenderer {
     return this.dynamicResScale;
   }
 
+  getDetectedRefreshHz(): number {
+    return this.detectedRefreshHz;
+  }
+
+  getTargetFrameMs(): number {
+    return this.targetFrameMs;
+  }
+
   /**
-   * Monitors real frame durations and gently steps down internal resolution if sustained
-   * frame drops occur (<44 FPS for 2s), restoring smoothly once performance recovers (>57 FPS).
+   * Probes display refresh cadence (detecting rock-steady 30Hz VSync such as iOS Low Power Mode
+   * vs 60Hz+ displays) and scales internal resolution using a target-budget hysteresis band
+   * and a 5s cooldown to prevent oscillation and repeated canvas buffer reallocations.
    */
   recordFrameTimeMs(frameMs: number): void {
     if (!Number.isFinite(frameMs) || frameMs <= 0 || frameMs > 250) {
       return;
     }
-    this.emaFrameMs = this.emaFrameMs * 0.92 + frameMs * 0.08;
+    const prevMs = this.prevRecordedFrameMs;
+    this.prevRecordedFrameMs = frameMs;
     const dtSec = frameMs / 1000;
+
+    // 1) Refresh-rate probing: detect steady 30Hz VSync (e.g. iOS Low Power Mode: ~33.33ms, low jitter)
+    if (frameMs < 24.0) {
+      this.fast60HzStreak += 1;
+      this.steady30HzStreak = 0;
+      if (
+        this.detectedRefreshHz !== 60 &&
+        this.fast60HzStreak >= CanvasRenderer.FAST_60HZ_FRAMES_REQUIRED
+      ) {
+        this.detectedRefreshHz = 60;
+        this.targetFrameMs = 1000 / 60;
+        this.emaFrameMs = Math.min(this.emaFrameMs, frameMs);
+        this.lowFpsHoldSec = 0;
+        this.highFpsHoldSec = 0;
+      }
+    } else {
+      this.fast60HzStreak = 0;
+      const in30HzWindow = frameMs >= 30.5 && frameMs <= 36.2;
+      const lowJitter = prevMs <= 0 || Math.abs(frameMs - prevMs) <= 2.2;
+      if (in30HzWindow && lowJitter) {
+        this.steady30HzStreak += 1;
+        if (
+          this.detectedRefreshHz !== 30 &&
+          this.steady30HzStreak >= CanvasRenderer.STEADY_30HZ_FRAMES_REQUIRED
+        ) {
+          this.detectedRefreshHz = 30;
+          this.targetFrameMs = 1000 / 30;
+          this.lowFpsHoldSec = 0;
+        }
+      } else {
+        this.steady30HzStreak = 0;
+      }
+    }
+
+    this.emaFrameMs = this.emaFrameMs * 0.92 + frameMs * 0.08;
+    if (this.resChangeCooldownSec > 0) {
+      this.resChangeCooldownSec = Math.max(0, this.resChangeCooldownSec - dtSec);
+    }
 
     if (this.graphicsQuality === 'low') {
       return;
     }
 
-    if (this.emaFrameMs > 22.8) {
+    const downscaleThresholdMs = this.targetFrameMs * CanvasRenderer.DOWNSCALE_BUDGET_RATIO;
+    const upscaleThresholdMs = this.targetFrameMs * CanvasRenderer.UPSCALE_BUDGET_RATIO;
+
+    if (this.emaFrameMs > downscaleThresholdMs) {
       this.lowFpsHoldSec += dtSec;
       this.highFpsHoldSec = 0;
-      if (this.lowFpsHoldSec >= 2.0 && this.dynamicResScale > 0.72) {
+      if (
+        this.resChangeCooldownSec <= 0 &&
+        this.lowFpsHoldSec >= 2.0 &&
+        this.dynamicResScale > 0.72
+      ) {
         this.dynamicResScale = Math.max(0.7, Number((this.dynamicResScale - 0.15).toFixed(2)));
         this.lowFpsHoldSec = 0;
+        this.highFpsHoldSec = 0;
+        this.resChangeCooldownSec = CanvasRenderer.RES_CHANGE_COOLDOWN_SEC;
         this.applyCanvasBufferSize();
       }
-    } else if (this.emaFrameMs < 17.6 && this.dynamicResScale < 1.0) {
+    } else if (this.emaFrameMs < upscaleThresholdMs && this.dynamicResScale < 1.0) {
       this.highFpsHoldSec += dtSec;
       this.lowFpsHoldSec = 0;
-      if (this.highFpsHoldSec >= 4.0) {
+      if (this.resChangeCooldownSec <= 0 && this.highFpsHoldSec >= 4.0) {
         this.dynamicResScale = Math.min(1.0, Number((this.dynamicResScale + 0.15).toFixed(2)));
+        this.lowFpsHoldSec = 0;
         this.highFpsHoldSec = 0;
+        this.resChangeCooldownSec = CanvasRenderer.RES_CHANGE_COOLDOWN_SEC;
         this.applyCanvasBufferSize();
       }
     } else {
@@ -358,10 +429,18 @@ export class CanvasRenderer {
     this.ctx = null;
     this.dpr = 1;
     this.dynamicResScale = 1.0;
+    this.emaFrameMs = 16.67;
+    this.prevRecordedFrameMs = 0;
+    this.detectedRefreshHz = 60;
+    this.targetFrameMs = 1000 / 60;
+    this.steady30HzStreak = 0;
+    this.fast60HzStreak = 0;
+    this.lowFpsHoldSec = 0;
+    this.highFpsHoldSec = 0;
+    this.resChangeCooldownSec = 0;
     this.viewWidth = CANVAS_WIDTH;
     this.viewHeight = CANVAS_HEIGHT;
-    this.staticBackdropCanvas = null;
-    this.staticBackdropKey = '';
+    this.kitchenHorizonAoCanvas = null;
     this.vignetteCache.clear();
     this.dangerVignetteCache.clear();
     this.glowSpriteCache.clear();
@@ -665,12 +744,13 @@ export class CanvasRenderer {
     const bgImg = bgUrl ? this.assets.getReady(bgUrl) : null;
 
     if (bgImg && bgUrl) {
-      const cached = this.getStaticBackdropCanvas(bgUrl, bgImg, layout.sceneId, width, height);
-      if (cached) {
-        ctx.drawImage(cached, 0, 0, width, height);
-        return;
-      }
       ctx.drawImage(bgImg, 0, 0, width, height);
+      if (layout.sceneId === 'kitchen') {
+        const aoStrip = this.getKitchenHorizonAoStrip();
+        if (aoStrip) {
+          ctx.drawImage(aoStrip, 0, Math.round(height * 0.65) - 12, width, 46);
+        }
+      }
       return;
     }
 
@@ -1167,46 +1247,27 @@ export class CanvasRenderer {
     }
   }
 
-  private getStaticBackdropCanvas(
-    bgUrl: string,
-    bgImg: ReadyCanvasImage,
-    sceneId: string,
-    width: number,
-    height: number,
-  ): HTMLCanvasElement | null {
+  /**
+   * Lazily caches a 1x46px vertical ambient-occlusion gradient strip (184 bytes) for the Kitchen wall seam,
+   * eliminating the 14–35MB full-scene offscreen backdrop canvas and DPR 1.45 synchronous rebuild hitches.
+   */
+  private getKitchenHorizonAoStrip(): HTMLCanvasElement | null {
+    if (this.kitchenHorizonAoCanvas) return this.kitchenHorizonAoCanvas;
     if (typeof document === 'undefined') return null;
-    const scaleBucket = this.dpr >= 1.45 ? 2 : 1;
-    const key = `${bgUrl}|${sceneId}|${width}x${height}|${scaleBucket}`;
-    if (this.staticBackdropCanvas && this.staticBackdropKey === key) {
-      return this.staticBackdropCanvas;
-    }
     try {
       const c = document.createElement('canvas');
-      c.width = Math.round(width * scaleBucket);
-      c.height = Math.round(height * scaleBucket);
+      c.width = 1;
+      c.height = 46;
       const bctx = c.getContext('2d');
       if (!bctx) return null;
-      bctx.imageSmoothingEnabled = true;
-      if ('imageSmoothingQuality' in bctx) {
-        bctx.imageSmoothingQuality = 'high';
-      }
-      bctx.scale(scaleBucket, scaleBucket);
-      bctx.drawImage(bgImg, 0, 0, width, height);
-
-      // Bake kitchen horizon ambient occlusion shadow once instead of allocating a gradient every frame
-      if (sceneId === 'kitchen') {
-        const wallSeamY = Math.round(height * 0.65);
-        const aoGrad = bctx.createLinearGradient(0, wallSeamY - 12, 0, wallSeamY + 34);
-        aoGrad.addColorStop(0, 'rgba(10, 7, 12, 0)');
-        aoGrad.addColorStop(0.32, 'rgba(10, 7, 12, 0.56)');
-        aoGrad.addColorStop(0.62, 'rgba(10, 7, 12, 0.28)');
-        aoGrad.addColorStop(1, 'rgba(10, 7, 12, 0)');
-        bctx.fillStyle = aoGrad;
-        bctx.fillRect(0, wallSeamY - 12, width, 46);
-      }
-
-      this.staticBackdropCanvas = c;
-      this.staticBackdropKey = key;
+      const aoGrad = bctx.createLinearGradient(0, 0, 0, 46);
+      aoGrad.addColorStop(0, 'rgba(10, 7, 12, 0)');
+      aoGrad.addColorStop(0.32, 'rgba(10, 7, 12, 0.56)');
+      aoGrad.addColorStop(0.62, 'rgba(10, 7, 12, 0.28)');
+      aoGrad.addColorStop(1, 'rgba(10, 7, 12, 0)');
+      bctx.fillStyle = aoGrad;
+      bctx.fillRect(0, 0, 1, 46);
+      this.kitchenHorizonAoCanvas = c;
       return c;
     } catch {
       return null;

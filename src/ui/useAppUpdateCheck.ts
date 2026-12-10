@@ -78,6 +78,7 @@ export function useAppUpdateCheck(): AppUpdateState {
   const lastCheckAtRef = useRef(0);
   const inFlightRef = useRef(false);
   const latestRemoteManifestRef = useRef<Partial<VersionManifest> | null>(null);
+  const lastSyncedBuildIdRef = useRef<string | null>(null);
 
   const checkForUpdate = useCallback(
     async (manual = false): Promise<boolean> => {
@@ -121,18 +122,25 @@ export function useAppUpdateCheck(): AppUpdateState {
         latestRemoteManifestRef.current = data;
         setRemoteBuildId(data.buildId);
 
-        // Phase 1 (add-only): keep SW chunks & asset hash baseline synced
-        const syncPromise = sendSwDeltaSync(data);
-
+        const needsSwSync = lastSyncedBuildIdRef.current !== data.buildId;
         if (data.buildId !== currentBuildId) {
+          // Phase 1 (add-only): pre-warm newly changed chunks & media once per newly detected buildId
+          if (needsSwSync) {
+            lastSyncedBuildIdRef.current = data.buildId;
+            void sendSwDeltaSync(data);
+          }
           setUpdateAvailable(true);
           setBannerDismissed(false);
           setStatus('available');
           return true;
         }
 
-        // Phase 2: only prune orphaned historical chunks once the running build matches remote
-        void syncPromise.then(() => sendSwPruneStaleChunks(data.chunks));
+        // Same buildId: run initial baseline sync + stale chunk prune once per session (avoid redundant poll reloads)
+        if (needsSwSync) {
+          lastSyncedBuildIdRef.current = data.buildId;
+          const syncPromise = sendSwDeltaSync(data);
+          void syncPromise.then(() => sendSwPruneStaleChunks(data.chunks));
+        }
 
         if (manual) {
           setStatus('up_to_date');

@@ -16,8 +16,11 @@ const MEDIA_CACHE = 'chef-knight-media-v1';
 const META_CACHE = 'chef-knight-meta-v1';
 const ACTIVE_CACHES = new Set([SHELL_CACHE, CHUNK_CACHE, MEDIA_CACHE, META_CACHE]);
 const META_HASHES_KEY = '/__chef_knight_asset_hashes__.json';
+const META_BUILD_ID_KEY = '/__chef_knight_build_id__.json';
 
+const NAVIGATE_TIMEOUT_MS = 3500;
 const HASHED_CHUNK_RE = /\/assets\/[^/]+-[A-Za-z0-9_-]{6,}\.(?:js|css)$/i;
+const OPTIONAL_CHUNK_RE = /(?:^|\/)debug-tools-[A-Za-z0-9_-]+\.(?:js|css)$/i;
 const MEDIA_ASSET_RE = /\.(?:webp|png|jpg|jpeg|svg|woff2|ogg|m4a|mp3|webmanifest)$/i;
 
 self.addEventListener('install', (event) => {
@@ -75,41 +78,68 @@ async function syncIncrementalDelta(payload) {
   const shellCache = await caches.open(SHELL_CACHE);
   const metaCache = await caches.open(META_CACHE);
 
+  const remoteBuildId =
+    payload && typeof payload.buildId === 'string' ? payload.buildId.trim() : '';
   const remoteHashes =
     payload && typeof payload.assetHashes === 'object' && payload.assetHashes !== null
       ? payload.assetHashes
       : null;
   const remoteChunks =
     payload && Array.isArray(payload.chunks)
-      ? payload.chunks.filter((c) => typeof c === 'string' && c.length > 0)
+      ? payload.chunks.filter(
+          (c) => typeof c === 'string' && c.length > 0 && !OPTIONAL_CHUNK_RE.test(c),
+        )
       : [];
 
-  // 1) Pre-fetch fresh index.html and warm ALL missing hashed chunks (entry + React.lazy modals).
-  // CRITICAL: Add-only during SYNC_DELTA — never delete old chunks while the previous page is still open!
+  let prevBuildId = '';
+  try {
+    const prevBuildRes = await metaCache.match(META_BUILD_ID_KEY);
+    if (prevBuildRes) {
+      const parsed = await prevBuildRes.json();
+      if (parsed && typeof parsed.buildId === 'string') {
+        prevBuildId = parsed.buildId;
+      }
+    }
+  } catch {
+    prevBuildId = '';
+  }
+
+  // 1) Pre-fetch fresh index.html ONLY when buildId changed or shell cache is missing,
+  //    avoiding forced `cache: 'reload'` network fetches on unchanged routine polls.
+  //    CRITICAL: Add-only during SYNC_DELTA — never delete old chunks while the previous page is still open!
+  const htmlUrl = new URL('./', scopeBase).toString();
+  const buildChanged = !remoteBuildId || remoteBuildId !== prevBuildId;
+  let shellRefreshedOk = !buildChanged;
   try {
     const chunkUrls = new Set();
     for (const relChunk of remoteChunks) {
       chunkUrls.add(new URL(relChunk, scopeBase).toString());
     }
 
-    const htmlUrl = new URL('./', scopeBase).toString();
-    const htmlRes = await fetch(htmlUrl, { cache: 'reload' });
-    if (htmlRes && htmlRes.ok) {
-      const htmlText = await htmlRes.clone().text();
-      await shellCache.put(htmlUrl, htmlRes);
+    const hasCachedShell = Boolean(await shellCache.match(htmlUrl));
+    if (buildChanged || !hasCachedShell) {
+      const htmlRes = await fetch(htmlUrl, { cache: 'reload' });
+      if (htmlRes && htmlRes.ok) {
+        const htmlText = await htmlRes.clone().text();
+        await shellCache.put(htmlUrl, htmlRes);
+        shellRefreshedOk = true;
 
-      const attrRe = /(?:src|href)=["']([^"']*assets\/[^"']+\.(?:js|css))["']/gi;
-      let match;
-      while ((match = attrRe.exec(htmlText)) !== null) {
-        chunkUrls.add(new URL(match[1], scopeBase).toString());
+        const attrRe = /(?:src|href)=["']([^"']*assets\/[^"']+\.(?:js|css))["']/gi;
+        let match;
+        while ((match = attrRe.exec(htmlText)) !== null) {
+          if (!OPTIONAL_CHUNK_RE.test(match[1])) {
+            chunkUrls.add(new URL(match[1], scopeBase).toString());
+          }
+        }
       }
     }
 
-    // Fetch only chunks not already in CHUNK_CACHE (bounded concurrency)
+    // Fetch only non-optional chunks not already in CHUNK_CACHE (bounded concurrency)
     await runWithConcurrency(
       Array.from(chunkUrls),
       SYNC_CONCURRENCY_LIMIT,
       async (url) => {
+        if (OPTIONAL_CHUNK_RE.test(new URL(url).pathname)) return;
         const existing = await chunkCache.match(url);
         if (!existing) {
           try {
@@ -127,7 +157,8 @@ async function syncIncrementalDelta(payload) {
     // Ignore offline pre-warm failure
   }
 
-  // 2) Selectively refresh changed media files AND pre-warm newly added media files on upgrades
+  // 2) Selectively refresh changed media files, revalidate cached files when baseline is missing,
+  //    and prune orphaned /assets/ media entries no longer in remoteHashes.
   if (remoteHashes) {
     let prevHashes = {};
     try {
@@ -140,33 +171,62 @@ async function syncIncrementalDelta(payload) {
     }
 
     const hasPrevBaseline = Object.keys(prevHashes).length > 0;
-    const changedPaths = [];
-    const addedPaths = [];
-    const removedPaths = [];
-    for (const [relPath, hash] of Object.entries(remoteHashes)) {
-      if (prevHashes[relPath] && prevHashes[relPath] !== hash) {
-        changedPaths.push(relPath);
-      } else if (hasPrevBaseline && !(relPath in prevHashes)) {
-        addedPaths.push(relPath);
-      }
+    const remoteUrlToPath = new Map();
+    for (const relPath of Object.keys(remoteHashes)) {
+      remoteUrlToPath.set(new URL(relPath, scopeBase).toString(), relPath);
     }
-    for (const relPath of Object.keys(prevHashes)) {
-      if (!(relPath in remoteHashes)) {
-        removedPaths.push(relPath);
+
+    const changedSet = new Set();
+    const addedPaths = [];
+    const removedUrlSet = new Set();
+
+    if (hasPrevBaseline) {
+      for (const [relPath, hash] of Object.entries(remoteHashes)) {
+        if (prevHashes[relPath] && prevHashes[relPath] !== hash) {
+          changedSet.add(relPath);
+        } else if (!(relPath in prevHashes)) {
+          addedPaths.push(relPath);
+        }
+      }
+      for (const relPath of Object.keys(prevHashes)) {
+        if (!(relPath in remoteHashes)) {
+          removedUrlSet.add(new URL(relPath, scopeBase).toString());
+        }
       }
     }
 
-    await Promise.all(
-      removedPaths.map((relPath) =>
-        mediaCache.delete(new URL(relPath, scopeBase).toString()),
-      ),
-    );
+    // Inspect MEDIA_CACHE keys to prune orphaned /assets/ files and revalidate already-cached files when baseline is missing
+    const cachedMediaReqs = await mediaCache.keys();
+    for (const req of cachedMediaReqs) {
+      let reqPath = '';
+      try {
+        reqPath = new URL(req.url).pathname;
+      } catch {
+        continue;
+      }
+      if (!reqPath.includes('/assets/')) continue;
+
+      const matchedRelPath = remoteUrlToPath.get(req.url);
+      if (!matchedRelPath) {
+        removedUrlSet.add(req.url);
+      } else if (!hasPrevBaseline) {
+        // Without a prior hash baseline, revalidate already-cached sprites so stale files never linger
+        changedSet.add(matchedRelPath);
+      }
+    }
+
+    if (removedUrlSet.size > 0) {
+      await Promise.all(
+        Array.from(removedUrlSet).map((url) => mediaCache.delete(url)),
+      );
+    }
 
     const mediaJobs = [
-      ...changedPaths.map((relPath) => ({ relPath, forceReload: true })),
+      ...Array.from(changedSet).map((relPath) => ({ relPath, forceReload: true })),
       ...addedPaths.map((relPath) => ({ relPath, forceReload: false })),
     ];
 
+    const failedRefreshPaths = new Set();
     await runWithConcurrency(
       mediaJobs,
       SYNC_CONCURRENCY_LIMIT,
@@ -182,16 +242,45 @@ async function syncIncrementalDelta(payload) {
             : await fetch(assetUrl);
           if (fresh && fresh.ok) {
             await mediaCache.put(assetUrl, fresh);
+          } else if (forceReload) {
+            failedRefreshPaths.add(relPath);
           }
         } catch {
-          // Keep previous cached copy or ignore transient failure if offline
+          // Keep previous cached copy and defer hash update so next online sync retries this asset
+          if (forceReload) {
+            failedRefreshPaths.add(relPath);
+          }
         }
       },
     );
 
+    const needsMetaWrite =
+      !hasPrevBaseline ||
+      changedSet.size > 0 ||
+      addedPaths.length > 0 ||
+      removedUrlSet.size > 0;
+    if (needsMetaWrite) {
+      const nextHashes = { ...remoteHashes };
+      for (const failedPath of failedRefreshPaths) {
+        if (prevHashes[failedPath]) {
+          nextHashes[failedPath] = prevHashes[failedPath];
+        } else {
+          delete nextHashes[failedPath];
+        }
+      }
+      await metaCache.put(
+        META_HASHES_KEY,
+        new Response(JSON.stringify(nextHashes), {
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    }
+  }
+
+  if (remoteBuildId && buildChanged && shellRefreshedOk) {
     await metaCache.put(
-      META_HASHES_KEY,
-      new Response(JSON.stringify(remoteHashes), {
+      META_BUILD_ID_KEY,
+      new Response(JSON.stringify({ buildId: remoteBuildId }), {
         headers: { 'Content-Type': 'application/json' },
       }),
     );
@@ -219,6 +308,56 @@ async function pruneStaleChunks(activeChunks) {
       .filter((req) => !activeUrls.has(req.url))
       .map((req) => chunkCache.delete(req)),
   );
+}
+
+/**
+ * Network-first navigation with a bounded 3.5s timeout fallback to SHELL_CACHE when a cached
+ * shell exists, preventing infinite blank screens on flaky/weak mobile networks.
+ */
+async function handleNavigateRequest(event) {
+  const { request } = event;
+  const shellCache = await caches.open(SHELL_CACHE);
+  const scopeRoot = new URL('./', self.registration.scope).toString();
+  const cachedFallback =
+    (await shellCache.match(request)) || (await shellCache.match(scopeRoot));
+
+  const networkPromise = fetch(request)
+    .then(async (response) => {
+      if (response && response.ok) {
+        await shellCache.put(scopeRoot, response.clone());
+        if (request.url !== scopeRoot) {
+          await shellCache.put(request, response.clone());
+        }
+      }
+      return response;
+    })
+    .catch(() => null);
+
+  if (!cachedFallback) {
+    const live = await networkPromise;
+    return live || Response.error();
+  }
+
+  let timeoutId = null;
+  const timeoutPromise = new Promise((resolve) => {
+    timeoutId = setTimeout(() => {
+      timeoutId = null;
+      resolve(null);
+    }, NAVIGATE_TIMEOUT_MS);
+  });
+
+  const winner = await Promise.race([networkPromise, timeoutPromise]);
+  if (timeoutId !== null) {
+    clearTimeout(timeoutId);
+  } else if (typeof event.waitUntil === 'function') {
+    // Let slow in-flight navigation finish updating SHELL_CACHE in background after fallback
+    event.waitUntil(networkPromise);
+  }
+
+  if (winner && winner.ok) {
+    return winner;
+  }
+  return cachedFallback;
 }
 
 self.addEventListener('message', (event) => {
@@ -262,25 +401,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 1) Navigation requests (index.html): network-first with shell cache fallback
+  // 1) Navigation requests (index.html): network-first with 3.5s timeout fallback to shell cache
   if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response && response.ok) {
-            const copy = response.clone();
-            void caches.open(SHELL_CACHE).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
-        .catch(async () => {
-          const shellCache = await caches.open(SHELL_CACHE);
-          const cached = await shellCache.match(request);
-          if (cached) return cached;
-          const fallback = await shellCache.match(new URL('./', self.registration.scope).toString());
-          return fallback || Response.error();
-        }),
-    );
+    event.respondWith(handleNavigateRequest(event));
     return;
   }
 

@@ -419,9 +419,17 @@ export function getSkillNodeSpriteUrl(nodeId: string): string {
   return SKILL_NODE_SPRITES[nodeId] ?? CORE_SPRITES.stationStoveTree;
 }
 
+let cachedCoreCanvasAssetUrls: readonly string[] | null = null;
+const cachedBiomeCanvasAssetUrls = new Map<BiomeId, readonly string[]>();
+const cachedBiomeCanvasAssetUrlSets = new Map<BiomeId, ReadonlySet<string>>();
+let cachedAllCanvasAssetUrls: readonly string[] | null = null;
+
 /** Core assets needed immediately on boot (title + kitchen + chef + weapons + shared dungeon props). */
 export function getCoreCanvasAssetUrls(): readonly string[] {
-  return [
+  if (cachedCoreCanvasAssetUrls) {
+    return cachedCoreCanvasAssetUrls;
+  }
+  cachedCoreCanvasAssetUrls = Object.freeze([
     ART_ASSETS.kitchenBg,
     ...Object.values(CORE_SPRITES),
     ...Object.values(CURRENCY_SPRITE_MAP),
@@ -430,11 +438,16 @@ export function getCoreCanvasAssetUrls(): readonly string[] {
     getSignatureSpriteUrl('schnitzel_hammer'),
     getSignatureSpriteUrl('spinning_spatulas'),
     ...WEAPONS.map((w) => getWeaponSpriteUrl(w.id)),
-  ];
+  ]);
+  return cachedCoreCanvasAssetUrls;
 }
 
-/** Biome-specific assets loaded on demand for the active biome and idle-warmed for other unlocked biomes. */
+/** Biome-specific assets loaded on demand for the active biome and idle-warmed for other unlocked biomes (memoized per biome). */
 export function getBiomeCanvasAssetUrls(biomeId: BiomeId): readonly string[] {
+  const cached = cachedBiomeCanvasAssetUrls.get(biomeId);
+  if (cached) {
+    return cached;
+  }
   const urls: string[] = [
     getBiomeBannerUrl(biomeId),
     getBiomeFloorUrl(biomeId),
@@ -463,12 +476,27 @@ export function getBiomeCanvasAssetUrls(biomeId: BiomeId): readonly string[] {
     if (trophy.biomeId !== biomeId) continue;
     urls.push(getTrophySpriteUrl(trophy.id));
   }
-  return urls;
+  const frozen = Object.freeze(urls);
+  cachedBiomeCanvasAssetUrls.set(biomeId, frozen);
+  return frozen;
 }
 
-/** Canonical list of all Canvas-rendered image URLs (union of core + all 8 biomes). */
+/** O(1) memoized URL membership set for a biome's canvas assets. */
+export function getBiomeCanvasAssetUrlSet(biomeId: BiomeId): ReadonlySet<string> {
+  let cached = cachedBiomeCanvasAssetUrlSets.get(biomeId);
+  if (!cached) {
+    cached = new Set(getBiomeCanvasAssetUrls(biomeId));
+    cachedBiomeCanvasAssetUrlSets.set(biomeId, cached);
+  }
+  return cached;
+}
+
+/** Canonical list of all Canvas-rendered image URLs (union of core + all 8 biomes, memoized). */
 export function getAllCanvasAssetUrls(): readonly string[] {
-  return [
+  if (cachedAllCanvasAssetUrls) {
+    return cachedAllCanvasAssetUrls;
+  }
+  cachedAllCanvasAssetUrls = Object.freeze([
     ART_ASSETS.kitchenBg,
     ...BIOMES.map((b) => getBiomeFloorUrl(b.id)),
     ...BIOMES.map((b) => getBiomeObstacleSpriteUrl(b.id)),
@@ -486,5 +514,6 @@ export function getAllCanvasAssetUrls(): readonly string[] {
     ...INGREDIENTS.map((i) => getIngredientSpriteUrl(i.id)),
     ...RECIPES.map((r) => getDishSpriteUrl(r.id)),
     ...TROPHIES.map((t) => getTrophySpriteUrl(t.id)),
-  ];
+  ]);
+  return cachedAllCanvasAssetUrls;
 }

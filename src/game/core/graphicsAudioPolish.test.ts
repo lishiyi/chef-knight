@@ -230,13 +230,13 @@ describe('Graphics & Audio Polish Suite', () => {
     renderer.updateTransition(0.25);
     expect(renderer.getTransitionProgress()).toBe(1);
 
-    // Simulate ~3.5 seconds of heavy frame drops (~30 FPS = 33ms/frame)
-    for (let i = 0; i < 110; i += 1) {
-      renderer.recordFrameTimeMs(33);
+    // Simulate ~3.5 seconds of genuine heavy frame drops on 60Hz display (~25 FPS = 40ms/frame)
+    for (let i = 0; i < 95; i += 1) {
+      renderer.recordFrameTimeMs(40);
     }
     expect(renderer.getDynamicResolutionScale()).toBeLessThan(1.0);
 
-    // Simulate sustained smooth 60 FPS (16ms/frame) recovery
+    // Simulate sustained smooth 60 FPS (16ms/frame) recovery past the 5s cooldown
     for (let i = 0; i < 420; i += 1) {
       renderer.recordFrameTimeMs(16);
     }

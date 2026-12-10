@@ -1,0 +1,100 @@
+/* Lazy-loaded wood & museum showcase styles for TrophyCabinetModal (eliminates ~18KB of one-off Tailwind arbitrary gradient/shadow rules from eager index.css) */
+
+.ck-tc-panel {
+  border-color: #6b3c18;
+  background: linear-gradient(180deg, #2b180c 0%, #221208 50%, #1a0d06 100%);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.78);
+}
+
+.ck-tc-frame-refined {
+  border-color: #fcd34d;
+  background: linear-gradient(180deg, #5e3810 0%, #41240a 50%, #261406 100%);
+  box-shadow: 0 0 16px rgba(251, 191, 36, 0.52);
+}
+.ck-tc-frame-gold {
+  border-color: #fcd34d;
+  background: linear-gradient(180deg, #4c3310 0%, #261606 100%);
+  box-shadow: 0 0 12px rgba(251, 191, 36, 0.35);
+}
+.ck-tc-frame-silver {
+  border-color: #cbd5e1;
+  background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
+  box-shadow: 0 0 10px rgba(203, 213, 225, 0.28);
+}
+.ck-tc-frame-bronze {
+  border-color: #d97706;
+  background: linear-gradient(180deg, #452411 0%, #231107 100%);
+  box-shadow: 0 0 8px rgba(217, 119, 6, 0.25);
+}
+.ck-tc-frame-default {
+  border-color: rgba(140, 90, 38, 0.7);
+  background: rgba(26, 13, 6, 0.85);
+}
+
+.ck-tc-wcard-equipped {
+  border-color: #fbbf24;
+  background: linear-gradient(180deg, #4f2f14 0%, #3c220e 50%, #2c1709 100%);
+  box-shadow: 0 0 20px rgba(251, 191, 36, 0.25);
+}
+.ck-tc-wcard-refined {
+  border-color: rgba(251, 191, 36, 0.75);
+  background: linear-gradient(180deg, #3d230e 0%, #261409 100%);
+  box-shadow: 0 0 14px rgba(251, 191, 36, 0.16);
+}
+.ck-tc-wcard-unlocked {
+  border-color: #7a4b21;
+  background: rgba(46, 26, 13, 0.95);
+}
+.ck-tc-wcard-locked {
+  border-color: rgba(87, 54, 25, 0.75);
+  background: rgba(31, 18, 9, 0.85);
+  opacity: 0.75;
+}
+
+.ck-tc-shelf-complete {
+  border-color: #fbbf24;
+  background: linear-gradient(180deg, #4c2e14 0%, #3a210d 50%, #2b1708 100%);
+  box-shadow: 0 0 20px rgba(251, 191, 36, 0.22);
+}
+.ck-tc-shelf-default {
+  border-color: rgba(109, 66, 32, 0.75);
+  background: linear-gradient(180deg, #341e0f 0%, #261409 100%);
+}
+
+.ck-tc-slot-picked {
+  border-color: #fcd34d;
+  background: #563317;
+  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.7);
+}
+.ck-tc-slot-boss {
+  border-color: rgba(251, 191, 36, 0.8);
+  background: linear-gradient(180deg, #4f2e12 0%, #321b0a 100%);
+}
+.ck-tc-slot-boss:hover {
+  border-color: #fcd34d;
+}
+.ck-tc-slot-elite {
+  border-color: rgba(154, 103, 52, 0.8);
+  background: linear-gradient(180deg, #432713 0%, #2c180a 100%);
+}
+.ck-tc-slot-elite:hover {
+  border-color: rgba(251, 191, 36, 0.75);
+}
+.ck-tc-slot-locked {
+  border-color: rgba(84, 50, 25, 0.7);
+  background: rgba(30, 16, 7, 0.85);
+}
+.ck-tc-slot-locked:hover {
+  border-color: #855529;
+}
+
+.ck-tc-halo-boss {
+  background: radial-gradient(circle, rgba(251, 191, 36, 0.28) 0%, transparent 72%);
+}
+.ck-tc-halo-elite {
+  background: radial-gradient(circle, rgba(253, 230, 138, 0.18) 0%, transparent 72%);
+}
+
+.ck-tc-shelf-ledge {
+  background: linear-gradient(90deg, #5a3316 0%, #a36a35 50%, #5a3316 100%);
+}

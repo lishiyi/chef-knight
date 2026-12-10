@@ -215,6 +215,20 @@ function createStarterQuests(): ActiveQuestState[] {
   }));
 }
 
+/** Detects touch/mobile devices (coarse pointer, touch points, or touch events) while returning false in headless Node. */
+export function isTouchMobileEnvironment(): boolean {
+  if (typeof window === 'undefined') return false;
+  const coarse =
+    typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+  const hasTouchPoints = typeof navigator !== 'undefined' && (navigator.maxTouchPoints ?? 0) > 0;
+  return coarse || hasTouchPoints || 'ontouchstart' in window;
+}
+
+/** Returns 'medium' for fresh launches on touch/mobile devices and 'high' on desktop/headless environments. */
+export function getDefaultGraphicsQuality(): GraphicsQuality {
+  return isTouchMobileEnvironment() ? 'medium' : 'high';
+}
+
 export function createDefaultSettings(): SaveSettings {
   return {
     controlMode: 'wasd_mouse',
@@ -233,7 +247,7 @@ export function createDefaultSettings(): SaveSettings {
     highContrastOverlay: false,
     reducedPlayerVfx: false,
     compactDamageNumbers: false,
-    graphicsQuality: 'high',
+    graphicsQuality: getDefaultGraphicsQuality(),
     hapticsEnabled: true,
     touchLeftHanded: false,
     touchShowIdleGuide: true,

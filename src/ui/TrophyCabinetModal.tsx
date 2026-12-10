@@ -21,6 +21,7 @@ import {
 import type { ReadonlyGameSnapshot } from '@/game/core';
 import { computeEffectivePlayerCombatStats } from '@/game/systems/combatFormulas';
 import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
+import './TrophyCabinetModal.css';
 
 interface TrophyCabinetModalProps {
   readonly open: boolean;
@@ -102,7 +103,7 @@ export function TrophyCabinetModal({
     >
       <div
         data-testid="trophy-cabinet-panel"
-        className="flex h-[min(672px,94dvh)] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border-[3.5px] border-[#6b3c18] bg-gradient-to-b from-[#2b180c] via-[#221208] to-[#1a0d06] text-amber-50 shadow-[0_24px_70px_rgba(0,0,0,0.78)] sm:rounded-3xl [@media(max-height:480px)]:h-[94dvh]"
+        className="ck-tc-panel flex h-[min(672px,94dvh)] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border-[3.5px] text-amber-50 sm:rounded-3xl [@media(max-height:480px)]:h-[94dvh]"
       >
         {/* Ornate Carved Walnut Header + Dual Tabs (Trophies | Weapons) */}
         <div className="ck-wood-header flex shrink-0 items-center justify-between gap-2 border-b-2 border-[#b47b33]/55 px-3.5 py-2 sm:px-5 sm:py-2 [@media(max-height:480px)]:px-3 [@media(max-height:480px)]:py-1.5">
@@ -244,14 +245,14 @@ export function TrophyCabinetModal({
                   }
 
                   const iconFrameStyle = isRefined
-                    ? 'border-amber-300 bg-gradient-to-b from-[#5e3810] via-[#41240a] to-[#261406] shadow-[0_0_16px_rgba(251,191,36,0.52)]'
+                    ? 'ck-tc-frame-refined'
                     : mastery.frameTone === 'gold'
-                      ? 'border-amber-300 bg-gradient-to-b from-[#4c3310] to-[#261606] shadow-[0_0_12px_rgba(251,191,36,0.35)]'
+                      ? 'ck-tc-frame-gold'
                       : mastery.frameTone === 'silver'
-                        ? 'border-slate-300 bg-gradient-to-b from-[#334155] to-[#1e293b] shadow-[0_0_10px_rgba(203,213,225,0.28)]'
+                        ? 'ck-tc-frame-silver'
                         : mastery.frameTone === 'bronze'
-                          ? 'border-amber-600 bg-gradient-to-b from-[#452411] to-[#231107] shadow-[0_0_8px_rgba(217,119,6,0.25)]'
-                          : 'border-[#8c5a26]/70 bg-[#1a0d06]/85';
+                          ? 'ck-tc-frame-bronze'
+                          : 'ck-tc-frame-default';
                   const badgeStyle =
                     mastery.frameTone === 'gold'
                       ? 'border-amber-300 bg-gradient-to-r from-amber-300 to-yellow-200 text-[#5c2d06]'
@@ -278,12 +279,12 @@ export function TrophyCabinetModal({
                       data-refined={isRefined ? 'true' : 'false'}
                       className={`flex flex-col justify-between gap-2 rounded-2xl border-2 p-3 ${
                         equipped
-                          ? 'border-amber-400 bg-gradient-to-b from-[#4f2f14] via-[#3c220e] to-[#2c1709] shadow-[0_0_20px_rgba(251,191,36,0.25)]'
+                          ? 'ck-tc-wcard-equipped'
                           : isRefined
-                            ? 'border-amber-400/75 bg-gradient-to-b from-[#3d230e] to-[#261409] shadow-[0_0_14px_rgba(251,191,36,0.16)]'
+                            ? 'ck-tc-wcard-refined'
                             : unlocked
-                              ? 'border-[#7a4b21] bg-[#2e1a0d]/95'
-                              : 'border-[#573619]/75 bg-[#1f1209]/85 opacity-75'
+                              ? 'ck-tc-wcard-unlocked'
+                              : 'ck-tc-wcard-locked'
                       }`}
                     >
                       <div className="flex items-start gap-3">
@@ -586,9 +587,7 @@ export function TrophyCabinetModal({
                       data-testid={`trophy-shelf-${biome.id}`}
                       data-complete={isBiomeComplete ? 'true' : 'false'}
                       className={`relative overflow-hidden rounded-2xl border-2 p-2 shadow-inner transition sm:p-2.5 ${
-                        isBiomeComplete
-                          ? 'border-amber-400 bg-gradient-to-b from-[#4c2e14] via-[#3a210d] to-[#2b1708] shadow-[0_0_20px_rgba(251,191,36,0.22)]'
-                          : 'border-[#6d4220]/75 bg-gradient-to-b from-[#341e0f] to-[#261409]'
+                        isBiomeComplete ? 'ck-tc-shelf-complete' : 'ck-tc-shelf-default'
                       }`}
                     >
                       {/* Shelf Title Row */}
@@ -638,12 +637,12 @@ export function TrophyCabinetModal({
                               }
                               className={`group relative flex flex-col items-center rounded-xl border p-1 text-center transition sm:p-1.5 ${
                                 isPicked
-                                  ? 'border-amber-300 bg-[#563317] ring-2 ring-amber-400/70'
+                                  ? 'ck-tc-slot-picked'
                                   : collected
                                     ? isBoss
-                                      ? 'border-amber-400/80 bg-gradient-to-b from-[#4f2e12] to-[#321b0a] hover:border-amber-300'
-                                      : 'border-[#9a6734]/80 bg-gradient-to-b from-[#432713] to-[#2c180a] hover:border-amber-400/75'
-                                    : 'border-[#543219]/70 bg-[#1e1007]/85 hover:border-[#855529]'
+                                      ? 'ck-tc-slot-boss'
+                                      : 'ck-tc-slot-elite'
+                                    : 'ck-tc-slot-locked'
                               }`}
                             >
                               {isBoss && (
@@ -654,11 +653,7 @@ export function TrophyCabinetModal({
 
                               <div
                                 className={`relative flex h-10 w-10 items-center justify-center rounded-lg sm:h-11 sm:w-11 ${
-                                  collected
-                                    ? isBoss
-                                      ? 'bg-[radial-gradient(circle,rgba(251,191,36,0.28)_0%,transparent_72%)]'
-                                      : 'bg-[radial-gradient(circle,rgba(253,230,138,0.18)_0%,transparent_72%)]'
-                                    : ''
+                                  collected ? (isBoss ? 'ck-tc-halo-boss' : 'ck-tc-halo-elite') : ''
                                 }`}
                               >
                                 <img
@@ -696,7 +691,7 @@ export function TrophyCabinetModal({
                       {/* Carved oak shelf ledge highlight */}
                       <div
                         aria-hidden="true"
-                        className="mt-1.5 h-1 w-full rounded-full bg-gradient-to-r from-[#5a3316] via-[#a36a35] to-[#5a3316] opacity-75"
+                        className="ck-tc-shelf-ledge mt-1.5 h-1 w-full rounded-full opacity-75"
                       />
                     </section>
                   );

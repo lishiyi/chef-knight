@@ -46,9 +46,10 @@ function emitVersionManifestPlugin(): Plugin {
     name: 'chef-knight-version-manifest',
     generateBundle(_options, bundle) {
       const assetHashes = computePublicAssetHashes();
-      const chunks = Object.keys(bundle)
+      const allChunks = Object.keys(bundle)
         .filter((fileName) => /\.(?:js|css)$/i.test(fileName))
         .sort();
+      const chunks = allChunks.filter((fileName) => !/(?:^|\/)debug-tools-/i.test(fileName));
       const payload = JSON.stringify(
         {
           buildId: BUILD_ID,

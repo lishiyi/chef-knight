@@ -17,6 +17,7 @@ test.describe('Incremental PWA Manifest, Audio Assets & Service Worker', () => {
     expect(manifest.buildId!.length).toBeGreaterThan(3);
     expect(Array.isArray(manifest.chunks)).toBe(true);
     expect(manifest.chunks!.length).toBeGreaterThan(0);
+    expect(manifest.chunks!.some((c) => /(?:^|\/)debug-tools-/i.test(c))).toBe(false);
     expect(manifest.assetHashes).toBeTruthy();
 
     for (const relPath of [...EXPECTED_NEW_SPRITES, ...EXPECTED_BGM_TRACKS]) {
@@ -51,5 +52,7 @@ test.describe('Incremental PWA Manifest, Audio Assets & Service Worker', () => {
     expect(swText).toContain('SYNC_DELTA');
     expect(swText).toContain('PRUNE_STALE_CHUNKS');
     expect(swText).toContain('runWithConcurrency');
+    expect(swText).toContain('NAVIGATE_TIMEOUT_MS');
+    expect(swText).toContain('OPTIONAL_CHUNK_RE');
   });
 });

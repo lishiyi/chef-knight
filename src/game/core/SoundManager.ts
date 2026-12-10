@@ -828,6 +828,11 @@ export class SoundManager {
     this.bgm.preloadBiomeBgm(biomeId);
   }
 
+  /** Pre-fetches and decodes the Boss encounter BGM on demand when entering Layer 4. */
+  preloadBossBgm(): void {
+    this.bgm.preloadBossBgm();
+  }
+
   /** Clears transient BGM fetch/decode failure records so tracks can retry immediately (e.g. on network recovery). */
   resetFailedBgmLoads(): void {
     this.bgm.resetFailedBgmLoads();
