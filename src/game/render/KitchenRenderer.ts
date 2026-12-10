@@ -21,7 +21,7 @@ import {
   type GoblinCustomer,
   getSeasoningMultiplier,
 } from '@/game/systems/CookingSystem';
-import { drawCachedRadialGradient, type GradientStop } from './gradientCache';
+import { drawCachedRadialGradient, type GradientStop, prefersReducedMotion } from './gradientCache';
 import {
   type CanvasRenderHelpers,
   getImageNaturalSize,
@@ -38,11 +38,69 @@ const CRITIC_STAR_SPOTLIGHT_STOPS: readonly GradientStop[] = [
   [1, 'rgba(251, 191, 36, 0)'],
 ];
 
+const STEAM_POOL_SIZE = 16;
+const AROMA_SPARKLE_POOL_SIZE = 10;
+const MAX_TRACKED_WAITERS = 8;
+/** Caps waiter stride rate so high-speed "疾风传菜" shows crisp pattering steps rather than twitching. */
+const WAITER_BASE_WALK_RATE = 1.2;
+const WAITER_MAX_WALK_RATE = 1.62;
+const WAITER_STRIDE_RAD_PER_CYCLE = 10.5;
+const WAITER_FRAME_FLIPS_PER_CYCLE = 5.6;
+
+interface SteamWispSlot {
+  active: boolean;
+  x: number;
+  y: number;
+  radius: number;
+  alpha: number;
+  curlOffset: number;
+  /** 0 = soft milky-white pot steam puff, 1 = faint golden-cream ready-dish aroma curl arc */
+  kind: 0 | 1;
+}
+
+interface AromaSparkleSlot {
+  active: boolean;
+  x: number;
+  y: number;
+  size: number;
+  alpha: number;
+  rotation: number;
+  bright: boolean;
+}
+
 /**
  * Kitchen-scene render pass: stations, trophy cabinet, wall weapon rack, cauldron,
  * goblin staff & customers, Gourmet Critic, carried dish stack, and cozy lighting.
  */
 export class KitchenRenderer {
+  private readonly steamPool: SteamWispSlot[] = Array.from({ length: STEAM_POOL_SIZE }, () => ({
+    active: false,
+    x: 0,
+    y: 0,
+    radius: 0,
+    alpha: 0,
+    curlOffset: 0,
+    kind: 0,
+  }));
+
+  private readonly aromaSparklePool: AromaSparkleSlot[] = Array.from(
+    { length: AROMA_SPARKLE_POOL_SIZE },
+    () => ({
+      active: false,
+      x: 0,
+      y: 0,
+      size: 0,
+      alpha: 0,
+      rotation: 0,
+      bright: false,
+    }),
+  );
+
+  private readonly waiterPrevWalkCycle = new Float64Array(MAX_TRACKED_WAITERS);
+  private readonly waiterClampedPhase = new Float64Array(MAX_TRACKED_WAITERS);
+  private readonly waiterTracked = new Uint8Array(MAX_TRACKED_WAITERS);
+  private lastWaiterSampleSec = -1;
+
   constructor(private readonly h: CanvasRenderHelpers) {}
 
   /**
@@ -226,6 +284,7 @@ export class KitchenRenderer {
     kitchen: KitchenRenderState,
     elapsedSec: number,
   ): void {
+    const reducedMotion = prefersReducedMotion();
     const cookIdleImg = this.h.assets.getReady(CORE_SPRITES.goblinCook);
     const cookWorkImg = this.h.assets.getReady(CORE_SPRITES.goblinCookWork) ?? cookIdleImg;
     const waiterIdleImg = this.h.assets.getReady(CORE_SPRITES.goblinWaiter);
@@ -234,18 +293,24 @@ export class KitchenRenderer {
 
     // Goblin Sous-Chefs stand beside the Campfire Cauldron stirring the pot (enlarged 98px + 2-frame lively stir)
     for (let i = 0; i < kitchen.goblinCookCount; i += 1) {
-      const stir = kitchen.isCooking ? Math.sin(elapsedSec * 11 + i) * 5 : 0;
+      const stir = !reducedMotion && kitchen.isCooking ? Math.sin(elapsedSec * 9.5 + i) * 4.5 : 0;
       const x = 606 + i * 196 + stir * 0.5;
       const baseY = 556;
-      const squashY = 1 + Math.sin(elapsedSec * 7 + i) * 0.03;
+      const squashY = reducedMotion
+        ? 1
+        : kitchen.isCooking
+          ? 1 + Math.sin(elapsedSec * 6.5 + i) * 0.028
+          : 1 + Math.sin(elapsedSec * 2.8 + i * 1.3) * 0.02;
       const footY = baseY + 24;
-      const useWorkFrame = kitchen.isCooking
-        ? Math.floor(elapsedSec * 5.2 + i) % 2 === 0
-        : Math.floor(elapsedSec * 1.4 + i) % 3 === 0;
+      const useWorkFrame = reducedMotion
+        ? kitchen.isCooking
+        : kitchen.isCooking
+          ? Math.floor(elapsedSec * 5.2 + i) % 2 === 0
+          : Math.floor(elapsedSec * 1.4 + i) % 3 === 0;
       const cookImg = useWorkFrame ? cookWorkImg : cookIdleImg;
       const cookSize = 98;
       ctx.save();
-      this.h.drawSoftContactShadow(ctx, x, footY - 1, 24, 6.2, 0.44);
+      this.h.drawSoftContactShadow(ctx, x, footY - 1, 24 * (2 - squashY), 6.2, 0.44);
       if (cookImg) {
         ctx.translate(x, footY);
         ctx.scale(2 - squashY, squashY);
@@ -257,6 +322,11 @@ export class KitchenRenderer {
     }
 
     // Goblin Waiters walk a real Prep Table -> Ramen Cart service loop (enlarged 98px + 2-frame stride + dish toss!)
+    const dt =
+      this.lastWaiterSampleSec >= 0
+        ? Math.max(0, Math.min(0.1, elapsedSec - this.lastWaiterSampleSec))
+        : 0;
+    this.lastWaiterSampleSec = elapsedSec;
     const waiterList = kitchen.waiters ?? [];
     const waiterCount = Math.max(kitchen.goblinServerCount, waiterList.length);
     for (let i = 0; i < waiterCount; i += 1) {
@@ -271,33 +341,53 @@ export class KitchenRenderer {
       const carryingSeasoned = actor?.carryingSeasoned ?? false;
       const tossTimer = actor?.tossTimerSec ?? 0;
       const isTossing = tossTimer > 0;
-      const tossArc = isTossing ? Math.sin((1 - tossTimer / 0.34) * Math.PI) : 0;
+      const tossArc = !reducedMotion && isTossing ? Math.sin((1 - tossTimer / 0.34) * Math.PI) : 0;
 
-      const strideWave = isMoving ? Math.sin(walkCycle * 11.5) : 0;
-      const hop = isTossing
-        ? tossArc * 11
-        : isMoving
-          ? Math.abs(strideWave) * 4.5
-          : phase === 'delivering'
-            ? 2.6 + Math.sin(elapsedSec * 14) * 1.6
-            : Math.sin(elapsedSec * 3.2 + i) * 0.8;
-      const tiltRad = isTossing
-        ? 0.14 * tossArc
-        : isMoving
-          ? strideWave * 0.06 + 0.045
-          : phase === 'delivering'
-            ? 0.07
-            : 0;
-      const useWalkFrame = isTossing || (isMoving && Math.floor(walkCycle * 6.5) % 2 === 0);
+      const clampedPhase = this.sampleClampedWaiterPhase(i, walkCycle, dt, isMoving);
+      const strideWave =
+        !reducedMotion && isMoving ? Math.sin(clampedPhase * WAITER_STRIDE_RAD_PER_CYCLE) : 0;
+      const isStandingIdle = !isMoving && !isTossing && phase !== 'delivering';
+      const breathY =
+        !reducedMotion && isStandingIdle ? 1 + Math.sin(elapsedSec * 2.9 + i * 1.4) * 0.02 : 1;
+      const hop = reducedMotion
+        ? 0
+        : isTossing
+          ? tossArc * 11
+          : isMoving
+            ? Math.abs(strideWave) * 4.0
+            : phase === 'delivering'
+              ? 2.2 + Math.sin(elapsedSec * 11) * 1.3
+              : 0;
+      const tiltRad = reducedMotion
+        ? 0
+        : isTossing
+          ? 0.14 * tossArc
+          : isMoving
+            ? strideWave * 0.058 + 0.025
+            : phase === 'delivering'
+              ? 0.055
+              : 0;
+      const useWalkFrame =
+        isTossing ||
+        (!reducedMotion &&
+          isMoving &&
+          Math.floor(clampedPhase * WAITER_FRAME_FLIPS_PER_CYCLE) % 2 === 0);
       const waiterImg = useWalkFrame ? waiterWalkImg : waiterIdleImg;
       const waiterSize = 98;
       const footY = baseY + 24;
 
       ctx.save();
-      this.h.drawSoftContactShadow(ctx, x, footY - 1, Math.max(14, 24 - hop * 0.5), 6.0, 0.44);
+      this.h.drawSoftContactShadow(
+        ctx,
+        x,
+        footY - 1,
+        Math.max(14, 24 * (2 - breathY) - hop * 0.48),
+        Math.max(4.0, 6.0 - hop * 0.14),
+        0.44,
+      );
       if (waiterImg) {
         ctx.translate(x, footY - hop);
-        ctx.scale(facing, 1);
+        ctx.scale(facing * (2 - breathY), breathY);
         ctx.rotate(tiltRad);
         ctx.drawImage(waiterImg, -waiterSize / 2, -waiterSize * 0.855, waiterSize, waiterSize);
 
@@ -311,7 +401,7 @@ export class KitchenRenderer {
             const spiceGlow = this.h.getGlowSprite('192,132,252');
             if (spiceGlow) {
               ctx.save();
-              ctx.globalAlpha = 0.55 + 0.18 * Math.sin(elapsedSec * 10);
+              ctx.globalAlpha = reducedMotion ? 0.55 : 0.55 + 0.18 * Math.sin(elapsedSec * 10);
               ctx.drawImage(spiceGlow, trayX - 24, trayY - 24, 48, 48);
               ctx.restore();
             }
@@ -331,15 +421,15 @@ export class KitchenRenderer {
           }
 
           // Tiny curling hot steam wisp above the delivered dish
-          const steamT = (elapsedSec * 2.1 + i * 0.4) % 1;
+          const steamT = reducedMotion ? 0.35 : (elapsedSec * 1.8 + i * 0.4) % 1;
           ctx.save();
-          ctx.globalAlpha = (1 - steamT) * 0.68;
-          ctx.fillStyle = carryingSeasoned ? '#e9d5ff' : '#fffbeb';
+          ctx.globalAlpha = (1 - steamT) * 0.52;
+          ctx.fillStyle = carryingSeasoned ? '#e9d5ff' : '#fffbf2';
           ctx.beginPath();
           ctx.arc(
-            trayX + Math.sin(elapsedSec * 6 + i) * 3.5,
-            trayY - 16 - steamT * 16,
-            2.6 + steamT * 2.4,
+            trayX + (reducedMotion ? 0 : Math.sin(elapsedSec * 5.2 + i) * 3.0),
+            trayY - 16 - steamT * 14,
+            2.4 + steamT * 2.2,
             0,
             Math.PI * 2,
           );
@@ -772,7 +862,8 @@ export class KitchenRenderer {
     }
 
     // 3) Official crisp white floating Speech-Bubble Ingredient Indicator above the boiling water!
-    const bob = Math.sin(elapsedSec * 4) * 2.5;
+    const reducedMotion = prefersReducedMotion();
+    const bob = reducedMotion ? 0 : Math.sin(elapsedSec * 4) * 2.5;
     const bubbleY = cauldron.y - 24 + bob;
     const primaryReq = recipe?.ingredients[0];
     const reqImg = primaryReq
@@ -824,7 +915,7 @@ export class KitchenRenderer {
       const glow = this.h.getGlowSprite('254,240,138');
       if (glow) {
         ctx.save();
-        ctx.globalAlpha = 0.32 + 0.14 * Math.sin(elapsedSec * 6);
+        ctx.globalAlpha = reducedMotion ? 0.36 : 0.32 + 0.14 * Math.sin(elapsedSec * 6);
         ctx.drawImage(glow, stackX - 30, stackBaseY - vis * 9 - 18, 60, 48);
         ctx.restore();
       }
@@ -839,7 +930,8 @@ export class KitchenRenderer {
           ctx.drawImage(img, stackX - 16, py - 18, 32, 32);
         }
       }
-      const badgeY = stackBaseY - (vis - 1) * 9.5 - 22 + Math.sin(elapsedSec * 5) * 2;
+      const badgeY =
+        stackBaseY - (vis - 1) * 9.5 - 22 + (reducedMotion ? 0 : Math.sin(elapsedSec * 5) * 2);
       const label = `取菜 ×${potCount}`;
       ctx.font = '800 10.5px system-ui, -apple-system, sans-serif';
       const bw = Math.max(54, ctx.measureText(label).width + 12);
@@ -898,6 +990,7 @@ export class KitchenRenderer {
     departing: readonly DepartingGoblin[],
     elapsedSec: number,
   ): void {
+    const reducedMotion = prefersReducedMotion();
     const goblinIdleImg = this.h.assets.getReady(CORE_SPRITES.goblinCustomer);
     const goblinWalkImg = this.h.assets.getReady(CORE_SPRITES.goblinCustomerWalk) ?? goblinIdleImg;
     const regularVariants = [
@@ -938,60 +1031,71 @@ export class KitchenRenderer {
         regularVariants.length;
       const regSprites = regularVariants[variantIdx]!;
       const phase = idx * 1.47;
-      const speed = isVip ? 5.6 : 4.2 + (idx % 3) * 0.65;
-      const squash = 1 + Math.sin(elapsedSec * speed + phase) * (isVip ? 0.055 : 0.042);
-      const scaleVar = isVip ? 1.06 : 0.94 + (idx % 3) * 0.055;
       const isMoving = Math.hypot(goblin.targetX - goblin.x, goblin.targetY - goblin.y) > 2;
+      const breathSpeed = isVip ? 3.2 : 2.7 + (idx % 3) * 0.35;
+      const squash = reducedMotion
+        ? 1
+        : isMoving
+          ? 1 + Math.sin(elapsedSec * 9.5 + phase) * 0.025
+          : 1 + Math.sin(elapsedSec * breathSpeed + phase) * (isVip ? 0.024 : 0.02);
+      const scaleVar = isVip ? 1.06 : 0.94 + (idx % 3) * 0.055;
       const flipX = isVip ? 1 : idx % 2 === 1 ? -1 : 1;
       const gx = goblin.x;
       const footY = goblin.y + 28;
-      const goblinImg = isVip
-        ? isMoving
-          ? Math.floor(elapsedSec * 7) % 2 === 0
-            ? vipWalkImg
-            : vipIdleImg
-          : Math.floor(elapsedSec * 2.2) % 3 === 0
-            ? vipWalkImg
-            : vipIdleImg
+      const walkWave = !reducedMotion && isMoving ? Math.sin(elapsedSec * 9.8 + phase) : 0;
+      const hop = !reducedMotion && isMoving ? Math.abs(walkWave) * (isVip ? 4.2 : 3.2) : 0;
+      const tiltRad = reducedMotion
+        ? 0
         : isMoving
-          ? Math.floor(elapsedSec * 7) % 2 === 0
+          ? walkWave * 0.058
+          : isVip
+            ? Math.sin(elapsedSec * 3.0 + phase) * 0.028
+            : 0;
+      const goblinImg = isVip
+        ? !reducedMotion && isMoving
+          ? Math.floor(elapsedSec * 6.4) % 2 === 0
+            ? vipWalkImg
+            : vipIdleImg
+          : !reducedMotion && Math.floor(elapsedSec * 2.0) % 3 === 0
+            ? vipWalkImg
+            : vipIdleImg
+        : !reducedMotion && isMoving
+          ? Math.floor(elapsedSec * 6.4) % 2 === 0
             ? regSprites.walk
             : regSprites.idle
-          : Math.floor(elapsedSec * 2.4 + idx) % 3 === 0
+          : !reducedMotion && Math.floor(elapsedSec * 2.2 + idx) % 3 === 0
             ? regSprites.walk
             : regSprites.idle;
       const custSize = isVip ? 112 : 104;
 
       ctx.save();
-      // Soft feathered contact shadow tucked directly under the goblin's anchored shoes (7.0% bottom pad compensated)
+      // Soft feathered warm-ink contact shadow shrinks smoothly with walk hop & breathing
       this.h.drawSoftContactShadow(
         ctx,
         gx + flipX * 3.0 * scaleVar,
         footY - 1,
-        (isVip ? 28 : 24) * scaleVar,
-        (isVip ? 7.2 : 6.0) * scaleVar,
+        Math.max(14, (isVip ? 28 : 24) * scaleVar * (2 - squash) - hop * 0.45),
+        Math.max(4.2, (isVip ? 7.2 : 6.0) * scaleVar - hop * 0.14),
         0.44,
       );
 
       // VIP warm golden floor aura ring
       if (isVip) {
-        const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 5.2);
+        const pulse = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(elapsedSec * 4.6);
         ctx.save();
         ctx.beginPath();
-        ctx.ellipse(gx, footY - 2, 34 + pulse * 4, 10.5 + pulse * 1.5, 0, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(250, 204, 21, ${(0.22 + pulse * 0.14).toFixed(2)})`;
+        ctx.ellipse(gx, footY - 2, 34 + pulse * 3.5, 10.5 + pulse * 1.2, 0, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(250, 204, 21, ${(0.2 + pulse * 0.12).toFixed(2)})`;
         ctx.fill();
-        ctx.strokeStyle = `rgba(254, 240, 138, ${(0.72 + pulse * 0.25).toFixed(2)})`;
-        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = `rgba(254, 240, 138, ${(0.68 + pulse * 0.24).toFixed(2)})`;
+        ctx.lineWidth = 2.2;
         ctx.stroke();
         ctx.restore();
       }
 
       if (goblinImg) {
-        const swayRad = isVip ? Math.sin(elapsedSec * 3.8) * 0.045 : 0;
-        const vipHop = isVip && isMoving ? Math.abs(Math.sin(elapsedSec * 11)) * 5 : 0;
-        ctx.translate(gx, footY - vipHop);
-        ctx.rotate(swayRad);
+        ctx.translate(gx, footY - hop);
+        ctx.rotate(tiltRad);
         ctx.scale(flipX * scaleVar * (2 - squash), scaleVar * squash);
         ctx.drawImage(goblinImg, -custSize / 2, -custSize * 0.93, custSize, custSize);
       } else {
@@ -1005,21 +1109,30 @@ export class KitchenRenderer {
       }
       ctx.restore();
 
-      // VIP floating golden star sparkles + crisp badge above crown
+      // VIP restrained hand-drawn golden storybook sparkles + crisp badge above crown
       if (isVip) {
         ctx.save();
-        for (let s = 0; s < 3; s += 1) {
-          const cycle = (elapsedSec * 0.85 + s * 0.33) % 1;
-          const sx = gx + Math.sin(elapsedSec * 3.1 + s * 2.2) * 26;
-          const sy = footY - 24 - cycle * 78;
-          ctx.globalAlpha = Math.sin(cycle * Math.PI) * 0.9;
-          ctx.fillStyle = s % 2 === 0 ? '#fef08a' : '#fbbf24';
-          ctx.beginPath();
-          ctx.arc(sx, sy, 2.8 - cycle * 1.1, 0, Math.PI * 2);
-          ctx.fill();
+        const sparkleCount = reducedMotion ? 2 : 3;
+        for (let s = 0; s < sparkleCount; s += 1) {
+          const cycle = reducedMotion ? 0.35 + s * 0.3 : (elapsedSec * 0.72 + s * 0.33) % 1;
+          const sx =
+            gx + (reducedMotion ? (s === 0 ? -24 : 24) : Math.sin(elapsedSec * 2.6 + s * 2.2) * 26);
+          const sy = footY - 34 - cycle * 66;
+          const alpha = reducedMotion ? 0.78 : Math.sin(cycle * Math.PI) * 0.88;
+          const size = reducedMotion ? 5.0 : 4.2 + Math.sin(cycle * Math.PI) * 2.2;
+          this.drawHandDrawnSparkle(
+            ctx,
+            sx,
+            sy,
+            size,
+            alpha,
+            reducedMotion ? 0 : elapsedSec * 1.2 + s * 1.1,
+            s % 2 === 0,
+          );
         }
         ctx.globalAlpha = 1;
-        const tagY = footY - custSize * scaleVar - 8 + Math.sin(elapsedSec * 4.5) * 2.5;
+        const tagY =
+          footY - custSize * scaleVar - 8 + (reducedMotion ? 0 : Math.sin(elapsedSec * 4.2) * 2.2);
         ctx.font = '900 11px system-ui, sans-serif';
         const tagText = '👑 VIP ×2';
         const tw = ctx.measureText(tagText).width + 14;
@@ -1048,17 +1161,23 @@ export class KitchenRenderer {
       const dishImg = this.h.assets.getReady(getDishSpriteUrl(dep.recipeId));
       const isCatching = dep.catchTimerSec > 0;
       const catchT = isCatching ? 1 - dep.catchTimerSec / Math.max(0.01, dep.catchDurationSec) : 1;
-      // Joyful catch hop arc + excited bowl toss during catch phase
-      const hopY = isCatching
-        ? Math.sin(catchT * Math.PI) * (isVip ? 21 : 15)
-        : Math.abs(Math.sin(elapsedSec * (isVip ? 14 : 12))) * (isVip ? 5.2 : 3.6);
-      const bowlArcY = isCatching ? Math.sin(catchT * Math.PI) * 20 : 0;
+      // Joyful catch hop arc + capped comfortable stride frequency (no high-frequency twitch)
+      const strideWave = reducedMotion
+        ? 0
+        : Math.sin(elapsedSec * (isVip ? 10.5 : 9.8) + depVarIdx * 1.3);
+      const hopY = reducedMotion
+        ? 0
+        : isCatching
+          ? Math.sin(catchT * Math.PI) * (isVip ? 20 : 14)
+          : Math.abs(strideWave) * (isVip ? 4.8 : 3.4);
+      const tiltRad = reducedMotion || isCatching ? 0 : strideWave * 0.055;
+      const bowlArcY = !reducedMotion && isCatching ? Math.sin(catchT * Math.PI) * 20 : 0;
       const footY = dep.y + 28;
       const depImg = isVip
-        ? isCatching || Math.floor(elapsedSec * 8) % 2 === 0
+        ? !reducedMotion && (isCatching || Math.floor(elapsedSec * 6.5) % 2 === 0)
           ? vipWalkImg
           : vipIdleImg
-        : !isCatching && Math.floor(elapsedSec * 8) % 2 === 0
+        : !reducedMotion && !isCatching && Math.floor(elapsedSec * 6.5) % 2 === 0
           ? depReg.walk
           : depReg.idle;
       const depSize = isVip ? 108 : 98;
@@ -1066,18 +1185,22 @@ export class KitchenRenderer {
       ctx.save();
       ctx.globalAlpha = alpha;
 
-      // Soft feathered ground shadow shrinks subtly during joyful catch hop
+      // Soft feathered warm-ink contact shadow shrinks subtly during joyful catch hop & stride
       this.h.drawSoftContactShadow(
         ctx,
         dep.x + 2,
         footY - 1,
         Math.max(13, (isVip ? 26 : 23) - hopY * 0.38),
-        5.8,
+        Math.max(3.8, 5.8 - hopY * 0.12),
         0.4,
       );
 
       if (depImg) {
-        ctx.drawImage(depImg, dep.x - depSize / 2, footY - hopY - depSize * 0.93, depSize, depSize);
+        ctx.save();
+        ctx.translate(dep.x, footY - hopY);
+        ctx.rotate(tiltRad);
+        ctx.drawImage(depImg, -depSize / 2, -depSize * 0.93, depSize, depSize);
+        ctx.restore();
       }
       const dishCenterY = dep.y - (isVip ? 74 : 68) - hopY - bowlArcY;
       if (plateImg) {
@@ -1125,12 +1248,12 @@ export class KitchenRenderer {
       return;
     }
 
+    const reducedMotion = prefersReducedMotion();
     const cx = 366;
     const footY = 636;
     const isStar = critic.celebrating;
-    const bobY = isStar
-      ? Math.abs(Math.sin(elapsedSec * 9.5)) * 8
-      : Math.sin(elapsedSec * 3.2) * 2.2;
+    const hopY = !reducedMotion && isStar ? Math.abs(Math.sin(elapsedSec * 8.5)) * 7 : 0;
+    const breathY = !reducedMotion && !isStar ? 1 + Math.sin(elapsedSec * 2.8) * 0.02 : 1;
 
     const criticImg = isStar
       ? (this.h.assets.getReady(CORE_SPRITES.npcGourmetCriticStar) ??
@@ -1148,6 +1271,16 @@ export class KitchenRenderer {
     ctx.fill();
     ctx.stroke();
 
+    // Subtle hand-drawn warm-gold halo rim around the tasting mat
+    const rimPulse = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(elapsedSec * 3.4);
+    ctx.save();
+    ctx.strokeStyle = `rgba(253, 224, 71, ${(isStar ? 0.58 + rimPulse * 0.25 : 0.28 + rimPulse * 0.16).toFixed(2)})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(cx, footY + 1, 46 + rimPulse * 1.8, 15 + rimPulse * 0.7, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
     // Warm spotlight halo during 3-star celebration (cached offscreen radial sprite)
     if (isStar) {
       drawCachedRadialGradient(
@@ -1161,21 +1294,50 @@ export class KitchenRenderer {
       );
     }
 
-    this.h.drawSoftContactShadow(ctx, cx, footY, 24, 6, 0.42);
+    this.h.drawSoftContactShadow(
+      ctx,
+      cx,
+      footY,
+      Math.max(15, 24 * (2 - breathY) - hopY * 0.42),
+      Math.max(4.2, 6 - hopY * 0.14),
+      0.42,
+    );
 
     const drawSize = 104;
     if (criticImg) {
-      ctx.drawImage(
-        criticImg,
-        cx - drawSize / 2,
-        footY - bobY - drawSize * 0.94,
-        drawSize,
-        drawSize,
+      ctx.save();
+      ctx.translate(cx, footY - hopY);
+      ctx.scale(2 - breathY, breathY);
+      ctx.drawImage(criticImg, -drawSize / 2, -drawSize * 0.94, drawSize, drawSize);
+      ctx.restore();
+    }
+
+    // Restrained hand-drawn warm-gold storybook sparkles flanking the Gourmet Critic
+    const criticSparkles = isStar ? 3 : 2;
+    for (let s = 0; s < criticSparkles; s += 1) {
+      const side = s === 0 ? -1 : s === 1 ? 1 : 0;
+      const twinkle = reducedMotion
+        ? 0.74
+        : 0.42 + 0.46 * (0.5 + 0.5 * Math.sin(elapsedSec * 3.2 + s * 2.1));
+      const sx = cx + side * 34 + (reducedMotion ? 0 : Math.sin(elapsedSec * 1.8 + s * 1.7) * 2.5);
+      const sy =
+        footY -
+        (side === 0 ? 102 : 76 + s * 8) -
+        hopY +
+        (reducedMotion ? 0 : Math.cos(elapsedSec * 2.1 + s * 1.9) * 3.0);
+      this.drawHandDrawnSparkle(
+        ctx,
+        sx,
+        sy,
+        isStar ? 5.6 : 4.6,
+        twinkle,
+        reducedMotion ? 0 : elapsedSec * 0.9 + s * 0.9,
+        s % 2 === 0,
       );
     }
 
     // Overhead speech bubble: 2 dish thumbnails while waiting, or 3 golden stars when celebrating
-    const bubbleY = footY - bobY - drawSize - 14;
+    const bubbleY = footY - hopY - drawSize - 14;
     if (isStar) {
       ctx.fillStyle = '#fef3c7';
       ctx.strokeStyle = '#d97706';
@@ -1269,6 +1431,7 @@ export class KitchenRenderer {
     isMoving: boolean,
     elapsedSec: number,
   ): void {
+    const reducedMotion = prefersReducedMotion();
     const visibleCount = Math.min(
       MAX_CARRIED_DISH_STACK_DISPLAY,
       Math.max(1, dishStack.length || totalCount),
@@ -1286,8 +1449,10 @@ export class KitchenRenderer {
       const rid = dishStack[idx] ?? fallbackDishId;
       const dampIdx = Math.min(idx, 10) + Math.max(0, idx - 10) * 0.45;
       const curveX = leanDir * dampIdx * dampIdx * 0.22;
-      const swayAmp = isMoving ? 1.35 * (dampIdx + 1) : 0.42 * (dampIdx + 1);
-      const swayX = Math.sin(elapsedSec * (isMoving ? 10 : 3) - idx * 0.35) * swayAmp;
+      const swayAmp = reducedMotion ? 0 : isMoving ? 1.35 * (dampIdx + 1) : 0.42 * (dampIdx + 1);
+      const swayX = reducedMotion
+        ? 0
+        : Math.sin(elapsedSec * (isMoving ? 10 : 3) - idx * 0.35) * swayAmp;
       const bx = x + curveX + swayX;
       const by = baseY - idx * stepY;
       topX = bx;
@@ -1297,7 +1462,7 @@ export class KitchenRenderer {
 
       if (isTopSeasoned) {
         const glow = this.h.getGlowSprite('250,204,21');
-        const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 9 + idx);
+        const pulse = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(elapsedSec * 9 + idx);
         if (glow) {
           ctx.save();
           ctx.globalAlpha = 0.42 + pulse * 0.22;
@@ -1354,13 +1519,14 @@ export class KitchenRenderer {
     ctx.restore();
   }
 
-  /** Cozy ambient micro-details in the kitchen: rising torch embers, cauldron wisps, and portal dust motes. */
+  /** Cozy ambient micro-details in the kitchen: rising torch embers, pooled cauldron steam/aroma, and portal dust motes. */
   drawKitchenAtmosphere(
     ctx: CanvasRenderingContext2D,
     layout: SceneLayout,
     kitchen: KitchenRenderState,
     elapsedSec: number,
   ): void {
+    const reducedMotion = prefersReducedMotion();
     const w = layout.width;
     const h = layout.height;
     ctx.save();
@@ -1379,9 +1545,14 @@ export class KitchenRenderer {
       const tx = w * nx;
       const ty = h * ny;
       for (let k = 0; k < torchEmberCount; k += 1) {
-        const cycle =
-          (elapsedSec * (rushActive ? 0.72 : 0.52) + t * 0.31 + k / torchEmberCount) % 1;
-        const ex = tx + Math.sin(elapsedSec * 2.8 + t * 3 + k * 2) * (rushActive ? 11 : 8);
+        const cycle = reducedMotion
+          ? (k + 0.5) / torchEmberCount
+          : (elapsedSec * (rushActive ? 0.72 : 0.52) + t * 0.31 + k / torchEmberCount) % 1;
+        const ex =
+          tx +
+          (reducedMotion
+            ? (k - 1) * 4
+            : Math.sin(elapsedSec * 2.8 + t * 3 + k * 2) * (rushActive ? 11 : 8));
         const ey = ty - cycle * (rushActive ? 56 : 42);
         ctx.globalAlpha = Math.sin(cycle * Math.PI) * (rushActive ? 0.88 : 0.72);
         ctx.fillStyle = k % 2 === 0 ? '#fef08a' : '#fb923c';
@@ -1391,26 +1562,87 @@ export class KitchenRenderer {
       }
     }
 
-    // 2) Rising aromatic steam wisps above the Campfire Cauldron (+ rising embers during Harvest Rush)
+    // 2) Pooled gentle milky-white steam wisps & ready-to-pickup aroma cues (Zero-GC fixed pools)
+    let steamUsed = 0;
+    let sparkleUsed = 0;
+    const potCount = kitchen.potDishCount ?? 0;
+    const carriedCount = kitchen.carriedDishCount ?? kitchen.totalCookedDishes;
+
     const cauldron = layout.obstacles.find((o) => o.id === 'station_cauldron');
     if (cauldron) {
       const cx = cauldron.x + cauldron.width * 0.5;
       const cy = cauldron.y + 18;
-      const wispCount = rushActive ? 6 : kitchen.isCooking ? 5 : 3;
-      const wispSpeed = rushActive ? 0.86 : kitchen.isCooking ? 0.58 : 0.34;
-      for (let i = 0; i < wispCount; i += 1) {
-        const cycle = (elapsedSec * wispSpeed + i / wispCount) % 1;
-        const wx =
-          cx + Math.sin(elapsedSec * (rushActive ? 3.1 : 2.1) + i * 1.9) * (rushActive ? 22 : 14);
-        const wy = cy - cycle * (rushActive ? 78 : 56);
-        const wr = (rushActive ? 6.4 : 5) + cycle * (rushActive ? 11 : 9);
-        ctx.globalAlpha =
-          Math.sin(cycle * Math.PI) * (rushActive ? 0.34 : kitchen.isCooking ? 0.24 : 0.14);
-        ctx.fillStyle = rushActive ? (i % 2 === 0 ? '#fde68a' : '#fed7aa') : '#fef3c7';
-        ctx.beginPath();
-        ctx.arc(wx, wy, wr, 0, Math.PI * 2);
-        ctx.fill();
+
+      // 2a) Ambient pot steam: 3 gentle milky-white wisps while cooking, 2 while simmering idle (never multiplied by Rush)
+      const potSteamCount = reducedMotion ? 2 : kitchen.isCooking ? 3 : 2;
+      const potSteamSpeed = kitchen.isCooking ? 0.44 : 0.28;
+      for (let i = 0; i < potSteamCount && steamUsed < STEAM_POOL_SIZE; i += 1) {
+        const slot = this.steamPool[steamUsed]!;
+        const phaseOffset = i / potSteamCount + 0.17;
+        const cycle = reducedMotion
+          ? 0.32 + i * 0.28
+          : (elapsedSec * potSteamSpeed + phaseOffset) % 1;
+        const drift = reducedMotion
+          ? i === 0
+            ? -10
+            : 10
+          : Math.sin(elapsedSec * 1.85 + i * 2.1) * 12 + (i - 1) * 9;
+        slot.active = true;
+        slot.kind = 0;
+        slot.x = cx + drift;
+        slot.y = cy - cycle * 52;
+        slot.radius = 5.2 + cycle * 7.2;
+        slot.alpha =
+          (reducedMotion ? 0.85 : Math.sin(cycle * Math.PI)) * (kitchen.isCooking ? 0.24 : 0.14);
+        slot.curlOffset = reducedMotion
+          ? i === 0
+            ? -4
+            : 4
+          : Math.cos(elapsedSec * 2.1 + i * 1.9) * 6;
+        steamUsed += 1;
       }
+
+      // 2b) Ready-to-pickup dishes beside cauldron rim: subtle aroma curl arcs + warm gold hand-drawn sparkles
+      if (potCount > 0) {
+        const vis = Math.min(6, potCount);
+        const stackX = cauldron.x + 14;
+        const stackTopY = cauldron.y + cauldron.height - 34 - (vis - 1) * 9.5 - 12;
+
+        const aromaArcCount = reducedMotion ? 1 : 2;
+        for (let i = 0; i < aromaArcCount && steamUsed < STEAM_POOL_SIZE; i += 1) {
+          const slot = this.steamPool[steamUsed]!;
+          const cycle = reducedMotion ? 0.45 : (elapsedSec * 0.52 + i * 0.5) % 1;
+          slot.active = true;
+          slot.kind = 1;
+          slot.x = stackX + (i === 0 ? -8 : 9);
+          slot.y = stackTopY - 4 - cycle * 24;
+          slot.radius = 12 + cycle * 5;
+          slot.alpha = reducedMotion ? 0.42 : Math.sin(cycle * Math.PI) * 0.46;
+          slot.curlOffset =
+            (i === 0 ? -1 : 1) * (4.5 + (reducedMotion ? 0 : Math.sin(elapsedSec * 2.4 + i) * 2.2));
+          steamUsed += 1;
+        }
+
+        const potSparkleCount = reducedMotion ? 2 : 3;
+        for (let i = 0; i < potSparkleCount && sparkleUsed < AROMA_SPARKLE_POOL_SIZE; i += 1) {
+          const slot = this.aromaSparklePool[sparkleUsed]!;
+          const cycle = reducedMotion ? 0.5 : (elapsedSec * 0.8 + i * 0.33) % 1;
+          const angle = i * 2.1 - 1.0;
+          slot.active = true;
+          slot.x =
+            stackX +
+            Math.sin(angle) * 21 +
+            (reducedMotion ? 0 : Math.sin(elapsedSec * 2.0 + i * 1.7) * 3.0);
+          slot.y = stackTopY - 8 - i * 8 - (reducedMotion ? 0 : cycle * 12);
+          slot.size = reducedMotion ? 4.8 : 3.6 + Math.sin(cycle * Math.PI) * 2.4;
+          slot.alpha = reducedMotion ? 0.78 : Math.sin(cycle * Math.PI) * 0.92;
+          slot.rotation = reducedMotion ? 0 : elapsedSec * 1.1 + i * 0.8;
+          slot.bright = i % 2 === 0;
+          sparkleUsed += 1;
+        }
+      }
+
+      // Existing Harvest Rush rising embers (preserved verbatim, zero extra rush layers added)
       if (rushActive) {
         const hearthY = cauldron.y + cauldron.height - 12;
         const emberCount = this.h.getGraphicsQuality() === 'high' ? 12 : 8;
@@ -1433,14 +1665,51 @@ export class KitchenRenderer {
       }
     }
 
+    // 2c) Serving counter pass-through aroma & sparkle cues when dishes are ready to serve
+    const servingCounter = layout.obstacles.find((o) => o.id === 'station_serving_counter');
+    if (servingCounter && (potCount > 0 || carriedCount > 0)) {
+      const passX = servingCounter.x + servingCounter.width * 0.62;
+      const passY = servingCounter.y + servingCounter.height * 0.48;
+
+      if (steamUsed < STEAM_POOL_SIZE) {
+        const slot = this.steamPool[steamUsed]!;
+        const cycle = reducedMotion ? 0.42 : (elapsedSec * 0.46 + 0.25) % 1;
+        slot.active = true;
+        slot.kind = 1;
+        slot.x = passX;
+        slot.y = passY - 6 - cycle * 22;
+        slot.radius = 11 + cycle * 4;
+        slot.alpha = reducedMotion ? 0.34 : Math.sin(cycle * Math.PI) * 0.38;
+        slot.curlOffset = reducedMotion ? 3.5 : Math.sin(elapsedSec * 2.2) * 4.5;
+        steamUsed += 1;
+      }
+
+      const passSparkleCount = reducedMotion ? 1 : 2;
+      for (let i = 0; i < passSparkleCount && sparkleUsed < AROMA_SPARKLE_POOL_SIZE; i += 1) {
+        const slot = this.aromaSparklePool[sparkleUsed]!;
+        const cycle = reducedMotion ? 0.5 : (elapsedSec * 0.72 + i * 0.48) % 1;
+        slot.active = true;
+        slot.x = passX + (i === 0 ? -16 : 16);
+        slot.y = passY - 12 - (reducedMotion ? 0 : cycle * 12);
+        slot.size = reducedMotion ? 4.4 : 3.4 + Math.sin(cycle * Math.PI) * 2.0;
+        slot.alpha = reducedMotion ? 0.68 : Math.sin(cycle * Math.PI) * 0.82;
+        slot.rotation = reducedMotion ? 0 : elapsedSec * 0.9 + i * 1.1;
+        slot.bright = i === 0;
+        sparkleUsed += 1;
+      }
+    }
+
+    this.renderSteamPool(ctx, steamUsed);
+    this.renderAromaSparklePool(ctx, sparkleUsed);
+
     // 3) Subtle violet arcane dust motes drifting by the Dungeon Entrance Archway
     const arch = layout.interactables.find((z) => z.kind === 'dungeon_portal');
     if (arch) {
       const ax = arch.x + arch.width * 0.5;
       const ay = arch.y + arch.height * 0.5;
       for (let i = 0; i < 4; i += 1) {
-        const cycle = (elapsedSec * 0.36 + i * 0.25) % 1;
-        const mx = ax + Math.cos(elapsedSec * 1.4 + i * 1.7) * 32;
+        const cycle = reducedMotion ? (i + 0.5) / 4 : (elapsedSec * 0.36 + i * 0.25) % 1;
+        const mx = ax + Math.cos((reducedMotion ? 0 : elapsedSec * 1.4) + i * 1.7) * 32;
         const my = ay + 24 - cycle * 64;
         ctx.globalAlpha = Math.sin(cycle * Math.PI) * 0.55;
         ctx.fillStyle = '#d8b4fe';
@@ -1450,6 +1719,138 @@ export class KitchenRenderer {
       }
     }
 
+    ctx.restore();
+  }
+
+  /**
+   * Integrates waiter stride phase with an upper frequency cap so high-speed "疾风传菜"
+   * accelerates gently into crisp pattering steps instead of twitching.
+   */
+  private sampleClampedWaiterPhase(
+    index: number,
+    rawWalkCycle: number,
+    dt: number,
+    isMoving: boolean,
+  ): number {
+    if (index < 0 || index >= MAX_TRACKED_WAITERS) {
+      return rawWalkCycle;
+    }
+    if (this.waiterTracked[index] === 0) {
+      this.waiterTracked[index] = 1;
+      this.waiterPrevWalkCycle[index] = rawWalkCycle;
+      this.waiterClampedPhase[index] = rawWalkCycle;
+      return rawWalkCycle;
+    }
+    const prev = this.waiterPrevWalkCycle[index]!;
+    const rawDelta = rawWalkCycle - prev;
+    this.waiterPrevWalkCycle[index] = rawWalkCycle;
+    if (rawDelta < -0.5) {
+      this.waiterClampedPhase[index] = rawWalkCycle;
+      return rawWalkCycle;
+    }
+    if (!isMoving || rawDelta <= 0 || dt <= 0) {
+      return this.waiterClampedPhase[index]!;
+    }
+    const rawRate = rawDelta / dt;
+    const clampedRate =
+      rawRate <= WAITER_BASE_WALK_RATE
+        ? rawRate
+        : Math.min(
+            WAITER_MAX_WALK_RATE,
+            WAITER_BASE_WALK_RATE + (rawRate - WAITER_BASE_WALK_RATE) * 0.35,
+          );
+    const nextPhase = this.waiterClampedPhase[index]! + clampedRate * dt;
+    this.waiterClampedPhase[index] = nextPhase;
+    return nextPhase;
+  }
+
+  /** Draws pooled milky-white steam puffs and faint golden-cream aroma curl arcs (Zero-GC). */
+  private renderSteamPool(ctx: CanvasRenderingContext2D, count: number): void {
+    for (let i = 0; i < count; i += 1) {
+      const slot = this.steamPool[i]!;
+      if (!slot.active || slot.alpha <= 0.01) continue;
+      ctx.save();
+      ctx.globalAlpha = slot.alpha;
+      if (slot.kind === 0) {
+        // Soft 2-lobe milky-white curling steam puff
+        ctx.fillStyle = '#fffbf2';
+        ctx.beginPath();
+        ctx.arc(slot.x, slot.y, slot.radius, 0, Math.PI * 2);
+        ctx.arc(
+          slot.x + slot.curlOffset * 0.65,
+          slot.y - slot.radius * 0.42,
+          slot.radius * 0.72,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+      } else {
+        // Delicate periodic S-curve aroma curl arc
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 2.0;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(slot.x, slot.y + slot.radius * 0.55);
+        ctx.quadraticCurveTo(
+          slot.x + slot.curlOffset,
+          slot.y,
+          slot.x - slot.curlOffset * 0.4,
+          slot.y - slot.radius * 0.65,
+        );
+        ctx.stroke();
+      }
+      ctx.restore();
+      slot.active = false;
+    }
+  }
+
+  /** Draws pooled hand-drawn warm-gold 4-point storybook sparkles (Zero-GC). */
+  private renderAromaSparklePool(ctx: CanvasRenderingContext2D, count: number): void {
+    for (let i = 0; i < count; i += 1) {
+      const slot = this.aromaSparklePool[i]!;
+      if (!slot.active || slot.alpha <= 0.01) continue;
+      this.drawHandDrawnSparkle(
+        ctx,
+        slot.x,
+        slot.y,
+        slot.size,
+        slot.alpha,
+        slot.rotation,
+        slot.bright,
+      );
+      slot.active = false;
+    }
+  }
+
+  /** Hand-drawn 4-point storybook sparkle with dark-brown ink outline + warm gold fill (no Emoji). */
+  private drawHandDrawnSparkle(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    size: number,
+    alpha: number,
+    rotation: number,
+    bright: boolean,
+  ): void {
+    if (size <= 0.6 || alpha <= 0.01) return;
+    const inner = size * 0.34;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(x, y);
+    ctx.rotate(rotation);
+    ctx.beginPath();
+    ctx.moveTo(0, -size);
+    ctx.quadraticCurveTo(inner * 0.5, -inner * 0.5, size, 0);
+    ctx.quadraticCurveTo(inner * 0.5, inner * 0.5, 0, size);
+    ctx.quadraticCurveTo(-inner * 0.5, inner * 0.5, -size, 0);
+    ctx.quadraticCurveTo(-inner * 0.5, -inner * 0.5, 0, -size);
+    ctx.closePath();
+    ctx.fillStyle = bright ? '#fef08a' : '#fbbf24';
+    ctx.fill();
+    ctx.strokeStyle = '#451a03';
+    ctx.lineWidth = Math.max(1.0, size * 0.22);
+    ctx.lineJoin = 'round';
+    ctx.stroke();
     ctx.restore();
   }
 
