@@ -1,15 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  BASE_PLAYER_HIT_IFRAMES_SEC,
   ELITE_ENEMY_CONFIG,
   FIXED_TIMESTEP_SEC,
   HP_PER_CHEF_HAT,
+  HP_PER_HALF_CHEF_HAT,
   LAYER_TRANSITION_IFRAMES_SEC,
   PLAYER_BASE_STATS,
 } from '@/config/constants';
-import { ENEMIES_BY_ID, t } from '@/data';
+import { BIOME_BOSSES, BIOMES, ENEMIES_BY_ID, getDifficultyConfig, t } from '@/data';
 import type { EnemyEntity } from '@/game/core/DungeonEntities';
+import { SANCTUARY_HEAL_HP } from '@/game/core/EngineTypes';
 import { GameEngine } from '@/game/core/GameEngine';
-import { SaveManager } from '@/game/core/SaveManager';
+import { createDefaultSaveData, SaveManager } from '@/game/core/SaveManager';
 import { getDungeonLayout } from '@/game/core/SceneLayout';
 import { createMemoryStorage } from '@/test/testHelpers';
 import {
@@ -190,7 +193,7 @@ describe('M2 Combat, Enemy AI & Loot Drops', () => {
       length: 0,
       halfWidth: 56,
       radius: 56,
-      damage: 25,
+      damage: HP_PER_CHEF_HAT,
       color: '#a3e635',
       telegraphSec: 0.4,
       activeSec: 0.5,
@@ -202,7 +205,7 @@ describe('M2 Combat, Enemy AI & Loot Drops', () => {
     for (let i = 0; i < 20; i += 1) {
       engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
     }
-    expect(engine.getSnapshot().player.hp).toBe(PLAYER_BASE_STATS.maxHp - 25);
+    expect(engine.getSnapshot().player.hp).toBe(PLAYER_BASE_STATS.maxHp - HP_PER_CHEF_HAT);
 
     // resetRun() restores HP and removes all enemies/drops
     engine.resetRun();
@@ -669,7 +672,7 @@ describe('M2 Combat, Enemy AI & Loot Drops', () => {
         length: 0,
         halfWidth: 56,
         radius: 56,
-        damage: 25,
+        damage: HP_PER_CHEF_HAT,
         color: '#a3e635',
         telegraphSec: 0.35,
         activeSec: 0.4,
@@ -725,5 +728,95 @@ describe('M2 Combat, Enemy AI & Loot Drops', () => {
     } finally {
       engine.destroy();
     }
+  });
+
+  it('enforces Half Chef Hat 20/10 HP scale, Iron Apron 8-level max HP (80->90->160), uniform 20 HP damage paths, fixed i-frames, Sanctuary 40 HP heal cap, and SaveManager level clamping', () => {
+    // 1) Constants & Iron Apron max HP progression (Lv 0 -> 80, Lv 1 -> 90, Lv 8 -> 160)
+    expect(HP_PER_CHEF_HAT).toBe(20);
+    expect(HP_PER_HALF_CHEF_HAT).toBe(10);
+    expect(PLAYER_BASE_STATS.maxHp).toBe(4 * HP_PER_CHEF_HAT);
+    expect(computeEffectiveStats({ top_hearty_apron: 0 }).maxHp).toBe(4 * HP_PER_CHEF_HAT);
+    expect(computeEffectiveStats({ top_hearty_apron: 1 }).maxHp).toBe(
+      4 * HP_PER_CHEF_HAT + HP_PER_HALF_CHEF_HAT,
+    );
+    expect(computeEffectiveStats({ top_hearty_apron: 8 }).maxHp).toBe(8 * HP_PER_CHEF_HAT);
+
+    // 2) All player damage paths strictly deal HP_PER_CHEF_HAT (20 HP)
+    for (const biome of BIOMES) {
+      if (biome.trap.mechanic !== 'none') {
+        expect(biome.trap.damage).toBe(HP_PER_CHEF_HAT);
+      }
+    }
+    for (const boss of BIOME_BOSSES) {
+      expect(boss.skillDamage).toBe(HP_PER_CHEF_HAT);
+    }
+    const spicy = getDifficultyConfig('spicy');
+    expect(spicy.trapBurstDamage).toBe(HP_PER_CHEF_HAT);
+    expect(spicy.eliteAttackDamage).toBe(HP_PER_CHEF_HAT);
+
+    // 3) Post-hit invulnerability duration is identical at Iron Apron Lv 0 and Lv 8
+    const measureIframes = (difficulty: 'relaxed' | 'spicy', apronLevel: number) => {
+      const combat = new CombatSystem();
+      combat.setDifficulty(difficulty);
+      combat.syncPlayerStats(computeEffectiveStats({ top_hearty_apron: apronLevel }));
+      combat.healPlayerFull();
+      combat.playerHealth.invulnerableTimerSec = 0;
+      combat.damagePlayer(
+        HP_PER_CHEF_HAT,
+        {
+          x: 300,
+          y: 300,
+          vx: 0,
+          vy: 0,
+          radius: 18,
+          aimAngleRad: 0,
+          isMoving: false,
+          mouseWorldX: 300,
+          mouseWorldY: 300,
+        },
+        false,
+        {
+          onPlayerDamaged: () => {},
+          onPlaySfx: () => {},
+          onHitStop: () => {},
+          onCameraShake: () => {},
+          onFloatingText: () => {},
+        },
+      );
+      return combat.playerHealth.invulnerableTimerSec;
+    };
+    expect(measureIframes('relaxed', 0)).toBeCloseTo(BASE_PLAYER_HIT_IFRAMES_SEC, 5);
+    expect(measureIframes('relaxed', 8)).toBeCloseTo(BASE_PLAYER_HIT_IFRAMES_SEC, 5);
+    expect(measureIframes('spicy', 0)).toBeCloseTo(
+      Math.max(spicy.playerIframesMinSec, BASE_PLAYER_HIT_IFRAMES_SEC * spicy.playerIframesMult),
+      5,
+    );
+    expect(measureIframes('spicy', 8)).toBeCloseTo(measureIframes('spicy', 0), 5);
+
+    // 4) Sanctuary heals 2 * HP_PER_CHEF_HAT (40 HP) without exceeding max HP
+    expect(SANCTUARY_HEAL_HP).toBe(2 * HP_PER_CHEF_HAT);
+    const healCombat = new CombatSystem();
+    healCombat.syncPlayerStats(computeEffectiveStats({ top_hearty_apron: 0 }));
+    healCombat.healPlayerFull();
+    healCombat.playerHealth.current = healCombat.playerHealth.max - HP_PER_CHEF_HAT;
+    const clampedHeal = healCombat.healPlayerAmount(SANCTUARY_HEAL_HP);
+    expect(clampedHeal).toBe(HP_PER_CHEF_HAT);
+    expect(healCombat.playerHealth.current).toBe(healCombat.playerHealth.max);
+
+    healCombat.playerHealth.current = healCombat.playerHealth.max - 3 * HP_PER_CHEF_HAT;
+    const fullSanctuaryHeal = healCombat.healPlayerAmount(SANCTUARY_HEAL_HP);
+    expect(fullSanctuaryHeal).toBe(SANCTUARY_HEAL_HP);
+    expect(healCombat.playerHealth.current).toBe(healCombat.playerHealth.max - HP_PER_CHEF_HAT);
+
+    // 5) SaveManager preserves existing Iron Apron saves (e.g. Lv 4) and clamps over-cap values to 8
+    const storage = createMemoryStorage();
+    const sm = new SaveManager('test_apron_clamp', storage);
+    const saveLv4 = { ...createDefaultSaveData(), skillLevels: { top_hearty_apron: 4 } };
+    sm.save(saveLv4);
+    expect(sm.load().skillLevels.top_hearty_apron).toBe(4);
+
+    const saveOverCap = { ...createDefaultSaveData(), skillLevels: { top_hearty_apron: 99 } };
+    storage.setItem('test_apron_clamp', JSON.stringify(saveOverCap));
+    expect(sm.load().skillLevels.top_hearty_apron).toBe(8);
   });
 });

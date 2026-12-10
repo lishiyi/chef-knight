@@ -1,4 +1,4 @@
-import { EMBER_CHARCOAL_CONFIG } from '@/config/constants';
+import { EMBER_CHARCOAL_CONFIG, HP_PER_HALF_CHEF_HAT } from '@/config/constants';
 import type { AchievementId, SignatureSkillId, SkillBranch } from './types';
 
 export type UpgradeEffectStat =
@@ -62,7 +62,6 @@ export const SKILL_MECHANIC_CONSTANTS = {
   basicCritBaseMult: 1.5,
   basicCritMultPerLevel: 0.125,
   eliteBossDamagePerLevel: 0.05,
-  heartyApronIframesPerLevelSec: 0.25,
   portalTimeRefundPerLevelSec: 1,
   goldenHourMoralePerLevel: 0.03,
   spiceKillDropBonusPerLevel: 0,
@@ -261,18 +260,18 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     branch: 'top',
     name: 'Hearty Apron',
     nameZh: '铁板围裙',
-    descriptionZh: '每级提升最大生命值 +25，并延长受击后无敌保护 +0.25 秒。',
-    maxLevel: 4,
+    descriptionZh: '每级提升最大生命值 +10（+0.5 顶厨师帽）。',
+    maxLevel: 8,
     prerequisites: ['top_sharp_spatula'],
     stovePos: { x: 0, y: -2 },
     costCurve: {
       baseGold: 80,
-      goldGrowth: 3.1,
+      goldGrowth: 1.78,
       baseGreenGems: 2,
-      greenGemPerLevel: 3.5,
+      greenGemPerLevel: 1.6,
       greenGemStartLevel: 1,
     },
-    effect: { stat: 'max_hp', valuePerLevel: 25, mode: 'add' },
+    effect: { stat: 'max_hp', valuePerLevel: HP_PER_HALF_CHEF_HAT, mode: 'add' },
   },
   {
     id: 'top_cleaver_reach',

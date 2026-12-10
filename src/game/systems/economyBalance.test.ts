@@ -4,6 +4,8 @@ import {
   BASE_ENEMY_SPICE_DROP_CHANCE,
   BASE_LAYER_FLOOR_SPICE_CHANCE,
   ELITE_ENEMY_CONFIG,
+  HP_PER_CHEF_HAT,
+  HP_PER_HALF_CHEF_HAT,
   MAX_NORMAL_ENEMY_DROP_CHANCE,
   PLAYER_BASE_STATS,
   SAVE_SCHEMA_VERSION,
@@ -195,13 +197,13 @@ describe('Unified Smooth 39-Node Skill Tree, 1–8 Campaign Economy & v5 Migrati
     }
     const maxStats = computeEffectiveStats(maxedLevels);
 
-    // 8 Chef Hats HP invariant
-    expect(SKILL_NODES_BY_ID.get('top_hearty_apron')!.maxLevel).toBe(4);
-    expect(maxStats.maxHp).toBe(200);
-    expect(maxStats.hitIframesBonusSec).toBeCloseTo(
-      4 * SKILL_MECHANIC_CONSTANTS.heartyApronIframesPerLevelSec,
-      5,
+    // 8 Chef Hats HP invariant (4 base hats = 80 HP + 8 Iron Apron half-hats = 160 HP)
+    expect(SKILL_NODES_BY_ID.get('top_hearty_apron')!.maxLevel).toBe(8);
+    expect(PLAYER_BASE_STATS.maxHp).toBe(4 * HP_PER_CHEF_HAT);
+    expect(computeEffectiveStats({ top_hearty_apron: 1 }).maxHp).toBe(
+      PLAYER_BASE_STATS.maxHp + HP_PER_HALF_CHEF_HAT,
     );
+    expect(maxStats.maxHp).toBe(8 * HP_PER_CHEF_HAT);
 
     // Ingredient drop rate never wastes levels past MAX_NORMAL_ENEMY_DROP_CHANCE (0.80)
     expect(BASE_ENEMY_INGREDIENT_DROP_CHANCE + maxStats.ingredientDropBonus).toBeLessThanOrEqual(

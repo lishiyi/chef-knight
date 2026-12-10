@@ -2,6 +2,7 @@
  * Pure data definitions for all 6 Layer 4 Biome Mini-Bosses guarding the Golden Big Chest.
  * Zero React dependencies.
  */
+import { HP_PER_CHEF_HAT } from '@/config/constants';
 import type { BiomeId } from './types';
 
 export type BossId =
@@ -58,7 +59,7 @@ export interface BiomeBossDef {
 
 /**
  * DPS-calibrated Layer 4 Biome Mini-Bosses (target TTK ~4.5–7.5s at expected biome progression):
- * - Single-hit skill damage strictly locked at 25 HP (1 Chef Hat) with clear telegraphing
+ * - Single-hit skill damage strictly locked at 20 HP (1 Chef Hat) with clear telegraphing
  * - Contact damage = 0 (cozy fair dodge play)
  * - Defeating the boss spawns a 1-HP Golden Big Chest (1-hit celebratory smash, auto-cracks on timeout).
  */
@@ -74,7 +75,7 @@ export const BIOME_BOSSES: readonly BiomeBossDef[] = [
     pattern: 'spore_ring',
     telegraphSec: 0.9,
     cooldownSec: 2.9,
-    skillDamage: 25,
+    skillDamage: HP_PER_CHEF_HAT,
     projectileColor: '#ef4444',
     auraColor: '#f59e0b',
     auraRgb: '245,158,11',
@@ -94,7 +95,7 @@ export const BIOME_BOSSES: readonly BiomeBossDef[] = [
     pattern: 'ink_fan',
     telegraphSec: 0.8,
     cooldownSec: 2.6,
-    skillDamage: 25,
+    skillDamage: HP_PER_CHEF_HAT,
     projectileColor: '#e11d48',
     auraColor: '#8b5cf6',
     auraRgb: '139,92,246',
@@ -114,7 +115,7 @@ export const BIOME_BOSSES: readonly BiomeBossDef[] = [
     pattern: 'charge_slam',
     telegraphSec: 0.78,
     cooldownSec: 2.7,
-    skillDamage: 25,
+    skillDamage: HP_PER_CHEF_HAT,
     projectileColor: '#ef4444',
     auraColor: '#eab308',
     auraRgb: '234,179,8',
@@ -134,7 +135,7 @@ export const BIOME_BOSSES: readonly BiomeBossDef[] = [
     pattern: 'hybrid_volley',
     telegraphSec: 0.75,
     cooldownSec: 2.5,
-    skillDamage: 25,
+    skillDamage: HP_PER_CHEF_HAT,
     projectileColor: '#ef4444',
     auraColor: '#f97316',
     auraRgb: '249,115,22',
@@ -154,7 +155,7 @@ export const BIOME_BOSSES: readonly BiomeBossDef[] = [
     pattern: 'flame_breath',
     telegraphSec: 0.72,
     cooldownSec: 2.4,
-    skillDamage: 25,
+    skillDamage: HP_PER_CHEF_HAT,
     projectileColor: '#ef4444',
     auraColor: '#ef4444',
     auraRgb: '239,68,68',
@@ -174,7 +175,7 @@ export const BIOME_BOSSES: readonly BiomeBossDef[] = [
     pattern: 'frost_charge',
     telegraphSec: 0.72,
     cooldownSec: 2.4,
-    skillDamage: 25,
+    skillDamage: HP_PER_CHEF_HAT,
     projectileColor: '#f43f5e',
     auraColor: '#38bdf8',
     auraRgb: '56,189,248',
@@ -194,7 +195,7 @@ export const BIOME_BOSSES: readonly BiomeBossDef[] = [
     pattern: 'honey_barrage',
     telegraphSec: 0.8,
     cooldownSec: 2.5,
-    skillDamage: 25,
+    skillDamage: HP_PER_CHEF_HAT,
     projectileColor: '#e11d48',
     auraColor: '#f59e0b',
     auraRgb: '245,158,11',
@@ -214,7 +215,7 @@ export const BIOME_BOSSES: readonly BiomeBossDef[] = [
     pattern: 'star_cross_beam',
     telegraphSec: 0.9,
     cooldownSec: 2.55,
-    skillDamage: 25,
+    skillDamage: HP_PER_CHEF_HAT,
     projectileColor: '#f43f5e',
     auraColor: '#a855f7',
     auraRgb: '168,85,247',

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { FIXED_TIMESTEP_SEC } from '@/config/constants';
+import { FIXED_TIMESTEP_SEC, HP_PER_CHEF_HAT } from '@/config/constants';
 import {
   aggregateRunBlessings,
   BIOME_BOSS_BY_BIOME,
@@ -112,12 +112,12 @@ describe('Between-Layer Temporary Stove Blessings & Layer 4 Biome Mini-Bosses', 
     engine.destroy();
   });
 
-  it('registers all 8 bespoke Layer 4 Biome Mini-Bosses with fair 25-HP skill damage', () => {
+  it('registers all 8 bespoke Layer 4 Biome Mini-Bosses with fair 1-Chef-Hat skill damage', () => {
     expect(BIOME_BOSSES).toHaveLength(8);
     for (const biome of BIOMES) {
       const boss = BIOME_BOSS_BY_BIOME.get(biome.id);
       expect(boss, `Missing Layer 4 Mini-Boss for biome ${biome.id}`).toBeDefined();
-      expect(boss!.skillDamage).toBe(25);
+      expect(boss!.skillDamage).toBe(HP_PER_CHEF_HAT);
       expect(boss!.burstIngredientCount).toBeGreaterThanOrEqual(5);
       expect(boss!.bonusSpiceBags).toBeGreaterThanOrEqual(2);
       expect(boss!.bonusSpiceBags).toBeLessThanOrEqual(3);
@@ -308,7 +308,7 @@ describe('Between-Layer Temporary Stove Blessings & Layer 4 Biome Mini-Bosses', 
       length: 0,
       halfWidth: 56,
       radius: 56,
-      damage: 25,
+      damage: HP_PER_CHEF_HAT,
       color: '#fbbf24',
       telegraphSec: 1.25,
       activeSec: 1.8,
@@ -330,7 +330,7 @@ describe('Between-Layer Temporary Stove Blessings & Layer 4 Biome Mini-Bosses', 
       dropRateMult: 1,
       callbacks: noopCallbacks,
     });
-    expect(combat.playerHealth.current).toBe(hpStart - 25);
+    expect(combat.playerHealth.current).toBe(hpStart - HP_PER_CHEF_HAT);
     expect(combat.getPlayerTrapSpeedMult()).toBeCloseTo(0.78, 3);
     // Wait out i-frames while standing in lingering honey puddle -> STILL slowed, ZERO additional damage!
     combat.playerHealth.invulnerableTimerSec = 0;
@@ -346,10 +346,10 @@ describe('Between-Layer Temporary Stove Blessings & Layer 4 Biome Mini-Bosses', 
       dropRateMult: 1,
       callbacks: noopCallbacks,
     });
-    expect(combat.playerHealth.current).toBe(hpStart - 25);
+    expect(combat.playerHealth.current).toBe(hpStart - HP_PER_CHEF_HAT);
     expect(combat.getPlayerTrapSpeedMult()).toBeCloseTo(0.78, 3);
 
-    // 2) Biome 7 Boss (Honey Queen): honey_barrage launches 6 controllable 25-HP amber wax orbs
+    // 2) Biome 7 Boss (Honey Queen): honey_barrage launches 6 controllable 1-Chef-Hat amber wax orbs
     combat.resetRun();
     combat.syncPlayerStats(stats);
     const queenDef = BIOME_BOSS_BY_BIOME.get('amber_honey_cellar')!;
@@ -397,9 +397,9 @@ describe('Between-Layer Temporary Stove Blessings & Layer 4 Biome Mini-Bosses', 
       callbacks: noopCallbacks,
     });
     expect(combat.enemyProjectiles).toHaveLength(6);
-    expect(combat.enemyProjectiles[0]?.damage).toBe(25);
+    expect(combat.enemyProjectiles[0]?.damage).toBe(HP_PER_CHEF_HAT);
 
-    // 3) Biome 8 Boss (Starlight Maitre): star_cross_beam (+) hits cardinal player for 25 HP + spawns 4 star orbs,
+    // 3) Biome 8 Boss (Starlight Maitre): star_cross_beam (+) hits cardinal player for 1 Chef Hat + spawns 4 star orbs,
     //    while 45° diagonal player safely dodges the + beam!
     combat.resetRun();
     combat.syncPlayerStats(stats);
@@ -438,7 +438,7 @@ describe('Between-Layer Temporary Stove Blessings & Layer 4 Biome Mini-Bosses', 
       });
     };
 
-    // Cast 0 (+ cross): player directly west at (540, 550) takes 25 HP
+    // Cast 0 (+ cross): player directly west at (540, 550) takes 1 Chef Hat
     spawnMaitre(0);
     const hpBeforeCross = combat.playerHealth.current;
     combat.stepCombat({
@@ -453,7 +453,7 @@ describe('Between-Layer Temporary Stove Blessings & Layer 4 Biome Mini-Bosses', 
       dropRateMult: 1,
       callbacks: noopCallbacks,
     });
-    expect(combat.playerHealth.current).toBe(hpBeforeCross - 25);
+    expect(combat.playerHealth.current).toBe(hpBeforeCross - HP_PER_CHEF_HAT);
     expect(combat.enemyProjectiles).toHaveLength(4);
 
     // Cast 0 (+ cross) with player at 45° diagonal (580, 430): takes 0 damage!

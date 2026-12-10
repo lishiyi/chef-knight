@@ -8,6 +8,8 @@
  *   saves with preferredDifficulty: null.
  */
 
+import { HP_PER_CHEF_HAT } from '@/config/constants';
+
 export type DungeonDifficulty = 'relaxed' | 'spicy';
 
 export const DEFAULT_DUNGEON_DIFFICULTY: DungeonDifficulty = 'spicy';
@@ -139,7 +141,7 @@ export const DUNGEON_DIFFICULTY_CONFIG: Readonly<
     sewerWaveLengthPx: 290,
     sewerWaveSpeedPxPerSec: 260,
     trapBurstProjectilesEnabled: true,
-    trapBurstDamage: 25,
+    trapBurstDamage: HP_PER_CHEF_HAT,
     trapBurstCountEarly: 3,
     trapBurstCountLate: 3,
     trapBurstLateMinBiomeOrder: 5,
@@ -162,7 +164,7 @@ export const DUNGEON_DIFFICULTY_CONFIG: Readonly<
     bossPhase2ProjectileVolleyCap: 14,
     bossPhase2AngleOffsetRad: Math.PI / 12,
     eliteAttackEnabled: true,
-    eliteAttackDamage: 25,
+    eliteAttackDamage: HP_PER_CHEF_HAT,
     eliteInitialAttackDelaySec: 0.75,
     eliteLungeMaxBiomeOrder: 3,
     eliteLungeRangePx: 280,

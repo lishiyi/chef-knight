@@ -1211,7 +1211,9 @@ export class SaveManager {
     const skillLevels: Record<string, number> = {};
     for (const [k, v] of Object.entries(rawSkillLevels)) {
       if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
-        skillLevels[k] = Math.floor(v);
+        const node = SKILL_NODES_BY_ID.get(k);
+        const floored = Math.floor(v);
+        skillLevels[k] = node ? Math.min(node.maxLevel, floored) : floored;
       }
     }
     if (

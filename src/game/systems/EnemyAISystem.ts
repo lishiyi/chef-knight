@@ -1,3 +1,4 @@
+import { HP_PER_CHEF_HAT } from '@/config/constants';
 import {
   DEFAULT_DUNGEON_DIFFICULTY,
   type DungeonDifficultyConfig,
@@ -461,7 +462,7 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
         } else if (def?.aiType === 'ranged_spitter') {
           const fireCd = def.aiParams?.['fireCooldownSec'] ?? 2.4;
           const projSpeed = def.aiParams?.['projectileSpeed'] ?? 205;
-          const projDmg = def.aiParams?.['projectileDamage'] ?? 14;
+          const projDmg = def.aiParams?.['projectileDamage'] ?? HP_PER_CHEF_HAT;
           if (distToPlayer > 220 && enemy.moveSpeed > 0) {
             desiredVx = (toPlayerX / distToPlayer) * enemy.moveSpeed;
             desiredVy = (toPlayerY / distToPlayer) * enemy.moveSpeed;

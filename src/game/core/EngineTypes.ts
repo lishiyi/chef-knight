@@ -1,3 +1,4 @@
+import { HP_PER_CHEF_HAT } from '@/config/constants';
 import {
   type AchievementId,
   type AggregatedBlessingModifiers,
@@ -51,8 +52,8 @@ export const ROOM_FIRST_VISIT_BONUS_TIERS_SEC = [4, 3, 2, 1] as const;
 export const ROOM_FIRST_VISIT_BONUS_SEC = ROOM_FIRST_VISIT_BONUS_TIERS_SEC[0];
 /** Probability that a Treasure side chamber spawns a collectible floor Seasoning Bag. */
 export const TREASURE_ROOM_SPICE_CHANCE = 0.45;
-/** Instant HP restored upon clearing a Warm Soup Sanctuary (2 Chef Hats). */
-export const SANCTUARY_HEAL_HP = 50;
+/** Instant HP restored upon clearing a Warm Soup Sanctuary (2 Chef Hats = 40 HP). */
+export const SANCTUARY_HEAL_HP = 2 * HP_PER_CHEF_HAT;
 /** Maximum run shield charges attainable from Warm Soup Sanctuary rewards. */
 export const SANCTUARY_SHIELD_CAP = 3;
 export const ROOM_TRANSITION_FREEZE_SEC = 0.18;

@@ -41,8 +41,13 @@ export const DEFAULT_MASTER_VOLUME = 0.85;
 export const DEFAULT_SFX_VOLUME = 1.0;
 export const DEFAULT_BGM_VOLUME = 0.7;
 
-/** Discrete Chef-Hat health unit (100 base HP = 4 Chef Hats; 1 hazard hit = 1 Chef Hat). */
-export const HP_PER_CHEF_HAT = 25;
+/** Discrete Chef-Hat health unit (80 base HP = 4 Chef Hats; 1 hazard hit = 1 Chef Hat = 20 HP). */
+export const HP_PER_CHEF_HAT = 20;
+/** Half Chef-Hat health unit (10 HP; Iron Apron grants +1 half hat per level). */
+export const HP_PER_HALF_CHEF_HAT = HP_PER_CHEF_HAT / 2;
+
+/** Fixed base post-hit player invulnerability duration (decoupled from Iron Apron skill level). */
+export const BASE_PLAYER_HIT_IFRAMES_SEC = 0.7;
 
 /** Brief invulnerability granted on layer transitions (matches official Steam QoL patch). */
 export const LAYER_TRANSITION_IFRAMES_SEC = 1.5;
@@ -94,7 +99,7 @@ export const EMBER_CHARCOAL_CONFIG = {
 
 /** Phase 0 locked baseline: starter player combat & survivability stats. */
 export const PLAYER_BASE_STATS = {
-  maxHp: 100,
+  maxHp: 4 * HP_PER_CHEF_HAT,
   moveSpeed: 220,
   radius: 18,
   baseDamage: 10,

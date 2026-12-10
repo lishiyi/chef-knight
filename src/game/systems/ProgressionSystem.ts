@@ -43,7 +43,6 @@ export interface ComputedStats {
   readonly attackArcDeg: number;
   readonly attackRange: number;
   readonly maxHp: number;
-  readonly hitIframesBonusSec: number;
   readonly moveSpeedMult: number;
   readonly runDurationSec: number;
   readonly portalTimeRefundSec: number;
@@ -235,7 +234,6 @@ export function computeEffectiveStats(
   let attackArcDeg = PLAYER_BASE_STATS.attackArcDeg;
   let attackRange = PLAYER_BASE_STATS.attackRange;
   let maxHp = PLAYER_BASE_STATS.maxHp;
-  let hitIframesBonusSec = 0;
   let moveSpeedBonus = 0;
   let runDurationSec = INITIAL_RUN_DURATION_SEC + trophyBonuses.runDurationBonusSec;
   let portalTimeRefundSec = 0;
@@ -307,7 +305,6 @@ export function computeEffectiveStats(
         break;
       case 'max_hp':
         maxHp += totalVal;
-        hitIframesBonusSec += level * SKILL_MECHANIC_CONSTANTS.heartyApronIframesPerLevelSec;
         break;
       case 'move_speed':
         moveSpeedBonus += totalVal;
@@ -452,7 +449,6 @@ export function computeEffectiveStats(
     attackArcDeg: Math.min(350, attackArcDeg),
     attackRange,
     maxHp,
-    hitIframesBonusSec,
     moveSpeedMult: 1 + moveSpeedBonus,
     runDurationSec: Math.min(155, runDurationSec),
     portalTimeRefundSec,

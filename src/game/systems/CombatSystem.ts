@@ -1,8 +1,10 @@
 import {
   BASE_ENEMY_INGREDIENT_DROP_CHANCE,
   BASE_ENEMY_SPICE_DROP_CHANCE,
+  BASE_PLAYER_HIT_IFRAMES_SEC,
   ELITE_ENEMY_CONFIG,
   EMBER_CHARCOAL_CONFIG,
+  HP_PER_CHEF_HAT,
   LAYER_TRANSITION_IFRAMES_SEC,
   MAX_NORMAL_ENEMY_DROP_CHANCE,
   PLAYER_BASE_STATS,
@@ -77,7 +79,7 @@ import type { IGameSystem } from './types';
 const SLASH_EFFECT_DURATION_SEC = 0.16;
 const ENEMY_HIT_FLASH_SEC = 0.1;
 const ENEMY_KNOCKBACK_SPEED = 260;
-export const PLAYER_IFRAMES_SEC = 0.95;
+export const PLAYER_IFRAMES_SEC = BASE_PLAYER_HIT_IFRAMES_SEC;
 export const PLAYER_HIT_FLASH_SEC = 0.26;
 export const PLAYER_HIT_STOP_SEC = 0.05;
 export const PLAYER_HIT_SHAKE_INTENSITY = 9;
@@ -89,19 +91,17 @@ const LOOT_MAGNET_SPEED = 410;
 const VICTORY_LOOT_VACUUM_SPEED = 1150;
 
 /**
- * Computes post-hit player invulnerability duration after combining base + skill-tree i-frames
- * and applying difficulty scaling with a safe minimum floor.
+ * Computes fixed post-hit player invulnerability duration after applying difficulty scaling
+ * with a safe minimum floor (decoupled from Iron Apron skill level).
  */
 export function computeEffectiveHitIframes(
   baseIframesSec: number,
-  skillBonusSec: number,
   config: DungeonDifficultyConfig,
 ): number {
-  const totalBase = baseIframesSec + skillBonusSec;
   if (config.playerIframesMult === 1) {
-    return totalBase;
+    return baseIframesSec;
   }
-  return Math.max(config.playerIframesMinSec, totalBase * config.playerIframesMult);
+  return Math.max(config.playerIframesMinSec, baseIframesSec * config.playerIframesMult);
 }
 
 export const WOK_FEVER_COMBO_WINDOW_SEC = 3.2;
@@ -310,7 +310,6 @@ export class CombatSystem implements IGameSystem {
   private skillBasicCritChance = 0;
   private skillBasicCritMult = 1;
   private skillEliteBossDamageMult = 1;
-  private skillHitIframesBonusSec = 0;
   private skillSpiceDropChanceBonus = 0;
   private skillEmberCharcoalDropBonus = 0;
   private equippedWeapon: WeaponDef = getWeaponDef(DEFAULT_WEAPON_ID);
@@ -539,7 +538,6 @@ export class CombatSystem implements IGameSystem {
     this.skillBasicCritChance = stats.basicCritChance;
     this.skillBasicCritMult = stats.basicCritMult;
     this.skillEliteBossDamageMult = stats.eliteBossDamageMult;
-    this.skillHitIframesBonusSec = stats.hitIframesBonusSec;
     this.skillSpiceDropChanceBonus = stats.spiceDropChanceBonus;
     this.skillEmberCharcoalDropBonus = stats.emberCharcoalDropBonusChance;
     const prevMax = this.playerHealth.max;
@@ -1566,7 +1564,7 @@ export class CombatSystem implements IGameSystem {
         break;
       }
       case 'healing_soup_pot': {
-        const healed = this.healPlayerAmount(25);
+        const healed = this.healPlayerAmount(HP_PER_CHEF_HAT);
         callbacks.onPlaySfx('chest', curio.x);
         callbacks.onShockwave?.({
           x: curio.x,
@@ -1796,8 +1794,7 @@ export class CombatSystem implements IGameSystem {
       return false;
     }
     const hitIframes = computeEffectiveHitIframes(
-      PLAYER_IFRAMES_SEC,
-      this.skillHitIframesBonusSec,
+      BASE_PLAYER_HIT_IFRAMES_SEC,
       this.difficultyConfig,
     );
     if (callbacks.onTryConsumeShield?.()) {

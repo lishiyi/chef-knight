@@ -384,7 +384,7 @@ describe('Multi-Room Dungeon Exploration (1–4 West/East Side Rooms, Dual Slots
     const damagedHp = engine.getSnapshot().player.hp;
     expect(damagedHp).toBe(baseMaxHp - 3 * HP_PER_CHEF_HAT);
 
-    // Unlock all signature skills & 200 maxHp (preserves missing HP delta of 75 -> 125/200)
+    // Unlock all signature skills & 160 maxHp (preserves missing HP delta of 60 -> 100/160)
     engine.maxAllSkills();
     const maxHp = engine.getSnapshot().player.maxHp;
     expect(maxHp).toBeGreaterThan(baseMaxHp);
@@ -406,7 +406,8 @@ describe('Multi-Room Dungeon Exploration (1–4 West/East Side Rooms, Dual Slots
         beforeSanctuaryClear.run.signatureCooldowns.schnitzel_hammer,
     ).toBeGreaterThan(0);
 
-    // Clear sanctuary -> +SANCTUARY_HEAL_HP (+50), shield +1, signature cooldowns all 0
+    // Clear sanctuary -> +SANCTUARY_HEAL_HP (+40 = 2 Chef Hats), shield +1, signature cooldowns all 0
+    expect(SANCTUARY_HEAL_HP).toBe(2 * HP_PER_CHEF_HAT);
     engine.clearScreenEnemies();
     const afterSanctuaryClear = engine.getSnapshot();
     const expectedAfterFirstHeal = beforeSanctuaryClear.player.hp + SANCTUARY_HEAL_HP;

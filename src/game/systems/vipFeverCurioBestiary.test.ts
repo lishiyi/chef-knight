@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { EMBER_CHARCOAL_CONFIG, FIXED_TIMESTEP_SEC, SAVE_SCHEMA_VERSION } from '@/config/constants';
+import {
+  EMBER_CHARCOAL_CONFIG,
+  FIXED_TIMESTEP_SEC,
+  HP_PER_CHEF_HAT,
+  SAVE_SCHEMA_VERSION,
+} from '@/config/constants';
 import {
   BIOME_BOSS_BY_BIOME,
   INGREDIENTS_BY_ID,
@@ -463,8 +468,8 @@ describe('VIP Royal Goblin, Wok Fever, 6 Dungeon Curios & Bestiary/Records', () 
     }
     expect(combat.lootDrops).toHaveLength(0);
 
-    // 4) healing_soup_pot -> heals +25 HP when injured, or drops +3 biome ingredients at full HP
-    combat.playerHealth.current = combat.playerHealth.max - 25;
+    // 4) healing_soup_pot -> heals +1 Chef Hat (20 HP) when injured, or drops +3 biome ingredients at full HP
+    combat.playerHealth.current = combat.playerHealth.max - HP_PER_CHEF_HAT;
     combat.smashCurio(makeCurio('healing_soup_pot'), 'fungal_foyer', 1, callbacks, () => 0.5);
     expect(combat.playerHealth.current).toBe(combat.playerHealth.max);
     expect(combat.lootDrops).toHaveLength(0);

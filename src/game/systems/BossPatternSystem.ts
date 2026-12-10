@@ -1,3 +1,4 @@
+import { HP_PER_CHEF_HAT } from '@/config/constants';
 import {
   BIOME_BOSSES_BY_ID,
   type BossSkillPattern,
@@ -457,7 +458,7 @@ export function stepBossAI(options: {
   enemy.bossSkillTimerSec = timer;
   const pattern: BossSkillPattern = bossDef?.pattern ?? 'spore_ring';
   const handler = BOSS_PATTERN_HANDLERS[pattern];
-  const skillDmg = bossDef?.skillDamage ?? 25;
+  const skillDmg = bossDef?.skillDamage ?? HP_PER_CHEF_HAT;
   const projColor = bossDef?.projectileColor ?? '#ef4444';
   const skillIdx = enemy.bossSkillCount ?? 0;
   const isChargeSkill = handler.isChargeSkill(skillIdx);

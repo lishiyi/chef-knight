@@ -79,7 +79,7 @@ export interface BlessingTierValues {
   readonly instantTimeSec?: number;
   /** Additive move speed bonus (e.g. 0.04 = +4%). */
   readonly moveSpeedBonus?: number;
-  /** Instant Chef Hats healed on pick (1 hat = 25 HP). */
+  /** Instant Chef Hats healed on pick (1 hat = 20 HP). */
   readonly instantHealHats?: number;
   /** Bonus damage multiplier against Elites & Biome Bosses (e.g. 0.12 = +12%). */
   readonly eliteBossDamageBonus?: number;

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   COMPACT_CONE_MAX_DEG,
   FIXED_TIMESTEP_SEC,
+  HP_PER_CHEF_HAT,
   INITIAL_RUN_DURATION_SEC,
   PLAYER_BASE_STATS,
   SAVE_SCHEMA_VERSION,
@@ -254,7 +255,7 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     expect(maxedStats.attackRange).toBeGreaterThan(120);
     expect(maxedStats.attackRange).toBeLessThanOrEqual(145);
     expect(maxedStats.serveSpeedMult).toBeGreaterThan(2.0);
-    expect(maxedStats.maxHp).toBe(200);
+    expect(maxedStats.maxHp).toBe(8 * HP_PER_CHEF_HAT);
 
     // 3) Compact Cone caps active arc at 210° and converts excess into bonus damage & reach
     const { storage } = createTrackedStorage();
@@ -332,65 +333,65 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     expect(engine.enterBiomeDungeon('fungal_foyer')).toBe(true);
     expect(engine.getSnapshot().diagnostics.trapCount).toBe(0);
 
-    // 3) Biome 2 Seafood Sewers spawns wall-mounted Sewer Streams dealing 25 HP (1 Chef Hat)
+    // 3) Biome 2 Seafood Sewers spawns wall-mounted Sewer Streams dealing 1 Chef Hat
     engine.goToScene('kitchen');
     expect(engine.enterBiomeDungeon('seafood_sewers')).toBe(true);
     expect(engine.getSnapshot().diagnostics.trapCount).toBeGreaterThanOrEqual(2);
     const sewerState = engine.getHazardStateForTest();
     expect(sewerState.traps[0]?.mechanic).toBe('sewer_stream');
-    expect(sewerState.traps[0]?.damage).toBe(25);
+    expect(sewerState.traps[0]?.damage).toBe(HP_PER_CHEF_HAT);
 
     // Layer transition grants brief invulnerability (>= 1.0s)
     expect(engine.skipToNextLayer()).toBe(true);
     expect(engine.getHazardStateForTest().invulnerableTimerSec).toBeGreaterThanOrEqual(1.0);
 
-    // 4) Biome 3 Juicy Jungle spawns telegraphed Venom Bulb ground traps dealing 25 HP (1 Chef Hat)
+    // 4) Biome 3 Juicy Jungle spawns telegraphed Venom Bulb ground traps dealing 1 Chef Hat
     engine.goToScene('kitchen');
     expect(engine.enterBiomeDungeon('juicy_jungle')).toBe(true);
     expect(engine.getSnapshot().diagnostics.trapCount).toBeGreaterThanOrEqual(2);
     const jungleState = engine.getHazardStateForTest();
     expect(jungleState.traps[0]?.mechanic).toBe('venom_bulb');
-    expect(jungleState.traps[0]?.damage).toBe(25);
+    expect(jungleState.traps[0]?.damage).toBe(HP_PER_CHEF_HAT);
 
-    // 5) Biome 4 Candy Caverns spawns telegraphed Falling Cavern Rocks dealing 25 HP (1 Chef Hat)
+    // 5) Biome 4 Candy Caverns spawns telegraphed Falling Cavern Rocks dealing 1 Chef Hat
     engine.goToScene('kitchen');
     expect(engine.enterBiomeDungeon('candy_caverns')).toBe(true);
     expect(engine.getSnapshot().diagnostics.trapCount).toBeGreaterThanOrEqual(2);
     const cavernState = engine.getHazardStateForTest();
     expect(cavernState.traps[0]?.mechanic).toBe('falling_rock');
-    expect(cavernState.traps[0]?.damage).toBe(25);
+    expect(cavernState.traps[0]?.damage).toBe(HP_PER_CHEF_HAT);
 
-    // 6) Biome 5 Sizzling Volcano spawns telegraphed Lava Geysers dealing strictly 25 HP (1 Chef Hat)
+    // 6) Biome 5 Sizzling Volcano spawns telegraphed Lava Geysers dealing strictly 1 Chef Hat
     engine.goToScene('kitchen');
     expect(engine.enterBiomeDungeon('sizzling_volcano')).toBe(true);
     expect(engine.getSnapshot().diagnostics.trapCount).toBeGreaterThanOrEqual(2);
     const volcanoState = engine.getHazardStateForTest();
     expect(volcanoState.traps[0]?.mechanic).toBe('lava_geyser');
-    expect(volcanoState.traps[0]?.damage).toBe(25);
+    expect(volcanoState.traps[0]?.damage).toBe(HP_PER_CHEF_HAT);
 
-    // 7) Biome 6 Frostbite Freezer spawns telegraphed Ice Spike Zones dealing strictly 25 HP (1 Chef Hat)
+    // 7) Biome 6 Frostbite Freezer spawns telegraphed Ice Spike Zones dealing strictly 1 Chef Hat
     engine.goToScene('kitchen');
     expect(engine.enterBiomeDungeon('frostbite_freezer')).toBe(true);
     expect(engine.getSnapshot().diagnostics.trapCount).toBeGreaterThanOrEqual(2);
     const freezerState = engine.getHazardStateForTest();
     expect(freezerState.traps[0]?.mechanic).toBe('ice_spike_zone');
-    expect(freezerState.traps[0]?.damage).toBe(25);
+    expect(freezerState.traps[0]?.damage).toBe(HP_PER_CHEF_HAT);
 
-    // 8) Biome 7 Amber Honey Cellar spawns telegraphed Boiling Wax Drops (25 HP splash + harmless -22% sticky puddle)
+    // 8) Biome 7 Amber Honey Cellar spawns telegraphed Boiling Wax Drops (1 Chef Hat splash + harmless -22% sticky puddle)
     engine.goToScene('kitchen');
     expect(engine.enterBiomeDungeon('amber_honey_cellar')).toBe(true);
     expect(engine.getSnapshot().diagnostics.trapCount).toBeGreaterThanOrEqual(2);
     const honeyState = engine.getHazardStateForTest();
     expect(honeyState.traps[0]?.mechanic).toBe('boiling_wax_drop');
-    expect(honeyState.traps[0]?.damage).toBe(25);
+    expect(honeyState.traps[0]?.damage).toBe(HP_PER_CHEF_HAT);
 
-    // 9) Biome 8 Starlight Royal Kitchen spawns telegraphed Starfall Beams dealing strictly 25 HP (1 Chef Hat)
+    // 9) Biome 8 Starlight Royal Kitchen spawns telegraphed Starfall Beams dealing strictly 1 Chef Hat
     engine.goToScene('kitchen');
     expect(engine.enterBiomeDungeon('starlight_royal_kitchen')).toBe(true);
     expect(engine.getSnapshot().diagnostics.trapCount).toBeGreaterThanOrEqual(2);
     const starlightState = engine.getHazardStateForTest();
     expect(starlightState.traps[0]?.mechanic).toBe('starfall_beam');
-    expect(starlightState.traps[0]?.damage).toBe(25);
+    expect(starlightState.traps[0]?.damage).toBe(HP_PER_CHEF_HAT);
 
     engine.destroy();
   });

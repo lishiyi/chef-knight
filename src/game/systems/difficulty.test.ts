@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BASE_PLAYER_HIT_IFRAMES_SEC, HP_PER_CHEF_HAT } from '@/config/constants';
 import {
   BIOME_BOSSES_BY_ID,
   BIOMES,
@@ -11,7 +12,6 @@ import {
   getDailyFeaturedWeaponId,
   getDifficultyConfig,
   resolveDungeonDifficulty,
-  SKILL_MECHANIC_CONSTANTS,
   SKILL_TREE_NODES,
   WEAPON_MASTERY_BOSS_KILL_WEIGHT,
   WEAPONS,
@@ -95,7 +95,7 @@ function createSampleTrap(overrides: Partial<ActiveTrapEntity> = {}): ActiveTrap
     length: 0,
     halfWidth: 58,
     radius: 58,
-    damage: 25,
+    damage: HP_PER_CHEF_HAT,
     color: '#f472b6',
     telegraphSec: 1.15,
     activeSec: 0.75,
@@ -409,36 +409,25 @@ describe('Dungeon Difficulty Config & Mechanics (Session 1A)', () => {
     expect(krakenSpicy.cooldownSec).toBeCloseTo(scaleBossCooldown(krakenDef.cooldownSec, spicy), 6);
   });
 
-  it('scales post-hit player i-frames after base + skill-tree sum with 0.40s floor and preserves 25 HP damage', () => {
+  it('uses fixed post-hit player i-frames decoupled from Iron Apron level with 0.40s floor and preserves 1-Chef-Hat damage', () => {
     const relaxed = getDifficultyConfig('relaxed');
     const spicy = getDifficultyConfig('spicy');
 
-    const heartyApronNode = SKILL_TREE_NODES.find((n) => n.effect.stat === 'max_hp');
-    const maxSkillBonus = heartyApronNode
-      ? heartyApronNode.maxLevel * SKILL_MECHANIC_CONSTANTS.heartyApronIframesPerLevelSec
-      : 0;
-    expect(maxSkillBonus).toBeGreaterThan(0);
+    const heartyApronNode = SKILL_TREE_NODES.find((n) => n.effect.stat === 'max_hp')!;
+    expect(heartyApronNode.maxLevel).toBe(8);
+    expect(PLAYER_IFRAMES_SEC).toBe(BASE_PLAYER_HIT_IFRAMES_SEC);
 
-    expect(computeEffectiveHitIframes(PLAYER_IFRAMES_SEC, 0, relaxed)).toBe(PLAYER_IFRAMES_SEC);
-    expect(computeEffectiveHitIframes(PLAYER_IFRAMES_SEC, maxSkillBonus, relaxed)).toBeCloseTo(
-      PLAYER_IFRAMES_SEC + maxSkillBonus,
-      6,
+    expect(computeEffectiveHitIframes(BASE_PLAYER_HIT_IFRAMES_SEC, relaxed)).toBe(
+      BASE_PLAYER_HIT_IFRAMES_SEC,
     );
-    expect(computeEffectiveHitIframes(PLAYER_IFRAMES_SEC, 0, spicy)).toBeCloseTo(
-      Math.max(spicy.playerIframesMinSec, PLAYER_IFRAMES_SEC * spicy.playerIframesMult),
-      6,
-    );
-    expect(computeEffectiveHitIframes(PLAYER_IFRAMES_SEC, maxSkillBonus, spicy)).toBeCloseTo(
-      Math.max(
-        spicy.playerIframesMinSec,
-        (PLAYER_IFRAMES_SEC + maxSkillBonus) * spicy.playerIframesMult,
-      ),
+    expect(computeEffectiveHitIframes(BASE_PLAYER_HIT_IFRAMES_SEC, spicy)).toBeCloseTo(
+      Math.max(spicy.playerIframesMinSec, BASE_PLAYER_HIT_IFRAMES_SEC * spicy.playerIframesMult),
       6,
     );
     // Floor guardrail when base is tiny
-    expect(computeEffectiveHitIframes(0.3, 0, spicy)).toBe(spicy.playerIframesMinSec);
+    expect(computeEffectiveHitIframes(0.3, spicy)).toBe(spicy.playerIframesMinSec);
 
-    // Live CombatSystem hit via projectile with maxed skill-tree i-frames node
+    // Live CombatSystem hit via projectile at Iron Apron Lv 0 vs Lv 8 -> identical i-frames
     const layout = getDungeonRoomLayout({
       biomeId: 'fungal_foyer',
       layerIndex: 1,
@@ -446,10 +435,13 @@ describe('Dungeon Difficulty Config & Mechanics (Session 1A)', () => {
       exitSpecs: [],
     });
     const player = createSamplePlayer({ x: 300, y: 300 });
-    const skillLevels = heartyApronNode ? { [heartyApronNode.id]: heartyApronNode.maxLevel } : {};
-    const stats = computeEffectiveStats(skillLevels);
+    const lv0Stats = computeEffectiveStats({ [heartyApronNode.id]: 0 });
+    const lv8Stats = computeEffectiveStats({ [heartyApronNode.id]: heartyApronNode.maxLevel });
 
-    const runHit = (difficulty: 'relaxed' | 'spicy') => {
+    const runHit = (
+      difficulty: 'relaxed' | 'spicy',
+      stats: ReturnType<typeof computeEffectiveStats>,
+    ) => {
       const combat = new CombatSystem();
       combat.setDifficulty(difficulty);
       combat.syncPlayerStats(stats);
@@ -462,7 +454,7 @@ describe('Dungeon Difficulty Config & Mechanics (Session 1A)', () => {
         vx: 0,
         vy: 0,
         radius: 10,
-        damage: 25,
+        damage: HP_PER_CHEF_HAT,
         color: '#fde047',
         remainingSec: 2,
       });
@@ -486,18 +478,25 @@ describe('Dungeon Difficulty Config & Mechanics (Session 1A)', () => {
       };
     };
 
-    const relaxedHit = runHit('relaxed');
-    const spicyHit = runHit('spicy');
-    expect(relaxedHit.damageTaken).toBe(25);
-    expect(spicyHit.damageTaken).toBe(25);
-    expect(relaxedHit.iframes).toBeCloseTo(PLAYER_IFRAMES_SEC + maxSkillBonus, 5);
-    expect(spicyHit.iframes).toBeCloseTo(
-      Math.max(
-        spicy.playerIframesMinSec,
-        (PLAYER_IFRAMES_SEC + maxSkillBonus) * spicy.playerIframesMult,
-      ),
-      5,
+    const relaxedLv0 = runHit('relaxed', lv0Stats);
+    const relaxedLv8 = runHit('relaxed', lv8Stats);
+    const spicyLv0 = runHit('spicy', lv0Stats);
+    const spicyLv8 = runHit('spicy', lv8Stats);
+
+    expect(relaxedLv0.damageTaken).toBe(HP_PER_CHEF_HAT);
+    expect(relaxedLv8.damageTaken).toBe(HP_PER_CHEF_HAT);
+    expect(spicyLv0.damageTaken).toBe(HP_PER_CHEF_HAT);
+    expect(spicyLv8.damageTaken).toBe(HP_PER_CHEF_HAT);
+
+    const expectedRelaxedIframes = BASE_PLAYER_HIT_IFRAMES_SEC;
+    const expectedSpicyIframes = Math.max(
+      spicy.playerIframesMinSec,
+      BASE_PLAYER_HIT_IFRAMES_SEC * spicy.playerIframesMult,
     );
+    expect(relaxedLv0.iframes).toBeCloseTo(expectedRelaxedIframes, 5);
+    expect(relaxedLv8.iframes).toBeCloseTo(expectedRelaxedIframes, 5);
+    expect(spicyLv0.iframes).toBeCloseTo(expectedSpicyIframes, 5);
+    expect(spicyLv8.iframes).toBeCloseTo(expectedSpicyIframes, 5);
   });
 
   it('scales ingredient drops, currency rewards, traps on entry, and composes weaponMasteryMult with featured weapon', () => {
