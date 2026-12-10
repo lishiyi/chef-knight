@@ -1,8 +1,16 @@
 import { DEFAULT_BGM_VOLUME, DEFAULT_MASTER_VOLUME, DEFAULT_SFX_VOLUME } from '@/config/constants';
 import type { BiomeId } from '@/data';
 import { BgmPlayer, type BgmSceneMode, type DungeonRoomAcoustics } from './BgmPlayer';
+import {
+  type CombatSfxKind,
+  getEnemyDeathSfx,
+  getWeaponSwingSfx,
+  SfxCombatSynth,
+} from './SfxCombatSynth';
+import { type KitchenUiSfxKind, SfxKitchenUiSynth } from './SfxKitchenUiSynth';
 
-export type { BgmSceneMode, DungeonRoomAcoustics };
+export type { BgmSceneMode, CombatSfxKind, DungeonRoomAcoustics, KitchenUiSfxKind };
+export { getEnemyDeathSfx, getWeaponSwingSfx };
 
 /**
  * Procedural studio-grade Web Audio API sound & dynamic music synthesizer.
@@ -16,43 +24,7 @@ export type { BgmSceneMode, DungeonRoomAcoustics };
  * Safely degrades to a no-op in headless/Node environments.
  */
 
-export type SfxKind =
-  | 'swing'
-  | 'swing_heavy'
-  | 'swing_light'
-  | 'swing_thrust'
-  | 'swing_wok'
-  | 'swing_starlight'
-  | 'hit'
-  | 'crit'
-  | 'kill'
-  | 'kill_squish'
-  | 'kill_crunch'
-  | 'kill_splash'
-  | 'kill_pop'
-  | 'pickup'
-  | 'ingredient_plop'
-  | 'chest'
-  | 'cook_complete'
-  | 'season'
-  | 'ember_stoke'
-  | 'coin'
-  | 'upgrade'
-  | 'hurt'
-  | 'shield_block'
-  | 'lightning'
-  | 'rolling_pin'
-  | 'hammer'
-  | 'achievement'
-  | 'portal'
-  | 'timer_tick'
-  | 'footstep'
-  | 'heartbeat'
-  | 'ui_click'
-  | 'ui_open'
-  | 'ui_close'
-  | 'result_victory'
-  | 'result_return';
+export type SfxKind = CombatSfxKind | KitchenUiSfxKind;
 
 export interface PlaySfxOptions {
   /** Stereo pan from -1 (left) to +1 (right), clamped to [-0.82, 0.82]. */
@@ -63,52 +35,49 @@ export interface PlaySfxOptions {
   readonly volumeScale?: number;
 }
 
-/** Maps each equipped weapon to its tailored swing foley sound. */
-export function getWeaponSwingSfx(weaponId?: string): SfxKind {
-  switch (weaponId) {
-    case 'butcher_cleaver':
-      return 'swing_heavy';
-    case 'twin_whisks':
-      return 'swing_light';
-    case 'skewer_lance':
-      return 'swing_thrust';
-    case 'cast_iron_wok':
-      return 'swing_wok';
-    case 'starlight_ladle':
-      return 'swing_starlight';
-    default:
-      return 'swing';
-  }
+export interface SfxPlayParams {
+  readonly ctx: AudioContext;
+  readonly now: number;
+  readonly pan: number;
+  readonly basePitch: number;
+  readonly volScale: number;
+  readonly rawPitchScale: number | undefined;
+  readonly humanize: (range?: number) => number;
+  readonly gainHuman: () => number;
 }
 
-/** Maps each enemy archetype to its tailored satisfying death foley sound. */
-export function getEnemyDeathSfx(enemyDefId: string): SfxKind {
-  switch (enemyDefId) {
-    case 'tomato':
-    case 'mushroom':
-    case 'pepperoni_slime':
-      return 'kill_squish';
-    case 'clam_snapper':
-    case 'pineapple_golem':
-    case 'melon_boar':
-    case 'gummy_knight':
-    case 'lava_steak':
-    case 'ice_cube_slime':
-    case 'snow_cone_yeti':
-      return 'kill_crunch';
-    case 'sewer_prawn':
-    case 'ink_squid':
-    case 'carnivorous_plant':
-    case 'frost_salmon':
-      return 'kill_splash';
-    case 'marshmallow_puff':
-    case 'spider_eggs':
-    case 'chili_imp':
-    case 'ember_dragonet':
-      return 'kill_pop';
-    default:
-      return 'kill';
-  }
+export interface SfxSynthHost {
+  getContext(): AudioContext | null;
+  getSfxDestination(): AudioNode | null;
+  getNoiseBuffer(): AudioBuffer | null;
+  isAudible(): boolean;
+  playTone(
+    ctx: AudioContext,
+    type: OscillatorType,
+    startFreq: number,
+    endFreq: number,
+    startTime: number,
+    durationSec: number,
+    peakGain: number,
+    channel?: 'sfx' | 'bgm',
+    lowpassHz?: number,
+    pan?: number,
+    reverbSend?: number,
+  ): void;
+  playNoiseBurst(
+    ctx: AudioContext,
+    startTime: number,
+    durationSec: number,
+    peakGain: number,
+    filterType: BiquadFilterType,
+    startHz: number,
+    endHz: number,
+    q: number,
+    pan?: number,
+    channel?: 'sfx' | 'bgm',
+  ): void;
+  duckBgm(duckRatio: number, holdSec: number): void;
+  getComboPitchMultiplier(group: 'pickup' | 'coin' | 'kill', nowSec: number): number;
 }
 
 function clampVol(v: number): number {
@@ -171,61 +140,25 @@ export class SoundManager {
       bgmReverbSendGain: this.bgmReverbSendGain,
     }),
     getNoiseBuffer: () => this.noiseBuffer,
-    playTone: (
-      ctx,
-      type,
-      startFreq,
-      endFreq,
-      startTime,
-      durationSec,
-      peakGain,
-      channel,
-      lowpassHz,
-      pan,
-      reverbSend,
-    ) => {
-      this.tone(
-        ctx,
-        type,
-        startFreq,
-        endFreq,
-        startTime,
-        durationSec,
-        peakGain,
-        channel,
-        lowpassHz,
-        pan,
-        reverbSend,
-      );
-    },
-    playNoiseBurst: (
-      ctx,
-      startTime,
-      durationSec,
-      peakGain,
-      filterType,
-      startHz,
-      endHz,
-      q,
-      pan,
-      channel,
-    ) => {
-      this.noiseBurst(
-        ctx,
-        startTime,
-        durationSec,
-        peakGain,
-        filterType,
-        startHz,
-        endHz,
-        q,
-        pan,
-        channel,
-      );
-    },
+    playTone: (...args) => this.tone(...args),
+    playNoiseBurst: (...args) => this.noiseBurst(...args),
     isPlaybackEnabled: () => !this.muted && this.bgmEnabled,
     isAudible: () => !this.muted && this.bgmEnabled && this.masterVolume * this.bgmVolume > 0.001,
   });
+
+  private readonly sfxHost: SfxSynthHost = {
+    getContext: () => this.ctx,
+    getSfxDestination: () => this.sfxBus ?? this.ctx?.destination ?? null,
+    getNoiseBuffer: () => this.noiseBuffer,
+    isAudible: () => !this.muted && this.masterVolume * this.sfxVolume > 0.001,
+    playTone: (...args) => this.tone(...args),
+    playNoiseBurst: (...args) => this.noiseBurst(...args),
+    duckBgm: (duckRatio, holdSec) => this.duckBgm(duckRatio, holdSec),
+    getComboPitchMultiplier: (group, nowSec) => this.getComboPitchMultiplier(group, nowSec),
+  };
+
+  private readonly combatSfx = new SfxCombatSynth(this.sfxHost);
+  private readonly kitchenUiSfx = new SfxKitchenUiSynth(this.sfxHost);
 
   /**
    * Advances a gentle pentatonic combo pitch ladder over a 0.85s window so rapid
@@ -499,939 +432,22 @@ export class SoundManager {
     const humanize = (range = 0.06) => basePitch * randRange(1 - range, 1 + range);
     const gainHuman = () => volScale * randRange(0.92, 1.08);
 
+    const params: SfxPlayParams = {
+      ctx,
+      now,
+      pan,
+      basePitch,
+      volScale,
+      rawPitchScale: options?.pitchScale,
+      humanize,
+      gainHuman,
+    };
+
     try {
-      switch (kind) {
-        case 'swing': {
-          const p = humanize(0.07);
-          const g = gainHuman();
-          this.tone(ctx, 'triangle', 320 * p, 140 * p, now, 0.07, 0.055 * g, 'sfx', 980, pan);
-          this.noiseBurst(ctx, now, 0.085, 0.075 * g, 'bandpass', 1350 * p, 420 * p, 1.4, pan);
-          break;
-        }
-        case 'swing_heavy': {
-          const p = humanize(0.05);
-          const g = gainHuman();
-          // Weighty low cleaver air-cleave + subtle metallic blade ring
-          this.tone(ctx, 'triangle', 195 * p, 78 * p, now, 0.11, 0.085 * g, 'sfx', 640, pan);
-          this.noiseBurst(ctx, now, 0.125, 0.095 * g, 'bandpass', 780 * p, 240 * p, 1.2, pan);
-          this.tone(ctx, 'sine', 640 * p, 420 * p, now + 0.012, 0.06, 0.028 * g, 'sfx', 1800, pan);
-          break;
-        }
-        case 'swing_light': {
-          const p = humanize(0.08);
-          const g = gainHuman();
-          // Crisp high-velocity double-whip for Gale Twin Whisks
-          this.noiseBurst(ctx, now, 0.055, 0.065 * g, 'bandpass', 2250 * p, 920 * p, 1.8, pan);
-          this.tone(ctx, 'sine', 520 * p, 280 * p, now, 0.045, 0.038 * g, 'sfx', 1800, pan);
-          break;
-        }
-        case 'swing_thrust': {
-          const p = humanize(0.06);
-          const g = gainHuman();
-          // Piercing lance air-stab hiss + sharp metallic tip ping
-          this.noiseBurst(ctx, now, 0.075, 0.085 * g, 'bandpass', 2600 * p, 1150 * p, 2.2, pan);
-          this.tone(ctx, 'triangle', 460 * p, 840 * p, now, 0.055, 0.045 * g, 'sfx', 2400, pan);
-          break;
-        }
-        case 'swing_wok': {
-          const p = humanize(0.05);
-          const g = gainHuman();
-          // Resonant cast-iron 360° whoosh + wok flame sizzle
-          this.tone(ctx, 'triangle', 240 * p, 115 * p, now, 0.12, 0.075 * g, 'sfx', 720, pan);
-          this.noiseBurst(ctx, now, 0.13, 0.085 * g, 'bandpass', 1100 * p, 460 * p, 1.1, pan);
-          this.tone(
-            ctx,
-            'sine',
-            510 * p,
-            470 * p,
-            now + 0.01,
-            0.09,
-            0.032 * g,
-            'sfx',
-            1500,
-            pan,
-            0.18,
-          );
-          break;
-        }
-        case 'swing_starlight': {
-          const p = humanize(0.06);
-          const g = gainHuman();
-          // Airy ladle sweep + crystalline starlight chime overtone
-          this.noiseBurst(ctx, now, 0.085, 0.065 * g, 'bandpass', 1550 * p, 620 * p, 1.5, pan);
-          this.tone(
-            ctx,
-            'sine',
-            880 * p,
-            1180 * p,
-            now + 0.01,
-            0.09,
-            0.042 * g,
-            'sfx',
-            3200,
-            pan,
-            0.25,
-          );
-          break;
-        }
-        case 'hit': {
-          const p = humanize(0.07);
-          const g = gainHuman();
-          this.tone(ctx, 'triangle', 225 * p, 88 * p, now, 0.065, 0.085 * g, 'sfx', 720, pan);
-          this.tone(ctx, 'sine', 140 * p, 62 * p, now, 0.06, 0.075 * g, 'sfx', 480, pan);
-          this.noiseBurst(ctx, now, 0.045, 0.08 * g, 'bandpass', 1500 * p, 750, 0.9, pan);
-          break;
-        }
-        case 'crit': {
-          const p = humanize(0.05);
-          const g = gainHuman();
-          this.tone(ctx, 'triangle', 260 * p, 95 * p, now, 0.085, 0.11 * g, 'sfx', 1100, pan);
-          this.tone(
-            ctx,
-            'sine',
-            920 * p,
-            1380 * p,
-            now + 0.01,
-            0.12,
-            0.08 * g,
-            'sfx',
-            3200,
-            pan,
-            0.25,
-          );
-          this.noiseBurst(ctx, now, 0.055, 0.12 * g, 'bandpass', 2400 * p, 1100, 1.1, pan);
-          break;
-        }
-        case 'kill': {
-          const p = humanize(0.03) * this.getComboPitchMultiplier('kill', now);
-          const g = gainHuman();
-          this.tone(
-            ctx,
-            'triangle',
-            410 * p,
-            650 * p,
-            now,
-            0.09,
-            0.095 * g,
-            'sfx',
-            1800,
-            pan,
-            0.18,
-          );
-          this.noiseBurst(ctx, now, 0.05, 0.065 * g, 'bandpass', 1800 * p, 900, 1.2, pan);
-          break;
-        }
-        case 'kill_squish': {
-          const p = humanize(0.03) * this.getComboPitchMultiplier('kill', now);
-          const g = gainHuman();
-          this.tone(ctx, 'sine', 260 * p, 540 * p, now, 0.085, 0.095 * g, 'sfx', 1600, pan);
-          this.tone(
-            ctx,
-            'triangle',
-            175 * p,
-            75 * p,
-            now + 0.02,
-            0.075,
-            0.065 * g,
-            'sfx',
-            640,
-            pan,
-          );
-          this.noiseBurst(ctx, now, 0.07, 0.08 * g, 'bandpass', 950 * p, 2200 * p, 2.0, pan);
-          break;
-        }
-        case 'kill_crunch': {
-          const p = humanize(0.03) * this.getComboPitchMultiplier('kill', now);
-          const g = gainHuman();
-          this.tone(ctx, 'triangle', 340 * p, 120 * p, now, 0.09, 0.1 * g, 'sfx', 1500, pan);
-          this.noiseBurst(ctx, now, 0.075, 0.115 * g, 'bandpass', 2500 * p, 950, 1.4, pan);
-          this.noiseBurst(ctx, now + 0.032, 0.05, 0.075 * g, 'bandpass', 2900 * p, 1600, 1.1, pan);
-          break;
-        }
-        case 'kill_splash': {
-          const p = humanize(0.03) * this.getComboPitchMultiplier('kill', now);
-          const g = gainHuman();
-          this.tone(ctx, 'sine', 380 * p, 740 * p, now, 0.095, 0.08 * g, 'sfx', 1900, pan, 0.18);
-          this.noiseBurst(ctx, now, 0.11, 0.09 * g, 'bandpass', 1500 * p, 520, 1.7, pan);
-          break;
-        }
-        case 'kill_pop': {
-          const p = humanize(0.03) * this.getComboPitchMultiplier('kill', now);
-          const g = gainHuman();
-          this.tone(ctx, 'sine', 290 * p, 790 * p, now, 0.07, 0.105 * g, 'sfx', 2400, pan, 0.18);
-          this.noiseBurst(ctx, now + 0.012, 0.03, 0.06 * g, 'bandpass', 2000, 1400, 1.0, pan);
-          break;
-        }
-        case 'pickup': {
-          const p = humanize(0.02) * this.getComboPitchMultiplier('pickup', now);
-          const g = gainHuman();
-          this.tone(ctx, 'sine', 620 * p, 920 * p, now, 0.075, 0.085 * g, 'sfx', 2600, pan, 0.2);
-          break;
-        }
-        case 'ingredient_plop': {
-          const p = humanize(0.08);
-          const g = gainHuman();
-          this.tone(ctx, 'sine', 330 * p, 640 * p, now, 0.075, 0.085 * g, 'sfx', 1500, pan, 0.12);
-          this.tone(ctx, 'sine', 520 * p, 780 * p, now + 0.025, 0.05, 0.032 * g, 'sfx', 1600, pan);
-          break;
-        }
-        case 'chest': {
-          this.duckBgm(0.45, 0.38);
-          this.noiseBurst(ctx, now, 0.06, 0.075 * volScale, 'bandpass', 1400, 620, 1.1, pan);
-          this.tone(
-            ctx,
-            'triangle',
-            523 * basePitch,
-            659 * basePitch,
-            now,
-            0.11,
-            0.105 * volScale,
-            'sfx',
-            2000,
-            pan,
-            0.2,
-          );
-          this.tone(
-            ctx,
-            'triangle',
-            659 * basePitch,
-            1046 * basePitch,
-            now + 0.09,
-            0.18,
-            0.11 * volScale,
-            'sfx',
-            2400,
-            pan,
-            0.24,
-          );
-          break;
-        }
-        case 'cook_complete': {
-          // Warm cozy kitchen chime kept strictly in mellow mid-register (no shrill upper harmonics)
-          this.tone(
-            ctx,
-            'sine',
-            440 * basePitch,
-            587 * basePitch,
-            now,
-            0.11,
-            0.078 * volScale,
-            'sfx',
-            1550,
-            pan,
-            0.12,
-          );
-          this.tone(
-            ctx,
-            'sine',
-            587 * basePitch,
-            784 * basePitch,
-            now + 0.085,
-            0.14,
-            0.068 * volScale,
-            'sfx',
-            1650,
-            pan,
-            0.14,
-          );
-          break;
-        }
-        case 'season': {
-          // Gentle spice-shaker sprinkle + soft warm wooden tap (never ducks BGM or escalates pitch)
-          const p = humanize(0.03);
-          this.noiseBurst(ctx, now, 0.048, 0.042 * volScale, 'bandpass', 1150 * p, 720, 1.3, pan);
-          this.tone(
-            ctx,
-            'triangle',
-            440 * p,
-            523 * p,
-            now + 0.015,
-            0.065,
-            0.046 * volScale,
-            'sfx',
-            1300,
-            pan,
-            0.06,
-          );
-          break;
-        }
-        case 'ember_stoke': {
-          // Crisp charcoal bellows flare-up: rising bandpass fire whoosh + ember crackle pop + warm hearth swell
-          const p = humanize(0.035) * (options?.pitchScale ?? 1);
-          this.noiseBurst(
-            ctx,
-            now,
-            0.16,
-            0.085 * volScale,
-            'bandpass',
-            520 * p,
-            1650 * p,
-            1.4,
-            pan,
-          );
-          this.noiseBurst(
-            ctx,
-            now + 0.024,
-            0.045,
-            0.055 * volScale,
-            'highpass',
-            2200 * p,
-            1350 * p,
-            1.1,
-            pan,
-          );
-          this.tone(
-            ctx,
-            'triangle',
-            260 * p,
-            440 * p,
-            now,
-            0.13,
-            0.072 * volScale,
-            'sfx',
-            1500,
-            pan,
-            0.12,
-          );
-          this.tone(
-            ctx,
-            'sine',
-            660 * p,
-            880 * p,
-            now + 0.055,
-            0.09,
-            0.058 * volScale,
-            'sfx',
-            2000,
-            pan,
-            0.14,
-          );
-          break;
-        }
-        case 'coin': {
-          // Warm brass-marimba register chime with gentle capped +5-semitone lift (max ~880 Hz, never shrill)
-          const p = humanize(0.025) * this.getComboPitchMultiplier('coin', now);
-          this.tone(
-            ctx,
-            'triangle',
-            440 * p,
-            554 * p,
-            now,
-            0.06,
-            0.068 * volScale,
-            'sfx',
-            1450,
-            pan,
-            0.08,
-          );
-          this.tone(
-            ctx,
-            'sine',
-            554 * p,
-            659 * p,
-            now + 0.05,
-            0.085,
-            0.056 * volScale,
-            'sfx',
-            1550,
-            pan,
-            0.08,
-          );
-          break;
-        }
-        case 'upgrade': {
-          this.duckBgm(0.42, 0.44);
-          this.tone(ctx, 'triangle', 440, 554, now, 0.085, 0.1 * volScale, 'sfx', 1900, 0, 0.2);
-          this.tone(
-            ctx,
-            'triangle',
-            554,
-            659,
-            now + 0.075,
-            0.085,
-            0.1 * volScale,
-            'sfx',
-            2100,
-            0,
-            0.22,
-          );
-          this.tone(
-            ctx,
-            'triangle',
-            659,
-            880,
-            now + 0.15,
-            0.19,
-            0.11 * volScale,
-            'sfx',
-            2400,
-            0,
-            0.26,
-          );
-          break;
-        }
-        case 'hurt': {
-          const p = humanize(0.04);
-          // 1) Heavy sub-bass body thump that cuts through dense weapon/lightning audio
-          this.tone(ctx, 'sine', 135 * p, 42 * p, now, 0.21, 0.24 * volScale, 'sfx', 480, pan);
-          // 2) Gritty mid-low impact crunch
-          this.tone(ctx, 'sawtooth', 240 * p, 82 * p, now, 0.15, 0.14 * volScale, 'sfx', 980, pan);
-          // 3) Distinct metallic pot-clang / two-step urgent warning resonance
-          this.tone(
-            ctx,
-            'triangle',
-            720 * p,
-            410 * p,
-            now,
-            0.11,
-            0.135 * volScale,
-            'sfx',
-            2600,
-            pan,
-            0.16,
-          );
-          this.tone(
-            ctx,
-            'sine',
-            560 * p,
-            310 * p,
-            now + 0.045,
-            0.13,
-            0.115 * volScale,
-            'sfx',
-            2200,
-            pan,
-            0.18,
-          );
-          // 4) Crisp percussive impact slap
-          this.noiseBurst(ctx, now, 0.11, 0.145 * volScale, 'bandpass', 950, 320, 1.1, pan);
-          break;
-        }
-        case 'shield_block': {
-          const p = humanize(0.04);
-          // Crisp crystalline / iron-apron parry ring + ascending chime shimmer
-          this.tone(
-            ctx,
-            'triangle',
-            1180 * p,
-            1640 * p,
-            now,
-            0.14,
-            0.135 * volScale,
-            'sfx',
-            4200,
-            pan,
-            0.28,
-          );
-          this.tone(
-            ctx,
-            'sine',
-            1760 * p,
-            2120 * p,
-            now + 0.02,
-            0.16,
-            0.095 * volScale,
-            'sfx',
-            4800,
-            pan,
-            0.32,
-          );
-          this.noiseBurst(ctx, now, 0.055, 0.095 * volScale, 'highpass', 2400, 1400, 1.4, pan);
-          break;
-        }
-        case 'lightning': {
-          const p = humanize(0.07);
-          this.tone(
-            ctx,
-            'triangle',
-            760 * p,
-            360 * p,
-            now,
-            0.095,
-            0.06 * volScale,
-            'sfx',
-            1600,
-            pan,
-            0.16,
-          );
-          this.tone(
-            ctx,
-            'sine',
-            1080 * p,
-            640 * p,
-            now + 0.018,
-            0.085,
-            0.048 * volScale,
-            'sfx',
-            2400,
-            pan,
-            0.16,
-          );
-          // Secondary crisp electric snap crackle
-          this.noiseBurst(ctx, now, 0.09, 0.09 * volScale, 'bandpass', 2800 * p, 1200, 1.5, pan);
-          this.noiseBurst(
-            ctx,
-            now + 0.032,
-            0.045,
-            0.055 * volScale,
-            'bandpass',
-            3600 * p,
-            1800,
-            1.8,
-            pan,
-          );
-          break;
-        }
-        case 'rolling_pin': {
-          const p = humanize(0.05);
-          // Wooden barrel thump + rolling rumble whoosh
-          this.tone(ctx, 'triangle', 175 * p, 96 * p, now, 0.17, 0.105 * volScale, 'sfx', 640, pan);
-          this.tone(
-            ctx,
-            'sine',
-            110 * p,
-            72 * p,
-            now + 0.02,
-            0.14,
-            0.065 * volScale,
-            'sfx',
-            420,
-            pan,
-          );
-          this.noiseBurst(ctx, now, 0.16, 0.085 * volScale, 'lowpass', 520, 240, 1.0, pan);
-          break;
-        }
-        case 'hammer': {
-          const p = humanize(0.05);
-          // Deep seismic thud + metallic mallet ring + ground crackle
-          this.tone(
-            ctx,
-            'sine',
-            132 * p,
-            36 * p,
-            now,
-            0.24,
-            0.14 * volScale,
-            'sfx',
-            380,
-            pan,
-            0.18,
-          );
-          this.tone(
-            ctx,
-            'triangle',
-            215 * p,
-            62 * p,
-            now,
-            0.135,
-            0.085 * volScale,
-            'sfx',
-            580,
-            pan,
-          );
-          this.tone(
-            ctx,
-            'sine',
-            690 * p,
-            440 * p,
-            now + 0.008,
-            0.075,
-            0.042 * volScale,
-            'sfx',
-            1900,
-            pan,
-            0.2,
-          );
-          this.noiseBurst(ctx, now, 0.15, 0.12 * volScale, 'lowpass', 740, 180, 0.9, pan);
-          break;
-        }
-        case 'achievement': {
-          this.duckBgm(0.4, 0.55);
-          this.tone(ctx, 'triangle', 523, 659, now, 0.11, 0.105 * volScale, 'sfx', 2000, 0, 0.24);
-          this.tone(
-            ctx,
-            'triangle',
-            659,
-            784,
-            now + 0.09,
-            0.11,
-            0.105 * volScale,
-            'sfx',
-            2200,
-            0,
-            0.24,
-          );
-          this.tone(
-            ctx,
-            'triangle',
-            784,
-            1046,
-            now + 0.18,
-            0.24,
-            0.12 * volScale,
-            'sfx',
-            2500,
-            0,
-            0.3,
-          );
-          break;
-        }
-        case 'portal': {
-          this.duckBgm(0.45, 0.42);
-          this.tone(ctx, 'sine', 330, 660, now, 0.18, 0.1 * volScale, 'sfx', 1900, pan, 0.26);
-          this.tone(
-            ctx,
-            'triangle',
-            660,
-            990,
-            now + 0.12,
-            0.22,
-            0.09 * volScale,
-            'sfx',
-            2200,
-            pan,
-            0.28,
-          );
-          this.noiseBurst(ctx, now, 0.2, 0.045 * volScale, 'bandpass', 550, 1600, 1.3, pan);
-          break;
-        }
-        case 'timer_tick': {
-          const p = basePitch;
-          this.tone(ctx, 'sine', 840 * p, 640 * p, now, 0.055, 0.07 * volScale, 'sfx', 2000, 0);
-          break;
-        }
-        case 'footstep': {
-          const p = humanize(0.08);
-          const g = volScale * randRange(0.85, 1.1);
-          this.tone(ctx, 'sine', 132 * p, 66 * p, now, 0.04, 0.026 * g, 'sfx', 340, pan);
-          this.noiseBurst(ctx, now, 0.032, 0.016 * g, 'lowpass', 520 * p, 280 * p, 0.8, pan);
-          break;
-        }
-        case 'heartbeat': {
-          // Soft rhythmic low-HP double pulse ("lub-dub")
-          this.tone(ctx, 'sine', 68, 42, now, 0.11, 0.13 * volScale, 'sfx', 180, 0);
-          this.tone(ctx, 'sine', 62, 38, now + 0.16, 0.12, 0.105 * volScale, 'sfx', 160, 0);
-          break;
-        }
-        case 'ui_click': {
-          const p = humanize(0.04);
-          this.tone(
-            ctx,
-            'triangle',
-            580 * p,
-            390 * p,
-            now,
-            0.038,
-            0.048 * volScale,
-            'sfx',
-            1500,
-            0,
-          );
-          break;
-        }
-        case 'ui_open': {
-          this.tone(ctx, 'sine', 420, 680, now, 0.085, 0.05 * volScale, 'sfx', 1800, 0, 0.14);
-          break;
-        }
-        case 'ui_close': {
-          this.tone(ctx, 'sine', 560, 360, now, 0.07, 0.044 * volScale, 'sfx', 1500, 0, 0.12);
-          break;
-        }
-        case 'result_victory': {
-          // Triumphant heroic C-major brass & celesta settlement fanfare (~3.4s)
-          // Covers Boss defeat slow-mo -> full-field loot vacuum -> settlement screen reveal.
-          this.duckBgm(0.18, 2.8);
-          const v = volScale;
-          // Part 1 (0.00s - 0.80s): Boss kill slow-mo heroic rising fanfare (G4 -> C5 -> E5 -> G5) + warm C3 bass
-          this.tone(ctx, 'triangle', 130.81, 130.81, now, 0.72, 0.065 * v, 'sfx', 720, -0.18, 0.2);
-          this.tone(ctx, 'triangle', 392.0, 392.0, now, 0.16, 0.095 * v, 'sfx', 1800, -0.1, 0.22);
-          this.tone(
-            ctx,
-            'triangle',
-            523.25,
-            523.25,
-            now + 0.15,
-            0.16,
-            0.1 * v,
-            'sfx',
-            2000,
-            -0.05,
-            0.22,
-          );
-          this.tone(
-            ctx,
-            'triangle',
-            659.25,
-            659.25,
-            now + 0.3,
-            0.18,
-            0.105 * v,
-            'sfx',
-            2200,
-            0.05,
-            0.24,
-          );
-          this.tone(
-            ctx,
-            'triangle',
-            783.99,
-            783.99,
-            now + 0.46,
-            0.3,
-            0.112 * v,
-            'sfx',
-            2450,
-            0.1,
-            0.26,
-          );
-          // Part 2 (0.80s - 1.88s): Soaring celebratory melody & sparkling celesta during loot vacuum
-          // Warm F-major -> G-major progression underneath (F3 -> G3)
-          this.tone(
-            ctx,
-            'triangle',
-            174.61,
-            174.61,
-            now + 0.78,
-            0.54,
-            0.065 * v,
-            'sfx',
-            820,
-            -0.16,
-            0.2,
-          );
-          this.tone(
-            ctx,
-            'triangle',
-            196.0,
-            196.0,
-            now + 1.32,
-            0.56,
-            0.07 * v,
-            'sfx',
-            900,
-            0.16,
-            0.22,
-          );
-          const part2Notes: ReadonlyArray<readonly [number, number, number, number]> = [
-            [880.0, 0.78, 0.22, -0.08], // A5
-            [783.99, 1.0, 0.18, 0.06], // G5
-            [659.25, 1.18, 0.16, -0.06], // E5
-            [698.46, 1.34, 0.16, 0.04], // F5
-            [783.99, 1.5, 0.18, -0.04], // G5
-            [880.0, 1.66, 0.14, 0.08], // A5
-            [987.77, 1.78, 0.14, 0.12], // B5
-          ];
-          for (const [freq, offset, dur, pan] of part2Notes) {
-            this.tone(
-              ctx,
-              'triangle',
-              freq,
-              freq,
-              now + offset,
-              dur,
-              0.095 * v,
-              'sfx',
-              2500,
-              pan,
-              0.24,
-            );
-            this.tone(
-              ctx,
-              'sine',
-              freq * 2,
-              freq * 2,
-              now + offset + 0.015,
-              dur * 0.8,
-              0.026 * v,
-              'sfx',
-              3600,
-              -pan,
-              0.26,
-            );
-          }
-          // Part 3 (1.92s - 3.40s): Grand resolving C-major settlement chord + celesta sparkle tail
-          this.tone(
-            ctx,
-            'triangle',
-            130.81,
-            130.81,
-            now + 1.92,
-            1.42,
-            0.075 * v,
-            'sfx',
-            780,
-            -0.2,
-            0.24,
-          );
-          this.tone(
-            ctx,
-            'triangle',
-            261.63,
-            261.63,
-            now + 1.92,
-            1.38,
-            0.078 * v,
-            'sfx',
-            1200,
-            -0.16,
-            0.24,
-          );
-          this.tone(
-            ctx,
-            'triangle',
-            392.0,
-            392.0,
-            now + 1.92,
-            1.36,
-            0.072 * v,
-            'sfx',
-            1600,
-            0.18,
-            0.24,
-          );
-          this.tone(
-            ctx,
-            'sine',
-            659.25,
-            659.25,
-            now + 1.94,
-            1.32,
-            0.078 * v,
-            'sfx',
-            2400,
-            -0.1,
-            0.26,
-          );
-          this.tone(
-            ctx,
-            'triangle',
-            1046.5,
-            1046.5,
-            now + 1.94,
-            1.4,
-            0.108 * v,
-            'sfx',
-            3000,
-            0.08,
-            0.28,
-          );
-          // Sparkling celesta arpeggio tail (E6 -> G6 -> C7) while settlement screen is shown
-          this.tone(
-            ctx,
-            'sine',
-            1318.51,
-            1318.51,
-            now + 2.28,
-            0.52,
-            0.036 * v,
-            'sfx',
-            3800,
-            -0.16,
-            0.28,
-          );
-          this.tone(
-            ctx,
-            'sine',
-            1567.98,
-            1567.98,
-            now + 2.48,
-            0.58,
-            0.038 * v,
-            'sfx',
-            4000,
-            0.16,
-            0.28,
-          );
-          this.tone(ctx, 'sine', 2093.0, 2093.0, now + 2.68, 0.72, 0.042 * v, 'sfx', 4200, 0, 0.3);
-          break;
-        }
-        case 'result_return': {
-          // Warm cozy F-major tavern-return marimba & chime settlement cadence (~1.05s)
-          this.duckBgm(0.25, 0.9);
-          const v = volScale;
-          this.tone(ctx, 'sine', 523.25, 523.25, now, 0.13, 0.085 * v, 'sfx', 2000, -0.1, 0.2);
-          this.tone(
-            ctx,
-            'sine',
-            698.46,
-            698.46,
-            now + 0.11,
-            0.13,
-            0.09 * v,
-            'sfx',
-            2200,
-            0.06,
-            0.22,
-          );
-          this.tone(
-            ctx,
-            'sine',
-            880.0,
-            880.0,
-            now + 0.22,
-            0.15,
-            0.095 * v,
-            'sfx',
-            2400,
-            -0.06,
-            0.24,
-          );
-          this.tone(
-            ctx,
-            'triangle',
-            783.99,
-            783.99,
-            now + 0.36,
-            0.11,
-            0.075 * v,
-            'sfx',
-            2100,
-            0.08,
-            0.2,
-          );
-          // Resolving warm F-major triad + gentle bell sparkle
-          this.tone(
-            ctx,
-            'triangle',
-            349.23,
-            349.23,
-            now + 0.47,
-            0.56,
-            0.07 * v,
-            'sfx',
-            1200,
-            -0.18,
-            0.22,
-          );
-          this.tone(
-            ctx,
-            'sine',
-            523.25,
-            523.25,
-            now + 0.48,
-            0.54,
-            0.068 * v,
-            'sfx',
-            1800,
-            0.18,
-            0.22,
-          );
-          this.tone(ctx, 'sine', 698.46, 698.46, now + 0.48, 0.58, 0.09 * v, 'sfx', 2400, 0, 0.26);
-          this.tone(
-            ctx,
-            'sine',
-            1396.91,
-            1396.91,
-            now + 0.5,
-            0.3,
-            0.026 * v,
-            'sfx',
-            3200,
-            0.12,
-            0.26,
-          );
-          break;
-        }
+      if (SfxCombatSynth.handles(kind)) {
+        this.combatSfx.play(kind, params);
+      } else {
+        this.kitchenUiSfx.play(kind, params);
       }
     } catch {
       // Ignore audio autoplay or decode failures cleanly.
