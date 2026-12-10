@@ -255,13 +255,17 @@ describe('SFX Sub-Buses, Soft Limiter, Voice Throttling, Pentatonic Pickups & Hu
       nowSec += stepSec;
     }
 
-    // Additional rapid pickups stay clamped at the top multiplier (never shrill)
+    // Additional rapid pickups (8+ consecutive) stay clamped at the top multiplier 5/3 (<=1.67)
     const maxMult = multipliers[multipliers.length - 1]!;
-    expect(sound.getComboPitchMultiplier('pickup', nowSec)).toBeCloseTo(maxMult, 6);
-    expect(sound.getComboPitchMultiplier('pickup', nowSec + stepSec)).toBeCloseTo(maxMult, 6);
+    expect(maxMult).toBeCloseTo(5 / 3, 6);
+    expect(maxMult).toBeLessThanOrEqual(1.67);
+    for (let extra = 0; extra < 5; extra += 1) {
+      expect(sound.getComboPitchMultiplier('pickup', nowSec)).toBeCloseTo(maxMult, 6);
+      nowSec += stepSec;
+    }
 
     // Silence longer than windowSec resets back to root (index 0)
-    const afterIdleSec = nowSec + stepSec + windowSec + 0.05;
+    const afterIdleSec = nowSec + windowSec + 0.05;
     expect(sound.getComboPitchMultiplier('pickup', afterIdleSec)).toBeCloseTo(multipliers[0]!, 6);
 
     // Coin pickups also follow the pentatonic ladder and reset on scene change
@@ -275,6 +279,29 @@ describe('SFX Sub-Buses, Soft Limiter, Voice Throttling, Pentatonic Pickups & Hu
     expect(sound.getComboPitchMultiplier('pickup', 30.2)).toBeCloseTo(multipliers[1]!, 6);
     sound.dispose();
     expect(sound.getComboPitchMultiplier('pickup', 30.3)).toBeCloseTo(multipliers[0]!, 6);
+
+    // Synthesized pickup frequencies remain hard-clamped <= 1350 Hz even after 8+ rapid pickups
+    vi.spyOn(Math, 'random').mockReturnValue(1.0);
+    const env = createMockAudioEnvironment();
+    const synthSound = new SoundManager();
+    try {
+      let tSec = 1.0;
+      for (let i = 0; i < 9; i += 1) {
+        env.mockCtx.currentTime = tSec;
+        synthSound.play('pickup');
+        tSec += 0.08;
+      }
+      expect(env.oscillators.length).toBeGreaterThanOrEqual(5);
+      for (const osc of env.oscillators) {
+        const startHz = osc.frequency.setValueAtTime.mock.calls[0]![0] as number;
+        const endHz = osc.frequency.exponentialRampToValueAtTime.mock.calls[0]![0] as number;
+        expect(startHz).toBeLessThanOrEqual(1350);
+        expect(endHz).toBeLessThanOrEqual(1350);
+      }
+    } finally {
+      synthSound.dispose();
+      env.restoreWindow();
+    }
   });
 
   it('ducks combatPlayer on player hurt/shield_block, restores after holdMs, resets safely on re-trigger, and cleans up timers on suspend/dispose', () => {

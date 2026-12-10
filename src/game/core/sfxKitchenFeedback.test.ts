@@ -309,21 +309,19 @@ describe('Phase 2B: Kitchen ASMR, VIP/Critic Cues & Progression Celebration SFX'
         expect(resolveSfxBus(kind)).toBe('lootUi');
       }
 
-      // Sizzle uses bandpass filter strictly within [bandpassMinHz, bandpassMaxHz]
+      // Pot sizzle and dish ready bell are intentionally muted as safe no-ops
       env.mockCtx.currentTime = 1.0;
-      const filtersBeforeSizzle = env.filters.length;
+      sound.unlock();
+      const oscBeforeMuted = env.oscillators.length;
+      const filtersBeforeMuted = env.filters.length;
       sound.playCookSizzle();
-      const sizzleFilter = env.filters
-        .slice(filtersBeforeSizzle)
-        .find((f) => f.type === 'bandpass');
-      expect(sizzleFilter).toBeDefined();
-      const sizzleStartHz = sizzleFilter!.frequency.setValueAtTime.mock.calls[0]![0] as number;
-      expect(sizzleStartHz).toBeGreaterThanOrEqual(KITCHEN_SFX_CONFIG.sizzle.bandpassMinHz);
-      expect(sizzleStartHz).toBeLessThanOrEqual(KITCHEN_SFX_CONFIG.sizzle.bandpassMaxHz);
+      env.mockCtx.currentTime += 1.0;
+      sound.playDishReadyBell();
+      expect(env.oscillators.length).toBe(oscBeforeMuted);
+      expect(env.filters.length).toBe(filtersBeforeMuted);
 
-      // Dish ready bell, spice sprinkle, serve dish, VIP, critic, and 3 star-up cues all emit audio nodes
+      // Spice sprinkle, serve dish, VIP, critic, and 3 star-up cues all emit audio nodes
       const cues: Array<() => void> = [
-        () => sound.playDishReadyBell(),
         () => sound.playSpiceSprinkle(),
         () => sound.playServeDish(),
         () => sound.playVipArrive(),

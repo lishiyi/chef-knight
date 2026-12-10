@@ -107,8 +107,8 @@ export const SFX_MIXING_CONFIG = {
     gainJitterMax: 1.08,
   },
   lootPentatonic: {
-    windowSec: 0.85,
-    multipliers: [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3, 2, 9 / 4, 5 / 2] as const,
+    windowSec: 0.65,
+    multipliers: [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3] as const,
   },
   killComboSemitones: [0, 2, 4, 7, 9, 12] as const,
   criticalSfxKinds: [

@@ -226,10 +226,6 @@ export const KITCHEN_SFX_CONFIG = {
   },
 } as const;
 
-function clampFrequency(hz: number, minHz: number, maxHz: number): number {
-  return Math.max(minHz, Math.min(maxHz, hz));
-}
-
 /**
  * Procedural synthesizer for kitchen cooking/seasoning/stoking, VIP/Critic guest cues,
  * skill-tree ascending combos, milestone star-ups, UI interactions, and run settlement fanfares.
@@ -362,109 +358,9 @@ export class SfxKitchenUiSynth {
         );
         break;
       }
-      case 'cook_sizzle': {
-        // Warm oil sizzle: crisp bandpass noise (2.2-4.5 kHz, 160-240ms decay) + 2-3 subtle bubbles
-        const cfg = KITCHEN_SFX_CONFIG.sizzle;
-        const p = humanize(cfg.pitchJitterRange);
-        const f = filterHuman(cfg.filterJitterRange);
-        const g = gainHuman();
-        const dur = cfg.durationMinSec + Math.random() * (cfg.durationMaxSec - cfg.durationMinSec);
-        const startHz = clampFrequency(
-          cfg.bandpassStartHz * f,
-          cfg.bandpassMinHz,
-          cfg.bandpassMaxHz,
-        );
-        const endHz = clampFrequency(cfg.bandpassEndHz * f, cfg.bandpassMinHz, cfg.bandpassMaxHz);
-        this.host.playNoiseBurst(
-          ctx,
-          now,
-          dur,
-          cfg.noisePeakGain * g,
-          'bandpass',
-          startHz,
-          endHz,
-          cfg.bandpassQ,
-          pan,
-        );
-        const bubbleCount = Math.random() < 0.45 ? 2 : cfg.bubbleOffsetsSec.length;
-        for (let i = 0; i < bubbleCount; i += 1) {
-          const offset = cfg.bubbleOffsetsSec[i]!;
-          const freq = cfg.bubbleBaseFreqsHz[i]! * p;
-          this.host.playTone(
-            ctx,
-            'sine',
-            freq,
-            freq * cfg.bubbleEndMult,
-            now + offset,
-            cfg.bubbleDurationSec,
-            cfg.bubblePeakGain * g,
-            'sfx',
-            cfg.bubbleLowpassHz,
-            pan,
-            0.06,
-          );
-        }
-        break;
-      }
+      case 'cook_sizzle':
       case 'cook_complete': {
-        // Crisp kitchen service bell / lid lift: fundamental + subtly detuned metallic overtone + warm body
-        const cfg = KITCHEN_SFX_CONFIG.dishReadyBell;
-        const p = humanize(cfg.pitchJitterRange);
-        const g = volScale;
-        const fund = cfg.fundamentalHz * p;
-        this.host.playTone(
-          ctx,
-          'triangle',
-          cfg.warmBodyHz * p,
-          cfg.warmBodyHz * p,
-          now,
-          cfg.bodyDurationSec,
-          cfg.bodyGain * g,
-          'sfx',
-          cfg.bodyLowpassHz,
-          pan,
-          0.1,
-        );
-        this.host.playTone(
-          ctx,
-          'sine',
-          fund,
-          fund,
-          now,
-          cfg.mainDurationSec,
-          cfg.mainGain * g,
-          'sfx',
-          cfg.lowpassHz,
-          pan,
-          cfg.reverbSend,
-        );
-        this.host.playTone(
-          ctx,
-          'sine',
-          fund * cfg.detunedOvertoneRatio,
-          fund * cfg.detunedOvertoneRatio,
-          now + 0.004,
-          cfg.overtoneDurationSec,
-          cfg.overtoneGain * g,
-          'sfx',
-          cfg.lowpassHz,
-          pan,
-          cfg.reverbSend,
-        );
-        this.host.playTone(
-          ctx,
-          'sine',
-          fund * cfg.thirdPartialRatio,
-          fund * cfg.thirdPartialRatio,
-          now + 0.006,
-          cfg.thirdPartialDurationSec,
-          cfg.thirdPartialGain * g,
-          'sfx',
-          cfg.lowpassHz,
-          pan,
-          cfg.reverbSend,
-        );
-        break;
+        return;
       }
       case 'season': {
         // Delicate highpass spice-shaker double pulse + warm bright ascending 2-note chord

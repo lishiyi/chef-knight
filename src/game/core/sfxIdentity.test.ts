@@ -226,16 +226,44 @@ describe('Phase 2A SFX Identity: 6-Weapon Profiles, 4-Tier Hits/Kills, Threat/Tr
     expect(WEAPON_SFX_PROFILES.twin_whisks.swingGainScale).toBeGreaterThanOrEqual(0.8);
     expect(WEAPON_SFX_PROFILES.twin_whisks.swingGainScale).toBeLessThanOrEqual(0.85);
 
-    // Skewer Lance includes a 35–55ms highpass oil-sizzle noise tail
+    // Skewer Lance includes a soft lowpass flame whoosh tail (<=850 Hz, no highpass sizzle)
     const lanceTail = WEAPON_SFX_PROFILES.skewer_lance.swingTail;
     expect(lanceTail?.kind).toBe('noise');
     if (lanceTail?.kind === 'noise') {
-      expect(lanceTail.filterType).toBe('highpass');
+      expect(lanceTail.filterType).toBe('lowpass');
+      expect(lanceTail.startHz).toBeLessThanOrEqual(850);
+      expect(lanceTail.endHz).toBeLessThanOrEqual(850);
       expect(lanceTail.durationSec).toBeGreaterThanOrEqual(0.035);
       expect(lanceTail.durationSec).toBeLessThanOrEqual(0.055);
     }
 
-    // Starlight Ladle includes dual harmonic crystal overtone layers
+    // Zero white noise on iron_spatula, twin_whisks, and starlight_ladle
+    expect(WEAPON_SFX_PROFILES.iron_spatula.swingNoise.gain).toBe(0);
+    expect(WEAPON_SFX_PROFILES.twin_whisks.swingNoise.gain).toBe(0);
+    expect(WEAPON_SFX_PROFILES.starlight_ladle.swingNoise.gain).toBe(0);
+
+    // Hard acoustic redline: all weapon & trap noise filter frequencies must stay <= 1200 Hz and never use highpass
+    for (const weapon of WEAPONS) {
+      const p = WEAPON_SFX_PROFILES[weapon.id];
+      expect(p.swingNoise.filterType).not.toBe('highpass');
+      expect(p.swingNoise.startHz).toBeLessThanOrEqual(1200);
+      expect(p.swingNoise.endHz).toBeLessThanOrEqual(1200);
+      if (p.swingTail?.kind === 'noise') {
+        expect(p.swingTail.filterType).not.toBe('highpass');
+        expect(p.swingTail.startHz).toBeLessThanOrEqual(1200);
+        expect(p.swingTail.endHz).toBeLessThanOrEqual(1200);
+      }
+      expect(p.hitColor.noiseFilterType).not.toBe('highpass');
+      expect(p.hitColor.noiseStartHz).toBeLessThanOrEqual(1200);
+      expect(p.hitColor.noiseEndHz).toBeLessThanOrEqual(1200);
+    }
+    for (const prof of Object.values(TRAP_SFX_PROFILES)) {
+      expect(prof.noiseFilterType).not.toBe('highpass');
+      expect(prof.noiseStartHz).toBeLessThanOrEqual(1200);
+      expect(prof.noiseEndHz).toBeLessThanOrEqual(1200);
+    }
+
+    // Starlight Ladle includes dual harmonic crystal overtone layers (<=1500 Hz)
     expect(WEAPON_SFX_PROFILES.starlight_ladle.swingTail?.kind).toBe('tone');
     expect(WEAPON_SFX_PROFILES.starlight_ladle.swingSecondHarmonic).toBeDefined();
 
