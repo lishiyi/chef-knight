@@ -91,7 +91,7 @@ export default defineConfig({
           ) {
             return 'vendor-react';
           }
-          if (id.includes('/src/data/')) {
+          if (id.includes('/src/data/') || id.includes('/src/config/')) {
             return 'game-data';
           }
           if (id.includes('/src/game/render/')) {
