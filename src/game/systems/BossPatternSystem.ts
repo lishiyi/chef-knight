@@ -8,8 +8,76 @@ import {
   getDifficultyConfig,
 } from '@/data';
 import type { EnemyEntity, EnemyProjectileEntity } from '@/game/core/DungeonEntities';
+import type { SceneLayout } from '@/game/core/SceneLayout';
 import type { CombatStepCallbacks } from './CombatSystem';
 import type { PlayerSpatialState } from './MovementSystem';
+
+const BOSS_CHARGE_DURATION_SEC = 0.48;
+
+/** Clears active WYSIWYG telegraph metadata while reusing the angles array buffer (zero-GC). */
+export function clearEnemyTelegraph(enemy: EnemyEntity): void {
+  enemy.telegraphKind = undefined;
+  enemy.telegraphRangePx = undefined;
+  enemy.telegraphDurationSec = undefined;
+  if (enemy.telegraphAngles) {
+    enemy.telegraphAngles.length = 0;
+  }
+}
+
+/**
+ * Clips a straight-line lunge displacement along (cos(angle), sin(angle)) against the
+ * walkable room boundary matching CombatSystem.clampCircleInArena.
+ */
+export function computeClippedLungeRangePx(
+  x: number,
+  y: number,
+  radius: number,
+  angleRad: number,
+  rawDistPx: number,
+  layout?: SceneLayout,
+): number {
+  const safeRaw = Math.max(0, rawDistPx);
+  if (!layout || safeRaw <= 0) {
+    return safeRaw;
+  }
+  const minX = Math.max(
+    layout.wallThickness + radius,
+    (layout.walkableMinX ?? layout.wallThickness) + radius,
+  );
+  const maxX = Math.max(
+    minX,
+    Math.min(
+      layout.width - layout.wallThickness - radius,
+      (layout.walkableMaxX ?? layout.width - layout.wallThickness) - radius,
+    ),
+  );
+  const minY = Math.max(
+    layout.wallThickness + radius,
+    (layout.walkableMinY ?? layout.wallThickness) + radius,
+  );
+  const maxY = Math.max(
+    minY,
+    Math.min(
+      layout.height - layout.wallThickness - radius,
+      (layout.walkableMaxY ?? layout.height - layout.wallThickness) - radius,
+    ),
+  );
+
+  const dx = Math.cos(angleRad);
+  const dy = Math.sin(angleRad);
+  let maxT = safeRaw;
+  if (dx > 1e-6) {
+    maxT = Math.min(maxT, (maxX - x) / dx);
+  } else if (dx < -1e-6) {
+    maxT = Math.min(maxT, (minX - x) / dx);
+  }
+  if (dy > 1e-6) {
+    maxT = Math.min(maxT, (maxY - y) / dy);
+  } else if (dy < -1e-6) {
+    maxT = Math.min(maxT, (minY - y) / dy);
+  }
+  return Math.max(0, maxT);
+}
 
 let activeBossDifficultyConfig: DungeonDifficultyConfig = getDifficultyConfig(
   DEFAULT_DUNGEON_DIFFICULTY,
@@ -362,6 +430,130 @@ export function emitBossProjectileFan(
   }
 }
 
+/** Emits projectiles strictly along pre-locked world-space emission angles (WYSIWYG). */
+export function emitBossProjectileAngles(
+  enemyProjectiles: EnemyProjectileEntity[],
+  nextId: () => string,
+  source: EnemyEntity,
+  angles: readonly number[],
+  speed: number,
+  damage: number,
+  color: string,
+  spawnRadiusMult = 0.65,
+  remainingSec = 2.9,
+): void {
+  for (let k = 0; k < angles.length; k += 1) {
+    const a = angles[k]!;
+    enemyProjectiles.push({
+      id: nextId(),
+      x: source.x + Math.cos(a) * (source.radius * spawnRadiusMult),
+      y: source.y + Math.sin(a) * (source.radius * spawnRadiusMult),
+      vx: Math.cos(a) * speed,
+      vy: Math.sin(a) * speed,
+      radius: 10,
+      damage,
+      color,
+      remainingSec,
+    });
+  }
+}
+
+function populateBossTelegraph(
+  enemy: EnemyEntity,
+  pattern: BossSkillPattern,
+  skillIdx: number,
+  aimAngle: number,
+  telegraphSec: number,
+  difficultyConfig: DungeonDifficultyConfig,
+  isEnraged: boolean,
+  layout?: SceneLayout,
+): void {
+  if (!enemy.telegraphAngles) {
+    enemy.telegraphAngles = [];
+  }
+  const angles = enemy.telegraphAngles;
+  angles.length = 0;
+  enemy.telegraphDurationSec = telegraphSec;
+  enemy.telegraphRangePx = undefined;
+
+  const nextSkillCount = skillIdx + 1;
+  const ringAngleOffset =
+    isEnraged && nextSkillCount % 2 === 1 ? difficultyConfig.bossPhase2AngleOffsetRad : 0;
+
+  const pushRing = (baseCount: number, startAngleRad: number) => {
+    enemy.telegraphKind = 'ring';
+    const count = scaleBossProjectileCount(baseCount, difficultyConfig, isEnraged);
+    const base = startAngleRad + ringAngleOffset;
+    for (let k = 0; k < count; k += 1) {
+      angles.push(base + (k * Math.PI * 2) / count);
+    }
+  };
+
+  const pushFan = (baseCount: number, centerAngleRad: number, spreadRad: number) => {
+    enemy.telegraphKind = 'fan';
+    const count = scaleBossProjectileCount(baseCount, difficultyConfig, isEnraged);
+    const fanOffset =
+      isEnraged && count >= 3 && nextSkillCount % 2 === 1
+        ? difficultyConfig.bossPhase2AngleOffsetRad * 0.5
+        : 0;
+    const center = centerAngleRad + fanOffset;
+    const half = count > 1 ? spreadRad * 0.5 : 0;
+    for (let k = 0; k < count; k += 1) {
+      const t = count > 1 ? k / (count - 1) : 0.5;
+      angles.push(center - half + t * spreadRad);
+    }
+  };
+
+  const pushLunge = () => {
+    enemy.telegraphKind = 'lunge';
+    angles.push(aimAngle);
+    const dashSpeed = Math.max(260, enemy.moveSpeed * 4.4);
+    enemy.telegraphRangePx = computeClippedLungeRangePx(
+      enemy.x,
+      enemy.y,
+      enemy.radius,
+      aimAngle,
+      dashSpeed * BOSS_CHARGE_DURATION_SEC,
+      layout,
+    );
+  };
+
+  switch (pattern) {
+    case 'spore_ring':
+      pushRing(6, aimAngle);
+      break;
+    case 'ink_fan':
+      pushFan(3, aimAngle, 0.72);
+      break;
+    case 'charge_slam':
+      pushLunge();
+      break;
+    case 'hybrid_volley':
+      if (skillIdx % 2 === 1) {
+        pushLunge();
+      } else {
+        pushRing(5, aimAngle);
+      }
+      break;
+    case 'flame_breath':
+      pushFan(5, aimAngle, 1.05);
+      break;
+    case 'frost_charge':
+      pushLunge();
+      break;
+    case 'honey_barrage': {
+      const ringOffset = skillIdx % 2 === 0 ? aimAngle : aimAngle + Math.PI / 6;
+      pushRing(6, ringOffset);
+      break;
+    }
+    case 'star_cross_beam': {
+      const crossBaseAngle = skillIdx % 2 === 0 ? 0 : Math.PI / 4;
+      pushRing(4, crossBaseAngle);
+      break;
+    }
+  }
+}
+
 /**
  * Steps Layer-4 Biome Mini-Boss 3-phase skill AI (idle -> telegraph -> executing)
  * using the exhaustive BOSS_PATTERN_HANDLERS registry.
@@ -369,6 +561,7 @@ export function emitBossProjectileFan(
 export function stepBossAI(options: {
   readonly enemy: EnemyEntity;
   readonly dtSec: number;
+  readonly layout?: SceneLayout;
   readonly player: Readonly<PlayerSpatialState>;
   readonly toPlayerX: number;
   readonly toPlayerY: number;
@@ -382,6 +575,7 @@ export function stepBossAI(options: {
   const {
     enemy,
     dtSec,
+    layout,
     player,
     toPlayerX,
     toPlayerY,
@@ -470,6 +664,9 @@ export function stepBossAI(options: {
 
   if (phase === 'idle') {
     enemy.chargePhase = 'idle';
+    if (enemy.telegraphKind !== undefined) {
+      clearEnemyTelegraph(enemy);
+    }
     if (distToPlayer > 1e-3) {
       if (distToPlayer > 175) {
         desiredVx = (toPlayerX / distToPlayer) * effectiveMoveSpeed;
@@ -485,19 +682,61 @@ export function stepBossAI(options: {
     }
 
     if (timer <= 0 && distToPlayer > 1e-3) {
+      const telegraphSec = bossDef?.telegraphSec ?? 0.8;
       enemy.bossSkillPhase = 'telegraph';
       enemy.chargePhase = 'telegraph';
-      enemy.bossSkillTimerSec = bossDef?.telegraphSec ?? 0.8;
+      enemy.bossSkillTimerSec = telegraphSec;
       enemy.chargeDirX = toPlayerX / distToPlayer;
       enemy.chargeDirY = toPlayerY / distToPlayer;
+      const aimAngle = Math.atan2(enemy.chargeDirY, enemy.chargeDirX);
+      populateBossTelegraph(
+        enemy,
+        pattern,
+        skillIdx,
+        aimAngle,
+        telegraphSec,
+        difficultyConfig,
+        isEnraged,
+        layout,
+      );
       callbacks.onPlaySfx('timer_tick', enemy.x);
     }
   } else if (phase === 'telegraph') {
     if (timer <= 0) {
+      const lockedKind = enemy.telegraphKind;
+      const lockedAngles = enemy.telegraphAngles;
+      const hasLockedAngles = Boolean(lockedAngles && lockedAngles.length > 0);
+
       enemy.bossSkillPhase = 'executing';
       enemy.chargePhase = isChargeSkill ? 'dashing' : 'idle';
       enemy.bossSkillCount = skillIdx + 1;
       const aimAngle = Math.atan2(enemy.chargeDirY, enemy.chargeDirX);
+
+      const startFireRing: BossPatternContext['fireRing'] =
+        lockedKind === 'ring' && hasLockedAngles
+          ? (boss, _count, speed, damage, color, _startAngleRad) => {
+              fireRing(
+                boss,
+                lockedAngles!.length,
+                speed * speedMult,
+                damage,
+                color,
+                lockedAngles![0]!,
+              );
+            }
+          : effectiveFireRing;
+
+      const startFireFan: BossPatternContext['fireFan'] =
+        lockedKind === 'fan' && hasLockedAngles
+          ? (boss, _centerAngleRad, _count, _spreadRad, speed, damage, color) => {
+              const count = lockedAngles!.length;
+              const first = lockedAngles![0]!;
+              const last = lockedAngles![count - 1]!;
+              const center = count > 1 ? (first + last) * 0.5 : first;
+              const spread = count > 1 ? last - first : 0;
+              fireFan(boss, center, count, spread, speed * speedMult, damage, color);
+            }
+          : effectiveFireFan;
 
       if (
         handler.onExecuteStart({
@@ -512,12 +751,14 @@ export function stepBossAI(options: {
           aimAngle,
           callbacks,
           damagePlayer,
-          fireRing: effectiveFireRing,
-          fireFan: effectiveFireFan,
+          fireRing: startFireRing,
+          fireFan: startFireFan,
         })
       ) {
         playerDefeated = true;
       }
+
+      clearEnemyTelegraph(enemy);
     }
   } else {
     // Note: on executing phase, skillIdx was already incremented when transitioning out of telegraph;
@@ -555,6 +796,7 @@ export function stepBossAI(options: {
         fireRing: effectiveFireRing,
         fireFan: effectiveFireFan,
       });
+      clearEnemyTelegraph(enemy);
       enemy.bossSkillPhase = 'idle';
       enemy.chargePhase = 'idle';
       enemy.bossSkillTimerSec = scaleBossCooldown(

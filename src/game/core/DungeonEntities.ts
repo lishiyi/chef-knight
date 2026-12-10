@@ -5,6 +5,8 @@ import type { BossId, BossSkillPattern, TrapMechanic, WeaponId } from '@/data';
  * Cleared completely on GameEngine.resetRun().
  */
 
+export type EnemyTelegraphKind = 'lunge' | 'fan' | 'ring' | 'aoe';
+
 export interface EnemyEntity {
   readonly id: string;
   readonly defId: string;
@@ -52,6 +54,14 @@ export interface EnemyEntity {
   bossSkillCount?: number;
   /** True once a Layer 4 Boss has entered Spicy Enraged Phase 2 (<= 50% HP). */
   bossEnraged?: boolean;
+  /** WYSIWYG telegraph category pre-locked when entering telegraph phase. */
+  telegraphKind?: EnemyTelegraphKind;
+  /** Pre-locked absolute firing angles (rad) for fan/ring volleys, or locked lunge heading [angle]. */
+  telegraphAngles?: number[];
+  /** Real lunge displacement (px) clipped to walkable room bounds (used by 'lunge' telegraphs). */
+  telegraphRangePx?: number;
+  /** Total duration (sec) of the current telegraph windup for normalized progress p in [0, 1]. */
+  telegraphDurationSec?: number;
   /** Smooth animated pull state triggered by Magnet Brazier curio. */
   magnetPullTimerSec?: number;
   magnetPullDurationSec?: number;

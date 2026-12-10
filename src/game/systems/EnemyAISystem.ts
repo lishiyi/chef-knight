@@ -8,7 +8,14 @@ import {
 import type { EnemyEntity, EnemyProjectileEntity } from '@/game/core/DungeonEntities';
 import type { SceneLayout } from '@/game/core/SceneLayout';
 import type { SpatialHash } from '@/game/core/SpatialHash';
-import { emitBossProjectileFan, emitBossProjectileRing, stepBossAI } from './BossPatternSystem';
+import {
+  clearEnemyTelegraph,
+  computeClippedLungeRangePx,
+  emitBossProjectileAngles,
+  emitBossProjectileFan,
+  emitBossProjectileRing,
+  stepBossAI,
+} from './BossPatternSystem';
 import type { CombatStepCallbacks } from './CombatSystem';
 import type { PlayerSpatialState } from './MovementSystem';
 
@@ -209,6 +216,7 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
       const bossRes = stepBossAI({
         enemy,
         dtSec,
+        layout,
         player,
         toPlayerX,
         toPlayerY,
@@ -237,6 +245,7 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
           enemy.eliteAttackTimerSec = (enemy.eliteAttackTimerSec ?? 0) - dtSec;
           if (enemy.eliteAttackTimerSec <= 0) {
             if (enemy.eliteAttackMode === 'lunge') {
+              clearEnemyTelegraph(enemy);
               enemy.chargePhase = 'charging';
               enemy.eliteAttackTimerSec = difficultyConfig.eliteLungeDurationSec;
               enemy.eliteAttackHitPlayer = false;
@@ -252,18 +261,48 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
                 shape: 'spark',
               });
             } else {
-              const aimAngle = Math.atan2(enemy.chargeDirY, enemy.chargeDirX);
-              const shotCount = biomeOrder >= 6 ? 3 : 1;
-              const spreadRad = shotCount > 1 ? difficultyConfig.eliteShotSpreadRad : 0;
-              emitEliteFan(
-                enemy,
-                aimAngle,
-                shotCount,
-                spreadRad,
-                difficultyConfig.eliteShotSpeed,
-                difficultyConfig.eliteAttackDamage,
-                '#ef4444',
-              );
+              const lockedAngles = enemy.telegraphAngles;
+              if (lockedAngles && lockedAngles.length > 0) {
+                if (fireProjectileFan) {
+                  const lockedCount = lockedAngles.length;
+                  const first = lockedAngles[0]!;
+                  const last = lockedAngles[lockedCount - 1]!;
+                  const center = lockedCount > 1 ? (first + last) * 0.5 : first;
+                  const spread = lockedCount > 1 ? last - first : 0;
+                  fireProjectileFan(
+                    enemy,
+                    center,
+                    lockedCount,
+                    spread,
+                    difficultyConfig.eliteShotSpeed,
+                    difficultyConfig.eliteAttackDamage,
+                    '#ef4444',
+                  );
+                } else {
+                  emitBossProjectileAngles(
+                    enemyProjectiles,
+                    () => nextEntityId('elite_proj'),
+                    enemy,
+                    lockedAngles,
+                    difficultyConfig.eliteShotSpeed,
+                    difficultyConfig.eliteAttackDamage,
+                    '#ef4444',
+                  );
+                }
+              } else {
+                const aimAngle = Math.atan2(enemy.chargeDirY, enemy.chargeDirX);
+                const shotCount = biomeOrder >= 6 ? 3 : 1;
+                const spreadRad = shotCount > 1 ? difficultyConfig.eliteShotSpreadRad : 0;
+                emitEliteFan(
+                  enemy,
+                  aimAngle,
+                  shotCount,
+                  spreadRad,
+                  difficultyConfig.eliteShotSpeed,
+                  difficultyConfig.eliteAttackDamage,
+                  '#ef4444',
+                );
+              }
               callbacks.onPlaySfx('swing_light', enemy.x);
               callbacks.onParticles?.({
                 x: enemy.x,
@@ -275,6 +314,7 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
                 lifeSec: 0.26,
                 shape: 'spark',
               });
+              clearEnemyTelegraph(enemy);
               enemy.chargePhase = 'idle';
               enemy.eliteAttackMode = undefined;
               enemy.eliteAttackTimerSec = 0;
@@ -290,6 +330,9 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
             finishEliteLungeAfterMove = true;
           }
         } else if (enemy.chargePhase === 'idle') {
+          if (enemy.telegraphKind !== undefined) {
+            clearEnemyTelegraph(enemy);
+          }
           enemy.eliteAttackCooldownSec = Math.max(0, enemy.eliteAttackCooldownSec - dtSec);
           const isLungeBiome = biomeOrder <= difficultyConfig.eliteLungeMaxBiomeOrder;
           const triggerRange = isLungeBiome
@@ -299,9 +342,10 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
             eliteAttackHandledMotion = true;
             enemy.chargePhase = 'telegraph';
             enemy.eliteAttackMode = isLungeBiome ? 'lunge' : 'shot';
-            enemy.eliteAttackTimerSec = isLungeBiome
+            const telegraphDur = isLungeBiome
               ? difficultyConfig.eliteLungeTelegraphSec
               : difficultyConfig.eliteShotTelegraphSec;
+            enemy.eliteAttackTimerSec = telegraphDur;
             enemy.eliteAttackHitPlayer = false;
             enemy.inkDashSec = 0;
             if (distToPlayer > 1e-3) {
@@ -310,6 +354,35 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
             } else {
               enemy.chargeDirX = 1;
               enemy.chargeDirY = 0;
+            }
+            const aimAngle = Math.atan2(enemy.chargeDirY, enemy.chargeDirX);
+            if (!enemy.telegraphAngles) {
+              enemy.telegraphAngles = [];
+            }
+            const angles = enemy.telegraphAngles;
+            angles.length = 0;
+            enemy.telegraphDurationSec = telegraphDur;
+            if (isLungeBiome) {
+              enemy.telegraphKind = 'lunge';
+              angles.push(aimAngle);
+              enemy.telegraphRangePx = computeClippedLungeRangePx(
+                enemy.x,
+                enemy.y,
+                enemy.radius,
+                aimAngle,
+                difficultyConfig.eliteLungeSpeed * difficultyConfig.eliteLungeDurationSec,
+                layout,
+              );
+            } else {
+              enemy.telegraphKind = 'fan';
+              enemy.telegraphRangePx = undefined;
+              const shotCount = biomeOrder >= 6 ? 3 : 1;
+              if (shotCount === 1) {
+                angles.push(aimAngle);
+              } else {
+                const halfSpread = difficultyConfig.eliteShotSpreadRad * 0.5;
+                angles.push(aimAngle - halfSpread, aimAngle, aimAngle + halfSpread);
+              }
             }
           }
         }
@@ -581,6 +654,7 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
     }
 
     if (finishEliteLungeAfterMove) {
+      clearEnemyTelegraph(enemy);
       enemy.chargePhase = 'idle';
       enemy.eliteAttackMode = undefined;
       enemy.eliteAttackTimerSec = 0;

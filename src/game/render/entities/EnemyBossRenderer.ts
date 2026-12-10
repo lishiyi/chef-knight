@@ -42,7 +42,11 @@ export class EnemyBossRenderer {
   }
 
   drawSingleEnemy(ctx: CanvasRenderingContext2D, enemy: EnemyEntity, elapsedSec: number): void {
-    if (!this.h.isInView(enemy.x, enemy.y, enemy.radius + 130)) return;
+    const cullPad =
+      enemy.telegraphKind === 'lunge' && enemy.telegraphRangePx
+        ? Math.max(130, Math.min(360, enemy.telegraphRangePx + 48))
+        : 130;
+    if (!this.h.isInView(enemy.x, enemy.y, enemy.radius + cullPad)) return;
     const def = ENEMIES_BY_ID.get(enemy.defId);
     const bossDef = enemy.isBoss && enemy.bossId ? BIOME_BOSSES_BY_ID.get(enemy.bossId) : undefined;
     const baseSpriteUrl = bossDef ? getBossSpriteUrl(bossDef.id) : getEnemySpriteUrl(enemy.defId);
@@ -491,8 +495,14 @@ export class EnemyBossRenderer {
 
     if (img) {
       const sz = bossDef ? enemy.radius * 3.15 : enemy.radius * 3.45;
-      const shudderX =
-        isBossTelegraph || isEliteTelegraph || (isChargingTelegraph && def?.aiType === 'snapper')
+      const isEnragedPeakTelegraph =
+        Boolean(bossDef) &&
+        Boolean(enemy.bossEnraged) &&
+        isBossTelegraph &&
+        (enemy.bossSkillTimerSec ?? 1) <= 0.2;
+      const shudderX = isEnragedPeakTelegraph
+        ? Math.sin(elapsedSec * 74) * 4.5
+        : isBossTelegraph || isEliteTelegraph || (isChargingTelegraph && def?.aiType === 'snapper')
           ? Math.sin(elapsedSec * 46) * 3.5
           : 0;
 

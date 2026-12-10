@@ -1,45 +1,13 @@
 import {
   type BiomeBossDef,
   type BossSkillPattern,
-  CORE_SPRITES,
   DUNGEON_DIFFICULTY_CONFIG,
   type EnemyDef,
 } from '@/data';
 import type { EnemyEntity } from '@/game/core/DungeonEntities';
-import { drawCachedLinearBand, drawCachedRadialGradient, type GradientStop } from './gradientCache';
+import { drawCachedLinearBand, type GradientStop } from './gradientCache';
 import type { CanvasRenderHelpers } from './RenderContext';
 
-const CHARGE_LANE_RED_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(220, 38, 38, 0)'],
-  [0.14, 'rgba(239, 68, 68, 0.9)'],
-  [0.5, 'rgba(255, 228, 230, 0.96)'],
-  [0.86, 'rgba(239, 68, 68, 0.9)'],
-  [1, 'rgba(220, 38, 38, 0)'],
-];
-const CHARGE_LANE_FROST_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(225, 29, 72, 0)'],
-  [0.14, 'rgba(244, 63, 94, 0.92)'],
-  [0.5, 'rgba(255, 228, 230, 0.96)'],
-  [0.86, 'rgba(244, 63, 94, 0.92)'],
-  [1, 'rgba(225, 29, 72, 0)'],
-];
-const CHARGE_PROG_RED_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(255, 228, 230, 0.16)'],
-  [0.8, 'rgba(225, 29, 72, 0.86)'],
-  [1, 'rgba(255, 241, 242, 1)'],
-];
-const CHARGE_PROG_FROST_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(255, 228, 230, 0.16)'],
-  [0.8, 'rgba(225, 29, 72, 0.86)'],
-  [1, 'rgba(255, 241, 242, 1)'],
-];
-const STAR_CROSS_ARM_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(225, 29, 72, 0)'],
-  [0.16, 'rgba(244, 63, 94, 0.9)'],
-  [0.5, 'rgba(255, 228, 230, 0.98)'],
-  [0.84, 'rgba(244, 63, 94, 0.9)'],
-  [1, 'rgba(225, 29, 72, 0)'],
-];
 const BARRAGE_LANE_RED_STOPS: readonly GradientStop[] = [
   [0, 'rgba(220, 38, 38, 0)'],
   [0.16, 'rgba(239, 68, 68, 0.9)'],
@@ -47,6 +15,7 @@ const BARRAGE_LANE_RED_STOPS: readonly GradientStop[] = [
   [0.84, 'rgba(239, 68, 68, 0.9)'],
   [1, 'rgba(220, 38, 38, 0)'],
 ];
+
 const STAR_CROSS_SLASH_STOPS: readonly GradientStop[] = [
   [0, 'rgba(225, 29, 72, 0)'],
   [0.2, 'rgba(244, 63, 94, 0.92)'],
@@ -54,32 +23,81 @@ const STAR_CROSS_SLASH_STOPS: readonly GradientStop[] = [
   [0.8, 'rgba(244, 63, 94, 0.92)'],
   [1, 'rgba(225, 29, 72, 0)'],
 ];
-const HONEY_RING_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(255, 228, 230, 0.92)'],
-  [0.55, 'rgba(225, 29, 72, 0.9)'],
-  [0.88, 'rgba(159, 18, 57, 0.85)'],
-  [1, 'rgba(136, 19, 55, 0)'],
-];
-const BOSS_WASH_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(239, 68, 68, 0.88)'],
-  [0.75, 'rgba(220, 38, 38, 0.92)'],
-  [1, 'rgba(159, 18, 57, 0.06)'],
-];
-const BOSS_CORE_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(255, 228, 230, 0.95)'],
-  [0.74, 'rgba(244, 63, 94, 0.92)'],
-  [1, 'rgba(225, 29, 72, 0)'],
-];
-const SNAPPER_WASH_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(225, 29, 72, 0.85)'],
-  [0.75, 'rgba(159, 18, 57, 0.9)'],
-  [1, 'rgba(159, 18, 57, 0.06)'],
-];
-const SNAPPER_CORE_STOPS: readonly GradientStop[] = [
-  [0, 'rgba(255, 228, 230, 0.95)'],
-  [0.72, 'rgba(244, 63, 94, 0.92)'],
-  [1, 'rgba(244, 63, 94, 0)'],
-];
+
+export interface CelTelegraphPalette {
+  readonly ink: string;
+  readonly inkWidth: number;
+  readonly ringOuter: string;
+  readonly ringInner: string;
+  readonly ringGoldAccent: string | null;
+  readonly bodyBase: string;
+  readonly bodyHot: string;
+  readonly bodyPeak: string;
+  readonly coreWarm: string;
+  readonly corePeak: string;
+  readonly laneFill: string;
+  readonly laneProgress: string;
+  readonly sectorFill: string;
+  readonly isBoss: boolean;
+  readonly isEnraged: boolean;
+}
+
+const ELITE_PALETTE: CelTelegraphPalette = {
+  ink: '#451a03',
+  inkWidth: 1.9,
+  ringOuter: '#ea580c',
+  ringInner: '#fb923c',
+  ringGoldAccent: '#facc15',
+  bodyBase: '#f97316',
+  bodyHot: '#ea580c',
+  bodyPeak: '#fb923c',
+  coreWarm: '#fde68a',
+  corePeak: '#fffbeb',
+  laneFill: '#f97316',
+  laneProgress: '#ea580c',
+  sectorFill: '#f97316',
+  isBoss: false,
+  isEnraged: false,
+};
+
+const BOSS_PALETTE: CelTelegraphPalette = {
+  ink: '#2b0812',
+  inkWidth: 2.35,
+  ringOuter: '#dc2626',
+  ringInner: '#fb923c',
+  ringGoldAccent: null,
+  bodyBase: '#dc2626',
+  bodyHot: '#e11d48',
+  bodyPeak: '#f97316',
+  coreWarm: '#ffedd5',
+  corePeak: '#fff7ed',
+  laneFill: '#dc2626',
+  laneProgress: '#e11d48',
+  sectorFill: '#dc2626',
+  isBoss: true,
+  isEnraged: false,
+};
+
+const BOSS_ENRAGED_PALETTE: CelTelegraphPalette = {
+  ink: '#1c040b',
+  inkWidth: 2.6,
+  ringOuter: '#b91c1c',
+  ringInner: '#f97316',
+  ringGoldAccent: null,
+  bodyBase: '#b91c1c',
+  bodyHot: '#e11d48',
+  bodyPeak: '#fb923c',
+  coreWarm: '#ffffff',
+  corePeak: '#ffffff',
+  laneFill: '#b91c1c',
+  laneProgress: '#e11d48',
+  sectorFill: '#e11d48',
+  isBoss: true,
+  isEnraged: true,
+};
+
+/** Reusable scratch buffer used only as fallback if telegraphAngles was not pre-populated. */
+const FALLBACK_ANGLES: number[] = [];
 
 export interface BossBarrageTelegraphSpec {
   readonly angles: readonly number[];
@@ -91,8 +109,9 @@ export interface BossBarrageTelegraphSpec {
 }
 
 /**
- * Computes exact directional barrage telegraph lanes matching BossPatternSystem
- * for projectile bosses that otherwise only showed a radial ground rune.
+ * Computes directional barrage telegraph angles matching BossPatternSystem base patterns.
+ * Preserved for backward-compatible contract tests; runtime rendering consumes pre-locked
+ * `enemy.telegraphAngles` directly for 100% WYSIWYG parity across difficulties & Phase 2.
  */
 export function getBossBarrageTelegraphSpec(
   pattern: BossSkillPattern,
@@ -168,285 +187,675 @@ export function getBossBarrageTelegraphSpec(
   }
 }
 
+/** Draws a rounded capsule path centered at (0, 0) extending along +X to (len, 0). */
+function traceCapsulePath(ctx: CanvasRenderingContext2D, len: number, halfW: number): void {
+  const safeLen = Math.max(1, len);
+  ctx.beginPath();
+  ctx.arc(0, 0, halfW, Math.PI * 0.5, Math.PI * 1.5, false);
+  ctx.lineTo(safeLen, -halfW);
+  ctx.arc(safeLen, 0, halfW, -Math.PI * 0.5, Math.PI * 0.5, false);
+  ctx.closePath();
+}
+
+/** Draws the ground charge ring at radius `rStart` matching Elite vs Boss visual hierarchy. */
+function drawCelGroundChargeRing(
+  ctx: CanvasRenderingContext2D,
+  rStart: number,
+  progress: number,
+  tightenT: number,
+  palette: CelTelegraphPalette,
+): void {
+  const p = Math.max(0, Math.min(1, progress));
+  ctx.setLineDash([]);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (palette.isBoss) {
+    // Bold double-layer molten crimson-orange charge ring for Bosses
+    const outerR = rStart + 2.5;
+    ctx.globalAlpha = 0.52 + p * 0.38;
+    ctx.strokeStyle = palette.ink;
+    ctx.lineWidth = palette.isEnraged ? 7.2 : 6.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, outerR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.globalAlpha = 0.72 + p * 0.28;
+    ctx.strokeStyle = palette.ringOuter;
+    ctx.lineWidth = palette.isEnraged ? 4.2 : 3.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, outerR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Inner molten highlight ring
+    ctx.globalAlpha = 0.65 + p * 0.35;
+    ctx.strokeStyle = tightenT > 0.3 ? palette.corePeak : palette.ringInner;
+    ctx.lineWidth = 2.0 + tightenT * 0.7;
+    ctx.beginPath();
+    ctx.arc(0, 0, rStart - 1.5, 0, Math.PI * 2);
+    ctx.stroke();
+  } else {
+    // Golden Elite: thin golden outer rim + amber-red charge ring
+    ctx.globalAlpha = 0.55 + p * 0.35;
+    ctx.strokeStyle = palette.ink;
+    ctx.lineWidth = 4.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, rStart, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.globalAlpha = 0.76 + p * 0.24;
+    ctx.strokeStyle = palette.ringOuter;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, rStart, 0, Math.PI * 2);
+    ctx.stroke();
+
+    if (palette.ringGoldAccent) {
+      ctx.globalAlpha = 0.72 + p * 0.28;
+      ctx.strokeStyle = palette.ringGoldAccent;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, rStart + 2.6, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+}
+
 /**
- * Renders Boss skill telegraphs & executing celestial cross beams using cached gradient
- * sprites (zero per-frame CanvasGradient allocations).
+ * Style A cel-shaded real-distance lunge lane ('lunge'):
+ * Rounded translucent capsule extending from entity center to exact clipped `rangePx`,
+ * with advancing charge fill, 2–3 scrolling hand-drawn chevrons, dark ink border, and crisp end arc.
+ */
+export function drawCelLungeLane(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  angle: number,
+  rangePx: number,
+  halfWidth: number,
+  progress: number,
+  remainingSec: number,
+  elapsedSec: number,
+  palette: CelTelegraphPalette,
+): void {
+  const p = Math.max(0, Math.min(1, progress));
+  const tightenT = remainingSec <= 0.15 ? 1 - Math.max(0, remainingSec) / 0.15 : 0;
+  const jitterT =
+    palette.isEnraged && remainingSec <= 0.2 ? 1 - Math.max(0, remainingSec) / 0.2 : 0;
+  const jitterY = jitterT > 0 ? Math.sin(elapsedSec * 76) * 2.2 * jitterT : 0;
+  const safeRange = Math.max(12, rangePx);
+  const halfW = Math.max(12, halfWidth);
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  if (jitterY !== 0) {
+    ctx.translate(0, jitterY);
+  }
+  ctx.setLineDash([]);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // 1) Translucent base lane capsule
+  traceCapsulePath(ctx, safeRange, halfW);
+  ctx.globalAlpha = 0.16 + p * 0.14;
+  ctx.fillStyle = palette.laneFill;
+  ctx.fill();
+
+  // 2) Advancing charge fill (back -> front with p)
+  const progLen = Math.max(halfW * 0.25, safeRange * (0.12 + p * 0.88));
+  traceCapsulePath(ctx, progLen, halfW * 0.84);
+  ctx.globalAlpha = 0.2 + p * 0.28 + tightenT * 0.12;
+  ctx.fillStyle = tightenT > 0.5 ? palette.bodyPeak : palette.laneProgress;
+  ctx.fill();
+
+  // 3) 2–3 smoothly scrolling hand-drawn speed chevrons
+  const chevronCount = safeRange >= 165 ? 3 : safeRange >= 68 ? 2 : 1;
+  const usableStart = halfW * 0.28;
+  const usableSpan = Math.max(20, safeRange - halfW * 0.45);
+  const chevHalfH = Math.min(halfW * 0.62, 19);
+  const chevDepth = Math.min(15, chevHalfH * 0.85);
+  const chevThick = Math.max(5.5, chevDepth * 0.48);
+
+  for (let c = 0; c < chevronCount; c += 1) {
+    const phase = (c / chevronCount + p * 0.95 + elapsedSec * 0.55) % 1;
+    const cx = usableStart + phase * usableSpan;
+    const edgeFade = Math.min(1, phase * 4.5, (1 - phase) * 4.2);
+    if (edgeFade <= 0.05) continue;
+
+    ctx.globalAlpha = (0.58 + p * 0.36) * edgeFade;
+    ctx.beginPath();
+    ctx.moveTo(cx + chevDepth, 0);
+    ctx.quadraticCurveTo(
+      cx + chevDepth * 0.15,
+      -chevHalfH * 0.55,
+      cx - chevDepth * 0.55,
+      -chevHalfH,
+    );
+    ctx.lineTo(cx - chevDepth * 0.55 - chevThick, -chevHalfH * 0.78);
+    ctx.quadraticCurveTo(cx - chevThick * 0.35, -chevHalfH * 0.22, cx + chevDepth - chevThick, 0);
+    ctx.quadraticCurveTo(
+      cx - chevThick * 0.35,
+      chevHalfH * 0.22,
+      cx - chevDepth * 0.55 - chevThick,
+      chevHalfH * 0.78,
+    );
+    ctx.lineTo(cx - chevDepth * 0.55, chevHalfH);
+    ctx.quadraticCurveTo(cx + chevDepth * 0.15, chevHalfH * 0.55, cx + chevDepth, 0);
+    ctx.closePath();
+    ctx.fillStyle = tightenT > 0.35 ? palette.corePeak : palette.coreWarm;
+    ctx.fill();
+    ctx.strokeStyle = palette.ink;
+    ctx.lineWidth = Math.max(1.5, palette.inkWidth * 0.8);
+    ctx.stroke();
+  }
+
+  // 4) Hand-drawn dark ink outer border around the exact swept lunge capsule
+  traceCapsulePath(ctx, safeRange, halfW);
+  ctx.globalAlpha = 0.74 + p * 0.24;
+  ctx.strokeStyle = palette.ink;
+  ctx.lineWidth = palette.inkWidth + 0.5;
+  ctx.stroke();
+
+  // Inner bright contour + crisp semicircular endpoint cutoff highlight
+  ctx.globalAlpha = 0.65 + p * 0.35;
+  ctx.strokeStyle = palette.ringGoldAccent ?? palette.ringInner;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(0, -halfW + 2);
+  ctx.lineTo(safeRange, -halfW + 2);
+  ctx.arc(safeRange, 0, halfW - 2, -Math.PI * 0.5, Math.PI * 0.5, false);
+  ctx.lineTo(0, halfW - 2);
+  ctx.stroke();
+
+  // Endpoint cap bright arc so safe step-out boundary reads instantly
+  ctx.globalAlpha = 0.78 + tightenT * 0.22;
+  ctx.strokeStyle = palette.corePeak;
+  ctx.lineWidth = 2.2 + tightenT * 1.1;
+  ctx.beginPath();
+  ctx.arc(safeRange, 0, halfW, -Math.PI * 0.48, Math.PI * 0.48, false);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+/**
+ * Style A cel-shaded rim-welded concave energy cones ('fan'):
+ * Strictly 1 cone per locked projectile angle, growing outward from `rStart` with zero center occlusion.
+ */
+export function drawCelFanCones(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  rStart: number,
+  angles: readonly number[],
+  progress: number,
+  remainingSec: number,
+  elapsedSec: number,
+  maxConeLen: number,
+  palette: CelTelegraphPalette,
+): void {
+  const count = angles.length;
+  if (count === 0) return;
+
+  const p = Math.max(0, Math.min(1, progress));
+  const tightenT = remainingSec <= 0.15 ? 1 - Math.max(0, remainingSec) / 0.15 : 0;
+  const jitterT =
+    palette.isEnraged && remainingSec <= 0.2 ? 1 - Math.max(0, remainingSec) / 0.2 : 0;
+
+  // Two-stage charge animation: Stage 1 (0 -> 0.45) rim nubs, Stage 2 (0.45 -> 1.0) full stretch + core
+  const isStage2 = p > 0.45;
+  const t1 = Math.min(1, p / 0.45);
+  const ease1 = 1 - (1 - t1) * (1 - t1);
+  const t2 = isStage2 ? Math.min(1, (p - 0.45) / 0.55) : 0;
+  const ease2 = t2 * t2 * (3 - 2 * t2);
+
+  const stage1MaxLen = maxConeLen * 0.24;
+  const coneLen = isStage2
+    ? stage1MaxLen + ease2 * (maxConeLen - stage1MaxLen) + tightenT * 3
+    : 4 + ease1 * (stage1MaxLen - 4);
+
+  // Adaptive base half-arc: shrinks slightly with denser fans so safe gaps between cones stay crisp
+  let minGap = Math.PI;
+  let minAng = angles[0]!;
+  let maxAng = angles[0]!;
+  for (let i = 0; i < count; i += 1) {
+    const a = angles[i]!;
+    if (a < minAng) minAng = a;
+    if (a > maxAng) maxAng = a;
+    if (i > 0) {
+      const gap = Math.abs(a - angles[i - 1]!);
+      if (gap > 1e-4 && gap < minGap) minGap = gap;
+    }
+  }
+
+  const baseTargetHalfW = palette.isBoss ? (count >= 6 ? 11.5 : 14.5) : count > 1 ? 11 : 13.5;
+  const rawHalfW = isStage2
+    ? (baseTargetHalfW * 0.78 + ease2 * (baseTargetHalfW * 0.22)) * (1 - tightenT * 0.18)
+    : baseTargetHalfW * (0.48 + ease1 * 0.3);
+  const maxSafeHalfArc = count >= 2 ? minGap * 0.34 : 0.42;
+  const halfArc = Math.min(maxSafeHalfArc, rawHalfW / Math.max(14, rStart));
+
+  const bx = rStart * Math.cos(halfArc);
+  const by = rStart * Math.sin(halfArc);
+  const waistRatio = isStage2 ? 0.42 - tightenT * 0.12 : 0.76;
+  const ctrlX = rStart + coneLen * (isStage2 ? 0.34 : 0.56);
+  const ctrlY = by * waistRatio;
+  const tipX = rStart + coneLen;
+
+  const coreHalfArc = halfArc * (isStage2 ? 0.52 - tightenT * 0.08 : 0.48);
+  const coreBx = (rStart + 1.5) * Math.cos(coreHalfArc);
+  const coreBy = (rStart + 1.5) * Math.sin(coreHalfArc);
+  const coreTipX = rStart + Math.max(3, coneLen * (isStage2 ? 0.76 + tightenT * 0.14 : 0.6));
+  const coreCtrlX = rStart + coneLen * (isStage2 ? 0.28 : 0.44);
+  const coreCtrlY = coreBy * (isStage2 ? 0.38 - tightenT * 0.1 : 0.66);
+
+  const bodyAlpha = isStage2 ? 0.92 + tightenT * 0.08 : 0.34 + ease1 * 0.58;
+  const bodyFill = tightenT > 0.5 ? palette.bodyPeak : p > 0.7 ? palette.bodyHot : palette.bodyBase;
+  const coreFill = tightenT > 0.25 ? palette.corePeak : palette.coreWarm;
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.setLineDash([]);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Faint short-radius sector wash for multi-shot fans (count >= 3, strictly alpha <= 0.10)
+  if (count >= 3 && maxAng - minAng > 0.04 && maxAng - minAng < Math.PI * 1.8) {
+    const padAng = halfArc * 0.7;
+    const washOuterR = rStart + coneLen * 0.84;
+    ctx.globalAlpha = Math.min(0.1, 0.04 + p * 0.06);
+    ctx.fillStyle = palette.sectorFill;
+    ctx.beginPath();
+    ctx.arc(0, 0, washOuterR, minAng - padAng, maxAng + padAng, false);
+    ctx.arc(0, 0, rStart, maxAng + padAng, minAng - padAng, true);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Ground charge ring at rStart
+  drawCelGroundChargeRing(ctx, rStart, p, tightenT, palette);
+
+  // 1 projectile = 1 concave cel-shaded energy cone welded onto rStart
+  for (let i = 0; i < count; i += 1) {
+    const jitterAng = jitterT > 0 ? Math.sin(elapsedSec * 72 + i * 2.1) * 0.028 * jitterT : 0;
+    const jitterLen = jitterT > 0 ? Math.cos(elapsedSec * 64 + i * 1.7) * 3.0 * jitterT : 0;
+    const ang = angles[i]! + jitterAng;
+
+    ctx.save();
+    ctx.rotate(ang);
+
+    ctx.globalAlpha = bodyAlpha;
+    ctx.beginPath();
+    ctx.moveTo(bx, -by);
+    ctx.quadraticCurveTo(ctrlX, -ctrlY, tipX + jitterLen, 0);
+    ctx.quadraticCurveTo(ctrlX, ctrlY, bx, by);
+    ctx.arc(0, 0, rStart, halfArc, -halfArc, true);
+    ctx.closePath();
+    ctx.fillStyle = bodyFill;
+    ctx.fill();
+    ctx.strokeStyle = palette.ink;
+    ctx.lineWidth = palette.inkWidth;
+    ctx.stroke();
+
+    // Inner bright energy core
+    ctx.globalAlpha = isStage2 ? 0.86 + tightenT * 0.14 : 0.36 + ease1 * 0.44;
+    ctx.beginPath();
+    ctx.moveTo(coreBx, -coreBy);
+    ctx.quadraticCurveTo(coreCtrlX, -coreCtrlY, coreTipX + jitterLen * 0.8, 0);
+    ctx.quadraticCurveTo(coreCtrlX, coreCtrlY, coreBx, coreBy);
+    ctx.closePath();
+    ctx.fillStyle = coreFill;
+    ctx.fill();
+
+    // Crisp spine highlight during Stage 2
+    if (isStage2) {
+      ctx.globalAlpha = 0.72 + tightenT * 0.28;
+      ctx.strokeStyle = palette.corePeak;
+      ctx.lineWidth = 1.4 + tightenT * 0.7;
+      ctx.beginPath();
+      ctx.moveTo(rStart + 3, 0);
+      ctx.lineTo(rStart + (coneLen + jitterLen) * (0.64 + tightenT * 0.18), 0);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Style A cel-shaded 360° radial short spikes ('ring'):
+ * Draws a 360° charge halo at `rStart` with N equal-count radial short spikes matching `angles`.
+ */
+export function drawCelRingSpikes(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  rStart: number,
+  angles: readonly number[],
+  progress: number,
+  remainingSec: number,
+  elapsedSec: number,
+  maxSpikeLen: number,
+  palette: CelTelegraphPalette,
+): void {
+  const count = angles.length;
+  if (count === 0) return;
+
+  const p = Math.max(0, Math.min(1, progress));
+  const tightenT = remainingSec <= 0.15 ? 1 - Math.max(0, remainingSec) / 0.15 : 0;
+  const jitterT =
+    palette.isEnraged && remainingSec <= 0.2 ? 1 - Math.max(0, remainingSec) / 0.2 : 0;
+
+  const isStage2 = p > 0.45;
+  const t1 = Math.min(1, p / 0.45);
+  const ease1 = 1 - (1 - t1) * (1 - t1);
+  const t2 = isStage2 ? Math.min(1, (p - 0.45) / 0.55) : 0;
+  const ease2 = t2 * t2 * (3 - 2 * t2);
+
+  const stage1MaxLen = maxSpikeLen * 0.26;
+  const spikeLen = isStage2
+    ? stage1MaxLen + ease2 * (maxSpikeLen - stage1MaxLen) + tightenT * 2.5
+    : 3.5 + ease1 * (stage1MaxLen - 3.5);
+
+  const stepAngle = (Math.PI * 2) / Math.max(4, count);
+  const rawHalfW = isStage2 ? (11 + ease2 * 2.5) * (1 - tightenT * 0.18) : 6.5 + ease1 * 4.5;
+  const halfArc = Math.min(stepAngle * 0.32, rawHalfW / Math.max(16, rStart));
+
+  const bx = rStart * Math.cos(halfArc);
+  const by = rStart * Math.sin(halfArc);
+  const waistRatio = isStage2 ? 0.44 - tightenT * 0.14 : 0.76;
+  const ctrlX = rStart + spikeLen * (isStage2 ? 0.34 : 0.56);
+  const ctrlY = by * waistRatio;
+  const tipX = rStart + spikeLen;
+
+  const coreHalfArc = halfArc * (isStage2 ? 0.5 - tightenT * 0.08 : 0.46);
+  const coreBx = (rStart + 1.5) * Math.cos(coreHalfArc);
+  const coreBy = (rStart + 1.5) * Math.sin(coreHalfArc);
+  const coreTipX = rStart + Math.max(2.5, spikeLen * (isStage2 ? 0.74 + tightenT * 0.14 : 0.58));
+  const coreCtrlX = rStart + spikeLen * (isStage2 ? 0.28 : 0.44);
+  const coreCtrlY = coreBy * (isStage2 ? 0.38 - tightenT * 0.1 : 0.66);
+
+  const bodyAlpha = isStage2 ? 0.93 + tightenT * 0.07 : 0.32 + ease1 * 0.6;
+  const bodyFill = tightenT > 0.5 ? palette.bodyPeak : p > 0.7 ? palette.bodyHot : palette.bodyBase;
+  const coreFill = tightenT > 0.25 ? palette.corePeak : palette.coreWarm;
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.setLineDash([]);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // 360° ground charge halo
+  drawCelGroundChargeRing(ctx, rStart, p, tightenT, palette);
+
+  // N equal-count radial short spikes strictly aligned to telegraphAngles
+  for (let i = 0; i < count; i += 1) {
+    const jitterAng = jitterT > 0 ? Math.sin(elapsedSec * 74 + i * 2.3) * 0.024 * jitterT : 0;
+    const jitterLen = jitterT > 0 ? Math.cos(elapsedSec * 66 + i * 1.9) * 2.6 * jitterT : 0;
+    const ang = angles[i]! + jitterAng;
+
+    ctx.save();
+    ctx.rotate(ang);
+
+    ctx.globalAlpha = bodyAlpha;
+    ctx.beginPath();
+    ctx.moveTo(bx, -by);
+    ctx.quadraticCurveTo(ctrlX, -ctrlY, tipX + jitterLen, 0);
+    ctx.quadraticCurveTo(ctrlX, ctrlY, bx, by);
+    ctx.arc(0, 0, rStart, halfArc, -halfArc, true);
+    ctx.closePath();
+    ctx.fillStyle = bodyFill;
+    ctx.fill();
+    ctx.strokeStyle = palette.ink;
+    ctx.lineWidth = palette.inkWidth;
+    ctx.stroke();
+
+    ctx.globalAlpha = isStage2 ? 0.86 + tightenT * 0.14 : 0.36 + ease1 * 0.44;
+    ctx.beginPath();
+    ctx.moveTo(coreBx, -coreBy);
+    ctx.quadraticCurveTo(coreCtrlX, -coreCtrlY, coreTipX + jitterLen * 0.8, 0);
+    ctx.quadraticCurveTo(coreCtrlX, coreCtrlY, coreBx, coreBy);
+    ctx.closePath();
+    ctx.fillStyle = coreFill;
+    ctx.fill();
+
+    if (isStage2) {
+      ctx.globalAlpha = 0.74 + tightenT * 0.26;
+      ctx.strokeStyle = palette.corePeak;
+      ctx.lineWidth = 1.3 + tightenT * 0.6;
+      ctx.beginPath();
+      ctx.moveTo(rStart + 2.5, 0);
+      ctx.lineTo(rStart + (spikeLen + jitterLen) * (0.62 + tightenT * 0.18), 0);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Style A cel-shaded circular ground AoE telegraph ('aoe' / snapper bite zone).
+ */
+export function drawCelAoeRing(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  progress: number,
+  remainingSec: number,
+  palette: CelTelegraphPalette,
+): void {
+  const p = Math.max(0, Math.min(1, progress));
+  const tightenT = remainingSec <= 0.15 ? 1 - Math.max(0, remainingSec) / 0.15 : 0;
+  const safeR = Math.max(14, radius);
+  const chargeR = Math.max(8, safeR * (0.18 + p * 0.82));
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.setLineDash([]);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Outer translucent danger zone
+  ctx.globalAlpha = 0.16 + p * 0.14;
+  ctx.fillStyle = palette.laneFill;
+  ctx.beginPath();
+  ctx.arc(0, 0, safeR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Inner expanding charge circle
+  ctx.globalAlpha = 0.18 + p * 0.24 + tightenT * 0.12;
+  ctx.fillStyle = palette.laneProgress;
+  ctx.beginPath();
+  ctx.arc(0, 0, chargeR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Crisp cel-shaded dark ink outer ring + bright inner rim
+  ctx.globalAlpha = 0.78 + p * 0.22;
+  ctx.strokeStyle = palette.ink;
+  ctx.lineWidth = palette.inkWidth + 0.8;
+  ctx.beginPath();
+  ctx.arc(0, 0, safeR, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.globalAlpha = 0.74 + tightenT * 0.26;
+  ctx.strokeStyle = tightenT > 0.35 ? palette.corePeak : palette.ringInner;
+  ctx.lineWidth = 1.8 + tightenT * 0.8;
+  ctx.beginPath();
+  ctx.arc(0, 0, safeR - 2, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+/** Populates `FALLBACK_ANGLES` without allocations if an entity entered telegraph without locked angles. */
+function populateFallbackBossAngles(
+  enemy: EnemyEntity,
+  bossDef: BiomeBossDef,
+): 'lunge' | 'fan' | 'ring' {
+  FALLBACK_ANGLES.length = 0;
+  const aimAngle = Math.atan2(enemy.chargeDirY, enemy.chargeDirX);
+  const skillCount = enemy.bossSkillCount ?? 0;
+
+  switch (bossDef.pattern) {
+    case 'charge_slam':
+    case 'frost_charge':
+      FALLBACK_ANGLES.push(aimAngle);
+      return 'lunge';
+    case 'hybrid_volley':
+      if (skillCount % 2 === 1) {
+        FALLBACK_ANGLES.push(aimAngle);
+        return 'lunge';
+      }
+      for (let k = 0; k < 5; k += 1) {
+        FALLBACK_ANGLES.push(aimAngle + (k * Math.PI * 2) / 5);
+      }
+      return 'ring';
+    case 'ink_fan': {
+      for (let k = 0; k < 3; k += 1) {
+        FALLBACK_ANGLES.push(aimAngle - 0.36 + (k / 2) * 0.72);
+      }
+      return 'fan';
+    }
+    case 'flame_breath': {
+      for (let k = 0; k < 5; k += 1) {
+        FALLBACK_ANGLES.push(aimAngle - 0.525 + (k / 4) * 1.05);
+      }
+      return 'fan';
+    }
+    case 'honey_barrage': {
+      const offset = skillCount % 2 === 0 ? aimAngle : aimAngle + Math.PI / 6;
+      for (let k = 0; k < 6; k += 1) {
+        FALLBACK_ANGLES.push(offset + (k * Math.PI * 2) / 6);
+      }
+      return 'ring';
+    }
+    case 'star_cross_beam': {
+      const base = skillCount % 2 === 0 ? 0 : Math.PI / 4;
+      for (let k = 0; k < 4; k += 1) {
+        FALLBACK_ANGLES.push(base + (k * Math.PI * 2) / 4);
+      }
+      return 'ring';
+    }
+    case 'spore_ring':
+    default:
+      for (let k = 0; k < 6; k += 1) {
+        FALLBACK_ANGLES.push(aimAngle + (k * Math.PI * 2) / 6);
+      }
+      return 'ring';
+  }
+}
+
+/**
+ * Renders Boss WYSIWYG Style A cel-shaded telegraphs (lunge lanes, fan cones, ring spikes,
+ * star-cross beam zones) & executing celestial cross beams with zero per-frame allocations.
  */
 export function drawBossSkillTelegraph(
   ctx: CanvasRenderingContext2D,
   enemy: EnemyEntity,
   bossDef: BiomeBossDef,
   elapsedSec: number,
-  helpers: CanvasRenderHelpers,
+  _helpers: CanvasRenderHelpers,
 ): void {
   const isBossTelegraph = enemy.bossSkillPhase === 'telegraph';
 
   if (isBossTelegraph) {
-    const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 24);
-    const bossTelegraphDur = Math.max(0.15, bossDef.telegraphSec ?? 0.8);
-    const bossProg = Math.max(
-      0,
-      Math.min(1, 1 - (enemy.bossSkillTimerSec ?? 0) / bossTelegraphDur),
-    );
-    const isFrostBoss = bossDef.pattern === 'frost_charge';
-    const isChargeTelegraph =
-      bossDef.pattern === 'charge_slam' ||
-      bossDef.pattern === 'frost_charge' ||
-      (bossDef.pattern === 'hybrid_volley' && (enemy.bossSkillCount ?? 0) % 2 === 1);
+    const telegraphDur = Math.max(0.15, enemy.telegraphDurationSec ?? bossDef.telegraphSec ?? 0.8);
+    const remainingSec = Math.max(0, enemy.bossSkillTimerSec ?? 0);
+    const bossProg = Math.max(0, Math.min(1, 1 - remainingSec / telegraphDur));
+    const palette = enemy.bossEnraged ? BOSS_ENRAGED_PALETTE : BOSS_PALETTE;
+    const rStart = enemy.radius + 10;
 
-    if (isChargeTelegraph) {
-      const angle = Math.atan2(enemy.chargeDirY, enemy.chargeDirX);
-      const laneLen = 285;
-      const laneHalfW = enemy.radius * 0.84;
-      ctx.save();
-      ctx.translate(enemy.x, enemy.y);
-      ctx.rotate(angle);
+    const hasLocked = Boolean(enemy.telegraphAngles && enemy.telegraphAngles.length > 0);
+    const kind = enemy.telegraphKind ?? populateFallbackBossAngles(enemy, bossDef);
+    const angles = hasLocked ? enemy.telegraphAngles! : FALLBACK_ANGLES;
 
-      const laneAlpha = 0.16 + bossProg * 0.25 + pulse * 0.05;
-      drawCachedLinearBand(
-        ctx,
-        0,
-        -laneHalfW,
-        laneLen,
-        laneHalfW * 2,
-        'vertical',
-        isFrostBoss ? 'boss_lane_frost' : 'boss_lane_red',
-        isFrostBoss ? CHARGE_LANE_FROST_STOPS : CHARGE_LANE_RED_STOPS,
-        laneAlpha,
-      );
-
-      const fillLen = Math.max(24, laneLen * (0.14 + bossProg * 0.86));
-      drawCachedLinearBand(
-        ctx,
-        0,
-        -laneHalfW * 0.78,
-        fillLen,
-        laneHalfW * 1.56,
-        'horizontal',
-        isFrostBoss ? 'boss_prog_frost' : 'boss_prog_red',
-        isFrostBoss ? CHARGE_PROG_FROST_STOPS : CHARGE_PROG_RED_STOPS,
-        0.34 + bossProg * 0.42,
-      );
-
-      const arrowImg = helpers.assets.getReady(CORE_SPRITES.telegraphChargeArrow);
-      const arrowSz = Math.min(laneHalfW * 1.65, 68);
-      const spacing = 78;
-      const scroll = (elapsedSec * (175 + bossProg * 140)) % spacing;
-      for (let ax = scroll + 14; ax < laneLen - 12; ax += spacing) {
-        const edgeFade = Math.min(1, ax / 52, (laneLen - ax) / 56);
-        ctx.save();
-        ctx.globalAlpha = Math.max(0, Math.min(1, (0.58 + bossProg * 0.42) * edgeFade));
-        if (arrowImg) {
-          ctx.drawImage(arrowImg, ax - arrowSz / 2, -arrowSz / 2, arrowSz, arrowSz);
-        } else {
-          ctx.fillStyle = '#ffe4e6';
-          ctx.beginPath();
-          ctx.moveTo(ax + 14, 0);
-          ctx.lineTo(ax - 8, -14);
-          ctx.lineTo(ax - 2, 0);
-          ctx.lineTo(ax - 8, 14);
-          ctx.closePath();
-          ctx.fill();
-        }
-        ctx.restore();
-      }
-
-      if (arrowImg) {
-        const tipSz = arrowSz * (1.06 + pulse * 0.08);
-        ctx.globalAlpha = 0.86 + pulse * 0.14;
-        ctx.drawImage(arrowImg, laneLen - tipSz * 0.65, -tipSz / 2, tipSz, tipSz);
-      }
-      ctx.restore();
-    } else if (bossDef.pattern === 'star_cross_beam') {
+    if (bossDef.pattern === 'star_cross_beam') {
+      // 4 exact instant-damage cross-beam bands (beamLen = 310, beamHalfW = 26) in cel-shaded style
       const crossBaseAngle = (enemy.bossSkillCount ?? 0) % 2 === 0 ? 0 : Math.PI / 4;
       const beamLen = 310;
       const beamHalfW = 26;
-      const armAlpha = 0.18 + bossProg * 0.34 + pulse * 0.06;
-      ctx.save();
-      ctx.translate(enemy.x, enemy.y);
       for (let k = 0; k < 4; k += 1) {
-        ctx.save();
-        ctx.rotate(crossBaseAngle + (k * Math.PI) / 2);
-        drawCachedLinearBand(
+        drawCelLungeLane(
           ctx,
-          10,
-          -beamHalfW,
-          beamLen - 10,
-          beamHalfW * 2,
-          'vertical',
-          'boss_star_cross_arm',
-          STAR_CROSS_ARM_STOPS,
-          armAlpha,
+          enemy.x,
+          enemy.y,
+          crossBaseAngle + (k * Math.PI) / 2,
+          beamLen,
+          beamHalfW,
+          bossProg,
+          remainingSec,
+          elapsedSec,
+          palette,
         );
-
-        const progLen = Math.max(20, beamLen * (0.15 + bossProg * 0.85));
-        ctx.strokeStyle = `rgba(255, 228, 230, ${(0.5 + bossProg * 0.48).toFixed(2)})`;
-        ctx.lineWidth = 2.5 + bossProg * 2;
-        ctx.beginPath();
-        ctx.moveTo(12, 0);
-        ctx.lineTo(progLen, 0);
-        ctx.stroke();
-
-        const sp = 74;
-        const sc = (elapsedSec * (150 + bossProg * 120)) % sp;
-        ctx.strokeStyle = `rgba(254, 205, 211, ${(0.5 + bossProg * 0.45).toFixed(2)})`;
-        ctx.lineWidth = 2.2;
-        for (let ax = sc + 24; ax < beamLen - 14; ax += sp) {
-          ctx.beginPath();
-          ctx.moveTo(ax - 8, -10);
-          ctx.lineTo(ax + 6, 0);
-          ctx.lineTo(ax - 8, 10);
-          ctx.stroke();
-        }
-        ctx.restore();
       }
-      ctx.restore();
-    } else if (bossDef.pattern === 'honey_barrage') {
-      const warnR = enemy.radius * 2.2;
-      const aimAngle = Math.atan2(enemy.chargeDirY, enemy.chargeDirX);
-      const ringOffset = (enemy.bossSkillCount ?? 0) % 2 === 0 ? aimAngle : aimAngle + Math.PI / 6;
-      ctx.save();
-      ctx.translate(enemy.x, enemy.y);
-
-      drawCachedRadialGradient(
-        ctx,
-        0,
-        0,
-        warnR,
-        'boss_honey_ring',
-        HONEY_RING_STOPS,
-        0.22 + bossProg * 0.28 + pulse * 0.05,
-      );
-
-      ctx.save();
-      ctx.rotate(elapsedSec * 0.85);
-      ctx.beginPath();
-      for (let s = 0; s < 6; s += 1) {
-        const ha = (s * Math.PI) / 3;
-        const hx = Math.cos(ha) * warnR * 0.92;
-        const hy = Math.sin(ha) * warnR * 0.92;
-        if (s === 0) ctx.moveTo(hx, hy);
-        else ctx.lineTo(hx, hy);
-      }
-      ctx.closePath();
-      ctx.strokeStyle = `rgba(136, 19, 55, ${(0.72 + bossProg * 0.25).toFixed(2)})`;
-      ctx.lineWidth = 5.4;
-      ctx.stroke();
-      ctx.strokeStyle = `rgba(244, 63, 94, ${(0.72 + bossProg * 0.28).toFixed(2)})`;
-      ctx.lineWidth = 2.8;
-      ctx.stroke();
-      ctx.restore();
-
-      for (let k = 0; k < 6; k += 1) {
-        const a = ringOffset + (k * Math.PI) / 3;
-        const r0 = enemy.radius * 1.1;
-        const r1 = warnR * (1.1 + bossProg * 0.35);
-        ctx.strokeStyle = `rgba(136, 19, 55, ${(0.65 + bossProg * 0.3).toFixed(2)})`;
-        ctx.lineWidth = 4.6;
-        ctx.beginPath();
-        ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
-        ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
-        ctx.stroke();
-        ctx.strokeStyle = `rgba(255, 228, 230, ${(0.7 + bossProg * 0.3).toFixed(2)})`;
-        ctx.lineWidth = 2.2;
-        ctx.stroke();
-        ctx.fillStyle = '#e11d48';
-        ctx.beginPath();
-        ctx.arc(Math.cos(a) * r1, Math.sin(a) * r1, 5.2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#ffe4e6';
-        ctx.beginPath();
-        ctx.arc(Math.cos(a) * r1, Math.sin(a) * r1, 2.4, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-    } else {
-      const warnR = enemy.radius * 2.15;
-      ctx.save();
-      drawCachedRadialGradient(
+      // Plus exact WYSIWYG ring spikes for the simultaneous projectile ring
+      drawCelRingSpikes(
         ctx,
         enemy.x,
         enemy.y,
-        warnR,
-        'boss_radial_wash',
-        BOSS_WASH_STOPS,
-        0.18 + bossProg * 0.28 + pulse * 0.05,
+        rStart,
+        angles,
+        bossProg,
+        remainingSec,
+        elapsedSec,
+        46,
+        palette,
       );
+      return;
+    }
 
-      const chargeR = Math.max(enemy.radius * 0.4, warnR * (0.2 + bossProg * 0.78));
-      drawCachedRadialGradient(
+    if (kind === 'lunge') {
+      const aimAngle = angles[0] ?? Math.atan2(enemy.chargeDirY, enemy.chargeDirX);
+      const fallbackDist = Math.max(260, enemy.moveSpeed * 4.4) * 0.48;
+      const rangePx = enemy.telegraphRangePx ?? fallbackDist;
+      drawCelLungeLane(
         ctx,
         enemy.x,
         enemy.y,
-        chargeR,
-        'boss_radial_core',
-        BOSS_CORE_STOPS,
-        0.2 + bossProg * 0.36,
-      );
-
-      const aimAngle = Math.atan2(enemy.chargeDirY, enemy.chargeDirX);
-      const barrageSpec = getBossBarrageTelegraphSpec(
-        bossDef.pattern,
         aimAngle,
-        enemy.bossSkillCount ?? 0,
+        rangePx,
+        enemy.radius * 0.92,
+        bossProg,
+        remainingSec,
+        elapsedSec,
+        palette,
       );
-      if (barrageSpec) {
-        const startR = enemy.radius * 0.65;
-        const laneAlpha = 0.16 + bossProg * 0.32 + pulse * 0.06;
-        const progLen =
-          startR + Math.max(16, (barrageSpec.laneLen - startR) * (0.15 + bossProg * 0.85));
-        const sp = 66;
-        const sc = (elapsedSec * (145 + bossProg * 115)) % sp;
-
-        ctx.save();
-        ctx.translate(enemy.x, enemy.y);
-        for (const angle of barrageSpec.angles) {
-          ctx.save();
-          ctx.rotate(angle);
-          drawCachedLinearBand(
-            ctx,
-            startR,
-            -barrageSpec.laneHalfW,
-            barrageSpec.laneLen - startR,
-            barrageSpec.laneHalfW * 2,
-            'vertical',
-            barrageSpec.paletteKey,
-            barrageSpec.stops,
-            laneAlpha,
-          );
-
-          ctx.strokeStyle = `rgba(255, 228, 230, ${(0.5 + bossProg * 0.48).toFixed(2)})`;
-          ctx.lineWidth = 2 + bossProg * 1.6;
-          ctx.beginPath();
-          ctx.moveTo(startR, 0);
-          ctx.lineTo(progLen, 0);
-          ctx.stroke();
-
-          ctx.strokeStyle = `rgba(${barrageSpec.chevronRgb}, ${(0.5 + bossProg * 0.45).toFixed(2)})`;
-          ctx.lineWidth = 2;
-          for (let ax = startR + sc + 14; ax < barrageSpec.laneLen - 10; ax += sp) {
-            ctx.beginPath();
-            ctx.moveTo(ax - 6, -7);
-            ctx.lineTo(ax + 5, 0);
-            ctx.lineTo(ax - 6, 7);
-            ctx.stroke();
-          }
-          ctx.restore();
-        }
-        ctx.restore();
-      }
-
-      const runeImg = helpers.assets.getReady(CORE_SPRITES.telegraphDangerRune);
-      if (runeImg) {
-        const sz = warnR * (2.22 + pulse * 0.06);
-        ctx.save();
-        ctx.translate(enemy.x, enemy.y);
-        ctx.rotate(elapsedSec * (0.95 + bossProg * 1.4));
-        ctx.globalAlpha = Math.min(1, 0.74 + bossProg * 0.26);
-        ctx.drawImage(runeImg, -sz / 2, -sz / 2, sz, sz);
-        ctx.restore();
-      }
-      ctx.restore();
+    } else if (kind === 'fan') {
+      const maxConeLen = angles.length >= 6 ? 68 : 78;
+      drawCelFanCones(
+        ctx,
+        enemy.x,
+        enemy.y,
+        rStart,
+        angles,
+        bossProg,
+        remainingSec,
+        elapsedSec,
+        maxConeLen,
+        palette,
+      );
+    } else if (kind === 'aoe') {
+      drawCelAoeRing(ctx, enemy.x, enemy.y, enemy.radius * 2.2, bossProg, remainingSec, palette);
+    } else {
+      // 'ring'
+      drawCelRingSpikes(
+        ctx,
+        enemy.x,
+        enemy.y,
+        rStart,
+        angles,
+        bossProg,
+        remainingSec,
+        elapsedSec,
+        48,
+        palette,
+      );
     }
   } else if (enemy.bossSkillPhase === 'executing' && bossDef.pattern === 'star_cross_beam') {
     const crossFade = Math.max(0, Math.min(1, (enemy.bossSkillTimerSec ?? 0) / 0.48));
@@ -477,225 +886,84 @@ export function drawBossSkillTelegraph(
 }
 
 /**
- * Renders non-boss enemy attack telegraphs (Biome 3 Carnivorous Snapper bite zone
- * and charger ground danger runes) using cached radial gradient sprites.
+ * Renders non-boss enemy attack telegraphs (Golden Elite lunge lanes & fan cones,
+ * plus legacy snapper/charger AoE zones) in unified Style A cel-shaded language.
  */
 export function drawEnemyChargeTelegraph(
   ctx: CanvasRenderingContext2D,
   enemy: EnemyEntity,
   def: EnemyDef | undefined,
   elapsedSec: number,
-  helpers: CanvasRenderHelpers,
+  _helpers: CanvasRenderHelpers,
 ): void {
-  const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 24);
   if (enemy.isElite && !enemy.isBoss && enemy.eliteAttackMode) {
-    const angle = Math.atan2(enemy.chargeDirY, enemy.chargeDirX);
-    if (enemy.eliteAttackMode === 'lunge') {
-      const telegraphDur = Math.max(0.15, DUNGEON_DIFFICULTY_CONFIG.spicy.eliteLungeTelegraphSec);
-      const prog = Math.max(0, Math.min(1, 1 - (enemy.eliteAttackTimerSec ?? 0) / telegraphDur));
-      const laneLen = 190;
-      const laneHalfW = enemy.radius * 0.92;
+    const isLunge = enemy.telegraphKind === 'lunge' || enemy.eliteAttackMode === 'lunge';
+    const fallbackDur = isLunge
+      ? DUNGEON_DIFFICULTY_CONFIG.spicy.eliteLungeTelegraphSec
+      : DUNGEON_DIFFICULTY_CONFIG.spicy.eliteShotTelegraphSec;
+    const telegraphDur = Math.max(0.15, enemy.telegraphDurationSec ?? fallbackDur);
+    const remainingSec = Math.max(0, enemy.eliteAttackTimerSec ?? 0);
+    const prog = Math.max(0, Math.min(1, 1 - remainingSec / telegraphDur));
 
-      ctx.save();
-      ctx.translate(enemy.x, enemy.y);
-      ctx.rotate(angle);
+    const hasLocked = Boolean(enemy.telegraphAngles && enemy.telegraphAngles.length > 0);
+    const aimAngle = Math.atan2(enemy.chargeDirY, enemy.chargeDirX);
 
-      drawCachedLinearBand(
+    if (isLunge) {
+      const lockedAngle = hasLocked ? enemy.telegraphAngles![0]! : aimAngle;
+      const fallbackDist =
+        DUNGEON_DIFFICULTY_CONFIG.spicy.eliteLungeSpeed *
+        DUNGEON_DIFFICULTY_CONFIG.spicy.eliteLungeDurationSec;
+      const rangePx = enemy.telegraphRangePx ?? fallbackDist;
+      drawCelLungeLane(
         ctx,
-        0,
-        -laneHalfW,
-        laneLen,
-        laneHalfW * 2,
-        'vertical',
-        'boss_lane_red',
-        CHARGE_LANE_RED_STOPS,
-        0.22 + prog * 0.32 + pulse * 0.06,
+        enemy.x,
+        enemy.y,
+        lockedAngle,
+        rangePx,
+        enemy.radius * 0.92,
+        prog,
+        remainingSec,
+        elapsedSec,
+        ELITE_PALETTE,
       );
-
-      const fillLen = Math.max(20, laneLen * (0.14 + prog * 0.86));
-      drawCachedLinearBand(
-        ctx,
-        0,
-        -laneHalfW * 0.76,
-        fillLen,
-        laneHalfW * 1.52,
-        'horizontal',
-        'boss_prog_red',
-        CHARGE_PROG_RED_STOPS,
-        0.38 + prog * 0.44,
-      );
-
-      ctx.strokeStyle = `rgba(255, 228, 230, ${(0.62 + prog * 0.36).toFixed(2)})`;
-      ctx.lineWidth = 2.2;
-      ctx.setLineDash([10, 6]);
-      ctx.beginPath();
-      ctx.moveTo(0, -laneHalfW);
-      ctx.lineTo(laneLen, -laneHalfW);
-      ctx.moveTo(0, laneHalfW);
-      ctx.lineTo(laneLen, laneHalfW);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      const arrowImg = helpers.assets.getReady(CORE_SPRITES.telegraphChargeArrow);
-      const arrowSz = Math.min(laneHalfW * 1.5, 52);
-      const spacing = 64;
-      const scroll = (elapsedSec * (165 + prog * 130)) % spacing;
-      for (let ax = scroll + 12; ax < laneLen - 10; ax += spacing) {
-        const edgeFade = Math.min(1, ax / 40, (laneLen - ax) / 44);
-        ctx.save();
-        ctx.globalAlpha = Math.max(0, Math.min(1, (0.62 + prog * 0.38) * edgeFade));
-        if (arrowImg) {
-          ctx.drawImage(arrowImg, ax - arrowSz / 2, -arrowSz / 2, arrowSz, arrowSz);
-        } else {
-          ctx.fillStyle = '#ffe4e6';
-          ctx.beginPath();
-          ctx.moveTo(ax + 12, 0);
-          ctx.lineTo(ax - 7, -11);
-          ctx.lineTo(ax - 2, 0);
-          ctx.lineTo(ax - 7, 11);
-          ctx.closePath();
-          ctx.fill();
-        }
-        ctx.restore();
-      }
-      ctx.restore();
       return;
     }
 
-    // Golden Elite ranged shot telegraph: warning ring + glowing red aim line
-    const telegraphDur = Math.max(0.15, DUNGEON_DIFFICULTY_CONFIG.spicy.eliteShotTelegraphSec);
-    const prog = Math.max(0, Math.min(1, 1 - (enemy.eliteAttackTimerSec ?? 0) / telegraphDur));
-    const warnR = enemy.radius * 1.95;
-
-    drawCachedRadialGradient(
+    // Golden Elite ranged shot telegraph: rim-welded cel-shaded energy cones (1 or 3 exact cones)
+    let angles: readonly number[];
+    if (hasLocked) {
+      angles = enemy.telegraphAngles!;
+    } else {
+      FALLBACK_ANGLES.length = 0;
+      FALLBACK_ANGLES.push(aimAngle);
+      angles = FALLBACK_ANGLES;
+    }
+    const maxConeLen = angles.length > 1 ? 60 : 72;
+    drawCelFanCones(
       ctx,
       enemy.x,
       enemy.y,
-      warnR,
-      'boss_radial_wash',
-      BOSS_WASH_STOPS,
-      0.2 + prog * 0.3 + pulse * 0.05,
+      enemy.radius + 7,
+      angles,
+      prog,
+      remainingSec,
+      elapsedSec,
+      maxConeLen,
+      ELITE_PALETTE,
     );
-
-    const glow = helpers.getGlowSprite('239,68,68');
-    if (glow) {
-      const gr = warnR * (1.1 + pulse * 0.08);
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.28 + prog * 0.34;
-      ctx.drawImage(glow, enemy.x - gr, enemy.y - gr, gr * 2, gr * 2);
-      ctx.restore();
-    }
-
-    const ringR = warnR * (1.08 - prog * 0.22);
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(enemy.x, enemy.y, ringR, 0, Math.PI * 2);
-    ctx.strokeStyle = `rgba(239, 68, 68, ${(0.76 + prog * 0.24).toFixed(2)})`;
-    ctx.lineWidth = 3.8;
-    ctx.stroke();
-    ctx.strokeStyle = `rgba(255, 228, 230, ${(0.66 + prog * 0.34).toFixed(2)})`;
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-    ctx.restore();
-
-    const startR = enemy.radius * 0.6;
-    const aimLen = 220;
-    const progLen = startR + Math.max(16, (aimLen - startR) * (0.18 + prog * 0.82));
-    ctx.save();
-    ctx.translate(enemy.x, enemy.y);
-    ctx.rotate(angle);
-    drawCachedLinearBand(
-      ctx,
-      startR,
-      -10,
-      aimLen - startR,
-      20,
-      'vertical',
-      'boss_barrage_red',
-      BARRAGE_LANE_RED_STOPS,
-      0.24 + prog * 0.38 + pulse * 0.06,
-    );
-    ctx.strokeStyle = `rgba(255, 228, 230, ${(0.62 + prog * 0.38).toFixed(2)})`;
-    ctx.lineWidth = 2.2 + prog * 1.4;
-    ctx.beginPath();
-    ctx.moveTo(startR, 0);
-    ctx.lineTo(progLen, 0);
-    ctx.stroke();
-    ctx.fillStyle = '#ef4444';
-    ctx.beginPath();
-    ctx.arc(progLen, 0, 5 + pulse * 1.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#fff1f2';
-    ctx.beginPath();
-    ctx.arc(progLen, 0, 2.4 + pulse * 0.7, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
     return;
   }
 
   if (def?.aiType === 'snapper') {
     const snapR = def.aiParams?.['snapRange'] ?? 84;
     const telegraphDur = Math.max(0.15, def.aiParams?.['telegraphSec'] ?? 0.85);
-    const prog = Math.max(0, Math.min(1, 1 - enemy.aiTimerSec / telegraphDur));
-
-    drawCachedRadialGradient(
-      ctx,
-      enemy.x,
-      enemy.y,
-      snapR,
-      'snapper_bite_wash',
-      SNAPPER_WASH_STOPS,
-      0.24 + prog * 0.34 + pulse * 0.06,
-    );
-
-    const chargeR = Math.max(enemy.radius * 0.45, snapR * (0.2 + prog * 0.78));
-    drawCachedRadialGradient(
-      ctx,
-      enemy.x,
-      enemy.y,
-      chargeR,
-      'snapper_bite_core',
-      SNAPPER_CORE_STOPS,
-      0.26 + prog * 0.42,
-    );
-
-    const glow = helpers.getGlowSprite('244,63,94');
-    if (glow) {
-      ctx.save();
-      ctx.globalAlpha = 0.34 + prog * 0.36 + pulse * 0.1;
-      ctx.drawImage(glow, enemy.x - snapR * 1.15, enemy.y - snapR * 1.15, snapR * 2.3, snapR * 2.3);
-      ctx.restore();
-    }
-
-    const biteDecal = helpers.assets.getReady(CORE_SPRITES.telegraphSnapperBite);
-    if (biteDecal) {
-      const tighten = 1.06 - prog * 0.08 + pulse * 0.03;
-      const sz = snapR * 2.18 * tighten;
-      ctx.save();
-      ctx.translate(enemy.x, enemy.y);
-      ctx.rotate(elapsedSec * (0.75 + prog * 1.65));
-      ctx.globalAlpha = Math.min(1, 0.76 + prog * 0.24);
-      ctx.drawImage(biteDecal, -sz / 2, -sz / 2, sz, sz);
-      ctx.restore();
-    }
+    const remainingSec = Math.max(0, enemy.aiTimerSec);
+    const prog = Math.max(0, Math.min(1, 1 - remainingSec / telegraphDur));
+    drawCelAoeRing(ctx, enemy.x, enemy.y, snapR, prog, remainingSec, BOSS_PALETTE);
   } else {
-    const runeImg = helpers.assets.getReady(CORE_SPRITES.telegraphDangerRune);
     const warnR = enemy.radius + 14;
-    if (runeImg) {
-      const sz = warnR * (2.2 + pulse * 0.08);
-      ctx.save();
-      ctx.translate(enemy.x, enemy.y);
-      ctx.rotate(elapsedSec * 1.8);
-      ctx.globalAlpha = 0.8 + pulse * 0.2;
-      ctx.drawImage(runeImg, -sz / 2, -sz / 2, sz, sz);
-      ctx.restore();
-    } else {
-      ctx.beginPath();
-      ctx.arc(enemy.x, enemy.y, warnR, 0, Math.PI * 2);
-      ctx.strokeStyle = '#ef4444';
-      ctx.lineWidth = 3;
-      ctx.stroke();
-    }
+    const remainingSec = Math.max(0, enemy.aiTimerSec);
+    const prog = Math.max(0, Math.min(1, 1 - remainingSec / 0.42));
+    drawCelAoeRing(ctx, enemy.x, enemy.y, warnR, prog, remainingSec, ELITE_PALETTE);
   }
 }
