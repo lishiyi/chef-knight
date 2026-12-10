@@ -18,6 +18,13 @@ import type { CanvasRenderHelpers } from './RenderContext';
  */
 export class WeaponVfxRenderer {
   private lastActiveSlashSec = -Infinity;
+  private readonly lightningBranchScratch: {
+    x: number;
+    y: number;
+    nx: number;
+    ny: number;
+    seed: number;
+  }[] = [];
 
   constructor(private readonly h: CanvasRenderHelpers) {}
 
@@ -28,39 +35,46 @@ export class WeaponVfxRenderer {
     const dangerGlow = this.h.getGlowSprite('239,68,68');
     for (const proj of projectiles) {
       ctx.save();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
       if (dangerGlow) {
         const gr = proj.radius * 2.55;
-        ctx.globalAlpha = 0.62;
+        ctx.globalAlpha = 0.65;
         ctx.drawImage(dangerGlow, proj.x - gr, proj.y - gr, gr * 2, gr * 2);
         ctx.globalAlpha = 1;
       }
 
-      // High-contrast dark crimson outline ring
+      // Vivid danger-red body with crisp dark-ink outer stroke (~2.0px) so light player VFX never washes it out
       ctx.beginPath();
-      ctx.arc(proj.x, proj.y, proj.radius + 2.8, 0, Math.PI * 2);
-      ctx.fillStyle = '#2a0712';
-      ctx.fill();
-
-      // Vivid danger-red outer ring + body
-      ctx.beginPath();
-      ctx.arc(proj.x, proj.y, proj.radius, 0, Math.PI * 2);
+      ctx.arc(proj.x, proj.y, proj.radius + 1.0, 0, Math.PI * 2);
       ctx.fillStyle = '#ef4444';
       ctx.fill();
-      ctx.strokeStyle = '#ffe4e6';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#18040b';
+      ctx.lineWidth = 2.0;
       ctx.stroke();
 
-      // Crisp bright rose-white inner danger core for instant bullet-hell readability
+      // Inner bright highlight rim + high-luminance white core for instant bullet-hell readability
       ctx.beginPath();
-      ctx.arc(proj.x, proj.y, Math.max(2.5, proj.radius * 0.42), 0, Math.PI * 2);
-      ctx.fillStyle = '#fff1f2';
+      ctx.arc(proj.x, proj.y, Math.max(2.5, proj.radius * 0.72), 0, Math.PI * 2);
+      ctx.strokeStyle = '#ffe4e6';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(proj.x, proj.y, Math.max(2.8, proj.radius * 0.46), 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
       ctx.fill();
       ctx.restore();
     }
   }
 
-  drawRollingPins(ctx: CanvasRenderingContext2D, pins: readonly RollingPinProjectile[]): void {
-    const pinAlpha = pins.length > 2 ? Math.max(0.38, 0.58 - (pins.length - 2) * 0.06) : 0.58;
+  drawRollingPins(
+    ctx: CanvasRenderingContext2D,
+    pins: readonly RollingPinProjectile[],
+    reducedPlayerVfx = false,
+  ): void {
+    const basePinAlpha = pins.length > 2 ? Math.max(0.38, 0.58 - (pins.length - 2) * 0.06) : 0.58;
+    const pinAlpha = reducedPlayerVfx ? Math.min(0.42, basePinAlpha * 0.72) : basePinAlpha;
     for (const pin of pins) {
       ctx.save();
       ctx.globalAlpha = pinAlpha;
@@ -71,23 +85,25 @@ export class WeaponVfxRenderer {
       const h = 24;
       const rollPhase = (pin.traveledDist * 0.14) % 1;
 
-      // Subtle trailing flour-dust wake behind the rolling pin (+Y is behind travel direction)
-      const wakeLen = Math.min(28, 10 + pin.traveledDist * 0.08);
-      ctx.fillStyle = 'rgba(214, 188, 152, 0.16)';
-      this.h.fillRoundedRect(ctx, -w * 0.42, h * 0.38, w * 0.84, wakeLen * 0.85, 7);
+      if (!reducedPlayerVfx) {
+        // Subtle trailing flour-dust wake behind the rolling pin (+Y is behind travel direction)
+        const wakeLen = Math.min(28, 10 + pin.traveledDist * 0.08);
+        ctx.fillStyle = 'rgba(214, 188, 152, 0.16)';
+        this.h.fillRoundedRect(ctx, -w * 0.42, h * 0.38, w * 0.84, wakeLen * 0.85, 7);
 
-      // Soft motion streaks trailing edges
-      ctx.strokeStyle = 'rgba(217, 179, 130, 0.24)';
-      ctx.lineWidth = 1.25;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-w * 0.4, h * 0.42);
-      ctx.lineTo(-w * 0.4, h * 0.42 + wakeLen * 0.6);
-      ctx.moveTo(0, h * 0.45);
-      ctx.lineTo(0, h * 0.45 + wakeLen * 0.78);
-      ctx.moveTo(w * 0.4, h * 0.42);
-      ctx.lineTo(w * 0.4, h * 0.42 + wakeLen * 0.6);
-      ctx.stroke();
+        // Soft motion streaks trailing edges
+        ctx.strokeStyle = 'rgba(217, 179, 130, 0.24)';
+        ctx.lineWidth = 1.25;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-w * 0.4, h * 0.42);
+        ctx.lineTo(-w * 0.4, h * 0.42 + wakeLen * 0.6);
+        ctx.moveTo(0, h * 0.45);
+        ctx.lineTo(0, h * 0.45 + wakeLen * 0.78);
+        ctx.moveTo(w * 0.4, h * 0.42);
+        ctx.lineTo(w * 0.4, h * 0.42 + wakeLen * 0.6);
+        ctx.stroke();
+      }
 
       // Soft grounded contact shadow beneath barrel
       ctx.fillStyle = 'rgba(20, 12, 8, 0.22)';
@@ -126,15 +142,20 @@ export class WeaponVfxRenderer {
     }
   }
 
-  drawLightningBolts(ctx: CanvasRenderingContext2D, bolts: readonly LightningBoltVisual[]): void {
+  drawLightningBolts(
+    ctx: CanvasRenderingContext2D,
+    bolts: readonly LightningBoltVisual[],
+    reducedPlayerVfx = false,
+  ): void {
     // Organic crackling Chain Lightning: 24Hz deterministic jitter + forked sub-arcs + glowing impact stars
     const crowdAlpha = bolts.length > 3 ? Math.max(0.68, 1 - (bolts.length - 3) * 0.08) : 1;
+    const vfxAlphaMult = reducedPlayerVfx ? 0.44 : 1;
     for (let bIdx = 0; bIdx < bolts.length; bIdx += 1) {
       const bolt = bolts[bIdx]!;
       if (bolt.points.length < 2) continue;
       const lifeRatio = Math.max(0, Math.min(1, bolt.remainingSec / bolt.durationSec));
       const flicker = 0.84 + 0.16 * Math.sin(bolt.remainingSec * 95 + bIdx * 2.1);
-      const alpha = lifeRatio * flicker * crowdAlpha;
+      const alpha = lifeRatio * flicker * crowdAlpha * vfxAlphaMult;
       const tick = Math.floor(bolt.remainingSec * 24);
 
       ctx.save();
@@ -142,8 +163,8 @@ export class WeaponVfxRenderer {
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
 
-      // Build main jagged bolt path with perpendicular deterministic jitter
-      const branchOrigins: { x: number; y: number; nx: number; ny: number; seed: number }[] = [];
+      // Build main jagged bolt path with perpendicular deterministic jitter (reuse scratch buffer)
+      let branchCount = 0;
       ctx.beginPath();
       const first = bolt.points[0]!;
       ctx.moveTo(first.x, first.y);
@@ -166,8 +187,18 @@ export class WeaponVfxRenderer {
           const jx = prev.x + dx * f + nx * offset;
           const jy = prev.y + dy * f + ny * offset;
           ctx.lineTo(jx, jy);
-          if (s === 2 && dist > 65) {
-            branchOrigins.push({ x: jx, y: jy, nx, ny, seed });
+          if (!reducedPlayerVfx && s === 2 && dist > 65) {
+            const slot = this.lightningBranchScratch[branchCount];
+            if (slot) {
+              slot.x = jx;
+              slot.y = jy;
+              slot.nx = nx;
+              slot.ny = ny;
+              slot.seed = seed;
+            } else {
+              this.lightningBranchScratch.push({ x: jx, y: jy, nx, ny, seed });
+            }
+            branchCount += 1;
           }
         }
         ctx.lineTo(pt.x, pt.y);
@@ -184,10 +215,11 @@ export class WeaponVfxRenderer {
       ctx.lineWidth = 1.9;
       ctx.stroke();
 
-      // Secondary crackling fork branches off mid-segments
-      if (branchOrigins.length > 0) {
+      // Secondary crackling fork branches off mid-segments (skipped when reducedPlayerVfx is enabled)
+      if (!reducedPlayerVfx && branchCount > 0) {
         ctx.beginPath();
-        for (const br of branchOrigins) {
+        for (let bi = 0; bi < branchCount; bi += 1) {
+          const br = this.lightningBranchScratch[bi]!;
           const side = br.seed >= 0 ? 1 : -1;
           const bLen = 14 + Math.abs(br.seed) * 12;
           const mx = br.x + br.nx * side * bLen * 0.55 - br.ny * bLen * 0.35;
@@ -207,15 +239,18 @@ export class WeaponVfxRenderer {
       }
 
       // Impact electric halo + 4-point white spark stars on struck enemies
-      for (let i = 1; i < bolt.points.length; i += 1) {
+      const starStep = reducedPlayerVfx ? 2 : 1;
+      for (let i = 1; i < bolt.points.length; i += starStep) {
         const pt = bolt.points[i]!;
         const starScale = 0.72 + 0.45 * lifeRatio;
         ctx.save();
         ctx.translate(pt.x, pt.y);
-        ctx.beginPath();
-        ctx.arc(0, 0, 15 * starScale, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(250, 204, 21, 0.28)';
-        ctx.fill();
+        if (!reducedPlayerVfx) {
+          ctx.beginPath();
+          ctx.arc(0, 0, 15 * starScale, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(250, 204, 21, 0.28)';
+          ctx.fill();
+        }
 
         ctx.rotate((tick % 4) * 0.16);
         ctx.beginPath();
@@ -241,11 +276,15 @@ export class WeaponVfxRenderer {
   drawThrownHammers(
     ctx: CanvasRenderingContext2D,
     hammers: readonly ThrownHammerProjectile[],
+    reducedPlayerVfx = false,
   ): void {
     const hammerImg = this.h.assets.getReady(getSignatureSpriteUrl('schnitzel_hammer'));
     for (const hammer of hammers) {
       const t = Math.min(1, hammer.elapsedSec / Math.max(0.05, hammer.flightDurationSec));
       ctx.save();
+      if (reducedPlayerVfx) {
+        ctx.globalAlpha = 0.44;
+      }
 
       // Target landing ring preview + shadow on floor
       ctx.beginPath();
@@ -279,17 +318,19 @@ export class WeaponVfxRenderer {
       ctx.scale(scale, scale);
 
       // Subtle motion-blur spin arcs around airborne hammer
-      ctx.strokeStyle = 'rgba(254, 240, 138, 0.42)';
-      ctx.lineWidth = 3.2;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.arc(0, 0, 21, hammer.spinRad - 1.4, hammer.spinRad - 0.25);
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(251, 146, 60, 0.34)';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.arc(0, 0, 17, hammer.spinRad + Math.PI - 1.1, hammer.spinRad + Math.PI - 0.2);
-      ctx.stroke();
+      if (!reducedPlayerVfx) {
+        ctx.strokeStyle = 'rgba(254, 240, 138, 0.42)';
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(0, 0, 21, hammer.spinRad - 1.4, hammer.spinRad - 0.25);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(251, 146, 60, 0.34)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 17, hammer.spinRad + Math.PI - 1.1, hammer.spinRad + Math.PI - 0.2);
+        ctx.stroke();
+      }
 
       ctx.rotate(hammer.spinRad);
       if (hammerImg) {
@@ -304,14 +345,19 @@ export class WeaponVfxRenderer {
     }
   }
 
-  drawHammerSlams(ctx: CanvasRenderingContext2D, slams: readonly HammerSlamVisual[]): void {
+  drawHammerSlams(
+    ctx: CanvasRenderingContext2D,
+    slams: readonly HammerSlamVisual[],
+    reducedPlayerVfx = false,
+  ): void {
     const hammerImg = this.h.assets.getReady(getSignatureSpriteUrl('schnitzel_hammer'));
+    const vfxAlphaMult = reducedPlayerVfx ? 0.44 : 1;
     for (const slam of slams) {
       const t = Math.min(1, slam.elapsedSec / slam.durationSec);
       const easeOut = 1 - (1 - t) * (1 - t);
       const outerR = slam.radius * (0.34 + 0.64 * easeOut);
       const innerR = slam.radius * (0.18 + 0.52 * Math.min(1, t * 1.35));
-      const alpha = (1 - t) * (1 - t * 0.3);
+      const alpha = (1 - t) * (1 - t * 0.3) * vfxAlphaMult;
       ctx.save();
       ctx.globalAlpha = alpha;
 
@@ -326,18 +372,21 @@ export class WeaponVfxRenderer {
         ctx.stroke();
       }
 
-      ctx.strokeStyle = 'rgba(255, 251, 235, 0.48)';
-      ctx.lineWidth = Math.max(1, 2.2 * (1 - t * 0.7));
-      for (let k = 0; k < 4; k += 1) {
-        const a0 = (k * Math.PI) / 2 + 0.42;
-        ctx.beginPath();
-        ctx.arc(slam.x, slam.y, innerR, a0, a0 + 0.48 * (1 - t * 0.35));
-        ctx.stroke();
+      if (!reducedPlayerVfx) {
+        ctx.strokeStyle = 'rgba(255, 251, 235, 0.48)';
+        ctx.lineWidth = Math.max(1, 2.2 * (1 - t * 0.7));
+        for (let k = 0; k < 4; k += 1) {
+          const a0 = (k * Math.PI) / 2 + 0.42;
+          ctx.beginPath();
+          ctx.arc(slam.x, slam.y, innerR, a0, a0 + 0.48 * (1 - t * 0.35));
+          ctx.stroke();
+        }
       }
 
-      // Radiating impact debris / light sparks
+      // Radiating impact debris / light sparks (skip half when reducedPlayerVfx is enabled)
       ctx.fillStyle = '#fef9c3';
-      for (let k = 0; k < 8; k += 1) {
+      const debrisStep = reducedPlayerVfx ? 2 : 1;
+      for (let k = 0; k < 8; k += debrisStep) {
         const a = (k * Math.PI) / 4 + 0.2;
         const dist = slam.radius * (0.28 + 0.64 * easeOut);
         const dx = slam.x + Math.cos(a) * dist;
@@ -375,17 +424,20 @@ export class WeaponVfxRenderer {
     ctx: CanvasRenderingContext2D,
     spatulas: readonly OrbitingSpatulaPos[],
     orbitCenter?: { readonly x: number; readonly y: number },
+    reducedPlayerVfx = false,
   ): void {
     if (spatulas.length === 0) return;
     const spatulaImg = this.h.assets.getReady(getSignatureSpriteUrl('spinning_spatulas'));
-    const crowdAlpha = spatulas.length > 3 ? Math.max(0.68, 1 - (spatulas.length - 3) * 0.08) : 1;
+    const baseCrowdAlpha =
+      spatulas.length > 3 ? Math.max(0.68, 1 - (spatulas.length - 3) * 0.08) : 1;
+    const crowdAlpha = baseCrowdAlpha * (reducedPlayerVfx ? 0.44 : 1);
 
     // Curved translucent motion-blur orbit trails trailing behind each spinning spatula
     if (orbitCenter) {
       const orbitR = Math.hypot(spatulas[0]!.x - orbitCenter.x, spatulas[0]!.y - orbitCenter.y);
       if (orbitR > 8) {
         const trailSpan = Math.min(0.62, 1.9 / Math.max(2, spatulas.length));
-        const trailSegs = 4;
+        const trailSegs = reducedPlayerVfx ? 2 : 4;
         ctx.save();
         ctx.lineCap = 'round';
         for (const sp of spatulas) {
@@ -496,11 +548,16 @@ export class WeaponVfxRenderer {
     }
   }
 
-  drawSlashEffects(ctx: CanvasRenderingContext2D, slashes: readonly SlashArcEffect[]): void {
+  drawSlashEffects(
+    ctx: CanvasRenderingContext2D,
+    slashes: readonly SlashArcEffect[],
+    reducedPlayerVfx = false,
+  ): void {
     const crowdAlpha = slashes.length > 3 ? Math.max(0.68, 1 - (slashes.length - 3) * 0.08) : 1;
+    const vfxAlphaMult = reducedPlayerVfx ? 0.42 : 1;
     for (const slash of slashes) {
       const t = Math.min(1, slash.elapsedSec / slash.durationSec);
-      const alpha = (1 - t) * (1 - t * 0.35) * crowdAlpha;
+      const alpha = (1 - t) * (1 - t * 0.35) * crowdAlpha * vfxAlphaMult;
       const weapon = getWeaponDef(slash.weaponId);
       const style = weapon.visual.slashStyle;
       const isRefined = Boolean(slash.isRefined);

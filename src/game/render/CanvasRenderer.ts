@@ -445,20 +445,29 @@ export class CanvasRenderer {
       if (payload.emberCharcoalDrops && payload.emberCharcoalDrops.length > 0) {
         this.entityRenderer.drawEmberCharcoalDrops(ctx, payload.emberCharcoalDrops, elapsedSec);
       }
+      const reducedPlayerVfx = Boolean(payload.reducedPlayerVfx);
       this.entityRenderer.drawScrolls(ctx, payload.scrolls, elapsedSec);
-      this.weaponVfxRenderer.drawHammerSlams(ctx, payload.hammerSlams);
+      this.weaponVfxRenderer.drawHammerSlams(ctx, payload.hammerSlams, reducedPlayerVfx);
 
       // 2.5D Painter's Algorithm Y-depth sort across pillars, chests, monsters, and Chef Knight
       this.entityRenderer.drawDungeonDepthSorted(ctx, payload);
 
-      this.weaponVfxRenderer.drawSlashEffects(ctx, payload.slashEffects);
-      this.weaponVfxRenderer.drawOrbitingSpatulas(ctx, payload.orbitingSpatulas, player);
-      this.weaponVfxRenderer.drawRollingPins(ctx, payload.rollingPins);
+      // Player combat VFX & hit sparks stay strictly BENEATH enemy projectiles & overhead hazards
+      this.weaponVfxRenderer.drawSlashEffects(ctx, payload.slashEffects, reducedPlayerVfx);
+      this.weaponVfxRenderer.drawOrbitingSpatulas(
+        ctx,
+        payload.orbitingSpatulas,
+        player,
+        reducedPlayerVfx,
+      );
+      this.weaponVfxRenderer.drawRollingPins(ctx, payload.rollingPins, reducedPlayerVfx);
       if (payload.thrownHammers && payload.thrownHammers.length > 0) {
-        this.weaponVfxRenderer.drawThrownHammers(ctx, payload.thrownHammers);
+        this.weaponVfxRenderer.drawThrownHammers(ctx, payload.thrownHammers, reducedPlayerVfx);
       }
-      this.weaponVfxRenderer.drawLightningBolts(ctx, payload.lightningBolts);
-      // Keep enemy projectiles & overhead hazards crisp above maxed-out player skill VFX
+      this.weaponVfxRenderer.drawLightningBolts(ctx, payload.lightningBolts, reducedPlayerVfx);
+      this.effects.renderTrailsAndParticles(ctx, reducedPlayerVfx);
+
+      // Keep enemy projectiles & overhead hazards crisp above maxed-out player skill VFX & sparks
       this.weaponVfxRenderer.drawEnemyProjectiles(ctx, payload.enemyProjectiles);
       this.drawOverheadTraps(ctx, payload.traps, elapsedSec);
     }
@@ -529,7 +538,14 @@ export class CanvasRenderer {
     }
 
     this.drawWorldLighting(ctx, payload);
-    this.effects.render(ctx, (url) => this.assets.getReady(url));
+    if (scene !== 'dungeon') {
+      this.effects.renderTrailsAndParticles(ctx, false);
+    }
+    this.effects.renderFloatingTexts(
+      ctx,
+      (url) => this.assets.getReady(url),
+      Boolean(payload.compactDamageNumbers),
+    );
     ctx.restore();
 
     this.drawAtmosphericOverlay(ctx, payload);

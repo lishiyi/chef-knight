@@ -3660,6 +3660,8 @@ export class GameEngine {
       highContrastOverlay:
         this.saveData.settings.highContrastOverlay || isFeatureEnabled('highContrastOverlay'),
       hitFlashEnabled: this.saveData.settings.hitFlashEnabled,
+      reducedPlayerVfx: this.saveData.settings.reducedPlayerVfx,
+      compactDamageNumbers: this.saveData.settings.compactDamageNumbers,
       elapsedSec: this.elapsedSec,
     });
   }

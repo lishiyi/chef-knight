@@ -387,6 +387,42 @@ export const SettingsModal = memo(function SettingsModal({
                   className="h-4 w-4 accent-amber-600"
                 />
               </label>
+
+              <label className="flex cursor-pointer items-start justify-between gap-2.5 rounded-xl border border-[#c8a878] bg-[#fff8e7] px-3 py-2">
+                <span className="min-w-0">
+                  <span className="block font-bold">
+                    {t(locale, 'settings_reduced_player_vfx')}
+                  </span>
+                  <span className="mt-0.5 block text-[10.5px] leading-snug font-medium text-[#6b4226]">
+                    {t(locale, 'settings_reduced_player_vfx_desc')}
+                  </span>
+                </span>
+                <input
+                  type="checkbox"
+                  data-testid="settings-reduced-player-vfx-toggle"
+                  checked={s.reducedPlayerVfx}
+                  onChange={(e) => onUpdateSettings({ reducedPlayerVfx: e.target.checked })}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-amber-600"
+                />
+              </label>
+
+              <label className="flex cursor-pointer items-start justify-between gap-2.5 rounded-xl border border-[#c8a878] bg-[#fff8e7] px-3 py-2">
+                <span className="min-w-0">
+                  <span className="block font-bold">
+                    {t(locale, 'settings_compact_damage_numbers')}
+                  </span>
+                  <span className="mt-0.5 block text-[10.5px] leading-snug font-medium text-[#6b4226]">
+                    {t(locale, 'settings_compact_damage_numbers_desc')}
+                  </span>
+                </span>
+                <input
+                  type="checkbox"
+                  data-testid="settings-compact-damage-numbers-toggle"
+                  checked={s.compactDamageNumbers}
+                  onChange={(e) => onUpdateSettings({ compactDamageNumbers: e.target.checked })}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-amber-600"
+                />
+              </label>
             </div>
           </section>
 

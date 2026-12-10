@@ -131,6 +131,8 @@ export interface SceneRenderPayload {
   readonly interactPromptLabel?: string;
   readonly highContrastOverlay: boolean;
   readonly hitFlashEnabled?: boolean;
+  readonly reducedPlayerVfx?: boolean;
+  readonly compactDamageNumbers?: boolean;
   readonly elapsedSec: number;
 }
 

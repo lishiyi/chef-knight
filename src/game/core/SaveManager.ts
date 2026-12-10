@@ -70,6 +70,8 @@ export interface SaveSettings {
   screenShakeEnabled: boolean;
   hitFlashEnabled: boolean;
   highContrastOverlay: boolean;
+  reducedPlayerVfx: boolean;
+  compactDamageNumbers: boolean;
   graphicsQuality: GraphicsQuality;
   hapticsEnabled: boolean;
   touchLeftHanded: boolean;
@@ -198,6 +200,8 @@ export function createDefaultSettings(): SaveSettings {
     screenShakeEnabled: true,
     hitFlashEnabled: true,
     highContrastOverlay: false,
+    reducedPlayerVfx: false,
+    compactDamageNumbers: false,
     graphicsQuality: 'high',
     hapticsEnabled: true,
     touchLeftHanded: false,
@@ -1262,6 +1266,14 @@ export class SaveManager {
         ...defaults.settings,
         ...rawSettings,
         classicSharedTimer: true,
+        reducedPlayerVfx:
+          typeof rawSettings.reducedPlayerVfx === 'boolean'
+            ? rawSettings.reducedPlayerVfx
+            : defaults.settings.reducedPlayerVfx,
+        compactDamageNumbers:
+          typeof rawSettings.compactDamageNumbers === 'boolean'
+            ? rawSettings.compactDamageNumbers
+            : defaults.settings.compactDamageNumbers,
         masterVolume: clampUnit(rawSettings.masterVolume, defaults.settings.masterVolume),
         sfxVolume: clampUnit(rawSettings.sfxVolume, defaults.settings.sfxVolume),
         bgmVolume: clampUnit(rawSettings.bgmVolume, defaults.settings.bgmVolume),

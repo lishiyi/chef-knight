@@ -48,6 +48,10 @@ export type TranslationKey =
   | 'settings_screen_shake'
   | 'settings_hit_flash'
   | 'settings_high_contrast'
+  | 'settings_reduced_player_vfx'
+  | 'settings_reduced_player_vfx_desc'
+  | 'settings_compact_damage_numbers'
+  | 'settings_compact_damage_numbers_desc'
   | 'settings_compact_cone'
   | 'settings_compact_cone_desc'
   | 'settings_controls'
@@ -212,6 +216,10 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     settings_screen_shake: '屏幕震动',
     settings_hit_flash: '受击闪白与顿帧',
     settings_high_contrast: '高对比度主角与瞄准轮廓',
+    settings_reduced_player_vfx: '精简己方特效',
+    settings_reduced_player_vfx_desc: '降低挥砍与招牌技特效浓度，让敌方弹幕更清晰',
+    settings_compact_damage_numbers: '精简伤害数字',
+    settings_compact_damage_numbers_desc: '缩小并精简普通打怪飘字，保留暴击与自身受击提示',
     settings_compact_cone: '精准扇形上限（210°）',
     settings_compact_cone_desc: '超出 210° 的攻击角度将转化为额外伤害与射程',
     settings_controls: '操控与辅助',
@@ -381,6 +389,12 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     settings_screen_shake: 'Screen Shake',
     settings_hit_flash: 'Hit Flash & Hit-Stop',
     settings_high_contrast: 'High-Contrast Chef & Aim Cone',
+    settings_reduced_player_vfx: 'Reduced Player VFX',
+    settings_reduced_player_vfx_desc:
+      'Dim slash & signature skill VFX so enemy projectiles stand out',
+    settings_compact_damage_numbers: 'Compact Damage Numbers',
+    settings_compact_damage_numbers_desc:
+      'Shrink & cap regular hit numbers while keeping crits and player hits',
     settings_compact_cone: 'Compact Cone Cap (210°)',
     settings_compact_cone_desc: 'Converts arc degrees above 210° into bonus damage & reach',
     settings_controls: 'Controls & Assist',

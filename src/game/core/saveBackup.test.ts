@@ -257,4 +257,61 @@ describe('SaveManager rolling backup & export/import', () => {
     expect(sanitized.preferredDifficulty).toBeNull();
     expect(sanitized.spicyClearedBiomes).toEqual(['fungal_foyer']);
   });
+
+  it('defaults reducedPlayerVfx and compactDamageNumbers to false on legacy saves and persists toggles across round-trips', () => {
+    const { store, storage } = createMemoryStorage();
+    const mgr = new SaveManager('ck_vfx_settings', storage);
+
+    // Legacy save lacking both fields
+    const legacy = createDefaultSaveData();
+    const {
+      reducedPlayerVfx: _omitVfx,
+      compactDamageNumbers: _omitDmg,
+      ...legacySettings
+    } = legacy.settings;
+    store.set(
+      'ck_vfx_settings',
+      JSON.stringify({
+        ...legacy,
+        settings: legacySettings,
+      }),
+    );
+
+    const migrated = mgr.load();
+    expect(migrated.settings.reducedPlayerVfx).toBe(false);
+    expect(migrated.settings.compactDamageNumbers).toBe(false);
+
+    // Toggle both to true and verify save/load + export/import persistence
+    migrated.settings.reducedPlayerVfx = true;
+    migrated.settings.compactDamageNumbers = true;
+    expect(mgr.save(migrated)).toBe(true);
+
+    const reloaded = mgr.load();
+    expect(reloaded.settings.reducedPlayerVfx).toBe(true);
+    expect(reloaded.settings.compactDamageNumbers).toBe(true);
+
+    const exported = mgr.exportSaveString();
+    const target = createMemoryStorage();
+    const targetMgr = new SaveManager('ck_vfx_target', target.storage);
+    expect(targetMgr.importSaveString(exported)).toEqual({ ok: true });
+    const imported = targetMgr.load();
+    expect(imported.settings.reducedPlayerVfx).toBe(true);
+    expect(imported.settings.compactDamageNumbers).toBe(true);
+
+    // Invalid non-boolean values fall back to false
+    target.store.set(
+      'ck_vfx_target',
+      JSON.stringify({
+        ...createDefaultSaveData(),
+        settings: {
+          ...createDefaultSaveData().settings,
+          reducedPlayerVfx: 'yes',
+          compactDamageNumbers: 1,
+        },
+      }),
+    );
+    const sanitized = targetMgr.load();
+    expect(sanitized.settings.reducedPlayerVfx).toBe(false);
+    expect(sanitized.settings.compactDamageNumbers).toBe(false);
+  });
 });

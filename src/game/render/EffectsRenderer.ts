@@ -23,6 +23,7 @@ export interface FloatingTextEffect {
   isCrit: boolean;
   isPlayerDamage: boolean;
   scale: number;
+  spawnSeq: number;
   targetKey?: string;
   numericValue?: number;
   prefix?: string;
@@ -70,8 +71,14 @@ export interface GroundDecalEffect {
   durationSec: number;
 }
 
+export interface EffectsRenderOptions {
+  readonly reducedPlayerVfx?: boolean;
+  readonly compactDamageNumbers?: boolean;
+}
+
 const MAX_FLOATING_TEXTS = 64;
 const MAX_SLASH_TRAILS = 16;
+const COMPACT_NORMAL_DAMAGE_CAP = 8;
 
 const QUALITY_CAPS: Record<
   GraphicsQuality,
@@ -82,15 +89,37 @@ const QUALITY_CAPS: Record<
   low: { particles: 72, decals: 0, additive: false, countScale: 0.45 },
 };
 
+function isPureUnsignedIntegerText(text: string): boolean {
+  const len = text.length;
+  if (len === 0) return false;
+  for (let i = 0; i < len; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code < 48 || code > 57) return false;
+  }
+  return true;
+}
+
+function isCompactableNormalDamageText(item: FloatingTextEffect): boolean {
+  return (
+    !item.isPlayerDamage && !item.isCrit && !item.iconUrl && isPureUnsignedIntegerText(item.text)
+  );
+}
+
+function isProtectedPlayerAlertParticle(p: ParticleEffect): boolean {
+  return p.shape === 'ring' && (p.color === '#38bdf8' || p.color === '#ff3b5c');
+}
+
 export class EffectsRenderer {
   private readonly floatingTexts: FloatingTextEffect[] = [];
   private readonly particles: ParticleEffect[] = [];
   private readonly slashTrails: SlashTrailEffect[] = [];
   private readonly decals: GroundDecalEffect[] = [];
+  private readonly compactTopSeqs = new Float64Array(COMPACT_NORMAL_DAMAGE_CAP);
   private quality: GraphicsQuality = 'high';
   private textOverwriteCursor = 0;
   private particleOverwriteCursor = 0;
   private decalOverwriteCursor = 0;
+  private nextFloatingTextSeq = 1;
 
   setQuality(quality: GraphicsQuality): void {
     this.quality = quality;
@@ -154,12 +183,14 @@ export class EffectsRenderer {
           existing.elapsedSec = 0;
           existing.remainingSec = Math.max(existing.remainingSec, durationSec);
           existing.durationSec = Math.max(existing.durationSec, durationSec);
+          existing.spawnSeq = this.nextFloatingTextSeq++;
           return;
         }
       }
     }
 
     const initialVy = isPlayerDamage ? -58 : isCrit ? -54 : -42;
+    const seq = this.nextFloatingTextSeq++;
 
     if (this.floatingTexts.length >= MAX_FLOATING_TEXTS) {
       const slot = this.floatingTexts[this.textOverwriteCursor % MAX_FLOATING_TEXTS]!;
@@ -175,6 +206,7 @@ export class EffectsRenderer {
       slot.isCrit = isCrit;
       slot.isPlayerDamage = isPlayerDamage;
       slot.scale = scale;
+      slot.spawnSeq = seq;
       slot.targetKey = options.targetKey;
       slot.numericValue = options.numericValue;
       slot.prefix = options.prefix;
@@ -194,6 +226,7 @@ export class EffectsRenderer {
       isCrit,
       isPlayerDamage,
       scale,
+      spawnSeq: seq,
       targetKey: options.targetKey,
       numericValue: options.numericValue,
       prefix: options.prefix,
@@ -535,10 +568,21 @@ export class EffectsRenderer {
   render(
     ctx: CanvasRenderingContext2D,
     resolveSprite?: (url: string) => CanvasImageSource | null,
+    options?: EffectsRenderOptions,
   ): void {
+    this.renderTrailsAndParticles(ctx, Boolean(options?.reducedPlayerVfx));
+    this.renderFloatingTexts(ctx, resolveSprite, Boolean(options?.compactDamageNumbers));
+  }
+
+  /**
+   * Renders weapon slash trails & combat particles (called beneath enemy projectiles/overhead traps
+   * in dungeon runs so player hit sparks & trails never occlude lethal red bullets).
+   */
+  renderTrailsAndParticles(ctx: CanvasRenderingContext2D, reducedPlayerVfx = false): void {
     // 1) Weapon-matched sweeping slash trails (corridor streaks / 360° ember ring / colored cone crescent)
     if (this.slashTrails.length > 0) {
       const useAdditive = QUALITY_CAPS[this.quality].additive;
+      const trailAlphaMult = reducedPlayerVfx ? 0.42 : 1;
       ctx.save();
       if (useAdditive) {
         ctx.globalCompositeOperation = 'lighter';
@@ -559,7 +603,7 @@ export class EffectsRenderer {
           ctx.rotate(t.aimAngleRad);
 
           // Center glowing spear streak
-          ctx.globalAlpha = ratio * (t.isCrit ? 0.62 : 0.44);
+          ctx.globalAlpha = ratio * (t.isCrit ? 0.62 : 0.44) * trailAlphaMult;
           ctx.strokeStyle = t.color;
           ctx.lineWidth = (t.isCrit ? 8.5 : 6) * ratio;
           ctx.beginPath();
@@ -568,7 +612,7 @@ export class EffectsRenderer {
           ctx.stroke();
 
           // Flanking velocity streaks along corridor edges
-          ctx.globalAlpha = ratio * 0.34;
+          ctx.globalAlpha = ratio * 0.34 * trailAlphaMult;
           ctx.lineWidth = (t.isCrit ? 3.4 : 2.2) * ratio;
           ctx.beginPath();
           ctx.moveTo(tailX + 10, -halfW * 0.56);
@@ -583,7 +627,7 @@ export class EffectsRenderer {
 
         if (t.shape === 'circle') {
           // 360° full ember ring shimmer in weapon color (never a partial white fan!)
-          ctx.globalAlpha = ratio * (t.isCrit ? 0.52 : 0.36);
+          ctx.globalAlpha = ratio * (t.isCrit ? 0.52 : 0.36) * trailAlphaMult;
           ctx.strokeStyle = t.color;
           ctx.lineWidth = (t.isCrit ? 12 : 8.5) * ratio;
           ctx.beginPath();
@@ -597,7 +641,7 @@ export class EffectsRenderer {
         const startA = t.aimAngleRad - halfArc;
         const endA = t.aimAngleRad + halfArc;
 
-        ctx.globalAlpha = ratio * (t.isCrit ? 0.48 : 0.32);
+        ctx.globalAlpha = ratio * (t.isCrit ? 0.48 : 0.32) * trailAlphaMult;
         ctx.strokeStyle = t.color;
         ctx.lineWidth = (t.isCrit ? 13 : 9.5) * ratio;
         ctx.beginPath();
@@ -605,7 +649,7 @@ export class EffectsRenderer {
         ctx.stroke();
 
         // Delicate inner sheen matching weapon color (only bright cream on starter spatula)
-        ctx.globalAlpha = ratio * 0.38;
+        ctx.globalAlpha = ratio * 0.38 * trailAlphaMult;
         ctx.strokeStyle = t.color;
         ctx.lineWidth = (t.isCrit ? 4.2 : 2.8) * ratio;
         ctx.beginPath();
@@ -626,12 +670,17 @@ export class EffectsRenderer {
           if (p.additive !== isAdditivePass) {
             continue;
           }
+          const protectedAlert = isProtectedPlayerAlertParticle(p);
+          if (reducedPlayerVfx && !protectedAlert && p.shape !== 'ring' && (i & 1) === 1) {
+            continue;
+          }
+          const alphaMult = reducedPlayerVfx && !protectedAlert ? 0.44 : 1;
           const ratio = Math.max(0, Math.min(1, p.remainingSec / p.durationSec));
           const progress = 1 - ratio;
 
           if (p.shape === 'ring') {
             const curR = Math.max(4, p.size * (0.28 + 0.72 * Math.sqrt(progress)));
-            ctx.globalAlpha = ratio * 0.75;
+            ctx.globalAlpha = ratio * 0.75 * alphaMult;
             ctx.strokeStyle = p.color;
             ctx.lineWidth = Math.max(1.5, 5.5 * ratio);
             ctx.beginPath();
@@ -645,11 +694,11 @@ export class EffectsRenderer {
             ctx.save();
             ctx.translate(p.x, p.y);
             ctx.rotate(velAngle);
-            ctx.globalAlpha = ratio * 0.95;
+            ctx.globalAlpha = ratio * 0.95 * alphaMult;
             ctx.fillStyle = p.color;
             ctx.fillRect(-len * 0.6, -thick * 0.5, len * 1.2, thick);
             ctx.fillStyle = '#ffffff';
-            ctx.globalAlpha = ratio * 0.75;
+            ctx.globalAlpha = ratio * 0.75 * alphaMult;
             ctx.fillRect(-len * 0.3, -thick * 0.26, len * 0.7, thick * 0.52);
             ctx.restore();
           } else if (p.shape === 'crumb' || p.shape === 'confetti') {
@@ -657,7 +706,7 @@ export class EffectsRenderer {
             ctx.save();
             ctx.translate(p.x, p.y);
             ctx.rotate(p.angle);
-            ctx.globalAlpha = Math.min(1, ratio * 1.35);
+            ctx.globalAlpha = Math.min(1, ratio * 1.35) * alphaMult;
             ctx.fillStyle = p.color;
             if (p.shape === 'confetti') {
               ctx.fillRect(-r, -r * 0.45, r * 2, r * 0.9);
@@ -672,13 +721,13 @@ export class EffectsRenderer {
           } else if (p.shape === 'steam') {
             // Soft expanding steam / footstep puff
             const r = Math.max(1.5, p.size * (0.75 + progress * 0.85));
-            ctx.globalAlpha = ratio * 0.48;
+            ctx.globalAlpha = ratio * 0.48 * alphaMult;
             ctx.fillStyle = p.color;
             ctx.beginPath();
             ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
             ctx.fill();
           } else {
-            ctx.globalAlpha = ratio * 0.9;
+            ctx.globalAlpha = ratio * 0.9 * alphaMult;
             ctx.fillStyle = p.color;
             ctx.beginPath();
             ctx.arc(p.x, p.y, Math.max(1, p.size * ratio), 0, Math.PI * 2);
@@ -688,19 +737,68 @@ export class EffectsRenderer {
       }
       ctx.restore();
     }
+  }
 
+  /**
+   * Renders world-space floating combat & loot numbers.
+   * When compactDamageNumbers is enabled, player damage, shield blocks, heals, notices, and crits
+   * remain 100% intact while normal non-crit hit numbers are shrunk, dimmed, faded faster, and
+   * capped to the newest 8 on screen (zero per-frame allocations).
+   */
+  renderFloatingTexts(
+    ctx: CanvasRenderingContext2D,
+    resolveSprite?: (url: string) => CanvasImageSource | null,
+    compactDamageNumbers = false,
+  ): void {
     // 3) Juicy floating combat & loot numbers (pop-in bounce + crit hierarchy)
     if (this.floatingTexts.length === 0) {
       return;
     }
+
+    let minAllowedCompactSeq = -1;
+    if (compactDamageNumbers) {
+      let compactCount = 0;
+      const top = this.compactTopSeqs;
+      for (let k = 0; k < COMPACT_NORMAL_DAMAGE_CAP; k += 1) {
+        top[k] = -1;
+      }
+      for (let i = 0; i < this.floatingTexts.length; i += 1) {
+        const item = this.floatingTexts[i]!;
+        if (!isCompactableNormalDamageText(item)) continue;
+        compactCount += 1;
+        const seq = item.spawnSeq;
+        if (seq > top[COMPACT_NORMAL_DAMAGE_CAP - 1]!) {
+          let pos = COMPACT_NORMAL_DAMAGE_CAP - 1;
+          while (pos > 0 && seq > top[pos - 1]!) {
+            top[pos] = top[pos - 1]!;
+            pos -= 1;
+          }
+          top[pos] = seq;
+        }
+      }
+      if (compactCount > COMPACT_NORMAL_DAMAGE_CAP) {
+        minAllowedCompactSeq = top[COMPACT_NORMAL_DAMAGE_CAP - 1]!;
+      }
+    }
+
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
     for (let i = 0; i < this.floatingTexts.length; i += 1) {
       const item = this.floatingTexts[i]!;
+      const isCompact = compactDamageNumbers && isCompactableNormalDamageText(item);
+      if (isCompact && minAllowedCompactSeq >= 0 && item.spawnSeq < minAllowedCompactSeq) {
+        continue;
+      }
       const ratio = Math.max(0, Math.min(1, item.remainingSec / item.durationSec));
-      const alpha = ratio < 0.35 ? ratio / 0.35 : 1;
+      let alpha: number;
+      if (isCompact) {
+        const fadeT = ratio < 0.55 ? ratio / 0.55 : 1;
+        alpha = fadeT * fadeT * 0.62;
+      } else {
+        alpha = ratio < 0.35 ? ratio / 0.35 : 1;
+      }
 
       // Elastic pop-in bounce during the first 150ms
       const popT = Math.min(1, item.elapsedSec / 0.15);
@@ -709,7 +807,7 @@ export class EffectsRenderer {
         popT < 0.55
           ? 0.72 + (popT / 0.55) * popPeak
           : 0.72 + popPeak - ((popT - 0.55) / 0.45) * (0.72 + popPeak - 1);
-      const finalScale = item.scale * popScale;
+      const finalScale = item.scale * popScale * (isCompact ? 0.78 : 1);
 
       ctx.save();
       ctx.translate(item.x, item.y);
@@ -758,6 +856,7 @@ export class EffectsRenderer {
     this.textOverwriteCursor = 0;
     this.particleOverwriteCursor = 0;
     this.decalOverwriteCursor = 0;
+    this.nextFloatingTextSeq = 1;
   }
 
   get activeCount(): number {
