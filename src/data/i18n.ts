@@ -734,6 +734,11 @@ export type TranslationKey =
   | 'rl_shop_next_wave_btn'
   | 'rl_shop_finish_run_btn'
   | 'rl_shop_owned_items_label'
+  | 'rl_shop_owned_items_title'
+  | 'rl_shop_owned_items_empty'
+  | 'rl_shop_item_detail_per_stack'
+  | 'rl_shop_item_detail_total'
+  | 'rl_shop_wmod_badge'
   | 'rl_stat_max_hp'
   | 'rl_stat_hp_regen'
   | 'rl_stat_armor'
@@ -1520,6 +1525,11 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_shop_next_wave_btn: '进入下一波（{stage}-{floor}）',
     rl_shop_finish_run_btn: '完成灶火试炼结算',
     rl_shop_owned_items_label: '已购道具',
+    rl_shop_owned_items_title: '已购道具（{count}）',
+    rl_shop_owned_items_empty: '暂未购买道具',
+    rl_shop_item_detail_per_stack: '单件属性',
+    rl_shop_item_detail_total: '当前总计（×{stacks}）',
+    rl_shop_wmod_badge: '改造 {count}',
     rl_stat_max_hp: '最大生命',
     rl_stat_hp_regen: '生命回复',
     rl_stat_armor: '护甲',
@@ -2368,6 +2378,11 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_shop_next_wave_btn: 'Start Next Wave ({stage}-{floor})',
     rl_shop_finish_run_btn: 'Finish Hearth Trial',
     rl_shop_owned_items_label: 'Owned Items',
+    rl_shop_owned_items_title: 'Owned Items ({count})',
+    rl_shop_owned_items_empty: 'No items yet',
+    rl_shop_item_detail_per_stack: 'Per Stack',
+    rl_shop_item_detail_total: 'Total Bonus (×{stacks})',
+    rl_shop_wmod_badge: 'Mods {count}',
     rl_stat_max_hp: 'Max HP',
     rl_stat_hp_regen: 'HP Regen',
     rl_stat_armor: 'Armor',

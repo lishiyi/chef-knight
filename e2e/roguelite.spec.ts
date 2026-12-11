@@ -159,22 +159,28 @@ test.describe('Roguelite Mode ("Hearth Trial" / 灶火试炼) End-to-End Flow', 
       'false',
     );
 
-    // 2b) Buy at least 1 shop item
-    let boughtItem = false;
-    for (let attempt = 0; attempt < 6 && !boughtItem; attempt += 1) {
+    // 2b) Buy at least 1 shop item and verify it appears as a clickable icon in owned-items tray
+    let boughtItemId = '';
+    for (let attempt = 0; attempt < 6 && !boughtItemId; attempt += 1) {
       const offers = await readShopOffers(page);
       const itemOffer = offers.find((o) => o.offerType === 'item' && !o.purchased);
       if (itemOffer) {
+        boughtItemId = itemOffer.refId;
         await page.getByTestId(`roguelite-shop-buy-${itemOffer.slotIndex}`).click();
         await expect(
           page.getByTestId(`roguelite-shop-offer-${itemOffer.slotIndex}`),
         ).toHaveAttribute('data-purchased', 'true');
-        boughtItem = true;
       } else {
         await page.getByTestId('roguelite-shop-reroll-btn').click();
       }
     }
-    expect(boughtItem).toBe(true);
+    expect(boughtItemId).not.toBe('');
+    const ownedItemBtn = page.getByTestId(`roguelite-owned-item-${boughtItemId}`);
+    await expect(ownedItemBtn).toBeVisible();
+    await ownedItemBtn.click();
+    await expect(page.getByTestId('roguelite-owned-item-detail')).toBeVisible();
+    await page.getByTestId('roguelite-owned-item-detail-close').click();
+    await expect(page.getByTestId('roguelite-owned-item-detail')).toBeHidden();
 
     // 2c) Buy 2 identical Tier 1 off-hand modules and verify auto-merge to Tier 2 (T2)
     let targetModuleId = '';
@@ -324,8 +330,9 @@ test.describe('Roguelite Mode ("Hearth Trial" / 灶火试炼) End-to-End Flow', 
     expect(boxesOverlap(vitalsBox, loadoutBox)).toBe(false);
     expect(boxesOverlap(waveBox, loadoutBox)).toBe(false);
 
-    // Finish wave 1-1 via Debug -> verify Special Shop fits cleanly inside 844x390
+    // Finish wave 1-1 via Debug (with extra gold) -> verify Special Shop fits cleanly inside 844x390
     await openDebugPanel(page);
+    await page.getByTestId('debug-rl-add-gold').click();
     await page.getByTestId('debug-rl-finish-wave').click();
     await closeDebugPanel(page);
 
@@ -362,6 +369,16 @@ test.describe('Roguelite Mode ("Hearth Trial" / 灶火试炼) End-to-End Flow', 
       'stats panel should sit to the right of shop shelf',
     ).toBeGreaterThanOrEqual(mainPaneBox.x + mainPaneBox.width - 2);
 
+    // Next Wave CTA docks in bottom-right under stats panel so left main pane extends to bottom
+    expect(
+      nextWaveBtnBox.x,
+      'next-wave CTA should sit in bottom-right stats column',
+    ).toBeGreaterThanOrEqual(mainPaneBox.x + mainPaneBox.width - 2);
+    expect(
+      mainPaneBox.y + mainPaneBox.height,
+      'main pane should extend down beside the bottom-right next-wave CTA',
+    ).toBeGreaterThanOrEqual(nextWaveBtnBox.y);
+
     // All 4 shop offer buy buttons must be fully visible above the fold inside the main pane
     for (let slot = 0; slot < 4; slot += 1) {
       const buyBtnBox = await page.getByTestId(`roguelite-shop-buy-${slot}`).boundingBox();
@@ -377,6 +394,46 @@ test.describe('Roguelite Mode ("Hearth Trial" / 灶火试炼) End-to-End Flow', 
         `roguelite-shop-buy-${slot} must not be clipped below main pane`,
       ).toBeLessThanOrEqual(mainPaneBox.y + mainPaneBox.height + 2);
     }
+
+    // Modules and Owned Items share the lower main area side-by-side without overlapping
+    const modulesBox = await page.getByTestId('roguelite-shop-modules').boundingBox();
+    const ownedItemsBox = await page.getByTestId('roguelite-shop-owned-items').boundingBox();
+    expect(modulesBox, 'roguelite-shop-modules boundingBox must exist').not.toBeNull();
+    expect(ownedItemsBox, 'roguelite-shop-owned-items boundingBox must exist').not.toBeNull();
+    expect(boxesOverlap(modulesBox!, ownedItemsBox!)).toBe(false);
+    expect(boxesOverlap(ownedItemsBox!, statsPanelBox)).toBe(false);
+    expect(
+      ownedItemsBox!.x,
+      'owned items panel should sit to the right of modules panel in compact landscape',
+    ).toBeGreaterThanOrEqual(modulesBox!.x + modulesBox!.width - 2);
+
+    // Buy an item on mobile landscape -> verify its square icon appears & opens detail overlay inside viewport
+    let boughtMobileItemId = '';
+    for (let attempt = 0; attempt < 6 && !boughtMobileItemId; attempt += 1) {
+      const offers = await readShopOffers(page);
+      const itemOffer = offers.find((o) => o.offerType === 'item' && !o.purchased);
+      if (itemOffer) {
+        boughtMobileItemId = itemOffer.refId;
+        await page.getByTestId(`roguelite-shop-buy-${itemOffer.slotIndex}`).click();
+      } else {
+        await page.getByTestId('roguelite-shop-reroll-btn').click();
+      }
+    }
+    expect(boughtMobileItemId).not.toBe('');
+    const mobileOwnedBtn = page.getByTestId(`roguelite-owned-item-${boughtMobileItemId}`);
+    await expect(mobileOwnedBtn).toBeVisible();
+    await mobileOwnedBtn.click();
+    const detailCard = page.getByTestId('roguelite-owned-item-detail');
+    await expect(detailCard).toBeVisible();
+    const detailBox = await detailCard.boundingBox();
+    assertBoxWithinViewport(
+      detailBox,
+      viewportWidth,
+      viewportHeight,
+      'roguelite-owned-item-detail',
+    );
+    await page.getByTestId('roguelite-owned-item-detail-close').click();
+    await expect(detailCard).toBeHidden();
 
     const shopOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,

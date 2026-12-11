@@ -16,15 +16,22 @@ import {
 } from '@/data/roguelite';
 import type { RogueliteComputedStats } from '@/game/roguelite/rogueliteStats';
 import {
+  BossHornIcon,
   CasualLeafIcon,
   CrossedBladesIcon,
+  CrownEliteIcon,
   FlameBladesIcon,
+  GreenGemIcon,
   HandShieldIcon,
   HarvestBasketIcon,
   HearthFlameIcon,
   LightningBoltIcon,
+  LinkChainIcon,
+  MapScrollIcon,
   RoomCurioIcon,
+  RoomPortalIcon,
   RoomSanctuaryIcon,
+  RoomTreasureIcon,
   SpiceChiliIcon,
   SynergyStarIcon,
   TempoHourglassIcon,
@@ -204,14 +211,84 @@ export function RogueliteModuleIcon({
   return <SynergyStarIcon className={className} />;
 }
 
-/** Hand-drawn / sprite icon for a roguelite shop item by category (zero system emojis). */
+/** Scales every numeric field in a RogueliteStatDelta by stack count (for stacked item totals). */
+export function scaleStatDelta(delta: RogueliteStatDelta, stacks: number): RogueliteStatDelta {
+  if (stacks <= 1) return delta;
+  const scaled: Record<string, number> = {};
+  for (const [k, v] of Object.entries(delta)) {
+    if (typeof v === 'number' && Number.isFinite(v) && v !== 0) {
+      scaled[k] = v * stacks;
+    }
+  }
+  return scaled as RogueliteStatDelta;
+}
+
+/** Hand-drawn / sprite icon for a roguelite shop item by itemId (with category fallback, zero system emojis). */
 export function RogueliteShopItemIcon({
   category,
+  itemId,
   className = 'h-7 w-7',
 }: {
   readonly category: RogueliteShopItemCategory;
+  readonly itemId?: string;
   readonly className?: string;
 }) {
+  switch (itemId) {
+    // Offense
+    case 'rl_item_cast_iron_skillet':
+      return <HearthFlameIcon className={className} />;
+    case 'rl_item_pepper_grinder':
+      return <LightningBoltIcon className={className} />;
+    case 'rl_item_cleaver_whetstone':
+      return <CrossedBladesIcon className={className} />;
+    case 'rl_item_blazing_chili_oil':
+      return <SpiceChiliIcon className={className} />;
+    case 'rl_item_sous_chef_whistle':
+      return <BossHornIcon className={className} />;
+    // Survival
+    case 'rl_item_thick_chef_apron':
+      return <HandShieldIcon className={className} />;
+    case 'rl_item_simmering_bone_broth':
+      return <RoomSanctuaryIcon className={className} />;
+    case 'rl_item_greased_kitchen_clogs':
+      return <CasualLeafIcon className={className} />;
+    case 'rl_item_vampiric_truffle_sauce':
+      return <RoomCurioIcon className={className} />;
+    case 'rl_item_emergency_souffle':
+      return (
+        <img
+          src={CORE_SPRITES.heart}
+          alt=""
+          draggable={false}
+          className={`${className} object-contain`}
+        />
+      );
+    // Economy
+    case 'rl_item_golden_tip_jar':
+      return <TrophyCupIcon className={className} />;
+    case 'rl_item_wholesale_voucher':
+      return <MapScrollIcon className={className} />;
+    case 'rl_item_magnet_soup_ladle':
+      return <HarvestBasketIcon className={className} />;
+    case 'rl_item_leftover_bounty_box':
+      return <RoomTreasureIcon className={className} />;
+    case 'rl_item_vip_tasting_pass':
+      return <CrownEliteIcon className={className} />;
+    // Counter
+    case 'rl_item_honey_slow_glaze':
+      return <TempoHourglassIcon className={className} />;
+    case 'rl_item_asbestos_oven_mitts':
+      return <GreenGemIcon className={className} />;
+    case 'rl_item_parry_wok_lid':
+      return <FlameBladesIcon className={className} />;
+    case 'rl_item_pressure_relief_valve':
+      return <RoomPortalIcon className={className} />;
+    case 'rl_item_starlight_seasoning_rack':
+      return <SynergyStarIcon className={className} />;
+    default:
+      break;
+  }
+
   switch (category) {
     case 'offense':
       return <FlameBladesIcon className={className} />;
@@ -220,7 +297,7 @@ export function RogueliteShopItemIcon({
     case 'economy':
       return <HarvestBasketIcon className={className} />;
     case 'counter':
-      return <RoomCurioIcon className={className} />;
+      return <LinkChainIcon className={className} />;
   }
 }
 
