@@ -608,7 +608,6 @@ export class CanvasRenderer {
       }
       const reducedPlayerVfx = Boolean(payload.reducedPlayerVfx);
       this.entityRenderer.drawScrolls(ctx, payload.scrolls, elapsedSec);
-      this.weaponVfxRenderer.drawHammerSlams(ctx, payload.hammerSlams, reducedPlayerVfx);
 
       // 2.5D Painter's Algorithm Y-depth sort across pillars, chests, monsters, and Chef Knight
       this.entityRenderer.drawDungeonDepthSorted(ctx, payload);
@@ -622,6 +621,7 @@ export class CanvasRenderer {
         reducedPlayerVfx,
       );
       this.weaponVfxRenderer.drawRollingPins(ctx, payload.rollingPins, reducedPlayerVfx);
+      this.weaponVfxRenderer.drawHammerSlams(ctx, payload.hammerSlams, reducedPlayerVfx);
       if (payload.thrownHammers && payload.thrownHammers.length > 0) {
         this.weaponVfxRenderer.drawThrownHammers(ctx, payload.thrownHammers, reducedPlayerVfx);
       }

@@ -283,20 +283,20 @@ export class WeaponVfxRenderer {
       const t = Math.min(1, hammer.elapsedSec / Math.max(0.05, hammer.flightDurationSec));
       ctx.save();
       if (reducedPlayerVfx) {
-        ctx.globalAlpha = 0.44;
+        ctx.globalAlpha = 0.68;
       }
 
       // Target landing ring preview + shadow on floor
       ctx.beginPath();
-      ctx.ellipse(hammer.x, hammer.y + 4, 14 + t * 8, 7 + t * 4, 0, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(20, 12, 8, 0.42)';
+      ctx.ellipse(hammer.x, hammer.y + 4, 15 + t * 9, 7.5 + t * 4.5, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(20, 12, 8, 0.56)';
       ctx.fill();
 
       // Friendly inward-converging sky-white lock-on corner arcs (never an enemy danger circle)
       const ringR = hammer.radius * (0.48 - 0.16 * t);
-      const arcSpan = 0.42;
-      ctx.strokeStyle = `rgba(186, 230, 253, ${(0.24 + 0.32 * t).toFixed(3)})`;
-      ctx.lineWidth = 1.9;
+      const arcSpan = 0.48;
+      ctx.strokeStyle = `rgba(186, 230, 253, ${(0.52 + 0.4 * t).toFixed(3)})`;
+      ctx.lineWidth = 2.8;
       ctx.lineCap = 'round';
       for (let q = 0; q < 4; q += 1) {
         const baseA = (q * Math.PI) / 2 + Math.PI / 4;
@@ -314,31 +314,37 @@ export class WeaponVfxRenderer {
       // Spinning airborne hammer lifted by parabolic arcHeight
       const drawY = hammer.y - hammer.arcHeight;
       ctx.translate(hammer.x, drawY);
-      const scale = 1 + (hammer.arcHeight / 96) * 0.35;
+      const scale = 1 + (hammer.arcHeight / 108) * 0.35;
       ctx.scale(scale, scale);
 
-      // Subtle motion-blur spin arcs around airborne hammer
+      // Subtle bright backing glow so the airborne hammer stands out over dark floors and crowds
+      ctx.beginPath();
+      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.36)';
+      ctx.fill();
+
+      // Motion-blur spin arcs around airborne hammer
       if (!reducedPlayerVfx) {
-        ctx.strokeStyle = 'rgba(254, 240, 138, 0.42)';
-        ctx.lineWidth = 3.2;
+        ctx.strokeStyle = 'rgba(254, 240, 138, 0.82)';
+        ctx.lineWidth = 4.4;
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.arc(0, 0, 21, hammer.spinRad - 1.4, hammer.spinRad - 0.25);
+        ctx.arc(0, 0, 23, hammer.spinRad - 1.45, hammer.spinRad - 0.2);
         ctx.stroke();
-        ctx.strokeStyle = 'rgba(251, 146, 60, 0.34)';
-        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = 'rgba(251, 146, 60, 0.68)';
+        ctx.lineWidth = 3.0;
         ctx.beginPath();
-        ctx.arc(0, 0, 17, hammer.spinRad + Math.PI - 1.1, hammer.spinRad + Math.PI - 0.2);
+        ctx.arc(0, 0, 19, hammer.spinRad + Math.PI - 1.15, hammer.spinRad + Math.PI - 0.15);
         ctx.stroke();
       }
 
       ctx.rotate(hammer.spinRad);
       if (hammerImg) {
-        ctx.drawImage(hammerImg, -22, -22, 44, 44);
+        ctx.drawImage(hammerImg, -24, -24, 48, 48);
       } else {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = '28px system-ui, sans-serif';
+        ctx.font = '30px system-ui, sans-serif';
         ctx.fillText('🔨', 0, 0);
       }
       ctx.restore();
@@ -351,34 +357,36 @@ export class WeaponVfxRenderer {
     reducedPlayerVfx = false,
   ): void {
     const hammerImg = this.h.assets.getReady(getSignatureSpriteUrl('schnitzel_hammer'));
-    const vfxAlphaMult = reducedPlayerVfx ? 0.44 : 1;
+    const vfxAlphaMult = reducedPlayerVfx ? 0.68 : 1;
     for (const slam of slams) {
       const t = Math.min(1, slam.elapsedSec / slam.durationSec);
       const easeOut = 1 - (1 - t) * (1 - t);
       const outerR = slam.radius * (0.34 + 0.64 * easeOut);
       const innerR = slam.radius * (0.18 + 0.52 * Math.min(1, t * 1.35));
-      const alpha = (1 - t) * (1 - t * 0.3) * vfxAlphaMult;
+      // Hold full opacity early in the impact, then fade smoothly so the slam reads clearly
+      const shockwaveAlpha = (t < 0.25 ? 1 : Math.pow(1 - (t - 0.25) / 0.75, 1.15)) * vfxAlphaMult;
+      const hammerAlpha = (t < 0.45 ? 1 : Math.pow(1 - (t - 0.45) / 0.55, 1.1)) * vfxAlphaMult;
       ctx.save();
-      ctx.globalAlpha = alpha;
+      ctx.globalAlpha = shockwaveAlpha;
 
       // Friendly broken platinum/sky-white shockwave dust arcs (no closed orange/yellow threat ring)
       ctx.lineCap = 'round';
-      ctx.strokeStyle = 'rgba(224, 242, 254, 0.72)';
-      ctx.lineWidth = Math.max(1.2, 3.4 * (1 - t * 0.65));
+      ctx.strokeStyle = 'rgba(224, 242, 254, 0.94)';
+      ctx.lineWidth = Math.max(1.8, 4.6 * (1 - t * 0.55));
       for (let k = 0; k < 6; k += 1) {
         const a0 = (k * Math.PI) / 3 + 0.14;
         ctx.beginPath();
-        ctx.arc(slam.x, slam.y, outerR, a0, a0 + 0.52 * (1 - t * 0.35));
+        ctx.arc(slam.x, slam.y, outerR, a0, a0 + 0.56 * (1 - t * 0.3));
         ctx.stroke();
       }
 
       if (!reducedPlayerVfx) {
-        ctx.strokeStyle = 'rgba(255, 251, 235, 0.48)';
-        ctx.lineWidth = Math.max(1, 2.2 * (1 - t * 0.7));
+        ctx.strokeStyle = 'rgba(254, 243, 199, 0.82)';
+        ctx.lineWidth = Math.max(1.4, 3.2 * (1 - t * 0.6));
         for (let k = 0; k < 4; k += 1) {
           const a0 = (k * Math.PI) / 2 + 0.42;
           ctx.beginPath();
-          ctx.arc(slam.x, slam.y, innerR, a0, a0 + 0.48 * (1 - t * 0.35));
+          ctx.arc(slam.x, slam.y, innerR, a0, a0 + 0.52 * (1 - t * 0.3));
           ctx.stroke();
         }
       }
@@ -391,13 +399,13 @@ export class WeaponVfxRenderer {
         const dist = slam.radius * (0.28 + 0.64 * easeOut);
         const dx = slam.x + Math.cos(a) * dist;
         const dy = slam.y + Math.sin(a) * dist;
-        const sz = (4.2 - (k % 2)) * (1 - t * 0.55);
+        const sz = (4.8 - (k % 2)) * (1 - t * 0.45);
         ctx.beginPath();
-        ctx.arc(dx, dy, Math.max(1.1, sz), 0, Math.PI * 2);
+        ctx.arc(dx, dy, Math.max(1.4, sz), 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Squash-and-rebound hammer impact pose
+      // Squash-and-rebound hammer impact pose (held opaque longer than shockwave arcs)
       const squashT = Math.min(1, t / 0.28);
       const sx = t < 0.28 ? 1 + 0.34 * Math.sin(squashT * Math.PI) : 1 - (t - 0.28) * 0.18;
       const sy = t < 0.28 ? 1 - 0.28 * Math.sin(squashT * Math.PI) : 1 + (t - 0.28) * 0.08;
@@ -405,14 +413,20 @@ export class WeaponVfxRenderer {
         t < 0.28 ? 4 * Math.sin(squashT * Math.PI) : -10 * Math.sin(((t - 0.28) / 0.72) * Math.PI);
 
       ctx.save();
+      ctx.globalAlpha = hammerAlpha;
       ctx.translate(slam.x, slam.y + bounceY);
       ctx.scale(sx, sy);
+      // Warm impact highlight behind hammer head for crisp readability over enemies
+      ctx.beginPath();
+      ctx.arc(0, 0, 26, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(254, 240, 138, ${(0.42 * (1 - t * 0.7)).toFixed(3)})`;
+      ctx.fill();
       if (hammerImg) {
-        ctx.drawImage(hammerImg, -27, -27, 54, 54);
+        ctx.drawImage(hammerImg, -29, -29, 58, 58);
       } else {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = '34px system-ui, sans-serif';
+        ctx.font = '36px system-ui, sans-serif';
         ctx.fillText('🔨', 0, 0);
       }
       ctx.restore();

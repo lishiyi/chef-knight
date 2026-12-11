@@ -721,7 +721,7 @@ export class SignatureSkillSystem {
             arcHeight: 0,
             spinRad: tIdx * 1.4,
             elapsedSec: 0,
-            flightDurationSec: 0.4 + tIdx * 0.08,
+            flightDurationSec: 0.72 + tIdx * 0.14,
             radius,
             damage: dmg,
             knockbackForce: knock,
@@ -750,8 +750,8 @@ export class SignatureSkillSystem {
       const t = Math.min(1, hammer.elapsedSec / Math.max(0.05, hammer.flightDurationSec));
       hammer.x = hammer.startX + (hammer.targetX - hammer.startX) * t;
       hammer.y = hammer.startY + (hammer.targetY - hammer.startY) * t;
-      hammer.arcHeight = Math.sin(t * Math.PI) * 96;
-      hammer.spinRad += dtSec * 16;
+      hammer.arcHeight = Math.sin(t * Math.PI) * 108;
+      hammer.spinRad += dtSec * 11;
 
       if (t >= 1) {
         this.thrownHammers.splice(hIdx, 1);
@@ -762,7 +762,7 @@ export class SignatureSkillSystem {
           y: sy,
           radius: hammer.radius,
           elapsedSec: 0,
-          durationSec: 0.34,
+          durationSec: 0.48,
         });
 
         for (const chest of host.chests) {
