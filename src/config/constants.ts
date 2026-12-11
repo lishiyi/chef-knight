@@ -106,12 +106,12 @@ export const EMBER_CHARCOAL_CONFIG = {
 
 /** Goblin Waiter movement & service action timing tuning (single source of truth). */
 export const GOBLIN_WAITER_CONFIG = {
-  /** Legacy base movement speed (px/s) before the 0.75× baseline rebalance. */
+  /** Legacy base movement speed (px/s) before the baseline rebalance. */
   legacyBaseWalkSpeedPxPerSec: 180,
-  /** Base speed scale applied at Swift Serving Lv 0 (25% slower than legacy). */
-  baseWalkSpeedScale: 0.75,
-  /** Effective base movement speed (px/s) at Swift Serving Lv 0 (180 * 0.75 = 135). */
-  baseWalkSpeedPxPerSec: 135,
+  /** Base speed scale applied at Swift Serving Lv 0 (35% slower than legacy). */
+  baseWalkSpeedScale: 0.65,
+  /** Effective base movement speed (px/s) at Swift Serving Lv 0 (180 * 0.65 = 117). */
+  baseWalkSpeedPxPerSec: 117,
   /** Maximum clamped waiter movement speed (px/s). */
   maxWalkSpeedPxPerSec: 420,
   /** Additional waiter movement & serving speed bonus per level of `bottom_swift_serving` (+10%/lv). */
