@@ -334,11 +334,63 @@ export interface EngineDiagnosticsSnapshot {
   readonly dataValidation: DataValidationResult;
 }
 
+export interface RogueliteHotSnapshot {
+  readonly active: boolean;
+  readonly waveTimeRemainingSec: number;
+  readonly waveDurationSec: number;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly shieldHp: number;
+  readonly gold: number;
+  readonly leftoverBountyPool: number;
+  readonly level: number;
+  readonly xp: number;
+  readonly xpToNextLevel: number;
+  readonly xpRatio: number;
+  readonly waveKills: number;
+  readonly activeEnemyCount: number;
+  readonly activeBoss: ActiveBossSnapshot | null;
+  readonly moduleCooldowns: readonly import('@/data/roguelite').RogueliteModuleCooldownSnapshot[];
+}
+
+export interface RogueliteColdSnapshot {
+  readonly active: boolean;
+  readonly runId: string | null;
+  readonly phase: import('@/data/roguelite').RogueliteRunPhase;
+  readonly currentWave: number;
+  readonly totalWaves: number;
+  readonly stageIndex: number;
+  readonly floorIndex: 1 | 2 | 3;
+  readonly biomeId: BiomeId;
+  readonly isBossWave: boolean;
+  readonly weaponId: WeaponId;
+  readonly archetypeId: import('@/data/roguelite').ChefArchetypeId;
+  readonly ownedItems: Readonly<Record<string, number>>;
+  readonly equippedModules: readonly import('@/data/roguelite').RogueliteEquippedModule[];
+  readonly weaponModIds: readonly string[];
+  readonly hearthBlessings: readonly import('@/data/roguelite').RogueliteHearthBlessingEntry[];
+  readonly shopOffers: readonly import('@/data/roguelite').RogueliteShopOffer[];
+  readonly rerollCost: number;
+  readonly rerollCountThisShop: number;
+  readonly pendingLevelUps: number;
+  readonly pendingLevelUpChoices: readonly import('@/data/roguelite').RogueliteLevelUpOption[];
+  readonly pendingBlessingChoices: readonly import('@/data/roguelite').RogueliteBlessingChoice[];
+  readonly pendingWeaponModChoices: readonly import('@/data/roguelite').WeaponModDef[];
+  readonly computedStats: import('@/game/roguelite/rogueliteStats').RogueliteComputedStats;
+  readonly totalKills: number;
+  readonly bossesSlain: number;
+  readonly score: number;
+  readonly bossKilledEarly: boolean;
+  readonly lastBossRewardItemId: string | null;
+  readonly hasResumableRun: boolean;
+  readonly meta: import('@/data/roguelite').RogueliteMetaState;
+}
+
 export type SnapshotChannel = 'any' | 'hot' | 'cold';
 
 /**
  * High-frequency runtime combat/kitchen telemetry slice that may update at up to 20Hz.
- * Sub-objects (player, run, cooking, activeBoss, roomMap, diagnostics) are structurally
+ * Sub-objects (player, run, cooking, activeBoss, roomMap, diagnostics, rogueliteHot) are structurally
  * reused by SnapshotCache so unchanged sub-slices keep stable references.
  */
 export interface HotGameSnapshot {
@@ -349,6 +401,7 @@ export interface HotGameSnapshot {
   readonly trophyFlashRatio: number;
   readonly run: RunLiveSnapshot;
   readonly cooking: CookingStationSnapshot;
+  readonly rogueliteHot: RogueliteHotSnapshot;
   readonly diagnostics: EngineDiagnosticsSnapshot;
 }
 
@@ -428,6 +481,7 @@ export interface ColdGameSnapshot {
   readonly settings: Readonly<SaveSettings>;
   readonly saveStatus: SavePersistenceStatus;
   readonly lastRunSummary: RunSummarySnapshot | null;
+  readonly rogueliteCold: RogueliteColdSnapshot;
   readonly featureFlags: Readonly<FeatureFlags>;
 }
 

@@ -1,0 +1,1771 @@
+/**
+ * Standalone Roguelite ("Hearth Trial" / 灶火试炼) session controller.
+ *
+ * Parallel to KitchenController and DungeonSessionController, delegated by GameEngine
+ * whenever `scene === 'roguelite'`.
+ *
+ * Isolation guarantees:
+ * - 100% of player combat stats come from `rogueliteStats.ts` (never mainline ProgressionSystem,
+ *   trophies, skill tree, recipes, weapon mastery, or weapon unlock gates).
+ * - Persists exclusively via `RogueliteSaveStore` (`chef_knight_roguelite_v1`);
+ *   NEVER mutates mainline `SaveData` or calls mainline `SaveManager.save()`.
+ * - Cleans up all temporary combat/summon/VFX entities and restores mainline weapon/stats on exit.
+ */
+import { PLAYER_BASE_STATS } from '@/config/constants';
+import {
+  BIOMES_BY_ID,
+  BLESSINGS,
+  type BlessingId,
+  DEFAULT_DUNGEON_DIFFICULTY,
+  DEFAULT_WEAPON_ID,
+  DUNGEON_DIFFICULTY_CONFIG,
+  type DungeonDifficultyConfig,
+  ENEMIES_BY_ID,
+  getWeaponDef,
+  INGREDIENTS,
+  NEUTRAL_BLESSING_MODIFIERS,
+  WEAPONS_BY_ID,
+  type WeaponId,
+} from '@/data';
+import {
+  type ChefArchetypeId,
+  DEFAULT_CHEF_ARCHETYPE_ID,
+  getRogueliteShopItemDef,
+  getRogueliteWaveConfig,
+  getWeaponModsForWeapon,
+  ROGUELITE_MAX_MODULE_SLOTS,
+  ROGUELITE_SHOP_ITEMS,
+  ROGUELITE_TOTAL_WAVES,
+  type RogueliteBlessingChoice,
+  type RogueliteEquippedModule,
+  type RogueliteHearthBlessingEntry,
+  type RogueliteLevelUpOption,
+  type RogueliteMetaState,
+  type RogueliteRarity,
+  type RogueliteRunPhase,
+  type RogueliteRunState,
+  type RogueliteShopOffer,
+  type RogueliteStatDelta,
+  type RogueliteWaveConfig,
+  type WeaponModDef,
+} from '@/data/roguelite';
+import type { EnemyEntity } from '@/game/core/DungeonEntities';
+import type { EngineControllerContext } from '@/game/core/EngineTypes';
+import { getDungeonRoomLayout } from '@/game/core/SceneLayout';
+import type {
+  ActiveBossSnapshot,
+  RogueliteColdSnapshot,
+  RogueliteHotSnapshot,
+} from '@/game/core/Snapshot';
+import type { CombatStepCallbacks, RogueliteCombatContext } from '@/game/systems/CombatSystem';
+import type { ComputedStats } from '@/game/systems/ProgressionSystem';
+import { applyDifficultyToTraps } from '@/game/systems/TrapSystem';
+import { RogueliteAutoModuleSystem } from './RogueliteAutoModuleSystem';
+import { ROGUELITE_SAVE_SCHEMA_VERSION, RogueliteSaveStore } from './RogueliteSaveStore';
+import {
+  buyShopOffer,
+  computeLeftoverBountyPayout,
+  computeRerollCost,
+  generateShopOffers,
+  mergeTwoModules,
+  ROGUELITE_LEFTOVER_BOUNTY_BASE_MULT,
+  ROGUELITE_LEFTOVER_BOUNTY_BOOST_MULT,
+  rollShopRarity,
+  sellEquippedModule,
+  toggleShopSlotLock,
+} from './rogueliteShopLogic';
+import {
+  computeRogueliteStats,
+  computeRogueliteStatsFromRun,
+  ROGUELITE_BASE_STATS,
+  type RogueliteComputedStats,
+} from './rogueliteStats';
+
+export const ROGUELITE_EMPTY_SLOT_WEAPON_DAMAGE_BONUS = 0.04;
+export const ROGUELITE_NORMAL_WAVE_MISSING_HP_HEAL_RATIO = 0.15;
+export const ROGUELITE_BOSS_WAVE_MAX_HP_HEAL_RATIO = 0.3;
+
+interface MutableRogueliteRunState {
+  runId: string;
+  version: number;
+  startedAtIso: string;
+  updatedAtIso: string;
+  archetypeId: ChefArchetypeId;
+  weaponId: WeaponId;
+  currentWave: number;
+  phase: RogueliteRunPhase;
+  level: number;
+  xp: number;
+  gold: number;
+  leftoverBountyPool: number;
+  currentHp: number;
+  rerollCountThisShop: number;
+  levelUpStatDeltas: RogueliteStatDelta[];
+  ownedItems: Record<string, number>;
+  equippedModules: RogueliteEquippedModule[];
+  weaponModIds: string[];
+  hearthBlessings: RogueliteHearthBlessingEntry[];
+  shopOffers: RogueliteShopOffer[];
+  totalKills: number;
+  bossesSlain: number;
+  score: number;
+}
+
+interface LevelUpTemplate {
+  readonly key: string;
+  readonly icon: string;
+  readonly titleZh: string;
+  readonly titleEn: string;
+  readonly buildDelta: (mult: number) => RogueliteStatDelta;
+  readonly formatDescZh: (delta: RogueliteStatDelta) => string;
+  readonly formatDescEn: (delta: RogueliteStatDelta) => string;
+}
+
+const RARITY_STAT_MULT: Readonly<Record<RogueliteRarity, number>> = {
+  common: 1.0,
+  uncommon: 1.45,
+  rare: 2.0,
+  epic: 2.8,
+};
+
+const LEVEL_UP_TEMPLATES: readonly LevelUpTemplate[] = [
+  {
+    key: 'max_hp',
+    icon: '❤️',
+    titleZh: '强健体魄',
+    titleEn: 'Hearty Constitution',
+    buildDelta: (m) => ({ maxHp: Math.round(14 * m) }),
+    formatDescZh: (d) => `最大生命 +${d.maxHp ?? 0}`,
+    formatDescEn: (d) => `Max HP +${d.maxHp ?? 0}`,
+  },
+  {
+    key: 'damage',
+    icon: '🔥',
+    titleZh: '旺火增伤',
+    titleEn: 'Blazing Force',
+    buildDelta: (m) => ({ damagePct: Math.round(10 * m) / 100 }),
+    formatDescZh: (d) => `全伤害 +${Math.round((d.damagePct ?? 0) * 100)}%`,
+    formatDescEn: (d) => `Damage +${Math.round((d.damagePct ?? 0) * 100)}%`,
+  },
+  {
+    key: 'attack_speed',
+    icon: '⚡',
+    titleZh: '疾风颠勺',
+    titleEn: 'Swift Stir-Fry',
+    buildDelta: (m) => ({ attackSpeedPct: Math.round(9 * m) / 100 }),
+    formatDescZh: (d) => `攻击速度 +${Math.round((d.attackSpeedPct ?? 0) * 100)}%`,
+    formatDescEn: (d) => `Attack Speed +${Math.round((d.attackSpeedPct ?? 0) * 100)}%`,
+  },
+  {
+    key: 'crit_chance',
+    icon: '🎯',
+    titleZh: '精准切配',
+    titleEn: 'Precision Cut',
+    buildDelta: (m) => ({ critChancePct: Math.round(6 * m) / 100 }),
+    formatDescZh: (d) => `暴击率 +${Math.round((d.critChancePct ?? 0) * 100)}%`,
+    formatDescEn: (d) => `Crit Chance +${Math.round((d.critChancePct ?? 0) * 100)}%`,
+  },
+  {
+    key: 'crit_damage',
+    icon: '💥',
+    titleZh: '爆香会心',
+    titleEn: 'Searing Crit',
+    buildDelta: (m) => ({ critDamagePct: Math.round(18 * m) / 100 }),
+    formatDescZh: (d) => `暴击伤害 +${Math.round((d.critDamagePct ?? 0) * 100)}%`,
+    formatDescEn: (d) => `Crit Damage +${Math.round((d.critDamagePct ?? 0) * 100)}%`,
+  },
+  {
+    key: 'armor',
+    icon: '🛡️',
+    titleZh: '铁锅护体',
+    titleEn: 'Ironclad Apron',
+    buildDelta: (m) => ({ armor: Math.max(1, Math.round(2 * m)) }),
+    formatDescZh: (d) => `护甲 +${d.armor ?? 0}`,
+    formatDescEn: (d) => `Armor +${d.armor ?? 0}`,
+  },
+  {
+    key: 'dodge',
+    icon: '💨',
+    titleZh: '灵巧身法',
+    titleEn: 'Nimble Footwork',
+    buildDelta: (m) => ({ dodgePct: Math.round(5 * m) / 100 }),
+    formatDescZh: (d) => `闪避率 +${Math.round((d.dodgePct ?? 0) * 100)}%`,
+    formatDescEn: (d) => `Dodge +${Math.round((d.dodgePct ?? 0) * 100)}%`,
+  },
+  {
+    key: 'regen',
+    icon: '🍲',
+    titleZh: '暖汤回气',
+    titleEn: 'Warm Broth Regen',
+    buildDelta: (m) => ({ hpRegenPerSec: Math.round(10 * m) / 10 }),
+    formatDescZh: (d) => `生命回复 +${d.hpRegenPerSec ?? 0}/秒`,
+    formatDescEn: (d) => `HP Regen +${d.hpRegenPerSec ?? 0}/s`,
+  },
+  {
+    key: 'lifesteal',
+    icon: '🍷',
+    titleZh: '鲜味汲取',
+    titleEn: 'Umami Siphon',
+    buildDelta: (m) => ({ lifestealPct: Math.round(3 * m) / 100 }),
+    formatDescZh: (d) => `攻击吸血 +${Math.round((d.lifestealPct ?? 0) * 100)}%`,
+    formatDescEn: (d) => `Lifesteal +${Math.round((d.lifestealPct ?? 0) * 100)}%`,
+  },
+  {
+    key: 'move_speed',
+    icon: '👟',
+    titleZh: '踏风步履',
+    titleEn: 'Kitchen Dash',
+    buildDelta: (m) => ({ moveSpeedPct: Math.round(7 * m) / 100 }),
+    formatDescZh: (d) => `移动速度 +${Math.round((d.moveSpeedPct ?? 0) * 100)}%`,
+    formatDescEn: (d) => `Move Speed +${Math.round((d.moveSpeedPct ?? 0) * 100)}%`,
+  },
+  {
+    key: 'skill_cd',
+    icon: '⏱️',
+    titleZh: '猛火快灶',
+    titleEn: 'Rapid Hearth',
+    buildDelta: (m) => ({ skillCooldownPct: Math.round(6 * m) / 100 }),
+    formatDescZh: (d) => `模块冷却缩减 +${Math.round((d.skillCooldownPct ?? 0) * 100)}%`,
+    formatDescEn: (d) => `Module CDR +${Math.round((d.skillCooldownPct ?? 0) * 100)}%`,
+  },
+  {
+    key: 'summon_power',
+    icon: '📯',
+    titleZh: '帮厨特训',
+    titleEn: 'Sous-Chef Mastery',
+    buildDelta: (m) => ({ summonPowerPct: Math.round(12 * m) / 100 }),
+    formatDescZh: (d) => `副手与召唤威力 +${Math.round((d.summonPowerPct ?? 0) * 100)}%`,
+    formatDescEn: (d) => `Module & Summon Power +${Math.round((d.summonPowerPct ?? 0) * 100)}%`,
+  },
+  {
+    key: 'luck',
+    icon: '🍀',
+    titleZh: '吉星高照',
+    titleEn: 'Chef Fortune',
+    buildDelta: (m) => ({ luck: Math.round(8 * m) }),
+    formatDescZh: (d) => `幸运 +${d.luck ?? 0}`,
+    formatDescEn: (d) => `Luck +${d.luck ?? 0}`,
+  },
+];
+
+const HEARTH_BLESSING_DELTA_BY_CATEGORY: Readonly<
+  Record<string, (mult: number) => { delta: RogueliteStatDelta; descZh: string }>
+> = {
+  offense: (m) => {
+    const dmg = Math.round(16 * m) / 100;
+    const crit = Math.round(6 * m) / 100;
+    return {
+      delta: { damagePct: dmg, critChancePct: crit },
+      descZh: `伤害 +${Math.round(dmg * 100)}%，暴击 +${Math.round(crit * 100)}%`,
+    };
+  },
+  defense: (m) => {
+    const hp = Math.round(24 * m);
+    const arm = Math.max(2, Math.round(3 * m));
+    return {
+      delta: { maxHp: hp, armor: arm },
+      descZh: `最大生命 +${hp}，护甲 +${arm}`,
+    };
+  },
+  utility: (m) => {
+    const spd = Math.round(10 * m) / 100;
+    const cdr = Math.round(8 * m) / 100;
+    return {
+      delta: { moveSpeedPct: spd, skillCooldownPct: cdr },
+      descZh: `移速 +${Math.round(spd * 100)}%，模块冷却缩减 +${Math.round(cdr * 100)}%`,
+    };
+  },
+  economy: (m) => {
+    const luck = Math.round(14 * m);
+    const disc = Math.round(6 * m) / 100;
+    return {
+      delta: { luck, shopDiscountPct: disc },
+      descZh: `幸运 +${luck}，商店折扣 +${Math.round(disc * 100)}%`,
+    };
+  },
+};
+
+export function computeRogueliteXpForNextLevel(level: number): number {
+  const safeLv = Math.max(1, Math.floor(level));
+  return Math.round(14 + (safeLv - 1) * 9 + (safeLv - 1) ** 1.45 * 3);
+}
+
+/**
+ * Builds a pure, mainline-isolated `ComputedStats` adapter from Roguelite stats.
+ * Zero mainline skill tree, trophy, curio, recipe, or signature unlocks leak in.
+ */
+export function buildRogueliteComputedStats(
+  rlStats: RogueliteComputedStats,
+  emptyModuleSlots: number,
+): ComputedStats {
+  const emptyBonusMult =
+    1 + Math.max(0, emptyModuleSlots) * ROGUELITE_EMPTY_SLOT_WEAPON_DAMAGE_BONUS;
+  const effectiveDamage = Math.max(1, Math.round(rlStats.finalDamage * emptyBonusMult));
+  const attackCooldownSec = Math.max(0.08, 1 / Math.max(0.2, rlStats.attackSpeed));
+  return {
+    damage: effectiveDamage,
+    signatureBaseDamage: Math.max(1, Math.round(rlStats.finalDamage)),
+    basicCritChance: rlStats.critChancePct,
+    basicCritMult: rlStats.critDamageMult,
+    eliteBossDamageMult: 1,
+    attackCooldownSec,
+    attackArcDeg: PLAYER_BASE_STATS.attackArcDeg,
+    attackRange: Math.round(rlStats.attackRange),
+    maxHp: rlStats.maxHp,
+    moveSpeedMult: rlStats.moveSpeedMult,
+    runDurationSec: 60,
+    portalTimeRefundSec: 0,
+    spawnDensityMult: 1,
+    chestSpawnBonus: 0,
+    portalQuotaMult: 1,
+    dishPriceMult: 1,
+    seasoningUnlocked: false,
+    greenGemMult: 1,
+    pickupRadius: Math.round(rlStats.pickupRadius),
+    ingredientDropBonus: 0,
+    spiceDropChanceBonus: 0,
+    floorSpiceChanceBonus: 0,
+    vipSpawnChanceBonus: 0,
+    vipMaxPerDayBonus: 0,
+    vipGoldMultBonus: 0,
+    cookSpeedMult: 1,
+    serveSpeedMult: 1,
+    maxCustomerQueue: 0,
+    cauldronBatchSize: 1,
+    cauldronBonusDishChance: 0,
+    signaturePowerMult: rlStats.summonPowerMult,
+    signatureCooldownMult: rlStats.skillCooldownMult,
+    signatureMasteryLevel: 0,
+    lightningArcsLevel: 0,
+    rollingTurboLevel: 0,
+    hammerQuakeLevel: 0,
+    spatulaStormLevel: 0,
+    goldenHourLevel: 0,
+    masterSpiceLevel: 0,
+    goblinCookCount: 0,
+    goblinServerCount: 0,
+    goblinServerSpeedMult: 1,
+    goblinServerAutoSeason: false,
+    goblinServerVipPriority: false,
+    pressureLidLevel: 0,
+    rushUnlocked: false,
+    harvestRushLevel: 0,
+    harvestRushDurationSec: 0,
+    emberCharcoalDropBonusChance: 0,
+    unlockedSignatureSkills: [],
+  };
+}
+
+/** Builds a wave-scaled difficulty config for traps & boss bullet density without mutating mainline presets. */
+function buildWaveDifficultyConfig(
+  wave: RogueliteWaveConfig,
+  rlStats: RogueliteComputedStats,
+): DungeonDifficultyConfig {
+  const base = DUNGEON_DIFFICULTY_CONFIG.relaxed;
+  const trapFreqFactor = Math.max(0.55, Math.min(1.25, 1 / Math.max(0.5, wave.trapDensityMult)));
+  const enableTrapBursts = wave.waveNumber >= 7;
+  return {
+    ...base,
+    trapCooldownMult: trapFreqFactor,
+    trapCooldownMinSec: 0.75,
+    trapStaggeredPhase: true,
+    trapBurstProjectilesEnabled: enableTrapBursts,
+    trapBurstDamage: enableTrapBursts ? Math.max(6, Math.round(10 * wave.enemyDamageMult)) : 0,
+    trapBurstCountEarly: Math.max(2, Math.round(4 * wave.bulletDensityMult)),
+    trapBurstCountLate: Math.max(3, Math.round(6 * wave.bulletDensityMult)),
+    trapBurstMaxRoomProjectiles: Math.min(48, Math.round(24 * wave.bulletDensityMult)),
+    bossMoveSpeedMult: Math.min(1.35, 1 + (wave.stageIndex - 1) * 0.04),
+    bossCooldownMult: Math.max(0.65, 1 - (wave.stageIndex - 1) * 0.04),
+    bossProjectileCountMult: Math.max(0.75, wave.bulletDensityMult),
+    bossProjectileVolleyCap: Math.min(20, Math.max(8, Math.round(12 * wave.bulletDensityMult))),
+    bossPhase1ProjectileSpeedMult: rlStats.enemyBulletSpeedMult,
+    bossPhase2Enabled: wave.stageIndex >= 3,
+    bossPhase2ProjectileSpeedMult: rlStats.enemyBulletSpeedMult * 1.12,
+    bossPhase2ProjectileVolleyCap: Math.min(
+      24,
+      Math.max(10, Math.round(14 * wave.bulletDensityMult)),
+    ),
+  };
+}
+
+const DEFAULT_ROGUELITE_STATS: RogueliteComputedStats = computeRogueliteStats({});
+
+export const IDLE_ROGUELITE_HOT_SNAPSHOT: RogueliteHotSnapshot = Object.freeze({
+  active: false,
+  waveTimeRemainingSec: 0,
+  waveDurationSec: 0,
+  hp: ROGUELITE_BASE_STATS.maxHp,
+  maxHp: ROGUELITE_BASE_STATS.maxHp,
+  shieldHp: 0,
+  gold: 0,
+  leftoverBountyPool: 0,
+  level: 1,
+  xp: 0,
+  xpToNextLevel: computeRogueliteXpForNextLevel(1),
+  xpRatio: 0,
+  waveKills: 0,
+  activeEnemyCount: 0,
+  activeBoss: null,
+  moduleCooldowns: Object.freeze([]),
+});
+
+export class RogueliteSessionController {
+  readonly autoModuleSystem = new RogueliteAutoModuleSystem();
+  readonly saveStore: RogueliteSaveStore;
+
+  private run: MutableRogueliteRunState | null = null;
+  private cachedStats: RogueliteComputedStats = DEFAULT_ROGUELITE_STATS;
+  private cachedMeta: RogueliteMetaState;
+  private cachedHasResumableRun = false;
+
+  // Wave-local transient simulation state
+  private waveTimeRemainingSec = 0;
+  private waveDurationSec = 0;
+  private waveKills = 0;
+  private spawnTimerSec = 0;
+  private elitesSpawnedThisWave = 0;
+  private shieldHp = 0;
+  private reviveUsedThisWave = false;
+  private regenCarry = 0;
+  private lifestealCarry = 0;
+  private bossKilledEarly = false;
+  private lastBossRewardItemId: string | null = null;
+  private lastLowTimeTickInt = -1;
+  private moduleInstanceSeq = 0;
+
+  // Post-wave pick queues
+  private pendingLevelUps = 0;
+  private pendingLevelUpChoices: RogueliteLevelUpOption[] = [];
+  private pendingBlessingChoices: RogueliteBlessingChoice[] = [];
+  private pendingWeaponModChoices: WeaponModDef[] = [];
+
+  // Cold snapshot caching
+  private coldRevision = 1;
+  private cachedColdRevision = -1;
+  private cachedColdSnapshot: RogueliteColdSnapshot | null = null;
+
+  constructor(
+    private readonly ctx: EngineControllerContext,
+    saveStore: RogueliteSaveStore = new RogueliteSaveStore(),
+  ) {
+    this.saveStore = saveStore;
+    const loaded = this.saveStore.load();
+    this.cachedMeta = loaded.meta;
+    this.cachedHasResumableRun = Boolean(
+      loaded.activeRun &&
+        loaded.activeRun.phase !== 'victory' &&
+        loaded.activeRun.phase !== 'defeat',
+    );
+  }
+
+  isActive(): boolean {
+    return this.run !== null && this.ctx.sceneMachine.state === 'roguelite';
+  }
+
+  getPhase(): RogueliteRunPhase | null {
+    return this.run?.phase ?? null;
+  }
+
+  getLockedWeaponId(): WeaponId {
+    return this.run?.weaponId ?? DEFAULT_WEAPON_ID;
+  }
+
+  getWaveTimeRemainingSec(): number {
+    return this.waveTimeRemainingSec;
+  }
+
+  getShieldHp(): number {
+    return this.shieldHp;
+  }
+
+  getComputedStats(): RogueliteComputedStats {
+    return this.cachedStats;
+  }
+
+  getColdRevision(): number {
+    return this.coldRevision;
+  }
+
+  hasResumableRun(): boolean {
+    return this.cachedHasResumableRun;
+  }
+
+  private bumpColdRevision(): void {
+    this.coldRevision += 1;
+    this.ctx.markSnapshotDirty();
+  }
+
+  private recomputeStats(adjustCurrentHp = true): void {
+    if (!this.run) {
+      this.cachedStats = DEFAULT_ROGUELITE_STATS;
+      return;
+    }
+    const prevMaxHp = this.cachedStats.maxHp;
+    this.cachedStats = computeRogueliteStatsFromRun(this.toReadonlyRunState(this.run));
+    if (adjustCurrentHp) {
+      if (this.cachedStats.maxHp > prevMaxHp) {
+        this.run.currentHp = Math.min(
+          this.cachedStats.maxHp,
+          this.run.currentHp + (this.cachedStats.maxHp - prevMaxHp),
+        );
+      } else if (this.run.currentHp > this.cachedStats.maxHp) {
+        this.run.currentHp = this.cachedStats.maxHp;
+      }
+    }
+    if (this.ctx.sceneMachine.state === 'roguelite') {
+      this.syncCombatSystemForRoguelite();
+    }
+  }
+
+  private toReadonlyRunState(run: MutableRogueliteRunState): RogueliteRunState {
+    return {
+      runId: run.runId,
+      version: run.version,
+      startedAtIso: run.startedAtIso,
+      updatedAtIso: new Date().toISOString(),
+      archetypeId: run.archetypeId,
+      weaponId: run.weaponId,
+      currentWave: run.currentWave,
+      phase: run.phase,
+      level: run.level,
+      xp: run.xp,
+      gold: run.gold,
+      leftoverBountyPool: run.leftoverBountyPool,
+      currentHp: Math.max(0, Math.round(run.currentHp)),
+      rerollCountThisShop: run.rerollCountThisShop,
+      levelUpStatDeltas: [...run.levelUpStatDeltas],
+      ownedItems: { ...run.ownedItems },
+      equippedModules: run.equippedModules.map((m) => ({ ...m })),
+      weaponModIds: [...run.weaponModIds],
+      hearthBlessings: run.hearthBlessings.map((b) => ({ ...b })),
+      shopOffers: run.shopOffers.map((o) => ({ ...o })),
+      totalKills: run.totalKills,
+      bossesSlain: run.bossesSlain,
+      score: run.score,
+    };
+  }
+
+  private persistCheckpoint(): void {
+    if (!this.run) return;
+    const snap = this.toReadonlyRunState(this.run);
+    this.saveStore.saveActiveRun(snap);
+    this.cachedHasResumableRun = snap.phase !== 'victory' && snap.phase !== 'defeat';
+  }
+
+  // ===================== SESSION ENTRY / EXIT =====================
+
+  startRun(
+    weaponId: WeaponId = DEFAULT_WEAPON_ID,
+    archetypeId: ChefArchetypeId = DEFAULT_CHEF_ARCHETYPE_ID,
+  ): boolean {
+    const resolvedWeaponId: WeaponId = WEAPONS_BY_ID.has(weaponId) ? weaponId : DEFAULT_WEAPON_ID;
+    const nowIso = new Date().toISOString();
+    const initialStats = computeRogueliteStats({ archetypeId });
+
+    this.clearTransientCombatEntities();
+    this.moduleInstanceSeq = 0;
+    this.pendingLevelUps = 0;
+    this.pendingLevelUpChoices = [];
+    this.pendingBlessingChoices = [];
+    this.pendingWeaponModChoices = [];
+    this.bossKilledEarly = false;
+    this.lastBossRewardItemId = null;
+
+    this.run = {
+      runId: `rl_${Date.now()}_${Math.floor(Math.random() * 100000)}`,
+      version: ROGUELITE_SAVE_SCHEMA_VERSION,
+      startedAtIso: nowIso,
+      updatedAtIso: nowIso,
+      archetypeId,
+      weaponId: resolvedWeaponId,
+      currentWave: 1,
+      phase: 'combat',
+      level: 1,
+      xp: 0,
+      gold: 0,
+      leftoverBountyPool: 0,
+      currentHp: initialStats.maxHp,
+      rerollCountThisShop: 0,
+      levelUpStatDeltas: [],
+      ownedItems: {},
+      equippedModules: [],
+      weaponModIds: [],
+      hearthBlessings: [],
+      shopOffers: [],
+      totalKills: 0,
+      bossesSlain: 0,
+      score: 0,
+    };
+    this.cachedStats = initialStats;
+
+    if (this.ctx.sceneMachine.state !== 'roguelite') {
+      const transitioned = this.ctx.sceneMachine.transition('roguelite', this);
+      if (!transitioned) {
+        this.run = null;
+        return false;
+      }
+    }
+
+    this.beginCurrentWave();
+    this.bumpColdRevision();
+    this.ctx.flushSnapshotNow();
+    return true;
+  }
+
+  resumeRun(): boolean {
+    const saved = this.saveStore.loadActiveRun();
+    if (!saved || saved.phase === 'victory' || saved.phase === 'defeat') {
+      this.cachedHasResumableRun = false;
+      this.bumpColdRevision();
+      return false;
+    }
+
+    this.clearTransientCombatEntities();
+    this.pendingLevelUps = 0;
+    this.pendingLevelUpChoices = [];
+    this.pendingBlessingChoices = [];
+    this.pendingWeaponModChoices = [];
+    this.bossKilledEarly = false;
+    this.lastBossRewardItemId = null;
+    this.moduleInstanceSeq = saved.equippedModules.length + 1;
+
+    this.run = {
+      runId: saved.runId,
+      version: saved.version,
+      startedAtIso: saved.startedAtIso,
+      updatedAtIso: saved.updatedAtIso,
+      archetypeId: saved.archetypeId,
+      weaponId: saved.weaponId,
+      currentWave: saved.currentWave,
+      phase: saved.phase === 'shop' ? 'shop' : 'combat',
+      level: saved.level,
+      xp: saved.xp,
+      gold: saved.gold,
+      leftoverBountyPool: saved.leftoverBountyPool,
+      currentHp: Math.max(1, saved.currentHp),
+      rerollCountThisShop: saved.rerollCountThisShop,
+      levelUpStatDeltas: [...saved.levelUpStatDeltas],
+      ownedItems: { ...saved.ownedItems },
+      equippedModules: saved.equippedModules.map((m) => ({ ...m })),
+      weaponModIds: [...saved.weaponModIds],
+      hearthBlessings: saved.hearthBlessings.map((b) => ({ ...b })),
+      shopOffers: saved.shopOffers.map((o) => ({ ...o })),
+      totalKills: saved.totalKills,
+      bossesSlain: saved.bossesSlain,
+      score: saved.score,
+    };
+
+    this.cachedStats = computeRogueliteStatsFromRun(saved);
+    this.run.currentHp = Math.min(this.cachedStats.maxHp, Math.max(1, this.run.currentHp));
+
+    if (this.ctx.sceneMachine.state !== 'roguelite') {
+      const transitioned = this.ctx.sceneMachine.transition('roguelite', this);
+      if (!transitioned) {
+        this.run = null;
+        return false;
+      }
+    }
+
+    if (this.run.phase === 'shop') {
+      const wave = getRogueliteWaveConfig(this.run.currentWave);
+      const layout = getDungeonRoomLayout({
+        biomeId: wave.biomeId,
+        layerIndex: wave.floorIndex,
+        roomKind: 'hub',
+        exitSpecs: [],
+      });
+      this.ctx.loadSceneLayout(layout);
+      this.syncCombatSystemForRoguelite();
+      if (this.run.shopOffers.length === 0) {
+        this.run.shopOffers = generateShopOffers({
+          waveNumber: this.run.currentWave,
+          luck: this.cachedStats.luck,
+          shopDiscountPct: this.cachedStats.shopDiscountPct,
+          ownedItems: this.run.ownedItems,
+          equippedModules: this.run.equippedModules,
+        });
+      }
+      this.ctx.sound.setBossActive(false);
+      this.ctx.sound.setUrgency(0);
+      this.ctx.sound.setSceneMusic('kitchen');
+    } else {
+      this.beginCurrentWave();
+    }
+
+    this.bumpColdRevision();
+    this.ctx.flushSnapshotNow();
+    return true;
+  }
+
+  exitToTitle(): boolean {
+    if (this.ctx.sceneMachine.state !== 'roguelite') return false;
+    this.cleanupAndRestoreMainline();
+    const ok = this.ctx.sceneMachine.transition('title', this);
+    this.bumpColdRevision();
+    this.ctx.flushSnapshotNow();
+    return ok;
+  }
+
+  exitToKitchen(): boolean {
+    if (this.ctx.sceneMachine.state !== 'roguelite') return false;
+    this.cleanupAndRestoreMainline();
+    const ok = this.ctx.sceneMachine.transition('kitchen', this);
+    this.bumpColdRevision();
+    this.ctx.flushSnapshotNow();
+    return ok;
+  }
+
+  private clearTransientCombatEntities(): void {
+    this.ctx.combatSystem.resetRun();
+    this.ctx.spawnSystem.resetRun();
+    this.autoModuleSystem.reset();
+    this.ctx.renderer.effects.clear();
+    this.ctx.renderer.camera.reset();
+    this.ctx.eventBus.clearScope('run');
+    this.ctx.sound.setBossActive(false);
+    this.ctx.sound.setUrgency(0);
+  }
+
+  private cleanupAndRestoreMainline(): void {
+    this.ctx.combatSystem.setRogueliteContext(null);
+    this.clearTransientCombatEntities();
+    this.run = null;
+    this.pendingLevelUps = 0;
+    this.pendingLevelUpChoices = [];
+    this.pendingBlessingChoices = [];
+    this.pendingWeaponModChoices = [];
+    this.shieldHp = 0;
+    this.waveTimeRemainingSec = 0;
+    this.waveDurationSec = 0;
+    this.waveKills = 0;
+
+    // Restore mainline weapon, difficulty, and stats without touching mainline SaveData
+    this.ctx.combatSystem.setDifficulty(DEFAULT_DUNGEON_DIFFICULTY);
+    const mainlineWeapon = this.ctx.saveData.equippedWeaponId;
+    const mainlineKills = this.ctx.saveData.weaponKillCounts[mainlineWeapon] ?? 0;
+    const mainlineRefined = (this.ctx.saveData.refinedWeapons[mainlineWeapon] ?? 0) > 0;
+    this.ctx.combatSystem.setEquippedWeapon(mainlineWeapon, {
+      kills: mainlineKills,
+      refined: mainlineRefined,
+    });
+    this.ctx.combatSystem.setActiveBlessings(NEUTRAL_BLESSING_MODIFIERS);
+    this.ctx.recomputeStats();
+    this.ctx.combatSystem.syncPlayerStats(
+      this.ctx.effectiveStats,
+      this.ctx.damageDebugMult,
+      this.ctx.saveData.settings.compactCone,
+      1,
+      NEUTRAL_BLESSING_MODIFIERS,
+    );
+    this.ctx.combatSystem.healPlayerFull();
+  }
+
+  // ===================== WAVE START & COMBAT SETUP =====================
+
+  private beginCurrentWave(): void {
+    if (!this.run) return;
+    const wave = getRogueliteWaveConfig(this.run.currentWave);
+    this.run.phase = 'combat';
+    this.waveDurationSec = wave.durationSec;
+    this.waveTimeRemainingSec = wave.durationSec;
+    this.waveKills = 0;
+    this.elitesSpawnedThisWave = 0;
+    this.spawnTimerSec = 0.25;
+    this.shieldHp = 0;
+    this.reviveUsedThisWave = false;
+    this.regenCarry = 0;
+    this.lifestealCarry = 0;
+    this.bossKilledEarly = false;
+    this.lastBossRewardItemId = null;
+    this.lastLowTimeTickInt = -1;
+
+    this.ctx.combatSystem.clearLayerEntities();
+    this.ctx.spawnSystem.resetRun();
+    this.autoModuleSystem.clearWaveEntities();
+    this.ctx.renderer.effects.clear();
+    this.ctx.input.clearAll();
+
+    // Single-room arena reusing biome floor/obstacles/atmosphere with zero side-room doors
+    const layout = getDungeonRoomLayout({
+      biomeId: wave.biomeId,
+      layerIndex: wave.floorIndex,
+      roomKind: 'hub',
+      exitSpecs: [],
+    });
+    this.ctx.loadSceneLayout(layout);
+    this.syncCombatSystemForRoguelite();
+    this.ctx.combatSystem.playerHealth.current = Math.max(
+      1,
+      Math.min(this.cachedStats.maxHp, Math.round(this.run.currentHp)),
+    );
+    this.ctx.combatSystem.playerCombat.cooldownRemainingSec = 0;
+    this.ctx.combatSystem.grantTransitionInvulnerability(0.8);
+
+    const player = this.ctx.movementSystem.getPlayerState();
+    const waveDiff = buildWaveDifficultyConfig(wave, this.cachedStats);
+    this.ctx.spawnSystem.populateRogueliteTraps({
+      biomeId: wave.biomeId,
+      layout,
+      playerX: player.x,
+      playerY: player.y,
+      trapDensityMult: wave.trapDensityMult,
+      difficultyConfig: waveDiff,
+      traps: this.ctx.combatSystem.traps,
+    });
+    applyDifficultyToTraps(this.ctx.combatSystem.traps, waveDiff);
+
+    if (wave.isBossWave) {
+      const boss = this.ctx.spawnSystem.spawnBiomeBoss({
+        biomeId: wave.biomeId,
+        layout,
+        enemies: this.ctx.combatSystem.enemies,
+        hpMult: wave.enemyHpMult * 0.72,
+        damageMult: wave.enemyDamageMult,
+      });
+      this.ctx.sound.setSceneMusic('dungeon', wave.biomeId);
+      this.ctx.sound.setBossActive(Boolean(boss));
+      const bossName = boss?.bossNameZh ?? '生态头领';
+      this.ctx.showLayerBanner(`🔥 ${wave.stageIndex}-${wave.floorIndex} 限时斩杀 · ${bossName}`);
+    } else {
+      this.spawnWaveBatch(
+        wave,
+        Math.min(6, Math.max(3, Math.floor(wave.maxConcurrentEnemies * 0.35))),
+      );
+      this.ctx.sound.setBossActive(false);
+      this.ctx.sound.setSceneMusic('dungeon', wave.biomeId);
+      this.ctx.showLayerBanner(`🔥 第 ${wave.stageIndex}-${wave.floorIndex} 波 · 生存倒计时`);
+    }
+
+    this.ctx.renderer.triggerIrisTransition(0.5, 0.5, 0.28);
+    this.bumpColdRevision();
+  }
+
+  private syncCombatSystemForRoguelite(): void {
+    if (!this.run) return;
+    const wave = getRogueliteWaveConfig(this.run.currentWave);
+    const emptySlots = Math.max(0, ROGUELITE_MAX_MODULE_SLOTS - this.run.equippedModules.length);
+    const adaptedStats = buildRogueliteComputedStats(this.cachedStats, emptySlots);
+    const waveDiff = buildWaveDifficultyConfig(wave, this.cachedStats);
+
+    this.ctx.combatSystem.setEquippedWeapon(this.run.weaponId, { kills: 0, refined: false });
+    this.ctx.combatSystem.setActiveBlessings(NEUTRAL_BLESSING_MODIFIERS);
+    this.ctx.combatSystem.syncPlayerStats(
+      adaptedStats,
+      this.ctx.damageDebugMult,
+      this.ctx.saveData.settings.compactCone,
+      1,
+      NEUTRAL_BLESSING_MODIFIERS,
+    );
+    this.ctx.combatSystem.setRogueliteContext(this.buildCombatContext(waveDiff));
+  }
+
+  private buildCombatContext(waveDiff: DungeonDifficultyConfig): RogueliteCombatContext {
+    const activeEffects = new Set<string>(this.cachedStats.activeSpecialEffects);
+    return {
+      damageTakenMult: this.cachedStats.damageTakenMult,
+      dodgePct: this.cachedStats.dodgePct,
+      lifestealPct: this.cachedStats.lifestealPct,
+      enemyBulletSpeedMult: this.cachedStats.enemyBulletSpeedMult,
+      activeEffects,
+      difficultyConfigOverride: waveDiff,
+      onCritHit: () => {
+        // Burn-on-crit also nudges active auto-module cooldowns forward slightly
+        this.autoModuleSystem.reduceAllCooldowns(0.15);
+      },
+      onLifestealHeal: (rawHealAmount) => {
+        this.applyLifestealHeal(rawHealAmount);
+      },
+      onEnemyKilledSpawnDrop: (enemy, rng) => {
+        this.spawnEnemyCoinXpDrop(enemy, rng);
+      },
+      onRogueliteLootPicked: (gold, xp, x, y) => {
+        this.collectGoldAndXp(gold, xp, x, y);
+      },
+      onBulletClearedBySpatula: (x, y) => {
+        if (!this.run) return;
+        this.run.gold += 1;
+        this.run.score += 5;
+        this.ctx.renderer.effects.spawnBurst({
+          x,
+          y,
+          color: '#fde047',
+          count: 6,
+          speed: 145,
+          size: 3.5,
+          lifeSec: 0.24,
+          shape: 'spark',
+        });
+        this.ctx.renderer.effects.spawnFloatingText({
+          x,
+          y: y - 10,
+          text: '+1 🪙',
+          color: '#fde047',
+          durationSec: 0.65,
+        });
+        this.ctx.sound.play('pickup', { pitchScale: 1.25, volumeScale: 0.55 });
+      },
+      onBulletReflectedBySlash: (proj, aimAngleRad) => {
+        const dmg = Math.max(8, Math.round(this.cachedStats.finalDamage * 1.15));
+        this.autoModuleSystem.spawnReflectedProjectile(proj, aimAngleRad, dmg);
+        this.ctx.sound.play('shield_block', { pitchScale: 1.2, volumeScale: 0.65 });
+      },
+      onSpatulaPancakeFired: (player, damage) => {
+        this.autoModuleSystem.spawnBouncingPancake(player, damage);
+      },
+      onPlayerDodgedOrHitShockwave: (player) => {
+        if (!this.run) return;
+        const wave = getRogueliteWaveConfig(this.run.currentWave);
+        const shockDmg = Math.max(8, Math.round(this.cachedStats.finalDamage * 0.9));
+        this.autoModuleSystem.triggerShockwaveBurst({
+          player,
+          damage: shockDmg,
+          biomeId: wave.biomeId,
+          combatSystem: this.ctx.combatSystem,
+          callbacks: this.createStepCallbacks(wave),
+        });
+      },
+      onTryAbsorbShieldHp: (incomingAmount) => {
+        if (this.shieldHp <= 0) return incomingAmount;
+        const absorbed = Math.min(this.shieldHp, incomingAmount);
+        this.shieldHp = Math.max(0, this.shieldHp - absorbed);
+        return Math.max(0, incomingAmount - absorbed);
+      },
+      onTryFatalRevive: () => {
+        if (!this.run || this.reviveUsedThisWave) return false;
+        this.reviveUsedThisWave = true;
+        const revivedHp = Math.max(1, Math.round(this.cachedStats.maxHp * 0.25));
+        this.ctx.combatSystem.playerHealth.current = revivedHp;
+        this.run.currentHp = revivedHp;
+        return true;
+      },
+    };
+  }
+
+  private applyLifestealHeal(rawAmount: number): void {
+    if (!this.run || rawAmount <= 0) return;
+    this.lifestealCarry += rawAmount;
+    const whole = Math.floor(this.lifestealCarry);
+    if (whole <= 0) return;
+    this.lifestealCarry -= whole;
+    this.healPlayerInCombat(
+      whole,
+      this.cachedStats.activeSpecialEffects.includes('overheal_shield'),
+    );
+  }
+
+  private healPlayerInCombat(amount: number, allowOverhealShield = false): void {
+    if (!this.run || amount <= 0) return;
+    const hp = this.ctx.combatSystem.playerHealth;
+    const missing = Math.max(0, hp.max - hp.current);
+    const appliedHeal = Math.min(missing, amount);
+    if (appliedHeal > 0) {
+      hp.current += appliedHeal;
+      this.run.currentHp = hp.current;
+    }
+    const overflow = amount - appliedHeal;
+    if (allowOverhealShield && overflow > 0) {
+      const shieldCap = Math.max(20, Math.round(hp.max * 0.4));
+      this.shieldHp = Math.min(shieldCap, this.shieldHp + overflow);
+    }
+  }
+
+  private spawnEnemyCoinXpDrop(enemy: EnemyEntity, rng: () => number): void {
+    if (!this.run) return;
+    const wave = getRogueliteWaveConfig(this.run.currentWave);
+    const enemyDef = ENEMIES_BY_ID.get(enemy.defId);
+    const biomeIngredients = INGREDIENTS.filter((i) => i.biomeId === wave.biomeId);
+    const visualIngredientId =
+      enemyDef?.guaranteedDrop.ingredientId ?? biomeIngredients[0]?.id ?? 'mushroom';
+
+    const luckBonusMult = 1 + Math.max(0, this.cachedStats.luck) * 0.004;
+    const baseGold = enemy.isBoss
+      ? Math.round((16 + wave.stageIndex * 4) * luckBonusMult)
+      : enemy.isElite
+        ? Math.round((6 + wave.stageIndex * 1.5) * luckBonusMult)
+        : Math.max(1, Math.round((2 + wave.stageIndex * 0.45) * luckBonusMult));
+    const baseXp = enemy.isBoss
+      ? 36 + wave.stageIndex * 6
+      : enemy.isElite
+        ? 14 + wave.stageIndex * 2
+        : 4 + Math.floor(wave.stageIndex * 0.7);
+
+    this.ctx.combatSystem.spawnRogueliteLootDrop({
+      ingredientId: visualIngredientId,
+      x: enemy.x,
+      y: enemy.y,
+      gold: baseGold,
+      xp: baseXp,
+      rng,
+    });
+  }
+
+  private collectGoldAndXp(gold: number, xp: number, x: number, y: number): void {
+    if (!this.run) return;
+    let totalGold = Math.max(0, gold);
+    let bountyBonus = 0;
+
+    // Live double-return from previous waves' Leftover Bounty Pool during combat pickups (1:1 or 1.5x with bounty_pool_boost)
+    if (this.run.phase === 'combat' && totalGold > 0 && this.run.leftoverBountyPool > 0) {
+      const drawn = Math.min(this.run.leftoverBountyPool, totalGold);
+      const hasBoost = this.cachedStats.activeSpecialEffects.includes('bounty_pool_boost');
+      const mult = hasBoost
+        ? ROGUELITE_LEFTOVER_BOUNTY_BOOST_MULT
+        : ROGUELITE_LEFTOVER_BOUNTY_BASE_MULT;
+      bountyBonus = Math.round(drawn * mult);
+      this.run.leftoverBountyPool = Math.max(0, this.run.leftoverBountyPool - drawn);
+      totalGold += bountyBonus;
+    }
+
+    if (totalGold > 0) {
+      this.run.gold += totalGold;
+      this.run.score += totalGold * 2;
+    }
+
+    if (xp > 0) {
+      this.run.xp += xp;
+      let needed = computeRogueliteXpForNextLevel(this.run.level);
+      while (this.run.xp >= needed) {
+        this.run.xp -= needed;
+        this.run.level += 1;
+        this.pendingLevelUps += 1;
+        this.run.score += 35;
+        needed = computeRogueliteXpForNextLevel(this.run.level);
+        this.ctx.sound.play('upgrade', { pitchScale: 1.1 });
+        this.ctx.renderer.effects.spawnFloatingText({
+          x,
+          y: y - 34,
+          text: `⬆️ Lv.${this.run.level}！`,
+          color: '#fde047',
+          isCrit: true,
+          durationSec: 1.1,
+        });
+      }
+    }
+
+    const label =
+      bountyBonus > 0
+        ? `+${totalGold} 🪙(残羹×2) +${xp} XP`
+        : totalGold > 0
+          ? `+${totalGold} 🪙 +${xp} XP`
+          : `+${xp} XP`;
+    this.ctx.renderer.effects.spawnFloatingText({
+      x,
+      y: y - 16,
+      text: label,
+      color: bountyBonus > 0 ? '#fde047' : '#86efac',
+      durationSec: 0.75,
+    });
+  }
+
+  private spawnWaveBatch(wave: RogueliteWaveConfig, count: number): void {
+    const biome = BIOMES_BY_ID.get(wave.biomeId);
+    const layer = biome?.layers[Math.min(3, wave.floorIndex - 1)];
+    if (!layer || layer.spawnPool.length === 0) return;
+    const player = this.ctx.movementSystem.getPlayerState();
+
+    for (let i = 0; i < count; i += 1) {
+      const canElite =
+        !wave.isBossWave &&
+        wave.waveNumber >= 3 &&
+        this.elitesSpawnedThisWave < 2 &&
+        !this.ctx.combatSystem.enemies.some((e) => e.isElite) &&
+        Math.random() < 0.1;
+      const picked =
+        layer.spawnPool[Math.floor(Math.random() * layer.spawnPool.length)] ?? layer.spawnPool[0];
+      if (!picked) continue;
+      const spawned = this.ctx.spawnSystem.spawnSpecificEnemy({
+        enemyId: picked.enemyId,
+        layout: this.ctx.activeLayout,
+        playerX: player.x,
+        playerY: player.y,
+        enemies: this.ctx.combatSystem.enemies,
+        isElite: canElite,
+        hpMult: wave.enemyHpMult,
+        damageMult: wave.enemyDamageMult,
+      });
+      if (spawned && canElite) {
+        this.elitesSpawnedThisWave += 1;
+      }
+    }
+  }
+
+  private createStepCallbacks(wave: RogueliteWaveConfig): CombatStepCallbacks {
+    return {
+      onEnemyDefeated: (_enemyDefId, meta) => {
+        if (!this.run) return;
+        this.waveKills += 1;
+        this.run.totalKills += 1;
+        this.run.score += meta?.isBoss ? 500 : meta?.isElite ? 60 : 12;
+        if (meta?.isBoss) {
+          this.bossKilledEarly = true;
+          this.run.bossesSlain += 1;
+        }
+      },
+      onPlayerDamaged: (_amount, remainingHp) => {
+        if (this.run) {
+          this.run.currentHp = remainingHp;
+        }
+        this.ctx.triggerPlayerDamagedFeedback();
+      },
+      onLootPicked: () => {
+        // Unused in roguelite mode; pickups route through onRogueliteLootPicked.
+      },
+      onChestOpened: () => {},
+      onScrollCollected: () => {},
+      onSpawnerEmitChild: (parent) => {
+        if (!this.run || this.ctx.combatSystem.enemies.length >= wave.maxConcurrentEnemies) return;
+        const parentDef = ENEMIES_BY_ID.get(parent.defId);
+        const childId = parentDef?.spawnChildEnemyId;
+        if (!childId) return;
+        const player = this.ctx.movementSystem.getPlayerState();
+        this.ctx.spawnSystem.spawnSpecificEnemy({
+          enemyId: childId,
+          layout: this.ctx.activeLayout,
+          playerX: player.x,
+          playerY: player.y,
+          enemies: this.ctx.combatSystem.enemies,
+          overridePos: { x: parent.x + 24, y: parent.y + 12 },
+          hpMult: wave.enemyHpMult,
+          damageMult: wave.enemyDamageMult,
+        });
+      },
+      onSignatureTriggered: () => {},
+      onPlaySfx: (kind, worldX, options) => {
+        this.ctx.sound.play(kind, { ...options, pan: this.ctx.computeStereoPan(worldX) });
+      },
+      onHitStop: (sec) => {
+        this.ctx.triggerHitStop(sec);
+      },
+      onCameraShake: (intensity, sec) => {
+        this.ctx.renderer.camera.triggerShake(intensity, sec);
+      },
+      onDirectionalKick: (dx, dy, mag) => {
+        this.ctx.renderer.camera.triggerDirectionalKick(dx, dy, mag);
+      },
+      onSlashTrail: (opts) => {
+        this.ctx.renderer.effects.spawnSlashTrail(opts);
+      },
+      onDecal: (opts) => {
+        this.ctx.renderer.effects.spawnDecal(opts);
+      },
+      onShockwave: (opts) => {
+        this.ctx.renderer.effects.spawnShockwave(opts);
+      },
+      onTrapPushPlayer: (dx, dy) => {
+        const p = this.ctx.movementSystem.getPlayerState();
+        this.ctx.movementSystem.placeAtPoint(p.x + dx, p.y + dy, this.ctx.activeLayout);
+      },
+      onParticles: (opts) => {
+        this.ctx.renderer.effects.spawnBurst(opts);
+      },
+      onFloatingText: (x, y, text, color, meta) => {
+        this.ctx.renderer.effects.spawnFloatingText({ x, y, text, color, ...meta });
+      },
+    };
+  }
+
+  // ===================== MAIN SIMULATION TICK =====================
+
+  stepSimulation(dtSec: number, primaryAttackInput: boolean): void {
+    if (!this.run || this.run.phase !== 'combat') {
+      return;
+    }
+
+    const wave = getRogueliteWaveConfig(this.run.currentWave);
+    const player = this.ctx.movementSystem.getPlayerState();
+
+    // Passive HP regeneration
+    if (this.cachedStats.hpRegenPerSec > 0) {
+      this.regenCarry += this.cachedStats.hpRegenPerSec * dtSec;
+      const healWhole = Math.floor(this.regenCarry);
+      if (healWhole > 0) {
+        this.regenCarry -= healWhole;
+        this.healPlayerInCombat(healWhole, false);
+      }
+    }
+
+    // Countdown timer
+    this.waveTimeRemainingSec = Math.max(0, this.waveTimeRemainingSec - dtSec);
+    const ceilSec = Math.ceil(this.waveTimeRemainingSec);
+    if (ceilSec > 0 && ceilSec <= 5 && ceilSec !== this.lastLowTimeTickInt) {
+      this.lastLowTimeTickInt = ceilSec;
+      this.ctx.sound.play('timer_tick', { pitchScale: 1 + (5 - ceilSec) * 0.08 });
+    }
+    this.ctx.sound.setUrgency(
+      this.waveTimeRemainingSec > 0 && this.waveTimeRemainingSec <= 8
+        ? (8 - this.waveTimeRemainingSec) / 8
+        : 0,
+    );
+
+    // Dynamic reinforcement spawning (faster when active enemy count is low to reward high DPS)
+    const maxAllowed = wave.isBossWave
+      ? Math.min(7, Math.max(3, Math.floor(wave.maxConcurrentEnemies * 0.25)))
+      : wave.maxConcurrentEnemies;
+    const nonBossCount = this.ctx.combatSystem.enemies.filter((e) => !e.isBoss).length;
+    const lowFieldBoost = nonBossCount < maxAllowed * 0.35 ? 0.45 : 1.0;
+    const baseInterval = (wave.isBossWave ? 3.2 : 1.55) * wave.spawnIntervalMult * lowFieldBoost;
+    this.spawnTimerSec -= dtSec;
+    if (this.spawnTimerSec <= 0 && nonBossCount < maxAllowed) {
+      this.spawnTimerSec = Math.max(0.28, baseInterval);
+      const batchSize = !wave.isBossWave && nonBossCount < maxAllowed * 0.25 ? 2 : 1;
+      this.spawnWaveBatch(wave, Math.min(batchSize, maxAllowed - nonBossCount));
+    }
+
+    // Auto-aim when auto-attack is enabled
+    if (
+      this.ctx.saveData.settings.autoAim &&
+      (this.ctx.saveData.settings.autoAttack ||
+        this.ctx.saveData.settings.controlMode === 'keyboard_only')
+    ) {
+      const nearestAngle = this.ctx.combatSystem.findNearestTargetAngle(
+        player.x,
+        player.y,
+        this.ctx.combatSystem.playerCombat.attackRange * 2.4,
+      );
+      if (nearestAngle !== null) {
+        this.ctx.movementSystem.setAimAngleRad(nearestAngle);
+      }
+    }
+
+    const emptySlots = Math.max(0, ROGUELITE_MAX_MODULE_SLOTS - this.run.equippedModules.length);
+    const adaptedStats = buildRogueliteComputedStats(this.cachedStats, emptySlots);
+    const callbacks = this.createStepCallbacks(wave);
+    const attackRequested = primaryAttackInput || this.ctx.saveData.settings.autoAttack;
+
+    const stepResult = this.ctx.combatSystem.stepCombat({
+      dtSec,
+      layout: this.ctx.activeLayout,
+      player: this.ctx.movementSystem.getPlayerState(),
+      stats: adaptedStats,
+      blessings: NEUTRAL_BLESSING_MODIFIERS,
+      attackRequested,
+      biomeId: wave.biomeId,
+      godMode: this.ctx.godMode,
+      oneHitKill: false,
+      dropRateMult: 1,
+      callbacks,
+    });
+
+    // Sync HP back from combatSystem
+    this.run.currentHp = this.ctx.combatSystem.playerHealth.current;
+
+    // Step off-hand auto modules, goblin summons, and friendly projectiles
+    if (!stepResult.playerDefeated && !this.bossKilledEarly) {
+      this.autoModuleSystem.step({
+        dtSec,
+        layout: this.ctx.activeLayout,
+        player: this.ctx.movementSystem.getPlayerState(),
+        biomeId: wave.biomeId,
+        equippedModules: this.run.equippedModules,
+        stats: this.cachedStats,
+        combatSystem: this.ctx.combatSystem,
+        callbacks,
+        onHealPlayer: (amt) => this.healPlayerInCombat(amt, false),
+      });
+    }
+
+    this.ctx.markSnapshotDirty();
+
+    // Check defeat first
+    if (stepResult.playerDefeated || this.ctx.combatSystem.playerHealth.current <= 0) {
+      this.finishRun(false);
+      return;
+    }
+
+    // Check early Boss execution or countdown completion
+    if (this.bossKilledEarly || this.waveTimeRemainingSec <= 0) {
+      this.completeCurrentWave(wave, this.bossKilledEarly);
+    }
+  }
+
+  // ===================== WAVE COMPLETION & POST-WAVE FLOW =====================
+
+  private completeCurrentWave(wave: RogueliteWaveConfig, bossSlainEarly: boolean): void {
+    if (!this.run) return;
+
+    // 1) Sum uncollected gold orbs on floor and bank them into Leftover Bounty Pool
+    let uncollectedGold = 0;
+    for (const drop of this.ctx.combatSystem.lootDrops) {
+      uncollectedGold += drop.rogueliteGold ?? 0;
+    }
+    const hasBountyBoost = this.cachedStats.activeSpecialEffects.includes('bounty_pool_boost');
+    const bountySettlement = computeLeftoverBountyPayout({
+      collectedGoldThisWave: 0,
+      uncollectedGoldThisWave: uncollectedGold,
+      existingPool: this.run.leftoverBountyPool,
+      hasBountyBoost,
+    });
+    this.run.leftoverBountyPool = bountySettlement.nextPool;
+
+    // 2) Clear arena enemies, projectiles, traps, and pickups
+    this.ctx.combatSystem.clearLayerEntities();
+    this.autoModuleSystem.clearWaveEntities();
+    this.ctx.sound.setBossActive(false);
+    this.ctx.sound.setUrgency(0);
+
+    // 3) Grant wave clear bounty + wave_clear_interest + Boss early execution bounty
+    let earnedGold = wave.clearBountyGold;
+    const tipJarStacks = this.run.ownedItems['rl_item_golden_tip_jar'] ?? 0;
+    if (tipJarStacks > 0) {
+      const interest = Math.min(25 * tipJarStacks, Math.floor(this.run.gold * 0.1 * tipJarStacks));
+      earnedGold += interest;
+    }
+    if (bossSlainEarly && wave.isBossWave) {
+      earnedGold += wave.bossKillBonusGold;
+      this.run.score += 350 + Math.round(this.waveTimeRemainingSec * 10);
+      this.lastBossRewardItemId = this.grantRandomBossKillItem();
+      this.ctx.sound.triggerBossDefeatSweep();
+    } else {
+      this.ctx.sound.play('portal', { pitchScale: 1.15 });
+    }
+    this.run.gold += earnedGold;
+    this.run.score += wave.waveNumber * 50;
+
+    // 4) Between-wave partial heal (NO full heal!)
+    const maxHp = this.cachedStats.maxHp;
+    const healAmt = wave.isBossWave
+      ? Math.round(maxHp * ROGUELITE_BOSS_WAVE_MAX_HP_HEAL_RATIO)
+      : Math.round(
+          Math.max(0, maxHp - this.run.currentHp) * ROGUELITE_NORMAL_WAVE_MISSING_HP_HEAL_RATIO,
+        );
+    this.run.currentHp = Math.min(maxHp, Math.max(1, Math.round(this.run.currentHp + healAmt)));
+    this.ctx.combatSystem.playerHealth.current = this.run.currentHp;
+
+    // 5) Final wave 8-3 (wave 24) clear -> Victory!
+    if (this.run.currentWave >= ROGUELITE_TOTAL_WAVES) {
+      this.finishRun(true);
+      return;
+    }
+
+    // 6) Prepare post-wave progression pipeline:
+    //    level_up -> blessing_pick -> weapon_mod_pick -> shop
+    if (wave.grantsHearthBlessing) {
+      this.pendingBlessingChoices = this.rollHearthBlessingChoices();
+    } else {
+      this.pendingBlessingChoices = [];
+    }
+
+    if (wave.grantsWeaponMod) {
+      this.pendingWeaponModChoices = getWeaponModsForWeapon(this.run.weaponId).filter(
+        (m) => !this.run!.weaponModIds.includes(m.id),
+      );
+    } else {
+      this.pendingWeaponModChoices = [];
+    }
+
+    this.advancePostWavePhase();
+    this.bumpColdRevision();
+    this.ctx.flushSnapshotNow();
+  }
+
+  private grantRandomBossKillItem(): string | null {
+    if (!this.run) return null;
+    const eligible = ROGUELITE_SHOP_ITEMS.filter(
+      (item) => (this.run!.ownedItems[item.id] ?? 0) < item.maxStacks,
+    );
+    if (eligible.length === 0) return null;
+    const picked = eligible[Math.floor(Math.random() * eligible.length)]!;
+    this.run.ownedItems[picked.id] = (this.run.ownedItems[picked.id] ?? 0) + 1;
+    this.recomputeStats(true);
+    return picked.id;
+  }
+
+  private advancePostWavePhase(): void {
+    if (!this.run) return;
+    if (this.pendingLevelUps > 0) {
+      this.run.phase = 'level_up';
+      this.pendingLevelUpChoices = this.rollLevelUpChoices();
+      return;
+    }
+    if (this.pendingBlessingChoices.length > 0) {
+      this.run.phase = 'blessing_pick';
+      return;
+    }
+    if (this.pendingWeaponModChoices.length > 0) {
+      this.run.phase = 'weapon_mod_pick';
+      return;
+    }
+    this.enterShopPhase();
+  }
+
+  private enterShopPhase(): void {
+    if (!this.run) return;
+    this.run.phase = 'shop';
+    this.run.rerollCountThisShop = 0;
+    this.run.shopOffers = generateShopOffers({
+      waveNumber: this.run.currentWave,
+      luck: this.cachedStats.luck,
+      shopDiscountPct: this.cachedStats.shopDiscountPct,
+      ownedItems: this.run.ownedItems,
+      equippedModules: this.run.equippedModules,
+      previousOffers: this.run.shopOffers,
+    });
+    this.ctx.sound.setSceneMusic('kitchen');
+    // Auto-save checkpoint every time the player enters the shop!
+    this.persistCheckpoint();
+  }
+
+  private finishRun(cleared: boolean): void {
+    if (!this.run) return;
+    this.ctx.combatSystem.clearLayerEntities();
+    this.autoModuleSystem.clearWaveEntities();
+    this.ctx.sound.setBossActive(false);
+    this.ctx.sound.setUrgency(0);
+
+    this.run.phase = cleared ? 'victory' : 'defeat';
+    if (cleared) {
+      this.run.score += 2000;
+    }
+    const finalMeta = this.saveStore.recordRunFinished({
+      score: this.run.score,
+      highestWave: this.run.currentWave,
+      cleared,
+    });
+    this.cachedMeta = finalMeta;
+    this.cachedHasResumableRun = false;
+
+    this.ctx.sound.play(cleared ? 'result_victory' : 'result_return');
+    this.ctx.sound.setSceneMusic('result');
+    this.bumpColdRevision();
+    this.ctx.flushSnapshotNow();
+  }
+
+  // ===================== LEVEL-UP / BLESSING / WEAPON MOD PICKS =====================
+
+  private rollLevelUpChoices(): RogueliteLevelUpOption[] {
+    if (!this.run) return [];
+    const pool = [...LEVEL_UP_TEMPLATES];
+    const choices: RogueliteLevelUpOption[] = [];
+    for (let i = 0; i < 4 && pool.length > 0; i += 1) {
+      const idx = Math.floor(Math.random() * pool.length);
+      const tpl = pool.splice(idx, 1)[0]!;
+      const rarity = rollShopRarity(this.run.currentWave, this.cachedStats.luck);
+      const mult = RARITY_STAT_MULT[rarity];
+      const statDelta = tpl.buildDelta(mult);
+      choices.push({
+        id: `lv_${this.run.level}_${tpl.key}_${i}`,
+        rarity,
+        titleZh: tpl.titleZh,
+        titleEn: tpl.titleEn,
+        descZh: tpl.formatDescZh(statDelta),
+        descEn: tpl.formatDescEn(statDelta),
+        icon: tpl.icon,
+        statDelta,
+      });
+    }
+    return choices;
+  }
+
+  private rollHearthBlessingChoices(): RogueliteBlessingChoice[] {
+    if (!this.run) return [];
+    const ownedIds = new Set(this.run.hearthBlessings.map((b) => b.blessingId));
+    const candidates = BLESSINGS.filter((b) => !ownedIds.has(b.id));
+    const pool = candidates.length >= 3 ? [...candidates] : [...BLESSINGS];
+    const choices: RogueliteBlessingChoice[] = [];
+    for (let i = 0; i < 3 && pool.length > 0; i += 1) {
+      const idx = Math.floor(Math.random() * pool.length);
+      const def = pool.splice(idx, 1)[0]!;
+      const rarity = rollShopRarity(this.run.currentWave, this.cachedStats.luck + 12);
+      const mult = RARITY_STAT_MULT[rarity];
+      const builder =
+        HEARTH_BLESSING_DELTA_BY_CATEGORY[def.category] ??
+        HEARTH_BLESSING_DELTA_BY_CATEGORY.offense!;
+      const built = builder(mult);
+      choices.push({
+        blessingId: def.id,
+        rarity,
+        nameZh: def.nameZh,
+        descZh: built.descZh,
+        icon: def.icon,
+        statDelta: built.delta,
+      });
+    }
+    return choices;
+  }
+
+  selectLevelUp(choiceId: string): boolean {
+    if (!this.run || this.run.phase !== 'level_up') return false;
+    const picked = this.pendingLevelUpChoices.find((c) => c.id === choiceId);
+    if (!picked) return false;
+
+    this.run.levelUpStatDeltas.push(picked.statDelta);
+    this.pendingLevelUps = Math.max(0, this.pendingLevelUps - 1);
+    this.pendingLevelUpChoices = [];
+    this.recomputeStats(true);
+    this.ctx.sound.play('upgrade');
+    this.advancePostWavePhase();
+    this.bumpColdRevision();
+    this.ctx.flushSnapshotNow();
+    return true;
+  }
+
+  selectBlessing(blessingId: BlessingId): boolean {
+    if (!this.run || this.run.phase !== 'blessing_pick') return false;
+    const picked = this.pendingBlessingChoices.find((c) => c.blessingId === blessingId);
+    if (!picked) return false;
+
+    this.run.hearthBlessings.push({
+      blessingId: picked.blessingId,
+      rarity: picked.rarity,
+      statDelta: picked.statDelta,
+    });
+    this.pendingBlessingChoices = [];
+    this.recomputeStats(true);
+    this.ctx.sound.play('upgrade', { pitchScale: 1.12 });
+    this.advancePostWavePhase();
+    this.bumpColdRevision();
+    this.ctx.flushSnapshotNow();
+    return true;
+  }
+
+  selectWeaponMod(modId: string): boolean {
+    if (!this.run || this.run.phase !== 'weapon_mod_pick') return false;
+    const picked = this.pendingWeaponModChoices.find((m) => m.id === modId);
+    if (!picked) return false;
+
+    if (!this.run.weaponModIds.includes(picked.id)) {
+      this.run.weaponModIds.push(picked.id);
+    }
+    this.pendingWeaponModChoices = [];
+    this.recomputeStats(true);
+    this.ctx.sound.play('upgrade', { pitchScale: 1.18 });
+    this.advancePostWavePhase();
+    this.bumpColdRevision();
+    this.ctx.flushSnapshotNow();
+    return true;
+  }
+
+  // ===================== SHOP COMMANDS =====================
+
+  private getCurrentRerollCost(): number {
+    if (!this.run) return 0;
+    const hasFreeFirst = this.cachedStats.activeSpecialEffects.includes('free_first_reroll');
+    return computeRerollCost(this.run.currentWave, this.run.rerollCountThisShop, hasFreeFirst);
+  }
+
+  buyOffer(slotIndex: number): boolean {
+    if (!this.run || this.run.phase !== 'shop') return false;
+    const res = buyShopOffer({
+      offers: this.run.shopOffers,
+      slotIndex,
+      gold: this.run.gold,
+      ownedItems: this.run.ownedItems,
+      equippedModules: this.run.equippedModules,
+      autoMerge: true,
+      nextInstanceId: () => {
+        this.moduleInstanceSeq += 1;
+        return `rl_mod_${this.moduleInstanceSeq}`;
+      },
+    });
+    if (!res.ok) return false;
+
+    this.run.gold = res.gold;
+    this.run.shopOffers = res.offers;
+    this.run.ownedItems = res.ownedItems;
+    this.run.equippedModules = res.equippedModules;
+    this.recomputeStats(true);
+    this.persistCheckpoint();
+    this.ctx.sound.play(res.mergeCount > 0 ? 'upgrade' : 'pickup');
+    this.bumpColdRevision();
+    this.ctx.flushSnapshotNow();
+    return true;
+  }
+
+  rerollShop(): boolean {
+    if (!this.run || this.run.phase !== 'shop') return false;
+    const cost = this.getCurrentRerollCost();
+    if (this.run.gold < cost) return false;
+
+    this.run.gold -= cost;
+    this.run.rerollCountThisShop += 1;
+    this.run.shopOffers = generateShopOffers({
+      waveNumber: this.run.currentWave,
+      luck: this.cachedStats.luck,
+      shopDiscountPct: this.cachedStats.shopDiscountPct,
+      ownedItems: this.run.ownedItems,
+      equippedModules: this.run.equippedModules,
+      previousOffers: this.run.shopOffers,
+    });
+    this.persistCheckpoint();
+    this.ctx.sound.play('ui_click');
+    this.bumpColdRevision();
+    this.ctx.flushSnapshotNow();
+    return true;
+  }
+
+  toggleShopLock(slotIndex: number): boolean {
+    if (!this.run || this.run.phase !== 'shop') return false;
+    const before = this.run.shopOffers.find((o) => o.slotIndex === slotIndex);
+    if (!before || before.purchased) return false;
+    this.run.shopOffers = toggleShopSlotLock(this.run.shopOffers, slotIndex);
+    this.persistCheckpoint();
+    this.ctx.sound.play('ui_click');
+    this.bumpColdRevision();
+    this.ctx.flushSnapshotNow();
+    return true;
+  }
+
+  mergeModules(indexA: number, indexB: number): boolean {
+    if (!this.run || this.run.phase !== 'shop') return false;
+    const res = mergeTwoModules(this.run.equippedModules, indexA, indexB);
+    if (!res.ok) return false;
+    this.run.equippedModules = res.modules;
+    this.recomputeStats(true);
+    this.persistCheckpoint();
+    this.ctx.sound.play('upgrade', { pitchScale: 1.15 });
+    this.bumpColdRevision();
+    this.ctx.flushSnapshotNow();
+    return true;
+  }
+
+  sellModule(moduleIndex: number): boolean {
+    if (!this.run || this.run.phase !== 'shop') return false;
+    const res = sellEquippedModule({
+      equippedModules: this.run.equippedModules,
+      moduleIndex,
+      gold: this.run.gold,
+      waveNumber: this.run.currentWave,
+    });
+    if (!res.ok) return false;
+    this.run.gold = res.gold;
+    this.run.equippedModules = res.equippedModules;
+    this.recomputeStats(true);
+    this.persistCheckpoint();
+    this.ctx.sound.play('pickup');
+    this.bumpColdRevision();
+    this.ctx.flushSnapshotNow();
+    return true;
+  }
+
+  startNextWave(): boolean {
+    if (!this.run || this.run.phase !== 'shop') return false;
+    if (this.run.currentWave >= ROGUELITE_TOTAL_WAVES) {
+      this.finishRun(true);
+      return true;
+    }
+    this.run.currentWave += 1;
+    this.beginCurrentWave();
+    this.ctx.flushSnapshotNow();
+    return true;
+  }
+
+  // ===================== TEST / DEBUG HELPERS =====================
+
+  /** Headless helper for deterministic wave testing (advances wave timer or injects wave index). */
+  setWaveForTest(waveNumber: number): void {
+    if (!this.run) return;
+    this.run.currentWave = Math.max(1, Math.min(ROGUELITE_TOTAL_WAVES, Math.floor(waveNumber)));
+    this.beginCurrentWave();
+    this.ctx.flushSnapshotNow();
+  }
+
+  grantRunGoldAndXpForTest(gold: number, xp: number): void {
+    if (!this.run) return;
+    const player = this.ctx.movementSystem.getPlayerState();
+    this.collectGoldAndXp(gold, xp, player.x, player.y);
+    this.bumpColdRevision();
+    this.ctx.flushSnapshotNow();
+  }
+
+  grantShopItemForTest(itemId: string): boolean {
+    if (!this.run) return false;
+    const def = getRogueliteShopItemDef(itemId);
+    if (!def) return false;
+    const cur = this.run.ownedItems[itemId] ?? 0;
+    if (cur >= def.maxStacks) return false;
+    this.run.ownedItems[itemId] = cur + 1;
+    this.recomputeStats(true);
+    this.bumpColdRevision();
+    this.ctx.flushSnapshotNow();
+    return true;
+  }
+
+  // ===================== SNAPSHOT BUILDERS =====================
+
+  buildHotSnapshot(): RogueliteHotSnapshot {
+    if (!this.run || this.ctx.sceneMachine.state !== 'roguelite') {
+      return IDLE_ROGUELITE_HOT_SNAPSHOT;
+    }
+    const xpToNext = computeRogueliteXpForNextLevel(this.run.level);
+    const bossEnemy = this.ctx.combatSystem.enemies.find((e) => e.isBoss && e.hp > 0);
+    const activeBoss: ActiveBossSnapshot | null = bossEnemy
+      ? {
+          nameZh: bossEnemy.bossNameZh ?? '生态头领',
+          hp: Math.max(0, Math.ceil(bossEnemy.hp)),
+          maxHp: bossEnemy.maxHp,
+          telegraphing: bossEnemy.bossSkillPhase === 'telegraph',
+          enraged: Boolean(bossEnemy.bossEnraged),
+        }
+      : null;
+
+    return {
+      active: true,
+      waveTimeRemainingSec: Math.round(this.waveTimeRemainingSec * 10) / 10,
+      waveDurationSec: this.waveDurationSec,
+      hp: Math.max(0, Math.round(this.ctx.combatSystem.playerHealth.current)),
+      maxHp: this.cachedStats.maxHp,
+      shieldHp: Math.max(0, Math.round(this.shieldHp)),
+      gold: this.run.gold,
+      leftoverBountyPool: this.run.leftoverBountyPool,
+      level: this.run.level,
+      xp: this.run.xp,
+      xpToNextLevel: xpToNext,
+      xpRatio: xpToNext > 0 ? Math.min(1, Math.round((this.run.xp / xpToNext) * 1000) / 1000) : 0,
+      waveKills: this.waveKills,
+      activeEnemyCount: this.ctx.combatSystem.enemies.length,
+      activeBoss,
+      moduleCooldowns: this.autoModuleSystem.getCooldownSnapshots(this.run.equippedModules),
+    };
+  }
+
+  buildColdSnapshot(): RogueliteColdSnapshot {
+    if (this.cachedColdSnapshot !== null && this.cachedColdRevision === this.coldRevision) {
+      return this.cachedColdSnapshot;
+    }
+    this.cachedColdRevision = this.coldRevision;
+    const isActive = this.run !== null && this.ctx.sceneMachine.state === 'roguelite';
+    const wave = getRogueliteWaveConfig(this.run?.currentWave ?? 1);
+    const snap: RogueliteColdSnapshot = {
+      active: isActive,
+      runId: this.run?.runId ?? null,
+      phase: this.run?.phase ?? 'combat',
+      currentWave: wave.waveNumber,
+      totalWaves: ROGUELITE_TOTAL_WAVES,
+      stageIndex: wave.stageIndex,
+      floorIndex: wave.floorIndex,
+      biomeId: wave.biomeId,
+      isBossWave: wave.isBossWave,
+      weaponId: this.run?.weaponId ?? DEFAULT_WEAPON_ID,
+      archetypeId: this.run?.archetypeId ?? DEFAULT_CHEF_ARCHETYPE_ID,
+      ownedItems: this.run ? { ...this.run.ownedItems } : {},
+      equippedModules: this.run ? this.run.equippedModules.map((m) => ({ ...m })) : [],
+      weaponModIds: this.run ? [...this.run.weaponModIds] : [],
+      hearthBlessings: this.run ? this.run.hearthBlessings.map((b) => ({ ...b })) : [],
+      shopOffers: this.run ? this.run.shopOffers.map((o) => ({ ...o })) : [],
+      rerollCost: this.run ? this.getCurrentRerollCost() : 0,
+      rerollCountThisShop: this.run?.rerollCountThisShop ?? 0,
+      pendingLevelUps: this.pendingLevelUps,
+      pendingLevelUpChoices: [...this.pendingLevelUpChoices],
+      pendingBlessingChoices: [...this.pendingBlessingChoices],
+      pendingWeaponModChoices: [...this.pendingWeaponModChoices],
+      computedStats: this.cachedStats,
+      totalKills: this.run?.totalKills ?? 0,
+      bossesSlain: this.run?.bossesSlain ?? 0,
+      score: this.run?.score ?? 0,
+      bossKilledEarly: this.bossKilledEarly,
+      lastBossRewardItemId: this.lastBossRewardItemId,
+      hasResumableRun: this.cachedHasResumableRun,
+      meta: { ...this.cachedMeta },
+    };
+    this.cachedColdSnapshot = snap;
+    return snap;
+  }
+
+  getEquippedModules(): readonly RogueliteEquippedModule[] {
+    return this.run?.equippedModules ?? [];
+  }
+
+  getLockedWeaponDef() {
+    return getWeaponDef(this.getLockedWeaponId());
+  }
+}

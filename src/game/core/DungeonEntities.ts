@@ -69,6 +69,10 @@ export interface EnemyEntity {
   magnetPullStartY?: number;
   magnetPullTargetX?: number;
   magnetPullTargetY?: number;
+  /** Optional Roguelite burn DoT timer & DPS (unused in mainline mode). */
+  burnTimerSec?: number;
+  burnDps?: number;
+  burnTickCarry?: number;
 }
 
 export interface EnemyProjectileEntity {
@@ -81,6 +85,8 @@ export interface EnemyProjectileEntity {
   readonly damage: number;
   readonly color: string;
   remainingSec: number;
+  /** True for non-boss destructible/reflectable projectiles in Roguelite mode (defaults to true when omitted). */
+  readonly destructible?: boolean;
 }
 
 export interface ActiveTrapEntity {
@@ -132,6 +138,9 @@ export interface LootDropEntity {
   vy: number;
   ageSec: number;
   magnetized: boolean;
+  /** Optional Roguelite pickup payload (when present, grants Umami Gold & XP instead of mainline ingredients). */
+  readonly rogueliteGold?: number;
+  readonly rogueliteXp?: number;
 }
 
 export interface DungeonChestEntity {

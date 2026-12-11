@@ -568,7 +568,8 @@ export class CanvasRenderer {
       }
     }
 
-    if (scene === 'dungeon') {
+    const isCombatScene = scene === 'dungeon' || scene === 'roguelite';
+    if (isCombatScene) {
       this.drawTraps(ctx, payload.traps, elapsedSec);
       if (layout.roomExits && layout.roomExits.length > 0) {
         this.entityRenderer.drawRoomExitDoors(
@@ -612,6 +613,11 @@ export class CanvasRenderer {
       // 2.5D Painter's Algorithm Y-depth sort across pillars, chests, monsters, and Chef Knight
       this.entityRenderer.drawDungeonDepthSorted(ctx, payload);
 
+      // Roguelite goblin sous-chef summons (reusing existing goblin cook & waiter sprites)
+      if (payload.rogueliteSummons && payload.rogueliteSummons.length > 0) {
+        this.drawRogueliteGoblinSummons(ctx, payload.rogueliteSummons, elapsedSec);
+      }
+
       // Player combat VFX & hit sparks stay strictly BENEATH enemy projectiles & overhead hazards
       this.weaponVfxRenderer.drawSlashEffects(ctx, payload.slashEffects, reducedPlayerVfx);
       this.weaponVfxRenderer.drawOrbitingSpatulas(
@@ -626,6 +632,13 @@ export class CanvasRenderer {
         this.weaponVfxRenderer.drawThrownHammers(ctx, payload.thrownHammers, reducedPlayerVfx);
       }
       this.weaponVfxRenderer.drawLightningBolts(ctx, payload.lightningBolts, reducedPlayerVfx);
+      if (payload.rogueliteProjectiles && payload.rogueliteProjectiles.length > 0) {
+        this.weaponVfxRenderer.drawRogueliteFriendlyProjectiles(
+          ctx,
+          payload.rogueliteProjectiles,
+          elapsedSec,
+        );
+      }
       this.effects.renderTrailsAndParticles(ctx, reducedPlayerVfx);
 
       // Subtle foreground biome ambient motes stay strictly beneath enemy projectiles & overhead hazards
@@ -634,7 +647,11 @@ export class CanvasRenderer {
       }
 
       // Keep enemy projectiles & overhead hazards crisp above maxed-out player skill VFX & sparks
-      this.weaponVfxRenderer.drawEnemyProjectiles(ctx, payload.enemyProjectiles);
+      this.weaponVfxRenderer.drawEnemyProjectiles(
+        ctx,
+        payload.enemyProjectiles,
+        Boolean(payload.rogueliteHighContrastBullets || scene === 'roguelite'),
+      );
       this.drawOverheadTraps(ctx, payload.traps, elapsedSec);
     }
 
@@ -695,12 +712,12 @@ export class CanvasRenderer {
       }
     }
 
-    if (scene === 'dungeon' && payload.showCursorReticle !== false) {
+    if (isCombatScene && payload.showCursorReticle !== false) {
       this.drawCursorReticle(ctx, player.mouseWorldX, player.mouseWorldY);
     }
 
     this.drawWorldLighting(ctx, payload);
-    if (scene === 'dungeon' && layout.biomeId) {
+    if (isCombatScene && layout.biomeId) {
       drawCachedVignette(
         ctx,
         0,
@@ -712,7 +729,7 @@ export class CanvasRenderer {
         1,
       );
     }
-    if (scene !== 'dungeon') {
+    if (!isCombatScene) {
       this.effects.renderTrailsAndParticles(ctx, false);
     }
     this.effects.renderFloatingTexts(
@@ -724,12 +741,61 @@ export class CanvasRenderer {
 
     this.drawAtmosphericOverlay(ctx, payload);
 
-    if (scene === 'dungeon') {
+    if (isCombatScene) {
       this.drawOffscreenIndicators(ctx, payload, camOrigin, elapsedSec);
       this.drawDungeonVignette(ctx, payload.playerHpRatio, payload.timeRemainingSec, elapsedSec);
     }
 
     this.drawIrisTransition(ctx);
+  }
+
+  private drawRogueliteGoblinSummons(
+    ctx: CanvasRenderingContext2D,
+    summons: readonly import('@/game/roguelite/RogueliteAutoModuleSystem').RogueliteGoblinSummonEntity[],
+    elapsedSec: number,
+  ): void {
+    const cookIdle = this.assets.getReady(CORE_SPRITES.goblinCook);
+    const cookWork = this.assets.getReady(CORE_SPRITES.goblinCookWork) ?? cookIdle;
+    const waiterIdle = this.assets.getReady(CORE_SPRITES.goblinWaiter);
+    const waiterWalk = this.assets.getReady(CORE_SPRITES.goblinWaiterWalk) ?? waiterIdle;
+
+    for (const s of summons) {
+      if (!this.isInView(s.x, s.y, 48)) continue;
+      const isTurret = s.kind === 'chili_turret';
+      const bob = Math.sin(elapsedSec * (isTurret ? 6 : 9) + s.animPhaseSec) * 2.5;
+      const useAlt = Math.floor(elapsedSec * 5 + s.animPhaseSec) % 2 === 1;
+      const img = isTurret ? (useAlt ? cookWork : cookIdle) : useAlt ? waiterWalk : waiterIdle;
+      const tierColor =
+        s.tier >= 4 ? '#fb923c' : s.tier === 3 ? '#c084fc' : s.tier === 2 ? '#38bdf8' : '#e2e8f0';
+
+      ctx.save();
+      this.drawSoftContactShadow(ctx, s.x, s.y + 18, 16, 7, 0.34);
+      ctx.beginPath();
+      ctx.arc(s.x, s.y + 14, 17, 0, Math.PI * 2);
+      ctx.strokeStyle = tierColor;
+      ctx.lineWidth = s.tier >= 4 ? 2.5 : 1.6;
+      ctx.globalAlpha = 0.65;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+
+      ctx.translate(s.x, s.y + bob);
+      if (s.facingLeft) {
+        ctx.scale(-1, 1);
+      }
+      if (img) {
+        const size = 56;
+        ctx.drawImage(img, -size / 2, -size * 0.72, size, size);
+      } else {
+        ctx.beginPath();
+        ctx.arc(0, 0, 14, 0, Math.PI * 2);
+        ctx.fillStyle = isTurret ? '#ef4444' : '#f59e0b';
+        ctx.fill();
+        ctx.strokeStyle = tierColor;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
   }
 
   private drawFloorAndWalls(ctx: CanvasRenderingContext2D, layout: SceneLayout): void {
@@ -1392,7 +1458,7 @@ export class CanvasRenderer {
           0.22 + pulse,
         );
       }
-    } else if (scene === 'dungeon') {
+    } else if (scene === 'dungeon' || scene === 'roguelite') {
       const biome = layout.biomeId ?? 'fungal_foyer';
       const lightSpec = BIOME_ATMOSPHERE_SPECS[biome].lights;
       for (let i = 0; i < lightSpec.positions.length; i += 1) {
@@ -1431,7 +1497,7 @@ export class CanvasRenderer {
    */
   private drawAtmosphericOverlay(ctx: CanvasRenderingContext2D, payload: SceneRenderPayload): void {
     const { scene, layout } = payload;
-    if (scene !== 'kitchen' && scene !== 'dungeon') {
+    if (scene !== 'kitchen' && scene !== 'dungeon' && scene !== 'roguelite') {
       return;
     }
     const isKitchenRush = scene === 'kitchen' && Boolean(payload.kitchenState.harvestRushActive);

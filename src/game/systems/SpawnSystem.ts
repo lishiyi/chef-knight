@@ -809,14 +809,135 @@ export class SpawnSystem implements IGameSystem {
     return chest;
   }
 
+  /** Spawns biome environmental traps only (no chests/scrolls/curios) scaled by Roguelite trapDensityMult. */
+  populateRogueliteTraps(options: {
+    readonly biomeId: BiomeId;
+    readonly layout: SceneLayout;
+    readonly playerX: number;
+    readonly playerY: number;
+    readonly trapDensityMult: number;
+    readonly difficultyConfig?: DungeonDifficultyConfig;
+    readonly traps: ActiveTrapEntity[];
+    readonly rng?: () => number;
+  }): void {
+    const {
+      biomeId,
+      layout,
+      playerX,
+      playerY,
+      trapDensityMult,
+      difficultyConfig,
+      traps,
+      rng = Math.random,
+    } = options;
+    traps.length = 0;
+
+    const biome = BIOMES_BY_ID.get(biomeId);
+    if (!biome) return;
+    const trapDef = biome.trap;
+    if (trapDef.mechanic === 'none' || trapDef.mechanic === 'carnivorous_ambush') {
+      return;
+    }
+
+    const effectiveTrapRadius = trapDef.radius * (difficultyConfig?.trapRadiusMult ?? 1);
+    const scaledCount = Math.max(1, Math.min(6, Math.round(2 * Math.max(0.5, trapDensityMult))));
+
+    if (trapDef.mechanic === 'sewer_stream') {
+      const waveLength =
+        difficultyConfig?.sewerWaveLengthPx ?? DUNGEON_DIFFICULTY_CONFIG.relaxed.sewerWaveLengthPx;
+      const waveSpeed =
+        difficultyConfig?.sewerWaveSpeedPxPerSec ??
+        DUNGEON_DIFFICULTY_CONFIG.relaxed.sewerWaveSpeedPxPerSec;
+      const floorMinX = layout.walkableMinX ?? layout.wallThickness;
+      const floorMaxX = layout.walkableMaxX ?? layout.width - layout.wallThickness;
+      const floorMinY = layout.walkableMinY ?? layout.wallThickness;
+      const floorMaxY = layout.walkableMaxY ?? layout.height - layout.wallThickness;
+      const innerW = Math.max(200, floorMaxX - floorMinX);
+      const innerH = Math.max(180, floorMaxY - floorMinY);
+      for (let i = 0; i < scaledCount; i += 1) {
+        this.entitySeq += 1;
+        const horizontal = i % 2 === 1;
+        const frac = (i + 1) / (scaledCount + 1);
+        const x = horizontal ? (i % 4 === 1 ? floorMinX : floorMaxX) : floorMinX + innerW * frac;
+        const y = horizontal ? floorMinY + innerH * frac : floorMinY;
+        const dirX = horizontal ? (i % 4 === 1 ? 1 : -1) : 0;
+        const dirY = horizontal ? 0 : 1;
+        traps.push({
+          id: `rl_trap_${this.entitySeq}`,
+          mechanic: 'sewer_stream',
+          x,
+          y,
+          vx: 0,
+          vy: 0,
+          dirX,
+          dirY,
+          length: Math.round(horizontal ? innerW : innerH),
+          halfWidth: trapDef.radius,
+          waveHeadDist: 0,
+          waveLength,
+          waveSpeed,
+          radius: trapDef.radius,
+          damage: trapDef.damage,
+          color: trapDef.color,
+          telegraphSec: trapDef.telegraphSec,
+          activeSec: trapDef.activeSec,
+          intervalSec: trapDef.intervalSec,
+          phase: 'cooldown',
+          phaseTimerSec: 1.8 + i * 1.4,
+          hasFiredBurst: false,
+        });
+      }
+      return;
+    }
+
+    const minPlayerDist = Math.max(SAFE_OBJECT_PLAYER_DIST_PX + 24, effectiveTrapRadius + 130);
+    const minTrapSpacing = effectiveTrapRadius * 2 + 48;
+    for (let i = 0; i < scaledCount; i += 1) {
+      const pos = this.findValidTrapPoint(
+        layout,
+        effectiveTrapRadius,
+        playerX,
+        playerY,
+        minPlayerDist,
+        traps,
+        minTrapSpacing,
+        rng,
+      );
+      this.entitySeq += 1;
+      traps.push({
+        id: `rl_trap_${this.entitySeq}`,
+        mechanic: trapDef.mechanic,
+        x: pos.x,
+        y: pos.y,
+        vx: 0,
+        vy: 0,
+        dirX: 0,
+        dirY: 1,
+        length: 0,
+        halfWidth: trapDef.radius,
+        radius: trapDef.radius,
+        damage: trapDef.damage,
+        color: trapDef.color,
+        telegraphSec: trapDef.telegraphSec,
+        activeSec: trapDef.activeSec,
+        intervalSec: trapDef.intervalSec,
+        phase: 'cooldown',
+        phaseTimerSec: 1.8 + i * 1.35,
+        hasFiredBurst: false,
+      });
+    }
+  }
+
   /** Spawns the Layer 4 Biome Mini-Boss guarding the Golden Big Chest. */
   spawnBiomeBoss(options: {
     biomeId: BiomeId;
     layout: SceneLayout;
     enemies: EnemyEntity[];
     overridePos?: { readonly x: number; readonly y: number };
+    hpMult?: number;
+    damageMult?: number;
   }): EnemyEntity | null {
-    const { biomeId, layout, enemies, overridePos } = options;
+    const { biomeId, layout, enemies, overridePos, hpMult = 1, damageMult = 1 } = options;
     const bossDef = BIOME_BOSS_BY_BIOME.get(biomeId);
     if (!bossDef) {
       return null;
@@ -830,6 +951,10 @@ export class SpawnSystem implements IGameSystem {
     const cx = Math.max(minX, Math.min(maxX, overridePos?.x ?? layout.width / 2));
     const cy = Math.max(minY, Math.min(maxY, overridePos?.y ?? layout.height * 0.52));
 
+    const scaledMaxHp =
+      hpMult === 1 ? bossDef.maxHp : Math.max(20, Math.round(bossDef.maxHp * hpMult));
+    const scaledContactDmg = damageMult === 1 ? 0 : Math.max(0, Math.round(12 * damageMult));
+
     this.entitySeq += 1;
     const boss: EnemyEntity = {
       id: `boss_${this.entitySeq}`,
@@ -841,9 +966,9 @@ export class SpawnSystem implements IGameSystem {
       knockbackVx: 0,
       knockbackVy: 0,
       radius: bossDef.radius,
-      hp: bossDef.maxHp,
-      maxHp: bossDef.maxHp,
-      contactDamage: 0,
+      hp: scaledMaxHp,
+      maxHp: scaledMaxHp,
+      contactDamage: scaledContactDmg,
       moveSpeed: bossDef.moveSpeed,
       hitFlashTimerSec: 0,
       aiTimerSec: 1.1,
@@ -999,6 +1124,8 @@ export class SpawnSystem implements IGameSystem {
     enemies: EnemyEntity[];
     overridePos?: { readonly x: number; readonly y: number };
     isElite?: boolean;
+    hpMult?: number;
+    damageMult?: number;
     rng?: () => number;
   }): EnemyEntity | null {
     const {
@@ -1009,6 +1136,8 @@ export class SpawnSystem implements IGameSystem {
       enemies,
       overridePos,
       isElite = false,
+      hpMult = 1,
+      damageMult = 1,
       rng = Math.random,
     } = options;
 
@@ -1018,9 +1147,14 @@ export class SpawnSystem implements IGameSystem {
     }
 
     const radius = isElite ? Math.round(def.radius * ELITE_ENEMY_CONFIG.radiusMult) : def.radius;
-    const maxHp = isElite
+    const baseMaxHp = isElite
       ? Math.max(def.maxHp + 10, Math.round(def.maxHp * ELITE_ENEMY_CONFIG.hpMult))
       : def.maxHp;
+    const maxHp = hpMult === 1 ? baseMaxHp : Math.max(4, Math.round(baseMaxHp * hpMult));
+    const contactDamage =
+      damageMult === 1
+        ? def.contactDamage
+        : Math.max(0, Math.round(def.contactDamage * damageMult));
     const moveSpeed = isElite
       ? Math.round(def.moveSpeed * ELITE_ENEMY_CONFIG.speedMult)
       : def.moveSpeed;
@@ -1052,7 +1186,7 @@ export class SpawnSystem implements IGameSystem {
       radius,
       hp: maxHp,
       maxHp,
-      contactDamage: def.contactDamage,
+      contactDamage,
       moveSpeed,
       hitFlashTimerSec: 0,
       aiTimerSec: initialAiTimer,

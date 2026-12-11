@@ -207,7 +207,41 @@ export interface RogueliteHearthBlessingEntry {
   readonly statDelta: RogueliteStatDelta;
 }
 
-export type RogueliteRunPhase = 'combat' | 'shop' | 'victory' | 'defeat';
+export type RogueliteRunPhase =
+  | 'combat'
+  | 'level_up'
+  | 'blessing_pick'
+  | 'weapon_mod_pick'
+  | 'shop'
+  | 'victory'
+  | 'defeat';
+
+export interface RogueliteLevelUpOption {
+  readonly id: string;
+  readonly rarity: RogueliteRarity;
+  readonly titleZh: string;
+  readonly titleEn: string;
+  readonly descZh: string;
+  readonly descEn: string;
+  readonly icon: string;
+  readonly statDelta: RogueliteStatDelta;
+}
+
+export interface RogueliteBlessingChoice {
+  readonly blessingId: BlessingId;
+  readonly rarity: RogueliteRarity;
+  readonly nameZh: string;
+  readonly descZh: string;
+  readonly icon: string;
+  readonly statDelta: RogueliteStatDelta;
+}
+
+export interface RogueliteModuleCooldownSnapshot {
+  readonly instanceId: string;
+  readonly moduleId: RogueliteAutoModuleId;
+  readonly tier: RogueliteModuleTier;
+  readonly cooldownRatio: number;
+}
 
 export interface RogueliteRunState {
   readonly runId: string;

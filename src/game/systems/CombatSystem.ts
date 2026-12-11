@@ -244,6 +244,28 @@ export interface CombatStepResult {
   readonly enteredDescentPortal: boolean;
 }
 
+export interface RogueliteCombatContext {
+  readonly damageTakenMult: number;
+  readonly dodgePct: number;
+  readonly lifestealPct: number;
+  readonly enemyBulletSpeedMult: number;
+  readonly activeEffects: ReadonlySet<string>;
+  readonly difficultyConfigOverride?: DungeonDifficultyConfig;
+  readonly onCritHit?: (enemy: EnemyEntity, damage: number) => void;
+  readonly onLifestealHeal?: (rawHealAmount: number) => void;
+  readonly onEnemyKilledSpawnDrop: (enemy: EnemyEntity, rng: () => number) => void;
+  readonly onRogueliteLootPicked: (gold: number, xp: number, x: number, y: number) => void;
+  readonly onBulletClearedBySpatula?: (x: number, y: number) => void;
+  readonly onBulletReflectedBySlash?: (proj: EnemyProjectileEntity, aimAngleRad: number) => void;
+  readonly onSpatulaPancakeFired?: (player: Readonly<PlayerSpatialState>, damage: number) => void;
+  readonly onPlayerDodgedOrHitShockwave?: (
+    player: Readonly<PlayerSpatialState>,
+    wasDodge: boolean,
+  ) => void;
+  readonly onTryAbsorbShieldHp?: (incomingAmount: number) => number;
+  readonly onTryFatalRevive?: (player: Readonly<PlayerSpatialState>) => boolean;
+}
+
 /**
  * Full CombatSystem:
  * - Sweeping cone attacks with optional Compact Cone conversion (210° cap -> bonus damage & reach)
@@ -340,8 +362,95 @@ export class CombatSystem implements IGameSystem {
     other: 0,
   };
 
+  /** Optional Roguelite combat hook context (null in mainline mode — zero mainline overhead). */
+  private rogueliteCtx: RogueliteCombatContext | null = null;
+
   init(eventBus: EventBus): void {
     this.eventBus = eventBus;
+  }
+
+  setRogueliteContext(ctx: RogueliteCombatContext | null): void {
+    this.rogueliteCtx = ctx;
+    if (ctx?.difficultyConfigOverride) {
+      this.difficultyConfig = ctx.difficultyConfigOverride;
+    } else if (ctx === null) {
+      this.difficultyConfig = getDifficultyConfig(this.difficulty);
+    }
+  }
+
+  getRogueliteContext(): RogueliteCombatContext | null {
+    return this.rogueliteCtx;
+  }
+
+  /** Spawns a magnetic Roguelite gold+XP pickup reusing existing ingredient icon visuals. */
+  spawnRogueliteLootDrop(options: {
+    readonly ingredientId: string;
+    readonly x: number;
+    readonly y: number;
+    readonly gold: number;
+    readonly xp: number;
+    readonly rng?: () => number;
+  }): LootDropEntity {
+    const rng = options.rng ?? Math.random;
+    const angle = rng() * Math.PI * 2;
+    const popSpeed = 85 + rng() * 55;
+    this.entitySeq += 1;
+    const drop: LootDropEntity = {
+      id: `rl_loot_${this.entitySeq}`,
+      ingredientId: options.ingredientId,
+      quantity: Math.max(1, Math.round(options.gold)),
+      x: options.x,
+      y: options.y,
+      vx: Math.cos(angle) * popSpeed,
+      vy: Math.sin(angle) * popSpeed,
+      ageSec: 0,
+      magnetized: false,
+      rogueliteGold: Math.max(0, Math.round(options.gold)),
+      rogueliteXp: Math.max(0, Math.round(options.xp)),
+    };
+    this.lootDrops.push(drop);
+    return drop;
+  }
+
+  /** Routes Roguelite auto-module & summon damage through the unified enemy damage/death pipeline. */
+  applyRogueliteDamageToEnemy(options: {
+    readonly enemyIndex: number;
+    readonly damage: number;
+    readonly sourceX: number;
+    readonly sourceY: number;
+    readonly knockSpeed: number;
+    readonly biomeId: BiomeId;
+    readonly textColor?: string;
+    readonly isSignature?: boolean;
+    readonly isCrit?: boolean;
+    readonly applyBurnSec?: number;
+    readonly applyBurnDps?: number;
+    readonly callbacks: CombatStepCallbacks;
+    readonly rng?: () => number;
+  }): { killed: boolean; enemy: EnemyEntity | null } {
+    if (options.enemyIndex < 0 || options.enemyIndex >= this.enemies.length) {
+      return { killed: false, enemy: null };
+    }
+    const target = this.enemies[options.enemyIndex]!;
+    if (options.applyBurnSec && options.applyBurnSec > 0 && options.applyBurnDps) {
+      target.burnTimerSec = Math.max(target.burnTimerSec ?? 0, options.applyBurnSec);
+      target.burnDps = Math.max(target.burnDps ?? 0, options.applyBurnDps);
+    }
+    return this.damageEnemy({
+      enemyIndex: options.enemyIndex,
+      damage: options.damage,
+      sourceX: options.sourceX,
+      sourceY: options.sourceY,
+      knockSpeed: options.knockSpeed,
+      biomeId: options.biomeId,
+      dropRateMult: 1,
+      textColor: options.textColor ?? '#38bdf8',
+      isSignature: options.isSignature ?? true,
+      isCrit: options.isCrit ?? false,
+      damageCategory: 'signature',
+      callbacks: options.callbacks,
+      rng: options.rng ?? Math.random,
+    });
   }
 
   resetDamageBreakdown(): void {
@@ -950,23 +1059,29 @@ export class CombatSystem implements IGameSystem {
       changed = true;
     }
 
-    // 2) Active & passive Signature Skills (Chain Lightning, Rolling Pin + Adrenaline, Twin Hammer, Spatulas)
-    const sigRes = this.updateSignatureSkills(
-      dtSec,
-      layout,
-      player,
-      biomeId,
-      effectiveStatsForSig,
-      oneHitKill,
-      effectiveDropMult,
-      callbacks,
-      rng,
-    );
-    if (sigRes.changed) {
+    // 2) Active & passive Signature Skills (mainline only; Roguelite uses RogueliteAutoModuleSystem)
+    if (!this.rogueliteCtx) {
+      const sigRes = this.updateSignatureSkills(
+        dtSec,
+        layout,
+        player,
+        biomeId,
+        effectiveStatsForSig,
+        oneHitKill,
+        effectiveDropMult,
+        callbacks,
+        rng,
+      );
+      if (sigRes.changed) {
+        changed = true;
+      }
+      if (sigRes.openedBigChest) {
+        openedBigChest = true;
+      }
+    } else if (
+      this.updateRogueliteEnemyBurnDot(dtSec, biomeId, effectiveDropMult, callbacks, rng)
+    ) {
       changed = true;
-    }
-    if (sigRes.openedBigChest) {
-      openedBigChest = true;
     }
 
     const biomeOrder = BIOMES_BY_ID.get(biomeId)?.order ?? 1;
@@ -1779,6 +1894,43 @@ export class CombatSystem implements IGameSystem {
     return true;
   }
 
+  private updateRogueliteEnemyBurnDot(
+    dtSec: number,
+    biomeId: BiomeId,
+    dropRateMult: number,
+    callbacks: CombatStepCallbacks,
+    rng: () => number,
+  ): boolean {
+    let changed = false;
+    for (let i = this.enemies.length - 1; i >= 0; i -= 1) {
+      const enemy = this.enemies[i];
+      if (!enemy?.burnTimerSec || enemy.burnTimerSec <= 0 || !enemy.burnDps) continue;
+      enemy.burnTimerSec = Math.max(0, enemy.burnTimerSec - dtSec);
+      const raw = (enemy.burnTickCarry ?? 0) + enemy.burnDps * dtSec;
+      const tickDmg = Math.floor(raw);
+      enemy.burnTickCarry = raw - tickDmg;
+      if (tickDmg > 0) {
+        this.damageEnemy({
+          enemyIndex: i,
+          damage: tickDmg,
+          sourceX: enemy.x,
+          sourceY: enemy.y,
+          knockSpeed: 0,
+          biomeId,
+          dropRateMult,
+          textColor: '#fb923c',
+          isSignature: true,
+          damageCategory: 'other',
+          suppressChainSplash: true,
+          callbacks,
+          rng,
+        });
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
   damagePlayer(
     amount: number,
     player: Readonly<PlayerSpatialState>,
@@ -1794,14 +1946,85 @@ export class CombatSystem implements IGameSystem {
       | 'onParticles'
       | 'onFloatingText'
     >,
+    source: 'enemy' | 'projectile' | 'trap' = 'enemy',
   ): boolean {
     if (amount <= 0 || godMode || this.playerHealth.invulnerableTimerSec > 0) {
       return false;
     }
+    const rl = this.rogueliteCtx;
+    let finalAmount = amount;
     const hitIframes = computeEffectiveHitIframes(
       BASE_PLAYER_HIT_IFRAMES_SEC + Math.max(0, this.activeBlessings.hitIframesBonusSec),
       this.difficultyConfig,
     );
+
+    if (rl) {
+      if (source === 'trap' && rl.activeEffects.has('trap_damage_halved')) {
+        finalAmount = Math.max(1, Math.round(finalAmount * 0.5));
+      }
+      if (rl.dodgePct > 0 && Math.random() < rl.dodgePct) {
+        this.playerHealth.invulnerableTimerSec = Math.min(0.45, hitIframes);
+        this.playerHealth.damageInvulnerableTimerSec = 0;
+        callbacks.onPlaySfx('shield_block', player.x);
+        callbacks.onFloatingText(player.x, player.y - player.radius - 16, '💨 闪避！', '#38bdf8', {
+          durationSec: 0.75,
+        });
+        if (rl.activeEffects.has('shockwave_on_hit')) {
+          rl.onPlayerDodgedOrHitShockwave?.(player, true);
+        }
+        return false;
+      }
+      finalAmount = Math.max(1, Math.round(finalAmount * rl.damageTakenMult));
+      if (rl.onTryAbsorbShieldHp) {
+        finalAmount = rl.onTryAbsorbShieldHp(finalAmount);
+        if (finalAmount <= 0) {
+          this.playerHealth.invulnerableTimerSec = hitIframes;
+          this.playerHealth.damageInvulnerableTimerSec = 0;
+          callbacks.onPlaySfx('shield_block', player.x);
+          callbacks.onShockwave?.({
+            x: player.x,
+            y: player.y,
+            radius: 48,
+            color: '#38bdf8',
+            durationSec: 0.25,
+          });
+          callbacks.onFloatingText(
+            player.x,
+            player.y - player.radius - 16,
+            '🛡️ 护盾吸收',
+            '#7dd3fc',
+            { durationSec: 0.8 },
+          );
+          return false;
+        }
+      }
+      if (
+        this.playerHealth.current - finalAmount <= 0 &&
+        rl.activeEffects.has('fatal_revive_once') &&
+        rl.onTryFatalRevive?.(player)
+      ) {
+        this.enemyProjectiles.length = 0;
+        this.playerHealth.invulnerableTimerSec = 1.6;
+        this.playerHealth.damageInvulnerableTimerSec = 0;
+        callbacks.onPlaySfx('upgrade', player.x);
+        callbacks.onShockwave?.({
+          x: player.x,
+          y: player.y,
+          radius: 195,
+          color: '#fde047',
+          durationSec: 0.48,
+        });
+        callbacks.onFloatingText(
+          player.x,
+          player.y - player.radius - 24,
+          '🧁 救急舒芙蕾！锁血清弹',
+          '#fde047',
+          { isCrit: true, durationSec: 1.35 },
+        );
+        return false;
+      }
+    }
+
     if (callbacks.onTryConsumeShield?.()) {
       this.playerHealth.invulnerableTimerSec = hitIframes;
       this.playerHealth.damageInvulnerableTimerSec = 0;
@@ -1835,7 +2058,7 @@ export class CombatSystem implements IGameSystem {
       );
       return false;
     }
-    this.playerHealth.current = Math.max(0, this.playerHealth.current - amount);
+    this.playerHealth.current = Math.max(0, this.playerHealth.current - finalAmount);
     this.playerHealth.invulnerableTimerSec = hitIframes;
     this.playerHealth.damageInvulnerableTimerSec = hitIframes;
     if (this.hitFlashEnabled) {
@@ -1871,12 +2094,21 @@ export class CombatSystem implements IGameSystem {
       lifeSec: 0.26,
       shape: 'spark',
     });
-    callbacks.onFloatingText(player.x, player.y - player.radius - 16, `-${amount}`, '#ff3b5c', {
-      isPlayerDamage: true,
-      durationSec: 1.0,
-      scale: 1.38,
-    });
-    callbacks.onPlayerDamaged?.(amount, this.playerHealth.current);
+    callbacks.onFloatingText(
+      player.x,
+      player.y - player.radius - 16,
+      `-${finalAmount}`,
+      '#ff3b5c',
+      {
+        isPlayerDamage: true,
+        durationSec: 1.0,
+        scale: 1.38,
+      },
+    );
+    callbacks.onPlayerDamaged?.(finalAmount, this.playerHealth.current);
+    if (rl?.activeEffects.has('shockwave_on_hit') && this.playerHealth.current > 0) {
+      rl.onPlayerDodgedOrHitShockwave?.(player, false);
+    }
     return this.playerHealth.current <= 0;
   }
 
@@ -1972,6 +2204,32 @@ export class CombatSystem implements IGameSystem {
     enemy.hp -= appliedDamage;
     if (this.hitFlashEnabled) {
       enemy.hitFlashTimerSec = ENEMY_HIT_FLASH_SEC;
+    }
+
+    const rl = this.rogueliteCtx;
+    if (rl) {
+      if (dealtDamage > 0 && !suppressChainSplash) {
+        if (rl.lifestealPct > 0) {
+          rl.onLifestealHeal?.(dealtDamage * rl.lifestealPct);
+        }
+        if (finalCrit && rl.activeEffects.has('burn_on_crit')) {
+          enemy.burnTimerSec = Math.max(enemy.burnTimerSec ?? 0, 3.0);
+          enemy.burnDps = Math.max(
+            enemy.burnDps ?? 0,
+            Math.max(2, Math.round(appliedDamage * 0.2)),
+          );
+          rl.onCritHit?.(enemy, appliedDamage);
+        }
+      }
+      if (enemy.hp > 0 && rl.activeEffects.has('boss_execute_threshold')) {
+        const executeThreshold = enemy.isBoss ? 0.1 : 0.15;
+        if (enemy.hp <= enemy.maxHp * executeThreshold) {
+          enemy.hp = 0;
+          callbacks.onFloatingText(enemy.x, enemy.y - enemy.radius - 26, '✨ 斩杀！', '#fde047', {
+            isCrit: true,
+          });
+        }
+      }
     }
 
     const dx = enemy.x - sourceX;
@@ -2145,7 +2403,7 @@ export class CombatSystem implements IGameSystem {
         x: deadX,
         y: deadY,
       });
-      if (wasBoss) {
+      if (wasBoss && !rl) {
         this.spawnBossLootBurst(enemy, dropRateMult, rng);
       }
       callbacks.onEnemyDefeated(deadDefId, {
@@ -2228,6 +2486,11 @@ export class CombatSystem implements IGameSystem {
         callbacks.onFloatingText(deadX, deadY - enemy.radius - 24, '👑 精英大爆！', '#fde047', {
           isCrit: true,
         });
+      }
+
+      if (rl) {
+        rl.onEnemyKilledSpawnDrop(enemy, rng);
+      } else if (wasElite) {
         this.spawnEliteLootBurst(enemy, dropRateMult + this.activeBlessings.eliteDropBonus, rng);
         // Blessing: Elite Magnet guaranteed bonus biome ingredients on elite defeat
         const extraEliteIngredients = Math.max(
@@ -2244,7 +2507,7 @@ export class CombatSystem implements IGameSystem {
         ) {
           this.spawnGuaranteedDrop(enemy, 1, rng, undefined, undefined, true);
         }
-      } else {
+      } else if (!wasBoss) {
         this.spawnGuaranteedDrop(enemy, dropRateMult, rng);
         // Blessing: Golden Garnish chance for bonus double ingredient drop
         if (
@@ -2267,7 +2530,7 @@ export class CombatSystem implements IGameSystem {
           lifeSec: 0.45,
           shape: 'spark',
         });
-        if (rng() < 0.45) {
+        if (!rl && rng() < 0.45) {
           this.spawnGuaranteedDrop(enemy, 1, rng, undefined, undefined, true);
           callbacks.onFloatingText(deadX, deadY - enemy.radius - 26, '🍬 分裂加料！', '#f9a8d4');
         }
@@ -2323,13 +2586,15 @@ export class CombatSystem implements IGameSystem {
       }
 
       // Base chance + Spice Extraction Jar skill bonus for defeated monsters to drop a dungeon Spice Bag
-      const spiceKillChance = Math.min(
-        0.5,
-        BASE_ENEMY_SPICE_DROP_CHANCE + Math.max(0, this.skillSpiceDropChanceBonus),
-      );
-      if (rng() < spiceKillChance) {
-        callbacks.onSpiceBagCollected?.(1);
-        callbacks.onFloatingText(deadX, deadY - enemy.radius - 24, '+1 🌶️ 香料袋', '#fbbf24');
+      if (!rl) {
+        const spiceKillChance = Math.min(
+          0.5,
+          BASE_ENEMY_SPICE_DROP_CHANCE + Math.max(0, this.skillSpiceDropChanceBonus),
+        );
+        if (rng() < spiceKillChance) {
+          callbacks.onSpiceBagCollected?.(1);
+          callbacks.onFloatingText(deadX, deadY - enemy.radius - 24, '+1 🌶️ 香料袋', '#fbbf24');
+        }
       }
 
       // Wok Fever combo counter (+1 normal / +2 elite / +3 boss)
@@ -2408,14 +2673,33 @@ export class CombatSystem implements IGameSystem {
     const weapon = this.equippedWeapon;
     const isRefined = this.equippedWeaponRefined;
     const isFever = this.feverTimerSec > 0;
+    const rl = this.rogueliteCtx;
     this.playerCombat.cooldownRemainingSec = this.playerCombat.attackCooldownSec;
     this.meleeSwingCount += 1;
+    const hasSpatulaClearBullets =
+      rl !== null && weapon.id === 'iron_spatula' && rl.activeEffects.has('spatula_clear_bullets');
+    const hasSpatulaFlameDot =
+      rl !== null && weapon.id === 'iron_spatula' && rl.activeEffects.has('spatula_flame_dot');
+    const hasSpatulaPancake =
+      rl !== null &&
+      weapon.id === 'iron_spatula' &&
+      rl.activeEffects.has('spatula_bouncing_pancake');
+    const isSpatulaFlameWhirlwind = hasSpatulaFlameDot && this.meleeSwingCount % 3 === 0;
     const isBlazingWhirlwind =
-      this.activeBlessings.blazingWhirlwindEvery > 0 &&
-      this.meleeSwingCount % this.activeBlessings.blazingWhirlwindEvery === 0;
-    const effectiveRange = isBlazingWhirlwind
-      ? this.playerCombat.attackRange + 18
-      : this.playerCombat.attackRange;
+      isSpatulaFlameWhirlwind ||
+      (this.activeBlessings.blazingWhirlwindEvery > 0 &&
+        this.meleeSwingCount % this.activeBlessings.blazingWhirlwindEvery === 0);
+    const effectiveRange = isSpatulaFlameWhirlwind
+      ? Math.round(this.playerCombat.attackRange * 1.25)
+      : isBlazingWhirlwind
+        ? this.playerCombat.attackRange + 18
+        : this.playerCombat.attackRange;
+    const baseGeometry: WeaponHitGeometry = hasSpatulaClearBullets
+      ? {
+          ...this.playerHitGeometry,
+          arcDeg: Math.min(360, this.playerHitGeometry.arcDeg + 28),
+        }
+      : this.playerHitGeometry;
     const effectiveGeometry: WeaponHitGeometry = isBlazingWhirlwind
       ? {
           kind: 'circle',
@@ -2423,7 +2707,7 @@ export class CombatSystem implements IGameSystem {
           arcDeg: 360,
           corridorHalfWidth: 0,
         }
-      : this.playerHitGeometry;
+      : baseGeometry;
     const effectiveArcDeg = effectiveGeometry.arcDeg;
     callbacks.onPlaySfx(isBlazingWhirlwind ? 'crit' : getWeaponSwingSfx(weapon.id), player.x, {
       weaponId: weapon.id,
@@ -2466,10 +2750,47 @@ export class CombatSystem implements IGameSystem {
       callbacks.onFloatingText(
         player.x,
         player.y - player.radius - 28,
-        '🔥 烈火旋斩！',
+        isSpatulaFlameWhirlwind ? '🔥 烈焰翻炒！' : '🔥 烈火旋斩！',
         '#fb923c',
         { isCrit: true },
       );
+    }
+
+    // Roguelite weapon mod & item hooks on enemy projectiles inside swing geometry
+    if (rl) {
+      const canReflect = rl.activeEffects.has('reflect_projectile_on_slash');
+      if (hasSpatulaClearBullets || canReflect) {
+        for (let pIdx = this.enemyProjectiles.length - 1; pIdx >= 0; pIdx -= 1) {
+          const proj = this.enemyProjectiles[pIdx]!;
+          if (proj.destructible === false) continue;
+          const inArc = isCircleInWeaponGeometry({
+            targetX: proj.x,
+            targetY: proj.y,
+            targetRadius: proj.radius + 6,
+            originX: player.x,
+            originY: player.y,
+            aimAngleRad: player.aimAngleRad,
+            geometry: effectiveGeometry,
+          });
+          if (!inArc) continue;
+          const last = this.enemyProjectiles.pop()!;
+          if (pIdx < this.enemyProjectiles.length) {
+            this.enemyProjectiles[pIdx] = last;
+          }
+          if (canReflect) {
+            rl.onBulletReflectedBySlash?.(proj, player.aimAngleRad);
+          }
+          if (hasSpatulaClearBullets) {
+            rl.onBulletClearedBySpatula?.(proj.x, proj.y);
+          }
+        }
+      }
+      if (hasSpatulaPancake) {
+        rl.onSpatulaPancakeFired?.(
+          player,
+          Math.max(1, Math.round(this.playerCombat.damage * 0.72)),
+        );
+      }
     }
 
     let openedBigChest = false;
@@ -2609,6 +2930,13 @@ export class CombatSystem implements IGameSystem {
       const dmg = oneHitKill
         ? enemy.maxHp
         : Math.max(1, Math.round(sweepDmg * (1 + targetBonusPct)));
+      if (hasSpatulaFlameDot) {
+        enemy.burnTimerSec = Math.max(enemy.burnTimerSec ?? 0, 3.0);
+        enemy.burnDps = Math.max(
+          enemy.burnDps ?? 0,
+          Math.max(2, Math.round(this.playerCombat.damage * 0.35)),
+        );
+      }
       this.damageEnemy({
         enemyIndex: idx,
         damage: dmg,
@@ -3086,7 +3414,7 @@ export class CombatSystem implements IGameSystem {
       },
       callbacks,
       rng,
-      damagePlayer: (amount) => this.damagePlayer(amount, player, godMode, callbacks),
+      damagePlayer: (amount) => this.damagePlayer(amount, player, godMode, callbacks, 'trap'),
       applyPlayerTrapSlow: (durationSec) => {
         this.playerTrapSlowTimerSec = Math.max(this.playerTrapSlowTimerSec, durationSec);
       },
@@ -3101,10 +3429,17 @@ export class CombatSystem implements IGameSystem {
     callbacks: CombatStepCallbacks,
   ): boolean {
     let defeated = false;
+    const rl = this.rogueliteCtx;
+    const baseSpeedMult = rl ? rl.enemyBulletSpeedMult : 1;
+    const hasSlowAura = Boolean(rl?.activeEffects.has('bullet_slow_aura'));
     for (let i = this.enemyProjectiles.length - 1; i >= 0; i -= 1) {
       const proj = this.enemyProjectiles[i]!;
-      proj.x += proj.vx * dtSec;
-      proj.y += proj.vy * dtSec;
+      let speedMult = baseSpeedMult;
+      if (hasSlowAura && Math.hypot(player.x - proj.x, player.y - proj.y) <= 190) {
+        speedMult *= 0.75;
+      }
+      proj.x += proj.vx * dtSec * speedMult;
+      proj.y += proj.vy * dtSec * speedMult;
       proj.remainingSec -= dtSec;
 
       const outOfBounds =
@@ -3136,7 +3471,7 @@ export class CombatSystem implements IGameSystem {
         if (i < this.enemyProjectiles.length) {
           this.enemyProjectiles[i] = last;
         }
-        if (this.damagePlayer(proj.damage, player, godMode, callbacks)) {
+        if (this.damagePlayer(proj.damage, player, godMode, callbacks, 'projectile')) {
           defeated = true;
         }
       }
@@ -3382,15 +3717,25 @@ export class CombatSystem implements IGameSystem {
         if (i < this.lootDrops.length) {
           this.lootDrops[i] = last;
         }
-        callbacks.onLootPicked(drop.ingredientId, drop.quantity);
-        callbacks.onPlaySfx('pickup');
-        const ing = INGREDIENTS_BY_ID.get(drop.ingredientId);
-        callbacks.onFloatingText(
-          player.x,
-          player.y - player.radius - 16,
-          `+${drop.quantity} ${ing?.visual.icon ?? '🧺'}`,
-          '#86efac',
-        );
+        if (
+          this.rogueliteCtx &&
+          (drop.rogueliteGold !== undefined || drop.rogueliteXp !== undefined)
+        ) {
+          const gold = drop.rogueliteGold ?? 0;
+          const xp = drop.rogueliteXp ?? 0;
+          this.rogueliteCtx.onRogueliteLootPicked(gold, xp, drop.x, drop.y);
+          callbacks.onPlaySfx('pickup');
+        } else {
+          callbacks.onLootPicked(drop.ingredientId, drop.quantity);
+          callbacks.onPlaySfx('pickup');
+          const ing = INGREDIENTS_BY_ID.get(drop.ingredientId);
+          callbacks.onFloatingText(
+            player.x,
+            player.y - player.radius - 16,
+            `+${drop.quantity} ${ing?.visual.icon ?? '🧺'}`,
+            '#86efac',
+          );
+        }
         pickedAny = true;
       }
     }

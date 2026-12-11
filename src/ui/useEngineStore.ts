@@ -221,3 +221,35 @@ export function useEngineFullSnapshot(
   const getSnapshot = useCallback(() => engine.getPublishedSnapshot(), [engine]);
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
+
+/** Subscribes specifically to the high-frequency RogueliteHotSnapshot slice. */
+export function useRogueliteHotSlice<T>(
+  engine: GameEngine,
+  selector: (hot: HotGameSnapshot['rogueliteHot']) => T,
+): T {
+  const subscribe = useCallback(
+    (onStoreChange: () => void) => engine.subscribeStore('hot', onStoreChange),
+    [engine],
+  );
+  const getSnapshot = useCallback(
+    () => selector(engine.getHotSnapshot().rogueliteHot),
+    [engine, selector],
+  );
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
+
+/** Subscribes specifically to the low-frequency RogueliteColdSnapshot slice (never wakes on 20Hz combat ticks). */
+export function useRogueliteColdSlice<T>(
+  engine: GameEngine,
+  selector: (cold: ColdGameSnapshot['rogueliteCold']) => T,
+): T {
+  const subscribe = useCallback(
+    (onStoreChange: () => void) => engine.subscribeStore('cold', onStoreChange),
+    [engine],
+  );
+  const getSnapshot = useCallback(
+    () => selector(engine.getColdSnapshot().rogueliteCold),
+    [engine, selector],
+  );
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}

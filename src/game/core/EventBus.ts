@@ -1,6 +1,6 @@
 import type { AchievementId, BiomeId, CurrencyType, SignatureSkillId } from '@/data';
 
-export type GameSceneState = 'title' | 'kitchen' | 'dungeon' | 'result';
+export type GameSceneState = 'title' | 'kitchen' | 'dungeon' | 'result' | 'roguelite';
 
 export type RunEndReason = 'timeout' | 'player_ko' | 'biome_cleared' | 'manual_exit';
 

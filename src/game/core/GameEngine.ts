@@ -60,7 +60,10 @@ import {
   type WeaponId,
   type WeaponMasteryBonusTotals,
 } from '@/data';
+import type { ChefArchetypeId } from '@/data/roguelite';
 import { CanvasRenderer } from '@/game/render';
+import type { RogueliteSaveStore } from '@/game/roguelite/RogueliteSaveStore';
+import { RogueliteSessionController } from '@/game/roguelite/RogueliteSessionController';
 import {
   CombatSystem,
   type ComputedStats,
@@ -163,6 +166,7 @@ export class GameEngine {
   private readonly controllerCtx: EngineControllerContext;
   private readonly kitchenController: KitchenController;
   private readonly dungeonController: DungeonSessionController;
+  private readonly rogueliteController: RogueliteSessionController;
   readonly debug: GameEngineDebugAdapter;
   private readonly snapshotListeners = new Set<SnapshotListener>();
   private readonly storeListeners: Record<SnapshotChannel, Set<StoreChangeListener>> = {
@@ -276,7 +280,10 @@ export class GameEngine {
 
   private unsubscribeFlags: (() => void) | null = null;
 
-  constructor(saveManager: SaveManager = new SaveManager()) {
+  constructor(
+    saveManager: SaveManager = new SaveManager(),
+    rogueliteSaveStore?: RogueliteSaveStore,
+  ) {
     this.saveManager = saveManager;
     this.dataValidation = validateGameData();
     this.saveData = this.saveManager.load();
@@ -504,6 +511,10 @@ export class GameEngine {
     };
     this.kitchenController = new KitchenController(this.controllerCtx);
     this.dungeonController = new DungeonSessionController(this.controllerCtx);
+    this.rogueliteController = new RogueliteSessionController(
+      this.controllerCtx,
+      rogueliteSaveStore,
+    );
     this.debug = new GameEngineDebugAdapter(this.controllerCtx);
 
     this.ensureValidSaveSelections();
@@ -526,10 +537,11 @@ export class GameEngine {
     this.sceneMachine = new StateMachine<GameSceneState, GameEngine>({
       initialState: 'title',
       allowedTransitions: {
-        title: ['kitchen'],
-        kitchen: ['dungeon', 'title'],
+        title: ['kitchen', 'roguelite'],
+        kitchen: ['dungeon', 'title', 'roguelite'],
         dungeon: ['result', 'kitchen'],
-        result: ['kitchen', 'dungeon'],
+        result: ['kitchen', 'dungeon', 'roguelite'],
+        roguelite: ['title', 'kitchen'],
       },
       onTransition: (from, to) => {
         this.eventBus.emit('scene:changed', { from, to });
@@ -631,6 +643,16 @@ export class GameEngine {
           this.sound.setBgmMuffled(false);
           this.sound.setRoomAcoustics('hub');
           this.sound.setSceneMusic('result');
+        },
+      })
+      .register('roguelite', {
+        onEnter: () => {
+          this.activeModal = 'none';
+          this.autoPausedByTab = false;
+          this.slowMoTimerSec = 0;
+          this.input.clearAll();
+          this.sound.setBgmMuffled(false);
+          this.sound.setRoomAcoustics('hub');
         },
       });
 
@@ -909,6 +931,68 @@ export class GameEngine {
       this.flushSnapshotNow();
     }
     return transitioned;
+  }
+
+  // --- Roguelite ("Hearth Trial") Session Command API (strictly isolated from mainline save) ---
+
+  startRogueliteRun(weaponId?: WeaponId, archetypeId?: ChefArchetypeId): boolean {
+    return this.rogueliteController.startRun(weaponId, archetypeId);
+  }
+
+  resumeRogueliteRun(): boolean {
+    return this.rogueliteController.resumeRun();
+  }
+
+  exitRogueliteToTitle(): boolean {
+    return this.rogueliteController.exitToTitle();
+  }
+
+  exitRogueliteToKitchen(): boolean {
+    return this.rogueliteController.exitToKitchen();
+  }
+
+  selectRogueliteLevelUp(choiceId: string): boolean {
+    return this.rogueliteController.selectLevelUp(choiceId);
+  }
+
+  selectRogueliteBlessing(blessingId: BlessingId): boolean {
+    return this.rogueliteController.selectBlessing(blessingId);
+  }
+
+  selectRogueliteWeaponMod(modId: string): boolean {
+    return this.rogueliteController.selectWeaponMod(modId);
+  }
+
+  buyRogueliteShopOffer(slotIndex: number): boolean {
+    return this.rogueliteController.buyOffer(slotIndex);
+  }
+
+  rerollRogueliteShop(): boolean {
+    return this.rogueliteController.rerollShop();
+  }
+
+  toggleRogueliteShopLock(slotIndex: number): boolean {
+    return this.rogueliteController.toggleShopLock(slotIndex);
+  }
+
+  mergeRogueliteModules(indexA: number, indexB: number): boolean {
+    return this.rogueliteController.mergeModules(indexA, indexB);
+  }
+
+  sellRogueliteModule(moduleIndex: number): boolean {
+    return this.rogueliteController.sellModule(moduleIndex);
+  }
+
+  startNextRogueliteWave(): boolean {
+    return this.rogueliteController.startNextWave();
+  }
+
+  hasResumableRogueliteRun(): boolean {
+    return this.rogueliteController.hasResumableRun();
+  }
+
+  getRogueliteController(): RogueliteSessionController {
+    return this.rogueliteController;
   }
 
   invalidateDerivedCaches(
@@ -2090,6 +2174,8 @@ export class GameEngine {
       dropRateDebugMult: this.dropRateDebugMult,
       runResetCount: this.runResetCount,
       dataValidation: this.dataValidation,
+      rogueliteHot: this.rogueliteController.buildHotSnapshot(),
+      rogueliteCold: this.rogueliteController.buildColdSnapshot(),
     };
   }
 
@@ -2303,7 +2389,40 @@ export class GameEngine {
     this.sceneMachine.update(this, dtSec);
 
     const scene = this.sceneMachine.state;
-    if ((scene === 'kitchen' || scene === 'dungeon') && this.activeModal === 'none') {
+    if (scene === 'roguelite' && this.activeModal === 'none') {
+      if (this.rogueliteController.getPhase() === 'combat') {
+        const rlStats = this.rogueliteController.getComputedStats();
+        const trapSlowMult = this.combatSystem.getPlayerTrapSpeedMult();
+        this.movementSystem.stepMovement({
+          dtSec,
+          layout: this.activeLayout,
+          input: this.input,
+          camera: this.renderer.camera,
+          controlMode: this.saveData.settings.controlMode,
+          moveSpeedMult: this.moveSpeedMult * rlStats.moveSpeedMult * trapSlowMult,
+          overrideMoveAxis: null,
+        });
+        const currPlayer = this.movementSystem.getPlayerState();
+        const moveMag = Math.hypot(currPlayer.vx, currPlayer.vy);
+        const dirX = moveMag > 15 ? currPlayer.vx / moveMag : Math.cos(currPlayer.aimAngleRad);
+        const dirY = moveMag > 15 ? currPlayer.vy / moveMag : Math.sin(currPlayer.aimAngleRad);
+        this.renderer.camera.setLookAhead(dirX * 30, dirY * 22);
+        this.renderer.camera.follow(
+          currPlayer.x,
+          currPlayer.y,
+          this.activeLayout.width,
+          this.activeLayout.height,
+          dtSec,
+        );
+
+        const touchAimAngle = this.input.getTouchAimAngle();
+        if (touchAimAngle !== null) {
+          this.movementSystem.setAimAngleRad(touchAimAngle);
+        }
+        const primaryAttackInput = this.input.consumePrimaryAttackActive();
+        this.rogueliteController.stepSimulation(dtSec, primaryAttackInput);
+      }
+    } else if ((scene === 'kitchen' || scene === 'dungeon') && this.activeModal === 'none') {
       const prevPlayer = this.movementSystem.getPlayerState();
       const prevX = prevPlayer.x;
       const prevY = prevPlayer.y;
@@ -3711,14 +3830,13 @@ export class GameEngine {
     const showCursorReticle =
       this.input.getLastInputKind() === 'mouse' && this.input.hasMouseMoved();
 
+    const isRoguelite = this.sceneMachine.state === 'roguelite';
+    const rlAuto = this.rogueliteController.autoModuleSystem;
+    const renderDamage = isRoguelite
+      ? this.rogueliteController.getComputedStats().finalDamage
+      : this.effectiveStats.damage;
     const cleaverTier: 0 | 1 | 2 | 3 =
-      this.effectiveStats.damage >= 90
-        ? 3
-        : this.effectiveStats.damage >= 45
-          ? 2
-          : this.effectiveStats.damage >= 22
-            ? 1
-            : 0;
+      renderDamage >= 90 ? 3 : renderDamage >= 45 ? 2 : renderDamage >= 22 ? 1 : 0;
 
     this.renderer.render({
       scene: this.sceneMachine.state,
@@ -3728,18 +3846,27 @@ export class GameEngine {
       attackRange: combat.attackRange,
       weaponHitGeometry: this.combatSystem.playerHitGeometry,
       playerHpRatio: hpRatio,
-      timeRemainingSec: this.runState.timeRemainingSec,
+      timeRemainingSec: isRoguelite
+        ? this.rogueliteController.getWaveTimeRemainingSec()
+        : this.runState.timeRemainingSec,
       playerInvulnerableSec: hp.invulnerableTimerSec,
       playerDamageInvulnerableSec: hp.damageInvulnerableTimerSec,
       playerHitFlashSec: hp.hitFlashTimerSec,
-      playerShieldCharges: this.runState.shieldCharges,
-      adrenalineRemainingSec: this.combatSystem.getAdrenalineRemainingSec(),
-      feverRemainingSec: this.combatSystem.getFeverRemainingSec(),
+      playerShieldCharges: isRoguelite
+        ? this.rogueliteController.getShieldHp() > 0
+          ? 1
+          : 0
+        : this.runState.shieldCharges,
+      adrenalineRemainingSec: isRoguelite ? 0 : this.combatSystem.getAdrenalineRemainingSec(),
+      feverRemainingSec: isRoguelite ? 0 : this.combatSystem.getFeverRemainingSec(),
       attackCooldownRatio: cooldownRatio,
       cleaverTier,
-      equippedWeaponId: this.saveData.equippedWeaponId,
-      equippedWeaponRefined:
-        (this.saveData.refinedWeapons[this.saveData.equippedWeaponId] ?? 0) > 0,
+      equippedWeaponId: isRoguelite
+        ? this.rogueliteController.getLockedWeaponId()
+        : this.saveData.equippedWeaponId,
+      equippedWeaponRefined: isRoguelite
+        ? false
+        : (this.saveData.refinedWeapons[this.saveData.equippedWeaponId] ?? 0) > 0,
       enemies: this.combatSystem.enemies,
       enemyProjectiles: this.combatSystem.enemyProjectiles,
       traps: this.combatSystem.traps,
@@ -3750,21 +3877,31 @@ export class GameEngine {
       seasoningBags: this.combatSystem.seasoningBags,
       emberCharcoalDrops: this.combatSystem.emberCharcoalDrops,
       descentPortal: this.combatSystem.descentPortal,
-      doorsLocked: this.areRoomDoorsLocked(),
-      sealedRoomIds: this.getSealedRoomIds(),
-      roomLockRemainingEnemies: this.currentRoomId !== 'hub' ? this.combatSystem.enemies.length : 0,
+      doorsLocked: isRoguelite ? false : this.areRoomDoorsLocked(),
+      sealedRoomIds: isRoguelite ? [] : this.getSealedRoomIds(),
+      roomLockRemainingEnemies:
+        !isRoguelite && this.currentRoomId !== 'hub' ? this.combatSystem.enemies.length : 0,
       slashEffects: this.combatSystem.slashEffects,
-      rollingPins: this.combatSystem.rollingPins,
-      lightningBolts: this.combatSystem.lightningBolts,
-      thrownHammers: this.combatSystem.thrownHammers,
-      hammerSlams: this.combatSystem.hammerSlams,
-      orbitingSpatulas: this.combatSystem.getOrbitingSpatulas(
-        player.x,
-        player.y,
-        this.effectiveStats.unlockedSignatureSkills,
-        this.effectiveStats.signatureMasteryLevel,
-        this.effectiveStats.spatulaStormLevel,
-      ),
+      rollingPins: isRoguelite ? rlAuto.rollingPins : this.combatSystem.rollingPins,
+      lightningBolts: isRoguelite ? rlAuto.lightningBolts : this.combatSystem.lightningBolts,
+      thrownHammers: isRoguelite ? rlAuto.thrownHammers : this.combatSystem.thrownHammers,
+      hammerSlams: isRoguelite ? rlAuto.hammerSlams : this.combatSystem.hammerSlams,
+      orbitingSpatulas: isRoguelite
+        ? rlAuto.getOrbitingSpatulas(
+            player.x,
+            player.y,
+            this.rogueliteController.getEquippedModules(),
+          )
+        : this.combatSystem.getOrbitingSpatulas(
+            player.x,
+            player.y,
+            this.effectiveStats.unlockedSignatureSkills,
+            this.effectiveStats.signatureMasteryLevel,
+            this.effectiveStats.spatulaStormLevel,
+          ),
+      rogueliteHighContrastBullets: isRoguelite,
+      rogueliteSummons: isRoguelite ? rlAuto.goblinSummons : undefined,
+      rogueliteProjectiles: isRoguelite ? rlAuto.friendlyProjectiles : undefined,
       kitchenState: {
         activeRecipeId: this.saveData.selectedRecipeId,
         featuredRecipeId: this.featuredRecipeId,

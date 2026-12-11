@@ -72,6 +72,8 @@ import type {
   ReadonlyGameSnapshot,
   ReunionFeastIngredientStatus,
   ReunionFeastSnapshot,
+  RogueliteColdSnapshot,
+  RogueliteHotSnapshot,
   RunDamageBreakdown,
   RunLiveSnapshot,
   RunSummarySnapshot,
@@ -139,9 +141,159 @@ export interface SnapshotBuildContext {
   readonly dropRateDebugMult: number;
   readonly runResetCount: number;
   readonly dataValidation: DataValidationResult;
+  readonly rogueliteHot?: RogueliteHotSnapshot;
+  readonly rogueliteCold?: RogueliteColdSnapshot;
 }
 
 const EMPTY_NUMBER_RECORD: Readonly<Record<string, number>> = Object.freeze({});
+
+const FALLBACK_ROGUELITE_HOT: RogueliteHotSnapshot = Object.freeze({
+  active: false,
+  waveTimeRemainingSec: 0,
+  waveDurationSec: 0,
+  hp: 100,
+  maxHp: 100,
+  shieldHp: 0,
+  gold: 0,
+  leftoverBountyPool: 0,
+  level: 1,
+  xp: 0,
+  xpToNextLevel: 14,
+  xpRatio: 0,
+  waveKills: 0,
+  activeEnemyCount: 0,
+  activeBoss: null,
+  moduleCooldowns: Object.freeze([]),
+});
+
+const FALLBACK_ROGUELITE_COLD: RogueliteColdSnapshot = Object.freeze({
+  active: false,
+  runId: null,
+  phase: 'combat',
+  currentWave: 1,
+  totalWaves: 24,
+  stageIndex: 1,
+  floorIndex: 1,
+  biomeId: 'fungal_foyer',
+  isBossWave: false,
+  weaponId: 'iron_spatula',
+  archetypeId: 'default_chef',
+  ownedItems: EMPTY_NUMBER_RECORD,
+  equippedModules: Object.freeze([]),
+  weaponModIds: Object.freeze([]),
+  hearthBlessings: Object.freeze([]),
+  shopOffers: Object.freeze([]),
+  rerollCost: 4,
+  rerollCountThisShop: 0,
+  pendingLevelUps: 0,
+  pendingLevelUpChoices: Object.freeze([]),
+  pendingBlessingChoices: Object.freeze([]),
+  pendingWeaponModChoices: Object.freeze([]),
+  computedStats: Object.freeze({
+    maxHp: 100,
+    hpRegenPerSec: 0,
+    armor: 0,
+    armorDamageReduction: 0,
+    damageTakenMult: 1,
+    dodgePct: 0,
+    damageMult: 1,
+    finalDamage: 14,
+    attackSpeedMult: 1,
+    attackSpeed: 1.6,
+    critChancePct: 0.05,
+    critDamageMult: 1.5,
+    lifestealPct: 0,
+    moveSpeedMult: 1,
+    moveSpeed: 230,
+    attackRangeMult: 1,
+    attackRange: 96,
+    pickupRadiusMult: 1,
+    pickupRadius: 110,
+    luck: 0,
+    skillCooldownPct: 0,
+    skillCooldownMult: 1,
+    summonPowerMult: 1,
+    shopDiscountPct: 0,
+    enemyBulletSpeedMult: 1,
+    activeSpecialEffects: Object.freeze([]),
+    rawDeltas: Object.freeze({
+      maxHp: 0,
+      hpRegenPerSec: 0,
+      armor: 0,
+      dodgePct: 0,
+      damagePct: 0,
+      attackSpeedPct: 0,
+      critChancePct: 0,
+      critDamagePct: 0,
+      lifestealPct: 0,
+      moveSpeedPct: 0,
+      attackRangePct: 0,
+      pickupRadiusPct: 0,
+      luck: 0,
+      skillCooldownPct: 0,
+      summonPowerPct: 0,
+      shopDiscountPct: 0,
+      enemyBulletSpeedPct: 0,
+    }),
+  }),
+  totalKills: 0,
+  bossesSlain: 0,
+  score: 0,
+  bossKilledEarly: false,
+  lastBossRewardItemId: null,
+  hasResumableRun: false,
+  meta: Object.freeze({
+    version: 1,
+    updatedAtIso: '',
+    bestScore: 0,
+    highestWave: 0,
+    totalClears: 0,
+    totalRuns: 0,
+  }),
+});
+
+function reuseRogueliteHot(
+  prev: RogueliteHotSnapshot | null,
+  next: RogueliteHotSnapshot,
+): RogueliteHotSnapshot {
+  if (prev === next) return prev;
+  if (
+    prev !== null &&
+    prev.active === next.active &&
+    prev.waveTimeRemainingSec === next.waveTimeRemainingSec &&
+    prev.waveDurationSec === next.waveDurationSec &&
+    prev.hp === next.hp &&
+    prev.maxHp === next.maxHp &&
+    prev.shieldHp === next.shieldHp &&
+    prev.gold === next.gold &&
+    prev.leftoverBountyPool === next.leftoverBountyPool &&
+    prev.level === next.level &&
+    prev.xp === next.xp &&
+    prev.xpToNextLevel === next.xpToNextLevel &&
+    prev.xpRatio === next.xpRatio &&
+    prev.waveKills === next.waveKills &&
+    prev.activeEnemyCount === next.activeEnemyCount &&
+    ((prev.activeBoss === null && next.activeBoss === null) ||
+      (prev.activeBoss !== null &&
+        next.activeBoss !== null &&
+        prev.activeBoss.nameZh === next.activeBoss.nameZh &&
+        prev.activeBoss.hp === next.activeBoss.hp &&
+        prev.activeBoss.maxHp === next.activeBoss.maxHp &&
+        prev.activeBoss.telegraphing === next.activeBoss.telegraphing &&
+        prev.activeBoss.enraged === next.activeBoss.enraged)) &&
+    prev.moduleCooldowns.length === next.moduleCooldowns.length &&
+    prev.moduleCooldowns.every(
+      (m, i) =>
+        m.instanceId === next.moduleCooldowns[i]!.instanceId &&
+        m.moduleId === next.moduleCooldowns[i]!.moduleId &&
+        m.tier === next.moduleCooldowns[i]!.tier &&
+        m.cooldownRatio === next.moduleCooldowns[i]!.cooldownRatio,
+    )
+  ) {
+    return prev;
+  }
+  return next;
+}
 
 export function buildReunionFeastSnapshot(saveData: SaveData): ReunionFeastSnapshot {
   const unlocked = BIOMES.every((b) => saveData.clearedBiomes.includes(b.id));
@@ -903,6 +1055,7 @@ export class SnapshotCache {
   private prevRunRoomMap: DungeonRoomMapSnapshot | null = null;
   private prevRun: RunLiveSnapshot | null = null;
   private prevCooking: CookingStationSnapshot | null = null;
+  private prevRogueliteHot: RogueliteHotSnapshot | null = null;
   private prevDiagnostics: EngineDiagnosticsSnapshot | null = null;
 
   // Layered root caches
@@ -1153,6 +1306,7 @@ export class SnapshotCache {
       cachedTotalCookedDishes,
     });
 
+    const rogueliteCold = ctx.rogueliteCold ?? FALLBACK_ROGUELITE_COLD;
     const prevC = this.prevCold;
     const cold: ColdGameSnapshot =
       prevC !== null &&
@@ -1226,6 +1380,7 @@ export class SnapshotCache {
       prevC.settings === settings &&
       prevC.saveStatus === saveStatus &&
       prevC.lastRunSummary === lastRunSummary &&
+      prevC.rogueliteCold === rogueliteCold &&
       prevC.featureFlags === featureFlags
         ? prevC
         : {
@@ -1299,6 +1454,7 @@ export class SnapshotCache {
             settings,
             saveStatus,
             lastRunSummary,
+            rogueliteCold,
             featureFlags,
           };
     this.prevCold = cold;
@@ -1699,6 +1855,12 @@ export class SnapshotCache {
           };
     this.prevDiagnostics = diagnostics;
 
+    const rogueliteHot = reuseRogueliteHot(
+      this.prevRogueliteHot,
+      ctx.rogueliteHot ?? FALLBACK_ROGUELITE_HOT,
+    );
+    this.prevRogueliteHot = rogueliteHot;
+
     const prevH = this.prevHot;
     const hot: HotGameSnapshot =
       prevH !== null &&
@@ -1708,6 +1870,7 @@ export class SnapshotCache {
       prevH.trophyFlashRatio === trophyFlashRatio &&
       prevH.run === run &&
       prevH.cooking === cooking &&
+      prevH.rogueliteHot === rogueliteHot &&
       prevH.diagnostics === diagnostics
         ? prevH
         : {
@@ -1717,6 +1880,7 @@ export class SnapshotCache {
             trophyFlashRatio,
             run,
             cooking,
+            rogueliteHot,
             diagnostics,
           };
     this.prevHot = hot;

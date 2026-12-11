@@ -1,0 +1,552 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FIXED_TIMESTEP_SEC } from '@/config/constants';
+import { ENEMIES } from '@/data';
+import {
+  getRogueliteWaveConfig,
+  IRON_SPATULA_MODS,
+  ROGUELITE_TOTAL_WAVES,
+  type RogueliteEquippedModule,
+  type RogueliteShopOffer,
+} from '@/data/roguelite';
+import { WEAPONS } from '@/data/weapons';
+import { GameEngine } from '@/game/core/GameEngine';
+import { SaveManager } from '@/game/core/SaveManager';
+import { ROGUELITE_STORAGE_KEY, RogueliteSaveStore } from '@/game/roguelite/RogueliteSaveStore';
+import {
+  computeRogueliteXpForNextLevel,
+  ROGUELITE_BOSS_WAVE_MAX_HP_HEAL_RATIO,
+  ROGUELITE_NORMAL_WAVE_MISSING_HP_HEAL_RATIO,
+} from '@/game/roguelite/RogueliteSessionController';
+import { ROGUELITE_BASE_STATS } from '@/game/roguelite/rogueliteStats';
+import {
+  createMemoryStorage,
+  createMemoryStorageWithStore,
+  mockMathRandomSeeded,
+} from '@/test/testHelpers';
+
+const TEST_ENEMY_ID = ENEMIES[0]!.id;
+
+function createIsolatedRogueliteEngine(opts?: {
+  readonly rlStore?: RogueliteSaveStore;
+  readonly seedMainline?: boolean;
+}) {
+  const mainlineMem = createMemoryStorageWithStore();
+  const saveManager = new SaveManager('chef_knight_mainline_iso', mainlineMem.storage);
+  const rlStore =
+    opts?.rlStore ?? new RogueliteSaveStore(ROGUELITE_STORAGE_KEY, createMemoryStorage());
+  const engine = new GameEngine(saveManager, rlStore);
+
+  if (opts?.seedMainline) {
+    engine.goToScene('kitchen');
+    engine.grantDebugCurrency('gold', 777);
+    engine.grantDebugCurrency('greenGems', 42);
+    engine.grantDebugIngredient('mushroom', 19);
+    // Buy mainline HP skill to prove roguelite completely ignores mainline skill tree stats
+    engine.purchaseSkill('iron_apron');
+    engine.flushSnapshotForTest();
+  }
+
+  return { engine, saveManager, mainlineStore: mainlineMem.store, rlStore };
+}
+
+function advanceTime(engine: GameEngine, totalSec: number, stepSec = FIXED_TIMESTEP_SEC): void {
+  const steps = Math.ceil(totalSec / stepSec);
+  for (let i = 0; i < steps; i += 1) {
+    engine.stepSimulationForTest(stepSec);
+  }
+}
+
+describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('allows selecting any of the 6 weapons regardless of mainline unlocks and completely isolates combat stats from mainline progression', () => {
+    mockMathRandomSeeded(101);
+    const { engine } = createIsolatedRogueliteEngine({ seedMainline: true });
+
+    const beforeMainline = engine.getSnapshot();
+    expect(beforeMainline.unlockedWeapons).toEqual(['iron_spatula']);
+    expect(beforeMainline.effectiveStats.maxHp).not.toBe(ROGUELITE_BASE_STATS.maxHp);
+
+    // Every weapon (including locked mainline weapons like starlight_ladle) can be picked at start
+    for (const w of WEAPONS) {
+      expect(engine.startRogueliteRun(w.id)).toBe(true);
+      const snap = engine.getSnapshot();
+      expect(snap.scene).toBe('roguelite');
+      expect(snap.rogueliteCold.active).toBe(true);
+      expect(snap.rogueliteCold.weaponId).toBe(w.id);
+      expect(snap.rogueliteCold.phase).toBe('combat');
+      // 100% isolated from mainline skill tree: HP matches pure roguelite base stats
+      expect(snap.rogueliteHot.maxHp).toBe(ROGUELITE_BASE_STATS.maxHp);
+      expect(snap.rogueliteHot.hp).toBe(ROGUELITE_BASE_STATS.maxHp);
+      expect(engine.exitRogueliteToKitchen()).toBe(true);
+    }
+
+    engine.destroy();
+  });
+
+  it('runs Wave 1 survival -> enemy coin/XP drops -> leftover bounty pool double-return -> 4-choice level-up -> shop (buy/reroll/lock/2-to-1 merge) -> checkpoint resume', () => {
+    mockMathRandomSeeded(202);
+    const sharedRlStorage = createMemoryStorage();
+    const rlStore = new RogueliteSaveStore(ROGUELITE_STORAGE_KEY, sharedRlStorage);
+    const { engine } = createIsolatedRogueliteEngine({ rlStore });
+
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const wave1Cfg = getRogueliteWaveConfig(1);
+
+    // Ensure enemies spawned and kill one via CombatSystem to verify gold+XP drop (no mainline ingredient)
+    expect(engine.getSnapshot().rogueliteHot.activeEnemyCount).toBeGreaterThan(0);
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+    const player = engine.getSnapshot().player;
+
+    // Damage player slightly to verify partial heal (15% missing HP, NOT full heal) on wave clear
+    combat.playerHealth.current = 40;
+    const hpBeforeClear = 40;
+
+    // Spawn an enemy right next to player and let auto-attack / simulation kill it
+    combat.enemies.length = 0;
+    const foe = (
+      engine as unknown as { spawnSystem: import('@/game/systems/SpawnSystem').SpawnSystem }
+    ).spawnSystem.spawnSpecificEnemy({
+      enemyId: TEST_ENEMY_ID,
+      layout: (engine as unknown as { activeLayout: import('@/game/core/SceneLayout').SceneLayout })
+        .activeLayout,
+      playerX: player.x,
+      playerY: player.y,
+      enemies: combat.enemies,
+      overridePos: { x: player.x + 28, y: player.y },
+    })!;
+    foe.hp = 1;
+
+    // Step simulation so player kills foe and spawns roguelite gold+XP orb
+    advanceTime(engine, 0.25);
+    expect(engine.getSnapshot().rogueliteHot.waveKills).toBeGreaterThanOrEqual(1);
+    // Mainline inventory MUST remain empty (no mainline ingredients dropped)
+    expect(Object.keys(engine.getSnapshot().inventory)).toHaveLength(0);
+
+    // Spawn an uncollected gold orb far away from player so it gets banked into Leftover Bounty Pool
+    combat.spawnRogueliteLootDrop({
+      ingredientId: 'mushroom',
+      x: 120,
+      y: 120,
+      gold: 10,
+      xp: 0,
+    });
+
+    // Grant enough XP to trigger 1 level-up at end of wave 1
+    ctrl.grantRunGoldAndXpForTest(0, computeRogueliteXpForNextLevel(1));
+    expect(engine.getSnapshot().rogueliteHot.level).toBe(2);
+
+    // Finish wave 1 countdown -> auto-clear arena, bank uncollected gold, partial heal, enter level_up
+    advanceTime(engine, wave1Cfg.durationSec + 0.5);
+
+    const afterWave1 = engine.getSnapshot();
+    expect(afterWave1.rogueliteHot.activeEnemyCount).toBe(0);
+    expect(afterWave1.rogueliteHot.leftoverBountyPool).toBeGreaterThanOrEqual(10);
+    // Partial heal: 15% of missing HP (60 * 0.15 = 9 -> ~49 HP, strictly < maxHp 100)
+    const expectedHeal = Math.round(
+      (ROGUELITE_BASE_STATS.maxHp - hpBeforeClear) * ROGUELITE_NORMAL_WAVE_MISSING_HP_HEAL_RATIO,
+    );
+    expect(afterWave1.rogueliteHot.hp).toBe(hpBeforeClear + expectedHeal);
+    expect(afterWave1.rogueliteHot.hp).toBeLessThan(ROGUELITE_BASE_STATS.maxHp);
+
+    // Post-wave phase: 4-choice level_up
+    expect(afterWave1.rogueliteCold.phase).toBe('level_up');
+    expect(afterWave1.rogueliteCold.pendingLevelUpChoices).toHaveLength(4);
+    const chosenLvId = afterWave1.rogueliteCold.pendingLevelUpChoices[0]!.id;
+    expect(engine.selectRogueliteLevelUp(chosenLvId)).toBe(true);
+
+    // After level-up -> enters shop & auto-saves checkpoint to RogueliteSaveStore
+    const shopSnap = engine.getSnapshot();
+    expect(shopSnap.rogueliteCold.phase).toBe('shop');
+    expect(shopSnap.rogueliteCold.shopOffers).toHaveLength(4);
+    expect(shopSnap.rogueliteCold.hasResumableRun).toBe(true);
+    expect(rlStore.loadActiveRun()?.phase).toBe('shop');
+
+    // Give ample gold to exercise lock, reroll, buy, and 2-to-1 module merge
+    ctrl.grantRunGoldAndXpForTest(400, 0);
+
+    // Lock slot 0 and reroll -> slot 0 stays locked with identical refId, unlocked slots refresh
+    const lockedOfferBefore = engine.getSnapshot().rogueliteCold.shopOffers[0]!;
+    expect(engine.toggleRogueliteShopLock(0)).toBe(true);
+    expect(engine.getSnapshot().rogueliteCold.shopOffers[0]!.locked).toBe(true);
+    expect(engine.rerollRogueliteShop()).toBe(true);
+    const afterReroll = engine.getSnapshot().rogueliteCold.shopOffers;
+    expect(afterReroll[0]!.refId).toBe(lockedOfferBefore.refId);
+    expect(afterReroll[0]!.locked).toBe(true);
+
+    // Buy an offer from the shelf
+    const goldBeforeBuy = engine.getSnapshot().rogueliteHot.gold;
+    const priceSlot0 = afterReroll[0]!.price;
+    expect(engine.buyRogueliteShopOffer(0)).toBe(true);
+    expect(engine.getSnapshot().rogueliteHot.gold).toBe(goldBeforeBuy - priceSlot0);
+    expect(engine.getSnapshot().rogueliteCold.shopOffers[0]!.purchased).toBe(true);
+
+    // Test manual 2-into-1 merge of two identical Tier 1 modules in shop
+    const mutableRun = (
+      ctrl as unknown as {
+        run: {
+          equippedModules: RogueliteEquippedModule[];
+          shopOffers: RogueliteShopOffer[];
+        };
+      }
+    ).run;
+    mutableRun.equippedModules = [
+      { instanceId: 'test_m1', moduleId: 'mod_orbiting_spatulas', tier: 1 },
+      { instanceId: 'test_m2', moduleId: 'mod_orbiting_spatulas', tier: 1 },
+    ];
+    expect(engine.mergeRogueliteModules(0, 1)).toBe(true);
+    expect(engine.getSnapshot().rogueliteCold.equippedModules).toHaveLength(1);
+    expect(engine.getSnapshot().rogueliteCold.equippedModules[0]!.tier).toBe(2);
+
+    // Test checkpoint resume on a brand-new GameEngine instance sharing the same RogueliteSaveStore!
+    const resumedEngine = new GameEngine(
+      new SaveManager('chef_knight_resume_iso', createMemoryStorage()),
+      rlStore,
+    );
+    expect(resumedEngine.hasResumableRogueliteRun()).toBe(true);
+    expect(resumedEngine.resumeRogueliteRun()).toBe(true);
+    const resumedSnap = resumedEngine.getSnapshot();
+    expect(resumedSnap.scene).toBe('roguelite');
+    expect(resumedSnap.rogueliteCold.phase).toBe('shop');
+    expect(resumedSnap.rogueliteCold.equippedModules[0]!.tier).toBe(2);
+
+    // Start Wave 2 and verify picking up gold draws 1:1 bonus from Leftover Bounty Pool (double return!)
+    const poolBeforeWave2 = resumedSnap.rogueliteHot.leftoverBountyPool;
+    expect(poolBeforeWave2).toBeGreaterThanOrEqual(10);
+    expect(resumedEngine.startNextRogueliteWave()).toBe(true);
+    expect(resumedEngine.getSnapshot().rogueliteCold.currentWave).toBe(2);
+    expect(resumedEngine.getSnapshot().rogueliteCold.phase).toBe('combat');
+
+    const goldBeforePickup = resumedEngine.getSnapshot().rogueliteHot.gold;
+    resumedEngine.getRogueliteController().grantRunGoldAndXpForTest(6, 0);
+    // 6 base gold + 6 from leftoverBountyPool = +12 gold (double return!)
+    expect(resumedEngine.getSnapshot().rogueliteHot.gold).toBe(goldBeforePickup + 12);
+    expect(resumedEngine.getSnapshot().rogueliteHot.leftoverBountyPool).toBe(poolBeforeWave2 - 6);
+
+    engine.destroy();
+    resumedEngine.destroy();
+  });
+
+  it('triggers Boss early execution bounty + Hearth Blessing pick (Wave 3) and 2-3 Iron Spatula 3 weapon mods (Wave 6)', () => {
+    mockMathRandomSeeded(303);
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+
+    // Jump to Wave 3 (1-3 Boss wave)
+    ctrl.setWaveForTest(3);
+    const wave3Cfg = getRogueliteWaveConfig(3);
+    expect(wave3Cfg.isBossWave).toBe(true);
+    expect(engine.getSnapshot().rogueliteHot.activeBoss).not.toBeNull();
+
+    // Lower HP to test Boss clear 30% maxHp partial heal
+    combat.playerHealth.current = 30;
+    const goldBeforeBossKill = engine.getSnapshot().rogueliteHot.gold;
+    const itemsBeforeCount = Object.values(engine.getSnapshot().rogueliteCold.ownedItems).reduce(
+      (a, b) => a + b,
+      0,
+    );
+
+    // Slay Boss before countdown expires -> immediate wave clear + bossKillBonusGold + 1 free random item!
+    const bossIdx = combat.enemies.findIndex((e) => e.isBoss);
+    expect(bossIdx).toBeGreaterThanOrEqual(0);
+    const boss = combat.enemies[bossIdx]!;
+    const player = engine.getSnapshot().player;
+    boss.x = player.x + 24;
+    boss.y = player.y;
+    boss.hp = 1;
+
+    advanceTime(engine, 0.25);
+
+    const afterBoss = engine.getSnapshot();
+    expect(afterBoss.rogueliteCold.bossKilledEarly).toBe(true);
+    expect(afterBoss.rogueliteCold.bossesSlain).toBe(1);
+    expect(afterBoss.rogueliteCold.lastBossRewardItemId).not.toBeNull();
+    const itemsAfterCount = Object.values(afterBoss.rogueliteCold.ownedItems).reduce(
+      (a, b) => a + b,
+      0,
+    );
+    expect(itemsAfterCount).toBe(itemsBeforeCount + 1);
+    expect(afterBoss.rogueliteHot.gold).toBeGreaterThanOrEqual(
+      goldBeforeBossKill + wave3Cfg.clearBountyGold + wave3Cfg.bossKillBonusGold,
+    );
+    // Boss wave partial heal: +30% maxHp (capped at maxHp)
+    expect(afterBoss.rogueliteHot.hp).toBeGreaterThanOrEqual(
+      30 + Math.round(afterBoss.rogueliteHot.maxHp * ROGUELITE_BOSS_WAVE_MAX_HP_HEAL_RATIO) - 5,
+    );
+
+    // Clear any pending level-ups first, then verify Hearth Blessing 3-choice
+    while (engine.getSnapshot().rogueliteCold.phase === 'level_up') {
+      const lvId = engine.getSnapshot().rogueliteCold.pendingLevelUpChoices[0]!.id;
+      expect(engine.selectRogueliteLevelUp(lvId)).toBe(true);
+    }
+    expect(engine.getSnapshot().rogueliteCold.phase).toBe('blessing_pick');
+    expect(engine.getSnapshot().rogueliteCold.pendingBlessingChoices).toHaveLength(3);
+    const pickedBlessing = engine.getSnapshot().rogueliteCold.pendingBlessingChoices[0]!;
+    expect(engine.selectRogueliteBlessing(pickedBlessing.blessingId)).toBe(true);
+    expect(engine.getSnapshot().rogueliteCold.hearthBlessings).toHaveLength(1);
+    expect(engine.getSnapshot().rogueliteCold.phase).toBe('shop');
+
+    // Jump to Wave 6 (2-3 Boss wave) -> grants Iron Spatula Weapon Mod pick!
+    ctrl.setWaveForTest(6);
+    const wave6Boss = combat.enemies.find((e) => e.isBoss)!;
+    const p6 = engine.getSnapshot().player;
+    wave6Boss.x = p6.x + 24;
+    wave6Boss.y = p6.y;
+    wave6Boss.hp = 1;
+    combat.playerCombat.cooldownRemainingSec = 0;
+    advanceTime(engine, 0.25);
+
+    while (engine.getSnapshot().rogueliteCold.phase === 'level_up') {
+      engine.selectRogueliteLevelUp(
+        engine.getSnapshot().rogueliteCold.pendingLevelUpChoices[0]!.id,
+      );
+    }
+    expect(engine.getSnapshot().rogueliteCold.phase).toBe('blessing_pick');
+    engine.selectRogueliteBlessing(
+      engine.getSnapshot().rogueliteCold.pendingBlessingChoices[0]!.blessingId,
+    );
+    expect(engine.getSnapshot().rogueliteCold.phase).toBe('weapon_mod_pick');
+    expect(engine.getSnapshot().rogueliteCold.pendingWeaponModChoices).toHaveLength(
+      IRON_SPATULA_MODS.length,
+    );
+    // Pick Heavy Parry ("重拍清弹")
+    expect(engine.selectRogueliteWeaponMod('wmod_spatula_heavy_parry')).toBe(true);
+    expect(engine.getSnapshot().rogueliteCold.weaponModIds).toContain('wmod_spatula_heavy_parry');
+    expect(engine.getSnapshot().rogueliteCold.phase).toBe('shop');
+
+    // Start Wave 7 and verify ALL 3 Iron Spatula mod hooks live in combat!
+    expect(engine.startNextRogueliteWave()).toBe(true);
+    const runRef = (ctrl as unknown as { run: { weaponModIds: string[] } }).run;
+    runRef.weaponModIds = [
+      'wmod_spatula_heavy_parry',
+      'wmod_spatula_flame_stirfry',
+      'wmod_spatula_ricochet_pancake',
+    ];
+    (ctrl as unknown as { recomputeStats: (adjust?: boolean) => void }).recomputeStats(false);
+
+    // 1) Heavy Parry clears normal enemy bullet in swing arc & awards +1 coin
+    // 2) Bouncing Pancake launches a piercing bouncing_pancake friendly projectile
+    // 3) Flame Stir-Fry applies burn DoT to hit enemy (and 3rd swing unleashes 360° whirlwind)
+    const p7 = engine.getSnapshot().player;
+    combat.enemies.length = 0;
+    const targetFoe = (
+      engine as unknown as { spawnSystem: import('@/game/systems/SpawnSystem').SpawnSystem }
+    ).spawnSystem.spawnSpecificEnemy({
+      enemyId: TEST_ENEMY_ID,
+      layout: (engine as unknown as { activeLayout: import('@/game/core/SceneLayout').SceneLayout })
+        .activeLayout,
+      playerX: p7.x,
+      playerY: p7.y,
+      enemies: combat.enemies,
+      overridePos: { x: p7.x + 36, y: p7.y },
+    })!;
+    targetFoe.hp = 500;
+
+    combat.enemyProjectiles.push({
+      id: 'test_bullet_parry',
+      x: p7.x + 32,
+      y: p7.y,
+      vx: -40,
+      vy: 0,
+      radius: 8,
+      damage: 10,
+      color: '#ef4444',
+      remainingSec: 3,
+    });
+    const goldBeforeParry = engine.getSnapshot().rogueliteHot.gold;
+    combat.playerCombat.cooldownRemainingSec = 0;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+
+    // Bullet cleared + +1 gold coin + bouncing pancake launched + burn DoT applied!
+    expect(combat.enemyProjectiles.find((b) => b.id === 'test_bullet_parry')).toBeUndefined();
+    expect(engine.getSnapshot().rogueliteHot.gold).toBeGreaterThanOrEqual(goldBeforeParry + 1);
+    expect(
+      ctrl.autoModuleSystem.friendlyProjectiles.some((p) => p.kind === 'bouncing_pancake'),
+    ).toBe(true);
+    expect(targetFoe.burnTimerSec ?? 0).toBeGreaterThan(0);
+
+    engine.destroy();
+  });
+
+  it('drives Tier 4 orbiting spatulas bullet-shattering, goblin summons, and Emergency Souffle fatal revive', () => {
+    mockMathRandomSeeded(404);
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+
+    // Equip Tier 4 orbiting spatulas + Chili Turret Goblin + Soup Patrol Goblin + Emergency Souffle
+    const runRef = (ctrl as unknown as { run: { equippedModules: RogueliteEquippedModule[] } }).run;
+    runRef.equippedModules = [
+      { instanceId: 't4_spatula', moduleId: 'mod_orbiting_spatulas', tier: 4 },
+      { instanceId: 't2_chili', moduleId: 'mod_chili_turret_goblin', tier: 2 },
+      { instanceId: 't2_soup', moduleId: 'mod_soup_patrol_goblin', tier: 2 },
+    ];
+    ctrl.grantShopItemForTest('rl_item_emergency_souffle');
+
+    // Step briefly so goblin summons spawn
+    advanceTime(engine, 0.2);
+    expect(ctrl.autoModuleSystem.goblinSummons.some((g) => g.kind === 'chili_turret')).toBe(true);
+    expect(ctrl.autoModuleSystem.goblinSummons.some((g) => g.kind === 'soup_patrol')).toBe(true);
+
+    // Place an enemy bullet directly on one of the Tier 4 orbiting spatula positions
+    const p = engine.getSnapshot().player;
+    const spatulas = ctrl.autoModuleSystem.getOrbitingSpatulas(p.x, p.y, runRef.equippedModules);
+    expect(spatulas.length).toBe(6);
+    const sp0 = spatulas[0]!;
+    combat.enemyProjectiles.push({
+      id: 't4_orbit_target',
+      x: sp0.x,
+      y: sp0.y,
+      vx: 0,
+      vy: 0,
+      radius: 8,
+      damage: 10,
+      color: '#ef4444',
+      remainingSec: 3,
+    });
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(combat.enemyProjectiles.find((b) => b.id === 't4_orbit_target')).toBeUndefined();
+
+    // Test fatal_revive_once (Emergency Souffle): lethal hit locks HP & clears all bullets!
+    combat.playerHealth.invulnerableTimerSec = 0;
+    combat.playerHealth.current = 5;
+    combat.enemyProjectiles.push({
+      id: 'lethal_bullet',
+      x: p.x,
+      y: p.y,
+      vx: 0,
+      vy: 0,
+      radius: 10,
+      damage: 999,
+      color: '#ef4444',
+      remainingSec: 3,
+    });
+    combat.enemyProjectiles.push({
+      id: 'other_bullet',
+      x: p.x + 250,
+      y: p.y,
+      vx: 0,
+      vy: 0,
+      radius: 10,
+      damage: 10,
+      color: '#ef4444',
+      remainingSec: 3,
+    });
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(engine.getSnapshot().rogueliteCold.phase).toBe('combat');
+    expect(engine.getSnapshot().rogueliteHot.hp).toBeGreaterThan(0);
+    expect(combat.enemyProjectiles).toHaveLength(0);
+
+    engine.destroy();
+  });
+
+  it('settles defeat on HP 0 and victory on Wave 8-3 clear, preserves ColdGameSnapshot reference across 20Hz combat ticks, and leaves mainline save/gold/ingredients 100% untouched on exit', () => {
+    mockMathRandomSeeded(505);
+    const { engine, mainlineStore, rlStore } = createIsolatedRogueliteEngine({
+      seedMainline: true,
+    });
+
+    // Capture exact mainline state before entering roguelite
+    const mainlineBefore = engine.getSnapshot();
+    const mainlineJsonBefore = mainlineStore.get('chef_knight_mainline_iso');
+    const goldBefore = mainlineBefore.currencies.gold;
+    const gemsBefore = mainlineBefore.currencies.greenGems;
+    const mushroomsBefore = mainlineBefore.inventory.mushroom;
+    const skillLevelsBefore = { ...mainlineBefore.skillLevels };
+    const totalRunsBefore = mainlineBefore.totalRunsCompleted;
+
+    expect(engine.startRogueliteRun('twin_whisks')).toBe(true);
+    engine.flushSnapshotForTest();
+
+    // Verify Hot/Cold Snapshot layering during Roguelite 20Hz combat ticks!
+    const coldSpy = vi.fn();
+    const hotSpy = vi.fn();
+    const unsubCold = engine.subscribeStore('cold', coldSpy);
+    const unsubHot = engine.subscribeStore('hot', hotSpy);
+    const layerBefore = engine.getLayeredSnapshot();
+
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC * 3);
+    engine.flushSnapshotForTest();
+    const layerAfter = engine.getLayeredSnapshot();
+    expect(layerAfter.hot).not.toBe(layerBefore.hot);
+    expect(layerAfter.cold).toBe(layerBefore.cold);
+    expect(hotSpy).toHaveBeenCalledTimes(1);
+    expect(coldSpy).toHaveBeenCalledTimes(0);
+    unsubCold();
+    unsubHot();
+
+    // Trigger Defeat (HP -> 0)
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+    const p = engine.getSnapshot().player;
+    combat.playerHealth.invulnerableTimerSec = 0;
+    combat.playerHealth.current = 1;
+    combat.enemyProjectiles.push({
+      id: 'fatal_ko_bullet',
+      x: p.x,
+      y: p.y,
+      vx: 0,
+      vy: 0,
+      radius: 10,
+      damage: 500,
+      color: '#ef4444',
+      remainingSec: 2,
+    });
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(engine.getSnapshot().rogueliteCold.phase).toBe('defeat');
+    expect(rlStore.loadMeta().totalRuns).toBe(1);
+    expect(rlStore.loadActiveRun()).toBeNull();
+
+    // Start a fresh run and clear Wave 24 (8-3) -> Victory!
+    expect(engine.exitRogueliteToTitle()).toBe(true);
+    expect(engine.startRogueliteRun('cast_iron_wok')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    ctrl.setWaveForTest(ROGUELITE_TOTAL_WAVES);
+    const finalBoss = combat.enemies.find((e) => e.isBoss)!;
+    const pf = engine.getSnapshot().player;
+    finalBoss.x = pf.x + 24;
+    finalBoss.y = pf.y;
+    finalBoss.hp = 1;
+    advanceTime(engine, 0.25);
+
+    expect(engine.getSnapshot().rogueliteCold.phase).toBe('victory');
+    expect(rlStore.loadMeta().totalClears).toBe(1);
+    expect(rlStore.loadMeta().highestWave).toBe(ROGUELITE_TOTAL_WAVES);
+    expect(rlStore.loadMeta().bestScore).toBeGreaterThan(0);
+
+    // Exit back to kitchen -> assert ALL temporary entities cleared & mainline save/gold/ingredients 100% unchanged!
+    expect(engine.exitRogueliteToKitchen()).toBe(true);
+    const mainlineAfter = engine.getSnapshot();
+    expect(mainlineAfter.scene).toBe('kitchen');
+    expect(mainlineAfter.rogueliteCold.active).toBe(false);
+    expect(mainlineAfter.rogueliteHot.active).toBe(false);
+    expect(combat.enemies).toHaveLength(0);
+    expect(combat.enemyProjectiles).toHaveLength(0);
+    expect(combat.lootDrops).toHaveLength(0);
+    expect(ctrl.autoModuleSystem.goblinSummons).toHaveLength(0);
+    expect(ctrl.autoModuleSystem.friendlyProjectiles).toHaveLength(0);
+
+    expect(mainlineAfter.currencies.gold).toBe(goldBefore);
+    expect(mainlineAfter.currencies.greenGems).toBe(gemsBefore);
+    expect(mainlineAfter.inventory.mushroom).toBe(mushroomsBefore);
+    expect(mainlineAfter.skillLevels).toEqual(skillLevelsBefore);
+    expect(mainlineAfter.totalRunsCompleted).toBe(totalRunsBefore);
+    expect(mainlineAfter.equippedWeaponId).toBe(mainlineBefore.equippedWeaponId);
+    expect(mainlineStore.get('chef_knight_mainline_iso')).toBe(mainlineJsonBefore);
+
+    engine.destroy();
+  });
+});

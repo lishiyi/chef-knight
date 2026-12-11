@@ -55,7 +55,15 @@ export interface RogueliteRunSummaryInput {
 }
 
 const VALID_RARITIES = new Set<string>(ROGUELITE_RARITY_ORDER);
-const VALID_PHASES = new Set<string>(['combat', 'shop', 'victory', 'defeat']);
+const VALID_PHASES = new Set<string>([
+  'combat',
+  'level_up',
+  'blessing_pick',
+  'weapon_mod_pick',
+  'shop',
+  'victory',
+  'defeat',
+]);
 
 function resolveDefaultStorage(): RogueliteStorageBackend | null {
   try {

@@ -133,6 +133,9 @@ export interface SceneRenderPayload {
   readonly hitFlashEnabled?: boolean;
   readonly reducedPlayerVfx?: boolean;
   readonly compactDamageNumbers?: boolean;
+  readonly rogueliteHighContrastBullets?: boolean;
+  readonly rogueliteSummons?: readonly import('@/game/roguelite/RogueliteAutoModuleSystem').RogueliteGoblinSummonEntity[];
+  readonly rogueliteProjectiles?: readonly import('@/game/roguelite/RogueliteAutoModuleSystem').RogueliteFriendlyProjectile[];
   readonly elapsedSec: number;
 }
 

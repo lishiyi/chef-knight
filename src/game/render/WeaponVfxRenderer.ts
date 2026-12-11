@@ -31,6 +31,7 @@ export class WeaponVfxRenderer {
   drawEnemyProjectiles(
     ctx: CanvasRenderingContext2D,
     projectiles: readonly EnemyProjectileEntity[],
+    highContrastOutline = false,
   ): void {
     const dangerGlow = this.h.getGlowSprite('239,68,68');
     for (const proj of projectiles) {
@@ -38,10 +39,19 @@ export class WeaponVfxRenderer {
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;
       if (dangerGlow) {
-        const gr = proj.radius * 2.55;
-        ctx.globalAlpha = 0.65;
+        const gr = proj.radius * (highContrastOutline ? 2.9 : 2.55);
+        ctx.globalAlpha = highContrastOutline ? 0.78 : 0.65;
         ctx.drawImage(dangerGlow, proj.x - gr, proj.y - gr, gr * 2, gr * 2);
         ctx.globalAlpha = 1;
+      }
+
+      // Roguelite high-contrast outer neon halo ring so dense bullet-hell stays crystal clear
+      if (highContrastOutline) {
+        ctx.beginPath();
+        ctx.arc(proj.x, proj.y, proj.radius + 3.4, 0, Math.PI * 2);
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
       }
 
       // Vivid danger-red body with crisp dark-ink outer stroke (~2.0px) so light player VFX never washes it out
@@ -50,7 +60,7 @@ export class WeaponVfxRenderer {
       ctx.fillStyle = '#ef4444';
       ctx.fill();
       ctx.strokeStyle = '#18040b';
-      ctx.lineWidth = 2.0;
+      ctx.lineWidth = highContrastOutline ? 2.4 : 2.0;
       ctx.stroke();
 
       // Inner bright highlight rim + high-luminance white core for instant bullet-hell readability
@@ -64,6 +74,53 @@ export class WeaponVfxRenderer {
       ctx.arc(proj.x, proj.y, Math.max(2.8, proj.radius * 0.46), 0, Math.PI * 2);
       ctx.fillStyle = '#ffffff';
       ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  drawRogueliteFriendlyProjectiles(
+    ctx: CanvasRenderingContext2D,
+    projectiles: readonly import('@/game/roguelite/RogueliteAutoModuleSystem').RogueliteFriendlyProjectile[],
+    elapsedSec: number,
+  ): void {
+    for (const proj of projectiles) {
+      ctx.save();
+      ctx.translate(proj.x, proj.y);
+      if (proj.kind === 'bouncing_pancake') {
+        ctx.rotate(elapsedSec * 10);
+        ctx.beginPath();
+        ctx.arc(0, 0, proj.radius, 0, Math.PI * 2);
+        ctx.fillStyle = '#f59e0b';
+        ctx.fill();
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, proj.radius * 0.52, 0, Math.PI * 2);
+        ctx.fillStyle = '#fde68a';
+        ctx.fill();
+      } else if (proj.kind === 'reflected_bullet') {
+        ctx.beginPath();
+        ctx.arc(0, 0, proj.radius, 0, Math.PI * 2);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fill();
+        ctx.strokeStyle = '#e0f2fe';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+      } else {
+        // Chili turret fireball
+        ctx.beginPath();
+        ctx.arc(0, 0, proj.radius, 0, Math.PI * 2);
+        ctx.fillStyle = proj.color;
+        ctx.fill();
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 2.0;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, proj.radius * 0.45, 0, Math.PI * 2);
+        ctx.fillStyle = '#fff7ed';
+        ctx.fill();
+      }
       ctx.restore();
     }
   }
@@ -364,8 +421,8 @@ export class WeaponVfxRenderer {
       const outerR = slam.radius * (0.34 + 0.64 * easeOut);
       const innerR = slam.radius * (0.18 + 0.52 * Math.min(1, t * 1.35));
       // Hold full opacity early in the impact, then fade smoothly so the slam reads clearly
-      const shockwaveAlpha = (t < 0.25 ? 1 : Math.pow(1 - (t - 0.25) / 0.75, 1.15)) * vfxAlphaMult;
-      const hammerAlpha = (t < 0.45 ? 1 : Math.pow(1 - (t - 0.45) / 0.55, 1.1)) * vfxAlphaMult;
+      const shockwaveAlpha = (t < 0.25 ? 1 : (1 - (t - 0.25) / 0.75) ** 1.15) * vfxAlphaMult;
+      const hammerAlpha = (t < 0.45 ? 1 : (1 - (t - 0.45) / 0.55) ** 1.1) * vfxAlphaMult;
       ctx.save();
       ctx.globalAlpha = shockwaveAlpha;
 

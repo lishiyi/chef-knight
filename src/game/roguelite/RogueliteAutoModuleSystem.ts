@@ -1,0 +1,1269 @@
+/**
+ * Independent off-hand auto-module & Goblin sous-chef summon simulation system
+ * for Roguelite mode ("Hearth Trial").
+ *
+ * Drives all 6 auto-modules across Tiers 1–4 with Epic (Tier 4) special effects:
+ * - mod_chain_lightning_stove (T4: final jump electric shockwave burst)
+ * - mod_bouncing_rolling_pin (T4: wall bounces amplify damage +20% instead of decaying)
+ * - mod_schnitzel_hammer (T4: slam clears enemy projectiles inside impact radius)
+ * - mod_orbiting_spatulas (T4: shatters normal enemy projectiles on contact)
+ * - mod_chili_turret_goblin (T4: homing fireballs explode in AoE + burn DoT)
+ * - mod_soup_patrol_goblin (T4: wider scalding soup splash + burn DoT + stronger heal)
+ *
+ * Also advances friendly Roguelite projectiles (chili fireballs, Iron Spatula
+ * bouncing piercing pancakes, and Parry Wok Lid reflected enemy projectiles).
+ * Zero React dependencies.
+ */
+import type { BiomeId } from '@/data';
+import {
+  getRogueliteAutoModuleDef,
+  type RogueliteEquippedModule,
+  type RogueliteModuleCooldownSnapshot,
+  type RogueliteModuleTier,
+} from '@/data/roguelite';
+import type {
+  EnemyProjectileEntity,
+  HammerSlamVisual,
+  LightningBoltVisual,
+  OrbitingSpatulaPos,
+  RollingPinProjectile,
+  ThrownHammerProjectile,
+} from '@/game/core/DungeonEntities';
+import type { SceneLayout } from '@/game/core/SceneLayout';
+import type { CombatStepCallbacks, CombatSystem } from '@/game/systems/CombatSystem';
+import { distancePointToRect, type PlayerSpatialState } from '@/game/systems/MovementSystem';
+import type { RogueliteComputedStats } from './rogueliteStats';
+
+const SPATULA_HIT_RADIUS = 19;
+const PIN_PAD = 18;
+
+export interface RogueliteGoblinSummonEntity {
+  readonly id: string;
+  readonly moduleInstanceId: string;
+  readonly kind: 'chili_turret' | 'soup_patrol';
+  readonly tier: RogueliteModuleTier;
+  x: number;
+  y: number;
+  facingLeft: boolean;
+  actionTimerSec: number;
+  animPhaseSec: number;
+  patrolAngleRad: number;
+}
+
+export interface RogueliteFriendlyProjectile {
+  readonly id: string;
+  readonly kind: 'chili_fireball' | 'bouncing_pancake' | 'reflected_bullet';
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  readonly radius: number;
+  damage: number;
+  remainingSec: number;
+  bouncesRemaining: number;
+  readonly piercing: boolean;
+  readonly tier?: RogueliteModuleTier;
+  readonly color: string;
+  readonly hitEnemyIds: Set<string>;
+}
+
+interface ModuleCooldownState {
+  remainingSec: number;
+  maxSec: number;
+}
+
+interface TieredRollingPin extends RollingPinProjectile {
+  readonly tier: RogueliteModuleTier;
+}
+
+interface TieredThrownHammer extends ThrownHammerProjectile {
+  readonly tier: RogueliteModuleTier;
+}
+
+export interface RogueliteAutoModuleStepOptions {
+  readonly dtSec: number;
+  readonly layout: SceneLayout;
+  readonly player: Readonly<PlayerSpatialState>;
+  readonly biomeId: BiomeId;
+  readonly equippedModules: readonly RogueliteEquippedModule[];
+  readonly stats: RogueliteComputedStats;
+  readonly combatSystem: CombatSystem;
+  readonly callbacks: CombatStepCallbacks;
+  readonly onHealPlayer: (amount: number) => void;
+  readonly rng?: () => number;
+}
+
+export class RogueliteAutoModuleSystem {
+  readonly rollingPins: TieredRollingPin[] = [];
+  readonly lightningBolts: LightningBoltVisual[] = [];
+  readonly thrownHammers: TieredThrownHammer[] = [];
+  readonly hammerSlams: HammerSlamVisual[] = [];
+  readonly goblinSummons: RogueliteGoblinSummonEntity[] = [];
+  readonly friendlyProjectiles: RogueliteFriendlyProjectile[] = [];
+
+  private readonly moduleCooldowns = new Map<string, ModuleCooldownState>();
+  private readonly spatulaHitCooldowns = new Map<string, number>();
+  private readonly reusableSpatulaBuffer: OrbitingSpatulaPos[] = [];
+  private readonly reusableOrbitMeta: Array<OrbitingSpatulaPos & { tier: RogueliteModuleTier }> =
+    [];
+  private spatulaAngleRad = 0;
+  private entitySeq = 0;
+  private summonSyncKey = '';
+
+  clearWaveEntities(): void {
+    this.rollingPins.length = 0;
+    this.lightningBolts.length = 0;
+    this.thrownHammers.length = 0;
+    this.hammerSlams.length = 0;
+    this.goblinSummons.length = 0;
+    this.friendlyProjectiles.length = 0;
+    this.spatulaHitCooldowns.clear();
+    this.summonSyncKey = '';
+  }
+
+  reset(): void {
+    this.clearWaveEntities();
+    this.moduleCooldowns.clear();
+    this.spatulaAngleRad = 0;
+    this.entitySeq = 0;
+  }
+
+  private nextId(prefix: string): string {
+    this.entitySeq += 1;
+    return `rl_${prefix}_${this.entitySeq}`;
+  }
+
+  /** Reduces remaining cooldowns on all active modules (e.g. triggered by crit proc items). */
+  reduceAllCooldowns(seconds: number): void {
+    if (seconds <= 0) return;
+    for (const state of this.moduleCooldowns.values()) {
+      state.remainingSec = Math.max(0, state.remainingSec - seconds);
+    }
+  }
+
+  /** Launches a piercing, wall-bouncing hot iron pancake (Iron Spatula Weapon Mod #3). */
+  spawnBouncingPancake(player: Readonly<PlayerSpatialState>, damage: number): void {
+    const speed = 440;
+    const angle = player.aimAngleRad;
+    this.friendlyProjectiles.push({
+      id: this.nextId('pancake'),
+      kind: 'bouncing_pancake',
+      x: player.x + Math.cos(angle) * (player.radius + 14),
+      y: player.y + Math.sin(angle) * (player.radius + 14),
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      radius: 14,
+      damage: Math.max(1, Math.round(damage)),
+      remainingSec: 2.2,
+      bouncesRemaining: 2,
+      piercing: true,
+      color: '#f59e0b',
+      hitEnemyIds: new Set(),
+    });
+  }
+
+  /** Converts a parried enemy projectile into a high-speed reflected friendly shot (Parry Wok Lid). */
+  spawnReflectedProjectile(proj: EnemyProjectileEntity, aimAngleRad: number, damage: number): void {
+    const origSpeed = Math.hypot(proj.vx, proj.vy);
+    const speed = Math.max(360, origSpeed * 1.45);
+    this.friendlyProjectiles.push({
+      id: this.nextId('reflect'),
+      kind: 'reflected_bullet',
+      x: proj.x,
+      y: proj.y,
+      vx: Math.cos(aimAngleRad) * speed,
+      vy: Math.sin(aimAngleRad) * speed,
+      radius: Math.max(9, proj.radius),
+      damage: Math.max(1, Math.round(damage)),
+      remainingSec: 1.8,
+      bouncesRemaining: 0,
+      piercing: false,
+      color: '#38bdf8',
+      hitEnemyIds: new Set(),
+    });
+  }
+
+  /** Releases a radial knockback & bullet-clearing shockwave on player hit/dodge (Pressure Relief Valve). */
+  triggerShockwaveBurst(options: {
+    readonly player: Readonly<PlayerSpatialState>;
+    readonly damage: number;
+    readonly biomeId: BiomeId;
+    readonly combatSystem: CombatSystem;
+    readonly callbacks: CombatStepCallbacks;
+    readonly rng?: () => number;
+  }): void {
+    const { player, damage, biomeId, combatSystem, callbacks, rng = Math.random } = options;
+    const radius = 165;
+    callbacks.onShockwave?.({
+      x: player.x,
+      y: player.y,
+      radius,
+      color: '#fb923c',
+      durationSec: 0.32,
+    });
+    callbacks.onParticles?.({
+      x: player.x,
+      y: player.y,
+      color: '#fbbf24',
+      count: 18,
+      speed: 220,
+      size: 5,
+      lifeSec: 0.38,
+      shape: 'spark',
+    });
+    callbacks.onPlaySfx('hammer', player.x, { volumeScale: 0.72, pitchScale: 1.25 });
+
+    // Clear nearby enemy projectiles in inner relief zone
+    for (let i = combatSystem.enemyProjectiles.length - 1; i >= 0; i -= 1) {
+      const p = combatSystem.enemyProjectiles[i]!;
+      if (p.destructible === false) continue;
+      if (Math.hypot(p.x - player.x, p.y - player.y) <= 130 + p.radius) {
+        const last = combatSystem.enemyProjectiles.pop()!;
+        if (i < combatSystem.enemyProjectiles.length) {
+          combatSystem.enemyProjectiles[i] = last;
+        }
+      }
+    }
+
+    const hitIds: string[] = [];
+    for (const enemy of combatSystem.enemies) {
+      if (Math.hypot(enemy.x - player.x, enemy.y - player.y) <= radius + enemy.radius) {
+        hitIds.push(enemy.id);
+      }
+    }
+    for (const eid of hitIds) {
+      const idx = combatSystem.enemies.findIndex((e) => e.id === eid);
+      if (idx === -1) continue;
+      combatSystem.applyRogueliteDamageToEnemy({
+        enemyIndex: idx,
+        damage: Math.max(1, Math.round(damage)),
+        sourceX: player.x,
+        sourceY: player.y,
+        knockSpeed: 320,
+        biomeId,
+        textColor: '#fb923c',
+        isSignature: true,
+        callbacks,
+        rng,
+      });
+    }
+  }
+
+  getOrbitingSpatulas(
+    playerX: number,
+    playerY: number,
+    equippedModules: readonly RogueliteEquippedModule[],
+  ): readonly OrbitingSpatulaPos[] {
+    this.computeOrbitSpatulasInternal(playerX, playerY, equippedModules);
+    return this.reusableSpatulaBuffer;
+  }
+
+  getCooldownSnapshots(
+    equippedModules: readonly RogueliteEquippedModule[],
+  ): readonly RogueliteModuleCooldownSnapshot[] {
+    return equippedModules.map((mod) => {
+      const state = this.moduleCooldowns.get(mod.instanceId);
+      const ratio =
+        state && state.maxSec > 0 ? Math.max(0, Math.min(1, state.remainingSec / state.maxSec)) : 0;
+      return {
+        instanceId: mod.instanceId,
+        moduleId: mod.moduleId,
+        tier: mod.tier,
+        cooldownRatio: Math.round(ratio * 100) / 100,
+      };
+    });
+  }
+
+  private computeOrbitSpatulasInternal(
+    playerX: number,
+    playerY: number,
+    equippedModules: readonly RogueliteEquippedModule[],
+  ): void {
+    this.reusableSpatulaBuffer.length = 0;
+    this.reusableOrbitMeta.length = 0;
+
+    let slotOffset = 0;
+    for (const mod of equippedModules) {
+      if (mod.moduleId !== 'mod_orbiting_spatulas') continue;
+      const def = getRogueliteAutoModuleDef(mod.moduleId);
+      const spec = def?.tiers[mod.tier];
+      if (!spec) continue;
+      const count = spec.projectileOrUnitCount;
+      const orbitRadius = spec.rangePx;
+      for (let i = 0; i < count; i += 1) {
+        const angleRad = this.spatulaAngleRad + slotOffset + (i * Math.PI * 2) / count;
+        const pos = {
+          x: playerX + Math.cos(angleRad) * orbitRadius,
+          y: playerY + Math.sin(angleRad) * orbitRadius,
+          angleRad,
+        };
+        this.reusableSpatulaBuffer.push(pos);
+        this.reusableOrbitMeta.push({ ...pos, tier: mod.tier });
+      }
+      slotOffset += 0.55;
+    }
+  }
+
+  private ensureGoblinSummonsSynced(
+    equippedModules: readonly RogueliteEquippedModule[],
+    player: Readonly<PlayerSpatialState>,
+    layout: SceneLayout,
+  ): void {
+    const keyParts: string[] = [];
+    for (const mod of equippedModules) {
+      if (mod.moduleId === 'mod_chili_turret_goblin' || mod.moduleId === 'mod_soup_patrol_goblin') {
+        keyParts.push(`${mod.instanceId}:${mod.moduleId}:${mod.tier}`);
+      }
+    }
+    const nextKey = keyParts.join('|');
+    if (nextKey === this.summonSyncKey) return;
+    this.summonSyncKey = nextKey;
+    this.goblinSummons.length = 0;
+
+    const minX = (layout.walkableMinX ?? layout.wallThickness) + 34;
+    const maxX = (layout.walkableMaxX ?? layout.width - layout.wallThickness) - 34;
+    const minY = (layout.walkableMinY ?? layout.wallThickness) + 34;
+    const maxY = (layout.walkableMaxY ?? layout.height - layout.wallThickness) - 34;
+
+    let unitOrdinal = 0;
+    for (const mod of equippedModules) {
+      if (mod.moduleId !== 'mod_chili_turret_goblin' && mod.moduleId !== 'mod_soup_patrol_goblin') {
+        continue;
+      }
+      const def = getRogueliteAutoModuleDef(mod.moduleId);
+      const spec = def?.tiers[mod.tier];
+      if (!spec) continue;
+      const count = spec.projectileOrUnitCount;
+      const kind = mod.moduleId === 'mod_chili_turret_goblin' ? 'chili_turret' : 'soup_patrol';
+      for (let i = 0; i < count; i += 1) {
+        const angle = (unitOrdinal * Math.PI * 2) / Math.max(1, count + 2);
+        const dist = kind === 'chili_turret' ? 115 : 88;
+        const x = Math.max(minX, Math.min(maxX, player.x + Math.cos(angle) * dist));
+        const y = Math.max(minY, Math.min(maxY, player.y + Math.sin(angle) * dist));
+        this.goblinSummons.push({
+          id: this.nextId(kind),
+          moduleInstanceId: mod.instanceId,
+          kind,
+          tier: mod.tier,
+          x,
+          y,
+          facingLeft: Math.cos(angle) < 0,
+          actionTimerSec: 0.4 + unitOrdinal * 0.15,
+          animPhaseSec: unitOrdinal * 0.7,
+          patrolAngleRad: angle,
+        });
+        unitOrdinal += 1;
+      }
+    }
+  }
+
+  step(options: RogueliteAutoModuleStepOptions): boolean {
+    const {
+      dtSec,
+      layout,
+      player,
+      biomeId,
+      equippedModules,
+      stats,
+      combatSystem,
+      callbacks,
+      rng = Math.random,
+    } = options;
+
+    let changed = false;
+
+    // Decay transient visual effects
+    for (let i = this.lightningBolts.length - 1; i >= 0; i -= 1) {
+      const bolt = this.lightningBolts[i]!;
+      bolt.remainingSec -= dtSec;
+      if (bolt.remainingSec <= 0) {
+        this.lightningBolts.splice(i, 1);
+      }
+    }
+    for (let i = this.hammerSlams.length - 1; i >= 0; i -= 1) {
+      const slam = this.hammerSlams[i]!;
+      slam.elapsedSec += dtSec;
+      if (slam.elapsedSec >= slam.durationSec) {
+        this.hammerSlams.splice(i, 1);
+      }
+    }
+    for (const [key, rem] of this.spatulaHitCooldowns.entries()) {
+      if (rem - dtSec <= 0) {
+        this.spatulaHitCooldowns.delete(key);
+      } else {
+        this.spatulaHitCooldowns.set(key, rem - dtSec);
+      }
+    }
+
+    // Prune stale module cooldown keys
+    const activeIds = new Set(equippedModules.map((m) => m.instanceId));
+    for (const key of this.moduleCooldowns.keys()) {
+      if (!activeIds.has(key)) {
+        this.moduleCooldowns.delete(key);
+      }
+    }
+
+    this.ensureGoblinSummonsSynced(equippedModules, player, layout);
+
+    // 1) Tick active cooldown-driven signature auto modules
+    let hasOrbitSpatula = false;
+    let highestOrbitTier: RogueliteModuleTier = 1;
+    for (const mod of equippedModules) {
+      const def = getRogueliteAutoModuleDef(mod.moduleId);
+      const spec = def?.tiers[mod.tier];
+      if (!def || !spec) continue;
+
+      if (mod.moduleId === 'mod_orbiting_spatulas') {
+        hasOrbitSpatula = true;
+        if (mod.tier > highestOrbitTier) highestOrbitTier = mod.tier;
+        continue;
+      }
+      if (def.kind === 'goblin_summon') {
+        continue;
+      }
+
+      const effectiveCd = Math.max(0.25, spec.cooldownSec * stats.skillCooldownMult);
+      let cdState = this.moduleCooldowns.get(mod.instanceId);
+      if (!cdState) {
+        cdState = { remainingSec: Math.min(0.45, effectiveCd * 0.35), maxSec: effectiveCd };
+        this.moduleCooldowns.set(mod.instanceId, cdState);
+      }
+      cdState.maxSec = effectiveCd;
+      cdState.remainingSec = Math.max(0, cdState.remainingSec - dtSec);
+      if (cdState.remainingSec > 0) continue;
+
+      const baseModuleDamage = Math.max(
+        1,
+        Math.round(stats.finalDamage * spec.damageMult * stats.summonPowerMult),
+      );
+
+      if (mod.moduleId === 'mod_chain_lightning_stove') {
+        const fired = this.fireChainLightning({
+          player,
+          biomeId,
+          tier: mod.tier,
+          damage: baseModuleDamage,
+          maxJumps: spec.projectileOrUnitCount,
+          rangePx: spec.rangePx,
+          combatSystem,
+          callbacks,
+          rng,
+        });
+        if (fired) {
+          cdState.remainingSec = effectiveCd;
+          changed = true;
+        }
+      } else if (mod.moduleId === 'mod_bouncing_rolling_pin') {
+        this.fireRollingPins({
+          player,
+          tier: mod.tier,
+          count: spec.projectileOrUnitCount,
+          damage: baseModuleDamage,
+          maxDist: spec.rangePx * 1.45,
+          combatSystem,
+          callbacks,
+        });
+        cdState.remainingSec = effectiveCd;
+        changed = true;
+      } else if (mod.moduleId === 'mod_schnitzel_hammer') {
+        this.fireSchnitzelHammers({
+          player,
+          layout,
+          tier: mod.tier,
+          count: spec.projectileOrUnitCount,
+          damage: baseModuleDamage,
+          radius: spec.rangePx,
+          combatSystem,
+          callbacks,
+          rng,
+        });
+        cdState.remainingSec = effectiveCd;
+        changed = true;
+      }
+    }
+
+    // 2) Step orbiting spatulas (+ Tier 4 Epic bullet-shattering!)
+    if (hasOrbitSpatula) {
+      const angSpeed = 3.6 + (highestOrbitTier - 1) * 0.55;
+      this.spatulaAngleRad = (this.spatulaAngleRad + angSpeed * dtSec) % (Math.PI * 2);
+      this.computeOrbitSpatulasInternal(player.x, player.y, equippedModules);
+
+      const orbitMods = equippedModules.filter((m) => m.moduleId === 'mod_orbiting_spatulas');
+      const primarySpec =
+        getRogueliteAutoModuleDef('mod_orbiting_spatulas')?.tiers[orbitMods[0]?.tier ?? 1];
+      const orbitDamage = Math.max(
+        1,
+        Math.round(stats.finalDamage * (primarySpec?.damageMult ?? 0.55) * stats.summonPowerMult),
+      );
+      const orbitHitCd = Math.max(0.18, primarySpec?.cooldownSec ?? 0.42);
+
+      for (const sp of this.reusableOrbitMeta) {
+        // Tier 4 Epic special: orbiting spatulas shatter normal enemy projectiles!
+        if (sp.tier >= 4) {
+          for (let pIdx = combatSystem.enemyProjectiles.length - 1; pIdx >= 0; pIdx -= 1) {
+            const proj = combatSystem.enemyProjectiles[pIdx]!;
+            if (proj.destructible === false) continue;
+            if (Math.hypot(proj.x - sp.x, proj.y - sp.y) <= SPATULA_HIT_RADIUS + proj.radius + 6) {
+              const last = combatSystem.enemyProjectiles.pop()!;
+              if (pIdx < combatSystem.enemyProjectiles.length) {
+                combatSystem.enemyProjectiles[pIdx] = last;
+              }
+              callbacks.onParticles?.({
+                x: proj.x,
+                y: proj.y,
+                color: '#fb923c',
+                count: 6,
+                speed: 140,
+                size: 3.5,
+                lifeSec: 0.22,
+                shape: 'spark',
+              });
+              callbacks.onPlaySfx('shield_block', proj.x, { volumeScale: 0.45, pitchScale: 1.35 });
+              changed = true;
+            }
+          }
+        }
+
+        for (let eIdx = combatSystem.enemies.length - 1; eIdx >= 0; eIdx -= 1) {
+          const enemy = combatSystem.enemies[eIdx];
+          if (!enemy || this.spatulaHitCooldowns.has(enemy.id)) continue;
+          if (Math.hypot(enemy.x - sp.x, enemy.y - sp.y) <= SPATULA_HIT_RADIUS + enemy.radius) {
+            this.spatulaHitCooldowns.set(enemy.id, orbitHitCd);
+            combatSystem.applyRogueliteDamageToEnemy({
+              enemyIndex: eIdx,
+              damage: orbitDamage,
+              sourceX: player.x,
+              sourceY: player.y,
+              knockSpeed: 155,
+              biomeId,
+              textColor: sp.tier >= 4 ? '#fb923c' : '#a7f3d0',
+              isSignature: true,
+              callbacks,
+              rng,
+            });
+            changed = true;
+          }
+        }
+      }
+    }
+
+    // 3) Step Goblin Sous-Chef Summons (Chili Turret & Soup Patrol)
+    if (this.stepGoblinSummons(options)) {
+      changed = true;
+    }
+
+    // 4) Advance bouncing rolling pins
+    if (this.stepRollingPins(dtSec, layout, biomeId, combatSystem, callbacks, rng)) {
+      changed = true;
+    }
+
+    // 5) Advance parabolic thrown hammers
+    if (this.stepThrownHammers(dtSec, biomeId, combatSystem, callbacks, rng)) {
+      changed = true;
+    }
+
+    // 6) Advance friendly projectiles (chili fireballs, bouncing pancakes, reflected bullets)
+    if (this.stepFriendlyProjectiles(dtSec, layout, biomeId, combatSystem, callbacks, rng)) {
+      changed = true;
+    }
+
+    return changed;
+  }
+
+  private fireChainLightning(options: {
+    readonly player: Readonly<PlayerSpatialState>;
+    readonly biomeId: BiomeId;
+    readonly tier: RogueliteModuleTier;
+    readonly damage: number;
+    readonly maxJumps: number;
+    readonly rangePx: number;
+    readonly combatSystem: CombatSystem;
+    readonly callbacks: CombatStepCallbacks;
+    readonly rng: () => number;
+  }): boolean {
+    const { player, biomeId, tier, damage, maxJumps, rangePx, combatSystem, callbacks, rng } =
+      options;
+    const points: Array<{ x: number; y: number }> = [{ x: player.x, y: player.y }];
+    const struckIds = new Set<string>();
+    let curX = player.x;
+    let curY = player.y;
+
+    for (let jump = 0; jump < maxJumps; jump += 1) {
+      let bestIdx = -1;
+      let bestDist = rangePx;
+      for (let i = 0; i < combatSystem.enemies.length; i += 1) {
+        const cand = combatSystem.enemies[i]!;
+        if (struckIds.has(cand.id)) continue;
+        const d = Math.hypot(cand.x - curX, cand.y - curY);
+        if (d <= bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+      if (bestIdx === -1) break;
+      const target = combatSystem.enemies[bestIdx]!;
+      struckIds.add(target.id);
+      curX = target.x;
+      curY = target.y;
+      points.push({ x: curX, y: curY });
+      combatSystem.applyRogueliteDamageToEnemy({
+        enemyIndex: bestIdx,
+        damage,
+        sourceX: player.x,
+        sourceY: player.y,
+        knockSpeed: 105,
+        biomeId,
+        textColor: tier >= 4 ? '#fb923c' : '#38bdf8',
+        isSignature: true,
+        callbacks,
+        rng,
+      });
+    }
+
+    if (points.length <= 1) return false;
+
+    // Tier 4 Epic special: final jump explodes in an electric arc shockwave
+    if (tier >= 4) {
+      const endPt = points[points.length - 1]!;
+      const burstDmg = Math.max(1, Math.round(damage * 0.45));
+      callbacks.onShockwave?.({
+        x: endPt.x,
+        y: endPt.y,
+        radius: 88,
+        color: '#fb923c',
+        durationSec: 0.28,
+      });
+      const hitIds: string[] = [];
+      for (const enemy of combatSystem.enemies) {
+        if (Math.hypot(enemy.x - endPt.x, enemy.y - endPt.y) <= 88 + enemy.radius) {
+          hitIds.push(enemy.id);
+        }
+      }
+      for (const eid of hitIds) {
+        const idx = combatSystem.enemies.findIndex((e) => e.id === eid);
+        if (idx === -1) continue;
+        combatSystem.applyRogueliteDamageToEnemy({
+          enemyIndex: idx,
+          damage: burstDmg,
+          sourceX: endPt.x,
+          sourceY: endPt.y,
+          knockSpeed: 90,
+          biomeId,
+          textColor: '#fb923c',
+          isSignature: true,
+          callbacks,
+          rng,
+        });
+      }
+    }
+
+    this.lightningBolts.push({
+      points,
+      remainingSec: 0.24,
+      durationSec: 0.24,
+    });
+    callbacks.onPlaySfx('lightning', player.x);
+    return true;
+  }
+
+  private fireRollingPins(options: {
+    readonly player: Readonly<PlayerSpatialState>;
+    readonly tier: RogueliteModuleTier;
+    readonly count: number;
+    readonly damage: number;
+    readonly maxDist: number;
+    readonly combatSystem: CombatSystem;
+    readonly callbacks: CombatStepCallbacks;
+  }): void {
+    const { player, tier, count, damage, maxDist, combatSystem, callbacks } = options;
+    const nearestAngle =
+      combatSystem.findNearestTargetAngle(player.x, player.y, 620) ?? player.aimAngleRad;
+    const speed = 370 + (tier - 1) * 28;
+    const halfWidth = 40 + (tier - 1) * 5;
+    const spread = count > 1 ? 0.34 : 0;
+
+    for (let i = 0; i < count; i += 1) {
+      const t = count > 1 ? i / (count - 1) - 0.5 : 0;
+      const angle = nearestAngle + t * spread;
+      this.rollingPins.push({
+        id: this.nextId('pin'),
+        x: player.x + Math.cos(angle) * 26,
+        y: player.y + Math.sin(angle) * 26,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        angleRad: angle,
+        halfWidth,
+        damage,
+        traveledDist: 0,
+        maxDist,
+        hitEnemyIds: new Set(),
+        tier,
+      });
+    }
+    callbacks.onPlaySfx('rolling_pin', player.x);
+  }
+
+  private fireSchnitzelHammers(options: {
+    readonly player: Readonly<PlayerSpatialState>;
+    readonly layout: SceneLayout;
+    readonly tier: RogueliteModuleTier;
+    readonly count: number;
+    readonly damage: number;
+    readonly radius: number;
+    readonly combatSystem: CombatSystem;
+    readonly callbacks: CombatStepCallbacks;
+    readonly rng: () => number;
+  }): void {
+    const { player, layout, tier, count, damage, radius, combatSystem, callbacks, rng } = options;
+    const candidates: Array<{ x: number; y: number }> = [];
+    for (const enemy of combatSystem.enemies) {
+      if (Math.hypot(enemy.x - player.x, enemy.y - player.y) <= 480) {
+        candidates.push({ x: enemy.x, y: enemy.y });
+      }
+    }
+
+    const margin = layout.wallThickness + 28;
+    for (let i = 0; i < count; i += 1) {
+      let targetX: number;
+      let targetY: number;
+      if (candidates.length > 0) {
+        const pickedIdx = Math.floor(rng() * candidates.length);
+        const picked = candidates.splice(pickedIdx, 1)[0]!;
+        targetX = picked.x;
+        targetY = picked.y;
+      } else {
+        const angle = rng() * Math.PI * 2;
+        const dist = 120 + rng() * 110;
+        targetX = player.x + Math.cos(angle) * dist;
+        targetY = player.y + Math.sin(angle) * dist;
+      }
+      targetX = Math.max(margin, Math.min(layout.width - margin, targetX));
+      targetY = Math.max(margin, Math.min(layout.height - margin, targetY));
+
+      this.thrownHammers.push({
+        id: this.nextId('hammer'),
+        startX: player.x,
+        startY: player.y,
+        targetX,
+        targetY,
+        x: player.x,
+        y: player.y,
+        arcHeight: 0,
+        spinRad: i * 1.4,
+        elapsedSec: 0,
+        flightDurationSec: 0.68 + i * 0.12,
+        radius,
+        damage,
+        knockbackForce: 290,
+        tier,
+      });
+    }
+    callbacks.onPlaySfx('swing', player.x);
+  }
+
+  private stepGoblinSummons(options: RogueliteAutoModuleStepOptions): boolean {
+    const {
+      dtSec,
+      layout,
+      player,
+      biomeId,
+      equippedModules,
+      stats,
+      combatSystem,
+      callbacks,
+      onHealPlayer,
+      rng = Math.random,
+    } = options;
+
+    let changed = false;
+    const minX = (layout.walkableMinX ?? layout.wallThickness) + 28;
+    const maxX = (layout.walkableMaxX ?? layout.width - layout.wallThickness) - 28;
+    const minY = (layout.walkableMinY ?? layout.wallThickness) + 28;
+    const maxY = (layout.walkableMaxY ?? layout.height - layout.wallThickness) - 28;
+
+    for (const summon of this.goblinSummons) {
+      const mod = equippedModules.find((m) => m.instanceId === summon.moduleInstanceId);
+      if (!mod) continue;
+      const def = getRogueliteAutoModuleDef(mod.moduleId);
+      const spec = def?.tiers[mod.tier];
+      if (!spec) continue;
+
+      summon.animPhaseSec += dtSec;
+      const effectiveCd = Math.max(0.28, spec.cooldownSec * stats.skillCooldownMult);
+      summon.actionTimerSec = Math.max(0, summon.actionTimerSec - dtSec);
+
+      const cdState = this.moduleCooldowns.get(mod.instanceId);
+      if (!cdState) {
+        this.moduleCooldowns.set(mod.instanceId, {
+          remainingSec: summon.actionTimerSec,
+          maxSec: effectiveCd,
+        });
+      } else {
+        cdState.maxSec = effectiveCd;
+        cdState.remainingSec = Math.min(cdState.remainingSec, summon.actionTimerSec);
+      }
+
+      const summonDmg = Math.max(
+        1,
+        Math.round(stats.finalDamage * spec.damageMult * stats.summonPowerMult),
+      );
+
+      if (summon.kind === 'chili_turret') {
+        // Stationary turret goblin: aim & launch homing chili fireball at nearest enemy in range
+        if (summon.actionTimerSec <= 0) {
+          let bestIdx = -1;
+          let bestDist = spec.rangePx;
+          for (let i = 0; i < combatSystem.enemies.length; i += 1) {
+            const e = combatSystem.enemies[i]!;
+            const d = Math.hypot(e.x - summon.x, e.y - summon.y);
+            if (d <= bestDist) {
+              bestDist = d;
+              bestIdx = i;
+            }
+          }
+          if (bestIdx !== -1) {
+            const target = combatSystem.enemies[bestIdx]!;
+            const angle = Math.atan2(target.y - summon.y, target.x - summon.x);
+            summon.facingLeft = Math.cos(angle) < 0;
+            const speed = 355 + (summon.tier - 1) * 24;
+            this.friendlyProjectiles.push({
+              id: this.nextId('chili'),
+              kind: 'chili_fireball',
+              x: summon.x,
+              y: summon.y - 6,
+              vx: Math.cos(angle) * speed,
+              vy: Math.sin(angle) * speed,
+              radius: 9,
+              damage: summonDmg,
+              remainingSec: 2.0,
+              bouncesRemaining: 0,
+              piercing: false,
+              tier: summon.tier,
+              color: summon.tier >= 4 ? '#f97316' : '#ef4444',
+              hitEnemyIds: new Set(),
+            });
+            summon.actionTimerSec = effectiveCd;
+            this.moduleCooldowns.set(mod.instanceId, {
+              remainingSec: effectiveCd,
+              maxSec: effectiveCd,
+            });
+            callbacks.onPlaySfx('swing', summon.x, { volumeScale: 0.42, pitchScale: 1.45 });
+            changed = true;
+          }
+        }
+      } else {
+        // Patrolling soup goblin: orbits/patrols near player & splashes scalding broth + heals chef
+        summon.patrolAngleRad = (summon.patrolAngleRad + dtSec * 1.45) % (Math.PI * 2);
+        const orbitDist = 92;
+        const desiredX = Math.max(
+          minX,
+          Math.min(maxX, player.x + Math.cos(summon.patrolAngleRad) * orbitDist),
+        );
+        const desiredY = Math.max(
+          minY,
+          Math.min(maxY, player.y + Math.sin(summon.patrolAngleRad) * orbitDist),
+        );
+        const dx = desiredX - summon.x;
+        const dy = desiredY - summon.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 2) {
+          const step = Math.min(dist, 210 * dtSec);
+          summon.x += (dx / dist) * step;
+          summon.y += (dy / dist) * step;
+          summon.facingLeft = dx < 0;
+        }
+
+        if (summon.actionTimerSec <= 0) {
+          summon.actionTimerSec = effectiveCd;
+          this.moduleCooldowns.set(mod.instanceId, {
+            remainingSec: effectiveCd,
+            maxSec: effectiveCd,
+          });
+          const splashRadius = Math.round(
+            Math.min(145, spec.rangePx * 0.45) * (summon.tier >= 4 ? 1.25 : 1),
+          );
+          callbacks.onShockwave?.({
+            x: summon.x,
+            y: summon.y,
+            radius: splashRadius,
+            color: '#fbbf24',
+            durationSec: 0.3,
+          });
+          callbacks.onParticles?.({
+            x: summon.x,
+            y: summon.y,
+            color: '#fef08a',
+            count: 10,
+            speed: 130,
+            size: 4,
+            lifeSec: 0.32,
+            shape: 'steam',
+          });
+
+          const hitIds: string[] = [];
+          for (const enemy of combatSystem.enemies) {
+            if (Math.hypot(enemy.x - summon.x, enemy.y - summon.y) <= splashRadius + enemy.radius) {
+              hitIds.push(enemy.id);
+            }
+          }
+          for (const eid of hitIds) {
+            const idx = combatSystem.enemies.findIndex((e) => e.id === eid);
+            if (idx === -1) continue;
+            combatSystem.applyRogueliteDamageToEnemy({
+              enemyIndex: idx,
+              damage: summonDmg,
+              sourceX: summon.x,
+              sourceY: summon.y,
+              knockSpeed: 125,
+              biomeId,
+              textColor: '#fde047',
+              isSignature: true,
+              applyBurnSec: summon.tier >= 4 ? 2.5 : undefined,
+              applyBurnDps:
+                summon.tier >= 4 ? Math.max(2, Math.round(summonDmg * 0.35)) : undefined,
+              callbacks,
+              rng,
+            });
+          }
+
+          // Gentle broth heal for the chef
+          const healAmt = summon.tier >= 4 ? 3 : summon.tier >= 2 ? 2 : 1;
+          onHealPlayer(healAmt);
+          changed = true;
+        }
+      }
+    }
+
+    return changed;
+  }
+
+  private stepRollingPins(
+    dtSec: number,
+    layout: SceneLayout,
+    biomeId: BiomeId,
+    combatSystem: CombatSystem,
+    callbacks: CombatStepCallbacks,
+    rng: () => number,
+  ): boolean {
+    let changed = false;
+    const minX = (layout.walkableMinX ?? layout.wallThickness) + PIN_PAD;
+    const maxX = (layout.walkableMaxX ?? layout.width - layout.wallThickness) - PIN_PAD;
+    const minY = (layout.walkableMinY ?? layout.wallThickness) + PIN_PAD;
+    const maxY = (layout.walkableMaxY ?? layout.height - layout.wallThickness) - PIN_PAD;
+
+    for (let i = this.rollingPins.length - 1; i >= 0; i -= 1) {
+      const pin = this.rollingPins[i]!;
+      const dx = pin.vx * dtSec;
+      const dy = pin.vy * dtSec;
+      pin.x += dx;
+      pin.y += dy;
+      pin.traveledDist += Math.hypot(dx, dy);
+
+      let bounced = false;
+      if (pin.x < minX || pin.x > maxX) {
+        pin.vx = -pin.vx;
+        pin.x = Math.max(minX, Math.min(maxX, pin.x));
+        bounced = true;
+      }
+      if (pin.y < minY || pin.y > maxY) {
+        pin.vy = -pin.vy;
+        pin.y = Math.max(minY, Math.min(maxY, pin.y));
+        bounced = true;
+      }
+      for (const obs of layout.obstacles) {
+        if (!obs.solid) continue;
+        if (distancePointToRect(pin.x, pin.y, obs) <= PIN_PAD) {
+          const cx = obs.x + obs.width / 2;
+          const cy = obs.y + obs.height / 2;
+          const overlapX = obs.width / 2 + PIN_PAD - Math.abs(pin.x - cx);
+          const overlapY = obs.height / 2 + PIN_PAD - Math.abs(pin.y - cy);
+          if (overlapX < overlapY) {
+            pin.vx = -pin.vx;
+            pin.x += pin.x < cx ? -overlapX : overlapX;
+          } else {
+            pin.vy = -pin.vy;
+            pin.y += pin.y < cy ? -overlapY : overlapY;
+          }
+          bounced = true;
+          break;
+        }
+      }
+      if (bounced) {
+        pin.angleRad = Math.atan2(pin.vy, pin.vx);
+        // Tier 4 Epic: wall bounces amplify damage +20% instead of decaying
+        pin.damage =
+          pin.tier >= 4
+            ? Math.max(1, Math.round(pin.damage * 1.2))
+            : Math.max(1, Math.round(pin.damage * 0.72));
+        pin.hitEnemyIds.clear();
+        callbacks.onPlaySfx('hit', pin.x, { volumeScale: 0.6 });
+        callbacks.onParticles?.({
+          x: pin.x,
+          y: pin.y,
+          color: pin.tier >= 4 ? '#f97316' : '#fbbf24',
+          count: pin.tier >= 4 ? 10 : 6,
+          speed: 145,
+          size: 4,
+          lifeSec: 0.25,
+          shape: 'spark',
+        });
+      }
+
+      for (let eIdx = combatSystem.enemies.length - 1; eIdx >= 0; eIdx -= 1) {
+        const enemy = combatSystem.enemies[eIdx];
+        if (!enemy || pin.hitEnemyIds.has(enemy.id)) continue;
+        if (Math.hypot(enemy.x - pin.x, enemy.y - pin.y) <= pin.halfWidth + enemy.radius) {
+          pin.hitEnemyIds.add(enemy.id);
+          combatSystem.applyRogueliteDamageToEnemy({
+            enemyIndex: eIdx,
+            damage: pin.damage,
+            sourceX: pin.x - pin.vx * 0.05,
+            sourceY: pin.y - pin.vy * 0.05,
+            knockSpeed: 280,
+            biomeId,
+            textColor: '#fdba74',
+            isSignature: true,
+            callbacks,
+            rng,
+          });
+          changed = true;
+        }
+      }
+
+      if (pin.traveledDist >= pin.maxDist) {
+        this.rollingPins.splice(i, 1);
+      }
+    }
+
+    return changed;
+  }
+
+  private stepThrownHammers(
+    dtSec: number,
+    biomeId: BiomeId,
+    combatSystem: CombatSystem,
+    callbacks: CombatStepCallbacks,
+    rng: () => number,
+  ): boolean {
+    let changed = false;
+    for (let hIdx = this.thrownHammers.length - 1; hIdx >= 0; hIdx -= 1) {
+      const hammer = this.thrownHammers[hIdx]!;
+      hammer.elapsedSec += dtSec;
+      const t = Math.min(1, hammer.elapsedSec / Math.max(0.05, hammer.flightDurationSec));
+      hammer.x = hammer.startX + (hammer.targetX - hammer.startX) * t;
+      hammer.y = hammer.startY + (hammer.targetY - hammer.startY) * t;
+      hammer.arcHeight = Math.sin(t * Math.PI) * 102;
+      hammer.spinRad += dtSec * 11;
+
+      if (t >= 1) {
+        this.thrownHammers.splice(hIdx, 1);
+        const sx = hammer.targetX;
+        const sy = hammer.targetY;
+        this.hammerSlams.push({
+          x: sx,
+          y: sy,
+          radius: hammer.radius,
+          elapsedSec: 0,
+          durationSec: 0.45,
+        });
+
+        // Tier 4 Epic: hammer slam shatters enemy bullets inside impact zone
+        if (hammer.tier >= 4) {
+          for (let pIdx = combatSystem.enemyProjectiles.length - 1; pIdx >= 0; pIdx -= 1) {
+            const proj = combatSystem.enemyProjectiles[pIdx]!;
+            if (proj.destructible === false) continue;
+            if (Math.hypot(proj.x - sx, proj.y - sy) <= hammer.radius + proj.radius) {
+              const last = combatSystem.enemyProjectiles.pop()!;
+              if (pIdx < combatSystem.enemyProjectiles.length) {
+                combatSystem.enemyProjectiles[pIdx] = last;
+              }
+            }
+          }
+        }
+
+        const hitIds: string[] = [];
+        for (const enemy of combatSystem.enemies) {
+          if (Math.hypot(enemy.x - sx, enemy.y - sy) <= hammer.radius + enemy.radius) {
+            hitIds.push(enemy.id);
+          }
+        }
+        for (const eid of hitIds) {
+          const eIdx = combatSystem.enemies.findIndex((e) => e.id === eid);
+          if (eIdx === -1) continue;
+          combatSystem.applyRogueliteDamageToEnemy({
+            enemyIndex: eIdx,
+            damage: hammer.damage,
+            sourceX: sx,
+            sourceY: sy,
+            knockSpeed: hammer.knockbackForce,
+            biomeId,
+            textColor: '#fb923c',
+            isSignature: true,
+            callbacks,
+            rng,
+          });
+        }
+        callbacks.onPlaySfx('hammer', sx);
+        callbacks.onCameraShake(6.5, 0.2);
+        callbacks.onParticles?.({
+          x: sx,
+          y: sy,
+          color: '#fb923c',
+          count: 16,
+          speed: 205,
+          size: 5,
+          lifeSec: 0.42,
+          shape: 'spark',
+        });
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  private stepFriendlyProjectiles(
+    dtSec: number,
+    layout: SceneLayout,
+    biomeId: BiomeId,
+    combatSystem: CombatSystem,
+    callbacks: CombatStepCallbacks,
+    rng: () => number,
+  ): boolean {
+    let changed = false;
+    const minX = (layout.walkableMinX ?? layout.wallThickness) + 10;
+    const maxX = (layout.walkableMaxX ?? layout.width - layout.wallThickness) - 10;
+    const minY = (layout.walkableMinY ?? layout.wallThickness) + 10;
+    const maxY = (layout.walkableMaxY ?? layout.height - layout.wallThickness) - 10;
+
+    for (let i = this.friendlyProjectiles.length - 1; i >= 0; i -= 1) {
+      const proj = this.friendlyProjectiles[i]!;
+      proj.remainingSec -= dtSec;
+
+      // Gentle homing steering for Chili Turret fireballs
+      if (proj.kind === 'chili_fireball' && combatSystem.enemies.length > 0) {
+        let bestEnemy = combatSystem.enemies[0]!;
+        let bestDist = Math.hypot(bestEnemy.x - proj.x, bestEnemy.y - proj.y);
+        for (let eIdx = 1; eIdx < combatSystem.enemies.length; eIdx += 1) {
+          const cand = combatSystem.enemies[eIdx]!;
+          const d = Math.hypot(cand.x - proj.x, cand.y - proj.y);
+          if (d < bestDist) {
+            bestDist = d;
+            bestEnemy = cand;
+          }
+        }
+        if (bestDist > 1 && bestDist <= 340) {
+          const speed = Math.hypot(proj.vx, proj.vy);
+          const curAngle = Math.atan2(proj.vy, proj.vx);
+          const targetAngle = Math.atan2(bestEnemy.y - proj.y, bestEnemy.x - proj.x);
+          let diff = targetAngle - curAngle;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          const maxTurn = 4.2 * dtSec;
+          const nextAngle = curAngle + Math.max(-maxTurn, Math.min(maxTurn, diff));
+          proj.vx = Math.cos(nextAngle) * speed;
+          proj.vy = Math.sin(nextAngle) * speed;
+        }
+      }
+
+      proj.x += proj.vx * dtSec;
+      proj.y += proj.vy * dtSec;
+
+      // Wall bounce or expiration
+      let hitWall = false;
+      if (proj.x < minX || proj.x > maxX) {
+        if (proj.bouncesRemaining > 0) {
+          proj.vx = -proj.vx;
+          proj.x = Math.max(minX, Math.min(maxX, proj.x));
+          proj.bouncesRemaining -= 1;
+          proj.hitEnemyIds.clear();
+          callbacks.onPlaySfx('hit', proj.x, { volumeScale: 0.45, pitchScale: 1.3 });
+        } else {
+          hitWall = true;
+        }
+      }
+      if (!hitWall && (proj.y < minY || proj.y > maxY)) {
+        if (proj.bouncesRemaining > 0) {
+          proj.vy = -proj.vy;
+          proj.y = Math.max(minY, Math.min(maxY, proj.y));
+          proj.bouncesRemaining -= 1;
+          proj.hitEnemyIds.clear();
+          callbacks.onPlaySfx('hit', proj.x, { volumeScale: 0.45, pitchScale: 1.3 });
+        } else {
+          hitWall = true;
+        }
+      }
+
+      if (hitWall || proj.remainingSec <= 0) {
+        this.friendlyProjectiles.splice(i, 1);
+        continue;
+      }
+
+      // Enemy collision
+      let consumed = false;
+      for (let eIdx = combatSystem.enemies.length - 1; eIdx >= 0; eIdx -= 1) {
+        const enemy = combatSystem.enemies[eIdx];
+        if (!enemy || proj.hitEnemyIds.has(enemy.id)) continue;
+        if (Math.hypot(enemy.x - proj.x, enemy.y - proj.y) <= proj.radius + enemy.radius) {
+          proj.hitEnemyIds.add(enemy.id);
+          const isTier4Chili = proj.kind === 'chili_fireball' && (proj.tier ?? 1) >= 4;
+          combatSystem.applyRogueliteDamageToEnemy({
+            enemyIndex: eIdx,
+            damage: proj.damage,
+            sourceX: proj.x - proj.vx * 0.04,
+            sourceY: proj.y - proj.vy * 0.04,
+            knockSpeed: proj.kind === 'bouncing_pancake' ? 140 : 120,
+            biomeId,
+            textColor: proj.color,
+            isSignature: true,
+            applyBurnSec: isTier4Chili ? 2.5 : undefined,
+            applyBurnDps: isTier4Chili ? Math.max(2, Math.round(proj.damage * 0.3)) : undefined,
+            callbacks,
+            rng,
+          });
+
+          // Tier 4 Chili Turret AoE splash
+          if (isTier4Chili) {
+            const splashDmg = Math.max(1, Math.round(proj.damage * 0.55));
+            callbacks.onShockwave?.({
+              x: proj.x,
+              y: proj.y,
+              radius: 56,
+              color: '#f97316',
+              durationSec: 0.24,
+            });
+            for (let sIdx = combatSystem.enemies.length - 1; sIdx >= 0; sIdx -= 1) {
+              const other = combatSystem.enemies[sIdx];
+              if (!other || proj.hitEnemyIds.has(other.id)) continue;
+              if (Math.hypot(other.x - proj.x, other.y - proj.y) <= 56 + other.radius) {
+                combatSystem.applyRogueliteDamageToEnemy({
+                  enemyIndex: sIdx,
+                  damage: splashDmg,
+                  sourceX: proj.x,
+                  sourceY: proj.y,
+                  knockSpeed: 90,
+                  biomeId,
+                  textColor: '#fb923c',
+                  isSignature: true,
+                  callbacks,
+                  rng,
+                });
+              }
+            }
+          }
+
+          changed = true;
+          if (!proj.piercing) {
+            consumed = true;
+            break;
+          }
+        }
+      }
+
+      if (consumed) {
+        this.friendlyProjectiles.splice(i, 1);
+      }
+    }
+
+    return changed;
+  }
+}
