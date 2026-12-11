@@ -864,7 +864,8 @@ export const SKILL_TREE_NODES: readonly SkillNodeDef[] = [
     branch: 'bottom',
     name: 'Goblin Waiter',
     nameZh: '哥布林端菜员',
-    descriptionZh: 'Lv1–3 各雇佣 1 名哥布林端菜员自动撒料并端菜，Lv4 解锁 VIP 优先传菜。',
+    descriptionZh:
+      'Lv1/Lv3 各雇佣 1 名哥布林端菜员自动端菜（共 2 名），Lv2 解锁自动撒料，Lv4 解锁 VIP 优先传菜。',
     maxLevel: 4,
     prerequisites: ['bottom_high_heat'],
     stovePos: { x: 1, y: 2 },

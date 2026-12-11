@@ -601,10 +601,18 @@ describe('VIP Royal Goblin, Wok Fever, Dungeon Curios & Bestiary/Records', () =>
       5,
     );
 
+    const lv1Waiter = computeEffectiveStats({ bottom_goblin_server: 1 });
+    const lv2Waiter = computeEffectiveStats({ bottom_goblin_server: 2 });
     const lv3Waiter = computeEffectiveStats({ bottom_goblin_server: 3 });
     const lv4Waiter = computeEffectiveStats({ bottom_goblin_server: 4 });
-    expect(lv3Waiter.goblinServerCount).toBe(3);
-    expect(lv4Waiter.goblinServerCount).toBe(3);
+    expect(lv1Waiter.goblinServerCount).toBe(1);
+    expect(lv1Waiter.goblinServerAutoSeason).toBe(false);
+    expect(lv2Waiter.goblinServerCount).toBe(1);
+    expect(lv2Waiter.goblinServerAutoSeason).toBe(true);
+    expect(lv3Waiter.goblinServerCount).toBe(2);
+    expect(lv3Waiter.goblinServerAutoSeason).toBe(true);
+    expect(lv4Waiter.goblinServerCount).toBe(2);
+    expect(lv4Waiter.goblinServerAutoSeason).toBe(true);
     expect(lv3Waiter.goblinServerVipPriority).toBe(false);
     expect(lv4Waiter.goblinServerVipPriority).toBe(true);
     expect(lv4Waiter.serveSpeedMult).toBeCloseTo(1, 5);

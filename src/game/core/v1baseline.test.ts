@@ -79,7 +79,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
       INITIAL_RUN_DURATION_SEC + extraTime.maxLevel * extraTime.effect.valuePerLevel,
     );
     expect(maxed.effectiveStats.goblinCookCount).toBe(2);
-    expect(maxed.effectiveStats.goblinServerCount).toBe(3);
+    expect(maxed.effectiveStats.goblinServerCount).toBe(2);
     expect(maxed.unlockedSignatureSkills).toHaveLength(4);
     expect(maxed.unlockedAchievements).toContain('master_chef');
     expect(maxed.unlockedAchievements).toContain('grand_gastronomist');

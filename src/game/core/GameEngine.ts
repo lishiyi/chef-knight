@@ -2935,6 +2935,7 @@ export class GameEngine {
         goblinCookCount: this.effectiveStats.goblinCookCount,
         goblinServerCount: this.effectiveStats.goblinServerCount,
         goblinServerSpeedMult: this.effectiveStats.goblinServerSpeedMult,
+        goblinServerAutoSeason: this.effectiveStats.goblinServerAutoSeason,
         goblinServerVipPriority: this.effectiveStats.goblinServerVipPriority,
         unlockedBiomeCount: this.saveData.unlockedBiomes.length,
         maxCustomerQueue: this.effectiveStats.maxCustomerQueue,

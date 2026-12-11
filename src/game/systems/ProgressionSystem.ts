@@ -77,6 +77,7 @@ export interface ComputedStats {
   readonly goblinCookCount: number;
   readonly goblinServerCount: number;
   readonly goblinServerSpeedMult: number;
+  readonly goblinServerAutoSeason: boolean;
   readonly goblinServerVipPriority: boolean;
   readonly pressureLidLevel: number;
   readonly rushUnlocked: boolean;
@@ -422,11 +423,12 @@ export function computeEffectiveStats(
 
   // Discrete Goblin Assistant tiers:
   // - Goblin Cook (4 levels): Lv1/Lv3 hire Cook #1/#2; Lv2/Lv4 each grant +25% cook speed.
-  // - Goblin Waiter (4 levels): Lv1/Lv2/Lv3 hire Waiters #1..#3; Lv4 unlocks VIP priority serving.
+  // - Goblin Waiter (4 levels): Lv1/Lv3 hire Waiter #1/#2; Lv2 unlocks auto-seasoning; Lv4 unlocks VIP priority serving.
   const goblinCookCount = Math.min(2, Math.ceil(goblinCookLevel / 2));
   const goblinCookSpeedBonus =
     Math.floor(goblinCookLevel / 2) * SKILL_MECHANIC_CONSTANTS.goblinCookSpeedStep;
-  const goblinServerCount = Math.min(3, goblinServerLevel);
+  const goblinServerCount = Math.min(2, Math.ceil(goblinServerLevel / 2));
+  const goblinServerAutoSeason = goblinServerLevel >= 2;
   const goblinServerVipPriority = goblinServerLevel >= 4;
   const goblinServerSpeedMult = getGoblinWaiterSpeedMult(goblinWaiterSpeedLevel);
 
@@ -489,6 +491,7 @@ export function computeEffectiveStats(
     goblinCookCount,
     goblinServerCount,
     goblinServerSpeedMult,
+    goblinServerAutoSeason,
     goblinServerVipPriority,
     pressureLidLevel,
     rushUnlocked,

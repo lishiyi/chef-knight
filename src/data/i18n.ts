@@ -783,7 +783,8 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     skill_ember_prospecting_name: '炭晶寻踪',
     skill_ember_prospecting_desc: '每级使精英、第 4 层头领与每层大厅额外产出「炽焰炭晶」的概率 +8%',
     skill_goblin_server_name: '哥布林端菜员',
-    skill_goblin_server_desc: 'Lv1–3 各雇佣 1 名哥布林端菜员自动撒料并端菜，Lv4 解锁 VIP 优先传菜',
+    skill_goblin_server_desc:
+      'Lv1/Lv3 各雇佣 1 名哥布林端菜员自动端菜（共 2 名），Lv2 解锁自动撒料，Lv4 解锁 VIP 优先传菜',
     skill_swift_serving_name: '疾风传菜',
     skill_swift_serving_desc: '每级提升哥布林端菜员移动与传菜速度 +10%',
     ember_charcoal_name: '炽焰炭晶',
@@ -1408,7 +1409,7 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
       '+8% bonus Ember Charcoal drop chance per level from Elites, Layer 4 Bosses, and Layer Hubs',
     skill_goblin_server_name: 'Goblin Waiter',
     skill_goblin_server_desc:
-      'Lv1–3 each hire 1 Goblin Waiter to auto-season and serve dishes; Lv4 prioritizes VIP customers',
+      'Lv1/Lv3 each hire 1 Goblin Waiter to auto-serve dishes (up to 2); Lv2 unlocks auto-seasoning; Lv4 prioritizes VIP customers',
     skill_swift_serving_name: 'Swift Serving',
     skill_swift_serving_desc: '+10% Goblin Waiter movement and serving speed per level',
     ember_charcoal_name: 'Ember Charcoal',

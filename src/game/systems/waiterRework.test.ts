@@ -74,17 +74,29 @@ describe('Kitchen Waiter Rework & Swift Serving Skill', () => {
     expect(loaded.skillLevels[SWIFT_SERVING_SKILL_ID] ?? 0).toBe(0);
 
     const stats = computeEffectiveStats(loaded.skillLevels);
-    expect(stats.goblinServerCount).toBe(3);
+    expect(stats.goblinServerCount).toBe(2);
+    expect(stats.goblinServerAutoSeason).toBe(true);
     expect(stats.goblinServerVipPriority).toBe(true);
     expect(stats.goblinServerSpeedMult).toBeCloseTo(getGoblinWaiterSpeedMult(0), 5);
   });
 
-  it('keeps bottom_goblin_server Lv4 at 3 waiters with 0 speed bonus and unlocks VIP priority serving while Food Critic stays highest priority', () => {
+  it('grants 1 waiter at Lv1 without auto-season, unlocks auto-season at Lv2, hires 2nd waiter at Lv3, and unlocks VIP priority at Lv4', () => {
+    const lv0Stats = computeEffectiveStats({ bottom_goblin_server: 0 });
+    const lv1Stats = computeEffectiveStats({ bottom_goblin_server: 1 });
+    const lv2Stats = computeEffectiveStats({ bottom_goblin_server: 2 });
     const lv3Stats = computeEffectiveStats({ bottom_goblin_server: 3 });
     const lv4Stats = computeEffectiveStats({ bottom_goblin_server: 4 });
 
-    expect(lv3Stats.goblinServerCount).toBe(3);
-    expect(lv4Stats.goblinServerCount).toBe(3);
+    expect(lv0Stats.goblinServerCount).toBe(0);
+    expect(lv0Stats.goblinServerAutoSeason).toBe(false);
+    expect(lv1Stats.goblinServerCount).toBe(1);
+    expect(lv1Stats.goblinServerAutoSeason).toBe(false);
+    expect(lv2Stats.goblinServerCount).toBe(1);
+    expect(lv2Stats.goblinServerAutoSeason).toBe(true);
+    expect(lv3Stats.goblinServerCount).toBe(2);
+    expect(lv3Stats.goblinServerAutoSeason).toBe(true);
+    expect(lv4Stats.goblinServerCount).toBe(2);
+    expect(lv4Stats.goblinServerAutoSeason).toBe(true);
     expect(lv3Stats.goblinServerVipPriority).toBe(false);
     expect(lv4Stats.goblinServerVipPriority).toBe(true);
     expect(lv4Stats.serveSpeedMult).toBeCloseTo(1, 5);
@@ -226,5 +238,66 @@ describe('Kitchen Waiter Rework & Swift Serving Skill', () => {
     const lv0TripSec = measureDeliveryTimeSec(lv0Mult);
     const lv8TripSec = measureDeliveryTimeSec(lv8Mult);
     expect(lv8TripSec).toBeLessThan(lv0TripSec * 0.65);
+  });
+
+  it('does not auto-season dishes at Lv1 and enables waiter auto-seasoning at Lv2+', () => {
+    const runSingleWaiterServe = (
+      autoSeason: boolean,
+    ): { served: boolean; seasoned: boolean; remainingBags: number } => {
+      const cooking = new CookingSystem();
+      cooking.init({ emit: () => {} } as never);
+      const cookedDishes: Record<string, number> = { mushroom_soup: 1 };
+      const carriedDishes: Record<string, number> = {};
+      const seasoningState = { seasoningBags: 2, seasonedDishCount: 0 };
+      let served = false;
+      let seasoned = false;
+      const dtSec = 0.02;
+      for (let t = 0; t < 10 && !served; t += dtSec) {
+        cooking.stepKitchen({
+          dtSec,
+          nearCauldron: false,
+          nearCounter: false,
+          allowAutoInteract: false,
+          goblinCookCount: 0,
+          goblinServerCount: 1,
+          goblinServerSpeedMult: 1,
+          goblinServerAutoSeason: autoSeason,
+          goblinServerVipPriority: false,
+          selectedRecipeId: 'mushroom_soup',
+          unlockedRecipes: ['mushroom_soup'],
+          inventory: {},
+          cookedDishes,
+          carriedDishes,
+          cookSpeedMult: 1,
+          dishPriceMult: 1,
+          seasoningUnlocked: true,
+          seasoningState,
+          rng: () => 0.99,
+          callbacks: {
+            onCookStarted: () => {},
+            onDishCooked: () => {},
+            onDishServed: (_recipe, _gold, isSeasoned) => {
+              served = true;
+              seasoned = Boolean(isSeasoned);
+            },
+          },
+        });
+      }
+      return { served, seasoned, remainingBags: seasoningState.seasoningBags };
+    };
+
+    const lv1Result = runSingleWaiterServe(
+      computeEffectiveStats({ bottom_goblin_server: 1 }).goblinServerAutoSeason,
+    );
+    expect(lv1Result.served).toBe(true);
+    expect(lv1Result.seasoned).toBe(false);
+    expect(lv1Result.remainingBags).toBe(2);
+
+    const lv2Result = runSingleWaiterServe(
+      computeEffectiveStats({ bottom_goblin_server: 2 }).goblinServerAutoSeason,
+    );
+    expect(lv2Result.served).toBe(true);
+    expect(lv2Result.seasoned).toBe(true);
+    expect(lv2Result.remainingBags).toBe(1);
   });
 });

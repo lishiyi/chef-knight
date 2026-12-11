@@ -776,6 +776,7 @@ export class CookingSystem implements IGameSystem {
     goblinCookCount: number;
     goblinServerCount: number;
     goblinServerSpeedMult?: number;
+    goblinServerAutoSeason?: boolean;
     goblinServerVipPriority?: boolean;
     unlockedBiomeCount?: number;
     maxCustomerQueue?: number;
@@ -819,6 +820,7 @@ export class CookingSystem implements IGameSystem {
       goblinCookCount,
       goblinServerCount,
       goblinServerSpeedMult = 1,
+      goblinServerAutoSeason = false,
       goblinServerVipPriority = false,
       unlockedBiomeCount = 1,
       maxCustomerQueue = 4,
@@ -1045,6 +1047,7 @@ export class CookingSystem implements IGameSystem {
         dtSec,
         goblinServerCount,
         goblinServerSpeedMult,
+        goblinServerAutoSeason,
         goblinServerVipPriority,
         cookedDishes,
         separatedPools,
@@ -1075,11 +1078,12 @@ export class CookingSystem implements IGameSystem {
       }
     }
 
-    // 7.5) Auto-season dishes carried by player at Seasoning Station (waiters season their own tray on pickup)
+    // 7.5) Auto-season dishes carried by player at Seasoning Station (waiters season their own tray on pickup at Lv2+)
     const canSeasonAuto =
       seasoningUnlocked &&
       seasoningState !== undefined &&
-      ((allowAutoInteract && nearSeasoning) || (!separatedPools && goblinServerCount > 0));
+      ((allowAutoInteract && nearSeasoning) ||
+        (!separatedPools && goblinServerCount > 0 && goblinServerAutoSeason));
     if (canSeasonAuto && this.seasonCooldownSec <= 0 && seasoningState) {
       const res = this.trySeasonOne({
         seasoningUnlocked,
@@ -1122,6 +1126,7 @@ export class CookingSystem implements IGameSystem {
     dtSec: number;
     goblinServerCount: number;
     goblinServerSpeedMult: number;
+    goblinServerAutoSeason: boolean;
     goblinServerVipPriority: boolean;
     cookedDishes: Record<string, number>;
     separatedPools: boolean;
@@ -1142,6 +1147,7 @@ export class CookingSystem implements IGameSystem {
       dtSec,
       goblinServerCount,
       goblinServerSpeedMult,
+      goblinServerAutoSeason,
       goblinServerVipPriority,
       cookedDishes,
       separatedPools,
@@ -1159,7 +1165,7 @@ export class CookingSystem implements IGameSystem {
       onDishServed,
     } = options;
 
-    // Sync waiter roster size (supports 1..3 Goblin Waiters)
+    // Sync waiter roster size (supports 1..2 Goblin Waiters)
     while (this.waiters.length > goblinServerCount) {
       this.waiters.pop();
     }
@@ -1323,7 +1329,12 @@ export class CookingSystem implements IGameSystem {
             if (bestDish) {
               waiter.carryingDishId = bestDish.id;
               if (separatedPools) {
-                if (seasoningUnlocked && seasoningState && seasoningState.seasoningBags > 0) {
+                if (
+                  goblinServerAutoSeason &&
+                  seasoningUnlocked &&
+                  seasoningState &&
+                  seasoningState.seasoningBags > 0
+                ) {
                   seasoningState.seasoningBags -= 1;
                   waiter.carryingSeasoned = true;
                   onDishSeasoned?.(seasoningState.seasonedDishCount, seasoningState.seasoningBags);
