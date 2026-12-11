@@ -1,0 +1,630 @@
+import { describe, expect, it, vi } from 'vitest';
+import { SAVE_STORAGE_KEY } from '@/config/constants';
+import { BIOME_BOSS_BY_BIOME } from '@/data/bosses';
+import { I18N_MESSAGES, t } from '@/data/i18n';
+import {
+  CHEF_ARCHETYPES,
+  DEFAULT_CHEF_ARCHETYPE_ID,
+  getWeaponModsForWeapon,
+  IRON_SPATULA_MODS,
+  ROGUELITE_AUTO_MODULES,
+  ROGUELITE_FLOORS_PER_STAGE,
+  ROGUELITE_MAX_MODULE_SLOTS,
+  ROGUELITE_MAX_MODULE_TIER,
+  ROGUELITE_SHOP_ITEMS,
+  ROGUELITE_STAGE_COUNT,
+  ROGUELITE_TOTAL_WAVES,
+  ROGUELITE_WAVES,
+  ROGUELITE_WEAPON_MOD_WAVES,
+  type RogueliteEquippedModule,
+  type RogueliteRunState,
+  type RogueliteShopOffer,
+  WEAPON_MODS_BY_WEAPON,
+} from '@/data/roguelite';
+import { BIOMES } from '@/data/stages';
+import { DEFAULT_WEAPON_ID, WEAPONS } from '@/data/weapons';
+import {
+  ROGUELITE_SAVE_SCHEMA_VERSION,
+  ROGUELITE_STORAGE_KEY,
+  RogueliteSaveStore,
+  type RogueliteStorageBackend,
+} from './RogueliteSaveStore';
+import {
+  autoMergeModules,
+  buyShopOffer,
+  computeLeftoverBountyPayout,
+  computeModuleSellRefund,
+  computeRerollCost,
+  generateShopOffers,
+  mergeTwoModules,
+  ROGUELITE_BASE_REROLL_COST,
+  ROGUELITE_LEFTOVER_BOUNTY_BOOST_MULT,
+  ROGUELITE_REROLL_COST_INCREMENT,
+  ROGUELITE_SHOP_SLOT_COUNT,
+  sellEquippedModule,
+  toggleShopSlotLock,
+} from './rogueliteShopLogic';
+import {
+  computeArmorDamageReduction,
+  computeRogueliteStats,
+  computeRogueliteStatsFromRun,
+  ROGUELITE_BASE_STATS,
+  ROGUELITE_STAT_CAPS,
+} from './rogueliteStats';
+
+function createMemoryStorage(): {
+  backend: RogueliteStorageBackend;
+  store: Map<string, string>;
+  getSpy: ReturnType<typeof vi.fn>;
+  setSpy: ReturnType<typeof vi.fn>;
+  removeSpy: ReturnType<typeof vi.fn>;
+} {
+  const store = new Map<string, string>();
+  const getSpy = vi.fn((key: string) => store.get(key) ?? null);
+  const setSpy = vi.fn((key: string, value: string) => {
+    store.set(key, value);
+  });
+  const removeSpy = vi.fn((key: string) => {
+    store.delete(key);
+  });
+  return {
+    backend: {
+      getItem: getSpy,
+      setItem: setSpy,
+      removeItem: removeSpy,
+    },
+    store,
+    getSpy,
+    setSpy,
+    removeSpy,
+  };
+}
+
+function createSeededRng(seed = 42): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (Math.imul(1664525, state) + 1013904223) >>> 0;
+    return state / 0x100000000;
+  };
+}
+
+describe('Roguelite data catalog & 24-wave integrity', () => {
+  it('defines exactly 24 waves (8 stages x 3 floors) aligned 1:1 with mainline stages.ts and bosses.ts', () => {
+    expect(ROGUELITE_WAVES).toHaveLength(ROGUELITE_TOTAL_WAVES);
+    expect(ROGUELITE_TOTAL_WAVES).toBe(ROGUELITE_STAGE_COUNT * ROGUELITE_FLOORS_PER_STAGE);
+
+    const orderedBiomes = [...BIOMES].sort((a, b) => a.order - b.order);
+    expect(orderedBiomes).toHaveLength(ROGUELITE_STAGE_COUNT);
+
+    for (let i = 0; i < ROGUELITE_WAVES.length; i += 1) {
+      const wave = ROGUELITE_WAVES[i]!;
+      const expectedStageIdx = Math.floor(i / ROGUELITE_FLOORS_PER_STAGE);
+      const expectedFloor = ((i % ROGUELITE_FLOORS_PER_STAGE) + 1) as 1 | 2 | 3;
+      const expectedBiome = orderedBiomes[expectedStageIdx]!;
+      const expectedBoss = BIOME_BOSS_BY_BIOME.get(expectedBiome.id);
+
+      expect(wave.waveNumber).toBe(i + 1);
+      expect(wave.stageIndex).toBe(expectedStageIdx + 1);
+      expect(wave.floorIndex).toBe(expectedFloor);
+      expect(wave.biomeId).toBe(expectedBiome.id);
+
+      if (expectedFloor === 3) {
+        expect(wave.isBossWave).toBe(true);
+        expect(wave.bossId).toBe(expectedBoss?.id);
+        expect(wave.durationSec).toBeGreaterThanOrEqual(75);
+        expect(wave.durationSec).toBeLessThanOrEqual(90);
+        expect(wave.grantsHearthBlessing).toBe(true);
+        expect(wave.bossKillBonusGold).toBeGreaterThan(0);
+      } else {
+        expect(wave.isBossWave).toBe(false);
+        expect(wave.bossId).toBeUndefined();
+        expect(wave.durationSec).toBeGreaterThanOrEqual(30);
+        expect(wave.durationSec).toBeLessThanOrEqual(55);
+        expect(wave.grantsHearthBlessing).toBe(false);
+        expect(wave.bossKillBonusGold).toBe(0);
+      }
+
+      expect(wave.grantsWeaponMod).toBe(ROGUELITE_WEAPON_MOD_WAVES.includes(wave.waveNumber));
+    }
+
+    // Explicitly verify 2-3 (wave 6) and 5-3 (wave 15) grant weapon mods
+    const weaponModWaves = ROGUELITE_WAVES.filter((w) => w.grantsWeaponMod).map(
+      (w) => `${w.stageIndex}-${w.floorIndex}`,
+    );
+    expect(weaponModWaves).toEqual(['2-3', '5-3']);
+  });
+
+  it('scales enemy HP, damage, trap density, and bullet density smoothly upward across stages 1..8', () => {
+    for (let stage = 1; stage < ROGUELITE_STAGE_COUNT; stage += 1) {
+      const curFloor1 = ROGUELITE_WAVES.find((w) => w.stageIndex === stage && w.floorIndex === 1)!;
+      const nextFloor1 = ROGUELITE_WAVES.find(
+        (w) => w.stageIndex === stage + 1 && w.floorIndex === 1,
+      )!;
+      expect(nextFloor1.enemyHpMult).toBeGreaterThan(curFloor1.enemyHpMult);
+      expect(nextFloor1.enemyDamageMult).toBeGreaterThan(curFloor1.enemyDamageMult);
+      expect(nextFloor1.trapDensityMult).toBeGreaterThan(curFloor1.trapDensityMult);
+      expect(nextFloor1.bulletDensityMult).toBeGreaterThan(curFloor1.bulletDensityMult);
+    }
+  });
+
+  it('defines 6 auto modules (4 signature + 2 goblin summons), 20 shop items across 4 categories, and 3 iron_spatula mods with valid i18n keys', () => {
+    expect(ROGUELITE_AUTO_MODULES).toHaveLength(6);
+    expect(ROGUELITE_AUTO_MODULES.filter((m) => m.kind === 'signature_auto')).toHaveLength(4);
+    expect(ROGUELITE_AUTO_MODULES.filter((m) => m.kind === 'goblin_summon')).toHaveLength(2);
+
+    for (const mod of ROGUELITE_AUTO_MODULES) {
+      expect(mod.nameKey in I18N_MESSAGES.zh).toBe(true);
+      expect(mod.nameKey in I18N_MESSAGES.en).toBe(true);
+      expect(mod.descKey in I18N_MESSAGES.zh).toBe(true);
+      expect(mod.descKey in I18N_MESSAGES.en).toBe(true);
+      // Verify Tier 1 -> 4 progression
+      for (const tier of [1, 2, 3] as const) {
+        const cur = mod.tiers[tier];
+        const next = mod.tiers[(tier + 1) as 2 | 3 | 4];
+        expect(next.damageMult).toBeGreaterThan(cur.damageMult);
+        expect(next.cooldownSec).toBeLessThan(cur.cooldownSec);
+        expect(next.basePrice).toBeGreaterThan(cur.basePrice);
+      }
+    }
+
+    expect(ROGUELITE_SHOP_ITEMS).toHaveLength(20);
+    const categories = new Set(ROGUELITE_SHOP_ITEMS.map((item) => item.category));
+    expect(categories).toEqual(new Set(['offense', 'survival', 'economy', 'counter']));
+    const uniqueItemIds = new Set(ROGUELITE_SHOP_ITEMS.map((i) => i.id));
+    expect(uniqueItemIds.size).toBe(20);
+
+    for (const item of ROGUELITE_SHOP_ITEMS) {
+      expect(t('zh', item.nameKey).length).toBeGreaterThan(0);
+      expect(t('en', item.nameKey).length).toBeGreaterThan(0);
+      expect(t('zh', item.descKey).length).toBeGreaterThan(0);
+      expect(t('en', item.descKey).length).toBeGreaterThan(0);
+    }
+
+    expect(IRON_SPATULA_MODS).toHaveLength(3);
+    expect(getWeaponModsForWeapon('iron_spatula')).toHaveLength(3);
+    for (const weapon of WEAPONS) {
+      expect(WEAPON_MODS_BY_WEAPON[weapon.id]).toBeDefined();
+      if (weapon.id !== 'iron_spatula') {
+        expect(WEAPON_MODS_BY_WEAPON[weapon.id]).toHaveLength(0);
+      }
+    }
+
+    expect(CHEF_ARCHETYPES.map((a) => a.id)).toContain(DEFAULT_CHEF_ARCHETYPE_ID);
+  });
+});
+
+describe('Roguelite stat aggregator (rogueliteStats.ts)', () => {
+  it('returns pure Roguelite baseline stats with empty build inputs', () => {
+    const stats = computeRogueliteStats({});
+    expect(stats.maxHp).toBe(ROGUELITE_BASE_STATS.maxHp);
+    expect(stats.finalDamage).toBe(ROGUELITE_BASE_STATS.baseDamage);
+    expect(stats.attackSpeed).toBe(ROGUELITE_BASE_STATS.attackSpeed);
+    expect(stats.dodgePct).toBe(ROGUELITE_BASE_STATS.dodgePct);
+    expect(stats.armor).toBe(ROGUELITE_BASE_STATS.armor);
+    expect(stats.armorDamageReduction).toBe(0);
+    expect(stats.damageTakenMult).toBe(1);
+    expect(stats.activeSpecialEffects).toEqual([]);
+  });
+
+  it('aggregates level-ups, items, module passives, weapon mods, and hearth blessings cleanly', () => {
+    const stats = computeRogueliteStats({
+      archetypeId: DEFAULT_CHEF_ARCHETYPE_ID,
+      levelUpStatDeltas: [{ maxHp: 15, damagePct: 0.1 }],
+      ownedItems: {
+        rl_item_cast_iron_skillet: 2, // 2 * (+16% dmg, -4% moveSpeed)
+        rl_item_parry_wok_lid: 5, // maxStacks = 1 -> clamped to 1
+      },
+      equippedModules: [
+        { instanceId: 'm1', moduleId: 'mod_soup_patrol_goblin', tier: 2 }, // +0.8 regen, +4% summon
+      ],
+      weaponModIds: ['wmod_spatula_flame_stirfry'], // +18% dmg, +10% atkSpeed
+      hearthBlessings: [
+        {
+          blessingId: 'blessing_fierce_flame',
+          rarity: 'rare',
+          statDelta: { damagePct: 0.2 },
+        },
+      ],
+    });
+
+    // Damage: 1 + 0.10 + 0.32 + 0.18 + 0.20 = 1.80
+    expect(stats.damageMult).toBeCloseTo(1.8, 4);
+    expect(stats.maxHp).toBe(ROGUELITE_BASE_STATS.maxHp + 15);
+    expect(stats.hpRegenPerSec).toBeCloseTo(0.8, 4);
+    // Armor: parry_wok_lid clamped to 1 stack => +4
+    expect(stats.armor).toBe(4);
+    expect(stats.activeSpecialEffects).toEqual([
+      'reflect_projectile_on_slash',
+      'spatula_flame_dot',
+    ]);
+  });
+
+  it('enforces hard caps (60% dodge, crit, lifesteal, CDR, bullet slow floor, min HP) and armor curve', () => {
+    const maxed = computeRogueliteStats({
+      levelUpStatDeltas: [
+        {
+          dodgePct: 1.5,
+          critChancePct: 2.0,
+          critDamagePct: 10.0,
+          lifestealPct: 1.0,
+          skillCooldownPct: 0.95,
+          shopDiscountPct: 0.9,
+          enemyBulletSpeedPct: -0.95,
+          armor: 500,
+        },
+      ],
+    });
+
+    expect(maxed.dodgePct).toBe(ROGUELITE_STAT_CAPS.maxDodgePct);
+    expect(maxed.critChancePct).toBe(ROGUELITE_STAT_CAPS.maxCritChancePct);
+    expect(maxed.critDamageMult).toBe(ROGUELITE_STAT_CAPS.maxCritDamageMult);
+    expect(maxed.lifestealPct).toBe(ROGUELITE_STAT_CAPS.maxLifestealPct);
+    expect(maxed.skillCooldownPct).toBe(ROGUELITE_STAT_CAPS.maxSkillCooldownPct);
+    expect(maxed.shopDiscountPct).toBe(ROGUELITE_STAT_CAPS.maxShopDiscountPct);
+    expect(maxed.enemyBulletSpeedMult).toBe(ROGUELITE_STAT_CAPS.minEnemyBulletSpeedMult);
+    expect(maxed.armorDamageReduction).toBe(ROGUELITE_STAT_CAPS.maxArmorReduction);
+
+    // Armor curve diminishing returns check
+    const r15 = computeArmorDamageReduction(ROGUELITE_STAT_CAPS.armorCurveK);
+    expect(r15).toBeCloseTo(0.5, 4);
+    const rNeg15 = computeArmorDamageReduction(-ROGUELITE_STAT_CAPS.armorCurveK);
+    expect(rNeg15).toBeCloseTo(-0.5, 4);
+
+    // Negative stat floors
+    const fragile = computeRogueliteStats({
+      levelUpStatDeltas: [{ maxHp: -500, hpRegenPerSec: -20, damagePct: -2.0, dodgePct: -0.5 }],
+    });
+    expect(fragile.maxHp).toBe(ROGUELITE_STAT_CAPS.minMaxHp);
+    expect(fragile.hpRegenPerSec).toBe(ROGUELITE_STAT_CAPS.minHpRegenPerSec);
+    expect(fragile.damageMult).toBe(ROGUELITE_STAT_CAPS.minDamageMult);
+    expect(fragile.dodgePct).toBe(ROGUELITE_STAT_CAPS.minDodgePct);
+  });
+
+  it('computes stats directly from a RogueliteRunState via computeRogueliteStatsFromRun', () => {
+    const run: RogueliteRunState = {
+      runId: 'run_test_1',
+      version: ROGUELITE_SAVE_SCHEMA_VERSION,
+      startedAtIso: '2026-01-01T00:00:00.000Z',
+      updatedAtIso: '2026-01-01T00:00:00.000Z',
+      archetypeId: DEFAULT_CHEF_ARCHETYPE_ID,
+      weaponId: DEFAULT_WEAPON_ID,
+      currentWave: 3,
+      phase: 'shop',
+      level: 2,
+      xp: 0,
+      gold: 50,
+      leftoverBountyPool: 0,
+      currentHp: 100,
+      rerollCountThisShop: 0,
+      levelUpStatDeltas: [{ luck: 10 }],
+      ownedItems: { rl_item_wholesale_voucher: 1 },
+      equippedModules: [],
+      weaponModIds: [],
+      hearthBlessings: [],
+      shopOffers: [],
+      totalKills: 10,
+      bossesSlain: 0,
+      score: 100,
+    };
+
+    const stats = computeRogueliteStatsFromRun(run);
+    expect(stats.luck).toBe(16);
+    expect(stats.shopDiscountPct).toBeCloseTo(0.08, 4);
+  });
+});
+
+describe('Roguelite shop, 2-into-1 merging & leftover bounty pool', () => {
+  it('generates 4 shop offers and preserves locked slots on reroll', () => {
+    const rng = createSeededRng(12345);
+    const initial = generateShopOffers({
+      waveNumber: 4,
+      luck: 10,
+      shopDiscountPct: 0.1,
+      ownedItems: {},
+      equippedModules: [],
+      rng,
+    });
+
+    expect(initial).toHaveLength(ROGUELITE_SHOP_SLOT_COUNT);
+    expect(initial.some((o) => o.offerType === 'module')).toBe(true);
+
+    // Lock slot 1 and reroll
+    const locked = toggleShopSlotLock(initial, 1);
+    expect(locked[1]!.locked).toBe(true);
+    expect(locked[0]!.locked).toBe(false);
+
+    const rerolled = generateShopOffers({
+      waveNumber: 4,
+      luck: 10,
+      shopDiscountPct: 0.1,
+      ownedItems: {},
+      equippedModules: [],
+      previousOffers: locked,
+      rng,
+    });
+
+    expect(rerolled).toHaveLength(ROGUELITE_SHOP_SLOT_COUNT);
+    expect(rerolled[1]).toEqual(locked[1]);
+  });
+
+  it('scales reroll costs incrementally and respects free_first_reroll', () => {
+    expect(computeRerollCost(1, 0, false)).toBe(ROGUELITE_BASE_REROLL_COST);
+    expect(computeRerollCost(1, 1, false)).toBe(
+      ROGUELITE_BASE_REROLL_COST + ROGUELITE_REROLL_COST_INCREMENT,
+    );
+    expect(computeRerollCost(1, 0, true)).toBe(0);
+    expect(computeRerollCost(1, 1, true)).toBe(
+      ROGUELITE_BASE_REROLL_COST + ROGUELITE_REROLL_COST_INCREMENT,
+    );
+    expect(computeRerollCost(10, 0, false)).toBeGreaterThan(computeRerollCost(1, 0, false));
+  });
+
+  it('supports manual and automatic cascading 2-into-1 module merging up to Tier 4', () => {
+    const start: RogueliteEquippedModule[] = [
+      { instanceId: 'a', moduleId: 'mod_chain_lightning_stove', tier: 1 },
+      { instanceId: 'b', moduleId: 'mod_chain_lightning_stove', tier: 1 },
+      { instanceId: 'c', moduleId: 'mod_chain_lightning_stove', tier: 2 },
+    ];
+
+    // Manual single merge: T1 + T1 -> T2
+    const manual = mergeTwoModules(start, 0, 1);
+    expect(manual.ok).toBe(true);
+    expect(manual.modules).toHaveLength(2);
+    expect(manual.mergedModule?.tier).toBe(2);
+
+    // Cascading auto-merge: (T1 + T1 -> T2) + T2 -> T3
+    const cascaded = autoMergeModules(start);
+    expect(cascaded.mergeCount).toBe(2);
+    expect(cascaded.modules).toHaveLength(1);
+    expect(cascaded.modules[0]!.tier).toBe(3);
+
+    // Cannot merge two Tier 4 (max tier) modules
+    const maxPair: RogueliteEquippedModule[] = [
+      { instanceId: 'x', moduleId: 'mod_schnitzel_hammer', tier: ROGUELITE_MAX_MODULE_TIER },
+      { instanceId: 'y', moduleId: 'mod_schnitzel_hammer', tier: ROGUELITE_MAX_MODULE_TIER },
+    ];
+    const maxRes = mergeTwoModules(maxPair, 0, 1);
+    expect(maxRes.ok).toBe(false);
+    expect(maxRes.reason).toBe('max_tier');
+  });
+
+  it('allows buying a mergeable module even when all 6 module slots are full, and refunds gold on sell', () => {
+    const distinctModuleIds = ROGUELITE_AUTO_MODULES.map((m) => m.id);
+    const fullSlots: RogueliteEquippedModule[] = Array.from(
+      { length: ROGUELITE_MAX_MODULE_SLOTS },
+      (_, idx) => ({
+        instanceId: `slot_${idx}`,
+        moduleId:
+          idx === 0 ? 'mod_orbiting_spatulas' : distinctModuleIds[idx % distinctModuleIds.length]!,
+        tier: idx === 0 ? 1 : 4,
+      }),
+    );
+
+    const offers: RogueliteShopOffer[] = [
+      {
+        slotIndex: 0,
+        offerType: 'module',
+        refId: 'mod_orbiting_spatulas',
+        rarity: 'common',
+        tier: 1,
+        price: 20,
+        locked: false,
+        purchased: false,
+      },
+      {
+        slotIndex: 1,
+        offerType: 'module',
+        refId: 'mod_bouncing_rolling_pin',
+        rarity: 'common',
+        tier: 1,
+        price: 20,
+        locked: false,
+        purchased: false,
+      },
+    ];
+
+    // Non-mergeable module blocked when slots full
+    const blocked = buyShopOffer({
+      offers,
+      slotIndex: 1,
+      gold: 100,
+      ownedItems: {},
+      equippedModules: fullSlots,
+    });
+    expect(blocked.ok).toBe(false);
+    expect(blocked.reason).toBe('module_slots_full');
+
+    // Mergeable module succeeds and upgrades slot_0 to Tier 2
+    const mergedBuy = buyShopOffer({
+      offers,
+      slotIndex: 0,
+      gold: 100,
+      ownedItems: {},
+      equippedModules: fullSlots,
+    });
+    expect(mergedBuy.ok).toBe(true);
+    expect(mergedBuy.gold).toBe(80);
+    expect(mergedBuy.mergeCount).toBe(1);
+    expect(
+      mergedBuy.equippedModules.find((m) => m.moduleId === 'mod_orbiting_spatulas')?.tier,
+    ).toBe(2);
+
+    // Sell module refunds gold
+    const expectedRefund = computeModuleSellRefund('mod_orbiting_spatulas', 2, 5);
+    const sold = sellEquippedModule({
+      equippedModules: mergedBuy.equippedModules,
+      moduleIndex: 0,
+      gold: mergedBuy.gold,
+      waveNumber: 5,
+    });
+    expect(sold.ok).toBe(true);
+    expect(sold.refundGold).toBe(expectedRefund);
+    expect(sold.gold).toBe(mergedBuy.gold + expectedRefund);
+    expect(sold.equippedModules).toHaveLength(mergedBuy.equippedModules.length - 1);
+  });
+
+  it('banks uncollected coins into leftover bounty pool and pays out bonus gold on collection', () => {
+    const wave1 = computeLeftoverBountyPayout({
+      collectedGoldThisWave: 20,
+      uncollectedGoldThisWave: 15,
+      existingPool: 0,
+      hasBountyBoost: false,
+    });
+    expect(wave1.payoutGold).toBe(0);
+    expect(wave1.newlyBanked).toBe(15);
+    expect(wave1.nextPool).toBe(15);
+
+    const wave2 = computeLeftoverBountyPayout({
+      collectedGoldThisWave: 10,
+      uncollectedGoldThisWave: 4,
+      existingPool: wave1.nextPool,
+      hasBountyBoost: false,
+    });
+    expect(wave2.payoutGold).toBe(10);
+    expect(wave2.nextPool).toBe(9); // (15 - 10) + 4
+
+    const boosted = computeLeftoverBountyPayout({
+      collectedGoldThisWave: 10,
+      uncollectedGoldThisWave: 10,
+      existingPool: 10,
+      hasBountyBoost: true,
+    });
+    expect(boosted.payoutGold).toBe(Math.round(10 * ROGUELITE_LEFTOVER_BOUNTY_BOOST_MULT));
+    expect(boosted.newlyBanked).toBe(Math.round(10 * ROGUELITE_LEFTOVER_BOUNTY_BOOST_MULT));
+  });
+});
+
+describe('RogueliteSaveStore isolation & fault tolerance', () => {
+  it('saves and loads activeRun and meta state without ever touching mainline SAVE_STORAGE_KEY', () => {
+    const { backend, store, getSpy, setSpy, removeSpy } = createMemoryStorage();
+    const mainlineSentinel = JSON.stringify({ version: 6, currencies: { gold: 99999 } });
+    store.set(SAVE_STORAGE_KEY, mainlineSentinel);
+
+    const rlStore = new RogueliteSaveStore(ROGUELITE_STORAGE_KEY, backend);
+    expect(rlStore.getStorageKey()).toBe(ROGUELITE_STORAGE_KEY);
+    expect(ROGUELITE_STORAGE_KEY).not.toBe(SAVE_STORAGE_KEY);
+
+    const run: RogueliteRunState = {
+      runId: 'run_iso_1',
+      version: ROGUELITE_SAVE_SCHEMA_VERSION,
+      startedAtIso: '2026-01-01T00:00:00.000Z',
+      updatedAtIso: '2026-01-01T00:05:00.000Z',
+      archetypeId: DEFAULT_CHEF_ARCHETYPE_ID,
+      weaponId: DEFAULT_WEAPON_ID,
+      currentWave: 6,
+      phase: 'shop',
+      level: 5,
+      xp: 42,
+      gold: 88,
+      leftoverBountyPool: 12,
+      currentHp: 90,
+      rerollCountThisShop: 1,
+      levelUpStatDeltas: [{ maxHp: 10 }],
+      ownedItems: { rl_item_cast_iron_skillet: 2 },
+      equippedModules: [{ instanceId: 'm1', moduleId: 'mod_chain_lightning_stove', tier: 2 }],
+      weaponModIds: ['wmod_spatula_heavy_parry'],
+      hearthBlessings: [],
+      shopOffers: [],
+      totalKills: 120,
+      bossesSlain: 2,
+      score: 2400,
+    };
+
+    expect(rlStore.saveActiveRun(run)).toBe(true);
+    const loadedRun = rlStore.loadActiveRun();
+    expect(loadedRun).toEqual(run);
+
+    const metaAfterClear = rlStore.recordRunFinished({
+      score: 5200,
+      highestWave: ROGUELITE_TOTAL_WAVES,
+      cleared: true,
+    });
+    expect(metaAfterClear.bestScore).toBe(5200);
+    expect(metaAfterClear.highestWave).toBe(ROGUELITE_TOTAL_WAVES);
+    expect(metaAfterClear.totalClears).toBe(1);
+    expect(metaAfterClear.totalRuns).toBe(1);
+    expect(rlStore.loadActiveRun()).toBeNull();
+
+    // Verify mainline SaveManager key was NEVER read, written, or removed
+    for (const call of getSpy.mock.calls) {
+      expect(call[0]).not.toBe(SAVE_STORAGE_KEY);
+    }
+    for (const call of setSpy.mock.calls) {
+      expect(call[0]).not.toBe(SAVE_STORAGE_KEY);
+    }
+    for (const call of removeSpy.mock.calls) {
+      expect(call[0]).not.toBe(SAVE_STORAGE_KEY);
+    }
+    expect(store.get(SAVE_STORAGE_KEY)).toBe(mainlineSentinel);
+  });
+
+  it('recovers gracefully from corrupt JSON and sanitizes malformed or out-of-range fields', () => {
+    const { backend, store } = createMemoryStorage();
+    const rlStore = new RogueliteSaveStore(ROGUELITE_STORAGE_KEY, backend);
+
+    // 1. Corrupt raw JSON string
+    store.set(ROGUELITE_STORAGE_KEY, '{not valid json!!!');
+    const fromCorrupt = rlStore.load();
+    expect(fromCorrupt.activeRun).toBeNull();
+    expect(fromCorrupt.meta.bestScore).toBe(0);
+
+    // 2. Malformed payload with invalid IDs, NaN, out-of-range wave & stack overflow
+    store.set(
+      ROGUELITE_STORAGE_KEY,
+      JSON.stringify({
+        version: 99,
+        meta: {
+          bestScore: -50,
+          highestWave: 999,
+          totalClears: 'bad',
+          totalRuns: 3.9,
+        },
+        activeRun: {
+          runId: 'run_dirty',
+          archetypeId: 'unknown_archetype',
+          weaponId: 'nonexistent_weapon',
+          currentWave: 999,
+          phase: 'invalid_phase',
+          level: -2,
+          gold: -100,
+          currentHp: Number.NaN,
+          ownedItems: {
+            rl_item_emergency_souffle: 99, // maxStacks = 1
+            fake_item_id: 5,
+          },
+          equippedModules: [
+            { instanceId: 'ok1', moduleId: 'mod_schnitzel_hammer', tier: 99 },
+            { instanceId: 'bad1', moduleId: 'not_a_module', tier: 1 },
+          ],
+          weaponModIds: ['wmod_spatula_flame_stirfry', 'wmod_spatula_flame_stirfry', 'fake_mod'],
+          hearthBlessings: [{ blessingId: 'fake_blessing', rarity: 'epic', statDelta: {} }],
+        },
+      }),
+    );
+
+    const sanitized = rlStore.load();
+    expect(sanitized.meta.bestScore).toBe(0);
+    expect(sanitized.meta.highestWave).toBe(ROGUELITE_TOTAL_WAVES);
+    expect(sanitized.meta.totalClears).toBe(0);
+    expect(sanitized.meta.totalRuns).toBe(3);
+
+    expect(sanitized.activeRun).not.toBeNull();
+    expect(sanitized.activeRun!.archetypeId).toBe(DEFAULT_CHEF_ARCHETYPE_ID);
+    expect(sanitized.activeRun!.weaponId).toBe(DEFAULT_WEAPON_ID);
+    expect(sanitized.activeRun!.currentWave).toBe(ROGUELITE_TOTAL_WAVES);
+    expect(sanitized.activeRun!.phase).toBe('combat');
+    expect(sanitized.activeRun!.level).toBe(1);
+    expect(sanitized.activeRun!.gold).toBe(0);
+    expect(sanitized.activeRun!.currentHp).toBe(ROGUELITE_BASE_STATS.maxHp);
+    expect(sanitized.activeRun!.ownedItems).toEqual({ rl_item_emergency_souffle: 1 });
+    expect(sanitized.activeRun!.equippedModules).toEqual([
+      {
+        instanceId: 'ok1',
+        moduleId: 'mod_schnitzel_hammer',
+        tier: ROGUELITE_MAX_MODULE_TIER,
+      },
+    ]);
+    expect(sanitized.activeRun!.weaponModIds).toEqual(['wmod_spatula_flame_stirfry']);
+    expect(sanitized.activeRun!.hearthBlessings).toEqual([]);
+  });
+});

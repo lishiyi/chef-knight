@@ -600,7 +600,76 @@ export type TranslationKey =
   | 'a2hs_android_step2_title'
   | 'a2hs_android_step2_desc'
   | 'a2hs_android_step3_title'
-  | 'a2hs_android_step3_desc';
+  | 'a2hs_android_step3_desc'
+  // Roguelite Mode (Hearth Trial / 灶火试炼)
+  | 'roguelite_mode_name'
+  | 'roguelite_mode_desc'
+  | 'roguelite_archetype_default_name'
+  | 'roguelite_archetype_default_desc'
+  | 'roguelite_rarity_common'
+  | 'roguelite_rarity_uncommon'
+  | 'roguelite_rarity_rare'
+  | 'roguelite_rarity_epic'
+  | 'rl_wave_normal_label'
+  | 'rl_wave_boss_label'
+  | 'rl_mod_chain_lightning_stove_name'
+  | 'rl_mod_chain_lightning_stove_desc'
+  | 'rl_mod_bouncing_rolling_pin_name'
+  | 'rl_mod_bouncing_rolling_pin_desc'
+  | 'rl_mod_schnitzel_hammer_name'
+  | 'rl_mod_schnitzel_hammer_desc'
+  | 'rl_mod_orbiting_spatulas_name'
+  | 'rl_mod_orbiting_spatulas_desc'
+  | 'rl_mod_chili_turret_goblin_name'
+  | 'rl_mod_chili_turret_goblin_desc'
+  | 'rl_mod_soup_patrol_goblin_name'
+  | 'rl_mod_soup_patrol_goblin_desc'
+  | 'rl_item_cast_iron_skillet_name'
+  | 'rl_item_cast_iron_skillet_desc'
+  | 'rl_item_pepper_grinder_name'
+  | 'rl_item_pepper_grinder_desc'
+  | 'rl_item_cleaver_whetstone_name'
+  | 'rl_item_cleaver_whetstone_desc'
+  | 'rl_item_blazing_chili_oil_name'
+  | 'rl_item_blazing_chili_oil_desc'
+  | 'rl_item_sous_chef_whistle_name'
+  | 'rl_item_sous_chef_whistle_desc'
+  | 'rl_item_thick_chef_apron_name'
+  | 'rl_item_thick_chef_apron_desc'
+  | 'rl_item_simmering_bone_broth_name'
+  | 'rl_item_simmering_bone_broth_desc'
+  | 'rl_item_greased_kitchen_clogs_name'
+  | 'rl_item_greased_kitchen_clogs_desc'
+  | 'rl_item_vampiric_truffle_sauce_name'
+  | 'rl_item_vampiric_truffle_sauce_desc'
+  | 'rl_item_emergency_souffle_name'
+  | 'rl_item_emergency_souffle_desc'
+  | 'rl_item_golden_tip_jar_name'
+  | 'rl_item_golden_tip_jar_desc'
+  | 'rl_item_wholesale_voucher_name'
+  | 'rl_item_wholesale_voucher_desc'
+  | 'rl_item_magnet_soup_ladle_name'
+  | 'rl_item_magnet_soup_ladle_desc'
+  | 'rl_item_leftover_bounty_box_name'
+  | 'rl_item_leftover_bounty_box_desc'
+  | 'rl_item_vip_tasting_pass_name'
+  | 'rl_item_vip_tasting_pass_desc'
+  | 'rl_item_honey_slow_glaze_name'
+  | 'rl_item_honey_slow_glaze_desc'
+  | 'rl_item_asbestos_oven_mitts_name'
+  | 'rl_item_asbestos_oven_mitts_desc'
+  | 'rl_item_parry_wok_lid_name'
+  | 'rl_item_parry_wok_lid_desc'
+  | 'rl_item_pressure_relief_valve_name'
+  | 'rl_item_pressure_relief_valve_desc'
+  | 'rl_item_starlight_seasoning_rack_name'
+  | 'rl_item_starlight_seasoning_rack_desc'
+  | 'rl_wmod_spatula_heavy_parry_name'
+  | 'rl_wmod_spatula_heavy_parry_desc'
+  | 'rl_wmod_spatula_flame_stirfry_name'
+  | 'rl_wmod_spatula_flame_stirfry_desc'
+  | 'rl_wmod_spatula_ricochet_pancake_name'
+  | 'rl_wmod_spatula_ricochet_pancake_desc';
 
 const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
   zh: {
@@ -1218,6 +1287,77 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     a2hs_android_step2_desc: '在弹出的确认框中点击「安装 / 添加」。',
     a2hs_android_step3_title: '从桌面图标启动，自动全屏 + 离线可玩！',
     a2hs_android_step3_desc: '存档保留在本地，有新版本发布时依然会自动检测并提示一键升级。',
+    roguelite_mode_name: '灶火试炼',
+    roguelite_mode_desc: '与主线经营完全独立的 24 波肉鸽生存与头领斩杀试炼。',
+    roguelite_archetype_default_name: '见习灶火大厨',
+    roguelite_archetype_default_desc: '攻守均衡的标准厨师，手持精铁大厨铲迎战灶火试炼。',
+    roguelite_rarity_common: '普通',
+    roguelite_rarity_uncommon: '精良',
+    roguelite_rarity_rare: '稀有',
+    roguelite_rarity_epic: '传说',
+    rl_wave_normal_label: '第 {stage}-{floor} 波 · 生存倒计时',
+    rl_wave_boss_label: '第 {stage}-{floor} 波 · 头领斩杀',
+    rl_mod_chain_lightning_stove_name: '连锁闪电灶',
+    rl_mod_chain_lightning_stove_desc: '自动朝最近敌人释放跳跃电弧，升阶增加跳跃目标与电弧威力。',
+    rl_mod_bouncing_rolling_pin_name: '弹墙擀面杖',
+    rl_mod_bouncing_rolling_pin_desc:
+      '自动发射可在墙体间高速反弹的重型擀面杖，升阶增加数量与伤害。',
+    rl_mod_schnitzel_hammer_name: '炸肉排重锤',
+    rl_mod_schnitzel_hammer_desc: '周期性砸落大范围震荡重锤击飞周围敌人，升阶扩大冲击半径。',
+    rl_mod_orbiting_spatulas_name: '环绕旋转锅铲',
+    rl_mod_orbiting_spatulas_desc: '召唤多柄旋转铁铲环绕护体切割来犯之敌，升阶增加铲数与转速。',
+    rl_mod_chili_turret_goblin_name: '辣椒炮台哥布林',
+    rl_mod_chili_turret_goblin_desc: '部署固定式哥布林帮厨炮台，持续喷射追踪辣椒火球。',
+    rl_mod_soup_patrol_goblin_name: '熬汤巡逻哥布林',
+    rl_mod_soup_patrol_goblin_desc: '召唤巡逻哥布林帮厨沿途泼洒滚烫浓汤并缓慢回复主厨生命。',
+    rl_item_cast_iron_skillet_name: '铸铁猛火煎锅',
+    rl_item_cast_iron_skillet_desc: '大幅提升攻击伤害，但沉重锅身会略微降低移速。',
+    rl_item_pepper_grinder_name: '黑椒疾风磨',
+    rl_item_pepper_grinder_desc: '提升挥砍攻速与暴击率，代价是少量生命上限。',
+    rl_item_cleaver_whetstone_name: '秘银磨刀石',
+    rl_item_cleaver_whetstone_desc: '稳步打磨刃口，同时提升暴击率与暴击伤害。',
+    rl_item_blazing_chili_oil_name: '爆辣红油罐',
+    rl_item_blazing_chili_oil_desc: '提升伤害与技能冷却缩减，暴击附带灼烧，但降低护甲。',
+    rl_item_sous_chef_whistle_name: '副厨指挥哨',
+    rl_item_sous_chef_whistle_desc: '强化所有副手模块与哥布林召唤物威力，略微降低主武器直伤。',
+    rl_item_thick_chef_apron_name: '加厚铁布围裙',
+    rl_item_thick_chef_apron_desc: '提供可观生命上限与护甲减伤，但略微拖慢移速。',
+    rl_item_simmering_bone_broth_name: '慢炖大骨浓汤',
+    rl_item_simmering_bone_broth_desc: '持续每秒回复生命并小幅增加生命上限。',
+    rl_item_greased_kitchen_clogs_name: '抹油防滑厨鞋',
+    rl_item_greased_kitchen_clogs_desc: '身法灵动，提升移速与闪避率，但护甲略有下降。',
+    rl_item_vampiric_truffle_sauce_name: '吸血黑松露酱',
+    rl_item_vampiric_truffle_sauce_desc: '赋予攻击吸血并将溢出血量转为临时护盾，但降低自然回血。',
+    rl_item_emergency_souffle_name: '救急舒芙蕾',
+    rl_item_emergency_souffle_desc: '提升生存属性，并在每波首次承受致命伤时化险为夷。',
+    rl_item_golden_tip_jar_name: '鎏金小费罐',
+    rl_item_golden_tip_jar_desc: '提升幸运与拾取半径，波次结算时按当前金币发放额外利息。',
+    rl_item_wholesale_voucher_name: '批发市场抵扣券',
+    rl_item_wholesale_voucher_desc: '降低商店所有商品价格并小幅提升幸运值。',
+    rl_item_magnet_soup_ladle_name: '磁力长柄汤勺',
+    rl_item_magnet_soup_ladle_desc: '大幅扩大金币与经验拾取半径，并顺手延长普攻射程。',
+    rl_item_leftover_bounty_box_name: '残羹打包盒',
+    rl_item_leftover_bounty_box_desc: '提升幸运并放大残羹赏金池收益，代价是少量生命上限。',
+    rl_item_vip_tasting_pass_name: '贵宾试吃通行证',
+    rl_item_vip_tasting_pass_desc: '每次进入商店首次刷新免费，并附带商店折扣与移速加成。',
+    rl_item_honey_slow_glaze_name: '琥珀缓流蜜釉',
+    rl_item_honey_slow_glaze_desc: '显著减缓敌方弹幕飞行速度并增加少量护甲。',
+    rl_item_asbestos_oven_mitts_name: '隔热石棉烤手套',
+    rl_item_asbestos_oven_mitts_desc: '强化护甲与闪避，并令场景机关伤害减半。',
+    rl_item_parry_wok_lid_name: '弹反铁锅盖',
+    rl_item_parry_wok_lid_desc: '挥砍可弹反敌方飞行物并扩大射程，略微降低攻速。',
+    rl_item_pressure_relief_valve_name: '高压锅泄压阀',
+    rl_item_pressure_relief_valve_desc: '缩短技能冷却并减缓敌方弹幕，受击时释放击退气浪。',
+    rl_item_starlight_seasoning_rack_name: '星辉调味架',
+    rl_item_starlight_seasoning_rack_desc: '全面增幅输出与召唤威力并赋予低血斩杀，但降低闪避率。',
+    rl_wmod_spatula_heavy_parry_name: '重拍清弹',
+    rl_wmod_spatula_heavy_parry_desc:
+      '精铁大厨铲挥砍时可拍碎弧线范围内的敌方弹幕，并提升射程与护甲。',
+    rl_wmod_spatula_flame_stirfry_name: '烈焰翻炒',
+    rl_wmod_spatula_flame_stirfry_desc: '挥砍附带高温炙烤火焰，持续灼烧命中目标并提升伤害与攻速。',
+    rl_wmod_spatula_ricochet_pancake_name: '弹射煎饼',
+    rl_wmod_spatula_ricochet_pancake_desc:
+      '每第 3 次挥砍甩出高速弹射的焦香煎饼，并提升暴击率与射程。',
   },
   en: {
     app_subtitle: 'DUNGEON CHEF',
@@ -1865,6 +2005,105 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     a2hs_android_step3_title: 'Launch from Home Screen — fullscreen & offline ready!',
     a2hs_android_step3_desc:
       'Your save stays local and future updates will still be detected automatically.',
+    roguelite_mode_name: 'Hearth Trial',
+    roguelite_mode_desc:
+      'A standalone 24-wave roguelite survival & boss execution trial isolated from tavern management.',
+    roguelite_archetype_default_name: 'Apprentice Hearth Chef',
+    roguelite_archetype_default_desc:
+      'A balanced chef wielding the Forged Iron Spatula into the Hearth Trial.',
+    roguelite_rarity_common: 'Common',
+    roguelite_rarity_uncommon: 'Uncommon',
+    roguelite_rarity_rare: 'Rare',
+    roguelite_rarity_epic: 'Epic',
+    rl_wave_normal_label: 'Wave {stage}-{floor} · Survival Countdown',
+    rl_wave_boss_label: 'Wave {stage}-{floor} · Boss Execution',
+    rl_mod_chain_lightning_stove_name: 'Chain Lightning Stove',
+    rl_mod_chain_lightning_stove_desc:
+      'Automatically fires arcing lightning at nearby foes; higher tiers increase bounces and power.',
+    rl_mod_bouncing_rolling_pin_name: 'Bouncing Rolling Pin',
+    rl_mod_bouncing_rolling_pin_desc:
+      'Auto-launches heavy rolling pins that ricochet off arena walls; higher tiers add pins and damage.',
+    rl_mod_schnitzel_hammer_name: 'Schnitzel Smash Hammer',
+    rl_mod_schnitzel_hammer_desc:
+      'Periodically slams an area-of-effect shockwave hammer; higher tiers expand impact radius.',
+    rl_mod_orbiting_spatulas_name: 'Orbiting Spatulas',
+    rl_mod_orbiting_spatulas_desc:
+      'Summons spinning iron spatulas orbiting the chef; higher tiers add blades and orbit speed.',
+    rl_mod_chili_turret_goblin_name: 'Chili Turret Goblin',
+    rl_mod_chili_turret_goblin_desc:
+      'Deploys a stationary goblin helper turret that fires homing chili fireballs.',
+    rl_mod_soup_patrol_goblin_name: 'Soup Patrol Goblin',
+    rl_mod_soup_patrol_goblin_desc:
+      'Summons a patrolling goblin helper splashing scalding broth while slowly healing the chef.',
+    rl_item_cast_iron_skillet_name: 'Cast-Iron Searing Skillet',
+    rl_item_cast_iron_skillet_desc:
+      'Greatly boosts attack damage, but the heavy iron slightly reduces movement speed.',
+    rl_item_pepper_grinder_name: 'Black Pepper Speed Grinder',
+    rl_item_pepper_grinder_desc:
+      'Increases attack speed and critical chance at the cost of a small amount of max HP.',
+    rl_item_cleaver_whetstone_name: 'Mithril Whetstone',
+    rl_item_cleaver_whetstone_desc:
+      'Hones your blade edge to boost both critical chance and critical damage.',
+    rl_item_blazing_chili_oil_name: 'Blazing Chili Oil Jar',
+    rl_item_blazing_chili_oil_desc:
+      'Boosts damage and skill cooldown reduction while crits inflict burn, at the cost of armor.',
+    rl_item_sous_chef_whistle_name: 'Sous-Chef Whistle',
+    rl_item_sous_chef_whistle_desc:
+      'Empowers all auto modules and goblin summons while slightly lowering direct weapon damage.',
+    rl_item_thick_chef_apron_name: 'Reinforced Iron Apron',
+    rl_item_thick_chef_apron_desc:
+      'Grants hefty max HP and armor reduction, with a minor movement speed penalty.',
+    rl_item_simmering_bone_broth_name: 'Simmering Bone Broth',
+    rl_item_simmering_bone_broth_desc:
+      'Provides steady health regeneration per second and a modest max HP boost.',
+    rl_item_greased_kitchen_clogs_name: 'Greased Kitchen Clogs',
+    rl_item_greased_kitchen_clogs_desc:
+      'Enhances agility with extra movement speed and dodge chance, slightly reducing armor.',
+    rl_item_vampiric_truffle_sauce_name: 'Vampiric Truffle Sauce',
+    rl_item_vampiric_truffle_sauce_desc:
+      'Grants lifesteal and converts overhealing into a temporary shield, reducing passive regen.',
+    rl_item_emergency_souffle_name: 'Emergency Souffle',
+    rl_item_emergency_souffle_desc:
+      'Improves survivability and prevents the first fatal blow once per wave.',
+    rl_item_golden_tip_jar_name: 'Golden Tip Jar',
+    rl_item_golden_tip_jar_desc:
+      'Boosts luck and pickup radius, paying bonus interest gold after clearing a wave.',
+    rl_item_wholesale_voucher_name: 'Wholesale Market Voucher',
+    rl_item_wholesale_voucher_desc:
+      'Discounts all roguelite shop prices and grants a small luck bonus.',
+    rl_item_magnet_soup_ladle_name: 'Magnetic Soup Ladle',
+    rl_item_magnet_soup_ladle_desc:
+      'Greatly expands pickup radius for gold and XP while extending basic attack reach.',
+    rl_item_leftover_bounty_box_name: 'Leftover Bounty Box',
+    rl_item_leftover_bounty_box_desc:
+      'Increases luck and amplifies the leftover bounty pool payout at the cost of max HP.',
+    rl_item_vip_tasting_pass_name: 'VIP Tasting Pass',
+    rl_item_vip_tasting_pass_desc:
+      'Makes the first shop reroll free each wave and adds shop discount plus move speed.',
+    rl_item_honey_slow_glaze_name: 'Amber Slow Glaze',
+    rl_item_honey_slow_glaze_desc:
+      'Significantly slows incoming enemy projectiles and adds a bit of armor.',
+    rl_item_asbestos_oven_mitts_name: 'Insulated Oven Mitts',
+    rl_item_asbestos_oven_mitts_desc:
+      'Strengthens armor and dodge chance while halving arena trap damage.',
+    rl_item_parry_wok_lid_name: 'Deflecting Wok Lid',
+    rl_item_parry_wok_lid_desc:
+      'Allows slashes to reflect enemy projectiles and increases range, slightly lowering attack speed.',
+    rl_item_pressure_relief_valve_name: 'Pressure Relief Valve',
+    rl_item_pressure_relief_valve_desc:
+      'Reduces skill cooldowns, slows enemy bullets, and releases a knockback wave when hit.',
+    rl_item_starlight_seasoning_rack_name: 'Starlight Seasoning Rack',
+    rl_item_starlight_seasoning_rack_desc:
+      'Amplifies damage, crits, and summons with low-HP boss execution, but lowers dodge chance.',
+    rl_wmod_spatula_heavy_parry_name: 'Heavy Bullet-Clear Slam',
+    rl_wmod_spatula_heavy_parry_desc:
+      'Forged Iron Spatula slashes clear nearby enemy bullets in the arc and grant range plus armor.',
+    rl_wmod_spatula_flame_stirfry_name: 'Blazing Stir-Fry',
+    rl_wmod_spatula_flame_stirfry_desc:
+      'Slashes ignite struck enemies with scorching DoT while boosting damage and attack speed.',
+    rl_wmod_spatula_ricochet_pancake_name: 'Ricochet Pancake',
+    rl_wmod_spatula_ricochet_pancake_desc:
+      'Every 3rd slash launches a bouncing crispy pancake projectile and boosts crit chance and range.',
   },
 };
 

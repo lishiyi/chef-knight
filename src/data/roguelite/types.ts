@@ -1,0 +1,246 @@
+/**
+ * Core data types for the standalone Roguelite mode ("Hearth Trial" / 灶火试炼).
+ * Completely isolated from mainline tavern management and progression tables.
+ * Zero React dependencies.
+ */
+import type { BlessingId } from '../blessings';
+import type { BossId } from '../bosses';
+import type { TranslationKey } from '../i18n';
+import type { BiomeId, SignatureSkillId } from '../types';
+import type { WeaponId } from '../weapons';
+
+export type RogueliteRarity = 'common' | 'uncommon' | 'rare' | 'epic';
+
+export const ROGUELITE_RARITY_ORDER: readonly RogueliteRarity[] = [
+  'common',
+  'uncommon',
+  'rare',
+  'epic',
+] as const;
+
+export const ROGUELITE_RARITY_META: Readonly<
+  Record<
+    RogueliteRarity,
+    {
+      readonly tier: RogueliteModuleTier;
+      readonly labelKey: TranslationKey;
+      readonly color: string;
+    }
+  >
+> = {
+  common: { tier: 1, labelKey: 'roguelite_rarity_common', color: '#e2e8f0' },
+  uncommon: { tier: 2, labelKey: 'roguelite_rarity_uncommon', color: '#38bdf8' },
+  rare: { tier: 3, labelKey: 'roguelite_rarity_rare', color: '#c084fc' },
+  epic: { tier: 4, labelKey: 'roguelite_rarity_epic', color: '#fb923c' },
+};
+
+export type RogueliteModuleTier = 1 | 2 | 3 | 4;
+
+/**
+ * Additive stat delta vector used across level-ups, shop items, weapon mods,
+ * chef archetypes, auto-module passives, and hearth blessings.
+ *
+ * Convention:
+ * - Flat stats: `maxHp`, `hpRegenPerSec`, `armor`, `luck`
+ * - Fractional percentages (0.15 = +15%, -0.10 = -10%): all `*Pct` fields.
+ */
+export interface RogueliteStatDelta {
+  readonly maxHp?: number;
+  readonly hpRegenPerSec?: number;
+  readonly armor?: number;
+  readonly dodgePct?: number;
+  readonly damagePct?: number;
+  readonly attackSpeedPct?: number;
+  readonly critChancePct?: number;
+  readonly critDamagePct?: number;
+  readonly lifestealPct?: number;
+  readonly moveSpeedPct?: number;
+  readonly attackRangePct?: number;
+  readonly pickupRadiusPct?: number;
+  readonly luck?: number;
+  /** Positive = cooldown reduction (e.g. 0.12 = -12% CD). */
+  readonly skillCooldownPct?: number;
+  readonly summonPowerPct?: number;
+  /** Positive = cheaper shop prices (e.g. 0.10 = -10% cost). */
+  readonly shopDiscountPct?: number;
+  /** Negative = slower enemy projectiles (e.g. -0.15 = -15% bullet speed). */
+  readonly enemyBulletSpeedPct?: number;
+}
+
+export interface RogueliteWaveConfig {
+  /** Global wave index (1..24). */
+  readonly waveNumber: number;
+  /** Stage / biome order (1..8). */
+  readonly stageIndex: number;
+  /** Floor within the stage (1..3; floor 3 is always Boss Execution). */
+  readonly floorIndex: 1 | 2 | 3;
+  /** Canonical biome ID from src/data/stages.ts. */
+  readonly biomeId: BiomeId;
+  /** Localized wave label template key (accepts {stage} and {floor}). */
+  readonly labelKey: TranslationKey;
+  readonly isBossWave: boolean;
+  /** Canonical boss ID from src/data/bosses.ts (set on floor 3). */
+  readonly bossId?: BossId;
+  /** Countdown duration in seconds (30–55s normal, 75–90s boss). */
+  readonly durationSec: number;
+  readonly enemyHpMult: number;
+  readonly enemyDamageMult: number;
+  readonly trapDensityMult: number;
+  readonly bulletDensityMult: number;
+  readonly spawnIntervalMult: number;
+  readonly maxConcurrentEnemies: number;
+  /** Base gold reward granted upon surviving/clearing the wave. */
+  readonly clearBountyGold: number;
+  /** Extra gold bounty awarded when slaying the Boss before the timer expires. */
+  readonly bossKillBonusGold: number;
+  /** True on waves 2-3 (wave 6) and 5-3 (wave 15) to award a weapon mod choice. */
+  readonly grantsWeaponMod: boolean;
+  /** True on every stage's floor 3 to award a Hearth Blessing choice. */
+  readonly grantsHearthBlessing: boolean;
+}
+
+export type RogueliteShopItemCategory = 'offense' | 'survival' | 'economy' | 'counter';
+
+export type RogueliteSpecialEffectId =
+  | 'burn_on_crit'
+  | 'overheal_shield'
+  | 'fatal_revive_once'
+  | 'wave_clear_interest'
+  | 'bounty_pool_boost'
+  | 'free_first_reroll'
+  | 'bullet_slow_aura'
+  | 'trap_damage_halved'
+  | 'reflect_projectile_on_slash'
+  | 'shockwave_on_hit'
+  | 'boss_execute_threshold';
+
+export interface RogueliteShopItemDef {
+  readonly id: string;
+  readonly nameKey: TranslationKey;
+  readonly descKey: TranslationKey;
+  readonly category: RogueliteShopItemCategory;
+  readonly rarity: RogueliteRarity;
+  readonly icon: string;
+  readonly basePrice: number;
+  readonly maxStacks: number;
+  readonly statDelta: RogueliteStatDelta;
+  readonly specialEffectId?: RogueliteSpecialEffectId;
+}
+
+export type RogueliteAutoModuleId =
+  | 'mod_chain_lightning_stove'
+  | 'mod_bouncing_rolling_pin'
+  | 'mod_schnitzel_hammer'
+  | 'mod_orbiting_spatulas'
+  | 'mod_chili_turret_goblin'
+  | 'mod_soup_patrol_goblin';
+
+export type RogueliteModuleKind = 'signature_auto' | 'goblin_summon';
+
+export interface RogueliteAutoModuleTierSpec {
+  readonly tier: RogueliteModuleTier;
+  readonly rarity: RogueliteRarity;
+  readonly basePrice: number;
+  readonly damageMult: number;
+  readonly cooldownSec: number;
+  readonly projectileOrUnitCount: number;
+  readonly rangePx: number;
+  readonly statDelta?: RogueliteStatDelta;
+}
+
+export interface RogueliteAutoModuleDef {
+  readonly id: RogueliteAutoModuleId;
+  readonly nameKey: TranslationKey;
+  readonly descKey: TranslationKey;
+  readonly kind: RogueliteModuleKind;
+  readonly icon: string;
+  readonly linkedSignatureSkillId?: SignatureSkillId;
+  readonly tiers: Readonly<Record<RogueliteModuleTier, RogueliteAutoModuleTierSpec>>;
+}
+
+export type WeaponModSpecialEffectId =
+  | 'spatula_clear_bullets'
+  | 'spatula_flame_dot'
+  | 'spatula_bouncing_pancake';
+
+export interface WeaponModDef {
+  readonly id: string;
+  readonly weaponId: WeaponId;
+  readonly nameKey: TranslationKey;
+  readonly descKey: TranslationKey;
+  readonly icon: string;
+  readonly statDelta: RogueliteStatDelta;
+  readonly specialEffectId: WeaponModSpecialEffectId;
+}
+
+export type ChefArchetypeId = 'default_chef';
+
+export interface ChefArchetypeDef {
+  readonly id: ChefArchetypeId;
+  readonly nameKey: TranslationKey;
+  readonly descKey: TranslationKey;
+  readonly icon: string;
+  readonly startingWeaponId: WeaponId;
+  readonly startingStatDelta: RogueliteStatDelta;
+}
+
+export interface RogueliteShopOffer {
+  readonly slotIndex: number;
+  readonly offerType: 'item' | 'module';
+  readonly refId: string;
+  readonly rarity: RogueliteRarity;
+  readonly tier?: RogueliteModuleTier;
+  readonly price: number;
+  readonly locked: boolean;
+  readonly purchased: boolean;
+}
+
+export interface RogueliteEquippedModule {
+  readonly instanceId: string;
+  readonly moduleId: RogueliteAutoModuleId;
+  readonly tier: RogueliteModuleTier;
+}
+
+export interface RogueliteHearthBlessingEntry {
+  readonly blessingId: BlessingId;
+  readonly rarity: RogueliteRarity;
+  readonly statDelta: RogueliteStatDelta;
+}
+
+export type RogueliteRunPhase = 'combat' | 'shop' | 'victory' | 'defeat';
+
+export interface RogueliteRunState {
+  readonly runId: string;
+  readonly version: number;
+  readonly startedAtIso: string;
+  readonly updatedAtIso: string;
+  readonly archetypeId: ChefArchetypeId;
+  readonly weaponId: WeaponId;
+  readonly currentWave: number;
+  readonly phase: RogueliteRunPhase;
+  readonly level: number;
+  readonly xp: number;
+  readonly gold: number;
+  /** Uncollected wave coins stored as bonus bounty pool for subsequent wave clears. */
+  readonly leftoverBountyPool: number;
+  readonly currentHp: number;
+  readonly rerollCountThisShop: number;
+  readonly levelUpStatDeltas: readonly RogueliteStatDelta[];
+  readonly ownedItems: Readonly<Record<string, number>>;
+  readonly equippedModules: readonly RogueliteEquippedModule[];
+  readonly weaponModIds: readonly string[];
+  readonly hearthBlessings: readonly RogueliteHearthBlessingEntry[];
+  readonly shopOffers: readonly RogueliteShopOffer[];
+  readonly totalKills: number;
+  readonly bossesSlain: number;
+  readonly score: number;
+}
+
+export interface RogueliteMetaState {
+  readonly version: number;
+  readonly updatedAtIso: string;
+  readonly bestScore: number;
+  readonly highestWave: number;
+  readonly totalClears: number;
+  readonly totalRuns: number;
+}
