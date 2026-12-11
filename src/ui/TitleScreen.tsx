@@ -1,6 +1,7 @@
 import { memo, useRef } from 'react';
 import { ART_ASSETS, t } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
+import { HearthFlameIcon } from '@/ui/components/HandDrawnIcons';
 import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 
 interface TitleScreenProps {
@@ -13,6 +14,8 @@ interface TitleScreenProps {
   readonly onOpenInstallGuide?: () => void;
   readonly onDismissInstallPrompt?: () => void;
   readonly onEnterKitchen: () => void;
+  readonly onOpenRogueliteStart?: () => void;
+  readonly onResumeRoguelite?: () => void;
   readonly onReplayIntro: () => void;
   readonly onOpenSettings: () => void;
   readonly onResetSave: () => void;
@@ -29,6 +32,8 @@ export const TitleScreen = memo(function TitleScreen({
   onOpenInstallGuide,
   onDismissInstallPrompt,
   onEnterKitchen,
+  onOpenRogueliteStart,
+  onResumeRoguelite,
   onReplayIntro,
   onOpenSettings,
   onResetSave,
@@ -36,6 +41,7 @@ export const TitleScreen = memo(function TitleScreen({
   const containerRef = useRef<HTMLDivElement>(null);
   const { counts } = snapshot.diagnostics.dataValidation;
   const hasProgress = snapshot.hasExistingSaveProgress;
+  const hasRogueliteSave = snapshot.rogueliteCold.hasResumableRun;
   const locale = snapshot.locale;
 
   useGamepadNavigation({
@@ -232,6 +238,46 @@ export const TitleScreen = memo(function TitleScreen({
             >
               {hasProgress ? t(locale, 'title_continue') : t(locale, 'title_enter')}
             </button>
+            {hasRogueliteSave && onResumeRoguelite && onOpenRogueliteStart ? (
+              <>
+                <button
+                  type="button"
+                  data-testid="title-roguelite-resume-btn"
+                  onClick={onResumeRoguelite}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border-2 border-[#3b1506] bg-gradient-to-b from-[#f97316] via-[#ea580c] to-[#c2410c] font-black tracking-wide text-amber-50 shadow-[0_3px_0_#3b1506] transition hover:brightness-110 active:translate-y-0.5 ${
+                    isCompactLandscape ? 'px-3.5 py-1.5 text-xs' : 'px-4.5 py-2.5 text-sm'
+                  }`}
+                >
+                  <HearthFlameIcon className="h-4 w-4 shrink-0" />
+                  <span>{t(locale, 'rl_entry_resume_btn')}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="title-roguelite-btn"
+                  onClick={onOpenRogueliteStart}
+                  className={`ck-wood-btn inline-flex items-center gap-1 rounded-xl font-bold ${
+                    isCompactLandscape ? 'px-3 py-1.5 text-xs' : 'px-3.5 py-2.5 text-xs'
+                  }`}
+                >
+                  <HearthFlameIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>{t(locale, 'rl_entry_new_btn')}</span>
+                </button>
+              </>
+            ) : (
+              onOpenRogueliteStart && (
+                <button
+                  type="button"
+                  data-testid="title-roguelite-btn"
+                  onClick={onOpenRogueliteStart}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border-2 border-[#3b1506] bg-gradient-to-b from-[#f97316] via-[#ea580c] to-[#c2410c] font-black tracking-wide text-amber-50 shadow-[0_3px_0_#3b1506] transition hover:brightness-110 active:translate-y-0.5 ${
+                    isCompactLandscape ? 'px-4 py-1.5 text-xs' : 'px-5 py-2.5 text-sm'
+                  }`}
+                >
+                  <HearthFlameIcon className="h-4 w-4 shrink-0" />
+                  <span>{t(locale, 'rl_entry_btn')}</span>
+                </button>
+              )
+            )}
             <button
               type="button"
               data-testid="title-settings-btn"

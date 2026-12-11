@@ -82,6 +82,7 @@ const selectTouchJoystickState = (s: ReadonlyGameSnapshot) => ({
   gamepadConnected: s.gamepadConnected,
   scene: s.scene,
   activeModal: s.activeModal,
+  roguelitePhase: s.rogueliteCold.phase,
   hasInteractable: s.nearbyInteractable !== null,
   interactableKind: s.nearbyInteractable?.kind ?? null,
   rushActive: s.cooking.harvestRushRemainingSec > 0,
@@ -141,6 +142,8 @@ const TitleScreenSlot = memo(function TitleScreenSlot({
   onOpenInstallGuide,
   onDismissInstallPrompt,
   onEnterKitchen,
+  onOpenRogueliteStart,
+  onResumeRoguelite,
   onReplayIntro,
   onOpenSettings,
   onResetSave,
@@ -154,6 +157,8 @@ const TitleScreenSlot = memo(function TitleScreenSlot({
   readonly onOpenInstallGuide: () => void;
   readonly onDismissInstallPrompt: () => void;
   readonly onEnterKitchen: () => void;
+  readonly onOpenRogueliteStart: () => void;
+  readonly onResumeRoguelite: () => void;
   readonly onReplayIntro: () => void;
   readonly onOpenSettings: () => void;
   readonly onResetSave: () => void;
@@ -171,6 +176,8 @@ const TitleScreenSlot = memo(function TitleScreenSlot({
         onOpenInstallGuide={onOpenInstallGuide}
         onDismissInstallPrompt={onDismissInstallPrompt}
         onEnterKitchen={onEnterKitchen}
+        onOpenRogueliteStart={onOpenRogueliteStart}
+        onResumeRoguelite={onResumeRoguelite}
         onReplayIntro={onReplayIntro}
         onOpenSettings={onOpenSettings}
         onResetSave={onResetSave}
@@ -265,7 +272,11 @@ const TouchJoystickBridge = memo(function TouchJoystickBridge({
       enabled={enabled}
       gamepadConnected={state.gamepadConnected}
       scene={state.scene}
-      modalOpen={state.activeModal !== 'none' || installGuideOpen}
+      modalOpen={
+        state.activeModal !== 'none' ||
+        installGuideOpen ||
+        (state.scene === 'roguelite' && state.roguelitePhase !== 'combat')
+      }
       hasInteractable={state.hasInteractable}
       interactableKind={state.interactableKind}
       rushActive={state.rushActive}
@@ -299,6 +310,7 @@ function AppRuntime({ engine }: { readonly engine: GameEngine }) {
   const [debugOpen, setDebugOpen] = useState(false);
   const [portraitDismissed, setPortraitDismissed] = useState(false);
   const [installGuideOpen, setInstallGuideOpen] = useState(false);
+  const [rogueliteReturnTarget, setRogueliteReturnTarget] = useState<'title' | 'kitchen'>('title');
   const touchDefaultsApplied = useRef(false);
 
   const logicalViewport = useMemo(
@@ -408,7 +420,7 @@ function AppRuntime({ engine }: { readonly engine: GameEngine }) {
   // Screen Wake Lock during active touch gameplay so the screen never dims mid-dungeon
   useEffect(() => {
     if (!viewport.isTouchDevice) return;
-    const isPlaying = scene === 'kitchen' || scene === 'dungeon';
+    const isPlaying = scene === 'kitchen' || scene === 'dungeon' || scene === 'roguelite';
     if (!isPlaying) return;
 
     const nav = navigator as Navigator & {
@@ -499,9 +511,11 @@ function AppRuntime({ engine }: { readonly engine: GameEngine }) {
         }
         if (snap.activeModal !== 'none') {
           engine.openModal('none');
+        } else if (snap.scene === 'roguelite' && snap.rogueliteCold.phase !== 'combat') {
+          return;
         } else if (snap.diagnostics.paused) {
           engine.resumeFromPause();
-        } else if (snap.scene === 'dungeon') {
+        } else if (snap.scene === 'dungeon' || snap.scene === 'roguelite') {
           engine.setPaused(true);
         }
       } else if (event.code === 'KeyR' && !event.repeat && !installGuideOpen) {
@@ -572,6 +586,29 @@ function AppRuntime({ engine }: { readonly engine: GameEngine }) {
   const handleToggleDebug = useCallback(() => setDebugOpen((prev) => !prev), []);
   const handleCloseDebug = useCallback(() => setDebugOpen(false), []);
   const handleEnterKitchen = useCallback(() => engine.startAdventureFromTitle(), [engine]);
+  const handleOpenRogueliteFromTitle = useCallback(() => {
+    setRogueliteReturnTarget('title');
+    engine.openModal('roguelite_start');
+  }, [engine]);
+  const handleResumeRogueliteFromTitle = useCallback(() => {
+    setRogueliteReturnTarget('title');
+    engine.resumeRogueliteRun();
+  }, [engine]);
+  const handleOpenRogueliteFromBiomes = useCallback(() => {
+    setRogueliteReturnTarget('kitchen');
+    engine.openModal('roguelite_start');
+  }, [engine]);
+  const handleResumeRogueliteFromBiomes = useCallback(() => {
+    setRogueliteReturnTarget('kitchen');
+    engine.resumeRogueliteRun();
+  }, [engine]);
+  const handleExitRoguelite = useCallback(() => {
+    if (rogueliteReturnTarget === 'kitchen') {
+      engine.exitRogueliteToKitchen();
+    } else {
+      engine.exitRogueliteToTitle();
+    }
+  }, [engine, rogueliteReturnTarget]);
   const handleReplayIntro = useCallback(() => {
     engine.goToScene('kitchen');
     engine.openModal('intro');
@@ -642,6 +679,7 @@ function AppRuntime({ engine }: { readonly engine: GameEngine }) {
         onSelectBiomeFromCritic={handleSelectBiomeFromCritic}
         onPauseDungeon={handlePauseDungeon}
         onResumePause={handleResumePause}
+        onExitRoguelite={handleExitRoguelite}
         onToggleFullscreen={viewport.toggleFullscreen}
         onInteract={handleTouchInteract}
         onSetControlMode={handleSetControlMode}
@@ -662,6 +700,8 @@ function AppRuntime({ engine }: { readonly engine: GameEngine }) {
           onOpenInstallGuide={handleOpenInstallGuide}
           onDismissInstallPrompt={pwaInstall.dismiss}
           onEnterKitchen={handleEnterKitchen}
+          onOpenRogueliteStart={handleOpenRogueliteFromTitle}
+          onResumeRoguelite={handleResumeRogueliteFromTitle}
           onReplayIntro={handleReplayIntro}
           onOpenSettings={handleOpenSettings}
           onResetSave={handleResetSave}
@@ -677,6 +717,7 @@ function AppRuntime({ engine }: { readonly engine: GameEngine }) {
       )}
 
       {scene !== 'result' &&
+        scene !== 'roguelite' &&
         !(
           (scene === 'kitchen' || scene === 'dungeon') &&
           (viewport.isTouchDevice || viewport.isCompactLandscape)
@@ -694,6 +735,10 @@ function AppRuntime({ engine }: { readonly engine: GameEngine }) {
         appUpdate={appUpdate}
         pwaInstall={pwaInstall}
         installGuideOpen={installGuideOpen}
+        rogueliteReturnTarget={rogueliteReturnTarget}
+        onOpenRogueliteFromBiomes={handleOpenRogueliteFromBiomes}
+        onResumeRogueliteFromBiomes={handleResumeRogueliteFromBiomes}
+        onExitRoguelite={handleExitRoguelite}
         onCloseInstallGuide={handleCloseInstallGuide}
         onNativeInstall={handleNativeInstall}
         onHostReunionFeast={handleHostReunionFeast}

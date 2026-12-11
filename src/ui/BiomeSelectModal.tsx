@@ -40,6 +40,8 @@ interface BiomeSelectModalProps {
   readonly onEquipWeapon: (weaponId: WeaponId) => void;
   readonly onMarkFeaturedWeaponPrompted: () => void;
   readonly onDisableFeaturedWeaponPrompt: () => void;
+  readonly onOpenRogueliteStart?: () => void;
+  readonly onResumeRoguelite?: () => void;
   readonly onClose: () => void;
 }
 
@@ -79,6 +81,8 @@ export function BiomeSelectModal({
   onEquipWeapon,
   onMarkFeaturedWeaponPrompted,
   onDisableFeaturedWeaponPrompt,
+  onOpenRogueliteStart,
+  onResumeRoguelite,
   onClose,
 }: BiomeSelectModalProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -290,6 +294,62 @@ export function BiomeSelectModal({
           data-testid="biome-select-scroll"
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 sm:p-3.5 [@media(max-height:480px)]:p-2"
         >
+          {onOpenRogueliteStart && (
+            <div
+              data-testid="biome-roguelite-card"
+              className="mb-2.5 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border-2 border-[#c2410c] bg-gradient-to-r from-[#3a180a] via-[#4c1d0d] to-[#2d1309] px-3.5 py-2.5 text-amber-50 shadow-[0_4px_14px_rgba(124,45,18,0.35)] sm:mb-3 [@media(max-height:480px)]:mb-2 [@media(max-height:480px)]:py-2"
+            >
+              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-amber-400/75 bg-[#230e06] shadow-inner [@media(max-height:480px)]:h-8 [@media(max-height:480px)]:w-8">
+                  <HearthFlameIcon className="h-6 w-6 [@media(max-height:480px)]:h-4.5 [@media(max-height:480px)]:w-4.5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="truncate text-sm font-black text-amber-200 sm:text-base">
+                      {t(locale, 'rl_biome_card_title')}
+                    </span>
+                    {snapshot.rogueliteCold.meta.highestWave > 0 && (
+                      <span className="rounded-full border border-amber-300/50 bg-amber-950/80 px-2 py-0.5 font-mono text-[10px] font-black text-amber-200">
+                        {t(locale, 'rl_biome_card_best_record', {
+                          wave: snapshot.rogueliteCold.meta.highestWave,
+                          score: snapshot.rogueliteCold.meta.bestScore,
+                        })}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 text-[11px] font-bold text-orange-200/95">
+                    {t(locale, 'rl_biome_card_isolation_note')}
+                  </p>
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {snapshot.rogueliteCold.hasResumableRun && onResumeRoguelite && (
+                  <button
+                    type="button"
+                    data-testid="biome-roguelite-resume-btn"
+                    onClick={onResumeRoguelite}
+                    className="ck-gold-btn inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-black"
+                  >
+                    <HearthFlameIcon className="h-3.5 w-3.5 shrink-0" />
+                    <span>{t(locale, 'rl_entry_resume_btn')}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  data-testid="biome-roguelite-enter-btn"
+                  onClick={onOpenRogueliteStart}
+                  className="inline-flex items-center gap-1 rounded-xl border-2 border-[#3b1506] bg-gradient-to-b from-[#f97316] via-[#ea580c] to-[#c2410c] px-3.5 py-1.5 text-xs font-black text-amber-50 shadow-[0_2px_0_#3b1506] transition hover:brightness-110 active:translate-y-0.5"
+                >
+                  <CrossedBladesIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {snapshot.rogueliteCold.hasResumableRun
+                      ? t(locale, 'rl_entry_new_btn')
+                      : t(locale, 'rl_biome_card_enter_btn')}
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 [@media(max-height:480px)]:gap-2">
             {BIOMES.map((biome) => {
               const isUnlocked = snapshot.unlockedBiomes.includes(biome.id);

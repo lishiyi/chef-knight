@@ -17,6 +17,7 @@ import { DungeonHUD } from './hud/DungeonHUD';
 import { KitchenHUD } from './hud/KitchenHUD';
 import { PauseOverlay } from './hud/PauseOverlay';
 import { UtilityControls } from './hud/UtilityControls';
+import { RogueliteHUD } from './roguelite/RogueliteHUD';
 
 export interface HUDProps {
   readonly engine: GameEngine;
@@ -40,6 +41,7 @@ export interface HUDProps {
   readonly onSelectBiomeFromCritic?: (biomeId: BiomeId) => void;
   readonly onPauseDungeon: () => void;
   readonly onResumePause: () => void;
+  readonly onExitRoguelite?: () => void;
   readonly onToggleFullscreen?: () => void;
   readonly onInteract?: () => void;
   readonly onSetControlMode: (mode: ControlMode) => void;
@@ -76,7 +78,9 @@ const selectToastState = (s: ReadonlyGameSnapshot) => ({
 });
 
 const selectPauseState = (s: ReadonlyGameSnapshot) => ({
-  open: s.scene === 'dungeon' && s.diagnostics.paused,
+  open:
+    (s.scene === 'dungeon' || (s.scene === 'roguelite' && s.rogueliteCold.phase === 'combat')) &&
+    s.diagnostics.paused,
   locale: s.locale,
 });
 
@@ -211,6 +215,7 @@ export const HUD = memo(function HUD({
   onSelectBiomeFromCritic,
   onPauseDungeon,
   onResumePause,
+  onExitRoguelite,
   onToggleFullscreen,
   onInteract,
   onSetControlMode,
@@ -266,7 +271,17 @@ export const HUD = memo(function HUD({
 
   return (
     <>
-      {isKitchenOrResult ? (
+      {scene === 'roguelite' ? (
+        <RogueliteHUD
+          engine={engine}
+          isTouchDevice={isTouchDevice}
+          isCompactLandscape={isCompactLandscape}
+          utilityControls={utilityControls}
+          onPause={onPauseDungeon}
+          onSetAutoAttack={onSetAutoAttack}
+          onExitRoguelite={onExitRoguelite ?? (() => engine.exitRogueliteToTitle())}
+        />
+      ) : isKitchenOrResult ? (
         <KitchenHUD
           engine={engine}
           debugOpen={debugOpen}

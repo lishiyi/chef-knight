@@ -147,8 +147,9 @@ export const TouchJoystick = memo(function TouchJoystick({
   const aimCenterRef = useRef<{ x: number; y: number } | null>(null);
   const attackPointerId = useRef<number | null>(null);
 
+  const isCombatScene = scene === 'dungeon' || scene === 'roguelite';
   const active =
-    enabled && !gamepadConnected && !modalOpen && (scene === 'kitchen' || scene === 'dungeon');
+    enabled && !gamepadConnected && !modalOpen && (scene === 'kitchen' || isCombatScene);
 
   const refreshCachedZoneMetrics = useCallback(() => {
     const zoneEl = moveZoneRef.current;
@@ -273,7 +274,7 @@ export const TouchJoystick = memo(function TouchJoystick({
     onAimClear();
   };
 
-  const showManualSlash = scene === 'dungeon' && !autoAttack;
+  const showManualSlash = isCombatScene && !autoAttack;
 
   return (
     <>
@@ -349,8 +350,8 @@ export const TouchJoystick = memo(function TouchJoystick({
         )}
       </div>
 
-      {/* Dungeon opposite-half Drag-to-Aim zone for precision twin-stick aiming */}
-      {scene === 'dungeon' && (
+      {/* Combat opposite-half Drag-to-Aim zone for precision twin-stick aiming */}
+      {isCombatScene && (
         <div
           ref={aimZoneRef}
           data-testid="touch-aim-zone"

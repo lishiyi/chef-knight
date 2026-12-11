@@ -54,6 +54,31 @@ const WeaponUnlockModal = lazy(() =>
     default: m.WeaponUnlockModal,
   })),
 );
+const RogueliteStartModal = lazy(() =>
+  import('@/ui/roguelite/RogueliteStartModal').then((m) => ({
+    default: m.RogueliteStartModal,
+  })),
+);
+const RogueliteLevelUpModal = lazy(() =>
+  import('@/ui/roguelite/RogueliteLevelUpModal').then((m) => ({
+    default: m.RogueliteLevelUpModal,
+  })),
+);
+const RogueliteWeaponModModal = lazy(() =>
+  import('@/ui/roguelite/RogueliteWeaponModModal').then((m) => ({
+    default: m.RogueliteWeaponModModal,
+  })),
+);
+const RogueliteShopModal = lazy(() =>
+  import('@/ui/roguelite/RogueliteShopModal').then((m) => ({
+    default: m.RogueliteShopModal,
+  })),
+);
+const RogueliteResultModal = lazy(() =>
+  import('@/ui/roguelite/RogueliteResultModal').then((m) => ({
+    default: m.RogueliteResultModal,
+  })),
+);
 
 export interface ModalHostProps {
   readonly engine: GameEngine;
@@ -61,6 +86,10 @@ export interface ModalHostProps {
   readonly appUpdate: AppUpdateState;
   readonly pwaInstall: PwaInstallState;
   readonly installGuideOpen: boolean;
+  readonly rogueliteReturnTarget: 'title' | 'kitchen';
+  readonly onOpenRogueliteFromBiomes: () => void;
+  readonly onResumeRogueliteFromBiomes: () => void;
+  readonly onExitRoguelite: () => void;
   readonly onCloseInstallGuide: () => void;
   readonly onNativeInstall: () => void;
   readonly onHostReunionFeast: () => void;
@@ -70,18 +99,28 @@ export interface ModalHostProps {
 const selectModalHostShell = (cold: ColdGameSnapshot) => ({
   activeModal: cold.activeModal,
   locale: cold.locale,
+  scene: cold.scene,
+  roguelitePhase: cold.rogueliteCold.phase,
 });
 
 const ActiveModalContent = memo(function ActiveModalContent({
   engine,
   viewport,
   appUpdate,
+  rogueliteReturnTarget,
+  onOpenRogueliteFromBiomes,
+  onResumeRogueliteFromBiomes,
+  onExitRoguelite,
   onHostReunionFeast,
   onResetSave,
 }: {
   readonly engine: GameEngine;
   readonly viewport: DeviceViewportState;
   readonly appUpdate: AppUpdateState;
+  readonly rogueliteReturnTarget: 'title' | 'kitchen';
+  readonly onOpenRogueliteFromBiomes: () => void;
+  readonly onResumeRogueliteFromBiomes: () => void;
+  readonly onExitRoguelite: () => void;
   readonly onHostReunionFeast: () => void;
   readonly onResetSave: () => void;
 }) {
@@ -159,7 +198,71 @@ const ActiveModalContent = memo(function ActiveModalContent({
     void appUpdate.applyUpdate(() => engine.flushSaveNow());
   }, [appUpdate, engine]);
 
+  // Roguelite ("Hearth Trial") callbacks
+  const handleStartRogueliteRun = useCallback(
+    (weaponId: WeaponId) => {
+      engine.startRogueliteRun(weaponId);
+    },
+    [engine],
+  );
+  const handleResumeRogueliteRun = useCallback(() => {
+    engine.resumeRogueliteRun();
+  }, [engine]);
+  const handleSelectRogueliteLevelUp = useCallback(
+    (choiceId: string) => {
+      engine.selectRogueliteLevelUp(choiceId);
+    },
+    [engine],
+  );
+  const handleSelectRogueliteBlessing = useCallback(
+    (blessingId: BlessingId) => {
+      engine.selectRogueliteBlessing(blessingId);
+    },
+    [engine],
+  );
+  const handleSelectRogueliteWeaponMod = useCallback(
+    (modId: string) => {
+      engine.selectRogueliteWeaponMod(modId);
+    },
+    [engine],
+  );
+  const handleBuyRogueliteOffer = useCallback(
+    (slotIndex: number) => {
+      engine.buyRogueliteShopOffer(slotIndex);
+    },
+    [engine],
+  );
+  const handleRerollRogueliteShop = useCallback(() => {
+    engine.rerollRogueliteShop();
+  }, [engine]);
+  const handleToggleRogueliteShopLock = useCallback(
+    (slotIndex: number) => {
+      engine.toggleRogueliteShopLock(slotIndex);
+    },
+    [engine],
+  );
+  const handleMergeRogueliteModules = useCallback(
+    (indexA: number, indexB: number) => {
+      engine.mergeRogueliteModules(indexA, indexB);
+    },
+    [engine],
+  );
+  const handleSellRogueliteModule = useCallback(
+    (moduleIndex: number) => {
+      engine.sellRogueliteModule(moduleIndex);
+    },
+    [engine],
+  );
+  const handleStartNextRogueliteWave = useCallback(() => {
+    engine.startNextRogueliteWave();
+  }, [engine]);
+  const handlePlayAgainRoguelite = useCallback(() => {
+    engine.startRogueliteRun(snapshot.rogueliteCold.weaponId);
+  }, [engine, snapshot.rogueliteCold.weaponId]);
+
   const activeModal = snapshot.activeModal;
+  const isRogueliteScene = snapshot.scene === 'roguelite';
+  const rl = snapshot.rogueliteCold;
 
   return (
     <>
@@ -201,6 +304,18 @@ const ActiveModalContent = memo(function ActiveModalContent({
           onEquipWeapon={handleEquipWeapon}
           onMarkFeaturedWeaponPrompted={handleMarkFeaturedWeaponPrompted}
           onDisableFeaturedWeaponPrompt={handleDisableFeaturedWeaponPrompt}
+          onOpenRogueliteStart={onOpenRogueliteFromBiomes}
+          onResumeRoguelite={onResumeRogueliteFromBiomes}
+          onClose={handleCloseModal}
+        />
+      )}
+      {activeModal === 'roguelite_start' && (
+        <RogueliteStartModal
+          open
+          snapshot={snapshot}
+          compact={viewport.isCompactLandscape}
+          onStartRun={handleStartRogueliteRun}
+          onResumeRun={handleResumeRogueliteRun}
           onClose={handleCloseModal}
         />
       )}
@@ -263,6 +378,74 @@ const ActiveModalContent = memo(function ActiveModalContent({
       {activeModal === 'ending' && (
         <EndingModal open locale={snapshot.locale} onContinueEndless={handleContinueEndless} />
       )}
+
+      {/* Roguelite phase-driven decision, shop, and result modals */}
+      {isRogueliteScene && activeModal === 'none' && rl.phase === 'level_up' && (
+        <RogueliteLevelUpModal
+          open
+          snapshot={snapshot}
+          compact={viewport.isCompactLandscape}
+          isTouchDevice={viewport.isTouchDevice}
+          onSelectChoice={handleSelectRogueliteLevelUp}
+        />
+      )}
+      {isRogueliteScene && activeModal === 'none' && rl.phase === 'blessing_pick' && (
+        <BlessingModal
+          open
+          snapshot={snapshot}
+          compact={viewport.isCompactLandscape}
+          isTouchDevice={viewport.isTouchDevice}
+          onSelectBlessing={handleSelectRogueliteBlessing}
+          rogueliteOverride={{
+            choices: rl.pendingBlessingChoices.map((c) => ({
+              id: c.blessingId,
+              rarity: c.rarity,
+            })),
+            activeBlessings: rl.hearthBlessings.map((b) => ({
+              id: b.blessingId,
+              rarity: b.rarity,
+            })),
+            biomeId: rl.biomeId,
+            badgeText: t(snapshot.locale, 'rl_blessing_wave_badge', {
+              stage: rl.stageIndex,
+              floor: rl.floorIndex,
+            }),
+          }}
+        />
+      )}
+      {isRogueliteScene && activeModal === 'none' && rl.phase === 'weapon_mod_pick' && (
+        <RogueliteWeaponModModal
+          open
+          snapshot={snapshot}
+          compact={viewport.isCompactLandscape}
+          isTouchDevice={viewport.isTouchDevice}
+          onSelectWeaponMod={handleSelectRogueliteWeaponMod}
+        />
+      )}
+      {isRogueliteScene && activeModal === 'none' && rl.phase === 'shop' && (
+        <RogueliteShopModal
+          open
+          snapshot={snapshot}
+          compact={viewport.isCompactLandscape}
+          onBuyOffer={handleBuyRogueliteOffer}
+          onReroll={handleRerollRogueliteShop}
+          onToggleLock={handleToggleRogueliteShopLock}
+          onMergeModules={handleMergeRogueliteModules}
+          onSellModule={handleSellRogueliteModule}
+          onStartNextWave={handleStartNextRogueliteWave}
+        />
+      )}
+      {isRogueliteScene &&
+        activeModal === 'none' &&
+        (rl.phase === 'victory' || rl.phase === 'defeat') && (
+          <RogueliteResultModal
+            open
+            snapshot={snapshot}
+            returnTarget={rogueliteReturnTarget}
+            onPlayAgain={handlePlayAgainRoguelite}
+            onExit={onExitRoguelite}
+          />
+        )}
     </>
   );
 });
@@ -287,8 +470,8 @@ function ModalLoadingFallback({ locale }: { readonly locale: Locale }) {
 
 /**
  * Central host for all non-first-paint modals.
- * Subscribes only to the cold `activeModal` / `locale` slice while closed so 20Hz dungeon
- * ticks never trigger ModalHost re-renders.
+ * Subscribes only to the cold `activeModal` / `locale` / `scene` / `roguelitePhase` slice while
+ * closed so 20Hz dungeon or roguelite combat ticks never trigger ModalHost re-renders.
  */
 export const ModalHost = memo(function ModalHost({
   engine,
@@ -296,24 +479,36 @@ export const ModalHost = memo(function ModalHost({
   appUpdate,
   pwaInstall,
   installGuideOpen,
+  rogueliteReturnTarget,
+  onOpenRogueliteFromBiomes,
+  onResumeRogueliteFromBiomes,
+  onExitRoguelite,
   onCloseInstallGuide,
   onNativeInstall,
   onHostReunionFeast,
   onResetSave,
 }: ModalHostProps) {
-  const { activeModal, locale } = useEngineColdShallowSlice(engine, selectModalHostShell);
+  const { activeModal, locale, scene, roguelitePhase } = useEngineColdShallowSlice(
+    engine,
+    selectModalHostShell,
+  );
+  const hasRoguelitePhaseModal = scene === 'roguelite' && roguelitePhase !== 'combat';
 
-  if (activeModal === 'none' && !installGuideOpen) {
+  if (activeModal === 'none' && !hasRoguelitePhaseModal && !installGuideOpen) {
     return null;
   }
 
   return (
     <Suspense fallback={<ModalLoadingFallback locale={locale} />}>
-      {activeModal !== 'none' && (
+      {(activeModal !== 'none' || hasRoguelitePhaseModal) && (
         <ActiveModalContent
           engine={engine}
           viewport={viewport}
           appUpdate={appUpdate}
+          rogueliteReturnTarget={rogueliteReturnTarget}
+          onOpenRogueliteFromBiomes={onOpenRogueliteFromBiomes}
+          onResumeRogueliteFromBiomes={onResumeRogueliteFromBiomes}
+          onExitRoguelite={onExitRoguelite}
           onHostReunionFeast={onHostReunionFeast}
           onResetSave={onResetSave}
         />

@@ -43,7 +43,8 @@ export type ActiveModalKind =
   | 'weapon_unlock'
   | 'settings'
   | 'blessing'
-  | 'ending';
+  | 'ending'
+  | 'roguelite_start';
 
 export interface ActiveBossSnapshot {
   readonly nameZh: string;

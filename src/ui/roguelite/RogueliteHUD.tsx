@@ -1,0 +1,576 @@
+import { memo, type ReactNode } from 'react';
+import {
+  BIOMES_BY_ID,
+  BLESSINGS_BY_ID,
+  CORE_SPRITES,
+  getBlessingSpriteUrl,
+  getWeaponDef,
+  getWeaponSpriteUrl,
+  pickLocaleText,
+  t,
+} from '@/data';
+import {
+  getRogueliteAutoModuleDef,
+  getWeaponModDef,
+  ROGUELITE_MAX_MODULE_SLOTS,
+  ROGUELITE_RARITY_META,
+} from '@/data/roguelite';
+import type { ColdGameSnapshot, GameEngine, HotGameSnapshot } from '@/game/core';
+import {
+  BossHornIcon,
+  CrossedBladesIcon,
+  CrownEliteIcon,
+  HandShieldIcon,
+  HearthFlameIcon,
+  PadlockIcon,
+  SynergyStarIcon,
+  TempoHourglassIcon,
+} from '@/ui/components/HandDrawnIcons';
+import { HudAutoBladeIcon, HudPauseIcon, HudReturnKitchenIcon } from '@/ui/hud/HudIcons';
+import {
+  useEngineColdShallowSlice,
+  useEngineColdSlice,
+  useEngineHotShallowSlice,
+  useRogueliteHotSlice,
+} from '@/ui/useEngineStore';
+import { ROGUELITE_RARITY_STYLES, RogueliteModuleIcon, UmamiCoinIcon } from './rogueliteUiHelpers';
+
+export interface RogueliteHUDProps {
+  readonly engine: GameEngine;
+  readonly isTouchDevice: boolean;
+  readonly isCompactLandscape: boolean;
+  readonly utilityControls: ReactNode;
+  readonly onPause: () => void;
+  readonly onSetAutoAttack: (enabled: boolean) => void;
+  readonly onExitRoguelite: () => void;
+}
+
+const selectLocale = (cold: ColdGameSnapshot) => cold.locale;
+
+const selectTopLeftHot = (hot: HotGameSnapshot) => ({
+  hp: hot.rogueliteHot.hp,
+  maxHp: hot.rogueliteHot.maxHp,
+  shieldHp: hot.rogueliteHot.shieldHp,
+  gold: hot.rogueliteHot.gold,
+  leftoverBountyPool: hot.rogueliteHot.leftoverBountyPool,
+  level: hot.rogueliteHot.level,
+  xp: hot.rogueliteHot.xp,
+  xpToNextLevel: hot.rogueliteHot.xpToNextLevel,
+  xpRatio: hot.rogueliteHot.xpRatio,
+});
+
+const selectTopCenterHot = (hot: HotGameSnapshot) => ({
+  timeSec: hot.rogueliteHot.waveTimeRemainingSec,
+  timeText: Math.max(0, Math.ceil(hot.rogueliteHot.waveTimeRemainingSec)),
+  lowTime: hot.rogueliteHot.waveTimeRemainingSec <= 10,
+  waveKills: hot.rogueliteHot.waveKills,
+  activeBoss: hot.rogueliteHot.activeBoss,
+});
+
+const selectTopCenterCold = (cold: ColdGameSnapshot) => ({
+  locale: cold.locale,
+  stageIndex: cold.rogueliteCold.stageIndex,
+  floorIndex: cold.rogueliteCold.floorIndex,
+  isBossWave: cold.rogueliteCold.isBossWave,
+  biomeId: cold.rogueliteCold.biomeId,
+});
+
+const selectTopRightCold = (cold: ColdGameSnapshot) => ({
+  locale: cold.locale,
+  autoAttack: cold.autoAttack,
+});
+
+const selectBottomLoadoutCold = (cold: ColdGameSnapshot) => ({
+  locale: cold.locale,
+  weaponId: cold.rogueliteCold.weaponId,
+  equippedModules: cold.rogueliteCold.equippedModules,
+  weaponModIds: cold.rogueliteCold.weaponModIds,
+  hearthBlessings: cold.rogueliteCold.hearthBlessings,
+});
+
+const selectModuleCooldowns = (hot: HotGameSnapshot['rogueliteHot']) => hot.moduleCooldowns;
+
+const RogueliteTopLeftVitals = memo(function RogueliteTopLeftVitals({
+  engine,
+  isCompactLandscape,
+}: {
+  readonly engine: GameEngine;
+  readonly isCompactLandscape: boolean;
+}) {
+  const locale = useEngineColdSlice(engine, selectLocale);
+  const { hp, maxHp, shieldHp, gold, leftoverBountyPool, level, xp, xpToNextLevel, xpRatio } =
+    useEngineHotShallowSlice(engine, selectTopLeftHot);
+
+  const hpPct = Math.max(0, Math.min(100, Math.round((hp / Math.max(1, maxHp)) * 100)));
+  const xpPct = Math.max(0, Math.min(100, Math.round(xpRatio * 100)));
+  const lowHp = hp > 0 && hpPct <= 25;
+
+  return (
+    <div
+      data-testid="roguelite-hud-vitals"
+      className={`pointer-events-auto flex shrink-0 flex-col rounded-2xl border-2 border-[#3b2314] bg-[#1e130e]/88 shadow-lg backdrop-blur-[2px] ${
+        isCompactLandscape ? 'w-44 gap-1 px-2 py-1.5' : 'w-56 gap-1.5 px-3 py-2'
+      }`}
+    >
+      {/* HP Bar + Shield */}
+      <div className="flex items-center gap-1.5">
+        <img
+          src={CORE_SPRITES.heart}
+          alt=""
+          draggable={false}
+          className={isCompactLandscape ? 'h-4 w-4 shrink-0' : 'h-5 w-5 shrink-0'}
+        />
+        <div className="relative flex-1 overflow-hidden rounded-full border border-[#3b2314] bg-[#2a1510]">
+          <div
+            data-testid="roguelite-hud-hp-bar"
+            className={`transition-[width] duration-150 ${isCompactLandscape ? 'h-3.5' : 'h-4.5'} ${
+              lowHp
+                ? 'animate-pulse bg-gradient-to-r from-rose-700 to-rose-400'
+                : 'bg-gradient-to-r from-[#b91c1c] via-[#dc2626] to-[#f87171]'
+            }`}
+            style={{ width: `${hpPct}%` }}
+          />
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-between px-2 font-mono text-[10px] font-black text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)]">
+            <span>
+              {hp}/{maxHp}
+            </span>
+            {shieldHp > 0 && (
+              <span className="inline-flex items-center gap-0.5 text-sky-200">
+                <HandShieldIcon className="h-3 w-3 shrink-0" />+{shieldHp}
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* XP Bar + Level */}
+      <div className="flex items-center gap-1.5">
+        <span
+          data-testid="roguelite-hud-level"
+          className={`shrink-0 rounded-md border border-amber-400/70 bg-amber-950/90 font-mono font-black text-amber-200 ${
+            isCompactLandscape ? 'px-1 py-px text-[9.5px]' : 'px-1.5 py-0.5 text-[10.5px]'
+          }`}
+        >
+          {t(locale, 'rl_hud_level_short', { level })}
+        </span>
+        <div className="relative flex-1 overflow-hidden rounded-full border border-[#3b2314] bg-[#16212c]">
+          <div
+            className={`bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-300 transition-[width] duration-150 ${
+              isCompactLandscape ? 'h-2.5' : 'h-3'
+            }`}
+            style={{ width: `${xpPct}%` }}
+          />
+          {!isCompactLandscape && (
+            <span className="pointer-events-none absolute inset-0 flex items-center justify-center font-mono text-[9px] font-black text-white/95 drop-shadow">
+              {xp}/{xpToNextLevel}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Umami Gold + Leftover Bounty Pool */}
+      <div className="flex items-center justify-between gap-1.5">
+        <div
+          data-testid="roguelite-hud-gold"
+          className="inline-flex items-center gap-1 rounded-lg border border-amber-400/50 bg-[#2b1a0e]/90 px-2 py-0.5 font-mono text-xs font-black text-amber-200 tabular-nums"
+        >
+          <UmamiCoinIcon className={isCompactLandscape ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
+          <span>{gold}</span>
+        </div>
+        {leftoverBountyPool > 0 && (
+          <span
+            data-testid="roguelite-hud-bounty-pool"
+            title={t(locale, 'rl_hud_bounty_pool_title')}
+            className="inline-flex items-center gap-1 truncate rounded-lg border border-orange-400/60 bg-orange-950/85 px-1.5 py-0.5 font-mono text-[10px] font-black text-orange-200 tabular-nums"
+          >
+            <HearthFlameIcon className="h-3 w-3 shrink-0" />
+            <span>{t(locale, 'rl_hud_bounty_pool', { pool: leftoverBountyPool })}</span>
+          </span>
+        )}
+      </div>
+    </div>
+  );
+});
+
+const RogueliteTopCenterWave = memo(function RogueliteTopCenterWave({
+  engine,
+  isCompactLandscape,
+}: {
+  readonly engine: GameEngine;
+  readonly isCompactLandscape: boolean;
+}) {
+  const { locale, stageIndex, floorIndex, isBossWave, biomeId } = useEngineColdShallowSlice(
+    engine,
+    selectTopCenterCold,
+  );
+  const { timeText, lowTime, waveKills, activeBoss } = useEngineHotShallowSlice(
+    engine,
+    selectTopCenterHot,
+  );
+
+  const biome = BIOMES_BY_ID.get(biomeId);
+  const biomeName = biome ? pickLocaleText(locale, biome.nameZh, biome.name) : '';
+  const waveTitle = isBossWave
+    ? t(locale, 'rl_hud_stage_wave_boss', { stage: stageIndex, floor: floorIndex })
+    : t(locale, 'rl_hud_stage_wave', { stage: stageIndex, floor: floorIndex });
+
+  const bossPct = activeBoss
+    ? Math.max(0, Math.min(100, Math.round((activeBoss.hp / Math.max(1, activeBoss.maxHp)) * 100)))
+    : 0;
+
+  return (
+    <div className="pointer-events-none flex flex-col items-center gap-1">
+      <div
+        data-testid="roguelite-hud-wave-banner"
+        className={`flex flex-col items-center rounded-2xl border-2 bg-[#1c100a]/88 shadow-lg backdrop-blur-[2px] ${
+          isBossWave ? 'border-rose-500/90' : 'border-amber-400/70'
+        } ${isCompactLandscape ? 'px-3 py-1' : 'px-5 py-1.5'}`}
+      >
+        <div className="flex items-center gap-1.5">
+          {isBossWave ? (
+            <BossHornIcon className={isCompactLandscape ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
+          ) : (
+            <HearthFlameIcon className={isCompactLandscape ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
+          )}
+          <span
+            className={`font-black tracking-wide ${
+              isBossWave ? 'text-rose-200' : 'text-amber-100'
+            } ${isCompactLandscape ? 'text-[11px]' : 'text-sm'}`}
+          >
+            {waveTitle}
+          </span>
+          {!isCompactLandscape && biomeName && (
+            <span className="rounded-md bg-amber-950/80 px-1.5 py-px text-[10px] font-bold text-amber-200/85">
+              {biomeName}
+            </span>
+          )}
+        </div>
+
+        <div className="mt-0.5 flex items-center gap-2">
+          <span
+            data-testid="roguelite-hud-timer"
+            data-low-time={lowTime ? 'true' : 'false'}
+            className={`inline-flex items-center gap-1 font-mono font-black tabular-nums drop-shadow ${
+              isCompactLandscape ? 'text-lg leading-none' : 'text-2xl leading-none'
+            } ${lowTime ? 'animate-pulse text-rose-400' : 'text-amber-200'}`}
+          >
+            <TempoHourglassIcon className={isCompactLandscape ? 'h-4 w-4' : 'h-5 w-5'} />
+            <span>{timeText}s</span>
+          </span>
+          <span className="inline-flex items-center gap-0.5 rounded-md border border-amber-400/30 bg-[#2a180e]/85 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-100/90">
+            <CrossedBladesIcon className="h-3 w-3 shrink-0" />
+            <span>{t(locale, 'rl_hud_kills_short', { count: waveKills })}</span>
+          </span>
+        </div>
+      </div>
+
+      {/* Inline Boss HP Bar on Boss Waves */}
+      {activeBoss && (
+        <div
+          data-testid="roguelite-hud-boss-bar"
+          className={`flex w-full flex-col rounded-xl border bg-[#1a0d08]/85 shadow-md backdrop-blur-[2px] ${
+            activeBoss.telegraphing
+              ? 'border-rose-400 ring-1 ring-rose-500/70'
+              : activeBoss.enraged
+                ? 'animate-pulse border-orange-400 ring-1 ring-red-500/75'
+                : 'border-amber-400/60'
+          } ${isCompactLandscape ? 'min-w-[210px] gap-0.5 px-2.5 py-0.5' : 'min-w-[300px] gap-1 px-3.5 py-1.5'}`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span
+              className={`inline-flex items-center gap-1 truncate font-black text-amber-100 ${
+                isCompactLandscape ? 'text-[10px]' : 'text-xs'
+              }`}
+            >
+              <CrownEliteIcon className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{activeBoss.nameZh}</span>
+            </span>
+            <span className="shrink-0 font-mono text-[10px] font-black text-rose-200 tabular-nums">
+              {activeBoss.hp} / {activeBoss.maxHp}
+            </span>
+          </div>
+          <div className="h-2 w-full overflow-hidden rounded-full border border-[#2b1507] bg-[#140a06]">
+            <div
+              className="h-full bg-gradient-to-r from-[#991b1b] via-[#dc2626] to-[#f59e0b] transition-[width] duration-100"
+              style={{ width: `${bossPct}%` }}
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+});
+
+const RogueliteTopRightActions = memo(function RogueliteTopRightActions({
+  engine,
+  isCompactLandscape,
+  utilityControls,
+  onPause,
+  onSetAutoAttack,
+  onExitRoguelite,
+}: {
+  readonly engine: GameEngine;
+  readonly isCompactLandscape: boolean;
+  readonly utilityControls: ReactNode;
+  readonly onPause: () => void;
+  readonly onSetAutoAttack: (enabled: boolean) => void;
+  readonly onExitRoguelite: () => void;
+}) {
+  const { locale, autoAttack } = useEngineColdShallowSlice(engine, selectTopRightCold);
+
+  return (
+    <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
+      <button
+        type="button"
+        data-testid="roguelite-hud-auto-attack-btn"
+        onClick={() => onSetAutoAttack(!autoAttack)}
+        aria-pressed={autoAttack}
+        title={t(locale, 'dungeon_auto_attack_title')}
+        className={`flex shrink-0 items-center whitespace-nowrap rounded-xl font-black ${
+          isCompactLandscape ? 'h-8 gap-1 px-2 text-xs' : 'h-9.5 gap-1.5 px-3 text-xs'
+        } ${autoAttack ? 'ck-gold-btn' : 'ck-wood-btn opacity-80'}`}
+      >
+        <HudAutoBladeIcon
+          className={isCompactLandscape ? 'h-4 w-4 shrink-0' : 'h-4.5 w-4.5 shrink-0'}
+        />
+        <span>
+          {isCompactLandscape
+            ? t(locale, 'dungeon_auto_short')
+            : t(locale, 'dungeon_auto_state', {
+                state: t(locale, autoAttack ? 'dungeon_on' : 'dungeon_off'),
+              })}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        data-testid="roguelite-hud-pause-btn"
+        onClick={onPause}
+        className={`ck-wood-btn flex shrink-0 items-center justify-center rounded-xl font-bold ${
+          isCompactLandscape ? 'h-8 w-8 p-0' : 'h-9.5 w-9.5 p-0'
+        }`}
+        title={t(locale, 'hud_pause')}
+        aria-label={t(locale, 'hud_pause')}
+      >
+        <HudPauseIcon className={isCompactLandscape ? 'h-4 w-4' : 'h-5 w-5'} />
+      </button>
+
+      {utilityControls}
+
+      <button
+        type="button"
+        data-testid="roguelite-hud-exit-btn"
+        onClick={onExitRoguelite}
+        className={`ck-crimson-btn flex shrink-0 items-center justify-center gap-1 rounded-xl font-black ${
+          isCompactLandscape ? 'h-8 px-2 text-[11px]' : 'h-9.5 px-2.5 text-xs'
+        }`}
+        title={t(locale, 'rl_hud_exit_btn')}
+        aria-label={t(locale, 'rl_hud_exit_btn')}
+      >
+        <HudReturnKitchenIcon className={isCompactLandscape ? 'h-4 w-4' : 'h-4.5 w-4.5'} />
+        {!isCompactLandscape && <span>{t(locale, 'rl_hud_exit_btn')}</span>}
+      </button>
+    </div>
+  );
+});
+
+const RogueliteBottomLoadoutBar = memo(function RogueliteBottomLoadoutBar({
+  engine,
+  isTouchDevice,
+  isCompactLandscape,
+}: {
+  readonly engine: GameEngine;
+  readonly isTouchDevice: boolean;
+  readonly isCompactLandscape: boolean;
+}) {
+  const { locale, weaponId, equippedModules, weaponModIds, hearthBlessings } =
+    useEngineColdShallowSlice(engine, selectBottomLoadoutCold);
+  const moduleCooldowns = useRogueliteHotSlice(engine, selectModuleCooldowns);
+
+  const weaponDef = getWeaponDef(weaponId);
+  const weaponName = pickLocaleText(locale, weaponDef.nameZh, weaponDef.name);
+  const cdMap = new Map(moduleCooldowns.map((c) => [c.instanceId, c.cooldownRatio]));
+  const compactSlots = isCompactLandscape || isTouchDevice;
+
+  return (
+    <div
+      data-testid="roguelite-hud-loadout"
+      className="pointer-events-none fixed right-0 bottom-[max(0.45rem,env(safe-area-inset-bottom))] left-0 z-20 flex flex-col items-center gap-1 px-2"
+    >
+      {/* Active Weapon Mods & Hearth Blessings Badges */}
+      {(weaponModIds.length > 0 || hearthBlessings.length > 0) && (
+        <div className="flex max-w-[92vw] flex-wrap items-center justify-center gap-1">
+          {weaponModIds.map((modId) => {
+            const mod = getWeaponModDef(modId);
+            if (!mod) return null;
+            return (
+              <span
+                key={mod.id}
+                className="inline-flex items-center gap-1 rounded-full border border-orange-400/80 bg-[#3a1608]/90 px-2 py-0.5 text-[10px] font-black text-amber-100 shadow-sm"
+              >
+                <SynergyStarIcon className="h-3 w-3 shrink-0" />
+                <span>{t(locale, mod.nameKey)}</span>
+              </span>
+            );
+          })}
+          {hearthBlessings.map((entry, idx) => {
+            const bDef = BLESSINGS_BY_ID.get(entry.blessingId);
+            if (!bDef) return null;
+            return (
+              <span
+                key={`${entry.blessingId}_${idx}`}
+                className="inline-flex items-center gap-1 rounded-full border border-amber-400/60 bg-[#2b180d]/90 px-2 py-0.5 text-[10px] font-bold text-amber-100 shadow-sm"
+              >
+                <img
+                  src={getBlessingSpriteUrl(entry.blessingId)}
+                  alt=""
+                  draggable={false}
+                  className="h-3.5 w-3.5 object-contain"
+                />
+                <span>{bDef.nameZh}</span>
+              </span>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Main Locked Weapon + Off-Hand Auto Module Slots */}
+      <div
+        className={`flex items-center rounded-2xl border-2 border-[#4a2b13] bg-[#1a0f0a]/88 shadow-xl backdrop-blur-[2px] ${
+          compactSlots ? 'gap-1 px-2 py-1' : 'gap-2 px-3 py-1.5'
+        }`}
+      >
+        {/* Locked Main Weapon Slot */}
+        <div
+          data-testid="roguelite-hud-main-weapon"
+          title={weaponName}
+          className={`relative flex shrink-0 items-center justify-center rounded-xl border-2 border-amber-400 bg-gradient-to-b from-[#3d2312] to-[#241309] shadow-inner ${
+            compactSlots ? 'h-9 w-9 p-1' : 'h-12 w-12 p-1.5'
+          }`}
+        >
+          <img
+            src={getWeaponSpriteUrl(weaponId)}
+            alt={weaponName}
+            draggable={false}
+            className="h-full w-full object-contain"
+          />
+          <span className="absolute -top-1.5 -left-1.5 flex h-4 w-4 items-center justify-center rounded-full border border-[#2b1507] bg-amber-300 text-[#2b1507]">
+            <PadlockIcon className="h-2.5 w-2.5" />
+          </span>
+        </div>
+
+        <div className="h-7 w-px bg-amber-300/25" aria-hidden="true" />
+
+        {/* Off-hand Auto Module Slots */}
+        <div className={`flex items-center ${compactSlots ? 'gap-1' : 'gap-1.5'}`}>
+          {Array.from({ length: ROGUELITE_MAX_MODULE_SLOTS }).map((_, slotIdx) => {
+            const mod = equippedModules[slotIdx];
+            if (!mod) {
+              return (
+                <div
+                  key={`empty-${slotIdx}`}
+                  data-testid={`roguelite-hud-module-${slotIdx}`}
+                  className={`flex shrink-0 items-center justify-center rounded-xl border border-dashed border-amber-200/25 bg-[#120a06]/65 ${
+                    compactSlots ? 'h-9 w-9' : 'h-11 w-11'
+                  }`}
+                >
+                  <span className="text-[8.5px] font-bold text-amber-200/35">
+                    {t(locale, 'rl_hud_module_empty')}
+                  </span>
+                </div>
+              );
+            }
+
+            const def = getRogueliteAutoModuleDef(mod.moduleId);
+            const tierSpec = def?.tiers[mod.tier];
+            const rarity = tierSpec?.rarity ?? 'common';
+            const style = ROGUELITE_RARITY_STYLES[rarity];
+            const cdRatio = Math.max(0, Math.min(1, cdMap.get(mod.instanceId) ?? 0));
+            const modTitle = def
+              ? `${t(locale, def.nameKey)} (${t(locale, 'rl_shop_module_tier', { tier: mod.tier })})`
+              : mod.moduleId;
+
+            return (
+              <div
+                key={mod.instanceId}
+                data-testid={`roguelite-hud-module-${slotIdx}`}
+                title={modTitle}
+                className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 bg-[#24150d] ${
+                  style.slotBorder
+                } ${compactSlots ? 'h-9 w-9 p-1' : 'h-11 w-11 p-1.5'}`}
+              >
+                <RogueliteModuleIcon
+                  moduleId={mod.moduleId}
+                  className={compactSlots ? 'h-6 w-6' : 'h-7 w-7'}
+                />
+                {/* Cooldown Sweep Mask */}
+                {cdRatio > 0.02 && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 bg-[#0d0705]/72 transition-[height] duration-75"
+                    style={{ height: `${Math.round(cdRatio * 100)}%` }}
+                  />
+                )}
+                <span
+                  className="absolute right-0.5 bottom-0.5 rounded px-1 font-mono text-[8.5px] leading-tight font-black text-white shadow"
+                  style={{
+                    backgroundColor: 'rgba(20, 11, 6, 0.85)',
+                    color: ROGUELITE_RARITY_META[rarity].color,
+                  }}
+                >
+                  T{mod.tier}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+});
+
+/**
+ * Standalone Roguelite ("Hearth Trial") HUD.
+ * Strictly isolated from mainline DungeonHUD and subscribes only to narrow hot/cold slices.
+ */
+export const RogueliteHUD = memo(function RogueliteHUD({
+  engine,
+  isTouchDevice,
+  isCompactLandscape,
+  utilityControls,
+  onPause,
+  onSetAutoAttack,
+  onExitRoguelite,
+}: RogueliteHUDProps) {
+  return (
+    <div
+      data-testid="roguelite-hud"
+      className="ck-safe-top ck-safe-sides pointer-events-none fixed inset-0 z-20"
+    >
+      {/* Top 3-column HUD Bar */}
+      <div
+        className={`flex w-full items-start justify-between gap-2 ${
+          isCompactLandscape ? 'px-2 pt-1.5' : 'px-3.5 pt-2.5'
+        }`}
+      >
+        <RogueliteTopLeftVitals engine={engine} isCompactLandscape={isCompactLandscape} />
+        <RogueliteTopCenterWave engine={engine} isCompactLandscape={isCompactLandscape} />
+        <RogueliteTopRightActions
+          engine={engine}
+          isCompactLandscape={isCompactLandscape}
+          utilityControls={utilityControls}
+          onPause={onPause}
+          onSetAutoAttack={onSetAutoAttack}
+          onExitRoguelite={onExitRoguelite}
+        />
+      </div>
+
+      {/* Bottom Loadout Strip */}
+      <RogueliteBottomLoadoutBar
+        engine={engine}
+        isTouchDevice={isTouchDevice}
+        isCompactLandscape={isCompactLandscape}
+      />
+    </div>
+  );
+});

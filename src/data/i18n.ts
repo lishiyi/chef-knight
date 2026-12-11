@@ -669,7 +669,106 @@ export type TranslationKey =
   | 'rl_wmod_spatula_flame_stirfry_name'
   | 'rl_wmod_spatula_flame_stirfry_desc'
   | 'rl_wmod_spatula_ricochet_pancake_name'
-  | 'rl_wmod_spatula_ricochet_pancake_desc';
+  | 'rl_wmod_spatula_ricochet_pancake_desc'
+  // Roguelite v1-C UI keys
+  | 'rl_entry_btn'
+  | 'rl_entry_resume_btn'
+  | 'rl_entry_new_btn'
+  | 'rl_biome_card_title'
+  | 'rl_biome_card_subtitle'
+  | 'rl_biome_card_isolation_note'
+  | 'rl_biome_card_enter_btn'
+  | 'rl_biome_card_best_record'
+  | 'rl_start_title'
+  | 'rl_start_subtitle'
+  | 'rl_start_weapon_locked_badge'
+  | 'rl_start_spatula_mods_badge'
+  | 'rl_start_best_wave'
+  | 'rl_start_best_score'
+  | 'rl_start_total_clears'
+  | 'rl_start_launch_btn'
+  | 'rl_start_resume_btn'
+  | 'rl_start_close_aria'
+  | 'rl_start_stat_damage'
+  | 'rl_start_stat_speed'
+  | 'rl_start_stat_range'
+  | 'rl_hud_stage_wave'
+  | 'rl_hud_stage_wave_boss'
+  | 'rl_hud_bounty_pool'
+  | 'rl_hud_bounty_pool_title'
+  | 'rl_hud_level_short'
+  | 'rl_hud_weapon_locked'
+  | 'rl_hud_module_empty'
+  | 'rl_hud_exit_btn'
+  | 'rl_hud_kills_short'
+  | 'rl_levelup_title'
+  | 'rl_levelup_subtitle'
+  | 'rl_levelup_remaining'
+  | 'rl_levelup_select_btn'
+  | 'rl_wmod_title'
+  | 'rl_wmod_subtitle'
+  | 'rl_wmod_wave_badge'
+  | 'rl_wmod_select_btn'
+  | 'rl_blessing_wave_badge'
+  | 'rl_shop_title'
+  | 'rl_shop_wave_cleared'
+  | 'rl_shop_reroll_btn'
+  | 'rl_shop_reroll_free'
+  | 'rl_shop_buy_btn'
+  | 'rl_shop_sold_badge'
+  | 'rl_shop_lock_btn'
+  | 'rl_shop_unlock_btn'
+  | 'rl_shop_locked_badge'
+  | 'rl_shop_type_item'
+  | 'rl_shop_type_module'
+  | 'rl_shop_stacks'
+  | 'rl_shop_slots_full'
+  | 'rl_shop_auto_merge_hint'
+  | 'rl_shop_modules_title'
+  | 'rl_shop_module_empty'
+  | 'rl_shop_module_tier'
+  | 'rl_shop_module_merge_btn'
+  | 'rl_shop_module_sell_btn'
+  | 'rl_shop_module_stats'
+  | 'rl_shop_stats_title'
+  | 'rl_shop_next_wave_btn'
+  | 'rl_shop_finish_run_btn'
+  | 'rl_shop_owned_items_label'
+  | 'rl_stat_max_hp'
+  | 'rl_stat_hp_regen'
+  | 'rl_stat_armor'
+  | 'rl_stat_dodge'
+  | 'rl_stat_damage'
+  | 'rl_stat_attack_speed'
+  | 'rl_stat_crit_chance'
+  | 'rl_stat_crit_damage'
+  | 'rl_stat_lifesteal'
+  | 'rl_stat_move_speed'
+  | 'rl_stat_attack_range'
+  | 'rl_stat_pickup_radius'
+  | 'rl_stat_luck'
+  | 'rl_stat_skill_cd'
+  | 'rl_stat_summon_power'
+  | 'rl_stat_shop_discount'
+  | 'rl_stat_enemy_bullet_speed'
+  | 'rl_result_victory_title'
+  | 'rl_result_victory_badge'
+  | 'rl_result_defeat_title'
+  | 'rl_result_defeat_badge'
+  | 'rl_result_score_label'
+  | 'rl_result_wave_label'
+  | 'rl_result_kills_label'
+  | 'rl_result_bosses_label'
+  | 'rl_result_new_best_score'
+  | 'rl_result_build_summary'
+  | 'rl_result_weapon_label'
+  | 'rl_result_mods_label'
+  | 'rl_result_blessings_label'
+  | 'rl_result_modules_label'
+  | 'rl_result_items_count'
+  | 'rl_result_retry_btn'
+  | 'rl_result_return_title_btn'
+  | 'rl_result_return_kitchen_btn';
 
 const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
   zh: {
@@ -1358,6 +1457,104 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_wmod_spatula_ricochet_pancake_name: '弹射煎饼',
     rl_wmod_spatula_ricochet_pancake_desc:
       '每第 3 次挥砍甩出高速弹射的焦香煎饼，并提升暴击率与射程。',
+    rl_entry_btn: '灶火试炼（肉鸽模式）',
+    rl_entry_resume_btn: '继续试炼',
+    rl_entry_new_btn: '开始新试炼',
+    rl_biome_card_title: '灶火试炼 · 独立肉鸽模式',
+    rl_biome_card_subtitle: '24 波极速生存与头领斩杀，局内购置副手自动模块与肉鸽道具。',
+    rl_biome_card_isolation_note: '独立数值，不继承技能树，不影响主线存档',
+    rl_biome_card_enter_btn: '开启试炼',
+    rl_biome_card_best_record: '最高波次 {wave} · 最高分 {score}',
+    rl_start_title: '灶火试炼 · 选择本局主厨具',
+    rl_start_subtitle: '选择 1 把主厨具作为本局锁定武器，挑战 8 关共 24 波灶火试炼。',
+    rl_start_weapon_locked_badge: '本局锁定',
+    rl_start_spatula_mods_badge: '含 3 项专属武器改造',
+    rl_start_best_wave: '最高波次',
+    rl_start_best_score: '最高分',
+    rl_start_total_clears: '通关次数',
+    rl_start_launch_btn: '锁定厨具并开战',
+    rl_start_resume_btn: '继续上次试炼',
+    rl_start_close_aria: '关闭灶火试炼选武弹窗',
+    rl_start_stat_damage: '伤害',
+    rl_start_stat_speed: '攻速',
+    rl_start_stat_range: '射程',
+    rl_hud_stage_wave: '第 {stage} 关 · {stage}-{floor}',
+    rl_hud_stage_wave_boss: '第 {stage} 关 · {stage}-{floor} BOSS',
+    rl_hud_bounty_pool: '赏金池 +{pool}',
+    rl_hud_bounty_pool_title: '残羹赏金池：下波拾取鲜味币时按比例返还额外奖励',
+    rl_hud_level_short: 'Lv.{level}',
+    rl_hud_weapon_locked: '主厨具',
+    rl_hud_module_empty: '空槽',
+    rl_hud_exit_btn: '退出试炼',
+    rl_hud_kills_short: '击杀 {count}',
+    rl_levelup_title: '试炼升级 · 基础属性四选一',
+    rl_levelup_subtitle: '选择一项永久强化本局肉鸽属性（已自动暂停倒计时）',
+    rl_levelup_remaining: '待选升级 ×{count}',
+    rl_levelup_select_btn: '确认强化',
+    rl_wmod_title: '灶火锻造 · 主武器专属改造',
+    rl_wmod_subtitle: '精铁大厨铲专属进化，三选一解锁全新战斗机制',
+    rl_wmod_wave_badge: '第 {stage}-{floor} 波奖励',
+    rl_wmod_select_btn: '铭刻改造',
+    rl_blessing_wave_badge: '试炼 {stage}-{floor}',
+    rl_shop_title: '灶火特别商店',
+    rl_shop_wave_cleared: '第 {stage}-{floor} 波已通关',
+    rl_shop_reroll_btn: '刷新货架',
+    rl_shop_reroll_free: '免费刷新',
+    rl_shop_buy_btn: '购买',
+    rl_shop_sold_badge: '已售罄',
+    rl_shop_lock_btn: '锁定',
+    rl_shop_unlock_btn: '解锁',
+    rl_shop_locked_badge: '已锁定',
+    rl_shop_type_item: '肉鸽道具',
+    rl_shop_type_module: '副手模块',
+    rl_shop_stacks: '持有 {owned}/{max}',
+    rl_shop_slots_full: '槽位已满',
+    rl_shop_auto_merge_hint: '购买后自动 2 合 1 升阶',
+    rl_shop_modules_title: '副手自动模块栏（{count}/{max}）',
+    rl_shop_module_empty: '空副手槽',
+    rl_shop_module_tier: 'T{tier}',
+    rl_shop_module_merge_btn: '2 合 1 升阶',
+    rl_shop_module_sell_btn: '出售 +{gold}',
+    rl_shop_module_stats: '倍率 ×{dmg} · 冷却 {cd}s',
+    rl_shop_stats_title: '当前属性总览',
+    rl_shop_next_wave_btn: '进入下一波（{stage}-{floor}）',
+    rl_shop_finish_run_btn: '完成灶火试炼结算',
+    rl_shop_owned_items_label: '已购道具',
+    rl_stat_max_hp: '最大生命',
+    rl_stat_hp_regen: '生命回复',
+    rl_stat_armor: '护甲',
+    rl_stat_dodge: '闪避率',
+    rl_stat_damage: '全伤害',
+    rl_stat_attack_speed: '攻击速度',
+    rl_stat_crit_chance: '暴击率',
+    rl_stat_crit_damage: '暴击伤害',
+    rl_stat_lifesteal: '攻击吸血',
+    rl_stat_move_speed: '移动速度',
+    rl_stat_attack_range: '攻击范围',
+    rl_stat_pickup_radius: '拾取半径',
+    rl_stat_luck: '幸运',
+    rl_stat_skill_cd: '冷却缩减',
+    rl_stat_summon_power: '副手威力',
+    rl_stat_shop_discount: '商店折扣',
+    rl_stat_enemy_bullet_speed: '敌弹速度',
+    rl_result_victory_title: '灶火试炼完全制霸！',
+    rl_result_victory_badge: '试炼通关',
+    rl_result_defeat_title: '灶火熄灭，试炼止步',
+    rl_result_defeat_badge: '生命耗尽',
+    rl_result_score_label: '最终得分',
+    rl_result_wave_label: '到达波次',
+    rl_result_kills_label: '总击杀',
+    rl_result_bosses_label: '头领斩杀',
+    rl_result_new_best_score: '新最高分',
+    rl_result_build_summary: '当局构筑摘要',
+    rl_result_weapon_label: '锁定主厨具',
+    rl_result_mods_label: '武器改造',
+    rl_result_blessings_label: '灶火祝福',
+    rl_result_modules_label: '副手模块',
+    rl_result_items_count: '已购道具 ×{count}',
+    rl_result_retry_btn: '再来一局',
+    rl_result_return_title_btn: '返回主界面',
+    rl_result_return_kitchen_btn: '返回厨房',
   },
   en: {
     app_subtitle: 'DUNGEON CHEF',
@@ -2104,6 +2301,108 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_wmod_spatula_ricochet_pancake_name: 'Ricochet Pancake',
     rl_wmod_spatula_ricochet_pancake_desc:
       'Every 3rd slash launches a bouncing crispy pancake projectile and boosts crit chance and range.',
+    rl_entry_btn: 'Hearth Trial (Roguelite)',
+    rl_entry_resume_btn: 'Resume Trial',
+    rl_entry_new_btn: 'New Trial',
+    rl_biome_card_title: 'Hearth Trial · Standalone Roguelite',
+    rl_biome_card_subtitle:
+      '24-wave survival & boss execution trial with auto-modules and roguelite shop items.',
+    rl_biome_card_isolation_note:
+      'Standalone stats, ignores skill tree, never alters mainline save',
+    rl_biome_card_enter_btn: 'Enter Trial',
+    rl_biome_card_best_record: 'Best Wave {wave} · Best Score {score}',
+    rl_start_title: 'Hearth Trial · Choose Main Weapon',
+    rl_start_subtitle:
+      'Pick 1 main kitchen weapon locked for this run and conquer all 8 stages (24 waves).',
+    rl_start_weapon_locked_badge: 'Locked for Run',
+    rl_start_spatula_mods_badge: 'Includes 3 Exclusive Weapon Mods',
+    rl_start_best_wave: 'Best Wave',
+    rl_start_best_score: 'Best Score',
+    rl_start_total_clears: 'Clears',
+    rl_start_launch_btn: 'Lock Weapon & Start',
+    rl_start_resume_btn: 'Resume Saved Trial',
+    rl_start_close_aria: 'Close Hearth Trial weapon selector',
+    rl_start_stat_damage: 'DMG',
+    rl_start_stat_speed: 'SPD',
+    rl_start_stat_range: 'RNG',
+    rl_hud_stage_wave: 'Stage {stage} · {stage}-{floor}',
+    rl_hud_stage_wave_boss: 'Stage {stage} · {stage}-{floor} BOSS',
+    rl_hud_bounty_pool: 'Bounty +{pool}',
+    rl_hud_bounty_pool_title:
+      'Leftover Bounty Pool: uncollected coins pay out as bonus gold when picking up coins next wave',
+    rl_hud_level_short: 'Lv.{level}',
+    rl_hud_weapon_locked: 'Main',
+    rl_hud_module_empty: 'Empty',
+    rl_hud_exit_btn: 'Exit Trial',
+    rl_hud_kills_short: 'Kills {count}',
+    rl_levelup_title: 'Level Up · Pick 1 of 4 Stats',
+    rl_levelup_subtitle: 'Choose a permanent stat upgrade for this trial (timer paused)',
+    rl_levelup_remaining: 'Pending ×{count}',
+    rl_levelup_select_btn: 'Confirm Upgrade',
+    rl_wmod_title: 'Hearth Forge · Exclusive Weapon Mod',
+    rl_wmod_subtitle: 'Forged Iron Spatula evolution — pick 1 of 3 mechanics',
+    rl_wmod_wave_badge: 'Wave {stage}-{floor} Reward',
+    rl_wmod_select_btn: 'Engrave Mod',
+    rl_blessing_wave_badge: 'Trial {stage}-{floor}',
+    rl_shop_title: 'Hearth Special Shop',
+    rl_shop_wave_cleared: 'Wave {stage}-{floor} Cleared',
+    rl_shop_reroll_btn: 'Reroll',
+    rl_shop_reroll_free: 'Free Reroll',
+    rl_shop_buy_btn: 'Buy',
+    rl_shop_sold_badge: 'Sold',
+    rl_shop_lock_btn: 'Lock',
+    rl_shop_unlock_btn: 'Unlock',
+    rl_shop_locked_badge: 'Locked',
+    rl_shop_type_item: 'Item',
+    rl_shop_type_module: 'Auto Module',
+    rl_shop_stacks: 'Owned {owned}/{max}',
+    rl_shop_slots_full: 'Slots Full',
+    rl_shop_auto_merge_hint: 'Auto-merges 2-into-1 on purchase',
+    rl_shop_modules_title: 'Off-Hand Auto Modules ({count}/{max})',
+    rl_shop_module_empty: 'Empty Slot',
+    rl_shop_module_tier: 'T{tier}',
+    rl_shop_module_merge_btn: 'Merge 2→1',
+    rl_shop_module_sell_btn: 'Sell +{gold}',
+    rl_shop_module_stats: 'Power ×{dmg} · CD {cd}s',
+    rl_shop_stats_title: 'Current Build Stats',
+    rl_shop_next_wave_btn: 'Start Next Wave ({stage}-{floor})',
+    rl_shop_finish_run_btn: 'Finish Hearth Trial',
+    rl_shop_owned_items_label: 'Owned Items',
+    rl_stat_max_hp: 'Max HP',
+    rl_stat_hp_regen: 'HP Regen',
+    rl_stat_armor: 'Armor',
+    rl_stat_dodge: 'Dodge',
+    rl_stat_damage: 'Damage',
+    rl_stat_attack_speed: 'Attack Spd',
+    rl_stat_crit_chance: 'Crit Rate',
+    rl_stat_crit_damage: 'Crit DMG',
+    rl_stat_lifesteal: 'Lifesteal',
+    rl_stat_move_speed: 'Move Spd',
+    rl_stat_attack_range: 'Range',
+    rl_stat_pickup_radius: 'Pickup',
+    rl_stat_luck: 'Luck',
+    rl_stat_skill_cd: 'Module CDR',
+    rl_stat_summon_power: 'Module Pwr',
+    rl_stat_shop_discount: 'Discount',
+    rl_stat_enemy_bullet_speed: 'Foe Bullets',
+    rl_result_victory_title: 'Hearth Trial Conquered!',
+    rl_result_victory_badge: 'Victory',
+    rl_result_defeat_title: 'Hearth Flame Extinguished',
+    rl_result_defeat_badge: 'Defeated',
+    rl_result_score_label: 'Final Score',
+    rl_result_wave_label: 'Wave Reached',
+    rl_result_kills_label: 'Total Kills',
+    rl_result_bosses_label: 'Bosses Slain',
+    rl_result_new_best_score: 'New Best',
+    rl_result_build_summary: 'Run Build Summary',
+    rl_result_weapon_label: 'Locked Weapon',
+    rl_result_mods_label: 'Weapon Mods',
+    rl_result_blessings_label: 'Hearth Blessings',
+    rl_result_modules_label: 'Auto Modules',
+    rl_result_items_count: 'Shop Items ×{count}',
+    rl_result_retry_btn: 'Play Again',
+    rl_result_return_title_btn: 'Return to Title',
+    rl_result_return_kitchen_btn: 'Return to Kitchen',
   },
 };
 
