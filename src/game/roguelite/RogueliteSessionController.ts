@@ -1185,7 +1185,9 @@ export class RogueliteSessionController {
     }
 
     // Countdown timer
-    this.waveTimeRemainingSec = Math.max(0, this.waveTimeRemainingSec - dtSec);
+    if (!this.ctx.timerFrozen) {
+      this.waveTimeRemainingSec = Math.max(0, this.waveTimeRemainingSec - dtSec);
+    }
     const ceilSec = Math.ceil(this.waveTimeRemainingSec);
     if (ceilSec > 0 && ceilSec <= 5 && ceilSec !== this.lastLowTimeTickInt) {
       this.lastLowTimeTickInt = ceilSec;
@@ -1241,7 +1243,7 @@ export class RogueliteSessionController {
       attackRequested,
       biomeId: wave.biomeId,
       godMode: this.ctx.godMode,
-      oneHitKill: false,
+      oneHitKill: this.ctx.oneHitKill,
       dropRateMult: 1,
       callbacks,
     });
@@ -1675,6 +1677,81 @@ export class RogueliteSessionController {
     if (cur >= def.maxStacks) return false;
     this.run.ownedItems[itemId] = cur + 1;
     this.recomputeStats(true);
+    this.bumpColdRevision();
+    this.ctx.flushSnapshotNow();
+    return true;
+  }
+
+  /** Debug helper: grants run-local Umami Gold without mutating mainline save. */
+  debugGrantGold(amount: number): boolean {
+    if (!this.isActive() || !this.run || !Number.isFinite(amount) || amount <= 0) {
+      return false;
+    }
+    this.run.gold += Math.floor(amount);
+    if (this.run.phase === 'shop') {
+      this.persistCheckpoint();
+    }
+    this.bumpColdRevision();
+    this.ctx.flushSnapshotNow();
+    return true;
+  }
+
+  /** Debug helper: immediately finishes the active combat wave (slaying Boss if on a Boss wave). */
+  debugFinishCurrentWave(killBoss = true): boolean {
+    if (!this.isActive() || !this.run || this.run.phase !== 'combat') {
+      return false;
+    }
+    const wave = getRogueliteWaveConfig(this.run.currentWave);
+    const slainBoss = wave.isBossWave && killBoss;
+    this.waveTimeRemainingSec = 0;
+    if (slainBoss && !this.bossKilledEarly) {
+      this.bossKilledEarly = true;
+      this.run.bossesSlain += 1;
+      this.waveKills += 1;
+      this.run.totalKills += 1;
+      this.run.score += 500;
+    }
+    this.completeCurrentWave(wave, slainBoss);
+    return true;
+  }
+
+  /** Debug helper: jumps directly to any wave (1..24), resetting transient post-wave pick queues. */
+  debugJumpToWave(waveNumber: number): boolean {
+    if (!this.isActive() || !this.run || !Number.isFinite(waveNumber)) {
+      return false;
+    }
+    this.pendingLevelUps = 0;
+    this.pendingLevelUpChoices = [];
+    this.pendingBlessingChoices = [];
+    this.pendingWeaponModChoices = [];
+    this.run.currentWave = Math.max(1, Math.min(ROGUELITE_TOTAL_WAVES, Math.floor(waveNumber)));
+    this.beginCurrentWave();
+    this.ctx.flushSnapshotNow();
+    return true;
+  }
+
+  /** Debug helper: opens the 3-choice exclusive weapon modification modal (defaults to Iron Spatula mods). */
+  debugOpenWeaponModChoice(): boolean {
+    if (!this.isActive() || !this.run) {
+      return false;
+    }
+    const currentMods = getWeaponModsForWeapon(this.run.weaponId);
+    const unownedCurrent = currentMods.filter((m) => !this.run!.weaponModIds.includes(m.id));
+    const spatulaMods = getWeaponModsForWeapon(DEFAULT_WEAPON_ID);
+    const unownedSpatula = spatulaMods.filter((m) => !this.run!.weaponModIds.includes(m.id));
+    const choices =
+      unownedCurrent.length > 0
+        ? unownedCurrent
+        : currentMods.length > 0
+          ? currentMods
+          : unownedSpatula.length > 0
+            ? unownedSpatula
+            : spatulaMods;
+    if (choices.length === 0) return false;
+    this.pendingWeaponModChoices = [...choices];
+    this.run.phase = 'weapon_mod_pick';
+    this.ctx.input.clearAll();
+    this.ctx.sound.play('ui_open');
     this.bumpColdRevision();
     this.ctx.flushSnapshotNow();
     return true;

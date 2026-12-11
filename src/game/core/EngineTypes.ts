@@ -212,6 +212,8 @@ export interface EngineControllerContext {
   kitchenCacheDirty: boolean;
   cachedTotalCookedDishes: number;
   readonly godMode: boolean;
+  readonly oneHitKill: boolean;
+  readonly timerFrozen: boolean;
   damageDebugMult: number;
   dropRateDebugMult: number;
 

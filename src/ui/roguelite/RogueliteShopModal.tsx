@@ -330,6 +330,9 @@ export function RogueliteShopModal({
                   <div
                     key={offer.slotIndex}
                     data-testid={`roguelite-shop-offer-${offer.slotIndex}`}
+                    data-offer-type={offer.offerType}
+                    data-ref-id={offer.refId}
+                    data-tier={offer.tier ?? ''}
                     data-locked={offer.locked ? 'true' : 'false'}
                     data-purchased={offer.purchased ? 'true' : 'false'}
                     className={`flex flex-col justify-between rounded-2xl border-2 p-2.5 transition sm:p-3 [@media(max-height:480px)]:p-2 ${

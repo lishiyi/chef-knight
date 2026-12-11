@@ -22,6 +22,7 @@ import {
   WEAPONS_BY_ID,
   type WeaponId,
 } from '@/data';
+import type { RogueliteSessionController } from '@/game/roguelite/RogueliteSessionController';
 import type { DungeonCurioKind } from './DungeonEntities';
 import type { EngineControllerContext } from './EngineTypes';
 
@@ -29,7 +30,10 @@ import type { EngineControllerContext } from './EngineTypes';
  * Isolates all Debug Panel / E2E cheat & test-trigger capabilities out of GameEngine.
  */
 export class GameEngineDebugAdapter {
-  constructor(private readonly ctx: EngineControllerContext) {}
+  constructor(
+    private readonly ctx: EngineControllerContext,
+    private readonly rogueliteController?: RogueliteSessionController,
+  ) {}
 
   /** Debug helper: immediately opens a 3-choice between-layer blessing modal in the dungeon. */
   openDebugBlessingChoice(): boolean {
@@ -537,5 +541,23 @@ export class GameEngineDebugAdapter {
     this.ctx.showNotice(
       `🔥 四向炉灶全部 ${SKILL_TREE_NODES.length} 枚技能已点满！（Master Chef / 冰火食神 / 传奇星辉食神 解锁）`,
     );
+  }
+
+  // ===================== ROGUELITE ("HEARTH TRIAL") DEBUG =====================
+
+  grantDebugRogueliteGold(amount: number): boolean {
+    return this.rogueliteController?.debugGrantGold(amount) ?? false;
+  }
+
+  finishDebugRogueliteWave(killBoss = true): boolean {
+    return this.rogueliteController?.debugFinishCurrentWave(killBoss) ?? false;
+  }
+
+  jumpDebugRogueliteWave(waveNumber: number): boolean {
+    return this.rogueliteController?.debugJumpToWave(waveNumber) ?? false;
+  }
+
+  openDebugRogueliteWeaponMod(): boolean {
+    return this.rogueliteController?.debugOpenWeaponModChoice() ?? false;
   }
 }

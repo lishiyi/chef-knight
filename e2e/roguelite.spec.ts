@@ -1,0 +1,354 @@
+import { expect, type Locator, type Page, test } from '@playwright/test';
+import { SAVE_STORAGE_KEY } from '../src/config/constants';
+import { DEBUG_URL } from './helpers';
+
+interface RectBox {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+function boxesOverlap(a: RectBox, b: RectBox, tolerancePx = 2): boolean {
+  const horiz = a.x + tolerancePx < b.x + b.width && a.x + a.width > b.x + tolerancePx;
+  const vert = a.y + tolerancePx < b.y + b.height && a.y + a.height > b.y + tolerancePx;
+  return horiz && vert;
+}
+
+function assertBoxWithinViewport(
+  box: RectBox | null,
+  viewportWidth: number,
+  viewportHeight: number,
+  label: string,
+): asserts box is RectBox {
+  expect(box, `${label} boundingBox must exist`).not.toBeNull();
+  expect(box!.x, `${label} left edge`).toBeGreaterThanOrEqual(-2);
+  expect(box!.y, `${label} top edge`).toBeGreaterThanOrEqual(-2);
+  expect(box!.x + box!.width, `${label} right edge`).toBeLessThanOrEqual(viewportWidth + 2);
+  expect(box!.y + box!.height, `${label} bottom edge`).toBeLessThanOrEqual(viewportHeight + 2);
+}
+
+async function openDebugPanel(page: Page): Promise<Locator> {
+  const panel = page.getByTestId('debug-panel');
+  if (!(await panel.isVisible())) {
+    await page.keyboard.press('Backquote');
+    await expect(panel).toBeVisible();
+  }
+  return panel;
+}
+
+async function closeDebugPanel(page: Page): Promise<void> {
+  const panel = page.getByTestId('debug-panel');
+  if (await panel.isVisible()) {
+    await page.keyboard.press('Backquote');
+    await expect(panel).toBeHidden();
+  }
+}
+
+async function readShopOffers(page: Page): Promise<
+  Array<{
+    readonly slotIndex: number;
+    readonly offerType: string;
+    readonly refId: string;
+    readonly tier: string;
+    readonly locked: boolean;
+    readonly purchased: boolean;
+  }>
+> {
+  const shelf = page.getByTestId('roguelite-shop-shelf');
+  await expect(shelf).toBeVisible();
+  return shelf.locator('[data-testid^="roguelite-shop-offer-"]').evaluateAll((els) =>
+    els.map((el, idx) => ({
+      slotIndex: idx,
+      offerType: el.getAttribute('data-offer-type') ?? '',
+      refId: el.getAttribute('data-ref-id') ?? '',
+      tier: el.getAttribute('data-tier') ?? '',
+      locked: el.getAttribute('data-locked') === 'true',
+      purchased: el.getAttribute('data-purchased') === 'true',
+    })),
+  );
+}
+
+test.describe('Roguelite Mode ("Hearth Trial" / 灶火试炼) End-to-End Flow', () => {
+  test('completes full Hearth Trial loop (start, shop lock/reroll/buy/merge, 2-3 Boss blessing + weapon mod, mainline save isolation)', async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    const pageErrors: string[] = [];
+    const consoleErrors: string[] = [];
+    const failedResponses: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('response', (res) => {
+      if (res.status() >= 400 && !res.url().includes('favicon')) {
+        failedResponses.push(`${res.status()} ${res.url()}`);
+      }
+    });
+
+    // Seed a distinctive mainline kitchen save first (gold + mushrooms) so we can prove 100% isolation
+    await page.goto(DEBUG_URL);
+    await page.getByTestId('title-enter-btn').click();
+    await page.getByTestId('intro-comic-start-btn').click();
+    await expect(page.getByTestId('kitchen-top-actions')).toBeVisible();
+
+    const debugPanel = await openDebugPanel(page);
+    await expect(page.getByTestId('debug-roguelite-section')).toBeHidden();
+    await debugPanel.getByRole('button', { name: /\+200/ }).click();
+    await debugPanel.getByRole('button', { name: /\+5 .*蘑菇/ }).click();
+    await closeDebugPanel(page);
+
+    const mainlineSaveBefore = await page.evaluate((key) => {
+      const raw = window.localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : null;
+    }, SAVE_STORAGE_KEY);
+    expect(mainlineSaveBefore).not.toBeNull();
+    expect(mainlineSaveBefore.currencies.gold).toBeGreaterThanOrEqual(200);
+    expect(mainlineSaveBefore.inventory.mushroom).toBeGreaterThanOrEqual(5);
+
+    // Reload to Title Screen with the seeded mainline save intact
+    await page.goto(DEBUG_URL);
+    await expect(page.getByTestId('title-roguelite-btn')).toBeVisible();
+
+    // 1) Launch Hearth Trial from Title Screen -> pick Forged Iron Spatula -> verify RogueliteHUD 1-1 & timer
+    await page.getByTestId('title-roguelite-btn').click();
+    await expect(page.getByTestId('roguelite-start-modal')).toBeVisible();
+    const spatulaCard = page.getByTestId('roguelite-weapon-card-iron_spatula');
+    await spatulaCard.click();
+    await expect(spatulaCard).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('roguelite-start-confirm-btn').click();
+
+    await expect(page.getByTestId('roguelite-hud')).toBeVisible();
+    await expect(page.getByTestId('roguelite-hud-wave-banner')).toContainText('1-1');
+    await expect(page.getByTestId('roguelite-hud-timer')).toHaveText(/\d+s/);
+
+    // 2) Open Debug Panel (roguelite section visible), enable God Mode + Freeze Timer, add 500 Umami Gold, finish 1-1
+    await openDebugPanel(page);
+    await expect(page.getByTestId('debug-roguelite-section')).toBeVisible();
+    await page.getByTestId('debug-rl-god-mode').click();
+    await page.getByTestId('debug-rl-freeze-timer').click();
+    await page.getByTestId('debug-rl-add-gold').click();
+    await page.getByTestId('debug-rl-finish-wave').click();
+    await closeDebugPanel(page);
+
+    // Drain any accidental level-up modal (none expected on instant finish) and verify Special Shop opens
+    const levelUpModal = page.getByTestId('roguelite-levelup-modal');
+    if (await levelUpModal.isVisible()) {
+      await page.getByTestId('roguelite-levelup-card-0').click();
+    }
+    const shopModal = page.getByTestId('roguelite-shop-modal');
+    await expect(shopModal).toBeVisible();
+
+    // 2a) Verify Lock + Reroll preserves locked slot 0
+    const initialOffers = await readShopOffers(page);
+    expect(initialOffers).toHaveLength(4);
+    const lockedRefId = initialOffers[0]!.refId;
+    await page.getByTestId('roguelite-shop-lock-0').click();
+    await expect(page.getByTestId('roguelite-shop-offer-0')).toHaveAttribute('data-locked', 'true');
+    await page.getByTestId('roguelite-shop-reroll-btn').click();
+    await expect(page.getByTestId('roguelite-shop-offer-0')).toHaveAttribute(
+      'data-ref-id',
+      lockedRefId,
+    );
+    await expect(page.getByTestId('roguelite-shop-offer-0')).toHaveAttribute('data-locked', 'true');
+    // Unlock slot 0 so subsequent rerolls refresh all slots cleanly
+    await page.getByTestId('roguelite-shop-lock-0').click();
+    await expect(page.getByTestId('roguelite-shop-offer-0')).toHaveAttribute(
+      'data-locked',
+      'false',
+    );
+
+    // 2b) Buy at least 1 shop item
+    let boughtItem = false;
+    for (let attempt = 0; attempt < 6 && !boughtItem; attempt += 1) {
+      const offers = await readShopOffers(page);
+      const itemOffer = offers.find((o) => o.offerType === 'item' && !o.purchased);
+      if (itemOffer) {
+        await page.getByTestId(`roguelite-shop-buy-${itemOffer.slotIndex}`).click();
+        await expect(
+          page.getByTestId(`roguelite-shop-offer-${itemOffer.slotIndex}`),
+        ).toHaveAttribute('data-purchased', 'true');
+        boughtItem = true;
+      } else {
+        await page.getByTestId('roguelite-shop-reroll-btn').click();
+      }
+    }
+    expect(boughtItem).toBe(true);
+
+    // 2c) Buy 2 identical Tier 1 off-hand modules and verify auto-merge to Tier 2 (T2)
+    let targetModuleId = '';
+    for (let attempt = 0; attempt < 10 && !targetModuleId; attempt += 1) {
+      const offers = await readShopOffers(page);
+      const t1Mod = offers.find((o) => o.offerType === 'module' && o.tier === '1' && !o.purchased);
+      if (t1Mod) {
+        targetModuleId = t1Mod.refId;
+        await page.getByTestId(`roguelite-shop-buy-${t1Mod.slotIndex}`).click();
+        await expect(page.getByTestId('roguelite-shop-module-slot-0')).toContainText('T1');
+      } else {
+        await page.getByTestId('roguelite-shop-reroll-btn').click();
+      }
+    }
+    expect(targetModuleId).not.toBe('');
+
+    let mergedToTier2 = false;
+    for (let attempt = 0; attempt < 25 && !mergedToTier2; attempt += 1) {
+      const offers = await readShopOffers(page);
+      const matchingMod = offers.find(
+        (o) =>
+          o.offerType === 'module' && o.refId === targetModuleId && o.tier === '1' && !o.purchased,
+      );
+      if (matchingMod) {
+        await page.getByTestId(`roguelite-shop-buy-${matchingMod.slotIndex}`).click();
+        await expect(page.getByTestId('roguelite-shop-module-slot-0')).toContainText('T2');
+        mergedToTier2 = true;
+        break;
+      }
+      const rerollBtn = page.getByTestId('roguelite-shop-reroll-btn');
+      if (await rerollBtn.isDisabled()) {
+        await openDebugPanel(page);
+        await page.getByTestId('debug-rl-add-gold').click();
+        await closeDebugPanel(page);
+      }
+      await rerollBtn.click();
+    }
+    expect(mergedToTier2).toBe(true);
+
+    // 2d) Advance to next wave (1-2)
+    await page.getByTestId('roguelite-shop-next-wave-btn').click();
+    await expect(shopModal).toBeHidden();
+    await expect(page.getByTestId('roguelite-hud-wave-banner')).toContainText('1-2');
+
+    // 3) Jump to Wave 2-3 Boss via Debug -> slay Boss -> verify Hearth Blessing & Iron Spatula Weapon Mod modals
+    await openDebugPanel(page);
+    await page.getByTestId('debug-rl-jump-2-3').click();
+    await expect(page.getByTestId('roguelite-hud-wave-banner')).toContainText('2-3');
+    await expect(page.getByTestId('roguelite-hud-boss-bar')).toBeVisible();
+    await page.getByTestId('debug-rl-finish-wave').click();
+    await closeDebugPanel(page);
+
+    // Hearth Blessing 3-choice modal
+    const blessingModal = page.getByTestId('blessing-modal');
+    await expect(blessingModal).toBeVisible();
+    await page.getByTestId('blessing-card-0').click();
+    await expect(blessingModal).toBeHidden();
+
+    // Forged Iron Spatula Weapon Mod 3-choice modal
+    const weaponModModal = page.getByTestId('roguelite-weapon-mod-modal');
+    await expect(weaponModModal).toBeVisible();
+    await expect(page.getByTestId('roguelite-weapon-mod-card-0')).toBeVisible();
+    await expect(page.getByTestId('roguelite-weapon-mod-card-1')).toBeVisible();
+    await expect(page.getByTestId('roguelite-weapon-mod-card-2')).toBeVisible();
+    await page.getByTestId('roguelite-weapon-mod-card-0').click();
+    await expect(weaponModModal).toBeHidden();
+
+    // Post-mod transitions cleanly into Special Shop
+    await expect(shopModal).toBeVisible();
+    await page.getByTestId('roguelite-shop-next-wave-btn').click();
+    await expect(shopModal).toBeHidden();
+    await expect(page.getByTestId('roguelite-hud-wave-banner')).toContainText('3-1');
+
+    // 4) Exit back to Title Screen -> enter mainline Kitchen -> verify mainline save, gold & ingredients untouched
+    await page.getByTestId('roguelite-hud-exit-btn').click();
+    await expect(page.getByTestId('title-enter-btn')).toBeVisible();
+    await page.getByTestId('title-enter-btn').click();
+    await expect(page.getByTestId('kitchen-top-actions')).toBeVisible();
+
+    const mainlineSaveAfter = await page.evaluate((key) => {
+      const raw = window.localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : null;
+    }, SAVE_STORAGE_KEY);
+    expect(mainlineSaveAfter).not.toBeNull();
+    expect(mainlineSaveAfter.currencies.gold).toBe(mainlineSaveBefore.currencies.gold);
+    expect(mainlineSaveAfter.inventory.mushroom).toBe(mainlineSaveBefore.inventory.mushroom);
+    expect(mainlineSaveAfter.unlockedBiomes).toEqual(mainlineSaveBefore.unlockedBiomes);
+
+    // Roguelite debug section stays hidden outside roguelite mode
+    await openDebugPanel(page);
+    await expect(page.getByTestId('debug-roguelite-section')).toBeHidden();
+    await closeDebugPanel(page);
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+    expect(failedResponses).toEqual([]);
+  });
+
+  test('renders Roguelite HUD and Special Shop cleanly on mobile landscape viewport (844x390) with zero overflow or overlap', async ({
+    browser,
+    baseURL,
+  }) => {
+    test.setTimeout(60_000);
+    const viewportWidth = 844;
+    const viewportHeight = 390;
+    const context = await browser.newContext({
+      baseURL,
+      viewport: { width: viewportWidth, height: viewportHeight },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const page = await context.newPage();
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.goto(DEBUG_URL);
+    await page.getByTestId('title-roguelite-btn').click();
+    await expect(page.getByTestId('roguelite-start-modal')).toBeVisible();
+    await page.getByTestId('roguelite-start-confirm-btn').click();
+    await expect(page.getByTestId('roguelite-hud')).toBeVisible();
+
+    // Freeze timer & enable god mode via Debug Panel so HUD geometry checks are deterministic
+    await openDebugPanel(page);
+    await page.getByTestId('debug-rl-freeze-timer').click();
+    await page.getByTestId('debug-rl-god-mode').click();
+    await closeDebugPanel(page);
+
+    // Check zero horizontal document overflow
+    const hudOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(hudOverflow).toBeLessThanOrEqual(2);
+
+    // Verify all HUD regions fit within 844x390 and do not overlap one another
+    const vitalsBox = await page.getByTestId('roguelite-hud-vitals').boundingBox();
+    const waveBox = await page.getByTestId('roguelite-hud-wave-banner').boundingBox();
+    const exitBtnBox = await page.getByTestId('roguelite-hud-exit-btn').boundingBox();
+    const loadoutBox = await page.getByTestId('roguelite-hud-loadout').boundingBox();
+
+    assertBoxWithinViewport(vitalsBox, viewportWidth, viewportHeight, 'roguelite-hud-vitals');
+    assertBoxWithinViewport(waveBox, viewportWidth, viewportHeight, 'roguelite-hud-wave-banner');
+    assertBoxWithinViewport(exitBtnBox, viewportWidth, viewportHeight, 'roguelite-hud-exit-btn');
+    assertBoxWithinViewport(loadoutBox, viewportWidth, viewportHeight, 'roguelite-hud-loadout');
+
+    expect(boxesOverlap(vitalsBox, waveBox)).toBe(false);
+    expect(boxesOverlap(waveBox, exitBtnBox)).toBe(false);
+    expect(boxesOverlap(vitalsBox, loadoutBox)).toBe(false);
+    expect(boxesOverlap(waveBox, loadoutBox)).toBe(false);
+
+    // Finish wave 1-1 via Debug -> verify Special Shop fits cleanly inside 844x390
+    await openDebugPanel(page);
+    await page.getByTestId('debug-rl-finish-wave').click();
+    await closeDebugPanel(page);
+
+    const shopModal = page.getByTestId('roguelite-shop-modal');
+    await expect(shopModal).toBeVisible();
+    const shopCard = shopModal.locator('.ck-parchment').first();
+    const shopCardBox = await shopCard.boundingBox();
+    assertBoxWithinViewport(shopCardBox, viewportWidth, viewportHeight, 'roguelite-shop-card');
+
+    const nextWaveBtnBox = await page.getByTestId('roguelite-shop-next-wave-btn').boundingBox();
+    assertBoxWithinViewport(
+      nextWaveBtnBox,
+      viewportWidth,
+      viewportHeight,
+      'roguelite-shop-next-wave-btn',
+    );
+
+    const shopOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(shopOverflow).toBeLessThanOrEqual(2);
+
+    expect(pageErrors).toEqual([]);
+    await context.close();
+  });
+});

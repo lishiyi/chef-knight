@@ -448,6 +448,12 @@ export class GameEngine {
       get godMode() {
         return self.godMode;
       },
+      get oneHitKill() {
+        return self.oneHitKill;
+      },
+      get timerFrozen() {
+        return self.timerFrozen;
+      },
       get damageDebugMult() {
         return self.damageDebugMult;
       },
@@ -515,7 +521,7 @@ export class GameEngine {
       this.controllerCtx,
       rogueliteSaveStore,
     );
-    this.debug = new GameEngineDebugAdapter(this.controllerCtx);
+    this.debug = new GameEngineDebugAdapter(this.controllerCtx, this.rogueliteController);
 
     this.ensureValidSaveSelections();
     this.applySettingsToSubsystems();
@@ -993,6 +999,22 @@ export class GameEngine {
 
   getRogueliteController(): RogueliteSessionController {
     return this.rogueliteController;
+  }
+
+  grantDebugRogueliteGold(amount: number): boolean {
+    return this.debug.grantDebugRogueliteGold(amount);
+  }
+
+  finishDebugRogueliteWave(killBoss = true): boolean {
+    return this.debug.finishDebugRogueliteWave(killBoss);
+  }
+
+  jumpDebugRogueliteWave(waveNumber: number): boolean {
+    return this.debug.jumpDebugRogueliteWave(waveNumber);
+  }
+
+  openDebugRogueliteWeaponMod(): boolean {
+    return this.debug.openDebugRogueliteWeaponMod();
   }
 
   invalidateDerivedCaches(

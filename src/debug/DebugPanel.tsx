@@ -22,14 +22,25 @@ export function DebugPanel({ open, onClose, snapshot, actions }: DebugPanelProps
     return null;
   }
 
-  const { diagnostics, featureFlags, player, camera, arena, run, effectiveStats } = snapshot;
+  const {
+    diagnostics,
+    featureFlags,
+    player,
+    camera,
+    arena,
+    run,
+    effectiveStats,
+    rogueliteCold,
+    rogueliteHot,
+  } = snapshot;
   const validation = diagnostics.dataValidation;
   const inDungeon = snapshot.scene === 'dungeon';
+  const inRoguelite = snapshot.scene === 'roguelite' && rogueliteCold.active;
 
   return (
     <aside
       data-testid="debug-panel"
-      className="fixed top-3 right-3 bottom-3 z-50 flex w-80 flex-col overflow-hidden rounded-xl border border-amber-500/40 bg-stone-950/95 text-xs text-stone-200 shadow-2xl backdrop-blur"
+      className="fixed top-3 right-3 bottom-3 z-[60] flex w-80 flex-col overflow-hidden rounded-xl border border-amber-500/40 bg-stone-950/95 text-xs text-stone-200 shadow-2xl backdrop-blur"
     >
       <div className="flex items-center justify-between border-b border-stone-800 px-3 py-2.5">
         <div className="flex items-center gap-2">
@@ -49,6 +60,108 @@ export function DebugPanel({ open, onClose, snapshot, actions }: DebugPanelProps
       </div>
 
       <div className="flex-1 space-y-4 overflow-y-auto p-3">
+        {/* Roguelite ("Hearth Trial") Debug Section — visible only when roguelite mode is active */}
+        {inRoguelite && (
+          <section
+            data-testid="debug-roguelite-section"
+            className="space-y-2 rounded-lg border border-orange-500/50 bg-orange-950/30 p-2.5"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-semibold tracking-wider text-orange-300 uppercase">
+                🔥 灶火试炼 · 肉鸽调试
+              </h3>
+              <span
+                data-testid="debug-rl-wave-status"
+                className="rounded bg-orange-900/70 px-1.5 py-0.5 font-mono text-[10px] text-amber-200"
+              >
+                {rogueliteCold.stageIndex}-{rogueliteCold.floorIndex} ({rogueliteCold.currentWave}/
+                {rogueliteCold.totalWaves}) · {rogueliteCold.phase}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 font-mono text-[10.5px] text-amber-100/90">
+              <div data-testid="debug-rl-gold">鲜味币: {rogueliteHot.gold}</div>
+              <div>
+                计时: {rogueliteHot.waveTimeRemainingSec.toFixed(1)}s / Lv.{rogueliteHot.level}
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                data-testid="debug-rl-add-gold"
+                onClick={() => actions.grantRogueliteGold(500)}
+                className="rounded border border-amber-500/70 bg-amber-950/70 px-2 py-1.5 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-900/70"
+              >
+                +500 鲜味币
+              </button>
+              <button
+                type="button"
+                data-testid="debug-rl-finish-wave"
+                disabled={rogueliteCold.phase !== 'combat'}
+                onClick={() => actions.finishRogueliteWave(true)}
+                className="rounded border border-emerald-500/70 bg-emerald-950/70 px-2 py-1.5 text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-900/70 disabled:opacity-40"
+              >
+                ⚡ 秒结当前波次
+              </button>
+              <button
+                type="button"
+                data-testid="debug-rl-jump-1-3"
+                onClick={() => actions.jumpRogueliteWave(3)}
+                className="rounded border border-rose-600/70 bg-rose-950/60 px-2 py-1 text-[11px] text-rose-200 transition hover:bg-rose-900/70"
+              >
+                👹 跳 1-3 Boss
+              </button>
+              <button
+                type="button"
+                data-testid="debug-rl-jump-2-3"
+                onClick={() => actions.jumpRogueliteWave(6)}
+                className="rounded border border-rose-600/70 bg-rose-950/60 px-2 py-1 text-[11px] text-rose-200 transition hover:bg-rose-900/70"
+              >
+                👹 跳 2-3 Boss
+              </button>
+              <button
+                type="button"
+                data-testid="debug-rl-jump-8-3"
+                onClick={() => actions.jumpRogueliteWave(24)}
+                className="col-span-2 rounded border border-purple-500/70 bg-purple-950/60 px-2 py-1 text-[11px] font-semibold text-purple-200 transition hover:bg-purple-900/70"
+              >
+                👑 跳 8-3 终局 Boss (第24波)
+              </button>
+              <button
+                type="button"
+                data-testid="debug-rl-open-weapon-mod"
+                onClick={() => actions.openRogueliteWeaponMod()}
+                className="col-span-2 rounded border border-orange-500/70 bg-orange-950/70 px-2 py-1.5 text-[11px] font-semibold text-orange-200 transition hover:bg-orange-900/70"
+              >
+                🔧 触发铁铸锅铲改造 3 选 1
+              </button>
+              <button
+                type="button"
+                data-testid="debug-rl-freeze-timer"
+                onClick={() => actions.setTimerFrozen(!diagnostics.timerFrozen)}
+                className={`rounded border px-2 py-1.5 text-[11px] transition ${
+                  diagnostics.timerFrozen
+                    ? 'border-sky-400 bg-sky-500/20 text-sky-200'
+                    : 'border-stone-700 bg-stone-900 text-stone-300'
+                }`}
+              >
+                ❄️ 冻结倒计时: {diagnostics.timerFrozen ? '开' : '关'}
+              </button>
+              <button
+                type="button"
+                data-testid="debug-rl-god-mode"
+                onClick={() => actions.setGodMode(!diagnostics.godMode)}
+                className={`rounded border px-2 py-1.5 text-[11px] transition ${
+                  diagnostics.godMode
+                    ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                    : 'border-stone-700 bg-stone-900 text-stone-300'
+                }`}
+              >
+                🛡️ 无敌: {diagnostics.godMode ? '开' : '关'}
+              </button>
+            </div>
+          </section>
+        )}
+
         {/* Runtime Telemetry */}
         <section className="space-y-1.5">
           <h3 className="font-semibold tracking-wider text-stone-400 uppercase">引擎与状态监控</h3>
