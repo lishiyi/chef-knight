@@ -395,31 +395,102 @@ test.describe('Roguelite Mode ("Hearth Trial" / 灶火试炼) End-to-End Flow', 
       ).toBeLessThanOrEqual(mainPaneBox.y + mainPaneBox.height + 2);
     }
 
-    // Modules and Owned Items share the lower main area side-by-side without overlapping
+    // Left main pane must be fixed (no vertical scroll) while only Owned Items scrolls vertically
+    const mainPaneScrollState = await page
+      .getByTestId('roguelite-shop-main-pane')
+      .evaluate((el) => {
+        const style = window.getComputedStyle(el);
+        return {
+          overflowY: style.overflowY,
+          scrollHeight: el.scrollHeight,
+          clientHeight: el.clientHeight,
+        };
+      });
+    expect(mainPaneScrollState.overflowY).toBe('hidden');
+    expect(mainPaneScrollState.scrollHeight).toBeLessThanOrEqual(
+      mainPaneScrollState.clientHeight + 2,
+    );
+
+    const ownedItemsScrollOverflowY = await page
+      .getByTestId('roguelite-shop-owned-items-scroll')
+      .evaluate((el) => window.getComputedStyle(el).overflowY);
+    expect(ownedItemsScrollOverflowY).toBe('auto');
+
+    // Modules and Owned Items share the lower main area side-by-side at equal fixed height
     const modulesBox = await page.getByTestId('roguelite-shop-modules').boundingBox();
     const ownedItemsBox = await page.getByTestId('roguelite-shop-owned-items').boundingBox();
-    expect(modulesBox, 'roguelite-shop-modules boundingBox must exist').not.toBeNull();
-    expect(ownedItemsBox, 'roguelite-shop-owned-items boundingBox must exist').not.toBeNull();
-    expect(boxesOverlap(modulesBox!, ownedItemsBox!)).toBe(false);
-    expect(boxesOverlap(ownedItemsBox!, statsPanelBox)).toBe(false);
+    assertBoxWithinViewport(modulesBox, viewportWidth, viewportHeight, 'roguelite-shop-modules');
+    assertBoxWithinViewport(
+      ownedItemsBox,
+      viewportWidth,
+      viewportHeight,
+      'roguelite-shop-owned-items',
+    );
+    expect(boxesOverlap(modulesBox, ownedItemsBox)).toBe(false);
+    expect(boxesOverlap(ownedItemsBox, statsPanelBox)).toBe(false);
     expect(
-      ownedItemsBox!.x,
+      ownedItemsBox.x,
       'owned items panel should sit to the right of modules panel in compact landscape',
-    ).toBeGreaterThanOrEqual(modulesBox!.x + modulesBox!.width - 2);
+    ).toBeGreaterThanOrEqual(modulesBox.x + modulesBox.width - 2);
+    expect(
+      Math.abs(modulesBox.height - ownedItemsBox.height),
+      'modules and owned items panels should match height',
+    ).toBeLessThanOrEqual(2);
 
-    // Buy an item on mobile landscape -> verify its square icon appears & opens detail overlay inside viewport
+    // All 6 off-hand module slots (both rows) must fit fully inside modules panel with zero clipping
+    for (let slotIdx = 0; slotIdx < 6; slotIdx += 1) {
+      const slotBox = await page.getByTestId(`roguelite-shop-module-slot-${slotIdx}`).boundingBox();
+      assertBoxWithinViewport(
+        slotBox,
+        viewportWidth,
+        viewportHeight,
+        `roguelite-shop-module-slot-${slotIdx}`,
+      );
+      expect(
+        slotBox.y + slotBox.height,
+        `module slot ${slotIdx} must not clip past modules panel bottom`,
+      ).toBeLessThanOrEqual(modulesBox.y + modulesBox.height + 2);
+    }
+
+    // Buy a module + an item on mobile landscape -> verify occupied module card fits cleanly and owned item icon opens detail overlay
+    let boughtMobileModule = false;
     let boughtMobileItemId = '';
-    for (let attempt = 0; attempt < 6 && !boughtMobileItemId; attempt += 1) {
+    for (
+      let attempt = 0;
+      attempt < 8 && (!boughtMobileItemId || !boughtMobileModule);
+      attempt += 1
+    ) {
       const offers = await readShopOffers(page);
-      const itemOffer = offers.find((o) => o.offerType === 'item' && !o.purchased);
+      const modOffer = !boughtMobileModule
+        ? offers.find((o) => o.offerType === 'module' && !o.purchased)
+        : undefined;
+      if (modOffer) {
+        await page.getByTestId(`roguelite-shop-buy-${modOffer.slotIndex}`).click();
+        boughtMobileModule = true;
+      }
+      const itemOffer = !boughtMobileItemId
+        ? offers.find((o) => o.offerType === 'item' && !o.purchased)
+        : undefined;
       if (itemOffer) {
         boughtMobileItemId = itemOffer.refId;
         await page.getByTestId(`roguelite-shop-buy-${itemOffer.slotIndex}`).click();
-      } else {
+      }
+      if (!boughtMobileItemId || !boughtMobileModule) {
         await page.getByTestId('roguelite-shop-reroll-btn').click();
       }
     }
+    expect(boughtMobileModule).toBe(true);
     expect(boughtMobileItemId).not.toBe('');
+
+    const sellBtnBox = await page.getByTestId('roguelite-module-sell-0').boundingBox();
+    const slot0Box = await page.getByTestId('roguelite-shop-module-slot-0').boundingBox();
+    assertBoxWithinViewport(sellBtnBox, viewportWidth, viewportHeight, 'roguelite-module-sell-0');
+    expect(slot0Box).not.toBeNull();
+    expect(
+      sellBtnBox.y + sellBtnBox.height,
+      'occupied module sell button must fit inside its slot without clipping',
+    ).toBeLessThanOrEqual(slot0Box!.y + slot0Box!.height + 2);
+
     const mobileOwnedBtn = page.getByTestId(`roguelite-owned-item-${boughtMobileItemId}`);
     await expect(mobileOwnedBtn).toBeVisible();
     await mobileOwnedBtn.click();
