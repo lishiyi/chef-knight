@@ -297,7 +297,85 @@ export function toggleShopSlotLock(
 }
 
 /**
- * Finds the first pair of equipped modules matching `moduleId` and `tier` (< max tier).
+ * Resolves equipped modules into a fixed-length array of `ROGUELITE_MAX_MODULE_SLOTS` (6) slots.
+ * Modules with valid, unoccupied `slotIndex` values keep their exact fixed positions;
+ * legacy entries without `slotIndex` (or colliding indices) fill the earliest free slots.
+ */
+export function resolveEquippedModuleSlots(
+  modules: readonly RogueliteEquippedModule[],
+): Array<RogueliteEquippedModule | null> {
+  const slots: Array<RogueliteEquippedModule | null> = Array.from(
+    { length: ROGUELITE_MAX_MODULE_SLOTS },
+    () => null,
+  );
+  const placedInputIndices = new Set<number>();
+
+  // Pass 1: honor explicit valid slotIndex assignments
+  for (let i = 0; i < modules.length; i += 1) {
+    const mod = modules[i]!;
+    const idx = mod.slotIndex;
+    if (
+      typeof idx === 'number' &&
+      Number.isInteger(idx) &&
+      idx >= 0 &&
+      idx < ROGUELITE_MAX_MODULE_SLOTS &&
+      slots[idx] === null
+    ) {
+      slots[idx] = { ...mod, slotIndex: idx };
+      placedInputIndices.add(i);
+    }
+  }
+
+  // Pass 2: place any legacy / unindexed entries into earliest remaining empty slots
+  for (let i = 0; i < modules.length; i += 1) {
+    if (placedInputIndices.has(i)) continue;
+    const emptySlot = slots.findIndex((s) => s === null);
+    if (emptySlot === -1) break;
+    slots[emptySlot] = { ...modules[i]!, slotIndex: emptySlot };
+  }
+
+  return slots;
+}
+
+function compactSlotsToModules(
+  slots: readonly (RogueliteEquippedModule | null)[],
+): RogueliteEquippedModule[] {
+  const result: RogueliteEquippedModule[] = [];
+  for (let slotIndex = 0; slotIndex < slots.length; slotIndex += 1) {
+    const mod = slots[slotIndex];
+    if (mod) {
+      result.push({ ...mod, slotIndex });
+    }
+  }
+  return result;
+}
+
+function allocateUniqueInstanceId(
+  existing: readonly RogueliteEquippedModule[],
+  moduleId: RogueliteAutoModuleId,
+  tier: RogueliteModuleTier,
+  generator?: () => string,
+): string {
+  const used = new Set(existing.map((m) => m.instanceId));
+  if (generator) {
+    for (let attempt = 0; attempt < 32; attempt += 1) {
+      const candidate = generator();
+      if (candidate && !used.has(candidate)) {
+        return candidate;
+      }
+    }
+  }
+  let seq = existing.length + 1;
+  let candidate = `${moduleId}_${tier}_${seq}`;
+  while (used.has(candidate)) {
+    seq += 1;
+    candidate = `${moduleId}_${tier}_${seq}`;
+  }
+  return candidate;
+}
+
+/**
+ * Finds the first pair of equipped module slot indices (0..5) matching `moduleId` and `tier` (< max tier).
  */
 export function findMergeableModulePair(
   modules: readonly RogueliteEquippedModule[],
@@ -305,14 +383,15 @@ export function findMergeableModulePair(
   tier: RogueliteModuleTier,
 ): [number, number] | null {
   if (tier >= ROGUELITE_MAX_MODULE_TIER) return null;
-  let firstIdx = -1;
-  for (let i = 0; i < modules.length; i += 1) {
-    const mod = modules[i]!;
-    if (mod.moduleId === moduleId && mod.tier === tier) {
-      if (firstIdx === -1) {
-        firstIdx = i;
+  const slots = resolveEquippedModuleSlots(modules);
+  let firstSlot = -1;
+  for (let slotIdx = 0; slotIdx < slots.length; slotIdx += 1) {
+    const mod = slots[slotIdx];
+    if (mod && mod.moduleId === moduleId && mod.tier === tier) {
+      if (firstSlot === -1) {
+        firstSlot = slotIdx;
       } else {
-        return [firstIdx, i];
+        return [firstSlot, slotIdx];
       }
     }
   }
@@ -327,7 +406,9 @@ export interface MergeModulesResult {
 }
 
 /**
- * Manually merges two equipped modules of the same ID and same tier (< 4) into one tier+1 module.
+ * Manually merges two equipped modules at fixed slot indices `indexA` and `indexB`
+ * of the same ID and same tier (< 4) into one tier+1 module at `Math.min(indexA, indexB)`,
+ * leaving the other slot empty without shifting other modules.
  */
 export function mergeTwoModules(
   modules: readonly RogueliteEquippedModule[],
@@ -337,11 +418,20 @@ export function mergeTwoModules(
   if (indexA === indexB) {
     return { ok: false, reason: 'same_index', modules: [...modules] };
   }
-  if (indexA < 0 || indexB < 0 || indexA >= modules.length || indexB >= modules.length) {
+  if (
+    indexA < 0 ||
+    indexB < 0 ||
+    indexA >= ROGUELITE_MAX_MODULE_SLOTS ||
+    indexB >= ROGUELITE_MAX_MODULE_SLOTS
+  ) {
     return { ok: false, reason: 'invalid_index', modules: [...modules] };
   }
-  const modA = modules[indexA]!;
-  const modB = modules[indexB]!;
+  const slots = resolveEquippedModuleSlots(modules);
+  const modA = slots[indexA];
+  const modB = slots[indexB];
+  if (!modA || !modB) {
+    return { ok: false, reason: 'invalid_index', modules: [...modules] };
+  }
   if (modA.moduleId !== modB.moduleId || modA.tier !== modB.tier) {
     return { ok: false, reason: 'mismatch', modules: [...modules] };
   }
@@ -349,20 +439,22 @@ export function mergeTwoModules(
     return { ok: false, reason: 'max_tier', modules: [...modules] };
   }
 
-  const keepIdx = Math.min(indexA, indexB);
-  const removeIdx = Math.max(indexA, indexB);
+  const keepSlot = Math.min(indexA, indexB);
+  const removeSlot = Math.max(indexA, indexB);
+  const keepMod = slots[keepSlot]!;
   const upgraded: RogueliteEquippedModule = {
-    instanceId: modA.instanceId,
-    moduleId: modA.moduleId,
-    tier: (modA.tier + 1) as RogueliteModuleTier,
+    instanceId: keepMod.instanceId,
+    moduleId: keepMod.moduleId,
+    tier: (keepMod.tier + 1) as RogueliteModuleTier,
+    slotIndex: keepSlot,
   };
 
-  const next = modules.filter((_, idx) => idx !== removeIdx);
-  next[keepIdx] = upgraded;
+  slots[keepSlot] = upgraded;
+  slots[removeSlot] = null;
 
   return {
     ok: true,
-    modules: next,
+    modules: compactSlotsToModules(slots),
     mergedModule: upgraded,
   };
 }
@@ -373,10 +465,11 @@ export interface AutoMergeResult {
 }
 
 /**
- * Repeatedly merges any pair of identical moduleId + tier (< 4) modules until no merge pairs remain.
+ * Repeatedly merges any pair of identical moduleId + tier (< 4) modules until no merge pairs remain,
+ * preserving fixed slot positions of all surviving modules.
  */
 export function autoMergeModules(modules: readonly RogueliteEquippedModule[]): AutoMergeResult {
-  let current = [...modules];
+  let current = compactSlotsToModules(resolveEquippedModuleSlots(modules));
   let mergeCount = 0;
 
   let mergedInPass = true;
@@ -430,7 +523,7 @@ export interface BuyShopOfferResult {
 
 /**
  * Purchases a single shop offer (item or module), applying gold deduction,
- * stack cap validation, module slot capacity, and optional 2-into-1 auto-merging.
+ * stack cap validation, fixed 6-slot module placement, and optional 2-into-1 auto-merging.
  */
 export function buyShopOffer(params: BuyShopOfferParams): BuyShopOfferResult {
   const baseFail = (reason: NonNullable<BuyShopOfferResult['reason']>): BuyShopOfferResult => ({
@@ -463,31 +556,48 @@ export function buyShopOffer(params: BuyShopOfferParams): BuyShopOfferResult {
     if (!def) return baseFail('invalid_offer');
     const tier: RogueliteModuleTier = offer.tier ?? 1;
     const shouldAutoMerge = params.autoMerge ?? true;
+    const slots = resolveEquippedModuleSlots(params.equippedModules);
 
-    const canMergeWithExisting =
-      tier < ROGUELITE_MAX_MODULE_TIER &&
-      nextModules.some((m) => m.moduleId === def.id && m.tier === tier);
+    const matchSlot =
+      shouldAutoMerge && tier < ROGUELITE_MAX_MODULE_TIER
+        ? slots.findIndex((m) => m !== null && m.moduleId === def.id && m.tier === tier)
+        : -1;
 
-    if (
-      nextModules.length >= ROGUELITE_MAX_MODULE_SLOTS &&
-      !(shouldAutoMerge && canMergeWithExisting)
-    ) {
-      return baseFail('module_slots_full');
-    }
-
-    const instanceId = params.nextInstanceId
-      ? params.nextInstanceId()
-      : `${def.id}_${tier}_${nextModules.length + 1}`;
-    nextModules.push({
-      instanceId,
-      moduleId: def.id,
-      tier,
-    });
-
-    if (shouldAutoMerge) {
-      const merged = autoMergeModules(nextModules);
-      nextModules = merged.modules;
-      mergeCount = merged.mergeCount;
+    if (matchSlot >= 0) {
+      // Upgrade the matching module in-place at its fixed slot, then cascade any further merges
+      const existing = slots[matchSlot]!;
+      slots[matchSlot] = {
+        ...existing,
+        tier: (existing.tier + 1) as RogueliteModuleTier,
+        slotIndex: matchSlot,
+      };
+      const cascaded = autoMergeModules(compactSlotsToModules(slots));
+      nextModules = cascaded.modules;
+      mergeCount = 1 + cascaded.mergeCount;
+    } else {
+      const emptySlot = slots.findIndex((m) => m === null);
+      if (emptySlot === -1) {
+        return baseFail('module_slots_full');
+      }
+      const existingList = compactSlotsToModules(slots);
+      const instanceId = allocateUniqueInstanceId(
+        existingList,
+        def.id,
+        tier,
+        params.nextInstanceId,
+      );
+      slots[emptySlot] = {
+        instanceId,
+        moduleId: def.id,
+        tier,
+        slotIndex: emptySlot,
+      };
+      nextModules = compactSlotsToModules(slots);
+      if (shouldAutoMerge) {
+        const merged = autoMergeModules(nextModules);
+        nextModules = merged.modules;
+        mergeCount = merged.mergeCount;
+      }
     }
   }
 
@@ -507,6 +617,7 @@ export function buyShopOffer(params: BuyShopOfferParams): BuyShopOfferResult {
 
 export interface SellModuleParams {
   readonly equippedModules: readonly RogueliteEquippedModule[];
+  /** Fixed off-hand slot index (0..ROGUELITE_MAX_MODULE_SLOTS - 1) to sell. */
   readonly moduleIndex: number;
   readonly gold: number;
   readonly waveNumber: number;
@@ -521,10 +632,11 @@ export interface SellModuleResult {
 }
 
 /**
- * Sells an equipped auto module at `moduleIndex` for 50% of its wave-adjusted market price.
+ * Sells the equipped auto module at fixed slot `moduleIndex` for 50% of its wave-adjusted
+ * market price, vacating that slot without shifting any other equipped modules.
  */
 export function sellEquippedModule(params: SellModuleParams): SellModuleResult {
-  if (params.moduleIndex < 0 || params.moduleIndex >= params.equippedModules.length) {
+  if (params.moduleIndex < 0 || params.moduleIndex >= ROGUELITE_MAX_MODULE_SLOTS) {
     return {
       ok: false,
       reason: 'invalid_index',
@@ -533,14 +645,24 @@ export function sellEquippedModule(params: SellModuleParams): SellModuleResult {
       equippedModules: [...params.equippedModules],
     };
   }
-  const target = params.equippedModules[params.moduleIndex]!;
+  const slots = resolveEquippedModuleSlots(params.equippedModules);
+  const target = slots[params.moduleIndex];
+  if (!target) {
+    return {
+      ok: false,
+      reason: 'invalid_index',
+      gold: params.gold,
+      refundGold: 0,
+      equippedModules: [...params.equippedModules],
+    };
+  }
   const refundGold = computeModuleSellRefund(target.moduleId, target.tier, params.waveNumber);
-  const nextModules = params.equippedModules.filter((_, idx) => idx !== params.moduleIndex);
+  slots[params.moduleIndex] = null;
   return {
     ok: true,
     gold: params.gold + refundGold,
     refundGold,
-    equippedModules: nextModules,
+    equippedModules: compactSlotsToModules(slots),
   };
 }
 

@@ -549,4 +549,88 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
 
     engine.destroy();
   });
+
+  it('preserves fixed 6 off-hand slot positions and unique instanceIds when selling and re-buying after checkpoint resume', () => {
+    mockMathRandomSeeded(606);
+    const sharedStorage = createMemoryStorage();
+    const rlStore = new RogueliteSaveStore(ROGUELITE_STORAGE_KEY, sharedStorage);
+    const { engine } = createIsolatedRogueliteEngine({ rlStore });
+
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const wave1Cfg = getRogueliteWaveConfig(1);
+    advanceTime(engine, wave1Cfg.durationSec + 0.5);
+    while (engine.getSnapshot().rogueliteCold.phase === 'level_up') {
+      engine.selectRogueliteLevelUp(
+        engine.getSnapshot().rogueliteCold.pendingLevelUpChoices[0]!.id,
+      );
+    }
+    expect(engine.getSnapshot().rogueliteCold.phase).toBe('shop');
+
+    // Simulate a late-run shop checkpoint with 6 full modules whose instanceIds have high suffixes (rl_mod_7..12)
+    const mutableRun = (
+      ctrl as unknown as {
+        run: {
+          gold: number;
+          equippedModules: RogueliteEquippedModule[];
+          shopOffers: RogueliteShopOffer[];
+        };
+      }
+    ).run;
+    mutableRun.gold = 500;
+    mutableRun.equippedModules = [
+      { instanceId: 'rl_mod_7', moduleId: 'mod_orbiting_spatulas', tier: 3, slotIndex: 0 },
+      { instanceId: 'rl_mod_8', moduleId: 'mod_soup_patrol_goblin', tier: 2, slotIndex: 1 },
+      { instanceId: 'rl_mod_9', moduleId: 'mod_chain_lightning_stove', tier: 2, slotIndex: 2 },
+      { instanceId: 'rl_mod_10', moduleId: 'mod_soup_patrol_goblin', tier: 3, slotIndex: 3 },
+      { instanceId: 'rl_mod_11', moduleId: 'mod_bouncing_rolling_pin', tier: 4, slotIndex: 4 },
+      { instanceId: 'rl_mod_12', moduleId: 'mod_chain_lightning_stove', tier: 4, slotIndex: 5 },
+    ];
+    mutableRun.shopOffers = [
+      {
+        slotIndex: 0,
+        offerType: 'module',
+        refId: 'mod_schnitzel_hammer',
+        rarity: 'epic',
+        tier: 4,
+        price: 60,
+        locked: false,
+        purchased: false,
+      },
+    ];
+    // Persist checkpoint via toggleShopLock (triggers persistCheckpoint)
+    expect(engine.toggleRogueliteShopLock(0)).toBe(true);
+    engine.destroy();
+
+    // Resume on a fresh engine instance (this previously reset moduleInstanceSeq to 7 -> colliding with rl_mod_8!)
+    const resumed = new GameEngine(
+      new SaveManager('chef_knight_resume_slots_iso', createMemoryStorage()),
+      rlStore,
+    );
+    expect(resumed.resumeRogueliteRun()).toBe(true);
+
+    // Sell slot 2 (rl_mod_9) -> slot 2 becomes empty while slots 0, 1, 3, 4, 5 stay in place
+    expect(resumed.sellRogueliteModule(2)).toBe(true);
+    const afterSell = resumed.getSnapshot().rogueliteCold.equippedModules;
+    expect(afterSell).toHaveLength(5);
+    expect(afterSell.map((m) => m.slotIndex)).toEqual([0, 1, 3, 4, 5]);
+    expect(afterSell.find((m) => m.instanceId === 'rl_mod_9')).toBeUndefined();
+
+    // Selling already-empty slot 2 fails cleanly
+    expect(resumed.sellRogueliteModule(2)).toBe(false);
+
+    // Buy replacement module -> fills empty slot 2 with a guaranteed-unique instanceId (never colliding with rl_mod_7..12)
+    expect(resumed.buyRogueliteShopOffer(0)).toBe(true);
+    const afterBuy = resumed.getSnapshot().rogueliteCold.equippedModules;
+    expect(afterBuy).toHaveLength(6);
+    expect(afterBuy.map((m) => m.slotIndex)).toEqual([0, 1, 2, 3, 4, 5]);
+
+    const bought = afterBuy.find((m) => m.slotIndex === 2)!;
+    expect(bought.moduleId).toBe('mod_schnitzel_hammer');
+    expect(bought.tier).toBe(4);
+    const uniqueIds = new Set(afterBuy.map((m) => m.instanceId));
+    expect(uniqueIds.size).toBe(6);
+
+    resumed.destroy();
+  });
 });

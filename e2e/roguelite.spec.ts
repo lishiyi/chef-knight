@@ -220,6 +220,96 @@ test.describe('Roguelite Mode ("Hearth Trial" / 灶火试炼) End-to-End Flow', 
     }
     expect(mergedToTier2).toBe(true);
 
+    // 2c-ii) Fixed 6-slot sell & re-buy regression:
+    // Buy a second non-merging module into slot 1, sell slot 0 -> slot 0 vacates while slot 1 stays fixed,
+    // then buy another module -> refills empty slot 0 and total DOM cards stay strictly 6.
+    const modulesGrid = page.getByTestId('roguelite-shop-modules-grid');
+    expect(await modulesGrid.locator('> *').count()).toBe(6);
+
+    let slot1RefId = '';
+    let slot1Tier = '';
+    for (let attempt = 0; attempt < 15 && !slot1RefId; attempt += 1) {
+      const offers = await readShopOffers(page);
+      const distinctMod = offers.find(
+        (o) =>
+          o.offerType === 'module' &&
+          !o.purchased &&
+          !(o.refId === targetModuleId && o.tier === '2'),
+      );
+      if (distinctMod) {
+        slot1RefId = distinctMod.refId;
+        slot1Tier = distinctMod.tier;
+        await page.getByTestId(`roguelite-shop-buy-${distinctMod.slotIndex}`).click();
+        await expect(page.getByTestId('roguelite-shop-module-slot-1')).toHaveAttribute(
+          'data-occupied',
+          'true',
+        );
+        break;
+      }
+      const rerollBtn = page.getByTestId('roguelite-shop-reroll-btn');
+      if (await rerollBtn.isDisabled()) {
+        await openDebugPanel(page);
+        await page.getByTestId('debug-rl-add-gold').click();
+        await closeDebugPanel(page);
+      }
+      await rerollBtn.click();
+    }
+    expect(slot1RefId).not.toBe('');
+
+    // Sell slot 0: slot 0 must become empty, slot 1 must remain at index 1 unchanged, grid stays at 6 children
+    await page.getByTestId('roguelite-module-sell-0').click();
+    await expect(page.getByTestId('roguelite-shop-module-slot-0')).toHaveAttribute(
+      'data-occupied',
+      'false',
+    );
+    await expect(page.getByTestId('roguelite-shop-module-slot-1')).toHaveAttribute(
+      'data-occupied',
+      'true',
+    );
+    await expect(page.getByTestId('roguelite-shop-module-slot-1')).toHaveAttribute(
+      'data-module-id',
+      slot1RefId,
+    );
+    expect(await modulesGrid.locator('> *').count()).toBe(6);
+
+    // Buy a new non-merging module: must fill empty slot 0 without shifting slot 1 or exceeding 6 slots
+    let refilledSlot0 = false;
+    for (let attempt = 0; attempt < 15 && !refilledSlot0; attempt += 1) {
+      const offers = await readShopOffers(page);
+      const replacement = offers.find(
+        (o) =>
+          o.offerType === 'module' &&
+          !o.purchased &&
+          !(o.refId === slot1RefId && o.tier === slot1Tier),
+      );
+      if (replacement) {
+        await page.getByTestId(`roguelite-shop-buy-${replacement.slotIndex}`).click();
+        await expect(page.getByTestId('roguelite-shop-module-slot-0')).toHaveAttribute(
+          'data-occupied',
+          'true',
+        );
+        await expect(page.getByTestId('roguelite-shop-module-slot-0')).toHaveAttribute(
+          'data-module-id',
+          replacement.refId,
+        );
+        await expect(page.getByTestId('roguelite-shop-module-slot-1')).toHaveAttribute(
+          'data-module-id',
+          slot1RefId,
+        );
+        expect(await modulesGrid.locator('> *').count()).toBe(6);
+        refilledSlot0 = true;
+        break;
+      }
+      const rerollBtn = page.getByTestId('roguelite-shop-reroll-btn');
+      if (await rerollBtn.isDisabled()) {
+        await openDebugPanel(page);
+        await page.getByTestId('debug-rl-add-gold').click();
+        await closeDebugPanel(page);
+      }
+      await rerollBtn.click();
+    }
+    expect(refilledSlot0).toBe(true);
+
     // 2d) Advance to next wave (1-2)
     await page.getByTestId('roguelite-shop-next-wave-btn').click();
     await expect(shopModal).toBeHidden();

@@ -41,6 +41,7 @@ import {
   ROGUELITE_LEFTOVER_BOUNTY_BOOST_MULT,
   ROGUELITE_REROLL_COST_INCREMENT,
   ROGUELITE_SHOP_SLOT_COUNT,
+  resolveEquippedModuleSlots,
   sellEquippedModule,
   toggleShopSlotLock,
 } from './rogueliteShopLogic';
@@ -463,6 +464,100 @@ describe('Roguelite shop, 2-into-1 merging & leftover bounty pool', () => {
     expect(sold.equippedModules).toHaveLength(mergedBuy.equippedModules.length - 1);
   });
 
+  it('keeps fixed 6-slot positions on sell/buy/merge and prevents duplicate instanceIds', () => {
+    const distinctModuleIds = ROGUELITE_AUTO_MODULES.map((m) => m.id);
+    const fullSlots: RogueliteEquippedModule[] = Array.from(
+      { length: ROGUELITE_MAX_MODULE_SLOTS },
+      (_, idx) => ({
+        instanceId: `mod_${idx + 10}`,
+        moduleId: distinctModuleIds[idx % distinctModuleIds.length]!,
+        tier: idx === 4 ? 1 : 4,
+        slotIndex: idx,
+      }),
+    );
+
+    // Sell slot 1 -> slot 1 becomes empty while slots 0, 2, 3, 4, 5 stay at their exact positions
+    const afterSell1 = sellEquippedModule({
+      equippedModules: fullSlots,
+      moduleIndex: 1,
+      gold: 100,
+      waveNumber: 4,
+    });
+    expect(afterSell1.ok).toBe(true);
+    const slotsAfterSell1 = resolveEquippedModuleSlots(afterSell1.equippedModules);
+    expect(slotsAfterSell1).toHaveLength(ROGUELITE_MAX_MODULE_SLOTS);
+    expect(slotsAfterSell1[1]).toBeNull();
+    expect(slotsAfterSell1[0]?.instanceId).toBe('mod_10');
+    expect(slotsAfterSell1[2]?.instanceId).toBe('mod_12');
+    expect(slotsAfterSell1[5]?.instanceId).toBe('mod_15');
+
+    // Selling already-empty slot 1 fails
+    const sellEmptyAgain = sellEquippedModule({
+      equippedModules: afterSell1.equippedModules,
+      moduleIndex: 1,
+      gold: afterSell1.gold,
+      waveNumber: 4,
+    });
+    expect(sellEmptyAgain.ok).toBe(false);
+    expect(sellEmptyAgain.reason).toBe('invalid_index');
+
+    // Buying a mergeable module matching slot 4 upgrades slot 4 in-place without occupying empty slot 1
+    const mergeOffer: RogueliteShopOffer[] = [
+      {
+        slotIndex: 0,
+        offerType: 'module',
+        refId: fullSlots[4]!.moduleId,
+        rarity: 'common',
+        tier: 1,
+        price: 20,
+        locked: false,
+        purchased: false,
+      },
+    ];
+    const inPlaceMerge = buyShopOffer({
+      offers: mergeOffer,
+      slotIndex: 0,
+      gold: afterSell1.gold,
+      ownedItems: {},
+      equippedModules: afterSell1.equippedModules,
+    });
+    expect(inPlaceMerge.ok).toBe(true);
+    const slotsAfterMerge = resolveEquippedModuleSlots(inPlaceMerge.equippedModules);
+    expect(slotsAfterMerge[1]).toBeNull();
+    expect(slotsAfterMerge[4]?.tier).toBe(2);
+    expect(slotsAfterMerge[4]?.instanceId).toBe('mod_14');
+
+    // Buying a non-mergeable module fills empty slot 1 even if caller returns a colliding instanceId
+    const replaceOffer: RogueliteShopOffer[] = [
+      {
+        slotIndex: 0,
+        offerType: 'module',
+        refId: 'mod_schnitzel_hammer',
+        rarity: 'epic',
+        tier: 4,
+        price: 40,
+        locked: false,
+        purchased: false,
+      },
+    ];
+    const refilled = buyShopOffer({
+      offers: replaceOffer,
+      slotIndex: 0,
+      gold: inPlaceMerge.gold,
+      ownedItems: {},
+      equippedModules: inPlaceMerge.equippedModules,
+      nextInstanceId: () => 'mod_10', // intentionally colliding with slot 0!
+    });
+    expect(refilled.ok).toBe(true);
+    expect(refilled.equippedModules).toHaveLength(ROGUELITE_MAX_MODULE_SLOTS);
+    const slotsAfterRefill = resolveEquippedModuleSlots(refilled.equippedModules);
+    expect(slotsAfterRefill[1]?.moduleId).toBe('mod_schnitzel_hammer');
+    expect(slotsAfterRefill[1]?.slotIndex).toBe(1);
+    expect(new Set(refilled.equippedModules.map((m) => m.instanceId)).size).toBe(
+      ROGUELITE_MAX_MODULE_SLOTS,
+    );
+  });
+
   it('banks uncollected coins into leftover bounty pool and pays out bonus gold on collection', () => {
     const wave1 = computeLeftoverBountyPayout({
       collectedGoldThisWave: 20,
@@ -626,5 +721,36 @@ describe('RogueliteSaveStore isolation & fault tolerance', () => {
     ]);
     expect(sanitized.activeRun!.weaponModIds).toEqual(['wmod_spatula_flame_stirfry']);
     expect(sanitized.activeRun!.hearthBlessings).toEqual([]);
+  });
+
+  it('deduplicates colliding equipped module instanceIds and preserves valid unique slotIndex values', () => {
+    const { backend, store } = createMemoryStorage();
+    const rlStore = new RogueliteSaveStore(ROGUELITE_STORAGE_KEY, backend);
+
+    store.set(
+      ROGUELITE_STORAGE_KEY,
+      JSON.stringify({
+        version: ROGUELITE_SAVE_SCHEMA_VERSION,
+        meta: {},
+        activeRun: {
+          runId: 'run_dup_ids',
+          phase: 'shop',
+          equippedModules: [
+            { instanceId: 'rl_mod_8', moduleId: 'mod_soup_patrol_goblin', tier: 2, slotIndex: 1 },
+            { instanceId: 'rl_mod_8', moduleId: 'mod_schnitzel_hammer', tier: 4, slotIndex: 4 },
+            { instanceId: 'rl_mod_8', moduleId: 'mod_orbiting_spatulas', tier: 3, slotIndex: 4 },
+          ],
+        },
+      }),
+    );
+
+    const loaded = rlStore.loadActiveRun();
+    expect(loaded).not.toBeNull();
+    expect(loaded!.equippedModules).toHaveLength(3);
+    const ids = loaded!.equippedModules.map((m) => m.instanceId);
+    expect(new Set(ids).size).toBe(3);
+    expect(loaded!.equippedModules[0]!.slotIndex).toBe(1);
+    expect(loaded!.equippedModules[1]!.slotIndex).toBe(4);
+    expect(loaded!.equippedModules[2]!.slotIndex).toBeUndefined();
   });
 });

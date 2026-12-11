@@ -12,10 +12,10 @@ import {
 import {
   getRogueliteAutoModuleDef,
   getWeaponModDef,
-  ROGUELITE_MAX_MODULE_SLOTS,
   ROGUELITE_RARITY_META,
 } from '@/data/roguelite';
 import type { ColdGameSnapshot, GameEngine, HotGameSnapshot } from '@/game/core';
+import { resolveEquippedModuleSlots } from '@/game/roguelite/rogueliteShopLogic';
 import {
   BossHornIcon,
   CrossedBladesIcon,
@@ -390,6 +390,7 @@ const RogueliteBottomLoadoutBar = memo(function RogueliteBottomLoadoutBar({
   const weaponDef = getWeaponDef(weaponId);
   const weaponName = pickLocaleText(locale, weaponDef.nameZh, weaponDef.name);
   const cdMap = new Map(moduleCooldowns.map((c) => [c.instanceId, c.cooldownRatio]));
+  const moduleSlots = resolveEquippedModuleSlots(equippedModules);
   const compactSlots = isCompactLandscape || isTouchDevice;
 
   return (
@@ -461,15 +462,15 @@ const RogueliteBottomLoadoutBar = memo(function RogueliteBottomLoadoutBar({
 
         <div className="h-7 w-px bg-amber-300/25" aria-hidden="true" />
 
-        {/* Off-hand Auto Module Slots */}
+        {/* Fixed 6 Off-hand Auto Module Slots */}
         <div className={`flex items-center ${compactSlots ? 'gap-1' : 'gap-1.5'}`}>
-          {Array.from({ length: ROGUELITE_MAX_MODULE_SLOTS }).map((_, slotIdx) => {
-            const mod = equippedModules[slotIdx];
+          {moduleSlots.map((mod, slotIdx) => {
             if (!mod) {
               return (
                 <div
-                  key={`empty-${slotIdx}`}
+                  key={`hud-module-slot-${slotIdx}`}
                   data-testid={`roguelite-hud-module-${slotIdx}`}
+                  data-occupied="false"
                   className={`flex shrink-0 items-center justify-center rounded-xl border border-dashed border-amber-200/25 bg-[#120a06]/65 ${
                     compactSlots ? 'h-9 w-9' : 'h-11 w-11'
                   }`}
@@ -492,8 +493,11 @@ const RogueliteBottomLoadoutBar = memo(function RogueliteBottomLoadoutBar({
 
             return (
               <div
-                key={mod.instanceId}
+                key={`hud-module-slot-${slotIdx}`}
                 data-testid={`roguelite-hud-module-${slotIdx}`}
+                data-occupied="true"
+                data-module-id={mod.moduleId}
+                data-tier={mod.tier}
                 title={modTitle}
                 className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 bg-[#24150d] ${
                   style.slotBorder

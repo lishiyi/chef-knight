@@ -15,7 +15,10 @@ import {
   type WeaponModDef,
 } from '@/data/roguelite';
 import type { ReadonlyGameSnapshot } from '@/game/core';
-import { computeModuleSellRefund } from '@/game/roguelite/rogueliteShopLogic';
+import {
+  computeModuleSellRefund,
+  resolveEquippedModuleSlots,
+} from '@/game/roguelite/rogueliteShopLogic';
 import { ROGUELITE_BASE_STATS } from '@/game/roguelite/rogueliteStats';
 import {
   CrossedBladesIcon,
@@ -156,6 +159,9 @@ export function RogueliteShopModal({
   const nextWave = !isFinalWave ? getRogueliteWaveConfig(rl.currentWave + 1) : null;
 
   const totalOwnedItems = Object.values(rl.ownedItems).reduce((sum, n) => sum + n, 0);
+  const moduleSlots = resolveEquippedModuleSlots(rl.equippedModules);
+  const occupiedModuleCount = moduleSlots.reduce((sum, mod) => sum + (mod ? 1 : 0), 0);
+  const hasEmptyModuleSlot = occupiedModuleCount < ROGUELITE_MAX_MODULE_SLOTS;
 
   const toneFromDiff = (
     diff: number,
@@ -416,11 +422,10 @@ export function RogueliteShopModal({
                   !isItem &&
                   modDef !== undefined &&
                   modTier < ROGUELITE_MAX_MODULE_TIER &&
-                  rl.equippedModules.some((m) => m.moduleId === modDef.id && m.tier === modTier);
-                const slotsFullBlocked =
-                  !isItem &&
-                  rl.equippedModules.length >= ROGUELITE_MAX_MODULE_SLOTS &&
-                  !canAutoMerge;
+                  moduleSlots.some(
+                    (m) => m !== null && m.moduleId === modDef.id && m.tier === modTier,
+                  );
+                const slotsFullBlocked = !isItem && !hasEmptyModuleSlot && !canAutoMerge;
                 const maxStacksBlocked =
                   isItem && itemDef !== undefined && ownedStacks >= itemDef.maxStacks;
                 const canBuy =
@@ -656,26 +661,27 @@ export function RogueliteShopModal({
                     }`}
                   >
                     {t(locale, 'rl_shop_modules_title', {
-                      count: rl.equippedModules.length,
+                      count: occupiedModuleCount,
                       max: ROGUELITE_MAX_MODULE_SLOTS,
                     })}
                   </h3>
                 </div>
 
                 <div
+                  data-testid="roguelite-shop-modules-grid"
                   className={`grid min-h-0 flex-1 ${
                     compact
                       ? 'grid-cols-2 gap-1 min-[740px]:grid-cols-3 min-[800px]:grid-rows-2'
                       : 'grid-cols-2 gap-2 sm:grid-cols-3 min-[800px]:grid-rows-2'
                   }`}
                 >
-                  {Array.from({ length: ROGUELITE_MAX_MODULE_SLOTS }).map((_, idx) => {
-                    const mod = rl.equippedModules[idx];
+                  {moduleSlots.map((mod, slotIdx) => {
                     if (!mod) {
                       return (
                         <div
-                          key={`empty-mod-${idx}`}
-                          data-testid={`roguelite-shop-module-slot-${idx}`}
+                          key={`module-slot-${slotIdx}`}
+                          data-testid={`roguelite-shop-module-slot-${slotIdx}`}
+                          data-occupied="false"
                           className={`flex h-full items-center justify-center border-2 border-dashed border-[#b0895c]/60 bg-[#fff9ec]/45 font-bold text-[#8c6b4a] ${
                             compact
                               ? 'min-h-[46px] rounded-lg text-[10px] min-[800px]:min-h-0'
@@ -694,9 +700,10 @@ export function RogueliteShopModal({
                     const refund = computeModuleSellRefund(mod.moduleId, mod.tier, rl.currentWave);
                     const mergePartnerIdx =
                       mod.tier < ROGUELITE_MAX_MODULE_TIER
-                        ? rl.equippedModules.findIndex(
+                        ? moduleSlots.findIndex(
                             (other, oIdx) =>
-                              oIdx !== idx &&
+                              other !== null &&
+                              oIdx !== slotIdx &&
                               other.moduleId === mod.moduleId &&
                               other.tier === mod.tier,
                           )
@@ -704,8 +711,11 @@ export function RogueliteShopModal({
 
                     return (
                       <div
-                        key={mod.instanceId}
-                        data-testid={`roguelite-shop-module-slot-${idx}`}
+                        key={`module-slot-${slotIdx}`}
+                        data-testid={`roguelite-shop-module-slot-${slotIdx}`}
+                        data-occupied="true"
+                        data-module-id={mod.moduleId}
+                        data-tier={mod.tier}
                         className={`flex h-full min-h-0 flex-col justify-between border-2 ${
                           compact ? 'gap-0.5 rounded-lg px-1 pt-1 pb-1.5' : 'gap-1.5 rounded-xl p-2'
                         } ${style.cardBorder} ${style.cardBg}`}
@@ -761,8 +771,8 @@ export function RogueliteShopModal({
                           {mergePartnerIdx >= 0 && (
                             <button
                               type="button"
-                              data-testid={`roguelite-module-merge-${idx}`}
-                              onClick={() => onMergeModules(idx, mergePartnerIdx)}
+                              data-testid={`roguelite-module-merge-${slotIdx}`}
+                              onClick={() => onMergeModules(slotIdx, mergePartnerIdx)}
                               className={`ck-gold-btn min-w-0 flex-1 truncate rounded-lg font-black ${
                                 compact
                                   ? 'px-1 py-px text-[9px] leading-tight'
@@ -774,8 +784,8 @@ export function RogueliteShopModal({
                           )}
                           <button
                             type="button"
-                            data-testid={`roguelite-module-sell-${idx}`}
-                            onClick={() => onSellModule(idx)}
+                            data-testid={`roguelite-module-sell-${slotIdx}`}
+                            onClick={() => onSellModule(slotIdx)}
                             className={`ck-wood-btn min-w-0 flex-1 truncate rounded-lg font-mono font-bold text-amber-100 ${
                               compact
                                 ? 'px-1 py-px text-[9px] leading-tight'

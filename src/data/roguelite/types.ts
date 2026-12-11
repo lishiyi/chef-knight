@@ -199,6 +199,8 @@ export interface RogueliteEquippedModule {
   readonly instanceId: string;
   readonly moduleId: RogueliteAutoModuleId;
   readonly tier: RogueliteModuleTier;
+  /** Fixed off-hand slot index (0..ROGUELITE_MAX_MODULE_SLOTS - 1). */
+  readonly slotIndex?: number;
 }
 
 export interface RogueliteHearthBlessingEntry {

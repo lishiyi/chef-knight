@@ -199,6 +199,8 @@ export function sanitizeRogueliteRunState(raw: unknown): RogueliteRunState | nul
 
   const equippedModules: RogueliteEquippedModule[] = [];
   if (Array.isArray(raw.equippedModules)) {
+    const usedInstanceIds = new Set<string>();
+    const usedSlots = new Set<number>();
     for (const entry of raw.equippedModules) {
       if (equippedModules.length >= ROGUELITE_MAX_MODULE_SLOTS) break;
       if (!isPlainRecord(entry)) continue;
@@ -208,14 +210,39 @@ export function sanitizeRogueliteRunState(raw: unknown): RogueliteRunState | nul
       ) {
         continue;
       }
-      const instanceId =
+      const rawInstanceId =
         typeof entry.instanceId === 'string' && entry.instanceId.trim().length > 0
-          ? entry.instanceId
-          : `${entry.moduleId}_${equippedModules.length + 1}`;
+          ? entry.instanceId.trim()
+          : '';
+      let instanceId = rawInstanceId;
+      if (!instanceId || usedInstanceIds.has(instanceId)) {
+        let suffix = equippedModules.length + 1;
+        instanceId = `${entry.moduleId}_${suffix}`;
+        while (usedInstanceIds.has(instanceId)) {
+          suffix += 1;
+          instanceId = `${entry.moduleId}_${suffix}`;
+        }
+      }
+      usedInstanceIds.add(instanceId);
+
+      const rawSlot = entry.slotIndex;
+      const validSlot =
+        typeof rawSlot === 'number' &&
+        Number.isInteger(rawSlot) &&
+        rawSlot >= 0 &&
+        rawSlot < ROGUELITE_MAX_MODULE_SLOTS &&
+        !usedSlots.has(rawSlot)
+          ? rawSlot
+          : undefined;
+      if (validSlot !== undefined) {
+        usedSlots.add(validSlot);
+      }
+
       equippedModules.push({
         instanceId,
         moduleId: entry.moduleId as RogueliteAutoModuleId,
         tier: sanitizeTier(entry.tier, 1),
+        ...(validSlot !== undefined ? { slotIndex: validSlot } : {}),
       });
     }
   }

@@ -552,6 +552,20 @@ export class RogueliteSessionController {
     this.cachedHasResumableRun = snap.phase !== 'victory' && snap.phase !== 'defeat';
   }
 
+  private computeModuleSeqFloor(modules: readonly RogueliteEquippedModule[]): number {
+    let maxSeq = modules.length;
+    for (const mod of modules) {
+      const match = /(\d+)$/.exec(mod.instanceId);
+      if (match) {
+        const parsed = Number.parseInt(match[1]!, 10);
+        if (Number.isFinite(parsed) && parsed > maxSeq) {
+          maxSeq = parsed;
+        }
+      }
+    }
+    return maxSeq;
+  }
+
   // ===================== SESSION ENTRY / EXIT =====================
 
   startRun(
@@ -627,7 +641,7 @@ export class RogueliteSessionController {
     this.pendingWeaponModChoices = [];
     this.bossKilledEarly = false;
     this.lastBossRewardItemId = null;
-    this.moduleInstanceSeq = saved.equippedModules.length + 1;
+    this.moduleInstanceSeq = this.computeModuleSeqFloor(saved.equippedModules);
 
     this.run = {
       runId: saved.runId,
