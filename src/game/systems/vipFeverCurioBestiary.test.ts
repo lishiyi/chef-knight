@@ -5,13 +5,7 @@ import {
   HP_PER_CHEF_HAT,
   SAVE_SCHEMA_VERSION,
 } from '@/config/constants';
-import {
-  BIOME_BOSS_BY_BIOME,
-  INGREDIENTS_BY_ID,
-  RECIPES_BY_ID,
-  SKILL_MECHANIC_CONSTANTS,
-  SKILL_TREE_NODES,
-} from '@/data';
+import { BIOME_BOSS_BY_BIOME, INGREDIENTS_BY_ID, RECIPES_BY_ID, SKILL_TREE_NODES } from '@/data';
 import { GameEngine, getDungeonLayout, SaveManager } from '@/game/core';
 import type { DungeonCurioEntity } from '@/game/core/DungeonEntities';
 import {
@@ -582,24 +576,18 @@ describe('VIP Royal Goblin, Wok Fever, Dungeon Curios & Bestiary/Records', () =>
     engine.destroy();
   });
 
-  it('applies discrete 4-tier Goblin Sous-Chef & Waiter, High Flame Burner, removed dungeon exit, and explicit Wok Fever notice', () => {
+  it('applies 1-level Goblin Sous-Chef, discrete 4-tier Waiter, High Flame Burner, removed dungeon exit, and explicit Wok Fever notice', () => {
     mockMathRandomSeeded(3003);
     const lv0 = computeEffectiveStats({});
+    const goblinCookNode = SKILL_TREE_NODES.find((n) => n.id === 'bottom_goblin_cook')!;
+    expect(goblinCookNode.maxLevel).toBe(1);
     const lv1Cook = computeEffectiveStats({ bottom_goblin_cook: 1 });
-    const lv2Cook = computeEffectiveStats({ bottom_goblin_cook: 2 });
-    const lv3Cook = computeEffectiveStats({ bottom_goblin_cook: 3 });
-    const lv4Cook = computeEffectiveStats({ bottom_goblin_cook: 4 });
+    const overCappedCook = computeEffectiveStats({ bottom_goblin_cook: 4 });
+    expect(lv0.goblinCookCount).toBe(0);
     expect(lv1Cook.goblinCookCount).toBe(1);
     expect(lv1Cook.cookSpeedMult - lv0.cookSpeedMult).toBeCloseTo(0, 5);
-    expect(lv2Cook.cookSpeedMult - lv0.cookSpeedMult).toBeCloseTo(
-      SKILL_MECHANIC_CONSTANTS.goblinCookSpeedStep,
-      5,
-    );
-    expect(lv3Cook.goblinCookCount).toBe(2);
-    expect(lv4Cook.cookSpeedMult - lv0.cookSpeedMult).toBeCloseTo(
-      SKILL_MECHANIC_CONSTANTS.goblinCookSpeedStep * 2,
-      5,
-    );
+    expect(overCappedCook.goblinCookCount).toBe(1);
+    expect(overCappedCook.cookSpeedMult - lv0.cookSpeedMult).toBeCloseTo(0, 5);
 
     const lv1Waiter = computeEffectiveStats({ bottom_goblin_server: 1 });
     const lv2Waiter = computeEffectiveStats({ bottom_goblin_server: 2 });

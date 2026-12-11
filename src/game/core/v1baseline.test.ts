@@ -78,7 +78,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
     expect(maxed.effectiveStats.runDurationSec).toBe(
       INITIAL_RUN_DURATION_SEC + extraTime.maxLevel * extraTime.effect.valuePerLevel,
     );
-    expect(maxed.effectiveStats.goblinCookCount).toBe(2);
+    expect(maxed.effectiveStats.goblinCookCount).toBe(1);
     expect(maxed.effectiveStats.goblinServerCount).toBe(2);
     expect(maxed.unlockedSignatureSkills).toHaveLength(4);
     expect(maxed.unlockedAchievements).toContain('master_chef');
@@ -90,7 +90,7 @@ describe('Phase 3/4 Full Content Baseline Regression', () => {
   it('automates kitchen cooking & selling via hired Goblin Assistants while player stays away', () => {
     const engine = new GameEngine(new SaveManager('test_v1_goblins', createMemoryStorage()));
     engine.goToScene('kitchen');
-    engine.maxAllSkills(); // hires 2 Goblin Sous-Chefs & 2 Goblin Waiters
+    engine.maxAllSkills(); // hires 1 Goblin Sous-Chef & 2 Goblin Waiters
     engine.grantDebugIngredient('mushroom', 4);
     // Player remains at spawn (640, 420), far from both Cauldron (240,280) and Counter (880,260)
 

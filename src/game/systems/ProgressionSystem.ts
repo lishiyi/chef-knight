@@ -422,11 +422,9 @@ export function computeEffectiveStats(
   }
 
   // Discrete Goblin Assistant tiers:
-  // - Goblin Cook (4 levels): Lv1/Lv3 hire Cook #1/#2; Lv2/Lv4 each grant +25% cook speed.
+  // - Goblin Cook (1 level): Lv1 hires 1 Goblin Sous-Chef to auto-cook at the cauldron.
   // - Goblin Waiter (4 levels): Lv1/Lv3 hire Waiter #1/#2; Lv2 unlocks auto-seasoning; Lv4 unlocks VIP priority serving.
-  const goblinCookCount = Math.min(2, Math.ceil(goblinCookLevel / 2));
-  const goblinCookSpeedBonus =
-    Math.floor(goblinCookLevel / 2) * SKILL_MECHANIC_CONSTANTS.goblinCookSpeedStep;
+  const goblinCookCount = goblinCookLevel > 0 ? 1 : 0;
   const goblinServerCount = Math.min(2, Math.ceil(goblinServerLevel / 2));
   const goblinServerAutoSeason = goblinServerLevel >= 2;
   const goblinServerVipPriority = goblinServerLevel >= 4;
@@ -474,7 +472,7 @@ export function computeEffectiveStats(
     vipSpawnChanceBonus: vipLoungeLevel * SKILL_MECHANIC_CONSTANTS.vipSpawnChanceBonusPerLevel,
     vipMaxPerDayBonus: Math.floor(vipLoungeLevel / 2),
     vipGoldMultBonus: vipLoungeLevel * SKILL_MECHANIC_CONSTANTS.vipGoldMultBonusPerLevel,
-    cookSpeedMult: 1 + cookSpeedBonus + goblinCookSpeedBonus,
+    cookSpeedMult: 1 + cookSpeedBonus,
     serveSpeedMult: 1 + serveSpeedBonus,
     maxCustomerQueue: Math.min(10, 4 + Math.round(expressCartLevel * 0.75)),
     cauldronBatchSize: 1,

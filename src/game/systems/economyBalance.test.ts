@@ -234,7 +234,7 @@ describe('Unified Smooth 39-Node Skill Tree, 1–8 Campaign Economy & v5 Migrati
     expect(maxStats.cauldronBatchSize).toBe(1);
     expect(maxStats.cauldronBonusDishChance).toBeCloseTo(0.4, 5);
     expect(maxStats.maxCustomerQueue).toBe(10);
-    expect(maxStats.goblinCookCount).toBe(2);
+    expect(maxStats.goblinCookCount).toBe(1);
     expect(maxStats.goblinServerCount).toBe(2);
 
     // Combat pacing sanity: Biome 8 T3 takes <= 30 swings under L4 morale + crit EV
@@ -841,7 +841,8 @@ describe('Unified Smooth 39-Node Skill Tree, 1–8 Campaign Economy & v5 Migrati
               if (
                 node.effect.stat === 'harvest_rush_duration' ||
                 node.effect.stat === 'unlock_kitchen_rush' ||
-                node.effect.stat === 'goblin_waiter_speed'
+                node.effect.stat === 'goblin_waiter_speed' ||
+                node.effect.stat === 'goblin_assistant_cook'
               ) {
                 continue;
               }
