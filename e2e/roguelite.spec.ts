@@ -343,6 +343,41 @@ test.describe('Roguelite Mode ("Hearth Trial" / 灶火试炼) End-to-End Flow', 
       'roguelite-shop-next-wave-btn',
     );
 
+    // Stats panel must dock to the right of the shop shelf (never stacked underneath obscuring buy buttons)
+    const mainPaneBox = await page.getByTestId('roguelite-shop-main-pane').boundingBox();
+    const shelfBox = await page.getByTestId('roguelite-shop-shelf').boundingBox();
+    const statsPanelBox = await page.getByTestId('roguelite-shop-stats-panel').boundingBox();
+    assertBoxWithinViewport(mainPaneBox, viewportWidth, viewportHeight, 'roguelite-shop-main-pane');
+    assertBoxWithinViewport(
+      statsPanelBox,
+      viewportWidth,
+      viewportHeight,
+      'roguelite-shop-stats-panel',
+    );
+    expect(shelfBox, 'roguelite-shop-shelf boundingBox must exist').not.toBeNull();
+    expect(boxesOverlap(mainPaneBox, statsPanelBox)).toBe(false);
+    expect(boxesOverlap(shelfBox!, statsPanelBox)).toBe(false);
+    expect(
+      statsPanelBox.x,
+      'stats panel should sit to the right of shop shelf',
+    ).toBeGreaterThanOrEqual(mainPaneBox.x + mainPaneBox.width - 2);
+
+    // All 4 shop offer buy buttons must be fully visible above the fold inside the main pane
+    for (let slot = 0; slot < 4; slot += 1) {
+      const buyBtnBox = await page.getByTestId(`roguelite-shop-buy-${slot}`).boundingBox();
+      assertBoxWithinViewport(
+        buyBtnBox,
+        viewportWidth,
+        viewportHeight,
+        `roguelite-shop-buy-${slot}`,
+      );
+      expect(boxesOverlap(buyBtnBox, statsPanelBox)).toBe(false);
+      expect(
+        buyBtnBox.y + buyBtnBox.height,
+        `roguelite-shop-buy-${slot} must not be clipped below main pane`,
+      ).toBeLessThanOrEqual(mainPaneBox.y + mainPaneBox.height + 2);
+    }
+
     const shopOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
     );
