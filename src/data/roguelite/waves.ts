@@ -209,7 +209,6 @@ function buildRogueliteWaves(): readonly RogueliteWaveConfig[] {
         clearBountyGold: Math.round(profile.baseBountyGold * (1 + (floorIndex - 1) * 0.2)),
         bossKillBonusGold: isBossWave ? profile.bossKillBonusGold : 0,
         grantsWeaponMod: WEAPON_MOD_WAVE_SET.has(waveNumber),
-        grantsHearthBlessing: isBossWave,
       });
     }
   }

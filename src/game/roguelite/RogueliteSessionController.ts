@@ -14,8 +14,6 @@
 import { PLAYER_BASE_STATS } from '@/config/constants';
 import {
   BIOMES_BY_ID,
-  BLESSINGS,
-  type BlessingId,
   DEFAULT_DUNGEON_DIFFICULTY,
   DEFAULT_WEAPON_ID,
   DUNGEON_DIFFICULTY_CONFIG,
@@ -38,9 +36,7 @@ import {
   ROGUELITE_MAX_MODULE_SLOTS,
   ROGUELITE_SHOP_ITEMS,
   ROGUELITE_TOTAL_WAVES,
-  type RogueliteBlessingChoice,
   type RogueliteEquippedModule,
-  type RogueliteHearthBlessingEntry,
   type RogueliteLevelUpOption,
   type RogueliteMetaState,
   type RogueliteRarity,
@@ -67,6 +63,7 @@ import { ROGUELITE_SAVE_SCHEMA_VERSION, RogueliteSaveStore } from './RogueliteSa
 import {
   buyShopOffer,
   computeLeftoverBountyPayout,
+  computeLevelUpRerollCost,
   computeRerollCost,
   generateShopOffers,
   mergeTwoModules,
@@ -87,6 +84,8 @@ export const ROGUELITE_EMPTY_SLOT_WEAPON_DAMAGE_BONUS = 0.04;
 export const ROGUELITE_NORMAL_WAVE_MISSING_HP_HEAL_RATIO = 0.15;
 export const ROGUELITE_BOSS_WAVE_MAX_HP_HEAL_RATIO = 0.3;
 export const ROGUELITE_OVERHEAL_SHIELD_MAX_RATIO = 0.2;
+export const ROGUELITE_LEVELUP_CHOICE_COUNT = 3;
+export const ROGUELITE_BOSS_LEVELUP_LUCK_BONUS = 20;
 export const ROGUELITE_TIER_HP_WEIGHT: Readonly<Record<1 | 2 | 3, number>> = {
   1: 0.85,
   2: 1.1,
@@ -184,7 +183,6 @@ interface MutableRogueliteRunState {
   ownedItems: Record<string, number>;
   equippedModules: RogueliteEquippedModule[];
   weaponModIds: string[];
-  hearthBlessings: RogueliteHearthBlessingEntry[];
   shopOffers: RogueliteShopOffer[];
   totalKills: number;
   bossesSlain: number;
@@ -336,43 +334,6 @@ const LEVEL_UP_TEMPLATES: readonly LevelUpTemplate[] = [
     formatDescEn: (d) => `Luck +${d.luck ?? 0}`,
   },
 ];
-
-const HEARTH_BLESSING_DELTA_BY_CATEGORY: Readonly<
-  Record<string, (mult: number) => { delta: RogueliteStatDelta; descZh: string }>
-> = {
-  offense: (m) => {
-    const dmg = Math.round(16 * m) / 100;
-    const crit = Math.round(6 * m) / 100;
-    return {
-      delta: { damagePct: dmg, critChancePct: crit },
-      descZh: `伤害 +${Math.round(dmg * 100)}%，暴击 +${Math.round(crit * 100)}%`,
-    };
-  },
-  defense: (m) => {
-    const hp = Math.round(24 * m);
-    const arm = Math.max(2, Math.round(3 * m));
-    return {
-      delta: { maxHp: hp, armor: arm },
-      descZh: `最大生命 +${hp}，护甲 +${arm}`,
-    };
-  },
-  utility: (m) => {
-    const spd = Math.round(10 * m) / 100;
-    const cdr = Math.round(8 * m) / 100;
-    return {
-      delta: { moveSpeedPct: spd, skillCooldownPct: cdr },
-      descZh: `移速 +${Math.round(spd * 100)}%，模块冷却缩减 +${Math.round(cdr * 100)}%`,
-    };
-  },
-  economy: (m) => {
-    const luck = Math.round(14 * m);
-    const disc = Math.round(6 * m) / 100;
-    return {
-      delta: { luck, shopDiscountPct: disc },
-      descZh: `幸运 +${luck}，商店折扣 +${Math.round(disc * 100)}%`,
-    };
-  },
-};
 
 export function computeRogueliteXpForNextLevel(level: number): number {
   const safeLv = Math.max(1, Math.floor(level));
@@ -534,7 +495,8 @@ export class RogueliteSessionController {
   // Post-wave pick queues
   private pendingLevelUps = 0;
   private pendingLevelUpChoices: RogueliteLevelUpOption[] = [];
-  private pendingBlessingChoices: RogueliteBlessingChoice[] = [];
+  private levelUpRerollCount = 0;
+  private levelUpBossLuckBonus = 0;
   private pendingWeaponModChoices: WeaponModDef[] = [];
 
   // Cold snapshot caching
@@ -635,7 +597,6 @@ export class RogueliteSessionController {
       ownedItems: { ...run.ownedItems },
       equippedModules: run.equippedModules.map((m) => ({ ...m })),
       weaponModIds: [...run.weaponModIds],
-      hearthBlessings: run.hearthBlessings.map((b) => ({ ...b })),
       shopOffers: run.shopOffers.map((o) => ({ ...o })),
       totalKills: run.totalKills,
       bossesSlain: run.bossesSlain,
@@ -678,7 +639,8 @@ export class RogueliteSessionController {
     this.moduleInstanceSeq = 0;
     this.pendingLevelUps = 0;
     this.pendingLevelUpChoices = [];
-    this.pendingBlessingChoices = [];
+    this.levelUpRerollCount = 0;
+    this.levelUpBossLuckBonus = 0;
     this.pendingWeaponModChoices = [];
     this.bossKilledEarly = false;
     this.lastBossRewardItemId = null;
@@ -702,7 +664,6 @@ export class RogueliteSessionController {
       ownedItems: {},
       equippedModules: [],
       weaponModIds: [],
-      hearthBlessings: [],
       shopOffers: [],
       totalKills: 0,
       bossesSlain: 0,
@@ -735,7 +696,8 @@ export class RogueliteSessionController {
     this.clearTransientCombatEntities();
     this.pendingLevelUps = 0;
     this.pendingLevelUpChoices = [];
-    this.pendingBlessingChoices = [];
+    this.levelUpRerollCount = 0;
+    this.levelUpBossLuckBonus = 0;
     this.pendingWeaponModChoices = [];
     this.bossKilledEarly = false;
     this.lastBossRewardItemId = null;
@@ -760,7 +722,6 @@ export class RogueliteSessionController {
       ownedItems: { ...saved.ownedItems },
       equippedModules: saved.equippedModules.map((m) => ({ ...m })),
       weaponModIds: [...saved.weaponModIds],
-      hearthBlessings: saved.hearthBlessings.map((b) => ({ ...b })),
       shopOffers: saved.shopOffers.map((o) => ({ ...o })),
       totalKills: saved.totalKills,
       bossesSlain: saved.bossesSlain,
@@ -844,7 +805,8 @@ export class RogueliteSessionController {
     this.run = null;
     this.pendingLevelUps = 0;
     this.pendingLevelUpChoices = [];
-    this.pendingBlessingChoices = [];
+    this.levelUpRerollCount = 0;
+    this.levelUpBossLuckBonus = 0;
     this.pendingWeaponModChoices = [];
     this.shieldHp = 0;
     this.waveTimeRemainingSec = 0;
@@ -1484,12 +1446,8 @@ export class RogueliteSessionController {
     }
 
     // 6) Prepare post-wave progression pipeline:
-    //    level_up -> blessing_pick -> weapon_mod_pick -> shop
-    if (wave.grantsHearthBlessing) {
-      this.pendingBlessingChoices = this.rollHearthBlessingChoices();
-    } else {
-      this.pendingBlessingChoices = [];
-    }
+    //    level_up (3-choice) -> weapon_mod_pick (Waves 2-3 & 5-3) -> shop
+    this.levelUpBossLuckBonus = wave.isBossWave ? ROGUELITE_BOSS_LEVELUP_LUCK_BONUS : 0;
 
     if (wave.grantsWeaponMod) {
       this.pendingWeaponModChoices = getWeaponModsForWeapon(this.run.weaponId).filter(
@@ -1520,13 +1478,12 @@ export class RogueliteSessionController {
     if (!this.run) return;
     if (this.pendingLevelUps > 0) {
       this.run.phase = 'level_up';
+      this.levelUpRerollCount = 0;
       this.pendingLevelUpChoices = this.rollLevelUpChoices();
       return;
     }
-    if (this.pendingBlessingChoices.length > 0) {
-      this.run.phase = 'blessing_pick';
-      return;
-    }
+    this.levelUpRerollCount = 0;
+    this.levelUpBossLuckBonus = 0;
     if (this.pendingWeaponModChoices.length > 0) {
       this.run.phase = 'weapon_mod_pick';
       return;
@@ -1576,20 +1533,26 @@ export class RogueliteSessionController {
     this.ctx.flushSnapshotNow();
   }
 
-  // ===================== LEVEL-UP / BLESSING / WEAPON MOD PICKS =====================
+  // ===================== LEVEL-UP / WEAPON MOD PICKS =====================
+
+  private getCurrentLevelUpRerollCost(): number {
+    if (!this.run) return 0;
+    return computeLevelUpRerollCost(this.run.currentWave, this.levelUpRerollCount);
+  }
 
   private rollLevelUpChoices(): RogueliteLevelUpOption[] {
     if (!this.run) return [];
     const pool = [...LEVEL_UP_TEMPLATES];
     const choices: RogueliteLevelUpOption[] = [];
-    for (let i = 0; i < 4 && pool.length > 0; i += 1) {
+    const effectiveLuck = this.cachedStats.luck + this.levelUpBossLuckBonus;
+    for (let i = 0; i < ROGUELITE_LEVELUP_CHOICE_COUNT && pool.length > 0; i += 1) {
       const idx = Math.floor(Math.random() * pool.length);
       const tpl = pool.splice(idx, 1)[0]!;
-      const rarity = rollShopRarity(this.run.currentWave, this.cachedStats.luck);
+      const rarity = rollShopRarity(this.run.currentWave, effectiveLuck);
       const mult = RARITY_STAT_MULT[rarity];
       const statDelta = tpl.buildDelta(mult);
       choices.push({
-        id: `lv_${this.run.level}_${tpl.key}_${i}`,
+        id: `lv_${this.run.level}_r${this.levelUpRerollCount}_${tpl.key}_${i}`,
         rarity,
         titleZh: tpl.titleZh,
         titleEn: tpl.titleEn,
@@ -1602,31 +1565,18 @@ export class RogueliteSessionController {
     return choices;
   }
 
-  private rollHearthBlessingChoices(): RogueliteBlessingChoice[] {
-    if (!this.run) return [];
-    const ownedIds = new Set(this.run.hearthBlessings.map((b) => b.blessingId));
-    const candidates = BLESSINGS.filter((b) => !ownedIds.has(b.id));
-    const pool = candidates.length >= 3 ? [...candidates] : [...BLESSINGS];
-    const choices: RogueliteBlessingChoice[] = [];
-    for (let i = 0; i < 3 && pool.length > 0; i += 1) {
-      const idx = Math.floor(Math.random() * pool.length);
-      const def = pool.splice(idx, 1)[0]!;
-      const rarity = rollShopRarity(this.run.currentWave, this.cachedStats.luck + 12);
-      const mult = RARITY_STAT_MULT[rarity];
-      const builder =
-        HEARTH_BLESSING_DELTA_BY_CATEGORY[def.category] ??
-        HEARTH_BLESSING_DELTA_BY_CATEGORY.offense!;
-      const built = builder(mult);
-      choices.push({
-        blessingId: def.id,
-        rarity,
-        nameZh: def.nameZh,
-        descZh: built.descZh,
-        icon: def.icon,
-        statDelta: built.delta,
-      });
-    }
-    return choices;
+  rerollLevelUpChoices(): boolean {
+    if (!this.run || this.run.phase !== 'level_up') return false;
+    const cost = this.getCurrentLevelUpRerollCost();
+    if (this.run.gold < cost) return false;
+
+    this.run.gold -= cost;
+    this.levelUpRerollCount += 1;
+    this.pendingLevelUpChoices = this.rollLevelUpChoices();
+    this.ctx.sound.play('ui_click');
+    this.bumpColdRevision();
+    this.ctx.flushSnapshotNow();
+    return true;
   }
 
   selectLevelUp(choiceId: string): boolean {
@@ -1639,25 +1589,6 @@ export class RogueliteSessionController {
     this.pendingLevelUpChoices = [];
     this.recomputeStats(true);
     this.ctx.sound.play('upgrade');
-    this.advancePostWavePhase();
-    this.bumpColdRevision();
-    this.ctx.flushSnapshotNow();
-    return true;
-  }
-
-  selectBlessing(blessingId: BlessingId): boolean {
-    if (!this.run || this.run.phase !== 'blessing_pick') return false;
-    const picked = this.pendingBlessingChoices.find((c) => c.blessingId === blessingId);
-    if (!picked) return false;
-
-    this.run.hearthBlessings.push({
-      blessingId: picked.blessingId,
-      rarity: picked.rarity,
-      statDelta: picked.statDelta,
-    });
-    this.pendingBlessingChoices = [];
-    this.recomputeStats(true);
-    this.ctx.sound.play('upgrade', { pitchScale: 1.12 });
     this.advancePostWavePhase();
     this.bumpColdRevision();
     this.ctx.flushSnapshotNow();
@@ -1859,6 +1790,18 @@ export class RogueliteSessionController {
     return true;
   }
 
+  /** Debug helper: grants +1 pending level-up (resolved on wave completion). */
+  debugGrantLevelUp(): boolean {
+    if (!this.isActive() || !this.run) {
+      return false;
+    }
+    this.run.level += 1;
+    this.pendingLevelUps += 1;
+    this.bumpColdRevision();
+    this.ctx.flushSnapshotNow();
+    return true;
+  }
+
   /** Debug helper: jumps directly to any wave (1..24), resetting transient post-wave pick queues. */
   debugJumpToWave(waveNumber: number): boolean {
     if (!this.isActive() || !this.run || !Number.isFinite(waveNumber)) {
@@ -1866,7 +1809,8 @@ export class RogueliteSessionController {
     }
     this.pendingLevelUps = 0;
     this.pendingLevelUpChoices = [];
-    this.pendingBlessingChoices = [];
+    this.levelUpRerollCount = 0;
+    this.levelUpBossLuckBonus = 0;
     this.pendingWeaponModChoices = [];
     this.run.currentWave = Math.max(1, Math.min(ROGUELITE_TOTAL_WAVES, Math.floor(waveNumber)));
     this.beginCurrentWave();
@@ -1961,13 +1905,12 @@ export class RogueliteSessionController {
       ownedItems: this.run ? { ...this.run.ownedItems } : {},
       equippedModules: this.run ? this.run.equippedModules.map((m) => ({ ...m })) : [],
       weaponModIds: this.run ? [...this.run.weaponModIds] : [],
-      hearthBlessings: this.run ? this.run.hearthBlessings.map((b) => ({ ...b })) : [],
       shopOffers: this.run ? this.run.shopOffers.map((o) => ({ ...o })) : [],
       rerollCost: this.run ? this.getCurrentRerollCost() : 0,
       rerollCountThisShop: this.run?.rerollCountThisShop ?? 0,
+      levelUpRerollCost: this.run ? this.getCurrentLevelUpRerollCost() : 0,
       pendingLevelUps: this.pendingLevelUps,
       pendingLevelUpChoices: [...this.pendingLevelUpChoices],
-      pendingBlessingChoices: [...this.pendingBlessingChoices],
       pendingWeaponModChoices: [...this.pendingWeaponModChoices],
       computedStats: this.cachedStats,
       totalKills: this.run?.totalKills ?? 0,

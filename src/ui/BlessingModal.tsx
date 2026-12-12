@@ -1,6 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
-  type BiomeId,
   BLESSING_CATEGORY_META,
   BLESSING_RARITY_META,
   BLESSING_SYNERGIES_BY_ID,
@@ -26,23 +25,12 @@ import { useDialogA11y } from '@/ui/useDialogA11y';
 import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 import './BlessingModal.css';
 
-export interface RogueliteBlessingOverride {
-  readonly choices: ReadonlyArray<{ readonly id: BlessingId; readonly rarity: BlessingRarity }>;
-  readonly activeBlessings: ReadonlyArray<{
-    readonly id: BlessingId;
-    readonly rarity: BlessingRarity;
-  }>;
-  readonly biomeId: BiomeId;
-  readonly badgeText: string;
-}
-
 interface BlessingModalProps {
   readonly open: boolean;
   readonly snapshot: ReadonlyGameSnapshot;
   readonly compact?: boolean;
   readonly isTouchDevice?: boolean;
   readonly onSelectBlessing: (blessingId: BlessingId) => void;
-  readonly rogueliteOverride?: RogueliteBlessingOverride;
 }
 
 const RARITY_STYLES: Readonly<
@@ -138,17 +126,12 @@ export function BlessingModal({
   compact = false,
   isTouchDevice = false,
   onSelectBlessing,
-  rogueliteOverride,
 }: BlessingModalProps) {
   const locale = snapshot.locale;
-  const choices = rogueliteOverride
-    ? rogueliteOverride.choices
-    : snapshot.run.pendingBlessingChoices;
-  const activeBlessings = rogueliteOverride
-    ? rogueliteOverride.activeBlessings
-    : snapshot.run.activeBlessings;
-  const activeSynergyIds = rogueliteOverride ? [] : snapshot.run.activeSynergyIds;
-  const effectiveBiomeId = rogueliteOverride ? rogueliteOverride.biomeId : snapshot.run.biomeId;
+  const choices = snapshot.run.pendingBlessingChoices;
+  const activeBlessings = snapshot.run.activeBlessings;
+  const activeSynergyIds = snapshot.run.activeSynergyIds;
+  const effectiveBiomeId = snapshot.run.biomeId;
   const [focusedIdx, setFocusedIdx] = useState(0);
   const [flashingSynergyIds, setFlashingSynergyIds] = useState<ReadonlySet<string>>(
     () => new Set(),
@@ -313,9 +296,7 @@ export function BlessingModal({
               compact ? 'px-2.5 py-0.5 text-[11px]' : 'px-3.5 py-1 text-xs'
             }`}
           >
-            {rogueliteOverride
-              ? rogueliteOverride.badgeText
-              : t(locale, 'blessing_layer_badge', { layer: snapshot.run.layerIndex })}
+            {t(locale, 'blessing_layer_badge', { layer: snapshot.run.layerIndex })}
           </span>
         </div>
 
@@ -328,9 +309,7 @@ export function BlessingModal({
             const catMeta = BLESSING_CATEGORY_META[def.category];
             const style = RARITY_STYLES[choice.rarity];
             const title = formatBlessingTitle(def, choice.rarity);
-            const synergyMatch = rogueliteOverride
-              ? null
-              : findSynergyMatchForCandidate(choice.id, activeBlessings);
+            const synergyMatch = findSynergyMatchForCandidate(choice.id, activeBlessings);
             const synergyMatchCopy = synergyMatch
               ? formatSynergyDescZh(synergyMatch, effectiveBiomeId)
               : null;

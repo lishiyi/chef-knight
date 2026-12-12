@@ -45,6 +45,7 @@ export interface DebugActions {
   readonly setFeatureFlag: (key: FeatureFlagKey, enabled: boolean) => void;
   readonly resetAllFeatureFlags: () => void;
   readonly grantRogueliteGold: (amount: number) => boolean;
+  readonly grantRogueliteLevelUp: () => boolean;
   readonly finishRogueliteWave: (killBoss?: boolean) => boolean;
   readonly jumpRogueliteWave: (waveNumber: number) => boolean;
   readonly openRogueliteWeaponMod: () => boolean;
@@ -97,6 +98,7 @@ export function createDebugActions(engine: GameEngine): DebugActions {
     setFeatureFlag: (key, enabled) => engine.toggleFeatureFlag(key, enabled),
     resetAllFeatureFlags: () => resetFeatureFlags(),
     grantRogueliteGold: (amount) => engine.grantDebugRogueliteGold(amount),
+    grantRogueliteLevelUp: () => engine.grantDebugRogueliteLevelUp(),
     finishRogueliteWave: (killBoss) => engine.finishDebugRogueliteWave(killBoss),
     jumpRogueliteWave: (waveNumber) => engine.jumpDebugRogueliteWave(waveNumber),
     openRogueliteWeaponMod: () => engine.openDebugRogueliteWeaponMod(),

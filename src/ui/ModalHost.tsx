@@ -214,12 +214,9 @@ const ActiveModalContent = memo(function ActiveModalContent({
     },
     [engine],
   );
-  const handleSelectRogueliteBlessing = useCallback(
-    (blessingId: BlessingId) => {
-      engine.selectRogueliteBlessing(blessingId);
-    },
-    [engine],
-  );
+  const handleRerollRogueliteLevelUp = useCallback(() => {
+    engine.rerollRogueliteLevelUp();
+  }, [engine]);
   const handleSelectRogueliteWeaponMod = useCallback(
     (modId: string) => {
       engine.selectRogueliteWeaponMod(modId);
@@ -387,30 +384,7 @@ const ActiveModalContent = memo(function ActiveModalContent({
           compact={viewport.isCompactLandscape}
           isTouchDevice={viewport.isTouchDevice}
           onSelectChoice={handleSelectRogueliteLevelUp}
-        />
-      )}
-      {isRogueliteScene && activeModal === 'none' && rl.phase === 'blessing_pick' && (
-        <BlessingModal
-          open
-          snapshot={snapshot}
-          compact={viewport.isCompactLandscape}
-          isTouchDevice={viewport.isTouchDevice}
-          onSelectBlessing={handleSelectRogueliteBlessing}
-          rogueliteOverride={{
-            choices: rl.pendingBlessingChoices.map((c) => ({
-              id: c.blessingId,
-              rarity: c.rarity,
-            })),
-            activeBlessings: rl.hearthBlessings.map((b) => ({
-              id: b.blessingId,
-              rarity: b.rarity,
-            })),
-            biomeId: rl.biomeId,
-            badgeText: t(snapshot.locale, 'rl_blessing_wave_badge', {
-              stage: rl.stageIndex,
-              floor: rl.floorIndex,
-            }),
-          }}
+          onReroll={handleRerollRogueliteLevelUp}
         />
       )}
       {isRogueliteScene && activeModal === 'none' && rl.phase === 'weapon_mod_pick' && (

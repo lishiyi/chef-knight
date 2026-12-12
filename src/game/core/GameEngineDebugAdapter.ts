@@ -549,6 +549,10 @@ export class GameEngineDebugAdapter {
     return this.rogueliteController?.debugGrantGold(amount) ?? false;
   }
 
+  grantDebugRogueliteLevelUp(): boolean {
+    return this.rogueliteController?.debugGrantLevelUp() ?? false;
+  }
+
   finishDebugRogueliteWave(killBoss = true): boolean {
     return this.rogueliteController?.debugFinishCurrentWave(killBoss) ?? false;
   }

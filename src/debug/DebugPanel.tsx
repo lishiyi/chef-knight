@@ -128,6 +128,14 @@ export function DebugPanel({ open, onClose, snapshot, actions }: DebugPanelProps
               </button>
               <button
                 type="button"
+                data-testid="debug-rl-add-levelup"
+                onClick={() => actions.grantRogueliteLevelUp()}
+                className="col-span-2 rounded border border-amber-400/70 bg-amber-950/70 px-2 py-1.5 text-[11px] font-semibold text-amber-100 transition hover:bg-amber-900/70"
+              >
+                ⬆️ +1 试炼升级（待选）
+              </button>
+              <button
+                type="button"
                 data-testid="debug-rl-open-weapon-mod"
                 onClick={() => actions.openRogueliteWeaponMod()}
                 className="col-span-2 rounded border border-orange-500/70 bg-orange-950/70 px-2 py-1.5 text-[11px] font-semibold text-orange-200 transition hover:bg-orange-900/70"

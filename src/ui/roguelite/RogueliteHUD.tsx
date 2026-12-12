@@ -1,9 +1,7 @@
 import { memo, type ReactNode } from 'react';
 import {
   BIOMES_BY_ID,
-  BLESSINGS_BY_ID,
   CORE_SPRITES,
-  getBlessingSpriteUrl,
   getWeaponDef,
   getWeaponSpriteUrl,
   pickLocaleText,
@@ -85,7 +83,6 @@ const selectBottomLoadoutCold = (cold: ColdGameSnapshot) => ({
   weaponId: cold.rogueliteCold.weaponId,
   equippedModules: cold.rogueliteCold.equippedModules,
   weaponModIds: cold.rogueliteCold.weaponModIds,
-  hearthBlessings: cold.rogueliteCold.hearthBlessings,
 });
 
 const selectModuleCooldowns = (hot: HotGameSnapshot['rogueliteHot']) => hot.moduleCooldowns;
@@ -383,8 +380,10 @@ const RogueliteBottomLoadoutBar = memo(function RogueliteBottomLoadoutBar({
   readonly isTouchDevice: boolean;
   readonly isCompactLandscape: boolean;
 }) {
-  const { locale, weaponId, equippedModules, weaponModIds, hearthBlessings } =
-    useEngineColdShallowSlice(engine, selectBottomLoadoutCold);
+  const { locale, weaponId, equippedModules, weaponModIds } = useEngineColdShallowSlice(
+    engine,
+    selectBottomLoadoutCold,
+  );
   const moduleCooldowns = useRogueliteHotSlice(engine, selectModuleCooldowns);
 
   const weaponDef = getWeaponDef(weaponId);
@@ -398,8 +397,8 @@ const RogueliteBottomLoadoutBar = memo(function RogueliteBottomLoadoutBar({
       data-testid="roguelite-hud-loadout"
       className="pointer-events-none fixed right-0 bottom-[max(0.45rem,env(safe-area-inset-bottom))] left-0 z-20 flex flex-col items-center gap-1 px-2"
     >
-      {/* Active Weapon Mods & Hearth Blessings Badges */}
-      {(weaponModIds.length > 0 || hearthBlessings.length > 0) && (
+      {/* Active Weapon Mods Badges */}
+      {weaponModIds.length > 0 && (
         <div className="flex max-w-[92vw] flex-wrap items-center justify-center gap-1">
           {weaponModIds.map((modId) => {
             const mod = getWeaponModDef(modId);
@@ -411,24 +410,6 @@ const RogueliteBottomLoadoutBar = memo(function RogueliteBottomLoadoutBar({
               >
                 <SynergyStarIcon className="h-3 w-3 shrink-0" />
                 <span>{t(locale, mod.nameKey)}</span>
-              </span>
-            );
-          })}
-          {hearthBlessings.map((entry, idx) => {
-            const bDef = BLESSINGS_BY_ID.get(entry.blessingId);
-            if (!bDef) return null;
-            return (
-              <span
-                key={`${entry.blessingId}_${idx}`}
-                className="inline-flex items-center gap-1 rounded-full border border-amber-400/60 bg-[#2b180d]/90 px-2 py-0.5 text-[10px] font-bold text-amber-100 shadow-sm"
-              >
-                <img
-                  src={getBlessingSpriteUrl(entry.blessingId)}
-                  alt=""
-                  draggable={false}
-                  className="h-3.5 w-3.5 object-contain"
-                />
-                <span>{bDef.nameZh}</span>
               </span>
             );
           })}

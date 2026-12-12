@@ -17,9 +17,11 @@ import {
   computeRogueliteEnemyHp,
   computeRogueliteXpForNextLevel,
   ROGUELITE_BOSS_WAVE_MAX_HP_HEAL_RATIO,
+  ROGUELITE_LEVELUP_CHOICE_COUNT,
   ROGUELITE_NORMAL_WAVE_MISSING_HP_HEAL_RATIO,
   ROGUELITE_OVERHEAL_SHIELD_MAX_RATIO,
 } from '@/game/roguelite/RogueliteSessionController';
+import { computeLevelUpRerollCost } from '@/game/roguelite/rogueliteShopLogic';
 import { ROGUELITE_BASE_STATS } from '@/game/roguelite/rogueliteStats';
 import {
   ROGUELITE_DODGE_IFRAMES_SEC,
@@ -166,10 +168,42 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     expect(afterWave1.rogueliteHot.hp).toBe(hpBeforeClear + expectedHeal);
     expect(afterWave1.rogueliteHot.hp).toBeLessThan(ROGUELITE_BASE_STATS.maxHp);
 
-    // Post-wave phase: 4-choice level_up
+    // Post-wave phase: 3-choice level_up with Umami Gold reroll support
     expect(afterWave1.rogueliteCold.phase).toBe('level_up');
-    expect(afterWave1.rogueliteCold.pendingLevelUpChoices).toHaveLength(4);
-    const chosenLvId = afterWave1.rogueliteCold.pendingLevelUpChoices[0]!.id;
+    expect(afterWave1.rogueliteCold.pendingLevelUpChoices).toHaveLength(
+      ROGUELITE_LEVELUP_CHOICE_COUNT,
+    );
+    const initialChoices = afterWave1.rogueliteCold.pendingLevelUpChoices;
+    const initialCost = afterWave1.rogueliteCold.levelUpRerollCost;
+    expect(initialCost).toBe(computeLevelUpRerollCost(1, 0));
+
+    // Reroll succeeds when gold >= cost, deducts cost, replaces choices, and increments next reroll cost
+    const goldBeforeLvReroll = afterWave1.rogueliteHot.gold;
+    expect(goldBeforeLvReroll).toBeGreaterThanOrEqual(initialCost);
+    expect(engine.rerollRogueliteLevelUp()).toBe(true);
+    const afterLvReroll = engine.getSnapshot();
+    expect(afterLvReroll.rogueliteHot.gold).toBe(goldBeforeLvReroll - initialCost);
+    expect(afterLvReroll.rogueliteCold.levelUpRerollCost).toBe(computeLevelUpRerollCost(1, 1));
+    expect(afterLvReroll.rogueliteCold.pendingLevelUpChoices).toHaveLength(
+      ROGUELITE_LEVELUP_CHOICE_COUNT,
+    );
+    expect(afterLvReroll.rogueliteCold.pendingLevelUpChoices.map((c) => c.id)).not.toEqual(
+      initialChoices.map((c) => c.id),
+    );
+
+    // Reroll is rejected when gold < levelUpRerollCost without mutating gold or choices
+    const runGoldRef = (ctrl as unknown as { run: { gold: number } }).run;
+    const savedGold = runGoldRef.gold;
+    runGoldRef.gold = afterLvReroll.rogueliteCold.levelUpRerollCost - 1;
+    const choicesBeforeReject = afterLvReroll.rogueliteCold.pendingLevelUpChoices.map((c) => c.id);
+    expect(engine.rerollRogueliteLevelUp()).toBe(false);
+    expect(runGoldRef.gold).toBe(afterLvReroll.rogueliteCold.levelUpRerollCost - 1);
+    expect(engine.getSnapshot().rogueliteCold.pendingLevelUpChoices.map((c) => c.id)).toEqual(
+      choicesBeforeReject,
+    );
+    runGoldRef.gold = savedGold;
+
+    const chosenLvId = engine.getSnapshot().rogueliteCold.pendingLevelUpChoices[0]!.id;
     expect(engine.selectRogueliteLevelUp(chosenLvId)).toBe(true);
 
     // After level-up -> enters shop & auto-saves checkpoint to RogueliteSaveStore
@@ -295,19 +329,17 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
       30 + Math.round(afterBoss.rogueliteHot.maxHp * ROGUELITE_BOSS_WAVE_MAX_HP_HEAL_RATIO) - 5,
     );
 
-    // Clear any pending level-ups first, then verify Hearth Blessing 3-choice
+    // Clear any pending level-ups first, then verify 1-3 Boss skips blessing_pick and enters shop directly
     while (engine.getSnapshot().rogueliteCold.phase === 'level_up') {
+      expect(engine.getSnapshot().rogueliteCold.pendingLevelUpChoices).toHaveLength(
+        ROGUELITE_LEVELUP_CHOICE_COUNT,
+      );
       const lvId = engine.getSnapshot().rogueliteCold.pendingLevelUpChoices[0]!.id;
       expect(engine.selectRogueliteLevelUp(lvId)).toBe(true);
     }
-    expect(engine.getSnapshot().rogueliteCold.phase).toBe('blessing_pick');
-    expect(engine.getSnapshot().rogueliteCold.pendingBlessingChoices).toHaveLength(3);
-    const pickedBlessing = engine.getSnapshot().rogueliteCold.pendingBlessingChoices[0]!;
-    expect(engine.selectRogueliteBlessing(pickedBlessing.blessingId)).toBe(true);
-    expect(engine.getSnapshot().rogueliteCold.hearthBlessings).toHaveLength(1);
     expect(engine.getSnapshot().rogueliteCold.phase).toBe('shop');
 
-    // Jump to Wave 6 (2-3 Boss wave) -> grants Iron Spatula Weapon Mod pick!
+    // Jump to Wave 6 (2-3 Boss wave) -> skips blessing_pick and grants Iron Spatula Weapon Mod pick directly!
     ctrl.setWaveForTest(6);
     const wave6Boss = combat.enemies.find((e) => e.isBoss)!;
     const p6 = engine.getSnapshot().player;
@@ -318,14 +350,13 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     advanceTime(engine, 0.25);
 
     while (engine.getSnapshot().rogueliteCold.phase === 'level_up') {
+      expect(engine.getSnapshot().rogueliteCold.pendingLevelUpChoices).toHaveLength(
+        ROGUELITE_LEVELUP_CHOICE_COUNT,
+      );
       engine.selectRogueliteLevelUp(
         engine.getSnapshot().rogueliteCold.pendingLevelUpChoices[0]!.id,
       );
     }
-    expect(engine.getSnapshot().rogueliteCold.phase).toBe('blessing_pick');
-    engine.selectRogueliteBlessing(
-      engine.getSnapshot().rogueliteCold.pendingBlessingChoices[0]!.blessingId,
-    );
     expect(engine.getSnapshot().rogueliteCold.phase).toBe('weapon_mod_pick');
     expect(engine.getSnapshot().rogueliteCold.pendingWeaponModChoices).toHaveLength(
       IRON_SPATULA_MODS.length,

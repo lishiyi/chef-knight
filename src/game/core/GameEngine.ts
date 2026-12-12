@@ -961,8 +961,8 @@ export class GameEngine {
     return this.rogueliteController.selectLevelUp(choiceId);
   }
 
-  selectRogueliteBlessing(blessingId: BlessingId): boolean {
-    return this.rogueliteController.selectBlessing(blessingId);
+  rerollRogueliteLevelUp(): boolean {
+    return this.rogueliteController.rerollLevelUpChoices();
   }
 
   selectRogueliteWeaponMod(modId: string): boolean {
@@ -1003,6 +1003,10 @@ export class GameEngine {
 
   grantDebugRogueliteGold(amount: number): boolean {
     return this.debug.grantDebugRogueliteGold(amount);
+  }
+
+  grantDebugRogueliteLevelUp(): boolean {
+    return this.debug.grantDebugRogueliteLevelUp();
   }
 
   finishDebugRogueliteWave(killBoss = true): boolean {

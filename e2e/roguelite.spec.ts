@@ -123,20 +123,54 @@ test.describe('Roguelite Mode ("Hearth Trial" / 灶火试炼) End-to-End Flow', 
     await expect(page.getByTestId('roguelite-hud-wave-banner')).toContainText('1-1');
     await expect(page.getByTestId('roguelite-hud-timer')).toHaveText(/\d+s/);
 
-    // 2) Open Debug Panel (roguelite section visible), enable God Mode + Freeze Timer, add 500 Umami Gold, finish 1-1
+    // 2) Open Debug Panel (roguelite section visible), enable God Mode + Freeze Timer, add 500 Umami Gold, grant +1 level-up, finish 1-1
     await openDebugPanel(page);
     await expect(page.getByTestId('debug-roguelite-section')).toBeVisible();
     await page.getByTestId('debug-rl-god-mode').click();
     await page.getByTestId('debug-rl-freeze-timer').click();
     await page.getByTestId('debug-rl-add-gold').click();
+    await page.getByTestId('debug-rl-add-levelup').click();
     await page.getByTestId('debug-rl-finish-wave').click();
     await closeDebugPanel(page);
 
-    // Drain any accidental level-up modal (none expected on instant finish) and verify Special Shop opens
+    // 2-pre) Verify 3-choice tarot level-up modal, rarity classes, Umami Gold reroll, and transition into shop
     const levelUpModal = page.getByTestId('roguelite-levelup-modal');
-    if (await levelUpModal.isVisible()) {
-      await page.getByTestId('roguelite-levelup-card-0').click();
+    await expect(levelUpModal).toBeVisible();
+    const lvCards = levelUpModal.locator('[data-testid^="roguelite-levelup-card-"]');
+    await expect(lvCards).toHaveCount(3);
+    const initialLvIds = await lvCards.evaluateAll((els) =>
+      els.map((el) => el.getAttribute('data-choice-id') ?? ''),
+    );
+    for (let i = 0; i < 3; i += 1) {
+      const card = page.getByTestId(`roguelite-levelup-card-${i}`);
+      await expect(card).toBeVisible();
+      const rarity = await card.getAttribute('data-choice-rarity');
+      expect(['common', 'uncommon', 'rare', 'epic']).toContain(rarity);
+      await expect(card).toHaveClass(new RegExp(`ck-bless-card-${rarity}`));
     }
+
+    const goldBeforeLvReroll = Number.parseInt(
+      (await page.getByTestId('roguelite-levelup-gold').textContent()) ?? '0',
+      10,
+    );
+    const lvRerollBtn = page.getByTestId('roguelite-levelup-reroll-btn');
+    await expect(lvRerollBtn).toBeEnabled();
+    await lvRerollBtn.click();
+
+    const goldAfterLvReroll = Number.parseInt(
+      (await page.getByTestId('roguelite-levelup-gold').textContent()) ?? '0',
+      10,
+    );
+    expect(goldAfterLvReroll).toBeLessThan(goldBeforeLvReroll);
+    const rerolledLvIds = await lvCards.evaluateAll((els) =>
+      els.map((el) => el.getAttribute('data-choice-id') ?? ''),
+    );
+    expect(rerolledLvIds).toHaveLength(3);
+    expect(rerolledLvIds).not.toEqual(initialLvIds);
+
+    await page.getByTestId('roguelite-levelup-card-0').click();
+    await expect(levelUpModal).toBeHidden();
+
     const shopModal = page.getByTestId('roguelite-shop-modal');
     await expect(shopModal).toBeVisible();
 
@@ -315,7 +349,7 @@ test.describe('Roguelite Mode ("Hearth Trial" / 灶火试炼) End-to-End Flow', 
     await expect(shopModal).toBeHidden();
     await expect(page.getByTestId('roguelite-hud-wave-banner')).toContainText('1-2');
 
-    // 3) Jump to Wave 2-3 Boss via Debug -> slay Boss -> verify Hearth Blessing & Iron Spatula Weapon Mod modals
+    // 3) Jump to Wave 2-3 Boss via Debug -> slay Boss -> verify Iron Spatula Weapon Mod modal opens directly (no blessing-modal)
     await openDebugPanel(page);
     await page.getByTestId('debug-rl-jump-2-3').click();
     await expect(page.getByTestId('roguelite-hud-wave-banner')).toContainText('2-3');
@@ -323,13 +357,8 @@ test.describe('Roguelite Mode ("Hearth Trial" / 灶火试炼) End-to-End Flow', 
     await page.getByTestId('debug-rl-finish-wave').click();
     await closeDebugPanel(page);
 
-    // Hearth Blessing 3-choice modal
-    const blessingModal = page.getByTestId('blessing-modal');
-    await expect(blessingModal).toBeVisible();
-    await page.getByTestId('blessing-card-0').click();
-    await expect(blessingModal).toBeHidden();
-
-    // Forged Iron Spatula Weapon Mod 3-choice modal
+    // Forged Iron Spatula Weapon Mod 3-choice modal opens directly (no mainline blessing-modal)
+    await expect(page.getByTestId('blessing-modal')).toBeHidden();
     const weaponModModal = page.getByTestId('roguelite-weapon-mod-modal');
     await expect(weaponModModal).toBeVisible();
     await expect(page.getByTestId('roguelite-weapon-mod-card-0')).toBeVisible();
@@ -369,11 +398,11 @@ test.describe('Roguelite Mode ("Hearth Trial" / 灶火试炼) End-to-End Flow', 
     expect(failedResponses).toEqual([]);
   });
 
-  test('renders Roguelite HUD and Special Shop cleanly on mobile landscape viewport (844x390) with zero overflow or overlap', async ({
+  test('renders Roguelite HUD, 3-choice Level-Up modal, and Special Shop cleanly on mobile landscape viewport (844x390) with zero overflow or overlap', async ({
     browser,
     baseURL,
   }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(90_000);
     const viewportWidth = 844;
     const viewportHeight = 390;
     const context = await browser.newContext({
@@ -420,12 +449,57 @@ test.describe('Roguelite Mode ("Hearth Trial" / 灶火试炼) End-to-End Flow', 
     expect(boxesOverlap(vitalsBox, loadoutBox)).toBe(false);
     expect(boxesOverlap(waveBox, loadoutBox)).toBe(false);
 
-    // Finish wave 1-1 via Debug (with extra gold) -> verify Special Shop fits cleanly inside 844x390
+    // Finish wave 1-1 via Debug (with extra gold + 1 level-up) -> verify 3-choice Level-Up tarot modal fits cleanly inside 844x390
     await openDebugPanel(page);
     await page.getByTestId('debug-rl-add-gold').click();
+    await page.getByTestId('debug-rl-add-levelup').click();
     await page.getByTestId('debug-rl-finish-wave').click();
     await closeDebugPanel(page);
 
+    const mobileLevelUpModal = page.getByTestId('roguelite-levelup-modal');
+    await expect(mobileLevelUpModal).toBeVisible();
+    const mobileLvPanelBox = await page.getByTestId('roguelite-levelup-panel').boundingBox();
+    assertBoxWithinViewport(
+      mobileLvPanelBox,
+      viewportWidth,
+      viewportHeight,
+      'roguelite-levelup-panel',
+    );
+    const mobileLvRerollBox = await page.getByTestId('roguelite-levelup-reroll-btn').boundingBox();
+    assertBoxWithinViewport(
+      mobileLvRerollBox,
+      viewportWidth,
+      viewportHeight,
+      'roguelite-levelup-reroll-btn',
+    );
+
+    const mobileCardBoxes: RectBox[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      const cardBox = await page.getByTestId(`roguelite-levelup-card-${i}`).boundingBox();
+      assertBoxWithinViewport(
+        cardBox,
+        viewportWidth,
+        viewportHeight,
+        `roguelite-levelup-card-${i}`,
+      );
+      expect(boxesOverlap(cardBox, mobileLvRerollBox)).toBe(false);
+      for (let prev = 0; prev < mobileCardBoxes.length; prev += 1) {
+        expect(boxesOverlap(mobileCardBoxes[prev]!, cardBox)).toBe(false);
+      }
+      mobileCardBoxes.push(cardBox);
+    }
+
+    const levelUpOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(levelUpOverflow).toBeLessThanOrEqual(2);
+
+    await page.getByTestId('roguelite-levelup-reroll-btn').click();
+    await expect(page.getByTestId('roguelite-levelup-card-0')).toBeVisible();
+    await page.getByTestId('roguelite-levelup-card-0').click();
+    await expect(mobileLevelUpModal).toBeHidden();
+
+    // Verify Special Shop fits cleanly inside 844x390
     const shopModal = page.getByTestId('roguelite-shop-modal');
     await expect(shopModal).toBeVisible();
     const shopCard = shopModal.locator('.ck-parchment').first();

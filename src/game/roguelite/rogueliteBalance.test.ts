@@ -15,7 +15,6 @@ import {
   ROGUELITE_WAVES,
   ROGUELITE_WEAPON_MOD_WAVES,
   type RogueliteEquippedModule,
-  type RogueliteHearthBlessingEntry,
   type RogueliteStatDelta,
 } from '@/data/roguelite';
 import { GameEngine } from '@/game/core/GameEngine';
@@ -171,7 +170,6 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
       }
 
       if (w.isBossWave) {
-        expect(w.grantsHearthBlessing).toBe(true);
         expect(w.bossKillBonusGold).toBeGreaterThan(0);
         expect(w.bossBaseHp).toBeGreaterThan(prevBossHp);
         prevBossHp = w.bossBaseHp;
@@ -210,7 +208,6 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
       let ownedItems: Record<string, number> = {};
       let equippedModules: RogueliteEquippedModule[] = [];
       const weaponModIds: string[] = [];
-      const hearthBlessings: RogueliteHearthBlessingEntry[] = [];
       let modSeq = 0;
 
       const dpsByWave: number[] = [];
@@ -231,7 +228,6 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
           ownedItems,
           equippedModules,
           weaponModIds,
-          hearthBlessings,
         });
         assertAllComputedStatsFinite(stats, `seed=${seed} wave=${wave.waveNumber}`);
 
@@ -303,17 +299,7 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
           needed = computeRogueliteXpForNextLevel(level);
         }
 
-        // Boss wave Hearth Blessing & Weapon Mod milestones
-        if (wave.grantsHearthBlessing) {
-          hearthBlessings.push({
-            blessingId: 'blessing_fierce_flame',
-            rarity: wave.stageIndex >= 5 ? 'rare' : 'uncommon',
-            statDelta:
-              wave.stageIndex % 2 === 0
-                ? { maxHp: 28, armor: 4 }
-                : { damagePct: 0.2, critChancePct: 0.08 },
-          });
-        }
+        // Boss wave Weapon Mod milestones
         if (wave.grantsWeaponMod && spatulaMods.length > weaponModIds.length) {
           weaponModIds.push(spatulaMods[weaponModIds.length]!.id);
         }
@@ -326,7 +312,6 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
             ownedItems,
             equippedModules,
             weaponModIds,
-            hearthBlessings,
           });
           let offers = generateShopOffers({
             waveNumber: wave.waveNumber,
@@ -563,15 +548,11 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
     expect(engine.getSnapshot().rogueliteHot.waveTimeRemainingSec).toBeCloseTo(timeBefore, 2);
     engine.setTimerFrozen(false);
 
-    // Jump to Wave 6 (2-3 Boss) and finish wave -> enters blessing_pick -> weapon_mod_pick -> shop
+    // Jump to Wave 6 (2-3 Boss) and finish wave -> enters weapon_mod_pick -> shop directly
     expect(engine.jumpDebugRogueliteWave(6)).toBe(true);
     expect(engine.getSnapshot().rogueliteCold.currentWave).toBe(6);
     expect(engine.getSnapshot().rogueliteCold.isBossWave).toBe(true);
     expect(engine.finishDebugRogueliteWave(true)).toBe(true);
-    expect(engine.getSnapshot().rogueliteCold.phase).toBe('blessing_pick');
-
-    const firstBlessing = engine.getSnapshot().rogueliteCold.pendingBlessingChoices[0]!;
-    expect(engine.selectRogueliteBlessing(firstBlessing.blessingId)).toBe(true);
     expect(engine.getSnapshot().rogueliteCold.phase).toBe('weapon_mod_pick');
 
     const firstMod = engine.getSnapshot().rogueliteCold.pendingWeaponModChoices[0]!;

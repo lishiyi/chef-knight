@@ -6,7 +6,6 @@
  * - Never reads, writes, or touches mainline S1/S2 save keys (`chef_knight_save_v1`).
  * - Provides full JSON fault tolerance and schema sanitization on load.
  */
-import { BLESSINGS_BY_ID, type BlessingId } from '@/data/blessings';
 import {
   CHEF_ARCHETYPES_BY_ID,
   type ChefArchetypeId,
@@ -19,7 +18,6 @@ import {
   ROGUELITE_TOTAL_WAVES,
   type RogueliteAutoModuleId,
   type RogueliteEquippedModule,
-  type RogueliteHearthBlessingEntry,
   type RogueliteMetaState,
   type RogueliteModuleTier,
   type RogueliteRarity,
@@ -58,7 +56,6 @@ const VALID_RARITIES = new Set<string>(ROGUELITE_RARITY_ORDER);
 const VALID_PHASES = new Set<string>([
   'combat',
   'level_up',
-  'blessing_pick',
   'weapon_mod_pick',
   'shop',
   'victory',
@@ -181,10 +178,13 @@ export function sanitizeRogueliteRunState(raw: unknown): RogueliteRunState | nul
       ? (raw.weaponId as WeaponId)
       : DEFAULT_WEAPON_ID;
 
+  // Legacy v1.0 saves paused on 'blessing_pick' gracefully downgrade to 'shop'
   const phase: RogueliteRunPhase =
-    typeof raw.phase === 'string' && VALID_PHASES.has(raw.phase)
-      ? (raw.phase as RogueliteRunPhase)
-      : 'combat';
+    raw.phase === 'blessing_pick'
+      ? 'shop'
+      : typeof raw.phase === 'string' && VALID_PHASES.has(raw.phase)
+        ? (raw.phase as RogueliteRunPhase)
+        : 'combat';
 
   const ownedItems: Record<string, number> = {};
   if (isPlainRecord(raw.ownedItems)) {
@@ -259,23 +259,7 @@ export function sanitizeRogueliteRunState(raw: unknown): RogueliteRunState | nul
     }
   }
 
-  const hearthBlessings: RogueliteHearthBlessingEntry[] = [];
-  if (Array.isArray(raw.hearthBlessings)) {
-    for (const entry of raw.hearthBlessings) {
-      if (!isPlainRecord(entry)) continue;
-      if (
-        typeof entry.blessingId !== 'string' ||
-        !BLESSINGS_BY_ID.has(entry.blessingId as BlessingId)
-      ) {
-        continue;
-      }
-      hearthBlessings.push({
-        blessingId: entry.blessingId as BlessingId,
-        rarity: sanitizeRarity(entry.rarity, 'common'),
-        statDelta: sanitizeStatDelta(entry.statDelta),
-      });
-    }
-  }
+  // Legacy v1.0 saves may include `hearthBlessings`; safely ignored on load.
 
   const levelUpStatDeltas: RogueliteStatDelta[] = [];
   if (Array.isArray(raw.levelUpStatDeltas)) {
@@ -340,7 +324,6 @@ export function sanitizeRogueliteRunState(raw: unknown): RogueliteRunState | nul
     ownedItems,
     equippedModules,
     weaponModIds,
-    hearthBlessings,
     shopOffers,
     totalKills: sanitizeNonNegInt(raw.totalKills, 0),
     bossesSlain: sanitizeNonNegInt(raw.bossesSlain, 0),

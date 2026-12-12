@@ -61,6 +61,24 @@ export function computeRerollCost(
   return baseForWave + safeRerolls * incrementForWave;
 }
 
+export const ROGUELITE_LEVELUP_REROLL_MIN_COST = 4;
+export const ROGUELITE_LEVELUP_REROLL_BASE = 3;
+export const ROGUELITE_LEVELUP_REROLL_WAVE_FACTOR = 1.2;
+export const ROGUELITE_LEVELUP_REROLL_INCREMENT = 3;
+
+/**
+ * Computes incremental Umami Gold cost to reroll the 3-choice level-up cards.
+ */
+export function computeLevelUpRerollCost(waveNumber: number, rerollCount: number): number {
+  const safeRerolls = Math.max(0, Math.floor(Number.isFinite(rerollCount) ? rerollCount : 0));
+  const wave = clampWave(waveNumber);
+  const base = Math.max(
+    ROGUELITE_LEVELUP_REROLL_MIN_COST,
+    Math.round(ROGUELITE_LEVELUP_REROLL_BASE + wave * ROGUELITE_LEVELUP_REROLL_WAVE_FACTOR),
+  );
+  return base + safeRerolls * ROGUELITE_LEVELUP_REROLL_INCREMENT;
+}
+
 /**
  * Computes final offer price scaled by wave number (with mild post-wave-10 inflation)
  * and discounted by `shopDiscountPct`.

@@ -1,13 +1,5 @@
 import { useRef } from 'react';
-import {
-  BLESSINGS_BY_ID,
-  CORE_SPRITES,
-  getBlessingSpriteUrl,
-  getWeaponDef,
-  getWeaponSpriteUrl,
-  pickLocaleText,
-  t,
-} from '@/data';
+import { CORE_SPRITES, getWeaponDef, getWeaponSpriteUrl, pickLocaleText, t } from '@/data';
 import { getRogueliteAutoModuleDef, getWeaponModDef } from '@/data/roguelite';
 import type { ReadonlyGameSnapshot } from '@/game/core';
 import {
@@ -217,35 +209,6 @@ export function RogueliteResultModal({
                       >
                         <SynergyStarIcon className="h-3.5 w-3.5 shrink-0" />
                         <span>{t(locale, mod.nameKey)}</span>
-                      </span>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Hearth Blessings */}
-            {rl.hearthBlessings.length > 0 && (
-              <div>
-                <div className="mb-1 text-[10px] font-bold text-[#7c5130]">
-                  {t(locale, 'rl_result_blessings_label')}
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {rl.hearthBlessings.map((entry, idx) => {
-                    const bDef = BLESSINGS_BY_ID.get(entry.blessingId);
-                    if (!bDef) return null;
-                    return (
-                      <span
-                        key={`${entry.blessingId}_${idx}`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-amber-500/70 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-950"
-                      >
-                        <img
-                          src={getBlessingSpriteUrl(entry.blessingId)}
-                          alt=""
-                          draggable={false}
-                          className="h-3.5 w-3.5 object-contain"
-                        />
-                        <span>{bDef.nameZh}</span>
                       </span>
                     );
                   })}

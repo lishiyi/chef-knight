@@ -705,6 +705,8 @@ export type TranslationKey =
   | 'rl_levelup_subtitle'
   | 'rl_levelup_remaining'
   | 'rl_levelup_select_btn'
+  | 'rl_levelup_reroll_btn'
+  | 'rl_levelup_reroll_title'
   | 'rl_wmod_title'
   | 'rl_wmod_subtitle'
   | 'rl_wmod_wave_badge'
@@ -1494,10 +1496,12 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_hud_module_empty: '空槽',
     rl_hud_exit_btn: '退出试炼',
     rl_hud_kills_short: '击杀 {count}',
-    rl_levelup_title: '试炼升级 · 基础属性四选一',
+    rl_levelup_title: '试炼升级 · 属性三选一',
     rl_levelup_subtitle: '选择一项永久强化本局肉鸽属性（已自动暂停倒计时）',
     rl_levelup_remaining: '待选升级 ×{count}',
     rl_levelup_select_btn: '确认强化',
+    rl_levelup_reroll_btn: '刷新选项',
+    rl_levelup_reroll_title: '消耗鲜味币刷新 3 张升级选项（快捷键 R）',
     rl_wmod_title: '灶火锻造 · 主武器专属改造',
     rl_wmod_subtitle: '精铁大厨铲专属进化，三选一解锁全新战斗机制',
     rl_wmod_wave_badge: '第 {stage}-{floor} 波奖励',
@@ -2349,10 +2353,12 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_hud_module_empty: 'Empty',
     rl_hud_exit_btn: 'Exit Trial',
     rl_hud_kills_short: 'Kills {count}',
-    rl_levelup_title: 'Level Up · Pick 1 of 4 Stats',
+    rl_levelup_title: 'Level Up · Pick 1 of 3 Stats',
     rl_levelup_subtitle: 'Choose a permanent stat upgrade for this trial (timer paused)',
     rl_levelup_remaining: 'Pending ×{count}',
     rl_levelup_select_btn: 'Confirm Upgrade',
+    rl_levelup_reroll_btn: 'Reroll',
+    rl_levelup_reroll_title: 'Spend Umami Gold to reroll all 3 level-up choices (Key R)',
     rl_wmod_title: 'Hearth Forge · Exclusive Weapon Mod',
     rl_wmod_subtitle: 'Forged Iron Spatula evolution — pick 1 of 3 mechanics',
     rl_wmod_wave_badge: 'Wave {stage}-{floor} Reward',

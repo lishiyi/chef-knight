@@ -3,7 +3,6 @@
  * Completely isolated from mainline tavern management and progression tables.
  * Zero React dependencies.
  */
-import type { BlessingId } from '../blessings';
 import type { BossId } from '../bosses';
 import type { TranslationKey } from '../i18n';
 import type { BiomeId, SignatureSkillId } from '../types';
@@ -101,8 +100,6 @@ export interface RogueliteWaveConfig {
   readonly bossKillBonusGold: number;
   /** True on waves 2-3 (wave 6) and 5-3 (wave 15) to award a weapon mod choice. */
   readonly grantsWeaponMod: boolean;
-  /** True on every stage's floor 3 to award a Hearth Blessing choice. */
-  readonly grantsHearthBlessing: boolean;
 }
 
 export type RogueliteShopItemCategory = 'offense' | 'survival' | 'economy' | 'counter';
@@ -209,16 +206,9 @@ export interface RogueliteEquippedModule {
   readonly slotIndex?: number;
 }
 
-export interface RogueliteHearthBlessingEntry {
-  readonly blessingId: BlessingId;
-  readonly rarity: RogueliteRarity;
-  readonly statDelta: RogueliteStatDelta;
-}
-
 export type RogueliteRunPhase =
   | 'combat'
   | 'level_up'
-  | 'blessing_pick'
   | 'weapon_mod_pick'
   | 'shop'
   | 'victory'
@@ -231,15 +221,6 @@ export interface RogueliteLevelUpOption {
   readonly titleEn: string;
   readonly descZh: string;
   readonly descEn: string;
-  readonly icon: string;
-  readonly statDelta: RogueliteStatDelta;
-}
-
-export interface RogueliteBlessingChoice {
-  readonly blessingId: BlessingId;
-  readonly rarity: RogueliteRarity;
-  readonly nameZh: string;
-  readonly descZh: string;
   readonly icon: string;
   readonly statDelta: RogueliteStatDelta;
 }
@@ -271,7 +252,6 @@ export interface RogueliteRunState {
   readonly ownedItems: Readonly<Record<string, number>>;
   readonly equippedModules: readonly RogueliteEquippedModule[];
   readonly weaponModIds: readonly string[];
-  readonly hearthBlessings: readonly RogueliteHearthBlessingEntry[];
   readonly shopOffers: readonly RogueliteShopOffer[];
   readonly totalKills: number;
   readonly bossesSlain: number;

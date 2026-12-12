@@ -13,7 +13,6 @@ import {
   getRogueliteShopItemDef,
   getWeaponModDef,
   type RogueliteEquippedModule,
-  type RogueliteHearthBlessingEntry,
   type RogueliteRunState,
   type RogueliteStatDelta,
 } from '@/data/roguelite';
@@ -79,7 +78,6 @@ export interface RogueliteStatAggregationInput {
   readonly ownedItems?: Readonly<Record<string, number>>;
   readonly equippedModules?: readonly RogueliteEquippedModule[];
   readonly weaponModIds?: readonly string[];
-  readonly hearthBlessings?: readonly RogueliteHearthBlessingEntry[];
   readonly extraDeltas?: readonly RogueliteStatDelta[];
 }
 
@@ -291,14 +289,7 @@ export function computeRogueliteStats(
     }
   }
 
-  // 6. Hearth Blessings acquired at Boss clear
-  if (input.hearthBlessings) {
-    for (const blessing of input.hearthBlessings) {
-      applyDelta(sums, blessing.statDelta, 1);
-    }
-  }
-
-  // 7. Optional ad-hoc / temporary deltas
+  // 6. Optional ad-hoc / temporary deltas
   if (input.extraDeltas) {
     for (const delta of input.extraDeltas) {
       applyDelta(sums, delta, 1);
@@ -487,6 +478,5 @@ export function computeRogueliteStatsFromRun(run: RogueliteRunState): RogueliteC
     ownedItems: run.ownedItems,
     equippedModules: run.equippedModules,
     weaponModIds: run.weaponModIds,
-    hearthBlessings: run.hearthBlessings,
   });
 }

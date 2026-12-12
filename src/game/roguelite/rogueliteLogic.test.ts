@@ -35,6 +35,7 @@ import {
   autoMergeModules,
   buyShopOffer,
   computeLeftoverBountyPayout,
+  computeLevelUpRerollCost,
   computeModuleSellRefund,
   computeOfferPrice,
   computeRerollCost,
@@ -42,6 +43,10 @@ import {
   mergeTwoModules,
   ROGUELITE_BASE_REROLL_COST,
   ROGUELITE_LEFTOVER_BOUNTY_BOOST_MULT,
+  ROGUELITE_LEVELUP_REROLL_BASE,
+  ROGUELITE_LEVELUP_REROLL_INCREMENT,
+  ROGUELITE_LEVELUP_REROLL_MIN_COST,
+  ROGUELITE_LEVELUP_REROLL_WAVE_FACTOR,
   ROGUELITE_PRICE_LATE_WAVE_ACCELERATION,
   ROGUELITE_PRICE_WAVE_SCALING,
   ROGUELITE_REROLL_COST_INCREMENT,
@@ -119,14 +124,12 @@ describe('Roguelite data catalog & 24-wave integrity', () => {
         expect(wave.bossId).toBe(expectedBoss?.id);
         expect(wave.durationSec).toBeGreaterThanOrEqual(75);
         expect(wave.durationSec).toBeLessThanOrEqual(90);
-        expect(wave.grantsHearthBlessing).toBe(true);
         expect(wave.bossKillBonusGold).toBeGreaterThan(0);
       } else {
         expect(wave.isBossWave).toBe(false);
         expect(wave.bossId).toBeUndefined();
         expect(wave.durationSec).toBeGreaterThanOrEqual(30);
         expect(wave.durationSec).toBeLessThanOrEqual(55);
-        expect(wave.grantsHearthBlessing).toBe(false);
         expect(wave.bossKillBonusGold).toBe(0);
       }
 
@@ -212,7 +215,7 @@ describe('Roguelite stat aggregator (rogueliteStats.ts)', () => {
     expect(stats.activeSpecialEffects).toEqual([]);
   });
 
-  it('aggregates level-ups, items, module passives, weapon mods, and hearth blessings cleanly', () => {
+  it('aggregates level-ups, items, module passives, and weapon mods cleanly', () => {
     const soupT2Regen =
       ROGUELITE_AUTO_MODULES.find((m) => m.id === 'mod_soup_patrol_goblin')?.tiers[2].statDelta
         ?.hpRegenPerSec ?? 0;
@@ -226,21 +229,14 @@ describe('Roguelite stat aggregator (rogueliteStats.ts)', () => {
       },
       equippedModules: [{ instanceId: 'm1', moduleId: 'mod_soup_patrol_goblin', tier: 2 }],
       weaponModIds: ['wmod_spatula_flame_stirfry'], // +18% dmg, +10% atkSpeed
-      hearthBlessings: [
-        {
-          blessingId: 'blessing_fierce_flame',
-          rarity: 'rare',
-          statDelta: { damagePct: 0.2 },
-        },
-      ],
     });
 
     // Dual-multiplier check: finalDamage = (baseDamage + flatDamage) * damageMult
     const expectedFlat = 4 + (skilletDef.statDelta.flatDamage ?? 0) * 2;
     expect(stats.flatDamage).toBeCloseTo(expectedFlat, 4);
-    expect(stats.damageMult).toBeCloseTo(1.8, 4);
+    expect(stats.damageMult).toBeCloseTo(1.6, 4);
     expect(stats.finalDamage).toBeCloseTo(
-      (ROGUELITE_BASE_STATS.baseDamage + expectedFlat) * 1.8,
+      (ROGUELITE_BASE_STATS.baseDamage + expectedFlat) * 1.6,
       4,
     );
     expect(stats.maxHp).toBe(ROGUELITE_BASE_STATS.maxHp + 15);
@@ -326,7 +322,6 @@ describe('Roguelite stat aggregator (rogueliteStats.ts)', () => {
       ownedItems: { rl_item_wholesale_voucher: 1 },
       equippedModules: [],
       weaponModIds: [],
-      hearthBlessings: [],
       shopOffers: [],
       totalKills: 10,
       bossesSlain: 0,
@@ -705,7 +700,6 @@ describe('RogueliteSaveStore isolation & fault tolerance', () => {
       ownedItems: { rl_item_cast_iron_skillet: 2 },
       equippedModules: [{ instanceId: 'm1', moduleId: 'mod_chain_lightning_stove', tier: 2 }],
       weaponModIds: ['wmod_spatula_heavy_parry'],
-      hearthBlessings: [],
       shopOffers: [],
       totalKills: 120,
       bossesSlain: 2,
@@ -807,7 +801,66 @@ describe('RogueliteSaveStore isolation & fault tolerance', () => {
       },
     ]);
     expect(sanitized.activeRun!.weaponModIds).toEqual(['wmod_spatula_flame_stirfry']);
-    expect(sanitized.activeRun!.hearthBlessings).toEqual([]);
+  });
+
+  it('gracefully downgrades legacy v1.0 saves with phase blessing_pick and hearthBlessings to shop without crashing', () => {
+    const { backend, store } = createMemoryStorage();
+    const rlStore = new RogueliteSaveStore(ROGUELITE_STORAGE_KEY, backend);
+
+    store.set(
+      ROGUELITE_STORAGE_KEY,
+      JSON.stringify({
+        version: ROGUELITE_SAVE_SCHEMA_VERSION,
+        meta: { bestScore: 1200, highestWave: 6, totalClears: 0, totalRuns: 2 },
+        activeRun: {
+          runId: 'run_legacy_blessing_pick',
+          currentWave: 6,
+          phase: 'blessing_pick',
+          level: 4,
+          gold: 85,
+          currentHp: 64,
+          hearthBlessings: [
+            {
+              blessingId: 'blessing_fierce_flame',
+              rarity: 'rare',
+              statDelta: { damagePct: 0.2 },
+            },
+          ],
+          weaponModIds: ['wmod_spatula_heavy_parry'],
+        },
+      }),
+    );
+
+    const loaded = rlStore.loadActiveRun();
+    expect(loaded).not.toBeNull();
+    expect(loaded!.runId).toBe('run_legacy_blessing_pick');
+    expect(loaded!.phase).toBe('shop');
+    expect(loaded!.currentWave).toBe(6);
+    expect(loaded!.gold).toBe(85);
+    expect(loaded!.weaponModIds).toEqual(['wmod_spatula_heavy_parry']);
+    expect('hearthBlessings' in loaded!).toBe(false);
+  });
+
+  it('computes level-up reroll costs monotonically across waves and reroll counts', () => {
+    const expectedWave1First = Math.max(
+      ROGUELITE_LEVELUP_REROLL_MIN_COST,
+      Math.round(ROGUELITE_LEVELUP_REROLL_BASE + 1 * ROGUELITE_LEVELUP_REROLL_WAVE_FACTOR),
+    );
+    expect(computeLevelUpRerollCost(1, 0)).toBe(expectedWave1First);
+    expect(computeLevelUpRerollCost(1, 1)).toBe(
+      expectedWave1First + ROGUELITE_LEVELUP_REROLL_INCREMENT,
+    );
+    expect(computeLevelUpRerollCost(1, 3)).toBe(
+      expectedWave1First + 3 * ROGUELITE_LEVELUP_REROLL_INCREMENT,
+    );
+
+    const expectedWave10First = Math.max(
+      ROGUELITE_LEVELUP_REROLL_MIN_COST,
+      Math.round(ROGUELITE_LEVELUP_REROLL_BASE + 10 * ROGUELITE_LEVELUP_REROLL_WAVE_FACTOR),
+    );
+    expect(computeLevelUpRerollCost(10, 0)).toBe(expectedWave10First);
+    expect(computeLevelUpRerollCost(10, 0)).toBeGreaterThan(computeLevelUpRerollCost(1, 0));
+    expect(computeLevelUpRerollCost(Number.NaN, -5)).toBe(expectedWave1First);
   });
 
   it('deduplicates colliding equipped module instanceIds and preserves valid unique slotIndex values', () => {
@@ -841,7 +894,7 @@ describe('RogueliteSaveStore isolation & fault tolerance', () => {
     expect(loaded!.equippedModules[2]!.slotIndex).toBeUndefined();
   });
 
-  it('persists and sanitizes flatDamage inside levelUpStatDeltas and hearthBlessings', () => {
+  it('persists and sanitizes flatDamage inside levelUpStatDeltas', () => {
     const { backend } = createMemoryStorage();
     const rlStore = new RogueliteSaveStore(ROGUELITE_STORAGE_KEY, backend);
     const run: RogueliteRunState = {
@@ -863,13 +916,6 @@ describe('RogueliteSaveStore isolation & fault tolerance', () => {
       ownedItems: {},
       equippedModules: [],
       weaponModIds: [],
-      hearthBlessings: [
-        {
-          blessingId: 'blessing_fierce_flame',
-          rarity: 'uncommon',
-          statDelta: { flatDamage: 4, damagePct: 0.2 },
-        },
-      ],
       shopOffers: [],
       totalKills: 25,
       bossesSlain: 1,
@@ -879,7 +925,6 @@ describe('RogueliteSaveStore isolation & fault tolerance', () => {
     expect(rlStore.saveActiveRun(run)).toBe(true);
     const loaded = rlStore.loadActiveRun();
     expect(loaded?.levelUpStatDeltas[0]?.flatDamage).toBe(6);
-    expect(loaded?.hearthBlessings[0]?.statDelta.flatDamage).toBe(4);
   });
 });
 

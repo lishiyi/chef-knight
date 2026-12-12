@@ -369,13 +369,12 @@ export interface RogueliteColdSnapshot {
   readonly ownedItems: Readonly<Record<string, number>>;
   readonly equippedModules: readonly import('@/data/roguelite').RogueliteEquippedModule[];
   readonly weaponModIds: readonly string[];
-  readonly hearthBlessings: readonly import('@/data/roguelite').RogueliteHearthBlessingEntry[];
   readonly shopOffers: readonly import('@/data/roguelite').RogueliteShopOffer[];
   readonly rerollCost: number;
   readonly rerollCountThisShop: number;
+  readonly levelUpRerollCost: number;
   readonly pendingLevelUps: number;
   readonly pendingLevelUpChoices: readonly import('@/data/roguelite').RogueliteLevelUpOption[];
-  readonly pendingBlessingChoices: readonly import('@/data/roguelite').RogueliteBlessingChoice[];
   readonly pendingWeaponModChoices: readonly import('@/data/roguelite').WeaponModDef[];
   readonly computedStats: import('@/game/roguelite/rogueliteStats').RogueliteComputedStats;
   readonly totalKills: number;
