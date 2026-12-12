@@ -158,8 +158,9 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
 
   enemyGrid.rebuild(enemies);
 
-  for (let i = 0; i < count; i += 1) {
-    const enemy = enemies[i]!;
+  for (let i = 0; i < count && i < enemies.length; i += 1) {
+    const enemy = enemies[i];
+    if (!enemy) continue;
     const def = ENEMIES_BY_ID.get(enemy.defId);
     if (enemy.spawnAgeSec !== undefined && enemy.spawnAgeSec < 1) {
       enemy.spawnAgeSec += dtSec;

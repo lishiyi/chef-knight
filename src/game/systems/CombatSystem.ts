@@ -3491,7 +3491,12 @@ export class CombatSystem implements IGameSystem {
     const baseSpeedMult = rl ? rl.enemyBulletSpeedMult : 1;
     const hasSlowAura = Boolean(rl?.activeEffects.has('bullet_slow_aura'));
     for (let i = this.enemyProjectiles.length - 1; i >= 0; i -= 1) {
-      const proj = this.enemyProjectiles[i]!;
+      if (i >= this.enemyProjectiles.length) {
+        i = this.enemyProjectiles.length;
+        continue;
+      }
+      const proj = this.enemyProjectiles[i];
+      if (!proj) continue;
       let speedMult = baseSpeedMult;
       if (hasSlowAura && Math.hypot(player.x - proj.x, player.y - proj.y) <= 190) {
         speedMult *= 0.75;

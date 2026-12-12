@@ -1154,4 +1154,161 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
 
     engine.destroy();
   });
+
+  it('issue #1 regression: does not crash when shockwave_on_hit or fatal_revive_once shrinks enemyProjectiles or enemies mid-iteration', () => {
+    mockMathRandomSeeded(905);
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('starlight_ladle')).toBe(true);
+    engine.flushSnapshotForTest();
+
+    const ctrl = (
+      engine as unknown as {
+        rogueliteController: import('@/game/roguelite/RogueliteSessionController').RogueliteSessionController;
+      }
+    ).rogueliteController;
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+    const spawnSystem = (
+      engine as unknown as { spawnSystem: import('@/game/systems/SpawnSystem').SpawnSystem }
+    ).spawnSystem;
+    const layout = (
+      engine as unknown as { activeLayout: import('@/game/core/SceneLayout').SceneLayout }
+    ).activeLayout;
+
+    ctrl.grantShopItemForTest('rl_item_pressure_relief_valve'); // shockwave_on_hit
+    ctrl.grantShopItemForTest('rl_item_emergency_souffle'); // fatal_revive_once
+
+    const p = engine.getSnapshot().player;
+
+    // Case 1: hitting projectile at highest index triggers shockwave_on_hit and clears nearby lower-index projectiles
+    combat.enemyProjectiles.length = 0;
+    combat.playerHealth.invulnerableTimerSec = 0;
+    combat.playerHealth.current = combat.playerHealth.max;
+    combat.enemyProjectiles.push(
+      {
+        id: 'nearby_cleared_1',
+        x: p.x + 40,
+        y: p.y,
+        vx: 0,
+        vy: 0,
+        radius: 8,
+        damage: 10,
+        color: '#ef4444',
+        remainingSec: 3,
+      },
+      {
+        id: 'nearby_cleared_2',
+        x: p.x - 40,
+        y: p.y,
+        vx: 0,
+        vy: 0,
+        radius: 8,
+        damage: 10,
+        color: '#ef4444',
+        remainingSec: 3,
+      },
+      {
+        id: 'far_survivor',
+        x: p.x + 300,
+        y: p.y,
+        vx: 0,
+        vy: 0,
+        radius: 8,
+        damage: 10,
+        color: '#ef4444',
+        remainingSec: 3,
+      },
+      {
+        id: 'hitting_last_idx',
+        x: p.x,
+        y: p.y,
+        vx: 0,
+        vy: 0,
+        radius: 10,
+        damage: 10,
+        color: '#ef4444',
+        remainingSec: 3,
+      },
+    );
+    expect(() => engine.stepSimulationForTest(FIXED_TIMESTEP_SEC)).not.toThrow();
+    expect(combat.enemyProjectiles.map((b) => b.id)).toEqual(['far_survivor']);
+
+    // Advance past player hit-stop before Case 2
+    advanceTime(engine, 0.25);
+    const p2 = engine.getSnapshot().player;
+
+    // Case 2: lethal projectile at highest index triggers fatal_revive_once (enemyProjectiles.length = 0)
+    combat.enemyProjectiles.length = 0;
+    combat.playerHealth.invulnerableTimerSec = 0;
+    combat.playerHealth.damageInvulnerableTimerSec = 0;
+    combat.playerHealth.current = 5;
+    combat.enemyProjectiles.push(
+      {
+        id: 'other_bullet_0',
+        x: p2.x + 250,
+        y: p2.y,
+        vx: 0,
+        vy: 0,
+        radius: 10,
+        damage: 10,
+        color: '#ef4444',
+        remainingSec: 3,
+      },
+      {
+        id: 'other_bullet_1',
+        x: p2.x - 250,
+        y: p2.y,
+        vx: 0,
+        vy: 0,
+        radius: 10,
+        damage: 10,
+        color: '#ef4444',
+        remainingSec: 3,
+      },
+      {
+        id: 'lethal_last_idx',
+        x: p2.x,
+        y: p2.y,
+        vx: 0,
+        vy: 0,
+        radius: 10,
+        damage: 999,
+        color: '#ef4444',
+        remainingSec: 3,
+      },
+    );
+    expect(() => engine.stepSimulationForTest(FIXED_TIMESTEP_SEC)).not.toThrow();
+    expect(combat.enemyProjectiles).toHaveLength(0);
+    expect(engine.getSnapshot().rogueliteHot.hp).toBeGreaterThan(0);
+
+    // Advance past any hit-stop before Case 3
+    advanceTime(engine, 0.25);
+    const p3 = engine.getSnapshot().player;
+
+    // Case 3: enemy contact damage triggers shockwave_on_hit and kills multiple enemies mid-updateEnemiesAI loop
+    combat.enemies.length = 0;
+    combat.playerHealth.invulnerableTimerSec = 0;
+    combat.playerHealth.damageInvulnerableTimerSec = 0;
+    combat.playerHealth.current = combat.playerHealth.max;
+    const baseEnemyDef = ENEMIES[0]!;
+    for (let k = 0; k < 3; k += 1) {
+      spawnSystem.spawnSpecificEnemy({
+        enemyId: baseEnemyDef.id,
+        layout,
+        playerX: p3.x,
+        playerY: p3.y,
+        enemies: combat.enemies,
+        overridePos: { x: p3.x + k * 8, y: p3.y },
+      });
+    }
+    for (const enemy of combat.enemies) {
+      enemy.hp = 1;
+      (enemy as { contactDamage: number }).contactDamage = 10;
+    }
+    expect(() => engine.stepSimulationForTest(FIXED_TIMESTEP_SEC)).not.toThrow();
+    expect(combat.enemies.length).toBe(0);
+
+    engine.destroy();
+  });
 });
