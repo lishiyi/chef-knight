@@ -249,10 +249,35 @@ export function computeAiSteeringVector(
     }
   }
 
-  // 2) Active / telegraphed trap repulsion
+  // 2) Active / telegraphed trap repulsion (handles both circular traps and sewer_stream channels)
   for (let i = 0; i < traps.length; i += 1) {
     const trap = traps[i]!;
     if (trap.phase !== 'telegraph' && trap.phase !== 'active') continue;
+    if (trap.mechanic === 'sewer_stream') {
+      const relX = px - trap.x;
+      const relY = py - trap.y;
+      const along = relX * trap.dirX + relY * trap.dirY;
+      const perpSigned = relX * -trap.dirY + relY * trap.dirX;
+      const perpAbs = Math.abs(perpSigned);
+      const avoidHalfW = trap.halfWidth + player.radius + 28;
+      const head = trap.waveHeadDist ?? 0;
+      const waveLen = trap.waveLength ?? 150;
+      const segStart = trap.phase === 'active' ? Math.max(0, head - waveLen) - 16 : -16;
+      const segEnd =
+        trap.phase === 'active' ? Math.min(trap.length, head + 140) + 16 : trap.length + 16;
+      if (along >= segStart && along <= segEnd && perpAbs < avoidHalfW) {
+        const perpX = -trap.dirY;
+        const perpY = trap.dirX;
+        const dotCenter = perpX * (centerX - px) + perpY * (centerY - py);
+        const sign =
+          Math.abs(perpSigned) > 4 ? (perpSigned >= 0 ? 1 : -1) : dotCenter >= 0 ? 1 : -1;
+        const ratio = (avoidHalfW - perpAbs) / avoidHalfW;
+        const weight = (trap.phase === 'active' ? 14 : 9.5) * (0.45 + ratio);
+        fx += perpX * sign * weight;
+        fy += perpY * sign * weight;
+      }
+      continue;
+    }
     const dx = px - trap.x;
     const dy = py - trap.y;
     const avoidR = trap.radius + 72;
@@ -310,7 +335,7 @@ export function computeAiSteeringVector(
     }
   }
 
-  // 3) Kiting & offense vector (Boss priority on Boss waves, plus short-range melee crowd repulsion)
+  // 3) Kiting, high-priority lateral lunge dodging, & offense vector (Boss priority on Boss waves)
   let primaryTarget = null as (typeof enemies)[number] | null;
   let primaryDist = Infinity;
   let bossTarget = null as (typeof enemies)[number] | null;
@@ -331,12 +356,84 @@ export function computeAiSteeringVector(
       primaryTarget = enemy;
     }
 
-    // Immediate melee contact avoidance so the AI doesn't walk into enemy hitboxes
-    const personalSpace = player.radius + enemy.radius + 32;
-    if (dist < personalSpace && dist > 1e-2) {
-      const push = ((personalSpace - dist) / personalSpace) * (enemy.isBoss ? 7.5 : 4.5);
-      fx += (-dx / dist) * push;
-      fy += (-dy / dist) * push;
+    const isTelegraphedLunge = enemy.telegraphKind === 'lunge';
+    const isExecutingLunge = enemy.chargePhase === 'charging' || enemy.chargePhase === 'dashing';
+
+    // High-priority lateral dodge perpendicular to any telegraphed or executing lunge corridor
+    if (isTelegraphedLunge || isExecutingLunge) {
+      let dirX = enemy.chargeDirX;
+      let dirY = enemy.chargeDirY;
+      if (enemy.telegraphAngles && enemy.telegraphAngles.length > 0) {
+        const ang = enemy.telegraphAngles[0]!;
+        dirX = Math.cos(ang);
+        dirY = Math.sin(ang);
+      } else {
+        const dLen = Math.hypot(dirX, dirY);
+        if (dLen > 1e-3) {
+          dirX /= dLen;
+          dirY /= dLen;
+        } else if (dist > 1e-3) {
+          dirX = -dx / dist;
+          dirY = -dy / dist;
+        }
+      }
+
+      const relX = px - enemy.x;
+      const relY = py - enemy.y;
+      const along = relX * dirX + relY * dirY;
+      const perpSigned = relX * -dirY + relY * dirX;
+      const perpAbs = Math.abs(perpSigned);
+      const lungeLen = enemy.telegraphRangePx ?? (enemy.isBoss ? 220 : enemy.isElite ? 165 : 130);
+      const corridorHalfW = player.radius + enemy.radius + 26;
+
+      if (
+        along >= -enemy.radius &&
+        along <= lungeLen + player.radius + 28 &&
+        perpAbs <= corridorHalfW
+      ) {
+        hasUrgentBullet = true;
+        const perpX = -dirY;
+        const perpY = dirX;
+        const dotCenter = perpX * (centerX - px) + perpY * (centerY - py);
+        let sign = Math.abs(perpSigned) > 6 ? (perpSigned >= 0 ? 1 : -1) : dotCenter >= 0 ? 1 : -1;
+        // Avoid dodging straight into a room wall when near the centerline of a lunge
+        const probeX = px + perpX * sign * 52;
+        const probeY = py + perpY * sign * 52;
+        const hitsWall =
+          probeX < minX + 18 || probeX > maxX - 18 || probeY < minY + 18 || probeY > maxY - 18;
+        if (hitsWall && perpAbs < corridorHalfW * 0.5) {
+          sign = -sign;
+        }
+        const urgency = 0.4 + 0.6 * (1 - perpAbs / corridorHalfW);
+        const dodgeWeight = (isExecutingLunge ? 20 : 16) * (enemy.isBoss ? 1.25 : 1.0) * urgency;
+        fx += perpX * sign * dodgeWeight;
+        fy += perpY * sign * dodgeWeight;
+      }
+    }
+
+    const isActivelyAttacking =
+      enemy.chargePhase === 'telegraph' ||
+      enemy.chargePhase === 'charging' ||
+      enemy.chargePhase === 'dashing' ||
+      enemy.bossSkillPhase === 'telegraph' ||
+      enemy.bossSkillPhase === 'executing';
+
+    if (enemy.contactDamage > 0 || isActivelyAttacking) {
+      // Strong melee avoidance for enemies that deal contact damage or are actively attacking
+      const personalSpace = player.radius + enemy.radius + 32;
+      if (dist < personalSpace && dist > 1e-2) {
+        const push = ((personalSpace - dist) / personalSpace) * (enemy.isBoss ? 7.5 : 4.5);
+        fx += (-dx / dist) * push;
+        fy += (-dy / dist) * push;
+      }
+    } else {
+      // Peaceful 0-contact-damage mob: tiny anti-overlap nudge only, so AI closes in naturally
+      const softSpace = player.radius + enemy.radius + 4;
+      if (dist < softSpace && dist > 1e-2) {
+        const push = ((softSpace - dist) / softSpace) * 0.75;
+        fx += (-dx / dist) * push;
+        fy += (-dy / dist) * push;
+      }
     }
   }
 

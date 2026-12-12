@@ -70,7 +70,7 @@ import {
   resolveWeaponHitGeometry,
   type WeaponHitGeometry,
 } from './combatFormulas';
-import { updateEnemiesAI } from './EnemyAISystem';
+import { type RogueliteLungeConfig, updateEnemiesAI } from './EnemyAISystem';
 import {
   distancePointToRect,
   type PlayerSpatialState,
@@ -3811,6 +3811,21 @@ export class CombatSystem implements IGameSystem {
           maxRoomProjectiles: Math.min(72, 36 + rl.stageIndex * 4),
         }
       : undefined;
+    const rogueliteLungeConfig: RogueliteLungeConfig | undefined = rl
+      ? {
+          enabled: true,
+          stageIndex: rl.stageIndex,
+          triggerRangePx: 215,
+          telegraphSec: Math.max(0.52, 0.66 - (rl.stageIndex - 1) * 0.02),
+          lungeDurationSec: 0.28,
+          lungeSpeed: Math.min(430, 335 + (rl.stageIndex - 1) * 14),
+          cooldownSec: Math.max(2.6, 3.6 - (rl.stageIndex - 1) * 0.14),
+          initialDelaySec: 1.0,
+          damage: Math.max(6, Math.round(14 * rl.enemyDamageMult)),
+          maxConcurrentChargers: rl.stageIndex >= 6 ? 4 : rl.stageIndex >= 3 ? 3 : 2,
+          activeMeleeDamageMult: rl.enemyDamageMult,
+        }
+      : undefined;
     return updateEnemiesAI({
       dtSec,
       layout,
@@ -3822,6 +3837,7 @@ export class CombatSystem implements IGameSystem {
       difficultyConfig: this.difficultyConfig,
       biomeOrder,
       rogueliteShooterConfig,
+      rogueliteLungeConfig,
       fireProjectileFan: (source, centerAngleRad, count, spreadRad, speed, damage, color) => {
         emitBossProjectileFan(
           this.enemyProjectiles,

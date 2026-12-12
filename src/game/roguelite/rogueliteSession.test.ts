@@ -776,7 +776,7 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     engine.destroy();
   });
 
-  it('assigns non-zero enemy contact damage, standalone enemy/boss HP, wave-scaled hazard damage, tightened iframes, and floor tier spawning', () => {
+  it('assigns zero passive enemy contact damage (v1.2-C), standalone enemy/boss HP, wave-scaled hazard damage, tightened iframes, and floor tier spawning', () => {
     mockMathRandomSeeded(707);
     const { engine } = createIsolatedRogueliteEngine();
     expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
@@ -785,25 +785,25 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
       engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
     ).combatSystem;
 
-    // Wave 1 (1-1): all spawned enemies have non-zero contactDamage, standalone HP, and only tier 1/2 enemies
+    // Wave 1 (1-1): all spawned enemies have 0 passive contactDamage, standalone HP, and only tier 1/2 enemies
     const wave1 = getRogueliteWaveConfig(1);
     expect(combat.enemies.length).toBeGreaterThan(0);
     for (const foe of combat.enemies) {
       const def = ENEMIES_BY_ID.get(foe.defId)!;
       expect(def.tierInBiome).toBeLessThanOrEqual(2);
-      expect(foe.contactDamage).toBeGreaterThan(0);
-      expect(foe.contactDamage).toBe(
+      expect(foe.contactDamage).toBe(0);
+      expect(
         computeRogueliteEnemyContactDamage(
           wave1,
           def.tierInBiome,
           Boolean(foe.isElite),
           def.contactDamage,
         ),
-      );
+      ).toBe(0);
       expect(foe.maxHp).toBe(computeRogueliteEnemyHp(wave1, def.tierInBiome, Boolean(foe.isElite)));
     }
 
-    // Wave 2 (1-2): spawning a batch includes all 3 tiers (low + mid + high)
+    // Wave 2 (1-2): spawning a batch includes all 3 tiers (low + mid + high) and 0 passive contactDamage
     ctrl.setWaveForTest(2);
     const spawnBatch = (
       ctrl as unknown as {
@@ -813,14 +813,17 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     spawnBatch(getRogueliteWaveConfig(2), 30);
     const wave2Tiers = new Set(combat.enemies.map((e) => ENEMIES_BY_ID.get(e.defId)?.tierInBiome));
     expect(wave2Tiers).toEqual(new Set([1, 2, 3]));
+    for (const foe of combat.enemies) {
+      expect(foe.contactDamage).toBe(0);
+    }
 
-    // Wave 3 (1-3 Boss): Boss uses standalone bossBaseHp and non-zero contactDamage
+    // Wave 3 (1-3 Boss): Boss uses standalone bossBaseHp and 0 passive contactDamage
     ctrl.setWaveForTest(3);
     const wave3 = getRogueliteWaveConfig(3);
     const boss = combat.enemies.find((e) => e.isBoss)!;
     expect(boss).toBeDefined();
     expect(boss.maxHp).toBe(wave3.bossBaseHp);
-    expect(boss.contactDamage).toBeGreaterThan(0);
+    expect(boss.contactDamage).toBe(0);
 
     // Wave-scaled projectile/trap hazard damage & tightened 0.42s hit iframes
     const wave12 = getRogueliteWaveConfig(12);
@@ -1893,6 +1896,378 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     advanceTime(engine, 2.5);
     expect(soupGoblin.playerInHealAura).toBe(true);
     expect(combat.playerHealth.current).toBeGreaterThan(20);
+
+    engine.destroy();
+  });
+
+  it('v1.2-C: peaceful idle overlap deals 0 damage for Tier 1/2/3 mobs, Golden Elites, and Biome Bosses', () => {
+    mockMathRandomSeeded(1205);
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+    const spawnSystem = (
+      engine as unknown as { spawnSystem: import('@/game/systems/SpawnSystem').SpawnSystem }
+    ).spawnSystem;
+    const layout = (
+      engine as unknown as { activeLayout: import('@/game/core/SceneLayout').SceneLayout }
+    ).activeLayout;
+
+    // Test Tier 1, Tier 2, Tier 3 normal mobs and Golden Elite on Wave 2
+    ctrl.setWaveForTest(2);
+    combat.enemies.length = 0;
+    combat.traps.length = 0;
+    combat.enemyProjectiles.length = 0;
+    const p = engine.getSnapshot().player;
+    const tier1Def = ENEMIES.find((e) => e.tierInBiome === 1)!;
+    const tier2Def = ENEMIES.find((e) => e.tierInBiome === 2)!;
+    const tier3Def = ENEMIES.find((e) => e.tierInBiome === 3)!;
+
+    const spawnedFoes = [
+      spawnSystem.spawnSpecificEnemy({
+        enemyId: tier1Def.id,
+        layout,
+        playerX: p.x,
+        playerY: p.y,
+        enemies: combat.enemies,
+        overridePos: { x: p.x, y: p.y },
+        overrideMaxHp: 9999,
+        overrideContactDamage: 0,
+      })!,
+      spawnSystem.spawnSpecificEnemy({
+        enemyId: tier2Def.id,
+        layout,
+        playerX: p.x,
+        playerY: p.y,
+        enemies: combat.enemies,
+        overridePos: { x: p.x + 2, y: p.y },
+        overrideMaxHp: 9999,
+        overrideContactDamage: 0,
+      })!,
+      spawnSystem.spawnSpecificEnemy({
+        enemyId: tier3Def.id,
+        layout,
+        playerX: p.x,
+        playerY: p.y,
+        enemies: combat.enemies,
+        overridePos: { x: p.x - 2, y: p.y },
+        overrideMaxHp: 9999,
+        overrideContactDamage: 0,
+      })!,
+      spawnSystem.spawnSpecificEnemy({
+        enemyId: tier2Def.id,
+        layout,
+        playerX: p.x,
+        playerY: p.y,
+        enemies: combat.enemies,
+        isElite: true,
+        overridePos: { x: p.x, y: p.y + 2 },
+        overrideMaxHp: 9999,
+        overrideContactDamage: 0,
+      })!,
+    ];
+
+    for (const foe of spawnedFoes) {
+      expect(foe.contactDamage).toBe(0);
+      foe.rogueliteLungeCooldownSec = 99;
+      foe.rogueliteShotCooldownSec = 99;
+      foe.eliteAttackCooldownSec = 99;
+    }
+
+    combat.playerHealth.invulnerableTimerSec = 0;
+    combat.playerHealth.current = combat.playerHealth.max;
+    combat.playerCombat.cooldownRemainingSec = 99;
+    const startHp = combat.playerHealth.current;
+
+    for (let step = 0; step < 30; step += 1) {
+      for (const foe of spawnedFoes) {
+        foe.x = p.x;
+        foe.y = p.y;
+      }
+      combat.playerHealth.invulnerableTimerSec = 0;
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    }
+    expect(combat.playerHealth.current).toBe(startHp);
+
+    // Also verify Biome Boss on Wave 3 deals 0 passive contact damage while idle
+    ctrl.setWaveForTest(3);
+    combat.traps.length = 0;
+    combat.enemyProjectiles.length = 0;
+    const boss = combat.enemies.find((e) => e.isBoss)!;
+    expect(boss).toBeDefined();
+    expect(boss.contactDamage).toBe(0);
+    boss.bossSkillPhase = 'idle';
+    boss.bossSkillTimerSec = 99;
+    const pBoss = engine.getSnapshot().player;
+    combat.playerHealth.invulnerableTimerSec = 0;
+    combat.playerHealth.current = combat.playerHealth.max;
+    combat.playerCombat.cooldownRemainingSec = 99;
+    const bossStartHp = combat.playerHealth.current;
+
+    for (let step = 0; step < 30; step += 1) {
+      boss.x = pBoss.x;
+      boss.y = pBoss.y;
+      combat.playerHealth.invulnerableTimerSec = 0;
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    }
+    expect(combat.playerHealth.current).toBe(bossStartHp);
+
+    engine.destroy();
+  });
+
+  it('v1.2-C: Tier 2 normal mob performs WYSIWYG telegraphed lunge, hits at most once per lunge, and deals 0 damage again once idle', () => {
+    mockMathRandomSeeded(1206);
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+    const spawnSystem = (
+      engine as unknown as { spawnSystem: import('@/game/systems/SpawnSystem').SpawnSystem }
+    ).spawnSystem;
+
+    ctrl.setWaveForTest(1);
+    const wave1 = getRogueliteWaveConfig(1);
+    const layout = (
+      engine as unknown as { activeLayout: import('@/game/core/SceneLayout').SceneLayout }
+    ).activeLayout;
+    combat.enemies.length = 0;
+    combat.traps.length = 0;
+    combat.enemyProjectiles.length = 0;
+
+    const p = engine.getSnapshot().player;
+    const tier2Def = ENEMIES.find(
+      (e) =>
+        e.tierInBiome === 2 &&
+        e.aiType !== 'stationary_spawner' &&
+        e.aiType !== 'snapper' &&
+        e.aiType !== 'ranged_spitter',
+    )!;
+    expect(tier2Def).toBeDefined();
+
+    const charger = spawnSystem.spawnSpecificEnemy({
+      enemyId: tier2Def.id,
+      layout,
+      playerX: p.x,
+      playerY: p.y,
+      enemies: combat.enemies,
+      overridePos: { x: p.x + 95, y: p.y },
+      overrideMaxHp: 9999,
+      overrideContactDamage: 0,
+    })!;
+    charger.rogueliteLungeCooldownSec = 0.02;
+
+    combat.playerHealth.invulnerableTimerSec = 0;
+    combat.playerHealth.current = combat.playerHealth.max;
+    combat.playerCombat.cooldownRemainingSec = 99;
+    const startHp = combat.playerHealth.current;
+
+    // 1) Advance slightly -> enters WYSIWYG telegraph phase
+    advanceTime(engine, 0.05);
+    expect(charger.chargePhase).toBe('telegraph');
+    expect(charger.rogueliteLungeActive).toBe(true);
+    expect(charger.telegraphKind).toBe('lunge');
+    expect(charger.telegraphRangePx).toBeGreaterThan(0);
+    expect(charger.telegraphAngles?.length).toBe(1);
+    expect(combat.playerHealth.current).toBe(startHp);
+
+    // 2) Advance until telegraph transitions into 'charging'
+    let enteredCharging = false;
+    for (let i = 0; i < 60; i += 1) {
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+      if (charger.chargePhase === 'charging') {
+        enteredCharging = true;
+        break;
+      }
+    }
+    expect(enteredCharging).toBe(true);
+    expect(charger.rogueliteLungeActive).toBe(true);
+
+    // Overlap player on lunge path -> takes exactly one wave-scaled lunge hit
+    const expectedLungeDmg = Math.max(6, Math.round(14 * wave1.enemyDamageMult));
+    charger.x = p.x;
+    charger.y = p.y;
+    combat.playerHealth.invulnerableTimerSec = 0;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(charger.rogueliteLungeHitPlayer).toBe(true);
+    expect(startHp - combat.playerHealth.current).toBe(expectedLungeDmg);
+
+    // 3) Even if iframes are manually cleared mid-lunge, the same lunge must NEVER hit twice
+    const hpAfterHit = combat.playerHealth.current;
+    // Let hit-stop expire while keeping charger in the same charging pass (still overlapping)
+    for (let i = 0; i < 6; i += 1) {
+      if (charger.chargePhase !== 'charging') break;
+      charger.x = p.x;
+      charger.y = p.y;
+      combat.playerHealth.invulnerableTimerSec = 0;
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    }
+    expect(combat.playerHealth.current).toBe(hpAfterHit);
+
+    // 4) Advance until lunge finishes and returns to 'idle'
+    for (let i = 0; i < 40 && charger.chargePhase !== 'idle'; i += 1) {
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    }
+    expect(charger.chargePhase).toBe('idle');
+    expect(charger.rogueliteLungeActive).toBe(false);
+
+    // Overlapping again while idle deals 0 damage
+    for (let i = 0; i < 15; i += 1) {
+      charger.x = p.x;
+      charger.y = p.y;
+      combat.playerHealth.invulnerableTimerSec = 0;
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    }
+    expect(combat.playerHealth.current).toBe(hpAfterHit);
+
+    engine.destroy();
+  });
+
+  it('v1.2-C: Tier 1 mobs never lunge, Tier 2 mobs never fire ranged shots on Stage 4+, and concurrent lungers obey maxConcurrentChargers cap', () => {
+    mockMathRandomSeeded(1207);
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+    const spawnSystem = (
+      engine as unknown as { spawnSystem: import('@/game/systems/SpawnSystem').SpawnSystem }
+    ).spawnSystem;
+
+    // 1) Tier 1 mob never initiates rogueliteLungeActive even after 3s inside trigger range
+    ctrl.setWaveForTest(1);
+    const layout1 = (
+      engine as unknown as { activeLayout: import('@/game/core/SceneLayout').SceneLayout }
+    ).activeLayout;
+    combat.enemies.length = 0;
+    combat.traps.length = 0;
+    combat.enemyProjectiles.length = 0;
+    combat.playerCombat.cooldownRemainingSec = 99;
+    const p1 = engine.getSnapshot().player;
+    const tier1Def = ENEMIES.find((e) => e.tierInBiome === 1)!;
+    const tier1Mob = spawnSystem.spawnSpecificEnemy({
+      enemyId: tier1Def.id,
+      layout: layout1,
+      playerX: p1.x,
+      playerY: p1.y,
+      enemies: combat.enemies,
+      overridePos: { x: p1.x + 110, y: p1.y },
+      overrideMaxHp: 9999,
+      overrideContactDamage: 0,
+    })!;
+    for (let i = 0; i < 180; i += 1) {
+      tier1Mob.x = p1.x + 110;
+      tier1Mob.y = p1.y;
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+      expect(tier1Mob.rogueliteLungeActive).toBeFalsy();
+      expect(tier1Mob.chargePhase).toBe('idle');
+    }
+
+    // 2) Stage 1 concurrent charger cap: 8 Tier 2 mobs in range -> strictly <= 2 active lungers
+    combat.enemies.length = 0;
+    const tier2Def = ENEMIES.find(
+      (e) =>
+        e.tierInBiome === 2 &&
+        e.aiType !== 'stationary_spawner' &&
+        e.aiType !== 'snapper' &&
+        e.aiType !== 'ranged_spitter',
+    )!;
+    for (let k = 0; k < 8; k += 1) {
+      const ang = (k / 8) * Math.PI * 2;
+      const mob = spawnSystem.spawnSpecificEnemy({
+        enemyId: tier2Def.id,
+        layout: layout1,
+        playerX: p1.x,
+        playerY: p1.y,
+        enemies: combat.enemies,
+        overridePos: { x: p1.x + Math.cos(ang) * 120, y: p1.y + Math.sin(ang) * 120 },
+        overrideMaxHp: 9999,
+        overrideContactDamage: 0,
+      })!;
+      mob.rogueliteLungeCooldownSec = 0.01;
+    }
+    advanceTime(engine, 0.05);
+    const activeStage1 = combat.enemies.filter(
+      (e) =>
+        e.rogueliteLungeActive && (e.chargePhase === 'telegraph' || e.chargePhase === 'charging'),
+    );
+    expect(activeStage1.length).toBeLessThanOrEqual(2);
+    expect(activeStage1.length).toBe(2);
+
+    // 3) Stage 4+ (Wave 10): Tier 2 mob focuses on lunging and NEVER fires ranged rl_mob_proj bullets
+    ctrl.setWaveForTest(10);
+    const layout4 = (
+      engine as unknown as { activeLayout: import('@/game/core/SceneLayout').SceneLayout }
+    ).activeLayout;
+    combat.enemies.length = 0;
+    combat.traps.length = 0;
+    combat.enemyProjectiles.length = 0;
+    combat.playerCombat.cooldownRemainingSec = 99;
+    const p4 = engine.getSnapshot().player;
+    const stage4Tier2 = spawnSystem.spawnSpecificEnemy({
+      enemyId: tier2Def.id,
+      layout: layout4,
+      playerX: p4.x,
+      playerY: p4.y,
+      enemies: combat.enemies,
+      overridePos: { x: Math.min(layout4.width - 80, p4.x + 240), y: p4.y },
+      overrideMaxHp: 9999,
+      overrideContactDamage: 0,
+    })!;
+    stage4Tier2.rogueliteShotCooldownSec = 0.01;
+    stage4Tier2.rogueliteLungeCooldownSec = 99;
+    advanceTime(engine, 0.5);
+    expect(combat.enemyProjectiles.filter((b) => b.id.startsWith('rl_mob_proj'))).toHaveLength(0);
+
+    engine.destroy();
+  });
+
+  it('v1.2-C: Mainline dungeon isolation — Tier 2 mobs never trigger rogueliteLungeActive and deal 0 damage', () => {
+    mockMathRandomSeeded(1208);
+    const { engine } = createIsolatedRogueliteEngine();
+    engine.goToScene('kitchen');
+    expect(engine.enterBiomeDungeon(BIOMES[0]!.id)).toBe(true);
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+    const spawnSystem = (
+      engine as unknown as { spawnSystem: import('@/game/systems/SpawnSystem').SpawnSystem }
+    ).spawnSystem;
+    const layout = (
+      engine as unknown as { activeLayout: import('@/game/core/SceneLayout').SceneLayout }
+    ).activeLayout;
+
+    expect(combat.getRogueliteContext()).toBeNull();
+    combat.enemies.length = 0;
+    combat.traps.length = 0;
+    combat.enemyProjectiles.length = 0;
+    combat.playerCombat.cooldownRemainingSec = 99;
+
+    const p = engine.getSnapshot().player;
+    const tier2Def = ENEMIES.find((e) => e.tierInBiome === 2)!;
+    const mob = spawnSystem.spawnSpecificEnemy({
+      enemyId: tier2Def.id,
+      layout,
+      playerX: p.x,
+      playerY: p.y,
+      enemies: combat.enemies,
+      overridePos: { x: p.x + 100, y: p.y },
+      overrideMaxHp: 9999,
+    })!;
+
+    combat.playerHealth.invulnerableTimerSec = 0;
+    const startHp = combat.playerHealth.current;
+
+    for (let i = 0; i < 300; i += 1) {
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+      expect(mob.rogueliteLungeActive).toBeUndefined();
+      expect(mob.telegraphKind).toBeUndefined();
+    }
+    expect(combat.playerHealth.current).toBe(startHp);
 
     engine.destroy();
   });

@@ -96,6 +96,24 @@ const BOSS_ENRAGED_PALETTE: CelTelegraphPalette = {
   isEnraged: true,
 };
 
+const ROGUELITE_MOB_LUNGE_PALETTE: CelTelegraphPalette = {
+  ink: '#45120a',
+  inkWidth: 1.55,
+  ringOuter: '#ea580c',
+  ringInner: '#fb923c',
+  ringGoldAccent: null,
+  bodyBase: '#f97316',
+  bodyHot: '#ef4444',
+  bodyPeak: '#fb923c',
+  coreWarm: '#fed7aa',
+  corePeak: '#fff7ed',
+  laneFill: '#ef4444',
+  laneProgress: '#f97316',
+  sectorFill: '#ef4444',
+  isBoss: false,
+  isEnraged: false,
+};
+
 /** Reusable scratch buffer used only as fallback if telegraphAngles was not pre-populated. */
 const FALLBACK_ANGLES: number[] = [];
 
@@ -950,6 +968,34 @@ export function drawEnemyChargeTelegraph(
       elapsedSec,
       maxConeLen,
       ELITE_PALETTE,
+    );
+    return;
+  }
+
+  if (
+    !enemy.isBoss &&
+    !enemy.isElite &&
+    enemy.rogueliteLungeActive &&
+    enemy.telegraphKind === 'lunge'
+  ) {
+    const telegraphDur = Math.max(0.15, enemy.telegraphDurationSec ?? 0.6);
+    const remainingSec = Math.max(0, enemy.rogueliteLungeTimerSec ?? 0);
+    const prog = Math.max(0, Math.min(1, 1 - remainingSec / telegraphDur));
+    const hasLocked = Boolean(enemy.telegraphAngles && enemy.telegraphAngles.length > 0);
+    const aimAngle = Math.atan2(enemy.chargeDirY, enemy.chargeDirX);
+    const lockedAngle = hasLocked ? enemy.telegraphAngles![0]! : aimAngle;
+    const rangePx = enemy.telegraphRangePx ?? 100;
+    drawCelLungeLane(
+      ctx,
+      enemy.x,
+      enemy.y,
+      lockedAngle,
+      rangePx,
+      enemy.radius * 0.85,
+      prog,
+      remainingSec,
+      elapsedSec,
+      ROGUELITE_MOB_LUNGE_PALETTE,
     );
     return;
   }

@@ -29,6 +29,21 @@ export interface RogueliteShooterConfig {
   readonly maxRoomProjectiles: number;
 }
 
+export interface RogueliteLungeConfig {
+  readonly enabled: boolean;
+  readonly stageIndex: number;
+  readonly triggerRangePx: number;
+  readonly telegraphSec: number;
+  readonly lungeDurationSec: number;
+  readonly lungeSpeed: number;
+  readonly cooldownSec: number;
+  readonly initialDelaySec: number;
+  readonly damage: number;
+  readonly maxConcurrentChargers: number;
+  /** Optional wave damage multiplier applied once to direct-melee Elite lunges and Boss direct hits. */
+  readonly activeMeleeDamageMult?: number;
+}
+
 export interface EnemyAIStepOptions {
   readonly dtSec: number;
   readonly layout: SceneLayout;
@@ -41,6 +56,8 @@ export interface EnemyAIStepOptions {
   readonly biomeOrder?: number;
   /** Roguelite-only normal-mob ranged bullet config (undefined in mainline mode -> zero overhead). */
   readonly rogueliteShooterConfig?: RogueliteShooterConfig;
+  /** Roguelite-only tier-2 normal-mob telegraphed lunge config (undefined in mainline mode -> zero overhead). */
+  readonly rogueliteLungeConfig?: RogueliteLungeConfig;
   readonly fireProjectileFan?: (
     source: EnemyEntity,
     centerAngleRad: number,
@@ -63,9 +80,9 @@ export interface EnemyAIStepOptions {
 
 /**
  * Steps all dungeon enemies: delegates Layer 4 Mini-Bosses to BossPatternSystem,
- * runs Spicy Golden Elite telegraphed lunge/shot attacks, biome micro-behaviors &
- * AI archetypes (wander, snapper, stationary_spawner, ranged_spitter, charger, chase),
- * applies O(n) SpatialHash separation, arena clamping, and player contact damage.
+ * runs Spicy Golden Elite telegraphed lunge/shot attacks, Roguelite Tier-2 active lunges,
+ * biome micro-behaviors & AI archetypes (wander, snapper, stationary_spawner, ranged_spitter,
+ * charger, chase), applies O(n) SpatialHash separation, arena clamping, and active/contact damage.
  */
 export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
   const {
@@ -78,6 +95,7 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
     difficultyConfig = getDifficultyConfig(DEFAULT_DUNGEON_DIFFICULTY),
     biomeOrder = 1,
     rogueliteShooterConfig,
+    rogueliteLungeConfig,
     fireProjectileFan,
     callbacks,
     rng,
@@ -89,6 +107,30 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
   const knockbackDecay = Math.exp(-12 * dtSec);
   const count = enemies.length;
   let defeated = false;
+
+  // Count currently active Roguelite Tier-2 chargers to enforce screen readability soft cap
+  let activeRogueliteLungers = 0;
+  if (rogueliteLungeConfig?.enabled) {
+    for (let k = 0; k < count; k += 1) {
+      const e = enemies[k];
+      if (
+        e?.rogueliteLungeActive &&
+        (e.chargePhase === 'telegraph' || e.chargePhase === 'charging')
+      ) {
+        activeRogueliteLungers += 1;
+      }
+    }
+  }
+
+  // In Roguelite mode, scale Boss direct melee/cross-beam hits once by wave.enemyDamageMult
+  // without altering Boss projectiles (which scale via source='projectile') or mainline mode.
+  const bossDirectDamagePlayer =
+    rogueliteLungeConfig?.enabled && rogueliteLungeConfig.activeMeleeDamageMult !== undefined
+      ? (amount: number) =>
+          damagePlayer(
+            Math.max(1, Math.round(amount * rogueliteLungeConfig.activeMeleeDamageMult!)),
+          )
+      : damagePlayer;
 
   const fireRing = (
     boss: EnemyEntity,
@@ -223,6 +265,8 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
     let desiredVy = 0;
     let eliteAttackHandledMotion = false;
     let finishEliteLungeAfterMove = false;
+    let rogueliteLungeHandledMotion = false;
+    let finishRogueliteLungeAfterMove = false;
 
     if (enemy.isBoss && enemy.bossId) {
       const bossRes = stepBossAI({
@@ -235,7 +279,7 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
         distToPlayer,
         difficultyConfig,
         callbacks,
-        damagePlayer,
+        damagePlayer: bossDirectDamagePlayer,
         fireRing,
         fireFan,
       });
@@ -402,7 +446,96 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
         }
       }
 
-      if (!eliteAttackHandledMotion) {
+      // Roguelite-only WYSIWYG telegraphed lunge for Tier-2 normal mobs.
+      // Strictly inactive in mainline mode (rogueliteLungeConfig is undefined).
+      if (
+        rogueliteLungeConfig?.enabled &&
+        !enemy.isElite &&
+        !enemy.isBoss &&
+        def &&
+        def.tierInBiome === 2 &&
+        def.aiType !== 'stationary_spawner' &&
+        def.aiType !== 'snapper' &&
+        def.aiType !== 'ranged_spitter'
+      ) {
+        if (enemy.rogueliteLungeActive && enemy.chargePhase === 'telegraph') {
+          rogueliteLungeHandledMotion = true;
+          enemy.rogueliteLungeTimerSec = (enemy.rogueliteLungeTimerSec ?? 0) - dtSec;
+          if (enemy.rogueliteLungeTimerSec <= 0) {
+            clearEnemyTelegraph(enemy);
+            enemy.chargePhase = 'charging';
+            enemy.rogueliteLungeTimerSec = rogueliteLungeConfig.lungeDurationSec;
+            enemy.rogueliteLungeHitPlayer = false;
+            callbacks.onPlaySfx('swing_light', enemy.x, {
+              volumeScale: 0.45,
+              pitchScale: 1.08,
+            });
+            callbacks.onParticles?.({
+              x: enemy.x,
+              y: enemy.y,
+              color: '#fb923c',
+              count: 5,
+              speed: 105,
+              size: 3.4,
+              lifeSec: 0.22,
+              shape: 'spark',
+            });
+          }
+        } else if (enemy.rogueliteLungeActive && enemy.chargePhase === 'charging') {
+          rogueliteLungeHandledMotion = true;
+          desiredVx = enemy.chargeDirX * rogueliteLungeConfig.lungeSpeed;
+          desiredVy = enemy.chargeDirY * rogueliteLungeConfig.lungeSpeed;
+          enemy.rogueliteLungeTimerSec = (enemy.rogueliteLungeTimerSec ?? 0) - dtSec;
+          if (enemy.rogueliteLungeTimerSec <= 0) {
+            finishRogueliteLungeAfterMove = true;
+          }
+        } else {
+          if (enemy.rogueliteLungeActive) {
+            enemy.rogueliteLungeActive = false;
+            clearEnemyTelegraph(enemy);
+          }
+          if (enemy.rogueliteLungeCooldownSec === undefined) {
+            enemy.rogueliteLungeCooldownSec =
+              rogueliteLungeConfig.initialDelaySec * (0.6 + rng() * 0.6);
+          }
+          enemy.rogueliteLungeCooldownSec = Math.max(0, enemy.rogueliteLungeCooldownSec - dtSec);
+          if (
+            enemy.chargePhase === 'idle' &&
+            enemy.rogueliteLungeCooldownSec <= 0 &&
+            distToPlayer <= rogueliteLungeConfig.triggerRangePx &&
+            distToPlayer >= 36 &&
+            activeRogueliteLungers < rogueliteLungeConfig.maxConcurrentChargers
+          ) {
+            activeRogueliteLungers += 1;
+            rogueliteLungeHandledMotion = true;
+            enemy.chargePhase = 'telegraph';
+            enemy.rogueliteLungeActive = true;
+            enemy.rogueliteLungeTimerSec = rogueliteLungeConfig.telegraphSec;
+            enemy.rogueliteLungeHitPlayer = false;
+            enemy.inkDashSec = 0;
+            enemy.chargeDirX = toPlayerX / distToPlayer;
+            enemy.chargeDirY = toPlayerY / distToPlayer;
+            const aimAngle = Math.atan2(enemy.chargeDirY, enemy.chargeDirX);
+            if (!enemy.telegraphAngles) {
+              enemy.telegraphAngles = [];
+            }
+            enemy.telegraphAngles.length = 0;
+            enemy.telegraphAngles.push(aimAngle);
+            enemy.telegraphKind = 'lunge';
+            enemy.telegraphDurationSec = rogueliteLungeConfig.telegraphSec;
+            enemy.telegraphRangePx = computeClippedLungeRangePx(
+              enemy.x,
+              enemy.y,
+              enemy.radius,
+              aimAngle,
+              rogueliteLungeConfig.lungeSpeed * rogueliteLungeConfig.lungeDurationSec,
+              layout,
+            );
+          }
+        }
+      }
+
+      if (!eliteAttackHandledMotion && !rogueliteLungeHandledMotion) {
         // Cozy biome micro-behavior 1: Clam Snapper cycles its shell shut briefly every 4.5s
         if (enemy.defId === 'clam_snapper') {
           const nextCycle = ((enemy.shellCycleSec ?? rng() * 4.5) + dtSec) % 4.5;
@@ -608,13 +741,13 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
         }
       }
 
-      // Roguelite-only periodic ranged shots for tier 3 mobs (and tier 2 mobs from stage 4+).
+      // Roguelite-only periodic ranged shots strictly for tier 3 mobs (tier 2 mobs focus on active lunges).
       // Strictly inactive in mainline mode (rogueliteShooterConfig is undefined).
       if (
         rogueliteShooterConfig?.enabled &&
         !(enemy.isElite && difficultyConfig.eliteAttackEnabled) &&
         def &&
-        (def.tierInBiome === 3 || (rogueliteShooterConfig.stageIndex >= 4 && def.tierInBiome === 2))
+        def.tierInBiome === 3
       ) {
         const baseCd = Math.max(2.2, 3.2 - (rogueliteShooterConfig.stageIndex - 1) * 0.14);
         if (enemy.rogueliteShotCooldownSec === undefined) {
@@ -704,7 +837,8 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
       enemy.moveSpeed > 0 &&
       enemy.chargePhase !== 'dashing' &&
       enemy.chargePhase !== 'charging' &&
-      !eliteAttackHandledMotion
+      !eliteAttackHandledMotion &&
+      !rogueliteLungeHandledMotion
     ) {
       const searchRadius = enemy.radius * 2 + 16;
       enemyGrid.queryRadius(enemy.x, enemy.y, searchRadius, (j, other) => {
@@ -749,7 +883,28 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
         difficultyConfig.eliteAttackDamage > 0
       ) {
         enemy.eliteAttackHitPlayer = true;
-        if (damagePlayer(difficultyConfig.eliteAttackDamage)) {
+        const eliteLungeDamage =
+          rogueliteLungeConfig?.enabled && rogueliteLungeConfig.activeMeleeDamageMult !== undefined
+            ? Math.max(
+                1,
+                Math.round(
+                  difficultyConfig.eliteAttackDamage * rogueliteLungeConfig.activeMeleeDamageMult,
+                ),
+              )
+            : difficultyConfig.eliteAttackDamage;
+        if (damagePlayer(eliteLungeDamage)) {
+          defeated = true;
+        }
+      }
+      if (
+        rogueliteLungeConfig?.enabled &&
+        enemy.rogueliteLungeActive &&
+        enemy.chargePhase === 'charging' &&
+        !enemy.rogueliteLungeHitPlayer &&
+        rogueliteLungeConfig.damage > 0
+      ) {
+        enemy.rogueliteLungeHitPlayer = true;
+        if (damagePlayer(rogueliteLungeConfig.damage)) {
           defeated = true;
         }
       }
@@ -765,6 +920,15 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
       enemy.eliteAttackTimerSec = 0;
       enemy.eliteAttackHitPlayer = false;
       enemy.eliteAttackCooldownSec = difficultyConfig.eliteLungeCooldownSec;
+    }
+
+    if (finishRogueliteLungeAfterMove && rogueliteLungeConfig) {
+      clearEnemyTelegraph(enemy);
+      enemy.chargePhase = 'idle';
+      enemy.rogueliteLungeActive = false;
+      enemy.rogueliteLungeTimerSec = 0;
+      enemy.rogueliteLungeHitPlayer = false;
+      enemy.rogueliteLungeCooldownSec = rogueliteLungeConfig.cooldownSec * (0.85 + rng() * 0.3);
     }
   }
 

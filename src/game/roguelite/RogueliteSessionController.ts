@@ -135,20 +135,17 @@ export function computeRogueliteEnemyHp(
   );
 }
 
-/** Computes Roguelite enemy contact damage, granting tier-scaled base damage to peaceful mainline mobs. */
+/**
+ * v1.2-C: Passive contact damage is strictly 0 for all Roguelite enemies (normal, split children,
+ * elites, and bosses). Only active telegraphed attacks, projectiles, traps, and Boss skills deal damage.
+ */
 export function computeRogueliteEnemyContactDamage(
-  wave: RogueliteWaveConfig,
-  tierInBiome: 1 | 2 | 3,
-  isElite: boolean,
-  mainlineContactDamage: number,
+  _wave: RogueliteWaveConfig,
+  _tierInBiome: 1 | 2 | 3,
+  _isElite: boolean,
+  _mainlineContactDamage: number,
 ): number {
-  const baseDmg =
-    mainlineContactDamage > 0
-      ? mainlineContactDamage
-      : isElite
-        ? ROGUELITE_ELITE_CONTACT_DAMAGE
-        : (ROGUELITE_TIER_CONTACT_DAMAGE[tierInBiome] ?? 6);
-  return Math.max(1, Math.round(baseDmg * wave.enemyDamageMult));
+  return 0;
 }
 
 /**
@@ -1049,10 +1046,7 @@ export class RogueliteSessionController {
         layout,
         enemies: this.ctx.combatSystem.enemies,
         overrideMaxHp: wave.bossBaseHp,
-        overrideContactDamage: Math.max(
-          1,
-          Math.round(ROGUELITE_BOSS_BASE_CONTACT_DAMAGE * wave.enemyDamageMult),
-        ),
+        overrideContactDamage: 0,
         damageMult: wave.enemyDamageMult,
       });
       this.ctx.sound.setSceneMusic('dungeon', wave.biomeId);
@@ -1397,12 +1391,6 @@ export class RogueliteSessionController {
       const enemyDef = ENEMIES_BY_ID.get(picked.enemyId);
       const tierInBiome = enemyDef?.tierInBiome ?? 1;
       const overrideMaxHp = computeRogueliteEnemyHp(wave, tierInBiome, canElite);
-      const overrideContactDamage = computeRogueliteEnemyContactDamage(
-        wave,
-        tierInBiome,
-        canElite,
-        enemyDef?.contactDamage ?? 0,
-      );
       const spawned = this.ctx.spawnSystem.spawnSpecificEnemy({
         enemyId: picked.enemyId,
         layout: this.ctx.activeLayout,
@@ -1413,7 +1401,7 @@ export class RogueliteSessionController {
         hpMult: wave.enemyHpMult,
         damageMult: wave.enemyDamageMult,
         overrideMaxHp,
-        overrideContactDamage,
+        overrideContactDamage: 0,
       });
       if (spawned) {
         if (canElite) {
@@ -1480,12 +1468,7 @@ export class RogueliteSessionController {
           hpMult: wave.enemyHpMult,
           damageMult: wave.enemyDamageMult,
           overrideMaxHp: computeRogueliteEnemyHp(wave, childTier, false),
-          overrideContactDamage: computeRogueliteEnemyContactDamage(
-            wave,
-            childTier,
-            false,
-            childDef?.contactDamage ?? 0,
-          ),
+          overrideContactDamage: 0,
         });
         this.trackNormalEnemySpawn(spawnedChild);
       },

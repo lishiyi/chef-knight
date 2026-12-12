@@ -59,6 +59,8 @@ export class EnemyBossRenderer {
     const isChargingTelegraph = enemy.chargePhase === 'telegraph';
     const isActivelyCharging = enemy.chargePhase === 'dashing' || enemy.chargePhase === 'charging';
     const isEliteTelegraph = Boolean(enemy.isElite) && !bossDef && isChargingTelegraph;
+    const isRogueliteLungeTelegraph =
+      Boolean(enemy.rogueliteLungeActive) && !bossDef && isChargingTelegraph;
     const phaseSeed = enemy.x * 0.03 + enemy.y * 0.02;
 
     const anim = def?.anim;
@@ -521,14 +523,18 @@ export class EnemyBossRenderer {
         (enemy.bossSkillTimerSec ?? 1) <= 0.2;
       const shudderX = isEnragedPeakTelegraph
         ? Math.sin(elapsedSec * 74) * 4.5
-        : isBossTelegraph || isEliteTelegraph || (isChargingTelegraph && def?.aiType === 'snapper')
+        : isBossTelegraph ||
+            isEliteTelegraph ||
+            isRogueliteLungeTelegraph ||
+            (isChargingTelegraph && def?.aiType === 'snapper')
           ? Math.sin(elapsedSec * 46) * 3.5
           : 0;
 
-      // Motion afterimage ghosts during Boss charge dash or Spicy Elite lunge
+      // Motion afterimage ghosts during Boss charge dash, Spicy Elite lunge, or Roguelite Tier 2 lunge
       if (
         ((bossDef && isBossExecuting) ||
-          (enemy.isElite && !bossDef && enemy.chargePhase === 'charging')) &&
+          (enemy.isElite && !bossDef && enemy.chargePhase === 'charging') ||
+          (Boolean(enemy.rogueliteLungeActive) && !bossDef && enemy.chargePhase === 'charging')) &&
         speedSq > 16000
       ) {
         for (let g = 2; g >= 1; g -= 1) {
@@ -572,8 +578,13 @@ export class EnemyBossRenderer {
       ctx.stroke();
     }
 
-    // Animated overhead crimson-gold "!" warning crest for Carnivorous Plant, Golden Elite & Boss telegraph windups
-    if (isBossTelegraph || isEliteTelegraph || (isChargingTelegraph && def?.aiType === 'snapper')) {
+    // Animated overhead crimson-gold "!" warning crest for Carnivorous Plant, Roguelite Charger, Golden Elite & Boss telegraph windups
+    if (
+      isBossTelegraph ||
+      isEliteTelegraph ||
+      isRogueliteLungeTelegraph ||
+      (isChargingTelegraph && def?.aiType === 'snapper')
+    ) {
       const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 24);
       const badgeY = enemy.y - (bossDef ? enemy.radius * 2.1 : enemy.radius * 2.25) - pulse * 6;
       const badgeScale = bossDef ? 1.18 + pulse * 0.14 : 1.02 + pulse * 0.14;

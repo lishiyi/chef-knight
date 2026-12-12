@@ -75,6 +75,11 @@ export interface EnemyEntity {
   burnTickCarry?: number;
   /** Optional Roguelite normal-mob ranged shot cooldown timer (unused in mainline mode). */
   rogueliteShotCooldownSec?: number;
+  /** Optional Roguelite tier-2 normal-mob telegraphed lunge state (unused in mainline mode). */
+  rogueliteLungeCooldownSec?: number;
+  rogueliteLungeTimerSec?: number;
+  rogueliteLungeHitPlayer?: boolean;
+  rogueliteLungeActive?: boolean;
 }
 
 export interface EnemyProjectileEntity {
