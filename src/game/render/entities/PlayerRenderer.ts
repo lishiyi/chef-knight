@@ -56,6 +56,7 @@ export class PlayerRenderer {
   private dashAxisX = 1;
   private dashAxisY = 0;
   private lastElapsedSec = -1;
+  private kitchenFaceLeft = false;
 
   constructor(private readonly h: CanvasRenderHelpers) {}
 
@@ -137,7 +138,18 @@ export class PlayerRenderer {
           : 1 + idleBreath;
     const squashY = baseSquashY * hitSquashMult * dashScaleY;
     const squashX = (2 - baseSquashY * hitSquashMult) * dashScaleX;
-    const faceLeft = showWeapon ? Math.cos(aimAngleRad) < -0.18 : player.vx < -8;
+    let faceLeft: boolean;
+    if (showWeapon) {
+      faceLeft = Math.cos(aimAngleRad) < -0.18;
+      this.kitchenFaceLeft = false;
+    } else {
+      if (player.vx < -8) {
+        this.kitchenFaceLeft = true;
+      } else if (player.vx > 8) {
+        this.kitchenFaceLeft = false;
+      }
+      faceLeft = this.kitchenFaceLeft;
+    }
 
     // 4-frame animation state machine: attack lunge -> 4-step march cycle -> idle
     let chefSpriteUrl: string = CORE_SPRITES.chefKnight;
