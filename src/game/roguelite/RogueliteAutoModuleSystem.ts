@@ -158,7 +158,7 @@ export class RogueliteAutoModuleSystem {
       remainingSec: 2.2,
       bouncesRemaining: 2,
       piercing: true,
-      color: '#f59e0b',
+      color: '#38bdf8',
       hitEnemyIds: new Set(),
     });
   }
@@ -199,13 +199,13 @@ export class RogueliteAutoModuleSystem {
       x: player.x,
       y: player.y,
       radius,
-      color: '#fb923c',
+      color: '#38bdf8',
       durationSec: 0.32,
     });
     callbacks.onParticles?.({
       x: player.x,
       y: player.y,
-      color: '#fbbf24',
+      color: '#7dd3fc',
       count: 18,
       speed: 220,
       size: 5,
@@ -242,7 +242,7 @@ export class RogueliteAutoModuleSystem {
         sourceY: player.y,
         knockSpeed: 320,
         biomeId,
-        textColor: '#fb923c',
+        textColor: '#7dd3fc',
         isSignature: true,
         callbacks,
         rng,
@@ -512,7 +512,7 @@ export class RogueliteAutoModuleSystem {
               callbacks.onParticles?.({
                 x: proj.x,
                 y: proj.y,
-                color: '#fb923c',
+                color: '#38bdf8',
                 count: 6,
                 speed: 140,
                 size: 3.5,
@@ -537,7 +537,7 @@ export class RogueliteAutoModuleSystem {
               sourceY: player.y,
               knockSpeed: 155,
               biomeId,
-              textColor: sp.tier >= 4 ? '#fb923c' : '#a7f3d0',
+              textColor: sp.tier >= 4 ? '#38bdf8' : '#a7f3d0',
               isSignature: true,
               callbacks,
               rng,
@@ -614,7 +614,7 @@ export class RogueliteAutoModuleSystem {
         sourceY: player.y,
         knockSpeed: 105,
         biomeId,
-        textColor: tier >= 4 ? '#fb923c' : '#38bdf8',
+        textColor: tier >= 4 ? '#818cf8' : '#38bdf8',
         isSignature: true,
         callbacks,
         rng,
@@ -631,7 +631,7 @@ export class RogueliteAutoModuleSystem {
         x: endPt.x,
         y: endPt.y,
         radius: 88,
-        color: '#fb923c',
+        color: '#60a5fa',
         durationSec: 0.28,
       });
       const hitIds: string[] = [];
@@ -650,7 +650,7 @@ export class RogueliteAutoModuleSystem {
           sourceY: endPt.y,
           knockSpeed: 90,
           biomeId,
-          textColor: '#fb923c',
+          textColor: '#818cf8',
           isSignature: true,
           callbacks,
           rng,
@@ -840,7 +840,7 @@ export class RogueliteAutoModuleSystem {
               bouncesRemaining: 0,
               piercing: false,
               tier: summon.tier,
-              color: summon.tier >= 4 ? '#f97316' : '#ef4444',
+              color: summon.tier >= 4 ? '#0284c7' : '#38bdf8',
               hitEnemyIds: new Set(),
             });
             summon.actionTimerSec = effectiveCd;
@@ -887,13 +887,13 @@ export class RogueliteAutoModuleSystem {
             x: summon.x,
             y: summon.y,
             radius: splashRadius,
-            color: '#fbbf24',
+            color: '#2dd4bf',
             durationSec: 0.3,
           });
           callbacks.onParticles?.({
             x: summon.x,
             y: summon.y,
-            color: '#fef08a',
+            color: '#99f6e4',
             count: 10,
             speed: 130,
             size: 4,
@@ -917,7 +917,7 @@ export class RogueliteAutoModuleSystem {
               sourceY: summon.y,
               knockSpeed: 125,
               biomeId,
-              textColor: '#fde047',
+              textColor: '#5eead4',
               isSignature: true,
               applyBurnSec: summon.tier >= 4 ? 2.5 : undefined,
               applyBurnDps:
@@ -1003,7 +1003,7 @@ export class RogueliteAutoModuleSystem {
         callbacks.onParticles?.({
           x: pin.x,
           y: pin.y,
-          color: pin.tier >= 4 ? '#f97316' : '#fbbf24',
+          color: pin.tier >= 4 ? '#60a5fa' : '#7dd3fc',
           count: pin.tier >= 4 ? 10 : 6,
           speed: 145,
           size: 4,
@@ -1024,7 +1024,7 @@ export class RogueliteAutoModuleSystem {
             sourceY: pin.y - pin.vy * 0.05,
             knockSpeed: 280,
             biomeId,
-            textColor: '#fdba74',
+            textColor: '#93c5fd',
             isSignature: true,
             callbacks,
             rng,
@@ -1100,7 +1100,7 @@ export class RogueliteAutoModuleSystem {
             sourceY: sy,
             knockSpeed: hammer.knockbackForce,
             biomeId,
-            textColor: '#fb923c',
+            textColor: '#60a5fa',
             isSignature: true,
             callbacks,
             rng,
@@ -1111,7 +1111,7 @@ export class RogueliteAutoModuleSystem {
         callbacks.onParticles?.({
           x: sx,
           y: sy,
-          color: '#fb923c',
+          color: '#38bdf8',
           count: 16,
           speed: 205,
           size: 5,
@@ -1231,7 +1231,7 @@ export class RogueliteAutoModuleSystem {
               x: proj.x,
               y: proj.y,
               radius: 56,
-              color: '#f97316',
+              color: '#38bdf8',
               durationSec: 0.24,
             });
             for (let sIdx = combatSystem.enemies.length - 1; sIdx >= 0; sIdx -= 1) {
@@ -1245,7 +1245,7 @@ export class RogueliteAutoModuleSystem {
                   sourceY: proj.y,
                   knockSpeed: 90,
                   biomeId,
-                  textColor: '#fb923c',
+                  textColor: '#7dd3fc',
                   isSignature: true,
                   callbacks,
                   rng,

@@ -259,6 +259,7 @@ export interface CombatStepResult {
 }
 
 export interface RogueliteCombatContext {
+  readonly stageIndex: number;
   readonly damageTakenMult: number;
   readonly dodgePct: number;
   readonly lifestealPct: number;
@@ -3701,6 +3702,16 @@ export class CombatSystem implements IGameSystem {
     callbacks: CombatStepCallbacks,
     rng: () => number,
   ): boolean {
+    const rl = this.rogueliteCtx;
+    const rogueliteShooterConfig = rl
+      ? {
+          enabled: true,
+          stageIndex: rl.stageIndex,
+          bulletDamage: 14,
+          bulletSpeed: 165 + rl.stageIndex * 6,
+          maxRoomProjectiles: Math.min(72, 36 + rl.stageIndex * 4),
+        }
+      : undefined;
     return updateEnemiesAI({
       dtSec,
       layout,
@@ -3711,6 +3722,7 @@ export class CombatSystem implements IGameSystem {
       godMode,
       difficultyConfig: this.difficultyConfig,
       biomeOrder,
+      rogueliteShooterConfig,
       fireProjectileFan: (source, centerAngleRad, count, spreadRad, speed, damage, color) => {
         emitBossProjectileFan(
           this.enemyProjectiles,

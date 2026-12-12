@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BASE_PLAYER_HIT_IFRAMES_SEC, FIXED_TIMESTEP_SEC } from '@/config/constants';
-import { ENEMIES, ENEMIES_BY_ID } from '@/data';
+import { BIOMES, ENEMIES, ENEMIES_BY_ID } from '@/data';
 import {
   getRogueliteWaveConfig,
   IRON_SPATULA_MODS,
@@ -873,6 +873,253 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
       ROGUELITE_SHIELD_ABSORB_IFRAMES_SEC,
       2,
     );
+
+    engine.destroy();
+  });
+
+  it('v1.1-B: Wave 4+ traps emit non-zero burst projectiles after telegraph -> active', () => {
+    mockMathRandomSeeded(901);
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+
+    // Wave 4 (2-1) enables trap burst projectiles; clear enemies so only traps can emit bullets
+    ctrl.setWaveForTest(4);
+    combat.enemies.length = 0;
+    combat.enemyProjectiles.length = 0;
+    expect(combat.traps.length).toBeGreaterThan(0);
+
+    // Force first trap to finish telegraph on next tick and advance until burst fires
+    const trap = combat.traps[0]!;
+    trap.phase = 'telegraph';
+    trap.phaseTimerSec = 0.02;
+
+    let observedTrapProjectiles = 0;
+    for (let i = 0; i < 180; i += 1) {
+      combat.enemies.length = 0;
+      combat.playerHealth.current = combat.playerHealth.max;
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+      const trapProjs = combat.enemyProjectiles.filter(
+        (p) => p.id.startsWith('trap_proj') && Math.hypot(p.vx, p.vy) > 0,
+      );
+      if (trapProjs.length > observedTrapProjectiles) {
+        observedTrapProjectiles = trapProjs.length;
+      }
+      if (observedTrapProjectiles > 0) break;
+    }
+
+    expect(observedTrapProjectiles).toBeGreaterThan(0);
+    engine.destroy();
+  });
+
+  it('v1.1-B: Roguelite tier-3 normal mobs fire ranged bullets after cooldown and obey room projectile soft cap', () => {
+    mockMathRandomSeeded(902);
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+    const spawnSystem = (
+      engine as unknown as { spawnSystem: import('@/game/systems/SpawnSystem').SpawnSystem }
+    ).spawnSystem;
+    const layout = (
+      engine as unknown as { activeLayout: import('@/game/core/SceneLayout').SceneLayout }
+    ).activeLayout;
+
+    const tier3NormalDef = ENEMIES.find(
+      (e) => e.tierInBiome === 3 && e.aiType !== 'ranged_spitter',
+    );
+    expect(tier3NormalDef).toBeDefined();
+
+    // Stage 1 (Wave 1): tier-3 normal mob fires 1 destructible danger-red bullet after cooldown
+    ctrl.setWaveForTest(1);
+    combat.enemies.length = 0;
+    combat.traps.length = 0;
+    combat.enemyProjectiles.length = 0;
+    const player = engine.getSnapshot().player;
+    const shooter = spawnSystem.spawnSpecificEnemy({
+      enemyId: tier3NormalDef!.id,
+      layout,
+      playerX: player.x,
+      playerY: player.y,
+      enemies: combat.enemies,
+      overridePos: { x: Math.min(layout.width - 80, player.x + 240), y: player.y },
+    })!;
+    shooter.rogueliteShotCooldownSec = 0.02;
+
+    advanceTime(engine, 0.08);
+    const stage1MobShots = combat.enemyProjectiles.filter((p) => p.id.startsWith('rl_mob_proj'));
+    expect(stage1MobShots.length).toBe(1);
+    expect(stage1MobShots[0]!.color).toBe('#ef4444');
+    expect(stage1MobShots[0]!.destructible).toBe(true);
+
+    // Stage 5 (Wave 13): tier-3 normal mob fires 3-shot narrow fan volley & respects room projectile soft cap
+    ctrl.setWaveForTest(13);
+    combat.enemies.length = 0;
+    combat.traps.length = 0;
+    combat.enemyProjectiles.length = 0;
+    const layout5 = (
+      engine as unknown as { activeLayout: import('@/game/core/SceneLayout').SceneLayout }
+    ).activeLayout;
+    const p5 = engine.getSnapshot().player;
+    const shooter5 = spawnSystem.spawnSpecificEnemy({
+      enemyId: tier3NormalDef!.id,
+      layout: layout5,
+      playerX: p5.x,
+      playerY: p5.y,
+      enemies: combat.enemies,
+      overridePos: { x: Math.min(layout5.width - 80, p5.x + 240), y: p5.y },
+    })!;
+    shooter5.rogueliteShotCooldownSec = 0.02;
+
+    advanceTime(engine, 0.08);
+    const stage5MobShots = combat.enemyProjectiles.filter((p) => p.id.startsWith('rl_mob_proj'));
+    expect(stage5MobShots.length).toBe(3);
+
+    // Fill room to Stage 5 soft cap (min(72, 36 + 5 * 4) = 56) -> shooter must pause firing
+    const stage5SoftCap = Math.min(72, 36 + 5 * 4);
+    while (combat.enemyProjectiles.length < stage5SoftCap) {
+      combat.enemyProjectiles.push({
+        id: `cap_filler_${combat.enemyProjectiles.length}`,
+        x: 120,
+        y: 120,
+        vx: 0,
+        vy: 0,
+        radius: 6,
+        damage: 10,
+        color: '#ef4444',
+        remainingSec: 5,
+      });
+    }
+    shooter5.rogueliteShotCooldownSec = 0.02;
+    advanceTime(engine, 0.08);
+    expect(combat.enemyProjectiles.length).toBeLessThanOrEqual(stage5SoftCap);
+
+    engine.destroy();
+  });
+
+  it('v1.1-B: Chili turret fireballs and all friendlyProjectiles strictly exclude red/orange danger colors', () => {
+    mockMathRandomSeeded(903);
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+    const spawnSystem = (
+      engine as unknown as { spawnSystem: import('@/game/systems/SpawnSystem').SpawnSystem }
+    ).spawnSystem;
+    const layout = (
+      engine as unknown as { activeLayout: import('@/game/core/SceneLayout').SceneLayout }
+    ).activeLayout;
+
+    // Equip both Tier 1 and Tier 4 Chili Turret Goblin modules
+    const mutableRun = (ctrl as unknown as { run: { equippedModules: RogueliteEquippedModule[] } })
+      .run;
+    mutableRun.equippedModules = [
+      { instanceId: 'test_chili_t1', moduleId: 'mod_chili_turret_goblin', tier: 1 },
+      { instanceId: 'test_chili_t4', moduleId: 'mod_chili_turret_goblin', tier: 4 },
+    ];
+    combat.enemies.length = 0;
+    const player = engine.getSnapshot().player;
+    const target = spawnSystem.spawnSpecificEnemy({
+      enemyId: TEST_ENEMY_ID,
+      layout,
+      playerX: player.x,
+      playerY: player.y,
+      enemies: combat.enemies,
+      overridePos: { x: player.x + 140, y: player.y },
+    })!;
+    target.hp = 9999;
+
+    // Step simulation so turrets spawn and launch chili_fireball projectiles
+    advanceTime(engine, 0.9);
+    // Also spawn a bouncing pancake and reflected bullet
+    ctrl.autoModuleSystem.spawnBouncingPancake(
+      (
+        engine as unknown as {
+          movementSystem: import('@/game/systems/MovementSystem').MovementSystem;
+        }
+      ).movementSystem.getPlayerState(),
+      20,
+    );
+    ctrl.autoModuleSystem.spawnReflectedProjectile(
+      {
+        id: 'enemy_ref_1',
+        x: player.x + 60,
+        y: player.y,
+        vx: -180,
+        vy: 0,
+        radius: 8,
+        damage: 14,
+        color: '#ef4444',
+        remainingSec: 2,
+      },
+      0,
+      24,
+    );
+
+    const friendly = ctrl.autoModuleSystem.friendlyProjectiles;
+    expect(friendly.some((p) => p.kind === 'chili_fireball')).toBe(true);
+    expect(friendly.some((p) => p.kind === 'bouncing_pancake')).toBe(true);
+    expect(friendly.some((p) => p.kind === 'reflected_bullet')).toBe(true);
+
+    const forbiddenDangerColors = new Set([
+      '#ef4444',
+      '#dc2626',
+      '#e11d48',
+      '#f97316',
+      '#fb923c',
+      '#f59e0b',
+    ]);
+    for (const proj of friendly) {
+      expect(forbiddenDangerColors.has(proj.color.toLowerCase())).toBe(false);
+    }
+
+    engine.destroy();
+  });
+
+  it('v1.1-B: Mainline dungeon mode (no rogueliteCtx) never fires Roguelite ranged bullets from tier-3 normal mobs', () => {
+    mockMathRandomSeeded(904);
+    const { engine } = createIsolatedRogueliteEngine();
+    engine.goToScene('kitchen');
+    expect(engine.enterBiomeDungeon(BIOMES[0]!.id)).toBe(true);
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+    const spawnSystem = (
+      engine as unknown as { spawnSystem: import('@/game/systems/SpawnSystem').SpawnSystem }
+    ).spawnSystem;
+    const layout = (
+      engine as unknown as { activeLayout: import('@/game/core/SceneLayout').SceneLayout }
+    ).activeLayout;
+
+    expect(combat.getRogueliteContext()).toBeNull();
+    combat.enemies.length = 0;
+    combat.traps.length = 0;
+    combat.enemyProjectiles.length = 0;
+
+    const tier3NormalDef = ENEMIES.find(
+      (e) => e.tierInBiome === 3 && e.aiType !== 'ranged_spitter',
+    );
+    expect(tier3NormalDef).toBeDefined();
+
+    const player = engine.getSnapshot().player;
+    spawnSystem.spawnSpecificEnemy({
+      enemyId: tier3NormalDef!.id,
+      layout,
+      playerX: player.x,
+      playerY: player.y,
+      enemies: combat.enemies,
+      overridePos: { x: Math.min(layout.width - 80, player.x + 240), y: player.y },
+    });
+
+    advanceTime(engine, 4.0);
+    expect(combat.enemyProjectiles.length).toBe(0);
 
     engine.destroy();
   });

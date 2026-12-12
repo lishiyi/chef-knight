@@ -765,8 +765,15 @@ export class CanvasRenderer {
       const bob = Math.sin(elapsedSec * (isTurret ? 6 : 9) + s.animPhaseSec) * 2.5;
       const useAlt = Math.floor(elapsedSec * 5 + s.animPhaseSec) % 2 === 1;
       const img = isTurret ? (useAlt ? cookWork : cookIdle) : useAlt ? waiterWalk : waiterIdle;
+      const baseRoleColor = isTurret ? '#38bdf8' : '#2dd4bf';
       const tierColor =
-        s.tier >= 4 ? '#fb923c' : s.tier === 3 ? '#c084fc' : s.tier === 2 ? '#38bdf8' : '#e2e8f0';
+        s.tier >= 4
+          ? '#fde047'
+          : s.tier === 3
+            ? '#818cf8'
+            : s.tier === 2
+              ? '#38bdf8'
+              : baseRoleColor;
 
       ctx.save();
       this.drawSoftContactShadow(ctx, s.x, s.y + 18, 16, 7, 0.34);
@@ -788,7 +795,7 @@ export class CanvasRenderer {
       } else {
         ctx.beginPath();
         ctx.arc(0, 0, 14, 0, Math.PI * 2);
-        ctx.fillStyle = isTurret ? '#ef4444' : '#f59e0b';
+        ctx.fillStyle = baseRoleColor;
         ctx.fill();
         ctx.strokeStyle = tierColor;
         ctx.lineWidth = 2;

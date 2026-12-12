@@ -445,18 +445,21 @@ export function buildRogueliteComputedStats(
   };
 }
 
-/** Builds a wave-scaled difficulty config for traps & boss bullet density without mutating mainline presets. */
+/** Builds a wave-scaled difficulty config for traps, elites & boss bullet density without mutating mainline presets. */
 function buildWaveDifficultyConfig(
   wave: RogueliteWaveConfig,
   rlStats: RogueliteComputedStats,
 ): DungeonDifficultyConfig {
-  const base = DUNGEON_DIFFICULTY_CONFIG.relaxed;
+  const base = DUNGEON_DIFFICULTY_CONFIG.spicy;
   const trapFreqFactor = Math.max(0.55, Math.min(1.25, 1 / Math.max(0.5, wave.trapDensityMult)));
-  const enableTrapBursts = wave.waveNumber >= 7;
+  const enableTrapBursts = wave.waveNumber >= 4;
   return {
     ...base,
     playerIframesMult: 0.6,
     playerIframesMinSec: 0.4,
+    eliteAttackEnabled: true,
+    eliteAttackDamage: 16,
+    eliteShotSpeed: Math.min(315, Math.round(235 + wave.stageIndex * 10)),
     trapCooldownMult: trapFreqFactor,
     trapCooldownMinSec: 0.75,
     trapStaggeredPhase: true,
@@ -464,17 +467,22 @@ function buildWaveDifficultyConfig(
     trapBurstDamage: enableTrapBursts ? 16 : 0,
     trapBurstCountEarly: Math.max(2, Math.round(4 * wave.bulletDensityMult)),
     trapBurstCountLate: Math.max(3, Math.round(6 * wave.bulletDensityMult)),
-    trapBurstMaxRoomProjectiles: Math.min(48, Math.round(24 * wave.bulletDensityMult)),
+    trapBurstSewerCount: 3,
+    trapBurstSpeedEarly: 175,
+    trapBurstSpeedLate: 205,
+    trapBurstSewerSpeed: 175,
+    trapBurstGlobalCooldownSec: Math.max(0.45, 1.15 - wave.stageIndex * 0.08),
+    trapBurstMaxRoomProjectiles: Math.min(58, Math.round(22 + wave.waveNumber * 1.5)),
     bossMoveSpeedMult: Math.min(1.35, 1 + (wave.stageIndex - 1) * 0.04),
     bossCooldownMult: Math.max(0.65, 1 - (wave.stageIndex - 1) * 0.04),
-    bossProjectileCountMult: Math.max(0.75, wave.bulletDensityMult),
-    bossProjectileVolleyCap: Math.min(20, Math.max(8, Math.round(12 * wave.bulletDensityMult))),
+    bossProjectileCountMult: Math.max(1.15, wave.bulletDensityMult * 1.1),
+    bossProjectileVolleyCap: Math.min(24, Math.max(10, Math.round(11 + wave.stageIndex * 1.6))),
     bossPhase1ProjectileSpeedMult: rlStats.enemyBulletSpeedMult,
     bossPhase2Enabled: wave.stageIndex >= 3,
     bossPhase2ProjectileSpeedMult: rlStats.enemyBulletSpeedMult * 1.12,
     bossPhase2ProjectileVolleyCap: Math.min(
-      24,
-      Math.max(10, Math.round(14 * wave.bulletDensityMult)),
+      28,
+      Math.max(12, Math.round(14 + wave.stageIndex * 1.8)),
     ),
   };
 }
@@ -972,6 +980,7 @@ export class RogueliteSessionController {
   ): RogueliteCombatContext {
     const activeEffects = new Set<string>(this.cachedStats.activeSpecialEffects);
     return {
+      stageIndex: wave.stageIndex,
       damageTakenMult: this.cachedStats.damageTakenMult,
       dodgePct: this.cachedStats.dodgePct,
       lifestealPct: this.cachedStats.lifestealPct,
@@ -1171,13 +1180,21 @@ export class RogueliteSessionController {
     if (!layer || layer.spawnPool.length === 0) return;
     const player = this.ctx.movementSystem.getPlayerState();
 
+    const maxConcurrentElites = wave.waveNumber >= 16 ? 3 : wave.waveNumber >= 7 ? 2 : 1;
+    const maxElitesThisWave = maxConcurrentElites * 2 + 1;
+    const eliteSpawnChance = 0.16 + Math.min(0.06, (wave.stageIndex - 1) * 0.0085);
+
     for (let i = 0; i < count; i += 1) {
+      const activeElites = this.ctx.combatSystem.enemies.reduce(
+        (acc, e) => acc + (e.isElite && !e.isBoss ? 1 : 0),
+        0,
+      );
       const canElite =
         !wave.isBossWave &&
-        wave.waveNumber >= 3 &&
-        this.elitesSpawnedThisWave < 2 &&
-        !this.ctx.combatSystem.enemies.some((e) => e.isElite) &&
-        Math.random() < 0.1;
+        wave.waveNumber >= 2 &&
+        this.elitesSpawnedThisWave < maxElitesThisWave &&
+        activeElites < maxConcurrentElites &&
+        Math.random() < eliteSpawnChance;
       const picked = pickWeightedSpawnEntry(layer.spawnPool);
       if (!picked) continue;
       const enemyDef = ENEMIES_BY_ID.get(picked.enemyId);

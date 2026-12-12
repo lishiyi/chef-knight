@@ -21,6 +21,14 @@ import type { PlayerSpatialState } from './MovementSystem';
 
 const ENEMY_SEPARATION_STRENGTH = 110;
 
+export interface RogueliteShooterConfig {
+  readonly enabled: boolean;
+  readonly stageIndex: number;
+  readonly bulletDamage: number;
+  readonly bulletSpeed: number;
+  readonly maxRoomProjectiles: number;
+}
+
 export interface EnemyAIStepOptions {
   readonly dtSec: number;
   readonly layout: SceneLayout;
@@ -31,6 +39,8 @@ export interface EnemyAIStepOptions {
   readonly godMode: boolean;
   readonly difficultyConfig?: DungeonDifficultyConfig;
   readonly biomeOrder?: number;
+  /** Roguelite-only normal-mob ranged bullet config (undefined in mainline mode -> zero overhead). */
+  readonly rogueliteShooterConfig?: RogueliteShooterConfig;
   readonly fireProjectileFan?: (
     source: EnemyEntity,
     centerAngleRad: number,
@@ -67,6 +77,7 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
     enemyGrid,
     difficultyConfig = getDifficultyConfig(DEFAULT_DUNGEON_DIFFICULTY),
     biomeOrder = 1,
+    rogueliteShooterConfig,
     fireProjectileFan,
     callbacks,
     rng,
@@ -593,6 +604,95 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
         } else if (distToPlayer > 1e-3 && enemy.moveSpeed > 0) {
           desiredVx = (toPlayerX / distToPlayer) * enemy.moveSpeed;
           desiredVy = (toPlayerY / distToPlayer) * enemy.moveSpeed;
+        }
+      }
+
+      // Roguelite-only periodic ranged shots for tier 3 mobs (and tier 2 mobs from stage 4+).
+      // Strictly inactive in mainline mode (rogueliteShooterConfig is undefined).
+      if (
+        rogueliteShooterConfig?.enabled &&
+        !(enemy.isElite && difficultyConfig.eliteAttackEnabled) &&
+        def &&
+        (def.tierInBiome === 3 || (rogueliteShooterConfig.stageIndex >= 4 && def.tierInBiome === 2))
+      ) {
+        const baseCd = Math.max(2.2, 3.2 - (rogueliteShooterConfig.stageIndex - 1) * 0.14);
+        if (enemy.rogueliteShotCooldownSec === undefined) {
+          enemy.rogueliteShotCooldownSec = baseCd * (0.45 + rng() * 0.55);
+        }
+        const prevCd = enemy.rogueliteShotCooldownSec;
+        const nextCd = prevCd - dtSec;
+        const inRange = distToPlayer >= 110 && distToPlayer <= 520;
+
+        // Brief pre-fire danger spark cue 0.32s before launching
+        if (
+          prevCd > 0.32 &&
+          nextCd <= 0.32 &&
+          inRange &&
+          enemyProjectiles.length < rogueliteShooterConfig.maxRoomProjectiles
+        ) {
+          enemy.hitFlashTimerSec = Math.max(enemy.hitFlashTimerSec, 0.12);
+          callbacks.onParticles?.({
+            x: enemy.x,
+            y: enemy.y,
+            color: '#ef4444',
+            count: 4,
+            speed: 75,
+            size: 3.2,
+            lifeSec: 0.22,
+            shape: 'spark',
+          });
+        }
+
+        if (nextCd <= 0) {
+          if (inRange && enemyProjectiles.length < rogueliteShooterConfig.maxRoomProjectiles) {
+            const isFanVolley = rogueliteShooterConfig.stageIndex >= 5 && def.tierInBiome === 3;
+            const desiredShotCount = isFanVolley ? 3 : 1;
+            const allowedCount = Math.min(
+              desiredShotCount,
+              Math.max(0, rogueliteShooterConfig.maxRoomProjectiles - enemyProjectiles.length),
+            );
+            const spreadRad = isFanVolley ? 0.42 : 0;
+            const shotSpeed = isFanVolley
+              ? Math.round(rogueliteShooterConfig.bulletSpeed * 0.9)
+              : rogueliteShooterConfig.bulletSpeed;
+            const aimAngle = Math.atan2(toPlayerY, toPlayerX);
+
+            for (let s = 0; s < allowedCount; s += 1) {
+              const offset = allowedCount > 1 ? (s / (allowedCount - 1) - 0.5) * spreadRad : 0;
+              const angle = aimAngle + offset;
+              enemyProjectiles.push({
+                id: nextEntityId('rl_mob_proj'),
+                x: enemy.x,
+                y: enemy.y,
+                vx: Math.cos(angle) * shotSpeed,
+                vy: Math.sin(angle) * shotSpeed,
+                radius: 7,
+                damage: rogueliteShooterConfig.bulletDamage,
+                color: '#ef4444',
+                remainingSec: 3.2,
+                destructible: true,
+              });
+            }
+            callbacks.onPlaySfx('threat_ranged', enemy.x, {
+              volumeScale: 0.42,
+              pitchScale: 1.15,
+            });
+            callbacks.onParticles?.({
+              x: enemy.x,
+              y: enemy.y,
+              color: '#ef4444',
+              count: 5,
+              speed: 95,
+              size: 3.4,
+              lifeSec: 0.2,
+              shape: 'spark',
+            });
+            enemy.rogueliteShotCooldownSec = baseCd * (0.85 + rng() * 0.3);
+          } else {
+            enemy.rogueliteShotCooldownSec = 0.25;
+          }
+        } else {
+          enemy.rogueliteShotCooldownSec = nextCd;
         }
       }
     }

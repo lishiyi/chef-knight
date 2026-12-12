@@ -73,6 +73,8 @@ export interface EnemyEntity {
   burnTimerSec?: number;
   burnDps?: number;
   burnTickCarry?: number;
+  /** Optional Roguelite normal-mob ranged shot cooldown timer (unused in mainline mode). */
+  rogueliteShotCooldownSec?: number;
 }
 
 export interface EnemyProjectileEntity {

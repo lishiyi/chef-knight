@@ -88,16 +88,29 @@ export class WeaponVfxRenderer {
       ctx.translate(proj.x, proj.y);
       if (proj.kind === 'bouncing_pancake') {
         ctx.rotate(elapsedSec * 10);
+        // Cool sky-blue outer wind ring so bouncing pancakes never read as enemy bullets
         ctx.beginPath();
-        ctx.arc(0, 0, proj.radius, 0, Math.PI * 2);
-        ctx.fillStyle = '#f59e0b';
-        ctx.fill();
-        ctx.strokeStyle = '#fef08a';
-        ctx.lineWidth = 2.4;
+        ctx.arc(0, 0, proj.radius + 1.5, 0, Math.PI * 2);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2.8;
+        ctx.stroke();
+        // Rotating wind-arc accents
+        ctx.beginPath();
+        ctx.arc(0, 0, proj.radius + 4.2, 0, Math.PI * 0.65);
+        ctx.strokeStyle = '#e0f2fe';
+        ctx.lineWidth = 1.8;
         ctx.stroke();
         ctx.beginPath();
-        ctx.arc(0, 0, proj.radius * 0.52, 0, Math.PI * 2);
-        ctx.fillStyle = '#fde68a';
+        ctx.arc(0, 0, proj.radius + 4.2, Math.PI, Math.PI * 1.65);
+        ctx.stroke();
+        // Soft cream pancake core
+        ctx.beginPath();
+        ctx.arc(0, 0, proj.radius * 0.86, 0, Math.PI * 2);
+        ctx.fillStyle = '#fef9c3';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(0, 0, proj.radius * 0.48, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
         ctx.fill();
       } else if (proj.kind === 'reflected_bullet') {
         ctx.beginPath();
@@ -108,17 +121,17 @@ export class WeaponVfxRenderer {
         ctx.lineWidth = 2.2;
         ctx.stroke();
       } else {
-        // Chili turret fireball
+        // Chili turret fireball: cool cyan/ice-blue flame body contrasting sharply with danger-red enemy bullets
         ctx.beginPath();
         ctx.arc(0, 0, proj.radius, 0, Math.PI * 2);
         ctx.fillStyle = proj.color;
         ctx.fill();
-        ctx.strokeStyle = '#fef08a';
-        ctx.lineWidth = 2.0;
+        ctx.strokeStyle = '#e0f2fe';
+        ctx.lineWidth = 2.2;
         ctx.stroke();
         ctx.beginPath();
         ctx.arc(0, 0, proj.radius * 0.45, 0, Math.PI * 2);
-        ctx.fillStyle = '#fff7ed';
+        ctx.fillStyle = '#f0f9ff';
         ctx.fill();
       }
       ctx.restore();
