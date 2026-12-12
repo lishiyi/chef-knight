@@ -12,10 +12,13 @@ export type BreadcrumbCategory =
   | 'scene'
   | 'modal'
   | 'dungeon'
+  | 'roguelite'
   | 'action'
   | 'input'
   | 'system'
   | 'console';
+
+export type CrashSaveKind = 'mainline' | 'roguelite';
 
 export interface CrashBreadcrumb {
   /** Seconds elapsed since CrashReporter booted. */
@@ -58,6 +61,29 @@ export interface CrashRunSummary {
   readonly activeSynergyIds: readonly string[];
 }
 
+export interface CrashRogueliteSummary {
+  readonly currentWave: number;
+  readonly stageIndex: number;
+  readonly floorIndex: number;
+  readonly biomeId: string;
+  readonly isBossWave: boolean;
+  readonly phase: string;
+  readonly weaponId: string;
+  readonly archetypeId: string;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly shieldHp: number;
+  readonly gold: number;
+  readonly level: number;
+  readonly waveTimeRemainingSec: number;
+  readonly waveKills: number;
+  readonly activeBossName?: string;
+  readonly weaponModIds: readonly string[];
+  readonly equippedModules: readonly string[];
+  readonly activeSpecialEffects: readonly string[];
+  readonly ownedItems: readonly string[];
+}
+
 export interface CrashGameStateSummary {
   readonly scene: string;
   readonly activeModal: string;
@@ -72,7 +98,10 @@ export interface CrashGameStateSummary {
   readonly fps: number;
   readonly entityCount: number;
   readonly enemyCount: number;
+  readonly projectileCount: number;
+  readonly trapCount: number;
   readonly run: CrashRunSummary | null;
+  readonly roguelite: CrashRogueliteSummary | null;
 }
 
 export interface CrashReportPayload {
@@ -88,6 +117,7 @@ export interface CrashReportPayload {
   readonly breadcrumbs: readonly CrashBreadcrumb[];
   readonly userNote?: string;
   readonly saveBase64?: string;
+  readonly saveKind?: CrashSaveKind;
 }
 
 export interface CrashCaptureOptions {
@@ -99,6 +129,7 @@ export interface SendCrashReportOptions {
   readonly webhookUrl?: string;
   readonly includeSave?: boolean;
   readonly saveBase64?: string | null;
+  readonly saveKind?: CrashSaveKind;
   readonly userNote?: string;
   readonly timeoutMs?: number;
   readonly fetchImpl?: typeof fetch;
@@ -239,6 +270,9 @@ export function computeErrorFingerprint(error: CrashErrorInfo): string {
   return `${error.name}|${error.message.slice(0, 120)}|${firstStackLine.slice(0, 140)}`;
 }
 
+const MAX_ROGUELITE_OWNED_ITEMS = 24;
+const MAX_GITHUB_ISSUE_BODY_LEN = 3_200;
+
 export function extractGameStateSummary(
   snapshot: ReadonlyGameSnapshot | null | undefined,
 ): CrashGameStateSummary | null {
@@ -260,6 +294,38 @@ export function extractGameStateSummary(
       }
     : null;
 
+  const rlCold = snapshot.rogueliteCold;
+  const rlHot = snapshot.rogueliteHot;
+  const isRoguelite = snapshot.scene === 'roguelite' || Boolean(rlCold?.active);
+  const roguelite: CrashRogueliteSummary | null =
+    isRoguelite && rlCold
+      ? {
+          currentWave: rlCold.currentWave,
+          stageIndex: rlCold.stageIndex,
+          floorIndex: rlCold.floorIndex,
+          biomeId: rlCold.biomeId,
+          isBossWave: rlCold.isBossWave,
+          phase: rlCold.phase,
+          weaponId: rlCold.weaponId,
+          archetypeId: rlCold.archetypeId,
+          hp: Math.round(rlHot?.hp ?? snapshot.player.hp),
+          maxHp: Math.round(rlHot?.maxHp ?? snapshot.player.maxHp),
+          shieldHp: Math.round(rlHot?.shieldHp ?? 0),
+          gold: Math.round(rlHot?.gold ?? 0),
+          level: rlHot?.level ?? 1,
+          waveTimeRemainingSec: Number((rlHot?.waveTimeRemainingSec ?? 0).toFixed(1)),
+          waveKills: rlHot?.waveKills ?? 0,
+          ...(rlHot?.activeBoss ? { activeBossName: rlHot.activeBoss.nameZh } : {}),
+          weaponModIds: [...(rlCold.weaponModIds ?? [])],
+          equippedModules: (rlCold.equippedModules ?? []).map((m) => `${m.moduleId}@T${m.tier}`),
+          activeSpecialEffects: [...(rlCold.computedStats?.activeSpecialEffects ?? [])],
+          ownedItems: Object.entries(rlCold.ownedItems ?? {})
+            .filter(([, count]) => typeof count === 'number' && count > 0)
+            .slice(0, MAX_ROGUELITE_OWNED_ITEMS)
+            .map(([id, count]) => `${id}×${count}`),
+        }
+      : null;
+
   return {
     scene: snapshot.scene,
     activeModal: snapshot.activeModal,
@@ -274,7 +340,10 @@ export function extractGameStateSummary(
     fps: snapshot.diagnostics.fps,
     entityCount: snapshot.diagnostics.entityCount,
     enemyCount: snapshot.diagnostics.enemyCount,
+    projectileCount: snapshot.diagnostics.projectileCount ?? 0,
+    trapCount: snapshot.diagnostics.trapCount ?? 0,
     run,
+    roguelite,
   };
 }
 
@@ -313,6 +382,7 @@ export function buildFinalCrashPayload(
   options?: {
     readonly includeSave?: boolean;
     readonly saveBase64?: string | null;
+    readonly saveKind?: CrashSaveKind;
     readonly userNote?: string;
   },
 ): CrashReportPayload {
@@ -326,6 +396,7 @@ export function buildFinalCrashPayload(
     ...report,
     ...(trimmedNote ? { userNote: truncate(trimmedNote, MAX_USER_NOTE_LEN) } : {}),
     ...(saveStr ? { saveBase64: saveStr } : {}),
+    ...(saveStr && options?.saveKind ? { saveKind: options.saveKind } : {}),
   };
 }
 
@@ -363,6 +434,7 @@ export async function sendCrashReport(
   const payload = buildFinalCrashPayload(report, {
     includeSave: options.includeSave,
     saveBase64: options.saveBase64,
+    saveKind: options.saveKind,
     userNote: options.userNote,
   });
 
@@ -400,21 +472,43 @@ export async function sendCrashReport(
   }
 }
 
+function formatGameStateForIssue(gameState: CrashGameStateSummary, compact: boolean): string {
+  if (!compact) {
+    return JSON.stringify(gameState, null, 2);
+  }
+  const trimmedState: CrashGameStateSummary =
+    gameState.roguelite && gameState.roguelite.ownedItems.length > 10
+      ? {
+          ...gameState,
+          roguelite: {
+            ...gameState.roguelite,
+            ownedItems: [
+              ...gameState.roguelite.ownedItems.slice(0, 10),
+              `...+${gameState.roguelite.ownedItems.length - 10}`,
+            ],
+          },
+        }
+      : gameState;
+  return JSON.stringify(trimmedState);
+}
+
 export function buildGitHubIssueUrl(
   report: CrashReportPayload,
   options?: { readonly repo?: string; readonly userNote?: string },
 ): string {
   const repo = options?.repo ?? getConfiguredCrashIssueRepo();
-  const title = `[Crash][${report.source}] ${report.error.name}: ${report.error.message}`.slice(
-    0,
-    120,
-  );
+  const modePrefix = report.gameState?.scene === 'roguelite' ? '[roguelite]' : '';
+  const title =
+    `[Crash]${modePrefix}[${report.source}] ${report.error.name}: ${report.error.message}`.slice(
+      0,
+      120,
+    );
   const recentCrumbs = report.breadcrumbs
     .slice(-12)
     .map((b) => `- [t+${b.tSec.toFixed(1)}s][${b.cat}] ${b.msg}`)
     .join('\n');
 
-  const lines: string[] = [
+  const headerLines: string[] = [
     '## 崩溃报告 (Crash Report)',
     `- **Report ID**: \`${report.reportId}\``,
     `- **Build**: \`${report.build.id}\` (${report.build.builtAt || 'n/a'})`,
@@ -425,27 +519,63 @@ export function buildGitHubIssueUrl(
 
   const note = options?.userNote?.trim() || report.userNote?.trim();
   if (note) {
-    lines.push('', '### 玩家补充说明', note);
+    headerLines.push('', '### 玩家补充说明', note);
   }
 
-  lines.push(
-    '',
-    '### 错误信息',
-    '```',
-    `${report.error.name}: ${report.error.message}`,
-    ...(report.error.stack ? [truncate(report.error.stack, 1100)] : []),
-    '```',
-  );
+  const assembleBody = (stackMaxLen: number, compactGameState: boolean, crumbs: string): string => {
+    const lines = [
+      ...headerLines,
+      '',
+      '### 错误信息',
+      '```',
+      `${report.error.name}: ${report.error.message}`,
+      ...(report.error.stack && stackMaxLen > 0 ? [truncate(report.error.stack, stackMaxLen)] : []),
+      '```',
+    ];
 
-  if (report.gameState) {
-    lines.push('', '### 游戏现场', '```json', JSON.stringify(report.gameState, null, 2), '```');
+    if (report.gameState) {
+      lines.push(
+        '',
+        '### 游戏现场',
+        '```json',
+        formatGameStateForIssue(report.gameState, compactGameState),
+        '```',
+      );
+    }
+
+    if (crumbs) {
+      lines.push('', '### 最近操作轨迹', crumbs);
+    }
+
+    return lines.join('\n');
+  };
+
+  let body = assembleBody(1100, false, recentCrumbs);
+  if (body.length > MAX_GITHUB_ISSUE_BODY_LEN) {
+    // First shrink stack so gameState (including roguelite fields) and breadcrumbs stay intact
+    const withoutStack = assembleBody(0, false, recentCrumbs);
+    const stackBudget = MAX_GITHUB_ISSUE_BODY_LEN - withoutStack.length - 16;
+    if (stackBudget >= 80) {
+      body = assembleBody(Math.min(1100, stackBudget), false, recentCrumbs);
+    } else {
+      // Compact gameState JSON to preserve all core roguelite fields + recent breadcrumbs
+      const compactNoStack = assembleBody(0, true, recentCrumbs);
+      const compactStackBudget = MAX_GITHUB_ISSUE_BODY_LEN - compactNoStack.length - 16;
+      if (compactStackBudget >= 80) {
+        body = assembleBody(Math.min(1100, compactStackBudget), true, recentCrumbs);
+      } else if (compactNoStack.length <= MAX_GITHUB_ISSUE_BODY_LEN) {
+        body = compactNoStack;
+      } else {
+        // Still over limit: keep last 6 breadcrumbs before final hard cap
+        const shortCrumbs = report.breadcrumbs
+          .slice(-6)
+          .map((b) => `- [t+${b.tSec.toFixed(1)}s][${b.cat}] ${b.msg}`)
+          .join('\n');
+        body = truncate(assembleBody(0, true, shortCrumbs), MAX_GITHUB_ISSUE_BODY_LEN);
+      }
+    }
   }
 
-  if (recentCrumbs) {
-    lines.push('', '### 最近操作轨迹', recentCrumbs);
-  }
-
-  const body = truncate(lines.join('\n'), 3_200);
   const params = new URLSearchParams({
     title,
     body,

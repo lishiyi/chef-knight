@@ -358,6 +358,81 @@ function AppRuntime({ engine }: { readonly engine: GameEngine }) {
           crashReporter.addBreadcrumb('dungeon', `boss=${nextBoss}`);
         }
       }
+      if (nextSnap.rogueliteCold.active || nextSnap.scene === 'roguelite') {
+        const prevRlCold = prevSnap.rogueliteCold;
+        const nextRlCold = nextSnap.rogueliteCold;
+        const isNewRun = !prevRlCold.active || nextRlCold.runId !== prevRlCold.runId;
+
+        if (nextRlCold !== prevRlCold) {
+          if (isNewRun || nextRlCold.currentWave !== prevRlCold.currentWave) {
+            crashReporter.addBreadcrumb(
+              'roguelite',
+              `wave ${nextRlCold.stageIndex}-${nextRlCold.floorIndex} (${nextRlCold.isBossWave ? 'boss' : 'normal'}) ${nextRlCold.biomeId} w=${nextRlCold.weaponId}`,
+            );
+          }
+          if (nextRlCold.phase !== prevRlCold.phase) {
+            crashReporter.addBreadcrumb(
+              'roguelite',
+              `phase ${prevRlCold.phase} -> ${nextRlCold.phase}`,
+            );
+          }
+          if (!isNewRun) {
+            if (
+              nextRlCold.weaponModIds !== prevRlCold.weaponModIds &&
+              nextRlCold.weaponModIds.length > prevRlCold.weaponModIds.length
+            ) {
+              const addedMods = nextRlCold.weaponModIds.slice(prevRlCold.weaponModIds.length);
+              if (addedMods.length > 0) {
+                crashReporter.addBreadcrumb('roguelite', `wmod +${addedMods.join(',')}`);
+              }
+            }
+            if (nextRlCold.equippedModules !== prevRlCold.equippedModules) {
+              const prevTierSum = prevRlCold.equippedModules.reduce((sum, m) => sum + m.tier, 0);
+              const nextTierSum = nextRlCold.equippedModules.reduce((sum, m) => sum + m.tier, 0);
+              if (
+                nextRlCold.equippedModules.length !== prevRlCold.equippedModules.length ||
+                nextTierSum !== prevTierSum
+              ) {
+                const modList = nextRlCold.equippedModules
+                  .map((m) => `${m.moduleId}@T${m.tier}`)
+                  .join(', ');
+                crashReporter.addBreadcrumb(
+                  'roguelite',
+                  `mods ${nextRlCold.equippedModules.length}: ${modList}`,
+                );
+              }
+            }
+            if (nextRlCold.ownedItems !== prevRlCold.ownedItems) {
+              let prevItemTotal = 0;
+              for (const count of Object.values(prevRlCold.ownedItems)) {
+                if (count > 0) prevItemTotal += count;
+              }
+              let nextItemTotal = 0;
+              const addedItems: string[] = [];
+              for (const [itemId, count] of Object.entries(nextRlCold.ownedItems)) {
+                if (count > 0) {
+                  nextItemTotal += count;
+                  if (count > (prevRlCold.ownedItems[itemId] ?? 0)) {
+                    addedItems.push(itemId);
+                  }
+                }
+              }
+              if (nextItemTotal > prevItemTotal && addedItems.length > 0) {
+                crashReporter.addBreadcrumb('roguelite', `item +${addedItems.join(',')}`);
+              }
+            }
+          }
+        }
+
+        const nextRlBoss = nextSnap.rogueliteHot.activeBoss?.nameZh ?? '';
+        const prevRlBoss = prevSnap.rogueliteHot.activeBoss?.nameZh ?? '';
+        if (nextRlBoss && nextRlBoss !== prevRlBoss) {
+          crashReporter.addBreadcrumb('roguelite', `boss=${nextRlBoss}`);
+        }
+        if (!isNewRun && nextSnap.rogueliteHot.level > prevSnap.rogueliteHot.level) {
+          crashReporter.addBreadcrumb('roguelite', `lv=${nextSnap.rogueliteHot.level}`);
+        }
+      }
       prevSnap = nextSnap;
     });
     const canvas = canvasRef.current;

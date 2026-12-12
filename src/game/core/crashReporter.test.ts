@@ -286,4 +286,229 @@ describe('CrashReporter', () => {
     expect(realReport).not.toBeNull();
     expect(listener).toHaveBeenCalledTimes(1);
   });
+
+  it('extracts roguelite summary, entity counts, and caps ownedItems while keeping mainline roguelite null', () => {
+    const mainlineSnap = createMockSnapshot();
+    const mainlineSummary = extractGameStateSummary(mainlineSnap);
+    expect(mainlineSummary?.roguelite).toBeNull();
+    expect(mainlineSummary?.projectileCount).toBe(0);
+    expect(mainlineSummary?.trapCount).toBe(0);
+
+    const ownedItems: Record<string, number> = {
+      rl_item_zero_count: 0,
+      rl_item_emergency_souffle: 1,
+      rl_item_chili_oil: 3,
+    };
+    for (let i = 1; i <= 26; i += 1) {
+      ownedItems[`rl_item_extra_${i}`] = i;
+    }
+
+    const rlSnap = {
+      ...createMockSnapshot(),
+      scene: 'roguelite',
+      equippedWeaponId: 'frying_pan',
+      diagnostics: {
+        fps: 58,
+        entityCount: 64,
+        enemyCount: 22,
+        projectileCount: 19,
+        trapCount: 4,
+      },
+      run: {
+        ...createMockSnapshot().run,
+        active: false,
+      },
+      rogueliteCold: {
+        active: true,
+        runId: 'rl-run-42',
+        phase: 'combat',
+        currentWave: 9,
+        totalWaves: 15,
+        stageIndex: 3,
+        floorIndex: 3,
+        biomeId: 'lava_cellar',
+        isBossWave: true,
+        weaponId: 'cleaver',
+        archetypeId: 'berserker_chef',
+        weaponModIds: ['wmod_cleaver_bleed', 'wmod_cleaver_wide'],
+        equippedModules: [
+          { instanceId: 'm1', moduleId: 'mod_orbiting_spatulas', tier: 4 },
+          { instanceId: 'm2', moduleId: 'mod_garlic_mortar', tier: 2 },
+        ],
+        computedStats: {
+          activeSpecialEffects: ['overheal_shield', 'reflect_projectile_on_slash'],
+        },
+        ownedItems,
+      },
+      rogueliteHot: {
+        active: true,
+        hp: 84.6,
+        maxHp: 120,
+        shieldHp: 25.2,
+        gold: 185,
+        level: 11,
+        waveTimeRemainingSec: 32.46,
+        waveKills: 47,
+        activeBoss: {
+          nameZh: '熔岩烤炉王',
+          hp: 900,
+          maxHp: 1200,
+          telegraphing: true,
+        },
+      },
+    } as unknown as ReadonlyGameSnapshot;
+
+    const summary = extractGameStateSummary(rlSnap);
+    expect(summary).not.toBeNull();
+    expect(summary?.scene).toBe('roguelite');
+    expect(summary?.projectileCount).toBe(19);
+    expect(summary?.trapCount).toBe(4);
+    expect(summary?.run).toBeNull();
+    expect(summary?.roguelite).toMatchObject({
+      currentWave: 9,
+      stageIndex: 3,
+      floorIndex: 3,
+      biomeId: 'lava_cellar',
+      isBossWave: true,
+      phase: 'combat',
+      weaponId: 'cleaver',
+      archetypeId: 'berserker_chef',
+      hp: 85,
+      maxHp: 120,
+      shieldHp: 25,
+      gold: 185,
+      level: 11,
+      waveTimeRemainingSec: 32.5,
+      waveKills: 47,
+      activeBossName: '熔岩烤炉王',
+      weaponModIds: ['wmod_cleaver_bleed', 'wmod_cleaver_wide'],
+      equippedModules: ['mod_orbiting_spatulas@T4', 'mod_garlic_mortar@T2'],
+      activeSpecialEffects: ['overheal_shield', 'reflect_projectile_on_slash'],
+    });
+    expect(summary?.roguelite?.ownedItems).toHaveLength(24);
+    expect(summary?.roguelite?.ownedItems[0]).toBe('rl_item_emergency_souffle×1');
+    expect(summary?.roguelite?.ownedItems[1]).toBe('rl_item_chili_oil×3');
+    expect(summary?.roguelite?.ownedItems.some((s) => s.includes('rl_item_zero_count'))).toBe(
+      false,
+    );
+  });
+
+  it('builds roguelite GitHub Issue URL with [roguelite] title prefix, build state, breadcrumbs, and <= 3200 chars body', () => {
+    const ownedItems: Record<string, number> = {};
+    for (let i = 1; i <= 24; i += 1) {
+      ownedItems[`rl_item_long_diagnostic_fixture_${i}`] = i;
+    }
+
+    const rlSnap = {
+      ...createMockSnapshot(),
+      scene: 'roguelite',
+      diagnostics: {
+        fps: 55,
+        entityCount: 80,
+        enemyCount: 30,
+        projectileCount: 24,
+        trapCount: 5,
+      },
+      run: {
+        ...createMockSnapshot().run,
+        active: false,
+      },
+      rogueliteCold: {
+        active: true,
+        runId: 'rl-run-99',
+        phase: 'combat',
+        currentWave: 12,
+        totalWaves: 15,
+        stageIndex: 4,
+        floorIndex: 3,
+        biomeId: 'frost_pantry',
+        isBossWave: true,
+        weaponId: 'skewer_lance',
+        archetypeId: 'alchemy_chef',
+        weaponModIds: ['wmod_lance_pierce'],
+        equippedModules: [{ instanceId: 'm1', moduleId: 'mod_orbiting_spatulas', tier: 4 }],
+        computedStats: {
+          activeSpecialEffects: ['spatula_flame_dot'],
+        },
+        ownedItems,
+      },
+      rogueliteHot: {
+        active: true,
+        hp: 60,
+        maxHp: 110,
+        shieldHp: 15,
+        gold: 210,
+        level: 14,
+        waveTimeRemainingSec: 18.2,
+        waveKills: 61,
+        activeBoss: {
+          nameZh: '寒霜主厨',
+          hp: 800,
+          maxHp: 1500,
+          telegraphing: false,
+        },
+      },
+    } as unknown as ReadonlyGameSnapshot;
+
+    const reporter = new CrashReporter({ storage: null });
+    reporter.setSnapshotProvider(() => rlSnap);
+    reporter.addBreadcrumb('roguelite', 'wave 4-3 (boss) frost_pantry w=skewer_lance');
+    reporter.addBreadcrumb('roguelite', 'phase shop -> combat');
+    reporter.addBreadcrumb('roguelite', 'mods 1: mod_orbiting_spatulas@T4');
+    reporter.addBreadcrumb('roguelite', 'boss=寒霜主厨');
+
+    const longErr = new Error('Special effect hook failed');
+    longErr.stack = `Error: Special effect hook failed\n${'    at CombatSystem.tick (src/game/systems/CombatSystem.ts:1234:56)\n'.repeat(40)}`;
+
+    const report = reporter.captureError(longErr, 'engine_loop')!;
+    const url = buildGitHubIssueUrl(report, {
+      repo: 'lishiyi/chef-knight',
+      userNote: 'Crashed during boss phase',
+    });
+    const parsed = new URL(url);
+    expect(parsed.searchParams.get('title')).toMatch(/^\[Crash\]\[roguelite\]\[engine_loop\]/);
+
+    const body = parsed.searchParams.get('body') ?? '';
+    expect(body.length).toBeLessThanOrEqual(3_200);
+    expect(body).toContain('skewer_lance');
+    expect(body).toContain('mod_orbiting_spatulas@T4');
+    expect(body).toContain('spatula_flame_dot');
+    expect(body).toContain('[roguelite] wave 4-3 (boss) frost_pantry w=skewer_lance');
+    expect(body).toContain('[roguelite] boss=寒霜主厨');
+  });
+
+  it('attaches saveKind alongside saveBase64 in buildFinalCrashPayload and sendCrashReport', async () => {
+    const reporter = new CrashReporter({ storage: null });
+    const report = reporter.captureError(new Error('Roguelite shop crash'), 'react')!;
+
+    const withRogueliteSave = buildFinalCrashPayload(report, {
+      includeSave: true,
+      saveBase64: 'eyJyb2d1ZWxpdGUiOnRydWV9',
+      saveKind: 'roguelite',
+    });
+    expect(withRogueliteSave.saveBase64).toBe('eyJyb2d1ZWxpdGUiOnRydWV9');
+    expect(withRogueliteSave.saveKind).toBe('roguelite');
+
+    const withoutSave = buildFinalCrashPayload(report, {
+      includeSave: false,
+      saveBase64: 'eyJyb2d1ZWxpdGUiOnRydWV9',
+      saveKind: 'roguelite',
+    });
+    expect(withoutSave.saveBase64).toBeUndefined();
+    expect(withoutSave.saveKind).toBeUndefined();
+
+    const fetchMock = vi.fn(async () => new Response('ok', { status: 200 }));
+    const res = await sendCrashReport(report, {
+      webhookUrl: 'https://example.invalid/crash-hook',
+      includeSave: true,
+      saveBase64: 'eyJyb2d1ZWxpdGUiOnRydWV9',
+      saveKind: 'roguelite',
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+    expect(res).toEqual({ ok: true, status: 200 });
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const sentBody = JSON.parse(String(init.body));
+    expect(sentBody.saveBase64).toBe('eyJyb2d1ZWxpdGUiOnRydWV9');
+    expect(sentBody.saveKind).toBe('roguelite');
+  });
 });

@@ -5,6 +5,7 @@ import {
   buildFinalCrashPayload,
   buildGitHubIssueUrl,
   type CrashReportPayload,
+  type CrashSaveKind,
   type CrashSource,
   crashReporter,
   downloadCrashReportJson,
@@ -12,6 +13,7 @@ import {
   getConfiguredCrashWebhookUrl,
   sendCrashReport,
 } from '@/game/core/CrashReporter';
+import { ROGUELITE_STORAGE_KEY } from '@/game/roguelite/RogueliteSaveStore';
 
 export interface ErrorBoundaryProps {
   readonly children: ReactNode;
@@ -84,6 +86,38 @@ export function readCurrentSaveBase64(): string | null {
   } catch {
     return null;
   }
+}
+
+/** Reads the raw roguelite localStorage save blob and encodes it as Base64 without touching mainline save. */
+export function readRogueliteSaveBase64(): string | null {
+  try {
+    if (typeof window === 'undefined' || !('localStorage' in window)) {
+      return null;
+    }
+    const raw = window.localStorage.getItem(ROGUELITE_STORAGE_KEY);
+    if (!raw) {
+      return null;
+    }
+    return encodeUtf8ToBase64(raw);
+  } catch {
+    return null;
+  }
+}
+
+function resolveReportSaveAttachment(report: CrashReportPayload): {
+  readonly saveBase64: string | null;
+  readonly saveKind: CrashSaveKind;
+} {
+  if (report.gameState?.scene === 'roguelite') {
+    return {
+      saveBase64: readRogueliteSaveBase64(),
+      saveKind: 'roguelite',
+    };
+  }
+  return {
+    saveBase64: readCurrentSaveBase64(),
+    saveKind: 'mainline',
+  };
 }
 
 /**
@@ -162,10 +196,11 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     if (!report) {
       return null;
     }
-    const saveBase64 = includeSave ? readCurrentSaveBase64() : null;
+    const attachment = includeSave ? resolveReportSaveAttachment(report) : null;
     return buildFinalCrashPayload(report, {
       includeSave,
-      saveBase64,
+      saveBase64: attachment?.saveBase64 ?? null,
+      saveKind: attachment?.saveKind,
       userNote,
     });
   }
@@ -195,10 +230,11 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       return;
     }
     this.setState({ sendStatus: 'sending', sendMessage: '' });
-    const saveBase64 = includeSave ? readCurrentSaveBase64() : null;
+    const attachment = includeSave ? resolveReportSaveAttachment(report) : null;
     const result = await sendCrashReport(report, {
       includeSave,
-      saveBase64,
+      saveBase64: attachment?.saveBase64 ?? null,
+      saveKind: attachment?.saveKind,
       userNote,
     });
     const locale = resolveCrashLocale();
@@ -362,7 +398,14 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                   onChange={(e) => this.setState({ includeSave: e.target.checked })}
                   className="h-3.5 w-3.5 accent-[#b45309]"
                 />
-                <span>{t(locale, 'crash_include_save')}</span>
+                <span>
+                  {t(
+                    locale,
+                    report.gameState?.scene === 'roguelite'
+                      ? 'crash_include_roguelite_save'
+                      : 'crash_include_save',
+                  )}
+                </span>
               </label>
 
               <details className="text-[11px] text-[#6b4226]">

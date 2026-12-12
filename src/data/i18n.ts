@@ -204,6 +204,7 @@ export type TranslationKey =
   | 'crash_note_label'
   | 'crash_note_placeholder'
   | 'crash_include_save'
+  | 'crash_include_roguelite_save'
   | 'crash_details_summary'
   | 'crash_sending'
   | 'crash_sent_btn'
@@ -990,6 +991,7 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     crash_note_label: '崩溃前你在做什么？（选填，有助于快速复现）',
     crash_note_placeholder: '例如：刚打完第2层 Boss，点开烹饪弹窗时卡住',
     crash_include_save: '附带当前 Base64 存档（便于复现问题，默认不勾选）',
+    crash_include_roguelite_save: '附带当前肉鸽试炼 Base64 存档（便于复现问题，默认不勾选）',
     crash_details_summary: '查看诊断日志详情（状态快照 + 最近 {count} 条操作轨迹）',
     crash_sending: '⏳ 发送中...',
     crash_sent_btn: '✓ 已发送',
@@ -1794,6 +1796,8 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     crash_note_label: 'What were you doing before the crash? (optional, helps reproduce)',
     crash_note_placeholder: 'e.g. Just beat Layer 2 Boss, froze when opening Cookbook',
     crash_include_save: 'Attach current Base64 save (helps reproduce, unchecked by default)',
+    crash_include_roguelite_save:
+      'Attach current Hearth Trial Base64 save (helps reproduce, unchecked by default)',
     crash_details_summary:
       'View diagnostic log details (state snapshot + last {count} breadcrumbs)',
     crash_sending: '⏳ Sending...',
