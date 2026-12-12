@@ -21,10 +21,13 @@ import {
 } from '@/data/roguelite';
 
 export const ROGUELITE_SHOP_SLOT_COUNT = 4;
-export const ROGUELITE_BASE_REROLL_COST = 4;
-export const ROGUELITE_REROLL_COST_WAVE_STEP = 1;
-export const ROGUELITE_REROLL_COST_INCREMENT = 3;
-export const ROGUELITE_PRICE_WAVE_SCALING = 0.06;
+export const ROGUELITE_BASE_REROLL_COST = 6;
+export const ROGUELITE_REROLL_COST_WAVE_STEP = 1.5;
+export const ROGUELITE_REROLL_COST_INCREMENT = 5;
+export const ROGUELITE_REROLL_WAVE_INCREMENT_DIVISOR = 4;
+export const ROGUELITE_PRICE_WAVE_SCALING = 0.12;
+export const ROGUELITE_PRICE_LATE_WAVE_THRESHOLD = 10;
+export const ROGUELITE_PRICE_LATE_WAVE_ACCELERATION = 0.04;
 export const ROGUELITE_SELL_REFUND_RATIO = 0.5;
 export const ROGUELITE_LEFTOVER_BOUNTY_BASE_MULT = 1.0;
 export const ROGUELITE_LEFTOVER_BOUNTY_BOOST_MULT = 1.5;
@@ -52,12 +55,15 @@ export function computeRerollCost(
   }
   const wave = clampWave(waveNumber);
   const baseForWave =
-    ROGUELITE_BASE_REROLL_COST + Math.floor((wave - 1) / 2) * ROGUELITE_REROLL_COST_WAVE_STEP;
-  return baseForWave + safeRerolls * ROGUELITE_REROLL_COST_INCREMENT;
+    ROGUELITE_BASE_REROLL_COST + Math.floor((wave - 1) * ROGUELITE_REROLL_COST_WAVE_STEP);
+  const incrementForWave =
+    ROGUELITE_REROLL_COST_INCREMENT + Math.floor(wave / ROGUELITE_REROLL_WAVE_INCREMENT_DIVISOR);
+  return baseForWave + safeRerolls * incrementForWave;
 }
 
 /**
- * Computes final offer price scaled by wave number and discounted by `shopDiscountPct`.
+ * Computes final offer price scaled by wave number (with mild post-wave-10 inflation)
+ * and discounted by `shopDiscountPct`.
  */
 export function computeOfferPrice(
   basePrice: number,
@@ -65,7 +71,11 @@ export function computeOfferPrice(
   shopDiscountPct = 0,
 ): number {
   const wave = clampWave(waveNumber);
-  const waveMult = 1 + (wave - 1) * ROGUELITE_PRICE_WAVE_SCALING;
+  const waveMult =
+    1 +
+    (wave - 1) * ROGUELITE_PRICE_WAVE_SCALING +
+    Math.max(0, wave - ROGUELITE_PRICE_LATE_WAVE_THRESHOLD) *
+      ROGUELITE_PRICE_LATE_WAVE_ACCELERATION;
   const safeDiscount = Number.isFinite(shopDiscountPct)
     ? Math.max(-0.3, Math.min(0.5, shopDiscountPct))
     : 0;

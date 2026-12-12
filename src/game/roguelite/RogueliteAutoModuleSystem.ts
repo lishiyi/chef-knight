@@ -48,6 +48,7 @@ export interface RogueliteGoblinSummonEntity {
   actionTimerSec: number;
   animPhaseSec: number;
   patrolAngleRad: number;
+  splashCount?: number;
 }
 
 export interface RogueliteFriendlyProjectile {
@@ -926,9 +927,11 @@ export class RogueliteAutoModuleSystem {
             });
           }
 
-          // Gentle broth heal for the chef
-          const healAmt = summon.tier >= 4 ? 3 : summon.tier >= 2 ? 2 : 1;
-          onHealPlayer(healAmt);
+          // Remove frequent per-splash sustain: only Tier 4 triggers a rare 1 HP broth sip every 3rd splash
+          summon.splashCount = (summon.splashCount ?? 0) + 1;
+          if (summon.tier >= 4 && summon.splashCount % 3 === 0) {
+            onHealPlayer(1);
+          }
           changed = true;
         }
       }

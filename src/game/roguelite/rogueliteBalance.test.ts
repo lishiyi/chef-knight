@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BIOME_BOSS_BY_BIOME, BIOMES_BY_ID, DEFAULT_WEAPON_ID, ENEMIES_BY_ID } from '@/data';
+import { BIOME_BOSS_BY_BIOME, DEFAULT_WEAPON_ID, ENEMIES_BY_ID } from '@/data';
 import {
   DEFAULT_CHEF_ARCHETYPE_ID,
   getRogueliteAutoModuleDef,
@@ -23,7 +23,9 @@ import { SaveManager } from '@/game/core/SaveManager';
 import { createMemoryStorageWithStore } from '@/test/testHelpers';
 import { RogueliteSaveStore } from './RogueliteSaveStore';
 import {
+  computeRogueliteEnemyHp,
   computeRogueliteXpForNextLevel,
+  getRogueliteWaveSpawnLayer,
   ROGUELITE_EMPTY_SLOT_WEAPON_DAMAGE_BONUS,
 } from './RogueliteSessionController';
 import {
@@ -57,6 +59,7 @@ function assertAllComputedStatsFinite(stats: RogueliteComputedStats, contextLabe
     ['armorDamageReduction', stats.armorDamageReduction],
     ['damageTakenMult', stats.damageTakenMult],
     ['dodgePct', stats.dodgePct],
+    ['flatDamage', stats.flatDamage],
     ['damageMult', stats.damageMult],
     ['finalDamage', stats.finalDamage],
     ['attackSpeedMult', stats.attackSpeedMult],
@@ -87,14 +90,21 @@ function assertAllComputedStatsFinite(stats: RogueliteComputedStats, contextLabe
   expect(stats.damageTakenMult).toBeGreaterThan(0);
 }
 
-function estimateBuildDps(
+function estimateWeaponDps(
   stats: RogueliteComputedStats,
   equippedModules: readonly RogueliteEquippedModule[],
 ): number {
   const emptySlots = Math.max(0, ROGUELITE_MAX_MODULE_SLOTS - equippedModules.length);
   const emptyBonus = 1 + emptySlots * ROGUELITE_EMPTY_SLOT_WEAPON_DAMAGE_BONUS;
   const critEv = 1 + stats.critChancePct * (stats.critDamageMult - 1);
-  const weaponDps = stats.finalDamage * emptyBonus * stats.attackSpeed * critEv;
+  return stats.finalDamage * emptyBonus * stats.attackSpeed * critEv;
+}
+
+function estimateBuildDps(
+  stats: RogueliteComputedStats,
+  equippedModules: readonly RogueliteEquippedModule[],
+): number {
+  const weaponDps = estimateWeaponDps(stats, equippedModules);
 
   let moduleDps = 0;
   for (const mod of equippedModules) {
@@ -128,41 +138,46 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
     expect(totalDurationSec).toBeGreaterThanOrEqual(15 * 60);
     expect(totalDurationSec).toBeLessThanOrEqual(26 * 60);
 
+    let prevBossHp = 0;
     for (let i = 0; i < ROGUELITE_WAVES.length; i += 1) {
       const w = ROGUELITE_WAVES[i]!;
       expect(w.waveNumber).toBe(i + 1);
       expect(Number.isFinite(w.enemyHpMult)).toBe(true);
+      expect(Number.isFinite(w.normalEnemyBaseHp)).toBe(true);
       expect(Number.isFinite(w.enemyDamageMult)).toBe(true);
       expect(Number.isFinite(w.trapDensityMult)).toBe(true);
       expect(Number.isFinite(w.bulletDensityMult)).toBe(true);
       expect(w.enemyHpMult).toBeGreaterThan(0);
+      expect(w.normalEnemyBaseHp).toBeGreaterThan(0);
       expect(w.enemyDamageMult).toBeGreaterThan(0);
       expect(w.clearBountyGold).toBeGreaterThan(0);
       expect(w.durationSec).toBeGreaterThan(0);
 
       if (i > 0) {
         const prev = ROGUELITE_WAVES[i - 1]!;
-        const hpRatio = w.enemyHpMult / prev.enemyHpMult;
+        const hpRatio = w.normalEnemyBaseHp / prev.normalEnemyBaseHp;
         const dmgRatio = w.enemyDamageMult / prev.enemyDamageMult;
         expect(hpRatio, `Wave ${prev.waveNumber}->${w.waveNumber} HP cliff`).toBeLessThanOrEqual(
-          1.45,
+          1.35,
         );
-        expect(hpRatio, `Wave ${prev.waveNumber}->${w.waveNumber} HP drop`).toBeGreaterThanOrEqual(
-          0.95,
-        );
+        expect(hpRatio, `Wave ${prev.waveNumber}->${w.waveNumber} HP drop`).toBeGreaterThan(1.0);
         expect(dmgRatio, `Wave ${prev.waveNumber}->${w.waveNumber} DMG cliff`).toBeLessThanOrEqual(
-          1.3,
+          1.25,
         );
         expect(
           dmgRatio,
           `Wave ${prev.waveNumber}->${w.waveNumber} DMG drop`,
-        ).toBeGreaterThanOrEqual(0.95);
+        ).toBeGreaterThanOrEqual(1.0);
       }
 
       if (w.isBossWave) {
         expect(w.grantsHearthBlessing).toBe(true);
         expect(w.bossKillBonusGold).toBeGreaterThan(0);
+        expect(w.bossBaseHp).toBeGreaterThan(prevBossHp);
+        prevBossHp = w.bossBaseHp;
         expect(w.bossId).toBe(BIOME_BOSS_BY_BIOME.get(w.biomeId)?.id);
+      } else {
+        expect(w.bossBaseHp).toBe(0);
       }
     }
 
@@ -171,12 +186,13 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
     }
   });
 
-  it('simulates Waves 1–24 economy, shop spending, DPS & survivability with zero NaN/Infinity or balance cliffs', () => {
+  it('simulates Waves 1–24 economy, shop spending, TTK, Boss execution & survivability with zero NaN/Infinity or balance cliffs', () => {
     const seeds = [101, 202, 303, 404, 505, 606];
     const levelUpRotation: readonly RogueliteStatDelta[] = [
-      { damagePct: 0.1 },
+      { flatDamage: 4 },
+      { damagePct: 0.14 },
       { maxHp: 14 },
-      { attackSpeedPct: 0.09 },
+      { attackSpeedPct: 0.12 },
       { armor: 2 },
       { critChancePct: 0.06 },
       { hpRegenPerSec: 1.0 },
@@ -199,9 +215,14 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
 
       const dpsByWave: number[] = [];
       const ehpByWave: number[] = [];
+      const ttkByWave: number[] = [];
       const incomeByWave: number[] = [];
       const spentByWave: number[] = [];
       let totalPurchases = 0;
+      let bossesExecutable = 0;
+      let shopFullClearWaves = 0;
+      let goldAfterWave12Shop = 0;
+      let totalIncomeBeforeFinalWave = 0;
 
       for (const wave of ROGUELITE_WAVES) {
         const stats = computeRogueliteStats({
@@ -214,6 +235,7 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
         });
         assertAllComputedStatsFinite(stats, `seed=${seed} wave=${wave.waveNumber}`);
 
+        const weaponDps = estimateWeaponDps(stats, equippedModules);
         const dps = estimateBuildDps(stats, equippedModules);
         const ehp = estimateEffectiveHp(stats, wave.durationSec);
         expect(Number.isFinite(dps) && dps > 0).toBe(true);
@@ -221,20 +243,24 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
         dpsByWave.push(dps);
         ehpByWave.push(ehp);
 
-        // Estimate wave kills and coin/XP income from biome enemy pool
-        const biome = BIOMES_BY_ID.get(wave.biomeId)!;
-        const layer = biome.layers[Math.min(3, wave.floorIndex - 1)]!;
-        const avgEnemyBaseHp =
+        // Estimate wave average normal enemy HP using floor-shifted biome layer & entry weights
+        const layer = getRogueliteWaveSpawnLayer(wave)!;
+        const totalWeight = layer.spawnPool.reduce((sum, entry) => sum + entry.weight, 0);
+        const avgEnemyHp =
           layer.spawnPool.reduce((sum, entry) => {
             const eDef = ENEMIES_BY_ID.get(entry.enemyId);
-            return sum + (eDef?.maxHp ?? 30);
-          }, 0) / Math.max(1, layer.spawnPool.length);
-        const scaledEnemyHp = Math.max(10, avgEnemyBaseHp * wave.enemyHpMult);
+            const tier = eDef?.tierInBiome ?? 1;
+            return sum + computeRogueliteEnemyHp(wave, tier, false) * entry.weight;
+          }, 0) / Math.max(1, totalWeight);
+
+        const avgTtkSec = avgEnemyHp / Math.max(1, weaponDps);
+        ttkByWave.push(avgTtkSec);
+
         const spawnSupplyCap = Math.max(
           8,
           Math.floor(wave.durationSec / Math.max(0.35, 1.55 * wave.spawnIntervalMult * 0.72)),
         );
-        const killsFromDps = Math.floor((dps * wave.durationSec * 0.55) / scaledEnemyHp);
+        const killsFromDps = Math.floor((dps * wave.durationSec * 0.55) / avgEnemyHp);
         const estimatedKills = Math.max(
           4,
           Math.min(spawnSupplyCap, Math.max(6, Math.round(killsFromDps))),
@@ -250,11 +276,11 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
           waveIncome += Math.min(25 * tipJarStacks, Math.floor(gold * 0.1 * tipJarStacks));
         }
 
-        // Boss kill bonus when build DPS can execute boss within duration
+        // Boss kill bonus when build DPS can execute standalone bossBaseHp within duration
         if (wave.isBossWave) {
-          const boss = BIOME_BOSS_BY_BIOME.get(wave.biomeId);
-          const bossHp = (boss?.maxHp ?? 300) * wave.enemyHpMult * 0.72;
+          const bossHp = wave.bossBaseHp;
           if (dps * wave.durationSec * 0.5 >= bossHp) {
+            bossesExecutable += 1;
             waveIncome += wave.bossKillBonusGold;
             xp += 36 + wave.stageIndex * 6;
           }
@@ -262,6 +288,9 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
 
         gold += waveIncome;
         incomeByWave.push(waveIncome);
+        if (wave.waveNumber < ROGUELITE_TOTAL_WAVES) {
+          totalIncomeBeforeFinalWave += waveIncome;
+        }
         xp += estimatedKills * xpPerKill;
 
         // Apply level-ups gained during this wave
@@ -311,13 +340,13 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
           let spentThisShop = 0;
           let rerolls = 0;
           const hasFreeFirstReroll = postStats.activeSpecialEffects.includes('free_first_reroll');
+          let boughtAllInitialSlots = false;
 
-          for (let pass = 0; pass < 3; pass += 1) {
+          for (let pass = 0; pass < 4; pass += 1) {
             const affordable = offers
               .filter((o) => !o.purchased && o.price <= gold)
               .sort((a, b) => a.price - b.price);
 
-            let boughtAny = false;
             for (const offer of affordable) {
               const res = buyShopOffer({
                 offers,
@@ -338,12 +367,16 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
                 ownedItems = res.ownedItems;
                 equippedModules = res.equippedModules;
                 totalPurchases += 1;
-                boughtAny = true;
               }
             }
 
+            if (pass === 0 && offers.every((o) => o.purchased)) {
+              boughtAllInitialSlots = true;
+            }
+
             const rerollCost = computeRerollCost(wave.waveNumber, rerolls, hasFreeFirstReroll);
-            if (!boughtAny && rerolls < 2 && gold >= rerollCost + 20) {
+            const commonFloor = computeOfferPrice(24, wave.waveNumber, postStats.shopDiscountPct);
+            if (rerolls < 3 && gold >= rerollCost + commonFloor) {
               gold -= rerollCost;
               spentThisShop += rerollCost;
               rerolls += 1;
@@ -358,6 +391,12 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
             } else {
               break;
             }
+          }
+          if (boughtAllInitialSlots) {
+            shopFullClearWaves += 1;
+          }
+          if (wave.waveNumber === 12) {
+            goldAfterWave12Shop = gold;
           }
           spentByWave.push(spentThisShop);
         }
@@ -377,13 +416,44 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
         ).toBeGreaterThanOrEqual(0.65);
       }
 
-      // Late-game power scaling & healthy economy engagement
-      expect(dpsByWave[23]!).toBeGreaterThan(dpsByWave[0]! * 2.5);
+      // Normal enemy average TTK stays in juicy mowing range (0.4s ~ 2.4s)
+      const meanTtkSec = ttkByWave.reduce((s, v) => s + v, 0) / ttkByWave.length;
+      expect(
+        meanTtkSec,
+        `seed=${seed} mean normal enemy TTK (${meanTtkSec.toFixed(2)}s)`,
+      ).toBeGreaterThanOrEqual(0.4);
+      expect(
+        meanTtkSec,
+        `seed=${seed} mean normal enemy TTK (${meanTtkSec.toFixed(2)}s)`,
+      ).toBeLessThanOrEqual(2.4);
+      for (let i = 0; i < ttkByWave.length; i += 1) {
+        expect(
+          ttkByWave[i]!,
+          `seed=${seed} wave ${i + 1} TTK (${ttkByWave[i]!.toFixed(2)}s) should not feel spongy`,
+        ).toBeLessThanOrEqual(2.4);
+      }
+
+      // All 8 stage Bosses are executable within their timed wave duration
+      expect(bossesExecutable, `seed=${seed} executable bosses`).toBe(ROGUELITE_STAGE_COUNT);
+
+      // Late-game power scaling & healthy economy (meaningful choices, no runaway infinite gold overflow)
+      expect(dpsByWave[23]!).toBeGreaterThan(dpsByWave[0]! * 4);
       expect(ehpByWave[23]!).toBeGreaterThan(ehpByWave[0]! * 1.6);
-      expect(totalPurchases).toBeGreaterThanOrEqual(20);
+      expect(totalPurchases).toBeGreaterThanOrEqual(16);
       expect(incomeByWave[23]!).toBeGreaterThan(incomeByWave[0]! * 2);
       const totalSpent = spentByWave.reduce((s, v) => s + v, 0);
       expect(totalSpent).toBeGreaterThan(0);
+      // Shop economy sanity: player should not effortlessly buy out all 4 initial slots on every single wave
+      expect(
+        shopFullClearWaves,
+        `seed=${seed} full-clear shop waves (${shopFullClearWaves}/23) should leave meaningful purchase choices`,
+      ).toBeLessThanOrEqual(14);
+      // Mid-game gold remains tight (not overflowing) and cumulative shop spend absorbs > 60% of earnable gold
+      expect(goldAfterWave12Shop, `seed=${seed} gold after Wave 12 shop`).toBeLessThan(600);
+      expect(
+        totalSpent / Math.max(1, totalIncomeBeforeFinalWave),
+        `seed=${seed} cumulative shop spend ratio`,
+      ).toBeGreaterThanOrEqual(0.6);
     }
   });
 

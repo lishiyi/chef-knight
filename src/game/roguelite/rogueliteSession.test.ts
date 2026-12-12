@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FIXED_TIMESTEP_SEC } from '@/config/constants';
-import { ENEMIES } from '@/data';
+import { BASE_PLAYER_HIT_IFRAMES_SEC, FIXED_TIMESTEP_SEC } from '@/config/constants';
+import { ENEMIES, ENEMIES_BY_ID } from '@/data';
 import {
   getRogueliteWaveConfig,
   IRON_SPATULA_MODS,
@@ -13,11 +13,22 @@ import { GameEngine } from '@/game/core/GameEngine';
 import { SaveManager } from '@/game/core/SaveManager';
 import { ROGUELITE_STORAGE_KEY, RogueliteSaveStore } from '@/game/roguelite/RogueliteSaveStore';
 import {
+  computeRogueliteEnemyContactDamage,
+  computeRogueliteEnemyHp,
   computeRogueliteXpForNextLevel,
   ROGUELITE_BOSS_WAVE_MAX_HP_HEAL_RATIO,
   ROGUELITE_NORMAL_WAVE_MISSING_HP_HEAL_RATIO,
+  ROGUELITE_OVERHEAL_SHIELD_MAX_RATIO,
 } from '@/game/roguelite/RogueliteSessionController';
 import { ROGUELITE_BASE_STATS } from '@/game/roguelite/rogueliteStats';
+import {
+  ROGUELITE_DODGE_IFRAMES_SEC,
+  ROGUELITE_HAZARD_DAMAGE_BASE_MULT,
+  ROGUELITE_HAZARD_DAMAGE_MIN,
+  ROGUELITE_LIFESTEAL_COOLDOWN_SEC,
+  ROGUELITE_LIFESTEAL_SWING_CAP,
+  ROGUELITE_SHIELD_ABSORB_IFRAMES_SEC,
+} from '@/game/systems/CombatSystem';
 import {
   createMemoryStorage,
   createMemoryStorageWithStore,
@@ -41,8 +52,9 @@ function createIsolatedRogueliteEngine(opts?: {
     engine.grantDebugCurrency('gold', 777);
     engine.grantDebugCurrency('greenGems', 42);
     engine.grantDebugIngredient('mushroom', 19);
-    // Buy mainline HP skill to prove roguelite completely ignores mainline skill tree stats
-    engine.purchaseSkill('iron_apron');
+    // Buy real mainline combat + HP skills so mainline maxHp rises above ROGUELITE_BASE_STATS.maxHp (80)
+    engine.purchaseSkill('top_sharp_spatula');
+    engine.purchaseSkill('top_hearty_apron');
     engine.flushSnapshotForTest();
   }
 
@@ -632,5 +644,236 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     expect(uniqueIds.size).toBe(6);
 
     resumed.destroy();
+  });
+
+  it('enforces Brotato-style probabilistic 1 HP lifesteal (swing cap 2, 0.12s ICD, 0% burn DoT) and 20% maxHp overheal shield cap', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.01);
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+    const spawnSystem = (
+      engine as unknown as { spawnSystem: import('@/game/systems/SpawnSystem').SpawnSystem }
+    ).spawnSystem;
+    const layout = (
+      engine as unknown as { activeLayout: import('@/game/core/SceneLayout').SceneLayout }
+    ).activeLayout;
+
+    // Grant Vampiric Truffle Sauce (lifestealPct: 0.08 + overheal_shield; with rng=0.01 < 0.08 it always procs)
+    expect(ctrl.grantShopItemForTest('rl_item_vampiric_truffle_sauce')).toBe(true);
+    const maxHp = engine.getSnapshot().rogueliteHot.maxHp;
+
+    // Spawn 5 bulky enemies in front of the player
+    combat.enemies.length = 0;
+    const player = engine.getSnapshot().player;
+    for (let i = 0; i < 5; i += 1) {
+      spawnSystem.spawnSpecificEnemy({
+        enemyId: TEST_ENEMY_ID,
+        layout,
+        playerX: player.x,
+        playerY: player.y,
+        enemies: combat.enemies,
+        overridePos: { x: player.x + 28 + i * 2, y: player.y },
+        overrideMaxHp: 5000,
+        overrideContactDamage: 0,
+      });
+    }
+
+    // Drop player HP and perform ONE primary melee sweep hitting all 5 enemies -> heals AT MOST ROGUELITE_LIFESTEAL_SWING_CAP (2 HP)
+    combat.playerHealth.current = 40;
+    combat.playerCombat.cooldownRemainingSec = 0;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(combat.playerHealth.current).toBe(40 + ROGUELITE_LIFESTEAL_SWING_CAP);
+
+    // Immediately trigger another sweep within < 0.12s internal cooldown -> heals 0 HP!
+    combat.playerCombat.cooldownRemainingSec = 0;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(combat.playerHealth.current).toBe(40 + ROGUELITE_LIFESTEAL_SWING_CAP);
+
+    // Advance past 0.12s ICD (disable auto-attack during wait by holding cooldown, then swing)
+    combat.playerCombat.cooldownRemainingSec = ROGUELITE_LIFESTEAL_COOLDOWN_SEC + 0.05;
+    advanceTime(engine, ROGUELITE_LIFESTEAL_COOLDOWN_SEC + 0.04);
+    combat.playerCombat.cooldownRemainingSec = 0;
+    const hpBeforeNextSwing = combat.playerHealth.current;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(combat.playerHealth.current).toBe(hpBeforeNextSwing + ROGUELITE_LIFESTEAL_SWING_CAP);
+
+    // Burn DoT ticks must NEVER trigger lifesteal
+    combat.playerHealth.current = 30;
+    combat.playerCombat.cooldownRemainingSec = 10;
+    const burnTarget = combat.enemies[0]!;
+    burnTarget.burnTimerSec = 1.5;
+    burnTarget.burnDps = 30;
+    const hpBeforeBurn = combat.playerHealth.current;
+    const enemyHpBeforeBurn = burnTarget.hp;
+    advanceTime(engine, 0.35);
+    expect(burnTarget.hp).toBeLessThan(enemyHpBeforeBurn);
+    expect(combat.playerHealth.current).toBe(hpBeforeBurn);
+
+    // Overheal shield caps strictly at 20% maxHp (ROGUELITE_OVERHEAL_SHIELD_MAX_RATIO)
+    combat.playerHealth.current = maxHp;
+    const expectedShieldCap = Math.max(10, Math.round(maxHp * ROGUELITE_OVERHEAL_SHIELD_MAX_RATIO));
+    for (let s = 0; s < 15; s += 1) {
+      combat.playerCombat.cooldownRemainingSec = 10;
+      advanceTime(engine, ROGUELITE_LIFESTEAL_COOLDOWN_SEC + 0.03);
+      // Keep dummy enemies inside melee range after knockback
+      const curP = engine.getSnapshot().player;
+      for (let i = 0; i < combat.enemies.length; i += 1) {
+        combat.enemies[i]!.x = curP.x + 28 + i * 2;
+        combat.enemies[i]!.y = curP.y;
+      }
+      combat.playerCombat.cooldownRemainingSec = 0;
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    }
+    expect(ctrl.getShieldHp()).toBe(expectedShieldCap);
+
+    engine.destroy();
+  });
+
+  it('assigns non-zero enemy contact damage, standalone enemy/boss HP, wave-scaled hazard damage, tightened iframes, and floor tier spawning', () => {
+    mockMathRandomSeeded(707);
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+
+    // Wave 1 (1-1): all spawned enemies have non-zero contactDamage, standalone HP, and only tier 1/2 enemies
+    const wave1 = getRogueliteWaveConfig(1);
+    expect(combat.enemies.length).toBeGreaterThan(0);
+    for (const foe of combat.enemies) {
+      const def = ENEMIES_BY_ID.get(foe.defId)!;
+      expect(def.tierInBiome).toBeLessThanOrEqual(2);
+      expect(foe.contactDamage).toBeGreaterThan(0);
+      expect(foe.contactDamage).toBe(
+        computeRogueliteEnemyContactDamage(
+          wave1,
+          def.tierInBiome,
+          Boolean(foe.isElite),
+          def.contactDamage,
+        ),
+      );
+      expect(foe.maxHp).toBe(computeRogueliteEnemyHp(wave1, def.tierInBiome, Boolean(foe.isElite)));
+    }
+
+    // Wave 2 (1-2): spawning a batch includes all 3 tiers (low + mid + high)
+    ctrl.setWaveForTest(2);
+    const spawnBatch = (
+      ctrl as unknown as {
+        spawnWaveBatch: (w: ReturnType<typeof getRogueliteWaveConfig>, n: number) => void;
+      }
+    ).spawnWaveBatch.bind(ctrl);
+    spawnBatch(getRogueliteWaveConfig(2), 30);
+    const wave2Tiers = new Set(combat.enemies.map((e) => ENEMIES_BY_ID.get(e.defId)?.tierInBiome));
+    expect(wave2Tiers).toEqual(new Set([1, 2, 3]));
+
+    // Wave 3 (1-3 Boss): Boss uses standalone bossBaseHp and non-zero contactDamage
+    ctrl.setWaveForTest(3);
+    const wave3 = getRogueliteWaveConfig(3);
+    const boss = combat.enemies.find((e) => e.isBoss)!;
+    expect(boss).toBeDefined();
+    expect(boss.maxHp).toBe(wave3.bossBaseHp);
+    expect(boss.contactDamage).toBeGreaterThan(0);
+
+    // Wave-scaled projectile/trap hazard damage & tightened 0.42s hit iframes
+    const wave12 = getRogueliteWaveConfig(12);
+    ctrl.setWaveForTest(1);
+    const p1 = engine.getSnapshot().player;
+    combat.playerHealth.invulnerableTimerSec = 0;
+    combat.playerHealth.current = 80;
+    combat.enemyProjectiles.push({
+      id: 'w1_proj',
+      x: p1.x,
+      y: p1.y,
+      vx: 0,
+      vy: 0,
+      radius: 10,
+      damage: 20,
+      color: '#ef4444',
+      remainingSec: 2,
+    });
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    const expectedW1ProjDmg = Math.max(
+      ROGUELITE_HAZARD_DAMAGE_MIN,
+      Math.round(20 * ROGUELITE_HAZARD_DAMAGE_BASE_MULT * wave1.enemyDamageMult),
+    );
+    expect(80 - combat.playerHealth.current).toBe(expectedW1ProjDmg);
+    // Hit iframes = max(0.4, 0.7 * 0.6) = 0.42s
+    expect(combat.playerHealth.invulnerableTimerSec).toBeCloseTo(
+      Math.max(0.4, BASE_PLAYER_HIT_IFRAMES_SEC * 0.6),
+      2,
+    );
+
+    // Wave 12 projectile deals higher wave-scaled damage than Wave 1
+    // Advance briefly so hit-stop from the Wave 1 hit expires before next step
+    advanceTime(engine, 0.08);
+    ctrl.setWaveForTest(12);
+    const p12 = engine.getSnapshot().player;
+    combat.playerHealth.invulnerableTimerSec = 0;
+    combat.playerHealth.current = 80;
+    combat.enemyProjectiles.push({
+      id: 'w12_proj',
+      x: p12.x,
+      y: p12.y,
+      vx: 0,
+      vy: 0,
+      radius: 10,
+      damage: 20,
+      color: '#ef4444',
+      remainingSec: 2,
+    });
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    const expectedW12ProjDmg = Math.max(
+      ROGUELITE_HAZARD_DAMAGE_MIN,
+      Math.round(20 * ROGUELITE_HAZARD_DAMAGE_BASE_MULT * wave12.enemyDamageMult),
+    );
+    expect(80 - combat.playerHealth.current).toBe(expectedW12ProjDmg);
+    expect(expectedW12ProjDmg).toBeGreaterThan(expectedW1ProjDmg);
+
+    // Dodge iframes tightened to 0.22s and shield absorb iframes tightened to 0.30s
+    advanceTime(engine, 0.08);
+    vi.spyOn(Math, 'random').mockReturnValue(0.01);
+    expect(ctrl.grantShopItemForTest('rl_item_greased_kitchen_clogs')).toBe(true);
+    combat.playerHealth.invulnerableTimerSec = 0;
+    combat.enemyProjectiles.push({
+      id: 'dodge_proj',
+      x: p12.x,
+      y: p12.y,
+      vx: 0,
+      vy: 0,
+      radius: 10,
+      damage: 20,
+      color: '#ef4444',
+      remainingSec: 2,
+    });
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(combat.playerHealth.invulnerableTimerSec).toBeCloseTo(ROGUELITE_DODGE_IFRAMES_SEC, 2);
+
+    // Shield absorb iframes = 0.30s (force dodge miss with rng = 0.99)
+    advanceTime(engine, 0.08);
+    vi.spyOn(Math, 'random').mockReturnValue(0.99);
+    (ctrl as unknown as { shieldHp: number }).shieldHp = 50;
+    combat.playerHealth.invulnerableTimerSec = 0;
+    combat.enemyProjectiles.push({
+      id: 'shield_proj',
+      x: p12.x,
+      y: p12.y,
+      vx: 0,
+      vy: 0,
+      radius: 10,
+      damage: 20,
+      color: '#ef4444',
+      remainingSec: 2,
+    });
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(combat.playerHealth.invulnerableTimerSec).toBeCloseTo(
+      ROGUELITE_SHIELD_ABSORB_IFRAMES_SEC,
+      2,
+    );
+
+    engine.destroy();
   });
 });

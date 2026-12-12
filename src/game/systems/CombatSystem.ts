@@ -90,6 +90,20 @@ export const PLAYER_HIT_STOP_SEC = 0.05;
 export const PLAYER_HIT_SHAKE_INTENSITY = 9;
 export const PLAYER_HIT_SHAKE_DURATION_SEC = 0.24;
 export const PLAYER_DAMAGE_VIGNETTE_SEC = 0.35;
+/** Roguelite Brotato-style lifesteal: max 1 HP procs per primary melee sweep. */
+export const ROGUELITE_LIFESTEAL_SWING_CAP = 2;
+/** Roguelite lifesteal internal cooldown in seconds after healing. */
+export const ROGUELITE_LIFESTEAL_COOLDOWN_SEC = 0.12;
+/** Roguelite off-hand auto-module lifesteal proc chance multiplier (20% of primary). */
+export const ROGUELITE_MODULE_LIFESTEAL_MULT = 0.2;
+/** Roguelite trap/projectile base damage scaling factor before wave enemyDamageMult. */
+export const ROGUELITE_HAZARD_DAMAGE_BASE_MULT = 0.65;
+/** Minimum scaled trap/projectile damage in Roguelite mode (before armor/halving). */
+export const ROGUELITE_HAZARD_DAMAGE_MIN = 10;
+/** Roguelite invulnerability duration after a successful dodge. */
+export const ROGUELITE_DODGE_IFRAMES_SEC = 0.22;
+/** Roguelite invulnerability duration after overheal shield absorbs an entire hit. */
+export const ROGUELITE_SHIELD_ABSORB_IFRAMES_SEC = 0.3;
 const LOOT_POP_SETTLE_SEC = 0.16;
 const PICKUP_SCATTER_DELAY_SEC = 0.36;
 const LOOT_MAGNET_SPEED = 410;
@@ -249,6 +263,8 @@ export interface RogueliteCombatContext {
   readonly dodgePct: number;
   readonly lifestealPct: number;
   readonly enemyBulletSpeedMult: number;
+  /** Wave enemy damage multiplier used to scale mainline-fixed trap & projectile hazards. */
+  readonly enemyDamageMult: number;
   readonly activeEffects: ReadonlySet<string>;
   readonly difficultyConfigOverride?: DungeonDifficultyConfig;
   readonly onCritHit?: (enemy: EnemyEntity, damage: number) => void;
@@ -364,6 +380,9 @@ export class CombatSystem implements IGameSystem {
 
   /** Optional Roguelite combat hook context (null in mainline mode — zero mainline overhead). */
   private rogueliteCtx: RogueliteCombatContext | null = null;
+  private rogueliteLifestealCooldownSec = 0;
+  private rogueliteSwingLifestealHeals = 0;
+  private rogueliteSweepCanLifesteal = true;
 
   init(eventBus: EventBus): void {
     this.eventBus = eventBus;
@@ -835,6 +854,9 @@ export class CombatSystem implements IGameSystem {
     this.descentPortal = null;
     this.playerTrapSlowTimerSec = 0;
     this.trapBurstState.trapBurstCooldownSec = 0;
+    this.rogueliteLifestealCooldownSec = 0;
+    this.rogueliteSwingLifestealHeals = 0;
+    this.rogueliteSweepCanLifesteal = true;
   }
 
   resetRun(): void {
@@ -1014,6 +1036,9 @@ export class CombatSystem implements IGameSystem {
         0,
         this.playerCombat.cooldownRemainingSec - dtSec * cdRate,
       );
+    }
+    if (this.rogueliteLifestealCooldownSec > 0) {
+      this.rogueliteLifestealCooldownSec = Math.max(0, this.rogueliteLifestealCooldownSec - dtSec);
     }
     if (this.playerHealth.invulnerableTimerSec > 0) {
       this.playerHealth.invulnerableTimerSec = Math.max(
@@ -1959,11 +1984,17 @@ export class CombatSystem implements IGameSystem {
     );
 
     if (rl) {
+      if (source === 'trap' || source === 'projectile') {
+        finalAmount = Math.max(
+          ROGUELITE_HAZARD_DAMAGE_MIN,
+          Math.round(finalAmount * ROGUELITE_HAZARD_DAMAGE_BASE_MULT * rl.enemyDamageMult),
+        );
+      }
       if (source === 'trap' && rl.activeEffects.has('trap_damage_halved')) {
         finalAmount = Math.max(1, Math.round(finalAmount * 0.5));
       }
       if (rl.dodgePct > 0 && Math.random() < rl.dodgePct) {
-        this.playerHealth.invulnerableTimerSec = Math.min(0.45, hitIframes);
+        this.playerHealth.invulnerableTimerSec = Math.min(ROGUELITE_DODGE_IFRAMES_SEC, hitIframes);
         this.playerHealth.damageInvulnerableTimerSec = 0;
         callbacks.onPlaySfx('shield_block', player.x);
         callbacks.onFloatingText(player.x, player.y - player.radius - 16, '💨 闪避！', '#38bdf8', {
@@ -1978,7 +2009,10 @@ export class CombatSystem implements IGameSystem {
       if (rl.onTryAbsorbShieldHp) {
         finalAmount = rl.onTryAbsorbShieldHp(finalAmount);
         if (finalAmount <= 0) {
-          this.playerHealth.invulnerableTimerSec = hitIframes;
+          this.playerHealth.invulnerableTimerSec = Math.min(
+            ROGUELITE_SHIELD_ABSORB_IFRAMES_SEC,
+            hitIframes,
+          );
           this.playerHealth.damageInvulnerableTimerSec = 0;
           callbacks.onPlaySfx('shield_block', player.x);
           callbacks.onShockwave?.({
@@ -2210,7 +2244,24 @@ export class CombatSystem implements IGameSystem {
     if (rl) {
       if (dealtDamage > 0 && !suppressChainSplash) {
         if (rl.lifestealPct > 0) {
-          rl.onLifestealHeal?.(dealtDamage * rl.lifestealPct);
+          const isPrimaryHit = damageCategory === 'basic' && !isSignature;
+          if (isPrimaryHit) {
+            if (
+              this.rogueliteSweepCanLifesteal &&
+              this.rogueliteSwingLifestealHeals < ROGUELITE_LIFESTEAL_SWING_CAP &&
+              rng() < rl.lifestealPct
+            ) {
+              this.rogueliteSwingLifestealHeals += 1;
+              rl.onLifestealHeal?.(1);
+            }
+          } else if (
+            damageCategory === 'signature' &&
+            this.rogueliteLifestealCooldownSec <= 0 &&
+            rng() < rl.lifestealPct * ROGUELITE_MODULE_LIFESTEAL_MULT
+          ) {
+            this.rogueliteLifestealCooldownSec = ROGUELITE_LIFESTEAL_COOLDOWN_SEC;
+            rl.onLifestealHeal?.(1);
+          }
         }
         if (finalCrit && rl.activeEffects.has('burn_on_crit')) {
           enemy.burnTimerSec = Math.max(enemy.burnTimerSec ?? 0, 3.0);
@@ -2676,6 +2727,8 @@ export class CombatSystem implements IGameSystem {
     const rl = this.rogueliteCtx;
     this.playerCombat.cooldownRemainingSec = this.playerCombat.attackCooldownSec;
     this.meleeSwingCount += 1;
+    this.rogueliteSwingLifestealHeals = 0;
+    this.rogueliteSweepCanLifesteal = this.rogueliteLifestealCooldownSec <= 0;
     const hasSpatulaClearBullets =
       rl !== null && weapon.id === 'iron_spatula' && rl.activeEffects.has('spatula_clear_bullets');
     const hasSpatulaFlameDot =
@@ -3322,6 +3375,10 @@ export class CombatSystem implements IGameSystem {
           });
         }
       }
+    }
+
+    if (this.rogueliteSwingLifestealHeals > 0) {
+      this.rogueliteLifestealCooldownSec = ROGUELITE_LIFESTEAL_COOLDOWN_SEC;
     }
 
     return openedBigChest;

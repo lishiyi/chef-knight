@@ -936,8 +936,21 @@ export class SpawnSystem implements IGameSystem {
     overridePos?: { readonly x: number; readonly y: number };
     hpMult?: number;
     damageMult?: number;
+    /** Optional exact max HP override (used by Roguelite standalone curve; mainline omits this). */
+    overrideMaxHp?: number;
+    /** Optional exact contact damage override (used by Roguelite; mainline omits this). */
+    overrideContactDamage?: number;
   }): EnemyEntity | null {
-    const { biomeId, layout, enemies, overridePos, hpMult = 1, damageMult = 1 } = options;
+    const {
+      biomeId,
+      layout,
+      enemies,
+      overridePos,
+      hpMult = 1,
+      damageMult = 1,
+      overrideMaxHp,
+      overrideContactDamage,
+    } = options;
     const bossDef = BIOME_BOSS_BY_BIOME.get(biomeId);
     if (!bossDef) {
       return null;
@@ -952,8 +965,17 @@ export class SpawnSystem implements IGameSystem {
     const cy = Math.max(minY, Math.min(maxY, overridePos?.y ?? layout.height * 0.52));
 
     const scaledMaxHp =
-      hpMult === 1 ? bossDef.maxHp : Math.max(20, Math.round(bossDef.maxHp * hpMult));
-    const scaledContactDmg = damageMult === 1 ? 0 : Math.max(0, Math.round(12 * damageMult));
+      overrideMaxHp !== undefined
+        ? Math.max(20, Math.round(overrideMaxHp))
+        : hpMult === 1
+          ? bossDef.maxHp
+          : Math.max(20, Math.round(bossDef.maxHp * hpMult));
+    const scaledContactDmg =
+      overrideContactDamage !== undefined
+        ? Math.max(0, Math.round(overrideContactDamage))
+        : damageMult === 1
+          ? 0
+          : Math.max(0, Math.round(12 * damageMult));
 
     this.entitySeq += 1;
     const boss: EnemyEntity = {
@@ -1126,6 +1148,10 @@ export class SpawnSystem implements IGameSystem {
     isElite?: boolean;
     hpMult?: number;
     damageMult?: number;
+    /** Optional exact max HP override (used by Roguelite standalone curve; mainline omits this). */
+    overrideMaxHp?: number;
+    /** Optional exact contact damage override (used by Roguelite; mainline omits this). */
+    overrideContactDamage?: number;
     rng?: () => number;
   }): EnemyEntity | null {
     const {
@@ -1138,6 +1164,8 @@ export class SpawnSystem implements IGameSystem {
       isElite = false,
       hpMult = 1,
       damageMult = 1,
+      overrideMaxHp,
+      overrideContactDamage,
       rng = Math.random,
     } = options;
 
@@ -1150,11 +1178,18 @@ export class SpawnSystem implements IGameSystem {
     const baseMaxHp = isElite
       ? Math.max(def.maxHp + 10, Math.round(def.maxHp * ELITE_ENEMY_CONFIG.hpMult))
       : def.maxHp;
-    const maxHp = hpMult === 1 ? baseMaxHp : Math.max(4, Math.round(baseMaxHp * hpMult));
+    const maxHp =
+      overrideMaxHp !== undefined
+        ? Math.max(1, Math.round(overrideMaxHp))
+        : hpMult === 1
+          ? baseMaxHp
+          : Math.max(4, Math.round(baseMaxHp * hpMult));
     const contactDamage =
-      damageMult === 1
-        ? def.contactDamage
-        : Math.max(0, Math.round(def.contactDamage * damageMult));
+      overrideContactDamage !== undefined
+        ? Math.max(0, Math.round(overrideContactDamage))
+        : damageMult === 1
+          ? def.contactDamage
+          : Math.max(0, Math.round(def.contactDamage * damageMult));
     const moveSpeed = isElite
       ? Math.round(def.moveSpeed * ELITE_ENEMY_CONFIG.speedMult)
       : def.moveSpeed;

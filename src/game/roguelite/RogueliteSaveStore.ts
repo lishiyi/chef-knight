@@ -117,6 +117,7 @@ function sanitizeStatDelta(raw: unknown): RogueliteStatDelta {
     'hpRegenPerSec',
     'armor',
     'dodgePct',
+    'flatDamage',
     'damagePct',
     'attackSpeedPct',
     'critChancePct',

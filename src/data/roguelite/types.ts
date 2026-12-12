@@ -49,6 +49,8 @@ export interface RogueliteStatDelta {
   readonly hpRegenPerSec?: number;
   readonly armor?: number;
   readonly dodgePct?: number;
+  /** Flat base damage added before percentage damage multiplier (dual-multiplier scaling). */
+  readonly flatDamage?: number;
   readonly damagePct?: number;
   readonly attackSpeedPct?: number;
   readonly critChancePct?: number;
@@ -84,6 +86,10 @@ export interface RogueliteWaveConfig {
   /** Countdown duration in seconds (30–55s normal, 75–90s boss). */
   readonly durationSec: number;
   readonly enemyHpMult: number;
+  /** Standalone Roguelite base HP for normal enemies (replaces mainline def.maxHp * enemyHpMult). */
+  readonly normalEnemyBaseHp: number;
+  /** Standalone Roguelite base HP for the stage Boss on floor 3 (0 on non-boss waves). */
+  readonly bossBaseHp: number;
   readonly enemyDamageMult: number;
   readonly trapDensityMult: number;
   readonly bulletDensityMult: number;

@@ -198,6 +198,12 @@ export function RogueliteShopModal({
       tone: toneFromDiff(stats.dodgePct - ROGUELITE_BASE_STATS.dodgePct),
     },
     {
+      key: 'flatDamage',
+      labelKey: 'rl_stat_flat_damage',
+      valueText: `${Math.round(ROGUELITE_BASE_STATS.baseDamage + stats.flatDamage)}`,
+      tone: toneFromDiff(stats.flatDamage),
+    },
+    {
       key: 'damage',
       labelKey: 'rl_stat_damage',
       valueText: `${Math.round(stats.damageMult * 100)}%`,

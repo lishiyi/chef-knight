@@ -744,6 +744,7 @@ export type TranslationKey =
   | 'rl_stat_hp_regen'
   | 'rl_stat_armor'
   | 'rl_stat_dodge'
+  | 'rl_stat_flat_damage'
   | 'rl_stat_damage'
   | 'rl_stat_attack_speed'
   | 'rl_stat_crit_chance'
@@ -1536,6 +1537,7 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_stat_hp_regen: '生命回复',
     rl_stat_armor: '护甲',
     rl_stat_dodge: '闪避率',
+    rl_stat_flat_damage: '基础伤害',
     rl_stat_damage: '全伤害',
     rl_stat_attack_speed: '攻击速度',
     rl_stat_crit_chance: '暴击率',
@@ -2390,6 +2392,7 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_stat_hp_regen: 'HP Regen',
     rl_stat_armor: 'Armor',
     rl_stat_dodge: 'Dodge',
+    rl_stat_flat_damage: 'Flat DMG',
     rl_stat_damage: 'Damage',
     rl_stat_attack_speed: 'Attack Spd',
     rl_stat_crit_chance: 'Crit Rate',

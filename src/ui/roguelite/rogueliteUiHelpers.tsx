@@ -14,7 +14,7 @@ import {
   type RogueliteStatDelta,
   type WeaponModSpecialEffectId,
 } from '@/data/roguelite';
-import type { RogueliteComputedStats } from '@/game/roguelite/rogueliteStats';
+import { ROGUELITE_BASE_STATS, type RogueliteComputedStats } from '@/game/roguelite/rogueliteStats';
 import {
   BossHornIcon,
   CasualLeafIcon,
@@ -95,6 +95,7 @@ const STAT_META: ReadonlyArray<{
   { key: 'hpRegenPerSec', labelKey: 'rl_stat_hp_regen', isPct: false, suffix: '/s' },
   { key: 'armor', labelKey: 'rl_stat_armor', isPct: false },
   { key: 'dodgePct', labelKey: 'rl_stat_dodge', isPct: true },
+  { key: 'flatDamage', labelKey: 'rl_stat_flat_damage', isPct: false },
   { key: 'damagePct', labelKey: 'rl_stat_damage', isPct: true },
   { key: 'attackSpeedPct', labelKey: 'rl_stat_attack_speed', isPct: true },
   { key: 'critChancePct', labelKey: 'rl_stat_crit_chance', isPct: true },
@@ -154,6 +155,8 @@ export function formatComputedStatForKey(
       return `${Math.round(stats.armor)}`;
     case 'dodgePct':
       return `${Math.round(stats.dodgePct * 100)}%`;
+    case 'flatDamage':
+      return `${Math.round(ROGUELITE_BASE_STATS.baseDamage + stats.flatDamage)}`;
     case 'damagePct':
       return `${Math.round(stats.damageMult * 100)}%`;
     case 'attackSpeedPct':
@@ -319,6 +322,7 @@ export function RogueliteStatDeltaIcon({
       />
     );
   }
+  if (delta.flatDamage) return <CrossedBladesIcon className={className} />;
   if (delta.damagePct) return <HearthFlameIcon className={className} />;
   if (delta.attackSpeedPct) return <LightningBoltIcon className={className} />;
   if (delta.critChancePct || delta.critDamagePct) return <FlameBladesIcon className={className} />;

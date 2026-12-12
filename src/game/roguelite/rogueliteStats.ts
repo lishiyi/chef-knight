@@ -19,11 +19,11 @@ import {
 } from '@/data/roguelite';
 
 export const ROGUELITE_BASE_STATS = {
-  maxHp: 100,
+  maxHp: 80,
   hpRegenPerSec: 0,
   armor: 0,
   dodgePct: 0,
-  baseDamage: 14,
+  baseDamage: 18,
   attackSpeed: 1.6,
   critChancePct: 0.05,
   critDamageMult: 1.5,
@@ -42,8 +42,8 @@ export const ROGUELITE_STAT_CAPS = {
   minMaxHp: 20,
   minHpRegenPerSec: 0,
   minDodgePct: 0,
-  /** Hard 60% dodge ceiling to prevent invulnerability exploits. */
-  maxDodgePct: 0.6,
+  /** Hard 50% dodge ceiling to prevent invulnerability exploits. */
+  maxDodgePct: 0.5,
   minCritChancePct: 0,
   maxCritChancePct: 0.85,
   minCritDamageMult: 1.25,
@@ -52,6 +52,7 @@ export const ROGUELITE_STAT_CAPS = {
   maxLifestealPct: 0.35,
   minSkillCooldownPct: -0.5,
   maxSkillCooldownPct: 0.6,
+  minBaseDamage: 4,
   minDamageMult: 0.35,
   minAttackSpeedMult: 0.4,
   maxAttackSpeedMult: 4.0,
@@ -67,9 +68,9 @@ export const ROGUELITE_STAT_CAPS = {
   minEnemyBulletSpeedMult: 0.45,
   maxEnemyBulletSpeedMult: 1.5,
   /** Armor hyperbolic curve constant K: reduction = armor / (armor + K). */
-  armorCurveK: 15,
+  armorCurveK: 25,
   minArmorReduction: -0.5,
-  maxArmorReduction: 0.75,
+  maxArmorReduction: 0.6,
 } as const;
 
 export interface RogueliteStatAggregationInput {
@@ -87,6 +88,7 @@ export interface RogueliteRawStatSums {
   readonly hpRegenPerSec: number;
   readonly armor: number;
   readonly dodgePct: number;
+  readonly flatDamage: number;
   readonly damagePct: number;
   readonly attackSpeedPct: number;
   readonly critChancePct: number;
@@ -111,6 +113,8 @@ export interface RogueliteComputedStats {
   /** Final incoming damage multiplier = 1 - armorDamageReduction. */
   readonly damageTakenMult: number;
   readonly dodgePct: number;
+  /** Accumulated flat base damage bonus applied before `damageMult`. */
+  readonly flatDamage: number;
   readonly damageMult: number;
   readonly finalDamage: number;
   readonly attackSpeedMult: number;
@@ -167,6 +171,7 @@ interface MutableStatSums {
   hpRegenPerSec: number;
   armor: number;
   dodgePct: number;
+  flatDamage: number;
   damagePct: number;
   attackSpeedPct: number;
   critChancePct: number;
@@ -188,6 +193,7 @@ function createZeroSums(): MutableStatSums {
     hpRegenPerSec: 0,
     armor: 0,
     dodgePct: 0,
+    flatDamage: 0,
     damagePct: 0,
     attackSpeedPct: 0,
     critChancePct: 0,
@@ -210,6 +216,7 @@ function applyDelta(sums: MutableStatSums, delta: RogueliteStatDelta | undefined
   sums.hpRegenPerSec += finiteOrZero(delta.hpRegenPerSec) * mult;
   sums.armor += finiteOrZero(delta.armor) * mult;
   sums.dodgePct += finiteOrZero(delta.dodgePct) * mult;
+  sums.flatDamage += finiteOrZero(delta.flatDamage) * mult;
   sums.damagePct += finiteOrZero(delta.damagePct) * mult;
   sums.attackSpeedPct += finiteOrZero(delta.attackSpeedPct) * mult;
   sums.critChancePct += finiteOrZero(delta.critChancePct) * mult;
@@ -320,8 +327,13 @@ export function computeRogueliteStats(
     ),
   );
 
+  const flatDamage = round4(sums.flatDamage);
+  const effectiveBaseDamage = Math.max(
+    ROGUELITE_STAT_CAPS.minBaseDamage,
+    ROGUELITE_BASE_STATS.baseDamage + flatDamage,
+  );
   const damageMult = round4(Math.max(ROGUELITE_STAT_CAPS.minDamageMult, 1 + sums.damagePct));
-  const finalDamage = round4(ROGUELITE_BASE_STATS.baseDamage * damageMult);
+  const finalDamage = round4(effectiveBaseDamage * damageMult);
 
   const attackSpeedMult = round4(
     clamp(
@@ -423,6 +435,7 @@ export function computeRogueliteStats(
     armorDamageReduction,
     damageTakenMult,
     dodgePct,
+    flatDamage,
     damageMult,
     finalDamage,
     attackSpeedMult,
@@ -448,6 +461,7 @@ export function computeRogueliteStats(
       hpRegenPerSec: round4(sums.hpRegenPerSec),
       armor: round4(sums.armor),
       dodgePct: round4(sums.dodgePct),
+      flatDamage,
       damagePct: round4(sums.damagePct),
       attackSpeedPct: round4(sums.attackSpeedPct),
       critChancePct: round4(sums.critChancePct),

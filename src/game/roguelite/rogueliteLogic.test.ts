@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SAVE_STORAGE_KEY } from '@/config/constants';
+import { ENEMIES_BY_ID } from '@/data';
 import { BIOME_BOSS_BY_BIOME } from '@/data/bosses';
 import { I18N_MESSAGES, t } from '@/data/i18n';
 import {
@@ -29,16 +30,20 @@ import {
   RogueliteSaveStore,
   type RogueliteStorageBackend,
 } from './RogueliteSaveStore';
+import { getRogueliteWaveSpawnLayer, pickWeightedSpawnEntry } from './RogueliteSessionController';
 import {
   autoMergeModules,
   buyShopOffer,
   computeLeftoverBountyPayout,
   computeModuleSellRefund,
+  computeOfferPrice,
   computeRerollCost,
   generateShopOffers,
   mergeTwoModules,
   ROGUELITE_BASE_REROLL_COST,
   ROGUELITE_LEFTOVER_BOUNTY_BOOST_MULT,
+  ROGUELITE_PRICE_LATE_WAVE_ACCELERATION,
+  ROGUELITE_PRICE_WAVE_SCALING,
   ROGUELITE_REROLL_COST_INCREMENT,
   ROGUELITE_SHOP_SLOT_COUNT,
   resolveEquippedModuleSlots,
@@ -208,16 +213,18 @@ describe('Roguelite stat aggregator (rogueliteStats.ts)', () => {
   });
 
   it('aggregates level-ups, items, module passives, weapon mods, and hearth blessings cleanly', () => {
+    const soupT2Regen =
+      ROGUELITE_AUTO_MODULES.find((m) => m.id === 'mod_soup_patrol_goblin')?.tiers[2].statDelta
+        ?.hpRegenPerSec ?? 0;
+    const skilletDef = ROGUELITE_SHOP_ITEMS.find((i) => i.id === 'rl_item_cast_iron_skillet')!;
     const stats = computeRogueliteStats({
       archetypeId: DEFAULT_CHEF_ARCHETYPE_ID,
-      levelUpStatDeltas: [{ maxHp: 15, damagePct: 0.1 }],
+      levelUpStatDeltas: [{ maxHp: 15, flatDamage: 4, damagePct: 0.1 }],
       ownedItems: {
-        rl_item_cast_iron_skillet: 2, // 2 * (+16% dmg, -4% moveSpeed)
+        rl_item_cast_iron_skillet: 2, // 2 * (+flatDamage, +16% dmg, -4% moveSpeed)
         rl_item_parry_wok_lid: 5, // maxStacks = 1 -> clamped to 1
       },
-      equippedModules: [
-        { instanceId: 'm1', moduleId: 'mod_soup_patrol_goblin', tier: 2 }, // +0.8 regen, +4% summon
-      ],
+      equippedModules: [{ instanceId: 'm1', moduleId: 'mod_soup_patrol_goblin', tier: 2 }],
       weaponModIds: ['wmod_spatula_flame_stirfry'], // +18% dmg, +10% atkSpeed
       hearthBlessings: [
         {
@@ -228,10 +235,16 @@ describe('Roguelite stat aggregator (rogueliteStats.ts)', () => {
       ],
     });
 
-    // Damage: 1 + 0.10 + 0.32 + 0.18 + 0.20 = 1.80
+    // Dual-multiplier check: finalDamage = (baseDamage + flatDamage) * damageMult
+    const expectedFlat = 4 + (skilletDef.statDelta.flatDamage ?? 0) * 2;
+    expect(stats.flatDamage).toBeCloseTo(expectedFlat, 4);
     expect(stats.damageMult).toBeCloseTo(1.8, 4);
+    expect(stats.finalDamage).toBeCloseTo(
+      (ROGUELITE_BASE_STATS.baseDamage + expectedFlat) * 1.8,
+      4,
+    );
     expect(stats.maxHp).toBe(ROGUELITE_BASE_STATS.maxHp + 15);
-    expect(stats.hpRegenPerSec).toBeCloseTo(0.8, 4);
+    expect(stats.hpRegenPerSec).toBeCloseTo(soupT2Regen, 4);
     // Armor: parry_wok_lid clamped to 1 stack => +4
     expect(stats.armor).toBe(4);
     expect(stats.activeSpecialEffects).toEqual([
@@ -240,7 +253,13 @@ describe('Roguelite stat aggregator (rogueliteStats.ts)', () => {
     ]);
   });
 
-  it('enforces hard caps (60% dodge, crit, lifesteal, CDR, bullet slow floor, min HP) and armor curve', () => {
+  it('enforces hard caps (50% dodge, 60% armor reduction, crit, lifesteal, CDR, bullet slow floor, min HP/baseDamage) and armor curve', () => {
+    expect(ROGUELITE_BASE_STATS.maxHp).toBe(80);
+    expect(ROGUELITE_BASE_STATS.baseDamage).toBe(18);
+    expect(ROGUELITE_STAT_CAPS.maxDodgePct).toBe(0.5);
+    expect(ROGUELITE_STAT_CAPS.armorCurveK).toBe(25);
+    expect(ROGUELITE_STAT_CAPS.maxArmorReduction).toBe(0.6);
+
     const maxed = computeRogueliteStats({
       levelUpStatDeltas: [
         {
@@ -265,19 +284,25 @@ describe('Roguelite stat aggregator (rogueliteStats.ts)', () => {
     expect(maxed.enemyBulletSpeedMult).toBe(ROGUELITE_STAT_CAPS.minEnemyBulletSpeedMult);
     expect(maxed.armorDamageReduction).toBe(ROGUELITE_STAT_CAPS.maxArmorReduction);
 
-    // Armor curve diminishing returns check
-    const r15 = computeArmorDamageReduction(ROGUELITE_STAT_CAPS.armorCurveK);
-    expect(r15).toBeCloseTo(0.5, 4);
-    const rNeg15 = computeArmorDamageReduction(-ROGUELITE_STAT_CAPS.armorCurveK);
-    expect(rNeg15).toBeCloseTo(-0.5, 4);
+    // Armor curve diminishing returns check (K=25 => 25/(25+25) = 0.5)
+    const rK = computeArmorDamageReduction(ROGUELITE_STAT_CAPS.armorCurveK);
+    expect(rK).toBeCloseTo(0.5, 4);
+    const rNegK = computeArmorDamageReduction(-ROGUELITE_STAT_CAPS.armorCurveK);
+    expect(rNegK).toBeCloseTo(-0.5, 4);
 
-    // Negative stat floors
+    // Negative stat floors (including minBaseDamage)
     const fragile = computeRogueliteStats({
-      levelUpStatDeltas: [{ maxHp: -500, hpRegenPerSec: -20, damagePct: -2.0, dodgePct: -0.5 }],
+      levelUpStatDeltas: [
+        { maxHp: -500, hpRegenPerSec: -20, flatDamage: -999, damagePct: -2.0, dodgePct: -0.5 },
+      ],
     });
     expect(fragile.maxHp).toBe(ROGUELITE_STAT_CAPS.minMaxHp);
     expect(fragile.hpRegenPerSec).toBe(ROGUELITE_STAT_CAPS.minHpRegenPerSec);
     expect(fragile.damageMult).toBe(ROGUELITE_STAT_CAPS.minDamageMult);
+    expect(fragile.finalDamage).toBeCloseTo(
+      ROGUELITE_STAT_CAPS.minBaseDamage * ROGUELITE_STAT_CAPS.minDamageMult,
+      4,
+    );
     expect(fragile.dodgePct).toBe(ROGUELITE_STAT_CAPS.minDodgePct);
   });
 
@@ -295,9 +320,9 @@ describe('Roguelite stat aggregator (rogueliteStats.ts)', () => {
       xp: 0,
       gold: 50,
       leftoverBountyPool: 0,
-      currentHp: 100,
+      currentHp: 80,
       rerollCountThisShop: 0,
-      levelUpStatDeltas: [{ luck: 10 }],
+      levelUpStatDeltas: [{ luck: 10, flatDamage: 6 }],
       ownedItems: { rl_item_wholesale_voucher: 1 },
       equippedModules: [],
       weaponModIds: [],
@@ -310,11 +335,69 @@ describe('Roguelite stat aggregator (rogueliteStats.ts)', () => {
 
     const stats = computeRogueliteStatsFromRun(run);
     expect(stats.luck).toBe(16);
+    expect(stats.flatDamage).toBe(6);
+    expect(stats.finalDamage).toBe(ROGUELITE_BASE_STATS.baseDamage + 6);
     expect(stats.shopDiscountPct).toBeCloseTo(0.08, 4);
   });
 });
 
 describe('Roguelite shop, 2-into-1 merging & leftover bounty pool', () => {
+  it('enforces exponential rarity pricing tiers and 2-into-1 merge value advantage', () => {
+    const itemPriceBands = {
+      common: [22, 28],
+      uncommon: [48, 60],
+      rare: [95, 120],
+      epic: [185, 230],
+    } as const;
+    for (const item of ROGUELITE_SHOP_ITEMS) {
+      const [minP, maxP] = itemPriceBands[item.rarity];
+      expect(item.basePrice, `${item.id} (${item.rarity}) basePrice`).toBeGreaterThanOrEqual(minP);
+      expect(item.basePrice, `${item.id} (${item.rarity}) basePrice`).toBeLessThanOrEqual(maxP);
+    }
+
+    const modulePriceBands = {
+      1: [24, 28],
+      2: [55, 64],
+      3: [125, 145],
+      4: [270, 310],
+    } as const;
+    for (const mod of ROGUELITE_AUTO_MODULES) {
+      for (const tier of [1, 2, 3, 4] as const) {
+        const [minP, maxP] = modulePriceBands[tier];
+        const price = mod.tiers[tier].basePrice;
+        expect(price, `${mod.id} T${tier} basePrice`).toBeGreaterThanOrEqual(minP);
+        expect(price, `${mod.id} T${tier} basePrice`).toBeLessThanOrEqual(maxP);
+      }
+      // Direct purchase of T(n+1) is strictly more expensive than merging 2x T(n)
+      for (const tier of [1, 2, 3] as const) {
+        const curPrice = mod.tiers[tier].basePrice;
+        const nextPrice = mod.tiers[(tier + 1) as 2 | 3 | 4].basePrice;
+        expect(nextPrice, `${mod.id} T${tier + 1} > 2*T${tier}`).toBeGreaterThan(curPrice * 2);
+      }
+    }
+  });
+
+  it('applies 0.12/wave inflation plus mild post-wave-10 acceleration to offer prices', () => {
+    const base = 100;
+    const p1 = computeOfferPrice(base, 1, 0);
+    const p10 = computeOfferPrice(base, 10, 0);
+    const p15 = computeOfferPrice(base, 15, 0);
+    const p24 = computeOfferPrice(base, 24, 0);
+
+    expect(p1).toBe(100);
+    // Wave 10: 1 + 9 * 0.12 = 2.08
+    expect(p10).toBe(Math.round(base * (1 + 9 * ROGUELITE_PRICE_WAVE_SCALING)));
+    // Wave 15: 1 + 14 * 0.12 + 5 * 0.04 = 2.88
+    expect(p15).toBe(
+      Math.round(
+        base * (1 + 14 * ROGUELITE_PRICE_WAVE_SCALING + 5 * ROGUELITE_PRICE_LATE_WAVE_ACCELERATION),
+      ),
+    );
+    expect(p24).toBeGreaterThan(p15);
+    // Acceleration: slope after wave 10 exceeds slope before wave 10
+    expect((p24 - p10) / 14).toBeGreaterThan((p10 - p1) / 9);
+  });
+
   it('generates 4 shop offers and preserves locked slots on reroll', () => {
     const rng = createSeededRng(12345);
     const initial = generateShopOffers({
@@ -348,7 +431,7 @@ describe('Roguelite shop, 2-into-1 merging & leftover bounty pool', () => {
     expect(rerolled[1]).toEqual(locked[1]);
   });
 
-  it('scales reroll costs incrementally and respects free_first_reroll', () => {
+  it('scales reroll costs incrementally with wave and reroll count and respects free_first_reroll', () => {
     expect(computeRerollCost(1, 0, false)).toBe(ROGUELITE_BASE_REROLL_COST);
     expect(computeRerollCost(1, 1, false)).toBe(
       ROGUELITE_BASE_REROLL_COST + ROGUELITE_REROLL_COST_INCREMENT,
@@ -357,7 +440,11 @@ describe('Roguelite shop, 2-into-1 merging & leftover bounty pool', () => {
     expect(computeRerollCost(1, 1, true)).toBe(
       ROGUELITE_BASE_REROLL_COST + ROGUELITE_REROLL_COST_INCREMENT,
     );
-    expect(computeRerollCost(10, 0, false)).toBeGreaterThan(computeRerollCost(1, 0, false));
+    // Later waves have both higher starting cost and steeper per-reroll step
+    const w1Step = computeRerollCost(1, 1, false) - computeRerollCost(1, 0, false);
+    const w12Step = computeRerollCost(12, 1, false) - computeRerollCost(12, 0, false);
+    expect(computeRerollCost(12, 0, false)).toBeGreaterThan(computeRerollCost(1, 0, false));
+    expect(w12Step).toBeGreaterThan(w1Step);
   });
 
   it('supports manual and automatic cascading 2-into-1 module merging up to Tier 4', () => {
@@ -752,5 +839,86 @@ describe('RogueliteSaveStore isolation & fault tolerance', () => {
     expect(loaded!.equippedModules[0]!.slotIndex).toBe(1);
     expect(loaded!.equippedModules[1]!.slotIndex).toBe(4);
     expect(loaded!.equippedModules[2]!.slotIndex).toBeUndefined();
+  });
+
+  it('persists and sanitizes flatDamage inside levelUpStatDeltas and hearthBlessings', () => {
+    const { backend } = createMemoryStorage();
+    const rlStore = new RogueliteSaveStore(ROGUELITE_STORAGE_KEY, backend);
+    const run: RogueliteRunState = {
+      runId: 'run_flat_dmg',
+      version: ROGUELITE_SAVE_SCHEMA_VERSION,
+      startedAtIso: '2026-01-01T00:00:00.000Z',
+      updatedAtIso: '2026-01-01T00:01:00.000Z',
+      archetypeId: DEFAULT_CHEF_ARCHETYPE_ID,
+      weaponId: DEFAULT_WEAPON_ID,
+      currentWave: 4,
+      phase: 'shop',
+      level: 3,
+      xp: 0,
+      gold: 40,
+      leftoverBountyPool: 0,
+      currentHp: 75,
+      rerollCountThisShop: 0,
+      levelUpStatDeltas: [{ flatDamage: 6, damagePct: 0.14 }],
+      ownedItems: {},
+      equippedModules: [],
+      weaponModIds: [],
+      hearthBlessings: [
+        {
+          blessingId: 'blessing_fierce_flame',
+          rarity: 'uncommon',
+          statDelta: { flatDamage: 4, damagePct: 0.2 },
+        },
+      ],
+      shopOffers: [],
+      totalKills: 25,
+      bossesSlain: 1,
+      score: 400,
+    };
+
+    expect(rlStore.saveActiveRun(run)).toBe(true);
+    const loaded = rlStore.loadActiveRun();
+    expect(loaded?.levelUpStatDeltas[0]?.flatDamage).toBe(6);
+    expect(loaded?.hearthBlessings[0]?.statDelta.flatDamage).toBe(4);
+  });
+});
+
+describe('Roguelite biome floor spawn tier distribution & weighted selection', () => {
+  it('maps floor 1 to tiers 1+2, floor 2 to all 3 tiers, and floor 3 to all 3 tiers with higher mid/high weights across all 8 biomes', () => {
+    for (let stage = 1; stage <= ROGUELITE_STAGE_COUNT; stage += 1) {
+      const f1Wave = ROGUELITE_WAVES.find((w) => w.stageIndex === stage && w.floorIndex === 1)!;
+      const f2Wave = ROGUELITE_WAVES.find((w) => w.stageIndex === stage && w.floorIndex === 2)!;
+      const f3Wave = ROGUELITE_WAVES.find((w) => w.stageIndex === stage && w.floorIndex === 3)!;
+
+      const l1 = getRogueliteWaveSpawnLayer(f1Wave)!;
+      const l2 = getRogueliteWaveSpawnLayer(f2Wave)!;
+      const l3 = getRogueliteWaveSpawnLayer(f3Wave)!;
+
+      const tiersOf = (pool: readonly { enemyId: string }[]) =>
+        new Set(pool.map((e) => ENEMIES_BY_ID.get(e.enemyId)?.tierInBiome));
+
+      // Floor 1 -> tier 1 + tier 2 (no tier 3 yet)
+      expect(tiersOf(l1.spawnPool)).toEqual(new Set([1, 2]));
+      // Floor 2 -> all 3 tiers (low + mid + high)
+      expect(tiersOf(l2.spawnPool)).toEqual(new Set([1, 2, 3]));
+      // Floor 3 -> all 3 tiers with higher high-tier weight than floor 2
+      expect(tiersOf(l3.spawnPool)).toEqual(new Set([1, 2, 3]));
+      const tier3WeightL2 =
+        l2.spawnPool.find((e) => ENEMIES_BY_ID.get(e.enemyId)?.tierInBiome === 3)?.weight ?? 0;
+      const tier3WeightL3 =
+        l3.spawnPool.find((e) => ENEMIES_BY_ID.get(e.enemyId)?.tierInBiome === 3)?.weight ?? 0;
+      expect(tier3WeightL3).toBeGreaterThanOrEqual(tier3WeightL2);
+    }
+  });
+
+  it('draws from spawnPool proportionally to entry.weight via pickWeightedSpawnEntry', () => {
+    const pool = [
+      { enemyId: 'mushroom', weight: 10 },
+      { enemyId: 'tomato', weight: 30 },
+      { enemyId: 'spider_eggs', weight: 60 },
+    ];
+    expect(pickWeightedSpawnEntry(pool, () => 0.05)?.enemyId).toBe('mushroom');
+    expect(pickWeightedSpawnEntry(pool, () => 0.25)?.enemyId).toBe('tomato');
+    expect(pickWeightedSpawnEntry(pool, () => 0.75)?.enemyId).toBe('spider_eggs');
   });
 });

@@ -23,6 +23,8 @@ import {
   ENEMIES_BY_ID,
   getWeaponDef,
   INGREDIENTS,
+  type LayerDef,
+  type LayerSpawnEntry,
   NEUTRAL_BLESSING_MODIFIERS,
   WEAPONS_BY_ID,
   type WeaponId,
@@ -84,6 +86,84 @@ import {
 export const ROGUELITE_EMPTY_SLOT_WEAPON_DAMAGE_BONUS = 0.04;
 export const ROGUELITE_NORMAL_WAVE_MISSING_HP_HEAL_RATIO = 0.15;
 export const ROGUELITE_BOSS_WAVE_MAX_HP_HEAL_RATIO = 0.3;
+export const ROGUELITE_OVERHEAL_SHIELD_MAX_RATIO = 0.2;
+export const ROGUELITE_TIER_HP_WEIGHT: Readonly<Record<1 | 2 | 3, number>> = {
+  1: 0.85,
+  2: 1.1,
+  3: 1.4,
+};
+export const ROGUELITE_ELITE_HP_MULT = 2.8;
+export const ROGUELITE_TIER_CONTACT_DAMAGE: Readonly<Record<1 | 2 | 3, number>> = {
+  1: 6,
+  2: 8,
+  3: 10,
+};
+export const ROGUELITE_ELITE_CONTACT_DAMAGE = 14;
+export const ROGUELITE_BOSS_BASE_CONTACT_DAMAGE = 12;
+
+/** Computes standalone Roguelite enemy HP decoupled from mainline def.maxHp. */
+export function computeRogueliteEnemyHp(
+  wave: RogueliteWaveConfig,
+  tierInBiome: 1 | 2 | 3,
+  isElite: boolean,
+): number {
+  const tierWeight = ROGUELITE_TIER_HP_WEIGHT[tierInBiome] ?? 1.0;
+  return Math.max(
+    4,
+    Math.round(wave.normalEnemyBaseHp * tierWeight * (isElite ? ROGUELITE_ELITE_HP_MULT : 1)),
+  );
+}
+
+/** Computes Roguelite enemy contact damage, granting tier-scaled base damage to peaceful mainline mobs. */
+export function computeRogueliteEnemyContactDamage(
+  wave: RogueliteWaveConfig,
+  tierInBiome: 1 | 2 | 3,
+  isElite: boolean,
+  mainlineContactDamage: number,
+): number {
+  const baseDmg =
+    mainlineContactDamage > 0
+      ? mainlineContactDamage
+      : isElite
+        ? ROGUELITE_ELITE_CONTACT_DAMAGE
+        : (ROGUELITE_TIER_CONTACT_DAMAGE[tierInBiome] ?? 6);
+  return Math.max(1, Math.round(baseDmg * wave.enemyDamageMult));
+}
+
+/**
+ * Resolves the biome layer pool for a Roguelite wave:
+ * - Floor 1 -> layers[1] (tier 1 + tier 2)
+ * - Floor 2 -> layers[2] (tier 1 + tier 2 + tier 3)
+ * - Floor 3 -> layers[3] (all 3 tiers, higher mid/high weights)
+ */
+export function getRogueliteWaveSpawnLayer(wave: RogueliteWaveConfig): LayerDef | undefined {
+  const biome = BIOMES_BY_ID.get(wave.biomeId);
+  if (!biome) return undefined;
+  return biome.layers[Math.min(biome.layers.length - 1, wave.floorIndex)];
+}
+
+/** Weighted random draw from a layer spawn pool using `entry.weight`. */
+export function pickWeightedSpawnEntry(
+  pool: readonly LayerSpawnEntry[],
+  rng: () => number = Math.random,
+): LayerSpawnEntry | undefined {
+  if (pool.length === 0) return undefined;
+  let totalWeight = 0;
+  for (const entry of pool) {
+    totalWeight += Math.max(0, entry.weight);
+  }
+  if (totalWeight <= 0) {
+    return pool[0];
+  }
+  let roll = Math.max(0, Math.min(0.999999, rng())) * totalWeight;
+  for (const entry of pool) {
+    roll -= Math.max(0, entry.weight);
+    if (roll <= 0) {
+      return entry;
+    }
+  }
+  return pool[pool.length - 1];
+}
 
 interface MutableRogueliteRunState {
   runId: string;
@@ -139,11 +219,20 @@ const LEVEL_UP_TEMPLATES: readonly LevelUpTemplate[] = [
     formatDescEn: (d) => `Max HP +${d.maxHp ?? 0}`,
   },
   {
+    key: 'flat_damage',
+    icon: '🗡️',
+    titleZh: '精钢利刃',
+    titleEn: 'Forged Edge',
+    buildDelta: (m) => ({ flatDamage: Math.max(2, Math.round(4 * m)) }),
+    formatDescZh: (d) => `基础伤害 +${d.flatDamage ?? 0}`,
+    formatDescEn: (d) => `Flat Damage +${d.flatDamage ?? 0}`,
+  },
+  {
     key: 'damage',
     icon: '🔥',
     titleZh: '旺火增伤',
     titleEn: 'Blazing Force',
-    buildDelta: (m) => ({ damagePct: Math.round(10 * m) / 100 }),
+    buildDelta: (m) => ({ damagePct: Math.round(14 * m) / 100 }),
     formatDescZh: (d) => `全伤害 +${Math.round((d.damagePct ?? 0) * 100)}%`,
     formatDescEn: (d) => `Damage +${Math.round((d.damagePct ?? 0) * 100)}%`,
   },
@@ -152,7 +241,7 @@ const LEVEL_UP_TEMPLATES: readonly LevelUpTemplate[] = [
     icon: '⚡',
     titleZh: '疾风颠勺',
     titleEn: 'Swift Stir-Fry',
-    buildDelta: (m) => ({ attackSpeedPct: Math.round(9 * m) / 100 }),
+    buildDelta: (m) => ({ attackSpeedPct: Math.round(12 * m) / 100 }),
     formatDescZh: (d) => `攻击速度 +${Math.round((d.attackSpeedPct ?? 0) * 100)}%`,
     formatDescEn: (d) => `Attack Speed +${Math.round((d.attackSpeedPct ?? 0) * 100)}%`,
   },
@@ -366,11 +455,13 @@ function buildWaveDifficultyConfig(
   const enableTrapBursts = wave.waveNumber >= 7;
   return {
     ...base,
+    playerIframesMult: 0.6,
+    playerIframesMinSec: 0.4,
     trapCooldownMult: trapFreqFactor,
     trapCooldownMinSec: 0.75,
     trapStaggeredPhase: true,
     trapBurstProjectilesEnabled: enableTrapBursts,
-    trapBurstDamage: enableTrapBursts ? Math.max(6, Math.round(10 * wave.enemyDamageMult)) : 0,
+    trapBurstDamage: enableTrapBursts ? 16 : 0,
     trapBurstCountEarly: Math.max(2, Math.round(4 * wave.bulletDensityMult)),
     trapBurstCountLate: Math.max(3, Math.round(6 * wave.bulletDensityMult)),
     trapBurstMaxRoomProjectiles: Math.min(48, Math.round(24 * wave.bulletDensityMult)),
@@ -427,7 +518,6 @@ export class RogueliteSessionController {
   private shieldHp = 0;
   private reviveUsedThisWave = false;
   private regenCarry = 0;
-  private lifestealCarry = 0;
   private bossKilledEarly = false;
   private lastBossRewardItemId: string | null = null;
   private lastLowTimeTickInt = -1;
@@ -788,7 +878,6 @@ export class RogueliteSessionController {
     this.shieldHp = 0;
     this.reviveUsedThisWave = false;
     this.regenCarry = 0;
-    this.lifestealCarry = 0;
     this.bossKilledEarly = false;
     this.lastBossRewardItemId = null;
     this.lastLowTimeTickInt = -1;
@@ -833,7 +922,11 @@ export class RogueliteSessionController {
         biomeId: wave.biomeId,
         layout,
         enemies: this.ctx.combatSystem.enemies,
-        hpMult: wave.enemyHpMult * 0.72,
+        overrideMaxHp: wave.bossBaseHp,
+        overrideContactDamage: Math.max(
+          1,
+          Math.round(ROGUELITE_BOSS_BASE_CONTACT_DAMAGE * wave.enemyDamageMult),
+        ),
         damageMult: wave.enemyDamageMult,
       });
       this.ctx.sound.setSceneMusic('dungeon', wave.biomeId);
@@ -870,16 +963,20 @@ export class RogueliteSessionController {
       1,
       NEUTRAL_BLESSING_MODIFIERS,
     );
-    this.ctx.combatSystem.setRogueliteContext(this.buildCombatContext(waveDiff));
+    this.ctx.combatSystem.setRogueliteContext(this.buildCombatContext(wave, waveDiff));
   }
 
-  private buildCombatContext(waveDiff: DungeonDifficultyConfig): RogueliteCombatContext {
+  private buildCombatContext(
+    wave: RogueliteWaveConfig,
+    waveDiff: DungeonDifficultyConfig,
+  ): RogueliteCombatContext {
     const activeEffects = new Set<string>(this.cachedStats.activeSpecialEffects);
     return {
       damageTakenMult: this.cachedStats.damageTakenMult,
       dodgePct: this.cachedStats.dodgePct,
       lifestealPct: this.cachedStats.lifestealPct,
       enemyBulletSpeedMult: this.cachedStats.enemyBulletSpeedMult,
+      enemyDamageMult: wave.enemyDamageMult,
       activeEffects,
       difficultyConfigOverride: waveDiff,
       onCritHit: () => {
@@ -928,14 +1025,14 @@ export class RogueliteSessionController {
       },
       onPlayerDodgedOrHitShockwave: (player) => {
         if (!this.run) return;
-        const wave = getRogueliteWaveConfig(this.run.currentWave);
+        const activeWave = getRogueliteWaveConfig(this.run.currentWave);
         const shockDmg = Math.max(8, Math.round(this.cachedStats.finalDamage * 0.9));
         this.autoModuleSystem.triggerShockwaveBurst({
           player,
           damage: shockDmg,
-          biomeId: wave.biomeId,
+          biomeId: activeWave.biomeId,
           combatSystem: this.ctx.combatSystem,
-          callbacks: this.createStepCallbacks(wave),
+          callbacks: this.createStepCallbacks(activeWave),
         });
       },
       onTryAbsorbShieldHp: (incomingAmount) => {
@@ -955,12 +1052,10 @@ export class RogueliteSessionController {
     };
   }
 
-  private applyLifestealHeal(rawAmount: number): void {
-    if (!this.run || rawAmount <= 0) return;
-    this.lifestealCarry += rawAmount;
-    const whole = Math.floor(this.lifestealCarry);
+  private applyLifestealHeal(healHp: number): void {
+    if (!this.run || healHp <= 0) return;
+    const whole = Math.floor(healHp);
     if (whole <= 0) return;
-    this.lifestealCarry -= whole;
     this.healPlayerInCombat(
       whole,
       this.cachedStats.activeSpecialEffects.includes('overheal_shield'),
@@ -978,7 +1073,7 @@ export class RogueliteSessionController {
     }
     const overflow = amount - appliedHeal;
     if (allowOverhealShield && overflow > 0) {
-      const shieldCap = Math.max(20, Math.round(hp.max * 0.4));
+      const shieldCap = Math.max(10, Math.round(hp.max * ROGUELITE_OVERHEAL_SHIELD_MAX_RATIO));
       this.shieldHp = Math.min(shieldCap, this.shieldHp + overflow);
     }
   }
@@ -1072,8 +1167,7 @@ export class RogueliteSessionController {
   }
 
   private spawnWaveBatch(wave: RogueliteWaveConfig, count: number): void {
-    const biome = BIOMES_BY_ID.get(wave.biomeId);
-    const layer = biome?.layers[Math.min(3, wave.floorIndex - 1)];
+    const layer = getRogueliteWaveSpawnLayer(wave);
     if (!layer || layer.spawnPool.length === 0) return;
     const player = this.ctx.movementSystem.getPlayerState();
 
@@ -1084,9 +1178,17 @@ export class RogueliteSessionController {
         this.elitesSpawnedThisWave < 2 &&
         !this.ctx.combatSystem.enemies.some((e) => e.isElite) &&
         Math.random() < 0.1;
-      const picked =
-        layer.spawnPool[Math.floor(Math.random() * layer.spawnPool.length)] ?? layer.spawnPool[0];
+      const picked = pickWeightedSpawnEntry(layer.spawnPool);
       if (!picked) continue;
+      const enemyDef = ENEMIES_BY_ID.get(picked.enemyId);
+      const tierInBiome = enemyDef?.tierInBiome ?? 1;
+      const overrideMaxHp = computeRogueliteEnemyHp(wave, tierInBiome, canElite);
+      const overrideContactDamage = computeRogueliteEnemyContactDamage(
+        wave,
+        tierInBiome,
+        canElite,
+        enemyDef?.contactDamage ?? 0,
+      );
       const spawned = this.ctx.spawnSystem.spawnSpecificEnemy({
         enemyId: picked.enemyId,
         layout: this.ctx.activeLayout,
@@ -1096,6 +1198,8 @@ export class RogueliteSessionController {
         isElite: canElite,
         hpMult: wave.enemyHpMult,
         damageMult: wave.enemyDamageMult,
+        overrideMaxHp,
+        overrideContactDamage,
       });
       if (spawned && canElite) {
         this.elitesSpawnedThisWave += 1;
@@ -1131,6 +1235,8 @@ export class RogueliteSessionController {
         const parentDef = ENEMIES_BY_ID.get(parent.defId);
         const childId = parentDef?.spawnChildEnemyId;
         if (!childId) return;
+        const childDef = ENEMIES_BY_ID.get(childId);
+        const childTier = childDef?.tierInBiome ?? 1;
         const player = this.ctx.movementSystem.getPlayerState();
         this.ctx.spawnSystem.spawnSpecificEnemy({
           enemyId: childId,
@@ -1141,6 +1247,13 @@ export class RogueliteSessionController {
           overridePos: { x: parent.x + 24, y: parent.y + 12 },
           hpMult: wave.enemyHpMult,
           damageMult: wave.enemyDamageMult,
+          overrideMaxHp: computeRogueliteEnemyHp(wave, childTier, false),
+          overrideContactDamage: computeRogueliteEnemyContactDamage(
+            wave,
+            childTier,
+            false,
+            childDef?.contactDamage ?? 0,
+          ),
         });
       },
       onSignatureTriggered: () => {},
