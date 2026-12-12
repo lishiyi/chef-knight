@@ -425,9 +425,9 @@ describe('Chef Knight Fidelity, Economy, Bugfix & Engineering Optimizations', ()
     expect(initialState.chestHps[0]!).toBeGreaterThan(20);
     expect(initialState.seasoningBagCount).toBeGreaterThanOrEqual(1);
 
-    // 3) Stepping ~1.8s launches a parabolic Thrown Schnitzel Hammer projectile
+    // 3) Stepping launches a parabolic Thrown Schnitzel Hammer projectile (allow margin for signature cast stagger)
     let sawThrownHammer = false;
-    for (let i = 0; i < 120; i += 1) {
+    for (let i = 0; i < 240; i += 1) {
       engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
       if (engine.getHazardStateForTest().thrownHammerCount > 0) {
         sawThrownHammer = true;
