@@ -116,6 +116,7 @@ export interface RogueliteAutoModuleStepOptions {
   readonly combatSystem: CombatSystem;
   readonly callbacks: CombatStepCallbacks;
   readonly onHealPlayer: (amount: number) => void;
+  readonly onBulletsCleared?: (count: number) => void;
   readonly rng?: () => number;
 }
 
@@ -218,9 +219,18 @@ export class RogueliteAutoModuleSystem {
     readonly biomeId: BiomeId;
     readonly combatSystem: CombatSystem;
     readonly callbacks: CombatStepCallbacks;
+    readonly onBulletsCleared?: (count: number) => void;
     readonly rng?: () => number;
   }): void {
-    const { player, damage, biomeId, combatSystem, callbacks, rng = Math.random } = options;
+    const {
+      player,
+      damage,
+      biomeId,
+      combatSystem,
+      callbacks,
+      onBulletsCleared,
+      rng = Math.random,
+    } = options;
     const radius = 165;
     callbacks.onShockwave?.({
       x: player.x,
@@ -242,6 +252,7 @@ export class RogueliteAutoModuleSystem {
     callbacks.onPlaySfx('hammer', player.x, { volumeScale: 0.72, pitchScale: 1.25 });
 
     // Clear nearby enemy projectiles in inner relief zone
+    let clearedCount = 0;
     for (let i = combatSystem.enemyProjectiles.length - 1; i >= 0; i -= 1) {
       const p = combatSystem.enemyProjectiles[i]!;
       if (p.destructible === false) continue;
@@ -250,7 +261,11 @@ export class RogueliteAutoModuleSystem {
         if (i < combatSystem.enemyProjectiles.length) {
           combatSystem.enemyProjectiles[i] = last;
         }
+        clearedCount += 1;
       }
+    }
+    if (clearedCount > 0) {
+      onBulletsCleared?.(clearedCount);
     }
 
     const hitIds: string[] = [];
@@ -518,6 +533,7 @@ export class RogueliteAutoModuleSystem {
       stats,
       combatSystem,
       callbacks,
+      onBulletsCleared,
       rng = Math.random,
     } = options;
 
@@ -664,6 +680,7 @@ export class RogueliteAutoModuleSystem {
                 combatSystem.enemyProjectiles[pIdx] = last;
               }
               this.orbitShatterCooldownSec = ROGUELITE_ORBIT_SHATTER_COOLDOWN_SEC;
+              onBulletsCleared?.(1);
               callbacks.onParticles?.({
                 x: proj.x,
                 y: proj.y,
@@ -715,7 +732,7 @@ export class RogueliteAutoModuleSystem {
     }
 
     // 5) Advance parabolic thrown hammers
-    if (this.stepThrownHammers(dtSec, biomeId, combatSystem, callbacks, rng)) {
+    if (this.stepThrownHammers(dtSec, biomeId, combatSystem, callbacks, rng, onBulletsCleared)) {
       changed = true;
     }
 
@@ -1222,6 +1239,7 @@ export class RogueliteAutoModuleSystem {
     combatSystem: CombatSystem,
     callbacks: CombatStepCallbacks,
     rng: () => number,
+    onBulletsCleared?: (count: number) => void,
   ): boolean {
     let changed = false;
     for (let hIdx = this.thrownHammers.length - 1; hIdx >= 0; hIdx -= 1) {
@@ -1247,6 +1265,7 @@ export class RogueliteAutoModuleSystem {
 
         // Tier 4 Epic: hammer slam shatters enemy bullets inside impact zone
         if (hammer.tier >= 4) {
+          let clearedCount = 0;
           for (let pIdx = combatSystem.enemyProjectiles.length - 1; pIdx >= 0; pIdx -= 1) {
             const proj = combatSystem.enemyProjectiles[pIdx]!;
             if (proj.destructible === false) continue;
@@ -1255,7 +1274,11 @@ export class RogueliteAutoModuleSystem {
               if (pIdx < combatSystem.enemyProjectiles.length) {
                 combatSystem.enemyProjectiles[pIdx] = last;
               }
+              clearedCount += 1;
             }
+          }
+          if (clearedCount > 0) {
+            onBulletsCleared?.(clearedCount);
           }
         }
 

@@ -12,7 +12,8 @@
     "lint:fix": "biome check --write src e2e",
     "format": "biome format --write src e2e",
     "test": "vitest run",
-    "test:e2e": "npm run build && playwright test"
+    "test:e2e": "npm run build && playwright test",
+    "playtest:roguelite": "ROGUELITE_PLAYTEST_REPORT=1 vitest run src/game/roguelite/rogueliteAiPlaytest.test.ts --reporter=verbose"
   },
   "dependencies": {
     "react": "^19.0.0",

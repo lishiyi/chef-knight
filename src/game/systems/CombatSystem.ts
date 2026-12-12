@@ -190,6 +190,7 @@ export interface CombatStepCallbacks {
   readonly onEnemyDefeated: (
     enemyDefId: string,
     meta?: {
+      readonly enemyId?: string;
       readonly isElite: boolean;
       readonly isBoss?: boolean;
       readonly bossId?: BossId;
@@ -289,6 +290,8 @@ export interface RogueliteCombatContext {
   readonly onBulletClearedBySpatula?: (x: number, y: number) => void;
   readonly onBulletReflectedBySlash?: (proj: EnemyProjectileEntity, aimAngleRad: number) => void;
   readonly onSpatulaPancakeFired?: (player: Readonly<PlayerSpatialState>, damage: number) => void;
+  readonly onPlayerDodged?: () => void;
+  readonly onObserveEnemyProjectiles?: (projectiles: readonly EnemyProjectileEntity[]) => void;
   readonly onPlayerDodgedOrHitShockwave?: (
     player: Readonly<PlayerSpatialState>,
     wasDodge: boolean,
@@ -968,6 +971,7 @@ export class CombatSystem implements IGameSystem {
         this.spawnGuaranteedDrop(enemy, dropRateMult, rng);
       }
       callbacks.onEnemyDefeated(enemy.defId, {
+        enemyId: enemy.id,
         isElite: Boolean(enemy.isElite),
         isBoss: Boolean(enemy.isBoss),
         bossId: enemy.bossId,
@@ -1158,6 +1162,9 @@ export class CombatSystem implements IGameSystem {
       playerDefeated = true;
       changed = true;
     }
+
+    // 4b) Optional read-only roguelite telemetry hook to observe newly spawned projectiles before step removal
+    this.rogueliteCtx?.onObserveEnemyProjectiles?.(this.enemyProjectiles);
 
     // 5) Environmental & enemy projectiles
     if (this.updateEnemyProjectiles(dtSec, layout, player, godMode, callbacks)) {
@@ -2030,6 +2037,7 @@ export class CombatSystem implements IGameSystem {
         finalAmount = Math.max(1, Math.round(finalAmount * 0.5));
       }
       if (rl.dodgePct > 0 && Math.random() < rl.dodgePct) {
+        rl.onPlayerDodged?.();
         this.playerHealth.invulnerableTimerSec = Math.min(ROGUELITE_DODGE_IFRAMES_SEC, hitIframes);
         this.playerHealth.damageInvulnerableTimerSec = 0;
         callbacks.onPlaySfx('shield_block', player.x);
@@ -2503,6 +2511,7 @@ export class CombatSystem implements IGameSystem {
         this.spawnBossLootBurst(enemy, dropRateMult, rng);
       }
       callbacks.onEnemyDefeated(deadDefId, {
+        enemyId: enemy.id,
         isElite: wasElite,
         isBoss: wasBoss,
         bossId: deadBossId,

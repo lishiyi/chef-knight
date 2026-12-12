@@ -47,18 +47,27 @@ import {
   type RogueliteWaveConfig,
   type WeaponModDef,
 } from '@/data/roguelite';
-import type { EnemyEntity } from '@/game/core/DungeonEntities';
+import type {
+  ActiveTrapEntity,
+  EnemyEntity,
+  EnemyProjectileEntity,
+  LootDropEntity,
+} from '@/game/core/DungeonEntities';
 import type { EngineControllerContext } from '@/game/core/EngineTypes';
-import { getDungeonRoomLayout } from '@/game/core/SceneLayout';
+import { getDungeonRoomLayout, type SceneLayout } from '@/game/core/SceneLayout';
 import type {
   ActiveBossSnapshot,
   RogueliteColdSnapshot,
   RogueliteHotSnapshot,
 } from '@/game/core/Snapshot';
 import type { CombatStepCallbacks, RogueliteCombatContext } from '@/game/systems/CombatSystem';
+import type { PlayerSpatialState } from '@/game/systems/MovementSystem';
 import type { ComputedStats } from '@/game/systems/ProgressionSystem';
 import { applyDifficultyToTraps } from '@/game/systems/TrapSystem';
-import { RogueliteAutoModuleSystem } from './RogueliteAutoModuleSystem';
+import {
+  RogueliteAutoModuleSystem,
+  type RogueliteGoblinSummonEntity,
+} from './RogueliteAutoModuleSystem';
 import { ROGUELITE_SAVE_SCHEMA_VERSION, RogueliteSaveStore } from './RogueliteSaveStore';
 import {
   buyShopOffer,
@@ -470,6 +479,69 @@ export const IDLE_ROGUELITE_HOT_SNAPSHOT: RogueliteHotSnapshot = Object.freeze({
   moduleCooldowns: Object.freeze([]),
 });
 
+export interface RogueliteWaveTelemetry {
+  readonly enemyBulletsFired: number;
+  readonly enemyBulletsParried: number;
+  readonly enemyBulletsCleared: number;
+  readonly playerHitsTaken: number;
+  readonly playerDodges: number;
+  readonly hpHealedBySoupAura: number;
+  readonly hpHealedByLifesteal: number;
+  readonly killGoldDropped: number;
+  readonly killGoldCollected: number;
+  readonly bountyPoolPayout: number;
+  readonly normalEnemyAliveTimeSumSec: number;
+  readonly normalEnemyKilledCount: number;
+  readonly bossKillElapsedSec: number | null;
+}
+
+interface MutableRogueliteWaveTelemetry {
+  enemyBulletsFired: number;
+  enemyBulletsParried: number;
+  enemyBulletsCleared: number;
+  playerHitsTaken: number;
+  playerDodges: number;
+  hpHealedBySoupAura: number;
+  hpHealedByLifesteal: number;
+  killGoldDropped: number;
+  killGoldCollected: number;
+  bountyPoolPayout: number;
+  normalEnemyAliveTimeSumSec: number;
+  normalEnemyKilledCount: number;
+  bossKillElapsedSec: number | null;
+}
+
+function createEmptyWaveTelemetry(): MutableRogueliteWaveTelemetry {
+  return {
+    enemyBulletsFired: 0,
+    enemyBulletsParried: 0,
+    enemyBulletsCleared: 0,
+    playerHitsTaken: 0,
+    playerDodges: 0,
+    hpHealedBySoupAura: 0,
+    hpHealedByLifesteal: 0,
+    killGoldDropped: 0,
+    killGoldCollected: 0,
+    bountyPoolPayout: 0,
+    normalEnemyAliveTimeSumSec: 0,
+    normalEnemyKilledCount: 0,
+    bossKillElapsedSec: null,
+  };
+}
+
+export interface RogueliteArenaObservation {
+  readonly player: Readonly<PlayerSpatialState>;
+  readonly layout: SceneLayout;
+  readonly enemies: readonly EnemyEntity[];
+  readonly enemyProjectiles: readonly EnemyProjectileEntity[];
+  readonly traps: readonly ActiveTrapEntity[];
+  readonly lootDrops: readonly LootDropEntity[];
+  readonly goblinSummons: readonly RogueliteGoblinSummonEntity[];
+  readonly attackRange: number;
+  readonly hp: number;
+  readonly maxHp: number;
+}
+
 export class RogueliteSessionController {
   readonly autoModuleSystem = new RogueliteAutoModuleSystem();
   readonly saveStore: RogueliteSaveStore;
@@ -482,6 +554,7 @@ export class RogueliteSessionController {
   // Wave-local transient simulation state
   private waveTimeRemainingSec = 0;
   private waveDurationSec = 0;
+  private waveElapsedSec = 0;
   private waveKills = 0;
   private waveSpatulaClearGoldEarned = 0;
   private spawnTimerSec = 0;
@@ -493,6 +566,11 @@ export class RogueliteSessionController {
   private lastBossRewardItemId: string | null = null;
   private lastLowTimeTickInt = -1;
   private moduleInstanceSeq = 0;
+
+  // Wave-local read-only telemetry (never persisted, never bumps coldRevision)
+  private waveTelemetry: MutableRogueliteWaveTelemetry = createEmptyWaveTelemetry();
+  private readonly seenEnemyProjectileIds = new Set<string>();
+  private readonly normalEnemySpawnTimeSec = new Map<string, number>();
 
   // Post-wave pick queues
   private pendingLevelUps = 0;
@@ -562,6 +640,49 @@ export class RogueliteSessionController {
 
   hasResumableRun(): boolean {
     return this.cachedHasResumableRun;
+  }
+
+  getWaveTelemetry(): RogueliteWaveTelemetry {
+    return { ...this.waveTelemetry };
+  }
+
+  getArenaObservation(): RogueliteArenaObservation {
+    return {
+      player: this.ctx.movementSystem.getPlayerState(),
+      layout: this.ctx.activeLayout,
+      enemies: this.ctx.combatSystem.enemies,
+      enemyProjectiles: this.ctx.combatSystem.enemyProjectiles,
+      traps: this.ctx.combatSystem.traps,
+      lootDrops: this.ctx.combatSystem.lootDrops,
+      goblinSummons: this.autoModuleSystem.goblinSummons,
+      attackRange: this.ctx.combatSystem.playerCombat.attackRange,
+      hp: this.ctx.combatSystem.playerHealth.current,
+      maxHp: this.ctx.combatSystem.playerHealth.max,
+    };
+  }
+
+  private resetWaveTelemetry(): void {
+    this.waveElapsedSec = 0;
+    this.waveTelemetry = createEmptyWaveTelemetry();
+    this.seenEnemyProjectileIds.clear();
+    this.normalEnemySpawnTimeSec.clear();
+  }
+
+  private observeEnemyProjectiles(projectiles: readonly EnemyProjectileEntity[]): void {
+    for (let i = 0; i < projectiles.length; i += 1) {
+      const proj = projectiles[i]!;
+      if (!this.seenEnemyProjectileIds.has(proj.id)) {
+        this.seenEnemyProjectileIds.add(proj.id);
+        this.waveTelemetry.enemyBulletsFired += 1;
+      }
+    }
+  }
+
+  private trackNormalEnemySpawn(enemy: EnemyEntity | null | undefined): void {
+    if (!enemy || enemy.isBoss || enemy.isElite) return;
+    if (!this.normalEnemySpawnTimeSec.has(enemy.id)) {
+      this.normalEnemySpawnTimeSec.set(enemy.id, this.waveElapsedSec);
+    }
   }
 
   private bumpColdRevision(): void {
@@ -828,6 +949,7 @@ export class RogueliteSessionController {
     this.waveDurationSec = 0;
     this.waveKills = 0;
     this.waveSpatulaClearGoldEarned = 0;
+    this.resetWaveTelemetry();
 
     // Restore mainline weapon, difficulty, and stats without touching mainline SaveData
     this.ctx.combatSystem.setDifficulty(DEFAULT_DUNGEON_DIFFICULTY);
@@ -869,6 +991,7 @@ export class RogueliteSessionController {
     this.bossKilledEarly = false;
     this.lastBossRewardItemId = null;
     this.lastLowTimeTickInt = -1;
+    this.resetWaveTelemetry();
 
     this.ctx.combatSystem.clearLayerEntities();
     this.ctx.spawnSystem.resetRun();
@@ -979,10 +1102,11 @@ export class RogueliteSessionController {
         this.spawnEnemyCoinXpDrop(enemy, rng);
       },
       onRogueliteLootPicked: (gold, xp, x, y) => {
-        this.collectGoldAndXp(gold, xp, x, y);
+        this.collectGoldAndXp(gold, xp, x, y, true);
       },
       onBulletClearedBySpatula: (x, y) => {
         if (!this.run) return;
+        this.waveTelemetry.enemyBulletsCleared += 1;
         const canEarnGold =
           this.waveSpatulaClearGoldEarned < ROGUELITE_SPATULA_CLEAR_MAX_GOLD_PER_WAVE;
         if (canEarnGold) {
@@ -1012,6 +1136,7 @@ export class RogueliteSessionController {
         this.ctx.sound.play('pickup', { pitchScale: 1.25, volumeScale: 0.55 });
       },
       onBulletReflectedBySlash: (proj, aimAngleRad) => {
+        this.waveTelemetry.enemyBulletsParried += 1;
         const dmg = Math.max(6, Math.round(this.cachedStats.finalDamage * 0.75));
         this.autoModuleSystem.spawnReflectedProjectile(proj, aimAngleRad, dmg);
         this.ctx.renderer.effects.spawnBurst({
@@ -1036,6 +1161,12 @@ export class RogueliteSessionController {
       onSpatulaPancakeFired: (player, damage) => {
         this.autoModuleSystem.spawnBouncingPancake(player, damage);
       },
+      onPlayerDodged: () => {
+        this.waveTelemetry.playerDodges += 1;
+      },
+      onObserveEnemyProjectiles: (projectiles) => {
+        this.observeEnemyProjectiles(projectiles);
+      },
       onPlayerDodgedOrHitShockwave: (player) => {
         if (!this.run) return;
         const activeWave = getRogueliteWaveConfig(this.run.currentWave);
@@ -1046,17 +1177,26 @@ export class RogueliteSessionController {
           biomeId: activeWave.biomeId,
           combatSystem: this.ctx.combatSystem,
           callbacks: this.createStepCallbacks(activeWave),
+          onBulletsCleared: (count) => {
+            this.waveTelemetry.enemyBulletsCleared += count;
+          },
         });
       },
       onTryAbsorbShieldHp: (incomingAmount) => {
         if (this.shieldHp <= 0) return incomingAmount;
         const absorbed = Math.min(this.shieldHp, incomingAmount);
         this.shieldHp = Math.max(0, this.shieldHp - absorbed);
-        return Math.max(0, incomingAmount - absorbed);
+        const remaining = Math.max(0, incomingAmount - absorbed);
+        if (incomingAmount > 0 && remaining <= 0) {
+          this.waveTelemetry.playerHitsTaken += 1;
+        }
+        return remaining;
       },
       onTryFatalRevive: () => {
         if (!this.run || this.reviveUsedThisWave) return false;
         this.reviveUsedThisWave = true;
+        this.waveTelemetry.playerHitsTaken += 1;
+        this.waveTelemetry.enemyBulletsCleared += this.ctx.combatSystem.enemyProjectiles.length;
         const revivedHp = Math.max(1, Math.round(this.cachedStats.maxHp * 0.25));
         this.ctx.combatSystem.playerHealth.current = revivedHp;
         this.run.currentHp = revivedHp;
@@ -1069,14 +1209,18 @@ export class RogueliteSessionController {
     if (!this.run || healHp <= 0) return;
     const whole = Math.floor(healHp);
     if (whole <= 0) return;
-    this.healPlayerInCombat(
+    const res = this.healPlayerInCombat(
       whole,
       this.cachedStats.activeSpecialEffects.includes('overheal_shield'),
     );
+    this.waveTelemetry.hpHealedByLifesteal += res.healedHp + res.shieldAdded;
   }
 
-  private healPlayerInCombat(amount: number, allowOverhealShield = false): void {
-    if (!this.run || amount <= 0) return;
+  private healPlayerInCombat(
+    amount: number,
+    allowOverhealShield = false,
+  ): { readonly healedHp: number; readonly shieldAdded: number } {
+    if (!this.run || amount <= 0) return { healedHp: 0, shieldAdded: 0 };
     const hp = this.ctx.combatSystem.playerHealth;
     const missing = Math.max(0, hp.max - hp.current);
     const appliedHeal = Math.min(missing, amount);
@@ -1084,11 +1228,15 @@ export class RogueliteSessionController {
       hp.current += appliedHeal;
       this.run.currentHp = hp.current;
     }
+    let shieldAdded = 0;
     const overflow = amount - appliedHeal;
     if (allowOverhealShield && overflow > 0) {
       const shieldCap = Math.max(10, Math.round(hp.max * ROGUELITE_OVERHEAL_SHIELD_MAX_RATIO));
+      const prevShield = this.shieldHp;
       this.shieldHp = Math.min(shieldCap, this.shieldHp + overflow);
+      shieldAdded = Math.max(0, this.shieldHp - prevShield);
     }
+    return { healedHp: appliedHeal, shieldAdded };
   }
 
   private spawnEnemyCoinXpDrop(enemy: EnemyEntity, rng: () => number): void {
@@ -1111,6 +1259,7 @@ export class RogueliteSessionController {
         ? 14 + wave.stageIndex * 2
         : 4 + Math.floor(wave.stageIndex * 0.7);
 
+    this.waveTelemetry.killGoldDropped += baseGold;
     this.ctx.combatSystem.spawnRogueliteLootDrop({
       ingredientId: visualIngredientId,
       x: enemy.x,
@@ -1121,9 +1270,16 @@ export class RogueliteSessionController {
     });
   }
 
-  private collectGoldAndXp(gold: number, xp: number, x: number, y: number): void {
+  private collectGoldAndXp(
+    gold: number,
+    xp: number,
+    x: number,
+    y: number,
+    recordTelemetry = true,
+  ): void {
     if (!this.run) return;
-    let totalGold = Math.max(0, gold);
+    const basePickedGold = Math.max(0, gold);
+    let totalGold = basePickedGold;
     let bountyBonus = 0;
 
     // Live double-return from previous waves' Leftover Bounty Pool during combat pickups (1:1 or 1.5x with bounty_pool_boost)
@@ -1136,6 +1292,15 @@ export class RogueliteSessionController {
       bountyBonus = Math.round(drawn * mult);
       this.run.leftoverBountyPool = Math.max(0, this.run.leftoverBountyPool - drawn);
       totalGold += bountyBonus;
+    }
+
+    if (recordTelemetry && this.run.phase === 'combat') {
+      if (basePickedGold > 0) {
+        this.waveTelemetry.killGoldCollected += basePickedGold;
+      }
+      if (bountyBonus > 0) {
+        this.waveTelemetry.bountyPoolPayout += bountyBonus;
+      }
     }
 
     if (totalGold > 0) {
@@ -1222,8 +1387,12 @@ export class RogueliteSessionController {
         overrideMaxHp,
         overrideContactDamage,
       });
-      if (spawned && canElite) {
-        this.elitesSpawnedThisWave += 1;
+      if (spawned) {
+        if (canElite) {
+          this.elitesSpawnedThisWave += 1;
+        } else {
+          this.trackNormalEnemySpawn(spawned);
+        }
       }
     }
   }
@@ -1238,9 +1407,23 @@ export class RogueliteSessionController {
         if (meta?.isBoss) {
           this.bossKilledEarly = true;
           this.run.bossesSlain += 1;
+          if (this.waveTelemetry.bossKillElapsedSec === null) {
+            this.waveTelemetry.bossKillElapsedSec = this.waveElapsedSec;
+          }
+        } else if (!meta?.isElite && meta?.enemyId) {
+          const spawnAt = this.normalEnemySpawnTimeSec.get(meta.enemyId);
+          if (spawnAt !== undefined) {
+            this.normalEnemySpawnTimeSec.delete(meta.enemyId);
+            this.waveTelemetry.normalEnemyAliveTimeSumSec += Math.max(
+              0,
+              this.waveElapsedSec - spawnAt,
+            );
+            this.waveTelemetry.normalEnemyKilledCount += 1;
+          }
         }
       },
       onPlayerDamaged: (_amount, remainingHp) => {
+        this.waveTelemetry.playerHitsTaken += 1;
         if (this.run) {
           this.run.currentHp = remainingHp;
         }
@@ -1259,7 +1442,7 @@ export class RogueliteSessionController {
         const childDef = ENEMIES_BY_ID.get(childId);
         const childTier = childDef?.tierInBiome ?? 1;
         const player = this.ctx.movementSystem.getPlayerState();
-        this.ctx.spawnSystem.spawnSpecificEnemy({
+        const spawnedChild = this.ctx.spawnSystem.spawnSpecificEnemy({
           enemyId: childId,
           layout: this.ctx.activeLayout,
           playerX: player.x,
@@ -1276,6 +1459,7 @@ export class RogueliteSessionController {
             childDef?.contactDamage ?? 0,
           ),
         });
+        this.trackNormalEnemySpawn(spawnedChild);
       },
       onSignatureTriggered: () => {},
       onPlaySfx: (kind, worldX, options) => {
@@ -1319,6 +1503,7 @@ export class RogueliteSessionController {
       return;
     }
 
+    this.waveElapsedSec += dtSec;
     const wave = getRogueliteWaveConfig(this.run.currentWave);
     const player = this.ctx.movementSystem.getPlayerState();
 
@@ -1359,6 +1544,12 @@ export class RogueliteSessionController {
       this.spawnTimerSec = Math.max(0.28, baseInterval);
       const batchSize = !wave.isBossWave && nonBossCount < maxAllowed * 0.25 ? 2 : 1;
       this.spawnWaveBatch(wave, Math.min(batchSize, maxAllowed - nonBossCount));
+    }
+
+    // Observe any pre-existing projectiles/enemies (including test-injected entities) before combat step
+    this.observeEnemyProjectiles(this.ctx.combatSystem.enemyProjectiles);
+    for (let i = 0; i < this.ctx.combatSystem.enemies.length; i += 1) {
+      this.trackNormalEnemySpawn(this.ctx.combatSystem.enemies[i]);
     }
 
     // Aim priority: touch right-half drag-to-aim > gamepad right stick > auto-aim (when enabled & enemy in range) > MovementSystem facing
@@ -1418,9 +1609,17 @@ export class RogueliteSessionController {
         stats: this.cachedStats,
         combatSystem: this.ctx.combatSystem,
         callbacks,
-        onHealPlayer: (amt) => this.healPlayerInCombat(amt, false),
+        onHealPlayer: (amt) => {
+          const res = this.healPlayerInCombat(amt, false);
+          this.waveTelemetry.hpHealedBySoupAura += res.healedHp;
+        },
+        onBulletsCleared: (count) => {
+          this.waveTelemetry.enemyBulletsCleared += count;
+        },
       });
     }
+
+    this.observeEnemyProjectiles(this.ctx.combatSystem.enemyProjectiles);
 
     this.ctx.markSnapshotDirty();
 
@@ -1805,7 +2004,7 @@ export class RogueliteSessionController {
   grantRunGoldAndXpForTest(gold: number, xp: number): void {
     if (!this.run) return;
     const player = this.ctx.movementSystem.getPlayerState();
-    this.collectGoldAndXp(gold, xp, player.x, player.y);
+    this.collectGoldAndXp(gold, xp, player.x, player.y, false);
     this.bumpColdRevision();
     this.ctx.flushSnapshotNow();
   }
