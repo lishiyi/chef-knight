@@ -216,9 +216,10 @@ describe('Roguelite stat aggregator (rogueliteStats.ts)', () => {
   });
 
   it('aggregates level-ups, items, module passives, and weapon mods cleanly', () => {
-    const soupT2Regen =
+    const soupT2SummonPower =
       ROGUELITE_AUTO_MODULES.find((m) => m.id === 'mod_soup_patrol_goblin')?.tiers[2].statDelta
-        ?.hpRegenPerSec ?? 0;
+        ?.summonPowerPct ?? 0;
+    const boneBrothDef = ROGUELITE_SHOP_ITEMS.find((i) => i.id === 'rl_item_simmering_bone_broth')!;
     const skilletDef = ROGUELITE_SHOP_ITEMS.find((i) => i.id === 'rl_item_cast_iron_skillet')!;
     const stats = computeRogueliteStats({
       archetypeId: DEFAULT_CHEF_ARCHETYPE_ID,
@@ -226,6 +227,7 @@ describe('Roguelite stat aggregator (rogueliteStats.ts)', () => {
       ownedItems: {
         rl_item_cast_iron_skillet: 2, // 2 * (+flatDamage, +16% dmg, -4% moveSpeed)
         rl_item_parry_wok_lid: 5, // maxStacks = 1 -> clamped to 1
+        rl_item_simmering_bone_broth: 1,
       },
       equippedModules: [{ instanceId: 'm1', moduleId: 'mod_soup_patrol_goblin', tier: 2 }],
       weaponModIds: ['wmod_spatula_flame_stirfry'], // +18% dmg, +10% atkSpeed
@@ -239,10 +241,11 @@ describe('Roguelite stat aggregator (rogueliteStats.ts)', () => {
       (ROGUELITE_BASE_STATS.baseDamage + expectedFlat) * 1.6,
       4,
     );
-    expect(stats.maxHp).toBe(ROGUELITE_BASE_STATS.maxHp + 15);
-    expect(stats.hpRegenPerSec).toBeCloseTo(soupT2Regen, 4);
-    // Armor: parry_wok_lid clamped to 1 stack => +4
-    expect(stats.armor).toBe(4);
+    expect(stats.maxHp).toBe(ROGUELITE_BASE_STATS.maxHp + 15 + (boneBrothDef.statDelta.maxHp ?? 0));
+    expect(stats.hpRegenPerSec).toBeCloseTo(boneBrothDef.statDelta.hpRegenPerSec ?? 0, 4);
+    expect(stats.summonPowerMult).toBeCloseTo(1 + soupT2SummonPower, 4);
+    // Armor: parry_wok_lid clamped to 1 stack => +2
+    expect(stats.armor).toBe(2);
     expect(stats.activeSpecialEffects).toEqual([
       'reflect_projectile_on_slash',
       'spatula_flame_dot',

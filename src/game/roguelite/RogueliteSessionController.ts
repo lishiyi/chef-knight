@@ -86,6 +86,7 @@ export const ROGUELITE_BOSS_WAVE_MAX_HP_HEAL_RATIO = 0.3;
 export const ROGUELITE_OVERHEAL_SHIELD_MAX_RATIO = 0.2;
 export const ROGUELITE_LEVELUP_CHOICE_COUNT = 3;
 export const ROGUELITE_BOSS_LEVELUP_LUCK_BONUS = 20;
+export const ROGUELITE_SPATULA_CLEAR_MAX_GOLD_PER_WAVE = 10;
 export const ROGUELITE_TIER_HP_WEIGHT: Readonly<Record<1 | 2 | 3, number>> = {
   1: 0.85,
   2: 1.1,
@@ -482,6 +483,7 @@ export class RogueliteSessionController {
   private waveTimeRemainingSec = 0;
   private waveDurationSec = 0;
   private waveKills = 0;
+  private waveSpatulaClearGoldEarned = 0;
   private spawnTimerSec = 0;
   private elitesSpawnedThisWave = 0;
   private shieldHp = 0;
@@ -825,6 +827,7 @@ export class RogueliteSessionController {
     this.waveTimeRemainingSec = 0;
     this.waveDurationSec = 0;
     this.waveKills = 0;
+    this.waveSpatulaClearGoldEarned = 0;
 
     // Restore mainline weapon, difficulty, and stats without touching mainline SaveData
     this.ctx.combatSystem.setDifficulty(DEFAULT_DUNGEON_DIFFICULTY);
@@ -857,6 +860,7 @@ export class RogueliteSessionController {
     this.waveDurationSec = wave.durationSec;
     this.waveTimeRemainingSec = wave.durationSec;
     this.waveKills = 0;
+    this.waveSpatulaClearGoldEarned = 0;
     this.elitesSpawnedThisWave = 0;
     this.spawnTimerSec = 0.25;
     this.shieldHp = 0;
@@ -979,8 +983,13 @@ export class RogueliteSessionController {
       },
       onBulletClearedBySpatula: (x, y) => {
         if (!this.run) return;
-        this.run.gold += 1;
-        this.run.score += 5;
+        const canEarnGold =
+          this.waveSpatulaClearGoldEarned < ROGUELITE_SPATULA_CLEAR_MAX_GOLD_PER_WAVE;
+        if (canEarnGold) {
+          this.waveSpatulaClearGoldEarned += 1;
+          this.run.gold += 1;
+          this.run.score += 5;
+        }
         this.ctx.renderer.effects.spawnBurst({
           x,
           y,
@@ -991,17 +1000,19 @@ export class RogueliteSessionController {
           lifeSec: 0.24,
           shape: 'spark',
         });
-        this.ctx.renderer.effects.spawnFloatingText({
-          x,
-          y: y - 10,
-          text: '+1 🪙',
-          color: '#fde047',
-          durationSec: 0.65,
-        });
+        if (canEarnGold) {
+          this.ctx.renderer.effects.spawnFloatingText({
+            x,
+            y: y - 10,
+            text: '+1 🪙',
+            color: '#fde047',
+            durationSec: 0.65,
+          });
+        }
         this.ctx.sound.play('pickup', { pitchScale: 1.25, volumeScale: 0.55 });
       },
       onBulletReflectedBySlash: (proj, aimAngleRad) => {
-        const dmg = Math.max(8, Math.round(this.cachedStats.finalDamage * 1.15));
+        const dmg = Math.max(6, Math.round(this.cachedStats.finalDamage * 0.75));
         this.autoModuleSystem.spawnReflectedProjectile(proj, aimAngleRad, dmg);
         this.ctx.renderer.effects.spawnBurst({
           x: proj.x,

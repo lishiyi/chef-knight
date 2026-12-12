@@ -272,7 +272,6 @@ export const ROGUELITE_AUTO_MODULES: readonly RogueliteAutoModuleDef[] = [
         cooldownSec: 1.5,
         projectileOrUnitCount: 1,
         rangePx: 220,
-        statDelta: { hpRegenPerSec: 0.2 },
       },
       2: {
         tier: 2,
@@ -282,7 +281,7 @@ export const ROGUELITE_AUTO_MODULES: readonly RogueliteAutoModuleDef[] = [
         cooldownSec: 1.25,
         projectileOrUnitCount: 1,
         rangePx: 255,
-        statDelta: { hpRegenPerSec: 0.4, summonPowerPct: 0.04 },
+        statDelta: { summonPowerPct: 0.04 },
       },
       3: {
         tier: 3,
@@ -292,7 +291,7 @@ export const ROGUELITE_AUTO_MODULES: readonly RogueliteAutoModuleDef[] = [
         cooldownSec: 1.0,
         projectileOrUnitCount: 2,
         rangePx: 290,
-        statDelta: { hpRegenPerSec: 0.7, summonPowerPct: 0.08 },
+        statDelta: { summonPowerPct: 0.08 },
       },
       4: {
         tier: 4,
@@ -302,7 +301,7 @@ export const ROGUELITE_AUTO_MODULES: readonly RogueliteAutoModuleDef[] = [
         cooldownSec: 0.8,
         projectileOrUnitCount: 2,
         rangePx: 330,
-        statDelta: { hpRegenPerSec: 1.1, summonPowerPct: 0.15 },
+        statDelta: { summonPowerPct: 0.15 },
       },
     },
   },

@@ -760,7 +760,8 @@ export class CanvasRenderer {
     const waiterWalk = this.assets.getReady(CORE_SPRITES.goblinWaiterWalk) ?? waiterIdle;
 
     for (const s of summons) {
-      if (!this.isInView(s.x, s.y, 48)) continue;
+      const auraRadius = s.kind === 'soup_patrol' ? (s.healRadiusPx ?? 115) : 0;
+      if (!this.isInView(s.x, s.y, Math.max(48, auraRadius + 12))) continue;
       const isTurret = s.kind === 'chili_turret';
       const bobFreq = isTurret ? 6 : 4.2;
       const bobAmp = isTurret ? 2.5 : 1.6;
@@ -779,6 +780,29 @@ export class CanvasRenderer {
               : baseRoleColor;
 
       ctx.save();
+      if (s.kind === 'soup_patrol' && auraRadius > 0) {
+        const inAura = Boolean(s.playerInHealAura);
+        const pulse = inAura ? 0.5 + 0.5 * Math.sin(elapsedSec * 5.2) : 0;
+        const fillAlpha = inAura ? 0.12 + pulse * 0.05 : 0.07;
+        const grad = ctx.createRadialGradient(s.x, s.y, 10, s.x, s.y, auraRadius);
+        grad.addColorStop(0, `rgba(94, 234, 212, ${fillAlpha.toFixed(3)})`);
+        grad.addColorStop(0.75, `rgba(45, 212, 191, ${(fillAlpha * 0.65).toFixed(3)})`);
+        grad.addColorStop(1, 'rgba(45, 212, 191, 0)');
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, auraRadius, 0, Math.PI * 2);
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, auraRadius, 0, Math.PI * 2);
+        ctx.setLineDash([7, 6]);
+        ctx.strokeStyle = inAura ? '#5eead4' : '#2dd4bf';
+        ctx.lineWidth = inAura ? 2.4 : 1.6;
+        ctx.globalAlpha = inAura ? 0.85 : 0.5;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+      }
       this.drawSoftContactShadow(ctx, s.x, s.y + 18, 16, 7, 0.34);
       ctx.beginPath();
       ctx.arc(s.x, s.y + 14, 17, 0, Math.PI * 2);

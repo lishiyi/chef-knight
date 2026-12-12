@@ -104,6 +104,20 @@ export const ROGUELITE_HAZARD_DAMAGE_MIN = 10;
 export const ROGUELITE_DODGE_IFRAMES_SEC = 0.22;
 /** Roguelite invulnerability duration after overheal shield absorbs an entire hit. */
 export const ROGUELITE_SHIELD_ABSORB_IFRAMES_SEC = 0.3;
+/** Roguelite Parry Wok Lid internal cooldown (independent of attack speed). */
+export const ROGUELITE_PARRY_COOLDOWN_SEC = 2.4;
+/** Max enemy projectiles reflected per Parry Wok Lid slash. */
+export const ROGUELITE_PARRY_MAX_BULLETS = 2;
+/** Max distance from player center to parry an enemy projectile. */
+export const ROGUELITE_PARRY_MAX_RANGE_PX = 92;
+/** Roguelite Iron Spatula heavy parry clear internal cooldown (independent of attack speed). */
+export const ROGUELITE_SPATULA_CLEAR_COOLDOWN_SEC = 2.0;
+/** Max enemy projectiles cleared per Iron Spatula heavy parry slash. */
+export const ROGUELITE_SPATULA_CLEAR_MAX_BULLETS = 3;
+/** Max distance from player center for Iron Spatula heavy parry bullet clear. */
+export const ROGUELITE_SPATULA_CLEAR_MAX_RANGE_PX = 105;
+/** Roguelite Pressure Relief Valve shockwave_on_hit internal cooldown. */
+export const ROGUELITE_SHOCKWAVE_ON_HIT_COOLDOWN_SEC = 3.0;
 const LOOT_POP_SETTLE_SEC = 0.16;
 const PICKUP_SCATTER_DELAY_SEC = 0.36;
 const LOOT_MAGNET_SPEED = 410;
@@ -384,6 +398,9 @@ export class CombatSystem implements IGameSystem {
   private rogueliteLifestealCooldownSec = 0;
   private rogueliteSwingLifestealHeals = 0;
   private rogueliteSweepCanLifesteal = true;
+  private rogueliteParryCooldownSec = 0;
+  private rogueliteSpatulaClearCooldownSec = 0;
+  private rogueliteShockwaveOnHitCooldownSec = 0;
 
   init(eventBus: EventBus): void {
     this.eventBus = eventBus;
@@ -858,6 +875,9 @@ export class CombatSystem implements IGameSystem {
     this.rogueliteLifestealCooldownSec = 0;
     this.rogueliteSwingLifestealHeals = 0;
     this.rogueliteSweepCanLifesteal = true;
+    this.rogueliteParryCooldownSec = 0;
+    this.rogueliteSpatulaClearCooldownSec = 0;
+    this.rogueliteShockwaveOnHitCooldownSec = 0;
   }
 
   resetRun(): void {
@@ -1040,6 +1060,21 @@ export class CombatSystem implements IGameSystem {
     }
     if (this.rogueliteLifestealCooldownSec > 0) {
       this.rogueliteLifestealCooldownSec = Math.max(0, this.rogueliteLifestealCooldownSec - dtSec);
+    }
+    if (this.rogueliteParryCooldownSec > 0) {
+      this.rogueliteParryCooldownSec = Math.max(0, this.rogueliteParryCooldownSec - dtSec);
+    }
+    if (this.rogueliteSpatulaClearCooldownSec > 0) {
+      this.rogueliteSpatulaClearCooldownSec = Math.max(
+        0,
+        this.rogueliteSpatulaClearCooldownSec - dtSec,
+      );
+    }
+    if (this.rogueliteShockwaveOnHitCooldownSec > 0) {
+      this.rogueliteShockwaveOnHitCooldownSec = Math.max(
+        0,
+        this.rogueliteShockwaveOnHitCooldownSec - dtSec,
+      );
     }
     if (this.playerHealth.invulnerableTimerSec > 0) {
       this.playerHealth.invulnerableTimerSec = Math.max(
@@ -2001,7 +2036,11 @@ export class CombatSystem implements IGameSystem {
         callbacks.onFloatingText(player.x, player.y - player.radius - 16, '💨 闪避！', '#38bdf8', {
           durationSec: 0.75,
         });
-        if (rl.activeEffects.has('shockwave_on_hit')) {
+        if (
+          rl.activeEffects.has('shockwave_on_hit') &&
+          this.rogueliteShockwaveOnHitCooldownSec <= 0
+        ) {
+          this.rogueliteShockwaveOnHitCooldownSec = ROGUELITE_SHOCKWAVE_ON_HIT_COOLDOWN_SEC;
           rl.onPlayerDodgedOrHitShockwave?.(player, true);
         }
         return false;
@@ -2141,7 +2180,12 @@ export class CombatSystem implements IGameSystem {
       },
     );
     callbacks.onPlayerDamaged?.(finalAmount, this.playerHealth.current);
-    if (rl?.activeEffects.has('shockwave_on_hit') && this.playerHealth.current > 0) {
+    if (
+      rl?.activeEffects.has('shockwave_on_hit') &&
+      this.playerHealth.current > 0 &&
+      this.rogueliteShockwaveOnHitCooldownSec <= 0
+    ) {
+      this.rogueliteShockwaveOnHitCooldownSec = ROGUELITE_SHOCKWAVE_ON_HIT_COOLDOWN_SEC;
       rl.onPlayerDodgedOrHitShockwave?.(player, false);
     }
     return this.playerHealth.current <= 0;
@@ -2812,30 +2856,71 @@ export class CombatSystem implements IGameSystem {
 
     // Roguelite weapon mod & item hooks on enemy projectiles inside swing geometry
     if (rl) {
-      const canReflect = rl.activeEffects.has('reflect_projectile_on_slash');
-      if (hasSpatulaClearBullets || canReflect) {
-        for (let pIdx = this.enemyProjectiles.length - 1; pIdx >= 0; pIdx -= 1) {
+      const canReflect =
+        rl.activeEffects.has('reflect_projectile_on_slash') && this.rogueliteParryCooldownSec <= 0;
+      const canClear = hasSpatulaClearBullets && this.rogueliteSpatulaClearCooldownSec <= 0;
+      if (canReflect || canClear) {
+        const maxRange = Math.max(
+          canReflect ? ROGUELITE_PARRY_MAX_RANGE_PX : 0,
+          canClear ? ROGUELITE_SPATULA_CLEAR_MAX_RANGE_PX : 0,
+        );
+        const candidates: Array<{ proj: EnemyProjectileEntity; dist: number }> = [];
+        for (let pIdx = 0; pIdx < this.enemyProjectiles.length; pIdx += 1) {
           const proj = this.enemyProjectiles[pIdx]!;
           if (proj.destructible === false) continue;
+          const dist = Math.hypot(proj.x - player.x, proj.y - player.y);
+          if (dist > maxRange) continue;
           const inArc = isCircleInWeaponGeometry({
             targetX: proj.x,
             targetY: proj.y,
-            targetRadius: proj.radius + 6,
+            targetRadius: proj.radius,
             originX: player.x,
             originY: player.y,
             aimAngleRad: player.aimAngleRad,
             geometry: effectiveGeometry,
           });
           if (!inArc) continue;
-          const last = this.enemyProjectiles.pop()!;
-          if (pIdx < this.enemyProjectiles.length) {
-            this.enemyProjectiles[pIdx] = last;
-          }
+          candidates.push({ proj, dist });
+        }
+        if (candidates.length > 0) {
+          candidates.sort((a, b) => a.dist - b.dist);
+          const handled = new Set<EnemyProjectileEntity>();
           if (canReflect) {
-            rl.onBulletReflectedBySlash?.(proj, player.aimAngleRad);
+            let reflectedCount = 0;
+            for (const cand of candidates) {
+              if (reflectedCount >= ROGUELITE_PARRY_MAX_BULLETS) break;
+              if (cand.dist > ROGUELITE_PARRY_MAX_RANGE_PX) break;
+              handled.add(cand.proj);
+              reflectedCount += 1;
+              rl.onBulletReflectedBySlash?.(cand.proj, player.aimAngleRad);
+            }
+            if (reflectedCount > 0) {
+              this.rogueliteParryCooldownSec = ROGUELITE_PARRY_COOLDOWN_SEC;
+            }
           }
-          if (hasSpatulaClearBullets) {
-            rl.onBulletClearedBySpatula?.(proj.x, proj.y);
+          if (canClear) {
+            let clearedCount = 0;
+            for (const cand of candidates) {
+              if (handled.has(cand.proj)) continue;
+              if (clearedCount >= ROGUELITE_SPATULA_CLEAR_MAX_BULLETS) break;
+              if (cand.dist > ROGUELITE_SPATULA_CLEAR_MAX_RANGE_PX) break;
+              handled.add(cand.proj);
+              clearedCount += 1;
+              rl.onBulletClearedBySpatula?.(cand.proj.x, cand.proj.y);
+            }
+            if (clearedCount > 0) {
+              this.rogueliteSpatulaClearCooldownSec = ROGUELITE_SPATULA_CLEAR_COOLDOWN_SEC;
+            }
+          }
+          if (handled.size > 0) {
+            for (let pIdx = this.enemyProjectiles.length - 1; pIdx >= 0; pIdx -= 1) {
+              if (handled.has(this.enemyProjectiles[pIdx]!)) {
+                const last = this.enemyProjectiles.pop()!;
+                if (pIdx < this.enemyProjectiles.length) {
+                  this.enemyProjectiles[pIdx] = last;
+                }
+              }
+            }
           }
         }
       }

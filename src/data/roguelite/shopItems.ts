@@ -279,8 +279,8 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
     basePrice: 118,
     maxStacks: 1,
     statDelta: {
-      armor: 4,
-      attackRangePct: 0.14,
+      armor: 2,
+      attackRangePct: 0.08,
       attackSpeedPct: -0.06,
     },
     specialEffectId: 'reflect_projectile_on_slash',

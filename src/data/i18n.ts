@@ -1417,10 +1417,11 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_mod_orbiting_spatulas_name: '环绕旋转锅铲',
     rl_mod_orbiting_spatulas_desc: '召唤多柄旋转铁铲环绕护体切割来犯之敌，升阶增加铲数与转速。',
     rl_mod_chili_turret_goblin_name: '辣椒炮台哥布林',
-    rl_mod_chili_turret_goblin_desc: '部署固定式哥布林帮厨炮台，持续喷射追踪辣椒火球。',
+    rl_mod_chili_turret_goblin_desc:
+      '每波在地图随机安全位置部署固定式哥布林炮台，持续喷射追踪辣椒火球。',
     rl_mod_soup_patrol_goblin_name: '熬汤哥布林',
     rl_mod_soup_patrol_goblin_desc:
-      '部署固定式熬汤哥布林帮厨，周期性向周围泼洒滚烫浓汤并缓慢回复主厨生命。',
+      '每波在地图随机安全位置部署固定式熬汤哥布林，泼洒滚烫浓汤并仅在靠近其周围光环内回复主厨生命。',
     rl_item_cast_iron_skillet_name: '铸铁猛火煎锅',
     rl_item_cast_iron_skillet_desc: '大幅提升攻击伤害，但沉重锅身会略微降低移速。',
     rl_item_pepper_grinder_name: '黑椒疾风磨',
@@ -1456,14 +1457,16 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_item_asbestos_oven_mitts_name: '隔热石棉烤手套',
     rl_item_asbestos_oven_mitts_desc: '强化护甲与闪避，并令场景机关伤害减半。',
     rl_item_parry_wok_lid_name: '弹反铁锅盖',
-    rl_item_parry_wok_lid_desc: '挥砍可弹反敌方飞行物并扩大射程，略微降低攻速。',
+    rl_item_parry_wok_lid_desc:
+      '近身挥砍可弹反至多 2 颗敌方飞行物（内置冷却 2.4 秒），略微扩大射程并降低攻速。',
     rl_item_pressure_relief_valve_name: '高压锅泄压阀',
-    rl_item_pressure_relief_valve_desc: '缩短技能冷却并减缓敌方弹幕，受击时释放击退气浪。',
+    rl_item_pressure_relief_valve_desc:
+      '缩短技能冷却并减缓敌方弹幕，受击或闪避时释放击退清弹气浪（内置冷却 3 秒）。',
     rl_item_starlight_seasoning_rack_name: '星辉调味架',
     rl_item_starlight_seasoning_rack_desc: '全面增幅输出与召唤威力并赋予低血斩杀，但降低闪避率。',
     rl_wmod_spatula_heavy_parry_name: '重拍清弹',
     rl_wmod_spatula_heavy_parry_desc:
-      '精铁大厨铲挥砍时可拍碎弧线范围内的敌方弹幕，并提升射程与护甲。',
+      '精铁大厨铲近身挥砍至多拍碎 3 颗敌弹（内置冷却 2 秒，每波赏金上限 10 币），并提升射程与护甲。',
     rl_wmod_spatula_flame_stirfry_name: '烈焰翻炒',
     rl_wmod_spatula_flame_stirfry_desc: '挥砍附带高温炙烤火焰，持续灼烧命中目标并提升伤害与攻速。',
     rl_wmod_spatula_ricochet_pancake_name: '弹射煎饼',
@@ -2251,10 +2254,10 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
       'Summons spinning iron spatulas orbiting the chef; higher tiers add blades and orbit speed.',
     rl_mod_chili_turret_goblin_name: 'Chili Turret Goblin',
     rl_mod_chili_turret_goblin_desc:
-      'Deploys a stationary goblin helper turret that fires homing chili fireballs.',
+      'Deploys a stationary goblin helper turret at a random safe spot each wave that fires homing chili fireballs.',
     rl_mod_soup_patrol_goblin_name: 'Soup Pot Goblin',
     rl_mod_soup_patrol_goblin_desc:
-      'Deploys a stationary goblin soup helper that splashes scalding broth around it while slowly healing the chef.',
+      'Deploys a stationary soup goblin at a random safe spot each wave, splashing scalding broth and healing the chef only inside its proximity aura.',
     rl_item_cast_iron_skillet_name: 'Cast-Iron Searing Skillet',
     rl_item_cast_iron_skillet_desc:
       'Greatly boosts attack damage, but the heavy iron slightly reduces movement speed.',
@@ -2308,16 +2311,16 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
       'Strengthens armor and dodge chance while halving arena trap damage.',
     rl_item_parry_wok_lid_name: 'Deflecting Wok Lid',
     rl_item_parry_wok_lid_desc:
-      'Allows slashes to reflect enemy projectiles and increases range, slightly lowering attack speed.',
+      'Close-range slashes reflect up to 2 enemy projectiles (2.4s CD), slightly extending reach and lowering attack speed.',
     rl_item_pressure_relief_valve_name: 'Pressure Relief Valve',
     rl_item_pressure_relief_valve_desc:
-      'Reduces skill cooldowns, slows enemy bullets, and releases a knockback wave when hit.',
+      'Reduces skill cooldowns, slows enemy bullets, and releases a knockback bullet-clear wave on hit or dodge (3s CD).',
     rl_item_starlight_seasoning_rack_name: 'Starlight Seasoning Rack',
     rl_item_starlight_seasoning_rack_desc:
       'Amplifies damage, crits, and summons with low-HP boss execution, but lowers dodge chance.',
     rl_wmod_spatula_heavy_parry_name: 'Heavy Bullet-Clear Slam',
     rl_wmod_spatula_heavy_parry_desc:
-      'Forged Iron Spatula slashes clear nearby enemy bullets in the arc and grant range plus armor.',
+      'Forged Iron Spatula close-range slashes shatter up to 3 enemy bullets (2s CD, max 10 bonus coins/wave) and grant range plus armor.',
     rl_wmod_spatula_flame_stirfry_name: 'Blazing Stir-Fry',
     rl_wmod_spatula_flame_stirfry_desc:
       'Slashes ignite struck enemies with scorching DoT while boosting damage and attack speed.',

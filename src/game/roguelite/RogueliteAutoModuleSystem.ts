@@ -41,6 +41,25 @@ import type { RogueliteComputedStats } from './rogueliteStats';
 const SPATULA_HIT_RADIUS = 19;
 const PIN_PAD = 18;
 
+/** Global cooldown for Tier 4 orbiting spatula projectile shattering. */
+export const ROGUELITE_ORBIT_SHATTER_COOLDOWN_SEC = 0.65;
+
+/** Soup Pot Goblin proximity heal aura radius (px) by tier. */
+export const ROGUELITE_SOUP_HEAL_RADIUS_BY_TIER: Readonly<Record<RogueliteModuleTier, number>> = {
+  1: 115,
+  2: 125,
+  3: 138,
+  4: 152,
+};
+
+/** Soup Pot Goblin proximity heal rate (HP/sec) by tier while player stands inside aura. */
+export const ROGUELITE_SOUP_HEAL_RATE_BY_TIER: Readonly<Record<RogueliteModuleTier, number>> = {
+  1: 0.6,
+  2: 1.0,
+  3: 1.5,
+  4: 2.2,
+};
+
 export interface RogueliteGoblinSummonEntity {
   readonly id: string;
   readonly moduleInstanceId: string;
@@ -52,7 +71,9 @@ export interface RogueliteGoblinSummonEntity {
   actionTimerSec: number;
   animPhaseSec: number;
   patrolAngleRad: number;
-  splashCount?: number;
+  healRadiusPx?: number;
+  playerInHealAura?: boolean;
+  healCarry?: number;
 }
 
 export interface RogueliteFriendlyProjectile {
@@ -112,6 +133,7 @@ export class RogueliteAutoModuleSystem {
   private readonly reusableOrbitMeta: Array<OrbitingSpatulaPos & { tier: RogueliteModuleTier }> =
     [];
   private spatulaAngleRad = 0;
+  private orbitShatterCooldownSec = 0;
   private entitySeq = 0;
   private summonSyncKey = '';
 
@@ -123,6 +145,7 @@ export class RogueliteAutoModuleSystem {
     this.goblinSummons.length = 0;
     this.friendlyProjectiles.length = 0;
     this.spatulaHitCooldowns.clear();
+    this.orbitShatterCooldownSec = 0;
     this.summonSyncKey = '';
   }
 
@@ -361,6 +384,7 @@ export class RogueliteAutoModuleSystem {
     equippedModules: readonly RogueliteEquippedModule[],
     player: Readonly<PlayerSpatialState>,
     layout: SceneLayout,
+    rng: () => number = Math.random,
   ): void {
     const keyParts: string[] = [];
     const pendingSummons: Array<{
@@ -390,29 +414,78 @@ export class RogueliteAutoModuleSystem {
     this.summonSyncKey = nextKey;
     this.goblinSummons.length = 0;
 
-    const minX = (layout.walkableMinX ?? layout.wallThickness) + 34;
-    const maxX = (layout.walkableMaxX ?? layout.width - layout.wallThickness) - 34;
-    const minY = (layout.walkableMinY ?? layout.wallThickness) + 34;
-    const maxY = (layout.walkableMaxY ?? layout.height - layout.wallThickness) - 34;
+    const walkMinX = layout.walkableMinX ?? layout.wallThickness;
+    const walkMaxX = layout.walkableMaxX ?? layout.width - layout.wallThickness;
+    const walkMinY = layout.walkableMinY ?? layout.wallThickness;
+    const walkMaxY = layout.walkableMaxY ?? layout.height - layout.wallThickness;
+    const minX = walkMinX + 34;
+    const maxX = walkMaxX - 34;
+    const minY = walkMinY + 34;
+    const maxY = walkMaxY - 34;
+    const safeMinX = Math.min(maxX, Math.max(minX, walkMinX + 72));
+    const safeMaxX = Math.max(safeMinX, Math.min(maxX, walkMaxX - 72));
+    const safeMinY = Math.min(maxY, Math.max(minY, walkMinY + 72));
+    const safeMaxY = Math.max(safeMinY, Math.min(maxY, walkMaxY - 72));
 
-    const totalUnits = Math.max(1, pendingSummons.length);
+    const isClearOfObstacles = (cx: number, cy: number): boolean => {
+      for (const obs of layout.obstacles) {
+        if (!obs.solid) continue;
+        if (distancePointToRect(cx, cy, obs) < 32) {
+          return false;
+        }
+      }
+      return true;
+    };
+    const isClearOfSummons = (cx: number, cy: number): boolean => {
+      for (const existing of this.goblinSummons) {
+        if (Math.hypot(cx - existing.x, cy - existing.y) < 95) {
+          return false;
+        }
+      }
+      return true;
+    };
+
     for (let unitOrdinal = 0; unitOrdinal < pendingSummons.length; unitOrdinal += 1) {
       const entry = pendingSummons[unitOrdinal]!;
-      const angle =
-        (unitOrdinal * Math.PI * 2) / totalUnits + (entry.kind === 'soup_patrol' ? 0.28 : 0);
-      const dist =
-        entry.kind === 'chili_turret' ? 110 + (unitOrdinal % 2) * 14 : 122 + (unitOrdinal % 2) * 16;
-      const pos = this.resolveSafeSummonPosition(
-        player.x,
-        player.y,
-        angle,
-        dist,
-        layout,
-        minX,
-        maxX,
-        minY,
-        maxY,
-      );
+      let chosen: { x: number; y: number } | null = null;
+
+      for (let attempt = 0; attempt < 28; attempt += 1) {
+        const cx = safeMinX + rng() * Math.max(1, safeMaxX - safeMinX);
+        const cy = safeMinY + rng() * Math.max(1, safeMaxY - safeMinY);
+        if (!isClearOfObstacles(cx, cy)) continue;
+        if (!isClearOfSummons(cx, cy)) continue;
+        if (Math.hypot(cx - player.x, cy - player.y) < 100) continue;
+        chosen = { x: cx, y: cy };
+        break;
+      }
+
+      if (!chosen) {
+        for (let attempt = 0; attempt < 16; attempt += 1) {
+          const cx = safeMinX + rng() * Math.max(1, safeMaxX - safeMinX);
+          const cy = safeMinY + rng() * Math.max(1, safeMaxY - safeMinY);
+          if (!isClearOfObstacles(cx, cy)) continue;
+          if (!isClearOfSummons(cx, cy)) continue;
+          chosen = { x: cx, y: cy };
+          break;
+        }
+      }
+
+      const fallbackAngle = rng() * Math.PI * 2;
+      const fallbackDist = 125 + rng() * 55;
+      const pos =
+        chosen ??
+        this.resolveSafeSummonPosition(
+          player.x,
+          player.y,
+          fallbackAngle,
+          fallbackDist,
+          layout,
+          minX,
+          maxX,
+          minY,
+          maxY,
+        );
+      const angle = Math.atan2(pos.y - player.y, pos.x - player.x);
       this.goblinSummons.push({
         id: this.nextId(entry.kind),
         moduleInstanceId: entry.moduleInstanceId,
@@ -424,6 +497,13 @@ export class RogueliteAutoModuleSystem {
         actionTimerSec: 0.4 + unitOrdinal * 0.15,
         animPhaseSec: unitOrdinal * 0.7,
         patrolAngleRad: angle,
+        ...(entry.kind === 'soup_patrol'
+          ? {
+              healRadiusPx: ROGUELITE_SOUP_HEAL_RADIUS_BY_TIER[entry.tier],
+              playerInHealAura: false,
+              healCarry: 0,
+            }
+          : {}),
       });
     }
   }
@@ -442,6 +522,10 @@ export class RogueliteAutoModuleSystem {
     } = options;
 
     let changed = false;
+
+    if (this.orbitShatterCooldownSec > 0) {
+      this.orbitShatterCooldownSec = Math.max(0, this.orbitShatterCooldownSec - dtSec);
+    }
 
     // Decay transient visual effects
     for (let i = this.lightningBolts.length - 1; i >= 0; i -= 1) {
@@ -474,7 +558,7 @@ export class RogueliteAutoModuleSystem {
       }
     }
 
-    this.ensureGoblinSummonsSynced(equippedModules, player, layout);
+    this.ensureGoblinSummonsSynced(equippedModules, player, layout, rng);
 
     // 1) Tick active cooldown-driven signature auto modules
     let hasOrbitSpatula = false;
@@ -569,8 +653,8 @@ export class RogueliteAutoModuleSystem {
       const orbitHitCd = Math.max(0.18, primarySpec?.cooldownSec ?? 0.42);
 
       for (const sp of this.reusableOrbitMeta) {
-        // Tier 4 Epic special: orbiting spatulas shatter normal enemy projectiles!
-        if (sp.tier >= 4) {
+        // Tier 4 Epic special: orbiting spatulas shatter up to 1 normal enemy projectile per cooldown!
+        if (sp.tier >= 4 && this.orbitShatterCooldownSec <= 0) {
           for (let pIdx = combatSystem.enemyProjectiles.length - 1; pIdx >= 0; pIdx -= 1) {
             const proj = combatSystem.enemyProjectiles[pIdx]!;
             if (proj.destructible === false) continue;
@@ -579,6 +663,7 @@ export class RogueliteAutoModuleSystem {
               if (pIdx < combatSystem.enemyProjectiles.length) {
                 combatSystem.enemyProjectiles[pIdx] = last;
               }
+              this.orbitShatterCooldownSec = ROGUELITE_ORBIT_SHATTER_COOLDOWN_SEC;
               callbacks.onParticles?.({
                 x: proj.x,
                 y: proj.y,
@@ -591,6 +676,7 @@ export class RogueliteAutoModuleSystem {
               });
               callbacks.onPlaySfx('shield_block', proj.x, { volumeScale: 0.45, pitchScale: 1.35 });
               changed = true;
+              break;
             }
           }
         }
@@ -835,6 +921,7 @@ export class RogueliteAutoModuleSystem {
   private stepGoblinSummons(options: RogueliteAutoModuleStepOptions): boolean {
     const {
       dtSec,
+      player,
       biomeId,
       equippedModules,
       stats,
@@ -917,7 +1004,43 @@ export class RogueliteAutoModuleSystem {
           }
         }
       } else {
-        // Stationary soup pot goblin: holds deployed position, faces nearest nearby enemy, and splashes scalding broth AoE
+        // Stationary soup pot goblin: holds deployed position, provides proximity heal aura, and splashes scalding broth AoE
+        const healRadius = summon.healRadiusPx ?? ROGUELITE_SOUP_HEAL_RADIUS_BY_TIER[summon.tier];
+        summon.healRadiusPx = healRadius;
+        const inAura = Math.hypot(player.x - summon.x, player.y - summon.y) <= healRadius;
+        summon.playerInHealAura = inAura;
+        if (inAura) {
+          const healRate = ROGUELITE_SOUP_HEAL_RATE_BY_TIER[summon.tier];
+          summon.healCarry = (summon.healCarry ?? 0) + healRate * dtSec;
+          const whole = Math.floor(summon.healCarry);
+          if (whole >= 1) {
+            summon.healCarry -= whole;
+            const prevHp = combatSystem.playerHealth.current;
+            onHealPlayer(whole);
+            if (combatSystem.playerHealth.current > prevHp) {
+              const healed = Math.max(1, Math.round(combatSystem.playerHealth.current - prevHp));
+              callbacks.onFloatingText(
+                player.x,
+                player.y - player.radius - 18,
+                `+${healed} 💚`,
+                '#5eead4',
+                { durationSec: 0.75 },
+              );
+              callbacks.onParticles?.({
+                x: player.x,
+                y: player.y - 6,
+                color: '#5eead4',
+                count: 5,
+                speed: 75,
+                size: 3.5,
+                lifeSec: 0.35,
+                shape: 'steam',
+              });
+            }
+            changed = true;
+          }
+        }
+
         let nearestEnemyX: number | null = null;
         let nearestDist = Infinity;
         for (const enemy of combatSystem.enemies) {
@@ -984,11 +1107,6 @@ export class RogueliteAutoModuleSystem {
             });
           }
 
-          // Remove frequent per-splash sustain: only Tier 4 triggers a rare 1 HP broth sip every 3rd splash
-          summon.splashCount = (summon.splashCount ?? 0) + 1;
-          if (summon.tier >= 4 && summon.splashCount % 3 === 0) {
-            onHealPlayer(1);
-          }
           changed = true;
         }
       }
