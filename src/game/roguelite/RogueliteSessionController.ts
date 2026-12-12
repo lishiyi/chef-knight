@@ -420,7 +420,7 @@ function buildWaveDifficultyConfig(
     playerIframesMinSec: 0.4,
     eliteAttackEnabled: true,
     eliteAttackDamage: 16,
-    eliteShotSpeed: Math.min(315, Math.round(235 + wave.stageIndex * 10)),
+    eliteShotSpeed: Math.min(365, Math.round(270 + wave.stageIndex * 12)),
     trapCooldownMult: trapFreqFactor,
     trapCooldownMinSec: 0.75,
     trapStaggeredPhase: true,
@@ -429,18 +429,18 @@ function buildWaveDifficultyConfig(
     trapBurstCountEarly: Math.max(2, Math.round(4 * wave.bulletDensityMult)),
     trapBurstCountLate: Math.max(3, Math.round(6 * wave.bulletDensityMult)),
     trapBurstSewerCount: 3,
-    trapBurstSpeedEarly: 175,
-    trapBurstSpeedLate: 205,
-    trapBurstSewerSpeed: 175,
+    trapBurstSpeedEarly: 215,
+    trapBurstSpeedLate: 255,
+    trapBurstSewerSpeed: 215,
     trapBurstGlobalCooldownSec: Math.max(0.45, 1.15 - wave.stageIndex * 0.08),
     trapBurstMaxRoomProjectiles: Math.min(58, Math.round(22 + wave.waveNumber * 1.5)),
     bossMoveSpeedMult: Math.min(1.35, 1 + (wave.stageIndex - 1) * 0.04),
     bossCooldownMult: Math.max(0.65, 1 - (wave.stageIndex - 1) * 0.04),
     bossProjectileCountMult: Math.max(1.15, wave.bulletDensityMult * 1.1),
     bossProjectileVolleyCap: Math.min(24, Math.max(10, Math.round(11 + wave.stageIndex * 1.6))),
-    bossPhase1ProjectileSpeedMult: rlStats.enemyBulletSpeedMult,
+    bossPhase1ProjectileSpeedMult: 1.15 * rlStats.enemyBulletSpeedMult,
     bossPhase2Enabled: wave.stageIndex >= 3,
-    bossPhase2ProjectileSpeedMult: rlStats.enemyBulletSpeedMult * 1.12,
+    bossPhase2ProjectileSpeedMult: 1.28 * rlStats.enemyBulletSpeedMult,
     bossPhase2ProjectileVolleyCap: Math.min(
       28,
       Math.max(12, Math.round(14 + wave.stageIndex * 1.8)),
@@ -503,6 +503,7 @@ export class RogueliteSessionController {
   private coldRevision = 1;
   private cachedColdRevision = -1;
   private cachedColdSnapshot: RogueliteColdSnapshot | null = null;
+  private shopMusicDelayTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly ctx: EngineControllerContext,
@@ -516,6 +517,17 @@ export class RogueliteSessionController {
         loaded.activeRun.phase !== 'victory' &&
         loaded.activeRun.phase !== 'defeat',
     );
+  }
+
+  private clearShopMusicDelayTimer(): void {
+    if (this.shopMusicDelayTimer !== null) {
+      clearTimeout(this.shopMusicDelayTimer);
+      this.shopMusicDelayTimer = null;
+    }
+  }
+
+  dispose(): void {
+    this.clearShopMusicDelayTimer();
   }
 
   isActive(): boolean {
@@ -789,6 +801,7 @@ export class RogueliteSessionController {
   }
 
   private clearTransientCombatEntities(): void {
+    this.clearShopMusicDelayTimer();
     this.ctx.combatSystem.resetRun();
     this.ctx.spawnSystem.resetRun();
     this.autoModuleSystem.reset();
@@ -838,6 +851,7 @@ export class RogueliteSessionController {
 
   private beginCurrentWave(): void {
     if (!this.run) return;
+    this.clearShopMusicDelayTimer();
     const wave = getRogueliteWaveConfig(this.run.currentWave);
     this.run.phase = 'combat';
     this.waveDurationSec = wave.durationSec;
@@ -989,6 +1003,23 @@ export class RogueliteSessionController {
       onBulletReflectedBySlash: (proj, aimAngleRad) => {
         const dmg = Math.max(8, Math.round(this.cachedStats.finalDamage * 1.15));
         this.autoModuleSystem.spawnReflectedProjectile(proj, aimAngleRad, dmg);
+        this.ctx.renderer.effects.spawnBurst({
+          x: proj.x,
+          y: proj.y,
+          color: '#7dd3fc',
+          count: 10,
+          speed: 185,
+          size: 4,
+          lifeSec: 0.28,
+          shape: 'spark',
+        });
+        this.ctx.renderer.effects.spawnFloatingText({
+          x: proj.x,
+          y: proj.y - 12,
+          text: '🛡️ 弹反',
+          color: '#7dd3fc',
+          durationSec: 0.72,
+        });
         this.ctx.sound.play('shield_block', { pitchScale: 1.2, volumeScale: 0.65 });
       },
       onSpatulaPancakeFired: (player, damage) => {
@@ -1319,11 +1350,19 @@ export class RogueliteSessionController {
       this.spawnWaveBatch(wave, Math.min(batchSize, maxAllowed - nonBossCount));
     }
 
-    // Auto-aim when auto-attack is enabled
-    if (
+    // Aim priority: touch right-half drag-to-aim > gamepad right stick > auto-aim (when enabled & enemy in range) > MovementSystem facing
+    const touchAimAngle = this.ctx.input.getTouchAimAngle();
+    const gpAim = this.ctx.input.getGamepadAimAxis();
+    const hasRightStick = Math.hypot(gpAim.x, gpAim.y) > 0.2;
+    if (touchAimAngle !== null) {
+      this.ctx.movementSystem.setAimAngleRad(touchAimAngle);
+    } else if (
       this.ctx.saveData.settings.autoAim &&
+      !hasRightStick &&
       (this.ctx.saveData.settings.autoAttack ||
-        this.ctx.saveData.settings.controlMode === 'keyboard_only')
+        this.ctx.saveData.settings.controlMode === 'keyboard_only' ||
+        this.ctx.input.getLastInputKind() === 'gamepad' ||
+        this.ctx.input.getLastInputKind() === 'touch')
     ) {
       const nearestAngle = this.ctx.combatSystem.findNearestTargetAngle(
         player.x,
@@ -1418,11 +1457,16 @@ export class RogueliteSessionController {
       const interest = Math.min(25 * tipJarStacks, Math.floor(this.run.gold * 0.1 * tipJarStacks));
       earnedGold += interest;
     }
-    if (bossSlainEarly && wave.isBossWave) {
+    const isEarlyBossKill = bossSlainEarly && wave.isBossWave;
+    if (isEarlyBossKill) {
       earnedGold += wave.bossKillBonusGold;
       this.run.score += 350 + Math.round(this.waveTimeRemainingSec * 10);
       this.lastBossRewardItemId = this.grantRandomBossKillItem();
+      this.ctx.sound.setSceneMusic('none');
       this.ctx.sound.triggerBossDefeatSweep();
+      if (this.run.currentWave < ROGUELITE_TOTAL_WAVES) {
+        this.ctx.sound.play('result_victory');
+      }
     } else {
       this.ctx.sound.play('portal', { pitchScale: 1.15 });
     }
@@ -1457,7 +1501,7 @@ export class RogueliteSessionController {
       this.pendingWeaponModChoices = [];
     }
 
-    this.advancePostWavePhase();
+    this.advancePostWavePhase(isEarlyBossKill);
     this.bumpColdRevision();
     this.ctx.flushSnapshotNow();
   }
@@ -1474,7 +1518,7 @@ export class RogueliteSessionController {
     return picked.id;
   }
 
-  private advancePostWavePhase(): void {
+  private advancePostWavePhase(delayShopMusic = false): void {
     if (!this.run) return;
     if (this.pendingLevelUps > 0) {
       this.run.phase = 'level_up';
@@ -1488,10 +1532,10 @@ export class RogueliteSessionController {
       this.run.phase = 'weapon_mod_pick';
       return;
     }
-    this.enterShopPhase();
+    this.enterShopPhase(delayShopMusic);
   }
 
-  private enterShopPhase(): void {
+  private enterShopPhase(delayMusic = false): void {
     if (!this.run) return;
     this.run.phase = 'shop';
     this.run.rerollCountThisShop = 0;
@@ -1503,13 +1547,24 @@ export class RogueliteSessionController {
       equippedModules: this.run.equippedModules,
       previousOffers: this.run.shopOffers,
     });
-    this.ctx.sound.setSceneMusic('kitchen');
+    this.clearShopMusicDelayTimer();
+    if (delayMusic) {
+      this.shopMusicDelayTimer = setTimeout(() => {
+        this.shopMusicDelayTimer = null;
+        if (this.isActive() && this.run?.phase === 'shop') {
+          this.ctx.sound.setSceneMusic('kitchen');
+        }
+      }, 1400);
+    } else {
+      this.ctx.sound.setSceneMusic('kitchen');
+    }
     // Auto-save checkpoint every time the player enters the shop!
     this.persistCheckpoint();
   }
 
   private finishRun(cleared: boolean): void {
     if (!this.run) return;
+    this.clearShopMusicDelayTimer();
     this.ctx.combatSystem.clearLayerEntities();
     this.autoModuleSystem.clearWaveEntities();
     this.ctx.sound.setBossActive(false);

@@ -654,7 +654,7 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
             );
             const spreadRad = isFanVolley ? 0.42 : 0;
             const shotSpeed = isFanVolley
-              ? Math.round(rogueliteShooterConfig.bulletSpeed * 0.9)
+              ? Math.round(rogueliteShooterConfig.bulletSpeed * 0.92)
               : rogueliteShooterConfig.bulletSpeed;
             const aimAngle = Math.atan2(toPlayerY, toPlayerX);
 

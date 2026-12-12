@@ -1311,4 +1311,202 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
 
     engine.destroy();
   });
+
+  it('v1.1-E: plays boss defeat sweep + result_victory and delays kitchen BGM on early 1-3 Boss kill, but plays portal without result_victory on timeout survival', () => {
+    vi.useFakeTimers();
+    try {
+      mockMathRandomSeeded(1101);
+      const { engine } = createIsolatedRogueliteEngine();
+      expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+      const ctrl = engine.getRogueliteController();
+      const sound = (
+        engine as unknown as { sound: import('@/game/core/SoundManager').SoundManager }
+      ).sound;
+      const playSpy = vi.spyOn(sound, 'play');
+      const sweepSpy = vi.spyOn(sound, 'triggerBossDefeatSweep');
+      const musicSpy = vi.spyOn(sound, 'setSceneMusic');
+
+      // Case 1: Early 1-3 Boss kill with no pending level-ups -> enters shop directly with 1400ms delayed kitchen BGM
+      ctrl.setWaveForTest(3);
+      playSpy.mockClear();
+      sweepSpy.mockClear();
+      musicSpy.mockClear();
+
+      expect(ctrl.debugFinishCurrentWave(true)).toBe(true);
+      expect(engine.getSnapshot().rogueliteCold.phase).toBe('shop');
+      expect(musicSpy).toHaveBeenCalledWith('none');
+      expect(sweepSpy).toHaveBeenCalledTimes(1);
+      expect(playSpy).toHaveBeenCalledWith('result_victory');
+      // Kitchen BGM must NOT interrupt fanfare synchronously
+      expect(musicSpy).not.toHaveBeenCalledWith('kitchen');
+
+      vi.advanceTimersByTime(1400);
+      expect(musicSpy).toHaveBeenCalledWith('kitchen');
+
+      // Case 2: 1-3 Boss wave survived by timer expiry (boss NOT slain) -> plays portal, NOT result_victory or sweep
+      ctrl.setWaveForTest(3);
+      playSpy.mockClear();
+      sweepSpy.mockClear();
+      musicSpy.mockClear();
+
+      expect(ctrl.debugFinishCurrentWave(false)).toBe(true);
+      expect(sweepSpy).not.toHaveBeenCalled();
+      expect(playSpy).not.toHaveBeenCalledWith('result_victory');
+      expect(playSpy).toHaveBeenCalledWith('portal', { pitchScale: 1.15 });
+      expect(musicSpy).toHaveBeenCalledWith('kitchen');
+
+      engine.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('v1.1-E: deploys Soup Pot Goblin as a stationary unit that does not patrol or follow player movement', () => {
+    mockMathRandomSeeded(1102);
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const input = (engine as unknown as { input: import('@/game/core/InputManager').InputManager })
+      .input;
+
+    const runRef = (ctrl as unknown as { run: { equippedModules: RogueliteEquippedModule[] } }).run;
+    runRef.equippedModules = [
+      { instanceId: 'stationary_soup', moduleId: 'mod_soup_patrol_goblin', tier: 2 },
+    ];
+
+    // Step once to deploy the soup goblin
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    const soupGoblin = ctrl.autoModuleSystem.goblinSummons.find((g) => g.kind === 'soup_patrol');
+    expect(soupGoblin).toBeDefined();
+    const deployedX = soupGoblin!.x;
+    const deployedY = soupGoblin!.y;
+
+    // Move the player far to the right over 1.2s and confirm the Soup Pot Goblin stays strictly stationary
+    const startPlayerX = engine.getSnapshot().player.x;
+    input.setTouchMoveAxis(1, 0);
+    advanceTime(engine, 1.2);
+    input.setTouchMoveAxis(0, 0);
+
+    expect(engine.getSnapshot().player.x).toBeGreaterThan(startPlayerX + 60);
+    expect(soupGoblin!.x).toBe(deployedX);
+    expect(soupGoblin!.y).toBe(deployedY);
+
+    engine.destroy();
+  });
+
+  it('v1.1-E: normal melee swing never clears enemy projectiles without bullet-clear/parry effects, and Parry Wok Lid reflects them cleanly', () => {
+    mockMathRandomSeeded(1103);
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+    const input = (engine as unknown as { input: import('@/game/core/InputManager').InputManager })
+      .input;
+
+    // Clear enemies and aim strictly right (+x) so the melee arc covers (p.x + 36, p.y)
+    combat.enemies.length = 0;
+    input.setTouchAimVector(100, 0);
+    const p = engine.getSnapshot().player;
+    combat.enemyProjectiles.length = 0;
+    combat.slashEffects.length = 0;
+    combat.enemyProjectiles.push({
+      id: 'untouched_by_normal_slash',
+      x: p.x + 36,
+      y: p.y,
+      vx: 0,
+      vy: 0,
+      radius: 8,
+      damage: 10,
+      color: '#ff1e4d',
+      remainingSec: 3,
+      destructible: true,
+    });
+
+    // Trigger melee swing with zero bullet-clear mods/items/T4 modules -> swing executes and bullet MUST survive
+    combat.playerCombat.cooldownRemainingSec = 0;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(combat.slashEffects.length).toBeGreaterThan(0);
+    expect(combat.enemyProjectiles.find((b) => b.id === 'untouched_by_normal_slash')).toBeDefined();
+
+    // Now equip Parry Wok Lid (rl_item_parry_wok_lid -> reflect_projectile_on_slash) and swing again
+    expect(ctrl.grantShopItemForTest('rl_item_parry_wok_lid')).toBe(true);
+    const p2 = engine.getSnapshot().player;
+    combat.enemyProjectiles.length = 0;
+    combat.slashEffects.length = 0;
+    combat.enemyProjectiles.push({
+      id: 'reflected_by_wok_lid',
+      x: p2.x + 36,
+      y: p2.y,
+      vx: -40,
+      vy: 0,
+      radius: 8,
+      damage: 10,
+      color: '#ff1e4d',
+      remainingSec: 3,
+      destructible: true,
+    });
+
+    combat.playerCombat.cooldownRemainingSec = 0;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(combat.slashEffects.length).toBeGreaterThan(0);
+    expect(combat.enemyProjectiles.find((b) => b.id === 'reflected_by_wok_lid')).toBeUndefined();
+    expect(
+      ctrl.autoModuleSystem.friendlyProjectiles.some((fp) => fp.kind === 'reflected_bullet'),
+    ).toBe(true);
+
+    input.clearTouchAim();
+    engine.destroy();
+  });
+
+  it('v1.1-E: faces right when moving right with touch input despite stale left-side mouse coordinates, while prioritizing right-half drag aim', () => {
+    mockMathRandomSeeded(1104);
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+    const input = (engine as unknown as { input: import('@/game/core/InputManager').InputManager })
+      .input;
+
+    // Remove enemies so there is no left-side auto-aim target
+    combat.enemies.length = 0;
+
+    // Seed stale desktop mouse coordinates on the far left (x=10, y=300)
+    input.setVirtualMouseCanvasPos(10, 300);
+
+    // Switch to touch movement toward the right (+x)
+    input.setTouchMoveAxis(1, 0);
+    expect(input.getLastInputKind()).toBe('touch');
+
+    advanceTime(engine, 0.2);
+    const facingAfterMoveRight = engine.getSnapshot().player.aimAngleRad;
+    expect(Math.cos(facingAfterMoveRight)).toBeGreaterThan(0);
+
+    // Right-half manual drag aim overrides even when an enemy is on the opposite side
+    const p = engine.getSnapshot().player;
+    const spawnSystem = (
+      engine as unknown as { spawnSystem: import('@/game/systems/SpawnSystem').SpawnSystem }
+    ).spawnSystem;
+    const layout = (
+      engine as unknown as { activeLayout: import('@/game/core/SceneLayout').SceneLayout }
+    ).activeLayout;
+    spawnSystem.spawnSpecificEnemy({
+      enemyId: TEST_ENEMY_ID,
+      layout,
+      playerX: p.x,
+      playerY: p.y,
+      enemies: combat.enemies,
+      overridePos: { x: p.x - 50, y: p.y },
+      overrideMaxHp: 500,
+    });
+    input.setTouchAimVector(100, 0);
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(Math.cos(engine.getSnapshot().player.aimAngleRad)).toBeGreaterThan(0.9);
+
+    input.clearTouchAim();
+    input.setTouchMoveAxis(0, 0);
+    engine.destroy();
+  });
 });

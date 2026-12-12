@@ -252,7 +252,9 @@ export class MovementSystem implements IGameSystem {
     } else if (
       controlMode === 'keyboard_only' ||
       input.getLastInputKind() === 'gamepad' ||
-      (input.isGamepadConnected() && !input.hasMouseMoved())
+      (input.isGamepadConnected() && !input.hasMouseMoved()) ||
+      input.getLastInputKind() === 'touch' ||
+      (input.isTouchDevice() && !input.hasMouseMoved())
     ) {
       if (this.gpAimHoldTimerSec > 0) {
         this.gpAimHoldTimerSec = Math.max(0, this.gpAimHoldTimerSec - safeDt);

@@ -775,6 +775,7 @@ export class GameEngine {
     this.saveManager.flushNow(this.saveData);
     this.saveManager.setStatusChangeListener(null);
     this.resetRun();
+    this.rogueliteController.dispose();
     for (const system of this.systems) {
       system.dispose();
     }

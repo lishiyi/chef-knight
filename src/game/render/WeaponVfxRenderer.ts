@@ -33,47 +33,60 @@ export class WeaponVfxRenderer {
     projectiles: readonly EnemyProjectileEntity[],
     highContrastOutline = false,
   ): void {
-    const dangerGlow = this.h.getGlowSprite('239,68,68');
+    const dangerGlow = this.h.getGlowSprite(highContrastOutline ? '255,30,77' : '239,68,68');
     for (const proj of projectiles) {
       ctx.save();
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;
       if (dangerGlow) {
-        const gr = proj.radius * (highContrastOutline ? 2.9 : 2.55);
-        ctx.globalAlpha = highContrastOutline ? 0.78 : 0.65;
+        const gr = proj.radius * (highContrastOutline ? 2.65 : 2.55);
+        ctx.globalAlpha = highContrastOutline ? 0.72 : 0.65;
         ctx.drawImage(dangerGlow, proj.x - gr, proj.y - gr, gr * 2, gr * 2);
         ctx.globalAlpha = 1;
       }
 
-      // Roguelite high-contrast outer neon halo ring so dense bullet-hell stays crystal clear
       if (highContrastOutline) {
+        // Roguelite 3-layer high-contrast neon crimson bullet with dark ink border (no yellow outer ring)
         ctx.beginPath();
-        ctx.arc(proj.x, proj.y, proj.radius + 3.4, 0, Math.PI * 2);
-        ctx.strokeStyle = '#fef08a';
-        ctx.lineWidth = 2.6;
+        ctx.arc(proj.x, proj.y, proj.radius + 1.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#ff1e4d';
+        ctx.fill();
+        ctx.strokeStyle = '#140308';
+        ctx.lineWidth = 2.8;
         ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(proj.x, proj.y, Math.max(2.6, proj.radius * 0.74), 0, Math.PI * 2);
+        ctx.strokeStyle = '#fda4af';
+        ctx.lineWidth = 1.7;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(proj.x, proj.y, Math.max(2.8, proj.radius * 0.52), 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+      } else {
+        // Vivid danger-red body with crisp dark-ink outer stroke (~2.0px) so light player VFX never washes it out
+        ctx.beginPath();
+        ctx.arc(proj.x, proj.y, proj.radius + 1.0, 0, Math.PI * 2);
+        ctx.fillStyle = '#ef4444';
+        ctx.fill();
+        ctx.strokeStyle = '#18040b';
+        ctx.lineWidth = 2.0;
+        ctx.stroke();
+
+        // Inner bright highlight rim + high-luminance white core for instant bullet-hell readability
+        ctx.beginPath();
+        ctx.arc(proj.x, proj.y, Math.max(2.5, proj.radius * 0.72), 0, Math.PI * 2);
+        ctx.strokeStyle = '#ffe4e6';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(proj.x, proj.y, Math.max(2.8, proj.radius * 0.46), 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
       }
-
-      // Vivid danger-red body with crisp dark-ink outer stroke (~2.0px) so light player VFX never washes it out
-      ctx.beginPath();
-      ctx.arc(proj.x, proj.y, proj.radius + 1.0, 0, Math.PI * 2);
-      ctx.fillStyle = '#ef4444';
-      ctx.fill();
-      ctx.strokeStyle = '#18040b';
-      ctx.lineWidth = highContrastOutline ? 2.4 : 2.0;
-      ctx.stroke();
-
-      // Inner bright highlight rim + high-luminance white core for instant bullet-hell readability
-      ctx.beginPath();
-      ctx.arc(proj.x, proj.y, Math.max(2.5, proj.radius * 0.72), 0, Math.PI * 2);
-      ctx.strokeStyle = '#ffe4e6';
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.arc(proj.x, proj.y, Math.max(2.8, proj.radius * 0.46), 0, Math.PI * 2);
-      ctx.fillStyle = '#ffffff';
-      ctx.fill();
       ctx.restore();
     }
   }

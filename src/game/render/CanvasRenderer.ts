@@ -762,8 +762,11 @@ export class CanvasRenderer {
     for (const s of summons) {
       if (!this.isInView(s.x, s.y, 48)) continue;
       const isTurret = s.kind === 'chili_turret';
-      const bob = Math.sin(elapsedSec * (isTurret ? 6 : 9) + s.animPhaseSec) * 2.5;
-      const useAlt = Math.floor(elapsedSec * 5 + s.animPhaseSec) % 2 === 1;
+      const bobFreq = isTurret ? 6 : 4.2;
+      const bobAmp = isTurret ? 2.5 : 1.6;
+      const bob = Math.sin(elapsedSec * bobFreq + s.animPhaseSec) * bobAmp;
+      const frameRate = isTurret ? 5 : 2.6;
+      const useAlt = Math.floor(elapsedSec * frameRate + s.animPhaseSec) % 2 === 1;
       const img = isTurret ? (useAlt ? cookWork : cookIdle) : useAlt ? waiterWalk : waiterIdle;
       const baseRoleColor = isTurret ? '#38bdf8' : '#2dd4bf';
       const tierColor =

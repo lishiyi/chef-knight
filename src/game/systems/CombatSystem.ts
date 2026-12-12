@@ -3713,7 +3713,7 @@ export class CombatSystem implements IGameSystem {
           enabled: true,
           stageIndex: rl.stageIndex,
           bulletDamage: 14,
-          bulletSpeed: 165 + rl.stageIndex * 6,
+          bulletSpeed: 205 + rl.stageIndex * 9,
           maxRoomProjectiles: Math.min(72, 36 + rl.stageIndex * 4),
         }
       : undefined;

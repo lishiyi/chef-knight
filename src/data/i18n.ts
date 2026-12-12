@@ -1418,8 +1418,9 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_mod_orbiting_spatulas_desc: '召唤多柄旋转铁铲环绕护体切割来犯之敌，升阶增加铲数与转速。',
     rl_mod_chili_turret_goblin_name: '辣椒炮台哥布林',
     rl_mod_chili_turret_goblin_desc: '部署固定式哥布林帮厨炮台，持续喷射追踪辣椒火球。',
-    rl_mod_soup_patrol_goblin_name: '熬汤巡逻哥布林',
-    rl_mod_soup_patrol_goblin_desc: '召唤巡逻哥布林帮厨沿途泼洒滚烫浓汤并缓慢回复主厨生命。',
+    rl_mod_soup_patrol_goblin_name: '熬汤哥布林',
+    rl_mod_soup_patrol_goblin_desc:
+      '部署固定式熬汤哥布林帮厨，周期性向周围泼洒滚烫浓汤并缓慢回复主厨生命。',
     rl_item_cast_iron_skillet_name: '铸铁猛火煎锅',
     rl_item_cast_iron_skillet_desc: '大幅提升攻击伤害，但沉重锅身会略微降低移速。',
     rl_item_pepper_grinder_name: '黑椒疾风磨',
@@ -2251,9 +2252,9 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_mod_chili_turret_goblin_name: 'Chili Turret Goblin',
     rl_mod_chili_turret_goblin_desc:
       'Deploys a stationary goblin helper turret that fires homing chili fireballs.',
-    rl_mod_soup_patrol_goblin_name: 'Soup Patrol Goblin',
+    rl_mod_soup_patrol_goblin_name: 'Soup Pot Goblin',
     rl_mod_soup_patrol_goblin_desc:
-      'Summons a patrolling goblin helper splashing scalding broth while slowly healing the chef.',
+      'Deploys a stationary goblin soup helper that splashes scalding broth around it while slowly healing the chef.',
     rl_item_cast_iron_skillet_name: 'Cast-Iron Searing Skillet',
     rl_item_cast_iron_skillet_desc:
       'Greatly boosts attack damage, but the heavy iron slightly reduces movement speed.',

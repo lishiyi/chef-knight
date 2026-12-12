@@ -31,7 +31,11 @@ import type {
 } from '@/game/core/DungeonEntities';
 import type { SceneLayout } from '@/game/core/SceneLayout';
 import type { CombatStepCallbacks, CombatSystem } from '@/game/systems/CombatSystem';
-import { distancePointToRect, type PlayerSpatialState } from '@/game/systems/MovementSystem';
+import {
+  distancePointToRect,
+  type PlayerSpatialState,
+  resolveCircleVsRect,
+} from '@/game/systems/MovementSystem';
 import type { RogueliteComputedStats } from './rogueliteStats';
 
 const SPATULA_HIT_RADIUS = 19;
@@ -305,15 +309,80 @@ export class RogueliteAutoModuleSystem {
     }
   }
 
+  private resolveSafeSummonPosition(
+    originX: number,
+    originY: number,
+    baseAngle: number,
+    baseDist: number,
+    layout: SceneLayout,
+    minX: number,
+    maxX: number,
+    minY: number,
+    maxY: number,
+  ): { x: number; y: number } {
+    const summonRadius = 22;
+    const angleOffsets = [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4, Math.PI];
+    const isClear = (cx: number, cy: number): boolean => {
+      for (const obs of layout.obstacles) {
+        if (!obs.solid) continue;
+        if (distancePointToRect(cx, cy, obs) < summonRadius) {
+          return false;
+        }
+      }
+      return true;
+    };
+
+    for (const offset of angleOffsets) {
+      const a = baseAngle + offset;
+      const candX = Math.max(minX, Math.min(maxX, originX + Math.cos(a) * baseDist));
+      const candY = Math.max(minY, Math.min(maxY, originY + Math.sin(a) * baseDist));
+      if (isClear(candX, candY)) {
+        return { x: candX, y: candY };
+      }
+    }
+
+    // Fallback: clamp and push out of any overlapping solid obstacle
+    const pos = {
+      x: Math.max(minX, Math.min(maxX, originX + Math.cos(baseAngle) * baseDist)),
+      y: Math.max(minY, Math.min(maxY, originY + Math.sin(baseAngle) * baseDist)),
+    };
+    for (let iter = 0; iter < 2; iter += 1) {
+      for (const obs of layout.obstacles) {
+        if (!obs.solid) continue;
+        resolveCircleVsRect(pos, summonRadius, obs);
+      }
+      pos.x = Math.max(minX, Math.min(maxX, pos.x));
+      pos.y = Math.max(minY, Math.min(maxY, pos.y));
+    }
+    return pos;
+  }
+
   private ensureGoblinSummonsSynced(
     equippedModules: readonly RogueliteEquippedModule[],
     player: Readonly<PlayerSpatialState>,
     layout: SceneLayout,
   ): void {
     const keyParts: string[] = [];
+    const pendingSummons: Array<{
+      readonly moduleInstanceId: string;
+      readonly kind: 'chili_turret' | 'soup_patrol';
+      readonly tier: RogueliteModuleTier;
+    }> = [];
     for (const mod of equippedModules) {
-      if (mod.moduleId === 'mod_chili_turret_goblin' || mod.moduleId === 'mod_soup_patrol_goblin') {
-        keyParts.push(`${mod.instanceId}:${mod.moduleId}:${mod.tier}`);
+      if (mod.moduleId !== 'mod_chili_turret_goblin' && mod.moduleId !== 'mod_soup_patrol_goblin') {
+        continue;
+      }
+      keyParts.push(`${mod.instanceId}:${mod.moduleId}:${mod.tier}`);
+      const def = getRogueliteAutoModuleDef(mod.moduleId);
+      const spec = def?.tiers[mod.tier];
+      if (!spec) continue;
+      const kind = mod.moduleId === 'mod_chili_turret_goblin' ? 'chili_turret' : 'soup_patrol';
+      for (let i = 0; i < spec.projectileOrUnitCount; i += 1) {
+        pendingSummons.push({
+          moduleInstanceId: mod.instanceId,
+          kind,
+          tier: mod.tier,
+        });
       }
     }
     const nextKey = keyParts.join('|');
@@ -326,35 +395,36 @@ export class RogueliteAutoModuleSystem {
     const minY = (layout.walkableMinY ?? layout.wallThickness) + 34;
     const maxY = (layout.walkableMaxY ?? layout.height - layout.wallThickness) - 34;
 
-    let unitOrdinal = 0;
-    for (const mod of equippedModules) {
-      if (mod.moduleId !== 'mod_chili_turret_goblin' && mod.moduleId !== 'mod_soup_patrol_goblin') {
-        continue;
-      }
-      const def = getRogueliteAutoModuleDef(mod.moduleId);
-      const spec = def?.tiers[mod.tier];
-      if (!spec) continue;
-      const count = spec.projectileOrUnitCount;
-      const kind = mod.moduleId === 'mod_chili_turret_goblin' ? 'chili_turret' : 'soup_patrol';
-      for (let i = 0; i < count; i += 1) {
-        const angle = (unitOrdinal * Math.PI * 2) / Math.max(1, count + 2);
-        const dist = kind === 'chili_turret' ? 115 : 88;
-        const x = Math.max(minX, Math.min(maxX, player.x + Math.cos(angle) * dist));
-        const y = Math.max(minY, Math.min(maxY, player.y + Math.sin(angle) * dist));
-        this.goblinSummons.push({
-          id: this.nextId(kind),
-          moduleInstanceId: mod.instanceId,
-          kind,
-          tier: mod.tier,
-          x,
-          y,
-          facingLeft: Math.cos(angle) < 0,
-          actionTimerSec: 0.4 + unitOrdinal * 0.15,
-          animPhaseSec: unitOrdinal * 0.7,
-          patrolAngleRad: angle,
-        });
-        unitOrdinal += 1;
-      }
+    const totalUnits = Math.max(1, pendingSummons.length);
+    for (let unitOrdinal = 0; unitOrdinal < pendingSummons.length; unitOrdinal += 1) {
+      const entry = pendingSummons[unitOrdinal]!;
+      const angle =
+        (unitOrdinal * Math.PI * 2) / totalUnits + (entry.kind === 'soup_patrol' ? 0.28 : 0);
+      const dist =
+        entry.kind === 'chili_turret' ? 110 + (unitOrdinal % 2) * 14 : 122 + (unitOrdinal % 2) * 16;
+      const pos = this.resolveSafeSummonPosition(
+        player.x,
+        player.y,
+        angle,
+        dist,
+        layout,
+        minX,
+        maxX,
+        minY,
+        maxY,
+      );
+      this.goblinSummons.push({
+        id: this.nextId(entry.kind),
+        moduleInstanceId: entry.moduleInstanceId,
+        kind: entry.kind,
+        tier: entry.tier,
+        x: pos.x,
+        y: pos.y,
+        facingLeft: Math.cos(angle) < 0,
+        actionTimerSec: 0.4 + unitOrdinal * 0.15,
+        animPhaseSec: unitOrdinal * 0.7,
+        patrolAngleRad: angle,
+      });
     }
   }
 
@@ -765,8 +835,6 @@ export class RogueliteAutoModuleSystem {
   private stepGoblinSummons(options: RogueliteAutoModuleStepOptions): boolean {
     const {
       dtSec,
-      layout,
-      player,
       biomeId,
       equippedModules,
       stats,
@@ -777,10 +845,6 @@ export class RogueliteAutoModuleSystem {
     } = options;
 
     let changed = false;
-    const minX = (layout.walkableMinX ?? layout.wallThickness) + 28;
-    const maxX = (layout.walkableMaxX ?? layout.width - layout.wallThickness) - 28;
-    const minY = (layout.walkableMinY ?? layout.wallThickness) + 28;
-    const maxY = (layout.walkableMaxY ?? layout.height - layout.wallThickness) - 28;
 
     for (const summon of this.goblinSummons) {
       const mod = equippedModules.find((m) => m.instanceId === summon.moduleInstanceId);
@@ -853,25 +917,18 @@ export class RogueliteAutoModuleSystem {
           }
         }
       } else {
-        // Patrolling soup goblin: orbits/patrols near player & splashes scalding broth + heals chef
-        summon.patrolAngleRad = (summon.patrolAngleRad + dtSec * 1.45) % (Math.PI * 2);
-        const orbitDist = 92;
-        const desiredX = Math.max(
-          minX,
-          Math.min(maxX, player.x + Math.cos(summon.patrolAngleRad) * orbitDist),
-        );
-        const desiredY = Math.max(
-          minY,
-          Math.min(maxY, player.y + Math.sin(summon.patrolAngleRad) * orbitDist),
-        );
-        const dx = desiredX - summon.x;
-        const dy = desiredY - summon.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist > 2) {
-          const step = Math.min(dist, 210 * dtSec);
-          summon.x += (dx / dist) * step;
-          summon.y += (dy / dist) * step;
-          summon.facingLeft = dx < 0;
+        // Stationary soup pot goblin: holds deployed position, faces nearest nearby enemy, and splashes scalding broth AoE
+        let nearestEnemyX: number | null = null;
+        let nearestDist = Infinity;
+        for (const enemy of combatSystem.enemies) {
+          const d = Math.hypot(enemy.x - summon.x, enemy.y - summon.y);
+          if (d < nearestDist) {
+            nearestDist = d;
+            nearestEnemyX = enemy.x;
+          }
+        }
+        if (nearestEnemyX !== null) {
+          summon.facingLeft = nearestEnemyX < summon.x;
         }
 
         if (summon.actionTimerSec <= 0) {
