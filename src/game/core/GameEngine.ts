@@ -489,6 +489,9 @@ export class GameEngine {
       triggerSlowMo: (sec) => {
         self.slowMoTimerSec = Math.max(self.slowMoTimerSec, Math.max(0, sec));
       },
+      clearSlowMo: () => {
+        self.slowMoTimerSec = 0;
+      },
       triggerHitStop: (sec) => {
         if (self.saveData.settings.hitFlashEnabled) {
           self.hitStopTimerSec = Math.max(self.hitStopTimerSec, Math.max(0, sec));
@@ -2234,7 +2237,11 @@ export class GameEngine {
         let slowMult = 1;
         if (this.slowMoTimerSec > 0) {
           this.slowMoTimerSec = Math.max(0, this.slowMoTimerSec - clampedDeltaSec);
-          slowMult = 0.38;
+          if (this.sceneMachine.state === 'roguelite') {
+            slowMult = this.rogueliteController.getPhase() === 'combat' ? 0.3 : 1;
+          } else {
+            slowMult = 0.38;
+          }
         }
         this.accumulatorSec += clampedDeltaSec * this.timeScale * slowMult;
         while (this.accumulatorSec >= FIXED_TIMESTEP_SEC) {
@@ -3929,6 +3936,7 @@ export class GameEngine {
       rogueliteHighContrastBullets: isRoguelite,
       rogueliteSummons: isRoguelite ? rlAuto.goblinSummons : undefined,
       rogueliteProjectiles: isRoguelite ? rlAuto.friendlyProjectiles : undefined,
+      rogueliteBossRewardChest: isRoguelite ? this.rogueliteController.getBossRewardChest() : null,
       kitchenState: {
         activeRecipeId: this.saveData.selectedRecipeId,
         featuredRecipeId: this.featuredRecipeId,

@@ -163,6 +163,8 @@ const FALLBACK_ROGUELITE_HOT: RogueliteHotSnapshot = Object.freeze({
   waveKills: 0,
   activeEnemyCount: 0,
   activeBoss: null,
+  bossVictoryActive: false,
+  bossVictoryRewardItemId: null,
   moduleCooldowns: Object.freeze([]),
 });
 
@@ -274,6 +276,8 @@ function reuseRogueliteHot(
     prev.xpRatio === next.xpRatio &&
     prev.waveKills === next.waveKills &&
     prev.activeEnemyCount === next.activeEnemyCount &&
+    prev.bossVictoryActive === next.bossVictoryActive &&
+    prev.bossVictoryRewardItemId === next.bossVictoryRewardItemId &&
     ((prev.activeBoss === null && next.activeBoss === null) ||
       (prev.activeBoss !== null &&
         next.activeBoss !== null &&

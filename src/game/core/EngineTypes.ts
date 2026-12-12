@@ -243,6 +243,7 @@ export interface EngineControllerContext {
   showLayerBanner(text: string): void;
   showNotice(text: string): void;
   triggerSlowMo(durationSec: number): void;
+  clearSlowMo(): void;
   triggerHitStop(durationSec: number): void;
   triggerPlayerDamagedFeedback(): void;
   settlePlayerKo(): void;

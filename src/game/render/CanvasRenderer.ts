@@ -94,6 +94,18 @@ const BIOME_EDGE_VIGNETTE_STOPS: Readonly<Record<BiomeId, readonly GradientStop[
   ],
 };
 
+const ROGUELITE_BOSS_CHEST_PALETTE: Readonly<
+  Record<
+    import('@/data/roguelite').RogueliteRarity,
+    { readonly main: string; readonly rgb: string; readonly rim: string }
+  >
+> = {
+  common: { main: '#fde68a', rgb: '253, 230, 138', rim: '#f59e0b' },
+  uncommon: { main: '#34d399', rgb: '52, 211, 153', rim: '#10b981' },
+  rare: { main: '#38bdf8', rgb: '56, 189, 248', rim: '#0284c7' },
+  epic: { main: '#c084fc', rgb: '192, 132, 252', rim: '#9333ea' },
+};
+
 /**
  * Pure HTML5 Canvas 2D cel-shaded storybook renderer (zero React dependencies).
  * Coordinates DPR scaling, viewport culling, offscreen backdrop & lighting caches,
@@ -618,6 +630,14 @@ export class CanvasRenderer {
         this.drawRogueliteGoblinSummons(ctx, payload.rogueliteSummons, elapsedSec);
       }
 
+      // Roguelite Boss early-execution golden treasure chest with rarity light pillar
+      if (
+        payload.rogueliteBossRewardChest &&
+        payload.rogueliteBossRewardChest.phase !== 'collected'
+      ) {
+        this.drawRogueliteBossRewardChest(ctx, payload.rogueliteBossRewardChest, elapsedSec);
+      }
+
       // Player combat VFX & hit sparks stay strictly BENEATH enemy projectiles & overhead hazards
       this.weaponVfxRenderer.drawSlashEffects(ctx, payload.slashEffects, reducedPlayerVfx);
       this.weaponVfxRenderer.drawOrbitingSpatulas(
@@ -830,6 +850,171 @@ export class CanvasRenderer {
       }
       ctx.restore();
     }
+  }
+
+  private drawRogueliteBossRewardChest(
+    ctx: CanvasRenderingContext2D,
+    chest: import('@/game/roguelite/RogueliteSessionController').RogueliteBossRewardChest,
+    elapsedSec: number,
+  ): void {
+    if (!this.isInView(chest.x, chest.y, 160)) return;
+    const pal = ROGUELITE_BOSS_CHEST_PALETTE[chest.rarity] ?? ROGUELITE_BOSS_CHEST_PALETTE.rare;
+    const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 7.5);
+    const liftRatio = Math.max(0, Math.min(1, chest.zHeight / 48));
+    const shadowScale = 1 - liftRatio * 0.42;
+    const drawY = chest.y - chest.zHeight;
+    const reducedMotion = prefersReducedMotion();
+
+    ctx.save();
+
+    // 1) Ground contact shadow (shrinks & softens as chest bounces upward)
+    this.drawSoftContactShadow(
+      ctx,
+      chest.x,
+      chest.y + 18,
+      28 * shadowScale,
+      11 * shadowScale,
+      0.38 * (1 - liftRatio * 0.45),
+    );
+
+    // 2) Vertical rarity light pillar (Zero-GC layered beams + cached radial glow)
+    const beamHeight = 148 + pulse * 18;
+    const outerHalfW = 24 + pulse * 4;
+    const innerHalfW = 10 + pulse * 2;
+    ctx.globalAlpha = 0.16 + pulse * 0.06;
+    ctx.fillStyle = pal.main;
+    ctx.beginPath();
+    ctx.moveTo(chest.x - outerHalfW, chest.y + 10);
+    ctx.lineTo(chest.x + outerHalfW, chest.y + 10);
+    ctx.lineTo(chest.x + outerHalfW * 0.62, chest.y + 10 - beamHeight);
+    ctx.lineTo(chest.x - outerHalfW * 0.62, chest.y + 10 - beamHeight);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.globalAlpha = 0.24 + pulse * 0.08;
+    ctx.fillStyle = '#fef3c7';
+    ctx.beginPath();
+    ctx.moveTo(chest.x - innerHalfW, chest.y + 8);
+    ctx.lineTo(chest.x + innerHalfW, chest.y + 8);
+    ctx.lineTo(chest.x + innerHalfW * 0.5, chest.y + 8 - beamHeight * 0.85);
+    ctx.lineTo(chest.x - innerHalfW * 0.5, chest.y + 8 - beamHeight * 0.85);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    // Soft radial aura via cached glow sprite
+    this.drawGlowAt(ctx, pal.rgb, chest.x, drawY, 54 + pulse * 10, 0.44);
+
+    // 3) Magnet phase golden speed streaks & starlight trail behind motion vector
+    if (chest.phase === 'magnet') {
+      const speed = Math.hypot(chest.vx, chest.vy);
+      if (speed > 40) {
+        const backX = -chest.vx / speed;
+        const backY = -chest.vy / speed;
+        const perpX = -backY;
+        const perpY = backX;
+        ctx.save();
+        ctx.lineCap = 'round';
+        for (let s = -1; s <= 1; s += 1) {
+          const offset = s * 11;
+          const len = s === 0 ? 44 : 30;
+          ctx.beginPath();
+          ctx.moveTo(chest.x + perpX * offset, drawY + perpY * offset);
+          ctx.lineTo(chest.x + perpX * offset + backX * len, drawY + perpY * offset + backY * len);
+          ctx.strokeStyle = s === 0 ? '#fde68a' : pal.main;
+          ctx.lineWidth = s === 0 ? 3.5 : 2.2;
+          ctx.globalAlpha = s === 0 ? 0.82 : 0.6;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+
+    // 4) Rotating starburst halo behind chest body
+    const starAngle = reducedMotion ? 0 : elapsedSec * 2.2;
+    ctx.save();
+    ctx.translate(chest.x, drawY);
+    ctx.rotate(starAngle);
+    ctx.beginPath();
+    const rays = 8;
+    for (let i = 0; i < rays * 2; i += 1) {
+      const ang = (i * Math.PI) / rays;
+      const rad = i % 2 === 0 ? 36 + pulse * 5 : 20 + pulse * 2;
+      const px = Math.cos(ang) * rad;
+      const py = Math.sin(ang) * rad;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fillStyle = pal.main;
+    ctx.globalAlpha = 0.24;
+    ctx.fill();
+    ctx.strokeStyle = '#fde68a';
+    ctx.lineWidth = 1.6;
+    ctx.globalAlpha = 0.65;
+    ctx.stroke();
+    ctx.restore();
+
+    // 5) Chest body with bounce squash & stretch (reuses high-res hand-drawn chestBig sprite)
+    let scaleX = 1;
+    let scaleY = 1;
+    let tiltRad = 0;
+    if (!reducedMotion) {
+      if (chest.phase === 'pop') {
+        if (chest.zHeight > 4) {
+          scaleX = 0.94;
+          scaleY = 1.07;
+        } else if (chest.ageSec > 0.25 && chest.ageSec < 0.42) {
+          scaleX = 1.1;
+          scaleY = 0.9;
+        }
+      } else if (chest.phase === 'magnet') {
+        scaleX = 1.06;
+        scaleY = 0.95;
+        tiltRad = Math.max(-0.22, Math.min(0.22, chest.vx * 0.00025));
+      }
+    }
+
+    ctx.save();
+    ctx.translate(chest.x, drawY);
+    ctx.rotate(tiltRad);
+    ctx.scale(scaleX, scaleY);
+
+    // Crisp rarity-tinted golden rim ring behind sprite
+    ctx.beginPath();
+    ctx.arc(0, 0, 29 + pulse * 2.5, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(${pal.rgb}, 0.22)`;
+    ctx.fill();
+    ctx.strokeStyle = pal.main;
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+
+    const img = this.assets.getReady(CORE_SPRITES.chestBig);
+    if (img) {
+      const sz = 62;
+      ctx.drawImage(img, -sz / 2, -sz / 2, sz, sz);
+    } else {
+      // Hand-drawn storybook wood-and-gold chest fallback (zero red/crimson)
+      ctx.fillStyle = '#92400e';
+      this.fillRoundedRect(ctx, -20, -14, 40, 28, 6);
+      ctx.fillStyle = '#b45309';
+      this.fillRoundedRect(ctx, -20, -14, 40, 12, 6);
+      ctx.strokeStyle = '#2b1507';
+      ctx.lineWidth = 2.6;
+      this.strokeRoundedRect(ctx, -20, -14, 40, 28, 6);
+      // Golden bands & central clasp
+      ctx.fillStyle = '#fde68a';
+      ctx.fillRect(-13, -14, 4, 28);
+      ctx.fillRect(9, -14, 4, 28);
+      ctx.fillStyle = pal.main;
+      ctx.strokeStyle = '#2b1507';
+      ctx.lineWidth = 2;
+      this.fillRoundedRect(ctx, -5, -5, 10, 10, 2.5);
+      this.strokeRoundedRect(ctx, -5, -5, 10, 10, 2.5);
+    }
+
+    ctx.restore();
+    ctx.restore();
   }
 
   private drawFloorAndWalls(ctx: CanvasRenderingContext2D, layout: SceneLayout): void {

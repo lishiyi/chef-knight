@@ -4,6 +4,7 @@ import { BIOMES, ENEMIES, ENEMIES_BY_ID } from '@/data';
 import {
   getRogueliteWaveConfig,
   IRON_SPATULA_MODS,
+  ROGUELITE_SHOP_ITEMS,
   ROGUELITE_TOTAL_WAVES,
   type RogueliteEquippedModule,
   type RogueliteShopOffer,
@@ -20,6 +21,10 @@ import {
   computeRogueliteEnemyContactDamage,
   computeRogueliteEnemyHp,
   computeRogueliteXpForNextLevel,
+  ROGUELITE_BOSS_VICTORY_CHEST_POP_SEC,
+  ROGUELITE_BOSS_VICTORY_FALLBACK_GOLD,
+  ROGUELITE_BOSS_VICTORY_SETTLE_SIM_SEC,
+  ROGUELITE_BOSS_VICTORY_VACUUM_START_SEC,
   ROGUELITE_BOSS_WAVE_MAX_HP_HEAL_RATIO,
   ROGUELITE_LEVELUP_CHOICE_COUNT,
   ROGUELITE_NORMAL_WAVE_MISSING_HP_HEAL_RATIO,
@@ -324,6 +329,11 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     boss.hp = 1;
 
     advanceTime(engine, 0.25);
+    expect(engine.getSnapshot().rogueliteCold.phase).toBe('combat');
+    expect(engine.getSnapshot().rogueliteHot.bossVictoryActive).toBe(true);
+
+    // Advance through the Boss victory celebration + chest collection
+    advanceTime(engine, ROGUELITE_BOSS_VICTORY_SETTLE_SIM_SEC + 0.2);
 
     const afterBoss = engine.getSnapshot();
     expect(afterBoss.rogueliteCold.bossKilledEarly).toBe(true);
@@ -361,6 +371,9 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     wave6Boss.hp = 1;
     combat.playerCombat.cooldownRemainingSec = 0;
     advanceTime(engine, 0.25);
+    expect(engine.getSnapshot().rogueliteCold.phase).toBe('combat');
+    expect(engine.getSnapshot().rogueliteHot.bossVictoryActive).toBe(true);
+    advanceTime(engine, ROGUELITE_BOSS_VICTORY_SETTLE_SIM_SEC + 0.2);
 
     while (engine.getSnapshot().rogueliteCold.phase === 'level_up') {
       expect(engine.getSnapshot().rogueliteCold.pendingLevelUpChoices).toHaveLength(
@@ -577,6 +590,9 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     finalBoss.y = pf.y;
     finalBoss.hp = 1;
     advanceTime(engine, 0.25);
+    expect(engine.getSnapshot().rogueliteCold.phase).toBe('combat');
+    expect(engine.getSnapshot().rogueliteHot.bossVictoryActive).toBe(true);
+    advanceTime(engine, ROGUELITE_BOSS_VICTORY_SETTLE_SIM_SEC + 0.2);
 
     expect(engine.getSnapshot().rogueliteCold.phase).toBe('victory');
     expect(rlStore.loadMeta().totalClears).toBe(1);
@@ -2268,6 +2284,301 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
       expect(mob.telegraphKind).toBeUndefined();
     }
     expect(combat.playerHealth.current).toBe(startHp);
+
+    engine.destroy();
+  });
+
+  it('v1.2-D: early 1-3 Boss kill enters slow-mo celebration, clears bullets, freezes timer, spawns chest in pop phase, vacuums floor/Boss XP+gold, collects item once, and plays result_victory once', () => {
+    mockMathRandomSeeded(1210);
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+    const sound = (engine as unknown as { sound: import('@/game/core/SoundManager').SoundManager })
+      .sound;
+    const playSpy = vi.spyOn(sound, 'play');
+    const sweepSpy = vi.spyOn(sound, 'triggerBossDefeatSweep');
+
+    ctrl.setWaveForTest(3);
+    playSpy.mockClear();
+    sweepSpy.mockClear();
+
+    const p = engine.getSnapshot().player;
+    const boss = combat.enemies.find((e) => e.isBoss)!;
+    expect(boss).toBeDefined();
+
+    // Place a far gold+XP drop on the floor to verify full-room vacuum & Boss XP retention
+    combat.spawnRogueliteLootDrop({
+      ingredientId: 'mushroom',
+      x: Math.max(120, p.x - 280),
+      y: p.y,
+      gold: 7,
+      xp: 9,
+    });
+    const farDropStartX = combat.lootDrops[0]!.x;
+
+    // Inject active enemy projectile before Boss death to verify instant clear on kill
+    combat.enemyProjectiles.push({
+      id: 'boss_pre_death_bullet',
+      x: p.x + 180,
+      y: p.y,
+      vx: -60,
+      vy: 0,
+      radius: 9,
+      damage: 18,
+      color: '#ef4444',
+      remainingSec: 4,
+    });
+
+    // Position Boss at a clear distance within strike range so chest pops away cleanly
+    boss.x = p.x + 48;
+    boss.y = p.y;
+    boss.hp = 1;
+    combat.playerCombat.cooldownRemainingSec = 0;
+
+    const totalXpBefore =
+      engine.getSnapshot().rogueliteHot.xp + engine.getSnapshot().rogueliteHot.level * 1000;
+    const itemsBeforeCount = Object.values(engine.getSnapshot().rogueliteCold.ownedItems).reduce(
+      (a, b) => a + b,
+      0,
+    );
+
+    // 1) Execute Boss kill on a single simulation step
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+
+    const onKillSnap = engine.getSnapshot();
+    expect(onKillSnap.rogueliteCold.phase).toBe('combat');
+    expect(onKillSnap.rogueliteHot.bossVictoryActive).toBe(true);
+    expect(onKillSnap.rogueliteHot.bossVictoryRewardItemId).toBeNull();
+    expect((engine as unknown as { slowMoTimerSec: number }).slowMoTimerSec).toBeGreaterThan(0);
+    expect(combat.enemyProjectiles).toHaveLength(0);
+
+    // Chest spawned near Boss death position in 'pop' phase; reward item NOT yet added to ownedItems
+    const chestOnKill = ctrl.getBossRewardChest();
+    expect(chestOnKill).not.toBeNull();
+    expect(chestOnKill!.phase).toBe('pop');
+    expect(chestOnKill!.itemId).not.toBeNull();
+    expect(Math.hypot(chestOnKill!.x - boss.x, chestOnKill!.y - boss.y)).toBeLessThan(80);
+    const itemsDuringPop = Object.values(onKillSnap.rogueliteCold.ownedItems).reduce(
+      (a, b) => a + b,
+      0,
+    );
+    expect(itemsDuringPop).toBe(itemsBeforeCount);
+    expect(sweepSpy).toHaveBeenCalledTimes(1);
+    expect(playSpy.mock.calls.filter(([k]) => k === 'result_victory')).toHaveLength(1);
+
+    // Timer remains frozen during celebration
+    const frozenTimer = onKillSnap.rogueliteHot.waveTimeRemainingSec;
+    advanceTime(engine, 0.2);
+    expect(engine.getSnapshot().rogueliteHot.waveTimeRemainingSec).toBe(frozenTimer);
+
+    // 2) Advance past kill hit-stop into vacuum + chest magnet phase
+    advanceTime(
+      engine,
+      Math.max(ROGUELITE_BOSS_VICTORY_VACUUM_START_SEC, ROGUELITE_BOSS_VICTORY_CHEST_POP_SEC) -
+        0.08,
+    );
+    const midChest = ctrl.getBossRewardChest();
+    expect(midChest).not.toBeNull();
+    expect(['magnet', 'collected']).toContain(midChest!.phase);
+
+    // Check far drop moved toward player or was already collected
+    const remainingFarDrop = combat.lootDrops.find((d) => d.rogueliteGold === 7);
+    if (remainingFarDrop) {
+      expect(Math.abs(remainingFarDrop.x - p.x)).toBeLessThan(Math.abs(farDropStartX - p.x));
+    }
+
+    // Step until chest is collected while still in celebration toast hold
+    let sawRevealedToast = false;
+    for (let step = 0; step < 60; step += 1) {
+      const snap = engine.getSnapshot();
+      if (snap.rogueliteHot.bossVictoryActive && snap.rogueliteHot.bossVictoryRewardItemId) {
+        sawRevealedToast = true;
+        expect(snap.rogueliteHot.bossVictoryRewardItemId).toBe(
+          snap.rogueliteCold.lastBossRewardItemId,
+        );
+        expect(ctrl.getBossRewardChest()?.phase).toBe('collected');
+        break;
+      }
+      if (snap.rogueliteCold.phase !== 'combat') break;
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    }
+    expect(sawRevealedToast).toBe(true);
+    expect(playSpy.mock.calls.filter(([k]) => k === 'chest').length).toBeGreaterThanOrEqual(1);
+
+    // 3) Advance through remaining celebration hold -> cleanly transitions to level_up/shop
+    advanceTime(engine, ROGUELITE_BOSS_VICTORY_SETTLE_SIM_SEC);
+    const finalSnap = engine.getSnapshot();
+    expect(['level_up', 'weapon_mod_pick', 'shop']).toContain(finalSnap.rogueliteCold.phase);
+    expect(finalSnap.rogueliteHot.bossVictoryActive).toBe(false);
+    expect(finalSnap.rogueliteHot.bossVictoryRewardItemId).toBeNull();
+    expect(ctrl.getBossRewardChest()).toBeNull();
+    expect((engine as unknown as { slowMoTimerSec: number }).slowMoTimerSec).toBe(0);
+
+    // Free Boss item was granted EXACTLY once (never duplicated)
+    const itemsAfter = Object.values(finalSnap.rogueliteCold.ownedItems).reduce((a, b) => a + b, 0);
+    expect(itemsAfter).toBe(itemsBeforeCount + 1);
+    // Boss death XP + floor drop XP were actually collected (not swallowed on death frame)
+    const totalXpAfter = finalSnap.rogueliteHot.xp + finalSnap.rogueliteHot.level * 1000;
+    expect(totalXpAfter).toBeGreaterThan(totalXpBefore);
+    // result_victory played strictly once across kill + wave completion
+    expect(playSpy.mock.calls.filter(([k]) => k === 'result_victory')).toHaveLength(1);
+
+    engine.destroy();
+  });
+
+  it('v1.2-D: grants invulnerability during Boss victory sequence even if hazards/bullets are injected, and pays fallback gold when all items are maxed', () => {
+    mockMathRandomSeeded(1211);
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+
+    // Max out every shop item to also test the fallback gold pouch path
+    const runRef = (ctrl as unknown as { run: { ownedItems: Record<string, number> } }).run;
+    for (const item of ROGUELITE_SHOP_ITEMS) {
+      runRef.ownedItems[item.id] = item.maxStacks;
+    }
+
+    ctrl.setWaveForTest(3);
+    const wave3 = getRogueliteWaveConfig(3);
+    const p = engine.getSnapshot().player;
+    const boss = combat.enemies.find((e) => e.isBoss)!;
+    boss.x = p.x + 36;
+    boss.y = p.y;
+    boss.hp = 1;
+    combat.playerHealth.current = 12;
+    combat.playerCombat.cooldownRemainingSec = 0;
+
+    const goldBefore = engine.getSnapshot().rogueliteHot.gold;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(engine.getSnapshot().rogueliteHot.bossVictoryActive).toBe(true);
+    expect(ctrl.getBossRewardChest()?.itemId).toBeNull();
+    expect(ctrl.getBossRewardChest()?.rarity).toBe('rare');
+
+    // Inject lethal bullet directly onto player with zero i-frames during celebration -> 0 HP loss!
+    const hpAtKill = combat.playerHealth.current;
+    combat.playerHealth.invulnerableTimerSec = 0;
+    combat.enemyProjectiles.push({
+      id: 'celebration_lethal_bullet',
+      x: p.x,
+      y: p.y,
+      vx: 0,
+      vy: 0,
+      radius: 16,
+      damage: 999,
+      color: '#ef4444',
+      remainingSec: 2,
+    });
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(combat.playerHealth.current).toBe(hpAtKill);
+    expect(engine.getSnapshot().rogueliteCold.phase).toBe('combat');
+
+    // Finish celebration -> receives fallback gold + wave bounties without losing run
+    advanceTime(engine, ROGUELITE_BOSS_VICTORY_SETTLE_SIM_SEC + 0.2);
+    const doneSnap = engine.getSnapshot();
+    expect(doneSnap.rogueliteCold.phase).not.toBe('defeat');
+    expect(doneSnap.rogueliteHot.gold).toBeGreaterThanOrEqual(
+      goldBefore +
+        wave3.clearBountyGold +
+        wave3.bossKillBonusGold +
+        ROGUELITE_BOSS_VICTORY_FALLBACK_GOLD,
+    );
+
+    engine.destroy();
+  });
+
+  it('v1.2-D: Boss wave timeout survival (Boss NOT slain) does NOT trigger slow-mo, chest, or full-room vacuum, and debugFinishCurrentWave stays synchronous', () => {
+    mockMathRandomSeeded(1212);
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+    const sound = (engine as unknown as { sound: import('@/game/core/SoundManager').SoundManager })
+      .sound;
+    const playSpy = vi.spyOn(sound, 'play');
+
+    // Case 1: Wave 3 Boss wave timer expires while Boss is still alive
+    ctrl.setWaveForTest(3);
+    playSpy.mockClear();
+    const boss = combat.enemies.find((e) => e.isBoss)!;
+    boss.hp = 999999;
+    const p = engine.getSnapshot().player;
+    combat.spawnRogueliteLootDrop({
+      ingredientId: 'mushroom',
+      x: Math.max(100, p.x - 320),
+      y: p.y,
+      gold: 12,
+      xp: 0,
+    });
+    // Fast-forward timer close to 0 and tick past expiry
+    (ctrl as unknown as { waveTimeRemainingSec: number }).waveTimeRemainingSec = 0.02;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+
+    const timeoutSnap = engine.getSnapshot();
+    expect(timeoutSnap.rogueliteHot.bossVictoryActive).toBe(false);
+    expect(ctrl.getBossRewardChest()).toBeNull();
+    expect((engine as unknown as { slowMoTimerSec: number }).slowMoTimerSec).toBe(0);
+    expect(['level_up', 'weapon_mod_pick', 'shop']).toContain(timeoutSnap.rogueliteCold.phase);
+    // Uncollected gold was banked into Leftover Bounty Pool (no vacuum!)
+    expect(timeoutSnap.rogueliteHot.leftoverBountyPool).toBeGreaterThanOrEqual(12);
+    expect(playSpy).not.toHaveBeenCalledWith('result_victory');
+
+    // Case 2: debugFinishCurrentWave(true) skips victory animation and finishes synchronously
+    ctrl.setWaveForTest(3);
+    expect(ctrl.debugFinishCurrentWave(true)).toBe(true);
+    const debugSnap = engine.getSnapshot();
+    expect(debugSnap.rogueliteCold.phase).not.toBe('combat');
+    expect(debugSnap.rogueliteHot.bossVictoryActive).toBe(false);
+    expect(ctrl.getBossRewardChest()).toBeNull();
+    expect((engine as unknown as { slowMoTimerSec: number }).slowMoTimerSec).toBe(0);
+
+    // Case 3: Wave 24 early Boss kill plays result_victory strictly once (no duplicate on victory screen)
+    ctrl.setWaveForTest(ROGUELITE_TOTAL_WAVES);
+    playSpy.mockClear();
+    const w24Boss = combat.enemies.find((e) => e.isBoss)!;
+    const p24 = engine.getSnapshot().player;
+    w24Boss.x = p24.x + 30;
+    w24Boss.y = p24.y;
+    w24Boss.hp = 1;
+    combat.playerCombat.cooldownRemainingSec = 0;
+    advanceTime(engine, ROGUELITE_BOSS_VICTORY_SETTLE_SIM_SEC + 0.3);
+    expect(engine.getSnapshot().rogueliteCold.phase).toBe('victory');
+    expect(playSpy.mock.calls.filter(([k]) => k === 'result_victory')).toHaveLength(1);
+
+    engine.destroy();
+  });
+
+  it('v1.2-D: Mainline dungeon isolation — mainline Boss kill behavior and slow-mo are 100% unaffected', () => {
+    mockMathRandomSeeded(1213);
+    const { engine } = createIsolatedRogueliteEngine();
+    engine.goToScene('kitchen');
+    expect(engine.enterBiomeDungeon(BIOMES[0]!.id)).toBe(true);
+    expect(engine.skipToNextLayer()).toBe(true);
+    expect(engine.skipToNextLayer()).toBe(true);
+    expect(engine.skipToNextLayer()).toBe(true);
+    const killTarget = engine.getSnapshot().run.layerKillTarget;
+    for (let i = 0; i < killTarget; i += 1) {
+      engine.spawnDebugEnemy('mushroom');
+    }
+    engine.clearScreenEnemies();
+    expect(engine.getSnapshot().run.activeBoss).not.toBeNull();
+
+    const cleared = engine.clearScreenEnemies();
+    expect(cleared).toBeGreaterThanOrEqual(1);
+    const snap = engine.getSnapshot();
+    expect(snap.scene).toBe('dungeon');
+    expect(snap.run.bossDefeated).toBe(true);
+    expect((engine as unknown as { slowMoTimerSec: number }).slowMoTimerSec).toBeGreaterThan(0);
+    expect(engine.getRogueliteController().getBossRewardChest()).toBeNull();
+    expect(snap.rogueliteHot.bossVictoryActive).toBe(false);
 
     engine.destroy();
   });

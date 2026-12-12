@@ -136,6 +136,9 @@ export interface SceneRenderPayload {
   readonly rogueliteHighContrastBullets?: boolean;
   readonly rogueliteSummons?: readonly import('@/game/roguelite/RogueliteAutoModuleSystem').RogueliteGoblinSummonEntity[];
   readonly rogueliteProjectiles?: readonly import('@/game/roguelite/RogueliteAutoModuleSystem').RogueliteFriendlyProjectile[];
+  readonly rogueliteBossRewardChest?:
+    | import('@/game/roguelite/RogueliteSessionController').RogueliteBossRewardChest
+    | null;
   readonly elapsedSec: number;
 }
 

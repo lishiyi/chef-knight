@@ -9,6 +9,7 @@ import {
 } from '@/data';
 import {
   getRogueliteAutoModuleDef,
+  getRogueliteShopItemDef,
   getWeaponModDef,
   ROGUELITE_RARITY_META,
 } from '@/data/roguelite';
@@ -21,8 +22,10 @@ import {
   HandShieldIcon,
   HearthFlameIcon,
   PadlockIcon,
+  RoomTreasureIcon,
   SynergyStarIcon,
   TempoHourglassIcon,
+  TrophyCupIcon,
 } from '@/ui/components/HandDrawnIcons';
 import { HudAutoBladeIcon, HudPauseIcon, HudReturnKitchenIcon } from '@/ui/hud/HudIcons';
 import {
@@ -31,7 +34,13 @@ import {
   useEngineHotShallowSlice,
   useRogueliteHotSlice,
 } from '@/ui/useEngineStore';
-import { ROGUELITE_RARITY_STYLES, RogueliteModuleIcon, UmamiCoinIcon } from './rogueliteUiHelpers';
+import {
+  formatStatDeltaEntries,
+  ROGUELITE_RARITY_STYLES,
+  RogueliteModuleIcon,
+  RogueliteShopItemIcon,
+  UmamiCoinIcon,
+} from './rogueliteUiHelpers';
 
 export interface RogueliteHUDProps {
   readonly engine: GameEngine;
@@ -63,6 +72,8 @@ const selectTopCenterHot = (hot: HotGameSnapshot) => ({
   lowTime: hot.rogueliteHot.waveTimeRemainingSec <= 10,
   waveKills: hot.rogueliteHot.waveKills,
   activeBoss: hot.rogueliteHot.activeBoss,
+  bossVictoryActive: hot.rogueliteHot.bossVictoryActive,
+  bossVictoryRewardItemId: hot.rogueliteHot.bossVictoryRewardItemId,
 });
 
 const selectTopCenterCold = (cold: ColdGameSnapshot) => ({
@@ -200,10 +211,8 @@ const RogueliteTopCenterWave = memo(function RogueliteTopCenterWave({
     engine,
     selectTopCenterCold,
   );
-  const { timeText, lowTime, waveKills, activeBoss } = useEngineHotShallowSlice(
-    engine,
-    selectTopCenterHot,
-  );
+  const { timeText, lowTime, waveKills, activeBoss, bossVictoryActive, bossVictoryRewardItemId } =
+    useEngineHotShallowSlice(engine, selectTopCenterHot);
 
   const biome = BIOMES_BY_ID.get(biomeId);
   const biomeName = biome ? pickLocaleText(locale, biome.nameZh, biome.name) : '';
@@ -215,23 +224,39 @@ const RogueliteTopCenterWave = memo(function RogueliteTopCenterWave({
     ? Math.max(0, Math.min(100, Math.round((activeBoss.hp / Math.max(1, activeBoss.maxHp)) * 100)))
     : 0;
 
+  const rewardItemDef =
+    bossVictoryActive && bossVictoryRewardItemId
+      ? getRogueliteShopItemDef(bossVictoryRewardItemId)
+      : undefined;
+  const rewardRarityStyle = rewardItemDef ? ROGUELITE_RARITY_STYLES[rewardItemDef.rarity] : null;
+  const rewardRarityMeta = rewardItemDef ? ROGUELITE_RARITY_META[rewardItemDef.rarity] : null;
+  const rewardStatEntries = rewardItemDef
+    ? formatStatDeltaEntries(rewardItemDef.statDelta, locale).slice(0, isCompactLandscape ? 1 : 2)
+    : [];
+
   return (
     <div className="pointer-events-none flex flex-col items-center gap-1">
       <div
         data-testid="roguelite-hud-wave-banner"
         className={`flex flex-col items-center rounded-2xl border-2 bg-[#1c100a]/88 shadow-lg backdrop-blur-[2px] ${
-          isBossWave ? 'border-rose-500/90' : 'border-amber-400/70'
+          bossVictoryActive
+            ? 'border-amber-300 ring-1 ring-amber-400/60'
+            : isBossWave
+              ? 'border-rose-500/90'
+              : 'border-amber-400/70'
         } ${isCompactLandscape ? 'px-3 py-1' : 'px-5 py-1.5'}`}
       >
         <div className="flex items-center gap-1.5">
-          {isBossWave ? (
+          {bossVictoryActive ? (
+            <TrophyCupIcon className={isCompactLandscape ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
+          ) : isBossWave ? (
             <BossHornIcon className={isCompactLandscape ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
           ) : (
             <HearthFlameIcon className={isCompactLandscape ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
           )}
           <span
             className={`font-black tracking-wide ${
-              isBossWave ? 'text-rose-200' : 'text-amber-100'
+              bossVictoryActive ? 'text-amber-200' : isBossWave ? 'text-rose-200' : 'text-amber-100'
             } ${isCompactLandscape ? 'text-[11px]' : 'text-sm'}`}
           >
             {waveTitle}
@@ -244,22 +269,113 @@ const RogueliteTopCenterWave = memo(function RogueliteTopCenterWave({
         </div>
 
         <div className="mt-0.5 flex items-center gap-2">
-          <span
-            data-testid="roguelite-hud-timer"
-            data-low-time={lowTime ? 'true' : 'false'}
-            className={`inline-flex items-center gap-1 font-mono font-black tabular-nums drop-shadow ${
-              isCompactLandscape ? 'text-lg leading-none' : 'text-2xl leading-none'
-            } ${lowTime ? 'animate-pulse text-rose-400' : 'text-amber-200'}`}
-          >
-            <TempoHourglassIcon className={isCompactLandscape ? 'h-4 w-4' : 'h-5 w-5'} />
-            <span>{timeText}s</span>
-          </span>
+          {bossVictoryActive ? (
+            <span
+              data-testid="roguelite-hud-timer"
+              data-low-time="false"
+              data-boss-victory="true"
+              className={`inline-flex items-center gap-1 font-black tracking-wide text-emerald-300 drop-shadow ${
+                isCompactLandscape ? 'text-xs leading-none' : 'text-base leading-none'
+              }`}
+            >
+              <TrophyCupIcon className={isCompactLandscape ? 'h-3.5 w-3.5' : 'h-4.5 w-4.5'} />
+              <span>{t(locale, 'rl_hud_boss_slain')}</span>
+            </span>
+          ) : (
+            <span
+              data-testid="roguelite-hud-timer"
+              data-low-time={lowTime ? 'true' : 'false'}
+              data-boss-victory="false"
+              className={`inline-flex items-center gap-1 font-mono font-black tabular-nums drop-shadow ${
+                isCompactLandscape ? 'text-lg leading-none' : 'text-2xl leading-none'
+              } ${lowTime ? 'animate-pulse text-rose-400' : 'text-amber-200'}`}
+            >
+              <TempoHourglassIcon className={isCompactLandscape ? 'h-4 w-4' : 'h-5 w-5'} />
+              <span>{timeText}s</span>
+            </span>
+          )}
           <span className="inline-flex items-center gap-0.5 rounded-md border border-amber-400/30 bg-[#2a180e]/85 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-100/90">
             <CrossedBladesIcon className="h-3 w-3 shrink-0" />
             <span>{t(locale, 'rl_hud_kills_short', { count: waveKills })}</span>
           </span>
         </div>
       </div>
+
+      {/* Compact Boss Loot Reward Toast (top-center below wave banner, never occluding center Chef Knight) */}
+      {rewardItemDef && rewardRarityStyle && rewardRarityMeta && (
+        <div
+          data-testid="roguelite-boss-reward-toast"
+          data-item-id={rewardItemDef.id}
+          data-rarity={rewardItemDef.rarity}
+          className={`flex items-center rounded-2xl border-2 shadow-xl ${rewardRarityStyle.cardBorder} ${rewardRarityStyle.cardBg} ${rewardRarityStyle.glowClass} ${
+            isCompactLandscape
+              ? 'max-w-[310px] gap-2 px-2.5 py-1'
+              : 'max-w-[390px] gap-2.5 px-3.5 py-2'
+          }`}
+        >
+          <div
+            className={`flex shrink-0 items-center justify-center rounded-xl border-2 bg-[#fff9ec]/90 shadow-inner ${rewardRarityStyle.slotBorder} ${
+              isCompactLandscape ? 'h-8 w-8 p-1' : 'h-10 w-10 p-1.5'
+            }`}
+          >
+            <RogueliteShopItemIcon
+              category={rewardItemDef.category}
+              itemId={rewardItemDef.id}
+              className={isCompactLandscape ? 'h-6 w-6' : 'h-7 w-7'}
+            />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <span
+                className={`inline-flex items-center gap-1 truncate font-black text-[#6b3e12] ${
+                  isCompactLandscape ? 'text-[10px]' : 'text-[11px]'
+                }`}
+              >
+                <RoomTreasureIcon className="h-3 w-3 shrink-0" />
+                <span className="truncate">{t(locale, 'rl_hud_boss_loot_badge')}</span>
+              </span>
+              <span
+                className={`shrink-0 rounded-full border px-1.5 py-px font-black ${rewardRarityStyle.badgeClass} ${
+                  isCompactLandscape ? 'text-[9px]' : 'text-[10px]'
+                }`}
+              >
+                {t(locale, rewardRarityMeta.labelKey)}
+              </span>
+            </div>
+            <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span
+                className={`truncate font-black text-[#2b1507] ${
+                  isCompactLandscape ? 'text-xs' : 'text-sm'
+                }`}
+              >
+                {t(locale, rewardItemDef.nameKey)}
+              </span>
+              {rewardStatEntries.length > 0 ? (
+                <div className="flex items-center gap-1">
+                  {rewardStatEntries.map((entry) => (
+                    <span
+                      key={entry.key}
+                      className={`rounded-md bg-[#2b1507]/8 px-1 py-px font-mono font-bold ${
+                        entry.isBeneficial ? 'text-emerald-800' : 'text-amber-900'
+                      } ${isCompactLandscape ? 'text-[9.5px]' : 'text-[10.5px]'}`}
+                    >
+                      {entry.label} {entry.valueText}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <span
+                  className={`truncate font-semibold text-[#5c3a1e] ${
+                    isCompactLandscape ? 'text-[10px]' : 'text-[11px]'
+                  }`}
+                >
+                  {t(locale, rewardItemDef.descKey)}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Inline Boss HP Bar on Boss Waves */}
       {activeBoss && (

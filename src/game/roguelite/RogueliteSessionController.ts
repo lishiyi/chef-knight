@@ -24,6 +24,7 @@ import {
   type LayerDef,
   type LayerSpawnEntry,
   NEUTRAL_BLESSING_MODIFIERS,
+  t,
   WEAPONS_BY_ID,
   type WeaponId,
 } from '@/data';
@@ -54,6 +55,7 @@ import type {
   LootDropEntity,
 } from '@/game/core/DungeonEntities';
 import type { EngineControllerContext } from '@/game/core/EngineTypes';
+import { triggerHaptic } from '@/game/core/Haptics';
 import { getDungeonRoomLayout, type SceneLayout } from '@/game/core/SceneLayout';
 import type {
   ActiveBossSnapshot,
@@ -467,6 +469,55 @@ function buildWaveDifficultyConfig(
   };
 }
 
+export const ROGUELITE_BOSS_VICTORY_SLOWMO_SEC = 0.65;
+export const ROGUELITE_BOSS_VICTORY_SETTLE_SIM_SEC = 1.35;
+export const ROGUELITE_BOSS_VICTORY_VACUUM_START_SEC = 0.45;
+export const ROGUELITE_BOSS_VICTORY_CHEST_POP_SEC = 0.48;
+export const ROGUELITE_BOSS_VICTORY_CHEST_EARLY_PICKUP_SEC = 0.22;
+export const ROGUELITE_BOSS_VICTORY_POST_COLLECT_HOLD_SEC = 0.48;
+export const ROGUELITE_BOSS_VICTORY_FALLBACK_GOLD = 25;
+
+export type RogueliteBossRewardChestPhase = 'pop' | 'magnet' | 'collected';
+
+/** Transient celebratory treasure chest dropped when slaying a Roguelite Boss early (never persisted). */
+export interface RogueliteBossRewardChest {
+  readonly x: number;
+  readonly y: number;
+  readonly zHeight: number;
+  readonly vx: number;
+  readonly vy: number;
+  readonly vz: number;
+  /** Free reward item ID, or null when all shop items reached maxStacks (fallback gold pouch). */
+  readonly itemId: string | null;
+  /** Fallback Umami Gold granted when itemId is null. */
+  readonly fallbackGold: number;
+  readonly rarity: RogueliteRarity;
+  readonly phase: RogueliteBossRewardChestPhase;
+  readonly ageSec: number;
+}
+
+interface MutableRogueliteBossRewardChest {
+  x: number;
+  y: number;
+  zHeight: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  readonly itemId: string | null;
+  readonly fallbackGold: number;
+  readonly rarity: RogueliteRarity;
+  phase: RogueliteBossRewardChestPhase;
+  ageSec: number;
+}
+
+/** Rarity VFX colors strictly avoiding red/crimson (visual semantic guardrail). */
+const BOSS_CHEST_RARITY_VFX_COLOR: Readonly<Record<RogueliteRarity, string>> = {
+  common: '#fde68a',
+  uncommon: '#34d399',
+  rare: '#38bdf8',
+  epic: '#c084fc',
+};
+
 const DEFAULT_ROGUELITE_STATS: RogueliteComputedStats = computeRogueliteStats({});
 
 export const IDLE_ROGUELITE_HOT_SNAPSHOT: RogueliteHotSnapshot = Object.freeze({
@@ -485,6 +536,8 @@ export const IDLE_ROGUELITE_HOT_SNAPSHOT: RogueliteHotSnapshot = Object.freeze({
   waveKills: 0,
   activeEnemyCount: 0,
   activeBoss: null,
+  bossVictoryActive: false,
+  bossVictoryRewardItemId: null,
   moduleCooldowns: Object.freeze([]),
 });
 
@@ -577,6 +630,17 @@ export class RogueliteSessionController {
   private lastLowTimeTickInt = -1;
   private moduleInstanceSeq = 0;
 
+  // Transient Boss victory celebration state (never persisted to RogueliteSaveStore)
+  private bossVictorySettleActive = false;
+  private bossVictoryElapsedSec = 0;
+  private bossVictorySettleTimerSec = 0;
+  private bossRewardChest: MutableRogueliteBossRewardChest | null = null;
+  private bossRewardCollected = false;
+  private bossVictoryRevealedItemId: string | null = null;
+  private bossVictoryAudioPlayed = false;
+  private bossChestTrailTimerSec = 0;
+  private bossChestBounced = false;
+
   // Wave-local read-only telemetry (never persisted, never bumps coldRevision)
   private waveTelemetry: MutableRogueliteWaveTelemetry = createEmptyWaveTelemetry();
   private readonly seenEnemyProjectileIds = new Set<string>();
@@ -616,6 +680,18 @@ export class RogueliteSessionController {
     }
   }
 
+  private resetBossVictoryState(): void {
+    this.bossVictorySettleActive = false;
+    this.bossVictoryElapsedSec = 0;
+    this.bossVictorySettleTimerSec = 0;
+    this.bossRewardChest = null;
+    this.bossRewardCollected = false;
+    this.bossVictoryRevealedItemId = null;
+    this.bossVictoryAudioPlayed = false;
+    this.bossChestTrailTimerSec = 0;
+    this.bossChestBounced = false;
+  }
+
   dispose(): void {
     this.clearShopMusicDelayTimer();
   }
@@ -626,6 +702,10 @@ export class RogueliteSessionController {
 
   getPhase(): RogueliteRunPhase | null {
     return this.run?.phase ?? null;
+  }
+
+  getBossRewardChest(): RogueliteBossRewardChest | null {
+    return this.bossRewardChest;
   }
 
   getLockedWeaponId(): WeaponId {
@@ -935,6 +1015,8 @@ export class RogueliteSessionController {
 
   private clearTransientCombatEntities(): void {
     this.clearShopMusicDelayTimer();
+    this.resetBossVictoryState();
+    this.ctx.clearSlowMo();
     this.ctx.combatSystem.resetRun();
     this.ctx.spawnSystem.resetRun();
     this.autoModuleSystem.reset();
@@ -988,6 +1070,8 @@ export class RogueliteSessionController {
   private beginCurrentWave(): void {
     if (!this.run) return;
     this.clearShopMusicDelayTimer();
+    this.resetBossVictoryState();
+    this.ctx.clearSlowMo();
     const wave = getRogueliteWaveConfig(this.run.currentWave);
     this.run.phase = 'combat';
     this.waveDurationSec = wave.durationSec;
@@ -1421,10 +1505,14 @@ export class RogueliteSessionController {
         this.run.totalKills += 1;
         this.run.score += meta?.isBoss ? 500 : meta?.isElite ? 60 : 12;
         if (meta?.isBoss) {
+          const isFirstBossKill = !this.bossKilledEarly;
           this.bossKilledEarly = true;
           this.run.bossesSlain += 1;
           if (this.waveTelemetry.bossKillElapsedSec === null) {
             this.waveTelemetry.bossKillElapsedSec = this.waveElapsedSec;
+          }
+          if (wave.isBossWave && isFirstBossKill && !this.bossVictorySettleActive) {
+            this.beginBossVictorySequence(meta.x, meta.y);
           }
         } else if (!meta?.isElite && meta?.enemyId) {
           const spawnAt = this.normalEnemySpawnTimeSec.get(meta.enemyId);
@@ -1451,7 +1539,13 @@ export class RogueliteSessionController {
       onChestOpened: () => {},
       onScrollCollected: () => {},
       onSpawnerEmitChild: (parent) => {
-        if (!this.run || this.ctx.combatSystem.enemies.length >= wave.maxConcurrentEnemies) return;
+        if (
+          !this.run ||
+          this.bossVictorySettleActive ||
+          this.ctx.combatSystem.enemies.length >= wave.maxConcurrentEnemies
+        ) {
+          return;
+        }
         const parentDef = ENEMIES_BY_ID.get(parent.defId);
         const childId = parentDef?.spawnChildEnemyId;
         if (!childId) return;
@@ -1507,6 +1601,297 @@ export class RogueliteSessionController {
     };
   }
 
+  // ===================== BOSS VICTORY CELEBRATION & CHEST =====================
+
+  private rollRandomBossKillItemId(): string | null {
+    if (!this.run) return null;
+    const eligible = ROGUELITE_SHOP_ITEMS.filter(
+      (item) => (this.run!.ownedItems[item.id] ?? 0) < item.maxStacks,
+    );
+    if (eligible.length === 0) return null;
+    const picked = eligible[Math.floor(Math.random() * eligible.length)]!;
+    return picked.id;
+  }
+
+  private beginBossVictorySequence(bossX: number, bossY: number): void {
+    if (!this.run) return;
+    this.bossVictorySettleActive = true;
+    this.bossVictoryElapsedSec = 0;
+    this.bossVictorySettleTimerSec = ROGUELITE_BOSS_VICTORY_SETTLE_SIM_SEC;
+    this.bossRewardCollected = false;
+    this.bossVictoryRevealedItemId = null;
+    this.bossChestTrailTimerSec = 0;
+    this.bossChestBounced = false;
+
+    // 1) Cinematic slow-mo, zoom pulse, camera shake, and haptics
+    this.ctx.triggerSlowMo(ROGUELITE_BOSS_VICTORY_SLOWMO_SEC);
+    this.ctx.renderer.camera.triggerZoomPulse(1.08, 0.68);
+    this.ctx.renderer.camera.triggerShake(9, 0.32);
+    triggerHaptic([28, 24, 52], this.ctx.saveData.settings.hapticsEnabled);
+
+    // 2) Stop Boss BGM and fire Boss defeat sweep + victory fanfare once
+    this.ctx.sound.setSceneMusic('none');
+    this.ctx.sound.setUrgency(0);
+    this.ctx.sound.triggerBossDefeatSweep({ pan: this.ctx.computeStereoPan(bossX) });
+    this.ctx.sound.play('result_victory');
+    this.bossVictoryAudioPlayed = true;
+
+    // 3) Clear active enemy bullets, cancel remaining telegraphs/charges, grant invulnerability
+    this.ctx.combatSystem.enemyProjectiles.length = 0;
+    for (let i = 0; i < this.ctx.combatSystem.enemies.length; i += 1) {
+      const foe = this.ctx.combatSystem.enemies[i]!;
+      foe.telegraphKind = undefined;
+      foe.telegraphAngles = undefined;
+      foe.telegraphRangePx = undefined;
+      foe.telegraphDurationSec = undefined;
+      foe.chargePhase = 'idle';
+      foe.bossSkillPhase = 'idle';
+      foe.rogueliteLungeActive = false;
+      foe.vx = 0;
+      foe.vy = 0;
+    }
+    this.ctx.combatSystem.grantTransitionInvulnerability(3.5);
+
+    // 4) Pre-roll Boss free reward item (deferred into ownedItems until chest is collected)
+    const rolledItemId = this.rollRandomBossKillItemId();
+    const itemDef = rolledItemId ? getRogueliteShopItemDef(rolledItemId) : undefined;
+    const rarity: RogueliteRarity = itemDef?.rarity ?? 'rare';
+    const layout = this.ctx.activeLayout;
+    const pad = layout.wallThickness + 44;
+    const spawnX = Math.max(pad, Math.min(layout.width - pad, bossX));
+    const spawnY = Math.max(pad, Math.min(layout.height - pad, bossY));
+
+    const player = this.ctx.movementSystem.getPlayerState();
+    const centerX = layout.width * 0.5;
+    const centerY = layout.height * 0.5;
+    let awayX = spawnX - player.x;
+    let awayY = spawnY - player.y;
+    if (Math.hypot(awayX, awayY) < 16) {
+      awayX = centerX - spawnX;
+      awayY = centerY - spawnY;
+    }
+    const awayLen = Math.hypot(awayX, awayY) || 1;
+    const toCenterX = centerX - spawnX;
+    const toCenterY = centerY - spawnY;
+    const toCenterLen = Math.hypot(toCenterX, toCenterY) || 1;
+    const mixX = (awayX / awayLen) * 0.65 + (toCenterX / toCenterLen) * 0.35;
+    const mixY = (awayY / awayLen) * 0.65 + (toCenterY / toCenterLen) * 0.35;
+    const mixLen = Math.hypot(mixX, mixY) || 1;
+    const popSpeed = 135;
+
+    this.bossRewardChest = {
+      x: spawnX,
+      y: spawnY,
+      zHeight: 12,
+      vx: (mixX / mixLen) * popSpeed,
+      vy: (mixY / mixLen) * popSpeed,
+      vz: 270,
+      itemId: rolledItemId,
+      fallbackGold: rolledItemId === null ? ROGUELITE_BOSS_VICTORY_FALLBACK_GOLD : 0,
+      rarity,
+      phase: 'pop',
+      ageSec: 0,
+    };
+
+    // Warm gold + rarity celebration particles (strictly no red/crimson)
+    const rarityColor = BOSS_CHEST_RARITY_VFX_COLOR[rarity];
+    this.ctx.renderer.effects.spawnBurst({
+      x: spawnX,
+      y: spawnY,
+      color: '#fde68a',
+      count: 18,
+      speed: 210,
+      size: 5,
+      lifeSec: 0.62,
+      shape: 'spark',
+    });
+    this.ctx.renderer.effects.spawnBurst({
+      x: spawnX,
+      y: spawnY,
+      color: rarityColor,
+      count: 12,
+      speed: 175,
+      size: 4.5,
+      lifeSec: 0.58,
+      shape: 'confetti',
+    });
+
+    // 5) Show celebratory banner
+    this.ctx.showLayerBanner('👑 头领击破 · 战利品宝箱掉落！');
+    this.ctx.markSnapshotDirty();
+  }
+
+  private collectBossRewardChest(): void {
+    if (!this.run || !this.bossRewardChest || this.bossRewardCollected) return;
+    const chest = this.bossRewardChest;
+    chest.phase = 'collected';
+    this.bossRewardCollected = true;
+
+    const player = this.ctx.movementSystem.getPlayerState();
+    const rarityColor = BOSS_CHEST_RARITY_VFX_COLOR[chest.rarity];
+
+    if (chest.itemId !== null) {
+      this.run.ownedItems[chest.itemId] = (this.run.ownedItems[chest.itemId] ?? 0) + 1;
+      this.lastBossRewardItemId = chest.itemId;
+      this.bossVictoryRevealedItemId = chest.itemId;
+      this.recomputeStats(true);
+      this.ctx.combatSystem.playerHealth.current = Math.max(
+        1,
+        Math.min(this.cachedStats.maxHp, Math.round(this.run.currentHp)),
+      );
+      const itemDef = getRogueliteShopItemDef(chest.itemId);
+      const itemLabel = itemDef
+        ? t(this.ctx.saveData.settings.locale, itemDef.nameKey)
+        : chest.itemId;
+      this.ctx.renderer.effects.spawnFloatingText({
+        x: player.x,
+        y: player.y - 44,
+        text: `🎁 +${itemLabel}`,
+        color: rarityColor,
+        isCrit: true,
+        durationSec: 1.15,
+      });
+    } else {
+      const bonus = chest.fallbackGold || ROGUELITE_BOSS_VICTORY_FALLBACK_GOLD;
+      this.run.gold += bonus;
+      this.run.score += bonus * 2;
+      this.lastBossRewardItemId = null;
+      this.bossVictoryRevealedItemId = null;
+      this.ctx.renderer.effects.spawnFloatingText({
+        x: player.x,
+        y: player.y - 44,
+        text: `🎁 +${bonus} 🪙`,
+        color: '#fde68a',
+        isCrit: true,
+        durationSec: 1.1,
+      });
+    }
+
+    this.ctx.sound.play('chest', {
+      pitchScale: 1.08,
+      volumeScale: 0.95,
+      pan: this.ctx.computeStereoPan(player.x),
+    });
+    this.ctx.renderer.effects.spawnBurst({
+      x: player.x,
+      y: player.y,
+      color: rarityColor,
+      count: 16,
+      speed: 200,
+      size: 4.5,
+      lifeSec: 0.55,
+      shape: 'spark',
+    });
+    this.ctx.renderer.effects.spawnBurst({
+      x: player.x,
+      y: player.y,
+      color: '#fde68a',
+      count: 12,
+      speed: 165,
+      size: 4,
+      lifeSec: 0.5,
+      shape: 'confetti',
+    });
+
+    // Keep toast readable for a crisp beat without dragging out the transition
+    this.bossVictorySettleTimerSec = Math.max(
+      0.36,
+      Math.min(this.bossVictorySettleTimerSec, ROGUELITE_BOSS_VICTORY_POST_COLLECT_HOLD_SEC),
+    );
+    this.bumpColdRevision();
+    this.ctx.markSnapshotDirty();
+  }
+
+  private stepBossVictorySequence(dtSec: number, wave: RogueliteWaveConfig): void {
+    this.bossVictoryElapsedSec += dtSec;
+    this.bossVictorySettleTimerSec -= dtSec;
+
+    const chest = this.bossRewardChest;
+    if (chest && chest.phase !== 'collected') {
+      chest.ageSec += dtSec;
+      const player = this.ctx.movementSystem.getPlayerState();
+      const layout = this.ctx.activeLayout;
+      const pad = layout.wallThickness + 28;
+      const pickupDist = player.radius + 26;
+
+      if (chest.phase === 'pop') {
+        const drag = Math.exp(-3.4 * dtSec);
+        chest.vx *= drag;
+        chest.vy *= drag;
+        chest.x = Math.max(pad, Math.min(layout.width - pad, chest.x + chest.vx * dtSec));
+        chest.y = Math.max(pad, Math.min(layout.height - pad, chest.y + chest.vy * dtSec));
+
+        chest.vz -= 1650 * dtSec;
+        chest.zHeight += chest.vz * dtSec;
+        if (chest.zHeight <= 0) {
+          chest.zHeight = 0;
+          if (!this.bossChestBounced) {
+            this.bossChestBounced = true;
+            chest.vz = 115;
+            this.ctx.renderer.effects.spawnBurst({
+              x: chest.x,
+              y: chest.y,
+              color: '#fde68a',
+              count: 6,
+              speed: 95,
+              size: 3,
+              lifeSec: 0.28,
+              shape: 'spark',
+            });
+          } else {
+            chest.vz = 0;
+          }
+        }
+
+        const dist = Math.hypot(player.x - chest.x, player.y - chest.y);
+        if (chest.ageSec >= ROGUELITE_BOSS_VICTORY_CHEST_EARLY_PICKUP_SEC && dist <= pickupDist) {
+          this.collectBossRewardChest();
+        } else if (chest.ageSec >= ROGUELITE_BOSS_VICTORY_CHEST_POP_SEC) {
+          chest.phase = 'magnet';
+        }
+      } else if (chest.phase === 'magnet') {
+        chest.zHeight += (10 - chest.zHeight) * Math.min(1, dtSec * 12);
+        const magnetAge = Math.max(0, chest.ageSec - ROGUELITE_BOSS_VICTORY_CHEST_POP_SEC);
+        const speed = Math.min(1150, 880 + magnetAge * 900);
+        const dx = player.x - chest.x;
+        const dy = player.y - chest.y;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist <= pickupDist || dist <= speed * dtSec) {
+          chest.x = player.x;
+          chest.y = player.y;
+          this.collectBossRewardChest();
+        } else {
+          chest.vx = (dx / dist) * speed;
+          chest.vy = (dy / dist) * speed;
+          chest.x += chest.vx * dtSec;
+          chest.y += chest.vy * dtSec;
+          this.bossChestTrailTimerSec += dtSec;
+          if (this.bossChestTrailTimerSec >= 0.045) {
+            this.bossChestTrailTimerSec = 0;
+            this.ctx.renderer.effects.spawnBurst({
+              x: chest.x,
+              y: chest.y - chest.zHeight,
+              color: '#fde68a',
+              count: 2,
+              speed: 55,
+              size: 3,
+              lifeSec: 0.24,
+              shape: 'spark',
+            });
+          }
+        }
+      }
+    }
+
+    if (this.bossVictorySettleTimerSec <= 0) {
+      if (!this.bossRewardCollected && this.bossRewardChest) {
+        this.collectBossRewardChest();
+      }
+      this.completeCurrentWave(wave, true);
+    }
+  }
+
   // ===================== MAIN SIMULATION TICK =====================
 
   stepSimulation(dtSec: number, primaryAttackInput: boolean): void {
@@ -1514,47 +1899,53 @@ export class RogueliteSessionController {
       return;
     }
 
-    this.waveElapsedSec += dtSec;
+    const wasVictorySettling = this.bossVictorySettleActive;
     const wave = getRogueliteWaveConfig(this.run.currentWave);
     const player = this.ctx.movementSystem.getPlayerState();
 
-    // Passive HP regeneration
-    if (this.cachedStats.hpRegenPerSec > 0) {
-      this.regenCarry += this.cachedStats.hpRegenPerSec * dtSec;
-      const healWhole = Math.floor(this.regenCarry);
-      if (healWhole > 0) {
-        this.regenCarry -= healWhole;
-        this.healPlayerInCombat(healWhole, false);
+    if (!wasVictorySettling) {
+      this.waveElapsedSec += dtSec;
+
+      // Passive HP regeneration
+      if (this.cachedStats.hpRegenPerSec > 0) {
+        this.regenCarry += this.cachedStats.hpRegenPerSec * dtSec;
+        const healWhole = Math.floor(this.regenCarry);
+        if (healWhole > 0) {
+          this.regenCarry -= healWhole;
+          this.healPlayerInCombat(healWhole, false);
+        }
       }
-    }
 
-    // Countdown timer
-    if (!this.ctx.timerFrozen) {
-      this.waveTimeRemainingSec = Math.max(0, this.waveTimeRemainingSec - dtSec);
-    }
-    const ceilSec = Math.ceil(this.waveTimeRemainingSec);
-    if (ceilSec > 0 && ceilSec <= 5 && ceilSec !== this.lastLowTimeTickInt) {
-      this.lastLowTimeTickInt = ceilSec;
-      this.ctx.sound.play('timer_tick', { pitchScale: 1 + (5 - ceilSec) * 0.08 });
-    }
-    this.ctx.sound.setUrgency(
-      this.waveTimeRemainingSec > 0 && this.waveTimeRemainingSec <= 8
-        ? (8 - this.waveTimeRemainingSec) / 8
-        : 0,
-    );
+      // Countdown timer
+      if (!this.ctx.timerFrozen) {
+        this.waveTimeRemainingSec = Math.max(0, this.waveTimeRemainingSec - dtSec);
+      }
+      const ceilSec = Math.ceil(this.waveTimeRemainingSec);
+      if (ceilSec > 0 && ceilSec <= 5 && ceilSec !== this.lastLowTimeTickInt) {
+        this.lastLowTimeTickInt = ceilSec;
+        this.ctx.sound.play('timer_tick', { pitchScale: 1 + (5 - ceilSec) * 0.08 });
+      }
+      this.ctx.sound.setUrgency(
+        this.waveTimeRemainingSec > 0 && this.waveTimeRemainingSec <= 8
+          ? (8 - this.waveTimeRemainingSec) / 8
+          : 0,
+      );
 
-    // Dynamic reinforcement spawning (faster when active enemy count is low to reward high DPS)
-    const maxAllowed = wave.isBossWave
-      ? Math.min(7, Math.max(3, Math.floor(wave.maxConcurrentEnemies * 0.25)))
-      : wave.maxConcurrentEnemies;
-    const nonBossCount = this.ctx.combatSystem.enemies.filter((e) => !e.isBoss).length;
-    const lowFieldBoost = nonBossCount < maxAllowed * 0.3 ? 0.68 : 1.0;
-    const baseInterval = (wave.isBossWave ? 3.2 : 1.55) * wave.spawnIntervalMult * lowFieldBoost;
-    this.spawnTimerSec -= dtSec;
-    if (this.spawnTimerSec <= 0 && nonBossCount < maxAllowed) {
-      this.spawnTimerSec = Math.max(0.38, baseInterval);
-      const batchSize = !wave.isBossWave && nonBossCount < maxAllowed * 0.18 ? 2 : 1;
-      this.spawnWaveBatch(wave, Math.min(batchSize, maxAllowed - nonBossCount));
+      // Dynamic reinforcement spawning (faster when active enemy count is low to reward high DPS)
+      const maxAllowed = wave.isBossWave
+        ? Math.min(7, Math.max(3, Math.floor(wave.maxConcurrentEnemies * 0.25)))
+        : wave.maxConcurrentEnemies;
+      const nonBossCount = this.ctx.combatSystem.enemies.filter((e) => !e.isBoss).length;
+      const lowFieldBoost = nonBossCount < maxAllowed * 0.3 ? 0.68 : 1.0;
+      const baseInterval = (wave.isBossWave ? 3.2 : 1.55) * wave.spawnIntervalMult * lowFieldBoost;
+      this.spawnTimerSec -= dtSec;
+      if (this.spawnTimerSec <= 0 && nonBossCount < maxAllowed) {
+        this.spawnTimerSec = Math.max(0.38, baseInterval);
+        const batchSize = !wave.isBossWave && nonBossCount < maxAllowed * 0.18 ? 2 : 1;
+        this.spawnWaveBatch(wave, Math.min(batchSize, maxAllowed - nonBossCount));
+      }
+    } else {
+      this.ctx.sound.setUrgency(0);
     }
 
     // Observe any pre-existing projectiles/enemies (including test-injected entities) before combat step
@@ -1590,7 +1981,13 @@ export class RogueliteSessionController {
     const emptySlots = Math.max(0, ROGUELITE_MAX_MODULE_SLOTS - this.run.equippedModules.length);
     const adaptedStats = buildRogueliteComputedStats(this.cachedStats, emptySlots);
     const callbacks = this.createStepCallbacks(wave);
-    const attackRequested = primaryAttackInput || this.ctx.saveData.settings.autoAttack;
+    const attackRequested = wasVictorySettling
+      ? false
+      : primaryAttackInput || this.ctx.saveData.settings.autoAttack;
+    const victoryLootVacuum =
+      wasVictorySettling &&
+      (this.bossVictoryElapsedSec >= ROGUELITE_BOSS_VICTORY_VACUUM_START_SEC ||
+        this.bossRewardCollected);
 
     const stepResult = this.ctx.combatSystem.stepCombat({
       dtSec,
@@ -1600,9 +1997,10 @@ export class RogueliteSessionController {
       blessings: NEUTRAL_BLESSING_MODIFIERS,
       attackRequested,
       biomeId: wave.biomeId,
-      godMode: this.ctx.godMode,
+      godMode: this.ctx.godMode || this.bossVictorySettleActive,
       oneHitKill: this.ctx.oneHitKill,
       dropRateMult: 1,
+      victoryLootVacuum,
       callbacks,
     });
 
@@ -1610,7 +2008,7 @@ export class RogueliteSessionController {
     this.run.currentHp = this.ctx.combatSystem.playerHealth.current;
 
     // Step off-hand auto modules, goblin summons, and friendly projectiles
-    if (!stepResult.playerDefeated && !this.bossKilledEarly) {
+    if (!stepResult.playerDefeated && !this.bossKilledEarly && !this.bossVictorySettleActive) {
       this.autoModuleSystem.step({
         dtSec,
         layout: this.ctx.activeLayout,
@@ -1630,17 +2028,33 @@ export class RogueliteSessionController {
       });
     }
 
-    this.observeEnemyProjectiles(this.ctx.combatSystem.enemyProjectiles);
+    if (this.bossVictorySettleActive) {
+      // Keep arena visually clean of enemy bullets during celebration
+      this.ctx.combatSystem.enemyProjectiles.length = 0;
+    } else {
+      this.observeEnemyProjectiles(this.ctx.combatSystem.enemyProjectiles);
+    }
 
     this.ctx.markSnapshotDirty();
 
-    // Check defeat first
-    if (stepResult.playerDefeated || this.ctx.combatSystem.playerHealth.current <= 0) {
+    // Check defeat first (never trigger defeat during invulnerable Boss victory celebration)
+    if (
+      !this.bossVictorySettleActive &&
+      (stepResult.playerDefeated || this.ctx.combatSystem.playerHealth.current <= 0)
+    ) {
       this.finishRun(false);
       return;
     }
 
-    // Check early Boss execution or countdown completion
+    // Advance Boss victory celebration state machine when active
+    if (this.bossVictorySettleActive) {
+      if (wasVictorySettling) {
+        this.stepBossVictorySequence(dtSec, wave);
+      }
+      return;
+    }
+
+    // Check early Boss execution (fallback) or countdown completion
     if (this.bossKilledEarly || this.waveTimeRemainingSec <= 0) {
       this.completeCurrentWave(wave, this.bossKilledEarly);
     }
@@ -1682,14 +2096,19 @@ export class RogueliteSessionController {
       earnedGold += interest;
     }
     const isEarlyBossKill = bossSlainEarly && wave.isBossWave;
+    const alreadyPlayedBossAudio = this.bossVictoryAudioPlayed;
     if (isEarlyBossKill) {
       earnedGold += wave.bossKillBonusGold;
       this.run.score += 350 + Math.round(this.waveTimeRemainingSec * 10);
-      this.lastBossRewardItemId = this.grantRandomBossKillItem();
-      this.ctx.sound.setSceneMusic('none');
-      this.ctx.sound.triggerBossDefeatSweep();
-      if (this.run.currentWave < ROGUELITE_TOTAL_WAVES) {
-        this.ctx.sound.play('result_victory');
+      if (!this.bossRewardCollected) {
+        this.lastBossRewardItemId = this.grantRandomBossKillItem();
+      }
+      if (!alreadyPlayedBossAudio) {
+        this.ctx.sound.setSceneMusic('none');
+        this.ctx.sound.triggerBossDefeatSweep();
+        if (this.run.currentWave < ROGUELITE_TOTAL_WAVES) {
+          this.ctx.sound.play('result_victory');
+        }
       }
     } else {
       this.ctx.sound.play('portal', { pitchScale: 1.15 });
@@ -1713,6 +2132,10 @@ export class RogueliteSessionController {
       return;
     }
 
+    // Clear transient Boss victory celebration & slow-mo before opening post-wave modals
+    this.resetBossVictoryState();
+    this.ctx.clearSlowMo();
+
     // 6) Prepare post-wave progression pipeline:
     //    level_up (3-choice) -> weapon_mod_pick (Waves 2-3 & 5-3) -> shop
     this.levelUpBossLuckBonus = wave.isBossWave ? ROGUELITE_BOSS_LEVELUP_LUCK_BONUS : 0;
@@ -1725,24 +2148,21 @@ export class RogueliteSessionController {
       this.pendingWeaponModChoices = [];
     }
 
-    this.advancePostWavePhase(isEarlyBossKill);
+    this.advancePostWavePhase(isEarlyBossKill, alreadyPlayedBossAudio);
     this.bumpColdRevision();
     this.ctx.flushSnapshotNow();
   }
 
   private grantRandomBossKillItem(): string | null {
     if (!this.run) return null;
-    const eligible = ROGUELITE_SHOP_ITEMS.filter(
-      (item) => (this.run!.ownedItems[item.id] ?? 0) < item.maxStacks,
-    );
-    if (eligible.length === 0) return null;
-    const picked = eligible[Math.floor(Math.random() * eligible.length)]!;
-    this.run.ownedItems[picked.id] = (this.run.ownedItems[picked.id] ?? 0) + 1;
+    const pickedId = this.rollRandomBossKillItemId();
+    if (!pickedId) return null;
+    this.run.ownedItems[pickedId] = (this.run.ownedItems[pickedId] ?? 0) + 1;
     this.recomputeStats(true);
-    return picked.id;
+    return pickedId;
   }
 
-  private advancePostWavePhase(delayShopMusic = false): void {
+  private advancePostWavePhase(delayShopMusic = false, audioAlreadyElapsed = false): void {
     if (!this.run) return;
     if (this.pendingLevelUps > 0) {
       this.run.phase = 'level_up';
@@ -1756,10 +2176,10 @@ export class RogueliteSessionController {
       this.run.phase = 'weapon_mod_pick';
       return;
     }
-    this.enterShopPhase(delayShopMusic);
+    this.enterShopPhase(delayShopMusic, audioAlreadyElapsed);
   }
 
-  private enterShopPhase(delayMusic = false): void {
+  private enterShopPhase(delayMusic = false, audioAlreadyElapsed = false): void {
     if (!this.run) return;
     this.run.phase = 'shop';
     this.run.rerollCountThisShop = 0;
@@ -1773,12 +2193,13 @@ export class RogueliteSessionController {
     });
     this.clearShopMusicDelayTimer();
     if (delayMusic) {
+      const delayMs = audioAlreadyElapsed ? 1100 : 1400;
       this.shopMusicDelayTimer = setTimeout(() => {
         this.shopMusicDelayTimer = null;
         if (this.isActive() && this.run?.phase === 'shop') {
           this.ctx.sound.setSceneMusic('kitchen');
         }
-      }, 1400);
+      }, delayMs);
     } else {
       this.ctx.sound.setSceneMusic('kitchen');
     }
@@ -1788,7 +2209,10 @@ export class RogueliteSessionController {
 
   private finishRun(cleared: boolean): void {
     if (!this.run) return;
+    const skipVictoryFanfare = cleared && this.bossVictoryAudioPlayed;
     this.clearShopMusicDelayTimer();
+    this.resetBossVictoryState();
+    this.ctx.clearSlowMo();
     this.ctx.combatSystem.clearLayerEntities();
     this.autoModuleSystem.clearWaveEntities();
     this.ctx.sound.setBossActive(false);
@@ -1806,7 +2230,9 @@ export class RogueliteSessionController {
     this.cachedMeta = finalMeta;
     this.cachedHasResumableRun = false;
 
-    this.ctx.sound.play(cleared ? 'result_victory' : 'result_return');
+    if (!skipVictoryFanfare) {
+      this.ctx.sound.play(cleared ? 'result_victory' : 'result_return');
+    }
     this.ctx.sound.setSceneMusic('result');
     this.bumpColdRevision();
     this.ctx.flushSnapshotNow();
@@ -2158,6 +2584,8 @@ export class RogueliteSessionController {
       waveKills: this.waveKills,
       activeEnemyCount: this.ctx.combatSystem.enemies.length,
       activeBoss,
+      bossVictoryActive: this.bossVictorySettleActive,
+      bossVictoryRewardItemId: this.bossVictoryRevealedItemId,
       moduleCooldowns: this.autoModuleSystem.getCooldownSnapshots(this.run.equippedModules),
     };
   }
