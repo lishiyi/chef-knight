@@ -122,6 +122,44 @@ function estimateBuildDps(
   return weaponDps + moduleDps;
 }
 
+/**
+ * Single-target Boss DPS estimate:
+ * - Main weapon contributes full single-target DPS.
+ * - Signature auto-modules hit a single Boss at most once per cast/hit-cooldown
+ *   (multi-target chains/orbits/bounces scale AoE clear, not single-target hits).
+ * - Goblin summons focus their active units onto the Boss.
+ */
+function estimateBossSingleTargetDps(
+  stats: RogueliteComputedStats,
+  equippedModules: readonly RogueliteEquippedModule[],
+): number {
+  const weaponDps = estimateWeaponDps(stats, equippedModules);
+
+  let moduleBossDps = 0;
+  let bestOrbitBossDps = 0;
+  for (const mod of equippedModules) {
+    const def = getRogueliteAutoModuleDef(mod.moduleId);
+    const spec = def?.tiers[mod.tier];
+    if (!def || !spec) continue;
+    const effectiveCd = Math.max(0.18, spec.cooldownSec * stats.skillCooldownMult);
+    if (mod.moduleId === 'mod_orbiting_spatulas') {
+      // Orbiting spatulas share a single per-enemy hit cooldown (spatulaHitCooldowns)
+      // and only connect during close-range melee windows (~30% of a bullet-hell Boss fight).
+      const orbitDps =
+        (stats.finalDamage * spec.damageMult * stats.summonPowerMult * 0.3) / effectiveCd;
+      bestOrbitBossDps = Math.max(bestOrbitBossDps, orbitDps);
+      continue;
+    }
+    const singleTargetHits =
+      def.kind === 'goblin_summon' ? Math.max(1, spec.projectileOrUnitCount * 0.65) : 1;
+    const perCastDmg =
+      stats.finalDamage * spec.damageMult * stats.summonPowerMult * singleTargetHits;
+    moduleBossDps += perCastDmg / effectiveCd;
+  }
+
+  return weaponDps + moduleBossDps + bestOrbitBossDps;
+}
+
 function estimateEffectiveHp(stats: RogueliteComputedStats, waveDurationSec: number): number {
   const mitigationDenom = Math.max(0.1, stats.damageTakenMult * (1 - stats.dodgePct));
   const sustainHp = stats.hpRegenPerSec * waveDurationSec * 0.5;
@@ -198,6 +236,14 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
       { dodgePct: 0.05 },
     ];
     const spatulaMods = getWeaponModsForWeapon(DEFAULT_WEAPON_ID);
+    const bossTelemetryByStage: Array<
+      Array<{
+        bossHp: number;
+        durationSec: number;
+        ttk55: number;
+        ttk65: number;
+      }>
+    > = Array.from({ length: ROGUELITE_STAGE_COUNT }, () => []);
 
     for (const seed of seeds) {
       const rng = mulberry32(seed);
@@ -272,10 +318,19 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
           waveIncome += Math.min(25 * tipJarStacks, Math.floor(gold * 0.1 * tipJarStacks));
         }
 
-        // Boss kill bonus when build DPS can execute standalone bossBaseHp within duration
+        // Boss kill bonus & TTK bounds when facing standalone bossBaseHp within duration
         if (wave.isBossWave) {
           const bossHp = wave.bossBaseHp;
-          if (dps * wave.durationSec * 0.5 >= bossHp) {
+          const bossDps = estimateBossSingleTargetDps(stats, equippedModules);
+          const estBossTtkAt65 = bossHp / Math.max(1, bossDps * 0.65);
+          const estBossTtkAt55 = bossHp / Math.max(1, bossDps * 0.55);
+          bossTelemetryByStage[wave.stageIndex - 1]!.push({
+            bossHp,
+            durationSec: wave.durationSec,
+            ttk55: estBossTtkAt55,
+            ttk65: estBossTtkAt65,
+          });
+          if (bossDps * wave.durationSec * 0.55 >= bossHp) {
             bossesExecutable += 1;
             waveIncome += wave.bossKillBonusGold;
             xp += 36 + wave.stageIndex * 6;
@@ -439,6 +494,33 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
         totalSpent / Math.max(1, totalIncomeBeforeFinalWave),
         `seed=${seed} cumulative shop spend ratio`,
       ).toBeGreaterThanOrEqual(0.6);
+    }
+
+    // v1.1-D Boss HP Tuning Reference (6-seed mean/max single-target Boss DPS & est. TTK):
+    //   Stage 1-3 (HP   1,600 / 75s): avgDPS    87.1 | TTK@0.55 avg 34.1s (max 41.4s) | TTK@0.65 avg 28.9s
+    //   Stage 2-3 (HP   4,000 / 77s): avgDPS   255.5 | TTK@0.55 avg 32.2s (max 42.7s) | TTK@0.65 avg 27.2s
+    //   Stage 3-3 (HP   8,500 / 79s): avgDPS   494.7 | TTK@0.55 avg 33.3s (max 44.5s) | TTK@0.65 avg 28.2s
+    //   Stage 4-3 (HP  16,000 / 81s): avgDPS   975.6 | TTK@0.55 avg 31.2s (max 42.2s) | TTK@0.65 avg 26.4s
+    //   Stage 5-3 (HP  28,000 / 83s): avgDPS 1,780.5 | TTK@0.55 avg 29.7s (max 41.1s) | TTK@0.65 avg 25.1s
+    //   Stage 6-3 (HP  48,000 / 85s): avgDPS 3,376.7 | TTK@0.55 avg 27.5s (max 39.0s) | TTK@0.65 avg 23.3s
+    //   Stage 7-3 (HP  86,000 / 88s): avgDPS 8,666.0 | TTK@0.55 avg 22.3s (max 42.9s) | TTK@0.65 avg 18.9s
+    //   Stage 8-3 (HP 138,000 / 90s): avgDPS 19,547  | TTK@0.55 avg 20.9s (max 46.5s) | TTK@0.65 avg 17.7s
+    for (let stageIdx = 0; stageIdx < bossTelemetryByStage.length; stageIdx += 1) {
+      const rows = bossTelemetryByStage[stageIdx]!;
+      expect(rows).toHaveLength(seeds.length);
+      const meanTtk65 = rows.reduce((s, r) => s + r.ttk65, 0) / rows.length;
+      const maxTtk55 = Math.max(...rows.map((r) => r.ttk55));
+      const { bossHp, durationSec } = rows[0]!;
+      // Anti-fragile regression guard: Bosses must not melt under 15s at 0.65 effective uptime
+      expect(
+        meanTtk65,
+        `Stage ${stageIdx + 1}-3 (HP=${bossHp}) mean Boss TTK@0.65 (${meanTtk65.toFixed(1)}s) must be >= 15s`,
+      ).toBeGreaterThanOrEqual(15);
+      // Anti-sponge regression guard: all seeds can execute each Boss within wave duration
+      expect(
+        maxTtk55,
+        `Stage ${stageIdx + 1}-3 (HP=${bossHp}) worst-seed Boss TTK@0.55 (${maxTtk55.toFixed(1)}s) must fit within ${durationSec}s`,
+      ).toBeLessThanOrEqual(durationSec);
     }
   });
 
