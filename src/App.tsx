@@ -146,7 +146,6 @@ const TitleScreenSlot = memo(function TitleScreenSlot({
   onResumeRoguelite,
   onReplayIntro,
   onOpenSettings,
-  onResetSave,
 }: {
   readonly engine: GameEngine;
   readonly isTouchDevice: boolean;
@@ -161,7 +160,6 @@ const TitleScreenSlot = memo(function TitleScreenSlot({
   readonly onResumeRoguelite: () => void;
   readonly onReplayIntro: () => void;
   readonly onOpenSettings: () => void;
-  readonly onResetSave: () => void;
 }) {
   const snapshot = useEngineFullSnapshot(engine, 'cold');
   return (
@@ -180,7 +178,6 @@ const TitleScreenSlot = memo(function TitleScreenSlot({
         onResumeRoguelite={onResumeRoguelite}
         onReplayIntro={onReplayIntro}
         onOpenSettings={onOpenSettings}
-        onResetSave={onResetSave}
       />
     </div>
   );
@@ -779,7 +776,6 @@ function AppRuntime({ engine }: { readonly engine: GameEngine }) {
           onResumeRoguelite={handleResumeRogueliteFromTitle}
           onReplayIntro={handleReplayIntro}
           onOpenSettings={handleOpenSettings}
-          onResetSave={handleResetSave}
         />
       )}
 

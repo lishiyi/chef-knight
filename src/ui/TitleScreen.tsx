@@ -18,7 +18,6 @@ interface TitleScreenProps {
   readonly onResumeRoguelite?: () => void;
   readonly onReplayIntro: () => void;
   readonly onOpenSettings: () => void;
-  readonly onResetSave: () => void;
 }
 
 /** Official cel-shaded Title Screen with metallic serving cloche & carved wooden shield crest. */
@@ -36,7 +35,6 @@ export const TitleScreen = memo(function TitleScreen({
   onResumeRoguelite,
   onReplayIntro,
   onOpenSettings,
-  onResetSave,
 }: TitleScreenProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const { counts } = snapshot.diagnostics.dataValidation;
@@ -297,17 +295,6 @@ export const TitleScreen = memo(function TitleScreen({
                 }`}
               >
                 {t(locale, 'title_replay_intro')}
-              </button>
-            )}
-            {hasProgress && (
-              <button
-                type="button"
-                onClick={onResetSave}
-                className={`ck-crimson-btn rounded-xl font-bold ${
-                  isCompactLandscape ? 'px-3 py-1.5 text-xs' : 'px-3.5 py-2.5 text-xs'
-                }`}
-              >
-                {t(locale, 'title_reset_save')}
               </button>
             )}
           </div>

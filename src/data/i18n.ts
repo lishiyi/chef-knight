@@ -11,7 +11,6 @@ export type TranslationKey =
   | 'title_continue'
   | 'title_enter'
   | 'title_replay_intro'
-  | 'title_reset_save'
   | 'title_settings'
   | 'title_controls_hint'
   | 'hud_dungeon_btn'
@@ -788,7 +787,6 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     title_continue: '继续大厨冒险',
     title_enter: '进入大厨厨房',
     title_replay_intro: '📖 重看序章漫画',
-    title_reset_save: '清空存档重开',
     title_settings: '⚙️ 设置',
     title_controls_hint: 'WASD / 手柄移动 · 鼠标/自动瞄准 · E 交互',
     hud_dungeon_btn: '出征',
@@ -1587,7 +1585,6 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     title_continue: 'Continue Adventure',
     title_enter: 'Enter Kitchen',
     title_replay_intro: '📖 Replay Intro',
-    title_reset_save: 'Reset Save',
     title_settings: '⚙️ Settings',
     title_controls_hint: 'WASD / Gamepad Move · Mouse/Auto-Aim · E Interact',
     hud_dungeon_btn: 'Dive',
