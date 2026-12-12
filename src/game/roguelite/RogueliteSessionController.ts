@@ -90,7 +90,7 @@ import {
 } from './rogueliteStats';
 
 export const ROGUELITE_EMPTY_SLOT_WEAPON_DAMAGE_BONUS = 0.04;
-export const ROGUELITE_NORMAL_WAVE_MISSING_HP_HEAL_RATIO = 0.15;
+export const ROGUELITE_NORMAL_WAVE_MISSING_HP_HEAL_RATIO = 0.22;
 export const ROGUELITE_BOSS_WAVE_MAX_HP_HEAL_RATIO = 0.3;
 export const ROGUELITE_OVERHEAL_SHIELD_MAX_RATIO = 0.2;
 export const ROGUELITE_LEVELUP_CHOICE_COUNT = 3;
@@ -101,7 +101,10 @@ export const ROGUELITE_TIER_HP_WEIGHT: Readonly<Record<1 | 2 | 3, number>> = {
   2: 1.1,
   3: 1.4,
 };
-export const ROGUELITE_ELITE_HP_MULT = 2.8;
+export const ROGUELITE_ELITE_HP_MULT = 3.4;
+export const ROGUELITE_WAVE_KILL_GOLD_SOFT_CAP_MULT = 0.3;
+export const ROGUELITE_TIP_JAR_INTEREST_RATE = 0.08;
+export const ROGUELITE_TIP_JAR_INTEREST_CAP_PER_STACK = 20;
 export const ROGUELITE_TIER_CONTACT_DAMAGE: Readonly<Record<1 | 2 | 3, number>> = {
   1: 6,
   2: 8,
@@ -109,6 +112,15 @@ export const ROGUELITE_TIER_CONTACT_DAMAGE: Readonly<Record<1 | 2 | 3, number>> 
 };
 export const ROGUELITE_ELITE_CONTACT_DAMAGE = 14;
 export const ROGUELITE_BOSS_BASE_CONTACT_DAMAGE = 12;
+
+/**
+ * Per-wave soft cap on non-boss (normal + elite) kill gold drops.
+ * Once reached within a wave, subsequent non-boss gold drops are multiplied by
+ * `ROGUELITE_WAVE_KILL_GOLD_SOFT_CAP_MULT` (XP drops remain 100% unaffected).
+ */
+export function computeWaveKillGoldSoftCap(wave: Pick<RogueliteWaveConfig, 'waveNumber'>): number {
+  return Math.round(28 + wave.waveNumber * 9 + Math.max(0, wave.waveNumber - 10) * 6);
+}
 
 /** Computes standalone Roguelite enemy HP decoupled from mainline def.maxHp. */
 export function computeRogueliteEnemyHp(
@@ -209,11 +221,11 @@ interface LevelUpTemplate {
   readonly formatDescEn: (delta: RogueliteStatDelta) => string;
 }
 
-const RARITY_STAT_MULT: Readonly<Record<RogueliteRarity, number>> = {
+export const RARITY_STAT_MULT: Readonly<Record<RogueliteRarity, number>> = {
   common: 1.0,
-  uncommon: 1.45,
-  rare: 2.0,
-  epic: 2.8,
+  uncommon: 1.3,
+  rare: 1.65,
+  epic: 2.05,
 };
 
 const LEVEL_UP_TEMPLATES: readonly LevelUpTemplate[] = [
@@ -222,7 +234,7 @@ const LEVEL_UP_TEMPLATES: readonly LevelUpTemplate[] = [
     icon: '❤️',
     titleZh: '强健体魄',
     titleEn: 'Hearty Constitution',
-    buildDelta: (m) => ({ maxHp: Math.round(14 * m) }),
+    buildDelta: (m) => ({ maxHp: Math.round(10 * m) }),
     formatDescZh: (d) => `最大生命 +${d.maxHp ?? 0}`,
     formatDescEn: (d) => `Max HP +${d.maxHp ?? 0}`,
   },
@@ -231,7 +243,7 @@ const LEVEL_UP_TEMPLATES: readonly LevelUpTemplate[] = [
     icon: '🗡️',
     titleZh: '精钢利刃',
     titleEn: 'Forged Edge',
-    buildDelta: (m) => ({ flatDamage: Math.max(2, Math.round(4 * m)) }),
+    buildDelta: (m) => ({ flatDamage: Math.max(1, Math.round(2 * m)) }),
     formatDescZh: (d) => `基础伤害 +${d.flatDamage ?? 0}`,
     formatDescEn: (d) => `Flat Damage +${d.flatDamage ?? 0}`,
   },
@@ -240,7 +252,7 @@ const LEVEL_UP_TEMPLATES: readonly LevelUpTemplate[] = [
     icon: '🔥',
     titleZh: '旺火增伤',
     titleEn: 'Blazing Force',
-    buildDelta: (m) => ({ damagePct: Math.round(14 * m) / 100 }),
+    buildDelta: (m) => ({ damagePct: Math.round(8 * m) / 100 }),
     formatDescZh: (d) => `全伤害 +${Math.round((d.damagePct ?? 0) * 100)}%`,
     formatDescEn: (d) => `Damage +${Math.round((d.damagePct ?? 0) * 100)}%`,
   },
@@ -249,7 +261,7 @@ const LEVEL_UP_TEMPLATES: readonly LevelUpTemplate[] = [
     icon: '⚡',
     titleZh: '疾风颠勺',
     titleEn: 'Swift Stir-Fry',
-    buildDelta: (m) => ({ attackSpeedPct: Math.round(12 * m) / 100 }),
+    buildDelta: (m) => ({ attackSpeedPct: Math.round(7 * m) / 100 }),
     formatDescZh: (d) => `攻击速度 +${Math.round((d.attackSpeedPct ?? 0) * 100)}%`,
     formatDescEn: (d) => `Attack Speed +${Math.round((d.attackSpeedPct ?? 0) * 100)}%`,
   },
@@ -258,7 +270,7 @@ const LEVEL_UP_TEMPLATES: readonly LevelUpTemplate[] = [
     icon: '🎯',
     titleZh: '精准切配',
     titleEn: 'Precision Cut',
-    buildDelta: (m) => ({ critChancePct: Math.round(6 * m) / 100 }),
+    buildDelta: (m) => ({ critChancePct: Math.round(4 * m) / 100 }),
     formatDescZh: (d) => `暴击率 +${Math.round((d.critChancePct ?? 0) * 100)}%`,
     formatDescEn: (d) => `Crit Chance +${Math.round((d.critChancePct ?? 0) * 100)}%`,
   },
@@ -267,7 +279,7 @@ const LEVEL_UP_TEMPLATES: readonly LevelUpTemplate[] = [
     icon: '💥',
     titleZh: '爆香会心',
     titleEn: 'Searing Crit',
-    buildDelta: (m) => ({ critDamagePct: Math.round(18 * m) / 100 }),
+    buildDelta: (m) => ({ critDamagePct: Math.round(12 * m) / 100 }),
     formatDescZh: (d) => `暴击伤害 +${Math.round((d.critDamagePct ?? 0) * 100)}%`,
     formatDescEn: (d) => `Crit Damage +${Math.round((d.critDamagePct ?? 0) * 100)}%`,
   },
@@ -276,7 +288,7 @@ const LEVEL_UP_TEMPLATES: readonly LevelUpTemplate[] = [
     icon: '🛡️',
     titleZh: '铁锅护体',
     titleEn: 'Ironclad Apron',
-    buildDelta: (m) => ({ armor: Math.max(1, Math.round(2 * m)) }),
+    buildDelta: (m) => ({ armor: Math.max(1, Math.round(1.3 * m)) }),
     formatDescZh: (d) => `护甲 +${d.armor ?? 0}`,
     formatDescEn: (d) => `Armor +${d.armor ?? 0}`,
   },
@@ -285,7 +297,7 @@ const LEVEL_UP_TEMPLATES: readonly LevelUpTemplate[] = [
     icon: '💨',
     titleZh: '灵巧身法',
     titleEn: 'Nimble Footwork',
-    buildDelta: (m) => ({ dodgePct: Math.round(5 * m) / 100 }),
+    buildDelta: (m) => ({ dodgePct: Math.round(3 * m) / 100 }),
     formatDescZh: (d) => `闪避率 +${Math.round((d.dodgePct ?? 0) * 100)}%`,
     formatDescEn: (d) => `Dodge +${Math.round((d.dodgePct ?? 0) * 100)}%`,
   },
@@ -294,7 +306,7 @@ const LEVEL_UP_TEMPLATES: readonly LevelUpTemplate[] = [
     icon: '🍲',
     titleZh: '暖汤回气',
     titleEn: 'Warm Broth Regen',
-    buildDelta: (m) => ({ hpRegenPerSec: Math.round(10 * m) / 10 }),
+    buildDelta: (m) => ({ hpRegenPerSec: Math.round(5 * m) / 10 }),
     formatDescZh: (d) => `生命回复 +${d.hpRegenPerSec ?? 0}/秒`,
     formatDescEn: (d) => `HP Regen +${d.hpRegenPerSec ?? 0}/s`,
   },
@@ -303,7 +315,7 @@ const LEVEL_UP_TEMPLATES: readonly LevelUpTemplate[] = [
     icon: '🍷',
     titleZh: '鲜味汲取',
     titleEn: 'Umami Siphon',
-    buildDelta: (m) => ({ lifestealPct: Math.round(3 * m) / 100 }),
+    buildDelta: (m) => ({ lifestealPct: Math.round(2 * m) / 100 }),
     formatDescZh: (d) => `攻击吸血 +${Math.round((d.lifestealPct ?? 0) * 100)}%`,
     formatDescEn: (d) => `Lifesteal +${Math.round((d.lifestealPct ?? 0) * 100)}%`,
   },
@@ -312,7 +324,7 @@ const LEVEL_UP_TEMPLATES: readonly LevelUpTemplate[] = [
     icon: '👟',
     titleZh: '踏风步履',
     titleEn: 'Kitchen Dash',
-    buildDelta: (m) => ({ moveSpeedPct: Math.round(7 * m) / 100 }),
+    buildDelta: (m) => ({ moveSpeedPct: Math.round(5 * m) / 100 }),
     formatDescZh: (d) => `移动速度 +${Math.round((d.moveSpeedPct ?? 0) * 100)}%`,
     formatDescEn: (d) => `Move Speed +${Math.round((d.moveSpeedPct ?? 0) * 100)}%`,
   },
@@ -321,7 +333,7 @@ const LEVEL_UP_TEMPLATES: readonly LevelUpTemplate[] = [
     icon: '⏱️',
     titleZh: '猛火快灶',
     titleEn: 'Rapid Hearth',
-    buildDelta: (m) => ({ skillCooldownPct: Math.round(6 * m) / 100 }),
+    buildDelta: (m) => ({ skillCooldownPct: Math.round(4 * m) / 100 }),
     formatDescZh: (d) => `模块冷却缩减 +${Math.round((d.skillCooldownPct ?? 0) * 100)}%`,
     formatDescEn: (d) => `Module CDR +${Math.round((d.skillCooldownPct ?? 0) * 100)}%`,
   },
@@ -330,7 +342,7 @@ const LEVEL_UP_TEMPLATES: readonly LevelUpTemplate[] = [
     icon: '📯',
     titleZh: '帮厨特训',
     titleEn: 'Sous-Chef Mastery',
-    buildDelta: (m) => ({ summonPowerPct: Math.round(12 * m) / 100 }),
+    buildDelta: (m) => ({ summonPowerPct: Math.round(8 * m) / 100 }),
     formatDescZh: (d) => `副手与召唤威力 +${Math.round((d.summonPowerPct ?? 0) * 100)}%`,
     formatDescEn: (d) => `Module & Summon Power +${Math.round((d.summonPowerPct ?? 0) * 100)}%`,
   },
@@ -339,7 +351,7 @@ const LEVEL_UP_TEMPLATES: readonly LevelUpTemplate[] = [
     icon: '🍀',
     titleZh: '吉星高照',
     titleEn: 'Chef Fortune',
-    buildDelta: (m) => ({ luck: Math.round(8 * m) }),
+    buildDelta: (m) => ({ luck: Math.round(5 * m) }),
     formatDescZh: (d) => `幸运 +${d.luck ?? 0}`,
     formatDescEn: (d) => `Luck +${d.luck ?? 0}`,
   },
@@ -347,7 +359,7 @@ const LEVEL_UP_TEMPLATES: readonly LevelUpTemplate[] = [
 
 export function computeRogueliteXpForNextLevel(level: number): number {
   const safeLv = Math.max(1, Math.floor(level));
-  return Math.round(14 + (safeLv - 1) * 9 + (safeLv - 1) ** 1.45 * 3);
+  return Math.round(16 + (safeLv - 1) * 12 + (safeLv - 1) ** 1.55 * 4);
 }
 
 /**
@@ -557,6 +569,7 @@ export class RogueliteSessionController {
   private waveElapsedSec = 0;
   private waveKills = 0;
   private waveSpatulaClearGoldEarned = 0;
+  private waveNonBossKillGoldDropped = 0;
   private spawnTimerSec = 0;
   private elitesSpawnedThisWave = 0;
   private shieldHp = 0;
@@ -949,6 +962,7 @@ export class RogueliteSessionController {
     this.waveDurationSec = 0;
     this.waveKills = 0;
     this.waveSpatulaClearGoldEarned = 0;
+    this.waveNonBossKillGoldDropped = 0;
     this.resetWaveTelemetry();
 
     // Restore mainline weapon, difficulty, and stats without touching mainline SaveData
@@ -983,6 +997,7 @@ export class RogueliteSessionController {
     this.waveTimeRemainingSec = wave.durationSec;
     this.waveKills = 0;
     this.waveSpatulaClearGoldEarned = 0;
+    this.waveNonBossKillGoldDropped = 0;
     this.elitesSpawnedThisWave = 0;
     this.spawnTimerSec = 0.25;
     this.shieldHp = 0;
@@ -1248,16 +1263,29 @@ export class RogueliteSessionController {
       enemyDef?.guaranteedDrop.ingredientId ?? biomeIngredients[0]?.id ?? 'mushroom';
 
     const luckBonusMult = 1 + Math.max(0, this.cachedStats.luck) * 0.004;
-    const baseGold = enemy.isBoss
-      ? Math.round((16 + wave.stageIndex * 4) * luckBonusMult)
-      : enemy.isElite
-        ? Math.round((6 + wave.stageIndex * 1.5) * luckBonusMult)
-        : Math.max(1, Math.round((2 + wave.stageIndex * 0.45) * luckBonusMult));
+    let baseGold: number;
+    if (enemy.isBoss) {
+      baseGold = Math.max(8, Math.round((12 + wave.stageIndex * 2.5) * luckBonusMult));
+    } else if (enemy.isElite) {
+      baseGold = Math.max(2, Math.round((4 + wave.stageIndex * 0.9) * luckBonusMult));
+    } else {
+      const rawNormalGold = (0.75 + wave.stageIndex * 0.22) * luckBonusMult;
+      baseGold = Math.floor(rawNormalGold) + (rng() < rawNormalGold % 1 ? 1 : 0);
+    }
+
+    if (!enemy.isBoss) {
+      const softCap = computeWaveKillGoldSoftCap(wave);
+      if (this.waveNonBossKillGoldDropped >= softCap) {
+        baseGold = Math.floor(baseGold * ROGUELITE_WAVE_KILL_GOLD_SOFT_CAP_MULT);
+      }
+      this.waveNonBossKillGoldDropped += baseGold;
+    }
+
     const baseXp = enemy.isBoss
       ? 36 + wave.stageIndex * 6
       : enemy.isElite
         ? 14 + wave.stageIndex * 2
-        : 4 + Math.floor(wave.stageIndex * 0.7);
+        : 3 + Math.floor(wave.stageIndex * 0.55);
 
     this.waveTelemetry.killGoldDropped += baseGold;
     this.ctx.combatSystem.spawnRogueliteLootDrop({
@@ -1537,12 +1565,12 @@ export class RogueliteSessionController {
       ? Math.min(7, Math.max(3, Math.floor(wave.maxConcurrentEnemies * 0.25)))
       : wave.maxConcurrentEnemies;
     const nonBossCount = this.ctx.combatSystem.enemies.filter((e) => !e.isBoss).length;
-    const lowFieldBoost = nonBossCount < maxAllowed * 0.35 ? 0.45 : 1.0;
+    const lowFieldBoost = nonBossCount < maxAllowed * 0.3 ? 0.68 : 1.0;
     const baseInterval = (wave.isBossWave ? 3.2 : 1.55) * wave.spawnIntervalMult * lowFieldBoost;
     this.spawnTimerSec -= dtSec;
     if (this.spawnTimerSec <= 0 && nonBossCount < maxAllowed) {
-      this.spawnTimerSec = Math.max(0.28, baseInterval);
-      const batchSize = !wave.isBossWave && nonBossCount < maxAllowed * 0.25 ? 2 : 1;
+      this.spawnTimerSec = Math.max(0.38, baseInterval);
+      const batchSize = !wave.isBossWave && nonBossCount < maxAllowed * 0.18 ? 2 : 1;
       this.spawnWaveBatch(wave, Math.min(batchSize, maxAllowed - nonBossCount));
     }
 
@@ -1664,7 +1692,10 @@ export class RogueliteSessionController {
     let earnedGold = wave.clearBountyGold;
     const tipJarStacks = this.run.ownedItems['rl_item_golden_tip_jar'] ?? 0;
     if (tipJarStacks > 0) {
-      const interest = Math.min(25 * tipJarStacks, Math.floor(this.run.gold * 0.1 * tipJarStacks));
+      const interest = Math.min(
+        ROGUELITE_TIP_JAR_INTEREST_CAP_PER_STACK * tipJarStacks,
+        Math.floor(this.run.gold * ROGUELITE_TIP_JAR_INTEREST_RATE * tipJarStacks),
+      );
       earnedGold += interest;
     }
     const isEarlyBossKill = bossSlainEarly && wave.isBossWave;

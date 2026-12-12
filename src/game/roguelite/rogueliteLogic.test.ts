@@ -235,10 +235,11 @@ describe('Roguelite stat aggregator (rogueliteStats.ts)', () => {
 
     // Dual-multiplier check: finalDamage = (baseDamage + flatDamage) * damageMult
     const expectedFlat = 4 + (skilletDef.statDelta.flatDamage ?? 0) * 2;
+    const expectedDamageMult = 1 + 0.1 + (skilletDef.statDelta.damagePct ?? 0) * 2 + 0.18;
     expect(stats.flatDamage).toBeCloseTo(expectedFlat, 4);
-    expect(stats.damageMult).toBeCloseTo(1.6, 4);
+    expect(stats.damageMult).toBeCloseTo(expectedDamageMult, 4);
     expect(stats.finalDamage).toBeCloseTo(
-      (ROGUELITE_BASE_STATS.baseDamage + expectedFlat) * 1.6,
+      (ROGUELITE_BASE_STATS.baseDamage + expectedFlat) * expectedDamageMult,
       4,
     );
     expect(stats.maxHp).toBe(ROGUELITE_BASE_STATS.maxHp + 15 + (boneBrothDef.statDelta.maxHp ?? 0));
@@ -331,11 +332,12 @@ describe('Roguelite stat aggregator (rogueliteStats.ts)', () => {
       score: 100,
     };
 
+    const voucherDef = ROGUELITE_SHOP_ITEMS.find((i) => i.id === 'rl_item_wholesale_voucher')!;
     const stats = computeRogueliteStatsFromRun(run);
-    expect(stats.luck).toBe(16);
+    expect(stats.luck).toBe(10 + (voucherDef.statDelta.luck ?? 0));
     expect(stats.flatDamage).toBe(6);
     expect(stats.finalDamage).toBe(ROGUELITE_BASE_STATS.baseDamage + 6);
-    expect(stats.shopDiscountPct).toBeCloseTo(0.08, 4);
+    expect(stats.shopDiscountPct).toBeCloseTo(voucherDef.statDelta.shopDiscountPct ?? 0, 4);
   });
 });
 
@@ -375,7 +377,7 @@ describe('Roguelite shop, 2-into-1 merging & leftover bounty pool', () => {
     }
   });
 
-  it('applies 0.12/wave inflation plus mild post-wave-10 acceleration to offer prices', () => {
+  it('applies per-wave inflation plus post-wave-10 acceleration to offer prices', () => {
     const base = 100;
     const p1 = computeOfferPrice(base, 1, 0);
     const p10 = computeOfferPrice(base, 10, 0);
@@ -383,9 +385,9 @@ describe('Roguelite shop, 2-into-1 merging & leftover bounty pool', () => {
     const p24 = computeOfferPrice(base, 24, 0);
 
     expect(p1).toBe(100);
-    // Wave 10: 1 + 9 * 0.12 = 2.08
+    // Wave 10: 1 + 9 * ROGUELITE_PRICE_WAVE_SCALING
     expect(p10).toBe(Math.round(base * (1 + 9 * ROGUELITE_PRICE_WAVE_SCALING)));
-    // Wave 15: 1 + 14 * 0.12 + 5 * 0.04 = 2.88
+    // Wave 15: 1 + 14 * ROGUELITE_PRICE_WAVE_SCALING + 5 * ROGUELITE_PRICE_LATE_WAVE_ACCELERATION
     expect(p15).toBe(
       Math.round(
         base * (1 + 14 * ROGUELITE_PRICE_WAVE_SCALING + 5 * ROGUELITE_PRICE_LATE_WAVE_ACCELERATION),
@@ -394,6 +396,10 @@ describe('Roguelite shop, 2-into-1 merging & leftover bounty pool', () => {
     expect(p24).toBeGreaterThan(p15);
     // Acceleration: slope after wave 10 exceeds slope before wave 10
     expect((p24 - p10) / 14).toBeGreaterThan((p10 - p1) / 9);
+    // Shop discount clamp aligns with ROGUELITE_STAT_CAPS.maxShopDiscountPct
+    const pCappedDiscount = computeOfferPrice(base, 1, 0.9);
+    const pAtCapDiscount = computeOfferPrice(base, 1, ROGUELITE_STAT_CAPS.maxShopDiscountPct);
+    expect(pCappedDiscount).toBe(pAtCapDiscount);
   });
 
   it('generates 4 shop offers and preserves locked slots on reroll', () => {

@@ -63,7 +63,7 @@ export const ROGUELITE_STAT_CAPS = {
   maxPickupRadiusMult: 3.5,
   minSummonPowerMult: 0.4,
   minShopDiscountPct: -0.3,
-  maxShopDiscountPct: 0.5,
+  maxShopDiscountPct: 0.35,
   minEnemyBulletSpeedMult: 0.45,
   maxEnemyBulletSpeedMult: 1.5,
   /** Armor hyperbolic curve constant K: reduction = armor / (armor + K). */

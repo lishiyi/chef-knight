@@ -18,8 +18,8 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
     basePrice: 24,
     maxStacks: 5,
     statDelta: {
-      flatDamage: 3,
-      damagePct: 0.16,
+      flatDamage: 2,
+      damagePct: 0.12,
       moveSpeedPct: -0.04,
     },
   },
@@ -33,8 +33,8 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
     basePrice: 26,
     maxStacks: 5,
     statDelta: {
-      attackSpeedPct: 0.16,
-      critChancePct: 0.06,
+      attackSpeedPct: 0.11,
+      critChancePct: 0.04,
       maxHp: -8,
     },
   },
@@ -48,9 +48,9 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
     basePrice: 54,
     maxStacks: 4,
     statDelta: {
-      flatDamage: 4,
-      critChancePct: 0.1,
-      critDamagePct: 0.25,
+      flatDamage: 3,
+      critChancePct: 0.07,
+      critDamagePct: 0.18,
     },
   },
   {
@@ -63,9 +63,9 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
     basePrice: 105,
     maxStacks: 3,
     statDelta: {
-      flatDamage: 5,
-      damagePct: 0.24,
-      skillCooldownPct: 0.1,
+      flatDamage: 3,
+      damagePct: 0.16,
+      skillCooldownPct: 0.07,
       armor: -2,
     },
     specialEffectId: 'burn_on_crit',
@@ -80,7 +80,7 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
     basePrice: 56,
     maxStacks: 4,
     statDelta: {
-      summonPowerPct: 0.28,
+      summonPowerPct: 0.2,
       attackSpeedPct: 0.08,
       damagePct: -0.06,
     },
@@ -127,7 +127,7 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
     maxStacks: 4,
     statDelta: {
       moveSpeedPct: 0.12,
-      dodgePct: 0.1,
+      dodgePct: 0.07,
       armor: -1,
     },
   },
@@ -189,7 +189,7 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
     basePrice: 28,
     maxStacks: 4,
     statDelta: {
-      shopDiscountPct: 0.08,
+      shopDiscountPct: 0.06,
       luck: 6,
     },
   },
@@ -232,7 +232,7 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
     basePrice: 110,
     maxStacks: 1,
     statDelta: {
-      shopDiscountPct: 0.12,
+      shopDiscountPct: 0.08,
       moveSpeedPct: 0.06,
     },
     specialEffectId: 'free_first_reroll',
@@ -295,7 +295,7 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
     basePrice: 110,
     maxStacks: 2,
     statDelta: {
-      skillCooldownPct: 0.14,
+      skillCooldownPct: 0.09,
       enemyBulletSpeedPct: -0.12,
     },
     specialEffectId: 'shockwave_on_hit',
@@ -310,10 +310,10 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
     basePrice: 220,
     maxStacks: 1,
     statDelta: {
-      flatDamage: 8,
-      damagePct: 0.3,
-      critDamagePct: 0.35,
-      summonPowerPct: 0.28,
+      flatDamage: 5,
+      damagePct: 0.2,
+      critDamagePct: 0.24,
+      summonPowerPct: 0.2,
       luck: 15,
       dodgePct: -0.08,
     },

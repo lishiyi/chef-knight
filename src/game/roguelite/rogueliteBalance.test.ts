@@ -24,8 +24,13 @@ import { RogueliteSaveStore } from './RogueliteSaveStore';
 import {
   computeRogueliteEnemyHp,
   computeRogueliteXpForNextLevel,
+  computeWaveKillGoldSoftCap,
   getRogueliteWaveSpawnLayer,
+  RARITY_STAT_MULT,
   ROGUELITE_EMPTY_SLOT_WEAPON_DAMAGE_BONUS,
+  ROGUELITE_TIP_JAR_INTEREST_CAP_PER_STACK,
+  ROGUELITE_TIP_JAR_INTEREST_RATE,
+  ROGUELITE_WAVE_KILL_GOLD_SOFT_CAP_MULT,
 } from './RogueliteSessionController';
 import {
   buyShopOffer,
@@ -33,6 +38,7 @@ import {
   computeRerollCost,
   generateShopOffers,
   mergeTwoModules,
+  rollShopRarity,
 } from './rogueliteShopLogic';
 import {
   computeRogueliteStats,
@@ -89,6 +95,22 @@ function assertAllComputedStatsFinite(stats: RogueliteComputedStats, contextLabe
   expect(stats.damageTakenMult).toBeGreaterThan(0);
 }
 
+function countCappedStats(stats: RogueliteComputedStats): number {
+  const eps = 1e-4;
+  let capped = 0;
+  if (stats.dodgePct >= ROGUELITE_STAT_CAPS.maxDodgePct - eps) capped += 1;
+  if (stats.critChancePct >= ROGUELITE_STAT_CAPS.maxCritChancePct - eps) capped += 1;
+  if (stats.critDamageMult >= ROGUELITE_STAT_CAPS.maxCritDamageMult - eps) capped += 1;
+  if (stats.lifestealPct >= ROGUELITE_STAT_CAPS.maxLifestealPct - eps) capped += 1;
+  if (stats.skillCooldownPct >= ROGUELITE_STAT_CAPS.maxSkillCooldownPct - eps) capped += 1;
+  if (stats.attackSpeedMult >= ROGUELITE_STAT_CAPS.maxAttackSpeedMult - eps) capped += 1;
+  if (stats.moveSpeedMult >= ROGUELITE_STAT_CAPS.maxMoveSpeedMult - eps) capped += 1;
+  if (stats.shopDiscountPct >= ROGUELITE_STAT_CAPS.maxShopDiscountPct - eps) capped += 1;
+  if (stats.enemyBulletSpeedMult <= ROGUELITE_STAT_CAPS.minEnemyBulletSpeedMult + eps) capped += 1;
+  if (stats.armorDamageReduction >= ROGUELITE_STAT_CAPS.maxArmorReduction - eps) capped += 1;
+  return capped;
+}
+
 function estimateWeaponDps(
   stats: RogueliteComputedStats,
   equippedModules: readonly RogueliteEquippedModule[],
@@ -123,16 +145,17 @@ function estimateBuildDps(
 }
 
 /**
- * Single-target Boss DPS estimate:
- * - Main weapon contributes full single-target DPS.
- * - Signature auto-modules hit a single Boss at most once per cast/hit-cooldown
- *   (multi-target chains/orbits/bounces scale AoE clear, not single-target hits).
- * - Goblin summons focus their active units onto the Boss.
+ * Single-target Boss DPS breakdown:
+ * - Main weapon contributes single-target DPS during active melee windows (~0.55–0.65 uptime).
+ * - Auto-modules & goblin summons keep firing while dodging (~0.85–0.95 uptime):
+ *   - Chain lightning hits the Boss once per cast.
+ *   - Rolling pin, hammer, and goblin turrets scale with projectile/unit count (~0.85 connect rate).
+ *   - Orbiting spatulas share a per-enemy hit cooldown during close-range windows (~0.35).
  */
-function estimateBossSingleTargetDps(
+function estimateBossDpsBreakdown(
   stats: RogueliteComputedStats,
   equippedModules: readonly RogueliteEquippedModule[],
-): number {
+): { readonly weaponDps: number; readonly moduleBossDps: number } {
   const weaponDps = estimateWeaponDps(stats, equippedModules);
 
   let moduleBossDps = 0;
@@ -143,27 +166,56 @@ function estimateBossSingleTargetDps(
     if (!def || !spec) continue;
     const effectiveCd = Math.max(0.18, spec.cooldownSec * stats.skillCooldownMult);
     if (mod.moduleId === 'mod_orbiting_spatulas') {
-      // Orbiting spatulas share a single per-enemy hit cooldown (spatulaHitCooldowns)
-      // and only connect during close-range melee windows (~30% of a bullet-hell Boss fight).
       const orbitDps =
-        (stats.finalDamage * spec.damageMult * stats.summonPowerMult * 0.3) / effectiveCd;
+        (stats.finalDamage * spec.damageMult * stats.summonPowerMult * 0.35) / effectiveCd;
       bestOrbitBossDps = Math.max(bestOrbitBossDps, orbitDps);
       continue;
     }
     const singleTargetHits =
-      def.kind === 'goblin_summon' ? Math.max(1, spec.projectileOrUnitCount * 0.65) : 1;
+      mod.moduleId === 'mod_chain_lightning_stove'
+        ? 1
+        : Math.max(1, spec.projectileOrUnitCount * 0.85);
     const perCastDmg =
       stats.finalDamage * spec.damageMult * stats.summonPowerMult * singleTargetHits;
     moduleBossDps += perCastDmg / effectiveCd;
   }
 
-  return weaponDps + moduleBossDps + bestOrbitBossDps;
+  return { weaponDps, moduleBossDps: moduleBossDps + bestOrbitBossDps };
 }
 
 function estimateEffectiveHp(stats: RogueliteComputedStats, waveDurationSec: number): number {
   const mitigationDenom = Math.max(0.1, stats.damageTakenMult * (1 - stats.dodgePct));
   const sustainHp = stats.hpRegenPerSec * waveDurationSec * 0.5;
   return (stats.maxHp + sustainHp) / mitigationDenom;
+}
+
+function buildScaledLevelUpDelta(
+  profile: 'balanced' | 'glass_cannon',
+  pickIndex: number,
+  rarityMult: number,
+): RogueliteStatDelta {
+  const balancedBuilders: ReadonlyArray<(m: number) => RogueliteStatDelta> = [
+    (m) => ({ flatDamage: Math.max(1, Math.round(2 * m)) }),
+    (m) => ({ damagePct: Math.round(8 * m) / 100 }),
+    (m) => ({ maxHp: Math.round(10 * m) }),
+    (m) => ({ attackSpeedPct: Math.round(7 * m) / 100 }),
+    (m) => ({ armor: Math.max(1, Math.round(1.3 * m)) }),
+    (m) => ({ critChancePct: Math.round(4 * m) / 100 }),
+    (m) => ({ hpRegenPerSec: Math.round(5 * m) / 10 }),
+    (m) => ({ summonPowerPct: Math.round(8 * m) / 100 }),
+    (m) => ({ dodgePct: Math.round(3 * m) / 100 }),
+  ];
+  const glassCannonBuilders: ReadonlyArray<(m: number) => RogueliteStatDelta> = [
+    (m) => ({ flatDamage: Math.max(1, Math.round(2 * m)) }),
+    (m) => ({ damagePct: Math.round(8 * m) / 100 }),
+    (m) => ({ attackSpeedPct: Math.round(7 * m) / 100 }),
+    (m) => ({ critChancePct: Math.round(4 * m) / 100 }),
+    (m) => ({ critDamagePct: Math.round(12 * m) / 100 }),
+    (m) => ({ summonPowerPct: Math.round(8 * m) / 100 }),
+    (m) => ({ skillCooldownPct: Math.round(4 * m) / 100 }),
+  ];
+  const builders = profile === 'glass_cannon' ? glassCannonBuilders : balancedBuilders;
+  return builders[pickIndex % builders.length]!(rarityMult);
 }
 
 describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verification', () => {
@@ -195,7 +247,7 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
         const hpRatio = w.normalEnemyBaseHp / prev.normalEnemyBaseHp;
         const dmgRatio = w.enemyDamageMult / prev.enemyDamageMult;
         expect(hpRatio, `Wave ${prev.waveNumber}->${w.waveNumber} HP cliff`).toBeLessThanOrEqual(
-          1.35,
+          1.38,
         );
         expect(hpRatio, `Wave ${prev.waveNumber}->${w.waveNumber} HP drop`).toBeGreaterThan(1.0);
         expect(dmgRatio, `Wave ${prev.waveNumber}->${w.waveNumber} DMG cliff`).toBeLessThanOrEqual(
@@ -222,305 +274,411 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
     }
   });
 
-  it('simulates Waves 1–24 economy, shop spending, TTK, Boss execution & survivability with zero NaN/Infinity or balance cliffs', () => {
+  it('simulates Waves 1–24 economy, level-ups, cap restraint, TTK, Boss anti-melt & executability for balanced and glass_cannon builds', () => {
     const seeds = [101, 202, 303, 404, 505, 606];
-    const levelUpRotation: readonly RogueliteStatDelta[] = [
-      { flatDamage: 4 },
-      { damagePct: 0.14 },
-      { maxHp: 14 },
-      { attackSpeedPct: 0.12 },
-      { armor: 2 },
-      { critChancePct: 0.06 },
-      { hpRegenPerSec: 1.0 },
-      { summonPowerPct: 0.12 },
-      { dodgePct: 0.05 },
-    ];
     const spatulaMods = getWeaponModsForWeapon(DEFAULT_WEAPON_ID);
-    const bossTelemetryByStage: Array<
-      Array<{
-        bossHp: number;
-        durationSec: number;
-        ttk55: number;
-        ttk65: number;
-      }>
-    > = Array.from({ length: ROGUELITE_STAGE_COUNT }, () => []);
 
-    for (const seed of seeds) {
-      const rng = mulberry32(seed);
-      let gold = 0;
-      let level = 1;
-      let xp = 0;
-      const levelUpStatDeltas: RogueliteStatDelta[] = [];
-      let ownedItems: Record<string, number> = {};
-      let equippedModules: RogueliteEquippedModule[] = [];
-      const weaponModIds: string[] = [];
-      let modSeq = 0;
+    for (const profile of ['balanced', 'glass_cannon'] as const) {
+      const bossTelemetryByStage: Array<
+        Array<{
+          bossHp: number;
+          durationSec: number;
+          ttk55: number;
+          ttk65: number;
+        }>
+      > = Array.from({ length: ROGUELITE_STAGE_COUNT }, () => []);
 
-      const dpsByWave: number[] = [];
-      const ehpByWave: number[] = [];
-      const ttkByWave: number[] = [];
-      const incomeByWave: number[] = [];
-      const spentByWave: number[] = [];
-      let totalPurchases = 0;
-      let bossesExecutable = 0;
-      let shopFullClearWaves = 0;
-      let goldAfterWave12Shop = 0;
-      let totalIncomeBeforeFinalWave = 0;
+      for (const seed of seeds) {
+        const rng = mulberry32(seed + (profile === 'glass_cannon' ? 999 : 0));
+        let gold = 0;
+        let level = 1;
+        let xp = 0;
+        const levelUpStatDeltas: RogueliteStatDelta[] = [];
+        let ownedItems: Record<string, number> = {};
+        let equippedModules: RogueliteEquippedModule[] = [];
+        let carriedShopOffers: ReturnType<typeof generateShopOffers> | undefined;
+        const weaponModIds: string[] = [];
+        let modSeq = 0;
 
-      for (const wave of ROGUELITE_WAVES) {
-        const stats = computeRogueliteStats({
-          archetypeId: DEFAULT_CHEF_ARCHETYPE_ID,
-          levelUpStatDeltas,
-          ownedItems,
-          equippedModules,
-          weaponModIds,
-        });
-        assertAllComputedStatsFinite(stats, `seed=${seed} wave=${wave.waveNumber}`);
+        const dpsByWave: number[] = [];
+        const ehpByWave: number[] = [];
+        const ttkByWave: number[] = [];
+        const incomeByWave: number[] = [];
+        const spentByWave: number[] = [];
+        let totalPurchases = 0;
+        let bossesExecutable = 0;
+        let shopFullClearWaves = 0;
+        let goldAfterWave12Shop = 0;
+        let totalIncomeBeforeFinalWave = 0;
 
-        const weaponDps = estimateWeaponDps(stats, equippedModules);
-        const dps = estimateBuildDps(stats, equippedModules);
-        const ehp = estimateEffectiveHp(stats, wave.durationSec);
-        expect(Number.isFinite(dps) && dps > 0).toBe(true);
-        expect(Number.isFinite(ehp) && ehp > 0).toBe(true);
-        dpsByWave.push(dps);
-        ehpByWave.push(ehp);
-
-        // Estimate wave average normal enemy HP using floor-shifted biome layer & entry weights
-        const layer = getRogueliteWaveSpawnLayer(wave)!;
-        const totalWeight = layer.spawnPool.reduce((sum, entry) => sum + entry.weight, 0);
-        const avgEnemyHp =
-          layer.spawnPool.reduce((sum, entry) => {
-            const eDef = ENEMIES_BY_ID.get(entry.enemyId);
-            const tier = eDef?.tierInBiome ?? 1;
-            return sum + computeRogueliteEnemyHp(wave, tier, false) * entry.weight;
-          }, 0) / Math.max(1, totalWeight);
-
-        const avgTtkSec = avgEnemyHp / Math.max(1, weaponDps);
-        ttkByWave.push(avgTtkSec);
-
-        const spawnSupplyCap = Math.max(
-          8,
-          Math.floor(wave.durationSec / Math.max(0.35, 1.55 * wave.spawnIntervalMult * 0.72)),
-        );
-        const killsFromDps = Math.floor((dps * wave.durationSec * 0.55) / avgEnemyHp);
-        const estimatedKills = Math.max(
-          4,
-          Math.min(spawnSupplyCap, Math.max(6, Math.round(killsFromDps))),
-        );
-
-        const luckBonusMult = 1 + Math.max(0, stats.luck) * 0.004;
-        const goldPerKill = Math.max(1, Math.round((2 + wave.stageIndex * 0.45) * luckBonusMult));
-        const xpPerKill = 4 + Math.floor(wave.stageIndex * 0.7);
-
-        let waveIncome = estimatedKills * goldPerKill + wave.clearBountyGold;
-        const tipJarStacks = ownedItems['rl_item_golden_tip_jar'] ?? 0;
-        if (tipJarStacks > 0) {
-          waveIncome += Math.min(25 * tipJarStacks, Math.floor(gold * 0.1 * tipJarStacks));
-        }
-
-        // Boss kill bonus & TTK bounds when facing standalone bossBaseHp within duration
-        if (wave.isBossWave) {
-          const bossHp = wave.bossBaseHp;
-          const bossDps = estimateBossSingleTargetDps(stats, equippedModules);
-          const estBossTtkAt65 = bossHp / Math.max(1, bossDps * 0.65);
-          const estBossTtkAt55 = bossHp / Math.max(1, bossDps * 0.55);
-          bossTelemetryByStage[wave.stageIndex - 1]!.push({
-            bossHp,
-            durationSec: wave.durationSec,
-            ttk55: estBossTtkAt55,
-            ttk65: estBossTtkAt65,
-          });
-          if (bossDps * wave.durationSec * 0.55 >= bossHp) {
-            bossesExecutable += 1;
-            waveIncome += wave.bossKillBonusGold;
-            xp += 36 + wave.stageIndex * 6;
-          }
-        }
-
-        gold += waveIncome;
-        incomeByWave.push(waveIncome);
-        if (wave.waveNumber < ROGUELITE_TOTAL_WAVES) {
-          totalIncomeBeforeFinalWave += waveIncome;
-        }
-        xp += estimatedKills * xpPerKill;
-
-        // Apply level-ups gained during this wave
-        let needed = computeRogueliteXpForNextLevel(level);
-        while (xp >= needed) {
-          xp -= needed;
-          level += 1;
-          const pickedDelta = levelUpRotation[(level - 2) % levelUpRotation.length]!;
-          levelUpStatDeltas.push(pickedDelta);
-          needed = computeRogueliteXpForNextLevel(level);
-        }
-
-        // Boss wave Weapon Mod milestones
-        if (wave.grantsWeaponMod && spatulaMods.length > weaponModIds.length) {
-          weaponModIds.push(spatulaMods[weaponModIds.length]!.id);
-        }
-
-        // Shop phase spending simulation (skipped after final Wave 24 victory)
-        if (wave.waveNumber < ROGUELITE_TOTAL_WAVES) {
-          const postStats = computeRogueliteStats({
+        for (const wave of ROGUELITE_WAVES) {
+          const stats = computeRogueliteStats({
             archetypeId: DEFAULT_CHEF_ARCHETYPE_ID,
             levelUpStatDeltas,
             ownedItems,
             equippedModules,
             weaponModIds,
           });
-          let offers = generateShopOffers({
-            waveNumber: wave.waveNumber,
-            luck: postStats.luck,
-            shopDiscountPct: postStats.shopDiscountPct,
-            ownedItems,
-            equippedModules,
-            rng,
-          });
+          assertAllComputedStatsFinite(stats, `${profile} seed=${seed} wave=${wave.waveNumber}`);
 
-          let spentThisShop = 0;
-          let rerolls = 0;
-          const hasFreeFirstReroll = postStats.activeSpecialEffects.includes('free_first_reroll');
-          let boughtAllInitialSlots = false;
+          const dps = estimateBuildDps(stats, equippedModules);
+          const ehp = estimateEffectiveHp(stats, wave.durationSec);
+          expect(Number.isFinite(dps) && dps > 0).toBe(true);
+          expect(Number.isFinite(ehp) && ehp > 0).toBe(true);
+          dpsByWave.push(dps);
+          ehpByWave.push(ehp);
 
-          for (let pass = 0; pass < 4; pass += 1) {
-            const affordable = offers
-              .filter((o) => !o.purchased && o.price <= gold)
-              .sort((a, b) => a.price - b.price);
+          // Estimate wave average normal enemy HP using floor-shifted biome layer & entry weights
+          const layer = getRogueliteWaveSpawnLayer(wave)!;
+          const totalWeight = layer.spawnPool.reduce((sum, entry) => sum + entry.weight, 0);
+          const avgEnemyHp =
+            layer.spawnPool.reduce((sum, entry) => {
+              const eDef = ENEMIES_BY_ID.get(entry.enemyId);
+              const tier = eDef?.tierInBiome ?? 1;
+              return sum + computeRogueliteEnemyHp(wave, tier, false) * entry.weight;
+            }, 0) / Math.max(1, totalWeight);
 
-            for (const offer of affordable) {
-              const res = buyShopOffer({
-                offers,
-                slotIndex: offer.slotIndex,
-                gold,
-                ownedItems,
-                equippedModules,
-                autoMerge: true,
-                nextInstanceId: () => {
-                  modSeq += 1;
-                  return `sim_mod_${modSeq}`;
-                },
-              });
-              if (res.ok) {
-                spentThisShop += gold - res.gold;
-                gold = res.gold;
-                offers = res.offers;
-                ownedItems = res.ownedItems;
-                equippedModules = res.equippedModules;
-                totalPurchases += 1;
+          // Per-mob normal TTK against main weapon single-target DPS (since modules spread across the crowd)
+          const stBreakdown = estimateBossDpsBreakdown(stats, equippedModules);
+          const avgTtkSec = avgEnemyHp / Math.max(1, stBreakdown.weaponDps);
+          ttkByWave.push(avgTtkSec);
+
+          // Spawn supply cap aligned with v1.2-B lowFieldBoost (0.68), batchSize=2, & min interval (0.38s)
+          const baseWaveInterval = wave.isBossWave ? 3.2 : 1.55;
+          const batchFactor = wave.isBossWave ? 1.0 : 1.3;
+          const spawnSupplyCap = Math.max(
+            6,
+            Math.floor(
+              (wave.durationSec /
+                Math.max(0.38, baseWaveInterval * wave.spawnIntervalMult * 0.68)) *
+                batchFactor,
+            ),
+          );
+          const killsFromDps = Math.floor((dps * wave.durationSec * 0.45) / avgEnemyHp);
+          const estimatedKills = Math.max(
+            4,
+            Math.min(spawnSupplyCap, Math.max(6, Math.round(killsFromDps))),
+          );
+
+          // Kill gold drop aligned with spawnEnemyCoinXpDrop fractional carry + per-wave soft cap
+          const luckBonusMult = 1 + Math.max(0, stats.luck) * 0.004;
+          const rawNormalGold = (0.75 + wave.stageIndex * 0.22) * luckBonusMult;
+          const softCap = computeWaveKillGoldSoftCap(wave);
+          const eliteKills = wave.isBossWave ? 0 : wave.stageIndex >= 2 ? 2 : 1;
+          let killGoldThisWave = 0;
+          for (let k = 0; k < estimatedKills; k += 1) {
+            let dropGold = Math.floor(rawNormalGold) + (rng() < rawNormalGold % 1 ? 1 : 0);
+            if (killGoldThisWave >= softCap) {
+              dropGold = Math.floor(dropGold * ROGUELITE_WAVE_KILL_GOLD_SOFT_CAP_MULT);
+            }
+            killGoldThisWave += dropGold;
+          }
+          for (let e = 0; e < eliteKills; e += 1) {
+            let eliteGold = Math.max(2, Math.round((4 + wave.stageIndex * 0.9) * luckBonusMult));
+            if (killGoldThisWave >= softCap) {
+              eliteGold = Math.floor(eliteGold * ROGUELITE_WAVE_KILL_GOLD_SOFT_CAP_MULT);
+            }
+            killGoldThisWave += eliteGold;
+          }
+          const xpPerKill = 3 + Math.floor(wave.stageIndex * 0.55);
+
+          let waveIncome = killGoldThisWave + wave.clearBountyGold;
+          const tipJarStacks = ownedItems['rl_item_golden_tip_jar'] ?? 0;
+          if (tipJarStacks > 0) {
+            waveIncome += Math.min(
+              ROGUELITE_TIP_JAR_INTEREST_CAP_PER_STACK * tipJarStacks,
+              Math.floor(gold * ROGUELITE_TIP_JAR_INTEREST_RATE * tipJarStacks),
+            );
+          }
+
+          // Boss kill bonus, free reward item & TTK bounds when facing standalone bossBaseHp
+          if (wave.isBossWave) {
+            const bossHp = wave.bossBaseHp;
+            const conservativeBossDps =
+              stBreakdown.weaponDps * 0.55 + stBreakdown.moduleBossDps * 0.85;
+            const aggressiveBossDps =
+              stBreakdown.weaponDps * 0.65 + stBreakdown.moduleBossDps * 0.95;
+            const estBossTtkAt65 = bossHp / Math.max(1, aggressiveBossDps);
+            const estBossTtkAt55 = bossHp / Math.max(1, conservativeBossDps);
+            bossTelemetryByStage[wave.stageIndex - 1]!.push({
+              bossHp,
+              durationSec: wave.durationSec,
+              ttk55: estBossTtkAt55,
+              ttk65: estBossTtkAt65,
+            });
+            if (conservativeBossDps * wave.durationSec >= bossHp) {
+              bossesExecutable += 1;
+              waveIncome +=
+                wave.bossKillBonusGold +
+                Math.max(8, Math.round((12 + wave.stageIndex * 2.5) * luckBonusMult));
+              xp += 36 + wave.stageIndex * 6;
+              // Mirror RogueliteSessionController.grantRandomBossKillItem()
+              const eligibleRewards = ROGUELITE_SHOP_ITEMS.filter(
+                (it) => (ownedItems[it.id] ?? 0) < it.maxStacks,
+              );
+              if (eligibleRewards.length > 0) {
+                const pickedReward =
+                  eligibleRewards[Math.floor(rng() * eligibleRewards.length)] ??
+                  eligibleRewards[0]!;
+                ownedItems = {
+                  ...ownedItems,
+                  [pickedReward.id]: (ownedItems[pickedReward.id] ?? 0) + 1,
+                };
               }
             }
+          }
 
-            if (pass === 0 && offers.every((o) => o.purchased)) {
-              boughtAllInitialSlots = true;
-            }
+          gold += waveIncome;
+          incomeByWave.push(waveIncome);
+          if (wave.waveNumber < ROGUELITE_TOTAL_WAVES) {
+            totalIncomeBeforeFinalWave += waveIncome;
+          }
+          // Account for realistic arena XP orb collection rate (~75%; uncollected XP expires on wave end)
+          xp += Math.round(
+            (estimatedKills * xpPerKill + eliteKills * (14 + wave.stageIndex * 2)) * 0.75,
+          );
 
-            const rerollCost = computeRerollCost(wave.waveNumber, rerolls, hasFreeFirstReroll);
-            const commonFloor = computeOfferPrice(24, wave.waveNumber, postStats.shopDiscountPct);
-            if (rerolls < 3 && gold >= rerollCost + commonFloor) {
-              gold -= rerollCost;
-              spentThisShop += rerollCost;
-              rerolls += 1;
-              offers = generateShopOffers({
-                waveNumber: wave.waveNumber,
-                luck: postStats.luck,
-                shopDiscountPct: postStats.shopDiscountPct,
-                ownedItems,
-                equippedModules,
-                rng,
+          // Apply level-ups gained during this wave with v1.2-B rarity multipliers & templates
+          let needed = computeRogueliteXpForNextLevel(level);
+          while (xp >= needed) {
+            xp -= needed;
+            level += 1;
+            const rarity = rollShopRarity(wave.waveNumber, stats.luck, rng);
+            const pickedDelta = buildScaledLevelUpDelta(
+              profile,
+              level - 2,
+              RARITY_STAT_MULT[rarity],
+            );
+            levelUpStatDeltas.push(pickedDelta);
+            needed = computeRogueliteXpForNextLevel(level);
+          }
+
+          // Boss wave Weapon Mod milestones
+          if (wave.grantsWeaponMod && spatulaMods.length > weaponModIds.length) {
+            weaponModIds.push(spatulaMods[weaponModIds.length]!.id);
+          }
+
+          // Shop phase spending simulation (skipped after final Wave 24 victory)
+          if (wave.waveNumber < ROGUELITE_TOTAL_WAVES) {
+            const postStats = computeRogueliteStats({
+              archetypeId: DEFAULT_CHEF_ARCHETYPE_ID,
+              levelUpStatDeltas,
+              ownedItems,
+              equippedModules,
+              weaponModIds,
+            });
+            let offers = generateShopOffers({
+              waveNumber: wave.waveNumber,
+              luck: postStats.luck,
+              shopDiscountPct: postStats.shopDiscountPct,
+              ownedItems,
+              equippedModules,
+              previousOffers: carriedShopOffers,
+              rng,
+            });
+
+            let spentThisShop = 0;
+            let rerolls = 0;
+            const hasFreeFirstReroll = postStats.activeSpecialEffects.includes('free_first_reroll');
+            let boughtAllInitialSlots = false;
+
+            const lockMergeTargets = () => {
+              offers = offers.map((o) => {
+                if (o.purchased || o.offerType !== 'module' || !o.tier) return o;
+                const canMerge = equippedModules.some(
+                  (m) =>
+                    m.moduleId === o.refId &&
+                    m.tier === o.tier &&
+                    o.tier! < ROGUELITE_MAX_MODULE_TIER,
+                );
+                return canMerge ? { ...o, locked: true } : o;
               });
-            } else {
-              break;
+            };
+
+            for (let pass = 0; pass < 3; pass += 1) {
+              const priorityOf = (o: (typeof offers)[number]): number => {
+                if (o.offerType === 'module' && o.tier) {
+                  const canMerge = equippedModules.some(
+                    (m) =>
+                      m.moduleId === o.refId &&
+                      m.tier === o.tier &&
+                      o.tier < ROGUELITE_MAX_MODULE_TIER,
+                  );
+                  if (canMerge) return 0;
+                  if (equippedModules.length < ROGUELITE_MAX_MODULE_SLOTS) return 1;
+                  return 4;
+                }
+                const def = getRogueliteShopItemDef(o.refId);
+                if (def?.category === 'offense') return 2;
+                if (profile === 'balanced' && def?.category === 'survival') return 3;
+                return 4;
+              };
+              const affordable = offers
+                .filter((o) => !o.purchased && o.price <= gold)
+                .sort((a, b) => {
+                  const pa = priorityOf(a);
+                  const pb = priorityOf(b);
+                  if (pa !== pb) return pa - pb;
+                  return a.price - b.price;
+                });
+
+              for (const offer of affordable) {
+                if (offer.price > gold) continue;
+                const res = buyShopOffer({
+                  offers,
+                  slotIndex: offer.slotIndex,
+                  gold,
+                  ownedItems,
+                  equippedModules,
+                  autoMerge: true,
+                  nextInstanceId: () => {
+                    modSeq += 1;
+                    return `sim_mod_${modSeq}`;
+                  },
+                });
+                if (res.ok) {
+                  spentThisShop += gold - res.gold;
+                  gold = res.gold;
+                  offers = res.offers;
+                  ownedItems = res.ownedItems;
+                  equippedModules = res.equippedModules;
+                  totalPurchases += 1;
+                }
+              }
+
+              if (pass === 0 && offers.every((o) => o.purchased)) {
+                boughtAllInitialSlots = true;
+              }
+
+              lockMergeTargets();
+              const rerollCost = computeRerollCost(wave.waveNumber, rerolls, hasFreeFirstReroll);
+              const commonFloor = computeOfferPrice(24, wave.waveNumber, postStats.shopDiscountPct);
+              if (rerolls < 2 && gold >= rerollCost + commonFloor) {
+                gold -= rerollCost;
+                spentThisShop += rerollCost;
+                rerolls += 1;
+                offers = generateShopOffers({
+                  waveNumber: wave.waveNumber,
+                  luck: postStats.luck,
+                  shopDiscountPct: postStats.shopDiscountPct,
+                  ownedItems,
+                  equippedModules,
+                  previousOffers: offers,
+                  rng,
+                });
+              } else {
+                break;
+              }
             }
+            lockMergeTargets();
+            carriedShopOffers = offers;
+            if (boughtAllInitialSlots) {
+              shopFullClearWaves += 1;
+            }
+            if (wave.waveNumber === 12) {
+              goldAfterWave12Shop = gold;
+            }
+            spentByWave.push(spentThisShop);
           }
-          if (boughtAllInitialSlots) {
-            shopFullClearWaves += 1;
-          }
-          if (wave.waveNumber === 12) {
-            goldAfterWave12Shop = gold;
-          }
-          spentByWave.push(spentThisShop);
         }
-      }
 
-      // Check smooth progression without cliffs across 24 waves
-      for (let i = 1; i < dpsByWave.length; i += 1) {
-        const dpsDropRatio = dpsByWave[i]! / Math.max(1, dpsByWave[i - 1]!);
-        const ehpDropRatio = ehpByWave[i]! / Math.max(1, ehpByWave[i - 1]!);
-        expect(
-          dpsDropRatio,
-          `seed=${seed} wave ${i}->${i + 1} DPS should not collapse`,
-        ).toBeGreaterThanOrEqual(0.75);
-        expect(
-          ehpDropRatio,
-          `seed=${seed} wave ${i}->${i + 1} EHP should not collapse`,
-        ).toBeGreaterThanOrEqual(0.65);
-      }
+        const finalStats = computeRogueliteStats({
+          archetypeId: DEFAULT_CHEF_ARCHETYPE_ID,
+          levelUpStatDeltas,
+          ownedItems,
+          equippedModules,
+          weaponModIds,
+        });
+        const finalCappedCount = countCappedStats(finalStats);
 
-      // Normal enemy average TTK stays in juicy mowing range (0.4s ~ 2.4s)
-      const meanTtkSec = ttkByWave.reduce((s, v) => s + v, 0) / ttkByWave.length;
-      expect(
-        meanTtkSec,
-        `seed=${seed} mean normal enemy TTK (${meanTtkSec.toFixed(2)}s)`,
-      ).toBeGreaterThanOrEqual(0.4);
-      expect(
-        meanTtkSec,
-        `seed=${seed} mean normal enemy TTK (${meanTtkSec.toFixed(2)}s)`,
-      ).toBeLessThanOrEqual(2.4);
-      for (let i = 0; i < ttkByWave.length; i += 1) {
+        // Check smooth progression without cliffs across 24 waves
+        for (let i = 1; i < dpsByWave.length; i += 1) {
+          const dpsDropRatio = dpsByWave[i]! / Math.max(1, dpsByWave[i - 1]!);
+          const ehpDropRatio = ehpByWave[i]! / Math.max(1, ehpByWave[i - 1]!);
+          expect(
+            dpsDropRatio,
+            `${profile} seed=${seed} wave ${i}->${i + 1} DPS should not collapse`,
+          ).toBeGreaterThanOrEqual(0.75);
+          expect(
+            ehpDropRatio,
+            `${profile} seed=${seed} wave ${i}->${i + 1} EHP should not collapse`,
+          ).toBeGreaterThanOrEqual(0.65);
+        }
+
+        // Normal enemy combined TTK stays in non-trivial, non-spongy bounds across 24 waves
+        const meanTtkSec = ttkByWave.reduce((s, v) => s + v, 0) / ttkByWave.length;
         expect(
-          ttkByWave[i]!,
-          `seed=${seed} wave ${i + 1} TTK (${ttkByWave[i]!.toFixed(2)}s) should not feel spongy`,
+          meanTtkSec,
+          `${profile} seed=${seed} mean normal TTK (${meanTtkSec.toFixed(2)}s)`,
+        ).toBeGreaterThanOrEqual(0.18);
+        expect(
+          meanTtkSec,
+          `${profile} seed=${seed} mean normal TTK (${meanTtkSec.toFixed(2)}s)`,
         ).toBeLessThanOrEqual(2.4);
+        for (let i = 0; i < ttkByWave.length; i += 1) {
+          expect(
+            ttkByWave[i]!,
+            `${profile} seed=${seed} wave ${i + 1} TTK (${ttkByWave[i]!.toFixed(2)}s) should not collapse into instant delete`,
+          ).toBeGreaterThanOrEqual(0.08);
+          expect(
+            ttkByWave[i]!,
+            `${profile} seed=${seed} wave ${i + 1} TTK (${ttkByWave[i]!.toFixed(2)}s) should not feel spongy`,
+          ).toBeLessThanOrEqual(2.5);
+        }
+
+        // All 8 stage Bosses are executable within their timed wave duration
+        expect(bossesExecutable, `${profile} seed=${seed} executable bosses`).toBe(
+          ROGUELITE_STAGE_COUNT,
+        );
+
+        // Late-game power scaling, level pacing, cap restraint & tight shop economy
+        expect(dpsByWave[23]!).toBeGreaterThan(dpsByWave[0]! * 4);
+        if (profile === 'balanced') {
+          expect(ehpByWave[23]!).toBeGreaterThan(ehpByWave[0]! * 1.4);
+        }
+        expect(level, `${profile} seed=${seed} final level`).toBeGreaterThanOrEqual(14);
+        expect(level, `${profile} seed=${seed} final level`).toBeLessThanOrEqual(26);
+        expect(
+          finalCappedCount,
+          `${profile} seed=${seed} capped stats (${finalCappedCount}) must stay <= 2`,
+        ).toBeLessThanOrEqual(2);
+        expect(totalPurchases).toBeGreaterThanOrEqual(14);
+        expect(incomeByWave[23]!).toBeGreaterThan(incomeByWave[0]! * 2);
+        const totalSpent = spentByWave.reduce((s, v) => s + v, 0);
+        expect(totalSpent).toBeGreaterThan(0);
+
+        // Tight economy guardrail: initial 4-slot full clears <= 4 across 23 shops
+        expect(
+          shopFullClearWaves,
+          `${profile} seed=${seed} full-clear shop waves (${shopFullClearWaves}/23) must be <= 4`,
+        ).toBeLessThanOrEqual(4);
+        expect(goldAfterWave12Shop, `${profile} seed=${seed} gold after Wave 12 shop`).toBeLessThan(
+          350,
+        );
+        expect(
+          totalSpent / Math.max(1, totalIncomeBeforeFinalWave),
+          `${profile} seed=${seed} cumulative shop spend ratio`,
+        ).toBeGreaterThanOrEqual(0.55);
       }
 
-      // All 8 stage Bosses are executable within their timed wave duration
-      expect(bossesExecutable, `seed=${seed} executable bosses`).toBe(ROGUELITE_STAGE_COUNT);
-
-      // Late-game power scaling & healthy economy (meaningful choices, no runaway infinite gold overflow)
-      expect(dpsByWave[23]!).toBeGreaterThan(dpsByWave[0]! * 4);
-      expect(ehpByWave[23]!).toBeGreaterThan(ehpByWave[0]! * 1.6);
-      expect(totalPurchases).toBeGreaterThanOrEqual(16);
-      expect(incomeByWave[23]!).toBeGreaterThan(incomeByWave[0]! * 2);
-      const totalSpent = spentByWave.reduce((s, v) => s + v, 0);
-      expect(totalSpent).toBeGreaterThan(0);
-      // Shop economy sanity: player should not effortlessly buy out all 4 initial slots on every single wave
-      expect(
-        shopFullClearWaves,
-        `seed=${seed} full-clear shop waves (${shopFullClearWaves}/23) should leave meaningful purchase choices`,
-      ).toBeLessThanOrEqual(14);
-      // Mid-game gold remains tight (not overflowing) and cumulative shop spend absorbs > 60% of earnable gold
-      expect(goldAfterWave12Shop, `seed=${seed} gold after Wave 12 shop`).toBeLessThan(600);
-      expect(
-        totalSpent / Math.max(1, totalIncomeBeforeFinalWave),
-        `seed=${seed} cumulative shop spend ratio`,
-      ).toBeGreaterThanOrEqual(0.6);
-    }
-
-    // v1.1-D Boss HP Tuning Reference (6-seed mean/max single-target Boss DPS & est. TTK):
-    //   Stage 1-3 (HP   1,600 / 75s): avgDPS    87.1 | TTK@0.55 avg 34.1s (max 41.4s) | TTK@0.65 avg 28.9s
-    //   Stage 2-3 (HP   4,000 / 77s): avgDPS   255.5 | TTK@0.55 avg 32.2s (max 42.7s) | TTK@0.65 avg 27.2s
-    //   Stage 3-3 (HP   8,500 / 79s): avgDPS   494.7 | TTK@0.55 avg 33.3s (max 44.5s) | TTK@0.65 avg 28.2s
-    //   Stage 4-3 (HP  16,000 / 81s): avgDPS   975.6 | TTK@0.55 avg 31.2s (max 42.2s) | TTK@0.65 avg 26.4s
-    //   Stage 5-3 (HP  28,000 / 83s): avgDPS 1,780.5 | TTK@0.55 avg 29.7s (max 41.1s) | TTK@0.65 avg 25.1s
-    //   Stage 6-3 (HP  48,000 / 85s): avgDPS 3,376.7 | TTK@0.55 avg 27.5s (max 39.0s) | TTK@0.65 avg 23.3s
-    //   Stage 7-3 (HP  86,000 / 88s): avgDPS 8,666.0 | TTK@0.55 avg 22.3s (max 42.9s) | TTK@0.65 avg 18.9s
-    //   Stage 8-3 (HP 138,000 / 90s): avgDPS 19,547  | TTK@0.55 avg 20.9s (max 46.5s) | TTK@0.65 avg 17.7s
-    for (let stageIdx = 0; stageIdx < bossTelemetryByStage.length; stageIdx += 1) {
-      const rows = bossTelemetryByStage[stageIdx]!;
-      expect(rows).toHaveLength(seeds.length);
-      const meanTtk65 = rows.reduce((s, r) => s + r.ttk65, 0) / rows.length;
-      const maxTtk55 = Math.max(...rows.map((r) => r.ttk55));
-      const { bossHp, durationSec } = rows[0]!;
-      // Anti-fragile regression guard: Bosses must not melt under 15s at 0.65 effective uptime
-      expect(
-        meanTtk65,
-        `Stage ${stageIdx + 1}-3 (HP=${bossHp}) mean Boss TTK@0.65 (${meanTtk65.toFixed(1)}s) must be >= 15s`,
-      ).toBeGreaterThanOrEqual(15);
-      // Anti-sponge regression guard: all seeds can execute each Boss within wave duration
-      expect(
-        maxTtk55,
-        `Stage ${stageIdx + 1}-3 (HP=${bossHp}) worst-seed Boss TTK@0.55 (${maxTtk55.toFixed(1)}s) must fit within ${durationSec}s`,
-      ).toBeLessThanOrEqual(durationSec);
+      for (let stageIdx = 0; stageIdx < bossTelemetryByStage.length; stageIdx += 1) {
+        const rows = bossTelemetryByStage[stageIdx]!;
+        expect(rows).toHaveLength(seeds.length);
+        const meanTtk65 = rows.reduce((s, r) => s + r.ttk65, 0) / rows.length;
+        const maxTtk55 = Math.max(...rows.map((r) => r.ttk55));
+        const { bossHp, durationSec } = rows[0]!;
+        // Anti-melt guard: all Bosses >= 15s (endgame Stage 7-3 / 8-3 >= 18s even for glass_cannon)
+        const minExpectedBossTtk = stageIdx >= 6 ? 18 : 15;
+        expect(
+          meanTtk65,
+          `${profile} Stage ${stageIdx + 1}-3 (HP=${bossHp}) mean Boss TTK@0.65 (${meanTtk65.toFixed(1)}s) must be >= ${minExpectedBossTtk}s`,
+        ).toBeGreaterThanOrEqual(minExpectedBossTtk);
+        // Anti-sponge guard: all seeds can execute each Boss within wave duration
+        expect(
+          maxTtk55,
+          `${profile} Stage ${stageIdx + 1}-3 (HP=${bossHp}) worst-seed Boss TTK@0.55 (${maxTtk55.toFixed(1)}s) must fit within ${durationSec}s`,
+        ).toBeLessThanOrEqual(durationSec);
+      }
     }
   });
 

@@ -19,15 +19,16 @@ import {
   type RogueliteRarity,
   type RogueliteShopOffer,
 } from '@/data/roguelite';
+import { ROGUELITE_STAT_CAPS } from './rogueliteStats';
 
 export const ROGUELITE_SHOP_SLOT_COUNT = 4;
 export const ROGUELITE_BASE_REROLL_COST = 6;
 export const ROGUELITE_REROLL_COST_WAVE_STEP = 1.5;
 export const ROGUELITE_REROLL_COST_INCREMENT = 5;
 export const ROGUELITE_REROLL_WAVE_INCREMENT_DIVISOR = 4;
-export const ROGUELITE_PRICE_WAVE_SCALING = 0.12;
+export const ROGUELITE_PRICE_WAVE_SCALING = 0.16;
 export const ROGUELITE_PRICE_LATE_WAVE_THRESHOLD = 10;
-export const ROGUELITE_PRICE_LATE_WAVE_ACCELERATION = 0.04;
+export const ROGUELITE_PRICE_LATE_WAVE_ACCELERATION = 0.06;
 export const ROGUELITE_SELL_REFUND_RATIO = 0.5;
 export const ROGUELITE_LEFTOVER_BOUNTY_BASE_MULT = 1.0;
 export const ROGUELITE_LEFTOVER_BOUNTY_BOOST_MULT = 1.5;
@@ -95,7 +96,10 @@ export function computeOfferPrice(
     Math.max(0, wave - ROGUELITE_PRICE_LATE_WAVE_THRESHOLD) *
       ROGUELITE_PRICE_LATE_WAVE_ACCELERATION;
   const safeDiscount = Number.isFinite(shopDiscountPct)
-    ? Math.max(-0.3, Math.min(0.5, shopDiscountPct))
+    ? Math.max(
+        ROGUELITE_STAT_CAPS.minShopDiscountPct,
+        Math.min(ROGUELITE_STAT_CAPS.maxShopDiscountPct, shopDiscountPct),
+      )
     : 0;
   const raw = basePrice * waveMult * (1 - safeDiscount);
   return Math.max(1, Math.round(raw));
