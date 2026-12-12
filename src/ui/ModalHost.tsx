@@ -128,6 +128,7 @@ const ActiveModalContent = memo(function ActiveModalContent({
 
   const handleCloseModal = useCallback(() => engine.openModal('none'), [engine]);
   const handleDismissIntroComic = useCallback(() => engine.dismissIntroComic(), [engine]);
+  const handleReplayIntro = useCallback(() => engine.openModal('intro'), [engine]);
   const handleSelectRecipe = useCallback(
     (recipeId: string) => engine.selectRecipe(recipeId),
     [engine],
@@ -320,6 +321,7 @@ const ActiveModalContent = memo(function ActiveModalContent({
         <AchievementsModal
           open
           snapshot={snapshot}
+          onReplayIntro={handleReplayIntro}
           onHostReunionFeast={onHostReunionFeast}
           onClose={handleCloseModal}
         />

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import {
   ACHIEVEMENTS,
+  ART_ASSETS,
   BIOME_BOSSES,
   BIOMES,
   BIOMES_BY_ID,
@@ -21,22 +22,27 @@ import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 interface AchievementsModalProps {
   readonly open: boolean;
   readonly snapshot: ReadonlyGameSnapshot;
+  readonly onReplayIntro?: () => void;
   readonly onHostReunionFeast?: () => void;
   readonly onClose: () => void;
 }
 
-type HonorTab = 'achievements' | 'bestiary' | 'reunion';
-const HONOR_TABS: readonly HonorTab[] = ['achievements', 'bestiary', 'reunion'];
+type HonorTab = 'achievements' | 'bestiary' | 'intro' | 'reunion';
 
-/** Cozy parchment ledger displaying Achievements, Bestiary, and Reunion Feast / Ending Replay. */
+/** Cozy parchment ledger displaying Achievements, Bestiary, Opening Comic, and Reunion Feast / Ending Replay. */
 export function AchievementsModal({
   open,
   snapshot,
+  onReplayIntro,
   onHostReunionFeast,
   onClose,
 }: AchievementsModalProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<HonorTab>('achievements');
+  const feast = snapshot.reunionFeast;
+  const visibleTabs: readonly HonorTab[] = feast.unlocked
+    ? ['achievements', 'bestiary', 'intro', 'reunion']
+    : ['achievements', 'bestiary', 'intro'];
 
   useDialogA11y({ open, containerRef, onClose });
 
@@ -45,13 +51,13 @@ export function AchievementsModal({
     containerRef,
     onPrevTab: () =>
       setTab((prev) => {
-        const idx = HONOR_TABS.indexOf(prev);
-        return HONOR_TABS[(idx - 1 + HONOR_TABS.length) % HONOR_TABS.length] ?? 'achievements';
+        const idx = visibleTabs.indexOf(prev);
+        return visibleTabs[(idx - 1 + visibleTabs.length) % visibleTabs.length] ?? 'achievements';
       }),
     onNextTab: () =>
       setTab((prev) => {
-        const idx = HONOR_TABS.indexOf(prev);
-        return HONOR_TABS[(idx + 1) % HONOR_TABS.length] ?? 'achievements';
+        const idx = visibleTabs.indexOf(prev);
+        return visibleTabs[(idx + 1) % visibleTabs.length] ?? 'achievements';
       }),
     onCancel: onClose,
   });
@@ -72,12 +78,18 @@ export function AchievementsModal({
   const discoveredTotal = discoveredBosses + discoveredEnemies;
   const bestiaryPct = Math.round((discoveredTotal / Math.max(1, totalBestiary)) * 100);
 
-  const feast = snapshot.reunionFeast;
   const reunionPct = feast.alreadyHosted
     ? 100
     : Math.round((feast.readyCount / Math.max(1, feast.totalCount)) * 100);
 
-  const activePct = tab === 'achievements' ? achPct : tab === 'bestiary' ? bestiaryPct : reunionPct;
+  const activePct =
+    tab === 'achievements'
+      ? achPct
+      : tab === 'bestiary'
+        ? bestiaryPct
+        : tab === 'intro'
+          ? 100
+          : reunionPct;
 
   return (
     <div
@@ -106,12 +118,14 @@ export function AchievementsModal({
                   ? `🏆 ${t(locale, 'awards_title')} · ${unlockedCount}/${ACHIEVEMENTS.length}`
                   : tab === 'bestiary'
                     ? `${t(locale, 'awards_tab_bestiary')} · ${discoveredTotal}/${totalBestiary}`
-                    : feast.alreadyHosted
-                      ? t(locale, 'awards_feast_done')
-                      : t(locale, 'awards_feast_progress', {
-                          ready: feast.readyCount,
-                          total: feast.totalCount,
-                        })}
+                    : tab === 'intro'
+                      ? t(locale, 'awards_intro_title')
+                      : feast.alreadyHosted
+                        ? t(locale, 'awards_feast_done')
+                        : t(locale, 'awards_feast_progress', {
+                            ready: feast.readyCount,
+                            total: feast.totalCount,
+                          })}
               </h2>
             </div>
           </div>
@@ -127,7 +141,7 @@ export function AchievementsModal({
               aria-selected={tab === 'achievements'}
               data-testid="honor-tab-achievements"
               onClick={() => setTab('achievements')}
-              className={`rounded-lg px-2 py-1 text-xs font-black transition sm:px-2.5 ${
+              className={`whitespace-nowrap rounded-lg px-2 py-1 text-xs font-black transition sm:px-2.5 ${
                 tab === 'achievements'
                   ? 'bg-amber-400 text-[#2b1507] shadow-sm'
                   : 'text-amber-100/80 hover:text-amber-100'
@@ -141,13 +155,27 @@ export function AchievementsModal({
               aria-selected={tab === 'bestiary'}
               data-testid="honor-tab-bestiary"
               onClick={() => setTab('bestiary')}
-              className={`rounded-lg px-2 py-1 text-xs font-black transition sm:px-2.5 ${
+              className={`whitespace-nowrap rounded-lg px-2 py-1 text-xs font-black transition sm:px-2.5 ${
                 tab === 'bestiary'
                   ? 'bg-amber-400 text-[#2b1507] shadow-sm'
                   : 'text-amber-100/80 hover:text-amber-100'
               }`}
             >
               {t(locale, 'awards_tab_bestiary')}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'intro'}
+              data-testid="honor-tab-intro"
+              onClick={() => setTab('intro')}
+              className={`whitespace-nowrap rounded-lg px-2 py-1 text-xs font-black transition sm:px-2.5 ${
+                tab === 'intro'
+                  ? 'bg-amber-400 text-[#2b1507] shadow-sm'
+                  : 'text-amber-100/80 hover:text-amber-100'
+              }`}
+            >
+              {t(locale, 'awards_tab_intro')}
             </button>
             {feast.unlocked && (
               <button
@@ -156,7 +184,7 @@ export function AchievementsModal({
                 aria-selected={tab === 'reunion'}
                 data-testid="honor-tab-reunion"
                 onClick={() => setTab('reunion')}
-                className={`rounded-lg px-2 py-1 text-xs font-black transition sm:px-2.5 ${
+                className={`whitespace-nowrap rounded-lg px-2 py-1 text-xs font-black transition sm:px-2.5 ${
                   tab === 'reunion'
                     ? 'bg-amber-400 text-[#2b1507] shadow-sm'
                     : 'text-amber-100/80 hover:text-amber-100'
@@ -360,6 +388,40 @@ export function AchievementsModal({
                 );
               })}
             </section>
+          </div>
+        ) : tab === 'intro' ? (
+          <div
+            data-testid="intro-comic-panel"
+            className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-5"
+          >
+            <div className="ck-parchment-card rounded-2xl border-2 border-[#b45309] bg-gradient-to-b from-[#fffbeb] to-[#f8e7c4] p-4 text-center">
+              <div className="text-3xl">📜</div>
+              <h3 className="mt-1.5 text-base font-black text-[#3b200c]">
+                {t(locale, 'awards_intro_heading')}
+              </h3>
+              <p className="mt-1 text-xs font-medium text-[#6b4226]">
+                {t(locale, 'awards_intro_desc')}
+              </p>
+
+              {onReplayIntro && (
+                <button
+                  type="button"
+                  data-testid="honor-replay-intro-btn"
+                  onClick={onReplayIntro}
+                  className="ck-gold-btn mt-3.5 rounded-xl px-5 py-2 text-sm font-black shadow-md transition"
+                >
+                  {t(locale, 'awards_intro_replay_btn')}
+                </button>
+              )}
+            </div>
+
+            <div className="overflow-hidden rounded-2xl border-[3px] border-[#3b2314] bg-[#f8edd5] shadow-md">
+              <img
+                src={ART_ASSETS.introComic}
+                alt={t(locale, 'awards_intro_heading')}
+                className="block h-auto w-full object-cover"
+              />
+            </div>
           </div>
         ) : (
           <div

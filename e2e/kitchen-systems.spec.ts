@@ -171,7 +171,12 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     if (SCREENSHOT_DIR) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'e2e_bestiary.png') });
     }
-    await page.getByTestId('achievements-close-btn').click();
+    await page.getByTestId('honor-tab-intro').click();
+    await expect(page.getByTestId('intro-comic-panel')).toBeVisible();
+    await page.getByTestId('honor-replay-intro-btn').click();
+    await expect(page.getByTestId('intro-comic-modal')).toBeVisible();
+    await page.getByTestId('intro-comic-start-btn').click();
+    await expect(page.getByTestId('intro-comic-modal')).toBeHidden();
 
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);

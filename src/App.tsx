@@ -144,7 +144,6 @@ const TitleScreenSlot = memo(function TitleScreenSlot({
   onEnterKitchen,
   onOpenRogueliteStart,
   onResumeRoguelite,
-  onReplayIntro,
   onOpenSettings,
 }: {
   readonly engine: GameEngine;
@@ -158,7 +157,6 @@ const TitleScreenSlot = memo(function TitleScreenSlot({
   readonly onEnterKitchen: () => void;
   readonly onOpenRogueliteStart: () => void;
   readonly onResumeRoguelite: () => void;
-  readonly onReplayIntro: () => void;
   readonly onOpenSettings: () => void;
 }) {
   const snapshot = useEngineFullSnapshot(engine, 'cold');
@@ -176,7 +174,6 @@ const TitleScreenSlot = memo(function TitleScreenSlot({
         onEnterKitchen={onEnterKitchen}
         onOpenRogueliteStart={onOpenRogueliteStart}
         onResumeRoguelite={onResumeRoguelite}
-        onReplayIntro={onReplayIntro}
         onOpenSettings={onOpenSettings}
       />
     </div>
@@ -681,10 +678,6 @@ function AppRuntime({ engine }: { readonly engine: GameEngine }) {
       engine.exitRogueliteToTitle();
     }
   }, [engine, rogueliteReturnTarget]);
-  const handleReplayIntro = useCallback(() => {
-    engine.goToScene('kitchen');
-    engine.openModal('intro');
-  }, [engine]);
   const handleResetSave = useCallback(() => engine.clearSave(), [engine]);
   const handleTouchMove = useCallback(
     (x: number, y: number) => engine.input.setTouchMoveAxis(x, y),
@@ -774,7 +767,6 @@ function AppRuntime({ engine }: { readonly engine: GameEngine }) {
           onEnterKitchen={handleEnterKitchen}
           onOpenRogueliteStart={handleOpenRogueliteFromTitle}
           onResumeRoguelite={handleResumeRogueliteFromTitle}
-          onReplayIntro={handleReplayIntro}
           onOpenSettings={handleOpenSettings}
         />
       )}

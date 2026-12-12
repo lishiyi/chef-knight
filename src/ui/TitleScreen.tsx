@@ -16,7 +16,6 @@ interface TitleScreenProps {
   readonly onEnterKitchen: () => void;
   readonly onOpenRogueliteStart?: () => void;
   readonly onResumeRoguelite?: () => void;
-  readonly onReplayIntro: () => void;
   readonly onOpenSettings: () => void;
 }
 
@@ -33,7 +32,6 @@ export const TitleScreen = memo(function TitleScreen({
   onEnterKitchen,
   onOpenRogueliteStart,
   onResumeRoguelite,
-  onReplayIntro,
   onOpenSettings,
 }: TitleScreenProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -286,17 +284,6 @@ export const TitleScreen = memo(function TitleScreen({
             >
               {t(locale, 'title_settings')}
             </button>
-            {snapshot.introSeen && (
-              <button
-                type="button"
-                onClick={onReplayIntro}
-                className={`ck-wood-btn rounded-xl font-bold ${
-                  isCompactLandscape ? 'px-3 py-1.5 text-xs' : 'px-3.5 py-2.5 text-xs'
-                }`}
-              >
-                {t(locale, 'title_replay_intro')}
-              </button>
-            )}
           </div>
 
           <p

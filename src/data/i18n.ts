@@ -10,7 +10,6 @@ export type TranslationKey =
   | 'title_tagline'
   | 'title_continue'
   | 'title_enter'
-  | 'title_replay_intro'
   | 'title_settings'
   | 'title_controls_hint'
   | 'hud_dungeon_btn'
@@ -417,7 +416,12 @@ export type TranslationKey =
   | 'awards_feast_progress'
   | 'awards_tab_achievements'
   | 'awards_tab_bestiary'
+  | 'awards_tab_intro'
   | 'awards_tab_feast'
+  | 'awards_intro_title'
+  | 'awards_intro_heading'
+  | 'awards_intro_desc'
+  | 'awards_intro_replay_btn'
   | 'awards_close_aria'
   | 'awards_unlocked'
   | 'awards_locked'
@@ -786,7 +790,6 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
       '挥舞菜刀深入 {biomes} 大暗黑手绘地牢采集怪物食材，回地下厨房烹煮 {recipes} 道美味料理，点亮四向羊皮卷技能树！',
     title_continue: '继续大厨冒险',
     title_enter: '进入大厨厨房',
-    title_replay_intro: '📖 重看序章漫画',
     title_settings: '⚙️ 设置',
     title_controls_hint: 'WASD / 手柄移动 · 鼠标/自动瞄准 · E 交互',
     hud_dungeon_btn: '出征',
@@ -1206,7 +1209,13 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     awards_feast_progress: '🍽️ 终极团圆宴 · {ready}/{total}',
     awards_tab_achievements: '🏆 成就',
     awards_tab_bestiary: '📖 图鉴',
+    awards_tab_intro: '📜 序章',
     awards_tab_feast: '🍽️ 团圆结局',
+    awards_intro_title: '📜 序章漫画 · 冒险启程',
+    awards_intro_heading: '序章漫画 · 厨房骑士的启程',
+    awards_intro_desc:
+      '重温四格手绘序章漫画，回味厨师骑士挥舞菜刀、深入暗黑地牢寻回美味与家人的初心。',
+    awards_intro_replay_btn: '📖 全屏重看序章漫画',
     awards_close_aria: '关闭荣誉册',
     awards_unlocked: '已解锁',
     awards_locked: '未达成',
@@ -1584,7 +1593,6 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
       'Slash through {biomes} hand-painted dungeons for monster ingredients, cook {recipes} dishes, and light up the Stove Skill Tree!',
     title_continue: 'Continue Adventure',
     title_enter: 'Enter Kitchen',
-    title_replay_intro: '📖 Replay Intro',
     title_settings: '⚙️ Settings',
     title_controls_hint: 'WASD / Gamepad Move · Mouse/Auto-Aim · E Interact',
     hud_dungeon_btn: 'Dive',
@@ -2029,7 +2037,13 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     awards_feast_progress: '🍽️ Reunion Feast · {ready}/{total}',
     awards_tab_achievements: '🏆 Awards',
     awards_tab_bestiary: '📖 Bestiary',
+    awards_tab_intro: '📜 Intro',
     awards_tab_feast: '🍽️ Reunion',
+    awards_intro_title: '📜 Opening Comic · Prologue',
+    awards_intro_heading: "Opening Comic · The Chef's Journey",
+    awards_intro_desc:
+      'Revisit the 4-panel hand-drawn opening comic and relive how the Chef Knight picked up the cleaver to dive into the dungeons.',
+    awards_intro_replay_btn: '📖 Replay Intro Comic',
     awards_close_aria: 'Close Hall of Honor',
     awards_unlocked: 'Unlocked',
     awards_locked: 'Locked',
