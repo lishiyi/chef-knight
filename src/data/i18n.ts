@@ -705,8 +705,12 @@ export type TranslationKey =
   | 'rl_hud_module_empty'
   | 'rl_hud_exit_btn'
   | 'rl_hud_kills_short'
+  | 'rl_hud_wave_clear'
   | 'rl_hud_boss_slain'
   | 'rl_hud_boss_loot_badge'
+  | 'rl_hud_boss_loot_fallback_gold'
+  | 'rl_hud_boss_loot_fallback_desc'
+  | 'rl_hud_boss_loot_continue_hint'
   | 'rl_levelup_title'
   | 'rl_levelup_subtitle'
   | 'rl_levelup_remaining'
@@ -1511,8 +1515,12 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_hud_module_empty: '空槽',
     rl_hud_exit_btn: '退出试炼',
     rl_hud_kills_short: '击杀 {count}',
+    rl_hud_wave_clear: '波次通过！',
     rl_hud_boss_slain: '头领击破',
     rl_hud_boss_loot_badge: 'Boss 战利品 · 免费获得！',
+    rl_hud_boss_loot_fallback_gold: '+{gold} 鲜味币',
+    rl_hud_boss_loot_fallback_desc: '全部道具已满层，转化为额外鲜味币袋',
+    rl_hud_boss_loot_continue_hint: '点击 / 空格继续',
     rl_levelup_title: '试炼升级 · 属性三选一',
     rl_levelup_subtitle: '选择一项永久强化本局肉鸽属性（已自动暂停倒计时）',
     rl_levelup_remaining: '待选升级 ×{count}',
@@ -2376,8 +2384,12 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_hud_module_empty: 'Empty',
     rl_hud_exit_btn: 'Exit Trial',
     rl_hud_kills_short: 'Kills {count}',
+    rl_hud_wave_clear: 'Wave Clear!',
     rl_hud_boss_slain: 'Boss Slain',
     rl_hud_boss_loot_badge: 'Boss Loot · Free Reward!',
+    rl_hud_boss_loot_fallback_gold: '+{gold} Umami Gold',
+    rl_hud_boss_loot_fallback_desc: 'All items maxed — converted into a bonus Umami Gold pouch',
+    rl_hud_boss_loot_continue_hint: 'Click / Space to continue',
     rl_levelup_title: 'Level Up · Pick 1 of 3 Stats',
     rl_levelup_subtitle: 'Choose a permanent stat upgrade for this trial (timer paused)',
     rl_levelup_remaining: 'Pending ×{count}',

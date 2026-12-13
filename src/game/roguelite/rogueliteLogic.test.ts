@@ -128,8 +128,8 @@ describe('Roguelite data catalog & 24-wave integrity', () => {
       } else {
         expect(wave.isBossWave).toBe(false);
         expect(wave.bossId).toBeUndefined();
-        expect(wave.durationSec).toBeGreaterThanOrEqual(30);
-        expect(wave.durationSec).toBeLessThanOrEqual(55);
+        expect(wave.durationSec).toBeGreaterThanOrEqual(40);
+        expect(wave.durationSec).toBeLessThanOrEqual(65);
         expect(wave.bossKillBonusGold).toBe(0);
       }
 

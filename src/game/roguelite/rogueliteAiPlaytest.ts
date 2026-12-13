@@ -1352,11 +1352,19 @@ export function runRogueliteAiPlaytest(
     for (let waveNum = 1; waveNum <= maxWave; waveNum += 1) {
       reachedWave = waveNum;
       const waveCfg = getRogueliteWaveConfig(waveNum);
-      const maxTicks = Math.ceil((waveCfg.durationSec * 2.5 + 12) / dtSec);
+      const maxTicks = Math.ceil((waveCfg.durationSec * 2.5 + 16) / dtSec);
 
       let tick = 0;
       while (ctrl.getPhase() === 'combat' && tick < maxTicks) {
-        if (tick % decisionIntervalTicks === 0) {
+        const hot = ctrl.buildHotSnapshot();
+        if (hot.bossVictoryActive && hot.bossVictoryRewardCollected) {
+          engine.input.setTouchMoveAxis(0, 0);
+          if (engine.dismissRogueliteBossRewardToast()) {
+            break;
+          }
+        } else if (hot.waveClearActive) {
+          engine.input.setTouchMoveAxis(0, 0);
+        } else if (tick % decisionIntervalTicks === 0) {
           const obs = ctrl.getArenaObservation();
           const steer = computeAiSteeringVector(obs, tick);
           engine.input.setTouchMoveAxis(steer.x, steer.y);

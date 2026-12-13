@@ -153,17 +153,17 @@ describe('Roguelite ("Hearth Trial") v1.2-Sim Headless AI Bot & Telemetry', () =
     expect(report.totalModuleMerges).toBeGreaterThanOrEqual(1);
     expect(report.totalSoupHeal).toBeGreaterThanOrEqual(0);
 
-    // v1.2-E real-engine anti-regression guardrails (balanced | iron_spatula | seed=2026):
+    // v1.2-F real-engine anti-regression guardrails (balanced | iron_spatula | seed=2026):
     //   Result:     CLEAR(W24)
-    //   Kills:      2328 (up from 1678 in v1.2-B)
-    //   Final Lv:   22
+    //   Kills:      2857
+    //   Final Lv:   21
     //   AvgBuy:     2.17 items/shop (target 2.0-3.0)
     //   Shops 4/4:  0/23
-    //   W12 In/Out: 273/17
-    //   Capped:     1
-    //   AvgBoss(s): 22.2
-    //   MinTTK(s):  0.55
-    //   BulClr%:    24.9%
+    //   W12 In/Out: 253/7
+    //   Capped:     0
+    //   AvgBoss(s): 23.0
+    //   MinTTK(s):  0.36
+    //   BulClr%:    14.8%
     //   Warnings:   OK
     expect(report.cleared).toBe(true);
     expect(report.warnings).toEqual([]);

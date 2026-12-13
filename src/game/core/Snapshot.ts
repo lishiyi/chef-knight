@@ -351,8 +351,12 @@ export interface RogueliteHotSnapshot {
   readonly waveKills: number;
   readonly activeEnemyCount: number;
   readonly activeBoss: ActiveBossSnapshot | null;
+  readonly waveClearActive: boolean;
   readonly bossVictoryActive: boolean;
   readonly bossVictoryRewardItemId: string | null;
+  readonly bossVictoryRewardCollected: boolean;
+  readonly bossVictoryFallbackGold: number;
+  readonly bossVictoryHoldProgress: number;
   readonly moduleCooldowns: readonly import('@/data/roguelite').RogueliteModuleCooldownSnapshot[];
 }
 

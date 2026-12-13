@@ -18,7 +18,7 @@ const WEAPON_MOD_WAVE_SET = new Set<number>(ROGUELITE_WEAPON_MOD_WAVES);
 
 /**
  * Per-stage scaling blueprint for Stages 1..8 (aligned 1:1 with BIOMES ordered 1..8).
- * - Normal floors (1 & 2): 30s–55s countdown survival.
+ * - Normal floors (1 & 2): 40s–63s countdown survival.
  * - Boss floor (3): 75s–90s timed boss survival/execution (surviving clears; slaying awards extra bounty).
  */
 interface StageScalingProfile {
@@ -41,8 +41,8 @@ interface StageScalingProfile {
 
 const STAGE_SCALING_PROFILES: readonly StageScalingProfile[] = [
   {
-    normalFloor1Sec: 30,
-    normalFloor2Sec: 34,
+    normalFloor1Sec: 40,
+    normalFloor2Sec: 44,
     bossFloor3Sec: 75,
     baseHpMult: 1.0,
     normalEnemyBaseHp: [10, 12, 15],
@@ -56,8 +56,8 @@ const STAGE_SCALING_PROFILES: readonly StageScalingProfile[] = [
     bossKillBonusGold: 28,
   },
   {
-    normalFloor1Sec: 34,
-    normalFloor2Sec: 38,
+    normalFloor1Sec: 44,
+    normalFloor2Sec: 48,
     bossFloor3Sec: 77,
     baseHpMult: 1.35,
     normalEnemyBaseHp: [18, 21, 25],
@@ -71,8 +71,8 @@ const STAGE_SCALING_PROFILES: readonly StageScalingProfile[] = [
     bossKillBonusGold: 36,
   },
   {
-    normalFloor1Sec: 38,
-    normalFloor2Sec: 41,
+    normalFloor1Sec: 47,
+    normalFloor2Sec: 50,
     bossFloor3Sec: 79,
     baseHpMult: 1.8,
     normalEnemyBaseHp: [29, 34, 40],
@@ -86,8 +86,8 @@ const STAGE_SCALING_PROFILES: readonly StageScalingProfile[] = [
     bossKillBonusGold: 44,
   },
   {
-    normalFloor1Sec: 41,
-    normalFloor2Sec: 44,
+    normalFloor1Sec: 50,
+    normalFloor2Sec: 53,
     bossFloor3Sec: 81,
     baseHpMult: 2.35,
     normalEnemyBaseHp: [47, 55, 65],
@@ -101,8 +101,8 @@ const STAGE_SCALING_PROFILES: readonly StageScalingProfile[] = [
     bossKillBonusGold: 54,
   },
   {
-    normalFloor1Sec: 44,
-    normalFloor2Sec: 47,
+    normalFloor1Sec: 53,
+    normalFloor2Sec: 56,
     bossFloor3Sec: 83,
     baseHpMult: 3.05,
     normalEnemyBaseHp: [76, 89, 105],
@@ -116,8 +116,8 @@ const STAGE_SCALING_PROFILES: readonly StageScalingProfile[] = [
     bossKillBonusGold: 66,
   },
   {
-    normalFloor1Sec: 47,
-    normalFloor2Sec: 50,
+    normalFloor1Sec: 56,
+    normalFloor2Sec: 59,
     bossFloor3Sec: 85,
     baseHpMult: 3.9,
     normalEnemyBaseHp: [124, 146, 172],
@@ -131,8 +131,8 @@ const STAGE_SCALING_PROFILES: readonly StageScalingProfile[] = [
     bossKillBonusGold: 80,
   },
   {
-    normalFloor1Sec: 50,
-    normalFloor2Sec: 53,
+    normalFloor1Sec: 58,
+    normalFloor2Sec: 61,
     bossFloor3Sec: 88,
     baseHpMult: 4.95,
     normalEnemyBaseHp: [225, 268, 320],
@@ -146,8 +146,8 @@ const STAGE_SCALING_PROFILES: readonly StageScalingProfile[] = [
     bossKillBonusGold: 98,
   },
   {
-    normalFloor1Sec: 52,
-    normalFloor2Sec: 55,
+    normalFloor1Sec: 60,
+    normalFloor2Sec: 63,
     bossFloor3Sec: 90,
     baseHpMult: 6.2,
     normalEnemyBaseHp: [385, 455, 540],

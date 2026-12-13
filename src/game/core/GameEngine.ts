@@ -997,6 +997,10 @@ export class GameEngine {
     return this.rogueliteController.startNextWave();
   }
 
+  dismissRogueliteBossRewardToast(): boolean {
+    return this.rogueliteController.dismissBossRewardToast();
+  }
+
   hasResumableRogueliteRun(): boolean {
     return this.rogueliteController.hasResumableRun();
   }
@@ -3321,6 +3325,7 @@ export class GameEngine {
     this.eventBus.on(
       'enemy:killed',
       (e) => {
+        if (this.sceneMachine.state === 'roguelite') return;
         if (
           this.progressionSystem.recordMetric(this.saveData.activeQuests, 'kill_enemies', 1, {
             biomeId: e.biomeId,
@@ -3337,6 +3342,7 @@ export class GameEngine {
     this.eventBus.on(
       'loot:picked',
       (e) => {
+        if (this.sceneMachine.state === 'roguelite') return;
         if (
           e.quantity > 0 &&
           this.progressionSystem.recordMetric(

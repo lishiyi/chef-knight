@@ -82,7 +82,7 @@ export interface RogueliteWaveConfig {
   readonly isBossWave: boolean;
   /** Canonical boss ID from src/data/bosses.ts (set on floor 3). */
   readonly bossId?: BossId;
-  /** Countdown duration in seconds (30–55s normal, 75–90s boss). */
+  /** Countdown duration in seconds (40–63s normal, 75–90s boss). */
   readonly durationSec: number;
   readonly enemyHpMult: number;
   /** Standalone Roguelite base HP for normal enemies (replaces mainline def.maxHp * enemyHpMult). */
