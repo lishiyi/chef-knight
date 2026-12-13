@@ -216,6 +216,103 @@ test.describe('Roguelite Mode ("Hearth Trial" / 灶火试炼) End-to-End Flow', 
     await page.getByTestId('roguelite-owned-item-detail-close').click();
     await expect(page.getByTestId('roguelite-owned-item-detail')).toBeHidden();
 
+    // 2b-gp) v1.2-G: Gamepad B closes owned-item detail without triggering background reroll (X) or next wave (Start)
+    await page.evaluate(() => {
+      const win = window as unknown as {
+        __gpTestButtons?: Record<number, boolean>;
+        __origGetGamepads?: typeof navigator.getGamepads;
+      };
+      win.__gpTestButtons = {};
+      if (!win.__origGetGamepads) {
+        win.__origGetGamepads = navigator.getGamepads.bind(navigator);
+      }
+      Object.defineProperty(navigator, 'getGamepads', {
+        configurable: true,
+        value: () => {
+          const pressedMap = win.__gpTestButtons ?? {};
+          const buttons = Array.from({ length: 16 }, (_, idx) => {
+            const pressed = Boolean(pressedMap[idx]);
+            return { pressed, touched: pressed, value: pressed ? 1 : 0 };
+          });
+          return [
+            {
+              index: 0,
+              id: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)',
+              connected: true,
+              mapping: 'standard',
+              timestamp: performance.now(),
+              axes: [0, 0, 0, 0],
+              buttons,
+              hapticActuators: [],
+            },
+          ];
+        },
+      });
+    });
+    // Wait a couple frames so useGamepadNavigation latches idle buttons and HUD sees gamepadConnected
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
+
+    const offersBeforeInspect = await readShopOffers(page);
+    await ownedItemBtn.click();
+    await expect(page.getByTestId('roguelite-owned-item-detail')).toBeVisible();
+    await expect(page.getByTestId('roguelite-owned-item-detail-gamepad-hint')).toBeVisible();
+
+    // Pressing X (2) or Start (9) while detail overlay is open must NOT reroll or start next wave
+    await page.evaluate(async () => {
+      const win = window as unknown as { __gpTestButtons?: Record<number, boolean> };
+      win.__gpTestButtons = { 2: true, 9: true };
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+      );
+      win.__gpTestButtons = {};
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      );
+    });
+    await expect(page.getByTestId('roguelite-owned-item-detail')).toBeVisible();
+    await expect(page.getByTestId('roguelite-shop-modal')).toBeVisible();
+    expect(await readShopOffers(page)).toEqual(offersBeforeInspect);
+
+    // Pressing B (1) closes detail overlay cleanly while staying in the shop with unchanged offers
+    await page.evaluate(async () => {
+      const win = window as unknown as { __gpTestButtons?: Record<number, boolean> };
+      win.__gpTestButtons = { 1: true };
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+      );
+      win.__gpTestButtons = {};
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      );
+    });
+    await expect(page.getByTestId('roguelite-owned-item-detail')).toBeHidden();
+    await expect(page.getByTestId('roguelite-shop-modal')).toBeVisible();
+    expect(await readShopOffers(page)).toEqual(offersBeforeInspect);
+
+    // Restore original navigator.getGamepads
+    await page.evaluate(() => {
+      const win = window as unknown as {
+        __gpTestButtons?: Record<number, boolean>;
+        __origGetGamepads?: typeof navigator.getGamepads;
+      };
+      win.__gpTestButtons = {};
+      if (win.__origGetGamepads) {
+        Object.defineProperty(navigator, 'getGamepads', {
+          configurable: true,
+          value: win.__origGetGamepads,
+        });
+      }
+    });
+
     // 2c) Buy 2 identical Tier 1 off-hand modules and verify auto-merge to Tier 2 (T2)
     let targetModuleId = '';
     for (let attempt = 0; attempt < 10 && !targetModuleId; attempt += 1) {

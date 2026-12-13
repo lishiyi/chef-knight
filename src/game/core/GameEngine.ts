@@ -1682,6 +1682,7 @@ export class GameEngine {
 
   setPaused(paused: boolean): void {
     this.paused = paused;
+    this.input.flushActionQueues();
     this.syncBgmMuffleState();
     if (!paused) {
       this.autoPausedByTab = false;
@@ -2281,31 +2282,41 @@ export class GameEngine {
       this.markSnapshotDirty();
     }
 
-    // Auto-pause dungeon if the active gamepad disconnects mid-run
+    const currentScene = this.sceneMachine.state;
+    const isRogueliteCombat =
+      currentScene === 'roguelite' && this.rogueliteController.getPhase() === 'combat';
+    const isRogueliteModalPhase = currentScene === 'roguelite' && !isRogueliteCombat;
+
+    // Auto-pause dungeon or roguelite combat if the active gamepad disconnects mid-run
     if (
       this.input.consumeGamepadDisconnected() &&
-      this.sceneMachine.state === 'dungeon' &&
       !this.paused &&
-      !this.runState.settled
+      ((currentScene === 'dungeon' && !this.runState.settled) || isRogueliteCombat)
     ) {
       this.setPaused(true);
-      this.showNotice('🎮 手柄已断开，地牢已自动暂停');
+      this.showNotice(
+        isRogueliteCombat ? '🎮 手柄已断开，试炼已自动暂停' : '🎮 手柄已断开，地牢已自动暂停',
+      );
       return;
     }
 
     if (
       this.activeModal !== 'none' ||
-      this.sceneMachine.state === 'title' ||
-      this.sceneMachine.state === 'result'
+      currentScene === 'title' ||
+      currentScene === 'result' ||
+      isRogueliteModalPhase
     ) {
-      // Modals and full-screen UI scenes (Title / Result) handle gamepad navigation/cancel via
-      // useGamepadNavigation (with mount-latch safety). Flush world action queues so button presses
-      // never bleed into gameplay.
+      // Modals and full-screen UI scenes (Title / Result / Roguelite non-combat phases) handle
+      // gamepad navigation/cancel via useGamepadNavigation (with mount-latch safety). Flush world
+      // action queues so button presses never bleed into gameplay.
       this.input.flushActionQueues();
     } else {
-      const currentScene = this.sceneMachine.state;
       if (this.input.consumePausePressed()) {
         if (currentScene === 'dungeon' && !this.runState.settled) {
+          this.setPaused(true);
+          return;
+        }
+        if (isRogueliteCombat) {
           this.setPaused(true);
           return;
         }
@@ -2337,13 +2348,13 @@ export class GameEngine {
             }
           }
         }
-      } else if (currentScene === 'dungeon' && !this.runState.settled) {
+      } else if ((currentScene === 'dungeon' && !this.runState.settled) || isRogueliteCombat) {
         if (this.input.consumeTertiaryPressed()) {
           const nextAuto = !this.saveData.settings.autoAttack;
           this.setAutoAttack(nextAuto);
           this.showNotice(nextAuto ? '⚔️ 自动攻击已开启' : '⚔️ 自动攻击已关闭');
         }
-        // Drain unused kitchen-only queues in dungeon
+        // Drain unused kitchen-only queues in dungeon / roguelite combat
         this.input.consumeSelectPressed();
         this.input.consumeSecondaryPressed();
         this.input.consumeLbPressed();

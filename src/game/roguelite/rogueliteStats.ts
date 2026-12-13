@@ -23,7 +23,7 @@ export const ROGUELITE_BASE_STATS = {
   armor: 0,
   dodgePct: 0,
   baseDamage: 18,
-  attackSpeed: 1.6,
+  attackSpeed: 1.75,
   critChancePct: 0.05,
   critDamageMult: 1.5,
   lifestealPct: 0,

@@ -630,7 +630,7 @@ export class RogueliteAutoModuleSystem {
           tier: mod.tier,
           count: spec.projectileOrUnitCount,
           damage: baseModuleDamage,
-          maxDist: spec.rangePx * 1.45,
+          maxDist: spec.rangePx * 1.0,
           combatSystem,
           callbacks,
         });
@@ -664,9 +664,9 @@ export class RogueliteAutoModuleSystem {
         getRogueliteAutoModuleDef('mod_orbiting_spatulas')?.tiers[orbitMods[0]?.tier ?? 1];
       const orbitDamage = Math.max(
         1,
-        Math.round(stats.finalDamage * (primarySpec?.damageMult ?? 0.55) * stats.summonPowerMult),
+        Math.round(stats.finalDamage * (primarySpec?.damageMult ?? 0.16) * stats.summonPowerMult),
       );
-      const orbitHitCd = Math.max(0.18, primarySpec?.cooldownSec ?? 0.42);
+      const orbitHitCd = Math.max(0.18, primarySpec?.cooldownSec ?? 0.65);
 
       for (const sp of this.reusableOrbitMeta) {
         // Tier 4 Epic special: orbiting spatulas shatter up to 1 normal enemy projectile per cooldown!
@@ -715,7 +715,7 @@ export class RogueliteAutoModuleSystem {
               damage: orbitDamage,
               sourceX: player.x,
               sourceY: player.y,
-              knockSpeed: 155,
+              knockSpeed: 60,
               biomeId,
               textColor: sp.tier >= 4 ? '#38bdf8' : '#a7f3d0',
               isSignature: true,
@@ -898,7 +898,7 @@ export class RogueliteAutoModuleSystem {
     const { player, layout, tier, count, damage, radius, combatSystem, callbacks, rng } = options;
     const candidates: Array<{ x: number; y: number }> = [];
     for (const enemy of combatSystem.enemies) {
-      if (Math.hypot(enemy.x - player.x, enemy.y - player.y) <= 480) {
+      if (Math.hypot(enemy.x - player.x, enemy.y - player.y) <= 340) {
         candidates.push({ x: enemy.x, y: enemy.y });
       }
     }
@@ -1221,7 +1221,7 @@ export class RogueliteAutoModuleSystem {
             damage: pin.damage,
             sourceX: pin.x - pin.vx * 0.05,
             sourceY: pin.y - pin.vy * 0.05,
-            knockSpeed: 280,
+            knockSpeed: 130,
             biomeId,
             textColor: '#93c5fd',
             isSignature: true,
@@ -1418,6 +1418,7 @@ export class RogueliteAutoModuleSystem {
         if (Math.hypot(enemy.x - proj.x, enemy.y - proj.y) <= proj.radius + enemy.radius) {
           proj.hitEnemyIds.add(enemy.id);
           const isTier4Chili = proj.kind === 'chili_fireball' && (proj.tier ?? 1) >= 4;
+          const isWeaponModProjectile = proj.kind === 'bouncing_pancake';
           combatSystem.applyRogueliteDamageToEnemy({
             enemyIndex: eIdx,
             damage: proj.damage,
@@ -1427,6 +1428,7 @@ export class RogueliteAutoModuleSystem {
             biomeId,
             textColor: proj.color,
             isSignature: true,
+            damageCategory: isWeaponModProjectile ? 'basic' : 'signature',
             applyBurnSec: isTier4Chili ? 2.5 : undefined,
             applyBurnDps: isTier4Chili ? Math.max(2, Math.round(proj.damage * 0.3)) : undefined,
             callbacks,

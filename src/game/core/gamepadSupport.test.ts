@@ -317,4 +317,88 @@ describe('GameEngine gamepad aiming, shortcuts, pause & disconnect handling', ()
     engine.stepSimulationForTest(6);
     expect(playEffect).not.toHaveBeenCalled();
   });
+
+  it('supports Roguelite combat Start pause (without re-pause while held), disconnect auto-pause, Y autoAttack toggle, and shop phase input isolation', () => {
+    let pads: Array<Gamepad | null> = [makeMockGamepad({ index: 0 })];
+    stubGetGamepads(() => pads);
+
+    const engine = new GameEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    engine.stepSimulationForTest(0.05);
+    expect(engine.getSnapshot().scene).toBe('roguelite');
+    expect(engine.getSnapshot().rogueliteCold.phase).toBe('combat');
+    expect(engine.getSnapshot().diagnostics.paused).toBe(false);
+
+    // 1) Start (button 9) pauses Roguelite combat immediately
+    pads = [makeMockGamepad({ index: 0, buttons: { 9: { pressed: true } } })];
+    engine.stepSimulationForTest(0.05);
+    expect(engine.getSnapshot().diagnostics.paused).toBe(true);
+
+    // Resuming while Start is still held must NOT re-pause on the next frame
+    engine.resumeFromPause();
+    expect(engine.getSnapshot().diagnostics.paused).toBe(false);
+    engine.stepSimulationForTest(0.05);
+    expect(engine.getSnapshot().diagnostics.paused).toBe(false);
+
+    // 2) Active gamepad disconnect auto-pauses Roguelite combat
+    pads = [makeMockGamepad({ index: 0, axes: [0.8, 0, 0, 0] })];
+    engine.stepSimulationForTest(0.05);
+    expect(engine.getSnapshot().diagnostics.paused).toBe(false);
+
+    pads = [];
+    engine.stepSimulationForTest(0.05);
+    expect(engine.getSnapshot().diagnostics.paused).toBe(true);
+    expect(engine.getSnapshot().uiNotice?.text).toContain('手柄已断开');
+    expect(engine.getSnapshot().uiNotice?.text).toContain('试炼已自动暂停');
+
+    // 3) Reconnect, resume, and press Y (button 3) to toggle autoAttack
+    pads = [makeMockGamepad({ index: 0 })];
+    engine.resumeFromPause();
+    engine.stepSimulationForTest(0.05);
+    const initialAutoAttack = engine.getSnapshot().settings.autoAttack;
+
+    pads = [makeMockGamepad({ index: 0, buttons: { 3: { pressed: true } } })];
+    engine.stepSimulationForTest(0.05);
+    expect(engine.getSnapshot().settings.autoAttack).toBe(!initialAutoAttack);
+
+    // Release Y
+    pads = [makeMockGamepad({ index: 0 })];
+    engine.stepSimulationForTest(0.05);
+
+    // 4) Enter Roguelite shop phase: Start/Y/A must NOT pause, toggle autoAttack, or bleed into next wave
+    const ctrl = engine.getRogueliteController();
+    expect(ctrl.debugFinishCurrentWave()).toBe(true);
+    let safety = 0;
+    while (engine.getSnapshot().rogueliteCold.phase === 'level_up' && safety < 10) {
+      safety += 1;
+      const choice = engine.getSnapshot().rogueliteCold.pendingLevelUpChoices[0];
+      if (!choice) break;
+      engine.selectRogueliteLevelUp(choice.id);
+    }
+    expect(engine.getSnapshot().rogueliteCold.phase).toBe('shop');
+
+    const autoAttackBeforeShop = engine.getSnapshot().settings.autoAttack;
+    pads = [
+      makeMockGamepad({
+        index: 0,
+        buttons: {
+          0: { pressed: true },
+          3: { pressed: true },
+          9: { pressed: true },
+        },
+      }),
+    ];
+    engine.stepSimulationForTest(0.05);
+    expect(engine.getSnapshot().diagnostics.paused).toBe(false);
+    expect(engine.getSnapshot().settings.autoAttack).toBe(autoAttackBeforeShop);
+
+    // Start next wave while Start/Y/A are still held -> zero bleed on first combat frame
+    expect(engine.startNextRogueliteWave()).toBe(true);
+    expect(engine.getSnapshot().rogueliteCold.phase).toBe('combat');
+    engine.stepSimulationForTest(0.05);
+    expect(engine.getSnapshot().diagnostics.paused).toBe(false);
+    expect(engine.getSnapshot().settings.autoAttack).toBe(autoAttackBeforeShop);
+
+    engine.destroy();
+  });
 });

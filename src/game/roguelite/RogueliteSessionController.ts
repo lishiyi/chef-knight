@@ -91,6 +91,11 @@ import {
 } from './rogueliteStats';
 
 export const ROGUELITE_EMPTY_SLOT_WEAPON_DAMAGE_BONUS = 0.04;
+export const ROGUELITE_LEVEL_WEAPON_DAMAGE_BONUS = 0.13;
+
+export function computeRogueliteLevelWeaponMult(level: number): number {
+  return 1 + Math.max(0, level - 1) * ROGUELITE_LEVEL_WEAPON_DAMAGE_BONUS;
+}
 export const ROGUELITE_NORMAL_WAVE_MISSING_HP_HEAL_RATIO = 0.22;
 export const ROGUELITE_BOSS_WAVE_MAX_HP_HEAL_RATIO = 0.3;
 export const ROGUELITE_OVERHEAL_SHIELD_MAX_RATIO = 0.2;
@@ -98,11 +103,11 @@ export const ROGUELITE_LEVELUP_CHOICE_COUNT = 3;
 export const ROGUELITE_BOSS_LEVELUP_LUCK_BONUS = 20;
 export const ROGUELITE_SPATULA_CLEAR_MAX_GOLD_PER_WAVE = 10;
 export const ROGUELITE_TIER_HP_WEIGHT: Readonly<Record<1 | 2 | 3, number>> = {
-  1: 0.85,
-  2: 1.1,
-  3: 1.4,
+  1: 0.78,
+  2: 1.45,
+  3: 2.35,
 };
-export const ROGUELITE_ELITE_HP_MULT = 3.4;
+export const ROGUELITE_ELITE_HP_MULT = 2.8;
 export const ROGUELITE_WAVE_KILL_GOLD_SOFT_CAP_MULT = 0.3;
 export const ROGUELITE_TIP_JAR_INTEREST_RATE = 0.08;
 export const ROGUELITE_TIP_JAR_INTEREST_CAP_PER_STACK = 20;
@@ -367,10 +372,15 @@ export function computeRogueliteXpForNextLevel(level: number): number {
 export function buildRogueliteComputedStats(
   rlStats: RogueliteComputedStats,
   emptyModuleSlots: number,
+  level = 1,
 ): ComputedStats {
   const emptyBonusMult =
     1 + Math.max(0, emptyModuleSlots) * ROGUELITE_EMPTY_SLOT_WEAPON_DAMAGE_BONUS;
-  const effectiveDamage = Math.max(1, Math.round(rlStats.finalDamage * emptyBonusMult));
+  const levelWeaponMult = computeRogueliteLevelWeaponMult(level);
+  const effectiveDamage = Math.max(
+    1,
+    Math.round(rlStats.finalDamage * emptyBonusMult * levelWeaponMult),
+  );
   const attackCooldownSec = Math.max(0.08, 1 / Math.max(0.2, rlStats.attackSpeed));
   return {
     damage: effectiveDamage,
@@ -562,6 +572,8 @@ export interface RogueliteWaveTelemetry {
   readonly normalEnemyAliveTimeSumSec: number;
   readonly normalEnemyKilledCount: number;
   readonly bossKillElapsedSec: number | null;
+  readonly weaponDamage: number;
+  readonly moduleDamage: number;
 }
 
 interface MutableRogueliteWaveTelemetry {
@@ -578,6 +590,8 @@ interface MutableRogueliteWaveTelemetry {
   normalEnemyAliveTimeSumSec: number;
   normalEnemyKilledCount: number;
   bossKillElapsedSec: number | null;
+  weaponDamage: number;
+  moduleDamage: number;
 }
 
 function createEmptyWaveTelemetry(): MutableRogueliteWaveTelemetry {
@@ -595,6 +609,8 @@ function createEmptyWaveTelemetry(): MutableRogueliteWaveTelemetry {
     normalEnemyAliveTimeSumSec: 0,
     normalEnemyKilledCount: 0,
     bossKillElapsedSec: null,
+    weaponDamage: 0,
+    moduleDamage: 0,
   };
 }
 
@@ -1215,7 +1231,7 @@ export class RogueliteSessionController {
     if (!this.run) return;
     const wave = getRogueliteWaveConfig(this.run.currentWave);
     const emptySlots = Math.max(0, ROGUELITE_MAX_MODULE_SLOTS - this.run.equippedModules.length);
-    const adaptedStats = buildRogueliteComputedStats(this.cachedStats, emptySlots);
+    const adaptedStats = buildRogueliteComputedStats(this.cachedStats, emptySlots, this.run.level);
     const waveDiff = buildWaveDifficultyConfig(wave, this.cachedStats);
 
     this.ctx.combatSystem.setEquippedWeapon(this.run.weaponId, { kills: 0, refined: false });
@@ -1247,6 +1263,13 @@ export class RogueliteSessionController {
       onCritHit: () => {
         // Burn-on-crit also nudges active auto-module cooldowns forward slightly
         this.autoModuleSystem.reduceAllCooldowns(0.15);
+      },
+      onDamageDealt: (category, dealtDamage) => {
+        if (category === 'basic') {
+          this.waveTelemetry.weaponDamage += dealtDamage;
+        } else if (category === 'signature') {
+          this.waveTelemetry.moduleDamage += dealtDamage;
+        }
       },
       onLifestealHeal: (rawHealAmount) => {
         this.applyLifestealHeal(rawHealAmount);
@@ -2180,7 +2203,7 @@ export class RogueliteSessionController {
     }
 
     const emptySlots = Math.max(0, ROGUELITE_MAX_MODULE_SLOTS - this.run.equippedModules.length);
-    const adaptedStats = buildRogueliteComputedStats(this.cachedStats, emptySlots);
+    const adaptedStats = buildRogueliteComputedStats(this.cachedStats, emptySlots, this.run.level);
     const callbacks = this.createStepCallbacks(wave);
     const attackRequested = isSettling
       ? false

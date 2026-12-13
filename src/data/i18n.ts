@@ -711,6 +711,7 @@ export type TranslationKey =
   | 'rl_hud_boss_loot_fallback_gold'
   | 'rl_hud_boss_loot_fallback_desc'
   | 'rl_hud_boss_loot_continue_hint'
+  | 'rl_hud_boss_loot_gamepad_continue_hint'
   | 'rl_levelup_title'
   | 'rl_levelup_subtitle'
   | 'rl_levelup_remaining'
@@ -751,6 +752,7 @@ export type TranslationKey =
   | 'rl_shop_owned_items_empty'
   | 'rl_shop_item_detail_per_stack'
   | 'rl_shop_item_detail_total'
+  | 'rl_shop_detail_gamepad_back'
   | 'rl_shop_wmod_badge'
   | 'rl_stat_max_hp'
   | 'rl_stat_hp_regen'
@@ -1521,6 +1523,7 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_hud_boss_loot_fallback_gold: '+{gold} 鲜味币',
     rl_hud_boss_loot_fallback_desc: '全部道具已满层，转化为额外鲜味币袋',
     rl_hud_boss_loot_continue_hint: '点击 / 空格继续',
+    rl_hud_boss_loot_gamepad_continue_hint: '[{button}] 继续',
     rl_levelup_title: '试炼升级 · 属性三选一',
     rl_levelup_subtitle: '选择一项永久强化本局肉鸽属性（已自动暂停倒计时）',
     rl_levelup_remaining: '待选升级 ×{count}',
@@ -1561,6 +1564,7 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_shop_owned_items_empty: '暂未购买道具',
     rl_shop_item_detail_per_stack: '单件属性',
     rl_shop_item_detail_total: '当前总计（×{stacks}）',
+    rl_shop_detail_gamepad_back: '[{button}] 返回',
     rl_shop_wmod_badge: '改造 {count}',
     rl_stat_max_hp: '最大生命',
     rl_stat_hp_regen: '生命回复',
@@ -2390,6 +2394,7 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_hud_boss_loot_fallback_gold: '+{gold} Umami Gold',
     rl_hud_boss_loot_fallback_desc: 'All items maxed — converted into a bonus Umami Gold pouch',
     rl_hud_boss_loot_continue_hint: 'Click / Space to continue',
+    rl_hud_boss_loot_gamepad_continue_hint: '[{button}] Continue',
     rl_levelup_title: 'Level Up · Pick 1 of 3 Stats',
     rl_levelup_subtitle: 'Choose a permanent stat upgrade for this trial (timer paused)',
     rl_levelup_remaining: 'Pending ×{count}',
@@ -2430,6 +2435,7 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_shop_owned_items_empty: 'No items yet',
     rl_shop_item_detail_per_stack: 'Per Stack',
     rl_shop_item_detail_total: 'Total Bonus (×{stacks})',
+    rl_shop_detail_gamepad_back: '[{button}] Back',
     rl_shop_wmod_badge: 'Mods {count}',
     rl_stat_max_hp: 'Max HP',
     rl_stat_hp_regen: 'HP Regen',

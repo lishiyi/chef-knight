@@ -292,6 +292,7 @@ export interface RogueliteCombatContext {
   readonly activeEffects: ReadonlySet<string>;
   readonly difficultyConfigOverride?: DungeonDifficultyConfig;
   readonly onCritHit?: (enemy: EnemyEntity, damage: number) => void;
+  readonly onDamageDealt?: (category: DamageSourceCategory, dealtDamage: number) => void;
   readonly onLifestealHeal?: (rawHealAmount: number) => void;
   readonly onEnemyKilledSpawnDrop: (enemy: EnemyEntity, rng: () => number) => void;
   readonly onRogueliteLootPicked: (gold: number, xp: number, x: number, y: number) => void;
@@ -471,6 +472,7 @@ export class CombatSystem implements IGameSystem {
     readonly textColor?: string;
     readonly isSignature?: boolean;
     readonly isCrit?: boolean;
+    readonly damageCategory?: DamageSourceCategory;
     readonly applyBurnSec?: number;
     readonly applyBurnDps?: number;
     readonly callbacks: CombatStepCallbacks;
@@ -495,7 +497,7 @@ export class CombatSystem implements IGameSystem {
       textColor: options.textColor ?? '#38bdf8',
       isSignature: options.isSignature ?? true,
       isCrit: options.isCrit ?? false,
-      damageCategory: 'signature',
+      damageCategory: options.damageCategory ?? 'signature',
       callbacks: options.callbacks,
       rng: options.rng ?? Math.random,
     });
@@ -2300,6 +2302,7 @@ export class CombatSystem implements IGameSystem {
       const resolvedCategory: DamageSourceCategory =
         damageCategory ?? (isSignature ? 'signature' : 'other');
       this.damageBreakdown[resolvedCategory] += dealtDamage;
+      this.rogueliteCtx?.onDamageDealt?.(resolvedCategory, dealtDamage);
     }
 
     enemy.hp -= appliedDamage;

@@ -9,6 +9,7 @@ import { BIOMES, BIOMES_BY_ID, ENEMIES, ENEMIES_BY_ID } from '@/data';
 import {
   getRogueliteWaveConfig,
   IRON_SPATULA_MODS,
+  ROGUELITE_MAX_MODULE_SLOTS,
   ROGUELITE_SHOP_ITEMS,
   ROGUELITE_TOTAL_WAVES,
   type RogueliteEquippedModule,
@@ -3162,6 +3163,95 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     expect(['level_up', 'weapon_mod_pick', 'shop']).toContain(
       engine.getSnapshot().rogueliteCold.phase,
     );
+
+    engine.destroy();
+  });
+
+  it('v1.2-G: separates Wave 1-1 Tier 1 (1-hit kill) vs Tier 2 (2-hit non-crit kill) and maintains >=1.75x Tier 2/1 and >=2.8x Tier 3/1 HP ratios across all 24 waves', () => {
+    // Force deterministic non-crit rolls (crit chance is 5%, 0.99 never crits)
+    vi.spyOn(Math, 'random').mockReturnValue(0.99);
+
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+    const spawnSystem = (
+      engine as unknown as { spawnSystem: import('@/game/systems/SpawnSystem').SpawnSystem }
+    ).spawnSystem;
+    const layout = (
+      engine as unknown as { activeLayout: import('@/game/core/SceneLayout').SceneLayout }
+    ).activeLayout;
+
+    const wave1 = getRogueliteWaveConfig(1);
+    const expectedLv1Damage = buildRogueliteComputedStats(
+      computeRogueliteStats({}),
+      ROGUELITE_MAX_MODULE_SLOTS,
+      1,
+    ).damage;
+    expect(combat.playerCombat.damage).toBeCloseTo(expectedLv1Damage, 5);
+
+    const tier1Hp = computeRogueliteEnemyHp(wave1, 1, false);
+    const tier2Hp = computeRogueliteEnemyHp(wave1, 2, false);
+    expect(tier1Hp).toBeLessThanOrEqual(expectedLv1Damage);
+    expect(tier2Hp).toBeGreaterThan(expectedLv1Damage);
+    expect(tier2Hp).toBeLessThanOrEqual(expectedLv1Damage * 2);
+
+    // 1) Wave 1-1 Tier 1 enemy is killed in 1 non-crit swing
+    combat.enemies.length = 0;
+    const player = engine.getSnapshot().player;
+    spawnSystem.spawnSpecificEnemy({
+      enemyId: TEST_ENEMY_ID,
+      layout,
+      playerX: player.x,
+      playerY: player.y,
+      enemies: combat.enemies,
+      overridePos: { x: player.x + 36, y: player.y },
+      overrideMaxHp: tier1Hp,
+      overrideContactDamage: 0,
+    });
+    combat.playerCombat.cooldownRemainingSec = 0;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(combat.enemies.filter((e) => e.hp > 0).length).toBe(0);
+
+    // 2) Wave 1-1 Tier 2 enemy survives 1 non-crit swing and dies on the 2nd swing
+    // Wait out swing 1 animation before spawning Tier 2 enemy
+    advanceTime(engine, 0.3);
+    combat.enemies.length = 0;
+    const p2 = engine.getSnapshot().player;
+    const tier2Enemy = spawnSystem.spawnSpecificEnemy({
+      enemyId: TEST_ENEMY_ID,
+      layout,
+      playerX: p2.x,
+      playerY: p2.y,
+      enemies: combat.enemies,
+      overridePos: { x: p2.x + 36, y: p2.y },
+      overrideMaxHp: tier2Hp,
+      overrideContactDamage: 0,
+    });
+    expect(tier2Enemy).not.toBeNull();
+    combat.playerCombat.cooldownRemainingSec = 0;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(tier2Enemy!.hp).toBeLessThan(tier2Hp);
+    expect(tier2Enemy!.hp).toBeGreaterThan(0);
+
+    // Wait out swing animation, then trigger 2nd non-crit swing
+    advanceTime(engine, 0.3);
+    tier2Enemy!.x = engine.getSnapshot().player.x + 36;
+    tier2Enemy!.y = engine.getSnapshot().player.y;
+    combat.playerCombat.cooldownRemainingSec = 0;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(tier2Enemy!.hp).toBeLessThanOrEqual(0);
+
+    // 3) Across all 24 waves: Tier 2 / Tier 1 >= 1.75 and Tier 3 / Tier 1 >= 2.8
+    for (let w = 1; w <= ROGUELITE_TOTAL_WAVES; w += 1) {
+      const wave = getRogueliteWaveConfig(w);
+      const hp1 = computeRogueliteEnemyHp(wave, 1, false);
+      const hp2 = computeRogueliteEnemyHp(wave, 2, false);
+      const hp3 = computeRogueliteEnemyHp(wave, 3, false);
+      expect(hp2 / hp1, `Wave ${w} Tier2/Tier1 ratio`).toBeGreaterThanOrEqual(1.75);
+      expect(hp3 / hp1, `Wave ${w} Tier3/Tier1 ratio`).toBeGreaterThanOrEqual(2.8);
+    }
 
     engine.destroy();
   });

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type TranslationKey, t } from '@/data';
 import {
   getRogueliteAutoModuleDef,
@@ -14,7 +14,7 @@ import {
   type RogueliteShopItemDef,
   type WeaponModDef,
 } from '@/data/roguelite';
-import type { ReadonlyGameSnapshot } from '@/game/core';
+import { getGamepadGlyphs, type ReadonlyGameSnapshot } from '@/game/core';
 import {
   computeModuleSellRefund,
   resolveEquippedModuleSlots,
@@ -89,32 +89,50 @@ export function RogueliteShopModal({
   onStartNextWave,
 }: RogueliteShopModalProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const detailDialogRef = useRef<HTMLDivElement>(null);
+  const lastInspectedTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [inspectedEntry, setInspectedEntry] = useState<InspectedEntry | null>(null);
+
+  const closeInspectedDetail = useCallback(() => {
+    setInspectedEntry(null);
+    const trigger = lastInspectedTriggerRef.current;
+    lastInspectedTriggerRef.current = null;
+    if (trigger?.isConnected) {
+      trigger.focus({ preventScroll: true });
+    }
+  }, []);
+
+  const isInspectingDetail = inspectedEntry !== null;
 
   useDialogA11y({ open, containerRef, closeOnEscape: false });
   useGamepadNavigation({
     enabled: open,
-    containerRef,
-    autoFocusSelector: '[data-testid="roguelite-shop-buy-0"]',
-    onSecondary: onReroll,
-    onStart: onStartNextWave,
+    containerRef: isInspectingDetail ? detailDialogRef : containerRef,
+    autoFocusSelector: isInspectingDetail
+      ? '[data-testid="roguelite-owned-item-detail-close"]'
+      : '[data-testid="roguelite-shop-buy-0"]',
+    onConfirm: isInspectingDetail ? closeInspectedDetail : undefined,
+    onCancel: isInspectingDetail ? closeInspectedDetail : undefined,
+    onSecondary: isInspectingDetail ? undefined : onReroll,
+    onStart: isInspectingDetail ? undefined : onStartNextWave,
   });
 
   useEffect(() => {
     if (!open) {
       setInspectedEntry(null);
+      lastInspectedTriggerRef.current = null;
       return;
     }
     if (!inspectedEntry) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.stopPropagation();
-        setInspectedEntry(null);
+        closeInspectedDetail();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, inspectedEntry]);
+  }, [open, inspectedEntry, closeInspectedDetail]);
 
   const ownedItemsRecord = snapshot.rogueliteCold.ownedItems;
   const ownedWeaponModIds = snapshot.rogueliteCold.weaponModIds;
@@ -871,7 +889,10 @@ export function RogueliteShopModal({
                             data-stacks={stacks}
                             aria-label={`${itemName} ×${stacks}`}
                             title={`${itemName} (${t(locale, 'rl_shop_stacks', { owned: stacks, max: def.maxStacks })})`}
-                            onClick={() => setInspectedEntry({ kind: 'item', itemId: def.id })}
+                            onClick={(event) => {
+                              lastInspectedTriggerRef.current = event.currentTarget;
+                              setInspectedEntry({ kind: 'item', itemId: def.id });
+                            }}
                             className={`relative flex shrink-0 items-center justify-center border-2 transition active:scale-95 ${
                               compact ? 'h-9 w-9 rounded-lg' : 'h-11 w-11 rounded-xl'
                             } ${style.cardBorder} ${style.cardBg} ${
@@ -913,7 +934,10 @@ export function RogueliteShopModal({
                             data-testid={`roguelite-owned-wmod-${mod.id}`}
                             aria-label={modName}
                             title={modName}
-                            onClick={() => setInspectedEntry({ kind: 'weapon_mod', modId: mod.id })}
+                            onClick={(event) => {
+                              lastInspectedTriggerRef.current = event.currentTarget;
+                              setInspectedEntry({ kind: 'weapon_mod', modId: mod.id });
+                            }}
                             className={`relative flex shrink-0 items-center justify-center border-2 border-amber-500 bg-gradient-to-b from-[#fffbeb] to-[#fef3c7] transition active:scale-95 ${
                               compact ? 'h-9 w-9 rounded-lg' : 'h-11 w-11 rounded-xl'
                             } ${
@@ -1032,6 +1056,9 @@ export function RogueliteShopModal({
         {/* Owned Item / Weapon Mod Detail Inspector Overlay */}
         {(() => {
           if (!inspectedEntry) return null;
+          const showGamepadDetailHint =
+            snapshot.lastInputKind === 'gamepad' || snapshot.gamepadConnected;
+          const cancelGlyph = getGamepadGlyphs(snapshot.gamepadLayout).cancel;
 
           if (inspectedEntry.kind === 'item') {
             const itemDef = getRogueliteShopItemDef(inspectedEntry.itemId);
@@ -1052,10 +1079,11 @@ export function RogueliteShopModal({
                   type="button"
                   data-testid="roguelite-owned-item-detail-backdrop"
                   aria-label={t(locale, 'close')}
-                  onClick={() => setInspectedEntry(null)}
+                  onClick={closeInspectedDetail}
                   className="absolute inset-0 bg-[#0f0704]/55 backdrop-blur-[1px]"
                 />
                 <div
+                  ref={detailDialogRef}
                   role="dialog"
                   aria-modal="false"
                   data-testid="roguelite-owned-item-detail"
@@ -1079,7 +1107,7 @@ export function RogueliteShopModal({
                       type="button"
                       data-testid="roguelite-owned-item-detail-close"
                       aria-label={t(locale, 'close')}
-                      onClick={() => setInspectedEntry(null)}
+                      onClick={closeInspectedDetail}
                       className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#a6835c] bg-[#f3e4c3] text-xs font-black text-[#4a2b13] transition hover:bg-amber-100"
                     >
                       ×
@@ -1168,6 +1196,17 @@ export function RogueliteShopModal({
                       )}
                     </div>
                   )}
+
+                  {showGamepadDetailHint && (
+                    <div
+                      data-testid="roguelite-owned-item-detail-gamepad-hint"
+                      className="flex justify-end border-t border-[#d6b98c]/65 pt-1.5"
+                    >
+                      <span className="rounded-md border border-[#b0895c]/75 bg-[#f3e4c3] px-2 py-0.5 font-mono text-[10px] font-black text-[#4a2b13]">
+                        {t(locale, 'rl_shop_detail_gamepad_back', { button: cancelGlyph })}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
             );
@@ -1184,10 +1223,11 @@ export function RogueliteShopModal({
                 type="button"
                 data-testid="roguelite-owned-item-detail-backdrop"
                 aria-label={t(locale, 'close')}
-                onClick={() => setInspectedEntry(null)}
+                onClick={closeInspectedDetail}
                 className="absolute inset-0 bg-[#0f0704]/55 backdrop-blur-[1px]"
               />
               <div
+                ref={detailDialogRef}
                 role="dialog"
                 aria-modal="false"
                 data-testid="roguelite-owned-item-detail"
@@ -1206,7 +1246,7 @@ export function RogueliteShopModal({
                     type="button"
                     data-testid="roguelite-owned-item-detail-close"
                     aria-label={t(locale, 'close')}
-                    onClick={() => setInspectedEntry(null)}
+                    onClick={closeInspectedDetail}
                     className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#a6835c] bg-[#f3e4c3] text-xs font-black text-[#4a2b13] transition hover:bg-amber-100"
                   >
                     ×
@@ -1251,6 +1291,17 @@ export function RogueliteShopModal({
                         {entry.label} {entry.valueText}
                       </span>
                     ))}
+                  </div>
+                )}
+
+                {showGamepadDetailHint && (
+                  <div
+                    data-testid="roguelite-owned-item-detail-gamepad-hint"
+                    className="flex justify-end border-t border-[#d6b98c]/65 pt-1.5"
+                  >
+                    <span className="rounded-md border border-[#b0895c]/75 bg-[#f3e4c3] px-2 py-0.5 font-mono text-[10px] font-black text-[#4a2b13]">
+                      {t(locale, 'rl_shop_detail_gamepad_back', { button: cancelGlyph })}
+                    </span>
                   </div>
                 )}
               </div>

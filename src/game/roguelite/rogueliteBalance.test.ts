@@ -23,6 +23,7 @@ import { createMemoryStorageWithStore } from '@/test/testHelpers';
 import { RogueliteSaveStore } from './RogueliteSaveStore';
 import {
   computeRogueliteEnemyHp,
+  computeRogueliteLevelWeaponMult,
   computeRogueliteXpForNextLevel,
   computeWaveKillGoldSoftCap,
   getRogueliteWaveSpawnLayer,
@@ -114,18 +115,21 @@ function countCappedStats(stats: RogueliteComputedStats): number {
 function estimateWeaponDps(
   stats: RogueliteComputedStats,
   equippedModules: readonly RogueliteEquippedModule[],
+  level = 1,
 ): number {
   const emptySlots = Math.max(0, ROGUELITE_MAX_MODULE_SLOTS - equippedModules.length);
   const emptyBonus = 1 + emptySlots * ROGUELITE_EMPTY_SLOT_WEAPON_DAMAGE_BONUS;
+  const levelWeaponMult = computeRogueliteLevelWeaponMult(level);
   const critEv = 1 + stats.critChancePct * (stats.critDamageMult - 1);
-  return stats.finalDamage * emptyBonus * stats.attackSpeed * critEv;
+  return stats.finalDamage * emptyBonus * levelWeaponMult * stats.attackSpeed * critEv;
 }
 
 function estimateBuildDps(
   stats: RogueliteComputedStats,
   equippedModules: readonly RogueliteEquippedModule[],
+  level = 1,
 ): number {
-  const weaponDps = estimateWeaponDps(stats, equippedModules);
+  const weaponDps = estimateWeaponDps(stats, equippedModules, level);
 
   let moduleDps = 0;
   for (const mod of equippedModules) {
@@ -155,8 +159,9 @@ function estimateBuildDps(
 function estimateBossDpsBreakdown(
   stats: RogueliteComputedStats,
   equippedModules: readonly RogueliteEquippedModule[],
+  level = 1,
 ): { readonly weaponDps: number; readonly moduleBossDps: number } {
-  const weaponDps = estimateWeaponDps(stats, equippedModules);
+  const weaponDps = estimateWeaponDps(stats, equippedModules, level);
 
   let moduleBossDps = 0;
   let bestOrbitBossDps = 0;
@@ -321,7 +326,7 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
           });
           assertAllComputedStatsFinite(stats, `${profile} seed=${seed} wave=${wave.waveNumber}`);
 
-          const dps = estimateBuildDps(stats, equippedModules);
+          const dps = estimateBuildDps(stats, equippedModules, level);
           const ehp = estimateEffectiveHp(stats, wave.durationSec);
           expect(Number.isFinite(dps) && dps > 0).toBe(true);
           expect(Number.isFinite(ehp) && ehp > 0).toBe(true);
@@ -339,7 +344,7 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
             }, 0) / Math.max(1, totalWeight);
 
           // Per-mob normal TTK against main weapon single-target DPS (since modules spread across the crowd)
-          const stBreakdown = estimateBossDpsBreakdown(stats, equippedModules);
+          const stBreakdown = estimateBossDpsBreakdown(stats, equippedModules, level);
           const avgTtkSec = avgEnemyHp / Math.max(1, stBreakdown.weaponDps);
           ttkByWave.push(avgTtkSec);
 

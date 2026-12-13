@@ -13,7 +13,12 @@ import {
   getWeaponModDef,
   ROGUELITE_RARITY_META,
 } from '@/data/roguelite';
-import type { ColdGameSnapshot, GameEngine, HotGameSnapshot } from '@/game/core';
+import {
+  type ColdGameSnapshot,
+  type GameEngine,
+  getGamepadGlyphs,
+  type HotGameSnapshot,
+} from '@/game/core';
 import {
   ROGUELITE_BOSS_VICTORY_DISMISS_MIN_HOLD_SEC,
   ROGUELITE_BOSS_VICTORY_POST_COLLECT_HOLD_SEC,
@@ -37,6 +42,7 @@ import {
   useEngineHotShallowSlice,
   useRogueliteHotSlice,
 } from '@/ui/useEngineStore';
+import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 import {
   formatStatDeltaEntries,
   ROGUELITE_RARITY_STYLES,
@@ -81,6 +87,7 @@ const selectTopCenterHot = (hot: HotGameSnapshot) => ({
   bossVictoryRewardCollected: hot.rogueliteHot.bossVictoryRewardCollected,
   bossVictoryFallbackGold: hot.rogueliteHot.bossVictoryFallbackGold,
   bossVictoryHoldProgress: hot.rogueliteHot.bossVictoryHoldProgress,
+  paused: hot.diagnostics.paused,
 });
 
 const selectTopCenterCold = (cold: ColdGameSnapshot) => ({
@@ -89,6 +96,9 @@ const selectTopCenterCold = (cold: ColdGameSnapshot) => ({
   floorIndex: cold.rogueliteCold.floorIndex,
   isBossWave: cold.rogueliteCold.isBossWave,
   biomeId: cold.rogueliteCold.biomeId,
+  gamepadConnected: cold.gamepadConnected,
+  lastInputKind: cold.lastInputKind,
+  gamepadLayout: cold.gamepadLayout,
 });
 
 const selectTopRightCold = (cold: ColdGameSnapshot) => ({
@@ -214,10 +224,16 @@ const RogueliteTopCenterWave = memo(function RogueliteTopCenterWave({
   readonly engine: GameEngine;
   readonly isCompactLandscape: boolean;
 }) {
-  const { locale, stageIndex, floorIndex, isBossWave, biomeId } = useEngineColdShallowSlice(
-    engine,
-    selectTopCenterCold,
-  );
+  const {
+    locale,
+    stageIndex,
+    floorIndex,
+    isBossWave,
+    biomeId,
+    gamepadConnected,
+    lastInputKind,
+    gamepadLayout,
+  } = useEngineColdShallowSlice(engine, selectTopCenterCold);
   const {
     timeText,
     lowTime,
@@ -229,6 +245,7 @@ const RogueliteTopCenterWave = memo(function RogueliteTopCenterWave({
     bossVictoryRewardCollected,
     bossVictoryFallbackGold,
     bossVictoryHoldProgress,
+    paused,
   } = useEngineHotShallowSlice(engine, selectTopCenterHot);
 
   const biome = BIOMES_BY_ID.get(biomeId);
@@ -262,6 +279,15 @@ const RogueliteTopCenterWave = memo(function RogueliteTopCenterWave({
   const canDismissToast =
     showRewardToast && holdElapsedSec >= ROGUELITE_BOSS_VICTORY_DISMISS_MIN_HOLD_SEC - 0.02;
   const progressPct = Math.max(0, Math.min(100, Math.round(bossVictoryHoldProgress * 100)));
+  const useGamepadToastHint = lastInputKind === 'gamepad' || gamepadConnected;
+  const confirmGlyph = getGamepadGlyphs(gamepadLayout).confirm;
+
+  useGamepadNavigation({
+    enabled: canDismissToast && !paused,
+    onConfirm: () => {
+      engine.dismissRogueliteBossRewardToast();
+    },
+  });
 
   useEffect(() => {
     if (!showRewardToast) return;
@@ -482,7 +508,9 @@ const RogueliteTopCenterWave = memo(function RogueliteTopCenterWave({
                 canDismissToast ? 'opacity-95' : 'opacity-0'
               } ${isCompactLandscape ? 'text-[9.5px]' : 'text-[10.5px]'}`}
             >
-              {t(locale, 'rl_hud_boss_loot_continue_hint')}
+              {useGamepadToastHint
+                ? t(locale, 'rl_hud_boss_loot_gamepad_continue_hint', { button: confirmGlyph })
+                : t(locale, 'rl_hud_boss_loot_continue_hint')}
             </span>
           </div>
         </button>
