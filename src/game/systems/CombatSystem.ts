@@ -100,6 +100,14 @@ export const ROGUELITE_MODULE_LIFESTEAL_MULT = 0.2;
 export const ROGUELITE_HAZARD_DAMAGE_BASE_MULT = 0.65;
 /** Minimum scaled trap/projectile damage in Roguelite mode (before armor/halving). */
 export const ROGUELITE_HAZARD_DAMAGE_MIN = 10;
+/** Roguelite Boss projectile base damage scaling factor before wave enemyDamageMult (skips 0.65x cut). */
+export const ROGUELITE_BOSS_PROJECTILE_DAMAGE_MULT = 1.25;
+/** Minimum scaled Boss projectile damage in Roguelite mode (before armor/shield). */
+export const ROGUELITE_BOSS_PROJECTILE_DAMAGE_MIN = 18;
+/** Roguelite Boss direct skill (charge slam / cross beam) damage scaling factor before wave enemyDamageMult. */
+export const ROGUELITE_BOSS_DIRECT_DAMAGE_MULT = 1.55;
+/** Minimum scaled Boss direct skill damage in Roguelite mode (before armor/shield). */
+export const ROGUELITE_BOSS_DIRECT_DAMAGE_MIN = 22;
 /** Roguelite invulnerability duration after a successful dodge. */
 export const ROGUELITE_DODGE_IFRAMES_SEC = 0.22;
 /** Roguelite invulnerability duration after overheal shield absorbs an entire hit. */
@@ -2015,6 +2023,7 @@ export class CombatSystem implements IGameSystem {
       | 'onFloatingText'
     >,
     source: 'enemy' | 'projectile' | 'trap' = 'enemy',
+    isBossSource = false,
   ): boolean {
     if (amount <= 0 || godMode || this.playerHealth.invulnerableTimerSec > 0) {
       return false;
@@ -2027,7 +2036,12 @@ export class CombatSystem implements IGameSystem {
     );
 
     if (rl) {
-      if (source === 'trap' || source === 'projectile') {
+      if (source === 'projectile' && isBossSource) {
+        finalAmount = Math.max(
+          ROGUELITE_BOSS_PROJECTILE_DAMAGE_MIN,
+          Math.round(finalAmount * ROGUELITE_BOSS_PROJECTILE_DAMAGE_MULT * rl.enemyDamageMult),
+        );
+      } else if (source === 'trap' || source === 'projectile') {
         finalAmount = Math.max(
           ROGUELITE_HAZARD_DAMAGE_MIN,
           Math.round(finalAmount * ROGUELITE_HAZARD_DAMAGE_BASE_MULT * rl.enemyDamageMult),
@@ -3628,7 +3642,16 @@ export class CombatSystem implements IGameSystem {
         if (i < this.enemyProjectiles.length) {
           this.enemyProjectiles[i] = last;
         }
-        if (this.damagePlayer(proj.damage, player, godMode, callbacks, 'projectile')) {
+        if (
+          this.damagePlayer(
+            proj.damage,
+            player,
+            godMode,
+            callbacks,
+            'projectile',
+            Boolean(proj.isBossProjectile),
+          )
+        ) {
           defeated = true;
         }
       }
@@ -3824,6 +3847,8 @@ export class CombatSystem implements IGameSystem {
           damage: Math.max(6, Math.round(14 * rl.enemyDamageMult)),
           maxConcurrentChargers: rl.stageIndex >= 6 ? 4 : rl.stageIndex >= 3 ? 3 : 2,
           activeMeleeDamageMult: rl.enemyDamageMult,
+          bossDirectDamageMult: ROGUELITE_BOSS_DIRECT_DAMAGE_MULT * rl.enemyDamageMult,
+          bossDirectDamageMin: ROGUELITE_BOSS_DIRECT_DAMAGE_MIN,
         }
       : undefined;
     return updateEnemiesAI({

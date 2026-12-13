@@ -121,7 +121,7 @@ export const ROGUELITE_BOSS_BASE_CONTACT_DAMAGE = 12;
  * `ROGUELITE_WAVE_KILL_GOLD_SOFT_CAP_MULT` (XP drops remain 100% unaffected).
  */
 export function computeWaveKillGoldSoftCap(wave: Pick<RogueliteWaveConfig, 'waveNumber'>): number {
-  return Math.round(28 + wave.waveNumber * 9 + Math.max(0, wave.waveNumber - 10) * 6);
+  return Math.round(52 + wave.waveNumber * 15 + Math.max(0, wave.waveNumber - 10) * 10);
 }
 
 /** Computes standalone Roguelite enemy HP decoupled from mainline def.maxHp. */
@@ -358,7 +358,7 @@ const LEVEL_UP_TEMPLATES: readonly LevelUpTemplate[] = [
 
 export function computeRogueliteXpForNextLevel(level: number): number {
   const safeLv = Math.max(1, Math.floor(level));
-  return Math.round(16 + (safeLv - 1) * 12 + (safeLv - 1) ** 1.55 * 4);
+  return Math.round(19 + (safeLv - 1) * 16 + (safeLv - 1) ** 1.6 * 5);
 }
 
 /**
@@ -966,6 +966,14 @@ export class RogueliteSessionController {
 
     if (this.run.phase === 'shop') {
       const wave = getRogueliteWaveConfig(this.run.currentWave);
+      this.ctx.renderer.camera.reset();
+      this.ctx.renderer.assets.prioritizeBiome(wave.biomeId);
+      if (wave.isBossWave && wave.waveNumber < ROGUELITE_TOTAL_WAVES) {
+        const nextWave = getRogueliteWaveConfig(wave.waveNumber + 1);
+        if (nextWave.biomeId !== wave.biomeId) {
+          this.ctx.renderer.assets.warmSecondaryBiomeFloor(nextWave.biomeId);
+        }
+      }
       const layout = getDungeonRoomLayout({
         biomeId: wave.biomeId,
         layerIndex: wave.floorIndex,
@@ -1093,6 +1101,14 @@ export class RogueliteSessionController {
     this.ctx.spawnSystem.resetRun();
     this.autoModuleSystem.clearWaveEntities();
     this.ctx.renderer.effects.clear();
+    this.ctx.renderer.camera.reset();
+    this.ctx.renderer.assets.prioritizeBiome(wave.biomeId);
+    if (wave.isBossWave && wave.waveNumber < ROGUELITE_TOTAL_WAVES) {
+      const nextWave = getRogueliteWaveConfig(wave.waveNumber + 1);
+      if (nextWave.biomeId !== wave.biomeId) {
+        this.ctx.renderer.assets.warmSecondaryBiomeFloor(nextWave.biomeId);
+      }
+    }
     this.ctx.input.clearAll();
 
     // Single-room arena reusing biome floor/obstacles/atmosphere with zero side-room doors
@@ -1140,7 +1156,7 @@ export class RogueliteSessionController {
     } else {
       this.spawnWaveBatch(
         wave,
-        Math.min(6, Math.max(3, Math.floor(wave.maxConcurrentEnemies * 0.35))),
+        Math.min(8, Math.max(4, Math.floor(wave.maxConcurrentEnemies * 0.35))),
       );
       this.ctx.sound.setBossActive(false);
       this.ctx.sound.setSceneMusic('dungeon', wave.biomeId);
@@ -1207,14 +1223,21 @@ export class RogueliteSessionController {
           this.run.gold += 1;
           this.run.score += 5;
         }
+        this.ctx.renderer.effects.spawnShockwave({
+          x,
+          y,
+          radius: 28,
+          color: '#7dd3fc',
+          durationSec: 0.16,
+        });
         this.ctx.renderer.effects.spawnBurst({
           x,
           y,
-          color: '#fde047',
-          count: 6,
-          speed: 145,
-          size: 3.5,
-          lifeSec: 0.24,
+          color: '#e0f2fe',
+          count: 5,
+          speed: 135,
+          size: 3,
+          lifeSec: 0.2,
           shape: 'spark',
         });
         if (canEarnGold) {
@@ -1226,20 +1249,31 @@ export class RogueliteSessionController {
             durationSec: 0.65,
           });
         }
-        this.ctx.sound.play('pickup', { pitchScale: 1.25, volumeScale: 0.55 });
+        this.ctx.sound.play('shield_block', {
+          pitchScale: 1.36,
+          volumeScale: 0.48,
+          pan: this.ctx.computeStereoPan(x),
+        });
       },
       onBulletReflectedBySlash: (proj, aimAngleRad) => {
         this.waveTelemetry.enemyBulletsParried += 1;
         const dmg = Math.max(6, Math.round(this.cachedStats.finalDamage * 0.75));
         this.autoModuleSystem.spawnReflectedProjectile(proj, aimAngleRad, dmg);
+        this.ctx.renderer.effects.spawnShockwave({
+          x: proj.x,
+          y: proj.y,
+          radius: 32,
+          color: '#7dd3fc',
+          durationSec: 0.18,
+        });
         this.ctx.renderer.effects.spawnBurst({
           x: proj.x,
           y: proj.y,
           color: '#7dd3fc',
-          count: 10,
-          speed: 185,
-          size: 4,
-          lifeSec: 0.28,
+          count: 6,
+          speed: 165,
+          size: 3.5,
+          lifeSec: 0.22,
           shape: 'spark',
         });
         this.ctx.renderer.effects.spawnFloatingText({
@@ -1249,7 +1283,11 @@ export class RogueliteSessionController {
           color: '#7dd3fc',
           durationSec: 0.72,
         });
-        this.ctx.sound.play('shield_block', { pitchScale: 1.2, volumeScale: 0.65 });
+        this.ctx.sound.play('shield_block', {
+          pitchScale: 1.22,
+          volumeScale: 0.56,
+          pan: this.ctx.computeStereoPan(proj.x),
+        });
       },
       onSpatulaPancakeFired: (player, damage) => {
         this.autoModuleSystem.spawnBouncingPancake(player, damage);
@@ -1347,7 +1385,7 @@ export class RogueliteSessionController {
     } else if (enemy.isElite) {
       baseGold = Math.max(2, Math.round((4 + wave.stageIndex * 0.9) * luckBonusMult));
     } else {
-      const rawNormalGold = (0.75 + wave.stageIndex * 0.22) * luckBonusMult;
+      const rawNormalGold = (0.92 + wave.stageIndex * 0.26) * luckBonusMult;
       baseGold = Math.floor(rawNormalGold) + (rng() < rawNormalGold % 1 ? 1 : 0);
     }
 
@@ -1933,15 +1971,15 @@ export class RogueliteSessionController {
 
       // Dynamic reinforcement spawning (faster when active enemy count is low to reward high DPS)
       const maxAllowed = wave.isBossWave
-        ? Math.min(7, Math.max(3, Math.floor(wave.maxConcurrentEnemies * 0.25)))
+        ? Math.min(8, Math.max(4, Math.floor(wave.maxConcurrentEnemies * 0.25)))
         : wave.maxConcurrentEnemies;
       const nonBossCount = this.ctx.combatSystem.enemies.filter((e) => !e.isBoss).length;
-      const lowFieldBoost = nonBossCount < maxAllowed * 0.3 ? 0.68 : 1.0;
-      const baseInterval = (wave.isBossWave ? 3.2 : 1.55) * wave.spawnIntervalMult * lowFieldBoost;
+      const lowFieldBoost = nonBossCount < maxAllowed * 0.35 ? 0.6 : 1.0;
+      const baseInterval = (wave.isBossWave ? 3.0 : 1.28) * wave.spawnIntervalMult * lowFieldBoost;
       this.spawnTimerSec -= dtSec;
       if (this.spawnTimerSec <= 0 && nonBossCount < maxAllowed) {
-        this.spawnTimerSec = Math.max(0.38, baseInterval);
-        const batchSize = !wave.isBossWave && nonBossCount < maxAllowed * 0.18 ? 2 : 1;
+        this.spawnTimerSec = Math.max(0.32, baseInterval);
+        const batchSize = !wave.isBossWave && nonBossCount < maxAllowed * 0.28 ? 2 : 1;
         this.spawnWaveBatch(wave, Math.min(batchSize, maxAllowed - nonBossCount));
       }
     } else {

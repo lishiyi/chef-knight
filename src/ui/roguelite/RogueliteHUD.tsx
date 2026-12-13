@@ -23,7 +23,6 @@ import {
   HearthFlameIcon,
   PadlockIcon,
   RoomTreasureIcon,
-  SynergyStarIcon,
   TempoHourglassIcon,
   TrophyCupIcon,
 } from '@/ui/components/HandDrawnIcons';
@@ -504,6 +503,12 @@ const RogueliteBottomLoadoutBar = memo(function RogueliteBottomLoadoutBar({
 
   const weaponDef = getWeaponDef(weaponId);
   const weaponName = pickLocaleText(locale, weaponDef.nameZh, weaponDef.name);
+  const weaponModNames = weaponModIds
+    .map((modId) => getWeaponModDef(modId))
+    .filter((mod): mod is NonNullable<typeof mod> => Boolean(mod))
+    .map((mod) => t(locale, mod.nameKey));
+  const mainWeaponTitle =
+    weaponModNames.length > 0 ? `${weaponName} · ${weaponModNames.join(' / ')}` : weaponName;
   const cdMap = new Map(moduleCooldowns.map((c) => [c.instanceId, c.cooldownRatio]));
   const moduleSlots = resolveEquippedModuleSlots(equippedModules);
   const compactSlots = isCompactLandscape || isTouchDevice;
@@ -513,25 +518,6 @@ const RogueliteBottomLoadoutBar = memo(function RogueliteBottomLoadoutBar({
       data-testid="roguelite-hud-loadout"
       className="pointer-events-none fixed right-0 bottom-[max(0.45rem,env(safe-area-inset-bottom))] left-0 z-20 flex flex-col items-center gap-1 px-2"
     >
-      {/* Active Weapon Mods Badges */}
-      {weaponModIds.length > 0 && (
-        <div className="flex max-w-[92vw] flex-wrap items-center justify-center gap-1">
-          {weaponModIds.map((modId) => {
-            const mod = getWeaponModDef(modId);
-            if (!mod) return null;
-            return (
-              <span
-                key={mod.id}
-                className="inline-flex items-center gap-1 rounded-full border border-orange-400/80 bg-[#3a1608]/90 px-2 py-0.5 text-[10px] font-black text-amber-100 shadow-sm"
-              >
-                <SynergyStarIcon className="h-3 w-3 shrink-0" />
-                <span>{t(locale, mod.nameKey)}</span>
-              </span>
-            );
-          })}
-        </div>
-      )}
-
       {/* Main Locked Weapon + Off-Hand Auto Module Slots */}
       <div
         className={`flex items-center rounded-2xl border-2 border-[#4a2b13] bg-[#1a0f0a]/88 shadow-xl backdrop-blur-[2px] ${
@@ -541,7 +527,7 @@ const RogueliteBottomLoadoutBar = memo(function RogueliteBottomLoadoutBar({
         {/* Locked Main Weapon Slot */}
         <div
           data-testid="roguelite-hud-main-weapon"
-          title={weaponName}
+          title={mainWeaponTitle}
           className={`relative flex shrink-0 items-center justify-center rounded-xl border-2 border-amber-400 bg-gradient-to-b from-[#3d2312] to-[#241309] shadow-inner ${
             compactSlots ? 'h-9 w-9 p-1' : 'h-12 w-12 p-1.5'
           }`}
@@ -555,6 +541,14 @@ const RogueliteBottomLoadoutBar = memo(function RogueliteBottomLoadoutBar({
           <span className="absolute -top-1.5 -left-1.5 flex h-4 w-4 items-center justify-center rounded-full border border-[#2b1507] bg-amber-300 text-[#2b1507]">
             <PadlockIcon className="h-2.5 w-2.5" />
           </span>
+          {weaponModIds.length > 0 && (
+            <span
+              data-testid="roguelite-hud-weapon-mod-badge"
+              className="absolute -top-1.5 -right-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full border border-[#2b1507] bg-amber-300 px-1 text-[9px] leading-none font-black text-[#2b1507] shadow-sm"
+            >
+              ★{weaponModIds.length}
+            </span>
+          )}
         </div>
 
         <div className="h-7 w-px bg-amber-300/25" aria-hidden="true" />

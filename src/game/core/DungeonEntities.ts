@@ -94,6 +94,8 @@ export interface EnemyProjectileEntity {
   remainingSec: number;
   /** True for non-boss destructible/reflectable projectiles in Roguelite mode (defaults to true when omitted). */
   readonly destructible?: boolean;
+  /** True when emitted by a Biome Boss (used exclusively by Roguelite Boss damage calibration). */
+  readonly isBossProjectile?: boolean;
 }
 
 export interface ActiveTrapEntity {

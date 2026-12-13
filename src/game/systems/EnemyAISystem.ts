@@ -42,6 +42,10 @@ export interface RogueliteLungeConfig {
   readonly maxConcurrentChargers: number;
   /** Optional wave damage multiplier applied once to direct-melee Elite lunges and Boss direct hits. */
   readonly activeMeleeDamageMult?: number;
+  /** Optional independent Roguelite multiplier for Boss direct skills (charge slam, cross beam). */
+  readonly bossDirectDamageMult?: number;
+  /** Optional pre-armor minimum floor for Roguelite Boss direct skills. */
+  readonly bossDirectDamageMin?: number;
 }
 
 export interface EnemyAIStepOptions {
@@ -122,14 +126,16 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
     }
   }
 
-  // In Roguelite mode, scale Boss direct melee/cross-beam hits once by wave.enemyDamageMult
-  // without altering Boss projectiles (which scale via source='projectile') or mainline mode.
+  // In Roguelite mode, scale Boss direct melee/cross-beam hits with an independent Boss multiplier
+  // without altering Boss projectiles (which scale via source='projectile', isBossSource=true) or mainline mode.
+  const bossDirectMult = rogueliteLungeConfig?.enabled
+    ? (rogueliteLungeConfig.bossDirectDamageMult ?? rogueliteLungeConfig.activeMeleeDamageMult)
+    : undefined;
+  const bossDirectMin = rogueliteLungeConfig?.bossDirectDamageMin ?? 1;
   const bossDirectDamagePlayer =
-    rogueliteLungeConfig?.enabled && rogueliteLungeConfig.activeMeleeDamageMult !== undefined
+    bossDirectMult !== undefined
       ? (amount: number) =>
-          damagePlayer(
-            Math.max(1, Math.round(amount * rogueliteLungeConfig.activeMeleeDamageMult!)),
-          )
+          damagePlayer(Math.max(bossDirectMin, Math.round(amount * bossDirectMult)))
       : damagePlayer;
 
   const fireRing = (

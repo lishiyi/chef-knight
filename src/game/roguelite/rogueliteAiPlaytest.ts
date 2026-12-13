@@ -93,6 +93,8 @@ export interface RoguelitePlaytestRunReport {
   readonly finalLevel: number;
   readonly finalGold: number;
   readonly totalShopsVisited: number;
+  readonly totalShopBought: number;
+  readonly avgShopBuys: number;
   readonly shopFullClearCount: number;
   readonly wave12ShopEnterGold: number | null;
   readonly wave12ShopExitGold: number | null;
@@ -1468,6 +1470,8 @@ export function runRogueliteAiPlaytest(
       defeatWave === null && (finalCold.phase === 'victory' || reachedWave >= maxWave);
 
     const visitedShops = waveRecords.filter((w) => w.shopEnterGold !== null);
+    const totalShopBought = visitedShops.reduce((acc, w) => acc + w.shopBoughtCount, 0);
+    const avgShopBuys = visitedShops.length > 0 ? totalShopBought / visitedShops.length : 0;
     const shopFullClearCount = visitedShops.filter((w) => w.clearedInitial4Slots).length;
     const wave12 = waveRecords.find((w) => w.wave === 12);
 
@@ -1549,6 +1553,8 @@ export function runRogueliteAiPlaytest(
       finalLevel: finalHot.level,
       finalGold: finalHot.gold,
       totalShopsVisited: visitedShops.length,
+      totalShopBought,
+      avgShopBuys,
       shopFullClearCount,
       wave12ShopEnterGold: wave12?.shopEnterGold ?? null,
       wave12ShopExitGold: wave12?.shopExitGold ?? null,
@@ -1610,10 +1616,10 @@ export function formatRoguelitePlaytestReport(
   // 1) Cross-run comparison matrix
   lines.push('### Run Summary Matrix');
   lines.push(
-    '| Archetype | Weapon | Seed | Result | Kills | Lv | Shops4/4 | W12 In/Out | AvgBoss(s) | MinTTK(s) | BulClr% | SoupHeal | LSHeal | Caps | WallMs | Warnings |',
+    '| Archetype | Weapon | Seed | Result | Kills | Lv | AvgBuy | Shops4/4 | W12 In/Out | AvgBoss(s) | MinTTK(s) | BulClr% | SoupHeal | LSHeal | Caps | WallMs | Warnings |',
   );
   lines.push(
-    '| --- | --- | ---: | --- | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |',
+    '| --- | --- | ---: | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |',
   );
   for (const r of reports) {
     const resultStr = r.cleared
@@ -1625,7 +1631,7 @@ export function formatRoguelitePlaytestReport(
         : '-';
     const warnStr = r.warnings.length > 0 ? r.warnings.join(' ') : 'OK';
     lines.push(
-      `| ${r.archetype} | ${r.weaponId} | ${r.seed} | ${resultStr} | ${r.totalKills} | ${r.finalLevel} | ${r.shopFullClearCount}/${r.totalShopsVisited} | ${w12Str} | ${fmtNum(r.avgBossKillTimeSec, 1)} | ${fmtNum(r.minWaveNormalTtkSec, 2)} | ${fmtPct(r.overallBulletMitigationPct)} | ${Math.round(r.totalSoupHeal)} | ${Math.round(r.totalLifestealHeal)} | ${r.cappedStatCount} | ${r.elapsedWallMs} | ${warnStr} |`,
+      `| ${r.archetype} | ${r.weaponId} | ${r.seed} | ${resultStr} | ${r.totalKills} | ${r.finalLevel} | ${fmtNum(r.avgShopBuys, 2)} | ${r.shopFullClearCount}/${r.totalShopsVisited} | ${w12Str} | ${fmtNum(r.avgBossKillTimeSec, 1)} | ${fmtNum(r.minWaveNormalTtkSec, 2)} | ${fmtPct(r.overallBulletMitigationPct)} | ${Math.round(r.totalSoupHeal)} | ${Math.round(r.totalLifestealHeal)} | ${r.cappedStatCount} | ${r.elapsedWallMs} | ${warnStr} |`,
     );
   }
   lines.push('');

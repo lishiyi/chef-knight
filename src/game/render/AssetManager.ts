@@ -3,6 +3,7 @@ import {
   getAllCanvasAssetUrls,
   getBiomeCanvasAssetUrlSet,
   getBiomeCanvasAssetUrls,
+  getBiomeFloorUrl,
   getCoreCanvasAssetUrls,
 } from '@/data';
 
@@ -226,6 +227,48 @@ export class AssetManager {
     }
     this.warmedBiomes.add(biomeId);
     this.enqueueUrls(biomeUrls, true);
+  }
+
+  /**
+   * Gently pre-warms the floor texture of an upcoming biome in the secondary LRU slot
+   * without displacing the currently active biome or exceeding `MAX_RESIDENT_BIOMES` (2).
+   */
+  warmSecondaryBiomeFloor(biomeId: BiomeId): void {
+    if (!this.activeBiomeId) {
+      this.prioritizeBiome(biomeId);
+      return;
+    }
+    if (biomeId === this.activeBiomeId) {
+      return;
+    }
+    this.ensureCoreUrlSet();
+
+    const nextResident: BiomeId[] = [this.activeBiomeId, biomeId].slice(
+      0,
+      AssetManager.MAX_RESIDENT_BIOMES,
+    );
+    this.recentBiomes.length = 0;
+    for (const id of nextResident) {
+      this.recentBiomes.push(id);
+    }
+
+    const residentUrls = this.buildResidentUrlSet();
+    if (
+      this.bitmapCache.size > 0 ||
+      this.cache.size > 0 ||
+      this.decodeQueue.length > 0 ||
+      this.preloadQueue.length > 0
+    ) {
+      this.evictNonResidentResources(residentUrls);
+    }
+
+    if (typeof Image === 'undefined') {
+      return;
+    }
+    const floorUrl = getBiomeFloorUrl(biomeId);
+    if (floorUrl) {
+      this.enqueueUrls([floorUrl], false);
+    }
   }
 
   /** Legacy full-preload entry point (used by tests or explicit eager warm). */

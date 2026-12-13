@@ -372,6 +372,9 @@ test.describe('Roguelite Mode ("Hearth Trial" / 灶火试炼) End-to-End Flow', 
     await page.getByTestId('roguelite-shop-next-wave-btn').click();
     await expect(shopModal).toBeHidden();
     await expect(page.getByTestId('roguelite-hud-wave-banner')).toContainText('3-1');
+    // Weapon mod is indicated via minimalist ★1 corner badge on locked main weapon slot (no floating text row)
+    await expect(page.getByTestId('roguelite-hud-weapon-mod-badge')).toBeVisible();
+    await expect(page.getByTestId('roguelite-hud-weapon-mod-badge')).toContainText('★1');
 
     // 4) Exit back to Title Screen -> enter mainline Kitchen -> verify mainline save, gold & ingredients untouched
     await page.getByTestId('roguelite-hud-exit-btn').click();

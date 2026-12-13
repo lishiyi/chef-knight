@@ -343,26 +343,25 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
           const avgTtkSec = avgEnemyHp / Math.max(1, stBreakdown.weaponDps);
           ttkByWave.push(avgTtkSec);
 
-          // Spawn supply cap aligned with v1.2-B lowFieldBoost (0.68), batchSize=2, & min interval (0.38s)
-          const baseWaveInterval = wave.isBossWave ? 3.2 : 1.55;
-          const batchFactor = wave.isBossWave ? 1.0 : 1.3;
+          // Spawn supply cap aligned with v1.2-E lowFieldBoost (0.6), batchSize=2, & min interval (0.32s)
+          const baseWaveInterval = wave.isBossWave ? 3.0 : 1.28;
+          const batchFactor = wave.isBossWave ? 1.0 : 1.35;
           const spawnSupplyCap = Math.max(
-            6,
+            8,
             Math.floor(
-              (wave.durationSec /
-                Math.max(0.38, baseWaveInterval * wave.spawnIntervalMult * 0.68)) *
+              (wave.durationSec / Math.max(0.32, baseWaveInterval * wave.spawnIntervalMult * 0.6)) *
                 batchFactor,
             ),
           );
           const killsFromDps = Math.floor((dps * wave.durationSec * 0.45) / avgEnemyHp);
           const estimatedKills = Math.max(
             4,
-            Math.min(spawnSupplyCap, Math.max(6, Math.round(killsFromDps))),
+            Math.min(spawnSupplyCap, Math.max(8, Math.round(killsFromDps))),
           );
 
           // Kill gold drop aligned with spawnEnemyCoinXpDrop fractional carry + per-wave soft cap
           const luckBonusMult = 1 + Math.max(0, stats.luck) * 0.004;
-          const rawNormalGold = (0.75 + wave.stageIndex * 0.22) * luckBonusMult;
+          const rawNormalGold = (0.92 + wave.stageIndex * 0.26) * luckBonusMult;
           const softCap = computeWaveKillGoldSoftCap(wave);
           const eliteKills = wave.isBossWave ? 0 : wave.stageIndex >= 2 ? 2 : 1;
           let killGoldThisWave = 0;

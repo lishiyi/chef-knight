@@ -153,23 +153,27 @@ describe('Roguelite ("Hearth Trial") v1.2-Sim Headless AI Bot & Telemetry', () =
     expect(report.totalModuleMerges).toBeGreaterThanOrEqual(1);
     expect(report.totalSoupHeal).toBeGreaterThanOrEqual(0);
 
-    // v1.2-B real-engine anti-regression guardrails (balanced 24-wave run):
-    // v1.2-A baseline vs v1.2-B telemetry (balanced | iron_spatula | seed=2026):
-    //   Result:     CLEAR(W24)       -> CLEAR(W24)
-    //   Kills:      2248             -> 1678
-    //   Final Lv:   34               -> 20
-    //   Shops 4/4:  3/23             -> 0/23
-    //   W12 In/Out: 159/25 (W23 12k) -> 178/8 (W23 437/156)
-    //   Capped:     3                -> 1
-    //   AvgBoss(s): 14.6 (W24 1.4s)  -> 29.9 (W21 33.7s, W24 35.4s)
-    //   MinTTK(s):  0.17             -> 0.63
-    //   BulClr%:    16.1%            -> 8.5%
+    // v1.2-E real-engine anti-regression guardrails (balanced | iron_spatula | seed=2026):
+    //   Result:     CLEAR(W24)
+    //   Kills:      2328 (up from 1678 in v1.2-B)
+    //   Final Lv:   22
+    //   AvgBuy:     2.17 items/shop (target 2.0-3.0)
+    //   Shops 4/4:  0/23
+    //   W12 In/Out: 273/17
+    //   Capped:     1
+    //   AvgBoss(s): 22.2
+    //   MinTTK(s):  0.55
+    //   BulClr%:    24.9%
+    //   Warnings:   OK
     expect(report.cleared).toBe(true);
-    expect(report.shopFullClearCount).toBeLessThanOrEqual(6);
-    expect(report.finalLevel).toBeGreaterThanOrEqual(14);
-    expect(report.finalLevel).toBeLessThanOrEqual(28);
-    expect(report.cappedStatCount).toBeLessThanOrEqual(3);
-    expect(report.overallBulletMitigationPct).toBeLessThanOrEqual(45);
+    expect(report.warnings).toEqual([]);
+    expect(report.avgShopBuys).toBeGreaterThanOrEqual(2.0);
+    expect(report.avgShopBuys).toBeLessThanOrEqual(3.0);
+    expect(report.shopFullClearCount).toBeLessThanOrEqual(5);
+    expect(report.finalLevel).toBeGreaterThanOrEqual(17);
+    expect(report.finalLevel).toBeLessThanOrEqual(24);
+    expect(report.cappedStatCount).toBeLessThanOrEqual(2);
+    expect(report.overallBulletMitigationPct).toBeLessThanOrEqual(0.45);
     if (report.minWaveNormalTtkSec !== null) {
       expect(report.minWaveNormalTtkSec).toBeGreaterThanOrEqual(0.35);
     }

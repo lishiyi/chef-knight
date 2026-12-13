@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BASE_PLAYER_HIT_IFRAMES_SEC, FIXED_TIMESTEP_SEC } from '@/config/constants';
-import { BIOMES, ENEMIES, ENEMIES_BY_ID } from '@/data';
+import {
+  BASE_PLAYER_HIT_IFRAMES_SEC,
+  FIXED_TIMESTEP_SEC,
+  HP_PER_CHEF_HAT,
+} from '@/config/constants';
+import { BIOMES, BIOMES_BY_ID, ENEMIES, ENEMIES_BY_ID } from '@/data';
 import {
   getRogueliteWaveConfig,
   IRON_SPATULA_MODS,
@@ -12,6 +16,7 @@ import {
 import { WEAPONS } from '@/data/weapons';
 import { GameEngine } from '@/game/core/GameEngine';
 import { SaveManager } from '@/game/core/SaveManager';
+import { AssetManager } from '@/game/render/AssetManager';
 import {
   ROGUELITE_ORBIT_SHATTER_COOLDOWN_SEC,
   ROGUELITE_SOUP_HEAL_RADIUS_BY_TIER,
@@ -34,6 +39,15 @@ import {
 import { computeLevelUpRerollCost } from '@/game/roguelite/rogueliteShopLogic';
 import { ROGUELITE_BASE_STATS } from '@/game/roguelite/rogueliteStats';
 import {
+  emitBossProjectileAngles,
+  emitBossProjectileFan,
+  emitBossProjectileRing,
+} from '@/game/systems/BossPatternSystem';
+import {
+  ROGUELITE_BOSS_DIRECT_DAMAGE_MIN,
+  ROGUELITE_BOSS_DIRECT_DAMAGE_MULT,
+  ROGUELITE_BOSS_PROJECTILE_DAMAGE_MIN,
+  ROGUELITE_BOSS_PROJECTILE_DAMAGE_MULT,
   ROGUELITE_DODGE_IFRAMES_SEC,
   ROGUELITE_HAZARD_DAMAGE_BASE_MULT,
   ROGUELITE_HAZARD_DAMAGE_MIN,
@@ -2580,6 +2594,290 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     expect(engine.getRogueliteController().getBossRewardChest()).toBeNull();
     expect(snap.rogueliteHot.bossVictoryActive).toBe(false);
 
+    engine.destroy();
+  });
+
+  it('v1.2-E: calibrates Roguelite Boss projectile & direct damage above normal hazards while keeping mainline Boss damage 100% unchanged', () => {
+    mockMathRandomSeeded(1220);
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+
+    // 1) Verify Boss projectile emitters stamp isBossProjectile: true only for isBoss sources
+    ctrl.setWaveForTest(12); // Stage 4-3 Boss wave
+    const wave12 = getRogueliteWaveConfig(12);
+    const boss = combat.enemies.find((e) => e.isBoss)!;
+    expect(boss).toBeDefined();
+    const emitted: import('@/game/core/DungeonEntities').EnemyProjectileEntity[] = [];
+    let seq = 0;
+    const nextId = () => {
+      seq += 1;
+      return `p_${seq}`;
+    };
+    emitBossProjectileFan(emitted, nextId, boss, 0, 3, 0.6, 200, HP_PER_CHEF_HAT, '#ef4444');
+    emitBossProjectileRing(emitted, nextId, boss, 4, 200, HP_PER_CHEF_HAT, '#ef4444', 0);
+    emitBossProjectileAngles(emitted, nextId, boss, [0, 1], 200, HP_PER_CHEF_HAT, '#ef4444');
+    expect(emitted.length).toBe(9);
+    expect(emitted.every((p) => p.isBossProjectile === true)).toBe(true);
+
+    const nonBoss = { ...boss, isBoss: false };
+    const eliteEmitted: import('@/game/core/DungeonEntities').EnemyProjectileEntity[] = [];
+    emitBossProjectileFan(
+      eliteEmitted,
+      nextId,
+      nonBoss,
+      0,
+      2,
+      0.4,
+      200,
+      HP_PER_CHEF_HAT,
+      '#f97316',
+    );
+    expect(eliteEmitted.every((p) => !p.isBossProjectile)).toBe(true);
+
+    // 2) Compare Roguelite Boss projectile damage vs normal mob projectile damage on Wave 12 (zero armor/dodge)
+    const stats = ctrl.getComputedStats();
+    const expectedBossProjDmg = Math.max(
+      1,
+      Math.round(
+        Math.max(
+          ROGUELITE_BOSS_PROJECTILE_DAMAGE_MIN,
+          Math.round(
+            HP_PER_CHEF_HAT * ROGUELITE_BOSS_PROJECTILE_DAMAGE_MULT * wave12.enemyDamageMult,
+          ),
+        ) * stats.damageTakenMult,
+      ),
+    );
+    const expectedMobProjDmg = Math.max(
+      1,
+      Math.round(
+        Math.max(
+          ROGUELITE_HAZARD_DAMAGE_MIN,
+          Math.round(HP_PER_CHEF_HAT * ROGUELITE_HAZARD_DAMAGE_BASE_MULT * wave12.enemyDamageMult),
+        ) * stats.damageTakenMult,
+      ),
+    );
+    expect(expectedBossProjDmg).toBeGreaterThan(expectedMobProjDmg);
+
+    combat.enemies.length = 0;
+    combat.enemyProjectiles.length = 0;
+    combat.traps.length = 0;
+    const player = engine.getSnapshot().player;
+    combat.playerHealth.max = 500;
+    combat.playerHealth.current = 500;
+    combat.playerHealth.invulnerableTimerSec = 0;
+    combat.enemyProjectiles.push({
+      id: 'v12e_boss_bullet',
+      x: player.x,
+      y: player.y,
+      vx: 0,
+      vy: 0,
+      radius: 10,
+      damage: HP_PER_CHEF_HAT,
+      color: '#ef4444',
+      remainingSec: 3,
+      isBossProjectile: true,
+    });
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    const bossProjHitLoss = 500 - combat.playerHealth.current;
+    expect(bossProjHitLoss).toBe(expectedBossProjDmg);
+
+    // Advance past player hit-stop before testing normal mob projectile hit
+    advanceTime(engine, 0.12);
+    const pMob = engine.getSnapshot().player;
+    combat.enemyProjectiles.length = 0;
+    combat.playerHealth.current = 500;
+    combat.playerHealth.invulnerableTimerSec = 0;
+    combat.enemyProjectiles.push({
+      id: 'v12e_mob_bullet',
+      x: pMob.x,
+      y: pMob.y,
+      vx: 0,
+      vy: 0,
+      radius: 10,
+      damage: HP_PER_CHEF_HAT,
+      color: '#ef4444',
+      remainingSec: 3,
+    });
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    const mobProjHitLoss = 500 - combat.playerHealth.current;
+    expect(mobProjHitLoss).toBe(expectedMobProjDmg);
+    expect(bossProjHitLoss).toBeGreaterThan(mobProjHitLoss);
+
+    // 3) Verify Roguelite Boss direct skill damage uses independent multiplier & floor
+    advanceTime(engine, 0.12);
+    ctrl.setWaveForTest(12);
+    const wave12Boss = combat.enemies.find((e) => e.isBoss)!;
+    const pDirect = engine.getSnapshot().player;
+    combat.traps.length = 0;
+    combat.enemyProjectiles.length = 0;
+    combat.playerHealth.max = 500;
+    combat.playerHealth.current = 500;
+    combat.playerHealth.invulnerableTimerSec = 0;
+    wave12Boss.x = pDirect.x;
+    wave12Boss.y = pDirect.y;
+    wave12Boss.bossSkillPhase = 'executing';
+    wave12Boss.chargePhase = 'dashing';
+    wave12Boss.bossSkillTimerSec = 0.4;
+    wave12Boss.bossSkillCount = 1; // charge skill slot for Boss
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    const expectedDirectDmg = Math.max(
+      1,
+      Math.round(
+        Math.max(
+          ROGUELITE_BOSS_DIRECT_DAMAGE_MIN,
+          Math.round(HP_PER_CHEF_HAT * ROGUELITE_BOSS_DIRECT_DAMAGE_MULT * wave12.enemyDamageMult),
+        ) * stats.damageTakenMult,
+      ),
+    );
+    expect(500 - combat.playerHealth.current).toBe(expectedDirectDmg);
+
+    // 4) Mainline isolation: mainline dungeon Boss projectile deals exact HP_PER_CHEF_HAT (20)
+    advanceTime(engine, 0.12);
+    expect(engine.exitRogueliteToKitchen()).toBe(true);
+    expect(engine.enterBiomeDungeon(BIOMES[0]!.id)).toBe(true);
+    combat.enemies.length = 0;
+    combat.traps.length = 0;
+    combat.enemyProjectiles.length = 0;
+    const pMain = engine.getSnapshot().player;
+    combat.playerHealth.current = combat.playerHealth.max;
+    const mainHpBefore = combat.playerHealth.current;
+    combat.playerHealth.invulnerableTimerSec = 0;
+    combat.enemyProjectiles.push({
+      id: 'mainline_boss_bullet',
+      x: pMain.x,
+      y: pMain.y,
+      vx: 0,
+      vy: 0,
+      radius: 10,
+      damage: HP_PER_CHEF_HAT,
+      color: '#ef4444',
+      remainingSec: 3,
+      isBossProjectile: true,
+    });
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(mainHpBefore - combat.playerHealth.current).toBe(HP_PER_CHEF_HAT);
+
+    engine.destroy();
+  });
+
+  it('v1.2-E: guarantees all 1..24 waves use full hub layouts (>=1440x960), reset camera zoom to 1, and prioritize/prewarm biome assets within 2-biome LRU', () => {
+    mockMathRandomSeeded(1221);
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const renderer = (
+      engine as unknown as { renderer: import('@/game/render/CanvasRenderer').CanvasRenderer }
+    ).renderer;
+
+    for (let waveNum = 1; waveNum <= ROGUELITE_TOTAL_WAVES; waveNum += 1) {
+      // Simulate leftover Boss-kill zoom pulse before every wave transition
+      renderer.camera.triggerZoomPulse(1.08, 0.68);
+      renderer.camera.updateShake(0.2);
+      expect(renderer.camera.getZoom()).toBeGreaterThan(1);
+
+      ctrl.setWaveForTest(waveNum);
+      const wave = getRogueliteWaveConfig(waveNum);
+      const biome = BIOMES_BY_ID.get(wave.biomeId)!;
+      const activeLayout = (
+        engine as unknown as { activeLayout: import('@/game/core/SceneLayout').SceneLayout }
+      ).activeLayout;
+
+      expect(activeLayout.roomKind).toBe('hub');
+      expect(activeLayout.width).toBe(biome.arenaSize.width);
+      expect(activeLayout.height).toBe(biome.arenaSize.height);
+      expect(activeLayout.width).toBeGreaterThanOrEqual(1440);
+      expect(activeLayout.height).toBeGreaterThanOrEqual(960);
+      expect(renderer.camera.getZoom()).toBe(1);
+
+      const resident = renderer.assets.getResidentBiomes();
+      expect(resident[0]).toBe(wave.biomeId);
+      expect(resident.length).toBeLessThanOrEqual(AssetManager.MAX_RESIDENT_BIOMES);
+      if (wave.isBossWave && waveNum < ROGUELITE_TOTAL_WAVES) {
+        const nextWave = getRogueliteWaveConfig(waveNum + 1);
+        expect(resident).toContain(nextWave.biomeId);
+      }
+    }
+
+    engine.destroy();
+  });
+
+  it('v1.2-E: heavy-parry bullet clear emits cool-toned ripple + sparks (zero red/orange) and crisp shield_block SFX', () => {
+    mockMathRandomSeeded(1222);
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+    const renderer = (
+      engine as unknown as { renderer: import('@/game/render/CanvasRenderer').CanvasRenderer }
+    ).renderer;
+    const sound = (engine as unknown as { sound: import('@/game/core/SoundManager').SoundManager })
+      .sound;
+    const input = (engine as unknown as { input: import('@/game/core/InputManager').InputManager })
+      .input;
+
+    // Grant Iron Spatula Heavy Parry mod (wmod_spatula_heavy_parry) and recompute cached stats
+    const runRef = (ctrl as unknown as { run: { weaponModIds: string[] } }).run;
+    runRef.weaponModIds = ['wmod_spatula_heavy_parry'];
+    (ctrl as unknown as { recomputeStats: (adjust?: boolean) => void }).recomputeStats(false);
+    ctrl.setWaveForTest(1);
+
+    const shockwaveSpy = vi.spyOn(renderer.effects, 'spawnShockwave');
+    const burstSpy = vi.spyOn(renderer.effects, 'spawnBurst');
+    const playSpy = vi.spyOn(sound, 'play');
+
+    combat.enemies.length = 0;
+    combat.enemyProjectiles.length = 0;
+    input.setTouchAimVector(100, 0);
+    const p = engine.getSnapshot().player;
+    combat.enemyProjectiles.push({
+      id: 'spatula_clear_target',
+      x: p.x + 42,
+      y: p.y,
+      vx: -30,
+      vy: 0,
+      radius: 8,
+      damage: 10,
+      color: '#ff1e4d',
+      remainingSec: 3,
+      destructible: true,
+    });
+    combat.playerCombat.cooldownRemainingSec = 0;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+
+    expect(combat.enemyProjectiles).toHaveLength(0);
+    expect(shockwaveSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        color: '#7dd3fc',
+      }),
+    );
+    expect(burstSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        color: '#e0f2fe',
+      }),
+    );
+    // Strict visual-semantics check: zero red/orange/crimson hues in bullet-clear feedback
+    const forbiddenRedHex = /#(ef4444|dc2626|f97316|fb7185|ff1e4d|e11d48|f43f5e)/i;
+    for (const [arg] of shockwaveSpy.mock.calls) {
+      expect(arg.color).not.toMatch(forbiddenRedHex);
+    }
+    for (const [arg] of burstSpy.mock.calls) {
+      expect(arg.color).not.toMatch(forbiddenRedHex);
+    }
+    expect(playSpy).toHaveBeenCalledWith(
+      'shield_block',
+      expect.objectContaining({
+        pitchScale: 1.36,
+        volumeScale: 0.48,
+      }),
+    );
+
+    input.clearTouchAim();
     engine.destroy();
   });
 });

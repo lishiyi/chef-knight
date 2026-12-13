@@ -42,7 +42,7 @@ const SPATULA_HIT_RADIUS = 19;
 const PIN_PAD = 18;
 
 /** Global cooldown for Tier 4 orbiting spatula projectile shattering. */
-export const ROGUELITE_ORBIT_SHATTER_COOLDOWN_SEC = 0.65;
+export const ROGUELITE_ORBIT_SHATTER_COOLDOWN_SEC = 1.45;
 
 /** Soup Pot Goblin proximity heal aura radius (px) by tier. */
 export const ROGUELITE_SOUP_HEAL_RADIUS_BY_TIER: Readonly<Record<RogueliteModuleTier, number>> = {
@@ -681,17 +681,24 @@ export class RogueliteAutoModuleSystem {
               }
               this.orbitShatterCooldownSec = ROGUELITE_ORBIT_SHATTER_COOLDOWN_SEC;
               onBulletsCleared?.(1);
+              callbacks.onShockwave?.({
+                x: proj.x,
+                y: proj.y,
+                radius: 26,
+                color: '#7dd3fc',
+                durationSec: 0.16,
+              });
               callbacks.onParticles?.({
                 x: proj.x,
                 y: proj.y,
-                color: '#38bdf8',
-                count: 6,
-                speed: 140,
-                size: 3.5,
-                lifeSec: 0.22,
+                color: '#e0f2fe',
+                count: 4,
+                speed: 130,
+                size: 3,
+                lifeSec: 0.18,
                 shape: 'spark',
               });
-              callbacks.onPlaySfx('shield_block', proj.x, { volumeScale: 0.45, pitchScale: 1.35 });
+              callbacks.onPlaySfx('shield_block', proj.x, { volumeScale: 0.38, pitchScale: 1.42 });
               changed = true;
               break;
             }
@@ -1263,12 +1270,16 @@ export class RogueliteAutoModuleSystem {
           durationSec: 0.45,
         });
 
-        // Tier 4 Epic: hammer slam shatters enemy bullets inside impact zone
+        // Tier 4 Epic: hammer slam shatters up to 2 non-boss enemy bullets inside impact zone
         if (hammer.tier >= 4) {
           let clearedCount = 0;
-          for (let pIdx = combatSystem.enemyProjectiles.length - 1; pIdx >= 0; pIdx -= 1) {
+          for (
+            let pIdx = combatSystem.enemyProjectiles.length - 1;
+            pIdx >= 0 && clearedCount < 2;
+            pIdx -= 1
+          ) {
             const proj = combatSystem.enemyProjectiles[pIdx]!;
-            if (proj.destructible === false) continue;
+            if (proj.destructible === false || proj.isBossProjectile) continue;
             if (Math.hypot(proj.x - sx, proj.y - sy) <= hammer.radius + proj.radius) {
               const last = combatSystem.enemyProjectiles.pop()!;
               if (pIdx < combatSystem.enemyProjectiles.length) {

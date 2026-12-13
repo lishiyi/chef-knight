@@ -385,6 +385,7 @@ export function emitBossProjectileRing(
   color: string,
   startAngleRad: number,
 ): void {
+  const bossFlag = boss.isBoss ? { isBossProjectile: true as const } : undefined;
   for (let k = 0; k < count; k += 1) {
     const a = startAngleRad + (k * Math.PI * 2) / count;
     enemyProjectiles.push({
@@ -397,6 +398,7 @@ export function emitBossProjectileRing(
       damage,
       color,
       remainingSec: 3.1,
+      ...bossFlag,
     });
   }
 }
@@ -412,6 +414,7 @@ export function emitBossProjectileFan(
   damage: number,
   color: string,
 ): void {
+  const bossFlag = boss.isBoss ? { isBossProjectile: true as const } : undefined;
   const half = count > 1 ? spreadRad * 0.5 : 0;
   for (let k = 0; k < count; k += 1) {
     const t = count > 1 ? k / (count - 1) : 0.5;
@@ -426,6 +429,7 @@ export function emitBossProjectileFan(
       damage,
       color,
       remainingSec: 2.9,
+      ...bossFlag,
     });
   }
 }
@@ -442,6 +446,7 @@ export function emitBossProjectileAngles(
   spawnRadiusMult = 0.65,
   remainingSec = 2.9,
 ): void {
+  const bossFlag = source.isBoss ? { isBossProjectile: true as const } : undefined;
   for (let k = 0; k < angles.length; k += 1) {
     const a = angles[k]!;
     enemyProjectiles.push({
@@ -454,6 +459,7 @@ export function emitBossProjectileAngles(
       damage,
       color,
       remainingSec,
+      ...bossFlag,
     });
   }
 }
