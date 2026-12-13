@@ -14,6 +14,28 @@ import type { PlayerSpatialState } from './MovementSystem';
 
 const BOSS_CHARGE_DURATION_SEC = 0.48;
 
+export const ROGUELITE_INK_FAN_BASE_COUNT = 4;
+export const ROGUELITE_INK_FAN_SPREAD_RAD = 0.96;
+export const ROGUELITE_INK_FAN_SPEED = 205;
+
+export const ROGUELITE_STAR_BEAM_TELEGRAPH_SEC = 0.76;
+export const ROGUELITE_STAR_BEAM_LENGTH_PX = 360;
+export const ROGUELITE_STAR_BEAM_PHASE2_ARMS = 6;
+export const ROGUELITE_STAR_RING_BASE_COUNT = 6;
+export const ROGUELITE_STAR_RING_SPEED = 195;
+
+/** Computes Boss lunge dash speed (px/s), matching WYSIWYG telegraph lane length 1:1. */
+export function computeBossDashSpeed(
+  baseMoveSpeed: number,
+  bossMoveSpeedMult: number,
+  rogueliteBossTuning = false,
+): number {
+  if (!rogueliteBossTuning) {
+    return Math.max(260, baseMoveSpeed * 4.4);
+  }
+  return Math.max(335, Math.round(baseMoveSpeed * bossMoveSpeedMult * 5.6));
+}
+
 /** Clears active WYSIWYG telegraph metadata while reusing the angles array buffer (zero-GC). */
 export function clearEnemyTelegraph(enemy: EnemyEntity): void {
   enemy.telegraphKind = undefined;
@@ -144,6 +166,7 @@ export interface BossPatternContext {
   readonly callbacks: CombatStepCallbacks;
   readonly damagePlayer: (amount: number) => boolean;
   readonly rogueliteChargeSlamVolley?: boolean;
+  readonly rogueliteBossTuning?: boolean;
   readonly fireRing: (
     boss: EnemyEntity,
     count: number,
@@ -202,7 +225,19 @@ export const BOSS_PATTERN_HANDLERS: Readonly<Record<BossSkillPattern, BossPatter
   ink_fan: {
     isChargeSkill: () => false,
     onExecuteStart(ctx) {
-      ctx.fireFan(ctx.boss, ctx.aimAngle, 3, 0.72, 195, ctx.skillDmg, ctx.projColor);
+      if (ctx.rogueliteBossTuning) {
+        ctx.fireFan(
+          ctx.boss,
+          ctx.aimAngle,
+          ROGUELITE_INK_FAN_BASE_COUNT,
+          ROGUELITE_INK_FAN_SPREAD_RAD,
+          ROGUELITE_INK_FAN_SPEED,
+          ctx.skillDmg,
+          ctx.projColor,
+        );
+      } else {
+        ctx.fireFan(ctx.boss, ctx.aimAngle, 3, 0.72, 195, ctx.skillDmg, ctx.projColor);
+      }
       ctx.callbacks.onPlaySfx('kill_splash', ctx.boss.x);
       ctx.boss.chargeDirX = -Math.sin(ctx.aimAngle);
       ctx.boss.chargeDirY = Math.cos(ctx.aimAngle);
@@ -233,7 +268,7 @@ export const BOSS_PATTERN_HANDLERS: Readonly<Record<BossSkillPattern, BossPatter
         durationSec: 0.32,
       });
       ctx.callbacks.onCameraShake(4.2, 0.14);
-      if (ctx.rogueliteChargeSlamVolley) {
+      if (ctx.rogueliteChargeSlamVolley || ctx.rogueliteBossTuning) {
         const toPlayerAngle = Math.atan2(ctx.toPlayerY, ctx.toPlayerX);
         if (ctx.boss.bossEnraged) {
           ctx.fireRing(ctx.boss, 6, 195, ctx.skillDmg, ctx.projColor, toPlayerAngle);
@@ -347,12 +382,13 @@ export const BOSS_PATTERN_HANDLERS: Readonly<Record<BossSkillPattern, BossPatter
   star_cross_beam: {
     isChargeSkill: () => false,
     onExecuteStart(ctx) {
-      const crossBaseAngle = ctx.skillIdx % 2 === 0 ? 0 : Math.PI / 4;
-      const beamLen = 310;
+      const armCount = ctx.boss.bossBeamArmCount ?? 4;
+      const beamLen = ctx.boss.bossBeamLengthPx ?? 310;
+      const crossBaseAngle = ctx.skillIdx % 2 === 0 ? 0 : Math.PI / armCount;
       const beamHalfW = 26;
       let hitByCross = false;
-      for (let k = 0; k < 4; k += 1) {
-        const a = crossBaseAngle + (k * Math.PI) / 2;
+      for (let k = 0; k < armCount; k += 1) {
+        const a = crossBaseAngle + (k * Math.PI * 2) / armCount;
         const ca = Math.cos(a);
         const sa = Math.sin(a);
         const along = ctx.toPlayerX * ca + ctx.toPlayerY * sa;
@@ -369,7 +405,14 @@ export const BOSS_PATTERN_HANDLERS: Readonly<Record<BossSkillPattern, BossPatter
       if (hitByCross && ctx.damagePlayer(ctx.skillDmg)) {
         defeated = true;
       }
-      ctx.fireRing(ctx.boss, 4, 165, ctx.skillDmg, ctx.projColor, crossBaseAngle);
+      ctx.fireRing(
+        ctx.boss,
+        ctx.rogueliteBossTuning ? ROGUELITE_STAR_RING_BASE_COUNT : 4,
+        ctx.rogueliteBossTuning ? ROGUELITE_STAR_RING_SPEED : 165,
+        ctx.skillDmg,
+        ctx.projColor,
+        crossBaseAngle,
+      );
       ctx.callbacks.onShockwave?.({
         x: ctx.boss.x,
         y: ctx.boss.y,
@@ -493,6 +536,7 @@ function populateBossTelegraph(
   difficultyConfig: DungeonDifficultyConfig,
   isEnraged: boolean,
   layout?: SceneLayout,
+  rogueliteBossTuning = false,
 ): void {
   if (!enemy.telegraphAngles) {
     enemy.telegraphAngles = [];
@@ -533,7 +577,11 @@ function populateBossTelegraph(
   const pushLunge = () => {
     enemy.telegraphKind = 'lunge';
     angles.push(aimAngle);
-    const dashSpeed = Math.max(260, enemy.moveSpeed * 4.4);
+    const dashSpeed = computeBossDashSpeed(
+      enemy.moveSpeed,
+      difficultyConfig.bossMoveSpeedMult,
+      rogueliteBossTuning,
+    );
     enemy.telegraphRangePx = computeClippedLungeRangePx(
       enemy.x,
       enemy.y,
@@ -549,7 +597,11 @@ function populateBossTelegraph(
       pushRing(6, aimAngle);
       break;
     case 'ink_fan':
-      pushFan(3, aimAngle, 0.72);
+      if (rogueliteBossTuning) {
+        pushFan(ROGUELITE_INK_FAN_BASE_COUNT, aimAngle, ROGUELITE_INK_FAN_SPREAD_RAD);
+      } else {
+        pushFan(3, aimAngle, 0.72);
+      }
       break;
     case 'charge_slam':
       pushLunge();
@@ -573,8 +625,9 @@ function populateBossTelegraph(
       break;
     }
     case 'star_cross_beam': {
-      const crossBaseAngle = skillIdx % 2 === 0 ? 0 : Math.PI / 4;
-      pushRing(4, crossBaseAngle);
+      const armCount = enemy.bossBeamArmCount ?? 4;
+      const crossBaseAngle = skillIdx % 2 === 0 ? 0 : Math.PI / armCount;
+      pushRing(rogueliteBossTuning ? ROGUELITE_STAR_RING_BASE_COUNT : 4, crossBaseAngle);
       break;
     }
   }
@@ -596,6 +649,7 @@ export function stepBossAI(options: {
   readonly callbacks: CombatStepCallbacks;
   readonly damagePlayer: (amount: number) => boolean;
   readonly rogueliteChargeSlamVolley?: boolean;
+  readonly rogueliteBossTuning?: boolean;
   readonly fireRing: BossPatternContext['fireRing'];
   readonly fireFan: BossPatternContext['fireFan'];
 }): { desiredVx: number; desiredVy: number; playerDefeated: boolean } {
@@ -610,9 +664,11 @@ export function stepBossAI(options: {
     callbacks,
     damagePlayer,
     rogueliteChargeSlamVolley = false,
+    rogueliteBossTuning = false,
     fireRing,
     fireFan,
   } = options;
+  const useChargeSlamVolley = Boolean(rogueliteChargeSlamVolley || rogueliteBossTuning);
   const difficultyConfig = options.difficultyConfig ?? activeBossDifficultyConfig;
   if (shouldTriggerBossPhase2(enemy, difficultyConfig)) {
     enemy.bossEnraged = true;
@@ -710,7 +766,12 @@ export function stepBossAI(options: {
     }
 
     if (timer <= 0 && distToPlayer > 1e-3) {
-      const telegraphSec = bossDef?.telegraphSec ?? 0.8;
+      let telegraphSec = bossDef?.telegraphSec ?? 0.8;
+      if (rogueliteBossTuning && pattern === 'star_cross_beam') {
+        telegraphSec = isEnraged ? 0.72 : ROGUELITE_STAR_BEAM_TELEGRAPH_SEC;
+        enemy.bossBeamArmCount = isEnraged ? ROGUELITE_STAR_BEAM_PHASE2_ARMS : 4;
+        enemy.bossBeamLengthPx = ROGUELITE_STAR_BEAM_LENGTH_PX;
+      }
       enemy.bossSkillPhase = 'telegraph';
       enemy.chargePhase = 'telegraph';
       enemy.bossSkillTimerSec = telegraphSec;
@@ -726,6 +787,7 @@ export function stepBossAI(options: {
         difficultyConfig,
         isEnraged,
         layout,
+        rogueliteBossTuning,
       );
       callbacks.onPlaySfx('timer_tick', enemy.x);
     }
@@ -779,7 +841,8 @@ export function stepBossAI(options: {
           aimAngle,
           callbacks,
           damagePlayer,
-          rogueliteChargeSlamVolley,
+          rogueliteChargeSlamVolley: useChargeSlamVolley,
+          rogueliteBossTuning,
           fireRing: startFireRing,
           fireFan: startFireFan,
         })
@@ -790,10 +853,15 @@ export function stepBossAI(options: {
       clearEnemyTelegraph(enemy);
     }
   } else {
-    // Note: on executing phase, skillIdx was already incremented when transitioning out of telegraph;
-    // preserve exact parity with pre-refactor CombatSystem check (uses current skillIdx).
-    if (isChargeSkill) {
-      const dashSpeed = Math.max(260, enemy.moveSpeed * 4.4);
+    // Executing phase uses the skill index that actually triggered execution (before bossSkillCount incremented).
+    const executingSkillIdx = Math.max(0, skillIdx - 1);
+    const isExecutingCharge = handler.isChargeSkill(executingSkillIdx);
+    if (isExecutingCharge) {
+      const dashSpeed = computeBossDashSpeed(
+        enemy.moveSpeed,
+        difficultyConfig.bossMoveSpeedMult,
+        rogueliteBossTuning,
+      );
       desiredVx = enemy.chargeDirX * dashSpeed;
       desiredVy = enemy.chargeDirY * dashSpeed;
       if (distToPlayer <= player.radius + enemy.radius + 4) {
@@ -802,7 +870,7 @@ export function stepBossAI(options: {
         }
       }
     } else if (handler.getExecuteVelocity) {
-      const vel = handler.getExecuteVelocity(enemy, isChargeSkill);
+      const vel = handler.getExecuteVelocity(enemy, isExecutingCharge);
       if (vel) {
         desiredVx = vel.vx;
         desiredVy = vel.vy;
@@ -816,17 +884,20 @@ export function stepBossAI(options: {
         toPlayerX,
         toPlayerY,
         distToPlayer,
-        skillIdx,
+        skillIdx: executingSkillIdx,
         skillDmg,
         projColor,
         aimAngle: Math.atan2(enemy.chargeDirY, enemy.chargeDirX),
         callbacks,
         damagePlayer,
-        rogueliteChargeSlamVolley,
+        rogueliteChargeSlamVolley: useChargeSlamVolley,
+        rogueliteBossTuning,
         fireRing: effectiveFireRing,
         fireFan: effectiveFireFan,
       });
       clearEnemyTelegraph(enemy);
+      enemy.bossBeamArmCount = undefined;
+      enemy.bossBeamLengthPx = undefined;
       enemy.bossSkillPhase = 'idle';
       enemy.chargePhase = 'idle';
       enemy.bossSkillTimerSec = scaleBossCooldown(

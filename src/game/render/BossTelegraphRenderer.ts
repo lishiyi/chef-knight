@@ -794,16 +794,17 @@ export function drawBossSkillTelegraph(
     const angles = hasLocked ? enemy.telegraphAngles! : FALLBACK_ANGLES;
 
     if (bossDef.pattern === 'star_cross_beam') {
-      // 4 exact instant-damage cross-beam bands (beamLen = 310, beamHalfW = 26) in cel-shaded style
-      const crossBaseAngle = (enemy.bossSkillCount ?? 0) % 2 === 0 ? 0 : Math.PI / 4;
-      const beamLen = 310;
+      // Exact instant-damage cross-beam bands (default 4 arms / 310px; Roguelite 4 or 6 arms / 360px)
+      const armCount = enemy.bossBeamArmCount ?? 4;
+      const crossBaseAngle = (enemy.bossSkillCount ?? 0) % 2 === 0 ? 0 : Math.PI / armCount;
+      const beamLen = enemy.bossBeamLengthPx ?? 310;
       const beamHalfW = 26;
-      for (let k = 0; k < 4; k += 1) {
+      for (let k = 0; k < armCount; k += 1) {
         drawCelLungeLane(
           ctx,
           enemy.x,
           enemy.y,
-          crossBaseAngle + (k * Math.PI) / 2,
+          crossBaseAngle + (k * Math.PI * 2) / armCount,
           beamLen,
           beamHalfW,
           bossProg,
@@ -878,14 +879,15 @@ export function drawBossSkillTelegraph(
   } else if (enemy.bossSkillPhase === 'executing' && bossDef.pattern === 'star_cross_beam') {
     const crossFade = Math.max(0, Math.min(1, (enemy.bossSkillTimerSec ?? 0) / 0.48));
     const firedIdx = Math.max(0, (enemy.bossSkillCount ?? 1) - 1);
-    const crossBaseAngle = firedIdx % 2 === 0 ? 0 : Math.PI / 4;
-    const beamLen = 310;
+    const armCount = enemy.bossBeamArmCount ?? 4;
+    const crossBaseAngle = firedIdx % 2 === 0 ? 0 : Math.PI / armCount;
+    const beamLen = enemy.bossBeamLengthPx ?? 310;
     const beamHalfW = 26 * (0.55 + crossFade * 0.55);
     ctx.save();
     ctx.translate(enemy.x, enemy.y);
-    for (let k = 0; k < 4; k += 1) {
+    for (let k = 0; k < armCount; k += 1) {
       ctx.save();
-      ctx.rotate(crossBaseAngle + (k * Math.PI) / 2);
+      ctx.rotate(crossBaseAngle + (k * Math.PI * 2) / armCount);
       drawCachedLinearBand(
         ctx,
         0,

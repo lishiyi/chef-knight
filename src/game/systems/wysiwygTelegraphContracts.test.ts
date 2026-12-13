@@ -4,6 +4,7 @@ import type { EnemyEntity, EnemyProjectileEntity } from '@/game/core/DungeonEnti
 import { getDungeonRoomLayout } from '@/game/core/SceneLayout';
 import { SpatialHash } from '@/game/core/SpatialHash';
 import {
+  computeBossDashSpeed,
   computeClippedLungeRangePx,
   emitBossProjectileFan,
   emitBossProjectileRing,
@@ -406,5 +407,104 @@ describe('WYSIWYG Boss & Golden Elite Telegraph Contracts', () => {
     expect(titan.telegraphKind).toBe('lunge');
     expect(titan.telegraphAngles).toHaveLength(1);
     expect(titan.telegraphRangePx).toBeCloseTo(55, 4);
+  });
+
+  it('v1.2-J: 3-3 / 4-3 / 6-3 charge Bosses match telegraphRangePx 1:1 with boosted Roguelite dash speed while preserving mainline speed', () => {
+    const spicy = getDifficultyConfig('spicy');
+    const layout = getDungeonRoomLayout({
+      biomeId: 'fungal_foyer',
+      layerIndex: 4,
+      roomKind: 'hub',
+      exitSpecs: [],
+    });
+    const callbacks = createNoopCombatCallbacks();
+    const centerX = layout.width * 0.5;
+    const centerY = layout.height * 0.5;
+
+    const chargeCases: ReadonlyArray<{
+      bossId: 'boss_pineapple_titan' | 'boss_pepperoni_duke' | 'boss_frost_yeti_king';
+      skillIdx: number;
+    }> = [
+      { bossId: 'boss_pineapple_titan', skillIdx: 0 },
+      { bossId: 'boss_pepperoni_duke', skillIdx: 1 },
+      { bossId: 'boss_frost_yeti_king', skillIdx: 0 },
+    ];
+
+    for (const { bossId, skillIdx } of chargeCases) {
+      for (const rogueliteBossTuning of [false, true]) {
+        const boss = createSampleBoss(bossId);
+        boss.x = centerX;
+        boss.y = centerY;
+        boss.bossSkillPhase = 'idle';
+        boss.bossSkillTimerSec = 0.01;
+        boss.bossSkillCount = skillIdx;
+        const player = createSamplePlayer({ x: centerX + 160, y: centerY });
+
+        // idle -> telegraph
+        stepBossAI({
+          enemy: boss,
+          dtSec: 0.05,
+          layout,
+          player,
+          toPlayerX: 160,
+          toPlayerY: 0,
+          distToPlayer: 160,
+          difficultyConfig: spicy,
+          callbacks,
+          damagePlayer: () => false,
+          rogueliteBossTuning,
+          fireRing: () => {},
+          fireFan: () => {},
+        });
+        expect(boss.telegraphKind).toBe('lunge');
+        const lockedRange = boss.telegraphRangePx!;
+        const expectedDashSpeed = computeBossDashSpeed(
+          boss.moveSpeed,
+          spicy.bossMoveSpeedMult,
+          rogueliteBossTuning,
+        );
+        expect(lockedRange).toBeCloseTo(expectedDashSpeed * 0.48, 3);
+        if (rogueliteBossTuning) {
+          expect(lockedRange).toBeGreaterThan(Math.max(260, boss.moveSpeed * 4.4) * 0.48);
+        } else {
+          expect(expectedDashSpeed).toBeCloseTo(Math.max(260, boss.moveSpeed * 4.4), 4);
+        }
+
+        // telegraph -> executing -> step executing and check 1:1 velocity match
+        stepBossAI({
+          enemy: boss,
+          dtSec: (boss.telegraphDurationSec ?? 0.85) + 0.05,
+          layout,
+          player,
+          toPlayerX: 160,
+          toPlayerY: 0,
+          distToPlayer: 160,
+          difficultyConfig: spicy,
+          callbacks,
+          damagePlayer: () => false,
+          rogueliteBossTuning,
+          fireRing: () => {},
+          fireFan: () => {},
+        });
+        const execStep = stepBossAI({
+          enemy: boss,
+          dtSec: 0.05,
+          layout,
+          player,
+          toPlayerX: 160,
+          toPlayerY: 0,
+          distToPlayer: 160,
+          difficultyConfig: spicy,
+          callbacks,
+          damagePlayer: () => false,
+          rogueliteBossTuning,
+          fireRing: () => {},
+          fireFan: () => {},
+        });
+        const actualDashSpeed = Math.hypot(execStep.desiredVx, execStep.desiredVy);
+        expect(actualDashSpeed).toBeCloseTo(expectedDashSpeed, 4);
+        expect(actualDashSpeed * 0.48).toBeCloseTo(lockedRange, 3);
+      }
+    }
   });
 });

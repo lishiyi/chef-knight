@@ -54,6 +54,10 @@ export interface EnemyEntity {
   bossSkillCount?: number;
   /** True once a Layer 4 Boss has entered Spicy Enraged Phase 2 (<= 50% HP). */
   bossEnraged?: boolean;
+  /** Optional Roguelite Starlight Maitre beam arm count override (defaults to 4 when omitted). */
+  bossBeamArmCount?: number;
+  /** Optional Roguelite Starlight Maitre beam reach override in px (defaults to 310 when omitted). */
+  bossBeamLengthPx?: number;
   /** WYSIWYG telegraph category pre-locked when entering telegraph phase. */
   telegraphKind?: EnemyTelegraphKind;
   /** Pre-locked absolute firing angles (rad) for fan/ring volleys, or locked lunge heading [angle]. */

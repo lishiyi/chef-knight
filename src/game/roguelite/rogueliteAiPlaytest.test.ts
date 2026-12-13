@@ -153,21 +153,21 @@ describe('Roguelite ("Hearth Trial") v1.2-Sim Headless AI Bot & Telemetry', () =
     expect(report.totalModuleMerges).toBeGreaterThanOrEqual(1);
     expect(report.totalSoupHeal).toBeGreaterThanOrEqual(0);
 
-    // v1.2-I real-engine anti-regression guardrails (balanced | iron_spatula | seed=2060):
+    // v1.2-J real-engine anti-regression guardrails (balanced | iron_spatula | seed=2060):
     //   Result:     CLEAR(W24)
-    //   Final Lv:   17
-    //   AvgBuy:     2.13 items/shop (target 2.0-3.0)
+    //   Final Lv:   16 (more active Boss kiting after v1.2-J Boss pressure calibration)
+    //   AvgBuy:     2.17 items/shop (target 2.0-3.0)
     //   Shops 4/4:  0/23
-    //   AvgBoss(s): 31.0 (MinBoss 18.0s)
-    //   WpnDmg%:    64.4%
-    //   BulClr%:    4.5% (down from 11.7% in v1.2-H)
+    //   AvgBoss(s): 43.3
+    //   WpnDmg%:    63.0%
+    //   BulClr%:    3.3%
     //   Warnings:   OK
     expect(report.cleared).toBe(true);
     expect(report.warnings).toEqual([]);
     expect(report.avgShopBuys).toBeGreaterThanOrEqual(2.0);
     expect(report.avgShopBuys).toBeLessThanOrEqual(3.0);
     expect(report.shopFullClearCount).toBeLessThanOrEqual(5);
-    expect(report.finalLevel).toBeGreaterThanOrEqual(17);
+    expect(report.finalLevel).toBeGreaterThanOrEqual(16);
     expect(report.finalLevel).toBeLessThanOrEqual(24);
     expect(report.cappedStatCount).toBeLessThanOrEqual(2);
     expect(report.overallBulletMitigationPct).toBeLessThanOrEqual(0.45);

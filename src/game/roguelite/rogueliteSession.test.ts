@@ -5,7 +5,7 @@ import {
   HP_PER_CHEF_HAT,
   PLAYER_BASE_STATS,
 } from '@/config/constants';
-import { BIOMES, BIOMES_BY_ID, ENEMIES, ENEMIES_BY_ID } from '@/data';
+import { BIOMES, BIOMES_BY_ID, ENEMIES, ENEMIES_BY_ID, getDifficultyConfig } from '@/data';
 import {
   getRogueliteAutoModuleDef,
   getRogueliteWaveConfig,
@@ -54,9 +54,19 @@ import {
 import { computeLevelUpRerollCost } from '@/game/roguelite/rogueliteShopLogic';
 import { computeRogueliteStats, ROGUELITE_BASE_STATS } from '@/game/roguelite/rogueliteStats';
 import {
+  computeBossDashSpeed,
   emitBossProjectileAngles,
   emitBossProjectileFan,
   emitBossProjectileRing,
+  ROGUELITE_INK_FAN_BASE_COUNT,
+  ROGUELITE_INK_FAN_SPEED,
+  ROGUELITE_INK_FAN_SPREAD_RAD,
+  ROGUELITE_STAR_BEAM_LENGTH_PX,
+  ROGUELITE_STAR_BEAM_PHASE2_ARMS,
+  ROGUELITE_STAR_BEAM_TELEGRAPH_SEC,
+  ROGUELITE_STAR_RING_BASE_COUNT,
+  ROGUELITE_STAR_RING_SPEED,
+  scaleBossProjectileCount,
   stepBossAI,
 } from '@/game/systems/BossPatternSystem';
 import {
@@ -2718,7 +2728,8 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     wave12Boss.bossSkillPhase = 'executing';
     wave12Boss.chargePhase = 'dashing';
     wave12Boss.bossSkillTimerSec = 0.4;
-    wave12Boss.bossSkillCount = 1; // charge skill slot for Boss
+    // hybrid_volley charge slot is skillIdx = 1, which increments bossSkillCount to 2 on entering executing
+    wave12Boss.bossSkillCount = 2;
     engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
     const expectedDirectDmg = Math.max(
       1,
@@ -3764,6 +3775,155 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     ]);
 
     input.clearTouchAim();
+    engine.destroy();
+  });
+
+  it('v1.2-J: live Roguelite Wave 6 (2-3), Wave 12 (4-3), and Wave 24 (8-3) Bosses apply rogueliteBossTuning with 1:1 WYSIWYG parity', () => {
+    mockMathRandomSeeded(1220);
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+    const spicy = getDifficultyConfig('spicy');
+
+    // 1) Wave 6 (2-3 Kraken Chef): ink_fan locks 5 cones (base 4 * 1.15 ceil) and fires 5 bullets at 0.96 rad spread
+    ctrl.setWaveForTest(6);
+    combat.traps.length = 0;
+    combat.enemyProjectiles.length = 0;
+    const kraken = combat.enemies.find((e) => e.isBoss)!;
+    expect(kraken.bossId).toBe('boss_kraken_chef');
+    const p6 = engine.getSnapshot().player;
+    kraken.x = p6.x + 180;
+    kraken.y = p6.y;
+    kraken.bossSkillPhase = 'idle';
+    kraken.bossSkillTimerSec = FIXED_TIMESTEP_SEC * 0.5;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+
+    const wave6Cfg = getRogueliteWaveConfig(6);
+    const wave6Diff = {
+      ...spicy,
+      bossProjectileCountMult: Math.max(1.15, wave6Cfg.bulletDensityMult * 1.1),
+      bossPhase2Enabled: false,
+    };
+    const expectedInkCount = scaleBossProjectileCount(
+      ROGUELITE_INK_FAN_BASE_COUNT,
+      wave6Diff,
+      false,
+    );
+    expect(expectedInkCount).toBe(5);
+    expect(kraken.bossSkillPhase).toBe('telegraph');
+    expect(kraken.telegraphKind).toBe('fan');
+    expect(kraken.telegraphAngles).toHaveLength(expectedInkCount);
+    const lockedInkAngles = [...(kraken.telegraphAngles ?? [])];
+    const inkSpan = lockedInkAngles[lockedInkAngles.length - 1]! - lockedInkAngles[0]!;
+    expect(inkSpan).toBeCloseTo(ROGUELITE_INK_FAN_SPREAD_RAD, 4);
+
+    // Step to execution and verify 5 projectiles emitted at exact locked angles & boosted base speed (205 * 1.15)
+    kraken.bossSkillTimerSec = FIXED_TIMESTEP_SEC * 0.5;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(kraken.bossSkillPhase).toBe('executing');
+    expect(combat.enemyProjectiles).toHaveLength(expectedInkCount);
+    const firedInkSpeed = Math.hypot(
+      combat.enemyProjectiles[0]!.vx,
+      combat.enemyProjectiles[0]!.vy,
+    );
+    expect(firedInkSpeed).toBeCloseTo(ROGUELITE_INK_FAN_SPEED * 1.15, 2);
+
+    // 2) Wave 12 (4-3 Pepperoni Duke): hybrid_volley skill 0 fires ring without dashing; skill 1 telegraphs boosted lunge & dashes
+    advanceTime(engine, 0.12);
+    ctrl.setWaveForTest(12);
+    combat.traps.length = 0;
+    combat.enemyProjectiles.length = 0;
+    const duke = combat.enemies.find((e) => e.isBoss)!;
+    expect(duke.bossId).toBe('boss_pepperoni_duke');
+    combat.enemies.splice(0, combat.enemies.length, duke);
+    const p12 = engine.getSnapshot().player;
+    duke.x = p12.x + 220;
+    duke.y = p12.y;
+    duke.vx = 0;
+    duke.vy = 0;
+    duke.knockbackVx = 0;
+    duke.knockbackVy = 0;
+    duke.bossSkillCount = 0;
+    duke.bossSkillPhase = 'idle';
+    duke.bossSkillTimerSec = FIXED_TIMESTEP_SEC * 0.5;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(duke.telegraphKind).toBe('ring');
+
+    // Execute skill 0 (ring) -> must not dash
+    duke.vx = 0;
+    duke.vy = 0;
+    duke.knockbackVx = 0;
+    duke.knockbackVy = 0;
+    duke.bossSkillTimerSec = FIXED_TIMESTEP_SEC * 0.5;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(duke.bossSkillPhase).toBe('executing');
+    expect(combat.enemyProjectiles.length).toBeGreaterThanOrEqual(5);
+    const xAfterRingStart = duke.x;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(Math.abs(duke.x - xAfterRingStart)).toBeLessThan(1e-3);
+
+    // Finish skill 0 -> idle -> telegraph skill 1 (lunge with boosted Roguelite dash speed)
+    duke.bossSkillTimerSec = FIXED_TIMESTEP_SEC * 0.5;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(duke.bossSkillPhase).toBe('idle');
+    duke.bossSkillTimerSec = FIXED_TIMESTEP_SEC * 0.5;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(duke.bossSkillPhase).toBe('telegraph');
+    expect(duke.telegraphKind).toBe('lunge');
+    const wave12SpeedMult = Math.min(1.35, 1 + (getRogueliteWaveConfig(12).stageIndex - 1) * 0.04);
+    const expectedDukeDash = computeBossDashSpeed(duke.moveSpeed, wave12SpeedMult, true);
+    expect(expectedDukeDash).toBeGreaterThan(Math.max(260, duke.moveSpeed * 4.4));
+    expect(duke.telegraphRangePx).toBeCloseTo(expectedDukeDash * 0.48, 2);
+
+    // 3) Wave 24 (8-3 Starlight Maitre): Phase 1 uses 0.76s/4 arms/360px/6-base ring; Phase 2 uses 0.72s/6 arms/360px
+    advanceTime(engine, 0.12);
+    ctrl.setWaveForTest(24);
+    combat.traps.length = 0;
+    combat.enemyProjectiles.length = 0;
+    const star = combat.enemies.find((e) => e.isBoss)!;
+    expect(star.bossId).toBe('boss_starlight_maitre');
+    const p24 = engine.getSnapshot().player;
+    star.x = p24.x + 180;
+    star.y = p24.y;
+    star.bossSkillCount = 0;
+    star.bossEnraged = false;
+    star.hp = star.maxHp;
+    star.bossSkillPhase = 'idle';
+    star.bossSkillTimerSec = FIXED_TIMESTEP_SEC * 0.5;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+
+    expect(star.bossSkillPhase).toBe('telegraph');
+    expect(star.telegraphDurationSec).toBeCloseTo(ROGUELITE_STAR_BEAM_TELEGRAPH_SEC, 4);
+    expect(star.bossBeamArmCount).toBe(4);
+    expect(star.bossBeamLengthPx).toBe(ROGUELITE_STAR_BEAM_LENGTH_PX);
+    expect((star.telegraphAngles ?? []).length).toBeGreaterThanOrEqual(9);
+
+    // Execute P1 ring & verify speed reflects ROGUELITE_STAR_RING_SPEED (195 * 1.15)
+    star.bossSkillTimerSec = FIXED_TIMESTEP_SEC * 0.5;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(combat.enemyProjectiles.length).toBeGreaterThanOrEqual(ROGUELITE_STAR_RING_BASE_COUNT);
+    const starP1Speed = Math.hypot(combat.enemyProjectiles[0]!.vx, combat.enemyProjectiles[0]!.vy);
+    expect(starP1Speed).toBeCloseTo(ROGUELITE_STAR_RING_SPEED * 1.15, 2);
+
+    // Finish P1 execution -> resets beam overrides -> trigger Phase 2 enraged -> 6 arms & 0.72s telegraph
+    star.bossSkillTimerSec = FIXED_TIMESTEP_SEC * 0.5;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(star.bossSkillPhase).toBe('idle');
+    expect(star.bossBeamArmCount).toBeUndefined();
+    expect(star.bossBeamLengthPx).toBeUndefined();
+
+    star.hp = Math.floor(star.maxHp * 0.45);
+    star.bossSkillTimerSec = FIXED_TIMESTEP_SEC * 0.5;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(star.bossEnraged).toBe(true);
+    expect(star.bossSkillPhase).toBe('telegraph');
+    expect(star.telegraphDurationSec).toBeCloseTo(0.72, 4);
+    expect(star.bossBeamArmCount).toBe(ROGUELITE_STAR_BEAM_PHASE2_ARMS);
+    expect(star.bossBeamLengthPx).toBe(ROGUELITE_STAR_BEAM_LENGTH_PX);
+
     engine.destroy();
   });
 });

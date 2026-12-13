@@ -2,6 +2,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BIOME_BOSSES_BY_ID, getDifficultyConfig } from '@/data';
 import { buildActiveBossSnapshot } from '@/game/core/SnapshotBuilder';
 import {
+  computeBossDashSpeed,
+  ROGUELITE_INK_FAN_BASE_COUNT,
+  ROGUELITE_INK_FAN_SPEED,
+  ROGUELITE_INK_FAN_SPREAD_RAD,
+  ROGUELITE_STAR_BEAM_LENGTH_PX,
+  ROGUELITE_STAR_BEAM_PHASE2_ARMS,
+  ROGUELITE_STAR_BEAM_TELEGRAPH_SEC,
+  ROGUELITE_STAR_RING_BASE_COUNT,
+  ROGUELITE_STAR_RING_SPEED,
   scaleBossCooldown,
   scaleBossProjectileCount,
   shouldTriggerBossPhase2,
@@ -373,5 +382,456 @@ describe('Boss 50% HP Enraged Phase 2 (Session 2A)', () => {
     expect(onParticles).toHaveBeenCalledWith(
       expect.objectContaining({ count: 10, color: '#ef4444' }),
     );
+  });
+
+  it('v1.2-J: 4-3 boss_pepperoni_duke hybrid_volley aligns telegraph & execution parity across 2 full cycles', () => {
+    const spicy = getDifficultyConfig('spicy');
+    const callbacks = createNoopCombatCallbacks();
+    const boss = createSampleBoss('boss_pepperoni_duke');
+    boss.bossSkillPhase = 'idle';
+    boss.bossSkillTimerSec = 0.01;
+    boss.bossSkillCount = 0;
+
+    // Place player overlapping boss during execution to verify charge direct damage only triggers on skillIdx = 1
+    const farPlayer = createSamplePlayer({ x: boss.x + 160, y: boss.y });
+    const closePlayer = createSamplePlayer({ x: boss.x + 10, y: boss.y });
+    let ringCount = 0;
+    let directHits = 0;
+    const damagePlayer = () => {
+      directHits += 1;
+      return false;
+    };
+
+    // Cycle 0 (skillIdx = 0): idle -> telegraph ('ring')
+    stepBossAI({
+      enemy: boss,
+      dtSec: 0.05,
+      player: farPlayer,
+      toPlayerX: farPlayer.x - boss.x,
+      toPlayerY: farPlayer.y - boss.y,
+      distToPlayer: 160,
+      difficultyConfig: spicy,
+      callbacks,
+      damagePlayer,
+      rogueliteBossTuning: true,
+      fireRing: (_b, count) => {
+        ringCount += count;
+      },
+      fireFan: () => {},
+    });
+    expect(boss.bossSkillPhase).toBe('telegraph');
+    expect(boss.telegraphKind).toBe('ring');
+
+    // Cycle 0: telegraph -> executing (emits ring, increments bossSkillCount to 1)
+    stepBossAI({
+      enemy: boss,
+      dtSec: (boss.telegraphDurationSec ?? 0.8) + 0.05,
+      player: closePlayer,
+      toPlayerX: closePlayer.x - boss.x,
+      toPlayerY: closePlayer.y - boss.y,
+      distToPlayer: 10,
+      difficultyConfig: spicy,
+      callbacks,
+      damagePlayer,
+      rogueliteBossTuning: true,
+      fireRing: (_b, count) => {
+        ringCount += count;
+      },
+      fireFan: () => {},
+    });
+    expect(boss.bossSkillPhase).toBe('executing');
+    expect(boss.bossSkillCount).toBe(1);
+    expect(ringCount).toBeGreaterThanOrEqual(5);
+
+    // Cycle 0 executing step: MUST NOT dash (desiredVx/Vy === 0) and MUST NOT deal charge direct damage
+    const ringExec = stepBossAI({
+      enemy: boss,
+      dtSec: 0.05,
+      player: closePlayer,
+      toPlayerX: closePlayer.x - boss.x,
+      toPlayerY: closePlayer.y - boss.y,
+      distToPlayer: 10,
+      difficultyConfig: spicy,
+      callbacks,
+      damagePlayer,
+      rogueliteBossTuning: true,
+      fireRing: () => {},
+      fireFan: () => {},
+    });
+    expect(ringExec.desiredVx).toBe(0);
+    expect(ringExec.desiredVy).toBe(0);
+    expect(directHits).toBe(0);
+
+    // Finish Cycle 0 -> idle
+    stepBossAI({
+      enemy: boss,
+      dtSec: 1.0,
+      player: farPlayer,
+      toPlayerX: farPlayer.x - boss.x,
+      toPlayerY: farPlayer.y - boss.y,
+      distToPlayer: 160,
+      difficultyConfig: spicy,
+      callbacks,
+      damagePlayer,
+      rogueliteBossTuning: true,
+      fireRing: () => {},
+      fireFan: () => {},
+    });
+    expect(boss.bossSkillPhase).toBe('idle');
+
+    // Cycle 1 (skillIdx = 1): idle -> telegraph ('lunge')
+    boss.bossSkillTimerSec = 0.01;
+    stepBossAI({
+      enemy: boss,
+      dtSec: 0.05,
+      player: farPlayer,
+      toPlayerX: farPlayer.x - boss.x,
+      toPlayerY: farPlayer.y - boss.y,
+      distToPlayer: 160,
+      difficultyConfig: spicy,
+      callbacks,
+      damagePlayer,
+      rogueliteBossTuning: true,
+      fireRing: () => {},
+      fireFan: () => {},
+    });
+    expect(boss.bossSkillPhase).toBe('telegraph');
+    expect(boss.telegraphKind).toBe('lunge');
+
+    // Cycle 1: telegraph -> executing (increments bossSkillCount to 2)
+    stepBossAI({
+      enemy: boss,
+      dtSec: (boss.telegraphDurationSec ?? 0.8) + 0.05,
+      player: closePlayer,
+      toPlayerX: closePlayer.x - boss.x,
+      toPlayerY: closePlayer.y - boss.y,
+      distToPlayer: 10,
+      difficultyConfig: spicy,
+      callbacks,
+      damagePlayer,
+      rogueliteBossTuning: true,
+      fireRing: () => {},
+      fireFan: () => {},
+    });
+    expect(boss.bossSkillPhase).toBe('executing');
+    expect(boss.bossSkillCount).toBe(2);
+
+    // Cycle 1 executing step: MUST dash at exact computeBossDashSpeed & deal charge direct damage
+    const chargeExec = stepBossAI({
+      enemy: boss,
+      dtSec: 0.05,
+      player: closePlayer,
+      toPlayerX: closePlayer.x - boss.x,
+      toPlayerY: closePlayer.y - boss.y,
+      distToPlayer: 10,
+      difficultyConfig: spicy,
+      callbacks,
+      damagePlayer,
+      rogueliteBossTuning: true,
+      fireRing: () => {},
+      fireFan: () => {},
+    });
+    const expectedDashSpeed = computeBossDashSpeed(boss.moveSpeed, spicy.bossMoveSpeedMult, true);
+    expect(Math.hypot(chargeExec.desiredVx, chargeExec.desiredVy)).toBeCloseTo(
+      expectedDashSpeed,
+      4,
+    );
+    expect(directHits).toBe(1);
+  });
+
+  it('v1.2-J: 2-3 boss_kraken_chef ink_fan boosts fan width/count/speed in roguelite while keeping mainline relaxed isolated', () => {
+    const relaxed = getDifficultyConfig('relaxed');
+    const wave6Diff = {
+      ...getDifficultyConfig('spicy'),
+      bossProjectileCountMult: 1.15,
+      bossPhase1ProjectileSpeedMult: 1.15,
+      bossPhase2Enabled: false,
+    };
+    const callbacks = createNoopCombatCallbacks();
+    const player = createSamplePlayer({ x: 560, y: 300 });
+
+    // Roguelite Wave 6
+    const rlKraken = createSampleBoss('boss_kraken_chef');
+    rlKraken.bossSkillPhase = 'idle';
+    rlKraken.bossSkillTimerSec = 0.01;
+    const rlFans: Array<{ count: number; spread: number; speed: number }> = [];
+    stepBossAI({
+      enemy: rlKraken,
+      dtSec: 0.05,
+      player,
+      toPlayerX: player.x - rlKraken.x,
+      toPlayerY: player.y - rlKraken.y,
+      distToPlayer: Math.hypot(player.x - rlKraken.x, player.y - rlKraken.y),
+      difficultyConfig: wave6Diff,
+      callbacks,
+      damagePlayer: () => false,
+      rogueliteBossTuning: true,
+      fireRing: () => {},
+      fireFan: (_b, _c, count, spread, speed) => rlFans.push({ count, spread, speed }),
+    });
+    const expectedRlCount = scaleBossProjectileCount(
+      ROGUELITE_INK_FAN_BASE_COUNT,
+      wave6Diff,
+      false,
+    );
+    expect(expectedRlCount).toBe(5);
+    expect(rlKraken.telegraphKind).toBe('fan');
+    expect(rlKraken.telegraphAngles).toHaveLength(expectedRlCount);
+
+    stepBossAI({
+      enemy: rlKraken,
+      dtSec: (rlKraken.telegraphDurationSec ?? 0.8) + 0.05,
+      player,
+      toPlayerX: player.x - rlKraken.x,
+      toPlayerY: player.y - rlKraken.y,
+      distToPlayer: Math.hypot(player.x - rlKraken.x, player.y - rlKraken.y),
+      difficultyConfig: wave6Diff,
+      callbacks,
+      damagePlayer: () => false,
+      rogueliteBossTuning: true,
+      fireRing: () => {},
+      fireFan: (_b, _c, count, spread, speed) => rlFans.push({ count, spread, speed }),
+    });
+    expect(rlFans).toHaveLength(1);
+    expect(rlFans[0]!.count).toBe(expectedRlCount);
+    expect(rlFans[0]!.spread).toBeCloseTo(ROGUELITE_INK_FAN_SPREAD_RAD, 4);
+    expect(rlFans[0]!.speed).toBeCloseTo(ROGUELITE_INK_FAN_SPEED * 1.15, 4);
+
+    // Mainline relaxed isolation (rogueliteBossTuning omitted)
+    const mainKraken = createSampleBoss('boss_kraken_chef');
+    mainKraken.bossSkillPhase = 'idle';
+    mainKraken.bossSkillTimerSec = 0.01;
+    const mainFans: Array<{ count: number; spread: number; speed: number }> = [];
+    stepBossAI({
+      enemy: mainKraken,
+      dtSec: 0.05,
+      player,
+      toPlayerX: player.x - mainKraken.x,
+      toPlayerY: player.y - mainKraken.y,
+      distToPlayer: Math.hypot(player.x - mainKraken.x, player.y - mainKraken.y),
+      difficultyConfig: relaxed,
+      callbacks,
+      damagePlayer: () => false,
+      fireRing: () => {},
+      fireFan: (_b, _c, count, spread, speed) => mainFans.push({ count, spread, speed }),
+    });
+    expect(mainKraken.telegraphAngles).toHaveLength(3);
+    stepBossAI({
+      enemy: mainKraken,
+      dtSec: (mainKraken.telegraphDurationSec ?? 0.8) + 0.05,
+      player,
+      toPlayerX: player.x - mainKraken.x,
+      toPlayerY: player.y - mainKraken.y,
+      distToPlayer: Math.hypot(player.x - mainKraken.x, player.y - mainKraken.y),
+      difficultyConfig: relaxed,
+      callbacks,
+      damagePlayer: () => false,
+      fireRing: () => {},
+      fireFan: (_b, _c, count, spread, speed) => mainFans.push({ count, spread, speed }),
+    });
+    expect(mainFans).toHaveLength(1);
+    expect(mainFans[0]!.count).toBe(3);
+    expect(mainFans[0]!.spread).toBeCloseTo(0.72, 4);
+    expect(mainFans[0]!.speed).toBeCloseTo(195, 4);
+  });
+
+  it('v1.2-J: 8-3 boss_starlight_maitre star_cross_beam upgrades to 360px & 6-arm hexagram in roguelite Phase 2 while isolating mainline spicy Phase 2', () => {
+    const spicy = getDifficultyConfig('spicy');
+    const starDef = BIOME_BOSSES_BY_ID.get('boss_starlight_maitre')!;
+    const callbacks = createNoopCombatCallbacks();
+    const wave24Diff = {
+      ...spicy,
+      bossProjectileCountMult: 1.5,
+      bossProjectileVolleyCap: 24,
+      bossPhase2ProjectileVolleyCap: 28,
+      bossPhase1ProjectileSpeedMult: 1.15,
+      bossPhase2ProjectileSpeedMult: 1.28,
+      bossPhase2Enabled: true,
+    };
+
+    const runStarAttack = (opts: {
+      enraged: boolean;
+      skillIdx: number;
+      playerAngleRad: number;
+      playerDistPx: number;
+      rogueliteBossTuning?: boolean;
+      difficultyConfig: typeof spicy;
+    }) => {
+      const boss = createSampleBoss('boss_starlight_maitre');
+      boss.bossEnraged = opts.enraged;
+      boss.hp = opts.enraged ? Math.floor(boss.maxHp * 0.4) : boss.maxHp;
+      boss.bossSkillPhase = 'idle';
+      boss.bossSkillTimerSec = 0.01;
+      boss.bossSkillCount = opts.skillIdx;
+      const p = createSamplePlayer({
+        x: boss.x + Math.cos(opts.playerAngleRad) * opts.playerDistPx,
+        y: boss.y + Math.sin(opts.playerAngleRad) * opts.playerDistPx,
+      });
+      const dx = p.x - boss.x;
+      const dy = p.y - boss.y;
+      let beamHits = 0;
+      const rings: Array<{ count: number; speed: number }> = [];
+
+      // idle -> telegraph
+      stepBossAI({
+        enemy: boss,
+        dtSec: 0.05,
+        player: p,
+        toPlayerX: dx,
+        toPlayerY: dy,
+        distToPlayer: opts.playerDistPx,
+        difficultyConfig: opts.difficultyConfig,
+        callbacks,
+        damagePlayer: () => {
+          beamHits += 1;
+          return false;
+        },
+        rogueliteBossTuning: opts.rogueliteBossTuning,
+        fireRing: (_b, count, speed) => rings.push({ count, speed }),
+        fireFan: () => {},
+      });
+      const telegraphSec = boss.telegraphDurationSec;
+      const armCount = boss.bossBeamArmCount;
+      const beamLen = boss.bossBeamLengthPx;
+      const telegraphRingCount = boss.telegraphAngles?.length ?? 0;
+
+      // telegraph -> executing
+      stepBossAI({
+        enemy: boss,
+        dtSec: (telegraphSec ?? 0.9) + 0.05,
+        player: p,
+        toPlayerX: dx,
+        toPlayerY: dy,
+        distToPlayer: opts.playerDistPx,
+        difficultyConfig: opts.difficultyConfig,
+        callbacks,
+        damagePlayer: () => {
+          beamHits += 1;
+          return false;
+        },
+        rogueliteBossTuning: opts.rogueliteBossTuning,
+        fireRing: (_b, count, speed) => rings.push({ count, speed }),
+        fireFan: () => {},
+      });
+
+      // executing -> idle (verify cleanup)
+      stepBossAI({
+        enemy: boss,
+        dtSec: 1.0,
+        player: p,
+        toPlayerX: dx,
+        toPlayerY: dy,
+        distToPlayer: opts.playerDistPx,
+        difficultyConfig: opts.difficultyConfig,
+        callbacks,
+        damagePlayer: () => false,
+        rogueliteBossTuning: opts.rogueliteBossTuning,
+        fireRing: () => {},
+        fireFan: () => {},
+      });
+
+      return {
+        telegraphSec,
+        armCount,
+        beamLen,
+        telegraphRingCount,
+        beamHits,
+        rings,
+        cleanedArmCount: boss.bossBeamArmCount,
+        cleanedBeamLen: boss.bossBeamLengthPx,
+      };
+    };
+
+    // 1) Roguelite Wave 24 Phase 1: 0.76s telegraph, 4 arms, 360px, base 6 ring (>= 9 scaled)
+    const rlP1 = runStarAttack({
+      enraged: false,
+      skillIdx: 0,
+      playerAngleRad: 0,
+      playerDistPx: 345, // beyond mainline 310px, within Roguelite 360px
+      rogueliteBossTuning: true,
+      difficultyConfig: wave24Diff,
+    });
+    expect(rlP1.telegraphSec).toBeCloseTo(ROGUELITE_STAR_BEAM_TELEGRAPH_SEC, 4);
+    expect(rlP1.armCount).toBe(4);
+    expect(rlP1.beamLen).toBe(ROGUELITE_STAR_BEAM_LENGTH_PX);
+    expect(rlP1.telegraphRingCount).toBe(
+      scaleBossProjectileCount(ROGUELITE_STAR_RING_BASE_COUNT, wave24Diff, false),
+    );
+    expect(rlP1.telegraphRingCount).toBeGreaterThanOrEqual(9);
+    expect(rlP1.beamHits).toBe(1);
+    expect(rlP1.rings[0]!.speed).toBeCloseTo(ROGUELITE_STAR_RING_SPEED * 1.15, 4);
+    expect(rlP1.cleanedArmCount).toBeUndefined();
+    expect(rlP1.cleanedBeamLen).toBeUndefined();
+
+    // 2) Roguelite Wave 24 Phase 2 (enraged): 0.72s telegraph, 6 arms (60deg spacing), alternating 0 / 30deg
+    const rlP2EvenHit60 = runStarAttack({
+      enraged: true,
+      skillIdx: 0,
+      playerAngleRad: Math.PI / 3, // 60 deg -> arm k=1 on even skill
+      playerDistPx: 220,
+      rogueliteBossTuning: true,
+      difficultyConfig: wave24Diff,
+    });
+    expect(rlP2EvenHit60.telegraphSec).toBeCloseTo(0.72, 4);
+    expect(rlP2EvenHit60.armCount).toBe(ROGUELITE_STAR_BEAM_PHASE2_ARMS);
+    expect(rlP2EvenHit60.beamLen).toBe(ROGUELITE_STAR_BEAM_LENGTH_PX);
+    expect(rlP2EvenHit60.beamHits).toBe(1);
+
+    // Safe gap on even skill: 30 deg (Math.PI / 6) at 220px must NOT hit
+    const rlP2EvenSafe30 = runStarAttack({
+      enraged: true,
+      skillIdx: 0,
+      playerAngleRad: Math.PI / 6,
+      playerDistPx: 220,
+      rogueliteBossTuning: true,
+      difficultyConfig: wave24Diff,
+    });
+    expect(rlP2EvenSafe30.beamHits).toBe(0);
+
+    // Odd skill rotates by +30 deg (Math.PI / 6) -> 30 deg hits, 0 deg is safe gap
+    const rlP2OddHit30 = runStarAttack({
+      enraged: true,
+      skillIdx: 1,
+      playerAngleRad: Math.PI / 6,
+      playerDistPx: 220,
+      rogueliteBossTuning: true,
+      difficultyConfig: wave24Diff,
+    });
+    expect(rlP2OddHit30.beamHits).toBe(1);
+
+    const rlP2OddSafe0 = runStarAttack({
+      enraged: true,
+      skillIdx: 1,
+      playerAngleRad: 0,
+      playerDistPx: 220,
+      rogueliteBossTuning: true,
+      difficultyConfig: wave24Diff,
+    });
+    expect(rlP2OddSafe0.beamHits).toBe(0);
+
+    // 3) Mainline spicy Phase 2 isolation: stays 0.90s telegraph, 4 arms (undefined), 310px (undefined), base 4 ring
+    const mainP2Far = runStarAttack({
+      enraged: true,
+      skillIdx: 0,
+      playerAngleRad: 0,
+      playerDistPx: 345, // outside mainline 310px + player.radius * 0.4
+      difficultyConfig: spicy,
+    });
+    expect(mainP2Far.telegraphSec).toBeCloseTo(starDef.telegraphSec, 4);
+    expect(mainP2Far.armCount).toBeUndefined();
+    expect(mainP2Far.beamLen).toBeUndefined();
+    expect(mainP2Far.beamHits).toBe(0);
+    expect(mainP2Far.telegraphRingCount).toBe(scaleBossProjectileCount(4, spicy, true));
+    expect(mainP2Far.rings[0]!.speed).toBeCloseTo(165 * spicy.bossPhase2ProjectileSpeedMult, 4);
+
+    // Also verify mainline spicy Phase 2 does NOT fire 60-degree arm (only 0/90/180/270)
+    const mainP2At60 = runStarAttack({
+      enraged: true,
+      skillIdx: 0,
+      playerAngleRad: Math.PI / 3,
+      playerDistPx: 220,
+      difficultyConfig: spicy,
+    });
+    expect(mainP2At60.beamHits).toBe(0);
   });
 });
