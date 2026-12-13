@@ -174,6 +174,54 @@ test.describe('Roguelite Mode ("Hearth Trial" / 灶火试炼) End-to-End Flow', 
     const shopModal = page.getByTestId('roguelite-shop-modal');
     await expect(shopModal).toBeVisible();
 
+    // 2-layout) Desktop shop stacks full-width 3x2 landscape module slots above owned-items tray
+    const desktopViewport = page.viewportSize() ?? { width: 1280, height: 720 };
+    const desktopModulesBox = await page.getByTestId('roguelite-shop-modules').boundingBox();
+    const desktopOwnedBox = await page.getByTestId('roguelite-shop-owned-items').boundingBox();
+    const desktopStatsBox = await page.getByTestId('roguelite-shop-stats-panel').boundingBox();
+    assertBoxWithinViewport(
+      desktopModulesBox,
+      desktopViewport.width,
+      desktopViewport.height,
+      'desktop roguelite-shop-modules',
+    );
+    assertBoxWithinViewport(
+      desktopOwnedBox,
+      desktopViewport.width,
+      desktopViewport.height,
+      'desktop roguelite-shop-owned-items',
+    );
+    assertBoxWithinViewport(
+      desktopStatsBox,
+      desktopViewport.width,
+      desktopViewport.height,
+      'desktop roguelite-shop-stats-panel',
+    );
+    expect(boxesOverlap(desktopModulesBox, desktopOwnedBox)).toBe(false);
+    expect(boxesOverlap(desktopModulesBox, desktopStatsBox)).toBe(false);
+    expect(boxesOverlap(desktopOwnedBox, desktopStatsBox)).toBe(false);
+    expect(
+      desktopOwnedBox.y,
+      'owned items tray should sit below full-width modules panel on desktop',
+    ).toBeGreaterThanOrEqual(desktopModulesBox.y + desktopModulesBox.height - 2);
+    expect(
+      Math.abs(desktopModulesBox.width - desktopOwnedBox.width),
+      'modules and owned items panels should share full left-pane width on desktop',
+    ).toBeLessThanOrEqual(2);
+    for (let slotIdx = 0; slotIdx < 6; slotIdx += 1) {
+      const slotBox = await page.getByTestId(`roguelite-shop-module-slot-${slotIdx}`).boundingBox();
+      assertBoxWithinViewport(
+        slotBox,
+        desktopViewport.width,
+        desktopViewport.height,
+        `desktop roguelite-shop-module-slot-${slotIdx}`,
+      );
+      expect(
+        slotBox.width,
+        `desktop module slot ${slotIdx} should have landscape width > height`,
+      ).toBeGreaterThan(slotBox.height * 1.5);
+    }
+
     // 2a) Verify Lock + Reroll preserves locked slot 0
     const initialOffers = await readShopOffers(page);
     expect(initialOffers).toHaveLength(4);

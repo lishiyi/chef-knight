@@ -72,7 +72,8 @@ const SHOP_ITEM_CATALOG_ORDER: ReadonlyMap<string, number> = new Map(
 /**
  * Brotato-inspired Hearth Special Shop modal:
  * - Left/Main: 4-slot shop shelf (buy, per-slot lock/unlock, incremental reroll) +
- *   shared lower loadout split between Off-hand auto modules and Owned items square icons
+ *   lower loadout: stacked full-width Off-hand auto modules (3x2 landscape cards) above
+ *   scrollable Owned items icon tray on desktop, or side-by-side in compact landscape
  *   (tap any owned item icon to inspect detailed attributes).
  * - Right: Real-time aggregated stats sidebar with green/red positive/negative highlights,
  *   plus bottom-right docked "Start Next Wave (X-Y)" CTA so the left area extends full height.
@@ -318,7 +319,9 @@ export function RogueliteShopModal({
     >
       <div
         className={`ck-parchment relative flex w-full max-w-6xl flex-col overflow-hidden border-[3px] border-[#b45309] shadow-[0_24px_70px_rgba(0,0,0,0.88)] ${
-          compact ? 'h-[97dvh] rounded-2xl' : 'h-[96dvh] rounded-2xl sm:h-[92dvh] sm:rounded-3xl'
+          compact
+            ? 'h-[97dvh] rounded-2xl'
+            : 'h-[96dvh] rounded-2xl sm:h-[min(94dvh,720px)] sm:rounded-3xl'
         }`}
       >
         {/* Top Wood Header: Wave Cleared + Gold + Reroll */}
@@ -405,11 +408,11 @@ export function RogueliteShopModal({
             compact ? 'flex-row' : 'flex-col sm:flex-row'
           }`}
         >
-          {/* Left Primary Area (Fixed on >=800px; only Owned Items tray scrolls vertically) */}
+          {/* Left Primary Area (Fixed on compact >=800px; desktop stacks shelf + modules + scrollable owned tray) */}
           <div
             data-testid="roguelite-shop-main-pane"
-            className={`flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain min-[800px]:overflow-hidden ${
-              compact ? 'gap-1.5 p-1.5' : 'gap-2.5 p-2.5 sm:gap-3 sm:p-3.5'
+            className={`flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain ${
+              compact ? 'gap-1.5 p-1.5 min-[800px]:overflow-hidden' : 'gap-2.5 p-2.5 sm:p-3'
             }`}
           >
             {/* 4-Slot Shop Shelf */}
@@ -659,24 +662,26 @@ export function RogueliteShopModal({
               })}
             </div>
 
-            {/* Shared Lower Loadout: Fixed Off-Hand Auto Modules (Left) + Scrollable Owned Items Grid (Right) */}
+            {/* Lower Loadout: Compact side-by-side vs Desktop stacked full-width Modules (3x2) + Owned Items tray */}
             <div
-              className={`grid min-h-0 items-stretch min-[800px]:flex-1 min-[800px]:overflow-hidden ${
+              className={
                 compact
-                  ? 'grid-cols-[minmax(0,1.62fr)_minmax(0,1fr)] gap-1.5'
-                  : 'grid-cols-1 gap-2.5 sm:gap-3 md:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]'
-              }`}
+                  ? 'grid min-h-0 grid-cols-[minmax(0,1.62fr)_minmax(0,1fr)] items-stretch gap-1.5 min-[800px]:flex-1 min-[800px]:overflow-hidden'
+                  : 'flex min-h-0 flex-1 flex-col gap-2.5'
+              }
             >
-              {/* Off-hand Module Management Bar (same fixed height as Owned Items) */}
+              {/* Off-hand Module Management Bar */}
               <div
                 data-testid="roguelite-shop-modules"
                 className={`flex min-h-0 flex-col overflow-hidden border-2 border-[#b0895c] bg-[#f3e4c3]/85 ${
-                  compact ? 'rounded-xl p-1.5' : 'rounded-2xl p-2.5 sm:p-3'
+                  compact
+                    ? 'rounded-xl p-1.5'
+                    : 'shrink-0 rounded-2xl px-2.5 py-2 sm:px-3 sm:py-2.5'
                 }`}
               >
                 <div
                   className={`flex shrink-0 items-center justify-between gap-2 ${
-                    compact ? 'mb-1' : 'mb-2'
+                    compact ? 'mb-1' : 'mb-1.5'
                   }`}
                 >
                   <h3
@@ -693,10 +698,10 @@ export function RogueliteShopModal({
 
                 <div
                   data-testid="roguelite-shop-modules-grid"
-                  className={`grid min-h-0 flex-1 ${
+                  className={`grid min-h-0 ${
                     compact
-                      ? 'grid-cols-2 gap-1 min-[740px]:grid-cols-3 min-[800px]:grid-rows-2'
-                      : 'grid-cols-2 gap-2 sm:grid-cols-3 min-[800px]:grid-rows-2'
+                      ? 'flex-1 grid-cols-2 gap-1 min-[740px]:grid-cols-3 min-[800px]:grid-rows-2'
+                      : 'auto-rows-fr grid-cols-2 gap-2 sm:grid-cols-3'
                   }`}
                 >
                   {moduleSlots.map((mod, slotIdx) => {
@@ -709,7 +714,7 @@ export function RogueliteShopModal({
                           className={`flex h-full items-center justify-center border-2 border-dashed border-[#b0895c]/60 bg-[#fff9ec]/45 font-bold text-[#8c6b4a] ${
                             compact
                               ? 'min-h-[46px] rounded-lg text-[10px] min-[800px]:min-h-0'
-                              : 'min-h-[72px] rounded-xl text-xs min-[800px]:min-h-0'
+                              : 'min-h-[76px] rounded-xl text-xs'
                           }`}
                         >
                           {t(locale, 'rl_shop_module_empty')}
@@ -741,7 +746,9 @@ export function RogueliteShopModal({
                         data-module-id={mod.moduleId}
                         data-tier={mod.tier}
                         className={`flex h-full min-h-0 flex-col justify-between border-2 ${
-                          compact ? 'gap-0.5 rounded-lg px-1 pt-1 pb-1.5' : 'gap-1.5 rounded-xl p-2'
+                          compact
+                            ? 'gap-0.5 rounded-lg px-1 pt-1 pb-1.5'
+                            : 'min-h-[76px] gap-1.5 rounded-xl p-2'
                         } ${style.cardBorder} ${style.cardBg}`}
                       >
                         <div className={`flex min-w-0 items-center ${compact ? 'gap-1' : 'gap-2'}`}>
@@ -829,12 +836,14 @@ export function RogueliteShopModal({
               <div
                 data-testid="roguelite-shop-owned-items"
                 className={`flex min-h-0 flex-col overflow-hidden border-2 border-[#b0895c] bg-[#f3e4c3]/85 ${
-                  compact ? 'rounded-xl p-1.5' : 'rounded-2xl p-2.5 sm:p-3'
+                  compact
+                    ? 'rounded-xl p-1.5'
+                    : 'min-h-[112px] flex-1 rounded-2xl px-2.5 py-2 sm:px-3 sm:py-2.5'
                 }`}
               >
                 <div
                   className={`flex shrink-0 items-center justify-between gap-1.5 ${
-                    compact ? 'mb-1' : 'mb-2'
+                    compact ? 'mb-1' : 'mb-1.5'
                   }`}
                 >
                   <h3
@@ -865,7 +874,7 @@ export function RogueliteShopModal({
                       className={`flex h-full items-center justify-center border-2 border-dashed border-[#b0895c]/60 bg-[#fff9ec]/45 font-bold text-[#8c6b4a] ${
                         compact
                           ? 'min-h-[46px] rounded-lg text-[10px]'
-                          : 'min-h-[72px] rounded-xl text-xs'
+                          : 'min-h-[56px] rounded-xl text-xs'
                       }`}
                     >
                       {t(locale, 'rl_shop_owned_items_empty')}
@@ -999,7 +1008,9 @@ export function RogueliteShopModal({
                   <div
                     key={row.key}
                     className={`flex items-center justify-between gap-1.5 border-b border-[#d6b98c]/55 last:border-b-0 ${
-                      compact ? 'py-0.5 text-[10.5px] leading-tight' : 'py-0.5 text-[11px]'
+                      compact
+                        ? 'py-0.5 text-[10.5px] leading-tight'
+                        : 'py-0.5 text-[11px] sm:py-[3px] sm:text-[11.5px]'
                     }`}
                   >
                     <span className="truncate font-bold text-[#6b4226]">
