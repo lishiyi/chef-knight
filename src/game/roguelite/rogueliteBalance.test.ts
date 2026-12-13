@@ -23,6 +23,7 @@ import { createMemoryStorageWithStore } from '@/test/testHelpers';
 import { RogueliteSaveStore } from './RogueliteSaveStore';
 import {
   computeRogueliteEnemyHp,
+  computeRogueliteEnemyXp,
   computeRogueliteLevelWeaponMult,
   computeRogueliteXpForNextLevel,
   computeWaveKillGoldSoftCap,
@@ -384,7 +385,18 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
             }
             killGoldThisWave += eliteGold;
           }
-          const xpPerKill = 3 + Math.floor(wave.stageIndex * 0.55);
+          const avgNormalXp =
+            layer.spawnPool.reduce((sum, entry) => {
+              const eDef = ENEMIES_BY_ID.get(entry.enemyId);
+              const tier = eDef?.tierInBiome ?? 1;
+              return sum + computeRogueliteEnemyXp(wave, tier, false) * entry.weight;
+            }, 0) / Math.max(1, totalWeight);
+          const avgEliteXp =
+            layer.spawnPool.reduce((sum, entry) => {
+              const eDef = ENEMIES_BY_ID.get(entry.enemyId);
+              const tier = eDef?.tierInBiome ?? 1;
+              return sum + computeRogueliteEnemyXp(wave, tier, true) * entry.weight;
+            }, 0) / Math.max(1, totalWeight);
 
           let waveIncome = killGoldThisWave + wave.clearBountyGold;
           const tipJarStacks = ownedItems['rl_item_golden_tip_jar'] ?? 0;
@@ -415,7 +427,7 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
               waveIncome +=
                 wave.bossKillBonusGold +
                 Math.max(8, Math.round((12 + wave.stageIndex * 2.5) * luckBonusMult));
-              xp += 36 + wave.stageIndex * 6;
+              xp += computeRogueliteEnemyXp(wave, 3, false, true);
               // Mirror RogueliteSessionController.grantRandomBossKillItem()
               const eligibleRewards = ROGUELITE_SHOP_ITEMS.filter(
                 (it) => (ownedItems[it.id] ?? 0) < it.maxStacks,
@@ -438,9 +450,7 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
             totalIncomeBeforeFinalWave += waveIncome;
           }
           // Account for realistic arena XP orb collection rate (~75%; uncollected XP expires on wave end)
-          xp += Math.round(
-            (estimatedKills * xpPerKill + eliteKills * (14 + wave.stageIndex * 2)) * 0.75,
-          );
+          xp += Math.round((estimatedKills * avgNormalXp + eliteKills * avgEliteXp) * 0.75);
 
           // Apply level-ups gained during this wave with v1.2-B rarity multipliers & templates
           let needed = computeRogueliteXpForNextLevel(level);

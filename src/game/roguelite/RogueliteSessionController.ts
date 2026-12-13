@@ -108,6 +108,12 @@ export const ROGUELITE_TIER_HP_WEIGHT: Readonly<Record<1 | 2 | 3, number>> = {
   3: 2.35,
 };
 export const ROGUELITE_ELITE_HP_MULT = 2.8;
+export const ROGUELITE_TIER_XP_WEIGHT: Readonly<Record<1 | 2 | 3, number>> = {
+  1: 0.8,
+  2: 1.3,
+  3: 1.9,
+};
+export const ROGUELITE_ELITE_XP_MULT = 2.2;
 export const ROGUELITE_WAVE_KILL_GOLD_SOFT_CAP_MULT = 0.3;
 export const ROGUELITE_TIP_JAR_INTEREST_RATE = 0.08;
 export const ROGUELITE_TIP_JAR_INTEREST_CAP_PER_STACK = 20;
@@ -139,6 +145,27 @@ export function computeRogueliteEnemyHp(
     4,
     Math.round(wave.normalEnemyBaseHp * tierWeight * (isElite ? ROGUELITE_ELITE_HP_MULT : 1)),
   );
+}
+
+/** Computes standalone Roguelite enemy XP differentiated by biome tier and calibrated elite multiplier. */
+export function computeRogueliteEnemyXp(
+  wave: Pick<RogueliteWaveConfig, 'stageIndex'>,
+  tierInBiome: 1 | 2 | 3,
+  isElite: boolean,
+  isBoss = false,
+): number {
+  if (isBoss) {
+    return 30 + wave.stageIndex * 5;
+  }
+  const baseStageXp = 2.3 + wave.stageIndex * 0.58;
+  const normalXp = Math.max(
+    2,
+    Math.round(baseStageXp * (ROGUELITE_TIER_XP_WEIGHT[tierInBiome] ?? 1.0)),
+  );
+  if (isElite) {
+    return Math.max(normalXp + 2, Math.round(normalXp * ROGUELITE_ELITE_XP_MULT));
+  }
+  return normalXp;
 }
 
 /**
@@ -1464,11 +1491,13 @@ export class RogueliteSessionController {
       this.waveNonBossKillGoldDropped += baseGold;
     }
 
-    const baseXp = enemy.isBoss
-      ? 36 + wave.stageIndex * 6
-      : enemy.isElite
-        ? 14 + wave.stageIndex * 2
-        : 3 + Math.floor(wave.stageIndex * 0.55);
+    const tierInBiome = enemyDef?.tierInBiome ?? 1;
+    const baseXp = computeRogueliteEnemyXp(
+      wave,
+      tierInBiome,
+      Boolean(enemy.isElite),
+      Boolean(enemy.isBoss),
+    );
 
     this.waveTelemetry.killGoldDropped += baseGold;
     this.ctx.combatSystem.spawnRogueliteLootDrop({

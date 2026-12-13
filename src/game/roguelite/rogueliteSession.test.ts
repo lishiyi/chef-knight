@@ -11,6 +11,7 @@ import {
   IRON_SPATULA_MODS,
   ROGUELITE_MAX_MODULE_SLOTS,
   ROGUELITE_SHOP_ITEMS,
+  ROGUELITE_STAGE_COUNT,
   ROGUELITE_TOTAL_WAVES,
   type RogueliteEquippedModule,
   type RogueliteShopOffer,
@@ -28,6 +29,7 @@ import {
   buildRogueliteComputedStats,
   computeRogueliteEnemyContactDamage,
   computeRogueliteEnemyHp,
+  computeRogueliteEnemyXp,
   computeRogueliteXpForNextLevel,
   ROGUELITE_BOSS_VICTORY_CHEST_FORCE_COLLECT_SEC,
   ROGUELITE_BOSS_VICTORY_CHEST_POP_SEC,
@@ -3251,6 +3253,105 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
       const hp3 = computeRogueliteEnemyHp(wave, 3, false);
       expect(hp2 / hp1, `Wave ${w} Tier2/Tier1 ratio`).toBeGreaterThanOrEqual(1.75);
       expect(hp3 / hp1, `Wave ${w} Tier3/Tier1 ratio`).toBeGreaterThanOrEqual(2.8);
+    }
+
+    engine.destroy();
+  });
+
+  it('v1.2-H: differentiates enemy XP by biome tier, calibrates elite XP to 1.9x–2.5x normal, and drops matching LootDropEntity.rogueliteXp on live kills', () => {
+    mockMathRandomSeeded(808);
+
+    // 1) Pure formula invariants across all 8 stages (Stage 1..8)
+    for (let stageIndex = 1; stageIndex <= ROGUELITE_STAGE_COUNT; stageIndex += 1) {
+      const wave = { stageIndex };
+      const normal1 = computeRogueliteEnemyXp(wave, 1, false);
+      const normal2 = computeRogueliteEnemyXp(wave, 2, false);
+      const normal3 = computeRogueliteEnemyXp(wave, 3, false);
+      const elite1 = computeRogueliteEnemyXp(wave, 1, true);
+      const elite2 = computeRogueliteEnemyXp(wave, 2, true);
+      const elite3 = computeRogueliteEnemyXp(wave, 3, true);
+      const bossXp = computeRogueliteEnemyXp(wave, 3, false, true);
+
+      expect(normal1, `Stage ${stageIndex} Tier 1 < Tier 2 XP`).toBeLessThan(normal2);
+      expect(normal2, `Stage ${stageIndex} Tier 2 < Tier 3 XP`).toBeLessThan(normal3);
+
+      for (const [tier, normalXp, eliteXp] of [
+        [1, normal1, elite1],
+        [2, normal2, elite2],
+        [3, normal3, elite3],
+      ] as const) {
+        const ratio = eliteXp / normalXp;
+        expect(
+          ratio,
+          `Stage ${stageIndex} Tier ${tier} elite/normal XP >= 1.9`,
+        ).toBeGreaterThanOrEqual(1.9);
+        expect(
+          ratio,
+          `Stage ${stageIndex} Tier ${tier} elite/normal XP <= 2.5`,
+        ).toBeLessThanOrEqual(2.5);
+      }
+
+      expect(elite1, `Stage ${stageIndex} Tier 1 Elite < Tier 2 Elite XP`).toBeLessThan(elite2);
+      expect(elite2, `Stage ${stageIndex} Tier 2 Elite < Tier 3 Elite XP`).toBeLessThan(elite3);
+      expect(elite3, `Stage ${stageIndex} Tier 3 Elite < Boss XP`).toBeLessThan(bossXp);
+    }
+
+    // 2) Live kill loot drop parity across Tier 1/2/3 normal & elite enemies
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+    const spawnSystem = (
+      engine as unknown as { spawnSystem: import('@/game/systems/SpawnSystem').SpawnSystem }
+    ).spawnSystem;
+    const layout = (
+      engine as unknown as { activeLayout: import('@/game/core/SceneLayout').SceneLayout }
+    ).activeLayout;
+
+    const tier1Def = ENEMIES.find((e) => e.tierInBiome === 1)!;
+    const tier2Def = ENEMIES.find((e) => e.tierInBiome === 2)!;
+    const tier3Def = ENEMIES.find((e) => e.tierInBiome === 3)!;
+
+    for (const waveNum of [1, 10]) {
+      ctrl.setWaveForTest(waveNum);
+      const wave = getRogueliteWaveConfig(waveNum);
+
+      for (const [def, isElite] of [
+        [tier1Def, false],
+        [tier2Def, false],
+        [tier3Def, false],
+        [tier1Def, true],
+        [tier2Def, true],
+        [tier3Def, true],
+      ] as const) {
+        advanceTime(engine, 0.3);
+        combat.enemies.length = 0;
+        combat.lootDrops.length = 0;
+        const player = engine.getSnapshot().player;
+        const foe = spawnSystem.spawnSpecificEnemy({
+          enemyId: def.id,
+          layout,
+          playerX: player.x,
+          playerY: player.y,
+          enemies: combat.enemies,
+          isElite,
+          overridePos: { x: player.x + 36, y: player.y },
+          overrideMaxHp: 1,
+          overrideContactDamage: 0,
+        });
+        expect(foe).not.toBeNull();
+        combat.playerCombat.cooldownRemainingSec = 0;
+        engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+
+        expect(combat.enemies.filter((e) => e.hp > 0)).toHaveLength(0);
+        expect(combat.lootDrops).toHaveLength(1);
+        expect(
+          combat.lootDrops[0]!.rogueliteXp,
+          `Wave ${waveNum} Tier ${def.tierInBiome} elite=${isElite} drop XP`,
+        ).toBe(computeRogueliteEnemyXp(wave, def.tierInBiome, isElite, false));
+      }
     }
 
     engine.destroy();
