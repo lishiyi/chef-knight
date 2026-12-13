@@ -87,6 +87,7 @@ import {
   computeRogueliteStats,
   computeRogueliteStatsFromRun,
   ROGUELITE_BASE_STATS,
+  ROGUELITE_STAT_CAPS,
   type RogueliteComputedStats,
 } from './rogueliteStats';
 
@@ -249,7 +250,11 @@ interface LevelUpTemplate {
   readonly buildDelta: (mult: number) => RogueliteStatDelta;
   readonly formatDescZh: (delta: RogueliteStatDelta) => string;
   readonly formatDescEn: (delta: RogueliteStatDelta) => string;
+  /** Returns true when this stat has already reached its hard upper cap and further upgrades have no combat effect. */
+  readonly isCapped?: (stats: RogueliteComputedStats) => boolean;
 }
+
+const STAT_CAP_EPS = 1e-6;
 
 export const RARITY_STAT_MULT: Readonly<Record<RogueliteRarity, number>> = {
   common: 1.0,
@@ -294,6 +299,7 @@ const LEVEL_UP_TEMPLATES: readonly LevelUpTemplate[] = [
     buildDelta: (m) => ({ attackSpeedPct: Math.round(7 * m) / 100 }),
     formatDescZh: (d) => `攻击速度 +${Math.round((d.attackSpeedPct ?? 0) * 100)}%`,
     formatDescEn: (d) => `Attack Speed +${Math.round((d.attackSpeedPct ?? 0) * 100)}%`,
+    isCapped: (s) => s.attackSpeedMult >= ROGUELITE_STAT_CAPS.maxAttackSpeedMult - STAT_CAP_EPS,
   },
   {
     key: 'crit_chance',
@@ -303,6 +309,7 @@ const LEVEL_UP_TEMPLATES: readonly LevelUpTemplate[] = [
     buildDelta: (m) => ({ critChancePct: Math.round(4 * m) / 100 }),
     formatDescZh: (d) => `暴击率 +${Math.round((d.critChancePct ?? 0) * 100)}%`,
     formatDescEn: (d) => `Crit Chance +${Math.round((d.critChancePct ?? 0) * 100)}%`,
+    isCapped: (s) => s.critChancePct >= ROGUELITE_STAT_CAPS.maxCritChancePct - STAT_CAP_EPS,
   },
   {
     key: 'crit_damage',
@@ -312,6 +319,7 @@ const LEVEL_UP_TEMPLATES: readonly LevelUpTemplate[] = [
     buildDelta: (m) => ({ critDamagePct: Math.round(12 * m) / 100 }),
     formatDescZh: (d) => `暴击伤害 +${Math.round((d.critDamagePct ?? 0) * 100)}%`,
     formatDescEn: (d) => `Crit Damage +${Math.round((d.critDamagePct ?? 0) * 100)}%`,
+    isCapped: (s) => s.critDamageMult >= ROGUELITE_STAT_CAPS.maxCritDamageMult - STAT_CAP_EPS,
   },
   {
     key: 'armor',
@@ -321,6 +329,7 @@ const LEVEL_UP_TEMPLATES: readonly LevelUpTemplate[] = [
     buildDelta: (m) => ({ armor: Math.max(1, Math.round(1.3 * m)) }),
     formatDescZh: (d) => `护甲 +${d.armor ?? 0}`,
     formatDescEn: (d) => `Armor +${d.armor ?? 0}`,
+    isCapped: (s) => s.armorDamageReduction >= ROGUELITE_STAT_CAPS.maxArmorReduction - STAT_CAP_EPS,
   },
   {
     key: 'dodge',
@@ -330,6 +339,7 @@ const LEVEL_UP_TEMPLATES: readonly LevelUpTemplate[] = [
     buildDelta: (m) => ({ dodgePct: Math.round(3 * m) / 100 }),
     formatDescZh: (d) => `闪避率 +${Math.round((d.dodgePct ?? 0) * 100)}%`,
     formatDescEn: (d) => `Dodge +${Math.round((d.dodgePct ?? 0) * 100)}%`,
+    isCapped: (s) => s.dodgePct >= ROGUELITE_STAT_CAPS.maxDodgePct - STAT_CAP_EPS,
   },
   {
     key: 'regen',
@@ -348,6 +358,7 @@ const LEVEL_UP_TEMPLATES: readonly LevelUpTemplate[] = [
     buildDelta: (m) => ({ lifestealPct: Math.round(2 * m) / 100 }),
     formatDescZh: (d) => `攻击吸血 +${Math.round((d.lifestealPct ?? 0) * 100)}%`,
     formatDescEn: (d) => `Lifesteal +${Math.round((d.lifestealPct ?? 0) * 100)}%`,
+    isCapped: (s) => s.lifestealPct >= ROGUELITE_STAT_CAPS.maxLifestealPct - STAT_CAP_EPS,
   },
   {
     key: 'move_speed',
@@ -357,6 +368,7 @@ const LEVEL_UP_TEMPLATES: readonly LevelUpTemplate[] = [
     buildDelta: (m) => ({ moveSpeedPct: Math.round(5 * m) / 100 }),
     formatDescZh: (d) => `移动速度 +${Math.round((d.moveSpeedPct ?? 0) * 100)}%`,
     formatDescEn: (d) => `Move Speed +${Math.round((d.moveSpeedPct ?? 0) * 100)}%`,
+    isCapped: (s) => s.moveSpeedMult >= ROGUELITE_STAT_CAPS.maxMoveSpeedMult - STAT_CAP_EPS,
   },
   {
     key: 'skill_cd',
@@ -366,6 +378,7 @@ const LEVEL_UP_TEMPLATES: readonly LevelUpTemplate[] = [
     buildDelta: (m) => ({ skillCooldownPct: Math.round(4 * m) / 100 }),
     formatDescZh: (d) => `模块冷却缩减 +${Math.round((d.skillCooldownPct ?? 0) * 100)}%`,
     formatDescEn: (d) => `Module CDR +${Math.round((d.skillCooldownPct ?? 0) * 100)}%`,
+    isCapped: (s) => s.skillCooldownPct >= ROGUELITE_STAT_CAPS.maxSkillCooldownPct - STAT_CAP_EPS,
   },
   {
     key: 'summon_power',
@@ -2540,7 +2553,9 @@ export class RogueliteSessionController {
 
   private rollLevelUpChoices(): RogueliteLevelUpOption[] {
     if (!this.run) return [];
-    const pool = [...LEVEL_UP_TEMPLATES];
+    const eligible = LEVEL_UP_TEMPLATES.filter((tpl) => !tpl.isCapped?.(this.cachedStats));
+    const pool =
+      eligible.length >= ROGUELITE_LEVELUP_CHOICE_COUNT ? [...eligible] : [...LEVEL_UP_TEMPLATES];
     const choices: RogueliteLevelUpOption[] = [];
     const effectiveLuck = this.cachedStats.luck + this.levelUpBossLuckBonus;
     for (let i = 0; i < ROGUELITE_LEVELUP_CHOICE_COUNT && pool.length > 0; i += 1) {

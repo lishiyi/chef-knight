@@ -30,6 +30,7 @@ import { useDialogA11y } from '@/ui/useDialogA11y';
 import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 import {
   formatStatDeltaEntries,
+  getDisplayStatValue,
   ROGUELITE_RARITY_STYLES,
   RogueliteModuleIcon,
   RogueliteShopItemIcon,
@@ -199,6 +200,12 @@ export function RogueliteShopModal({
     return good ? 'positive' : 'negative';
   };
 
+  const displayHpRegen = getDisplayStatValue(stats, 'hpRegenPerSec');
+  const displayDodge = getDisplayStatValue(stats, 'dodgePct');
+  const displayFlatDamage = getDisplayStatValue(stats, 'flatDamage');
+  const displayCritChance = getDisplayStatValue(stats, 'critChancePct');
+  const displayLifesteal = getDisplayStatValue(stats, 'lifestealPct');
+
   const statRows: StatDisplayRow[] = [
     {
       key: 'maxHp',
@@ -209,8 +216,8 @@ export function RogueliteShopModal({
     {
       key: 'hpRegen',
       labelKey: 'rl_stat_hp_regen',
-      valueText: `${stats.hpRegenPerSec.toFixed(1)}/s`,
-      tone: toneFromDiff(stats.hpRegenPerSec - ROGUELITE_BASE_STATS.hpRegenPerSec),
+      valueText: `${(Math.round(displayHpRegen * 10) / 10).toFixed(1)}/s`,
+      tone: toneFromDiff(displayHpRegen - ROGUELITE_BASE_STATS.hpRegenPerSec),
     },
     {
       key: 'armor',
@@ -221,14 +228,14 @@ export function RogueliteShopModal({
     {
       key: 'dodge',
       labelKey: 'rl_stat_dodge',
-      valueText: `${Math.round(stats.dodgePct * 100)}%`,
-      tone: toneFromDiff(stats.dodgePct - ROGUELITE_BASE_STATS.dodgePct),
+      valueText: `${Math.round(displayDodge * 100)}%`,
+      tone: toneFromDiff(displayDodge - ROGUELITE_BASE_STATS.dodgePct),
     },
     {
       key: 'flatDamage',
       labelKey: 'rl_stat_flat_damage',
-      valueText: `${Math.round(ROGUELITE_BASE_STATS.baseDamage + stats.flatDamage)}`,
-      tone: toneFromDiff(stats.flatDamage),
+      valueText: `${Math.round(displayFlatDamage)}`,
+      tone: toneFromDiff(displayFlatDamage - ROGUELITE_BASE_STATS.baseDamage),
     },
     {
       key: 'damage',
@@ -245,8 +252,8 @@ export function RogueliteShopModal({
     {
       key: 'critChance',
       labelKey: 'rl_stat_crit_chance',
-      valueText: `${Math.round(stats.critChancePct * 100)}%`,
-      tone: toneFromDiff(stats.critChancePct - ROGUELITE_BASE_STATS.critChancePct),
+      valueText: `${Math.round(displayCritChance * 100)}%`,
+      tone: toneFromDiff(displayCritChance - ROGUELITE_BASE_STATS.critChancePct),
     },
     {
       key: 'critDamage',
@@ -257,8 +264,8 @@ export function RogueliteShopModal({
     {
       key: 'lifesteal',
       labelKey: 'rl_stat_lifesteal',
-      valueText: `${Math.round(stats.lifestealPct * 100)}%`,
-      tone: toneFromDiff(stats.lifestealPct - ROGUELITE_BASE_STATS.lifestealPct),
+      valueText: `${Math.round(displayLifesteal * 100)}%`,
+      tone: toneFromDiff(displayLifesteal - ROGUELITE_BASE_STATS.lifestealPct),
     },
     {
       key: 'moveSpeed',

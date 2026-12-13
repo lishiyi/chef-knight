@@ -55,7 +55,11 @@ import {
   ROGUELITE_WAVE_CLEAR_SETTLE_SEC,
 } from '@/game/roguelite/RogueliteSessionController';
 import { computeLevelUpRerollCost } from '@/game/roguelite/rogueliteShopLogic';
-import { computeRogueliteStats, ROGUELITE_BASE_STATS } from '@/game/roguelite/rogueliteStats';
+import {
+  computeRogueliteStats,
+  ROGUELITE_BASE_STATS,
+  ROGUELITE_STAT_CAPS,
+} from '@/game/roguelite/rogueliteStats';
 import {
   computeBossDashSpeed,
   emitBossProjectileAngles,
@@ -4044,6 +4048,66 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     );
 
     input.clearTouchAim();
+    engine.destroy();
+  });
+
+  it('excludes hard-capped stats from level-up 3-choice rolls so upgrades never offer no-op capped choices', () => {
+    mockMathRandomSeeded(909);
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const wave1Cfg = getRogueliteWaveConfig(1);
+
+    const runRef = (
+      ctrl as unknown as {
+        run: {
+          levelUpStatDeltas: Array<Record<string, number>>;
+        };
+      }
+    ).run;
+
+    // Push all 8 upper-capped level-up stats to or past their hard caps
+    runRef.levelUpStatDeltas.push({
+      dodgePct: ROGUELITE_STAT_CAPS.maxDodgePct + 0.2,
+      critChancePct: ROGUELITE_STAT_CAPS.maxCritChancePct + 0.2,
+      critDamagePct: ROGUELITE_STAT_CAPS.maxCritDamageMult + 1.0,
+      lifestealPct: ROGUELITE_STAT_CAPS.maxLifestealPct + 0.2,
+      attackSpeedPct: ROGUELITE_STAT_CAPS.maxAttackSpeedMult + 1.0,
+      moveSpeedPct: ROGUELITE_STAT_CAPS.maxMoveSpeedMult + 1.0,
+      skillCooldownPct: ROGUELITE_STAT_CAPS.maxSkillCooldownPct + 0.2,
+      armor: 100, // armorDamageReduction hits maxArmorReduction (60%)
+    });
+    (ctrl as unknown as { recomputeStats: (heal?: boolean) => void }).recomputeStats(false);
+
+    // Grant ample gold & XP, then finish Wave 1 to enter level_up phase
+    ctrl.grantRunGoldAndXpForTest(10000, computeRogueliteXpForNextLevel(1));
+    advanceTime(engine, wave1Cfg.durationSec + ROGUELITE_WAVE_CLEAR_SETTLE_SEC + 0.5);
+    expect(engine.getSnapshot().rogueliteCold.phase).toBe('level_up');
+
+    const cappedStatKeys = [
+      'dodgePct',
+      'critChancePct',
+      'critDamagePct',
+      'lifestealPct',
+      'attackSpeedPct',
+      'moveSpeedPct',
+      'skillCooldownPct',
+      'armor',
+    ] as const;
+
+    for (let draw = 0; draw < 12; draw += 1) {
+      if (draw > 0) {
+        expect(engine.rerollRogueliteLevelUp()).toBe(true);
+      }
+      const choices = engine.getSnapshot().rogueliteCold.pendingLevelUpChoices;
+      expect(choices).toHaveLength(ROGUELITE_LEVELUP_CHOICE_COUNT);
+      for (const choice of choices) {
+        for (const key of cappedStatKeys) {
+          expect(choice.statDelta[key]).toBeUndefined();
+        }
+      }
+    }
+
     engine.destroy();
   });
 });

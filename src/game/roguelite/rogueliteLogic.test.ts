@@ -25,6 +25,11 @@ import {
 import { BIOMES } from '@/data/stages';
 import { DEFAULT_WEAPON_ID, WEAPONS } from '@/data/weapons';
 import {
+  formatComputedStatForKey,
+  formatStatPreviewPair,
+  getDisplayStatValue,
+} from '@/ui/roguelite/rogueliteUiHelpers';
+import {
   ROGUELITE_SAVE_SCHEMA_VERSION,
   ROGUELITE_STORAGE_KEY,
   RogueliteSaveStore,
@@ -974,5 +979,77 @@ describe('Roguelite biome floor spawn tier distribution & weighted selection', (
     expect(pickWeightedSpawnEntry(pool, () => 0.05)?.enemyId).toBe('mushroom');
     expect(pickWeightedSpawnEntry(pool, () => 0.25)?.enemyId).toBe('tomato');
     expect(pickWeightedSpawnEntry(pool, () => 0.75)?.enemyId).toBe('spider_eggs');
+  });
+});
+
+describe('Roguelite stat display & level-up preview helpers (below-floor debt & caps)', () => {
+  it('shows negative dodgePct debt and accurate before -> after progress when owning rl_item_starlight_seasoning_rack', () => {
+    const rackDef = ROGUELITE_SHOP_ITEMS.find((i) => i.id === 'rl_item_starlight_seasoning_rack')!;
+    const dodgePenalty = rackDef.statDelta.dodgePct ?? 0;
+    expect(dodgePenalty).toBeLessThan(0);
+
+    const before = computeRogueliteStats({
+      ownedItems: { rl_item_starlight_seasoning_rack: 1 },
+    });
+    const after = computeRogueliteStats({
+      extraDeltas: [before.rawDeltas, { dodgePct: 0.03 }],
+    });
+
+    // Combat dodge remains clamped to 0, while display preserves negative debt
+    expect(before.dodgePct).toBe(ROGUELITE_STAT_CAPS.minDodgePct);
+    expect(getDisplayStatValue(before, 'dodgePct')).toBeCloseTo(dodgePenalty, 4);
+    expect(formatComputedStatForKey(before, 'dodgePct')).toBe(`${Math.round(dodgePenalty * 100)}%`);
+
+    const preview = formatStatPreviewPair(before, after, 'dodgePct');
+    expect(preview.beforeVal).toBe(`${Math.round(dodgePenalty * 100)}%`);
+    expect(preview.afterVal).toBe(`${Math.round((dodgePenalty + 0.03) * 100)}%`);
+    expect(preview.beforeVal).not.toBe(preview.afterVal);
+  });
+
+  it('shows negative hpRegenPerSec debt and accurate before -> after progress when owning rl_item_vampiric_truffle_sauce', () => {
+    const sauceDef = ROGUELITE_SHOP_ITEMS.find((i) => i.id === 'rl_item_vampiric_truffle_sauce')!;
+    const regenPenalty = sauceDef.statDelta.hpRegenPerSec ?? 0;
+    expect(regenPenalty).toBeLessThan(0);
+
+    const before = computeRogueliteStats({
+      ownedItems: { rl_item_vampiric_truffle_sauce: 1 },
+    });
+    const after = computeRogueliteStats({
+      extraDeltas: [before.rawDeltas, { hpRegenPerSec: 0.5 }],
+    });
+
+    expect(before.hpRegenPerSec).toBe(ROGUELITE_STAT_CAPS.minHpRegenPerSec);
+    const preview = formatStatPreviewPair(before, after, 'hpRegenPerSec');
+    expect(preview.beforeVal).toBe(`${regenPenalty.toFixed(1)}/s`);
+    expect(preview.afterVal).toBe(`${(regenPenalty + 0.5).toFixed(1)}/s`);
+    expect(preview.beforeVal).not.toBe(preview.afterVal);
+  });
+
+  it('falls back to raw values when a non-zero-floor stat stays below its floor after an upgrade, and normalizes -0', () => {
+    const deepLowHp = computeRogueliteStats({
+      levelUpStatDeltas: [{ maxHp: -(ROGUELITE_BASE_STATS.maxHp - 5) }],
+    });
+    const nextLowHp = computeRogueliteStats({
+      extraDeltas: [deepLowHp.rawDeltas, { maxHp: 10 }],
+    });
+    expect(deepLowHp.maxHp).toBe(ROGUELITE_STAT_CAPS.minMaxHp);
+    expect(nextLowHp.maxHp).toBe(ROGUELITE_STAT_CAPS.minMaxHp);
+
+    const hpPreview = formatStatPreviewPair(deepLowHp, nextLowHp, 'maxHp');
+    expect(hpPreview.beforeVal).toBe('5');
+    expect(hpPreview.afterVal).toBe('15');
+
+    // Upper cap stays capped (does not show raw values past ceiling)
+    const cappedDodge = computeRogueliteStats({
+      levelUpStatDeltas: [{ dodgePct: ROGUELITE_STAT_CAPS.maxDodgePct + 0.1 }],
+    });
+    expect(formatComputedStatForKey(cappedDodge, 'dodgePct')).toBe(
+      `${Math.round(ROGUELITE_STAT_CAPS.maxDodgePct * 100)}%`,
+    );
+
+    // Zero normalization avoids "-0%" or "-0.0/s"
+    const neutral = computeRogueliteStats({});
+    expect(formatComputedStatForKey(neutral, 'dodgePct')).toBe('0%');
+    expect(formatComputedStatForKey(neutral, 'hpRegenPerSec')).toBe('0.0/s');
   });
 });

@@ -14,7 +14,11 @@ import {
   type RogueliteStatDelta,
   type WeaponModSpecialEffectId,
 } from '@/data/roguelite';
-import { ROGUELITE_BASE_STATS, type RogueliteComputedStats } from '@/game/roguelite/rogueliteStats';
+import {
+  ROGUELITE_BASE_STATS,
+  ROGUELITE_STAT_CAPS,
+  type RogueliteComputedStats,
+} from '@/game/roguelite/rogueliteStats';
 import {
   BossHornIcon,
   CasualLeafIcon,
@@ -141,49 +145,187 @@ export function formatStatDeltaEntries(
   return entries;
 }
 
+function normalizeZero(n: number): number {
+  return Object.is(n, -0) || Math.abs(n) < 1e-9 ? 0 : n;
+}
+
+/**
+ * Returns the player-facing numeric stat value for UI display.
+ * For zero-floored stats (dodge, HP regen, crit chance, lifesteal), preserves negative raw debt
+ * below 0 while still respecting upper hard caps so players clearly see e.g. `-8%` instead of `0%`.
+ */
+export function getDisplayStatValue(
+  stats: RogueliteComputedStats,
+  key: keyof RogueliteStatDelta,
+): number {
+  switch (key) {
+    case 'maxHp':
+      return stats.maxHp;
+    case 'hpRegenPerSec':
+      return normalizeZero(ROGUELITE_BASE_STATS.hpRegenPerSec + stats.rawDeltas.hpRegenPerSec);
+    case 'armor':
+      return normalizeZero(stats.armor);
+    case 'dodgePct':
+      return normalizeZero(
+        Math.min(
+          ROGUELITE_STAT_CAPS.maxDodgePct,
+          ROGUELITE_BASE_STATS.dodgePct + stats.rawDeltas.dodgePct,
+        ),
+      );
+    case 'flatDamage':
+      return Math.max(
+        ROGUELITE_STAT_CAPS.minBaseDamage,
+        ROGUELITE_BASE_STATS.baseDamage + stats.flatDamage,
+      );
+    case 'damagePct':
+      return stats.damageMult;
+    case 'attackSpeedPct':
+      return stats.attackSpeedMult;
+    case 'critChancePct':
+      return normalizeZero(
+        Math.min(
+          ROGUELITE_STAT_CAPS.maxCritChancePct,
+          ROGUELITE_BASE_STATS.critChancePct + stats.rawDeltas.critChancePct,
+        ),
+      );
+    case 'critDamagePct':
+      return stats.critDamageMult;
+    case 'lifestealPct':
+      return normalizeZero(
+        Math.min(
+          ROGUELITE_STAT_CAPS.maxLifestealPct,
+          ROGUELITE_BASE_STATS.lifestealPct + stats.rawDeltas.lifestealPct,
+        ),
+      );
+    case 'moveSpeedPct':
+      return stats.moveSpeedMult;
+    case 'attackRangePct':
+      return stats.attackRangeMult;
+    case 'pickupRadiusPct':
+      return stats.pickupRadiusMult;
+    case 'luck':
+      return normalizeZero(stats.luck);
+    case 'skillCooldownPct':
+      return normalizeZero(stats.skillCooldownPct);
+    case 'summonPowerPct':
+      return stats.summonPowerMult;
+    case 'shopDiscountPct':
+      return normalizeZero(stats.shopDiscountPct);
+    case 'enemyBulletSpeedPct':
+      return stats.enemyBulletSpeedMult;
+  }
+}
+
+function getRawUnclampedStatValue(
+  stats: RogueliteComputedStats,
+  key: keyof RogueliteStatDelta,
+): number {
+  switch (key) {
+    case 'maxHp':
+      return Math.round(ROGUELITE_BASE_STATS.maxHp + stats.rawDeltas.maxHp);
+    case 'hpRegenPerSec':
+      return normalizeZero(ROGUELITE_BASE_STATS.hpRegenPerSec + stats.rawDeltas.hpRegenPerSec);
+    case 'armor':
+      return normalizeZero(ROGUELITE_BASE_STATS.armor + stats.rawDeltas.armor);
+    case 'dodgePct':
+      return normalizeZero(ROGUELITE_BASE_STATS.dodgePct + stats.rawDeltas.dodgePct);
+    case 'flatDamage':
+      return ROGUELITE_BASE_STATS.baseDamage + stats.flatDamage;
+    case 'damagePct':
+      return 1 + stats.rawDeltas.damagePct;
+    case 'attackSpeedPct':
+      return 1 + stats.rawDeltas.attackSpeedPct;
+    case 'critChancePct':
+      return normalizeZero(ROGUELITE_BASE_STATS.critChancePct + stats.rawDeltas.critChancePct);
+    case 'critDamagePct':
+      return ROGUELITE_BASE_STATS.critDamageMult + stats.rawDeltas.critDamagePct;
+    case 'lifestealPct':
+      return normalizeZero(ROGUELITE_BASE_STATS.lifestealPct + stats.rawDeltas.lifestealPct);
+    case 'moveSpeedPct':
+      return 1 + stats.rawDeltas.moveSpeedPct;
+    case 'attackRangePct':
+      return 1 + stats.rawDeltas.attackRangePct;
+    case 'pickupRadiusPct':
+      return 1 + stats.rawDeltas.pickupRadiusPct;
+    case 'luck':
+      return normalizeZero(ROGUELITE_BASE_STATS.luck + stats.rawDeltas.luck);
+    case 'skillCooldownPct':
+      return normalizeZero(
+        ROGUELITE_BASE_STATS.skillCooldownPct + stats.rawDeltas.skillCooldownPct,
+      );
+    case 'summonPowerPct':
+      return ROGUELITE_BASE_STATS.summonPowerMult + stats.rawDeltas.summonPowerPct;
+    case 'shopDiscountPct':
+      return normalizeZero(ROGUELITE_BASE_STATS.shopDiscountPct + stats.rawDeltas.shopDiscountPct);
+    case 'enemyBulletSpeedPct':
+      return ROGUELITE_BASE_STATS.enemyBulletSpeedMult + stats.rawDeltas.enemyBulletSpeedPct;
+  }
+}
+
+function formatStatNumericValue(value: number, key: keyof RogueliteStatDelta): string {
+  switch (key) {
+    case 'maxHp':
+    case 'armor':
+    case 'flatDamage':
+    case 'luck':
+      return `${normalizeZero(Math.round(value))}`;
+    case 'hpRegenPerSec':
+      return `${normalizeZero(Math.round(value * 10) / 10).toFixed(1)}/s`;
+    case 'dodgePct':
+    case 'damagePct':
+    case 'attackSpeedPct':
+    case 'critChancePct':
+    case 'critDamagePct':
+    case 'lifestealPct':
+    case 'moveSpeedPct':
+    case 'attackRangePct':
+    case 'pickupRadiusPct':
+    case 'skillCooldownPct':
+    case 'summonPowerPct':
+    case 'shopDiscountPct':
+    case 'enemyBulletSpeedPct':
+      return `${normalizeZero(Math.round(value * 100))}%`;
+  }
+}
+
 /** Formats a single stat value from RogueliteComputedStats for level-up before -> after previews. */
 export function formatComputedStatForKey(
   stats: RogueliteComputedStats,
   key: keyof RogueliteStatDelta,
 ): string {
-  switch (key) {
-    case 'maxHp':
-      return `${Math.round(stats.maxHp)}`;
-    case 'hpRegenPerSec':
-      return `${stats.hpRegenPerSec.toFixed(1)}/s`;
-    case 'armor':
-      return `${Math.round(stats.armor)}`;
-    case 'dodgePct':
-      return `${Math.round(stats.dodgePct * 100)}%`;
-    case 'flatDamage':
-      return `${Math.round(ROGUELITE_BASE_STATS.baseDamage + stats.flatDamage)}`;
-    case 'damagePct':
-      return `${Math.round(stats.damageMult * 100)}%`;
-    case 'attackSpeedPct':
-      return `${Math.round(stats.attackSpeedMult * 100)}%`;
-    case 'critChancePct':
-      return `${Math.round(stats.critChancePct * 100)}%`;
-    case 'critDamagePct':
-      return `${Math.round(stats.critDamageMult * 100)}%`;
-    case 'lifestealPct':
-      return `${Math.round(stats.lifestealPct * 100)}%`;
-    case 'moveSpeedPct':
-      return `${Math.round(stats.moveSpeedMult * 100)}%`;
-    case 'attackRangePct':
-      return `${Math.round(stats.attackRangeMult * 100)}%`;
-    case 'pickupRadiusPct':
-      return `${Math.round(stats.pickupRadiusMult * 100)}%`;
-    case 'luck':
-      return `${Math.round(stats.luck)}`;
-    case 'skillCooldownPct':
-      return `${Math.round(stats.skillCooldownPct * 100)}%`;
-    case 'summonPowerPct':
-      return `${Math.round(stats.summonPowerMult * 100)}%`;
-    case 'shopDiscountPct':
-      return `${Math.round(stats.shopDiscountPct * 100)}%`;
-    case 'enemyBulletSpeedPct':
-      return `${Math.round(stats.enemyBulletSpeedMult * 100)}%`;
+  return formatStatNumericValue(getDisplayStatValue(stats, key), key);
+}
+
+/**
+ * Formats a before -> after stat preview pair for level-up cards.
+ * If both values would collapse to the same lower-floor clamp despite a non-zero raw delta,
+ * displays the underlying raw values so the upgrade progress remains transparent.
+ */
+export function formatStatPreviewPair(
+  beforeStats: RogueliteComputedStats,
+  afterStats: RogueliteComputedStats,
+  key: keyof RogueliteStatDelta,
+): { readonly beforeVal: string; readonly afterVal: string } {
+  const beforeDisplay = getDisplayStatValue(beforeStats, key);
+  const afterDisplay = getDisplayStatValue(afterStats, key);
+  const beforeVal = formatStatNumericValue(beforeDisplay, key);
+  const afterVal = formatStatNumericValue(afterDisplay, key);
+  if (
+    beforeVal === afterVal &&
+    Math.abs(afterStats.rawDeltas[key] - beforeStats.rawDeltas[key]) > 1e-9
+  ) {
+    const rawBefore = getRawUnclampedStatValue(beforeStats, key);
+    const rawAfter = getRawUnclampedStatValue(afterStats, key);
+    // Only fall back to unclamped raw values when clamped at the lower floor (raw < display),
+    // never when saturated at an upper hard cap (raw > display).
+    if (rawBefore < beforeDisplay - 1e-6) {
+      return {
+        beforeVal: formatStatNumericValue(rawBefore, key),
+        afterVal: formatStatNumericValue(rawAfter, key),
+      };
+    }
   }
+  return { beforeVal, afterVal };
 }
 
 /** Hand-drawn / sprite icon for an off-hand auto module (zero system emojis). */

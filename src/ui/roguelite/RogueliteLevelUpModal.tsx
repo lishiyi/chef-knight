@@ -16,8 +16,8 @@ import { useDialogA11y } from '@/ui/useDialogA11y';
 import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 import '@/ui/BlessingModal.css';
 import {
-  formatComputedStatForKey,
   formatStatDeltaEntries,
+  formatStatPreviewPair,
   RogueliteStatDeltaIcon,
   UmamiCoinIcon,
 } from './rogueliteUiHelpers';
@@ -375,8 +375,11 @@ export function RogueliteLevelUpModal({
                   {/* Current -> Preview New Value Comparison */}
                   <div className="flex w-full flex-col gap-1 px-0.5">
                     {deltaEntries.map((entry) => {
-                      const beforeVal = formatComputedStatForKey(currentStats, entry.key);
-                      const afterVal = formatComputedStatForKey(exactPreview, entry.key);
+                      const { beforeVal, afterVal } = formatStatPreviewPair(
+                        currentStats,
+                        exactPreview,
+                        entry.key,
+                      );
                       return (
                         <div
                           key={entry.key}
