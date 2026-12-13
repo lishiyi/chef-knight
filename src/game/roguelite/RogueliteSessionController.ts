@@ -101,7 +101,7 @@ export const ROGUELITE_BOSS_WAVE_MAX_HP_HEAL_RATIO = 0.3;
 export const ROGUELITE_OVERHEAL_SHIELD_MAX_RATIO = 0.2;
 export const ROGUELITE_LEVELUP_CHOICE_COUNT = 3;
 export const ROGUELITE_BOSS_LEVELUP_LUCK_BONUS = 20;
-export const ROGUELITE_SPATULA_CLEAR_MAX_GOLD_PER_WAVE = 10;
+export const ROGUELITE_SPATULA_CLEAR_MAX_GOLD_PER_WAVE = 6;
 export const ROGUELITE_TIER_HP_WEIGHT: Readonly<Record<1 | 2 | 3, number>> = {
   1: 0.78,
   2: 1.45,
@@ -1351,7 +1351,7 @@ export class RogueliteSessionController {
       },
       onBulletReflectedBySlash: (proj, aimAngleRad) => {
         this.waveTelemetry.enemyBulletsParried += 1;
-        const dmg = Math.max(6, Math.round(this.cachedStats.finalDamage * 0.75));
+        const dmg = Math.max(6, Math.round(this.cachedStats.finalDamage * 0.85));
         this.autoModuleSystem.spawnReflectedProjectile(proj, aimAngleRad, dmg);
         this.ctx.renderer.effects.spawnShockwave({
           x: proj.x,

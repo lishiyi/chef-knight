@@ -286,6 +286,7 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
         difficultyConfig,
         callbacks,
         damagePlayer: bossDirectDamagePlayer,
+        rogueliteChargeSlamVolley: Boolean(rogueliteLungeConfig?.enabled),
         fireRing,
         fireFan,
       });

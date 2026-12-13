@@ -20,6 +20,7 @@ import {
 import { GameEngine } from '@/game/core/GameEngine';
 import { SaveManager } from '@/game/core/SaveManager';
 import { createMemoryStorageWithStore } from '@/test/testHelpers';
+import { computeGoblinSummonPowerMult } from './RogueliteAutoModuleSystem';
 import { RogueliteSaveStore } from './RogueliteSaveStore';
 import {
   computeRogueliteEnemyHp,
@@ -136,12 +137,16 @@ function estimateBuildDps(
   for (const mod of equippedModules) {
     const def = getRogueliteAutoModuleDef(mod.moduleId);
     const spec = def?.tiers[mod.tier];
-    if (!spec) continue;
+    if (!def || !spec) continue;
     const effectiveCd = Math.max(0.18, spec.cooldownSec * stats.skillCooldownMult);
+    const powerMult =
+      def.kind === 'goblin_summon'
+        ? computeGoblinSummonPowerMult(stats.summonPowerMult)
+        : stats.summonPowerMult;
     const perCastDmg =
       stats.finalDamage *
       spec.damageMult *
-      stats.summonPowerMult *
+      powerMult *
       Math.max(1, spec.projectileOrUnitCount * 0.65);
     moduleDps += perCastDmg / effectiveCd;
   }
@@ -177,12 +182,19 @@ function estimateBossDpsBreakdown(
       bestOrbitBossDps = Math.max(bestOrbitBossDps, orbitDps);
       continue;
     }
+    const powerMult =
+      def.kind === 'goblin_summon'
+        ? computeGoblinSummonPowerMult(stats.summonPowerMult)
+        : stats.summonPowerMult;
     const singleTargetHits =
       mod.moduleId === 'mod_chain_lightning_stove'
         ? 1
-        : Math.max(1, spec.projectileOrUnitCount * 0.85);
-    const perCastDmg =
-      stats.finalDamage * spec.damageMult * stats.summonPowerMult * singleTargetHits;
+        : mod.moduleId === 'mod_soup_patrol_goblin'
+          ? Math.max(0.35, spec.projectileOrUnitCount * 0.35)
+          : mod.moduleId === 'mod_chili_turret_goblin'
+            ? Math.max(0.65, spec.projectileOrUnitCount * 0.55)
+            : Math.max(1, spec.projectileOrUnitCount * 0.85);
+    const perCastDmg = stats.finalDamage * spec.damageMult * powerMult * singleTargetHits;
     moduleBossDps += perCastDmg / effectiveCd;
   }
 
@@ -519,7 +531,9 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
                       o.tier < ROGUELITE_MAX_MODULE_TIER,
                   );
                   if (canMerge) return 0;
-                  if (equippedModules.length < ROGUELITE_MAX_MODULE_SLOTS) return 1;
+                  const softModuleCap = profile === 'balanced' ? 4 : ROGUELITE_MAX_MODULE_SLOTS;
+                  if (equippedModules.length < softModuleCap) return 1;
+                  if (equippedModules.length < ROGUELITE_MAX_MODULE_SLOTS) return 3;
                   return 4;
                 }
                 const def = getRogueliteShopItemDef(o.refId);

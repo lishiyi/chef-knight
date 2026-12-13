@@ -7,8 +7,10 @@ import {
 } from '@/config/constants';
 import { BIOMES, BIOMES_BY_ID, ENEMIES, ENEMIES_BY_ID } from '@/data';
 import {
+  getRogueliteAutoModuleDef,
   getRogueliteWaveConfig,
   IRON_SPATULA_MODS,
+  ROGUELITE_AUTO_MODULES,
   ROGUELITE_MAX_MODULE_SLOTS,
   ROGUELITE_SHOP_ITEMS,
   ROGUELITE_STAGE_COUNT,
@@ -21,7 +23,11 @@ import { GameEngine } from '@/game/core/GameEngine';
 import { SaveManager } from '@/game/core/SaveManager';
 import { AssetManager } from '@/game/render/AssetManager';
 import {
+  computeGoblinSummonPowerMult,
+  ROGUELITE_GOBLIN_SUMMON_POWER_SCALING,
   ROGUELITE_ORBIT_SHATTER_COOLDOWN_SEC,
+  ROGUELITE_SHOCKWAVE_CLEAR_MAX_BULLETS,
+  ROGUELITE_SHOCKWAVE_CLEAR_RADIUS_PX,
   ROGUELITE_SOUP_HEAL_RADIUS_BY_TIER,
 } from '@/game/roguelite/RogueliteAutoModuleSystem';
 import { ROGUELITE_STORAGE_KEY, RogueliteSaveStore } from '@/game/roguelite/RogueliteSaveStore';
@@ -51,6 +57,7 @@ import {
   emitBossProjectileAngles,
   emitBossProjectileFan,
   emitBossProjectileRing,
+  stepBossAI,
 } from '@/game/systems/BossPatternSystem';
 import {
   ROGUELITE_BOSS_DIRECT_DAMAGE_MIN,
@@ -67,6 +74,7 @@ import {
   ROGUELITE_PARRY_MAX_RANGE_PX,
   ROGUELITE_SHIELD_ABSORB_IFRAMES_SEC,
   ROGUELITE_SHOCKWAVE_ON_HIT_COOLDOWN_SEC,
+  ROGUELITE_SLASH_BULLET_MITIGATION_CAP,
   ROGUELITE_SPATULA_CLEAR_COOLDOWN_SEC,
   ROGUELITE_SPATULA_CLEAR_MAX_BULLETS,
   ROGUELITE_SPATULA_CLEAR_MAX_RANGE_PX,
@@ -75,6 +83,7 @@ import { distancePointToRect } from '@/game/systems/MovementSystem';
 import {
   createMemoryStorage,
   createMemoryStorageWithStore,
+  createNoopCombatCallbacks,
   mockMathRandomSeeded,
 } from '@/test/testHelpers';
 
@@ -1565,7 +1574,7 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     engine.destroy();
   });
 
-  it('v1.2-A: Parry Wok Lid caps at 2 nearest bullets, enforces 2.4s cooldown, and ignores bullets beyond 92px even with high range', () => {
+  it('v1.2-A: Parry Wok Lid caps at ROGUELITE_PARRY_MAX_BULLETS nearest bullets, enforces cooldown, and ignores bullets beyond ROGUELITE_PARRY_MAX_RANGE_PX even with high range', () => {
     mockMathRandomSeeded(1201);
     const { engine } = createIsolatedRogueliteEngine();
     expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
@@ -1588,105 +1597,61 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     const p = engine.getSnapshot().player;
     expect(combat.playerCombat.attackRange).toBeGreaterThan(160);
 
-    // Place 4 close bullets (30, 45, 60, 75px) + 1 far bullet (160px > 92px)
+    // Place 2*ROGUELITE_PARRY_MAX_BULLETS close bullets inside ROGUELITE_PARRY_MAX_RANGE_PX + 1 just outside range
+    const closeCount = ROGUELITE_PARRY_MAX_BULLETS * 2;
     combat.enemyProjectiles.length = 0;
-    combat.enemyProjectiles.push(
-      {
-        id: 'parry_far',
-        x: p.x + 160,
+    combat.enemyProjectiles.push({
+      id: 'parry_far',
+      x: p.x + ROGUELITE_PARRY_MAX_RANGE_PX + 12,
+      y: p.y,
+      vx: 0,
+      vy: 0,
+      radius: 8,
+      damage: 10,
+      color: '#ff1e4d',
+      remainingSec: 15,
+      destructible: true,
+    });
+    for (let i = closeCount; i >= 1; i -= 1) {
+      combat.enemyProjectiles.push({
+        id: `parry_${i}`,
+        x: p.x + 28 + (i - 1) * 14,
         y: p.y,
         vx: 0,
         vy: 0,
         radius: 8,
         damage: 10,
         color: '#ff1e4d',
-        remainingSec: 10,
+        remainingSec: 15,
         destructible: true,
-      },
-      {
-        id: 'parry_4',
-        x: p.x + 75,
-        y: p.y,
-        vx: 0,
-        vy: 0,
-        radius: 8,
-        damage: 10,
-        color: '#ff1e4d',
-        remainingSec: 10,
-        destructible: true,
-      },
-      {
-        id: 'parry_3',
-        x: p.x + 60,
-        y: p.y,
-        vx: 0,
-        vy: 0,
-        radius: 8,
-        damage: 10,
-        color: '#ff1e4d',
-        remainingSec: 10,
-        destructible: true,
-      },
-      {
-        id: 'parry_1',
-        x: p.x + 30,
-        y: p.y,
-        vx: 0,
-        vy: 0,
-        radius: 8,
-        damage: 10,
-        color: '#ff1e4d',
-        remainingSec: 10,
-        destructible: true,
-      },
-      {
-        id: 'parry_2',
-        x: p.x + 45,
-        y: p.y,
-        vx: 0,
-        vy: 0,
-        radius: 8,
-        damage: 10,
-        color: '#ff1e4d',
-        remainingSec: 10,
-        destructible: true,
-      },
-    );
+      });
+    }
 
-    // 1st swing: only the 2 nearest (30px, 45px) are reflected
+    // 1st swing: only the ROGUELITE_PARRY_MAX_BULLETS nearest are reflected
     combat.playerCombat.cooldownRemainingSec = 0;
     engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
     expect(
       ctrl.autoModuleSystem.friendlyProjectiles.filter((fp) => fp.kind === 'reflected_bullet'),
     ).toHaveLength(ROGUELITE_PARRY_MAX_BULLETS);
-    expect(combat.enemyProjectiles.map((b) => b.id).sort()).toEqual([
-      'parry_3',
-      'parry_4',
-      'parry_far',
-    ]);
+    expect(combat.enemyProjectiles.map((b) => b.id).sort()).toEqual(['parry_2', 'parry_far']);
 
     // Swing again while cooldown < ROGUELITE_PARRY_COOLDOWN_SEC -> 0 reflected
     advanceTime(engine, 1.0);
     combat.playerCombat.cooldownRemainingSec = 0;
     engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
-    expect(combat.enemyProjectiles.map((b) => b.id).sort()).toEqual([
-      'parry_3',
-      'parry_4',
-      'parry_far',
-    ]);
+    expect(combat.enemyProjectiles.map((b) => b.id).sort()).toEqual(['parry_2', 'parry_far']);
 
-    // Advance past ROGUELITE_PARRY_COOLDOWN_SEC -> remaining 2 close bullets are reflected, far bullet (> 92px) still survives
+    // Advance past ROGUELITE_PARRY_COOLDOWN_SEC -> remaining close bullet reflected, far bullet (> ROGUELITE_PARRY_MAX_RANGE_PX) survives
     advanceTime(engine, ROGUELITE_PARRY_COOLDOWN_SEC - 0.8);
     combat.playerCombat.cooldownRemainingSec = 0;
     engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
     expect(combat.enemyProjectiles.map((b) => b.id)).toEqual(['parry_far']);
-    expect(ROGUELITE_PARRY_MAX_RANGE_PX).toBe(92);
 
     input.clearTouchAim();
     engine.destroy();
   });
 
-  it('v1.2-A: Spatula Heavy Parry caps at 3 bullets, 2.0s cooldown, 105px range, and 10 gold/wave', () => {
+  it('v1.2-A: Spatula Heavy Parry caps per-slash bullets, cooldown, range, and wave gold cap', () => {
     mockMathRandomSeeded(1202);
     const { engine } = createIsolatedRogueliteEngine();
     expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
@@ -1715,66 +1680,79 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     expect(combat.playerCombat.attackRange).toBeGreaterThan(160);
     const startGold = runRef.gold;
 
-    // Place 5 close bullets (<= 105px) + 1 far bullet (160px > 105px)
+    // Place 5 close bullets (<= ROGUELITE_SPATULA_CLEAR_MAX_RANGE_PX) + 1 far bullet beyond range
     combat.enemyProjectiles.length = 0;
     for (let i = 0; i < 5; i += 1) {
       combat.enemyProjectiles.push({
         id: `clear_${i}`,
-        x: p.x + 30 + i * 15,
+        x: p.x + 30 + i * 10,
         y: p.y,
         vx: 0,
         vy: 0,
         radius: 8,
         damage: 10,
         color: '#ff1e4d',
-        remainingSec: 20,
+        remainingSec: 25,
         destructible: true,
       });
     }
     combat.enemyProjectiles.push({
       id: 'clear_far',
-      x: p.x + 160,
+      x: p.x + ROGUELITE_SPATULA_CLEAR_MAX_RANGE_PX + 20,
       y: p.y,
       vx: 0,
       vy: 0,
       radius: 8,
       damage: 10,
       color: '#ff1e4d',
-      remainingSec: 20,
+      remainingSec: 25,
       destructible: true,
     });
 
-    // 1st swing: clears at most 3 nearest, awards 3 gold
+    // 1st swing: clears at most ROGUELITE_SPATULA_CLEAR_MAX_BULLETS nearest, awards matching gold
     combat.playerCombat.cooldownRemainingSec = 0;
     engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
-    expect(combat.enemyProjectiles.map((b) => b.id).sort()).toEqual([
-      'clear_3',
-      'clear_4',
-      'clear_far',
-    ]);
+    const expectedRemainingAfterFirst = Array.from(
+      { length: 5 - ROGUELITE_SPATULA_CLEAR_MAX_BULLETS },
+      (_, idx) => `clear_${idx + ROGUELITE_SPATULA_CLEAR_MAX_BULLETS}`,
+    );
+    expectedRemainingAfterFirst.push('clear_far');
+    expect(combat.enemyProjectiles.map((b) => b.id).sort()).toEqual(
+      expectedRemainingAfterFirst.sort(),
+    );
     expect(runRef.gold - startGold).toBe(ROGUELITE_SPATULA_CLEAR_MAX_BULLETS);
 
-    // Swing inside 2.0s cooldown -> 0 cleared
-    advanceTime(engine, 0.9);
+    // Swing inside cooldown -> 0 cleared
+    const countAfterFirst = combat.enemyProjectiles.length;
+    advanceTime(engine, 1.0);
     combat.playerCombat.cooldownRemainingSec = 0;
     engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
-    expect(combat.enemyProjectiles).toHaveLength(3);
+    expect(combat.enemyProjectiles).toHaveLength(countAfterFirst);
 
-    // Repeat clearing across cooldown cycles until > 10 bullets cleared in same wave
+    // Repeat clearing across cooldown cycles until > ROGUELITE_SPATULA_CLEAR_MAX_GOLD_PER_WAVE cleared in same wave
     for (let cycle = 0; cycle < 4; cycle += 1) {
-      advanceTime(engine, ROGUELITE_SPATULA_CLEAR_COOLDOWN_SEC + 0.1);
+      let rem = ROGUELITE_SPATULA_CLEAR_COOLDOWN_SEC + 0.1;
+      while (rem > 0) {
+        combat.enemies.length = 0;
+        combat.lootDrops.length = 0;
+        const step = Math.min(0.2, rem);
+        advanceTime(engine, step);
+        rem -= step;
+      }
+      combat.enemies.length = 0;
+      combat.lootDrops.length = 0;
       const pNow = engine.getSnapshot().player;
-      for (let i = 0; i < 3; i += 1) {
+      for (let i = 0; i < ROGUELITE_SPATULA_CLEAR_MAX_BULLETS + 1; i += 1) {
         combat.enemyProjectiles.push({
           id: `wave_cap_${cycle}_${i}`,
-          x: pNow.x + 35 + i * 15,
+          x: pNow.x + 32 + i * 10,
           y: pNow.y,
           vx: 0,
           vy: 0,
           radius: 8,
           damage: 10,
           color: '#ff1e4d',
-          remainingSec: 10,
+          remainingSec: 12,
           destructible: true,
         });
       }
@@ -1782,10 +1760,9 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
       engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
     }
 
-    // Far bullet (> 105px) still untouched, and wave gold earned is capped at 10
+    // Far bullet (> ROGUELITE_SPATULA_CLEAR_MAX_RANGE_PX) still untouched, and wave gold earned is capped
     expect(combat.enemyProjectiles.some((b) => b.id === 'clear_far')).toBe(true);
     expect(runRef.gold - startGold).toBe(ROGUELITE_SPATULA_CLEAR_MAX_GOLD_PER_WAVE);
-    expect(ROGUELITE_SPATULA_CLEAR_MAX_RANGE_PX).toBe(105);
 
     input.clearTouchAim();
     engine.destroy();
@@ -3354,6 +3331,439 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
       }
     }
 
+    engine.destroy();
+  });
+
+  it('v1.2-I: Wave 9 (3-3) boss_pineapple_titan charge_slam fires Boss fan in Phase 1 and Boss ring in Phase 2, while mainline emits 0 projectiles', () => {
+    mockMathRandomSeeded(1209);
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+
+    ctrl.setWaveForTest(9);
+    advanceTime(engine, 0.25);
+
+    const boss = combat.enemies.find((e) => e.isBoss);
+    expect(boss).toBeDefined();
+    expect(boss!.bossId).toBe('boss_pineapple_titan');
+
+    // Isolate the boss and move it safely away from player contact so player does not die
+    combat.enemies.splice(0, combat.enemies.length, boss!);
+    const player = engine.getSnapshot().player;
+    boss!.x = player.x + 190;
+    boss!.y = player.y;
+
+    // Phase 1 landing -> emits Boss fan volley with isBossProjectile: true
+    combat.enemyProjectiles.length = 0;
+    boss!.bossEnraged = false;
+    boss!.hp = boss!.maxHp;
+    boss!.bossSkillPhase = 'executing';
+    boss!.bossSkillTimerSec = FIXED_TIMESTEP_SEC * 0.5;
+    boss!.chargeDirX = -1;
+    boss!.chargeDirY = 0;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+
+    expect(combat.enemyProjectiles.length).toBeGreaterThanOrEqual(5);
+    expect(combat.enemyProjectiles.every((p) => p.isBossProjectile === true)).toBe(true);
+
+    // Phase 2 (HP <= 50% enraged) landing -> emits 360-degree Boss ring volley with isBossProjectile: true
+    combat.enemyProjectiles.length = 0;
+    boss!.hp = Math.floor(boss!.maxHp * 0.45);
+    boss!.bossSkillPhase = 'executing';
+    boss!.bossSkillTimerSec = FIXED_TIMESTEP_SEC * 0.5;
+    boss!.chargeDirX = -1;
+    boss!.chargeDirY = 0;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+
+    expect(boss!.bossEnraged).toBe(true);
+    expect(combat.enemyProjectiles.length).toBeGreaterThanOrEqual(6);
+    expect(combat.enemyProjectiles.every((p) => p.isBossProjectile === true)).toBe(true);
+    const ringAngles = combat.enemyProjectiles.map((p) => Math.atan2(p.vy, p.vx));
+    const hasPosX = ringAngles.some((a) => Math.cos(a) > 0.3);
+    const hasNegX = ringAngles.some((a) => Math.cos(a) < -0.3);
+    expect(hasPosX && hasNegX).toBe(true);
+
+    // Explicit mainline check: default/false rogueliteChargeSlamVolley emits 0 projectiles
+    let mainlineFired = 0;
+    boss!.bossSkillPhase = 'executing';
+    boss!.bossSkillTimerSec = 0.01;
+    const snapPlayer = engine.getSnapshot().player;
+    stepBossAI({
+      enemy: boss!,
+      dtSec: 0.05,
+      player: { ...snapPlayer, mouseWorldX: snapPlayer.x, mouseWorldY: snapPlayer.y },
+      toPlayerX: -120,
+      toPlayerY: 0,
+      distToPlayer: 120,
+      callbacks: createNoopCombatCallbacks(),
+      damagePlayer: () => false,
+      fireRing: () => {
+        mainlineFired += 1;
+      },
+      fireFan: () => {
+        mainlineFired += 1;
+      },
+    });
+    expect(mainlineFired).toBe(0);
+
+    engine.destroy();
+  });
+
+  it('v1.2-I: computeGoblinSummonPowerMult boosts goblin_summon modules without inflating signature_auto modules', () => {
+    mockMathRandomSeeded(1210);
+    expect(computeGoblinSummonPowerMult(1.4)).toBeCloseTo(
+      1 + 0.4 * ROGUELITE_GOBLIN_SUMMON_POWER_SCALING,
+      6,
+    );
+    expect(computeGoblinSummonPowerMult(1.4)).toBeCloseTo(1.54, 6);
+    expect(computeGoblinSummonPowerMult(1.0)).toBe(1.0);
+    expect(computeGoblinSummonPowerMult(0.8)).toBe(0.8);
+
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+    const spawnSystem = (
+      engine as unknown as { spawnSystem: import('@/game/systems/SpawnSystem').SpawnSystem }
+    ).spawnSystem;
+    const layout = (
+      engine as unknown as { activeLayout: import('@/game/core/SceneLayout').SceneLayout }
+    ).activeLayout;
+
+    // Grant 2 Sous-Chef Whistles so summonPowerMult > 1
+    expect(ctrl.grantShopItemForTest('rl_item_sous_chef_whistle')).toBe(true);
+    expect(ctrl.grantShopItemForTest('rl_item_sous_chef_whistle')).toBe(true);
+
+    const runRef = ctrl as unknown as {
+      run: { equippedModules: RogueliteEquippedModule[] };
+      cachedStats: import('@/game/roguelite/rogueliteStats').RogueliteComputedStats;
+      recomputeStats: (adjust?: boolean) => void;
+    };
+    const signatureAutoModules = ROGUELITE_AUTO_MODULES.filter((m) => m.kind === 'signature_auto');
+    expect(signatureAutoModules).toHaveLength(4);
+
+    // Check every tier of both goblin_summon modules strictly exceeds unscaled raw summonPowerMult
+    for (const moduleId of ['mod_chili_turret_goblin', 'mod_soup_patrol_goblin'] as const) {
+      const def = getRogueliteAutoModuleDef(moduleId)!;
+      for (const tier of [1, 2, 3, 4] as const) {
+        runRef.run.equippedModules = [{ instanceId: `${moduleId}_${tier}`, moduleId, tier }];
+        runRef.recomputeStats(false);
+        const stats = runRef.cachedStats;
+        const spec = def.tiers[tier];
+        const unscaledDmg = Math.round(stats.finalDamage * spec.damageMult * stats.summonPowerMult);
+        const scaledDmg = Math.round(
+          stats.finalDamage * spec.damageMult * computeGoblinSummonPowerMult(stats.summonPowerMult),
+        );
+        expect(scaledDmg).toBeGreaterThan(unscaledDmg);
+      }
+    }
+
+    // Live firing check: Chili Turret T2 fireball uses computeGoblinSummonPowerMult
+    runRef.run.equippedModules = [
+      { instanceId: 'live_chili_t2', moduleId: 'mod_chili_turret_goblin', tier: 2 },
+    ];
+    runRef.recomputeStats(false);
+    ctrl.autoModuleSystem.reset();
+    combat.enemies.length = 0;
+    const p = engine.getSnapshot().player;
+    // Step once to deploy turret, then spawn enemy right next to turret and trigger shot
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    const turret = ctrl.autoModuleSystem.goblinSummons.find((g) => g.kind === 'chili_turret')!;
+    expect(turret).toBeDefined();
+    spawnSystem.spawnSpecificEnemy({
+      enemyId: TEST_ENEMY_ID,
+      layout,
+      playerX: p.x,
+      playerY: p.y,
+      enemies: combat.enemies,
+      overridePos: { x: turret.x + 40, y: turret.y },
+      overrideMaxHp: 9999,
+      overrideContactDamage: 0,
+    });
+    turret.actionTimerSec = 0;
+    ctrl.autoModuleSystem.friendlyProjectiles.length = 0;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+
+    const chiliProj = ctrl.autoModuleSystem.friendlyProjectiles.find(
+      (fp) => fp.kind === 'chili_fireball',
+    );
+    expect(chiliProj).toBeDefined();
+    const chiliSpec = getRogueliteAutoModuleDef('mod_chili_turret_goblin')!.tiers[2];
+    const chiliExpected = Math.max(
+      1,
+      Math.round(
+        runRef.cachedStats.finalDamage *
+          chiliSpec.damageMult *
+          computeGoblinSummonPowerMult(runRef.cachedStats.summonPowerMult),
+      ),
+    );
+    const chiliUnscaled = Math.max(
+      1,
+      Math.round(
+        runRef.cachedStats.finalDamage * chiliSpec.damageMult * runRef.cachedStats.summonPowerMult,
+      ),
+    );
+    expect(chiliProj!.damage).toBe(chiliExpected);
+    expect(chiliProj!.damage).toBeGreaterThan(chiliUnscaled);
+
+    // Live firing check: signature_auto (mod_bouncing_rolling_pin T2) is NOT scaled by 1.35x
+    runRef.run.equippedModules = [
+      { instanceId: 'live_pin_t2', moduleId: 'mod_bouncing_rolling_pin', tier: 2 },
+    ];
+    runRef.recomputeStats(false);
+    ctrl.autoModuleSystem.reset();
+    combat.enemies.length = 0;
+    const p2 = engine.getSnapshot().player;
+    spawnSystem.spawnSpecificEnemy({
+      enemyId: TEST_ENEMY_ID,
+      layout,
+      playerX: p2.x,
+      playerY: p2.y,
+      enemies: combat.enemies,
+      overridePos: { x: p2.x + 140, y: p2.y },
+      overrideMaxHp: 9999,
+      overrideContactDamage: 0,
+    });
+    advanceTime(engine, 0.5);
+
+    const pinProj = ctrl.autoModuleSystem.rollingPins[0];
+    expect(pinProj).toBeDefined();
+    const pinSpec = getRogueliteAutoModuleDef('mod_bouncing_rolling_pin')!.tiers[2];
+    const pinExpectedRaw = Math.max(
+      1,
+      Math.round(
+        runRef.cachedStats.finalDamage * pinSpec.damageMult * runRef.cachedStats.summonPowerMult,
+      ),
+    );
+    const pinIfScaled = Math.max(
+      1,
+      Math.round(
+        runRef.cachedStats.finalDamage *
+          pinSpec.damageMult *
+          computeGoblinSummonPowerMult(runRef.cachedStats.summonPowerMult),
+      ),
+    );
+    expect(pinProj!.damage).toBe(pinExpectedRaw);
+    expect(pinProj!.damage).toBeLessThan(pinIfScaled);
+
+    engine.destroy();
+  });
+
+  it('v1.2-I: bullet mitigation excludes Boss projectiles, caps combined parry+clear slash at ROGUELITE_SLASH_BULLET_MITIGATION_CAP, and caps shockwave at 4 nearest normal bullets', () => {
+    mockMathRandomSeeded(1211);
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+    const input = (engine as unknown as { input: import('@/game/core/InputManager').InputManager })
+      .input;
+
+    expect(ctrl.grantShopItemForTest('rl_item_parry_wok_lid')).toBe(true);
+    const runRef = ctrl as unknown as {
+      run: { weaponModIds: string[]; equippedModules: RogueliteEquippedModule[] };
+      recomputeStats: (adjust?: boolean) => void;
+    };
+    runRef.run.weaponModIds = ['wmod_spatula_heavy_parry'];
+    runRef.run.equippedModules = [
+      { instanceId: 't4_orbit_boss_test', moduleId: 'mod_orbiting_spatulas', tier: 4 },
+    ];
+    runRef.recomputeStats(false);
+    combat.enemies.length = 0;
+    input.setTouchAimVector(100, 0);
+
+    // Initialize T4 orbiting blade positions
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    const p = engine.getSnapshot().player;
+    const spatulas = ctrl.autoModuleSystem.getOrbitingSpatulas(
+      p.x,
+      p.y,
+      runRef.run.equippedModules,
+    );
+    expect(spatulas.length).toBeGreaterThanOrEqual(1);
+
+    // 1) All 4 mitigation mechanisms must ignore isBossProjectile: true
+    combat.enemyProjectiles.length = 0;
+    combat.enemyProjectiles.push(
+      {
+        id: 'boss_slash_1',
+        x: p.x + 32,
+        y: p.y,
+        vx: 0,
+        vy: 0,
+        radius: 8,
+        damage: 14,
+        color: '#ef4444',
+        remainingSec: 15,
+        destructible: true,
+        isBossProjectile: true,
+      },
+      {
+        id: 'boss_slash_2',
+        x: p.x + 48,
+        y: p.y,
+        vx: 0,
+        vy: 0,
+        radius: 8,
+        damage: 14,
+        color: '#ef4444',
+        remainingSec: 15,
+        destructible: true,
+        isBossProjectile: true,
+      },
+      {
+        id: 'boss_orbit_1',
+        x: spatulas[0]!.x,
+        y: spatulas[0]!.y,
+        vx: 0,
+        vy: 0,
+        radius: 8,
+        damage: 14,
+        color: '#ef4444',
+        remainingSec: 15,
+        destructible: true,
+        isBossProjectile: true,
+      },
+    );
+
+    ctrl.autoModuleSystem.friendlyProjectiles.length = 0;
+    combat.playerCombat.cooldownRemainingSec = 0;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(combat.enemyProjectiles).toHaveLength(3);
+    expect(
+      ctrl.autoModuleSystem.friendlyProjectiles.filter((fp) => fp.kind === 'reflected_bullet'),
+    ).toHaveLength(0);
+
+    // Pressure Relief Valve shockwave must also leave Boss projectiles intact
+    let shockwaveBossCleared = 0;
+    const pBossShock = engine.getSnapshot().player;
+    ctrl.autoModuleSystem.triggerShockwaveBurst({
+      player: { ...pBossShock, mouseWorldX: pBossShock.x, mouseWorldY: pBossShock.y },
+      damage: 12,
+      biomeId: BIOMES[0]!.id,
+      combatSystem: combat,
+      callbacks: createNoopCombatCallbacks(),
+      onBulletsCleared: (c) => {
+        shockwaveBossCleared += c;
+      },
+    });
+    expect(shockwaveBossCleared).toBe(0);
+    expect(combat.enemyProjectiles).toHaveLength(3);
+
+    // 2) Combined Parry Wok Lid + Spatula Heavy Parry: 5 close normal bullets -> at most ROGUELITE_SLASH_BULLET_MITIGATION_CAP (2: 1 reflect + 1 clear)
+    runRef.run.equippedModules = [];
+    runRef.recomputeStats(false);
+    advanceTime(
+      engine,
+      Math.max(ROGUELITE_PARRY_COOLDOWN_SEC, ROGUELITE_SPATULA_CLEAR_COOLDOWN_SEC) + 0.1,
+    );
+    const pCombo = engine.getSnapshot().player;
+    combat.enemyProjectiles.length = 0;
+    ctrl.autoModuleSystem.friendlyProjectiles.length = 0;
+    for (let i = 0; i < 5; i += 1) {
+      combat.enemyProjectiles.push({
+        id: `combo_${i}`,
+        x: pCombo.x + 26 + i * 10,
+        y: pCombo.y,
+        vx: 0,
+        vy: 0,
+        radius: 8,
+        damage: 10,
+        color: '#ff1e4d',
+        remainingSec: 15,
+        destructible: true,
+        isBossProjectile: false,
+      });
+    }
+    combat.playerCombat.cooldownRemainingSec = 0;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+
+    const reflected = ctrl.autoModuleSystem.friendlyProjectiles.filter(
+      (fp) => fp.kind === 'reflected_bullet',
+    );
+    expect(reflected).toHaveLength(ROGUELITE_PARRY_MAX_BULLETS);
+    expect(combat.enemyProjectiles).toHaveLength(5 - ROGUELITE_SLASH_BULLET_MITIGATION_CAP);
+    expect(combat.enemyProjectiles.map((b) => b.id).sort()).toEqual([
+      'combo_2',
+      'combo_3',
+      'combo_4',
+    ]);
+
+    // 3) Pressure Relief Valve shockwave clears at most ROGUELITE_SHOCKWAVE_CLEAR_MAX_BULLETS (4) nearest normal bullets
+    const pShock = engine.getSnapshot().player;
+    combat.enemyProjectiles.length = 0;
+    for (let i = 0; i < 7; i += 1) {
+      combat.enemyProjectiles.push({
+        id: `shock_norm_${i}`,
+        x: pShock.x + 20 + i * 10,
+        y: pShock.y,
+        vx: 0,
+        vy: 0,
+        radius: 6,
+        damage: 10,
+        color: '#ff1e4d',
+        remainingSec: 15,
+        destructible: true,
+        isBossProjectile: false,
+      });
+    }
+    combat.enemyProjectiles.push(
+      {
+        id: 'shock_far',
+        x: pShock.x + ROGUELITE_SHOCKWAVE_CLEAR_RADIUS_PX + 25,
+        y: pShock.y,
+        vx: 0,
+        vy: 0,
+        radius: 6,
+        damage: 10,
+        color: '#ff1e4d',
+        remainingSec: 15,
+        destructible: true,
+        isBossProjectile: false,
+      },
+      {
+        id: 'shock_boss_close',
+        x: pShock.x + 25,
+        y: pShock.y,
+        vx: 0,
+        vy: 0,
+        radius: 6,
+        damage: 14,
+        color: '#ef4444',
+        remainingSec: 15,
+        destructible: true,
+        isBossProjectile: true,
+      },
+    );
+
+    let shockCleared = 0;
+    ctrl.autoModuleSystem.triggerShockwaveBurst({
+      player: { ...pShock, mouseWorldX: pShock.x, mouseWorldY: pShock.y },
+      damage: 12,
+      biomeId: BIOMES[0]!.id,
+      combatSystem: combat,
+      callbacks: createNoopCombatCallbacks(),
+      onBulletsCleared: (c) => {
+        shockCleared += c;
+      },
+    });
+
+    expect(shockCleared).toBe(ROGUELITE_SHOCKWAVE_CLEAR_MAX_BULLETS);
+    expect(combat.enemyProjectiles.map((b) => b.id).sort()).toEqual([
+      'shock_boss_close',
+      'shock_far',
+      'shock_norm_4',
+      'shock_norm_5',
+      'shock_norm_6',
+    ]);
+
+    input.clearTouchAim();
     engine.destroy();
   });
 });

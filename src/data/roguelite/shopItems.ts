@@ -80,7 +80,7 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
     basePrice: 56,
     maxStacks: 4,
     statDelta: {
-      summonPowerPct: 0.2,
+      summonPowerPct: 0.26,
       attackSpeedPct: 0.08,
       damagePct: -0.06,
     },

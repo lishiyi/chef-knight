@@ -42,7 +42,26 @@ const SPATULA_HIT_RADIUS = 19;
 const PIN_PAD = 18;
 
 /** Global cooldown for Tier 4 orbiting spatula projectile shattering. */
-export const ROGUELITE_ORBIT_SHATTER_COOLDOWN_SEC = 1.45;
+export const ROGUELITE_ORBIT_SHATTER_COOLDOWN_SEC = 1.85;
+
+/** Pressure Relief Valve inner bullet-clear radius (px). */
+export const ROGUELITE_SHOCKWAVE_CLEAR_RADIUS_PX = 105;
+
+/** Max non-Boss enemy projectiles cleared per Pressure Relief Valve shockwave. */
+export const ROGUELITE_SHOCKWAVE_CLEAR_MAX_BULLETS = 4;
+
+/** Bonus scaling multiplier applied to summonPowerMult (> 1) for goblin_summon modules. */
+export const ROGUELITE_GOBLIN_SUMMON_POWER_SCALING = 1.35;
+
+/**
+ * Computes effective summon damage multiplier for goblin_summon modules.
+ * Amplifies positive summonPowerMult bonuses without inflating signature_auto modules.
+ */
+export function computeGoblinSummonPowerMult(baseSummonPowerMult: number): number {
+  return baseSummonPowerMult > 1
+    ? 1 + (baseSummonPowerMult - 1) * ROGUELITE_GOBLIN_SUMMON_POWER_SCALING
+    : baseSummonPowerMult;
+}
 
 /** Soup Pot Goblin proximity heal aura radius (px) by tier. */
 export const ROGUELITE_SOUP_HEAL_RADIUS_BY_TIER: Readonly<Record<RogueliteModuleTier, number>> = {
@@ -251,17 +270,32 @@ export class RogueliteAutoModuleSystem {
     });
     callbacks.onPlaySfx('hammer', player.x, { volumeScale: 0.72, pitchScale: 1.25 });
 
-    // Clear nearby enemy projectiles in inner relief zone
-    let clearedCount = 0;
-    for (let i = combatSystem.enemyProjectiles.length - 1; i >= 0; i -= 1) {
+    // Clear up to ROGUELITE_SHOCKWAVE_CLEAR_MAX_BULLETS nearest non-Boss projectiles in inner relief zone
+    const clearCandidates: Array<{ proj: EnemyProjectileEntity; dist: number }> = [];
+    for (let i = 0; i < combatSystem.enemyProjectiles.length; i += 1) {
       const p = combatSystem.enemyProjectiles[i]!;
-      if (p.destructible === false) continue;
-      if (Math.hypot(p.x - player.x, p.y - player.y) <= 130 + p.radius) {
-        const last = combatSystem.enemyProjectiles.pop()!;
-        if (i < combatSystem.enemyProjectiles.length) {
-          combatSystem.enemyProjectiles[i] = last;
+      if (p.destructible === false || p.isBossProjectile) continue;
+      const dist = Math.hypot(p.x - player.x, p.y - player.y);
+      if (dist <= ROGUELITE_SHOCKWAVE_CLEAR_RADIUS_PX + p.radius) {
+        clearCandidates.push({ proj: p, dist });
+      }
+    }
+    let clearedCount = 0;
+    if (clearCandidates.length > 0) {
+      clearCandidates.sort((a, b) => a.dist - b.dist);
+      const toRemove = new Set<EnemyProjectileEntity>();
+      const limit = Math.min(ROGUELITE_SHOCKWAVE_CLEAR_MAX_BULLETS, clearCandidates.length);
+      for (let i = 0; i < limit; i += 1) {
+        toRemove.add(clearCandidates[i]!.proj);
+      }
+      for (let i = combatSystem.enemyProjectiles.length - 1; i >= 0; i -= 1) {
+        if (toRemove.has(combatSystem.enemyProjectiles[i]!)) {
+          const last = combatSystem.enemyProjectiles.pop()!;
+          if (i < combatSystem.enemyProjectiles.length) {
+            combatSystem.enemyProjectiles[i] = last;
+          }
+          clearedCount += 1;
         }
-        clearedCount += 1;
       }
     }
     if (clearedCount > 0) {
@@ -673,7 +707,7 @@ export class RogueliteAutoModuleSystem {
         if (sp.tier >= 4 && this.orbitShatterCooldownSec <= 0) {
           for (let pIdx = combatSystem.enemyProjectiles.length - 1; pIdx >= 0; pIdx -= 1) {
             const proj = combatSystem.enemyProjectiles[pIdx]!;
-            if (proj.destructible === false) continue;
+            if (proj.destructible === false || proj.isBossProjectile) continue;
             if (Math.hypot(proj.x - sp.x, proj.y - sp.y) <= SPATULA_HIT_RADIUS + proj.radius + 6) {
               const last = combatSystem.enemyProjectiles.pop()!;
               if (pIdx < combatSystem.enemyProjectiles.length) {
@@ -981,7 +1015,9 @@ export class RogueliteAutoModuleSystem {
 
       const summonDmg = Math.max(
         1,
-        Math.round(stats.finalDamage * spec.damageMult * stats.summonPowerMult),
+        Math.round(
+          stats.finalDamage * spec.damageMult * computeGoblinSummonPowerMult(stats.summonPowerMult),
+        ),
       );
 
       if (summon.kind === 'chili_turret') {
@@ -1363,7 +1399,7 @@ export class RogueliteAutoModuleSystem {
             bestEnemy = cand;
           }
         }
-        if (bestDist > 1 && bestDist <= 340) {
+        if (bestDist > 1 && bestDist <= 380) {
           const speed = Math.hypot(proj.vx, proj.vy);
           const curAngle = Math.atan2(proj.vy, proj.vx);
           const targetAngle = Math.atan2(bestEnemy.y - proj.y, bestEnemy.x - proj.x);

@@ -273,4 +273,105 @@ describe('Boss 50% HP Enraged Phase 2 (Session 2A)', () => {
     expect(after).not.toBeNull();
     expect(after!.enraged).toBe(true);
   });
+
+  it('v1.2-I: boss_pineapple_titan charge_slam emits 0 projectiles in mainline and fan/ring in roguelite Phase 1/2', () => {
+    const spicy = getDifficultyConfig('spicy');
+    const player = createSamplePlayer({ x: 560, y: 300 });
+    const onParticles = vi.fn();
+    const callbacks = { ...createNoopCombatCallbacks(), onParticles };
+    const onPlaySfx = vi.spyOn(callbacks, 'onPlaySfx');
+
+    // 1) Mainline default (rogueliteChargeSlamVolley omitted / false): 0 fan, 0 ring in both Phase 1 & Phase 2
+    const mainlineBoss = createSampleBoss('boss_pineapple_titan');
+    const mainlineFans: number[] = [];
+    const mainlineRings: number[] = [];
+
+    for (const enraged of [false, true]) {
+      mainlineBoss.bossEnraged = enraged;
+      mainlineBoss.hp = enraged ? Math.floor(mainlineBoss.maxHp * 0.4) : mainlineBoss.maxHp;
+      mainlineBoss.bossSkillPhase = 'executing';
+      mainlineBoss.bossSkillTimerSec = 0.04;
+      mainlineBoss.chargeDirX = 1;
+      mainlineBoss.chargeDirY = 0;
+
+      stepBossAI({
+        enemy: mainlineBoss,
+        dtSec: 0.1,
+        player,
+        toPlayerX: player.x - mainlineBoss.x,
+        toPlayerY: player.y - mainlineBoss.y,
+        distToPlayer: Math.hypot(player.x - mainlineBoss.x, player.y - mainlineBoss.y),
+        difficultyConfig: spicy,
+        callbacks,
+        damagePlayer: () => false,
+        fireRing: (_b, count) => mainlineRings.push(count),
+        fireFan: (_b, _c, count) => mainlineFans.push(count),
+      });
+    }
+    expect(mainlineFans).toHaveLength(0);
+    expect(mainlineRings).toHaveLength(0);
+
+    // 2) Roguelite enabled: Phase 1 emits fan (base 5, spread 1.35, speed 185), Phase 2 emits ring (base 6, speed 195)
+    const rlBoss = createSampleBoss('boss_pineapple_titan');
+    const rlFans: Array<{ count: number; spread: number; speed: number }> = [];
+    const rlRings: Array<{ count: number; speed: number }> = [];
+
+    // Phase 1
+    rlBoss.bossEnraged = false;
+    rlBoss.hp = rlBoss.maxHp;
+    rlBoss.bossSkillPhase = 'executing';
+    rlBoss.bossSkillTimerSec = 0.04;
+    rlBoss.chargeDirX = 1;
+    rlBoss.chargeDirY = 0;
+    stepBossAI({
+      enemy: rlBoss,
+      dtSec: 0.1,
+      player,
+      toPlayerX: player.x - rlBoss.x,
+      toPlayerY: player.y - rlBoss.y,
+      distToPlayer: Math.hypot(player.x - rlBoss.x, player.y - rlBoss.y),
+      difficultyConfig: spicy,
+      callbacks,
+      damagePlayer: () => false,
+      rogueliteChargeSlamVolley: true,
+      fireRing: (_b, count, speed) => rlRings.push({ count, speed }),
+      fireFan: (_b, _c, count, spread, speed) => rlFans.push({ count, spread, speed }),
+    });
+
+    expect(rlFans).toHaveLength(1);
+    expect(rlFans[0]!.count).toBe(scaleBossProjectileCount(5, spicy, false));
+    expect(rlFans[0]!.spread).toBeCloseTo(1.35, 6);
+    expect(rlFans[0]!.speed).toBeCloseTo(185 * spicy.bossPhase1ProjectileSpeedMult, 6);
+    expect(rlRings).toHaveLength(0);
+
+    // Phase 2 enraged
+    rlBoss.hp = Math.floor(rlBoss.maxHp * spicy.bossPhase2HpThreshold);
+    rlBoss.bossSkillPhase = 'executing';
+    rlBoss.bossSkillTimerSec = 0.04;
+    rlBoss.chargeDirX = 1;
+    rlBoss.chargeDirY = 0;
+    stepBossAI({
+      enemy: rlBoss,
+      dtSec: 0.1,
+      player,
+      toPlayerX: player.x - rlBoss.x,
+      toPlayerY: player.y - rlBoss.y,
+      distToPlayer: Math.hypot(player.x - rlBoss.x, player.y - rlBoss.y),
+      difficultyConfig: spicy,
+      callbacks,
+      damagePlayer: () => false,
+      rogueliteChargeSlamVolley: true,
+      fireRing: (_b, count, speed) => rlRings.push({ count, speed }),
+      fireFan: (_b, _c, count, spread, speed) => rlFans.push({ count, spread, speed }),
+    });
+
+    expect(rlBoss.bossEnraged).toBe(true);
+    expect(rlRings).toHaveLength(1);
+    expect(rlRings[0]!.count).toBe(scaleBossProjectileCount(6, spicy, true));
+    expect(rlRings[0]!.speed).toBeCloseTo(195 * spicy.bossPhase2ProjectileSpeedMult, 6);
+    expect(onPlaySfx).toHaveBeenCalledWith('kill_pop', rlBoss.x);
+    expect(onParticles).toHaveBeenCalledWith(
+      expect.objectContaining({ count: 10, color: '#ef4444' }),
+    );
+  });
 });

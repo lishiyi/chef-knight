@@ -113,19 +113,21 @@ export const ROGUELITE_DODGE_IFRAMES_SEC = 0.22;
 /** Roguelite invulnerability duration after overheal shield absorbs an entire hit. */
 export const ROGUELITE_SHIELD_ABSORB_IFRAMES_SEC = 0.3;
 /** Roguelite Parry Wok Lid internal cooldown (independent of attack speed). */
-export const ROGUELITE_PARRY_COOLDOWN_SEC = 2.4;
+export const ROGUELITE_PARRY_COOLDOWN_SEC = 3.8;
 /** Max enemy projectiles reflected per Parry Wok Lid slash. */
-export const ROGUELITE_PARRY_MAX_BULLETS = 2;
+export const ROGUELITE_PARRY_MAX_BULLETS = 1;
 /** Max distance from player center to parry an enemy projectile. */
-export const ROGUELITE_PARRY_MAX_RANGE_PX = 92;
+export const ROGUELITE_PARRY_MAX_RANGE_PX = 78;
 /** Roguelite Iron Spatula heavy parry clear internal cooldown (independent of attack speed). */
-export const ROGUELITE_SPATULA_CLEAR_COOLDOWN_SEC = 2.0;
+export const ROGUELITE_SPATULA_CLEAR_COOLDOWN_SEC = 3.4;
 /** Max enemy projectiles cleared per Iron Spatula heavy parry slash. */
-export const ROGUELITE_SPATULA_CLEAR_MAX_BULLETS = 3;
+export const ROGUELITE_SPATULA_CLEAR_MAX_BULLETS = 2;
 /** Max distance from player center for Iron Spatula heavy parry bullet clear. */
-export const ROGUELITE_SPATULA_CLEAR_MAX_RANGE_PX = 105;
+export const ROGUELITE_SPATULA_CLEAR_MAX_RANGE_PX = 84;
+/** Total non-Boss enemy projectiles mitigated (reflected + cleared) in a single slash. */
+export const ROGUELITE_SLASH_BULLET_MITIGATION_CAP = 2;
 /** Roguelite Pressure Relief Valve shockwave_on_hit internal cooldown. */
-export const ROGUELITE_SHOCKWAVE_ON_HIT_COOLDOWN_SEC = 3.0;
+export const ROGUELITE_SHOCKWAVE_ON_HIT_COOLDOWN_SEC = 4.5;
 const LOOT_POP_SETTLE_SEC = 0.16;
 const PICKUP_SCATTER_DELAY_SEC = 0.36;
 const LOOT_MAGNET_SPEED = 410;
@@ -2818,12 +2820,7 @@ export class CombatSystem implements IGameSystem {
       : isBlazingWhirlwind
         ? this.playerCombat.attackRange + 18
         : this.playerCombat.attackRange;
-    const baseGeometry: WeaponHitGeometry = hasSpatulaClearBullets
-      ? {
-          ...this.playerHitGeometry,
-          arcDeg: Math.min(360, this.playerHitGeometry.arcDeg + 28),
-        }
-      : this.playerHitGeometry;
+    const baseGeometry: WeaponHitGeometry = this.playerHitGeometry;
     const effectiveGeometry: WeaponHitGeometry = isBlazingWhirlwind
       ? {
           kind: 'circle',
@@ -2893,7 +2890,7 @@ export class CombatSystem implements IGameSystem {
         const candidates: Array<{ proj: EnemyProjectileEntity; dist: number }> = [];
         for (let pIdx = 0; pIdx < this.enemyProjectiles.length; pIdx += 1) {
           const proj = this.enemyProjectiles[pIdx]!;
-          if (proj.destructible === false) continue;
+          if (proj.destructible === false || proj.isBossProjectile) continue;
           const dist = Math.hypot(proj.x - player.x, proj.y - player.y);
           if (dist > maxRange) continue;
           const inArc = isCircleInWeaponGeometry({
@@ -2914,7 +2911,12 @@ export class CombatSystem implements IGameSystem {
           if (canReflect) {
             let reflectedCount = 0;
             for (const cand of candidates) {
-              if (reflectedCount >= ROGUELITE_PARRY_MAX_BULLETS) break;
+              if (
+                reflectedCount >= ROGUELITE_PARRY_MAX_BULLETS ||
+                handled.size >= ROGUELITE_SLASH_BULLET_MITIGATION_CAP
+              ) {
+                break;
+              }
               if (cand.dist > ROGUELITE_PARRY_MAX_RANGE_PX) break;
               handled.add(cand.proj);
               reflectedCount += 1;
@@ -2928,7 +2930,12 @@ export class CombatSystem implements IGameSystem {
             let clearedCount = 0;
             for (const cand of candidates) {
               if (handled.has(cand.proj)) continue;
-              if (clearedCount >= ROGUELITE_SPATULA_CLEAR_MAX_BULLETS) break;
+              if (
+                clearedCount >= ROGUELITE_SPATULA_CLEAR_MAX_BULLETS ||
+                handled.size >= ROGUELITE_SLASH_BULLET_MITIGATION_CAP
+              ) {
+                break;
+              }
               if (cand.dist > ROGUELITE_SPATULA_CLEAR_MAX_RANGE_PX) break;
               handled.add(cand.proj);
               clearedCount += 1;

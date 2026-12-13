@@ -143,6 +143,7 @@ export interface BossPatternContext {
   readonly aimAngle: number;
   readonly callbacks: CombatStepCallbacks;
   readonly damagePlayer: (amount: number) => boolean;
+  readonly rogueliteChargeSlamVolley?: boolean;
   readonly fireRing: (
     boss: EnemyEntity,
     count: number,
@@ -232,6 +233,25 @@ export const BOSS_PATTERN_HANDLERS: Readonly<Record<BossSkillPattern, BossPatter
         durationSec: 0.32,
       });
       ctx.callbacks.onCameraShake(4.2, 0.14);
+      if (ctx.rogueliteChargeSlamVolley) {
+        const toPlayerAngle = Math.atan2(ctx.toPlayerY, ctx.toPlayerX);
+        if (ctx.boss.bossEnraged) {
+          ctx.fireRing(ctx.boss, 6, 195, ctx.skillDmg, ctx.projColor, toPlayerAngle);
+        } else {
+          ctx.fireFan(ctx.boss, toPlayerAngle, 5, 1.35, 185, ctx.skillDmg, ctx.projColor);
+        }
+        ctx.callbacks.onPlaySfx('kill_pop', ctx.boss.x);
+        ctx.callbacks.onParticles?.({
+          x: ctx.boss.x,
+          y: ctx.boss.y,
+          color: '#ef4444',
+          count: 10,
+          speed: 175,
+          size: 4.5,
+          lifeSec: 0.34,
+          shape: 'spark',
+        });
+      }
     },
   },
 
@@ -575,6 +595,7 @@ export function stepBossAI(options: {
   readonly difficultyConfig?: DungeonDifficultyConfig;
   readonly callbacks: CombatStepCallbacks;
   readonly damagePlayer: (amount: number) => boolean;
+  readonly rogueliteChargeSlamVolley?: boolean;
   readonly fireRing: BossPatternContext['fireRing'];
   readonly fireFan: BossPatternContext['fireFan'];
 }): { desiredVx: number; desiredVy: number; playerDefeated: boolean } {
@@ -588,6 +609,7 @@ export function stepBossAI(options: {
     distToPlayer,
     callbacks,
     damagePlayer,
+    rogueliteChargeSlamVolley = false,
     fireRing,
     fireFan,
   } = options;
@@ -757,6 +779,7 @@ export function stepBossAI(options: {
           aimAngle,
           callbacks,
           damagePlayer,
+          rogueliteChargeSlamVolley,
           fireRing: startFireRing,
           fireFan: startFireFan,
         })
@@ -799,6 +822,7 @@ export function stepBossAI(options: {
         aimAngle: Math.atan2(enemy.chargeDirY, enemy.chargeDirX),
         callbacks,
         damagePlayer,
+        rogueliteChargeSlamVolley,
         fireRing: effectiveFireRing,
         fireFan: effectiveFireFan,
       });
