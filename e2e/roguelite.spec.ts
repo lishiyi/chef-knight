@@ -435,8 +435,19 @@ test.describe('Roguelite Mode ("Hearth Trial" / 灶火试炼) End-to-End Flow', 
     }
     expect(slot1RefId).not.toBe('');
 
-    // Sell slot 0: slot 0 must become empty, slot 1 must remain at index 1 unchanged, grid stays at 6 children
+    // Sell slot 0 via detail modal: sell button must NOT be exposed on slot card before clicking
+    await expect(page.getByTestId('roguelite-module-sell-0')).toHaveCount(0);
+    await page.getByTestId('roguelite-shop-module-slot-0').click();
+    const moduleDetailCard = page.getByTestId('roguelite-owned-item-detail');
+    await expect(moduleDetailCard).toBeVisible();
+    assertBoxWithinViewport(
+      await moduleDetailCard.boundingBox(),
+      desktopViewport.width,
+      desktopViewport.height,
+      'desktop module detail modal',
+    );
     await page.getByTestId('roguelite-module-sell-0').click();
+    await expect(moduleDetailCard).toBeHidden();
     await expect(page.getByTestId('roguelite-shop-module-slot-0')).toHaveAttribute(
       'data-occupied',
       'false',
@@ -794,19 +805,36 @@ test.describe('Roguelite Mode ("Hearth Trial" / 灶火试炼) End-to-End Flow', 
     expect(boughtMobileModule).toBe(true);
     expect(boughtMobileItemId).not.toBe('');
 
-    const sellBtnBox = await page.getByTestId('roguelite-module-sell-0').boundingBox();
+    // Sell button must NOT be exposed on occupied module slot card on mobile landscape
+    await expect(page.getByTestId('roguelite-module-sell-0')).toHaveCount(0);
     const slot0Box = await page.getByTestId('roguelite-shop-module-slot-0').boundingBox();
-    assertBoxWithinViewport(sellBtnBox, viewportWidth, viewportHeight, 'roguelite-module-sell-0');
-    expect(slot0Box).not.toBeNull();
-    expect(
-      sellBtnBox.y + sellBtnBox.height,
-      'occupied module sell button must fit inside its slot without clipping',
-    ).toBeLessThanOrEqual(slot0Box!.y + slot0Box!.height + 2);
+    assertBoxWithinViewport(
+      slot0Box,
+      viewportWidth,
+      viewportHeight,
+      'occupied roguelite-shop-module-slot-0',
+    );
+    await page.getByTestId('roguelite-shop-module-slot-0').click();
+    const detailCard = page.getByTestId('roguelite-owned-item-detail');
+    await expect(detailCard).toBeVisible();
+    assertBoxWithinViewport(
+      await detailCard.boundingBox(),
+      viewportWidth,
+      viewportHeight,
+      'mobile module detail modal',
+    );
+    assertBoxWithinViewport(
+      await page.getByTestId('roguelite-module-sell-0').boundingBox(),
+      viewportWidth,
+      viewportHeight,
+      'mobile detail roguelite-module-sell-0',
+    );
+    await page.getByTestId('roguelite-owned-item-detail-close').click();
+    await expect(detailCard).toBeHidden();
 
     const mobileOwnedBtn = page.getByTestId(`roguelite-owned-item-${boughtMobileItemId}`);
     await expect(mobileOwnedBtn).toBeVisible();
     await mobileOwnedBtn.click();
-    const detailCard = page.getByTestId('roguelite-owned-item-detail');
     await expect(detailCard).toBeVisible();
     const detailBox = await detailCard.boundingBox();
     assertBoxWithinViewport(

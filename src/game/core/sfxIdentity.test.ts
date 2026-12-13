@@ -500,4 +500,54 @@ describe('Phase 2A SFX Identity: 6-Weapon Profiles, 4-Tier Hits/Kills, Threat/Tr
 
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it('caps shield_block oscillator frequencies <= 1350 Hz and lowpass <= 1500 Hz with zero highpass filters even at high pitchScale', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(1);
+    const env = createMockAudioEnvironment();
+    const sound = new SoundManager();
+
+    try {
+      sound.unlock();
+      const pitchScales = [0.96, 1.0, 1.35, 1.8];
+      let t = 2.0;
+
+      for (const pitchScale of pitchScales) {
+        env.mockCtx.currentTime = t;
+        const oscStart = env.oscillators.length;
+        const filterStart = env.filters.length;
+
+        sound.play('shield_block', { pitchScale, volumeScale: 0.65 });
+
+        const newOscs = env.oscillators.slice(oscStart);
+        const newFilters = env.filters.slice(filterStart);
+
+        expect(newOscs.length).toBeGreaterThanOrEqual(3);
+        for (const osc of newOscs) {
+          const scheduledFreqs: number[] = [
+            ...osc.frequency.setValueAtTime.mock.calls.map((c) => Number(c[0])),
+            ...osc.frequency.exponentialRampToValueAtTime.mock.calls.map((c) => Number(c[0])),
+            ...osc.frequency.linearRampToValueAtTime.mock.calls.map((c) => Number(c[0])),
+          ];
+          expect(scheduledFreqs.length).toBeGreaterThan(0);
+          for (const hz of scheduledFreqs) {
+            expect(hz).toBeLessThanOrEqual(1350);
+          }
+        }
+
+        expect(newFilters.some((f) => f.type === 'highpass')).toBe(false);
+        const lowpassFilters = newFilters.filter((f) => f.type === 'lowpass');
+        expect(lowpassFilters.length).toBeGreaterThanOrEqual(3);
+        for (const lp of lowpassFilters) {
+          const lpFreqs = lp.frequency.setValueAtTime.mock.calls.map((c) => Number(c[0]));
+          const maxHz = lpFreqs.length > 0 ? Math.max(...lpFreqs) : lp.frequency.value;
+          expect(maxHz).toBeLessThanOrEqual(1500);
+        }
+
+        t += 0.25;
+      }
+    } finally {
+      sound.dispose();
+      env.restoreWindow();
+    }
+  });
 });

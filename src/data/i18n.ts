@@ -742,8 +742,15 @@ export type TranslationKey =
   | 'rl_shop_module_tier'
   | 'rl_shop_module_merge_btn'
   | 'rl_shop_module_sell_btn'
+  | 'rl_shop_module_sell_detail_btn'
   | 'rl_shop_module_stats'
   | 'rl_shop_module_stats_compact'
+  | 'rl_shop_module_detail_power'
+  | 'rl_shop_module_detail_cooldown'
+  | 'rl_shop_module_detail_count'
+  | 'rl_shop_module_detail_range'
+  | 'rl_shop_module_detail_passive'
+  | 'rl_shop_module_inspect_hint'
   | 'rl_shop_stats_title'
   | 'rl_shop_next_wave_btn'
   | 'rl_shop_finish_run_btn'
@@ -1554,8 +1561,15 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_shop_module_tier: 'T{tier}',
     rl_shop_module_merge_btn: '2 合 1 升阶',
     rl_shop_module_sell_btn: '出售 +{gold}',
+    rl_shop_module_sell_detail_btn: '出售 (+{gold} 鲜味币)',
     rl_shop_module_stats: '倍率 ×{dmg} · 冷却 {cd}s',
     rl_shop_module_stats_compact: '×{dmg} · {cd}s',
+    rl_shop_module_detail_power: '伤害倍率',
+    rl_shop_module_detail_cooldown: '触发冷却',
+    rl_shop_module_detail_count: '投射 / 单位数',
+    rl_shop_module_detail_range: '作用射程',
+    rl_shop_module_detail_passive: '当前阶数被动加成',
+    rl_shop_module_inspect_hint: '点击查看详情 / 管理',
     rl_shop_stats_title: '当前属性总览',
     rl_shop_next_wave_btn: '进入下一波（{stage}-{floor}）',
     rl_shop_finish_run_btn: '完成灶火试炼结算',
@@ -2425,8 +2439,15 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_shop_module_tier: 'T{tier}',
     rl_shop_module_merge_btn: 'Merge 2→1',
     rl_shop_module_sell_btn: 'Sell +{gold}',
+    rl_shop_module_sell_detail_btn: 'Sell (+{gold} Umami)',
     rl_shop_module_stats: 'Power ×{dmg} · CD {cd}s',
     rl_shop_module_stats_compact: '×{dmg} · {cd}s',
+    rl_shop_module_detail_power: 'Power',
+    rl_shop_module_detail_cooldown: 'Cooldown',
+    rl_shop_module_detail_count: 'Units / Shots',
+    rl_shop_module_detail_range: 'Range',
+    rl_shop_module_detail_passive: 'Tier Passive Bonus',
+    rl_shop_module_inspect_hint: 'Click to inspect / manage',
     rl_shop_stats_title: 'Current Build Stats',
     rl_shop_next_wave_btn: 'Start Next Wave ({stage}-{floor})',
     rl_shop_finish_run_btn: 'Finish Hearth Trial',

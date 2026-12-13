@@ -95,35 +95,35 @@ export class WeaponVfxRenderer {
     ctx: CanvasRenderingContext2D,
     projectiles: readonly import('@/game/roguelite/RogueliteAutoModuleSystem').RogueliteFriendlyProjectile[],
     elapsedSec: number,
+    reducedPlayerVfx = false,
   ): void {
     for (const proj of projectiles) {
       ctx.save();
       ctx.translate(proj.x, proj.y);
       if (proj.kind === 'bouncing_pancake') {
+        const baseAlpha = reducedPlayerVfx ? 0.3 : 0.46;
+        const fadeFactor = proj.remainingSec < 0.3 ? Math.max(0, proj.remainingSec / 0.3) : 1;
+        ctx.globalAlpha = baseAlpha * fadeFactor;
         ctx.rotate(elapsedSec * 10);
-        // Cool sky-blue outer wind ring so bouncing pancakes never read as enemy bullets
+        // Subtle sky-blue outer wind ring so bouncing pancakes recede behind enemy bullets
         ctx.beginPath();
         ctx.arc(0, 0, proj.radius + 1.5, 0, Math.PI * 2);
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 2.8;
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.85)';
+        ctx.lineWidth = 1.8;
         ctx.stroke();
-        // Rotating wind-arc accents
+        // Soft rotating wind-arc accents
         ctx.beginPath();
         ctx.arc(0, 0, proj.radius + 4.2, 0, Math.PI * 0.65);
-        ctx.strokeStyle = '#e0f2fe';
-        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = 'rgba(224, 242, 254, 0.72)';
+        ctx.lineWidth = 1.2;
         ctx.stroke();
         ctx.beginPath();
         ctx.arc(0, 0, proj.radius + 4.2, Math.PI, Math.PI * 1.65);
         ctx.stroke();
-        // Soft cream pancake core
+        // Low-saturation soft cream pancake body (no bright pure-white core)
         ctx.beginPath();
         ctx.arc(0, 0, proj.radius * 0.86, 0, Math.PI * 2);
-        ctx.fillStyle = '#fef9c3';
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(0, 0, proj.radius * 0.48, 0, Math.PI * 2);
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = 'rgba(254, 249, 195, 0.82)';
         ctx.fill();
       } else if (proj.kind === 'reflected_bullet') {
         ctx.beginPath();

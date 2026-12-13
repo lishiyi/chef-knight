@@ -667,6 +667,7 @@ export class RogueliteSessionController {
   private waveTimeRemainingSec = 0;
   private waveDurationSec = 0;
   private waveElapsedSec = 0;
+  private lastParryReflectSfxSec = -1;
   private waveKills = 0;
   private waveSpatulaClearGoldEarned = 0;
   private waveNonBossKillGoldDropped = 0;
@@ -838,6 +839,7 @@ export class RogueliteSessionController {
 
   private resetWaveTelemetry(): void {
     this.waveElapsedSec = 0;
+    this.lastParryReflectSfxSec = -1;
     this.waveTelemetry = createEmptyWaveTelemetry();
     this.seenEnemyProjectileIds.clear();
     this.normalEnemySpawnTimeSec.clear();
@@ -1349,7 +1351,7 @@ export class RogueliteSessionController {
           pan: this.ctx.computeStereoPan(x),
         });
       },
-      onBulletReflectedBySlash: (proj, aimAngleRad) => {
+      onBulletReflectedBySlash: (proj, aimAngleRad, bulletIndexInSwing = 0) => {
         this.waveTelemetry.enemyBulletsParried += 1;
         const dmg = Math.max(6, Math.round(this.cachedStats.finalDamage * 0.85));
         this.autoModuleSystem.spawnReflectedProjectile(proj, aimAngleRad, dmg);
@@ -1377,11 +1379,14 @@ export class RogueliteSessionController {
           color: '#7dd3fc',
           durationSec: 0.72,
         });
-        this.ctx.sound.play('shield_block', {
-          pitchScale: 1.22,
-          volumeScale: 0.56,
-          pan: this.ctx.computeStereoPan(proj.x),
-        });
+        if (bulletIndexInSwing === 0 && this.waveElapsedSec - this.lastParryReflectSfxSec >= 0.06) {
+          this.lastParryReflectSfxSec = this.waveElapsedSec;
+          this.ctx.sound.play('shield_block', {
+            pitchScale: 0.96,
+            volumeScale: 0.56,
+            pan: this.ctx.computeStereoPan(proj.x),
+          });
+        }
       },
       onSpatulaPancakeFired: (player, damage) => {
         this.autoModuleSystem.spawnBouncingPancake(player, damage);

@@ -41,6 +41,13 @@ import type { RogueliteComputedStats } from './rogueliteStats';
 const SPATULA_HIT_RADIUS = 19;
 const PIN_PAD = 18;
 
+/** Lifetime (seconds) of a Roguelite Iron Spatula bouncing pancake projectile. */
+export const ROGUELITE_PANCAKE_LIFETIME_SEC = 1.45;
+/** Max wall bounces for a Roguelite Iron Spatula bouncing pancake projectile. */
+export const ROGUELITE_PANCAKE_MAX_BOUNCES = 1;
+/** Max concurrent active bouncing pancake projectiles allowed on screen at once. */
+export const ROGUELITE_MAX_ACTIVE_PANCAKES = 4;
+
 /** Global cooldown for Tier 4 orbiting spatula projectile shattering. */
 export const ROGUELITE_ORBIT_SHATTER_COOLDOWN_SEC = 1.85;
 
@@ -191,6 +198,17 @@ export class RogueliteAutoModuleSystem {
 
   /** Launches a piercing, wall-bouncing hot iron pancake (Iron Spatula Weapon Mod #3). */
   spawnBouncingPancake(player: Readonly<PlayerSpatialState>, damage: number): void {
+    let activePancakeCount = 0;
+    for (const proj of this.friendlyProjectiles) {
+      if (proj.kind === 'bouncing_pancake') activePancakeCount += 1;
+    }
+    while (activePancakeCount >= ROGUELITE_MAX_ACTIVE_PANCAKES) {
+      const oldestIdx = this.friendlyProjectiles.findIndex((p) => p.kind === 'bouncing_pancake');
+      if (oldestIdx < 0) break;
+      this.friendlyProjectiles.splice(oldestIdx, 1);
+      activePancakeCount -= 1;
+    }
+
     const speed = 440;
     const angle = player.aimAngleRad;
     this.friendlyProjectiles.push({
@@ -202,8 +220,8 @@ export class RogueliteAutoModuleSystem {
       vy: Math.sin(angle) * speed,
       radius: 14,
       damage: Math.max(1, Math.round(damage)),
-      remainingSec: 2.2,
-      bouncesRemaining: 2,
+      remainingSec: ROGUELITE_PANCAKE_LIFETIME_SEC,
+      bouncesRemaining: ROGUELITE_PANCAKE_MAX_BOUNCES,
       piercing: true,
       color: '#38bdf8',
       hitEnemyIds: new Set(),
@@ -732,7 +750,7 @@ export class RogueliteAutoModuleSystem {
                 lifeSec: 0.18,
                 shape: 'spark',
               });
-              callbacks.onPlaySfx('shield_block', proj.x, { volumeScale: 0.38, pitchScale: 1.42 });
+              callbacks.onPlaySfx('shield_block', proj.x, { volumeScale: 0.38, pitchScale: 1.0 });
               changed = true;
               break;
             }

@@ -657,6 +657,7 @@ export class CanvasRenderer {
           ctx,
           payload.rogueliteProjectiles,
           elapsedSec,
+          reducedPlayerVfx,
         );
       }
       this.effects.renderTrailsAndParticles(ctx, reducedPlayerVfx);

@@ -25,7 +25,10 @@ import { AssetManager } from '@/game/render/AssetManager';
 import {
   computeGoblinSummonPowerMult,
   ROGUELITE_GOBLIN_SUMMON_POWER_SCALING,
+  ROGUELITE_MAX_ACTIVE_PANCAKES,
   ROGUELITE_ORBIT_SHATTER_COOLDOWN_SEC,
+  ROGUELITE_PANCAKE_LIFETIME_SEC,
+  ROGUELITE_PANCAKE_MAX_BOUNCES,
   ROGUELITE_SHOCKWAVE_CLEAR_MAX_BULLETS,
   ROGUELITE_SHOCKWAVE_CLEAR_RADIUS_PX,
   ROGUELITE_SOUP_HEAL_RADIUS_BY_TIER,
@@ -88,6 +91,8 @@ import {
   ROGUELITE_SPATULA_CLEAR_COOLDOWN_SEC,
   ROGUELITE_SPATULA_CLEAR_MAX_BULLETS,
   ROGUELITE_SPATULA_CLEAR_MAX_RANGE_PX,
+  ROGUELITE_SPATULA_PANCAKE_DAMAGE_RATIO,
+  ROGUELITE_SPATULA_PANCAKE_SWING_INTERVAL,
 } from '@/game/systems/CombatSystem';
 import { distancePointToRect } from '@/game/systems/MovementSystem';
 import {
@@ -477,13 +482,19 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     combat.playerCombat.cooldownRemainingSec = 0;
     engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
 
-    // Bullet cleared + +1 gold coin + bouncing pancake launched + burn DoT applied!
+    // Bullet cleared + +1 gold coin + burn DoT applied on 1st swing!
     expect(combat.enemyProjectiles.find((b) => b.id === 'test_bullet_parry')).toBeUndefined();
     expect(engine.getSnapshot().rogueliteHot.gold).toBeGreaterThanOrEqual(goldBeforeParry + 1);
+    expect(targetFoe.burnTimerSec ?? 0).toBeGreaterThan(0);
+
+    // Complete up to every 3rd swing so Ricochet Pancake fires
+    for (let s = 1; s < ROGUELITE_SPATULA_PANCAKE_SWING_INTERVAL; s += 1) {
+      combat.playerCombat.cooldownRemainingSec = 0;
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    }
     expect(
       ctrl.autoModuleSystem.friendlyProjectiles.some((p) => p.kind === 'bouncing_pancake'),
     ).toBe(true);
-    expect(targetFoe.burnTimerSec ?? 0).toBeGreaterThan(0);
 
     engine.destroy();
   });
@@ -3924,6 +3935,115 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     expect(star.bossBeamArmCount).toBe(ROGUELITE_STAR_BEAM_PHASE2_ARMS);
     expect(star.bossBeamLengthPx).toBe(ROGUELITE_STAR_BEAM_LENGTH_PX);
 
+    engine.destroy();
+  });
+
+  it('v1.2-K: fires Ricochet Pancake strictly every 3rd swing at 0.42x damage, enforces 1-bounce/1.45s/max-4 caps, and deduplicates softened parry SFX', () => {
+    mockMathRandomSeeded(1290);
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+    const sound = (engine as unknown as { sound: import('@/game/core/SoundManager').SoundManager })
+      .sound;
+    const input = (engine as unknown as { input: import('@/game/core/InputManager').InputManager })
+      .input;
+
+    const runRef = (
+      ctrl as unknown as { run: { weaponModIds: string[]; ownedItems: Record<string, number> } }
+    ).run;
+    runRef.weaponModIds = ['wmod_spatula_ricochet_pancake'];
+    (ctrl as unknown as { recomputeStats: (adjust?: boolean) => void }).recomputeStats(false);
+
+    combat.enemies.length = 0;
+    combat.enemyProjectiles.length = 0;
+    ctrl.autoModuleSystem.friendlyProjectiles.length = 0;
+    input.setTouchAimVector(100, 0);
+
+    const expectedPancakeDamage = Math.max(
+      1,
+      Math.round(combat.playerCombat.damage * ROGUELITE_SPATULA_PANCAKE_DAMAGE_RATIO),
+    );
+    const seenPancakeIds = new Set<string>();
+    const cumulativeCounts: number[] = [];
+
+    for (let swing = 1; swing <= ROGUELITE_SPATULA_PANCAKE_SWING_INTERVAL * 2; swing += 1) {
+      combat.playerCombat.cooldownRemainingSec = 0;
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+      for (const proj of ctrl.autoModuleSystem.friendlyProjectiles) {
+        if (proj.kind === 'bouncing_pancake' && !seenPancakeIds.has(proj.id)) {
+          seenPancakeIds.add(proj.id);
+          expect(proj.damage).toBe(expectedPancakeDamage);
+          expect(proj.bouncesRemaining).toBe(ROGUELITE_PANCAKE_MAX_BOUNCES);
+          expect(proj.remainingSec).toBeGreaterThan(0);
+          expect(proj.remainingSec).toBeLessThanOrEqual(ROGUELITE_PANCAKE_LIFETIME_SEC);
+        }
+      }
+      cumulativeCounts.push(seenPancakeIds.size);
+    }
+
+    // Strictly fires on swings 3 and 6 only (total 2, never 6)
+    expect(cumulativeCounts).toEqual([0, 0, 1, 1, 1, 2]);
+
+    // Rapid spawning strictly caps concurrent active bouncing pancakes at ROGUELITE_MAX_ACTIVE_PANCAKES (4)
+    ctrl.autoModuleSystem.friendlyProjectiles.length = 0;
+    const playerState = (
+      engine as unknown as {
+        movementSystem: import('@/game/systems/MovementSystem').MovementSystem;
+      }
+    ).movementSystem.getPlayerState();
+    const spawnedIds: string[] = [];
+    for (let i = 0; i < ROGUELITE_MAX_ACTIVE_PANCAKES + 4; i += 1) {
+      ctrl.autoModuleSystem.spawnBouncingPancake(playerState, expectedPancakeDamage);
+      const activePancakes = ctrl.autoModuleSystem.friendlyProjectiles.filter(
+        (p) => p.kind === 'bouncing_pancake',
+      );
+      expect(activePancakes.length).toBeLessThanOrEqual(ROGUELITE_MAX_ACTIVE_PANCAKES);
+      spawnedIds.push(activePancakes[activePancakes.length - 1]!.id);
+    }
+    const finalActivePancakes = ctrl.autoModuleSystem.friendlyProjectiles.filter(
+      (p) => p.kind === 'bouncing_pancake',
+    );
+    expect(finalActivePancakes).toHaveLength(ROGUELITE_MAX_ACTIVE_PANCAKES);
+    // Oldest pancakes evicted; newest ROGUELITE_MAX_ACTIVE_PANCAKES retained
+    expect(finalActivePancakes.map((p) => p.id)).toEqual(
+      spawnedIds.slice(-ROGUELITE_MAX_ACTIVE_PANCAKES),
+    );
+
+    // Slash bullet reflect plays softened pitchScale=0.96, volumeScale=0.56 and deduplicates multi-bullet swing
+    const playSpy = vi.spyOn(sound, 'play');
+    const rlCtx = (
+      combat as unknown as {
+        rogueliteCtx: import('@/game/systems/CombatSystem').RogueliteCombatContext | null;
+      }
+    ).rogueliteCtx;
+    expect(rlCtx?.onBulletReflectedBySlash).toBeDefined();
+    const dummyProj = {
+      id: 'dummy_reflect',
+      x: playerState.x + 30,
+      y: playerState.y,
+      vx: -120,
+      vy: 0,
+      radius: 8,
+      damage: 10,
+      color: '#ff1e4d',
+      remainingSec: 2,
+    };
+    rlCtx!.onBulletReflectedBySlash!(dummyProj, 0, 0);
+    rlCtx!.onBulletReflectedBySlash!({ ...dummyProj, id: 'dummy_reflect_2' }, 0, 1);
+
+    const shieldBlockCalls = playSpy.mock.calls.filter(([kind]) => kind === 'shield_block');
+    expect(shieldBlockCalls).toHaveLength(1);
+    expect(shieldBlockCalls[0]?.[1]).toEqual(
+      expect.objectContaining({
+        pitchScale: 0.96,
+        volumeScale: 0.56,
+      }),
+    );
+
+    input.clearTouchAim();
     engine.destroy();
   });
 });

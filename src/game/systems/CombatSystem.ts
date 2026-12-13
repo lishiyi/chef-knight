@@ -128,6 +128,10 @@ export const ROGUELITE_SPATULA_CLEAR_MAX_RANGE_PX = 84;
 export const ROGUELITE_SLASH_BULLET_MITIGATION_CAP = 2;
 /** Roguelite Pressure Relief Valve shockwave_on_hit internal cooldown. */
 export const ROGUELITE_SHOCKWAVE_ON_HIT_COOLDOWN_SEC = 4.5;
+/** Roguelite Iron Spatula ricochet pancake triggers on every Nth melee swing. */
+export const ROGUELITE_SPATULA_PANCAKE_SWING_INTERVAL = 3;
+/** Roguelite Iron Spatula ricochet pancake damage ratio relative to primary melee damage. */
+export const ROGUELITE_SPATULA_PANCAKE_DAMAGE_RATIO = 0.42;
 const LOOT_POP_SETTLE_SEC = 0.16;
 const PICKUP_SCATTER_DELAY_SEC = 0.36;
 const LOOT_MAGNET_SPEED = 410;
@@ -299,7 +303,11 @@ export interface RogueliteCombatContext {
   readonly onEnemyKilledSpawnDrop: (enemy: EnemyEntity, rng: () => number) => void;
   readonly onRogueliteLootPicked: (gold: number, xp: number, x: number, y: number) => void;
   readonly onBulletClearedBySpatula?: (x: number, y: number) => void;
-  readonly onBulletReflectedBySlash?: (proj: EnemyProjectileEntity, aimAngleRad: number) => void;
+  readonly onBulletReflectedBySlash?: (
+    proj: EnemyProjectileEntity,
+    aimAngleRad: number,
+    bulletIndexInSwing?: number,
+  ) => void;
   readonly onSpatulaPancakeFired?: (player: Readonly<PlayerSpatialState>, damage: number) => void;
   readonly onPlayerDodged?: () => void;
   readonly onObserveEnemyProjectiles?: (projectiles: readonly EnemyProjectileEntity[]) => void;
@@ -2919,8 +2927,9 @@ export class CombatSystem implements IGameSystem {
               }
               if (cand.dist > ROGUELITE_PARRY_MAX_RANGE_PX) break;
               handled.add(cand.proj);
+              const bulletIndexInSwing = reflectedCount;
               reflectedCount += 1;
-              rl.onBulletReflectedBySlash?.(cand.proj, player.aimAngleRad);
+              rl.onBulletReflectedBySlash?.(cand.proj, player.aimAngleRad, bulletIndexInSwing);
             }
             if (reflectedCount > 0) {
               this.rogueliteParryCooldownSec = ROGUELITE_PARRY_COOLDOWN_SEC;
@@ -2957,10 +2966,16 @@ export class CombatSystem implements IGameSystem {
           }
         }
       }
-      if (hasSpatulaPancake) {
+      if (
+        hasSpatulaPancake &&
+        this.meleeSwingCount % ROGUELITE_SPATULA_PANCAKE_SWING_INTERVAL === 0
+      ) {
         rl.onSpatulaPancakeFired?.(
           player,
-          Math.max(1, Math.round(this.playerCombat.damage * 0.72)),
+          Math.max(
+            1,
+            Math.round(this.playerCombat.damage * ROGUELITE_SPATULA_PANCAKE_DAMAGE_RATIO),
+          ),
         );
       }
     }
