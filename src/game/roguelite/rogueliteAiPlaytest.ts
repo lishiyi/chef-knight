@@ -7,7 +7,7 @@
  * `RogueliteSaveStore`, and deterministic seeded RNG without mutating mainline
  * save data or altering any gameplay balance constants.
  */
-import { DEFAULT_WEAPON_ID, type WeaponId } from '@/data';
+import { DEFAULT_WEAPON_ID, ENEMIES, type EnemyDef, type WeaponId } from '@/data';
 import {
   type ChefArchetypeId,
   DEFAULT_CHEF_ARCHETYPE_ID,
@@ -26,6 +26,7 @@ import {
 } from '@/data/roguelite';
 import { GameEngine } from '@/game/core/GameEngine';
 import { SaveManager, type StorageBackend } from '@/game/core/SaveManager';
+import type { RectObstacle } from '@/game/core/SceneLayout';
 import { ROGUELITE_SOUP_HEAL_RADIUS_BY_TIER } from './RogueliteAutoModuleSystem';
 import { ROGUELITE_STORAGE_KEY, RogueliteSaveStore } from './RogueliteSaveStore';
 import type {
@@ -43,7 +44,7 @@ export interface RogueliteAiPlaytestOptions {
   readonly seed?: number;
   /** Simulation timestep in seconds (default 1/30 for fast deterministic playtests). */
   readonly dtSec?: number;
-  /** Recompute steering vector every N ticks (default 3). */
+  /** Recompute steering vector every N ticks (default 1 = 30Hz continuous steering). */
   readonly decisionIntervalTicks?: number;
   /** Optional wave limit for partial runs (default ROGUELITE_TOTAL_WAVES = 24). */
   readonly maxWave?: number;
@@ -68,6 +69,7 @@ export interface RogueliteWavePlaytestRecord {
   readonly bulletMitigationPct: number;
   readonly playerHitsTaken: number;
   readonly playerDodges: number;
+  readonly minHpRatio: number;
   readonly hpHealedBySoupAura: number;
   readonly hpHealedByLifesteal: number;
   readonly killGoldDropped: number;
@@ -162,24 +164,348 @@ function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
-// ===================== STEERING POTENTIAL FIELD BRAIN =====================
+// ===================== 17-WAY FORWARD-LOOKING HAZARD FIELD BRAIN =====================
 
-const BULLET_SCAN_RADIUS_PX = 165;
-const BULLET_LOOKAHEAD_SEC = 0.35;
-const WALL_REPEL_MARGIN_PX = 58;
-const SOUP_AURA_HP_THRESHOLD = 0.65;
+const ENEMY_DEF_BY_ID: ReadonlyMap<string, EnemyDef> = new Map(ENEMIES.map((e) => [e.id, e]));
+
+const NEAR_THREAT_RADIUS_PX = 280;
+const NEAR_THREAT_RADIUS_SQ = NEAR_THREAT_RADIUS_PX * NEAR_THREAT_RADIUS_PX;
+const NEAR_BODY_RADIUS_PX = 185;
+const NEAR_BODY_RADIUS_SQ = NEAR_BODY_RADIUS_PX * NEAR_BODY_RADIUS_PX;
+const BULLET_CPA_LOOKAHEAD_SEC = 0.55;
+const WALL_MARGIN_PX = 68;
+const CORNER_MARGIN_PX = 88;
+const SOUP_AURA_HP_THRESHOLD = 0.8;
+const SOUP_AURA_URGENT_HP_THRESHOLD = 0.5;
+const DEFAULT_FALLBACK_MOVE_SPEED = 230;
+
+/** 17 discrete candidate actions: standstill (0,0) + 16 unit directions every 22.5°. */
+const CANDIDATE_DIRS: readonly SteeringVector2D[] = (() => {
+  const dirs: SteeringVector2D[] = [{ x: 0, y: 0 }];
+  for (let k = 0; k < 16; k += 1) {
+    const angle = (k * Math.PI * 2) / 16;
+    dirs.push({ x: Math.cos(angle), y: Math.sin(angle) });
+  }
+  return dirs;
+})();
+
+const ROLLOUT_T0 = 0.1;
+const ROLLOUT_T1 = 0.24;
+const ROLLOUT_T2 = 0.42;
+const ROLLOUT_W0 = 0.3;
+const ROLLOUT_W1 = 0.4;
+const ROLLOUT_W2 = 0.3;
+
+// Module-level reusable scratch buffers (zero per-tick heap churn for fast 24-wave sims)
+interface NearProjectileThreat {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  weightMult: number;
+}
+interface BeamArmThreat {
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  len: number;
+  halfW: number;
+  coreHalfW: number;
+}
+interface RayCorridorThreat {
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  len: number;
+  halfW: number;
+  weight: number;
+}
+interface LungeCorridorThreat {
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  len: number;
+  halfW: number;
+  backMargin: number;
+  severity: number;
+}
+interface CircleHazardThreat {
+  x: number;
+  y: number;
+  radius: number;
+  severity: number;
+}
+interface StreamCorridorThreat {
+  x: number;
+  y: number;
+  dirX: number;
+  dirY: number;
+  length: number;
+  halfW: number;
+  isActive: boolean;
+  head: number;
+  waveLen: number;
+  waveSpd: number;
+  severity: number;
+}
+interface EnemyBodyThreat {
+  x: number;
+  y: number;
+  safeR: number;
+  severity: number;
+}
+
+const SCRATCH_PROJS: NearProjectileThreat[] = [];
+const SCRATCH_BEAMS: BeamArmThreat[] = [];
+const SCRATCH_RAYS: RayCorridorThreat[] = [];
+const SCRATCH_LUNGES: LungeCorridorThreat[] = [];
+const SCRATCH_CIRCLES: CircleHazardThreat[] = [];
+const SCRATCH_STREAMS: StreamCorridorThreat[] = [];
+const SCRATCH_BODIES: EnemyBodyThreat[] = [];
+const SCRATCH_OBSTACLES: RectObstacle[] = [];
+const SCRATCH_HAZARD_COSTS = new Float64Array(17);
+const SCRATCH_P1X = new Float64Array(17);
+const SCRATCH_P1Y = new Float64Array(17);
+const SCRATCH_P2X = new Float64Array(17);
+const SCRATCH_P2Y = new Float64Array(17);
+const SCRATCH_P3X = new Float64Array(17);
+const SCRATCH_P3Y = new Float64Array(17);
+const SCRATCH_PT = { x: 0, y: 0 };
+
+function segmentIntersectsRect(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  rx: number,
+  ry: number,
+  rw: number,
+  rh: number,
+): boolean {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  let tMin = 0;
+  let tMax = 1;
+  if (Math.abs(dx) < 1e-6) {
+    if (x0 < rx || x0 > rx + rw) return false;
+  } else {
+    const invDx = 1 / dx;
+    let t1 = (rx - x0) * invDx;
+    let t2 = (rx + rw - x0) * invDx;
+    if (t1 > t2) {
+      const tmp = t1;
+      t1 = t2;
+      t2 = tmp;
+    }
+    if (t1 > tMin) tMin = t1;
+    if (t2 < tMax) tMax = t2;
+    if (tMin > tMax) return false;
+  }
+  if (Math.abs(dy) < 1e-6) {
+    if (y0 < ry || y0 > ry + rh) return false;
+  } else {
+    const invDy = 1 / dy;
+    let t1 = (ry - y0) * invDy;
+    let t2 = (ry + rh - y0) * invDy;
+    if (t1 > t2) {
+      const tmp = t1;
+      t1 = t2;
+      t2 = tmp;
+    }
+    if (t1 > tMin) tMin = t1;
+    if (t2 < tMax) tMax = t2;
+    if (tMin > tMax) return false;
+  }
+  return true;
+}
+
+function clipRolloutPoint(
+  x: number,
+  y: number,
+  radius: number,
+  minX: number,
+  maxX: number,
+  minY: number,
+  maxY: number,
+  obstacles: readonly RectObstacle[],
+  out: { x: number; y: number },
+): void {
+  let cx = clamp(x, minX, maxX);
+  let cy = clamp(y, minY, maxY);
+  const rSq = radius * radius;
+  for (let i = 0; i < obstacles.length; i += 1) {
+    const ob = obstacles[i]!;
+    const closestX = clamp(cx, ob.x, ob.x + ob.width);
+    const closestY = clamp(cy, ob.y, ob.y + ob.height);
+    const dx = cx - closestX;
+    const dy = cy - closestY;
+    const dSq = dx * dx + dy * dy;
+    if (dSq >= rSq) continue;
+    if (dSq > 1e-6) {
+      const d = Math.sqrt(dSq);
+      const push = radius - d;
+      cx += (dx / d) * push;
+      cy += (dy / d) * push;
+    } else {
+      const dl = cx - ob.x;
+      const dr = ob.x + ob.width - cx;
+      const dt = cy - ob.y;
+      const db = ob.y + ob.height - cy;
+      const m = Math.min(dl, dr, dt, db);
+      if (m === dl) cx = ob.x - radius;
+      else if (m === dr) cx = ob.x + ob.width + radius;
+      else if (m === dt) cy = ob.y - radius;
+      else cy = ob.y + ob.height + radius;
+    }
+  }
+  out.x = clamp(cx, minX, maxX);
+  out.y = clamp(cy, minY, maxY);
+}
+
+function evaluateSpatialHazardAtPoint(
+  qx: number,
+  qy: number,
+  tSec: number,
+  playerRadius: number,
+  minX: number,
+  maxX: number,
+  minY: number,
+  maxY: number,
+): number {
+  let cost = 0;
+
+  // 1) Starlight Boss cross-beam corridors (instant-hit priority)
+  for (let i = 0; i < SCRATCH_BEAMS.length; i += 1) {
+    const b = SCRATCH_BEAMS[i]!;
+    const relX = qx - b.x;
+    const relY = qy - b.y;
+    const along = relX * b.dx + relY * b.dy;
+    if (along < -playerRadius * 0.5 || along > b.len + playerRadius + 12) continue;
+    const perp = Math.abs(relX * -b.dy + relY * b.dx);
+    if (perp >= b.halfW) continue;
+    const frac = 1 - perp / b.halfW;
+    cost += perp <= b.coreHalfW ? 320 + frac * 180 : frac * 165;
+  }
+
+  // 2) Telegraphed & executing lunges (Boss / Elite / Tier-2 mob / Charger)
+  for (let i = 0; i < SCRATCH_LUNGES.length; i += 1) {
+    const l = SCRATCH_LUNGES[i]!;
+    const relX = qx - l.x;
+    const relY = qy - l.y;
+    const along = relX * l.dx + relY * l.dy;
+    if (along < -l.backMargin || along > l.len + playerRadius + 24) continue;
+    const perp = Math.abs(relX * -l.dy + relY * l.dx);
+    if (perp >= l.halfW) continue;
+    cost += l.severity * (0.45 + 0.55 * (1 - perp / l.halfW));
+  }
+
+  // 3) Locked fan / ring telegraph rays & imminent trap burst rays
+  for (let i = 0; i < SCRATCH_RAYS.length; i += 1) {
+    const ray = SCRATCH_RAYS[i]!;
+    const relX = qx - ray.x;
+    const relY = qy - ray.y;
+    const along = relX * ray.dx + relY * ray.dy;
+    if (along < -8 || along > ray.len) continue;
+    const perp = Math.abs(relX * -ray.dy + relY * ray.dx);
+    if (perp >= ray.halfW) continue;
+    const distScale = along < 150 ? 1.15 : 0.9;
+    cost += (1 - perp / ray.halfW) * ray.weight * distScale;
+  }
+
+  // 4) Circular AoEs, snappers, and circular traps
+  for (let i = 0; i < SCRATCH_CIRCLES.length; i += 1) {
+    const c = SCRATCH_CIRCLES[i]!;
+    const dx = qx - c.x;
+    const dy = qy - c.y;
+    const dSq = dx * dx + dy * dy;
+    if (dSq >= c.radius * c.radius) continue;
+    const dist = Math.sqrt(dSq);
+    cost += c.severity * (0.38 + 0.62 * (1 - dist / c.radius));
+  }
+
+  // 5) Sewer stream channels (with rolling wave lookahead)
+  for (let i = 0; i < SCRATCH_STREAMS.length; i += 1) {
+    const s = SCRATCH_STREAMS[i]!;
+    const relX = qx - s.x;
+    const relY = qy - s.y;
+    const along = relX * s.dirX + relY * s.dirY;
+    const segStart = s.isActive ? Math.max(0, s.head + s.waveSpd * tSec - s.waveLen) - 18 : -18;
+    const segEnd = s.isActive
+      ? Math.min(s.length, s.head + s.waveSpd * tSec + 85) + 18
+      : s.length + 18;
+    if (along < segStart || along > segEnd) continue;
+    const perp = Math.abs(relX * -s.dirY + relY * s.dirX);
+    if (perp >= s.halfW) continue;
+    cost += s.severity * (0.4 + 0.6 * (1 - perp / s.halfW));
+  }
+
+  // 6) Nearby enemy personal space / contact damage
+  for (let i = 0; i < SCRATCH_BODIES.length; i += 1) {
+    const b = SCRATCH_BODIES[i]!;
+    const dx = qx - b.x;
+    const dy = qy - b.y;
+    const dSq = dx * dx + dy * dy;
+    if (dSq >= b.safeR * b.safeR) continue;
+    const dist = Math.sqrt(dSq);
+    cost += b.severity * (1 - dist / b.safeR);
+  }
+
+  // 7) Wall proximity + corner death-trap重罚 (keeps bot looping cleanly in open mid-arena)
+  const dX = Math.min(qx - minX, maxX - qx);
+  const dY = Math.min(qy - minY, maxY - qy);
+  if (dX < WALL_MARGIN_PX) {
+    const tx = (WALL_MARGIN_PX - dX) / WALL_MARGIN_PX;
+    cost += tx * tx * 24 + tx * 5;
+  }
+  if (dY < WALL_MARGIN_PX) {
+    const ty = (WALL_MARGIN_PX - dY) / WALL_MARGIN_PX;
+    cost += ty * ty * 24 + ty * 5;
+  }
+  if (dX < CORNER_MARGIN_PX && dY < CORNER_MARGIN_PX) {
+    const cx = (CORNER_MARGIN_PX - dX) / CORNER_MARGIN_PX;
+    const cy = (CORNER_MARGIN_PX - dY) / CORNER_MARGIN_PX;
+    cost += cx * cy * 62;
+  }
+
+  // 8) Solid obstacle hugging penalty
+  const obsMargin = playerRadius + 22;
+  const obsMarginSq = obsMargin * obsMargin;
+  for (let i = 0; i < SCRATCH_OBSTACLES.length; i += 1) {
+    const ob = SCRATCH_OBSTACLES[i]!;
+    const closestX = clamp(qx, ob.x, ob.x + ob.width);
+    const closestY = clamp(qy, ob.y, ob.y + ob.height);
+    const dx = qx - closestX;
+    const dy = qy - closestY;
+    const dSq = dx * dx + dy * dy;
+    if (dSq >= obsMarginSq) continue;
+    const dist = Math.sqrt(dSq);
+    const to = (obsMargin - dist) / obsMargin;
+    cost += to * to * 18 + to * 4;
+  }
+
+  return cost;
+}
 
 /**
- * Computes a normalized movement steering vector `(vx, vy)` for the AI bot
- * using a layered potential field:
- * 1. Bullet avoidance repulsion (highest priority, 165px scan + 0.35s closest-approach prediction)
- * 2. Active/telegraphed trap avoidance + wall & obstacle repulsion (<58px inward push)
- * 3. Enemy kiting & optimal-range orbiting (prioritizes Boss on Boss waves)
- * 4. Soup Patrol goblin heal-aura attraction (when HP < 65%) & safe coin pickup attraction
+ * Computes an optimal movement steering vector `(vx, vy)` via 17-way forward-looking
+ * hazard-field rollout (`16` unit directions every `22.5°` + standstill `(0, 0)`):
+ * 1. Pre-filters nearby active threats in one pass (projectiles <= 280px, active/telegraphed
+ *    traps, Boss star beams, locked fan/ring rays, lunges, snappers, nearby enemy bodies).
+ * 2. Rolls out each candidate at `t = 0.10s, 0.24s, 0.42s` using real player `moveSpeed`
+ *    clipped to walkable room bounds & solid obstacles.
+ * 3. Scores `totalScore = objectiveUtility - hazardCost` with relative-velocity CPA bullet
+ *    gap-threading (Boss bullets 1.45x & ignore pillars), corner anti-trap, crisis-priority
+ *    down-weighting, open-center tangential kiting, Soup Patrol aura healing, pure gold pickup,
+ *    and anti-jitter hysteresis from `prevSteer`.
  */
 export function computeAiSteeringVector(
   obs: RogueliteArenaObservation,
-  tickCount: number,
+  _tickCount: number,
+  prevSteer?: SteeringVector2D,
 ): SteeringVector2D {
   const {
     player,
@@ -193,157 +519,154 @@ export function computeAiSteeringVector(
   } = obs;
   const px = player.x;
   const py = player.y;
+  const pr = player.radius;
+  const moveSpeed =
+    Number.isFinite(obs.moveSpeed) && obs.moveSpeed > 0
+      ? obs.moveSpeed
+      : DEFAULT_FALLBACK_MOVE_SPEED;
 
-  let fx = 0;
-  let fy = 0;
-  let hasUrgentBullet = false;
-
-  const minX = layout.walkableMinX ?? layout.wallThickness;
-  const maxX = layout.walkableMaxX ?? layout.width - layout.wallThickness;
-  const minY = layout.walkableMinY ?? layout.wallThickness;
-  const maxY = layout.walkableMaxY ?? layout.height - layout.wallThickness;
+  const minX = Math.max(
+    layout.wallThickness + pr,
+    layout.walkableMinX !== undefined ? layout.walkableMinX + pr : layout.wallThickness + pr,
+  );
+  const maxX = Math.max(
+    minX,
+    Math.min(
+      layout.width - layout.wallThickness - pr,
+      layout.walkableMaxX !== undefined
+        ? layout.walkableMaxX - pr
+        : layout.width - layout.wallThickness - pr,
+    ),
+  );
+  const minY = Math.max(
+    layout.wallThickness + pr,
+    layout.walkableMinY !== undefined ? layout.walkableMinY + pr : layout.wallThickness + pr,
+  );
+  const maxY = Math.max(
+    minY,
+    Math.min(
+      layout.height - layout.wallThickness - pr,
+      layout.walkableMaxY !== undefined
+        ? layout.walkableMaxY - pr
+        : layout.height - layout.wallThickness - pr,
+    ),
+  );
   const centerX = (minX + maxX) * 0.5;
   const centerY = (minY + maxY) * 0.5;
 
-  // 1) Bullet avoidance repulsion (highest priority)
+  // Clear reusable threat buffers
+  SCRATCH_PROJS.length = 0;
+  SCRATCH_BEAMS.length = 0;
+  SCRATCH_RAYS.length = 0;
+  SCRATCH_LUNGES.length = 0;
+  SCRATCH_CIRCLES.length = 0;
+  SCRATCH_STREAMS.length = 0;
+  SCRATCH_BODIES.length = 0;
+  SCRATCH_OBSTACLES.length = 0;
+
+  // Pre-collect solid obstacles
+  for (let i = 0; i < layout.obstacles.length; i += 1) {
+    const ob = layout.obstacles[i]!;
+    if (ob.solid) SCRATCH_OBSTACLES.push(ob);
+  }
+
+  // Pre-filter nearby enemy projectiles (<= 280px)
   for (let i = 0; i < enemyProjectiles.length; i += 1) {
     const proj = enemyProjectiles[i]!;
     const rx = proj.x - px;
     const ry = proj.y - py;
-    const currDistSq = rx * rx + ry * ry;
-    if (currDistSq > BULLET_SCAN_RADIUS_PX * BULLET_SCAN_RADIUS_PX) continue;
+    if (rx * rx + ry * ry > NEAR_THREAT_RADIUS_SQ) continue;
 
-    const currDist = Math.sqrt(currDistSq);
-    const vx = proj.vx;
-    const vy = proj.vy;
-    const v2 = vx * vx + vy * vy;
-
-    // Closest point of approach within [0, 0.35s]
-    const tClosest = v2 > 1e-3 ? clamp(-(rx * vx + ry * vy) / v2, 0, BULLET_LOOKAHEAD_SEC) : 0;
-    const predDx = rx + vx * tClosest;
-    const predDy = ry + vy * tClosest;
-    const predDist = Math.hypot(predDx, predDy);
-
-    const dangerRadius = player.radius + proj.radius + 36;
-    if (currDist < 105 || predDist < dangerRadius) {
-      hasUrgentBullet = true;
+    let weightMult = proj.isBossProjectile ? 1.45 : 1.0;
+    // Non-boss projectiles are blocked by solid pillars; Boss projectiles pierce internal pillars
+    if (!proj.isBossProjectile && SCRATCH_OBSTACLES.length > 0) {
+      let blocked = false;
+      for (let o = 0; o < SCRATCH_OBSTACLES.length; o += 1) {
+        const ob = SCRATCH_OBSTACLES[o]!;
+        if (segmentIntersectsRect(proj.x, proj.y, px, py, ob.x, ob.y, ob.width, ob.height)) {
+          blocked = true;
+          break;
+        }
+      }
+      if (blocked) {
+        weightMult *= 0.3;
+      }
     }
-
-    const effDist = Math.min(currDist, predDist);
-    const proximity = clamp((BULLET_SCAN_RADIUS_PX - effDist) / BULLET_SCAN_RADIUS_PX, 0, 1);
-    const urgencyBoost = predDist < dangerRadius ? 1.8 : 1.0;
-    const weight = (proximity * proximity * 14 + proximity * 4) * urgencyBoost;
-
-    // Push away from predicted closest approach point
-    if (predDist > 1e-2) {
-      fx += (-predDx / predDist) * weight * 0.55;
-      fy += (-predDy / predDist) * weight * 0.55;
-    } else if (currDist > 1e-2) {
-      fx += (-rx / currDist) * weight * 0.55;
-      fy += (-ry / currDist) * weight * 0.55;
-    }
-
-    // Perpendicular evasion vector relative to bullet trajectory (pick side away from bullet/wall)
-    if (v2 > 1e-3) {
-      const vLen = Math.sqrt(v2);
-      const perpAX = -vy / vLen;
-      const perpAY = vx / vLen;
-      // Choose side that aligns with moving away from bullet path, breaking ties toward arena center
-      const dotPath = perpAX * -predDx + perpAY * -predDy;
-      const dotCenter = perpAX * (centerX - px) + perpAY * (centerY - py);
-      const sign = Math.abs(dotPath) > 2 ? (dotPath >= 0 ? 1 : -1) : dotCenter >= 0 ? 1 : -1;
-      fx += perpAX * sign * weight * 0.85;
-      fy += perpAY * sign * weight * 0.85;
-    }
+    SCRATCH_PROJS.push({
+      x: proj.x,
+      y: proj.y,
+      vx: proj.vx,
+      vy: proj.vy,
+      radius: proj.radius,
+      weightMult,
+    });
   }
 
-  // 2) Active / telegraphed trap repulsion (handles both circular traps and sewer_stream channels)
+  // Pre-filter active / telegraphed traps
   for (let i = 0; i < traps.length; i += 1) {
     const trap = traps[i]!;
     if (trap.phase !== 'telegraph' && trap.phase !== 'active') continue;
+    if (trap.mechanic === 'none' || trap.mechanic === 'carnivorous_ambush') continue;
+
     if (trap.mechanic === 'sewer_stream') {
-      const relX = px - trap.x;
-      const relY = py - trap.y;
-      const along = relX * trap.dirX + relY * trap.dirY;
-      const perpSigned = relX * -trap.dirY + relY * trap.dirX;
-      const perpAbs = Math.abs(perpSigned);
-      const avoidHalfW = trap.halfWidth + player.radius + 28;
-      const head = trap.waveHeadDist ?? 0;
-      const waveLen = trap.waveLength ?? 150;
-      const segStart = trap.phase === 'active' ? Math.max(0, head - waveLen) - 16 : -16;
-      const segEnd =
-        trap.phase === 'active' ? Math.min(trap.length, head + 140) + 16 : trap.length + 16;
-      if (along >= segStart && along <= segEnd && perpAbs < avoidHalfW) {
-        const perpX = -trap.dirY;
-        const perpY = trap.dirX;
-        const dotCenter = perpX * (centerX - px) + perpY * (centerY - py);
-        const sign =
-          Math.abs(perpSigned) > 4 ? (perpSigned >= 0 ? 1 : -1) : dotCenter >= 0 ? 1 : -1;
-        const ratio = (avoidHalfW - perpAbs) / avoidHalfW;
-        const weight = (trap.phase === 'active' ? 14 : 9.5) * (0.45 + ratio);
-        fx += perpX * sign * weight;
-        fy += perpY * sign * weight;
-      }
-      continue;
-    }
-    const dx = px - trap.x;
-    const dy = py - trap.y;
-    const avoidR = trap.radius + 72;
-    const dist = Math.hypot(dx, dy);
-    if (dist < avoidR) {
-      const ratio = (avoidR - dist) / avoidR;
-      const weight = (trap.phase === 'active' ? 12 : 8) * (0.4 + ratio);
-      if (dist > 1e-2) {
-        fx += (dx / dist) * weight;
-        fy += (dy / dist) * weight;
-      } else {
-        const toCx = centerX - px;
-        const toCy = centerY - py;
-        const cLen = Math.hypot(toCx, toCy) || 1;
-        fx += (toCx / cLen) * weight;
-        fy += (toCy / cLen) * weight;
+      SCRATCH_STREAMS.push({
+        x: trap.x,
+        y: trap.y,
+        dirX: trap.dirX,
+        dirY: trap.dirY,
+        length: trap.length,
+        halfW: trap.halfWidth + pr + 26,
+        isActive: trap.phase === 'active',
+        head: trap.waveHeadDist ?? 0,
+        waveLen: trap.waveLength ?? 150,
+        waveSpd: trap.waveSpeed ?? 220,
+        severity: trap.phase === 'active' ? 155 : 95,
+      });
+    } else {
+      const dx = trap.x - px;
+      const dy = trap.y - py;
+      const avoidR = trap.radius + pr + 30;
+      const scanR = avoidR + 140;
+      if (dx * dx + dy * dy <= scanR * scanR) {
+        SCRATCH_CIRCLES.push({
+          x: trap.x,
+          y: trap.y,
+          radius: avoidR,
+          severity: trap.phase === 'active' ? 145 : 95,
+        });
       }
     }
-  }
 
-  // 2b) Wall & obstacle repulsion (<58px from room wall pushes inward)
-  const dLeft = px - minX;
-  const dRight = maxX - px;
-  const dTop = py - minY;
-  const dBottom = maxY - py;
-  if (dLeft < WALL_REPEL_MARGIN_PX) {
-    const t = clamp((WALL_REPEL_MARGIN_PX - dLeft) / WALL_REPEL_MARGIN_PX, 0, 1);
-    fx += t * t * 9 + t * 3;
-  }
-  if (dRight < WALL_REPEL_MARGIN_PX) {
-    const t = clamp((WALL_REPEL_MARGIN_PX - dRight) / WALL_REPEL_MARGIN_PX, 0, 1);
-    fx -= t * t * 9 + t * 3;
-  }
-  if (dTop < WALL_REPEL_MARGIN_PX) {
-    const t = clamp((WALL_REPEL_MARGIN_PX - dTop) / WALL_REPEL_MARGIN_PX, 0, 1);
-    fy += t * t * 9 + t * 3;
-  }
-  if (dBottom < WALL_REPEL_MARGIN_PX) {
-    const t = clamp((WALL_REPEL_MARGIN_PX - dBottom) / WALL_REPEL_MARGIN_PX, 0, 1);
-    fy -= t * t * 9 + t * 3;
-  }
-
-  for (let i = 0; i < layout.obstacles.length; i += 1) {
-    const ob = layout.obstacles[i]!;
-    const closestX = clamp(px, ob.x, ob.x + ob.width);
-    const closestY = clamp(py, ob.y, ob.y + ob.height);
-    const dx = px - closestX;
-    const dy = py - closestY;
-    const dist = Math.hypot(dx, dy);
-    const margin = player.radius + 26;
-    if (dist < margin && dist > 1e-3) {
-      const t = (margin - dist) / margin;
-      fx += (dx / dist) * t * 5.5;
-      fy += (dy / dist) * t * 5.5;
+    // Imminent trap burst rays during telegraph
+    if (
+      trap.phase === 'telegraph' &&
+      trap.pendingBurst === true &&
+      trap.pendingBurstAngles &&
+      trap.pendingBurstAngles.length > 0 &&
+      trap.phaseTimerSec <= 0.75
+    ) {
+      const dx = trap.x - px;
+      const dy = trap.y - py;
+      if (dx * dx + dy * dy <= NEAR_THREAT_RADIUS_SQ) {
+        const dur = Math.max(0.15, trap.telegraphSec || 0.9);
+        const prog = clamp(1 - trap.phaseTimerSec / dur, 0, 1);
+        for (let k = 0; k < trap.pendingBurstAngles.length; k += 1) {
+          const ang = trap.pendingBurstAngles[k]!;
+          SCRATCH_RAYS.push({
+            x: trap.x,
+            y: trap.y,
+            dx: Math.cos(ang),
+            dy: Math.sin(ang),
+            len: 230,
+            halfW: pr + 14,
+            weight: 38 * (0.5 + 0.8 * prog),
+          });
+        }
+      }
     }
   }
 
-  // 3) Kiting, high-priority lateral lunge dodging, & offense vector (Boss priority on Boss waves)
+  // Pre-filter enemies: telegraphs, beams, lunges, snappers, personal space, & focus target
   let primaryTarget = null as (typeof enemies)[number] | null;
   let primaryDist = Infinity;
   let bossTarget = null as (typeof enemies)[number] | null;
@@ -354,7 +677,9 @@ export function computeAiSteeringVector(
     if (enemy.hp <= 0) continue;
     const dx = enemy.x - px;
     const dy = enemy.y - py;
-    const dist = Math.hypot(dx, dy);
+    const distSq = dx * dx + dy * dy;
+    const dist = Math.sqrt(distSq);
+
     if (enemy.isBoss) {
       bossTarget = enemy;
       bossDist = dist;
@@ -364,96 +689,338 @@ export function computeAiSteeringVector(
       primaryTarget = enemy;
     }
 
-    const isTelegraphedLunge = enemy.telegraphKind === 'lunge';
-    const isExecutingLunge = enemy.chargePhase === 'charging' || enemy.chargePhase === 'dashing';
-
-    // High-priority lateral dodge perpendicular to any telegraphed or executing lunge corridor
-    if (isTelegraphedLunge || isExecutingLunge) {
-      let dirX = enemy.chargeDirX;
-      let dirY = enemy.chargeDirY;
-      if (enemy.telegraphAngles && enemy.telegraphAngles.length > 0) {
-        const ang = enemy.telegraphAngles[0]!;
-        dirX = Math.cos(ang);
-        dirY = Math.sin(ang);
-      } else {
-        const dLen = Math.hypot(dirX, dirY);
-        if (dLen > 1e-3) {
-          dirX /= dLen;
-          dirY /= dLen;
-        } else if (dist > 1e-3) {
-          dirX = -dx / dist;
-          dirY = -dy / dist;
-        }
-      }
-
-      const relX = px - enemy.x;
-      const relY = py - enemy.y;
-      const along = relX * dirX + relY * dirY;
-      const perpSigned = relX * -dirY + relY * dirX;
-      const perpAbs = Math.abs(perpSigned);
-      const lungeLen = enemy.telegraphRangePx ?? (enemy.isBoss ? 220 : enemy.isElite ? 165 : 130);
-      const corridorHalfW = player.radius + enemy.radius + 26;
-
-      if (
-        along >= -enemy.radius &&
-        along <= lungeLen + player.radius + 28 &&
-        perpAbs <= corridorHalfW
-      ) {
-        hasUrgentBullet = true;
-        const perpX = -dirY;
-        const perpY = dirX;
-        const dotCenter = perpX * (centerX - px) + perpY * (centerY - py);
-        let sign = Math.abs(perpSigned) > 6 ? (perpSigned >= 0 ? 1 : -1) : dotCenter >= 0 ? 1 : -1;
-        // Avoid dodging straight into a room wall when near the centerline of a lunge
-        const probeX = px + perpX * sign * 52;
-        const probeY = py + perpY * sign * 52;
-        const hitsWall =
-          probeX < minX + 18 || probeX > maxX - 18 || probeY < minY + 18 || probeY > maxY - 18;
-        if (hitsWall && perpAbs < corridorHalfW * 0.5) {
-          sign = -sign;
-        }
-        const urgency = 0.4 + 0.6 * (1 - perpAbs / corridorHalfW);
-        const dodgeWeight = (isExecutingLunge ? 20 : 16) * (enemy.isBoss ? 1.25 : 1.0) * urgency;
-        fx += perpX * sign * dodgeWeight;
-        fy += perpY * sign * dodgeWeight;
+    // A) 8-3 Starlight Maitre star_cross_beam telegraph
+    const isStarBeamBoss =
+      enemy.isBoss &&
+      (enemy.bossPattern === 'star_cross_beam' || enemy.bossId === 'boss_starlight_maitre');
+    if (isStarBeamBoss && enemy.bossSkillPhase === 'telegraph') {
+      const armCount = enemy.bossBeamArmCount ?? 4;
+      const beamLen = enemy.bossBeamLengthPx ?? 310;
+      const crossBaseAngle = (enemy.bossSkillCount ?? 0) % 2 === 0 ? 0 : Math.PI / armCount;
+      const halfW = 26 + pr + 14;
+      const coreHalfW = 26 + pr + 4;
+      for (let k = 0; k < armCount; k += 1) {
+        const ang = crossBaseAngle + (k * Math.PI * 2) / armCount;
+        SCRATCH_BEAMS.push({
+          x: enemy.x,
+          y: enemy.y,
+          dx: Math.cos(ang),
+          dy: Math.sin(ang),
+          len: beamLen,
+          halfW,
+          coreHalfW,
+        });
       }
     }
 
-    const isActivelyAttacking =
-      enemy.chargePhase === 'telegraph' ||
-      enemy.chargePhase === 'charging' ||
-      enemy.chargePhase === 'dashing' ||
-      enemy.bossSkillPhase === 'telegraph' ||
-      enemy.bossSkillPhase === 'executing';
-
-    if (enemy.contactDamage > 0 || isActivelyAttacking) {
-      // Strong melee avoidance for enemies that deal contact damage or are actively attacking
-      const personalSpace = player.radius + enemy.radius + 32;
-      if (dist < personalSpace && dist > 1e-2) {
-        const push = ((personalSpace - dist) / personalSpace) * (enemy.isBoss ? 7.5 : 4.5);
-        fx += (-dx / dist) * push;
-        fy += (-dy / dist) * push;
+    // B) Locked fan / ring telegraph rays (Boss / Elite / Tier-3 ranged mobs)
+    if (
+      (enemy.telegraphKind === 'fan' || enemy.telegraphKind === 'ring') &&
+      enemy.telegraphAngles &&
+      enemy.telegraphAngles.length > 0 &&
+      dist <= 440
+    ) {
+      const dur = Math.max(
+        0.15,
+        enemy.telegraphDurationSec ?? (enemy.isBoss ? 0.8 : enemy.isElite ? 0.65 : 0.45),
+      );
+      const rem = enemy.isBoss
+        ? Math.max(0, enemy.bossSkillTimerSec ?? 0)
+        : enemy.isElite
+          ? Math.max(0, enemy.eliteAttackTimerSec ?? 0)
+          : Math.max(0, enemy.rogueliteShotTelegraphSec ?? 0);
+      const prog = clamp(1 - rem / dur, 0, 1);
+      const roleMult = enemy.isBoss ? 1.35 : enemy.isElite ? 1.15 : 0.95;
+      const rayWeight = 58 * (0.55 + 0.95 * prog) * roleMult;
+      const rayHalfW = pr + (enemy.isBoss ? 18 : 14);
+      for (let k = 0; k < enemy.telegraphAngles.length; k += 1) {
+        const ang = enemy.telegraphAngles[k]!;
+        SCRATCH_RAYS.push({
+          x: enemy.x,
+          y: enemy.y,
+          dx: Math.cos(ang),
+          dy: Math.sin(ang),
+          len: 300,
+          halfW: rayHalfW,
+          weight: rayWeight,
+        });
       }
-    } else {
-      // Peaceful 0-contact-damage mob: tiny anti-overlap nudge only, so AI closes in naturally
-      const softSpace = player.radius + enemy.radius + 4;
-      if (dist < softSpace && dist > 1e-2) {
-        const push = ((softSpace - dist) / softSpace) * 0.75;
-        fx += (-dx / dist) * push;
-        fy += (-dy / dist) * push;
+    }
+
+    // C) Telegraphed & executing lunges
+    const isTelegraphedLunge = enemy.telegraphKind === 'lunge';
+    const isExecutingLunge = enemy.chargePhase === 'charging' || enemy.chargePhase === 'dashing';
+    const def =
+      !enemy.isBoss && enemy.chargePhase === 'telegraph' && !enemy.telegraphKind
+        ? ENEMY_DEF_BY_ID.get(enemy.defId)
+        : undefined;
+    const isLegacyChargerTelegraph = def?.aiType === 'charger';
+
+    if (isTelegraphedLunge || isExecutingLunge || isLegacyChargerTelegraph) {
+      let ldx = enemy.chargeDirX;
+      let ldy = enemy.chargeDirY;
+      if (enemy.telegraphAngles && enemy.telegraphAngles.length > 0) {
+        const ang = enemy.telegraphAngles[0]!;
+        ldx = Math.cos(ang);
+        ldy = Math.sin(ang);
+      } else {
+        const dLen = Math.hypot(ldx, ldy);
+        if (dLen > 1e-3) {
+          ldx /= dLen;
+          ldy /= dLen;
+        } else if (dist > 1e-3) {
+          ldx = -dx / dist;
+          ldy = -dy / dist;
+        } else {
+          ldx = 1;
+          ldy = 0;
+        }
+      }
+      const lungeLen = enemy.telegraphRangePx ?? (enemy.isBoss ? 260 : enemy.isElite ? 175 : 135);
+      const halfW = pr + enemy.radius + (enemy.isBoss ? 26 : 22);
+      const severity =
+        (isExecutingLunge ? 190 : 145) * (enemy.isBoss ? 1.35 : enemy.isElite ? 1.15 : 1.0);
+      SCRATCH_LUNGES.push({
+        x: enemy.x,
+        y: enemy.y,
+        dx: ldx,
+        dy: ldy,
+        len: lungeLen,
+        halfW,
+        backMargin: enemy.radius,
+        severity,
+      });
+    }
+
+    // D) Circular AoE telegraph & snapper bite zone
+    if (enemy.telegraphKind === 'aoe') {
+      SCRATCH_CIRCLES.push({
+        x: enemy.x,
+        y: enemy.y,
+        radius: enemy.radius * 2.4 + pr + 14,
+        severity: enemy.isBoss ? 175 : 130,
+      });
+    } else if (def?.aiType === 'snapper') {
+      const snapR = (def.aiParams?.['snapRange'] ?? 84) + pr + 16;
+      SCRATCH_CIRCLES.push({
+        x: enemy.x,
+        y: enemy.y,
+        radius: snapR,
+        severity: 145,
+      });
+    }
+
+    // E) Nearby body / contact avoidance
+    if (distSq <= NEAR_BODY_RADIUS_SQ) {
+      const isActivelyAttacking =
+        enemy.chargePhase === 'telegraph' ||
+        enemy.chargePhase === 'charging' ||
+        enemy.chargePhase === 'dashing' ||
+        enemy.bossSkillPhase === 'telegraph' ||
+        enemy.bossSkillPhase === 'executing';
+      if (enemy.contactDamage > 0 || isActivelyAttacking) {
+        SCRATCH_BODIES.push({
+          x: enemy.x,
+          y: enemy.y,
+          safeR: pr + enemy.radius + (enemy.isBoss ? 44 : 30),
+          severity: enemy.isBoss ? 90 : 54,
+        });
+      } else {
+        SCRATCH_BODIES.push({
+          x: enemy.x,
+          y: enemy.y,
+          safeR: pr + enemy.radius + 6,
+          severity: 8,
+        });
       }
     }
   }
 
+  // Evaluate 3 rollout points + total hazard cost for all 17 candidates
+  let minHazard = Infinity;
+  for (let c = 0; c < CANDIDATE_DIRS.length; c += 1) {
+    const dir = CANDIDATE_DIRS[c]!;
+    const stepVx = dir.x * moveSpeed;
+    const stepVy = dir.y * moveSpeed;
+
+    clipRolloutPoint(
+      px + stepVx * ROLLOUT_T0,
+      py + stepVy * ROLLOUT_T0,
+      pr,
+      minX,
+      maxX,
+      minY,
+      maxY,
+      SCRATCH_OBSTACLES,
+      SCRATCH_PT,
+    );
+    const p1x = SCRATCH_PT.x;
+    const p1y = SCRATCH_PT.y;
+    SCRATCH_P1X[c] = p1x;
+    SCRATCH_P1Y[c] = p1y;
+
+    clipRolloutPoint(
+      px + stepVx * ROLLOUT_T1,
+      py + stepVy * ROLLOUT_T1,
+      pr,
+      minX,
+      maxX,
+      minY,
+      maxY,
+      SCRATCH_OBSTACLES,
+      SCRATCH_PT,
+    );
+    const p2x = SCRATCH_PT.x;
+    const p2y = SCRATCH_PT.y;
+    SCRATCH_P2X[c] = p2x;
+    SCRATCH_P2Y[c] = p2y;
+
+    clipRolloutPoint(
+      px + stepVx * ROLLOUT_T2,
+      py + stepVy * ROLLOUT_T2,
+      pr,
+      minX,
+      maxX,
+      minY,
+      maxY,
+      SCRATCH_OBSTACLES,
+      SCRATCH_PT,
+    );
+    const p3x = SCRATCH_PT.x;
+    const p3y = SCRATCH_PT.y;
+    SCRATCH_P3X[c] = p3x;
+    SCRATCH_P3Y[c] = p3y;
+
+    // Effective velocity clipped by walls/obstacles so wall-blocked moves cannot fake bullet dodges
+    const effVx = c === 0 ? 0 : (p2x - px) / ROLLOUT_T1;
+    const effVy = c === 0 ? 0 : (p2y - py) / ROLLOUT_T1;
+
+    let hazard = 0;
+
+    // Relative-velocity CPA across all nearby projectiles (lookahead 0.55s)
+    for (let i = 0; i < SCRATCH_PROJS.length; i += 1) {
+      const proj = SCRATCH_PROJS[i]!;
+      const rx = proj.x - px;
+      const ry = proj.y - py;
+      const rvx = proj.vx - effVx;
+      const rvy = proj.vy - effVy;
+      const rv2 = rvx * rvx + rvy * rvy;
+      const tCpa =
+        rv2 > 1e-3 ? clamp(-(rx * rvx + ry * rvy) / rv2, 0, BULLET_CPA_LOOKAHEAD_SEC) : 0;
+      const cx = rx + rvx * tCpa;
+      const cy = ry + rvy * tCpa;
+      let bestDist = Math.hypot(cx, cy);
+
+      // Also cross-check actual clipped position at t = 0.10s for immediate wall-slide impacts
+      const d1 = Math.hypot(
+        proj.x + proj.vx * ROLLOUT_T0 - p1x,
+        proj.y + proj.vy * ROLLOUT_T0 - p1y,
+      );
+      let effectiveT = tCpa;
+      if (d1 < bestDist) {
+        bestDist = d1;
+        effectiveT = ROLLOUT_T0;
+      }
+
+      const hitR = pr + proj.radius;
+      const coreR = hitR + 6;
+      const dangerR = hitR + 32;
+      if (bestDist < dangerR) {
+        const timeUrgency = 1.38 - 0.85 * (effectiveT / BULLET_CPA_LOOKAHEAD_SEC);
+        if (bestDist <= coreR) {
+          hazard += (135 + (coreR - bestDist) * 5.0) * timeUrgency * proj.weightMult;
+        } else {
+          const ratio = (dangerR - bestDist) / (dangerR - coreR);
+          hazard += (ratio * ratio * 58 + ratio * 12) * timeUrgency * proj.weightMult;
+        }
+      }
+    }
+
+    // Spatial hazards averaged across the 3 forward rollout points
+    hazard +=
+      evaluateSpatialHazardAtPoint(p1x, p1y, ROLLOUT_T0, pr, minX, maxX, minY, maxY) * ROLLOUT_W0 +
+      evaluateSpatialHazardAtPoint(p2x, p2y, ROLLOUT_T1, pr, minX, maxX, minY, maxY) * ROLLOUT_W1 +
+      evaluateSpatialHazardAtPoint(p3x, p3y, ROLLOUT_T2, pr, minX, maxX, minY, maxY) * ROLLOUT_W2;
+
+    // Penalize grinding face-first into a wall/obstacle when sliding options exist
+    if (c > 0) {
+      const movedDist = Math.hypot(p2x - px, p2y - py);
+      if (movedDist < moveSpeed * ROLLOUT_T1 * 0.35) {
+        hazard += 11;
+      }
+    }
+
+    SCRATCH_HAZARD_COSTS[c] = hazard;
+    if (hazard < minHazard) {
+      minHazard = hazard;
+    }
+  }
+
+  // Crisis priority down-weighting: survival always overrides offense/gold when threatened
+  const standHazard = SCRATCH_HAZARD_COSTS[0]!;
+  const crisisPressure = clamp(standHazard / 48, 0, 1);
+  const objectiveScale = 1 - 0.82 * crisisPressure;
+
+  // Prepare objective context
   const focusEnemy = bossTarget ?? primaryTarget;
   const focusDist = bossTarget ? bossDist : primaryDist;
   const hpRatio = obs.maxHp > 0 ? obs.hp / obs.maxHp : 1;
 
-  // 4a) Soup Patrol goblin heal-aura attraction when HP < 65%
-  let seekingSoupAura = false;
+  let prevDirX = 0;
+  let prevDirY = 0;
+  let hasPrevDir = false;
+  if (prevSteer) {
+    const pLen = Math.hypot(prevSteer.x, prevSteer.y);
+    if (pLen > 0.1) {
+      prevDirX = prevSteer.x / pLen;
+      prevDirY = prevSteer.y / pLen;
+      hasPrevDir = true;
+    }
+  }
+
+  // Precompute focus kiting tangent pointing toward open mid-arena space
+  let lowRange = attackRange * 0.72;
+  let highRange = attackRange * 0.95;
+  let tanX = 0;
+  let tanY = 0;
+  let focusErr0 = 0;
+  if (focusEnemy && focusDist > 1e-2) {
+    const isBossTelegraphingOrExecuting =
+      Boolean(focusEnemy.isBoss) &&
+      (focusEnemy.bossSkillPhase === 'telegraph' || focusEnemy.bossSkillPhase === 'executing');
+    if (isBossTelegraphingOrExecuting) {
+      lowRange = Math.max(attackRange * 0.92, 138);
+      highRange = Math.max(attackRange * 1.18, 182);
+    }
+    focusErr0 =
+      focusDist < lowRange
+        ? lowRange - focusDist
+        : focusDist > highRange
+          ? focusDist - highRange
+          : 0;
+
+    const toEx = (focusEnemy.x - px) / focusDist;
+    const toEy = (focusEnemy.y - py) / focusDist;
+    const tAx = -toEy;
+    const tAy = toEx;
+    const dotCenter = tAx * (centerX - px) + tAy * (centerY - py);
+    let sign = 1;
+    if (Math.abs(dotCenter) > 28) {
+      sign = dotCenter >= 0 ? 1 : -1;
+    } else if (hasPrevDir) {
+      const dotPrev = tAx * prevDirX + tAy * prevDirY;
+      sign = dotPrev >= 0 ? 1 : -1;
+    }
+    tanX = tAx * sign;
+    tanY = tAy * sign;
+  }
+
+  // Precompute nearest Soup Patrol goblin heal aura (active when hpRatio < 0.80)
+  let nearestSoup = null as (typeof goblinSummons)[number] | null;
+  let nearestSoupDist = Infinity;
+  let soupHealRadius = 0;
+  let soupWeight = 0;
   if (hpRatio < SOUP_AURA_HP_THRESHOLD && goblinSummons.length > 0) {
-    let nearestSoup = null as (typeof goblinSummons)[number] | null;
-    let nearestSoupDist = Infinity;
     for (let i = 0; i < goblinSummons.length; i += 1) {
       const s = goblinSummons[i]!;
       if (s.kind !== 'soup_patrol') continue;
@@ -464,83 +1031,118 @@ export function computeAiSteeringVector(
       }
     }
     if (nearestSoup) {
-      const healRadius =
+      soupHealRadius =
         nearestSoup.healRadiusPx ?? ROGUELITE_SOUP_HEAL_RADIUS_BY_TIER[nearestSoup.tier];
-      const dx = nearestSoup.x - px;
-      const dy = nearestSoup.y - py;
-      if (nearestSoupDist > healRadius * 0.6) {
-        seekingSoupAura = true;
-        const pull = hpRatio < 0.45 ? 5.6 : 4.4;
-        fx += (dx / nearestSoupDist) * pull;
-        fy += (dy / nearestSoupDist) * pull;
-      } else if (nearestSoupDist > 10) {
-        // Already inside aura: softly orbit near center to keep healing while fighting
-        seekingSoupAura = true;
-        fx += (dx / nearestSoupDist) * 1.4;
-        fy += (dy / nearestSoupDist) * 1.4;
-      }
+      soupWeight =
+        hpRatio < SOUP_AURA_URGENT_HP_THRESHOLD
+          ? 28 + (SOUP_AURA_URGENT_HP_THRESHOLD - hpRatio) * 38
+          : 11 +
+            ((SOUP_AURA_HP_THRESHOLD - hpRatio) /
+              (SOUP_AURA_HP_THRESHOLD - SOUP_AURA_URGENT_HP_THRESHOLD)) *
+              14;
     }
   }
 
-  if (focusEnemy && focusDist > 1e-2) {
-    const toEx = (focusEnemy.x - px) / focusDist;
-    const toEy = (focusEnemy.y - py) / focusDist;
-    const lowRange = attackRange * 0.65;
-    const highRange = attackRange * 0.95;
-    const offenseScale = seekingSoupAura ? 0.55 : 1.0;
-
-    if (focusDist < lowRange) {
-      // Too close: back off / kite
-      fx -= toEx * 3.2 * offenseScale;
-      fy -= toEy * 3.2 * offenseScale;
-    } else if (focusDist > highRange) {
-      // Out of slash range: close in
-      fx += toEx * 2.5 * offenseScale;
-      fy += toEy * 2.5 * offenseScale;
-    } else {
-      // Sweet spot: strafe tangentially around target, periodically flipping orbit sense
-      const orbitDir = Math.floor(tickCount / 120) % 2 === 0 ? 1 : -1;
-      fx += -toEy * orbitDir * 2.2 * offenseScale;
-      fy += toEx * orbitDir * 2.2 * offenseScale;
-    }
-  } else if (!seekingSoupAura) {
-    // No enemies right now: drift gently toward arena center
-    const toCx = centerX - px;
-    const toCy = centerY - py;
-    const cDist = Math.hypot(toCx, toCy);
-    if (cDist > 60) {
-      fx += (toCx / cDist) * 1.0;
-      fy += (toCy / cDist) * 1.0;
-    }
-  }
-
-  // 4b) Safe coin pickup attraction when no urgent bullets threaten the player
-  if (!hasUrgentBullet && lootDrops.length > 0) {
-    let nearestDrop = null as (typeof lootDrops)[number] | null;
-    let nearestDropDist = Infinity;
+  // Precompute nearest pure-gold drop (`rogueliteGold > 0` only; XP is granted directly on kill)
+  let nearestGold = null as (typeof lootDrops)[number] | null;
+  let nearestGoldDist = Infinity;
+  if (lootDrops.length > 0) {
     for (let i = 0; i < lootDrops.length; i += 1) {
       const drop = lootDrops[i]!;
-      if ((drop.rogueliteGold ?? 0) <= 0 && (drop.rogueliteXp ?? 0) <= 0) continue;
+      if ((drop.rogueliteGold ?? 0) <= 0) continue;
       const d = Math.hypot(drop.x - px, drop.y - py);
-      if (d < nearestDropDist) {
-        nearestDropDist = d;
-        nearestDrop = drop;
+      if (d < nearestGoldDist && d < 320) {
+        nearestGoldDist = d;
+        nearestGold = drop;
       }
-    }
-    if (nearestDrop && nearestDropDist > 6 && nearestDropDist < 340) {
-      const dx = nearestDrop.x - px;
-      const dy = nearestDrop.y - py;
-      const weight = seekingSoupAura ? 0.6 : nearestDropDist < 180 ? 2.1 : 1.4;
-      fx += (dx / nearestDropDist) * weight;
-      fy += (dy / nearestDropDist) * weight;
     }
   }
 
-  const len = Math.hypot(fx, fy);
-  if (!Number.isFinite(len) || len < 0.05) {
-    return { x: 0, y: 0 };
+  const moveStepRef = Math.max(18, moveSpeed * ROLLOUT_T1);
+  const centerDist0 = Math.hypot(centerX - px, centerY - py);
+  const soupCrisisScale = 1 - 0.55 * crisisPressure;
+
+  let bestIdx = 0;
+  let bestScore = -Infinity;
+
+  for (let c = 0; c < CANDIDATE_DIRS.length; c += 1) {
+    const dir = CANDIDATE_DIRS[c]!;
+    const p2x = SCRATCH_P2X[c]!;
+    const p2y = SCRATCH_P2Y[c]!;
+    const hazard = SCRATCH_HAZARD_COSTS[c]!;
+
+    let objUtil = 0;
+
+    // 1) Smart kiting & tangential strafing around focus enemy
+    if (focusEnemy) {
+      const d2 = Math.hypot(focusEnemy.x - p2x, focusEnemy.y - p2y);
+      const err2 = d2 < lowRange ? lowRange - d2 : d2 > highRange ? d2 - highRange : 0;
+      if (focusErr0 > 2) {
+        objUtil += clamp((focusErr0 - err2) / moveStepRef, -1, 1) * 14.5;
+      }
+      if (err2 <= 4) {
+        objUtil += 4.2;
+      } else {
+        objUtil += 4.2 * Math.exp(-err2 / 65);
+      }
+
+      // Tangential orbiting biased toward open mid-arena
+      if (c > 0) {
+        const dotTan = dir.x * tanX + dir.y * tanY;
+        const orbitWeight = focusErr0 <= 24 ? 8.8 : 4.2;
+        objUtil += dotTan * orbitWeight;
+      }
+
+      // Gentle bias toward open center when drifting near edges
+      if (centerDist0 > 130) {
+        const centerDist2 = Math.hypot(centerX - p2x, centerY - p2y);
+        objUtil += clamp((centerDist0 - centerDist2) / moveStepRef, -1, 1) * 2.4;
+      }
+    } else if (!nearestSoup && centerDist0 > 55) {
+      const centerDist2 = Math.hypot(centerX - p2x, centerY - p2y);
+      objUtil += clamp((centerDist0 - centerDist2) / moveStepRef, -1, 1) * 5.0;
+    }
+
+    // 2) Low-priority pure gold pickup attraction
+    if (nearestGold && nearestGoldDist > 8) {
+      const dGold2 = Math.hypot(nearestGold.x - p2x, nearestGold.y - p2y);
+      const goldWeight = hpRatio < SOUP_AURA_URGENT_HP_THRESHOLD ? 2.2 : 5.6;
+      objUtil += clamp((nearestGoldDist - dGold2) / moveStepRef, -1, 1) * goldWeight;
+    }
+
+    // 3) Soup Patrol goblin heal-aura attraction (high priority when injured, still yielding to lethal hazards)
+    let soupBonus = 0;
+    if (nearestSoup) {
+      const dSoup2 = Math.hypot(nearestSoup.x - p2x, nearestSoup.y - p2y);
+      const innerR = soupHealRadius * 0.78;
+      if (nearestSoupDist > innerR) {
+        soupBonus += clamp((nearestSoupDist - dSoup2) / moveStepRef, -1, 1) * soupWeight;
+      } else if (dSoup2 <= soupHealRadius * 0.9) {
+        soupBonus += soupWeight * 0.55;
+      } else {
+        soupBonus -= soupWeight * 0.35;
+      }
+      soupBonus *= soupCrisisScale;
+    }
+
+    // 4) Anti-jitter hysteresis (decays under hazard so emergency dodges stay crisp)
+    let hysteresis = 0;
+    if (hasPrevDir && c > 0) {
+      const dotPrev = dir.x * prevDirX + dir.y * prevDirY;
+      hysteresis = (dotPrev * 2.1) / (1 + hazard * 0.04);
+    } else if (c === 0 && focusEnemy) {
+      // Slight bias against standing idle during combat unless standing still is genuinely safer
+      hysteresis = -0.8;
+    }
+
+    const totalScore = objUtil * objectiveScale + soupBonus + hysteresis - hazard;
+    if (totalScore > bestScore) {
+      bestScore = totalScore;
+      bestIdx = c;
+    }
   }
-  return { x: fx / len, y: fy / len };
+
+  return CANDIDATE_DIRS[bestIdx]!;
 }
 
 // ===================== ARCHETYPE BUILD EVALUATION =====================
@@ -566,66 +1168,133 @@ interface StatWeightProfile {
   readonly enemyBulletSpeedPct: number;
 }
 
+interface WavePressureContext {
+  readonly prevWaveMinHpRatio: number;
+  readonly prevWaveHitsTaken: number;
+  readonly prevBossKillTimeSec: number | null;
+}
+
+interface AdaptiveWeights {
+  readonly survivalPressure: number;
+  readonly defenseMult: number;
+  readonly offenseMult: number;
+  readonly economyMult: number;
+}
+
+function computeAdaptiveWeights(
+  archetype: RogueliteAiArchetype,
+  stats: RogueliteComputedStats,
+  waveNumber: number,
+  pressure: WavePressureContext,
+): AdaptiveWeights {
+  let rawPressure = 0;
+  if (pressure.prevWaveMinHpRatio < 0.35 || pressure.prevWaveHitsTaken >= 6) {
+    rawPressure += 0.72;
+  } else if (pressure.prevWaveMinHpRatio < 0.5 || pressure.prevWaveHitsTaken >= 4) {
+    rawPressure += 0.45;
+  } else if (pressure.prevWaveMinHpRatio < 0.65 || pressure.prevWaveHitsTaken >= 3) {
+    rawPressure += 0.2;
+  }
+
+  // Mid/late fragility guard (Wave >= 8)
+  if (waveNumber >= 8) {
+    const targetHp = archetype === 'glass_cannon' ? 78 + waveNumber * 4.2 : 95 + waveNumber * 7.2;
+    const targetArmor =
+      archetype === 'glass_cannon' ? 2 + waveNumber * 0.35 : 4 + waveNumber * 0.78;
+    if (stats.maxHp < targetHp * 0.85) {
+      rawPressure += stats.maxHp < targetHp * 0.65 ? 0.38 : 0.22;
+    }
+    if (stats.armor < targetArmor * 0.65) {
+      rawPressure += 0.18;
+    }
+  }
+
+  const maxPressure = archetype === 'glass_cannon' ? 0.62 : 1.0;
+  const survivalPressure = clamp(rawPressure, 0, maxPressure);
+
+  const defenseScale = archetype === 'glass_cannon' ? 0.6 : 0.9;
+  const defenseMult = 1 + survivalPressure * defenseScale;
+
+  let offenseMult = 1.0;
+  let economyMult = 1.0;
+  if (pressure.prevWaveMinHpRatio >= 0.78 && pressure.prevWaveHitsTaken <= 2) {
+    offenseMult += 0.18;
+    economyMult += 0.12;
+  } else if (survivalPressure >= 0.55) {
+    offenseMult -= 0.08;
+  }
+  if (pressure.prevBossKillTimeSec !== null && pressure.prevBossKillTimeSec > 34) {
+    offenseMult += 0.18;
+  }
+
+  return {
+    survivalPressure,
+    defenseMult,
+    offenseMult: clamp(offenseMult, 0.85, 1.38),
+    economyMult,
+  };
+}
+
 const STAT_WEIGHTS_BY_ARCHETYPE: Readonly<Record<RogueliteAiArchetype, StatWeightProfile>> = {
   balanced: {
-    maxHp: 0.62,
-    hpRegenPerSec: 6.5,
-    armor: 3.4,
-    dodgePct: 120,
-    flatDamage: 3.2,
-    damagePct: 95,
-    attackSpeedPct: 90,
-    critChancePct: 105,
-    critDamagePct: 45,
-    lifestealPct: 145,
-    moveSpeedPct: 65,
-    attackRangePct: 50,
-    pickupRadiusPct: 24,
-    luck: 0.9,
-    skillCooldownPct: 16,
-    summonPowerPct: 10,
-    shopDiscountPct: 80,
-    enemyBulletSpeedPct: -85,
+    maxHp: 0.68,
+    hpRegenPerSec: 6.8,
+    armor: 3.8,
+    dodgePct: 125,
+    flatDamage: 3.5,
+    damagePct: 102,
+    attackSpeedPct: 95,
+    critChancePct: 108,
+    critDamagePct: 48,
+    lifestealPct: 155,
+    moveSpeedPct: 72,
+    attackRangePct: 54,
+    pickupRadiusPct: 22,
+    luck: 0.95,
+    skillCooldownPct: 46,
+    summonPowerPct: 42,
+    shopDiscountPct: 82,
+    enemyBulletSpeedPct: -92,
   },
   glass_cannon: {
-    maxHp: 0.16,
-    hpRegenPerSec: 1.8,
-    armor: 0.9,
-    dodgePct: 40,
+    maxHp: 0.22,
+    hpRegenPerSec: 2.2,
+    armor: 1.2,
+    dodgePct: 52,
     flatDamage: 5.8,
-    damagePct: 165,
-    attackSpeedPct: 155,
+    damagePct: 168,
+    attackSpeedPct: 158,
     critChancePct: 185,
-    critDamagePct: 98,
-    lifestealPct: 85,
-    moveSpeedPct: 48,
-    attackRangePct: 42,
+    critDamagePct: 100,
+    lifestealPct: 110,
+    moveSpeedPct: 58,
+    attackRangePct: 48,
     pickupRadiusPct: 14,
-    luck: 0.85,
-    skillCooldownPct: 20,
-    summonPowerPct: 10,
-    shopDiscountPct: 60,
-    enemyBulletSpeedPct: -35,
+    luck: 0.88,
+    skillCooldownPct: 38,
+    summonPowerPct: 32,
+    shopDiscountPct: 62,
+    enemyBulletSpeedPct: -48,
   },
   summoner: {
-    maxHp: 0.68,
-    hpRegenPerSec: 5.5,
-    armor: 3.2,
-    dodgePct: 115,
-    flatDamage: 2.8,
-    damagePct: 75,
-    attackSpeedPct: 55,
-    critChancePct: 70,
-    critDamagePct: 30,
-    lifestealPct: 90,
-    moveSpeedPct: 75,
-    attackRangePct: 35,
-    pickupRadiusPct: 32,
+    maxHp: 0.72,
+    hpRegenPerSec: 6.0,
+    armor: 3.6,
+    dodgePct: 120,
+    flatDamage: 3.0,
+    damagePct: 78,
+    attackSpeedPct: 62,
+    critChancePct: 72,
+    critDamagePct: 34,
+    lifestealPct: 100,
+    moveSpeedPct: 78,
+    attackRangePct: 38,
+    pickupRadiusPct: 28,
     luck: 1.25,
-    skillCooldownPct: 155,
-    summonPowerPct: 145,
+    skillCooldownPct: 158,
+    summonPowerPct: 152,
     shopDiscountPct: 105,
-    enemyBulletSpeedPct: -90,
+    enemyBulletSpeedPct: -96,
   },
 };
 
@@ -633,43 +1302,43 @@ const SPECIAL_EFFECT_BONUS: Readonly<
   Record<RogueliteAiArchetype, Readonly<Record<string, number>>>
 > = {
   balanced: {
-    burn_on_crit: 14,
-    overheal_shield: 16,
-    fatal_revive_once: 26,
+    burn_on_crit: 16,
+    overheal_shield: 18,
+    fatal_revive_once: 30,
     wave_clear_interest: 16,
     bounty_pool_boost: 10,
-    free_first_reroll: 16,
-    bullet_slow_aura: 14,
-    trap_damage_halved: 10,
-    reflect_projectile_on_slash: 22,
+    free_first_reroll: 18,
+    bullet_slow_aura: 18,
+    trap_damage_halved: 12,
+    reflect_projectile_on_slash: 24,
     shockwave_on_hit: 16,
-    boss_execute_threshold: 24,
+    boss_execute_threshold: 28,
   },
   glass_cannon: {
-    burn_on_crit: 26,
-    overheal_shield: 10,
-    fatal_revive_once: 16,
+    burn_on_crit: 28,
+    overheal_shield: 12,
+    fatal_revive_once: 22,
     wave_clear_interest: 14,
     bounty_pool_boost: 8,
-    free_first_reroll: 14,
-    bullet_slow_aura: 6,
-    trap_damage_halved: 4,
-    reflect_projectile_on_slash: 10,
-    shockwave_on_hit: 8,
-    boss_execute_threshold: 38,
+    free_first_reroll: 15,
+    bullet_slow_aura: 10,
+    trap_damage_halved: 6,
+    reflect_projectile_on_slash: 12,
+    shockwave_on_hit: 10,
+    boss_execute_threshold: 40,
   },
   summoner: {
     burn_on_crit: 12,
-    overheal_shield: 12,
-    fatal_revive_once: 22,
+    overheal_shield: 15,
+    fatal_revive_once: 28,
     wave_clear_interest: 20,
     bounty_pool_boost: 12,
     free_first_reroll: 22,
-    bullet_slow_aura: 16,
-    trap_damage_halved: 12,
-    reflect_projectile_on_slash: 16,
+    bullet_slow_aura: 20,
+    trap_damage_halved: 14,
+    reflect_projectile_on_slash: 18,
     shockwave_on_hit: 20,
-    boss_execute_threshold: 18,
+    boss_execute_threshold: 22,
   },
 };
 
@@ -677,34 +1346,34 @@ const MODULE_BASE_PREFERENCE: Readonly<
   Record<RogueliteAiArchetype, Readonly<Record<RogueliteAutoModuleId, number>>>
 > = {
   balanced: {
-    mod_chain_lightning_stove: 16,
-    mod_bouncing_rolling_pin: 14,
-    mod_schnitzel_hammer: 15,
-    mod_orbiting_spatulas: 18,
-    mod_frost_shaved_ice: 17,
-    mod_chili_turret_goblin: 16,
-    mod_soup_patrol_goblin: 20,
-    mod_pepper_mortar_goblin: 17,
+    mod_chain_lightning_stove: 22,
+    mod_bouncing_rolling_pin: 18,
+    mod_schnitzel_hammer: 19,
+    mod_orbiting_spatulas: 21,
+    mod_frost_shaved_ice: 23,
+    mod_chili_turret_goblin: 22,
+    mod_soup_patrol_goblin: 28,
+    mod_pepper_mortar_goblin: 22,
   },
   glass_cannon: {
-    mod_chain_lightning_stove: 20,
-    mod_bouncing_rolling_pin: 18,
-    mod_schnitzel_hammer: 15,
-    mod_orbiting_spatulas: 14,
-    mod_frost_shaved_ice: 21,
-    mod_chili_turret_goblin: 19,
-    mod_soup_patrol_goblin: 10,
-    mod_pepper_mortar_goblin: 18,
+    mod_chain_lightning_stove: 26,
+    mod_bouncing_rolling_pin: 20,
+    mod_schnitzel_hammer: 17,
+    mod_orbiting_spatulas: 16,
+    mod_frost_shaved_ice: 27,
+    mod_chili_turret_goblin: 25,
+    mod_soup_patrol_goblin: 14,
+    mod_pepper_mortar_goblin: 23,
   },
   summoner: {
     mod_chain_lightning_stove: 20,
     mod_bouncing_rolling_pin: 16,
     mod_schnitzel_hammer: 18,
     mod_orbiting_spatulas: 24,
-    mod_frost_shaved_ice: 18,
-    mod_chili_turret_goblin: 38,
-    mod_soup_patrol_goblin: 40,
-    mod_pepper_mortar_goblin: 39,
+    mod_frost_shaved_ice: 20,
+    mod_chili_turret_goblin: 40,
+    mod_soup_patrol_goblin: 44,
+    mod_pepper_mortar_goblin: 41,
   },
 };
 
@@ -734,24 +1403,27 @@ function scoreStatDelta(
   archetype: RogueliteAiArchetype,
   stats: RogueliteComputedStats,
   waveNumber: number,
+  adaptive: AdaptiveWeights,
 ): number {
   if (!delta) return 0;
   const w = STAT_WEIGHTS_BY_ARCHETYPE[archetype];
   const lateEconomyDecay = waveNumber >= 19 ? 0.25 : waveNumber >= 15 ? 0.55 : 1.0;
+  const negDefensePenaltyMult = 1 + adaptive.survivalPressure * 0.85;
   let score = 0;
 
   if (delta.maxHp) {
-    // Low HP boosts survival weight slightly even for glass cannon; balanced shores up late-game HP
     const lowHpBoost =
-      stats.maxHp < 70 && delta.maxHp > 0
-        ? 1.5
-        : archetype === 'balanced' && waveNumber >= 14 && stats.maxHp < 220 && delta.maxHp > 0
-          ? 1.55
+      stats.maxHp < 78 && delta.maxHp > 0
+        ? 1.55
+        : archetype !== 'glass_cannon' && waveNumber >= 12 && stats.maxHp < 220 && delta.maxHp > 0
+          ? 1.35
           : 1.0;
-    score += delta.maxHp * w.maxHp * lowHpBoost;
+    const mult = delta.maxHp > 0 ? lowHpBoost * adaptive.defenseMult : negDefensePenaltyMult;
+    score += delta.maxHp * w.maxHp * mult;
   }
   if (delta.hpRegenPerSec) {
-    score += delta.hpRegenPerSec * w.hpRegenPerSec;
+    const mult = delta.hpRegenPerSec > 0 ? adaptive.defenseMult : negDefensePenaltyMult;
+    score += delta.hpRegenPerSec * w.hpRegenPerSec * mult;
   }
   if (delta.armor) {
     const decay = capDecayFactor(
@@ -759,23 +1431,19 @@ function scoreStatDelta(
       ROGUELITE_STAT_CAPS.maxArmorReduction,
       delta.armor > 0 ? 0.04 : 0,
     );
-    const lateArmorBoost =
-      archetype === 'balanced' && waveNumber >= 14 && stats.armor < 24 && delta.armor > 0
-        ? 1.55
-        : 1.0;
-    score += delta.armor * w.armor * (delta.armor > 0 ? decay * lateArmorBoost : 1);
+    const mult = delta.armor > 0 ? decay * adaptive.defenseMult : negDefensePenaltyMult;
+    score += delta.armor * w.armor * mult;
   }
   if (delta.dodgePct) {
     const decay = capDecayFactor(stats.dodgePct, ROGUELITE_STAT_CAPS.maxDodgePct, delta.dodgePct);
-    score += delta.dodgePct * w.dodgePct * decay;
+    const mult = delta.dodgePct > 0 ? decay * adaptive.defenseMult : negDefensePenaltyMult;
+    score += delta.dodgePct * w.dodgePct * mult;
   }
-  const lateBalancedDmgDecay =
-    archetype === 'balanced' && waveNumber >= 18 && stats.finalDamage >= 100 ? 0.45 : 1.0;
   if (delta.flatDamage) {
-    score += delta.flatDamage * w.flatDamage * (delta.flatDamage > 0 ? lateBalancedDmgDecay : 1);
+    score += delta.flatDamage * w.flatDamage * (delta.flatDamage > 0 ? adaptive.offenseMult : 1);
   }
   if (delta.damagePct) {
-    score += delta.damagePct * w.damagePct * (delta.damagePct > 0 ? lateBalancedDmgDecay : 1);
+    score += delta.damagePct * w.damagePct * (delta.damagePct > 0 ? adaptive.offenseMult : 1);
   }
   if (delta.attackSpeedPct) {
     const decay = capDecayFactor(
@@ -783,12 +1451,21 @@ function scoreStatDelta(
       ROGUELITE_STAT_CAPS.maxAttackSpeedMult,
       delta.attackSpeedPct,
     );
-    score += delta.attackSpeedPct * w.attackSpeedPct * decay;
+    score +=
+      delta.attackSpeedPct *
+      w.attackSpeedPct *
+      (delta.attackSpeedPct > 0 ? decay * adaptive.offenseMult : 1);
   }
   if (delta.critChancePct) {
-    const critCap = archetype === 'balanced' ? 0.4 : ROGUELITE_STAT_CAPS.maxCritChancePct;
-    const decay = capDecayFactor(stats.critChancePct, critCap, delta.critChancePct);
-    score += delta.critChancePct * w.critChancePct * decay;
+    const decay = capDecayFactor(
+      stats.critChancePct,
+      ROGUELITE_STAT_CAPS.maxCritChancePct,
+      delta.critChancePct,
+    );
+    score +=
+      delta.critChancePct *
+      w.critChancePct *
+      (delta.critChancePct > 0 ? decay * adaptive.offenseMult : 1);
   }
   if (delta.critDamagePct) {
     const decay = capDecayFactor(
@@ -796,9 +1473,13 @@ function scoreStatDelta(
       ROGUELITE_STAT_CAPS.maxCritDamageMult,
       delta.critDamagePct,
     );
-    // Crit damage scales with actual crit chance
     const critSynergy = 0.65 + stats.critChancePct * 1.4;
-    score += delta.critDamagePct * w.critDamagePct * decay * critSynergy;
+    score +=
+      delta.critDamagePct *
+      w.critDamagePct *
+      decay *
+      critSynergy *
+      (delta.critDamagePct > 0 ? adaptive.offenseMult : 1);
   }
   if (delta.lifestealPct) {
     const decay = capDecayFactor(
@@ -806,7 +1487,8 @@ function scoreStatDelta(
       ROGUELITE_STAT_CAPS.maxLifestealPct,
       delta.lifestealPct,
     );
-    score += delta.lifestealPct * w.lifestealPct * decay;
+    const mult = delta.lifestealPct > 0 ? decay * adaptive.defenseMult : 1;
+    score += delta.lifestealPct * w.lifestealPct * mult;
   }
   if (delta.moveSpeedPct) {
     const decay = capDecayFactor(
@@ -814,7 +1496,11 @@ function scoreStatDelta(
       ROGUELITE_STAT_CAPS.maxMoveSpeedMult,
       delta.moveSpeedPct,
     );
-    score += delta.moveSpeedPct * w.moveSpeedPct * decay;
+    const moveDefenseBoost =
+      delta.moveSpeedPct > 0 && stats.moveSpeedMult < 1.25
+        ? 1 + adaptive.survivalPressure * 0.4
+        : 1;
+    score += delta.moveSpeedPct * w.moveSpeedPct * decay * moveDefenseBoost;
   }
   if (delta.attackRangePct) {
     const decay = capDecayFactor(
@@ -833,7 +1519,7 @@ function scoreStatDelta(
     score += delta.pickupRadiusPct * w.pickupRadiusPct * decay;
   }
   if (delta.luck) {
-    score += delta.luck * w.luck * lateEconomyDecay;
+    score += delta.luck * w.luck * lateEconomyDecay * adaptive.economyMult;
   }
   if (delta.skillCooldownPct) {
     const decay = capDecayFactor(
@@ -844,7 +1530,7 @@ function scoreStatDelta(
     score += delta.skillCooldownPct * w.skillCooldownPct * decay;
   }
   if (delta.summonPowerPct) {
-    score += delta.summonPowerPct * w.summonPowerPct;
+    score += delta.summonPowerPct * w.summonPowerPct * adaptive.offenseMult;
   }
   if (delta.shopDiscountPct) {
     const decay = capDecayFactor(
@@ -852,7 +1538,8 @@ function scoreStatDelta(
       ROGUELITE_STAT_CAPS.maxShopDiscountPct,
       delta.shopDiscountPct,
     );
-    score += delta.shopDiscountPct * w.shopDiscountPct * decay * lateEconomyDecay;
+    score +=
+      delta.shopDiscountPct * w.shopDiscountPct * decay * lateEconomyDecay * adaptive.economyMult;
   }
   if (delta.enemyBulletSpeedPct) {
     const decay = capDecayFactor(
@@ -861,7 +1548,8 @@ function scoreStatDelta(
       delta.enemyBulletSpeedPct,
       true,
     );
-    score += delta.enemyBulletSpeedPct * w.enemyBulletSpeedPct * decay;
+    const bulletDefMult = delta.enemyBulletSpeedPct < 0 ? adaptive.defenseMult : 1;
+    score += delta.enemyBulletSpeedPct * w.enemyBulletSpeedPct * decay * bulletDefMult;
   }
 
   return score;
@@ -872,10 +1560,11 @@ function scoreLevelUpOption(
   archetype: RogueliteAiArchetype,
   stats: RogueliteComputedStats,
   waveNumber: number,
+  adaptive: AdaptiveWeights,
 ): number {
   const rarityTieBreaker =
     opt.rarity === 'epic' ? 3 : opt.rarity === 'rare' ? 2 : opt.rarity === 'uncommon' ? 1 : 0;
-  return scoreStatDelta(opt.statDelta, archetype, stats, waveNumber) + rarityTieBreaker;
+  return scoreStatDelta(opt.statDelta, archetype, stats, waveNumber, adaptive) + rarityTieBreaker;
 }
 
 function pickWeaponMod(
@@ -883,6 +1572,7 @@ function pickWeaponMod(
   archetype: RogueliteAiArchetype,
   stats: RogueliteComputedStats,
   waveNumber: number,
+  adaptive: AdaptiveWeights,
 ): WeaponModDef | null {
   if (choices.length === 0) return null;
   const preferredOrder: Record<RogueliteAiArchetype, readonly string[]> = {
@@ -909,7 +1599,7 @@ function pickWeaponMod(
   let best = choices[0]!;
   let bestScore = -Infinity;
   for (const mod of choices) {
-    const s = scoreStatDelta(mod.statDelta, archetype, stats, waveNumber);
+    const s = scoreStatDelta(mod.statDelta, archetype, stats, waveNumber, adaptive);
     if (s > bestScore) {
       bestScore = s;
       best = mod;
@@ -924,6 +1614,7 @@ interface EvaluatedShopOffer {
   readonly triggersMerge: boolean;
   readonly canBuyNow: boolean;
   readonly canSlot: boolean;
+  readonly isKeySurvival: boolean;
 }
 
 function evaluateShopOffer(params: {
@@ -934,11 +1625,20 @@ function evaluateShopOffer(params: {
   readonly ownedItems: Readonly<Record<string, number>>;
   readonly gold: number;
   readonly waveNumber: number;
+  readonly adaptive: AdaptiveWeights;
 }): EvaluatedShopOffer {
-  const { offer, archetype, stats, equippedModules, ownedItems, gold, waveNumber } = params;
+  const { offer, archetype, stats, equippedModules, ownedItems, gold, waveNumber, adaptive } =
+    params;
 
   if (offer.purchased) {
-    return { offer, score: -999, triggersMerge: false, canBuyNow: false, canSlot: false };
+    return {
+      offer,
+      score: -999,
+      triggersMerge: false,
+      canBuyNow: false,
+      canSlot: false,
+      isKeySurvival: false,
+    };
   }
 
   if (offer.offerType === 'module' && offer.tier) {
@@ -953,72 +1653,97 @@ function evaluateShopOffer(params: {
     const canSlot = equippedModules.length < ROGUELITE_MAX_MODULE_SLOTS || hasMatch;
     const canBuyNow = canSlot && gold >= offer.price;
 
-    let score = MODULE_BASE_PREFERENCE[archetype][moduleId] ?? 18;
-    // Tier scaling value (summoner heavily prioritizes high-tier modules; balanced/glass_cannon focus on main weapon)
-    score += (moduleTier - 1) * (archetype === 'summoner' ? 24 : archetype === 'balanced' ? 8 : 6);
+    let score = MODULE_BASE_PREFERENCE[archetype][moduleId] ?? 20;
+    // Natural tier scaling across all archetypes (no hard T3/T4 bans)
+    const tierStepBonus = archetype === 'summoner' ? 24 : archetype === 'balanced' ? 16 : 14;
+    score += (moduleTier - 1) * tierStepBonus;
 
     // Passive stat delta on T2+ modules
     if (tierSpec?.statDelta) {
-      score += scoreStatDelta(tierSpec.statDelta, archetype, stats, waveNumber);
+      score += scoreStatDelta(tierSpec.statDelta, archetype, stats, waveNumber, adaptive);
     }
 
-    // Encourage balanced & summoner to pick up at least one soup goblin early
+    // Prioritize securing at least 1 Soup Patrol goblin for sustain, amplified under pressure
     const soupCount = equippedModules.filter((m) => m.moduleId === 'mod_soup_patrol_goblin').length;
-    if (moduleId === 'mod_soup_patrol_goblin' && soupCount === 0) {
-      score += archetype === 'summoner' ? 35 : archetype === 'balanced' ? 14 : 0;
+    let isKeySurvival = false;
+    if (moduleId === 'mod_soup_patrol_goblin') {
+      if (soupCount === 0) {
+        isKeySurvival = archetype !== 'glass_cannon' || adaptive.survivalPressure >= 0.4;
+        score +=
+          (archetype === 'summoner' ? 38 : archetype === 'balanced' ? 24 : 6) +
+          adaptive.survivalPressure * (archetype === 'glass_cannon' ? 16 : 30);
+      } else if (hasMatch) {
+        isKeySurvival = adaptive.survivalPressure >= 0.45;
+        score += adaptive.survivalPressure * 14;
+      }
     }
 
-    // Encourage 2-to-1 merge upgrades (massive for summoner, modest for balanced/glass_cannon)
+    // Reward 2-to-1 merge upgrades cleanly across all archetypes (highest for summoner)
     if (hasMatch) {
-      const mergeTierBonus = moduleTier === 3 ? 24 : moduleTier === 2 ? 16 : 10;
-      score += (archetype === 'summoner' ? 60 : archetype === 'balanced' ? 10 : 6) + mergeTierBonus;
+      const mergeTierBonus = moduleTier === 3 ? 34 : moduleTier === 2 ? 24 : 16;
+      const archetypeMergeBase = archetype === 'summoner' ? 54 : archetype === 'balanced' ? 24 : 20;
+      score += archetypeMergeBase + mergeTierBonus;
+    } else {
+      // Soft slot-shape preferences without ever crippling builds or forbidding merges/T3/T4 upgrades
+      if (archetype === 'balanced') {
+        if (equippedModules.length < 3) {
+          score += 8;
+        } else if (
+          equippedModules.length >= 5 &&
+          !(moduleId === 'mod_soup_patrol_goblin' && soupCount === 0)
+        ) {
+          score -= 28;
+        }
+      } else if (archetype === 'glass_cannon') {
+        // Glass cannon likes 2-4 strong DPS modules while preserving empty-slot weapon damage bonus
+        if (equippedModules.length >= 4) {
+          score -= 34;
+        } else if (equippedModules.length >= 3 && moduleTier === 1) {
+          score -= 14;
+        }
+      }
     }
 
-    // Balanced keeps focus on main weapon + <=3 T1/T2/T3 support modules rather than rushing T4 slots
-    if (archetype === 'balanced' && equippedModules.length >= 3 && !hasMatch) {
-      score -= 80;
-    }
-    if (archetype === 'balanced' && equippedModules.length >= 4) {
-      score -= 80;
-    }
-    if (
-      archetype === 'balanced' &&
-      (moduleTier >= 3 || equippedModules.some((m) => m.moduleId === moduleId && m.tier >= 3))
-    ) {
-      score -= 150;
-    }
-
-    // Glass cannon prefers keeping slots open for empty-slot weapon damage
-    if (archetype === 'glass_cannon' && equippedModules.length >= 2 && !hasMatch) {
-      score -= 80;
-    }
-    if (archetype === 'glass_cannon' && equippedModules.length >= 3) {
-      score -= 80;
-    }
-    if (archetype === 'glass_cannon' && moduleTier >= 3) {
-      score -= 150;
-    }
-
-    // Balanced aims for ~2-3 early support modules over a 24-wave run
-    if (archetype === 'balanced' && equippedModules.length < 2) {
-      score += 6;
-    }
-
-    return { offer, score, triggersMerge: hasMatch, canBuyNow, canSlot };
+    return { offer, score, triggersMerge: hasMatch, canBuyNow, canSlot, isKeySurvival };
   }
 
   // Item offer
   const itemDef = getRogueliteShopItemDef(offer.refId);
   if (!itemDef) {
-    return { offer, score: -999, triggersMerge: false, canBuyNow: false, canSlot: false };
+    return {
+      offer,
+      score: -999,
+      triggersMerge: false,
+      canBuyNow: false,
+      canSlot: false,
+      isKeySurvival: false,
+    };
   }
   const owned = ownedItems[itemDef.id] ?? 0;
   const canSlot = owned < itemDef.maxStacks;
   const canBuyNow = canSlot && gold >= offer.price;
 
-  let score = scoreStatDelta(itemDef.statDelta, archetype, stats, waveNumber);
+  let score = scoreStatDelta(itemDef.statDelta, archetype, stats, waveNumber, adaptive);
+  let isKeySurvival = false;
   if (itemDef.specialEffectId) {
-    const fxBonus = SPECIAL_EFFECT_BONUS[archetype][itemDef.specialEffectId] ?? 6;
+    let fxBonus = SPECIAL_EFFECT_BONUS[archetype][itemDef.specialEffectId] ?? 6;
+    if (itemDef.specialEffectId === 'fatal_revive_once') {
+      fxBonus += adaptive.survivalPressure * 28;
+      isKeySurvival = true;
+    } else if (itemDef.specialEffectId === 'bullet_slow_aura') {
+      fxBonus += adaptive.survivalPressure * 18;
+      isKeySurvival = adaptive.survivalPressure >= 0.4;
+    } else if (itemDef.specialEffectId === 'trap_damage_halved') {
+      fxBonus += adaptive.survivalPressure * 14;
+    } else if (
+      itemDef.specialEffectId === 'overheal_shield' ||
+      itemDef.specialEffectId === 'reflect_projectile_on_slash'
+    ) {
+      fxBonus += adaptive.survivalPressure * 12;
+    } else if (itemDef.specialEffectId === 'boss_execute_threshold') {
+      fxBonus *= adaptive.offenseMult;
+    }
+
     const economyFxDecay =
       (itemDef.specialEffectId === 'wave_clear_interest' ||
         itemDef.specialEffectId === 'free_first_reroll' ||
@@ -1026,12 +1751,11 @@ function evaluateShopOffer(params: {
       waveNumber >= 19
         ? 0.2
         : 1.0;
-    // Duplicate specialEffectId gives reduced marginal bonus
     const alreadyHasFx = stats.activeSpecialEffects.includes(itemDef.specialEffectId);
     score += fxBonus * economyFxDecay * (alreadyHasFx ? 0.3 : 1.0);
   }
 
-  return { offer, score, triggersMerge: false, canBuyNow, canSlot };
+  return { offer, score, triggersMerge: false, canBuyNow, canSlot, isKeySurvival };
 }
 
 function resolvePostWavePhase(params: {
@@ -1039,6 +1763,7 @@ function resolvePostWavePhase(params: {
   readonly ctrl: RogueliteSessionController;
   readonly archetype: RogueliteAiArchetype;
   readonly waveNumber: number;
+  readonly pressure: WavePressureContext;
 }): {
   readonly shopEnterGold: number | null;
   readonly shopExitGold: number | null;
@@ -1049,7 +1774,7 @@ function resolvePostWavePhase(params: {
   readonly mergesTriggered: number;
   readonly locksToggled: number;
 } {
-  const { engine, ctrl, archetype, waveNumber } = params;
+  const { engine, ctrl, archetype, waveNumber, pressure } = params;
 
   // 1) Level-up choices (may queue multiple level-ups)
   const lowLevelUpScoreThreshold = archetype === 'glass_cannon' ? 14 : 11;
@@ -1061,10 +1786,11 @@ function resolvePostWavePhase(params: {
     if (choices.length === 0) break;
 
     const stats = snap.rogueliteCold.computedStats;
+    const adaptive = computeAdaptiveWeights(archetype, stats, waveNumber, pressure);
     let best = choices[0]!;
-    let bestScore = scoreLevelUpOption(best, archetype, stats, waveNumber);
+    let bestScore = scoreLevelUpOption(best, archetype, stats, waveNumber, adaptive);
     for (let i = 1; i < choices.length; i += 1) {
-      const s = scoreLevelUpOption(choices[i]!, archetype, stats, waveNumber);
+      const s = scoreLevelUpOption(choices[i]!, archetype, stats, waveNumber, adaptive);
       if (s > bestScore) {
         bestScore = s;
         best = choices[i]!;
@@ -1083,9 +1809,9 @@ function resolvePostWavePhase(params: {
         choices = snap.rogueliteCold.pendingLevelUpChoices;
         if (choices.length > 0) {
           best = choices[0]!;
-          bestScore = scoreLevelUpOption(best, archetype, stats, waveNumber);
+          bestScore = scoreLevelUpOption(best, archetype, stats, waveNumber, adaptive);
           for (let i = 1; i < choices.length; i += 1) {
-            const s = scoreLevelUpOption(choices[i]!, archetype, stats, waveNumber);
+            const s = scoreLevelUpOption(choices[i]!, archetype, stats, waveNumber, adaptive);
             if (s > bestScore) {
               bestScore = s;
               best = choices[i]!;
@@ -1103,11 +1829,18 @@ function resolvePostWavePhase(params: {
   // 2) Exclusive weapon mod pick (Waves 6 & 15)
   if (ctrl.getPhase() === 'weapon_mod_pick') {
     const snap = engine.getSnapshot();
+    const adaptive = computeAdaptiveWeights(
+      archetype,
+      snap.rogueliteCold.computedStats,
+      waveNumber,
+      pressure,
+    );
     const picked = pickWeaponMod(
       snap.rogueliteCold.pendingWeaponModChoices,
       archetype,
       snap.rogueliteCold.computedStats,
       waveNumber,
+      adaptive,
     );
     if (picked) {
       engine.selectRogueliteWeaponMod(picked.id);
@@ -1137,16 +1870,20 @@ function resolvePostWavePhase(params: {
   let mergesTriggered = 0;
   let locksToggled = 0;
 
-  const maxRerolls = archetype === 'summoner' ? 3 : 2;
-  const minBuyScore = archetype === 'glass_cannon' ? 12 : archetype === 'summoner' ? 14 : 7;
-  const lockScoreThreshold = archetype === 'summoner' ? 42 : 34;
+  const isFinalShop = waveNumber >= ROGUELITE_TOTAL_WAVES - 1;
+  const baseMaxRerolls = archetype === 'summoner' ? 3 : 2;
+  const maxRerolls =
+    isFinalShop || (waveNumber >= 14 && shopEnterGold >= 220) ? baseMaxRerolls + 1 : baseMaxRerolls;
+  const baseMinBuyScore = archetype === 'glass_cannon' ? 10 : archetype === 'summoner' ? 11 : 8;
+  const lockScoreThreshold = archetype === 'summoner' ? 38 : 32;
 
-  for (let pass = 0; pass <= maxRerolls + (archetype === 'balanced' ? 1 : 0); pass += 1) {
+  for (let pass = 0; pass <= maxRerolls; pass += 1) {
     // Greedily purchase valuable affordable offers on the current shelf
     for (let buyStep = 0; buyStep < 6; buyStep += 1) {
       const snap = engine.getSnapshot();
       const gold = snap.rogueliteHot.gold;
       const cold = snap.rogueliteCold;
+      const adaptive = computeAdaptiveWeights(archetype, cold.computedStats, waveNumber, pressure);
 
       const evaluated = cold.shopOffers.map((offer) =>
         evaluateShopOffer({
@@ -1157,23 +1894,26 @@ function resolvePostWavePhase(params: {
           ownedItems: cold.ownedItems,
           gold,
           waveNumber,
+          adaptive,
         }),
       );
 
-      // For summoner with full 6 slots, if a high-tier/goblin module is on shelf and affordable
-      // and we hold a weaker T1 non-goblin module, sell that T1 module to make room
-      if (archetype === 'summoner' && cold.equippedModules.length >= ROGUELITE_MAX_MODULE_SLOTS) {
-        const blockedGoblin = evaluated.find(
+      // When 6 module slots are full, allow replacing a weak T1 non-goblin module if a high-value
+      // preferred module is blocked on the shelf (primarily for summoner, or soup goblin under pressure)
+      if (cold.equippedModules.length >= ROGUELITE_MAX_MODULE_SLOTS) {
+        const blockedUpgrade = evaluated.find(
           (e) =>
             !e.offer.purchased &&
             e.offer.offerType === 'module' &&
             !e.canSlot &&
             gold >= e.offer.price &&
-            (e.offer.refId === 'mod_chili_turret_goblin' ||
-              e.offer.refId === 'mod_soup_patrol_goblin' ||
-              e.offer.refId === 'mod_pepper_mortar_goblin'),
+            ((archetype === 'summoner' &&
+              (e.offer.refId === 'mod_chili_turret_goblin' ||
+                e.offer.refId === 'mod_soup_patrol_goblin' ||
+                e.offer.refId === 'mod_pepper_mortar_goblin')) ||
+              (e.isKeySurvival && e.offer.refId === 'mod_soup_patrol_goblin')),
         );
-        if (blockedGoblin) {
+        if (blockedUpgrade) {
           const sellIdx = cold.equippedModules.findIndex(
             (m) =>
               m.tier === 1 &&
@@ -1188,19 +1928,27 @@ function resolvePostWavePhase(params: {
         }
       }
 
-      const effectiveMinBuyScore =
-        archetype === 'balanced' && pass > 0 ? Math.min(minBuyScore, 5) : minBuyScore;
+      const effectiveMinBuyScore = isFinalShop
+        ? 2
+        : pass > 0 && gold >= 140
+          ? Math.max(4, baseMinBuyScore - 3)
+          : baseMinBuyScore;
+
       const buyable = evaluated
         .filter((e) => e.canBuyNow && e.score >= effectiveMinBuyScore)
         .sort((a, b) => {
-          // Always prioritize 2-to-1 merges first for summoner; balanced/glass_cannon rank by score & efficiency
-          if (archetype === 'summoner' && a.triggersMerge !== b.triggersMerge) {
+          if (a.triggersMerge !== b.triggersMerge && archetype === 'summoner') {
             return a.triggersMerge ? -1 : 1;
           }
-          const priceScale = archetype === 'balanced' ? 1 + waveNumber * 0.14 : 1;
-          const effWeight = archetype === 'balanced' ? (waveNumber >= 12 ? 70 : 28) : 12;
-          const effA = a.score + (a.score / Math.max(18, a.offer.price / priceScale)) * effWeight;
-          const effB = b.score + (b.score / Math.max(18, b.offer.price / priceScale)) * effWeight;
+          const priceScale = 1 + waveNumber * 0.1;
+          const effA =
+            a.score +
+            (a.triggersMerge ? 14 : 0) +
+            (a.score / Math.max(24, a.offer.price / priceScale)) * 18;
+          const effB =
+            b.score +
+            (b.triggersMerge ? 14 : 0) +
+            (b.score / Math.max(24, b.offer.price / priceScale)) * 18;
           return effB - effA;
         });
 
@@ -1218,7 +1966,6 @@ function resolvePostWavePhase(params: {
       if (pick.offer.offerType === 'module') {
         const afterMods = engine.getSnapshot().rogueliteCold.equippedModules;
         const afterTierSum = afterMods.reduce((acc, m) => acc + m.tier, 0);
-        // A 2-to-1 merge reduces count relative to prev+1 while advancing tier
         if (afterMods.length <= prevModCount && afterTierSum >= prevTierSum) {
           mergesTriggered += 1;
         }
@@ -1234,70 +1981,70 @@ function resolvePostWavePhase(params: {
         offersAfterBuy.length === 4 && offersAfterBuy.every((o) => o.purchased);
     }
 
-    // Lock high-value unaffordable offers (Rare/Epic or mergeable modules) for next wave
-    const maxLocks = archetype === 'summoner' ? 2 : 1;
-    let currentLocked = offersAfterBuy.filter((o) => !o.purchased && o.locked).length;
-    if (currentLocked < maxLocks) {
-      const lockCandidates = offersAfterBuy
-        .map((offer) =>
-          evaluateShopOffer({
-            offer,
-            archetype,
-            stats: postBuySnap.rogueliteCold.computedStats,
-            equippedModules: postBuySnap.rogueliteCold.equippedModules,
-            ownedItems: postBuySnap.rogueliteCold.ownedItems,
-            gold: postBuySnap.rogueliteHot.gold,
-            waveNumber,
-          }),
-        )
-        .filter(
-          (e) =>
-            !e.offer.purchased &&
-            !e.offer.locked &&
-            e.canSlot &&
-            postBuySnap.rogueliteHot.gold < e.offer.price &&
-            !(
-              archetype !== 'summoner' &&
-              e.offer.offerType === 'module' &&
-              ((e.offer.tier ?? 1) >= 3 || postBuySnap.rogueliteCold.equippedModules.length >= 3)
-            ) &&
-            (e.triggersMerge ||
-              e.offer.rarity === 'rare' ||
-              e.offer.rarity === 'epic' ||
-              e.score >= lockScoreThreshold),
-        )
-        .sort((a, b) => b.score - a.score);
+    // Lock high-value unaffordable offers (merges, key survival/legendary items) for next wave
+    if (!isFinalShop) {
+      const maxLocks = archetype === 'summoner' ? 2 : 1;
+      let currentLocked = offersAfterBuy.filter((o) => !o.purchased && o.locked).length;
+      if (currentLocked < maxLocks) {
+        const adaptive = computeAdaptiveWeights(
+          archetype,
+          postBuySnap.rogueliteCold.computedStats,
+          waveNumber,
+          pressure,
+        );
+        const lockCandidates = offersAfterBuy
+          .map((offer) =>
+            evaluateShopOffer({
+              offer,
+              archetype,
+              stats: postBuySnap.rogueliteCold.computedStats,
+              equippedModules: postBuySnap.rogueliteCold.equippedModules,
+              ownedItems: postBuySnap.rogueliteCold.ownedItems,
+              gold: postBuySnap.rogueliteHot.gold,
+              waveNumber,
+              adaptive,
+            }),
+          )
+          .filter(
+            (e) =>
+              !e.offer.purchased &&
+              !e.offer.locked &&
+              e.canSlot &&
+              postBuySnap.rogueliteHot.gold < e.offer.price &&
+              e.score >= 22 &&
+              (e.triggersMerge ||
+                e.isKeySurvival ||
+                e.offer.rarity === 'epic' ||
+                e.score >= lockScoreThreshold),
+          )
+          .sort((a, b) => b.score - a.score);
 
-      for (const cand of lockCandidates) {
-        if (currentLocked >= maxLocks) break;
-        if (engine.toggleRogueliteShopLock(cand.offer.slotIndex)) {
-          currentLocked += 1;
-          locksToggled += 1;
+        for (const cand of lockCandidates) {
+          if (currentLocked >= maxLocks) break;
+          if (engine.toggleRogueliteShopLock(cand.offer.slotIndex)) {
+            currentLocked += 1;
+            locksToggled += 1;
+          }
         }
       }
     }
 
-    // Decide whether to reroll shop (allow 1 bonus early/mid reroll for balanced when < 2 buys)
-    const effectiveMaxRerolls =
-      archetype === 'balanced' && shopBoughtCount < 2 && waveNumber <= 11
-        ? maxRerolls + 1
-        : maxRerolls;
-    if (pass >= effectiveMaxRerolls) break;
+    if (pass >= maxRerolls) break;
     const preRerollSnap = engine.getSnapshot();
     const rerollCost = preRerollSnap.rogueliteCold.rerollCost;
     const goldNow = preRerollSnap.rogueliteHot.gold;
-    const unlockedUnpurchased = preRerollSnap.rogueliteCold.shopOffers.filter(
-      (o) => !o.locked,
-    ).length;
-    if (unlockedUnpurchased === 0) break;
+    const unlockedSlots = preRerollSnap.rogueliteCold.shopOffers.filter((o) => !o.locked).length;
+    if (unlockedSlots === 0) break;
 
-    const minReserveAfterReroll =
-      archetype === 'balanced'
-        ? Math.max(14, Math.round(14 + waveNumber * 1.5))
-        : Math.max(18, Math.round(20 + waveNumber * 2.5));
+    const minReserveAfterReroll = isFinalShop
+      ? 18
+      : waveNumber <= 5
+        ? Math.max(22, Math.round(18 + waveNumber * 2.2))
+        : Math.max(24, Math.round(20 + waveNumber * 2.4));
+    const maxRerollGoldShare = isFinalShop ? 0.5 : waveNumber <= 5 ? 0.34 : 0.4;
     const shouldReroll =
       rerollCost === 0 ||
-      (goldNow >= rerollCost + minReserveAfterReroll && goldNow >= rerollCost * 2);
+      (goldNow >= rerollCost + minReserveAfterReroll && rerollCost <= goldNow * maxRerollGoldShare);
     if (!shouldReroll) break;
 
     if (engine.rerollRogueliteShop()) {
@@ -1308,15 +2055,20 @@ function resolvePostWavePhase(params: {
     }
   }
 
-  // If balanced is leaving a shop with < 2 buys, grab affordable net-positive stat items instead of idling gold
-  if (archetype === 'balanced' && shopBoughtCount < 2) {
-    for (let step = 0; step < 2 - shopBoughtCount; step += 1) {
+  // Final-shop / surplus-gold sweep: avoid carrying large dead gold stacks when net-positive upgrades exist
+  const sweepThreshold = isFinalShop ? 0 : 120;
+  if (engine.getSnapshot().rogueliteHot.gold > sweepThreshold) {
+    for (let step = 0; step < 3; step += 1) {
       const fallbackSnap = engine.getSnapshot();
-      const fallbackItem = fallbackSnap.rogueliteCold.shopOffers
-        .filter(
-          (o) =>
-            !o.purchased && o.offerType === 'item' && fallbackSnap.rogueliteHot.gold >= o.price,
-        )
+      const gold = fallbackSnap.rogueliteHot.gold;
+      if (gold <= sweepThreshold) break;
+      const adaptive = computeAdaptiveWeights(
+        archetype,
+        fallbackSnap.rogueliteCold.computedStats,
+        waveNumber,
+        pressure,
+      );
+      const fallbackPick = fallbackSnap.rogueliteCold.shopOffers
         .map((offer) =>
           evaluateShopOffer({
             offer,
@@ -1324,14 +2076,15 @@ function resolvePostWavePhase(params: {
             stats: fallbackSnap.rogueliteCold.computedStats,
             equippedModules: fallbackSnap.rogueliteCold.equippedModules,
             ownedItems: fallbackSnap.rogueliteCold.ownedItems,
-            gold: fallbackSnap.rogueliteHot.gold,
+            gold,
             waveNumber,
+            adaptive,
           }),
         )
-        .filter((e) => e.canBuyNow && e.score >= 0)
+        .filter((e) => e.canBuyNow && e.score >= (isFinalShop ? 1 : 6))
         .sort((a, b) => b.score - a.score)[0];
-      if (!fallbackItem || !engine.buyRogueliteShopOffer(fallbackItem.offer.slotIndex)) break;
-      shopSpent += fallbackItem.offer.price;
+      if (!fallbackPick || !engine.buyRogueliteShopOffer(fallbackPick.offer.slotIndex)) break;
+      shopSpent += fallbackPick.offer.price;
       shopBoughtCount += 1;
     }
   }
@@ -1405,7 +2158,7 @@ export function runRogueliteAiPlaytest(
   const chefArchetypeId: ChefArchetypeId = options.chefArchetypeId ?? DEFAULT_CHEF_ARCHETYPE_ID;
   const seed = options.seed ?? 1337;
   const dtSec = options.dtSec ?? 1 / 30;
-  const decisionIntervalTicks = Math.max(1, Math.floor(options.decisionIntervalTicks ?? 3));
+  const decisionIntervalTicks = Math.max(1, Math.floor(options.decisionIntervalTicks ?? 1));
   const maxWave = Math.max(
     1,
     Math.min(ROGUELITE_TOTAL_WAVES, options.maxWave ?? ROGUELITE_TOTAL_WAVES),
@@ -1436,6 +2189,7 @@ export function runRogueliteAiPlaytest(
     let totalShopLocks = 0;
     let defeatWave: number | null = null;
     let reachedWave = 1;
+    let lastBossKillTimeSec: number | null = null;
 
     for (let waveNum = 1; waveNum <= maxWave; waveNum += 1) {
       reachedWave = waveNum;
@@ -1443,18 +2197,28 @@ export function runRogueliteAiPlaytest(
       const maxTicks = Math.ceil((waveCfg.durationSec * 2.5 + 16) / dtSec);
 
       let tick = 0;
+      let minHpRatio = 1;
+      let prevSteer: SteeringVector2D = { x: 0, y: 0 };
+
       while (ctrl.getPhase() === 'combat' && tick < maxTicks) {
         const hot = ctrl.buildHotSnapshot();
+        if (hot.maxHp > 0) {
+          const ratio = clamp(hot.hp / hot.maxHp, 0, 1);
+          if (ratio < minHpRatio) minHpRatio = ratio;
+        }
         if (hot.bossVictoryActive && hot.bossVictoryRewardCollected) {
+          prevSteer = { x: 0, y: 0 };
           engine.input.setTouchMoveAxis(0, 0);
           if (engine.dismissRogueliteBossRewardToast()) {
             break;
           }
         } else if (hot.waveClearActive) {
+          prevSteer = { x: 0, y: 0 };
           engine.input.setTouchMoveAxis(0, 0);
         } else if (tick % decisionIntervalTicks === 0) {
           const obs = ctrl.getArenaObservation();
-          const steer = computeAiSteeringVector(obs, tick);
+          const steer = computeAiSteeringVector(obs, tick, prevSteer);
+          prevSteer = steer;
           engine.input.setTouchMoveAxis(steer.x, steer.y);
         }
         engine.stepSimulationForTest(dtSec);
@@ -1465,7 +2229,16 @@ export function runRogueliteAiPlaytest(
 
       const phaseAfterCombat = ctrl.getPhase();
       const survived = phaseAfterCombat !== 'defeat';
+      if (!survived) {
+        minHpRatio = 0;
+      }
       const telemetry = ctrl.getWaveTelemetry();
+      if (telemetry.bossKillElapsedSec !== null && Number.isFinite(telemetry.bossKillElapsedSec)) {
+        lastBossKillTimeSec = telemetry.bossKillElapsedSec;
+      } else if (waveCfg.isBossWave && survived) {
+        // Boss survived until wave timer expired: signal DPS pressure to post-wave build brain
+        lastBossKillTimeSec = waveCfg.durationSec;
+      }
       const postCombatSnap = engine.getSnapshot();
       const waveKills = postCombatSnap.rogueliteHot.waveKills;
 
@@ -1481,6 +2254,12 @@ export function runRogueliteAiPlaytest(
       const totalTrackedDamage = telemetry.weaponDamage + telemetry.moduleDamage;
       const weaponDamageSharePct =
         totalTrackedDamage > 0 ? telemetry.weaponDamage / totalTrackedDamage : 0;
+
+      const wavePressure: WavePressureContext = {
+        prevWaveMinHpRatio: minHpRatio,
+        prevWaveHitsTaken: telemetry.playerHitsTaken,
+        prevBossKillTimeSec: lastBossKillTimeSec,
+      };
 
       let shopOutcome = {
         shopEnterGold: null as number | null,
@@ -1499,6 +2278,7 @@ export function runRogueliteAiPlaytest(
           ctrl,
           archetype,
           waveNumber: waveNum,
+          pressure: wavePressure,
         });
         totalModuleMerges += shopOutcome.mergesTriggered;
         totalShopLocks += shopOutcome.locksToggled;
@@ -1514,6 +2294,7 @@ export function runRogueliteAiPlaytest(
           ctrl,
           archetype,
           waveNumber: waveNum,
+          pressure: wavePressure,
         });
         totalModuleMerges += shopOutcome.mergesTriggered;
         totalShopLocks += shopOutcome.locksToggled;
@@ -1539,6 +2320,7 @@ export function runRogueliteAiPlaytest(
         bulletMitigationPct,
         playerHitsTaken: telemetry.playerHitsTaken,
         playerDodges: telemetry.playerDodges,
+        minHpRatio,
         hpHealedBySoupAura: telemetry.hpHealedBySoupAura,
         hpHealedByLifesteal: telemetry.hpHealedByLifesteal,
         killGoldDropped: telemetry.killGoldDropped,
@@ -1721,7 +2503,7 @@ export function formatRoguelitePlaytestReport(
 ): string {
   const lines: string[] = [];
   lines.push('================================================================================');
-  lines.push('  CHEF KNIGHT · HEARTH TRIAL (v1.2-Sim) HEADLESS AI PLAYTEST DIAGNOSTIC REPORT');
+  lines.push('  CHEF KNIGHT · HEARTH TRIAL (v1.3-B) HEADLESS AI PLAYTEST DIAGNOSTIC REPORT');
   lines.push('================================================================================');
   lines.push('');
 
@@ -1769,9 +2551,9 @@ export function formatRoguelitePlaytestReport(
     );
     lines.push('');
     lines.push(
-      '| W | Kills | TTK(s) | Boss(s) | WpnDmg% | Bul(F/P/C Clr%) | Hit/Ddg | Soup/LS | Gold(Drop/Col/Bnty) | Shop(In/Sp/Buy/4?) | Lv |',
+      '| W | Kills | TTK(s) | Boss(s) | MinHP% | WpnDmg% | Bul(F/P/C Clr%) | Hit/Ddg | Soup/LS | Gold(Drop/Col/Bnty) | Shop(In/Sp/Buy/4?) | Lv |',
     );
-    lines.push('| ---: | ---: | ---: | ---: | ---: | --- | --- | --- | --- | --- | ---: |');
+    lines.push('| ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- | --- | --- | ---: |');
     for (const w of r.waves) {
       const bulStr = `${w.enemyBulletsFired}/${w.enemyBulletsParried}/${w.enemyBulletsCleared} (${fmtPct(w.bulletMitigationPct)})`;
       const shopStr =
@@ -1779,7 +2561,7 @@ export function formatRoguelitePlaytestReport(
           ? `${w.shopEnterGold}/${w.shopSpent}/${w.shopBoughtCount}/${w.clearedInitial4Slots ? 'Y' : 'N'}`
           : '-';
       lines.push(
-        `| ${w.wave}${w.isBossWave ? '*' : ''} | ${w.kills} | ${fmtNum(w.realNormalTtkSec, 2)} | ${fmtNum(w.bossKillTimeSec, 1)} | ${fmtPct(w.weaponDamageSharePct)} | ${bulStr} | ${w.playerHitsTaken}/${w.playerDodges} | ${Math.round(w.hpHealedBySoupAura)}/${Math.round(w.hpHealedByLifesteal)} | ${w.killGoldDropped}/${w.killGoldCollected}/${w.bountyPoolPayout} | ${shopStr} | ${w.endLevel} |`,
+        `| ${w.wave}${w.isBossWave ? '*' : ''} | ${w.kills} | ${fmtNum(w.realNormalTtkSec, 2)} | ${fmtNum(w.bossKillTimeSec, 1)} | ${fmtPct(w.minHpRatio)} | ${fmtPct(w.weaponDamageSharePct)} | ${bulStr} | ${w.playerHitsTaken}/${w.playerDodges} | ${Math.round(w.hpHealedBySoupAura)}/${Math.round(w.hpHealedByLifesteal)} | ${w.killGoldDropped}/${w.killGoldCollected}/${w.bountyPoolPayout} | ${shopStr} | ${w.endLevel} |`,
       );
     }
     lines.push('');

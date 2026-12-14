@@ -663,6 +663,7 @@ export interface RogueliteArenaObservation {
   readonly lootDrops: readonly LootDropEntity[];
   readonly goblinSummons: readonly RogueliteGoblinSummonEntity[];
   readonly attackRange: number;
+  readonly moveSpeed: number;
   readonly hp: number;
   readonly maxHp: number;
 }
@@ -845,6 +846,7 @@ export class RogueliteSessionController {
       lootDrops: this.ctx.combatSystem.lootDrops,
       goblinSummons: this.autoModuleSystem.goblinSummons,
       attackRange: this.ctx.combatSystem.playerCombat.attackRange,
+      moveSpeed: this.cachedStats.moveSpeed * this.ctx.combatSystem.getPlayerTrapSpeedMult(),
       hp: this.ctx.combatSystem.playerHealth.current,
       maxHp: this.ctx.combatSystem.playerHealth.max,
     };

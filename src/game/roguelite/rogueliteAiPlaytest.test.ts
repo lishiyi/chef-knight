@@ -8,6 +8,7 @@ import {
   formatRoguelitePlaytestReport,
   type RoguelitePlaytestRunReport,
   runRogueliteAiPlaytest,
+  type SteeringVector2D,
 } from '@/game/roguelite/rogueliteAiPlaytest';
 import { createMemoryStorage, mockMathRandomSeeded } from '@/test/testHelpers';
 
@@ -35,6 +36,9 @@ function assertReportFinite(report: RoguelitePlaytestRunReport): void {
     expect(w.bulletMitigationPct).toBeGreaterThanOrEqual(0);
     expect(Number.isFinite(w.playerHitsTaken)).toBe(true);
     expect(Number.isFinite(w.playerDodges)).toBe(true);
+    expect(Number.isFinite(w.minHpRatio)).toBe(true);
+    expect(w.minHpRatio).toBeGreaterThanOrEqual(0);
+    expect(w.minHpRatio).toBeLessThanOrEqual(1);
     expect(Number.isFinite(w.hpHealedBySoupAura)).toBe(true);
     expect(w.hpHealedBySoupAura).toBeGreaterThanOrEqual(0);
     expect(Number.isFinite(w.hpHealedByLifesteal)).toBe(true);
@@ -108,13 +112,14 @@ describe('Roguelite ("Hearth Trial") v1.2-Sim Headless AI Bot & Telemetry', () =
       const coldRevBefore = ctrl.getColdRevision();
       const dtSec = 1 / 30;
       const totalTicks = Math.ceil(10 / dtSec);
+      let prevSteer: SteeringVector2D = { x: 0, y: 0 };
 
       for (let tick = 0; tick < totalTicks; tick += 1) {
-        if (tick % 3 === 0) {
-          const obs = ctrl.getArenaObservation();
-          const steer = computeAiSteeringVector(obs, tick);
-          engine.input.setTouchMoveAxis(steer.x, steer.y);
-        }
+        const obs = ctrl.getArenaObservation();
+        expect(obs.moveSpeed).toBeGreaterThan(0);
+        const steer = computeAiSteeringVector(obs, tick, prevSteer);
+        prevSteer = steer;
+        engine.input.setTouchMoveAxis(steer.x, steer.y);
         engine.stepSimulationForTest(dtSec);
       }
 
@@ -129,13 +134,170 @@ describe('Roguelite ("Hearth Trial") v1.2-Sim Headless AI Bot & Telemetry', () =
     }
   });
 
+  it('threads an oncoming bullet-wall gap via relative-velocity CPA steering and avoids hits over 1.2s', () => {
+    const runBulletScenario = (useAi: boolean): { hits: number; firstSteer: SteeringVector2D } => {
+      mockMathRandomSeeded(9101);
+      const saveManager = new SaveManager('chef_knight_bullet_gap_test', createMemoryStorage());
+      const rlStore = new RogueliteSaveStore(ROGUELITE_STORAGE_KEY, createMemoryStorage());
+      const engine = new GameEngine(saveManager, rlStore);
+      try {
+        engine.updateSettings({
+          autoAttack: false,
+          autoAim: false,
+          muted: true,
+          bgmEnabled: false,
+        });
+        expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+        const ctrl = engine.getRogueliteController();
+        ctrl.setWaveForTest(1);
+
+        const combat = (
+          engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+        ).combatSystem;
+        combat.enemies.length = 0;
+        combat.traps.length = 0;
+        combat.enemyProjectiles.length = 0;
+        combat.playerHealth.invulnerableTimerSec = 0;
+
+        const initObs = ctrl.getArenaObservation();
+        const px = initObs.player.x;
+        const py = initObs.player.y;
+
+        // Construct a fast oncoming horizontal volley (faster than player moveSpeed)
+        // with a dense wall blocking y >= py - 6 and a clear lateral gap above around y = py - 75
+        const bulletOffsetsY = [-145, -6, 22, 50, 78, 106, 134];
+        for (let i = 0; i < bulletOffsetsY.length; i += 1) {
+          combat.enemyProjectiles.push({
+            id: `gap_test_proj_${i}`,
+            x: px + 95,
+            y: py + bulletOffsetsY[i]!,
+            vx: -340,
+            vy: 0,
+            radius: 8,
+            damage: 10,
+            color: '#ef4444',
+            remainingSec: 3.0,
+            destructible: false,
+            isBossProjectile: true,
+          });
+        }
+
+        const firstObs = ctrl.getArenaObservation();
+        const firstSteer = computeAiSteeringVector(firstObs, 0);
+        const dtSec = 1 / 30;
+        const totalTicks = Math.ceil(1.2 / dtSec);
+        let prevSteer: SteeringVector2D = { x: 0, y: 0 };
+
+        for (let tick = 0; tick < totalTicks; tick += 1) {
+          if (useAi) {
+            const obs = ctrl.getArenaObservation();
+            const steer = computeAiSteeringVector(obs, tick, prevSteer);
+            prevSteer = steer;
+            engine.input.setTouchMoveAxis(steer.x, steer.y);
+          } else {
+            engine.input.setTouchMoveAxis(0, 0);
+          }
+          engine.stepSimulationForTest(dtSec);
+        }
+
+        return { hits: ctrl.getWaveTelemetry().playerHitsTaken, firstSteer };
+      } finally {
+        engine.destroy();
+      }
+    };
+
+    const standResult = runBulletScenario(false);
+    const aiResult = runBulletScenario(true);
+
+    // AI should immediately sidestep upward into the open gap (negative Y)
+    expect(aiResult.firstSteer.y).toBeLessThan(-0.35);
+    // Standstill gets hit by the center bullet; AI threads the gap with 0 hits
+    expect(standResult.hits).toBeGreaterThanOrEqual(1);
+    expect(aiResult.hits).toBe(0);
+    expect(aiResult.hits).toBeLessThan(standResult.hits);
+  });
+
+  it('evades Starlight Maitre star_cross_beam telegraph perpendicularly for 0 beam damage', () => {
+    mockMathRandomSeeded(8383);
+    const saveManager = new SaveManager('chef_knight_star_beam_test', createMemoryStorage());
+    const rlStore = new RogueliteSaveStore(ROGUELITE_STORAGE_KEY, createMemoryStorage());
+    const engine = new GameEngine(saveManager, rlStore);
+
+    try {
+      engine.updateSettings({
+        autoAttack: false,
+        autoAim: false,
+        muted: true,
+        bgmEnabled: false,
+      });
+      expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+      const ctrl = engine.getRogueliteController();
+      ctrl.setWaveForTest(24);
+
+      const combat = (
+        engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+      ).combatSystem;
+      combat.traps.length = 0;
+      combat.enemyProjectiles.length = 0;
+      const star = combat.enemies.find((e) => e.isBoss);
+      expect(star?.bossId).toBe('boss_starlight_maitre');
+      // Keep only the Starlight Boss to isolate beam telegraph evasion
+      combat.enemies.splice(0, combat.enemies.length, star!);
+
+      const obs0 = ctrl.getArenaObservation();
+      // Place Boss horizontally to the right of player so the 0-rad/pi-rad cross arm lies directly on the player
+      star!.x = obs0.player.x + 170;
+      star!.y = obs0.player.y;
+      star!.bossSkillCount = 0;
+      star!.bossEnraged = false;
+      star!.hp = star!.maxHp;
+      star!.bossSkillPhase = 'idle';
+      star!.bossSkillTimerSec = 0.01;
+
+      const dtSec = 1 / 30;
+      // Trigger transition into star_cross_beam telegraph and clear wave-entry i-frames
+      engine.stepSimulationForTest(dtSec);
+      combat.playerHealth.invulnerableTimerSec = 0;
+      expect(star!.bossSkillPhase).toBe('telegraph');
+
+      const startHp = combat.playerHealth.current;
+      const coldRevBefore = ctrl.getColdRevision();
+      const firstObs = ctrl.getArenaObservation();
+      const firstSteer = computeAiSteeringVector(firstObs, 0);
+      // Must immediately evacuate vertically (perpendicular to the horizontal beam centerline)
+      expect(Math.abs(firstSteer.y)).toBeGreaterThan(0.65);
+
+      let prevSteer: SteeringVector2D = firstSteer;
+      let beamFired = false;
+      for (let tick = 0; tick < 60; tick += 1) {
+        const obs = ctrl.getArenaObservation();
+        const steer = computeAiSteeringVector(obs, tick, prevSteer);
+        prevSteer = steer;
+        engine.input.setTouchMoveAxis(steer.x, steer.y);
+        engine.stepSimulationForTest(dtSec);
+        const phaseAfter: string | undefined = star!.bossSkillPhase;
+        if (phaseAfter === 'executing') {
+          beamFired = true;
+          break;
+        }
+      }
+
+      expect(beamFired).toBe(true);
+      expect(ctrl.getColdRevision()).toBe(coldRevBefore);
+      expect(combat.playerHealth.current).toBe(startHp);
+      expect(ctrl.getWaveTelemetry().playerHitsTaken).toBe(0);
+    } finally {
+      engine.destroy();
+    }
+  });
+
   it('runs a deterministic 24-wave balanced AI playtest with real kills, loot, level-ups, shop buys, merges, and zero NaN/errors', () => {
     const report = runRogueliteAiPlaytest({
       archetype: 'balanced',
       weaponId: 'iron_spatula',
       seed: 2060,
       dtSec: 1 / 30,
-      decisionIntervalTicks: 3,
+      decisionIntervalTicks: 1,
     });
 
     assertReportFinite(report);
@@ -184,7 +346,7 @@ describe('Roguelite ("Hearth Trial") v1.2-Sim Headless AI Bot & Telemetry', () =
           weaponId: cfg.weaponId,
           seed: cfg.seed,
           dtSec: 1 / 30,
-          decisionIntervalTicks: 3,
+          decisionIntervalTicks: 1,
         });
         assertReportFinite(rep);
         reports.push(rep);
