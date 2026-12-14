@@ -230,12 +230,13 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     const afterWave1 = engine.getSnapshot();
     expect(afterWave1.rogueliteHot.activeEnemyCount).toBe(0);
     expect(afterWave1.rogueliteHot.leftoverBountyPool).toBeGreaterThanOrEqual(10);
-    // Partial heal: 15% of missing HP (60 * 0.15 = 9 -> ~49 HP, strictly < maxHp 100)
+    // Between-wave HP recovery using ROGUELITE_NORMAL_WAVE_MISSING_HP_HEAL_RATIO
     const expectedHeal = Math.round(
       (ROGUELITE_BASE_STATS.maxHp - hpBeforeClear) * ROGUELITE_NORMAL_WAVE_MISSING_HP_HEAL_RATIO,
     );
-    expect(afterWave1.rogueliteHot.hp).toBe(hpBeforeClear + expectedHeal);
-    expect(afterWave1.rogueliteHot.hp).toBeLessThan(ROGUELITE_BASE_STATS.maxHp);
+    expect(afterWave1.rogueliteHot.hp).toBe(
+      Math.min(ROGUELITE_BASE_STATS.maxHp, hpBeforeClear + expectedHeal),
+    );
 
     // Post-wave phase: 3-choice level_up with Umami Gold reroll support
     expect(afterWave1.rogueliteCold.phase).toBe('level_up');
@@ -272,8 +273,13 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     );
     runGoldRef.gold = savedGold;
 
-    const chosenLvId = engine.getSnapshot().rogueliteCold.pendingLevelUpChoices[0]!.id;
-    expect(engine.selectRogueliteLevelUp(chosenLvId)).toBe(true);
+    let pickedLevelUps = 0;
+    while (engine.getSnapshot().rogueliteCold.phase === 'level_up') {
+      const chosenLvId = engine.getSnapshot().rogueliteCold.pendingLevelUpChoices[0]!.id;
+      expect(engine.selectRogueliteLevelUp(chosenLvId)).toBe(true);
+      pickedLevelUps += 1;
+    }
+    expect(pickedLevelUps).toBeGreaterThanOrEqual(1);
 
     // After level-up -> enters shop & auto-saves checkpoint to RogueliteSaveStore
     const shopSnap = engine.getSnapshot();
@@ -398,10 +404,12 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     expect(afterBoss.rogueliteHot.gold).toBeGreaterThanOrEqual(
       goldBeforeBossKill + wave3Cfg.clearBountyGold + wave3Cfg.bossKillBonusGold,
     );
-    // Boss wave partial heal: +30% maxHp (capped at maxHp)
-    expect(afterBoss.rogueliteHot.hp).toBeGreaterThanOrEqual(
-      30 + Math.round(afterBoss.rogueliteHot.maxHp * ROGUELITE_BOSS_WAVE_MAX_HP_HEAL_RATIO) - 5,
+    // Boss wave HP recovery using ROGUELITE_BOSS_WAVE_MAX_HP_HEAL_RATIO (capped at maxHp)
+    const expectedBossHealHp = Math.min(
+      afterBoss.rogueliteHot.maxHp,
+      30 + Math.round(afterBoss.rogueliteHot.maxHp * ROGUELITE_BOSS_WAVE_MAX_HP_HEAL_RATIO),
     );
+    expect(afterBoss.rogueliteHot.hp).toBeGreaterThanOrEqual(expectedBossHealHp - 5);
 
     // Clear any pending level-ups first, then verify 1-3 Boss skips blessing_pick and enters shop directly
     while (engine.getSnapshot().rogueliteCold.phase === 'level_up') {
@@ -3261,7 +3269,7 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     engine.destroy();
   });
 
-  it('v1.2-H: differentiates enemy XP by biome tier, calibrates elite XP to 1.9x–2.5x normal, and drops matching LootDropEntity.rogueliteXp on live kills', () => {
+  it('v1.2-H: differentiates enemy XP by biome tier, calibrates elite XP to 1.9x–2.5x normal, grants XP immediately on kill, and only drops non-empty gold pickups', () => {
     mockMathRandomSeeded(808);
 
     // 1) Pure formula invariants across all 8 stages (Stage 1..8)
@@ -3299,7 +3307,7 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
       expect(elite3, `Stage ${stageIndex} Tier 3 Elite < Boss XP`).toBeLessThan(bossXp);
     }
 
-    // 2) Live kill loot drop parity across Tier 1/2/3 normal & elite enemies
+    // 2) Live kill XP immediate grant + gold-only floor drop parity across Tier 1/2/3 normal & elite enemies
     const { engine } = createIsolatedRogueliteEngine();
     expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
     const ctrl = engine.getRogueliteController();
@@ -3317,6 +3325,15 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     const tier2Def = ENEMIES.find((e) => e.tierInBiome === 2)!;
     const tier3Def = ENEMIES.find((e) => e.tierInBiome === 3)!;
 
+    const getTotalCumulativeXp = (): number => {
+      const hot = engine.getSnapshot().rogueliteHot;
+      let total = hot.xp;
+      for (let lv = 1; lv < hot.level; lv += 1) {
+        total += computeRogueliteXpForNextLevel(lv);
+      }
+      return total;
+    };
+
     for (const waveNum of [1, 10]) {
       ctrl.setWaveForTest(waveNum);
       const wave = getRogueliteWaveConfig(waveNum);
@@ -3333,6 +3350,7 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
         combat.enemies.length = 0;
         combat.lootDrops.length = 0;
         const player = engine.getSnapshot().player;
+        const xpBefore = getTotalCumulativeXp();
         const foe = spawnSystem.spawnSpecificEnemy({
           enemyId: def.id,
           layout,
@@ -3349,13 +3367,47 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
         engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
 
         expect(combat.enemies.filter((e) => e.hp > 0)).toHaveLength(0);
-        expect(combat.lootDrops).toHaveLength(1);
+        // XP is granted immediately on kill without picking up any ground drop
         expect(
-          combat.lootDrops[0]!.rogueliteXp,
-          `Wave ${waveNum} Tier ${def.tierInBiome} elite=${isElite} drop XP`,
+          getTotalCumulativeXp() - xpBefore,
+          `Wave ${waveNum} Tier ${def.tierInBiome} elite=${isElite} immediate kill XP`,
         ).toBe(computeRogueliteEnemyXp(wave, def.tierInBiome, isElite, false));
+
+        // Ground drops carry gold only (rogueliteXp === 0) and are never spawned with 0 gold
+        expect(combat.lootDrops).toHaveLength(1);
+        expect(combat.lootDrops[0]!.rogueliteXp).toBe(0);
+        expect(combat.lootDrops[0]!.rogueliteGold).toBeGreaterThan(0);
       }
     }
+
+    // 3) Soft-capped 0-gold kill still grants immediate XP but spawns zero empty floor drops
+    ctrl.setWaveForTest(1);
+    advanceTime(engine, 0.3);
+    combat.enemies.length = 0;
+    combat.lootDrops.length = 0;
+    (ctrl as unknown as { waveNonBossKillGoldDropped: number }).waveNonBossKillGoldDropped = 9999;
+    const player = engine.getSnapshot().player;
+    const xpBeforeSoftCapKill = getTotalCumulativeXp();
+    const softCappedFoe = spawnSystem.spawnSpecificEnemy({
+      enemyId: tier1Def.id,
+      layout,
+      playerX: player.x,
+      playerY: player.y,
+      enemies: combat.enemies,
+      isElite: false,
+      overridePos: { x: player.x + 36, y: player.y },
+      overrideMaxHp: 1,
+      overrideContactDamage: 0,
+    });
+    expect(softCappedFoe).not.toBeNull();
+    combat.playerCombat.cooldownRemainingSec = 0;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+
+    expect(combat.enemies.filter((e) => e.hp > 0)).toHaveLength(0);
+    expect(getTotalCumulativeXp() - xpBeforeSoftCapKill).toBe(
+      computeRogueliteEnemyXp(getRogueliteWaveConfig(1), tier1Def.tierInBiome, false, false),
+    );
+    expect(combat.lootDrops).toHaveLength(0);
 
     engine.destroy();
   });

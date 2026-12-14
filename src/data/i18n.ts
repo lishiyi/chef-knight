@@ -1469,7 +1469,7 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_item_wholesale_voucher_name: '批发市场抵扣券',
     rl_item_wholesale_voucher_desc: '降低商店所有商品价格并小幅提升幸运值。',
     rl_item_magnet_soup_ladle_name: '磁力长柄汤勺',
-    rl_item_magnet_soup_ladle_desc: '大幅扩大金币与经验拾取半径，并顺手延长普攻射程。',
+    rl_item_magnet_soup_ladle_desc: '大幅扩大食材鲜味币拾取半径，并顺手延长普攻射程。',
     rl_item_leftover_bounty_box_name: '残羹打包盒',
     rl_item_leftover_bounty_box_desc: '提升幸运并放大残羹赏金池收益，代价是少量生命上限。',
     rl_item_vip_tasting_pass_name: '贵宾试吃通行证',
@@ -2337,7 +2337,7 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
       'Discounts all roguelite shop prices and grants a small luck bonus.',
     rl_item_magnet_soup_ladle_name: 'Magnetic Soup Ladle',
     rl_item_magnet_soup_ladle_desc:
-      'Greatly expands pickup radius for gold and XP while extending basic attack reach.',
+      'Greatly expands pickup radius for Umami Gold ingredients while extending basic attack reach.',
     rl_item_leftover_bounty_box_name: 'Leftover Bounty Box',
     rl_item_leftover_bounty_box_desc:
       'Increases luck and amplifies the leftover bounty pool payout at the cost of max HP.',

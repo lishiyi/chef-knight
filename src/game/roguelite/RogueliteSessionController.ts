@@ -97,8 +97,8 @@ export const ROGUELITE_LEVEL_WEAPON_DAMAGE_BONUS = 0.13;
 export function computeRogueliteLevelWeaponMult(level: number): number {
   return 1 + Math.max(0, level - 1) * ROGUELITE_LEVEL_WEAPON_DAMAGE_BONUS;
 }
-export const ROGUELITE_NORMAL_WAVE_MISSING_HP_HEAL_RATIO = 0.22;
-export const ROGUELITE_BOSS_WAVE_MAX_HP_HEAL_RATIO = 0.3;
+export const ROGUELITE_NORMAL_WAVE_MISSING_HP_HEAL_RATIO = 1.0;
+export const ROGUELITE_BOSS_WAVE_MAX_HP_HEAL_RATIO = 1.0;
 export const ROGUELITE_OVERHEAL_SHIELD_MAX_RATIO = 0.2;
 export const ROGUELITE_LEVELUP_CHOICE_COUNT = 3;
 export const ROGUELITE_BOSS_LEVELUP_LUCK_BONUS = 20;
@@ -1482,6 +1482,28 @@ export class RogueliteSessionController {
     return { healedHp: appliedHeal, shieldAdded };
   }
 
+  private grantRogueliteXp(xp: number, x: number, y: number): void {
+    if (!this.run || xp <= 0) return;
+    this.run.xp += xp;
+    let needed = computeRogueliteXpForNextLevel(this.run.level);
+    while (this.run.xp >= needed) {
+      this.run.xp -= needed;
+      this.run.level += 1;
+      this.pendingLevelUps += 1;
+      this.run.score += 35;
+      needed = computeRogueliteXpForNextLevel(this.run.level);
+      this.ctx.sound.play('upgrade', { pitchScale: 1.1 });
+      this.ctx.renderer.effects.spawnFloatingText({
+        x,
+        y: y - 34,
+        text: `⬆️ Lv.${this.run.level}！`,
+        color: '#fde047',
+        isCrit: true,
+        durationSec: 1.1,
+      });
+    }
+  }
+
   private spawnEnemyCoinXpDrop(enemy: EnemyEntity, rng: () => number): void {
     if (!this.run) return;
     const wave = getRogueliteWaveConfig(this.run.currentWave);
@@ -1516,16 +1538,19 @@ export class RogueliteSessionController {
       Boolean(enemy.isElite),
       Boolean(enemy.isBoss),
     );
+    this.grantRogueliteXp(baseXp, enemy.x, enemy.y);
 
     this.waveTelemetry.killGoldDropped += baseGold;
-    this.ctx.combatSystem.spawnRogueliteLootDrop({
-      ingredientId: visualIngredientId,
-      x: enemy.x,
-      y: enemy.y,
-      gold: baseGold,
-      xp: baseXp,
-      rng,
-    });
+    if (baseGold > 0) {
+      this.ctx.combatSystem.spawnRogueliteLootDrop({
+        ingredientId: visualIngredientId,
+        x: enemy.x,
+        y: enemy.y,
+        gold: baseGold,
+        xp: 0,
+        rng,
+      });
+    }
   }
 
   private collectGoldAndXp(
@@ -1566,33 +1591,25 @@ export class RogueliteSessionController {
       this.run.score += totalGold * 2;
     }
 
-    if (xp > 0) {
-      this.run.xp += xp;
-      let needed = computeRogueliteXpForNextLevel(this.run.level);
-      while (this.run.xp >= needed) {
-        this.run.xp -= needed;
-        this.run.level += 1;
-        this.pendingLevelUps += 1;
-        this.run.score += 35;
-        needed = computeRogueliteXpForNextLevel(this.run.level);
-        this.ctx.sound.play('upgrade', { pitchScale: 1.1 });
-        this.ctx.renderer.effects.spawnFloatingText({
-          x,
-          y: y - 34,
-          text: `⬆️ Lv.${this.run.level}！`,
-          color: '#fde047',
-          isCrit: true,
-          durationSec: 1.1,
-        });
-      }
+    const grantedXp = Math.max(0, xp);
+    if (grantedXp > 0) {
+      this.grantRogueliteXp(grantedXp, x, y);
+    }
+
+    if (totalGold <= 0 && grantedXp <= 0) {
+      return;
     }
 
     const label =
-      bountyBonus > 0
-        ? `+${totalGold} 🪙(残羹×2) +${xp} XP`
+      totalGold > 0 && grantedXp > 0
+        ? bountyBonus > 0
+          ? `+${totalGold} 🪙(残羹×2) +${grantedXp} XP`
+          : `+${totalGold} 🪙 +${grantedXp} XP`
         : totalGold > 0
-          ? `+${totalGold} 🪙 +${xp} XP`
-          : `+${xp} XP`;
+          ? bountyBonus > 0
+            ? `+${totalGold} 🪙(残羹×2)`
+            : `+${totalGold} 🪙`
+          : `+${grantedXp} XP`;
     this.ctx.renderer.effects.spawnFloatingText({
       x,
       y: y - 16,
@@ -2420,7 +2437,7 @@ export class RogueliteSessionController {
     this.run.gold += earnedGold;
     this.run.score += wave.waveNumber * 50;
 
-    // 4) Between-wave partial heal (NO full heal!)
+    // 4) Between-wave HP recovery (full recovery under Brotato pacing)
     const maxHp = this.cachedStats.maxHp;
     const healAmt = wave.isBossWave
       ? Math.round(maxHp * ROGUELITE_BOSS_WAVE_MAX_HP_HEAL_RATIO)

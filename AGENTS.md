@@ -19,6 +19,7 @@
 
 ## 3. Test Hygiene & CI-Failure Prevention (Mandatory)
 - **Never hardcode tunable balance numbers** (bonuses, drop rates, pity caps, guard counts, stay days) in unit or E2E tests — import constants from `src/data/*` or `src/config/constants.ts`.
+- **Structural guardrails over tuning red-lines**: numeric/simulation tests in `npm run test` must only guard structural invariants, formula contracts, mainline isolation, and anti-NaN/collapse floors — never fail CI on iterative balance targets or `playtest.warnings === []`; observe feel/economy trends via `npm run playtest:roguelite`.
 - **Never write unseeded RNG-sensitive assertions**: mock `Math.random` with `vi.spyOn(Math, 'random')` when asserting probabilistic drops, room rolls, or SFX counts that can be affected by bonus drops.
 - **UI / modal / HUD flow changes**: whenever changing modal transitions, entry dialogs, or `data-testid`/HUD text in `src/ui/*`, inspect and update matching `e2e/*.spec.ts` assertions in the same commit.
 

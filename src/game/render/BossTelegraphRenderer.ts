@@ -97,19 +97,19 @@ const BOSS_ENRAGED_PALETTE: CelTelegraphPalette = {
 };
 
 const ROGUELITE_MOB_LUNGE_PALETTE: CelTelegraphPalette = {
-  ink: '#45120a',
-  inkWidth: 1.55,
-  ringOuter: '#ea580c',
-  ringInner: '#fb923c',
+  ink: '#7c2d12',
+  inkWidth: 1.15,
+  ringOuter: '#fb923c',
+  ringInner: '#fed7aa',
   ringGoldAccent: null,
-  bodyBase: '#f97316',
-  bodyHot: '#ef4444',
-  bodyPeak: '#fb923c',
-  coreWarm: '#fed7aa',
-  corePeak: '#fff7ed',
-  laneFill: '#ef4444',
-  laneProgress: '#f97316',
-  sectorFill: '#ef4444',
+  bodyBase: '#fdba74',
+  bodyHot: '#fb923c',
+  bodyPeak: '#fdba74',
+  coreWarm: '#fef3c7',
+  corePeak: '#fffbeb',
+  laneFill: '#fdba74',
+  laneProgress: '#fb923c',
+  sectorFill: '#fdba74',
   isBoss: false,
   isEnraged: false,
 };
@@ -392,6 +392,91 @@ export function drawCelLungeLane(
   ctx.lineWidth = 2.2 + tightenT * 1.1;
   ctx.beginPath();
   ctx.arc(safeRange, 0, halfW, -Math.PI * 0.48, Math.PI * 0.48, false);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+/**
+ * Low-noise lunge lane exclusively for Roguelite Tier-2 mob chargers:
+ * muted warm-amber palette, reduced opacity, thin outline, at most 1 soft unstroked
+ * direction chevron, and capsule axis shortened by `halfW` so the front arc terminates
+ * accurately at `rangePx` without visually over-extending past actual lunge travel.
+ */
+export function drawSubtleMobLungeLane(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  angle: number,
+  rangePx: number,
+  halfWidth: number,
+  progress: number,
+  elapsedSec: number,
+  palette: CelTelegraphPalette,
+): void {
+  const p = Math.max(0, Math.min(1, progress));
+  const halfW = Math.max(9, halfWidth);
+  const capsuleLen = Math.max(12, rangePx - halfW);
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.setLineDash([]);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // 1) Subtle translucent base lane capsule
+  traceCapsulePath(ctx, capsuleLen, halfW);
+  ctx.globalAlpha = 0.07 + p * 0.08;
+  ctx.fillStyle = palette.laneFill;
+  ctx.fill();
+
+  // 2) Soft advancing charge fill
+  const progLen = Math.max(halfW * 0.25, capsuleLen * (0.12 + p * 0.88));
+  traceCapsulePath(ctx, progLen, halfW * 0.82);
+  ctx.globalAlpha = 0.09 + p * 0.14;
+  ctx.fillStyle = palette.laneProgress;
+  ctx.fill();
+
+  // 3) At most 1 small soft direction chevron (alpha <= 0.42, no dark ink stroke)
+  const usableStart = halfW * 0.25;
+  const usableSpan = Math.max(12, capsuleLen - halfW * 0.45);
+  const phase = (0.18 + p * 0.72 + elapsedSec * 0.35) % 1;
+  const cx = usableStart + phase * usableSpan;
+  const edgeFade = Math.min(1, phase * 4.0, (1 - phase) * 3.8);
+  if (edgeFade > 0.08) {
+    const chevHalfH = Math.min(halfW * 0.52, 8.5);
+    const chevDepth = Math.min(9.5, chevHalfH * 0.95);
+    const chevThick = Math.max(3.2, chevDepth * 0.44);
+    ctx.globalAlpha = Math.min(0.42, (0.24 + p * 0.18) * edgeFade);
+    ctx.beginPath();
+    ctx.moveTo(cx + chevDepth, 0);
+    ctx.quadraticCurveTo(
+      cx + chevDepth * 0.15,
+      -chevHalfH * 0.55,
+      cx - chevDepth * 0.55,
+      -chevHalfH,
+    );
+    ctx.lineTo(cx - chevDepth * 0.55 - chevThick, -chevHalfH * 0.78);
+    ctx.quadraticCurveTo(cx - chevThick * 0.35, -chevHalfH * 0.22, cx + chevDepth - chevThick, 0);
+    ctx.quadraticCurveTo(
+      cx - chevThick * 0.35,
+      chevHalfH * 0.22,
+      cx - chevDepth * 0.55 - chevThick,
+      chevHalfH * 0.78,
+    );
+    ctx.lineTo(cx - chevDepth * 0.55, chevHalfH);
+    ctx.quadraticCurveTo(cx + chevDepth * 0.15, chevHalfH * 0.55, cx + chevDepth, 0);
+    ctx.closePath();
+    ctx.fillStyle = palette.coreWarm;
+    ctx.fill();
+  }
+
+  // 4) Thin subtle outer outline only (no bright inner contour or endpoint highlight arc)
+  traceCapsulePath(ctx, capsuleLen, halfW);
+  ctx.globalAlpha = 0.28 + p * 0.16;
+  ctx.strokeStyle = palette.ink;
+  ctx.lineWidth = palette.inkWidth;
   ctx.stroke();
 
   ctx.restore();
@@ -987,15 +1072,14 @@ export function drawEnemyChargeTelegraph(
     const aimAngle = Math.atan2(enemy.chargeDirY, enemy.chargeDirX);
     const lockedAngle = hasLocked ? enemy.telegraphAngles![0]! : aimAngle;
     const rangePx = enemy.telegraphRangePx ?? 100;
-    drawCelLungeLane(
+    drawSubtleMobLungeLane(
       ctx,
       enemy.x,
       enemy.y,
       lockedAngle,
       rangePx,
-      enemy.radius * 0.85,
+      Math.max(9, enemy.radius * 0.56),
       prog,
-      remainingSec,
       elapsedSec,
       ROGUELITE_MOB_LUNGE_PALETTE,
     );
