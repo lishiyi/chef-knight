@@ -5,7 +5,7 @@ import {
   type RogueliteRarity,
   type RogueliteStatDelta,
 } from '@/data/roguelite';
-import type { ReadonlyGameSnapshot } from '@/game/core';
+import { getGamepadGlyphs, type ReadonlyGameSnapshot } from '@/game/core';
 import { computeRogueliteStats } from '@/game/roguelite/rogueliteStats';
 import {
   HearthFlameIcon,
@@ -115,6 +115,7 @@ export function RogueliteLevelUpModal({
   const rerollCost = rl.levelUpRerollCost;
   const canReroll = gold >= rerollCost;
   const showGpHighlight = snapshot.lastInputKind === 'gamepad' || snapshot.gamepadConnected;
+  const gpGlyphs = getGamepadGlyphs(snapshot.gamepadLayout);
 
   useDialogA11y({ open: open && choices.length > 0, containerRef, closeOnEscape: false });
 
@@ -261,9 +262,12 @@ export function RogueliteLevelUpModal({
                 <UmamiCoinIcon className="h-3 w-3" />
                 <span>{rerollCost}</span>
               </span>
-              {!compact && !isTouchDevice && (
-                <span className="rounded border border-black/25 bg-black/15 px-1 py-px font-mono text-[10px]">
-                  R
+              {!isTouchDevice && (!compact || showGpHighlight) && (
+                <span
+                  data-testid="roguelite-levelup-reroll-key"
+                  className="rounded border border-black/25 bg-black/15 px-1 py-px font-mono text-[10px]"
+                >
+                  {showGpHighlight ? gpGlyphs.secondary : 'R'}
                 </span>
               )}
             </button>
@@ -406,11 +410,21 @@ export function RogueliteLevelUpModal({
                   } ${compact ? 'py-1 text-xs' : 'py-2 text-sm'}`}
                 >
                   <span>{t(locale, 'rl_levelup_select_btn')}</span>
-                  {!compact && !isTouchDevice && (
-                    <span className="rounded border border-white/25 bg-black/30 px-1.5 py-px font-mono text-[10px]">
-                      {idx + 1}
-                    </span>
-                  )}
+                  {showGpHighlight
+                    ? focusedIdx === idx && (
+                        <span
+                          data-testid={`roguelite-levelup-confirm-glyph-${idx}`}
+                          className="rounded border border-white/30 bg-black/35 px-1.5 py-px font-mono text-[10px]"
+                        >
+                          {gpGlyphs.confirm}
+                        </span>
+                      )
+                    : !compact &&
+                      !isTouchDevice && (
+                        <span className="rounded border border-white/25 bg-black/30 px-1.5 py-px font-mono text-[10px]">
+                          {idx + 1}
+                        </span>
+                      )}
                 </div>
               </button>
             );

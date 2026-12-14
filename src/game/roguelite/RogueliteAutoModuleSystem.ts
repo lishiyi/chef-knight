@@ -82,10 +82,10 @@ export const ROGUELITE_SOUP_HEAL_RADIUS_BY_TIER: Readonly<Record<RogueliteModule
 
 /** Soup Pot Goblin proximity heal rate (HP/sec) by tier while player stands inside aura. */
 export const ROGUELITE_SOUP_HEAL_RATE_BY_TIER: Readonly<Record<RogueliteModuleTier, number>> = {
-  1: 1.8,
-  2: 3.0,
-  3: 4.5,
-  4: 6.5,
+  1: 1.6,
+  2: 2.5,
+  3: 3.6,
+  4: 5.0,
 };
 
 export interface RogueliteGoblinSummonEntity {
@@ -1291,7 +1291,7 @@ export class RogueliteAutoModuleSystem {
         summon.playerInHealAura = inAura;
         if (inAura) {
           const baseRate = ROGUELITE_SOUP_HEAL_RATE_BY_TIER[summon.tier];
-          const effectiveHealRate = baseRate * (1 + Math.max(0, stats.summonPowerMult - 1) * 0.45);
+          const effectiveHealRate = baseRate * (1 + Math.max(0, stats.summonPowerMult - 1) * 0.3);
           summon.healCarry = (summon.healCarry ?? 0) + effectiveHealRate * dtSec;
           const whole = Math.floor(summon.healCarry);
           if (whole >= 1) {
@@ -1728,12 +1728,14 @@ export class RogueliteAutoModuleSystem {
 
       // Wall bounce or expiration
       let hitWall = false;
+      let bounced = false;
       if (proj.x < minX || proj.x > maxX) {
         if (proj.bouncesRemaining > 0) {
           proj.vx = -proj.vx;
           proj.x = Math.max(minX, Math.min(maxX, proj.x));
           proj.bouncesRemaining -= 1;
           proj.hitEnemyIds.clear();
+          bounced = true;
           callbacks.onPlaySfx('hit', proj.x, { volumeScale: 0.45, pitchScale: 1.3 });
         } else {
           hitWall = true;
@@ -1745,10 +1747,30 @@ export class RogueliteAutoModuleSystem {
           proj.y = Math.max(minY, Math.min(maxY, proj.y));
           proj.bouncesRemaining -= 1;
           proj.hitEnemyIds.clear();
+          bounced = true;
           callbacks.onPlaySfx('hit', proj.x, { volumeScale: 0.45, pitchScale: 1.3 });
         } else {
           hitWall = true;
         }
+      }
+      if (bounced && proj.kind === 'bouncing_pancake') {
+        callbacks.onShockwave?.({
+          x: proj.x,
+          y: proj.y,
+          radius: 26,
+          color: '#38bdf8',
+          durationSec: 0.16,
+        });
+        callbacks.onParticles?.({
+          x: proj.x,
+          y: proj.y,
+          color: '#e0f2fe',
+          count: 6,
+          speed: 140,
+          size: 3.2,
+          lifeSec: 0.22,
+          shape: 'spark',
+        });
       }
 
       if (hitWall || proj.remainingSec <= 0) {
@@ -1786,7 +1808,18 @@ export class RogueliteAutoModuleSystem {
             rng,
           });
 
-          if (proj.kind === 'frost_shard') {
+          if (proj.kind === 'bouncing_pancake') {
+            callbacks.onParticles?.({
+              x: proj.x,
+              y: proj.y,
+              color: '#bae6fd',
+              count: 4,
+              speed: 120,
+              size: 3.2,
+              lifeSec: 0.22,
+              shape: 'spark',
+            });
+          } else if (proj.kind === 'frost_shard') {
             callbacks.onParticles?.({
               x: proj.x,
               y: proj.y,

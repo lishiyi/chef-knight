@@ -108,6 +108,20 @@ export function RogueliteShopModal({
   const isInspectingDetail = inspectedEntry !== null;
   const isInspectingModule = inspectedEntry?.kind === 'module';
 
+  const handleToggleFocusedOfferLock = useCallback(() => {
+    if (typeof document === 'undefined') return;
+    const active = document.activeElement as HTMLElement | null;
+    if (!active || !containerRef.current?.contains(active)) return;
+    const offerCard = active.closest<HTMLElement>('[data-offer-slot]');
+    if (!offerCard) return;
+    const slotAttr = offerCard.getAttribute('data-offer-slot');
+    const slotIndex = slotAttr !== null ? Number.parseInt(slotAttr, 10) : Number.NaN;
+    if (!Number.isFinite(slotIndex)) return;
+    const targetOffer = snapshot.rogueliteCold.shopOffers.find((o) => o.slotIndex === slotIndex);
+    if (!targetOffer || targetOffer.purchased) return;
+    onToggleLock(slotIndex);
+  }, [snapshot.rogueliteCold.shopOffers, onToggleLock]);
+
   useDialogA11y({ open, containerRef, closeOnEscape: false });
   useGamepadNavigation({
     enabled: open,
@@ -118,6 +132,7 @@ export function RogueliteShopModal({
     onConfirm: isInspectingDetail && !isInspectingModule ? closeInspectedDetail : undefined,
     onCancel: isInspectingDetail ? closeInspectedDetail : undefined,
     onSecondary: isInspectingDetail ? undefined : onReroll,
+    onTertiary: isInspectingDetail ? undefined : handleToggleFocusedOfferLock,
     onStart: isInspectingDetail ? undefined : onStartNextWave,
   });
 
@@ -185,6 +200,8 @@ export function RogueliteShopModal({
   const canReroll = gold >= rl.rerollCost;
   const isFinalWave = rl.currentWave >= rl.totalWaves;
   const nextWave = !isFinalWave ? getRogueliteWaveConfig(rl.currentWave + 1) : null;
+  const showGamepadHints = snapshot.lastInputKind === 'gamepad' || snapshot.gamepadConnected;
+  const gpGlyphs = getGamepadGlyphs(snapshot.gamepadLayout);
 
   const totalOwnedItems = Object.values(rl.ownedItems).reduce((sum, n) => sum + n, 0);
   const moduleSlots = resolveEquippedModuleSlots(rl.equippedModules);
@@ -413,6 +430,14 @@ export function RogueliteShopModal({
                   <span>{rl.rerollCost}</span>
                 </span>
               )}
+              {showGamepadHints && (
+                <kbd
+                  data-testid="roguelite-shop-reroll-gp-glyph"
+                  className="rounded border border-black/25 bg-black/20 px-1 py-px font-mono text-[10px] leading-none"
+                >
+                  {gpGlyphs.secondary}
+                </kbd>
+              )}
             </button>
           </div>
         </div>
@@ -477,6 +502,7 @@ export function RogueliteShopModal({
                   <div
                     key={offer.slotIndex}
                     data-testid={`roguelite-shop-offer-${offer.slotIndex}`}
+                    data-offer-slot={offer.slotIndex}
                     data-offer-type={offer.offerType}
                     data-ref-id={offer.refId}
                     data-tier={offer.tier ?? ''}
@@ -1074,6 +1100,14 @@ export function RogueliteShopModal({
                       })
                     : t(locale, 'rl_shop_finish_run_btn')}
                 </span>
+                {showGamepadHints && (
+                  <kbd
+                    data-testid="roguelite-shop-next-wave-gp-glyph"
+                    className="rounded border border-black/25 bg-black/20 px-1.5 py-px font-mono text-[10px] leading-none"
+                  >
+                    {gpGlyphs.start}
+                  </kbd>
+                )}
               </button>
             </div>
           </aside>

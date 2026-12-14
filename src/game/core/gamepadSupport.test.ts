@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { getRogueliteWaveConfig } from '@/data/roguelite';
 import {
   applyRadialDeadzone,
   detectGamepadLayout,
@@ -398,6 +399,100 @@ describe('GameEngine gamepad aiming, shortcuts, pause & disconnect handling', ()
     engine.stepSimulationForTest(0.05);
     expect(engine.getSnapshot().diagnostics.paused).toBe(false);
     expect(engine.getSnapshot().settings.autoAttack).toBe(autoAttackBeforeShop);
+
+    engine.destroy();
+  });
+
+  it('triggers dual-rumble across Roguelite hurt, throttled shield_block, Boss defeat, and 2-into-1 shop merge while honoring hapticsEnabled', () => {
+    const playEffect = vi.fn().mockResolvedValue('complete');
+    stubGetGamepads(() => [makeMockGamepad({ index: 0, playEffect })]);
+
+    let nowMs = 10_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => nowMs);
+
+    const engine = new GameEngine();
+    engine.updateSettings({ hapticsEnabled: true });
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const internalCtrl = ctrl as unknown as {
+      createStepCallbacks: (
+        wave: import('@/data/roguelite').RogueliteWaveConfig,
+      ) => import('@/game/systems/CombatSystem').CombatStepCallbacks;
+      beginBossVictorySequence: (x: number, y: number) => void;
+      run: {
+        equippedModules: import('@/data/roguelite').RogueliteEquippedModule[];
+      };
+    };
+
+    const wave1 = getRogueliteWaveConfig(1);
+    const callbacks = internalCtrl.createStepCallbacks(wave1);
+
+    // 1) Player hurt triggers high-priority dual-rumble immediately
+    playEffect.mockClear();
+    callbacks.onPlaySfx('hurt', 400);
+    expect(playEffect).toHaveBeenCalledTimes(1);
+    expect(playEffect).toHaveBeenCalledWith('dual-rumble', expect.any(Object));
+
+    // 2) Rapid consecutive shield_block events are throttled (>= 120ms cooldown)
+    playEffect.mockClear();
+    callbacks.onPlaySfx('shield_block', 400);
+    nowMs += 30;
+    callbacks.onPlaySfx('shield_block', 400);
+    nowMs += 40;
+    callbacks.onPlaySfx('shield_block', 400);
+    expect(playEffect).toHaveBeenCalledTimes(1);
+
+    // Advancing past 120ms allows the next shield_block haptic
+    nowMs += 100;
+    callbacks.onPlaySfx('shield_block', 400);
+    expect(playEffect).toHaveBeenCalledTimes(2);
+
+    // 3) Boss defeat triggers heavy resonance dual-rumble (220ms, 0.85 strong, 0.95 weak)
+    playEffect.mockClear();
+    internalCtrl.beginBossVictorySequence(480, 320);
+    expect(playEffect).toHaveBeenCalledWith(
+      'dual-rumble',
+      expect.objectContaining({
+        duration: 220,
+        strongMagnitude: 0.85,
+        weakMagnitude: 0.95,
+      }),
+    );
+
+    // 4) Shop 2-into-1 module merge triggers dual-rumble
+    expect(ctrl.debugFinishCurrentWave()).toBe(true);
+    let safety = 0;
+    while (engine.getSnapshot().rogueliteCold.phase === 'level_up' && safety < 10) {
+      safety += 1;
+      const choice = engine.getSnapshot().rogueliteCold.pendingLevelUpChoices[0];
+      if (!choice) break;
+      engine.selectRogueliteLevelUp(choice.id);
+    }
+    expect(engine.getSnapshot().rogueliteCold.phase).toBe('shop');
+
+    internalCtrl.run.equippedModules = [
+      { instanceId: 'merge_a', moduleId: 'mod_orbiting_spatulas', tier: 1 },
+      { instanceId: 'merge_b', moduleId: 'mod_orbiting_spatulas', tier: 1 },
+    ];
+    playEffect.mockClear();
+    expect(ctrl.mergeModules(0, 1)).toBe(true);
+    expect(playEffect).toHaveBeenCalledTimes(1);
+    expect(playEffect).toHaveBeenCalledWith('dual-rumble', expect.any(Object));
+
+    // 5) With hapticsEnabled: false -> strictly 0 triggers across every event
+    engine.updateSettings({ hapticsEnabled: false });
+    playEffect.mockClear();
+    nowMs += 500;
+    callbacks.onPlaySfx('hurt', 400);
+    callbacks.onPlaySfx('shield_block', 400);
+    callbacks.onPlaySfx('hammer', 400, { volumeScale: 1 });
+    internalCtrl.beginBossVictorySequence(480, 320);
+    internalCtrl.run.equippedModules = [
+      { instanceId: 'merge_c', moduleId: 'mod_orbiting_spatulas', tier: 1 },
+      { instanceId: 'merge_d', moduleId: 'mod_orbiting_spatulas', tier: 1 },
+    ];
+    expect(ctrl.mergeModules(0, 1)).toBe(true);
+    expect(playEffect).not.toHaveBeenCalled();
 
     engine.destroy();
   });

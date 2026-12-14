@@ -101,29 +101,82 @@ export class WeaponVfxRenderer {
       ctx.save();
       ctx.translate(proj.x, proj.y);
       if (proj.kind === 'bouncing_pancake') {
-        const baseAlpha = reducedPlayerVfx ? 0.3 : 0.46;
-        const fadeFactor = proj.remainingSec < 0.3 ? Math.max(0, proj.remainingSec / 0.3) : 1;
+        const baseAlpha = reducedPlayerVfx ? 0.52 : 0.84;
+        const fadeFactor = proj.remainingSec < 0.22 ? Math.max(0, proj.remainingSec / 0.22) : 1;
         ctx.globalAlpha = baseAlpha * fadeFactor;
-        ctx.rotate(elapsedSec * 10);
-        // Subtle sky-blue outer wind ring so bouncing pancakes recede behind enemy bullets
+
+        // Directional cool ice-cyan speed-trail wind streaks along (-vx, -vy)
+        const speed = Math.hypot(proj.vx, proj.vy);
+        if (speed > 1) {
+          ctx.save();
+          ctx.rotate(Math.atan2(proj.vy, proj.vx));
+          ctx.lineCap = 'round';
+          if (reducedPlayerVfx) {
+            ctx.beginPath();
+            ctx.arc(0, 0, proj.radius + 3.2, Math.PI - 0.55, Math.PI + 0.55);
+            ctx.strokeStyle = 'rgba(186, 230, 253, 0.52)';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          } else {
+            ctx.beginPath();
+            ctx.moveTo(-proj.radius * 0.55, 0);
+            ctx.lineTo(-proj.radius * 2.5, 0);
+            ctx.strokeStyle = 'rgba(125, 211, 252, 0.62)';
+            ctx.lineWidth = 2.2;
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(-proj.radius * 0.4, -proj.radius * 0.55);
+            ctx.lineTo(-proj.radius * 1.95, -proj.radius * 0.72);
+            ctx.moveTo(-proj.radius * 0.4, proj.radius * 0.55);
+            ctx.lineTo(-proj.radius * 1.95, proj.radius * 0.72);
+            ctx.strokeStyle = 'rgba(186, 230, 253, 0.48)';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // Soft sky-blue outer halo (strictly cool-tone outer boundary)
         ctx.beginPath();
-        ctx.arc(0, 0, proj.radius + 1.5, 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(125, 211, 252, 0.85)';
-        ctx.lineWidth = 1.8;
+        ctx.arc(0, 0, proj.radius + 7, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+        ctx.fill();
+
+        // Crisp cool sky-blue outer wind ring
+        ctx.beginPath();
+        ctx.arc(0, 0, proj.radius + 1.8, 0, Math.PI * 2);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2.5;
         ctx.stroke();
-        // Soft rotating wind-arc accents
+
+        // Brisk spinning dual ice-white cyclone wind arcs + golden-cream pancake body
+        ctx.rotate(elapsedSec * 14);
+        ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.arc(0, 0, proj.radius + 4.2, 0, Math.PI * 0.65);
-        ctx.strokeStyle = 'rgba(224, 242, 254, 0.72)';
-        ctx.lineWidth = 1.2;
+        ctx.arc(0, 0, proj.radius + 5.2, 0, Math.PI * 0.7);
+        ctx.strokeStyle = '#e0f2fe';
+        ctx.lineWidth = 1.9;
         ctx.stroke();
         ctx.beginPath();
-        ctx.arc(0, 0, proj.radius + 4.2, Math.PI, Math.PI * 1.65);
+        ctx.arc(0, 0, proj.radius + 5.2, Math.PI, Math.PI * 1.7);
         ctx.stroke();
-        // Low-saturation soft cream pancake body (no bright pure-white core)
+
+        // Plump golden-cream pancake disc with subtle sear ring & warm-white core
         ctx.beginPath();
-        ctx.arc(0, 0, proj.radius * 0.86, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(254, 249, 195, 0.82)';
+        ctx.arc(0, 0, proj.radius * 0.88, 0, Math.PI * 2);
+        ctx.fillStyle = '#fef08a';
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(0, 0, proj.radius * 0.62, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(217, 119, 6, 0.28)';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(0, 0, proj.radius * 0.34, 0, Math.PI * 2);
+        ctx.fillStyle = '#fffbeb';
         ctx.fill();
       } else if (proj.kind === 'frost_shard') {
         const angle = Math.atan2(proj.vy, proj.vx);

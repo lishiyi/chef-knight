@@ -54,7 +54,12 @@ import type {
   LootDropEntity,
 } from '@/game/core/DungeonEntities';
 import type { EngineControllerContext } from '@/game/core/EngineTypes';
-import { triggerHaptic } from '@/game/core/Haptics';
+import {
+  PLAYER_HURT_HAPTIC_PATTERN,
+  SHIELD_BLOCK_HAPTIC_PATTERN,
+  triggerGamepadRumble,
+  triggerHaptic,
+} from '@/game/core/Haptics';
 import { getDungeonRoomLayout, type SceneLayout } from '@/game/core/SceneLayout';
 import type {
   ActiveBossSnapshot,
@@ -92,7 +97,7 @@ import {
 } from './rogueliteStats';
 
 export const ROGUELITE_EMPTY_SLOT_WEAPON_DAMAGE_BONUS = 0.04;
-export const ROGUELITE_LEVEL_WEAPON_DAMAGE_BONUS = 0.13;
+export const ROGUELITE_LEVEL_WEAPON_DAMAGE_BONUS = 0.09;
 
 export function computeRogueliteLevelWeaponMult(level: number): number {
   return 1 + Math.max(0, level - 1) * ROGUELITE_LEVEL_WEAPON_DAMAGE_BONUS;
@@ -402,7 +407,7 @@ const LEVEL_UP_TEMPLATES: readonly LevelUpTemplate[] = [
 
 export function computeRogueliteXpForNextLevel(level: number): number {
   const safeLv = Math.max(1, Math.floor(level));
-  return Math.round(24 + (safeLv - 1) * 20 + (safeLv - 1) ** 1.6 * 6.2);
+  return Math.round(24 + (safeLv - 1) * 21 + (safeLv - 1) ** 1.65 * 6.8);
 }
 
 /**
@@ -730,6 +735,13 @@ export class RogueliteSessionController {
   private cachedColdSnapshot: RogueliteColdSnapshot | null = null;
   private shopMusicDelayTimer: ReturnType<typeof setTimeout> | null = null;
 
+  // Routine haptic cooldown timestamps (ms) to prevent continuous buzzing
+  private readonly lastRoutineHapticMs: Record<'shield_block' | 'hammer' | 'impact', number> = {
+    shield_block: -Infinity,
+    hammer: -Infinity,
+    impact: -Infinity,
+  };
+
   constructor(
     private readonly ctx: EngineControllerContext,
     saveStore: RogueliteSaveStore = new RogueliteSaveStore(),
@@ -748,6 +760,37 @@ export class RogueliteSessionController {
     if (this.shopMusicDelayTimer !== null) {
       clearTimeout(this.shopMusicDelayTimer);
       this.shopMusicDelayTimer = null;
+    }
+  }
+
+  private resetRoutineHapticThrottles(): void {
+    this.lastRoutineHapticMs.shield_block = -Infinity;
+    this.lastRoutineHapticMs.hammer = -Infinity;
+    this.lastRoutineHapticMs.impact = -Infinity;
+  }
+
+  private tryConsumeRoutineHaptic(
+    channel: 'shield_block' | 'hammer' | 'impact',
+    cooldownMs: number,
+  ): boolean {
+    if (!this.ctx.saveData.settings.hapticsEnabled) return false;
+    const now = Date.now();
+    if (now - this.lastRoutineHapticMs[channel] < cooldownMs) {
+      return false;
+    }
+    this.lastRoutineHapticMs[channel] = now;
+    return true;
+  }
+
+  private triggerThrottledShieldBlockHaptic(): void {
+    if (this.tryConsumeRoutineHaptic('shield_block', 120)) {
+      triggerHaptic(SHIELD_BLOCK_HAPTIC_PATTERN, this.ctx.saveData.settings.hapticsEnabled);
+    }
+  }
+
+  private triggerThrottledImpactHaptic(): void {
+    if (this.tryConsumeRoutineHaptic('impact', 180)) {
+      triggerGamepadRumble(42, 0.18, 0.38, this.ctx.saveData.settings.hapticsEnabled);
     }
   }
 
@@ -962,6 +1005,7 @@ export class RogueliteSessionController {
     const initialStats = computeRogueliteStats({ archetypeId });
 
     this.clearTransientCombatEntities();
+    this.resetRoutineHapticThrottles();
     this.moduleInstanceSeq = 0;
     this.pendingLevelUps = 0;
     this.pendingLevelUpChoices = [];
@@ -1020,6 +1064,7 @@ export class RogueliteSessionController {
     }
 
     this.clearTransientCombatEntities();
+    this.resetRoutineHapticThrottles();
     this.pendingLevelUps = 0;
     this.pendingLevelUpChoices = [];
     this.levelUpRerollCount = 0;
@@ -1309,6 +1354,7 @@ export class RogueliteSessionController {
       onCritHit: () => {
         // Burn-on-crit also nudges active auto-module cooldowns forward slightly
         this.autoModuleSystem.reduceAllCooldowns(0.15);
+        this.triggerThrottledImpactHaptic();
       },
       onDamageDealt: (category, dealtDamage) => {
         if (category === 'basic') {
@@ -1367,6 +1413,7 @@ export class RogueliteSessionController {
           volumeScale: 0.48,
           pan: this.ctx.computeStereoPan(x),
         });
+        this.triggerThrottledShieldBlockHaptic();
       },
       onBulletReflectedBySlash: (proj, aimAngleRad, bulletIndexInSwing = 0) => {
         this.waveTelemetry.enemyBulletsParried += 1;
@@ -1404,9 +1451,22 @@ export class RogueliteSessionController {
             pan: this.ctx.computeStereoPan(proj.x),
           });
         }
+        this.triggerThrottledShieldBlockHaptic();
       },
       onSpatulaPancakeFired: (player, damage) => {
         this.autoModuleSystem.spawnBouncingPancake(player, damage);
+        const spawnX = player.x + Math.cos(player.aimAngleRad) * (player.radius + 14);
+        const spawnY = player.y + Math.sin(player.aimAngleRad) * (player.radius + 14);
+        this.ctx.renderer.effects.spawnBurst({
+          x: spawnX,
+          y: spawnY,
+          color: '#7dd3fc',
+          count: 5,
+          speed: 145,
+          size: 3.2,
+          lifeSec: 0.22,
+          shape: 'spark',
+        });
       },
       onPlayerDodged: () => {
         this.waveTelemetry.playerDodges += 1;
@@ -1447,6 +1507,7 @@ export class RogueliteSessionController {
         const revivedHp = Math.max(1, Math.round(this.cachedStats.maxHp * 0.25));
         this.ctx.combatSystem.playerHealth.current = revivedHp;
         this.run.currentHp = revivedHp;
+        triggerHaptic([40, 28, 62], this.ctx.saveData.settings.hapticsEnabled);
         return true;
       },
     };
@@ -1490,11 +1551,13 @@ export class RogueliteSessionController {
     if (!this.run || xp <= 0) return;
     this.run.xp += xp;
     let needed = computeRogueliteXpForNextLevel(this.run.level);
+    let leveledUp = false;
     while (this.run.xp >= needed) {
       this.run.xp -= needed;
       this.run.level += 1;
       this.pendingLevelUps += 1;
       this.run.score += 35;
+      leveledUp = true;
       needed = computeRogueliteXpForNextLevel(this.run.level);
       this.ctx.sound.play('upgrade', { pitchScale: 1.1 });
       this.ctx.renderer.effects.spawnFloatingText({
@@ -1505,6 +1568,9 @@ export class RogueliteSessionController {
         isCrit: true,
         durationSec: 1.1,
       });
+    }
+    if (leveledUp) {
+      triggerGamepadRumble(70, 0.25, 0.55, this.ctx.saveData.settings.hapticsEnabled);
     }
   }
 
@@ -1687,7 +1753,9 @@ export class RogueliteSessionController {
           if (wave.isBossWave && isFirstBossKill && !this.bossVictorySettleActive) {
             this.beginBossVictorySequence(meta.x, meta.y);
           }
-        } else if (!meta?.isElite && meta?.enemyId) {
+        } else if (meta?.isElite) {
+          this.triggerThrottledImpactHaptic();
+        } else if (meta?.enemyId) {
           const spawnAt = this.normalEnemySpawnTimeSec.get(meta.enemyId);
           if (spawnAt !== undefined) {
             this.normalEnemySpawnTimeSec.delete(meta.enemyId);
@@ -1742,6 +1810,17 @@ export class RogueliteSessionController {
       onSignatureTriggered: () => {},
       onPlaySfx: (kind, worldX, options) => {
         this.ctx.sound.play(kind, { ...options, pan: this.ctx.computeStereoPan(worldX) });
+        const hapticsEnabled = this.ctx.saveData.settings.hapticsEnabled;
+        if (!hapticsEnabled) return;
+        if (kind === 'hurt') {
+          triggerHaptic(PLAYER_HURT_HAPTIC_PATTERN, hapticsEnabled);
+        } else if (kind === 'shield_block') {
+          this.triggerThrottledShieldBlockHaptic();
+        } else if (kind === 'hammer' && (options?.volumeScale ?? 1) >= 0.45) {
+          if (this.tryConsumeRoutineHaptic('hammer', 220)) {
+            triggerHaptic(20, hapticsEnabled);
+          }
+        }
       },
       onHitStop: (sec) => {
         this.ctx.triggerHitStop(sec);
@@ -1899,11 +1978,11 @@ export class RogueliteSessionController {
     this.bossChestTrailTimerSec = 0;
     this.bossChestBounced = false;
 
-    // 1) Cinematic slow-mo, zoom pulse, camera shake, and haptics
+    // 1) Cinematic slow-mo, zoom pulse, camera shake, and heavy Boss victory rumble
     this.ctx.triggerSlowMo(ROGUELITE_BOSS_VICTORY_SLOWMO_SEC);
     this.ctx.renderer.camera.triggerZoomPulse(1.08, 0.68);
     this.ctx.renderer.camera.triggerShake(9, 0.32);
-    triggerHaptic([28, 24, 52], this.ctx.saveData.settings.hapticsEnabled);
+    triggerGamepadRumble(220, 0.85, 0.95, this.ctx.saveData.settings.hapticsEnabled);
 
     // 2) Stop Boss BGM and fire Boss defeat sweep + victory fanfare once
     this.ctx.sound.setSceneMusic('none');
@@ -2054,6 +2133,7 @@ export class RogueliteSessionController {
       volumeScale: 0.95,
       pan: this.ctx.computeStereoPan(player.x),
     });
+    triggerHaptic([16, 20, 28], this.ctx.saveData.settings.hapticsEnabled);
     this.ctx.renderer.effects.spawnBurst({
       x: player.x,
       y: player.y,
@@ -2610,6 +2690,7 @@ export class RogueliteSessionController {
     this.levelUpRerollCount += 1;
     this.pendingLevelUpChoices = this.rollLevelUpChoices();
     this.ctx.sound.play('ui_click');
+    triggerGamepadRumble(30, 0.12, 0.28, this.ctx.saveData.settings.hapticsEnabled);
     this.bumpColdRevision();
     this.ctx.flushSnapshotNow();
     return true;
@@ -2642,6 +2723,7 @@ export class RogueliteSessionController {
     this.pendingWeaponModChoices = [];
     this.recomputeStats(true);
     this.ctx.sound.play('upgrade', { pitchScale: 1.18 });
+    triggerHaptic([20, 20, 36], this.ctx.saveData.settings.hapticsEnabled);
     this.advancePostWavePhase();
     this.bumpColdRevision();
     this.ctx.flushSnapshotNow();
@@ -2679,6 +2761,11 @@ export class RogueliteSessionController {
     this.recomputeStats(true);
     this.persistCheckpoint();
     this.ctx.sound.play(res.mergeCount > 0 ? 'upgrade' : 'pickup');
+    if (res.mergeCount > 0) {
+      triggerHaptic([16, 18, 28], this.ctx.saveData.settings.hapticsEnabled);
+    } else {
+      triggerGamepadRumble(30, 0.12, 0.28, this.ctx.saveData.settings.hapticsEnabled);
+    }
     this.bumpColdRevision();
     this.ctx.flushSnapshotNow();
     return true;
@@ -2701,6 +2788,7 @@ export class RogueliteSessionController {
     });
     this.persistCheckpoint();
     this.ctx.sound.play('ui_click');
+    triggerGamepadRumble(30, 0.12, 0.28, this.ctx.saveData.settings.hapticsEnabled);
     this.bumpColdRevision();
     this.ctx.flushSnapshotNow();
     return true;
@@ -2713,6 +2801,7 @@ export class RogueliteSessionController {
     this.run.shopOffers = toggleShopSlotLock(this.run.shopOffers, slotIndex);
     this.persistCheckpoint();
     this.ctx.sound.play('ui_click');
+    triggerGamepadRumble(30, 0.12, 0.28, this.ctx.saveData.settings.hapticsEnabled);
     this.bumpColdRevision();
     this.ctx.flushSnapshotNow();
     return true;
@@ -2726,6 +2815,7 @@ export class RogueliteSessionController {
     this.recomputeStats(true);
     this.persistCheckpoint();
     this.ctx.sound.play('upgrade', { pitchScale: 1.15 });
+    triggerHaptic([16, 18, 28], this.ctx.saveData.settings.hapticsEnabled);
     this.bumpColdRevision();
     this.ctx.flushSnapshotNow();
     return true;

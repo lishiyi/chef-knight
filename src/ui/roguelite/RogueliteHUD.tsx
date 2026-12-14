@@ -104,6 +104,8 @@ const selectTopCenterCold = (cold: ColdGameSnapshot) => ({
 const selectTopRightCold = (cold: ColdGameSnapshot) => ({
   locale: cold.locale,
   autoAttack: cold.autoAttack,
+  lastInputKind: cold.lastInputKind,
+  gamepadLayout: cold.gamepadLayout,
 });
 
 const selectBottomLoadoutCold = (cold: ColdGameSnapshot) => ({
@@ -568,7 +570,10 @@ const RogueliteTopRightActions = memo(function RogueliteTopRightActions({
   readonly onSetAutoAttack: (enabled: boolean) => void;
   readonly onExitRoguelite: () => void;
 }) {
-  const { locale, autoAttack } = useEngineColdShallowSlice(engine, selectTopRightCold);
+  const { locale, autoAttack, lastInputKind, gamepadLayout } = useEngineColdShallowSlice(
+    engine,
+    selectTopRightCold,
+  );
 
   return (
     <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
@@ -592,6 +597,14 @@ const RogueliteTopRightActions = memo(function RogueliteTopRightActions({
                 state: t(locale, autoAttack ? 'dungeon_on' : 'dungeon_off'),
               })}
         </span>
+        {lastInputKind === 'gamepad' && (
+          <kbd
+            data-testid="roguelite-hud-auto-attack-gp-glyph"
+            className="rounded bg-[#3b1f0d]/85 px-1 text-[9px] font-black text-amber-200"
+          >
+            {getGamepadGlyphs(gamepadLayout).tertiary}
+          </kbd>
+        )}
       </button>
 
       <button
