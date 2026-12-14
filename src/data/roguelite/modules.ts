@@ -1,7 +1,8 @@
 /**
- * 8 Off-hand Auto Modules for Roguelite mode ("Hearth Trial"):
- * - 5 signature-skill auto modules (chain lightning stove, bouncing rolling pin,
- *   schnitzel smash hammer, orbiting spatulas, frost shaved-ice dispenser)
+ * 9 Off-hand Auto Modules for Roguelite mode ("Hearth Trial"):
+ * - 6 signature-skill auto modules (chain lightning stove, bouncing rolling pin,
+ *   schnitzel smash hammer, orbiting spatulas, frost shaved-ice dispenser,
+ *   skewer auto-crossbow)
  * - 3 goblin sous-chef summon modules (chili turret goblin, soup patrol goblin,
  *   pepper mortar goblin)
  *
@@ -255,6 +256,54 @@ export const ROGUELITE_AUTO_MODULES: readonly RogueliteAutoModuleDef[] = [
         projectileOrUnitCount: 7,
         rangePx: 360,
         statDelta: { skillCooldownPct: 0.1, moveSpeedPct: 0.08 },
+      },
+    },
+  },
+  {
+    id: 'mod_skewer_crossbow',
+    nameKey: 'rl_mod_skewer_crossbow_name',
+    descKey: 'rl_mod_skewer_crossbow_desc',
+    kind: 'signature_auto',
+    icon: '🏹',
+    tiers: {
+      1: {
+        tier: 1,
+        rarity: 'common',
+        basePrice: 26,
+        damageMult: 0.15,
+        cooldownSec: 1.35,
+        projectileOrUnitCount: 1,
+        rangePx: 420,
+      },
+      2: {
+        tier: 2,
+        rarity: 'uncommon',
+        basePrice: 60,
+        damageMult: 0.2,
+        cooldownSec: 1.15,
+        projectileOrUnitCount: 2,
+        rangePx: 465,
+        statDelta: { attackRangePct: 0.04 },
+      },
+      3: {
+        tier: 3,
+        rarity: 'rare',
+        basePrice: 136,
+        damageMult: 0.26,
+        cooldownSec: 0.95,
+        projectileOrUnitCount: 2,
+        rangePx: 510,
+        statDelta: { attackRangePct: 0.08, critChancePct: 0.03 },
+      },
+      4: {
+        tier: 4,
+        rarity: 'epic',
+        basePrice: 292,
+        damageMult: 0.34,
+        cooldownSec: 0.78,
+        projectileOrUnitCount: 3,
+        rangePx: 560,
+        statDelta: { attackRangePct: 0.14, critChancePct: 0.06 },
       },
     },
   },

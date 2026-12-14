@@ -9,9 +9,14 @@ import {
   type WeaponId,
 } from '@/data';
 import {
+  DEFAULT_ROGUELITE_COMBAT_STYLE,
   getRogueliteAutoModuleDef,
-  getWeaponModsForWeapon,
+  getRogueliteRangedWeaponProfile,
+  getRogueliteWeaponModsForRun,
+  ROGUELITE_RANGED_BASE_RANGE_PX,
+  ROGUELITE_RANGED_DAMAGE_MULT,
   ROGUELITE_TOTAL_WAVES,
+  type RogueliteCombatStyle,
   type RogueliteMetaState,
   type RogueliteRunHistoryEntry,
 } from '@/data/roguelite';
@@ -40,7 +45,7 @@ export interface RogueliteStartModalProps {
   readonly open: boolean;
   readonly snapshot: ReadonlyGameSnapshot;
   readonly compact?: boolean;
-  readonly onStartRun: (weaponId: WeaponId) => void;
+  readonly onStartRun: (weaponId: WeaponId, combatStyle: RogueliteCombatStyle) => void;
   readonly onResumeRun?: () => void;
   readonly onClose: () => void;
 }
@@ -63,6 +68,9 @@ export function RogueliteStartModal({
 }: RogueliteStartModalProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [selectedWeaponId, setSelectedWeaponId] = useState<WeaponId>(DEFAULT_WEAPON_ID);
+  const [combatStyle, setCombatStyle] = useState<RogueliteCombatStyle>(
+    DEFAULT_ROGUELITE_COMBAT_STYLE,
+  );
   const [activeTab, setActiveTab] = useState<StartModalTab>('weapons');
   const [selectedHistoryRunId, setSelectedHistoryRunId] = useState<string | null>(null);
 
@@ -109,7 +117,7 @@ export function RogueliteStartModal({
     onCancel: handleBackOrClose,
     onPrevTab: () => handleSwitchTab('weapons'),
     onNextTab: () => handleSwitchTab('history'),
-    onStart: activeTab === 'weapons' ? () => onStartRun(selectedWeaponId) : undefined,
+    onStart: activeTab === 'weapons' ? () => onStartRun(selectedWeaponId, combatStyle) : undefined,
   });
 
   const selectedHistorySummary = useMemo<RogueliteRunSummaryData | null>(() => {
@@ -254,11 +262,79 @@ export function RogueliteStartModal({
             data-gp-scroll="true"
             className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2.5 sm:p-4 [@media(max-height:480px)]:p-2"
           >
+            {/* Combat Style Selector: Melee Cleave vs Ranged Volley */}
+            <div className="mb-2.5 grid grid-cols-2 gap-2 sm:mb-3 sm:gap-2.5 [@media(max-height:480px)]:mb-1.5 [@media(max-height:480px)]:gap-1.5">
+              <button
+                type="button"
+                data-testid="roguelite-style-melee"
+                aria-pressed={combatStyle === 'melee'}
+                onClick={() => setCombatStyle('melee')}
+                className={`flex items-center gap-2 rounded-xl border-2 px-3 py-2 text-left transition [@media(max-height:480px)]:px-2.5 [@media(max-height:480px)]:py-1 ${
+                  combatStyle === 'melee'
+                    ? 'border-[#d97706] bg-gradient-to-r from-[#fffbeb] to-[#fef3c7] ring-2 ring-amber-400/85 shadow-sm'
+                    : 'border-[#b0895c] bg-[#fff9ec]/85 hover:border-[#d97706]/75'
+                }`}
+              >
+                <div
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border [@media(max-height:480px)]:h-6 [@media(max-height:480px)]:w-6 ${
+                    combatStyle === 'melee'
+                      ? 'border-amber-500 bg-amber-100'
+                      : 'border-[#c5a47e] bg-[#f7ebd1]'
+                  }`}
+                >
+                  <CrossedBladesIcon className="h-4.5 w-4.5 [@media(max-height:480px)]:h-3.5 [@media(max-height:480px)]:w-3.5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-black text-[#3b200c] sm:text-sm">
+                    {t(locale, 'rl_start_style_melee_title')}
+                  </div>
+                  <div className="truncate text-[10px] font-bold text-[#7c5130] sm:text-[11px]">
+                    {t(locale, 'rl_start_style_melee_desc')}
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                data-testid="roguelite-style-ranged"
+                aria-pressed={combatStyle === 'ranged'}
+                onClick={() => setCombatStyle('ranged')}
+                className={`flex items-center gap-2 rounded-xl border-2 px-3 py-2 text-left transition [@media(max-height:480px)]:px-2.5 [@media(max-height:480px)]:py-1 ${
+                  combatStyle === 'ranged'
+                    ? 'border-sky-600 bg-gradient-to-r from-[#f0f9ff] to-[#e0f2fe] ring-2 ring-sky-400/90 shadow-sm'
+                    : 'border-[#b0895c] bg-[#fff9ec]/85 hover:border-sky-500/75'
+                }`}
+              >
+                <div
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border [@media(max-height:480px)]:h-6 [@media(max-height:480px)]:w-6 ${
+                    combatStyle === 'ranged'
+                      ? 'border-sky-500 bg-sky-100'
+                      : 'border-[#c5a47e] bg-[#f7ebd1]'
+                  }`}
+                >
+                  <SynergyStarIcon className="h-4.5 w-4.5 hue-rotate-[165deg] brightness-110 [@media(max-height:480px)]:h-3.5 [@media(max-height:480px)]:w-3.5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-black text-[#0c4a6e] sm:text-sm">
+                    {t(locale, 'rl_start_style_ranged_title')}
+                  </div>
+                  <div className="truncate text-[10px] font-bold text-sky-900/80 sm:text-[11px]">
+                    {t(locale, 'rl_start_style_ranged_desc')}
+                  </div>
+                </div>
+              </button>
+            </div>
+
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3 [@media(max-height:480px)]:grid-cols-3 [@media(max-height:480px)]:gap-1.5">
               {WEAPONS.map((w) => {
                 const isSelected = selectedWeaponId === w.id;
-                const mods = getWeaponModsForWeapon(w.id);
+                const mods = getRogueliteWeaponModsForRun(w.id, combatStyle);
                 const hasMods = mods.length > 0;
+                const rangedProfile = getRogueliteRangedWeaponProfile(w.id);
+                const isRanged = combatStyle === 'ranged';
+                const rangedEffectiveRange = Math.round(
+                  ROGUELITE_RANGED_BASE_RANGE_PX * rangedProfile.rangeMult,
+                );
                 const name = pickLocaleText(locale, w.nameZh, w.name);
 
                 return (
@@ -270,7 +346,9 @@ export function RogueliteStartModal({
                     onClick={() => setSelectedWeaponId(w.id)}
                     className={`group relative flex flex-col justify-between rounded-2xl border-2 p-2.5 text-left transition sm:p-3 [@media(max-height:480px)]:p-2 ${
                       isSelected
-                        ? 'border-[#d97706] bg-gradient-to-b from-[#fffbeb] to-[#fef3c7] ring-2 ring-amber-400/90 shadow-[0_6px_20px_rgba(217,119,6,0.28)]'
+                        ? isRanged
+                          ? 'border-sky-600 bg-gradient-to-b from-[#f0f9ff] to-[#e0f2fe] ring-2 ring-sky-400/90 shadow-[0_6px_20px_rgba(2,132,199,0.24)]'
+                          : 'border-[#d97706] bg-gradient-to-b from-[#fffbeb] to-[#fef3c7] ring-2 ring-amber-400/90 shadow-[0_6px_20px_rgba(217,119,6,0.28)]'
                         : 'border-[#b0895c] bg-[#fff9ec] hover:border-[#d97706]/80 hover:bg-[#fffdf6]'
                     }`}
                   >
@@ -280,7 +358,9 @@ export function RogueliteStartModal({
                           <div
                             className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 p-1.5 [@media(max-height:480px)]:h-9 [@media(max-height:480px)]:w-9 ${
                               isSelected
-                                ? 'border-amber-500 bg-amber-100'
+                                ? isRanged
+                                  ? 'border-sky-500 bg-sky-100'
+                                  : 'border-amber-500 bg-amber-100'
                                 : 'border-[#c5a47e] bg-[#f7ebd1]'
                             }`}
                           >
@@ -307,29 +387,52 @@ export function RogueliteStartModal({
                       {hasMods && (
                         <div
                           data-testid={`roguelite-weapon-mods-badge-${w.id}`}
-                          className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-orange-500/80 bg-gradient-to-r from-orange-500 to-amber-500 px-2 py-0.5 text-[10px] font-black text-white shadow-xs"
+                          className={`mt-1.5 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-black text-white shadow-xs ${
+                            isRanged
+                              ? 'border-sky-600/80 bg-gradient-to-r from-sky-600 to-cyan-500'
+                              : 'border-orange-500/80 bg-gradient-to-r from-orange-500 to-amber-500'
+                          }`}
                         >
                           <SynergyStarIcon className="h-3 w-3 shrink-0" />
-                          <span>{t(locale, 'rl_start_spatula_mods_badge')}</span>
+                          <span>
+                            {t(
+                              locale,
+                              isRanged
+                                ? 'rl_start_ranged_mods_badge'
+                                : 'rl_start_spatula_mods_badge',
+                            )}
+                          </span>
                         </div>
                       )}
 
-                      <p className="mt-1.5 line-clamp-2 text-[11px] leading-snug font-bold text-[#5c361a] [@media(max-height:480px)]:text-[10px]">
-                        {w.passiveDescZh}
+                      <p
+                        className={`mt-1.5 line-clamp-2 text-[11px] leading-snug font-bold [@media(max-height:480px)]:text-[10px] ${
+                          isRanged ? 'text-sky-950' : 'text-[#5c361a]'
+                        }`}
+                      >
+                        {isRanged ? t(locale, rangedProfile.descKey) : w.passiveDescZh}
                       </p>
                     </div>
 
                     {/* Compact Weapon Feel Stats */}
                     <div className="mt-2 flex items-center justify-between gap-1 rounded-xl border border-[#d6b98c] bg-[#f8eed6]/80 px-2 py-1 font-mono text-[10px] font-black text-[#4a2b13]">
                       <span>
-                        {t(locale, 'rl_start_stat_damage')} ×{w.damageMult.toFixed(2)}
+                        {t(locale, 'rl_start_stat_damage')} ×
+                        {(isRanged
+                          ? w.damageMult * rangedProfile.damageMult * ROGUELITE_RANGED_DAMAGE_MULT
+                          : w.damageMult
+                        ).toFixed(2)}
                       </span>
                       <span>
                         {t(locale, 'rl_start_stat_speed')} ×{w.attackSpeedMult.toFixed(2)}
                       </span>
                       <span>
                         {t(locale, 'rl_start_stat_range')}{' '}
-                        {w.rangeDeltaPx >= 0 ? `+${w.rangeDeltaPx}` : w.rangeDeltaPx}
+                        {isRanged
+                          ? `${rangedEffectiveRange}px`
+                          : w.rangeDeltaPx >= 0
+                            ? `+${w.rangeDeltaPx}`
+                            : w.rangeDeltaPx}
                       </span>
                     </div>
                   </button>
@@ -528,7 +631,7 @@ export function RogueliteStartModal({
             <button
               type="button"
               data-testid="roguelite-start-confirm-btn"
-              onClick={() => onStartRun(selectedWeaponId)}
+              onClick={() => onStartRun(selectedWeaponId, combatStyle)}
               className="ck-gold-btn inline-flex items-center gap-1.5 rounded-xl px-5 py-2 text-xs font-black sm:text-sm [@media(max-height:480px)]:py-1.5"
             >
               <CrossedBladesIcon className="h-4 w-4 shrink-0" />

@@ -626,6 +626,8 @@ export type TranslationKey =
   | 'rl_mod_orbiting_spatulas_desc'
   | 'rl_mod_frost_shaved_ice_name'
   | 'rl_mod_frost_shaved_ice_desc'
+  | 'rl_mod_skewer_crossbow_name'
+  | 'rl_mod_skewer_crossbow_desc'
   | 'rl_mod_chili_turret_goblin_name'
   | 'rl_mod_chili_turret_goblin_desc'
   | 'rl_mod_soup_patrol_goblin_name'
@@ -646,6 +648,10 @@ export type TranslationKey =
   | 'rl_item_double_edge_cleaver_desc'
   | 'rl_item_fermented_soy_glaze_name'
   | 'rl_item_fermented_soy_glaze_desc'
+  | 'rl_item_bamboo_blowpipe_name'
+  | 'rl_item_bamboo_blowpipe_desc'
+  | 'rl_item_telescopic_monocle_name'
+  | 'rl_item_telescopic_monocle_desc'
   | 'rl_item_thick_chef_apron_name'
   | 'rl_item_thick_chef_apron_desc'
   | 'rl_item_simmering_bone_broth_name'
@@ -660,6 +666,8 @@ export type TranslationKey =
   | 'rl_item_ginger_tea_thermos_desc'
   | 'rl_item_bamboo_steamer_shield_name'
   | 'rl_item_bamboo_steamer_shield_desc'
+  | 'rl_item_heavy_cleaver_grip_name'
+  | 'rl_item_heavy_cleaver_grip_desc'
   | 'rl_item_golden_tip_jar_name'
   | 'rl_item_golden_tip_jar_desc'
   | 'rl_item_wholesale_voucher_name'
@@ -694,6 +702,12 @@ export type TranslationKey =
   | 'rl_wmod_spatula_flame_stirfry_desc'
   | 'rl_wmod_spatula_ricochet_pancake_name'
   | 'rl_wmod_spatula_ricochet_pancake_desc'
+  | 'rl_wmod_ranged_multishot_name'
+  | 'rl_wmod_ranged_multishot_desc'
+  | 'rl_wmod_ranged_pierce_burn_name'
+  | 'rl_wmod_ranged_pierce_burn_desc'
+  | 'rl_wmod_ranged_ricochet_name'
+  | 'rl_wmod_ranged_ricochet_desc'
   // Roguelite v1-C UI keys
   | 'rl_entry_btn'
   | 'rl_entry_resume_btn'
@@ -707,6 +721,17 @@ export type TranslationKey =
   | 'rl_start_subtitle'
   | 'rl_start_weapon_locked_badge'
   | 'rl_start_spatula_mods_badge'
+  | 'rl_start_ranged_mods_badge'
+  | 'rl_start_style_melee_title'
+  | 'rl_start_style_melee_desc'
+  | 'rl_start_style_ranged_title'
+  | 'rl_start_style_ranged_desc'
+  | 'rl_ranged_trait_iron_spatula'
+  | 'rl_ranged_trait_butcher_cleaver'
+  | 'rl_ranged_trait_twin_whisks'
+  | 'rl_ranged_trait_skewer_lance'
+  | 'rl_ranged_trait_cast_iron_wok'
+  | 'rl_ranged_trait_starlight_ladle'
   | 'rl_start_best_wave'
   | 'rl_start_best_score'
   | 'rl_start_total_clears'
@@ -1502,6 +1527,9 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_mod_pepper_mortar_goblin_name: '花椒迫击炮哥布林',
     rl_mod_pepper_mortar_goblin_desc:
       '每波在地图随机安全位置部署迫击炮哥布林，无视障碍抛射高空麻椒爆弹轰击密集敌群；4 阶落地溅射 3 枚微型麻椒二次爆裂。',
+    rl_mod_skewer_crossbow_name: '炙烤铁签连弩',
+    rl_mod_skewer_crossbow_desc:
+      '超远射程高频连射冰青穿刺铁签（可穿透 1 名敌人），低单发伤持续点杀；4 阶暴击或穿透第 2 个目标时触发青光穿刺爆裂。',
     rl_item_cast_iron_skillet_name: '铸铁猛火煎锅',
     rl_item_cast_iron_skillet_desc: '大幅提升攻击伤害，但沉重锅身会略微降低移速。',
     rl_item_pepper_grinder_name: '黑椒疾风磨',
@@ -1516,6 +1544,10 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_item_double_edge_cleaver_desc: '大幅提升基础伤害与挥砍攻速，但薄刃会降低护甲。',
     rl_item_fermented_soy_glaze_name: '秘制老抽酱釉',
     rl_item_fermented_soy_glaze_desc: '浓稠酱釉强化伤害、射程与暴击率，但略微拖慢移动速度。',
+    rl_item_bamboo_blowpipe_name: '竹筒调味吹箭',
+    rl_item_bamboo_blowpipe_desc: '轻巧吹筒大幅拉长射程并加快攻速，代价是少量生命上限。',
+    rl_item_telescopic_monocle_name: '主厨准星单片镜',
+    rl_item_telescopic_monocle_desc: '精校瞄准镜片显著提升射程与暴击率，略微降低单发基础伤害。',
     rl_item_thick_chef_apron_name: '加厚铁布围裙',
     rl_item_thick_chef_apron_desc: '提供可观生命上限与护甲减伤，但略微拖慢移速。',
     rl_item_simmering_bone_broth_name: '慢炖大骨浓汤',
@@ -1530,6 +1562,8 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_item_ginger_tea_thermos_desc: '提供稳健的每秒回血与生命上限，略微降低攻击伤害。',
     rl_item_bamboo_steamer_shield_name: '九层竹蒸笼盾',
     rl_item_bamboo_steamer_shield_desc: '大幅提升生命上限、护甲与闪避率，但略微降低攻速。',
+    rl_item_heavy_cleaver_grip_name: '重铸护手握柄',
+    rl_item_heavy_cleaver_grip_desc: '厚实锻铁护手提供高额基础伤害与护甲，代价是缩减攻击射程。',
     rl_item_golden_tip_jar_name: '鎏金小费罐',
     rl_item_golden_tip_jar_desc: '提升幸运与拾取半径，波次结算时按当前金币发放额外利息。',
     rl_item_wholesale_voucher_name: '批发市场抵扣券',
@@ -1568,6 +1602,15 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_wmod_spatula_ricochet_pancake_name: '弹射煎饼',
     rl_wmod_spatula_ricochet_pancake_desc:
       '每第 3 次挥砍甩出高速弹射的焦香煎饼，并提升暴击率与射程。',
+    rl_wmod_ranged_multishot_name: '散射齐飞',
+    rl_wmod_ranged_multishot_desc:
+      '每次远程普攻额外追加 2 枚小角度斜向冰青副弹（55% 伤害），并提升攻速。',
+    rl_wmod_ranged_pierce_burn_name: '贯日炙烤',
+    rl_wmod_ranged_pierce_burn_desc:
+      '远程主弹额外穿透 +2 名敌人并附带持续灼烧，同时提升伤害与射程。',
+    rl_wmod_ranged_ricochet_name: '回旋弹射',
+    rl_wmod_ranged_ricochet_desc:
+      '远程主弹撞墙或命终时反弹 1 次并重置穿透命中表，同时提升暴击率与暴击伤害。',
     rl_entry_btn: '灶火试炼（肉鸽模式）',
     rl_entry_resume_btn: '继续试炼',
     rl_entry_new_btn: '开始新试炼',
@@ -1580,6 +1623,17 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_start_subtitle: '选择 1 把主厨具作为本局锁定武器，挑战 8 关共 24 波灶火试炼。',
     rl_start_weapon_locked_badge: '本局锁定',
     rl_start_spatula_mods_badge: '含 3 项专属武器改造',
+    rl_start_ranged_mods_badge: '含 3 项远程流武器改造',
+    rl_start_style_melee_title: '近战挥砍',
+    rl_start_style_melee_desc: '高伤害近身顺劈 · 强击退',
+    rl_start_style_ranged_title: '远程投射',
+    rl_start_style_ranged_desc: '远射程能量弹幕 · 低单发伤 · 走位风筝',
+    rl_ranged_trait_iron_spatula: '远程弹道：稳健直线高速冰青气刃，单发穿透 1 名敌人。',
+    rl_ranged_trait_butcher_cleaver: '远程弹道：宽幅冰青月牙刃（+15% 远程伤），可穿透 2 名敌人。',
+    rl_ranged_trait_twin_whisks: '远程弹道：极速并射 2 发并行星蓝能量弹（每发 0.55×）。',
+    rl_ranged_trait_skewer_lance: '远程弹道：超远射程（+25%）极高速穿刺冰签，穿透 3 名敌人。',
+    rl_ranged_trait_cast_iron_wok: '远程弹道：中远程（0.82×）宽幅弧形震荡气波，击退清群。',
+    rl_ranged_trait_starlight_ladle: '远程弹道：温和追踪星辉能量弹，稳定风筝高机动头领。',
     rl_start_best_wave: '最高波次',
     rl_start_best_score: '最高分',
     rl_start_total_clears: '通关次数',
@@ -2412,6 +2466,9 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_mod_pepper_mortar_goblin_name: 'Pepper Mortar Goblin',
     rl_mod_pepper_mortar_goblin_desc:
       'Deploys a stationary mortar goblin each wave that lobs high-arc pepper bombs over obstacles onto enemy clusters; Tier 4 scatters 3 secondary micro bomblets.',
+    rl_mod_skewer_crossbow_name: 'Skewer Auto-Crossbow',
+    rl_mod_skewer_crossbow_desc:
+      'Ultra-long-range rapid-fire ice-cyan piercing bolts (pierces 1 enemy) for steady sniping; Tier 4 triggers a cyan piercing burst on crit or 2nd target hit.',
     rl_item_cast_iron_skillet_name: 'Cast-Iron Searing Skillet',
     rl_item_cast_iron_skillet_desc:
       'Greatly boosts attack damage, but the heavy iron slightly reduces movement speed.',
@@ -2433,6 +2490,12 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_item_fermented_soy_glaze_name: 'Aged Soy Glaze',
     rl_item_fermented_soy_glaze_desc:
       'Rich glaze strengthens damage, attack range, and crit chance while slightly slowing movement.',
+    rl_item_bamboo_blowpipe_name: 'Bamboo Spice Blowpipe',
+    rl_item_bamboo_blowpipe_desc:
+      'Lightweight spice blowpipe greatly extends attack range and attack speed at a slight max HP cost.',
+    rl_item_telescopic_monocle_name: 'Precision Monocle',
+    rl_item_telescopic_monocle_desc:
+      'Calibrated chef monocle sharpens attack range and crit chance while slightly trimming flat base damage.',
     rl_item_thick_chef_apron_name: 'Reinforced Iron Apron',
     rl_item_thick_chef_apron_desc:
       'Grants hefty max HP and armor reduction, with a minor movement speed penalty.',
@@ -2454,6 +2517,9 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_item_bamboo_steamer_shield_name: 'Bamboo Steamer Shield',
     rl_item_bamboo_steamer_shield_desc:
       'Heavily reinforces max HP, armor, and dodge chance while slightly slowing attack speed.',
+    rl_item_heavy_cleaver_grip_name: 'Heavy Cleaver Grip',
+    rl_item_heavy_cleaver_grip_desc:
+      'Reinforced iron hilt grants hefty flat damage and armor at the cost of shorter attack range.',
     rl_item_golden_tip_jar_name: 'Golden Tip Jar',
     rl_item_golden_tip_jar_desc:
       'Boosts luck and pickup radius, paying bonus interest gold after clearing a wave.',
@@ -2505,6 +2571,15 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_wmod_spatula_ricochet_pancake_name: 'Ricochet Pancake',
     rl_wmod_spatula_ricochet_pancake_desc:
       'Every 3rd slash launches a bouncing crispy pancake projectile and boosts crit chance and range.',
+    rl_wmod_ranged_multishot_name: 'Twin Volley',
+    rl_wmod_ranged_multishot_desc:
+      'Every ranged primary shot fires 2 extra angled side bolts (55% damage) and boosts attack speed.',
+    rl_wmod_ranged_pierce_burn_name: 'Piercing Sear',
+    rl_wmod_ranged_pierce_burn_desc:
+      'Ranged primary shots pierce +2 extra enemies and inflict scorching burn while boosting damage and range.',
+    rl_wmod_ranged_ricochet_name: 'Ricochet Blade',
+    rl_wmod_ranged_ricochet_desc:
+      'Ranged primary shots bounce once on wall hit or final pierce, resetting hit targets while boosting crit chance and crit damage.',
     rl_entry_btn: 'Hearth Trial (Roguelite)',
     rl_entry_resume_btn: 'Resume Trial',
     rl_entry_new_btn: 'New Trial',
@@ -2520,6 +2595,18 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
       'Pick 1 main kitchen weapon locked for this run and conquer all 8 stages (24 waves).',
     rl_start_weapon_locked_badge: 'Locked for Run',
     rl_start_spatula_mods_badge: 'Includes 3 Exclusive Weapon Mods',
+    rl_start_ranged_mods_badge: 'Includes 3 Ranged Weapon Mods',
+    rl_start_style_melee_title: 'Melee Cleave',
+    rl_start_style_melee_desc: 'High burst cleave · Strong knockback',
+    rl_start_style_ranged_title: 'Ranged Volley',
+    rl_start_style_ranged_desc: 'Long-range energy shots · Lower per-hit dmg · Kiting',
+    rl_ranged_trait_iron_spatula: 'Ranged: Steady high-speed ice-cyan air blade piercing 1 enemy.',
+    rl_ranged_trait_butcher_cleaver:
+      'Ranged: Wide ice-cyan crescent (+15% ranged dmg) piercing 2 enemies.',
+    rl_ranged_trait_twin_whisks: 'Ranged: Rapid parallel twin star-blue bolts (0.55× each).',
+    rl_ranged_trait_skewer_lance: 'Ranged: Ultra-long (+25% range) needle bolt piercing 3 enemies.',
+    rl_ranged_trait_cast_iron_wok: 'Ranged: Mid-long (0.82× range) wide shockwave with knockback.',
+    rl_ranged_trait_starlight_ladle: 'Ranged: Gentle homing starlight orb ideal for kiting Bosses.',
     rl_start_best_wave: 'Best Wave',
     rl_start_best_score: 'Best Score',
     rl_start_total_clears: 'Clears',

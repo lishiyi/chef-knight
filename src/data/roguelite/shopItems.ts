@@ -1,6 +1,6 @@
 /**
- * 28 run-only shop items for Roguelite mode ("Hearth Trial").
- * Covers 4 categories: offense (7), survival (7), economy (7), counter (7).
+ * 31 run-only shop items for Roguelite mode ("Hearth Trial").
+ * Covers 4 categories: offense (9), survival (8), economy (7), counter (7).
  * Features Brotato-style positive/negative stat tradeoffs and specialEffectId hooks.
  * Zero React dependencies.
  */
@@ -116,8 +116,38 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
       moveSpeedPct: -0.05,
     },
   },
+  {
+    id: 'rl_item_bamboo_blowpipe',
+    nameKey: 'rl_item_bamboo_blowpipe_name',
+    descKey: 'rl_item_bamboo_blowpipe_desc',
+    category: 'offense',
+    rarity: 'common',
+    icon: '🎋',
+    basePrice: 26,
+    maxStacks: 4,
+    statDelta: {
+      attackRangePct: 0.16,
+      attackSpeedPct: 0.07,
+      maxHp: -6,
+    },
+  },
+  {
+    id: 'rl_item_telescopic_monocle',
+    nameKey: 'rl_item_telescopic_monocle_name',
+    descKey: 'rl_item_telescopic_monocle_desc',
+    category: 'offense',
+    rarity: 'uncommon',
+    icon: '🧐',
+    basePrice: 55,
+    maxStacks: 3,
+    statDelta: {
+      attackRangePct: 0.2,
+      critChancePct: 0.07,
+      flatDamage: -1,
+    },
+  },
 
-  // ===================== SURVIVAL (7) =====================
+  // ===================== SURVIVAL (8) =====================
   {
     id: 'rl_item_thick_chef_apron',
     nameKey: 'rl_item_thick_chef_apron_name',
@@ -222,6 +252,21 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
       armor: 3,
       dodgePct: 0.04,
       attackSpeedPct: -0.06,
+    },
+  },
+  {
+    id: 'rl_item_heavy_cleaver_grip',
+    nameKey: 'rl_item_heavy_cleaver_grip_name',
+    descKey: 'rl_item_heavy_cleaver_grip_desc',
+    category: 'survival',
+    rarity: 'uncommon',
+    icon: '✊',
+    basePrice: 54,
+    maxStacks: 3,
+    statDelta: {
+      flatDamage: 5,
+      armor: 2,
+      attackRangePct: -0.1,
     },
   },
 

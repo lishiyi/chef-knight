@@ -11,6 +11,7 @@ import {
   CHEF_ARCHETYPES_BY_ID,
   type ChefArchetypeId,
   DEFAULT_CHEF_ARCHETYPE_ID,
+  DEFAULT_ROGUELITE_COMBAT_STYLE,
   getRogueliteWaveConfig,
   ROGUELITE_AUTO_MODULES_BY_ID,
   ROGUELITE_MAX_MODULE_SLOTS,
@@ -19,6 +20,7 @@ import {
   ROGUELITE_SHOP_ITEMS_BY_ID,
   ROGUELITE_TOTAL_WAVES,
   type RogueliteAutoModuleId,
+  type RogueliteCombatStyle,
   type RogueliteComputedStats,
   type RogueliteDefeatCause,
   type RogueliteEquippedModule,
@@ -113,6 +115,10 @@ function sanitizeRarity(value: unknown, fallback: RogueliteRarity = 'common'): R
   return typeof value === 'string' && VALID_RARITIES.has(value)
     ? (value as RogueliteRarity)
     : fallback;
+}
+
+function sanitizeCombatStyle(value: unknown): RogueliteCombatStyle {
+  return value === 'ranged' ? 'ranged' : DEFAULT_ROGUELITE_COMBAT_STYLE;
 }
 
 function sanitizeTier(value: unknown, fallback: RogueliteModuleTier = 1): RogueliteModuleTier {
@@ -412,6 +418,7 @@ export function sanitizeRogueliteHistoryEntry(raw: unknown): RogueliteRunHistory
     floorIndex,
     biomeId,
     weaponId,
+    combatStyle: sanitizeCombatStyle(raw.combatStyle),
     level: sanitizePosInt(raw.level, 1),
     score: sanitizeNonNegInt(raw.score, 0),
     totalKills: sanitizeNonNegInt(raw.totalKills, 0),
@@ -541,6 +548,7 @@ export function sanitizeRogueliteRunState(raw: unknown): RogueliteRunState | nul
     updatedAtIso: sanitizeIso(raw.updatedAtIso),
     archetypeId,
     weaponId,
+    combatStyle: sanitizeCombatStyle(raw.combatStyle),
     currentWave: sanitizePosInt(raw.currentWave, 1, ROGUELITE_TOTAL_WAVES),
     phase,
     level: sanitizePosInt(raw.level, 1),

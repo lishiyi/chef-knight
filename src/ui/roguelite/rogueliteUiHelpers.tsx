@@ -357,6 +357,13 @@ export function RogueliteModuleIcon({
       />
     );
   }
+  if (moduleId === 'mod_skewer_crossbow') {
+    return (
+      <FlameBladesIcon
+        className={`${className} hue-rotate-[175deg] brightness-115 drop-shadow-[0_0_3px_rgba(56,189,248,0.6)]`}
+      />
+    );
+  }
   if (moduleId === 'mod_chili_turret_goblin') {
     return <SpiceChiliIcon className={className} />;
   }
@@ -411,6 +418,10 @@ export function RogueliteShopItemIcon({
       return <FlameBladesIcon className={className} />;
     case 'rl_item_fermented_soy_glaze':
       return <RoomCurioIcon className={className} />;
+    case 'rl_item_bamboo_blowpipe':
+      return <RoomPortalIcon className={`${className} hue-rotate-[90deg] brightness-105`} />;
+    case 'rl_item_telescopic_monocle':
+      return <SynergyStarIcon className={`${className} hue-rotate-[165deg] brightness-110`} />;
     // Survival
     case 'rl_item_thick_chef_apron':
       return <HandShieldIcon className={className} />;
@@ -433,6 +444,8 @@ export function RogueliteShopItemIcon({
       return <RoomSanctuaryIcon className={className} />;
     case 'rl_item_bamboo_steamer_shield':
       return <HandShieldIcon className={className} />;
+    case 'rl_item_heavy_cleaver_grip':
+      return <CrossedBladesIcon className={className} />;
     // Economy
     case 'rl_item_golden_tip_jar':
       return <TrophyCupIcon className={className} />;
@@ -580,6 +593,12 @@ export function RogueliteWeaponModIcon({
       return <HearthFlameIcon className={className} />;
     case 'spatula_bouncing_pancake':
       return <SynergyStarIcon className={className} />;
+    case 'ranged_multishot':
+      return <LightningBoltIcon className={`${className} hue-rotate-[155deg] brightness-110`} />;
+    case 'ranged_pierce_burn':
+      return <FlameBladesIcon className={`${className} hue-rotate-[175deg] brightness-115`} />;
+    case 'ranged_ricochet':
+      return <RoomPortalIcon className={`${className} hue-rotate-[-15deg] brightness-110`} />;
   }
 }
 

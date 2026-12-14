@@ -3663,7 +3663,7 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
       recomputeStats: (adjust?: boolean) => void;
     };
     const signatureAutoModules = ROGUELITE_AUTO_MODULES.filter((m) => m.kind === 'signature_auto');
-    expect(signatureAutoModules).toHaveLength(5);
+    expect(signatureAutoModules).toHaveLength(6);
 
     // Check every tier of all 3 goblin_summon modules strictly exceeds unscaled raw summonPowerMult
     for (const moduleId of [
@@ -4995,6 +4995,203 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     // Victory record shifted to index 1
     expect(defeatSnap.history[1]?.cleared).toBe(true);
 
+    engine.destroy();
+  });
+
+  it('v1.4-C: ranged combat style fires low-damage long-range projectiles, supports ranged mods across all 6 weapons, triggers Skewer Crossbow, and stays 100% isolated from mainline', () => {
+    mockMathRandomSeeded(1403);
+    const { engine } = createIsolatedRogueliteEngine();
+
+    // 1) Default 1-arg signature stays melee for 100% backward compatibility
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const meleeSnap = engine.getSnapshot().rogueliteCold;
+    expect(meleeSnap.combatStyle).toBe('melee');
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+    const meleeRange = combat.playerCombat.attackRange;
+    const meleeDamage = combat.playerCombat.damage;
+
+    // 2) Start ranged run with Twin Whisks -> long range, twin parallel shots, no melee slash arcs
+    expect(engine.startRogueliteRun('twin_whisks', undefined, 'ranged')).toBe(true);
+    const rangedSnap = engine.getSnapshot().rogueliteCold;
+    expect(rangedSnap.combatStyle).toBe('ranged');
+    expect(rangedSnap.weaponId).toBe('twin_whisks');
+    const rangedRange = combat.playerCombat.attackRange;
+    expect(rangedRange).toBeGreaterThan(meleeRange * 2.5);
+
+    const ctrl = engine.getRogueliteController();
+    const input = (engine as unknown as { input: import('@/game/core/InputManager').InputManager })
+      .input;
+    engine.updateSettings({ autoAttack: true, autoAim: false });
+    combat.enemies.length = 0;
+    combat.slashEffects.length = 0;
+    ctrl.autoModuleSystem.friendlyProjectiles.length = 0;
+    input.setTouchAimVector(100, 0);
+    combat.playerCombat.cooldownRemainingSec = 0;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+
+    // No melee slash arc spawned; 2 parallel twin_whisks ranged primary projectiles spawned
+    expect(combat.slashEffects).toHaveLength(0);
+    const whiskShots = ctrl.autoModuleSystem.friendlyProjectiles.filter(
+      (p) => p.kind === 'ranged_primary',
+    );
+    expect(whiskShots).toHaveLength(2);
+    // Single-shot damage is strictly lower than melee base damage
+    expect(whiskShots[0]!.damage).toBeLessThan(meleeDamage);
+
+    // 3) Start ranged run with Iron Spatula and verify ranged primary hits count as weaponDamage,
+    //    and ranged weapon mods (multishot, pierce_burn, ricochet) activate cleanly
+    expect(engine.startRogueliteRun('iron_spatula', undefined, 'ranged')).toBe(true);
+    combat.enemies.length = 0;
+    ctrl.autoModuleSystem.friendlyProjectiles.length = 0;
+    const p = engine.getSnapshot().player;
+    // Place two aligned enemies downrange (far outside melee reach, well inside ranged reach)
+    combat.enemies.push(
+      {
+        id: 'ranged_target_1',
+        defId: 'shroom_sprout',
+        x: p.x + 170,
+        y: p.y,
+        vx: 0,
+        vy: 0,
+        radius: 16,
+        hp: 200,
+        maxHp: 200,
+        contactDamage: 0,
+        moveSpeed: 0,
+        hitFlashTimerSec: 0,
+        knockbackVx: 0,
+        knockbackVy: 0,
+        aiTimerSec: 0,
+        chargePhase: 'idle',
+        chargeDirX: 0,
+        chargeDirY: 0,
+        spawnedChildrenCount: 0,
+      },
+      {
+        id: 'ranged_target_2',
+        defId: 'shroom_sprout',
+        x: p.x + 225,
+        y: p.y,
+        vx: 0,
+        vy: 0,
+        radius: 16,
+        hp: 200,
+        maxHp: 200,
+        contactDamage: 0,
+        moveSpeed: 0,
+        hitFlashTimerSec: 0,
+        knockbackVx: 0,
+        knockbackVy: 0,
+        aiTimerSec: 0,
+        chargePhase: 'idle',
+        chargeDirX: 0,
+        chargeDirY: 0,
+        spawnedChildrenCount: 0,
+      },
+    );
+
+    const runInternal = ctrl as unknown as {
+      run: {
+        weaponModIds: string[];
+        equippedModules: RogueliteEquippedModule[];
+      };
+      recomputeStats: (adjust?: boolean) => void;
+    };
+    runInternal.run.weaponModIds.push('wmod_ranged_multishot', 'wmod_ranged_pierce_burn');
+    runInternal.recomputeStats(false);
+
+    input.setTouchAimVector(100, 0);
+    combat.playerCombat.cooldownRemainingSec = 0;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+
+    // Iron spatula (1 main) + Twin Volley (+2 side) = 3 ranged_primary projectiles
+    const modShots = ctrl.autoModuleSystem.friendlyProjectiles.filter(
+      (proj) => proj.kind === 'ranged_primary',
+    );
+    expect(modShots).toHaveLength(3);
+
+    // Advance flight so main bolt pierces both targets and applies burn DoT
+    advanceTime(engine, 0.55);
+    const t1 = combat.enemies.find((e) => e.id === 'ranged_target_1');
+    const t2 = combat.enemies.find((e) => e.id === 'ranged_target_2');
+    expect(t1 && t1.hp < 200).toBe(true);
+    expect(t2 && t2.hp < 200).toBe(true);
+    expect((t1?.burnTimerSec ?? 0) > 0).toBe(true);
+    expect(ctrl.getWaveTelemetry().weaponDamage).toBeGreaterThan(0);
+
+    // 4) Non-spatula ranged run receives the 3 universal ranged mods on wave 2-3 (wave 6)
+    expect(engine.startRogueliteRun('skewer_lance', undefined, 'ranged')).toBe(true);
+    ctrl.setWaveForTest(6);
+    expect(ctrl.debugFinishCurrentWave(true)).toBe(true);
+    while (ctrl.getPhase() === 'level_up') {
+      const lvChoices = engine.getSnapshot().rogueliteCold.pendingLevelUpChoices;
+      expect(engine.selectRogueliteLevelUp(lvChoices[0]!.id)).toBe(true);
+    }
+    expect(ctrl.getPhase()).toBe('weapon_mod_pick');
+    const offeredModIds = engine
+      .getSnapshot()
+      .rogueliteCold.pendingWeaponModChoices.map((m) => m.id);
+    expect(offeredModIds).toContain('wmod_ranged_multishot');
+    expect(offeredModIds).toContain('wmod_ranged_pierce_burn');
+    expect(offeredModIds).toContain('wmod_ranged_ricochet');
+
+    // 5) Equip T4 Skewer Auto-Crossbow and verify skewer_bolt firing & piercing damage
+    expect(engine.startRogueliteRun('iron_spatula', undefined, 'melee')).toBe(true);
+    const xbowRun = ctrl as unknown as {
+      run: { equippedModules: RogueliteEquippedModule[] };
+      recomputeStats: (adjust?: boolean) => void;
+    };
+    xbowRun.run.equippedModules.push({
+      instanceId: 'rl_mod_xbow_t4',
+      moduleId: 'mod_skewer_crossbow',
+      tier: 4,
+      slotIndex: 0,
+    });
+    xbowRun.recomputeStats(false);
+    combat.enemies.length = 0;
+    ctrl.autoModuleSystem.friendlyProjectiles.length = 0;
+    const px = engine.getSnapshot().player;
+    combat.enemies.push({
+      id: 'xbow_dummy',
+      defId: 'shroom_sprout',
+      x: px.x + 120,
+      y: px.y,
+      vx: 0,
+      vy: 0,
+      radius: 18,
+      hp: 300,
+      maxHp: 300,
+      contactDamage: 0,
+      moveSpeed: 0,
+      hitFlashTimerSec: 0,
+      knockbackVx: 0,
+      knockbackVy: 0,
+      aiTimerSec: 0,
+      chargePhase: 'idle',
+      chargeDirX: 0,
+      chargeDirY: 0,
+      spawnedChildrenCount: 0,
+    });
+    engine.updateSettings({ autoAttack: false });
+    advanceTime(engine, 1.1);
+    const xbowDummy = combat.enemies.find((e) => e.id === 'xbow_dummy');
+    expect(!xbowDummy || xbowDummy.hp < 300).toBe(true);
+    expect(ctrl.getWaveTelemetry().moduleDamage).toBeGreaterThan(0);
+
+    // 6) Mainline isolation: exiting roguelite restores null rogueliteCtx & normal mainline melee attack
+    expect(engine.exitRogueliteToKitchen()).toBe(true);
+    expect(combat.getRogueliteContext()).toBeNull();
+    expect(engine.enterBiomeDungeon('fungal_foyer')).toBe(true);
+    expect(combat.getRogueliteContext()).toBeNull();
+    combat.slashEffects.length = 0;
+    combat.playerCombat.cooldownRemainingSec = 0;
+    engine.updateSettings({ autoAttack: true });
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(combat.slashEffects.length).toBeGreaterThan(0);
+
+    input.clearTouchAim();
     engine.destroy();
   });
 });

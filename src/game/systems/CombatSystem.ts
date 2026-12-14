@@ -34,6 +34,11 @@ import {
   type WeaponDef,
   type WeaponId,
 } from '@/data';
+import {
+  ROGUELITE_RANGED_DAMAGE_MULT,
+  ROGUELITE_RANGED_LIFESTEAL_MULT,
+  type RogueliteCombatStyle,
+} from '@/data/roguelite';
 import type { CombatComponent, HealthComponent } from '@/game/components';
 import type {
   ActiveTrapEntity,
@@ -292,6 +297,7 @@ export interface CombatStepResult {
 }
 
 export interface RogueliteCombatContext {
+  readonly combatStyle: RogueliteCombatStyle;
   readonly stageIndex: number;
   readonly damageTakenMult: number;
   readonly dodgePct: number;
@@ -301,6 +307,14 @@ export interface RogueliteCombatContext {
   readonly enemyDamageMult: number;
   readonly activeEffects: ReadonlySet<string>;
   readonly difficultyConfigOverride?: DungeonDifficultyConfig;
+  readonly onRangedPrimaryFired?: (
+    player: Readonly<PlayerSpatialState>,
+    weaponId: WeaponId,
+    baseDamage: number,
+    critChance: number,
+    critMult: number,
+    effectiveRange: number,
+  ) => void;
   readonly onCritHit?: (enemy: EnemyEntity, damage: number) => void;
   readonly onDamageDealt?: (category: DamageSourceCategory, dealtDamage: number) => void;
   readonly onLifestealHeal?: (rawHealAmount: number) => void;
@@ -486,6 +500,8 @@ export class CombatSystem implements IGameSystem {
     readonly textColor?: string;
     readonly isSignature?: boolean;
     readonly isCrit?: boolean;
+    readonly skipCritRoll?: boolean;
+    readonly isRangedPrimary?: boolean;
     readonly damageCategory?: DamageSourceCategory;
     readonly applyBurnSec?: number;
     readonly applyBurnDps?: number;
@@ -511,6 +527,8 @@ export class CombatSystem implements IGameSystem {
       textColor: options.textColor ?? '#38bdf8',
       isSignature: options.isSignature ?? true,
       isCrit: options.isCrit ?? false,
+      skipCritRoll: options.skipCritRoll ?? false,
+      isRangedPrimary: options.isRangedPrimary ?? false,
       damageCategory: options.damageCategory ?? 'signature',
       callbacks: options.callbacks,
       rng: options.rng ?? Math.random,
@@ -2241,6 +2259,8 @@ export class CombatSystem implements IGameSystem {
     textColor?: string;
     isSignature?: boolean;
     isCrit?: boolean;
+    skipCritRoll?: boolean;
+    isRangedPrimary?: boolean;
     damageCategory?: DamageSourceCategory;
     suppressChainSplash?: boolean;
     callbacks: CombatStepCallbacks;
@@ -2257,6 +2277,8 @@ export class CombatSystem implements IGameSystem {
       textColor = '#fef08a',
       isSignature = false,
       isCrit = false,
+      skipCritRoll = false,
+      isRangedPrimary = false,
       damageCategory,
       suppressChainSplash = false,
       callbacks,
@@ -2291,6 +2313,7 @@ export class CombatSystem implements IGameSystem {
         : Math.max(1, this.activeBlessings.critMult);
     if (
       !isSignature &&
+      !skipCritRoll &&
       !suppressChainSplash &&
       combinedCritChance > 0 &&
       combinedCritMult > 1 &&
@@ -2329,23 +2352,33 @@ export class CombatSystem implements IGameSystem {
     if (rl) {
       if (dealtDamage > 0 && !suppressChainSplash) {
         if (rl.lifestealPct > 0) {
-          const isPrimaryHit = damageCategory === 'basic' && !isSignature;
-          if (isPrimaryHit) {
+          if (isRangedPrimary) {
             if (
-              this.rogueliteSweepCanLifesteal &&
-              this.rogueliteSwingLifestealHeals < ROGUELITE_LIFESTEAL_SWING_CAP &&
-              rng() < rl.lifestealPct
+              this.rogueliteLifestealCooldownSec <= 0 &&
+              rng() < rl.lifestealPct * ROGUELITE_RANGED_LIFESTEAL_MULT
             ) {
-              this.rogueliteSwingLifestealHeals += 1;
+              this.rogueliteLifestealCooldownSec = ROGUELITE_LIFESTEAL_COOLDOWN_SEC;
               rl.onLifestealHeal?.(1);
             }
-          } else if (
-            damageCategory === 'signature' &&
-            this.rogueliteLifestealCooldownSec <= 0 &&
-            rng() < rl.lifestealPct * ROGUELITE_MODULE_LIFESTEAL_MULT
-          ) {
-            this.rogueliteLifestealCooldownSec = ROGUELITE_LIFESTEAL_COOLDOWN_SEC;
-            rl.onLifestealHeal?.(1);
+          } else {
+            const isPrimaryHit = damageCategory === 'basic' && !isSignature;
+            if (isPrimaryHit) {
+              if (
+                this.rogueliteSweepCanLifesteal &&
+                this.rogueliteSwingLifestealHeals < ROGUELITE_LIFESTEAL_SWING_CAP &&
+                rng() < rl.lifestealPct
+              ) {
+                this.rogueliteSwingLifestealHeals += 1;
+                rl.onLifestealHeal?.(1);
+              }
+            } else if (
+              damageCategory === 'signature' &&
+              this.rogueliteLifestealCooldownSec <= 0 &&
+              rng() < rl.lifestealPct * ROGUELITE_MODULE_LIFESTEAL_MULT
+            ) {
+              this.rogueliteLifestealCooldownSec = ROGUELITE_LIFESTEAL_COOLDOWN_SEC;
+              rl.onLifestealHeal?.(1);
+            }
           }
         }
         if (finalCrit && rl.activeEffects.has('burn_on_crit')) {
@@ -2813,6 +2846,37 @@ export class CombatSystem implements IGameSystem {
     const rl = this.rogueliteCtx;
     this.playerCombat.cooldownRemainingSec = this.playerCombat.attackCooldownSec;
     this.meleeSwingCount += 1;
+
+    // Roguelite ranged combat style: fire friendly ranged primary projectiles instead of melee cleave
+    if (rl?.combatStyle === 'ranged') {
+      callbacks.onPlaySfx('swing_light', player.x, {
+        volumeScale: 0.45,
+        pitchScale: 1.24 * weapon.visual.sfxPitchMult,
+        weaponId: weapon.id,
+      });
+      const rangedBaseDamage = Math.max(
+        1,
+        Math.round(this.playerCombat.damage * ROGUELITE_RANGED_DAMAGE_MULT),
+      );
+      const critChance = Math.min(
+        0.9,
+        Math.max(0, this.activeBlessings.critChance) + Math.max(0, this.skillBasicCritChance),
+      );
+      const critMult =
+        this.skillBasicCritMult > 1
+          ? this.skillBasicCritMult + Math.max(0, this.activeBlessings.critMult - 1)
+          : Math.max(1, this.activeBlessings.critMult);
+      rl.onRangedPrimaryFired?.(
+        player,
+        weapon.id,
+        rangedBaseDamage,
+        critChance,
+        critMult,
+        this.playerCombat.attackRange,
+      );
+      return false;
+    }
+
     this.rogueliteSwingLifestealHeals = 0;
     this.rogueliteSweepCanLifesteal = this.rogueliteLifestealCooldownSec <= 0;
     const hasSpatulaClearBullets =

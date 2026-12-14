@@ -11,6 +11,7 @@ import { DEFAULT_WEAPON_ID, ENEMIES, type EnemyDef, type WeaponId } from '@/data
 import {
   type ChefArchetypeId,
   DEFAULT_CHEF_ARCHETYPE_ID,
+  DEFAULT_ROGUELITE_COMBAT_STYLE,
   getRogueliteAutoModuleDef,
   getRogueliteShopItemDef,
   getRogueliteWaveConfig,
@@ -18,6 +19,7 @@ import {
   ROGUELITE_MAX_MODULE_TIER,
   ROGUELITE_TOTAL_WAVES,
   type RogueliteAutoModuleId,
+  type RogueliteCombatStyle,
   type RogueliteEquippedModule,
   type RogueliteLevelUpOption,
   type RogueliteShopOffer,
@@ -40,6 +42,7 @@ export type RogueliteAiArchetype = 'balanced' | 'glass_cannon' | 'summoner';
 export interface RogueliteAiPlaytestOptions {
   readonly archetype: RogueliteAiArchetype;
   readonly weaponId?: WeaponId;
+  readonly combatStyle?: RogueliteCombatStyle;
   readonly chefArchetypeId?: ChefArchetypeId;
   readonly seed?: number;
   /** Simulation timestep in seconds (default 1/30 for fast deterministic playtests). */
@@ -89,6 +92,7 @@ export interface RogueliteWavePlaytestRecord {
 export interface RoguelitePlaytestRunReport {
   readonly archetype: RogueliteAiArchetype;
   readonly weaponId: WeaponId;
+  readonly combatStyle: RogueliteCombatStyle;
   readonly seed: number;
   readonly cleared: boolean;
   readonly reachedWave: number;
@@ -979,8 +983,9 @@ export function computeAiSteeringVector(
   }
 
   // Precompute focus kiting tangent pointing toward open mid-arena space
-  let lowRange = attackRange * 0.72;
-  let highRange = attackRange * 0.95;
+  const isRangedStyle = obs.combatStyle === 'ranged';
+  let lowRange = isRangedStyle ? Math.max(155, attackRange * 0.52) : attackRange * 0.72;
+  let highRange = isRangedStyle ? Math.min(340, attackRange * 0.88) : attackRange * 0.95;
   let tanX = 0;
   let tanY = 0;
   let focusErr0 = 0;
@@ -989,8 +994,13 @@ export function computeAiSteeringVector(
       Boolean(focusEnemy.isBoss) &&
       (focusEnemy.bossSkillPhase === 'telegraph' || focusEnemy.bossSkillPhase === 'executing');
     if (isBossTelegraphingOrExecuting) {
-      lowRange = Math.max(attackRange * 0.92, 138);
-      highRange = Math.max(attackRange * 1.18, 182);
+      if (isRangedStyle) {
+        lowRange = Math.max(lowRange, 200);
+        highRange = Math.max(highRange, Math.min(380, attackRange * 0.96));
+      } else {
+        lowRange = Math.max(attackRange * 0.92, 138);
+        highRange = Math.max(attackRange * 1.18, 182);
+      }
     }
     focusErr0 =
       focusDist < lowRange
@@ -1351,6 +1361,7 @@ const MODULE_BASE_PREFERENCE: Readonly<
     mod_schnitzel_hammer: 19,
     mod_orbiting_spatulas: 21,
     mod_frost_shaved_ice: 23,
+    mod_skewer_crossbow: 24,
     mod_chili_turret_goblin: 22,
     mod_soup_patrol_goblin: 28,
     mod_pepper_mortar_goblin: 22,
@@ -1361,6 +1372,7 @@ const MODULE_BASE_PREFERENCE: Readonly<
     mod_schnitzel_hammer: 17,
     mod_orbiting_spatulas: 16,
     mod_frost_shaved_ice: 27,
+    mod_skewer_crossbow: 28,
     mod_chili_turret_goblin: 25,
     mod_soup_patrol_goblin: 14,
     mod_pepper_mortar_goblin: 23,
@@ -1371,6 +1383,7 @@ const MODULE_BASE_PREFERENCE: Readonly<
     mod_schnitzel_hammer: 18,
     mod_orbiting_spatulas: 24,
     mod_frost_shaved_ice: 20,
+    mod_skewer_crossbow: 22,
     mod_chili_turret_goblin: 40,
     mod_soup_patrol_goblin: 44,
     mod_pepper_mortar_goblin: 41,
@@ -1404,9 +1417,11 @@ function scoreStatDelta(
   stats: RogueliteComputedStats,
   waveNumber: number,
   adaptive: AdaptiveWeights,
+  combatStyle: RogueliteCombatStyle = DEFAULT_ROGUELITE_COMBAT_STYLE,
 ): number {
   if (!delta) return 0;
   const w = STAT_WEIGHTS_BY_ARCHETYPE[archetype];
+  const isRanged = combatStyle === 'ranged';
   const lateEconomyDecay = waveNumber >= 19 ? 0.25 : waveNumber >= 15 ? 0.55 : 1.0;
   const negDefensePenaltyMult = 1 + adaptive.survivalPressure * 0.85;
   let score = 0;
@@ -1454,6 +1469,7 @@ function scoreStatDelta(
     score +=
       delta.attackSpeedPct *
       w.attackSpeedPct *
+      (isRanged ? 1.15 : 1) *
       (delta.attackSpeedPct > 0 ? decay * adaptive.offenseMult : 1);
   }
   if (delta.critChancePct) {
@@ -1465,6 +1481,7 @@ function scoreStatDelta(
     score +=
       delta.critChancePct *
       w.critChancePct *
+      (isRanged ? 1.15 : 1) *
       (delta.critChancePct > 0 ? decay * adaptive.offenseMult : 1);
   }
   if (delta.critDamagePct) {
@@ -1500,7 +1517,7 @@ function scoreStatDelta(
       delta.moveSpeedPct > 0 && stats.moveSpeedMult < 1.25
         ? 1 + adaptive.survivalPressure * 0.4
         : 1;
-    score += delta.moveSpeedPct * w.moveSpeedPct * decay * moveDefenseBoost;
+    score += delta.moveSpeedPct * w.moveSpeedPct * (isRanged ? 1.12 : 1) * decay * moveDefenseBoost;
   }
   if (delta.attackRangePct) {
     const decay = capDecayFactor(
@@ -1508,7 +1525,7 @@ function scoreStatDelta(
       ROGUELITE_STAT_CAPS.maxAttackRangeMult,
       delta.attackRangePct,
     );
-    score += delta.attackRangePct * w.attackRangePct * decay;
+    score += delta.attackRangePct * w.attackRangePct * (isRanged ? 1.4 : 1) * decay;
   }
   if (delta.pickupRadiusPct) {
     const decay = capDecayFactor(
@@ -1561,10 +1578,14 @@ function scoreLevelUpOption(
   stats: RogueliteComputedStats,
   waveNumber: number,
   adaptive: AdaptiveWeights,
+  combatStyle: RogueliteCombatStyle = DEFAULT_ROGUELITE_COMBAT_STYLE,
 ): number {
   const rarityTieBreaker =
     opt.rarity === 'epic' ? 3 : opt.rarity === 'rare' ? 2 : opt.rarity === 'uncommon' ? 1 : 0;
-  return scoreStatDelta(opt.statDelta, archetype, stats, waveNumber, adaptive) + rarityTieBreaker;
+  return (
+    scoreStatDelta(opt.statDelta, archetype, stats, waveNumber, adaptive, combatStyle) +
+    rarityTieBreaker
+  );
 }
 
 function pickWeaponMod(
@@ -1573,25 +1594,37 @@ function pickWeaponMod(
   stats: RogueliteComputedStats,
   waveNumber: number,
   adaptive: AdaptiveWeights,
+  combatStyle: RogueliteCombatStyle = DEFAULT_ROGUELITE_COMBAT_STYLE,
 ): WeaponModDef | null {
   if (choices.length === 0) return null;
-  const preferredOrder: Record<RogueliteAiArchetype, readonly string[]> = {
-    glass_cannon: [
-      'wmod_spatula_flame_stirfry',
-      'wmod_spatula_ricochet_pancake',
-      'wmod_spatula_heavy_parry',
-    ],
-    balanced: [
-      'wmod_spatula_heavy_parry',
-      'wmod_spatula_flame_stirfry',
-      'wmod_spatula_ricochet_pancake',
-    ],
-    summoner: [
-      'wmod_spatula_heavy_parry',
-      'wmod_spatula_flame_stirfry',
-      'wmod_spatula_ricochet_pancake',
-    ],
-  };
+  const preferredOrder: Record<RogueliteAiArchetype, readonly string[]> =
+    combatStyle === 'ranged'
+      ? {
+          glass_cannon: [
+            'wmod_ranged_multishot',
+            'wmod_ranged_ricochet',
+            'wmod_ranged_pierce_burn',
+          ],
+          balanced: ['wmod_ranged_multishot', 'wmod_ranged_pierce_burn', 'wmod_ranged_ricochet'],
+          summoner: ['wmod_ranged_pierce_burn', 'wmod_ranged_multishot', 'wmod_ranged_ricochet'],
+        }
+      : {
+          glass_cannon: [
+            'wmod_spatula_flame_stirfry',
+            'wmod_spatula_ricochet_pancake',
+            'wmod_spatula_heavy_parry',
+          ],
+          balanced: [
+            'wmod_spatula_heavy_parry',
+            'wmod_spatula_flame_stirfry',
+            'wmod_spatula_ricochet_pancake',
+          ],
+          summoner: [
+            'wmod_spatula_heavy_parry',
+            'wmod_spatula_flame_stirfry',
+            'wmod_spatula_ricochet_pancake',
+          ],
+        };
   for (const modId of preferredOrder[archetype]) {
     const found = choices.find((m) => m.id === modId);
     if (found) return found;
@@ -1599,7 +1632,7 @@ function pickWeaponMod(
   let best = choices[0]!;
   let bestScore = -Infinity;
   for (const mod of choices) {
-    const s = scoreStatDelta(mod.statDelta, archetype, stats, waveNumber, adaptive);
+    const s = scoreStatDelta(mod.statDelta, archetype, stats, waveNumber, adaptive, combatStyle);
     if (s > bestScore) {
       bestScore = s;
       best = mod;
@@ -1620,6 +1653,7 @@ interface EvaluatedShopOffer {
 function evaluateShopOffer(params: {
   readonly offer: RogueliteShopOffer;
   readonly archetype: RogueliteAiArchetype;
+  readonly combatStyle: RogueliteCombatStyle;
   readonly stats: RogueliteComputedStats;
   readonly equippedModules: readonly RogueliteEquippedModule[];
   readonly ownedItems: Readonly<Record<string, number>>;
@@ -1627,8 +1661,17 @@ function evaluateShopOffer(params: {
   readonly waveNumber: number;
   readonly adaptive: AdaptiveWeights;
 }): EvaluatedShopOffer {
-  const { offer, archetype, stats, equippedModules, ownedItems, gold, waveNumber, adaptive } =
-    params;
+  const {
+    offer,
+    archetype,
+    combatStyle,
+    stats,
+    equippedModules,
+    ownedItems,
+    gold,
+    waveNumber,
+    adaptive,
+  } = params;
 
   if (offer.purchased) {
     return {
@@ -1654,13 +1697,23 @@ function evaluateShopOffer(params: {
     const canBuyNow = canSlot && gold >= offer.price;
 
     let score = MODULE_BASE_PREFERENCE[archetype][moduleId] ?? 20;
+    if (combatStyle === 'ranged' && moduleId === 'mod_skewer_crossbow') {
+      score += 7;
+    }
     // Natural tier scaling across all archetypes (no hard T3/T4 bans)
     const tierStepBonus = archetype === 'summoner' ? 24 : archetype === 'balanced' ? 16 : 14;
     score += (moduleTier - 1) * tierStepBonus;
 
     // Passive stat delta on T2+ modules
     if (tierSpec?.statDelta) {
-      score += scoreStatDelta(tierSpec.statDelta, archetype, stats, waveNumber, adaptive);
+      score += scoreStatDelta(
+        tierSpec.statDelta,
+        archetype,
+        stats,
+        waveNumber,
+        adaptive,
+        combatStyle,
+      );
     }
 
     // Prioritize securing at least 1 Soup Patrol goblin for sustain, amplified under pressure
@@ -1723,10 +1776,20 @@ function evaluateShopOffer(params: {
   const canSlot = owned < itemDef.maxStacks;
   const canBuyNow = canSlot && gold >= offer.price;
 
-  let score = scoreStatDelta(itemDef.statDelta, archetype, stats, waveNumber, adaptive);
+  let score = scoreStatDelta(
+    itemDef.statDelta,
+    archetype,
+    stats,
+    waveNumber,
+    adaptive,
+    combatStyle,
+  );
   let isKeySurvival = false;
   if (itemDef.specialEffectId) {
     let fxBonus = SPECIAL_EFFECT_BONUS[archetype][itemDef.specialEffectId] ?? 6;
+    if (itemDef.specialEffectId === 'reflect_projectile_on_slash' && combatStyle === 'ranged') {
+      fxBonus *= 0.2;
+    }
     if (itemDef.specialEffectId === 'fatal_revive_once') {
       fxBonus += adaptive.survivalPressure * 28;
       isKeySurvival = true;
@@ -1762,6 +1825,7 @@ function resolvePostWavePhase(params: {
   readonly engine: GameEngine;
   readonly ctrl: RogueliteSessionController;
   readonly archetype: RogueliteAiArchetype;
+  readonly combatStyle: RogueliteCombatStyle;
   readonly waveNumber: number;
   readonly pressure: WavePressureContext;
 }): {
@@ -1774,7 +1838,7 @@ function resolvePostWavePhase(params: {
   readonly mergesTriggered: number;
   readonly locksToggled: number;
 } {
-  const { engine, ctrl, archetype, waveNumber, pressure } = params;
+  const { engine, ctrl, archetype, combatStyle, waveNumber, pressure } = params;
 
   // 1) Level-up choices (may queue multiple level-ups)
   const lowLevelUpScoreThreshold = archetype === 'glass_cannon' ? 14 : 11;
@@ -1788,9 +1852,16 @@ function resolvePostWavePhase(params: {
     const stats = snap.rogueliteCold.computedStats;
     const adaptive = computeAdaptiveWeights(archetype, stats, waveNumber, pressure);
     let best = choices[0]!;
-    let bestScore = scoreLevelUpOption(best, archetype, stats, waveNumber, adaptive);
+    let bestScore = scoreLevelUpOption(best, archetype, stats, waveNumber, adaptive, combatStyle);
     for (let i = 1; i < choices.length; i += 1) {
-      const s = scoreLevelUpOption(choices[i]!, archetype, stats, waveNumber, adaptive);
+      const s = scoreLevelUpOption(
+        choices[i]!,
+        archetype,
+        stats,
+        waveNumber,
+        adaptive,
+        combatStyle,
+      );
       if (s > bestScore) {
         bestScore = s;
         best = choices[i]!;
@@ -1809,9 +1880,16 @@ function resolvePostWavePhase(params: {
         choices = snap.rogueliteCold.pendingLevelUpChoices;
         if (choices.length > 0) {
           best = choices[0]!;
-          bestScore = scoreLevelUpOption(best, archetype, stats, waveNumber, adaptive);
+          bestScore = scoreLevelUpOption(best, archetype, stats, waveNumber, adaptive, combatStyle);
           for (let i = 1; i < choices.length; i += 1) {
-            const s = scoreLevelUpOption(choices[i]!, archetype, stats, waveNumber, adaptive);
+            const s = scoreLevelUpOption(
+              choices[i]!,
+              archetype,
+              stats,
+              waveNumber,
+              adaptive,
+              combatStyle,
+            );
             if (s > bestScore) {
               bestScore = s;
               best = choices[i]!;
@@ -1841,6 +1919,7 @@ function resolvePostWavePhase(params: {
       snap.rogueliteCold.computedStats,
       waveNumber,
       adaptive,
+      combatStyle,
     );
     if (picked) {
       engine.selectRogueliteWeaponMod(picked.id);
@@ -1889,6 +1968,7 @@ function resolvePostWavePhase(params: {
         evaluateShopOffer({
           offer,
           archetype,
+          combatStyle,
           stats: cold.computedStats,
           equippedModules: cold.equippedModules,
           ownedItems: cold.ownedItems,
@@ -1997,6 +2077,7 @@ function resolvePostWavePhase(params: {
             evaluateShopOffer({
               offer,
               archetype,
+              combatStyle,
               stats: postBuySnap.rogueliteCold.computedStats,
               equippedModules: postBuySnap.rogueliteCold.equippedModules,
               ownedItems: postBuySnap.rogueliteCold.ownedItems,
@@ -2073,6 +2154,7 @@ function resolvePostWavePhase(params: {
           evaluateShopOffer({
             offer,
             archetype,
+            combatStyle,
             stats: fallbackSnap.rogueliteCold.computedStats,
             equippedModules: fallbackSnap.rogueliteCold.equippedModules,
             ownedItems: fallbackSnap.rogueliteCold.ownedItems,
@@ -2155,6 +2237,7 @@ export function runRogueliteAiPlaytest(
   const startedWallMs = Date.now();
   const archetype = options.archetype;
   const weaponId: WeaponId = options.weaponId ?? DEFAULT_WEAPON_ID;
+  const combatStyle: RogueliteCombatStyle = options.combatStyle ?? DEFAULT_ROGUELITE_COMBAT_STYLE;
   const chefArchetypeId: ChefArchetypeId = options.chefArchetypeId ?? DEFAULT_CHEF_ARCHETYPE_ID;
   const seed = options.seed ?? 1337;
   const dtSec = options.dtSec ?? 1 / 30;
@@ -2179,8 +2262,8 @@ export function runRogueliteAiPlaytest(
       bgmEnabled: false,
     });
 
-    if (!engine.startRogueliteRun(weaponId, chefArchetypeId)) {
-      throw new Error(`Failed to start roguelite run for weapon=${weaponId}`);
+    if (!engine.startRogueliteRun(weaponId, chefArchetypeId, combatStyle)) {
+      throw new Error(`Failed to start roguelite run for weapon=${weaponId} style=${combatStyle}`);
     }
 
     const ctrl = engine.getRogueliteController();
@@ -2277,6 +2360,7 @@ export function runRogueliteAiPlaytest(
           engine,
           ctrl,
           archetype,
+          combatStyle,
           waveNumber: waveNum,
           pressure: wavePressure,
         });
@@ -2293,6 +2377,7 @@ export function runRogueliteAiPlaytest(
           engine,
           ctrl,
           archetype,
+          combatStyle,
           waveNumber: waveNum,
           pressure: wavePressure,
         });
@@ -2435,6 +2520,7 @@ export function runRogueliteAiPlaytest(
     return {
       archetype,
       weaponId,
+      combatStyle,
       seed,
       cleared,
       reachedWave,
@@ -2503,17 +2589,17 @@ export function formatRoguelitePlaytestReport(
 ): string {
   const lines: string[] = [];
   lines.push('================================================================================');
-  lines.push('  CHEF KNIGHT · HEARTH TRIAL (v1.3-B) HEADLESS AI PLAYTEST DIAGNOSTIC REPORT');
+  lines.push('  CHEF KNIGHT · HEARTH TRIAL (v1.4-C) HEADLESS AI PLAYTEST DIAGNOSTIC REPORT');
   lines.push('================================================================================');
   lines.push('');
 
   // 1) Cross-run comparison matrix
   lines.push('### Run Summary Matrix');
   lines.push(
-    '| Archetype | Weapon | Seed | Result | Kills | Lv | AvgBuy | Shops4/4 | W12 In/Out | AvgBoss(s) | MinTTK(s) | WpnDmg% | BulClr% | SoupHeal | LSHeal | Caps | WallMs | Warnings |',
+    '| Archetype | Weapon | Style | Seed | Result | Kills | Lv | AvgBuy | Shops4/4 | W12 In/Out | AvgBoss(s) | MinTTK(s) | WpnDmg% | BulClr% | SoupHeal | LSHeal | Caps | WallMs | Warnings |',
   );
   lines.push(
-    '| --- | --- | ---: | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |',
+    '| --- | --- | --- | ---: | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |',
   );
   for (const r of reports) {
     const resultStr = r.cleared
@@ -2525,7 +2611,7 @@ export function formatRoguelitePlaytestReport(
         : '-';
     const warnStr = r.warnings.length > 0 ? r.warnings.join(' ') : 'OK';
     lines.push(
-      `| ${r.archetype} | ${r.weaponId} | ${r.seed} | ${resultStr} | ${r.totalKills} | ${r.finalLevel} | ${fmtNum(r.avgShopBuys, 2)} | ${r.shopFullClearCount}/${r.totalShopsVisited} | ${w12Str} | ${fmtNum(r.avgBossKillTimeSec, 1)} | ${fmtNum(r.minWaveNormalTtkSec, 2)} | ${fmtPct(r.overallWeaponDamageSharePct)} | ${fmtPct(r.overallBulletMitigationPct)} | ${Math.round(r.totalSoupHeal)} | ${Math.round(r.totalLifestealHeal)} | ${r.cappedStatCount} | ${r.elapsedWallMs} | ${warnStr} |`,
+      `| ${r.archetype} | ${r.weaponId} | ${r.combatStyle} | ${r.seed} | ${resultStr} | ${r.totalKills} | ${r.finalLevel} | ${fmtNum(r.avgShopBuys, 2)} | ${r.shopFullClearCount}/${r.totalShopsVisited} | ${w12Str} | ${fmtNum(r.avgBossKillTimeSec, 1)} | ${fmtNum(r.minWaveNormalTtkSec, 2)} | ${fmtPct(r.overallWeaponDamageSharePct)} | ${fmtPct(r.overallBulletMitigationPct)} | ${Math.round(r.totalSoupHeal)} | ${Math.round(r.totalLifestealHeal)} | ${r.cappedStatCount} | ${r.elapsedWallMs} | ${warnStr} |`,
     );
   }
   lines.push('');
@@ -2540,7 +2626,7 @@ export function formatRoguelitePlaytestReport(
     const capsStr = r.cappedStatsAtEnd.length > 0 ? r.cappedStatsAtEnd.join(', ') : 'none';
 
     lines.push(
-      `#### [${r.archetype} | ${r.weaponId} | seed=${r.seed}] ${r.cleared ? 'CLEARED' : `DEFEAT@W${r.defeatWave}`} | Warnings: ${r.warnings.length > 0 ? r.warnings.join(' ') : 'NONE'}`,
+      `#### [${r.archetype} | ${r.weaponId} | ${r.combatStyle} | seed=${r.seed}] ${r.cleared ? 'CLEARED' : `DEFEAT@W${r.defeatWave}`} | Warnings: ${r.warnings.length > 0 ? r.warnings.join(' ') : 'NONE'}`,
     );
     lines.push(
       `- Final Stats: HP=${r.finalStats.maxHp}, DMG=${r.finalStats.finalDamage.toFixed(1)}, AS=${r.finalStats.attackSpeed.toFixed(2)}/s, Crit=${fmtPct(r.finalStats.critChancePct)}×${r.finalStats.critDamageMult.toFixed(2)}, Armor=${r.finalStats.armor} (${fmtPct(r.finalStats.armorDamageReduction)}), Dodge=${fmtPct(r.finalStats.dodgePct)}, LS=${fmtPct(r.finalStats.lifestealPct)}, CDR=${fmtPct(r.finalStats.skillCooldownPct)}, Summon=${r.finalStats.summonPowerMult.toFixed(2)}x`,

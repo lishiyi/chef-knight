@@ -322,7 +322,57 @@ describe('Roguelite ("Hearth Trial") v1.2-Sim Headless AI Bot & Telemetry', () =
     const formatted = formatRoguelitePlaytestReport([report]);
     expect(formatted).toContain('Run Summary Matrix');
     expect(formatted).toContain('balanced');
+    expect(formatted).toContain('melee');
   }, 20_000);
+
+  it('steers away to maintain a wider ranged kiting sweet-spot when combatStyle is ranged', () => {
+    mockMathRandomSeeded(1409);
+    const saveManager = new SaveManager('chef_knight_ranged_kite_test', createMemoryStorage());
+    const rlStore = new RogueliteSaveStore(ROGUELITE_STORAGE_KEY, createMemoryStorage());
+    const engine = new GameEngine(saveManager, rlStore);
+    try {
+      expect(engine.startRogueliteRun('iron_spatula', undefined, 'ranged')).toBe(true);
+      const ctrl = engine.getRogueliteController();
+      const combat = (
+        engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+      ).combatSystem;
+      combat.traps.length = 0;
+      combat.enemyProjectiles.length = 0;
+      const obs0 = ctrl.getArenaObservation();
+      expect(obs0.combatStyle).toBe('ranged');
+      expect(obs0.attackRange).toBeGreaterThanOrEqual(340);
+
+      // Place a single enemy just 105px to the right (inside melee sweet spot, too close for ranged kiting)
+      combat.enemies.splice(0, combat.enemies.length, {
+        id: 'kite_dummy',
+        defId: 'shroom_sprout',
+        x: obs0.player.x + 105,
+        y: obs0.player.y,
+        vx: 0,
+        vy: 0,
+        radius: 16,
+        hp: 100,
+        maxHp: 100,
+        contactDamage: 0,
+        moveSpeed: 0,
+        hitFlashTimerSec: 0,
+        knockbackVx: 0,
+        knockbackVy: 0,
+        aiTimerSec: 0,
+        chargePhase: 'idle',
+        chargeDirX: 0,
+        chargeDirY: 0,
+        spawnedChildrenCount: 0,
+      });
+
+      const obs = ctrl.getArenaObservation();
+      const rangedSteer = computeAiSteeringVector(obs, 0);
+      // Should backpedal left (negative X) away from the 105px-close enemy to open ranged kiting distance
+      expect(rangedSteer.x).toBeLessThan(-0.2);
+    } finally {
+      engine.destroy();
+    }
+  });
 
   const runFullMatrix = process.env.ROGUELITE_PLAYTEST_REPORT === '1';
   const itReport = runFullMatrix ? it : it.skip;
@@ -331,12 +381,60 @@ describe('Roguelite ("Hearth Trial") v1.2-Sim Headless AI Bot & Telemetry', () =
     'executes the full multi-archetype diagnostic matrix and prints the 24-wave telemetry report',
     () => {
       const matrix = [
-        { archetype: 'balanced' as const, weaponId: 'iron_spatula' as const, seed: 2060 },
-        { archetype: 'balanced' as const, weaponId: 'butcher_cleaver' as const, seed: 3041 },
-        { archetype: 'glass_cannon' as const, weaponId: 'iron_spatula' as const, seed: 4049 },
-        { archetype: 'glass_cannon' as const, weaponId: 'butcher_cleaver' as const, seed: 5051 },
-        { archetype: 'summoner' as const, weaponId: 'iron_spatula' as const, seed: 6067 },
-        { archetype: 'summoner' as const, weaponId: 'butcher_cleaver' as const, seed: 7079 },
+        {
+          archetype: 'balanced' as const,
+          weaponId: 'iron_spatula' as const,
+          combatStyle: 'melee' as const,
+          seed: 2060,
+        },
+        {
+          archetype: 'balanced' as const,
+          weaponId: 'butcher_cleaver' as const,
+          combatStyle: 'melee' as const,
+          seed: 3041,
+        },
+        {
+          archetype: 'glass_cannon' as const,
+          weaponId: 'iron_spatula' as const,
+          combatStyle: 'melee' as const,
+          seed: 4049,
+        },
+        {
+          archetype: 'glass_cannon' as const,
+          weaponId: 'butcher_cleaver' as const,
+          combatStyle: 'melee' as const,
+          seed: 5051,
+        },
+        {
+          archetype: 'summoner' as const,
+          weaponId: 'iron_spatula' as const,
+          combatStyle: 'melee' as const,
+          seed: 6067,
+        },
+        {
+          archetype: 'summoner' as const,
+          weaponId: 'butcher_cleaver' as const,
+          combatStyle: 'melee' as const,
+          seed: 7079,
+        },
+        {
+          archetype: 'balanced' as const,
+          weaponId: 'iron_spatula' as const,
+          combatStyle: 'ranged' as const,
+          seed: 2060,
+        },
+        {
+          archetype: 'glass_cannon' as const,
+          weaponId: 'twin_whisks' as const,
+          combatStyle: 'ranged' as const,
+          seed: 4049,
+        },
+        {
+          archetype: 'balanced' as const,
+          weaponId: 'skewer_lance' as const,
+          combatStyle: 'ranged' as const,
+          seed: 3041,
+        },
       ];
 
       const reports: RoguelitePlaytestRunReport[] = [];
@@ -344,6 +442,7 @@ describe('Roguelite ("Hearth Trial") v1.2-Sim Headless AI Bot & Telemetry', () =
         const rep = runRogueliteAiPlaytest({
           archetype: cfg.archetype,
           weaponId: cfg.weaponId,
+          combatStyle: cfg.combatStyle,
           seed: cfg.seed,
           dtSec: 1 / 30,
           decisionIntervalTicks: 1,
@@ -356,6 +455,6 @@ describe('Roguelite ("Hearth Trial") v1.2-Sim Headless AI Bot & Telemetry', () =
       console.log(`\n${output}\n`);
       expect(reports).toHaveLength(matrix.length);
     },
-    120_000,
+    180_000,
   );
 });

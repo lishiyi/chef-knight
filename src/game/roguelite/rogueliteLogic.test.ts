@@ -164,9 +164,9 @@ describe('Roguelite data catalog & 24-wave integrity', () => {
     }
   });
 
-  it('defines 8 auto modules (5 signature + 3 goblin summons), 28 shop items across 4 categories, and 3 iron_spatula mods with valid i18n keys', () => {
-    expect(ROGUELITE_AUTO_MODULES).toHaveLength(8);
-    expect(ROGUELITE_AUTO_MODULES.filter((m) => m.kind === 'signature_auto')).toHaveLength(5);
+  it('defines 9 auto modules (6 signature + 3 goblin summons), 31 shop items across 4 categories, and 3 iron_spatula + 3 ranged mods with valid i18n keys', () => {
+    expect(ROGUELITE_AUTO_MODULES).toHaveLength(9);
+    expect(ROGUELITE_AUTO_MODULES.filter((m) => m.kind === 'signature_auto')).toHaveLength(6);
     expect(ROGUELITE_AUTO_MODULES.filter((m) => m.kind === 'goblin_summon')).toHaveLength(3);
 
     for (const mod of ROGUELITE_AUTO_MODULES) {
@@ -184,11 +184,11 @@ describe('Roguelite data catalog & 24-wave integrity', () => {
       }
     }
 
-    expect(ROGUELITE_SHOP_ITEMS).toHaveLength(28);
+    expect(ROGUELITE_SHOP_ITEMS).toHaveLength(31);
     const categories = new Set(ROGUELITE_SHOP_ITEMS.map((item) => item.category));
     expect(categories).toEqual(new Set(['offense', 'survival', 'economy', 'counter']));
     const uniqueItemIds = new Set(ROGUELITE_SHOP_ITEMS.map((i) => i.id));
-    expect(uniqueItemIds.size).toBe(28);
+    expect(uniqueItemIds.size).toBe(31);
 
     // Rarity base prices must be strictly monotonically ordered across common < uncommon < rare < epic
     const rarityOrder = ['common', 'uncommon', 'rare', 'epic'] as const;
@@ -342,6 +342,7 @@ describe('Roguelite stat aggregator (rogueliteStats.ts)', () => {
       updatedAtIso: '2026-01-01T00:00:00.000Z',
       archetypeId: DEFAULT_CHEF_ARCHETYPE_ID,
       weaponId: DEFAULT_WEAPON_ID,
+      combatStyle: 'melee',
       currentWave: 3,
       phase: 'shop',
       level: 2,
@@ -736,6 +737,7 @@ describe('RogueliteSaveStore isolation & fault tolerance', () => {
       updatedAtIso: '2026-01-01T00:05:00.000Z',
       archetypeId: DEFAULT_CHEF_ARCHETYPE_ID,
       weaponId: DEFAULT_WEAPON_ID,
+      combatStyle: 'melee',
       currentWave: 6,
       phase: 'shop',
       level: 5,
@@ -953,6 +955,7 @@ describe('RogueliteSaveStore isolation & fault tolerance', () => {
       updatedAtIso: '2026-01-01T00:01:00.000Z',
       archetypeId: DEFAULT_CHEF_ARCHETYPE_ID,
       weaponId: DEFAULT_WEAPON_ID,
+      combatStyle: 'melee',
       currentWave: 4,
       phase: 'shop',
       level: 3,
@@ -1023,6 +1026,7 @@ describe('RogueliteSaveStore isolation & fault tolerance', () => {
           floorIndex: waveCfg.floorIndex,
           biomeId: waveCfg.biomeId,
           weaponId: DEFAULT_WEAPON_ID,
+          combatStyle: 'melee',
           level: i,
           score: i * 100,
           totalKills: i * 10,

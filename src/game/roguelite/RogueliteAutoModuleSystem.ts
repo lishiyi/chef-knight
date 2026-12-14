@@ -16,12 +16,14 @@
  * Iron Spatula bouncing piercing pancakes, and Parry Wok Lid reflected enemy projectiles).
  * Zero React dependencies.
  */
-import type { BiomeId } from '@/data';
+import type { BiomeId, WeaponId } from '@/data';
 import {
   getRogueliteAutoModuleDef,
+  getRogueliteRangedWeaponProfile,
   type RogueliteEquippedModule,
   type RogueliteModuleCooldownSnapshot,
   type RogueliteModuleTier,
+  type RogueliteRangedVisualStyle,
 } from '@/data/roguelite';
 import type {
   EnemyProjectileEntity,
@@ -49,6 +51,8 @@ export const ROGUELITE_PANCAKE_LIFETIME_SEC = 1.45;
 export const ROGUELITE_PANCAKE_MAX_BOUNCES = 1;
 /** Max concurrent active bouncing pancake projectiles allowed on screen at once. */
 export const ROGUELITE_MAX_ACTIVE_PANCAKES = 4;
+/** Max concurrent active ranged primary projectiles allowed on screen at once. */
+export const ROGUELITE_MAX_ACTIVE_RANGED_PRIMARY = 42;
 
 /** Global cooldown for Tier 4 orbiting spatula projectile shattering. */
 export const ROGUELITE_ORBIT_SHATTER_COOLDOWN_SEC = 1.85;
@@ -106,7 +110,13 @@ export interface RogueliteGoblinSummonEntity {
 
 export interface RogueliteFriendlyProjectile {
   readonly id: string;
-  readonly kind: 'chili_fireball' | 'bouncing_pancake' | 'reflected_bullet' | 'frost_shard';
+  readonly kind:
+    | 'chili_fireball'
+    | 'bouncing_pancake'
+    | 'reflected_bullet'
+    | 'frost_shard'
+    | 'ranged_primary'
+    | 'skewer_bolt';
   x: number;
   y: number;
   vx: number;
@@ -116,10 +126,19 @@ export interface RogueliteFriendlyProjectile {
   remainingSec: number;
   bouncesRemaining: number;
   readonly piercing: boolean;
+  piercesRemaining?: number;
+  readonly maxPierceCount?: number;
+  readonly critChance?: number;
+  readonly critMult?: number;
+  readonly knockSpeed?: number;
+  readonly homingTurnRateRad?: number;
+  readonly applyBurnOnHit?: boolean;
+  readonly rangedVisualStyle?: RogueliteRangedVisualStyle;
   readonly tier?: RogueliteModuleTier;
   readonly color: string;
   readonly hitEnemyIds: Set<string>;
   frostBurstTriggered?: boolean;
+  boltBurstTriggered?: boolean;
 }
 
 interface ModuleCooldownState {
@@ -196,6 +215,95 @@ export class RogueliteAutoModuleSystem {
     if (seconds <= 0) return;
     for (const state of this.moduleCooldowns.values()) {
       state.remainingSec = Math.max(0, state.remainingSec - seconds);
+    }
+  }
+
+  /** Launches friendly ranged primary weapon shots tailored to each of the 6 kitchen weapons + active ranged mods. */
+  spawnRangedPrimaryShots(options: {
+    readonly player: Readonly<PlayerSpatialState>;
+    readonly weaponId: WeaponId;
+    readonly baseDamage: number;
+    readonly critChance: number;
+    readonly critMult: number;
+    readonly effectiveRange: number;
+    readonly activeEffects: ReadonlySet<string>;
+  }): void {
+    const { player, weaponId, baseDamage, critChance, critMult, effectiveRange, activeEffects } =
+      options;
+    const profile = getRogueliteRangedWeaponProfile(weaponId);
+    const hasMultishot = activeEffects.has('ranged_multishot');
+    const hasPierceBurn = activeEffects.has('ranged_pierce_burn');
+    const hasRicochet = activeEffects.has('ranged_ricochet');
+
+    const speed = profile.projectileSpeed;
+    const lifeSec = Math.max(0.28, effectiveRange / Math.max(120, speed));
+    const maxPierceCount = profile.pierceCount + (hasPierceBurn ? 2 : 0);
+    const bouncesRemaining = hasRicochet ? 1 : 0;
+    const primaryDamage = Math.max(1, Math.round(baseDamage * profile.damageMult));
+    const baseAngle = player.aimAngleRad;
+    const cosA = Math.cos(baseAngle);
+    const sinA = Math.sin(baseAngle);
+    const perpX = -sinA;
+    const perpY = cosA;
+
+    const pushShot = (
+      angleRad: number,
+      damage: number,
+      lateralOffsetPx: number,
+      radiusScale = 1,
+    ) => {
+      let activeRangedCount = 0;
+      for (const p of this.friendlyProjectiles) {
+        if (p.kind === 'ranged_primary') activeRangedCount += 1;
+      }
+      while (activeRangedCount >= ROGUELITE_MAX_ACTIVE_RANGED_PRIMARY) {
+        const oldestIdx = this.friendlyProjectiles.findIndex((p) => p.kind === 'ranged_primary');
+        if (oldestIdx < 0) break;
+        this.friendlyProjectiles.splice(oldestIdx, 1);
+        activeRangedCount -= 1;
+      }
+
+      const vx = Math.cos(angleRad) * speed;
+      const vy = Math.sin(angleRad) * speed;
+      this.friendlyProjectiles.push({
+        id: this.nextId('ranged'),
+        kind: 'ranged_primary',
+        x: player.x + Math.cos(angleRad) * (player.radius + 10) + perpX * lateralOffsetPx,
+        y: player.y + Math.sin(angleRad) * (player.radius + 10) + perpY * lateralOffsetPx,
+        vx,
+        vy,
+        radius: Math.max(6, Math.round(profile.projectileRadius * radiusScale)),
+        damage: Math.max(1, Math.round(damage)),
+        remainingSec: lifeSec,
+        bouncesRemaining,
+        piercing: maxPierceCount > 0,
+        piercesRemaining: maxPierceCount,
+        maxPierceCount,
+        critChance,
+        critMult,
+        knockSpeed: profile.knockSpeed,
+        homingTurnRateRad: profile.homingTurnRateRad,
+        applyBurnOnHit: hasPierceBurn,
+        rangedVisualStyle: profile.visualStyle,
+        color: profile.color,
+        hitEnemyIds: new Set(),
+      });
+    };
+
+    if (profile.projectileCount >= 2) {
+      const offset = profile.parallelOffsetPx ?? 9;
+      pushShot(baseAngle, primaryDamage, -offset);
+      pushShot(baseAngle, primaryDamage, offset);
+    } else {
+      pushShot(baseAngle, primaryDamage, 0);
+    }
+
+    // Ranged Weapon Mod #1 (Twin Volley): +2 angled side bolts at 55% damage
+    if (hasMultishot) {
+      const sideDamage = Math.max(1, Math.round(primaryDamage * 0.55));
+      const spreadRad = 0.19;
+      pushShot(baseAngle - spreadRad, sideDamage, 0, 0.85);
+      pushShot(baseAngle + spreadRad, sideDamage, 0, 0.85);
     }
   }
 
@@ -726,6 +834,22 @@ export class RogueliteAutoModuleSystem {
         });
         cdState.remainingSec = effectiveCd;
         changed = true;
+      } else if (mod.moduleId === 'mod_skewer_crossbow') {
+        const fired = this.fireSkewerCrossbow({
+          player,
+          tier: mod.tier,
+          count: spec.projectileOrUnitCount,
+          damage: baseModuleDamage,
+          rangePx: spec.rangePx,
+          critChance: stats.critChancePct,
+          critMult: stats.critDamageMult,
+          combatSystem,
+          callbacks,
+        });
+        if (fired) {
+          cdState.remainingSec = effectiveCd;
+          changed = true;
+        }
       }
     }
 
@@ -1069,6 +1193,120 @@ export class RogueliteAutoModuleSystem {
       shape: 'spark',
     });
     callbacks.onPlaySfx('swing_light', player.x, { volumeScale: 0.45, pitchScale: 1.55 });
+  }
+
+  private fireSkewerCrossbow(options: {
+    readonly player: Readonly<PlayerSpatialState>;
+    readonly tier: RogueliteModuleTier;
+    readonly count: number;
+    readonly damage: number;
+    readonly rangePx: number;
+    readonly critChance: number;
+    readonly critMult: number;
+    readonly combatSystem: CombatSystem;
+    readonly callbacks: CombatStepCallbacks;
+  }): boolean {
+    const { player, tier, count, damage, rangePx, critChance, critMult, combatSystem, callbacks } =
+      options;
+    const targetAngle = combatSystem.findNearestTargetAngle(player.x, player.y, rangePx + 40);
+    if (targetAngle === null) return false;
+
+    const speed = 680 + (tier - 1) * 40;
+    const lifeSec = Math.max(0.35, rangePx / speed);
+    const spreadRad = count >= 3 ? 0.11 : count === 2 ? 0.065 : 0;
+    const boltColor = tier >= 4 ? '#67e8f9' : '#38bdf8';
+
+    for (let i = 0; i < count; i += 1) {
+      const t = count > 1 ? i / (count - 1) - 0.5 : 0;
+      const angle = targetAngle + t * spreadRad;
+      const forwardStagger = i * 9;
+      this.friendlyProjectiles.push({
+        id: this.nextId('skewer'),
+        kind: 'skewer_bolt',
+        x: player.x + Math.cos(angle) * (player.radius + 10 + forwardStagger),
+        y: player.y + Math.sin(angle) * (player.radius + 10 + forwardStagger),
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        radius: 7,
+        damage,
+        remainingSec: lifeSec,
+        bouncesRemaining: 0,
+        piercing: true,
+        piercesRemaining: 1,
+        maxPierceCount: 1,
+        critChance,
+        critMult,
+        tier,
+        color: boltColor,
+        hitEnemyIds: new Set(),
+        boltBurstTriggered: false,
+      });
+    }
+
+    callbacks.onParticles?.({
+      x: player.x + Math.cos(targetAngle) * (player.radius + 10),
+      y: player.y + Math.sin(targetAngle) * (player.radius + 10),
+      color: '#bae6fd',
+      count: 4,
+      speed: 135,
+      size: 2.6,
+      lifeSec: 0.16,
+      shape: 'spark',
+    });
+    callbacks.onPlaySfx('swing_light', player.x, { volumeScale: 0.4, pitchScale: 1.72 });
+    return true;
+  }
+
+  private triggerSkewerBoltBurst(
+    proj: RogueliteFriendlyProjectile,
+    burstDmg: number,
+    biomeId: BiomeId,
+    combatSystem: CombatSystem,
+    callbacks: CombatStepCallbacks,
+    rng: () => number,
+  ): void {
+    proj.boltBurstTriggered = true;
+    const burstRadius = 62;
+    callbacks.onShockwave?.({
+      x: proj.x,
+      y: proj.y,
+      radius: burstRadius,
+      color: '#67e8f9',
+      durationSec: 0.2,
+    });
+    callbacks.onParticles?.({
+      x: proj.x,
+      y: proj.y,
+      color: '#e0f2fe',
+      count: 7,
+      speed: 155,
+      size: 3.0,
+      lifeSec: 0.22,
+      shape: 'spark',
+    });
+    const hitIds: string[] = [];
+    for (const enemy of combatSystem.enemies) {
+      if (Math.hypot(enemy.x - proj.x, enemy.y - proj.y) <= burstRadius + enemy.radius) {
+        hitIds.push(enemy.id);
+      }
+    }
+    for (const eid of hitIds) {
+      const idx = combatSystem.enemies.findIndex((e) => e.id === eid);
+      if (idx === -1) continue;
+      combatSystem.applyRogueliteDamageToEnemy({
+        enemyIndex: idx,
+        damage: Math.max(1, burstDmg),
+        sourceX: proj.x,
+        sourceY: proj.y,
+        knockSpeed: 70,
+        biomeId,
+        textColor: '#67e8f9',
+        isSignature: true,
+        damageCategory: 'signature',
+        callbacks,
+        rng,
+      });
+    }
   }
 
   private triggerFrostShardWave(
@@ -1697,26 +1935,34 @@ export class RogueliteAutoModuleSystem {
       const proj = this.friendlyProjectiles[i]!;
       proj.remainingSec -= dtSec;
 
-      // Gentle homing steering for Chili Turret fireballs
-      if (proj.kind === 'chili_fireball' && combatSystem.enemies.length > 0) {
-        let bestEnemy = combatSystem.enemies[0]!;
-        let bestDist = Math.hypot(bestEnemy.x - proj.x, bestEnemy.y - proj.y);
-        for (let eIdx = 1; eIdx < combatSystem.enemies.length; eIdx += 1) {
+      // Gentle homing steering for Chili Turret fireballs & homing ranged primary weapons (Starlight Ladle)
+      const homingTurnRate =
+        proj.kind === 'chili_fireball'
+          ? 4.2
+          : proj.kind === 'ranged_primary' && (proj.homingTurnRateRad ?? 0) > 0
+            ? (proj.homingTurnRateRad ?? 0)
+            : 0;
+      if (homingTurnRate > 0 && combatSystem.enemies.length > 0) {
+        const homingMaxRange = proj.kind === 'ranged_primary' ? 440 : 380;
+        let bestEnemy: (typeof combatSystem.enemies)[number] | null = null;
+        let bestDist = Infinity;
+        for (let eIdx = 0; eIdx < combatSystem.enemies.length; eIdx += 1) {
           const cand = combatSystem.enemies[eIdx]!;
+          if (proj.hitEnemyIds.has(cand.id)) continue;
           const d = Math.hypot(cand.x - proj.x, cand.y - proj.y);
           if (d < bestDist) {
             bestDist = d;
             bestEnemy = cand;
           }
         }
-        if (bestDist > 1 && bestDist <= 380) {
+        if (bestEnemy && bestDist > 1 && bestDist <= homingMaxRange) {
           const speed = Math.hypot(proj.vx, proj.vy);
           const curAngle = Math.atan2(proj.vy, proj.vx);
           const targetAngle = Math.atan2(bestEnemy.y - proj.y, bestEnemy.x - proj.x);
           let diff = targetAngle - curAngle;
           while (diff > Math.PI) diff -= Math.PI * 2;
           while (diff < -Math.PI) diff += Math.PI * 2;
-          const maxTurn = 4.2 * dtSec;
+          const maxTurn = homingTurnRate * dtSec;
           const nextAngle = curAngle + Math.max(-maxTurn, Math.min(maxTurn, diff));
           proj.vx = Math.cos(nextAngle) * speed;
           proj.vy = Math.sin(nextAngle) * speed;
@@ -1771,6 +2017,19 @@ export class RogueliteAutoModuleSystem {
           lifeSec: 0.22,
           shape: 'spark',
         });
+      } else if (bounced && proj.kind === 'ranged_primary') {
+        proj.piercesRemaining = Math.max(1, proj.maxPierceCount ?? 1);
+        proj.remainingSec = Math.max(proj.remainingSec, 0.38);
+        callbacks.onParticles?.({
+          x: proj.x,
+          y: proj.y,
+          color: '#bae6fd',
+          count: 4,
+          speed: 130,
+          size: 2.8,
+          lifeSec: 0.18,
+          shape: 'spark',
+        });
       }
 
       if (hitWall || proj.remainingSec <= 0) {
@@ -1788,7 +2047,144 @@ export class RogueliteAutoModuleSystem {
         const enemy = combatSystem.enemies[eIdx];
         if (!enemy || proj.hitEnemyIds.has(enemy.id)) continue;
         if (Math.hypot(enemy.x - proj.x, enemy.y - proj.y) <= proj.radius + enemy.radius) {
-          proj.hitEnemyIds.add(enemy.id);
+          const hitEnemyId = enemy.id;
+          proj.hitEnemyIds.add(hitEnemyId);
+
+          if (proj.kind === 'ranged_primary') {
+            const didCrit =
+              (proj.critChance ?? 0) > 0 &&
+              (proj.critMult ?? 1) > 1 &&
+              rng() < (proj.critChance ?? 0);
+            const hitDamage = didCrit
+              ? Math.max(1, Math.round(proj.damage * (proj.critMult ?? 1.5)))
+              : proj.damage;
+            combatSystem.applyRogueliteDamageToEnemy({
+              enemyIndex: eIdx,
+              damage: hitDamage,
+              sourceX: proj.x - proj.vx * 0.04,
+              sourceY: proj.y - proj.vy * 0.04,
+              knockSpeed: proj.knockSpeed ?? 95,
+              biomeId,
+              textColor: didCrit ? '#fb923c' : proj.color,
+              isSignature: false,
+              isCrit: didCrit,
+              skipCritRoll: true,
+              isRangedPrimary: true,
+              damageCategory: 'basic',
+              applyBurnSec: proj.applyBurnOnHit ? 2.5 : undefined,
+              applyBurnDps: proj.applyBurnOnHit
+                ? Math.max(2, Math.round(hitDamage * 0.25))
+                : undefined,
+              callbacks,
+              rng,
+            });
+            callbacks.onParticles?.({
+              x: proj.x,
+              y: proj.y,
+              color: '#bae6fd',
+              count: 3,
+              speed: 105,
+              size: 2.6,
+              lifeSec: 0.16,
+              shape: 'spark',
+            });
+            changed = true;
+            if ((proj.piercesRemaining ?? 0) > 0) {
+              proj.piercesRemaining = (proj.piercesRemaining ?? 1) - 1;
+              continue;
+            }
+            if (proj.bouncesRemaining > 0) {
+              proj.bouncesRemaining -= 1;
+              proj.piercesRemaining = Math.max(1, proj.maxPierceCount ?? 1);
+              proj.remainingSec = Math.max(proj.remainingSec, 0.42);
+              const speed = Math.max(240, Math.hypot(proj.vx, proj.vy));
+              let nextAngle = Math.atan2(proj.vy, proj.vx) + Math.PI * 0.78;
+              let bestDist = 300;
+              for (const other of combatSystem.enemies) {
+                if (other.id === hitEnemyId || other.hp <= 0) continue;
+                const d = Math.hypot(other.x - proj.x, other.y - proj.y);
+                if (d > 4 && d < bestDist) {
+                  bestDist = d;
+                  nextAngle = Math.atan2(other.y - proj.y, other.x - proj.x);
+                }
+              }
+              proj.vx = Math.cos(nextAngle) * speed;
+              proj.vy = Math.sin(nextAngle) * speed;
+              proj.hitEnemyIds.clear();
+              proj.hitEnemyIds.add(hitEnemyId);
+              callbacks.onParticles?.({
+                x: proj.x,
+                y: proj.y,
+                color: '#e0f2fe',
+                count: 5,
+                speed: 140,
+                size: 2.8,
+                lifeSec: 0.18,
+                shape: 'spark',
+              });
+              callbacks.onPlaySfx('hit', proj.x, { volumeScale: 0.35, pitchScale: 1.45 });
+              break;
+            }
+            consumed = true;
+            break;
+          }
+
+          if (proj.kind === 'skewer_bolt') {
+            const didCrit =
+              (proj.critChance ?? 0) > 0 &&
+              (proj.critMult ?? 1) > 1 &&
+              rng() < (proj.critChance ?? 0);
+            const hitDamage = didCrit
+              ? Math.max(1, Math.round(proj.damage * (proj.critMult ?? 1.5)))
+              : proj.damage;
+            combatSystem.applyRogueliteDamageToEnemy({
+              enemyIndex: eIdx,
+              damage: hitDamage,
+              sourceX: proj.x - proj.vx * 0.04,
+              sourceY: proj.y - proj.vy * 0.04,
+              knockSpeed: 75,
+              biomeId,
+              textColor: didCrit ? '#67e8f9' : proj.color,
+              isSignature: true,
+              isCrit: didCrit,
+              skipCritRoll: true,
+              damageCategory: 'signature',
+              callbacks,
+              rng,
+            });
+            callbacks.onParticles?.({
+              x: proj.x,
+              y: proj.y,
+              color: '#bae6fd',
+              count: 3,
+              speed: 110,
+              size: 2.4,
+              lifeSec: 0.16,
+              shape: 'spark',
+            });
+            if (
+              (proj.tier ?? 1) >= 4 &&
+              !proj.boltBurstTriggered &&
+              (didCrit || proj.hitEnemyIds.size >= 2)
+            ) {
+              this.triggerSkewerBoltBurst(
+                proj,
+                Math.max(1, Math.round(hitDamage * 0.45)),
+                biomeId,
+                combatSystem,
+                callbacks,
+                rng,
+              );
+            }
+            changed = true;
+            if ((proj.piercesRemaining ?? 0) > 0) {
+              proj.piercesRemaining = (proj.piercesRemaining ?? 1) - 1;
+              continue;
+            }
+            consumed = true;
+            break;
+          }
+
           const isTier4Chili = proj.kind === 'chili_fireball' && (proj.tier ?? 1) >= 4;
           const isWeaponModProjectile = proj.kind === 'bouncing_pancake';
           combatSystem.applyRogueliteDamageToEnemy({

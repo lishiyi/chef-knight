@@ -186,6 +186,7 @@ const FALLBACK_ROGUELITE_COLD: RogueliteColdSnapshot = Object.freeze({
   biomeId: 'fungal_foyer',
   isBossWave: false,
   weaponId: 'iron_spatula',
+  combatStyle: 'melee',
   archetypeId: 'default_chef',
   level: 1,
   ownedItems: EMPTY_NUMBER_RECORD,

@@ -60,7 +60,7 @@ import {
   type WeaponId,
   type WeaponMasteryBonusTotals,
 } from '@/data';
-import type { ChefArchetypeId } from '@/data/roguelite';
+import type { ChefArchetypeId, RogueliteCombatStyle } from '@/data/roguelite';
 import { CanvasRenderer } from '@/game/render';
 import type { RogueliteSaveStore } from '@/game/roguelite/RogueliteSaveStore';
 import { RogueliteSessionController } from '@/game/roguelite/RogueliteSessionController';
@@ -945,8 +945,12 @@ export class GameEngine {
 
   // --- Roguelite ("Hearth Trial") Session Command API (strictly isolated from mainline save) ---
 
-  startRogueliteRun(weaponId?: WeaponId, archetypeId?: ChefArchetypeId): boolean {
-    return this.rogueliteController.startRun(weaponId, archetypeId);
+  startRogueliteRun(
+    weaponId?: WeaponId,
+    archetypeId?: ChefArchetypeId,
+    combatStyle?: RogueliteCombatStyle,
+  ): boolean {
+    return this.rogueliteController.startRun(weaponId, archetypeId, combatStyle);
   }
 
   resumeRogueliteRun(): boolean {

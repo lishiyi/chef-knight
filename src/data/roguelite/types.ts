@@ -10,6 +10,10 @@ import type { WeaponId } from '../weapons';
 
 export type RogueliteRarity = 'common' | 'uncommon' | 'rare' | 'epic';
 
+export type RogueliteCombatStyle = 'melee' | 'ranged';
+
+export const DEFAULT_ROGUELITE_COMBAT_STYLE: RogueliteCombatStyle = 'melee';
+
 export const ROGUELITE_RARITY_ORDER: readonly RogueliteRarity[] = [
   'common',
   'uncommon',
@@ -136,6 +140,7 @@ export type RogueliteAutoModuleId =
   | 'mod_schnitzel_hammer'
   | 'mod_orbiting_spatulas'
   | 'mod_frost_shaved_ice'
+  | 'mod_skewer_crossbow'
   | 'mod_chili_turret_goblin'
   | 'mod_soup_patrol_goblin'
   | 'mod_pepper_mortar_goblin';
@@ -166,11 +171,39 @@ export interface RogueliteAutoModuleDef {
 export type WeaponModSpecialEffectId =
   | 'spatula_clear_bullets'
   | 'spatula_flame_dot'
-  | 'spatula_bouncing_pancake';
+  | 'spatula_bouncing_pancake'
+  | 'ranged_multishot'
+  | 'ranged_pierce_burn'
+  | 'ranged_ricochet';
+
+export type RogueliteRangedVisualStyle =
+  | 'blade'
+  | 'crescent'
+  | 'twin_bolt'
+  | 'lance_needle'
+  | 'wok_wave'
+  | 'starlight_orb';
+
+export interface RogueliteRangedWeaponProfile {
+  readonly weaponId: WeaponId;
+  readonly damageMult: number;
+  readonly rangeMult: number;
+  readonly projectileSpeed: number;
+  readonly projectileRadius: number;
+  readonly projectileCount: number;
+  readonly parallelOffsetPx?: number;
+  readonly pierceCount: number;
+  readonly knockSpeed: number;
+  readonly homingTurnRateRad?: number;
+  readonly visualStyle: RogueliteRangedVisualStyle;
+  readonly color: string;
+  readonly descKey: TranslationKey;
+}
 
 export interface WeaponModDef {
   readonly id: string;
-  readonly weaponId: WeaponId;
+  readonly weaponId: WeaponId | 'any';
+  readonly combatStyle?: RogueliteCombatStyle;
   readonly nameKey: TranslationKey;
   readonly descKey: TranslationKey;
   readonly icon: string;
@@ -316,6 +349,7 @@ export interface RogueliteRunHistoryEntry {
   readonly floorIndex: 1 | 2 | 3;
   readonly biomeId: BiomeId;
   readonly weaponId: WeaponId;
+  readonly combatStyle: RogueliteCombatStyle;
   readonly level: number;
   readonly score: number;
   readonly totalKills: number;
@@ -334,6 +368,7 @@ export interface RogueliteRunState {
   readonly updatedAtIso: string;
   readonly archetypeId: ChefArchetypeId;
   readonly weaponId: WeaponId;
+  readonly combatStyle: RogueliteCombatStyle;
   readonly currentWave: number;
   readonly phase: RogueliteRunPhase;
   readonly level: number;

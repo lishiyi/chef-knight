@@ -206,6 +206,180 @@ export class WeaponVfxRenderer {
         ctx.closePath();
         ctx.fillStyle = '#f0f9ff';
         ctx.fill();
+      } else if (proj.kind === 'ranged_primary') {
+        const angle = Math.atan2(proj.vy, proj.vx);
+        const fadeFactor = proj.remainingSec < 0.14 ? Math.max(0.25, proj.remainingSec / 0.14) : 1;
+        ctx.globalAlpha = (reducedPlayerVfx ? 0.56 : 0.88) * fadeFactor;
+        ctx.rotate(angle);
+        const style = proj.rangedVisualStyle ?? 'blade';
+        const r = proj.radius;
+
+        if (!reducedPlayerVfx) {
+          // Crisp cool-tone directional slipstream tail (strictly ice-cyan / star-blue, zero red)
+          ctx.beginPath();
+          ctx.moveTo(-r * 0.4, 0);
+          ctx.lineTo(-r * 2.3, 0);
+          ctx.strokeStyle = 'rgba(125, 211, 252, 0.52)';
+          ctx.lineWidth = Math.max(1.8, r * 0.28);
+          ctx.lineCap = 'round';
+          ctx.stroke();
+        }
+
+        if (style === 'crescent') {
+          // Butcher Cleaver: wide ice-cyan crescent wave blade
+          ctx.beginPath();
+          ctx.arc(-r * 0.35, 0, r * 1.08, -Math.PI * 0.44, Math.PI * 0.44);
+          ctx.strokeStyle = proj.color;
+          ctx.lineWidth = Math.max(4.5, r * 0.34);
+          ctx.lineCap = 'round';
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(-r * 0.25, 0, r * 1.02, -Math.PI * 0.36, Math.PI * 0.36);
+          ctx.strokeStyle = '#e0f2fe';
+          ctx.lineWidth = Math.max(2, r * 0.15);
+          ctx.stroke();
+        } else if (style === 'wok_wave') {
+          // Cast-Iron Wok: broad concave cyan shockwave arc
+          ctx.beginPath();
+          ctx.arc(-r * 0.45, 0, r * 1.12, -Math.PI * 0.48, Math.PI * 0.48);
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+          ctx.lineWidth = Math.max(7, r * 0.42);
+          ctx.lineCap = 'round';
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(-r * 0.35, 0, r * 1.06, -Math.PI * 0.42, Math.PI * 0.42);
+          ctx.strokeStyle = '#bae6fd';
+          ctx.lineWidth = Math.max(2.6, r * 0.16);
+          ctx.stroke();
+        } else if (style === 'lance_needle') {
+          // Skewer Lance: elongated piercing ice-crystal needle
+          const len = r * 2.75;
+          const halfW = r * 0.58;
+          ctx.beginPath();
+          ctx.moveTo(len, 0);
+          ctx.lineTo(0, -halfW);
+          ctx.lineTo(-len * 0.85, 0);
+          ctx.lineTo(0, halfW);
+          ctx.closePath();
+          ctx.fillStyle = proj.color;
+          ctx.fill();
+          ctx.strokeStyle = '#e0f2fe';
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(len * 0.72, 0);
+          ctx.lineTo(-len * 0.42, 0);
+          ctx.strokeStyle = '#f8fafc';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+        } else if (style === 'starlight_orb') {
+          // Starlight Ladle: luminous star-blue homing orb with pale-platinum star core
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 1.25, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(147, 197, 253, 0.32)';
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.85, 0, Math.PI * 2);
+          ctx.fillStyle = proj.color;
+          ctx.fill();
+          ctx.strokeStyle = '#e0f2fe';
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+
+          // 4-point platinum star core
+          const sr = r * 0.58;
+          ctx.beginPath();
+          ctx.moveTo(sr, 0);
+          ctx.lineTo(0, -sr * 0.38);
+          ctx.lineTo(-sr, 0);
+          ctx.lineTo(0, sr * 0.38);
+          ctx.closePath();
+          ctx.fillStyle = '#fef9c3';
+          ctx.fill();
+        } else if (style === 'twin_bolt') {
+          // Twin Whisks: compact high-speed star-blue dart
+          const len = r * 2.05;
+          const halfW = r * 0.65;
+          ctx.beginPath();
+          ctx.moveTo(len, 0);
+          ctx.lineTo(-len * 0.55, -halfW);
+          ctx.lineTo(-len * 0.2, 0);
+          ctx.lineTo(-len * 0.55, halfW);
+          ctx.closePath();
+          ctx.fillStyle = proj.color;
+          ctx.fill();
+          ctx.strokeStyle = '#f0f9ff';
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+        } else {
+          // Iron Spatula default: crisp ice-cyan directional energy blade
+          const len = r * 2.15;
+          const halfW = r * 0.72;
+          ctx.beginPath();
+          ctx.moveTo(len, 0);
+          ctx.lineTo(0, -halfW);
+          ctx.lineTo(-len * 0.72, 0);
+          ctx.lineTo(0, halfW);
+          ctx.closePath();
+          ctx.fillStyle = proj.color;
+          ctx.fill();
+          ctx.strokeStyle = '#e0f2fe';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(len * 0.65, 0);
+          ctx.lineTo(0, -halfW * 0.36);
+          ctx.lineTo(-len * 0.35, 0);
+          ctx.lineTo(0, halfW * 0.36);
+          ctx.closePath();
+          ctx.fillStyle = '#f8fafc';
+          ctx.fill();
+        }
+      } else if (proj.kind === 'skewer_bolt') {
+        // Skewer Auto-Crossbow: slender ultra-fast cold ice-cyan iron skewer bolt
+        const angle = Math.atan2(proj.vy, proj.vx);
+        const fadeFactor = proj.remainingSec < 0.14 ? Math.max(0.25, proj.remainingSec / 0.14) : 1;
+        ctx.globalAlpha = (reducedPlayerVfx ? 0.58 : 0.9) * fadeFactor;
+        ctx.rotate(angle);
+        const len = proj.radius * 2.6;
+        const halfW = proj.radius * 0.48;
+
+        if (!reducedPlayerVfx) {
+          ctx.beginPath();
+          ctx.moveTo(-len * 0.65, 0);
+          ctx.lineTo(-len * 1.75, 0);
+          ctx.strokeStyle = 'rgba(103, 232, 249, 0.52)';
+          ctx.lineWidth = 1.8;
+          ctx.lineCap = 'round';
+          ctx.stroke();
+        }
+
+        // Slender spearhead + shaft
+        ctx.beginPath();
+        ctx.moveTo(len, 0);
+        ctx.lineTo(len * 0.25, -halfW);
+        ctx.lineTo(-len * 0.85, -halfW * 0.35);
+        ctx.lineTo(-len * 0.85, halfW * 0.35);
+        ctx.lineTo(len * 0.25, halfW);
+        ctx.closePath();
+        ctx.fillStyle = proj.color;
+        ctx.fill();
+        ctx.strokeStyle = '#e0f2fe';
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+
+        // Bright platinum tip highlight
+        ctx.beginPath();
+        ctx.moveTo(len * 0.9, 0);
+        ctx.lineTo(len * 0.1, 0);
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
       } else if (proj.kind === 'reflected_bullet') {
         ctx.beginPath();
         ctx.arc(0, 0, proj.radius, 0, Math.PI * 2);

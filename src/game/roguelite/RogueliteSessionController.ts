@@ -30,12 +30,17 @@ import {
 import {
   type ChefArchetypeId,
   DEFAULT_CHEF_ARCHETYPE_ID,
+  DEFAULT_ROGUELITE_COMBAT_STYLE,
+  getRogueliteRangedWeaponProfile,
   getRogueliteShopItemDef,
   getRogueliteWaveConfig,
+  getRogueliteWeaponModsForRun,
   getWeaponModsForWeapon,
   ROGUELITE_MAX_MODULE_SLOTS,
+  ROGUELITE_RANGED_BASE_RANGE_PX,
   ROGUELITE_SHOP_ITEMS,
   ROGUELITE_TOTAL_WAVES,
+  type RogueliteCombatStyle,
   type RogueliteDefeatCause,
   type RogueliteEquippedModule,
   type RogueliteLevelUpOption,
@@ -296,6 +301,7 @@ interface MutableRogueliteRunState {
   updatedAtIso: string;
   archetypeId: ChefArchetypeId;
   weaponId: WeaponId;
+  combatStyle: RogueliteCombatStyle;
   currentWave: number;
   phase: RogueliteRunPhase;
   level: number;
@@ -486,6 +492,8 @@ export function buildRogueliteComputedStats(
   rlStats: RogueliteComputedStats,
   emptyModuleSlots: number,
   level = 1,
+  combatStyle: RogueliteCombatStyle = DEFAULT_ROGUELITE_COMBAT_STYLE,
+  weaponId: WeaponId = DEFAULT_WEAPON_ID,
 ): ComputedStats {
   const emptyBonusMult =
     1 + Math.max(0, emptyModuleSlots) * ROGUELITE_EMPTY_SLOT_WEAPON_DAMAGE_BONUS;
@@ -495,6 +503,16 @@ export function buildRogueliteComputedStats(
     Math.round(rlStats.finalDamage * emptyBonusMult * levelWeaponMult),
   );
   const attackCooldownSec = Math.max(0.08, 1 / Math.max(0.2, rlStats.attackSpeed));
+  let attackRange = Math.round(rlStats.attackRange);
+  if (combatStyle === 'ranged') {
+    const profile = getRogueliteRangedWeaponProfile(weaponId);
+    const weaponDef = getWeaponDef(weaponId);
+    const targetRangedRange = Math.round(
+      ROGUELITE_RANGED_BASE_RANGE_PX * rlStats.attackRangeMult * profile.rangeMult,
+    );
+    // Compensate for melee weapon.rangeDeltaPx added inside computeEffectivePlayerCombatStats
+    attackRange = Math.max(120, targetRangedRange - weaponDef.rangeDeltaPx);
+  }
   return {
     damage: effectiveDamage,
     signatureBaseDamage: Math.max(1, Math.round(rlStats.finalDamage)),
@@ -503,7 +521,7 @@ export function buildRogueliteComputedStats(
     eliteBossDamageMult: 1,
     attackCooldownSec,
     attackArcDeg: ROGUELITE_BASE_STATS.attackArcDeg,
-    attackRange: Math.round(rlStats.attackRange),
+    attackRange,
     maxHp: rlStats.maxHp,
     moveSpeedMult: rlStats.moveSpeedMult,
     runDurationSec: 60,
@@ -746,6 +764,7 @@ export interface RogueliteArenaObservation {
   readonly traps: readonly ActiveTrapEntity[];
   readonly lootDrops: readonly LootDropEntity[];
   readonly goblinSummons: readonly RogueliteGoblinSummonEntity[];
+  readonly combatStyle: RogueliteCombatStyle;
   readonly attackRange: number;
   readonly moveSpeed: number;
   readonly hp: number;
@@ -977,6 +996,7 @@ export class RogueliteSessionController {
       traps: this.ctx.combatSystem.traps,
       lootDrops: this.ctx.combatSystem.lootDrops,
       goblinSummons: this.autoModuleSystem.goblinSummons,
+      combatStyle: this.run?.combatStyle ?? DEFAULT_ROGUELITE_COMBAT_STYLE,
       attackRange: this.ctx.combatSystem.playerCombat.attackRange,
       moveSpeed: this.cachedStats.moveSpeed * this.ctx.combatSystem.getPlayerTrapSpeedMult(),
       hp: this.ctx.combatSystem.playerHealth.current,
@@ -1070,6 +1090,7 @@ export class RogueliteSessionController {
       updatedAtIso: new Date().toISOString(),
       archetypeId: run.archetypeId,
       weaponId: run.weaponId,
+      combatStyle: run.combatStyle,
       currentWave: run.currentWave,
       phase: run.phase,
       level: run.level,
@@ -1116,8 +1137,11 @@ export class RogueliteSessionController {
   startRun(
     weaponId: WeaponId = DEFAULT_WEAPON_ID,
     archetypeId: ChefArchetypeId = DEFAULT_CHEF_ARCHETYPE_ID,
+    combatStyle: RogueliteCombatStyle = DEFAULT_ROGUELITE_COMBAT_STYLE,
   ): boolean {
     const resolvedWeaponId: WeaponId = WEAPONS_BY_ID.has(weaponId) ? weaponId : DEFAULT_WEAPON_ID;
+    const resolvedCombatStyle: RogueliteCombatStyle =
+      combatStyle === 'ranged' ? 'ranged' : DEFAULT_ROGUELITE_COMBAT_STYLE;
     const nowIso = new Date().toISOString();
     const initialStats = computeRogueliteStats({ archetypeId });
 
@@ -1139,6 +1163,7 @@ export class RogueliteSessionController {
       updatedAtIso: nowIso,
       archetypeId,
       weaponId: resolvedWeaponId,
+      combatStyle: resolvedCombatStyle,
       currentWave: 1,
       phase: 'combat',
       level: 1,
@@ -1199,6 +1224,7 @@ export class RogueliteSessionController {
       updatedAtIso: saved.updatedAtIso,
       archetypeId: saved.archetypeId,
       weaponId: saved.weaponId,
+      combatStyle: saved.combatStyle,
       currentWave: saved.currentWave,
       phase: saved.phase === 'shop' ? 'shop' : 'combat',
       level: saved.level,
@@ -1441,7 +1467,13 @@ export class RogueliteSessionController {
     if (!this.run) return;
     const wave = getRogueliteWaveConfig(this.run.currentWave);
     const emptySlots = Math.max(0, ROGUELITE_MAX_MODULE_SLOTS - this.run.equippedModules.length);
-    const adaptedStats = buildRogueliteComputedStats(this.cachedStats, emptySlots, this.run.level);
+    const adaptedStats = buildRogueliteComputedStats(
+      this.cachedStats,
+      emptySlots,
+      this.run.level,
+      this.run.combatStyle,
+      this.run.weaponId,
+    );
     const waveDiff = buildWaveDifficultyConfig(wave, this.cachedStats);
 
     this.ctx.combatSystem.setEquippedWeapon(this.run.weaponId, { kills: 0, refined: false });
@@ -1461,7 +1493,9 @@ export class RogueliteSessionController {
     waveDiff: DungeonDifficultyConfig,
   ): RogueliteCombatContext {
     const activeEffects = new Set<string>(this.cachedStats.activeSpecialEffects);
+    const combatStyle = this.run?.combatStyle ?? DEFAULT_ROGUELITE_COMBAT_STYLE;
     return {
+      combatStyle,
       stageIndex: wave.stageIndex,
       damageTakenMult: this.cachedStats.damageTakenMult,
       dodgePct: this.cachedStats.dodgePct,
@@ -1470,6 +1504,36 @@ export class RogueliteSessionController {
       enemyDamageMult: wave.enemyDamageMult,
       activeEffects,
       difficultyConfigOverride: waveDiff,
+      onRangedPrimaryFired: (
+        player,
+        weaponId,
+        baseDamage,
+        critChance,
+        critMult,
+        effectiveRange,
+      ) => {
+        this.autoModuleSystem.spawnRangedPrimaryShots({
+          player,
+          weaponId,
+          baseDamage,
+          critChance,
+          critMult,
+          effectiveRange,
+          activeEffects,
+        });
+        const spawnX = player.x + Math.cos(player.aimAngleRad) * (player.radius + 10);
+        const spawnY = player.y + Math.sin(player.aimAngleRad) * (player.radius + 10);
+        this.ctx.renderer.effects.spawnBurst({
+          x: spawnX,
+          y: spawnY,
+          color: '#bae6fd',
+          count: 3,
+          speed: 115,
+          size: 2.6,
+          lifeSec: 0.14,
+          shape: 'spark',
+        });
+      },
       onCritHit: () => {
         // Burn-on-crit also nudges active auto-module cooldowns forward slightly
         this.autoModuleSystem.reduceAllCooldowns(0.15);
@@ -2492,10 +2556,14 @@ export class RogueliteSessionController {
         this.ctx.input.getLastInputKind() === 'gamepad' ||
         this.ctx.input.getLastInputKind() === 'touch')
     ) {
+      const autoAimRange =
+        this.run.combatStyle === 'ranged'
+          ? Math.max(460, this.ctx.combatSystem.playerCombat.attackRange * 1.15)
+          : this.ctx.combatSystem.playerCombat.attackRange * 2.4;
       const nearestAngle = this.ctx.combatSystem.findNearestTargetAngle(
         player.x,
         player.y,
-        this.ctx.combatSystem.playerCombat.attackRange * 2.4,
+        autoAimRange,
       );
       if (nearestAngle !== null) {
         this.ctx.movementSystem.setAimAngleRad(nearestAngle);
@@ -2503,7 +2571,13 @@ export class RogueliteSessionController {
     }
 
     const emptySlots = Math.max(0, ROGUELITE_MAX_MODULE_SLOTS - this.run.equippedModules.length);
-    const adaptedStats = buildRogueliteComputedStats(this.cachedStats, emptySlots, this.run.level);
+    const adaptedStats = buildRogueliteComputedStats(
+      this.cachedStats,
+      emptySlots,
+      this.run.level,
+      this.run.combatStyle,
+      this.run.weaponId,
+    );
     const callbacks = this.createStepCallbacks(wave);
     const attackRequested = isSettling
       ? false
@@ -2723,9 +2797,10 @@ export class RogueliteSessionController {
     this.levelUpBossLuckBonus = wave.isBossWave ? ROGUELITE_BOSS_LEVELUP_LUCK_BONUS : 0;
 
     if (wave.grantsWeaponMod) {
-      this.pendingWeaponModChoices = getWeaponModsForWeapon(this.run.weaponId).filter(
-        (m) => !this.run!.weaponModIds.includes(m.id),
-      );
+      this.pendingWeaponModChoices = getRogueliteWeaponModsForRun(
+        this.run.weaponId,
+        this.run.combatStyle,
+      ).filter((m) => !this.run!.weaponModIds.includes(m.id));
     } else {
       this.pendingWeaponModChoices = [];
     }
@@ -2820,6 +2895,7 @@ export class RogueliteSessionController {
       floorIndex: wave.floorIndex,
       biomeId: wave.biomeId,
       weaponId: this.run.weaponId,
+      combatStyle: this.run.combatStyle,
       level: this.run.level,
       score: this.run.score,
       totalKills: this.run.totalKills,
@@ -3162,7 +3238,7 @@ export class RogueliteSessionController {
     if (!this.isActive() || !this.run) {
       return false;
     }
-    const currentMods = getWeaponModsForWeapon(this.run.weaponId);
+    const currentMods = getRogueliteWeaponModsForRun(this.run.weaponId, this.run.combatStyle);
     const unownedCurrent = currentMods.filter((m) => !this.run!.weaponModIds.includes(m.id));
     const spatulaMods = getWeaponModsForWeapon(DEFAULT_WEAPON_ID);
     const unownedSpatula = spatulaMods.filter((m) => !this.run!.weaponModIds.includes(m.id));
@@ -3261,6 +3337,7 @@ export class RogueliteSessionController {
       biomeId: wave.biomeId,
       isBossWave: wave.isBossWave,
       weaponId: this.run?.weaponId ?? DEFAULT_WEAPON_ID,
+      combatStyle: this.run?.combatStyle ?? DEFAULT_ROGUELITE_COMBAT_STYLE,
       archetypeId: this.run?.archetypeId ?? DEFAULT_CHEF_ARCHETYPE_ID,
       level: this.run?.level ?? 1,
       ownedItems: this.run ? { ...this.run.ownedItems } : {},

@@ -374,6 +374,7 @@ export interface RogueliteColdSnapshot {
   readonly biomeId: BiomeId;
   readonly isBossWave: boolean;
   readonly weaponId: WeaponId;
+  readonly combatStyle: import('@/data/roguelite').RogueliteCombatStyle;
   readonly archetypeId: import('@/data/roguelite').ChefArchetypeId;
   readonly level: number;
   readonly ownedItems: Readonly<Record<string, number>>;
