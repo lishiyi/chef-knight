@@ -1214,12 +1214,15 @@ export class RogueliteSessionController {
     this.ctx.input.clearAll();
 
     // Single-room arena reusing biome floor/obstacles/atmosphere with zero side-room doors
-    const layout = getDungeonRoomLayout({
+    const baseLayout = getDungeonRoomLayout({
       biomeId: wave.biomeId,
       layerIndex: wave.floorIndex,
       roomKind: 'hub',
       exitSpecs: [],
     });
+    const layout = wave.isBossWave
+      ? { ...baseLayout, obstacles: [...baseLayout.obstacles] }
+      : baseLayout;
     this.ctx.loadSceneLayout(layout);
     this.syncCombatSystemForRoguelite();
     this.ctx.combatSystem.playerHealth.current = Math.max(

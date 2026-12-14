@@ -483,6 +483,103 @@ export function drawSubtleMobLungeLane(
 }
 
 /**
+ * Low-noise fan cone telegraph exclusively for normal ranged mobs (e.g. Roguelite Tier-3 shooters):
+ * warm apricot/light-orange palette, short cones (~34-38px), soft translucency with no heavy dark
+ * border or high-saturation red fill, growing smoothly from the mob's perimeter as progress p -> 1.
+ */
+export function drawSubtleMobFanCones(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  rStart: number,
+  angles: readonly number[],
+  progress: number,
+  maxConeLen: number,
+  palette: CelTelegraphPalette,
+): void {
+  const count = angles.length;
+  if (count === 0) return;
+
+  const p = Math.max(0, Math.min(1, progress));
+  const ease = 1 - (1 - p) * (1 - p);
+  const coneLen = 6 + ease * Math.max(8, maxConeLen - 6);
+
+  let minGap = Math.PI;
+  for (let i = 1; i < count; i += 1) {
+    const gap = Math.abs(angles[i]! - angles[i - 1]!);
+    if (gap > 1e-4 && gap < minGap) {
+      minGap = gap;
+    }
+  }
+  const baseHalfW = count > 1 ? 6.5 : 8.2;
+  const maxSafeHalfArc = count >= 2 ? minGap * 0.3 : 0.34;
+  const halfArc = Math.min(
+    maxSafeHalfArc,
+    (baseHalfW * (0.65 + ease * 0.35)) / Math.max(12, rStart),
+  );
+
+  const bx = rStart * Math.cos(halfArc);
+  const by = rStart * Math.sin(halfArc);
+  const ctrlX = rStart + coneLen * 0.42;
+  const ctrlY = by * 0.56;
+  const tipX = rStart + coneLen;
+
+  const coreHalfArc = halfArc * 0.48;
+  const coreBx = (rStart + 1) * Math.cos(coreHalfArc);
+  const coreBy = (rStart + 1) * Math.sin(coreHalfArc);
+  const coreTipX = rStart + Math.max(3, coneLen * 0.72);
+  const coreCtrlX = rStart + coneLen * 0.32;
+  const coreCtrlY = coreBy * 0.52;
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.setLineDash([]);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  for (let i = 0; i < count; i += 1) {
+    const a = angles[i]!;
+    ctx.save();
+    ctx.rotate(a);
+
+    // 1) Soft warm apricot cone body
+    ctx.beginPath();
+    ctx.moveTo(bx, -by);
+    ctx.quadraticCurveTo(ctrlX, -ctrlY, tipX, 0);
+    ctx.quadraticCurveTo(ctrlX, ctrlY, bx, by);
+    ctx.arc(0, 0, rStart, halfArc, -halfArc, true);
+    ctx.closePath();
+    ctx.globalAlpha = 0.17 + p * 0.23;
+    ctx.fillStyle = p > 0.72 ? palette.bodyHot : palette.bodyBase;
+    ctx.fill();
+
+    // 2) Subtle inner warm highlight core
+    ctx.beginPath();
+    ctx.moveTo(coreBx, -coreBy);
+    ctx.quadraticCurveTo(coreCtrlX, -coreCtrlY, coreTipX, 0);
+    ctx.quadraticCurveTo(coreCtrlX, coreCtrlY, coreBx, coreBy);
+    ctx.closePath();
+    ctx.globalAlpha = 0.2 + p * 0.24;
+    ctx.fillStyle = palette.coreWarm;
+    ctx.fill();
+
+    // 3) Hairline soft perimeter accent (no thick black border)
+    ctx.beginPath();
+    ctx.moveTo(bx, -by);
+    ctx.quadraticCurveTo(ctrlX, -ctrlY, tipX, 0);
+    ctx.quadraticCurveTo(ctrlX, ctrlY, bx, by);
+    ctx.globalAlpha = 0.22 + p * 0.16;
+    ctx.strokeStyle = palette.ink;
+    ctx.lineWidth = 1.0;
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+/**
  * Style A cel-shaded rim-welded concave energy cones ('fan'):
  * Strictly 1 cone per locked projectile angle, growing outward from `rStart` with zero center occlusion.
  */
@@ -1081,6 +1178,32 @@ export function drawEnemyChargeTelegraph(
       Math.max(9, enemy.radius * 0.56),
       prog,
       elapsedSec,
+      ROGUELITE_MOB_LUNGE_PALETTE,
+    );
+    return;
+  }
+
+  if (
+    !enemy.isBoss &&
+    !enemy.isElite &&
+    enemy.rogueliteShotTelegraphActive &&
+    enemy.telegraphKind === 'fan' &&
+    enemy.telegraphAngles &&
+    enemy.telegraphAngles.length > 0
+  ) {
+    const telegraphDur = Math.max(0.15, enemy.telegraphDurationSec ?? 0.45);
+    const remainingSec = Math.max(0, enemy.rogueliteShotTelegraphSec ?? 0);
+    const prog = Math.max(0, Math.min(1, 1 - remainingSec / telegraphDur));
+    const angles = enemy.telegraphAngles;
+    const maxConeLen = angles.length > 1 ? 34 : 38;
+    drawSubtleMobFanCones(
+      ctx,
+      enemy.x,
+      enemy.y,
+      enemy.radius + 5,
+      angles,
+      prog,
+      maxConeLen,
       ROGUELITE_MOB_LUNGE_PALETTE,
     );
     return;

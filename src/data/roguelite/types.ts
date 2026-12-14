@@ -135,8 +135,10 @@ export type RogueliteAutoModuleId =
   | 'mod_bouncing_rolling_pin'
   | 'mod_schnitzel_hammer'
   | 'mod_orbiting_spatulas'
+  | 'mod_frost_shaved_ice'
   | 'mod_chili_turret_goblin'
-  | 'mod_soup_patrol_goblin';
+  | 'mod_soup_patrol_goblin'
+  | 'mod_pepper_mortar_goblin';
 
 export type RogueliteModuleKind = 'signature_auto' | 'goblin_summon';
 

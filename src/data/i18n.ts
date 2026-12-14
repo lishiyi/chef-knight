@@ -624,10 +624,14 @@ export type TranslationKey =
   | 'rl_mod_schnitzel_hammer_desc'
   | 'rl_mod_orbiting_spatulas_name'
   | 'rl_mod_orbiting_spatulas_desc'
+  | 'rl_mod_frost_shaved_ice_name'
+  | 'rl_mod_frost_shaved_ice_desc'
   | 'rl_mod_chili_turret_goblin_name'
   | 'rl_mod_chili_turret_goblin_desc'
   | 'rl_mod_soup_patrol_goblin_name'
   | 'rl_mod_soup_patrol_goblin_desc'
+  | 'rl_mod_pepper_mortar_goblin_name'
+  | 'rl_mod_pepper_mortar_goblin_desc'
   | 'rl_item_cast_iron_skillet_name'
   | 'rl_item_cast_iron_skillet_desc'
   | 'rl_item_pepper_grinder_name'
@@ -638,6 +642,10 @@ export type TranslationKey =
   | 'rl_item_blazing_chili_oil_desc'
   | 'rl_item_sous_chef_whistle_name'
   | 'rl_item_sous_chef_whistle_desc'
+  | 'rl_item_double_edge_cleaver_name'
+  | 'rl_item_double_edge_cleaver_desc'
+  | 'rl_item_fermented_soy_glaze_name'
+  | 'rl_item_fermented_soy_glaze_desc'
   | 'rl_item_thick_chef_apron_name'
   | 'rl_item_thick_chef_apron_desc'
   | 'rl_item_simmering_bone_broth_name'
@@ -648,6 +656,10 @@ export type TranslationKey =
   | 'rl_item_vampiric_truffle_sauce_desc'
   | 'rl_item_emergency_souffle_name'
   | 'rl_item_emergency_souffle_desc'
+  | 'rl_item_ginger_tea_thermos_name'
+  | 'rl_item_ginger_tea_thermos_desc'
+  | 'rl_item_bamboo_steamer_shield_name'
+  | 'rl_item_bamboo_steamer_shield_desc'
   | 'rl_item_golden_tip_jar_name'
   | 'rl_item_golden_tip_jar_desc'
   | 'rl_item_wholesale_voucher_name'
@@ -658,6 +670,10 @@ export type TranslationKey =
   | 'rl_item_leftover_bounty_box_desc'
   | 'rl_item_vip_tasting_pass_name'
   | 'rl_item_vip_tasting_pass_desc'
+  | 'rl_item_spice_abacus_name'
+  | 'rl_item_spice_abacus_desc'
+  | 'rl_item_michelin_fork_name'
+  | 'rl_item_michelin_fork_desc'
   | 'rl_item_honey_slow_glaze_name'
   | 'rl_item_honey_slow_glaze_desc'
   | 'rl_item_asbestos_oven_mitts_name'
@@ -668,6 +684,10 @@ export type TranslationKey =
   | 'rl_item_pressure_relief_valve_desc'
   | 'rl_item_starlight_seasoning_rack_name'
   | 'rl_item_starlight_seasoning_rack_desc'
+  | 'rl_item_oil_skimmer_net_name'
+  | 'rl_item_oil_skimmer_net_desc'
+  | 'rl_item_turbo_bellows_name'
+  | 'rl_item_turbo_bellows_desc'
   | 'rl_wmod_spatula_heavy_parry_name'
   | 'rl_wmod_spatula_heavy_parry_desc'
   | 'rl_wmod_spatula_flame_stirfry_name'
@@ -1438,12 +1458,18 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_mod_schnitzel_hammer_desc: '周期性砸落大范围震荡重锤击飞周围敌人，升阶扩大冲击半径。',
     rl_mod_orbiting_spatulas_name: '环绕旋转锅铲',
     rl_mod_orbiting_spatulas_desc: '召唤多柄旋转铁铲环绕护体切割来犯之敌，升阶增加铲数与转速。',
+    rl_mod_frost_shaved_ice_name: '刨冰霜冻机',
+    rl_mod_frost_shaved_ice_desc:
+      '周期性朝最近敌人喷射扇形穿透冰碴弹幕，升阶增加冰碴数与射程；4 阶满级冰碴命中 2 目标或飞至终点时炸开寒霜冲击波。',
     rl_mod_chili_turret_goblin_name: '辣椒炮台哥布林',
     rl_mod_chili_turret_goblin_desc:
       '每波在地图随机安全位置部署固定式哥布林炮台，持续喷射追踪辣椒火球。',
     rl_mod_soup_patrol_goblin_name: '熬汤哥布林',
     rl_mod_soup_patrol_goblin_desc:
-      '每波在地图随机安全位置部署固定式熬汤哥布林，泼洒滚烫浓汤并仅在靠近其周围光环内回复主厨生命。',
+      '每波在地图随机安全位置部署固定式熬汤哥布林，泼洒滚烫浓汤并展开强力治疗光环持续回复光环内主厨生命（受召唤威力加成）。',
+    rl_mod_pepper_mortar_goblin_name: '花椒迫击炮哥布林',
+    rl_mod_pepper_mortar_goblin_desc:
+      '每波在地图随机安全位置部署迫击炮哥布林，无视障碍抛射高空麻椒爆弹轰击密集敌群；4 阶落地溅射 3 枚微型麻椒二次爆裂。',
     rl_item_cast_iron_skillet_name: '铸铁猛火煎锅',
     rl_item_cast_iron_skillet_desc: '大幅提升攻击伤害，但沉重锅身会略微降低移速。',
     rl_item_pepper_grinder_name: '黑椒疾风磨',
@@ -1454,6 +1480,10 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_item_blazing_chili_oil_desc: '提升伤害与技能冷却缩减，暴击附带灼烧，但降低护甲。',
     rl_item_sous_chef_whistle_name: '副厨指挥哨',
     rl_item_sous_chef_whistle_desc: '强化所有副手模块与哥布林召唤物威力，略微降低主武器直伤。',
+    rl_item_double_edge_cleaver_name: '双刃快斩菜刀',
+    rl_item_double_edge_cleaver_desc: '大幅提升基础伤害与挥砍攻速，但薄刃会降低护甲。',
+    rl_item_fermented_soy_glaze_name: '秘制老抽酱釉',
+    rl_item_fermented_soy_glaze_desc: '浓稠酱釉强化伤害、射程与暴击率，但略微拖慢移动速度。',
     rl_item_thick_chef_apron_name: '加厚铁布围裙',
     rl_item_thick_chef_apron_desc: '提供可观生命上限与护甲减伤，但略微拖慢移速。',
     rl_item_simmering_bone_broth_name: '慢炖大骨浓汤',
@@ -1464,6 +1494,10 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_item_vampiric_truffle_sauce_desc: '赋予攻击吸血并将溢出血量转为临时护盾，但降低自然回血。',
     rl_item_emergency_souffle_name: '救急舒芙蕾',
     rl_item_emergency_souffle_desc: '提升生存属性，并在每波首次承受致命伤时化险为夷。',
+    rl_item_ginger_tea_thermos_name: '热姜茶保温杯',
+    rl_item_ginger_tea_thermos_desc: '提供稳健的每秒回血与生命上限，略微降低攻击伤害。',
+    rl_item_bamboo_steamer_shield_name: '九层竹蒸笼盾',
+    rl_item_bamboo_steamer_shield_desc: '大幅提升生命上限、护甲与闪避率，但略微降低攻速。',
     rl_item_golden_tip_jar_name: '鎏金小费罐',
     rl_item_golden_tip_jar_desc: '提升幸运与拾取半径，波次结算时按当前金币发放额外利息。',
     rl_item_wholesale_voucher_name: '批发市场抵扣券',
@@ -1474,10 +1508,14 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_item_leftover_bounty_box_desc: '提升幸运并放大残羹赏金池收益，代价是少量生命上限。',
     rl_item_vip_tasting_pass_name: '贵宾试吃通行证',
     rl_item_vip_tasting_pass_desc: '每次进入商店首次刷新免费，并附带商店折扣与移速加成。',
+    rl_item_spice_abacus_name: '香料金算盘',
+    rl_item_spice_abacus_desc: '精打细算提升幸运值与商店折扣，代价是少量生命上限。',
+    rl_item_michelin_fork_name: '星级品鉴银叉',
+    rl_item_michelin_fork_desc: '名厨御用餐具，全面提升幸运、暴击率、攻速与商店折扣。',
     rl_item_honey_slow_glaze_name: '琥珀缓流蜜釉',
     rl_item_honey_slow_glaze_desc: '显著减缓敌方弹幕飞行速度并增加少量护甲。',
     rl_item_asbestos_oven_mitts_name: '隔热石棉烤手套',
-    rl_item_asbestos_oven_mitts_desc: '强化护甲与闪避，并令场景机关伤害减半。',
+    rl_item_asbestos_oven_mitts_desc: '强化护甲与闪避并令场景机关伤害减半，但略微降低攻速。',
     rl_item_parry_wok_lid_name: '弹反铁锅盖',
     rl_item_parry_wok_lid_desc:
       '近身挥砍可弹反至多 1 颗非头领敌方飞行物（内置冷却 3.8 秒），略微扩大射程并降低攻速。',
@@ -1486,6 +1524,10 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
       '缩短技能冷却并减缓敌方弹幕，受击或闪避时释放击退气浪并清除至多 4 颗非头领敌弹（内置冷却 4.5 秒）。',
     rl_item_starlight_seasoning_rack_name: '星辉调味架',
     rl_item_starlight_seasoning_rack_desc: '全面增幅输出与召唤威力并赋予低血斩杀，但降低闪避率。',
+    rl_item_oil_skimmer_net_name: '密网滤油勺',
+    rl_item_oil_skimmer_net_desc: '减缓敌方弹幕速度并扩大拾取半径，略微降低攻击伤害。',
+    rl_item_turbo_bellows_name: '鼓风增压风箱',
+    rl_item_turbo_bellows_desc: '显著缩短副手模块冷却并提升召唤威力，代价是少量生命上限。',
     rl_wmod_spatula_heavy_parry_name: '重拍清弹',
     rl_wmod_spatula_heavy_parry_desc:
       '精铁大厨铲近身挥砍至多拍碎 2 颗非头领敌弹（内置冷却 3.4 秒，每波赏金上限 6 币），并提升射程与护甲。',
@@ -1498,7 +1540,7 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_entry_resume_btn: '继续试炼',
     rl_entry_new_btn: '开始新试炼',
     rl_biome_card_title: '灶火试炼 · 独立肉鸽模式',
-    rl_biome_card_subtitle: '24 波极速生存与头领斩杀，局内购置副手自动模块与肉鸽道具。',
+    rl_biome_card_subtitle: '24 波极速生存与头领斩杀，局内购置副手自动模块与道具。',
     rl_biome_card_isolation_note: '独立数值，不继承技能树，不影响主线存档',
     rl_biome_card_enter_btn: '开启试炼',
     rl_biome_card_best_record: '最高波次 {wave} · 最高分 {score}',
@@ -1551,7 +1593,7 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_shop_lock_btn: '锁定',
     rl_shop_unlock_btn: '解锁',
     rl_shop_locked_badge: '已锁定',
-    rl_shop_type_item: '肉鸽道具',
+    rl_shop_type_item: '道具',
     rl_shop_type_module: '副手模块',
     rl_shop_stacks: '持有 {owned}/{max}',
     rl_shop_slots_full: '槽位已满',
@@ -2293,12 +2335,18 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_mod_orbiting_spatulas_name: 'Orbiting Spatulas',
     rl_mod_orbiting_spatulas_desc:
       'Summons spinning iron spatulas orbiting the chef; higher tiers add blades and orbit speed.',
+    rl_mod_frost_shaved_ice_name: 'Frost Shaved-Ice Dispenser',
+    rl_mod_frost_shaved_ice_desc:
+      'Periodically launches a piercing fan of cool ice shards toward the nearest foe; Tier 4 shards burst into a frost wave after 2 hits or at max range.',
     rl_mod_chili_turret_goblin_name: 'Chili Turret Goblin',
     rl_mod_chili_turret_goblin_desc:
       'Deploys a stationary goblin helper turret at a random safe spot each wave that fires homing chili fireballs.',
     rl_mod_soup_patrol_goblin_name: 'Soup Pot Goblin',
     rl_mod_soup_patrol_goblin_desc:
-      'Deploys a stationary soup goblin at a random safe spot each wave, splashing scalding broth and healing the chef only inside its proximity aura.',
+      'Deploys a stationary soup goblin at a random safe spot each wave, splashing scalding broth and projecting a strong healing aura inside its ring (scales with Summon Power).',
+    rl_mod_pepper_mortar_goblin_name: 'Pepper Mortar Goblin',
+    rl_mod_pepper_mortar_goblin_desc:
+      'Deploys a stationary mortar goblin each wave that lobs high-arc pepper bombs over obstacles onto enemy clusters; Tier 4 scatters 3 secondary micro bomblets.',
     rl_item_cast_iron_skillet_name: 'Cast-Iron Searing Skillet',
     rl_item_cast_iron_skillet_desc:
       'Greatly boosts attack damage, but the heavy iron slightly reduces movement speed.',
@@ -2314,6 +2362,12 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_item_sous_chef_whistle_name: 'Sous-Chef Whistle',
     rl_item_sous_chef_whistle_desc:
       'Empowers all auto modules and goblin summons while slightly lowering direct weapon damage.',
+    rl_item_double_edge_cleaver_name: 'Double-Edged Cleaver',
+    rl_item_double_edge_cleaver_desc:
+      'Greatly boosts flat damage and attack speed, but the thin blade reduces armor.',
+    rl_item_fermented_soy_glaze_name: 'Aged Soy Glaze',
+    rl_item_fermented_soy_glaze_desc:
+      'Rich glaze strengthens damage, attack range, and crit chance while slightly slowing movement.',
     rl_item_thick_chef_apron_name: 'Reinforced Iron Apron',
     rl_item_thick_chef_apron_desc:
       'Grants hefty max HP and armor reduction, with a minor movement speed penalty.',
@@ -2329,6 +2383,12 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_item_emergency_souffle_name: 'Emergency Souffle',
     rl_item_emergency_souffle_desc:
       'Improves survivability and prevents the first fatal blow once per wave.',
+    rl_item_ginger_tea_thermos_name: 'Ginger Tea Thermos',
+    rl_item_ginger_tea_thermos_desc:
+      'Delivers steady HP regeneration and max HP at a slight attack damage tradeoff.',
+    rl_item_bamboo_steamer_shield_name: 'Bamboo Steamer Shield',
+    rl_item_bamboo_steamer_shield_desc:
+      'Heavily reinforces max HP, armor, and dodge chance while slightly slowing attack speed.',
     rl_item_golden_tip_jar_name: 'Golden Tip Jar',
     rl_item_golden_tip_jar_desc:
       'Boosts luck and pickup radius, paying bonus interest gold after clearing a wave.',
@@ -2344,12 +2404,18 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_item_vip_tasting_pass_name: 'VIP Tasting Pass',
     rl_item_vip_tasting_pass_desc:
       'Makes the first shop reroll free each wave and adds shop discount plus move speed.',
+    rl_item_spice_abacus_name: 'Spice Merchant Abacus',
+    rl_item_spice_abacus_desc:
+      'Sharpens trade sense for extra luck and shop discount at the cost of a little max HP.',
+    rl_item_michelin_fork_name: 'Starlight Tasting Fork',
+    rl_item_michelin_fork_desc:
+      'Master chef silverware elevating luck, critical chance, attack speed, and shop discount.',
     rl_item_honey_slow_glaze_name: 'Amber Slow Glaze',
     rl_item_honey_slow_glaze_desc:
       'Significantly slows incoming enemy projectiles and adds a bit of armor.',
     rl_item_asbestos_oven_mitts_name: 'Insulated Oven Mitts',
     rl_item_asbestos_oven_mitts_desc:
-      'Strengthens armor and dodge chance while halving arena trap damage.',
+      'Strengthens armor and dodge chance while halving arena trap damage, slightly lowering attack speed.',
     rl_item_parry_wok_lid_name: 'Deflecting Wok Lid',
     rl_item_parry_wok_lid_desc:
       'Close-range slashes reflect up to 1 non-Boss enemy projectile (3.8s CD), slightly extending reach and lowering attack speed.',
@@ -2359,6 +2425,12 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_item_starlight_seasoning_rack_name: 'Starlight Seasoning Rack',
     rl_item_starlight_seasoning_rack_desc:
       'Amplifies damage, crits, and summons with low-HP boss execution, but lowers dodge chance.',
+    rl_item_oil_skimmer_net_name: 'Fine Mesh Skimmer',
+    rl_item_oil_skimmer_net_desc:
+      'Slows incoming enemy bullets and widens pickup reach at a tiny attack damage cost.',
+    rl_item_turbo_bellows_name: 'Turbo Hearth Bellows',
+    rl_item_turbo_bellows_desc:
+      'Accelerates off-hand module cooldowns and empowers summons at the cost of max HP.',
     rl_wmod_spatula_heavy_parry_name: 'Heavy Bullet-Clear Slam',
     rl_wmod_spatula_heavy_parry_desc:
       'Forged Iron Spatula close-range slashes shatter up to 2 non-Boss enemy bullets (3.4s CD, max 6 bonus coins/wave) and grant range plus armor.',

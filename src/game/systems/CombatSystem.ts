@@ -3645,7 +3645,8 @@ export class CombatSystem implements IGameSystem {
         proj.y > layout.height - layout.wallThickness;
 
       let hitWall = outOfBounds;
-      if (!hitWall) {
+      const ignoreInternalObstacles = rl !== null && Boolean(proj.isBossProjectile);
+      if (!hitWall && !ignoreInternalObstacles) {
         for (const obs of layout.obstacles) {
           if (obs.solid && distancePointToRect(proj.x, proj.y, obs) <= proj.radius) {
             hitWall = true;

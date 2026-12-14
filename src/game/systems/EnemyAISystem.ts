@@ -6,7 +6,7 @@ import {
   getDifficultyConfig,
 } from '@/data';
 import type { EnemyEntity, EnemyProjectileEntity } from '@/game/core/DungeonEntities';
-import type { SceneLayout } from '@/game/core/SceneLayout';
+import type { RectObstacle, SceneLayout } from '@/game/core/SceneLayout';
 import type { SpatialHash } from '@/game/core/SpatialHash';
 import {
   clearEnemyTelegraph,
@@ -17,9 +17,10 @@ import {
   stepBossAI,
 } from './BossPatternSystem';
 import type { CombatStepCallbacks } from './CombatSystem';
-import type { PlayerSpatialState } from './MovementSystem';
+import { distancePointToRect, type PlayerSpatialState } from './MovementSystem';
 
 const ENEMY_SEPARATION_STRENGTH = 110;
+export const ROGUELITE_MOB_SHOT_TELEGRAPH_SEC = 0.45;
 
 export interface RogueliteShooterConfig {
   readonly enabled: boolean;
@@ -690,25 +691,70 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
           const fireCd = def.aiParams?.['fireCooldownSec'] ?? 2.4;
           const projSpeed = def.aiParams?.['projectileSpeed'] ?? 205;
           const projDmg = def.aiParams?.['projectileDamage'] ?? HP_PER_CHEF_HAT;
-          if (distToPlayer > 220 && enemy.moveSpeed > 0) {
-            desiredVx = (toPlayerX / distToPlayer) * enemy.moveSpeed;
-            desiredVy = (toPlayerY / distToPlayer) * enemy.moveSpeed;
-          }
-          enemy.aiTimerSec -= dtSec;
-          if (enemy.aiTimerSec <= 0 && distToPlayer > 1e-3 && distToPlayer < 480) {
-            enemy.aiTimerSec = fireCd;
-            callbacks.onPlaySfx('threat_ranged', enemy.x);
-            enemyProjectiles.push({
-              id: nextEntityId('proj'),
-              x: enemy.x,
-              y: enemy.y,
-              vx: (toPlayerX / distToPlayer) * projSpeed,
-              vy: (toPlayerY / distToPlayer) * projSpeed,
-              radius: 7,
-              damage: projDmg,
-              color: '#ef4444',
-              remainingSec: 2.5,
-            });
+          if (rogueliteShooterConfig?.enabled && enemy.rogueliteShotTelegraphActive) {
+            if (distToPlayer > 220 && enemy.moveSpeed > 0) {
+              desiredVx = (toPlayerX / distToPlayer) * enemy.moveSpeed * 0.3;
+              desiredVy = (toPlayerY / distToPlayer) * enemy.moveSpeed * 0.3;
+            }
+            enemy.rogueliteShotTelegraphSec = (enemy.rogueliteShotTelegraphSec ?? 0) - dtSec;
+            if (enemy.rogueliteShotTelegraphSec <= 0) {
+              const lockedAngle =
+                enemy.telegraphAngles && enemy.telegraphAngles.length > 0
+                  ? enemy.telegraphAngles[0]!
+                  : Math.atan2(toPlayerY, toPlayerX);
+              enemy.rogueliteShotTelegraphActive = false;
+              enemy.rogueliteShotTelegraphSec = 0;
+              clearEnemyTelegraph(enemy);
+              enemy.aiTimerSec = fireCd;
+              callbacks.onPlaySfx('threat_ranged', enemy.x);
+              enemyProjectiles.push({
+                id: nextEntityId('proj'),
+                x: enemy.x,
+                y: enemy.y,
+                vx: Math.cos(lockedAngle) * projSpeed,
+                vy: Math.sin(lockedAngle) * projSpeed,
+                radius: 7,
+                damage: projDmg,
+                color: '#ef4444',
+                remainingSec: 2.5,
+              });
+            }
+          } else {
+            if (distToPlayer > 220 && enemy.moveSpeed > 0) {
+              desiredVx = (toPlayerX / distToPlayer) * enemy.moveSpeed;
+              desiredVy = (toPlayerY / distToPlayer) * enemy.moveSpeed;
+            }
+            enemy.aiTimerSec -= dtSec;
+            if (enemy.aiTimerSec <= 0 && distToPlayer > 1e-3 && distToPlayer < 480) {
+              if (rogueliteShooterConfig?.enabled) {
+                const aimAngle = Math.atan2(toPlayerY, toPlayerX);
+                enemy.rogueliteShotTelegraphActive = true;
+                enemy.rogueliteShotTelegraphSec = ROGUELITE_MOB_SHOT_TELEGRAPH_SEC;
+                if (!enemy.telegraphAngles) {
+                  enemy.telegraphAngles = [];
+                }
+                enemy.telegraphAngles.length = 0;
+                enemy.telegraphAngles.push(aimAngle);
+                enemy.telegraphKind = 'fan';
+                enemy.telegraphDurationSec = ROGUELITE_MOB_SHOT_TELEGRAPH_SEC;
+                desiredVx *= 0.3;
+                desiredVy *= 0.3;
+              } else {
+                enemy.aiTimerSec = fireCd;
+                callbacks.onPlaySfx('threat_ranged', enemy.x);
+                enemyProjectiles.push({
+                  id: nextEntityId('proj'),
+                  x: enemy.x,
+                  y: enemy.y,
+                  vx: (toPlayerX / distToPlayer) * projSpeed,
+                  vy: (toPlayerY / distToPlayer) * projSpeed,
+                  radius: 7,
+                  damage: projDmg,
+                  color: '#ef4444',
+                  remainingSec: 2.5,
+                });
+              }
+            }
           }
         } else if (def?.aiType === 'charger') {
           const chargeCd = def.aiParams?.['chargeCooldownSec'] ?? 2.8;
@@ -754,86 +800,111 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
         rogueliteShooterConfig?.enabled &&
         !(enemy.isElite && difficultyConfig.eliteAttackEnabled) &&
         def &&
-        def.tierInBiome === 3
+        def.tierInBiome === 3 &&
+        def.aiType !== 'ranged_spitter'
       ) {
         const baseCd = Math.max(2.2, 3.2 - (rogueliteShooterConfig.stageIndex - 1) * 0.14);
-        if (enemy.rogueliteShotCooldownSec === undefined) {
-          enemy.rogueliteShotCooldownSec = baseCd * (0.45 + rng() * 0.55);
-        }
-        const prevCd = enemy.rogueliteShotCooldownSec;
-        const nextCd = prevCd - dtSec;
-        const inRange = distToPlayer >= 110 && distToPlayer <= 520;
-
-        // Brief pre-fire danger spark cue 0.32s before launching
-        if (
-          prevCd > 0.32 &&
-          nextCd <= 0.32 &&
-          inRange &&
-          enemyProjectiles.length < rogueliteShooterConfig.maxRoomProjectiles
-        ) {
-          enemy.hitFlashTimerSec = Math.max(enemy.hitFlashTimerSec, 0.12);
-          callbacks.onParticles?.({
-            x: enemy.x,
-            y: enemy.y,
-            color: '#ef4444',
-            count: 4,
-            speed: 75,
-            size: 3.2,
-            lifeSec: 0.22,
-            shape: 'spark',
-          });
-        }
-
-        if (nextCd <= 0) {
-          if (inRange && enemyProjectiles.length < rogueliteShooterConfig.maxRoomProjectiles) {
-            const isFanVolley = rogueliteShooterConfig.stageIndex >= 5 && def.tierInBiome === 3;
-            const desiredShotCount = isFanVolley ? 3 : 1;
+        if (enemy.rogueliteShotTelegraphActive) {
+          desiredVx *= 0.3;
+          desiredVy *= 0.3;
+          enemy.rogueliteShotTelegraphSec = (enemy.rogueliteShotTelegraphSec ?? 0) - dtSec;
+          if (enemy.rogueliteShotTelegraphSec <= 0) {
+            const lockedAngles =
+              enemy.telegraphAngles && enemy.telegraphAngles.length > 0
+                ? enemy.telegraphAngles
+                : [Math.atan2(toPlayerY, toPlayerX)];
             const allowedCount = Math.min(
-              desiredShotCount,
+              lockedAngles.length,
               Math.max(0, rogueliteShooterConfig.maxRoomProjectiles - enemyProjectiles.length),
             );
-            const spreadRad = isFanVolley ? 0.42 : 0;
+            const isFanVolley = lockedAngles.length > 1;
             const shotSpeed = isFanVolley
               ? Math.round(rogueliteShooterConfig.bulletSpeed * 0.92)
               : rogueliteShooterConfig.bulletSpeed;
-            const aimAngle = Math.atan2(toPlayerY, toPlayerX);
 
-            for (let s = 0; s < allowedCount; s += 1) {
-              const offset = allowedCount > 1 ? (s / (allowedCount - 1) - 0.5) * spreadRad : 0;
-              const angle = aimAngle + offset;
-              enemyProjectiles.push({
-                id: nextEntityId('rl_mob_proj'),
+            if (allowedCount > 0) {
+              for (let s = 0; s < allowedCount; s += 1) {
+                const angle = lockedAngles[s]!;
+                enemyProjectiles.push({
+                  id: nextEntityId('rl_mob_proj'),
+                  x: enemy.x,
+                  y: enemy.y,
+                  vx: Math.cos(angle) * shotSpeed,
+                  vy: Math.sin(angle) * shotSpeed,
+                  radius: 7,
+                  damage: rogueliteShooterConfig.bulletDamage,
+                  color: '#ef4444',
+                  remainingSec: 3.2,
+                  destructible: true,
+                });
+              }
+              callbacks.onPlaySfx('threat_ranged', enemy.x, {
+                volumeScale: 0.42,
+                pitchScale: 1.15,
+              });
+              callbacks.onParticles?.({
                 x: enemy.x,
                 y: enemy.y,
-                vx: Math.cos(angle) * shotSpeed,
-                vy: Math.sin(angle) * shotSpeed,
-                radius: 7,
-                damage: rogueliteShooterConfig.bulletDamage,
                 color: '#ef4444',
-                remainingSec: 3.2,
-                destructible: true,
+                count: 5,
+                speed: 95,
+                size: 3.4,
+                lifeSec: 0.2,
+                shape: 'spark',
               });
+              enemy.rogueliteShotCooldownSec = baseCd * (0.85 + rng() * 0.3);
+            } else {
+              enemy.rogueliteShotCooldownSec = 0.25;
             }
-            callbacks.onPlaySfx('threat_ranged', enemy.x, {
-              volumeScale: 0.42,
-              pitchScale: 1.15,
-            });
-            callbacks.onParticles?.({
-              x: enemy.x,
-              y: enemy.y,
-              color: '#ef4444',
-              count: 5,
-              speed: 95,
-              size: 3.4,
-              lifeSec: 0.2,
-              shape: 'spark',
-            });
-            enemy.rogueliteShotCooldownSec = baseCd * (0.85 + rng() * 0.3);
-          } else {
-            enemy.rogueliteShotCooldownSec = 0.25;
+            enemy.rogueliteShotTelegraphActive = false;
+            enemy.rogueliteShotTelegraphSec = 0;
+            clearEnemyTelegraph(enemy);
           }
         } else {
-          enemy.rogueliteShotCooldownSec = nextCd;
+          if (enemy.rogueliteShotCooldownSec === undefined) {
+            enemy.rogueliteShotCooldownSec = baseCd * (0.45 + rng() * 0.55);
+          }
+          const nextCd = enemy.rogueliteShotCooldownSec - dtSec;
+          const inRange = distToPlayer >= 110 && distToPlayer <= 520;
+          if (nextCd <= 0) {
+            if (
+              inRange &&
+              distToPlayer > 1e-3 &&
+              enemyProjectiles.length < rogueliteShooterConfig.maxRoomProjectiles
+            ) {
+              const isFanVolley = rogueliteShooterConfig.stageIndex >= 5 && def.tierInBiome === 3;
+              const desiredShotCount = isFanVolley ? 3 : 1;
+              const allowedCount = Math.min(
+                desiredShotCount,
+                Math.max(0, rogueliteShooterConfig.maxRoomProjectiles - enemyProjectiles.length),
+              );
+              if (allowedCount > 0) {
+                const spreadRad = allowedCount > 1 ? 0.42 : 0;
+                const aimAngle = Math.atan2(toPlayerY, toPlayerX);
+                if (!enemy.telegraphAngles) {
+                  enemy.telegraphAngles = [];
+                }
+                enemy.telegraphAngles.length = 0;
+                for (let s = 0; s < allowedCount; s += 1) {
+                  const offset = allowedCount > 1 ? (s / (allowedCount - 1) - 0.5) * spreadRad : 0;
+                  enemy.telegraphAngles.push(aimAngle + offset);
+                }
+                enemy.telegraphKind = 'fan';
+                enemy.telegraphDurationSec = ROGUELITE_MOB_SHOT_TELEGRAPH_SEC;
+                enemy.rogueliteShotTelegraphActive = true;
+                enemy.rogueliteShotTelegraphSec = ROGUELITE_MOB_SHOT_TELEGRAPH_SEC;
+                enemy.rogueliteShotCooldownSec = 0;
+                desiredVx *= 0.3;
+                desiredVy *= 0.3;
+              } else {
+                enemy.rogueliteShotCooldownSec = 0.25;
+              }
+            } else {
+              enemy.rogueliteShotCooldownSec = 0.25;
+            }
+          } else {
+            enemy.rogueliteShotCooldownSec = nextCd;
+          }
         }
       }
     }
@@ -870,6 +941,33 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
 
     enemy.x += enemy.vx * dtSec;
     enemy.y += enemy.vy * dtSec;
+
+    // Roguelite-only Boss anti-cheese: Bosses smash solid obstacles on contact while charging or chasing
+    if (enemy.isBoss && rogueliteLungeConfig?.enabled && layout.obstacles.length > 0) {
+      const mutableObstacles = layout.obstacles as RectObstacle[];
+      for (let obsIdx = mutableObstacles.length - 1; obsIdx >= 0; obsIdx -= 1) {
+        const obs = mutableObstacles[obsIdx]!;
+        if (!obs.solid) continue;
+        if (distancePointToRect(enemy.x, enemy.y, obs) <= enemy.radius + 6) {
+          const obsCenterX = obs.x + obs.width * 0.5;
+          const obsCenterY = obs.y + obs.height * 0.5;
+          mutableObstacles.splice(obsIdx, 1);
+          callbacks.onParticles?.({
+            x: obsCenterX,
+            y: obsCenterY,
+            color: obs.fillColor || '#94a3b8',
+            count: 14,
+            speed: 190,
+            size: 5,
+            lifeSec: 0.42,
+            shape: 'spark',
+          });
+          callbacks.onCameraShake(3.5, 0.14);
+          callbacks.onPlaySfx('hammer', obsCenterX, { volumeScale: 0.45, pitchScale: 0.85 });
+        }
+      }
+    }
+
     clampCircleInArena(enemy, enemy.radius, layout);
 
     const contactDist = Math.hypot(player.x - enemy.x, player.y - enemy.y);

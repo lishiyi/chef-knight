@@ -32,6 +32,7 @@ import {
   ROGUELITE_SHOCKWAVE_CLEAR_MAX_BULLETS,
   ROGUELITE_SHOCKWAVE_CLEAR_RADIUS_PX,
   ROGUELITE_SOUP_HEAL_RADIUS_BY_TIER,
+  ROGUELITE_SOUP_HEAL_RATE_BY_TIER,
 } from '@/game/roguelite/RogueliteAutoModuleSystem';
 import { ROGUELITE_STORAGE_KEY, RogueliteSaveStore } from '@/game/roguelite/RogueliteSaveStore';
 import {
@@ -98,6 +99,7 @@ import {
   ROGUELITE_SPATULA_PANCAKE_DAMAGE_RATIO,
   ROGUELITE_SPATULA_PANCAKE_SWING_INTERVAL,
 } from '@/game/systems/CombatSystem';
+import { ROGUELITE_MOB_SHOT_TELEGRAPH_SEC } from '@/game/systems/EnemyAISystem';
 import { distancePointToRect } from '@/game/systems/MovementSystem';
 import {
   createMemoryStorage,
@@ -1063,7 +1065,7 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     );
     expect(tier3NormalDef).toBeDefined();
 
-    // Stage 1 (Wave 1): tier-3 normal mob fires 1 destructible danger-red bullet after cooldown
+    // Stage 1 (Wave 1): tier-3 normal mob enters 0.45s 'fan' telegraph before firing 1 locked shot
     ctrl.setWaveForTest(1);
     combat.enemies.length = 0;
     combat.traps.length = 0;
@@ -1079,13 +1081,28 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     })!;
     shooter.rogueliteShotCooldownSec = 0.02;
 
+    // Cooldown expires -> enters telegraph windup with locked angle, does NOT fire prematurely
     advanceTime(engine, 0.08);
+    expect(shooter.rogueliteShotTelegraphActive).toBe(true);
+    expect(shooter.telegraphKind).toBe('fan');
+    expect(shooter.telegraphDurationSec).toBeCloseTo(ROGUELITE_MOB_SHOT_TELEGRAPH_SEC, 4);
+    expect(shooter.telegraphAngles?.length).toBe(1);
+    const lockedStage1Angle = shooter.telegraphAngles![0]!;
+    expect(combat.enemyProjectiles.filter((p) => p.id.startsWith('rl_mob_proj')).length).toBe(0);
+
+    // Telegraph finishes -> fires strictly along locked angle and clears telegraph metadata
+    advanceTime(engine, ROGUELITE_MOB_SHOT_TELEGRAPH_SEC + 0.05);
     const stage1MobShots = combat.enemyProjectiles.filter((p) => p.id.startsWith('rl_mob_proj'));
     expect(stage1MobShots.length).toBe(1);
     expect(stage1MobShots[0]!.color).toBe('#ef4444');
     expect(stage1MobShots[0]!.destructible).toBe(true);
+    const firedAngle = Math.atan2(stage1MobShots[0]!.vy, stage1MobShots[0]!.vx);
+    expect(firedAngle).toBeCloseTo(lockedStage1Angle, 3);
+    expect(shooter.rogueliteShotTelegraphActive).toBe(false);
+    expect(shooter.telegraphKind).toBeUndefined();
+    expect(shooter.telegraphAngles?.length ?? 0).toBe(0);
 
-    // Stage 5 (Wave 13): tier-3 normal mob fires 3-shot narrow fan volley & respects room projectile soft cap
+    // Stage 5 (Wave 13): tier-3 normal mob locks 3-shot narrow fan telegraph, fires exact 3 angles & respects cap
     ctrl.setWaveForTest(13);
     combat.enemies.length = 0;
     combat.traps.length = 0;
@@ -1105,8 +1122,23 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     shooter5.rogueliteShotCooldownSec = 0.02;
 
     advanceTime(engine, 0.08);
+    expect(shooter5.rogueliteShotTelegraphActive).toBe(true);
+    expect(shooter5.telegraphKind).toBe('fan');
+    expect(shooter5.telegraphAngles?.length).toBe(3);
+    const lockedStage5Angles = [...shooter5.telegraphAngles!];
+    expect(combat.enemyProjectiles.filter((p) => p.id.startsWith('rl_mob_proj')).length).toBe(0);
+
+    advanceTime(engine, ROGUELITE_MOB_SHOT_TELEGRAPH_SEC + 0.05);
     const stage5MobShots = combat.enemyProjectiles.filter((p) => p.id.startsWith('rl_mob_proj'));
     expect(stage5MobShots.length).toBe(3);
+    for (let idx = 0; idx < 3; idx += 1) {
+      const a = Math.atan2(stage5MobShots[idx]!.vy, stage5MobShots[idx]!.vx);
+      const target = lockedStage5Angles[idx]!;
+      const angDiff = Math.abs(Math.atan2(Math.sin(a - target), Math.cos(a - target)));
+      expect(angDiff).toBeLessThan(1e-3);
+    }
+    expect(shooter5.rogueliteShotTelegraphActive).toBe(false);
+    expect(shooter5.telegraphKind).toBeUndefined();
 
     // Fill room to Stage 5 soft cap (min(72, 36 + 5 * 4) = 56) -> shooter must pause firing
     const stage5SoftCap = Math.min(72, 36 + 5 * 4);
@@ -1124,7 +1156,7 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
       });
     }
     shooter5.rogueliteShotCooldownSec = 0.02;
-    advanceTime(engine, 0.08);
+    advanceTime(engine, ROGUELITE_MOB_SHOT_TELEGRAPH_SEC + 0.12);
     expect(combat.enemyProjectiles.length).toBeLessThanOrEqual(stage5SoftCap);
 
     engine.destroy();
@@ -3523,10 +3555,14 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
       recomputeStats: (adjust?: boolean) => void;
     };
     const signatureAutoModules = ROGUELITE_AUTO_MODULES.filter((m) => m.kind === 'signature_auto');
-    expect(signatureAutoModules).toHaveLength(4);
+    expect(signatureAutoModules).toHaveLength(5);
 
-    // Check every tier of both goblin_summon modules strictly exceeds unscaled raw summonPowerMult
-    for (const moduleId of ['mod_chili_turret_goblin', 'mod_soup_patrol_goblin'] as const) {
+    // Check every tier of all 3 goblin_summon modules strictly exceeds unscaled raw summonPowerMult
+    for (const moduleId of [
+      'mod_chili_turret_goblin',
+      'mod_soup_patrol_goblin',
+      'mod_pepper_mortar_goblin',
+    ] as const) {
       const def = getRogueliteAutoModuleDef(moduleId)!;
       for (const tier of [1, 2, 3, 4] as const) {
         runRef.run.equippedModules = [{ instanceId: `${moduleId}_${tier}`, moduleId, tier }];
@@ -4158,6 +4194,477 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
           expect(choice.statDelta[key]).toBeUndefined();
         }
       }
+    }
+
+    engine.destroy();
+  });
+
+  it('v1.3-A Task 1: Tier-3 mob locks exact fan angles for 0.45s, fires along locked heading, and stays strictly isolated from mainline dungeon', () => {
+    mockMathRandomSeeded(1301);
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+    const spawnSystem = (
+      engine as unknown as { spawnSystem: import('@/game/systems/SpawnSystem').SpawnSystem }
+    ).spawnSystem;
+    const movement = (
+      engine as unknown as {
+        movementSystem: import('@/game/systems/MovementSystem').MovementSystem;
+      }
+    ).movementSystem;
+
+    const tier3Def = ENEMIES.find((e) => e.tierInBiome === 3 && e.aiType !== 'ranged_spitter')!;
+    expect(tier3Def).toBeDefined();
+
+    ctrl.setWaveForTest(1);
+    const layout = (
+      engine as unknown as { activeLayout: import('@/game/core/SceneLayout').SceneLayout }
+    ).activeLayout;
+    combat.enemies.length = 0;
+    combat.traps.length = 0;
+    combat.enemyProjectiles.length = 0;
+
+    const pState = movement.getPlayerState();
+    const shooter = spawnSystem.spawnSpecificEnemy({
+      enemyId: tier3Def.id,
+      layout,
+      playerX: pState.x,
+      playerY: pState.y,
+      enemies: combat.enemies,
+      overridePos: { x: pState.x + 220, y: pState.y },
+      overrideMaxHp: 9999,
+      overrideContactDamage: 0,
+    })!;
+    shooter.rogueliteShotCooldownSec = 0.01;
+
+    // Trigger windup -> angle locks pointing left (Math.PI)
+    advanceTime(engine, 0.05);
+    expect(shooter.rogueliteShotTelegraphActive).toBe(true);
+    expect(shooter.telegraphKind).toBe('fan');
+    expect(shooter.telegraphAngles?.length).toBe(1);
+    const lockedAngle = shooter.telegraphAngles![0]!;
+    expect(combat.enemyProjectiles.filter((p) => p.id.startsWith('rl_mob_proj'))).toHaveLength(0);
+
+    // Move player perpendicular during windup -> mob must still fire strictly along the pre-locked angle
+    (pState as { y: number }).y += 140;
+    advanceTime(engine, ROGUELITE_MOB_SHOT_TELEGRAPH_SEC + 0.05);
+
+    const shots = combat.enemyProjectiles.filter((p) => p.id.startsWith('rl_mob_proj'));
+    expect(shots).toHaveLength(1);
+    expect(Math.atan2(shots[0]!.vy, shots[0]!.vx)).toBeCloseTo(lockedAngle, 3);
+    expect(shooter.rogueliteShotTelegraphActive).toBe(false);
+    expect(shooter.telegraphKind).toBeUndefined();
+    expect(shooter.telegraphAngles?.length ?? 0).toBe(0);
+    engine.destroy();
+
+    // Mainline isolation: identical tier-3 mob in mainline dungeon NEVER enters rogueliteShotTelegraphActive or emits rl_mob_proj
+    const { engine: mainlineEngine } = createIsolatedRogueliteEngine();
+    mainlineEngine.unlockAllBiomes();
+    mainlineEngine.goToScene('kitchen');
+    expect(mainlineEngine.enterBiomeDungeon(BIOMES[0]!.id)).toBe(true);
+    const mCombat = (
+      mainlineEngine as unknown as {
+        combatSystem: import('@/game/systems/CombatSystem').CombatSystem;
+      }
+    ).combatSystem;
+    const mSpawn = (
+      mainlineEngine as unknown as { spawnSystem: import('@/game/systems/SpawnSystem').SpawnSystem }
+    ).spawnSystem;
+    const mLayout = (
+      mainlineEngine as unknown as { activeLayout: import('@/game/core/SceneLayout').SceneLayout }
+    ).activeLayout;
+    const mPlayer = mainlineEngine.getSnapshot().player;
+    mCombat.enemies.length = 0;
+    mCombat.enemyProjectiles.length = 0;
+    const mMob = mSpawn.spawnSpecificEnemy({
+      enemyId: tier3Def.id,
+      layout: mLayout,
+      playerX: mPlayer.x,
+      playerY: mPlayer.y,
+      enemies: mCombat.enemies,
+      overridePos: { x: mPlayer.x + 200, y: mPlayer.y },
+      overrideMaxHp: 9999,
+      overrideContactDamage: 0,
+    })!;
+    mMob.rogueliteShotCooldownSec = 0.01;
+    advanceTime(mainlineEngine, ROGUELITE_MOB_SHOT_TELEGRAPH_SEC + 0.3);
+    expect(mMob.rogueliteShotTelegraphActive).toBeFalsy();
+    expect(mCombat.enemyProjectiles.filter((p) => p.id.startsWith('rl_mob_proj'))).toHaveLength(0);
+    mainlineEngine.destroy();
+  });
+
+  it('v1.3-A Task 2: Roguelite Boss projectiles pierce obstacles and Boss crushes pillars on contact while mainline stays unchanged', () => {
+    mockMathRandomSeeded(1302);
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+    const movement = (
+      engine as unknown as {
+        movementSystem: import('@/game/systems/MovementSystem').MovementSystem;
+      }
+    ).movementSystem;
+
+    // Enter Stage 1 Boss wave (Wave 3)
+    ctrl.setWaveForTest(3);
+    const layout = (
+      engine as unknown as { activeLayout: import('@/game/core/SceneLayout').SceneLayout }
+    ).activeLayout;
+    combat.traps.length = 0;
+    combat.enemyProjectiles.length = 0;
+
+    // Place a solid test pillar directly between projectiles and player
+    const pState = movement.getPlayerState() as { x: number; y: number };
+    pState.x = 640;
+    pState.y = 360;
+    const pillar: import('@/game/core/SceneLayout').RectObstacle = {
+      id: 'test_boss_pillar',
+      x: 520,
+      y: 330,
+      width: 56,
+      height: 60,
+      fillColor: '#64748b',
+      strokeColor: '#1e293b',
+      solid: true,
+    };
+    const mutableObs = layout.obstacles as import('@/game/core/SceneLayout').RectObstacle[];
+    mutableObs.length = 0;
+    mutableObs.push(pillar);
+
+    // Move Boss far away temporarily so we can isolate projectile-vs-pillar check
+    const boss = combat.enemies.find((e) => e.isBoss)!;
+    expect(boss).toBeDefined();
+    boss.x = 220;
+    boss.y = 180;
+    boss.bossSkillPhase = 'idle';
+    boss.bossSkillCooldownSec = 99;
+    boss.bossSkillTimerSec = 99;
+
+    // 1) Normal mob projectile fired into pillar must be destroyed by pillar
+    combat.enemyProjectiles.push({
+      id: 'test_mob_blocked',
+      x: 490,
+      y: 360,
+      vx: 300,
+      vy: 0,
+      radius: 7,
+      damage: 10,
+      color: '#ef4444',
+      remainingSec: 2,
+      destructible: true,
+    });
+    // 2) Boss projectile fired along identical path must pierce pillar and hit player
+    combat.enemyProjectiles.push({
+      id: 'test_boss_pierce',
+      x: 490,
+      y: 360,
+      vx: 300,
+      vy: 0,
+      radius: 8,
+      damage: 15,
+      color: '#e11d48',
+      remainingSec: 2,
+      destructible: false,
+      isBossProjectile: true,
+    });
+
+    // Clear transition invulnerability so player hit registers
+    combat.playerHealth.invulnerableTimerSec = 0;
+    const hpBefore = combat.playerHealth.current;
+
+    advanceTime(engine, 0.25);
+    expect(combat.enemyProjectiles.some((p) => p.id === 'test_mob_blocked')).toBe(false);
+    expect(combat.enemyProjectiles.some((p) => p.id === 'test_boss_pierce')).toBe(true);
+
+    advanceTime(engine, 0.4);
+    expect(combat.playerHealth.current).toBeLessThan(hpBefore);
+
+    // 3) Roguelite Boss moving into pillar crushes and removes it from layout.obstacles
+    expect(layout.obstacles.some((o) => o.id === 'test_boss_pillar')).toBe(true);
+    boss.x = pillar.x - boss.radius - 2;
+    boss.y = pillar.y + pillar.height * 0.5;
+    boss.bossSkillPhase = 'idle';
+    advanceTime(engine, 0.12);
+    expect(layout.obstacles.some((o) => o.id === 'test_boss_pillar')).toBe(false);
+    engine.destroy();
+
+    // Mainline isolation: Boss projectile is STILL destroyed by solid pillar and Boss does NOT smash pillar
+    const { engine: mainlineEngine } = createIsolatedRogueliteEngine();
+    mainlineEngine.unlockAllBiomes();
+    mainlineEngine.goToScene('kitchen');
+    expect(mainlineEngine.enterBiomeDungeon(BIOMES[0]!.id)).toBe(true);
+    const mCombat = (
+      mainlineEngine as unknown as {
+        combatSystem: import('@/game/systems/CombatSystem').CombatSystem;
+      }
+    ).combatSystem;
+    const mSpawn = (
+      mainlineEngine as unknown as { spawnSystem: import('@/game/systems/SpawnSystem').SpawnSystem }
+    ).spawnSystem;
+    const mLayout = (
+      mainlineEngine as unknown as { activeLayout: import('@/game/core/SceneLayout').SceneLayout }
+    ).activeLayout;
+    const mMovement = (
+      mainlineEngine as unknown as {
+        movementSystem: import('@/game/systems/MovementSystem').MovementSystem;
+      }
+    ).movementSystem;
+    const mPlayer = mMovement.getPlayerState() as { x: number; y: number };
+    mPlayer.x = 640;
+    mPlayer.y = 360;
+    mCombat.enemies.length = 0;
+    mCombat.traps.length = 0;
+    mCombat.enemyProjectiles.length = 0;
+    const mPillar: import('@/game/core/SceneLayout').RectObstacle = {
+      id: 'mainline_test_pillar',
+      x: 520,
+      y: 330,
+      width: 56,
+      height: 60,
+      fillColor: '#64748b',
+      strokeColor: '#1e293b',
+      solid: true,
+    };
+    (
+      mainlineEngine as unknown as { activeLayout: import('@/game/core/SceneLayout').SceneLayout }
+    ).activeLayout = {
+      ...mLayout,
+      obstacles: [mPillar],
+    };
+    const mBoss = mSpawn.spawnBiomeBoss({
+      biomeId: BIOMES[0]!.id,
+      layout: (
+        mainlineEngine as unknown as { activeLayout: import('@/game/core/SceneLayout').SceneLayout }
+      ).activeLayout,
+      enemies: mCombat.enemies,
+    })!;
+    mBoss.x = mPillar.x - mBoss.radius - 2;
+    mBoss.y = mPillar.y + mPillar.height * 0.5;
+    mBoss.bossSkillPhase = 'idle';
+    mCombat.enemyProjectiles.push({
+      id: 'mainline_boss_proj',
+      x: 490,
+      y: 360,
+      vx: 300,
+      vy: 0,
+      radius: 8,
+      damage: 10,
+      color: '#e11d48',
+      remainingSec: 2,
+      isBossProjectile: true,
+    });
+    advanceTime(mainlineEngine, 0.25);
+    expect(mCombat.enemyProjectiles.some((p) => p.id === 'mainline_boss_proj')).toBe(false);
+    expect(
+      (
+        mainlineEngine as unknown as { activeLayout: import('@/game/core/SceneLayout').SceneLayout }
+      ).activeLayout.obstacles.some((o) => o.id === 'mainline_test_pillar'),
+    ).toBe(true);
+    mainlineEngine.destroy();
+  });
+
+  it('v1.3-A Task 3: Soup Pot Goblin aura heals at buffed ROGUELITE_SOUP_HEAL_RATE_BY_TIER and scales with summonPowerMult', () => {
+    mockMathRandomSeeded(1303);
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+    const movement = (
+      engine as unknown as {
+        movementSystem: import('@/game/systems/MovementSystem').MovementSystem;
+      }
+    ).movementSystem;
+    const runRef = ctrl as unknown as {
+      run: { equippedModules: RogueliteEquippedModule[] };
+      cachedStats: import('@/game/roguelite/rogueliteStats').RogueliteComputedStats;
+      recomputeStats: (adjust?: boolean) => void;
+    };
+
+    // Baseline T2 Soup Goblin with no summonPower items
+    runRef.run.equippedModules = [
+      { instanceId: 'soup_t2_base', moduleId: 'mod_soup_patrol_goblin', tier: 2 },
+    ];
+    runRef.recomputeStats(false);
+    combat.enemies.length = 0;
+    combat.traps.length = 0;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    const soup = ctrl.autoModuleSystem.goblinSummons.find((g) => g.kind === 'soup_patrol')!;
+    expect(soup).toBeDefined();
+    expect(soup.healRadiusPx).toBe(ROGUELITE_SOUP_HEAL_RADIUS_BY_TIER[2]);
+
+    const pState = movement.getPlayerState() as { x: number; y: number };
+    pState.x = soup.x + 12;
+    pState.y = soup.y;
+    combat.playerHealth.current = Math.max(1, combat.playerHealth.max - 50);
+    const hpStartBase = combat.playerHealth.current;
+    advanceTime(engine, 2.0);
+    const healedBase = combat.playerHealth.current - hpStartBase;
+    const expectedBaseMin = Math.floor(ROGUELITE_SOUP_HEAL_RATE_BY_TIER[2] * 2.0) - 1;
+    expect(healedBase).toBeGreaterThanOrEqual(expectedBaseMin);
+
+    // Grant Sous-Chef Whistles -> summonPowerMult rises -> aura healing rate scales strictly higher
+    expect(ctrl.grantShopItemForTest('rl_item_sous_chef_whistle')).toBe(true);
+    expect(ctrl.grantShopItemForTest('rl_item_sous_chef_whistle')).toBe(true);
+    expect(ctrl.grantShopItemForTest('rl_item_sous_chef_whistle')).toBe(true);
+    runRef.recomputeStats(false);
+    expect(runRef.cachedStats.summonPowerMult).toBeGreaterThan(1.5);
+
+    soup.healCarry = 0;
+    combat.playerHealth.current = Math.max(1, combat.playerHealth.max - 60);
+    const hpStartBoosted = combat.playerHealth.current;
+    advanceTime(engine, 2.0);
+    const healedBoosted = combat.playerHealth.current - hpStartBoosted;
+    expect(healedBoosted).toBeGreaterThan(healedBase);
+
+    engine.destroy();
+  });
+
+  it('v1.3-A Task 4: Frost Shaved-Ice Dispenser & Pepper Mortar Goblin fire cool-tone VFX, scale properly, and trigger T4 Epic specials', () => {
+    mockMathRandomSeeded(1304);
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+    const spawnSystem = (
+      engine as unknown as { spawnSystem: import('@/game/systems/SpawnSystem').SpawnSystem }
+    ).spawnSystem;
+    const layout = (
+      engine as unknown as { activeLayout: import('@/game/core/SceneLayout').SceneLayout }
+    ).activeLayout;
+    const runRef = ctrl as unknown as {
+      run: { equippedModules: RogueliteEquippedModule[] };
+      cachedStats: import('@/game/roguelite/rogueliteStats').RogueliteComputedStats;
+      recomputeStats: (adjust?: boolean) => void;
+    };
+
+    const coolTonePattern = /^#(0284c7|38bdf8|67e8f9|7dd3fc|a78bfa|c4b5fd|e0f2fe|f0f9ff)$/i;
+
+    // 1) Frost Shaved-Ice Dispenser T4: launches 7 cool-tone piercing shards and bursts frost wave after 2 hits
+    runRef.run.equippedModules = [
+      { instanceId: 'frost_t4', moduleId: 'mod_frost_shaved_ice', tier: 4 },
+    ];
+    runRef.recomputeStats(false);
+    ctrl.autoModuleSystem.reset();
+    combat.enemies.length = 0;
+    combat.traps.length = 0;
+    const player = engine.getSnapshot().player;
+    const f1 = spawnSystem.spawnSpecificEnemy({
+      enemyId: TEST_ENEMY_ID,
+      layout,
+      playerX: player.x,
+      playerY: player.y,
+      enemies: combat.enemies,
+      overridePos: { x: player.x + 85, y: player.y },
+      overrideMaxHp: 9999,
+      overrideContactDamage: 0,
+    })!;
+    const f2 = spawnSystem.spawnSpecificEnemy({
+      enemyId: TEST_ENEMY_ID,
+      layout,
+      playerX: player.x,
+      playerY: player.y,
+      enemies: combat.enemies,
+      overridePos: { x: player.x + 135, y: player.y },
+      overrideMaxHp: 9999,
+      overrideContactDamage: 0,
+    })!;
+
+    advanceTime(engine, 0.5);
+    const frostShards = ctrl.autoModuleSystem.friendlyProjectiles.filter(
+      (fp) => fp.kind === 'frost_shard',
+    );
+    expect(frostShards.length).toBeGreaterThan(0);
+    for (const shard of frostShards) {
+      expect(shard.piercing).toBe(true);
+      expect(shard.color).toMatch(coolTonePattern);
+    }
+
+    // Advance so center shard pierces f1 and f2 and triggers T4 frost wave
+    const f1HpBefore = f1.hp;
+    const f2HpBefore = f2.hp;
+    advanceTime(engine, 0.55);
+    expect(f1.hp).toBeLessThan(f1HpBefore);
+    expect(f2.hp).toBeLessThan(f2HpBefore);
+    const singleShardDmg = Math.max(
+      1,
+      Math.round(
+        runRef.cachedStats.finalDamage *
+          getRogueliteAutoModuleDef('mod_frost_shaved_ice')!.tiers[4].damageMult *
+          runRef.cachedStats.summonPowerMult,
+      ),
+    );
+    // T4 frost wave deals extra 40% AoE damage on top of shard hit
+    expect(f2HpBefore - f2.hp).toBeGreaterThan(singleShardDmg);
+
+    // 2) Pepper Mortar Goblin T4: deploys pepper_mortar summons, lobs cool-tone parabolic bomb using computeGoblinSummonPowerMult, scatters 3 micro bomblets
+    expect(ctrl.grantShopItemForTest('rl_item_sous_chef_whistle')).toBe(true);
+    runRef.run.equippedModules = [
+      { instanceId: 'mortar_t4', moduleId: 'mod_pepper_mortar_goblin', tier: 4 },
+    ];
+    runRef.recomputeStats(false);
+    ctrl.autoModuleSystem.reset();
+    combat.enemies.length = 0;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+
+    const mortarSummons = ctrl.autoModuleSystem.goblinSummons.filter(
+      (g) => g.kind === 'pepper_mortar',
+    );
+    expect(mortarSummons).toHaveLength(
+      getRogueliteAutoModuleDef('mod_pepper_mortar_goblin')!.tiers[4].projectileOrUnitCount,
+    );
+    const mortarGoblin = mortarSummons[0]!;
+    const mTarget = spawnSystem.spawnSpecificEnemy({
+      enemyId: TEST_ENEMY_ID,
+      layout,
+      playerX: player.x,
+      playerY: player.y,
+      enemies: combat.enemies,
+      overridePos: {
+        x: Math.max(80, Math.min(layout.width - 80, mortarGoblin.x + 120)),
+        y: mortarGoblin.y,
+      },
+      overrideMaxHp: 9999,
+      overrideContactDamage: 0,
+    })!;
+    mortarGoblin.actionTimerSec = 0;
+    mortarSummons[1]!.actionTimerSec = 99;
+
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    const mortarShell = ctrl.autoModuleSystem.thrownHammers.find(
+      (h) => h.visualKind === 'pepper_mortar',
+    );
+    expect(mortarShell).toBeDefined();
+    expect(mortarShell!.color).toMatch(coolTonePattern);
+    const expectedMortarDmg = Math.max(
+      1,
+      Math.round(
+        runRef.cachedStats.finalDamage *
+          getRogueliteAutoModuleDef('mod_pepper_mortar_goblin')!.tiers[4].damageMult *
+          computeGoblinSummonPowerMult(runRef.cachedStats.summonPowerMult),
+      ),
+    );
+    expect(mortarShell!.damage).toBe(expectedMortarDmg);
+
+    // Advance until primary mortar lands -> damages target and scatters 3 cool-cyan micro bomblets
+    const hpBeforeMortar = mTarget.hp;
+    advanceTime(engine, mortarShell!.flightDurationSec + 0.04);
+    expect(mTarget.hp).toBeLessThan(hpBeforeMortar);
+    const bomblets = ctrl.autoModuleSystem.thrownHammers.filter(
+      (h) => h.visualKind === 'pepper_bomblet',
+    );
+    expect(bomblets).toHaveLength(3);
+    for (const b of bomblets) {
+      expect(b.color).toMatch(coolTonePattern);
+      expect(b.damage).toBe(Math.max(1, Math.round(expectedMortarDmg * 0.35)));
     }
 
     engine.destroy();

@@ -61,6 +61,8 @@ export class EnemyBossRenderer {
     const isEliteTelegraph = Boolean(enemy.isElite) && !bossDef && isChargingTelegraph;
     const isRogueliteLungeTelegraph =
       Boolean(enemy.rogueliteLungeActive) && !bossDef && isChargingTelegraph;
+    const isRogueliteShotTelegraph =
+      Boolean(enemy.rogueliteShotTelegraphActive) && !bossDef && !enemy.isElite;
     const phaseSeed = enemy.x * 0.03 + enemy.y * 0.02;
 
     const anim = def?.anim;
@@ -510,7 +512,7 @@ export class EnemyBossRenderer {
       ctx.restore();
     }
 
-    if (isChargingTelegraph && !bossDef) {
+    if ((isChargingTelegraph || isRogueliteShotTelegraph) && !bossDef) {
       drawEnemyChargeTelegraph(ctx, enemy, def, elapsedSec, this.h);
     }
 

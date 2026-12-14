@@ -79,6 +79,9 @@ export interface EnemyEntity {
   burnTickCarry?: number;
   /** Optional Roguelite normal-mob ranged shot cooldown timer (unused in mainline mode). */
   rogueliteShotCooldownSec?: number;
+  /** Optional Roguelite normal-mob ranged shot telegraph windup timer & active flag (unused in mainline mode). */
+  rogueliteShotTelegraphSec?: number;
+  rogueliteShotTelegraphActive?: boolean;
   /** Optional Roguelite tier-2 normal-mob telegraphed lunge state (unused in mainline mode). */
   rogueliteLungeCooldownSec?: number;
   rogueliteLungeTimerSec?: number;
@@ -299,6 +302,10 @@ export interface ThrownHammerProjectile {
   readonly radius: number;
   readonly damage: number;
   readonly knockbackForce: number;
+  /** Optional visual archetype for parabolic projectiles (defaults to Schnitzel Hammer). */
+  readonly visualKind?: 'hammer' | 'pepper_mortar' | 'pepper_bomblet';
+  /** Optional cool-tone accent color for non-hammer parabolic projectiles. */
+  readonly color?: string;
 }
 
 export interface HammerSlamVisual {

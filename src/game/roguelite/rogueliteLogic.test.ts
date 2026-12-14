@@ -161,10 +161,10 @@ describe('Roguelite data catalog & 24-wave integrity', () => {
     }
   });
 
-  it('defines 6 auto modules (4 signature + 2 goblin summons), 20 shop items across 4 categories, and 3 iron_spatula mods with valid i18n keys', () => {
-    expect(ROGUELITE_AUTO_MODULES).toHaveLength(6);
-    expect(ROGUELITE_AUTO_MODULES.filter((m) => m.kind === 'signature_auto')).toHaveLength(4);
-    expect(ROGUELITE_AUTO_MODULES.filter((m) => m.kind === 'goblin_summon')).toHaveLength(2);
+  it('defines 8 auto modules (5 signature + 3 goblin summons), 28 shop items across 4 categories, and 3 iron_spatula mods with valid i18n keys', () => {
+    expect(ROGUELITE_AUTO_MODULES).toHaveLength(8);
+    expect(ROGUELITE_AUTO_MODULES.filter((m) => m.kind === 'signature_auto')).toHaveLength(5);
+    expect(ROGUELITE_AUTO_MODULES.filter((m) => m.kind === 'goblin_summon')).toHaveLength(3);
 
     for (const mod of ROGUELITE_AUTO_MODULES) {
       expect(mod.nameKey in I18N_MESSAGES.zh).toBe(true);
@@ -181,11 +181,23 @@ describe('Roguelite data catalog & 24-wave integrity', () => {
       }
     }
 
-    expect(ROGUELITE_SHOP_ITEMS).toHaveLength(20);
+    expect(ROGUELITE_SHOP_ITEMS).toHaveLength(28);
     const categories = new Set(ROGUELITE_SHOP_ITEMS.map((item) => item.category));
     expect(categories).toEqual(new Set(['offense', 'survival', 'economy', 'counter']));
     const uniqueItemIds = new Set(ROGUELITE_SHOP_ITEMS.map((i) => i.id));
-    expect(uniqueItemIds.size).toBe(20);
+    expect(uniqueItemIds.size).toBe(28);
+
+    // Rarity base prices must be strictly monotonically ordered across common < uncommon < rare < epic
+    const rarityOrder = ['common', 'uncommon', 'rare', 'epic'] as const;
+    let prevMaxPrice = 0;
+    for (const rarity of rarityOrder) {
+      const prices = ROGUELITE_SHOP_ITEMS.filter((i) => i.rarity === rarity).map(
+        (i) => i.basePrice,
+      );
+      expect(prices.length).toBeGreaterThan(0);
+      expect(Math.min(...prices)).toBeGreaterThan(prevMaxPrice);
+      prevMaxPrice = Math.max(...prices);
+    }
 
     for (const item of ROGUELITE_SHOP_ITEMS) {
       expect(t('zh', item.nameKey).length).toBeGreaterThan(0);
@@ -193,6 +205,10 @@ describe('Roguelite data catalog & 24-wave integrity', () => {
       expect(t('zh', item.descKey).length).toBeGreaterThan(0);
       expect(t('en', item.descKey).length).toBeGreaterThan(0);
     }
+
+    // Simplified item wording check (no redundant "肉鸽道具" prefix)
+    expect(t('zh', 'rl_shop_type_item')).toBe('道具');
+    expect(t('zh', 'rl_biome_card_subtitle')).not.toContain('肉鸽道具');
 
     expect(IRON_SPATULA_MODS).toHaveLength(3);
     expect(getWeaponModsForWeapon('iron_spatula')).toHaveLength(3);

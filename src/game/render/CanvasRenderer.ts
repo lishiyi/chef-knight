@@ -781,19 +781,21 @@ export class CanvasRenderer {
     const waiterWalk = this.assets.getReady(CORE_SPRITES.goblinWaiterWalk) ?? waiterIdle;
 
     for (const s of summons) {
-      const auraRadius = s.kind === 'soup_patrol' ? (s.healRadiusPx ?? 115) : 0;
+      const auraRadius = s.kind === 'soup_patrol' ? (s.healRadiusPx ?? 128) : 0;
       if (!this.isInView(s.x, s.y, Math.max(48, auraRadius + 12))) continue;
       const isTurret = s.kind === 'chili_turret';
-      const bobFreq = isTurret ? 6 : 4.2;
-      const bobAmp = isTurret ? 2.5 : 1.6;
+      const isMortar = s.kind === 'pepper_mortar';
+      const isCookSprite = isTurret || isMortar;
+      const bobFreq = isMortar ? 4.8 : isTurret ? 6 : 4.2;
+      const bobAmp = isMortar ? 2.1 : isTurret ? 2.5 : 1.6;
       const bob = Math.sin(elapsedSec * bobFreq + s.animPhaseSec) * bobAmp;
-      const frameRate = isTurret ? 5 : 2.6;
+      const frameRate = isMortar ? 3.8 : isTurret ? 5 : 2.6;
       const useAlt = Math.floor(elapsedSec * frameRate + s.animPhaseSec) % 2 === 1;
-      const img = isTurret ? (useAlt ? cookWork : cookIdle) : useAlt ? waiterWalk : waiterIdle;
-      const baseRoleColor = isTurret ? '#38bdf8' : '#2dd4bf';
+      const img = isCookSprite ? (useAlt ? cookWork : cookIdle) : useAlt ? waiterWalk : waiterIdle;
+      const baseRoleColor = isMortar ? '#a78bfa' : isTurret ? '#38bdf8' : '#2dd4bf';
       const tierColor =
         s.tier >= 4
-          ? '#fde047'
+          ? '#67e8f9'
           : s.tier === 3
             ? '#818cf8'
             : s.tier === 2
@@ -820,6 +822,20 @@ export class CanvasRenderer {
         ctx.strokeStyle = inAura ? '#5eead4' : '#2dd4bf';
         ctx.lineWidth = inAura ? 2.4 : 1.6;
         ctx.globalAlpha = inAura ? 0.85 : 0.5;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+      } else if (isMortar) {
+        // Cool violet-blue ground halo distinguishing Pepper Mortar Goblin from Chili Turret
+        const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 4.4 + s.animPhaseSec);
+        ctx.beginPath();
+        ctx.arc(s.x, s.y + 12, 24 + pulse * 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(167, 139, 250, 0.14)';
+        ctx.fill();
+        ctx.strokeStyle = s.tier >= 4 ? '#67e8f9' : '#a78bfa';
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([5, 4]);
+        ctx.globalAlpha = 0.72;
         ctx.stroke();
         ctx.setLineDash([]);
         ctx.globalAlpha = 1;

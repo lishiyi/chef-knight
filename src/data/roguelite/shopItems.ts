@@ -1,13 +1,13 @@
 /**
- * Initial 20 run-only shop items for Roguelite mode ("Hearth Trial").
- * Covers 4 categories: offense (5), survival (5), economy (5), counter (5).
+ * 28 run-only shop items for Roguelite mode ("Hearth Trial").
+ * Covers 4 categories: offense (7), survival (7), economy (7), counter (7).
  * Features Brotato-style positive/negative stat tradeoffs and specialEffectId hooks.
  * Zero React dependencies.
  */
 import type { RogueliteShopItemDef } from './types';
 
 export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
-  // ===================== OFFENSE (5) =====================
+  // ===================== OFFENSE (7) =====================
   {
     id: 'rl_item_cast_iron_skillet',
     nameKey: 'rl_item_cast_iron_skillet_name',
@@ -19,7 +19,7 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
     maxStacks: 5,
     statDelta: {
       flatDamage: 2,
-      damagePct: 0.12,
+      damagePct: 0.09,
       moveSpeedPct: -0.04,
     },
   },
@@ -48,9 +48,9 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
     basePrice: 54,
     maxStacks: 4,
     statDelta: {
-      flatDamage: 3,
-      critChancePct: 0.07,
-      critDamagePct: 0.18,
+      flatDamage: 2,
+      critChancePct: 0.06,
+      critDamagePct: 0.14,
     },
   },
   {
@@ -63,8 +63,8 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
     basePrice: 105,
     maxStacks: 3,
     statDelta: {
-      flatDamage: 3,
-      damagePct: 0.16,
+      flatDamage: 2,
+      damagePct: 0.13,
       skillCooldownPct: 0.07,
       armor: -2,
     },
@@ -85,8 +85,39 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
       damagePct: -0.06,
     },
   },
+  {
+    id: 'rl_item_double_edge_cleaver',
+    nameKey: 'rl_item_double_edge_cleaver_name',
+    descKey: 'rl_item_double_edge_cleaver_desc',
+    category: 'offense',
+    rarity: 'uncommon',
+    icon: '🔪',
+    basePrice: 54,
+    maxStacks: 3,
+    statDelta: {
+      flatDamage: 4,
+      attackSpeedPct: 0.08,
+      armor: -2,
+    },
+  },
+  {
+    id: 'rl_item_fermented_soy_glaze',
+    nameKey: 'rl_item_fermented_soy_glaze_name',
+    descKey: 'rl_item_fermented_soy_glaze_desc',
+    category: 'offense',
+    rarity: 'rare',
+    icon: '🍶',
+    basePrice: 102,
+    maxStacks: 2,
+    statDelta: {
+      damagePct: 0.14,
+      attackRangePct: 0.12,
+      critChancePct: 0.05,
+      moveSpeedPct: -0.05,
+    },
+  },
 
-  // ===================== SURVIVAL (5) =====================
+  // ===================== SURVIVAL (7) =====================
   {
     id: 'rl_item_thick_chef_apron',
     nameKey: 'rl_item_thick_chef_apron_name',
@@ -97,8 +128,8 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
     basePrice: 24,
     maxStacks: 5,
     statDelta: {
-      maxHp: 24,
-      armor: 3,
+      maxHp: 16,
+      armor: 2,
       moveSpeedPct: -0.04,
     },
   },
@@ -112,8 +143,8 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
     basePrice: 26,
     maxStacks: 5,
     statDelta: {
-      hpRegenPerSec: 0.8,
-      maxHp: 12,
+      hpRegenPerSec: 0.6,
+      maxHp: 8,
     },
   },
   {
@@ -126,8 +157,8 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
     basePrice: 48,
     maxStacks: 4,
     statDelta: {
-      moveSpeedPct: 0.12,
-      dodgePct: 0.07,
+      moveSpeedPct: 0.1,
+      dodgePct: 0.06,
       armor: -1,
     },
   },
@@ -141,9 +172,9 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
     basePrice: 112,
     maxStacks: 3,
     statDelta: {
-      lifestealPct: 0.08,
-      damagePct: 0.1,
-      hpRegenPerSec: -0.6,
+      lifestealPct: 0.06,
+      damagePct: 0.08,
+      hpRegenPerSec: -0.8,
     },
     specialEffectId: 'overheal_shield',
   },
@@ -157,13 +188,44 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
     basePrice: 195,
     maxStacks: 1,
     statDelta: {
-      maxHp: 35,
-      dodgePct: 0.08,
+      maxHp: 25,
+      dodgePct: 0.06,
     },
     specialEffectId: 'fatal_revive_once',
   },
+  {
+    id: 'rl_item_ginger_tea_thermos',
+    nameKey: 'rl_item_ginger_tea_thermos_name',
+    descKey: 'rl_item_ginger_tea_thermos_desc',
+    category: 'survival',
+    rarity: 'uncommon',
+    icon: '🫖',
+    basePrice: 52,
+    maxStacks: 3,
+    statDelta: {
+      maxHp: 14,
+      hpRegenPerSec: 0.9,
+      damagePct: -0.04,
+    },
+  },
+  {
+    id: 'rl_item_bamboo_steamer_shield',
+    nameKey: 'rl_item_bamboo_steamer_shield_name',
+    descKey: 'rl_item_bamboo_steamer_shield_desc',
+    category: 'survival',
+    rarity: 'rare',
+    icon: '🥟',
+    basePrice: 108,
+    maxStacks: 2,
+    statDelta: {
+      maxHp: 22,
+      armor: 3,
+      dodgePct: 0.04,
+      attackSpeedPct: -0.06,
+    },
+  },
 
-  // ===================== ECONOMY (5) =====================
+  // ===================== ECONOMY (7) =====================
   {
     id: 'rl_item_golden_tip_jar',
     nameKey: 'rl_item_golden_tip_jar_name',
@@ -237,8 +299,39 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
     },
     specialEffectId: 'free_first_reroll',
   },
+  {
+    id: 'rl_item_spice_abacus',
+    nameKey: 'rl_item_spice_abacus_name',
+    descKey: 'rl_item_spice_abacus_desc',
+    category: 'economy',
+    rarity: 'common',
+    icon: '🧮',
+    basePrice: 26,
+    maxStacks: 4,
+    statDelta: {
+      luck: 8,
+      shopDiscountPct: 0.04,
+      maxHp: -5,
+    },
+  },
+  {
+    id: 'rl_item_michelin_fork',
+    nameKey: 'rl_item_michelin_fork_name',
+    descKey: 'rl_item_michelin_fork_desc',
+    category: 'economy',
+    rarity: 'epic',
+    icon: '🍴',
+    basePrice: 205,
+    maxStacks: 1,
+    statDelta: {
+      luck: 24,
+      critChancePct: 0.08,
+      attackSpeedPct: 0.1,
+      shopDiscountPct: 0.06,
+    },
+  },
 
-  // ===================== COUNTER / MECHANISM (5) =====================
+  // ===================== COUNTER / MECHANISM (7) =====================
   {
     id: 'rl_item_honey_slow_glaze',
     nameKey: 'rl_item_honey_slow_glaze_name',
@@ -249,8 +342,8 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
     basePrice: 55,
     maxStacks: 3,
     statDelta: {
-      enemyBulletSpeedPct: -0.18,
-      armor: 2,
+      enemyBulletSpeedPct: -0.12,
+      armor: 1,
     },
     specialEffectId: 'bullet_slow_aura',
   },
@@ -264,8 +357,9 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
     basePrice: 50,
     maxStacks: 2,
     statDelta: {
-      armor: 3,
-      dodgePct: 0.06,
+      armor: 2,
+      dodgePct: 0.04,
+      attackSpeedPct: -0.04,
     },
     specialEffectId: 'trap_damage_halved',
   },
@@ -296,7 +390,7 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
     maxStacks: 2,
     statDelta: {
       skillCooldownPct: 0.09,
-      enemyBulletSpeedPct: -0.12,
+      enemyBulletSpeedPct: -0.08,
     },
     specialEffectId: 'shockwave_on_hit',
   },
@@ -310,14 +404,44 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
     basePrice: 220,
     maxStacks: 1,
     statDelta: {
-      flatDamage: 5,
-      damagePct: 0.2,
-      critDamagePct: 0.24,
-      summonPowerPct: 0.2,
-      luck: 15,
-      dodgePct: -0.08,
+      flatDamage: 4,
+      damagePct: 0.15,
+      critDamagePct: 0.18,
+      summonPowerPct: 0.15,
+      luck: 10,
+      dodgePct: -0.1,
     },
     specialEffectId: 'boss_execute_threshold',
+  },
+  {
+    id: 'rl_item_oil_skimmer_net',
+    nameKey: 'rl_item_oil_skimmer_net_name',
+    descKey: 'rl_item_oil_skimmer_net_desc',
+    category: 'counter',
+    rarity: 'common',
+    icon: '🕸️',
+    basePrice: 25,
+    maxStacks: 4,
+    statDelta: {
+      enemyBulletSpeedPct: -0.07,
+      pickupRadiusPct: 0.2,
+      damagePct: -0.03,
+    },
+  },
+  {
+    id: 'rl_item_turbo_bellows',
+    nameKey: 'rl_item_turbo_bellows_name',
+    descKey: 'rl_item_turbo_bellows_desc',
+    category: 'counter',
+    rarity: 'uncommon',
+    icon: '🌬️',
+    basePrice: 56,
+    maxStacks: 3,
+    statDelta: {
+      skillCooldownPct: 0.09,
+      summonPowerPct: 0.14,
+      maxHp: -10,
+    },
   },
 ];
 

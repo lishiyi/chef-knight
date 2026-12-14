@@ -1,8 +1,9 @@
 /**
- * 6 Off-hand Auto Modules for Roguelite mode ("Hearth Trial"):
- * - 4 signature-skill auto modules (chain lightning stove, bouncing rolling pin,
- *   schnitzel smash hammer, orbiting spatulas)
- * - 2 goblin sous-chef summon modules (chili turret goblin, soup patrol goblin)
+ * 8 Off-hand Auto Modules for Roguelite mode ("Hearth Trial"):
+ * - 5 signature-skill auto modules (chain lightning stove, bouncing rolling pin,
+ *   schnitzel smash hammer, orbiting spatulas, frost shaved-ice dispenser)
+ * - 3 goblin sous-chef summon modules (chili turret goblin, soup patrol goblin,
+ *   pepper mortar goblin)
  *
  * All modules support Tier 1–4 (Common / Uncommon / Rare / Epic) via 2-into-1 merging.
  * Zero React dependencies.
@@ -210,6 +211,54 @@ export const ROGUELITE_AUTO_MODULES: readonly RogueliteAutoModuleDef[] = [
     },
   },
   {
+    id: 'mod_frost_shaved_ice',
+    nameKey: 'rl_mod_frost_shaved_ice_name',
+    descKey: 'rl_mod_frost_shaved_ice_desc',
+    kind: 'signature_auto',
+    icon: '❄️',
+    tiers: {
+      1: {
+        tier: 1,
+        rarity: 'common',
+        basePrice: 25,
+        damageMult: 0.2,
+        cooldownSec: 3.1,
+        projectileOrUnitCount: 3,
+        rangePx: 250,
+      },
+      2: {
+        tier: 2,
+        rarity: 'uncommon',
+        basePrice: 58,
+        damageMult: 0.26,
+        cooldownSec: 2.75,
+        projectileOrUnitCount: 4,
+        rangePx: 285,
+        statDelta: { skillCooldownPct: 0.03 },
+      },
+      3: {
+        tier: 3,
+        rarity: 'rare',
+        basePrice: 132,
+        damageMult: 0.33,
+        cooldownSec: 2.4,
+        projectileOrUnitCount: 5,
+        rangePx: 320,
+        statDelta: { skillCooldownPct: 0.06, moveSpeedPct: 0.04 },
+      },
+      4: {
+        tier: 4,
+        rarity: 'epic',
+        basePrice: 285,
+        damageMult: 0.42,
+        cooldownSec: 2.0,
+        projectileOrUnitCount: 7,
+        rangePx: 360,
+        statDelta: { skillCooldownPct: 0.1, moveSpeedPct: 0.08 },
+      },
+    },
+  },
+  {
     id: 'mod_chili_turret_goblin',
     nameKey: 'rl_mod_chili_turret_goblin_name',
     descKey: 'rl_mod_chili_turret_goblin_desc',
@@ -302,6 +351,54 @@ export const ROGUELITE_AUTO_MODULES: readonly RogueliteAutoModuleDef[] = [
         projectileOrUnitCount: 2,
         rangePx: 330,
         statDelta: { summonPowerPct: 0.15 },
+      },
+    },
+  },
+  {
+    id: 'mod_pepper_mortar_goblin',
+    nameKey: 'rl_mod_pepper_mortar_goblin_name',
+    descKey: 'rl_mod_pepper_mortar_goblin_desc',
+    kind: 'goblin_summon',
+    icon: '🫧',
+    tiers: {
+      1: {
+        tier: 1,
+        rarity: 'common',
+        basePrice: 28,
+        damageMult: 0.34,
+        cooldownSec: 2.4,
+        projectileOrUnitCount: 1,
+        rangePx: 340,
+      },
+      2: {
+        tier: 2,
+        rarity: 'uncommon',
+        basePrice: 64,
+        damageMult: 0.45,
+        cooldownSec: 2.1,
+        projectileOrUnitCount: 1,
+        rangePx: 380,
+        statDelta: { summonPowerPct: 0.05 },
+      },
+      3: {
+        tier: 3,
+        rarity: 'rare',
+        basePrice: 144,
+        damageMult: 0.58,
+        cooldownSec: 1.8,
+        projectileOrUnitCount: 2,
+        rangePx: 420,
+        statDelta: { summonPowerPct: 0.1, critDamagePct: 0.08 },
+      },
+      4: {
+        tier: 4,
+        rarity: 'epic',
+        basePrice: 308,
+        damageMult: 0.75,
+        cooldownSec: 1.5,
+        projectileOrUnitCount: 2,
+        rangePx: 470,
+        statDelta: { summonPowerPct: 0.18, critDamagePct: 0.16 },
       },
     },
   },

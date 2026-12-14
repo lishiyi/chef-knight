@@ -347,11 +347,25 @@ export function RogueliteModuleIcon({
       />
     );
   }
+  if (moduleId === 'mod_frost_shaved_ice') {
+    return (
+      <RoomPortalIcon
+        className={`${className} hue-rotate-[-20deg] brightness-110 drop-shadow-[0_0_3px_rgba(56,189,248,0.55)]`}
+      />
+    );
+  }
   if (moduleId === 'mod_chili_turret_goblin') {
     return <SpiceChiliIcon className={className} />;
   }
   if (moduleId === 'mod_soup_patrol_goblin') {
     return <RoomSanctuaryIcon className={className} />;
+  }
+  if (moduleId === 'mod_pepper_mortar_goblin') {
+    return (
+      <BossHornIcon
+        className={`${className} hue-rotate-[210deg] saturate-125 drop-shadow-[0_0_3px_rgba(167,139,250,0.55)]`}
+      />
+    );
   }
   return <SynergyStarIcon className={className} />;
 }
@@ -390,6 +404,10 @@ export function RogueliteShopItemIcon({
       return <SpiceChiliIcon className={className} />;
     case 'rl_item_sous_chef_whistle':
       return <BossHornIcon className={className} />;
+    case 'rl_item_double_edge_cleaver':
+      return <FlameBladesIcon className={className} />;
+    case 'rl_item_fermented_soy_glaze':
+      return <RoomCurioIcon className={className} />;
     // Survival
     case 'rl_item_thick_chef_apron':
       return <HandShieldIcon className={className} />;
@@ -408,6 +426,10 @@ export function RogueliteShopItemIcon({
           className={`${className} object-contain`}
         />
       );
+    case 'rl_item_ginger_tea_thermos':
+      return <RoomSanctuaryIcon className={className} />;
+    case 'rl_item_bamboo_steamer_shield':
+      return <HandShieldIcon className={className} />;
     // Economy
     case 'rl_item_golden_tip_jar':
       return <TrophyCupIcon className={className} />;
@@ -419,6 +441,10 @@ export function RogueliteShopItemIcon({
       return <RoomTreasureIcon className={className} />;
     case 'rl_item_vip_tasting_pass':
       return <CrownEliteIcon className={className} />;
+    case 'rl_item_spice_abacus':
+      return <GreenGemIcon className={className} />;
+    case 'rl_item_michelin_fork':
+      return <SynergyStarIcon className={className} />;
     // Counter
     case 'rl_item_honey_slow_glaze':
       return <TempoHourglassIcon className={className} />;
@@ -430,6 +456,10 @@ export function RogueliteShopItemIcon({
       return <RoomPortalIcon className={className} />;
     case 'rl_item_starlight_seasoning_rack':
       return <SynergyStarIcon className={className} />;
+    case 'rl_item_oil_skimmer_net':
+      return <LinkChainIcon className={className} />;
+    case 'rl_item_turbo_bellows':
+      return <LightningBoltIcon className={className} />;
     default:
       break;
   }

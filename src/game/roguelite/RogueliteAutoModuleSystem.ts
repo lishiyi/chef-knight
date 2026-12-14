@@ -2,16 +2,18 @@
  * Independent off-hand auto-module & Goblin sous-chef summon simulation system
  * for Roguelite mode ("Hearth Trial").
  *
- * Drives all 6 auto-modules across Tiers 1–4 with Epic (Tier 4) special effects:
+ * Drives all 8 auto-modules across Tiers 1–4 with Epic (Tier 4) special effects:
  * - mod_chain_lightning_stove (T4: final jump electric shockwave burst)
  * - mod_bouncing_rolling_pin (T4: wall bounces amplify damage +20% instead of decaying)
  * - mod_schnitzel_hammer (T4: slam clears enemy projectiles inside impact radius)
  * - mod_orbiting_spatulas (T4: shatters normal enemy projectiles on contact)
+ * - mod_frost_shaved_ice (T4: frost shards burst into an ice shockwave after 2 hits or end of flight)
  * - mod_chili_turret_goblin (T4: homing fireballs explode in AoE + burn DoT)
  * - mod_soup_patrol_goblin (T4: wider scalding soup splash + burn DoT + stronger heal)
+ * - mod_pepper_mortar_goblin (T4: mortar blast scatters 3 secondary micro pepper bomblets)
  *
- * Also advances friendly Roguelite projectiles (chili fireballs, Iron Spatula
- * bouncing piercing pancakes, and Parry Wok Lid reflected enemy projectiles).
+ * Also advances friendly Roguelite projectiles (chili fireballs, frost shards,
+ * Iron Spatula bouncing piercing pancakes, and Parry Wok Lid reflected enemy projectiles).
  * Zero React dependencies.
  */
 import type { BiomeId } from '@/data';
@@ -72,24 +74,24 @@ export function computeGoblinSummonPowerMult(baseSummonPowerMult: number): numbe
 
 /** Soup Pot Goblin proximity heal aura radius (px) by tier. */
 export const ROGUELITE_SOUP_HEAL_RADIUS_BY_TIER: Readonly<Record<RogueliteModuleTier, number>> = {
-  1: 115,
-  2: 125,
-  3: 138,
-  4: 152,
+  1: 128,
+  2: 142,
+  3: 158,
+  4: 175,
 };
 
 /** Soup Pot Goblin proximity heal rate (HP/sec) by tier while player stands inside aura. */
 export const ROGUELITE_SOUP_HEAL_RATE_BY_TIER: Readonly<Record<RogueliteModuleTier, number>> = {
-  1: 0.6,
-  2: 1.0,
-  3: 1.5,
-  4: 2.2,
+  1: 1.8,
+  2: 3.0,
+  3: 4.5,
+  4: 6.5,
 };
 
 export interface RogueliteGoblinSummonEntity {
   readonly id: string;
   readonly moduleInstanceId: string;
-  readonly kind: 'chili_turret' | 'soup_patrol';
+  readonly kind: 'chili_turret' | 'soup_patrol' | 'pepper_mortar';
   readonly tier: RogueliteModuleTier;
   x: number;
   y: number;
@@ -104,7 +106,7 @@ export interface RogueliteGoblinSummonEntity {
 
 export interface RogueliteFriendlyProjectile {
   readonly id: string;
-  readonly kind: 'chili_fireball' | 'bouncing_pancake' | 'reflected_bullet';
+  readonly kind: 'chili_fireball' | 'bouncing_pancake' | 'reflected_bullet' | 'frost_shard';
   x: number;
   y: number;
   vx: number;
@@ -117,6 +119,7 @@ export interface RogueliteFriendlyProjectile {
   readonly tier?: RogueliteModuleTier;
   readonly color: string;
   readonly hitEnemyIds: Set<string>;
+  frostBurstTriggered?: boolean;
 }
 
 interface ModuleCooldownState {
@@ -456,18 +459,27 @@ export class RogueliteAutoModuleSystem {
     const keyParts: string[] = [];
     const pendingSummons: Array<{
       readonly moduleInstanceId: string;
-      readonly kind: 'chili_turret' | 'soup_patrol';
+      readonly kind: 'chili_turret' | 'soup_patrol' | 'pepper_mortar';
       readonly tier: RogueliteModuleTier;
     }> = [];
     for (const mod of equippedModules) {
-      if (mod.moduleId !== 'mod_chili_turret_goblin' && mod.moduleId !== 'mod_soup_patrol_goblin') {
+      if (
+        mod.moduleId !== 'mod_chili_turret_goblin' &&
+        mod.moduleId !== 'mod_soup_patrol_goblin' &&
+        mod.moduleId !== 'mod_pepper_mortar_goblin'
+      ) {
         continue;
       }
       keyParts.push(`${mod.instanceId}:${mod.moduleId}:${mod.tier}`);
       const def = getRogueliteAutoModuleDef(mod.moduleId);
       const spec = def?.tiers[mod.tier];
       if (!spec) continue;
-      const kind = mod.moduleId === 'mod_chili_turret_goblin' ? 'chili_turret' : 'soup_patrol';
+      const kind: 'chili_turret' | 'soup_patrol' | 'pepper_mortar' =
+        mod.moduleId === 'mod_chili_turret_goblin'
+          ? 'chili_turret'
+          : mod.moduleId === 'mod_pepper_mortar_goblin'
+            ? 'pepper_mortar'
+            : 'soup_patrol';
       for (let i = 0; i < spec.projectileOrUnitCount; i += 1) {
         pendingSummons.push({
           moduleInstanceId: mod.instanceId,
@@ -702,6 +714,18 @@ export class RogueliteAutoModuleSystem {
         });
         cdState.remainingSec = effectiveCd;
         changed = true;
+      } else if (mod.moduleId === 'mod_frost_shaved_ice') {
+        this.fireFrostShards({
+          player,
+          tier: mod.tier,
+          count: spec.projectileOrUnitCount,
+          damage: baseModuleDamage,
+          rangePx: spec.rangePx,
+          combatSystem,
+          callbacks,
+        });
+        cdState.remainingSec = effectiveCd;
+        changed = true;
       }
     }
 
@@ -780,7 +804,7 @@ export class RogueliteAutoModuleSystem {
       }
     }
 
-    // 3) Step Goblin Sous-Chef Summons (Chili Turret & Soup Patrol)
+    // 3) Step Goblin Sous-Chef Summons (Chili Turret, Soup Patrol & Pepper Mortar)
     if (this.stepGoblinSummons(options)) {
       changed = true;
     }
@@ -790,12 +814,14 @@ export class RogueliteAutoModuleSystem {
       changed = true;
     }
 
-    // 5) Advance parabolic thrown hammers
-    if (this.stepThrownHammers(dtSec, biomeId, combatSystem, callbacks, rng, onBulletsCleared)) {
+    // 5) Advance parabolic thrown hammers & pepper mortar shells
+    if (
+      this.stepThrownHammers(dtSec, layout, biomeId, combatSystem, callbacks, rng, onBulletsCleared)
+    ) {
       changed = true;
     }
 
-    // 6) Advance friendly projectiles (chili fireballs, bouncing pancakes, reflected bullets)
+    // 6) Advance friendly projectiles (chili fireballs, frost shards, bouncing pancakes, reflected bullets)
     if (this.stepFriendlyProjectiles(dtSec, layout, biomeId, combatSystem, callbacks, rng)) {
       changed = true;
     }
@@ -994,9 +1020,112 @@ export class RogueliteAutoModuleSystem {
     callbacks.onPlaySfx('swing', player.x);
   }
 
+  private fireFrostShards(options: {
+    readonly player: Readonly<PlayerSpatialState>;
+    readonly tier: RogueliteModuleTier;
+    readonly count: number;
+    readonly damage: number;
+    readonly rangePx: number;
+    readonly combatSystem: CombatSystem;
+    readonly callbacks: CombatStepCallbacks;
+  }): void {
+    const { player, tier, count, damage, rangePx, combatSystem, callbacks } = options;
+    const centerAngle =
+      combatSystem.findNearestTargetAngle(player.x, player.y, rangePx + 140) ?? player.aimAngleRad;
+    const speed = 460 + (tier - 1) * 28;
+    const lifeSec = Math.max(0.32, rangePx / speed);
+    const spreadRad = count <= 3 ? 0.44 : count <= 5 ? 0.62 : 0.78;
+    const shardColor = tier >= 4 ? '#67e8f9' : '#7dd3fc';
+
+    for (let i = 0; i < count; i += 1) {
+      const t = count > 1 ? i / (count - 1) - 0.5 : 0;
+      const angle = centerAngle + t * spreadRad;
+      this.friendlyProjectiles.push({
+        id: this.nextId('frost'),
+        kind: 'frost_shard',
+        x: player.x + Math.cos(angle) * (player.radius + 10),
+        y: player.y + Math.sin(angle) * (player.radius + 10),
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        radius: 8,
+        damage,
+        remainingSec: lifeSec,
+        bouncesRemaining: 0,
+        piercing: true,
+        tier,
+        color: shardColor,
+        hitEnemyIds: new Set(),
+        frostBurstTriggered: false,
+      });
+    }
+    callbacks.onParticles?.({
+      x: player.x + Math.cos(centerAngle) * (player.radius + 8),
+      y: player.y + Math.sin(centerAngle) * (player.radius + 8),
+      color: '#bae6fd',
+      count: 6,
+      speed: 120,
+      size: 3.2,
+      lifeSec: 0.22,
+      shape: 'spark',
+    });
+    callbacks.onPlaySfx('swing_light', player.x, { volumeScale: 0.45, pitchScale: 1.55 });
+  }
+
+  private triggerFrostShardWave(
+    proj: RogueliteFriendlyProjectile,
+    biomeId: BiomeId,
+    combatSystem: CombatSystem,
+    callbacks: CombatStepCallbacks,
+    rng: () => number,
+  ): void {
+    proj.frostBurstTriggered = true;
+    const waveRadius = 64;
+    const waveDmg = Math.max(1, Math.round(proj.damage * 0.4));
+    callbacks.onShockwave?.({
+      x: proj.x,
+      y: proj.y,
+      radius: waveRadius,
+      color: '#67e8f9',
+      durationSec: 0.24,
+    });
+    callbacks.onParticles?.({
+      x: proj.x,
+      y: proj.y,
+      color: '#e0f2fe',
+      count: 9,
+      speed: 145,
+      size: 3.6,
+      lifeSec: 0.26,
+      shape: 'spark',
+    });
+    const hitIds: string[] = [];
+    for (const enemy of combatSystem.enemies) {
+      if (Math.hypot(enemy.x - proj.x, enemy.y - proj.y) <= waveRadius + enemy.radius) {
+        hitIds.push(enemy.id);
+      }
+    }
+    for (const eid of hitIds) {
+      const idx = combatSystem.enemies.findIndex((e) => e.id === eid);
+      if (idx === -1) continue;
+      combatSystem.applyRogueliteDamageToEnemy({
+        enemyIndex: idx,
+        damage: waveDmg,
+        sourceX: proj.x,
+        sourceY: proj.y,
+        knockSpeed: 85,
+        biomeId,
+        textColor: '#67e8f9',
+        isSignature: true,
+        callbacks,
+        rng,
+      });
+    }
+  }
+
   private stepGoblinSummons(options: RogueliteAutoModuleStepOptions): boolean {
     const {
       dtSec,
+      layout,
       player,
       biomeId,
       equippedModules,
@@ -1081,6 +1210,79 @@ export class RogueliteAutoModuleSystem {
             changed = true;
           }
         }
+      } else if (summon.kind === 'pepper_mortar') {
+        // Stationary mortar goblin: lobs high-arc cool-violet pepper bombs over obstacles onto dense enemy clusters
+        if (summon.actionTimerSec <= 0) {
+          const inRangeIndices: number[] = [];
+          for (let i = 0; i < combatSystem.enemies.length; i += 1) {
+            const e = combatSystem.enemies[i]!;
+            if (Math.hypot(e.x - summon.x, e.y - summon.y) <= spec.rangePx) {
+              inRangeIndices.push(i);
+            }
+          }
+          if (inRangeIndices.length > 0) {
+            let bestTarget = combatSystem.enemies[inRangeIndices[0]!]!;
+            let bestClusterScore = -1;
+            for (const candIdx of inRangeIndices) {
+              const cand = combatSystem.enemies[candIdx]!;
+              let neighbors = 0;
+              for (const other of combatSystem.enemies) {
+                if (Math.hypot(other.x - cand.x, other.y - cand.y) <= 92) {
+                  neighbors += 1;
+                }
+              }
+              const score = neighbors + rng() * 0.45;
+              if (score > bestClusterScore) {
+                bestClusterScore = score;
+                bestTarget = cand;
+              }
+            }
+            const walkMinX = (layout.walkableMinX ?? layout.wallThickness) + 22;
+            const walkMaxX = (layout.walkableMaxX ?? layout.width - layout.wallThickness) - 22;
+            const walkMinY = (layout.walkableMinY ?? layout.wallThickness) + 22;
+            const walkMaxY = (layout.walkableMaxY ?? layout.height - layout.wallThickness) - 22;
+            const targetX = Math.max(walkMinX, Math.min(walkMaxX, bestTarget.x));
+            const targetY = Math.max(walkMinY, Math.min(walkMaxY, bestTarget.y));
+            summon.facingLeft = targetX < summon.x;
+            const blastRadius = 74 + (summon.tier - 1) * 10;
+            this.thrownHammers.push({
+              id: this.nextId('mortar'),
+              startX: summon.x,
+              startY: summon.y - 6,
+              targetX,
+              targetY,
+              x: summon.x,
+              y: summon.y - 6,
+              arcHeight: 0,
+              spinRad: rng() * Math.PI * 2,
+              elapsedSec: 0,
+              flightDurationSec: 0.62,
+              radius: blastRadius,
+              damage: summonDmg,
+              knockbackForce: 195,
+              tier: summon.tier,
+              visualKind: 'pepper_mortar',
+              color: summon.tier >= 4 ? '#67e8f9' : '#a78bfa',
+            });
+            summon.actionTimerSec = effectiveCd;
+            this.moduleCooldowns.set(mod.instanceId, {
+              remainingSec: effectiveCd,
+              maxSec: effectiveCd,
+            });
+            callbacks.onParticles?.({
+              x: summon.x,
+              y: summon.y - 12,
+              color: '#c4b5fd',
+              count: 5,
+              speed: 90,
+              size: 3.2,
+              lifeSec: 0.22,
+              shape: 'spark',
+            });
+            callbacks.onPlaySfx('swing', summon.x, { volumeScale: 0.4, pitchScale: 1.28 });
+            changed = true;
+          }
+        }
       } else {
         // Stationary soup pot goblin: holds deployed position, provides proximity heal aura, and splashes scalding broth AoE
         const healRadius = summon.healRadiusPx ?? ROGUELITE_SOUP_HEAL_RADIUS_BY_TIER[summon.tier];
@@ -1088,8 +1290,9 @@ export class RogueliteAutoModuleSystem {
         const inAura = Math.hypot(player.x - summon.x, player.y - summon.y) <= healRadius;
         summon.playerInHealAura = inAura;
         if (inAura) {
-          const healRate = ROGUELITE_SOUP_HEAL_RATE_BY_TIER[summon.tier];
-          summon.healCarry = (summon.healCarry ?? 0) + healRate * dtSec;
+          const baseRate = ROGUELITE_SOUP_HEAL_RATE_BY_TIER[summon.tier];
+          const effectiveHealRate = baseRate * (1 + Math.max(0, stats.summonPowerMult - 1) * 0.45);
+          summon.healCarry = (summon.healCarry ?? 0) + effectiveHealRate * dtSec;
           const whole = Math.floor(summon.healCarry);
           if (whole >= 1) {
             summon.healCarry -= whole;
@@ -1296,6 +1499,7 @@ export class RogueliteAutoModuleSystem {
 
   private stepThrownHammers(
     dtSec: number,
+    layout: SceneLayout,
     biomeId: BiomeId,
     combatSystem: CombatSystem,
     callbacks: CombatStepCallbacks,
@@ -1303,19 +1507,108 @@ export class RogueliteAutoModuleSystem {
     onBulletsCleared?: (count: number) => void,
   ): boolean {
     let changed = false;
+    const walkMinX = (layout.walkableMinX ?? layout.wallThickness) + 22;
+    const walkMaxX = (layout.walkableMaxX ?? layout.width - layout.wallThickness) - 22;
+    const walkMinY = (layout.walkableMinY ?? layout.wallThickness) + 22;
+    const walkMaxY = (layout.walkableMaxY ?? layout.height - layout.wallThickness) - 22;
+
     for (let hIdx = this.thrownHammers.length - 1; hIdx >= 0; hIdx -= 1) {
       const hammer = this.thrownHammers[hIdx]!;
+      const isMortar =
+        hammer.visualKind === 'pepper_mortar' || hammer.visualKind === 'pepper_bomblet';
+      const isBomblet = hammer.visualKind === 'pepper_bomblet';
       hammer.elapsedSec += dtSec;
       const t = Math.min(1, hammer.elapsedSec / Math.max(0.05, hammer.flightDurationSec));
       hammer.x = hammer.startX + (hammer.targetX - hammer.startX) * t;
       hammer.y = hammer.startY + (hammer.targetY - hammer.startY) * t;
-      hammer.arcHeight = Math.sin(t * Math.PI) * 102;
-      hammer.spinRad += dtSec * 11;
+      hammer.arcHeight = Math.sin(t * Math.PI) * (isBomblet ? 48 : isMortar ? 116 : 102);
+      hammer.spinRad += dtSec * (isMortar ? 8.5 : 11);
 
       if (t >= 1) {
         this.thrownHammers.splice(hIdx, 1);
         const sx = hammer.targetX;
         const sy = hammer.targetY;
+
+        if (isMortar) {
+          callbacks.onShockwave?.({
+            x: sx,
+            y: sy,
+            radius: hammer.radius,
+            color: isBomblet ? '#67e8f9' : '#a78bfa',
+            durationSec: isBomblet ? 0.24 : 0.34,
+          });
+          callbacks.onParticles?.({
+            x: sx,
+            y: sy,
+            color: isBomblet ? '#bae6fd' : '#c4b5fd',
+            count: isBomblet ? 8 : 14,
+            speed: isBomblet ? 140 : 185,
+            size: isBomblet ? 3.5 : 4.6,
+            lifeSec: isBomblet ? 0.28 : 0.38,
+            shape: 'spark',
+          });
+          const hitIds: string[] = [];
+          for (const enemy of combatSystem.enemies) {
+            if (Math.hypot(enemy.x - sx, enemy.y - sy) <= hammer.radius + enemy.radius) {
+              hitIds.push(enemy.id);
+            }
+          }
+          for (const eid of hitIds) {
+            const eIdx = combatSystem.enemies.findIndex((e) => e.id === eid);
+            if (eIdx === -1) continue;
+            combatSystem.applyRogueliteDamageToEnemy({
+              enemyIndex: eIdx,
+              damage: hammer.damage,
+              sourceX: sx,
+              sourceY: sy,
+              knockSpeed: hammer.knockbackForce,
+              biomeId,
+              textColor: isBomblet ? '#67e8f9' : '#c4b5fd',
+              isSignature: true,
+              callbacks,
+              rng,
+            });
+          }
+          if (!isBomblet) {
+            callbacks.onPlaySfx('hammer', sx, { volumeScale: 0.48, pitchScale: 1.32 });
+            callbacks.onCameraShake(2.8, 0.12);
+          }
+
+          // Tier 4 Epic Pepper Mortar Goblin: scatter 3 secondary micro pepper bomblets (35% AoE dmg each)
+          if (hammer.visualKind === 'pepper_mortar' && hammer.tier >= 4) {
+            const subDamage = Math.max(1, Math.round(hammer.damage * 0.35));
+            const baseAngle = rng() * Math.PI * 2;
+            for (let b = 0; b < 3; b += 1) {
+              const bAngle = baseAngle + (b * Math.PI * 2) / 3;
+              const bDist = 56 + rng() * 18;
+              const bx = Math.max(walkMinX, Math.min(walkMaxX, sx + Math.cos(bAngle) * bDist));
+              const by = Math.max(walkMinY, Math.min(walkMaxY, sy + Math.sin(bAngle) * bDist));
+              this.thrownHammers.push({
+                id: this.nextId('mortar_sub'),
+                startX: sx,
+                startY: sy,
+                targetX: bx,
+                targetY: by,
+                x: sx,
+                y: sy,
+                arcHeight: 0,
+                spinRad: b * 2.1,
+                elapsedSec: 0,
+                flightDurationSec: 0.34,
+                radius: 48,
+                damage: subDamage,
+                knockbackForce: 110,
+                tier: 1,
+                visualKind: 'pepper_bomblet',
+                color: '#67e8f9',
+              });
+            }
+          }
+
+          changed = true;
+          continue;
+        }
+
         this.hammerSlams.push({
           x: sx,
           y: sy,
@@ -1460,6 +1753,10 @@ export class RogueliteAutoModuleSystem {
       }
 
       if (hitWall || proj.remainingSec <= 0) {
+        if (proj.kind === 'frost_shard' && (proj.tier ?? 1) >= 4 && !proj.frostBurstTriggered) {
+          this.triggerFrostShardWave(proj, biomeId, combatSystem, callbacks, rng);
+          changed = true;
+        }
         this.friendlyProjectiles.splice(i, 1);
         continue;
       }
@@ -1478,7 +1775,8 @@ export class RogueliteAutoModuleSystem {
             damage: proj.damage,
             sourceX: proj.x - proj.vx * 0.04,
             sourceY: proj.y - proj.vy * 0.04,
-            knockSpeed: proj.kind === 'bouncing_pancake' ? 140 : 120,
+            knockSpeed:
+              proj.kind === 'bouncing_pancake' ? 140 : proj.kind === 'frost_shard' ? 75 : 120,
             biomeId,
             textColor: proj.color,
             isSignature: true,
@@ -1488,6 +1786,22 @@ export class RogueliteAutoModuleSystem {
             callbacks,
             rng,
           });
+
+          if (proj.kind === 'frost_shard') {
+            callbacks.onParticles?.({
+              x: proj.x,
+              y: proj.y,
+              color: '#bae6fd',
+              count: 3,
+              speed: 90,
+              size: 3,
+              lifeSec: 0.2,
+              shape: 'spark',
+            });
+            if ((proj.tier ?? 1) >= 4 && !proj.frostBurstTriggered && proj.hitEnemyIds.size >= 2) {
+              this.triggerFrostShardWave(proj, biomeId, combatSystem, callbacks, rng);
+            }
+          }
 
           // Tier 4 Chili Turret AoE splash
           if (isTier4Chili) {

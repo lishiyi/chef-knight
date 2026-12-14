@@ -125,6 +125,34 @@ export class WeaponVfxRenderer {
         ctx.arc(0, 0, proj.radius * 0.86, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(254, 249, 195, 0.82)';
         ctx.fill();
+      } else if (proj.kind === 'frost_shard') {
+        const angle = Math.atan2(proj.vy, proj.vx);
+        const fadeFactor = proj.remainingSec < 0.16 ? Math.max(0.25, proj.remainingSec / 0.16) : 1;
+        ctx.globalAlpha = (reducedPlayerVfx ? 0.62 : 0.88) * fadeFactor;
+        ctx.rotate(angle);
+        const len = proj.radius * 1.85;
+        const halfW = proj.radius * 0.72;
+        // Cool ice-blue faceted shard crystal (strictly cool tones, zero red/orange)
+        ctx.beginPath();
+        ctx.moveTo(len, 0);
+        ctx.lineTo(0, -halfW);
+        ctx.lineTo(-len * 0.75, 0);
+        ctx.lineTo(0, halfW);
+        ctx.closePath();
+        ctx.fillStyle = proj.color;
+        ctx.fill();
+        ctx.strokeStyle = '#e0f2fe';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        // Crisp pale-white ice core
+        ctx.beginPath();
+        ctx.moveTo(len * 0.6, 0);
+        ctx.lineTo(0, -halfW * 0.42);
+        ctx.lineTo(-len * 0.35, 0);
+        ctx.lineTo(0, halfW * 0.42);
+        ctx.closePath();
+        ctx.fillStyle = '#f0f9ff';
+        ctx.fill();
       } else if (proj.kind === 'reflected_bullet') {
         ctx.beginPath();
         ctx.arc(0, 0, proj.radius, 0, Math.PI * 2);
@@ -370,16 +398,29 @@ export class WeaponVfxRenderer {
       }
 
       // Target landing ring preview + shadow on floor
+      const isMortar =
+        hammer.visualKind === 'pepper_mortar' || hammer.visualKind === 'pepper_bomblet';
+      const isBomblet = hammer.visualKind === 'pepper_bomblet';
       ctx.beginPath();
-      ctx.ellipse(hammer.x, hammer.y + 4, 15 + t * 9, 7.5 + t * 4.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(
+        hammer.x,
+        hammer.y + 4,
+        (isBomblet ? 9 : 15) + t * (isBomblet ? 4 : 9),
+        (isBomblet ? 4.5 : 7.5) + t * (isBomblet ? 2 : 4.5),
+        0,
+        0,
+        Math.PI * 2,
+      );
       ctx.fillStyle = 'rgba(20, 12, 8, 0.56)';
       ctx.fill();
 
-      // Friendly inward-converging sky-white lock-on corner arcs (never an enemy danger circle)
+      // Friendly inward-converging cool-tone lock-on corner arcs (never an enemy danger circle)
       const ringR = hammer.radius * (0.48 - 0.16 * t);
       const arcSpan = 0.48;
-      ctx.strokeStyle = `rgba(186, 230, 253, ${(0.52 + 0.4 * t).toFixed(3)})`;
-      ctx.lineWidth = 2.8;
+      ctx.strokeStyle = isMortar
+        ? `rgba(167, 139, 250, ${(0.5 + 0.38 * t).toFixed(3)})`
+        : `rgba(186, 230, 253, ${(0.52 + 0.4 * t).toFixed(3)})`;
+      ctx.lineWidth = isBomblet ? 2.0 : 2.8;
       ctx.lineCap = 'round';
       for (let q = 0; q < 4; q += 1) {
         const baseA = (q * Math.PI) / 2 + Math.PI / 4;
@@ -394,11 +435,45 @@ export class WeaponVfxRenderer {
         ctx.stroke();
       }
 
-      // Spinning airborne hammer lifted by parabolic arcHeight
+      // Spinning airborne projectile lifted by parabolic arcHeight
       const drawY = hammer.y - hammer.arcHeight;
       ctx.translate(hammer.x, drawY);
       const scale = 1 + (hammer.arcHeight / 108) * 0.35;
       ctx.scale(scale, scale);
+
+      if (isMortar) {
+        const orbR = isBomblet ? 8 : 13;
+        const shellColor = hammer.color ?? (isBomblet ? '#67e8f9' : '#a78bfa');
+        // Cool violet/ice-cyan aura glow (strictly zero danger red/orange)
+        ctx.beginPath();
+        ctx.arc(0, 0, orbR * 1.55, 0, Math.PI * 2);
+        ctx.fillStyle = isBomblet ? 'rgba(103, 232, 249, 0.28)' : 'rgba(167, 139, 250, 0.3)';
+        ctx.fill();
+
+        if (!reducedPlayerVfx) {
+          ctx.strokeStyle = 'rgba(186, 230, 253, 0.8)';
+          ctx.lineWidth = isBomblet ? 1.8 : 2.6;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(0, 0, orbR * 1.25, hammer.spinRad - 1.3, hammer.spinRad - 0.15);
+          ctx.stroke();
+        }
+
+        ctx.beginPath();
+        ctx.arc(0, 0, orbR, 0, Math.PI * 2);
+        ctx.fillStyle = shellColor;
+        ctx.fill();
+        ctx.strokeStyle = '#e0f2fe';
+        ctx.lineWidth = isBomblet ? 1.6 : 2.2;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(-orbR * 0.25, -orbR * 0.25, orbR * 0.38, 0, Math.PI * 2);
+        ctx.fillStyle = '#f0f9ff';
+        ctx.fill();
+        ctx.restore();
+        continue;
+      }
 
       // Subtle bright backing glow so the airborne hammer stands out over dark floors and crowds
       ctx.beginPath();

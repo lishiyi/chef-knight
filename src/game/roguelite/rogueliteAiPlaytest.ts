@@ -681,24 +681,30 @@ const MODULE_BASE_PREFERENCE: Readonly<
     mod_bouncing_rolling_pin: 14,
     mod_schnitzel_hammer: 15,
     mod_orbiting_spatulas: 18,
+    mod_frost_shaved_ice: 17,
     mod_chili_turret_goblin: 16,
     mod_soup_patrol_goblin: 20,
+    mod_pepper_mortar_goblin: 17,
   },
   glass_cannon: {
     mod_chain_lightning_stove: 20,
     mod_bouncing_rolling_pin: 18,
     mod_schnitzel_hammer: 15,
     mod_orbiting_spatulas: 14,
+    mod_frost_shaved_ice: 21,
     mod_chili_turret_goblin: 19,
     mod_soup_patrol_goblin: 10,
+    mod_pepper_mortar_goblin: 18,
   },
   summoner: {
     mod_chain_lightning_stove: 20,
     mod_bouncing_rolling_pin: 16,
     mod_schnitzel_hammer: 18,
     mod_orbiting_spatulas: 24,
+    mod_frost_shaved_ice: 18,
     mod_chili_turret_goblin: 38,
     mod_soup_patrol_goblin: 40,
+    mod_pepper_mortar_goblin: 39,
   },
 };
 
@@ -1164,14 +1170,16 @@ function resolvePostWavePhase(params: {
             !e.canSlot &&
             gold >= e.offer.price &&
             (e.offer.refId === 'mod_chili_turret_goblin' ||
-              e.offer.refId === 'mod_soup_patrol_goblin'),
+              e.offer.refId === 'mod_soup_patrol_goblin' ||
+              e.offer.refId === 'mod_pepper_mortar_goblin'),
         );
         if (blockedGoblin) {
           const sellIdx = cold.equippedModules.findIndex(
             (m) =>
               m.tier === 1 &&
               m.moduleId !== 'mod_chili_turret_goblin' &&
-              m.moduleId !== 'mod_soup_patrol_goblin',
+              m.moduleId !== 'mod_soup_patrol_goblin' &&
+              m.moduleId !== 'mod_pepper_mortar_goblin',
           );
           if (sellIdx >= 0) {
             engine.sellRogueliteModule(sellIdx);
