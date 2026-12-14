@@ -700,7 +700,7 @@ export function RogueliteShopModal({
                               ·
                             </span>
                             <span
-                              data-testid={`roguelite-shop-offer-price-${offer.slotIndex}`}
+                              data-testid={`roguelite-shop-price-${offer.slotIndex}`}
                               className={`inline-flex items-center gap-0.5 font-mono tabular-nums ${
                                 canAfford ? '' : 'text-rose-700'
                               }`}
@@ -718,7 +718,7 @@ export function RogueliteShopModal({
                               className={compact ? 'h-3 w-3 shrink-0' : 'h-3.5 w-3.5 shrink-0'}
                             />
                             <span
-                              data-testid={`roguelite-shop-offer-price-${offer.slotIndex}`}
+                              data-testid={`roguelite-shop-price-${offer.slotIndex}`}
                               className={`font-mono tabular-nums ${canAfford ? '' : 'text-rose-700'}`}
                             >
                               {offer.price}
