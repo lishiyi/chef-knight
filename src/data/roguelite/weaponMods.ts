@@ -115,6 +115,7 @@ export const RANGED_STYLE_MODS: readonly WeaponModDef[] = [
     id: 'wmod_ranged_multishot',
     weaponId: 'any',
     combatStyle: 'ranged',
+    rarity: 'mythic',
     nameKey: 'rl_wmod_ranged_multishot_name',
     descKey: 'rl_wmod_ranged_multishot_desc',
     icon: '✨',
@@ -127,6 +128,7 @@ export const RANGED_STYLE_MODS: readonly WeaponModDef[] = [
     id: 'wmod_ranged_pierce_burn',
     weaponId: 'any',
     combatStyle: 'ranged',
+    rarity: 'mythic',
     nameKey: 'rl_wmod_ranged_pierce_burn_name',
     descKey: 'rl_wmod_ranged_pierce_burn_desc',
     icon: '☄️',
@@ -140,6 +142,7 @@ export const RANGED_STYLE_MODS: readonly WeaponModDef[] = [
     id: 'wmod_ranged_ricochet',
     weaponId: 'any',
     combatStyle: 'ranged',
+    rarity: 'mythic',
     nameKey: 'rl_wmod_ranged_ricochet_name',
     descKey: 'rl_wmod_ranged_ricochet_desc',
     icon: '💫',
@@ -154,7 +157,9 @@ export const RANGED_STYLE_MODS: readonly WeaponModDef[] = [
 export const IRON_SPATULA_MODS: readonly WeaponModDef[] = [
   {
     id: 'wmod_spatula_heavy_parry',
-    weaponId: 'iron_spatula',
+    weaponId: 'any',
+    combatStyle: 'melee',
+    rarity: 'mythic',
     nameKey: 'rl_wmod_spatula_heavy_parry_name',
     descKey: 'rl_wmod_spatula_heavy_parry_desc',
     icon: '🛡️',
@@ -166,7 +171,9 @@ export const IRON_SPATULA_MODS: readonly WeaponModDef[] = [
   },
   {
     id: 'wmod_spatula_flame_stirfry',
-    weaponId: 'iron_spatula',
+    weaponId: 'any',
+    combatStyle: 'melee',
+    rarity: 'mythic',
     nameKey: 'rl_wmod_spatula_flame_stirfry_name',
     descKey: 'rl_wmod_spatula_flame_stirfry_desc',
     icon: '🔥',
@@ -178,7 +185,9 @@ export const IRON_SPATULA_MODS: readonly WeaponModDef[] = [
   },
   {
     id: 'wmod_spatula_ricochet_pancake',
-    weaponId: 'iron_spatula',
+    weaponId: 'any',
+    combatStyle: 'melee',
+    rarity: 'mythic',
     nameKey: 'rl_wmod_spatula_ricochet_pancake_name',
     descKey: 'rl_wmod_spatula_ricochet_pancake_desc',
     icon: '🥞',
@@ -214,13 +223,13 @@ export function getWeaponModsForWeapon(weaponId: WeaponId): readonly WeaponModDe
 }
 
 export function getRogueliteWeaponModsForRun(
-  weaponId: WeaponId,
+  _weaponId: WeaponId,
   combatStyle: RogueliteCombatStyle = 'melee',
 ): readonly WeaponModDef[] {
   if (combatStyle === 'ranged') {
     return RANGED_STYLE_MODS;
   }
-  return getWeaponModsForWeapon(weaponId);
+  return IRON_SPATULA_MODS;
 }
 
 export function getWeaponModDef(id: string | undefined | null): WeaponModDef | undefined {

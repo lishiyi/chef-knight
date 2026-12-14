@@ -1,6 +1,7 @@
 /**
- * 31 run-only shop items for Roguelite mode ("Hearth Trial").
- * Covers 4 categories: offense (9), survival (8), economy (7), counter (7).
+ * 35 run-only shop items for Roguelite mode ("Hearth Trial").
+ * Covers 4 categories: offense (10), survival (9), economy (8), counter (8),
+ * including 4 Mythic signature relics.
  * Features Brotato-style positive/negative stat tradeoffs and specialEffectId hooks.
  * Zero React dependencies.
  */
@@ -146,6 +147,24 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
       flatDamage: -1,
     },
   },
+  {
+    id: 'rl_item_starfire_crown_wok',
+    nameKey: 'rl_item_starfire_crown_wok_name',
+    descKey: 'rl_item_starfire_crown_wok_desc',
+    category: 'offense',
+    rarity: 'mythic',
+    icon: '👑',
+    basePrice: 390,
+    maxStacks: 1,
+    statDelta: {
+      flatDamage: 7,
+      damagePct: 0.22,
+      critChancePct: 0.1,
+      critDamagePct: 0.28,
+      maxHp: -12,
+    },
+    specialEffectId: 'mythic_crit_starburst',
+  },
 
   // ===================== SURVIVAL (8) =====================
   {
@@ -269,6 +288,23 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
       attackRangePct: -0.1,
     },
   },
+  {
+    id: 'rl_item_phoenix_broth_cauldron',
+    nameKey: 'rl_item_phoenix_broth_cauldron_name',
+    descKey: 'rl_item_phoenix_broth_cauldron_desc',
+    category: 'survival',
+    rarity: 'mythic',
+    icon: '⚱️',
+    basePrice: 380,
+    maxStacks: 1,
+    statDelta: {
+      maxHp: 42,
+      armor: 5,
+      hpRegenPerSec: 1.5,
+      moveSpeedPct: -0.04,
+    },
+    specialEffectId: 'mythic_phoenix_aegis',
+  },
 
   // ===================== ECONOMY (7) =====================
   {
@@ -374,6 +410,23 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
       attackSpeedPct: 0.1,
       shopDiscountPct: 0.06,
     },
+  },
+  {
+    id: 'rl_item_grand_brigade_bell',
+    nameKey: 'rl_item_grand_brigade_bell_name',
+    descKey: 'rl_item_grand_brigade_bell_desc',
+    category: 'economy',
+    rarity: 'mythic',
+    icon: '🔔',
+    basePrice: 375,
+    maxStacks: 1,
+    statDelta: {
+      summonPowerPct: 0.35,
+      skillCooldownPct: 0.14,
+      luck: 18,
+      damagePct: -0.06,
+    },
+    specialEffectId: 'mythic_summon_overdrive',
   },
 
   // ===================== COUNTER / MECHANISM (7) =====================
@@ -487,6 +540,24 @@ export const ROGUELITE_SHOP_ITEMS: readonly RogueliteShopItemDef[] = [
       summonPowerPct: 0.14,
       maxHp: -10,
     },
+  },
+  {
+    id: 'rl_item_chronos_spice_hourglass',
+    nameKey: 'rl_item_chronos_spice_hourglass_name',
+    descKey: 'rl_item_chronos_spice_hourglass_desc',
+    category: 'counter',
+    rarity: 'mythic',
+    icon: '⏳',
+    basePrice: 405,
+    maxStacks: 1,
+    statDelta: {
+      enemyBulletSpeedPct: -0.14,
+      dodgePct: 0.08,
+      moveSpeedPct: 0.12,
+      skillCooldownPct: 0.1,
+      armor: -2,
+    },
+    specialEffectId: 'mythic_chrono_purge',
   },
 ];
 

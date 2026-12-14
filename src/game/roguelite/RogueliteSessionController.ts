@@ -35,10 +35,10 @@ import {
   getRogueliteShopItemDef,
   getRogueliteWaveConfig,
   getRogueliteWeaponModsForRun,
+  getWeaponModDef,
   getWeaponModsForWeapon,
   ROGUELITE_MAX_MODULE_SLOTS,
   ROGUELITE_RANGED_BASE_RANGE_PX,
-  ROGUELITE_SHOP_ITEMS,
   ROGUELITE_TOTAL_WAVES,
   type RogueliteCombatStyle,
   type RogueliteDefeatCause,
@@ -89,6 +89,7 @@ import {
   sanitizeRogueliteRunStats,
 } from './RogueliteSaveStore';
 import {
+  type BossKillRewardRoll,
   buyShopOffer,
   computeLeftoverBountyPayout,
   computeLevelUpRerollCost,
@@ -97,6 +98,7 @@ import {
   mergeTwoModules,
   ROGUELITE_LEFTOVER_BOUNTY_BASE_MULT,
   ROGUELITE_LEFTOVER_BOUNTY_BOOST_MULT,
+  rollBossKillReward,
   rollShopRarity,
   sellEquippedModule,
   toggleShopSlotLock,
@@ -318,6 +320,7 @@ interface MutableRogueliteRunState {
   totalKills: number;
   bossesSlain: number;
   score: number;
+  bossesSinceLastMythic: number;
   runStats: MutableRogueliteRunStats;
 }
 
@@ -340,6 +343,7 @@ export const RARITY_STAT_MULT: Readonly<Record<RogueliteRarity, number>> = {
   uncommon: 1.3,
   rare: 1.65,
   epic: 2.05,
+  mythic: 2.5,
 };
 
 const LEVEL_UP_TEMPLATES: readonly LevelUpTemplate[] = [
@@ -630,9 +634,13 @@ export interface RogueliteBossRewardChest {
   readonly vx: number;
   readonly vy: number;
   readonly vz: number;
-  /** Free reward item ID, or null when all shop items reached maxStacks (fallback gold pouch). */
+  /** Reward category: standard/mythic item or Mythic weapon modification. */
+  readonly rewardKind: 'item' | 'weapon_mod';
+  /** Free reward item ID, or null when weaponModId is set or all shop items reached maxStacks. */
   readonly itemId: string | null;
-  /** Fallback Umami Gold granted when itemId is null. */
+  /** Free Mythic weapon modification ID when rewardKind === 'weapon_mod', else null. */
+  readonly weaponModId: string | null;
+  /** Fallback Umami Gold granted when both itemId and weaponModId are null. */
   readonly fallbackGold: number;
   readonly rarity: RogueliteRarity;
   readonly phase: RogueliteBossRewardChestPhase;
@@ -646,7 +654,9 @@ interface MutableRogueliteBossRewardChest {
   vx: number;
   vy: number;
   vz: number;
+  readonly rewardKind: 'item' | 'weapon_mod';
   readonly itemId: string | null;
+  readonly weaponModId: string | null;
   readonly fallbackGold: number;
   readonly rarity: RogueliteRarity;
   phase: RogueliteBossRewardChestPhase;
@@ -658,7 +668,8 @@ const BOSS_CHEST_RARITY_VFX_COLOR: Readonly<Record<RogueliteRarity, string>> = {
   common: '#fde68a',
   uncommon: '#34d399',
   rare: '#38bdf8',
-  epic: '#c084fc',
+  epic: '#fbbf24',
+  mythic: '#f0abfc',
 };
 
 const DEFAULT_ROGUELITE_STATS: RogueliteComputedStats = computeRogueliteStats({});
@@ -682,6 +693,7 @@ export const IDLE_ROGUELITE_HOT_SNAPSHOT: RogueliteHotSnapshot = Object.freeze({
   waveClearActive: false,
   bossVictoryActive: false,
   bossVictoryRewardItemId: null,
+  bossVictoryRewardWeaponModId: null,
   bossVictoryRewardCollected: false,
   bossVictoryFallbackGold: 0,
   bossVictoryHoldProgress: 0,
@@ -793,6 +805,7 @@ export class RogueliteSessionController {
   private elitesSpawnedThisWave = 0;
   private shieldHp = 0;
   private reviveUsedThisWave = false;
+  private phoenixAegisUsedThisWave = false;
   private regenCarry = 0;
   private bossKilledEarly = false;
   private lastBossRewardItemId: string | null = null;
@@ -812,6 +825,7 @@ export class RogueliteSessionController {
   private bossRewardChest: MutableRogueliteBossRewardChest | null = null;
   private bossRewardCollected = false;
   private bossVictoryRevealedItemId: string | null = null;
+  private bossVictoryRevealedWeaponModId: string | null = null;
   private bossVictoryFallbackGold = 0;
   private bossVictorySpeedBonusGold = 0;
   private bossVictorySpeedBonusXp = 0;
@@ -914,6 +928,7 @@ export class RogueliteSessionController {
     this.bossRewardChest = null;
     this.bossRewardCollected = false;
     this.bossVictoryRevealedItemId = null;
+    this.bossVictoryRevealedWeaponModId = null;
     this.bossVictoryFallbackGold = 0;
     this.bossVictorySpeedBonusGold = 0;
     this.bossVictorySpeedBonusXp = 0;
@@ -1107,6 +1122,7 @@ export class RogueliteSessionController {
       totalKills: run.totalKills,
       bossesSlain: run.bossesSlain,
       score: run.score,
+      bossesSinceLastMythic: run.bossesSinceLastMythic,
       runStats: { ...run.runStats },
     };
   }
@@ -1180,6 +1196,7 @@ export class RogueliteSessionController {
       totalKills: 0,
       bossesSlain: 0,
       score: 0,
+      bossesSinceLastMythic: 0,
       runStats: toMutableRunStats(createEmptyRogueliteRunStats()),
     };
     this.cachedStats = initialStats;
@@ -1241,6 +1258,7 @@ export class RogueliteSessionController {
       totalKills: saved.totalKills,
       bossesSlain: saved.bossesSlain,
       score: saved.score,
+      bossesSinceLastMythic: saved.bossesSinceLastMythic ?? 0,
       runStats: toMutableRunStats(sanitizeRogueliteRunStats(saved.runStats)),
     };
 
@@ -1280,6 +1298,7 @@ export class RogueliteSessionController {
           shopDiscountPct: this.cachedStats.shopDiscountPct,
           ownedItems: this.run.ownedItems,
           equippedModules: this.run.equippedModules,
+          weaponModIds: this.run.weaponModIds,
         });
       }
       this.ctx.sound.setBossActive(false);
@@ -1384,6 +1403,7 @@ export class RogueliteSessionController {
     this.spawnTimerSec = 0.25;
     this.shieldHp = 0;
     this.reviveUsedThisWave = false;
+    this.phoenixAegisUsedThisWave = false;
     this.regenCarry = 0;
     this.bossKilledEarly = false;
     this.lastBossRewardItemId = null;
@@ -1539,6 +1559,18 @@ export class RogueliteSessionController {
         this.autoModuleSystem.reduceAllCooldowns(0.15);
         this.triggerThrottledImpactHaptic();
       },
+      onMythicCritStarburst: (enemy, appliedDamage) => {
+        if (!this.run) return;
+        const activeWave = getRogueliteWaveConfig(this.run.currentWave);
+        this.autoModuleSystem.triggerMythicCritStarburst({
+          targetX: enemy.x,
+          targetY: enemy.y,
+          damage: appliedDamage,
+          biomeId: activeWave.biomeId,
+          combatSystem: this.ctx.combatSystem,
+          callbacks: this.createStepCallbacks(activeWave),
+        });
+      },
       onDamageDealt: (category, dealtDamage) => {
         if (category === 'basic') {
           this.waveTelemetry.weaponDamage += dealtDamage;
@@ -1692,6 +1724,19 @@ export class RogueliteSessionController {
         this.ctx.combatSystem.playerHealth.current = revivedHp;
         this.run.currentHp = revivedHp;
         triggerHaptic([40, 28, 62], this.ctx.saveData.settings.hapticsEnabled);
+        return true;
+      },
+      onTryMythicPhoenixAegis: (_player, clearedBulletCount) => {
+        if (!this.run || this.phoenixAegisUsedThisWave) return false;
+        this.phoenixAegisUsedThisWave = true;
+        this.waveTelemetry.playerHitsTaken += 1;
+        this.waveTelemetry.enemyBulletsCleared += Math.max(0, clearedBulletCount);
+        const revivedHp = Math.max(1, Math.round(this.cachedStats.maxHp * 0.4));
+        this.ctx.combatSystem.playerHealth.current = revivedHp;
+        this.run.currentHp = revivedHp;
+        const aegisShield = Math.max(12, Math.round(this.cachedStats.maxHp * 0.2));
+        this.shieldHp = Math.max(this.shieldHp, aegisShield);
+        triggerHaptic([44, 24, 68], this.ctx.saveData.settings.hapticsEnabled);
         return true;
       },
     };
@@ -2049,14 +2094,31 @@ export class RogueliteSessionController {
 
   // ===================== BOSS VICTORY CELEBRATION & CHEST =====================
 
-  private rollRandomBossKillItemId(): string | null {
-    if (!this.run) return null;
-    const eligible = ROGUELITE_SHOP_ITEMS.filter(
-      (item) => item.rarity !== 'common' && (this.run!.ownedItems[item.id] ?? 0) < item.maxStacks,
-    );
-    if (eligible.length === 0) return null;
-    const picked = eligible[Math.floor(Math.random() * eligible.length)]!;
-    return picked.id;
+  private rollBossKillLoot(wave: RogueliteWaveConfig): BossKillRewardRoll {
+    if (!this.run) {
+      return {
+        rewardKind: 'item',
+        itemId: null,
+        weaponModId: null,
+        rarity: 'rare',
+        isMythicDrop: false,
+      };
+    }
+    const rolled = rollBossKillReward({
+      stageIndex: wave.stageIndex,
+      weaponId: this.run.weaponId,
+      combatStyle: this.run.combatStyle,
+      ownedItems: this.run.ownedItems,
+      equippedModules: this.run.equippedModules,
+      weaponModIds: this.run.weaponModIds,
+      bossesSinceLastMythic: this.run.bossesSinceLastMythic,
+    });
+    if (rolled.isMythicDrop) {
+      this.run.bossesSinceLastMythic = 0;
+    } else {
+      this.run.bossesSinceLastMythic += 1;
+    }
+    return rolled;
   }
 
   private beginWaveClearSequence(wave: RogueliteWaveConfig): void {
@@ -2168,6 +2230,7 @@ export class RogueliteSessionController {
     this.bossVictoryPostCollectElapsedSec = 0;
     this.bossRewardCollected = false;
     this.bossVictoryRevealedItemId = null;
+    this.bossVictoryRevealedWeaponModId = null;
     this.bossVictoryFallbackGold = 0;
     const wave = getRogueliteWaveConfig(this.run.currentWave);
     const speedBonus = computeBossSpeedKillBonus(wave, this.waveTimeRemainingSec);
@@ -2209,10 +2272,10 @@ export class RogueliteSessionController {
       ROGUELITE_BOSS_VICTORY_SETTLE_SIM_SEC + 1.2,
     );
 
-    // 4) Pre-roll Boss free reward item (deferred into ownedItems until chest is collected)
-    const rolledItemId = this.rollRandomBossKillItemId();
-    const itemDef = rolledItemId ? getRogueliteShopItemDef(rolledItemId) : undefined;
-    const rarity: RogueliteRarity = itemDef?.rarity ?? 'rare';
+    // 4) Pre-roll Boss free reward (Mythic weapon mod / Mythic relic / non-common item; deferred until collected)
+    const rolledReward = this.rollBossKillLoot(wave);
+    const rarity: RogueliteRarity = rolledReward.rarity;
+    const isFallbackGold = rolledReward.itemId === null && rolledReward.weaponModId === null;
     const layout = this.ctx.activeLayout;
     const pad = layout.wallThickness + 44;
     const spawnX = Math.max(pad, Math.min(layout.width - pad, bossX));
@@ -2243,8 +2306,10 @@ export class RogueliteSessionController {
       vx: (mixX / mixLen) * popSpeed,
       vy: (mixY / mixLen) * popSpeed,
       vz: 270,
-      itemId: rolledItemId,
-      fallbackGold: rolledItemId === null ? ROGUELITE_BOSS_VICTORY_FALLBACK_GOLD : 0,
+      rewardKind: rolledReward.rewardKind,
+      itemId: rolledReward.itemId,
+      weaponModId: rolledReward.weaponModId,
+      fallbackGold: isFallbackGold ? ROGUELITE_BOSS_VICTORY_FALLBACK_GOLD : 0,
       rarity,
       phase: 'pop',
       ageSec: 0,
@@ -2301,10 +2366,36 @@ export class RogueliteSessionController {
     const player = this.ctx.movementSystem.getPlayerState();
     const rarityColor = BOSS_CHEST_RARITY_VFX_COLOR[chest.rarity];
 
-    if (chest.itemId !== null) {
+    if (chest.rewardKind === 'weapon_mod' && chest.weaponModId !== null) {
+      if (!this.run.weaponModIds.includes(chest.weaponModId)) {
+        this.run.weaponModIds.push(chest.weaponModId);
+      }
+      this.lastBossRewardItemId = null;
+      this.bossVictoryRevealedItemId = null;
+      this.bossVictoryRevealedWeaponModId = chest.weaponModId;
+      this.bossVictoryFallbackGold = 0;
+      this.recomputeStats(true);
+      this.ctx.combatSystem.playerHealth.current = Math.max(
+        1,
+        Math.min(this.cachedStats.maxHp, Math.round(this.run.currentHp)),
+      );
+      const modDef = getWeaponModDef(chest.weaponModId);
+      const modLabel = modDef
+        ? t(this.ctx.saveData.settings.locale, modDef.nameKey)
+        : chest.weaponModId;
+      this.ctx.renderer.effects.spawnFloatingText({
+        x: player.x,
+        y: player.y - 44,
+        text: `✨ +${modLabel}`,
+        color: rarityColor,
+        isCrit: true,
+        durationSec: 1.25,
+      });
+    } else if (chest.itemId !== null) {
       this.run.ownedItems[chest.itemId] = (this.run.ownedItems[chest.itemId] ?? 0) + 1;
       this.lastBossRewardItemId = chest.itemId;
       this.bossVictoryRevealedItemId = chest.itemId;
+      this.bossVictoryRevealedWeaponModId = null;
       this.bossVictoryFallbackGold = 0;
       this.recomputeStats(true);
       this.ctx.combatSystem.playerHealth.current = Math.max(
@@ -2330,6 +2421,7 @@ export class RogueliteSessionController {
       this.waveTelemetry.goldEarnedInCombat += bonus;
       this.lastBossRewardItemId = null;
       this.bossVictoryRevealedItemId = null;
+      this.bossVictoryRevealedWeaponModId = null;
       this.bossVictoryFallbackGold = bonus;
       this.ctx.renderer.effects.spawnFloatingText({
         x: player.x,
@@ -2755,7 +2847,7 @@ export class RogueliteSessionController {
       }
       this.run.score += 350 + Math.round(this.waveTimeRemainingSec * 10);
       if (!this.bossRewardCollected) {
-        this.lastBossRewardItemId = this.grantRandomBossKillItem();
+        this.lastBossRewardItemId = this.grantRandomBossKillReward(wave);
       }
       if (!alreadyPlayedBossAudio) {
         this.ctx.sound.setSceneMusic('none');
@@ -2810,13 +2902,20 @@ export class RogueliteSessionController {
     this.ctx.flushSnapshotNow();
   }
 
-  private grantRandomBossKillItem(): string | null {
+  private grantRandomBossKillReward(wave: RogueliteWaveConfig): string | null {
     if (!this.run) return null;
-    const pickedId = this.rollRandomBossKillItemId();
-    if (!pickedId) return null;
-    this.run.ownedItems[pickedId] = (this.run.ownedItems[pickedId] ?? 0) + 1;
+    const rolled = this.rollBossKillLoot(wave);
+    if (rolled.rewardKind === 'weapon_mod' && rolled.weaponModId) {
+      if (!this.run.weaponModIds.includes(rolled.weaponModId)) {
+        this.run.weaponModIds.push(rolled.weaponModId);
+      }
+      this.recomputeStats(true);
+      return null;
+    }
+    if (!rolled.itemId) return null;
+    this.run.ownedItems[rolled.itemId] = (this.run.ownedItems[rolled.itemId] ?? 0) + 1;
     this.recomputeStats(true);
-    return pickedId;
+    return rolled.itemId;
   }
 
   private advancePostWavePhase(delayShopMusic = false, audioAlreadyElapsed = false): void {
@@ -2846,6 +2945,7 @@ export class RogueliteSessionController {
       shopDiscountPct: this.cachedStats.shopDiscountPct,
       ownedItems: this.run.ownedItems,
       equippedModules: this.run.equippedModules,
+      weaponModIds: this.run.weaponModIds,
       previousOffers: this.run.shopOffers,
     });
     this.clearShopMusicDelayTimer();
@@ -2945,7 +3045,8 @@ export class RogueliteSessionController {
     for (let i = 0; i < ROGUELITE_LEVELUP_CHOICE_COUNT && pool.length > 0; i += 1) {
       const idx = Math.floor(Math.random() * pool.length);
       const tpl = pool.splice(idx, 1)[0]!;
-      const rarity = rollShopRarity(this.run.currentWave, effectiveLuck);
+      // Level-up stat picks stay in common..epic, reserving mythic for relics, weapon mods & T5 modules
+      const rarity = rollShopRarity(this.run.currentWave, effectiveLuck, Math.random, 0, false);
       const mult = RARITY_STAT_MULT[rarity];
       const statDelta = tpl.buildDelta(mult);
       choices.push({
@@ -3069,6 +3170,7 @@ export class RogueliteSessionController {
       shopDiscountPct: this.cachedStats.shopDiscountPct,
       ownedItems: this.run.ownedItems,
       equippedModules: this.run.equippedModules,
+      weaponModIds: this.run.weaponModIds,
       previousOffers: this.run.shopOffers,
     });
     this.persistCheckpoint();
@@ -3309,6 +3411,7 @@ export class RogueliteSessionController {
       waveClearActive: this.waveClearSettleActive,
       bossVictoryActive: this.bossVictorySettleActive,
       bossVictoryRewardItemId: this.bossVictoryRevealedItemId,
+      bossVictoryRewardWeaponModId: this.bossVictoryRevealedWeaponModId,
       bossVictoryRewardCollected: this.bossVictorySettleActive && this.bossRewardCollected,
       bossVictoryFallbackGold: this.bossVictorySettleActive ? this.bossVictoryFallbackGold : 0,
       bossVictoryHoldProgress,

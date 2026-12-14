@@ -6,13 +6,13 @@
  * - 3 goblin sous-chef summon modules (chili turret goblin, soup patrol goblin,
  *   pepper mortar goblin)
  *
- * All modules support Tier 1–4 (Common / Uncommon / Rare / Epic) via 2-into-1 merging.
+ * All modules support Tier 1–5 (Common / Uncommon / Rare / Epic / Mythic) via 2-into-1 merging.
  * Zero React dependencies.
  */
 import type { RogueliteAutoModuleDef, RogueliteAutoModuleId, RogueliteModuleTier } from './types';
 
 export const ROGUELITE_MAX_MODULE_SLOTS = 6;
-export const ROGUELITE_MAX_MODULE_TIER: RogueliteModuleTier = 4;
+export const ROGUELITE_MAX_MODULE_TIER: RogueliteModuleTier = 5;
 
 export const ROGUELITE_AUTO_MODULES: readonly RogueliteAutoModuleDef[] = [
   {
@@ -61,6 +61,16 @@ export const ROGUELITE_AUTO_MODULES: readonly RogueliteAutoModuleDef[] = [
         projectileOrUnitCount: 8,
         rangePx: 300,
         statDelta: { attackSpeedPct: 0.1, critChancePct: 0.06 },
+      },
+      5: {
+        tier: 5,
+        rarity: 'mythic',
+        basePrice: 610,
+        damageMult: 0.58,
+        cooldownSec: 1.8,
+        projectileOrUnitCount: 10,
+        rangePx: 335,
+        statDelta: { attackSpeedPct: 0.15, critChancePct: 0.1 },
       },
     },
   },
@@ -111,6 +121,16 @@ export const ROGUELITE_AUTO_MODULES: readonly RogueliteAutoModuleDef[] = [
         rangePx: 430,
         statDelta: { moveSpeedPct: 0.09, damagePct: 0.08 },
       },
+      5: {
+        tier: 5,
+        rarity: 'mythic',
+        basePrice: 620,
+        damageMult: 0.55,
+        cooldownSec: 2.05,
+        projectileOrUnitCount: 5,
+        rangePx: 500,
+        statDelta: { moveSpeedPct: 0.13, damagePct: 0.13 },
+      },
     },
   },
   {
@@ -159,6 +179,16 @@ export const ROGUELITE_AUTO_MODULES: readonly RogueliteAutoModuleDef[] = [
         projectileOrUnitCount: 2,
         rangePx: 245,
         statDelta: { armor: 4, maxHp: 20 },
+      },
+      5: {
+        tier: 5,
+        rarity: 'mythic',
+        basePrice: 675,
+        damageMult: 0.92,
+        cooldownSec: 2.35,
+        projectileOrUnitCount: 3,
+        rangePx: 280,
+        statDelta: { armor: 6, maxHp: 32 },
       },
     },
   },
@@ -209,6 +239,16 @@ export const ROGUELITE_AUTO_MODULES: readonly RogueliteAutoModuleDef[] = [
         rangePx: 112,
         statDelta: { dodgePct: 0.07, attackRangePct: 0.08 },
       },
+      5: {
+        tier: 5,
+        rarity: 'mythic',
+        basePrice: 648,
+        damageMult: 0.43,
+        cooldownSec: 0.31,
+        projectileOrUnitCount: 8,
+        rangePx: 122,
+        statDelta: { dodgePct: 0.1, attackRangePct: 0.12 },
+      },
     },
   },
   {
@@ -256,6 +296,16 @@ export const ROGUELITE_AUTO_MODULES: readonly RogueliteAutoModuleDef[] = [
         projectileOrUnitCount: 7,
         rangePx: 360,
         statDelta: { skillCooldownPct: 0.1, moveSpeedPct: 0.08 },
+      },
+      5: {
+        tier: 5,
+        rarity: 'mythic',
+        basePrice: 635,
+        damageMult: 0.54,
+        cooldownSec: 1.75,
+        projectileOrUnitCount: 9,
+        rangePx: 405,
+        statDelta: { skillCooldownPct: 0.14, moveSpeedPct: 0.12 },
       },
     },
   },
@@ -305,6 +355,16 @@ export const ROGUELITE_AUTO_MODULES: readonly RogueliteAutoModuleDef[] = [
         rangePx: 560,
         statDelta: { attackRangePct: 0.14, critChancePct: 0.06 },
       },
+      5: {
+        tier: 5,
+        rarity: 'mythic',
+        basePrice: 650,
+        damageMult: 0.41,
+        cooldownSec: 0.65,
+        projectileOrUnitCount: 3,
+        rangePx: 620,
+        statDelta: { attackRangePct: 0.2, critChancePct: 0.1 },
+      },
     },
   },
   {
@@ -352,6 +412,16 @@ export const ROGUELITE_AUTO_MODULES: readonly RogueliteAutoModuleDef[] = [
         projectileOrUnitCount: 3,
         rangePx: 410,
         statDelta: { summonPowerPct: 0.18 },
+      },
+      5: {
+        tier: 5,
+        rarity: 'mythic',
+        basePrice: 660,
+        damageMult: 1.04,
+        cooldownSec: 0.76,
+        projectileOrUnitCount: 3,
+        rangePx: 460,
+        statDelta: { summonPowerPct: 0.28, critChancePct: 0.05 },
       },
     },
   },
@@ -401,6 +471,16 @@ export const ROGUELITE_AUTO_MODULES: readonly RogueliteAutoModuleDef[] = [
         rangePx: 330,
         statDelta: { summonPowerPct: 0.15 },
       },
+      5: {
+        tier: 5,
+        rarity: 'mythic',
+        basePrice: 660,
+        damageMult: 0.8,
+        cooldownSec: 0.85,
+        projectileOrUnitCount: 3,
+        rangePx: 375,
+        statDelta: { summonPowerPct: 0.24, hpRegenPerSec: 0.8 },
+      },
     },
   },
   {
@@ -448,6 +528,16 @@ export const ROGUELITE_AUTO_MODULES: readonly RogueliteAutoModuleDef[] = [
         projectileOrUnitCount: 2,
         rangePx: 470,
         statDelta: { summonPowerPct: 0.18, critDamagePct: 0.16 },
+      },
+      5: {
+        tier: 5,
+        rarity: 'mythic',
+        basePrice: 675,
+        damageMult: 0.96,
+        cooldownSec: 1.3,
+        projectileOrUnitCount: 3,
+        rangePx: 525,
+        statDelta: { summonPowerPct: 0.28, critDamagePct: 0.26 },
       },
     },
   },

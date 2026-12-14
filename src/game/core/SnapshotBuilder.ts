@@ -166,6 +166,7 @@ const FALLBACK_ROGUELITE_HOT: RogueliteHotSnapshot = Object.freeze({
   waveClearActive: false,
   bossVictoryActive: false,
   bossVictoryRewardItemId: null,
+  bossVictoryRewardWeaponModId: null,
   bossVictoryRewardCollected: false,
   bossVictoryFallbackGold: 0,
   bossVictoryHoldProgress: 0,
@@ -302,6 +303,7 @@ function reuseRogueliteHot(
     prev.waveClearActive === next.waveClearActive &&
     prev.bossVictoryActive === next.bossVictoryActive &&
     prev.bossVictoryRewardItemId === next.bossVictoryRewardItemId &&
+    prev.bossVictoryRewardWeaponModId === next.bossVictoryRewardWeaponModId &&
     prev.bossVictoryRewardCollected === next.bossVictoryRewardCollected &&
     prev.bossVictoryFallbackGold === next.bossVictoryFallbackGold &&
     prev.bossVictoryHoldProgress === next.bossVictoryHoldProgress &&

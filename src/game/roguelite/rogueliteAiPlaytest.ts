@@ -35,6 +35,7 @@ import type {
   RogueliteArenaObservation,
   RogueliteSessionController,
 } from './RogueliteSessionController';
+import { countOwnedMythics } from './rogueliteShopLogic';
 import { ROGUELITE_STAT_CAPS, type RogueliteComputedStats } from './rogueliteStats';
 
 export type RogueliteAiArchetype = 'balanced' | 'glass_cannon' | 'summoner';
@@ -130,6 +131,7 @@ export interface RoguelitePlaytestRunReport {
   readonly finalModules: readonly RogueliteEquippedModule[];
   readonly finalOwnedItems: Readonly<Record<string, number>>;
   readonly finalWeaponModIds: readonly string[];
+  readonly finalMythicCount: number;
   readonly warnings: readonly string[];
   readonly waves: readonly RogueliteWavePlaytestRecord[];
   readonly elapsedWallMs: number;
@@ -1323,6 +1325,10 @@ const SPECIAL_EFFECT_BONUS: Readonly<
     reflect_projectile_on_slash: 24,
     shockwave_on_hit: 16,
     boss_execute_threshold: 28,
+    mythic_crit_starburst: 38,
+    mythic_phoenix_aegis: 44,
+    mythic_summon_overdrive: 36,
+    mythic_chrono_purge: 40,
   },
   glass_cannon: {
     burn_on_crit: 28,
@@ -1336,6 +1342,10 @@ const SPECIAL_EFFECT_BONUS: Readonly<
     reflect_projectile_on_slash: 12,
     shockwave_on_hit: 10,
     boss_execute_threshold: 40,
+    mythic_crit_starburst: 52,
+    mythic_phoenix_aegis: 34,
+    mythic_summon_overdrive: 26,
+    mythic_chrono_purge: 32,
   },
   summoner: {
     burn_on_crit: 12,
@@ -1349,6 +1359,10 @@ const SPECIAL_EFFECT_BONUS: Readonly<
     reflect_projectile_on_slash: 18,
     shockwave_on_hit: 20,
     boss_execute_threshold: 22,
+    mythic_crit_starburst: 28,
+    mythic_phoenix_aegis: 42,
+    mythic_summon_overdrive: 58,
+    mythic_chrono_purge: 42,
   },
 };
 
@@ -1731,9 +1745,10 @@ function evaluateShopOffer(params: {
       }
     }
 
-    // Reward 2-to-1 merge upgrades cleanly across all archetypes (highest for summoner)
+    // Reward 2-to-1 merge upgrades cleanly across all archetypes (highest for summoner, T4->T5 Mythic peak)
     if (hasMatch) {
-      const mergeTierBonus = moduleTier === 3 ? 34 : moduleTier === 2 ? 24 : 16;
+      const mergeTierBonus =
+        moduleTier === 4 ? 46 : moduleTier === 3 ? 34 : moduleTier === 2 ? 24 : 16;
       const archetypeMergeBase = archetype === 'summoner' ? 54 : archetype === 'balanced' ? 24 : 20;
       score += archetypeMergeBase + mergeTierBonus;
     } else {
@@ -1790,10 +1805,16 @@ function evaluateShopOffer(params: {
     if (itemDef.specialEffectId === 'reflect_projectile_on_slash' && combatStyle === 'ranged') {
       fxBonus *= 0.2;
     }
-    if (itemDef.specialEffectId === 'fatal_revive_once') {
+    if (
+      itemDef.specialEffectId === 'fatal_revive_once' ||
+      itemDef.specialEffectId === 'mythic_phoenix_aegis'
+    ) {
       fxBonus += adaptive.survivalPressure * 28;
       isKeySurvival = true;
-    } else if (itemDef.specialEffectId === 'bullet_slow_aura') {
+    } else if (
+      itemDef.specialEffectId === 'bullet_slow_aura' ||
+      itemDef.specialEffectId === 'mythic_chrono_purge'
+    ) {
       fxBonus += adaptive.survivalPressure * 18;
       isKeySurvival = adaptive.survivalPressure >= 0.4;
     } else if (itemDef.specialEffectId === 'trap_damage_halved') {
@@ -1803,8 +1824,13 @@ function evaluateShopOffer(params: {
       itemDef.specialEffectId === 'reflect_projectile_on_slash'
     ) {
       fxBonus += adaptive.survivalPressure * 12;
-    } else if (itemDef.specialEffectId === 'boss_execute_threshold') {
+    } else if (
+      itemDef.specialEffectId === 'boss_execute_threshold' ||
+      itemDef.specialEffectId === 'mythic_crit_starburst'
+    ) {
       fxBonus *= adaptive.offenseMult;
+    } else if (itemDef.specialEffectId === 'mythic_summon_overdrive') {
+      fxBonus += equippedModules.length * 4;
     }
 
     const economyFxDecay =
@@ -2096,6 +2122,7 @@ function resolvePostWavePhase(params: {
               (e.triggersMerge ||
                 e.isKeySurvival ||
                 e.offer.rarity === 'epic' ||
+                e.offer.rarity === 'mythic' ||
                 e.score >= lockScoreThreshold),
           )
           .sort((a, b) => b.score - a.score);
@@ -2558,6 +2585,11 @@ export function runRogueliteAiPlaytest(
       finalModules: finalCold.equippedModules,
       finalOwnedItems: finalCold.ownedItems,
       finalWeaponModIds: finalCold.weaponModIds,
+      finalMythicCount: countOwnedMythics(
+        finalCold.ownedItems,
+        finalCold.equippedModules,
+        finalCold.weaponModIds,
+      ),
       warnings,
       waves: waveRecords,
       elapsedWallMs: Date.now() - startedWallMs,
@@ -2589,17 +2621,17 @@ export function formatRoguelitePlaytestReport(
 ): string {
   const lines: string[] = [];
   lines.push('================================================================================');
-  lines.push('  CHEF KNIGHT · HEARTH TRIAL (v1.4-C) HEADLESS AI PLAYTEST DIAGNOSTIC REPORT');
+  lines.push('  CHEF KNIGHT · HEARTH TRIAL (v1.5-B) HEADLESS AI PLAYTEST DIAGNOSTIC REPORT');
   lines.push('================================================================================');
   lines.push('');
 
   // 1) Cross-run comparison matrix
   lines.push('### Run Summary Matrix');
   lines.push(
-    '| Archetype | Weapon | Style | Seed | Result | Kills | Lv | AvgBuy | Shops4/4 | W12 In/Out | AvgBoss(s) | MinTTK(s) | WpnDmg% | BulClr% | SoupHeal | LSHeal | Caps | WallMs | Warnings |',
+    '| Archetype | Weapon | Style | Seed | Result | Kills | Lv | Mythics | AvgBuy | Shops4/4 | W12 In/Out | AvgBoss(s) | MinTTK(s) | WpnDmg% | BulClr% | SoupHeal | LSHeal | Caps | WallMs | Warnings |',
   );
   lines.push(
-    '| --- | --- | --- | ---: | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |',
+    '| --- | --- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |',
   );
   for (const r of reports) {
     const resultStr = r.cleared
@@ -2611,7 +2643,7 @@ export function formatRoguelitePlaytestReport(
         : '-';
     const warnStr = r.warnings.length > 0 ? r.warnings.join(' ') : 'OK';
     lines.push(
-      `| ${r.archetype} | ${r.weaponId} | ${r.combatStyle} | ${r.seed} | ${resultStr} | ${r.totalKills} | ${r.finalLevel} | ${fmtNum(r.avgShopBuys, 2)} | ${r.shopFullClearCount}/${r.totalShopsVisited} | ${w12Str} | ${fmtNum(r.avgBossKillTimeSec, 1)} | ${fmtNum(r.minWaveNormalTtkSec, 2)} | ${fmtPct(r.overallWeaponDamageSharePct)} | ${fmtPct(r.overallBulletMitigationPct)} | ${Math.round(r.totalSoupHeal)} | ${Math.round(r.totalLifestealHeal)} | ${r.cappedStatCount} | ${r.elapsedWallMs} | ${warnStr} |`,
+      `| ${r.archetype} | ${r.weaponId} | ${r.combatStyle} | ${r.seed} | ${resultStr} | ${r.totalKills} | ${r.finalLevel} | ${r.finalMythicCount} | ${fmtNum(r.avgShopBuys, 2)} | ${r.shopFullClearCount}/${r.totalShopsVisited} | ${w12Str} | ${fmtNum(r.avgBossKillTimeSec, 1)} | ${fmtNum(r.minWaveNormalTtkSec, 2)} | ${fmtPct(r.overallWeaponDamageSharePct)} | ${fmtPct(r.overallBulletMitigationPct)} | ${Math.round(r.totalSoupHeal)} | ${Math.round(r.totalLifestealHeal)} | ${r.cappedStatCount} | ${r.elapsedWallMs} | ${warnStr} |`,
     );
   }
   lines.push('');

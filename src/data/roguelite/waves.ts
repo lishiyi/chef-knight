@@ -11,8 +11,8 @@ export const ROGUELITE_STAGE_COUNT = 8;
 export const ROGUELITE_FLOORS_PER_STAGE = 3;
 export const ROGUELITE_TOTAL_WAVES = ROGUELITE_STAGE_COUNT * ROGUELITE_FLOORS_PER_STAGE;
 
-/** Waves that grant a Weapon Modification choice (2-3 = Wave 6, 5-3 = Wave 15). */
-export const ROGUELITE_WEAPON_MOD_WAVES: readonly number[] = [6, 15] as const;
+/** Waves that force a fixed Weapon Modification popup (empty since v1.5-B: all weapon mods drop as Mythic Boss loot). */
+export const ROGUELITE_WEAPON_MOD_WAVES: readonly number[] = [] as const;
 
 const WEAPON_MOD_WAVE_SET = new Set<number>(ROGUELITE_WEAPON_MOD_WAVES);
 
@@ -75,8 +75,8 @@ const STAGE_SCALING_PROFILES: readonly StageScalingProfile[] = [
     normalFloor2Sec: 50,
     bossFloor3Sec: 79,
     baseHpMult: 1.8,
-    normalEnemyBaseHp: [60, 71, 84],
-    bossBaseHp: 7100,
+    normalEnemyBaseHp: [56, 66, 78],
+    bossBaseHp: 6500,
     baseDamageMult: 0.83,
     trapDensityMult: 1.05,
     bulletDensityMult: 0.88,
@@ -90,8 +90,8 @@ const STAGE_SCALING_PROFILES: readonly StageScalingProfile[] = [
     normalFloor2Sec: 53,
     bossFloor3Sec: 81,
     baseHpMult: 2.35,
-    normalEnemyBaseHp: [98, 114, 132],
-    bossBaseHp: 13800,
+    normalEnemyBaseHp: [90, 105, 122],
+    bossBaseHp: 12600,
     baseDamageMult: 0.96,
     trapDensityMult: 1.2,
     bulletDensityMult: 0.97,
@@ -105,8 +105,8 @@ const STAGE_SCALING_PROFILES: readonly StageScalingProfile[] = [
     normalFloor2Sec: 56,
     bossFloor3Sec: 83,
     baseHpMult: 3.05,
-    normalEnemyBaseHp: [160, 184, 212],
-    bossBaseHp: 21000,
+    normalEnemyBaseHp: [148, 170, 196],
+    bossBaseHp: 19400,
     baseDamageMult: 1.14,
     trapDensityMult: 1.35,
     bulletDensityMult: 1.06,
@@ -121,7 +121,7 @@ const STAGE_SCALING_PROFILES: readonly StageScalingProfile[] = [
     bossFloor3Sec: 85,
     baseHpMult: 3.9,
     normalEnemyBaseHp: [248, 284, 326],
-    bossBaseHp: 36500,
+    bossBaseHp: 38500,
     baseDamageMult: 1.34,
     trapDensityMult: 1.5,
     bulletDensityMult: 1.16,
@@ -136,8 +136,8 @@ const STAGE_SCALING_PROFILES: readonly StageScalingProfile[] = [
     bossFloor3Sec: 88,
     baseHpMult: 4.95,
     normalEnemyBaseHp: [375, 428, 490],
-    bossBaseHp: 56000,
-    baseDamageMult: 1.56,
+    bossBaseHp: 62000,
+    baseDamageMult: 1.62,
     trapDensityMult: 1.65,
     bulletDensityMult: 1.26,
     spawnIntervalMult: 0.67,
@@ -151,8 +151,8 @@ const STAGE_SCALING_PROFILES: readonly StageScalingProfile[] = [
     bossFloor3Sec: 90,
     baseHpMult: 6.2,
     normalEnemyBaseHp: [560, 640, 735],
-    bossBaseHp: 82000,
-    baseDamageMult: 1.8,
+    bossBaseHp: 86000,
+    baseDamageMult: 1.92,
     trapDensityMult: 1.85,
     bulletDensityMult: 1.36,
     spawnIntervalMult: 0.62,

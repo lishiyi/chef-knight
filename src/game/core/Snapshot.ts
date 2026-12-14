@@ -354,6 +354,7 @@ export interface RogueliteHotSnapshot {
   readonly waveClearActive: boolean;
   readonly bossVictoryActive: boolean;
   readonly bossVictoryRewardItemId: string | null;
+  readonly bossVictoryRewardWeaponModId: string | null;
   readonly bossVictoryRewardCollected: boolean;
   readonly bossVictoryFallbackGold: number;
   readonly bossVictoryHoldProgress: number;

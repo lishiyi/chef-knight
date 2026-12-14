@@ -505,7 +505,7 @@ test.describe('Roguelite Mode ("Hearth Trial" / 灶火试炼) End-to-End Flow', 
     await expect(shopModal).toBeHidden();
     await expect(page.getByTestId('roguelite-hud-wave-banner')).toContainText('1-2');
 
-    // 3) Jump to Wave 2-3 Boss via Debug -> slay Boss -> verify Iron Spatula Weapon Mod modal opens directly (no blessing-modal)
+    // 3) Jump to Wave 2-3 Boss via Debug -> slay Boss -> v1.5-B goes directly to Shop (no forced weapon-mod popup)
     await openDebugPanel(page);
     await page.getByTestId('debug-rl-jump-2-3').click();
     await expect(page.getByTestId('roguelite-hud-wave-banner')).toContainText('2-3');
@@ -513,24 +513,37 @@ test.describe('Roguelite Mode ("Hearth Trial" / 灶火试炼) End-to-End Flow', 
     await page.getByTestId('debug-rl-finish-wave').click();
     await closeDebugPanel(page);
 
-    // Forged Iron Spatula Weapon Mod 3-choice modal opens directly (no mainline blessing-modal)
+    // No forced blessing-modal or forced weapon-mod-modal on Wave 2-3 clear
     await expect(page.getByTestId('blessing-modal')).toBeHidden();
     const weaponModModal = page.getByTestId('roguelite-weapon-mod-modal');
+    await expect(weaponModModal).toBeHidden();
+
+    // Resolve any pending level-ups before verifying Special Shop opens
+    for (let i = 0; i < 5; i += 1) {
+      const lvModal = page.getByTestId('roguelite-levelup-modal');
+      if (!(await lvModal.isVisible().catch(() => false))) break;
+      await page.getByTestId('roguelite-levelup-card-0').click();
+    }
+    await expect(shopModal).toBeVisible();
+
+    // Debug helper `debug-rl-open-weapon-mod` still opens the Mythic Weapon Mod 3-choice modal
+    await openDebugPanel(page);
+    await page.getByTestId('debug-rl-open-weapon-mod').click();
+    await closeDebugPanel(page);
+
     await expect(weaponModModal).toBeVisible();
     await expect(page.getByTestId('roguelite-weapon-mod-card-0')).toBeVisible();
-    await expect(page.getByTestId('roguelite-weapon-mod-card-1')).toBeVisible();
-    await expect(page.getByTestId('roguelite-weapon-mod-card-2')).toBeVisible();
     await page.getByTestId('roguelite-weapon-mod-card-0').click();
     await expect(weaponModModal).toBeHidden();
 
-    // Post-mod transitions cleanly into Special Shop
+    // Post-mod transitions cleanly into Special Shop -> next wave 3-1
     await expect(shopModal).toBeVisible();
     await page.getByTestId('roguelite-shop-next-wave-btn').click();
     await expect(shopModal).toBeHidden();
     await expect(page.getByTestId('roguelite-hud-wave-banner')).toContainText('3-1');
-    // Weapon mod is indicated via minimalist ★1 corner badge on locked main weapon slot (no floating text row)
+    // Weapon mod is indicated via minimalist ★N corner badge on locked main weapon slot
     await expect(page.getByTestId('roguelite-hud-weapon-mod-badge')).toBeVisible();
-    await expect(page.getByTestId('roguelite-hud-weapon-mod-badge')).toContainText('★1');
+    await expect(page.getByTestId('roguelite-hud-weapon-mod-badge')).toContainText(/★[1-3]/);
 
     // 4) Exit back to Title Screen -> enter mainline Kitchen -> verify mainline save, gold & ingredients untouched
     await page.getByTestId('roguelite-hud-exit-btn').click();

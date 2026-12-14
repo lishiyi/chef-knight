@@ -103,7 +103,8 @@ const ROGUELITE_BOSS_CHEST_PALETTE: Readonly<
   common: { main: '#fde68a', rgb: '253, 230, 138', rim: '#f59e0b' },
   uncommon: { main: '#34d399', rgb: '52, 211, 153', rim: '#10b981' },
   rare: { main: '#38bdf8', rgb: '56, 189, 248', rim: '#0284c7' },
-  epic: { main: '#c084fc', rgb: '192, 132, 252', rim: '#9333ea' },
+  epic: { main: '#fbbf24', rgb: '251, 191, 36', rim: '#d97706' },
+  mythic: { main: '#e879f9', rgb: '232, 121, 249', rim: '#fde047' },
 };
 
 /**
@@ -909,7 +910,7 @@ export class CanvasRenderer {
     ctx.fill();
 
     ctx.globalAlpha = 0.24 + pulse * 0.08;
-    ctx.fillStyle = '#fef3c7';
+    ctx.fillStyle = chest.rarity === 'mythic' ? '#f8fafc' : '#fef3c7';
     ctx.beginPath();
     ctx.moveTo(chest.x - innerHalfW, chest.y + 8);
     ctx.lineTo(chest.x + innerHalfW, chest.y + 8);
@@ -919,8 +920,11 @@ export class CanvasRenderer {
     ctx.fill();
     ctx.globalAlpha = 1;
 
-    // Soft radial aura via cached glow sprite
+    // Soft radial aura via cached glow sprite (Mythic adds blazing gold + starlight violet halo)
     this.drawGlowAt(ctx, pal.rgb, chest.x, drawY, 54 + pulse * 10, 0.44);
+    if (chest.rarity === 'mythic') {
+      this.drawGlowAt(ctx, '253, 224, 71', chest.x, drawY, 42 + pulse * 8, 0.36);
+    }
 
     // 3) Magnet phase golden speed streaks & starlight trail behind motion vector
     if (chest.phase === 'magnet') {

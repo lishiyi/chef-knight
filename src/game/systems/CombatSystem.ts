@@ -133,6 +133,8 @@ export const ROGUELITE_SPATULA_CLEAR_MAX_RANGE_PX = 84;
 export const ROGUELITE_SLASH_BULLET_MITIGATION_CAP = 2;
 /** Roguelite Pressure Relief Valve shockwave_on_hit internal cooldown. */
 export const ROGUELITE_SHOCKWAVE_ON_HIT_COOLDOWN_SEC = 4.5;
+/** Roguelite Mythic Starfire Crown Wok crit starburst internal cooldown. */
+export const ROGUELITE_MYTHIC_STARBURST_COOLDOWN_SEC = 0.65;
 /** Roguelite Iron Spatula ricochet pancake triggers on every Nth melee swing. */
 export const ROGUELITE_SPATULA_PANCAKE_SWING_INTERVAL = 3;
 /** Roguelite Iron Spatula ricochet pancake damage ratio relative to primary melee damage. */
@@ -316,6 +318,7 @@ export interface RogueliteCombatContext {
     effectiveRange: number,
   ) => void;
   readonly onCritHit?: (enemy: EnemyEntity, damage: number) => void;
+  readonly onMythicCritStarburst?: (enemy: EnemyEntity, damage: number) => void;
   readonly onDamageDealt?: (category: DamageSourceCategory, dealtDamage: number) => void;
   readonly onLifestealHeal?: (rawHealAmount: number) => void;
   readonly onEnemyKilledSpawnDrop: (enemy: EnemyEntity, rng: () => number) => void;
@@ -335,6 +338,10 @@ export interface RogueliteCombatContext {
   ) => void;
   readonly onTryAbsorbShieldHp?: (incomingAmount: number) => number;
   readonly onTryFatalRevive?: (player: Readonly<PlayerSpatialState>) => boolean;
+  readonly onTryMythicPhoenixAegis?: (
+    player: Readonly<PlayerSpatialState>,
+    clearedBulletCount: number,
+  ) => boolean;
 }
 
 /**
@@ -441,6 +448,7 @@ export class CombatSystem implements IGameSystem {
   private rogueliteParryCooldownSec = 0;
   private rogueliteSpatulaClearCooldownSec = 0;
   private rogueliteShockwaveOnHitCooldownSec = 0;
+  private rogueliteMythicStarburstCooldownSec = 0;
 
   init(eventBus: EventBus): void {
     this.eventBus = eventBus;
@@ -503,6 +511,7 @@ export class CombatSystem implements IGameSystem {
     readonly skipCritRoll?: boolean;
     readonly isRangedPrimary?: boolean;
     readonly damageCategory?: DamageSourceCategory;
+    readonly suppressChainSplash?: boolean;
     readonly applyBurnSec?: number;
     readonly applyBurnDps?: number;
     readonly callbacks: CombatStepCallbacks;
@@ -530,6 +539,7 @@ export class CombatSystem implements IGameSystem {
       skipCritRoll: options.skipCritRoll ?? false,
       isRangedPrimary: options.isRangedPrimary ?? false,
       damageCategory: options.damageCategory ?? 'signature',
+      suppressChainSplash: options.suppressChainSplash ?? false,
       callbacks: options.callbacks,
       rng: options.rng ?? Math.random,
     });
@@ -923,6 +933,7 @@ export class CombatSystem implements IGameSystem {
     this.rogueliteParryCooldownSec = 0;
     this.rogueliteSpatulaClearCooldownSec = 0;
     this.rogueliteShockwaveOnHitCooldownSec = 0;
+    this.rogueliteMythicStarburstCooldownSec = 0;
   }
 
   resetRun(): void {
@@ -1120,6 +1131,12 @@ export class CombatSystem implements IGameSystem {
       this.rogueliteShockwaveOnHitCooldownSec = Math.max(
         0,
         this.rogueliteShockwaveOnHitCooldownSec - dtSec,
+      );
+    }
+    if (this.rogueliteMythicStarburstCooldownSec > 0) {
+      this.rogueliteMythicStarburstCooldownSec = Math.max(
+        0,
+        this.rogueliteMythicStarburstCooldownSec - dtSec,
       );
     }
     if (this.playerHealth.invulnerableTimerSec > 0) {
@@ -2153,6 +2170,53 @@ export class CombatSystem implements IGameSystem {
         );
         return false;
       }
+      if (
+        this.playerHealth.current - finalAmount <= 0 &&
+        rl.activeEffects.has('mythic_phoenix_aegis')
+      ) {
+        let nonBossCleared = 0;
+        for (let i = 0; i < this.enemyProjectiles.length; i += 1) {
+          if (!this.enemyProjectiles[i]!.isBossProjectile) nonBossCleared += 1;
+        }
+        if (rl.onTryMythicPhoenixAegis?.(player, nonBossCleared)) {
+          for (let i = this.enemyProjectiles.length - 1; i >= 0; i -= 1) {
+            if (!this.enemyProjectiles[i]!.isBossProjectile) {
+              const last = this.enemyProjectiles.pop()!;
+              if (i < this.enemyProjectiles.length) {
+                this.enemyProjectiles[i] = last;
+              }
+            }
+          }
+          this.playerHealth.invulnerableTimerSec = 2.5;
+          this.playerHealth.damageInvulnerableTimerSec = 0;
+          callbacks.onPlaySfx('upgrade', player.x, { pitchScale: 1.15 });
+          callbacks.onShockwave?.({
+            x: player.x,
+            y: player.y,
+            radius: 215,
+            color: '#fde047',
+            durationSec: 0.52,
+          });
+          callbacks.onParticles?.({
+            x: player.x,
+            y: player.y,
+            color: '#f0abfc',
+            count: 20,
+            speed: 220,
+            size: 5,
+            lifeSec: 0.45,
+            shape: 'spark',
+          });
+          callbacks.onFloatingText(
+            player.x,
+            player.y - player.radius - 26,
+            '⚱️ 不朽凤髓！锁血庇护',
+            '#fde047',
+            { isCrit: true, durationSec: 1.45 },
+          );
+          return false;
+        }
+      }
     }
 
     if (callbacks.onTryConsumeShield?.()) {
@@ -2388,6 +2452,14 @@ export class CombatSystem implements IGameSystem {
             Math.max(2, Math.round(appliedDamage * 0.2)),
           );
           rl.onCritHit?.(enemy, appliedDamage);
+        }
+        if (
+          finalCrit &&
+          rl.activeEffects.has('mythic_crit_starburst') &&
+          this.rogueliteMythicStarburstCooldownSec <= 0
+        ) {
+          this.rogueliteMythicStarburstCooldownSec = ROGUELITE_MYTHIC_STARBURST_COOLDOWN_SEC;
+          rl.onMythicCritStarburst?.(enemy, appliedDamage);
         }
       }
       if (enemy.hp > 0 && rl.activeEffects.has('boss_execute_threshold')) {
@@ -2880,14 +2952,10 @@ export class CombatSystem implements IGameSystem {
 
     this.rogueliteSwingLifestealHeals = 0;
     this.rogueliteSweepCanLifesteal = this.rogueliteLifestealCooldownSec <= 0;
-    const hasSpatulaClearBullets =
-      rl !== null && weapon.id === 'iron_spatula' && rl.activeEffects.has('spatula_clear_bullets');
-    const hasSpatulaFlameDot =
-      rl !== null && weapon.id === 'iron_spatula' && rl.activeEffects.has('spatula_flame_dot');
-    const hasSpatulaPancake =
-      rl !== null &&
-      weapon.id === 'iron_spatula' &&
-      rl.activeEffects.has('spatula_bouncing_pancake');
+    const isMeleeStyle = rl !== null && rl.combatStyle === 'melee';
+    const hasSpatulaClearBullets = isMeleeStyle && rl.activeEffects.has('spatula_clear_bullets');
+    const hasSpatulaFlameDot = isMeleeStyle && rl.activeEffects.has('spatula_flame_dot');
+    const hasSpatulaPancake = isMeleeStyle && rl.activeEffects.has('spatula_bouncing_pancake');
     const isSpatulaFlameWhirlwind = hasSpatulaFlameDot && this.meleeSwingCount % 3 === 0;
     const isBlazingWhirlwind =
       isSpatulaFlameWhirlwind ||

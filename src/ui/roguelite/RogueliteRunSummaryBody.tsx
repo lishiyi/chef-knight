@@ -75,6 +75,7 @@ export interface RogueliteRunSummaryBodyProps {
 }
 
 const RARITY_SORT_RANK: Readonly<Record<RogueliteRarity, number>> = {
+  mythic: 5,
   epic: 4,
   rare: 3,
   uncommon: 2,
@@ -527,10 +528,11 @@ export function RogueliteRunSummaryBody({
               {data.weaponModIds.map((modId) => {
                 const mod = getWeaponModDef(modId);
                 if (!mod) return null;
+                const modStyle = ROGUELITE_RARITY_STYLES[mod.rarity];
                 return (
                   <span
                     key={mod.id}
-                    className="inline-flex items-center gap-1 rounded-lg border border-amber-500 bg-gradient-to-r from-amber-100 to-orange-100 px-2 py-0.5 text-[10.5px] font-black text-[#7c2d12]"
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10.5px] font-black text-[#4a044e] ${modStyle.cardBorder} ${modStyle.cardBg}`}
                   >
                     <RogueliteWeaponModIcon
                       specialEffectId={mod.specialEffectId}
@@ -564,15 +566,21 @@ export function RogueliteRunSummaryBody({
                     <span>{def ? t(locale, def.nameKey) : mod.moduleId}</span>
                     <span
                       className={`rounded px-1 font-mono text-[9.5px] font-black ${
-                        rarity === 'epic'
-                          ? 'bg-amber-700 text-amber-100'
-                          : 'bg-[#3b200c]/10 text-[#9a3412]'
+                        rarity === 'mythic'
+                          ? 'bg-gradient-to-r from-fuchsia-700 to-amber-500 text-white'
+                          : rarity === 'epic'
+                            ? 'bg-amber-700 text-amber-100'
+                            : 'bg-[#3b200c]/10 text-[#9a3412]'
                       }`}
                     >
                       T{mod.tier}
                     </span>
-                    {rarity === 'epic' && (
-                      <SynergyStarIcon className="h-3 w-3 shrink-0 text-amber-700" />
+                    {(rarity === 'epic' || rarity === 'mythic') && (
+                      <SynergyStarIcon
+                        className={`h-3 w-3 shrink-0 ${
+                          rarity === 'mythic' ? 'text-fuchsia-700' : 'text-amber-700'
+                        }`}
+                      />
                     )}
                   </span>
                 );
@@ -626,9 +634,19 @@ export function RogueliteRunSummaryBody({
                         itemId={def.id}
                         className="h-6 w-6 [@media(max-height:480px)]:h-5.5 [@media(max-height:480px)]:w-5.5"
                       />
-                      {def.rarity === 'epic' && (
-                        <span className="pointer-events-none absolute -top-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full border border-amber-700 bg-gradient-to-br from-yellow-200 to-amber-400 shadow-xs">
-                          <SynergyStarIcon className="h-2.5 w-2.5 text-amber-950" />
+                      {(def.rarity === 'epic' || def.rarity === 'mythic') && (
+                        <span
+                          className={`pointer-events-none absolute -top-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full border shadow-xs ${
+                            def.rarity === 'mythic'
+                              ? 'border-fuchsia-800 bg-gradient-to-br from-fuchsia-400 via-rose-400 to-amber-300'
+                              : 'border-amber-700 bg-gradient-to-br from-yellow-200 to-amber-400'
+                          }`}
+                        >
+                          <SynergyStarIcon
+                            className={`h-2.5 w-2.5 ${
+                              def.rarity === 'mythic' ? 'text-white' : 'text-amber-950'
+                            }`}
+                          />
                         </span>
                       )}
                       <span

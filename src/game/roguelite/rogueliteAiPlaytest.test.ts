@@ -16,6 +16,8 @@ function assertReportFinite(report: RoguelitePlaytestRunReport): void {
   expect(Number.isFinite(report.totalKills)).toBe(true);
   expect(Number.isFinite(report.finalLevel)).toBe(true);
   expect(Number.isFinite(report.finalGold)).toBe(true);
+  expect(Number.isFinite(report.finalMythicCount)).toBe(true);
+  expect(report.finalMythicCount).toBeGreaterThanOrEqual(0);
   expect(Number.isFinite(report.overallBulletMitigationPct)).toBe(true);
   expect(Number.isFinite(report.totalSoupHeal)).toBe(true);
   expect(Number.isFinite(report.totalLifestealHeal)).toBe(true);
@@ -321,6 +323,7 @@ describe('Roguelite ("Hearth Trial") v1.2-Sim Headless AI Bot & Telemetry', () =
 
     const formatted = formatRoguelitePlaytestReport([report]);
     expect(formatted).toContain('Run Summary Matrix');
+    expect(formatted).toContain('Mythics');
     expect(formatted).toContain('balanced');
     expect(formatted).toContain('melee');
   }, 20_000);

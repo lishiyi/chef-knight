@@ -8,7 +8,7 @@ import type { TranslationKey } from '../i18n';
 import type { BiomeId, SignatureSkillId } from '../types';
 import type { WeaponId } from '../weapons';
 
-export type RogueliteRarity = 'common' | 'uncommon' | 'rare' | 'epic';
+export type RogueliteRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'mythic';
 
 export type RogueliteCombatStyle = 'melee' | 'ranged';
 
@@ -19,6 +19,7 @@ export const ROGUELITE_RARITY_ORDER: readonly RogueliteRarity[] = [
   'uncommon',
   'rare',
   'epic',
+  'mythic',
 ] as const;
 
 export const ROGUELITE_RARITY_META: Readonly<
@@ -32,12 +33,13 @@ export const ROGUELITE_RARITY_META: Readonly<
   >
 > = {
   common: { tier: 1, labelKey: 'roguelite_rarity_common', color: '#e2e8f0' },
-  uncommon: { tier: 2, labelKey: 'roguelite_rarity_uncommon', color: '#38bdf8' },
-  rare: { tier: 3, labelKey: 'roguelite_rarity_rare', color: '#c084fc' },
-  epic: { tier: 4, labelKey: 'roguelite_rarity_epic', color: '#fb923c' },
+  uncommon: { tier: 2, labelKey: 'roguelite_rarity_uncommon', color: '#34d399' },
+  rare: { tier: 3, labelKey: 'roguelite_rarity_rare', color: '#a78bfa' },
+  epic: { tier: 4, labelKey: 'roguelite_rarity_epic', color: '#fbbf24' },
+  mythic: { tier: 5, labelKey: 'rl_rarity_mythic', color: '#f0abfc' },
 };
 
-export type RogueliteModuleTier = 1 | 2 | 3 | 4;
+export type RogueliteModuleTier = 1 | 2 | 3 | 4 | 5;
 
 /**
  * Additive stat delta vector used across level-ups, shop items, weapon mods,
@@ -119,7 +121,11 @@ export type RogueliteSpecialEffectId =
   | 'trap_damage_halved'
   | 'reflect_projectile_on_slash'
   | 'shockwave_on_hit'
-  | 'boss_execute_threshold';
+  | 'boss_execute_threshold'
+  | 'mythic_crit_starburst'
+  | 'mythic_phoenix_aegis'
+  | 'mythic_summon_overdrive'
+  | 'mythic_chrono_purge';
 
 export interface RogueliteShopItemDef {
   readonly id: string;
@@ -204,6 +210,7 @@ export interface WeaponModDef {
   readonly id: string;
   readonly weaponId: WeaponId | 'any';
   readonly combatStyle?: RogueliteCombatStyle;
+  readonly rarity: RogueliteRarity;
   readonly nameKey: TranslationKey;
   readonly descKey: TranslationKey;
   readonly icon: string;
@@ -386,6 +393,8 @@ export interface RogueliteRunState {
   readonly totalKills: number;
   readonly bossesSlain: number;
   readonly score: number;
+  /** Consecutive Boss kills without receiving a Mythic chest drop (pity counter; optional for legacy saves). */
+  readonly bossesSinceLastMythic?: number;
   /** Cumulative run-level combat telemetry persisted across shop checkpoints (optional for legacy saves). */
   readonly runStats?: RogueliteRunStats;
 }

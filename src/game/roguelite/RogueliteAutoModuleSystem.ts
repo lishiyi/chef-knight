@@ -56,6 +56,18 @@ export const ROGUELITE_MAX_ACTIVE_RANGED_PRIMARY = 42;
 
 /** Global cooldown for Tier 4 orbiting spatula projectile shattering. */
 export const ROGUELITE_ORBIT_SHATTER_COOLDOWN_SEC = 1.85;
+/** Shorter global cooldown for Tier 5 Mythic orbiting spatula projectile shattering. */
+export const ROGUELITE_ORBIT_SHATTER_COOLDOWN_T5_SEC = 1.1;
+
+/** Mythic Chronos Spice Hourglass automatic chrono pulse interval (seconds). */
+export const ROGUELITE_MYTHIC_CHRONO_PURGE_COOLDOWN_SEC = 6.5;
+/** Mythic Chronos Spice Hourglass bullet-clear radius (px). */
+export const ROGUELITE_MYTHIC_CHRONO_PURGE_RADIUS_PX = 150;
+/** Max non-Boss enemy projectiles cleared per Chronos Spice Hourglass pulse. */
+export const ROGUELITE_MYTHIC_CHRONO_PURGE_MAX_BULLETS = 5;
+/** Mythic Grand Brigade Bell extra cooldown multiplier & summon/module damage multiplier. */
+export const ROGUELITE_MYTHIC_OVERDRIVE_CD_MULT = 0.86;
+export const ROGUELITE_MYTHIC_OVERDRIVE_DMG_MULT = 1.15;
 
 /** Pressure Relief Valve inner bullet-clear radius (px). */
 export const ROGUELITE_SHOCKWAVE_CLEAR_RADIUS_PX = 105;
@@ -82,6 +94,7 @@ export const ROGUELITE_SOUP_HEAL_RADIUS_BY_TIER: Readonly<Record<RogueliteModule
   2: 142,
   3: 158,
   4: 175,
+  5: 192,
 };
 
 /** Soup Pot Goblin proximity heal rate (HP/sec) by tier while player stands inside aura. */
@@ -90,6 +103,7 @@ export const ROGUELITE_SOUP_HEAL_RATE_BY_TIER: Readonly<Record<RogueliteModuleTi
   2: 2.5,
   3: 3.6,
   4: 5.0,
+  5: 6.2,
 };
 
 export interface RogueliteGoblinSummonEntity {
@@ -183,6 +197,7 @@ export class RogueliteAutoModuleSystem {
     [];
   private spatulaAngleRad = 0;
   private orbitShatterCooldownSec = 0;
+  private chronoPurgeTimerSec = ROGUELITE_MYTHIC_CHRONO_PURGE_COOLDOWN_SEC;
   private entitySeq = 0;
   private summonSyncKey = '';
 
@@ -195,6 +210,7 @@ export class RogueliteAutoModuleSystem {
     this.friendlyProjectiles.length = 0;
     this.spatulaHitCooldowns.clear();
     this.orbitShatterCooldownSec = 0;
+    this.chronoPurgeTimerSec = ROGUELITE_MYTHIC_CHRONO_PURGE_COOLDOWN_SEC;
     this.summonSyncKey = '';
   }
 
@@ -452,6 +468,140 @@ export class RogueliteAutoModuleSystem {
         callbacks,
         rng,
       });
+    }
+  }
+
+  /** Releases a cool star-blue starburst AoE around a critically struck target (Starfire Crown Wok). */
+  triggerMythicCritStarburst(options: {
+    readonly targetX: number;
+    readonly targetY: number;
+    readonly damage: number;
+    readonly biomeId: BiomeId;
+    readonly combatSystem: CombatSystem;
+    readonly callbacks: CombatStepCallbacks;
+    readonly rng?: () => number;
+  }): void {
+    const {
+      targetX,
+      targetY,
+      damage,
+      biomeId,
+      combatSystem,
+      callbacks,
+      rng = Math.random,
+    } = options;
+    const radius = 96;
+    const burstDamage = Math.max(4, Math.round(damage * 0.45));
+    callbacks.onShockwave?.({
+      x: targetX,
+      y: targetY,
+      radius,
+      color: '#38bdf8',
+      durationSec: 0.28,
+    });
+    callbacks.onParticles?.({
+      x: targetX,
+      y: targetY,
+      color: '#bae6fd',
+      count: 14,
+      speed: 195,
+      size: 4.2,
+      lifeSec: 0.34,
+      shape: 'spark',
+    });
+    callbacks.onParticles?.({
+      x: targetX,
+      y: targetY,
+      color: '#fde68a',
+      count: 6,
+      speed: 145,
+      size: 3.2,
+      lifeSec: 0.28,
+      shape: 'spark',
+    });
+    callbacks.onPlaySfx('lightning', targetX, { volumeScale: 0.46, pitchScale: 1.38 });
+
+    const hitIds: string[] = [];
+    for (const enemy of combatSystem.enemies) {
+      if (Math.hypot(enemy.x - targetX, enemy.y - targetY) <= radius + enemy.radius) {
+        hitIds.push(enemy.id);
+      }
+    }
+    for (const eid of hitIds) {
+      const idx = combatSystem.enemies.findIndex((e) => e.id === eid);
+      if (idx === -1) continue;
+      combatSystem.applyRogueliteDamageToEnemy({
+        enemyIndex: idx,
+        damage: burstDamage,
+        sourceX: targetX,
+        sourceY: targetY,
+        knockSpeed: 95,
+        biomeId,
+        textColor: '#7dd3fc',
+        isSignature: true,
+        suppressChainSplash: true,
+        callbacks,
+        rng,
+      });
+    }
+  }
+
+  /** Releases an ice-blue chrono pulse clearing up to 5 nearby non-Boss bullets (Chronos Spice Hourglass). */
+  private triggerMythicChronoPurge(options: {
+    readonly player: Readonly<PlayerSpatialState>;
+    readonly combatSystem: CombatSystem;
+    readonly callbacks: CombatStepCallbacks;
+    readonly onBulletsCleared?: (count: number) => void;
+  }): void {
+    const { player, combatSystem, callbacks, onBulletsCleared } = options;
+    callbacks.onShockwave?.({
+      x: player.x,
+      y: player.y,
+      radius: ROGUELITE_MYTHIC_CHRONO_PURGE_RADIUS_PX,
+      color: '#38bdf8',
+      durationSec: 0.34,
+    });
+    callbacks.onParticles?.({
+      x: player.x,
+      y: player.y,
+      color: '#bae6fd',
+      count: 14,
+      speed: 180,
+      size: 4,
+      lifeSec: 0.32,
+      shape: 'spark',
+    });
+
+    const clearCandidates: Array<{ proj: EnemyProjectileEntity; dist: number }> = [];
+    for (let i = 0; i < combatSystem.enemyProjectiles.length; i += 1) {
+      const p = combatSystem.enemyProjectiles[i]!;
+      if (p.destructible === false || p.isBossProjectile) continue;
+      const dist = Math.hypot(p.x - player.x, p.y - player.y);
+      if (dist <= ROGUELITE_MYTHIC_CHRONO_PURGE_RADIUS_PX + p.radius) {
+        clearCandidates.push({ proj: p, dist });
+      }
+    }
+    let clearedCount = 0;
+    if (clearCandidates.length > 0) {
+      clearCandidates.sort((a, b) => a.dist - b.dist);
+      const toRemove = new Set<EnemyProjectileEntity>();
+      const limit = Math.min(ROGUELITE_MYTHIC_CHRONO_PURGE_MAX_BULLETS, clearCandidates.length);
+      for (let i = 0; i < limit; i += 1) {
+        toRemove.add(clearCandidates[i]!.proj);
+      }
+      for (let i = combatSystem.enemyProjectiles.length - 1; i >= 0; i -= 1) {
+        if (toRemove.has(combatSystem.enemyProjectiles[i]!)) {
+          const last = combatSystem.enemyProjectiles.pop()!;
+          if (i < combatSystem.enemyProjectiles.length) {
+            combatSystem.enemyProjectiles[i] = last;
+          }
+          clearedCount += 1;
+        }
+      }
+    }
+    if (clearedCount > 0) {
+      onBulletsCleared?.(clearedCount);
+      callbacks.onPlaySfx('shield_block', player.x, { volumeScale: 0.55, pitchScale: 1.28 });
     }
   }
 
@@ -715,6 +865,25 @@ export class RogueliteAutoModuleSystem {
       this.orbitShatterCooldownSec = Math.max(0, this.orbitShatterCooldownSec - dtSec);
     }
 
+    const hasSummonOverdrive = stats.activeSpecialEffects.includes('mythic_summon_overdrive');
+    const overdriveCdMult = hasSummonOverdrive ? ROGUELITE_MYTHIC_OVERDRIVE_CD_MULT : 1;
+    const overdriveDmgMult = hasSummonOverdrive ? ROGUELITE_MYTHIC_OVERDRIVE_DMG_MULT : 1;
+
+    // Mythic Chronos Spice Hourglass: periodic ice-blue bullet-clearing wave every 6.5s
+    if (stats.activeSpecialEffects.includes('mythic_chrono_purge')) {
+      this.chronoPurgeTimerSec -= dtSec;
+      if (this.chronoPurgeTimerSec <= 0) {
+        this.chronoPurgeTimerSec = ROGUELITE_MYTHIC_CHRONO_PURGE_COOLDOWN_SEC;
+        this.triggerMythicChronoPurge({
+          player,
+          combatSystem,
+          callbacks,
+          onBulletsCleared,
+        });
+        changed = true;
+      }
+    }
+
     // Decay transient visual effects
     for (let i = this.lightningBolts.length - 1; i >= 0; i -= 1) {
       const bolt = this.lightningBolts[i]!;
@@ -765,7 +934,10 @@ export class RogueliteAutoModuleSystem {
         continue;
       }
 
-      const effectiveCd = Math.max(0.25, spec.cooldownSec * stats.skillCooldownMult);
+      const effectiveCd = Math.max(
+        0.22,
+        spec.cooldownSec * stats.skillCooldownMult * overdriveCdMult,
+      );
       let cdState = this.moduleCooldowns.get(mod.instanceId);
       if (!cdState) {
         cdState = { remainingSec: Math.min(0.45, effectiveCd * 0.35), maxSec: effectiveCd };
@@ -777,7 +949,7 @@ export class RogueliteAutoModuleSystem {
 
       const baseModuleDamage = Math.max(
         1,
-        Math.round(stats.finalDamage * spec.damageMult * stats.summonPowerMult),
+        Math.round(stats.finalDamage * spec.damageMult * stats.summonPowerMult * overdriveDmgMult),
       );
 
       if (mod.moduleId === 'mod_chain_lightning_stove') {
@@ -802,7 +974,7 @@ export class RogueliteAutoModuleSystem {
           tier: mod.tier,
           count: spec.projectileOrUnitCount,
           damage: baseModuleDamage,
-          maxDist: spec.rangePx * 1.0,
+          maxDist: spec.rangePx * (mod.tier >= 5 ? 1.18 : 1.0),
           combatSystem,
           callbacks,
         });
@@ -853,23 +1025,27 @@ export class RogueliteAutoModuleSystem {
       }
     }
 
-    // 2) Step orbiting spatulas (+ Tier 4 Epic bullet-shattering!)
+    // 2) Step orbiting spatulas (+ Tier 4 Epic / Tier 5 Mythic bullet-shattering!)
     if (hasOrbitSpatula) {
       const angSpeed = 3.6 + (highestOrbitTier - 1) * 0.55;
       this.spatulaAngleRad = (this.spatulaAngleRad + angSpeed * dtSec) % (Math.PI * 2);
       this.computeOrbitSpatulasInternal(player.x, player.y, equippedModules);
 
-      const orbitMods = equippedModules.filter((m) => m.moduleId === 'mod_orbiting_spatulas');
       const primarySpec =
-        getRogueliteAutoModuleDef('mod_orbiting_spatulas')?.tiers[orbitMods[0]?.tier ?? 1];
+        getRogueliteAutoModuleDef('mod_orbiting_spatulas')?.tiers[highestOrbitTier];
       const orbitDamage = Math.max(
         1,
-        Math.round(stats.finalDamage * (primarySpec?.damageMult ?? 0.16) * stats.summonPowerMult),
+        Math.round(
+          stats.finalDamage *
+            (primarySpec?.damageMult ?? 0.16) *
+            stats.summonPowerMult *
+            overdriveDmgMult,
+        ),
       );
-      const orbitHitCd = Math.max(0.18, primarySpec?.cooldownSec ?? 0.65);
+      const orbitHitCd = Math.max(0.16, (primarySpec?.cooldownSec ?? 0.65) * overdriveCdMult);
 
       for (const sp of this.reusableOrbitMeta) {
-        // Tier 4 Epic special: orbiting spatulas shatter up to 1 normal enemy projectile per cooldown!
+        // Tier 4+ special: orbiting spatulas shatter up to 1 normal enemy projectile per cooldown (shorter CD at T5)!
         if (sp.tier >= 4 && this.orbitShatterCooldownSec <= 0) {
           for (let pIdx = combatSystem.enemyProjectiles.length - 1; pIdx >= 0; pIdx -= 1) {
             const proj = combatSystem.enemyProjectiles[pIdx]!;
@@ -879,23 +1055,26 @@ export class RogueliteAutoModuleSystem {
               if (pIdx < combatSystem.enemyProjectiles.length) {
                 combatSystem.enemyProjectiles[pIdx] = last;
               }
-              this.orbitShatterCooldownSec = ROGUELITE_ORBIT_SHATTER_COOLDOWN_SEC;
+              this.orbitShatterCooldownSec =
+                sp.tier >= 5
+                  ? ROGUELITE_ORBIT_SHATTER_COOLDOWN_T5_SEC
+                  : ROGUELITE_ORBIT_SHATTER_COOLDOWN_SEC;
               onBulletsCleared?.(1);
               callbacks.onShockwave?.({
                 x: proj.x,
                 y: proj.y,
-                radius: 26,
-                color: '#7dd3fc',
-                durationSec: 0.16,
+                radius: sp.tier >= 5 ? 34 : 26,
+                color: sp.tier >= 5 ? '#f0abfc' : '#7dd3fc',
+                durationSec: 0.18,
               });
               callbacks.onParticles?.({
                 x: proj.x,
                 y: proj.y,
-                color: '#e0f2fe',
-                count: 4,
-                speed: 130,
+                color: sp.tier >= 5 ? '#fef9c3' : '#e0f2fe',
+                count: sp.tier >= 5 ? 6 : 4,
+                speed: 140,
                 size: 3,
-                lifeSec: 0.18,
+                lifeSec: 0.2,
                 shape: 'spark',
               });
               callbacks.onPlaySfx('shield_block', proj.x, { volumeScale: 0.38, pitchScale: 1.0 });
@@ -1005,20 +1184,21 @@ export class RogueliteAutoModuleSystem {
 
     if (points.length <= 1) return false;
 
-    // Tier 4 Epic special: final jump explodes in an electric arc shockwave
+    // Tier 4 Epic / Tier 5 Mythic special: final jump explodes in an electric arc shockwave (+ extra thunderburst at T5)
     if (tier >= 4) {
       const endPt = points[points.length - 1]!;
-      const burstDmg = Math.max(1, Math.round(damage * 0.45));
+      const burstRadius = tier >= 5 ? 124 : 88;
+      const burstDmg = Math.max(1, Math.round(damage * (tier >= 5 ? 0.55 : 0.45)));
       callbacks.onShockwave?.({
         x: endPt.x,
         y: endPt.y,
-        radius: 88,
-        color: '#60a5fa',
-        durationSec: 0.28,
+        radius: burstRadius,
+        color: tier >= 5 ? '#f0abfc' : '#60a5fa',
+        durationSec: tier >= 5 ? 0.34 : 0.28,
       });
       const hitIds: string[] = [];
       for (const enemy of combatSystem.enemies) {
-        if (Math.hypot(enemy.x - endPt.x, enemy.y - endPt.y) <= 88 + enemy.radius) {
+        if (Math.hypot(enemy.x - endPt.x, enemy.y - endPt.y) <= burstRadius + enemy.radius) {
           hitIds.push(enemy.id);
         }
       }
@@ -1032,11 +1212,54 @@ export class RogueliteAutoModuleSystem {
           sourceY: endPt.y,
           knockSpeed: 90,
           biomeId,
-          textColor: '#818cf8',
+          textColor: tier >= 5 ? '#f0abfc' : '#818cf8',
           isSignature: true,
           callbacks,
           rng,
         });
+      }
+      // Tier 5 Mythic awakening: trigger an extra high-damage secondary thunderburst
+      if (tier >= 5) {
+        const thunderDmg = Math.max(1, Math.round(damage * 0.65));
+        callbacks.onShockwave?.({
+          x: endPt.x,
+          y: endPt.y,
+          radius: 92,
+          color: '#fde047',
+          durationSec: 0.26,
+        });
+        callbacks.onParticles?.({
+          x: endPt.x,
+          y: endPt.y,
+          color: '#f8fafc',
+          count: 14,
+          speed: 210,
+          size: 4.5,
+          lifeSec: 0.32,
+          shape: 'spark',
+        });
+        const secondaryIds: string[] = [];
+        for (const enemy of combatSystem.enemies) {
+          if (Math.hypot(enemy.x - endPt.x, enemy.y - endPt.y) <= 92 + enemy.radius) {
+            secondaryIds.push(enemy.id);
+          }
+        }
+        for (const eid of secondaryIds) {
+          const idx = combatSystem.enemies.findIndex((e) => e.id === eid);
+          if (idx === -1) continue;
+          combatSystem.applyRogueliteDamageToEnemy({
+            enemyIndex: idx,
+            damage: thunderDmg,
+            sourceX: endPt.x,
+            sourceY: endPt.y,
+            knockSpeed: 110,
+            biomeId,
+            textColor: '#fde047',
+            isSignature: true,
+            callbacks,
+            rng,
+          });
+        }
       }
     }
 
@@ -1061,7 +1284,7 @@ export class RogueliteAutoModuleSystem {
     const { player, tier, count, damage, maxDist, combatSystem, callbacks } = options;
     const nearestAngle =
       combatSystem.findNearestTargetAngle(player.x, player.y, 620) ?? player.aimAngleRad;
-    const speed = 370 + (tier - 1) * 28;
+    const speed = 370 + (tier - 1) * 28 + (tier >= 5 ? 45 : 0);
     const halfWidth = 40 + (tier - 1) * 5;
     const spread = count > 1 ? 0.34 : 0;
 
@@ -1158,8 +1381,8 @@ export class RogueliteAutoModuleSystem {
       combatSystem.findNearestTargetAngle(player.x, player.y, rangePx + 140) ?? player.aimAngleRad;
     const speed = 460 + (tier - 1) * 28;
     const lifeSec = Math.max(0.32, rangePx / speed);
-    const spreadRad = count <= 3 ? 0.44 : count <= 5 ? 0.62 : 0.78;
-    const shardColor = tier >= 4 ? '#67e8f9' : '#7dd3fc';
+    const spreadRad = count <= 3 ? 0.44 : count <= 5 ? 0.62 : count <= 7 ? 0.78 : 0.94;
+    const shardColor = tier >= 5 ? '#f0abfc' : tier >= 4 ? '#67e8f9' : '#7dd3fc';
 
     for (let i = 0; i < count; i += 1) {
       const t = count > 1 ? i / (count - 1) - 0.5 : 0;
@@ -1213,8 +1436,9 @@ export class RogueliteAutoModuleSystem {
 
     const speed = 680 + (tier - 1) * 40;
     const lifeSec = Math.max(0.35, rangePx / speed);
-    const spreadRad = count >= 3 ? 0.11 : count === 2 ? 0.065 : 0;
-    const boltColor = tier >= 4 ? '#67e8f9' : '#38bdf8';
+    const spreadRad = count >= 4 ? 0.14 : count >= 3 ? 0.11 : count === 2 ? 0.065 : 0;
+    const boltColor = tier >= 5 ? '#fde047' : tier >= 4 ? '#67e8f9' : '#38bdf8';
+    const boltPierceCount = tier >= 5 ? 2 : 1;
 
     for (let i = 0; i < count; i += 1) {
       const t = count > 1 ? i / (count - 1) - 0.5 : 0;
@@ -1232,8 +1456,8 @@ export class RogueliteAutoModuleSystem {
         remainingSec: lifeSec,
         bouncesRemaining: 0,
         piercing: true,
-        piercesRemaining: 1,
-        maxPierceCount: 1,
+        piercesRemaining: boltPierceCount,
+        maxPierceCount: boltPierceCount,
         critChance,
         critMult,
         tier,
@@ -1266,13 +1490,14 @@ export class RogueliteAutoModuleSystem {
     rng: () => number,
   ): void {
     proj.boltBurstTriggered = true;
-    const burstRadius = 62;
+    const isT5 = (proj.tier ?? 1) >= 5;
+    const burstRadius = isT5 ? 78 : 62;
     callbacks.onShockwave?.({
       x: proj.x,
       y: proj.y,
       radius: burstRadius,
-      color: '#67e8f9',
-      durationSec: 0.2,
+      color: isT5 ? '#fde047' : '#67e8f9',
+      durationSec: isT5 ? 0.24 : 0.2,
     });
     callbacks.onParticles?.({
       x: proj.x,
@@ -1317,14 +1542,15 @@ export class RogueliteAutoModuleSystem {
     rng: () => number,
   ): void {
     proj.frostBurstTriggered = true;
-    const waveRadius = 64;
-    const waveDmg = Math.max(1, Math.round(proj.damage * 0.4));
+    const isT5 = (proj.tier ?? 1) >= 5;
+    const waveRadius = isT5 ? 90 : 64;
+    const waveDmg = Math.max(1, Math.round(proj.damage * (isT5 ? 0.55 : 0.4)));
     callbacks.onShockwave?.({
       x: proj.x,
       y: proj.y,
       radius: waveRadius,
-      color: '#67e8f9',
-      durationSec: 0.24,
+      color: isT5 ? '#f0abfc' : '#67e8f9',
+      durationSec: isT5 ? 0.28 : 0.24,
     });
     callbacks.onParticles?.({
       x: proj.x,
@@ -1384,7 +1610,13 @@ export class RogueliteAutoModuleSystem {
       if (!spec) continue;
 
       summon.animPhaseSec += dtSec;
-      const effectiveCd = Math.max(0.28, spec.cooldownSec * stats.skillCooldownMult);
+      const hasOverdrive = stats.activeSpecialEffects.includes('mythic_summon_overdrive');
+      const overdriveCdMult = hasOverdrive ? ROGUELITE_MYTHIC_OVERDRIVE_CD_MULT : 1;
+      const overdriveDmgMult = hasOverdrive ? ROGUELITE_MYTHIC_OVERDRIVE_DMG_MULT : 1;
+      const effectiveCd = Math.max(
+        0.24,
+        spec.cooldownSec * stats.skillCooldownMult * overdriveCdMult,
+      );
       summon.actionTimerSec = Math.max(0, summon.actionTimerSec - dtSec);
 
       const cdState = this.moduleCooldowns.get(mod.instanceId);
@@ -1401,7 +1633,10 @@ export class RogueliteAutoModuleSystem {
       const summonDmg = Math.max(
         1,
         Math.round(
-          stats.finalDamage * spec.damageMult * computeGoblinSummonPowerMult(stats.summonPowerMult),
+          stats.finalDamage *
+            spec.damageMult *
+            computeGoblinSummonPowerMult(stats.summonPowerMult) *
+            overdriveDmgMult,
         ),
       );
 
@@ -1580,13 +1815,16 @@ export class RogueliteAutoModuleSystem {
             maxSec: effectiveCd,
           });
           const splashRadius = Math.round(
-            Math.min(145, spec.rangePx * 0.45) * (summon.tier >= 4 ? 1.25 : 1),
+            Math.min(
+              summon.tier >= 5 ? 185 : 145,
+              spec.rangePx * (summon.tier >= 5 ? 0.48 : 0.45),
+            ) * (summon.tier >= 5 ? 1.38 : summon.tier >= 4 ? 1.25 : 1),
           );
           callbacks.onShockwave?.({
             x: summon.x,
             y: summon.y,
             radius: splashRadius,
-            color: '#2dd4bf',
+            color: summon.tier >= 5 ? '#fde047' : '#2dd4bf',
             durationSec: 0.3,
           });
           callbacks.onParticles?.({
@@ -1618,9 +1856,13 @@ export class RogueliteAutoModuleSystem {
               biomeId,
               textColor: '#5eead4',
               isSignature: true,
-              applyBurnSec: summon.tier >= 4 ? 2.5 : undefined,
+              applyBurnSec: summon.tier >= 5 ? 3.2 : summon.tier >= 4 ? 2.5 : undefined,
               applyBurnDps:
-                summon.tier >= 4 ? Math.max(2, Math.round(summonDmg * 0.35)) : undefined,
+                summon.tier >= 5
+                  ? Math.max(3, Math.round(summonDmg * 0.45))
+                  : summon.tier >= 4
+                    ? Math.max(2, Math.round(summonDmg * 0.35))
+                    : undefined,
               callbacks,
               rng,
             });
@@ -1687,18 +1929,20 @@ export class RogueliteAutoModuleSystem {
       }
       if (bounced) {
         pin.angleRad = Math.atan2(pin.vy, pin.vx);
-        // Tier 4 Epic: wall bounces amplify damage +20% instead of decaying
+        // Tier 5 Mythic: +30% bounce amplification; Tier 4 Epic: +20% instead of decaying
         pin.damage =
-          pin.tier >= 4
-            ? Math.max(1, Math.round(pin.damage * 1.2))
-            : Math.max(1, Math.round(pin.damage * 0.72));
+          pin.tier >= 5
+            ? Math.max(1, Math.round(pin.damage * 1.3))
+            : pin.tier >= 4
+              ? Math.max(1, Math.round(pin.damage * 1.2))
+              : Math.max(1, Math.round(pin.damage * 0.72));
         pin.hitEnemyIds.clear();
         callbacks.onPlaySfx('hit', pin.x, { volumeScale: 0.6 });
         callbacks.onParticles?.({
           x: pin.x,
           y: pin.y,
-          color: pin.tier >= 4 ? '#60a5fa' : '#7dd3fc',
-          count: pin.tier >= 4 ? 10 : 6,
+          color: pin.tier >= 5 ? '#fde047' : pin.tier >= 4 ? '#60a5fa' : '#7dd3fc',
+          count: pin.tier >= 5 ? 14 : pin.tier >= 4 ? 10 : 6,
           speed: 145,
           size: 4,
           lifeSec: 0.25,
@@ -1811,13 +2055,15 @@ export class RogueliteAutoModuleSystem {
             callbacks.onPlaySfx('hammer', sx, { volumeScale: 0.32, pitchScale: 1.32 });
           }
 
-          // Tier 4 Epic Pepper Mortar Goblin: scatter 3 secondary micro pepper bomblets (35% AoE dmg each)
+          // Tier 4 Epic (3 bomblets) / Tier 5 Mythic (4 bomblets) Pepper Mortar Goblin scatter
           if (hammer.visualKind === 'pepper_mortar' && hammer.tier >= 4) {
-            const subDamage = Math.max(1, Math.round(hammer.damage * 0.35));
+            const isT5Mortar = hammer.tier >= 5;
+            const bombletCount = isT5Mortar ? 4 : 3;
+            const subDamage = Math.max(1, Math.round(hammer.damage * (isT5Mortar ? 0.42 : 0.35)));
             const baseAngle = rng() * Math.PI * 2;
-            for (let b = 0; b < 3; b += 1) {
-              const bAngle = baseAngle + (b * Math.PI * 2) / 3;
-              const bDist = 56 + rng() * 18;
+            for (let b = 0; b < bombletCount; b += 1) {
+              const bAngle = baseAngle + (b * Math.PI * 2) / bombletCount;
+              const bDist = (isT5Mortar ? 62 : 56) + rng() * 18;
               const bx = Math.max(walkMinX, Math.min(walkMaxX, sx + Math.cos(bAngle) * bDist));
               const by = Math.max(walkMinY, Math.min(walkMaxY, sy + Math.sin(bAngle) * bDist));
               this.thrownHammers.push({
@@ -1832,12 +2078,12 @@ export class RogueliteAutoModuleSystem {
                 spinRad: b * 2.1,
                 elapsedSec: 0,
                 flightDurationSec: 0.34,
-                radius: 48,
+                radius: isT5Mortar ? 56 : 48,
                 damage: subDamage,
                 knockbackForce: 110,
                 tier: 1,
                 visualKind: 'pepper_bomblet',
-                color: '#67e8f9',
+                color: isT5Mortar ? '#f0abfc' : '#67e8f9',
               });
             }
           }
@@ -1854,12 +2100,13 @@ export class RogueliteAutoModuleSystem {
           durationSec: 0.45,
         });
 
-        // Tier 4 Epic: hammer slam shatters up to 2 non-boss enemy bullets inside impact zone
+        // Tier 4 Epic (2 bullets) / Tier 5 Mythic (4 bullets): hammer slam shatters non-boss enemy bullets inside impact zone
         if (hammer.tier >= 4) {
+          const bulletClearCap = hammer.tier >= 5 ? 4 : 2;
           let clearedCount = 0;
           for (
             let pIdx = combatSystem.enemyProjectiles.length - 1;
-            pIdx >= 0 && clearedCount < 2;
+            pIdx >= 0 && clearedCount < bulletClearCap;
             pIdx -= 1
           ) {
             const proj = combatSystem.enemyProjectiles[pIdx]!;
@@ -1874,6 +2121,15 @@ export class RogueliteAutoModuleSystem {
           }
           if (clearedCount > 0) {
             onBulletsCleared?.(clearedCount);
+          }
+          if (hammer.tier >= 5) {
+            callbacks.onShockwave?.({
+              x: sx,
+              y: sy,
+              radius: hammer.radius,
+              color: '#fde047',
+              durationSec: 0.3,
+            });
           }
         }
 
@@ -2167,9 +2423,10 @@ export class RogueliteAutoModuleSystem {
               !proj.boltBurstTriggered &&
               (didCrit || proj.hitEnemyIds.size >= 2)
             ) {
+              const burstRatio = (proj.tier ?? 1) >= 5 ? 0.65 : 0.45;
               this.triggerSkewerBoltBurst(
                 proj,
-                Math.max(1, Math.round(hitDamage * 0.45)),
+                Math.max(1, Math.round(hitDamage * burstRatio)),
                 biomeId,
                 combatSystem,
                 callbacks,
@@ -2186,6 +2443,7 @@ export class RogueliteAutoModuleSystem {
           }
 
           const isTier4Chili = proj.kind === 'chili_fireball' && (proj.tier ?? 1) >= 4;
+          const isTier5Chili = proj.kind === 'chili_fireball' && (proj.tier ?? 1) >= 5;
           const isWeaponModProjectile = proj.kind === 'bouncing_pancake';
           combatSystem.applyRogueliteDamageToEnemy({
             enemyIndex: eIdx,
@@ -2198,8 +2456,12 @@ export class RogueliteAutoModuleSystem {
             textColor: proj.color,
             isSignature: true,
             damageCategory: isWeaponModProjectile ? 'basic' : 'signature',
-            applyBurnSec: isTier4Chili ? 2.5 : undefined,
-            applyBurnDps: isTier4Chili ? Math.max(2, Math.round(proj.damage * 0.3)) : undefined,
+            applyBurnSec: isTier5Chili ? 3.5 : isTier4Chili ? 2.5 : undefined,
+            applyBurnDps: isTier5Chili
+              ? Math.max(3, Math.round(proj.damage * 0.45))
+              : isTier4Chili
+                ? Math.max(2, Math.round(proj.damage * 0.3))
+                : undefined,
             callbacks,
             rng,
           });
@@ -2231,20 +2493,21 @@ export class RogueliteAutoModuleSystem {
             }
           }
 
-          // Tier 4 Chili Turret AoE splash
+          // Tier 4 Epic / Tier 5 Mythic Chili Turret AoE splash
           if (isTier4Chili) {
-            const splashDmg = Math.max(1, Math.round(proj.damage * 0.55));
+            const splashRadius = isTier5Chili ? 82 : 56;
+            const splashDmg = Math.max(1, Math.round(proj.damage * (isTier5Chili ? 0.72 : 0.55)));
             callbacks.onShockwave?.({
               x: proj.x,
               y: proj.y,
-              radius: 56,
-              color: '#38bdf8',
-              durationSec: 0.24,
+              radius: splashRadius,
+              color: isTier5Chili ? '#fde047' : '#38bdf8',
+              durationSec: isTier5Chili ? 0.28 : 0.24,
             });
             for (let sIdx = combatSystem.enemies.length - 1; sIdx >= 0; sIdx -= 1) {
               const other = combatSystem.enemies[sIdx];
               if (!other || proj.hitEnemyIds.has(other.id)) continue;
-              if (Math.hypot(other.x - proj.x, other.y - proj.y) <= 56 + other.radius) {
+              if (Math.hypot(other.x - proj.x, other.y - proj.y) <= splashRadius + other.radius) {
                 combatSystem.applyRogueliteDamageToEnemy({
                   enemyIndex: sIdx,
                   damage: splashDmg,
@@ -2252,8 +2515,12 @@ export class RogueliteAutoModuleSystem {
                   sourceY: proj.y,
                   knockSpeed: 90,
                   biomeId,
-                  textColor: '#7dd3fc',
+                  textColor: isTier5Chili ? '#fde047' : '#7dd3fc',
                   isSignature: true,
+                  applyBurnSec: isTier5Chili ? 2.8 : undefined,
+                  applyBurnDps: isTier5Chili
+                    ? Math.max(2, Math.round(splashDmg * 0.35))
+                    : undefined,
                   callbacks,
                   rng,
                 });

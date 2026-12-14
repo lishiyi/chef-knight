@@ -614,6 +614,7 @@ export type TranslationKey =
   | 'roguelite_rarity_uncommon'
   | 'roguelite_rarity_rare'
   | 'roguelite_rarity_epic'
+  | 'rl_rarity_mythic'
   | 'rl_wave_normal_label'
   | 'rl_wave_boss_label'
   | 'rl_mod_chain_lightning_stove_name'
@@ -696,6 +697,14 @@ export type TranslationKey =
   | 'rl_item_oil_skimmer_net_desc'
   | 'rl_item_turbo_bellows_name'
   | 'rl_item_turbo_bellows_desc'
+  | 'rl_item_starfire_crown_wok_name'
+  | 'rl_item_starfire_crown_wok_desc'
+  | 'rl_item_phoenix_broth_cauldron_name'
+  | 'rl_item_phoenix_broth_cauldron_desc'
+  | 'rl_item_grand_brigade_bell_name'
+  | 'rl_item_grand_brigade_bell_desc'
+  | 'rl_item_chronos_spice_hourglass_name'
+  | 'rl_item_chronos_spice_hourglass_desc'
   | 'rl_wmod_spatula_heavy_parry_name'
   | 'rl_wmod_spatula_heavy_parry_desc'
   | 'rl_wmod_spatula_flame_stirfry_name'
@@ -753,6 +762,7 @@ export type TranslationKey =
   | 'rl_hud_wave_clear'
   | 'rl_hud_boss_slain'
   | 'rl_hud_boss_loot_badge'
+  | 'rl_hud_boss_loot_wmod_badge'
   | 'rl_hud_boss_loot_fallback_gold'
   | 'rl_hud_boss_loot_fallback_desc'
   | 'rl_hud_boss_loot_continue_hint'
@@ -1503,7 +1513,8 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     roguelite_rarity_common: '普通',
     roguelite_rarity_uncommon: '精良',
     roguelite_rarity_rare: '稀有',
-    roguelite_rarity_epic: '传说',
+    roguelite_rarity_epic: '史诗',
+    rl_rarity_mythic: '神话',
     rl_wave_normal_label: '第 {stage}-{floor} 波 · 生存倒计时',
     rl_wave_boss_label: '第 {stage}-{floor} 波 · 头领斩杀',
     rl_mod_chain_lightning_stove_name: '连锁闪电灶',
@@ -1594,9 +1605,21 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_item_oil_skimmer_net_desc: '减缓敌方弹幕速度并扩大拾取半径，略微降低攻击伤害。',
     rl_item_turbo_bellows_name: '鼓风增压风箱',
     rl_item_turbo_bellows_desc: '显著缩短副手模块冷却并提升召唤威力，代价是少量生命上限。',
+    rl_item_starfire_crown_wok_name: '太初星火御锅',
+    rl_item_starfire_crown_wok_desc:
+      '神话御锅大幅强化基础伤害与会心爆发，暴击时在目标处绽放冷星蓝星辉爆裂（内置冷却 0.65 秒），代价是少量生命上限。',
+    rl_item_phoenix_broth_cauldron_name: '不朽凤髓玉鼎',
+    rl_item_phoenix_broth_cauldron_desc:
+      '大幅提升生命上限、护甲与回复，每波首次将受致命伤时锁血回复至 40% 生命、清除周围非头领敌弹并赋予 2.5 秒庇护（与救急舒芙蕾各自独立生效）。',
+    rl_item_grand_brigade_bell_name: '万厨统帅金铃',
+    rl_item_grand_brigade_bell_desc:
+      '神话统帅金铃令所有副手模块与哥布林召唤物冷却额外缩减且伤害倍率再乘 1.15×，并大幅提升召唤威力与幸运。',
+    rl_item_chronos_spice_hourglass_name: '宙斯时空沙漏',
+    rl_item_chronos_spice_hourglass_desc:
+      '减缓敌弹并提升闪避、移速与冷却缩减，每 6.5 秒自动释放冰蓝时空波清除半径 150px 内至多 5 颗非头领敌弹。',
     rl_wmod_spatula_heavy_parry_name: '重拍清弹',
     rl_wmod_spatula_heavy_parry_desc:
-      '精铁大厨铲近身挥砍至多拍碎 2 颗非头领敌弹（内置冷却 3.4 秒，每波赏金上限 6 币），并提升射程与护甲。',
+      '近战武器挥砍至多拍碎 2 颗非头领敌弹（内置冷却 3.4 秒，每波赏金上限 6 币），并提升射程与护甲。',
     rl_wmod_spatula_flame_stirfry_name: '烈焰翻炒',
     rl_wmod_spatula_flame_stirfry_desc: '挥砍附带高温炙烤火焰，持续灼烧命中目标并提升伤害与攻速。',
     rl_wmod_spatula_ricochet_pancake_name: '弹射煎饼',
@@ -1655,6 +1678,7 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_hud_wave_clear: '波次通过！',
     rl_hud_boss_slain: '头领击破',
     rl_hud_boss_loot_badge: 'Boss 战利品 · 免费获得！',
+    rl_hud_boss_loot_wmod_badge: 'Boss 神话改造 · 免费解锁！',
     rl_hud_boss_loot_fallback_gold: '+{gold} 鲜味币',
     rl_hud_boss_loot_fallback_desc: '全部道具已满层，转化为额外鲜味币袋',
     rl_hud_boss_loot_continue_hint: '点击 / 空格继续',
@@ -2440,6 +2464,7 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     roguelite_rarity_uncommon: 'Uncommon',
     roguelite_rarity_rare: 'Rare',
     roguelite_rarity_epic: 'Epic',
+    rl_rarity_mythic: 'Mythic',
     rl_wave_normal_label: 'Wave {stage}-{floor} · Survival Countdown',
     rl_wave_boss_label: 'Wave {stage}-{floor} · Boss Execution',
     rl_mod_chain_lightning_stove_name: 'Chain Lightning Stove',
@@ -2562,9 +2587,21 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_item_turbo_bellows_name: 'Turbo Hearth Bellows',
     rl_item_turbo_bellows_desc:
       'Accelerates off-hand module cooldowns and empowers summons at the cost of max HP.',
+    rl_item_starfire_crown_wok_name: 'Starfire Crown Wok',
+    rl_item_starfire_crown_wok_desc:
+      'Mythic wok surging flat damage and crit burst; crits trigger a cool star-blue starburst AoE (0.65s CD) at a slight max HP cost.',
+    rl_item_phoenix_broth_cauldron_name: 'Phoenix Broth Cauldron',
+    rl_item_phoenix_broth_cauldron_desc:
+      'Heavily boosts max HP, armor, and regen; once per wave prevents fatal damage, restores 40% max HP, purges nearby non-Boss bullets, and grants 2.5s aegis (independent of Emergency Souffle).',
+    rl_item_grand_brigade_bell_name: 'Grand Brigade Bell',
+    rl_item_grand_brigade_bell_desc:
+      'Mythic bell empowering all off-hand modules and goblin summons with extra cooldown reduction and a 1.15x damage multiplier, plus high Summon Power and Luck.',
+    rl_item_chronos_spice_hourglass_name: 'Chronos Spice Hourglass',
+    rl_item_chronos_spice_hourglass_desc:
+      'Slows enemy bullets and boosts dodge, move speed, and CDR; every 6.5s unleashes an ice-blue chrono pulse clearing up to 5 non-Boss bullets within 150px.',
     rl_wmod_spatula_heavy_parry_name: 'Heavy Bullet-Clear Slam',
     rl_wmod_spatula_heavy_parry_desc:
-      'Forged Iron Spatula close-range slashes shatter up to 2 non-Boss enemy bullets (3.4s CD, max 6 bonus coins/wave) and grant range plus armor.',
+      'Melee close-range slashes shatter up to 2 non-Boss enemy bullets (3.4s CD, max 6 bonus coins/wave) and grant range plus armor.',
     rl_wmod_spatula_flame_stirfry_name: 'Blazing Stir-Fry',
     rl_wmod_spatula_flame_stirfry_desc:
       'Slashes ignite struck enemies with scorching DoT while boosting damage and attack speed.',
@@ -2629,6 +2666,7 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_hud_wave_clear: 'Wave Clear!',
     rl_hud_boss_slain: 'Boss Slain',
     rl_hud_boss_loot_badge: 'Boss Loot · Free Reward!',
+    rl_hud_boss_loot_wmod_badge: 'Boss Mythic Mod · Unlocked!',
     rl_hud_boss_loot_fallback_gold: '+{gold} Umami Gold',
     rl_hud_boss_loot_fallback_desc: 'All items maxed — converted into a bonus Umami Gold pouch',
     rl_hud_boss_loot_continue_hint: 'Click / Space to continue',

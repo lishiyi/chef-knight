@@ -149,14 +149,14 @@ export function RogueliteWeaponModModal({
                 onClick={() => onSelectWeaponMod(mod.id)}
                 onMouseEnter={() => setFocusedIdx(idx)}
                 style={{ animationDelay: `${idx * 55}ms` }}
-                className={`ck-blessing-card-enter ck-bless-card-epic group relative flex flex-col items-center justify-between overflow-hidden rounded-2xl border-[3px] text-center transition-all duration-150 hover:-translate-y-1.5 hover:brightness-[1.03] active:translate-y-0 ${
+                className={`ck-blessing-card-enter ck-bless-card-mythic group relative flex flex-col items-center justify-between overflow-hidden rounded-2xl border-[3px] text-center transition-all duration-150 hover:-translate-y-1.5 hover:brightness-[1.03] active:translate-y-0 ${
                   showGpHighlight && focusedIdx === idx ? 'ck-gp-focus -translate-y-1.5' : ''
                 } ${compact ? 'min-h-[210px] p-2.5' : 'min-h-[300px] p-4'}`}
               >
                 <span className="ck-trophy-shimmer" aria-hidden="true" />
 
                 <div className="relative z-10 flex w-full items-center justify-between">
-                  <span className="ck-bless-badge-epic inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-black">
+                  <span className="ck-bless-badge-mythic inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-black">
                     <SynergyStarIcon className="h-3 w-3 shrink-0" />
                     <span>{weaponName}</span>
                   </span>
@@ -164,7 +164,7 @@ export function RogueliteWeaponModModal({
 
                 <div className="relative z-10 my-2 flex w-full flex-1 flex-col items-center justify-center gap-2">
                   <div
-                    className={`ck-bless-halo-epic flex items-center justify-center rounded-full ${
+                    className={`ck-bless-halo-mythic flex items-center justify-center rounded-full ${
                       compact ? 'h-14 w-14' : 'h-20 w-20'
                     }`}
                   >
@@ -174,7 +174,7 @@ export function RogueliteWeaponModModal({
                     />
                   </div>
                   <div
-                    className={`ck-bless-title-epic font-black leading-tight ${
+                    className={`ck-bless-title-mythic font-black leading-tight ${
                       compact ? 'text-sm' : 'text-lg'
                     }`}
                   >
@@ -206,7 +206,7 @@ export function RogueliteWeaponModModal({
                 </div>
 
                 <div
-                  className={`ck-bless-cta-epic relative z-10 flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-b-[4px] font-black shadow-sm ${
+                  className={`ck-bless-cta-mythic relative z-10 flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-b-[4px] font-black shadow-sm ${
                     compact ? 'py-1 text-xs' : 'py-2 text-sm'
                   }`}
                 >

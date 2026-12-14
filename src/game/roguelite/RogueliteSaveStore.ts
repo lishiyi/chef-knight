@@ -565,6 +565,9 @@ export function sanitizeRogueliteRunState(raw: unknown): RogueliteRunState | nul
     totalKills: sanitizeNonNegInt(raw.totalKills, 0),
     bossesSlain: sanitizeNonNegInt(raw.bossesSlain, 0),
     score: sanitizeNonNegInt(raw.score, 0),
+    ...(raw.bossesSinceLastMythic !== undefined
+      ? { bossesSinceLastMythic: sanitizeNonNegInt(raw.bossesSinceLastMythic, 0) }
+      : {}),
     runStats: sanitizeRogueliteRunStats(raw.runStats),
   };
 }

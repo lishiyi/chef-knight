@@ -6,6 +6,7 @@
 import {
   getRogueliteAutoModuleDef,
   getRogueliteShopItemDef,
+  getRogueliteWeaponModsForRun,
   ROGUELITE_AUTO_MODULES,
   ROGUELITE_MAX_MODULE_SLOTS,
   ROGUELITE_MAX_MODULE_TIER,
@@ -14,11 +15,13 @@ import {
   ROGUELITE_SHOP_ITEMS,
   ROGUELITE_TOTAL_WAVES,
   type RogueliteAutoModuleId,
+  type RogueliteCombatStyle,
   type RogueliteEquippedModule,
   type RogueliteModuleTier,
   type RogueliteRarity,
   type RogueliteShopOffer,
 } from '@/data/roguelite';
+import type { WeaponId } from '@/data/weapons';
 import { ROGUELITE_STAT_CAPS } from './rogueliteStats';
 
 export const ROGUELITE_SHOP_SLOT_COUNT = 4;
@@ -120,41 +123,109 @@ export function computeModuleSellRefund(
   return Math.max(1, Math.floor(marketPrice * ROGUELITE_SELL_REFUND_RATIO));
 }
 
+/** First wave at which Mythic offers may appear in the Roguelite shop. */
+export const ROGUELITE_SHOP_MYTHIC_MIN_WAVE = 8;
+
+/** Soft-cap decay multipliers applied to Mythic shop odds by owned Mythic count (0, 1, 2, 3+). */
+export const ROGUELITE_MYTHIC_SHOP_SOFT_CAP: readonly [number, number, number, number] = [
+  1.0, 0.38, 0.1, 0.02,
+] as const;
+
 /**
- * Computes rarity weights [common, uncommon, rare, epic] for a given wave and luck value.
+ * Counts all Mythic assets currently owned in a Roguelite run:
+ * - Mythic shop/Boss relics (sum of stacks)
+ * - Mythic weapon modifications
+ * - Tier 5 Mythic off-hand auto modules
+ */
+export function countOwnedMythics(
+  ownedItems: Readonly<Record<string, number>>,
+  equippedModules: readonly RogueliteEquippedModule[],
+  weaponModIds: readonly string[],
+): number {
+  let total = 0;
+  for (const [itemId, count] of Object.entries(ownedItems)) {
+    if (!Number.isFinite(count) || count <= 0) continue;
+    const def = getRogueliteShopItemDef(itemId);
+    if (def?.rarity === 'mythic') {
+      total += Math.floor(count);
+    }
+  }
+  for (const mod of equippedModules) {
+    if (mod.tier >= 5) {
+      total += 1;
+    }
+  }
+  total += weaponModIds.length;
+  return total;
+}
+
+/**
+ * Returns the soft-cap decay multiplier for Mythic shop rolls given `ownedMythicCount`.
+ */
+export function getMythicShopSoftCapMult(ownedMythicCount: number): number {
+  const safeCount = Math.max(
+    0,
+    Math.floor(Number.isFinite(ownedMythicCount) ? ownedMythicCount : 0),
+  );
+  if (safeCount === 0) return ROGUELITE_MYTHIC_SHOP_SOFT_CAP[0];
+  if (safeCount === 1) return ROGUELITE_MYTHIC_SHOP_SOFT_CAP[1];
+  if (safeCount === 2) return ROGUELITE_MYTHIC_SHOP_SOFT_CAP[2];
+  return ROGUELITE_MYTHIC_SHOP_SOFT_CAP[3];
+}
+
+/**
+ * Computes rarity weights [common, uncommon, rare, epic, mythic] for a given wave, luck,
+ * and owned Mythic count (with soft-cap decay to keep expected Mythics/run <= 2).
  */
 export function getShopRarityWeights(
   waveNumber: number,
   luck: number,
-): readonly [number, number, number, number] {
+  ownedMythicCount = 0,
+  allowMythic = true,
+): readonly [number, number, number, number, number] {
   const wave = clampWave(waveNumber);
   const safeLuck = Number.isFinite(luck) ? luck : 0;
   const progress = (wave - 1) / Math.max(1, ROGUELITE_TOTAL_WAVES - 1); // 0..1
   const luckFactor = Math.max(-0.4, Math.min(1.2, safeLuck / 100));
 
+  let mythicWeight = 0;
+  if (allowMythic && wave >= ROGUELITE_SHOP_MYTHIC_MIN_WAVE) {
+    const lateProgress =
+      (wave - ROGUELITE_SHOP_MYTHIC_MIN_WAVE) /
+      Math.max(1, ROGUELITE_TOTAL_WAVES - ROGUELITE_SHOP_MYTHIC_MIN_WAVE);
+    const baseMythic = Math.max(
+      0.005,
+      Math.min(0.032, 0.005 + lateProgress * 0.016 + Math.max(0, luckFactor) * 0.008),
+    );
+    mythicWeight = baseMythic * getMythicShopSoftCapMult(ownedMythicCount);
+  }
+
   const epicWeight = Math.max(0.01, Math.min(0.32, 0.01 + progress * 0.16 + luckFactor * 0.14));
   const rareWeight = Math.max(0.04, Math.min(0.38, 0.06 + progress * 0.2 + luckFactor * 0.12));
   const uncommonWeight = Math.max(0.18, Math.min(0.45, 0.22 + progress * 0.14 + luckFactor * 0.08));
-  const commonWeight = Math.max(0.1, 1 - epicWeight - rareWeight - uncommonWeight);
+  const commonWeight = Math.max(0.1, 1 - mythicWeight - epicWeight - rareWeight - uncommonWeight);
 
-  const total = commonWeight + uncommonWeight + rareWeight + epicWeight;
+  const total = commonWeight + uncommonWeight + rareWeight + epicWeight + mythicWeight;
   return [
     commonWeight / total,
     uncommonWeight / total,
     rareWeight / total,
     epicWeight / total,
+    mythicWeight / total,
   ] as const;
 }
 
 /**
- * Rolls a shop rarity according to wave progression and luck.
+ * Rolls a shop rarity according to wave progression, luck, and owned Mythic soft-cap.
  */
 export function rollShopRarity(
   waveNumber: number,
   luck: number,
   rng: () => number = Math.random,
+  ownedMythicCount = 0,
+  allowMythic = true,
 ): RogueliteRarity {
-  const weights = getShopRarityWeights(waveNumber, luck);
+  const weights = getShopRarityWeights(waveNumber, luck, ownedMythicCount, allowMythic);
   let roll = Math.max(0, Math.min(0.999999, rng()));
   for (let i = 0; i < ROGUELITE_RARITY_ORDER.length; i += 1) {
     roll -= weights[i]!;
@@ -171,6 +242,8 @@ export interface GenerateShopOffersParams {
   readonly shopDiscountPct: number;
   readonly ownedItems: Readonly<Record<string, number>>;
   readonly equippedModules: readonly RogueliteEquippedModule[];
+  readonly weaponModIds?: readonly string[];
+  readonly ownedMythicCount?: number;
   readonly previousOffers?: readonly RogueliteShopOffer[];
   readonly rng?: () => number;
 }
@@ -186,12 +259,14 @@ function rollModuleOffer(
   waveNumber: number,
   luck: number,
   shopDiscountPct: number,
+  ownedMythicCount: number,
+  allowMythic: boolean,
   rng: () => number,
 ): RogueliteShopOffer {
-  const rarity = rollShopRarity(waveNumber, luck, rng);
-  // Early waves (1–3) cap module shop offers at Tier 2 so progression stays smooth
+  const rarity = rollShopRarity(waveNumber, luck, rng, ownedMythicCount, allowMythic);
+  // Early/mid waves cap module shop offers so progression stays smooth (T5 shop offers unlock at wave 13+)
   const maxAllowedTier: RogueliteModuleTier =
-    waveNumber <= 3 ? 2 : waveNumber <= 8 ? 3 : ROGUELITE_MAX_MODULE_TIER;
+    waveNumber <= 3 ? 2 : waveNumber <= 8 ? 3 : waveNumber <= 12 ? 4 : ROGUELITE_MAX_MODULE_TIER;
   const rawTier = ROGUELITE_RARITY_META[rarity].tier;
   const tier = Math.min(rawTier, maxAllowedTier) as RogueliteModuleTier;
   const mod = pickFromArray(ROGUELITE_AUTO_MODULES, rng) ?? ROGUELITE_AUTO_MODULES[0]!;
@@ -215,17 +290,27 @@ function rollItemOffer(
   shopDiscountPct: number,
   ownedItems: Readonly<Record<string, number>>,
   usedItemIds: ReadonlySet<string>,
+  ownedMythicCount: number,
+  allowMythic: boolean,
   rng: () => number,
 ): RogueliteShopOffer | null {
   const available = ROGUELITE_SHOP_ITEMS.filter((item) => {
     const owned = ownedItems[item.id] ?? 0;
-    return owned < item.maxStacks && !usedItemIds.has(item.id);
+    if (owned >= item.maxStacks || usedItemIds.has(item.id)) return false;
+    if (!allowMythic && item.rarity === 'mythic') return false;
+    return true;
   });
   if (available.length === 0) return null;
 
-  const targetRarity = rollShopRarity(waveNumber, luck, rng);
+  const targetRarity = rollShopRarity(waveNumber, luck, rng, ownedMythicCount, allowMythic);
   const sameRarity = available.filter((item) => item.rarity === targetRarity);
-  const pool = sameRarity.length > 0 ? sameRarity : available;
+  const nonMythicFallback = available.filter((item) => item.rarity !== 'mythic');
+  const pool =
+    sameRarity.length > 0
+      ? sameRarity
+      : targetRarity !== 'mythic' && nonMythicFallback.length > 0
+        ? nonMythicFallback
+        : available;
   const picked = pickFromArray(pool, rng) ?? pool[0]!;
 
   return {
@@ -241,16 +326,21 @@ function rollItemOffer(
 
 /**
  * Generates a 4-slot shop shelf while preserving any locked, unpurchased offers
- * from `previousOffers`. Guarantees at least 1 auto-module slot when unlocked slots allow.
+ * from `previousOffers`. Guarantees at least 1 auto-module slot when unlocked slots allow,
+ * and caps Mythic offers at most 1 per shelf generation.
  */
 export function generateShopOffers(params: GenerateShopOffersParams): RogueliteShopOffer[] {
   const rng = params.rng ?? Math.random;
+  const ownedMythicCount =
+    params.ownedMythicCount ??
+    countOwnedMythics(params.ownedItems, params.equippedModules, params.weaponModIds ?? []);
   const result: Array<RogueliteShopOffer | null> = Array.from(
     { length: ROGUELITE_SHOP_SLOT_COUNT },
     () => null,
   );
   const usedItemIds = new Set<string>();
   let hasModuleOffer = false;
+  let hasMythicOnShelf = false;
 
   // Preserve locked & unpurchased slots from previous shelf
   if (params.previousOffers) {
@@ -262,6 +352,9 @@ export function generateShopOffers(params: GenerateShopOffersParams): RogueliteS
         !prev.purchased
       ) {
         result[prev.slotIndex] = { ...prev };
+        if (prev.rarity === 'mythic') {
+          hasMythicOnShelf = true;
+        }
         if (prev.offerType === 'item') {
           usedItemIds.add(prev.refId);
         } else {
@@ -276,16 +369,21 @@ export function generateShopOffers(params: GenerateShopOffersParams): RogueliteS
 
     // Ensure at least 1 module appears in slot 0 (or first unlocked slot) if none locked
     const shouldOfferModule = !hasModuleOffer ? true : rng() < 0.35;
+    const allowMythic = !hasMythicOnShelf;
 
     if (shouldOfferModule) {
-      result[slotIndex] = rollModuleOffer(
+      const offer = rollModuleOffer(
         slotIndex,
         params.waveNumber,
         params.luck,
         params.shopDiscountPct,
+        ownedMythicCount,
+        allowMythic,
         rng,
       );
+      result[slotIndex] = offer;
       hasModuleOffer = true;
+      if (offer.rarity === 'mythic') hasMythicOnShelf = true;
     } else {
       const itemOffer = rollItemOffer(
         slotIndex,
@@ -294,25 +392,161 @@ export function generateShopOffers(params: GenerateShopOffersParams): RogueliteS
         params.shopDiscountPct,
         params.ownedItems,
         usedItemIds,
+        ownedMythicCount,
+        allowMythic,
         rng,
       );
       if (itemOffer) {
         usedItemIds.add(itemOffer.refId);
         result[slotIndex] = itemOffer;
+        if (itemOffer.rarity === 'mythic') hasMythicOnShelf = true;
       } else {
-        result[slotIndex] = rollModuleOffer(
+        const modOffer = rollModuleOffer(
           slotIndex,
           params.waveNumber,
           params.luck,
           params.shopDiscountPct,
+          ownedMythicCount,
+          allowMythic,
           rng,
         );
+        result[slotIndex] = modOffer;
         hasModuleOffer = true;
+        if (modOffer.rarity === 'mythic') hasMythicOnShelf = true;
       }
     }
   }
 
   return result as RogueliteShopOffer[];
+}
+
+export interface BossKillRewardRoll {
+  readonly rewardKind: 'item' | 'weapon_mod';
+  readonly itemId: string | null;
+  readonly weaponModId: string | null;
+  readonly rarity: RogueliteRarity;
+  readonly isMythicDrop: boolean;
+}
+
+/**
+ * Computes the probability that a Boss kill chest upgrades into a Mythic drop,
+ * incorporating progressive pity when the player still has 0 Mythics and strong
+ * soft-cap suppression once the player reaches 2+ Mythics.
+ */
+export function computeBossMythicDropChance(
+  stageIndex: number,
+  ownedMythicCount: number,
+  bossesSinceLastMythic: number,
+): number {
+  const safeOwned = Math.max(0, Math.floor(ownedMythicCount));
+  const safePity = Math.max(0, Math.floor(bossesSinceLastMythic));
+  const safeStage = Math.max(1, Math.min(8, Math.floor(stageIndex)));
+  if (safeOwned === 0) {
+    return Math.min(1, 0.18 + safePity * 0.24);
+  }
+  if (safeOwned === 1) {
+    return Math.min(0.18, 0.11 + Math.max(0, safeStage - 3) * 0.014);
+  }
+  if (safeOwned === 2) {
+    return 0.03;
+  }
+  return 0.008;
+}
+
+/**
+ * Dual-track Boss loot chest roll (never drops `common`):
+ * - Track A (Mythic): rolled with pity + soft-cap. Prioritizes unowned style-matching Mythic
+ *   Weapon Mods (75% on 1st Mythic, 50% on subsequent) and otherwise rolls unowned Mythic relics.
+ * - Track B (Standard): weighted across `uncommon` / `rare` / `epic` scaling up with `stageIndex`.
+ */
+export function rollBossKillReward(params: {
+  readonly stageIndex: number;
+  readonly weaponId: WeaponId;
+  readonly combatStyle: RogueliteCombatStyle;
+  readonly ownedItems: Readonly<Record<string, number>>;
+  readonly equippedModules: readonly RogueliteEquippedModule[];
+  readonly weaponModIds: readonly string[];
+  readonly bossesSinceLastMythic: number;
+  readonly rng?: () => number;
+}): BossKillRewardRoll {
+  const rng = params.rng ?? Math.random;
+  const ownedMythicCount = countOwnedMythics(
+    params.ownedItems,
+    params.equippedModules,
+    params.weaponModIds,
+  );
+  const mythicChance = computeBossMythicDropChance(
+    params.stageIndex,
+    ownedMythicCount,
+    params.bossesSinceLastMythic,
+  );
+
+  const unownedWeaponMods = getRogueliteWeaponModsForRun(
+    params.weaponId,
+    params.combatStyle,
+  ).filter((mod) => !params.weaponModIds.includes(mod.id));
+  const unownedMythicItems = ROGUELITE_SHOP_ITEMS.filter(
+    (item) => item.rarity === 'mythic' && (params.ownedItems[item.id] ?? 0) < item.maxStacks,
+  );
+
+  if ((unownedWeaponMods.length > 0 || unownedMythicItems.length > 0) && rng() < mythicChance) {
+    const preferWeaponModChance = ownedMythicCount === 0 ? 0.75 : 0.5;
+    const pickWeaponMod =
+      unownedWeaponMods.length > 0 &&
+      (unownedMythicItems.length === 0 || rng() < preferWeaponModChance);
+    if (pickWeaponMod) {
+      const mod = pickFromArray(unownedWeaponMods, rng) ?? unownedWeaponMods[0]!;
+      return {
+        rewardKind: 'weapon_mod',
+        itemId: null,
+        weaponModId: mod.id,
+        rarity: mod.rarity,
+        isMythicDrop: true,
+      };
+    }
+    const item = pickFromArray(unownedMythicItems, rng) ?? unownedMythicItems[0]!;
+    return {
+      rewardKind: 'item',
+      itemId: item.id,
+      weaponModId: null,
+      rarity: item.rarity,
+      isMythicDrop: true,
+    };
+  }
+
+  // Standard Boss loot track: strictly uncommon / rare / epic (never common)
+  const standardEligible = ROGUELITE_SHOP_ITEMS.filter(
+    (item) =>
+      item.rarity !== 'common' &&
+      item.rarity !== 'mythic' &&
+      (params.ownedItems[item.id] ?? 0) < item.maxStacks,
+  );
+  if (standardEligible.length === 0) {
+    return {
+      rewardKind: 'item',
+      itemId: null,
+      weaponModId: null,
+      rarity: 'rare',
+      isMythicDrop: false,
+    };
+  }
+
+  const stage = Math.max(1, Math.min(8, Math.floor(params.stageIndex)));
+  const epicProb = stage <= 2 ? 0.12 : stage <= 5 ? 0.24 : 0.4;
+  const rareProb = stage <= 2 ? 0.36 : stage <= 5 ? 0.46 : 0.44;
+  const r = rng();
+  const targetRarity: RogueliteRarity =
+    r < epicProb ? 'epic' : r < epicProb + rareProb ? 'rare' : 'uncommon';
+  const sameRarity = standardEligible.filter((item) => item.rarity === targetRarity);
+  const pool = sameRarity.length > 0 ? sameRarity : standardEligible;
+  const picked = pickFromArray(pool, rng) ?? pool[0]!;
+  return {
+    rewardKind: 'item',
+    itemId: picked.id,
+    weaponModId: null,
+    rarity: picked.rarity,
+    isMythicDrop: false,
+  };
 }
 
 /**

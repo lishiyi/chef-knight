@@ -59,18 +59,18 @@ export const ROGUELITE_RARITY_STYLES: Readonly<Record<RogueliteRarity, Roguelite
     glowClass: '',
   },
   uncommon: {
-    cardBorder: 'border-sky-500/85',
-    cardBg: 'bg-gradient-to-b from-[#f0f9ff] to-[#e0f2fe]',
-    badgeClass: 'border-sky-600 bg-sky-100 text-sky-900',
-    slotBorder: 'border-sky-400',
-    glowClass: 'shadow-[0_0_12px_rgba(56,189,248,0.22)]',
+    cardBorder: 'border-emerald-500/85',
+    cardBg: 'bg-gradient-to-b from-[#ecfdf5] to-[#d1fae5]',
+    badgeClass: 'border-emerald-600 bg-emerald-100 text-emerald-900',
+    slotBorder: 'border-emerald-400',
+    glowClass: 'shadow-[0_0_12px_rgba(16,185,129,0.22)]',
   },
   rare: {
     cardBorder: 'border-purple-500/90',
-    cardBg: 'bg-gradient-to-b from-[#faf5ff] to-[#f3e8ff]',
+    cardBg: 'bg-gradient-to-b from-[#eef2ff] via-[#f5f3ff] to-[#ede9fe]',
     badgeClass: 'border-purple-600 bg-purple-100 text-purple-900',
     slotBorder: 'border-purple-400',
-    glowClass: 'shadow-[0_0_14px_rgba(192,132,252,0.28)]',
+    glowClass: 'shadow-[0_0_14px_rgba(168,85,247,0.28)]',
   },
   epic: {
     cardBorder: 'border-[#d97706] ring-1 ring-amber-400/80',
@@ -78,6 +78,16 @@ export const ROGUELITE_RARITY_STYLES: Readonly<Record<RogueliteRarity, Roguelite
     badgeClass: 'border-amber-700 bg-gradient-to-r from-amber-300 to-yellow-200 text-amber-950',
     slotBorder: 'border-amber-400 ring-1 ring-amber-300/80 shadow-[0_0_10px_rgba(251,191,36,0.55)]',
     glowClass: 'shadow-[0_0_18px_rgba(245,158,11,0.48),inset_0_1px_0_rgba(255,255,255,0.65)]',
+  },
+  mythic: {
+    cardBorder: 'border-fuchsia-500 ring-2 ring-amber-300/90',
+    cardBg: 'bg-gradient-to-br from-[#fdf2f8] via-[#fae8ff] to-[#fef3c7]',
+    badgeClass:
+      'border-fuchsia-800 bg-gradient-to-r from-fuchsia-600 via-rose-500 to-amber-400 text-white shadow-xs',
+    slotBorder:
+      'border-fuchsia-400 ring-2 ring-amber-300/90 shadow-[0_0_14px_rgba(217,70,239,0.65)]',
+    glowClass:
+      'shadow-[0_0_24px_rgba(217,70,239,0.52),0_0_10px_rgba(251,191,36,0.45),inset_0_1px_0_rgba(255,255,255,0.85)]',
   },
 };
 
@@ -476,6 +486,23 @@ export function RogueliteShopItemIcon({
       return <LinkChainIcon className={className} />;
     case 'rl_item_turbo_bellows':
       return <LightningBoltIcon className={className} />;
+    // Mythic Relics
+    case 'rl_item_starfire_crown_wok':
+      return (
+        <CrownEliteIcon className={`${className} drop-shadow-[0_0_5px_rgba(217,70,239,0.65)]`} />
+      );
+    case 'rl_item_phoenix_broth_cauldron':
+      return (
+        <RoomSanctuaryIcon className={`${className} drop-shadow-[0_0_5px_rgba(251,191,36,0.7)]`} />
+      );
+    case 'rl_item_grand_brigade_bell':
+      return <BossHornIcon className={`${className} drop-shadow-[0_0_5px_rgba(251,191,36,0.7)]`} />;
+    case 'rl_item_chronos_spice_hourglass':
+      return (
+        <TempoHourglassIcon
+          className={`${className} drop-shadow-[0_0_5px_rgba(56,189,248,0.75)]`}
+        />
+      );
     default:
       break;
   }

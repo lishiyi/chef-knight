@@ -146,3 +146,45 @@
   color: #ffffff;
   border-color: #431407;
 }
+
+.ck-bless-card-mythic {
+  background: linear-gradient(155deg, #fff5fb 0%, #fae8ff 42%, #fde68a 100%);
+  border-color: #c026d3;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 0 0 2px rgba(251, 191, 36, 0.92),
+    0 0 32px rgba(217, 70, 239, 0.56);
+}
+.ck-bless-card-mythic:hover {
+  border-color: #e879f9;
+}
+.ck-bless-corner-mythic {
+  border-color: rgba(192, 38, 211, 0.92);
+}
+.ck-bless-badge-mythic {
+  background: linear-gradient(90deg, #a21caf 0%, #e11d48 52%, #f59e0b 100%);
+  color: #ffffff;
+  border-color: #701a75;
+}
+.ck-bless-halo-mythic {
+  background: radial-gradient(
+    circle,
+    rgba(240, 171, 252, 0.72) 0%,
+    rgba(251, 191, 36, 0.35) 48%,
+    rgba(192, 38, 211, 0) 74%
+  );
+}
+.ck-bless-glow-mythic {
+  filter: drop-shadow(0 6px 20px rgba(192, 38, 211, 0.72));
+}
+.ck-bless-title-mythic {
+  color: #701a75;
+}
+.ck-bless-stat-mythic {
+  color: #a21caf;
+}
+.ck-bless-cta-mythic {
+  background: linear-gradient(180deg, #d946ef 0%, #a21caf 55%, #86198f 100%);
+  color: #ffffff;
+  border-color: #4a044e;
+}

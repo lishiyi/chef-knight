@@ -41,6 +41,7 @@ import {
   computeRerollCost,
   generateShopOffers,
   mergeTwoModules,
+  rollBossKillReward,
   rollShopRarity,
 } from './rogueliteShopLogic';
 import {
@@ -316,6 +317,7 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
         let equippedModules: RogueliteEquippedModule[] = [];
         let carriedShopOffers: ReturnType<typeof generateShopOffers> | undefined;
         const weaponModIds: string[] = [];
+        let bossesSinceLastMythic = 0;
         let modSeq = 0;
 
         const dpsByWave: number[] = [];
@@ -473,8 +475,25 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
             needed = computeRogueliteXpForNextLevel(level);
           }
 
-          // Boss wave Weapon Mod milestones
-          if (wave.grantsWeaponMod && spatulaMods.length > weaponModIds.length) {
+          // Boss kill chest drop (v1.5-B: dual-track Mythic weapon mod / Mythic relic / non-common item)
+          if (wave.isBossWave) {
+            const bossRoll = rollBossKillReward({
+              stageIndex: wave.stageIndex,
+              weaponId: DEFAULT_WEAPON_ID,
+              combatStyle: 'melee',
+              ownedItems,
+              equippedModules,
+              weaponModIds,
+              bossesSinceLastMythic,
+              rng,
+            });
+            bossesSinceLastMythic = bossRoll.isMythicDrop ? 0 : bossesSinceLastMythic + 1;
+            if (bossRoll.rewardKind === 'weapon_mod' && bossRoll.weaponModId) {
+              weaponModIds.push(bossRoll.weaponModId);
+            } else if (bossRoll.itemId) {
+              ownedItems[bossRoll.itemId] = (ownedItems[bossRoll.itemId] ?? 0) + 1;
+            }
+          } else if (wave.grantsWeaponMod && spatulaMods.length > weaponModIds.length) {
             weaponModIds.push(spatulaMods[weaponModIds.length]!.id);
           }
 
@@ -687,14 +706,15 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
     }
   });
 
-  it('verifies all 31 shop items and all 9 auto modules can be legitimately rolled, purchased, and take effect', () => {
+  it('verifies all 35 shop items and all 9 auto modules (T1–T5) can be legitimately rolled, purchased, and take effect', () => {
     const rng = mulberry32(424242);
     const seenItemIds = new Set<string>();
     const seenModuleIds = new Set<string>();
 
-    // Sweep shop rolls across waves 1..24 with moderate luck
+    // Sweep shop rolls across waves 1..24 with moderate luck (plus late-wave high-luck rolls for rare Mythics)
     for (let wave = 1; wave <= ROGUELITE_TOTAL_WAVES; wave += 1) {
-      for (let roll = 0; roll < 18; roll += 1) {
+      const rolls = wave >= 16 ? 70 : 18;
+      for (let roll = 0; roll < rolls; roll += 1) {
         const offers = generateShopOffers({
           waveNumber: wave,
           luck: wave * 2,
@@ -713,8 +733,8 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
       }
     }
 
-    // 1) All 31 shop items are rollable and alter computed stats or activate a special effect
-    expect(ROGUELITE_SHOP_ITEMS).toHaveLength(31);
+    // 1) All 35 shop items are rollable and alter computed stats or activate a special effect
+    expect(ROGUELITE_SHOP_ITEMS).toHaveLength(35);
     const baseline = computeRogueliteStats({ archetypeId: DEFAULT_CHEF_ARCHETYPE_ID });
     for (const item of ROGUELITE_SHOP_ITEMS) {
       expect(seenItemIds.has(item.id), `Shop item ${item.id} must be rollable`).toBe(true);
@@ -737,7 +757,7 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
       ).toBe(true);
     }
 
-    // 2) All 9 auto modules are rollable, support T1->T4 merging, and scale damage monotonically
+    // 2) All 9 auto modules are rollable, support T1->T5 merging, and scale damage monotonically
     expect(ROGUELITE_AUTO_MODULES).toHaveLength(9);
     for (const mod of ROGUELITE_AUTO_MODULES) {
       expect(seenModuleIds.has(mod.id), `Auto module ${mod.id} must be rollable`).toBe(true);
@@ -745,7 +765,7 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
 
       let prevDps = 0;
       for (let tier = 1; tier <= ROGUELITE_MAX_MODULE_TIER; tier += 1) {
-        const typedTier = tier as 1 | 2 | 3 | 4;
+        const typedTier = tier as 1 | 2 | 3 | 4 | 5;
         const equipped: RogueliteEquippedModule[] = [
           { instanceId: `${mod.id}_t${tier}`, moduleId: mod.id, tier: typedTier },
         ];
@@ -759,18 +779,18 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
         prevDps = totalDps;
       }
 
-      // Verify 2x T1 -> T2 merge via mergeTwoModules
+      // Verify 2x T4 -> T5 Mythic merge via mergeTwoModules
       const merged = mergeTwoModules(
         [
-          { instanceId: 'a', moduleId: mod.id, tier: 1 },
-          { instanceId: 'b', moduleId: mod.id, tier: 1 },
+          { instanceId: 'a', moduleId: mod.id, tier: 4 },
+          { instanceId: 'b', moduleId: mod.id, tier: 4 },
         ],
         0,
         1,
       );
       expect(merged.ok).toBe(true);
       expect(merged.modules).toHaveLength(1);
-      expect(merged.modules[0]?.tier).toBe(2);
+      expect(merged.modules[0]?.tier).toBe(5);
     }
   });
 
@@ -793,20 +813,23 @@ describe('Roguelite ("Hearth Trial") 24-Wave Balance, Economy & Catalog Verifica
     expect(engine.getSnapshot().rogueliteHot.waveTimeRemainingSec).toBeCloseTo(timeBefore, 2);
     engine.setTimerFrozen(false);
 
-    // Jump to Wave 6 (2-3 Boss) and finish wave -> enters weapon_mod_pick -> shop directly
+    // Jump to Wave 6 (2-3 Boss) and finish wave -> enters shop directly (no forced weapon_mod_pick since v1.5-B)
     expect(engine.jumpDebugRogueliteWave(6)).toBe(true);
     expect(engine.getSnapshot().rogueliteCold.currentWave).toBe(6);
     expect(engine.getSnapshot().rogueliteCold.isBossWave).toBe(true);
     expect(engine.finishDebugRogueliteWave(true)).toBe(true);
-    expect(engine.getSnapshot().rogueliteCold.phase).toBe('weapon_mod_pick');
+    while (engine.getSnapshot().rogueliteCold.phase === 'level_up') {
+      const lv = engine.getSnapshot().rogueliteCold.pendingLevelUpChoices[0]!;
+      expect(engine.selectRogueliteLevelUp(lv.id)).toBe(true);
+    }
+    expect(engine.getSnapshot().rogueliteCold.phase).toBe('shop');
 
+    // Direct weapon mod debug trigger opens weapon_mod_pick from shop and returns to shop after selection
+    expect(engine.openDebugRogueliteWeaponMod()).toBe(true);
+    expect(engine.getSnapshot().rogueliteCold.phase).toBe('weapon_mod_pick');
     const firstMod = engine.getSnapshot().rogueliteCold.pendingWeaponModChoices[0]!;
     expect(engine.selectRogueliteWeaponMod(firstMod.id)).toBe(true);
     expect(engine.getSnapshot().rogueliteCold.phase).toBe('shop');
-
-    // Direct weapon mod debug trigger works from shop too
-    expect(engine.openDebugRogueliteWeaponMod()).toBe(true);
-    expect(engine.getSnapshot().rogueliteCold.phase).toBe('weapon_mod_pick');
 
     // Exit to title and verify mainline save storage is byte-for-byte untouched
     expect(engine.exitRogueliteToTitle()).toBe(true);

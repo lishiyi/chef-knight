@@ -6,12 +6,16 @@ import { I18N_MESSAGES, t } from '@/data/i18n';
 import {
   CHEF_ARCHETYPES,
   DEFAULT_CHEF_ARCHETYPE_ID,
+  getRogueliteWeaponModsForRun,
   getWeaponModsForWeapon,
   IRON_SPATULA_MODS,
+  RANGED_STYLE_MODS,
   ROGUELITE_AUTO_MODULES,
   ROGUELITE_FLOORS_PER_STAGE,
   ROGUELITE_MAX_MODULE_SLOTS,
   ROGUELITE_MAX_MODULE_TIER,
+  ROGUELITE_RARITY_META,
+  ROGUELITE_RARITY_ORDER,
   ROGUELITE_SHOP_ITEMS,
   ROGUELITE_STAGE_COUNT,
   ROGUELITE_TOTAL_WAVES,
@@ -47,7 +51,9 @@ import {
   computeModuleSellRefund,
   computeOfferPrice,
   computeRerollCost,
+  countOwnedMythics,
   generateShopOffers,
+  getShopRarityWeights,
   mergeTwoModules,
   ROGUELITE_BASE_REROLL_COST,
   ROGUELITE_LEFTOVER_BOUNTY_BOOST_MULT,
@@ -58,8 +64,10 @@ import {
   ROGUELITE_PRICE_LATE_WAVE_ACCELERATION,
   ROGUELITE_PRICE_WAVE_SCALING,
   ROGUELITE_REROLL_COST_INCREMENT,
+  ROGUELITE_SHOP_MYTHIC_MIN_WAVE,
   ROGUELITE_SHOP_SLOT_COUNT,
   resolveEquippedModuleSlots,
+  rollBossKillReward,
   sellEquippedModule,
   toggleShopSlotLock,
 } from './rogueliteShopLogic';
@@ -144,11 +152,12 @@ describe('Roguelite data catalog & 24-wave integrity', () => {
       expect(wave.grantsWeaponMod).toBe(ROGUELITE_WEAPON_MOD_WAVES.includes(wave.waveNumber));
     }
 
-    // Explicitly verify 2-3 (wave 6) and 5-3 (wave 15) grant weapon mods
+    // v1.5-B: weapon mods drop from Mythic Boss loot chests rather than fixed wave popups
     const weaponModWaves = ROGUELITE_WAVES.filter((w) => w.grantsWeaponMod).map(
       (w) => `${w.stageIndex}-${w.floorIndex}`,
     );
-    expect(weaponModWaves).toEqual(['2-3', '5-3']);
+    expect(ROGUELITE_WEAPON_MOD_WAVES).toEqual([]);
+    expect(weaponModWaves).toEqual([]);
   });
 
   it('scales enemy HP, damage, trap density, and bullet density smoothly upward across stages 1..8', () => {
@@ -164,34 +173,42 @@ describe('Roguelite data catalog & 24-wave integrity', () => {
     }
   });
 
-  it('defines 9 auto modules (6 signature + 3 goblin summons), 31 shop items across 4 categories, and 3 iron_spatula + 3 ranged mods with valid i18n keys', () => {
+  it('defines 9 auto modules (T1–T5 Mythic), 35 shop items across 4 categories, and 6 Mythic weapon mods with melee parity and valid i18n keys', () => {
     expect(ROGUELITE_AUTO_MODULES).toHaveLength(9);
     expect(ROGUELITE_AUTO_MODULES.filter((m) => m.kind === 'signature_auto')).toHaveLength(6);
     expect(ROGUELITE_AUTO_MODULES.filter((m) => m.kind === 'goblin_summon')).toHaveLength(3);
+    expect(ROGUELITE_MAX_MODULE_TIER).toBe(5);
+    expect(ROGUELITE_RARITY_ORDER).toEqual(['common', 'uncommon', 'rare', 'epic', 'mythic']);
+    expect(t('zh', ROGUELITE_RARITY_META.epic.labelKey)).toBe('史诗');
+    expect(t('en', ROGUELITE_RARITY_META.epic.labelKey)).toBe('Epic');
+    expect(t('zh', ROGUELITE_RARITY_META.mythic.labelKey)).toBe('神话');
+    expect(t('en', ROGUELITE_RARITY_META.mythic.labelKey)).toBe('Mythic');
 
     for (const mod of ROGUELITE_AUTO_MODULES) {
       expect(mod.nameKey in I18N_MESSAGES.zh).toBe(true);
       expect(mod.nameKey in I18N_MESSAGES.en).toBe(true);
       expect(mod.descKey in I18N_MESSAGES.zh).toBe(true);
       expect(mod.descKey in I18N_MESSAGES.en).toBe(true);
-      // Verify Tier 1 -> 4 progression
-      for (const tier of [1, 2, 3] as const) {
+      // Verify Tier 1 -> 5 monotonic progression
+      for (const tier of [1, 2, 3, 4] as const) {
         const cur = mod.tiers[tier];
-        const next = mod.tiers[(tier + 1) as 2 | 3 | 4];
+        const next = mod.tiers[(tier + 1) as 2 | 3 | 4 | 5];
         expect(next.damageMult).toBeGreaterThan(cur.damageMult);
         expect(next.cooldownSec).toBeLessThan(cur.cooldownSec);
         expect(next.basePrice).toBeGreaterThan(cur.basePrice);
       }
+      expect(mod.tiers[5].rarity).toBe('mythic');
+      expect(mod.tiers[5].basePrice).toBeGreaterThan(mod.tiers[4].basePrice * 2);
     }
 
-    expect(ROGUELITE_SHOP_ITEMS).toHaveLength(31);
+    expect(ROGUELITE_SHOP_ITEMS).toHaveLength(35);
     const categories = new Set(ROGUELITE_SHOP_ITEMS.map((item) => item.category));
     expect(categories).toEqual(new Set(['offense', 'survival', 'economy', 'counter']));
     const uniqueItemIds = new Set(ROGUELITE_SHOP_ITEMS.map((i) => i.id));
-    expect(uniqueItemIds.size).toBe(31);
+    expect(uniqueItemIds.size).toBe(35);
 
-    // Rarity base prices must be strictly monotonically ordered across common < uncommon < rare < epic
-    const rarityOrder = ['common', 'uncommon', 'rare', 'epic'] as const;
+    // Rarity base prices must be strictly monotonically ordered across common < uncommon < rare < epic < mythic
+    const rarityOrder = ['common', 'uncommon', 'rare', 'epic', 'mythic'] as const;
     let prevMaxPrice = 0;
     for (const rarity of rarityOrder) {
       const prices = ROGUELITE_SHOP_ITEMS.filter((i) => i.rarity === rarity).map(
@@ -214,12 +231,16 @@ describe('Roguelite data catalog & 24-wave integrity', () => {
     expect(t('zh', 'rl_biome_card_subtitle')).not.toContain('肉鸽道具');
 
     expect(IRON_SPATULA_MODS).toHaveLength(3);
+    expect(RANGED_STYLE_MODS).toHaveLength(3);
+    for (const mod of [...IRON_SPATULA_MODS, ...RANGED_STYLE_MODS]) {
+      expect(mod.rarity).toBe('mythic');
+    }
     expect(getWeaponModsForWeapon('iron_spatula')).toHaveLength(3);
     for (const weapon of WEAPONS) {
       expect(WEAPON_MODS_BY_WEAPON[weapon.id]).toBeDefined();
-      if (weapon.id !== 'iron_spatula') {
-        expect(WEAPON_MODS_BY_WEAPON[weapon.id]).toHaveLength(0);
-      }
+      // v1.5-B: all 6 weapons gain full access to all 3 melee & 3 ranged Mythic weapon mods
+      expect(getRogueliteWeaponModsForRun(weapon.id, 'melee')).toHaveLength(3);
+      expect(getRogueliteWeaponModsForRun(weapon.id, 'ranged')).toHaveLength(3);
     }
 
     expect(CHEF_ARCHETYPES.map((a) => a.id)).toContain(DEFAULT_CHEF_ARCHETYPE_ID);
@@ -372,7 +393,7 @@ describe('Roguelite stat aggregator (rogueliteStats.ts)', () => {
 
 describe('Roguelite shop, 2-into-1 merging & leftover bounty pool', () => {
   it('enforces monotonic rarity pricing tiers, positive integer prices, and 2-into-1 merge value advantage', () => {
-    const rarityOrder = ['common', 'uncommon', 'rare', 'epic'] as const;
+    const rarityOrder = ['common', 'uncommon', 'rare', 'epic', 'mythic'] as const;
     const statsByRarity = rarityOrder.map((rarity) => {
       const prices = ROGUELITE_SHOP_ITEMS.filter((item) => item.rarity === rarity).map(
         (item) => item.basePrice,
@@ -402,16 +423,16 @@ describe('Roguelite shop, 2-into-1 merging & leftover bounty pool', () => {
     }
 
     for (const mod of ROGUELITE_AUTO_MODULES) {
-      for (const tier of [1, 2, 3, 4] as const) {
+      for (const tier of [1, 2, 3, 4, 5] as const) {
         const price = mod.tiers[tier].basePrice;
         expect(Number.isInteger(price) && price > 0, `${mod.id} T${tier} basePrice=${price}`).toBe(
           true,
         );
       }
       // Direct purchase of T(n+1) is strictly more expensive than merging 2x T(n)
-      for (const tier of [1, 2, 3] as const) {
+      for (const tier of [1, 2, 3, 4] as const) {
         const curPrice = mod.tiers[tier].basePrice;
-        const nextPrice = mod.tiers[(tier + 1) as 2 | 3 | 4].basePrice;
+        const nextPrice = mod.tiers[(tier + 1) as 2 | 3 | 4 | 5].basePrice;
         expect(nextPrice, `${mod.id} T${tier + 1} > 2*T${tier}`).toBeGreaterThan(curPrice * 2);
       }
     }
@@ -510,7 +531,17 @@ describe('Roguelite shop, 2-into-1 merging & leftover bounty pool', () => {
     expect(cascaded.modules).toHaveLength(1);
     expect(cascaded.modules[0]!.tier).toBe(3);
 
-    // Cannot merge two Tier 4 (max tier) modules
+    // Supports T4 + T4 -> T5 Mythic promotion
+    const t4Pair: RogueliteEquippedModule[] = [
+      { instanceId: 'm1', moduleId: 'mod_schnitzel_hammer', tier: 4 },
+      { instanceId: 'm2', moduleId: 'mod_schnitzel_hammer', tier: 4 },
+    ];
+    const t5Merge = mergeTwoModules(t4Pair, 0, 1);
+    expect(t5Merge.ok).toBe(true);
+    expect(t5Merge.modules).toHaveLength(1);
+    expect(t5Merge.mergedModule?.tier).toBe(5);
+
+    // Cannot merge two Tier 5 (max tier) modules
     const maxPair: RogueliteEquippedModule[] = [
       { instanceId: 'x', moduleId: 'mod_schnitzel_hammer', tier: ROGUELITE_MAX_MODULE_TIER },
       { instanceId: 'y', moduleId: 'mod_schnitzel_hammer', tier: ROGUELITE_MAX_MODULE_TIER },
@@ -518,6 +549,106 @@ describe('Roguelite shop, 2-into-1 merging & leftover bounty pool', () => {
     const maxRes = mergeTwoModules(maxPair, 0, 1);
     expect(maxRes.ok).toBe(false);
     expect(maxRes.reason).toBe('max_tier');
+  });
+
+  it('v1.5-B Monte Carlo (100 full 24-wave runs): enforces Mythic expected <= 2.0 & >= 0.8, 0 common Boss drops, and <= 1 Mythic per shelf', () => {
+    let seed = 20260515;
+    const nextRng = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    // Before wave 8, Mythic shop weight must be strictly 0
+    for (let w = 1; w < ROGUELITE_SHOP_MYTHIC_MIN_WAVE; w += 1) {
+      expect(getShopRarityWeights(w, 50, 0)[4]).toBe(0);
+    }
+
+    const RUN_COUNT = 100;
+    let totalMythicsAcrossRuns = 0;
+    let totalBossDrops = 0;
+    let totalMythicWeaponModsDropped = 0;
+
+    for (let runIdx = 0; runIdx < RUN_COUNT; runIdx += 1) {
+      const ownedItems: Record<string, number> = {};
+      const equippedModules: RogueliteEquippedModule[] = [];
+      const weaponModIds: string[] = [];
+      const combatStyle = runIdx % 2 === 0 ? 'melee' : 'ranged';
+      let bossesSinceLastMythic = 0;
+
+      for (let wave = 1; wave <= ROGUELITE_TOTAL_WAVES; wave += 1) {
+        const stageIndex = Math.ceil(wave / 3);
+        const isBossWave = wave % 3 === 0;
+
+        // 1) Simulate Boss kill chest drop on every floor-3 Boss wave (8 per run)
+        if (isBossWave) {
+          totalBossDrops += 1;
+          const roll = rollBossKillReward({
+            stageIndex,
+            weaponId: 'butcher_cleaver',
+            combatStyle,
+            ownedItems,
+            equippedModules,
+            weaponModIds,
+            bossesSinceLastMythic,
+            rng: nextRng,
+          });
+          expect(roll.rarity).not.toBe('common');
+          if (roll.isMythicDrop) {
+            bossesSinceLastMythic = 0;
+            expect(roll.rarity).toBe('mythic');
+          } else {
+            bossesSinceLastMythic += 1;
+          }
+          if (roll.rewardKind === 'weapon_mod' && roll.weaponModId) {
+            weaponModIds.push(roll.weaponModId);
+            totalMythicWeaponModsDropped += 1;
+          } else if (roll.itemId) {
+            ownedItems[roll.itemId] = (ownedItems[roll.itemId] ?? 0) + 1;
+          }
+        }
+
+        // 2) Simulate shop visits (waves 1..23, 1 initial shelf + 1 reroll on late waves)
+        if (wave < ROGUELITE_TOTAL_WAVES) {
+          const shelves = wave >= 10 ? 2 : 1;
+          for (let s = 0; s < shelves; s += 1) {
+            const offers = generateShopOffers({
+              waveNumber: wave,
+              luck: wave * 1.5,
+              shopDiscountPct: 0,
+              ownedItems,
+              equippedModules,
+              weaponModIds,
+              rng: nextRng,
+            });
+            const mythicOffers = offers.filter((o) => o.rarity === 'mythic');
+            expect(mythicOffers.length).toBeLessThanOrEqual(1);
+            if (wave < ROGUELITE_SHOP_MYTHIC_MIN_WAVE) {
+              expect(mythicOffers.length).toBe(0);
+            }
+            // Simulate player buying any rolled Mythic offer (upper bound on shop Mythic acquisition)
+            for (const mo of mythicOffers) {
+              if (mo.offerType === 'item') {
+                ownedItems[mo.refId] = (ownedItems[mo.refId] ?? 0) + 1;
+              } else if (mo.offerType === 'module' && mo.tier === 5 && equippedModules.length < 6) {
+                equippedModules.push({
+                  instanceId: `mc_${runIdx}_${wave}_${s}`,
+                  moduleId: mo.refId as RogueliteEquippedModule['moduleId'],
+                  tier: 5,
+                });
+              }
+            }
+          }
+        }
+      }
+
+      totalMythicsAcrossRuns += countOwnedMythics(ownedItems, equippedModules, weaponModIds);
+    }
+
+    const avgMythicsPerRun = totalMythicsAcrossRuns / RUN_COUNT;
+    expect(totalBossDrops).toBe(RUN_COUNT * 8);
+    expect(totalMythicWeaponModsDropped).toBeGreaterThan(0);
+    expect(avgMythicsPerRun).toBeGreaterThanOrEqual(0.8);
+    expect(avgMythicsPerRun).toBeLessThanOrEqual(2.0);
   });
 
   it('allows buying a mergeable module even when all 6 module slots are full, and refunds gold on sell', () => {
@@ -602,7 +733,7 @@ describe('Roguelite shop, 2-into-1 merging & leftover bounty pool', () => {
       (_, idx) => ({
         instanceId: `mod_${idx + 10}`,
         moduleId: distinctModuleIds[idx % distinctModuleIds.length]!,
-        tier: idx === 4 ? 1 : 4,
+        tier: idx === 4 ? 1 : ROGUELITE_MAX_MODULE_TIER,
         slotIndex: idx,
       }),
     );
@@ -664,8 +795,8 @@ describe('Roguelite shop, 2-into-1 merging & leftover bounty pool', () => {
         slotIndex: 0,
         offerType: 'module',
         refId: 'mod_schnitzel_hammer',
-        rarity: 'epic',
-        tier: 4,
+        rarity: 'mythic',
+        tier: ROGUELITE_MAX_MODULE_TIER,
         price: 40,
         locked: false,
         purchased: false,

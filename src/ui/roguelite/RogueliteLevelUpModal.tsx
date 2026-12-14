@@ -91,6 +91,17 @@ const LEVEL_UP_RARITY_STYLES: Readonly<
     cta: 'ck-bless-cta-epic',
     shimmer: true,
   },
+  mythic: {
+    cardBg: 'ck-bless-card-mythic',
+    cornerColor: 'ck-bless-corner-mythic',
+    badge: 'ck-bless-badge-mythic',
+    haloBg: 'ck-bless-halo-mythic',
+    emblemGlow: 'ck-bless-glow-mythic',
+    titleColor: 'ck-bless-title-mythic',
+    statHighlight: 'ck-bless-stat-mythic',
+    cta: 'ck-bless-cta-mythic',
+    shimmer: true,
+  },
 };
 
 /**
@@ -334,7 +345,7 @@ export function RogueliteLevelUpModal({
                       compact ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-0.5 text-[11px]'
                     }`}
                   >
-                    {choice.rarity === 'epic' && (
+                    {(choice.rarity === 'epic' || choice.rarity === 'mythic') && (
                       <SynergyStarIcon
                         className={compact ? 'h-2.5 w-2.5 shrink-0' : 'h-3 w-3 shrink-0'}
                       />

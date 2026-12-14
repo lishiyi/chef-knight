@@ -550,7 +550,9 @@ export function RogueliteShopModal({
                             compact ? 'px-1.5 py-px text-[9px]' : 'px-1.5 py-0.5 text-[9.5px]'
                           } ${style.badgeClass}`}
                         >
-                          {offer.rarity === 'epic' && <SynergyStarIcon className="h-2.5 w-2.5" />}
+                          {(offer.rarity === 'epic' || offer.rarity === 'mythic') && (
+                            <SynergyStarIcon className="h-2.5 w-2.5" />
+                          )}
                           <span>{rarityLabel}</span>
                         </span>
                         <span
@@ -568,9 +570,11 @@ export function RogueliteShopModal({
                       <div className={`flex items-center ${compact ? 'mt-1 gap-1' : 'mt-2 gap-2'}`}>
                         <div
                           className={`flex shrink-0 items-center justify-center border ${
-                            offer.rarity === 'epic'
-                              ? 'border-amber-500/90 bg-amber-50/95 shadow-xs'
-                              : 'border-[#b0895c]/70 bg-white/85'
+                            offer.rarity === 'mythic'
+                              ? 'border-fuchsia-400 bg-fuchsia-50/95 shadow-xs'
+                              : offer.rarity === 'epic'
+                                ? 'border-amber-500/90 bg-amber-50/95 shadow-xs'
+                                : 'border-[#b0895c]/70 bg-white/85'
                           } ${compact ? 'h-7 w-7 rounded-lg p-0.5' : 'h-10 w-10 rounded-xl p-1'}`}
                         >
                           {itemDef ? (
@@ -860,9 +864,11 @@ export function RogueliteShopModal({
                         >
                           <div
                             className={`flex shrink-0 items-center justify-center border ${
-                              rarity === 'epic'
-                                ? 'border-amber-500/90 bg-amber-50/95 shadow-xs'
-                                : 'border-[#b0895c]/70 bg-white/85'
+                              rarity === 'mythic'
+                                ? 'border-fuchsia-400 bg-fuchsia-50/95 shadow-xs'
+                                : rarity === 'epic'
+                                  ? 'border-amber-500/90 bg-amber-50/95 shadow-xs'
+                                  : 'border-[#b0895c]/70 bg-white/85'
                             } ${compact ? 'h-6 w-6 rounded-md p-0.5' : 'h-9 w-9 rounded-lg p-1'}`}
                           >
                             <RogueliteModuleIcon
@@ -1011,9 +1017,19 @@ export function RogueliteShopModal({
                               itemId={def.id}
                               className={compact ? 'h-5.5 w-5.5' : 'h-6.5 w-6.5'}
                             />
-                            {def.rarity === 'epic' && (
-                              <span className="pointer-events-none absolute -top-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full border border-amber-700 bg-gradient-to-br from-yellow-200 to-amber-400 shadow-xs">
-                                <SynergyStarIcon className="h-2.5 w-2.5 text-amber-950" />
+                            {(def.rarity === 'epic' || def.rarity === 'mythic') && (
+                              <span
+                                className={`pointer-events-none absolute -top-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full border shadow-xs ${
+                                  def.rarity === 'mythic'
+                                    ? 'border-fuchsia-800 bg-gradient-to-br from-fuchsia-400 via-rose-400 to-amber-300'
+                                    : 'border-amber-700 bg-gradient-to-br from-yellow-200 to-amber-400'
+                                }`}
+                              >
+                                <SynergyStarIcon
+                                  className={`h-2.5 w-2.5 ${
+                                    def.rarity === 'mythic' ? 'text-white' : 'text-amber-950'
+                                  }`}
+                                />
                               </span>
                             )}
                             {stacks > 1 && (
@@ -1034,7 +1050,7 @@ export function RogueliteShopModal({
                       })}
 
                       {ownedWeaponMods.map((mod) => {
-                        const epicStyle = ROGUELITE_RARITY_STYLES.epic;
+                        const modStyle = ROGUELITE_RARITY_STYLES[mod.rarity];
                         const isSelected =
                           inspectedEntry?.kind === 'weapon_mod' && inspectedEntry.modId === mod.id;
                         const modName = t(locale, mod.nameKey);
@@ -1051,7 +1067,7 @@ export function RogueliteShopModal({
                             }}
                             className={`relative flex shrink-0 items-center justify-center border-2 transition active:scale-95 ${
                               compact ? 'h-9 w-9 rounded-lg' : 'h-11 w-11 rounded-xl'
-                            } ${epicStyle.cardBorder} ${epicStyle.cardBg} ${epicStyle.glowClass} ${
+                            } ${modStyle.cardBorder} ${modStyle.cardBg} ${modStyle.glowClass} ${
                               isSelected
                                 ? 'ring-2 ring-amber-500 ring-offset-1 ring-offset-[#f3e4c3]'
                                 : 'hover:brightness-95'
@@ -1061,8 +1077,8 @@ export function RogueliteShopModal({
                               specialEffectId={mod.specialEffectId}
                               className={compact ? 'h-5.5 w-5.5' : 'h-6.5 w-6.5'}
                             />
-                            <span className="pointer-events-none absolute -top-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full border border-amber-600 bg-amber-300 shadow-xs">
-                              <SynergyStarIcon className="h-2.5 w-2.5 text-[#7c2d12]" />
+                            <span className="pointer-events-none absolute -top-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full border border-fuchsia-800 bg-gradient-to-br from-fuchsia-400 via-rose-400 to-amber-300 shadow-xs">
+                              <SynergyStarIcon className="h-2.5 w-2.5 text-white" />
                             </span>
                           </button>
                         );
@@ -1221,7 +1237,9 @@ export function RogueliteShopModal({
                       <span
                         className={`inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 text-[10px] font-black ${style.badgeClass}`}
                       >
-                        {itemDef.rarity === 'epic' && <SynergyStarIcon className="h-2.5 w-2.5" />}
+                        {(itemDef.rarity === 'epic' || itemDef.rarity === 'mythic') && (
+                          <SynergyStarIcon className="h-2.5 w-2.5" />
+                        )}
                         <span>{rarityLabel}</span>
                       </span>
                       <span className="rounded-md bg-[#3b2314]/10 px-1.5 py-0.5 text-[10px] font-black text-[#5c361a]">
@@ -1389,7 +1407,9 @@ export function RogueliteShopModal({
                       <span
                         className={`inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 text-[10px] font-black ${style.badgeClass}`}
                       >
-                        {rarity === 'epic' && <SynergyStarIcon className="h-2.5 w-2.5" />}
+                        {(rarity === 'epic' || rarity === 'mythic') && (
+                          <SynergyStarIcon className="h-2.5 w-2.5" />
+                        )}
                         <span>{rarityLabel}</span>
                       </span>
                       <span className="rounded-md bg-[#3b2314]/10 px-1.5 py-0.5 text-[10px] font-black text-[#5c361a]">
@@ -1556,7 +1576,7 @@ export function RogueliteShopModal({
           const modDef = getWeaponModDef(inspectedEntry.modId);
           if (!modDef) return null;
           const modDeltas = formatStatDeltaEntries(modDef.statDelta, locale);
-          const epicStyle = ROGUELITE_RARITY_STYLES.epic;
+          const modStyle = ROGUELITE_RARITY_STYLES[modDef.rarity];
 
           return (
             <div className="absolute inset-0 z-20 flex items-center justify-center p-3">
@@ -1574,14 +1594,17 @@ export function RogueliteShopModal({
                 data-testid="roguelite-owned-item-detail"
                 className={`relative z-10 flex max-h-[88%] w-full max-w-sm flex-col overflow-y-auto border-2 shadow-2xl ${
                   compact ? 'gap-1.5 rounded-xl p-2.5' : 'gap-2.5 rounded-2xl p-4'
-                } ${epicStyle.cardBorder} ${epicStyle.cardBg}`}
+                } ${modStyle.cardBorder} ${modStyle.cardBg}`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span
-                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-black ${epicStyle.badgeClass}`}
+                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-black ${modStyle.badgeClass}`}
                   >
                     <SynergyStarIcon className="h-2.5 w-2.5" />
-                    <span>{t(locale, 'rl_result_mods_label')}</span>
+                    <span>
+                      {t(locale, ROGUELITE_RARITY_META[modDef.rarity].labelKey)} ·{' '}
+                      {t(locale, 'rl_result_mods_label')}
+                    </span>
                   </span>
                   <button
                     type="button"

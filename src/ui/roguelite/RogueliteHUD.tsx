@@ -50,6 +50,7 @@ import {
   ROGUELITE_RARITY_STYLES,
   RogueliteModuleIcon,
   RogueliteShopItemIcon,
+  RogueliteWeaponModIcon,
   UmamiCoinIcon,
 } from './rogueliteUiHelpers';
 
@@ -86,6 +87,7 @@ const selectTopCenterHot = (hot: HotGameSnapshot) => ({
   waveClearActive: hot.rogueliteHot.waveClearActive,
   bossVictoryActive: hot.rogueliteHot.bossVictoryActive,
   bossVictoryRewardItemId: hot.rogueliteHot.bossVictoryRewardItemId,
+  bossVictoryRewardWeaponModId: hot.rogueliteHot.bossVictoryRewardWeaponModId,
   bossVictoryRewardCollected: hot.rogueliteHot.bossVictoryRewardCollected,
   bossVictoryFallbackGold: hot.rogueliteHot.bossVictoryFallbackGold,
   bossVictoryHoldProgress: hot.rogueliteHot.bossVictoryHoldProgress,
@@ -249,6 +251,7 @@ const RogueliteTopCenterWave = memo(function RogueliteTopCenterWave({
     waveClearActive,
     bossVictoryActive,
     bossVictoryRewardItemId,
+    bossVictoryRewardWeaponModId,
     bossVictoryRewardCollected,
     bossVictoryFallbackGold,
     bossVictoryHoldProgress,
@@ -272,18 +275,26 @@ const RogueliteTopCenterWave = memo(function RogueliteTopCenterWave({
     bossVictoryActive && bossVictoryRewardCollected && bossVictoryRewardItemId
       ? getRogueliteShopItemDef(bossVictoryRewardItemId)
       : undefined;
+  const rewardWeaponModDef =
+    bossVictoryActive && bossVictoryRewardCollected && bossVictoryRewardWeaponModId
+      ? getWeaponModDef(bossVictoryRewardWeaponModId)
+      : undefined;
   const showFallbackGoldToast =
     bossVictoryActive &&
     bossVictoryRewardCollected &&
     !rewardItemDef &&
+    !rewardWeaponModDef &&
     bossVictoryFallbackGold > 0;
-  const showRewardToast = Boolean(rewardItemDef) || showFallbackGoldToast;
-  const rewardRarity = rewardItemDef?.rarity ?? 'rare';
+  const showRewardToast =
+    Boolean(rewardItemDef) || Boolean(rewardWeaponModDef) || showFallbackGoldToast;
+  const rewardRarity = rewardWeaponModDef?.rarity ?? rewardItemDef?.rarity ?? 'rare';
   const rewardRarityStyle = ROGUELITE_RARITY_STYLES[rewardRarity];
   const rewardRarityMeta = ROGUELITE_RARITY_META[rewardRarity];
-  const rewardStatEntries = rewardItemDef
-    ? formatStatDeltaEntries(rewardItemDef.statDelta, locale)
-    : [];
+  const rewardStatEntries = rewardWeaponModDef
+    ? formatStatDeltaEntries(rewardWeaponModDef.statDelta, locale)
+    : rewardItemDef
+      ? formatStatDeltaEntries(rewardItemDef.statDelta, locale)
+      : [];
   const holdElapsedSec =
     (1 - bossVictoryHoldProgress) * ROGUELITE_BOSS_VICTORY_POST_COLLECT_HOLD_SEC;
   const canDismissToast =
@@ -413,7 +424,11 @@ const RogueliteTopCenterWave = memo(function RogueliteTopCenterWave({
         <button
           type="button"
           data-testid="roguelite-boss-reward-toast"
-          data-item-id={rewardItemDef?.id ?? 'fallback_gold'}
+          data-item-id={rewardItemDef?.id ?? rewardWeaponModDef?.id ?? 'fallback_gold'}
+          data-weapon-mod-id={rewardWeaponModDef?.id ?? ''}
+          data-reward-kind={
+            rewardWeaponModDef ? 'weapon_mod' : rewardItemDef ? 'item' : 'fallback_gold'
+          }
           data-rarity={rewardRarity}
           data-can-dismiss={canDismissToast ? 'true' : 'false'}
           onClick={() => engine.dismissRogueliteBossRewardToast()}
@@ -433,7 +448,12 @@ const RogueliteTopCenterWave = memo(function RogueliteTopCenterWave({
                 isCompactLandscape ? 'h-9 w-9 p-1' : 'h-11 w-11 p-1.5'
               }`}
             >
-              {rewardItemDef ? (
+              {rewardWeaponModDef ? (
+                <RogueliteWeaponModIcon
+                  specialEffectId={rewardWeaponModDef.specialEffectId}
+                  className={isCompactLandscape ? 'h-6.5 w-6.5' : 'h-8 w-8'}
+                />
+              ) : rewardItemDef ? (
                 <RogueliteShopItemIcon
                   category={rewardItemDef.category}
                   itemId={rewardItemDef.id}
@@ -450,16 +470,28 @@ const RogueliteTopCenterWave = memo(function RogueliteTopCenterWave({
                     isCompactLandscape ? 'text-[10px]' : 'text-[11px]'
                   }`}
                 >
-                  <RoomTreasureIcon className="h-3 w-3 shrink-0" />
-                  <span className="truncate">{t(locale, 'rl_hud_boss_loot_badge')}</span>
+                  {rewardWeaponModDef ? (
+                    <SynergyStarIcon className="h-3 w-3 shrink-0 text-fuchsia-700" />
+                  ) : (
+                    <RoomTreasureIcon className="h-3 w-3 shrink-0" />
+                  )}
+                  <span className="truncate">
+                    {t(
+                      locale,
+                      rewardWeaponModDef ? 'rl_hud_boss_loot_wmod_badge' : 'rl_hud_boss_loot_badge',
+                    )}
+                  </span>
                 </span>
-                {rewardItemDef && (
+                {(rewardWeaponModDef || rewardItemDef) && (
                   <span
-                    className={`shrink-0 rounded-full border px-1.5 py-px font-black ${rewardRarityStyle.badgeClass} ${
+                    className={`inline-flex shrink-0 items-center gap-0.5 rounded-full border px-1.5 py-px font-black ${rewardRarityStyle.badgeClass} ${
                       isCompactLandscape ? 'text-[9px]' : 'text-[10px]'
                     }`}
                   >
-                    {t(locale, rewardRarityMeta.labelKey)}
+                    {(rewardRarity === 'epic' || rewardRarity === 'mythic') && (
+                      <SynergyStarIcon className="h-2.5 w-2.5 shrink-0" />
+                    )}
+                    <span>{t(locale, rewardRarityMeta.labelKey)}</span>
                   </span>
                 )}
               </div>
@@ -469,11 +501,13 @@ const RogueliteTopCenterWave = memo(function RogueliteTopCenterWave({
                   isCompactLandscape ? 'text-xs leading-tight' : 'text-sm leading-tight'
                 }`}
               >
-                {rewardItemDef
-                  ? t(locale, rewardItemDef.nameKey)
-                  : t(locale, 'rl_hud_boss_loot_fallback_gold', {
-                      gold: bossVictoryFallbackGold,
-                    })}
+                {rewardWeaponModDef
+                  ? t(locale, rewardWeaponModDef.nameKey)
+                  : rewardItemDef
+                    ? t(locale, rewardItemDef.nameKey)
+                    : t(locale, 'rl_hud_boss_loot_fallback_gold', {
+                        gold: bossVictoryFallbackGold,
+                      })}
               </div>
 
               {rewardStatEntries.length > 0 && (
@@ -498,9 +532,11 @@ const RogueliteTopCenterWave = memo(function RogueliteTopCenterWave({
                     : 'text-[11px] leading-snug'
                 }`}
               >
-                {rewardItemDef
-                  ? t(locale, rewardItemDef.descKey)
-                  : t(locale, 'rl_hud_boss_loot_fallback_desc')}
+                {rewardWeaponModDef
+                  ? t(locale, rewardWeaponModDef.descKey)
+                  : rewardItemDef
+                    ? t(locale, rewardItemDef.descKey)
+                    : t(locale, 'rl_hud_boss_loot_fallback_desc')}
               </p>
 
               {(bossVictorySpeedBonusGold > 0 || bossVictorySpeedBonusXp > 0) && (
@@ -772,18 +808,28 @@ const RogueliteBottomLoadoutBar = memo(function RogueliteBottomLoadoutBar({
                 data-tier={mod.tier}
                 title={modTitle}
                 className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 ${
-                  rarity === 'epic'
-                    ? 'bg-gradient-to-b from-[#78440a] via-[#512c08] to-[#2e1705]'
-                    : 'bg-[#24150d]'
+                  rarity === 'mythic'
+                    ? 'bg-gradient-to-b from-[#701a75] via-[#581c87] to-[#451a03]'
+                    : rarity === 'epic'
+                      ? 'bg-gradient-to-b from-[#78440a] via-[#512c08] to-[#2e1705]'
+                      : 'bg-[#24150d]'
                 } ${style.slotBorder} ${compactSlots ? 'h-9 w-9 p-1' : 'h-11 w-11 p-1.5'}`}
               >
                 <RogueliteModuleIcon
                   moduleId={mod.moduleId}
                   className={compactSlots ? 'h-6 w-6' : 'h-7 w-7'}
                 />
-                {rarity === 'epic' && (
-                  <span className="pointer-events-none absolute top-0.5 left-0.5 flex h-3 w-3 items-center justify-center rounded-full border border-amber-700/80 bg-gradient-to-br from-yellow-200 to-amber-400 shadow-xs">
-                    <SynergyStarIcon className="h-2 w-2 text-amber-950" />
+                {(rarity === 'epic' || rarity === 'mythic') && (
+                  <span
+                    className={`pointer-events-none absolute top-0.5 left-0.5 flex h-3 w-3 items-center justify-center rounded-full border shadow-xs ${
+                      rarity === 'mythic'
+                        ? 'border-fuchsia-200/90 bg-gradient-to-br from-fuchsia-400 via-rose-400 to-amber-300'
+                        : 'border-amber-700/80 bg-gradient-to-br from-yellow-200 to-amber-400'
+                    }`}
+                  >
+                    <SynergyStarIcon
+                      className={`h-2 w-2 ${rarity === 'mythic' ? 'text-white' : 'text-amber-950'}`}
+                    />
                   </span>
                 )}
                 {/* Cooldown Sweep Mask */}
