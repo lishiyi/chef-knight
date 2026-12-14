@@ -13,6 +13,7 @@ import type { CombatStepCallbacks } from './CombatSystem';
 import type { PlayerSpatialState } from './MovementSystem';
 
 const BOSS_CHARGE_DURATION_SEC = 0.48;
+export const ROGUELITE_CHARGE_SLAM_VOLLEY_TELEGRAPH_SEC = 0.48;
 
 export const ROGUELITE_INK_FAN_BASE_COUNT = 4;
 export const ROGUELITE_INK_FAN_SPREAD_RAD = 0.96;
@@ -268,25 +269,6 @@ export const BOSS_PATTERN_HANDLERS: Readonly<Record<BossSkillPattern, BossPatter
         durationSec: 0.32,
       });
       ctx.callbacks.onCameraShake(4.2, 0.14);
-      if (ctx.rogueliteChargeSlamVolley || ctx.rogueliteBossTuning) {
-        const toPlayerAngle = Math.atan2(ctx.toPlayerY, ctx.toPlayerX);
-        if (ctx.boss.bossEnraged) {
-          ctx.fireRing(ctx.boss, 6, 195, ctx.skillDmg, ctx.projColor, toPlayerAngle);
-        } else {
-          ctx.fireFan(ctx.boss, toPlayerAngle, 5, 1.35, 185, ctx.skillDmg, ctx.projColor);
-        }
-        ctx.callbacks.onPlaySfx('kill_pop', ctx.boss.x);
-        ctx.callbacks.onParticles?.({
-          x: ctx.boss.x,
-          y: ctx.boss.y,
-          color: '#ef4444',
-          count: 10,
-          speed: 175,
-          size: 4.5,
-          lifeSec: 0.34,
-          shape: 'spark',
-        });
-      }
     },
   },
 
@@ -330,8 +312,10 @@ export const BOSS_PATTERN_HANDLERS: Readonly<Record<BossSkillPattern, BossPatter
       return false;
     },
     onExecuteEnd(ctx) {
-      const a = Math.atan2(ctx.toPlayerY, ctx.toPlayerX);
-      ctx.fireRing(ctx.boss, 6, 185, ctx.skillDmg, ctx.projColor, a);
+      if (!ctx.rogueliteBossTuning) {
+        const a = Math.atan2(ctx.toPlayerY, ctx.toPlayerX);
+        ctx.fireRing(ctx.boss, 6, 185, ctx.skillDmg, ctx.projColor, a);
+      }
       ctx.callbacks.onShockwave?.({
         x: ctx.boss.x,
         y: ctx.boss.y,
@@ -633,6 +617,37 @@ function populateBossTelegraph(
   }
 }
 
+function populatePostSlamVolleyTelegraph(
+  enemy: EnemyEntity,
+  kind: 'fan' | 'ring',
+  baseCount: number,
+  toPlayerAngle: number,
+  difficultyConfig: DungeonDifficultyConfig,
+  isEnraged: boolean,
+  spreadRad = 0,
+): void {
+  if (!enemy.telegraphAngles) {
+    enemy.telegraphAngles = [];
+  }
+  const angles = enemy.telegraphAngles;
+  angles.length = 0;
+  enemy.telegraphKind = kind;
+  enemy.telegraphRangePx = undefined;
+  enemy.telegraphDurationSec = ROGUELITE_CHARGE_SLAM_VOLLEY_TELEGRAPH_SEC;
+  const count = scaleBossProjectileCount(baseCount, difficultyConfig, isEnraged);
+  if (kind === 'fan') {
+    const half = count > 1 ? spreadRad * 0.5 : 0;
+    for (let k = 0; k < count; k += 1) {
+      const t = count > 1 ? k / (count - 1) : 0.5;
+      angles.push(toPlayerAngle - half + t * spreadRad);
+    }
+  } else {
+    for (let k = 0; k < count; k += 1) {
+      angles.push(toPlayerAngle + (k * Math.PI * 2) / count);
+    }
+  }
+}
+
 /**
  * Steps Layer-4 Biome Mini-Boss 3-phase skill AI (idle -> telegraph -> executing)
  * using the exhaustive BOSS_PATTERN_HANDLERS registry.
@@ -748,6 +763,7 @@ export function stepBossAI(options: {
 
   if (phase === 'idle') {
     enemy.chargePhase = 'idle';
+    enemy.bossPendingSlamVolley = false;
     if (enemy.telegraphKind !== undefined) {
       clearEnemyTelegraph(enemy);
     }
@@ -797,60 +813,116 @@ export function stepBossAI(options: {
       const lockedAngles = enemy.telegraphAngles;
       const hasLockedAngles = Boolean(lockedAngles && lockedAngles.length > 0);
 
-      enemy.bossSkillPhase = 'executing';
-      enemy.chargePhase = isChargeSkill ? 'dashing' : 'idle';
-      enemy.bossSkillCount = skillIdx + 1;
-      const aimAngle = Math.atan2(enemy.chargeDirY, enemy.chargeDirX);
+      if (enemy.bossPendingSlamVolley) {
+        const volleySpeed =
+          pattern === 'frost_charge'
+            ? 185 * speedMult
+            : (lockedKind === 'ring' ? 195 : 185) * speedMult;
+        if (lockedKind === 'ring' && hasLockedAngles) {
+          fireRing(
+            enemy,
+            lockedAngles!.length,
+            volleySpeed,
+            skillDmg,
+            projColor,
+            lockedAngles![0]!,
+          );
+        } else if (lockedKind === 'fan' && hasLockedAngles) {
+          const count = lockedAngles!.length;
+          const first = lockedAngles![0]!;
+          const last = lockedAngles![count - 1]!;
+          const center = count > 1 ? (first + last) * 0.5 : first;
+          const spread = count > 1 ? last - first : 0;
+          fireFan(enemy, center, count, spread, volleySpeed, skillDmg, projColor);
+        } else {
+          const fallbackAngle = Math.atan2(toPlayerY, toPlayerX);
+          fireRing(
+            enemy,
+            scaleBossProjectileCount(6, difficultyConfig, isEnraged),
+            volleySpeed,
+            skillDmg,
+            projColor,
+            fallbackAngle,
+          );
+        }
+        callbacks.onPlaySfx('kill_pop', enemy.x);
+        callbacks.onParticles?.({
+          x: enemy.x,
+          y: enemy.y,
+          color: pattern === 'frost_charge' ? projColor : '#ef4444',
+          count: 10,
+          speed: 175,
+          size: 4.5,
+          lifeSec: 0.34,
+          shape: 'spark',
+        });
+        enemy.bossPendingSlamVolley = false;
+        clearEnemyTelegraph(enemy);
+        enemy.bossBeamArmCount = undefined;
+        enemy.bossBeamLengthPx = undefined;
+        enemy.bossSkillPhase = 'idle';
+        enemy.chargePhase = 'idle';
+        enemy.bossSkillTimerSec = scaleBossCooldown(
+          bossDef?.cooldownSec ?? 2.5,
+          difficultyConfig,
+          isEnraged,
+        );
+      } else {
+        enemy.bossSkillPhase = 'executing';
+        enemy.chargePhase = isChargeSkill ? 'dashing' : 'idle';
+        enemy.bossSkillCount = skillIdx + 1;
+        const aimAngle = Math.atan2(enemy.chargeDirY, enemy.chargeDirX);
 
-      const startFireRing: BossPatternContext['fireRing'] =
-        lockedKind === 'ring' && hasLockedAngles
-          ? (boss, _count, speed, damage, color, _startAngleRad) => {
-              fireRing(
-                boss,
-                lockedAngles!.length,
-                speed * speedMult,
-                damage,
-                color,
-                lockedAngles![0]!,
-              );
-            }
-          : effectiveFireRing;
+        const startFireRing: BossPatternContext['fireRing'] =
+          lockedKind === 'ring' && hasLockedAngles
+            ? (boss, _count, speed, damage, color, _startAngleRad) => {
+                fireRing(
+                  boss,
+                  lockedAngles!.length,
+                  speed * speedMult,
+                  damage,
+                  color,
+                  lockedAngles![0]!,
+                );
+              }
+            : effectiveFireRing;
 
-      const startFireFan: BossPatternContext['fireFan'] =
-        lockedKind === 'fan' && hasLockedAngles
-          ? (boss, _centerAngleRad, _count, _spreadRad, speed, damage, color) => {
-              const count = lockedAngles!.length;
-              const first = lockedAngles![0]!;
-              const last = lockedAngles![count - 1]!;
-              const center = count > 1 ? (first + last) * 0.5 : first;
-              const spread = count > 1 ? last - first : 0;
-              fireFan(boss, center, count, spread, speed * speedMult, damage, color);
-            }
-          : effectiveFireFan;
+        const startFireFan: BossPatternContext['fireFan'] =
+          lockedKind === 'fan' && hasLockedAngles
+            ? (boss, _centerAngleRad, _count, _spreadRad, speed, damage, color) => {
+                const count = lockedAngles!.length;
+                const first = lockedAngles![0]!;
+                const last = lockedAngles![count - 1]!;
+                const center = count > 1 ? (first + last) * 0.5 : first;
+                const spread = count > 1 ? last - first : 0;
+                fireFan(boss, center, count, spread, speed * speedMult, damage, color);
+              }
+            : effectiveFireFan;
 
-      if (
-        handler.onExecuteStart({
-          boss: enemy,
-          player,
-          toPlayerX,
-          toPlayerY,
-          distToPlayer,
-          skillIdx,
-          skillDmg,
-          projColor,
-          aimAngle,
-          callbacks,
-          damagePlayer,
-          rogueliteChargeSlamVolley: useChargeSlamVolley,
-          rogueliteBossTuning,
-          fireRing: startFireRing,
-          fireFan: startFireFan,
-        })
-      ) {
-        playerDefeated = true;
+        if (
+          handler.onExecuteStart({
+            boss: enemy,
+            player,
+            toPlayerX,
+            toPlayerY,
+            distToPlayer,
+            skillIdx,
+            skillDmg,
+            projColor,
+            aimAngle,
+            callbacks,
+            damagePlayer,
+            rogueliteChargeSlamVolley: useChargeSlamVolley,
+            rogueliteBossTuning,
+            fireRing: startFireRing,
+            fireFan: startFireFan,
+          })
+        ) {
+          playerDefeated = true;
+        }
+
+        clearEnemyTelegraph(enemy);
       }
-
-      clearEnemyTelegraph(enemy);
     }
   } else {
     // Executing phase uses the skill index that actually triggered execution (before bossSkillCount incremented).
@@ -895,16 +967,61 @@ export function stepBossAI(options: {
         fireRing: effectiveFireRing,
         fireFan: effectiveFireFan,
       });
-      clearEnemyTelegraph(enemy);
-      enemy.bossBeamArmCount = undefined;
-      enemy.bossBeamLengthPx = undefined;
-      enemy.bossSkillPhase = 'idle';
-      enemy.chargePhase = 'idle';
-      enemy.bossSkillTimerSec = scaleBossCooldown(
-        bossDef?.cooldownSec ?? 2.5,
-        difficultyConfig,
-        isEnraged,
-      );
+
+      const enterChargeSlamVolleyTelegraph = pattern === 'charge_slam' && useChargeSlamVolley;
+      const enterFrostChargeVolleyTelegraph = pattern === 'frost_charge' && rogueliteBossTuning;
+
+      if (enterChargeSlamVolleyTelegraph || enterFrostChargeVolleyTelegraph) {
+        const toPlayerAngle = Math.atan2(toPlayerY, toPlayerX);
+        enemy.bossPendingSlamVolley = true;
+        enemy.bossSkillPhase = 'telegraph';
+        enemy.chargePhase = 'telegraph';
+        enemy.bossSkillTimerSec = ROGUELITE_CHARGE_SLAM_VOLLEY_TELEGRAPH_SEC;
+        if (enterChargeSlamVolleyTelegraph) {
+          if (enemy.bossEnraged) {
+            populatePostSlamVolleyTelegraph(
+              enemy,
+              'ring',
+              6,
+              toPlayerAngle,
+              difficultyConfig,
+              true,
+            );
+          } else {
+            populatePostSlamVolleyTelegraph(
+              enemy,
+              'fan',
+              5,
+              toPlayerAngle,
+              difficultyConfig,
+              false,
+              1.35,
+            );
+          }
+        } else {
+          populatePostSlamVolleyTelegraph(
+            enemy,
+            'ring',
+            6,
+            toPlayerAngle,
+            difficultyConfig,
+            isEnraged,
+          );
+        }
+        callbacks.onPlaySfx('timer_tick', enemy.x, { pitchScale: 1.15 });
+      } else {
+        enemy.bossPendingSlamVolley = false;
+        clearEnemyTelegraph(enemy);
+        enemy.bossBeamArmCount = undefined;
+        enemy.bossBeamLengthPx = undefined;
+        enemy.bossSkillPhase = 'idle';
+        enemy.chargePhase = 'idle';
+        enemy.bossSkillTimerSec = scaleBossCooldown(
+          bossDef?.cooldownSec ?? 2.5,
+          difficultyConfig,
+          isEnraged,
+        );
+      }
     }
   }
 

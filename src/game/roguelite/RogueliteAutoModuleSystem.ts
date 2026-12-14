@@ -1273,9 +1273,9 @@ export class RogueliteAutoModuleSystem {
               x: summon.x,
               y: summon.y - 12,
               color: '#c4b5fd',
-              count: 5,
+              count: 3,
               speed: 90,
-              size: 3.2,
+              size: 2.4,
               lifeSec: 0.22,
               shape: 'spark',
             });
@@ -1533,18 +1533,18 @@ export class RogueliteAutoModuleSystem {
           callbacks.onShockwave?.({
             x: sx,
             y: sy,
-            radius: hammer.radius,
+            radius: Math.round(hammer.radius * 0.82),
             color: isBomblet ? '#67e8f9' : '#a78bfa',
-            durationSec: isBomblet ? 0.24 : 0.34,
+            durationSec: isBomblet ? 0.16 : 0.22,
           });
           callbacks.onParticles?.({
             x: sx,
             y: sy,
             color: isBomblet ? '#bae6fd' : '#c4b5fd',
-            count: isBomblet ? 8 : 14,
-            speed: isBomblet ? 140 : 185,
-            size: isBomblet ? 3.5 : 4.6,
-            lifeSec: isBomblet ? 0.28 : 0.38,
+            count: isBomblet ? 4 : 6,
+            speed: isBomblet ? 95 : 120,
+            size: isBomblet ? 2.2 : 3.0,
+            lifeSec: isBomblet ? 0.18 : 0.24,
             shape: 'spark',
           });
           const hitIds: string[] = [];
@@ -1570,8 +1570,7 @@ export class RogueliteAutoModuleSystem {
             });
           }
           if (!isBomblet) {
-            callbacks.onPlaySfx('hammer', sx, { volumeScale: 0.48, pitchScale: 1.32 });
-            callbacks.onCameraShake(2.8, 0.12);
+            callbacks.onPlaySfx('hammer', sx, { volumeScale: 0.32, pitchScale: 1.32 });
           }
 
           // Tier 4 Epic Pepper Mortar Goblin: scatter 3 secondary micro pepper bomblets (35% AoE dmg each)

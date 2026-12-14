@@ -3,6 +3,7 @@ import { BIOME_BOSSES_BY_ID, getDifficultyConfig } from '@/data';
 import { buildActiveBossSnapshot } from '@/game/core/SnapshotBuilder';
 import {
   computeBossDashSpeed,
+  ROGUELITE_CHARGE_SLAM_VOLLEY_TELEGRAPH_SEC,
   ROGUELITE_INK_FAN_BASE_COUNT,
   ROGUELITE_INK_FAN_SPEED,
   ROGUELITE_INK_FAN_SPREAD_RAD,
@@ -283,14 +284,15 @@ describe('Boss 50% HP Enraged Phase 2 (Session 2A)', () => {
     expect(after!.enraged).toBe(true);
   });
 
-  it('v1.2-I: boss_pineapple_titan charge_slam emits 0 projectiles in mainline and fan/ring in roguelite Phase 1/2', () => {
+  it('v1.2-I / v1.3-C: boss_pineapple_titan charge_slam emits 0 projectiles in mainline and telegraphs WYSIWYG fan/ring in roguelite Phase 1/2', () => {
     const spicy = getDifficultyConfig('spicy');
     const player = createSamplePlayer({ x: 560, y: 300 });
+    const movedPlayer = createSamplePlayer({ x: 560, y: 480 });
     const onParticles = vi.fn();
     const callbacks = { ...createNoopCombatCallbacks(), onParticles };
     const onPlaySfx = vi.spyOn(callbacks, 'onPlaySfx');
 
-    // 1) Mainline default (rogueliteChargeSlamVolley omitted / false): 0 fan, 0 ring in both Phase 1 & Phase 2
+    // 1) Mainline default (rogueliteChargeSlamVolley omitted / false): 0 fan, 0 ring, returns straight to idle
     const mainlineBoss = createSampleBoss('boss_pineapple_titan');
     const mainlineFans: number[] = [];
     const mainlineRings: number[] = [];
@@ -316,22 +318,25 @@ describe('Boss 50% HP Enraged Phase 2 (Session 2A)', () => {
         fireRing: (_b, count) => mainlineRings.push(count),
         fireFan: (_b, _c, count) => mainlineFans.push(count),
       });
+      expect(mainlineBoss.bossSkillPhase).toBe('idle');
+      expect(mainlineBoss.bossPendingSlamVolley).toBe(false);
     }
     expect(mainlineFans).toHaveLength(0);
     expect(mainlineRings).toHaveLength(0);
 
-    // 2) Roguelite enabled: Phase 1 emits fan (base 5, spread 1.35, speed 185), Phase 2 emits ring (base 6, speed 195)
+    // 2) Roguelite enabled: landing enters 2nd telegraph (0 bullets on landing), then fires locked fan/ring
     const rlBoss = createSampleBoss('boss_pineapple_titan');
-    const rlFans: Array<{ count: number; spread: number; speed: number }> = [];
-    const rlRings: Array<{ count: number; speed: number }> = [];
+    const rlFans: Array<{ center: number; count: number; spread: number; speed: number }> = [];
+    const rlRings: Array<{ start: number; count: number; speed: number }> = [];
 
-    // Phase 1
+    // Phase 1 landing -> enters fan telegraph without firing yet
     rlBoss.bossEnraged = false;
     rlBoss.hp = rlBoss.maxHp;
     rlBoss.bossSkillPhase = 'executing';
     rlBoss.bossSkillTimerSec = 0.04;
     rlBoss.chargeDirX = 1;
     rlBoss.chargeDirY = 0;
+    const expectedP1Angle = Math.atan2(player.y - rlBoss.y, player.x - rlBoss.x);
     stepBossAI({
       enemy: rlBoss,
       dtSec: 0.1,
@@ -343,22 +348,56 @@ describe('Boss 50% HP Enraged Phase 2 (Session 2A)', () => {
       callbacks,
       damagePlayer: () => false,
       rogueliteChargeSlamVolley: true,
-      fireRing: (_b, count, speed) => rlRings.push({ count, speed }),
-      fireFan: (_b, _c, count, spread, speed) => rlFans.push({ count, spread, speed }),
+      fireRing: (_b, count, speed, _d, _c, start) => rlRings.push({ start, count, speed }),
+      fireFan: (_b, center, count, spread, speed) => rlFans.push({ center, count, spread, speed }),
     });
 
+    expect(rlBoss.bossPendingSlamVolley).toBe(true);
+    expect(rlBoss.bossSkillPhase).toBe('telegraph');
+    expect(rlBoss.chargePhase).toBe('telegraph');
+    expect(rlBoss.telegraphKind).toBe('fan');
+    expect(rlBoss.telegraphDurationSec).toBeCloseTo(ROGUELITE_CHARGE_SLAM_VOLLEY_TELEGRAPH_SEC, 6);
+    expect(rlBoss.telegraphAngles).toHaveLength(scaleBossProjectileCount(5, spicy, false));
+    expect(rlFans).toHaveLength(0);
+    expect(rlRings).toHaveLength(0);
+    expect(onPlaySfx).toHaveBeenCalledWith('timer_tick', rlBoss.x, { pitchScale: 1.15 });
+
+    // Player sidesteps during telegraph -> Boss stays still and fires strictly along pre-locked fan angles
+    const p1FireRes = stepBossAI({
+      enemy: rlBoss,
+      dtSec: ROGUELITE_CHARGE_SLAM_VOLLEY_TELEGRAPH_SEC + 0.02,
+      player: movedPlayer,
+      toPlayerX: movedPlayer.x - rlBoss.x,
+      toPlayerY: movedPlayer.y - rlBoss.y,
+      distToPlayer: Math.hypot(movedPlayer.x - rlBoss.x, movedPlayer.y - rlBoss.y),
+      difficultyConfig: spicy,
+      callbacks,
+      damagePlayer: () => false,
+      rogueliteChargeSlamVolley: true,
+      fireRing: (_b, count, speed, _d, _c, start) => rlRings.push({ start, count, speed }),
+      fireFan: (_b, center, count, spread, speed) => rlFans.push({ center, count, spread, speed }),
+    });
+
+    expect(p1FireRes.desiredVx).toBe(0);
+    expect(p1FireRes.desiredVy).toBe(0);
     expect(rlFans).toHaveLength(1);
     expect(rlFans[0]!.count).toBe(scaleBossProjectileCount(5, spicy, false));
+    expect(rlFans[0]!.center).toBeCloseTo(expectedP1Angle, 5);
     expect(rlFans[0]!.spread).toBeCloseTo(1.35, 6);
     expect(rlFans[0]!.speed).toBeCloseTo(185 * spicy.bossPhase1ProjectileSpeedMult, 6);
     expect(rlRings).toHaveLength(0);
+    expect(rlBoss.bossPendingSlamVolley).toBe(false);
+    expect(rlBoss.bossSkillPhase).toBe('idle');
+    expect(rlBoss.chargePhase).toBe('idle');
+    expect(rlBoss.telegraphKind).toBeUndefined();
 
-    // Phase 2 enraged
+    // Phase 2 enraged landing -> enters ring telegraph without firing yet
     rlBoss.hp = Math.floor(rlBoss.maxHp * spicy.bossPhase2HpThreshold);
     rlBoss.bossSkillPhase = 'executing';
     rlBoss.bossSkillTimerSec = 0.04;
     rlBoss.chargeDirX = 1;
     rlBoss.chargeDirY = 0;
+    const expectedP2Angle = Math.atan2(player.y - rlBoss.y, player.x - rlBoss.x);
     stepBossAI({
       enemy: rlBoss,
       dtSec: 0.1,
@@ -370,18 +409,120 @@ describe('Boss 50% HP Enraged Phase 2 (Session 2A)', () => {
       callbacks,
       damagePlayer: () => false,
       rogueliteChargeSlamVolley: true,
-      fireRing: (_b, count, speed) => rlRings.push({ count, speed }),
-      fireFan: (_b, _c, count, spread, speed) => rlFans.push({ count, spread, speed }),
+      fireRing: (_b, count, speed, _d, _c, start) => rlRings.push({ start, count, speed }),
+      fireFan: (_b, center, count, spread, speed) => rlFans.push({ center, count, spread, speed }),
     });
 
     expect(rlBoss.bossEnraged).toBe(true);
+    expect(rlBoss.bossPendingSlamVolley).toBe(true);
+    expect(rlBoss.bossSkillPhase).toBe('telegraph');
+    expect(rlBoss.telegraphKind).toBe('ring');
+    expect(rlBoss.telegraphAngles).toHaveLength(scaleBossProjectileCount(6, spicy, true));
+    expect(rlRings).toHaveLength(0);
+
+    // Player sidesteps -> fires pre-locked ring angles and returns straight to idle
+    stepBossAI({
+      enemy: rlBoss,
+      dtSec: ROGUELITE_CHARGE_SLAM_VOLLEY_TELEGRAPH_SEC + 0.02,
+      player: movedPlayer,
+      toPlayerX: movedPlayer.x - rlBoss.x,
+      toPlayerY: movedPlayer.y - rlBoss.y,
+      distToPlayer: Math.hypot(movedPlayer.x - rlBoss.x, movedPlayer.y - rlBoss.y),
+      difficultyConfig: spicy,
+      callbacks,
+      damagePlayer: () => false,
+      rogueliteChargeSlamVolley: true,
+      fireRing: (_b, count, speed, _d, _c, start) => rlRings.push({ start, count, speed }),
+      fireFan: (_b, center, count, spread, speed) => rlFans.push({ center, count, spread, speed }),
+    });
+
     expect(rlRings).toHaveLength(1);
     expect(rlRings[0]!.count).toBe(scaleBossProjectileCount(6, spicy, true));
+    expect(rlRings[0]!.start).toBeCloseTo(expectedP2Angle, 5);
     expect(rlRings[0]!.speed).toBeCloseTo(195 * spicy.bossPhase2ProjectileSpeedMult, 6);
+    expect(rlBoss.bossPendingSlamVolley).toBe(false);
+    expect(rlBoss.bossSkillPhase).toBe('idle');
+    expect(rlBoss.chargePhase).toBe('idle');
     expect(onPlaySfx).toHaveBeenCalledWith('kill_pop', rlBoss.x);
     expect(onParticles).toHaveBeenCalledWith(
       expect.objectContaining({ count: 10, color: '#ef4444' }),
     );
+  });
+
+  it('v1.3-C: 6-3 boss_frost_yeti_king frost_charge adds post-slam ring telegraph in roguelite while keeping mainline untouched', () => {
+    const spicy = getDifficultyConfig('spicy');
+    const player = createSamplePlayer({ x: 560, y: 300 });
+    const movedPlayer = createSamplePlayer({ x: 560, y: 480 });
+    const callbacks = createNoopCombatCallbacks();
+
+    // Mainline (rogueliteBossTuning omitted): emits ice ring immediately on landing and returns to idle
+    const mainYeti = createSampleBoss('boss_frost_yeti_king');
+    mainYeti.bossSkillPhase = 'executing';
+    mainYeti.bossSkillTimerSec = 0.04;
+    const mainRings: number[] = [];
+    stepBossAI({
+      enemy: mainYeti,
+      dtSec: 0.1,
+      player,
+      toPlayerX: player.x - mainYeti.x,
+      toPlayerY: player.y - mainYeti.y,
+      distToPlayer: Math.hypot(player.x - mainYeti.x, player.y - mainYeti.y),
+      difficultyConfig: spicy,
+      callbacks,
+      damagePlayer: () => false,
+      fireRing: (_b, count) => mainRings.push(count),
+      fireFan: () => {},
+    });
+    expect(mainRings).toHaveLength(1);
+    expect(mainYeti.bossSkillPhase).toBe('idle');
+    expect(mainYeti.bossPendingSlamVolley).toBe(false);
+
+    // Roguelite (rogueliteBossTuning: true): enters post-slam ring telegraph first, then fires locked ring
+    const rlYeti = createSampleBoss('boss_frost_yeti_king');
+    rlYeti.bossSkillPhase = 'executing';
+    rlYeti.bossSkillTimerSec = 0.04;
+    const expectedAngle = Math.atan2(player.y - rlYeti.y, player.x - rlYeti.x);
+    const rlRings: Array<{ start: number; count: number; speed: number }> = [];
+    stepBossAI({
+      enemy: rlYeti,
+      dtSec: 0.1,
+      player,
+      toPlayerX: player.x - rlYeti.x,
+      toPlayerY: player.y - rlYeti.y,
+      distToPlayer: Math.hypot(player.x - rlYeti.x, player.y - rlYeti.y),
+      difficultyConfig: spicy,
+      callbacks,
+      damagePlayer: () => false,
+      rogueliteBossTuning: true,
+      fireRing: (_b, count, speed, _d, _c, start) => rlRings.push({ start, count, speed }),
+      fireFan: () => {},
+    });
+    expect(rlRings).toHaveLength(0);
+    expect(rlYeti.bossPendingSlamVolley).toBe(true);
+    expect(rlYeti.bossSkillPhase).toBe('telegraph');
+    expect(rlYeti.telegraphKind).toBe('ring');
+    expect(rlYeti.telegraphAngles).toHaveLength(scaleBossProjectileCount(6, spicy, false));
+
+    stepBossAI({
+      enemy: rlYeti,
+      dtSec: ROGUELITE_CHARGE_SLAM_VOLLEY_TELEGRAPH_SEC + 0.02,
+      player: movedPlayer,
+      toPlayerX: movedPlayer.x - rlYeti.x,
+      toPlayerY: movedPlayer.y - rlYeti.y,
+      distToPlayer: Math.hypot(movedPlayer.x - rlYeti.x, movedPlayer.y - rlYeti.y),
+      difficultyConfig: spicy,
+      callbacks,
+      damagePlayer: () => false,
+      rogueliteBossTuning: true,
+      fireRing: (_b, count, speed, _d, _c, start) => rlRings.push({ start, count, speed }),
+      fireFan: () => {},
+    });
+    expect(rlRings).toHaveLength(1);
+    expect(rlRings[0]!.start).toBeCloseTo(expectedAngle, 5);
+    expect(rlRings[0]!.count).toBe(scaleBossProjectileCount(6, spicy, false));
+    expect(rlRings[0]!.speed).toBeCloseTo(185 * spicy.bossPhase1ProjectileSpeedMult, 6);
+    expect(rlYeti.bossPendingSlamVolley).toBe(false);
+    expect(rlYeti.bossSkillPhase).toBe('idle');
   });
 
   it('v1.2-J: 4-3 boss_pepperoni_duke hybrid_volley aligns telegraph & execution parity across 2 full cycles', () => {

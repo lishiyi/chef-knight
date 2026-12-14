@@ -483,7 +483,6 @@ function buildWaveDifficultyConfig(
 ): DungeonDifficultyConfig {
   const base = DUNGEON_DIFFICULTY_CONFIG.spicy;
   const trapFreqFactor = Math.max(0.55, Math.min(1.25, 1 / Math.max(0.5, wave.trapDensityMult)));
-  const enableTrapBursts = wave.waveNumber >= 4;
   return {
     ...base,
     playerIframesMult: 0.6,
@@ -494,8 +493,8 @@ function buildWaveDifficultyConfig(
     trapCooldownMult: trapFreqFactor,
     trapCooldownMinSec: 0.75,
     trapStaggeredPhase: true,
-    trapBurstProjectilesEnabled: enableTrapBursts,
-    trapBurstDamage: enableTrapBursts ? 16 : 0,
+    trapBurstProjectilesEnabled: false,
+    trapBurstDamage: 0,
     trapBurstCountEarly: Math.max(2, Math.round(4 * wave.bulletDensityMult)),
     trapBurstCountLate: Math.max(3, Math.round(6 * wave.bulletDensityMult)),
     trapBurstSewerCount: 3,
@@ -1807,6 +1806,7 @@ export class RogueliteSessionController {
       foe.telegraphDurationSec = undefined;
       foe.chargePhase = 'idle';
       foe.bossSkillPhase = 'idle';
+      foe.bossPendingSlamVolley = false;
       foe.rogueliteLungeActive = false;
       foe.vx = 0;
       foe.vy = 0;
@@ -1922,6 +1922,7 @@ export class RogueliteSessionController {
       foe.telegraphDurationSec = undefined;
       foe.chargePhase = 'idle';
       foe.bossSkillPhase = 'idle';
+      foe.bossPendingSlamVolley = false;
       foe.rogueliteLungeActive = false;
       foe.vx = 0;
       foe.vy = 0;

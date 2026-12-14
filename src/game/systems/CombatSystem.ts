@@ -3855,9 +3855,9 @@ export class CombatSystem implements IGameSystem {
       ? {
           enabled: true,
           stageIndex: rl.stageIndex,
-          bulletDamage: 14,
+          bulletDamage: 17,
           bulletSpeed: 205 + rl.stageIndex * 9,
-          maxRoomProjectiles: Math.min(72, 36 + rl.stageIndex * 4),
+          maxRoomProjectiles: Math.min(36, 18 + rl.stageIndex * 2),
         }
       : undefined;
     const rogueliteLungeConfig: RogueliteLungeConfig | undefined = rl

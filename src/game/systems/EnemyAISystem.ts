@@ -22,6 +22,11 @@ import { distancePointToRect, type PlayerSpatialState } from './MovementSystem';
 const ENEMY_SEPARATION_STRENGTH = 110;
 export const ROGUELITE_MOB_SHOT_TELEGRAPH_SEC = 0.45;
 
+/** Concurrent telegraph cap for Roguelite tier-3 mob ranged volleys by stage. */
+export function getRogueliteMaxConcurrentMobShooters(stageIndex: number): number {
+  return stageIndex >= 6 ? 4 : stageIndex >= 3 ? 3 : 2;
+}
+
 export interface RogueliteShooterConfig {
   readonly enabled: boolean;
   readonly stageIndex: number;
@@ -123,6 +128,23 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
         (e.chargePhase === 'telegraph' || e.chargePhase === 'charging')
       ) {
         activeRogueliteLungers += 1;
+      }
+    }
+  }
+
+  // Count currently telegraphing Roguelite Tier-3 ranged mobs to prevent synchronized bullet walls
+  let activeRogueliteShooters = 0;
+  const maxConcurrentRogueliteShooters = rogueliteShooterConfig?.enabled
+    ? getRogueliteMaxConcurrentMobShooters(rogueliteShooterConfig.stageIndex)
+    : 0;
+  if (rogueliteShooterConfig?.enabled) {
+    for (let k = 0; k < count; k += 1) {
+      const e = enemies[k];
+      if (e?.rogueliteShotTelegraphActive) {
+        const eDef = ENEMIES_BY_ID.get(e.defId);
+        if (eDef && eDef.tierInBiome === 3 && eDef.aiType !== 'ranged_spitter') {
+          activeRogueliteShooters += 1;
+        }
       }
     }
   }
@@ -803,7 +825,7 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
         def.tierInBiome === 3 &&
         def.aiType !== 'ranged_spitter'
       ) {
-        const baseCd = Math.max(2.2, 3.2 - (rogueliteShooterConfig.stageIndex - 1) * 0.14);
+        const baseCd = Math.max(3.1, 4.1 - (rogueliteShooterConfig.stageIndex - 1) * 0.14);
         if (enemy.rogueliteShotTelegraphActive) {
           desiredVx *= 0.3;
           desiredVy *= 0.3;
@@ -858,6 +880,7 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
             }
             enemy.rogueliteShotTelegraphActive = false;
             enemy.rogueliteShotTelegraphSec = 0;
+            activeRogueliteShooters = Math.max(0, activeRogueliteShooters - 1);
             clearEnemyTelegraph(enemy);
           }
         } else {
@@ -870,16 +893,18 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
             if (
               inRange &&
               distToPlayer > 1e-3 &&
+              activeRogueliteShooters < maxConcurrentRogueliteShooters &&
               enemyProjectiles.length < rogueliteShooterConfig.maxRoomProjectiles
             ) {
-              const isFanVolley = rogueliteShooterConfig.stageIndex >= 5 && def.tierInBiome === 3;
-              const desiredShotCount = isFanVolley ? 3 : 1;
+              const isDoubleVolley =
+                rogueliteShooterConfig.stageIndex >= 6 && def.tierInBiome === 3;
+              const desiredShotCount = isDoubleVolley ? 2 : 1;
               const allowedCount = Math.min(
                 desiredShotCount,
                 Math.max(0, rogueliteShooterConfig.maxRoomProjectiles - enemyProjectiles.length),
               );
               if (allowedCount > 0) {
-                const spreadRad = allowedCount > 1 ? 0.42 : 0;
+                const spreadRad = allowedCount > 1 ? 0.26 : 0;
                 const aimAngle = Math.atan2(toPlayerY, toPlayerX);
                 if (!enemy.telegraphAngles) {
                   enemy.telegraphAngles = [];
@@ -894,6 +919,7 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
                 enemy.rogueliteShotTelegraphActive = true;
                 enemy.rogueliteShotTelegraphSec = ROGUELITE_MOB_SHOT_TELEGRAPH_SEC;
                 enemy.rogueliteShotCooldownSec = 0;
+                activeRogueliteShooters += 1;
                 desiredVx *= 0.3;
                 desiredVy *= 0.3;
               } else {

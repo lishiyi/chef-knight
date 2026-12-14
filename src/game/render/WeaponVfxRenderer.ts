@@ -392,15 +392,17 @@ export class WeaponVfxRenderer {
     const hammerImg = this.h.assets.getReady(getSignatureSpriteUrl('schnitzel_hammer'));
     for (const hammer of hammers) {
       const t = Math.min(1, hammer.elapsedSec / Math.max(0.05, hammer.flightDurationSec));
-      ctx.save();
-      if (reducedPlayerVfx) {
-        ctx.globalAlpha = 0.68;
-      }
-
       // Target landing ring preview + shadow on floor
       const isMortar =
         hammer.visualKind === 'pepper_mortar' || hammer.visualKind === 'pepper_bomblet';
       const isBomblet = hammer.visualKind === 'pepper_bomblet';
+      ctx.save();
+      if (isMortar) {
+        ctx.globalAlpha = reducedPlayerVfx ? 0.34 : 0.56;
+      } else if (reducedPlayerVfx) {
+        ctx.globalAlpha = 0.68;
+      }
+
       ctx.beginPath();
       ctx.ellipse(
         hammer.x,
@@ -411,16 +413,16 @@ export class WeaponVfxRenderer {
         0,
         Math.PI * 2,
       );
-      ctx.fillStyle = 'rgba(20, 12, 8, 0.56)';
+      ctx.fillStyle = isMortar ? 'rgba(20, 12, 8, 0.28)' : 'rgba(20, 12, 8, 0.56)';
       ctx.fill();
 
       // Friendly inward-converging cool-tone lock-on corner arcs (never an enemy danger circle)
       const ringR = hammer.radius * (0.48 - 0.16 * t);
       const arcSpan = 0.48;
       ctx.strokeStyle = isMortar
-        ? `rgba(167, 139, 250, ${(0.5 + 0.38 * t).toFixed(3)})`
+        ? `rgba(167, 139, 250, ${(0.2 + 0.24 * t).toFixed(3)})`
         : `rgba(186, 230, 253, ${(0.52 + 0.4 * t).toFixed(3)})`;
-      ctx.lineWidth = isBomblet ? 2.0 : 2.8;
+      ctx.lineWidth = isMortar ? (isBomblet ? 1.4 : 1.8) : isBomblet ? 2.0 : 2.8;
       ctx.lineCap = 'round';
       for (let q = 0; q < 4; q += 1) {
         const baseA = (q * Math.PI) / 2 + Math.PI / 4;
@@ -442,17 +444,17 @@ export class WeaponVfxRenderer {
       ctx.scale(scale, scale);
 
       if (isMortar) {
-        const orbR = isBomblet ? 8 : 13;
+        const orbR = isBomblet ? 5.5 : 9;
         const shellColor = hammer.color ?? (isBomblet ? '#67e8f9' : '#a78bfa');
         // Cool violet/ice-cyan aura glow (strictly zero danger red/orange)
         ctx.beginPath();
-        ctx.arc(0, 0, orbR * 1.55, 0, Math.PI * 2);
-        ctx.fillStyle = isBomblet ? 'rgba(103, 232, 249, 0.28)' : 'rgba(167, 139, 250, 0.3)';
+        ctx.arc(0, 0, orbR * 1.28, 0, Math.PI * 2);
+        ctx.fillStyle = isBomblet ? 'rgba(103, 232, 249, 0.15)' : 'rgba(167, 139, 250, 0.15)';
         ctx.fill();
 
         if (!reducedPlayerVfx) {
-          ctx.strokeStyle = 'rgba(186, 230, 253, 0.8)';
-          ctx.lineWidth = isBomblet ? 1.8 : 2.6;
+          ctx.strokeStyle = 'rgba(186, 230, 253, 0.42)';
+          ctx.lineWidth = isBomblet ? 1.2 : 1.5;
           ctx.lineCap = 'round';
           ctx.beginPath();
           ctx.arc(0, 0, orbR * 1.25, hammer.spinRad - 1.3, hammer.spinRad - 0.15);
@@ -464,12 +466,12 @@ export class WeaponVfxRenderer {
         ctx.fillStyle = shellColor;
         ctx.fill();
         ctx.strokeStyle = '#e0f2fe';
-        ctx.lineWidth = isBomblet ? 1.6 : 2.2;
+        ctx.lineWidth = isBomblet ? 1.2 : 1.5;
         ctx.stroke();
 
         ctx.beginPath();
         ctx.arc(-orbR * 0.25, -orbR * 0.25, orbR * 0.38, 0, Math.PI * 2);
-        ctx.fillStyle = '#f0f9ff';
+        ctx.fillStyle = 'rgba(240, 249, 255, 0.55)';
         ctx.fill();
         ctx.restore();
         continue;

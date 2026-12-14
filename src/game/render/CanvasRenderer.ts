@@ -830,12 +830,12 @@ export class CanvasRenderer {
         const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 4.4 + s.animPhaseSec);
         ctx.beginPath();
         ctx.arc(s.x, s.y + 12, 24 + pulse * 2.5, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(167, 139, 250, 0.14)';
+        ctx.fillStyle = 'rgba(167, 139, 250, 0.07)';
         ctx.fill();
         ctx.strokeStyle = s.tier >= 4 ? '#67e8f9' : '#a78bfa';
-        ctx.lineWidth = 1.8;
+        ctx.lineWidth = 1.3;
         ctx.setLineDash([5, 4]);
-        ctx.globalAlpha = 0.72;
+        ctx.globalAlpha = 0.38;
         ctx.stroke();
         ctx.setLineDash([]);
         ctx.globalAlpha = 1;

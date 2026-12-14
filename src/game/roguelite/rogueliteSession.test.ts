@@ -66,6 +66,7 @@ import {
   emitBossProjectileAngles,
   emitBossProjectileFan,
   emitBossProjectileRing,
+  ROGUELITE_CHARGE_SLAM_VOLLEY_TELEGRAPH_SEC,
   ROGUELITE_INK_FAN_BASE_COUNT,
   ROGUELITE_INK_FAN_SPEED,
   ROGUELITE_INK_FAN_SPREAD_RAD,
@@ -99,7 +100,10 @@ import {
   ROGUELITE_SPATULA_PANCAKE_DAMAGE_RATIO,
   ROGUELITE_SPATULA_PANCAKE_SWING_INTERVAL,
 } from '@/game/systems/CombatSystem';
-import { ROGUELITE_MOB_SHOT_TELEGRAPH_SEC } from '@/game/systems/EnemyAISystem';
+import {
+  getRogueliteMaxConcurrentMobShooters,
+  ROGUELITE_MOB_SHOT_TELEGRAPH_SEC,
+} from '@/game/systems/EnemyAISystem';
 import { distancePointToRect } from '@/game/systems/MovementSystem';
 import {
   createMemoryStorage,
@@ -1007,7 +1011,7 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     engine.destroy();
   });
 
-  it('v1.1-B: Wave 4+ traps emit non-zero burst projectiles after telegraph -> active', () => {
+  it('v1.3-C: Roguelite Wave 4+ traps activate normally without emitting trap_proj bursts while mainline spicy stays intact', () => {
     mockMathRandomSeeded(901);
     const { engine } = createIsolatedRogueliteEngine();
     expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
@@ -1016,36 +1020,40 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
       engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
     ).combatSystem;
 
-    // Wave 4 (2-1) enables trap burst projectiles; clear enemies so only traps can emit bullets
+    // Mainline spicy preset remains unchanged
+    expect(getDifficultyConfig('spicy').trapBurstProjectilesEnabled).toBe(true);
+
+    // Wave 4 (2-1) keeps traps active as ground hazards with 0 burst projectiles
     ctrl.setWaveForTest(4);
     combat.enemies.length = 0;
     combat.enemyProjectiles.length = 0;
     expect(combat.traps.length).toBeGreaterThan(0);
 
-    // Force first trap to finish telegraph on next tick and advance until burst fires
     const trap = combat.traps[0]!;
     trap.phase = 'telegraph';
     trap.phaseTimerSec = 0.02;
 
+    let observedActivePhase = false;
     let observedTrapProjectiles = 0;
     for (let i = 0; i < 180; i += 1) {
       combat.enemies.length = 0;
       combat.playerHealth.current = combat.playerHealth.max;
       engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+      if (combat.traps[0]!.phase === 'active') {
+        observedActivePhase = true;
+      }
       const trapProjs = combat.enemyProjectiles.filter(
         (p) => p.id.startsWith('trap_proj') && Math.hypot(p.vx, p.vy) > 0,
       );
-      if (trapProjs.length > observedTrapProjectiles) {
-        observedTrapProjectiles = trapProjs.length;
-      }
-      if (observedTrapProjectiles > 0) break;
+      observedTrapProjectiles += trapProjs.length;
     }
 
-    expect(observedTrapProjectiles).toBeGreaterThan(0);
+    expect(observedActivePhase).toBe(true);
+    expect(observedTrapProjectiles).toBe(0);
     engine.destroy();
   });
 
-  it('v1.1-B: Roguelite tier-3 normal mobs fire ranged bullets after cooldown and obey room projectile soft cap', () => {
+  it('v1.1-B / v1.3-C: Roguelite tier-3 mobs fire 1 shot in Stages 1-5, narrow 2-shot double in Stage 6+, and obey room & concurrency caps', () => {
     mockMathRandomSeeded(902);
     const { engine } = createIsolatedRogueliteEngine();
     expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
@@ -1102,7 +1110,32 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     expect(shooter.telegraphKind).toBeUndefined();
     expect(shooter.telegraphAngles?.length ?? 0).toBe(0);
 
-    // Stage 5 (Wave 13): tier-3 normal mob locks 3-shot narrow fan telegraph, fires exact 3 angles & respects cap
+    // Concurrent telegraph cap check on Stage 1: spawning more than cap limits simultaneous telegraphs
+    const stage1MaxConcurrent = getRogueliteMaxConcurrentMobShooters(1);
+    combat.enemies.length = 0;
+    combat.enemyProjectiles.length = 0;
+    for (let k = 0; k < stage1MaxConcurrent + 3; k += 1) {
+      const mob = spawnSystem.spawnSpecificEnemy({
+        enemyId: tier3NormalDef!.id,
+        layout,
+        playerX: player.x,
+        playerY: player.y,
+        enemies: combat.enemies,
+        overridePos: {
+          x: Math.min(layout.width - 80, player.x + 200 + (k % 3) * 28),
+          y: Math.max(90, Math.min(layout.height - 90, player.y + (k - 2) * 32)),
+        },
+      })!;
+      mob.rogueliteShotCooldownSec = 0.01;
+    }
+    advanceTime(engine, 0.08);
+    const activeStage1Telegraphers = combat.enemies.filter(
+      (e) => e.rogueliteShotTelegraphActive,
+    ).length;
+    expect(activeStage1Telegraphers).toBeGreaterThan(0);
+    expect(activeStage1Telegraphers).toBeLessThanOrEqual(stage1MaxConcurrent);
+
+    // Stage 5 (Wave 13): still single-shot (1 bullet) in Stages 1-5
     ctrl.setWaveForTest(13);
     combat.enemies.length = 0;
     combat.traps.length = 0;
@@ -1120,29 +1153,53 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
       overridePos: { x: Math.min(layout5.width - 80, p5.x + 240), y: p5.y },
     })!;
     shooter5.rogueliteShotCooldownSec = 0.02;
-
     advanceTime(engine, 0.08);
     expect(shooter5.rogueliteShotTelegraphActive).toBe(true);
-    expect(shooter5.telegraphKind).toBe('fan');
-    expect(shooter5.telegraphAngles?.length).toBe(3);
-    const lockedStage5Angles = [...shooter5.telegraphAngles!];
+    expect(shooter5.telegraphAngles?.length).toBe(1);
+    advanceTime(engine, ROGUELITE_MOB_SHOT_TELEGRAPH_SEC + 0.05);
+    expect(combat.enemyProjectiles.filter((p) => p.id.startsWith('rl_mob_proj')).length).toBe(1);
+
+    // Stage 6 (Wave 16): tier-3 normal mob locks 2-shot narrow double volley, fires exact 2 angles & respects cap
+    ctrl.setWaveForTest(16);
+    combat.enemies.length = 0;
+    combat.traps.length = 0;
+    combat.enemyProjectiles.length = 0;
+    const layout6 = (
+      engine as unknown as { activeLayout: import('@/game/core/SceneLayout').SceneLayout }
+    ).activeLayout;
+    const p6 = engine.getSnapshot().player;
+    const shooter6 = spawnSystem.spawnSpecificEnemy({
+      enemyId: tier3NormalDef!.id,
+      layout: layout6,
+      playerX: p6.x,
+      playerY: p6.y,
+      enemies: combat.enemies,
+      overridePos: { x: Math.min(layout6.width - 80, p6.x + 240), y: p6.y },
+    })!;
+    shooter6.rogueliteShotCooldownSec = 0.02;
+
+    advanceTime(engine, 0.08);
+    expect(shooter6.rogueliteShotTelegraphActive).toBe(true);
+    expect(shooter6.telegraphKind).toBe('fan');
+    expect(shooter6.telegraphAngles?.length).toBe(2);
+    const lockedStage6Angles = [...shooter6.telegraphAngles!];
     expect(combat.enemyProjectiles.filter((p) => p.id.startsWith('rl_mob_proj')).length).toBe(0);
 
     advanceTime(engine, ROGUELITE_MOB_SHOT_TELEGRAPH_SEC + 0.05);
-    const stage5MobShots = combat.enemyProjectiles.filter((p) => p.id.startsWith('rl_mob_proj'));
-    expect(stage5MobShots.length).toBe(3);
-    for (let idx = 0; idx < 3; idx += 1) {
-      const a = Math.atan2(stage5MobShots[idx]!.vy, stage5MobShots[idx]!.vx);
-      const target = lockedStage5Angles[idx]!;
+    const stage6MobShots = combat.enemyProjectiles.filter((p) => p.id.startsWith('rl_mob_proj'));
+    expect(stage6MobShots.length).toBe(2);
+    for (let idx = 0; idx < 2; idx += 1) {
+      const a = Math.atan2(stage6MobShots[idx]!.vy, stage6MobShots[idx]!.vx);
+      const target = lockedStage6Angles[idx]!;
       const angDiff = Math.abs(Math.atan2(Math.sin(a - target), Math.cos(a - target)));
       expect(angDiff).toBeLessThan(1e-3);
     }
-    expect(shooter5.rogueliteShotTelegraphActive).toBe(false);
-    expect(shooter5.telegraphKind).toBeUndefined();
+    expect(shooter6.rogueliteShotTelegraphActive).toBe(false);
+    expect(shooter6.telegraphKind).toBeUndefined();
 
-    // Fill room to Stage 5 soft cap (min(72, 36 + 5 * 4) = 56) -> shooter must pause firing
-    const stage5SoftCap = Math.min(72, 36 + 5 * 4);
-    while (combat.enemyProjectiles.length < stage5SoftCap) {
+    // Fill room to Stage 6 soft cap (min(36, 18 + 6 * 2) = 30) -> shooter must pause firing
+    const stage6SoftCap = Math.min(36, 18 + 6 * 2);
+    while (combat.enemyProjectiles.length < stage6SoftCap) {
       combat.enemyProjectiles.push({
         id: `cap_filler_${combat.enemyProjectiles.length}`,
         x: 120,
@@ -1155,9 +1212,9 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
         remainingSec: 5,
       });
     }
-    shooter5.rogueliteShotCooldownSec = 0.02;
+    shooter6.rogueliteShotCooldownSec = 0.02;
     advanceTime(engine, ROGUELITE_MOB_SHOT_TELEGRAPH_SEC + 0.12);
-    expect(combat.enemyProjectiles.length).toBeLessThanOrEqual(stage5SoftCap);
+    expect(combat.enemyProjectiles.length).toBeLessThanOrEqual(stage6SoftCap);
 
     engine.destroy();
   });
@@ -3444,7 +3501,7 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     engine.destroy();
   });
 
-  it('v1.2-I: Wave 9 (3-3) boss_pineapple_titan charge_slam fires Boss fan in Phase 1 and Boss ring in Phase 2, while mainline emits 0 projectiles', () => {
+  it('v1.2-I / v1.3-C: Wave 9 (3-3) boss_pineapple_titan charge_slam telegraphs WYSIWYG fan/ring after landing while mainline emits 0 projectiles', () => {
     mockMathRandomSeeded(1209);
     const { engine } = createIsolatedRogueliteEngine();
     expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
@@ -3452,6 +3509,11 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     const combat = (
       engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
     ).combatSystem;
+    const movement = (
+      engine as unknown as {
+        movementSystem: import('@/game/systems/MovementSystem').MovementSystem;
+      }
+    ).movementSystem;
 
     ctrl.setWaveForTest(9);
     advanceTime(engine, 0.25);
@@ -3462,11 +3524,12 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
 
     // Isolate the boss and move it safely away from player contact so player does not die
     combat.enemies.splice(0, combat.enemies.length, boss!);
-    const player = engine.getSnapshot().player;
-    boss!.x = player.x + 190;
-    boss!.y = player.y;
+    const pState = movement.getPlayerState() as { x: number; y: number };
+    const startPlayerY = pState.y;
+    boss!.x = pState.x + 190;
+    boss!.y = startPlayerY;
 
-    // Phase 1 landing -> emits Boss fan volley with isBossProjectile: true
+    // Phase 1 landing -> enters telegraph first (0 bullets on landing), locks fan angles
     combat.enemyProjectiles.length = 0;
     boss!.bossEnraged = false;
     boss!.hp = boss!.maxHp;
@@ -3476,10 +3539,32 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     boss!.chargeDirY = 0;
     engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
 
-    expect(combat.enemyProjectiles.length).toBeGreaterThanOrEqual(5);
-    expect(combat.enemyProjectiles.every((p) => p.isBossProjectile === true)).toBe(true);
+    expect(boss!.bossPendingSlamVolley).toBe(true);
+    expect(boss!.bossSkillPhase).toBe('telegraph');
+    expect(boss!.telegraphKind).toBe('fan');
+    expect(boss!.telegraphAngles?.length).toBeGreaterThanOrEqual(5);
+    const lockedP1Angles = [...boss!.telegraphAngles!];
+    expect(combat.enemyProjectiles).toHaveLength(0);
 
-    // Phase 2 (HP <= 50% enraged) landing -> emits 360-degree Boss ring volley with isBossProjectile: true
+    // Player sidesteps during telegraph -> Boss still fires strictly along pre-locked fan angles
+    pState.y = startPlayerY + 130;
+    advanceTime(engine, ROGUELITE_CHARGE_SLAM_VOLLEY_TELEGRAPH_SEC + 0.05);
+
+    expect(combat.enemyProjectiles).toHaveLength(lockedP1Angles.length);
+    expect(combat.enemyProjectiles.every((p) => p.isBossProjectile === true)).toBe(true);
+    for (let i = 0; i < lockedP1Angles.length; i += 1) {
+      const firedA = Math.atan2(combat.enemyProjectiles[i]!.vy, combat.enemyProjectiles[i]!.vx);
+      const targetA = lockedP1Angles[i]!;
+      const diff = Math.abs(Math.atan2(Math.sin(firedA - targetA), Math.cos(firedA - targetA)));
+      expect(diff).toBeLessThan(1e-3);
+    }
+    expect(boss!.bossPendingSlamVolley).toBe(false);
+    expect(boss!.bossSkillPhase).toBe('idle');
+
+    // Phase 2 (HP <= 50% enraged) landing -> enters ring telegraph first (0 bullets on landing)
+    pState.y = startPlayerY;
+    boss!.x = pState.x + 190;
+    boss!.y = startPlayerY;
     combat.enemyProjectiles.length = 0;
     boss!.hp = Math.floor(boss!.maxHp * 0.45);
     boss!.bossSkillPhase = 'executing';
@@ -3489,14 +3574,34 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
 
     expect(boss!.bossEnraged).toBe(true);
-    expect(combat.enemyProjectiles.length).toBeGreaterThanOrEqual(6);
+    expect(boss!.bossPendingSlamVolley).toBe(true);
+    expect(boss!.bossSkillPhase).toBe('telegraph');
+    expect(boss!.telegraphKind).toBe('ring');
+    expect(boss!.telegraphAngles?.length).toBeGreaterThanOrEqual(6);
+    const lockedP2Angles = [...boss!.telegraphAngles!];
+    expect(combat.enemyProjectiles).toHaveLength(0);
+
+    // Player sidesteps -> Boss fires strictly along pre-locked 360-degree ring angles and returns to idle
+    pState.y = startPlayerY - 130;
+    advanceTime(engine, ROGUELITE_CHARGE_SLAM_VOLLEY_TELEGRAPH_SEC + 0.05);
+
+    expect(combat.enemyProjectiles).toHaveLength(lockedP2Angles.length);
     expect(combat.enemyProjectiles.every((p) => p.isBossProjectile === true)).toBe(true);
     const ringAngles = combat.enemyProjectiles.map((p) => Math.atan2(p.vy, p.vx));
+    for (let i = 0; i < lockedP2Angles.length; i += 1) {
+      const targetA = lockedP2Angles[i]!;
+      const diff = Math.abs(
+        Math.atan2(Math.sin(ringAngles[i]! - targetA), Math.cos(ringAngles[i]! - targetA)),
+      );
+      expect(diff).toBeLessThan(1e-3);
+    }
     const hasPosX = ringAngles.some((a) => Math.cos(a) > 0.3);
     const hasNegX = ringAngles.some((a) => Math.cos(a) < -0.3);
     expect(hasPosX && hasNegX).toBe(true);
+    expect(boss!.bossPendingSlamVolley).toBe(false);
+    expect(boss!.bossSkillPhase).toBe('idle');
 
-    // Explicit mainline check: default/false rogueliteChargeSlamVolley emits 0 projectiles
+    // Explicit mainline check: default/false rogueliteChargeSlamVolley emits 0 projectiles and goes straight to idle
     let mainlineFired = 0;
     boss!.bossSkillPhase = 'executing';
     boss!.bossSkillTimerSec = 0.01;
@@ -3518,6 +3623,8 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
       },
     });
     expect(mainlineFired).toBe(0);
+    expect(boss!.bossSkillPhase).toBe('idle');
+    expect(boss!.bossPendingSlamVolley).toBe(false);
 
     engine.destroy();
   });
