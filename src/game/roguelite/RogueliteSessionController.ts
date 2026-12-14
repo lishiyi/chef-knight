@@ -2052,7 +2052,7 @@ export class RogueliteSessionController {
   private rollRandomBossKillItemId(): string | null {
     if (!this.run) return null;
     const eligible = ROGUELITE_SHOP_ITEMS.filter(
-      (item) => (this.run!.ownedItems[item.id] ?? 0) < item.maxStacks,
+      (item) => item.rarity !== 'common' && (this.run!.ownedItems[item.id] ?? 0) < item.maxStacks,
     );
     if (eligible.length === 0) return null;
     const picked = eligible[Math.floor(Math.random() * eligible.length)]!;

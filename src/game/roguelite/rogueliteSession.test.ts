@@ -5194,4 +5194,214 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     input.clearTouchAim();
     engine.destroy();
   });
+
+  it('v1.5-A: Bosses and Elites are immune to player body-pushing and knockback, while normal mobs still receive knockback', () => {
+    mockMathRandomSeeded(1501);
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('cast_iron_wok', undefined, 'melee')).toBe(true);
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+
+    engine.updateSettings({ autoAttack: false });
+    combat.enemies.length = 0;
+    combat.grantTransitionInvulnerability(5);
+
+    const player = engine.getSnapshot().player;
+
+    // 1) Body-push immunity: overlap player with Boss, Golden Elite, and normal mob
+    const spawnDummy = (
+      id: string,
+      opts: { isBoss?: boolean; isElite?: boolean; radius: number; x: number; y: number },
+    ) => ({
+      id,
+      defId: 'shroom_sprout' as const,
+      x: opts.x,
+      y: opts.y,
+      vx: 0,
+      vy: 0,
+      radius: opts.radius,
+      hp: 5000,
+      maxHp: 5000,
+      contactDamage: 0,
+      moveSpeed: 10,
+      hitFlashTimerSec: 0,
+      knockbackVx: 0,
+      knockbackVy: 0,
+      aiTimerSec: 0,
+      chargePhase: 'idle' as const,
+      chargeDirX: 0,
+      chargeDirY: 0,
+      spawnedChildrenCount: 0,
+      isBoss: opts.isBoss,
+      isElite: opts.isElite,
+    });
+
+    const bossStartX = player.x + 8;
+    const eliteStartX = player.x + 8;
+    const mobStartX = player.x + 8;
+
+    const boss = spawnDummy('v15a_boss', {
+      isBoss: true,
+      radius: 34,
+      x: bossStartX,
+      y: player.y,
+    });
+    const elite = spawnDummy('v15a_elite', {
+      isElite: true,
+      radius: 22,
+      x: eliteStartX,
+      y: player.y,
+    });
+    const normalMob = spawnDummy('v15a_mob', {
+      radius: 16,
+      x: mobStartX,
+      y: player.y,
+    });
+
+    // Test each individually so enemy-enemy separation does not confound the measurement
+    for (const target of [boss, elite, normalMob]) {
+      combat.enemies.length = 0;
+      combat.enemies.push(target);
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    }
+
+    // Boss and Elite must NOT be pushed away to the right by overlapping with the player
+    expect(boss.x).toBeLessThanOrEqual(bossStartX + 0.01);
+    expect(elite.x).toBeLessThanOrEqual(eliteStartX + 0.01);
+    // Normal mob IS pushed away to at least minContact = player.radius + mob.radius - 2
+    expect(normalMob.x).toBeGreaterThan(mobStartX + 10);
+
+    // 2) High-knockback hit immunity (heavy hammer / shockwave / wok basic swing)
+    boss.x = player.x + 60;
+    boss.y = player.y;
+    elite.x = player.x + 60;
+    elite.y = player.y;
+    normalMob.x = player.x + 60;
+    normalMob.y = player.y;
+    combat.enemies.length = 0;
+    combat.enemies.push(boss, elite, normalMob);
+
+    const noopCallbacks = {
+      onLootPicked: () => {},
+      onEnemyDefeated: () => {},
+      onChestOpened: () => {},
+      onScrollCollected: () => {},
+      onSpawnerEmitChild: () => {},
+      onSignatureTriggered: () => {},
+      onFloatingText: () => {},
+      onPlaySfx: () => {},
+      onHitStop: () => {},
+      onCameraShake: () => {},
+      onParticles: () => {},
+      onShockwave: () => {},
+    };
+
+    for (let i = 0; i < combat.enemies.length; i += 1) {
+      combat.applyRogueliteDamageToEnemy({
+        enemyIndex: i,
+        damage: 25,
+        sourceX: player.x,
+        sourceY: player.y,
+        knockSpeed: 320,
+        biomeId: 'fungal_foyer',
+        callbacks: noopCallbacks,
+        rng: () => 0.5,
+      });
+    }
+
+    expect(boss.knockbackVx).toBe(0);
+    expect(boss.knockbackVy).toBe(0);
+    expect(elite.knockbackVx).toBe(0);
+    expect(elite.knockbackVy).toBe(0);
+    expect(Math.hypot(normalMob.knockbackVx, normalMob.knockbackVy)).toBeGreaterThan(100);
+
+    // 3) Basic melee attack (Cast Iron Wok high-knockback sweep) also leaves Boss/Elite knockback at 0
+    normalMob.knockbackVx = 0;
+    normalMob.knockbackVy = 0;
+    combat.playerCombat.cooldownRemainingSec = 0;
+    engine.updateSettings({ autoAttack: true });
+    const input = (engine as unknown as { input: import('@/game/core/InputManager').InputManager })
+      .input;
+    input.setTouchAimVector(100, 0);
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+
+    expect(boss.knockbackVx).toBe(0);
+    expect(boss.knockbackVy).toBe(0);
+    expect(elite.knockbackVx).toBe(0);
+    expect(elite.knockbackVy).toBe(0);
+    expect(Math.hypot(normalMob.knockbackVx, normalMob.knockbackVy)).toBeGreaterThan(0);
+
+    input.clearTouchAim();
+    engine.destroy();
+  });
+
+  it('v1.5-A: Boss loot chest excludes common items and grants fallback gold bag when all non-common items are maxed', () => {
+    mockMathRandomSeeded(1502);
+    const { engine } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const internal = ctrl as unknown as {
+      run: { ownedItems: Record<string, number>; gold: number };
+      rollRandomBossKillItemId: () => string | null;
+    };
+
+    const commonItems = ROGUELITE_SHOP_ITEMS.filter((item) => item.rarity === 'common');
+    const nonCommonItems = ROGUELITE_SHOP_ITEMS.filter((item) => item.rarity !== 'common');
+    expect(commonItems.length).toBeGreaterThan(0);
+    expect(nonCommonItems.length).toBeGreaterThan(0);
+
+    // 1) 100 consecutive rolls must strictly yield non-common items
+    for (let i = 0; i < 100; i += 1) {
+      const rolledId = internal.rollRandomBossKillItemId();
+      expect(rolledId).not.toBeNull();
+      const def = ROGUELITE_SHOP_ITEMS.find((item) => item.id === rolledId);
+      expect(def).toBeDefined();
+      expect(def!.rarity).not.toBe('common');
+    }
+
+    // 2) Max out all non-common items while keeping every common item at 0 stacks
+    for (const item of nonCommonItems) {
+      internal.run.ownedItems[item.id] = item.maxStacks;
+    }
+    for (const item of commonItems) {
+      delete internal.run.ownedItems[item.id];
+    }
+
+    // Must return null rather than falling back to common items
+    expect(internal.rollRandomBossKillItemId()).toBeNull();
+
+    // 3) Killing Wave 3 Boss drops fallback gold bag and grants 0 common items
+    ctrl.setWaveForTest(3);
+    const wave3 = getRogueliteWaveConfig(3);
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+    const p = engine.getSnapshot().player;
+    const boss = combat.enemies.find((e) => e.isBoss)!;
+    boss.x = p.x + 36;
+    boss.y = p.y;
+    boss.hp = 1;
+    combat.playerCombat.cooldownRemainingSec = 0;
+    const goldBefore = engine.getSnapshot().rogueliteHot.gold;
+
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(engine.getSnapshot().rogueliteHot.bossVictoryActive).toBe(true);
+    expect(ctrl.getBossRewardChest()?.itemId).toBeNull();
+
+    advanceTime(engine, ROGUELITE_BOSS_VICTORY_SETTLE_SIM_SEC + 0.2);
+
+    const snap = engine.getSnapshot();
+    for (const item of commonItems) {
+      expect(snap.rogueliteCold.ownedItems[item.id] ?? 0).toBe(0);
+    }
+    expect(snap.rogueliteHot.gold).toBeGreaterThanOrEqual(
+      goldBefore +
+        wave3.clearBountyGold +
+        wave3.bossKillBonusGold +
+        ROGUELITE_BOSS_VICTORY_FALLBACK_GOLD,
+    );
+
+    engine.destroy();
+  });
 });

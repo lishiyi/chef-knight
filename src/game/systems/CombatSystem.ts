@@ -2410,10 +2410,8 @@ export class CombatSystem implements IGameSystem {
         : enemyDef?.aiType === 'wander'
           ? Math.min(knockSpeed * 0.28, 85)
           : knockSpeed;
-    if (enemy.isBoss) {
-      effectiveKnock *= 0.2;
-    } else if (enemy.isElite) {
-      effectiveKnock *= ELITE_ENEMY_CONFIG.knockbackResist;
+    if (enemy.isBoss || enemy.isElite) {
+      effectiveKnock = 0;
     }
 
     // Blessing: Ember Splash hot-oil AoE burst on hit (+ Thunder Oil synergy: 100% on crit, +25% radius)
@@ -2531,7 +2529,10 @@ export class CombatSystem implements IGameSystem {
       });
     }
 
-    if (effectiveKnock > 0 && dist > 1e-4) {
+    if (enemy.isBoss || enemy.isElite) {
+      enemy.knockbackVx = 0;
+      enemy.knockbackVy = 0;
+    } else if (effectiveKnock > 0 && dist > 1e-4) {
       enemy.knockbackVx = (dx / dist) * effectiveKnock;
       enemy.knockbackVy = (dy / dist) * effectiveKnock;
     }
@@ -3293,8 +3294,8 @@ export class CombatSystem implements IGameSystem {
         const idx = this.enemies.findIndex((e) => e.id === tid);
         if (idx === -1) continue;
         const enemy = this.enemies[idx]!;
-        // Refined Twin Whisks subtly nudges non-boss outer mobs slightly inward into the twin cyclone
-        if (isWhiskRefined && !enemy.isBoss) {
+        // Refined Twin Whisks subtly nudges non-boss/non-elite outer mobs slightly inward into the twin cyclone
+        if (isWhiskRefined && !enemy.isBoss && !enemy.isElite) {
           const dx = player.x - enemy.x;
           const dy = player.y - enemy.y;
           const dist = Math.hypot(dx, dy);

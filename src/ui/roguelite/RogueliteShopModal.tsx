@@ -517,8 +517,9 @@ export function RogueliteShopModal({
                 const slotsFullBlocked = !isItem && !hasEmptyModuleSlot && !canAutoMerge;
                 const maxStacksBlocked =
                   isItem && itemDef !== undefined && ownedStacks >= itemDef.maxStacks;
+                const canAfford = gold >= offer.price;
                 const canBuy =
-                  !offer.purchased && gold >= offer.price && !slotsFullBlocked && !maxStacksBlocked;
+                  !offer.purchased && canAfford && !slotsFullBlocked && !maxStacksBlocked;
 
                 return (
                   <div
@@ -526,6 +527,7 @@ export function RogueliteShopModal({
                     data-testid={`roguelite-shop-offer-${offer.slotIndex}`}
                     data-offer-slot={offer.slotIndex}
                     data-offer-type={offer.offerType}
+                    data-offer-price={offer.price}
                     data-ref-id={offer.refId}
                     data-tier={offer.tier ?? ''}
                     data-locked={offer.locked ? 'true' : 'false'}
@@ -673,10 +675,14 @@ export function RogueliteShopModal({
                       <button
                         type="button"
                         data-testid={`roguelite-shop-buy-${offer.slotIndex}`}
+                        data-offer-price={offer.price}
+                        data-slots-full={slotsFullBlocked ? 'true' : 'false'}
                         disabled={!canBuy}
                         onClick={() => onBuyOffer(offer.slotIndex)}
-                        className={`flex flex-1 items-center justify-center gap-1 font-black transition ${
-                          compact ? 'rounded-lg py-1 text-[11px]' : 'rounded-xl py-1.5 text-xs'
+                        className={`flex flex-1 items-center justify-center gap-1 whitespace-nowrap font-black transition ${
+                          compact
+                            ? 'rounded-lg px-1 py-1 text-[10.5px]'
+                            : 'rounded-xl px-1.5 py-1.5 text-xs'
                         } ${
                           offer.purchased
                             ? 'cursor-default border border-[#a6835c]/60 bg-[#e6d5b8] text-[#7c5130]'
@@ -688,12 +694,35 @@ export function RogueliteShopModal({
                         {offer.purchased ? (
                           <span>{t(locale, 'rl_shop_sold_badge')}</span>
                         ) : slotsFullBlocked ? (
-                          <span>{t(locale, 'rl_shop_slots_full')}</span>
+                          <>
+                            <span>{t(locale, 'rl_shop_slots_full')}</span>
+                            <span aria-hidden="true" className="opacity-65">
+                              ·
+                            </span>
+                            <span
+                              data-testid={`roguelite-shop-offer-price-${offer.slotIndex}`}
+                              className={`inline-flex items-center gap-0.5 font-mono tabular-nums ${
+                                canAfford ? '' : 'text-rose-700'
+                              }`}
+                            >
+                              <UmamiCoinIcon
+                                className={compact ? 'h-3 w-3 shrink-0' : 'h-3.5 w-3.5 shrink-0'}
+                              />
+                              <span>{offer.price}</span>
+                            </span>
+                          </>
                         ) : (
                           <>
                             <span>{t(locale, 'rl_shop_buy_btn')}</span>
-                            <UmamiCoinIcon className={compact ? 'h-3 w-3' : 'h-3.5 w-3.5'} />
-                            <span className="font-mono tabular-nums">{offer.price}</span>
+                            <UmamiCoinIcon
+                              className={compact ? 'h-3 w-3 shrink-0' : 'h-3.5 w-3.5 shrink-0'}
+                            />
+                            <span
+                              data-testid={`roguelite-shop-offer-price-${offer.slotIndex}`}
+                              className={`font-mono tabular-nums ${canAfford ? '' : 'text-rose-700'}`}
+                            >
+                              {offer.price}
+                            </span>
                           </>
                         )}
                       </button>

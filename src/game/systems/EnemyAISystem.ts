@@ -962,6 +962,11 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
       });
     }
 
+    if (enemy.isBoss || enemy.isElite) {
+      enemy.knockbackVx = 0;
+      enemy.knockbackVy = 0;
+    }
+
     enemy.vx = desiredVx + sepX + enemy.knockbackVx;
     enemy.vy = desiredVy + sepY + enemy.knockbackVy;
     enemy.knockbackVx *= knockbackDecay;
@@ -1001,7 +1006,7 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
     const contactDist = Math.hypot(player.x - enemy.x, player.y - enemy.y);
     const minContact = player.radius + enemy.radius - 2;
     if (contactDist < minContact) {
-      if (contactDist > 1e-4 && enemy.moveSpeed > 0) {
+      if (contactDist > 1e-4 && enemy.moveSpeed > 0 && !enemy.isBoss && !enemy.isElite) {
         const push = minContact - contactDist;
         enemy.x -= ((player.x - enemy.x) / contactDist) * push;
         enemy.y -= ((player.y - enemy.y) / contactDist) * push;
