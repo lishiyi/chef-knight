@@ -6,10 +6,12 @@
  * - Never reads, writes, or touches mainline S1/S2 save keys (`chef_knight_save_v1`).
  * - Provides full JSON fault tolerance and schema sanitization on load.
  */
+
 import {
   CHEF_ARCHETYPES_BY_ID,
   type ChefArchetypeId,
   DEFAULT_CHEF_ARCHETYPE_ID,
+  getRogueliteWaveConfig,
   ROGUELITE_AUTO_MODULES_BY_ID,
   ROGUELITE_MAX_MODULE_SLOTS,
   ROGUELITE_MAX_MODULE_TIER,
@@ -17,22 +19,30 @@ import {
   ROGUELITE_SHOP_ITEMS_BY_ID,
   ROGUELITE_TOTAL_WAVES,
   type RogueliteAutoModuleId,
+  type RogueliteComputedStats,
+  type RogueliteDefeatCause,
   type RogueliteEquippedModule,
   type RogueliteMetaState,
   type RogueliteModuleTier,
   type RogueliteRarity,
+  type RogueliteRawStatSums,
+  type RogueliteRunHistoryEntry,
   type RogueliteRunPhase,
   type RogueliteRunState,
+  type RogueliteRunStats,
   type RogueliteShopOffer,
   type RogueliteStatDelta,
   WEAPON_MODS_BY_ID,
 } from '@/data/roguelite';
+import { BIOMES } from '@/data/stages';
+import type { BiomeId } from '@/data/types';
 import { DEFAULT_WEAPON_ID, WEAPONS_BY_ID, type WeaponId } from '@/data/weapons';
 import { ROGUELITE_SHOP_SLOT_COUNT } from './rogueliteShopLogic';
-import { ROGUELITE_BASE_STATS } from './rogueliteStats';
+import { computeRogueliteStats, ROGUELITE_BASE_STATS } from './rogueliteStats';
 
 export const ROGUELITE_STORAGE_KEY = 'chef_knight_roguelite_v1';
 export const ROGUELITE_SAVE_SCHEMA_VERSION = 1;
+export const ROGUELITE_MAX_RUN_HISTORY = 20;
 
 export interface RogueliteStorageBackend {
   getItem(key: string): string | null;
@@ -44,15 +54,19 @@ export interface RogueliteSaveEnvelope {
   readonly version: number;
   readonly meta: RogueliteMetaState;
   readonly activeRun: RogueliteRunState | null;
+  readonly history: readonly RogueliteRunHistoryEntry[];
 }
 
 export interface RogueliteRunSummaryInput {
   readonly score: number;
   readonly highestWave: number;
   readonly cleared: boolean;
+  readonly historyEntry?: RogueliteRunHistoryEntry;
 }
 
 const VALID_RARITIES = new Set<string>(ROGUELITE_RARITY_ORDER);
+const VALID_BIOME_IDS = new Set<string>(BIOMES.map((b) => b.id));
+const VALID_DEFEAT_CAUSES = new Set<string>(['enemy', 'projectile', 'trap', 'boss']);
 const VALID_PHASES = new Set<string>([
   'combat',
   'level_up',
@@ -139,6 +153,290 @@ function sanitizeStatDelta(raw: unknown): RogueliteStatDelta {
   return out as RogueliteStatDelta;
 }
 
+function sanitizeNonNegNumber(value: unknown, fallback = 0): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return fallback;
+  return Math.round(value * 10) / 10;
+}
+
+function sanitizeFiniteNumber(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
+export function createEmptyRogueliteRunStats(): RogueliteRunStats {
+  return {
+    totalCombatSec: 0,
+    eliteKills: 0,
+    weaponDamage: 0,
+    moduleDamage: 0,
+    totalGoldEarned: 0,
+    totalGoldSpent: 0,
+    totalHitsTaken: 0,
+    totalDodges: 0,
+    totalHealing: 0,
+    fastestBossKillSec: null,
+    bossSpeedBonusGold: 0,
+  };
+}
+
+export function sanitizeRogueliteRunStats(raw: unknown): RogueliteRunStats {
+  if (!isPlainRecord(raw)) return createEmptyRogueliteRunStats();
+  const rawFastest = raw.fastestBossKillSec;
+  const fastestBossKillSec =
+    typeof rawFastest === 'number' && Number.isFinite(rawFastest) && rawFastest > 0
+      ? Math.round(rawFastest * 10) / 10
+      : null;
+  const defeatCause: RogueliteDefeatCause | undefined =
+    typeof raw.defeatCause === 'string' && VALID_DEFEAT_CAUSES.has(raw.defeatCause)
+      ? (raw.defeatCause as RogueliteDefeatCause)
+      : undefined;
+  return {
+    totalCombatSec: sanitizeNonNegNumber(raw.totalCombatSec, 0),
+    eliteKills: sanitizeNonNegInt(raw.eliteKills, 0),
+    weaponDamage: sanitizeNonNegInt(raw.weaponDamage, 0),
+    moduleDamage: sanitizeNonNegInt(raw.moduleDamage, 0),
+    totalGoldEarned: sanitizeNonNegInt(raw.totalGoldEarned, 0),
+    totalGoldSpent: sanitizeNonNegInt(raw.totalGoldSpent, 0),
+    totalHitsTaken: sanitizeNonNegInt(raw.totalHitsTaken, 0),
+    totalDodges: sanitizeNonNegInt(raw.totalDodges, 0),
+    totalHealing: sanitizeNonNegInt(raw.totalHealing, 0),
+    fastestBossKillSec,
+    bossSpeedBonusGold: sanitizeNonNegInt(raw.bossSpeedBonusGold, 0),
+    ...(defeatCause !== undefined ? { defeatCause } : {}),
+  };
+}
+
+function sanitizeOwnedItems(raw: unknown): Record<string, number> {
+  const ownedItems: Record<string, number> = {};
+  if (isPlainRecord(raw)) {
+    for (const [itemId, count] of Object.entries(raw)) {
+      const def = ROGUELITE_SHOP_ITEMS_BY_ID.get(itemId);
+      if (!def) continue;
+      const safeCount = sanitizeNonNegInt(count, 0);
+      if (safeCount > 0) {
+        ownedItems[itemId] = Math.min(def.maxStacks, safeCount);
+      }
+    }
+  }
+  return ownedItems;
+}
+
+function sanitizeEquippedModules(raw: unknown): RogueliteEquippedModule[] {
+  const equippedModules: RogueliteEquippedModule[] = [];
+  if (!Array.isArray(raw)) return equippedModules;
+  const usedInstanceIds = new Set<string>();
+  const usedSlots = new Set<number>();
+  for (const entry of raw) {
+    if (equippedModules.length >= ROGUELITE_MAX_MODULE_SLOTS) break;
+    if (!isPlainRecord(entry)) continue;
+    if (
+      typeof entry.moduleId !== 'string' ||
+      !ROGUELITE_AUTO_MODULES_BY_ID.has(entry.moduleId as RogueliteAutoModuleId)
+    ) {
+      continue;
+    }
+    const rawInstanceId =
+      typeof entry.instanceId === 'string' && entry.instanceId.trim().length > 0
+        ? entry.instanceId.trim()
+        : '';
+    let instanceId = rawInstanceId;
+    if (!instanceId || usedInstanceIds.has(instanceId)) {
+      let suffix = equippedModules.length + 1;
+      instanceId = `${entry.moduleId}_${suffix}`;
+      while (usedInstanceIds.has(instanceId)) {
+        suffix += 1;
+        instanceId = `${entry.moduleId}_${suffix}`;
+      }
+    }
+    usedInstanceIds.add(instanceId);
+
+    const rawSlot = entry.slotIndex;
+    const validSlot =
+      typeof rawSlot === 'number' &&
+      Number.isInteger(rawSlot) &&
+      rawSlot >= 0 &&
+      rawSlot < ROGUELITE_MAX_MODULE_SLOTS &&
+      !usedSlots.has(rawSlot)
+        ? rawSlot
+        : undefined;
+    if (validSlot !== undefined) {
+      usedSlots.add(validSlot);
+    }
+
+    equippedModules.push({
+      instanceId,
+      moduleId: entry.moduleId as RogueliteAutoModuleId,
+      tier: sanitizeTier(entry.tier, 1),
+      ...(validSlot !== undefined ? { slotIndex: validSlot } : {}),
+    });
+  }
+  return equippedModules;
+}
+
+function sanitizeWeaponModIds(raw: unknown): string[] {
+  const weaponModIds: string[] = [];
+  if (!Array.isArray(raw)) return weaponModIds;
+  const seen = new Set<string>();
+  for (const modId of raw) {
+    if (typeof modId === 'string' && WEAPON_MODS_BY_ID.has(modId) && !seen.has(modId)) {
+      seen.add(modId);
+      weaponModIds.push(modId);
+    }
+  }
+  return weaponModIds;
+}
+
+function sanitizeRawStatSums(raw: unknown, fallback: RogueliteRawStatSums): RogueliteRawStatSums {
+  if (!isPlainRecord(raw)) return { ...fallback };
+  return {
+    maxHp: sanitizeFiniteNumber(raw.maxHp, fallback.maxHp),
+    hpRegenPerSec: sanitizeFiniteNumber(raw.hpRegenPerSec, fallback.hpRegenPerSec),
+    armor: sanitizeFiniteNumber(raw.armor, fallback.armor),
+    dodgePct: sanitizeFiniteNumber(raw.dodgePct, fallback.dodgePct),
+    flatDamage: sanitizeFiniteNumber(raw.flatDamage, fallback.flatDamage),
+    damagePct: sanitizeFiniteNumber(raw.damagePct, fallback.damagePct),
+    attackSpeedPct: sanitizeFiniteNumber(raw.attackSpeedPct, fallback.attackSpeedPct),
+    critChancePct: sanitizeFiniteNumber(raw.critChancePct, fallback.critChancePct),
+    critDamagePct: sanitizeFiniteNumber(raw.critDamagePct, fallback.critDamagePct),
+    lifestealPct: sanitizeFiniteNumber(raw.lifestealPct, fallback.lifestealPct),
+    moveSpeedPct: sanitizeFiniteNumber(raw.moveSpeedPct, fallback.moveSpeedPct),
+    attackRangePct: sanitizeFiniteNumber(raw.attackRangePct, fallback.attackRangePct),
+    pickupRadiusPct: sanitizeFiniteNumber(raw.pickupRadiusPct, fallback.pickupRadiusPct),
+    luck: sanitizeFiniteNumber(raw.luck, fallback.luck),
+    skillCooldownPct: sanitizeFiniteNumber(raw.skillCooldownPct, fallback.skillCooldownPct),
+    summonPowerPct: sanitizeFiniteNumber(raw.summonPowerPct, fallback.summonPowerPct),
+    shopDiscountPct: sanitizeFiniteNumber(raw.shopDiscountPct, fallback.shopDiscountPct),
+    enemyBulletSpeedPct: sanitizeFiniteNumber(
+      raw.enemyBulletSpeedPct,
+      fallback.enemyBulletSpeedPct,
+    ),
+  };
+}
+
+function sanitizeRogueliteComputedStats(
+  raw: unknown,
+  fallback: RogueliteComputedStats,
+): RogueliteComputedStats {
+  if (!isPlainRecord(raw)) return fallback;
+  const activeSpecialEffects = Array.isArray(raw.activeSpecialEffects)
+    ? raw.activeSpecialEffects.filter((e): e is string => typeof e === 'string')
+    : [...fallback.activeSpecialEffects];
+  return {
+    maxHp: sanitizePosInt(raw.maxHp, fallback.maxHp),
+    hpRegenPerSec: sanitizeFiniteNumber(raw.hpRegenPerSec, fallback.hpRegenPerSec),
+    armor: sanitizeFiniteNumber(raw.armor, fallback.armor),
+    armorDamageReduction: sanitizeFiniteNumber(
+      raw.armorDamageReduction,
+      fallback.armorDamageReduction,
+    ),
+    damageTakenMult: sanitizeFiniteNumber(raw.damageTakenMult, fallback.damageTakenMult),
+    dodgePct: sanitizeFiniteNumber(raw.dodgePct, fallback.dodgePct),
+    flatDamage: sanitizeFiniteNumber(raw.flatDamage, fallback.flatDamage),
+    damageMult: sanitizeFiniteNumber(raw.damageMult, fallback.damageMult),
+    finalDamage: sanitizeFiniteNumber(raw.finalDamage, fallback.finalDamage),
+    attackSpeedMult: sanitizeFiniteNumber(raw.attackSpeedMult, fallback.attackSpeedMult),
+    attackSpeed: sanitizeFiniteNumber(raw.attackSpeed, fallback.attackSpeed),
+    critChancePct: sanitizeFiniteNumber(raw.critChancePct, fallback.critChancePct),
+    critDamageMult: sanitizeFiniteNumber(raw.critDamageMult, fallback.critDamageMult),
+    lifestealPct: sanitizeFiniteNumber(raw.lifestealPct, fallback.lifestealPct),
+    moveSpeedMult: sanitizeFiniteNumber(raw.moveSpeedMult, fallback.moveSpeedMult),
+    moveSpeed: sanitizeFiniteNumber(raw.moveSpeed, fallback.moveSpeed),
+    attackRangeMult: sanitizeFiniteNumber(raw.attackRangeMult, fallback.attackRangeMult),
+    attackRange: sanitizeFiniteNumber(raw.attackRange, fallback.attackRange),
+    pickupRadiusMult: sanitizeFiniteNumber(raw.pickupRadiusMult, fallback.pickupRadiusMult),
+    pickupRadius: sanitizeFiniteNumber(raw.pickupRadius, fallback.pickupRadius),
+    luck: sanitizeFiniteNumber(raw.luck, fallback.luck),
+    skillCooldownPct: sanitizeFiniteNumber(raw.skillCooldownPct, fallback.skillCooldownPct),
+    skillCooldownMult: sanitizeFiniteNumber(raw.skillCooldownMult, fallback.skillCooldownMult),
+    summonPowerMult: sanitizeFiniteNumber(raw.summonPowerMult, fallback.summonPowerMult),
+    shopDiscountPct: sanitizeFiniteNumber(raw.shopDiscountPct, fallback.shopDiscountPct),
+    enemyBulletSpeedMult: sanitizeFiniteNumber(
+      raw.enemyBulletSpeedMult,
+      fallback.enemyBulletSpeedMult,
+    ),
+    activeSpecialEffects,
+    rawDeltas: sanitizeRawStatSums(raw.rawDeltas, fallback.rawDeltas),
+  };
+}
+
+export function sanitizeRogueliteHistoryEntry(raw: unknown): RogueliteRunHistoryEntry | null {
+  if (!isPlainRecord(raw)) return null;
+  if (typeof raw.runId !== 'string' || raw.runId.trim().length === 0) return null;
+
+  const reachedWave = sanitizePosInt(raw.reachedWave, 1, ROGUELITE_TOTAL_WAVES);
+  const waveCfg = getRogueliteWaveConfig(reachedWave);
+  const stageIndex = sanitizePosInt(raw.stageIndex, waveCfg.stageIndex, 8);
+  const rawFloor = raw.floorIndex;
+  const floorIndex: 1 | 2 | 3 =
+    rawFloor === 1 || rawFloor === 2 || rawFloor === 3 ? rawFloor : waveCfg.floorIndex;
+  const biomeId: BiomeId =
+    typeof raw.biomeId === 'string' && VALID_BIOME_IDS.has(raw.biomeId)
+      ? (raw.biomeId as BiomeId)
+      : waveCfg.biomeId;
+  const weaponId: WeaponId =
+    typeof raw.weaponId === 'string' && WEAPONS_BY_ID.has(raw.weaponId as WeaponId)
+      ? (raw.weaponId as WeaponId)
+      : DEFAULT_WEAPON_ID;
+
+  const ownedItems = sanitizeOwnedItems(raw.ownedItems);
+  const equippedModules = sanitizeEquippedModules(raw.equippedModules);
+  const weaponModIds = sanitizeWeaponModIds(raw.weaponModIds);
+  const cleared = Boolean(raw.cleared);
+  const rawStats = sanitizeRogueliteRunStats(raw.runStats);
+  const runStats: RogueliteRunStats = cleared
+    ? {
+        totalCombatSec: rawStats.totalCombatSec,
+        eliteKills: rawStats.eliteKills,
+        weaponDamage: rawStats.weaponDamage,
+        moduleDamage: rawStats.moduleDamage,
+        totalGoldEarned: rawStats.totalGoldEarned,
+        totalGoldSpent: rawStats.totalGoldSpent,
+        totalHitsTaken: rawStats.totalHitsTaken,
+        totalDodges: rawStats.totalDodges,
+        totalHealing: rawStats.totalHealing,
+        fastestBossKillSec: rawStats.fastestBossKillSec,
+        bossSpeedBonusGold: rawStats.bossSpeedBonusGold,
+      }
+    : rawStats;
+  const fallbackStats = computeRogueliteStats({
+    ownedItems,
+    equippedModules,
+    weaponModIds,
+  });
+
+  return {
+    runId: raw.runId.trim(),
+    finishedAtIso: sanitizeIso(raw.finishedAtIso),
+    cleared,
+    reachedWave,
+    stageIndex,
+    floorIndex,
+    biomeId,
+    weaponId,
+    level: sanitizePosInt(raw.level, 1),
+    score: sanitizeNonNegInt(raw.score, 0),
+    totalKills: sanitizeNonNegInt(raw.totalKills, 0),
+    bossesSlain: sanitizeNonNegInt(raw.bossesSlain, 0),
+    equippedModules,
+    weaponModIds,
+    ownedItems,
+    runStats,
+    finalStats: sanitizeRogueliteComputedStats(raw.finalStats, fallbackStats),
+  };
+}
+
+function sanitizeRogueliteHistory(raw: unknown): RogueliteRunHistoryEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const entries: RogueliteRunHistoryEntry[] = [];
+  for (const item of raw) {
+    if (entries.length >= ROGUELITE_MAX_RUN_HISTORY) break;
+    const sanitized = sanitizeRogueliteHistoryEntry(item);
+    if (sanitized) {
+      entries.push(sanitized);
+    }
+  }
+  return entries;
+}
+
 export function createDefaultRogueliteMeta(): RogueliteMetaState {
   return {
     version: ROGUELITE_SAVE_SCHEMA_VERSION,
@@ -186,78 +484,9 @@ export function sanitizeRogueliteRunState(raw: unknown): RogueliteRunState | nul
         ? (raw.phase as RogueliteRunPhase)
         : 'combat';
 
-  const ownedItems: Record<string, number> = {};
-  if (isPlainRecord(raw.ownedItems)) {
-    for (const [itemId, count] of Object.entries(raw.ownedItems)) {
-      const def = ROGUELITE_SHOP_ITEMS_BY_ID.get(itemId);
-      if (!def) continue;
-      const safeCount = sanitizeNonNegInt(count, 0);
-      if (safeCount > 0) {
-        ownedItems[itemId] = Math.min(def.maxStacks, safeCount);
-      }
-    }
-  }
-
-  const equippedModules: RogueliteEquippedModule[] = [];
-  if (Array.isArray(raw.equippedModules)) {
-    const usedInstanceIds = new Set<string>();
-    const usedSlots = new Set<number>();
-    for (const entry of raw.equippedModules) {
-      if (equippedModules.length >= ROGUELITE_MAX_MODULE_SLOTS) break;
-      if (!isPlainRecord(entry)) continue;
-      if (
-        typeof entry.moduleId !== 'string' ||
-        !ROGUELITE_AUTO_MODULES_BY_ID.has(entry.moduleId as RogueliteAutoModuleId)
-      ) {
-        continue;
-      }
-      const rawInstanceId =
-        typeof entry.instanceId === 'string' && entry.instanceId.trim().length > 0
-          ? entry.instanceId.trim()
-          : '';
-      let instanceId = rawInstanceId;
-      if (!instanceId || usedInstanceIds.has(instanceId)) {
-        let suffix = equippedModules.length + 1;
-        instanceId = `${entry.moduleId}_${suffix}`;
-        while (usedInstanceIds.has(instanceId)) {
-          suffix += 1;
-          instanceId = `${entry.moduleId}_${suffix}`;
-        }
-      }
-      usedInstanceIds.add(instanceId);
-
-      const rawSlot = entry.slotIndex;
-      const validSlot =
-        typeof rawSlot === 'number' &&
-        Number.isInteger(rawSlot) &&
-        rawSlot >= 0 &&
-        rawSlot < ROGUELITE_MAX_MODULE_SLOTS &&
-        !usedSlots.has(rawSlot)
-          ? rawSlot
-          : undefined;
-      if (validSlot !== undefined) {
-        usedSlots.add(validSlot);
-      }
-
-      equippedModules.push({
-        instanceId,
-        moduleId: entry.moduleId as RogueliteAutoModuleId,
-        tier: sanitizeTier(entry.tier, 1),
-        ...(validSlot !== undefined ? { slotIndex: validSlot } : {}),
-      });
-    }
-  }
-
-  const weaponModIds: string[] = [];
-  if (Array.isArray(raw.weaponModIds)) {
-    const seen = new Set<string>();
-    for (const modId of raw.weaponModIds) {
-      if (typeof modId === 'string' && WEAPON_MODS_BY_ID.has(modId) && !seen.has(modId)) {
-        seen.add(modId);
-        weaponModIds.push(modId);
-      }
-    }
-  }
+  const ownedItems = sanitizeOwnedItems(raw.ownedItems);
+  const equippedModules = sanitizeEquippedModules(raw.equippedModules);
+  const weaponModIds = sanitizeWeaponModIds(raw.weaponModIds);
 
   // Legacy v1.0 saves may include `hearthBlessings`; safely ignored on load.
 
@@ -328,6 +557,7 @@ export function sanitizeRogueliteRunState(raw: unknown): RogueliteRunState | nul
     totalKills: sanitizeNonNegInt(raw.totalKills, 0),
     bossesSlain: sanitizeNonNegInt(raw.bossesSlain, 0),
     score: sanitizeNonNegInt(raw.score, 0),
+    runStats: sanitizeRogueliteRunStats(raw.runStats),
   };
 }
 
@@ -355,6 +585,7 @@ export class RogueliteSaveStore {
       version: ROGUELITE_SAVE_SCHEMA_VERSION,
       meta: createDefaultRogueliteMeta(),
       activeRun: null,
+      history: [],
     };
     if (!this.storage) return emptyEnvelope;
 
@@ -378,6 +609,7 @@ export class RogueliteSaveStore {
       version: ROGUELITE_SAVE_SCHEMA_VERSION,
       meta: sanitizeRogueliteMeta(parsed.meta),
       activeRun: sanitizeRogueliteRunState(parsed.activeRun),
+      history: sanitizeRogueliteHistory(parsed.history),
     };
   }
 
@@ -387,6 +619,10 @@ export class RogueliteSaveStore {
 
   loadActiveRun(): RogueliteRunState | null {
     return this.load().activeRun;
+  }
+
+  loadHistory(): readonly RogueliteRunHistoryEntry[] {
+    return this.load().history;
   }
 
   private writeEnvelope(envelope: RogueliteSaveEnvelope): boolean {
@@ -406,6 +642,7 @@ export class RogueliteSaveStore {
       version: ROGUELITE_SAVE_SCHEMA_VERSION,
       meta: current.meta,
       activeRun: sanitizedRun,
+      history: current.history,
     });
   }
 
@@ -415,7 +652,8 @@ export class RogueliteSaveStore {
 
   /**
    * Records a finished run into persistent RogueliteMetaState (bestScore, highestWave,
-   * totalClears, totalRuns) and clears the active run checkpoint.
+   * totalClears, totalRuns), prepends an optional run history entry (FIFO capped at
+   * ROGUELITE_MAX_RUN_HISTORY), and clears the active run checkpoint.
    */
   recordRunFinished(summary: RogueliteRunSummaryInput): RogueliteMetaState {
     const current = this.load();
@@ -431,10 +669,18 @@ export class RogueliteSaveStore {
       totalRuns: current.meta.totalRuns + 1,
     };
 
+    const sanitizedEntry = summary.historyEntry
+      ? sanitizeRogueliteHistoryEntry(summary.historyEntry)
+      : null;
+    const nextHistory = sanitizedEntry
+      ? [sanitizedEntry, ...current.history].slice(0, ROGUELITE_MAX_RUN_HISTORY)
+      : current.history;
+
     this.writeEnvelope({
       version: ROGUELITE_SAVE_SCHEMA_VERSION,
       meta: nextMeta,
       activeRun: null,
+      history: nextHistory,
     });
 
     return nextMeta;

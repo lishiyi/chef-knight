@@ -169,6 +169,9 @@ const FALLBACK_ROGUELITE_HOT: RogueliteHotSnapshot = Object.freeze({
   bossVictoryRewardCollected: false,
   bossVictoryFallbackGold: 0,
   bossVictoryHoldProgress: 0,
+  bossVictorySpeedBonusGold: 0,
+  bossVictorySpeedBonusXp: 0,
+  bossVictorySpeedBonusSec: 0,
   moduleCooldowns: Object.freeze([]),
 });
 
@@ -184,6 +187,7 @@ const FALLBACK_ROGUELITE_COLD: RogueliteColdSnapshot = Object.freeze({
   isBossWave: false,
   weaponId: 'iron_spatula',
   archetypeId: 'default_chef',
+  level: 1,
   ownedItems: EMPTY_NUMBER_RECORD,
   equippedModules: Object.freeze([]),
   weaponModIds: Object.freeze([]),
@@ -249,6 +253,19 @@ const FALLBACK_ROGUELITE_COLD: RogueliteColdSnapshot = Object.freeze({
   bossKilledEarly: false,
   lastBossRewardItemId: null,
   hasResumableRun: false,
+  runStats: Object.freeze({
+    totalCombatSec: 0,
+    eliteKills: 0,
+    weaponDamage: 0,
+    moduleDamage: 0,
+    totalGoldEarned: 0,
+    totalGoldSpent: 0,
+    totalHitsTaken: 0,
+    totalDodges: 0,
+    totalHealing: 0,
+    fastestBossKillSec: null,
+    bossSpeedBonusGold: 0,
+  }),
   meta: Object.freeze({
     version: 1,
     updatedAtIso: '',
@@ -257,6 +274,7 @@ const FALLBACK_ROGUELITE_COLD: RogueliteColdSnapshot = Object.freeze({
     totalClears: 0,
     totalRuns: 0,
   }),
+  history: Object.freeze([]),
 });
 
 function reuseRogueliteHot(
@@ -286,6 +304,9 @@ function reuseRogueliteHot(
     prev.bossVictoryRewardCollected === next.bossVictoryRewardCollected &&
     prev.bossVictoryFallbackGold === next.bossVictoryFallbackGold &&
     prev.bossVictoryHoldProgress === next.bossVictoryHoldProgress &&
+    prev.bossVictorySpeedBonusGold === next.bossVictorySpeedBonusGold &&
+    prev.bossVictorySpeedBonusXp === next.bossVictorySpeedBonusXp &&
+    prev.bossVictorySpeedBonusSec === next.bossVictorySpeedBonusSec &&
     ((prev.activeBoss === null && next.activeBoss === null) ||
       (prev.activeBoss !== null &&
         next.activeBoss !== null &&

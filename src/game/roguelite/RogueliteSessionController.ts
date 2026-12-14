@@ -36,12 +36,15 @@ import {
   ROGUELITE_MAX_MODULE_SLOTS,
   ROGUELITE_SHOP_ITEMS,
   ROGUELITE_TOTAL_WAVES,
+  type RogueliteDefeatCause,
   type RogueliteEquippedModule,
   type RogueliteLevelUpOption,
   type RogueliteMetaState,
   type RogueliteRarity,
+  type RogueliteRunHistoryEntry,
   type RogueliteRunPhase,
   type RogueliteRunState,
+  type RogueliteRunStats,
   type RogueliteShopOffer,
   type RogueliteStatDelta,
   type RogueliteWaveConfig,
@@ -74,7 +77,12 @@ import {
   RogueliteAutoModuleSystem,
   type RogueliteGoblinSummonEntity,
 } from './RogueliteAutoModuleSystem';
-import { ROGUELITE_SAVE_SCHEMA_VERSION, RogueliteSaveStore } from './RogueliteSaveStore';
+import {
+  createEmptyRogueliteRunStats,
+  ROGUELITE_SAVE_SCHEMA_VERSION,
+  RogueliteSaveStore,
+  sanitizeRogueliteRunStats,
+} from './RogueliteSaveStore';
 import {
   buyShopOffer,
   computeLeftoverBountyPayout,
@@ -174,6 +182,33 @@ export function computeRogueliteEnemyXp(
   return normalXp;
 }
 
+export interface BossSpeedKillBonus {
+  readonly bonusGold: number;
+  readonly bonusXp: number;
+  readonly remainingSec: number;
+}
+
+/**
+ * Computes extra Umami Gold and XP rewarded for slaying a stage Boss before the wave timer expires.
+ * Strongly incentivizes fast Boss execution over stalling to farm normal adds.
+ */
+export function computeBossSpeedKillBonus(
+  wave: RogueliteWaveConfig,
+  timeRemainingSec: number,
+): BossSpeedKillBonus {
+  if (!wave.isBossWave || !Number.isFinite(timeRemainingSec) || timeRemainingSec <= 0) {
+    return { bonusGold: 0, bonusXp: 0, remainingSec: 0 };
+  }
+  const remainRatio = Math.max(0, Math.min(1, timeRemainingSec / Math.max(1, wave.durationSec)));
+  const bonusGold = Math.round(wave.bossKillBonusGold * remainRatio * 0.85);
+  const bonusXp = Math.round(computeRogueliteEnemyXp(wave, 3, false, true) * remainRatio * 0.7);
+  return {
+    bonusGold,
+    bonusXp,
+    remainingSec: Math.round(Math.min(wave.durationSec, timeRemainingSec) * 10) / 10,
+  };
+}
+
 /**
  * v1.2-C: Passive contact damage is strictly 0 for all Roguelite enemies (normal, split children,
  * elites, and bosses). Only active telegraphed attacks, projectiles, traps, and Boss skills deal damage.
@@ -222,6 +257,38 @@ export function pickWeightedSpawnEntry(
   return pool[pool.length - 1];
 }
 
+interface MutableRogueliteRunStats {
+  totalCombatSec: number;
+  eliteKills: number;
+  weaponDamage: number;
+  moduleDamage: number;
+  totalGoldEarned: number;
+  totalGoldSpent: number;
+  totalHitsTaken: number;
+  totalDodges: number;
+  totalHealing: number;
+  fastestBossKillSec: number | null;
+  bossSpeedBonusGold: number;
+  defeatCause?: RogueliteDefeatCause;
+}
+
+function toMutableRunStats(stats: RogueliteRunStats): MutableRogueliteRunStats {
+  return {
+    totalCombatSec: stats.totalCombatSec,
+    eliteKills: stats.eliteKills,
+    weaponDamage: stats.weaponDamage,
+    moduleDamage: stats.moduleDamage,
+    totalGoldEarned: stats.totalGoldEarned,
+    totalGoldSpent: stats.totalGoldSpent,
+    totalHitsTaken: stats.totalHitsTaken,
+    totalDodges: stats.totalDodges,
+    totalHealing: stats.totalHealing,
+    fastestBossKillSec: stats.fastestBossKillSec,
+    bossSpeedBonusGold: stats.bossSpeedBonusGold,
+    ...(stats.defeatCause !== undefined ? { defeatCause: stats.defeatCause } : {}),
+  };
+}
+
 interface MutableRogueliteRunState {
   runId: string;
   version: number;
@@ -245,6 +312,7 @@ interface MutableRogueliteRunState {
   totalKills: number;
   bossesSlain: number;
   score: number;
+  runStats: MutableRogueliteRunStats;
 }
 
 interface LevelUpTemplate {
@@ -599,6 +667,9 @@ export const IDLE_ROGUELITE_HOT_SNAPSHOT: RogueliteHotSnapshot = Object.freeze({
   bossVictoryRewardCollected: false,
   bossVictoryFallbackGold: 0,
   bossVictoryHoldProgress: 0,
+  bossVictorySpeedBonusGold: 0,
+  bossVictorySpeedBonusXp: 0,
+  bossVictorySpeedBonusSec: 0,
   moduleCooldowns: Object.freeze([]),
 });
 
@@ -610,6 +681,9 @@ export interface RogueliteWaveTelemetry {
   readonly playerDodges: number;
   readonly hpHealedBySoupAura: number;
   readonly hpHealedByLifesteal: number;
+  readonly hpHealedByRegen: number;
+  readonly eliteKills: number;
+  readonly goldEarnedInCombat: number;
   readonly killGoldDropped: number;
   readonly killGoldCollected: number;
   readonly bountyPoolPayout: number;
@@ -628,6 +702,9 @@ interface MutableRogueliteWaveTelemetry {
   playerDodges: number;
   hpHealedBySoupAura: number;
   hpHealedByLifesteal: number;
+  hpHealedByRegen: number;
+  eliteKills: number;
+  goldEarnedInCombat: number;
   killGoldDropped: number;
   killGoldCollected: number;
   bountyPoolPayout: number;
@@ -647,6 +724,9 @@ function createEmptyWaveTelemetry(): MutableRogueliteWaveTelemetry {
     playerDodges: 0,
     hpHealedBySoupAura: 0,
     hpHealedByLifesteal: 0,
+    hpHealedByRegen: 0,
+    eliteKills: 0,
+    goldEarnedInCombat: 0,
     killGoldDropped: 0,
     killGoldCollected: 0,
     bountyPoolPayout: 0,
@@ -679,6 +759,7 @@ export class RogueliteSessionController {
   private run: MutableRogueliteRunState | null = null;
   private cachedStats: RogueliteComputedStats = DEFAULT_ROGUELITE_STATS;
   private cachedMeta: RogueliteMetaState;
+  private cachedHistory: readonly RogueliteRunHistoryEntry[];
   private cachedHasResumableRun = false;
 
   // Wave-local transient simulation state
@@ -713,12 +794,17 @@ export class RogueliteSessionController {
   private bossRewardCollected = false;
   private bossVictoryRevealedItemId: string | null = null;
   private bossVictoryFallbackGold = 0;
+  private bossVictorySpeedBonusGold = 0;
+  private bossVictorySpeedBonusXp = 0;
+  private bossVictorySpeedBonusSec = 0;
   private bossVictoryAudioPlayed = false;
   private bossChestTrailTimerSec = 0;
   private bossChestBounced = false;
 
   // Wave-local read-only telemetry (never persisted, never bumps coldRevision)
   private waveTelemetry: MutableRogueliteWaveTelemetry = createEmptyWaveTelemetry();
+  private waveTelemetryMerged = false;
+  private lastDamageSource: RogueliteDefeatCause | undefined = undefined;
   private readonly seenEnemyProjectileIds = new Set<string>();
   private readonly normalEnemySpawnTimeSec = new Map<string, number>();
 
@@ -749,6 +835,7 @@ export class RogueliteSessionController {
     this.saveStore = saveStore;
     const loaded = this.saveStore.load();
     this.cachedMeta = loaded.meta;
+    this.cachedHistory = loaded.history;
     this.cachedHasResumableRun = Boolean(
       loaded.activeRun &&
         loaded.activeRun.phase !== 'victory' &&
@@ -809,6 +896,9 @@ export class RogueliteSessionController {
     this.bossRewardCollected = false;
     this.bossVictoryRevealedItemId = null;
     this.bossVictoryFallbackGold = 0;
+    this.bossVictorySpeedBonusGold = 0;
+    this.bossVictorySpeedBonusXp = 0;
+    this.bossVictorySpeedBonusSec = 0;
     this.bossVictoryAudioPlayed = false;
     this.bossChestTrailTimerSec = 0;
     this.bossChestBounced = false;
@@ -898,8 +988,34 @@ export class RogueliteSessionController {
     this.waveElapsedSec = 0;
     this.lastParryReflectSfxSec = -1;
     this.waveTelemetry = createEmptyWaveTelemetry();
+    this.waveTelemetryMerged = false;
+    this.lastDamageSource = undefined;
     this.seenEnemyProjectileIds.clear();
     this.normalEnemySpawnTimeSec.clear();
+  }
+
+  private mergeWaveTelemetryIntoRunStats(): void {
+    if (!this.run || this.waveTelemetryMerged) return;
+    this.waveTelemetryMerged = true;
+    const stats = this.run.runStats;
+    const tel = this.waveTelemetry;
+    stats.totalCombatSec =
+      Math.round((stats.totalCombatSec + Math.max(0, this.waveElapsedSec)) * 10) / 10;
+    stats.eliteKills += tel.eliteKills;
+    stats.weaponDamage += Math.round(tel.weaponDamage);
+    stats.moduleDamage += Math.round(tel.moduleDamage);
+    stats.totalGoldEarned += tel.goldEarnedInCombat;
+    stats.totalHitsTaken += tel.playerHitsTaken;
+    stats.totalDodges += tel.playerDodges;
+    stats.totalHealing += Math.round(
+      tel.hpHealedBySoupAura + tel.hpHealedByLifesteal + tel.hpHealedByRegen,
+    );
+    if (tel.bossKillElapsedSec !== null && tel.bossKillElapsedSec >= 0) {
+      const killSec = Math.max(0.1, Math.round(tel.bossKillElapsedSec * 10) / 10);
+      if (stats.fastestBossKillSec === null || killSec < stats.fastestBossKillSec) {
+        stats.fastestBossKillSec = killSec;
+      }
+    }
   }
 
   private observeEnemyProjectiles(projectiles: readonly EnemyProjectileEntity[]): void {
@@ -970,6 +1086,7 @@ export class RogueliteSessionController {
       totalKills: run.totalKills,
       bossesSlain: run.bossesSlain,
       score: run.score,
+      runStats: { ...run.runStats },
     };
   }
 
@@ -1038,6 +1155,7 @@ export class RogueliteSessionController {
       totalKills: 0,
       bossesSlain: 0,
       score: 0,
+      runStats: toMutableRunStats(createEmptyRogueliteRunStats()),
     };
     this.cachedStats = initialStats;
 
@@ -1097,6 +1215,7 @@ export class RogueliteSessionController {
       totalKills: saved.totalKills,
       bossesSlain: saved.bossesSlain,
       score: saved.score,
+      runStats: toMutableRunStats(sanitizeRogueliteRunStats(saved.runStats)),
     };
 
     this.cachedStats = computeRogueliteStatsFromRun(saved);
@@ -1379,6 +1498,7 @@ export class RogueliteSessionController {
           this.waveSpatulaClearGoldEarned < ROGUELITE_SPATULA_CLEAR_MAX_GOLD_PER_WAVE;
         if (canEarnGold) {
           this.waveSpatulaClearGoldEarned += 1;
+          this.waveTelemetry.goldEarnedInCombat += 1;
           this.run.gold += 1;
           this.run.score += 5;
         }
@@ -1659,6 +1779,11 @@ export class RogueliteSessionController {
     if (totalGold > 0) {
       this.run.gold += totalGold;
       this.run.score += totalGold * 2;
+      if (this.run.phase === 'combat') {
+        this.waveTelemetry.goldEarnedInCombat += totalGold;
+      } else {
+        this.run.runStats.totalGoldEarned += totalGold;
+      }
     }
 
     const grantedXp = Math.max(0, xp);
@@ -1755,6 +1880,7 @@ export class RogueliteSessionController {
             this.beginBossVictorySequence(meta.x, meta.y);
           }
         } else if (meta?.isElite) {
+          this.waveTelemetry.eliteKills += 1;
           this.triggerThrottledImpactHaptic();
         } else if (meta?.enemyId) {
           const spawnAt = this.normalEnemySpawnTimeSec.get(meta.enemyId);
@@ -1768,8 +1894,11 @@ export class RogueliteSessionController {
           }
         }
       },
-      onPlayerDamaged: (_amount, remainingHp) => {
+      onPlayerDamaged: (_amount, remainingHp, source) => {
         this.waveTelemetry.playerHitsTaken += 1;
+        if (source) {
+          this.lastDamageSource = source;
+        }
         if (this.run) {
           this.run.currentHp = remainingHp;
         }
@@ -1976,6 +2105,11 @@ export class RogueliteSessionController {
     this.bossRewardCollected = false;
     this.bossVictoryRevealedItemId = null;
     this.bossVictoryFallbackGold = 0;
+    const wave = getRogueliteWaveConfig(this.run.currentWave);
+    const speedBonus = computeBossSpeedKillBonus(wave, this.waveTimeRemainingSec);
+    this.bossVictorySpeedBonusGold = speedBonus.bonusGold;
+    this.bossVictorySpeedBonusXp = speedBonus.bonusXp;
+    this.bossVictorySpeedBonusSec = speedBonus.remainingSec;
     this.bossChestTrailTimerSec = 0;
     this.bossChestBounced = false;
 
@@ -2075,7 +2209,20 @@ export class RogueliteSessionController {
       shape: 'confetti',
     });
 
-    // 5) Show celebratory banner
+    // 5) Show celebratory banner + golden speed-kill floating callout
+    if (speedBonus.bonusGold > 0 || speedBonus.bonusXp > 0) {
+      this.ctx.renderer.effects.spawnFloatingText({
+        x: spawnX,
+        y: spawnY - 52,
+        text: t(this.ctx.saveData.settings.locale, 'rl_boss_speed_kill_float', {
+          gold: speedBonus.bonusGold,
+          xp: speedBonus.bonusXp,
+        }),
+        color: '#fde047',
+        isCrit: true,
+        durationSec: 1.45,
+      });
+    }
     this.ctx.showLayerBanner('👑 头领击破 · 战利品宝箱掉落！');
     this.ctx.markSnapshotDirty();
   }
@@ -2116,6 +2263,7 @@ export class RogueliteSessionController {
       const bonus = chest.fallbackGold || ROGUELITE_BOSS_VICTORY_FALLBACK_GOLD;
       this.run.gold += bonus;
       this.run.score += bonus * 2;
+      this.waveTelemetry.goldEarnedInCombat += bonus;
       this.lastBossRewardItemId = null;
       this.bossVictoryRevealedItemId = null;
       this.bossVictoryFallbackGold = bonus;
@@ -2287,7 +2435,8 @@ export class RogueliteSessionController {
         const healWhole = Math.floor(this.regenCarry);
         if (healWhole > 0) {
           this.regenCarry -= healWhole;
-          this.healPlayerInCombat(healWhole, false);
+          const res = this.healPlayerInCombat(healWhole, false);
+          this.waveTelemetry.hpHealedByRegen += res.healedHp;
         }
       }
 
@@ -2472,6 +2621,9 @@ export class RogueliteSessionController {
   private completeCurrentWave(wave: RogueliteWaveConfig, bossSlainEarly: boolean): void {
     if (!this.run) return;
 
+    // 0) Fold wave-local combat telemetry into cumulative runStats (zero per-frame cold bumps)
+    this.mergeWaveTelemetryIntoRunStats();
+
     // 1) Sum uncollected gold orbs on floor and bank them into Leftover Bounty Pool
     let uncollectedGold = 0;
     for (const drop of this.ctx.combatSystem.lootDrops) {
@@ -2506,7 +2658,27 @@ export class RogueliteSessionController {
     const alreadyPlayedBossAudio = this.bossVictoryAudioPlayed;
     const alreadyPlayedWaveClearAudio = this.waveClearAudioPlayed;
     if (isEarlyBossKill) {
-      earnedGold += wave.bossKillBonusGold;
+      const speedBonus = computeBossSpeedKillBonus(wave, this.waveTimeRemainingSec);
+      earnedGold += wave.bossKillBonusGold + speedBonus.bonusGold;
+      this.run.runStats.bossSpeedBonusGold += speedBonus.bonusGold;
+      if (speedBonus.bonusXp > 0) {
+        const player = this.ctx.movementSystem.getPlayerState();
+        this.grantRogueliteXp(speedBonus.bonusXp, player.x, player.y);
+      }
+      if (!alreadyPlayedBossAudio && (speedBonus.bonusGold > 0 || speedBonus.bonusXp > 0)) {
+        const player = this.ctx.movementSystem.getPlayerState();
+        this.ctx.renderer.effects.spawnFloatingText({
+          x: player.x,
+          y: player.y - 52,
+          text: t(this.ctx.saveData.settings.locale, 'rl_boss_speed_kill_float', {
+            gold: speedBonus.bonusGold,
+            xp: speedBonus.bonusXp,
+          }),
+          color: '#fde047',
+          isCrit: true,
+          durationSec: 1.45,
+        });
+      }
       this.run.score += 350 + Math.round(this.waveTimeRemainingSec * 10);
       if (!this.bossRewardCollected) {
         this.lastBossRewardItemId = this.grantRandomBossKillItem();
@@ -2522,6 +2694,7 @@ export class RogueliteSessionController {
       this.ctx.sound.play('portal', { pitchScale: 1.15 });
     }
     this.run.gold += earnedGold;
+    this.run.runStats.totalGoldEarned += earnedGold;
     this.run.score += wave.waveNumber * 50;
 
     // 4) Between-wave HP recovery (full recovery under Brotato pacing)
@@ -2618,6 +2791,10 @@ export class RogueliteSessionController {
 
   private finishRun(cleared: boolean): void {
     if (!this.run) return;
+    // Merge any unmerged active-wave telemetry (e.g. mid-wave defeat)
+    this.mergeWaveTelemetryIntoRunStats();
+    this.run.runStats.defeatCause = cleared ? undefined : (this.lastDamageSource ?? 'enemy');
+
     const skipVictoryFanfare = cleared && this.bossVictoryAudioPlayed;
     this.clearShopMusicDelayTimer();
     this.resetWaveClearState();
@@ -2632,12 +2809,39 @@ export class RogueliteSessionController {
     if (cleared) {
       this.run.score += 2000;
     }
+
+    const wave = getRogueliteWaveConfig(this.run.currentWave);
+    const historyEntry: RogueliteRunHistoryEntry = {
+      runId: this.run.runId,
+      finishedAtIso: new Date().toISOString(),
+      cleared,
+      reachedWave: this.run.currentWave,
+      stageIndex: wave.stageIndex,
+      floorIndex: wave.floorIndex,
+      biomeId: wave.biomeId,
+      weaponId: this.run.weaponId,
+      level: this.run.level,
+      score: this.run.score,
+      totalKills: this.run.totalKills,
+      bossesSlain: this.run.bossesSlain,
+      equippedModules: this.run.equippedModules.map((m) => ({ ...m })),
+      weaponModIds: [...this.run.weaponModIds],
+      ownedItems: { ...this.run.ownedItems },
+      runStats: { ...this.run.runStats },
+      finalStats: {
+        ...this.cachedStats,
+        activeSpecialEffects: [...this.cachedStats.activeSpecialEffects],
+        rawDeltas: { ...this.cachedStats.rawDeltas },
+      },
+    };
     const finalMeta = this.saveStore.recordRunFinished({
       score: this.run.score,
       highestWave: this.run.currentWave,
       cleared,
+      historyEntry,
     });
     this.cachedMeta = finalMeta;
+    this.cachedHistory = this.saveStore.loadHistory();
     this.cachedHasResumableRun = false;
 
     if (!skipVictoryFanfare) {
@@ -2688,6 +2892,7 @@ export class RogueliteSessionController {
     if (this.run.gold < cost) return false;
 
     this.run.gold -= cost;
+    this.run.runStats.totalGoldSpent += cost;
     this.levelUpRerollCount += 1;
     this.pendingLevelUpChoices = this.rollLevelUpChoices();
     this.ctx.sound.play('ui_click');
@@ -2755,7 +2960,9 @@ export class RogueliteSessionController {
     });
     if (!res.ok) return false;
 
+    const prevGold = this.run.gold;
     this.run.gold = res.gold;
+    this.run.runStats.totalGoldSpent += Math.max(0, prevGold - res.gold);
     this.run.shopOffers = res.offers;
     this.run.ownedItems = res.ownedItems;
     this.run.equippedModules = res.equippedModules;
@@ -2778,6 +2985,7 @@ export class RogueliteSessionController {
     if (this.run.gold < cost) return false;
 
     this.run.gold -= cost;
+    this.run.runStats.totalGoldSpent += cost;
     this.run.rerollCountThisShop += 1;
     this.run.shopOffers = generateShopOffers({
       waveNumber: this.run.currentWave,
@@ -2831,7 +3039,9 @@ export class RogueliteSessionController {
       waveNumber: this.run.currentWave,
     });
     if (!res.ok) return false;
+    const prevGold = this.run.gold;
     this.run.gold = res.gold;
+    this.run.runStats.totalGoldEarned += Math.max(0, res.gold - prevGold);
     this.run.equippedModules = res.equippedModules;
     this.recomputeStats(true);
     this.persistCheckpoint();
@@ -3026,6 +3236,9 @@ export class RogueliteSessionController {
       bossVictoryRewardCollected: this.bossVictorySettleActive && this.bossRewardCollected,
       bossVictoryFallbackGold: this.bossVictorySettleActive ? this.bossVictoryFallbackGold : 0,
       bossVictoryHoldProgress,
+      bossVictorySpeedBonusGold: this.bossVictorySettleActive ? this.bossVictorySpeedBonusGold : 0,
+      bossVictorySpeedBonusXp: this.bossVictorySettleActive ? this.bossVictorySpeedBonusXp : 0,
+      bossVictorySpeedBonusSec: this.bossVictorySettleActive ? this.bossVictorySpeedBonusSec : 0,
       moduleCooldowns: this.autoModuleSystem.getCooldownSnapshots(this.run.equippedModules),
     };
   }
@@ -3049,6 +3262,7 @@ export class RogueliteSessionController {
       isBossWave: wave.isBossWave,
       weaponId: this.run?.weaponId ?? DEFAULT_WEAPON_ID,
       archetypeId: this.run?.archetypeId ?? DEFAULT_CHEF_ARCHETYPE_ID,
+      level: this.run?.level ?? 1,
       ownedItems: this.run ? { ...this.run.ownedItems } : {},
       equippedModules: this.run ? this.run.equippedModules.map((m) => ({ ...m })) : [],
       weaponModIds: this.run ? [...this.run.weaponModIds] : [],
@@ -3066,7 +3280,9 @@ export class RogueliteSessionController {
       bossKilledEarly: this.bossKilledEarly,
       lastBossRewardItemId: this.lastBossRewardItemId,
       hasResumableRun: this.cachedHasResumableRun,
+      runStats: this.run ? { ...this.run.runStats } : createEmptyRogueliteRunStats(),
       meta: { ...this.cachedMeta },
+      history: this.cachedHistory,
     };
     this.cachedColdSnapshot = snap;
     return snap;

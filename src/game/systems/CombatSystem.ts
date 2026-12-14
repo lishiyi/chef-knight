@@ -213,7 +213,11 @@ export interface CombatStepCallbacks {
     },
   ) => void;
   readonly onTryConsumeShield?: () => boolean;
-  readonly onPlayerDamaged?: (amount: number, remainingHp: number) => void;
+  readonly onPlayerDamaged?: (
+    amount: number,
+    remainingHp: number,
+    source?: 'enemy' | 'projectile' | 'trap' | 'boss',
+  ) => void;
   readonly onChestOpened: (chest: DungeonChestEntity) => void;
   readonly onCurioOpened?: (curio: DungeonCurioEntity) => void;
   readonly onSpiceBagCollected?: (quantity: number) => void;
@@ -2213,7 +2217,8 @@ export class CombatSystem implements IGameSystem {
         scale: 1.38,
       },
     );
-    callbacks.onPlayerDamaged?.(finalAmount, this.playerHealth.current);
+    const resolvedSource: 'enemy' | 'projectile' | 'trap' | 'boss' = isBossSource ? 'boss' : source;
+    callbacks.onPlayerDamaged?.(finalAmount, this.playerHealth.current, resolvedSource);
     if (
       rl?.activeEffects.has('shockwave_on_hit') &&
       this.playerHealth.current > 0 &&
@@ -3905,7 +3910,8 @@ export class CombatSystem implements IGameSystem {
       callbacks,
       rng,
       nextEntityId: (prefix) => this.nextEntityId(prefix),
-      damagePlayer: (amount) => this.damagePlayer(amount, player, godMode, callbacks),
+      damagePlayer: (amount, isBossSource) =>
+        this.damagePlayer(amount, player, godMode, callbacks, 'enemy', Boolean(isBossSource)),
       clampCircleInArena: (body, radius, l) => this.clampCircleInArena(body, radius, l),
     });
   }

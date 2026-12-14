@@ -31,6 +31,8 @@ import {
   getDisplayStatValue,
 } from '@/ui/roguelite/rogueliteUiHelpers';
 import {
+  createEmptyRogueliteRunStats,
+  ROGUELITE_MAX_RUN_HISTORY,
   ROGUELITE_SAVE_SCHEMA_VERSION,
   ROGUELITE_STORAGE_KEY,
   RogueliteSaveStore,
@@ -750,6 +752,7 @@ describe('RogueliteSaveStore isolation & fault tolerance', () => {
       totalKills: 120,
       bossesSlain: 2,
       score: 2400,
+      runStats: createEmptyRogueliteRunStats(),
     };
 
     expect(rlStore.saveActiveRun(run)).toBe(true);
@@ -971,6 +974,118 @@ describe('RogueliteSaveStore isolation & fault tolerance', () => {
     expect(rlStore.saveActiveRun(run)).toBe(true);
     const loaded = rlStore.loadActiveRun();
     expect(loaded?.levelUpStatDeltas[0]?.flatDamage).toBe(6);
+  });
+
+  it('caps persisted run history strictly at ROGUELITE_MAX_RUN_HISTORY (FIFO), degrades legacy saves without history/runStats, and never pollutes mainline save key', () => {
+    const { backend, store, setSpy } = createMemoryStorage();
+    const mainlineBefore = JSON.stringify({ version: 1, gold: 777, stage: 'mainline' });
+    store.set(SAVE_STORAGE_KEY, mainlineBefore);
+
+    const rlStore = new RogueliteSaveStore(ROGUELITE_STORAGE_KEY, backend);
+
+    // 1) Legacy save envelope lacking `history` and `activeRun.runStats` loads cleanly
+    store.set(
+      ROGUELITE_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        meta: { bestScore: 1200, highestWave: 6, totalClears: 0, totalRuns: 2 },
+        activeRun: {
+          runId: 'legacy_no_stats',
+          weaponId: DEFAULT_WEAPON_ID,
+          currentWave: 5,
+          phase: 'shop',
+          gold: 50,
+          currentHp: 70,
+        },
+      }),
+    );
+    const legacyEnvelope = rlStore.load();
+    expect(legacyEnvelope.history).toEqual([]);
+    expect(legacyEnvelope.activeRun?.runId).toBe('legacy_no_stats');
+    expect(legacyEnvelope.activeRun?.runStats).toEqual(createEmptyRogueliteRunStats());
+
+    // 2) Record 25 finished runs -> strictly truncated to latest ROGUELITE_MAX_RUN_HISTORY (20) in FIFO order
+    const baseStats = computeRogueliteStats({});
+    const totalToInsert = ROGUELITE_MAX_RUN_HISTORY + 5;
+    for (let i = 1; i <= totalToInsert; i += 1) {
+      const waveNum = Math.min(ROGUELITE_TOTAL_WAVES, i);
+      const waveCfg = ROGUELITE_WAVES[waveNum - 1]!;
+      rlStore.recordRunFinished({
+        score: i * 100,
+        highestWave: waveNum,
+        cleared: i === totalToInsert,
+        historyEntry: {
+          runId: `run_hist_${i}`,
+          finishedAtIso: `2026-12-14T00:${String(i).padStart(2, '0')}:00.000Z`,
+          cleared: i === totalToInsert,
+          reachedWave: waveNum,
+          stageIndex: waveCfg.stageIndex,
+          floorIndex: waveCfg.floorIndex,
+          biomeId: waveCfg.biomeId,
+          weaponId: DEFAULT_WEAPON_ID,
+          level: i,
+          score: i * 100,
+          totalKills: i * 10,
+          bossesSlain: Math.floor(waveNum / 3),
+          equippedModules: [],
+          weaponModIds: [],
+          ownedItems: { rl_item_cast_iron_skillet: 1 },
+          runStats: {
+            ...createEmptyRogueliteRunStats(),
+            totalCombatSec: i * 30,
+            weaponDamage: i * 500,
+          },
+          finalStats: baseStats,
+        },
+      });
+    }
+
+    const history = rlStore.loadHistory();
+    expect(history).toHaveLength(ROGUELITE_MAX_RUN_HISTORY);
+    expect(history[0]?.runId).toBe(`run_hist_${totalToInsert}`);
+    expect(history[ROGUELITE_MAX_RUN_HISTORY - 1]?.runId).toBe('run_hist_6');
+    expect(history.some((e) => e.runId === 'run_hist_1')).toBe(false);
+
+    // 3) Corrupted history entries (unknown items, NaN fields, invalid defeatCause) sanitize safely
+    store.set(
+      ROGUELITE_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        meta: {},
+        activeRun: null,
+        history: [
+          null,
+          { runId: '' },
+          {
+            runId: 'corrupt_entry',
+            cleared: false,
+            reachedWave: 999,
+            score: Number.NaN,
+            ownedItems: { unknown_bogus_item: 9, rl_item_cast_iron_skillet: 99 },
+            runStats: { weaponDamage: -50, moduleDamage: 'bad', defeatCause: 'invalid_source' },
+            finalStats: { maxHp: 'bad' },
+          },
+        ],
+      }),
+    );
+    const sanitizedHistory = rlStore.loadHistory();
+    expect(sanitizedHistory).toHaveLength(1);
+    expect(sanitizedHistory[0]?.runId).toBe('corrupt_entry');
+    expect(sanitizedHistory[0]?.reachedWave).toBe(ROGUELITE_TOTAL_WAVES);
+    expect(sanitizedHistory[0]?.score).toBe(0);
+    expect(sanitizedHistory[0]?.ownedItems['unknown_bogus_item']).toBeUndefined();
+    expect(sanitizedHistory[0]?.ownedItems['rl_item_cast_iron_skillet']).toBe(
+      ROGUELITE_SHOP_ITEMS.find((it) => it.id === 'rl_item_cast_iron_skillet')!.maxStacks,
+    );
+    expect(sanitizedHistory[0]?.runStats.weaponDamage).toBe(0);
+    expect(sanitizedHistory[0]?.runStats.defeatCause).toBeUndefined();
+    expect(sanitizedHistory[0]?.finalStats.maxHp).toBeGreaterThan(0);
+
+    // 4) Mainline save key was NEVER read/written/polluted
+    expect(store.get(SAVE_STORAGE_KEY)).toBe(mainlineBefore);
+    for (const call of setSpy.mock.calls) {
+      expect(call[0]).toBe(ROGUELITE_STORAGE_KEY);
+    }
   });
 });
 

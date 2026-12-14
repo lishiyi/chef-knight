@@ -37,6 +37,7 @@ import {
 import { ROGUELITE_STORAGE_KEY, RogueliteSaveStore } from '@/game/roguelite/RogueliteSaveStore';
 import {
   buildRogueliteComputedStats,
+  computeBossSpeedKillBonus,
   computeRogueliteEnemyContactDamage,
   computeRogueliteEnemyHp,
   computeRogueliteEnemyXp,
@@ -4823,6 +4824,176 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     expect(floatSpy).toHaveBeenLastCalledWith(
       expect.objectContaining({ text: '+8 XP', color: '#7dd3fc' }),
     );
+
+    engine.destroy();
+  });
+
+  it('v1.4-B: computeBossSpeedKillBonus rewards faster Boss kills strictly higher than slow kills, and returns 0 on timeout or non-boss waves', () => {
+    const bossWave = getRogueliteWaveConfig(3); // 1-3 Boss wave
+    const normalWave = getRogueliteWaveConfig(1); // 1-1 Normal wave
+
+    const fastKill = computeBossSpeedKillBonus(bossWave, 60);
+    const slowKill = computeBossSpeedKillBonus(bossWave, 10);
+    const timeoutSurvive = computeBossSpeedKillBonus(bossWave, 0);
+    const normalBonus = computeBossSpeedKillBonus(normalWave, 30);
+
+    expect(fastKill.bonusGold).toBeGreaterThan(slowKill.bonusGold);
+    expect(fastKill.bonusXp).toBeGreaterThan(slowKill.bonusXp);
+    expect(slowKill.bonusGold).toBeGreaterThan(0);
+    expect(slowKill.bonusXp).toBeGreaterThan(0);
+
+    const fastRatio = Math.min(1, 60 / bossWave.durationSec);
+    expect(fastKill.bonusGold).toBe(Math.round(bossWave.bossKillBonusGold * fastRatio * 0.85));
+    expect(fastKill.bonusXp).toBe(
+      Math.round(computeRogueliteEnemyXp(bossWave, 3, false, true) * fastRatio * 0.7),
+    );
+
+    expect(timeoutSurvive).toEqual({ bonusGold: 0, bonusXp: 0, remainingSec: 0 });
+    expect(normalBonus).toEqual({ bonusGold: 0, bonusXp: 0, remainingSec: 0 });
+  });
+
+  it('v1.4-B: grants Boss speed-kill gold/XP + HUD bonus + golden callout, avoids per-frame cold bumps, and archives both victory & defeat runs with accurate runStats', () => {
+    mockMathRandomSeeded(1402);
+    const { engine, rlStore } = createIsolatedRogueliteEngine();
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const ctrl = engine.getRogueliteController();
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+    const renderer = (
+      engine as unknown as {
+        renderer: {
+          effects: {
+            spawnFloatingText: (opts: { text: string; color: string }) => void;
+          };
+        };
+      }
+    ).renderer;
+    const floatSpy = vi.spyOn(renderer.effects, 'spawnFloatingText');
+
+    // Jump to Wave 3 (1-3 Boss) and equip a module so both weaponDamage and moduleDamage accumulate
+    ctrl.setWaveForTest(3);
+    const bossWave = getRogueliteWaveConfig(3);
+    const runInternal = ctrl as unknown as {
+      run: {
+        gold: number;
+        xp: number;
+        level: number;
+        equippedModules: RogueliteEquippedModule[];
+      };
+      waveTimeRemainingSec: number;
+      waveTelemetry: {
+        weaponDamage: number;
+        moduleDamage: number;
+      };
+    };
+    runInternal.run.equippedModules.push({
+      instanceId: 'rl_mod_test_1',
+      moduleId: 'mod_orbiting_spatulas',
+      tier: 2,
+      slotIndex: 0,
+    });
+
+    // Advance 1s of combat without bumping coldRevision on every combat tick
+    const coldRevBeforeCombat = ctrl.getColdRevision();
+    advanceTime(engine, 1.0);
+    expect(ctrl.getColdRevision()).toBe(coldRevBeforeCombat);
+
+    // Record simulated weapon + module damage and slay Boss with 50s remaining
+    runInternal.waveTelemetry.weaponDamage += 640;
+    runInternal.waveTelemetry.moduleDamage += 280;
+    runInternal.waveTimeRemainingSec = 50;
+    const expectedSpeedBonus = computeBossSpeedKillBonus(bossWave, 50);
+    const goldBeforeBossKill = runInternal.run.gold;
+    const boss = combat.enemies.find((e) => e.isBoss)!;
+    expect(boss).toBeDefined();
+    boss.hp = 1;
+    const p = engine.getSnapshot().player;
+    boss.x = p.x + 28;
+    boss.y = p.y;
+    combat.playerCombat.cooldownRemainingSec = 0;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+
+    // Boss victory sequence exposes speed-kill bonus on hot snapshot and spawns golden floating text
+    const hotDuringBossCelebration = engine.getSnapshot().rogueliteHot;
+    expect(hotDuringBossCelebration.bossVictoryActive).toBe(true);
+    expect(hotDuringBossCelebration.bossVictorySpeedBonusGold).toBe(expectedSpeedBonus.bonusGold);
+    expect(hotDuringBossCelebration.bossVictorySpeedBonusXp).toBe(expectedSpeedBonus.bonusXp);
+    expect(
+      floatSpy.mock.calls.some(
+        (call) =>
+          call[0]?.color === '#fde047' &&
+          call[0]?.text.includes(`+${expectedSpeedBonus.bonusGold}`),
+      ),
+    ).toBe(true);
+
+    // Finish Boss celebration -> completeCurrentWave grants speed bonus gold & XP and folds telemetry into runStats
+    advanceTime(
+      engine,
+      ROGUELITE_BOSS_VICTORY_CHEST_FORCE_COLLECT_SEC +
+        ROGUELITE_BOSS_VICTORY_POST_COLLECT_HOLD_SEC +
+        0.2,
+    );
+    const coldAfterBossWave = engine.getSnapshot().rogueliteCold;
+    expect(coldAfterBossWave.runStats.bossSpeedBonusGold).toBe(expectedSpeedBonus.bonusGold);
+    expect(coldAfterBossWave.runStats.weaponDamage).toBeGreaterThanOrEqual(640);
+    expect(coldAfterBossWave.runStats.moduleDamage).toBeGreaterThanOrEqual(280);
+    expect(coldAfterBossWave.runStats.totalCombatSec).toBeGreaterThan(0);
+    expect(coldAfterBossWave.runStats.fastestBossKillSec).not.toBeNull();
+    expect(runInternal.run.gold).toBeGreaterThanOrEqual(
+      goldBeforeBossKill +
+        bossWave.clearBountyGold +
+        bossWave.bossKillBonusGold +
+        expectedSpeedBonus.bonusGold,
+    );
+
+    // Complete Wave 24 (Victory) -> archived into history with cleared=true and defeatCause=undefined
+    ctrl.setWaveForTest(ROGUELITE_TOTAL_WAVES);
+    advanceTime(engine, 0.5);
+    expect(ctrl.debugFinishCurrentWave(true)).toBe(true);
+    const victorySnap = engine.getSnapshot().rogueliteCold;
+    expect(victorySnap.phase).toBe('victory');
+    expect(victorySnap.history).toHaveLength(1);
+    const victoryRecord = victorySnap.history[0]!;
+    expect(victoryRecord.cleared).toBe(true);
+    expect(victoryRecord.reachedWave).toBe(ROGUELITE_TOTAL_WAVES);
+    expect(victoryRecord.runStats.bossSpeedBonusGold).toBe(expectedSpeedBonus.bonusGold);
+    expect(victoryRecord.runStats.weaponDamage).toBeGreaterThanOrEqual(640);
+    expect(victoryRecord.runStats.moduleDamage).toBeGreaterThanOrEqual(280);
+    expect(victoryRecord.runStats.totalCombatSec).toBeGreaterThan(1.0);
+    expect(victoryRecord.runStats.defeatCause).toBeUndefined();
+
+    // Start a second run and die to an enemy projectile -> archived at index 0 with cleared=false & defeatCause='projectile'
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    advanceTime(engine, 0.6);
+    const p2 = engine.getSnapshot().player;
+    combat.playerHealth.invulnerableTimerSec = 0;
+    combat.playerHealth.current = 1;
+    combat.enemyProjectiles.push({
+      id: 'lethal_proj_test',
+      x: p2.x,
+      y: p2.y,
+      vx: 0,
+      vy: 0,
+      radius: 12,
+      damage: 999,
+      color: '#ef4444',
+      remainingSec: 2,
+    });
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+
+    const defeatSnap = engine.getSnapshot().rogueliteCold;
+    expect(defeatSnap.phase).toBe('defeat');
+    expect(defeatSnap.history).toHaveLength(2);
+    expect(rlStore.loadHistory()).toHaveLength(2);
+
+    const defeatRecord = defeatSnap.history[0]!;
+    expect(defeatRecord.cleared).toBe(false);
+    expect(defeatRecord.runStats.defeatCause).toBe('projectile');
+    expect(defeatRecord.runStats.totalCombatSec).toBeGreaterThan(0);
+    expect(defeatRecord.runStats.totalHitsTaken).toBeGreaterThanOrEqual(1);
+    // Victory record shifted to index 1
+    expect(defeatSnap.history[1]?.cleared).toBe(true);
 
     engine.destroy();
   });

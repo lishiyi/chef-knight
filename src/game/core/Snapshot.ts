@@ -357,6 +357,9 @@ export interface RogueliteHotSnapshot {
   readonly bossVictoryRewardCollected: boolean;
   readonly bossVictoryFallbackGold: number;
   readonly bossVictoryHoldProgress: number;
+  readonly bossVictorySpeedBonusGold: number;
+  readonly bossVictorySpeedBonusXp: number;
+  readonly bossVictorySpeedBonusSec: number;
   readonly moduleCooldowns: readonly import('@/data/roguelite').RogueliteModuleCooldownSnapshot[];
 }
 
@@ -372,6 +375,7 @@ export interface RogueliteColdSnapshot {
   readonly isBossWave: boolean;
   readonly weaponId: WeaponId;
   readonly archetypeId: import('@/data/roguelite').ChefArchetypeId;
+  readonly level: number;
   readonly ownedItems: Readonly<Record<string, number>>;
   readonly equippedModules: readonly import('@/data/roguelite').RogueliteEquippedModule[];
   readonly weaponModIds: readonly string[];
@@ -389,7 +393,9 @@ export interface RogueliteColdSnapshot {
   readonly bossKilledEarly: boolean;
   readonly lastBossRewardItemId: string | null;
   readonly hasResumableRun: boolean;
+  readonly runStats: import('@/data/roguelite').RogueliteRunStats;
   readonly meta: import('@/data/roguelite').RogueliteMetaState;
+  readonly history: readonly import('@/data/roguelite').RogueliteRunHistoryEntry[];
 }
 
 export type SnapshotChannel = 'any' | 'hot' | 'cold';

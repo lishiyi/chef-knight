@@ -30,6 +30,7 @@ import {
   CrownEliteIcon,
   HandShieldIcon,
   HearthFlameIcon,
+  LightningBoltIcon,
   PadlockIcon,
   RoomTreasureIcon,
   SynergyStarIcon,
@@ -88,6 +89,9 @@ const selectTopCenterHot = (hot: HotGameSnapshot) => ({
   bossVictoryRewardCollected: hot.rogueliteHot.bossVictoryRewardCollected,
   bossVictoryFallbackGold: hot.rogueliteHot.bossVictoryFallbackGold,
   bossVictoryHoldProgress: hot.rogueliteHot.bossVictoryHoldProgress,
+  bossVictorySpeedBonusGold: hot.rogueliteHot.bossVictorySpeedBonusGold,
+  bossVictorySpeedBonusXp: hot.rogueliteHot.bossVictorySpeedBonusXp,
+  bossVictorySpeedBonusSec: hot.rogueliteHot.bossVictorySpeedBonusSec,
   paused: hot.diagnostics.paused,
 });
 
@@ -248,6 +252,9 @@ const RogueliteTopCenterWave = memo(function RogueliteTopCenterWave({
     bossVictoryRewardCollected,
     bossVictoryFallbackGold,
     bossVictoryHoldProgress,
+    bossVictorySpeedBonusGold,
+    bossVictorySpeedBonusXp,
+    bossVictorySpeedBonusSec,
     paused,
   } = useEngineHotShallowSlice(engine, selectTopCenterHot);
 
@@ -495,6 +502,26 @@ const RogueliteTopCenterWave = memo(function RogueliteTopCenterWave({
                   ? t(locale, rewardItemDef.descKey)
                   : t(locale, 'rl_hud_boss_loot_fallback_desc')}
               </p>
+
+              {(bossVictorySpeedBonusGold > 0 || bossVictorySpeedBonusXp > 0) && (
+                <div
+                  data-testid="roguelite-boss-speed-bonus"
+                  className={`mt-1 inline-flex max-w-full items-center gap-1 rounded-lg border border-amber-500/80 bg-gradient-to-r from-amber-200/95 via-yellow-100 to-amber-100/95 font-mono font-black text-[#78350f] shadow-xs ${
+                    isCompactLandscape ? 'px-1.5 py-0.5 text-[9.5px]' : 'px-2 py-0.5 text-[10.5px]'
+                  }`}
+                >
+                  <LightningBoltIcon
+                    className={isCompactLandscape ? 'h-3 w-3 shrink-0' : 'h-3.5 w-3.5 shrink-0'}
+                  />
+                  <span className="truncate">
+                    {t(locale, 'rl_hud_boss_speed_bonus', {
+                      sec: Math.max(1, Math.round(bossVictorySpeedBonusSec)),
+                      gold: bossVictorySpeedBonusGold,
+                      xp: bossVictorySpeedBonusXp,
+                    })}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 

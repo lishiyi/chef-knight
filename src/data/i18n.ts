@@ -816,7 +816,39 @@ export type TranslationKey =
   | 'rl_result_items_count'
   | 'rl_result_retry_btn'
   | 'rl_result_return_title_btn'
-  | 'rl_result_return_kitchen_btn';
+  | 'rl_result_return_kitchen_btn'
+  | 'rl_boss_speed_kill_float'
+  | 'rl_hud_boss_speed_bonus'
+  | 'rl_result_level_duration_label'
+  | 'rl_result_kills_breakdown'
+  | 'rl_result_defeat_banner'
+  | 'rl_defeat_cause_enemy'
+  | 'rl_defeat_cause_projectile'
+  | 'rl_defeat_cause_trap'
+  | 'rl_defeat_cause_boss'
+  | 'rl_result_combat_stats_title'
+  | 'rl_result_damage_weapon'
+  | 'rl_result_damage_module'
+  | 'rl_result_damage_total'
+  | 'rl_result_hits_dodges_label'
+  | 'rl_result_healing_label'
+  | 'rl_result_gold_flow_label'
+  | 'rl_result_fastest_boss_label'
+  | 'rl_result_speed_bonus_gold_label'
+  | 'rl_result_final_stats_title'
+  | 'rl_result_items_wall_label'
+  | 'rl_result_items_empty'
+  | 'rl_result_items_inspect_hint'
+  | 'rl_result_saved_history_badge'
+  | 'rl_start_tab_weapons'
+  | 'rl_start_tab_history'
+  | 'rl_history_empty_title'
+  | 'rl_history_empty_desc'
+  | 'rl_history_back_to_list'
+  | 'rl_history_detail_title'
+  | 'rl_history_count_hint'
+  | 'rl_history_outcome_victory'
+  | 'rl_history_outcome_defeat';
 
 const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
   zh: {
@@ -1658,6 +1690,39 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_result_retry_btn: '再来一局',
     rl_result_return_title_btn: '返回主界面',
     rl_result_return_kitchen_btn: '返回厨房',
+    rl_boss_speed_kill_float: '⚡ 速杀赏金 +{gold} 币 · +{xp} XP',
+    rl_hud_boss_speed_bonus: '速杀赏金（剩 {sec}s）：+{gold} 币 · +{xp} XP',
+    rl_result_level_duration_label: '终局等级 / 时长',
+    rl_result_kills_breakdown: '精英 {elites} · 头领 {bosses}',
+    rl_result_defeat_banner: '止步于第 {stage}-{floor} 波 · 最后一击：{cause}',
+    rl_defeat_cause_enemy: '敌袭攻击',
+    rl_defeat_cause_projectile: '敌方弹幕',
+    rl_defeat_cause_trap: '场地机关',
+    rl_defeat_cause_boss: '生态头领',
+    rl_result_combat_stats_title: '战斗数据与输出占比',
+    rl_result_damage_weapon: '主武器',
+    rl_result_damage_module: '副手模块',
+    rl_result_damage_total: '总输出 {total}',
+    rl_result_hits_dodges_label: '受击 / 闪避',
+    rl_result_healing_label: '总治疗量',
+    rl_result_gold_flow_label: '鲜味币 收 / 支',
+    rl_result_fastest_boss_label: '最快头领击杀',
+    rl_result_speed_bonus_gold_label: '速杀赏金累计',
+    rl_result_final_stats_title: '终局核心属性',
+    rl_result_items_wall_label: '已购道具墙',
+    rl_result_items_empty: '本局未购买道具',
+    rl_result_items_inspect_hint: '点击道具图标查看名称与属性',
+    rl_result_saved_history_badge: '已归档至历史战绩（{count}/{max}）',
+    rl_start_tab_weapons: '选择兵器',
+    rl_start_tab_history: '历史战绩（{count}）',
+    rl_history_empty_title: '暂无灶火试炼历史战绩',
+    rl_history_empty_desc:
+      '完成任意一局试炼（通关或阵亡）后，将自动保存最近 {max} 局的完整战斗统计与构筑详情。',
+    rl_history_back_to_list: '返回列表',
+    rl_history_detail_title: '对局详细复盘',
+    rl_history_count_hint: '自动保存最近 {max} 局战绩，点击任意对局查看完整构筑复盘',
+    rl_history_outcome_victory: '通关',
+    rl_history_outcome_defeat: '止步',
   },
   en: {
     app_subtitle: 'DUNGEON CHEF',
@@ -2566,6 +2631,39 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_result_retry_btn: 'Play Again',
     rl_result_return_title_btn: 'Return to Title',
     rl_result_return_kitchen_btn: 'Return to Kitchen',
+    rl_boss_speed_kill_float: '⚡ Speed-Kill +{gold}G · +{xp} XP',
+    rl_hud_boss_speed_bonus: 'Speed-Kill ({sec}s left): +{gold}G · +{xp} XP',
+    rl_result_level_duration_label: 'Level / Time',
+    rl_result_kills_breakdown: '{elites} Elites · {bosses} Bosses',
+    rl_result_defeat_banner: 'Fallen on Wave {stage}-{floor} · Final Blow: {cause}',
+    rl_defeat_cause_enemy: 'Enemy Attack',
+    rl_defeat_cause_projectile: 'Enemy Projectile',
+    rl_defeat_cause_trap: 'Arena Trap',
+    rl_defeat_cause_boss: 'Stage Boss',
+    rl_result_combat_stats_title: 'Combat Telemetry & Damage Split',
+    rl_result_damage_weapon: 'Main Weapon',
+    rl_result_damage_module: 'Auto Modules',
+    rl_result_damage_total: 'Total DMG {total}',
+    rl_result_hits_dodges_label: 'Hits / Dodges',
+    rl_result_healing_label: 'Total Healing',
+    rl_result_gold_flow_label: 'Gold In / Out',
+    rl_result_fastest_boss_label: 'Fastest Boss',
+    rl_result_speed_bonus_gold_label: 'Speed-Kill Gold',
+    rl_result_final_stats_title: 'Final Build Stats',
+    rl_result_items_wall_label: 'Owned Items',
+    rl_result_items_empty: 'No shop items purchased',
+    rl_result_items_inspect_hint: 'Click any item icon to inspect stats',
+    rl_result_saved_history_badge: 'Archived in Match History ({count}/{max})',
+    rl_start_tab_weapons: 'Weapons',
+    rl_start_tab_history: 'History ({count})',
+    rl_history_empty_title: 'No Hearth Trial History Yet',
+    rl_history_empty_desc:
+      'Finish any trial (victory or defeat) to automatically archive up to {max} runs with full combat stats and builds.',
+    rl_history_back_to_list: 'Back to List',
+    rl_history_detail_title: 'Match Replay Summary',
+    rl_history_count_hint: 'Archives up to {max} recent runs — click any card for full replay',
+    rl_history_outcome_victory: 'WIN',
+    rl_history_outcome_defeat: 'LOSS',
   },
 };
 

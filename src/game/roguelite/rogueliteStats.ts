@@ -12,10 +12,14 @@ import {
   getRogueliteAutoModuleDef,
   getRogueliteShopItemDef,
   getWeaponModDef,
+  type RogueliteComputedStats,
   type RogueliteEquippedModule,
+  type RogueliteRawStatSums,
   type RogueliteRunState,
   type RogueliteStatDelta,
 } from '@/data/roguelite';
+
+export type { RogueliteComputedStats, RogueliteRawStatSums };
 
 export const ROGUELITE_BASE_STATS = {
   maxHp: 80,
@@ -80,62 +84,6 @@ export interface RogueliteStatAggregationInput {
   readonly equippedModules?: readonly RogueliteEquippedModule[];
   readonly weaponModIds?: readonly string[];
   readonly extraDeltas?: readonly RogueliteStatDelta[];
-}
-
-export interface RogueliteRawStatSums {
-  readonly maxHp: number;
-  readonly hpRegenPerSec: number;
-  readonly armor: number;
-  readonly dodgePct: number;
-  readonly flatDamage: number;
-  readonly damagePct: number;
-  readonly attackSpeedPct: number;
-  readonly critChancePct: number;
-  readonly critDamagePct: number;
-  readonly lifestealPct: number;
-  readonly moveSpeedPct: number;
-  readonly attackRangePct: number;
-  readonly pickupRadiusPct: number;
-  readonly luck: number;
-  readonly skillCooldownPct: number;
-  readonly summonPowerPct: number;
-  readonly shopDiscountPct: number;
-  readonly enemyBulletSpeedPct: number;
-}
-
-export interface RogueliteComputedStats {
-  readonly maxHp: number;
-  readonly hpRegenPerSec: number;
-  readonly armor: number;
-  /** Fraction of incoming damage mitigated by armor (positive = reduction, negative = vulnerability). */
-  readonly armorDamageReduction: number;
-  /** Final incoming damage multiplier = 1 - armorDamageReduction. */
-  readonly damageTakenMult: number;
-  readonly dodgePct: number;
-  /** Accumulated flat base damage bonus applied before `damageMult`. */
-  readonly flatDamage: number;
-  readonly damageMult: number;
-  readonly finalDamage: number;
-  readonly attackSpeedMult: number;
-  readonly attackSpeed: number;
-  readonly critChancePct: number;
-  readonly critDamageMult: number;
-  readonly lifestealPct: number;
-  readonly moveSpeedMult: number;
-  readonly moveSpeed: number;
-  readonly attackRangeMult: number;
-  readonly attackRange: number;
-  readonly pickupRadiusMult: number;
-  readonly pickupRadius: number;
-  readonly luck: number;
-  readonly skillCooldownPct: number;
-  /** Cooldown multiplier = 1 - skillCooldownPct. */
-  readonly skillCooldownMult: number;
-  readonly summonPowerMult: number;
-  readonly shopDiscountPct: number;
-  readonly enemyBulletSpeedMult: number;
-  readonly activeSpecialEffects: readonly string[];
-  readonly rawDeltas: RogueliteRawStatSums;
 }
 
 function clamp(value: number, min: number, max: number): number {

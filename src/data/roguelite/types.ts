@@ -234,6 +234,99 @@ export interface RogueliteModuleCooldownSnapshot {
   readonly cooldownRatio: number;
 }
 
+export interface RogueliteRawStatSums {
+  readonly maxHp: number;
+  readonly hpRegenPerSec: number;
+  readonly armor: number;
+  readonly dodgePct: number;
+  readonly flatDamage: number;
+  readonly damagePct: number;
+  readonly attackSpeedPct: number;
+  readonly critChancePct: number;
+  readonly critDamagePct: number;
+  readonly lifestealPct: number;
+  readonly moveSpeedPct: number;
+  readonly attackRangePct: number;
+  readonly pickupRadiusPct: number;
+  readonly luck: number;
+  readonly skillCooldownPct: number;
+  readonly summonPowerPct: number;
+  readonly shopDiscountPct: number;
+  readonly enemyBulletSpeedPct: number;
+}
+
+export interface RogueliteComputedStats {
+  readonly maxHp: number;
+  readonly hpRegenPerSec: number;
+  readonly armor: number;
+  /** Fraction of incoming damage mitigated by armor (positive = reduction, negative = vulnerability). */
+  readonly armorDamageReduction: number;
+  /** Final incoming damage multiplier = 1 - armorDamageReduction. */
+  readonly damageTakenMult: number;
+  readonly dodgePct: number;
+  /** Accumulated flat base damage bonus applied before `damageMult`. */
+  readonly flatDamage: number;
+  readonly damageMult: number;
+  readonly finalDamage: number;
+  readonly attackSpeedMult: number;
+  readonly attackSpeed: number;
+  readonly critChancePct: number;
+  readonly critDamageMult: number;
+  readonly lifestealPct: number;
+  readonly moveSpeedMult: number;
+  readonly moveSpeed: number;
+  readonly attackRangeMult: number;
+  readonly attackRange: number;
+  readonly pickupRadiusMult: number;
+  readonly pickupRadius: number;
+  readonly luck: number;
+  readonly skillCooldownPct: number;
+  /** Cooldown multiplier = 1 - skillCooldownPct. */
+  readonly skillCooldownMult: number;
+  readonly summonPowerMult: number;
+  readonly shopDiscountPct: number;
+  readonly enemyBulletSpeedMult: number;
+  readonly activeSpecialEffects: readonly string[];
+  readonly rawDeltas: RogueliteRawStatSums;
+}
+
+export type RogueliteDefeatCause = 'enemy' | 'projectile' | 'trap' | 'boss';
+
+export interface RogueliteRunStats {
+  readonly totalCombatSec: number;
+  readonly eliteKills: number;
+  readonly weaponDamage: number;
+  readonly moduleDamage: number;
+  readonly totalGoldEarned: number;
+  readonly totalGoldSpent: number;
+  readonly totalHitsTaken: number;
+  readonly totalDodges: number;
+  readonly totalHealing: number;
+  readonly fastestBossKillSec: number | null;
+  readonly bossSpeedBonusGold: number;
+  readonly defeatCause?: RogueliteDefeatCause;
+}
+
+export interface RogueliteRunHistoryEntry {
+  readonly runId: string;
+  readonly finishedAtIso: string;
+  readonly cleared: boolean;
+  readonly reachedWave: number;
+  readonly stageIndex: number;
+  readonly floorIndex: 1 | 2 | 3;
+  readonly biomeId: BiomeId;
+  readonly weaponId: WeaponId;
+  readonly level: number;
+  readonly score: number;
+  readonly totalKills: number;
+  readonly bossesSlain: number;
+  readonly equippedModules: readonly RogueliteEquippedModule[];
+  readonly weaponModIds: readonly string[];
+  readonly ownedItems: Readonly<Record<string, number>>;
+  readonly runStats: RogueliteRunStats;
+  readonly finalStats: RogueliteComputedStats;
+}
+
 export interface RogueliteRunState {
   readonly runId: string;
   readonly version: number;
@@ -258,6 +351,8 @@ export interface RogueliteRunState {
   readonly totalKills: number;
   readonly bossesSlain: number;
   readonly score: number;
+  /** Cumulative run-level combat telemetry persisted across shop checkpoints (optional for legacy saves). */
+  readonly runStats?: RogueliteRunStats;
 }
 
 export interface RogueliteMetaState {

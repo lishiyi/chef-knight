@@ -80,7 +80,7 @@ export interface EnemyAIStepOptions {
   readonly callbacks: CombatStepCallbacks;
   readonly rng: () => number;
   readonly nextEntityId: (prefix: string) => string;
-  readonly damagePlayer: (amount: number) => boolean;
+  readonly damagePlayer: (amount: number, isBossSource?: boolean) => boolean;
   readonly clampCircleInArena: (
     body: { x: number; y: number },
     radius: number,
@@ -155,11 +155,13 @@ export function updateEnemiesAI(options: EnemyAIStepOptions): boolean {
     ? (rogueliteLungeConfig.bossDirectDamageMult ?? rogueliteLungeConfig.activeMeleeDamageMult)
     : undefined;
   const bossDirectMin = rogueliteLungeConfig?.bossDirectDamageMin ?? 1;
-  const bossDirectDamagePlayer =
-    bossDirectMult !== undefined
-      ? (amount: number) =>
-          damagePlayer(Math.max(bossDirectMin, Math.round(amount * bossDirectMult)))
-      : damagePlayer;
+  const bossDirectDamagePlayer = (amount: number) =>
+    damagePlayer(
+      bossDirectMult !== undefined
+        ? Math.max(bossDirectMin, Math.round(amount * bossDirectMult))
+        : amount,
+      true,
+    );
 
   const fireRing = (
     boss: EnemyEntity,
