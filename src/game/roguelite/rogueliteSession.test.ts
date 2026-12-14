@@ -4776,4 +4776,54 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
 
     engine.destroy();
   });
+
+  it('v1.4-A: uses warm gold (#fbbf24) for normal gold pickups, bright gold (#fde047) for bounty payouts, and sky blue (#7dd3fc) for pure XP floating text', () => {
+    const { engine } = createIsolatedRogueliteEngine();
+    engine.startRogueliteRun('iron_spatula');
+    const internal = engine as unknown as {
+      renderer: {
+        effects: {
+          spawnFloatingText: (opts: {
+            x: number;
+            y: number;
+            text: string;
+            color: string;
+            durationSec?: number;
+          }) => void;
+        };
+      };
+      rogueliteController: {
+        run: { leftoverBountyPool: number };
+        collectGoldAndXp: (
+          gold: number,
+          xp: number,
+          x: number,
+          y: number,
+          recordTelemetry?: boolean,
+        ) => void;
+      };
+    };
+
+    const floatSpy = vi.spyOn(internal.renderer.effects, 'spawnFloatingText');
+
+    // 1) Normal gold pickup (no bounty pool) -> warm gold #fbbf24 (never heal green #86efac)
+    internal.rogueliteController.run.leftoverBountyPool = 0;
+    internal.rogueliteController.collectGoldAndXp(5, 0, 100, 100, false);
+    expect(floatSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ text: '+5 🪙', color: '#fbbf24' }),
+    );
+
+    // 2) Bounty-boosted gold pickup -> bright gold #fde047
+    internal.rogueliteController.run.leftoverBountyPool = 10;
+    internal.rogueliteController.collectGoldAndXp(4, 0, 120, 120, false);
+    expect(floatSpy).toHaveBeenLastCalledWith(expect.objectContaining({ color: '#fde047' }));
+
+    // 3) Pure XP pickup -> sky blue #7dd3fc (never heal green)
+    internal.rogueliteController.collectGoldAndXp(0, 8, 140, 140, false);
+    expect(floatSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ text: '+8 XP', color: '#7dd3fc' }),
+    );
+
+    engine.destroy();
+  });
 });

@@ -1680,11 +1680,12 @@ export class RogueliteSessionController {
             ? `+${totalGold} 🪙(残羹×2)`
             : `+${totalGold} 🪙`
           : `+${grantedXp} XP`;
+    const color = totalGold > 0 ? (bountyBonus > 0 ? '#fde047' : '#fbbf24') : '#7dd3fc';
     this.ctx.renderer.effects.spawnFloatingText({
       x,
       y: y - 16,
       text: label,
-      color: bountyBonus > 0 ? '#fde047' : '#86efac',
+      color,
       durationSec: 0.75,
     });
   }
@@ -2122,7 +2123,7 @@ export class RogueliteSessionController {
         x: player.x,
         y: player.y - 44,
         text: `🎁 +${bonus} 🪙`,
-        color: '#fde68a',
+        color: '#fde047',
         isCrit: true,
         durationSec: 1.1,
       });

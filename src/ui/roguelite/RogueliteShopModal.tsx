@@ -12,6 +12,7 @@ import {
   ROGUELITE_SHOP_ITEMS,
   type RogueliteModuleTier,
   type RogueliteShopItemDef,
+  type RogueliteStatDelta,
   type WeaponModDef,
 } from '@/data/roguelite';
 import { getGamepadGlyphs, type ReadonlyGameSnapshot } from '@/game/core';
@@ -29,11 +30,13 @@ import {
 import { useDialogA11y } from '@/ui/useDialogA11y';
 import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 import {
+  formatComputedStatForKey,
   formatStatDeltaEntries,
   getDisplayStatValue,
   ROGUELITE_RARITY_STYLES,
   RogueliteModuleIcon,
   RogueliteShopItemIcon,
+  RogueliteStatKeyIcon,
   RogueliteWeaponModIcon,
   scaleStatDelta,
   UmamiCoinIcon,
@@ -53,6 +56,7 @@ export interface RogueliteShopModalProps {
 
 interface StatDisplayRow {
   readonly key: string;
+  readonly statKey: keyof RogueliteStatDelta;
   readonly labelKey: TranslationKey;
   readonly valueText: string;
   readonly tone: 'positive' | 'negative' | 'neutral';
@@ -226,110 +230,128 @@ export function RogueliteShopModal({
   const statRows: StatDisplayRow[] = [
     {
       key: 'maxHp',
+      statKey: 'maxHp',
       labelKey: 'rl_stat_max_hp',
-      valueText: `${Math.round(stats.maxHp)}`,
+      valueText: formatComputedStatForKey(stats, 'maxHp'),
       tone: toneFromDiff(stats.maxHp - ROGUELITE_BASE_STATS.maxHp),
     },
     {
       key: 'hpRegen',
+      statKey: 'hpRegenPerSec',
       labelKey: 'rl_stat_hp_regen',
-      valueText: `${(Math.round(displayHpRegen * 10) / 10).toFixed(1)}/s`,
+      valueText: formatComputedStatForKey(stats, 'hpRegenPerSec'),
       tone: toneFromDiff(displayHpRegen - ROGUELITE_BASE_STATS.hpRegenPerSec),
     },
     {
       key: 'armor',
+      statKey: 'armor',
       labelKey: 'rl_stat_armor',
       valueText: `${Math.round(stats.armor)} (${Math.round(stats.armorDamageReduction * 100)}%)`,
       tone: toneFromDiff(stats.armor - ROGUELITE_BASE_STATS.armor),
     },
     {
       key: 'dodge',
+      statKey: 'dodgePct',
       labelKey: 'rl_stat_dodge',
-      valueText: `${Math.round(displayDodge * 100)}%`,
+      valueText: formatComputedStatForKey(stats, 'dodgePct'),
       tone: toneFromDiff(displayDodge - ROGUELITE_BASE_STATS.dodgePct),
     },
     {
       key: 'flatDamage',
+      statKey: 'flatDamage',
       labelKey: 'rl_stat_flat_damage',
-      valueText: `${Math.round(displayFlatDamage)}`,
+      valueText: formatComputedStatForKey(stats, 'flatDamage'),
       tone: toneFromDiff(displayFlatDamage - ROGUELITE_BASE_STATS.baseDamage),
     },
     {
       key: 'damage',
+      statKey: 'damagePct',
       labelKey: 'rl_stat_damage',
-      valueText: `${Math.round(stats.damageMult * 100)}%`,
+      valueText: formatComputedStatForKey(stats, 'damagePct'),
       tone: toneFromDiff(stats.damageMult - 1),
     },
     {
       key: 'attackSpeed',
+      statKey: 'attackSpeedPct',
       labelKey: 'rl_stat_attack_speed',
-      valueText: `${Math.round(stats.attackSpeedMult * 100)}%`,
+      valueText: formatComputedStatForKey(stats, 'attackSpeedPct'),
       tone: toneFromDiff(stats.attackSpeedMult - 1),
     },
     {
       key: 'critChance',
+      statKey: 'critChancePct',
       labelKey: 'rl_stat_crit_chance',
-      valueText: `${Math.round(displayCritChance * 100)}%`,
+      valueText: formatComputedStatForKey(stats, 'critChancePct'),
       tone: toneFromDiff(displayCritChance - ROGUELITE_BASE_STATS.critChancePct),
     },
     {
       key: 'critDamage',
+      statKey: 'critDamagePct',
       labelKey: 'rl_stat_crit_damage',
-      valueText: `${Math.round(stats.critDamageMult * 100)}%`,
+      valueText: formatComputedStatForKey(stats, 'critDamagePct'),
       tone: toneFromDiff(stats.critDamageMult - ROGUELITE_BASE_STATS.critDamageMult),
     },
     {
       key: 'lifesteal',
+      statKey: 'lifestealPct',
       labelKey: 'rl_stat_lifesteal',
-      valueText: `${Math.round(displayLifesteal * 100)}%`,
+      valueText: formatComputedStatForKey(stats, 'lifestealPct'),
       tone: toneFromDiff(displayLifesteal - ROGUELITE_BASE_STATS.lifestealPct),
     },
     {
       key: 'moveSpeed',
+      statKey: 'moveSpeedPct',
       labelKey: 'rl_stat_move_speed',
-      valueText: `${Math.round(stats.moveSpeedMult * 100)}%`,
+      valueText: formatComputedStatForKey(stats, 'moveSpeedPct'),
       tone: toneFromDiff(stats.moveSpeedMult - 1),
     },
     {
       key: 'attackRange',
+      statKey: 'attackRangePct',
       labelKey: 'rl_stat_attack_range',
-      valueText: `${Math.round(stats.attackRangeMult * 100)}%`,
+      valueText: formatComputedStatForKey(stats, 'attackRangePct'),
       tone: toneFromDiff(stats.attackRangeMult - 1),
     },
     {
       key: 'pickupRadius',
+      statKey: 'pickupRadiusPct',
       labelKey: 'rl_stat_pickup_radius',
-      valueText: `${Math.round(stats.pickupRadiusMult * 100)}%`,
+      valueText: formatComputedStatForKey(stats, 'pickupRadiusPct'),
       tone: toneFromDiff(stats.pickupRadiusMult - 1),
     },
     {
       key: 'skillCd',
+      statKey: 'skillCooldownPct',
       labelKey: 'rl_stat_skill_cd',
-      valueText: `${Math.round(stats.skillCooldownPct * 100)}%`,
+      valueText: formatComputedStatForKey(stats, 'skillCooldownPct'),
       tone: toneFromDiff(stats.skillCooldownPct - ROGUELITE_BASE_STATS.skillCooldownPct),
     },
     {
       key: 'summonPower',
+      statKey: 'summonPowerPct',
       labelKey: 'rl_stat_summon_power',
-      valueText: `${Math.round(stats.summonPowerMult * 100)}%`,
+      valueText: formatComputedStatForKey(stats, 'summonPowerPct'),
       tone: toneFromDiff(stats.summonPowerMult - ROGUELITE_BASE_STATS.summonPowerMult),
     },
     {
       key: 'luck',
+      statKey: 'luck',
       labelKey: 'rl_stat_luck',
-      valueText: `${Math.round(stats.luck)}`,
+      valueText: formatComputedStatForKey(stats, 'luck'),
       tone: toneFromDiff(stats.luck - ROGUELITE_BASE_STATS.luck),
     },
     {
       key: 'shopDiscount',
+      statKey: 'shopDiscountPct',
       labelKey: 'rl_stat_shop_discount',
-      valueText: `${Math.round(stats.shopDiscountPct * 100)}%`,
+      valueText: formatComputedStatForKey(stats, 'shopDiscountPct'),
       tone: toneFromDiff(stats.shopDiscountPct - ROGUELITE_BASE_STATS.shopDiscountPct),
     },
     {
       key: 'enemyBulletSpeed',
+      statKey: 'enemyBulletSpeedPct',
       labelKey: 'rl_stat_enemy_bullet_speed',
-      valueText: `${Math.round(stats.enemyBulletSpeedMult * 100)}%`,
+      valueText: formatComputedStatForKey(stats, 'enemyBulletSpeedPct'),
       tone: toneFromDiff(
         stats.enemyBulletSpeedMult - ROGUELITE_BASE_STATS.enemyBulletSpeedMult,
         true,
@@ -543,9 +565,11 @@ export function RogueliteShopModal({
                       {/* Icon + Title */}
                       <div className={`flex items-center ${compact ? 'mt-1 gap-1' : 'mt-2 gap-2'}`}>
                         <div
-                          className={`flex shrink-0 items-center justify-center border border-[#b0895c]/70 bg-white/85 ${
-                            compact ? 'h-7 w-7 rounded-lg p-0.5' : 'h-10 w-10 rounded-xl p-1'
-                          }`}
+                          className={`flex shrink-0 items-center justify-center border ${
+                            offer.rarity === 'epic'
+                              ? 'border-amber-500/90 bg-amber-50/95 shadow-xs'
+                              : 'border-[#b0895c]/70 bg-white/85'
+                          } ${compact ? 'h-7 w-7 rounded-lg p-0.5' : 'h-10 w-10 rounded-xl p-1'}`}
                         >
                           {itemDef ? (
                             <RogueliteShopItemIcon
@@ -792,7 +816,7 @@ export function RogueliteShopModal({
                         data-tier={mod.tier}
                         className={`flex h-full min-h-0 items-center border-2 transition hover:brightness-[0.98] hover:shadow-sm ${
                           compact ? 'rounded-lg' : 'min-h-[76px] rounded-xl'
-                        } ${style.cardBorder} ${style.cardBg}`}
+                        } ${style.cardBorder} ${style.cardBg} ${style.glowClass}`}
                       >
                         <button
                           type="button"
@@ -806,9 +830,11 @@ export function RogueliteShopModal({
                           }`}
                         >
                           <div
-                            className={`flex shrink-0 items-center justify-center border border-[#b0895c]/70 bg-white/85 ${
-                              compact ? 'h-6 w-6 rounded-md p-0.5' : 'h-9 w-9 rounded-lg p-1'
-                            }`}
+                            className={`flex shrink-0 items-center justify-center border ${
+                              rarity === 'epic'
+                                ? 'border-amber-500/90 bg-amber-50/95 shadow-xs'
+                                : 'border-[#b0895c]/70 bg-white/85'
+                            } ${compact ? 'h-6 w-6 rounded-md p-0.5' : 'h-9 w-9 rounded-lg p-1'}`}
                           >
                             <RogueliteModuleIcon
                               moduleId={mod.moduleId}
@@ -945,7 +971,7 @@ export function RogueliteShopModal({
                             }}
                             className={`relative flex shrink-0 items-center justify-center border-2 transition active:scale-95 ${
                               compact ? 'h-9 w-9 rounded-lg' : 'h-11 w-11 rounded-xl'
-                            } ${style.cardBorder} ${style.cardBg} ${
+                            } ${style.cardBorder} ${style.cardBg} ${style.glowClass} ${
                               isSelected
                                 ? 'ring-2 ring-amber-500 ring-offset-1 ring-offset-[#f3e4c3]'
                                 : 'hover:brightness-95'
@@ -956,6 +982,11 @@ export function RogueliteShopModal({
                               itemId={def.id}
                               className={compact ? 'h-5.5 w-5.5' : 'h-6.5 w-6.5'}
                             />
+                            {def.rarity === 'epic' && (
+                              <span className="pointer-events-none absolute -top-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full border border-amber-700 bg-gradient-to-br from-yellow-200 to-amber-400 shadow-xs">
+                                <SynergyStarIcon className="h-2.5 w-2.5 text-amber-950" />
+                              </span>
+                            )}
                             {stacks > 1 && (
                               <span
                                 className={`pointer-events-none absolute -right-0.5 -bottom-0.5 rounded px-1 font-mono leading-tight font-black shadow-sm ${
@@ -974,6 +1005,7 @@ export function RogueliteShopModal({
                       })}
 
                       {ownedWeaponMods.map((mod) => {
+                        const epicStyle = ROGUELITE_RARITY_STYLES.epic;
                         const isSelected =
                           inspectedEntry?.kind === 'weapon_mod' && inspectedEntry.modId === mod.id;
                         const modName = t(locale, mod.nameKey);
@@ -988,9 +1020,9 @@ export function RogueliteShopModal({
                               lastInspectedTriggerRef.current = event.currentTarget;
                               setInspectedEntry({ kind: 'weapon_mod', modId: mod.id });
                             }}
-                            className={`relative flex shrink-0 items-center justify-center border-2 border-amber-500 bg-gradient-to-b from-[#fffbeb] to-[#fef3c7] transition active:scale-95 ${
+                            className={`relative flex shrink-0 items-center justify-center border-2 transition active:scale-95 ${
                               compact ? 'h-9 w-9 rounded-lg' : 'h-11 w-11 rounded-xl'
-                            } ${
+                            } ${epicStyle.cardBorder} ${epicStyle.cardBg} ${epicStyle.glowClass} ${
                               isSelected
                                 ? 'ring-2 ring-amber-500 ring-offset-1 ring-offset-[#f3e4c3]'
                                 : 'hover:brightness-95'
@@ -1054,8 +1086,12 @@ export function RogueliteShopModal({
                         : 'py-0.5 text-[11px] sm:py-[3px] sm:text-[11.5px]'
                     }`}
                   >
-                    <span className="truncate font-bold text-[#6b4226]">
-                      {t(locale, row.labelKey)}
+                    <span className="flex min-w-0 items-center gap-1.5 font-bold text-[#6b4226]">
+                      <RogueliteStatKeyIcon
+                        statKey={row.statKey}
+                        className={compact ? 'h-3 w-3 shrink-0' : 'h-3.5 w-3.5 shrink-0'}
+                      />
+                      <span className="truncate">{t(locale, row.labelKey)}</span>
                     </span>
                     <span
                       className={`shrink-0 font-mono tabular-nums ${

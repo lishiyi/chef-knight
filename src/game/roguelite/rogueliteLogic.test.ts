@@ -26,6 +26,7 @@ import { BIOMES } from '@/data/stages';
 import { DEFAULT_WEAPON_ID, WEAPONS } from '@/data/weapons';
 import {
   formatComputedStatForKey,
+  formatStatNumericValue,
   formatStatPreviewPair,
   getDisplayStatValue,
 } from '@/ui/roguelite/rogueliteUiHelpers';
@@ -1082,5 +1083,46 @@ describe('Roguelite stat display & level-up preview helpers (below-floor debt & 
     const neutral = computeRogueliteStats({});
     expect(formatComputedStatForKey(neutral, 'dodgePct')).toBe('0%');
     expect(formatComputedStatForKey(neutral, 'hpRegenPerSec')).toBe('0.0/s');
+  });
+
+  it('formats 100%-baseline multiplier stats as signed offsets (+0%, +30%, -15%) while keeping non-100% stats unchanged', () => {
+    const multiplierKeys = [
+      'damagePct',
+      'attackSpeedPct',
+      'moveSpeedPct',
+      'attackRangePct',
+      'pickupRadiusPct',
+      'summonPowerPct',
+      'enemyBulletSpeedPct',
+    ] as const;
+
+    const neutral = computeRogueliteStats({});
+    for (const key of multiplierKeys) {
+      expect(formatComputedStatForKey(neutral, key)).toBe('+0%');
+      expect(formatStatNumericValue(1.0, key)).toBe('+0%');
+      expect(formatStatNumericValue(1.3, key)).toBe('+30%');
+      expect(formatStatNumericValue(0.85, key)).toBe('-15%');
+    }
+
+    const boosted = computeRogueliteStats({
+      levelUpStatDeltas: [{ damagePct: 0.3, enemyBulletSpeedPct: -0.15 }],
+    });
+    expect(formatComputedStatForKey(boosted, 'damagePct')).toBe('+30%');
+    expect(formatComputedStatForKey(boosted, 'enemyBulletSpeedPct')).toBe('-15%');
+
+    const dmgPreview = formatStatPreviewPair(neutral, boosted, 'damagePct');
+    expect(dmgPreview).toEqual({ beforeVal: '+0%', afterVal: '+30%' });
+    const bulletPreview = formatStatPreviewPair(neutral, boosted, 'enemyBulletSpeedPct');
+    expect(bulletPreview).toEqual({ beforeVal: '+0%', afterVal: '-15%' });
+
+    // Non-100%-baseline stats keep their original absolute/multiplier display
+    expect(formatComputedStatForKey(neutral, 'critDamagePct')).toBe(
+      `${Math.round(ROGUELITE_BASE_STATS.critDamageMult * 100)}%`,
+    );
+    expect(formatComputedStatForKey(neutral, 'critChancePct')).toBe(
+      `${Math.round(ROGUELITE_BASE_STATS.critChancePct * 100)}%`,
+    );
+    expect(formatComputedStatForKey(neutral, 'skillCooldownPct')).toBe('0%');
+    expect(formatComputedStatForKey(neutral, 'shopDiscountPct')).toBe('0%');
   });
 });

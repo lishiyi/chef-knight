@@ -32,6 +32,7 @@ import {
   HearthFlameIcon,
   PadlockIcon,
   RoomTreasureIcon,
+  SynergyStarIcon,
   TempoHourglassIcon,
   TrophyCupIcon,
 } from '@/ui/components/HandDrawnIcons';
@@ -743,14 +744,21 @@ const RogueliteBottomLoadoutBar = memo(function RogueliteBottomLoadoutBar({
                 data-module-id={mod.moduleId}
                 data-tier={mod.tier}
                 title={modTitle}
-                className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 bg-[#24150d] ${
-                  style.slotBorder
-                } ${compactSlots ? 'h-9 w-9 p-1' : 'h-11 w-11 p-1.5'}`}
+                className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 ${
+                  rarity === 'epic'
+                    ? 'bg-gradient-to-b from-[#78440a] via-[#512c08] to-[#2e1705]'
+                    : 'bg-[#24150d]'
+                } ${style.slotBorder} ${compactSlots ? 'h-9 w-9 p-1' : 'h-11 w-11 p-1.5'}`}
               >
                 <RogueliteModuleIcon
                   moduleId={mod.moduleId}
                   className={compactSlots ? 'h-6 w-6' : 'h-7 w-7'}
                 />
+                {rarity === 'epic' && (
+                  <span className="pointer-events-none absolute top-0.5 left-0.5 flex h-3 w-3 items-center justify-center rounded-full border border-amber-700/80 bg-gradient-to-br from-yellow-200 to-amber-400 shadow-xs">
+                    <SynergyStarIcon className="h-2 w-2 text-amber-950" />
+                  </span>
+                )}
                 {/* Cooldown Sweep Mask */}
                 {cdRatio > 0.02 && (
                   <div

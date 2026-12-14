@@ -73,11 +73,11 @@ export const ROGUELITE_RARITY_STYLES: Readonly<Record<RogueliteRarity, Roguelite
     glowClass: 'shadow-[0_0_14px_rgba(192,132,252,0.28)]',
   },
   epic: {
-    cardBorder: 'border-amber-500',
-    cardBg: 'bg-gradient-to-b from-[#fffbeb] to-[#fef3c7]',
-    badgeClass: 'border-amber-600 bg-amber-200 text-amber-950',
-    slotBorder: 'border-amber-400',
-    glowClass: 'shadow-[0_0_18px_rgba(251,146,60,0.38)]',
+    cardBorder: 'border-[#d97706] ring-1 ring-amber-400/80',
+    cardBg: 'bg-gradient-to-br from-[#fef3c7] via-[#fde047]/75 to-[#fbbf24]/80',
+    badgeClass: 'border-amber-700 bg-gradient-to-r from-amber-300 to-yellow-200 text-amber-950',
+    slotBorder: 'border-amber-400 ring-1 ring-amber-300/80 shadow-[0_0_10px_rgba(251,191,36,0.55)]',
+    glowClass: 'shadow-[0_0_18px_rgba(245,158,11,0.48),inset_0_1px_0_rgba(255,255,255,0.65)]',
   },
 };
 
@@ -262,7 +262,7 @@ function getRawUnclampedStatValue(
   }
 }
 
-function formatStatNumericValue(value: number, key: keyof RogueliteStatDelta): string {
+export function formatStatNumericValue(value: number, key: keyof RogueliteStatDelta): string {
   switch (key) {
     case 'maxHp':
     case 'armor':
@@ -271,19 +271,22 @@ function formatStatNumericValue(value: number, key: keyof RogueliteStatDelta): s
       return `${normalizeZero(Math.round(value))}`;
     case 'hpRegenPerSec':
       return `${normalizeZero(Math.round(value * 10) / 10).toFixed(1)}/s`;
-    case 'dodgePct':
     case 'damagePct':
     case 'attackSpeedPct':
-    case 'critChancePct':
-    case 'critDamagePct':
-    case 'lifestealPct':
     case 'moveSpeedPct':
     case 'attackRangePct':
     case 'pickupRadiusPct':
-    case 'skillCooldownPct':
     case 'summonPowerPct':
+    case 'enemyBulletSpeedPct': {
+      const pct = normalizeZero(Math.round((value - 1) * 100));
+      return pct >= 0 ? `+${pct}%` : `${pct}%`;
+    }
+    case 'dodgePct':
+    case 'critChancePct':
+    case 'critDamagePct':
+    case 'lifestealPct':
+    case 'skillCooldownPct':
     case 'shopDiscountPct':
-    case 'enemyBulletSpeedPct':
       return `${normalizeZero(Math.round(value * 100))}%`;
   }
 }
@@ -472,6 +475,61 @@ export function RogueliteShopItemIcon({
     case 'economy':
       return <HarvestBasketIcon className={className} />;
     case 'counter':
+      return <LinkChainIcon className={className} />;
+  }
+}
+
+/** Hand-drawn / sprite icon for each of the 18 roguelite stat rows (zero system emojis). */
+export function RogueliteStatKeyIcon({
+  statKey,
+  className = 'h-3.5 w-3.5',
+}: {
+  readonly statKey: keyof RogueliteStatDelta;
+  readonly className?: string;
+}) {
+  switch (statKey) {
+    case 'maxHp':
+      return (
+        <img
+          src={CORE_SPRITES.heart}
+          alt=""
+          draggable={false}
+          className={`${className} object-contain`}
+        />
+      );
+    case 'hpRegenPerSec':
+      return <RoomSanctuaryIcon className={className} />;
+    case 'armor':
+      return <HandShieldIcon className={className} />;
+    case 'dodgePct':
+      return <CasualLeafIcon className={className} />;
+    case 'flatDamage':
+      return <CrossedBladesIcon className={className} />;
+    case 'damagePct':
+      return <HearthFlameIcon className={className} />;
+    case 'attackSpeedPct':
+      return <LightningBoltIcon className={className} />;
+    case 'critChancePct':
+      return <FlameBladesIcon className={className} />;
+    case 'critDamagePct':
+      return <SynergyStarIcon className={className} />;
+    case 'lifestealPct':
+      return <SpiceChiliIcon className={className} />;
+    case 'moveSpeedPct':
+      return <CasualLeafIcon className={`${className} hue-rotate-[145deg] brightness-110`} />;
+    case 'attackRangePct':
+      return <RoomPortalIcon className={className} />;
+    case 'pickupRadiusPct':
+      return <HarvestBasketIcon className={className} />;
+    case 'skillCooldownPct':
+      return <TempoHourglassIcon className={className} />;
+    case 'summonPowerPct':
+      return <BossHornIcon className={className} />;
+    case 'luck':
+      return <TrophyCupIcon className={className} />;
+    case 'shopDiscountPct':
+      return <UmamiCoinIcon className={className} />;
+    case 'enemyBulletSpeedPct':
       return <LinkChainIcon className={className} />;
   }
 }
