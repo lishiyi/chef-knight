@@ -317,6 +317,7 @@ export interface RogueliteCombatContext {
     critMult: number,
     effectiveRange: number,
   ) => void;
+  readonly onRangedPrimaryHit?: (enemy: EnemyEntity, damage: number, isCrit: boolean) => void;
   readonly onCritHit?: (enemy: EnemyEntity, damage: number) => void;
   readonly onMythicCritStarburst?: (enemy: EnemyEntity, damage: number) => void;
   readonly onDamageDealt?: (category: DamageSourceCategory, dealtDamage: number) => void;
@@ -2445,13 +2446,18 @@ export class CombatSystem implements IGameSystem {
             }
           }
         }
-        if (finalCrit && rl.activeEffects.has('burn_on_crit')) {
-          enemy.burnTimerSec = Math.max(enemy.burnTimerSec ?? 0, 3.0);
-          enemy.burnDps = Math.max(
-            enemy.burnDps ?? 0,
-            Math.max(2, Math.round(appliedDamage * 0.2)),
-          );
+        if (finalCrit) {
+          if (rl.activeEffects.has('burn_on_crit')) {
+            enemy.burnTimerSec = Math.max(enemy.burnTimerSec ?? 0, 3.0);
+            enemy.burnDps = Math.max(
+              enemy.burnDps ?? 0,
+              Math.max(2, Math.round(appliedDamage * 0.2)),
+            );
+          }
           rl.onCritHit?.(enemy, appliedDamage);
+        }
+        if (isRangedPrimary) {
+          rl.onRangedPrimaryHit?.(enemy, appliedDamage, finalCrit);
         }
         if (
           finalCrit &&

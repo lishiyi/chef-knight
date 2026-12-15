@@ -496,4 +496,248 @@ describe('GameEngine gamepad aiming, shortcuts, pause & disconnect handling', ()
 
     engine.destroy();
   });
+
+  it('triggers throttled dual-rumble for Roguelite ranged fire/hit and unguarded crit impact without mis-triggering burn_on_crit cooldown reduction', () => {
+    const playEffect = vi.fn().mockResolvedValue('complete');
+    stubGetGamepads(() => [makeMockGamepad({ index: 0, playEffect })]);
+
+    let nowMs = 20_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => nowMs);
+
+    const engine = new GameEngine();
+    engine.updateSettings({ hapticsEnabled: true });
+    expect(engine.startRogueliteRun('iron_spatula', undefined, 'ranged')).toBe(true);
+
+    const ctrl = engine.getRogueliteController();
+    const internalCtrl = ctrl as unknown as {
+      createStepCallbacks: (
+        wave: import('@/data/roguelite').RogueliteWaveConfig,
+      ) => import('@/game/systems/CombatSystem').CombatStepCallbacks;
+      autoModuleSystem: {
+        reduceAllCooldowns: (deltaSec: number) => void;
+      };
+    };
+    const combat = (
+      engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+    ).combatSystem;
+    const rlCtx = combat.getRogueliteContext();
+    expect(rlCtx).not.toBeNull();
+    expect(rlCtx?.combatStyle).toBe('ranged');
+    expect(rlCtx?.activeEffects.has('burn_on_crit')).toBe(false);
+
+    const wave1 = getRogueliteWaveConfig(1);
+    const callbacks = internalCtrl.createStepCallbacks(wave1);
+    const player = engine.getSnapshot().player;
+    const playerSpatial = {
+      ...player,
+      mouseWorldX: player.x + 120,
+      mouseWorldY: player.y,
+    };
+
+    // Ensure a bulky enemy exists for ranged hit & crit checks
+    expect(combat.enemies.length).toBeGreaterThan(0);
+    const targetEnemy = combat.enemies[0]!;
+    targetEnemy.hp = 5000;
+
+    // 1) Ranged primary fire triggers dual-rumble and throttles within 120ms
+    playEffect.mockClear();
+    rlCtx?.onRangedPrimaryFired?.(playerSpatial, 'iron_spatula', 12, 0, 1.5, 220);
+    expect(playEffect).toHaveBeenCalledTimes(1);
+    expect(playEffect).toHaveBeenLastCalledWith(
+      'dual-rumble',
+      expect.objectContaining({
+        duration: 35,
+        strongMagnitude: 0.06,
+        weakMagnitude: 0.22,
+      }),
+    );
+
+    nowMs += 50;
+    rlCtx?.onRangedPrimaryFired?.(playerSpatial, 'iron_spatula', 12, 0, 1.5, 220);
+    nowMs += 60;
+    rlCtx?.onRangedPrimaryFired?.(playerSpatial, 'iron_spatula', 12, 0, 1.5, 220);
+    expect(playEffect).toHaveBeenCalledTimes(1);
+
+    // Past 120ms -> triggers again (heavy weapon uses stronger profile)
+    nowMs += 20;
+    rlCtx?.onRangedPrimaryFired?.(playerSpatial, 'butcher_cleaver', 20, 0, 1.5, 220);
+    expect(playEffect).toHaveBeenCalledTimes(2);
+    expect(playEffect).toHaveBeenLastCalledWith(
+      'dual-rumble',
+      expect.objectContaining({
+        duration: 42,
+        strongMagnitude: 0.14,
+        weakMagnitude: 0.3,
+      }),
+    );
+
+    // 2) Ranged projectile non-crit hit triggers dual-rumble and throttles within 150ms
+    playEffect.mockClear();
+    combat.applyRogueliteDamageToEnemy({
+      enemyIndex: 0,
+      damage: 12,
+      sourceX: player.x,
+      sourceY: player.y,
+      knockSpeed: 0,
+      biomeId: wave1.biomeId,
+      isSignature: false,
+      isCrit: false,
+      skipCritRoll: true,
+      isRangedPrimary: true,
+      damageCategory: 'basic',
+      callbacks,
+    });
+    expect(playEffect).toHaveBeenCalledTimes(1);
+    expect(playEffect).toHaveBeenLastCalledWith(
+      'dual-rumble',
+      expect.objectContaining({
+        duration: 38,
+        strongMagnitude: 0.1,
+        weakMagnitude: 0.28,
+      }),
+    );
+
+    nowMs += 100;
+    combat.applyRogueliteDamageToEnemy({
+      enemyIndex: 0,
+      damage: 12,
+      sourceX: player.x,
+      sourceY: player.y,
+      knockSpeed: 0,
+      biomeId: wave1.biomeId,
+      isSignature: false,
+      isCrit: false,
+      skipCritRoll: true,
+      isRangedPrimary: true,
+      damageCategory: 'basic',
+      callbacks,
+    });
+    expect(playEffect).toHaveBeenCalledTimes(1);
+
+    nowMs += 60;
+    combat.applyRogueliteDamageToEnemy({
+      enemyIndex: 0,
+      damage: 12,
+      sourceX: player.x,
+      sourceY: player.y,
+      knockSpeed: 0,
+      biomeId: wave1.biomeId,
+      isSignature: false,
+      isCrit: false,
+      skipCritRoll: true,
+      isRangedPrimary: true,
+      damageCategory: 'basic',
+      callbacks,
+    });
+    expect(playEffect).toHaveBeenCalledTimes(2);
+
+    // 3) Without burn_on_crit, ranged & melee crits trigger impact haptic (once, no double-fire)
+    //    and do NOT call autoModuleSystem.reduceAllCooldowns
+    const reduceCooldownSpy = vi.spyOn(internalCtrl.autoModuleSystem, 'reduceAllCooldowns');
+    nowMs += 300;
+    playEffect.mockClear();
+    combat.applyRogueliteDamageToEnemy({
+      enemyIndex: 0,
+      damage: 18,
+      sourceX: player.x,
+      sourceY: player.y,
+      knockSpeed: 0,
+      biomeId: wave1.biomeId,
+      isSignature: false,
+      isCrit: true,
+      skipCritRoll: true,
+      isRangedPrimary: true,
+      damageCategory: 'basic',
+      callbacks,
+    });
+    expect(playEffect).toHaveBeenCalledTimes(1);
+    expect(playEffect).toHaveBeenLastCalledWith(
+      'dual-rumble',
+      expect.objectContaining({
+        duration: 42,
+        strongMagnitude: 0.18,
+        weakMagnitude: 0.38,
+      }),
+    );
+    expect(reduceCooldownSpy).not.toHaveBeenCalled();
+
+    nowMs += 300;
+    playEffect.mockClear();
+    combat.applyRogueliteDamageToEnemy({
+      enemyIndex: 0,
+      damage: 18,
+      sourceX: player.x,
+      sourceY: player.y,
+      knockSpeed: 0,
+      biomeId: wave1.biomeId,
+      isSignature: false,
+      isCrit: true,
+      skipCritRoll: true,
+      isRangedPrimary: false,
+      damageCategory: 'basic',
+      callbacks,
+    });
+    expect(playEffect).toHaveBeenCalledTimes(1);
+    expect(playEffect).toHaveBeenLastCalledWith(
+      'dual-rumble',
+      expect.objectContaining({
+        duration: 42,
+        strongMagnitude: 0.18,
+        weakMagnitude: 0.38,
+      }),
+    );
+    expect(reduceCooldownSpy).not.toHaveBeenCalled();
+
+    // 4) With hapticsEnabled: false -> strictly 0 triggers across all ranged & crit paths
+    engine.updateSettings({ hapticsEnabled: false });
+    nowMs += 500;
+    playEffect.mockClear();
+    rlCtx?.onRangedPrimaryFired?.(playerSpatial, 'iron_spatula', 12, 0, 1.5, 220);
+    rlCtx?.onRangedPrimaryFired?.(playerSpatial, 'butcher_cleaver', 20, 0, 1.5, 220);
+    combat.applyRogueliteDamageToEnemy({
+      enemyIndex: 0,
+      damage: 12,
+      sourceX: player.x,
+      sourceY: player.y,
+      knockSpeed: 0,
+      biomeId: wave1.biomeId,
+      isSignature: false,
+      isCrit: false,
+      skipCritRoll: true,
+      isRangedPrimary: true,
+      damageCategory: 'basic',
+      callbacks,
+    });
+    combat.applyRogueliteDamageToEnemy({
+      enemyIndex: 0,
+      damage: 18,
+      sourceX: player.x,
+      sourceY: player.y,
+      knockSpeed: 0,
+      biomeId: wave1.biomeId,
+      isSignature: false,
+      isCrit: true,
+      skipCritRoll: true,
+      isRangedPrimary: true,
+      damageCategory: 'basic',
+      callbacks,
+    });
+    combat.applyRogueliteDamageToEnemy({
+      enemyIndex: 0,
+      damage: 18,
+      sourceX: player.x,
+      sourceY: player.y,
+      knockSpeed: 0,
+      biomeId: wave1.biomeId,
+      isSignature: false,
+      isCrit: true,
+      skipCritRoll: true,
+      isRangedPrimary: false,
+      damageCategory: 'basic',
+      callbacks,
+    });
+    expect(playEffect).not.toHaveBeenCalled();
+
+    engine.destroy();
+  });
 });

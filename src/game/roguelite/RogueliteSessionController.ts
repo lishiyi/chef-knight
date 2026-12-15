@@ -855,10 +855,15 @@ export class RogueliteSessionController {
   private shopMusicDelayTimer: ReturnType<typeof setTimeout> | null = null;
 
   // Routine haptic cooldown timestamps (ms) to prevent continuous buzzing
-  private readonly lastRoutineHapticMs: Record<'shield_block' | 'hammer' | 'impact', number> = {
+  private readonly lastRoutineHapticMs: Record<
+    'shield_block' | 'hammer' | 'impact' | 'ranged_fire' | 'ranged_hit',
+    number
+  > = {
     shield_block: -Infinity,
     hammer: -Infinity,
     impact: -Infinity,
+    ranged_fire: -Infinity,
+    ranged_hit: -Infinity,
   };
 
   constructor(
@@ -887,10 +892,12 @@ export class RogueliteSessionController {
     this.lastRoutineHapticMs.shield_block = -Infinity;
     this.lastRoutineHapticMs.hammer = -Infinity;
     this.lastRoutineHapticMs.impact = -Infinity;
+    this.lastRoutineHapticMs.ranged_fire = -Infinity;
+    this.lastRoutineHapticMs.ranged_hit = -Infinity;
   }
 
   private tryConsumeRoutineHaptic(
-    channel: 'shield_block' | 'hammer' | 'impact',
+    channel: 'shield_block' | 'hammer' | 'impact' | 'ranged_fire' | 'ranged_hit',
     cooldownMs: number,
   ): boolean {
     if (!this.ctx.saveData.settings.hapticsEnabled) return false;
@@ -911,6 +918,23 @@ export class RogueliteSessionController {
   private triggerThrottledImpactHaptic(): void {
     if (this.tryConsumeRoutineHaptic('impact', 180)) {
       triggerGamepadRumble(42, 0.18, 0.38, this.ctx.saveData.settings.hapticsEnabled);
+    }
+  }
+
+  private triggerThrottledRangedFireHaptic(weaponId: WeaponId): void {
+    if (!this.tryConsumeRoutineHaptic('ranged_fire', 120)) return;
+    const isHeavyWeapon = weaponId === 'butcher_cleaver' || weaponId === 'cast_iron_wok';
+    if (isHeavyWeapon) {
+      triggerGamepadRumble(42, 0.14, 0.3, this.ctx.saveData.settings.hapticsEnabled);
+    } else {
+      triggerGamepadRumble(35, 0.06, 0.22, this.ctx.saveData.settings.hapticsEnabled);
+    }
+  }
+
+  private triggerThrottledRangedHitHaptic(isCrit: boolean): void {
+    if (isCrit) return;
+    if (this.tryConsumeRoutineHaptic('ranged_hit', 150)) {
+      triggerGamepadRumble(38, 0.1, 0.28, this.ctx.saveData.settings.hapticsEnabled);
     }
   }
 
@@ -1553,10 +1577,16 @@ export class RogueliteSessionController {
           lifeSec: 0.14,
           shape: 'spark',
         });
+        this.triggerThrottledRangedFireHaptic(weaponId);
+      },
+      onRangedPrimaryHit: (_enemy, _damage, isCrit) => {
+        this.triggerThrottledRangedHitHaptic(isCrit);
       },
       onCritHit: () => {
-        // Burn-on-crit also nudges active auto-module cooldowns forward slightly
-        this.autoModuleSystem.reduceAllCooldowns(0.15);
+        if (activeEffects.has('burn_on_crit')) {
+          // Burn-on-crit also nudges active auto-module cooldowns forward slightly
+          this.autoModuleSystem.reduceAllCooldowns(0.15);
+        }
         this.triggerThrottledImpactHaptic();
       },
       onMythicCritStarburst: (enemy, appliedDamage) => {
