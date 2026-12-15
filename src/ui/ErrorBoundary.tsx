@@ -11,6 +11,7 @@ import {
   downloadCrashReportJson,
   formatCrashReportJson,
   getConfiguredCrashWebhookUrl,
+  isFatalCrashSource,
   sendCrashReport,
 } from '@/game/core/CrashReporter';
 import { ROGUELITE_STORAGE_KEY } from '@/game/roguelite/RogueliteSaveStore';
@@ -154,6 +155,9 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   override componentDidMount(): void {
     this.unsubscribeCrash = crashReporter.subscribeCrash((report) => {
+      if (!isFatalCrashSource(report.source)) {
+        return;
+      }
       if (this.state.error || this.state.report) {
         return;
       }

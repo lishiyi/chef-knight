@@ -419,4 +419,127 @@ describe('BGM Beat Config, Duration-Budget LRU, Room Acoustics & Kitchen Breathi
       }
     }
   });
+
+  it('removes source from fadingSampleSources when stop() throws during fade-out', () => {
+    const { player, createdSources } = createMockBgmHarness();
+    const mockBuf = {
+      duration: BGM_TRACKS.fungal.loopDurationSec,
+      numberOfChannels: 2,
+      sampleRate: 44100,
+      getChannelData: () => new Float32Array(44100),
+    } as unknown as AudioBuffer;
+    player.storeDecodedBgmBuffer('fungal', mockBuf);
+
+    const prevWindow = globalThis.window;
+    (globalThis as unknown as { window: Record<string, unknown> }).window = {
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    };
+    try {
+      player.setSceneMusic('dungeon', 'fungal_foyer');
+      expect(createdSources.length).toBeGreaterThan(0);
+      const activeSrc = createdSources[0]!;
+      activeSrc.stop.mockImplementation(() => {
+        throw new Error('InvalidStateError');
+      });
+
+      // Store urgent buffer (kept resident in dungeon) and trigger immediate crossfade while stop() throws
+      player.storeDecodedBgmBuffer('urgent', mockBuf);
+      player.setUrgency(1);
+
+      const fadingSet = (player as unknown as { fadingSampleSources: Set<AudioBufferSourceNode> })
+        .fadingSampleSources;
+      expect(activeSrc.stop).toHaveBeenCalled();
+      expect(fadingSet.size).toBe(0);
+      expect(activeSrc.disconnect).toHaveBeenCalled();
+    } finally {
+      player.dispose();
+      if (prevWindow === undefined) {
+        delete (globalThis as unknown as { window?: unknown }).window;
+      } else {
+        (globalThis as unknown as { window: unknown }).window = prevWindow;
+      }
+    }
+  });
+
+  it('aborts hung BGM fetch after timeout, clears loadingBgmTracks, and records failed attempt', async () => {
+    vi.useFakeTimers();
+    const { player, mockCtx } = createMockBgmHarness();
+    (mockCtx as unknown as { decodeAudioData: ReturnType<typeof vi.fn> }).decodeAudioData = vi.fn();
+
+    const prevFetch = globalThis.fetch;
+    const prevWindow = globalThis.window;
+    (globalThis as unknown as { window: Record<string, unknown> }).window = {
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    };
+
+    const hangingFetch = vi.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            const abortErr = new Error('The operation was aborted.');
+            abortErr.name = 'AbortError';
+            reject(abortErr);
+          });
+        }),
+    );
+    globalThis.fetch = hangingFetch as unknown as typeof fetch;
+
+    try {
+      player.preloadBiomeBgm('fungal_foyer');
+      const internal = player as unknown as {
+        loadingBgmTracks: Set<string>;
+        failedBgmAttempts: Map<string, { count: number; retryAfterMs: number }>;
+      };
+      expect(internal.loadingBgmTracks.has('fungal')).toBe(true);
+
+      await vi.advanceTimersByTimeAsync(BgmPlayer.BGM_FETCH_TIMEOUT_MS);
+      expect(internal.loadingBgmTracks.has('fungal')).toBe(false);
+      expect(internal.failedBgmAttempts.get('fungal')?.count).toBe(1);
+    } finally {
+      player.dispose();
+      globalThis.fetch = prevFetch;
+      if (prevWindow === undefined) {
+        delete (globalThis as unknown as { window?: unknown }).window;
+      } else {
+        (globalThis as unknown as { window: unknown }).window = prevWindow;
+      }
+    }
+  });
+
+  it('defers bgm.onContextResumed in SoundManager.resume() until ctx.resume() resolves to running', async () => {
+    const sound = new SoundManager();
+    let resolveResume!: () => void;
+    const resumePromise = new Promise<void>((resolve) => {
+      resolveResume = resolve;
+    });
+    const fakeCtx = {
+      state: 'suspended' as AudioContextState,
+      currentTime: 5,
+      resume: vi.fn(() => resumePromise),
+      close: vi.fn(async () => {}),
+    };
+    const internal = sound as unknown as {
+      ctx: typeof fakeCtx | null;
+      bgm: BgmPlayer;
+    };
+    internal.ctx = fakeCtx;
+    const onContextResumedSpy = vi.spyOn(internal.bgm, 'onContextResumed');
+
+    sound.resume();
+    // Must NOT read stale currentTime synchronously while suspended
+    expect(onContextResumedSpy).not.toHaveBeenCalled();
+
+    // Context finishes resuming with updated currentTime
+    fakeCtx.state = 'running';
+    fakeCtx.currentTime = 42.5;
+    resolveResume();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(onContextResumedSpy).toHaveBeenCalledTimes(1);
+    expect(onContextResumedSpy).toHaveBeenCalledWith(42.5);
+    sound.dispose();
+  });
 });

@@ -205,6 +205,33 @@ export const TouchJoystick = memo(function TouchJoystick({
     }
   }, []);
 
+  const resetStick = useCallback(() => {
+    activePointerId.current = null;
+    moveGeomRef.current = null;
+    hideMoveRingVisuals();
+    onMoveAxis(0, 0);
+  }, [hideMoveRingVisuals, onMoveAxis]);
+
+  const resetAim = useCallback(() => {
+    aimPointerId.current = null;
+    aimCenterRef.current = null;
+    hideAimRingVisuals();
+    onAimClear();
+  }, [hideAimRingVisuals, onAimClear]);
+
+  const resetAttack = useCallback(() => {
+    attackPointerId.current = null;
+    setAttackPressed(false);
+    onAttackHeld(false);
+  }, [onAttackHeld]);
+
+  const resetAllPointers = useCallback(() => {
+    resetStick();
+    resetAim();
+    resetAttack();
+    setInteractPressed(false);
+  }, [resetStick, resetAim, resetAttack]);
+
   // Re-cache joystick zone metrics on mount, resize, or layout prop change (never during pointermove)
   useEffect(() => {
     if (!active) return;
@@ -215,22 +242,30 @@ export const TouchJoystick = memo(function TouchJoystick({
     };
   }, [active, refreshCachedZoneMetrics]);
 
+  // Reset captured pointers when app is backgrounded or loses focus (iOS PWA often skips pointercancel)
+  useEffect(() => {
+    if (!active) return;
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        resetAllPointers();
+      }
+    };
+    const handleBlur = () => {
+      resetAllPointers();
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('blur', handleBlur);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('blur', handleBlur);
+    };
+  }, [active, resetAllPointers]);
+
   useEffect(() => {
     if (!active) {
-      activePointerId.current = null;
-      moveGeomRef.current = null;
-      aimPointerId.current = null;
-      aimCenterRef.current = null;
-      attackPointerId.current = null;
-      hideMoveRingVisuals();
-      hideAimRingVisuals();
-      setInteractPressed(false);
-      setAttackPressed(false);
-      onMoveAxis(0, 0);
-      onAimClear();
-      onAttackHeld(false);
+      resetAllPointers();
     }
-  }, [active, hideMoveRingVisuals, hideAimRingVisuals, onMoveAxis, onAimClear, onAttackHeld]);
+  }, [active, resetAllPointers]);
 
   useEffect(() => {
     if (!hasInteractable) {
@@ -258,20 +293,6 @@ export const TouchJoystick = memo(function TouchJoystick({
       knobEl.style.transform = `translate3d(${knobX}px, ${knobY}px, 0)`;
     }
     onMoveAxis(axisX, axisY);
-  };
-
-  const resetStick = () => {
-    activePointerId.current = null;
-    moveGeomRef.current = null;
-    hideMoveRingVisuals();
-    onMoveAxis(0, 0);
-  };
-
-  const resetAim = () => {
-    aimPointerId.current = null;
-    aimCenterRef.current = null;
-    hideAimRingVisuals();
-    onAimClear();
   };
 
   const showManualSlash = isCombatScene && !autoAttack;
@@ -320,6 +341,10 @@ export const TouchJoystick = memo(function TouchJoystick({
           resetStick();
         }}
         onPointerCancel={(e) => {
+          if (activePointerId.current !== e.pointerId) return;
+          resetStick();
+        }}
+        onLostPointerCapture={(e) => {
           if (activePointerId.current !== e.pointerId) return;
           resetStick();
         }}
@@ -393,6 +418,10 @@ export const TouchJoystick = memo(function TouchJoystick({
             resetAim();
           }}
           onPointerCancel={(e) => {
+            if (aimPointerId.current !== e.pointerId) return;
+            resetAim();
+          }}
+          onLostPointerCapture={(e) => {
             if (aimPointerId.current !== e.pointerId) return;
             resetAim();
           }}
@@ -548,14 +577,14 @@ export const TouchJoystick = memo(function TouchJoystick({
                   }}
                   onPointerUp={(e) => {
                     if (attackPointerId.current !== e.pointerId) return;
-                    attackPointerId.current = null;
-                    setAttackPressed(false);
-                    onAttackHeld(false);
+                    resetAttack();
                   }}
                   onPointerCancel={() => {
-                    attackPointerId.current = null;
-                    setAttackPressed(false);
-                    onAttackHeld(false);
+                    resetAttack();
+                  }}
+                  onLostPointerCapture={(e) => {
+                    if (attackPointerId.current !== e.pointerId) return;
+                    resetAttack();
                   }}
                   className={`ck-touch-attack-btn pointer-events-auto relative flex touch-none flex-col items-center justify-center rounded-full font-black transition-transform ${
                     compact ? 'h-16 w-16' : 'h-20 w-20'

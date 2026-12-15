@@ -614,6 +614,7 @@ export class BgmPlayer {
   static readonly MAX_RESIDENT_TOTAL_DURATION_SEC = 185;
   static readonly MAX_BGM_LOAD_RETRIES = 3;
   static readonly BGM_RETRY_COOLDOWN_MS = 20_000;
+  static readonly BGM_FETCH_TIMEOUT_MS = 12_000;
 
   private readonly host: BgmPlayerHost;
 
@@ -1570,12 +1571,17 @@ export class BgmPlayer {
         gain?.disconnect();
       }
     } catch {
+      const wasFading = this.fadingSampleSources.delete(src);
+      src.onended = null;
       try {
         src.disconnect();
         filter?.disconnect();
         gain?.disconnect();
       } catch {
         // Ignore cleanup errors
+      }
+      if (wasFading) {
+        this.evictNonResidentBgmBuffers();
       }
     }
   }
@@ -1652,12 +1658,26 @@ export class BgmPlayer {
 
     this.ensureOnlineRetryListener();
     this.loadingBgmTracks.add(spec.key);
-    void fetch(spec.url)
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId =
+      controller && BgmPlayer.BGM_FETCH_TIMEOUT_MS > 0
+        ? setTimeout(() => {
+            controller.abort();
+          }, BgmPlayer.BGM_FETCH_TIMEOUT_MS)
+        : null;
+    const clearFetchTimeout = () => {
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+      }
+    };
+
+    void fetch(spec.url, controller ? { signal: controller.signal } : undefined)
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.arrayBuffer();
       })
       .then((arrayBuf) => {
+        clearFetchTimeout();
         const activeCtx = this.host.getContext();
         if (!activeCtx || (activeCtx.state as string) === 'closed') {
           return null;
@@ -1682,6 +1702,7 @@ export class BgmPlayer {
         }
       })
       .catch(() => {
+        clearFetchTimeout();
         this.loadingBgmTracks.delete(spec.key);
         const nextCount = (this.failedBgmAttempts.get(spec.key)?.count ?? 0) + 1;
         this.failedBgmAttempts.set(spec.key, {

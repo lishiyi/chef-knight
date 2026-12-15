@@ -118,6 +118,8 @@ export interface CrashReportPayload {
   readonly userNote?: string;
   readonly saveBase64?: string;
   readonly saveKind?: CrashSaveKind;
+  readonly saveOmitted?: boolean;
+  readonly saveOriginalLength?: number;
 }
 
 export interface CrashCaptureOptions {
@@ -166,7 +168,8 @@ const MAX_MESSAGE_LEN = 500;
 const MAX_STACK_LEN = 3_500;
 const MAX_BREADCRUMB_LEN = 160;
 const MAX_USER_NOTE_LEN = 600;
-const MAX_SAVE_BASE64_LEN = 48_000;
+export const MAX_SAVE_BASE64_LEN = 48_000;
+export const KEEPALIVE_MAX_BYTES = 60 * 1024;
 const DEFAULT_SEND_TIMEOUT_MS = 8_000;
 const DEFAULT_GITHUB_REPO = 'lishiyi/chef-knight';
 
@@ -387,16 +390,16 @@ export function buildFinalCrashPayload(
   },
 ): CrashReportPayload {
   const trimmedNote = options?.userNote?.trim();
-  const saveStr =
-    options?.includeSave && options.saveBase64
-      ? truncate(options.saveBase64, MAX_SAVE_BASE64_LEN)
-      : undefined;
+  const rawSave = options?.includeSave && options.saveBase64 ? options.saveBase64 : undefined;
+  const isSaveOversized = rawSave !== undefined && rawSave.length > MAX_SAVE_BASE64_LEN;
+  const saveStr = rawSave && !isSaveOversized ? rawSave : undefined;
 
   return {
     ...report,
     ...(trimmedNote ? { userNote: truncate(trimmedNote, MAX_USER_NOTE_LEN) } : {}),
     ...(saveStr ? { saveBase64: saveStr } : {}),
-    ...(saveStr && options?.saveKind ? { saveKind: options.saveKind } : {}),
+    ...(isSaveOversized ? { saveOmitted: true, saveOriginalLength: rawSave.length } : {}),
+    ...((saveStr || isSaveOversized) && options?.saveKind ? { saveKind: options.saveKind } : {}),
   };
 }
 
@@ -449,13 +452,17 @@ export async function sendCrashReport(
     ? 'text/plain;charset=utf-8'
     : 'application/json';
 
+  const body = JSON.stringify(payload);
+  const bodyBytes =
+    typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(body).byteLength : body.length;
+
   try {
     const res = await fetchFn(webhookUrl, {
       method: 'POST',
       headers: { 'Content-Type': contentType },
-      body: JSON.stringify(payload),
+      body,
       redirect: 'follow',
-      keepalive: true,
+      ...(bodyBytes <= KEEPALIVE_MAX_BYTES ? { keepalive: true } : {}),
       ...(controller ? { signal: controller.signal } : {}),
     });
     if (!res.ok) {
@@ -616,22 +623,38 @@ function getDefaultStorage(): CrashStorageLike | null {
   return null;
 }
 
-const BENIGN_WINDOW_ERROR_PATTERNS: readonly RegExp[] = [
+const BENIGN_BROWSER_ERROR_PATTERNS: readonly RegExp[] = [
   /^ResizeObserver loop completed with undelivered notifications\.?/i,
   /^ResizeObserver loop limit exceeded\.?/i,
+  /^AbortError\b/i,
+  /^The user aborted a request\.?/i,
+  /^The operation was aborted\.?/i,
+  /^signal is aborted without reason/i,
+  /^The play\(\) request was interrupted/i,
 ];
 
 /**
- * Returns true for non-fatal browser layout notifications (such as Chromium's
- * ResizeObserver loop warning) that surface as window `error` events and should
- * not interrupt gameplay or generate crash reports.
+ * Returns true only for fatal sources that should take over the full-screen ErrorBoundary UI.
+ * Background errors (`window_error`, `unhandled_rejection`, `manual`) are still recorded silently.
  */
-export function isBenignBrowserError(message: string): boolean {
+export function isFatalCrashSource(source: CrashSource): boolean {
+  return source === 'react' || source === 'engine_loop';
+}
+
+/**
+ * Returns true for non-fatal browser layout/cancellation notifications (such as Chromium's
+ * ResizeObserver loop warning or AbortError rejections) that should not interrupt gameplay
+ * or generate crash reports.
+ */
+export function isBenignBrowserError(message: string, name?: string): boolean {
+  if (name === 'AbortError') {
+    return true;
+  }
   const trimmed = message.trim();
   if (!trimmed) {
     return false;
   }
-  return BENIGN_WINDOW_ERROR_PATTERNS.some((pattern) => pattern.test(trimmed));
+  return BENIGN_BROWSER_ERROR_PATTERNS.some((pattern) => pattern.test(trimmed));
 }
 
 export class CrashReporter {
@@ -647,6 +670,7 @@ export class CrashReporter {
   private readonly recentFingerprints = new Map<string, number>();
   private snapshotProvider: SnapshotProvider | null = null;
   private sessionReportCount = 0;
+  private fatalSessionReportCount = 0;
   private latestReport: CrashReportPayload | null = null;
   private globalHandlersUninstall: (() => void) | null = null;
 
@@ -701,7 +725,10 @@ export class CrashReporter {
   ): CrashReportPayload | null {
     const nowMs = this.now();
     const error = normalizeCrashError(rawError, options.componentStack);
-    if (source === 'window_error' && isBenignBrowserError(error.message)) {
+    if (
+      (source === 'window_error' || source === 'unhandled_rejection') &&
+      isBenignBrowserError(error.message, error.name)
+    ) {
       return null;
     }
     const fingerprint = computeErrorFingerprint(error);
@@ -710,12 +737,18 @@ export class CrashReporter {
     if (prevTs !== undefined && nowMs - prevTs < this.dedupeWindowMs) {
       return null;
     }
-    if (this.sessionReportCount >= this.maxSessionReports) {
+    const isFatal = isFatalCrashSource(source);
+    const reserveFatalSlot =
+      isFatal && this.fatalSessionReportCount === 0 && this.maxSessionReports > 0;
+    if (this.sessionReportCount >= this.maxSessionReports && !reserveFatalSlot) {
       return null;
     }
 
     this.recentFingerprints.set(fingerprint, nowMs);
     this.sessionReportCount += 1;
+    if (isFatal) {
+      this.fatalSessionReportCount += 1;
+    }
 
     let snapshot: ReadonlyGameSnapshot | null = null;
     try {

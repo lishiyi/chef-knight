@@ -848,17 +848,21 @@ export class SoundManager {
   }
 
   resume(): void {
-    const state = this.ctx?.state as string | undefined;
-    if (this.ctx && (state === 'suspended' || state === 'interrupted') && !this.muted) {
-      void this.ctx
+    const ctx = this.ctx;
+    const state = ctx?.state as string | undefined;
+    if (ctx && (state === 'suspended' || state === 'interrupted') && !this.muted) {
+      void ctx
         .resume()
         .then(() => {
+          if (this.ctx !== ctx || ctx.state !== 'running' || this.muted) {
+            return;
+          }
+          this.bgm.onContextResumed(ctx.currentTime);
           if (this.bgmEnabled && this.bgm.getSceneMusicMode() !== 'none') {
             this.bgm.syncLoop();
           }
         })
         .catch(() => {});
-      this.bgm.onContextResumed(this.ctx.currentTime);
     }
   }
 

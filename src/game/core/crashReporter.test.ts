@@ -5,12 +5,17 @@ import {
   CrashReporter,
   type CrashStorageLike,
   computeErrorFingerprint,
+  crashReporter,
   extractGameStateSummary,
   isBenignBrowserError,
+  isFatalCrashSource,
+  KEEPALIVE_MAX_BYTES,
+  MAX_SAVE_BASE64_LEN,
   normalizeCrashError,
   sendCrashReport,
 } from '@/game/core/CrashReporter';
 import type { ReadonlyGameSnapshot } from '@/game/core/Snapshot';
+import { ErrorBoundary } from '@/ui/ErrorBoundary';
 
 function createMemoryStorage(): {
   readonly map: Map<string, string>;
@@ -510,5 +515,132 @@ describe('CrashReporter', () => {
     const sentBody = JSON.parse(String(init.body));
     expect(sentBody.saveBase64).toBe('eyJyb2d1ZWxpdGUiOnRydWV9');
     expect(sentBody.saveKind).toBe('roguelite');
+  });
+
+  it('filters benign AbortError rejections, keeps ErrorBoundary limited to fatal sources, and reserves quota for fatal crashes', () => {
+    expect(isBenignBrowserError('The operation was aborted.', 'AbortError')).toBe(true);
+    expect(isBenignBrowserError('The play() request was interrupted by a call to pause()')).toBe(
+      true,
+    );
+    expect(isFatalCrashSource('react')).toBe(true);
+    expect(isFatalCrashSource('engine_loop')).toBe(true);
+    expect(isFatalCrashSource('unhandled_rejection')).toBe(false);
+    expect(isFatalCrashSource('window_error')).toBe(false);
+
+    // 1. Mount real ErrorBoundary on shared crashReporter and verify AbortError / non-fatal rejections do not hijack UI
+    const boundary = new ErrorBoundary({ children: null });
+    boundary.setState = vi.fn((patch) => {
+      const next = typeof patch === 'function' ? patch(boundary.state, boundary.props) : patch;
+      if (next) {
+        boundary.state = { ...boundary.state, ...next };
+      }
+    }) as typeof boundary.setState;
+    boundary.componentDidMount();
+    try {
+      const abortErr = new Error('The user aborted a request.');
+      abortErr.name = 'AbortError';
+      expect(crashReporter.captureError(abortErr, 'unhandled_rejection')).toBeNull();
+      expect(boundary.state.error).toBeNull();
+
+      // Even a real unhandled_rejection is recorded silently without taking over ErrorBoundary
+      const silentReport = crashReporter.captureError(
+        new Error('Background analytics fetch failed'),
+        'unhandled_rejection',
+      );
+      expect(silentReport).not.toBeNull();
+      expect(boundary.state.error).toBeNull();
+
+      // Fatal engine_loop crash DOES take over ErrorBoundary
+      const fatalReport = crashReporter.captureError(
+        new Error('Fatal RAF loop failure'),
+        'engine_loop',
+      );
+      expect(fatalReport).not.toBeNull();
+      expect(boundary.state.error).not.toBeNull();
+      expect(boundary.state.report?.source).toBe('engine_loop');
+    } finally {
+      boundary.componentWillUnmount();
+      crashReporter.clearLastCrashReport();
+    }
+
+    // 2. Five non-fatal noise errors do NOT exhaust quota for a subsequent fatal react crash
+    const reporter = new CrashReporter({ maxSessionReports: 5, storage: null });
+    for (let i = 1; i <= 5; i += 1) {
+      const noise = reporter.captureError(
+        new Error(`Noise rejection #${i}`),
+        'unhandled_rejection',
+      );
+      expect(noise).not.toBeNull();
+    }
+    // 6th non-fatal error is dropped by quota
+    expect(
+      reporter.captureError(new Error('Noise rejection #6'), 'unhandled_rejection'),
+    ).toBeNull();
+    // Fatal react crash is STILL captured and reported
+    const reactCrash = reporter.captureError(new Error('Fatal React render crash'), 'react');
+    expect(reactCrash).not.toBeNull();
+    expect(reactCrash?.source).toBe('react');
+  });
+
+  it('omits oversized saveBase64 with metadata instead of truncating, and disables keepalive above 60KiB', async () => {
+    const reporter = new CrashReporter({ storage: null });
+    const report = reporter.captureError(new Error('Oversized save test'), 'react')!;
+
+    // Oversized saveBase64 is omitted cleanly with saveOmitted + saveOriginalLength
+    const oversizedSave = 'A'.repeat(MAX_SAVE_BASE64_LEN + 250);
+    const oversizedPayload = buildFinalCrashPayload(report, {
+      includeSave: true,
+      saveBase64: oversizedSave,
+      saveKind: 'mainline',
+    });
+    expect(oversizedPayload.saveBase64).toBeUndefined();
+    expect(oversizedPayload.saveOmitted).toBe(true);
+    expect(oversizedPayload.saveOriginalLength).toBe(oversizedSave.length);
+    expect(oversizedPayload.saveKind).toBe('mainline');
+
+    // Within-limit saveBase64 is attached intact without truncation
+    const validSave = 'B'.repeat(MAX_SAVE_BASE64_LEN);
+    const validPayload = buildFinalCrashPayload(report, {
+      includeSave: true,
+      saveBase64: validSave,
+      saveKind: 'mainline',
+    });
+    expect(validPayload.saveBase64).toBe(validSave);
+    expect(validPayload.saveOmitted).toBeUndefined();
+    expect(validPayload.saveOriginalLength).toBeUndefined();
+
+    // Small payload keeps keepalive: true
+    const smallFetch = vi.fn(async () => new Response('ok', { status: 200 }));
+    await sendCrashReport(report, {
+      webhookUrl: 'https://example.invalid/crash-hook',
+      fetchImpl: smallFetch as unknown as typeof fetch,
+    });
+    const [, smallInit] = smallFetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(smallInit.keepalive).toBe(true);
+
+    // Payload exceeding KEEPALIVE_MAX_BYTES disables keepalive so browser does not reject >64KiB
+    const bigReport = {
+      ...report,
+      breadcrumbs: Array.from({ length: 120 }, (_, i) => ({
+        tSec: i,
+        cat: 'action' as const,
+        msg: 'x'.repeat(160),
+      })),
+    };
+    const bigSave = 'C'.repeat(MAX_SAVE_BASE64_LEN);
+    const serializedBytes = new TextEncoder().encode(
+      JSON.stringify(buildFinalCrashPayload(bigReport, { includeSave: true, saveBase64: bigSave })),
+    ).byteLength;
+    expect(serializedBytes).toBeGreaterThan(KEEPALIVE_MAX_BYTES);
+
+    const bigFetch = vi.fn(async () => new Response('ok', { status: 200 }));
+    await sendCrashReport(bigReport, {
+      webhookUrl: 'https://example.invalid/crash-hook',
+      includeSave: true,
+      saveBase64: bigSave,
+      fetchImpl: bigFetch as unknown as typeof fetch,
+    });
+    const [, bigInit] = bigFetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(bigInit.keepalive).toBeUndefined();
   });
 });
