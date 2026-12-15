@@ -760,6 +760,7 @@ function reuseSaveStatus(
     prev.loadOutcome === src.loadOutcome &&
     prev.readOnlyFutureVersion === src.readOnlyFutureVersion &&
     prev.detectedFutureVersion === src.detectedFutureVersion &&
+    prev.readOnlyCrossTabConflict === src.readOnlyCrossTabConflict &&
     prev.writeFailureCount === src.writeFailureCount &&
     prev.retryExhausted === src.retryExhausted &&
     prev.lastWriteError === src.lastWriteError &&

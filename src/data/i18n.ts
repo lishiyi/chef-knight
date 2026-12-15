@@ -98,6 +98,7 @@ export type TranslationKey =
   | 'save_future_version_title'
   | 'save_future_version_desc'
   | 'save_future_version_refresh'
+  | 'save_cross_tab_conflict_notice'
   | 'save_write_failed_title'
   | 'save_write_failed_exhausted'
   | 'save_write_retry_btn'
@@ -982,6 +983,8 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     save_future_version_desc:
       '本地存档版本高于当前客户端，已阻止所有写入以保护原始数据，建议刷新或升级客户端。',
     save_future_version_refresh: '立即刷新',
+    save_cross_tab_conflict_notice:
+      '检测到其他标签页已更新存档，本页已进入只读保护以防覆盖，请刷新页面重载最新进度。',
     save_write_failed_title: '存档保存失败（存储空间可能已满），将自动重试',
     save_write_failed_exhausted: '多次自动保存失败（存储空间不足），请清理空间或导出存档码备份',
     save_write_retry_btn: '重试保存',
@@ -1902,6 +1905,8 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     save_future_version_desc:
       'Local save version is newer than this client. All writes are blocked to keep your data safe — please refresh or update.',
     save_future_version_refresh: 'Refresh Now',
+    save_cross_tab_conflict_notice:
+      'Newer save detected from another tab. Read-only protection is active to prevent overwriting — please reload this tab.',
     save_write_failed_title:
       'Failed to save progress (storage may be full) — retrying automatically',
     save_write_failed_exhausted:

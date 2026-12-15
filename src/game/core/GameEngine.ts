@@ -705,6 +705,11 @@ export class GameEngine {
       this.markSnapshotDirty();
       this.flushSnapshotNow();
     });
+    this.saveManager.setConflictListener(() => {
+      this.showNotice(t(this.saveData.settings.locale, 'save_cross_tab_conflict_notice'), 8.0);
+      this.markSnapshotDirty();
+      this.flushSnapshotNow();
+    });
   }
 
   attachCanvas(canvas: HTMLCanvasElement): void {
@@ -747,6 +752,7 @@ export class GameEngine {
     }
     if (typeof window !== 'undefined') {
       window.addEventListener('pagehide', this.handlePageHide);
+      this.saveManager.startCrossTabMonitoring(window);
     }
     if (this.running) {
       return;
@@ -767,6 +773,7 @@ export class GameEngine {
     }
     if (typeof window !== 'undefined') {
       window.removeEventListener('pagehide', this.handlePageHide);
+      this.saveManager.stopCrossTabMonitoring();
     }
     this.saveManager.flushNow(this.saveData);
     this.unsubscribeFlags?.();
@@ -775,8 +782,10 @@ export class GameEngine {
 
   destroy(): void {
     this.stop();
+    this.saveManager.stopCrossTabMonitoring();
     this.saveManager.flushNow(this.saveData);
     this.saveManager.setStatusChangeListener(null);
+    this.saveManager.setConflictListener(null);
     this.resetRun();
     this.rogueliteController.dispose();
     for (const system of this.systems) {
@@ -861,6 +870,9 @@ export class GameEngine {
 
   goToScene(target: GameSceneState, difficulty?: DungeonDifficulty): boolean {
     const prevScene = this.sceneMachine.state;
+    if (!this.sceneMachine.canTransition(target)) {
+      return false;
+    }
     if (target === 'dungeon') {
       const resolvedDifficulty =
         difficulty ?? resolveDungeonDifficulty(this.saveData.preferredDifficulty);
@@ -1985,23 +1997,42 @@ export class GameEngine {
       this.showNotice(t(this.saveData.settings.locale, 'save_future_version_notice'), 6.0);
       return false;
     }
+    if (this.saveManager.isReadOnlyCrossTabConflict()) {
+      this.showNotice(t(this.saveData.settings.locale, 'save_cross_tab_conflict_notice'), 8.0);
+      return false;
+    }
     const imported = this.saveManager.importBase64(encoded);
     if (!imported) {
       return false;
     }
-    this.cookingSystem.resetAllForSaveClear();
+    const prevSaveData = this.saveData;
+    const prevFeaturedRecipeId = this.featuredRecipeId;
     this.saveData = imported;
-    this.ensureValidSaveSelections();
+    this.ensureValidSaveSelections(false);
+    const saved = this.saveManager.save(this.saveData, { preservePreImportBackup: true });
+    if (!saved) {
+      this.saveData = prevSaveData;
+      this.featuredRecipeId = prevFeaturedRecipeId;
+      this.kitchenCacheDirty = true;
+      this.invalidateDerivedCaches('all');
+      this.markSnapshotDirty();
+      this.flushSnapshotNow();
+      return false;
+    }
+
+    if (this.sceneMachine.state === 'roguelite') {
+      this.rogueliteController.exitToTitle();
+    }
+    this.cookingSystem.resetAllForSaveClear();
     this.applySettingsToSubsystems();
     this.kitchenCacheDirty = true;
     this.lastKnownWeaponMasteryStars = -1;
     this.recomputeStats();
-    this.saveManager.save(this.saveData);
-    if (this.sceneMachine.state === 'dungeon') {
-      this.goToScene('kitchen');
-    } else if (this.sceneMachine.state === 'kitchen') {
-      this.activeLayout = this.buildKitchenLayout();
+    this.clearTransientUiAndRunFeedback();
+    if (this.sceneMachine.state === 'dungeon' || this.sceneMachine.state === 'result') {
+      this.sceneMachine.transition('kitchen', this);
     }
+    this.resetRun(this.saveData.selectedBiomeId);
     this.showNotice(t(this.saveData.settings.locale, 'settings_import_ok'));
     this.markSnapshotDirty();
     this.flushSnapshotNow();
@@ -2017,6 +2048,13 @@ export class GameEngine {
       this.showNotice(t(this.saveData.settings.locale, 'save_future_version_notice'), 6.0);
       return;
     }
+    if (this.saveManager.isReadOnlyCrossTabConflict()) {
+      this.showNotice(t(this.saveData.settings.locale, 'save_cross_tab_conflict_notice'), 8.0);
+      return;
+    }
+    if (this.sceneMachine.state === 'roguelite') {
+      this.rogueliteController.exitToTitle();
+    }
     this.cookingSystem.resetAllForSaveClear();
     this.saveData = this.saveManager.clear();
     this.ensureValidSaveSelections();
@@ -2024,7 +2062,19 @@ export class GameEngine {
     this.kitchenCacheDirty = true;
     this.lastKnownWeaponMasteryStars = -1;
     this.recomputeStats();
+    this.clearTransientUiAndRunFeedback();
+    if (this.sceneMachine.state !== 'title') {
+      if (this.sceneMachine.state === 'dungeon' || this.sceneMachine.state === 'result') {
+        this.sceneMachine.transition('kitchen', this);
+      }
+      this.sceneMachine.transition('title', this);
+    }
     this.resetRun('fungal_foyer');
+    this.markSnapshotDirty();
+    this.flushSnapshotNow();
+  }
+
+  private clearTransientUiAndRunFeedback(): void {
     this.lastRunSummary = null;
     this.achievementToast = null;
     this.achievementToastTimerSec = 0;
@@ -2036,14 +2086,6 @@ export class GameEngine {
     this.synergyToast = null;
     this.synergyToastTimerSec = 0;
     this.criticCelebrateTimerSec = 0;
-    if (this.sceneMachine.state !== 'title') {
-      if (this.sceneMachine.state === 'dungeon' || this.sceneMachine.state === 'result') {
-        this.sceneMachine.transition('kitchen', this);
-      }
-      this.sceneMachine.transition('title', this);
-    }
-    this.markSnapshotDirty();
-    this.flushSnapshotNow();
   }
 
   stepSimulationForTest(dtSec: number): void {
@@ -3614,7 +3656,7 @@ export class GameEngine {
     this.kitchenController.rollFeaturedRecipe();
   }
 
-  private ensureValidSaveSelections(): void {
+  private ensureValidSaveSelections(persistChanges = true): void {
     let unlocksChanged = false;
     let progressed = true;
     while (progressed) {
@@ -3652,7 +3694,7 @@ export class GameEngine {
         unlocksChanged = true;
       }
     }
-    if (unlocksChanged) {
+    if (unlocksChanged && persistChanges) {
       this.saveManager.save(this.saveData);
     }
 

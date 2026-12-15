@@ -4,6 +4,7 @@ import {
   DEFAULT_SFX_VOLUME,
   MAX_ACTIVE_QUESTS,
   MAX_CORRUPT_SAVE_BACKUPS,
+  SAVE_EXHAUSTED_PROBE_INTERVAL_SEC,
   SAVE_MAX_RETRY_ATTEMPTS,
   SAVE_RETRY_BASE_DELAY_SEC,
   SAVE_RETRY_MAX_DELAY_SEC,
@@ -181,6 +182,15 @@ export interface StorageBackend {
   key?(index: number): string | null;
 }
 
+export interface StorageEventSource {
+  addEventListener(type: 'storage', listener: (event: StorageEvent) => void): void;
+  removeEventListener(type: 'storage', listener: (event: StorageEvent) => void): void;
+}
+
+export interface SaveWriteOptions {
+  readonly preservePreImportBackup?: boolean;
+}
+
 export type SaveLoadOutcome =
   | 'fresh'
   | 'loaded'
@@ -193,6 +203,7 @@ export interface SavePersistenceStatus {
   readonly loadOutcome: SaveLoadOutcome;
   readonly readOnlyFutureVersion: boolean;
   readonly detectedFutureVersion: number | null;
+  readonly readOnlyCrossTabConflict: boolean;
   readonly writeFailureCount: number;
   readonly retryExhausted: boolean;
   readonly lastWriteError: string | null;
@@ -380,6 +391,14 @@ function sanitizePositiveIntMap(
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function parseIsoTimestampMs(value: unknown): number | null {
+  if (typeof value !== 'string' || value.length === 0) {
+    return null;
+  }
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? ms : null;
 }
 
 function utf8ToBase64(text: string): string {
@@ -673,12 +692,16 @@ const SAVE_MIGRATIONS: Readonly<Record<number, SaveMigrator>> = {
 export class SaveManager {
   private readonly storageKey: string;
   private readonly backupKey: string;
+  private readonly preImportBackupKey: string;
   private readonly storage: StorageBackend | null;
   private lastLoadOutcome: SaveLoadOutcome = 'fresh';
   private dirty = false;
   private dirtyTimerSec = 0;
   private readOnlyFutureVersion = false;
   private detectedFutureVersion: number | null = null;
+  private readOnlyCrossTabConflict = false;
+  private crossTabConflictDetectedAtIso: string | null = null;
+  private lastKnownUpdatedAtMs = 0;
   private consecutiveWriteFailures = 0;
   private retryDelaySec = 0;
   private retryExhausted = false;
@@ -688,6 +711,8 @@ export class SaveManager {
   private lastCorruptBackupTs = 0;
   private readonly trackedCorruptKeys: string[] = [];
   private statusChangeListener: ((status: SavePersistenceStatus) => void) | null = null;
+  private conflictListener: ((detectedUpdatedAtIso: string) => void) | null = null;
+  private storageEventTarget: StorageEventSource | null = null;
 
   constructor(
     storageKey: string = SAVE_STORAGE_KEY,
@@ -695,11 +720,16 @@ export class SaveManager {
   ) {
     this.storageKey = storageKey;
     this.backupKey = `${storageKey}:backup`;
+    this.preImportBackupKey = `${storageKey}:preimport`;
     this.storage = storage;
   }
 
   getBackupKey(): string {
     return this.backupKey;
+  }
+
+  getPreImportBackupKey(): string {
+    return this.preImportBackupKey;
   }
 
   getLastLoadOutcome(): SaveLoadOutcome {
@@ -712,6 +742,14 @@ export class SaveManager {
 
   getDetectedFutureVersion(): number | null {
     return this.detectedFutureVersion;
+  }
+
+  isReadOnlyCrossTabConflict(): boolean {
+    return this.readOnlyCrossTabConflict;
+  }
+
+  getCrossTabConflictDetectedAtIso(): string | null {
+    return this.crossTabConflictDetectedAtIso;
   }
 
   getConsecutiveWriteFailures(): number {
@@ -731,6 +769,7 @@ export class SaveManager {
       loadOutcome: this.lastLoadOutcome,
       readOnlyFutureVersion: this.readOnlyFutureVersion,
       detectedFutureVersion: this.detectedFutureVersion,
+      readOnlyCrossTabConflict: this.readOnlyCrossTabConflict,
       writeFailureCount: this.consecutiveWriteFailures,
       retryExhausted: this.retryExhausted,
       lastWriteError: this.lastWriteError,
@@ -742,25 +781,57 @@ export class SaveManager {
     this.statusChangeListener = listener;
   }
 
+  setConflictListener(listener: ((detectedUpdatedAtIso: string) => void) | null): void {
+    this.conflictListener = listener;
+  }
+
+  startCrossTabMonitoring(
+    target: StorageEventSource | null = typeof window !== 'undefined' ? window : null,
+  ): void {
+    if (this.storageEventTarget === target && target !== null) {
+      return;
+    }
+    this.stopCrossTabMonitoring();
+    if (!target) {
+      return;
+    }
+    this.storageEventTarget = target;
+    target.addEventListener('storage', this.handleStorageEvent);
+  }
+
+  stopCrossTabMonitoring(): void {
+    if (!this.storageEventTarget) {
+      return;
+    }
+    this.storageEventTarget.removeEventListener('storage', this.handleStorageEvent);
+    this.storageEventTarget = null;
+  }
+
   isDirty(): boolean {
     return this.dirty;
   }
 
   markDirty(): void {
-    if (this.readOnlyFutureVersion) {
+    if (this.isReadOnly()) {
       return;
     }
     this.dirty = true;
   }
 
-  /** Flushes dirty save data on a 2.5s throttle (or exponential backoff after write failures). */
+  /**
+   * Flushes dirty save data on a 2.5s throttle, exponential backoff after write failures,
+   * and a low-frequency 60s probe once retry attempts are exhausted.
+   */
   tickThrottle(dtSec: number, data: SaveData): boolean {
-    if (this.readOnlyFutureVersion || !this.dirty || this.retryExhausted) {
+    if (this.isReadOnly() || !this.dirty) {
       return false;
     }
     this.dirtyTimerSec += dtSec;
-    const intervalSec =
-      this.consecutiveWriteFailures > 0 ? this.retryDelaySec : SAVE_THROTTLE_INTERVAL_SEC;
+    const intervalSec = this.retryExhausted
+      ? SAVE_EXHAUSTED_PROBE_INTERVAL_SEC
+      : this.consecutiveWriteFailures > 0
+        ? this.retryDelaySec
+        : SAVE_THROTTLE_INTERVAL_SEC;
     if (this.dirtyTimerSec >= intervalSec) {
       return this.flushNow(data);
     }
@@ -768,7 +839,7 @@ export class SaveManager {
   }
 
   flushNow(data: SaveData): boolean {
-    if (this.readOnlyFutureVersion || !this.dirty) {
+    if (this.isReadOnly() || !this.dirty) {
       return false;
     }
     return this.save(data);
@@ -777,6 +848,9 @@ export class SaveManager {
   load(): SaveData {
     this.readOnlyFutureVersion = false;
     this.detectedFutureVersion = null;
+    this.readOnlyCrossTabConflict = false;
+    this.crossTabConflictDetectedAtIso = null;
+    this.lastKnownUpdatedAtMs = 0;
     this.lastVerifiedPrimaryRaw = null;
 
     if (!this.storage) {
@@ -808,10 +882,10 @@ export class SaveManager {
     }
     if (parsed.data) {
       this.lastLoadOutcome = parsed.migrated ? 'migrated' : 'loaded';
+      this.lastKnownUpdatedAtMs = parseIsoTimestampMs(parsed.data.updatedAtIso) ?? 0;
+      this.lastVerifiedPrimaryRaw = raw;
       if (parsed.migrated) {
-        this.save(parsed.data);
-      } else {
-        this.lastVerifiedPrimaryRaw = raw;
+        this.save(parsed.data, { preservePreImportBackup: true });
       }
       return parsed.data;
     }
@@ -829,8 +903,8 @@ export class SaveManager {
     return createDefaultSaveData();
   }
 
-  save(data: SaveData): boolean {
-    if (this.readOnlyFutureVersion) {
+  save(data: SaveData, options?: SaveWriteOptions): boolean {
+    if (this.isReadOnly()) {
       this.dirty = false;
       this.dirtyTimerSec = 0;
       return false;
@@ -840,18 +914,60 @@ export class SaveManager {
       this.dirtyTimerSec = 0;
       return false;
     }
+
+    let existingRaw: string | null = null;
+    let existingPrimaryValid = false;
     try {
+      existingRaw = this.storage.getItem(this.storageKey);
+    } catch {
+      existingRaw = null;
+    }
+
+    if (existingRaw !== null) {
+      if (this.lastVerifiedPrimaryRaw !== null && existingRaw === this.lastVerifiedPrimaryRaw) {
+        existingPrimaryValid = true;
+      } else {
+        const existingParsed = this.parseRawSave(existingRaw);
+        if (existingParsed.futureVersion !== undefined) {
+          this.enterFutureVersionReadOnly(existingParsed.futureVersion);
+          return false;
+        }
+        if (existingParsed.data) {
+          existingPrimaryValid = true;
+          const existingMs = parseIsoTimestampMs(existingParsed.data.updatedAtIso);
+          if (
+            (existingMs !== null && existingMs > this.lastKnownUpdatedAtMs) ||
+            this.lastVerifiedPrimaryRaw !== null
+          ) {
+            this.enterCrossTabConflict(existingParsed.data.updatedAtIso);
+            return false;
+          }
+        }
+      }
+    }
+
+    try {
+      const nowMs = Date.now();
+      const writeMs = nowMs > this.lastKnownUpdatedAtMs ? nowMs : this.lastKnownUpdatedAtMs + 1;
       const payload: SaveData = {
         ...data,
         version: SAVE_SCHEMA_VERSION,
-        updatedAtIso: new Date().toISOString(),
+        updatedAtIso: new Date(writeMs).toISOString(),
       };
       const serialized = JSON.stringify(payload);
-      this.rotateValidPrimaryToBackup();
-      this.storage.setItem(this.storageKey, serialized);
+      this.rotateValidPrimaryToBackup(existingRaw, existingPrimaryValid);
+      this.writePrimaryWithQuotaRecovery(serialized);
+      if (options?.preservePreImportBackup && existingRaw !== null && existingPrimaryValid) {
+        try {
+          this.storage.setItem(this.preImportBackupKey, existingRaw);
+        } catch {
+          // Never fail a successful primary write if pre-import snapshot cannot be stored.
+        }
+      }
       this.dirty = false;
       this.dirtyTimerSec = 0;
       this.lastVerifiedPrimaryRaw = serialized;
+      this.lastKnownUpdatedAtMs = writeMs;
       if (
         this.consecutiveWriteFailures > 0 ||
         this.retryExhausted ||
@@ -887,7 +1003,7 @@ export class SaveManager {
   }
 
   clear(): SaveData {
-    if (this.readOnlyFutureVersion) {
+    if (this.isReadOnly()) {
       this.dirty = false;
       this.dirtyTimerSec = 0;
       return createDefaultSaveData();
@@ -895,6 +1011,7 @@ export class SaveManager {
     this.dirty = false;
     this.dirtyTimerSec = 0;
     this.lastVerifiedPrimaryRaw = null;
+    this.lastKnownUpdatedAtMs = 0;
     const hadError =
       this.consecutiveWriteFailures > 0 || this.retryExhausted || this.lastWriteError !== null;
     this.consecutiveWriteFailures = 0;
@@ -904,6 +1021,7 @@ export class SaveManager {
     try {
       this.storage?.removeItem(this.storageKey);
       this.storage?.removeItem(this.backupKey);
+      this.storage?.removeItem(this.preImportBackupKey);
     } catch {
       // Ignore storage access errors in restricted browser modes.
     }
@@ -943,11 +1061,14 @@ export class SaveManager {
     if (this.readOnlyFutureVersion) {
       return { ok: false, error: 'read_only_future_version' };
     }
+    if (this.readOnlyCrossTabConflict) {
+      return { ok: false, error: 'read_only_cross_tab_conflict' };
+    }
     const parsed = this.parseExportedSave(raw);
     if (!parsed.data) {
       return { ok: false, error: parsed.error };
     }
-    const saved = this.save(parsed.data);
+    const saved = this.save(parsed.data, { preservePreImportBackup: true });
     if (!saved) {
       return { ok: false, error: 'storage_write_failed' };
     }
@@ -962,6 +1083,57 @@ export class SaveManager {
   /** Validates, migrates, and normalizes an imported Base64 save string. */
   importBase64(encoded: string): SaveData | null {
     return this.parseExportedSave(encoded).data;
+  }
+
+  private isReadOnly(): boolean {
+    return this.readOnlyFutureVersion || this.readOnlyCrossTabConflict;
+  }
+
+  private readonly handleStorageEvent = (event: StorageEvent): void => {
+    if (this.isReadOnly()) return;
+    if (event.key !== this.storageKey || !event.newValue) return;
+    if (this.lastVerifiedPrimaryRaw !== null && event.newValue === this.lastVerifiedPrimaryRaw) {
+      return;
+    }
+    const incomingIso = this.extractUpdatedAtIso(event.newValue);
+    const incomingMs = parseIsoTimestampMs(incomingIso);
+    if (incomingIso && incomingMs !== null && incomingMs > this.lastKnownUpdatedAtMs) {
+      this.enterCrossTabConflict(incomingIso);
+    }
+  };
+
+  private extractUpdatedAtIso(raw: string): string | null {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (
+        isPlainRecord(parsed) &&
+        typeof parsed.updatedAtIso === 'string' &&
+        parsed.updatedAtIso.length > 0
+      ) {
+        return parsed.updatedAtIso;
+      }
+    } catch {
+      // Ignore malformed payloads from unrelated/corrupted writes.
+    }
+    return null;
+  }
+
+  private enterCrossTabConflict(detectedUpdatedAtIso: string): void {
+    const alreadyInConflict = this.readOnlyCrossTabConflict;
+    this.readOnlyCrossTabConflict = true;
+    this.crossTabConflictDetectedAtIso = detectedUpdatedAtIso;
+    this.dirty = false;
+    this.dirtyTimerSec = 0;
+    if (!alreadyInConflict) {
+      if (this.conflictListener) {
+        try {
+          this.conflictListener(detectedUpdatedAtIso);
+        } catch {
+          // Never allow conflict callbacks to disrupt save manager state.
+        }
+      }
+      this.notifyStatusChange();
+    }
   }
 
   private enterFutureVersionReadOnly(version: number): SaveData {
@@ -1078,23 +1250,56 @@ export class SaveManager {
     return { data: parsed.data };
   }
 
-  private rotateValidPrimaryToBackup(): void {
-    if (!this.storage) return;
+  private rotateValidPrimaryToBackup(
+    existingRaw: string | null,
+    existingPrimaryValid: boolean,
+  ): void {
+    if (!this.storage || !existingRaw || !existingPrimaryValid) return;
     try {
-      const existingRaw = this.storage.getItem(this.storageKey);
-      if (!existingRaw) return;
-      // Fast path: skip full JSON.parse + migrate/normalize when primary matches the exact
-      // payload already verified by this SaveManager instance.
-      if (this.lastVerifiedPrimaryRaw !== null && existingRaw === this.lastVerifiedPrimaryRaw) {
-        this.storage.setItem(this.backupKey, existingRaw);
-        return;
-      }
-      const { data } = this.parseRawSave(existingRaw);
-      if (data) {
-        this.storage.setItem(this.backupKey, existingRaw);
-      }
+      this.storage.setItem(this.backupKey, existingRaw);
     } catch {
       // Never let backup rotation errors prevent writing the primary save slot.
+    }
+  }
+
+  private isQuotaExceededError(err: unknown): boolean {
+    if (typeof err !== 'object' || err === null) return false;
+    const maybeErr = err as { name?: unknown; code?: unknown };
+    return (
+      maybeErr.name === 'QuotaExceededError' ||
+      maybeErr.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+      maybeErr.code === 22 ||
+      maybeErr.code === 1014
+    );
+  }
+
+  private pruneOldestCorruptBackup(): boolean {
+    if (!this.storage) return false;
+    const existing = this.listCorruptBackupKeys();
+    if (existing.length === 0) return false;
+    const oldestKey = existing[0]!;
+    try {
+      this.storage.removeItem(oldestKey);
+    } catch {
+      return false;
+    }
+    const idx = this.trackedCorruptKeys.indexOf(oldestKey);
+    if (idx !== -1) {
+      this.trackedCorruptKeys.splice(idx, 1);
+    }
+    return true;
+  }
+
+  private writePrimaryWithQuotaRecovery(serialized: string): void {
+    if (!this.storage) return;
+    try {
+      this.storage.setItem(this.storageKey, serialized);
+    } catch (err) {
+      if (this.isQuotaExceededError(err) && this.pruneOldestCorruptBackup()) {
+        this.storage.setItem(this.storageKey, serialized);
+        return;
+      }
+      throw err;
     }
   }
 
@@ -1116,12 +1321,13 @@ export class SaveManager {
       return { data: null };
     }
 
+    const restoredUpdatedAtIso = migrated ? new Date().toISOString() : data.updatedAtIso;
     try {
       const restoredRaw = migrated
         ? JSON.stringify({
             ...data,
             version: SAVE_SCHEMA_VERSION,
-            updatedAtIso: new Date().toISOString(),
+            updatedAtIso: restoredUpdatedAtIso,
           })
         : backupRaw;
       this.storage.setItem(this.storageKey, restoredRaw);
@@ -1129,6 +1335,7 @@ export class SaveManager {
     } catch {
       // Ignore storage write errors during recovery; still return recovered SaveData.
     }
+    this.lastKnownUpdatedAtMs = parseIsoTimestampMs(restoredUpdatedAtIso) ?? 0;
     this.lastLoadOutcome = 'recovered';
     return { data };
   }

@@ -3,14 +3,21 @@ import {
   DEFAULT_BGM_VOLUME,
   DEFAULT_SFX_VOLUME,
   MAX_CORRUPT_SAVE_BACKUPS,
+  SAVE_EXHAUSTED_PROBE_INTERVAL_SEC,
   SAVE_MAX_RETRY_ATTEMPTS,
   SAVE_RETRY_BASE_DELAY_SEC,
   SAVE_RETRY_MAX_DELAY_SEC,
   SAVE_SCHEMA_VERSION,
+  SAVE_THROTTLE_INTERVAL_SEC,
 } from '@/config/constants';
 import { DEFAULT_WEAPON_ID, SKILL_NODES_BY_ID, t } from '@/data';
 import { GameEngine } from '@/game/core/GameEngine';
-import { createDefaultSaveData, SaveManager, type StorageBackend } from '@/game/core/SaveManager';
+import {
+  createDefaultSaveData,
+  SaveManager,
+  type StorageBackend,
+  type StorageEventSource,
+} from '@/game/core/SaveManager';
 
 function createMemoryStorage(): {
   readonly store: Map<string, string>;
@@ -551,12 +558,16 @@ describe('SaveManager rolling backup & export/import', () => {
       expect(mgr.isDirty()).toBe(true);
     }
 
-    // Retries are now exhausted -> tickThrottle stops hammering failing storage, dirty stays true
+    // Retries are now exhausted -> tickThrottle backs off to low-frequency probe interval, dirty stays true
     expect(mgr.isRetryExhausted()).toBe(true);
     expect(mgr.isDirty()).toBe(true);
     const attemptsAtExhaustion = primaryWriteAttempts;
-    expect(mgr.tickThrottle(SAVE_RETRY_MAX_DELAY_SEC * 2, data)).toBe(false);
+    expect(mgr.tickThrottle(SAVE_EXHAUSTED_PROBE_INTERVAL_SEC - 0.1, data)).toBe(false);
     expect(primaryWriteAttempts).toBe(attemptsAtExhaustion);
+    expect(mgr.tickThrottle(0.2, data)).toBe(false);
+    expect(primaryWriteAttempts).toBe(attemptsAtExhaustion + 1);
+    expect(mgr.isRetryExhausted()).toBe(true);
+    expect(mgr.isDirty()).toBe(true);
 
     // Once storage recovers, manual retry succeeds and clears dirty + failure state
     shouldFailPrimaryWrite = false;
@@ -829,5 +840,279 @@ describe('SaveManager rolling backup & export/import', () => {
 
     expect(JSON.parse(store.get('ck_cache:backup')!).currencies.gold).toBe(200);
     expect(JSON.parse(store.get('ck_cache')!).currencies.gold).toBe(400);
+  });
+
+  it('prevents cross-tab silent overwrite when two SaveManagers alternate writes on shared storage or receive storage events', () => {
+    const { store, storage } = createMemoryStorage();
+    const tabA = new SaveManager('ck_multitab', storage);
+    const tabB = new SaveManager('ck_multitab', storage);
+
+    const initial = createDefaultSaveData();
+    initial.currencies.gold = 100;
+    expect(tabA.save(initial)).toBe(true);
+
+    // Both tabs load the same baseline snapshot
+    expect(tabA.load().currencies.gold).toBe(100);
+    expect(tabB.load().currencies.gold).toBe(100);
+
+    const conflictsB: string[] = [];
+    tabB.setConflictListener((iso) => conflictsB.push(iso));
+
+    // Tab A writes newer progress first
+    const saveA = createDefaultSaveData();
+    saveA.currencies.gold = 555;
+    expect(tabA.save(saveA)).toBe(true);
+    const primaryAfterA = store.get('ck_multitab');
+    const backupAfterA = store.get('ck_multitab:backup');
+
+    // Tab B attempts to write stale state -> rejected, enters read-only conflict mode, fires callback
+    const saveB = createDefaultSaveData();
+    saveB.currencies.gold = 222;
+    expect(tabB.save(saveB)).toBe(false);
+    expect(tabB.isReadOnlyCrossTabConflict()).toBe(true);
+    expect(tabB.getPersistenceStatus().readOnlyCrossTabConflict).toBe(true);
+    expect(conflictsB).toHaveLength(1);
+    expect(store.get('ck_multitab')).toBe(primaryAfterA);
+    expect(store.get('ck_multitab:backup')).toBe(backupAfterA);
+
+    // Subsequent writes and clear on conflicted tab B remain blocked
+    tabB.markDirty();
+    expect(tabB.isDirty()).toBe(false);
+    expect(tabB.tickThrottle(SAVE_THROTTLE_INTERVAL_SEC, saveB)).toBe(false);
+    tabB.clear();
+    expect(store.get('ck_multitab')).toBe(primaryAfterA);
+
+    // Verify window storage event listener detection and clean listener teardown
+    const listeners = new Set<(event: StorageEvent) => void>();
+    const fakeWindow: StorageEventSource = {
+      addEventListener: (_type, listener) => {
+        listeners.add(listener);
+      },
+      removeEventListener: (_type, listener) => {
+        listeners.delete(listener);
+      },
+    };
+    const tabC = new SaveManager('ck_multitab_evt', storage);
+    const eventConflicts: string[] = [];
+    tabC.setConflictListener((iso) => eventConflicts.push(iso));
+    tabC.startCrossTabMonitoring(fakeWindow);
+    expect(listeners.size).toBe(1);
+
+    const saveC = createDefaultSaveData();
+    saveC.currencies.gold = 300;
+    expect(tabC.save(saveC)).toBe(true);
+    const newerIso = new Date(Date.now() + 60_000).toISOString();
+    const externalPayload = JSON.stringify({
+      ...createDefaultSaveData(),
+      currencies: { gold: 999, greenGems: 0, redGems: 0 },
+      updatedAtIso: newerIso,
+    });
+    for (const listener of listeners) {
+      listener({ key: 'ck_multitab_evt', newValue: externalPayload } as StorageEvent);
+    }
+    expect(tabC.isReadOnlyCrossTabConflict()).toBe(true);
+    expect(eventConflicts).toEqual([newerIso]);
+    expect(tabC.save(saveC)).toBe(false);
+
+    tabC.stopCrossTabMonitoring();
+    expect(listeners.size).toBe(0);
+  });
+
+  it('preserves :preimport snapshot across repeated tickThrottle autosaves after import and migration', () => {
+    const { store, storage } = createMemoryStorage();
+    const mgr = new SaveManager('ck_preimport', storage);
+    expect(mgr.getPreImportBackupKey()).toBe('ck_preimport:preimport');
+
+    const beforeImport = createDefaultSaveData();
+    beforeImport.currencies.gold = 321;
+    expect(mgr.save(beforeImport)).toBe(true);
+
+    const importedData = createDefaultSaveData();
+    importedData.currencies.gold = 900;
+    const encoded = mgr.exportSaveString(importedData);
+    expect(mgr.importSaveString(encoded)).toEqual({ ok: true });
+    expect(JSON.parse(store.get('ck_preimport:preimport')!).currencies.gold).toBe(321);
+
+    // Repeated throttled autosaves overwrite rolling :backup, never :preimport
+    for (let i = 1; i <= 4; i += 1) {
+      const next = createDefaultSaveData();
+      next.currencies.gold = 900 + i * 50;
+      mgr.markDirty();
+      expect(mgr.tickThrottle(SAVE_THROTTLE_INTERVAL_SEC, next)).toBe(true);
+    }
+    expect(JSON.parse(store.get('ck_preimport')!).currencies.gold).toBe(1100);
+    expect(JSON.parse(store.get('ck_preimport:backup')!).currencies.gold).toBe(1050);
+    expect(JSON.parse(store.get('ck_preimport:preimport')!).currencies.gold).toBe(321);
+
+    // Clear removes primary, rolling backup, and preimport backup
+    mgr.clear();
+    expect(store.has('ck_preimport:preimport')).toBe(false);
+
+    // Schema migration in load() also snapshots pre-migration primary to :preimport
+    const legacyV5Raw = JSON.stringify({
+      ...createDefaultSaveData(),
+      version: 5,
+      currencies: { gold: 444, greenGems: 0, redGems: 0 },
+    });
+    store.set('ck_preimport', legacyV5Raw);
+    const migrated = mgr.load();
+    expect(mgr.getLastLoadOutcome()).toBe('migrated');
+    expect(migrated.version).toBe(SAVE_SCHEMA_VERSION);
+    expect(store.get('ck_preimport:preimport')).toBe(legacyV5Raw);
+  });
+
+  it('rolls back saveData and returns false when importSaveBase64 fails to persist, and resets active dungeon/roguelite state on success', () => {
+    const { store, storage } = createMemoryStorage();
+    let failWrites = false;
+    const controllableStorage: StorageBackend = {
+      get length() {
+        return store.size;
+      },
+      key: (i) => storage.key?.(i) ?? null,
+      getItem: (k) => storage.getItem(k),
+      removeItem: (k) => storage.removeItem(k),
+      setItem: (k, v) => {
+        if (failWrites) {
+          const err = new Error('Quota exceeded');
+          err.name = 'QuotaExceededError';
+          throw err;
+        }
+        storage.setItem(k, v);
+      },
+    };
+
+    const mgr = new SaveManager('ck_engine_import', controllableStorage);
+    const engine = new GameEngine(mgr);
+    engine.grantDebugCurrency('gold', 500);
+    engine.goToScene('kitchen');
+
+    const foreignSave = createDefaultSaveData();
+    foreignSave.currencies.gold = 9999;
+    const encodedForeign = mgr.exportBase64(foreignSave);
+
+    // Persistence failure must return false and leave in-memory saveData completely untouched
+    failWrites = true;
+    expect(engine.importSaveBase64(encodedForeign)).toBe(false);
+    expect(engine.getSnapshot().currencies.gold).toBe(500);
+    expect(engine.getSnapshot().scene).toBe('kitchen');
+
+    // Persistence succeeds while in active dungeon -> safely exits dungeon and resets run state
+    failWrites = false;
+    expect(engine.goToScene('dungeon')).toBe(true);
+    expect(engine.getSnapshot().scene).toBe('dungeon');
+    expect(engine.getSnapshot().run.active).toBe(true);
+
+    expect(engine.importSaveBase64(encodedForeign)).toBe(true);
+    expect(engine.getSnapshot().currencies.gold).toBe(9999);
+    expect(engine.getSnapshot().scene).toBe('kitchen');
+    expect(engine.getSnapshot().run.active).toBe(false);
+    expect(JSON.parse(store.get('ck_engine_import:preimport')!).currencies.gold).toBe(500);
+
+    // Persistence succeeds while in active roguelite -> cleanly exits roguelite session
+    expect(engine.startRogueliteRun(DEFAULT_WEAPON_ID)).toBe(true);
+    expect(engine.getSnapshot().scene).toBe('roguelite');
+    const secondSave = createDefaultSaveData();
+    secondSave.currencies.gold = 777;
+    expect(engine.importSaveBase64(mgr.exportBase64(secondSave))).toBe(true);
+    expect(engine.getSnapshot().scene).toBe('title');
+    expect(engine.getSnapshot().currencies.gold).toBe(777);
+    expect(engine.getRogueliteController().isActive()).toBe(false);
+    engine.destroy();
+  });
+
+  it('recovers autosave via low-frequency probe after retryExhausted and prunes oldest _corrupt_ backup on QuotaExceededError', () => {
+    const { store, storage } = createMemoryStorage();
+    let shouldFail = true;
+    const flakyStorage: StorageBackend = {
+      get length() {
+        return store.size;
+      },
+      key: (i) => storage.key?.(i) ?? null,
+      getItem: (k) => storage.getItem(k),
+      removeItem: (k) => storage.removeItem(k),
+      setItem: (k, v) => {
+        if (k === 'ck_probe' && shouldFail) {
+          const err = new Error('Storage quota exceeded');
+          err.name = 'QuotaExceededError';
+          throw err;
+        }
+        storage.setItem(k, v);
+      },
+    };
+
+    const mgr = new SaveManager('ck_probe', flakyStorage);
+    const data = createDefaultSaveData();
+    data.currencies.gold = 650;
+
+    // Exhaust retries past SAVE_MAX_RETRY_ATTEMPTS
+    for (let i = 0; i <= SAVE_MAX_RETRY_ATTEMPTS; i += 1) {
+      expect(mgr.save(data)).toBe(false);
+    }
+    expect(mgr.isRetryExhausted()).toBe(true);
+    expect(mgr.isDirty()).toBe(true);
+
+    // Storage recovers -> advancing timer past low-frequency probe interval flushes automatically
+    shouldFail = false;
+    expect(mgr.tickThrottle(SAVE_EXHAUSTED_PROBE_INTERVAL_SEC - 1, data)).toBe(false);
+    expect(mgr.isDirty()).toBe(true);
+    expect(mgr.tickThrottle(1, data)).toBe(true);
+    expect(mgr.isDirty()).toBe(false);
+    expect(mgr.isRetryExhausted()).toBe(false);
+    expect(mgr.getConsecutiveWriteFailures()).toBe(0);
+    expect(JSON.parse(store.get('ck_probe')!).currencies.gold).toBe(650);
+
+    // QuotaExceededError recovery: prunes oldest _corrupt_ backup and retries once
+    const corruptPrefix = 'ck_quota_prune_corrupt_';
+    const quotaStore = createMemoryStorage();
+    quotaStore.store.set(`${corruptPrefix}1000`, '{oldest-corrupt');
+    quotaStore.store.set(`${corruptPrefix}2000`, '{newer-corrupt');
+
+    const quotaStorage: StorageBackend = {
+      get length() {
+        return quotaStore.store.size;
+      },
+      key: (i) => quotaStore.storage.key?.(i) ?? null,
+      getItem: (k) => quotaStore.storage.getItem(k),
+      removeItem: (k) => quotaStore.storage.removeItem(k),
+      setItem: (k, v) => {
+        if (k === 'ck_quota_prune' && quotaStore.store.has(`${corruptPrefix}1000`)) {
+          const err = new Error('Quota exceeded');
+          err.name = 'QuotaExceededError';
+          throw err;
+        }
+        quotaStore.storage.setItem(k, v);
+      },
+    };
+
+    const pruneMgr = new SaveManager('ck_quota_prune', quotaStorage);
+    const saveAfterPrune = createDefaultSaveData();
+    saveAfterPrune.currencies.gold = 888;
+    expect(pruneMgr.save(saveAfterPrune)).toBe(true);
+    expect(quotaStore.store.has(`${corruptPrefix}1000`)).toBe(false);
+    expect(quotaStore.store.has(`${corruptPrefix}2000`)).toBe(true);
+    expect(JSON.parse(quotaStore.store.get('ck_quota_prune')!).currencies.gold).toBe(888);
+  });
+
+  it('rejects invalid goToScene(dungeon) from title without mutating runState.active or runResetCount', () => {
+    const engine = new GameEngine(new SaveManager('ck_scene_guard', createMemoryStorage().storage));
+    const before = engine.getSnapshot();
+    expect(before.scene).toBe('title');
+    expect(before.run.active).toBe(false);
+
+    expect(engine.goToScene('dungeon')).toBe(false);
+
+    const after = engine.getSnapshot();
+    expect(after.scene).toBe('title');
+    expect(after.run.active).toBe(before.run.active);
+    expect(after.diagnostics.runResetCount).toBe(before.diagnostics.runResetCount);
+
+    // Valid transition via kitchen still works and activates run
+    expect(engine.goToScene('kitchen')).toBe(true);
+    expect(engine.goToScene('dungeon')).toBe(true);
+    const inDungeon = engine.getSnapshot();
+    expect(inDungeon.scene).toBe('dungeon');
+    expect(inDungeon.run.active).toBe(true);
+    expect(inDungeon.diagnostics.runResetCount).toBe(before.diagnostics.runResetCount + 1);
+    engine.destroy();
   });
 });

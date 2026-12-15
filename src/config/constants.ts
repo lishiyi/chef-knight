@@ -32,6 +32,7 @@ export const SAVE_THROTTLE_INTERVAL_SEC = 2.5;
 export const SAVE_MAX_RETRY_ATTEMPTS = 5;
 export const SAVE_RETRY_BASE_DELAY_SEC = 2.5;
 export const SAVE_RETRY_MAX_DELAY_SEC = 60;
+export const SAVE_EXHAUSTED_PROBE_INTERVAL_SEC = 60;
 export const MAX_CORRUPT_SAVE_BACKUPS = 3;
 
 /** Phase 0 locked baseline: initial dungeon layer timer is 30 seconds (resets per layer). */
