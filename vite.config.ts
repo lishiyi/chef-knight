@@ -102,6 +102,12 @@ export default defineConfig({
             return 'game-systems';
           }
           if (
+            (id.includes('/src/debug/') && !id.includes('/src/debug/debugGate')) ||
+            id.includes('/src/game/core/GameEngineDebugAdapter')
+          ) {
+            return 'debug-tools';
+          }
+          if (
             id.includes('/src/game/core/index') ||
             id.includes('/src/game/core/GameEngine') ||
             id.includes('/src/game/core/KitchenController') ||
@@ -112,9 +118,6 @@ export default defineConfig({
           }
           if (id.includes('/src/game/')) {
             return 'game-foundation';
-          }
-          if (id.includes('/src/debug/')) {
-            return 'debug-tools';
           }
           return undefined;
         },

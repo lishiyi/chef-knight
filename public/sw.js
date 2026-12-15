@@ -319,15 +319,17 @@ async function handleNavigateRequest(event) {
   const shellCache = await caches.open(SHELL_CACHE);
   const scopeRoot = new URL('./', self.registration.scope).toString();
   const cachedFallback =
-    (await shellCache.match(request)) || (await shellCache.match(scopeRoot));
+    (await shellCache.match(scopeRoot, { ignoreSearch: true })) ||
+    (await shellCache.match(request, { ignoreSearch: true }));
 
   const networkPromise = fetch(request)
     .then(async (response) => {
-      if (response && response.ok) {
-        await shellCache.put(scopeRoot, response.clone());
-        if (request.url !== scopeRoot) {
-          await shellCache.put(request, response.clone());
+      if (response && response.status === 200) {
+        const putPromise = shellCache.put(scopeRoot, response.clone()).catch(() => {});
+        if (typeof event.waitUntil === 'function') {
+          event.waitUntil(putPromise);
         }
+        await putPromise;
       }
       return response;
     })
@@ -414,8 +416,11 @@ self.addEventListener('fetch', (event) => {
         const cached = await cache.match(request);
         if (cached) return cached;
         const response = await fetch(request);
-        if (response && response.ok) {
-          void cache.put(request, response.clone());
+        if (response && response.status === 200) {
+          const putPromise = cache.put(request, response.clone()).catch(() => {});
+          if (typeof event.waitUntil === 'function') {
+            event.waitUntil(putPromise);
+          }
         }
         return response;
       }),
@@ -430,8 +435,11 @@ self.addEventListener('fetch', (event) => {
         const cached = await cache.match(request);
         if (cached) return cached;
         const response = await fetch(request);
-        if (response && response.ok) {
-          void cache.put(request, response.clone());
+        if (response && response.status === 200) {
+          const putPromise = cache.put(request, response.clone()).catch(() => {});
+          if (typeof event.waitUntil === 'function') {
+            event.waitUntil(putPromise);
+          }
         }
         return response;
       }),

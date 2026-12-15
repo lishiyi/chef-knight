@@ -61,6 +61,7 @@ import {
   type WeaponMasteryBonusTotals,
 } from '@/data';
 import type { ChefArchetypeId, RogueliteCombatStyle } from '@/data/roguelite';
+import { isDebugModeEnabled } from '@/debug/debugGate';
 import { CanvasRenderer } from '@/game/render';
 import type { RogueliteSaveStore } from '@/game/roguelite/RogueliteSaveStore';
 import { RogueliteSessionController } from '@/game/roguelite/RogueliteSessionController';
@@ -95,7 +96,8 @@ import {
   type RunRuntimeState,
 } from './EngineTypes';
 import { EventBus, type GameSceneState, type RunEndReason } from './EventBus';
-import { GameEngineDebugAdapter } from './GameEngineDebugAdapter';
+import type { GameEngineDebugAdapter } from './GameEngineDebugAdapter';
+import { GameEngineDebugAdapter as DevGameEngineDebugAdapter } from './GameEngineDebugAdapter';
 import { getGamepadGlyphs } from './GamepadProfile';
 import { PLAYER_HURT_HAPTIC_PATTERN, SHIELD_BLOCK_HAPTIC_PATTERN, triggerHaptic } from './Haptics';
 import { type InputDeviceKind, InputManager } from './InputManager';
@@ -167,7 +169,8 @@ export class GameEngine {
   private readonly kitchenController: KitchenController;
   private readonly dungeonController: DungeonSessionController;
   private readonly rogueliteController: RogueliteSessionController;
-  readonly debug: GameEngineDebugAdapter;
+  private debugAdapter: GameEngineDebugAdapter | null = null;
+  private debugAdapterLoadPromise: Promise<GameEngineDebugAdapter | null> | null = null;
   private readonly snapshotListeners = new Set<SnapshotListener>();
   private readonly storeListeners: Record<SnapshotChannel, Set<StoreChangeListener>> = {
     any: new Set(),
@@ -524,7 +527,14 @@ export class GameEngine {
       this.controllerCtx,
       rogueliteSaveStore,
     );
-    this.debug = new GameEngineDebugAdapter(this.controllerCtx, this.rogueliteController);
+    if (import.meta.env.DEV) {
+      this.debugAdapter = new DevGameEngineDebugAdapter(
+        this.controllerCtx,
+        this.rogueliteController,
+      );
+    } else if (isDebugModeEnabled()) {
+      void this.loadDebugAdapter();
+    }
 
     this.ensureValidSaveSelections();
     this.applySettingsToSubsystems();
@@ -1025,24 +1035,66 @@ export class GameEngine {
     return this.rogueliteController;
   }
 
+  /** Attaches a pre-loaded GameEngineDebugAdapter constructor (used by LazyDebugPanel in ?debug=1 prod). */
+  attachDebugAdapter(
+    AdapterCtor: new (
+      ctx: EngineControllerContext,
+      rogueliteController?: RogueliteSessionController,
+    ) => GameEngineDebugAdapter,
+  ): boolean {
+    if (!isDebugModeEnabled()) {
+      return false;
+    }
+    if (!this.debugAdapter) {
+      this.debugAdapter = new AdapterCtor(this.controllerCtx, this.rogueliteController);
+    }
+    return true;
+  }
+
+  /** Lazily loads GameEngineDebugAdapter in production when `?debug=1` is active. */
+  loadDebugAdapter(): Promise<GameEngineDebugAdapter | null> {
+    if (!isDebugModeEnabled()) {
+      return Promise.resolve(null);
+    }
+    if (this.debugAdapter) {
+      return Promise.resolve(this.debugAdapter);
+    }
+    if (!this.debugAdapterLoadPromise) {
+      this.debugAdapterLoadPromise = import('./GameEngineDebugAdapter')
+        .then(({ GameEngineDebugAdapter: AdapterCtor }) => {
+          if (!this.debugAdapter && isDebugModeEnabled()) {
+            this.debugAdapter = new AdapterCtor(this.controllerCtx, this.rogueliteController);
+          }
+          return this.debugAdapter;
+        })
+        .catch(() => null);
+    }
+    return this.debugAdapterLoadPromise;
+  }
+
   grantDebugRogueliteGold(amount: number): boolean {
-    return this.debug.grantDebugRogueliteGold(amount);
+    if (!isDebugModeEnabled()) return false;
+    return this.debugAdapter?.grantDebugRogueliteGold(amount) ?? false;
   }
 
   grantDebugRogueliteLevelUp(): boolean {
-    return this.debug.grantDebugRogueliteLevelUp();
+    if (!isDebugModeEnabled()) return false;
+    return this.debugAdapter?.grantDebugRogueliteLevelUp() ?? false;
   }
 
   finishDebugRogueliteWave(killBoss = true): boolean {
-    return this.debug.finishDebugRogueliteWave(killBoss);
+    if (!isDebugModeEnabled()) return false;
+    return this.debugAdapter?.finishDebugRogueliteWave(killBoss) ?? false;
   }
 
   jumpDebugRogueliteWave(waveNumber: number): boolean {
-    return this.debug.jumpDebugRogueliteWave(waveNumber);
+    if (!isDebugModeEnabled()) return false;
+    return this.debugAdapter?.jumpDebugRogueliteWave(waveNumber) ?? false;
   }
 
   openDebugRogueliteWeaponMod(): boolean {
-    return this.debug.openDebugRogueliteWeaponMod();
+    if (!isDebugModeEnabled()) return false;
+    return this.debugAdapter?.openDebugRogueliteWeaponMod() ?? false;
   }
 
   invalidateDerivedCaches(
@@ -1761,11 +1813,13 @@ export class GameEngine {
   }
 
   openDebugBlessingChoice(): boolean {
-    return this.debug.openDebugBlessingChoice();
+    if (!isDebugModeEnabled()) return false;
+    return this.debugAdapter?.openDebugBlessingChoice() ?? false;
   }
 
   openDebugSynergyOffer(): boolean {
-    return this.debug.openDebugSynergyOffer();
+    if (!isDebugModeEnabled()) return false;
+    return this.debugAdapter?.openDebugSynergyOffer() ?? false;
   }
 
   dismissGourmetCritic(): boolean {
@@ -1781,43 +1835,53 @@ export class GameEngine {
   }
 
   triggerDebugCriticVisit(): boolean {
-    return this.debug.triggerDebugCriticVisit();
+    if (!isDebugModeEnabled()) return false;
+    return this.debugAdapter?.triggerDebugCriticVisit() ?? false;
   }
 
   spawnDebugBoss(overridePos?: { readonly x: number; readonly y: number }): boolean {
-    return this.debug.spawnDebugBoss(overridePos);
+    if (!isDebugModeEnabled()) return false;
+    return this.debugAdapter?.spawnDebugBoss(overridePos) ?? false;
   }
 
   skipToNextLayer(): boolean {
-    return this.debug.skipToNextLayer();
+    if (!isDebugModeEnabled()) return false;
+    return this.debugAdapter?.skipToNextLayer() ?? false;
   }
 
   clearScreenEnemies(): number {
-    return this.debug.clearScreenEnemies();
+    if (!isDebugModeEnabled()) return 0;
+    return this.debugAdapter?.clearScreenEnemies() ?? 0;
   }
 
-  grantDebugCurrency(currency: CurrencyType, amount: number): void {
-    this.debug.grantDebugCurrency(currency, amount);
+  grantDebugCurrency(currency: CurrencyType, amount: number): boolean {
+    if (!isDebugModeEnabled()) return false;
+    return this.debugAdapter?.grantDebugCurrency(currency, amount) ?? false;
   }
 
-  grantDebugSpiceBags(amount: number): void {
-    this.debug.grantDebugSpiceBags(amount);
+  grantDebugSpiceBags(amount: number): boolean {
+    if (!isDebugModeEnabled()) return false;
+    return this.debugAdapter?.grantDebugSpiceBags(amount) ?? false;
   }
 
-  grantDebugEmberCharcoal(amount: number): void {
-    this.debug.grantDebugEmberCharcoal(amount);
+  grantDebugEmberCharcoal(amount: number): boolean {
+    if (!isDebugModeEnabled()) return false;
+    return this.debugAdapter?.grantDebugEmberCharcoal(amount) ?? false;
   }
 
   grantDebugTrophy(trophyId: string): boolean {
-    return this.debug.grantDebugTrophy(trophyId);
+    if (!isDebugModeEnabled()) return false;
+    return this.debugAdapter?.grantDebugTrophy(trophyId) ?? false;
   }
 
   grantDebugRefinementMaterial(weaponId: WeaponId): boolean {
-    return this.debug.grantDebugRefinementMaterial(weaponId);
+    if (!isDebugModeEnabled()) return false;
+    return this.debugAdapter?.grantDebugRefinementMaterial(weaponId) ?? false;
   }
 
   setDebugRecipeCookCount(recipeId: string, count: number): boolean {
-    return this.debug.setDebugRecipeCookCount(recipeId, count);
+    if (!isDebugModeEnabled()) return false;
+    return this.debugAdapter?.setDebugRecipeCookCount(recipeId, count) ?? false;
   }
 
   healPlayerFull(): void {
@@ -1827,22 +1891,26 @@ export class GameEngine {
   }
 
   damageDebugPlayer(amount?: number): boolean {
-    return this.debug.damageDebugPlayer(amount);
+    if (!isDebugModeEnabled()) return false;
+    return this.debugAdapter?.damageDebugPlayer(amount) ?? false;
   }
 
   grantDebugShield(charges?: number): boolean {
-    return this.debug.grantDebugShield(charges);
+    if (!isDebugModeEnabled()) return false;
+    return this.debugAdapter?.grantDebugShield(charges) ?? false;
   }
 
   spawnDebugVipCustomer(): boolean {
-    return this.debug.spawnDebugVipCustomer();
+    if (!isDebugModeEnabled()) return false;
+    return this.debugAdapter?.spawnDebugVipCustomer() ?? false;
   }
 
   spawnDebugCurio(
     kind?: DungeonCurioKind,
     overridePos?: { readonly x: number; readonly y: number },
   ): boolean {
-    return this.debug.spawnDebugCurio(kind, overridePos);
+    if (!isDebugModeEnabled()) return false;
+    return this.debugAdapter?.spawnDebugCurio(kind, overridePos) ?? false;
   }
 
   spawnDebugEnemy(
@@ -1850,39 +1918,48 @@ export class GameEngine {
     overridePos?: { readonly x: number; readonly y: number },
     options?: { readonly isElite?: boolean },
   ): boolean {
-    return this.debug.spawnDebugEnemy(enemyId, overridePos, options);
+    if (!isDebugModeEnabled()) return false;
+    return this.debugAdapter?.spawnDebugEnemy(enemyId, overridePos, options) ?? false;
   }
 
   spawnDebugEliteEnemy(overridePos?: { readonly x: number; readonly y: number }): boolean {
-    return this.debug.spawnDebugEliteEnemy(overridePos);
+    if (!isDebugModeEnabled()) return false;
+    return this.debugAdapter?.spawnDebugEliteEnemy(overridePos) ?? false;
   }
 
   grantDebugIngredient(ingredientId: string, quantity: number): boolean {
-    return this.debug.grantDebugIngredient(ingredientId, quantity);
+    if (!isDebugModeEnabled()) return false;
+    return this.debugAdapter?.grantDebugIngredient(ingredientId, quantity) ?? false;
   }
 
   craftCurrentDishInstant(): boolean {
-    return this.debug.craftCurrentDishInstant();
+    if (!isDebugModeEnabled()) return false;
+    return this.debugAdapter?.craftCurrentDishInstant() ?? false;
   }
 
-  unlockAllBiomes(): void {
-    this.debug.unlockAllBiomes();
+  unlockAllBiomes(): boolean {
+    if (!isDebugModeEnabled()) return false;
+    return this.debugAdapter?.unlockAllBiomes() ?? false;
   }
 
-  unlockAllWeapons(): void {
-    this.debug.unlockAllWeapons();
+  unlockAllWeapons(): boolean {
+    if (!isDebugModeEnabled()) return false;
+    return this.debugAdapter?.unlockAllWeapons() ?? false;
   }
 
-  unlockAllRecipes(): void {
-    this.debug.unlockAllRecipes();
+  unlockAllRecipes(): boolean {
+    if (!isDebugModeEnabled()) return false;
+    return this.debugAdapter?.unlockAllRecipes() ?? false;
   }
 
-  unlockAllBiome1Recipes(): void {
-    this.debug.unlockAllBiome1Recipes();
+  unlockAllBiome1Recipes(): boolean {
+    if (!isDebugModeEnabled()) return false;
+    return this.debugAdapter?.unlockAllBiome1Recipes() ?? false;
   }
 
-  maxAllSkills(): void {
-    this.debug.maxAllSkills();
+  maxAllSkills(): boolean {
+    if (!isDebugModeEnabled()) return false;
+    return this.debugAdapter?.maxAllSkills() ?? false;
   }
 
   setControlMode(mode: ControlMode): void {

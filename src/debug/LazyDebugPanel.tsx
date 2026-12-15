@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import type { GameEngine, ReadonlyGameSnapshot } from '@/game/core';
+import { GameEngineDebugAdapter } from '@/game/core/GameEngineDebugAdapter';
 import { DebugPanel } from './DebugPanel';
 import { createDebugActions } from './debugActions';
 
@@ -15,6 +16,9 @@ interface LazyDebugPanelProps {
  * or executed in production unless debug mode is explicitly enabled.
  */
 export function LazyDebugPanel({ engine, snapshot, open, onClose }: LazyDebugPanelProps) {
-  const actions = useMemo(() => createDebugActions(engine), [engine]);
+  const actions = useMemo(() => {
+    engine.attachDebugAdapter(GameEngineDebugAdapter);
+    return createDebugActions(engine);
+  }, [engine]);
   return <DebugPanel open={open} onClose={onClose} snapshot={snapshot} actions={actions} />;
 }

@@ -12,6 +12,7 @@ import {
 import { HUD } from '@/ui/HUD';
 import { InventoryBar } from '@/ui/InventoryBar';
 import { ModalHost } from '@/ui/ModalHost';
+import { shouldReloadOnPreloadError } from '@/ui/preloadRecovery';
 import { RotateOverlay } from '@/ui/RotateOverlay';
 import { SaveStatusBanner } from '@/ui/SaveStatusBanner';
 import { TitleScreen } from '@/ui/TitleScreen';
@@ -450,10 +451,9 @@ function AppRuntime({ engine }: { readonly engine: GameEngine }) {
     };
     const handlePreloadError = () => {
       engine.flushSaveNow();
+      const buildId = typeof __APP_BUILD_ID__ === 'string' ? __APP_BUILD_ID__ : 'dev';
       try {
-        const key = 'ck_preload_reload_once';
-        if (window.sessionStorage.getItem(key) !== '1') {
-          window.sessionStorage.setItem(key, '1');
+        if (shouldReloadOnPreloadError(window.sessionStorage, buildId)) {
           window.location.reload();
         }
       } catch {

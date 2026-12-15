@@ -22,6 +22,7 @@ import {
   WEAPONS_BY_ID,
   type WeaponId,
 } from '@/data';
+import { isDebugModeEnabled } from '@/debug/debugGate';
 import type { RogueliteSessionController } from '@/game/roguelite/RogueliteSessionController';
 import type { DungeonCurioKind } from './DungeonEntities';
 import type { EngineControllerContext } from './EngineTypes';
@@ -37,6 +38,7 @@ export class GameEngineDebugAdapter {
 
   /** Debug helper: immediately opens a 3-choice between-layer blessing modal in the dungeon. */
   openDebugBlessingChoice(): boolean {
+    if (!isDebugModeEnabled()) return false;
     if (this.ctx.sceneMachine.state !== 'dungeon' || this.ctx.runState.settled) {
       return false;
     }
@@ -65,6 +67,7 @@ export class GameEngineDebugAdapter {
 
   /** Debug helper: ensures player holds 1st half of Blazing Whirlwind and offers its synergy partner in BlessingModal. */
   openDebugSynergyOffer(): boolean {
+    if (!isDebugModeEnabled()) return false;
     if (this.ctx.sceneMachine.state !== 'dungeon' || this.ctx.runState.settled) {
       return false;
     }
@@ -102,6 +105,7 @@ export class GameEngineDebugAdapter {
 
   /** Debug helper: ensures >= 3 unlocked recipes and summons a fresh 3-day Gourmet Critic visit immediately. */
   triggerDebugCriticVisit(): boolean {
+    if (!isDebugModeEnabled()) return false;
     if (this.ctx.saveData.unlockedRecipes.length < 3) {
       for (const r of RECIPES) {
         if (!this.ctx.saveData.unlockedRecipes.includes(r.id)) {
@@ -134,6 +138,7 @@ export class GameEngineDebugAdapter {
 
   /** Debug helper: immediately summons the current biome's Layer 4 Mini-Boss near the center. */
   spawnDebugBoss(overridePos?: { readonly x: number; readonly y: number }): boolean {
+    if (!isDebugModeEnabled()) return false;
     if (this.ctx.sceneMachine.state !== 'dungeon' || this.ctx.runState.settled) {
       return false;
     }
@@ -141,6 +146,7 @@ export class GameEngineDebugAdapter {
   }
 
   skipToNextLayer(): boolean {
+    if (!isDebugModeEnabled()) return false;
     if (this.ctx.sceneMachine.state !== 'dungeon' || this.ctx.runState.settled) {
       return false;
     }
@@ -156,6 +162,7 @@ export class GameEngineDebugAdapter {
   }
 
   clearScreenEnemies(): number {
+    if (!isDebugModeEnabled()) return 0;
     if (this.ctx.sceneMachine.state !== 'dungeon' || this.ctx.runState.settled) {
       return 0;
     }
@@ -188,6 +195,7 @@ export class GameEngineDebugAdapter {
    * hitstop, and HUD linkage all execute identically to live combat.
    */
   damageDebugPlayer(amount = HP_PER_CHEF_HAT): boolean {
+    if (!isDebugModeEnabled()) return false;
     if (this.ctx.sceneMachine.state !== 'dungeon' || this.ctx.runState.settled || amount <= 0) {
       return false;
     }
@@ -236,6 +244,7 @@ export class GameEngineDebugAdapter {
 
   /** Debug helper: grants Iron Apron shield charges in dungeon and refreshes HUD snapshot. */
   grantDebugShield(charges = 1): boolean {
+    if (!isDebugModeEnabled()) return false;
     if (this.ctx.sceneMachine.state !== 'dungeon' || this.ctx.runState.settled || charges <= 0) {
       return false;
     }
@@ -245,8 +254,8 @@ export class GameEngineDebugAdapter {
     return true;
   }
 
-  grantDebugCurrency(currency: CurrencyType, amount: number): void {
-    if (amount <= 0 || !Number.isFinite(amount)) return;
+  grantDebugCurrency(currency: CurrencyType, amount: number): boolean {
+    if (!isDebugModeEnabled() || amount <= 0 || !Number.isFinite(amount)) return false;
     this.ctx.saveData.currencies[currency] += Math.floor(amount);
     this.ctx.saveManager.save(this.ctx.saveData);
     this.ctx.eventBus.emit('currency:changed', {
@@ -256,25 +265,29 @@ export class GameEngineDebugAdapter {
     });
     this.ctx.markSnapshotDirty();
     this.ctx.flushSnapshotNow();
+    return true;
   }
 
-  grantDebugSpiceBags(amount: number): void {
-    if (amount <= 0 || !Number.isFinite(amount)) return;
+  grantDebugSpiceBags(amount: number): boolean {
+    if (!isDebugModeEnabled() || amount <= 0 || !Number.isFinite(amount)) return false;
     this.ctx.saveData.seasoningBags += Math.floor(amount);
     this.ctx.saveManager.save(this.ctx.saveData);
     this.ctx.markSnapshotDirty();
     this.ctx.flushSnapshotNow();
+    return true;
   }
 
-  grantDebugEmberCharcoal(amount: number): void {
-    if (amount <= 0 || !Number.isFinite(amount)) return;
+  grantDebugEmberCharcoal(amount: number): boolean {
+    if (!isDebugModeEnabled() || amount <= 0 || !Number.isFinite(amount)) return false;
     this.ctx.saveData.emberCharcoal += Math.floor(amount);
     this.ctx.saveManager.save(this.ctx.saveData);
     this.ctx.markSnapshotDirty();
     this.ctx.flushSnapshotNow();
+    return true;
   }
 
   grantDebugTrophy(trophyId: string): boolean {
+    if (!isDebugModeEnabled()) return false;
     const trophy = TROPHIES_BY_ID.get(trophyId);
     if (!trophy) return false;
     const prevCompleted = new Set(
@@ -313,6 +326,7 @@ export class GameEngineDebugAdapter {
   }
 
   grantDebugRefinementMaterial(weaponId: WeaponId): boolean {
+    if (!isDebugModeEnabled()) return false;
     const weapon = WEAPONS_BY_ID.get(weaponId);
     if (!weapon) return false;
     this.ctx.saveData.weaponRefinementMaterials[weapon.id] = 1;
@@ -338,6 +352,7 @@ export class GameEngineDebugAdapter {
   }
 
   setDebugRecipeCookCount(recipeId: string, count: number): boolean {
+    if (!isDebugModeEnabled()) return false;
     if (!RECIPES_BY_ID.has(recipeId) || !Number.isFinite(count) || count < 0) {
       return false;
     }
@@ -358,6 +373,7 @@ export class GameEngineDebugAdapter {
   }
 
   spawnDebugVipCustomer(): boolean {
+    if (!isDebugModeEnabled()) return false;
     if (this.ctx.sceneMachine.state !== 'kitchen') {
       return false;
     }
@@ -374,6 +390,7 @@ export class GameEngineDebugAdapter {
     kind?: DungeonCurioKind,
     overridePos?: { readonly x: number; readonly y: number },
   ): boolean {
+    if (!isDebugModeEnabled()) return false;
     if (this.ctx.sceneMachine.state !== 'dungeon' || this.ctx.runState.settled) {
       return false;
     }
@@ -413,6 +430,7 @@ export class GameEngineDebugAdapter {
     overridePos?: { readonly x: number; readonly y: number },
     options?: { readonly isElite?: boolean },
   ): boolean {
+    if (!isDebugModeEnabled()) return false;
     if (this.ctx.sceneMachine.state !== 'dungeon') {
       return false;
     }
@@ -438,6 +456,7 @@ export class GameEngineDebugAdapter {
   }
 
   spawnDebugEliteEnemy(overridePos?: { readonly x: number; readonly y: number }): boolean {
+    if (!isDebugModeEnabled()) return false;
     if (this.ctx.sceneMachine.state !== 'dungeon') {
       return false;
     }
@@ -464,6 +483,7 @@ export class GameEngineDebugAdapter {
   }
 
   grantDebugIngredient(ingredientId: string, quantity: number): boolean {
+    if (!isDebugModeEnabled()) return false;
     if (!INGREDIENTS_BY_ID.has(ingredientId) || quantity <= 0) {
       return false;
     }
@@ -474,6 +494,7 @@ export class GameEngineDebugAdapter {
   }
 
   craftCurrentDishInstant(): boolean {
+    if (!isDebugModeEnabled()) return false;
     const recipe = RECIPES_BY_ID.get(this.ctx.saveData.selectedRecipeId);
     if (!recipe) return false;
     const batchQty = Math.max(1, Math.round(this.ctx.effectiveStats.cauldronBatchSize));
@@ -490,7 +511,8 @@ export class GameEngineDebugAdapter {
     return true;
   }
 
-  unlockAllBiomes(): void {
+  unlockAllBiomes(): boolean {
+    if (!isDebugModeEnabled()) return false;
     for (const biome of BIOMES) {
       if (!this.ctx.saveData.unlockedBiomes.includes(biome.id)) {
         this.ctx.saveData.unlockedBiomes.push(biome.id);
@@ -499,34 +521,42 @@ export class GameEngineDebugAdapter {
     this.ctx.invalidateDerivedCaches({ skills: true, critic: true });
     this.ctx.saveManager.save(this.ctx.saveData);
     this.ctx.showNotice(`🗺️ 已解锁全部 ${BIOMES.length} 大生态区域！`);
+    return true;
   }
 
-  unlockAllWeapons(): void {
+  unlockAllWeapons(): boolean {
+    if (!isDebugModeEnabled()) return false;
     this.ctx.saveData.unlockedWeapons = WEAPONS.map((w) => w.id);
     this.ctx.unlockAchievement('arsenal_master');
     this.ctx.saveManager.save(this.ctx.saveData);
     this.ctx.showNotice(`⚔️ 已解锁全部 ${WEAPONS.length} 把大厨兵器！`);
     this.ctx.markSnapshotDirty();
     this.ctx.flushSnapshotNow();
+    return true;
   }
 
-  unlockAllRecipes(): void {
+  unlockAllRecipes(): boolean {
+    if (!isDebugModeEnabled()) return false;
     for (const recipe of RECIPES) {
       this.ctx.unlockRecipe(recipe.id);
     }
     this.ctx.showNotice(`📖 已解锁全部 ${RECIPES.length} 道料理！`);
+    return true;
   }
 
-  unlockAllBiome1Recipes(): void {
+  unlockAllBiome1Recipes(): boolean {
+    if (!isDebugModeEnabled()) return false;
     for (const recipe of RECIPES) {
       if (recipe.biomeId === 'fungal_foyer') {
         this.ctx.unlockRecipe(recipe.id);
       }
     }
     this.ctx.showNotice('📖 已解锁菌菇前厅全部菜谱，大锅已自动切换至最高阶配方！');
+    return true;
   }
 
-  maxAllSkills(): void {
+  maxAllSkills(): boolean {
+    if (!isDebugModeEnabled()) return false;
     for (const node of SKILL_TREE_NODES) {
       this.ctx.saveData.skillLevels[node.id] = node.maxLevel;
     }
@@ -541,27 +571,33 @@ export class GameEngineDebugAdapter {
     this.ctx.showNotice(
       `🔥 四向炉灶全部 ${SKILL_TREE_NODES.length} 枚技能已点满！（Master Chef / 冰火食神 / 传奇星辉食神 解锁）`,
     );
+    return true;
   }
 
   // ===================== ROGUELITE ("HEARTH TRIAL") DEBUG =====================
 
   grantDebugRogueliteGold(amount: number): boolean {
+    if (!isDebugModeEnabled()) return false;
     return this.rogueliteController?.debugGrantGold(amount) ?? false;
   }
 
   grantDebugRogueliteLevelUp(): boolean {
+    if (!isDebugModeEnabled()) return false;
     return this.rogueliteController?.debugGrantLevelUp() ?? false;
   }
 
   finishDebugRogueliteWave(killBoss = true): boolean {
+    if (!isDebugModeEnabled()) return false;
     return this.rogueliteController?.debugFinishCurrentWave(killBoss) ?? false;
   }
 
   jumpDebugRogueliteWave(waveNumber: number): boolean {
+    if (!isDebugModeEnabled()) return false;
     return this.rogueliteController?.debugJumpToWave(waveNumber) ?? false;
   }
 
   openDebugRogueliteWeaponMod(): boolean {
+    if (!isDebugModeEnabled()) return false;
     return this.rogueliteController?.debugOpenWeaponModChoice() ?? false;
   }
 }

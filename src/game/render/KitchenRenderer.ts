@@ -100,6 +100,8 @@ export class KitchenRenderer {
   private readonly waiterClampedPhase = new Float64Array(MAX_TRACKED_WAITERS);
   private readonly waiterTracked = new Uint8Array(MAX_TRACKED_WAITERS);
   private lastWaiterSampleSec = -1;
+  private readonly customerOrderSnapshot: GoblinCustomer[] = [];
+  private readonly sortedCustomersBuf: GoblinCustomer[] = [];
 
   constructor(private readonly h: CanvasRenderHelpers) {}
 
@@ -1022,7 +1024,36 @@ export class KitchenRenderer {
     const plateImg = this.h.assets.getReady(CORE_SPRITES.carriedPlate);
 
     // Draw back-to-front by Y so enlarged 104px goblins overlap naturally in 2.5D perspective
-    const sorted = [...customers].sort((a, b) => a.y - b.y);
+    const customerCount = customers.length;
+    let membershipChanged = this.customerOrderSnapshot.length !== customerCount;
+    if (!membershipChanged) {
+      for (let i = 0; i < customerCount; i++) {
+        if (this.customerOrderSnapshot[i] !== customers[i]) {
+          membershipChanged = true;
+          break;
+        }
+      }
+    }
+    const sorted = this.sortedCustomersBuf;
+    if (membershipChanged) {
+      this.customerOrderSnapshot.length = customerCount;
+      sorted.length = customerCount;
+      for (let i = 0; i < customerCount; i++) {
+        const c = customers[i]!;
+        this.customerOrderSnapshot[i] = c;
+        sorted[i] = c;
+      }
+    }
+    let needsSort = false;
+    for (let i = 1; i < customerCount; i++) {
+      if (sorted[i - 1]!.y > sorted[i]!.y) {
+        needsSort = true;
+        break;
+      }
+    }
+    if (needsSort) {
+      sorted.sort((a, b) => a.y - b.y);
+    }
     for (const goblin of sorted) {
       const isVip = Boolean(goblin.isVip);
       const idx = goblin.slotIndex;

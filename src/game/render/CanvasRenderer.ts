@@ -16,7 +16,12 @@ import { Camera } from './Camera';
 import { drawDungeonOverheadTraps, drawDungeonTraps } from './DungeonTrapsRenderer';
 import { EffectsRenderer } from './EffectsRenderer';
 import { EntityRenderer } from './EntityRenderer';
-import { drawCachedVignette, type GradientStop, prefersReducedMotion } from './gradientCache';
+import {
+  drawCachedRadialGradient,
+  drawCachedVignette,
+  type GradientStop,
+  prefersReducedMotion,
+} from './gradientCache';
 import { KitchenRenderer } from './KitchenRenderer';
 import type { CanvasRenderHelpers, KitchenRenderState, SceneRenderPayload } from './RenderContext';
 import { WeaponVfxRenderer } from './WeaponVfxRenderer';
@@ -30,6 +35,22 @@ const QUALITY_DPR_CAP: Record<GraphicsQuality, number> = {
 };
 
 const AMBIENT_MOTE_COUNT = 16;
+
+const SOUP_PATROL_AURA_STOPS_CACHE = new Map<number, readonly GradientStop[]>();
+
+function getSoupPatrolAuraStops(quantizedBucket: number): readonly GradientStop[] {
+  let stops = SOUP_PATROL_AURA_STOPS_CACHE.get(quantizedBucket);
+  if (!stops) {
+    const qAlpha = quantizedBucket / 50;
+    stops = [
+      [0, `rgba(94, 234, 212, ${qAlpha.toFixed(2)})`],
+      [0.75, `rgba(45, 212, 191, ${(qAlpha * 0.65).toFixed(3)})`],
+      [1, 'rgba(45, 212, 191, 0)'],
+    ];
+    SOUP_PATROL_AURA_STOPS_CACHE.set(quantizedBucket, stops);
+  }
+  return stops;
+}
 
 interface AmbientMote {
   x: number;
@@ -253,6 +274,7 @@ export class CanvasRenderer {
     this.resChangeCooldownSec = 0;
     this.effects.setQuality(quality);
     this.vignetteCache.clear();
+    this.dangerVignetteCache.clear();
     this.applyCanvasBufferSize();
   }
 
@@ -379,6 +401,7 @@ export class CanvasRenderer {
     this.viewHeight = nextH;
     this.camera.setViewportSize(nextW, nextH);
     this.vignetteCache.clear();
+    this.dangerVignetteCache.clear();
     this.applyCanvasBufferSize();
   }
 
@@ -808,14 +831,16 @@ export class CanvasRenderer {
         const inAura = Boolean(s.playerInHealAura);
         const pulse = inAura ? 0.5 + 0.5 * Math.sin(elapsedSec * 5.2) : 0;
         const fillAlpha = inAura ? 0.12 + pulse * 0.05 : 0.07;
-        const grad = ctx.createRadialGradient(s.x, s.y, 10, s.x, s.y, auraRadius);
-        grad.addColorStop(0, `rgba(94, 234, 212, ${fillAlpha.toFixed(3)})`);
-        grad.addColorStop(0.75, `rgba(45, 212, 191, ${(fillAlpha * 0.65).toFixed(3)})`);
-        grad.addColorStop(1, 'rgba(45, 212, 191, 0)');
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, auraRadius, 0, Math.PI * 2);
-        ctx.fillStyle = grad;
-        ctx.fill();
+        const alphaBucket = Math.round(fillAlpha * 50);
+        drawCachedRadialGradient(
+          ctx,
+          s.x,
+          s.y,
+          auraRadius,
+          `soup_patrol_aura:${alphaBucket}`,
+          getSoupPatrolAuraStops(alphaBucket),
+          1,
+        );
 
         ctx.beginPath();
         ctx.arc(s.x, s.y, auraRadius, 0, Math.PI * 2);
