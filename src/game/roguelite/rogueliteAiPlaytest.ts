@@ -1841,7 +1841,10 @@ function evaluateShopOffer(params: {
         ? 0.2
         : 1.0;
     const alreadyHasFx = stats.activeSpecialEffects.includes(itemDef.specialEffectId);
-    score += fxBonus * economyFxDecay * (alreadyHasFx ? 0.3 : 1.0);
+    const stacksScaleFx =
+      itemDef.specialEffectId === 'wave_clear_interest' ||
+      itemDef.specialEffectId === 'burn_on_crit';
+    score += fxBonus * economyFxDecay * (alreadyHasFx && !stacksScaleFx ? 0.3 : 1.0);
   }
 
   return { offer, score, triggersMerge: false, canBuyNow, canSlot, isKeySurvival };

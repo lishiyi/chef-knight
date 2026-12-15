@@ -120,6 +120,9 @@ export function computeRogueliteLevelWeaponMult(level: number): number {
 export const ROGUELITE_NORMAL_WAVE_MISSING_HP_HEAL_RATIO = 1.0;
 export const ROGUELITE_BOSS_WAVE_MAX_HP_HEAL_RATIO = 1.0;
 export const ROGUELITE_OVERHEAL_SHIELD_MAX_RATIO = 0.2;
+export const ROGUELITE_CHRONO_PURGE_SHIELD_RATIO = 0.08;
+export const ROGUELITE_BURN_ON_CRIT_CD_SHAVE_BASE_SEC = 0.12;
+export const ROGUELITE_BURN_ON_CRIT_CD_SHAVE_STACK_SEC = 0.04;
 export const ROGUELITE_LEVELUP_CHOICE_COUNT = 3;
 export const ROGUELITE_BOSS_LEVELUP_LUCK_BONUS = 20;
 export const ROGUELITE_SPATULA_CLEAR_MAX_GOLD_PER_WAVE = 6;
@@ -1538,6 +1541,11 @@ export class RogueliteSessionController {
   ): RogueliteCombatContext {
     const activeEffects = new Set<string>(this.cachedStats.activeSpecialEffects);
     const combatStyle = this.run?.combatStyle ?? DEFAULT_ROGUELITE_COMBAT_STYLE;
+    const burnMaxStacks = getRogueliteShopItemDef('rl_item_blazing_chili_oil')?.maxStacks ?? 3;
+    const burnOnCritStacks = Math.min(
+      burnMaxStacks,
+      Math.max(0, this.run?.ownedItems['rl_item_blazing_chili_oil'] ?? 0),
+    );
     return {
       combatStyle,
       stageIndex: wave.stageIndex,
@@ -1547,6 +1555,7 @@ export class RogueliteSessionController {
       enemyBulletSpeedMult: this.cachedStats.enemyBulletSpeedMult,
       enemyDamageMult: wave.enemyDamageMult,
       activeEffects,
+      burnOnCritStacks,
       difficultyConfigOverride: waveDiff,
       onRangedPrimaryFired: (
         player,
@@ -1584,8 +1593,12 @@ export class RogueliteSessionController {
       },
       onCritHit: () => {
         if (activeEffects.has('burn_on_crit')) {
-          // Burn-on-crit also nudges active auto-module cooldowns forward slightly
-          this.autoModuleSystem.reduceAllCooldowns(0.15);
+          // Burn-on-crit nudges active auto-module cooldowns forward (diminishing per extra stack)
+          const stacks = Math.max(1, burnOnCritStacks);
+          const shaveSec =
+            ROGUELITE_BURN_ON_CRIT_CD_SHAVE_BASE_SEC +
+            (stacks - 1) * ROGUELITE_BURN_ON_CRIT_CD_SHAVE_STACK_SEC;
+          this.autoModuleSystem.reduceAllCooldowns(shaveSec);
         }
         this.triggerThrottledImpactHaptic();
       },
@@ -2749,6 +2762,12 @@ export class RogueliteSessionController {
         },
         onBulletsCleared: (count) => {
           this.waveTelemetry.enemyBulletsCleared += count;
+        },
+        onChronoPurgePulse: () => {
+          const maxHp = Math.max(1, this.cachedStats.maxHp);
+          const shieldCap = Math.max(10, Math.round(maxHp * ROGUELITE_OVERHEAL_SHIELD_MAX_RATIO));
+          const pulseShield = Math.max(8, Math.round(maxHp * ROGUELITE_CHRONO_PURGE_SHIELD_RATIO));
+          this.shieldHp = Math.min(shieldCap, this.shieldHp + pulseShield);
         },
       });
     }

@@ -118,11 +118,16 @@ export const ROGUELITE_DODGE_IFRAMES_SEC = 0.22;
 /** Roguelite invulnerability duration after overheal shield absorbs an entire hit. */
 export const ROGUELITE_SHIELD_ABSORB_IFRAMES_SEC = 0.3;
 /** Roguelite Parry Wok Lid internal cooldown (independent of attack speed). */
-export const ROGUELITE_PARRY_COOLDOWN_SEC = 3.8;
+export const ROGUELITE_PARRY_COOLDOWN_SEC = 3.0;
 /** Max enemy projectiles reflected per Parry Wok Lid slash. */
 export const ROGUELITE_PARRY_MAX_BULLETS = 1;
 /** Max distance from player center to parry an enemy projectile. */
-export const ROGUELITE_PARRY_MAX_RANGE_PX = 78;
+export const ROGUELITE_PARRY_MAX_RANGE_PX = 86;
+/** Roguelite Blazing Chili Oil burn-on-crit base & per-extra-stack scaling. */
+export const ROGUELITE_BURN_ON_CRIT_BASE_RATIO = 0.2;
+export const ROGUELITE_BURN_ON_CRIT_STACK_RATIO = 0.1;
+export const ROGUELITE_BURN_ON_CRIT_BASE_SEC = 3.0;
+export const ROGUELITE_BURN_ON_CRIT_STACK_SEC = 0.5;
 /** Roguelite Iron Spatula heavy parry clear internal cooldown (independent of attack speed). */
 export const ROGUELITE_SPATULA_CLEAR_COOLDOWN_SEC = 3.4;
 /** Max enemy projectiles cleared per Iron Spatula heavy parry slash. */
@@ -308,6 +313,8 @@ export interface RogueliteCombatContext {
   /** Wave enemy damage multiplier used to scale mainline-fixed trap & projectile hazards. */
   readonly enemyDamageMult: number;
   readonly activeEffects: ReadonlySet<string>;
+  /** Owned stack count for stack-scaling `burn_on_crit` (Blazing Chili Oil Jar). */
+  readonly burnOnCritStacks?: number;
   readonly difficultyConfigOverride?: DungeonDifficultyConfig;
   readonly onRangedPrimaryFired?: (
     player: Readonly<PlayerSpatialState>,
@@ -2448,10 +2455,16 @@ export class CombatSystem implements IGameSystem {
         }
         if (finalCrit) {
           if (rl.activeEffects.has('burn_on_crit')) {
-            enemy.burnTimerSec = Math.max(enemy.burnTimerSec ?? 0, 3.0);
+            const burnStacks = Math.max(1, rl.burnOnCritStacks ?? 1);
+            const burnDurationSec =
+              ROGUELITE_BURN_ON_CRIT_BASE_SEC + (burnStacks - 1) * ROGUELITE_BURN_ON_CRIT_STACK_SEC;
+            const burnRatio =
+              ROGUELITE_BURN_ON_CRIT_BASE_RATIO +
+              (burnStacks - 1) * ROGUELITE_BURN_ON_CRIT_STACK_RATIO;
+            enemy.burnTimerSec = Math.max(enemy.burnTimerSec ?? 0, burnDurationSec);
             enemy.burnDps = Math.max(
               enemy.burnDps ?? 0,
-              Math.max(2, Math.round(appliedDamage * 0.2)),
+              Math.max(2, Math.round(appliedDamage * burnRatio)),
             );
           }
           rl.onCritHit?.(enemy, appliedDamage);

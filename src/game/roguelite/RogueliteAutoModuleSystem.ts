@@ -60,9 +60,9 @@ export const ROGUELITE_ORBIT_SHATTER_COOLDOWN_SEC = 1.85;
 export const ROGUELITE_ORBIT_SHATTER_COOLDOWN_T5_SEC = 1.1;
 
 /** Mythic Chronos Spice Hourglass automatic chrono pulse interval (seconds). */
-export const ROGUELITE_MYTHIC_CHRONO_PURGE_COOLDOWN_SEC = 6.5;
+export const ROGUELITE_MYTHIC_CHRONO_PURGE_COOLDOWN_SEC = 4.8;
 /** Mythic Chronos Spice Hourglass bullet-clear radius (px). */
-export const ROGUELITE_MYTHIC_CHRONO_PURGE_RADIUS_PX = 150;
+export const ROGUELITE_MYTHIC_CHRONO_PURGE_RADIUS_PX = 185;
 /** Max non-Boss enemy projectiles cleared per Chronos Spice Hourglass pulse. */
 export const ROGUELITE_MYTHIC_CHRONO_PURGE_MAX_BULLETS = 5;
 /** Mythic Grand Brigade Bell extra cooldown multiplier & summon/module damage multiplier. */
@@ -179,6 +179,7 @@ export interface RogueliteAutoModuleStepOptions {
   readonly callbacks: CombatStepCallbacks;
   readonly onHealPlayer: (amount: number) => void;
   readonly onBulletsCleared?: (count: number) => void;
+  readonly onChronoPurgePulse?: () => void;
   readonly rng?: () => number;
 }
 
@@ -546,14 +547,16 @@ export class RogueliteAutoModuleSystem {
     }
   }
 
-  /** Releases an ice-blue chrono pulse clearing up to 5 nearby non-Boss bullets (Chronos Spice Hourglass). */
+  /** Releases an ice-blue chrono pulse clearing up to 5 nearby non-Boss bullets and granting a temporal shield (Chronos Spice Hourglass). */
   private triggerMythicChronoPurge(options: {
     readonly player: Readonly<PlayerSpatialState>;
     readonly combatSystem: CombatSystem;
     readonly callbacks: CombatStepCallbacks;
     readonly onBulletsCleared?: (count: number) => void;
+    readonly onChronoPurgePulse?: () => void;
   }): void {
-    const { player, combatSystem, callbacks, onBulletsCleared } = options;
+    const { player, combatSystem, callbacks, onBulletsCleared, onChronoPurgePulse } = options;
+    onChronoPurgePulse?.();
     callbacks.onShockwave?.({
       x: player.x,
       y: player.y,
@@ -856,6 +859,7 @@ export class RogueliteAutoModuleSystem {
       combatSystem,
       callbacks,
       onBulletsCleared,
+      onChronoPurgePulse,
       rng = Math.random,
     } = options;
 
@@ -869,7 +873,7 @@ export class RogueliteAutoModuleSystem {
     const overdriveCdMult = hasSummonOverdrive ? ROGUELITE_MYTHIC_OVERDRIVE_CD_MULT : 1;
     const overdriveDmgMult = hasSummonOverdrive ? ROGUELITE_MYTHIC_OVERDRIVE_DMG_MULT : 1;
 
-    // Mythic Chronos Spice Hourglass: periodic ice-blue bullet-clearing wave every 6.5s
+    // Mythic Chronos Spice Hourglass: periodic ice-blue bullet-clearing & temporal-shield wave
     if (stats.activeSpecialEffects.includes('mythic_chrono_purge')) {
       this.chronoPurgeTimerSec -= dtSec;
       if (this.chronoPurgeTimerSec <= 0) {
@@ -879,6 +883,7 @@ export class RogueliteAutoModuleSystem {
           combatSystem,
           callbacks,
           onBulletsCleared,
+          onChronoPurgePulse,
         });
         changed = true;
       }

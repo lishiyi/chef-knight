@@ -1551,17 +1551,19 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_item_cleaver_whetstone_name: '秘银磨刀石',
     rl_item_cleaver_whetstone_desc: '稳步打磨刃口，同时提升暴击率与暴击伤害。',
     rl_item_blazing_chili_oil_name: '爆辣红油罐',
-    rl_item_blazing_chili_oil_desc: '提升伤害与技能冷却缩减，暴击附带灼烧，但降低护甲。',
+    rl_item_blazing_chili_oil_desc:
+      '提升伤害与技能冷却缩减，暴击附带灼烧并缩短模块冷却（可叠层强化灼烧伤害、持续时间与冷却缩减），但略微降低护甲。',
     rl_item_sous_chef_whistle_name: '副厨指挥哨',
     rl_item_sous_chef_whistle_desc: '强化所有副手模块与哥布林召唤物威力，略微降低主武器直伤。',
     rl_item_double_edge_cleaver_name: '双刃快斩菜刀',
-    rl_item_double_edge_cleaver_desc: '大幅提升基础伤害与挥砍攻速，但薄刃会降低护甲。',
+    rl_item_double_edge_cleaver_desc: '大幅提升基础伤害与挥砍攻速，但薄刃会略微降低护甲。',
     rl_item_fermented_soy_glaze_name: '秘制老抽酱釉',
-    rl_item_fermented_soy_glaze_desc: '浓稠酱釉强化伤害、射程与暴击率，但略微拖慢移动速度。',
+    rl_item_fermented_soy_glaze_desc:
+      '浓稠酱釉大幅强化基础伤害、全伤害、射程与暴击率，仅略微拖慢移速。',
     rl_item_bamboo_blowpipe_name: '竹筒调味吹箭',
     rl_item_bamboo_blowpipe_desc: '轻巧吹筒大幅拉长射程并加快攻速，代价是少量生命上限。',
     rl_item_telescopic_monocle_name: '主厨准星单片镜',
-    rl_item_telescopic_monocle_desc: '精校瞄准镜片显著提升射程与暴击率，略微降低单发基础伤害。',
+    rl_item_telescopic_monocle_desc: '精校瞄准镜片显著提升射程、暴击率与暴击伤害。',
     rl_item_thick_chef_apron_name: '加厚铁布围裙',
     rl_item_thick_chef_apron_desc: '提供可观生命上限与护甲减伤，但略微拖慢移速。',
     rl_item_simmering_bone_broth_name: '慢炖大骨浓汤',
@@ -1573,11 +1575,12 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_item_emergency_souffle_name: '救急舒芙蕾',
     rl_item_emergency_souffle_desc: '提升生存属性，并在每波首次承受致命伤时化险为夷。',
     rl_item_ginger_tea_thermos_name: '热姜茶保温杯',
-    rl_item_ginger_tea_thermos_desc: '提供稳健的每秒回血与生命上限，略微降低攻击伤害。',
+    rl_item_ginger_tea_thermos_desc: '提供丰厚稳定的每秒回血与生命上限，无任何负面代价。',
     rl_item_bamboo_steamer_shield_name: '九层竹蒸笼盾',
     rl_item_bamboo_steamer_shield_desc: '大幅提升生命上限、护甲与闪避率，但略微降低攻速。',
     rl_item_heavy_cleaver_grip_name: '重铸护手握柄',
-    rl_item_heavy_cleaver_grip_desc: '厚实锻铁护手提供高额基础伤害与护甲，代价是缩减攻击射程。',
+    rl_item_heavy_cleaver_grip_desc:
+      '厚实锻铁护手提供高额基础伤害、生命与护甲，代价是缩减攻击射程。',
     rl_item_golden_tip_jar_name: '鎏金小费罐',
     rl_item_golden_tip_jar_desc: '提升幸运与拾取半径，波次结算时按当前金币发放额外利息。',
     rl_item_wholesale_voucher_name: '批发市场抵扣券',
@@ -1591,14 +1594,16 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_item_spice_abacus_name: '香料金算盘',
     rl_item_spice_abacus_desc: '精打细算提升幸运值与商店折扣，代价是少量生命上限。',
     rl_item_michelin_fork_name: '星级品鉴银叉',
-    rl_item_michelin_fork_desc: '名厨御用餐具，全面提升幸运、暴击率、攻速与商店折扣。',
+    rl_item_michelin_fork_desc:
+      '零负面全能史诗餐具，全面提升幸运、暴击率、暴击伤害、攻速与商店折扣。',
     rl_item_honey_slow_glaze_name: '琥珀缓流蜜釉',
-    rl_item_honey_slow_glaze_desc: '显著减缓敌方弹幕飞行速度并增加少量护甲。',
+    rl_item_honey_slow_glaze_desc:
+      '显著减缓敌方弹幕速度并在周身 190px 形成 25% 额外缓流力场，同时提供护甲。',
     rl_item_asbestos_oven_mitts_name: '隔热石棉烤手套',
     rl_item_asbestos_oven_mitts_desc: '强化护甲与闪避并令场景机关伤害减半，但略微降低攻速。',
     rl_item_parry_wok_lid_name: '弹反铁锅盖',
     rl_item_parry_wok_lid_desc:
-      '近身挥砍可弹反至多 1 颗非头领敌方飞行物（内置冷却 3.8 秒），略微扩大射程并降低攻速。',
+      '提升护甲、生命上限与攻击射程，近身挥砍可弹反至多 1 颗非头领敌方飞行物（内置冷却 3.0 秒）。',
     rl_item_pressure_relief_valve_name: '高压锅泄压阀',
     rl_item_pressure_relief_valve_desc:
       '缩短技能冷却并减缓敌方弹幕，受击或闪避时释放击退气浪并清除至多 4 颗非头领敌弹（内置冷却 4.5 秒）。',
@@ -1619,7 +1624,7 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
       '神话统帅金铃令所有副手模块与哥布林召唤物冷却额外缩减且伤害倍率再乘 1.15×，并大幅提升召唤威力与幸运。',
     rl_item_chronos_spice_hourglass_name: '宙斯时空沙漏',
     rl_item_chronos_spice_hourglass_desc:
-      '减缓敌弹并提升闪避、移速与冷却缩减，每 6.5 秒自动释放冰蓝时空波清除半径 150px 内至多 5 颗非头领敌弹。',
+      '大幅减缓敌弹并提升闪避、移速与冷却缩减，每 4.8 秒释放冰蓝时空波清除半径 185px 内至多 5 颗非头领敌弹，并赋予自身 8% 最大生命的时空护盾（头领战同样生效）。',
     rl_wmod_spatula_heavy_parry_name: '重拍清弹',
     rl_wmod_spatula_heavy_parry_desc:
       '近战武器挥砍至多拍碎 2 颗非头领敌弹（内置冷却 3.4 秒，每波赏金上限 6 币），并提升射程与护甲。',
@@ -2510,22 +2515,22 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
       'Hones your blade edge to boost both critical chance and critical damage.',
     rl_item_blazing_chili_oil_name: 'Blazing Chili Oil Jar',
     rl_item_blazing_chili_oil_desc:
-      'Boosts damage and skill cooldown reduction while crits inflict burn, at the cost of armor.',
+      'Boosts damage and CDR; crits inflict burn and shave module cooldowns (stacks amplify burn DPS, duration, and crit CDR), at a minor armor cost.',
     rl_item_sous_chef_whistle_name: 'Sous-Chef Whistle',
     rl_item_sous_chef_whistle_desc:
       'Empowers all auto modules and goblin summons while slightly lowering direct weapon damage.',
     rl_item_double_edge_cleaver_name: 'Double-Edged Cleaver',
     rl_item_double_edge_cleaver_desc:
-      'Greatly boosts flat damage and attack speed, but the thin blade reduces armor.',
+      'Greatly boosts flat damage and attack speed, with a slight armor reduction.',
     rl_item_fermented_soy_glaze_name: 'Aged Soy Glaze',
     rl_item_fermented_soy_glaze_desc:
-      'Rich glaze strengthens damage, attack range, and crit chance while slightly slowing movement.',
+      'Rich glaze heavily strengthens flat damage, damage%, attack range, and crit chance while barely slowing movement.',
     rl_item_bamboo_blowpipe_name: 'Bamboo Spice Blowpipe',
     rl_item_bamboo_blowpipe_desc:
       'Lightweight spice blowpipe greatly extends attack range and attack speed at a slight max HP cost.',
     rl_item_telescopic_monocle_name: 'Precision Monocle',
     rl_item_telescopic_monocle_desc:
-      'Calibrated chef monocle sharpens attack range and crit chance while slightly trimming flat base damage.',
+      'Calibrated chef monocle sharpens attack range, crit chance, and crit damage.',
     rl_item_thick_chef_apron_name: 'Reinforced Iron Apron',
     rl_item_thick_chef_apron_desc:
       'Grants hefty max HP and armor reduction, with a minor movement speed penalty.',
@@ -2543,13 +2548,13 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
       'Improves survivability and prevents the first fatal blow once per wave.',
     rl_item_ginger_tea_thermos_name: 'Ginger Tea Thermos',
     rl_item_ginger_tea_thermos_desc:
-      'Delivers steady HP regeneration and max HP at a slight attack damage tradeoff.',
+      'Delivers generous HP regeneration and max HP with zero downside.',
     rl_item_bamboo_steamer_shield_name: 'Bamboo Steamer Shield',
     rl_item_bamboo_steamer_shield_desc:
       'Heavily reinforces max HP, armor, and dodge chance while slightly slowing attack speed.',
     rl_item_heavy_cleaver_grip_name: 'Heavy Cleaver Grip',
     rl_item_heavy_cleaver_grip_desc:
-      'Reinforced iron hilt grants hefty flat damage and armor at the cost of shorter attack range.',
+      'Reinforced iron hilt grants hefty flat damage, max HP, and armor at the cost of shorter attack range.',
     rl_item_golden_tip_jar_name: 'Golden Tip Jar',
     rl_item_golden_tip_jar_desc:
       'Boosts luck and pickup radius, paying bonus interest gold after clearing a wave.',
@@ -2570,16 +2575,16 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
       'Sharpens trade sense for extra luck and shop discount at the cost of a little max HP.',
     rl_item_michelin_fork_name: 'Starlight Tasting Fork',
     rl_item_michelin_fork_desc:
-      'Master chef silverware elevating luck, critical chance, attack speed, and shop discount.',
+      'Zero-downside all-rounder epic silverware elevating luck, crit chance, crit damage, attack speed, and shop discount.',
     rl_item_honey_slow_glaze_name: 'Amber Slow Glaze',
     rl_item_honey_slow_glaze_desc:
-      'Significantly slows incoming enemy projectiles and adds a bit of armor.',
+      'Significantly slows incoming enemy projectiles with a 190px close-range 25% slow aura and bonus armor.',
     rl_item_asbestos_oven_mitts_name: 'Insulated Oven Mitts',
     rl_item_asbestos_oven_mitts_desc:
       'Strengthens armor and dodge chance while halving arena trap damage, slightly lowering attack speed.',
     rl_item_parry_wok_lid_name: 'Deflecting Wok Lid',
     rl_item_parry_wok_lid_desc:
-      'Close-range slashes reflect up to 1 non-Boss enemy projectile (3.8s CD), slightly extending reach and lowering attack speed.',
+      'Boosts armor, max HP, and attack reach; close-range slashes reflect up to 1 non-Boss enemy projectile (3.0s CD).',
     rl_item_pressure_relief_valve_name: 'Pressure Relief Valve',
     rl_item_pressure_relief_valve_desc:
       'Reduces skill cooldowns, slows enemy bullets, and releases a knockback wave on hit or dodge clearing up to 4 non-Boss enemy projectiles (4.5s CD).',
@@ -2603,7 +2608,7 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
       'Mythic bell empowering all off-hand modules and goblin summons with extra cooldown reduction and a 1.15x damage multiplier, plus high Summon Power and Luck.',
     rl_item_chronos_spice_hourglass_name: 'Chronos Spice Hourglass',
     rl_item_chronos_spice_hourglass_desc:
-      'Slows enemy bullets and boosts dodge, move speed, and CDR; every 6.5s unleashes an ice-blue chrono pulse clearing up to 5 non-Boss bullets within 150px.',
+      'Heavily slows enemy bullets and boosts dodge, move speed, and CDR; every 4.8s unleashes an ice-blue chrono pulse clearing up to 5 non-Boss bullets within 185px and granting an 8% max HP temporal shield (active in Boss fights too).',
     rl_wmod_spatula_heavy_parry_name: 'Heavy Bullet-Clear Slam',
     rl_wmod_spatula_heavy_parry_desc:
       'Melee close-range slashes shatter up to 2 non-Boss enemy bullets (3.4s CD, max 6 bonus coins/wave) and grant range plus armor.',

@@ -261,11 +261,13 @@ describe('Roguelite stat aggregator (rogueliteStats.ts)', () => {
   });
 
   it('aggregates level-ups, items, module passives, and weapon mods cleanly', () => {
-    const soupT2SummonPower =
-      ROGUELITE_AUTO_MODULES.find((m) => m.id === 'mod_soup_patrol_goblin')?.tiers[2].statDelta
-        ?.summonPowerPct ?? 0;
+    const soupT2Spec = ROGUELITE_AUTO_MODULES.find((m) => m.id === 'mod_soup_patrol_goblin')
+      ?.tiers[2];
+    const soupT2SummonPower = soupT2Spec?.statDelta?.summonPowerPct ?? 0;
+    const soupT2HpRegen = soupT2Spec?.statDelta?.hpRegenPerSec ?? 0;
     const boneBrothDef = ROGUELITE_SHOP_ITEMS.find((i) => i.id === 'rl_item_simmering_bone_broth')!;
     const skilletDef = ROGUELITE_SHOP_ITEMS.find((i) => i.id === 'rl_item_cast_iron_skillet')!;
+    const parryWokLidDef = ROGUELITE_SHOP_ITEMS.find((i) => i.id === 'rl_item_parry_wok_lid')!;
     const stats = computeRogueliteStats({
       archetypeId: DEFAULT_CHEF_ARCHETYPE_ID,
       levelUpStatDeltas: [{ maxHp: 15, flatDamage: 4, damagePct: 0.1 }],
@@ -287,11 +289,19 @@ describe('Roguelite stat aggregator (rogueliteStats.ts)', () => {
       (ROGUELITE_BASE_STATS.baseDamage + expectedFlat) * expectedDamageMult,
       4,
     );
-    expect(stats.maxHp).toBe(ROGUELITE_BASE_STATS.maxHp + 15 + (boneBrothDef.statDelta.maxHp ?? 0));
-    expect(stats.hpRegenPerSec).toBeCloseTo(boneBrothDef.statDelta.hpRegenPerSec ?? 0, 4);
+    expect(stats.maxHp).toBe(
+      ROGUELITE_BASE_STATS.maxHp +
+        15 +
+        (boneBrothDef.statDelta.maxHp ?? 0) +
+        (parryWokLidDef.statDelta.maxHp ?? 0),
+    );
+    expect(stats.hpRegenPerSec).toBeCloseTo(
+      (boneBrothDef.statDelta.hpRegenPerSec ?? 0) + soupT2HpRegen,
+      4,
+    );
     expect(stats.summonPowerMult).toBeCloseTo(1 + soupT2SummonPower, 4);
-    // Armor: parry_wok_lid clamped to 1 stack => +2
-    expect(stats.armor).toBe(2);
+    // Armor: parry_wok_lid clamped to 1 stack
+    expect(stats.armor).toBe(parryWokLidDef.statDelta.armor ?? 0);
     expect(stats.activeSpecialEffects).toEqual([
       'reflect_projectile_on_slash',
       'spatula_flame_dot',
@@ -1374,5 +1384,176 @@ describe('Roguelite stat display & level-up preview helpers (below-floor debt & 
     );
     expect(formatComputedStatForKey(neutral, 'skillCooldownPct')).toBe('0%');
     expect(formatComputedStatForKey(neutral, 'shopDiscountPct')).toBe('0%');
+  });
+});
+
+describe('Roguelite shop item efficiency, stack-trap & module tier curve regression guards', () => {
+  // Standardized 1.0 LU anchors aligned with LEVEL_UP_TEMPLATES + shop-only stats
+  const LU_UNIT: Readonly<Record<string, number>> = {
+    maxHp: 10,
+    hpRegenPerSec: 0.5,
+    armor: 1.3,
+    dodgePct: 0.03,
+    flatDamage: 2,
+    damagePct: 0.08,
+    attackSpeedPct: 0.07,
+    critChancePct: 0.04,
+    critDamagePct: 0.12,
+    lifestealPct: 0.02,
+    moveSpeedPct: 0.05,
+    attackRangePct: 0.12,
+    pickupRadiusPct: 0.25,
+    luck: 5,
+    skillCooldownPct: 0.04,
+    summonPowerPct: 0.08,
+    shopDiscountPct: 0.05,
+    enemyBulletSpeedPct: -0.08,
+  };
+
+  function computeStatDeltaLU(delta: Readonly<Record<string, number | undefined>>): number {
+    let total = 0;
+    for (const [key, value] of Object.entries(delta)) {
+      if (value === undefined) continue;
+      const unit = LU_UNIT[key];
+      expect(unit, `LU unit defined for stat key "${key}"`).toBeDefined();
+      total += value / unit!;
+    }
+    return total;
+  }
+
+  it('keeps rarity price bands and per-100-gold LU efficiency free of high-rarity inversion traps', () => {
+    const expectedPriceBands = {
+      common: [22, 28],
+      uncommon: [44, 54],
+      rare: [78, 96],
+      epic: [140, 170],
+      mythic: [255, 300],
+    } as const;
+    const minAvgLuPer100 = {
+      common: 6.0,
+      uncommon: 5.5,
+      rare: 4.5,
+      epic: 4.5,
+      mythic: 3.2,
+    } as const;
+
+    for (const rarity of ROGUELITE_RARITY_ORDER) {
+      const items = ROGUELITE_SHOP_ITEMS.filter((it) => it.rarity === rarity);
+      const [minP, maxP] = expectedPriceBands[rarity];
+      for (const it of items) {
+        expect(it.basePrice, `${it.id} price >= ${minP}`).toBeGreaterThanOrEqual(minP);
+        expect(it.basePrice, `${it.id} price <= ${maxP}`).toBeLessThanOrEqual(maxP);
+      }
+      const avgLuPer100 =
+        items.reduce(
+          (sum, it) =>
+            sum +
+            (computeStatDeltaLU(it.statDelta as Record<string, number | undefined>) /
+              it.basePrice) *
+              100,
+          0,
+        ) / items.length;
+      expect(
+        avgLuPer100,
+        `${rarity} avg LU/100g (${avgLuPer100.toFixed(2)}) >= ${minAvgLuPer100[rarity]}`,
+      ).toBeGreaterThanOrEqual(minAvgLuPer100[rarity]);
+
+      // Pure-stat items (no specialEffectId) at uncommon/rare/epic must not be stat-inefficient traps
+      if (rarity === 'uncommon' || rarity === 'rare' || rarity === 'epic') {
+        const pureItems = items.filter((it) => !it.specialEffectId);
+        for (const it of pureItems) {
+          const luPer100 =
+            (computeStatDeltaLU(it.statDelta as Record<string, number | undefined>) /
+              it.basePrice) *
+            100;
+          expect(
+            luPer100,
+            `Pure ${rarity} item ${it.id} LU/100g (${luPer100.toFixed(2)}) >= 5.2`,
+          ).toBeGreaterThanOrEqual(5.2);
+        }
+      }
+    }
+  });
+
+  it('prevents any pure-stat uncommon/rare/epic item from being strictly dominated by N equal-budget common items', () => {
+    const commons = ROGUELITE_SHOP_ITEMS.filter((it) => it.rarity === 'common');
+    const higherPureItems = ROGUELITE_SHOP_ITEMS.filter(
+      (it) =>
+        !it.specialEffectId &&
+        (it.rarity === 'uncommon' || it.rarity === 'rare' || it.rarity === 'epic'),
+    );
+
+    const allStatKeys = Object.keys(LU_UNIT);
+    for (const hi of higherPureItems) {
+      const hiDelta = hi.statDelta as Record<string, number | undefined>;
+      for (const lo of commons) {
+        const copies = Math.floor(hi.basePrice / lo.basePrice);
+        if (copies <= 0) continue;
+        const loDelta = lo.statDelta as Record<string, number | undefined>;
+        // Check whether `copies` of `lo` weakly dominate `hi` on EVERY stat key (higher or equal beneficial value)
+        const dominatedOnEveryStat = allStatKeys.every((k) => {
+          const sign = LU_UNIT[k]! < 0 ? -1 : 1;
+          const loVal = (loDelta[k] ?? 0) * copies * sign;
+          const hiVal = (hiDelta[k] ?? 0) * sign;
+          return loVal >= hiVal - 1e-9;
+        });
+        expect(
+          dominatedOnEveryStat,
+          `${hi.id} (${hi.basePrice}g) must not be strictly dominated by ${copies}x ${lo.id} (${copies * lo.basePrice}g)`,
+        ).toBe(false);
+      }
+    }
+
+    // Explicit regression checks for previously dominated pairs
+    const ginger = ROGUELITE_SHOP_ITEMS.find((i) => i.id === 'rl_item_ginger_tea_thermos')!;
+    const broth = ROGUELITE_SHOP_ITEMS.find((i) => i.id === 'rl_item_simmering_bone_broth')!;
+    expect(ginger.statDelta.maxHp ?? 0).toBeGreaterThan((broth.statDelta.maxHp ?? 0) * 2);
+    expect(ginger.statDelta.hpRegenPerSec ?? 0).toBeGreaterThan(
+      (broth.statDelta.hpRegenPerSec ?? 0) * 2,
+    );
+
+    const monocle = ROGUELITE_SHOP_ITEMS.find((i) => i.id === 'rl_item_telescopic_monocle')!;
+    const blowpipe = ROGUELITE_SHOP_ITEMS.find((i) => i.id === 'rl_item_bamboo_blowpipe')!;
+    expect(
+      computeStatDeltaLU(monocle.statDelta as Record<string, number | undefined>),
+    ).toBeGreaterThan(
+      computeStatDeltaLU(blowpipe.statDelta as Record<string, number | undefined>) * 2,
+    );
+  });
+
+  it('enforces maxStacks === 1 on all non-stacking specialEffectId items (explicit stack-scaling whitelist only)', () => {
+    const STACK_SCALING_SPECIAL_EFFECTS = new Set<string>(['wave_clear_interest', 'burn_on_crit']);
+    for (const item of ROGUELITE_SHOP_ITEMS) {
+      if (!item.specialEffectId) continue;
+      if (STACK_SCALING_SPECIAL_EFFECTS.has(item.specialEffectId)) {
+        expect(item.maxStacks, `${item.id} stack-scaling effect allows >1 stacks`).toBeGreaterThan(
+          1,
+        );
+      } else {
+        expect(
+          item.maxStacks,
+          `${item.id} (${item.specialEffectId}) is non-stacking and must have maxStacks === 1`,
+        ).toBe(1);
+      }
+    }
+  });
+
+  it('maintains smooth >= 1.60x raw DPS merge jumps and attainable T5 pricing across all 9 auto modules', () => {
+    for (const mod of ROGUELITE_AUTO_MODULES) {
+      for (const tier of [1, 2, 3, 4] as const) {
+        const cur = mod.tiers[tier];
+        const next = mod.tiers[(tier + 1) as 2 | 3 | 4 | 5];
+        const curDps = (cur.damageMult * cur.projectileOrUnitCount) / cur.cooldownSec;
+        const nextDps = (next.damageMult * next.projectileOrUnitCount) / next.cooldownSec;
+        expect(
+          nextDps / curDps,
+          `${mod.id} T${tier}->T${tier + 1} DPS jump (${(nextDps / curDps).toFixed(2)}x) >= 1.60x`,
+        ).toBeGreaterThanOrEqual(1.6);
+      }
+      expect(mod.tiers[5].basePrice, `${mod.id} T5 price in [480, 580]`).toBeGreaterThanOrEqual(
+        480,
+      );
+      expect(mod.tiers[5].basePrice, `${mod.id} T5 price in [480, 580]`).toBeLessThanOrEqual(580);
+    }
   });
 });

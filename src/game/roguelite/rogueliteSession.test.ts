@@ -26,6 +26,7 @@ import {
   computeGoblinSummonPowerMult,
   ROGUELITE_GOBLIN_SUMMON_POWER_SCALING,
   ROGUELITE_MAX_ACTIVE_PANCAKES,
+  ROGUELITE_MYTHIC_CHRONO_PURGE_COOLDOWN_SEC,
   ROGUELITE_ORBIT_SHATTER_COOLDOWN_SEC,
   ROGUELITE_PANCAKE_LIFETIME_SEC,
   ROGUELITE_PANCAKE_MAX_BOUNCES,
@@ -84,6 +85,8 @@ import {
   ROGUELITE_BOSS_DIRECT_DAMAGE_MULT,
   ROGUELITE_BOSS_PROJECTILE_DAMAGE_MIN,
   ROGUELITE_BOSS_PROJECTILE_DAMAGE_MULT,
+  ROGUELITE_BURN_ON_CRIT_BASE_SEC,
+  ROGUELITE_BURN_ON_CRIT_STACK_SEC,
   ROGUELITE_DODGE_IFRAMES_SEC,
   ROGUELITE_HAZARD_DAMAGE_BASE_MULT,
   ROGUELITE_HAZARD_DAMAGE_MIN,
@@ -5549,8 +5552,9 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     combat.enemies.length = 0;
     combat.traps.length = 0;
 
-    // 1) Chronos Spice Hourglass: after 6.5s clears nearby non-Boss enemy bullets
+    // 1) Chronos Spice Hourglass: after ROGUELITE_MYTHIC_CHRONO_PURGE_COOLDOWN_SEC clears nearby non-Boss enemy bullets AND grants temporal shield
     combat.enemyProjectiles.length = 0;
+    (ctrl as unknown as { shieldHp: number }).shieldHp = 0;
     for (let b = 0; b < 6; b += 1) {
       combat.enemyProjectiles.push({
         id: `chrono_bullet_${b}`,
@@ -5566,9 +5570,10 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
         isBossProjectile: false,
       });
     }
-    advanceTime(engine, 6.6);
-    // Up to 5 bullets purged by chrono pulse -> <= 1 remaining
+    advanceTime(engine, ROGUELITE_MYTHIC_CHRONO_PURGE_COOLDOWN_SEC + 0.15);
+    // Up to 5 bullets purged by chrono pulse -> <= 1 remaining, plus temporal shield granted
     expect(combat.enemyProjectiles.length).toBeLessThanOrEqual(1);
+    expect(ctrl.getShieldHp()).toBeGreaterThan(0);
 
     // 2) Both fatal_revive_once and mythic_phoenix_aegis trigger independently once each per wave
     const triggerLethalHit = () => {
@@ -5607,5 +5612,73 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     expect(combat.playerHealth.invulnerableTimerSec).toBeGreaterThanOrEqual(2.4);
 
     engine.destroy();
+  });
+
+  it('scales Blazing Chili Oil burn_on_crit burn DPS, duration, and crit module-CD shave with owned stacks', () => {
+    const runWithStacks = (stacks: number): { burnDps: number; burnSec: number } => {
+      const { engine } = createIsolatedRogueliteEngine();
+      try {
+        expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+        const ctrl = engine.getRogueliteController();
+        for (let i = 0; i < stacks; i += 1) {
+          expect(ctrl.grantShopItemForTest('rl_item_blazing_chili_oil')).toBe(true);
+        }
+        const combat = (
+          engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+        ).combatSystem;
+        combat.traps.length = 0;
+        combat.enemyProjectiles.length = 0;
+        const p = engine.getSnapshot().player;
+        const dummy: import('@/game/core/DungeonEntities').EnemyEntity = {
+          id: `burn_dummy_${stacks}`,
+          defId: TEST_ENEMY_ID,
+          x: p.x + 48,
+          y: p.y,
+          vx: 0,
+          vy: 0,
+          radius: 18,
+          hp: 5000,
+          maxHp: 5000,
+          contactDamage: 0,
+          moveSpeed: 0,
+          hitFlashTimerSec: 0,
+          knockbackVx: 0,
+          knockbackVy: 0,
+          aiTimerSec: 0,
+          chargePhase: 'idle',
+          chargeDirX: 0,
+          chargeDirY: 0,
+          spawnedChildrenCount: 0,
+        };
+        combat.enemies.splice(0, combat.enemies.length, dummy);
+        combat.applyRogueliteDamageToEnemy({
+          enemyIndex: 0,
+          damage: 100,
+          sourceX: p.x,
+          sourceY: p.y,
+          knockSpeed: 0,
+          biomeId: getRogueliteWaveConfig(1).biomeId,
+          isCrit: true,
+          skipCritRoll: true,
+          damageCategory: 'basic',
+          callbacks: createNoopCombatCallbacks(),
+        });
+        return {
+          burnDps: dummy.burnDps ?? 0,
+          burnSec: dummy.burnTimerSec ?? 0,
+        };
+      } finally {
+        engine.destroy();
+      }
+    };
+
+    const oneStack = runWithStacks(1);
+    const threeStacks = runWithStacks(3);
+    expect(oneStack.burnSec).toBeCloseTo(ROGUELITE_BURN_ON_CRIT_BASE_SEC, 4);
+    expect(threeStacks.burnSec).toBeCloseTo(
+      ROGUELITE_BURN_ON_CRIT_BASE_SEC + 2 * ROGUELITE_BURN_ON_CRIT_STACK_SEC,
+      4,
+    );
+    expect(threeStacks.burnDps).toBeGreaterThan(oneStack.burnDps);
   });
 });
