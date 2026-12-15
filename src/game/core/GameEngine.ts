@@ -1159,6 +1159,12 @@ export class GameEngine {
     if (!this.selectBiome(biomeId)) {
       return false;
     }
+    if (this.sceneMachine.state === 'dungeon') {
+      const resolvedDifficulty =
+        difficulty ?? resolveDungeonDifficulty(this.saveData.preferredDifficulty);
+      this.resetRun(biomeId, resolvedDifficulty);
+      return true;
+    }
     return this.goToScene('dungeon', difficulty);
   }
 

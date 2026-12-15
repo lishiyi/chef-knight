@@ -1113,6 +1113,12 @@ describe('SaveManager rolling backup & export/import', () => {
     expect(inDungeon.scene).toBe('dungeon');
     expect(inDungeon.run.active).toBe(true);
     expect(inDungeon.diagnostics.runResetCount).toBe(before.diagnostics.runResetCount + 1);
+
+    // Switching biomes while already in dungeon via enterBiomeDungeon resets into the new biome
+    engine.unlockAllBiomes();
+    expect(engine.enterBiomeDungeon('frostbite_freezer')).toBe(true);
+    expect(engine.getSnapshot().run.biomeId).toBe('frostbite_freezer');
+    expect(engine.getSnapshot().run.active).toBe(true);
     engine.destroy();
   });
 });
