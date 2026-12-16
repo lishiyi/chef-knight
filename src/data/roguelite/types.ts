@@ -14,6 +14,12 @@ export type RogueliteCombatStyle = 'melee' | 'ranged';
 
 export const DEFAULT_ROGUELITE_COMBAT_STYLE: RogueliteCombatStyle = 'melee';
 
+export type RogueliteExclusiveWeaponId = 'pepper_mill_blaster' | 'frost_spit_carbine';
+
+export type RogueliteWeaponId = WeaponId | RogueliteExclusiveWeaponId;
+
+export type RogueliteRangedWeaponId = 'starlight_ladle' | RogueliteExclusiveWeaponId;
+
 export const ROGUELITE_RARITY_ORDER: readonly RogueliteRarity[] = [
   'common',
   'uncommon',
@@ -191,7 +197,7 @@ export type RogueliteRangedVisualStyle =
   | 'starlight_orb';
 
 export interface RogueliteRangedWeaponProfile {
-  readonly weaponId: WeaponId;
+  readonly weaponId: RogueliteWeaponId;
   readonly damageMult: number;
   readonly rangeMult: number;
   readonly projectileSpeed: number;
@@ -206,9 +212,37 @@ export interface RogueliteRangedWeaponProfile {
   readonly descKey: TranslationKey;
 }
 
+export interface RogueliteWeaponDef {
+  readonly id: RogueliteWeaponId;
+  readonly order: number;
+  readonly combatStyle: RogueliteCombatStyle;
+  readonly name: string;
+  readonly nameZh: string;
+  readonly nameKey?: TranslationKey;
+  readonly taglineKey?: TranslationKey;
+  readonly descKey?: TranslationKey;
+  readonly icon: string;
+  readonly tagline: string;
+  readonly taglineZh: string;
+  readonly passiveDescZh?: string;
+  readonly damageMult: number;
+  readonly attackSpeedMult: number;
+  readonly rangeDeltaPx: number;
+  readonly arcDeltaDeg: number;
+  readonly forceFullCircle?: boolean;
+  readonly knockbackMult: number;
+  readonly sfxPitchMult: number;
+  /** WebP sprite URL or zero-404 inline SVG Data URL placeholder. */
+  readonly spriteUrl: string;
+  /** Canonical mainline weapon ID when backed by a mainline WeaponDef. */
+  readonly mainlineWeaponId?: WeaponId;
+  /** Present on all ranged weapons (`combatStyle === 'ranged'`). */
+  readonly rangedProfile?: RogueliteRangedWeaponProfile;
+}
+
 export interface WeaponModDef {
   readonly id: string;
-  readonly weaponId: WeaponId | 'any';
+  readonly weaponId: RogueliteWeaponId | 'any';
   readonly combatStyle?: RogueliteCombatStyle;
   readonly rarity: RogueliteRarity;
   readonly nameKey: TranslationKey;
@@ -225,7 +259,7 @@ export interface ChefArchetypeDef {
   readonly nameKey: TranslationKey;
   readonly descKey: TranslationKey;
   readonly icon: string;
-  readonly startingWeaponId: WeaponId;
+  readonly startingWeaponId: RogueliteWeaponId;
   readonly startingStatDelta: RogueliteStatDelta;
 }
 
@@ -355,7 +389,7 @@ export interface RogueliteRunHistoryEntry {
   readonly stageIndex: number;
   readonly floorIndex: 1 | 2 | 3;
   readonly biomeId: BiomeId;
-  readonly weaponId: WeaponId;
+  readonly weaponId: RogueliteWeaponId;
   readonly combatStyle: RogueliteCombatStyle;
   readonly level: number;
   readonly score: number;
@@ -374,7 +408,7 @@ export interface RogueliteRunState {
   readonly startedAtIso: string;
   readonly updatedAtIso: string;
   readonly archetypeId: ChefArchetypeId;
-  readonly weaponId: WeaponId;
+  readonly weaponId: RogueliteWeaponId;
   readonly combatStyle: RogueliteCombatStyle;
   readonly currentWave: number;
   readonly phase: RogueliteRunPhase;

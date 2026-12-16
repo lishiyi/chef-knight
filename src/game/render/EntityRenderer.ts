@@ -187,6 +187,7 @@ export class EntityRenderer {
     equippedWeaponId: WeaponId = DEFAULT_WEAPON_ID,
     equippedWeaponRefined: boolean = false,
     damageInvulnerableSec: number = 0,
+    rogueliteWeaponId?: import('@/data/roguelite').RogueliteWeaponId,
   ): void {
     this.playerRenderer.drawPlayer(
       ctx,
@@ -205,6 +206,7 @@ export class EntityRenderer {
       equippedWeaponId,
       equippedWeaponRefined,
       damageInvulnerableSec,
+      rogueliteWeaponId,
     );
   }
 
@@ -279,6 +281,7 @@ export class EntityRenderer {
           payload.equippedWeaponId ?? DEFAULT_WEAPON_ID,
           Boolean(payload.equippedWeaponRefined),
           payload.playerDamageInvulnerableSec ?? 0,
+          payload.rogueliteWeaponId,
         );
       }
     }

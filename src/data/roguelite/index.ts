@@ -10,6 +10,7 @@ export * from './shopItems';
 export * from './types';
 export * from './waves';
 export * from './weaponMods';
+export * from './weapons';
 
 export const DEFAULT_CHEF_ARCHETYPE_ID: ChefArchetypeId = 'default_chef';
 

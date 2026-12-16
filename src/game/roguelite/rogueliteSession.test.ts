@@ -12,9 +12,12 @@ import {
   IRON_SPATULA_MODS,
   ROGUELITE_AUTO_MODULES,
   ROGUELITE_MAX_MODULE_SLOTS,
+  ROGUELITE_MELEE_WEAPONS,
+  ROGUELITE_RANGED_WEAPONS,
   ROGUELITE_SHOP_ITEMS,
   ROGUELITE_STAGE_COUNT,
   ROGUELITE_TOTAL_WAVES,
+  ROGUELITE_WEAPONS,
   type RogueliteEquippedModule,
   type RogueliteShopOffer,
 } from '@/data/roguelite';
@@ -154,21 +157,23 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     vi.restoreAllMocks();
   });
 
-  it('allows selecting any of the 6 weapons regardless of mainline unlocks and completely isolates combat stats from mainline progression', () => {
+  it('allows selecting any of the 8 roguelite weapons (5 melee + 3 ranged) regardless of mainline unlocks and completely isolates combat stats from mainline progression', () => {
     mockMathRandomSeeded(101);
     const { engine } = createIsolatedRogueliteEngine({ seedMainline: true });
 
     const beforeMainline = engine.getSnapshot();
     expect(beforeMainline.unlockedWeapons).toEqual(['iron_spatula']);
     expect(beforeMainline.effectiveStats.maxHp).not.toBe(ROGUELITE_BASE_STATS.maxHp);
+    expect(WEAPONS).toHaveLength(6);
 
-    // Every weapon (including locked mainline weapons like starlight_ladle) can be picked at start
-    for (const w of WEAPONS) {
+    // Every roguelite weapon (5 melee + 3 ranged, including exclusive ranged weapons) can be picked at start
+    for (const w of ROGUELITE_WEAPONS) {
       expect(engine.startRogueliteRun(w.id)).toBe(true);
       const snap = engine.getSnapshot();
       expect(snap.scene).toBe('roguelite');
       expect(snap.rogueliteCold.active).toBe(true);
       expect(snap.rogueliteCold.weaponId).toBe(w.id);
+      expect(snap.rogueliteCold.combatStyle).toBe(w.combatStyle);
       expect(snap.rogueliteCold.phase).toBe('combat');
       // 100% isolated from mainline skill tree: HP matches pure roguelite base stats
       expect(snap.rogueliteHot.maxHp).toBe(ROGUELITE_BASE_STATS.maxHp);
@@ -5021,98 +5026,115 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     engine.destroy();
   });
 
-  it('v1.4-C: ranged combat style fires low-damage long-range projectiles, supports ranged mods across all 6 weapons, triggers Skewer Crossbow, and stays 100% isolated from mainline', () => {
+  it('v1.6-A: 5 melee weapons perform melee slashes, 3 ranged weapons fire distinct projectiles (homing starlight_ladle, twin pepper_mill_blaster, 3-pierce frost_spit_carbine), and starlight_ladle stays melee in mainline', () => {
     mockMathRandomSeeded(1403);
     const { engine } = createIsolatedRogueliteEngine();
-
-    // 1) Default 1-arg signature stays melee for 100% backward compatibility
-    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
-    const meleeSnap = engine.getSnapshot().rogueliteCold;
-    expect(meleeSnap.combatStyle).toBe('melee');
     const combat = (
       engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
     ).combatSystem;
-    const meleeRange = combat.playerCombat.attackRange;
-    const meleeDamage = combat.playerCombat.damage;
-
-    // 2) Start ranged run with Twin Whisks -> long range, twin parallel shots, no melee slash arcs
-    expect(engine.startRogueliteRun('twin_whisks', undefined, 'ranged')).toBe(true);
-    const rangedSnap = engine.getSnapshot().rogueliteCold;
-    expect(rangedSnap.combatStyle).toBe('ranged');
-    expect(rangedSnap.weaponId).toBe('twin_whisks');
-    const rangedRange = combat.playerCombat.attackRange;
-    expect(rangedRange).toBeGreaterThan(meleeRange * 2.5);
-
     const ctrl = engine.getRogueliteController();
     const input = (engine as unknown as { input: import('@/game/core/InputManager').InputManager })
       .input;
     engine.updateSettings({ autoAttack: true, autoAim: false });
+
+    // 1) All 5 melee weapons derive combatStyle='melee' and perform melee slash arcs (0 ranged projectiles)
+    for (const mw of ROGUELITE_MELEE_WEAPONS) {
+      expect(engine.startRogueliteRun(mw.id)).toBe(true);
+      expect(engine.getSnapshot().rogueliteCold.combatStyle).toBe('melee');
+      combat.enemies.length = 0;
+      combat.slashEffects.length = 0;
+      ctrl.autoModuleSystem.friendlyProjectiles.length = 0;
+      input.setTouchAimVector(100, 0);
+      combat.playerCombat.cooldownRemainingSec = 0;
+      engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+      expect(combat.slashEffects.length).toBeGreaterThan(0);
+      expect(
+        ctrl.autoModuleSystem.friendlyProjectiles.filter((p) => p.kind === 'ranged_primary'),
+      ).toHaveLength(0);
+    }
+
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+    const meleeRange = combat.playerCombat.attackRange;
+    const meleeDamage = combat.playerCombat.damage;
+    const spatulaCooldown = combat.playerCombat.attackCooldownSec;
+
+    // 2) Ranged #1: starlight_ladle -> homing starlight orb, 0 melee slash arcs
+    expect(ROGUELITE_RANGED_WEAPONS.map((w) => w.id)).toEqual([
+      'starlight_ladle',
+      'pepper_mill_blaster',
+      'frost_spit_carbine',
+    ]);
+    expect(engine.startRogueliteRun('starlight_ladle')).toBe(true);
+    const starlightSnap = engine.getSnapshot().rogueliteCold;
+    expect(starlightSnap.combatStyle).toBe('ranged');
+    expect(starlightSnap.weaponId).toBe('starlight_ladle');
+    expect(combat.playerCombat.attackRange).toBeGreaterThan(meleeRange * 2.5);
     combat.enemies.length = 0;
     combat.slashEffects.length = 0;
     ctrl.autoModuleSystem.friendlyProjectiles.length = 0;
     input.setTouchAimVector(100, 0);
     combat.playerCombat.cooldownRemainingSec = 0;
     engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
-
-    // No melee slash arc spawned; 2 parallel twin_whisks ranged primary projectiles spawned
     expect(combat.slashEffects).toHaveLength(0);
-    const whiskShots = ctrl.autoModuleSystem.friendlyProjectiles.filter(
+    const starlightShots = ctrl.autoModuleSystem.friendlyProjectiles.filter(
       (p) => p.kind === 'ranged_primary',
     );
-    expect(whiskShots).toHaveLength(2);
-    // Single-shot damage is strictly lower than melee base damage
-    expect(whiskShots[0]!.damage).toBeLessThan(meleeDamage);
+    expect(starlightShots).toHaveLength(1);
+    expect(starlightShots[0]!.rangedVisualStyle).toBe('starlight_orb');
+    expect(starlightShots[0]!.homingTurnRateRad ?? 0).toBeGreaterThan(0);
+    expect(starlightShots[0]!.maxPierceCount).toBe(1);
 
-    // 3) Start ranged run with Iron Spatula and verify ranged primary hits count as weaponDamage,
-    //    and ranged weapon mods (multishot, pierce_burn, ricochet) activate cleanly
-    expect(engine.startRogueliteRun('iron_spatula', undefined, 'ranged')).toBe(true);
+    // 3) Ranged #2: pepper_mill_blaster -> faster attack speed, twin parallel bolts, lower per-bolt dmg than melee
+    expect(engine.startRogueliteRun('pepper_mill_blaster')).toBe(true);
+    expect(engine.getSnapshot().rogueliteCold.combatStyle).toBe('ranged');
+    expect(combat.playerCombat.attackCooldownSec).toBeLessThan(spatulaCooldown);
     combat.enemies.length = 0;
+    combat.slashEffects.length = 0;
+    ctrl.autoModuleSystem.friendlyProjectiles.length = 0;
+    input.setTouchAimVector(100, 0);
+    combat.playerCombat.cooldownRemainingSec = 0;
+    engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
+    expect(combat.slashEffects).toHaveLength(0);
+    const blasterShots = ctrl.autoModuleSystem.friendlyProjectiles.filter(
+      (p) => p.kind === 'ranged_primary',
+    );
+    expect(blasterShots).toHaveLength(2);
+    expect(blasterShots[0]!.rangedVisualStyle).toBe('twin_bolt');
+    expect(blasterShots[0]!.damage).toBeLessThan(meleeDamage);
+
+    // 4) Ranged #3: frost_spit_carbine -> ultra-long range, pierces 3 aligned enemies downrange + ranged weapon mods work
+    expect(engine.startRogueliteRun('frost_spit_carbine')).toBe(true);
+    expect(engine.getSnapshot().rogueliteCold.combatStyle).toBe('ranged');
+    expect(combat.playerCombat.attackRange).toBeGreaterThanOrEqual(440);
+    combat.enemies.length = 0;
+    combat.slashEffects.length = 0;
     ctrl.autoModuleSystem.friendlyProjectiles.length = 0;
     const p = engine.getSnapshot().player;
-    // Place two aligned enemies downrange (far outside melee reach, well inside ranged reach)
+    const makeDummy = (id: string, xOffset: number) => ({
+      id,
+      defId: 'shroom_sprout' as const,
+      x: p.x + xOffset,
+      y: p.y,
+      vx: 0,
+      vy: 0,
+      radius: 16,
+      hp: 200,
+      maxHp: 200,
+      contactDamage: 0,
+      moveSpeed: 0,
+      hitFlashTimerSec: 0,
+      knockbackVx: 0,
+      knockbackVy: 0,
+      aiTimerSec: 0,
+      chargePhase: 'idle' as const,
+      chargeDirX: 0,
+      chargeDirY: 0,
+      spawnedChildrenCount: 0,
+    });
     combat.enemies.push(
-      {
-        id: 'ranged_target_1',
-        defId: 'shroom_sprout',
-        x: p.x + 170,
-        y: p.y,
-        vx: 0,
-        vy: 0,
-        radius: 16,
-        hp: 200,
-        maxHp: 200,
-        contactDamage: 0,
-        moveSpeed: 0,
-        hitFlashTimerSec: 0,
-        knockbackVx: 0,
-        knockbackVy: 0,
-        aiTimerSec: 0,
-        chargePhase: 'idle',
-        chargeDirX: 0,
-        chargeDirY: 0,
-        spawnedChildrenCount: 0,
-      },
-      {
-        id: 'ranged_target_2',
-        defId: 'shroom_sprout',
-        x: p.x + 225,
-        y: p.y,
-        vx: 0,
-        vy: 0,
-        radius: 16,
-        hp: 200,
-        maxHp: 200,
-        contactDamage: 0,
-        moveSpeed: 0,
-        hitFlashTimerSec: 0,
-        knockbackVx: 0,
-        knockbackVy: 0,
-        aiTimerSec: 0,
-        chargePhase: 'idle',
-        chargeDirX: 0,
-        chargeDirY: 0,
-        spawnedChildrenCount: 0,
-      },
+      makeDummy('ranged_target_1', 150),
+      makeDummy('ranged_target_2', 205),
+      makeDummy('ranged_target_3', 260),
     );
 
     const runInternal = ctrl as unknown as {
@@ -5129,23 +5151,26 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     combat.playerCombat.cooldownRemainingSec = 0;
     engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
 
-    // Iron spatula (1 main) + Twin Volley (+2 side) = 3 ranged_primary projectiles
-    const modShots = ctrl.autoModuleSystem.friendlyProjectiles.filter(
+    // Frost carbine (1 main needle) + Twin Volley (+2 side) = 3 ranged_primary projectiles
+    const carbineShots = ctrl.autoModuleSystem.friendlyProjectiles.filter(
       (proj) => proj.kind === 'ranged_primary',
     );
-    expect(modShots).toHaveLength(3);
+    expect(carbineShots).toHaveLength(3);
+    expect(carbineShots[0]!.rangedVisualStyle).toBe('lance_needle');
+    expect(carbineShots[0]!.maxPierceCount).toBe(5); // base 3 + pierce_burn 2
 
-    // Advance flight so main bolt pierces both targets and applies burn DoT
+    // Advance flight so main needle pierces all 3 aligned targets and applies burn DoT
     advanceTime(engine, 0.55);
     const t1 = combat.enemies.find((e) => e.id === 'ranged_target_1');
     const t2 = combat.enemies.find((e) => e.id === 'ranged_target_2');
+    const t3 = combat.enemies.find((e) => e.id === 'ranged_target_3');
     expect(t1 && t1.hp < 200).toBe(true);
     expect(t2 && t2.hp < 200).toBe(true);
+    expect(t3 && t3.hp < 200).toBe(true);
     expect((t1?.burnTimerSec ?? 0) > 0).toBe(true);
     expect(ctrl.getWaveTelemetry().weaponDamage).toBeGreaterThan(0);
 
-    // 4) Non-spatula ranged run goes to shop on wave 2-3 (no forced popup) and exposes 3 ranged mods via debugOpenWeaponModChoice
-    expect(engine.startRogueliteRun('skewer_lance', undefined, 'ranged')).toBe(true);
+    // 5) Ranged run exposes 3 ranged mods via debugOpenWeaponModChoice
     ctrl.setWaveForTest(6);
     expect(ctrl.debugFinishCurrentWave(true)).toBe(true);
     while (ctrl.getPhase() === 'level_up') {
@@ -5166,8 +5191,8 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     expect(allRangedOfferedOrOwned).toContain('wmod_ranged_pierce_burn');
     expect(allRangedOfferedOrOwned).toContain('wmod_ranged_ricochet');
 
-    // 5) Equip T4 Skewer Auto-Crossbow and verify skewer_bolt firing & piercing damage
-    expect(engine.startRogueliteRun('iron_spatula', undefined, 'melee')).toBe(true);
+    // 6) Equip T4 Skewer Auto-Crossbow and verify skewer_bolt firing & piercing damage
+    expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
     const xbowRun = ctrl as unknown as {
       run: { equippedModules: RogueliteEquippedModule[] };
       recomputeStats: (adjust?: boolean) => void;
@@ -5209,9 +5234,21 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     expect(!xbowDummy || xbowDummy.hp < 300).toBe(true);
     expect(ctrl.getWaveTelemetry().moduleDamage).toBeGreaterThan(0);
 
-    // 6) Mainline isolation: exiting roguelite restores null rogueliteCtx & normal mainline melee attack
+    // 7) Mainline isolation: exiting roguelite with starlight_ladle equipped in mainline STILL executes melee slashes
     expect(engine.exitRogueliteToKitchen()).toBe(true);
     expect(combat.getRogueliteContext()).toBeNull();
+    const saveRef = (
+      engine as unknown as {
+        saveData: {
+          unlockedWeapons: import('@/data/weapons').WeaponId[];
+          equippedWeaponId: import('@/data/weapons').WeaponId;
+        };
+      }
+    ).saveData;
+    if (!saveRef.unlockedWeapons.includes('starlight_ladle')) {
+      saveRef.unlockedWeapons.push('starlight_ladle');
+    }
+    expect(engine.equipWeapon('starlight_ladle')).toBe(true);
     expect(engine.enterBiomeDungeon('fungal_foyer')).toBe(true);
     expect(combat.getRogueliteContext()).toBeNull();
     combat.slashEffects.length = 0;
@@ -5219,6 +5256,7 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     engine.updateSettings({ autoAttack: true });
     engine.stepSimulationForTest(FIXED_TIMESTEP_SEC);
     expect(combat.slashEffects.length).toBeGreaterThan(0);
+    expect(combat.slashEffects[0]!.weaponId).toBe('starlight_ladle');
 
     input.clearTouchAim();
     engine.destroy();
@@ -5227,7 +5265,7 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
   it('v1.5-A: Bosses and Elites are immune to player body-pushing and knockback, while normal mobs still receive knockback', () => {
     mockMathRandomSeeded(1501);
     const { engine } = createIsolatedRogueliteEngine();
-    expect(engine.startRogueliteRun('cast_iron_wok', undefined, 'melee')).toBe(true);
+    expect(engine.startRogueliteRun('cast_iron_wok')).toBe(true);
     const combat = (
       engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
     ).combatSystem;
@@ -5442,7 +5480,7 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
     // Force Mythic weapon mod drop via deterministic random sequence (0.01 < mythicChance, 0.01 < 0.75)
     vi.spyOn(Math, 'random').mockReturnValue(0.01);
     const { engine } = createIsolatedRogueliteEngine();
-    expect(engine.startRogueliteRun('butcher_cleaver', undefined, 'melee')).toBe(true);
+    expect(engine.startRogueliteRun('butcher_cleaver')).toBe(true);
     const ctrl = engine.getRogueliteController();
     const combat = (
       engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }

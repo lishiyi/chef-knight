@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { getWeaponDef, getWeaponSpriteUrl, pickLocaleText, t } from '@/data';
+import { pickLocaleText, t } from '@/data';
+import { getRogueliteWeaponDef, getRogueliteWeaponSpriteUrl } from '@/data/roguelite';
 import type { ReadonlyGameSnapshot } from '@/game/core';
 import { SynergyStarIcon } from '@/ui/components/HandDrawnIcons';
 import { useDialogA11y } from '@/ui/useDialogA11y';
@@ -74,8 +75,10 @@ export function RogueliteWeaponModModal({
 
   if (!open || choices.length === 0) return null;
 
-  const weaponDef = getWeaponDef(rl.weaponId);
-  const weaponName = pickLocaleText(locale, weaponDef.nameZh, weaponDef.name);
+  const weaponDef = getRogueliteWeaponDef(rl.weaponId);
+  const weaponName = weaponDef.nameKey
+    ? t(locale, weaponDef.nameKey)
+    : pickLocaleText(locale, weaponDef.nameZh, weaponDef.name);
 
   return (
     <div
@@ -105,7 +108,7 @@ export function RogueliteWeaponModModal({
               }`}
             >
               <img
-                src={getWeaponSpriteUrl(rl.weaponId)}
+                src={getRogueliteWeaponSpriteUrl(rl.weaponId)}
                 alt={weaponName}
                 draggable={false}
                 className="h-full w-full object-contain"

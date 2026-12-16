@@ -506,7 +506,7 @@ describe('GameEngine gamepad aiming, shortcuts, pause & disconnect handling', ()
 
     const engine = new GameEngine();
     engine.updateSettings({ hapticsEnabled: true });
-    expect(engine.startRogueliteRun('iron_spatula', undefined, 'ranged')).toBe(true);
+    expect(engine.startRogueliteRun('pepper_mill_blaster')).toBe(true);
 
     const ctrl = engine.getRogueliteController();
     const internalCtrl = ctrl as unknown as {
@@ -523,6 +523,7 @@ describe('GameEngine gamepad aiming, shortcuts, pause & disconnect handling', ()
     const rlCtx = combat.getRogueliteContext();
     expect(rlCtx).not.toBeNull();
     expect(rlCtx?.combatStyle).toBe('ranged');
+    expect(rlCtx?.rogueliteWeaponId).toBe('pepper_mill_blaster');
     expect(rlCtx?.activeEffects.has('burn_on_crit')).toBe(false);
 
     const wave1 = getRogueliteWaveConfig(1);
@@ -539,9 +540,9 @@ describe('GameEngine gamepad aiming, shortcuts, pause & disconnect handling', ()
     const targetEnemy = combat.enemies[0]!;
     targetEnemy.hp = 5000;
 
-    // 1) Ranged primary fire triggers dual-rumble and throttles within 120ms
+    // 1) Ranged primary fire triggers light dual-rumble for pepper_mill_blaster / starlight_ladle and throttles within 120ms
     playEffect.mockClear();
-    rlCtx?.onRangedPrimaryFired?.(playerSpatial, 'iron_spatula', 12, 0, 1.5, 220);
+    rlCtx?.onRangedPrimaryFired?.(playerSpatial, 'pepper_mill_blaster', 12, 0, 1.5, 220);
     expect(playEffect).toHaveBeenCalledTimes(1);
     expect(playEffect).toHaveBeenLastCalledWith(
       'dual-rumble',
@@ -553,14 +554,14 @@ describe('GameEngine gamepad aiming, shortcuts, pause & disconnect handling', ()
     );
 
     nowMs += 50;
-    rlCtx?.onRangedPrimaryFired?.(playerSpatial, 'iron_spatula', 12, 0, 1.5, 220);
+    rlCtx?.onRangedPrimaryFired?.(playerSpatial, 'starlight_ladle', 12, 0, 1.5, 220);
     nowMs += 60;
-    rlCtx?.onRangedPrimaryFired?.(playerSpatial, 'iron_spatula', 12, 0, 1.5, 220);
+    rlCtx?.onRangedPrimaryFired?.(playerSpatial, 'pepper_mill_blaster', 12, 0, 1.5, 220);
     expect(playEffect).toHaveBeenCalledTimes(1);
 
-    // Past 120ms -> triggers again (heavy weapon uses stronger profile)
+    // Past 120ms -> triggers again (frost_spit_carbine uses heavy sniper rumble profile)
     nowMs += 20;
-    rlCtx?.onRangedPrimaryFired?.(playerSpatial, 'butcher_cleaver', 20, 0, 1.5, 220);
+    rlCtx?.onRangedPrimaryFired?.(playerSpatial, 'frost_spit_carbine', 20, 0, 1.5, 220);
     expect(playEffect).toHaveBeenCalledTimes(2);
     expect(playEffect).toHaveBeenLastCalledWith(
       'dual-rumble',

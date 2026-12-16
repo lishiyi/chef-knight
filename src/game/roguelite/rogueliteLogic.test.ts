@@ -6,14 +6,21 @@ import { I18N_MESSAGES, t } from '@/data/i18n';
 import {
   CHEF_ARCHETYPES,
   DEFAULT_CHEF_ARCHETYPE_ID,
+  getRogueliteRangedWeaponProfile,
+  getRogueliteWeaponCombatStyle,
+  getRogueliteWeaponDef,
   getRogueliteWeaponModsForRun,
+  getRogueliteWeaponSpriteUrl,
   getWeaponModsForWeapon,
   IRON_SPATULA_MODS,
+  isRogueliteWeaponId,
   RANGED_STYLE_MODS,
   ROGUELITE_AUTO_MODULES,
   ROGUELITE_FLOORS_PER_STAGE,
   ROGUELITE_MAX_MODULE_SLOTS,
   ROGUELITE_MAX_MODULE_TIER,
+  ROGUELITE_MELEE_WEAPONS,
+  ROGUELITE_RANGED_WEAPONS,
   ROGUELITE_RARITY_META,
   ROGUELITE_RARITY_ORDER,
   ROGUELITE_SHOP_ITEMS,
@@ -21,6 +28,7 @@ import {
   ROGUELITE_TOTAL_WAVES,
   ROGUELITE_WAVES,
   ROGUELITE_WEAPON_MOD_WAVES,
+  ROGUELITE_WEAPONS,
   type RogueliteEquippedModule,
   type RogueliteRunState,
   type RogueliteShopOffer,
@@ -244,6 +252,182 @@ describe('Roguelite data catalog & 24-wave integrity', () => {
     }
 
     expect(CHEF_ARCHETYPES.map((a) => a.id)).toContain(DEFAULT_CHEF_ARCHETYPE_ID);
+  });
+
+  it('v1.6-A: defines 8 roguelite weapons (5 melee + 3 ranged) with valid i18n, zero-404 SVG placeholders, mainline isolation, and auto-healed save migration', () => {
+    // 1) Mainline WEAPONS remains strictly 6 weapons (100% untouched)
+    expect(WEAPONS).toHaveLength(6);
+
+    // 2) Roguelite catalog has 8 weapons: 5 melee + 3 ranged
+    expect(ROGUELITE_WEAPONS).toHaveLength(8);
+    expect(ROGUELITE_MELEE_WEAPONS).toHaveLength(5);
+    expect(ROGUELITE_RANGED_WEAPONS).toHaveLength(3);
+    expect(ROGUELITE_RANGED_WEAPONS.map((w) => w.id)).toEqual([
+      'starlight_ladle',
+      'pepper_mill_blaster',
+      'frost_spit_carbine',
+    ]);
+
+    for (const w of ROGUELITE_WEAPONS) {
+      expect(isRogueliteWeaponId(w.id)).toBe(true);
+      expect(getRogueliteWeaponDef(w.id).id).toBe(w.id);
+      expect(getRogueliteWeaponCombatStyle(w.id)).toBe(w.combatStyle);
+      expect(WEAPON_MODS_BY_WEAPON[w.id]).toBeDefined();
+      expect(getRogueliteWeaponModsForRun(w.id)).toHaveLength(3);
+      if (w.nameKey) {
+        expect(w.nameKey in I18N_MESSAGES.zh).toBe(true);
+        expect(w.nameKey in I18N_MESSAGES.en).toBe(true);
+      }
+      if (w.taglineKey) {
+        expect(w.taglineKey in I18N_MESSAGES.zh).toBe(true);
+        expect(w.taglineKey in I18N_MESSAGES.en).toBe(true);
+      }
+      if (w.descKey) {
+        expect(w.descKey in I18N_MESSAGES.zh).toBe(true);
+        expect(w.descKey in I18N_MESSAGES.en).toBe(true);
+      }
+    }
+
+    // 3) New exclusive ranged weapons use valid inline SVG Data URLs (zero HTTP 404)
+    for (const exclusiveId of ['pepper_mill_blaster', 'frost_spit_carbine'] as const) {
+      const spriteUrl = getRogueliteWeaponSpriteUrl(exclusiveId);
+      expect(spriteUrl.startsWith('data:image/svg+xml')).toBe(true);
+      expect(spriteUrl).not.toContain('.webp');
+      const profile = getRogueliteRangedWeaponProfile(exclusiveId);
+      expect(profile.weaponId).toBe(exclusiveId);
+      expect(profile.descKey in I18N_MESSAGES.zh).toBe(true);
+      expect(profile.descKey in I18N_MESSAGES.en).toBe(true);
+    }
+
+    // Melee weapon IDs safely fall back to starlight_ladle ranged profile if ever queried
+    expect(getRogueliteRangedWeaponProfile('iron_spatula').weaponId).toBe('starlight_ladle');
+
+    // 4) Legacy active save auto-healing & new exclusive weapon save round-trip
+    const mem = createMemoryStorage();
+    const store = new RogueliteSaveStore(ROGUELITE_STORAGE_KEY, mem.backend);
+
+    // Legacy iron_spatula saved with combatStyle='ranged' auto-heals to 'melee'
+    mem.store.set(
+      ROGUELITE_STORAGE_KEY,
+      JSON.stringify({
+        version: ROGUELITE_SAVE_SCHEMA_VERSION,
+        meta: {
+          version: ROGUELITE_SAVE_SCHEMA_VERSION,
+          updatedAtIso: new Date().toISOString(),
+          bestScore: 0,
+          highestWave: 0,
+          totalClears: 0,
+          totalRuns: 0,
+        },
+        activeRun: {
+          runId: 'legacy_spatula_ranged',
+          version: ROGUELITE_SAVE_SCHEMA_VERSION,
+          startedAtIso: new Date().toISOString(),
+          updatedAtIso: new Date().toISOString(),
+          archetypeId: DEFAULT_CHEF_ARCHETYPE_ID,
+          weaponId: 'iron_spatula',
+          combatStyle: 'ranged',
+          currentWave: 3,
+          phase: 'shop',
+          level: 4,
+          xp: 10,
+          gold: 50,
+          leftoverBountyPool: 0,
+          currentHp: 80,
+          rerollCountThisShop: 0,
+          levelUpStatDeltas: [],
+          ownedItems: {},
+          equippedModules: [],
+          weaponModIds: [],
+          shopOffers: [],
+          totalKills: 15,
+          bossesSlain: 0,
+          score: 300,
+        },
+        history: [],
+      }),
+    );
+    const healedSpatula = store.loadActiveRun();
+    expect(healedSpatula?.weaponId).toBe('iron_spatula');
+    expect(healedSpatula?.combatStyle).toBe('melee');
+
+    // Legacy starlight_ladle saved with combatStyle='melee' auto-heals to 'ranged'
+    mem.store.set(
+      ROGUELITE_STORAGE_KEY,
+      JSON.stringify({
+        version: ROGUELITE_SAVE_SCHEMA_VERSION,
+        meta: {
+          version: ROGUELITE_SAVE_SCHEMA_VERSION,
+          updatedAtIso: new Date().toISOString(),
+          bestScore: 0,
+          highestWave: 0,
+          totalClears: 0,
+          totalRuns: 0,
+        },
+        activeRun: {
+          runId: 'legacy_starlight_melee',
+          version: ROGUELITE_SAVE_SCHEMA_VERSION,
+          startedAtIso: new Date().toISOString(),
+          updatedAtIso: new Date().toISOString(),
+          archetypeId: DEFAULT_CHEF_ARCHETYPE_ID,
+          weaponId: 'starlight_ladle',
+          combatStyle: 'melee',
+          currentWave: 2,
+          phase: 'combat',
+          level: 2,
+          xp: 0,
+          gold: 20,
+          leftoverBountyPool: 0,
+          currentHp: 90,
+          rerollCountThisShop: 0,
+          levelUpStatDeltas: [],
+          ownedItems: {},
+          equippedModules: [],
+          weaponModIds: [],
+          shopOffers: [],
+          totalKills: 10,
+          bossesSlain: 0,
+          score: 120,
+        },
+        history: [],
+      }),
+    );
+    const healedStarlight = store.loadActiveRun();
+    expect(healedStarlight?.weaponId).toBe('starlight_ladle');
+    expect(healedStarlight?.combatStyle).toBe('ranged');
+
+    // New exclusive ranged weapons persist cleanly through saveActiveRun + loadActiveRun
+    for (const exclusiveId of ['pepper_mill_blaster', 'frost_spit_carbine'] as const) {
+      const savedRun: RogueliteRunState = {
+        runId: `save_${exclusiveId}`,
+        version: ROGUELITE_SAVE_SCHEMA_VERSION,
+        startedAtIso: new Date().toISOString(),
+        updatedAtIso: new Date().toISOString(),
+        archetypeId: DEFAULT_CHEF_ARCHETYPE_ID,
+        weaponId: exclusiveId,
+        combatStyle: 'ranged',
+        currentWave: 4,
+        phase: 'shop',
+        level: 5,
+        xp: 0,
+        gold: 100,
+        leftoverBountyPool: 0,
+        currentHp: 100,
+        rerollCountThisShop: 0,
+        levelUpStatDeltas: [],
+        ownedItems: {},
+        equippedModules: [],
+        weaponModIds: [],
+        shopOffers: [],
+        totalKills: 25,
+        bossesSlain: 1,
+        score: 800,
+      };
+      expect(store.saveActiveRun(savedRun)).toBe(true);
+      const reloaded = store.loadActiveRun();
+      expect(reloaded?.weaponId).toBe(exclusiveId);
+      expect(reloaded?.combatStyle).toBe('ranged');
+    }
   });
 });
 

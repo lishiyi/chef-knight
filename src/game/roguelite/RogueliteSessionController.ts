@@ -18,14 +18,11 @@ import {
   DUNGEON_DIFFICULTY_CONFIG,
   type DungeonDifficultyConfig,
   ENEMIES_BY_ID,
-  getWeaponDef,
   INGREDIENTS,
   type LayerDef,
   type LayerSpawnEntry,
   NEUTRAL_BLESSING_MODIFIERS,
   t,
-  WEAPONS_BY_ID,
-  type WeaponId,
 } from '@/data';
 import {
   type ChefArchetypeId,
@@ -34,9 +31,12 @@ import {
   getRogueliteRangedWeaponProfile,
   getRogueliteShopItemDef,
   getRogueliteWaveConfig,
+  getRogueliteWeaponCombatStyle,
+  getRogueliteWeaponDef,
   getRogueliteWeaponModsForRun,
   getWeaponModDef,
   getWeaponModsForWeapon,
+  isRogueliteWeaponId,
   ROGUELITE_MAX_MODULE_SLOTS,
   ROGUELITE_RANGED_BASE_RANGE_PX,
   ROGUELITE_TOTAL_WAVES,
@@ -53,6 +53,7 @@ import {
   type RogueliteShopOffer,
   type RogueliteStatDelta,
   type RogueliteWaveConfig,
+  type RogueliteWeaponId,
   type WeaponModDef,
 } from '@/data/roguelite';
 import type {
@@ -305,7 +306,7 @@ interface MutableRogueliteRunState {
   startedAtIso: string;
   updatedAtIso: string;
   archetypeId: ChefArchetypeId;
-  weaponId: WeaponId;
+  weaponId: RogueliteWeaponId;
   combatStyle: RogueliteCombatStyle;
   currentWave: number;
   phase: RogueliteRunPhase;
@@ -500,7 +501,7 @@ export function buildRogueliteComputedStats(
   emptyModuleSlots: number,
   level = 1,
   combatStyle: RogueliteCombatStyle = DEFAULT_ROGUELITE_COMBAT_STYLE,
-  weaponId: WeaponId = DEFAULT_WEAPON_ID,
+  weaponId: RogueliteWeaponId = DEFAULT_WEAPON_ID,
 ): ComputedStats {
   const emptyBonusMult =
     1 + Math.max(0, emptyModuleSlots) * ROGUELITE_EMPTY_SLOT_WEAPON_DAMAGE_BONUS;
@@ -513,7 +514,7 @@ export function buildRogueliteComputedStats(
   let attackRange = Math.round(rlStats.attackRange);
   if (combatStyle === 'ranged') {
     const profile = getRogueliteRangedWeaponProfile(weaponId);
-    const weaponDef = getWeaponDef(weaponId);
+    const weaponDef = getRogueliteWeaponDef(weaponId);
     const targetRangedRange = Math.round(
       ROGUELITE_RANGED_BASE_RANGE_PX * rlStats.attackRangeMult * profile.rangeMult,
     );
@@ -924,10 +925,10 @@ export class RogueliteSessionController {
     }
   }
 
-  private triggerThrottledRangedFireHaptic(weaponId: WeaponId): void {
+  private triggerThrottledRangedFireHaptic(weaponId: RogueliteWeaponId): void {
     if (!this.tryConsumeRoutineHaptic('ranged_fire', 120)) return;
-    const isHeavyWeapon = weaponId === 'butcher_cleaver' || weaponId === 'cast_iron_wok';
-    if (isHeavyWeapon) {
+    const isHeavySniper = weaponId === 'frost_spit_carbine';
+    if (isHeavySniper) {
       triggerGamepadRumble(42, 0.14, 0.3, this.ctx.saveData.settings.hapticsEnabled);
     } else {
       triggerGamepadRumble(35, 0.06, 0.22, this.ctx.saveData.settings.hapticsEnabled);
@@ -1001,7 +1002,7 @@ export class RogueliteSessionController {
     return this.bossRewardChest;
   }
 
-  getLockedWeaponId(): WeaponId {
+  getLockedWeaponId(): RogueliteWeaponId {
     return this.run?.weaponId ?? DEFAULT_WEAPON_ID;
   }
 
@@ -1178,13 +1179,14 @@ export class RogueliteSessionController {
   // ===================== SESSION ENTRY / EXIT =====================
 
   startRun(
-    weaponId: WeaponId = DEFAULT_WEAPON_ID,
+    weaponId: RogueliteWeaponId = DEFAULT_WEAPON_ID,
     archetypeId: ChefArchetypeId = DEFAULT_CHEF_ARCHETYPE_ID,
-    combatStyle: RogueliteCombatStyle = DEFAULT_ROGUELITE_COMBAT_STYLE,
   ): boolean {
-    const resolvedWeaponId: WeaponId = WEAPONS_BY_ID.has(weaponId) ? weaponId : DEFAULT_WEAPON_ID;
+    const resolvedWeaponId: RogueliteWeaponId = isRogueliteWeaponId(weaponId)
+      ? weaponId
+      : DEFAULT_WEAPON_ID;
     const resolvedCombatStyle: RogueliteCombatStyle =
-      combatStyle === 'ranged' ? 'ranged' : DEFAULT_ROGUELITE_COMBAT_STYLE;
+      getRogueliteWeaponCombatStyle(resolvedWeaponId);
     const nowIso = new Date().toISOString();
     const initialStats = computeRogueliteStats({ archetypeId });
 
@@ -1268,7 +1270,7 @@ export class RogueliteSessionController {
       updatedAtIso: saved.updatedAtIso,
       archetypeId: saved.archetypeId,
       weaponId: saved.weaponId,
-      combatStyle: saved.combatStyle,
+      combatStyle: getRogueliteWeaponCombatStyle(saved.weaponId),
       currentWave: saved.currentWave,
       phase: saved.phase === 'shop' ? 'shop' : 'combat',
       level: saved.level,
@@ -1522,9 +1524,14 @@ export class RogueliteSessionController {
       this.run.weaponId,
     );
     const waveDiff = buildWaveDifficultyConfig(wave, this.cachedStats);
+    const rlWeaponDef = getRogueliteWeaponDef(this.run.weaponId);
 
-    this.ctx.combatSystem.setEquippedWeapon(this.run.weaponId, { kills: 0, refined: false });
+    this.ctx.combatSystem.setEquippedWeapon(rlWeaponDef.mainlineWeaponId ?? DEFAULT_WEAPON_ID, {
+      kills: 0,
+      refined: false,
+    });
     this.ctx.combatSystem.setActiveBlessings(NEUTRAL_BLESSING_MODIFIERS);
+    this.ctx.combatSystem.setRogueliteContext(this.buildCombatContext(wave, waveDiff));
     this.ctx.combatSystem.syncPlayerStats(
       adaptedStats,
       this.ctx.damageDebugMult,
@@ -1532,7 +1539,6 @@ export class RogueliteSessionController {
       1,
       NEUTRAL_BLESSING_MODIFIERS,
     );
-    this.ctx.combatSystem.setRogueliteContext(this.buildCombatContext(wave, waveDiff));
   }
 
   private buildCombatContext(
@@ -1540,7 +1546,9 @@ export class RogueliteSessionController {
     waveDiff: DungeonDifficultyConfig,
   ): RogueliteCombatContext {
     const activeEffects = new Set<string>(this.cachedStats.activeSpecialEffects);
-    const combatStyle = this.run?.combatStyle ?? DEFAULT_ROGUELITE_COMBAT_STYLE;
+    const rogueliteWeaponId = this.run?.weaponId ?? DEFAULT_WEAPON_ID;
+    const rlWeaponDef = getRogueliteWeaponDef(rogueliteWeaponId);
+    const combatStyle = this.run?.combatStyle ?? rlWeaponDef.combatStyle;
     const burnMaxStacks = getRogueliteShopItemDef('rl_item_blazing_chili_oil')?.maxStacks ?? 3;
     const burnOnCritStacks = Math.min(
       burnMaxStacks,
@@ -1548,6 +1556,10 @@ export class RogueliteSessionController {
     );
     return {
       combatStyle,
+      rogueliteWeaponId,
+      weaponDamageMult: rlWeaponDef.damageMult,
+      weaponAttackSpeedMult: rlWeaponDef.attackSpeedMult,
+      weaponSfxPitchMult: rlWeaponDef.sfxPitchMult,
       stageIndex: wave.stageIndex,
       damageTakenMult: this.cachedStats.damageTakenMult,
       dodgePct: this.cachedStats.dodgePct,
@@ -3527,6 +3539,6 @@ export class RogueliteSessionController {
   }
 
   getLockedWeaponDef() {
-    return getWeaponDef(this.getLockedWeaponId());
+    return getRogueliteWeaponDef(this.getLockedWeaponId());
   }
 }

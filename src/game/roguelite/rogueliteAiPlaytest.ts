@@ -7,7 +7,7 @@
  * `RogueliteSaveStore`, and deterministic seeded RNG without mutating mainline
  * save data or altering any gameplay balance constants.
  */
-import { DEFAULT_WEAPON_ID, ENEMIES, type EnemyDef, type WeaponId } from '@/data';
+import { DEFAULT_WEAPON_ID, ENEMIES, type EnemyDef } from '@/data';
 import {
   type ChefArchetypeId,
   DEFAULT_CHEF_ARCHETYPE_ID,
@@ -15,6 +15,7 @@ import {
   getRogueliteAutoModuleDef,
   getRogueliteShopItemDef,
   getRogueliteWaveConfig,
+  getRogueliteWeaponCombatStyle,
   ROGUELITE_MAX_MODULE_SLOTS,
   ROGUELITE_MAX_MODULE_TIER,
   ROGUELITE_TOTAL_WAVES,
@@ -24,6 +25,7 @@ import {
   type RogueliteLevelUpOption,
   type RogueliteShopOffer,
   type RogueliteStatDelta,
+  type RogueliteWeaponId,
   type WeaponModDef,
 } from '@/data/roguelite';
 import { GameEngine } from '@/game/core/GameEngine';
@@ -42,8 +44,7 @@ export type RogueliteAiArchetype = 'balanced' | 'glass_cannon' | 'summoner';
 
 export interface RogueliteAiPlaytestOptions {
   readonly archetype: RogueliteAiArchetype;
-  readonly weaponId?: WeaponId;
-  readonly combatStyle?: RogueliteCombatStyle;
+  readonly weaponId?: RogueliteWeaponId;
   readonly chefArchetypeId?: ChefArchetypeId;
   readonly seed?: number;
   /** Simulation timestep in seconds (default 1/30 for fast deterministic playtests). */
@@ -92,7 +93,7 @@ export interface RogueliteWavePlaytestRecord {
 
 export interface RoguelitePlaytestRunReport {
   readonly archetype: RogueliteAiArchetype;
-  readonly weaponId: WeaponId;
+  readonly weaponId: RogueliteWeaponId;
   readonly combatStyle: RogueliteCombatStyle;
   readonly seed: number;
   readonly cleared: boolean;
@@ -2266,8 +2267,8 @@ export function runRogueliteAiPlaytest(
 ): RoguelitePlaytestRunReport {
   const startedWallMs = Date.now();
   const archetype = options.archetype;
-  const weaponId: WeaponId = options.weaponId ?? DEFAULT_WEAPON_ID;
-  const combatStyle: RogueliteCombatStyle = options.combatStyle ?? DEFAULT_ROGUELITE_COMBAT_STYLE;
+  const weaponId: RogueliteWeaponId = options.weaponId ?? DEFAULT_WEAPON_ID;
+  const combatStyle: RogueliteCombatStyle = getRogueliteWeaponCombatStyle(weaponId);
   const chefArchetypeId: ChefArchetypeId = options.chefArchetypeId ?? DEFAULT_CHEF_ARCHETYPE_ID;
   const seed = options.seed ?? 1337;
   const dtSec = options.dtSec ?? 1 / 30;
@@ -2292,7 +2293,7 @@ export function runRogueliteAiPlaytest(
       bgmEnabled: false,
     });
 
-    if (!engine.startRogueliteRun(weaponId, chefArchetypeId, combatStyle)) {
+    if (!engine.startRogueliteRun(weaponId, chefArchetypeId)) {
       throw new Error(`Failed to start roguelite run for weapon=${weaponId} style=${combatStyle}`);
     }
 

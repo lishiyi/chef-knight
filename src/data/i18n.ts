@@ -732,16 +732,21 @@ export type TranslationKey =
   | 'rl_start_weapon_locked_badge'
   | 'rl_start_spatula_mods_badge'
   | 'rl_start_ranged_mods_badge'
-  | 'rl_start_style_melee_title'
-  | 'rl_start_style_melee_desc'
-  | 'rl_start_style_ranged_title'
-  | 'rl_start_style_ranged_desc'
-  | 'rl_ranged_trait_iron_spatula'
-  | 'rl_ranged_trait_butcher_cleaver'
-  | 'rl_ranged_trait_twin_whisks'
-  | 'rl_ranged_trait_skewer_lance'
-  | 'rl_ranged_trait_cast_iron_wok'
+  | 'rl_start_group_melee_title'
+  | 'rl_start_group_melee_hint'
+  | 'rl_start_group_ranged_title'
+  | 'rl_start_group_ranged_hint'
+  | 'rl_weapon_style_badge_melee'
+  | 'rl_weapon_style_badge_ranged'
+  | 'rl_weapon_starlight_ladle_name'
+  | 'rl_weapon_starlight_ladle_tagline'
+  | 'rl_weapon_pepper_mill_blaster_name'
+  | 'rl_weapon_pepper_mill_blaster_tagline'
+  | 'rl_weapon_frost_spit_carbine_name'
+  | 'rl_weapon_frost_spit_carbine_tagline'
   | 'rl_ranged_trait_starlight_ladle'
+  | 'rl_ranged_trait_pepper_mill_blaster'
+  | 'rl_ranged_trait_frost_spit_carbine'
   | 'rl_start_best_wave'
   | 'rl_start_best_score'
   | 'rl_start_total_clears'
@@ -1655,16 +1660,24 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_start_weapon_locked_badge: '本局锁定',
     rl_start_spatula_mods_badge: '含 3 项专属武器改造',
     rl_start_ranged_mods_badge: '含 3 项远程流武器改造',
-    rl_start_style_melee_title: '近战挥砍',
-    rl_start_style_melee_desc: '高伤害近身顺劈 · 强击退',
-    rl_start_style_ranged_title: '远程投射',
-    rl_start_style_ranged_desc: '远射程能量弹幕 · 低单发伤 · 走位风筝',
-    rl_ranged_trait_iron_spatula: '远程弹道：稳健直线高速冰青气刃，单发穿透 1 名敌人。',
-    rl_ranged_trait_butcher_cleaver: '远程弹道：宽幅冰青月牙刃（+15% 远程伤），可穿透 2 名敌人。',
-    rl_ranged_trait_twin_whisks: '远程弹道：极速并射 2 发并行星蓝能量弹（每发 0.55×）。',
-    rl_ranged_trait_skewer_lance: '远程弹道：超远射程（+25%）极高速穿刺冰签，穿透 3 名敌人。',
-    rl_ranged_trait_cast_iron_wok: '远程弹道：中远程（0.82×）宽幅弧形震荡气波，击退清群。',
-    rl_ranged_trait_starlight_ladle: '远程弹道：温和追踪星辉能量弹，稳定风筝高机动头领。',
+    rl_start_group_melee_title: '⚔️ 近战兵器（{count}）',
+    rl_start_group_melee_hint: '高伤近身挥砍 · 强击退压制',
+    rl_start_group_ranged_title: '✨ 远程兵器（{count}）',
+    rl_start_group_ranged_hint: '远距冰蓝弹道 · 灵活拉扯风筝',
+    rl_weapon_style_badge_melee: '近战',
+    rl_weapon_style_badge_ranged: '远程',
+    rl_weapon_starlight_ladle_name: '星辉御膳天勺',
+    rl_weapon_starlight_ladle_tagline: '星辉追踪法杖勺 · 灵动风筝',
+    rl_weapon_pepper_mill_blaster_name: '黑椒双管研磨铳',
+    rl_weapon_pepper_mill_blaster_tagline: '双管连射研磨铳 · 高频叠暴',
+    rl_weapon_frost_spit_carbine_name: '霜钢穿刺烤签铳',
+    rl_weapon_frost_spit_carbine_tagline: '超远穿刺冰钢铳 · 直线狙杀',
+    rl_ranged_trait_starlight_ladle:
+      '法系追踪弹：温和制导星辉能量弹（穿透 1 敌），稳定风筝高机动头领。',
+    rl_ranged_trait_pepper_mill_blaster:
+      '高频连射：每次并射 2 发并行星蓝胡椒弹（每发 0.55×），高频触发暴击与星爆。',
+    rl_ranged_trait_frost_spit_carbine:
+      '超远狙击：+25% 射程极速冰蓝穿刺签（穿透 3 敌），强力直线清群与压制头领。',
     rl_start_best_wave: '最高波次',
     rl_start_best_score: '最高分',
     rl_start_total_clears: '通关次数',
@@ -2643,17 +2656,24 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_start_weapon_locked_badge: 'Locked for Run',
     rl_start_spatula_mods_badge: 'Includes 3 Exclusive Weapon Mods',
     rl_start_ranged_mods_badge: 'Includes 3 Ranged Weapon Mods',
-    rl_start_style_melee_title: 'Melee Cleave',
-    rl_start_style_melee_desc: 'High burst cleave · Strong knockback',
-    rl_start_style_ranged_title: 'Ranged Volley',
-    rl_start_style_ranged_desc: 'Long-range energy shots · Lower per-hit dmg · Kiting',
-    rl_ranged_trait_iron_spatula: 'Ranged: Steady high-speed ice-cyan air blade piercing 1 enemy.',
-    rl_ranged_trait_butcher_cleaver:
-      'Ranged: Wide ice-cyan crescent (+15% ranged dmg) piercing 2 enemies.',
-    rl_ranged_trait_twin_whisks: 'Ranged: Rapid parallel twin star-blue bolts (0.55× each).',
-    rl_ranged_trait_skewer_lance: 'Ranged: Ultra-long (+25% range) needle bolt piercing 3 enemies.',
-    rl_ranged_trait_cast_iron_wok: 'Ranged: Mid-long (0.82× range) wide shockwave with knockback.',
-    rl_ranged_trait_starlight_ladle: 'Ranged: Gentle homing starlight orb ideal for kiting Bosses.',
+    rl_start_group_melee_title: '⚔️ Melee Weapons ({count})',
+    rl_start_group_melee_hint: 'High-damage melee cleave · Strong knockback',
+    rl_start_group_ranged_title: '✨ Ranged Weapons ({count})',
+    rl_start_group_ranged_hint: 'Long-range cold-hue projectiles · Agile kiting',
+    rl_weapon_style_badge_melee: 'Melee',
+    rl_weapon_style_badge_ranged: 'Ranged',
+    rl_weapon_starlight_ladle_name: 'Starlight Imperial Ladle',
+    rl_weapon_starlight_ladle_tagline: 'Homing starlight staff-ladle · Agile kiting',
+    rl_weapon_pepper_mill_blaster_name: 'Twin Pepper Blaster',
+    rl_weapon_pepper_mill_blaster_tagline: 'Twin-barrel pepper mill · Rapid crit proc',
+    rl_weapon_frost_spit_carbine_name: 'Frost-Steel Skewer Carbine',
+    rl_weapon_frost_spit_carbine_tagline: 'Long-range frost needle rifle · Line pierce',
+    rl_ranged_trait_starlight_ladle:
+      'Homing orb: Gentle tracking starlight bolt (1 pierce), ideal for kiting agile bosses.',
+    rl_ranged_trait_pepper_mill_blaster:
+      'Rapid twin shot: Fires 2 parallel star-blue bolts (0.55× each) to trigger crits & starbursts.',
+    rl_ranged_trait_frost_spit_carbine:
+      'Sniper needle: +25% range high-velocity ice-cyan bolt (3 pierce) for line clearing & boss pressure.',
     rl_start_best_wave: 'Best Wave',
     rl_start_best_score: 'Best Score',
     rl_start_total_clears: 'Clears',

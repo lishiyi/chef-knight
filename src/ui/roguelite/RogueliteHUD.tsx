@@ -1,15 +1,10 @@
 import { memo, type ReactNode, useEffect } from 'react';
-import {
-  BIOMES_BY_ID,
-  CORE_SPRITES,
-  getWeaponDef,
-  getWeaponSpriteUrl,
-  pickLocaleText,
-  t,
-} from '@/data';
+import { BIOMES_BY_ID, CORE_SPRITES, pickLocaleText, t } from '@/data';
 import {
   getRogueliteAutoModuleDef,
   getRogueliteShopItemDef,
+  getRogueliteWeaponDef,
+  getRogueliteWeaponSpriteUrl,
   getWeaponModDef,
   ROGUELITE_RARITY_META,
 } from '@/data/roguelite';
@@ -718,8 +713,11 @@ const RogueliteBottomLoadoutBar = memo(function RogueliteBottomLoadoutBar({
   );
   const moduleCooldowns = useRogueliteHotSlice(engine, selectModuleCooldowns);
 
-  const weaponDef = getWeaponDef(weaponId);
-  const weaponName = pickLocaleText(locale, weaponDef.nameZh, weaponDef.name);
+  const weaponDef = getRogueliteWeaponDef(weaponId);
+  const weaponName = weaponDef.nameKey
+    ? t(locale, weaponDef.nameKey)
+    : pickLocaleText(locale, weaponDef.nameZh, weaponDef.name);
+  const isRangedWeapon = weaponDef.combatStyle === 'ranged';
   const weaponModNames = weaponModIds
     .map((modId) => getWeaponModDef(modId))
     .filter((mod): mod is NonNullable<typeof mod> => Boolean(mod))
@@ -744,19 +742,35 @@ const RogueliteBottomLoadoutBar = memo(function RogueliteBottomLoadoutBar({
         {/* Locked Main Weapon Slot */}
         <div
           data-testid="roguelite-hud-main-weapon"
+          data-combat-style={weaponDef.combatStyle}
           title={mainWeaponTitle}
-          className={`relative flex shrink-0 items-center justify-center rounded-xl border-2 border-amber-400 bg-gradient-to-b from-[#3d2312] to-[#241309] shadow-inner ${
-            compactSlots ? 'h-9 w-9 p-1' : 'h-12 w-12 p-1.5'
-          }`}
+          className={`relative flex shrink-0 items-center justify-center rounded-xl border-2 shadow-inner ${
+            isRangedWeapon
+              ? 'border-sky-400 bg-gradient-to-b from-[#0c2d48] to-[#081c2e]'
+              : 'border-amber-400 bg-gradient-to-b from-[#3d2312] to-[#241309]'
+          } ${compactSlots ? 'h-9 w-9 p-1' : 'h-12 w-12 p-1.5'}`}
         >
           <img
-            src={getWeaponSpriteUrl(weaponId)}
+            src={getRogueliteWeaponSpriteUrl(weaponId)}
             alt={weaponName}
             draggable={false}
             className="h-full w-full object-contain"
           />
           <span className="absolute -top-1.5 -left-1.5 flex h-4 w-4 items-center justify-center rounded-full border border-[#2b1507] bg-amber-300 text-[#2b1507]">
             <PadlockIcon className="h-2.5 w-2.5" />
+          </span>
+          <span
+            data-testid="roguelite-hud-weapon-style-badge"
+            className={`absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded-full border px-1 text-[8px] leading-tight font-black whitespace-nowrap shadow-xs ${
+              isRangedWeapon
+                ? 'border-sky-300 bg-sky-700 text-sky-50'
+                : 'border-amber-300 bg-amber-700 text-amber-50'
+            }`}
+          >
+            {t(
+              locale,
+              isRangedWeapon ? 'rl_weapon_style_badge_ranged' : 'rl_weapon_style_badge_melee',
+            )}
           </span>
           {weaponModIds.length > 0 && (
             <span

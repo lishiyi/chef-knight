@@ -20,8 +20,8 @@ import {
   type RogueliteModuleTier,
   type RogueliteRarity,
   type RogueliteShopOffer,
+  type RogueliteWeaponId,
 } from '@/data/roguelite';
-import type { WeaponId } from '@/data/weapons';
 import { ROGUELITE_STAT_CAPS } from './rogueliteStats';
 
 export const ROGUELITE_SHOP_SLOT_COUNT = 4;
@@ -461,7 +461,7 @@ export function computeBossMythicDropChance(
  */
 export function rollBossKillReward(params: {
   readonly stageIndex: number;
-  readonly weaponId: WeaponId;
+  readonly weaponId: RogueliteWeaponId;
   readonly combatStyle: RogueliteCombatStyle;
   readonly ownedItems: Readonly<Record<string, number>>;
   readonly equippedModules: readonly RogueliteEquippedModule[];

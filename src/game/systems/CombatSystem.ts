@@ -36,9 +36,11 @@ import {
   type WeaponId,
 } from '@/data';
 import {
+  getRogueliteWeaponDef,
   ROGUELITE_RANGED_DAMAGE_MULT,
   ROGUELITE_RANGED_LIFESTEAL_MULT,
   type RogueliteCombatStyle,
+  type RogueliteWeaponId,
 } from '@/data/roguelite';
 import type { CombatComponent, HealthComponent } from '@/game/components';
 import type {
@@ -307,6 +309,10 @@ export interface CombatStepResult {
 
 export interface RogueliteCombatContext {
   readonly combatStyle: RogueliteCombatStyle;
+  readonly rogueliteWeaponId?: RogueliteWeaponId;
+  readonly weaponDamageMult?: number;
+  readonly weaponAttackSpeedMult?: number;
+  readonly weaponSfxPitchMult?: number;
   readonly stageIndex: number;
   readonly damageTakenMult: number;
   readonly dodgePct: number;
@@ -320,7 +326,7 @@ export interface RogueliteCombatContext {
   readonly difficultyConfigOverride?: DungeonDifficultyConfig;
   readonly onRangedPrimaryFired?: (
     player: Readonly<PlayerSpatialState>,
-    weaponId: WeaponId,
+    weaponId: RogueliteWeaponId,
     baseDamage: number,
     critChance: number,
     critMult: number,
@@ -772,9 +778,23 @@ export class CombatSystem implements IGameSystem {
       this.equippedWeapon.id,
       this.equippedWeaponKills,
     );
+    const rl = this.rogueliteCtx;
+    let effectiveWeapon = this.equippedWeapon;
+    if (rl !== null) {
+      const rlDef = getRogueliteWeaponDef(rl.rogueliteWeaponId ?? this.equippedWeapon.id);
+      effectiveWeapon = {
+        ...this.equippedWeapon,
+        damageMult: rl.weaponDamageMult ?? rlDef.damageMult,
+        attackSpeedMult: rl.weaponAttackSpeedMult ?? rlDef.attackSpeedMult,
+        rangeDeltaPx: rlDef.rangeDeltaPx,
+        arcDeltaDeg: rlDef.arcDeltaDeg,
+        forceFullCircle: rlDef.forceFullCircle,
+        knockbackMult: rlDef.knockbackMult,
+      };
+    }
     const effective = computeEffectivePlayerCombatStats({
       stats,
-      weapon: this.equippedWeapon,
+      weapon: effectiveWeapon,
       blessings,
       layerDamageMult,
       compactCone,
@@ -3030,9 +3050,11 @@ export class CombatSystem implements IGameSystem {
 
     // Roguelite ranged combat style: fire friendly ranged primary projectiles instead of melee cleave
     if (rl?.combatStyle === 'ranged') {
+      const rlWeaponId = rl.rogueliteWeaponId ?? weapon.id;
+      const rlSfxPitch = rl.weaponSfxPitchMult ?? getRogueliteWeaponDef(rlWeaponId).sfxPitchMult;
       callbacks.onPlaySfx('swing_light', player.x, {
         volumeScale: 0.45,
-        pitchScale: 1.24 * weapon.visual.sfxPitchMult,
+        pitchScale: 1.24 * rlSfxPitch,
         weaponId: weapon.id,
       });
       const rangedBaseDamage = Math.max(
@@ -3049,7 +3071,7 @@ export class CombatSystem implements IGameSystem {
           : Math.max(1, this.activeBlessings.critMult);
       rl.onRangedPrimaryFired?.(
         player,
-        weapon.id,
+        rlWeaponId,
         rangedBaseDamage,
         critChance,
         critMult,

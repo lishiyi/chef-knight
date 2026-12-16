@@ -5,6 +5,7 @@ import {
   getWeaponSpriteUrl,
   type WeaponId,
 } from '@/data';
+import type { RogueliteWeaponId } from '@/data/roguelite';
 import type { SlashArcEffect } from '@/game/core/DungeonEntities';
 import { PLAYER_HIT_FLASH_SEC } from '@/game/systems/CombatSystem';
 import type { PlayerSpatialState } from '@/game/systems/MovementSystem';
@@ -77,6 +78,7 @@ export class PlayerRenderer {
     equippedWeaponId: WeaponId = DEFAULT_WEAPON_ID,
     equippedWeaponRefined: boolean = false,
     damageInvulnerableSec: number = 0,
+    rogueliteWeaponId?: RogueliteWeaponId,
   ): void {
     const { x, y, radius, aimAngleRad, isMoving } = player;
     const reducedMotion = prefersReducedMotion();
@@ -286,194 +288,215 @@ export class PlayerRenderer {
       ctx.restore();
     }
 
-    // Animated held equipped weapon (hand-painted WebP sprite swinging with weight-matched ease-out curve)
+    // Animated held equipped weapon (hand-painted WebP sprite or bespoke vector placeholder for roguelite-exclusive ranged weapons)
     if (showWeapon) {
-      const weaponDef = getWeaponDef(equippedWeaponId);
-      const style = weaponDef.visual.slashStyle;
-      const isLance = style === 'lance_thrust';
-      const isWok = style === 'wok_ring';
-      let weaponAngle = aimAngleRad + (isLance ? 0.08 : 0.52);
-      let thrustForwardPx = 0;
-      if (latestSlash) {
-        const t = Math.min(1, latestSlash.elapsedSec / latestSlash.durationSec);
-        const flip = latestSlash.swingFlip ?? 1;
-        if (isLance) {
-          weaponAngle = latestSlash.aimAngleRad;
-          // Brisk snap-out thrust peaking early at t~0.28, then smooth recoil
-          const lungeCurve =
-            t < 0.28 ? 1 - (1 - t / 0.28) ** 3 : Math.max(0, 1 - ((t - 0.28) / 0.72) ** 1.6);
-          thrustForwardPx = lungeCurve * 30;
-        } else if (isWok || latestSlash.arcDeg >= 355) {
-          // Smooth accelerated 360° wok whirl
-          const spinEase = 1 - (1 - t) ** 2.4;
-          weaponAngle = latestSlash.aimAngleRad + flip * spinEase * Math.PI * 2;
-          thrustForwardPx = Math.sin(t * Math.PI) * 8;
-        } else {
-          // Heavy cleave has a tiny anticipation wind-up then explosive snap; lighter weapons snap immediately
-          const sweepEase =
-            style === 'heavy_cleave'
-              ? t < 0.16
-                ? -0.14 * Math.sin((t / 0.16) * Math.PI)
-                : 1 - (1 - (t - 0.16) / 0.84) ** 3.2
-              : 1 - (1 - t) ** 3;
-          const halfSpan = Math.min(Math.PI * 0.78, ((latestSlash.arcDeg * Math.PI) / 180) * 0.56);
-          weaponAngle = latestSlash.aimAngleRad + flip * (-halfSpan + halfSpan * 2 * sweepEase);
-          thrustForwardPx =
-            Math.sin(Math.min(1, t * 1.35) * Math.PI) * (style === 'heavy_cleave' ? 9 : 5);
-        }
-      }
-      const weaponImg = this.h.assets.getReady(getWeaponSpriteUrl(equippedWeaponId));
-      if (weaponImg) {
-        ctx.save();
-        ctx.translate(x + hitShakeX, y);
-        ctx.rotate(weaponAngle);
-        const weaponSize =
-          equippedWeaponId === 'skewer_lance' ? 56 : equippedWeaponId === 'cast_iron_wok' ? 48 : 46;
-        const holdDist = radius + 16 + thrustForwardPx;
-        if (equippedWeaponRefined || feverRemainingSec > 0) {
-          const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * (feverRemainingSec > 0 ? 10 : 6));
-          const auraRgb =
-            feverRemainingSec > 0
-              ? weaponDef.visual.slashStyle === 'twin_flurry'
-                ? '56,189,248'
-                : weaponDef.visual.slashStyle === 'starlight_arc'
-                  ? '232,121,249'
-                  : '251,146,60'
-              : weaponDef.refinement.accentRgb;
-          this.h.drawGlowAt(ctx, auraRgb, holdDist, 0, weaponSize * 0.58, 0.13 + pulse * 0.06);
-          if (equippedWeaponRefined) {
-            // Subtle twinkling 4-point star glint near the blade tip (zero geometric circle)
-            const twinkle = 0.45 + 0.55 * Math.sin(elapsedSec * 5.2);
-            const gx = holdDist + weaponSize * 0.24;
-            const gy = -weaponSize * 0.18;
-            const gr = 2.0 + twinkle * 2.2;
-            ctx.fillStyle = `rgba(254, 249, 195, ${(0.35 + twinkle * 0.4).toFixed(3)})`;
-            ctx.beginPath();
-            ctx.moveTo(gx, gy - gr);
-            ctx.lineTo(gx + gr * 0.28, gy - gr * 0.28);
-            ctx.lineTo(gx + gr, gy);
-            ctx.lineTo(gx + gr * 0.28, gy + gr * 0.28);
-            ctx.lineTo(gx, gy + gr);
-            ctx.lineTo(gx - gr * 0.28, gy + gr * 0.28);
-            ctx.lineTo(gx - gr, gy);
-            ctx.lineTo(gx - gr * 0.28, gy - gr * 0.28);
-            ctx.closePath();
-            ctx.fill();
-          }
-        } else if (cleaverTier >= 2 || equippedWeaponId === 'starlight_ladle') {
-          const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 6.5);
-          this.h.drawGlowAt(
-            ctx,
-            weaponDef.visual.glowRgba,
-            holdDist,
-            0,
-            weaponSize * 0.52,
-            0.09 + pulse * 0.04,
-          );
-        }
-        ctx.translate(holdDist, 0);
-        // Weapon WebPs are painted diagonally bottom-left -> top-right (-45°), so rotate +45° to point along +X
-        ctx.rotate(Math.PI * 0.25);
-        ctx.drawImage(weaponImg, -weaponSize * 0.5, -weaponSize * 0.5, weaponSize, weaponSize);
-        ctx.restore();
+      const isExclusiveRanged =
+        rogueliteWeaponId === 'pepper_mill_blaster' || rogueliteWeaponId === 'frost_spit_carbine';
+      if (isExclusiveRanged) {
+        this.drawExclusiveRogueliteRangedWeapon(
+          ctx,
+          x + hitShakeX,
+          y,
+          radius,
+          aimAngleRad,
+          elapsedSec,
+          rogueliteWeaponId,
+        );
       } else {
-        const bladeReach = 40 + cleaverTier * 3.5;
-        const bladeHalfH = 10 + cleaverTier * 1.1;
-        ctx.save();
-        ctx.translate(x + hitShakeX, y);
-        ctx.rotate(weaponAngle);
-
-        // Subtle elemental aura glow for Tier 2 (Sunforged) and Tier 3 (Celestial Astral)
-        if (cleaverTier >= 2) {
-          const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 10);
+        const weaponDef = getWeaponDef(equippedWeaponId);
+        const style = weaponDef.visual.slashStyle;
+        const isLance = style === 'lance_thrust';
+        const isWok = style === 'wok_ring';
+        let weaponAngle = aimAngleRad + (isLance ? 0.08 : 0.52);
+        let thrustForwardPx = 0;
+        if (latestSlash) {
+          const t = Math.min(1, latestSlash.elapsedSec / latestSlash.durationSec);
+          const flip = latestSlash.swingFlip ?? 1;
+          if (isLance) {
+            weaponAngle = latestSlash.aimAngleRad;
+            // Brisk snap-out thrust peaking early at t~0.28, then smooth recoil
+            const lungeCurve =
+              t < 0.28 ? 1 - (1 - t / 0.28) ** 3 : Math.max(0, 1 - ((t - 0.28) / 0.72) ** 1.6);
+            thrustForwardPx = lungeCurve * 30;
+          } else if (isWok || latestSlash.arcDeg >= 355) {
+            // Smooth accelerated 360° wok whirl
+            const spinEase = 1 - (1 - t) ** 2.4;
+            weaponAngle = latestSlash.aimAngleRad + flip * spinEase * Math.PI * 2;
+            thrustForwardPx = Math.sin(t * Math.PI) * 8;
+          } else {
+            // Heavy cleave has a tiny anticipation wind-up then explosive snap; lighter weapons snap immediately
+            const sweepEase =
+              style === 'heavy_cleave'
+                ? t < 0.16
+                  ? -0.14 * Math.sin((t / 0.16) * Math.PI)
+                  : 1 - (1 - (t - 0.16) / 0.84) ** 3.2
+                : 1 - (1 - t) ** 3;
+            const halfSpan = Math.min(
+              Math.PI * 0.78,
+              ((latestSlash.arcDeg * Math.PI) / 180) * 0.56,
+            );
+            weaponAngle = latestSlash.aimAngleRad + flip * (-halfSpan + halfSpan * 2 * sweepEase);
+            thrustForwardPx =
+              Math.sin(Math.min(1, t * 1.35) * Math.PI) * (style === 'heavy_cleave' ? 9 : 5);
+          }
+        }
+        const weaponImg = this.h.assets.getReady(getWeaponSpriteUrl(equippedWeaponId));
+        if (weaponImg) {
           ctx.save();
+          ctx.translate(x + hitShakeX, y);
+          ctx.rotate(weaponAngle);
+          const weaponSize =
+            equippedWeaponId === 'skewer_lance'
+              ? 56
+              : equippedWeaponId === 'cast_iron_wok'
+                ? 48
+                : 46;
+          const holdDist = radius + 16 + thrustForwardPx;
+          if (equippedWeaponRefined || feverRemainingSec > 0) {
+            const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * (feverRemainingSec > 0 ? 10 : 6));
+            const auraRgb =
+              feverRemainingSec > 0
+                ? weaponDef.visual.slashStyle === 'twin_flurry'
+                  ? '56,189,248'
+                  : weaponDef.visual.slashStyle === 'starlight_arc'
+                    ? '232,121,249'
+                    : '251,146,60'
+                : weaponDef.refinement.accentRgb;
+            this.h.drawGlowAt(ctx, auraRgb, holdDist, 0, weaponSize * 0.58, 0.13 + pulse * 0.06);
+            if (equippedWeaponRefined) {
+              // Subtle twinkling 4-point star glint near the blade tip (zero geometric circle)
+              const twinkle = 0.45 + 0.55 * Math.sin(elapsedSec * 5.2);
+              const gx = holdDist + weaponSize * 0.24;
+              const gy = -weaponSize * 0.18;
+              const gr = 2.0 + twinkle * 2.2;
+              ctx.fillStyle = `rgba(254, 249, 195, ${(0.35 + twinkle * 0.4).toFixed(3)})`;
+              ctx.beginPath();
+              ctx.moveTo(gx, gy - gr);
+              ctx.lineTo(gx + gr * 0.28, gy - gr * 0.28);
+              ctx.lineTo(gx + gr, gy);
+              ctx.lineTo(gx + gr * 0.28, gy + gr * 0.28);
+              ctx.lineTo(gx, gy + gr);
+              ctx.lineTo(gx - gr * 0.28, gy + gr * 0.28);
+              ctx.lineTo(gx - gr, gy);
+              ctx.lineTo(gx - gr * 0.28, gy - gr * 0.28);
+              ctx.closePath();
+              ctx.fill();
+            }
+          } else if (cleaverTier >= 2 || equippedWeaponId === 'starlight_ladle') {
+            const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 6.5);
+            this.h.drawGlowAt(
+              ctx,
+              weaponDef.visual.glowRgba,
+              holdDist,
+              0,
+              weaponSize * 0.52,
+              0.09 + pulse * 0.04,
+            );
+          }
+          ctx.translate(holdDist, 0);
+          // Weapon WebPs are painted diagonally bottom-left -> top-right (-45°), so rotate +45° to point along +X
+          ctx.rotate(Math.PI * 0.25);
+          ctx.drawImage(weaponImg, -weaponSize * 0.5, -weaponSize * 0.5, weaponSize, weaponSize);
+          ctx.restore();
+        } else {
+          const bladeReach = 40 + cleaverTier * 3.5;
+          const bladeHalfH = 10 + cleaverTier * 1.1;
+          ctx.save();
+          ctx.translate(x + hitShakeX, y);
+          ctx.rotate(weaponAngle);
+
+          // Subtle elemental aura glow for Tier 2 (Sunforged) and Tier 3 (Celestial Astral)
+          if (cleaverTier >= 2) {
+            const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 10);
+            ctx.save();
+            ctx.fillStyle =
+              cleaverTier === 3
+                ? `rgba(192, 132, 252, ${(0.22 + pulse * 0.14).toFixed(2)})`
+                : `rgba(251, 191, 36, ${(0.18 + pulse * 0.12).toFixed(2)})`;
+            ctx.beginPath();
+            ctx.ellipse(
+              radius + 13 + (bladeReach - 13) * 0.55,
+              0.5,
+              (bladeReach - 10) * 0.65,
+              bladeHalfH + 4.5,
+              0,
+              0,
+              Math.PI * 2,
+            );
+            ctx.fill();
+            ctx.restore();
+          }
+
+          // Cleaver handle (evolves wood -> walnut -> gilded crimson -> royal violet-gold)
           ctx.fillStyle =
             cleaverTier === 3
-              ? `rgba(192, 132, 252, ${(0.22 + pulse * 0.14).toFixed(2)})`
-              : `rgba(251, 191, 36, ${(0.18 + pulse * 0.12).toFixed(2)})`;
+              ? '#4c1d95'
+              : cleaverTier === 2
+                ? '#7c2d12'
+                : cleaverTier === 1
+                  ? '#5c3317'
+                  : '#6c3e20';
+          ctx.strokeStyle = '#1b1416';
+          ctx.lineWidth = 2.6;
+          this.h.fillRoundedRect(ctx, radius, -3.5, 15, 7, 2.2);
+          this.h.strokeRoundedRect(ctx, radius, -3.5, 15, 7, 2.2);
+
+          // Metallic bolster collar for Tier 1+
+          if (cleaverTier >= 1) {
+            ctx.fillStyle = cleaverTier >= 2 ? '#fbbf24' : '#e2e8f0';
+            ctx.fillRect(radius + 11, -4.5, 4.5, 9);
+            ctx.strokeRect(radius + 11, -4.5, 4.5, 9);
+          }
+
+          // Cleaver blade metallic gradient per evolution tier (cached horizontal band)
           ctx.beginPath();
-          ctx.ellipse(
-            radius + 13 + (bladeReach - 13) * 0.55,
-            0.5,
-            (bladeReach - 10) * 0.65,
-            bladeHalfH + 4.5,
-            0,
-            0,
-            Math.PI * 2,
-          );
+          ctx.moveTo(radius + 13, -5);
+          ctx.lineTo(radius + bladeReach, -bladeHalfH);
+          ctx.lineTo(radius + bladeReach, bladeHalfH + 1);
+          ctx.lineTo(radius + 13, 7.5);
+          ctx.closePath();
+          ctx.fillStyle = '#cbd5e1';
           ctx.fill();
+          ctx.save();
+          ctx.clip();
+          drawCachedLinearBand(
+            ctx,
+            radius + 13,
+            -bladeHalfH,
+            bladeReach - 13,
+            bladeHalfH * 2 + 2,
+            'horizontal',
+            `cleaver_blade_t${cleaverTier}`,
+            CLEAVER_BLADE_STOPS[cleaverTier],
+            1,
+          );
+          ctx.restore();
+          ctx.stroke();
+
+          // Golden ornamental spine trim on Tier 2 & 3
+          if (cleaverTier >= 2) {
+            ctx.strokeStyle = cleaverTier === 3 ? '#fef08a' : '#b45309';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.moveTo(radius + 14, -4.5);
+            ctx.lineTo(radius + bladeReach - 2, -bladeHalfH + 1.2);
+            ctx.stroke();
+          }
+
+          // Razor edge specular highlight & signature cleaver hang hole (or jewel eye on Tier 3)
+          ctx.fillStyle = cleaverTier === 3 ? '#fef08a' : '#ffffff';
+          ctx.fillRect(radius + 15, bladeHalfH - 3.2, bladeReach - 18, 2.5);
+          ctx.beginPath();
+          ctx.arc(radius + bladeReach - 6, -bladeHalfH + 5.2, 2.4, 0, Math.PI * 2);
+          ctx.fillStyle = cleaverTier === 3 ? '#fde047' : cleaverTier === 2 ? '#fef3c7' : '#1b1416';
+          ctx.fill();
+          if (cleaverTier >= 2) {
+            ctx.strokeStyle = '#1b1416';
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+          }
           ctx.restore();
         }
-
-        // Cleaver handle (evolves wood -> walnut -> gilded crimson -> royal violet-gold)
-        ctx.fillStyle =
-          cleaverTier === 3
-            ? '#4c1d95'
-            : cleaverTier === 2
-              ? '#7c2d12'
-              : cleaverTier === 1
-                ? '#5c3317'
-                : '#6c3e20';
-        ctx.strokeStyle = '#1b1416';
-        ctx.lineWidth = 2.6;
-        this.h.fillRoundedRect(ctx, radius, -3.5, 15, 7, 2.2);
-        this.h.strokeRoundedRect(ctx, radius, -3.5, 15, 7, 2.2);
-
-        // Metallic bolster collar for Tier 1+
-        if (cleaverTier >= 1) {
-          ctx.fillStyle = cleaverTier >= 2 ? '#fbbf24' : '#e2e8f0';
-          ctx.fillRect(radius + 11, -4.5, 4.5, 9);
-          ctx.strokeRect(radius + 11, -4.5, 4.5, 9);
-        }
-
-        // Cleaver blade metallic gradient per evolution tier (cached horizontal band)
-        ctx.beginPath();
-        ctx.moveTo(radius + 13, -5);
-        ctx.lineTo(radius + bladeReach, -bladeHalfH);
-        ctx.lineTo(radius + bladeReach, bladeHalfH + 1);
-        ctx.lineTo(radius + 13, 7.5);
-        ctx.closePath();
-        ctx.fillStyle = '#cbd5e1';
-        ctx.fill();
-        ctx.save();
-        ctx.clip();
-        drawCachedLinearBand(
-          ctx,
-          radius + 13,
-          -bladeHalfH,
-          bladeReach - 13,
-          bladeHalfH * 2 + 2,
-          'horizontal',
-          `cleaver_blade_t${cleaverTier}`,
-          CLEAVER_BLADE_STOPS[cleaverTier],
-          1,
-        );
-        ctx.restore();
-        ctx.stroke();
-
-        // Golden ornamental spine trim on Tier 2 & 3
-        if (cleaverTier >= 2) {
-          ctx.strokeStyle = cleaverTier === 3 ? '#fef08a' : '#b45309';
-          ctx.lineWidth = 2.2;
-          ctx.beginPath();
-          ctx.moveTo(radius + 14, -4.5);
-          ctx.lineTo(radius + bladeReach - 2, -bladeHalfH + 1.2);
-          ctx.stroke();
-        }
-
-        // Razor edge specular highlight & signature cleaver hang hole (or jewel eye on Tier 3)
-        ctx.fillStyle = cleaverTier === 3 ? '#fef08a' : '#ffffff';
-        ctx.fillRect(radius + 15, bladeHalfH - 3.2, bladeReach - 18, 2.5);
-        ctx.beginPath();
-        ctx.arc(radius + bladeReach - 6, -bladeHalfH + 5.2, 2.4, 0, Math.PI * 2);
-        ctx.fillStyle = cleaverTier === 3 ? '#fde047' : cleaverTier === 2 ? '#fef3c7' : '#1b1416';
-        ctx.fill();
-        if (cleaverTier >= 2) {
-          ctx.strokeStyle = '#1b1416';
-          ctx.lineWidth = 1.2;
-          ctx.stroke();
-        }
-        ctx.restore();
       }
     }
 
@@ -513,6 +536,111 @@ export class PlayerRenderer {
       ctx.fill();
       ctx.strokeStyle = '#1b1416';
       ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * Hand-drawn vector placeholder for roguelite-exclusive ranged weapons while WebP sprites are pending.
+   * Drawn along the player's aim angle with cold ice-cyan / star-blue highlights (zero HTTP requests).
+   */
+  private drawExclusiveRogueliteRangedWeapon(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    radius: number,
+    aimAngleRad: number,
+    elapsedSec: number,
+    weaponId: 'pepper_mill_blaster' | 'frost_spit_carbine',
+  ): void {
+    const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 7.5);
+    const flipY = Math.cos(aimAngleRad) < 0 ? -1 : 1;
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(aimAngleRad);
+    ctx.scale(1, flipY);
+
+    if (weaponId === 'pepper_mill_blaster') {
+      // Twin Pepper Blaster: walnut & brass double-barrel grinder with cold star-blue muzzles
+      const baseDist = radius + 4;
+      this.h.drawGlowAt(ctx, '125,211,252', baseDist + 24, 0, 14, 0.14 + pulse * 0.06);
+
+      // Rear grinder crank knob
+      ctx.fillStyle = '#d97706';
+      ctx.strokeStyle = '#1b1416';
+      ctx.lineWidth = 2;
+      this.h.fillRoundedRect(ctx, baseDist - 5, -3.5, 6, 7, 2);
+      this.h.strokeRoundedRect(ctx, baseDist - 5, -3.5, 6, 7, 2);
+
+      // Walnut body chamber
+      ctx.fillStyle = '#8b4d22';
+      this.h.fillRoundedRect(ctx, baseDist, -7.5, 13, 15, 4);
+      this.h.strokeRoundedRect(ctx, baseDist, -7.5, 13, 15, 4);
+
+      // Twin frost-steel parallel barrels
+      ctx.fillStyle = '#64748b';
+      this.h.fillRoundedRect(ctx, baseDist + 11, -6.8, 15, 5.2, 2);
+      this.h.strokeRoundedRect(ctx, baseDist + 11, -6.8, 15, 5.2, 2);
+      this.h.fillRoundedRect(ctx, baseDist + 11, 1.6, 15, 5.2, 2);
+      this.h.strokeRoundedRect(ctx, baseDist + 11, 1.6, 15, 5.2, 2);
+
+      // Brass clamp collar
+      ctx.fillStyle = '#f59e0b';
+      this.h.fillRoundedRect(ctx, baseDist + 12, -7.5, 4.5, 15, 1.5);
+      this.h.strokeRoundedRect(ctx, baseDist + 12, -7.5, 4.5, 15, 1.5);
+
+      // Cold star-blue muzzle rings
+      ctx.fillStyle = '#bae6fd';
+      ctx.fillRect(baseDist + 22.5, -6.4, 3.8, 4.4);
+      ctx.fillRect(baseDist + 22.5, 2.0, 3.8, 4.4);
+    } else {
+      // Frost-Steel Skewer Carbine: walnut stock, ice crystal sight, long frost-cyan needle barrel
+      const baseDist = radius + 2;
+      this.h.drawGlowAt(ctx, '103,232,249', baseDist + 34, 0, 15, 0.16 + pulse * 0.06);
+
+      // Walnut stock
+      ctx.fillStyle = '#7c3f1c';
+      ctx.strokeStyle = '#1b1416';
+      ctx.lineWidth = 2;
+      this.h.fillRoundedRect(ctx, baseDist - 6, -3.5, 12, 8, 2.5);
+      this.h.strokeRoundedRect(ctx, baseDist - 6, -3.5, 12, 8, 2.5);
+
+      // Steel receiver
+      ctx.fillStyle = '#475569';
+      this.h.fillRoundedRect(ctx, baseDist + 4, -5.5, 13, 10, 3);
+      this.h.strokeRoundedRect(ctx, baseDist + 4, -5.5, 13, 10, 3);
+
+      // Ice-cyan crystal scope/conduit on top
+      ctx.fillStyle = '#67e8f9';
+      ctx.beginPath();
+      ctx.moveTo(baseDist + 7, -5.5);
+      ctx.lineTo(baseDist + 11, -10.5);
+      ctx.lineTo(baseDist + 15, -5.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Long frost-steel skewer barrel
+      ctx.fillStyle = '#cbd5e1';
+      this.h.fillRoundedRect(ctx, baseDist + 15, -3.2, 20, 5.6, 2);
+      this.h.strokeRoundedRect(ctx, baseDist + 15, -3.2, 20, 5.6, 2);
+
+      // Cooling fins
+      ctx.fillStyle = '#bae6fd';
+      ctx.fillRect(baseDist + 21, -4.6, 2.6, 8.4);
+      ctx.fillRect(baseDist + 27, -4.2, 2.6, 7.6);
+
+      // Tapered frost needle muzzle tip
+      ctx.fillStyle = '#cffafe';
+      ctx.beginPath();
+      ctx.moveTo(baseDist + 34, -3.2);
+      ctx.lineTo(baseDist + 43, -0.4);
+      ctx.lineTo(baseDist + 34, 2.4);
+      ctx.closePath();
+      ctx.fill();
       ctx.stroke();
     }
 

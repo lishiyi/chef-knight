@@ -111,9 +111,27 @@ test.describe('Roguelite Mode ("Hearth Trial" / 灶火试炼) End-to-End Flow', 
     await page.goto(DEBUG_URL);
     await expect(page.getByTestId('title-roguelite-btn')).toBeVisible();
 
-    // 1) Launch Hearth Trial from Title Screen -> pick Forged Iron Spatula -> verify RogueliteHUD 1-1 & timer
+    // 1) Launch Hearth Trial from Title Screen -> verify no manual style toggle, 8 weapon cards (5 melee + 3 ranged), zero 404s
     await page.getByTestId('title-roguelite-btn').click();
-    await expect(page.getByTestId('roguelite-start-modal')).toBeVisible();
+    const startModal = page.getByTestId('roguelite-start-modal');
+    await expect(startModal).toBeVisible();
+    await expect(page.getByTestId('roguelite-style-melee')).toHaveCount(0);
+    await expect(page.getByTestId('roguelite-style-ranged')).toHaveCount(0);
+    await expect(startModal.locator('[data-testid^="roguelite-weapon-card-"]')).toHaveCount(8);
+    await expect(page.getByTestId('roguelite-weapon-card-starlight_ladle')).toHaveAttribute(
+      'data-combat-style',
+      'ranged',
+    );
+    await expect(page.getByTestId('roguelite-weapon-card-pepper_mill_blaster')).toHaveAttribute(
+      'data-combat-style',
+      'ranged',
+    );
+    await expect(page.getByTestId('roguelite-weapon-card-frost_spit_carbine')).toHaveAttribute(
+      'data-combat-style',
+      'ranged',
+    );
+    expect(failedResponses).toEqual([]);
+
     const spatulaCard = page.getByTestId('roguelite-weapon-card-iron_spatula');
     await spatulaCard.click();
     await expect(spatulaCard).toHaveAttribute('aria-pressed', 'true');

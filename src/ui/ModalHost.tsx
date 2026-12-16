@@ -7,7 +7,7 @@ import {
   t,
   type WeaponId,
 } from '@/data';
-import type { RogueliteCombatStyle } from '@/data/roguelite';
+import type { RogueliteWeaponId } from '@/data/roguelite';
 import type { ColdGameSnapshot, GameEngine, KeyBindings, SaveSettings } from '@/game/core';
 import type { AppUpdateState } from '@/ui/useAppUpdateCheck';
 import type { DeviceViewportState } from '@/ui/useDeviceViewport';
@@ -202,8 +202,8 @@ const ActiveModalContent = memo(function ActiveModalContent({
 
   // Roguelite ("Hearth Trial") callbacks
   const handleStartRogueliteRun = useCallback(
-    (weaponId: WeaponId, combatStyle?: RogueliteCombatStyle) => {
-      engine.startRogueliteRun(weaponId, undefined, combatStyle);
+    (weaponId: RogueliteWeaponId) => {
+      engine.startRogueliteRun(weaponId);
     },
     [engine],
   );
@@ -256,12 +256,8 @@ const ActiveModalContent = memo(function ActiveModalContent({
     engine.startNextRogueliteWave();
   }, [engine]);
   const handlePlayAgainRoguelite = useCallback(() => {
-    engine.startRogueliteRun(
-      snapshot.rogueliteCold.weaponId,
-      undefined,
-      snapshot.rogueliteCold.combatStyle,
-    );
-  }, [engine, snapshot.rogueliteCold.weaponId, snapshot.rogueliteCold.combatStyle]);
+    engine.startRogueliteRun(snapshot.rogueliteCold.weaponId);
+  }, [engine, snapshot.rogueliteCold.weaponId]);
 
   const activeModal = snapshot.activeModal;
   const isRogueliteScene = snapshot.scene === 'roguelite';

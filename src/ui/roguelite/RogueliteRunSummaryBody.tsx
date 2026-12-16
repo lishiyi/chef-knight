@@ -2,17 +2,16 @@ import { useMemo, useState } from 'react';
 import {
   BIOMES_BY_ID,
   type BiomeId,
-  getWeaponDef,
-  getWeaponSpriteUrl,
   type Locale,
   pickLocaleText,
   type TranslationKey,
   t,
-  type WeaponId,
 } from '@/data';
 import {
   getRogueliteAutoModuleDef,
   getRogueliteShopItemDef,
+  getRogueliteWeaponDef,
+  getRogueliteWeaponSpriteUrl,
   getWeaponModDef,
   ROGUELITE_RARITY_META,
   type RogueliteComputedStats,
@@ -21,6 +20,7 @@ import {
   type RogueliteRarity,
   type RogueliteRunStats,
   type RogueliteStatDelta,
+  type RogueliteWeaponId,
 } from '@/data/roguelite';
 import { ROGUELITE_BASE_STATS } from '@/game/roguelite/rogueliteStats';
 import {
@@ -55,7 +55,7 @@ export interface RogueliteRunSummaryData {
   readonly stageIndex: number;
   readonly floorIndex: 1 | 2 | 3;
   readonly biomeId: BiomeId;
-  readonly weaponId: WeaponId;
+  readonly weaponId: RogueliteWeaponId;
   readonly level: number;
   readonly totalKills: number;
   readonly bossesSlain: number;
@@ -216,8 +216,11 @@ export function RogueliteRunSummaryBody({
 }: RogueliteRunSummaryBodyProps) {
   const [inspectedItemId, setInspectedItemId] = useState<string | null>(null);
 
-  const weaponDef = getWeaponDef(data.weaponId);
-  const weaponName = pickLocaleText(locale, weaponDef.nameZh, weaponDef.name);
+  const weaponDef = getRogueliteWeaponDef(data.weaponId);
+  const weaponName = weaponDef.nameKey
+    ? t(locale, weaponDef.nameKey)
+    : pickLocaleText(locale, weaponDef.nameZh, weaponDef.name);
+  const isRangedWeapon = weaponDef.combatStyle === 'ranged';
   const biomeDef = BIOMES_BY_ID.get(data.biomeId);
   const biomeName = biomeDef ? pickLocaleText(locale, biomeDef.nameZh, biomeDef.name) : '';
 
@@ -510,14 +513,26 @@ export function RogueliteRunSummaryBody({
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#c5a47e] bg-[#fffaf0] px-2.5 py-1.5">
           <div className="flex items-center gap-2">
             <img
-              src={getWeaponSpriteUrl(data.weaponId)}
+              src={getRogueliteWeaponSpriteUrl(data.weaponId)}
               alt={weaponName}
               draggable={false}
               className="h-7 w-7 shrink-0 object-contain"
             />
             <div>
-              <div className="text-[10px] font-bold text-[#7c5130]">
-                {t(locale, 'rl_result_weapon_label')}
+              <div className="flex items-center gap-1.5 text-[10px] font-bold text-[#7c5130]">
+                <span>{t(locale, 'rl_result_weapon_label')}</span>
+                <span
+                  className={`rounded-full border px-1.5 py-px text-[9px] font-black ${
+                    isRangedWeapon
+                      ? 'border-sky-500/70 bg-sky-100 text-sky-900'
+                      : 'border-amber-500/70 bg-amber-100 text-amber-900'
+                  }`}
+                >
+                  {t(
+                    locale,
+                    isRangedWeapon ? 'rl_weapon_style_badge_ranged' : 'rl_weapon_style_badge_melee',
+                  )}
+                </span>
               </div>
               <div className="text-xs font-black text-[#3b200c]">{weaponName}</div>
             </div>

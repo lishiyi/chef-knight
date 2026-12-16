@@ -11,8 +11,9 @@ import {
   CHEF_ARCHETYPES_BY_ID,
   type ChefArchetypeId,
   DEFAULT_CHEF_ARCHETYPE_ID,
-  DEFAULT_ROGUELITE_COMBAT_STYLE,
   getRogueliteWaveConfig,
+  getRogueliteWeaponCombatStyle,
+  isRogueliteWeaponId,
   ROGUELITE_AUTO_MODULES_BY_ID,
   ROGUELITE_MAX_MODULE_SLOTS,
   ROGUELITE_MAX_MODULE_TIER,
@@ -34,11 +35,12 @@ import {
   type RogueliteRunStats,
   type RogueliteShopOffer,
   type RogueliteStatDelta,
+  type RogueliteWeaponId,
   WEAPON_MODS_BY_ID,
 } from '@/data/roguelite';
 import { BIOMES } from '@/data/stages';
 import type { BiomeId } from '@/data/types';
-import { DEFAULT_WEAPON_ID, WEAPONS_BY_ID, type WeaponId } from '@/data/weapons';
+import { DEFAULT_WEAPON_ID } from '@/data/weapons';
 import { ROGUELITE_SHOP_SLOT_COUNT } from './rogueliteShopLogic';
 import { computeRogueliteStats, ROGUELITE_BASE_STATS } from './rogueliteStats';
 
@@ -125,8 +127,12 @@ function sanitizeRarity(value: unknown, fallback: RogueliteRarity = 'common'): R
     : fallback;
 }
 
-function sanitizeCombatStyle(value: unknown): RogueliteCombatStyle {
-  return value === 'ranged' ? 'ranged' : DEFAULT_ROGUELITE_COMBAT_STYLE;
+function sanitizeHistoryCombatStyle(
+  value: unknown,
+  weaponId: RogueliteWeaponId,
+): RogueliteCombatStyle {
+  if (value === 'melee' || value === 'ranged') return value;
+  return getRogueliteWeaponCombatStyle(weaponId);
 }
 
 function sanitizeTier(value: unknown, fallback: RogueliteModuleTier = 1): RogueliteModuleTier {
@@ -386,9 +392,9 @@ export function sanitizeRogueliteHistoryEntry(raw: unknown): RogueliteRunHistory
     typeof raw.biomeId === 'string' && VALID_BIOME_IDS.has(raw.biomeId)
       ? (raw.biomeId as BiomeId)
       : waveCfg.biomeId;
-  const weaponId: WeaponId =
-    typeof raw.weaponId === 'string' && WEAPONS_BY_ID.has(raw.weaponId as WeaponId)
-      ? (raw.weaponId as WeaponId)
+  const weaponId: RogueliteWeaponId =
+    typeof raw.weaponId === 'string' && isRogueliteWeaponId(raw.weaponId)
+      ? raw.weaponId
       : DEFAULT_WEAPON_ID;
 
   const ownedItems = sanitizeOwnedItems(raw.ownedItems);
@@ -426,7 +432,7 @@ export function sanitizeRogueliteHistoryEntry(raw: unknown): RogueliteRunHistory
     floorIndex,
     biomeId,
     weaponId,
-    combatStyle: sanitizeCombatStyle(raw.combatStyle),
+    combatStyle: sanitizeHistoryCombatStyle(raw.combatStyle, weaponId),
     level: sanitizePosInt(raw.level, 1),
     score: sanitizeNonNegInt(raw.score, 0),
     totalKills: sanitizeNonNegInt(raw.totalKills, 0),
@@ -486,9 +492,9 @@ export function sanitizeRogueliteRunState(raw: unknown): RogueliteRunState | nul
       ? (raw.archetypeId as ChefArchetypeId)
       : DEFAULT_CHEF_ARCHETYPE_ID;
 
-  const weaponId: WeaponId =
-    typeof raw.weaponId === 'string' && WEAPONS_BY_ID.has(raw.weaponId as WeaponId)
-      ? (raw.weaponId as WeaponId)
+  const weaponId: RogueliteWeaponId =
+    typeof raw.weaponId === 'string' && isRogueliteWeaponId(raw.weaponId)
+      ? raw.weaponId
       : DEFAULT_WEAPON_ID;
 
   // Terminal phases ('victory' / 'defeat') are finished runs and must never resume as active checkpoints.
@@ -588,7 +594,8 @@ export function sanitizeRogueliteRunState(raw: unknown): RogueliteRunState | nul
     updatedAtIso: sanitizeIso(raw.updatedAtIso),
     archetypeId,
     weaponId,
-    combatStyle: sanitizeCombatStyle(raw.combatStyle),
+    // Single source of truth: always derive combatStyle from weaponId (auto-heals legacy saves)
+    combatStyle: getRogueliteWeaponCombatStyle(weaponId),
     currentWave: sanitizePosInt(raw.currentWave, 1, ROGUELITE_TOTAL_WAVES),
     phase,
     level: sanitizePosInt(raw.level, 1),

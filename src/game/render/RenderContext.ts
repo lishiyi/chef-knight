@@ -104,6 +104,8 @@ export interface SceneRenderPayload {
   readonly cleaverTier?: 0 | 1 | 2 | 3;
   readonly equippedWeaponId?: WeaponId;
   readonly equippedWeaponRefined?: boolean;
+  /** Active locked weapon ID in Roguelite mode (supports roguelite-exclusive ranged weapons). */
+  readonly rogueliteWeaponId?: import('@/data/roguelite').RogueliteWeaponId;
   readonly enemies: readonly EnemyEntity[];
   readonly enemyProjectiles: readonly EnemyProjectileEntity[];
   readonly traps: readonly ActiveTrapEntity[];

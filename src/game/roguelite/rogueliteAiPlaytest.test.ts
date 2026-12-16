@@ -334,7 +334,7 @@ describe('Roguelite ("Hearth Trial") v1.2-Sim Headless AI Bot & Telemetry', () =
     const rlStore = new RogueliteSaveStore(ROGUELITE_STORAGE_KEY, createMemoryStorage());
     const engine = new GameEngine(saveManager, rlStore);
     try {
-      expect(engine.startRogueliteRun('iron_spatula', undefined, 'ranged')).toBe(true);
+      expect(engine.startRogueliteRun('starlight_ladle')).toBe(true);
       const ctrl = engine.getRogueliteController();
       const combat = (
         engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
@@ -387,55 +387,46 @@ describe('Roguelite ("Hearth Trial") v1.2-Sim Headless AI Bot & Telemetry', () =
         {
           archetype: 'balanced' as const,
           weaponId: 'iron_spatula' as const,
-          combatStyle: 'melee' as const,
           seed: 2060,
         },
         {
           archetype: 'balanced' as const,
           weaponId: 'butcher_cleaver' as const,
-          combatStyle: 'melee' as const,
           seed: 3041,
         },
         {
           archetype: 'glass_cannon' as const,
           weaponId: 'iron_spatula' as const,
-          combatStyle: 'melee' as const,
           seed: 4049,
         },
         {
           archetype: 'glass_cannon' as const,
           weaponId: 'butcher_cleaver' as const,
-          combatStyle: 'melee' as const,
           seed: 5051,
         },
         {
           archetype: 'summoner' as const,
           weaponId: 'iron_spatula' as const,
-          combatStyle: 'melee' as const,
           seed: 6067,
         },
         {
           archetype: 'summoner' as const,
           weaponId: 'butcher_cleaver' as const,
-          combatStyle: 'melee' as const,
           seed: 7079,
         },
         {
           archetype: 'balanced' as const,
-          weaponId: 'iron_spatula' as const,
-          combatStyle: 'ranged' as const,
+          weaponId: 'starlight_ladle' as const,
           seed: 2060,
         },
         {
           archetype: 'glass_cannon' as const,
-          weaponId: 'twin_whisks' as const,
-          combatStyle: 'ranged' as const,
+          weaponId: 'pepper_mill_blaster' as const,
           seed: 4049,
         },
         {
           archetype: 'balanced' as const,
-          weaponId: 'skewer_lance' as const,
-          combatStyle: 'ranged' as const,
+          weaponId: 'frost_spit_carbine' as const,
           seed: 3041,
         },
       ];
@@ -445,7 +436,6 @@ describe('Roguelite ("Hearth Trial") v1.2-Sim Headless AI Bot & Telemetry', () =
         const rep = runRogueliteAiPlaytest({
           archetype: cfg.archetype,
           weaponId: cfg.weaponId,
-          combatStyle: cfg.combatStyle,
           seed: cfg.seed,
           dtSec: 1 / 30,
           decisionIntervalTicks: 1,

@@ -16,7 +16,7 @@
  * Iron Spatula bouncing piercing pancakes, and Parry Wok Lid reflected enemy projectiles).
  * Zero React dependencies.
  */
-import type { BiomeId, WeaponId } from '@/data';
+import type { BiomeId } from '@/data';
 import {
   getRogueliteAutoModuleDef,
   getRogueliteRangedWeaponProfile,
@@ -24,6 +24,7 @@ import {
   type RogueliteModuleCooldownSnapshot,
   type RogueliteModuleTier,
   type RogueliteRangedVisualStyle,
+  type RogueliteWeaponId,
 } from '@/data/roguelite';
 import type {
   EnemyProjectileEntity,
@@ -235,10 +236,10 @@ export class RogueliteAutoModuleSystem {
     }
   }
 
-  /** Launches friendly ranged primary weapon shots tailored to each of the 6 kitchen weapons + active ranged mods. */
+  /** Launches friendly ranged primary weapon shots tailored to the 3 ranged roguelite weapons + active ranged mods. */
   spawnRangedPrimaryShots(options: {
     readonly player: Readonly<PlayerSpatialState>;
-    readonly weaponId: WeaponId;
+    readonly weaponId: RogueliteWeaponId;
     readonly baseDamage: number;
     readonly critChance: number;
     readonly critMult: number;

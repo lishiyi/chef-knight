@@ -35,6 +35,7 @@ import {
   DAILY_FEATURED_WEAPON_MASTERY_MULT,
   type DataValidationResult,
   DEFAULT_DUNGEON_DIFFICULTY,
+  DEFAULT_WEAPON_ID,
   type DungeonDifficulty,
   ENEMIES_BY_ID,
   getCharcoalRushDurationSec,
@@ -60,7 +61,11 @@ import {
   type WeaponId,
   type WeaponMasteryBonusTotals,
 } from '@/data';
-import type { ChefArchetypeId, RogueliteCombatStyle } from '@/data/roguelite';
+import {
+  type ChefArchetypeId,
+  getRogueliteWeaponDef,
+  type RogueliteWeaponId,
+} from '@/data/roguelite';
 import { isDebugModeEnabled } from '@/debug/debugGate';
 import { CanvasRenderer } from '@/game/render';
 import type { RogueliteSaveStore } from '@/game/roguelite/RogueliteSaveStore';
@@ -967,12 +972,8 @@ export class GameEngine {
 
   // --- Roguelite ("Hearth Trial") Session Command API (strictly isolated from mainline save) ---
 
-  startRogueliteRun(
-    weaponId?: WeaponId,
-    archetypeId?: ChefArchetypeId,
-    combatStyle?: RogueliteCombatStyle,
-  ): boolean {
-    return this.rogueliteController.startRun(weaponId, archetypeId, combatStyle);
+  startRogueliteRun(weaponId?: RogueliteWeaponId, archetypeId?: ChefArchetypeId): boolean {
+    return this.rogueliteController.startRun(weaponId, archetypeId);
   }
 
   resumeRogueliteRun(): boolean {
@@ -4042,8 +4043,10 @@ export class GameEngine {
       attackCooldownRatio: cooldownRatio,
       cleaverTier,
       equippedWeaponId: isRoguelite
-        ? this.rogueliteController.getLockedWeaponId()
+        ? (getRogueliteWeaponDef(this.rogueliteController.getLockedWeaponId()).mainlineWeaponId ??
+          DEFAULT_WEAPON_ID)
         : this.saveData.equippedWeaponId,
+      rogueliteWeaponId: isRoguelite ? this.rogueliteController.getLockedWeaponId() : undefined,
       equippedWeaponRefined: isRoguelite
         ? false
         : (this.saveData.refinedWeapons[this.saveData.equippedWeaponId] ?? 0) > 0,
