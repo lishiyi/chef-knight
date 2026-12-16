@@ -4,7 +4,6 @@ import {
   getRogueliteAutoModuleDef,
   getRogueliteRangedWeaponProfile,
   getRogueliteWeaponDef,
-  getRogueliteWeaponModsForRun,
   getRogueliteWeaponSpriteUrl,
   ROGUELITE_MELEE_WEAPONS,
   ROGUELITE_RANGED_BASE_RANGE_PX,
@@ -24,7 +23,6 @@ import {
   HearthFlameIcon,
   MapScrollIcon,
   PadlockIcon,
-  SynergyStarIcon,
   TempoHourglassIcon,
   TrophyCupIcon,
 } from '@/ui/components/HandDrawnIcons';
@@ -171,8 +169,6 @@ export function RogueliteStartModal({
   const renderWeaponCard = (w: RogueliteWeaponDef) => {
     const isSelected = selectedWeaponId === w.id;
     const isRanged = w.combatStyle === 'ranged';
-    const mods = getRogueliteWeaponModsForRun(w.id, w.combatStyle);
-    const hasMods = mods.length > 0;
     const rangedProfile = isRanged ? getRogueliteRangedWeaponProfile(w.id) : null;
     const rangedEffectiveRange = rangedProfile
       ? Math.round(ROGUELITE_RANGED_BASE_RANGE_PX * rangedProfile.rangeMult)
@@ -263,22 +259,6 @@ export function RogueliteStartModal({
               )}
             </div>
           </div>
-
-          {hasMods && (
-            <div
-              data-testid={`roguelite-weapon-mods-badge-${w.id}`}
-              className={`mt-1.5 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-black text-white shadow-xs ${
-                isRanged
-                  ? 'border-sky-600/80 bg-gradient-to-r from-sky-600 to-cyan-500'
-                  : 'border-orange-500/80 bg-gradient-to-r from-orange-500 to-amber-500'
-              }`}
-            >
-              <SynergyStarIcon className="h-3 w-3 shrink-0" />
-              <span>
-                {t(locale, isRanged ? 'rl_start_ranged_mods_badge' : 'rl_start_spatula_mods_badge')}
-              </span>
-            </div>
-          )}
 
           <p
             className={`mt-1.5 line-clamp-2 text-[11px] leading-snug font-bold [@media(max-height:480px)]:text-[10px] ${
@@ -507,49 +487,18 @@ export function RogueliteStartModal({
                 })}
               </fieldset>
 
-              {/* Group 1: 5 Melee Weapons */}
-              {weaponFilter !== 'ranged' && (
-                <section
-                  data-testid="roguelite-weapon-group-melee"
-                  className="space-y-1.5 sm:space-y-2"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-amber-500/50 bg-gradient-to-r from-[#fef3c7]/90 to-[#fff9ec]/80 px-2.5 py-1">
-                    <span className="text-xs font-black text-[#451a03] sm:text-sm">
-                      {t(locale, 'rl_start_group_melee_title', {
-                        count: ROGUELITE_MELEE_WEAPONS.length,
-                      })}
-                    </span>
-                    <span className="text-[10.5px] font-bold text-[#92400e]">
-                      {t(locale, 'rl_start_group_melee_hint')}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-2.5 lg:grid-cols-3 [@media(max-height:480px)]:grid-cols-3 [@media(max-height:480px)]:gap-1.5">
-                    {ROGUELITE_MELEE_WEAPONS.map(renderWeaponCard)}
-                  </div>
-                </section>
-              )}
-
-              {/* Group 2: 3 Ranged Weapons */}
-              {weaponFilter !== 'melee' && (
-                <section
-                  data-testid="roguelite-weapon-group-ranged"
-                  className="space-y-1.5 sm:space-y-2"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-sky-500/55 bg-gradient-to-r from-[#e0f2fe]/95 to-[#f0f9ff]/85 px-2.5 py-1">
-                    <span className="text-xs font-black text-[#0c4a6e] sm:text-sm">
-                      {t(locale, 'rl_start_group_ranged_title', {
-                        count: ROGUELITE_RANGED_WEAPONS.length,
-                      })}
-                    </span>
-                    <span className="text-[10.5px] font-bold text-sky-900/85">
-                      {t(locale, 'rl_start_group_ranged_hint')}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-2.5 lg:grid-cols-3 [@media(max-height:480px)]:grid-cols-3 [@media(max-height:480px)]:gap-1.5">
-                    {ROGUELITE_RANGED_WEAPONS.map(renderWeaponCard)}
-                  </div>
-                </section>
-              )}
+              {/* Unified Weapon Grid (melee & ranged distinguished by card background color) */}
+              <div
+                data-testid="roguelite-weapon-grid"
+                className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-2.5 lg:grid-cols-3 [@media(max-height:480px)]:grid-cols-3 [@media(max-height:480px)]:gap-1.5"
+              >
+                {(weaponFilter === 'melee'
+                  ? ROGUELITE_MELEE_WEAPONS
+                  : weaponFilter === 'ranged'
+                    ? ROGUELITE_RANGED_WEAPONS
+                    : [...ROGUELITE_MELEE_WEAPONS, ...ROGUELITE_RANGED_WEAPONS]
+                ).map(renderWeaponCard)}
+              </div>
             </div>
             {showWeaponsScrollFade && (
               <div

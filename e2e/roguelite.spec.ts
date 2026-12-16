@@ -1094,6 +1094,12 @@ test.describe('Roguelite Mode ("Hearth Trial" / 灶火试炼) End-to-End Flow', 
     await page.getByTestId('title-roguelite-btn').click();
     await expect(page.getByTestId('roguelite-start-modal')).toBeVisible();
 
+    // Unified weapon grid (no split melee/ranged group headers, no weapon-mod badge pills)
+    await expect(page.getByTestId('roguelite-weapon-grid')).toBeVisible();
+    await expect(page.getByTestId('roguelite-weapon-group-melee')).toHaveCount(0);
+    await expect(page.getByTestId('roguelite-weapon-group-ranged')).toHaveCount(0);
+    await expect(page.locator('[data-testid^="roguelite-weapon-mods-badge-"]')).toHaveCount(0);
+
     // Quick style filter pills default to All (8 cards), filter Melee (5) & Ranged (3)
     await expect(page.locator('[data-testid^="roguelite-weapon-card-"]')).toHaveCount(8);
     await page.getByTestId('roguelite-weapon-filter-ranged').click();
