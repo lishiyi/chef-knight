@@ -1,6 +1,8 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { SAVE_STORAGE_KEY } from '@/config/constants';
-import { ENEMIES_BY_ID } from '@/data';
+import { ENEMIES_BY_ID, getAllCanvasAssetUrls, getCoreCanvasAssetUrls } from '@/data';
 import { BIOME_BOSS_BY_BIOME, BIOME_BOSSES } from '@/data/bosses';
 import { I18N_MESSAGES, pickLocaleText, type TranslationKey, t } from '@/data/i18n';
 import {
@@ -254,7 +256,7 @@ describe('Roguelite data catalog & 24-wave integrity', () => {
     expect(CHEF_ARCHETYPES.map((a) => a.id)).toContain(DEFAULT_CHEF_ARCHETYPE_ID);
   });
 
-  it('v1.6-A: defines 8 roguelite weapons (5 melee + 3 ranged) with valid i18n, zero-404 SVG placeholders, mainline isolation, and auto-healed save migration', () => {
+  it('v1.6-A/C: defines 8 roguelite weapons (5 melee + 3 ranged) with valid i18n, hand-painted WebP sprites + preloading, mainline isolation, and auto-healed save migration', () => {
     // 1) Mainline WEAPONS remains strictly 6 weapons (100% untouched)
     expect(WEAPONS).toHaveLength(6);
 
@@ -288,11 +290,24 @@ describe('Roguelite data catalog & 24-wave integrity', () => {
       }
     }
 
-    // 3) New exclusive ranged weapons use valid inline SVG Data URLs (zero HTTP 404)
+    // 3) New exclusive ranged weapons use formal hand-painted WebP sprites registered in Core & All Canvas asset manifests
+    const coreAssetUrls = new Set(getCoreCanvasAssetUrls());
+    const allAssetUrls = new Set(getAllCanvasAssetUrls());
     for (const exclusiveId of ['pepper_mill_blaster', 'frost_spit_carbine'] as const) {
       const spriteUrl = getRogueliteWeaponSpriteUrl(exclusiveId);
-      expect(spriteUrl.startsWith('data:image/svg+xml')).toBe(true);
-      expect(spriteUrl).not.toContain('.webp');
+      const expectedFilename = `weapon_${exclusiveId}.webp`;
+      expect(spriteUrl).toContain(expectedFilename);
+      expect(spriteUrl.startsWith('data:image/svg+xml')).toBe(false);
+      expect(coreAssetUrls.has(spriteUrl)).toBe(true);
+      expect(allAssetUrls.has(spriteUrl)).toBe(true);
+
+      const diskPath = path.resolve(process.cwd(), 'public/assets/sprites', expectedFilename);
+      expect(fs.existsSync(diskPath), `${expectedFilename} must exist on disk`).toBe(true);
+      const bytes = fs.readFileSync(diskPath);
+      expect(bytes.byteLength).toBeGreaterThan(100);
+      expect(bytes.subarray(0, 4).toString('ascii')).toBe('RIFF');
+      expect(bytes.subarray(8, 12).toString('ascii')).toBe('WEBP');
+
       const profile = getRogueliteRangedWeaponProfile(exclusiveId);
       expect(profile.weaponId).toBe(exclusiveId);
       expect(profile.descKey in I18N_MESSAGES.zh).toBe(true);

@@ -134,6 +134,18 @@ test.describe('Roguelite Mode ("Hearth Trial" / 灶火试炼) End-to-End Flow', 
       'data-combat-style',
       'ranged',
     );
+    for (const exclusiveId of ['pepper_mill_blaster', 'frost_spit_carbine'] as const) {
+      const weaponImg = page.getByTestId(`roguelite-weapon-card-${exclusiveId}`).locator('img');
+      await expect(weaponImg).toBeVisible();
+      await expect
+        .poll(() =>
+          weaponImg.evaluate((el) => {
+            const img = el as HTMLImageElement;
+            return img.complete && img.naturalWidth > 0;
+          }),
+        )
+        .toBe(true);
+    }
     expect(failedResponses).toEqual([]);
 
     const spatulaCard = page.getByTestId('roguelite-weapon-card-iron_spatula');

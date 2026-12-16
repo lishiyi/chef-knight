@@ -5,7 +5,7 @@ import {
   getWeaponSpriteUrl,
   type WeaponId,
 } from '@/data';
-import type { RogueliteWeaponId } from '@/data/roguelite';
+import { getRogueliteWeaponSpriteUrl, type RogueliteWeaponId } from '@/data/roguelite';
 import type { SlashArcEffect } from '@/game/core/DungeonEntities';
 import { PLAYER_HIT_FLASH_SEC } from '@/game/systems/CombatSystem';
 import type { PlayerSpatialState } from '@/game/systems/MovementSystem';
@@ -288,20 +288,47 @@ export class PlayerRenderer {
       ctx.restore();
     }
 
-    // Animated held equipped weapon (hand-painted WebP sprite or bespoke vector placeholder for roguelite-exclusive ranged weapons)
+    // Animated held equipped weapon (hand-painted WebP sprite with vector fallback while decoding)
     if (showWeapon) {
       const isExclusiveRanged =
         rogueliteWeaponId === 'pepper_mill_blaster' || rogueliteWeaponId === 'frost_spit_carbine';
       if (isExclusiveRanged) {
-        this.drawExclusiveRogueliteRangedWeapon(
-          ctx,
-          x + hitShakeX,
-          y,
-          radius,
-          aimAngleRad,
-          elapsedSec,
-          rogueliteWeaponId,
-        );
+        const exclusiveImg = this.h.assets.getReady(getRogueliteWeaponSpriteUrl(rogueliteWeaponId));
+        if (exclusiveImg) {
+          const isCarbine = rogueliteWeaponId === 'frost_spit_carbine';
+          const weaponSize = isCarbine ? 56 : 48;
+          const holdDist = radius + (isCarbine ? 18 : 16);
+          const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 7.5);
+          ctx.save();
+          ctx.translate(x + hitShakeX, y);
+          ctx.rotate(aimAngleRad);
+          if (Math.cos(aimAngleRad) < 0) {
+            ctx.scale(1, -1);
+          }
+          this.h.drawGlowAt(
+            ctx,
+            isCarbine ? '103,232,249' : '125,211,252',
+            holdDist + weaponSize * (isCarbine ? 0.36 : 0.32),
+            0,
+            isCarbine ? 15 : 14,
+            (isCarbine ? 0.16 : 0.14) + pulse * 0.06,
+          );
+          ctx.translate(holdDist, 0);
+          // Exclusive ranged WebPs are painted diagonally bottom-left -> top-right (-45°), so rotate +45° to point along +X
+          ctx.rotate(Math.PI * 0.25);
+          ctx.drawImage(exclusiveImg, -weaponSize * 0.5, -weaponSize * 0.5, weaponSize, weaponSize);
+          ctx.restore();
+        } else {
+          this.drawExclusiveRogueliteRangedWeapon(
+            ctx,
+            x + hitShakeX,
+            y,
+            radius,
+            aimAngleRad,
+            elapsedSec,
+            rogueliteWeaponId,
+          );
+        }
       } else {
         const weaponDef = getWeaponDef(equippedWeaponId);
         const style = weaponDef.visual.slashStyle;

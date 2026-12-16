@@ -158,6 +158,19 @@ export function getWeaponSpriteUrl(weaponId: WeaponId): string {
   return assetUrl(`sprites/weapon_${weaponId}.webp`);
 }
 
+export const ROGUELITE_EXCLUSIVE_WEAPON_SPRITES = {
+  pepper_mill_blaster: assetUrl('sprites/weapon_pepper_mill_blaster.webp'),
+  frost_spit_carbine: assetUrl('sprites/weapon_frost_spit_carbine.webp'),
+} as const;
+
+export type RogueliteExclusiveWeaponSpriteId = keyof typeof ROGUELITE_EXCLUSIVE_WEAPON_SPRITES;
+
+export function getRogueliteExclusiveWeaponSpriteUrl(
+  weaponId: RogueliteExclusiveWeaponSpriteId,
+): string {
+  return ROGUELITE_EXCLUSIVE_WEAPON_SPRITES[weaponId];
+}
+
 export function getEnemySpriteUrl(enemyId: string): string {
   return assetUrl(`sprites/enemy_${enemyId}.webp`);
 }
@@ -439,6 +452,7 @@ export function getCoreCanvasAssetUrls(): readonly string[] {
     getSignatureSpriteUrl('schnitzel_hammer'),
     getSignatureSpriteUrl('spinning_spatulas'),
     ...WEAPONS.map((w) => getWeaponSpriteUrl(w.id)),
+    ...Object.values(ROGUELITE_EXCLUSIVE_WEAPON_SPRITES),
   ]);
   return cachedCoreCanvasAssetUrls;
 }
@@ -508,6 +522,7 @@ export function getAllCanvasAssetUrls(): readonly string[] {
     getSignatureSpriteUrl('schnitzel_hammer'),
     getSignatureSpriteUrl('spinning_spatulas'),
     ...WEAPONS.map((w) => getWeaponSpriteUrl(w.id)),
+    ...Object.values(ROGUELITE_EXCLUSIVE_WEAPON_SPRITES),
     ...ENEMIES.map((e) => getEnemySpriteUrl(e.id)),
     ...Object.values(ENEMY_ACTION_SPRITES),
     ...BIOME_BOSSES.map((b) => getBossSpriteUrl(b.id)),

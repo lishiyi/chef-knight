@@ -2,13 +2,13 @@
  * Standalone 8-weapon roster for Roguelite mode ("Hearth Trial" / 灶火试炼):
  * - 5 Melee weapons: directly mirror mainline `WeaponDef` stats & WebP art.
  * - 3 Ranged weapons: `starlight_ladle` (reuses mainline WebP, converted to homing ranged in roguelite)
- *   plus 2 roguelite-exclusive ranged weapons (`pepper_mill_blaster`, `frost_spit_carbine`) using
- *   zero-404 hand-drawn inline SVG Data URLs ready for 1-line WebP swap.
+ *   plus 2 roguelite-exclusive ranged weapons (`pepper_mill_blaster`, `frost_spit_carbine`) backed
+ *   by hand-painted transparent WebP sprites registered in `src/data/assets.ts`.
  *
  * Single source of truth: a weapon's `combatStyle` strictly determines melee vs ranged behavior.
  * Zero React dependencies; mainline `src/data/weapons.ts` remains 100% untouched.
  */
-import { getWeaponSpriteUrl } from '../assets';
+import { getRogueliteExclusiveWeaponSpriteUrl, getWeaponSpriteUrl } from '../assets';
 import type { TranslationKey } from '../i18n';
 import { DEFAULT_WEAPON_ID, getWeaponDef, type WeaponId } from '../weapons';
 import type {
@@ -18,108 +18,6 @@ import type {
   RogueliteWeaponDef,
   RogueliteWeaponId,
 } from './types';
-
-function encodeSvgDataUrl(svg: string): string {
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.trim())}`;
-}
-
-/**
- * Hand-drawn style inline SVG placeholder for Twin Pepper Blaster (`pepper_mill_blaster`).
- * Copper & walnut twin-barrel pepper mill with cold ice-cyan crystal muzzles.
- * Zero network request (never 404s in E2E).
- */
-const PEPPER_MILL_BLASTER_SVG_URL = encodeSvgDataUrl(`
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
-  <defs>
-    <linearGradient id="pmWood" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#c27a3d"/>
-      <stop offset="55%" stop-color="#8b4d22"/>
-      <stop offset="100%" stop-color="#5c2f12"/>
-    </linearGradient>
-    <linearGradient id="pmBrass" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#fde68a"/>
-      <stop offset="55%" stop-color="#d97706"/>
-      <stop offset="100%" stop-color="#92400e"/>
-    </linearGradient>
-    <linearGradient id="pmSteel" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#e0f2fe"/>
-      <stop offset="50%" stop-color="#64748b"/>
-      <stop offset="100%" stop-color="#334155"/>
-    </linearGradient>
-  </defs>
-  <g transform="rotate(-45 48 48)">
-    <!-- Twin frost-blue muzzle aura sparks -->
-    <circle cx="80" cy="40" r="6.5" fill="#7dd3fc" opacity="0.4"/>
-    <circle cx="80" cy="56" r="6.5" fill="#7dd3fc" opacity="0.4"/>
-    <!-- Twin metal barrels -->
-    <rect x="46" y="34" width="31" height="10" rx="4" fill="url(#pmSteel)" stroke="#23120a" stroke-width="3.2"/>
-    <rect x="46" y="50" width="31" height="10" rx="4" fill="url(#pmSteel)" stroke="#23120a" stroke-width="3.2"/>
-    <!-- Cold cyan muzzle rings -->
-    <rect x="70" y="33" width="8" height="12" rx="3" fill="#bae6fd" stroke="#23120a" stroke-width="2.6"/>
-    <rect x="70" y="49" width="8" height="12" rx="3" fill="#bae6fd" stroke="#23120a" stroke-width="2.6"/>
-    <!-- Brass barrel clamp -->
-    <rect x="52" y="32" width="9" height="30" rx="3" fill="url(#pmBrass)" stroke="#23120a" stroke-width="2.8"/>
-    <!-- Carved walnut pepper mill chamber -->
-    <rect x="22" y="31" width="28" height="32" rx="9" fill="url(#pmWood)" stroke="#23120a" stroke-width="3.4"/>
-    <!-- Decorative grinder crank knob on rear -->
-    <rect x="11" y="42" width="12" height="10" rx="3.5" fill="url(#pmBrass)" stroke="#23120a" stroke-width="2.8"/>
-    <circle cx="12" cy="47" r="5" fill="#fef3c7" stroke="#23120a" stroke-width="2.6"/>
-    <!-- Peppercorn rivets & grip highlight -->
-    <circle cx="31" cy="41" r="2.6" fill="#23120a"/>
-    <circle cx="39" cy="47" r="2.6" fill="#23120a"/>
-    <circle cx="31" cy="53" r="2.6" fill="#23120a"/>
-    <path d="M27 36 H45" stroke="#fcd34d" stroke-width="2" stroke-linecap="round" opacity="0.65"/>
-    <!-- Crisp star-blue energy glint -->
-    <path d="M84 40 L87 37 L84 34 L81 37 Z" fill="#e0f2fe"/>
-    <path d="M84 56 L87 53 L84 50 L81 53 Z" fill="#e0f2fe"/>
-  </g>
-</svg>
-`);
-
-/**
- * Hand-drawn style inline SVG placeholder for Frost-Steel Skewer Carbine (`frost_spit_carbine`).
- * Long frost-steel needle barrel with walnut stock and crystalline ice-cyan conduit.
- * Zero network request (never 404s in E2E).
- */
-const FROST_SPIT_CARBINE_SVG_URL = encodeSvgDataUrl(`
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
-  <defs>
-    <linearGradient id="fsStock" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#b46936"/>
-      <stop offset="100%" stop-color="#5c2d12"/>
-    </linearGradient>
-    <linearGradient id="fsBarrel" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#94a3b8"/>
-      <stop offset="48%" stop-color="#e0f2fe"/>
-      <stop offset="100%" stop-color="#67e8f9"/>
-    </linearGradient>
-    <linearGradient id="fsCrystal" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#ecfeff"/>
-      <stop offset="55%" stop-color="#67e8f9"/>
-      <stop offset="100%" stop-color="#0284c7"/>
-    </linearGradient>
-  </defs>
-  <g transform="rotate(-45 48 48)">
-    <!-- Frost needle tip glow -->
-    <ellipse cx="83" cy="47" rx="8" ry="5.5" fill="#67e8f9" opacity="0.45"/>
-    <!-- Walnut carbine stock -->
-    <path d="M8 43 L28 41 L32 54 L13 58 Q8 58 8 52 Z" fill="url(#fsStock)" stroke="#23120a" stroke-width="3.2" stroke-linejoin="round"/>
-    <!-- Receiver body -->
-    <rect x="26" y="38" width="24" height="17" rx="5" fill="#475569" stroke="#23120a" stroke-width="3.2"/>
-    <!-- Frost crystal sight/core -->
-    <polygon points="33,39 39,30 45,39 39,44" fill="url(#fsCrystal)" stroke="#23120a" stroke-width="2.4"/>
-    <!-- Elongated frost-steel skewer barrel -->
-    <rect x="46" y="42" width="32" height="9" rx="3.5" fill="url(#fsBarrel)" stroke="#23120a" stroke-width="3"/>
-    <!-- Tapered ice-cyan skewer needle muzzle -->
-    <polygon points="75,41 91,46.5 75,52" fill="#cffafe" stroke="#23120a" stroke-width="2.6" stroke-linejoin="round"/>
-    <!-- Twin frost cooling fins -->
-    <rect x="54" y="38" width="4.5" height="17" rx="2" fill="#bae6fd" stroke="#23120a" stroke-width="2.2"/>
-    <rect x="64" y="39" width="4.5" height="15" rx="2" fill="#bae6fd" stroke="#23120a" stroke-width="2.2"/>
-    <!-- Specular frost line -->
-    <path d="M49 45 H74" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" opacity="0.9"/>
-  </g>
-</svg>
-`);
 
 const MELEE_WEAPON_I18N: Readonly<
   Record<
@@ -252,8 +150,7 @@ export const ROGUELITE_WEAPONS: readonly RogueliteWeaponDef[] = [
     arcDeltaDeg: 0,
     knockbackMult: 0.78,
     sfxPitchMult: 1.28,
-    // Replace this single line with `assetUrl('sprites/weapon_pepper_mill_blaster.webp')` once WebP art is added.
-    spriteUrl: PEPPER_MILL_BLASTER_SVG_URL,
+    spriteUrl: getRogueliteExclusiveWeaponSpriteUrl('pepper_mill_blaster'),
     rangedProfile: {
       weaponId: 'pepper_mill_blaster',
       damageMult: 0.55,
@@ -287,8 +184,7 @@ export const ROGUELITE_WEAPONS: readonly RogueliteWeaponDef[] = [
     arcDeltaDeg: 0,
     knockbackMult: 1.12,
     sfxPitchMult: 0.94,
-    // Replace this single line with `assetUrl('sprites/weapon_frost_spit_carbine.webp')` once WebP art is added.
-    spriteUrl: FROST_SPIT_CARBINE_SVG_URL,
+    spriteUrl: getRogueliteExclusiveWeaponSpriteUrl('frost_spit_carbine'),
     rangedProfile: {
       weaponId: 'frost_spit_carbine',
       damageMult: 1.04,
