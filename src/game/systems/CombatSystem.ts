@@ -105,10 +105,14 @@ export const ROGUELITE_LIFESTEAL_SWING_CAP = 2;
 export const ROGUELITE_LIFESTEAL_COOLDOWN_SEC = 0.12;
 /** Roguelite off-hand auto-module lifesteal proc chance multiplier (20% of primary). */
 export const ROGUELITE_MODULE_LIFESTEAL_MULT = 0.2;
-/** Roguelite trap/projectile base damage scaling factor before wave enemyDamageMult. */
+/** Roguelite non-boss projectile base damage scaling factor before wave enemyDamageMult. */
 export const ROGUELITE_HAZARD_DAMAGE_BASE_MULT = 0.65;
-/** Minimum scaled trap/projectile damage in Roguelite mode (before armor/halving). */
+/** Minimum scaled non-boss projectile damage in Roguelite mode (before armor/shield). */
 export const ROGUELITE_HAZARD_DAMAGE_MIN = 10;
+/** Roguelite trap base damage scaling factor before wave enemyDamageMult (above normal bullets, below Boss). */
+export const ROGUELITE_TRAP_DAMAGE_BASE_MULT = 1.0;
+/** Minimum scaled trap damage in Roguelite mode (before armor/halving). */
+export const ROGUELITE_TRAP_DAMAGE_MIN = 15;
 /** Roguelite Boss projectile base damage scaling factor before wave enemyDamageMult (skips 0.65x cut). */
 export const ROGUELITE_BOSS_PROJECTILE_DAMAGE_MULT = 1.25;
 /** Minimum scaled Boss projectile damage in Roguelite mode (before armor/shield). */
@@ -2207,7 +2211,12 @@ export class CombatSystem implements IGameSystem {
           ROGUELITE_BOSS_PROJECTILE_DAMAGE_MIN,
           Math.round(finalAmount * ROGUELITE_BOSS_PROJECTILE_DAMAGE_MULT * rl.enemyDamageMult),
         );
-      } else if (source === 'trap' || source === 'projectile') {
+      } else if (source === 'trap') {
+        finalAmount = Math.max(
+          ROGUELITE_TRAP_DAMAGE_MIN,
+          Math.round(finalAmount * ROGUELITE_TRAP_DAMAGE_BASE_MULT * rl.enemyDamageMult),
+        );
+      } else if (source === 'projectile') {
         finalAmount = Math.max(
           ROGUELITE_HAZARD_DAMAGE_MIN,
           Math.round(finalAmount * ROGUELITE_HAZARD_DAMAGE_BASE_MULT * rl.enemyDamageMult),

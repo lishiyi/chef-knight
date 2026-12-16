@@ -106,6 +106,8 @@ import {
   ROGUELITE_SPATULA_CLEAR_MAX_RANGE_PX,
   ROGUELITE_SPATULA_PANCAKE_DAMAGE_RATIO,
   ROGUELITE_SPATULA_PANCAKE_SWING_INTERVAL,
+  ROGUELITE_TRAP_DAMAGE_BASE_MULT,
+  ROGUELITE_TRAP_DAMAGE_MIN,
 } from '@/game/systems/CombatSystem';
 import {
   getRogueliteMaxConcurrentMobShooters,
@@ -5718,5 +5720,117 @@ describe('Roguelite ("Hearth Trial") v1-B Full Simulation Session', () => {
       4,
     );
     expect(threeStacks.burnDps).toBeGreaterThan(oneStack.burnDps);
+  });
+
+  it('scales Roguelite trap damage independently above normal mob bullets and below Boss bullets, respects oven mitts halving, and keeps mainline traps at HP_PER_CHEF_HAT', () => {
+    const { engine } = createIsolatedRogueliteEngine();
+    try {
+      expect(engine.startRogueliteRun('iron_spatula')).toBe(true);
+      const ctrl = engine.getRogueliteController();
+      ctrl.setWaveForTest(12);
+      const wave12 = getRogueliteWaveConfig(12);
+      const combat = (
+        engine as unknown as { combatSystem: import('@/game/systems/CombatSystem').CombatSystem }
+      ).combatSystem;
+      const callbacks = createNoopCombatCallbacks();
+
+      combat.enemies.length = 0;
+      combat.enemyProjectiles.length = 0;
+      combat.traps.length = 0;
+      const playerSnap = engine.getSnapshot().player;
+      const player = { ...playerSnap, mouseWorldX: playerSnap.x, mouseWorldY: playerSnap.y };
+      const baseStats = ctrl.getComputedStats();
+
+      // 1) Tier-3 mob projectile (base 17) uses ROGUELITE_HAZARD_DAMAGE_BASE_MULT
+      const expectedMobBulletDmg = Math.max(
+        1,
+        Math.round(
+          Math.max(
+            ROGUELITE_HAZARD_DAMAGE_MIN,
+            Math.round(17 * ROGUELITE_HAZARD_DAMAGE_BASE_MULT * wave12.enemyDamageMult),
+          ) * baseStats.damageTakenMult,
+        ),
+      );
+      // 2) Environmental trap (base HP_PER_CHEF_HAT = 20) uses ROGUELITE_TRAP_DAMAGE_BASE_MULT
+      const expectedTrapDmg = Math.max(
+        1,
+        Math.round(
+          Math.max(
+            ROGUELITE_TRAP_DAMAGE_MIN,
+            Math.round(HP_PER_CHEF_HAT * ROGUELITE_TRAP_DAMAGE_BASE_MULT * wave12.enemyDamageMult),
+          ) * baseStats.damageTakenMult,
+        ),
+      );
+      // 3) Boss projectile (base HP_PER_CHEF_HAT = 20) uses ROGUELITE_BOSS_PROJECTILE_DAMAGE_MULT
+      const expectedBossBulletDmg = Math.max(
+        1,
+        Math.round(
+          Math.max(
+            ROGUELITE_BOSS_PROJECTILE_DAMAGE_MIN,
+            Math.round(
+              HP_PER_CHEF_HAT * ROGUELITE_BOSS_PROJECTILE_DAMAGE_MULT * wave12.enemyDamageMult,
+            ),
+          ) * baseStats.damageTakenMult,
+        ),
+      );
+
+      combat.playerHealth.max = 500;
+      combat.playerHealth.current = 500;
+      combat.playerHealth.invulnerableTimerSec = 0;
+      combat.damagePlayer(17, player, false, callbacks, 'projectile', false);
+      const mobBulletLoss = 500 - combat.playerHealth.current;
+
+      combat.playerHealth.current = 500;
+      combat.playerHealth.invulnerableTimerSec = 0;
+      combat.damagePlayer(HP_PER_CHEF_HAT, player, false, callbacks, 'trap', false);
+      const trapLoss = 500 - combat.playerHealth.current;
+
+      combat.playerHealth.current = 500;
+      combat.playerHealth.invulnerableTimerSec = 0;
+      combat.damagePlayer(HP_PER_CHEF_HAT, player, false, callbacks, 'projectile', true);
+      const bossBulletLoss = 500 - combat.playerHealth.current;
+
+      expect(mobBulletLoss).toBe(expectedMobBulletDmg);
+      expect(trapLoss).toBe(expectedTrapDmg);
+      expect(bossBulletLoss).toBe(expectedBossBulletDmg);
+      expect(trapLoss).toBeGreaterThan(mobBulletLoss);
+      expect(trapLoss).toBeLessThan(bossBulletLoss);
+
+      // 4) Equipping rl_item_asbestos_oven_mitts (trap_damage_halved) halves trap damage before armor
+      vi.spyOn(Math, 'random').mockReturnValue(0.99);
+      expect(ctrl.grantShopItemForTest('rl_item_asbestos_oven_mitts')).toBe(true);
+      const mittsStats = ctrl.getComputedStats();
+      const baseTrapBeforeArmor = Math.max(
+        ROGUELITE_TRAP_DAMAGE_MIN,
+        Math.round(HP_PER_CHEF_HAT * ROGUELITE_TRAP_DAMAGE_BASE_MULT * wave12.enemyDamageMult),
+      );
+      const expectedHalvedTrapDmg = Math.max(
+        1,
+        Math.round(Math.max(1, Math.round(baseTrapBeforeArmor * 0.5)) * mittsStats.damageTakenMult),
+      );
+      combat.playerHealth.current = 500;
+      combat.playerHealth.invulnerableTimerSec = 0;
+      combat.damagePlayer(HP_PER_CHEF_HAT, player, false, callbacks, 'trap', false);
+      const halvedTrapLoss = 500 - combat.playerHealth.current;
+      expect(halvedTrapLoss).toBe(expectedHalvedTrapDmg);
+      expect(halvedTrapLoss).toBeLessThan(trapLoss);
+
+      // 5) Mainline isolation: exiting Roguelite into mainline dungeon keeps trap damage at HP_PER_CHEF_HAT
+      expect(engine.exitRogueliteToKitchen()).toBe(true);
+      expect(engine.enterBiomeDungeon(BIOMES[0]!.id)).toBe(true);
+      const mainlinePlayerSnap = engine.getSnapshot().player;
+      const mainlinePlayer = {
+        ...mainlinePlayerSnap,
+        mouseWorldX: mainlinePlayerSnap.x,
+        mouseWorldY: mainlinePlayerSnap.y,
+      };
+      combat.playerHealth.max = 200;
+      combat.playerHealth.current = 200;
+      combat.playerHealth.invulnerableTimerSec = 0;
+      combat.damagePlayer(HP_PER_CHEF_HAT, mainlinePlayer, false, callbacks, 'trap', false);
+      expect(200 - combat.playerHealth.current).toBe(HP_PER_CHEF_HAT);
+    } finally {
+      engine.destroy();
+    }
   });
 });

@@ -86,10 +86,8 @@ export interface TrapStepContext {
 }
 
 export interface TrapMechanicHandler {
-  /** Whether this hazard picks a fresh walkable target near the player when entering telegraph. */
+  /** Whether entering telegraph picks a fresh random walkable position across the arena. */
   readonly relocatesOnTelegraph: boolean;
-  readonly telegraphDistMin?: number;
-  readonly telegraphDistRange?: number;
   /** Runs each tick while `trap.phase === 'active'`. Returns true if the player was defeated. */
   readonly onActiveTick: (trap: ActiveTrapEntity, ctx: TrapStepContext) => boolean;
 }
@@ -203,8 +201,6 @@ export const TRAP_MECHANIC_HANDLERS: Readonly<Record<TrapMechanic, TrapMechanicH
 
   falling_rock: {
     relocatesOnTelegraph: true,
-    telegraphDistMin: 70,
-    telegraphDistRange: 210,
     onActiveTick(trap, ctx) {
       const { player, callbacks, damagePlayer } = ctx;
       if (!trap.hasFiredBurst) {
@@ -236,8 +232,6 @@ export const TRAP_MECHANIC_HANDLERS: Readonly<Record<TrapMechanic, TrapMechanicH
 
   lava_geyser: {
     relocatesOnTelegraph: true,
-    telegraphDistMin: 85,
-    telegraphDistRange: 220,
     onActiveTick(trap, ctx) {
       const { player, callbacks, damagePlayer } = ctx;
       if (!trap.hasFiredBurst) {
@@ -269,8 +263,6 @@ export const TRAP_MECHANIC_HANDLERS: Readonly<Record<TrapMechanic, TrapMechanicH
 
   ice_spike_zone: {
     relocatesOnTelegraph: true,
-    telegraphDistMin: 70,
-    telegraphDistRange: 210,
     onActiveTick(trap, ctx) {
       const { player, callbacks, damagePlayer } = ctx;
       if (!trap.hasFiredBurst) {
@@ -302,8 +294,6 @@ export const TRAP_MECHANIC_HANDLERS: Readonly<Record<TrapMechanic, TrapMechanicH
 
   boiling_wax_drop: {
     relocatesOnTelegraph: true,
-    telegraphDistMin: 70,
-    telegraphDistRange: 210,
     onActiveTick(trap, ctx) {
       const { player, callbacks, damagePlayer, applyPlayerTrapSlow } = ctx;
       let defeated = false;
@@ -346,8 +336,6 @@ export const TRAP_MECHANIC_HANDLERS: Readonly<Record<TrapMechanic, TrapMechanicH
 
   starfall_beam: {
     relocatesOnTelegraph: true,
-    telegraphDistMin: 70,
-    telegraphDistRange: 210,
     onActiveTick(trap, ctx) {
       const { player, callbacks, damagePlayer } = ctx;
       if (!trap.hasFiredBurst) {
@@ -679,6 +667,66 @@ function emitSewerMidpointBurst(
   }
 }
 
+const DYNAMIC_TRAP_RELOCATE_MAX_ATTEMPTS = 16;
+
+function pickRandomWalkableTrapPosition(
+  trap: ActiveTrapEntity,
+  traps: readonly ActiveTrapEntity[],
+  layout: SceneLayout,
+  rng: () => number,
+): { readonly x: number; readonly y: number } {
+  const pad = trap.radius + 16;
+  const minX = (layout.walkableMinX ?? layout.wallThickness) + pad;
+  const maxX = Math.max(
+    minX + 1,
+    (layout.walkableMaxX ?? layout.width - layout.wallThickness) - pad,
+  );
+  const minY = (layout.walkableMinY ?? layout.wallThickness) + pad;
+  const maxY = Math.max(
+    minY + 1,
+    (layout.walkableMaxY ?? layout.height - layout.wallThickness) - pad,
+  );
+  const roomExits = layout.roomExits ?? [];
+  const solidObstacles = (layout.obstacles ?? []).filter((obs) => obs.solid);
+
+  let fallbackX = minX;
+  let fallbackY = minY;
+  let clearAreaFallbackX: number | null = null;
+  let clearAreaFallbackY: number | null = null;
+
+  for (let attempt = 0; attempt < DYNAMIC_TRAP_RELOCATE_MAX_ATTEMPTS; attempt += 1) {
+    const candX = minX + rng() * (maxX - minX);
+    const candY = minY + rng() * (maxY - minY);
+    if (attempt === 0) {
+      fallbackX = candX;
+      fallbackY = candY;
+    }
+    const clearOfDoors = roomExits.every(
+      (door) => distancePointToRect(candX, candY, door) >= trap.radius + 48,
+    );
+    const clearOfObstacles = solidObstacles.every(
+      (obs) => distancePointToRect(candX, candY, obs) >= trap.radius + 14,
+    );
+    if (clearOfDoors && clearOfObstacles && clearAreaFallbackX === null) {
+      clearAreaFallbackX = candX;
+      clearAreaFallbackY = candY;
+    }
+    const clearOfOtherTraps = traps.every(
+      (other) =>
+        other === trap ||
+        Math.hypot(candX - other.x, candY - other.y) >= trap.radius + other.radius + 20,
+    );
+    if (clearOfDoors && clearOfObstacles && clearOfOtherTraps) {
+      return { x: candX, y: candY };
+    }
+  }
+
+  return {
+    x: clearAreaFallbackX ?? fallbackX,
+    y: clearAreaFallbackY ?? fallbackY,
+  };
+}
+
 /**
  * Steps all active dungeon environmental traps via the exhaustive TRAP_MECHANIC_HANDLERS registry.
  */
@@ -687,7 +735,7 @@ export function updateActiveTraps(
   ctx: TrapStepContext,
 ): boolean {
   let defeated = false;
-  const { dtSec, layout, player, rng, difficultyConfig } = ctx;
+  const { dtSec, layout, rng, difficultyConfig } = ctx;
   const cooldownMult = difficultyConfig?.trapCooldownMult ?? 1;
   const cooldownMinSec = difficultyConfig?.trapCooldownMinSec ?? 0.5;
   const spawnedInStep = { count: 0 };
@@ -714,54 +762,9 @@ export function updateActiveTraps(
       trap.hasFiredBurst = false;
 
       if (handler.relocatesOnTelegraph) {
-        const pad = trap.radius + 16;
-        const minX = (layout.walkableMinX ?? layout.wallThickness) + pad;
-        const maxX = Math.max(
-          minX + 1,
-          (layout.walkableMaxX ?? layout.width - layout.wallThickness) - pad,
-        );
-        const minY = (layout.walkableMinY ?? layout.wallThickness) + pad;
-        const maxY = Math.max(
-          minY + 1,
-          (layout.walkableMaxY ?? layout.height - layout.wallThickness) - pad,
-        );
-        const distMin = handler.telegraphDistMin ?? 70;
-        const distRange = handler.telegraphDistRange ?? 210;
-        let chosenX: number | null = null;
-        let chosenY: number | null = null;
-        let fallbackX = trap.x;
-        let fallbackY = trap.y;
-        for (let attempt = 0; attempt < 8; attempt += 1) {
-          const offsetAngle = rng() * Math.PI * 2;
-          const offsetDist = distMin + rng() * distRange;
-          const candX = Math.max(
-            minX,
-            Math.min(maxX, player.x + Math.cos(offsetAngle) * offsetDist),
-          );
-          const candY = Math.max(
-            minY,
-            Math.min(maxY, player.y + Math.sin(offsetAngle) * offsetDist),
-          );
-          if (attempt === 0) {
-            fallbackX = candX;
-            fallbackY = candY;
-          }
-          const clearOfDoors = (layout.roomExits ?? []).every(
-            (door) => distancePointToRect(candX, candY, door) >= trap.radius + 48,
-          );
-          const clearOfOtherTraps = traps.every(
-            (other) =>
-              other === trap ||
-              Math.hypot(candX - other.x, candY - other.y) >= trap.radius + other.radius + 20,
-          );
-          if (clearOfDoors && clearOfOtherTraps) {
-            chosenX = candX;
-            chosenY = candY;
-            break;
-          }
-        }
-        trap.x = chosenX ?? fallbackX;
-        trap.y = chosenY ?? fallbackY;
+        const nextPos = pickRandomWalkableTrapPosition(trap, traps, layout, rng);
+        trap.x = nextPos.x;
+        trap.y = nextPos.y;
       }
 
       if (trap.mechanic === 'sewer_stream') {

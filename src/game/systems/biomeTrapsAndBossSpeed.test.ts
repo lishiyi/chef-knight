@@ -12,12 +12,14 @@ import { SpatialHash } from '@/game/core/SpatialHash';
 import { stepBossAI } from '@/game/systems/BossPatternSystem';
 import type { CombatSystem } from '@/game/systems/CombatSystem';
 import { updateEnemiesAI } from '@/game/systems/EnemyAISystem';
+import { distancePointToRect } from '@/game/systems/MovementSystem';
 import { SpawnSystem } from '@/game/systems/SpawnSystem';
 import {
   applyDifficultyToTraps,
   getSewerWaveSegment,
   scaleTrapForDifficulty,
   TRAP_ENTRY_SAFE_BUFFER_SEC,
+  TRAP_MECHANIC_HANDLERS,
   updateActiveTraps,
 } from '@/game/systems/TrapSystem';
 import { createNoopCombatCallbacks } from '@/test/testHelpers';
@@ -544,5 +546,144 @@ describe('B2 Rolling Wave, B3 Venom Bulb, Hub Trap Density/Stagger & Boss Speed'
 
     expect(spicyP1Speed / relaxedP1Speed).toBeCloseTo(spicy.bossPhase1ProjectileSpeedMult, 5);
     expect(spicyP2Speed / relaxedP1Speed).toBeCloseTo(spicy.bossPhase2ProjectileSpeedMult, 5);
+  });
+
+  it('relocates dynamic B4–B8 traps uniformly across walkable bounds without tracking the player, avoiding doors, solid obstacles, and trap overlap', () => {
+    const dynamicMechanics = [
+      'falling_rock',
+      'lava_geyser',
+      'ice_spike_zone',
+      'boiling_wax_drop',
+      'starfall_beam',
+    ] as const;
+    for (const mechanic of dynamicMechanics) {
+      expect(TRAP_MECHANIC_HANDLERS[mechanic].relocatesOnTelegraph).toBe(true);
+    }
+    expect(TRAP_MECHANIC_HANDLERS.sewer_stream.relocatesOnTelegraph).toBe(false);
+    expect(TRAP_MECHANIC_HANDLERS.venom_bulb.relocatesOnTelegraph).toBe(false);
+
+    const baseLayout = getDungeonRoomLayout({
+      biomeId: BIOMES[3]!.id,
+      layerIndex: 3,
+      roomKind: 'hub',
+      exitSpecs: [
+        { direction: 'north', targetRoomId: 'n', targetKind: 'treasure' },
+        { direction: 'east', targetRoomId: 'e', targetKind: 'curio' },
+      ],
+    });
+    const layout = {
+      ...baseLayout,
+      obstacles: [
+        ...baseLayout.obstacles,
+        {
+          id: 'test_solid_pillar',
+          x: 520,
+          y: 360,
+          width: 72,
+          height: 72,
+          fillColor: '#444',
+          strokeColor: '#222',
+          solid: true,
+        },
+      ],
+    };
+    const solidObstacles = layout.obstacles.filter((obs) => obs.solid);
+    const roomExits = layout.roomExits ?? [];
+    expect(solidObstacles.length).toBeGreaterThan(0);
+    expect(roomExits.length).toBeGreaterThan(0);
+
+    const trapRadius = 36;
+    const pad = trapRadius + 16;
+    const minX = (layout.walkableMinX ?? layout.wallThickness) + pad;
+    const maxX = Math.max(
+      minX + 1,
+      (layout.walkableMaxX ?? layout.width - layout.wallThickness) - pad,
+    );
+    const minY = (layout.walkableMinY ?? layout.wallThickness) + pad;
+    const maxY = Math.max(
+      minY + 1,
+      (layout.walkableMaxY ?? layout.height - layout.wallThickness) - pad,
+    );
+
+    // Pin player to top-left corner so any player-tracking ring (70–305px) would fail distance spread check.
+    const cornerPlayer = createSamplePlayer({ x: minX + 20, y: minY + 20 });
+    const callbacks = createNoopCombatCallbacks();
+    let seed = 0x51a7c3;
+    const deterministicRng = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 0x100000000;
+    };
+
+    for (const mechanic of dynamicMechanics) {
+      const trapA = createSampleTrap({
+        id: `${mechanic}_a`,
+        mechanic,
+        radius: trapRadius,
+        phase: 'cooldown',
+        phaseTimerSec: 0.05,
+        x: minX,
+        y: minY,
+      });
+      const trapB = createSampleTrap({
+        id: `${mechanic}_b`,
+        mechanic,
+        radius: trapRadius,
+        phase: 'cooldown',
+        phaseTimerSec: 0.05,
+        x: maxX,
+        y: maxY,
+      });
+
+      let maxDistFromPlayer = 0;
+      for (let cycle = 0; cycle < 32; cycle += 1) {
+        trapA.phase = 'cooldown';
+        trapA.phaseTimerSec = 0.05;
+        trapB.phase = 'cooldown';
+        trapB.phaseTimerSec = 0.05;
+
+        updateActiveTraps([trapA, trapB], {
+          dtSec: 0.1,
+          layout,
+          player: cornerPlayer,
+          godMode: false,
+          callbacks,
+          rng: deterministicRng,
+          damagePlayer: () => false,
+          applyPlayerTrapSlow: () => {},
+        });
+
+        expect(trapA.phase).toBe('telegraph');
+        expect(trapB.phase).toBe('telegraph');
+
+        for (const trap of [trapA, trapB]) {
+          expect(trap.x).toBeGreaterThanOrEqual(minX);
+          expect(trap.x).toBeLessThanOrEqual(maxX);
+          expect(trap.y).toBeGreaterThanOrEqual(minY);
+          expect(trap.y).toBeLessThanOrEqual(maxY);
+
+          for (const door of roomExits) {
+            expect(distancePointToRect(trap.x, trap.y, door)).toBeGreaterThanOrEqual(
+              trap.radius + 48 - 1e-6,
+            );
+          }
+          for (const obs of solidObstacles) {
+            expect(distancePointToRect(trap.x, trap.y, obs)).toBeGreaterThanOrEqual(
+              trap.radius + 14 - 1e-6,
+            );
+          }
+
+          const distFromPlayer = Math.hypot(trap.x - cornerPlayer.x, trap.y - cornerPlayer.y);
+          if (distFromPlayer > maxDistFromPlayer) {
+            maxDistFromPlayer = distFromPlayer;
+          }
+        }
+
+        const trapSeparation = Math.hypot(trapA.x - trapB.x, trapA.y - trapB.y);
+        expect(trapSeparation).toBeGreaterThanOrEqual(trapA.radius + trapB.radius + 20 - 1e-6);
+      }
+
+      // Arena-wide uniform sampling reaches far side of the room well beyond the legacy 70–305px player ring.
+      expect(maxDistFromPlayer).toBeGreaterThan(350);
+    }
   });
 });
