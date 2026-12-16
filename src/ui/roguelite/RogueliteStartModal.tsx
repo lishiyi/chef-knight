@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_WEAPON_ID, pickLocaleText, t } from '@/data';
 import {
   getRogueliteAutoModuleDef,
@@ -11,6 +11,7 @@ import {
   ROGUELITE_RANGED_DAMAGE_MULT,
   ROGUELITE_RANGED_WEAPONS,
   ROGUELITE_TOTAL_WAVES,
+  ROGUELITE_WEAPONS,
   type RogueliteMetaState,
   type RogueliteRunHistoryEntry,
   type RogueliteWeaponDef,
@@ -47,6 +48,7 @@ export interface RogueliteStartModalProps {
 }
 
 type StartModalTab = 'weapons' | 'history';
+type WeaponStyleFilter = 'all' | 'melee' | 'ranged';
 
 /**
  * Hearth Trial (Roguelite) launch & match history modal.
@@ -63,16 +65,40 @@ export function RogueliteStartModal({
   onClose,
 }: RogueliteStartModalProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const weaponsScrollRef = useRef<HTMLDivElement>(null);
   const [selectedWeaponId, setSelectedWeaponId] = useState<RogueliteWeaponId>(DEFAULT_WEAPON_ID);
   const [activeTab, setActiveTab] = useState<StartModalTab>('weapons');
+  const [weaponFilter, setWeaponFilter] = useState<WeaponStyleFilter>('all');
+  const [showWeaponsScrollFade, setShowWeaponsScrollFade] = useState(false);
   const [selectedHistoryRunId, setSelectedHistoryRunId] = useState<string | null>(null);
+
+  const updateWeaponsScrollFade = useCallback(() => {
+    const el = weaponsScrollRef.current;
+    if (!el) {
+      setShowWeaponsScrollFade(false);
+      return;
+    }
+    const remaining = el.scrollHeight - el.clientHeight - el.scrollTop;
+    setShowWeaponsScrollFade(remaining > 8);
+  }, []);
 
   useEffect(() => {
     if (open) {
       setActiveTab('weapons');
+      setWeaponFilter('all');
       setSelectedHistoryRunId(null);
     }
   }, [open]);
+
+  useEffect(() => {
+    if (!open || activeTab !== 'weapons') return;
+    const rafId = window.requestAnimationFrame(updateWeaponsScrollFade);
+    window.addEventListener('resize', updateWeaponsScrollFade);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', updateWeaponsScrollFade);
+    };
+  }, [open, activeTab, weaponFilter, updateWeaponsScrollFade]);
 
   const history = snapshot.rogueliteCold.history;
   const selectedHistoryEntry = useMemo<RogueliteRunHistoryEntry | null>(() => {
@@ -155,7 +181,9 @@ export function RogueliteStartModal({
     const tagline = w.taglineKey
       ? t(locale, w.taglineKey)
       : pickLocaleText(locale, w.taglineZh, w.tagline);
-    const desc = w.descKey ? t(locale, w.descKey) : (w.passiveDescZh ?? '');
+    const desc = w.descKey
+      ? t(locale, w.descKey)
+      : pickLocaleText(locale, w.passiveDescZh ?? '', '');
     const perShotDamage = rangedProfile
       ? w.damageMult * rangedProfile.damageMult * ROGUELITE_RANGED_DAMAGE_MULT
       : w.damageMult;
@@ -397,49 +425,138 @@ export function RogueliteStartModal({
 
         {/* Main Content Area */}
         {activeTab === 'weapons' ? (
-          <div
-            data-gp-scroll="true"
-            className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-2.5 sm:space-y-4 sm:p-4 [@media(max-height:480px)]:space-y-2 [@media(max-height:480px)]:p-2"
-          >
-            {/* Group 1: 5 Melee Weapons */}
-            <section
-              data-testid="roguelite-weapon-group-melee"
-              className="space-y-1.5 sm:space-y-2"
+          <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+            <div
+              ref={weaponsScrollRef}
+              onScroll={updateWeaponsScrollFade}
+              data-gp-scroll="true"
+              className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-2.5 sm:space-y-4 sm:p-4 [@media(max-height:480px)]:space-y-2 [@media(max-height:480px)]:p-2"
             >
-              <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-amber-500/50 bg-gradient-to-r from-[#fef3c7]/90 to-[#fff9ec]/80 px-2.5 py-1">
-                <span className="text-xs font-black text-[#451a03] sm:text-sm">
-                  {t(locale, 'rl_start_group_melee_title', {
-                    count: ROGUELITE_MELEE_WEAPONS.length,
-                  })}
+              {/* Narrow Viewport Compact Records Strip (visible < sm where header records hide) */}
+              <div
+                data-testid="roguelite-start-records-compact"
+                className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-xl border border-[#c5a47e] bg-[#f7ebd1] px-2.5 py-1 font-mono text-[10.5px] font-black text-[#4a2b13] sm:hidden"
+              >
+                <span className="inline-flex items-center gap-1">
+                  <TrophyCupIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {t(locale, 'rl_start_best_wave')}: {meta.highestWave}/24
+                  </span>
                 </span>
-                <span className="text-[10.5px] font-bold text-[#92400e]">
-                  {t(locale, 'rl_start_group_melee_hint')}
+                <span className="opacity-45">|</span>
+                <span>
+                  {t(locale, 'rl_start_best_score')}: {meta.bestScore}
                 </span>
+                {meta.totalClears > 0 && (
+                  <>
+                    <span className="opacity-45">|</span>
+                    <span>
+                      {t(locale, 'rl_start_total_clears')}: {meta.totalClears}
+                    </span>
+                  </>
+                )}
               </div>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-2.5 lg:grid-cols-3 [@media(max-height:480px)]:grid-cols-3 [@media(max-height:480px)]:gap-1.5">
-                {ROGUELITE_MELEE_WEAPONS.map(renderWeaponCard)}
-              </div>
-            </section>
 
-            {/* Group 2: 3 Ranged Weapons */}
-            <section
-              data-testid="roguelite-weapon-group-ranged"
-              className="space-y-1.5 sm:space-y-2"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-sky-500/55 bg-gradient-to-r from-[#e0f2fe]/95 to-[#f0f9ff]/85 px-2.5 py-1">
-                <span className="text-xs font-black text-[#0c4a6e] sm:text-sm">
-                  {t(locale, 'rl_start_group_ranged_title', {
-                    count: ROGUELITE_RANGED_WEAPONS.length,
-                  })}
-                </span>
-                <span className="text-[10.5px] font-bold text-sky-900/85">
-                  {t(locale, 'rl_start_group_ranged_hint')}
-                </span>
-              </div>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-2.5 lg:grid-cols-3 [@media(max-height:480px)]:grid-cols-3 [@media(max-height:480px)]:gap-1.5">
-                {ROGUELITE_RANGED_WEAPONS.map(renderWeaponCard)}
-              </div>
-            </section>
+              {/* Quick Weapon Style Filter Pills (defaults to All so all 8 weapon cards stay mounted) */}
+              <fieldset
+                aria-label={t(locale, 'rl_start_tab_weapons')}
+                className="m-0 flex flex-wrap items-center gap-1.5 border-0 p-0"
+              >
+                {(
+                  [
+                    {
+                      id: 'all' as const,
+                      label: t(locale, 'rl_start_filter_all', {
+                        count: ROGUELITE_WEAPONS.length,
+                      }),
+                      activeClass: 'border-[#b45309] bg-[#3b200c] text-amber-100 shadow-xs',
+                    },
+                    {
+                      id: 'melee' as const,
+                      label: t(locale, 'rl_start_filter_melee', {
+                        count: ROGUELITE_MELEE_WEAPONS.length,
+                      }),
+                      activeClass: 'border-amber-600 bg-amber-500 text-[#2b1507] shadow-xs',
+                    },
+                    {
+                      id: 'ranged' as const,
+                      label: t(locale, 'rl_start_filter_ranged', {
+                        count: ROGUELITE_RANGED_WEAPONS.length,
+                      }),
+                      activeClass: 'border-sky-600 bg-sky-600 text-sky-50 shadow-xs',
+                    },
+                  ] as const
+                ).map((pill) => {
+                  const isActive = weaponFilter === pill.id;
+                  return (
+                    <button
+                      key={pill.id}
+                      type="button"
+                      data-testid={`roguelite-weapon-filter-${pill.id}`}
+                      aria-pressed={isActive}
+                      onClick={() => setWeaponFilter(pill.id)}
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-black transition [@media(max-height:480px)]:px-2 [@media(max-height:480px)]:text-[10px] ${
+                        isActive
+                          ? pill.activeClass
+                          : 'border-[#c5a47e] bg-[#fff9ec] text-[#5c361a] hover:border-[#b45309]/70 hover:bg-[#fef3c7]'
+                      }`}
+                    >
+                      {pill.label}
+                    </button>
+                  );
+                })}
+              </fieldset>
+
+              {/* Group 1: 5 Melee Weapons */}
+              {weaponFilter !== 'ranged' && (
+                <section
+                  data-testid="roguelite-weapon-group-melee"
+                  className="space-y-1.5 sm:space-y-2"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-amber-500/50 bg-gradient-to-r from-[#fef3c7]/90 to-[#fff9ec]/80 px-2.5 py-1">
+                    <span className="text-xs font-black text-[#451a03] sm:text-sm">
+                      {t(locale, 'rl_start_group_melee_title', {
+                        count: ROGUELITE_MELEE_WEAPONS.length,
+                      })}
+                    </span>
+                    <span className="text-[10.5px] font-bold text-[#92400e]">
+                      {t(locale, 'rl_start_group_melee_hint')}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-2.5 lg:grid-cols-3 [@media(max-height:480px)]:grid-cols-3 [@media(max-height:480px)]:gap-1.5">
+                    {ROGUELITE_MELEE_WEAPONS.map(renderWeaponCard)}
+                  </div>
+                </section>
+              )}
+
+              {/* Group 2: 3 Ranged Weapons */}
+              {weaponFilter !== 'melee' && (
+                <section
+                  data-testid="roguelite-weapon-group-ranged"
+                  className="space-y-1.5 sm:space-y-2"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-sky-500/55 bg-gradient-to-r from-[#e0f2fe]/95 to-[#f0f9ff]/85 px-2.5 py-1">
+                    <span className="text-xs font-black text-[#0c4a6e] sm:text-sm">
+                      {t(locale, 'rl_start_group_ranged_title', {
+                        count: ROGUELITE_RANGED_WEAPONS.length,
+                      })}
+                    </span>
+                    <span className="text-[10.5px] font-bold text-sky-900/85">
+                      {t(locale, 'rl_start_group_ranged_hint')}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-2.5 lg:grid-cols-3 [@media(max-height:480px)]:grid-cols-3 [@media(max-height:480px)]:gap-1.5">
+                    {ROGUELITE_RANGED_WEAPONS.map(renderWeaponCard)}
+                  </div>
+                </section>
+              )}
+            </div>
+            {showWeaponsScrollFade && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-[#f3e4c3] via-[#f3e4c3]/75 to-transparent"
+              />
+            )}
           </div>
         ) : selectedHistoryEntry && selectedHistorySummary ? (
           /* Match History Detail View */

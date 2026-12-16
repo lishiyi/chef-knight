@@ -1,5 +1,9 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { SAVE_STORAGE_KEY } from '../src/config/constants';
+import {
+  ROGUELITE_SAVE_SCHEMA_VERSION,
+  ROGUELITE_STORAGE_KEY,
+} from '../src/game/roguelite/RogueliteSaveStore';
 import { DEBUG_URL } from './helpers';
 
 interface RectBox {
@@ -639,6 +643,49 @@ test.describe('Roguelite Mode ("Hearth Trial" / 灶火试炼) End-to-End Flow', 
     expect(boxesOverlap(vitalsBox, loadoutBox)).toBe(false);
     expect(boxesOverlap(waveBox, loadoutBox)).toBe(false);
 
+    // Verify main weapon slot and combat-style badge fit cleanly within both viewport and dark loadout bar
+    const loadoutBarBox = await page.getByTestId('roguelite-hud-loadout-bar').boundingBox();
+    const mainWeaponBox = await page.getByTestId('roguelite-hud-main-weapon').boundingBox();
+    const styleBadgeBox = await page.getByTestId('roguelite-hud-weapon-style-badge').boundingBox();
+    const firstModSlotBox = await page.getByTestId('roguelite-hud-module-0').boundingBox();
+    assertBoxWithinViewport(
+      loadoutBarBox,
+      viewportWidth,
+      viewportHeight,
+      'roguelite-hud-loadout-bar',
+    );
+    assertBoxWithinViewport(
+      mainWeaponBox,
+      viewportWidth,
+      viewportHeight,
+      'roguelite-hud-main-weapon',
+    );
+    assertBoxWithinViewport(
+      styleBadgeBox,
+      viewportWidth,
+      viewportHeight,
+      'roguelite-hud-weapon-style-badge',
+    );
+    assertBoxWithinViewport(
+      firstModSlotBox,
+      viewportWidth,
+      viewportHeight,
+      'roguelite-hud-module-0',
+    );
+    expect(
+      styleBadgeBox.y + styleBadgeBox.height,
+      'weapon style badge bottom must stay inside dark loadout bar',
+    ).toBeLessThanOrEqual(loadoutBarBox.y + loadoutBarBox.height + 1);
+    expect(
+      styleBadgeBox.x,
+      'weapon style badge left edge must stay inside dark loadout bar',
+    ).toBeGreaterThanOrEqual(loadoutBarBox.x - 1);
+    expect(
+      styleBadgeBox.x + styleBadgeBox.width,
+      'weapon style badge right edge must not encroach on adjacent module slot',
+    ).toBeLessThanOrEqual(firstModSlotBox.x + 1);
+    expect(boxesOverlap(styleBadgeBox, firstModSlotBox)).toBe(false);
+
     // Finish wave 1-1 via Debug (with extra gold + 1 level-up) -> verify 3-choice Level-Up tarot modal fits cleanly inside 844x390
     await openDebugPanel(page);
     await page.getByTestId('debug-rl-add-gold').click();
@@ -884,5 +931,279 @@ test.describe('Roguelite Mode ("Hearth Trial" / 灶火试炼) End-to-End Flow', 
 
     expect(pageErrors).toEqual([]);
     await context.close();
+  });
+
+  test('v1.6-B UI polish: maxed shop item button, single-layer desktop shop scroll, and desktop/touch summary inspector for items, weapon mods, and modules', async ({
+    browser,
+    baseURL,
+  }) => {
+    test.setTimeout(90_000);
+    const nowIso = '2026-12-15T12:00:00.000Z';
+    const seededSave = {
+      version: ROGUELITE_SAVE_SCHEMA_VERSION,
+      meta: {
+        version: ROGUELITE_SAVE_SCHEMA_VERSION,
+        updatedAtIso: nowIso,
+        bestScore: 18500,
+        highestWave: 12,
+        totalClears: 1,
+        totalRuns: 3,
+      },
+      activeRun: {
+        runId: 'e2e_v16b_shop_run',
+        version: ROGUELITE_SAVE_SCHEMA_VERSION,
+        startedAtIso: nowIso,
+        updatedAtIso: nowIso,
+        archetypeId: 'default_chef',
+        weaponId: 'iron_spatula',
+        combatStyle: 'melee',
+        currentWave: 3,
+        phase: 'shop',
+        level: 4,
+        xp: 10,
+        gold: 500,
+        leftoverBountyPool: 0,
+        currentHp: 120,
+        rerollCountThisShop: 0,
+        levelUpStatDeltas: [],
+        ownedItems: {
+          rl_item_parry_wok_lid: 1,
+          rl_item_cast_iron_skillet: 2,
+        },
+        equippedModules: [
+          {
+            instanceId: 'mod_inst_1',
+            moduleId: 'mod_schnitzel_hammer',
+            tier: 1,
+            slotIndex: 0,
+          },
+          {
+            instanceId: 'mod_inst_2',
+            moduleId: 'mod_schnitzel_hammer',
+            tier: 1,
+            slotIndex: 1,
+          },
+        ],
+        weaponModIds: ['wmod_spatula_flame_stirfry'],
+        shopOffers: [
+          {
+            slotIndex: 0,
+            offerType: 'item',
+            refId: 'rl_item_parry_wok_lid',
+            rarity: 'rare',
+            price: 65,
+            locked: false,
+            purchased: false,
+          },
+          {
+            slotIndex: 1,
+            offerType: 'item',
+            refId: 'rl_item_cast_iron_skillet',
+            rarity: 'common',
+            price: 35,
+            locked: false,
+            purchased: false,
+          },
+          {
+            slotIndex: 2,
+            offerType: 'module',
+            refId: 'mod_chain_lightning_stove',
+            rarity: 'common',
+            tier: 1,
+            price: 45,
+            locked: false,
+            purchased: false,
+          },
+          {
+            slotIndex: 3,
+            offerType: 'item',
+            refId: 'rl_item_pepper_grinder',
+            rarity: 'common',
+            price: 35,
+            locked: false,
+            purchased: false,
+          },
+        ],
+        totalKills: 85,
+        bossesSlain: 1,
+        score: 4200,
+      },
+      history: [
+        {
+          runId: 'e2e_v16b_hist_1',
+          finishedAtIso: nowIso,
+          cleared: false,
+          reachedWave: 6,
+          stageIndex: 2,
+          floorIndex: 3,
+          biomeId: 'seafood_sewers',
+          weaponId: 'starlight_ladle',
+          combatStyle: 'ranged',
+          level: 8,
+          score: 9600,
+          totalKills: 210,
+          bossesSlain: 1,
+          equippedModules: [
+            {
+              instanceId: 'hist_mod_1',
+              moduleId: 'mod_schnitzel_hammer',
+              tier: 2,
+              slotIndex: 0,
+            },
+          ],
+          weaponModIds: ['wmod_ranged_multishot'],
+          ownedItems: {
+            rl_item_cast_iron_skillet: 2,
+            rl_item_parry_wok_lid: 1,
+          },
+          runStats: {
+            totalCombatSec: 265,
+            eliteKills: 7,
+            weaponDamage: 14200,
+            moduleDamage: 5800,
+            totalGoldEarned: 920,
+            totalGoldSpent: 810,
+            totalHitsTaken: 5,
+            totalDodges: 3,
+            totalHealing: 140,
+            fastestBossKillSec: 18.4,
+            bossSpeedBonusGold: 45,
+            defeatCause: 'boss',
+          },
+        },
+      ],
+    };
+
+    // --- Part A: Desktop (1280x720) ---
+    const desktopCtx = await browser.newContext({
+      baseURL,
+      viewport: { width: 1280, height: 720 },
+    });
+    const page = await desktopCtx.newPage();
+    const desktopErrors: string[] = [];
+    page.on('pageerror', (err) => desktopErrors.push(err.message));
+
+    await page.addInitScript(
+      ({ key, payload }) => {
+        window.localStorage.setItem(key, JSON.stringify(payload));
+      },
+      { key: ROGUELITE_STORAGE_KEY, payload: seededSave },
+    );
+
+    await page.goto(DEBUG_URL);
+    await page.getByTestId('title-roguelite-btn').click();
+    await expect(page.getByTestId('roguelite-start-modal')).toBeVisible();
+
+    // Quick style filter pills default to All (8 cards), filter Melee (5) & Ranged (3)
+    await expect(page.locator('[data-testid^="roguelite-weapon-card-"]')).toHaveCount(8);
+    await page.getByTestId('roguelite-weapon-filter-ranged').click();
+    await expect(page.locator('[data-testid^="roguelite-weapon-card-"]')).toHaveCount(3);
+    await page.getByTestId('roguelite-weapon-filter-melee').click();
+    await expect(page.locator('[data-testid^="roguelite-weapon-card-"]')).toHaveCount(5);
+    await page.getByTestId('roguelite-weapon-filter-all').click();
+    await expect(page.locator('[data-testid^="roguelite-weapon-card-"]')).toHaveCount(8);
+
+    // Inspect History Detail on desktop: 18 stats + click inspector for item, weapon mod, and module
+    await page.getByTestId('roguelite-start-tab-history').click();
+    await page.getByTestId('roguelite-history-entry-e2e_v16b_hist_1').click();
+    await expect(page.getByTestId('roguelite-history-detail-summary-body')).toBeVisible();
+    await expect(
+      page.getByTestId('roguelite-history-detail-stats-grid').locator('[data-stat-key]'),
+    ).toHaveCount(18);
+
+    const desktopInspector = page.getByTestId('roguelite-history-detail-item-inspector');
+    await page.getByTestId('roguelite-history-detail-item-rl_item_cast_iron_skillet').click();
+    await expect(desktopInspector).toBeVisible();
+    await expect(desktopInspector).toHaveAttribute('data-inspect-kind', 'item');
+
+    await page.getByTestId('roguelite-history-detail-wmod-wmod_ranged_multishot').click();
+    await expect(desktopInspector).toBeVisible();
+    await expect(desktopInspector).toHaveAttribute('data-inspect-kind', 'weapon_mod');
+
+    await page.getByTestId('roguelite-history-detail-module-hist_mod_1').click();
+    await expect(desktopInspector).toBeVisible();
+    await expect(desktopInspector).toHaveAttribute('data-inspect-kind', 'module');
+
+    await page.getByTestId('roguelite-history-detail-inspector-close').click();
+    await expect(desktopInspector).toBeHidden();
+
+    // Resume seeded shop run -> verify maxed item button shows "已满层" disabled state & single-layer scroll
+    await page.getByTestId('roguelite-start-tab-weapons').click();
+    await page.getByTestId('roguelite-start-resume-btn').click();
+    await expect(page.getByTestId('roguelite-shop-modal')).toBeVisible();
+
+    const maxedBuyBtn = page.getByTestId('roguelite-shop-buy-0');
+    await expect(maxedBuyBtn).toBeDisabled();
+    await expect(maxedBuyBtn).toHaveAttribute('data-max-stacks', 'true');
+    await expect(maxedBuyBtn).toContainText('已满层');
+
+    const desktopScrollState = await page.getByTestId('roguelite-shop-main-pane').evaluate((el) => {
+      const style = window.getComputedStyle(el);
+      return {
+        overflowY: style.overflowY,
+        scrollHeight: el.scrollHeight,
+        clientHeight: el.clientHeight,
+      };
+    });
+    expect(desktopScrollState.overflowY).toBe('hidden');
+    expect(desktopScrollState.scrollHeight).toBeLessThanOrEqual(
+      desktopScrollState.clientHeight + 2,
+    );
+
+    expect(desktopErrors).toEqual([]);
+    await desktopCtx.close();
+
+    // --- Part B: Mobile Touch Landscape (844x390) ---
+    const mobileCtx = await browser.newContext({
+      baseURL,
+      viewport: { width: 844, height: 390 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const mPage = await mobileCtx.newPage();
+    const mobileErrors: string[] = [];
+    mPage.on('pageerror', (err) => mobileErrors.push(err.message));
+
+    await mPage.addInitScript(
+      ({ key, payload }) => {
+        window.localStorage.setItem(key, JSON.stringify(payload));
+      },
+      { key: ROGUELITE_STORAGE_KEY, payload: seededSave },
+    );
+
+    await mPage.goto(DEBUG_URL);
+    await mPage.getByTestId('title-roguelite-btn').click();
+    await expect(mPage.getByTestId('roguelite-start-modal')).toBeVisible();
+
+    // Open History Detail on touch viewport: verify compact 12 -> 18 stats toggle & touch tap inspector does NOT flash-close
+    await mPage.getByTestId('roguelite-start-tab-history').click();
+    await mPage.getByTestId('roguelite-history-entry-e2e_v16b_hist_1').tap();
+    await expect(mPage.getByTestId('roguelite-history-detail-summary-body')).toBeVisible();
+
+    const mStatsGrid = mPage.getByTestId('roguelite-history-detail-stats-grid');
+    await expect(mStatsGrid.locator('[data-stat-key]')).toHaveCount(12);
+    await mPage.getByTestId('roguelite-history-detail-stats-toggle').tap();
+    await expect(mStatsGrid.locator('[data-stat-key]')).toHaveCount(18);
+
+    const mInspector = mPage.getByTestId('roguelite-history-detail-item-inspector');
+    const mItemBtn = mPage.getByTestId('roguelite-history-detail-item-rl_item_cast_iron_skillet');
+    await mItemBtn.tap();
+    await expect(mInspector).toBeVisible();
+    await expect(mInspector).toHaveAttribute('data-inspect-kind', 'item');
+    // Second tap toggles inspector cleanly closed
+    await mItemBtn.tap();
+    await expect(mInspector).toBeHidden();
+
+    // Tap weapon mod and off-hand module on touch device
+    await mPage.getByTestId('roguelite-history-detail-wmod-wmod_ranged_multishot').tap();
+    await expect(mInspector).toBeVisible();
+    await expect(mInspector).toHaveAttribute('data-inspect-kind', 'weapon_mod');
+
+    await mPage.getByTestId('roguelite-history-detail-module-hist_mod_1').tap();
+    await expect(mInspector).toBeVisible();
+    await expect(mInspector).toHaveAttribute('data-inspect-kind', 'module');
+
+    expect(mobileErrors).toEqual([]);
+    await mobileCtx.close();
   });
 });

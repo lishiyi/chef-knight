@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SAVE_STORAGE_KEY } from '@/config/constants';
 import { ENEMIES_BY_ID } from '@/data';
-import { BIOME_BOSS_BY_BIOME } from '@/data/bosses';
-import { I18N_MESSAGES, t } from '@/data/i18n';
+import { BIOME_BOSS_BY_BIOME, BIOME_BOSSES } from '@/data/bosses';
+import { I18N_MESSAGES, pickLocaleText, type TranslationKey, t } from '@/data/i18n';
 import {
   CHEF_ARCHETYPES,
   DEFAULT_CHEF_ARCHETYPE_ID,
@@ -2048,6 +2048,111 @@ describe('Roguelite shop item efficiency, stack-trap & module tier curve regress
         480,
       );
       expect(mod.tiers[5].basePrice, `${mod.id} T5 price in [480, 580]`).toBeLessThanOrEqual(580);
+    }
+  });
+});
+
+describe('Roguelite v1.6-B Localization & Copy Integrity', () => {
+  const CJK_REGEX = /[\u4e00-\u9fff]/;
+
+  it('provides non-empty zh & en names, taglines, and descriptions for all 8 roguelite weapons with zero Chinese leaks in English', () => {
+    expect(ROGUELITE_WEAPONS).toHaveLength(8);
+    expect(ROGUELITE_MELEE_WEAPONS).toHaveLength(5);
+    expect(ROGUELITE_RANGED_WEAPONS).toHaveLength(3);
+
+    for (const weapon of ROGUELITE_WEAPONS) {
+      expect(weapon.taglineKey, `${weapon.id} must define taglineKey`).toBeTruthy();
+      expect(weapon.descKey, `${weapon.id} must define descKey`).toBeTruthy();
+
+      for (const locale of ['zh', 'en'] as const) {
+        const name = weapon.nameKey
+          ? t(locale, weapon.nameKey)
+          : pickLocaleText(locale, weapon.nameZh, weapon.name);
+        const tagline = weapon.taglineKey
+          ? t(locale, weapon.taglineKey)
+          : pickLocaleText(locale, weapon.taglineZh, weapon.tagline);
+        const desc = weapon.descKey ? t(locale, weapon.descKey) : '';
+
+        expect(name.trim().length, `${weapon.id} ${locale} name non-empty`).toBeGreaterThan(0);
+        expect(tagline.trim().length, `${weapon.id} ${locale} tagline non-empty`).toBeGreaterThan(
+          0,
+        );
+        expect(desc.trim().length, `${weapon.id} ${locale} desc non-empty`).toBeGreaterThan(0);
+
+        if (locale === 'en') {
+          expect(CJK_REGEX.test(name), `${weapon.id} en name must not contain CJK`).toBe(false);
+          expect(CJK_REGEX.test(tagline), `${weapon.id} en tagline must not contain CJK`).toBe(
+            false,
+          );
+          expect(CJK_REGEX.test(desc), `${weapon.id} en desc must not contain CJK`).toBe(false);
+          expect(
+            CJK_REGEX.test(weapon.tagline),
+            `${weapon.id} raw tagline field must not contain CJK`,
+          ).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('keeps all v1.6-B roguelite i18n keys symmetric across zh/en, free of CJK leaks in English, and free of outdated spatula-only copy', () => {
+    const newAndUpdatedKeys: readonly TranslationKey[] = [
+      'rl_shop_max_stacks',
+      'rl_start_spatula_mods_badge',
+      'rl_start_ranged_mods_badge',
+      'rl_wmod_subtitle',
+      'rl_wmod_subtitle_ranged',
+      'rl_start_filter_all',
+      'rl_start_filter_melee',
+      'rl_start_filter_ranged',
+      'rl_weapon_iron_spatula_tagline',
+      'rl_weapon_iron_spatula_desc',
+      'rl_weapon_butcher_cleaver_tagline',
+      'rl_weapon_butcher_cleaver_desc',
+      'rl_weapon_twin_whisks_tagline',
+      'rl_weapon_twin_whisks_desc',
+      'rl_weapon_skewer_lance_tagline',
+      'rl_weapon_skewer_lance_desc',
+      'rl_weapon_cast_iron_wok_tagline',
+      'rl_weapon_cast_iron_wok_desc',
+      'rl_phoenix_aegis_float',
+      'rl_parry_reflect_float',
+      'rl_bounty_float_tag',
+      'rl_banner_boss_slain_chest',
+      'rl_banner_wave_cleared',
+      'rl_banner_boss_wave_survived',
+      'rl_banner_boss_wave_start',
+      'rl_banner_wave_start',
+      'rl_save_write_failed_notice',
+      'rl_result_stats_expand',
+      'rl_result_stats_collapse',
+      'rl_result_build_inspect_hint',
+    ];
+
+    expect(Object.keys(I18N_MESSAGES.zh).sort()).toEqual(Object.keys(I18N_MESSAGES.en).sort());
+
+    for (const key of newAndUpdatedKeys) {
+      const zhText = I18N_MESSAGES.zh[key];
+      const enText = I18N_MESSAGES.en[key];
+      expect(typeof zhText === 'string' && zhText.trim().length > 0, `zh.${key} non-empty`).toBe(
+        true,
+      );
+      expect(typeof enText === 'string' && enText.trim().length > 0, `en.${key} non-empty`).toBe(
+        true,
+      );
+      expect(CJK_REGEX.test(enText), `en.${key} must not leak Chinese characters`).toBe(false);
+    }
+
+    // Ensure spatula-only wording is replaced with combat-style wording
+    expect(I18N_MESSAGES.zh.rl_wmod_subtitle).not.toContain('精铁大厨铲');
+    expect(I18N_MESSAGES.en.rl_wmod_subtitle).not.toContain('Forged Iron Spatula');
+    expect(I18N_MESSAGES.zh.rl_wmod_subtitle_ranged).not.toContain('精铁大厨铲');
+    expect(I18N_MESSAGES.en.rl_wmod_subtitle_ranged).not.toContain('Forged Iron Spatula');
+
+    // Every Biome Boss must expose a non-empty English display name with zero CJK characters
+    for (const boss of BIOME_BOSSES) {
+      expect(boss.nameZh.trim().length, `${boss.id} nameZh non-empty`).toBeGreaterThan(0);
+      expect(boss.name.trim().length, `${boss.id} English name non-empty`).toBeGreaterThan(0);
+      expect(CJK_REGEX.test(boss.name), `${boss.id} English name must not contain CJK`).toBe(false);
     }
   });
 });

@@ -98,6 +98,8 @@ export function RogueliteShopModal({
   const containerRef = useRef<HTMLDivElement>(null);
   const detailDialogRef = useRef<HTMLDivElement>(null);
   const lastInspectedTriggerRef = useRef<HTMLElement | null>(null);
+  const wasInspectingModuleRef = useRef(false);
+  const pendingMergeFocusRef = useRef(false);
   const [inspectedEntry, setInspectedEntry] = useState<InspectedEntry | null>(null);
 
   const closeInspectedDetail = useCallback(() => {
@@ -144,15 +146,23 @@ export function RogueliteShopModal({
     if (!open) {
       setInspectedEntry(null);
       lastInspectedTriggerRef.current = null;
+      wasInspectingModuleRef.current = false;
+      pendingMergeFocusRef.current = false;
       return;
     }
-    if (!inspectedEntry) return;
-    if (inspectedEntry.kind === 'module') {
+    if (!inspectedEntry) {
+      wasInspectingModuleRef.current = false;
+      pendingMergeFocusRef.current = false;
+      return;
+    }
+    const isNowModule = inspectedEntry.kind === 'module';
+    if (isNowModule && !wasInspectingModuleRef.current) {
       const closeBtn = detailDialogRef.current?.querySelector<HTMLElement>(
         '[data-testid="roguelite-owned-item-detail-close"]',
       );
       closeBtn?.focus({ preventScroll: true });
     }
+    wasInspectingModuleRef.current = isNowModule;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.stopPropagation();
@@ -162,6 +172,20 @@ export function RogueliteShopModal({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, inspectedEntry, closeInspectedDetail]);
+
+  const equippedModulesRef = snapshot.rogueliteCold.equippedModules;
+
+  useEffect(() => {
+    if (!open || !pendingMergeFocusRef.current || inspectedEntry?.kind !== 'module') return;
+    pendingMergeFocusRef.current = false;
+    const dialog = detailDialogRef.current;
+    if (!dialog) return;
+    const nextFocusTarget =
+      dialog.querySelector<HTMLElement>('[data-testid="roguelite-module-detail-merge"]') ??
+      dialog.querySelector<HTMLElement>('[data-testid^="roguelite-module-sell-"]') ??
+      dialog.querySelector<HTMLElement>('[data-testid="roguelite-owned-item-detail-close"]');
+    nextFocusTarget?.focus({ preventScroll: true });
+  }, [open, inspectedEntry, equippedModulesRef]);
 
   const ownedItemsRecord = snapshot.rogueliteCold.ownedItems;
   const ownedWeaponModIds = snapshot.rogueliteCold.weaponModIds;
@@ -470,18 +494,18 @@ export function RogueliteShopModal({
             compact ? 'flex-row' : 'flex-col sm:flex-row'
           }`}
         >
-          {/* Left Primary Area (Fixed on compact >=800px; desktop stacks shelf + modules + scrollable owned tray) */}
+          {/* Left Primary Area (Fixed >=800px so only Owned Items scrolls; single-layer scroll) */}
           <div
             data-testid="roguelite-shop-main-pane"
-            className={`flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain ${
-              compact ? 'gap-1.5 p-1.5 min-[800px]:overflow-hidden' : 'gap-2.5 p-2.5 sm:p-3'
+            className={`flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain min-[800px]:overflow-hidden ${
+              compact ? 'gap-1.5 p-1.5' : 'gap-2 p-2.5 sm:p-2.5'
             }`}
           >
             {/* 4-Slot Shop Shelf */}
             <div
               data-testid="roguelite-shop-shelf"
               className={`grid shrink-0 grid-cols-2 min-[800px]:grid-cols-4 ${
-                compact ? 'gap-1.5' : 'gap-2 sm:gap-2.5'
+                compact ? 'gap-1.5' : 'gap-2'
               }`}
             >
               {rl.shopOffers.map((offer) => {
@@ -533,7 +557,7 @@ export function RogueliteShopModal({
                     data-locked={offer.locked ? 'true' : 'false'}
                     data-purchased={offer.purchased ? 'true' : 'false'}
                     className={`flex flex-col justify-between border-2 transition ${
-                      compact ? 'rounded-xl p-1.5' : 'rounded-2xl p-2.5 sm:p-3'
+                      compact ? 'rounded-xl p-1.5' : 'rounded-2xl p-2 sm:p-2.5'
                     } ${
                       offer.purchased
                         ? 'border-[#b0895c]/50 bg-[#e9d9b8]/65 opacity-60'
@@ -600,8 +624,13 @@ export function RogueliteShopModal({
                           </div>
                           {itemDef && (
                             <div
-                              className={`mt-0.5 truncate font-mono font-bold text-[#7c5130] ${
+                              data-max-stacks={maxStacksBlocked ? 'true' : 'false'}
+                              className={`mt-0.5 truncate font-mono ${
                                 compact ? 'text-[8.5px]' : 'text-[9.5px]'
+                              } ${
+                                maxStacksBlocked
+                                  ? 'inline-flex items-center rounded border border-amber-500/70 bg-amber-200/85 px-1 font-black text-[#9a3412]'
+                                  : 'font-bold text-[#7c5130]'
                               }`}
                             >
                               {t(locale, 'rl_shop_stacks', {
@@ -681,6 +710,7 @@ export function RogueliteShopModal({
                         data-testid={`roguelite-shop-buy-${offer.slotIndex}`}
                         data-offer-price={offer.price}
                         data-slots-full={slotsFullBlocked ? 'true' : 'false'}
+                        data-max-stacks={maxStacksBlocked ? 'true' : 'false'}
                         disabled={!canBuy}
                         onClick={() => onBuyOffer(offer.slotIndex)}
                         className={`flex flex-1 items-center justify-center gap-1 whitespace-nowrap font-black transition ${
@@ -697,6 +727,22 @@ export function RogueliteShopModal({
                       >
                         {offer.purchased ? (
                           <span>{t(locale, 'rl_shop_sold_badge')}</span>
+                        ) : maxStacksBlocked ? (
+                          <>
+                            <span>{t(locale, 'rl_shop_max_stacks')}</span>
+                            <span aria-hidden="true" className="opacity-65">
+                              ·
+                            </span>
+                            <span
+                              data-testid={`roguelite-shop-price-${offer.slotIndex}`}
+                              className="inline-flex items-center gap-0.5 font-mono tabular-nums"
+                            >
+                              <UmamiCoinIcon
+                                className={compact ? 'h-3 w-3 shrink-0' : 'h-3.5 w-3.5 shrink-0'}
+                              />
+                              <span>{offer.price}</span>
+                            </span>
+                          </>
                         ) : slotsFullBlocked ? (
                           <>
                             <span>{t(locale, 'rl_shop_slots_full')}</span>
@@ -765,7 +811,7 @@ export function RogueliteShopModal({
               className={
                 compact
                   ? 'grid min-h-0 grid-cols-[minmax(0,1.62fr)_minmax(0,1fr)] items-stretch gap-1.5 min-[800px]:flex-1 min-[800px]:overflow-hidden'
-                  : 'flex min-h-0 flex-1 flex-col gap-2.5'
+                  : 'flex min-h-0 flex-1 flex-col gap-2 min-[800px]:overflow-hidden'
               }
             >
               {/* Off-hand Module Management Bar */}
@@ -774,7 +820,7 @@ export function RogueliteShopModal({
                 className={`flex min-h-0 flex-col overflow-hidden border-2 border-[#b0895c] bg-[#f3e4c3]/85 ${
                   compact
                     ? 'rounded-xl p-1.5'
-                    : 'shrink-0 rounded-2xl px-2.5 py-2 sm:px-3 sm:py-2.5'
+                    : 'shrink-0 rounded-2xl px-2.5 py-1.5 sm:px-3 sm:py-2'
                 }`}
               >
                 <div
@@ -799,7 +845,7 @@ export function RogueliteShopModal({
                   className={`grid min-h-0 ${
                     compact
                       ? 'flex-1 grid-cols-2 gap-1 min-[740px]:grid-cols-3 min-[800px]:grid-rows-2'
-                      : 'auto-rows-fr grid-cols-2 gap-2 sm:grid-cols-3'
+                      : 'auto-rows-fr grid-cols-2 gap-1.5 sm:grid-cols-3'
                   }`}
                 >
                   {moduleSlots.map((mod, slotIdx) => {
@@ -812,7 +858,7 @@ export function RogueliteShopModal({
                           className={`flex h-full items-center justify-center border-2 border-dashed border-[#b0895c]/60 bg-[#fff9ec]/45 font-bold text-[#8c6b4a] ${
                             compact
                               ? 'min-h-[46px] rounded-lg text-[10px] min-[800px]:min-h-0'
-                              : 'min-h-[76px] rounded-xl text-xs'
+                              : 'min-h-[60px] rounded-xl text-xs'
                           }`}
                         >
                           {t(locale, 'rl_shop_module_empty')}
@@ -848,7 +894,7 @@ export function RogueliteShopModal({
                         data-module-id={mod.moduleId}
                         data-tier={mod.tier}
                         className={`flex h-full min-h-0 items-center border-2 transition hover:brightness-[0.98] hover:shadow-sm ${
-                          compact ? 'rounded-lg' : 'min-h-[76px] rounded-xl'
+                          compact ? 'rounded-lg' : 'min-h-[60px] rounded-xl'
                         } ${style.cardBorder} ${style.cardBg} ${style.glowClass}`}
                       >
                         <button
@@ -859,15 +905,15 @@ export function RogueliteShopModal({
                           className={`flex h-full min-w-0 flex-1 cursor-pointer items-center text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/80 active:scale-[0.99] ${
                             compact
                               ? 'gap-1.5 rounded-lg px-1.5 py-1'
-                              : 'gap-2 rounded-xl px-2.5 py-2'
+                              : 'gap-2 rounded-xl px-2.5 py-1.5'
                           }`}
                         >
                           <div
-                            className={`flex shrink-0 items-center justify-center border ${
+                            className={`relative flex shrink-0 items-center justify-center border ${
                               rarity === 'mythic'
-                                ? 'border-fuchsia-400 bg-fuchsia-50/95 shadow-xs'
+                                ? 'border-fuchsia-400 bg-fuchsia-50/95 ring-1 ring-amber-300/80 shadow-xs'
                                 : rarity === 'epic'
-                                  ? 'border-amber-500/90 bg-amber-50/95 shadow-xs'
+                                  ? 'border-amber-500/90 bg-amber-50/95 ring-1 ring-amber-300/70 shadow-xs'
                                   : 'border-[#b0895c]/70 bg-white/85'
                             } ${compact ? 'h-6 w-6 rounded-md p-0.5' : 'h-9 w-9 rounded-lg p-1'}`}
                           >
@@ -875,6 +921,23 @@ export function RogueliteShopModal({
                               moduleId={mod.moduleId}
                               className={compact ? 'h-4.5 w-4.5' : 'h-6.5 w-6.5'}
                             />
+                            {(rarity === 'epic' || rarity === 'mythic') && (
+                              <span
+                                className={`pointer-events-none absolute -top-1 -right-1 flex items-center justify-center rounded-full border shadow-xs ${
+                                  compact ? 'h-3 w-3' : 'h-3.5 w-3.5'
+                                } ${
+                                  rarity === 'mythic'
+                                    ? 'border-fuchsia-800 bg-gradient-to-br from-fuchsia-400 via-rose-400 to-amber-300'
+                                    : 'border-amber-700 bg-gradient-to-br from-yellow-200 to-amber-400'
+                                }`}
+                              >
+                                <SynergyStarIcon
+                                  className={`${compact ? 'h-2 w-2' : 'h-2.5 w-2.5'} ${
+                                    rarity === 'mythic' ? 'text-white' : 'text-amber-950'
+                                  }`}
+                                />
+                              </span>
+                            )}
                           </div>
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1 leading-tight">
@@ -940,7 +1003,7 @@ export function RogueliteShopModal({
                 className={`flex min-h-0 flex-col overflow-hidden border-2 border-[#b0895c] bg-[#f3e4c3]/85 ${
                   compact
                     ? 'rounded-xl p-1.5'
-                    : 'min-h-[112px] flex-1 rounded-2xl px-2.5 py-2 sm:px-3 sm:py-2.5'
+                    : 'min-h-[92px] flex-1 rounded-2xl px-2.5 py-1.5 sm:px-3 sm:py-2'
                 }`}
               >
                 <div
@@ -1259,15 +1322,34 @@ export function RogueliteShopModal({
 
                   <div className="flex items-center gap-2.5">
                     <div
-                      className={`flex shrink-0 items-center justify-center border border-[#b0895c]/70 bg-white/90 ${
-                        compact ? 'h-10 w-10 rounded-xl p-1' : 'h-12 w-12 rounded-xl p-1.5'
-                      }`}
+                      className={`relative flex shrink-0 items-center justify-center border ${
+                        itemDef.rarity === 'mythic'
+                          ? 'border-fuchsia-400 bg-fuchsia-50/95 ring-1 ring-amber-300/80 shadow-xs'
+                          : itemDef.rarity === 'epic'
+                            ? 'border-amber-500/90 bg-amber-50/95 ring-1 ring-amber-300/70 shadow-xs'
+                            : 'border-[#b0895c]/70 bg-white/90'
+                      } ${compact ? 'h-10 w-10 rounded-xl p-1' : 'h-12 w-12 rounded-xl p-1.5'}`}
                     >
                       <RogueliteShopItemIcon
                         category={itemDef.category}
                         itemId={itemDef.id}
                         className={compact ? 'h-7 w-7' : 'h-8 w-8'}
                       />
+                      {(itemDef.rarity === 'epic' || itemDef.rarity === 'mythic') && (
+                        <span
+                          className={`pointer-events-none absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full border shadow-xs ${
+                            itemDef.rarity === 'mythic'
+                              ? 'border-fuchsia-800 bg-gradient-to-br from-fuchsia-400 via-rose-400 to-amber-300'
+                              : 'border-amber-700 bg-gradient-to-br from-yellow-200 to-amber-400'
+                          }`}
+                        >
+                          <SynergyStarIcon
+                            className={`h-2.5 w-2.5 ${
+                              itemDef.rarity === 'mythic' ? 'text-white' : 'text-amber-950'
+                            }`}
+                          />
+                        </span>
+                      )}
                     </div>
                     <div className="min-w-0 flex-1">
                       <h4
@@ -1434,14 +1516,33 @@ export function RogueliteShopModal({
 
                   <div className="flex items-center gap-2.5">
                     <div
-                      className={`flex shrink-0 items-center justify-center border border-[#b0895c]/70 bg-white/90 ${
-                        compact ? 'h-9 w-9 rounded-xl p-1' : 'h-12 w-12 rounded-xl p-1.5'
-                      }`}
+                      className={`relative flex shrink-0 items-center justify-center border ${
+                        rarity === 'mythic'
+                          ? 'border-fuchsia-400 bg-fuchsia-50/95 ring-1 ring-amber-300/80 shadow-xs'
+                          : rarity === 'epic'
+                            ? 'border-amber-500/90 bg-amber-50/95 ring-1 ring-amber-300/70 shadow-xs'
+                            : 'border-[#b0895c]/70 bg-white/90'
+                      } ${compact ? 'h-9 w-9 rounded-xl p-1' : 'h-12 w-12 rounded-xl p-1.5'}`}
                     >
                       <RogueliteModuleIcon
                         moduleId={inspectedMod.moduleId}
                         className={compact ? 'h-6.5 w-6.5' : 'h-8 w-8'}
                       />
+                      {(rarity === 'epic' || rarity === 'mythic') && (
+                        <span
+                          className={`pointer-events-none absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full border shadow-xs ${
+                            rarity === 'mythic'
+                              ? 'border-fuchsia-800 bg-gradient-to-br from-fuchsia-400 via-rose-400 to-amber-300'
+                              : 'border-amber-700 bg-gradient-to-br from-yellow-200 to-amber-400'
+                          }`}
+                        >
+                          <SynergyStarIcon
+                            className={`h-2.5 w-2.5 ${
+                              rarity === 'mythic' ? 'text-white' : 'text-amber-950'
+                            }`}
+                          />
+                        </span>
+                      )}
                     </div>
                     <div className="min-w-0 flex-1">
                       <h4
@@ -1531,6 +1632,7 @@ export function RogueliteShopModal({
                         type="button"
                         data-testid="roguelite-module-detail-merge"
                         onClick={() => {
+                          pendingMergeFocusRef.current = true;
                           const mergedTargetSlot = Math.min(slotIdx, mergePartnerIdx);
                           onMergeModules(slotIdx, mergePartnerIdx);
                           setInspectedEntry({ kind: 'module', slotIndex: mergedTargetSlot });

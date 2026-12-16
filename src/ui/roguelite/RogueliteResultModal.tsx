@@ -10,6 +10,7 @@ import { RogueliteRunSummaryBody, type RogueliteRunSummaryData } from './Rogueli
 export interface RogueliteResultModalProps {
   readonly open: boolean;
   readonly snapshot: ReadonlyGameSnapshot;
+  readonly compact?: boolean;
   readonly returnTarget: 'title' | 'kitchen';
   readonly onPlayAgain: () => void;
   readonly onExit: () => void;
@@ -23,6 +24,7 @@ export interface RogueliteResultModalProps {
 export function RogueliteResultModal({
   open,
   snapshot,
+  compact = false,
   returnTarget,
   onPlayAgain,
   onExit,
@@ -141,6 +143,7 @@ export function RogueliteResultModal({
           <RogueliteRunSummaryBody
             locale={locale}
             data={summaryData}
+            compact={compact}
             testIdPrefix="roguelite-result"
           />
         </div>

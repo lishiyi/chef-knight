@@ -40,6 +40,7 @@ export interface BiomeBossDef {
   readonly biomeId: BiomeId;
   /** Reference tier-3 (or iconic) enemy id for guaranteed high-value ingredient burst. */
   readonly lootEnemyId: string;
+  readonly name: string;
   readonly nameZh: string;
   readonly maxHp: number;
   readonly radius: number;
@@ -68,6 +69,7 @@ export const BIOME_BOSSES: readonly BiomeBossDef[] = [
     id: 'boss_mushroom_king',
     biomeId: 'fungal_foyer',
     lootEnemyId: 'spider_eggs',
+    name: 'Giant Cap Mushroom King',
     nameZh: '巨伞菌菇王',
     maxHp: 380,
     radius: 36,
@@ -88,6 +90,7 @@ export const BIOME_BOSSES: readonly BiomeBossDef[] = [
     id: 'boss_kraken_chef',
     biomeId: 'seafood_sewers',
     lootEnemyId: 'ink_squid',
+    name: 'Abyssal Ink Kraken King',
     nameZh: '深海墨影乌贼王',
     maxHp: 1350,
     radius: 38,
@@ -108,6 +111,7 @@ export const BIOME_BOSSES: readonly BiomeBossDef[] = [
     id: 'boss_pineapple_titan',
     biomeId: 'juicy_jungle',
     lootEnemyId: 'pineapple_golem',
+    name: 'Golden Pineapple Titan',
     nameZh: '黄金菠萝霸主',
     maxHp: 3400,
     radius: 40,
@@ -128,6 +132,7 @@ export const BIOME_BOSSES: readonly BiomeBossDef[] = [
     id: 'boss_pepperoni_duke',
     biomeId: 'candy_caverns',
     lootEnemyId: 'pepperoni_slime',
+    name: 'Sizzling Pepperoni Slime King',
     nameZh: '炙油香肠史莱姆王',
     maxHp: 7400,
     radius: 40,
@@ -148,6 +153,7 @@ export const BIOME_BOSSES: readonly BiomeBossDef[] = [
     id: 'boss_ember_wyrm',
     biomeId: 'sizzling_volcano',
     lootEnemyId: 'ember_dragonet',
+    name: 'Crimson Ember Wyrm',
     nameZh: '赤焰龙王',
     maxHp: 18800,
     radius: 42,
@@ -168,6 +174,7 @@ export const BIOME_BOSSES: readonly BiomeBossDef[] = [
     id: 'boss_frost_yeti_king',
     biomeId: 'frostbite_freezer',
     lootEnemyId: 'frost_salmon',
+    name: 'Frostbite Yeti King',
     nameZh: '极地雪怪之王',
     maxHp: 43000,
     radius: 42,
@@ -188,6 +195,7 @@ export const BIOME_BOSSES: readonly BiomeBossDef[] = [
     id: 'boss_honey_queen',
     biomeId: 'amber_honey_cellar',
     lootEnemyId: 'oak_barrel_mimic',
+    name: 'Amber Hive Queen',
     nameZh: '蜂巢女皇蜂',
     maxHp: 82000,
     radius: 44,
@@ -208,6 +216,7 @@ export const BIOME_BOSSES: readonly BiomeBossDef[] = [
     id: 'boss_starlight_maitre',
     biomeId: 'starlight_royal_kitchen',
     lootEnemyId: 'celestial_phoenix_chick',
+    name: 'Starlight Maitre Golem',
     nameZh: '星辉大厨魔像',
     maxHp: 140000,
     radius: 46,

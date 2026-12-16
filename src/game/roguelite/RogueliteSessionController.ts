@@ -22,6 +22,7 @@ import {
   type LayerDef,
   type LayerSpawnEntry,
   NEUTRAL_BLESSING_MODIFIERS,
+  pickLocaleText,
   t,
 } from '@/data';
 import {
@@ -1496,8 +1497,19 @@ export class RogueliteSessionController {
       });
       this.ctx.sound.setSceneMusic('dungeon', wave.biomeId);
       this.ctx.sound.setBossActive(Boolean(boss));
-      const bossName = boss?.bossNameZh ?? '生态头领';
-      this.ctx.showLayerBanner(`🔥 ${wave.stageIndex}-${wave.floorIndex} 限时斩杀 · ${bossName}`);
+      const locale = this.ctx.saveData.settings.locale;
+      const bossName = pickLocaleText(
+        locale,
+        boss?.bossNameZh ?? '生态头领',
+        boss?.bossName ?? boss?.bossNameZh ?? 'Stage Boss',
+      );
+      this.ctx.showLayerBanner(
+        t(locale, 'rl_banner_boss_wave_start', {
+          stage: wave.stageIndex,
+          floor: wave.floorIndex,
+          boss: bossName,
+        }),
+      );
     } else {
       this.spawnWaveBatch(
         wave,
@@ -1505,7 +1517,12 @@ export class RogueliteSessionController {
       );
       this.ctx.sound.setBossActive(false);
       this.ctx.sound.setSceneMusic('dungeon', wave.biomeId);
-      this.ctx.showLayerBanner(`🔥 第 ${wave.stageIndex}-${wave.floorIndex} 波 · 生存倒计时`);
+      this.ctx.showLayerBanner(
+        t(this.ctx.saveData.settings.locale, 'rl_banner_wave_start', {
+          stage: wave.stageIndex,
+          floor: wave.floorIndex,
+        }),
+      );
     }
 
     this.ctx.renderer.triggerIrisTransition(0.5, 0.5, 0.28);
@@ -1710,7 +1727,7 @@ export class RogueliteSessionController {
         this.ctx.renderer.effects.spawnFloatingText({
           x: proj.x,
           y: proj.y - 12,
-          text: '🛡️ 弹反',
+          text: t(this.ctx.saveData.settings.locale, 'rl_parry_reflect_float'),
           color: '#7dd3fc',
           durationSec: 0.72,
         });
@@ -1959,14 +1976,15 @@ export class RogueliteSessionController {
       return;
     }
 
+    const bountyTag = t(this.ctx.saveData.settings.locale, 'rl_bounty_float_tag');
     const label =
       totalGold > 0 && grantedXp > 0
         ? bountyBonus > 0
-          ? `+${totalGold} 🪙(残羹×2) +${grantedXp} XP`
+          ? `+${totalGold} 🪙(${bountyTag}) +${grantedXp} XP`
           : `+${totalGold} 🪙 +${grantedXp} XP`
         : totalGold > 0
           ? bountyBonus > 0
-            ? `+${totalGold} 🪙(残羹×2)`
+            ? `+${totalGold} 🪙(${bountyTag})`
             : `+${totalGold} 🪙`
           : `+${grantedXp} XP`;
     const color = totalGold > 0 ? (bountyBonus > 0 ? '#fde047' : '#fbbf24') : '#7dd3fc';
@@ -2262,9 +2280,11 @@ export class RogueliteSessionController {
 
     // 5) Show celebratory wave clear banner
     this.ctx.showLayerBanner(
-      wave.isBossWave
-        ? `🛡️ 生存成功！第 ${wave.stageIndex}-${wave.floorIndex} 波通过！`
-        : `✨ 第 ${wave.stageIndex}-${wave.floorIndex} 波通过！`,
+      t(
+        this.ctx.saveData.settings.locale,
+        wave.isBossWave ? 'rl_banner_boss_wave_survived' : 'rl_banner_wave_cleared',
+        { stage: wave.stageIndex, floor: wave.floorIndex },
+      ),
     );
     this.ctx.markSnapshotDirty();
   }
@@ -2407,7 +2427,7 @@ export class RogueliteSessionController {
         durationSec: 1.45,
       });
     }
-    this.ctx.showLayerBanner('👑 头领击破 · 战利品宝箱掉落！');
+    this.ctx.showLayerBanner(t(this.ctx.saveData.settings.locale, 'rl_banner_boss_slain_chest'));
     this.ctx.markSnapshotDirty();
   }
 
@@ -3083,7 +3103,7 @@ export class RogueliteSessionController {
     }
     this.cachedHasResumableRun = false;
     if (!finishResult.saved) {
-      this.ctx.showNotice('⚠️ 炉火试炼战绩未能写入本地存档（存储空间不足或受限）');
+      this.ctx.showNotice(t(this.ctx.saveData.settings.locale, 'rl_save_write_failed_notice'));
     }
 
     if (!skipVictoryFanfare) {
@@ -3438,6 +3458,7 @@ export class RogueliteSessionController {
     const bossEnemy = this.ctx.combatSystem.enemies.find((e) => e.isBoss && e.hp > 0);
     const activeBoss: ActiveBossSnapshot | null = bossEnemy
       ? {
+          name: bossEnemy.bossName ?? bossEnemy.bossNameZh ?? 'Stage Boss',
           nameZh: bossEnemy.bossNameZh ?? '生态头领',
           hp: Math.max(0, Math.ceil(bossEnemy.hp)),
           maxHp: bossEnemy.maxHp,

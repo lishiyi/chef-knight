@@ -287,8 +287,10 @@ export function RogueliteLevelUpModal({
 
         {/* 3 Hand-Painted Parchment Tarot Cards */}
         <div
-          className={`grid min-h-0 flex-1 grid-cols-3 overflow-y-auto ${
-            compact ? 'gap-2.5 p-2.5' : 'gap-4 p-5'
+          className={`grid min-h-0 flex-1 overflow-y-auto ${
+            compact
+              ? 'grid-cols-3 gap-2.5 p-2.5'
+              : 'grid-cols-1 gap-3 p-4 sm:grid-cols-3 sm:gap-4 sm:p-5'
           }`}
         >
           {choices.map((choice, idx) => {

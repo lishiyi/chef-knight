@@ -315,6 +315,7 @@ function reuseRogueliteHot(
     ((prev.activeBoss === null && next.activeBoss === null) ||
       (prev.activeBoss !== null &&
         next.activeBoss !== null &&
+        prev.activeBoss.name === next.activeBoss.name &&
         prev.activeBoss.nameZh === next.activeBoss.nameZh &&
         prev.activeBoss.hp === next.activeBoss.hp &&
         prev.activeBoss.maxHp === next.activeBoss.maxHp &&
@@ -426,6 +427,7 @@ export function buildActiveBossSnapshot(
   const boss = enemies.find((e) => e.isBoss);
   if (!boss) return null;
   return {
+    name: boss.bossName ?? boss.bossNameZh ?? 'Biome Boss',
     nameZh: boss.bossNameZh ?? '生态头领',
     hp: Math.max(0, Math.ceil(boss.hp)),
     maxHp: boss.maxHp,
@@ -917,6 +919,7 @@ function reuseActiveBossSnapshot(
     }
   }
   if (!boss) return null;
+  const name = boss.bossName ?? boss.bossNameZh ?? 'Biome Boss';
   const nameZh = boss.bossNameZh ?? '生态头领';
   const hp = Math.max(0, Math.ceil(boss.hp));
   const maxHp = boss.maxHp;
@@ -924,6 +927,7 @@ function reuseActiveBossSnapshot(
   const enraged = Boolean(boss.bossEnraged);
   if (
     prev !== null &&
+    prev.name === name &&
     prev.nameZh === nameZh &&
     prev.hp === hp &&
     prev.maxHp === maxHp &&
@@ -932,7 +936,7 @@ function reuseActiveBossSnapshot(
   ) {
     return prev;
   }
-  return { nameZh, hp, maxHp, telegraphing, enraged };
+  return { name, nameZh, hp, maxHp, telegraphing, enraged };
 }
 
 function reuseDungeonRoomMapSnapshot(

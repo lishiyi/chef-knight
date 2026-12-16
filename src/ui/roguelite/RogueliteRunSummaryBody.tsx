@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { type FocusEvent, useMemo, useState } from 'react';
 import {
   BIOMES_BY_ID,
   type BiomeId,
@@ -37,6 +37,7 @@ import {
 import {
   formatComputedStatForKey,
   formatStatDeltaEntries,
+  getDisplayStatValue,
   ROGUELITE_RARITY_STYLES,
   RogueliteModuleIcon,
   RogueliteShopItemIcon,
@@ -127,7 +128,47 @@ interface SummaryStatTile {
   readonly tone: StatTone;
 }
 
+type SummaryInspectedEntry =
+  | { readonly kind: 'item'; readonly itemId: string }
+  | { readonly kind: 'weapon_mod'; readonly modId: string }
+  | { readonly kind: 'module'; readonly instanceId: string };
+
+function isSameSummaryEntry(
+  a: SummaryInspectedEntry | null,
+  b: SummaryInspectedEntry | null,
+): boolean {
+  if (!a || !b || a.kind !== b.kind) return false;
+  if (a.kind === 'item' && b.kind === 'item') return a.itemId === b.itemId;
+  if (a.kind === 'weapon_mod' && b.kind === 'weapon_mod') return a.modId === b.modId;
+  if (a.kind === 'module' && b.kind === 'module') return a.instanceId === b.instanceId;
+  return false;
+}
+
+function supportsFineHover(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(hover: hover)').matches
+  );
+}
+
+function isKeyboardFocusVisible(target: HTMLElement): boolean {
+  try {
+    return target.matches(':focus-visible');
+  } catch {
+    return false;
+  }
+}
+
+const COMPACT_CORE_STAT_COUNT = 12;
+
 function buildFinalStatTiles(stats: RogueliteComputedStats): SummaryStatTile[] {
+  const displayHpRegen = getDisplayStatValue(stats, 'hpRegenPerSec');
+  const displayDodge = getDisplayStatValue(stats, 'dodgePct');
+  const displayFlatDamage = getDisplayStatValue(stats, 'flatDamage');
+  const displayCritChance = getDisplayStatValue(stats, 'critChancePct');
+  const displayLifesteal = getDisplayStatValue(stats, 'lifestealPct');
+
   return [
     {
       statKey: 'maxHp',
@@ -139,7 +180,7 @@ function buildFinalStatTiles(stats: RogueliteComputedStats): SummaryStatTile[] {
       statKey: 'flatDamage',
       labelKey: 'rl_stat_flat_damage',
       valueText: formatComputedStatForKey(stats, 'flatDamage'),
-      tone: toneFromDiff(stats.flatDamage),
+      tone: toneFromDiff(displayFlatDamage - ROGUELITE_BASE_STATS.baseDamage),
     },
     {
       statKey: 'damagePct',
@@ -157,7 +198,7 @@ function buildFinalStatTiles(stats: RogueliteComputedStats): SummaryStatTile[] {
       statKey: 'critChancePct',
       labelKey: 'rl_stat_crit_chance',
       valueText: formatComputedStatForKey(stats, 'critChancePct'),
-      tone: toneFromDiff(stats.rawDeltas.critChancePct),
+      tone: toneFromDiff(displayCritChance - ROGUELITE_BASE_STATS.critChancePct),
     },
     {
       statKey: 'critDamagePct',
@@ -175,13 +216,13 @@ function buildFinalStatTiles(stats: RogueliteComputedStats): SummaryStatTile[] {
       statKey: 'dodgePct',
       labelKey: 'rl_stat_dodge',
       valueText: formatComputedStatForKey(stats, 'dodgePct'),
-      tone: toneFromDiff(stats.rawDeltas.dodgePct),
+      tone: toneFromDiff(displayDodge - ROGUELITE_BASE_STATS.dodgePct),
     },
     {
       statKey: 'lifestealPct',
       labelKey: 'rl_stat_lifesteal',
       valueText: formatComputedStatForKey(stats, 'lifestealPct'),
-      tone: toneFromDiff(stats.rawDeltas.lifestealPct),
+      tone: toneFromDiff(displayLifesteal - ROGUELITE_BASE_STATS.lifestealPct),
     },
     {
       statKey: 'moveSpeedPct',
@@ -201,6 +242,46 @@ function buildFinalStatTiles(stats: RogueliteComputedStats): SummaryStatTile[] {
       valueText: formatComputedStatForKey(stats, 'luck'),
       tone: toneFromDiff(stats.luck - ROGUELITE_BASE_STATS.luck),
     },
+    // Extended 6 stats (18 total — always shown in regular mode, expandable in compact mode)
+    {
+      statKey: 'hpRegenPerSec',
+      labelKey: 'rl_stat_hp_regen',
+      valueText: formatComputedStatForKey(stats, 'hpRegenPerSec'),
+      tone: toneFromDiff(displayHpRegen - ROGUELITE_BASE_STATS.hpRegenPerSec),
+    },
+    {
+      statKey: 'attackRangePct',
+      labelKey: 'rl_stat_attack_range',
+      valueText: formatComputedStatForKey(stats, 'attackRangePct'),
+      tone: toneFromDiff(stats.attackRangeMult - 1),
+    },
+    {
+      statKey: 'pickupRadiusPct',
+      labelKey: 'rl_stat_pickup_radius',
+      valueText: formatComputedStatForKey(stats, 'pickupRadiusPct'),
+      tone: toneFromDiff(stats.pickupRadiusMult - 1),
+    },
+    {
+      statKey: 'skillCooldownPct',
+      labelKey: 'rl_stat_skill_cd',
+      valueText: formatComputedStatForKey(stats, 'skillCooldownPct'),
+      tone: toneFromDiff(stats.skillCooldownPct - ROGUELITE_BASE_STATS.skillCooldownPct),
+    },
+    {
+      statKey: 'shopDiscountPct',
+      labelKey: 'rl_stat_shop_discount',
+      valueText: formatComputedStatForKey(stats, 'shopDiscountPct'),
+      tone: toneFromDiff(stats.shopDiscountPct - ROGUELITE_BASE_STATS.shopDiscountPct),
+    },
+    {
+      statKey: 'enemyBulletSpeedPct',
+      labelKey: 'rl_stat_enemy_bullet_speed',
+      valueText: formatComputedStatForKey(stats, 'enemyBulletSpeedPct'),
+      tone: toneFromDiff(
+        stats.enemyBulletSpeedMult - ROGUELITE_BASE_STATS.enemyBulletSpeedMult,
+        true,
+      ),
+    },
   ];
 }
 
@@ -214,7 +295,39 @@ export function RogueliteRunSummaryBody({
   compact = false,
   testIdPrefix = 'roguelite-result',
 }: RogueliteRunSummaryBodyProps) {
-  const [inspectedItemId, setInspectedItemId] = useState<string | null>(null);
+  const [pinnedEntry, setPinnedEntry] = useState<SummaryInspectedEntry | null>(null);
+  const [hoveredEntry, setHoveredEntry] = useState<SummaryInspectedEntry | null>(null);
+  const [statsExpanded, setStatsExpanded] = useState(false);
+
+  const activeInspectedEntry = pinnedEntry ?? hoveredEntry;
+
+  const makeInspectHandlers = (entry: SummaryInspectedEntry) => ({
+    onMouseEnter: () => {
+      if (supportsFineHover()) setHoveredEntry(entry);
+    },
+    onMouseLeave: () => {
+      if (supportsFineHover()) {
+        setHoveredEntry((prev) => (isSameSummaryEntry(prev, entry) ? null : prev));
+      }
+    },
+    onFocus: (event: FocusEvent<HTMLButtonElement>) => {
+      if (isKeyboardFocusVisible(event.currentTarget)) {
+        setHoveredEntry(entry);
+      }
+    },
+    onBlur: () => {
+      setHoveredEntry((prev) => (isSameSummaryEntry(prev, entry) ? null : prev));
+    },
+    onClick: () => {
+      setPinnedEntry((prev) => {
+        if (isSameSummaryEntry(prev, entry)) {
+          setHoveredEntry((h) => (isSameSummaryEntry(h, entry) ? null : h));
+          return null;
+        }
+        return entry;
+      });
+    },
+  });
 
   const weaponDef = getRogueliteWeaponDef(data.weaponId);
   const weaponName = weaponDef.nameKey
@@ -251,13 +364,34 @@ export function RogueliteRunSummaryBody({
 
   const inspectedItem = useMemo(
     () =>
-      inspectedItemId
-        ? (ownedItemEntries.find((entry) => entry.def.id === inspectedItemId) ?? null)
+      activeInspectedEntry?.kind === 'item'
+        ? (ownedItemEntries.find((entry) => entry.def.id === activeInspectedEntry.itemId) ?? null)
         : null,
-    [inspectedItemId, ownedItemEntries],
+    [activeInspectedEntry, ownedItemEntries],
   );
 
+  const inspectedWeaponMod = useMemo(
+    () =>
+      activeInspectedEntry?.kind === 'weapon_mod'
+        ? (getWeaponModDef(activeInspectedEntry.modId) ?? null)
+        : null,
+    [activeInspectedEntry],
+  );
+
+  const inspectedModule = useMemo(() => {
+    if (activeInspectedEntry?.kind !== 'module') return null;
+    const mod = data.equippedModules.find(
+      (entry) => entry.instanceId === activeInspectedEntry.instanceId,
+    );
+    if (!mod) return null;
+    const def = getRogueliteAutoModuleDef(mod.moduleId);
+    if (!def) return null;
+    return { mod, def, spec: def.tiers[mod.tier] };
+  }, [activeInspectedEntry, data.equippedModules]);
+
   const statTiles = useMemo(() => buildFinalStatTiles(data.finalStats), [data.finalStats]);
+  const visibleStatTiles =
+    compact && !statsExpanded ? statTiles.slice(0, COMPACT_CORE_STAT_COUNT) : statTiles;
 
   const weaponDmg = Math.max(0, Math.round(data.runStats.weaponDamage));
   const moduleDmg = Math.max(0, Math.round(data.runStats.moduleDamage));
@@ -469,15 +603,34 @@ export function RogueliteRunSummaryBody({
         </div>
       </section>
 
-      {/* 3. Final Core Stats Grid */}
+      {/* 3. Final Core Stats Grid (all 18 stats in regular mode; collapsible in compact mode) */}
       <section className="ck-parchment-card flex flex-col gap-1.5 rounded-2xl p-2.5 sm:p-3 [@media(max-height:480px)]:p-2">
-        <div className="text-xs font-black text-[#5c361a]">
-          {t(locale, 'rl_result_final_stats_title')}
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-xs font-black text-[#5c361a]">
+            {t(locale, 'rl_result_final_stats_title')}
+          </div>
+          {compact && statTiles.length > COMPACT_CORE_STAT_COUNT && (
+            <button
+              type="button"
+              data-testid={`${testIdPrefix}-stats-toggle`}
+              aria-expanded={statsExpanded}
+              onClick={() => setStatsExpanded((prev) => !prev)}
+              className="rounded-lg border border-[#b0895c] bg-[#f7ebd1] px-2 py-0.5 text-[10px] font-black text-[#5c361a] transition hover:bg-[#fef3c7]"
+            >
+              {statsExpanded
+                ? t(locale, 'rl_result_stats_collapse')
+                : t(locale, 'rl_result_stats_expand', { count: statTiles.length })}
+            </button>
+          )}
         </div>
-        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 md:grid-cols-4 [@media(max-height:480px)]:grid-cols-4">
-          {statTiles.map((tile) => (
+        <div
+          data-testid={`${testIdPrefix}-stats-grid`}
+          className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 md:grid-cols-4 [@media(max-height:480px)]:grid-cols-4"
+        >
+          {visibleStatTiles.map((tile) => (
             <div
               key={tile.statKey}
+              data-stat-key={tile.statKey}
               className="flex items-center justify-between gap-1 rounded-xl border border-[#d6b98c]/85 bg-[#fffaf0] px-2 py-1 text-[10.5px]"
             >
               <span className="flex min-w-0 items-center gap-1 font-bold text-[#6b4226]">
@@ -502,14 +655,23 @@ export function RogueliteRunSummaryBody({
 
       {/* 4. Full Build Showcase */}
       <section className="ck-parchment-card flex flex-col gap-2 rounded-2xl p-2.5 sm:p-3 [@media(max-height:480px)]:p-2">
-        <div className="flex items-center justify-between text-xs font-black text-[#5c361a]">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs font-black text-[#5c361a]">
           <span>{t(locale, 'rl_result_build_summary')}</span>
-          <span className="font-mono text-[11px] text-[#7c5130]">
-            {t(locale, 'rl_result_items_count', { count: totalItemsCount })}
-          </span>
+          <div className="flex items-center gap-2">
+            {(data.weaponModIds.length > 0 ||
+              data.equippedModules.length > 0 ||
+              ownedItemEntries.length > 0) && (
+              <span className="text-[9.5px] font-semibold text-[#7c5130]/85">
+                {t(locale, 'rl_result_build_inspect_hint')}
+              </span>
+            )}
+            <span className="font-mono text-[11px] text-[#7c5130]">
+              {t(locale, 'rl_result_items_count', { count: totalItemsCount })}
+            </span>
+          </div>
         </div>
 
-        {/* Locked Weapon + Weapon Mods */}
+        {/* Locked Weapon + Clickable Weapon Mods */}
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#c5a47e] bg-[#fffaf0] px-2.5 py-1.5">
           <div className="flex items-center gap-2">
             <img
@@ -544,24 +706,35 @@ export function RogueliteRunSummaryBody({
                 const mod = getWeaponModDef(modId);
                 if (!mod) return null;
                 const modStyle = ROGUELITE_RARITY_STYLES[mod.rarity];
+                const entry: SummaryInspectedEntry = { kind: 'weapon_mod', modId: mod.id };
+                const isSelected = isSameSummaryEntry(activeInspectedEntry, entry);
+                const isPinned = isSameSummaryEntry(pinnedEntry, entry);
                 return (
-                  <span
+                  <button
                     key={mod.id}
-                    className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10.5px] font-black text-[#4a044e] ${modStyle.cardBorder} ${modStyle.cardBg}`}
+                    type="button"
+                    data-testid={`${testIdPrefix}-wmod-${mod.id}`}
+                    aria-pressed={isPinned}
+                    {...makeInspectHandlers(entry)}
+                    className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-0.5 text-[10.5px] font-black text-[#4a044e] transition active:scale-95 ${modStyle.cardBorder} ${modStyle.cardBg} ${
+                      isSelected
+                        ? 'ring-2 ring-amber-500 ring-offset-1 ring-offset-[#fffaf0]'
+                        : 'hover:brightness-95'
+                    }`}
                   >
                     <RogueliteWeaponModIcon
                       specialEffectId={mod.specialEffectId}
                       className="h-3.5 w-3.5 shrink-0"
                     />
                     <span>{t(locale, mod.nameKey)}</span>
-                  </span>
+                  </button>
                 );
               })}
             </div>
           )}
         </div>
 
-        {/* Equipped Off-Hand Modules */}
+        {/* Equipped Off-Hand Modules (clickable to inspect) */}
         {data.equippedModules.length > 0 && (
           <div>
             <div className="mb-1 text-[10px] font-bold text-[#7c5130]">
@@ -572,10 +745,23 @@ export function RogueliteRunSummaryBody({
                 const def = getRogueliteAutoModuleDef(mod.moduleId);
                 const rarity = def?.tiers[mod.tier]?.rarity ?? 'common';
                 const style = ROGUELITE_RARITY_STYLES[rarity];
+                const entry: SummaryInspectedEntry = { kind: 'module', instanceId: mod.instanceId };
+                const isSelected = isSameSummaryEntry(activeInspectedEntry, entry);
+                const isPinned = isSameSummaryEntry(pinnedEntry, entry);
                 return (
-                  <span
+                  <button
                     key={mod.instanceId}
-                    className={`inline-flex items-center gap-1 rounded-xl border-2 px-2 py-0.5 text-[11px] font-bold text-[#3b200c] ${style.cardBorder} ${style.cardBg} ${style.glowClass}`}
+                    type="button"
+                    data-testid={`${testIdPrefix}-module-${mod.instanceId}`}
+                    data-module-id={mod.moduleId}
+                    data-tier={mod.tier}
+                    aria-pressed={isPinned}
+                    {...makeInspectHandlers(entry)}
+                    className={`inline-flex cursor-pointer items-center gap-1 rounded-xl border-2 px-2 py-0.5 text-[11px] font-bold text-[#3b200c] transition active:scale-95 ${style.cardBorder} ${style.cardBg} ${style.glowClass} ${
+                      isSelected
+                        ? 'ring-2 ring-amber-500 ring-offset-1 ring-offset-[#fffaf0]'
+                        : 'hover:brightness-95'
+                    }`}
                   >
                     <RogueliteModuleIcon moduleId={mod.moduleId} className="h-4 w-4 shrink-0" />
                     <span>{def ? t(locale, def.nameKey) : mod.moduleId}</span>
@@ -597,7 +783,7 @@ export function RogueliteRunSummaryBody({
                         }`}
                       />
                     )}
-                  </span>
+                  </button>
                 );
               })}
             </div>
@@ -620,113 +806,263 @@ export function RogueliteRunSummaryBody({
               {t(locale, 'rl_result_items_empty')}
             </div>
           ) : (
-            <>
-              <div className="flex flex-wrap gap-1.5">
-                {ownedItemEntries.map(({ def, stacks }) => {
-                  const style = ROGUELITE_RARITY_STYLES[def.rarity];
-                  const itemName = t(locale, def.nameKey);
-                  const isSelected = inspectedItem?.def.id === def.id;
-                  return (
-                    <button
-                      key={def.id}
-                      type="button"
-                      data-testid={`${testIdPrefix}-item-${def.id}`}
-                      aria-label={`${itemName} ×${stacks}`}
-                      title={itemName}
-                      onMouseEnter={() => setInspectedItemId(def.id)}
-                      onFocus={() => setInspectedItemId(def.id)}
-                      onClick={() =>
-                        setInspectedItemId((prev) => (prev === def.id ? null : def.id))
-                      }
-                      className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 transition active:scale-95 [@media(max-height:480px)]:h-9 [@media(max-height:480px)]:w-9 ${style.cardBorder} ${style.cardBg} ${style.glowClass} ${
-                        isSelected
-                          ? 'ring-2 ring-amber-500 ring-offset-1 ring-offset-[#fffaf0]'
-                          : 'hover:brightness-95'
+            <div className="flex flex-wrap gap-1.5">
+              {ownedItemEntries.map(({ def, stacks }) => {
+                const style = ROGUELITE_RARITY_STYLES[def.rarity];
+                const itemName = t(locale, def.nameKey);
+                const entry: SummaryInspectedEntry = { kind: 'item', itemId: def.id };
+                const isSelected = isSameSummaryEntry(activeInspectedEntry, entry);
+                const isPinned = isSameSummaryEntry(pinnedEntry, entry);
+                return (
+                  <button
+                    key={def.id}
+                    type="button"
+                    data-testid={`${testIdPrefix}-item-${def.id}`}
+                    aria-label={`${itemName} ×${stacks}`}
+                    aria-pressed={isPinned}
+                    title={itemName}
+                    {...makeInspectHandlers(entry)}
+                    className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 transition active:scale-95 [@media(max-height:480px)]:h-9 [@media(max-height:480px)]:w-9 ${style.cardBorder} ${style.cardBg} ${style.glowClass} ${
+                      isSelected
+                        ? 'ring-2 ring-amber-500 ring-offset-1 ring-offset-[#fffaf0]'
+                        : 'hover:brightness-95'
+                    }`}
+                  >
+                    <RogueliteShopItemIcon
+                      category={def.category}
+                      itemId={def.id}
+                      className="h-6 w-6 [@media(max-height:480px)]:h-5.5 [@media(max-height:480px)]:w-5.5"
+                    />
+                    {(def.rarity === 'epic' || def.rarity === 'mythic') && (
+                      <span
+                        className={`pointer-events-none absolute -top-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full border shadow-xs ${
+                          def.rarity === 'mythic'
+                            ? 'border-fuchsia-800 bg-gradient-to-br from-fuchsia-400 via-rose-400 to-amber-300'
+                            : 'border-amber-700 bg-gradient-to-br from-yellow-200 to-amber-400'
+                        }`}
+                      >
+                        <SynergyStarIcon
+                          className={`h-2.5 w-2.5 ${
+                            def.rarity === 'mythic' ? 'text-white' : 'text-amber-950'
+                          }`}
+                        />
+                      </span>
+                    )}
+                    <span
+                      className={`pointer-events-none absolute -right-0.5 -bottom-0.5 rounded px-1 font-mono text-[9px] leading-tight font-black shadow-sm ${
+                        stacks >= def.maxStacks
+                          ? 'bg-[#7c2d12] text-amber-200'
+                          : 'bg-[#3b200c]/92 text-amber-100'
                       }`}
                     >
-                      <RogueliteShopItemIcon
-                        category={def.category}
-                        itemId={def.id}
-                        className="h-6 w-6 [@media(max-height:480px)]:h-5.5 [@media(max-height:480px)]:w-5.5"
-                      />
-                      {(def.rarity === 'epic' || def.rarity === 'mythic') && (
-                        <span
-                          className={`pointer-events-none absolute -top-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full border shadow-xs ${
-                            def.rarity === 'mythic'
-                              ? 'border-fuchsia-800 bg-gradient-to-br from-fuchsia-400 via-rose-400 to-amber-300'
-                              : 'border-amber-700 bg-gradient-to-br from-yellow-200 to-amber-400'
-                          }`}
-                        >
-                          <SynergyStarIcon
-                            className={`h-2.5 w-2.5 ${
-                              def.rarity === 'mythic' ? 'text-white' : 'text-amber-950'
-                            }`}
-                          />
-                        </span>
-                      )}
-                      <span
-                        className={`pointer-events-none absolute -right-0.5 -bottom-0.5 rounded px-1 font-mono text-[9px] leading-tight font-black shadow-sm ${
-                          stacks >= def.maxStacks
-                            ? 'bg-[#7c2d12] text-amber-200'
-                            : 'bg-[#3b200c]/92 text-amber-100'
-                        }`}
-                      >
-                        ×{stacks}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Inline Item Inspector Strip */}
-              {inspectedItem && (
-                <div
-                  data-testid={`${testIdPrefix}-item-inspector`}
-                  className={`mt-2 flex flex-col gap-1 rounded-xl border-2 p-2 ${ROGUELITE_RARITY_STYLES[inspectedItem.def.rarity].cardBorder} ${ROGUELITE_RARITY_STYLES[inspectedItem.def.rarity].cardBg}`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <RogueliteShopItemIcon
-                        category={inspectedItem.def.category}
-                        itemId={inspectedItem.def.id}
-                        className="h-5 w-5 shrink-0"
-                      />
-                      <span className="truncate text-xs font-black text-[#3b200c]">
-                        {t(locale, inspectedItem.def.nameKey)}
-                      </span>
-                      <span className="font-mono text-[10.5px] font-black text-[#9a3412]">
-                        ×{inspectedItem.stacks}
-                      </span>
-                    </div>
-                    <span
-                      className={`shrink-0 rounded-full border px-1.5 py-px text-[9.5px] font-black ${ROGUELITE_RARITY_STYLES[inspectedItem.def.rarity].badgeClass}`}
-                    >
-                      {t(locale, ROGUELITE_RARITY_META[inspectedItem.def.rarity].labelKey)}
+                      ×{stacks}
                     </span>
-                  </div>
-                  <div className="flex flex-wrap gap-1">
-                    {formatStatDeltaEntries(
-                      scaleStatDelta(inspectedItem.def.statDelta, inspectedItem.stacks),
-                      locale,
-                    ).map((entry) => (
-                      <span
-                        key={entry.key}
-                        className={`rounded-md bg-[#2b1507]/8 px-1.5 py-px font-mono text-[10px] font-bold ${
-                          entry.isBeneficial ? 'text-emerald-800' : 'text-rose-800'
-                        }`}
-                      >
-                        {entry.label} {entry.valueText}
-                      </span>
-                    ))}
-                  </div>
-                  <p className="text-[10.5px] leading-snug font-semibold text-[#5c361a]">
-                    {t(locale, inspectedItem.def.descKey)}
-                  </p>
-                </div>
-              )}
-            </>
+                  </button>
+                );
+              })}
+            </div>
           )}
         </div>
+
+        {/* Unified Inline Build Inspector Strip (Shop Items, Weapon Mods & Off-Hand Modules) */}
+        {inspectedItem && (
+          <div
+            data-testid={`${testIdPrefix}-item-inspector`}
+            data-inspect-kind="item"
+            className={`flex flex-col gap-1 rounded-xl border-2 p-2 ${ROGUELITE_RARITY_STYLES[inspectedItem.def.rarity].cardBorder} ${ROGUELITE_RARITY_STYLES[inspectedItem.def.rarity].cardBg}`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <RogueliteShopItemIcon
+                  category={inspectedItem.def.category}
+                  itemId={inspectedItem.def.id}
+                  className="h-5 w-5 shrink-0"
+                />
+                <span className="truncate text-xs font-black text-[#3b200c]">
+                  {t(locale, inspectedItem.def.nameKey)}
+                </span>
+                <span className="font-mono text-[10.5px] font-black text-[#9a3412]">
+                  ×{inspectedItem.stacks}
+                </span>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <span
+                  className={`rounded-full border px-1.5 py-px text-[9.5px] font-black ${ROGUELITE_RARITY_STYLES[inspectedItem.def.rarity].badgeClass}`}
+                >
+                  {t(locale, ROGUELITE_RARITY_META[inspectedItem.def.rarity].labelKey)}
+                </span>
+                <button
+                  type="button"
+                  data-testid={`${testIdPrefix}-inspector-close`}
+                  aria-label={t(locale, 'close')}
+                  onClick={() => {
+                    setPinnedEntry(null);
+                    setHoveredEntry(null);
+                  }}
+                  className="flex h-5 w-5 items-center justify-center rounded-md border border-[#b0895c] bg-[#f3e4c3] text-[11px] leading-none font-black text-[#4a2b13] hover:bg-amber-100"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {formatStatDeltaEntries(
+                scaleStatDelta(inspectedItem.def.statDelta, inspectedItem.stacks),
+                locale,
+              ).map((entry) => (
+                <span
+                  key={entry.key}
+                  className={`rounded-md bg-[#2b1507]/8 px-1.5 py-px font-mono text-[10px] font-bold ${
+                    entry.isBeneficial ? 'text-emerald-800' : 'text-rose-800'
+                  }`}
+                >
+                  {entry.label} {entry.valueText}
+                </span>
+              ))}
+            </div>
+            <p className="text-[10.5px] leading-snug font-semibold text-[#5c361a]">
+              {t(locale, inspectedItem.def.descKey)}
+            </p>
+          </div>
+        )}
+
+        {inspectedWeaponMod && (
+          <div
+            data-testid={`${testIdPrefix}-item-inspector`}
+            data-inspect-kind="weapon_mod"
+            className={`flex flex-col gap-1 rounded-xl border-2 p-2 ${ROGUELITE_RARITY_STYLES[inspectedWeaponMod.rarity].cardBorder} ${ROGUELITE_RARITY_STYLES[inspectedWeaponMod.rarity].cardBg}`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <RogueliteWeaponModIcon
+                  specialEffectId={inspectedWeaponMod.specialEffectId}
+                  className="h-5 w-5 shrink-0"
+                />
+                <span className="truncate text-xs font-black text-[#4a044e]">
+                  {t(locale, inspectedWeaponMod.nameKey)}
+                </span>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <span
+                  className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-px text-[9.5px] font-black ${ROGUELITE_RARITY_STYLES[inspectedWeaponMod.rarity].badgeClass}`}
+                >
+                  <SynergyStarIcon className="h-2.5 w-2.5 shrink-0" />
+                  <span>
+                    {t(locale, ROGUELITE_RARITY_META[inspectedWeaponMod.rarity].labelKey)} ·{' '}
+                    {t(locale, 'rl_result_mods_label')}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  data-testid={`${testIdPrefix}-inspector-close`}
+                  aria-label={t(locale, 'close')}
+                  onClick={() => {
+                    setPinnedEntry(null);
+                    setHoveredEntry(null);
+                  }}
+                  className="flex h-5 w-5 items-center justify-center rounded-md border border-[#b0895c] bg-[#f3e4c3] text-[11px] leading-none font-black text-[#4a2b13] hover:bg-amber-100"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {formatStatDeltaEntries(inspectedWeaponMod.statDelta, locale).map((entry) => (
+                <span
+                  key={entry.key}
+                  className={`rounded-md bg-[#2b1507]/8 px-1.5 py-px font-mono text-[10px] font-bold ${
+                    entry.isBeneficial ? 'text-emerald-800' : 'text-rose-800'
+                  }`}
+                >
+                  {entry.label} {entry.valueText}
+                </span>
+              ))}
+            </div>
+            <p className="text-[10.5px] leading-snug font-semibold text-[#5c361a]">
+              {t(locale, inspectedWeaponMod.descKey)}
+            </p>
+          </div>
+        )}
+
+        {inspectedModule && (
+          <div
+            data-testid={`${testIdPrefix}-item-inspector`}
+            data-inspect-kind="module"
+            className={`flex flex-col gap-1 rounded-xl border-2 p-2 ${ROGUELITE_RARITY_STYLES[inspectedModule.spec.rarity].cardBorder} ${ROGUELITE_RARITY_STYLES[inspectedModule.spec.rarity].cardBg}`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <RogueliteModuleIcon
+                  moduleId={inspectedModule.mod.moduleId}
+                  className="h-5 w-5 shrink-0"
+                />
+                <span className="truncate text-xs font-black text-[#3b200c]">
+                  {t(locale, inspectedModule.def.nameKey)}
+                </span>
+                <span
+                  className={`shrink-0 rounded px-1 py-px font-mono text-[9.5px] font-black ${ROGUELITE_RARITY_STYLES[inspectedModule.spec.rarity].badgeClass}`}
+                >
+                  {t(locale, 'rl_shop_module_tier', { tier: inspectedModule.mod.tier })}
+                </span>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <span
+                  className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-px text-[9.5px] font-black ${ROGUELITE_RARITY_STYLES[inspectedModule.spec.rarity].badgeClass}`}
+                >
+                  {(inspectedModule.spec.rarity === 'epic' ||
+                    inspectedModule.spec.rarity === 'mythic') && (
+                    <SynergyStarIcon className="h-2.5 w-2.5 shrink-0" />
+                  )}
+                  <span>
+                    {t(locale, ROGUELITE_RARITY_META[inspectedModule.spec.rarity].labelKey)}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  data-testid={`${testIdPrefix}-inspector-close`}
+                  aria-label={t(locale, 'close')}
+                  onClick={() => {
+                    setPinnedEntry(null);
+                    setHoveredEntry(null);
+                  }}
+                  className="flex h-5 w-5 items-center justify-center rounded-md border border-[#b0895c] bg-[#f3e4c3] text-[11px] leading-none font-black text-[#4a2b13] hover:bg-amber-100"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-1 font-mono text-[10px] font-bold text-[#4a2b13]">
+              <span className="rounded-md bg-[#2b1507]/8 px-1.5 py-px">
+                {t(locale, 'rl_shop_module_detail_power')} ×
+                {inspectedModule.spec.damageMult.toFixed(2)}
+              </span>
+              <span className="rounded-md bg-[#2b1507]/8 px-1.5 py-px">
+                {t(locale, 'rl_shop_module_detail_cooldown')}{' '}
+                {inspectedModule.spec.cooldownSec.toFixed(1)}s
+              </span>
+              <span className="rounded-md bg-[#2b1507]/8 px-1.5 py-px">
+                {t(locale, 'rl_shop_module_detail_count')}{' '}
+                {inspectedModule.spec.projectileOrUnitCount}
+              </span>
+              <span className="rounded-md bg-[#2b1507]/8 px-1.5 py-px">
+                {t(locale, 'rl_shop_module_detail_range')} {inspectedModule.spec.rangePx}px
+              </span>
+              {formatStatDeltaEntries(inspectedModule.spec.statDelta, locale).map((entry) => (
+                <span
+                  key={entry.key}
+                  className={`rounded-md bg-[#2b1507]/8 px-1.5 py-px ${
+                    entry.isBeneficial ? 'text-emerald-800' : 'text-rose-800'
+                  }`}
+                >
+                  {entry.label} {entry.valueText}
+                </span>
+              ))}
+            </div>
+            <p className="text-[10.5px] leading-snug font-semibold text-[#5c361a]">
+              {t(locale, inspectedModule.def.descKey)}
+            </p>
+          </div>
+        )}
       </section>
     </div>
   );

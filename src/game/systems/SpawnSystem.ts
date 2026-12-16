@@ -1001,6 +1001,7 @@ export class SpawnSystem implements IGameSystem {
       spawnAgeSec: 0,
       isBoss: true,
       bossId: bossDef.id,
+      bossName: bossDef.name,
       bossNameZh: bossDef.nameZh,
       bossPattern: bossDef.pattern,
       bossSkillPhase: 'idle',

@@ -736,8 +736,21 @@ export type TranslationKey =
   | 'rl_start_group_melee_hint'
   | 'rl_start_group_ranged_title'
   | 'rl_start_group_ranged_hint'
+  | 'rl_start_filter_all'
+  | 'rl_start_filter_melee'
+  | 'rl_start_filter_ranged'
   | 'rl_weapon_style_badge_melee'
   | 'rl_weapon_style_badge_ranged'
+  | 'rl_weapon_iron_spatula_tagline'
+  | 'rl_weapon_iron_spatula_desc'
+  | 'rl_weapon_butcher_cleaver_tagline'
+  | 'rl_weapon_butcher_cleaver_desc'
+  | 'rl_weapon_twin_whisks_tagline'
+  | 'rl_weapon_twin_whisks_desc'
+  | 'rl_weapon_skewer_lance_tagline'
+  | 'rl_weapon_skewer_lance_desc'
+  | 'rl_weapon_cast_iron_wok_tagline'
+  | 'rl_weapon_cast_iron_wok_desc'
   | 'rl_weapon_starlight_ladle_name'
   | 'rl_weapon_starlight_ladle_tagline'
   | 'rl_weapon_pepper_mill_blaster_name'
@@ -781,6 +794,7 @@ export type TranslationKey =
   | 'rl_levelup_reroll_title'
   | 'rl_wmod_title'
   | 'rl_wmod_subtitle'
+  | 'rl_wmod_subtitle_ranged'
   | 'rl_wmod_wave_badge'
   | 'rl_wmod_select_btn'
   | 'rl_blessing_wave_badge'
@@ -796,6 +810,7 @@ export type TranslationKey =
   | 'rl_shop_type_item'
   | 'rl_shop_type_module'
   | 'rl_shop_stacks'
+  | 'rl_shop_max_stacks'
   | 'rl_shop_slots_full'
   | 'rl_shop_auto_merge_hint'
   | 'rl_shop_modules_title'
@@ -877,7 +892,19 @@ export type TranslationKey =
   | 'rl_result_fastest_boss_label'
   | 'rl_result_speed_bonus_gold_label'
   | 'rl_result_final_stats_title'
+  | 'rl_result_stats_expand'
+  | 'rl_result_stats_collapse'
+  | 'rl_result_build_inspect_hint'
   | 'rl_result_items_wall_label'
+  | 'rl_phoenix_aegis_float'
+  | 'rl_parry_reflect_float'
+  | 'rl_bounty_float_tag'
+  | 'rl_banner_boss_slain_chest'
+  | 'rl_banner_wave_cleared'
+  | 'rl_banner_boss_wave_survived'
+  | 'rl_banner_boss_wave_start'
+  | 'rl_banner_wave_start'
+  | 'rl_save_write_failed_notice'
   | 'rl_result_items_empty'
   | 'rl_result_items_inspect_hint'
   | 'rl_result_saved_history_badge'
@@ -1658,14 +1685,30 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_start_title: '灶火试炼 · 选择本局主厨具',
     rl_start_subtitle: '选择 1 把主厨具作为本局锁定武器，挑战 8 关共 24 波灶火试炼。',
     rl_start_weapon_locked_badge: '本局锁定',
-    rl_start_spatula_mods_badge: '含 3 项专属武器改造',
+    rl_start_spatula_mods_badge: '含 3 项近战流武器改造',
     rl_start_ranged_mods_badge: '含 3 项远程流武器改造',
     rl_start_group_melee_title: '⚔️ 近战兵器（{count}）',
     rl_start_group_melee_hint: '高伤近身挥砍 · 强击退压制',
     rl_start_group_ranged_title: '✨ 远程兵器（{count}）',
     rl_start_group_ranged_hint: '远距冰蓝弹道 · 灵活拉扯风筝',
+    rl_start_filter_all: '全部 ({count})',
+    rl_start_filter_melee: '近战 ({count})',
+    rl_start_filter_ranged: '远程 ({count})',
     rl_weapon_style_badge_melee: '近战',
     rl_weapon_style_badge_ranged: '远程',
+    rl_weapon_iron_spatula_tagline: '攻守均衡的经典厨师战铲',
+    rl_weapon_iron_spatula_desc: '手感均衡无短板，灶火连斩保持窗口额外延长 +0.4 秒。',
+    rl_weapon_butcher_cleaver_tagline: '厚重宽刃，劈斩强敌势大力沉',
+    rl_weapon_butcher_cleaver_desc: '击退力度 +45%，对精英怪与生态头领额外造成 +14% 伤害。',
+    rl_weapon_twin_whisks_tagline: '高速双持连打，卷起旋风残影',
+    rl_weapon_twin_whisks_desc:
+      '极高攻速轻松叠满连斩，每第 4 下挥击在身周爆出一圈疾风气旋（0.45× 伤害）。',
+    rl_weapon_skewer_lance_tagline: '超远矩形穿刺廊道，单点爆破与远程风筝利器',
+    rl_weapon_skewer_lance_desc:
+      '超长矩形直线穿刺（广角挥砍转为加宽廊道），命中远端甜点区（>62% 射程）伤害额外 +15%。',
+    rl_weapon_cast_iron_wok_tagline: '360° 全周旋砸，无死角爆炒清场',
+    rl_weapon_cast_iron_wok_desc:
+      '挥击恒为 360° 全方位震荡波，点燃「猛火狂热」所需连斩门槛降低 3 杀。',
     rl_weapon_starlight_ladle_name: '星辉御膳天勺',
     rl_weapon_starlight_ladle_tagline: '星辉追踪法杖勺 · 灵动风筝',
     rl_weapon_pepper_mill_blaster_name: '黑椒双管研磨铳',
@@ -1711,7 +1754,8 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_levelup_reroll_btn: '刷新选项',
     rl_levelup_reroll_title: '消耗鲜味币刷新 3 张升级选项（快捷键 R）',
     rl_wmod_title: '灶火锻造 · 主武器专属改造',
-    rl_wmod_subtitle: '精铁大厨铲专属进化，三选一解锁全新战斗机制',
+    rl_wmod_subtitle: '近战流神话武器改造，三选一解锁全新战斗机制',
+    rl_wmod_subtitle_ranged: '远程流神话武器改造，三选一解锁全新弹道机制',
     rl_wmod_wave_badge: '第 {stage}-{floor} 波奖励',
     rl_wmod_select_btn: '铭刻改造',
     rl_blessing_wave_badge: '试炼 {stage}-{floor}',
@@ -1727,6 +1771,7 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_shop_type_item: '道具',
     rl_shop_type_module: '副手模块',
     rl_shop_stacks: '持有 {owned}/{max}',
+    rl_shop_max_stacks: '已满层',
     rl_shop_slots_full: '槽位已满',
     rl_shop_auto_merge_hint: '购买后自动 2 合 1 升阶',
     rl_shop_modules_title: '副手自动模块栏（{count}/{max}）',
@@ -1808,7 +1853,19 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_result_fastest_boss_label: '最快头领击杀',
     rl_result_speed_bonus_gold_label: '速杀赏金累计',
     rl_result_final_stats_title: '终局核心属性',
+    rl_result_stats_expand: '展开全部 {count} 项',
+    rl_result_stats_collapse: '收起次要属性',
+    rl_result_build_inspect_hint: '点击改造 / 模块 / 道具查看详情',
     rl_result_items_wall_label: '已购道具墙',
+    rl_phoenix_aegis_float: '⚱️ 不朽凤髓！锁血庇护',
+    rl_parry_reflect_float: '🛡️ 弹反',
+    rl_bounty_float_tag: '残羹×2',
+    rl_banner_boss_slain_chest: '👑 头领击破 · 战利品宝箱掉落！',
+    rl_banner_wave_cleared: '✨ 第 {stage}-{floor} 波通过！',
+    rl_banner_boss_wave_survived: '🛡️ 生存成功！第 {stage}-{floor} 波通过！',
+    rl_banner_boss_wave_start: '🔥 {stage}-{floor} 限时斩杀 · {boss}',
+    rl_banner_wave_start: '🔥 第 {stage}-{floor} 波 · 生存倒计时',
+    rl_save_write_failed_notice: '⚠️ 炉火试炼战绩未能写入本地存档（存储空间不足或受限）',
     rl_result_items_empty: '本局未购买道具',
     rl_result_items_inspect_hint: '点击道具图标查看名称与属性',
     rl_result_saved_history_badge: '已归档至历史战绩（{count}/{max}）',
@@ -2654,14 +2711,32 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_start_subtitle:
       'Pick 1 main kitchen weapon locked for this run and conquer all 8 stages (24 waves).',
     rl_start_weapon_locked_badge: 'Locked for Run',
-    rl_start_spatula_mods_badge: 'Includes 3 Exclusive Weapon Mods',
+    rl_start_spatula_mods_badge: 'Includes 3 Melee Weapon Mods',
     rl_start_ranged_mods_badge: 'Includes 3 Ranged Weapon Mods',
     rl_start_group_melee_title: '⚔️ Melee Weapons ({count})',
     rl_start_group_melee_hint: 'High-damage melee cleave · Strong knockback',
     rl_start_group_ranged_title: '✨ Ranged Weapons ({count})',
     rl_start_group_ranged_hint: 'Long-range cold-hue projectiles · Agile kiting',
+    rl_start_filter_all: 'All ({count})',
+    rl_start_filter_melee: 'Melee ({count})',
+    rl_start_filter_ranged: 'Ranged ({count})',
     rl_weapon_style_badge_melee: 'Melee',
     rl_weapon_style_badge_ranged: 'Ranged',
+    rl_weapon_iron_spatula_tagline: 'Balanced classic chef battle spatula',
+    rl_weapon_iron_spatula_desc:
+      'Well-rounded handling with +0.4s extended combo retention window.',
+    rl_weapon_butcher_cleaver_tagline: 'Heavy wide blade · Devastating cleaves',
+    rl_weapon_butcher_cleaver_desc:
+      '+45% knockback force and +14% bonus damage against Elites & Bosses.',
+    rl_weapon_twin_whisks_tagline: 'High-speed dual flurries · Cyclone finisher',
+    rl_weapon_twin_whisks_desc:
+      'Blistering attack speed; every 4th swing unleashes a surrounding gale cyclone (0.45× DMG).',
+    rl_weapon_skewer_lance_tagline: 'Long piercing corridor · Sweet-spot sniping',
+    rl_weapon_skewer_lance_desc:
+      'Extended straight piercing lane; sweet-spot hits beyond 62% range deal +15% bonus DMG.',
+    rl_weapon_cast_iron_wok_tagline: '360° shockwave smash · All-around crowd clear',
+    rl_weapon_cast_iron_wok_desc:
+      'Always attacks in a full 360° shockwave and lowers Wok Fever threshold by 3 kills.',
     rl_weapon_starlight_ladle_name: 'Starlight Imperial Ladle',
     rl_weapon_starlight_ladle_tagline: 'Homing starlight staff-ladle · Agile kiting',
     rl_weapon_pepper_mill_blaster_name: 'Twin Pepper Blaster',
@@ -2708,7 +2783,8 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_levelup_reroll_btn: 'Reroll',
     rl_levelup_reroll_title: 'Spend Umami Gold to reroll all 3 level-up choices (Key R)',
     rl_wmod_title: 'Hearth Forge · Exclusive Weapon Mod',
-    rl_wmod_subtitle: 'Forged Iron Spatula evolution — pick 1 of 3 mechanics',
+    rl_wmod_subtitle: 'Melee Mythic Weapon Mod — pick 1 of 3 combat evolutions',
+    rl_wmod_subtitle_ranged: 'Ranged Mythic Weapon Mod — pick 1 of 3 projectile evolutions',
     rl_wmod_wave_badge: 'Wave {stage}-{floor} Reward',
     rl_wmod_select_btn: 'Engrave Mod',
     rl_blessing_wave_badge: 'Trial {stage}-{floor}',
@@ -2724,6 +2800,7 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_shop_type_item: 'Item',
     rl_shop_type_module: 'Auto Module',
     rl_shop_stacks: 'Owned {owned}/{max}',
+    rl_shop_max_stacks: 'Maxed',
     rl_shop_slots_full: 'Slots Full',
     rl_shop_auto_merge_hint: 'Auto-merges 2-into-1 on purchase',
     rl_shop_modules_title: 'Off-Hand Auto Modules ({count}/{max})',
@@ -2805,7 +2882,20 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_result_fastest_boss_label: 'Fastest Boss',
     rl_result_speed_bonus_gold_label: 'Speed-Kill Gold',
     rl_result_final_stats_title: 'Final Build Stats',
+    rl_result_stats_expand: 'Show All {count}',
+    rl_result_stats_collapse: 'Show Core 12',
+    rl_result_build_inspect_hint: 'Click any mod, module, or item to inspect',
     rl_result_items_wall_label: 'Owned Items',
+    rl_phoenix_aegis_float: '⚱️ Phoenix Aegis! Death Defied',
+    rl_parry_reflect_float: '🛡️ Parry',
+    rl_bounty_float_tag: 'Bounty×2',
+    rl_banner_boss_slain_chest: '👑 Boss Slain · Loot Chest Dropped!',
+    rl_banner_wave_cleared: '✨ Wave {stage}-{floor} Clear!',
+    rl_banner_boss_wave_survived: '🛡️ Survived! Wave {stage}-{floor} Clear!',
+    rl_banner_boss_wave_start: '🔥 {stage}-{floor} Boss Hunt · {boss}',
+    rl_banner_wave_start: '🔥 Wave {stage}-{floor} · Survival Countdown',
+    rl_save_write_failed_notice:
+      '⚠️ Failed to save Hearth Trial record locally (storage full or restricted)',
     rl_result_items_empty: 'No shop items purchased',
     rl_result_items_inspect_hint: 'Click any item icon to inspect stats',
     rl_result_saved_history_badge: 'Archived in Match History ({count}/{max})',

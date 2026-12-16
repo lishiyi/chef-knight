@@ -364,7 +364,14 @@ describe('Snapshot Hot/Cold Layering, Store Subscriptions & Lifecycle Guards', (
       ...snap.rogueliteHot,
       active: true,
       hp: 55,
-      activeBoss: { nameZh: 'Boss', hp: 500, maxHp: 500, telegraphing: false, enraged: false },
+      activeBoss: {
+        name: 'Boss',
+        nameZh: 'Boss',
+        hp: 500,
+        maxHp: 500,
+        telegraphing: false,
+        enraged: false,
+      },
       moduleCooldowns: [
         {
           instanceId: 'm1',

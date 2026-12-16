@@ -47,6 +47,7 @@ export type ActiveModalKind =
   | 'roguelite_start';
 
 export interface ActiveBossSnapshot {
+  readonly name: string;
   readonly nameZh: string;
   readonly hp: number;
   readonly maxHp: number;

@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { pickLocaleText, t } from '@/data';
-import { getRogueliteWeaponDef, getRogueliteWeaponSpriteUrl } from '@/data/roguelite';
+import {
+  getRogueliteWeaponDef,
+  getRogueliteWeaponSpriteUrl,
+  ROGUELITE_RARITY_META,
+} from '@/data/roguelite';
 import type { ReadonlyGameSnapshot } from '@/game/core';
 import { SynergyStarIcon } from '@/ui/components/HandDrawnIcons';
 import { useDialogA11y } from '@/ui/useDialogA11y';
@@ -97,13 +101,13 @@ export function RogueliteWeaponModModal({
       >
         {/* Hearth Forge Header */}
         <div
-          className={`relative flex shrink-0 items-center justify-between overflow-hidden border-b-2 border-[#6b4226] bg-gradient-to-r from-[#4a2611] via-[#7c2d12] to-[#4a2611] ${
+          className={`relative flex shrink-0 items-center justify-between gap-2 overflow-hidden border-b-2 border-[#6b4226] bg-gradient-to-r from-[#4a2611] via-[#7c2d12] to-[#4a2611] ${
             compact ? 'px-4 py-2' : 'px-6 py-3.5'
           }`}
         >
-          <div className="relative z-10 flex items-center gap-2.5">
+          <div className="relative z-10 flex min-w-0 items-center gap-2.5">
             <div
-              className={`flex items-center justify-center rounded-xl border-2 border-amber-400/80 bg-[#2b1507]/90 shadow-inner ${
+              className={`flex shrink-0 items-center justify-center rounded-xl border-2 border-amber-400/80 bg-[#2b1507]/90 shadow-inner ${
                 compact ? 'h-8 w-8 p-1' : 'h-11 w-11 p-1.5'
               }`}
             >
@@ -114,35 +118,41 @@ export function RogueliteWeaponModModal({
                 className="h-full w-full object-contain"
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <h2
                 id="roguelite-wmod-title"
-                className={`font-black tracking-wide text-amber-100 drop-shadow ${
+                className={`truncate font-black tracking-wide text-amber-100 drop-shadow ${
                   compact ? 'text-sm' : 'text-xl'
                 }`}
               >
                 {t(locale, 'rl_wmod_title')}
               </h2>
               {!compact && (
-                <p className="text-[11px] font-bold text-amber-200/85">
-                  {t(locale, 'rl_wmod_subtitle')}
+                <p className="truncate text-[11px] font-bold text-amber-200/85">
+                  {t(
+                    locale,
+                    rl.combatStyle === 'ranged' ? 'rl_wmod_subtitle_ranged' : 'rl_wmod_subtitle',
+                  )}
                 </p>
               )}
             </div>
           </div>
-          <span className="relative z-10 rounded-full border-2 border-amber-400/70 bg-[#1e0f07]/85 px-3 py-1 font-mono text-xs font-black text-amber-200">
+          <span className="relative z-10 shrink-0 rounded-full border-2 border-amber-400/70 bg-[#1e0f07]/85 px-3 py-1 font-mono text-xs font-black text-amber-200">
             {t(locale, 'rl_wmod_wave_badge', { stage: rl.stageIndex, floor: rl.floorIndex })}
           </span>
         </div>
 
         {/* 3 Exclusive Mod Tarot Cards */}
         <div
-          className={`grid min-h-0 flex-1 grid-cols-3 overflow-y-auto ${
-            compact ? 'gap-2.5 p-3' : 'gap-4 p-5'
+          className={`grid min-h-0 flex-1 overflow-y-auto ${
+            compact
+              ? 'grid-cols-3 gap-2.5 p-3'
+              : 'grid-cols-1 gap-3 p-4 sm:grid-cols-3 sm:gap-4 sm:p-5'
           }`}
         >
           {choices.map((mod, idx) => {
             const deltaEntries = formatStatDeltaEntries(mod.statDelta, locale);
+            const rarityLabel = t(locale, ROGUELITE_RARITY_META[mod.rarity].labelKey);
             return (
               <button
                 key={mod.id}
@@ -158,10 +168,37 @@ export function RogueliteWeaponModModal({
               >
                 <span className="ck-trophy-shimmer" aria-hidden="true" />
 
-                <div className="relative z-10 flex w-full items-center justify-between">
-                  <span className="ck-bless-badge-mythic inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-black">
-                    <SynergyStarIcon className="h-3 w-3 shrink-0" />
-                    <span>{weaponName}</span>
+                {/* Ornamental Inner Corner Filigree */}
+                <span
+                  className="ck-bless-corner-mythic pointer-events-none absolute top-1.5 left-1.5 h-3 w-3 rounded-tl-md border-t-2 border-l-2"
+                  aria-hidden="true"
+                />
+                <span
+                  className="ck-bless-corner-mythic pointer-events-none absolute top-1.5 right-1.5 h-3 w-3 rounded-tr-md border-t-2 border-r-2"
+                  aria-hidden="true"
+                />
+                <span
+                  className="ck-bless-corner-mythic pointer-events-none absolute bottom-1.5 left-1.5 h-3 w-3 rounded-bl-md border-b-2 border-l-2"
+                  aria-hidden="true"
+                />
+                <span
+                  className="ck-bless-corner-mythic pointer-events-none absolute right-1.5 bottom-1.5 h-3 w-3 rounded-br-md border-r-2 border-b-2"
+                  aria-hidden="true"
+                />
+
+                <div className="relative z-10 flex w-full items-center justify-between gap-1">
+                  <span
+                    className={`ck-bless-badge-mythic inline-flex shrink-0 items-center gap-0.5 rounded-full border font-black shadow-xs ${
+                      compact ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-0.5 text-[11px]'
+                    }`}
+                  >
+                    <SynergyStarIcon
+                      className={compact ? 'h-2.5 w-2.5 shrink-0' : 'h-3 w-3 shrink-0'}
+                    />
+                    <span>{rarityLabel}</span>
+                  </span>
+                  <span className="truncate rounded-full border border-fuchsia-700/35 bg-[#fffaf0]/80 px-2 py-0.5 text-[10px] font-black text-[#701a75]">
+                    {weaponName}
                   </span>
                 </div>
 

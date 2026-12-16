@@ -418,6 +418,7 @@ const ActiveModalContent = memo(function ActiveModalContent({
           <RogueliteResultModal
             open
             snapshot={snapshot}
+            compact={viewport.isCompactLandscape}
             returnTarget={rogueliteReturnTarget}
             onPlayAgain={handlePlayAgainRoguelite}
             onExit={onExitRoguelite}

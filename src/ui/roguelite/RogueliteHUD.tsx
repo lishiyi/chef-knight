@@ -511,7 +511,7 @@ const RogueliteTopCenterWave = memo(function RogueliteTopCenterWave({
                     <span
                       key={entry.key}
                       className={`rounded-md bg-[#2b1507]/8 px-1.5 py-px font-mono font-bold ${
-                        entry.isBeneficial ? 'text-emerald-800' : 'text-amber-900'
+                        entry.isBeneficial ? 'text-emerald-800' : 'text-rose-800'
                       } ${isCompactLandscape ? 'text-[9.5px]' : 'text-[10.5px]'}`}
                     >
                       {entry.label} {entry.valueText}
@@ -596,7 +596,9 @@ const RogueliteTopCenterWave = memo(function RogueliteTopCenterWave({
               }`}
             >
               <CrownEliteIcon className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">{activeBoss.nameZh}</span>
+              <span className="truncate">
+                {pickLocaleText(locale, activeBoss.nameZh, activeBoss.name)}
+              </span>
             </span>
             <span className="shrink-0 font-mono text-[10px] font-black text-rose-200 tabular-nums">
               {activeBoss.hp} / {activeBoss.maxHp}
@@ -735,8 +737,9 @@ const RogueliteBottomLoadoutBar = memo(function RogueliteBottomLoadoutBar({
     >
       {/* Main Locked Weapon + Off-Hand Auto Module Slots */}
       <div
+        data-testid="roguelite-hud-loadout-bar"
         className={`flex items-center rounded-2xl border-2 border-[#4a2b13] bg-[#1a0f0a]/88 shadow-xl backdrop-blur-[2px] ${
-          compactSlots ? 'gap-1 px-2 py-1' : 'gap-2 px-3 py-1.5'
+          compactSlots ? 'gap-1.5 px-2.5 py-2' : 'gap-2 px-3 py-2'
         }`}
       >
         {/* Locked Main Weapon Slot */}
@@ -748,7 +751,7 @@ const RogueliteBottomLoadoutBar = memo(function RogueliteBottomLoadoutBar({
             isRangedWeapon
               ? 'border-sky-400 bg-gradient-to-b from-[#0c2d48] to-[#081c2e]'
               : 'border-amber-400 bg-gradient-to-b from-[#3d2312] to-[#241309]'
-          } ${compactSlots ? 'h-9 w-9 p-1' : 'h-12 w-12 p-1.5'}`}
+          } ${compactSlots ? 'h-9 w-9 px-1 pt-0.5 pb-1.5' : 'h-12 w-12 px-1.5 pt-1 pb-2'}`}
         >
           <img
             src={getRogueliteWeaponSpriteUrl(weaponId)}
@@ -756,12 +759,21 @@ const RogueliteBottomLoadoutBar = memo(function RogueliteBottomLoadoutBar({
             draggable={false}
             className="h-full w-full object-contain"
           />
-          <span className="absolute -top-1.5 -left-1.5 flex h-4 w-4 items-center justify-center rounded-full border border-[#2b1507] bg-amber-300 text-[#2b1507]">
-            <PadlockIcon className="h-2.5 w-2.5" />
+          <span
+            className={`absolute flex items-center justify-center rounded-full border border-[#2b1507] bg-amber-300 text-[#2b1507] ${
+              compactSlots ? '-top-1 -left-1 h-3.5 w-3.5' : '-top-1.5 -left-1.5 h-4 w-4'
+            }`}
+          >
+            <PadlockIcon className={compactSlots ? 'h-2 w-2' : 'h-2.5 w-2.5'} />
           </span>
           <span
             data-testid="roguelite-hud-weapon-style-badge"
-            className={`absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded-full border px-1 text-[8px] leading-tight font-black whitespace-nowrap shadow-xs ${
+            data-combat-style={weaponDef.combatStyle}
+            className={`absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded-full border font-black whitespace-nowrap shadow-xs ${
+              compactSlots
+                ? 'max-w-[36px] truncate px-1 py-0 text-[7px] leading-[1.15] tracking-tight'
+                : 'px-1.5 py-px text-[8px] leading-tight'
+            } ${
               isRangedWeapon
                 ? 'border-sky-300 bg-sky-700 text-sky-50'
                 : 'border-amber-300 bg-amber-700 text-amber-50'
@@ -775,7 +787,11 @@ const RogueliteBottomLoadoutBar = memo(function RogueliteBottomLoadoutBar({
           {weaponModIds.length > 0 && (
             <span
               data-testid="roguelite-hud-weapon-mod-badge"
-              className="absolute -top-1.5 -right-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full border border-[#2b1507] bg-amber-300 px-1 text-[9px] leading-none font-black text-[#2b1507] shadow-sm"
+              className={`absolute inline-flex items-center justify-center rounded-full border border-[#2b1507] bg-amber-300 leading-none font-black text-[#2b1507] shadow-sm ${
+                compactSlots
+                  ? '-top-1 -right-1 h-3.5 min-w-3.5 px-0.5 text-[8px]'
+                  : '-top-1.5 -right-1.5 h-4 min-w-4 px-1 text-[9px]'
+              }`}
             >
               ★{weaponModIds.length}
             </span>

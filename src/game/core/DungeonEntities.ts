@@ -46,6 +46,7 @@ export interface EnemyEntity {
   /** True for Layer 4 Biome Mini-Boss guarding the Golden Big Chest. */
   readonly isBoss?: boolean;
   readonly bossId?: BossId;
+  readonly bossName?: string;
   readonly bossNameZh?: string;
   readonly bossPattern?: BossSkillPattern;
   bossSkillPhase?: 'idle' | 'telegraph' | 'executing';

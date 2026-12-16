@@ -9,6 +9,7 @@
  * Zero React dependencies; mainline `src/data/weapons.ts` remains 100% untouched.
  */
 import { getWeaponSpriteUrl } from '../assets';
+import type { TranslationKey } from '../i18n';
 import { DEFAULT_WEAPON_ID, getWeaponDef, type WeaponId } from '../weapons';
 import type {
   RogueliteCombatStyle,
@@ -120,16 +121,59 @@ const FROST_SPIT_CARBINE_SVG_URL = encodeSvgDataUrl(`
 </svg>
 `);
 
-function makeMainlineMeleeEntry(id: WeaponId, order: number): RogueliteWeaponDef {
+const MELEE_WEAPON_I18N: Readonly<
+  Record<
+    Exclude<WeaponId, 'starlight_ladle'>,
+    {
+      readonly taglineKey: TranslationKey;
+      readonly descKey: TranslationKey;
+      readonly taglineEn: string;
+    }
+  >
+> = {
+  iron_spatula: {
+    taglineKey: 'rl_weapon_iron_spatula_tagline',
+    descKey: 'rl_weapon_iron_spatula_desc',
+    taglineEn: 'Balanced classic chef battle spatula',
+  },
+  butcher_cleaver: {
+    taglineKey: 'rl_weapon_butcher_cleaver_tagline',
+    descKey: 'rl_weapon_butcher_cleaver_desc',
+    taglineEn: 'Heavy wide blade · Devastating cleaves',
+  },
+  twin_whisks: {
+    taglineKey: 'rl_weapon_twin_whisks_tagline',
+    descKey: 'rl_weapon_twin_whisks_desc',
+    taglineEn: 'High-speed dual flurries · Cyclone finisher',
+  },
+  skewer_lance: {
+    taglineKey: 'rl_weapon_skewer_lance_tagline',
+    descKey: 'rl_weapon_skewer_lance_desc',
+    taglineEn: 'Long piercing corridor · Sweet-spot sniping',
+  },
+  cast_iron_wok: {
+    taglineKey: 'rl_weapon_cast_iron_wok_tagline',
+    descKey: 'rl_weapon_cast_iron_wok_desc',
+    taglineEn: '360° shockwave smash · All-around crowd clear',
+  },
+};
+
+function makeMainlineMeleeEntry(
+  id: Exclude<WeaponId, 'starlight_ladle'>,
+  order: number,
+): RogueliteWeaponDef {
   const base = getWeaponDef(id);
+  const meta = MELEE_WEAPON_I18N[id];
   return {
     id,
     order,
     combatStyle: 'melee',
     name: base.name,
     nameZh: base.nameZh,
+    taglineKey: meta.taglineKey,
+    descKey: meta.descKey,
     icon: base.icon,
-    tagline: base.taglineZh,
+    tagline: meta.taglineEn,
     taglineZh: base.taglineZh,
     passiveDescZh: base.passiveDescZh,
     damageMult: base.damageMult,

@@ -2325,7 +2325,7 @@ export class CombatSystem implements IGameSystem {
           callbacks.onFloatingText(
             player.x,
             player.y - player.radius - 26,
-            '⚱️ 不朽凤髓！锁血庇护',
+            t(this.locale, 'rl_phoenix_aegis_float'),
             '#fde047',
             { isCrit: true, durationSec: 1.45 },
           );
