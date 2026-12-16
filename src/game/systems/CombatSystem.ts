@@ -6,6 +6,7 @@ import {
   EMBER_CHARCOAL_CONFIG,
   HP_PER_CHEF_HAT,
   LAYER_TRANSITION_IFRAMES_SEC,
+  MAX_FRAME_DELTA_SEC,
   MAX_NORMAL_ENEMY_DROP_CHANCE,
   PLAYER_BASE_STATS,
 } from '@/config/constants';
@@ -88,6 +89,7 @@ import type { IGameSystem } from './types';
 
 const SLASH_EFFECT_DURATION_SEC = 0.16;
 const ENEMY_HIT_FLASH_SEC = 0.1;
+const MAX_COMBAT_STEP_TOTAL_DT_SEC = 10;
 const ENEMY_KNOCKBACK_SPEED = 260;
 export const PLAYER_IFRAMES_SEC = BASE_PLAYER_HIT_IFRAMES_SEC;
 export const PLAYER_HIT_FLASH_SEC = 0.26;
@@ -464,11 +466,12 @@ export class CombatSystem implements IGameSystem {
 
   setRogueliteContext(ctx: RogueliteCombatContext | null): void {
     this.rogueliteCtx = ctx;
-    if (ctx?.difficultyConfigOverride) {
-      this.difficultyConfig = ctx.difficultyConfigOverride;
-    } else if (ctx === null) {
-      this.difficultyConfig = getDifficultyConfig(this.difficulty);
-    }
+    this.difficultyConfig = ctx?.difficultyConfigOverride ?? getDifficultyConfig(this.difficulty);
+    setActiveBossDifficulty(this.difficultyConfig);
+  }
+
+  getActiveDifficultyConfig(): DungeonDifficultyConfig {
+    return this.difficultyConfig;
   }
 
   getRogueliteContext(): RogueliteCombatContext | null {
@@ -793,6 +796,18 @@ export class CombatSystem implements IGameSystem {
     return this.playerSignatureBaseDamage;
   }
 
+  private isRogueliteLootDrop(drop: Readonly<LootDropEntity>): boolean {
+    return drop.rogueliteGold !== undefined || drop.rogueliteXp !== undefined;
+  }
+
+  private clearBossProjectiles(): void {
+    for (let i = this.enemyProjectiles.length - 1; i >= 0; i -= 1) {
+      if (this.enemyProjectiles[i]?.isBossProjectile) {
+        this.enemyProjectiles.splice(i, 1);
+      }
+    }
+  }
+
   /**
    * Collects every unpicked loot drop currently on the floor into inventory.
    * Called before layer transition or run settlement so zero ingredients are lost.
@@ -801,6 +816,15 @@ export class CombatSystem implements IGameSystem {
     let collectedCount = 0;
     for (let i = 0; i < this.lootDrops.length; i += 1) {
       const drop = this.lootDrops[i]!;
+      if (this.isRogueliteLootDrop(drop)) {
+        if (this.rogueliteCtx) {
+          const gold = drop.rogueliteGold ?? 0;
+          const xp = drop.rogueliteXp ?? 0;
+          this.rogueliteCtx.onRogueliteLootPicked(gold, xp, drop.x, drop.y);
+          collectedCount += drop.quantity;
+        }
+        continue;
+      }
       onLootPicked(drop.ingredientId, drop.quantity);
       collectedCount += drop.quantity;
     }
@@ -1040,6 +1064,7 @@ export class CombatSystem implements IGameSystem {
         y: enemy.y,
       });
     }
+    this.clearBossProjectiles();
     return defeatedCount;
   }
 
@@ -1059,8 +1084,70 @@ export class CombatSystem implements IGameSystem {
     callbacks: CombatStepCallbacks;
     rng?: () => number;
   }): CombatStepResult {
+    const rawDtSec = options.dtSec;
+    if (!Number.isFinite(rawDtSec) || rawDtSec <= 0) {
+      return {
+        changed: false,
+        playerDefeated: false,
+        openedBigChest: false,
+        enteredDescentPortal: false,
+      };
+    }
+
+    const totalDtSec = Math.min(rawDtSec, MAX_COMBAT_STEP_TOTAL_DT_SEC);
+    if (totalDtSec <= MAX_FRAME_DELTA_SEC) {
+      return this.stepCombatSingleTick(options, totalDtSec);
+    }
+
+    let changed = false;
+    let playerDefeated = false;
+    let openedBigChest = false;
+    let enteredDescentPortal = false;
+    let remaining = totalDtSec;
+    let isFirst = true;
+    while (remaining > 1e-9) {
+      const subDt = Math.min(MAX_FRAME_DELTA_SEC, remaining);
+      remaining -= subDt;
+      const tickRes = this.stepCombatSingleTick(
+        isFirst ? options : { ...options, attackRequested: false },
+        subDt,
+      );
+      isFirst = false;
+      if (tickRes.changed) changed = true;
+      if (tickRes.playerDefeated) playerDefeated = true;
+      if (tickRes.openedBigChest) openedBigChest = true;
+      if (tickRes.enteredDescentPortal) enteredDescentPortal = true;
+      if (playerDefeated || enteredDescentPortal) break;
+    }
+
+    return {
+      changed,
+      playerDefeated,
+      openedBigChest,
+      enteredDescentPortal,
+    };
+  }
+
+  private stepCombatSingleTick(
+    options: {
+      dtSec: number;
+      layout: SceneLayout;
+      player: Readonly<PlayerSpatialState>;
+      stats: ComputedStats;
+      attackRequested: boolean;
+      biomeId: BiomeId;
+      godMode: boolean;
+      oneHitKill: boolean;
+      dropRateMult: number;
+      difficulty?: DungeonDifficulty;
+      blessings?: AggregatedBlessingModifiers;
+      victoryLootVacuum?: boolean;
+      callbacks: CombatStepCallbacks;
+      rng?: () => number;
+    },
+    dtSec: number,
+  ): CombatStepResult {
     const {
-      dtSec,
       layout,
       player,
       stats,
@@ -2540,9 +2627,8 @@ export class CombatSystem implements IGameSystem {
       });
       let secondaryHitCount = 0;
       for (let otherIdx = this.enemies.length - 1; otherIdx >= 0; otherIdx -= 1) {
-        if (otherIdx === enemyIndex) continue;
         const other = this.enemies[otherIdx];
-        if (!other) continue;
+        if (!other || other === enemy || other.id === enemy.id) continue;
         if (Math.hypot(other.x - enemy.x, other.y - enemy.y) <= splashRadius + other.radius) {
           secondaryHitCount += 1;
           this.damageEnemy({
@@ -2573,8 +2659,8 @@ export class CombatSystem implements IGameSystem {
         const rollX = enemy.x + (dx / dist) * 46;
         const rollY = enemy.y + (dy / dist) * 46;
         for (let otherIdx = this.enemies.length - 1; otherIdx >= 0; otherIdx -= 1) {
-          if (otherIdx === enemyIndex) continue;
-          const other = this.enemies[otherIdx]!;
+          const other = this.enemies[otherIdx];
+          if (!other || other === enemy || other.id === enemy.id) continue;
           if (Math.hypot(other.x - rollX, other.y - rollY) <= 58) {
             this.damageEnemy({
               enemyIndex: otherIdx,
@@ -2657,6 +2743,9 @@ export class CombatSystem implements IGameSystem {
       const idxNow = this.enemies.indexOf(enemy);
       if (idxNow >= 0) {
         this.enemies.splice(idxNow, 1);
+      }
+      if (wasBoss && !this.enemies.some((e) => e.isBoss && e.hp > 0)) {
+        this.clearBossProjectiles();
       }
       this.eventBus?.emit('enemy:killed', {
         enemyId: deadDefId,
@@ -4110,14 +4199,14 @@ export class CombatSystem implements IGameSystem {
         if (i < this.lootDrops.length) {
           this.lootDrops[i] = last;
         }
-        if (
-          this.rogueliteCtx &&
-          (drop.rogueliteGold !== undefined || drop.rogueliteXp !== undefined)
-        ) {
-          const gold = drop.rogueliteGold ?? 0;
-          const xp = drop.rogueliteXp ?? 0;
-          this.rogueliteCtx.onRogueliteLootPicked(gold, xp, drop.x, drop.y);
-          callbacks.onPlaySfx('pickup');
+        if (this.isRogueliteLootDrop(drop)) {
+          if (this.rogueliteCtx) {
+            const gold = drop.rogueliteGold ?? 0;
+            const xp = drop.rogueliteXp ?? 0;
+            this.rogueliteCtx.onRogueliteLootPicked(gold, xp, drop.x, drop.y);
+            callbacks.onPlaySfx('pickup');
+            pickedAny = true;
+          }
         } else {
           callbacks.onLootPicked(drop.ingredientId, drop.quantity);
           callbacks.onPlaySfx('pickup');
@@ -4128,8 +4217,8 @@ export class CombatSystem implements IGameSystem {
             `+${drop.quantity} ${ing?.visual.icon ?? '🧺'}`,
             '#86efac',
           );
+          pickedAny = true;
         }
-        pickedAny = true;
       }
     }
 

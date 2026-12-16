@@ -281,6 +281,8 @@ export interface RollingPinProjectile {
   traveledDist: number;
   readonly maxDist: number;
   readonly hitEnemyIds: Set<string>;
+  bounceCooldownSec?: number;
+  bounceCount?: number;
 }
 
 export interface LightningBoltVisual {

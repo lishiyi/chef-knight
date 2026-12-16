@@ -24,6 +24,8 @@ import type { ComputedStats } from './ProgressionSystem';
 
 const SLASH_EFFECT_DURATION_SEC = 0.16;
 const SPATULA_HIT_RADIUS = 18;
+export const ROLLING_PIN_BOUNCE_COOLDOWN_SEC = 0.12;
+export const ROLLING_PIN_MAX_BOUNCES = 8;
 
 export type SignatureDamageEnemyFn = (options: {
   enemyIndex: number;
@@ -524,6 +526,8 @@ export class SignatureSkillSystem {
           traveledDist: 0,
           maxDist,
           hitEnemyIds: new Set(),
+          bounceCooldownSec: 0,
+          bounceCount: 0,
         });
         const adrenalineSec = 3.0 + rollingTurboLv * 0.8;
         this.adrenalineTimerSec = Math.max(this.adrenalineTimerSec, adrenalineSec);
@@ -558,11 +562,13 @@ export class SignatureSkillSystem {
 
     for (let i = this.rollingPins.length - 1; i >= 0; i -= 1) {
       const pin = this.rollingPins[i]!;
+      pin.bounceCooldownSec = Math.max(0, (pin.bounceCooldownSec ?? 0) - dtSec);
+      const prevX = pin.x;
+      const prevY = pin.y;
       const dx = pin.vx * dtSec;
       const dy = pin.vy * dtSec;
       pin.x += dx;
       pin.y += dy;
-      pin.traveledDist += Math.hypot(dx, dy);
 
       let bounced = false;
       if (pin.x < minPinX || pin.x > maxPinX) {
@@ -589,25 +595,43 @@ export class SignatureSkillSystem {
             pin.vy = -pin.vy;
             pin.y += pin.y < cy ? -overlapY : overlapY;
           }
+          pin.x = Math.max(minPinX, Math.min(maxPinX, pin.x));
+          pin.y = Math.max(minPinY, Math.min(maxPinY, pin.y));
           bounced = true;
           break;
         }
       }
+      pin.traveledDist += Math.hypot(pin.x - prevX, pin.y - prevY);
+
+      let expiredFromBounces = false;
       if (bounced) {
         pin.angleRad = Math.atan2(pin.vy, pin.vx);
-        pin.damage = Math.max(1, Math.round(pin.damage * 0.65));
-        pin.hitEnemyIds.clear();
-        callbacks.onPlaySfx('hit');
-        callbacks.onParticles?.({
-          x: pin.x,
-          y: pin.y,
-          color: '#fbbf24',
-          count: 7,
-          speed: 140,
-          size: 4,
-          lifeSec: 0.25,
-          shape: 'spark',
-        });
+        if ((pin.bounceCooldownSec ?? 0) <= 0) {
+          const nextBounces = (pin.bounceCount ?? 0) + 1;
+          if (nextBounces > ROLLING_PIN_MAX_BOUNCES) {
+            expiredFromBounces = true;
+          } else {
+            pin.bounceCount = nextBounces;
+            pin.bounceCooldownSec = ROLLING_PIN_BOUNCE_COOLDOWN_SEC;
+            pin.damage = Math.max(1, Math.round(pin.damage * 0.65));
+            pin.hitEnemyIds.clear();
+            callbacks.onPlaySfx('hit');
+            callbacks.onParticles?.({
+              x: pin.x,
+              y: pin.y,
+              color: '#fbbf24',
+              count: 7,
+              speed: 140,
+              size: 4,
+              lifeSec: 0.25,
+              shape: 'spark',
+            });
+          }
+        }
+      }
+      if (expiredFromBounces) {
+        this.rollingPins.splice(i, 1);
+        continue;
       }
 
       for (const chest of host.chests) {
@@ -866,28 +890,36 @@ export class SignatureSkillSystem {
           }
         }
 
+        const targetIds: string[] = [];
         for (let eIdx = host.enemies.length - 1; eIdx >= 0; eIdx -= 1) {
-          const enemy = host.enemies[eIdx]!;
-          if (this.spatulaHitCooldowns.has(enemy.id)) continue;
+          const enemy = host.enemies[eIdx];
+          if (!enemy || this.spatulaHitCooldowns.has(enemy.id)) continue;
           if (Math.hypot(enemy.x - sp.x, enemy.y - sp.y) <= SPATULA_HIT_RADIUS + enemy.radius) {
-            this.spatulaHitCooldowns.set(enemy.id, hitCd);
-            host.damageEnemy({
-              enemyIndex: eIdx,
-              damage: oneHitKill ? enemy.maxHp : dmg,
-              sourceX: player.x,
-              sourceY: player.y,
-              knockSpeed: 165,
-              biomeId,
-              dropRateMult,
-              textColor: '#a7f3d0',
-              isSignature: true,
-              damageCategory: 'signature',
-              callbacks,
-              rng,
-            });
-            callbacks.onSignatureTriggered('spinning_spatulas');
-            changed = true;
+            targetIds.push(enemy.id);
           }
+        }
+        for (const tid of targetIds) {
+          if (this.spatulaHitCooldowns.has(tid)) continue;
+          const eIdx = host.enemies.findIndex((e) => e.id === tid);
+          if (eIdx === -1) continue;
+          const enemy = host.enemies[eIdx]!;
+          this.spatulaHitCooldowns.set(enemy.id, hitCd);
+          host.damageEnemy({
+            enemyIndex: eIdx,
+            damage: oneHitKill ? enemy.maxHp : dmg,
+            sourceX: player.x,
+            sourceY: player.y,
+            knockSpeed: 165,
+            biomeId,
+            dropRateMult,
+            textColor: '#a7f3d0',
+            isSignature: true,
+            damageCategory: 'signature',
+            callbacks,
+            rng,
+          });
+          callbacks.onSignatureTriggered('spinning_spatulas');
+          changed = true;
         }
       }
     }

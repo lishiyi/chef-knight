@@ -106,9 +106,17 @@ let activeBossDifficultyConfig: DungeonDifficultyConfig = getDifficultyConfig(
   DEFAULT_DUNGEON_DIFFICULTY,
 );
 
-/** Synchronizes the active dungeon difficulty for Boss AI steps routed via EnemyAISystem. */
-export function setActiveBossDifficulty(difficulty: DungeonDifficulty): void {
-  activeBossDifficultyConfig = getDifficultyConfig(difficulty);
+/** Synchronizes the active dungeon difficulty (or Roguelite override config) for Boss AI steps. */
+export function setActiveBossDifficulty(
+  difficulty: DungeonDifficulty | DungeonDifficultyConfig,
+): void {
+  activeBossDifficultyConfig =
+    typeof difficulty === 'string' ? getDifficultyConfig(difficulty) : difficulty;
+}
+
+/** Returns the currently active module-level Boss difficulty configuration. */
+export function getActiveBossDifficulty(): DungeonDifficultyConfig {
+  return activeBossDifficultyConfig;
 }
 
 /** Returns true when a Boss should transition into Spicy Enraged Phase 2 for the first time. */
