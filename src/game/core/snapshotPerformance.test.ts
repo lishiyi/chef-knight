@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FIXED_TIMESTEP_SEC } from '@/config/constants';
+import { isFeatureEnabled } from '@/config/featureFlags';
+import { type SnapshotBuildContext, SnapshotCache } from '@/game/core/SnapshotBuilder';
 import { createTestEngine } from '@/test/testHelpers';
 import { computeJoystickVector } from '@/ui/TouchJoystick';
 import { createStableShallowSelector, shallowObjectEqual } from '@/ui/useEngineStore';
@@ -221,5 +223,169 @@ describe('Snapshot Hot/Cold Layering, Store Subscriptions & Lifecycle Guards', (
         writable: true,
       });
     }
+  });
+
+  it('preserves cold snapshot reference equality when SnapshotCache.build uses uncached fallback branches', () => {
+    const engine = createTestEngine();
+    engine.goToScene('kitchen');
+    const internal = engine as unknown as {
+      createSnapshotBuildContext(): SnapshotBuildContext;
+    };
+    const rawCtx = internal.createSnapshotBuildContext();
+    const fallbackCtx: SnapshotBuildContext = {
+      ...rawCtx,
+      cachedTrophyBonuses: undefined,
+      cachedWeaponMasteryBonuses: undefined,
+      cachedReunionFeast: undefined,
+      cachedGourmetCritic: undefined,
+    };
+
+    const cache = new SnapshotCache();
+    const first = cache.build(fallbackCtx);
+    const second = cache.build(fallbackCtx);
+
+    expect(second.cold).toBe(first.cold);
+    expect(second.cold.trophyBonuses).toBe(first.cold.trophyBonuses);
+    expect(second.cold.weaponMasteryBonuses).toBe(first.cold.weaponMasteryBonuses);
+    expect(second.cold.reunionFeast).toBe(first.cold.reunionFeast);
+    expect(second.cold.gourmetCritic).toBe(first.cold.gourmetCritic);
+
+    // Mutating underlying state invalidates the affected fallback cache and produces a fresh cold snapshot
+    engine.grantDebugTrophy('trophy_mushroom');
+    const updatedCtx: SnapshotBuildContext = {
+      ...internal.createSnapshotBuildContext(),
+      cachedTrophyBonuses: undefined,
+      cachedWeaponMasteryBonuses: undefined,
+      cachedReunionFeast: undefined,
+      cachedGourmetCritic: undefined,
+    };
+    const third = cache.build(updatedCtx);
+    expect(third.cold).not.toBe(first.cold);
+    expect(third.cold.trophyBonuses).not.toBe(first.cold.trophyBonuses);
+    expect(third.cold.trophyBonuses.collectedCount).toBe(1);
+    expect(third.cold.weaponMasteryBonuses).toBe(first.cold.weaponMasteryBonuses);
+
+    engine.destroy();
+  });
+
+  it('isolates snapshot objects and nested OfferedBlessing elements from external mutation of engine state', () => {
+    const engine = createTestEngine();
+    engine.goToScene('kitchen');
+    engine.enterBiomeDungeon('fungal_foyer');
+
+    const internal = engine as unknown as {
+      effectiveStats: { damage: number; unlockedSignatureSkills: string[] };
+      runState: {
+        activeBlessings: { id: string; rarity: string }[];
+        pendingBlessingChoices: { id: string; rarity: string }[];
+      };
+      lastRunSummary: {
+        biomeId: string;
+        collectedIngredients: Record<string, number>;
+        damageBreakdown: { total: number };
+      } | null;
+      getTrophyBonuses(): { collectedCount: number; completedBiomeIds: string[] };
+      getWeaponMasteryBonuses(): { totalStars: number };
+      rogueliteController: {
+        cachedStats: { maxHp: number; activeSpecialEffects: string[] };
+      };
+      createSnapshotBuildContext(): SnapshotBuildContext;
+    };
+
+    internal.runState.activeBlessings = [{ id: 'blessing_fierce_flame', rarity: 'rare' }];
+    internal.runState.pendingBlessingChoices = [{ id: 'blessing_warm_broth', rarity: 'common' }];
+    internal.lastRunSummary = {
+      biomeId: 'fungal_foyer',
+      difficulty: 'standard',
+      reachedLayer: 1,
+      reason: 'manual_return',
+      enemiesDefeated: 3,
+      elitesDefeated: 0,
+      greenGemsCollected: 0,
+      spiceBagsCollected: 0,
+      emberCharcoalGained: 0,
+      collectedIngredients: { mushroom: 4 },
+      unlockedRecipeIds: [],
+      newlyUnlockedBiomeId: null,
+      triggeredEnding: false,
+      damageBreakdown: { basic: 100, signature: 0, blessing: 0, other: 0, total: 100 },
+    } as unknown as typeof internal.lastRunSummary;
+
+    const origDamage = internal.effectiveStats.damage;
+    const origSigLen = internal.effectiveStats.unlockedSignatureSkills.length;
+    const origTrophyCount = internal.getTrophyBonuses().collectedCount;
+    const origStars = internal.getWeaponMasteryBonuses().totalStars;
+    const origFlag = isFeatureEnabled('prestigeMode');
+    const origRlMaxHp = internal.rogueliteController.cachedStats.maxHp;
+
+    const snap = engine.getSnapshot();
+
+    // Attempt to mutate every exposed snapshot sub-object including OfferedBlessing elements
+    (snap.effectiveStats as { damage: number }).damage = 99999;
+    (snap.effectiveStats.unlockedSignatureSkills as string[]).push('hacked_skill');
+    (snap.trophyBonuses as { collectedCount: number }).collectedCount = 77;
+    (snap.trophyBonuses.completedBiomeIds as string[]).push('fungal_foyer');
+    (snap.weaponMasteryBonuses as { totalStars: number }).totalStars = 99;
+    (snap.featureFlags as { prestigeMode: boolean }).prestigeMode = !origFlag;
+    (snap.lastRunSummary as { biomeId: string }).biomeId = 'corrupted_biome';
+    (snap.lastRunSummary!.collectedIngredients as Record<string, number>).mushroom = 999;
+    (snap.lastRunSummary!.damageBreakdown as { total: number }).total = 0;
+    (snap.run.activeBlessings[0] as { rarity: string }).rarity = 'epic';
+    (snap.run.pendingBlessingChoices[0] as { id: string }).id = 'corrupted_blessing';
+    (snap.rogueliteCold.computedStats as { maxHp: number }).maxHp = 12345;
+    (snap.rogueliteCold.computedStats.activeSpecialEffects as string[]).push('hacked_effect');
+
+    // Engine internal state must remain completely untouched
+    expect(internal.effectiveStats.damage).toBe(origDamage);
+    expect(internal.effectiveStats.unlockedSignatureSkills).toHaveLength(origSigLen);
+    expect(internal.getTrophyBonuses().collectedCount).toBe(origTrophyCount);
+    expect(internal.getTrophyBonuses().completedBiomeIds).toHaveLength(0);
+    expect(internal.getWeaponMasteryBonuses().totalStars).toBe(origStars);
+    expect(isFeatureEnabled('prestigeMode')).toBe(origFlag);
+    expect(internal.lastRunSummary!.biomeId).toBe('fungal_foyer');
+    expect(internal.lastRunSummary!.collectedIngredients.mushroom).toBe(4);
+    expect(internal.lastRunSummary!.damageBreakdown.total).toBe(100);
+    expect(internal.runState.activeBlessings[0]).toEqual({
+      id: 'blessing_fierce_flame',
+      rarity: 'rare',
+    });
+    expect(internal.runState.pendingBlessingChoices[0]).toEqual({
+      id: 'blessing_warm_broth',
+      rarity: 'common',
+    });
+    expect(internal.rogueliteController.cachedStats.maxHp).toBe(origRlMaxHp);
+    expect(internal.rogueliteController.cachedStats.activeSpecialEffects).not.toContain(
+      'hacked_effect',
+    );
+
+    // Also verify mutable rogueliteHot passed into SnapshotCache.build is isolated & detects in-place changes
+    const cache = new SnapshotCache();
+    const mutableRlHot = {
+      ...snap.rogueliteHot,
+      active: true,
+      hp: 55,
+      activeBoss: { nameZh: 'Boss', hp: 500, maxHp: 500, telegraphing: false, enraged: false },
+      moduleCooldowns: [
+        {
+          instanceId: 'm1',
+          moduleId: 'mod_schnitzel_hammer' as const,
+          tier: 1 as const,
+          cooldownRatio: 0.5,
+        },
+      ],
+    };
+    const ctxWithHot: SnapshotBuildContext = {
+      ...internal.createSnapshotBuildContext(),
+      rogueliteHot: mutableRlHot,
+    };
+    const builtHot1 = cache.build(ctxWithHot);
+    (builtHot1.hot.rogueliteHot as { hp: number }).hp = 1;
+    (builtHot1.hot.rogueliteHot.activeBoss as { hp: number }).hp = 1;
+    (builtHot1.hot.rogueliteHot.moduleCooldowns[0] as { cooldownRatio: number }).cooldownRatio = 0;
+    expect(mutableRlHot.hp).toBe(55);
+    expect(mutableRlHot.activeBoss.hp).toBe(500);
+    expect(mutableRlHot.moduleCooldowns[0]!.cooldownRatio).toBe(0.5);
+
+    engine.destroy();
   });
 });

@@ -30,6 +30,7 @@ import {
   type WeaponId,
   type WeaponMasteryBonusTotals,
 } from '@/data';
+import type { RogueliteRunHistoryEntry } from '@/data/roguelite';
 import type { CanvasRenderer } from '@/game/render';
 import {
   type CombatSystem,
@@ -283,7 +284,8 @@ function reuseRogueliteHot(
   prev: RogueliteHotSnapshot | null,
   next: RogueliteHotSnapshot,
 ): RogueliteHotSnapshot {
-  if (prev === next) return prev;
+  const nextFrozen = next === FALLBACK_ROGUELITE_HOT || Object.isFrozen(next);
+  if (nextFrozen && prev === next) return prev;
   if (
     prev !== null &&
     prev.active === next.active &&
@@ -329,7 +331,14 @@ function reuseRogueliteHot(
   ) {
     return prev;
   }
-  return next;
+  if (nextFrozen) {
+    return next;
+  }
+  return {
+    ...next,
+    activeBoss: next.activeBoss ? { ...next.activeBoss } : null,
+    moduleCooldowns: next.moduleCooldowns.map((m) => ({ ...m })),
+  };
 }
 
 export function buildReunionFeastSnapshot(saveData: SaveData): ReunionFeastSnapshot {
@@ -788,7 +797,7 @@ function reuseFeatureFlags(
       return prev;
     }
   }
-  return src;
+  return { ...src };
 }
 
 function reuseBlessingList(
@@ -807,7 +816,93 @@ function reuseBlessingList(
       return prev;
     }
   }
-  return [...src];
+  return src.map((b) => ({ id: b.id, rarity: b.rarity }));
+}
+
+function cloneComputedStats(src: ComputedStats): ComputedStats {
+  return {
+    ...src,
+    unlockedSignatureSkills: [...src.unlockedSignatureSkills],
+  };
+}
+
+function cloneTrophyBonuses(src: TrophyBonusTotals): TrophyBonusTotals {
+  return {
+    ...src,
+    completedBiomeIds: [...src.completedBiomeIds],
+  };
+}
+
+function cloneWeaponMasteryBonuses(src: WeaponMasteryBonusTotals): WeaponMasteryBonusTotals {
+  return { ...src };
+}
+
+function cloneReunionFeastSnapshot(src: ReunionFeastSnapshot): ReunionFeastSnapshot {
+  return {
+    ...src,
+    requirements: src.requirements.map((r) => ({ ...r })),
+  };
+}
+
+function cloneGourmetCriticSnapshot(src: GourmetCriticSnapshot): GourmetCriticSnapshot {
+  return {
+    ...src,
+    items: src.items.map((item) => ({ ...item })),
+    rewardPreview: src.rewardPreview ? { ...src.rewardPreview } : null,
+  };
+}
+
+function cloneRunSummarySnapshot(src: RunSummarySnapshot): RunSummarySnapshot {
+  return {
+    ...src,
+    collectedIngredients: { ...src.collectedIngredients },
+    unlockedRecipeIds: [...src.unlockedRecipeIds],
+    damageBreakdown: { ...src.damageBreakdown },
+  };
+}
+
+function cloneRogueliteHistoryEntry(h: RogueliteRunHistoryEntry): RogueliteRunHistoryEntry {
+  return {
+    ...h,
+    equippedModules: h.equippedModules.map((m) => ({ ...m })),
+    weaponModIds: [...h.weaponModIds],
+    ownedItems: { ...h.ownedItems },
+    runStats: { ...h.runStats },
+    finalStats: {
+      ...h.finalStats,
+      activeSpecialEffects: [...h.finalStats.activeSpecialEffects],
+      rawDeltas: { ...h.finalStats.rawDeltas },
+    },
+  };
+}
+
+function cloneRogueliteColdSnapshot(
+  src: RogueliteColdSnapshot,
+  clonedHistory: readonly RogueliteRunHistoryEntry[],
+): RogueliteColdSnapshot {
+  return {
+    ...src,
+    ownedItems: { ...src.ownedItems },
+    equippedModules: src.equippedModules.map((m) => ({ ...m })),
+    weaponModIds: [...src.weaponModIds],
+    shopOffers: src.shopOffers.map((o) => ({ ...o })),
+    pendingLevelUpChoices: src.pendingLevelUpChoices.map((c) => ({
+      ...c,
+      statDelta: { ...c.statDelta },
+    })),
+    pendingWeaponModChoices: src.pendingWeaponModChoices.map((m) => ({
+      ...m,
+      statDelta: { ...m.statDelta },
+    })),
+    computedStats: {
+      ...src.computedStats,
+      activeSpecialEffects: [...src.computedStats.activeSpecialEffects],
+      rawDeltas: { ...src.computedStats.rawDeltas },
+    },
+    runStats: { ...src.runStats },
+    meta: { ...src.meta },
+    history: clonedHistory,
+  };
 }
 
 function reuseActiveBossSnapshot(
@@ -1078,6 +1173,48 @@ export class SnapshotCache {
   private prevSaveStatus: SavePersistenceStatus | null = null;
   private prevFeatureFlags: Readonly<FeatureFlags> | null = null;
 
+  // Cold defensive-copy & fallback-memoization caches
+  private prevEffectiveStatsSrc: ComputedStats | null = null;
+  private prevEffectiveStats: ComputedStats | null = null;
+  private prevTrophyBonusesSrc: TrophyBonusTotals | null = null;
+  private prevFallbackTrophyRef: Readonly<Record<string, number>> | null = null;
+  private prevTrophyBonuses: TrophyBonusTotals | null = null;
+  private prevWeaponMasteryBonusesSrc: WeaponMasteryBonusTotals | null = null;
+  private prevFallbackWeaponKillsRef: Readonly<Record<string, number>> | null = null;
+  private prevWeaponMasteryBonuses: WeaponMasteryBonusTotals | null = null;
+  private prevReunionFeastSrc: ReunionFeastSnapshot | null = null;
+  private prevFallbackReunionClearedRef: readonly BiomeId[] | null = null;
+  private prevFallbackReunionInventoryRef: Readonly<Record<string, number>> | null = null;
+  private prevFallbackReunionEndingSeen = false;
+  private prevReunionFeast: ReunionFeastSnapshot | null = null;
+  private prevGourmetCriticSrc: GourmetCriticSnapshot | null = null;
+  private prevFallbackCriticDay = -1;
+  private prevFallbackCriticInventoryRef: Readonly<Record<string, number>> | null = null;
+  private prevFallbackCriticUnlockedBiomesRef: readonly BiomeId[] | null = null;
+  private prevFallbackCriticCookCountsRef: Readonly<Record<string, number>> | null = null;
+  private prevFallbackCriticRepRemaining = -1;
+  private prevFallbackCriticReviewsCompleted = -1;
+  private prevFallbackCriticDishPriceMult = Number.NaN;
+  private prevFallbackCriticCelebrating = false;
+  private prevFallbackCriticActive = false;
+  private prevFallbackCriticVisitSeq = -1;
+  private prevFallbackCriticExpiresAfterDay = -1;
+  private prevFallbackCriticItems:
+    | readonly {
+        readonly recipeId: string;
+        readonly sourceBiomeId: BiomeId;
+        readonly requiredCount: number;
+        readonly deliveredCount: number;
+      }[]
+    | null = null;
+  private prevGourmetCritic: GourmetCriticSnapshot | null = null;
+  private prevLastRunSummarySrc: RunSummarySnapshot | null = null;
+  private prevLastRunSummary: RunSummarySnapshot | null = null;
+  private prevRogueliteColdSrc: RogueliteColdSnapshot | null = null;
+  private prevRogueliteCold: RogueliteColdSnapshot | null = null;
+  private prevRogueliteHistorySrc: readonly RogueliteRunHistoryEntry[] | null = null;
+  private prevRogueliteHistory: readonly RogueliteRunHistoryEntry[] | null = null;
+
   // Hot sub-slice caches
   private prevPlayer: PlayerSnapshot | null = null;
   private prevCamera: CameraSnapshot | null = null;
@@ -1280,8 +1417,31 @@ export class SnapshotCache {
       saveData.trophyPityCounts,
     );
     this.prevTrophyPityCounts = trophyPityCounts;
-    const trophyBonuses =
-      ctx.cachedTrophyBonuses ?? computeTrophyBonuses(Object.keys(saveData.collectedTrophies));
+    let trophyBonuses: TrophyBonusTotals;
+    if (ctx.cachedTrophyBonuses !== undefined) {
+      if (
+        ctx.cachedTrophyBonuses === this.prevTrophyBonusesSrc &&
+        this.prevTrophyBonuses !== null
+      ) {
+        trophyBonuses = this.prevTrophyBonuses;
+      } else {
+        trophyBonuses = cloneTrophyBonuses(ctx.cachedTrophyBonuses);
+        this.prevTrophyBonusesSrc = ctx.cachedTrophyBonuses;
+        this.prevFallbackTrophyRef = null;
+        this.prevTrophyBonuses = trophyBonuses;
+      }
+    } else if (
+      this.prevTrophyBonusesSrc === null &&
+      this.prevFallbackTrophyRef === collectedTrophies &&
+      this.prevTrophyBonuses !== null
+    ) {
+      trophyBonuses = this.prevTrophyBonuses;
+    } else {
+      trophyBonuses = cloneTrophyBonuses(computeTrophyBonuses(Object.keys(collectedTrophies)));
+      this.prevTrophyBonusesSrc = null;
+      this.prevFallbackTrophyRef = collectedTrophies;
+      this.prevTrophyBonuses = trophyBonuses;
+    }
     const recipeCookCounts = reuseNumberRecord(
       this.prevRecipeCookCounts,
       saveData.recipeCookCounts,
@@ -1292,8 +1452,33 @@ export class SnapshotCache {
       saveData.weaponKillCounts,
     );
     this.prevWeaponKillCounts = weaponKillCounts;
-    const weaponMasteryBonuses =
-      ctx.cachedWeaponMasteryBonuses ?? computeWeaponMasteryBonuses(saveData.weaponKillCounts);
+    let weaponMasteryBonuses: WeaponMasteryBonusTotals;
+    if (ctx.cachedWeaponMasteryBonuses !== undefined) {
+      if (
+        ctx.cachedWeaponMasteryBonuses === this.prevWeaponMasteryBonusesSrc &&
+        this.prevWeaponMasteryBonuses !== null
+      ) {
+        weaponMasteryBonuses = this.prevWeaponMasteryBonuses;
+      } else {
+        weaponMasteryBonuses = cloneWeaponMasteryBonuses(ctx.cachedWeaponMasteryBonuses);
+        this.prevWeaponMasteryBonusesSrc = ctx.cachedWeaponMasteryBonuses;
+        this.prevFallbackWeaponKillsRef = null;
+        this.prevWeaponMasteryBonuses = weaponMasteryBonuses;
+      }
+    } else if (
+      this.prevWeaponMasteryBonusesSrc === null &&
+      this.prevFallbackWeaponKillsRef === weaponKillCounts &&
+      this.prevWeaponMasteryBonuses !== null
+    ) {
+      weaponMasteryBonuses = this.prevWeaponMasteryBonuses;
+    } else {
+      weaponMasteryBonuses = cloneWeaponMasteryBonuses(
+        computeWeaponMasteryBonuses(weaponKillCounts),
+      );
+      this.prevWeaponMasteryBonusesSrc = null;
+      this.prevFallbackWeaponKillsRef = weaponKillCounts;
+      this.prevWeaponMasteryBonuses = weaponMasteryBonuses;
+    }
     const activeWeaponMasteryBonus = reuseActiveWeaponMasteryBonus(
       this.prevActiveWeaponMasteryBonus,
       getWeaponActiveMasteryBonus(
@@ -1333,10 +1518,128 @@ export class SnapshotCache {
     const featureFlags = reuseFeatureFlags(this.prevFeatureFlags, getFeatureFlags());
     this.prevFeatureFlags = featureFlags;
 
-    const reunionFeast = ctx.cachedReunionFeast ?? buildReunionFeastSnapshot(saveData);
-    const gourmetCritic =
-      ctx.cachedGourmetCritic ??
-      buildGourmetCriticSnapshot(saveData, effectiveStats.dishPriceMult, criticCelebrateTimerSec);
+    let safeEffectiveStats: ComputedStats;
+    if (effectiveStats === this.prevEffectiveStatsSrc && this.prevEffectiveStats !== null) {
+      safeEffectiveStats = this.prevEffectiveStats;
+    } else {
+      safeEffectiveStats = cloneComputedStats(effectiveStats);
+      this.prevEffectiveStatsSrc = effectiveStats;
+      this.prevEffectiveStats = safeEffectiveStats;
+    }
+
+    let reunionFeast: ReunionFeastSnapshot;
+    if (ctx.cachedReunionFeast !== undefined) {
+      if (ctx.cachedReunionFeast === this.prevReunionFeastSrc && this.prevReunionFeast !== null) {
+        reunionFeast = this.prevReunionFeast;
+      } else {
+        reunionFeast = cloneReunionFeastSnapshot(ctx.cachedReunionFeast);
+        this.prevReunionFeastSrc = ctx.cachedReunionFeast;
+        this.prevFallbackReunionClearedRef = null;
+        this.prevFallbackReunionInventoryRef = null;
+        this.prevReunionFeast = reunionFeast;
+      }
+    } else if (
+      this.prevReunionFeastSrc === null &&
+      this.prevFallbackReunionClearedRef === clearedBiomes &&
+      this.prevFallbackReunionInventoryRef === inventory &&
+      this.prevFallbackReunionEndingSeen === saveData.endingSeen &&
+      this.prevReunionFeast !== null
+    ) {
+      reunionFeast = this.prevReunionFeast;
+    } else {
+      reunionFeast = buildReunionFeastSnapshot(saveData);
+      this.prevReunionFeastSrc = null;
+      this.prevFallbackReunionClearedRef = clearedBiomes;
+      this.prevFallbackReunionInventoryRef = inventory;
+      this.prevFallbackReunionEndingSeen = saveData.endingSeen;
+      this.prevReunionFeast = reunionFeast;
+    }
+
+    let gourmetCritic: GourmetCriticSnapshot;
+    if (ctx.cachedGourmetCritic !== undefined) {
+      if (
+        ctx.cachedGourmetCritic === this.prevGourmetCriticSrc &&
+        this.prevGourmetCritic !== null
+      ) {
+        gourmetCritic = this.prevGourmetCritic;
+      } else {
+        gourmetCritic = cloneGourmetCriticSnapshot(ctx.cachedGourmetCritic);
+        this.prevGourmetCriticSrc = ctx.cachedGourmetCritic;
+        this.prevFallbackCriticItems = null;
+        this.prevGourmetCritic = gourmetCritic;
+      }
+    } else {
+      const rawCritic = saveData.gourmetCritic;
+      const criticActive = Boolean(rawCritic?.active && rawCritic.items.length > 0);
+      const criticCelebrating = !criticActive && criticCelebrateTimerSec > 0;
+      const criticVisitSeq = rawCritic?.visitSeq ?? 0;
+      const criticExpiresAfterDay = rawCritic?.expiresAfterDay ?? 0;
+      const rawCriticItems = rawCritic?.items;
+      let criticItemsEqual = false;
+      if (this.prevFallbackCriticItems !== null) {
+        const len = rawCriticItems?.length ?? 0;
+        if (this.prevFallbackCriticItems.length === len) {
+          criticItemsEqual = true;
+          for (let i = 0; i < len; i += 1) {
+            const a = this.prevFallbackCriticItems[i]!;
+            const b = rawCriticItems![i]!;
+            if (
+              a.recipeId !== b.recipeId ||
+              a.sourceBiomeId !== b.sourceBiomeId ||
+              a.requiredCount !== b.requiredCount ||
+              a.deliveredCount !== b.deliveredCount
+            ) {
+              criticItemsEqual = false;
+              break;
+            }
+          }
+        }
+      }
+      if (
+        this.prevGourmetCriticSrc === null &&
+        this.prevGourmetCritic !== null &&
+        criticItemsEqual &&
+        this.prevFallbackCriticDay === businessDay &&
+        this.prevFallbackCriticInventoryRef === inventory &&
+        this.prevFallbackCriticUnlockedBiomesRef === unlockedBiomes &&
+        this.prevFallbackCriticCookCountsRef === recipeCookCounts &&
+        this.prevFallbackCriticRepRemaining === saveData.criticReputationDishesRemaining &&
+        this.prevFallbackCriticReviewsCompleted === saveData.criticReviewsCompleted &&
+        this.prevFallbackCriticDishPriceMult === effectiveStats.dishPriceMult &&
+        this.prevFallbackCriticCelebrating === criticCelebrating &&
+        this.prevFallbackCriticActive === criticActive &&
+        this.prevFallbackCriticVisitSeq === criticVisitSeq &&
+        this.prevFallbackCriticExpiresAfterDay === criticExpiresAfterDay
+      ) {
+        gourmetCritic = this.prevGourmetCritic;
+      } else {
+        gourmetCritic = buildGourmetCriticSnapshot(
+          saveData,
+          effectiveStats.dishPriceMult,
+          criticCelebrateTimerSec,
+        );
+        this.prevGourmetCriticSrc = null;
+        this.prevFallbackCriticDay = businessDay;
+        this.prevFallbackCriticInventoryRef = inventory;
+        this.prevFallbackCriticUnlockedBiomesRef = unlockedBiomes;
+        this.prevFallbackCriticCookCountsRef = recipeCookCounts;
+        this.prevFallbackCriticRepRemaining = saveData.criticReputationDishesRemaining;
+        this.prevFallbackCriticReviewsCompleted = saveData.criticReviewsCompleted;
+        this.prevFallbackCriticDishPriceMult = effectiveStats.dishPriceMult;
+        this.prevFallbackCriticCelebrating = criticCelebrating;
+        this.prevFallbackCriticActive = criticActive;
+        this.prevFallbackCriticVisitSeq = criticVisitSeq;
+        this.prevFallbackCriticExpiresAfterDay = criticExpiresAfterDay;
+        this.prevFallbackCriticItems = (rawCriticItems ?? []).map((item) => ({
+          recipeId: item.recipeId,
+          sourceBiomeId: item.sourceBiomeId,
+          requiredCount: item.requiredCount,
+          deliveredCount: item.deliveredCount,
+        }));
+        this.prevGourmetCritic = gourmetCritic;
+      }
+    }
+
     const onboardingHint = computeOnboardingHint({
       saveData,
       scene,
@@ -1344,7 +1647,43 @@ export class SnapshotCache {
       cachedTotalCookedDishes,
     });
 
-    const rogueliteCold = ctx.rogueliteCold ?? FALLBACK_ROGUELITE_COLD;
+    let safeLastRunSummary: RunSummarySnapshot | null;
+    if (lastRunSummary === null) {
+      safeLastRunSummary = null;
+      this.prevLastRunSummarySrc = null;
+      this.prevLastRunSummary = null;
+    } else if (lastRunSummary === this.prevLastRunSummarySrc && this.prevLastRunSummary !== null) {
+      safeLastRunSummary = this.prevLastRunSummary;
+    } else {
+      safeLastRunSummary = cloneRunSummarySnapshot(lastRunSummary);
+      this.prevLastRunSummarySrc = lastRunSummary;
+      this.prevLastRunSummary = safeLastRunSummary;
+    }
+
+    const rawRogueliteCold = ctx.rogueliteCold ?? FALLBACK_ROGUELITE_COLD;
+    let rogueliteCold: RogueliteColdSnapshot;
+    if (rawRogueliteCold === FALLBACK_ROGUELITE_COLD) {
+      rogueliteCold = FALLBACK_ROGUELITE_COLD;
+      this.prevRogueliteColdSrc = FALLBACK_ROGUELITE_COLD;
+      this.prevRogueliteCold = FALLBACK_ROGUELITE_COLD;
+    } else if (rawRogueliteCold === this.prevRogueliteColdSrc && this.prevRogueliteCold !== null) {
+      rogueliteCold = this.prevRogueliteCold;
+    } else {
+      let clonedHistory: readonly RogueliteRunHistoryEntry[];
+      if (
+        rawRogueliteCold.history === this.prevRogueliteHistorySrc &&
+        this.prevRogueliteHistory !== null
+      ) {
+        clonedHistory = this.prevRogueliteHistory;
+      } else {
+        clonedHistory = rawRogueliteCold.history.map(cloneRogueliteHistoryEntry);
+        this.prevRogueliteHistorySrc = rawRogueliteCold.history;
+        this.prevRogueliteHistory = clonedHistory;
+      }
+      rogueliteCold = cloneRogueliteColdSnapshot(rawRogueliteCold, clonedHistory);
+      this.prevRogueliteColdSrc = rawRogueliteCold;
+      this.prevRogueliteCold = rogueliteCold;
+    }
     const prevC = this.prevCold;
     const cold: ColdGameSnapshot =
       prevC !== null &&
@@ -1355,7 +1694,7 @@ export class SnapshotCache {
       prevC.endingSeen === saveData.endingSeen &&
       prevC.reunionFeast === reunionFeast &&
       prevC.gourmetCritic === gourmetCritic &&
-      prevC.effectiveStats === effectiveStats &&
+      prevC.effectiveStats === safeEffectiveStats &&
       prevC.arena === arena &&
       prevC.uiNotice === nextUiNotice &&
       prevC.achievementToast === nextAchievementToast &&
@@ -1417,7 +1756,7 @@ export class SnapshotCache {
       prevC.locale === saveData.settings.locale &&
       prevC.settings === settings &&
       prevC.saveStatus === saveStatus &&
-      prevC.lastRunSummary === lastRunSummary &&
+      prevC.lastRunSummary === safeLastRunSummary &&
       prevC.rogueliteCold === rogueliteCold &&
       prevC.featureFlags === featureFlags
         ? prevC
@@ -1429,7 +1768,7 @@ export class SnapshotCache {
             endingSeen: saveData.endingSeen,
             reunionFeast,
             gourmetCritic,
-            effectiveStats,
+            effectiveStats: safeEffectiveStats,
             arena,
             uiNotice: nextUiNotice,
             achievementToast: nextAchievementToast,
@@ -1491,7 +1830,7 @@ export class SnapshotCache {
             locale: saveData.settings.locale,
             settings,
             saveStatus,
-            lastRunSummary,
+            lastRunSummary: safeLastRunSummary,
             rogueliteCold,
             featureFlags,
           };

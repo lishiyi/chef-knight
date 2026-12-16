@@ -3059,15 +3059,20 @@ export class RogueliteSessionController {
         rawDeltas: { ...this.cachedStats.rawDeltas },
       },
     };
-    const finalMeta = this.saveStore.recordRunFinished({
+    const finishResult = this.saveStore.recordRunFinished({
       score: this.run.score,
       highestWave: this.run.currentWave,
       cleared,
       historyEntry,
     });
-    this.cachedMeta = finalMeta;
-    this.cachedHistory = this.saveStore.loadHistory();
+    this.cachedMeta = finishResult.meta;
+    if (finishResult.saved || finishResult.activeRunCleared) {
+      this.cachedHistory = this.saveStore.loadHistory();
+    }
     this.cachedHasResumableRun = false;
+    if (!finishResult.saved) {
+      this.ctx.showNotice('⚠️ 炉火试炼战绩未能写入本地存档（存储空间不足或受限）');
+    }
 
     if (!skipVictoryFanfare) {
       this.ctx.sound.play(cleared ? 'result_victory' : 'result_return');

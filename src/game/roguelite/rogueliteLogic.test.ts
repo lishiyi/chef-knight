@@ -902,11 +902,14 @@ describe('RogueliteSaveStore isolation & fault tolerance', () => {
     const loadedRun = rlStore.loadActiveRun();
     expect(loadedRun).toEqual(run);
 
-    const metaAfterClear = rlStore.recordRunFinished({
+    const clearResult = rlStore.recordRunFinished({
       score: 5200,
       highestWave: ROGUELITE_TOTAL_WAVES,
       cleared: true,
     });
+    expect(clearResult.saved).toBe(true);
+    expect(clearResult.activeRunCleared).toBe(true);
+    const metaAfterClear = clearResult.meta;
     expect(metaAfterClear.bestScore).toBe(5200);
     expect(metaAfterClear.highestWave).toBe(ROGUELITE_TOTAL_WAVES);
     expect(metaAfterClear.totalClears).toBe(1);
@@ -1231,6 +1234,313 @@ describe('RogueliteSaveStore isolation & fault tolerance', () => {
     for (const call of setSpy.mock.calls) {
       expect(call[0]).toBe(ROGUELITE_STORAGE_KEY);
     }
+  });
+
+  it('signals failure and prevents finished-run resurrection when storage.setItem throws on recordRunFinished', () => {
+    const { store } = createMemoryStorage();
+    let failSetItem = false;
+    const flakyBackend = {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        if (failSetItem) {
+          throw new Error('QuotaExceededError');
+        }
+        store.set(key, value);
+      },
+      removeItem: (key: string) => {
+        store.delete(key);
+      },
+    };
+    const rlStore = new RogueliteSaveStore(ROGUELITE_STORAGE_KEY, flakyBackend);
+
+    const activeRun: RogueliteRunState = {
+      runId: 'run_no_resurrect',
+      version: ROGUELITE_SAVE_SCHEMA_VERSION,
+      startedAtIso: '2026-01-01T00:00:00.000Z',
+      updatedAtIso: '2026-01-01T00:02:00.000Z',
+      archetypeId: DEFAULT_CHEF_ARCHETYPE_ID,
+      weaponId: DEFAULT_WEAPON_ID,
+      combatStyle: 'melee',
+      currentWave: 5,
+      phase: 'shop',
+      level: 4,
+      xp: 10,
+      gold: 60,
+      leftoverBountyPool: 0,
+      currentHp: 72,
+      rerollCountThisShop: 0,
+      levelUpStatDeltas: [],
+      ownedItems: {},
+      equippedModules: [],
+      weaponModIds: [],
+      shopOffers: [],
+      totalKills: 45,
+      bossesSlain: 1,
+      score: 900,
+      runStats: createEmptyRogueliteRunStats(),
+    };
+    expect(rlStore.saveActiveRun(activeRun)).toBe(true);
+    expect(rlStore.loadActiveRun()?.runId).toBe('run_no_resurrect');
+
+    // Simulate persistent setItem failure on run settlement
+    failSetItem = true;
+    const result = rlStore.recordRunFinished({
+      score: 1500,
+      highestWave: 5,
+      cleared: false,
+    });
+    expect(result.saved).toBe(false);
+    expect(rlStore.loadActiveRun()).toBeNull();
+
+    // Simulate tight-quota failure where full history write throws but minimal clear envelope succeeds
+    failSetItem = false;
+    const quotaStore = new Map<string, string>();
+    const waveCfg = ROGUELITE_WAVES[0]!;
+    let quotaLimit = Number.POSITIVE_INFINITY;
+    const quotaBackend = {
+      getItem: (key: string) => quotaStore.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        if (value.length > quotaLimit) {
+          throw new Error('QuotaExceededError');
+        }
+        quotaStore.set(key, value);
+      },
+      removeItem: (key: string) => {
+        quotaStore.delete(key);
+      },
+    };
+    const quotaRlStore = new RogueliteSaveStore(ROGUELITE_STORAGE_KEY, quotaBackend);
+    expect(quotaRlStore.saveActiveRun(activeRun)).toBe(true);
+    // Allow minimal clear envelope (~200 bytes) while rejecting full history entry payload
+    quotaLimit = 400;
+    const degraded = quotaRlStore.recordRunFinished({
+      score: 2100,
+      highestWave: 6,
+      cleared: true,
+      historyEntry: {
+        runId: activeRun.runId,
+        finishedAtIso: '2026-01-01T00:05:00.000Z',
+        cleared: true,
+        reachedWave: 6,
+        stageIndex: waveCfg.stageIndex,
+        floorIndex: waveCfg.floorIndex,
+        biomeId: waveCfg.biomeId,
+        weaponId: DEFAULT_WEAPON_ID,
+        combatStyle: 'melee',
+        level: 4,
+        score: 2100,
+        totalKills: 60,
+        bossesSlain: 2,
+        equippedModules: [],
+        weaponModIds: [],
+        ownedItems: {},
+        runStats: createEmptyRogueliteRunStats(),
+        finalStats: computeRogueliteStats({}),
+      },
+    });
+    expect(degraded.saved).toBe(false);
+    expect(degraded.activeRunCleared).toBe(true);
+    // Even a fresh store instance (simulating page reload) must not resurrect the finished run
+    const reloadedStore = new RogueliteSaveStore(ROGUELITE_STORAGE_KEY, quotaBackend);
+    expect(reloadedStore.loadActiveRun()).toBeNull();
+    expect(reloadedStore.loadMeta().bestScore).toBe(2100);
+  });
+
+  it('preserves meta and history when getItem transiently throws and rejects invalid runId on saveActiveRun', () => {
+    const { store } = createMemoryStorage();
+    const waveCfg = ROGUELITE_WAVES[2]!;
+    const existingEnvelope = {
+      version: ROGUELITE_SAVE_SCHEMA_VERSION,
+      meta: {
+        version: ROGUELITE_SAVE_SCHEMA_VERSION,
+        updatedAtIso: '2026-01-01T00:00:00.000Z',
+        bestScore: 8888,
+        highestWave: 18,
+        totalClears: 3,
+        totalRuns: 7,
+      },
+      activeRun: null,
+      history: [
+        {
+          runId: 'hist_precious_1',
+          finishedAtIso: '2026-01-01T00:00:00.000Z',
+          cleared: true,
+          reachedWave: 3,
+          stageIndex: waveCfg.stageIndex,
+          floorIndex: waveCfg.floorIndex,
+          biomeId: waveCfg.biomeId,
+          weaponId: DEFAULT_WEAPON_ID,
+          combatStyle: 'melee',
+          level: 10,
+          score: 8888,
+          totalKills: 300,
+          bossesSlain: 4,
+          equippedModules: [],
+          weaponModIds: [],
+          ownedItems: {},
+          runStats: createEmptyRogueliteRunStats(),
+          finalStats: computeRogueliteStats({}),
+        },
+      ],
+    };
+    store.set(ROGUELITE_STORAGE_KEY, JSON.stringify(existingEnvelope));
+
+    let throwOnGetCount = 1;
+    const setSpy = vi.fn((key: string, value: string) => {
+      store.set(key, value);
+    });
+    const transientBackend = {
+      getItem: (key: string) => {
+        if (throwOnGetCount > 0) {
+          throwOnGetCount -= 1;
+          throw new Error('Transient storage read failure');
+        }
+        return store.get(key) ?? null;
+      },
+      setItem: setSpy,
+      removeItem: (key: string) => {
+        store.delete(key);
+      },
+    };
+    const rlStore = new RogueliteSaveStore(ROGUELITE_STORAGE_KEY, transientBackend);
+
+    const validRun: RogueliteRunState = {
+      runId: 'run_valid_after_error',
+      version: ROGUELITE_SAVE_SCHEMA_VERSION,
+      startedAtIso: '2026-01-02T00:00:00.000Z',
+      updatedAtIso: '2026-01-02T00:01:00.000Z',
+      archetypeId: DEFAULT_CHEF_ARCHETYPE_ID,
+      weaponId: DEFAULT_WEAPON_ID,
+      combatStyle: 'melee',
+      currentWave: 2,
+      phase: 'combat',
+      level: 2,
+      xp: 5,
+      gold: 20,
+      leftoverBountyPool: 0,
+      currentHp: 70,
+      rerollCountThisShop: 0,
+      levelUpStatDeltas: [],
+      ownedItems: {},
+      equippedModules: [],
+      weaponModIds: [],
+      shopOffers: [],
+      totalKills: 12,
+      bossesSlain: 0,
+      score: 120,
+      runStats: createEmptyRogueliteRunStats(),
+    };
+
+    // First getItem throws -> saveActiveRun aborts without overwriting existing storage
+    expect(rlStore.saveActiveRun(validRun)).toBe(false);
+    expect(setSpy).not.toHaveBeenCalled();
+
+    // Backend has now recovered -> original meta and history remain completely intact
+    const recovered = rlStore.load();
+    expect(recovered.meta.bestScore).toBe(8888);
+    expect(recovered.meta.highestWave).toBe(18);
+    expect(recovered.meta.totalClears).toBe(3);
+    expect(recovered.meta.totalRuns).toBe(7);
+    expect(recovered.history).toHaveLength(1);
+    expect(recovered.history[0]?.runId).toBe('hist_precious_1');
+
+    // Invalid runId is rejected immediately without writing activeRun: null
+    const callsBeforeInvalid = setSpy.mock.calls.length;
+    expect(rlStore.saveActiveRun({ ...validRun, runId: '   ' })).toBe(false);
+    expect(rlStore.saveActiveRun({ ...validRun, runId: '' })).toBe(false);
+    expect(setSpy.mock.calls.length).toBe(callsBeforeInvalid);
+  });
+
+  it('rejects terminal defeat/victory checkpoints, clamps currentHp to [0, maxHp], and deduplicates shopOffers by slotIndex', () => {
+    const { backend, store } = createMemoryStorage();
+    const rlStore = new RogueliteSaveStore(ROGUELITE_STORAGE_KEY, backend);
+
+    // 1) Terminal phases ('defeat' and 'victory') must never restore as active checkpoints
+    for (const terminalPhase of ['defeat', 'victory'] as const) {
+      store.set(
+        ROGUELITE_STORAGE_KEY,
+        JSON.stringify({
+          version: ROGUELITE_SAVE_SCHEMA_VERSION,
+          meta: { bestScore: 500, highestWave: 4, totalClears: 0, totalRuns: 1 },
+          activeRun: {
+            runId: `run_${terminalPhase}`,
+            phase: terminalPhase,
+            currentWave: 4,
+            currentHp: 50,
+          },
+          history: [],
+        }),
+      );
+      expect(rlStore.loadActiveRun()).toBeNull();
+    }
+
+    // 2) Excessive currentHp clamped to computed maxHp & duplicate shopOffers slotIndex deduplicated
+    const expectedMaxHp = computeRogueliteStats({
+      archetypeId: DEFAULT_CHEF_ARCHETYPE_ID,
+      levelUpStatDeltas: [{ maxHp: 20 }],
+    }).maxHp;
+    store.set(
+      ROGUELITE_STORAGE_KEY,
+      JSON.stringify({
+        version: ROGUELITE_SAVE_SCHEMA_VERSION,
+        meta: {},
+        activeRun: {
+          runId: 'run_dirty_hp_and_offers',
+          phase: 'shop',
+          currentWave: 3,
+          currentHp: 99999,
+          levelUpStatDeltas: [{ maxHp: 20 }],
+          shopOffers: [
+            {
+              slotIndex: 0,
+              offerType: 'item',
+              refId: 'rl_item_cast_iron_skillet',
+              rarity: 'common',
+              price: 25,
+              locked: false,
+              purchased: false,
+            },
+            {
+              slotIndex: 0,
+              offerType: 'item',
+              refId: 'rl_item_emergency_souffle',
+              rarity: 'epic',
+              price: 150,
+              locked: false,
+              purchased: false,
+            },
+            {
+              slotIndex: 2,
+              offerType: 'module',
+              refId: 'mod_schnitzel_hammer',
+              rarity: 'rare',
+              tier: 2,
+              price: 60,
+              locked: true,
+              purchased: false,
+            },
+            {
+              slotIndex: 2,
+              offerType: 'item',
+              refId: 'rl_item_cast_iron_skillet',
+              rarity: 'uncommon',
+              price: 30,
+              locked: false,
+              purchased: false,
+            },
+          ],
+        },
+        history: [],
+      }),
+    );
+
+    const loaded = rlStore.loadActiveRun();
+    expect(loaded).not.toBeNull();
+    expect(loaded!.currentHp).toBe(expectedMaxHp);
+    expect(loaded!.shopOffers).toHaveLength(2);
+    expect(loaded!.shopOffers.map((o) => o.slotIndex)).toEqual([0, 2]);
+    expect(loaded!.shopOffers[0]?.refId).toBe('rl_item_cast_iron_skillet');
+    expect(loaded!.shopOffers[1]?.refId).toBe('mod_schnitzel_hammer');
   });
 });
 

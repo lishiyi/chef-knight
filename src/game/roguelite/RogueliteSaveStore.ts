@@ -66,17 +66,25 @@ export interface RogueliteRunSummaryInput {
   readonly historyEntry?: RogueliteRunHistoryEntry;
 }
 
+export interface RogueliteRecordRunResult {
+  readonly meta: RogueliteMetaState;
+  readonly saved: boolean;
+  readonly activeRunCleared: boolean;
+}
+
+type RogueliteLoadStatus = 'ok' | 'empty' | 'no_storage' | 'read_error' | 'parse_error';
+
+interface RogueliteLoadOutcome {
+  readonly status: RogueliteLoadStatus;
+  readonly meta: RogueliteMetaState;
+  readonly activeRun: RogueliteRunState | null;
+  readonly history: readonly RogueliteRunHistoryEntry[];
+}
+
 const VALID_RARITIES = new Set<string>(ROGUELITE_RARITY_ORDER);
 const VALID_BIOME_IDS = new Set<string>(BIOMES.map((b) => b.id));
 const VALID_DEFEAT_CAUSES = new Set<string>(['enemy', 'projectile', 'trap', 'boss']);
-const VALID_PHASES = new Set<string>([
-  'combat',
-  'level_up',
-  'weapon_mod_pick',
-  'shop',
-  'victory',
-  'defeat',
-]);
+const VALID_RESUMABLE_PHASES = new Set<string>(['combat', 'level_up', 'weapon_mod_pick', 'shop']);
 
 function resolveDefaultStorage(): RogueliteStorageBackend | null {
   try {
@@ -483,11 +491,14 @@ export function sanitizeRogueliteRunState(raw: unknown): RogueliteRunState | nul
       ? (raw.weaponId as WeaponId)
       : DEFAULT_WEAPON_ID;
 
+  // Terminal phases ('victory' / 'defeat') are finished runs and must never resume as active checkpoints.
+  if (raw.phase === 'victory' || raw.phase === 'defeat') return null;
+
   // Legacy v1.0 saves paused on 'blessing_pick' gracefully downgrade to 'shop'
   const phase: RogueliteRunPhase =
     raw.phase === 'blessing_pick'
       ? 'shop'
-      : typeof raw.phase === 'string' && VALID_PHASES.has(raw.phase)
+      : typeof raw.phase === 'string' && VALID_RESUMABLE_PHASES.has(raw.phase)
         ? (raw.phase as RogueliteRunPhase)
         : 'combat';
 
@@ -508,6 +519,7 @@ export function sanitizeRogueliteRunState(raw: unknown): RogueliteRunState | nul
 
   const shopOffers: RogueliteShopOffer[] = [];
   if (Array.isArray(raw.shopOffers)) {
+    const usedOfferSlots = new Set<number>();
     for (const entry of raw.shopOffers) {
       if (shopOffers.length >= ROGUELITE_SHOP_SLOT_COUNT) break;
       if (!isPlainRecord(entry)) continue;
@@ -521,8 +533,28 @@ export function sanitizeRogueliteRunState(raw: unknown): RogueliteRunState | nul
       ) {
         continue;
       }
-      const slotIndex = sanitizeNonNegInt(entry.slotIndex, shopOffers.length);
-      if (slotIndex >= ROGUELITE_SHOP_SLOT_COUNT) continue;
+      let slotIndex: number;
+      if (
+        typeof entry.slotIndex === 'number' &&
+        Number.isFinite(entry.slotIndex) &&
+        entry.slotIndex >= 0
+      ) {
+        slotIndex = Math.floor(entry.slotIndex);
+        if (slotIndex >= ROGUELITE_SHOP_SLOT_COUNT || usedOfferSlots.has(slotIndex)) {
+          continue;
+        }
+      } else {
+        let nextFree = -1;
+        for (let s = 0; s < ROGUELITE_SHOP_SLOT_COUNT; s += 1) {
+          if (!usedOfferSlots.has(s)) {
+            nextFree = s;
+            break;
+          }
+        }
+        if (nextFree === -1) continue;
+        slotIndex = nextFree;
+      }
+      usedOfferSlots.add(slotIndex);
       shopOffers.push({
         slotIndex,
         offerType,
@@ -536,10 +568,18 @@ export function sanitizeRogueliteRunState(raw: unknown): RogueliteRunState | nul
     }
   }
 
+  const computedMaxHp = computeRogueliteStats({
+    archetypeId,
+    levelUpStatDeltas,
+    ownedItems,
+    equippedModules,
+    weaponModIds,
+  }).maxHp;
+  const fallbackHp = Math.min(computedMaxHp, ROGUELITE_BASE_STATS.maxHp);
   const rawHp =
     typeof raw.currentHp === 'number' && Number.isFinite(raw.currentHp)
-      ? Math.max(0, Math.round(raw.currentHp))
-      : ROGUELITE_BASE_STATS.maxHp;
+      ? Math.min(computedMaxHp, Math.max(0, Math.round(raw.currentHp)))
+      : fallbackHp;
 
   return {
     runId: raw.runId.trim(),
@@ -578,6 +618,10 @@ export function sanitizeRogueliteRunState(raw: unknown): RogueliteRunState | nul
 export class RogueliteSaveStore {
   private readonly storageKey: string;
   private readonly storage: RogueliteStorageBackend | null;
+  private cachedRawStr: string | null = null;
+  private cachedMeta: RogueliteMetaState | null = null;
+  private cachedHistory: readonly RogueliteRunHistoryEntry[] | null = null;
+  private readonly settledRunIds = new Set<string>();
 
   constructor(
     storageKey: string = ROGUELITE_STORAGE_KEY,
@@ -591,70 +635,165 @@ export class RogueliteSaveStore {
     return this.storageKey;
   }
 
-  load(): RogueliteSaveEnvelope {
-    const emptyEnvelope: RogueliteSaveEnvelope = {
-      version: ROGUELITE_SAVE_SCHEMA_VERSION,
-      meta: createDefaultRogueliteMeta(),
-      activeRun: null,
-      history: [],
-    };
-    if (!this.storage) return emptyEnvelope;
+  private clearCache(): void {
+    this.cachedRawStr = null;
+    this.cachedMeta = null;
+    this.cachedHistory = null;
+  }
+
+  private loadInternal(includeActiveRun: boolean): RogueliteLoadOutcome {
+    if (!this.storage) {
+      return {
+        status: 'no_storage',
+        meta: createDefaultRogueliteMeta(),
+        activeRun: null,
+        history: [],
+      };
+    }
 
     let rawStr: string | null = null;
     try {
       rawStr = this.storage.getItem(this.storageKey);
     } catch {
-      return emptyEnvelope;
+      return {
+        status: 'read_error',
+        meta: createDefaultRogueliteMeta(),
+        activeRun: null,
+        history: [],
+      };
     }
-    if (!rawStr) return emptyEnvelope;
+    if (!rawStr) {
+      this.clearCache();
+      return {
+        status: 'empty',
+        meta: createDefaultRogueliteMeta(),
+        activeRun: null,
+        history: [],
+      };
+    }
+
+    // Fast path: unchanged raw payload skips JSON.parse & 20-entry history re-sanitization
+    if (
+      !includeActiveRun &&
+      rawStr === this.cachedRawStr &&
+      this.cachedMeta !== null &&
+      this.cachedHistory !== null
+    ) {
+      return {
+        status: 'ok',
+        meta: this.cachedMeta,
+        activeRun: null,
+        history: this.cachedHistory,
+      };
+    }
 
     let parsed: unknown;
     try {
       parsed = JSON.parse(rawStr);
     } catch {
-      return emptyEnvelope;
+      return {
+        status: 'parse_error',
+        meta: createDefaultRogueliteMeta(),
+        activeRun: null,
+        history: [],
+      };
     }
-    if (!isPlainRecord(parsed)) return emptyEnvelope;
+    if (!isPlainRecord(parsed)) {
+      return {
+        status: 'parse_error',
+        meta: createDefaultRogueliteMeta(),
+        activeRun: null,
+        history: [],
+      };
+    }
+
+    let meta: RogueliteMetaState;
+    let history: readonly RogueliteRunHistoryEntry[];
+    if (rawStr === this.cachedRawStr && this.cachedMeta !== null && this.cachedHistory !== null) {
+      meta = this.cachedMeta;
+      history = this.cachedHistory;
+    } else {
+      meta = sanitizeRogueliteMeta(parsed.meta);
+      history = sanitizeRogueliteHistory(parsed.history);
+      this.cachedRawStr = rawStr;
+      this.cachedMeta = meta;
+      this.cachedHistory = history;
+    }
+
+    let activeRun: RogueliteRunState | null = null;
+    if (includeActiveRun) {
+      activeRun = sanitizeRogueliteRunState(parsed.activeRun);
+      if (activeRun && this.settledRunIds.has(activeRun.runId)) {
+        activeRun = null;
+      }
+    }
 
     return {
+      status: 'ok',
+      meta,
+      activeRun,
+      history,
+    };
+  }
+
+  load(): RogueliteSaveEnvelope {
+    const loaded = this.loadInternal(true);
+    return {
       version: ROGUELITE_SAVE_SCHEMA_VERSION,
-      meta: sanitizeRogueliteMeta(parsed.meta),
-      activeRun: sanitizeRogueliteRunState(parsed.activeRun),
-      history: sanitizeRogueliteHistory(parsed.history),
+      meta: loaded.meta,
+      activeRun: loaded.activeRun,
+      history: loaded.history,
     };
   }
 
   loadMeta(): RogueliteMetaState {
-    return this.load().meta;
+    return this.loadInternal(false).meta;
   }
 
   loadActiveRun(): RogueliteRunState | null {
-    return this.load().activeRun;
+    return this.loadInternal(true).activeRun;
   }
 
   loadHistory(): readonly RogueliteRunHistoryEntry[] {
-    return this.load().history;
+    return this.loadInternal(false).history;
   }
 
   private writeEnvelope(envelope: RogueliteSaveEnvelope): boolean {
     if (!this.storage) return false;
+    let serialized: string;
     try {
-      this.storage.setItem(this.storageKey, JSON.stringify(envelope));
-      return true;
+      serialized = JSON.stringify(envelope);
+      this.storage.setItem(this.storageKey, serialized);
     } catch {
       return false;
     }
+    this.cachedRawStr = serialized;
+    this.cachedMeta = envelope.meta;
+    this.cachedHistory = envelope.history;
+    return true;
   }
 
   saveActiveRun(run: RogueliteRunState | null): boolean {
-    const current = this.load();
-    const sanitizedRun = run ? sanitizeRogueliteRunState(run) : null;
-    return this.writeEnvelope({
+    const sanitizedRun = run !== null ? sanitizeRogueliteRunState(run) : null;
+    if (run !== null && sanitizedRun === null) {
+      return false;
+    }
+
+    const current = this.loadInternal(false);
+    if (current.status !== 'ok' && current.status !== 'empty') {
+      return false;
+    }
+
+    const written = this.writeEnvelope({
       version: ROGUELITE_SAVE_SCHEMA_VERSION,
       meta: current.meta,
       activeRun: sanitizedRun,
       history: current.history,
     });
+    if (written && sanitizedRun !== null) {
+      this.settledRunIds.delete(sanitizedRun.runId);
+    }
+    return written;
   }
 
   clearActiveRun(): boolean {
@@ -666,10 +805,33 @@ export class RogueliteSaveStore {
    * totalClears, totalRuns), prepends an optional run history entry (FIFO capped at
    * ROGUELITE_MAX_RUN_HISTORY), and clears the active run checkpoint.
    */
-  recordRunFinished(summary: RogueliteRunSummaryInput): RogueliteMetaState {
-    const current = this.load();
+  recordRunFinished(summary: RogueliteRunSummaryInput): RogueliteRecordRunResult {
+    const current = this.loadInternal(true);
     const safeScore = sanitizeNonNegInt(summary.score, 0);
     const safeWave = Math.min(ROGUELITE_TOTAL_WAVES, sanitizeNonNegInt(summary.highestWave, 0));
+    const sanitizedEntry = summary.historyEntry
+      ? sanitizeRogueliteHistoryEntry(summary.historyEntry)
+      : null;
+
+    // Abort write on read/parse error to avoid wiping existing persisted meta & history
+    if (current.status !== 'ok' && current.status !== 'empty') {
+      if (sanitizedEntry) {
+        this.settledRunIds.add(sanitizedEntry.runId);
+      }
+      const fallbackBase = this.cachedMeta ?? current.meta;
+      return {
+        meta: {
+          version: ROGUELITE_SAVE_SCHEMA_VERSION,
+          updatedAtIso: new Date().toISOString(),
+          bestScore: Math.max(fallbackBase.bestScore, safeScore),
+          highestWave: Math.max(fallbackBase.highestWave, safeWave),
+          totalClears: fallbackBase.totalClears + (summary.cleared ? 1 : 0),
+          totalRuns: fallbackBase.totalRuns + 1,
+        },
+        saved: false,
+        activeRunCleared: false,
+      };
+    }
 
     const nextMeta: RogueliteMetaState = {
       version: ROGUELITE_SAVE_SCHEMA_VERSION,
@@ -680,27 +842,66 @@ export class RogueliteSaveStore {
       totalRuns: current.meta.totalRuns + 1,
     };
 
-    const sanitizedEntry = summary.historyEntry
-      ? sanitizeRogueliteHistoryEntry(summary.historyEntry)
-      : null;
     const nextHistory = sanitizedEntry
       ? [sanitizedEntry, ...current.history].slice(0, ROGUELITE_MAX_RUN_HISTORY)
       : current.history;
 
-    this.writeEnvelope({
+    const fullSaved = this.writeEnvelope({
       version: ROGUELITE_SAVE_SCHEMA_VERSION,
       meta: nextMeta,
       activeRun: null,
       history: nextHistory,
     });
+    if (fullSaved) {
+      return {
+        meta: nextMeta,
+        saved: true,
+        activeRunCleared: true,
+      };
+    }
 
-    return nextMeta;
+    // Degraded fallback 1: drop newly appended history entry while preserving meta & existing history
+    let activeRunCleared = current.activeRun === null;
+    if (!activeRunCleared && sanitizedEntry !== null) {
+      activeRunCleared = this.writeEnvelope({
+        version: ROGUELITE_SAVE_SCHEMA_VERSION,
+        meta: nextMeta,
+        activeRun: null,
+        history: current.history,
+      });
+    }
+    // Degraded fallback 2: minimal clear envelope (meta + activeRun: null + empty history) for tight quotas
+    if (!activeRunCleared && current.history.length > 0) {
+      activeRunCleared = this.writeEnvelope({
+        version: ROGUELITE_SAVE_SCHEMA_VERSION,
+        meta: nextMeta,
+        activeRun: null,
+        history: [],
+      });
+    }
+    // In-memory tombstone so even if storage.setItem unconditionally throws, loadActiveRun() won't resurrect this run
+    if (!activeRunCleared) {
+      if (current.activeRun) {
+        this.settledRunIds.add(current.activeRun.runId);
+      }
+      if (sanitizedEntry) {
+        this.settledRunIds.add(sanitizedEntry.runId);
+      }
+    }
+
+    return {
+      meta: nextMeta,
+      saved: false,
+      activeRunCleared,
+    };
   }
 
   resetAll(): boolean {
     if (!this.storage) return false;
     try {
       this.storage.removeItem(this.storageKey);
+      this.clearCache();
+      this.settledRunIds.clear();
       return true;
     } catch {
       return false;
