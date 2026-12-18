@@ -1,11 +1,17 @@
 import { memo } from 'react';
 import {
+  BIOME_BOSSES,
+  BIOMES_BY_ID,
+  BLESSING_SYNERGIES_BY_ID,
   getAchievementSpriteUrl,
   getBlessingSpriteUrl,
   getTrophySpriteUrl,
   getWeaponSpriteUrl,
   type Locale,
+  pickLocaleText,
+  TROPHIES_BY_ID,
   t,
+  WEAPONS_BY_ID,
 } from '@/data';
 import type {
   AchievementToastSnapshot,
@@ -63,6 +69,55 @@ export const AchievementToast = memo(function AchievementToast({
 }: AchievementToastProps) {
   const isPlayable = scene === 'kitchen' || scene === 'dungeon';
 
+  const resolvedTrophyToast = trophyToast
+    ? (() => {
+        if (trophyToast.kind === 'refinement') {
+          const weapon = trophyToast.weaponId ? WEAPONS_BY_ID.get(trophyToast.weaponId) : undefined;
+          const boss = weapon
+            ? BIOME_BOSSES.find((b) => b.id === weapon.refinement.dropBossId)
+            : undefined;
+          return {
+            name: weapon
+              ? pickLocaleText(
+                  locale,
+                  weapon.refinement.materialNameZh,
+                  weapon.refinement.materialName,
+                )
+              : trophyToast.nameZh,
+            sourceName: boss
+              ? pickLocaleText(locale, boss.nameZh, boss.name)
+              : trophyToast.sourceNameZh,
+            biomeSetCompletedName: undefined as string | undefined,
+          };
+        }
+        const def = TROPHIES_BY_ID.get(trophyToast.trophyId);
+        const biome = def ? BIOMES_BY_ID.get(def.biomeId) : undefined;
+        return {
+          name: def ? pickLocaleText(locale, def.nameZh, def.name) : trophyToast.nameZh,
+          sourceName: def
+            ? pickLocaleText(locale, def.sourceNameZh, def.sourceName)
+            : trophyToast.sourceNameZh,
+          biomeSetCompletedName: trophyToast.biomeSetCompletedNameZh
+            ? biome
+              ? pickLocaleText(locale, biome.nameZh, biome.name)
+              : trophyToast.biomeSetCompletedNameZh
+            : undefined,
+        };
+      })()
+    : null;
+
+  const resolvedSynergyToast = synergyToast
+    ? (() => {
+        const synDef = BLESSING_SYNERGIES_BY_ID.get(synergyToast.synergyId);
+        return {
+          name: synDef ? pickLocaleText(locale, synDef.nameZh, synDef.name) : synergyToast.nameZh,
+          shortDesc: synDef
+            ? pickLocaleText(locale, synDef.shortDescZh, synDef.shortDesc)
+            : synergyToast.shortDescZh,
+        };
+      })()
+    : null;
+
   return (
     <>
       {achievementToast && (
@@ -87,7 +142,9 @@ export const AchievementToast = memo(function AchievementToast({
             <div className="text-[10px] font-black tracking-wider text-[#9a3412]">
               {t(locale, 'toast_achievement_unlocked')}
             </div>
-            <div className="text-xs font-black text-[#2b1507]">{achievementToast.nameZh}</div>
+            <div className="text-xs font-black text-[#2b1507]">
+              {pickLocaleText(locale, achievementToast.nameZh, achievementToast.name)}
+            </div>
           </div>
         </div>
       )}
@@ -105,7 +162,7 @@ export const AchievementToast = memo(function AchievementToast({
         />
       )}
 
-      {trophyToast && (
+      {trophyToast && resolvedTrophyToast && (
         <div
           data-testid="trophy-toast"
           data-toast-kind={trophyToast.kind ?? 'trophy'}
@@ -135,28 +192,30 @@ export const AchievementToast = memo(function AchievementToast({
               <div className="text-[10.5px] font-black tracking-wider text-[#9a3412]">
                 {trophyToast.kind === 'refinement'
                   ? t(locale, 'toast_refinement_material')
-                  : trophyToast.biomeSetCompletedNameZh
+                  : resolvedTrophyToast.biomeSetCompletedName
                     ? t(locale, 'toast_trophy_set_complete', {
-                        biome: trophyToast.biomeSetCompletedNameZh,
+                        biome: resolvedTrophyToast.biomeSetCompletedName,
                       })
                     : trophyToast.isNew
                       ? t(locale, 'toast_trophy_new')
                       : t(locale, 'toast_trophy_duplicate')}
               </div>
-              <div className="truncate text-sm font-black text-[#2b1507]">{trophyToast.nameZh}</div>
+              <div className="truncate text-sm font-black text-[#2b1507]">
+                {resolvedTrophyToast.name}
+              </div>
               <div className="text-[10.5px] font-bold text-[#78350f]">
                 {trophyToast.kind === 'refinement'
-                  ? t(locale, 'toast_refinement_hint', { source: trophyToast.sourceNameZh })
-                  : trophyToast.biomeSetCompletedNameZh
+                  ? t(locale, 'toast_refinement_hint', { source: resolvedTrophyToast.sourceName })
+                  : resolvedTrophyToast.biomeSetCompletedName
                     ? t(locale, 'toast_trophy_set_bonus')
-                    : t(locale, 'toast_trophy_source', { source: trophyToast.sourceNameZh })}
+                    : t(locale, 'toast_trophy_source', { source: resolvedTrophyToast.sourceName })}
               </div>
             </div>
           </div>
         </div>
       )}
 
-      {synergyToast && (
+      {synergyToast && resolvedSynergyToast && (
         <div
           data-testid="synergy-toast"
           className={`pointer-events-none fixed right-0 left-0 z-35 flex justify-center px-3 ${
@@ -186,11 +245,11 @@ export const AchievementToast = memo(function AchievementToast({
                   {t(locale, 'toast_synergy_triggered')}
                 </span>
                 <span className="truncate font-black text-amber-50">
-                  {synergyToast.icon} {synergyToast.nameZh}
+                  {synergyToast.icon} {resolvedSynergyToast.name}
                 </span>
               </div>
               <div className="truncate text-[10px] font-medium text-amber-100/75">
-                {synergyToast.shortDescZh}
+                {resolvedSynergyToast.shortDesc}
               </div>
             </div>
           </div>
@@ -250,7 +309,9 @@ export const AchievementToast = memo(function AchievementToast({
             >
               {nearbyInteractable.icon}{' '}
               {gamepadConfirmGlyph
-                ? nearbyInteractable.promptZh.replace(/按\s*E/g, `按 [${gamepadConfirmGlyph}]`)
+                ? nearbyInteractable.promptZh
+                    .replace(/按\s*E/g, `按 [${gamepadConfirmGlyph}]`)
+                    .replace(/Press\s*E/g, `Press [${gamepadConfirmGlyph}]`)
                 : nearbyInteractable.promptZh}
             </div>
           )}

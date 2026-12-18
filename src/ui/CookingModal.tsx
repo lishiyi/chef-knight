@@ -414,7 +414,7 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
         <div
           role="tablist"
           aria-label={t(locale, 'hud_recipes')}
-          className="grid shrink-0 grid-cols-3 gap-1 border-b-2 border-[#c29760] bg-[#e9d4aa] px-2.5 py-1.5 sm:grid-cols-6 sm:gap-1.5 sm:px-3.5 sm:py-2 [@media(max-height:480px)]:gap-1 [@media(max-height:480px)]:px-2 [@media(max-height:480px)]:py-1"
+          className="grid shrink-0 grid-cols-4 gap-1 border-b-2 border-[#c29760] bg-[#e9d4aa] px-2.5 py-1.5 sm:gap-1.5 sm:px-3.5 sm:py-2 [@media(max-height:480px)]:gap-1 [@media(max-height:480px)]:px-2 [@media(max-height:480px)]:py-1"
         >
           {BIOMES.map((biome, idx) => {
             const pageRecipes = RECIPES.filter((r) => r.biomeId === biome.id);

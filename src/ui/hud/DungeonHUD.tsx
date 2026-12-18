@@ -7,10 +7,10 @@ import {
   type BlessingRarity,
   CORE_SPRITES,
   DAILY_FEATURED_WEAPON_MASTERY_MULT,
-  formatBlessingDescZh,
+  formatBlessingDesc,
   formatBlessingTitle,
   formatNumber,
-  formatSynergyDescZh,
+  formatSynergyDesc,
   getBlessingSpriteUrl,
   getCurrencySpriteUrl,
   getIngredientSpriteUrl,
@@ -23,11 +23,12 @@ import {
   type TranslationKey,
   t,
 } from '@/data';
-import type {
-  GameEngine,
-  GameSceneState,
-  HotGameSnapshot,
-  ReadonlyGameSnapshot,
+import {
+  type GameEngine,
+  type GameSceneState,
+  type HotGameSnapshot,
+  type ReadonlyGameSnapshot,
+  ROOM_KIND_META,
 } from '@/game/core';
 import { useEngineHotShallowSlice, useEngineShallowSlice } from '@/ui/useEngineStore';
 import {
@@ -1037,10 +1038,11 @@ const DungeonStatusStrip = memo(function DungeonStatusStrip({
               rare: 'border-purple-400/80 bg-purple-600/35 text-purple-100',
               epic: 'border-orange-400/90 bg-orange-600/40 text-orange-100',
             };
+            const bTitle = formatBlessingTitle(bDef, entry.rarity, locale);
             return (
               <span
                 key={entry.id}
-                title={`${formatBlessingTitle(bDef, entry.rarity)}：${formatBlessingDescZh(bDef, entry.rarity, biomeId)}`}
+                title={`${bTitle}${locale === 'en' ? ': ' : '：'}${formatBlessingDesc(bDef, entry.rarity, locale, biomeId)}`}
                 className={`inline-flex items-center rounded border font-black ${
                   isCompactLandscape
                     ? 'gap-0.5 px-1 py-px text-[10px]'
@@ -1049,7 +1051,7 @@ const DungeonStatusStrip = memo(function DungeonStatusStrip({
               >
                 <img
                   src={getBlessingSpriteUrl(entry.id)}
-                  alt={bDef.nameZh}
+                  alt={pickLocaleText(locale, bDef.nameZh, bDef.name)}
                   draggable={false}
                   className={
                     isCompactLandscape
@@ -1057,21 +1059,22 @@ const DungeonStatusStrip = memo(function DungeonStatusStrip({
                       : 'h-4.5 w-4.5 shrink-0 object-contain'
                   }
                 />
-                {!isCompactLandscape && <span>{formatBlessingTitle(bDef, entry.rarity)}</span>}
+                {!isCompactLandscape && <span>{bTitle}</span>}
               </span>
             );
           })}
           {activeSynergyIds.map((synId) => {
             const syn = BLESSING_SYNERGIES_BY_ID.get(synId);
             if (!syn) return null;
-            const synCopy = formatSynergyDescZh(syn, biomeId);
+            const synCopy = formatSynergyDesc(syn, locale, biomeId);
+            const synName = pickLocaleText(locale, syn.nameZh, syn.name);
             return (
               <span
                 key={syn.id}
                 data-testid="hud-active-synergy"
                 title={t(locale, 'dungeon_synergy_title', {
-                  name: syn.nameZh,
-                  desc: synCopy.descZh,
+                  name: synName,
+                  desc: synCopy.desc,
                 })}
                 className={`inline-flex items-center rounded border border-amber-300 bg-gradient-to-r from-amber-700/90 to-orange-600/90 font-black text-amber-50 shadow-sm ${
                   isCompactLandscape
@@ -1086,7 +1089,7 @@ const DungeonStatusStrip = memo(function DungeonStatusStrip({
                   synergyId={syn.id}
                   className={isCompactLandscape ? 'h-3 w-3 shrink-0' : 'h-3.5 w-3.5 shrink-0'}
                 />
-                {!isCompactLandscape && <span>{syn.nameZh}</span>}
+                {!isCompactLandscape && <span>{synName}</span>}
               </span>
             );
           })}
@@ -1276,7 +1279,11 @@ const DungeonMinimapRail = memo(function DungeonMinimapRail({
                   isCompactLandscape ? 'max-w-[82px] text-[10px]' : 'max-w-[104px] text-xs'
                 }`}
               >
-                {roomMap.currentRoomNameZh}
+                {pickLocaleText(
+                  locale,
+                  ROOM_KIND_META[roomMap.currentRoomKind].nameZh,
+                  ROOM_KIND_META[roomMap.currentRoomKind].name,
+                )}
               </div>
             </aside>
           );

@@ -21,11 +21,13 @@ import {
   hasIngredientsForRecipe,
   INGREDIENTS_BY_ID,
   isKitchenRushUnlocked,
+  type Locale,
   type OfferedBlessing,
   RECIPES_BY_ID,
   resolveDungeonDifficulty,
   type SignatureSkillId,
   type TrophyBonusTotals,
+  t,
   type WeaponActiveMasteryBonus,
   type WeaponId,
   type WeaponMasteryBonusTotals,
@@ -501,8 +503,15 @@ export function computeOnboardingHint(options: {
   readonly scene: GameSceneState;
   readonly isTouchDevice: boolean;
   readonly cachedTotalCookedDishes: number;
+  readonly locale?: Locale;
 }): string | null {
-  const { saveData, scene, isTouchDevice, cachedTotalCookedDishes } = options;
+  const {
+    saveData,
+    scene,
+    isTouchDevice,
+    cachedTotalCookedDishes,
+    locale = saveData.settings.locale,
+  } = options;
   let anySkillPurchased = false;
   for (const key in saveData.skillLevels) {
     if ((saveData.skillLevels[key] ?? 0) > 0) {
@@ -516,15 +525,15 @@ export function computeOnboardingHint(options: {
 
   if (scene === 'dungeon') {
     return isTouchDevice
-      ? '🧭 新手引导 2/4：前期小怪很温和！拖动左侧摇杆聚怪自动挥砍，击杀达标即可开启传送门（1~4 层共享倒计时）'
-      : '🧭 新手引导 2/4：前期小怪很温和！用 WASD 走位聚怪横扫，击杀达标即可开启传送门（1~4 层共享倒计时）';
+      ? t(locale, 'onboarding_step_2_touch')
+      : t(locale, 'onboarding_step_2_desktop');
   }
   if (scene !== 'kitchen') {
     return null;
   }
 
   if (saveData.currencies.gold >= 15) {
-    return '🧭 新手引导 4/4：赚够启动资金啦！点击右侧【技能树工作台】或顶部按钮展开羊皮卷购买首个升级';
+    return t(locale, 'onboarding_step_4');
   }
   let hasIngredients = false;
   for (const key in saveData.inventory) {
@@ -535,11 +544,11 @@ export function computeOnboardingHint(options: {
   }
   const hasDishes = cachedTotalCookedDishes > 0;
   if (hasIngredients || hasDishes) {
-    return '🧭 新手引导 3/4：靠近中央【烹饪大锅】煮出料理，再端到左侧【哥布林售卖餐车】赚取金币';
+    return t(locale, 'onboarding_step_3');
   }
   return isTouchDevice
-    ? '🧭 新手引导 1/4：直接点击右侧【地牢石门】进入「菌菇前厅」狩猎首批食材'
-    : '🧭 新手引导 1/4：走向右侧【地牢石门】按 E 或点击进入「菌菇前厅」狩猎首批食材';
+    ? t(locale, 'onboarding_step_1_touch')
+    : t(locale, 'onboarding_step_1_desktop');
 }
 
 // --- Zero-allocation structural reuse helpers ---
@@ -1919,12 +1928,13 @@ export class SnapshotCache {
           );
           const isRushActive = ctx.harvestRushRemainingSec > 0;
           const hasCharcoal = saveData.emberCharcoal > 0;
-          labelZh = isRushActive ? '添炭' : '开启旺火';
+          const locale = saveData.settings.locale;
+          labelZh = isRushActive ? t(locale, 'rush_stoke_btn') : t(locale, 'rush_ignite_btn');
           promptZh = !hasCharcoal
-            ? '炽焰炭晶不足：前往地牢击败精英或开启炭晶宝箱获取炭晶，即可开启旺火'
+            ? t(locale, 'cauldron_rush_no_charcoal_prompt')
             : isRushActive
-              ? `旺火燃烧中！按 E 或点击大锅添炭续时（+${fmtCharcoalSec}s，无冷却）`
-              : `按 E 或点击大锅消耗 1 块炽焰炭晶开启旺火（+${fmtCharcoalSec}s，烹煮速度 ×2）`;
+              ? t(locale, 'cauldron_rush_stoke_prompt', { sec: fmtCharcoalSec })
+              : t(locale, 'cauldron_rush_ignite_prompt', { sec: fmtCharcoalSec });
           icon = '🔥';
         }
       }

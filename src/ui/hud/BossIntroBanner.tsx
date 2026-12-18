@@ -1,5 +1,12 @@
 import { type CSSProperties, memo, useEffect, useRef, useState } from 'react';
-import { BIOME_BOSS_BY_BIOME, BIOME_BOSSES, type BossId, getBossSpriteUrl, t } from '@/data';
+import {
+  BIOME_BOSS_BY_BIOME,
+  BIOME_BOSSES,
+  type BossId,
+  getBossSpriteUrl,
+  pickLocaleText,
+  t,
+} from '@/data';
 import type { GameEngine, ReadonlyGameSnapshot } from '@/game/core';
 import { useEngineShallowSlice } from '@/ui/useEngineStore';
 
@@ -12,6 +19,7 @@ interface ActiveBannerState {
   readonly seq: number;
   readonly bossId: BossId | null;
   readonly bossName: string;
+  readonly bossNameZh: string;
   readonly auraRgb: string;
 }
 
@@ -19,6 +27,7 @@ const FULL_DURATION_MS = 950;
 const REDUCED_MOTION_DURATION_MS = 550;
 
 const selectBossIntroState = (s: ReadonlyGameSnapshot) => ({
+  bossName: s.run.activeBoss?.name ?? null,
   bossNameZh: s.run.activeBoss?.nameZh ?? null,
   isBossAlive: s.run.activeBoss !== null && s.run.activeBoss.hp > 0,
   biomeId: s.run.biomeId,
@@ -37,8 +46,17 @@ export const BossIntroBanner = memo(function BossIntroBanner({
   engine,
   isCompactLandscape,
 }: BossIntroBannerProps) {
-  const { bossNameZh, isBossAlive, biomeId, layerIndex, runActive, scene, runResetCount, locale } =
-    useEngineShallowSlice(engine, selectBossIntroState, 'any');
+  const {
+    bossName,
+    bossNameZh,
+    isBossAlive,
+    biomeId,
+    layerIndex,
+    runActive,
+    scene,
+    runResetCount,
+    locale,
+  } = useEngineShallowSlice(engine, selectBossIntroState, 'any');
 
   const [banner, setBanner] = useState<ActiveBannerState | null>(null);
   const shownKeysRef = useRef<Set<string>>(new Set());
@@ -88,12 +106,12 @@ export const BossIntroBanner = memo(function BossIntroBanner({
     const wasAlive = prevAliveRef.current;
     prevAliveRef.current = isBossAlive;
 
-    if (!wasAlive && isBossAlive && bossNameZh) {
+    if (!wasAlive && isBossAlive && (bossNameZh || bossName)) {
       const bossDef =
-        BIOME_BOSSES.find((b) => b.nameZh === bossNameZh) ??
+        BIOME_BOSSES.find((b) => b.nameZh === bossNameZh || b.name === bossName) ??
         BIOME_BOSS_BY_BIOME.get(biomeId) ??
         null;
-      const encounterKey = `${biomeId}:${layerIndex}:${bossDef?.id ?? bossNameZh}`;
+      const encounterKey = `${biomeId}:${layerIndex}:${bossDef?.id ?? bossNameZh ?? bossName}`;
       if (shownKeysRef.current.has(encounterKey)) {
         return;
       }
@@ -109,7 +127,8 @@ export const BossIntroBanner = memo(function BossIntroBanner({
       setBanner({
         seq: seqRef.current,
         bossId: bossDef?.id ?? null,
-        bossName: bossNameZh,
+        bossName: bossName ?? bossDef?.name ?? bossNameZh ?? '',
+        bossNameZh: bossNameZh ?? bossDef?.nameZh ?? bossName ?? '',
         auraRgb: bossDef?.auraRgb ?? '245,158,11',
       });
 
@@ -121,7 +140,7 @@ export const BossIntroBanner = memo(function BossIntroBanner({
         setBanner(null);
       }, durationMs);
     }
-  }, [bossNameZh, isBossAlive, biomeId, layerIndex, runActive, scene, runResetCount]);
+  }, [bossName, bossNameZh, isBossAlive, biomeId, layerIndex, runActive, scene, runResetCount]);
 
   useEffect(
     () => () => {
@@ -196,7 +215,7 @@ export const BossIntroBanner = memo(function BossIntroBanner({
               isCompactLandscape ? 'text-base leading-tight' : 'text-2xl leading-tight'
             }`}
           >
-            {banner.bossName}
+            {pickLocaleText(locale, banner.bossNameZh, banner.bossName)}
           </span>
         </div>
       </div>

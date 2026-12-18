@@ -71,14 +71,19 @@ export const OPPOSITE_EXIT_DIRECTION: Readonly<Record<RoomExitDirection, RoomExi
 export const ROOM_KIND_META: Readonly<
   Record<
     DungeonRoomKind,
-    { readonly icon: string; readonly nameZh: string; readonly accentColor: string }
+    {
+      readonly icon: string;
+      readonly name: string;
+      readonly nameZh: string;
+      readonly accentColor: string;
+    }
   >
 > = {
-  hub: { icon: '⚔️', nameZh: '主战厅', accentColor: '#f59e0b' },
-  treasure: { icon: '🎁', nameZh: '宝藏密室', accentColor: '#facc15' },
-  curio: { icon: '✨', nameZh: '奇遇秘境', accentColor: '#38bdf8' },
-  lair: { icon: '🥩', nameZh: '奇珍巢穴', accentColor: '#fb7185' },
-  sanctuary: { icon: '🍲', nameZh: '暖汤驿站', accentColor: '#34d399' },
+  hub: { icon: '⚔️', name: 'Main Hall', nameZh: '主战厅', accentColor: '#f59e0b' },
+  treasure: { icon: '🎁', name: 'Treasure Vault', nameZh: '宝藏密室', accentColor: '#facc15' },
+  curio: { icon: '✨', name: 'Curio Chamber', nameZh: '奇遇秘境', accentColor: '#38bdf8' },
+  lair: { icon: '🥩', name: 'Rare Lair', nameZh: '奇珍巢穴', accentColor: '#fb7185' },
+  sanctuary: { icon: '🍲', name: 'Broth Sanctuary', nameZh: '暖汤驿站', accentColor: '#34d399' },
 };
 
 export interface SceneLayout {

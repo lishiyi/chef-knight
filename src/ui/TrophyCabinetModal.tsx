@@ -277,10 +277,23 @@ export function TrophyCabinetModal({
                     );
                   }
                   const weaponDisplayName = isRefined
-                    ? refDef.refinedTitleZh
+                    ? pickLocaleText(locale, refDef.refinedTitleZh, refDef.refinedTitle)
                     : pickLocaleText(locale, weapon.nameZh, weapon.name);
-                  const materialName = refDef.materialNameZh;
-                  const refinedDesc = refDef.refinedDescZh;
+                  const materialName = pickLocaleText(
+                    locale,
+                    refDef.materialNameZh,
+                    refDef.materialName,
+                  );
+                  const refinedDesc = pickLocaleText(
+                    locale,
+                    refDef.refinedDescZh,
+                    refDef.refinedDesc,
+                  );
+                  const masteryTierLabel = pickLocaleText(
+                    locale,
+                    mastery.tierLabelZh,
+                    mastery.tierLabel,
+                  );
 
                   const iconFrameStyle = isRefined
                     ? 'ck-tc-frame-refined'
@@ -373,9 +386,7 @@ export function TrophyCabinetModal({
                                 data-testid={`weapon-mastery-badge-${weapon.id}`}
                                 className={`rounded-full border px-1.5 py-0.5 text-[10px] leading-none font-black ${badgeStyle}`}
                               >
-                                {mastery.stars > 0
-                                  ? mastery.tierLabelZh
-                                  : `0★ ${mastery.tierLabelZh}`}
+                                {mastery.stars > 0 ? masteryTierLabel : `0★ ${masteryTierLabel}`}
                               </span>
                               {equipped && (
                                 <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black text-[#2b1507]">
@@ -385,7 +396,7 @@ export function TrophyCabinetModal({
                             </div>
                           </div>
                           <p className="mt-0.5 text-[11px] font-bold text-amber-200/75">
-                            {weapon.taglineZh}
+                            {pickLocaleText(locale, weapon.taglineZh, weapon.tagline)}
                           </p>
                           {/* Live Effective Stats Comparison Strip */}
                           <div
@@ -430,9 +441,11 @@ export function TrophyCabinetModal({
 
                       <div className="rounded-xl border border-[#7c4d21]/60 bg-[#1d1007]/85 px-2.5 py-1.5 text-[11px] leading-snug text-amber-100/90">
                         <span className="font-black text-amber-300">
-                          【{weapon.passiveNameZh}】
+                          {locale === 'en'
+                            ? `[${weapon.passiveName}]`
+                            : `【${weapon.passiveNameZh}】`}
                         </span>{' '}
-                        {weapon.passiveDescZh}
+                        {pickLocaleText(locale, weapon.passiveDescZh, weapon.passiveDesc)}
                       </div>
 
                       {/* Weapon Mastery Kill Progress Bar + Equipped-Only Mastery Bonus */}
@@ -463,7 +476,11 @@ export function TrophyCabinetModal({
                             {activeBonusParts.length > 0
                               ? activeBonusParts.join(' · ')
                               : t(locale, 'cabinet_per_star', {
-                                  desc: weapon.masteryPerStar.perStarDescZh,
+                                  desc: pickLocaleText(
+                                    locale,
+                                    weapon.masteryPerStar.perStarDescZh,
+                                    weapon.masteryPerStar.perStarDesc,
+                                  ),
                                 })}
                           </span>
                         </div>
@@ -484,7 +501,11 @@ export function TrophyCabinetModal({
                           <div>
                             <span className="font-black text-amber-300">
                               {t(locale, 'cabinet_refined_awake_prefix', {
-                                title: refDef.refinedTitleZh,
+                                title: pickLocaleText(
+                                  locale,
+                                  refDef.refinedTitleZh,
+                                  refDef.refinedTitle,
+                                ),
                               })}
                             </span>
                             {refinedDesc}
@@ -562,7 +583,7 @@ export function TrophyCabinetModal({
                                   ? pickLocaleText(locale, dropBiome.nameZh, dropBiome.name)
                                   : '',
                                 boss: dropBoss
-                                  ? dropBoss.nameZh
+                                  ? pickLocaleText(locale, dropBoss.nameZh, dropBoss.name)
                                   : t(locale, 'cabinet_default_boss'),
                               })}
                             </span>
@@ -691,8 +712,12 @@ export function TrophyCabinetModal({
                           const nextPct = (getTrophyDropChance(trophy.sourceKind, missCount) * 100)
                             .toFixed(1)
                             .replace(/\.0$/, '');
-                          const trophyName = trophy.nameZh;
-                          const trophySource = trophy.sourceNameZh;
+                          const trophyName = pickLocaleText(locale, trophy.nameZh, trophy.name);
+                          const trophySource = pickLocaleText(
+                            locale,
+                            trophy.sourceNameZh,
+                            trophy.sourceName,
+                          );
 
                           return (
                             <button
@@ -810,12 +835,16 @@ export function TrophyCabinetModal({
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-black text-amber-200">
                               {collected
-                                ? selectedTrophy.nameZh
+                                ? pickLocaleText(locale, selectedTrophy.nameZh, selectedTrophy.name)
                                 : t(locale, 'cabinet_detail_uncollected')}
                             </span>
                             <span className="rounded border border-amber-400/35 bg-amber-950/70 px-1.5 py-0.5 text-[10px] font-bold text-amber-200/90">
                               {t(locale, 'cabinet_detail_source', {
-                                source: selectedTrophy.sourceNameZh,
+                                source: pickLocaleText(
+                                  locale,
+                                  selectedTrophy.sourceNameZh,
+                                  selectedTrophy.sourceName,
+                                ),
                               })}
                             </span>
                             <span
@@ -832,7 +861,7 @@ export function TrophyCabinetModal({
                           </div>
                           <p className="mt-0.5 truncate text-[11px] text-amber-100/80">
                             {collected
-                              ? `${selectedTrophy.flavorZh} (${t(locale, 'cabinet_detail_owned_count', { count: owned })})`
+                              ? `${pickLocaleText(locale, selectedTrophy.flavorZh, selectedTrophy.flavor)} (${t(locale, 'cabinet_detail_owned_count', { count: owned })})`
                               : t(locale, 'cabinet_detail_drop_pity', {
                                   pct: dropPct,
                                   miss: Math.min(missCount, pityCap - 1),

@@ -916,7 +916,16 @@ export type TranslationKey =
   | 'rl_history_detail_title'
   | 'rl_history_count_hint'
   | 'rl_history_outcome_victory'
-  | 'rl_history_outcome_defeat';
+  | 'rl_history_outcome_defeat'
+  | 'onboarding_step_1_touch'
+  | 'onboarding_step_1_desktop'
+  | 'onboarding_step_2_touch'
+  | 'onboarding_step_2_desktop'
+  | 'onboarding_step_3'
+  | 'onboarding_step_4'
+  | 'cauldron_rush_no_charcoal_prompt'
+  | 'cauldron_rush_stoke_prompt'
+  | 'cauldron_rush_ignite_prompt';
 
 const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
   zh: {
@@ -1879,6 +1888,22 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_history_count_hint: '自动保存最近 {max} 局战绩，点击任意对局查看完整构筑复盘',
     rl_history_outcome_victory: '通关',
     rl_history_outcome_defeat: '止步',
+    onboarding_step_1_touch:
+      '🧭 新手引导 1/4：直接点击右侧【地牢石门】进入「菌菇前厅」狩猎首批食材',
+    onboarding_step_1_desktop:
+      '🧭 新手引导 1/4：走向右侧【地牢石门】按 E 或点击进入「菌菇前厅」狩猎首批食材',
+    onboarding_step_2_touch:
+      '🧭 新手引导 2/4：前期小怪很温和！拖动左侧摇杆聚怪自动挥砍，击杀达标即可开启传送门（1~4 层共享倒计时）',
+    onboarding_step_2_desktop:
+      '🧭 新手引导 2/4：前期小怪很温和！用 WASD 走位聚怪横扫，击杀达标即可开启传送门（1~4 层共享倒计时）',
+    onboarding_step_3:
+      '🧭 新手引导 3/4：靠近中央【烹饪大锅】煮出料理，再端到左侧【哥布林售卖餐车】赚取金币',
+    onboarding_step_4:
+      '🧭 新手引导 4/4：赚够启动资金啦！点击右侧【技能树工作台】或顶部按钮展开羊皮卷购买首个升级',
+    cauldron_rush_no_charcoal_prompt:
+      '炽焰炭晶不足：前往地牢击败精英或开启炭晶宝箱获取炭晶，即可开启旺火',
+    cauldron_rush_stoke_prompt: '旺火燃烧中！按 E 或点击大锅添炭续时（+{sec}s，无冷却）',
+    cauldron_rush_ignite_prompt: '按 E 或点击大锅消耗 1 块炽焰炭晶开启旺火（+{sec}s，烹煮速度 ×2）',
   },
   en: {
     app_subtitle: 'DUNGEON CHEF',
@@ -2909,6 +2934,24 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
     rl_history_count_hint: 'Archives up to {max} recent runs — click any card for full replay',
     rl_history_outcome_victory: 'WIN',
     rl_history_outcome_defeat: 'LOSS',
+    onboarding_step_1_touch:
+      '🧭 Guide 1/4: Tap the [Dungeon Gate] on the right to enter Fungal Foyer and hunt your first ingredients',
+    onboarding_step_1_desktop:
+      '🧭 Guide 1/4: Walk to the [Dungeon Gate] on the right and press E or click to enter Fungal Foyer',
+    onboarding_step_2_touch:
+      '🧭 Guide 2/4: Early foes are gentle! Drag the left joystick to kite and auto-slash until the Portal opens (shared timer across L1–4)',
+    onboarding_step_2_desktop:
+      '🧭 Guide 2/4: Early foes are gentle! Use WASD to herd and slash foes until the Portal opens (shared timer across L1–4)',
+    onboarding_step_3:
+      '🧭 Guide 3/4: Stand by the [Cauldron] in the center to cook dishes, then serve them at the [Goblin Cart] on the left for Gold',
+    onboarding_step_4:
+      '🧭 Guide 4/4: Enough Gold for your first upgrade! Click the [Skill Tree Bench] or top button to open the scroll',
+    cauldron_rush_no_charcoal_prompt:
+      'Out of Ember Charcoal: defeat Elites or open Charcoal Chests in the Dungeon to ignite Kitchen Rush',
+    cauldron_rush_stoke_prompt:
+      'Kitchen Rush blazing! Press E or click the Cauldron to stoke (+{sec}s, no cooldown)',
+    cauldron_rush_ignite_prompt:
+      'Press E or click the Cauldron to spend 1 Ember Charcoal and ignite Rush (+{sec}s, 2× Cook Speed)',
   },
 };
 

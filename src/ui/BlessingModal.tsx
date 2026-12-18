@@ -7,10 +7,11 @@ import {
   type BlessingId,
   type BlessingRarity,
   findSynergyMatchForCandidate,
-  formatBlessingDescZh,
+  formatBlessingDesc,
   formatBlessingTitle,
-  formatSynergyDescZh,
+  formatSynergyDesc,
   getBlessingSpriteUrl,
+  pickLocaleText,
   t,
 } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
@@ -308,10 +309,10 @@ export function BlessingModal({
             const rarityMeta = BLESSING_RARITY_META[choice.rarity];
             const catMeta = BLESSING_CATEGORY_META[def.category];
             const style = RARITY_STYLES[choice.rarity];
-            const title = formatBlessingTitle(def, choice.rarity);
+            const title = formatBlessingTitle(def, choice.rarity, locale);
             const synergyMatch = findSynergyMatchForCandidate(choice.id, activeBlessings);
             const synergyMatchCopy = synergyMatch
-              ? formatSynergyDescZh(synergyMatch, effectiveBiomeId)
+              ? formatSynergyDesc(synergyMatch, locale, effectiveBiomeId)
               : null;
             const synergyPartnerId = synergyMatch
               ? synergyMatch.pair[0] === choice.id
@@ -321,7 +322,7 @@ export function BlessingModal({
             const synergyPartnerDef = synergyPartnerId
               ? BLESSINGS_BY_ID.get(synergyPartnerId)
               : null;
-            const effectLines = formatBlessingDescZh(def, choice.rarity, effectiveBiomeId)
+            const effectLines = formatBlessingDesc(def, choice.rarity, locale, effectiveBiomeId)
               .split('·')
               .map((line) => line.trim())
               .filter(Boolean);
@@ -388,7 +389,7 @@ export function BlessingModal({
                         className={compact ? 'h-2.5 w-2.5 shrink-0' : 'h-3 w-3 shrink-0'}
                       />
                     )}
-                    <span>{rarityMeta.labelZh}</span>
+                    <span>{pickLocaleText(locale, rarityMeta.labelZh, rarityMeta.label)}</span>
                   </span>
                   <span
                     className={`inline-flex items-center gap-1 rounded-full border border-[#8b6b46]/40 bg-[#3b2314]/10 font-bold text-[#5c361a] ${
@@ -399,7 +400,7 @@ export function BlessingModal({
                       category={def.category}
                       className={compact ? 'h-3 w-3 shrink-0' : 'h-3.5 w-3.5 shrink-0'}
                     />
-                    <span>{catMeta.labelZh}</span>
+                    <span>{pickLocaleText(locale, catMeta.labelZh, catMeta.label)}</span>
                   </span>
                 </div>
 
@@ -420,7 +421,7 @@ export function BlessingModal({
                       synergyId={synergyMatch.id}
                       className={compact ? 'h-3 w-3 shrink-0' : 'h-3.5 w-3.5 shrink-0'}
                     />
-                    <span>{synergyMatch.nameZh}</span>
+                    <span>{pickLocaleText(locale, synergyMatch.nameZh, synergyMatch.name)}</span>
                   </div>
                 )}
 
@@ -474,7 +475,11 @@ export function BlessingModal({
                             <LinkChainIcon className="h-3 w-3 shrink-0" />
                             <span>{t(locale, 'blessing_partner_label')}</span>
                             <span className="rounded bg-amber-300/90 px-1.5 py-px font-black text-[#451a03] ring-1 ring-[#92400e]/35">
-                              {synergyPartnerDef.nameZh}
+                              {pickLocaleText(
+                                locale,
+                                synergyPartnerDef.nameZh,
+                                synergyPartnerDef.name,
+                              )}
                             </span>
                           </div>
                         )}
@@ -482,10 +487,10 @@ export function BlessingModal({
                           {compact ? (
                             <span className="inline-flex items-center justify-center gap-0.5">
                               <SynergyStarIcon className="h-3 w-3 shrink-0" />
-                              <span>{synergyMatchCopy.shortDescZh}</span>
+                              <span>{synergyMatchCopy.shortDesc}</span>
                             </span>
                           ) : (
-                            renderHighlightedEffect(synergyMatchCopy.descZh, 'text-[#c2410c]')
+                            renderHighlightedEffect(synergyMatchCopy.desc, 'text-[#c2410c]')
                           )}
                         </div>
                       </div>
@@ -546,14 +551,15 @@ export function BlessingModal({
                     draggable={false}
                     className="h-3.5 w-3.5 object-contain"
                   />
-                  <span>{formatBlessingTitle(bDef, entry.rarity)}</span>
+                  <span>{formatBlessingTitle(bDef, entry.rarity, locale)}</span>
                 </span>
               );
             })}
             {activeSynergyIds.map((synId) => {
               const syn = BLESSING_SYNERGIES_BY_ID.get(synId);
               if (!syn) return null;
-              const synCopy = formatSynergyDescZh(syn, snapshot.run.biomeId);
+              const synCopy = formatSynergyDesc(syn, locale, snapshot.run.biomeId);
+              const synName = pickLocaleText(locale, syn.nameZh, syn.name);
               const isFlashing = flashingSynergyIds.has(syn.id);
               return (
                 <span
@@ -561,8 +567,8 @@ export function BlessingModal({
                   data-testid="blessing-modal-active-synergy"
                   data-synergy-flash={isFlashing ? 'true' : 'false'}
                   title={t(locale, 'blessing_synergy_tooltip', {
-                    name: syn.nameZh,
-                    desc: synCopy.descZh,
+                    name: synName,
+                    desc: synCopy.desc,
                   })}
                   className={`inline-flex items-center gap-1 rounded-full border border-amber-300 bg-gradient-to-r from-amber-700 to-orange-700 px-2.5 py-0.5 text-[11px] font-black text-amber-50 shadow-sm ${
                     isFlashing ? 'ck-synergy-badge-flash' : ''
@@ -572,10 +578,10 @@ export function BlessingModal({
                   <span>{t(locale, 'blessing_synergy_label')}</span>
                   <SynergyEmblemIcon synergyId={syn.id} className="h-3.5 w-3.5 shrink-0" />
                   <span>
-                    {syn.nameZh}
+                    {synName}
                     {!compact && (
                       <span className="ml-1 font-bold text-amber-200">
-                        （{synCopy.shortDescZh}）
+                        {locale === 'en' ? ` (${synCopy.shortDesc})` : `（${synCopy.shortDesc}）`}
                       </span>
                     )}
                   </span>

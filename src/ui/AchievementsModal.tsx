@@ -248,9 +248,11 @@ export function AchievementsModal({
                       </span>
                     </div>
                     <div>
-                      <div className="font-black text-[#3b200c]">{ach.nameZh}</div>
+                      <div className="font-black text-[#3b200c]">
+                        {pickLocaleText(locale, ach.nameZh, ach.name)}
+                      </div>
                       <div className="mt-0.5 text-[11px] font-medium text-[#6b4226]">
-                        {ach.conditionZh}
+                        {pickLocaleText(locale, ach.conditionZh, ach.condition)}
                       </div>
                     </div>
                   </div>
@@ -287,6 +289,7 @@ export function AchievementsModal({
                   const kills = snapshot.bossKillCounts[boss.id] ?? 0;
                   const seen = kills > 0;
                   const biome = BIOMES_BY_ID.get(boss.biomeId);
+                  const bossName = pickLocaleText(locale, boss.nameZh, boss.name);
                   return (
                     <div
                       key={boss.id}
@@ -298,14 +301,14 @@ export function AchievementsModal({
                       <div className="flex h-14 w-14 items-center justify-center rounded-xl border border-[#c69f6b] bg-[#f7ebd1] p-1">
                         <img
                           src={getBossSpriteUrl(boss.id)}
-                          alt={seen ? boss.nameZh : '???'}
+                          alt={seen ? bossName : '???'}
                           className={`h-full w-full object-contain ${
                             seen ? '' : 'brightness-0 opacity-45'
                           }`}
                         />
                       </div>
                       <div className="mt-1.5 w-full truncate text-xs font-black text-[#3b200c]">
-                        {seen ? boss.nameZh : '???'}
+                        {seen ? bossName : '???'}
                       </div>
                       <div className="w-full truncate text-[10px] font-bold text-[#7c5130]">
                         {biome ? pickLocaleText(locale, biome.nameZh, biome.name) : boss.biomeId}
@@ -341,6 +344,7 @@ export function AchievementsModal({
                         const kills = snapshot.enemyKillCounts[enemy.id] ?? 0;
                         const seen = kills > 0;
                         const drop = INGREDIENTS_BY_ID.get(enemy.guaranteedDrop.ingredientId);
+                        const enemyName = pickLocaleText(locale, enemy.nameZh, enemy.name);
                         return (
                           <div
                             key={enemy.id}
@@ -351,13 +355,13 @@ export function AchievementsModal({
                           >
                             <img
                               src={getEnemySpriteUrl(enemy.id)}
-                              alt={seen ? enemy.nameZh : '???'}
+                              alt={seen ? enemyName : '???'}
                               className={`h-11 w-11 object-contain ${
                                 seen ? '' : 'brightness-0 opacity-40'
                               }`}
                             />
                             <div className="mt-1 w-full truncate text-[11px] font-black text-[#3b200c]">
-                              {seen ? enemy.nameZh : '???'}
+                              {seen ? enemyName : '???'}
                             </div>
                             <div className="mt-0.5 flex items-center justify-center gap-1 text-[10px] font-bold text-[#6b4226]">
                               <img
@@ -467,6 +471,14 @@ export function AchievementsModal({
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {feast.requirements.map((req) => {
                 const enough = feast.alreadyHosted || req.owned >= req.required;
+                const ingDef = INGREDIENTS_BY_ID.get(req.ingredientId);
+                const biomeDef = BIOMES_BY_ID.get(req.biomeId);
+                const ingName = ingDef
+                  ? pickLocaleText(locale, ingDef.nameZh, ingDef.name)
+                  : req.ingredientNameZh;
+                const biomeName = biomeDef
+                  ? pickLocaleText(locale, biomeDef.nameZh, biomeDef.name)
+                  : req.biomeNameZh;
                 return (
                   <div
                     key={req.biomeId}
@@ -476,15 +488,13 @@ export function AchievementsModal({
                   >
                     <img
                       src={getIngredientSpriteUrl(req.ingredientId)}
-                      alt={req.ingredientNameZh}
+                      alt={ingName}
                       className="h-8 w-8 shrink-0 object-contain"
                     />
                     <div className="min-w-0 flex-1">
-                      <div className="truncate font-black text-[#3b200c]">
-                        {req.ingredientNameZh}
-                      </div>
+                      <div className="truncate font-black text-[#3b200c]">{ingName}</div>
                       <div className="truncate text-[10px] font-bold text-[#6b4226]">
-                        {req.biomeNameZh}
+                        {biomeName}
                       </div>
                       <div
                         className={`font-mono text-[10px] font-black ${

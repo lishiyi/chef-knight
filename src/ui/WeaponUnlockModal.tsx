@@ -96,17 +96,19 @@ export function WeaponUnlockModal({
               {weapon.icon} {weaponName}
             </div>
             <div className="text-[11px] font-bold text-amber-100/80 sm:text-xs">
-              {weapon.taglineZh}
+              {pickLocaleText(locale, weapon.taglineZh, weapon.tagline)}
             </div>
           </div>
 
           {/* Passive Skill Box */}
           <div className="w-full rounded-xl border border-amber-400/45 bg-[#1a0d06]/75 px-3 py-2 text-left">
             <div className="text-[11px] font-black text-amber-300">
-              {t(locale, 'weapon_unlock_passive_prefix', { name: weapon.passiveNameZh })}
+              {t(locale, 'weapon_unlock_passive_prefix', {
+                name: pickLocaleText(locale, weapon.passiveNameZh, weapon.passiveName),
+              })}
             </div>
             <p className="mt-0.5 text-[11px] leading-snug font-medium text-amber-100/90">
-              {weapon.passiveDescZh}
+              {pickLocaleText(locale, weapon.passiveDescZh, weapon.passiveDesc)}
             </p>
           </div>
 

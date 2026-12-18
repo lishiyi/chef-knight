@@ -14,6 +14,7 @@ export type TrapMechanic =
 
 export interface TrapDef {
   readonly id: string;
+  readonly name: string;
   readonly nameZh: string;
   readonly mechanic: TrapMechanic;
   readonly intervalSec: number;
@@ -87,6 +88,7 @@ export const BIOMES: readonly BiomeDef[] = [
     },
     trap: {
       id: 'none',
+      name: 'None (Safe Starter Zone)',
       nameZh: '无（安全新手区）',
       mechanic: 'none',
       intervalSec: 0,
@@ -171,6 +173,7 @@ export const BIOMES: readonly BiomeDef[] = [
     },
     trap: {
       id: 'sewer_stream',
+      name: 'Sewer Geyser Stream',
       nameZh: '下水道喷涌水流',
       mechanic: 'sewer_stream',
       intervalSec: 7.4,
@@ -254,6 +257,7 @@ export const BIOMES: readonly BiomeDef[] = [
     },
     trap: {
       id: 'venom_bulb',
+      name: 'Jungle Venom Bulb',
       nameZh: '丛林毒汁花苞',
       mechanic: 'venom_bulb',
       intervalSec: 5.2,
@@ -337,6 +341,7 @@ export const BIOMES: readonly BiomeDef[] = [
     },
     trap: {
       id: 'falling_rock',
+      name: 'Cavern Falling Rocks',
       nameZh: '洞窟落石',
       mechanic: 'falling_rock',
       intervalSec: 4.8,
@@ -420,6 +425,7 @@ export const BIOMES: readonly BiomeDef[] = [
     },
     trap: {
       id: 'lava_geyser',
+      name: 'Lava Geyser Vent',
       nameZh: '熔岩喷涌口',
       mechanic: 'lava_geyser',
       intervalSec: 4.8,
@@ -503,6 +509,7 @@ export const BIOMES: readonly BiomeDef[] = [
     },
     trap: {
       id: 'ice_spike_zone',
+      name: 'Frost Spike Array',
       nameZh: '霜晶地刺阵',
       mechanic: 'ice_spike_zone',
       intervalSec: 4.6,
@@ -587,6 +594,7 @@ export const BIOMES: readonly BiomeDef[] = [
     },
     trap: {
       id: 'boiling_wax_drop',
+      name: 'Boiling Wax Drops',
       nameZh: '滚烫蜂蜡滴落',
       mechanic: 'boiling_wax_drop',
       intervalSec: 4.5,
@@ -671,6 +679,7 @@ export const BIOMES: readonly BiomeDef[] = [
     },
     trap: {
       id: 'starfall_beam',
+      name: 'Starfall Beam Array',
       nameZh: '星陨流光阵',
       mechanic: 'starfall_beam',
       intervalSec: 4.4,

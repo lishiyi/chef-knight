@@ -288,7 +288,11 @@ export function ResultScreen({
               {t(locale, 'result_biome_unlocked', {
                 order: newlyUnlockedBiome.order,
                 biome: pickLocaleText(locale, newlyUnlockedBiome.nameZh, newlyUnlockedBiome.name),
-                trap: newlyUnlockedBiome.name,
+                trap: pickLocaleText(
+                  locale,
+                  newlyUnlockedBiome.trap.nameZh,
+                  newlyUnlockedBiome.trap.name,
+                ),
               })}
             </div>
           </div>

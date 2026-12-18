@@ -235,7 +235,7 @@ export function BiomeSelectModal({
                     onClick={() => unlocked && onEquipWeapon(w.id)}
                     title={
                       unlocked
-                        ? `${wName}${refined ? ` [${w.refinement.refinedTitleZh}]` : ''}${mastery.stars > 0 ? ` (${mastery.tierLabelZh})` : ''}${isFeatured ? ` ${t(locale, 'weapon_featured_today')} (+35%)` : ''}: ${w.passiveDescZh}`
+                        ? `${wName}${refined ? ` [${pickLocaleText(locale, w.refinement.refinedTitleZh, w.refinement.refinedTitle)}]` : ''}${mastery.stars > 0 ? ` (${pickLocaleText(locale, mastery.tierLabelZh, mastery.tierLabel)})` : ''}${isFeatured ? ` ${t(locale, 'weapon_featured_today')} (+35%)` : ''}: ${pickLocaleText(locale, w.passiveDescZh, w.passiveDesc)}`
                         : t(locale, 'biome_select_weapon_locked', { weapon: wName })
                     }
                     className={`relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 p-0.5 sm:h-8 sm:w-8 ${
@@ -424,7 +424,9 @@ export function BiomeSelectModal({
                           {biomeName}
                         </div>
                         <div className="truncate text-[10px] font-bold text-amber-200/90 drop-shadow">
-                          {t(locale, 'biome_select_trap_label', { trap: biome.trap.nameZh })}
+                          {t(locale, 'biome_select_trap_label', {
+                            trap: pickLocaleText(locale, biome.trap.nameZh, biome.trap.name),
+                          })}
                         </div>
                       </div>
                     </div>
@@ -435,6 +437,7 @@ export function BiomeSelectModal({
                     <div className="flex flex-wrap gap-1 [@media(max-height:480px)]:gap-1">
                       {biomeEnemies.map((enemy) => {
                         const drop = INGREDIENTS_BY_ID.get(enemy.guaranteedDrop.ingredientId);
+                        const enemyName = pickLocaleText(locale, enemy.nameZh, enemy.name);
                         return (
                           <span
                             key={enemy.id}
@@ -442,11 +445,11 @@ export function BiomeSelectModal({
                           >
                             <img
                               src={getEnemySpriteUrl(enemy.id)}
-                              alt={enemy.nameZh}
+                              alt={enemyName}
                               draggable={false}
                               className="h-4 w-4 object-contain"
                             />
-                            <span>{enemy.nameZh}</span>
+                            <span>{enemyName}</span>
                             <span className="text-[#8c6b4a]">→</span>
                             <img
                               src={getIngredientSpriteUrl(enemy.guaranteedDrop.ingredientId)}

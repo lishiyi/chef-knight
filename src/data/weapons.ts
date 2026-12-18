@@ -43,6 +43,8 @@ export interface WeaponActiveMasteryPerStar {
   readonly rangeBonusPx?: number;
   /** Flat additive basic-attack arc bonus (deg) per mastery ★ while equipped. */
   readonly arcBonusDeg?: number;
+  /** Concise per-star description for Arsenal UI (English). */
+  readonly perStarDesc: string;
   /** Concise per-star description for Arsenal UI. */
   readonly perStarDescZh: string;
 }
@@ -54,10 +56,14 @@ export interface WeaponRefinementCost {
 
 export interface WeaponRefinementDef {
   readonly materialId: string;
+  readonly materialName: string;
   readonly materialNameZh: string;
+  readonly materialDesc: string;
   readonly materialDescZh: string;
   readonly dropBossId: BossId;
+  readonly refinedTitle: string;
   readonly refinedTitleZh: string;
+  readonly refinedDesc: string;
   readonly refinedDescZh: string;
   readonly accentColor: string;
   readonly accentRgb: string;
@@ -70,8 +76,11 @@ export interface WeaponDef {
   readonly name: string;
   readonly nameZh: string;
   readonly icon: string;
+  readonly tagline: string;
   readonly taglineZh: string;
+  readonly passiveName: string;
   readonly passiveNameZh: string;
+  readonly passiveDesc: string;
   readonly passiveDescZh: string;
   /** Biome that must be cleared to unlock this weapon (undefined = starter). */
   readonly unlockByClearingBiome?: BiomeId;
@@ -135,8 +144,12 @@ export const WEAPONS: readonly WeaponDef[] = [
     name: 'Forged Iron Spatula',
     nameZh: '精铁大厨铲',
     icon: '🍳',
+    tagline: 'Balanced classic chef battle spatula for offense and defense',
     taglineZh: '攻守均衡的经典厨师战铲',
+    passiveName: 'Steady All-Rounder',
     passiveNameZh: '稳健全能',
+    passiveDesc:
+      'Balanced handling with no weaknesses; extends Wok Fever combo retention by +0.4s.',
     passiveDescZh: '手感均衡无短板，灶火连斩保持窗口额外延长 +0.4 秒。',
     damageMult: 1.0,
     attackSpeedMult: 1.0,
@@ -147,14 +160,21 @@ export const WEAPONS: readonly WeaponDef[] = [
     masteryPerStar: {
       damageBonusPct: 0.02,
       rangeBonusPx: 4,
+      perStarDesc: 'Basic ATK +2% · Range +4px / ★',
       perStarDescZh: '普攻伤害 +2% · 射程 +4px / ★',
     },
     refinement: {
       materialId: 'refine_iron_spatula',
+      materialName: 'Ancient Spore Iron Core',
       materialNameZh: '古菌锻铁芯',
+      materialDesc:
+        'A supple dark-iron core tempered beneath the Mushroom King’s cap, letting the spatula unleash blazing stir-fry shockwaves.',
       materialDescZh: '菌菇王伞冠下淬炼百年的柔韧玄铁芯，可令大厨铲挥出炽焰翻炒气刃。',
       dropBossId: 'boss_mushroom_king',
+      refinedTitle: 'Blazing Stir-Fry Spatula',
       refinedTitleZh: '炽焰翻炒铲',
+      refinedDesc:
+        'Basic slashes evolve into dual-layer golden flame crescents; every 3rd swing launches a forward heatwave blade (0.26× DMG, +28px range).',
       refinedDescZh:
         '普攻进化为金白双层烈焰月牙；每第 3 下挥砍向前推射一道延伸热浪气刃（0.26× 伤害，射程 +28px）。',
       accentColor: '#fbbf24',
@@ -182,8 +202,11 @@ export const WEAPONS: readonly WeaponDef[] = [
     name: 'Mithril Butcher Cleaver',
     nameZh: '秘银斩骨重刀',
     icon: '🔪',
+    tagline: 'Heavy broad blade built for crushing mighty foes',
     taglineZh: '厚重宽刃，劈斩强敌势大力沉',
+    passiveName: 'Armor-Shattering Cleave',
     passiveNameZh: '重斩破甲',
+    passiveDesc: '+45% knockback force and +14% bonus damage against Elites and Biome Bosses.',
     passiveDescZh: '击退力度 +45%，对精英怪与生态头领额外造成 +14% 伤害。',
     unlockByClearingBiome: 'fungal_foyer',
     damageMult: 1.14,
@@ -195,14 +218,21 @@ export const WEAPONS: readonly WeaponDef[] = [
     masteryPerStar: {
       damageBonusPct: 0.03,
       arcBonusDeg: 4,
+      perStarDesc: 'Basic ATK +3% · Arc +4° / ★',
       perStarDescZh: '普攻伤害 +3% · 扇角 +4° / ★',
     },
     refinement: {
       materialId: 'refine_butcher_cleaver',
+      materialName: 'Permafrost Mithril Whetstone',
       materialNameZh: '霜晶秘银砥石',
+      materialDesc:
+        'An eternal-frost whetstone treasured by the Frost Yeti King; once honed, every heavy cleave splits the earth in sparks.',
       materialDescZh: '极寒雪怪王珍藏的永冻磨刀晶石，开刃后重刀每斩皆可裂地迸火。',
       dropBossId: 'boss_frost_yeti_king',
+      refinedTitle: 'Earthsplitter Crimson Cleaver',
       refinedTitleZh: '裂地赤刃刀',
+      refinedDesc:
+        'Basic slashes evolve into crimson-gold serrated cleaves, sending a molten ground fissure forward on every swing (+34px, +0.14× shockwave DMG).',
       refinedDescZh:
         '普攻进化为赤金双层重锯刃，每次劈砍沿中轴线向前劈出延伸熔裂地痕（+34px，额外造成 0.14× 震荡伤害）。',
       accentColor: '#fb7185',
@@ -230,8 +260,12 @@ export const WEAPONS: readonly WeaponDef[] = [
     name: 'Gale Twin Whisks',
     nameZh: '疾风双打蛋器',
     icon: '🥢',
+    tagline: 'Blistering dual-wield flurries whipping up cyclone afterimages',
     taglineZh: '高速双持连打，卷起旋风残影',
+    passiveName: 'Cyclone Flurry',
     passiveNameZh: '旋风叠斩',
+    passiveDesc:
+      'Ultra-fast attack speed builds combos effortlessly; every 4th swing bursts a gale cyclone around you (0.45× DMG).',
     passiveDescZh: '极高攻速轻松叠满连斩，每第 4 下挥击在身周爆出一圈疾风气旋（0.45× 伤害）。',
     unlockByClearingBiome: 'seafood_sewers',
     damageMult: 0.67,
@@ -248,14 +282,21 @@ export const WEAPONS: readonly WeaponDef[] = [
     masteryPerStar: {
       damageBonusPct: 0.015,
       rangeBonusPx: 6,
+      perStarDesc: 'Range +6px · Basic ATK +1.5% / ★',
       perStarDescZh: '普攻射程 +6px · 伤害 +1.5% / ★',
     },
     refinement: {
       materialId: 'refine_twin_whisks',
+      materialName: 'Queen’s Gale Crystal Coil',
       materialNameZh: '蜂皇疾风晶簧',
+      materialDesc:
+        'A golden wind-coil condensed from the Honey Queen’s rapid wingbeats, empowering the twin whisks with dual-ring tornadoes.',
       materialDescZh: '蜂巢女皇高频振翅凝成的黄金风簧，令双打蛋器卷起双环龙卷气旋。',
       dropBossId: 'boss_honey_queen',
+      refinedTitle: 'Twin Tempest Whisks',
       refinedTitleZh: '双飓连舞器',
+      refinedDesc:
+        'Basic swings upgrade to triple cyan-white crosswinds; every 4th hit unleashes a dual-ring tornado (+6% radius, 0.56× DMG) that gently pulls outer foes inward.',
       refinedDescZh:
         '普攻升级为三道青白交叉风丝弧；第 4 击进化为内外双环龙卷气旋（范围 +6%、倍率 0.56×）并轻微旋拢外围小怪。',
       accentColor: '#38bdf8',
@@ -279,8 +320,12 @@ export const WEAPONS: readonly WeaponDef[] = [
     name: 'Searing Skewer Lance',
     nameZh: '炙烤穿串长签',
     icon: '🍢',
+    tagline: 'Long-reach piercing corridor ideal for sniping and kiting',
     taglineZh: '超远矩形穿刺廊道，单点爆破与远程风筝利器',
+    passiveName: 'Skewer Pierce',
     passiveNameZh: '穿心连串',
+    passiveDesc:
+      'Long rectangular piercing thrust (arc bonuses widen the corridor); hitting the sweet spot (>62% range) deals +15% bonus damage.',
     passiveDescZh:
       '超长矩形直线穿刺（广角挥砍转为加宽廊道），命中远端甜点区（>62% 射程）伤害额外 +15%。',
     unlockByClearingBiome: 'juicy_jungle',
@@ -293,14 +338,21 @@ export const WEAPONS: readonly WeaponDef[] = [
     masteryPerStar: {
       damageBonusPct: 0.015,
       rangeBonusPx: 8,
+      perStarDesc: 'Range +8px · Basic ATK +1.5% / ★',
       perStarDescZh: '普攻射程 +8px · 伤害 +1.5% / ★',
     },
     refinement: {
       materialId: 'refine_skewer_lance',
+      materialName: 'Sizzling Skewer Flame Core',
       materialNameZh: '炙油炽签炎核',
+      materialDesc:
+        'A blazing grill core forged inside the Pepperoni Duke, splitting the piercing lance into a trident of searing fire.',
       materialDescZh: '炙油香肠王体内凝练的高温烧烤炎核，可令穿刺光枪化出三叉炙焰。',
       dropBossId: 'boss_pepperoni_duke',
+      refinedTitle: 'Trident Flame Skewer',
       refinedTitleZh: '三叉炙焰签',
+      refinedDesc:
+        'Thrusts evolve into a triple-flame corridor (+5px half-width); sweet-spot hits burst an 8-point spark splash (0.24× DMG).',
       refinedDescZh:
         '穿刺光束进化为三叉炽焰廊道（廊道半宽 +5px），命中远端甜点区时绽放八芒星火花溅射（0.24× 伤害）。',
       accentColor: '#facc15',
@@ -324,8 +376,12 @@ export const WEAPONS: readonly WeaponDef[] = [
     name: 'Volcanic Cast-Iron Wok',
     nameZh: '火山铸铁炒锅',
     icon: '🥘',
+    tagline: 'Full 360° spinning smash for zero-blindspot crowd clearing',
     taglineZh: '360° 全周旋砸，无死角爆炒清场',
+    passiveName: 'Wok Shockwave',
     passiveNameZh: '爆炒震波',
+    passiveDesc:
+      'Every swing is a full 360° shockwave; reduces the kill combo needed to ignite Wok Fever by 3 kills.',
     passiveDescZh: '挥击恒为 360° 全方位震荡波，点燃「猛火狂热」所需连斩门槛降低 3 杀。',
     unlockByClearingBiome: 'sizzling_volcano',
     damageMult: 0.95,
@@ -338,14 +394,21 @@ export const WEAPONS: readonly WeaponDef[] = [
     masteryPerStar: {
       damageBonusPct: 0.015,
       rangeBonusPx: 6,
+      perStarDesc: '360° Radius +6px · Basic ATK +1.5% / ★',
       perStarDescZh: '360° 半径 +6px · 伤害 +1.5% / ★',
     },
     refinement: {
       materialId: 'refine_cast_iron_wok',
+      materialName: 'Ember Wyrm Iron Soul',
       materialNameZh: '赤焰龙炉铁魄',
+      materialDesc:
+        'Volcanic iron tempered by the Ember Wyrm’s dragonfire, bestowing twin magma rings and four-way wok flames.',
       materialDescZh: '赤焰龙王龙息熔炼的火山玄铁心魄，赋予炒锅熔岩双环与四向锅气火舌。',
       dropBossId: 'boss_ember_wyrm',
+      refinedTitle: 'Twin-Magma Ring Wok',
       refinedTitleZh: '熔岩双环锅',
+      refinedDesc:
+        '360° shockwave upgrades into a white-hot inner ring, spinning magma outer ring & 4-way flame tongues; every 3rd slam triggers an expanding aftershock (+22px, 0.40× DMG).',
       refinedDescZh:
         '360° 震波升级为白热内环与旋转熔岩外环 + 四向火舌；每第 3 下爆炒额外释放一圈外扩余震环（+22px，0.40× 伤害）。',
       accentColor: '#fb923c',
@@ -369,8 +432,12 @@ export const WEAPONS: readonly WeaponDef[] = [
     name: 'Starlight Imperial Ladle',
     nameZh: '星辉御厨金勺',
     icon: '🌌',
+    tagline: 'Ultimate culinary relic unlocked by clearing Starlight Royal Kitchen',
     taglineZh: '通关星辉御膳殿解锁的终极神兵',
+    passiveName: 'Starlight Afterwave',
     passiveNameZh: '星辉余波',
+    passiveDesc:
+      'Sweeping starlight arcs; every 3rd swing unleashes a piercing starlight wave forward (0.38× DMG) with superior all-around power!',
     passiveDescZh:
       '广域星芒挥洒，每第 3 下挥砍向前方释放一道穿透星辉波（0.38× 伤害），综合战力略胜一筹！',
     unlockByClearingBiome: 'starlight_royal_kitchen',
@@ -390,14 +457,21 @@ export const WEAPONS: readonly WeaponDef[] = [
       damageBonusPct: 0.02,
       rangeBonusPx: 5,
       arcBonusDeg: 3,
+      perStarDesc: 'Basic ATK +2% · Range +5px · Arc +3° / ★',
       perStarDescZh: '普攻伤害 +2% · 射程 +5px · 扇角 +3° / ★',
     },
     refinement: {
       materialId: 'refine_starlight_ladle',
+      materialName: 'Astral Core Gilded Crystal',
       materialNameZh: '星核鎏金辉晶',
+      materialDesc:
+        'A galactic core crystal housed in the Starlight Maitre’s chest, awakening the ladle’s dormant twin star-cascade waves.',
       materialDescZh: '星辉大厨魔像胸口蕴藏的银河星核，可唤醒金勺沉睡的星瀑双波。',
       dropBossId: 'boss_starlight_maitre',
+      refinedTitle: 'Galactic Star-Cascade Ladle',
       refinedTitleZh: '银河星瀑勺',
+      refinedDesc:
+        'Slashes transform into violet-gold galactic ribbons with stardust trails; every 3rd swing fires a dual staggered star-cascade wave (0.54× DMG, +12% width & range).',
       refinedDescZh:
         '挥砍化作紫金双色银河星带与流光星屑；第 3 击进化为双层交错星瀑宽波（倍率 0.54×、波幅与射程 +12%）。',
       accentColor: '#c084fc',
@@ -474,19 +548,39 @@ export const DAILY_FEATURED_WEAPON_MASTERY_MULT = 1.35;
 export interface WeaponMasteryTierDef {
   readonly stars: 1 | 2 | 3;
   readonly threshold: number;
+  readonly label: string;
   readonly labelZh: string;
   readonly frameTone: 'bronze' | 'silver' | 'gold';
 }
 
 export const WEAPON_MASTERY_TIERS: readonly WeaponMasteryTierDef[] = [
-  { stars: 1, threshold: WEAPON_MASTERY_THRESHOLDS[0], labelZh: '1★ 熟手', frameTone: 'bronze' },
-  { stars: 2, threshold: WEAPON_MASTERY_THRESHOLDS[1], labelZh: '2★ 精练', frameTone: 'silver' },
-  { stars: 3, threshold: WEAPON_MASTERY_THRESHOLDS[2], labelZh: '3★ 宗师', frameTone: 'gold' },
+  {
+    stars: 1,
+    threshold: WEAPON_MASTERY_THRESHOLDS[0],
+    label: '1★ Adept',
+    labelZh: '1★ 熟手',
+    frameTone: 'bronze',
+  },
+  {
+    stars: 2,
+    threshold: WEAPON_MASTERY_THRESHOLDS[1],
+    label: '2★ Veteran',
+    labelZh: '2★ 精练',
+    frameTone: 'silver',
+  },
+  {
+    stars: 3,
+    threshold: WEAPON_MASTERY_THRESHOLDS[2],
+    label: '3★ Master',
+    labelZh: '3★ 宗师',
+    frameTone: 'gold',
+  },
 ] as const;
 
 export interface WeaponMasteryInfo {
   readonly kills: number;
   readonly stars: 0 | 1 | 2 | 3;
+  readonly tierLabel: string;
   readonly tierLabelZh: string;
   readonly frameTone: 'none' | 'bronze' | 'silver' | 'gold';
   readonly nextThreshold: number | null;
@@ -556,6 +650,7 @@ export function getWeaponMastery(kills: number): WeaponMasteryInfo {
   return {
     kills: safeKills,
     stars,
+    tierLabel: matched ? matched.label : 'Novice',
     tierLabelZh: matched ? matched.labelZh : '初学',
     frameTone: matched ? matched.frameTone : 'none',
     nextThreshold,
