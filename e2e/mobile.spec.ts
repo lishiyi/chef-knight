@@ -211,4 +211,164 @@ test.describe('Mobile Landscape Viewport & Touch Controls', () => {
     expect(pageErrors).toEqual([]);
     await context.close();
   });
+
+  test('verifies 844x390 touch inspect popovers, zero dungeon top-bar overflow, multi-blessing anti-overlap with BossIntroBanner, and PauseOverlay audio/settings', async ({
+    browser,
+    baseURL,
+  }) => {
+    test.setTimeout(60_000);
+    const context = await browser.newContext({
+      baseURL,
+      viewport: { width: 844, height: 390 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const page = await context.newPage();
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.goto(DEBUG_URL);
+    await page.getByTestId('title-enter-btn').click();
+    await page.getByTestId('intro-comic-start-btn').click();
+    await expect(page.getByTestId('kitchen-top-actions')).toBeVisible();
+
+    // 1) Kitchen touch inspect popover on currency plaque (tap to pin, Esc to dismiss)
+    await page.getByTestId('hud-gold').tap();
+    const goldPopover = page.getByTestId('hud-gold-popover');
+    await expect(goldPopover).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(goldPopover).toBeHidden();
+
+    // 2) BiomeSelectModal quick-equip weapon touch inspect popover (Escape closes popover first, modal stays open)
+    await page.getByTestId('hud-biomes-btn').tap();
+    const biomeModal = page.getByTestId('biome-select-modal');
+    await expect(biomeModal).toBeVisible();
+    await page.getByTestId('quick-weapon-iron_spatula').tap();
+    const weaponPopover = page.getByTestId('quick-weapon-popover-iron_spatula');
+    await expect(weaponPopover).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(weaponPopover).toBeHidden();
+    await expect(biomeModal).toBeVisible();
+    await page.getByTestId('biome-select-close-btn').tap();
+    await expect(biomeModal).toBeHidden();
+
+    // 3) CookingModal ingredient capsule touch inspect popover (source biome)
+    await page.getByTestId('hud-cooking-btn').tap();
+    const cookModal = page.getByTestId('cooking-modal');
+    await expect(cookModal).toBeVisible();
+    const firstIngBtn = cookModal.locator('[data-testid^="recipe-ingredient-"]').first();
+    await firstIngBtn.tap();
+    const firstIngPopover = page.locator('[data-testid^="recipe-ingredient-popover-"]').first();
+    await expect(firstIngPopover).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(firstIngPopover).toBeHidden();
+    await expect(cookModal).toBeVisible();
+    await page.getByTestId('cooking-modal-close-btn').tap();
+    await expect(cookModal).toBeHidden();
+
+    // 4) Enter Dungeon in 844x390 compact touch landscape: verify dungeon-top-actions zero horizontal overflow
+    await page.keyboard.press('Backquote');
+    await page.getByTestId('debug-biome-fungal_foyer').click();
+    // Freeze timer & grant god mode so combat stays deterministic during HUD measurements
+    await page.getByRole('button', { name: /无敌锁血: 关/ }).click();
+    await page.getByRole('button', { name: /冻结倒计时: 关/ }).click();
+    // Grant a synergy (adds 2 blessings + 1 synergy) and 1 extra blessing -> triggers compact capsule collapse
+    await page.getByTestId('debug-open-synergy').click();
+    await page.keyboard.press('Backquote');
+    await expect(page.getByTestId('blessing-modal')).toBeVisible();
+    await page.getByTestId('blessing-card-0').click();
+    await expect(page.getByTestId('blessing-modal')).toBeHidden();
+
+    await page.keyboard.press('Backquote');
+    await page.getByTestId('debug-open-blessing').click();
+    await page.keyboard.press('Backquote');
+    await expect(page.getByTestId('blessing-modal')).toBeVisible();
+    await page.getByTestId('blessing-card-0').click();
+    await expect(page.getByTestId('blessing-modal')).toBeHidden();
+
+    // Verify dungeon-top-actions has zero horizontal overflow and low-frequency controls moved out of top bar
+    const topActionsMetrics = await page.getByTestId('dungeon-top-actions').evaluate((el) => ({
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+    }));
+    expect(topActionsMetrics.scrollWidth).toBeLessThanOrEqual(topActionsMetrics.clientWidth + 1);
+    await expect(page.getByTestId('hud-settings-btn')).toHaveCount(0);
+    await expect(page.getByTestId('hud-mute-btn')).toHaveCount(0);
+
+    // Verify multi-blessing status strip collapses to compact capsule, stays single-row, and opens detail popover
+    const activeBlessings = page.getByTestId('hud-active-blessings');
+    await expect(activeBlessings).toHaveAttribute('data-collapsed', 'true');
+    const compactCapsule = page.getByTestId('hud-blessings-compact-capsule');
+    await expect(compactCapsule).toBeVisible();
+    await compactCapsule.tap();
+    const blessingsPopover = page.getByTestId('hud-blessings-compact-popover');
+    await expect(blessingsPopover).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(blessingsPopover).toBeHidden();
+
+    // Spawn Boss and atomically measure single-row dungeon-status-strip vs transient boss-intro-banner
+    await page.keyboard.press('Backquote');
+    const bossBannerRectPromise = page.waitForFunction(() => {
+      const banner = document.querySelector('[data-testid="boss-intro-banner"]');
+      const strip = document.querySelector('[data-testid="dungeon-status-strip"]');
+      if (!banner || !strip) return null;
+      const br = banner.getBoundingClientRect();
+      const sr = strip.getBoundingClientRect();
+      if (br.height <= 0 || sr.height <= 0) return null;
+      return {
+        stripTop: sr.top,
+        stripHeight: sr.height,
+        stripBottom: sr.bottom,
+        bannerTop: br.top,
+        bannerHeight: br.height,
+      };
+    });
+    await page.getByTestId('debug-spawn-boss').click();
+    const bossLayoutHandle = await bossBannerRectPromise;
+    const bossLayout = await bossLayoutHandle.jsonValue();
+    await page.keyboard.press('Backquote');
+    expect(bossLayout).not.toBeNull();
+    expect(bossLayout!.stripHeight).toBeLessThanOrEqual(34);
+    expect(bossLayout!.stripBottom).toBeLessThanOrEqual(bossLayout!.bannerTop + 1);
+
+    // 5) PauseOverlay: toggle BGM, toggle Mute, open SettingsModal, close Settings -> back to Pause -> Resume
+    await page.getByTestId('hud-pause-btn').tap();
+    const pauseOverlay = page.getByTestId('pause-overlay');
+    await expect(pauseOverlay).toBeVisible();
+
+    const bgmBtn = page.getByTestId('pause-bgm-btn');
+    const muteBtn = page.getByTestId('pause-mute-btn');
+    const settingsBtn = page.getByTestId('pause-settings-btn');
+    await expect(bgmBtn).toBeVisible();
+    await expect(muteBtn).toBeVisible();
+    await expect(settingsBtn).toBeVisible();
+
+    const initialBgmAttr = await bgmBtn.getAttribute('data-bgm-enabled');
+    await bgmBtn.tap();
+    await expect(bgmBtn).toHaveAttribute(
+      'data-bgm-enabled',
+      initialBgmAttr === 'true' ? 'false' : 'true',
+    );
+
+    const initialMutedAttr = await muteBtn.getAttribute('data-muted');
+    await muteBtn.tap();
+    await expect(muteBtn).toHaveAttribute(
+      'data-muted',
+      initialMutedAttr === 'true' ? 'false' : 'true',
+    );
+
+    await settingsBtn.tap();
+    const settingsModal = page.getByTestId('settings-modal');
+    await expect(settingsModal).toBeVisible();
+    await expect(pauseOverlay).toBeHidden();
+    await page.getByTestId('settings-close-btn').tap();
+    await expect(settingsModal).toBeHidden();
+    await expect(pauseOverlay).toBeVisible();
+
+    await page.getByTestId('pause-resume-btn').tap();
+    await expect(pauseOverlay).toBeHidden();
+
+    expect(pageErrors).toEqual([]);
+    await context.close();
+  });
 });

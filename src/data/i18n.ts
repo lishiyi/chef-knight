@@ -925,7 +925,24 @@ export type TranslationKey =
   | 'onboarding_step_4'
   | 'cauldron_rush_no_charcoal_prompt'
   | 'cauldron_rush_stoke_prompt'
-  | 'cauldron_rush_ignite_prompt';
+  | 'cauldron_rush_ignite_prompt'
+  | 'rl_shop_preview_label'
+  | 'rl_shop_stat_capped'
+  | 'rl_shop_offer_preview_aria'
+  | 'rl_shop_merge_upgrade_badge'
+  | 'rl_shop_merge_preview_hint'
+  | 'dungeon_blessings_summary_label'
+  | 'dungeon_blessings_synergies_summary_label'
+  | 'dungeon_blessings_popover_title'
+  | 'dungeon_blessings_inspect_aria'
+  | 'pause_audio_settings_aria'
+  | 'pause_bgm_on'
+  | 'pause_bgm_off'
+  | 'pause_sound_on'
+  | 'pause_sound_muted'
+  | 'pause_open_settings'
+  | 'weapon_inspect_mastery_label'
+  | 'weapon_inspect_featured_bonus';
 
 const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
   zh: {
@@ -1904,6 +1921,23 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
       '炽焰炭晶不足：前往地牢击败精英或开启炭晶宝箱获取炭晶，即可开启旺火',
     cauldron_rush_stoke_prompt: '旺火燃烧中！按 E 或点击大锅添炭续时（+{sec}s，无冷却）',
     cauldron_rush_ignite_prompt: '按 E 或点击大锅消耗 1 块炽焰炭晶开启旺火（+{sec}s，烹煮速度 ×2）',
+    rl_shop_preview_label: '预览：{name}',
+    rl_shop_stat_capped: '上限',
+    rl_shop_offer_preview_aria: '预览 {name} 属性变化',
+    rl_shop_merge_upgrade_badge: 'T{from}→T{to}',
+    rl_shop_merge_preview_hint: '可升阶至 T{to}',
+    dungeon_blessings_summary_label: '{count} 祝福',
+    dungeon_blessings_synergies_summary_label: '{blessings} 祝福 · {synergies} 羁绊',
+    dungeon_blessings_popover_title: '当前赐福与羁绊',
+    dungeon_blessings_inspect_aria: '查看已激活的赐福与羁绊',
+    pause_audio_settings_aria: '暂停菜单音频与设置',
+    pause_bgm_on: '音乐：开',
+    pause_bgm_off: '音乐：关',
+    pause_sound_on: '声音：开',
+    pause_sound_muted: '已静音',
+    pause_open_settings: '设置',
+    weapon_inspect_mastery_label: '熟练度：{tier}（{kills} 击杀）',
+    weapon_inspect_featured_bonus: '今日招牌武器：熟练度 +{pct}%',
   },
   en: {
     app_subtitle: 'DUNGEON CHEF',
@@ -2952,6 +2986,23 @@ const MESSAGES: Record<Locale, Record<TranslationKey, string>> = {
       'Kitchen Rush blazing! Press E or click the Cauldron to stoke (+{sec}s, no cooldown)',
     cauldron_rush_ignite_prompt:
       'Press E or click the Cauldron to spend 1 Ember Charcoal and ignite Rush (+{sec}s, 2× Cook Speed)',
+    rl_shop_preview_label: 'Preview: {name}',
+    rl_shop_stat_capped: 'CAP',
+    rl_shop_offer_preview_aria: 'Preview stat changes for {name}',
+    rl_shop_merge_upgrade_badge: 'T{from}→T{to}',
+    rl_shop_merge_preview_hint: 'Upgrades to T{to}',
+    dungeon_blessings_summary_label: '{count} Blessings',
+    dungeon_blessings_synergies_summary_label: '{blessings} Blessings · {synergies} Synergies',
+    dungeon_blessings_popover_title: 'Active Blessings & Synergies',
+    dungeon_blessings_inspect_aria: 'Inspect active blessings and synergies',
+    pause_audio_settings_aria: 'Pause menu audio and settings',
+    pause_bgm_on: 'BGM: On',
+    pause_bgm_off: 'BGM: Off',
+    pause_sound_on: 'Sound: On',
+    pause_sound_muted: 'Muted',
+    pause_open_settings: 'Settings',
+    weapon_inspect_mastery_label: 'Mastery: {tier} ({kills} kills)',
+    weapon_inspect_featured_bonus: 'Featured Today: +{pct}% Mastery',
   },
 };
 

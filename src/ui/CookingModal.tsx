@@ -18,6 +18,7 @@ import {
 } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
 import { getSeasoningMultiplier, MIN_COOK_DURATION_SEC } from '@/game/systems';
+import { TouchInspectPopover } from '@/ui/components/TouchInspectPopover';
 import { useDialogA11y } from '@/ui/useDialogA11y';
 import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 
@@ -277,19 +278,51 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
             {recipe.ingredients.map((req) => {
               const ing = INGREDIENTS_BY_ID.get(req.ingredientId);
               const ingBiome = ing ? BIOMES_BY_ID.get(ing.biomeId) : null;
+              const ingName = ing ? pickLocaleText(locale, ing.nameZh, ing.name) : req.ingredientId;
+              const biomeName = ingBiome
+                ? pickLocaleText(locale, ingBiome.nameZh, ingBiome.name)
+                : null;
               const owned = inventory[req.ingredientId] ?? 0;
               const enough = owned >= req.quantity;
+              const sourceText = biomeName
+                ? t(locale, 'cookbook_ingredient_source_title', { biome: biomeName })
+                : null;
               return (
-                <span
+                <TouchInspectPopover
                   key={req.ingredientId}
-                  title={
-                    ingBiome
-                      ? t(locale, 'cookbook_ingredient_source_title', {
-                          biome: pickLocaleText(locale, ingBiome.nameZh, ingBiome.name),
-                        })
-                      : undefined
+                  triggerTestId={`recipe-ingredient-${recipe.id}-${req.ingredientId}`}
+                  popoverTestId={`recipe-ingredient-popover-${recipe.id}-${req.ingredientId}`}
+                  ariaLabel={
+                    sourceText ? `${ingName} (${owned}/${req.quantity}) · ${sourceText}` : ingName
                   }
-                  className={`flex shrink-0 items-center gap-0.5 rounded-lg border px-1.5 py-0.5 font-mono font-bold whitespace-nowrap [@media(max-height:480px)]:px-1 [@media(max-height:480px)]:py-0 [@media(max-height:480px)]:text-[9.5px] ${
+                  preferredPlacement="top"
+                  content={
+                    sourceText ? (
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-1.5 font-black text-amber-200">
+                          <img
+                            src={getIngredientSpriteUrl(req.ingredientId)}
+                            alt=""
+                            className="h-4 w-4 shrink-0 object-contain"
+                          />
+                          <span>{ingName}</span>
+                          <span className="ml-auto font-mono text-[10px] text-amber-300">
+                            {owned}/{req.quantity}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1 text-[10.5px] font-bold text-amber-100/95">
+                          {ingBiome && (
+                            <span
+                              className="inline-block h-2 w-2 shrink-0 rounded-full border border-amber-200/70"
+                              style={{ backgroundColor: ingBiome.palette.accent }}
+                            />
+                          )}
+                          <span>{sourceText}</span>
+                        </div>
+                      </div>
+                    ) : null
+                  }
+                  className={`flex shrink-0 cursor-pointer items-center gap-0.5 rounded-lg border px-1.5 py-0.5 font-mono font-bold whitespace-nowrap focus-visible:ring-2 focus-visible:ring-amber-500 [@media(max-height:480px)]:px-1 [@media(max-height:480px)]:py-0 [@media(max-height:480px)]:text-[9.5px] ${
                     enough
                       ? 'border-[#15803d] bg-[#dcfce7] text-[#14532d]'
                       : 'border-[#be123c] bg-[#ffe4e6] text-[#881337]'
@@ -300,13 +333,11 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
                     alt=""
                     className="h-3.5 w-3.5 object-contain [@media(max-height:480px)]:h-3 [@media(max-height:480px)]:w-3"
                   />
-                  <span>
-                    {ing ? pickLocaleText(locale, ing.nameZh, ing.name) : req.ingredientId}
-                  </span>
+                  <span>{ingName}</span>
                   <span>
                     {owned}/{req.quantity}
                   </span>
-                </span>
+                </TouchInspectPopover>
               );
             })}
           </div>

@@ -52,6 +52,7 @@ import {
   TempoHourglassIcon,
   TrophyCupIcon,
 } from '../components/HandDrawnIcons';
+import { TouchInspectPopover } from '../components/TouchInspectPopover';
 import { InventoryBar } from '../InventoryBar';
 import { BossHealthBar } from './BossHealthBar';
 import { BossIntroBanner } from './BossIntroBanner';
@@ -575,7 +576,9 @@ const DungeonTopActions = memo(function DungeonTopActions({
     <div className="pointer-events-auto flex min-w-0 flex-col items-end">
       <div
         data-testid="dungeon-top-actions"
-        className="flex max-w-full flex-nowrap items-center justify-end gap-1.5 overflow-x-auto"
+        className={`flex max-w-full flex-nowrap items-center justify-end ${
+          isCompactLandscape ? 'gap-1' : 'gap-1.5 overflow-x-auto'
+        }`}
       >
         {difficulty === 'relaxed' && (
           <span
@@ -857,13 +860,23 @@ const DungeonStatusStrip = memo(function DungeonStatusStrip({
   const featuredPct = Math.round((DAILY_FEATURED_WEAPON_MASTERY_MULT - 1) * 100);
   const equippedWeapon = getWeaponDef(equippedWeaponId);
 
+  const totalBlessingAndSynergyCount = activeBlessings.length + activeSynergyIds.length;
+  const collapseCompactBlessings = isCompactLandscape && totalBlessingAndSynergyCount > 1;
+  const rarityPillClass: Record<BlessingRarity, string> = {
+    common: 'border-stone-400/70 bg-stone-600/35 text-stone-100',
+    uncommon: 'border-blue-400/80 bg-blue-600/35 text-blue-100',
+    rare: 'border-purple-400/80 bg-purple-600/35 text-purple-100',
+    epic: 'border-orange-400/90 bg-orange-600/40 text-orange-100',
+  };
+
   return (
     <aside
       data-testid="dungeon-status-strip"
-      className={`pointer-events-none fixed left-[max(0.5rem,env(safe-area-inset-left))] z-20 flex flex-wrap items-center rounded-xl border border-[#3b2314]/85 bg-[#161113]/65 font-mono font-bold text-amber-100 backdrop-blur-[2px] ${
+      data-single-row={isCompactLandscape ? 'true' : 'false'}
+      className={`pointer-events-none fixed left-[max(0.5rem,env(safe-area-inset-left))] z-20 flex items-center rounded-xl border border-[#3b2314]/85 bg-[#161113]/65 font-mono font-bold text-amber-100 backdrop-blur-[2px] ${
         isCompactLandscape
-          ? 'top-[max(3.15rem,calc(env(safe-area-inset-top)+2.9rem))] max-w-[calc(100vw-6.5rem)] gap-x-2 gap-y-0.5 px-2 py-0.5 text-[10.5px]'
-          : 'top-[max(4.75rem,calc(env(safe-area-inset-top)+4.45rem))] max-w-[calc(100vw-8.5rem)] gap-x-3 gap-y-1.5 px-3.5 py-1.5 text-[13px]'
+          ? 'top-[max(3.15rem,calc(env(safe-area-inset-top)+2.9rem))] max-w-[calc(100vw-7.25rem)] flex-nowrap gap-x-1.5 overflow-hidden px-2 py-0.5 text-[10.5px] whitespace-nowrap'
+          : 'top-[max(4.75rem,calc(env(safe-area-inset-top)+4.45rem))] max-w-[calc(100vw-8.5rem)] flex-wrap gap-x-3 gap-y-1.5 px-3.5 py-1.5 text-[13px]'
       }`}
     >
       <span className="shrink-0 font-black text-amber-300/95">
@@ -872,7 +885,7 @@ const DungeonStatusStrip = memo(function DungeonStatusStrip({
       </span>
 
       <span
-        className={`w-px bg-amber-200/20 ${isCompactLandscape ? 'h-3' : 'h-4'}`}
+        className={`w-px shrink-0 bg-amber-200/20 ${isCompactLandscape ? 'h-3' : 'h-4'}`}
         aria-hidden="true"
       />
 
@@ -1024,75 +1037,191 @@ const DungeonStatusStrip = memo(function DungeonStatusStrip({
           </span>
         </span>
       ) : null}
-      {activeBlessings.length > 0 && (
+      {totalBlessingAndSynergyCount > 0 && (
         <span
           data-testid="hud-active-blessings"
+          data-collapsed={collapseCompactBlessings ? 'true' : 'false'}
+          data-blessing-count={String(activeBlessings.length)}
+          data-synergy-count={String(activeSynergyIds.length)}
           className={`flex shrink-0 items-center ${isCompactLandscape ? 'gap-1' : 'gap-1.5'}`}
         >
-          {activeBlessings.map((entry) => {
-            const bDef = BLESSINGS_BY_ID.get(entry.id);
-            if (!bDef) return null;
-            const rarityPillClass: Record<BlessingRarity, string> = {
-              common: 'border-stone-400/70 bg-stone-600/35 text-stone-100',
-              uncommon: 'border-blue-400/80 bg-blue-600/35 text-blue-100',
-              rare: 'border-purple-400/80 bg-purple-600/35 text-purple-100',
-              epic: 'border-orange-400/90 bg-orange-600/40 text-orange-100',
-            };
-            const bTitle = formatBlessingTitle(bDef, entry.rarity, locale);
-            return (
-              <span
-                key={entry.id}
-                title={`${bTitle}${locale === 'en' ? ': ' : '：'}${formatBlessingDesc(bDef, entry.rarity, locale, biomeId)}`}
-                className={`inline-flex items-center rounded border font-black ${
-                  isCompactLandscape
-                    ? 'gap-0.5 px-1 py-px text-[10px]'
-                    : 'gap-1 px-2 py-0.5 text-xs'
-                } ${rarityPillClass[entry.rarity]}`}
-              >
+          {collapseCompactBlessings ? (
+            <TouchInspectPopover
+              triggerTestId="hud-blessings-compact-capsule"
+              popoverTestId="hud-blessings-compact-popover"
+              ariaLabel={t(locale, 'dungeon_blessings_inspect_aria')}
+              popoverClassName="max-h-[240px] overflow-y-auto"
+              content={
+                <div className="space-y-1.5">
+                  <div className="border-b border-amber-400/30 pb-1 text-[11px] font-black text-amber-200">
+                    {t(locale, 'dungeon_blessings_popover_title')}
+                  </div>
+                  {activeSynergyIds.map((synId) => {
+                    const syn = BLESSING_SYNERGIES_BY_ID.get(synId);
+                    if (!syn) return null;
+                    const synCopy = formatSynergyDesc(syn, locale, biomeId);
+                    const synName = pickLocaleText(locale, syn.nameZh, syn.name);
+                    return (
+                      <div
+                        key={syn.id}
+                        data-testid="hud-active-synergy"
+                        className="rounded-lg border border-amber-300/70 bg-gradient-to-r from-amber-800/75 to-orange-700/75 px-2 py-1"
+                      >
+                        <div className="flex items-center gap-1 font-black text-amber-100">
+                          <SynergyStarIcon className="h-3 w-3 shrink-0" />
+                          <SynergyEmblemIcon synergyId={syn.id} className="h-3 w-3 shrink-0" />
+                          <span>{synName}</span>
+                        </div>
+                        <p className="mt-0.5 text-[10px] leading-snug text-amber-50/95">
+                          {synCopy.desc}
+                        </p>
+                      </div>
+                    );
+                  })}
+                  {activeBlessings.map((entry) => {
+                    const bDef = BLESSINGS_BY_ID.get(entry.id);
+                    if (!bDef) return null;
+                    const bTitle = formatBlessingTitle(bDef, entry.rarity, locale);
+                    const bDesc = formatBlessingDesc(bDef, entry.rarity, locale, biomeId);
+                    return (
+                      <div
+                        key={entry.id}
+                        className={`rounded-lg border px-2 py-1 ${rarityPillClass[entry.rarity]}`}
+                      >
+                        <div className="flex items-center gap-1.5 font-black">
+                          <img
+                            src={getBlessingSpriteUrl(entry.id)}
+                            alt=""
+                            draggable={false}
+                            className="h-3.5 w-3.5 shrink-0 object-contain"
+                          />
+                          <span>{bTitle}</span>
+                        </div>
+                        <p className="mt-0.5 text-[10px] leading-snug opacity-95">{bDesc}</p>
+                      </div>
+                    );
+                  })}
+                </div>
+              }
+              className={`pointer-events-auto inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border font-mono text-[10px] font-black shadow-xs focus-visible:ring-2 focus-visible:ring-amber-300 ${
+                activeSynergyIds.length > 0
+                  ? 'border-amber-300 bg-gradient-to-r from-amber-700/90 to-orange-600/90 px-1.5 py-px text-amber-50'
+                  : 'border-purple-400/80 bg-purple-700/45 px-1.5 py-px text-amber-100'
+              }`}
+            >
+              {activeBlessings[0] ? (
                 <img
-                  src={getBlessingSpriteUrl(entry.id)}
-                  alt={pickLocaleText(locale, bDef.nameZh, bDef.name)}
+                  src={getBlessingSpriteUrl(activeBlessings[0].id)}
+                  alt=""
                   draggable={false}
-                  className={
-                    isCompactLandscape
-                      ? 'h-3.5 w-3.5 shrink-0 object-contain'
-                      : 'h-4.5 w-4.5 shrink-0 object-contain'
-                  }
+                  className="h-3 w-3 shrink-0 object-contain"
                 />
-                {!isCompactLandscape && <span>{bTitle}</span>}
+              ) : (
+                <SynergyStarIcon className="h-3 w-3 shrink-0" />
+              )}
+              <span>
+                {activeSynergyIds.length > 0
+                  ? t(locale, 'dungeon_blessings_synergies_summary_label', {
+                      blessings: activeBlessings.length,
+                      synergies: activeSynergyIds.length,
+                    })
+                  : t(locale, 'dungeon_blessings_summary_label', {
+                      count: activeBlessings.length,
+                    })}
               </span>
-            );
-          })}
-          {activeSynergyIds.map((synId) => {
-            const syn = BLESSING_SYNERGIES_BY_ID.get(synId);
-            if (!syn) return null;
-            const synCopy = formatSynergyDesc(syn, locale, biomeId);
-            const synName = pickLocaleText(locale, syn.nameZh, syn.name);
-            return (
-              <span
-                key={syn.id}
-                data-testid="hud-active-synergy"
-                title={t(locale, 'dungeon_synergy_title', {
-                  name: synName,
-                  desc: synCopy.desc,
-                })}
-                className={`inline-flex items-center rounded border border-amber-300 bg-gradient-to-r from-amber-700/90 to-orange-600/90 font-black text-amber-50 shadow-sm ${
-                  isCompactLandscape
-                    ? 'gap-0.5 px-1.5 py-px text-[10px]'
-                    : 'gap-1 px-2 py-0.5 text-xs'
-                }`}
-              >
-                <SynergyStarIcon
-                  className={isCompactLandscape ? 'h-3 w-3 shrink-0' : 'h-3.5 w-3.5 shrink-0'}
-                />
-                <SynergyEmblemIcon
-                  synergyId={syn.id}
-                  className={isCompactLandscape ? 'h-3 w-3 shrink-0' : 'h-3.5 w-3.5 shrink-0'}
-                />
-                {!isCompactLandscape && <span>{synName}</span>}
-              </span>
-            );
-          })}
+            </TouchInspectPopover>
+          ) : (
+            <>
+              {activeBlessings.map((entry) => {
+                const bDef = BLESSINGS_BY_ID.get(entry.id);
+                if (!bDef) return null;
+                const bTitle = formatBlessingTitle(bDef, entry.rarity, locale);
+                const bDesc = formatBlessingDesc(bDef, entry.rarity, locale, biomeId);
+                return (
+                  <TouchInspectPopover
+                    key={entry.id}
+                    triggerTestId={`hud-blessing-${entry.id}`}
+                    popoverTestId={`hud-blessing-popover-${entry.id}`}
+                    ariaLabel={`${bTitle}${locale === 'en' ? ': ' : '：'}${bDesc}`}
+                    content={
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-1.5 font-black text-amber-200">
+                          <img
+                            src={getBlessingSpriteUrl(entry.id)}
+                            alt=""
+                            draggable={false}
+                            className="h-4 w-4 shrink-0 object-contain"
+                          />
+                          <span>{bTitle}</span>
+                        </div>
+                        <p className="text-[10.5px] leading-snug text-amber-100/95">{bDesc}</p>
+                      </div>
+                    }
+                    className={`pointer-events-auto inline-flex cursor-pointer items-center rounded border font-black focus-visible:ring-2 focus-visible:ring-amber-300 ${
+                      isCompactLandscape
+                        ? 'gap-0.5 px-1 py-px text-[10px]'
+                        : 'gap-1 px-2 py-0.5 text-xs'
+                    } ${rarityPillClass[entry.rarity]}`}
+                  >
+                    <img
+                      src={getBlessingSpriteUrl(entry.id)}
+                      alt={pickLocaleText(locale, bDef.nameZh, bDef.name)}
+                      draggable={false}
+                      className={
+                        isCompactLandscape
+                          ? 'h-3.5 w-3.5 shrink-0 object-contain'
+                          : 'h-4.5 w-4.5 shrink-0 object-contain'
+                      }
+                    />
+                    {!isCompactLandscape && <span>{bTitle}</span>}
+                  </TouchInspectPopover>
+                );
+              })}
+              {activeSynergyIds.map((synId) => {
+                const syn = BLESSING_SYNERGIES_BY_ID.get(synId);
+                if (!syn) return null;
+                const synCopy = formatSynergyDesc(syn, locale, biomeId);
+                const synName = pickLocaleText(locale, syn.nameZh, syn.name);
+                return (
+                  <TouchInspectPopover
+                    key={syn.id}
+                    triggerTestId="hud-active-synergy"
+                    popoverTestId={`hud-synergy-popover-${syn.id}`}
+                    ariaLabel={t(locale, 'dungeon_synergy_title', {
+                      name: synName,
+                      desc: synCopy.desc,
+                    })}
+                    content={
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-1 font-black text-amber-200">
+                          <SynergyStarIcon className="h-3.5 w-3.5 shrink-0" />
+                          <SynergyEmblemIcon synergyId={syn.id} className="h-3.5 w-3.5 shrink-0" />
+                          <span>{synName}</span>
+                        </div>
+                        <p className="text-[10.5px] leading-snug text-amber-100/95">
+                          {synCopy.desc}
+                        </p>
+                      </div>
+                    }
+                    className={`pointer-events-auto inline-flex cursor-pointer items-center rounded border border-amber-300 bg-gradient-to-r from-amber-700/90 to-orange-600/90 font-black text-amber-50 shadow-sm focus-visible:ring-2 focus-visible:ring-amber-200 ${
+                      isCompactLandscape
+                        ? 'gap-0.5 px-1.5 py-px text-[10px]'
+                        : 'gap-1 px-2 py-0.5 text-xs'
+                    }`}
+                  >
+                    <SynergyStarIcon
+                      className={isCompactLandscape ? 'h-3 w-3 shrink-0' : 'h-3.5 w-3.5 shrink-0'}
+                    />
+                    <SynergyEmblemIcon
+                      synergyId={syn.id}
+                      className={isCompactLandscape ? 'h-3 w-3 shrink-0' : 'h-3.5 w-3.5 shrink-0'}
+                    />
+                    {!isCompactLandscape && <span>{synName}</span>}
+                  </TouchInspectPopover>
+                );
+              })}
+            </>
+          )}
         </span>
       )}
 

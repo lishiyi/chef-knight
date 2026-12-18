@@ -765,6 +765,24 @@ html[data-gamepad-active="true"] [data-gp-focusable="true"]:focus,
   animation: ck-synergy-badge-flash 0.62s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes ck-merge-preview-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 2px rgba(251, 191, 36, 0.95),
+      0 0 12px rgba(245, 158, 11, 0.65);
+  }
+  50% {
+    box-shadow:
+      0 0 0 3px rgba(254, 240, 138, 1),
+      0 0 22px rgba(251, 191, 36, 0.92);
+  }
+}
+
+.ck-merge-preview-pulse {
+  animation: ck-merge-preview-pulse 1.15s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ck-trophy-banner,
   .ck-trophy-shimmer,
@@ -781,6 +799,7 @@ html[data-gamepad-active="true"] [data-gp-focusable="true"]:focus,
   .ck-blessing-card-enter,
   .ck-synergy-gold-frame,
   .ck-synergy-badge-flash,
+  .ck-merge-preview-pulse,
   button:focus-visible,
   [role="button"]:focus-visible,
   input:focus-visible,

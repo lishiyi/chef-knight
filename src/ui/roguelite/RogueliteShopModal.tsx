@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type FocusEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type TranslationKey, t } from '@/data';
 import {
   getRogueliteAutoModuleDef,
@@ -27,18 +27,22 @@ import {
   PadlockIcon,
   SynergyStarIcon,
 } from '@/ui/components/HandDrawnIcons';
+import { supportsFineHover } from '@/ui/components/TouchInspectPopover';
 import { useDialogA11y } from '@/ui/useDialogA11y';
 import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 import {
   formatComputedStatForKey,
+  formatStatDeltaChange,
   formatStatDeltaEntries,
   getDisplayStatValue,
+  isRogueliteStatAtCap,
   ROGUELITE_RARITY_STYLES,
   RogueliteModuleIcon,
   RogueliteShopItemIcon,
   RogueliteStatKeyIcon,
   RogueliteWeaponModIcon,
   scaleStatDelta,
+  simulateRogueliteOfferPreview,
   UmamiCoinIcon,
 } from './rogueliteUiHelpers';
 
@@ -101,6 +105,15 @@ export function RogueliteShopModal({
   const wasInspectingModuleRef = useRef(false);
   const pendingMergeFocusRef = useRef(false);
   const [inspectedEntry, setInspectedEntry] = useState<InspectedEntry | null>(null);
+  const [hoveredOfferSlot, setHoveredOfferSlot] = useState<number | null>(null);
+  const [focusedOfferSlot, setFocusedOfferSlot] = useState<number | null>(null);
+  const [pinnedOfferSlot, setPinnedOfferSlot] = useState<number | null>(null);
+
+  const clearOfferPreview = useCallback(() => {
+    setHoveredOfferSlot(null);
+    setFocusedOfferSlot(null);
+    setPinnedOfferSlot(null);
+  }, []);
 
   const closeInspectedDetail = useCallback(() => {
     setInspectedEntry(null);
@@ -145,6 +158,7 @@ export function RogueliteShopModal({
   useEffect(() => {
     if (!open) {
       setInspectedEntry(null);
+      clearOfferPreview();
       lastInspectedTriggerRef.current = null;
       wasInspectingModuleRef.current = false;
       pendingMergeFocusRef.current = false;
@@ -171,7 +185,36 @@ export function RogueliteShopModal({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, inspectedEntry, closeInspectedDetail]);
+  }, [open, inspectedEntry, closeInspectedDetail, clearOfferPreview]);
+
+  const rerollCountThisShop = snapshot.rogueliteCold.rerollCountThisShop;
+  useEffect(() => {
+    if (rerollCountThisShop >= 0) {
+      setPinnedOfferSlot(null);
+    }
+  }, [rerollCountThisShop]);
+
+  useEffect(() => {
+    if (!open || inspectedEntry !== null || pinnedOfferSlot === null) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('[data-offer-slot]')) return;
+      setPinnedOfferSlot(null);
+      setFocusedOfferSlot(null);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setPinnedOfferSlot(null);
+        setFocusedOfferSlot(null);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open, inspectedEntry, pinnedOfferSlot]);
 
   const equippedModulesRef = snapshot.rogueliteCold.equippedModules;
 
@@ -189,6 +232,25 @@ export function RogueliteShopModal({
 
   const ownedItemsRecord = snapshot.rogueliteCold.ownedItems;
   const ownedWeaponModIds = snapshot.rogueliteCold.weaponModIds;
+  const shopOffersRef = snapshot.rogueliteCold.shopOffers;
+  const computedStatsRef = snapshot.rogueliteCold.computedStats;
+
+  const activePreviewOffer = useMemo(() => {
+    const slot = hoveredOfferSlot ?? focusedOfferSlot ?? pinnedOfferSlot;
+    if (slot === null) return null;
+    const found = shopOffersRef.find((o) => o.slotIndex === slot);
+    return found && !found.purchased ? found : null;
+  }, [hoveredOfferSlot, focusedOfferSlot, pinnedOfferSlot, shopOffersRef]);
+
+  const offerPreview = useMemo(() => {
+    if (!activePreviewOffer) return null;
+    return simulateRogueliteOfferPreview({
+      offer: activePreviewOffer,
+      currentStats: computedStatsRef,
+      ownedItems: ownedItemsRecord,
+      equippedModules: equippedModulesRef,
+    });
+  }, [activePreviewOffer, computedStatsRef, ownedItemsRecord, equippedModulesRef]);
 
   const ownedItemEntries = useMemo(() => {
     const list: Array<{ readonly def: RogueliteShopItemDef; readonly stacks: number }> = [];
@@ -544,6 +606,9 @@ export function RogueliteShopModal({
                 const canAfford = gold >= offer.price;
                 const canBuy =
                   !offer.purchased && canAfford && !slotsFullBlocked && !maxStacksBlocked;
+                const isPreviewed =
+                  !offer.purchased && activePreviewOffer?.slotIndex === offer.slotIndex;
+                const isPinnedPreview = !offer.purchased && pinnedOfferSlot === offer.slotIndex;
 
                 return (
                   <div
@@ -556,17 +621,60 @@ export function RogueliteShopModal({
                     data-tier={offer.tier ?? ''}
                     data-locked={offer.locked ? 'true' : 'false'}
                     data-purchased={offer.purchased ? 'true' : 'false'}
+                    data-preview-active={isPreviewed ? 'true' : 'false'}
+                    onMouseEnter={() => {
+                      if (!offer.purchased && supportsFineHover()) {
+                        setHoveredOfferSlot(offer.slotIndex);
+                      }
+                    }}
+                    onMouseLeave={() => {
+                      if (supportsFineHover()) {
+                        setHoveredOfferSlot((prev) => (prev === offer.slotIndex ? null : prev));
+                      }
+                    }}
+                    onFocusCapture={() => {
+                      if (!offer.purchased) {
+                        setFocusedOfferSlot(offer.slotIndex);
+                      }
+                    }}
+                    onBlurCapture={(event: FocusEvent<HTMLDivElement>) => {
+                      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                        setFocusedOfferSlot((prev) => (prev === offer.slotIndex ? null : prev));
+                      }
+                    }}
                     className={`flex flex-col justify-between border-2 transition ${
                       compact ? 'rounded-xl p-1.5' : 'rounded-2xl p-2 sm:p-2.5'
                     } ${
                       offer.purchased
                         ? 'border-[#b0895c]/50 bg-[#e9d9b8]/65 opacity-60'
                         : `${style.cardBorder} ${style.cardBg} ${style.glowClass} ${
-                            offer.locked ? 'ring-2 ring-amber-400' : ''
+                            offer.locked
+                              ? 'ring-2 ring-amber-400'
+                              : isPreviewed
+                                ? 'ring-2 ring-amber-500/85'
+                                : ''
                           }`
                     }`}
                   >
-                    <div>
+                    <button
+                      type="button"
+                      data-testid={`roguelite-shop-preview-trigger-${offer.slotIndex}`}
+                      disabled={offer.purchased}
+                      aria-pressed={isPinnedPreview}
+                      aria-label={t(locale, 'rl_shop_offer_preview_aria', { name })}
+                      onClick={() => {
+                        if (offer.purchased) return;
+                        setPinnedOfferSlot((prev) => {
+                          if (prev === offer.slotIndex) {
+                            setFocusedOfferSlot((f) => (f === offer.slotIndex ? null : f));
+                            setHoveredOfferSlot((h) => (h === offer.slotIndex ? null : h));
+                            return null;
+                          }
+                          return offer.slotIndex;
+                        });
+                      }}
+                      className="w-full cursor-pointer text-left focus:outline-none disabled:cursor-default"
+                    >
                       {/* Top Rarity & Type Row */}
                       <div className="flex items-center justify-between gap-1">
                         <span
@@ -699,7 +807,7 @@ export function RogueliteShopModal({
                           <span className="truncate">{t(locale, 'rl_shop_auto_merge_hint')}</span>
                         </div>
                       )}
-                    </div>
+                    </button>
 
                     {/* Buy + Lock Row */}
                     <div
@@ -712,7 +820,10 @@ export function RogueliteShopModal({
                         data-slots-full={slotsFullBlocked ? 'true' : 'false'}
                         data-max-stacks={maxStacksBlocked ? 'true' : 'false'}
                         disabled={!canBuy}
-                        onClick={() => onBuyOffer(offer.slotIndex)}
+                        onClick={() => {
+                          onBuyOffer(offer.slotIndex);
+                          setPinnedOfferSlot((prev) => (prev === offer.slotIndex ? null : prev));
+                        }}
                         className={`flex flex-1 items-center justify-center gap-1 whitespace-nowrap font-black transition ${
                           compact
                             ? 'rounded-lg px-1 py-1 text-[10.5px]'
@@ -881,6 +992,13 @@ export function RogueliteShopModal({
                           )
                         : -1;
                     const moduleName = def ? t(locale, def.nameKey) : mod.moduleId;
+                    const mergeHighlight = offerPreview?.mergeHighlights.get(slotIdx) ?? null;
+                    const mergeUpgradeLabel = mergeHighlight
+                      ? t(locale, 'rl_shop_merge_upgrade_badge', {
+                          from: mergeHighlight.fromTier,
+                          to: mergeHighlight.toTier,
+                        })
+                      : null;
                     const openModuleDetail = (triggerEl: HTMLElement) => {
                       lastInspectedTriggerRef.current = triggerEl;
                       setInspectedEntry({ kind: 'module', slotIndex: slotIdx });
@@ -893,13 +1011,21 @@ export function RogueliteShopModal({
                         data-occupied="true"
                         data-module-id={mod.moduleId}
                         data-tier={mod.tier}
+                        data-merge-preview={mergeHighlight ? 'true' : 'false'}
+                        data-merge-upgrade={mergeUpgradeLabel ?? undefined}
                         className={`flex h-full min-h-0 items-center border-2 transition hover:brightness-[0.98] hover:shadow-sm ${
                           compact ? 'rounded-lg' : 'min-h-[60px] rounded-xl'
-                        } ${style.cardBorder} ${style.cardBg} ${style.glowClass}`}
+                        } ${style.cardBorder} ${style.cardBg} ${style.glowClass} ${
+                          mergeHighlight ? 'ck-merge-preview-pulse !border-amber-400' : ''
+                        }`}
                       >
                         <button
                           type="button"
-                          aria-label={`${moduleName} ${t(locale, 'rl_shop_module_tier', { tier: mod.tier })} · ${t(locale, 'rl_shop_module_inspect_hint')}`}
+                          aria-label={`${moduleName} ${t(locale, 'rl_shop_module_tier', { tier: mod.tier })}${
+                            mergeHighlight
+                              ? ` · ${t(locale, 'rl_shop_merge_preview_hint', { to: mergeHighlight.toTier })}`
+                              : ''
+                          } · ${t(locale, 'rl_shop_module_inspect_hint')}`}
                           title={t(locale, 'rl_shop_module_inspect_hint')}
                           onClick={(event) => openModuleDetail(event.currentTarget)}
                           className={`flex h-full min-w-0 flex-1 cursor-pointer items-center text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/80 active:scale-[0.99] ${
@@ -948,13 +1074,27 @@ export function RogueliteShopModal({
                               >
                                 {moduleName}
                               </span>
-                              <span
-                                className={`shrink-0 rounded px-1 py-px font-mono leading-none font-black ${
-                                  compact ? 'text-[8px]' : 'text-[9.5px]'
-                                } ${style.badgeClass}`}
-                              >
-                                {t(locale, 'rl_shop_module_tier', { tier: mod.tier })}
-                              </span>
+                              {mergeUpgradeLabel ? (
+                                <span
+                                  data-testid={`roguelite-module-merge-preview-badge-${slotIdx}`}
+                                  className={`inline-flex shrink-0 items-center gap-0.5 rounded-full border border-amber-700 bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-300 font-mono leading-none font-black text-[#451a03] shadow-xs ${
+                                    compact
+                                      ? 'px-1 py-0.5 text-[8px]'
+                                      : 'px-1.5 py-0.5 text-[9.5px]'
+                                  }`}
+                                >
+                                  <SynergyStarIcon className="h-2.5 w-2.5 shrink-0" />
+                                  <span>{mergeUpgradeLabel}</span>
+                                </span>
+                              ) : (
+                                <span
+                                  className={`shrink-0 rounded px-1 py-px font-mono leading-none font-black ${
+                                    compact ? 'text-[8px]' : 'text-[9.5px]'
+                                  } ${style.badgeClass}`}
+                                >
+                                  {t(locale, 'rl_shop_module_tier', { tier: mod.tier })}
+                                </span>
+                              )}
                             </div>
                             {spec && (
                               <div
@@ -1156,6 +1296,7 @@ export function RogueliteShopModal({
           {/* Right Live Stats Sidebar + Bottom-Right Docked Next Wave CTA */}
           <aside
             data-testid="roguelite-shop-stats-panel"
+            data-previewing={offerPreview ? 'true' : 'false'}
             className={`flex shrink-0 flex-col overflow-hidden border-[#b0895c] bg-[#f7ebd1]/95 ${
               compact
                 ? 'w-[162px] border-l-2 min-[800px]:w-[168px] min-[900px]:w-[186px]'
@@ -1167,13 +1308,43 @@ export function RogueliteShopModal({
                 compact ? 'px-2.5 py-1.5' : 'px-2.5 py-1.5 sm:px-3 sm:py-2'
               }`}
             >
-              <h3
-                className={`font-black text-[#4a2b13] ${
-                  compact ? 'text-[11px]' : 'text-xs sm:text-sm'
-                }`}
-              >
-                {t(locale, 'rl_shop_stats_title')}
-              </h3>
+              <div className="flex items-center justify-between gap-1.5">
+                <h3
+                  className={`truncate font-black text-[#4a2b13] ${
+                    compact ? 'text-[11px]' : 'text-xs sm:text-sm'
+                  }`}
+                >
+                  {t(locale, 'rl_shop_stats_title')}
+                </h3>
+                {offerPreview &&
+                  (() => {
+                    const previewItemDef =
+                      offerPreview.offer.offerType === 'item'
+                        ? getRogueliteShopItemDef(offerPreview.offer.refId)
+                        : undefined;
+                    const previewModDef =
+                      offerPreview.offer.offerType === 'module'
+                        ? getRogueliteAutoModuleDef(offerPreview.offer.refId)
+                        : undefined;
+                    const previewName = previewItemDef
+                      ? t(locale, previewItemDef.nameKey)
+                      : previewModDef
+                        ? t(locale, previewModDef.nameKey)
+                        : offerPreview.offer.refId;
+                    return (
+                      <span
+                        data-testid="roguelite-shop-preview-banner"
+                        className={`min-w-0 truncate rounded-full border border-amber-600/60 bg-amber-100/95 font-black text-[#9a3412] ${
+                          compact
+                            ? 'max-w-[82px] px-1.5 py-px text-[8.5px]'
+                            : 'max-w-[130px] px-2 py-0.5 text-[9.5px]'
+                        }`}
+                      >
+                        {t(locale, 'rl_shop_preview_label', { name: previewName })}
+                      </span>
+                    );
+                  })()}
+              </div>
             </div>
             <div
               className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${
@@ -1185,35 +1356,112 @@ export function RogueliteShopModal({
                   compact ? 'grid-cols-1' : 'grid-cols-2 gap-x-3 sm:grid-cols-1'
                 }`}
               >
-                {statRows.map((row) => (
-                  <div
-                    key={row.key}
-                    className={`flex items-center justify-between gap-1.5 border-b border-[#d6b98c]/55 last:border-b-0 ${
-                      compact
-                        ? 'py-0.5 text-[10.5px] leading-tight'
-                        : 'py-0.5 text-[11px] sm:py-[3px] sm:text-[11.5px]'
-                    }`}
-                  >
-                    <span className="flex min-w-0 items-center gap-1.5 font-bold text-[#6b4226]">
-                      <RogueliteStatKeyIcon
-                        statKey={row.statKey}
-                        className={compact ? 'h-3 w-3 shrink-0' : 'h-3.5 w-3.5 shrink-0'}
-                      />
-                      <span className="truncate">{t(locale, row.labelKey)}</span>
-                    </span>
-                    <span
-                      className={`shrink-0 font-mono tabular-nums ${
-                        row.tone === 'positive'
-                          ? 'font-black text-emerald-700'
-                          : row.tone === 'negative'
-                            ? 'font-black text-rose-700'
-                            : 'font-bold text-[#3b200c]'
+                {statRows.map((row) => {
+                  const isAtCap = isRogueliteStatAtCap(stats, row.statKey);
+                  const previewStats = offerPreview?.previewStats ?? null;
+                  const beforeVal = getDisplayStatValue(stats, row.statKey);
+                  const afterVal = previewStats
+                    ? getDisplayStatValue(previewStats, row.statKey)
+                    : beforeVal;
+                  const effectiveDiff = afterVal - beforeVal;
+                  const rawDiff = previewStats
+                    ? previewStats.rawDeltas[row.statKey] - stats.rawDeltas[row.statKey]
+                    : 0;
+                  const lowerIsBetter = row.statKey === 'enemyBulletSpeedPct';
+                  const hasEffectiveChange =
+                    previewStats !== null && Math.abs(effectiveDiff) >= 0.0005;
+                  const hasCappedRawChange =
+                    previewStats !== null &&
+                    !hasEffectiveChange &&
+                    Math.abs(rawDiff) >= 0.0005 &&
+                    isAtCap;
+                  const willHitCap =
+                    previewStats !== null &&
+                    !isAtCap &&
+                    isRogueliteStatAtCap(previewStats, row.statKey);
+                  const deltaBeneficial = lowerIsBetter ? effectiveDiff < 0 : effectiveDiff > 0;
+                  const deltaText = hasEffectiveChange
+                    ? formatStatDeltaChange(effectiveDiff, row.statKey)
+                    : null;
+
+                  return (
+                    <div
+                      key={row.key}
+                      data-testid={`roguelite-stat-row-${row.statKey}`}
+                      data-capped={isAtCap || willHitCap ? 'true' : 'false'}
+                      className={`flex items-center justify-between gap-1 border-b border-[#d6b98c]/55 last:border-b-0 ${
+                        compact
+                          ? 'py-0.5 text-[10.5px] leading-tight'
+                          : 'py-0.5 text-[11px] sm:py-[3px] sm:text-[11.5px]'
+                      } ${
+                        hasEffectiveChange
+                          ? deltaBeneficial
+                            ? 'rounded bg-emerald-500/12 px-1 -mx-1'
+                            : 'rounded bg-rose-500/12 px-1 -mx-1'
+                          : hasCappedRawChange
+                            ? 'rounded bg-amber-500/14 px-1 -mx-1'
+                            : ''
                       }`}
                     >
-                      {row.valueText}
-                    </span>
-                  </div>
-                ))}
+                      <span className="flex min-w-0 items-center gap-1 font-bold text-[#6b4226]">
+                        <RogueliteStatKeyIcon
+                          statKey={row.statKey}
+                          className={compact ? 'h-3 w-3 shrink-0' : 'h-3.5 w-3.5 shrink-0'}
+                        />
+                        <span className="truncate">{t(locale, row.labelKey)}</span>
+                      </span>
+                      <span className="flex shrink-0 items-center gap-1 font-mono tabular-nums">
+                        <span
+                          className={
+                            row.tone === 'positive'
+                              ? 'font-black text-emerald-700'
+                              : row.tone === 'negative'
+                                ? 'font-black text-rose-700'
+                                : 'font-bold text-[#3b200c]'
+                          }
+                        >
+                          {row.valueText}
+                        </span>
+                        {deltaText && (
+                          <span
+                            data-testid={`roguelite-stat-delta-${row.statKey}`}
+                            data-delta-tone={deltaBeneficial ? 'positive' : 'negative'}
+                            className={`rounded border px-1 py-px leading-none font-black ${
+                              compact ? 'text-[8.5px]' : 'text-[9.5px]'
+                            } ${
+                              deltaBeneficial
+                                ? 'border-emerald-600/60 bg-emerald-100 text-emerald-800'
+                                : 'border-rose-500/60 bg-rose-100 text-rose-800'
+                            }`}
+                          >
+                            {deltaText}
+                          </span>
+                        )}
+                        {hasCappedRawChange && (
+                          <span
+                            data-testid={`roguelite-stat-delta-${row.statKey}`}
+                            data-delta-tone="capped"
+                            className={`rounded border border-amber-600/70 bg-amber-200/90 px-1 py-px leading-none font-black text-[#9a3412] ${
+                              compact ? 'text-[8.5px]' : 'text-[9.5px]'
+                            }`}
+                          >
+                            {t(locale, 'rl_shop_stat_capped')}
+                          </span>
+                        )}
+                        {(isAtCap || willHitCap) && !hasCappedRawChange && (
+                          <span
+                            data-testid={`roguelite-stat-cap-${row.statKey}`}
+                            className={`rounded border border-amber-600/65 bg-amber-100 px-1 py-px leading-none font-black text-[#9a3412] ${
+                              compact ? 'text-[8px]' : 'text-[9px]'
+                            }`}
+                          >
+                            {t(locale, 'rl_shop_stat_capped')}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 

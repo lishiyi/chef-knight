@@ -163,7 +163,7 @@ test.describe('Boot, Core Flow & Production Debug Gate', () => {
     await page.getByTestId('hud-pause-btn').click();
     const pauseOverlay = page.getByTestId('pause-overlay');
     await expect(pauseOverlay).toBeVisible();
-    await pauseOverlay.getByRole('button').click();
+    await pauseOverlay.getByTestId('pause-resume-btn').click();
     await expect(pauseOverlay).toBeHidden();
 
     expect(pageErrors).toEqual([]);

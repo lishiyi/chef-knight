@@ -8,13 +8,20 @@ import {
 } from '@/data';
 import {
   getRogueliteAutoModuleDef,
+  getRogueliteShopItemDef,
+  ROGUELITE_MAX_MODULE_TIER,
   type RogueliteAutoModuleId,
+  type RogueliteEquippedModule,
+  type RogueliteModuleTier,
   type RogueliteRarity,
   type RogueliteShopItemCategory,
+  type RogueliteShopOffer,
   type RogueliteStatDelta,
   type WeaponModSpecialEffectId,
 } from '@/data/roguelite';
+import { buyShopOffer, resolveEquippedModuleSlots } from '@/game/roguelite/rogueliteShopLogic';
 import {
+  computeRogueliteStats,
   ROGUELITE_BASE_STATS,
   ROGUELITE_STAT_CAPS,
   type RogueliteComputedStats,
@@ -339,6 +346,234 @@ export function formatStatPreviewPair(
     }
   }
   return { beforeVal, afterVal };
+}
+
+const CAP_EPSILON = 1e-4;
+
+/**
+ * Returns true when the given stat has reached its beneficial hard cap in `ROGUELITE_STAT_CAPS`.
+ */
+export function isRogueliteStatAtCap(
+  stats: RogueliteComputedStats,
+  key: keyof RogueliteStatDelta,
+): boolean {
+  switch (key) {
+    case 'armor':
+      return stats.armorDamageReduction >= ROGUELITE_STAT_CAPS.maxArmorReduction - CAP_EPSILON;
+    case 'dodgePct':
+      return stats.dodgePct >= ROGUELITE_STAT_CAPS.maxDodgePct - CAP_EPSILON;
+    case 'attackSpeedPct':
+      return stats.attackSpeedMult >= ROGUELITE_STAT_CAPS.maxAttackSpeedMult - CAP_EPSILON;
+    case 'critChancePct':
+      return stats.critChancePct >= ROGUELITE_STAT_CAPS.maxCritChancePct - CAP_EPSILON;
+    case 'critDamagePct':
+      return stats.critDamageMult >= ROGUELITE_STAT_CAPS.maxCritDamageMult - CAP_EPSILON;
+    case 'lifestealPct':
+      return stats.lifestealPct >= ROGUELITE_STAT_CAPS.maxLifestealPct - CAP_EPSILON;
+    case 'moveSpeedPct':
+      return stats.moveSpeedMult >= ROGUELITE_STAT_CAPS.maxMoveSpeedMult - CAP_EPSILON;
+    case 'attackRangePct':
+      return stats.attackRangeMult >= ROGUELITE_STAT_CAPS.maxAttackRangeMult - CAP_EPSILON;
+    case 'pickupRadiusPct':
+      return stats.pickupRadiusMult >= ROGUELITE_STAT_CAPS.maxPickupRadiusMult - CAP_EPSILON;
+    case 'skillCooldownPct':
+      return stats.skillCooldownPct >= ROGUELITE_STAT_CAPS.maxSkillCooldownPct - CAP_EPSILON;
+    case 'shopDiscountPct':
+      return stats.shopDiscountPct >= ROGUELITE_STAT_CAPS.maxShopDiscountPct - CAP_EPSILON;
+    case 'enemyBulletSpeedPct':
+      return (
+        stats.enemyBulletSpeedMult <= ROGUELITE_STAT_CAPS.minEnemyBulletSpeedMult + CAP_EPSILON
+      );
+    default:
+      return false;
+  }
+}
+
+/** Formats a signed numeric difference between two `getDisplayStatValue` readings. */
+export function formatStatDeltaChange(diff: number, key: keyof RogueliteStatDelta): string {
+  switch (key) {
+    case 'maxHp':
+    case 'armor':
+    case 'flatDamage':
+    case 'luck': {
+      const rounded = normalizeZero(Math.round(diff));
+      return rounded > 0 ? `+${rounded}` : `${rounded}`;
+    }
+    case 'hpRegenPerSec': {
+      const rounded = normalizeZero(Math.round(diff * 10) / 10);
+      return `${rounded > 0 ? '+' : ''}${rounded.toFixed(1)}/s`;
+    }
+    default: {
+      const pct = normalizeZero(Math.round(diff * 100));
+      return pct > 0 ? `+${pct}%` : `${pct}%`;
+    }
+  }
+}
+
+export interface OfferMergeSlotHighlight {
+  readonly slotIndex: number;
+  readonly fromTier: RogueliteModuleTier;
+  readonly toTier: RogueliteModuleTier;
+  readonly role: 'primary' | 'cascade';
+}
+
+export interface RogueliteOfferPreviewResult {
+  readonly offer: RogueliteShopOffer;
+  readonly previewStats: RogueliteComputedStats;
+  readonly mergeHighlights: ReadonlyMap<number, OfferMergeSlotHighlight>;
+}
+
+function sumEquippedModuleDeltas(
+  modules: readonly RogueliteEquippedModule[],
+): Record<keyof RogueliteStatDelta, number> {
+  const totals: Record<keyof RogueliteStatDelta, number> = {
+    maxHp: 0,
+    hpRegenPerSec: 0,
+    armor: 0,
+    dodgePct: 0,
+    flatDamage: 0,
+    damagePct: 0,
+    attackSpeedPct: 0,
+    critChancePct: 0,
+    critDamagePct: 0,
+    lifestealPct: 0,
+    moveSpeedPct: 0,
+    attackRangePct: 0,
+    pickupRadiusPct: 0,
+    luck: 0,
+    skillCooldownPct: 0,
+    summonPowerPct: 0,
+    shopDiscountPct: 0,
+    enemyBulletSpeedPct: 0,
+  };
+  for (const mod of modules) {
+    const spec = getRogueliteAutoModuleDef(mod.moduleId)?.tiers[mod.tier];
+    if (!spec?.statDelta) continue;
+    for (const meta of STAT_META) {
+      const val = spec.statDelta[meta.key];
+      if (typeof val === 'number' && Number.isFinite(val)) {
+        totals[meta.key] += val;
+      }
+    }
+  }
+  return totals;
+}
+
+function traceOfferMergeHighlights(
+  offer: RogueliteShopOffer,
+  equippedModules: readonly RogueliteEquippedModule[],
+): Map<number, OfferMergeSlotHighlight> {
+  const highlights = new Map<number, OfferMergeSlotHighlight>();
+  if (offer.purchased || offer.offerType !== 'module') return highlights;
+  const tier: RogueliteModuleTier = offer.tier ?? 1;
+  if (tier >= ROGUELITE_MAX_MODULE_TIER) return highlights;
+
+  const slots = resolveEquippedModuleSlots(equippedModules);
+  const matchSlot = slots.findIndex(
+    (m) => m !== null && m.moduleId === offer.refId && m.tier === tier,
+  );
+  if (matchSlot === -1) return highlights;
+
+  const working: Array<RogueliteEquippedModule | null> = slots.map((m) => (m ? { ...m } : null));
+  const primaryInitialTier = working[matchSlot]!.tier;
+  let survivorSlot = matchSlot;
+  let currentTier = (primaryInitialTier + 1) as RogueliteModuleTier;
+  working[survivorSlot] = { ...working[survivorSlot]!, tier: currentTier };
+  highlights.set(survivorSlot, {
+    slotIndex: survivorSlot,
+    fromTier: primaryInitialTier,
+    toTier: currentTier,
+    role: 'primary',
+  });
+
+  // Trace any cascading 2-into-1 upgrades triggered after the initial merge
+  while (currentTier < ROGUELITE_MAX_MODULE_TIER) {
+    const partnerSlot = working.findIndex(
+      (m, idx) =>
+        m !== null && idx !== survivorSlot && m.moduleId === offer.refId && m.tier === currentTier,
+    );
+    if (partnerSlot === -1) break;
+    const partnerInitialTier = slots[partnerSlot]?.tier ?? currentTier;
+    const nextTier = (currentTier + 1) as RogueliteModuleTier;
+    const nextSurvivor = Math.min(survivorSlot, partnerSlot);
+    const consumed = Math.max(survivorSlot, partnerSlot);
+    working[nextSurvivor] = { ...working[nextSurvivor]!, tier: nextTier, slotIndex: nextSurvivor };
+    working[consumed] = null;
+
+    const existingPrimary = highlights.get(matchSlot);
+    if (existingPrimary) {
+      highlights.set(matchSlot, { ...existingPrimary, toTier: nextTier });
+    }
+    highlights.set(partnerSlot, {
+      slotIndex: partnerSlot,
+      fromTier: partnerInitialTier,
+      toTier: nextTier,
+      role: 'cascade',
+    });
+    survivorSlot = nextSurvivor;
+    currentTier = nextTier;
+  }
+
+  return highlights;
+}
+
+/**
+ * Pure frontend purchase preview for a Roguelite shop offer:
+ * - Zero engine mutation: reuses `computeRogueliteStats` and `buyShopOffer` to compute exact
+ *   post-purchase clamped stats (respecting `ROGUELITE_STAT_CAPS`) and cascading 2-into-1 merge targets.
+ */
+export function simulateRogueliteOfferPreview(params: {
+  readonly offer: RogueliteShopOffer;
+  readonly currentStats: RogueliteComputedStats;
+  readonly ownedItems: Readonly<Record<string, number>>;
+  readonly equippedModules: readonly RogueliteEquippedModule[];
+}): RogueliteOfferPreviewResult | null {
+  const { offer, currentStats, ownedItems, equippedModules } = params;
+  if (offer.purchased) return null;
+
+  if (offer.offerType === 'item') {
+    const itemDef = getRogueliteShopItemDef(offer.refId);
+    if (!itemDef) return null;
+    if ((ownedItems[itemDef.id] ?? 0) >= itemDef.maxStacks) return null;
+    const previewStats = computeRogueliteStats({
+      extraDeltas: [currentStats.rawDeltas as RogueliteStatDelta, itemDef.statDelta],
+    });
+    return {
+      offer,
+      previewStats,
+      mergeHighlights: new Map(),
+    };
+  }
+
+  const modDef = getRogueliteAutoModuleDef(offer.refId);
+  if (!modDef) return null;
+  const sim = buyShopOffer({
+    offers: [offer],
+    slotIndex: offer.slotIndex,
+    gold: Math.max(offer.price, 0),
+    ownedItems,
+    equippedModules,
+    autoMerge: true,
+  });
+  if (!sim.ok) return null;
+
+  const beforeSums = sumEquippedModuleDeltas(equippedModules);
+  const afterSums = sumEquippedModuleDeltas(sim.equippedModules);
+  const netDelta: Record<string, number> = {};
+  for (const meta of STAT_META) {
+    const diff = afterSums[meta.key] - beforeSums[meta.key];
+    if (Math.abs(diff) > 1e-9) {
+      netDelta[meta.key] = diff;
+    }
+  }
+  const previewStats = computeRogueliteStats({
+    extraDeltas: [currentStats.rawDeltas as RogueliteStatDelta, netDelta as RogueliteStatDelta],
+  });
+  return {
+    offer,
+    previewStats,
+    mergeHighlights: traceOfferMergeHighlights(offer, equippedModules),
+  };
 }
 
 /** Hand-drawn / sprite icon for an off-hand auto module (zero system emojis). */

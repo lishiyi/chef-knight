@@ -69,6 +69,7 @@ export const UtilityControls = memo(function UtilityControls({
   onToggleDebug,
 }: UtilityControlsProps) {
   const isKitchenSize = size === 'kitchen';
+  const hideCompactDungeonControls = !isKitchenSize && isCompactLandscape;
   const btnPad = isKitchenSize
     ? isCompactLandscape
       ? 'h-8 px-2 text-xs'
@@ -106,16 +107,18 @@ export const UtilityControls = memo(function UtilityControls({
         </button>
       )}
 
-      <button
-        type="button"
-        data-testid="hud-settings-btn"
-        onClick={onOpenSettings}
-        className={`ck-wood-btn shrink-0 rounded-xl font-bold ${iconSquareCls}`}
-        title={t(locale, 'hud_settings')}
-        aria-label={t(locale, 'hud_settings')}
-      >
-        <HudSettingsIcon className={iconSizeCls} />
-      </button>
+      {!hideCompactDungeonControls && (
+        <button
+          type="button"
+          data-testid="hud-settings-btn"
+          onClick={onOpenSettings}
+          className={`ck-wood-btn shrink-0 rounded-xl font-bold ${iconSquareCls}`}
+          title={t(locale, 'hud_settings')}
+          aria-label={t(locale, 'hud_settings')}
+        >
+          <HudSettingsIcon className={iconSizeCls} />
+        </button>
+      )}
 
       {canFullscreen && onToggleFullscreen && (
         <button
@@ -161,47 +164,49 @@ export const UtilityControls = memo(function UtilityControls({
         </button>
       )}
 
-      <button
-        type="button"
-        aria-pressed={muted}
-        data-testid="hud-mute-btn"
-        data-muted={muted ? 'true' : 'false'}
-        onClick={onToggleMuted}
-        className={`shrink-0 rounded-xl ${iconSquareCls} ${
-          muted ? 'ck-crimson-btn' : 'ck-wood-btn'
-        }`}
-        title={t(locale, 'settings_mute')}
-        aria-label={t(locale, 'settings_mute')}
-      >
-        {muted ? (
-          <svg
-            viewBox="0 0 20 20"
-            className={iconSizeCls}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.1"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M3 8h3l4-3.5v11L6 12H3V8Z" fill="currentColor" />
-            <path d="M13 7.5l4 5m0-5l-4 5" />
-          </svg>
-        ) : (
-          <svg
-            viewBox="0 0 20 20"
-            className={`${iconSizeCls} text-amber-200`}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.1"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M3 8h3l4-3.5v11L6 12H3V8Z" fill="currentColor" />
-            <path d="M13.5 7.2a4 4 0 0 1 0 5.6" />
-            <path d="M15.8 5a7 7 0 0 1 0 10" />
-          </svg>
-        )}
-      </button>
+      {!hideCompactDungeonControls && (
+        <button
+          type="button"
+          aria-pressed={muted}
+          data-testid="hud-mute-btn"
+          data-muted={muted ? 'true' : 'false'}
+          onClick={onToggleMuted}
+          className={`shrink-0 rounded-xl ${iconSquareCls} ${
+            muted ? 'ck-crimson-btn' : 'ck-wood-btn'
+          }`}
+          title={t(locale, 'settings_mute')}
+          aria-label={t(locale, 'settings_mute')}
+        >
+          {muted ? (
+            <svg
+              viewBox="0 0 20 20"
+              className={iconSizeCls}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.1"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M3 8h3l4-3.5v11L6 12H3V8Z" fill="currentColor" />
+              <path d="M13 7.5l4 5m0-5l-4 5" />
+            </svg>
+          ) : (
+            <svg
+              viewBox="0 0 20 20"
+              className={`${iconSizeCls} text-amber-200`}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.1"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M3 8h3l4-3.5v11L6 12H3V8Z" fill="currentColor" />
+              <path d="M13.5 7.2a4 4 0 0 1 0 5.6" />
+              <path d="M15.8 5a7 7 0 0 1 0 10" />
+            </svg>
+          )}
+        </button>
+      )}
 
       {debugEnabled && !isTouchDevice && !isCompactLandscape && (
         <button

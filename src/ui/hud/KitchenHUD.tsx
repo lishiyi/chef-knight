@@ -21,6 +21,7 @@ import {
   type ReadonlyGameSnapshot,
 } from '@/game/core';
 import { useEngineHotShallowSlice, useEngineShallowSlice } from '@/ui/useEngineStore';
+import { TouchInspectPopover } from '../components/TouchInspectPopover';
 import { InventoryBar } from '../InventoryBar';
 import { GourmetCriticCard } from './GourmetCriticCard';
 import { HudLanternIcon, HudSwordsIcon } from './HudIcons';
@@ -250,12 +251,14 @@ export const KitchenHUD = memo(function KitchenHUD({
                 : 'flex flex-col items-start gap-2'
             }
           >
-            <div
-              data-testid="hud-gold"
-              className={`ck-currency-plaque flex min-w-0 items-center ${
+            <TouchInspectPopover
+              triggerTestId="hud-gold"
+              popoverTestId="hud-gold-popover"
+              ariaLabel={t(locale, 'kitchen_gold_title', { amount: gold })}
+              content={<span>{t(locale, 'kitchen_gold_title', { amount: gold })}</span>}
+              className={`ck-currency-plaque flex min-w-0 cursor-pointer items-center text-left focus-visible:ring-2 focus-visible:ring-amber-400 ${
                 isCompactLandscape ? 'gap-0.5 rounded-lg p-0.5' : 'w-fit gap-2 rounded-xl p-1.5'
               }`}
-              title={t(locale, 'kitchen_gold_title', { amount: gold })}
             >
               <div
                 className={`flex shrink-0 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-[18px] w-[18px]' : 'h-8 w-8 rounded-md'}`}
@@ -277,14 +280,16 @@ export const KitchenHUD = memo(function KitchenHUD({
               >
                 {formatNumber(gold)}
               </span>
-            </div>
+            </TouchInspectPopover>
 
-            <div
-              data-testid="hud-green-gems"
-              className={`ck-currency-plaque flex min-w-0 items-center ${
+            <TouchInspectPopover
+              triggerTestId="hud-green-gems"
+              popoverTestId="hud-green-gems-popover"
+              ariaLabel={t(locale, 'kitchen_green_gems_title', { amount: greenGems })}
+              content={<span>{t(locale, 'kitchen_green_gems_title', { amount: greenGems })}</span>}
+              className={`ck-currency-plaque flex min-w-0 cursor-pointer items-center text-left focus-visible:ring-2 focus-visible:ring-emerald-400 ${
                 isCompactLandscape ? 'gap-0.5 rounded-lg p-0.5' : 'w-fit gap-2 rounded-xl p-1.5'
               }`}
-              title={t(locale, 'kitchen_green_gems_title', { amount: greenGems })}
             >
               <div
                 className={`flex shrink-0 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-[18px] w-[18px]' : 'h-8 w-8 rounded-md'}`}
@@ -306,14 +311,16 @@ export const KitchenHUD = memo(function KitchenHUD({
               >
                 {formatNumber(greenGems)}
               </span>
-            </div>
+            </TouchInspectPopover>
 
-            <div
-              data-testid="hud-red-gems"
-              className={`ck-currency-plaque flex min-w-0 items-center ${
+            <TouchInspectPopover
+              triggerTestId="hud-red-gems"
+              popoverTestId="hud-red-gems-popover"
+              ariaLabel={t(locale, 'kitchen_red_gems_title', { amount: redGems })}
+              content={<span>{t(locale, 'kitchen_red_gems_title', { amount: redGems })}</span>}
+              className={`ck-currency-plaque flex min-w-0 cursor-pointer items-center text-left focus-visible:ring-2 focus-visible:ring-rose-400 ${
                 isCompactLandscape ? 'gap-0.5 rounded-lg p-0.5' : 'w-fit gap-2 rounded-xl p-1.5'
               }`}
-              title={t(locale, 'kitchen_red_gems_title', { amount: redGems })}
             >
               <div
                 className={`flex shrink-0 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-[18px] w-[18px]' : 'h-8 w-8 rounded-md'}`}
@@ -335,15 +342,19 @@ export const KitchenHUD = memo(function KitchenHUD({
               >
                 {formatNumber(redGems)}
               </span>
-            </div>
+            </TouchInspectPopover>
 
             {showSpicePill && (
-              <div
-                data-testid="hud-spice-bags"
-                className={`ck-currency-plaque flex min-w-0 items-center ${
+              <TouchInspectPopover
+                triggerTestId="hud-spice-bags"
+                popoverTestId="hud-spice-bags-popover"
+                ariaLabel={t(locale, 'kitchen_seasoning_title', { amount: seasoningBags })}
+                content={
+                  <span>{t(locale, 'kitchen_seasoning_title', { amount: seasoningBags })}</span>
+                }
+                className={`ck-currency-plaque flex min-w-0 cursor-pointer items-center text-left focus-visible:ring-2 focus-visible:ring-purple-400 ${
                   isCompactLandscape ? 'gap-0.5 rounded-lg p-0.5' : 'w-fit gap-2 rounded-xl p-1.5'
                 }`}
-                title={t(locale, 'kitchen_seasoning_title', { amount: seasoningBags })}
               >
                 <div
                   className={`flex shrink-0 items-center justify-center rounded border border-[#3c2313] bg-[#e9d5aa] ${isCompactLandscape ? 'h-[18px] w-[18px]' : 'h-8 w-8 rounded-md'}`}
@@ -365,20 +376,24 @@ export const KitchenHUD = memo(function KitchenHUD({
                 >
                   {formatNumber(seasoningBags)}
                 </span>
-              </div>
+              </TouchInspectPopover>
             )}
 
             {showEmberCharcoalPill && (
-              <div
-                data-testid="hud-ember-charcoal"
-                className={`ck-currency-plaque flex min-w-0 items-center ${
+              <TouchInspectPopover
+                triggerTestId="hud-ember-charcoal"
+                popoverTestId="hud-ember-charcoal-popover"
+                ariaLabel={t(locale, 'ember_charcoal_name')}
+                content={
+                  <span>
+                    {rushUnlocked
+                      ? `${t(locale, 'ember_charcoal_name')}: ${emberCharcoal} (${t(locale, 'rush_ignite_btn')}/${t(locale, 'rush_stoke_btn')} +${fmtCharcoalSec}s)`
+                      : `${t(locale, 'ember_charcoal_name')}: ${emberCharcoal} (${t(locale, 'rush_locked_hint')})`}
+                  </span>
+                }
+                className={`ck-currency-plaque flex min-w-0 cursor-pointer items-center text-left focus-visible:ring-2 focus-visible:ring-orange-400 ${
                   isCompactLandscape ? 'gap-0.5 rounded-lg p-0.5' : 'w-fit gap-2 rounded-xl p-1.5'
                 }`}
-                title={
-                  rushUnlocked
-                    ? `${t(locale, 'ember_charcoal_name')}: ${emberCharcoal} (${t(locale, 'rush_ignite_btn')}/${t(locale, 'rush_stoke_btn')} +${fmtCharcoalSec}s)`
-                    : `${t(locale, 'ember_charcoal_name')}: ${emberCharcoal} (${t(locale, 'rush_locked_hint')})`
-                }
               >
                 <div
                   className={`flex shrink-0 items-center justify-center rounded border border-[#7c2d12] bg-[#ffedd5] ${isCompactLandscape ? 'h-[18px] w-[18px]' : 'h-8 w-8 rounded-md'}`}
@@ -400,7 +415,7 @@ export const KitchenHUD = memo(function KitchenHUD({
                 >
                   {formatNumber(emberCharcoal)}
                 </span>
-              </div>
+              </TouchInspectPopover>
             )}
           </div>
 
@@ -413,15 +428,17 @@ export const KitchenHUD = memo(function KitchenHUD({
           )}
 
           {scene === 'kitchen' && pressureLidActive && (
-            <span
-              data-testid="hud-pressure-lid-badge"
-              title={t(locale, 'kitchen_pressure_lid_title')}
-              className={`self-start rounded-xl border border-sky-400/75 bg-sky-900/85 font-bold text-sky-100 shadow-sm ${
+            <TouchInspectPopover
+              triggerTestId="hud-pressure-lid-badge"
+              popoverTestId="hud-pressure-lid-popover"
+              ariaLabel={t(locale, 'kitchen_pressure_lid_badge')}
+              content={<span>{t(locale, 'kitchen_pressure_lid_title')}</span>}
+              className={`cursor-pointer self-start rounded-xl border border-sky-400/75 bg-sky-900/85 font-bold text-sky-100 shadow-sm focus-visible:ring-2 focus-visible:ring-sky-300 ${
                 isCompactLandscape ? 'rounded-lg px-1.5 py-0.5 text-[9.5px]' : 'px-3 py-1 text-sm'
               }`}
             >
               {t(locale, 'kitchen_pressure_lid_badge')}
-            </span>
+            </TouchInspectPopover>
           )}
 
           {gamepadConnected && (
@@ -849,15 +866,18 @@ export const KitchenHUD = memo(function KitchenHUD({
                   getCriticPermanentPriceBonus(gourmetCritic.reviewsCompleted) * 100,
                 );
                 const permCapPct = Math.round(CRITIC_PERMANENT_BONUS_MAX * 100);
+                const permTitle = t(locale, 'kitchen_critic_perm_title', {
+                  count: gourmetCritic.reviewsCompleted,
+                  pct: permBonusPct,
+                  cap: permCapPct,
+                });
                 return (
-                  <div
-                    data-testid="hud-critic-permanent-pill"
-                    title={t(locale, 'kitchen_critic_perm_title', {
-                      count: gourmetCritic.reviewsCompleted,
-                      pct: permBonusPct,
-                      cap: permCapPct,
-                    })}
-                    className={`relative z-10 flex items-center justify-between gap-1.5 rounded-xl border border-amber-500/75 bg-gradient-to-r from-[#451a03]/92 via-[#78350f]/92 to-[#451a03]/92 text-amber-100 shadow-md ${
+                  <TouchInspectPopover
+                    triggerTestId="hud-critic-permanent-pill"
+                    popoverTestId="hud-critic-permanent-popover"
+                    ariaLabel={permTitle}
+                    content={<span>{permTitle}</span>}
+                    className={`relative z-10 flex cursor-pointer items-center justify-between gap-1.5 rounded-xl border border-amber-500/75 bg-gradient-to-r from-[#451a03]/92 via-[#78350f]/92 to-[#451a03]/92 text-left text-amber-100 shadow-md focus-visible:ring-2 focus-visible:ring-amber-300 ${
                       isCompactLandscape
                         ? 'w-40 px-2 py-0.5 text-[10px]'
                         : 'w-68 px-3 py-2 text-[13px]'
@@ -873,7 +893,7 @@ export const KitchenHUD = memo(function KitchenHUD({
                     >
                       +{permBonusPct}%/{permCapPct}%
                     </span>
-                  </div>
+                  </TouchInspectPopover>
                 );
               })()}
 

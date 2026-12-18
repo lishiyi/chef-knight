@@ -80,8 +80,11 @@ const selectToastState = (s: ReadonlyGameSnapshot) => ({
 const selectPauseState = (s: ReadonlyGameSnapshot) => ({
   open:
     (s.scene === 'dungeon' || (s.scene === 'roguelite' && s.rogueliteCold.phase === 'combat')) &&
-    s.diagnostics.paused,
+    s.diagnostics.paused &&
+    s.activeModal === 'none',
   locale: s.locale,
+  bgmEnabled: s.bgmEnabled,
+  muted: s.muted,
 });
 
 const UtilityControlsBridge = memo(function UtilityControlsBridge({
@@ -181,12 +184,33 @@ const AchievementToastBridge = memo(function AchievementToastBridge({
 const PauseOverlayBridge = memo(function PauseOverlayBridge({
   engine,
   onResume,
+  onToggleBgm,
+  onToggleMuted,
+  onOpenSettings,
 }: {
   readonly engine: GameEngine;
   readonly onResume: () => void;
+  readonly onToggleBgm: () => void;
+  readonly onToggleMuted: () => void;
+  readonly onOpenSettings: () => void;
 }) {
-  const { open, locale } = useEngineShallowSlice(engine, selectPauseState, 'any');
-  return <PauseOverlay open={open} locale={locale} onResume={onResume} />;
+  const { open, locale, bgmEnabled, muted } = useEngineShallowSlice(
+    engine,
+    selectPauseState,
+    'any',
+  );
+  return (
+    <PauseOverlay
+      open={open}
+      locale={locale}
+      bgmEnabled={bgmEnabled}
+      muted={muted}
+      onResume={onResume}
+      onToggleBgm={onToggleBgm}
+      onToggleMuted={onToggleMuted}
+      onOpenSettings={onOpenSettings}
+    />
+  );
 });
 
 /**
@@ -322,7 +346,13 @@ export const HUD = memo(function HUD({
         onInteract={onInteract}
       />
 
-      <PauseOverlayBridge engine={engine} onResume={onResumePause} />
+      <PauseOverlayBridge
+        engine={engine}
+        onResume={onResumePause}
+        onToggleBgm={onToggleBgm}
+        onToggleMuted={onToggleMuted}
+        onOpenSettings={onOpenSettings}
+      />
     </>
   );
 });

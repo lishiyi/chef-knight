@@ -3,6 +3,7 @@ import {
   BIOMES,
   type BiomeId,
   CORE_SPRITES,
+  DAILY_FEATURED_WEAPON_MASTERY_MULT,
   type DungeonDifficulty,
   ENEMIES,
   getBiomeBannerUrl,
@@ -29,6 +30,7 @@ import {
   stripLeadingEmojiPrefix,
   TempoHourglassIcon,
 } from '@/ui/components/HandDrawnIcons';
+import { TouchInspectPopover } from '@/ui/components/TouchInspectPopover';
 import { useDialogA11y } from '@/ui/useDialogA11y';
 import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 
@@ -130,6 +132,7 @@ export function BiomeSelectModal({
   const featuredMastery = featuredWeapon
     ? getWeaponMastery(snapshot.weaponKillCounts[featuredWeapon.id] ?? 0)
     : null;
+  const featuredBonusPct = Math.round((DAILY_FEATURED_WEAPON_MASTERY_MULT - 1) * 100);
 
   const handleConfirmSwitchWeapon = () => {
     if (!featuredWeapon) {
@@ -217,35 +220,85 @@ export function BiomeSelectModal({
                 const equipped = snapshot.equippedWeaponId === w.id;
                 const refined = (snapshot.refinedWeapons[w.id] ?? 0) > 0;
                 const isFeatured = snapshot.dailyFeaturedWeaponId === w.id;
-                const mastery = getWeaponMastery(snapshot.weaponKillCounts[w.id] ?? 0);
+                const kills = snapshot.weaponKillCounts[w.id] ?? 0;
+                const mastery = getWeaponMastery(kills);
                 const wName = pickLocaleText(locale, w.nameZh, w.name);
+                const refinedTitle = pickLocaleText(
+                  locale,
+                  w.refinement.refinedTitleZh,
+                  w.refinement.refinedTitle,
+                );
+                const masteryTierLabel = pickLocaleText(
+                  locale,
+                  mastery.tierLabelZh,
+                  mastery.tierLabel,
+                );
+                const passiveDesc = pickLocaleText(locale, w.passiveDescZh, w.passiveDesc);
                 const starPillStyle =
                   mastery.frameTone === 'gold'
                     ? 'border-amber-200 bg-amber-300 text-[#4a2104]'
                     : mastery.frameTone === 'silver'
                       ? 'border-slate-200 bg-slate-200 text-[#1e293b]'
                       : 'border-orange-300 bg-amber-200 text-[#7c2d12]';
+                const popoverContent = unlocked ? (
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-1 font-black text-amber-200">
+                      <span>{wName}</span>
+                      {refined && (
+                        <span className="rounded border border-amber-400/70 bg-amber-500/25 px-1 py-px text-[9.5px] text-amber-200">
+                          ✦ {refinedTitle}
+                        </span>
+                      )}
+                      {mastery.stars > 0 && (
+                        <span className="rounded border border-amber-300/60 bg-amber-900/80 px-1 py-px font-mono text-[9.5px] text-amber-200">
+                          {mastery.stars}★
+                        </span>
+                      )}
+                    </div>
+                    {isFeatured && (
+                      <div className="inline-flex items-center gap-1 rounded border border-orange-400/70 bg-orange-600/30 px-1.5 py-0.5 text-[10px] font-black text-orange-200">
+                        <HearthFlameIcon className="h-3 w-3 shrink-0" />
+                        <span>
+                          {t(locale, 'weapon_inspect_featured_bonus', { pct: featuredBonusPct })}
+                        </span>
+                      </div>
+                    )}
+                    {mastery.stars > 0 && (
+                      <div className="font-mono text-[10px] font-bold text-amber-300/90">
+                        {t(locale, 'weapon_inspect_mastery_label', {
+                          tier: masteryTierLabel,
+                          kills,
+                        })}
+                      </div>
+                    )}
+                    <p className="text-[10.5px] leading-snug font-semibold text-amber-100/95">
+                      {passiveDesc}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="font-bold text-amber-200/90">
+                    {t(locale, 'biome_select_weapon_locked', { weapon: wName })}
+                  </div>
+                );
                 return (
-                  <button
+                  <TouchInspectPopover
                     key={w.id}
-                    type="button"
-                    aria-pressed={equipped}
-                    data-testid={`quick-weapon-${w.id}`}
-                    disabled={!unlocked}
-                    onClick={() => unlocked && onEquipWeapon(w.id)}
-                    title={
-                      unlocked
-                        ? `${wName}${refined ? ` [${pickLocaleText(locale, w.refinement.refinedTitleZh, w.refinement.refinedTitle)}]` : ''}${mastery.stars > 0 ? ` (${pickLocaleText(locale, mastery.tierLabelZh, mastery.tierLabel)})` : ''}${isFeatured ? ` ${t(locale, 'weapon_featured_today')} (+35%)` : ''}: ${pickLocaleText(locale, w.passiveDescZh, w.passiveDesc)}`
-                        : t(locale, 'biome_select_weapon_locked', { weapon: wName })
-                    }
+                    triggerTestId={`quick-weapon-${w.id}`}
+                    popoverTestId={`quick-weapon-popover-${w.id}`}
+                    ariaLabel={wName}
+                    ariaPressed={equipped}
+                    ariaDisabled={!unlocked}
+                    pinOnlyOnTouch
+                    onTriggerClick={() => unlocked && onEquipWeapon(w.id)}
+                    content={popoverContent}
                     className={`relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 p-0.5 sm:h-8 sm:w-8 ${
                       equipped
                         ? 'border-amber-300 bg-amber-200 ring-2 ring-amber-400/90'
                         : unlocked
                           ? refined
-                            ? 'border-amber-400/85 bg-[#fff8dc] hover:bg-amber-100'
-                            : 'border-[#b0895c] bg-[#fff9ec] hover:bg-amber-100'
-                          : 'cursor-not-allowed border-[#7c6244] bg-[#4a3220]/70 opacity-45 grayscale'
+                            ? 'cursor-pointer border-amber-400/85 bg-[#fff8dc] hover:bg-amber-100'
+                            : 'cursor-pointer border-[#b0895c] bg-[#fff9ec] hover:bg-amber-100'
+                          : 'cursor-help border-[#7c6244] bg-[#4a3220]/70 opacity-45 grayscale'
                     }`}
                   >
                     <img
@@ -272,7 +325,7 @@ export function BiomeSelectModal({
                         {mastery.stars}★
                       </span>
                     )}
-                  </button>
+                  </TouchInspectPopover>
                 );
               })}
             </div>

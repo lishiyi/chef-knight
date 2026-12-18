@@ -4,6 +4,7 @@ import {
   ROGUELITE_SAVE_SCHEMA_VERSION,
   ROGUELITE_STORAGE_KEY,
 } from '../src/game/roguelite/RogueliteSaveStore';
+import { ROGUELITE_STAT_CAPS } from '../src/game/roguelite/rogueliteStats';
 import { DEBUG_URL } from './helpers';
 
 interface RectBox {
@@ -1220,6 +1221,204 @@ test.describe('Roguelite Mode ("Hearth Trial" / 灶火试炼) End-to-End Flow', 
     await mPage.getByTestId('roguelite-history-detail-module-hist_mod_1').tap();
     await expect(mInspector).toBeVisible();
     await expect(mInspector).toHaveAttribute('data-inspect-kind', 'module');
+
+    expect(mobileErrors).toEqual([]);
+    await mobileCtx.close();
+  });
+
+  test('verifies shop hover/focus stat delta preview, cap indicator, 2-into-1 merge slot highlight, and touch info-area preview without accidental buy', async ({
+    browser,
+    baseURL,
+  }) => {
+    test.setTimeout(60_000);
+    const seededPreviewSave = {
+      schemaVersion: ROGUELITE_SAVE_SCHEMA_VERSION,
+      meta: {
+        totalRuns: 1,
+        bestScore: 5000,
+        highestWave: 5,
+        totalKills: 120,
+        totalBossesSlain: 1,
+        unlockedWeaponIds: ['iron_spatula'],
+      },
+      activeRun: {
+        runId: 'e2e_shop_preview_run',
+        phase: 'shop',
+        currentWave: 5,
+        totalWaves: 24,
+        stageIndex: 2,
+        floorIndex: 2,
+        biomeId: 'seafood_sewers',
+        weaponId: 'iron_spatula',
+        combatStyle: 'melee',
+        archetypeId: 'classic_chef',
+        level: 6,
+        xp: 0,
+        gold: 500,
+        leftoverBountyPool: 0,
+        currentHp: 100,
+        rerollCountThisShop: 0,
+        levelUpStatDeltas: [{ dodgePct: ROGUELITE_STAT_CAPS.maxDodgePct }],
+        ownedItems: {},
+        equippedModules: [
+          {
+            instanceId: 'preview_mod_0',
+            moduleId: 'mod_schnitzel_hammer',
+            tier: 2,
+            slotIndex: 0,
+          },
+        ],
+        weaponModIds: [],
+        shopOffers: [
+          {
+            slotIndex: 0,
+            offerType: 'item',
+            refId: 'rl_item_greased_kitchen_clogs',
+            rarity: 'uncommon',
+            price: 48,
+            locked: false,
+            purchased: false,
+          },
+          {
+            slotIndex: 1,
+            offerType: 'module',
+            refId: 'mod_schnitzel_hammer',
+            rarity: 'uncommon',
+            tier: 2,
+            price: 80,
+            locked: false,
+            purchased: false,
+          },
+          {
+            slotIndex: 2,
+            offerType: 'item',
+            refId: 'rl_item_cast_iron_skillet',
+            rarity: 'common',
+            price: 30,
+            locked: false,
+            purchased: false,
+          },
+          {
+            slotIndex: 3,
+            offerType: 'item',
+            refId: 'rl_item_pepper_grinder',
+            rarity: 'common',
+            price: 30,
+            locked: false,
+            purchased: false,
+          },
+        ],
+        totalKills: 60,
+        bossesSlain: 1,
+        score: 3000,
+      },
+      history: [],
+    };
+
+    // Part A: Desktop hover + keyboard focus preview & 2-into-1 merge highlight
+    const desktopCtx = await browser.newContext({
+      baseURL,
+      viewport: { width: 1280, height: 720 },
+    });
+    const page = await desktopCtx.newPage();
+    const desktopErrors: string[] = [];
+    page.on('pageerror', (err) => desktopErrors.push(err.message));
+
+    await page.addInitScript(
+      ({ key, payload }) => {
+        window.localStorage.setItem(key, JSON.stringify(payload));
+      },
+      { key: ROGUELITE_STORAGE_KEY, payload: seededPreviewSave },
+    );
+
+    await page.goto(DEBUG_URL);
+    await page.getByTestId('title-roguelite-btn').click();
+    await page.getByTestId('roguelite-start-resume-btn').click();
+    await expect(page.getByTestId('roguelite-shop-modal')).toBeVisible();
+
+    // Hover item offer 0 (greased kitchen clogs: +moveSpeedPct, -armor, +dodgePct at hard cap)
+    await page.getByTestId('roguelite-shop-offer-0').hover();
+    await expect(page.getByTestId('roguelite-shop-stats-panel')).toHaveAttribute(
+      'data-previewing',
+      'true',
+    );
+    await expect(page.getByTestId('roguelite-shop-preview-banner')).toBeVisible();
+    await expect(page.getByTestId('roguelite-stat-delta-moveSpeedPct')).toHaveAttribute(
+      'data-delta-tone',
+      'positive',
+    );
+    await expect(page.getByTestId('roguelite-stat-delta-armor')).toHaveAttribute(
+      'data-delta-tone',
+      'negative',
+    );
+    await expect(page.getByTestId('roguelite-stat-delta-dodgePct')).toHaveAttribute(
+      'data-delta-tone',
+      'capped',
+    );
+
+    // Move mouse away, then focus module offer 1 (T2 mod_schnitzel_hammer -> merges with slot 0 T2 -> T3)
+    await page.mouse.move(10, 10);
+    await page.getByTestId('roguelite-shop-buy-1').focus();
+    const slot0 = page.getByTestId('roguelite-shop-module-slot-0');
+    await expect(slot0).toHaveAttribute('data-merge-preview', 'true');
+    await expect(slot0).toHaveAttribute('data-merge-upgrade', 'T2→T3');
+    const mergeBadge = page.getByTestId('roguelite-module-merge-preview-badge-0');
+    await expect(mergeBadge).toBeVisible();
+    await expect(mergeBadge).toContainText('T2→T3');
+
+    // Focus away from offer 1 -> merge highlight clears
+    await page.getByTestId('roguelite-shop-next-wave-btn').focus();
+    await expect(slot0).toHaveAttribute('data-merge-preview', 'false');
+
+    expect(desktopErrors).toEqual([]);
+    await desktopCtx.close();
+
+    // Part B: Mobile Touch Landscape (844x390) — tapping card info area previews without buying
+    const mobileCtx = await browser.newContext({
+      baseURL,
+      viewport: { width: 844, height: 390 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const mPage = await mobileCtx.newPage();
+    const mobileErrors: string[] = [];
+    mPage.on('pageerror', (err) => mobileErrors.push(err.message));
+
+    await mPage.addInitScript(
+      ({ key, payload }) => {
+        window.localStorage.setItem(key, JSON.stringify(payload));
+      },
+      { key: ROGUELITE_STORAGE_KEY, payload: seededPreviewSave },
+    );
+
+    await mPage.goto(DEBUG_URL);
+    await mPage.getByTestId('title-roguelite-btn').click();
+    await mPage.getByTestId('roguelite-start-resume-btn').click();
+    await expect(mPage.getByTestId('roguelite-shop-modal')).toBeVisible();
+
+    const goldBefore = await mPage.getByTestId('roguelite-shop-gold').textContent();
+    await mPage.getByTestId('roguelite-shop-preview-trigger-1').tap();
+    await expect(mPage.getByTestId('roguelite-shop-module-slot-0')).toHaveAttribute(
+      'data-merge-preview',
+      'true',
+    );
+    await expect(mPage.getByTestId('roguelite-shop-offer-1')).toHaveAttribute(
+      'data-purchased',
+      'false',
+    );
+    expect(await mPage.getByTestId('roguelite-shop-gold').textContent()).toBe(goldBefore);
+
+    // Tap item offer info area -> shows delta preview without purchasing
+    await mPage.getByTestId('roguelite-shop-preview-trigger-0').tap();
+    await expect(mPage.getByTestId('roguelite-stat-delta-moveSpeedPct')).toHaveAttribute(
+      'data-delta-tone',
+      'positive',
+    );
+    await expect(mPage.getByTestId('roguelite-shop-offer-0')).toHaveAttribute(
+      'data-purchased',
+      'false',
+    );
+    expect(await mPage.getByTestId('roguelite-shop-gold').textContent()).toBe(goldBefore);
 
     expect(mobileErrors).toEqual([]);
     await mobileCtx.close();
