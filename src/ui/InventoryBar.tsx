@@ -9,6 +9,7 @@ import {
 } from '@/data';
 import type { GameEngine, ReadonlyGameSnapshot } from '@/game/core';
 import { getSeasoningMultiplier } from '@/game/systems';
+import { SoupPotIcon, SynergyStarIcon } from '@/ui/components/HandDrawnIcons';
 import { useEngineShallowSlice } from '@/ui/useEngineStore';
 import { HudBackpackIcon } from './hud/HudIcons';
 
@@ -56,6 +57,7 @@ export const InventoryBar = memo(function InventoryBar({
   } = useEngineShallowSlice(engine, selectInventoryBarState, 'any');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const lastCollapseKeyRef = useRef(`${scene}:${activeModal}`);
+  const basketContainerRef = useRef<HTMLDivElement>(null);
 
   // Auto-collapse drawer when switching scenes or opening modals
   useEffect(() => {
@@ -65,6 +67,32 @@ export const InventoryBar = memo(function InventoryBar({
       setDrawerOpen(false);
     }
   }, [scene, activeModal]);
+
+  // Collapse open ingredient basket on outside pointerdown or Escape key
+  useEffect(() => {
+    if (!drawerOpen) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      const container = basketContainerRef.current;
+      if (container && event.target instanceof Node && !container.contains(event.target)) {
+        setDrawerOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        setDrawerOpen(false);
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown, true);
+    };
+  }, [drawerOpen]);
 
   const ingredientEntries = Object.entries(inventory).filter(([, qty]) => qty > 0);
   // Cooked dishes are only relevant in kitchen/result (cannot sell dishes inside a dungeon!)
@@ -84,6 +112,7 @@ export const InventoryBar = memo(function InventoryBar({
 
     return (
       <div
+        ref={basketContainerRef}
         data-testid="inventory-bar"
         className={`pointer-events-auto flex flex-col ${
           inlineDungeonPill
@@ -108,9 +137,10 @@ export const InventoryBar = memo(function InventoryBar({
             <span>{totalIngredients}</span>
           </span>
           {totalDishes > 0 && (
-            <span className="border-l border-amber-200/30 pl-1.5 text-amber-300 tabular-nums">
-              🍲 {totalDishes}
-              {seasonedDishCount > 0 ? '✨' : ''}
+            <span className="inline-flex items-center gap-0.5 border-l border-amber-200/30 pl-1.5 text-amber-300 tabular-nums">
+              <SoupPotIcon className="h-3.5 w-3.5 shrink-0" />
+              <span>{totalDishes}</span>
+              {seasonedDishCount > 0 && <SynergyStarIcon className="h-3 w-3 shrink-0" />}
             </span>
           )}
           <span className="text-[9px] opacity-75">{drawerOpen ? '▲' : '▼'}</span>
@@ -134,11 +164,14 @@ export const InventoryBar = memo(function InventoryBar({
                   {seasonedDishCount > 0 && (
                     <span
                       data-testid="dishes-seasoned-badge"
-                      className="rounded border border-amber-400/70 bg-amber-300/20 px-1.5 py-0.5 font-mono text-[9px] text-amber-200"
+                      className="inline-flex items-center gap-0.5 rounded border border-amber-400/70 bg-amber-300/20 px-1.5 py-0.5 font-mono text-[9px] text-amber-200"
                     >
-                      ✨ ×{seasonedDishCount} (
-                      {Number(getSeasoningMultiplier(masterSpiceLevel).toFixed(2))}
-                      ×)
+                      <SynergyStarIcon className="h-2.5 w-2.5 shrink-0" />
+                      <span>
+                        ×{seasonedDishCount} (
+                        {Number(getSeasoningMultiplier(masterSpiceLevel).toFixed(2))}
+                        ×)
+                      </span>
                     </span>
                   )}
                 </div>
@@ -216,11 +249,14 @@ export const InventoryBar = memo(function InventoryBar({
           {seasonedDishCount > 0 && (
             <span
               data-testid="dishes-seasoned-badge"
-              className="shrink-0 rounded-lg border border-amber-400 bg-amber-300/20 px-2 py-0.5 font-mono text-xs font-black text-amber-200"
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-amber-400 bg-amber-300/20 px-2 py-0.5 font-mono text-xs font-black text-amber-200"
             >
-              ✨ {locale === 'en' ? 'Seasoned' : '已调味'} ×{seasonedDishCount} (
-              {Number(getSeasoningMultiplier(masterSpiceLevel).toFixed(2))}
-              ×)
+              <SynergyStarIcon className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                {locale === 'en' ? 'Seasoned' : '已调味'} ×{seasonedDishCount} (
+                {Number(getSeasoningMultiplier(masterSpiceLevel).toFixed(2))}
+                ×)
+              </span>
             </span>
           )}
           {dishEntries.map(([recipeId, qty]) => {
@@ -246,7 +282,7 @@ export const InventoryBar = memo(function InventoryBar({
       )}
 
       {ingredientEntries.length > 0 && (
-        <div className="flex flex-col items-start gap-1.5">
+        <div ref={basketContainerRef} className="flex flex-col items-start gap-1.5">
           {drawerOpen && (
             <div
               data-testid="inventory-popover"

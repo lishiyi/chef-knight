@@ -12,6 +12,11 @@ import {
   t,
 } from '@/data';
 import type { GourmetCriticSnapshot } from '@/game/core';
+import {
+  CriticMedalIcon,
+  StarReputationIcon,
+  stripLeadingEmojiPrefix,
+} from '@/ui/components/HandDrawnIcons';
 
 export interface GourmetCriticCardProps {
   readonly critic: GourmetCriticSnapshot;
@@ -39,6 +44,7 @@ export const GourmetCriticCard = memo(function GourmetCriticCard({
   const isMobile = variant === 'mobile';
   const permBonusPct = Math.round(getCriticPermanentPriceBonus(critic.reviewsCompleted) * 100);
   const permCapPct = Math.round(CRITIC_PERMANENT_BONUS_MAX * 100);
+  const criticTitle = stripLeadingEmojiPrefix(t(locale, 'critic_title'));
 
   return (
     <div
@@ -59,7 +65,7 @@ export const GourmetCriticCard = memo(function GourmetCriticCard({
           >
             <img
               src={CORE_SPRITES.npcGourmetCritic}
-              alt={t(locale, 'critic_title')}
+              alt={criticTitle}
               className="h-full w-full object-contain"
             />
           </div>
@@ -69,7 +75,7 @@ export const GourmetCriticCard = memo(function GourmetCriticCard({
                 isMobile ? 'text-[11px]' : 'text-[13px]'
               }`}
             >
-              {t(locale, 'critic_title')}
+              {criticTitle}
             </div>
             <div
               data-testid="gourmet-critic-days"
@@ -201,30 +207,61 @@ export const GourmetCriticCard = memo(function GourmetCriticCard({
         >
           <div className="flex flex-wrap items-center justify-between gap-1">
             <span>{t(locale, 'critic_reward_label')}</span>
-            <span className="inline-flex items-center gap-0.5 font-mono text-[#9a3412]">
-              <span>
-                🪙+{formatNumber(critic.rewardPreview.gold)} · 🌶️+{critic.rewardPreview.spiceBags} ·
+            <span className="inline-flex items-center gap-1 font-mono text-[#9a3412]">
+              <span className="inline-flex items-center gap-0.5">
+                <img
+                  src={getCurrencySpriteUrl('gold')}
+                  alt=""
+                  className={isMobile ? 'h-3 w-3 object-contain' : 'h-3.5 w-3.5 object-contain'}
+                />
+                <span>+{formatNumber(critic.rewardPreview.gold)}</span>
               </span>
-              <img
-                src={getCurrencySpriteUrl('greenGems')}
-                alt={t(locale, 'critic_green_gem_alt')}
-                className={isMobile ? 'h-3 w-3 object-contain' : 'h-3.5 w-3.5 object-contain'}
-              />
-              <span>+{critic.rewardPreview.greenGems}</span>
+              <span>·</span>
+              <span className="inline-flex items-center gap-0.5">
+                <img
+                  src={CORE_SPRITES.spiceBag}
+                  alt=""
+                  className={isMobile ? 'h-3 w-3 object-contain' : 'h-3.5 w-3.5 object-contain'}
+                />
+                <span>+{critic.rewardPreview.spiceBags}</span>
+              </span>
+              <span>·</span>
+              <span className="inline-flex items-center gap-0.5">
+                <img
+                  src={getCurrencySpriteUrl('greenGems')}
+                  alt={t(locale, 'critic_green_gem_alt')}
+                  className={isMobile ? 'h-3 w-3 object-contain' : 'h-3.5 w-3.5 object-contain'}
+                />
+                <span>+{critic.rewardPreview.greenGems}</span>
+              </span>
             </span>
           </div>
           <div
-            className={`flex items-center justify-between font-bold text-[#9a3412] ${
+            className={`flex items-center justify-between gap-1 font-bold text-[#9a3412] ${
               isMobile ? 'text-[9px]' : 'text-[10.5px]'
             }`}
           >
-            <span>
-              {t(locale, 'critic_reputation_reward', {
-                count: critic.rewardPreview.reputationDishes,
-              })}
-              {Math.round(critic.rewardPreview.reputationTipBonus * 100)}%
+            <span className="inline-flex items-center gap-0.5">
+              <StarReputationIcon
+                className={isMobile ? 'h-3 w-3 shrink-0' : 'h-3.5 w-3.5 shrink-0'}
+              />
+              <span>
+                {stripLeadingEmojiPrefix(
+                  t(locale, 'critic_reputation_reward', {
+                    count: critic.rewardPreview.reputationDishes,
+                  }),
+                )}
+                {Math.round(critic.rewardPreview.reputationTipBonus * 100)}%
+              </span>
             </span>
-            <span>{t(locale, 'critic_perm_reward', { pct: permBonusPct, cap: permCapPct })}</span>
+            <span className="inline-flex items-center gap-0.5">
+              <CriticMedalIcon className={isMobile ? 'h-3 w-3 shrink-0' : 'h-3.5 w-3.5 shrink-0'} />
+              <span>
+                {stripLeadingEmojiPrefix(
+                  t(locale, 'critic_perm_reward', { pct: permBonusPct, cap: permCapPct }),
+                )}
+              </span>
+            </span>
           </div>
         </div>
       )}

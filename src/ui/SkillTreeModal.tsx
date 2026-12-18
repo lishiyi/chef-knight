@@ -21,6 +21,14 @@ import {
   getEffectiveMaxLevel,
   isSkillNodeVisible,
 } from '@/game/systems';
+import {
+  ChecklistBoardIcon,
+  CompassArrowIcon,
+  GamepadIcon,
+  HearthFlameIcon,
+  PadlockIcon,
+  stripLeadingEmojiPrefix,
+} from '@/ui/components/HandDrawnIcons';
 import { SkillCostPills, SkillDetailPanel } from './skillTree/SkillDetailPanel';
 import { SkillNodeButton } from './skillTree/SkillNodeButton';
 import {
@@ -280,10 +288,15 @@ export const SkillTreeModal = memo(function SkillTreeModal({
             </div>
           )}
           {!prereqOk && missingNames.length > 0 && (
-            <div className="mt-1 text-[10px] font-bold text-[#9f1239]">
-              {t(locale, 'skill_tree_prereq_missing', {
-                names: missingNames.join(locale === 'en' ? ', ' : '、'),
-              })}
+            <div className="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-[#9f1239]">
+              <PadlockIcon className="h-3 w-3 shrink-0" />
+              <span>
+                {stripLeadingEmojiPrefix(
+                  t(locale, 'skill_tree_prereq_missing', {
+                    names: missingNames.join(locale === 'en' ? ', ' : '、'),
+                  }),
+                )}
+              </span>
             </div>
           )}
         </div>
@@ -294,8 +307,9 @@ export const SkillTreeModal = memo(function SkillTreeModal({
               {t(locale, 'skill_tree_max')}
             </span>
           ) : !prereqOk ? (
-            <span className="inline-block rounded-lg border border-[#a87c4f] bg-[#e7d6b4] px-2 py-1 text-[10px] font-bold text-[#6b4226]">
-              🔒 {t(locale, 'skill_tree_locked')}
+            <span className="inline-flex items-center gap-1 rounded-lg border border-[#a87c4f] bg-[#e7d6b4] px-2 py-1 text-[10px] font-bold text-[#6b4226]">
+              <PadlockIcon className="h-3 w-3 shrink-0" />
+              <span>{t(locale, 'skill_tree_locked')}</span>
             </span>
           ) : (
             <button
@@ -324,9 +338,9 @@ export const SkillTreeModal = memo(function SkillTreeModal({
       aria-labelledby="skill-tree-modal-title"
       tabIndex={-1}
       data-testid="skill-tree-modal"
-      className="fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/80 p-2 backdrop-blur-sm sm:p-4"
+      className="ck-modal-backdrop-enter fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/80 p-2 backdrop-blur-sm sm:p-4"
     >
-      <div className="flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border-[3.5px] border-[#3b2314] bg-[#241914] shadow-2xl">
+      <div className="ck-modal-panel-enter flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border-[3.5px] border-[#3b2314] bg-[#241914] shadow-2xl">
         {/* Carved Wood Header — strictly single-row (identical width in list & stove modes so right-side menu never jumps!) */}
         <div
           data-testid="skill-tree-header"
@@ -372,13 +386,14 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                 aria-selected={viewMode === 'stove'}
                 data-testid="skill-view-stove"
                 onClick={() => setViewMode('stove')}
-                className={`whitespace-nowrap px-2 py-1 font-sans text-[11px] font-black transition sm:px-2.5 ${
+                className={`inline-flex items-center gap-1 whitespace-nowrap px-2 py-1 font-sans text-[11px] font-black transition sm:px-2.5 ${
                   viewMode === 'stove'
                     ? 'bg-amber-400 text-[#2b1507]'
                     : 'text-amber-100 hover:bg-[#523018]'
                 }`}
               >
-                🔥 {t(locale, 'skill_tree_stove_view')}
+                <HearthFlameIcon className="h-3.5 w-3.5 shrink-0" />
+                <span>{t(locale, 'skill_tree_stove_view')}</span>
               </button>
               <button
                 type="button"
@@ -386,13 +401,14 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                 aria-selected={viewMode === 'list'}
                 data-testid="skill-view-list"
                 onClick={() => setViewMode('list')}
-                className={`whitespace-nowrap px-2 py-1 font-sans text-[11px] font-black transition sm:px-2.5 ${
+                className={`inline-flex items-center gap-1 whitespace-nowrap px-2 py-1 font-sans text-[11px] font-black transition sm:px-2.5 ${
                   viewMode === 'list'
                     ? 'bg-amber-400 text-[#2b1507]'
                     : 'text-amber-100 hover:bg-[#523018]'
                 }`}
               >
-                📋 {t(locale, 'skill_tree_list_view')}
+                <ChecklistBoardIcon className="h-3.5 w-3.5 shrink-0" />
+                <span>{t(locale, 'skill_tree_list_view')}</span>
               </button>
             </div>
 
@@ -562,29 +578,33 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                     {/* Four branch parchment ink labels placed in mathematically guaranteed zero-overlap pockets */}
                     <span
                       data-testid="skill-branch-label-top"
-                      className="pointer-events-none absolute top-1 left-1/2 z-20 -translate-x-1/2 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-3 py-0.5 text-[10px] font-black text-[#881337] shadow-sm"
+                      className="pointer-events-none absolute top-1 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-3 py-0.5 text-[10px] font-black text-[#881337] shadow-sm"
                     >
-                      {t(locale, 'skill_tree_branch_north')}
+                      <CompassArrowIcon direction="north" className="h-3 w-3 shrink-0" />
+                      <span>{stripLeadingEmojiPrefix(t(locale, 'skill_tree_branch_north'))}</span>
                     </span>
                     <span
                       data-testid="skill-branch-label-bottom"
-                      className="pointer-events-none absolute bottom-1 left-1/2 z-20 -translate-x-1/2 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-3 py-0.5 text-[10px] font-black text-[#78350f] shadow-sm"
+                      className="pointer-events-none absolute bottom-1 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-3 py-0.5 text-[10px] font-black text-[#78350f] shadow-sm"
                     >
-                      {t(locale, 'skill_tree_branch_south')}
+                      <CompassArrowIcon direction="south" className="h-3 w-3 shrink-0" />
+                      <span>{stripLeadingEmojiPrefix(t(locale, 'skill_tree_branch_south'))}</span>
                     </span>
                     <span
                       data-testid="skill-branch-label-left"
-                      className="pointer-events-none absolute z-20 -translate-y-1/2 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-2.5 py-0.5 text-[10px] font-black whitespace-nowrap text-[#14532d] shadow-sm"
+                      className="pointer-events-none absolute z-20 inline-flex -translate-y-1/2 items-center gap-1 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-2.5 py-0.5 text-[10px] font-black whitespace-nowrap text-[#14532d] shadow-sm"
                       style={{ left: 22, top: CENTER_Y - 118 }}
                     >
-                      {t(locale, 'skill_tree_branch_west')}
+                      <CompassArrowIcon direction="west" className="h-3 w-3 shrink-0" />
+                      <span>{stripLeadingEmojiPrefix(t(locale, 'skill_tree_branch_west'))}</span>
                     </span>
                     <span
                       data-testid="skill-branch-label-right"
-                      className="pointer-events-none absolute z-20 -translate-y-1/2 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-2.5 py-0.5 text-[10px] font-black whitespace-nowrap text-[#075985] shadow-sm"
+                      className="pointer-events-none absolute z-20 inline-flex -translate-y-1/2 items-center gap-1 rounded-full border-2 border-[#7c5130] bg-[#f8eed6]/95 px-2.5 py-0.5 text-[10px] font-black whitespace-nowrap text-[#075985] shadow-sm"
                       style={{ right: 22, top: CENTER_Y - 118 }}
                     >
-                      {t(locale, 'skill_tree_branch_east')}
+                      <CompassArrowIcon direction="east" className="h-3 w-3 shrink-0" />
+                      <span>{stripLeadingEmojiPrefix(t(locale, 'skill_tree_branch_east'))}</span>
                     </span>
 
                     {/* Hand-sketched cast-iron four-way stove burner blueprint + prerequisite lines */}
@@ -731,10 +751,15 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                     })}
 
                     {/* Gamepad / Keyboard / Touch Navigation Hint */}
-                    <div className="pointer-events-none absolute right-2 bottom-2 rounded-lg border border-[#8c5a32] bg-[#fcf4e1]/90 px-2.5 py-1 text-[10px] font-bold text-[#5c361a] shadow-sm">
-                      {isTouchDevice
-                        ? t(locale, 'skill_tree_tap_hint')
-                        : `🎮 ${t(locale, 'skill_tree_gamepad_hint')}`}
+                    <div className="pointer-events-none absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-lg border border-[#8c5a32] bg-[#fcf4e1]/90 px-2.5 py-1 text-[10px] font-bold text-[#5c361a] shadow-sm">
+                      {isTouchDevice ? (
+                        <span>{stripLeadingEmojiPrefix(t(locale, 'skill_tree_tap_hint'))}</span>
+                      ) : (
+                        <>
+                          <GamepadIcon className="h-3.5 w-3.5 shrink-0" />
+                          <span>{t(locale, 'skill_tree_gamepad_hint')}</span>
+                        </>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -767,8 +792,9 @@ export const SkillTreeModal = memo(function SkillTreeModal({
                 >
                   <div className="flex items-center justify-between gap-2 border-b border-[#d4b68c] pb-1.5">
                     <div>
-                      <h3 className="text-xs font-black text-[#2b1507]">
-                        {t(locale, meta.titleKey)}
+                      <h3 className="inline-flex items-center gap-1 text-xs font-black text-[#2b1507]">
+                        <CompassArrowIcon direction={branch} className="h-3.5 w-3.5 shrink-0" />
+                        <span>{stripLeadingEmojiPrefix(t(locale, meta.titleKey))}</span>
                       </h3>
                       <p className="text-[11px] text-[#6b4226]">{t(locale, meta.subtitleKey)}</p>
                     </div>

@@ -16,6 +16,16 @@ import {
   t,
 } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
+import {
+  CookbookIcon,
+  CrownEliteIcon,
+  FeastPlatterIcon,
+  HarvestBasketIcon,
+  PadlockIcon,
+  ParchmentScrollIcon,
+  stripLeadingEmojiPrefix,
+  TrophyCupIcon,
+} from '@/ui/components/HandDrawnIcons';
 import { useDialogA11y } from '@/ui/useDialogA11y';
 import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 
@@ -99,9 +109,9 @@ export function AchievementsModal({
       aria-labelledby="achievements-modal-title"
       tabIndex={-1}
       data-testid="achievements-modal"
-      className="fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/78 p-2.5 backdrop-blur-sm sm:p-4"
+      className="ck-modal-backdrop-enter fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/78 p-2.5 backdrop-blur-sm sm:p-4"
     >
-      <div className="ck-parchment flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl sm:rounded-3xl">
+      <div className="ck-parchment ck-modal-panel-enter flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl sm:rounded-3xl">
         <div className="ck-wood-header flex shrink-0 flex-nowrap items-center justify-between gap-2 px-3.5 py-2.5 sm:px-5 sm:py-3.5">
           <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
             <img
@@ -112,20 +122,45 @@ export function AchievementsModal({
             <div className="min-w-0 flex-1">
               <h2
                 id="achievements-modal-title"
-                className="truncate text-sm font-black text-amber-200 sm:text-base"
+                className="flex items-center gap-1.5 truncate text-sm font-black text-amber-200 sm:text-base"
               >
-                {tab === 'achievements'
-                  ? `🏆 ${t(locale, 'awards_title')} · ${unlockedCount}/${ACHIEVEMENTS.length}`
-                  : tab === 'bestiary'
-                    ? `${t(locale, 'awards_tab_bestiary')} · ${discoveredTotal}/${totalBestiary}`
-                    : tab === 'intro'
-                      ? t(locale, 'awards_intro_title')
-                      : feast.alreadyHosted
-                        ? t(locale, 'awards_feast_done')
-                        : t(locale, 'awards_feast_progress', {
-                            ready: feast.readyCount,
-                            total: feast.totalCount,
-                          })}
+                {tab === 'achievements' ? (
+                  <>
+                    <TrophyCupIcon className="h-4 w-4 shrink-0" />
+                    <span className="truncate">
+                      {t(locale, 'awards_title')} · {unlockedCount}/{ACHIEVEMENTS.length}
+                    </span>
+                  </>
+                ) : tab === 'bestiary' ? (
+                  <>
+                    <CookbookIcon className="h-4 w-4 shrink-0" />
+                    <span className="truncate">
+                      {stripLeadingEmojiPrefix(t(locale, 'awards_tab_bestiary'))} ·{' '}
+                      {discoveredTotal}/{totalBestiary}
+                    </span>
+                  </>
+                ) : tab === 'intro' ? (
+                  <>
+                    <ParchmentScrollIcon className="h-4 w-4 shrink-0" />
+                    <span className="truncate">
+                      {stripLeadingEmojiPrefix(t(locale, 'awards_intro_title'))}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <FeastPlatterIcon className="h-4 w-4 shrink-0" />
+                    <span className="truncate">
+                      {stripLeadingEmojiPrefix(
+                        feast.alreadyHosted
+                          ? t(locale, 'awards_feast_done')
+                          : t(locale, 'awards_feast_progress', {
+                              ready: feast.readyCount,
+                              total: feast.totalCount,
+                            }),
+                      )}
+                    </span>
+                  </>
+                )}
               </h2>
             </div>
           </div>
@@ -141,13 +176,14 @@ export function AchievementsModal({
               aria-selected={tab === 'achievements'}
               data-testid="honor-tab-achievements"
               onClick={() => setTab('achievements')}
-              className={`whitespace-nowrap rounded-lg px-2 py-1 text-xs font-black transition sm:px-2.5 ${
+              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-xs font-black transition sm:px-2.5 ${
                 tab === 'achievements'
                   ? 'bg-amber-400 text-[#2b1507] shadow-sm'
                   : 'text-amber-100/80 hover:text-amber-100'
               }`}
             >
-              {t(locale, 'awards_tab_achievements')}
+              <TrophyCupIcon className="h-3.5 w-3.5 shrink-0" />
+              <span>{stripLeadingEmojiPrefix(t(locale, 'awards_tab_achievements'))}</span>
             </button>
             <button
               type="button"
@@ -155,13 +191,14 @@ export function AchievementsModal({
               aria-selected={tab === 'bestiary'}
               data-testid="honor-tab-bestiary"
               onClick={() => setTab('bestiary')}
-              className={`whitespace-nowrap rounded-lg px-2 py-1 text-xs font-black transition sm:px-2.5 ${
+              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-xs font-black transition sm:px-2.5 ${
                 tab === 'bestiary'
                   ? 'bg-amber-400 text-[#2b1507] shadow-sm'
                   : 'text-amber-100/80 hover:text-amber-100'
               }`}
             >
-              {t(locale, 'awards_tab_bestiary')}
+              <CookbookIcon className="h-3.5 w-3.5 shrink-0" />
+              <span>{stripLeadingEmojiPrefix(t(locale, 'awards_tab_bestiary'))}</span>
             </button>
             <button
               type="button"
@@ -169,13 +206,14 @@ export function AchievementsModal({
               aria-selected={tab === 'intro'}
               data-testid="honor-tab-intro"
               onClick={() => setTab('intro')}
-              className={`whitespace-nowrap rounded-lg px-2 py-1 text-xs font-black transition sm:px-2.5 ${
+              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-xs font-black transition sm:px-2.5 ${
                 tab === 'intro'
                   ? 'bg-amber-400 text-[#2b1507] shadow-sm'
                   : 'text-amber-100/80 hover:text-amber-100'
               }`}
             >
-              {t(locale, 'awards_tab_intro')}
+              <ParchmentScrollIcon className="h-3.5 w-3.5 shrink-0" />
+              <span>{stripLeadingEmojiPrefix(t(locale, 'awards_tab_intro'))}</span>
             </button>
             {feast.unlocked && (
               <button
@@ -184,13 +222,14 @@ export function AchievementsModal({
                 aria-selected={tab === 'reunion'}
                 data-testid="honor-tab-reunion"
                 onClick={() => setTab('reunion')}
-                className={`whitespace-nowrap rounded-lg px-2 py-1 text-xs font-black transition sm:px-2.5 ${
+                className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-xs font-black transition sm:px-2.5 ${
                   tab === 'reunion'
                     ? 'bg-amber-400 text-[#2b1507] shadow-sm'
                     : 'text-amber-100/80 hover:text-amber-100'
                 }`}
               >
-                {t(locale, 'awards_tab_feast')}
+                <FeastPlatterIcon className="h-3.5 w-3.5 shrink-0" />
+                <span>{stripLeadingEmojiPrefix(t(locale, 'awards_tab_feast'))}</span>
               </button>
             )}
           </div>
@@ -243,8 +282,12 @@ export function AchievementsModal({
                         alt=""
                         className={`h-7 w-7 object-contain ${done ? '' : 'opacity-45 grayscale'}`}
                       />
-                      <span className="absolute -right-1 -bottom-1 flex h-4 w-4 items-center justify-center rounded-full border border-[#3b2314] bg-[#fffbeb] text-[9px]">
-                        {done ? '🏆' : '🔒'}
+                      <span className="absolute -right-1 -bottom-1 flex h-4 w-4 items-center justify-center rounded-full border border-[#3b2314] bg-[#fffbeb]">
+                        {done ? (
+                          <TrophyCupIcon className="h-2.5 w-2.5" />
+                        ) : (
+                          <PadlockIcon className="h-2.5 w-2.5" />
+                        )}
                       </span>
                     </div>
                     <div>
@@ -277,11 +320,16 @@ export function AchievementsModal({
             {/* Section 1: Layer 4 Bespoke Biome Bosses */}
             <section>
               <div className="mb-2 flex items-center justify-between">
-                <h3 className="text-xs font-black text-[#7c2d12]">
-                  {t(locale, 'awards_bosses_heading', {
-                    discovered: discoveredBosses,
-                    total: BIOME_BOSSES.length,
-                  })}
+                <h3 className="inline-flex items-center gap-1.5 text-xs font-black text-[#7c2d12]">
+                  <CrownEliteIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {stripLeadingEmojiPrefix(
+                      t(locale, 'awards_bosses_heading', {
+                        discovered: discoveredBosses,
+                        total: BIOME_BOSSES.length,
+                      }),
+                    )}
+                  </span>
                 </h3>
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -326,11 +374,16 @@ export function AchievementsModal({
 
             {/* Section 2: Monsters grouped by Biomes */}
             <section className="space-y-3">
-              <h3 className="text-xs font-black text-[#5c361a]">
-                {t(locale, 'awards_enemies_heading', {
-                  discovered: discoveredEnemies,
-                  total: ENEMIES.length,
-                })}
+              <h3 className="inline-flex items-center gap-1.5 text-xs font-black text-[#5c361a]">
+                <HarvestBasketIcon className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  {stripLeadingEmojiPrefix(
+                    t(locale, 'awards_enemies_heading', {
+                      discovered: discoveredEnemies,
+                      total: ENEMIES.length,
+                    }),
+                  )}
+                </span>
               </h3>
               {BIOMES.map((biome) => {
                 const list = ENEMIES.filter((e) => e.biomeId === biome.id);
@@ -399,7 +452,9 @@ export function AchievementsModal({
             className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-5"
           >
             <div className="ck-parchment-card rounded-2xl border-2 border-[#b45309] bg-gradient-to-b from-[#fffbeb] to-[#f8e7c4] p-4 text-center">
-              <div className="text-3xl">📜</div>
+              <div className="flex justify-center">
+                <ParchmentScrollIcon className="h-8 w-8" />
+              </div>
               <h3 className="mt-1.5 text-base font-black text-[#3b200c]">
                 {t(locale, 'awards_intro_heading')}
               </h3>
@@ -412,9 +467,10 @@ export function AchievementsModal({
                   type="button"
                   data-testid="honor-replay-intro-btn"
                   onClick={onReplayIntro}
-                  className="ck-gold-btn mt-3.5 rounded-xl px-5 py-2 text-sm font-black shadow-md transition"
+                  className="ck-gold-btn mt-3.5 inline-flex items-center justify-center gap-1.5 rounded-xl px-5 py-2 text-sm font-black shadow-md transition"
                 >
-                  {t(locale, 'awards_intro_replay_btn')}
+                  <CookbookIcon className="h-4 w-4 shrink-0" />
+                  <span>{stripLeadingEmojiPrefix(t(locale, 'awards_intro_replay_btn'))}</span>
                 </button>
               )}
             </div>
@@ -433,7 +489,13 @@ export function AchievementsModal({
             className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-5"
           >
             <div className="ck-parchment-card rounded-2xl border-2 border-[#b45309] bg-gradient-to-b from-[#fffbeb] to-[#f8e7c4] p-4 text-center">
-              <div className="text-3xl">{feast.alreadyHosted ? '📖' : '🍽️'}</div>
+              <div className="flex justify-center">
+                {feast.alreadyHosted ? (
+                  <CookbookIcon className="h-8 w-8" />
+                ) : (
+                  <FeastPlatterIcon className="h-8 w-8" />
+                )}
+              </div>
               <h3 className="mt-1.5 text-base font-black text-[#3b200c]">
                 {feast.alreadyHosted
                   ? t(locale, 'awards_feast_heading_done')
@@ -451,19 +513,29 @@ export function AchievementsModal({
                   data-testid="honor-replay-ending-btn"
                   disabled={!feast.alreadyHosted && !feast.canHost}
                   onClick={onHostReunionFeast}
-                  className={`mt-3.5 rounded-xl px-5 py-2 text-sm font-black shadow-md transition ${
+                  className={`mt-3.5 inline-flex items-center justify-center gap-1.5 rounded-xl px-5 py-2 text-sm font-black shadow-md transition ${
                     feast.alreadyHosted || feast.canHost
                       ? 'ck-gold-btn'
                       : 'cursor-not-allowed border border-[#b89b72] bg-[#e5d5b3] text-[#8c6b4a]'
                   }`}
                 >
-                  {feast.alreadyHosted
-                    ? t(locale, 'awards_feast_replay_btn')
-                    : feast.canHost
-                      ? t(locale, 'awards_feast_host_btn')
-                      : t(locale, 'awards_feast_missing_btn', {
-                          count: feast.totalCount - feast.readyCount,
-                        })}
+                  {feast.alreadyHosted ? (
+                    <>
+                      <CookbookIcon className="h-4 w-4 shrink-0" />
+                      <span>{stripLeadingEmojiPrefix(t(locale, 'awards_feast_replay_btn'))}</span>
+                    </>
+                  ) : feast.canHost ? (
+                    <>
+                      <FeastPlatterIcon className="h-4 w-4 shrink-0" />
+                      <span>{stripLeadingEmojiPrefix(t(locale, 'awards_feast_host_btn'))}</span>
+                    </>
+                  ) : (
+                    <span>
+                      {t(locale, 'awards_feast_missing_btn', {
+                        count: feast.totalCount - feast.readyCount,
+                      })}
+                    </span>
+                  )}
                 </button>
               )}
             </div>

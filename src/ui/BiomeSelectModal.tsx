@@ -156,9 +156,9 @@ export function BiomeSelectModal({
       aria-labelledby="biome-select-modal-title"
       tabIndex={-1}
       data-testid="biome-select-modal"
-      className="fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/78 p-2 backdrop-blur-sm sm:p-4"
+      className="ck-modal-backdrop-enter fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/78 p-2 backdrop-blur-sm sm:p-4"
     >
-      <div className="ck-parchment flex max-h-[96dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl sm:max-h-[92dvh] sm:rounded-3xl">
+      <div className="ck-parchment ck-modal-panel-enter flex max-h-[96dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl sm:max-h-[92dvh] sm:rounded-3xl">
         <div className="ck-wood-header flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-3 py-1.5 sm:flex-nowrap sm:px-4 sm:py-2 [@media(max-height:480px)]:py-1.5">
           <div className="flex min-w-0 shrink-0 items-center gap-2">
             <h2
@@ -581,9 +581,9 @@ export function BiomeSelectModal({
           aria-labelledby="featured-weapon-confirm-title"
           tabIndex={-1}
           data-testid="featured-weapon-confirm-dialog"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#120905]/76 p-3 backdrop-blur-xs"
+          className="ck-modal-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-[#120905]/76 p-3 backdrop-blur-xs"
         >
-          <div className="ck-parchment flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl border-[3px] border-[#d97706] shadow-[0_24px_70px_rgba(0,0,0,0.8)]">
+          <div className="ck-parchment ck-modal-panel-enter flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl border-[3px] border-[#d97706] shadow-[0_24px_70px_rgba(0,0,0,0.8)]">
             <div className="ck-wood-header flex shrink-0 items-center justify-between gap-2 px-3.5 py-2 [@media(max-height:480px)]:py-1.5">
               <h3
                 id="featured-weapon-confirm-title"

@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import {
+  CORE_SPRITES,
   CRITIC_PERMANENT_BONUS_MAX,
   formatNumber,
   getCriticPermanentPriceBonus,
@@ -13,6 +14,23 @@ import {
 } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
 import { canAffordCost, computeSkillNodeCost, getSeasoningMultiplier } from '@/game/systems';
+import {
+  CompassArrowIcon,
+  CritBurstIcon,
+  CriticMedalIcon,
+  CrossedBladesIcon,
+  DaggerShredIcon,
+  GoblinHelperIcon,
+  HearthFlameIcon,
+  LightningBoltIcon,
+  PadlockIcon,
+  RoomPortalIcon,
+  SoupPotIcon,
+  SteamPuffIcon,
+  SynergyStarIcon,
+  stripLeadingEmojiPrefix,
+  TempoHourglassIcon,
+} from '@/ui/components/HandDrawnIcons';
 import { BRANCH_META } from './skillTreeLayout';
 
 function getSkillTierBadge(maxLevel: SkillNodeDef['maxLevel']): {
@@ -168,9 +186,10 @@ export const SkillDetailPanel = memo(function SkillDetailPanel({
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1">
               <span
-                className={`inline-block rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${meta.badge}`}
+                className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${meta.badge}`}
               >
-                {t(locale, meta.shortLabelKey)}
+                <CompassArrowIcon direction={node.branch} className="h-3 w-3 shrink-0" />
+                <span>{stripLeadingEmojiPrefix(t(locale, meta.shortLabelKey))}</span>
               </span>
               <span
                 className={`inline-block rounded-md border px-1.5 py-0.5 text-[10px] font-black ${tierBadge.className}`}
@@ -200,15 +219,21 @@ export const SkillDetailPanel = memo(function SkillDetailPanel({
         )}
 
         {!prereqOk && missingPrereqText.length > 0 && (
-          <div className="rounded-xl border-2 border-[#be123c] bg-[#ffe4e6] p-2.5 text-xs font-bold text-[#881337]">
-            {t(locale, 'skill_tree_prereq_need', { names: missingPrereqText })}
+          <div className="flex items-center gap-1.5 rounded-xl border-2 border-[#be123c] bg-[#ffe4e6] p-2.5 text-xs font-bold text-[#881337]">
+            <PadlockIcon className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              {stripLeadingEmojiPrefix(
+                t(locale, 'skill_tree_prereq_need', { names: missingPrereqText }),
+              )}
+            </span>
           </div>
         )}
 
         <div className="pt-1">
           {isMaxed ? (
-            <div className="rounded-xl border-2 border-[#b45309] bg-[#fef3c7] py-2 text-center text-xs font-black text-[#92400e]">
-              {t(locale, 'skill_tree_node_maxed')}
+            <div className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-[#b45309] bg-[#fef3c7] py-2 text-center text-xs font-black text-[#92400e]">
+              <SynergyStarIcon className="h-3.5 w-3.5 shrink-0" />
+              <span>{stripLeadingEmojiPrefix(t(locale, 'skill_tree_node_maxed'))}</span>
             </div>
           ) : (
             <button
@@ -216,17 +241,29 @@ export const SkillDetailPanel = memo(function SkillDetailPanel({
               data-testid="skill-inspector-upgrade-btn"
               disabled={!canBuy}
               onClick={() => onPurchaseSkill(node.id)}
-              className={`w-full rounded-xl py-2.5 text-xs font-black ${
+              className={`inline-flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-black ${
                 canBuy
                   ? 'ck-gold-btn'
                   : 'cursor-not-allowed border-2 border-[#a87c4f] bg-[#e7d6b4] text-[#8c6b4a]'
               }`}
             >
-              {!prereqOk
-                ? t(locale, 'skill_tree_prereq_locked')
-                : affordable
-                  ? t(locale, 'skill_tree_upgrade_node', { name: nodeName })
-                  : t(locale, 'skill_tree_insufficient_currency')}
+              {!prereqOk ? (
+                <>
+                  <PadlockIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>{stripLeadingEmojiPrefix(t(locale, 'skill_tree_prereq_locked'))}</span>
+                </>
+              ) : affordable ? (
+                <>
+                  <HearthFlameIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {stripLeadingEmojiPrefix(
+                      t(locale, 'skill_tree_upgrade_node', { name: nodeName }),
+                    )}
+                  </span>
+                </>
+              ) : (
+                <span>{t(locale, 'skill_tree_insufficient_currency')}</span>
+              )}
             </button>
           )}
         </div>
@@ -238,19 +275,37 @@ export const SkillDetailPanel = memo(function SkillDetailPanel({
           {t(locale, 'skill_tree_stats_heading')}
         </div>
         <div className="grid grid-cols-2 gap-x-2 gap-y-1 font-mono font-bold text-[#4a2b14]">
-          <span>{t(locale, 'skill_tree_stat_damage')}</span>
+          <span className="inline-flex items-center gap-1">
+            <CrossedBladesIcon className="h-3.5 w-3.5 shrink-0" />
+            <span>{stripLeadingEmojiPrefix(t(locale, 'skill_tree_stat_damage'))}</span>
+          </span>
           <span className="text-right text-[#9a3412]">{effectiveStats.damage}</span>
-          <span>{t(locale, 'skill_tree_stat_crit')}</span>
+          <span className="inline-flex items-center gap-1">
+            <CritBurstIcon className="h-3.5 w-3.5 shrink-0" />
+            <span>{stripLeadingEmojiPrefix(t(locale, 'skill_tree_stat_crit'))}</span>
+          </span>
           <span className="text-right text-[#c2410c]">
             {critChancePct > 0 ? `${critChancePct}% (${critMultDisplay}×)` : '0%'}
           </span>
-          <span>{t(locale, 'skill_tree_stat_boss_armor')}</span>
+          <span className="inline-flex items-center gap-1">
+            <DaggerShredIcon className="h-3.5 w-3.5 shrink-0" />
+            <span>{stripLeadingEmojiPrefix(t(locale, 'skill_tree_stat_boss_armor'))}</span>
+          </span>
           <span className="text-right text-[#9a3412]">+{eliteBossBonusPct}%</span>
-          <span>{t(locale, 'skill_tree_stat_sig_damage')}</span>
+          <span className="inline-flex items-center gap-1">
+            <LightningBoltIcon className="h-3.5 w-3.5 shrink-0" />
+            <span>{stripLeadingEmojiPrefix(t(locale, 'skill_tree_stat_sig_damage'))}</span>
+          </span>
           <span className="text-right text-[#7c3aed]">{effectiveStats.signatureBaseDamage}</span>
-          <span>{t(locale, 'skill_tree_stat_arc')}</span>
+          <span className="inline-flex items-center gap-1">
+            <RoomPortalIcon className="h-3.5 w-3.5 shrink-0" />
+            <span>{stripLeadingEmojiPrefix(t(locale, 'skill_tree_stat_arc'))}</span>
+          </span>
           <span className="text-right text-[#9a3412]">{effectiveStats.attackArcDeg}°</span>
-          <span>{t(locale, 'skill_tree_stat_duration')}</span>
+          <span className="inline-flex items-center gap-1">
+            <TempoHourglassIcon className="h-3.5 w-3.5 shrink-0" />
+            <span>{stripLeadingEmojiPrefix(t(locale, 'skill_tree_stat_duration'))}</span>
+          </span>
           <span className="text-right text-[#0369a1]">
             {effectiveStats.runDurationSec}s
             {effectiveStats.portalTimeRefundSec > 0
@@ -259,15 +314,28 @@ export const SkillDetailPanel = memo(function SkillDetailPanel({
                 })
               : ''}
           </span>
-          <span>{t(locale, 'skill_tree_stat_portal_quota')}</span>
+          <span className="inline-flex items-center gap-1">
+            <RoomPortalIcon className="h-3.5 w-3.5 shrink-0" />
+            <span>{stripLeadingEmojiPrefix(t(locale, 'skill_tree_stat_portal_quota'))}</span>
+          </span>
           <span className="text-right text-[#0369a1]">
             {Math.round(effectiveStats.portalQuotaMult * 100)}%
           </span>
-          <span>{t(locale, 'skill_tree_stat_dish_price')}</span>
+          <span className="inline-flex items-center gap-1">
+            <img
+              src={getCurrencySpriteUrl('gold')}
+              alt=""
+              className="h-3.5 w-3.5 shrink-0 object-contain"
+            />
+            <span>{stripLeadingEmojiPrefix(t(locale, 'skill_tree_stat_dish_price'))}</span>
+          </span>
           <span className="text-right text-[#15803d]">
             {Math.round(effectiveStats.dishPriceMult * 100)}%
           </span>
-          <span>{t(locale, 'skill_tree_stat_critic_perm')}</span>
+          <span className="inline-flex items-center gap-1">
+            <CriticMedalIcon className="h-3.5 w-3.5 shrink-0" />
+            <span>{stripLeadingEmojiPrefix(t(locale, 'skill_tree_stat_critic_perm'))}</span>
+          </span>
           <span
             data-testid="skill-ledger-critic-bonus"
             className="text-right text-[#b45309]"
@@ -277,34 +345,56 @@ export const SkillDetailPanel = memo(function SkillDetailPanel({
           >
             +{criticPermBonusPct}%/{criticPermCapPct}%
           </span>
-          <span>{t(locale, 'skill_tree_stat_seasoning')}</span>
+          <span className="inline-flex items-center gap-1">
+            <img
+              src={CORE_SPRITES.spiceBag}
+              alt=""
+              className="h-3.5 w-3.5 shrink-0 object-contain"
+            />
+            <span>{stripLeadingEmojiPrefix(t(locale, 'skill_tree_stat_seasoning'))}</span>
+          </span>
           <span className="text-right text-[#b45309]">
             {effectiveStats.seasoningUnlocked
               ? t(locale, 'skill_tree_stat_unlocked_mult', { mult: seasoningMultDisplay })
               : t(locale, 'skill_tree_locked')}
           </span>
-          <span>{t(locale, 'skill_tree_stat_cook_speed')}</span>
+          <span className="inline-flex items-center gap-1">
+            <SoupPotIcon className="h-3.5 w-3.5 shrink-0" />
+            <span>{stripLeadingEmojiPrefix(t(locale, 'skill_tree_stat_cook_speed'))}</span>
+          </span>
           <span className="text-right text-[#9a3412]">
             {Math.round(effectiveStats.cookSpeedMult * 100)}%
           </span>
-          <span>{t(locale, 'skill_tree_stat_rush_duration')}</span>
+          <span className="inline-flex items-center gap-1">
+            <HearthFlameIcon className="h-3.5 w-3.5 shrink-0" />
+            <span>{stripLeadingEmojiPrefix(t(locale, 'skill_tree_stat_rush_duration'))}</span>
+          </span>
           <span className="text-right text-[#c2410c]">
             {effectiveStats.harvestRushDurationSec > 0
               ? `${effectiveStats.harvestRushDurationSec}s`
               : t(locale, 'skill_tree_locked')}
           </span>
-          <span>{t(locale, 'skill_tree_stat_charcoal_drop')}</span>
+          <span className="inline-flex items-center gap-1">
+            <HearthFlameIcon className="h-3.5 w-3.5 shrink-0" />
+            <span>{stripLeadingEmojiPrefix(t(locale, 'skill_tree_stat_charcoal_drop'))}</span>
+          </span>
           <span className="text-right text-[#c2410c]">
             +{Math.round(effectiveStats.emberCharcoalDropBonusChance * 100)}%
           </span>
-          <span>{t(locale, 'skill_tree_stat_goblins')}</span>
+          <span className="inline-flex items-center gap-1">
+            <GoblinHelperIcon className="h-3.5 w-3.5 shrink-0" />
+            <span>{stripLeadingEmojiPrefix(t(locale, 'skill_tree_stat_goblins'))}</span>
+          </span>
           <span className="text-right text-[#15803d]">
             {t(locale, 'skill_tree_stat_goblins_val', {
               cook: effectiveStats.goblinCookCount,
               serve: effectiveStats.goblinServerCount,
             })}
           </span>
-          <span>{t(locale, 'skill_tree_stat_waiter_speed')}</span>
+          <span className="inline-flex items-center gap-1">
+            <SteamPuffIcon className="h-3.5 w-3.5 shrink-0" />
+            <span>{stripLeadingEmojiPrefix(t(locale, 'skill_tree_stat_waiter_speed'))}</span>
+          </span>
           <span className="text-right text-[#15803d]">
             {Math.round(effectiveStats.goblinServerSpeedMult * 100)}%
           </span>

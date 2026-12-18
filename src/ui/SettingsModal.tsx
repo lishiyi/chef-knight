@@ -7,6 +7,25 @@ import {
   type SaveSettings,
   triggerGamepadRumble,
 } from '@/game/core';
+import {
+  CasualLeafIcon,
+  ComfortEyeIcon,
+  CrossedBladesIcon,
+  GamepadIcon,
+  GlobeLangIcon,
+  KeyboardIcon,
+  PadlockIcon,
+  RefreshSyncIcon,
+  RumbleWaveIcon,
+  SaveDiskIcon,
+  SettingsGearIcon,
+  SpeakerAudioIcon,
+  SynergyStarIcon,
+  stripLeadingEmojiPrefix,
+  TargetAimIcon,
+  TempoHourglassIcon,
+  TouchPhoneIcon,
+} from '@/ui/components/HandDrawnIcons';
 import type { UpdateCheckStatus } from '@/ui/useAppUpdateCheck';
 import { useDialogA11y } from '@/ui/useDialogA11y';
 import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
@@ -175,12 +194,16 @@ export const SettingsModal = memo(function SettingsModal({
       aria-labelledby="settings-modal-title"
       tabIndex={-1}
       data-testid="settings-modal"
-      className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/70 p-4 backdrop-blur-xs"
+      className="ck-modal-backdrop-enter pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/70 p-4 backdrop-blur-xs"
     >
-      <div className="ck-parchment flex max-h-[92dvh] w-full max-w-2xl flex-col rounded-3xl p-4 sm:p-5">
+      <div className="ck-parchment ck-modal-panel-enter flex max-h-[92dvh] w-full max-w-2xl flex-col rounded-3xl p-4 sm:p-5">
         <div className="flex items-center justify-between gap-3 border-b-2 border-[#c8a878] pb-3">
-          <h2 id="settings-modal-title" className="text-lg font-black text-[#2b1507]">
-            ⚙️ {t(locale, 'settings_title')}
+          <h2
+            id="settings-modal-title"
+            className="inline-flex items-center gap-1.5 text-lg font-black text-[#2b1507]"
+          >
+            <SettingsGearIcon className="h-5 w-5 shrink-0" />
+            <span>{t(locale, 'settings_title')}</span>
           </h2>
           <button
             type="button"
@@ -196,7 +219,10 @@ export const SettingsModal = memo(function SettingsModal({
           {/* Language */}
           <section className="ck-parchment-card rounded-2xl p-3.5">
             <div className="flex items-center justify-between">
-              <span className="font-black text-[#2b1507]">🌐 {t(locale, 'settings_language')}</span>
+              <span className="inline-flex items-center gap-1.5 font-black text-[#2b1507]">
+                <GlobeLangIcon className="h-4 w-4 shrink-0" />
+                <span>{t(locale, 'settings_language')}</span>
+              </span>
               <div className="flex gap-2">
                 {(['zh', 'en'] as const).map((lang) => (
                   <button
@@ -222,8 +248,9 @@ export const SettingsModal = memo(function SettingsModal({
             className="ck-parchment-card space-y-2 rounded-2xl p-3.5"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-black text-[#2b1507]">
-                ⚔️ {t(locale, 'settings_difficulty')}
+              <span className="inline-flex items-center gap-1.5 font-black text-[#2b1507]">
+                <CrossedBladesIcon className="h-4 w-4 shrink-0" />
+                <span>{t(locale, 'settings_difficulty')}</span>
               </span>
               <fieldset
                 aria-label={t(locale, 'settings_difficulty')}
@@ -247,13 +274,14 @@ export const SettingsModal = memo(function SettingsModal({
                   data-testid="settings-difficulty-relaxed"
                   aria-pressed={snapshot.preferredDifficulty === 'relaxed'}
                   onClick={() => onSelectDifficulty('relaxed')}
-                  className={`rounded-lg px-3 py-1 transition ${
+                  className={`inline-flex items-center gap-1 rounded-lg px-3 py-1 transition ${
                     snapshot.preferredDifficulty === 'relaxed'
                       ? 'bg-emerald-600 text-white shadow-sm'
                       : 'text-amber-100/80 hover:text-amber-100'
                   }`}
                 >
-                  {t(locale, 'difficulty_relaxed_label')}
+                  <CasualLeafIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>{stripLeadingEmojiPrefix(t(locale, 'difficulty_relaxed_label'))}</span>
                 </button>
               </fieldset>
             </div>
@@ -265,9 +293,10 @@ export const SettingsModal = memo(function SettingsModal({
             {snapshot.scene === 'dungeon' && (
               <p
                 data-testid="settings-difficulty-next-run-hint"
-                className="rounded-lg border border-amber-400/70 bg-amber-100/80 px-2.5 py-1 text-[11px] font-bold text-amber-900"
+                className="inline-flex items-center gap-1 rounded-lg border border-amber-400/70 bg-amber-100/80 px-2.5 py-1 text-[11px] font-bold text-amber-900"
               >
-                ⏳ {t(locale, 'settings_difficulty_next_run_hint')}
+                <TempoHourglassIcon className="h-3.5 w-3.5 shrink-0" />
+                <span>{t(locale, 'settings_difficulty_next_run_hint')}</span>
               </p>
             )}
           </section>
@@ -278,7 +307,10 @@ export const SettingsModal = memo(function SettingsModal({
             className="ck-parchment-card space-y-2.5 rounded-2xl p-3.5"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-black text-[#2b1507]">🔊 {t(locale, 'settings_audio')}</span>
+              <span className="inline-flex items-center gap-1.5 font-black text-[#2b1507]">
+                <SpeakerAudioIcon className="h-4 w-4 shrink-0" />
+                <span>{t(locale, 'settings_audio')}</span>
+              </span>
               <div className="flex gap-2">
                 <button
                   type="button"
@@ -349,12 +381,16 @@ export const SettingsModal = memo(function SettingsModal({
 
           {/* Camera Comfort & Accessibility */}
           <section className="ck-parchment-card space-y-2.5 rounded-2xl p-3.5">
-            <div className="font-black text-[#2b1507]">👁️ {t(locale, 'settings_comfort')}</div>
+            <div className="inline-flex items-center gap-1.5 font-black text-[#2b1507]">
+              <ComfortEyeIcon className="h-4 w-4 shrink-0" />
+              <span>{t(locale, 'settings_comfort')}</span>
+            </div>
 
             <div className="rounded-xl border border-[#c8a878] bg-[#fff8e7] px-3 py-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-bold text-[#2b1507]">
-                  ✨ {t(locale, 'settings_graphics_quality')}
+                <span className="inline-flex items-center gap-1 font-bold text-[#2b1507]">
+                  <SynergyStarIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>{t(locale, 'settings_graphics_quality')}</span>
                 </span>
                 <div className="flex gap-1.5">
                   {(
@@ -469,8 +505,9 @@ export const SettingsModal = memo(function SettingsModal({
               data-testid="settings-touch-section"
               className="ck-parchment-card space-y-2.5 rounded-2xl p-3.5"
             >
-              <div className="font-black text-[#2b1507]">
-                📱 {t(locale, 'settings_touch_title')}
+              <div className="inline-flex items-center gap-1.5 font-black text-[#2b1507]">
+                <TouchPhoneIcon className="h-4 w-4 shrink-0" />
+                <span>{t(locale, 'settings_touch_title')}</span>
               </div>
 
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -533,7 +570,10 @@ export const SettingsModal = memo(function SettingsModal({
 
           {/* Controls & Key Bindings */}
           <section className="ck-parchment-card space-y-2.5 rounded-2xl p-3.5">
-            <div className="font-black text-[#2b1507]">🎮 {t(locale, 'settings_controls')}</div>
+            <div className="inline-flex items-center gap-1.5 font-black text-[#2b1507]">
+              <GamepadIcon className="h-4 w-4 shrink-0" />
+              <span>{t(locale, 'settings_controls')}</span>
+            </div>
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#c8a878] bg-[#fff8e7] px-3 py-2">
@@ -556,7 +596,10 @@ export const SettingsModal = memo(function SettingsModal({
                 />
               </label>
             </div>
-            <p className="text-[11px] text-[#6b4226]">🎯 {t(locale, 'settings_auto_aim_desc')}</p>
+            <p className="inline-flex items-center gap-1 text-[11px] text-[#6b4226]">
+              <TargetAimIcon className="h-3.5 w-3.5 shrink-0" />
+              <span>{t(locale, 'settings_auto_aim_desc')}</span>
+            </p>
 
             {isTouchDevice && (
               <button
@@ -596,8 +639,9 @@ export const SettingsModal = memo(function SettingsModal({
                 </div>
 
                 <div className="mt-2 flex items-center justify-between">
-                  <span className="font-bold text-[#5c361a]">
-                    ⌨️ {t(locale, 'settings_keybindings')}
+                  <span className="inline-flex items-center gap-1 font-bold text-[#5c361a]">
+                    <KeyboardIcon className="h-4 w-4 shrink-0" />
+                    <span>{t(locale, 'settings_keybindings')}</span>
                   </span>
                   <button
                     type="button"
@@ -643,8 +687,9 @@ export const SettingsModal = memo(function SettingsModal({
               return (
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-black text-[#2b1507]">
-                      🎮 {locale === 'en' ? 'Gamepad & Controller' : '手柄与控制器'}
+                    <span className="inline-flex items-center gap-1.5 font-black text-[#2b1507]">
+                      <GamepadIcon className="h-4 w-4 shrink-0" />
+                      <span>{locale === 'en' ? 'Gamepad & Controller' : '手柄与控制器'}</span>
                     </span>
                     <span
                       className={`rounded-lg px-2 py-0.5 text-[11px] font-bold ${
@@ -690,9 +735,10 @@ export const SettingsModal = memo(function SettingsModal({
                       type="button"
                       data-testid="settings-test-rumble-btn"
                       onClick={() => triggerGamepadRumble(180, 0.75, 0.9, true)}
-                      className="ck-wood-btn rounded-lg px-2.5 py-1 text-[11px] font-bold"
+                      className="ck-wood-btn inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold"
                     >
-                      📳 {locale === 'en' ? 'Test Rumble' : '测试震动'}
+                      <RumbleWaveIcon className="h-3.5 w-3.5 shrink-0" />
+                      <span>{locale === 'en' ? 'Test Rumble' : '测试震动'}</span>
                     </button>
                   </div>
 
@@ -754,16 +800,20 @@ export const SettingsModal = memo(function SettingsModal({
           {/* Save Export / Import */}
           <section className="ck-parchment-card space-y-2.5 rounded-2xl p-3.5">
             <div>
-              <div className="font-black text-[#2b1507]">💾 {t(locale, 'settings_save')}</div>
+              <div className="inline-flex items-center gap-1.5 font-black text-[#2b1507]">
+                <SaveDiskIcon className="h-4 w-4 shrink-0" />
+                <span>{t(locale, 'settings_save')}</span>
+              </div>
               <div className="mt-0.5 text-[11px] font-medium text-[#6b4226]">
                 {t(locale, 'settings_backup_hint')}
               </div>
               {snapshot.saveStatus.readOnlyFutureVersion && (
                 <div
                   data-testid="settings-future-readonly-hint"
-                  className="mt-1.5 rounded-lg border border-[#b91c1c]/40 bg-[#fee2e2] px-2.5 py-1 text-[11px] font-bold text-[#991b1b]"
+                  className="mt-1.5 inline-flex items-center gap-1 rounded-lg border border-[#b91c1c]/40 bg-[#fee2e2] px-2.5 py-1 text-[11px] font-bold text-[#991b1b]"
                 >
-                  🔒 {t(locale, 'settings_future_readonly_hint')}
+                  <PadlockIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>{t(locale, 'settings_future_readonly_hint')}</span>
                 </div>
               )}
             </div>
@@ -836,19 +886,22 @@ export const SettingsModal = memo(function SettingsModal({
           {currentBuildId && (
             <section className="ck-parchment-card flex flex-wrap items-center justify-between gap-2 rounded-2xl p-3.5">
               <div>
-                <div className="font-black text-[#2b1507]">
-                  🔄 {t(locale, 'settings_version_title')}
+                <div className="inline-flex items-center gap-1.5 font-black text-[#2b1507]">
+                  <RefreshSyncIcon className="h-4 w-4 shrink-0" />
+                  <span>{t(locale, 'settings_version_title')}</span>
                 </div>
-                <div className="mt-0.5 font-mono text-[11px] font-bold text-[#6b4226]">
-                  Build: {currentBuildId}
+                <div className="mt-0.5 flex flex-wrap items-center font-mono text-[11px] font-bold text-[#6b4226]">
+                  <span>Build: {currentBuildId}</span>
                   {updateStatus === 'up_to_date' && (
                     <span className="ml-2 text-emerald-700">
                       · ✓ {t(locale, 'settings_up_to_date')}
                     </span>
                   )}
                   {updateAvailable && (
-                    <span className="ml-2 text-amber-700">
-                      · ✨ {t(locale, 'settings_update_ready')}
+                    <span className="ml-2 inline-flex items-center gap-0.5 text-amber-700">
+                      <span>·</span>
+                      <SynergyStarIcon className="h-3 w-3 shrink-0" />
+                      <span>{t(locale, 'settings_update_ready')}</span>
                     </span>
                   )}
                 </div>
@@ -859,9 +912,10 @@ export const SettingsModal = memo(function SettingsModal({
                     type="button"
                     data-testid="settings-apply-update-btn"
                     onClick={onApplyUpdate}
-                    className="ck-gold-btn rounded-xl px-3 py-1.5 text-xs font-black"
+                    className="ck-gold-btn inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-black"
                   >
-                    ✨ {t(locale, 'update_banner_btn')}
+                    <SynergyStarIcon className="h-3.5 w-3.5 shrink-0" />
+                    <span>{t(locale, 'update_banner_btn')}</span>
                   </button>
                 ) : (
                   onCheckUpdate && (

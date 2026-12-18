@@ -680,6 +680,653 @@ export function SpiceChiliIcon({ className = 'h-4 w-4' }: HandDrawnIconProps) {
   );
 }
 
+/* ─────────────────────────── UI, Kitchen & Modal Icons ─────────────────────────── */
+
+/** Chunky brass gear icon for Settings modal & controls. */
+export function SettingsGearIcon({ className = 'h-4 w-4' }: HandDrawnIconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <path
+        d="M10.2 3.2h3.6l.6 2.2c.6.2 1.2.4 1.7.7l2-1.1 2.5 2.5-1.1 2c.3.5.5 1.1.7 1.7l2.2.6v3.6l-2.2.6c-.2.6-.4 1.2-.7 1.7l1.1 2-2.5 2.5-2-1.1c-.5.3-1.1.5-1.7.7l-.6 2.2h-3.6l-.6-2.2a6.4 6.4 0 0 1-1.7-.7l-2 1.1-2.5-2.5 1.1-2a6.4 6.4 0 0 1-.7-1.7l-2.2-.6v-3.6l2.2-.6c.2-.6.4-1.2.7-1.7l-1.1-2 2.5-2.5 2 1.1c.5-.3 1.1-.5 1.7-.7l.6-2.2Z"
+        fill="#f59e0b"
+        stroke={INK}
+        strokeWidth={SW}
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="12" r="3.4" fill="#fef3c7" stroke={INK} strokeWidth={SW} />
+      <path
+        d="M9.6 7.4a5.2 5.2 0 0 1 4.6-.2"
+        stroke="#fffbeb"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+/** Twin vertical pause bars for PauseOverlay title. */
+export function PauseBarsIcon({ className = 'h-4 w-4' }: HandDrawnIconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <rect
+        x="5.2"
+        y="4.2"
+        width="5"
+        height="15.6"
+        rx="1.8"
+        fill="#fbbf24"
+        stroke={INK}
+        strokeWidth={SW}
+      />
+      <rect
+        x="13.8"
+        y="4.2"
+        width="5"
+        height="15.6"
+        rx="1.8"
+        fill="#f59e0b"
+        stroke={INK}
+        strokeWidth={SW}
+      />
+      <path
+        d="M7.2 6.8v4.2M15.8 6.8v4.2"
+        stroke="#fffbeb"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+/** Play / resume triangle icon. */
+export function PlayTriangleIcon({ className = 'h-4 w-4' }: HandDrawnIconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <path
+        d="M6.8 4.6 19.2 12 6.8 19.4V4.6Z"
+        fill="#fef3c7"
+        stroke={INK}
+        strokeWidth={SW}
+        strokeLinejoin="round"
+      />
+      <path d="M9 8.2 14.5 11.4" stroke="#ffffff" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Crimson-headed quest pushpin for QuestPanel header. */
+export function QuestPinIcon({ className = 'h-4 w-4' }: HandDrawnIconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <path d="M9.4 14.6 4.4 19.6" stroke={INK} strokeWidth="2.8" strokeLinecap="round" />
+      <path d="M9.4 14.6 5.2 18.8" stroke="#cbd5e1" strokeWidth="1.2" strokeLinecap="round" />
+      <path
+        d="M14.2 3.8 20.2 9.8l-2 2-1.8-.6-3.2 3.2.8 2.2-1.6 1.6-6.6-6.6 1.6-1.6 2.2.8 3.2-3.2-.6-1.8 2-2Z"
+        fill="#ef4444"
+        stroke={INK}
+        strokeWidth={SW}
+        strokeLinejoin="round"
+      />
+      <path d="M14.2 6.6 17.4 9.8" stroke="#fecaca" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Cozy leather-bound recipe cookbook icon. */
+export function CookbookIcon({ className = 'h-4 w-4' }: HandDrawnIconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <path
+        d="M3.6 6.2c2.6-1.4 5.8-1.2 8.4.8 2.6-2 5.8-2.2 8.4-.8v11.8c-2.6-1.3-5.8-1.1-8.4.8-2.6-1.9-5.8-2.1-8.4-.8V6.2Z"
+        fill="#fef3c7"
+        stroke={INK}
+        strokeWidth={SW}
+        strokeLinejoin="round"
+      />
+      <path d="M12 7v11.8" stroke={INK} strokeWidth="1.9" strokeLinecap="round" />
+      <path
+        d="M6.4 9.6h3.2M6.4 12.6h3.2M14.4 9.6h3.2M14.4 12.6h3.2"
+        stroke="#b45309"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+      <path
+        d="M16.2 5.2v4l1.2-1 1.2 1v-4"
+        fill="#ef4444"
+        stroke={INK}
+        strokeWidth="1.3"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/** Golden rosette critic award medal with crimson ribbons. */
+export function CriticMedalIcon({ className = 'h-4 w-4' }: HandDrawnIconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <path
+        d="M8.5 13.8 6.4 20.6l3.4-1.6 1.6 2.2.8-6.4M15.5 13.8l2.1 6.8-3.4-1.6-1.6 2.2-.8-6.4"
+        fill="#e11d48"
+        stroke={INK}
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="9.6" r="6" fill="#fbbf24" stroke={INK} strokeWidth={SW} />
+      <circle cx="12" cy="9.6" r="3.2" fill="#fef08a" stroke={INK} strokeWidth="1.4" />
+      <path
+        d="M9.6 6.8a3.8 3.8 0 0 1 3.6-.6"
+        stroke="#fffbeb"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+/** Pressurized culinary steam puff / speed gust icon. */
+export function SteamPuffIcon({ className = 'h-4 w-4' }: HandDrawnIconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <path
+        d="M4.2 10.2h10.2a2.6 2.6 0 1 0-2.1-4.1M3.6 14.2h13.6a2.8 2.8 0 1 1-2.2 4.5M5.8 18h5.2"
+        stroke={INK}
+        strokeWidth="3.8"
+        strokeLinecap="round"
+      />
+      <path
+        d="M4.2 10.2h10.2a2.6 2.6 0 1 0-2.1-4.1M3.6 14.2h13.6a2.8 2.8 0 1 1-2.2 4.5M5.8 18h5.2"
+        stroke="#bae6fd"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+/** Cozy hand-drawn gamepad controller icon. */
+export function GamepadIcon({ className = 'h-4 w-4' }: HandDrawnIconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <path
+        d="M6.8 7.5h10.4c2.4 0 3.8 2.1 4.1 5.1.3 2.7-.8 5.2-2.8 5.4-1.5.1-2.5-1.1-3.4-2.2H8.9c-.9 1.1-1.9 2.3-3.4 2.2-2-.2-3.1-2.7-2.8-5.4.3-3 1.7-5.1 4.1-5.1Z"
+        fill="#a78bfa"
+        stroke={INK}
+        strokeWidth={SW}
+        strokeLinejoin="round"
+      />
+      <path d="M7.8 10.4v3.6M6 12.2h3.6" stroke={INK} strokeWidth="2" strokeLinecap="round" />
+      <circle cx="15.4" cy="11.2" r="1.2" fill="#fde047" stroke={INK} strokeWidth="1.1" />
+      <circle cx="17.6" cy="13.2" r="1.2" fill="#fb7185" stroke={INK} strokeWidth="1.1" />
+      <path d="M8.6 9.2h6.8" stroke="#ede9fe" strokeWidth="1.2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Four-way compass arrow icon for Skill Tree branch headers. */
+export function CompassArrowIcon({
+  direction,
+  className = 'h-4 w-4',
+}: HandDrawnIconProps & {
+  readonly direction: 'north' | 'south' | 'west' | 'east' | 'top' | 'bottom' | 'left' | 'right';
+}) {
+  const rotation =
+    direction === 'north' || direction === 'top'
+      ? 0
+      : direction === 'east' || direction === 'right'
+        ? 90
+        : direction === 'south' || direction === 'bottom'
+          ? 180
+          : 270;
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <g transform={`rotate(${rotation} 12 12)`}>
+        <path
+          d="M12 3.4 19.2 12h-4.4v8.2H9.2V12H4.8L12 3.4Z"
+          fill="#fbbf24"
+          stroke={INK}
+          strokeWidth={SW}
+          strokeLinejoin="round"
+        />
+        <path d="M12 6.8 14.8 10.4" stroke="#fffbeb" strokeWidth="1.4" strokeLinecap="round" />
+      </g>
+    </svg>
+  );
+}
+
+/** Blacksmith forging hammer for weapon refinement. */
+export function ForgeHammerIcon({ className = 'h-4 w-4' }: HandDrawnIconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <path d="M6.2 18.8 13.6 11.4" stroke={INK} strokeWidth="4.2" strokeLinecap="round" />
+      <path d="M6.2 18.8 13.6 11.4" stroke="#b45309" strokeWidth="2.1" strokeLinecap="round" />
+      <path
+        d="M9.6 6.8 13.8 3.6l6.4 6.4-3.6 3.6-7-6.8Z"
+        fill="#cbd5e1"
+        stroke={INK}
+        strokeWidth={SW}
+        strokeLinejoin="round"
+      />
+      <path d="M13.6 6.2 17.2 9.8" stroke="#ffffff" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Bubbling golden soup pot for cooked dishes & cook speed. */
+export function SoupPotIcon({ className = 'h-4 w-4' }: HandDrawnIconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <path
+        d="M9.2 6.5c-.6-1 .6-1.9 0-2.8M14.8 6.5c-.6-1 .6-1.9 0-2.8"
+        stroke="#fde68a"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      <path d="M3.2 11.5h2M18.8 11.5h2" stroke={INK} strokeWidth="2.4" strokeLinecap="round" />
+      <path
+        d="M4.8 10.6h14.4v3.4a6.4 6.4 0 0 1-6.4 6.4h-1.6a6.4 6.4 0 0 1-6.4-6.4v-3.4Z"
+        fill="#d97706"
+        stroke={INK}
+        strokeWidth={SW}
+        strokeLinejoin="round"
+      />
+      <ellipse cx="12" cy="10.4" rx="7.2" ry="2.2" fill="#fbbf24" stroke={INK} strokeWidth={SW} />
+      <path
+        d="M8.2 14.8c.4 1.3 1.2 2.2 2.2 2.7"
+        stroke="#fef3c7"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+/** Covered silver & gold banquet platter for Reunion Feast. */
+export function FeastPlatterIcon({ className = 'h-4 w-4' }: HandDrawnIconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <circle cx="12" cy="6.2" r="1.6" fill="#fbbf24" stroke={INK} strokeWidth="1.6" />
+      <path
+        d="M4.4 15.8a7.6 7.6 0 0 1 15.2 0H4.4Z"
+        fill="#f8fafc"
+        stroke={INK}
+        strokeWidth={SW}
+        strokeLinejoin="round"
+      />
+      <path
+        d="M8 11.6a5.2 5.2 0 0 1 3.8-2.2"
+        stroke="#ffffff"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+      <rect
+        x="2.8"
+        y="15.8"
+        width="18.4"
+        height="3.2"
+        rx="1.6"
+        fill="#f59e0b"
+        stroke={INK}
+        strokeWidth={SW}
+      />
+    </svg>
+  );
+}
+
+/** Rolled parchment scroll with crimson wax seal. */
+export function ParchmentScrollIcon({ className = 'h-4 w-4' }: HandDrawnIconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <rect
+        x="5.5"
+        y="4.2"
+        width="13"
+        height="15.6"
+        rx="2"
+        fill="#fef3c7"
+        stroke={INK}
+        strokeWidth={SW}
+      />
+      <rect
+        x="4"
+        y="3.4"
+        width="16"
+        height="3"
+        rx="1.4"
+        fill="#f59e0b"
+        stroke={INK}
+        strokeWidth="1.8"
+      />
+      <rect
+        x="4"
+        y="17.6"
+        width="16"
+        height="3"
+        rx="1.4"
+        fill="#f59e0b"
+        stroke={INK}
+        strokeWidth="1.8"
+      />
+      <path d="M8.5 9.8h7M8.5 13h5" stroke="#92400e" strokeWidth="1.6" strokeLinecap="round" />
+      <circle cx="15.2" cy="14.2" r="1.8" fill="#ef4444" stroke={INK} strokeWidth="1.3" />
+    </svg>
+  );
+}
+
+/** Wooden clipboard checklist for Skill Tree list view. */
+export function ChecklistBoardIcon({ className = 'h-4 w-4' }: HandDrawnIconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <rect
+        x="4.8"
+        y="4.8"
+        width="14.4"
+        height="16"
+        rx="2.2"
+        fill="#fef3c7"
+        stroke={INK}
+        strokeWidth={SW}
+      />
+      <rect
+        x="8.5"
+        y="2.8"
+        width="7"
+        height="3.6"
+        rx="1.3"
+        fill="#d97706"
+        stroke={INK}
+        strokeWidth="1.8"
+      />
+      <path
+        d="M8.2 10.6h7.6M8.2 14h7.6M8.2 17.4h5"
+        stroke="#78350f"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+/** Winged swift leather boot for movement speed mastery. */
+export function SpeedBootIcon({ className = 'h-4 w-4' }: HandDrawnIconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <path
+        d="M7.5 5.2h5.2v6.4l4.8 2.2c1.4.6 2 1.8 2 3.2v1.8H5.4v-3.2l2.1-3V5.2Z"
+        fill="#d97706"
+        stroke={INK}
+        strokeWidth={SW}
+        strokeLinejoin="round"
+      />
+      <path d="M4.2 8.2h3.4M3.4 11h3.2" stroke="#fde047" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M9.6 7.8v3.4" stroke="#fef3c7" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Golden five-point star for 3-Star Reputation badges. */
+export function StarReputationIcon({ className = 'h-4 w-4' }: HandDrawnIconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <path
+        d="M12 3.2 14.8 8.8l6.2.9-4.5 4.4 1.1 6.2L12 17.4l-5.6 2.9 1.1-6.2L3 9.7l6.2-.9L12 3.2Z"
+        fill="#fbbf24"
+        stroke={INK}
+        strokeWidth={SW}
+        strokeLinejoin="round"
+      />
+      <path d="M12 6.8 13.2 9.4" stroke="#fffbeb" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Spiky critical hit burst icon. */
+export function CritBurstIcon({ className = 'h-4 w-4' }: HandDrawnIconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <path
+        d="M12 2.8 14.6 8l5.8-1.4-3.2 5 4 4.2-5.8.2L13.8 21l-3.4-4.4-5.6 1.2 2.8-5-3.8-4 5.6-.4L12 2.8Z"
+        fill="#f97316"
+        stroke={INK}
+        strokeWidth={SW}
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="12" r="2.6" fill="#fef08a" />
+    </svg>
+  );
+}
+
+/** Sharp armor-shredding kitchen dagger icon. */
+export function DaggerShredIcon({ className = 'h-4 w-4' }: HandDrawnIconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <path
+        d="M19.4 4.6 17.8 9.8 11.4 16.2l-3.6-3.6 6.4-6.4 5.2-1.6Z"
+        fill="#f8fafc"
+        stroke={INK}
+        strokeWidth={SW}
+        strokeLinejoin="round"
+      />
+      <path
+        d="M6.8 11.8 12.2 17.2M4.8 19.2l3.4-3.4"
+        stroke="#f59e0b"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+      />
+      <path d="M14.2 8.2 16.6 7.4" stroke="#ffffff" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Cute green-eared goblin kitchen helper icon. */
+export function GoblinHelperIcon({ className = 'h-4 w-4' }: HandDrawnIconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <path
+        d="M6.8 10.6 3 9l2.4 4.2M17.2 10.6 21 9l-2.4 4.2"
+        fill="#4ade80"
+        stroke={INK}
+        strokeWidth={SW}
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="12.4" r="6" fill="#22c55e" stroke={INK} strokeWidth={SW} />
+      <circle cx="9.8" cy="11.8" r="1.1" fill="#fef08a" />
+      <circle cx="14.2" cy="11.8" r="1.1" fill="#fef08a" />
+      <path d="M9.6 15.2c1.4.9 3.4.9 4.8 0" stroke={INK} strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Language globe icon for SettingsModal. */
+export function GlobeLangIcon({ className = 'h-4 w-4' }: HandDrawnIconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.2" fill="#38bdf8" stroke={INK} strokeWidth={SW} />
+      <ellipse cx="12" cy="12" rx="3.8" ry="8.2" stroke={INK} strokeWidth="1.7" />
+      <path d="M4.2 12h15.6M6 8.2h12M6 15.8h12" stroke={INK} strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+/** Audio speaker icon for SettingsModal. */
+export function SpeakerAudioIcon({ className = 'h-4 w-4' }: HandDrawnIconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <path
+        d="M4.2 9.4h3.8l5-4.2v13.6l-5-4.2H4.2V9.4Z"
+        fill="#fbbf24"
+        stroke={INK}
+        strokeWidth={SW}
+        strokeLinejoin="round"
+      />
+      <path
+        d="M16.2 8.8a4.8 4.8 0 0 1 0 6.4M18.8 6.4a8 8 0 0 1 0 11.2"
+        stroke={INK}
+        strokeWidth={SW}
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+/** Comfort / visual eye icon for SettingsModal. */
+export function ComfortEyeIcon({ className = 'h-4 w-4' }: HandDrawnIconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <path
+        d="M2.8 12C5 7.8 8.3 5.8 12 5.8S19 7.8 21.2 12C19 16.2 15.7 18.2 12 18.2S5 16.2 2.8 12Z"
+        fill="#fef3c7"
+        stroke={INK}
+        strokeWidth={SW}
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="12" r="3.4" fill="#0ea5e9" stroke={INK} strokeWidth="1.8" />
+      <circle cx="11" cy="11" r="1.1" fill="#ffffff" />
+    </svg>
+  );
+}
+
+/** Touch handheld device icon for SettingsModal. */
+export function TouchPhoneIcon({ className = 'h-4 w-4' }: HandDrawnIconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <rect
+        x="6.4"
+        y="3.2"
+        width="11.2"
+        height="17.6"
+        rx="2.4"
+        fill="#475569"
+        stroke={INK}
+        strokeWidth={SW}
+      />
+      <rect
+        x="8.2"
+        y="5.6"
+        width="7.6"
+        height="10.8"
+        rx="1"
+        fill="#bae6fd"
+        stroke={INK}
+        strokeWidth="1.4"
+      />
+      <circle cx="12" cy="18.4" r="1" fill="#fde047" />
+    </svg>
+  );
+}
+
+/** Bullseye target icon for Auto-Aim setting. */
+export function TargetAimIcon({ className = 'h-4 w-4' }: HandDrawnIconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.2" fill="#fef3c7" stroke={INK} strokeWidth={SW} />
+      <circle cx="12" cy="12" r="4.8" fill="#ef4444" stroke={INK} strokeWidth="1.8" />
+      <circle cx="12" cy="12" r="1.8" fill="#fde047" />
+    </svg>
+  );
+}
+
+/** Keyboard icon for Keybindings section. */
+export function KeyboardIcon({ className = 'h-4 w-4' }: HandDrawnIconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <rect
+        x="3.2"
+        y="6.2"
+        width="17.6"
+        height="11.6"
+        rx="2.2"
+        fill="#d97706"
+        stroke={INK}
+        strokeWidth={SW}
+      />
+      <path
+        d="M6.4 9.8h2M10.4 9.8h2M14.4 9.8h3.2M6.4 13.6h11.2"
+        stroke="#fef3c7"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+/** Rumble vibration wave icon for Test Rumble button. */
+export function RumbleWaveIcon({ className = 'h-4 w-4' }: HandDrawnIconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <rect
+        x="8.2"
+        y="5.2"
+        width="7.6"
+        height="13.6"
+        rx="2"
+        fill="#fbbf24"
+        stroke={INK}
+        strokeWidth={SW}
+      />
+      <path
+        d="M5.2 8.2c-1.1 1.6-1.1 6 0 7.6M18.8 8.2c1.1 1.6 1.1 6 0 7.6"
+        stroke={INK}
+        strokeWidth={SW}
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+/** Save floppy disk icon for Save Management section. */
+export function SaveDiskIcon({ className = 'h-4 w-4' }: HandDrawnIconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <path
+        d="M4.6 4.2h12.2l2.6 2.6v13a1.4 1.4 0 0 1-1.4 1.4H6a1.4 1.4 0 0 1-1.4-1.4V4.2Z"
+        fill="#64748b"
+        stroke={INK}
+        strokeWidth={SW}
+        strokeLinejoin="round"
+      />
+      <rect x="8" y="4.2" width="7.2" height="5.2" fill="#e2e8f0" stroke={INK} strokeWidth="1.6" />
+      <rect
+        x="7.4"
+        y="13"
+        width="9.2"
+        height="6.8"
+        rx="1"
+        fill="#fef3c7"
+        stroke={INK}
+        strokeWidth="1.6"
+      />
+    </svg>
+  );
+}
+
+/** Circular twin-arrow sync icon for version check / update. */
+export function RefreshSyncIcon({ className = 'h-4 w-4' }: HandDrawnIconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <path
+        d="M19 8.2A7.5 7.5 0 0 0 6.2 7.4M5 15.8a7.5 7.5 0 0 0 12.8.8"
+        stroke={INK}
+        strokeWidth="3.6"
+        strokeLinecap="round"
+      />
+      <path
+        d="M19 8.2A7.5 7.5 0 0 0 6.2 7.4M5 15.8a7.5 7.5 0 0 0 12.8.8"
+        stroke="#38bdf8"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      <path
+        d="M16.2 8.8H20V5M7.8 15.2H4V19"
+        stroke={INK}
+        strokeWidth={SW}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 /* ─────────────────────────── Category & Synergy Helpers ─────────────────────────── */
 
 /** Renders the matching cel-shaded icon for a blessing category. */

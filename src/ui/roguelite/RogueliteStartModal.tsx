@@ -304,9 +304,9 @@ export function RogueliteStartModal({
       aria-labelledby="roguelite-start-modal-title"
       tabIndex={-1}
       data-testid="roguelite-start-modal"
-      className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#120804]/82 p-2 backdrop-blur-sm sm:p-4"
+      className="ck-modal-backdrop-enter pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#120804]/82 p-2 backdrop-blur-sm sm:p-4"
     >
-      <div className="ck-parchment flex max-h-[96dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border-[3px] border-[#c2410c] sm:max-h-[92dvh] sm:rounded-3xl">
+      <div className="ck-parchment ck-modal-panel-enter flex max-h-[96dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border-[3px] border-[#c2410c] sm:max-h-[92dvh] sm:rounded-3xl">
         {/* Carved Wood & Flame Header */}
         <div className="ck-wood-header flex shrink-0 flex-wrap items-center justify-between gap-2 px-3.5 py-2 sm:px-5 sm:py-3 [@media(max-height:480px)]:py-1.5">
           <div className="flex min-w-0 items-center gap-2.5">

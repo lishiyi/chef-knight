@@ -21,6 +21,18 @@ import {
 } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
 import { computeEffectivePlayerCombatStats } from '@/game/systems/combatFormulas';
+import {
+  CrossedBladesIcon,
+  CrownEliteIcon,
+  ForgeHammerIcon,
+  HearthFlameIcon,
+  PadlockIcon,
+  SpeedBootIcon,
+  SynergyStarIcon,
+  stripLeadingEmojiPrefix,
+  TempoHourglassIcon,
+  TrophyCupIcon,
+} from '@/ui/components/HandDrawnIcons';
 import { useDialogA11y } from '@/ui/useDialogA11y';
 import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 import './TrophyCabinetModal.css';
@@ -107,11 +119,11 @@ export function TrophyCabinetModal({
       aria-label={t(locale, 'kitchen_cabinet_short')}
       tabIndex={-1}
       data-testid="trophy-cabinet-modal"
-      className="fixed inset-0 z-40 flex items-center justify-center bg-[#120905]/82 p-1.5 backdrop-blur-sm sm:p-3 [@media(max-height:480px)]:p-1"
+      className="ck-modal-backdrop-enter fixed inset-0 z-40 flex items-center justify-center bg-[#120905]/82 p-1.5 backdrop-blur-sm sm:p-3 [@media(max-height:480px)]:p-1"
     >
       <div
         data-testid="trophy-cabinet-panel"
-        className="ck-tc-panel flex h-[min(672px,94dvh)] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border-[3.5px] text-amber-50 sm:rounded-3xl [@media(max-height:480px)]:h-[94dvh]"
+        className="ck-tc-panel ck-modal-panel-enter flex h-[min(672px,94dvh)] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border-[3.5px] text-amber-50 sm:rounded-3xl [@media(max-height:480px)]:h-[94dvh]"
       >
         {/* Ornate Carved Walnut Header + Dual Tabs (Trophies | Weapons) */}
         <div className="ck-wood-header flex shrink-0 items-center justify-between gap-2 border-b-2 border-[#b47b33]/55 px-3.5 py-2 sm:px-5 sm:py-2 [@media(max-height:480px)]:px-3 [@media(max-height:480px)]:py-1.5">
@@ -132,16 +144,21 @@ export function TrophyCabinetModal({
                 aria-selected={activeTab === 'trophies'}
                 data-testid="cabinet-tab-trophies"
                 onClick={() => setActiveTab('trophies')}
-                className={`rounded-lg px-2.5 py-1 text-xs font-black transition sm:px-3 [@media(max-height:480px)]:px-2 [@media(max-height:480px)]:py-0.5 [@media(max-height:480px)]:text-[11px] ${
+                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-black transition sm:px-3 [@media(max-height:480px)]:px-2 [@media(max-height:480px)]:py-0.5 [@media(max-height:480px)]:text-[11px] ${
                   activeTab === 'trophies'
                     ? 'bg-amber-400 text-[#2b1507] shadow'
                     : 'text-amber-200/80 hover:text-amber-100'
                 }`}
               >
-                {t(locale, 'cabinet_tab_trophies', {
-                  collected: trophyBonuses.collectedCount,
-                  total: trophyBonuses.totalCount,
-                })}
+                <TrophyCupIcon className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  {stripLeadingEmojiPrefix(
+                    t(locale, 'cabinet_tab_trophies', {
+                      collected: trophyBonuses.collectedCount,
+                      total: trophyBonuses.totalCount,
+                    }),
+                  )}
+                </span>
               </button>
               <button
                 type="button"
@@ -149,16 +166,21 @@ export function TrophyCabinetModal({
                 aria-selected={activeTab === 'weapons'}
                 data-testid="cabinet-tab-weapons"
                 onClick={() => setActiveTab('weapons')}
-                className={`rounded-lg px-2.5 py-1 text-xs font-black transition sm:px-3 [@media(max-height:480px)]:px-2 [@media(max-height:480px)]:py-0.5 [@media(max-height:480px)]:text-[11px] ${
+                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-black transition sm:px-3 [@media(max-height:480px)]:px-2 [@media(max-height:480px)]:py-0.5 [@media(max-height:480px)]:text-[11px] ${
                   activeTab === 'weapons'
                     ? 'bg-amber-400 text-[#2b1507] shadow'
                     : 'text-amber-200/80 hover:text-amber-100'
                 }`}
               >
-                {t(locale, 'cabinet_tab_weapons', {
-                  unlocked: snapshot.unlockedWeapons.length,
-                  total: WEAPONS.length,
-                })}
+                <CrossedBladesIcon className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  {stripLeadingEmojiPrefix(
+                    t(locale, 'cabinet_tab_weapons', {
+                      unlocked: snapshot.unlockedWeapons.length,
+                      total: WEAPONS.length,
+                    }),
+                  )}
+                </span>
               </button>
             </div>
             <span className="hidden truncate text-[11px] font-bold text-amber-200/75 lg:inline">
@@ -192,11 +214,17 @@ export function TrophyCabinetModal({
                   ★ {weaponMasteryBonuses.totalStars}/{weaponMasteryBonuses.maxStars}{' '}
                   {t(locale, 'weapon_mastery_title')}
                 </span>
-                <span className="rounded-lg border border-rose-400/45 bg-rose-950/65 px-2 py-0.5 text-rose-200">
-                  ⚔️ {t(locale, 'weapon_mastery_damage')} +{masteryDamagePctText}%
+                <span className="inline-flex items-center gap-1 rounded-lg border border-rose-400/45 bg-rose-950/65 px-2 py-0.5 text-rose-200">
+                  <CrossedBladesIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {t(locale, 'weapon_mastery_damage')} +{masteryDamagePctText}%
+                  </span>
                 </span>
-                <span className="rounded-lg border border-sky-400/45 bg-sky-950/65 px-2 py-0.5 text-sky-200">
-                  👟 {t(locale, 'weapon_mastery_move_speed')} +{masteryMoveSpeedPctText}%
+                <span className="inline-flex items-center gap-1 rounded-lg border border-sky-400/45 bg-sky-950/65 px-2 py-0.5 text-sky-200">
+                  <SpeedBootIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {t(locale, 'weapon_mastery_move_speed')} +{masteryMoveSpeedPctText}%
+                  </span>
                 </span>
               </div>
               <div className="flex items-center gap-2 font-mono text-[10.5px] text-amber-300/90 [@media(max-height:480px)]:text-[9.5px]">
@@ -369,9 +397,10 @@ export function TrophyCabinetModal({
                                       ? t(locale, 'cabinet_featured_claimed_title')
                                       : t(locale, 'cabinet_featured_unclaimed_title')
                                   }
-                                  className="rounded-full border border-orange-300/80 bg-gradient-to-r from-orange-500 to-amber-500 px-1.5 py-0.5 text-[9.5px] leading-none font-black text-white shadow-sm"
+                                  className="inline-flex items-center gap-0.5 rounded-full border border-orange-300/80 bg-gradient-to-r from-orange-500 to-amber-500 px-1.5 py-0.5 text-[9.5px] leading-none font-black text-white shadow-sm"
                                 >
-                                  🔥 {t(locale, 'weapon_featured_today')} +35%
+                                  <HearthFlameIcon className="h-3 w-3 shrink-0" />
+                                  <span>{t(locale, 'weapon_featured_today')} +35%</span>
                                 </span>
                               )}
                               {isRefined && (
@@ -513,10 +542,15 @@ export function TrophyCabinetModal({
                         ) : hasMaterial ? (
                           <div className="flex flex-col gap-1.5">
                             <div>
-                              <span className="font-black text-yellow-300">
-                                {t(locale, 'cabinet_material_owned_prefix', {
-                                  material: materialName,
-                                })}
+                              <span className="inline-flex items-center gap-1 font-black text-yellow-300">
+                                <SynergyStarIcon className="h-3 w-3 shrink-0" />
+                                <span>
+                                  {stripLeadingEmojiPrefix(
+                                    t(locale, 'cabinet_material_owned_prefix', {
+                                      material: materialName,
+                                    }),
+                                  )}
+                                </span>
                               </span>
                               {refinedDesc}
                             </div>
@@ -532,7 +566,10 @@ export function TrophyCabinetModal({
                                     : 'cursor-not-allowed border border-[#6e4621] bg-[#2a170b] text-amber-200/55'
                                 }`}
                               >
-                                <span>⚒️ {t(locale, 'weapon_refine_btn')}</span>
+                                <span className="inline-flex items-center gap-1">
+                                  <ForgeHammerIcon className="h-3.5 w-3.5 shrink-0" />
+                                  <span>{t(locale, 'weapon_refine_btn')}</span>
+                                </span>
                                 <span className="inline-flex items-center gap-0.5 font-mono">
                                   <img
                                     src={getCurrencySpriteUrl('greenGems')}
@@ -574,8 +611,13 @@ export function TrophyCabinetModal({
                           </div>
                         ) : (
                           <div>
-                            <span className="font-black text-amber-300/90">
-                              {t(locale, 'cabinet_material_label', { material: materialName })}
+                            <span className="inline-flex items-center gap-1 font-black text-amber-300/90">
+                              <ForgeHammerIcon className="h-3 w-3 shrink-0" />
+                              <span>
+                                {stripLeadingEmojiPrefix(
+                                  t(locale, 'cabinet_material_label', { material: materialName }),
+                                )}
+                              </span>
                             </span>
                             <span className="text-amber-200/65">
                               {t(locale, 'cabinet_material_drop_hint', {
@@ -607,18 +649,28 @@ export function TrophyCabinetModal({
                             type="button"
                             data-testid={`equip-weapon-btn-${weapon.id}`}
                             onClick={() => onEquipWeapon?.(weapon.id)}
-                            className="ck-gold-btn w-full rounded-xl py-1.5 text-xs font-black transition active:scale-[0.99]"
+                            className="ck-gold-btn inline-flex w-full items-center justify-center gap-1 rounded-xl py-1.5 text-xs font-black transition active:scale-[0.99]"
                           >
-                            {t(locale, 'cabinet_equip_weapon', { name: weaponDisplayName })}
+                            <CrossedBladesIcon className="h-3.5 w-3.5 shrink-0" />
+                            <span>
+                              {stripLeadingEmojiPrefix(
+                                t(locale, 'cabinet_equip_weapon', { name: weaponDisplayName }),
+                              )}
+                            </span>
                           </button>
                         )
                       ) : (
-                        <div className="rounded-xl border border-[#6e4621] bg-[#2a170b] py-1.5 text-center text-[11px] font-bold text-amber-200/70">
-                          {t(locale, 'cabinet_unlock_biome_hint', {
-                            biome: unlockBiome
-                              ? pickLocaleText(locale, unlockBiome.nameZh, unlockBiome.name)
-                              : t(locale, 'cabinet_default_biome'),
-                          })}
+                        <div className="inline-flex w-full items-center justify-center gap-1 rounded-xl border border-[#6e4621] bg-[#2a170b] py-1.5 text-center text-[11px] font-bold text-amber-200/70">
+                          <PadlockIcon className="h-3.5 w-3.5 shrink-0" />
+                          <span>
+                            {stripLeadingEmojiPrefix(
+                              t(locale, 'cabinet_unlock_biome_hint', {
+                                biome: unlockBiome
+                                  ? pickLocaleText(locale, unlockBiome.nameZh, unlockBiome.name)
+                                  : t(locale, 'cabinet_default_biome'),
+                              }),
+                            )}
+                          </span>
                         </div>
                       )}
                     </div>
@@ -635,22 +687,46 @@ export function TrophyCabinetModal({
               className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-[#8c5a26]/45 bg-[#361f0f]/85 px-3.5 py-1.5 text-[11px] font-bold sm:px-5 sm:py-1.5 sm:text-xs [@media(max-height:480px)]:px-3 [@media(max-height:480px)]:py-1 [@media(max-height:480px)]:text-[10px]"
             >
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                <span className="rounded-lg border border-amber-400/45 bg-amber-950/75 px-2 py-0.5 text-amber-200">
-                  {t(locale, 'cabinet_trophy_damage_bonus', { pct: damagePctText })}
+                <span className="inline-flex items-center gap-1 rounded-lg border border-amber-400/45 bg-amber-950/75 px-2 py-0.5 text-amber-200">
+                  <CrossedBladesIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {stripLeadingEmojiPrefix(
+                      t(locale, 'cabinet_trophy_damage_bonus', { pct: damagePctText }),
+                    )}
+                  </span>
                 </span>
-                <span className="rounded-lg border border-emerald-400/45 bg-emerald-950/70 px-2 py-0.5 text-emerald-200">
-                  {t(locale, 'cabinet_trophy_price_bonus', { pct: pricePctText })}
+                <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/45 bg-emerald-950/70 px-2 py-0.5 text-emerald-200">
+                  <img
+                    src={getCurrencySpriteUrl('gold')}
+                    alt=""
+                    className="h-3.5 w-3.5 shrink-0 object-contain"
+                  />
+                  <span>
+                    {stripLeadingEmojiPrefix(
+                      t(locale, 'cabinet_trophy_price_bonus', { pct: pricePctText }),
+                    )}
+                  </span>
                 </span>
-                <span className="rounded-lg border border-sky-400/45 bg-sky-950/70 px-2 py-0.5 text-sky-200">
-                  {t(locale, 'cabinet_trophy_duration_bonus', {
-                    sec: trophyBonuses.runDurationBonusSec,
-                  })}
+                <span className="inline-flex items-center gap-1 rounded-lg border border-sky-400/45 bg-sky-950/70 px-2 py-0.5 text-sky-200">
+                  <TempoHourglassIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {stripLeadingEmojiPrefix(
+                      t(locale, 'cabinet_trophy_duration_bonus', {
+                        sec: trophyBonuses.runDurationBonusSec,
+                      }),
+                    )}
+                  </span>
                 </span>
-                <span className="rounded-lg border border-orange-400/45 bg-orange-950/70 px-2 py-0.5 text-orange-200">
-                  {t(locale, 'cabinet_trophy_kitchen_bonus', {
-                    cookPct: Math.round(trophyBonuses.cookSpeedBonusPct * 100),
-                    servePct: Math.round(trophyBonuses.serveSpeedBonusPct * 100),
-                  })}
+                <span className="inline-flex items-center gap-1 rounded-lg border border-orange-400/45 bg-orange-950/70 px-2 py-0.5 text-orange-200">
+                  <HearthFlameIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {stripLeadingEmojiPrefix(
+                      t(locale, 'cabinet_trophy_kitchen_bonus', {
+                        cookPct: Math.round(trophyBonuses.cookSpeedBonusPct * 100),
+                        servePct: Math.round(trophyBonuses.serveSpeedBonusPct * 100),
+                      }),
+                    )}
+                  </span>
                 </span>
               </div>
               <div className="font-mono text-[10.5px] text-amber-300/90 [@media(max-height:480px)]:text-[9.5px]">
@@ -691,8 +767,11 @@ export function TrophyCabinetModal({
                             {pickLocaleText(locale, biome.nameZh, biome.name)}
                           </h3>
                           {isBiomeComplete && (
-                            <span className="shrink-0 rounded-full border border-amber-300/75 bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-black text-amber-200">
-                              {t(locale, 'cabinet_set_active_badge')}
+                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-amber-300/75 bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-black text-amber-200">
+                              <SynergyStarIcon className="h-2.5 w-2.5 shrink-0" />
+                              <span>
+                                {stripLeadingEmojiPrefix(t(locale, 'cabinet_set_active_badge'))}
+                              </span>
                             </span>
                           )}
                         </div>
@@ -746,8 +825,8 @@ export function TrophyCabinetModal({
                               }`}
                             >
                               {isBoss && (
-                                <span className="absolute top-0.5 right-1 text-[9px] font-black text-amber-300">
-                                  👑
+                                <span className="absolute top-0.5 right-0.5 inline-flex items-center">
+                                  <CrownEliteIcon className="h-3 w-3 shrink-0" />
                                 </span>
                               )}
 
@@ -848,15 +927,22 @@ export function TrophyCabinetModal({
                               })}
                             </span>
                             <span
-                              className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${
+                              className={`inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-[10px] font-bold ${
                                 setActive
                                   ? 'border-emerald-400/45 bg-emerald-950/65 text-emerald-200'
                                   : 'border-amber-500/35 bg-[#3a2210] text-amber-200/80'
                               }`}
                             >
-                              {setActive
-                                ? t(locale, 'cabinet_detail_set_done')
-                                : t(locale, 'cabinet_detail_set_pending')}
+                              {setActive ? (
+                                <>
+                                  <SynergyStarIcon className="h-2.5 w-2.5 shrink-0" />
+                                  <span>
+                                    {stripLeadingEmojiPrefix(t(locale, 'cabinet_detail_set_done'))}
+                                  </span>
+                                </>
+                              ) : (
+                                <span>{t(locale, 'cabinet_detail_set_pending')}</span>
+                              )}
                             </span>
                           </div>
                           <p className="mt-0.5 truncate text-[11px] text-amber-100/80">

@@ -772,7 +772,7 @@ test.describe('Kitchen Systems: VIP, Curios, Trophies, Weapons, Critic & Synergi
     // 1st E press -> ignites Rush, switches prompt to Stoke with 1 charcoal left
     await page.keyboard.press('KeyE');
     await expect(page.getByTestId('hud-harvest-rush-badge')).toBeVisible();
-    await expect(page.getByTestId('hud-harvest-rush-badge')).toContainText('🔥 旺火');
+    await expect(page.getByTestId('hud-harvest-rush-badge')).toContainText('旺火');
     await expect(page.getByTestId('hud-harvest-rush-bar')).toBeVisible();
     await expect(interactPrompt).toContainText('添炭');
 

@@ -21,6 +21,16 @@ import {
   type ReadonlyGameSnapshot,
 } from '@/game/core';
 import { useEngineHotShallowSlice, useEngineShallowSlice } from '@/ui/useEngineStore';
+import {
+  CriticMedalIcon,
+  CrownEliteIcon,
+  FeastPlatterIcon,
+  GamepadIcon,
+  HearthFlameIcon,
+  StarReputationIcon,
+  SteamPuffIcon,
+  stripLeadingEmojiPrefix,
+} from '../components/HandDrawnIcons';
 import { TouchInspectPopover } from '../components/TouchInspectPopover';
 import { InventoryBar } from '../InventoryBar';
 import { GourmetCriticCard } from './GourmetCriticCard';
@@ -121,7 +131,14 @@ const KitchenRushBadge = memo(function KitchenRushBadge({
       }`}
     >
       <div className="flex items-center justify-between gap-1.5">
-        <span>{t(locale, 'kitchen_rush_badge', { sec: remainingCeilSec })}</span>
+        <span className="inline-flex items-center gap-1">
+          <HearthFlameIcon
+            className={isCompactLandscape ? 'h-3 w-3 shrink-0' : 'h-4 w-4 shrink-0'}
+          />
+          <span>
+            {stripLeadingEmojiPrefix(t(locale, 'kitchen_rush_badge', { sec: remainingCeilSec }))}
+          </span>
+        </span>
         <span className="text-[10px] text-amber-100/90">×2</span>
       </div>
       <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-black/35">
@@ -431,13 +448,16 @@ export const KitchenHUD = memo(function KitchenHUD({
             <TouchInspectPopover
               triggerTestId="hud-pressure-lid-badge"
               popoverTestId="hud-pressure-lid-popover"
-              ariaLabel={t(locale, 'kitchen_pressure_lid_badge')}
+              ariaLabel={stripLeadingEmojiPrefix(t(locale, 'kitchen_pressure_lid_badge'))}
               content={<span>{t(locale, 'kitchen_pressure_lid_title')}</span>}
-              className={`cursor-pointer self-start rounded-xl border border-sky-400/75 bg-sky-900/85 font-bold text-sky-100 shadow-sm focus-visible:ring-2 focus-visible:ring-sky-300 ${
+              className={`inline-flex cursor-pointer items-center gap-1 self-start rounded-xl border border-sky-400/75 bg-sky-900/85 font-bold text-sky-100 shadow-sm focus-visible:ring-2 focus-visible:ring-sky-300 ${
                 isCompactLandscape ? 'rounded-lg px-1.5 py-0.5 text-[9.5px]' : 'px-3 py-1 text-sm'
               }`}
             >
-              {t(locale, 'kitchen_pressure_lid_badge')}
+              <SteamPuffIcon
+                className={isCompactLandscape ? 'h-3 w-3 shrink-0' : 'h-4 w-4 shrink-0'}
+              />
+              <span>{stripLeadingEmojiPrefix(t(locale, 'kitchen_pressure_lid_badge'))}</span>
             </TouchInspectPopover>
           )}
 
@@ -445,15 +465,22 @@ export const KitchenHUD = memo(function KitchenHUD({
             <span
               data-testid="hud-gamepad-badge"
               title={gamepadName || 'Gamepad'}
-              className={`ck-wood-pill self-start font-bold text-amber-200 ${
+              className={`ck-wood-pill inline-flex items-center gap-1 self-start font-bold text-amber-200 ${
                 isCompactLandscape
                   ? 'rounded-lg px-2 py-0.5 text-[10px]'
                   : 'rounded-xl px-3 py-1 text-xs'
               }`}
             >
-              {t(locale, 'kitchen_gamepad_connected', {
-                badge: getGamepadGlyphs(gamepadLayout).badgeLabel,
-              })}
+              <GamepadIcon
+                className={isCompactLandscape ? 'h-3 w-3 shrink-0' : 'h-3.5 w-3.5 shrink-0'}
+              />
+              <span>
+                {stripLeadingEmojiPrefix(
+                  t(locale, 'kitchen_gamepad_connected', {
+                    badge: getGamepadGlyphs(gamepadLayout).badgeLabel,
+                  }),
+                )}
+              </span>
             </span>
           )}
         </div>
@@ -615,7 +642,9 @@ export const KitchenHUD = memo(function KitchenHUD({
                           : 'h-10 gap-1.5 px-3 text-sm'
                       } ${feast.canHost ? 'ck-gold-btn animate-pulse' : 'ck-wood-btn'}`}
                     >
-                      <span>🍽️</span>
+                      <FeastPlatterIcon
+                        className={isCompactLandscape ? 'h-4 w-4 shrink-0' : 'h-5 w-5 shrink-0'}
+                      />
                       <span>
                         {isCompactLandscape
                           ? feast.canHost
@@ -820,11 +849,16 @@ export const KitchenHUD = memo(function KitchenHUD({
                   </div>
                   <div className="min-w-0 flex-1">
                     <div
-                      className={`truncate leading-tight font-black text-[#c2410c] ${
+                      className={`flex items-center gap-1 truncate leading-tight font-black text-[#c2410c] ${
                         isCompactLandscape ? 'text-[9.5px]' : 'text-xs'
                       }`}
                     >
-                      {t(locale, 'kitchen_featured_dish_badge')}
+                      <CrownEliteIcon
+                        className={isCompactLandscape ? 'h-3 w-3 shrink-0' : 'h-3.5 w-3.5 shrink-0'}
+                      />
+                      <span className="truncate">
+                        {stripLeadingEmojiPrefix(t(locale, 'kitchen_featured_dish_badge'))}
+                      </span>
                     </div>
                     <div
                       className={`truncate leading-tight font-black text-[#2b1507] ${
@@ -846,7 +880,14 @@ export const KitchenHUD = memo(function KitchenHUD({
                   isCompactLandscape ? 'w-40 px-2 py-0.5 text-[10px]' : 'w-68 px-3 py-2 text-[13px]'
                 }`}
               >
-                <span className="truncate font-black">{t(locale, 'kitchen_reputation_badge')}</span>
+                <span className="inline-flex min-w-0 items-center gap-1 font-black">
+                  <StarReputationIcon
+                    className={isCompactLandscape ? 'h-3 w-3 shrink-0' : 'h-3.5 w-3.5 shrink-0'}
+                  />
+                  <span className="truncate">
+                    {stripLeadingEmojiPrefix(t(locale, 'kitchen_reputation_badge'))}
+                  </span>
+                </span>
                 <span
                   className={`shrink-0 rounded-full bg-amber-300/20 font-mono font-black text-amber-200 ${
                     isCompactLandscape ? 'px-1.5 py-px text-[10px]' : 'px-2 py-0.5 text-xs'
@@ -883,8 +924,13 @@ export const KitchenHUD = memo(function KitchenHUD({
                         : 'w-68 px-3 py-2 text-[13px]'
                     }`}
                   >
-                    <span className="truncate font-black">
-                      {t(locale, 'kitchen_critic_perm_badge')}
+                    <span className="inline-flex min-w-0 items-center gap-1 font-black">
+                      <CriticMedalIcon
+                        className={isCompactLandscape ? 'h-3 w-3 shrink-0' : 'h-3.5 w-3.5 shrink-0'}
+                      />
+                      <span className="truncate">
+                        {stripLeadingEmojiPrefix(t(locale, 'kitchen_critic_perm_badge'))}
+                      </span>
                     </span>
                     <span
                       className={`shrink-0 rounded-full bg-amber-300/20 font-mono font-black text-amber-200 tabular-nums ${

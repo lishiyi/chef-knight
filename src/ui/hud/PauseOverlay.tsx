@@ -1,5 +1,6 @@
 import { memo, useRef } from 'react';
 import { type Locale, t } from '@/data';
+import { PauseBarsIcon, PlayTriangleIcon } from '@/ui/components/HandDrawnIcons';
 import { useDialogA11y } from '@/ui/useDialogA11y';
 import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 import { HudSettingsIcon } from './HudIcons';
@@ -50,14 +51,15 @@ export const PauseOverlay = memo(function PauseOverlay({
       aria-labelledby="pause-overlay-title"
       tabIndex={-1}
       data-testid="pause-overlay"
-      className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/65 p-3 backdrop-blur-xs"
+      className="ck-modal-backdrop-enter pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/65 p-3 backdrop-blur-xs"
     >
-      <div className="ck-parchment flex w-full max-w-sm flex-col items-center rounded-3xl px-6 py-5 text-center [@media(max-height:480px)]:rounded-2xl [@media(max-height:480px)]:px-5 [@media(max-height:480px)]:py-3.5">
+      <div className="ck-parchment ck-modal-panel-enter flex w-full max-w-sm flex-col items-center rounded-3xl px-6 py-5 text-center [@media(max-height:480px)]:rounded-2xl [@media(max-height:480px)]:px-5 [@media(max-height:480px)]:py-3.5">
         <div
           id="pause-overlay-title"
-          className="text-xl font-black text-[#2b1507] sm:text-2xl [@media(max-height:480px)]:text-lg"
+          className="inline-flex items-center justify-center gap-2 text-xl font-black text-[#2b1507] sm:text-2xl [@media(max-height:480px)]:text-lg"
         >
-          ⏸️ {t(locale, 'hud_paused_title')}
+          <PauseBarsIcon className="h-5 w-5 shrink-0 sm:h-6 sm:w-6" />
+          <span>{t(locale, 'hud_paused_title')}</span>
         </div>
         <p className="mt-1.5 text-xs font-bold text-[#6b4226]">{t(locale, 'hud_paused_desc')}</p>
 
@@ -65,9 +67,10 @@ export const PauseOverlay = memo(function PauseOverlay({
           type="button"
           data-testid="pause-resume-btn"
           onClick={onResume}
-          className="ck-gold-btn mt-4 w-full max-w-[220px] rounded-xl px-7 py-2 text-sm font-black [@media(max-height:480px)]:mt-3 [@media(max-height:480px)]:py-1.5"
+          className="ck-gold-btn mt-4 inline-flex w-full max-w-[220px] items-center justify-center gap-1.5 rounded-xl px-7 py-2 text-sm font-black [@media(max-height:480px)]:mt-3 [@media(max-height:480px)]:py-1.5"
         >
-          ▶ {t(locale, 'hud_resume')}
+          <PlayTriangleIcon className="h-4 w-4 shrink-0" />
+          <span>{t(locale, 'hud_resume')}</span>
         </button>
 
         <fieldset

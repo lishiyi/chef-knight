@@ -453,12 +453,12 @@ export function RogueliteShopModal({
       aria-labelledby="roguelite-shop-title"
       tabIndex={-1}
       data-testid="roguelite-shop-modal"
-      className={`pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#0f0704]/86 backdrop-blur-sm ${
+      className={`ck-modal-backdrop-enter pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#0f0704]/86 backdrop-blur-sm ${
         compact ? 'p-1' : 'p-1.5 sm:p-3.5'
       }`}
     >
       <div
-        className={`ck-parchment relative flex w-full max-w-6xl flex-col overflow-hidden border-[3px] border-[#b45309] shadow-[0_24px_70px_rgba(0,0,0,0.88)] ${
+        className={`ck-parchment ck-modal-panel-enter relative flex w-full max-w-6xl flex-col overflow-hidden border-[3px] border-[#b45309] shadow-[0_24px_70px_rgba(0,0,0,0.88)] ${
           compact
             ? 'h-[97dvh] rounded-2xl'
             : 'h-[96dvh] rounded-2xl sm:h-[min(94dvh,720px)] sm:rounded-3xl'

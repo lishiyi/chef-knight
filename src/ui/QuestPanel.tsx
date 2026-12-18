@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useRef } from 'react';
 import { CORE_SPRITES, getCurrencySpriteUrl, QUEST_TEMPLATES_BY_ID, t } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
+import { QuestPinIcon } from '@/ui/components/HandDrawnIcons';
 import { useDialogA11y } from '@/ui/useDialogA11y';
 import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
 
@@ -113,9 +114,9 @@ export const QuestPanel = memo(function QuestPanel({
       aria-labelledby="quest-modal-title"
       tabIndex={-1}
       data-testid="quest-modal"
-      className="fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/78 p-4 backdrop-blur-sm"
+      className="ck-modal-backdrop-enter fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/78 p-4 backdrop-blur-sm"
     >
-      <div className="ck-parchment flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-3xl">
+      <div className="ck-parchment ck-modal-panel-enter flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-3xl">
         <div className="ck-wood-header flex shrink-0 flex-nowrap items-center justify-between gap-2 px-4 py-3 sm:px-5 sm:py-3.5">
           <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
             <img
@@ -126,9 +127,10 @@ export const QuestPanel = memo(function QuestPanel({
             <div className="min-w-0 flex-1">
               <h2
                 id="quest-modal-title"
-                className="truncate text-sm font-black text-amber-200 sm:text-base"
+                className="flex items-center gap-1.5 truncate text-sm font-black text-amber-200 sm:text-base"
               >
-                📌 {t(locale, 'quests_title')}
+                <QuestPinIcon className="h-4 w-4 shrink-0" />
+                <span className="truncate">{t(locale, 'quests_title')}</span>
               </h2>
               <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-amber-100/80 sm:text-xs">
                 <span className="truncate">{t(locale, 'quests_subtitle')}</span>

@@ -783,6 +783,35 @@ html[data-gamepad-active="true"] [data-gp-focusable="true"]:focus,
   animation: ck-merge-preview-pulse 1.15s ease-in-out infinite;
 }
 
+/* Unified Modal Backdrop & Panel Enter Micro-Animations */
+@keyframes ck-modal-backdrop-enter {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes ck-modal-panel-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.ck-modal-backdrop-enter {
+  animation: ck-modal-backdrop-enter 150ms ease-out both;
+}
+
+.ck-modal-panel-enter {
+  animation: ck-modal-panel-enter 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ck-trophy-banner,
   .ck-trophy-shimmer,
@@ -800,6 +829,8 @@ html[data-gamepad-active="true"] [data-gp-focusable="true"]:focus,
   .ck-synergy-gold-frame,
   .ck-synergy-badge-flash,
   .ck-merge-preview-pulse,
+  .ck-modal-backdrop-enter,
+  .ck-modal-panel-enter,
   button:focus-visible,
   [role="button"]:focus-visible,
   input:focus-visible,

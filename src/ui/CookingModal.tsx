@@ -18,6 +18,15 @@ import {
 } from '@/data';
 import type { ReadonlyGameSnapshot } from '@/game/core';
 import { getSeasoningMultiplier, MIN_COOK_DURATION_SEC } from '@/game/systems';
+import {
+  CookbookIcon,
+  CriticMedalIcon,
+  CrownEliteIcon,
+  PadlockIcon,
+  SynergyStarIcon,
+  stripLeadingEmojiPrefix,
+  TempoHourglassIcon,
+} from '@/ui/components/HandDrawnIcons';
 import { TouchInspectPopover } from '@/ui/components/TouchInspectPopover';
 import { useDialogA11y } from '@/ui/useDialogA11y';
 import { useGamepadNavigation } from '@/ui/useGamepadNavigation';
@@ -211,13 +220,15 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
               {isFeatured && (
                 <span
                   data-testid="featured-recipe-badge"
-                  className="shrink-0 whitespace-nowrap rounded-full border border-[#c2410c] bg-gradient-to-r from-amber-300 to-orange-300 px-1.5 py-0.5 text-[9.5px] font-black leading-none text-[#7c2d12] [@media(max-height:480px)]:px-1 [@media(max-height:480px)]:text-[8.5px]"
+                  className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full border border-[#c2410c] bg-gradient-to-r from-amber-300 to-orange-300 px-1.5 py-0.5 text-[9.5px] font-black leading-none text-[#7c2d12] [@media(max-height:480px)]:px-1 [@media(max-height:480px)]:text-[8.5px]"
                 >
-                  👑 ×1.5
+                  <CrownEliteIcon className="h-3 w-3 shrink-0" />
+                  <span>×1.5</span>
                 </span>
               )}
-              <span className="shrink-0 whitespace-nowrap font-mono text-[10.5px] font-bold text-[#6b4226] [@media(max-height:480px)]:text-[9.5px]">
-                ⏱ {effTime.toFixed(1)}s
+              <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap font-mono text-[10.5px] font-bold text-[#6b4226] [@media(max-height:480px)]:text-[9.5px]">
+                <TempoHourglassIcon className="h-3 w-3 shrink-0" />
+                <span>{effTime.toFixed(1)}s</span>
               </span>
             </div>
 
@@ -250,8 +261,9 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
           {/* Inline action button on right of top row on short mobile landscape so bottom ingredient row stays 1 clean line */}
           <div className="hidden shrink-0 [@media(max-height:480px)]:block">
             {!isUnlocked ? (
-              <span className="inline-block rounded-lg border border-[#a87c4f] bg-[#e7d6b4] px-1.5 py-0.5 text-[10px] font-bold text-[#6b4226]">
-                {t(locale, 'cookbook_locked_short')}
+              <span className="inline-flex items-center gap-0.5 rounded-lg border border-[#a87c4f] bg-[#e7d6b4] px-1.5 py-0.5 text-[10px] font-bold text-[#6b4226]">
+                <PadlockIcon className="h-3 w-3 shrink-0" />
+                <span>{stripLeadingEmojiPrefix(t(locale, 'cookbook_locked_short'))}</span>
               </span>
             ) : isSelected ? (
               <span className="inline-block rounded-lg border-2 border-[#b45309] bg-[#fef3c7] px-2 py-0.5 text-[10px] font-black text-[#92400e]">
@@ -344,13 +356,15 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
 
           <div className="shrink-0 [@media(max-height:480px)]:hidden">
             {!isUnlocked ? (
-              <span className="inline-block rounded-xl border border-[#a87c4f] bg-[#e7d6b4] px-2 py-1 text-[10.5px] font-bold text-[#6b4226]">
-                🔒{' '}
-                {recipe.unlockRule.type === 'scroll'
-                  ? t(locale, 'cookbook_locked_layer_scroll', {
-                      layer: recipe.unlockRule.minLayer,
-                    })
-                  : t(locale, 'cookbook_locked_scroll')}
+              <span className="inline-flex items-center gap-1 rounded-xl border border-[#a87c4f] bg-[#e7d6b4] px-2 py-1 text-[10.5px] font-bold text-[#6b4226]">
+                <PadlockIcon className="h-3 w-3 shrink-0" />
+                <span>
+                  {recipe.unlockRule.type === 'scroll'
+                    ? t(locale, 'cookbook_locked_layer_scroll', {
+                        layer: recipe.unlockRule.minLayer,
+                      })
+                    : t(locale, 'cookbook_locked_scroll')}
+                </span>
               </span>
             ) : isSelected ? (
               <span className="inline-block rounded-xl border-2 border-[#b45309] bg-[#fef3c7] px-2.5 py-1 text-[11px] font-black text-[#92400e]">
@@ -385,11 +399,11 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
       aria-labelledby="cooking-modal-title"
       tabIndex={-1}
       data-testid="cooking-modal"
-      className="fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/78 p-1.5 backdrop-blur-sm sm:p-3 [@media(max-height:480px)]:p-1"
+      className="ck-modal-backdrop-enter fixed inset-0 z-40 flex items-center justify-center bg-[#140b06]/78 p-1.5 backdrop-blur-sm sm:p-3 [@media(max-height:480px)]:p-1"
     >
       <div
         data-testid="cooking-modal-book"
-        className="ck-parchment flex h-[min(580px,90dvh)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border-[3.5px] border-[#4b2812] shadow-2xl sm:rounded-3xl [@media(max-height:480px)]:h-[92dvh] [@media(max-height:480px)]:max-w-[640px]"
+        className="ck-parchment ck-modal-panel-enter flex h-[min(580px,90dvh)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border-[3.5px] border-[#4b2812] shadow-2xl sm:rounded-3xl [@media(max-height:480px)]:h-[92dvh] [@media(max-height:480px)]:max-w-[640px]"
       >
         {/* Leather-Bound Book Cover Header */}
         <div className="ck-wood-header flex shrink-0 flex-nowrap items-center justify-between gap-2 px-3.5 py-2 sm:px-5 sm:py-2.5 [@media(max-height:480px)]:px-3 [@media(max-height:480px)]:py-1.5">
@@ -403,28 +417,59 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
               <div className="flex flex-wrap items-baseline gap-x-2.5">
                 <h2
                   id="cooking-modal-title"
-                  className="truncate text-sm font-black text-amber-200 sm:text-base [@media(max-height:480px)]:text-xs"
+                  className="inline-flex items-center gap-1.5 truncate text-sm font-black text-amber-200 sm:text-base [@media(max-height:480px)]:text-xs"
                 >
-                  {t(locale, 'cookbook_title', {
-                    unlocked: unlockedRecipes.length,
-                    total: RECIPES.length,
-                  })}
+                  <CookbookIcon className="h-4 w-4 shrink-0" />
+                  <span className="truncate">
+                    {stripLeadingEmojiPrefix(
+                      t(locale, 'cookbook_title', {
+                        unlocked: unlockedRecipes.length,
+                        total: RECIPES.length,
+                      }),
+                    )}
+                  </span>
                 </h2>
-                <p className="truncate text-[10.5px] text-amber-100/80 sm:text-xs [@media(max-height:480px)]:text-[10px]">
-                  {t(locale, 'cookbook_stove_bonus', {
-                    pct: Math.round(effectiveStats.dishPriceMult * 100),
-                  })}
-                  {criticPermBonusPct > 0
-                    ? t(locale, 'cookbook_critic_bonus', { pct: criticPermBonusPct })
-                    : ''}
-                  {effectiveStats.cauldronBatchSize > 1
-                    ? t(locale, 'cookbook_batch_size', {
+                <p className="inline-flex flex-wrap items-center gap-x-1 truncate text-[10.5px] text-amber-100/80 sm:text-xs [@media(max-height:480px)]:text-[10px]">
+                  <span>
+                    {t(locale, 'cookbook_stove_bonus', {
+                      pct: Math.round(effectiveStats.dishPriceMult * 100),
+                    })}
+                  </span>
+                  {criticPermBonusPct > 0 && (
+                    <span className="inline-flex items-center gap-0.5">
+                      <span>·</span>
+                      <CriticMedalIcon className="h-3 w-3 shrink-0" />
+                      <span>
+                        {stripLeadingEmojiPrefix(
+                          t(locale, 'cookbook_critic_bonus', { pct: criticPermBonusPct }).replace(
+                            /^\s*·\s*/,
+                            '',
+                          ),
+                        )}
+                      </span>
+                    </span>
+                  )}
+                  {effectiveStats.cauldronBatchSize > 1 && (
+                    <span>
+                      {t(locale, 'cookbook_batch_size', {
                         count: effectiveStats.cauldronBatchSize,
-                      })
-                    : ''}
-                  {effectiveStats.seasoningUnlocked
-                    ? t(locale, 'cookbook_seasoning_mult', { mult: spiceMult })
-                    : ''}
+                      })}
+                    </span>
+                  )}
+                  {effectiveStats.seasoningUnlocked && (
+                    <span className="inline-flex items-center gap-0.5">
+                      <span>·</span>
+                      <SynergyStarIcon className="h-3 w-3 shrink-0" />
+                      <span>
+                        {stripLeadingEmojiPrefix(
+                          t(locale, 'cookbook_seasoning_mult', { mult: spiceMult }).replace(
+                            /^\s*·\s*/,
+                            '',
+                          ),
+                        )}
+                      </span>
+                    </span>
+                  )}
                 </p>
               </div>
             </div>
@@ -481,10 +526,10 @@ export function CookingModal({ open, snapshot, onSelectRecipe, onClose }: Cookin
                 </span>
                 {hasFeatured && (
                   <span
-                    className="shrink-0 text-[10px] [@media(max-height:480px)]:text-[9px]"
+                    className="inline-flex shrink-0 items-center"
                     title={t(locale, 'cookbook_tab_featured_title')}
                   >
-                    👑
+                    <CrownEliteIcon className="h-3 w-3 shrink-0" />
                   </span>
                 )}
                 {hasCookable && (

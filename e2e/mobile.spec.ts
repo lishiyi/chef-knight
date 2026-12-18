@@ -41,7 +41,7 @@ test.describe('Mobile Landscape Viewport & Touch Controls', () => {
     const settingsModal = page.getByTestId('settings-modal');
     const settingsCard = settingsModal.locator('.ck-parchment').first();
     await expect(settingsCard).toBeVisible();
-    await expect(settingsModal.locator('h2')).toHaveText('⚙️ 设置');
+    await expect(settingsModal.locator('h2')).toHaveText('设置');
     const box = await settingsCard.boundingBox();
     expect(box).not.toBeNull();
     expect(box!.width).toBeLessThanOrEqual(844);
